@@ -294,7 +294,7 @@ fi
 
 # ---- 6. Manifest, Installer, Prüfsummen --------------------------------------------------------------
 say "6/7 Manifest und Prüfsummen"
-cp -a "$HERE/install-offline.sh" "$STAGE/install-offline.sh"; chmod +x "$STAGE/install-offline.sh"
+cp -a "$HERE/install-offline.sh" "$STAGE/install-offline.sh"; cp -a "$HERE/setup.sh" "$STAGE/setup.sh"; chmod +x "$STAGE/install-offline.sh" "$STAGE/setup.sh"
 cp -a "$ROOT_DIR/docs/betrieb/OFFLINE-INSTALLATION.md" "$STAGE/ANLEITUNG.md" 2>/dev/null || true
 cat > "$STAGE/MANIFEST.json" <<JSON
 {
@@ -329,4 +329,4 @@ tar -C "$STAGE" -cf - . | nice -n 10 $GZ -3 > "$ARCHIVE"
 echo
 echo "Fertig: $ARCHIVE ($(du -sh "$ARCHIVE" | cut -f1))"
 echo "Prüfsumme: $(cut -d' ' -f1 "$ARCHIVE.sha256")"
-echo "Auf den Zielrechner kopieren (USB/scp), dort entpacken und ./install-offline.sh ausführen — docs/betrieb/OFFLINE-INSTALLATION.md"
+echo "Auf den Zielrechner kopieren (USB/scp), dort entpacken und ./setup.sh ausführen — docs/betrieb/OFFLINE-INSTALLATION.md"

@@ -34,6 +34,8 @@ LimitMEMLOCK=infinity
 TasksMax=infinity
 WorkingDirectory=@ROOT@
 EnvironmentFile=/etc/omp-host-agent.env
+# rootless Podman (Container-Nodes) braucht das Laufzeitverzeichnis des Benutzers (loginctl enable-linger)
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
 ExecStart=/bin/bash -c '[ -f deploy/dev/mxl.env ] && . deploy/dev/mxl.env; exec ./bin/omp-host-agent'
 Restart=always
 RestartSec=5

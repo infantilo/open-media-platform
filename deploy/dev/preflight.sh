@@ -183,7 +183,8 @@ need_tool bash "scripts"
 need_tool make "entry point of all commands (make start …)" && ok "make" "$(make --version 2>/dev/null | head -n1)"
 need_tool curl "health checks at startup" && ok "curl"
 need_tool openssl "generates the key for the storage backends on first start" && ok "openssl"
-need_tool git "version stamps/updates" warn && ok "git"
+# Offline-Paket: fertige Programme, git wird nicht gebraucht
+[ -f "$ROOT_DIR/.offline-install" ] || { need_tool git "version stamps/updates" warn && ok "git"; }
 
 # Offline package: prebuilt binaries, Go/Deno/Rust are not needed (deploy/offline/install-offline.sh)
 PREBUILT=0; [ -f "$ROOT_DIR/.offline-install" ] && PREBUILT=1

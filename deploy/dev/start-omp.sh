@@ -225,8 +225,12 @@ export OMP_NATS_TLS_CA_FILE="${OMP_NATS_TLS_CA_FILE:-$ROOT_DIR/.run/mtls/root_ca
 nohup "$BIN" >> "$LOG_FILE" 2>&1 &
 echo $! > "$PID_FILE"
 
+# Der erste Start (leere Datenbank, langsamer Rechner) dauert deutlich länger als ein normaler. Gibt der Prozess auf,
+# wird sofort abgebrochen; läuft die Frist ab, wird er beendet — ein halb gestarteter Orchestrator würde sonst jeden
+# weiteren Start (auch den Neustart des Dienstes) mit „läuft bereits“ verhindern.
+START_TIMEOUT="${OMP_START_TIMEOUT:-180}"
 printf "==> Warte auf /healthz "
-for _ in $(seq 1 30); do
+for _ in $(seq 1 "$START_TIMEOUT"); do
   if curl -fs http://localhost:8000/healthz > /dev/null 2>&1; then
     echo "OK"
     echo ""
@@ -236,10 +240,13 @@ for _ in $(seq 1 30); do
     echo "Stoppen mit: make stop"
     exit 0
   fi
+  kill -0 "$(cat "$PID_FILE")" 2>/dev/null || break
   printf "."
   sleep 1
 done
 
 echo ""
-echo "Orchestrator wurde nach 30s nicht healthy — siehe $LOG_FILE" >&2
+echo "Orchestrator wurde nicht healthy (Frist ${START_TIMEOUT}s oder Prozess beendet) — siehe $LOG_FILE" >&2
+kill "$(cat "$PID_FILE")" 2>/dev/null || true
+rm -f "$PID_FILE"
 exit 1

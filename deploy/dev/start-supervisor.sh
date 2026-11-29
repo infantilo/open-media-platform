@@ -55,7 +55,7 @@ nohup "$BIN" > "$LOG_FILE" 2>&1 &
 echo $! > "$PID_FILE"
 
 printf "==> Warte auf Supervisor "
-for _ in $(seq 1 20); do
+for _ in $(seq 1 120); do
   if curl -fs "http://$LISTEN/status" > /dev/null 2>&1; then
     echo "OK"
     echo "Supervisor läuft: http://$LISTEN (nur lokal erreichbar)"
@@ -68,5 +68,5 @@ for _ in $(seq 1 20); do
 done
 
 echo ""
-echo "Supervisor wurde nach 10s nicht erreichbar — siehe $LOG_FILE" >&2
+echo "Supervisor wurde nach 60s nicht erreichbar — siehe $LOG_FILE" >&2
 exit 1

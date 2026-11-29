@@ -229,7 +229,7 @@ if [ "$START" = 1 ]; then
   run "make -C \"$TARGET\" start"
   [ ! -f "$BUNDLE/node-images.tar" ] || run "\"$TARGET/deploy/offline/import-node-packages.sh\" --wait 180 || echo 'Node packages not registered yet — run $TARGET/deploy/offline/import-node-packages.sh (set OMP_USER/OMP_PASSWORD if the admin password was changed)'"
   echo; echo "Done: http://localhost:8000"
-else
+elif [ "${OMP_FROM_WIZARD:-0}" != 1 ]; then
   cat <<EOM
 
 Installation complete. Next steps:

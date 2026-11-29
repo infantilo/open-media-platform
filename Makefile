@@ -432,7 +432,7 @@ mtls-up:
 		podman run -d --name omp-step-ca --restart=always \
 			--userns=keep-id \
 			-p 9000:9000 \
-			-v $(CURDIR)/.run/step-ca:/home/step \
+			-v $(CURDIR)/.run/step-ca:/home/step:Z \
 			-e DOCKER_STEPCA_INIT_NAME="OpenMediaPlatform Dev CA" \
 			-e DOCKER_STEPCA_INIT_DNS_NAMES="localhost,127.0.0.1" \
 			-e DOCKER_STEPCA_INIT_PROVISIONER_NAME="omp-dev" \
@@ -481,7 +481,7 @@ nmos-registry-tls-up:
 	podman run -d --name omp-nmos-registry --restart=always \
 		-p 8010:8010 -p 8011:8011 \
 		-v $(CURDIR)/deploy/nmos/registry-tls.json:/home/registry.json:ro,Z \
-		-v $(CURDIR)/.run/mtls:/home/certs:ro,Z \
+		-v $(CURDIR)/.run/mtls:/home/certs:ro,z \
 		-e RUN_NODE=FALSE \
 		$(call img,$(NMOS_REGISTRY_IMAGE))
 	@echo "NMOS-Registry jetzt per BCP-003-01-TLS erreichbar: https://localhost:8010 (Root-CA: .run/mtls/root_ca.crt)"
@@ -514,19 +514,19 @@ nats-tls-up:
 	-podman stop omp-nats-1 omp-nats-2 omp-nats-3
 	-podman rm omp-nats-1 omp-nats-2 omp-nats-3
 	podman run -d --name omp-nats-1 --restart=always --network=host \
-		-v $(CURDIR)/.run/mtls:/certs:ro,Z \
+		-v $(CURDIR)/.run/mtls:/certs:ro,z \
 		$(call img,$(NATS_IMAGE)) -js --server_name omp-nats-1 -p 4222 -m 8222 \
 		--cluster_name OMP --cluster nats://127.0.0.1:6222 \
 		--routes nats://127.0.0.1:6223,nats://127.0.0.1:6224 \
 		--tls --tlscert=/certs/nats-server.crt --tlskey=/certs/nats-server.key --tlscacert=/certs/root_ca.crt --tlsverify
 	podman run -d --name omp-nats-2 --restart=always --network=host \
-		-v $(CURDIR)/.run/mtls:/certs:ro,Z \
+		-v $(CURDIR)/.run/mtls:/certs:ro,z \
 		$(call img,$(NATS_IMAGE)) -js --server_name omp-nats-2 -p 4223 -m 8223 \
 		--cluster_name OMP --cluster nats://127.0.0.1:6223 \
 		--routes nats://127.0.0.1:6222,nats://127.0.0.1:6224 \
 		--tls --tlscert=/certs/nats-server.crt --tlskey=/certs/nats-server.key --tlscacert=/certs/root_ca.crt --tlsverify
 	podman run -d --name omp-nats-3 --restart=always --network=host \
-		-v $(CURDIR)/.run/mtls:/certs:ro,Z \
+		-v $(CURDIR)/.run/mtls:/certs:ro,z \
 		$(call img,$(NATS_IMAGE)) -js --server_name omp-nats-3 -p 4224 -m 8224 \
 		--cluster_name OMP --cluster nats://127.0.0.1:6224 \
 		--routes nats://127.0.0.1:6222,nats://127.0.0.1:6223 \
@@ -561,7 +561,7 @@ proxy-up:
 			-e OMP_PUBLIC_HOST=$${OMP_PUBLIC_HOST:-localhost} \
 			-v $(CURDIR)/deploy/dev/Caddyfile:/etc/caddy/Caddyfile:ro,Z \
 			-v $(CURDIR)/deploy/dev/webrtc-static:/srv/webrtc-static:ro,Z \
-			-v $(CURDIR)/.run/caddy:/data \
+			-v $(CURDIR)/.run/caddy:/data:Z \
 			$(call img,$(CADDY_IMAGE)); \
 	fi
 	@echo "Reverse-Proxy bereit: https://localhost:8443 (selbstsigniertes Caddy-Zertifikat, s. docs/HANDBUCH.md)"

@@ -118,6 +118,25 @@ cd omp-offline
 
 ## 5. Installieren (Zielrechner, ohne Netz)
 
+### Mit dem Assistenten (empfohlen)
+
+```sh
+./setup.sh                 # Deutsch/English; Hauptrechner oder weiterer Host
+```
+
+Der Assistent erklärt jede Frage und richtet ein: automatischer Start, Netzwerkadresse, Administrator- und weitere Konten,
+Zeitzone und Zeitserver, Medienverzeichnis, HTTPS, Videospeicher, Firewall (firewalld), Zusatz-Nodes. Vor der Installation
+steht eine Zusammenfassung; technische Ausgaben landen in `~/omp-setup.log`. Am Ende nennt er Adresse und **alle benötigten
+Netzwerk-Ports** und legt sie in `INSTALLATION-INFO.txt` im Installationsverzeichnis ab. Nur die Port-Liste (für die
+Netzwerkverwaltung): `./setup.sh ports`.
+
+**Weiteren Host anbinden:** auf dem Hauptrechner `deploy/offline/setup.sh add-host` (erzeugt einen Beitrittscode: 60 Minuten
+gültig, einmal verwendbar), auf dem neuen Rechner dasselbe Paket entpacken, `./setup.sh`, „Weiterer Host“ wählen, Code einfügen.
+
+Ohne Rückfragen (Automatisierung): Umgebungsvariablen laut `./setup.sh --help`.
+
+### Ohne Assistenten
+
 ```sh
 ./install-offline.sh                       # Standardziel ~/OpenMediaPlatform
 ./install-offline.sh --target /opt/omp --systemd --start      # Beispiel mit Autostart und Start

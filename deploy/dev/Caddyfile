@@ -22,9 +22,11 @@
 # unverändert aktiv.
 {
 	auto_https disable_redirects
+	# Aufruf per IP-Adresse: der Browser sendet dann keinen Servernamen (SNI); ohne Vorgabe bricht der TLS-Aufbau ab.
+	default_sni {$OMP_PUBLIC_HOST:localhost}
 }
 
-localhost:8443 {
+{$OMP_PUBLIC_HOST:127.0.0.1}:8443, localhost:8443 {
 	tls internal
 
 	# SSE (GET /api/v1/events, sse.Hub) darf nicht gepuffert werden —

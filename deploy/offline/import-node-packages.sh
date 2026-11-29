@@ -20,7 +20,7 @@ for _ in $(seq 1 "$WAIT"); do curl -sS -o /dev/null "$URL/" 2>/dev/null && break
 curl -sS -o /dev/null "$URL/" || { echo "FEHLER: Orchestrator nicht erreichbar ($URL) — erst 'make start'" >&2; exit 1; }
 # Frische Installation: solange kein Benutzer existiert, ist die API für diesen Rechner ohne Anmeldung offen.
 TOKEN="$(curl -fsS -X POST "$URL/api/v1/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"${OMP_USER:-admin}\",\"password\":\"${OMP_PASSWORD:-adminpass123}\"}" 2>/dev/null | python3 -I -c 'import sys,json;print(json.load(sys.stdin)["token"])' 2>/dev/null || true)"
+  --data-binary @<(OMP_USER="${OMP_USER:-admin}" OMP_PASSWORD="${OMP_PASSWORD:-adminpass123}" python3 -I -c 'import json,os;print(json.dumps({"username":os.environ["OMP_USER"],"password":os.environ["OMP_PASSWORD"]}))') 2>/dev/null | python3 -I -c 'import sys,json;print(json.load(sys.stdin)["token"])' 2>/dev/null || true)"
 AUTH=(); [ -z "$TOKEN" ] || AUTH=(-H "Authorization: Bearer $TOKEN")
 
 TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
