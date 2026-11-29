@@ -3,4 +3,5 @@
 set -eu
 SRC="${OMP_OGRAF_TEMPLATES:-data/ograf-templates}"
 mkdir -p "$1/templates"
+cp "$(dirname "$0")/entrypoint.sh" "$1/"
 [ -d "$SRC" ] && cp -a "$SRC/." "$1/templates/" || echo "Hinweis: keine Vorlagen in $SRC — Image enthält nur die eingebaute Untertitel-Vorlage" >&2

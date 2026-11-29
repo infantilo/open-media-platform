@@ -33,6 +33,9 @@ Lizenzen aus dem Gedächtnis, **gegen die Images prüfen** (`/licenses`, Projekt
 
 ## 3. Systempakete im Offline-Paket
 
+Rocky-Paket zusätzlich: RPM `omp-gst-plugins` (webrtc- und srt-Plugin, unverändert aus gst-plugins-bad gebaut, LGPL-2.0-or-later,
+Lizenztext im RPM; Quellen: gstreamer.freedesktop.org, Version wie das Distributionspaket).
+
 Das Paket enthält Debian-Pakete mit **GPL/LGPL** (GStreamer-Plugins, FFmpeg, Podman u. a.) und **patentbelasteten
 Codecs** (H.264, HEVC, AAC über `gstreamer1.0-plugins-ugly`, `-libav`, `ffmpeg`).
 

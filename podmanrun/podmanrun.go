@@ -248,10 +248,16 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 			domain = dp
 			merged["OMP_MXL_DOMAIN"] = dp
 		}
-		args = append(args, "-v", domain+":"+domain)
+		// ":z": unter SELinux (Rocky/RHEL) darf der Container das Verzeichnis nur mit dem gemeinsamen Container-Label
+		// benutzen; neue Flows erben es vom Verzeichnis. Ohne SELinux wirkungslos.
+		args = append(args, "-v", domain+":"+domain+":z")
 	}
 	delete(merged, DomainNameKey)
 	if e.MediaRead {
+		// Medienverzeichnisse gehören dem Betreiber und werden nicht umgelabelt: stattdessen keine SELinux-Trennung für diesen Container.
+		if len(MediaMountPaths()) > 0 {
+			args = append(args, "--security-opt", "label=disable")
+		}
 		for _, d := range MediaMountPaths() {
 			args = append(args, "-v", d+":"+d+":ro")
 		}

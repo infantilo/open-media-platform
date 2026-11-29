@@ -153,7 +153,8 @@ if [ -z "${MXL_TARGET_ARCH:-}" ] && [ "$(uname -m)" = "x86_64" ]; then
   else MXL_TARGET_ARCH="x86-64"; fi
   echo "  CPU-Ziel für libmxl: $MXL_TARGET_ARCH (nach /proc/cpuinfo)"
 fi
-cmake --preset "$MXL_PRESET" ${MXL_TARGET_ARCH:+-DMXL_TARGET_ARCH="$MXL_TARGET_ARCH"}
+# MXL_FABRICS=1: zusätzlich libmxl-fabrics (Fabrics-Gateways; braucht die libfabric-Entwicklungsdateien)
+cmake --preset "$MXL_PRESET" ${MXL_TARGET_ARCH:+-DMXL_TARGET_ARCH="$MXL_TARGET_ARCH"} ${MXL_FABRICS:+-DMXL_ENABLE_FABRICS_OFI=ON}
 cmake --build "build/$MXL_PRESET" --parallel "${MXL_BUILD_JOBS:-$(nproc)}"
 MXL_BUILD_DIR="$MXL_SRC_DIR/build/$MXL_PRESET"
 

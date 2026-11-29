@@ -18,9 +18,10 @@ for t in curl python3; do command -v "$t" >/dev/null || { echo "FEHLER: '$t' feh
 echo "warte auf den Orchestrator ($URL) …"
 for _ in $(seq 1 "$WAIT"); do curl -sS -o /dev/null "$URL/" 2>/dev/null && break; sleep 1; done
 curl -sS -o /dev/null "$URL/" || { echo "FEHLER: Orchestrator nicht erreichbar ($URL) — erst 'make start'" >&2; exit 1; }
+# Frische Installation: solange kein Benutzer existiert, ist die API für diesen Rechner ohne Anmeldung offen.
 TOKEN="$(curl -fsS -X POST "$URL/api/v1/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"${OMP_USER:-admin}\",\"password\":\"${OMP_PASSWORD:-adminpass123}\"}" 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')" \
-  || { echo "FEHLER: Anmeldung fehlgeschlagen — OMP_USER/OMP_PASSWORD (Admin) setzen und erneut starten" >&2; exit 1; }
+  -d "{\"username\":\"${OMP_USER:-admin}\",\"password\":\"${OMP_PASSWORD:-adminpass123}\"}" 2>/dev/null | python3 -I -c 'import sys,json;print(json.load(sys.stdin)["token"])' 2>/dev/null || true)"
+AUTH=(); [ -z "$TOKEN" ] || AUTH=(-H "Authorization: Bearer $TOKEN")
 
 TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 n=$(python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1]))))' "$LIST")
@@ -35,11 +36,12 @@ e = json.load(open(root + "/" + p["entry"])); e["version"] = p["version"]; e["im
 print(json.dumps(e))
 PY
   [ -s "$TMP" ] && [ "$(wc -c < "$TMP")" -gt 2 ] || { echo "  $(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[int(sys.argv[2])]["type"])' "$LIST" "$i"): nur Image, kein Katalogeintrag"; continue; }
-  code=$(curl -sS -o /tmp/omp-import.out -w '%{http_code}' -X POST "$URL/api/v1/catalog" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data @"$TMP")
+  code=$(curl -sS -o /tmp/omp-import.out -w '%{http_code}' -X POST "$URL/api/v1/catalog" "${AUTH[@]}" -H 'Content-Type: application/json' --data @"$TMP")
   typ=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["type"])' "$TMP")
   case "$code" in
     200|201) echo "  $typ: importiert" ;;
     409) echo "  $typ: schon im Katalog" ;;
+    401|403) echo "  $typ: Anmeldung nötig — OMP_USER/OMP_PASSWORD (Admin) setzen und erneut starten" >&2; rc=1 ;;
     *) echo "  $typ: FEHLER HTTP $code — $(head -c 300 /tmp/omp-import.out)" >&2; rc=1 ;;
   esac
 done

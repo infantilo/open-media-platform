@@ -24,6 +24,7 @@
 #     --images-dir VERZ          Images aus einem vorab mit save-images.sh erzeugten Verzeichnis nehmen (statt podman zu benutzen;
 #                                so baut make-rocky-bundle.sh im Wegwerf-Container)
 #     --only-system-packages     NUR das Systempaket-Verzeichnis (debs/ bzw. rpms/ + packages.txt) nach --out erzeugen und prüfen (Test, Nachlieferung)
+#     --extra-rpms VERZ          (dnf) selbst gebaute RPMs (omp-gst-plugins) ins lokale Repository aufnehmen und mitinstallieren
 #     --with-rpmfusion           (dnf) RPM Fusion Free dazunehmen: x264, libav (H.264/HEVC/AAC), ffmpeg — Codec-Lizenzen beachten
 #     --no-system-packages       keine .deb-Pakete (Zielrechner hat Podman/GStreamer schon)
 #     --no-plugin                avvideofilter weglassen
@@ -33,7 +34,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$HERE/../.." && pwd)"
-OUT="$PWD/offline-bundle"; SKIP_BUILD=0; IMAGES=1; NODE_IMAGES=1; BUILD_NODE=0; NODE_PKG_ARGS=(); IMAGES_DIR=""; RPMFUSION=0; ONLYPKG=0; DEBS=1; PLUGIN=1; KEEP=0; DRY=0
+OUT="$PWD/offline-bundle"; SKIP_BUILD=0; IMAGES=1; NODE_IMAGES=1; BUILD_NODE=0; NODE_PKG_ARGS=(); IMAGES_DIR=""; EXTRA_RPMS=""; RPMFUSION=0; ONLYPKG=0; DEBS=1; PLUGIN=1; KEEP=0; DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="${2:?--out braucht ein Verzeichnis}"; shift 2 ;;
@@ -44,6 +45,7 @@ while [ $# -gt 0 ]; do
     --node-package) NODE_PKG_ARGS+=(--node-package "${2:?--node-package braucht einen Typ}"); shift 2 ;;
     --images-dir) IMAGES_DIR="${2:?--images-dir braucht ein Verzeichnis}"; shift 2 ;;
     --with-rpmfusion) RPMFUSION=1; shift ;;
+    --extra-rpms) EXTRA_RPMS="${2:?--extra-rpms braucht ein Verzeichnis}"; shift 2 ;;
     --only-system-packages) ONLYPKG=1; SKIP_BUILD=1; shift ;;
     --no-system-packages) DEBS=0; shift ;;
     --no-plugin) PLUGIN=0; shift ;;
@@ -72,20 +74,14 @@ VERSION="$(date +%Y.%m.%d)-${COMMIT}${DIRTY}"
 NAME="omp-offline-${VERSION}-${ARCH}-${DISTRO}${DISTRO_VER}"
 MXL_LIB="$ROOT_DIR/third_party/mxl/build/Linux-GCC-Release"
 
-# Runtime-Pakete (OHNE -dev/Compiler): was der Zielrechner zum Betrieb braucht.
-RUNTIME_PKGS_apt="podman uidmap slirp4netns make curl openssl ca-certificates tar zip unzip iproute2 netcat-openbsd
- gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
- gstreamer1.0-libav gstreamer1.0-nice ffmpeg gstreamer1.0-wpe libwpebackend-fdo-1.0-1"
-
-# dnf (Rocky/RHEL 9): kein "curl" in der Liste — Rocky bringt curl-minimal mit, das mit "curl" kollidiert. Namen aus Rocky AppStream/CRB + EPEL. Ohne RPM Fusion fehlen x264/libav (H.264/HEVC/AAC über GStreamer);
-# H.264 geht dann nur über openh264. Das WPE-Plugin (HTML-Grafik per wpesrc) gibt es unter Rocky nicht.
-RUNTIME_PKGS_dnf="podman shadow-utils slirp4netns make openssl ca-certificates tar zip unzip zstd iproute nmap-ncat python3 chrony linuxptp
- gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free libnice-gstreamer1
- gstreamer1-plugin-openh264 libwpe wpebackend-fdo rdma-core libfabric"
-RUNTIME_PKGS_dnf_rpmfusion="gstreamer1-libav gstreamer1-plugin-libav gstreamer1-plugins-ugly ffmpeg x264-libs"
+# shellcheck source=packages.sh
+. "$HERE/packages.sh"
 
 # Binaries aus dem Katalog (runner=process): "../nodes/target/release/omp-x" relativ zu deploy/
-mapfile -t CAT_BINS < <(sed -n 's/.*"command": \["\([^"]*\)".*/\1/p' "$ROOT_DIR/deploy/catalog.json" | sort -u)
+# JSON wirklich lesen: Einträge mit mehrzeiligem "command" fehlten beim früheren Textfilter still im Paket.
+CAT_LIST="$(python3 -I -c 'import json,sys
+print("\n".join(sorted({e["command"][0] for e in json.load(open(sys.argv[1])) if e.get("runner","process")=="process" and e.get("command")})))' "$ROOT_DIR/deploy/catalog.json")" || die "deploy/catalog.json nicht lesbar (python3?)"
+mapfile -t CAT_BINS <<<"$CAT_LIST"
 
 say "Plan"
 echo "    Paketname:     $NAME"
@@ -232,17 +228,28 @@ if [ "$DEBS" = 1 ]; then
     [ -s "$PKGLIST" ] || die "keine der Laufzeit-Pakete in den dnf-Repositories gefunden (CRB/EPEL aktiv?)"
     have createrepo_c || die "createrepo_c fehlt (dnf install createrepo_c)"
     # shellcheck disable=SC2046
-    dnf -q download --resolve --alldeps --destdir "$STAGE/rpms" --arch "$ARCH,noarch" $(cat "$PKGLIST") || die "dnf download fehlgeschlagen"
+    # Bedingte Abhängigkeiten ("X if selinux-policy-targeted", z. B. container-selinux, linuxptp-selinux) zieht dnf nur, wenn die
+    # Bedingung erfüllt ist — der Build-Container hat keine SELinux-Richtlinie, jede Standardinstallation schon. Deshalb mitladen.
+    COND="selinux-policy-targeted container-selinux linuxptp-selinux"
+    dnf -q download --resolve --alldeps --destdir "$STAGE/rpms" --arch "$ARCH,noarch" $(cat "$PKGLIST") $COND || die "dnf download fehlgeschlagen"
+    "$HERE/add-conditional-rpms.sh" "$STAGE/rpms" "$ARCH" || die "bedingte Abhängigkeiten nicht ladbar"
     [ "$(ls "$STAGE/rpms" | wc -l)" -gt 0 ] || die "keine .rpm geladen"
     # Signaturen gegen die auf dem Build-Rechner importierten Schlüssel prüfen (nichts Unsigniertes/Fremdes ins Paket)
     bad="$(rpm -K "$STAGE"/rpms/*.rpm 2>&1 | grep -v -E 'digests signatures OK$|signatures OK$|digests OK$' || true)"
     [ -z "$bad" ] || { echo "$bad" | head -10 >&2; die "RPM-Signaturprüfung fehlgeschlagen (Schlüssel importiert? rpm --import /etc/pki/rpm-gpg/*)"; }
+    # Eigene (unsignierte) RPMs erst NACH der Signaturprüfung der fremden Pakete dazulegen
+    if [ -n "$EXTRA_RPMS" ]; then
+      for f in "$EXTRA_RPMS"/*.rpm; do
+        [ -f "$f" ] || die "--extra-rpms: keine .rpm in $EXTRA_RPMS"
+        cp -a "$f" "$STAGE/rpms/"; rpm -qp --qf '%{NAME}\n' "$f" >> "$PKGLIST"
+      done
+    fi
     createrepo_c -q "$STAGE/rpms"
     # Gegenprobe: gegen einen LEEREN Installationsstand nur aus diesem Repo auflösen und die RPM-Transaktion testen
     PR="$(mktemp -d)"; mkdir -p "$PR/root"
     # shellcheck disable=SC2046
     dnf -q --installroot="$PR/root" --releasever="${DISTRO_VER%%.*}" --disablerepo='*' --repofrompath="omp-probe,file://$STAGE/rpms" --enablerepo=omp-probe \
-        --nogpgcheck --setopt=install_weak_deps=False --setopt=tsflags=test --assumeyes install $(cat "$PKGLIST") >"$PR/probe.log" 2>&1 \
+        --nogpgcheck --setopt=install_weak_deps=False --setopt=tsflags=test --assumeyes install selinux-policy-targeted $(cat "$PKGLIST") >"$PR/probe.log" 2>&1 \
       || { tail -15 "$PR/probe.log" >&2; rm -rf "$PR"; die "Pakete lassen sich aus dem lokalen Repo nicht konfliktfrei installieren (Gegenprobe)"; }
     rm -rf "$PR"
     echo "    $(ls "$STAGE/rpms" | wc -l) Pakete, $(du -sh "$STAGE/rpms" | cut -f1) (Signaturen ok, Gegenprobe ok)"
@@ -314,9 +321,10 @@ echo "    $(wc -l < "$STAGE/SHA256SUMS") Dateien in SHA256SUMS"
 # ---- 7. Packen --------------------------------------------------------------------------------------------
 say "7/7 Packen"
 mkdir -p "$OUT"
-ARCHIVE="$OUT/$NAME.tar"
-if have zstd; then ARCHIVE="$ARCHIVE.zst"; tar -C "$STAGE" -cf - . | nice -n 10 zstd -T2 -3 -q -o "$ARCHIVE" -f
-else ARCHIVE="$ARCHIVE.gz"; tar -C "$STAGE" -cf - . | nice -n 10 gzip -3 > "$ARCHIVE"; fi
+# Immer gzip: eine Standardinstallation (z. B. Rocky Minimal/Cloud) kann zstd erst nach der Installation entpacken.
+ARCHIVE="$OUT/$NAME.tar.gz"
+GZ=gzip; have pigz && GZ="pigz -p 2"
+tar -C "$STAGE" -cf - . | nice -n 10 $GZ -3 > "$ARCHIVE"
 (cd "$OUT" && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
 echo
 echo "Fertig: $ARCHIVE ($(du -sh "$ARCHIVE" | cut -f1))"

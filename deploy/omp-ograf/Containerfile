@@ -12,11 +12,12 @@ COPY node/omp-ograf /opt/omp/omp-ograf
 COPY mxl/ /opt/mxl/lib/
 COPY licenses/ /usr/share/licenses/omp-ograf/
 COPY templates/ /opt/ograf-templates/
-RUN chmod -R a+rwX /opt/ograf-templates && chmod -R a+rX /opt
-ENV OMP_OGRAF_TEMPLATES=/opt/ograf-templates LD_LIBRARY_PATH=/opt/mxl/lib XDG_RUNTIME_DIR=/tmp/xdg
+COPY entrypoint.sh /opt/omp/entrypoint.sh
+RUN mkdir -p /data && chmod -R a+rX /opt && chmod a+rx /opt/omp/entrypoint.sh
+ENV OMP_OGRAF_TEMPLATES=/data/templates LD_LIBRARY_PATH=/opt/mxl/lib XDG_RUNTIME_DIR=/tmp/xdg
 RUN mkdir -p /tmp/xdg && chmod 700 /tmp/xdg
 WORKDIR /tmp
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="omp-ograf" org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.description="OpenMediaPlatform OGraf-Grafik: Node + Web-Renderer"
-ENTRYPOINT ["/opt/omp/omp-ograf"]
+ENTRYPOINT ["/opt/omp/entrypoint.sh"]

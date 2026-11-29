@@ -2,7 +2,7 @@
 # OpenMediaPlatform — installation from the OFFLINE PACKAGE (no internet access needed, nothing is built).
 # Started from the EXTRACTED package directory (containing omp/, images.tar, debs/, SHA256SUMS):
 #
-#   tar -xf omp-offline-*.tar.zst          (or --zstd / -z depending on the extension)
+#   tar -xzf omp-offline-*.tar.gz
 #   cd <extracted directory>
 #   ./install-offline.sh [options]
 #
@@ -104,7 +104,7 @@ elif [ "$SYSPKG" = 1 ] && [ -d "$BUNDLE/rpms" ] && have dnf; then
   confirm "    Install the packages from packages.txt including dependencies now with sudo?" || die "aborted"
   # --disablerepo='*': ONLY the package directory of this bundle. The signatures were checked when the bundle was built and
   # the files are covered by SHA256SUMS, hence --nogpgcheck for this local repository.
-  run "sudo dnf install -y --disablerepo='*' --repofrompath=omp-offline,file://$BUNDLE/rpms --enablerepo=omp-offline --nogpgcheck --setopt=install_weak_deps=False $(tr '\n' ' ' < "$BUNDLE/packages.txt")"
+  run "sudo dnf install -y --refresh --disablerepo='*' --repofrompath=omp-offline,file://$BUNDLE/rpms --enablerepo=omp-offline --nogpgcheck --setopt=install_weak_deps=False $(tr '\n' ' ' < "$BUNDLE/packages.txt")"
 elif [ "$SYSPKG" = 1 ] && { [ -d "$BUNDLE/debs" ] || [ -d "$BUNDLE/rpms" ]; }; then
   warn "no matching package manager — the packages from packages.txt must be installed beforehand (Podman, make, curl, openssl, GStreamer base/good/bad/ugly/libav)"
 else
@@ -136,6 +136,21 @@ run "mkdir -p \"$TARGET\" && tar -C \"$BUNDLE/omp\" -cf - . | tar -C \"$TARGET\"
 # Marker: prebuilt binaries, never build (start-omp.sh/start-supervisor.sh/preflight read it)
 run "printf 'offline-package %s\\ninstalled %s\\n' \"$(mf name)\" \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" > \"$TARGET/.offline-install\""
 run "chmod +x \"$TARGET\"/bin/* \"$TARGET\"/deploy/dev/*.sh \"$TARGET\"/deploy/offline/*.sh 2>/dev/null || true"
+
+# Typen, die es hier nur als Container-Paket gibt (z. B. OGraf unter Rocky: kein wpesrc): nativen Katalogeintrag entfernen,
+# sonst steht ein nicht lauffähiger Typ im Katalog und der Import unter demselben Namen wird abgelehnt.
+if [ "$DRY" != 1 ] && [ -d "$BUNDLE/rpms" ] && [ -f "$BUNDLE/node-images.tar" ] && [ -f "$TARGET/deploy/offline/node-packages.json" ]; then
+  python3 -I - "$TARGET/deploy/offline/node-packages.json" "$TARGET/deploy/catalog.json" <<'PY'
+import json, sys
+drop = {p["type"] for p in json.load(open(sys.argv[1])) if p.get("replacesBuiltin")}
+cat = json.load(open(sys.argv[2]))
+kept = [e for e in cat if e.get("type") not in drop]
+if len(kept) != len(cat):
+    with open(sys.argv[2], "w") as f:
+        json.dump(kept, f, ensure_ascii=False, indent=2); f.write("\n")
+    print("    catalog: replaced by container package:", ", ".join(sorted(drop)))
+PY
+fi
 
 # ---- 5. mxl.env -----------------------------------------------------------------------------------------------------
 say "5/7 MXL environment (deploy/dev/mxl.env)"

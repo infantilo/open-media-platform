@@ -64,7 +64,7 @@ cd OpenMediaPlatform
 ```
 
 Ergebnis in `~/offline/`: `omp-offline-<Datum>-<Commit>-<Arch>-<Distribution><Release>.tar.zst` (oder `.tar.gz`, wenn
-`zstd` fehlt) und eine `.sha256`-Datei. Größenordnung (gemessen, Debian 12): **ca. 0,8 GB** komprimiert (Binaries ≈ 200 MB, 7 Images ≈ 0,95 GB
+`zstd` fehlt) und eine `.sha256`-Datei. Größenordnung (gemessen, Debian 12): **ca. 0,8 GB** komprimiert (mit den Container-Paketen mehr) (Binaries ≈ 200 MB, 7 Images ≈ 0,95 GB
 unkomprimiert, ≈ 460 Systempakete ≈ 250 MB). Der Bau dauert je nach Netz 5–15 Minuten.
 
 Optionen: `--skip-build` (vorhandene Go-Binaries/UI nehmen statt neu zu bauen), `--no-images`, `--no-node-images` (nicht empfohlen: ohne Untertitel-Engine und Modelle), `--build-node-images`, `--node-package TYP`, `--with-rpmfusion`, `--only-system-packages`, `--no-system-packages`,
@@ -89,7 +89,7 @@ sh deploy/subtitle-asr/build.sh                   # Untertitel-Image MIT Modelle
 Das Skript sichert zuerst Plattform-Images und Node-Pakete auf dem Host (`save-images.sh`), baut dann im Container libmxl, die
 Go-Binaries und alle Nodes, erzeugt das lokale RPM-Repository (`rpms/`, Signaturen geprüft, Gegenprobe gegen einen leeren
 Installationsstand) und das Paket. **Danach wird alles aufgeräumt**: Container, Arbeits-Volume (Cargo, Go, vcpkg, Quellen,
-Build-Ausgaben), Zwischenverzeichnisse und das selbst gezogene Rocky-Image; übrig bleiben nur `…rocky9….tar.zst` und `.sha256`.
+Build-Ausgaben), Zwischenverzeichnisse und das selbst gezogene Rocky-Image; übrig bleiben nur `…rocky….tar.gz` und `.sha256`.
 Vor und nach dem Lauf steht der freie Plattenplatz in der Ausgabe; es werden nur selbst angelegte, nummerierte Objekte
 (`omp-rocky-build-<pid>`) gelöscht. `--keep` lässt alles zur Fehlersuche stehen.
 
@@ -99,7 +99,7 @@ libmxl samt vcpkg-Abhängigkeiten, alles `nice 19`).
 **Codecs und RPM Fusion.** Rocky enthält aus Lizenzgründen kein x264, kein libav und kein HEVC/AAC. Die Nodes nutzen
 `x264enc`, `avdec_h264`, `x265enc`, `avenc_aac`. Standard ist deshalb **mit RPM Fusion Free** (`--no-rpmfusion` lässt es weg; dann
 nur H.264 über openh264 und mit Funktionsverlust). Die Entscheidung berührt Patent-/Lizenzfragen (`docs/LIZENZ-INVENTAR.md`) und liegt
-beim Betreiber. **Nicht verfügbar unter Rocky:** das WPE-Plugin (HTML-Grafik per `wpesrc`).
+beim Betreiber. **Nicht verfügbar unter Rocky:** das WPE-Plugin (HTML-Grafik per `wpesrc`); OGraf läuft dort im Container.
 
 Installation auf dem Rocky-Zielrechner wie in §5; der Installer nutzt `rpms/` als **einziges** Repository (`--disablerepo='*'`).
 SELinux kann `enforcing` bleiben; `firewalld` nach `docs/INSTALLATION.md` §4 einstellen.
@@ -110,12 +110,11 @@ Datei und `.sha256` auf den Zielrechner bringen (USB-Stick, `scp`, Datenträger)
 
 ```sh
 sha256sum -c omp-offline-*.sha256          # muss "OK" melden — sonst Übertragung wiederholen
-mkdir omp-offline && tar -C omp-offline -xf omp-offline-*.tar.zst      # .tar.gz: tar -xzf
+mkdir omp-offline && tar -C omp-offline -xzf omp-offline-*.tar.gz
 cd omp-offline
 ```
 
-(`.tar.zst` braucht `zstd` auf dem Zielrechner; ohne: Paket mit `gzip`-Variante bauen oder `zstd` aus den
-Systempaketen installieren.)
+(Das Paket ist immer `.tar.gz`: eine Standardinstallation bringt `zstd` nicht mit.)
 
 ## 5. Installieren (Zielrechner, ohne Netz)
 
@@ -186,7 +185,12 @@ mit Container-Runner laufen sollen.
 - **Nichts bauen**: Auf dem Zielrechner lässt sich OMP aus dem Paket nicht neu kompilieren (kein Go/Rust/Deno, keine
   `-dev`-Pakete). Codeänderungen = neues Paket auf dem Build-Rechner.
 - **Cloud-Funktionen** (Kap. 35) brauchen naturgemäß Internet; ohne bleiben sie aus.
-- **OGraf unter Rocky**: das WPE-Plugin fehlt dort, der native Node `omp-ograf` startet nicht (`wpesrc` nicht gefunden). Ersatz ist das Container-Paket (Debian-Image mit WPE): auf dem Build-Rechner `deploy/offline/ograf-container.sh export`, auf dem Zielrechner `deploy/offline/ograf-container.sh import omp-ograf-image.tar` (bei laufendem Orchestrator); in der Oberfläche den Typ „OGraf Graphics (Container)“ (`omp-ograf-pkg`) verwenden.
+- **OGraf unter Rocky**: das WPE-Plugin fehlt dort. Das Rocky-Paket enthält OGraf deshalb als Container (Debian-Image mit WPE);
+  der Installer ersetzt den nativen Katalogeintrag, der Typ heißt weiter `omp-ograf`. Eigene Vorlagen liegen im Datenvolumen
+  `omp-data-omp-ograf` und überleben Neustart und Update (mit dem Entfernen des Node-Typs verschwinden sie).
+- **WebRTC und SRT unter Rocky**: `webrtcbin` und `srtsink`/`srtsrc` liefert die Distribution nicht. Der Paketbau erzeugt dafür das
+  RPM `omp-gst-plugins` aus den GStreamer-Quellen derselben Version (`build-gst-plugins.sh`) und prüft alle benötigten Elemente
+  (`required-gst-elements.txt`). Nicht enthalten: JPEG XS (`rtpjxsv*`), DeckLink, MTL.
 - **WPE/OGraf** (`omp-ograf`): die Pakete `gstreamer1.0-wpe`/`libwpebackend-fdo-1.0-1` sind in der Systempaket-Liste, sofern
   die Distribution sie führt; sonst fehlt OGraf-Rendering.
 - **Images mit `:latest`** (NATS, NMOS-Registry, Caddy …): das Paket friert den Stand des Bautags ein. Ein späteres Paket

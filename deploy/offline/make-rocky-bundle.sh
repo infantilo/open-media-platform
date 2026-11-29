@@ -2,7 +2,7 @@
 # Baut das OFFLINE-PAKET für Rocky Linux 9 oder 10 (Standard 10, per ROCKY=9) — auf JEDEM Linux-Rechner mit Internet und rootless Podman (z. B. dieser Entwicklungsrechner).
 # Gebaut wird in einem WEGWERF-Rocky-Container (glibc/GStreamer wie auf dem Zielrechner); danach wird ALLES wieder aufgeräumt:
 # Container, Arbeits-Volume (Cargo/Go/vcpkg/Quellen/Build-Ausgaben), Zwischenverzeichnisse, das selbst gezogene Rocky-Image.
-# Übrig bleiben nur  <out>/omp-offline-…-rocky9.tar.zst  und die .sha256-Datei. Vorher/nachher wird der freie Plattenplatz gezeigt.
+# Übrig bleiben nur  <out>/omp-offline-…-rocky10.tar.gz  und die .sha256-Datei. Vorher/nachher wird der freie Plattenplatz gezeigt.
 #
 #   deploy/offline/make-rocky-bundle.sh [Optionen]
 #     --out VERZ              Ausgabe (Standard: ./offline-bundle)
@@ -12,6 +12,7 @@
 #                             Standard: MIT RPM Fusion (die Knoten nutzen x264enc/avdec_h264 …). Codec-Lizenzen: docs/LIZENZ-INVENTAR.md
 #     --min-free-gb N         Mindestplatz auf dem Podman-Speicher (Standard 14)
 #     --keep                  nichts aufräumen (Fehlersuche: Container "omp-rocky-build-*" + Volume bleiben)
+#     --no-rebuild-node-images  vorhandene Node-Images nehmen statt omp-ograf/omp-subtitle-asr neu zu bauen
 #     --skip-images           keine Plattform-Images/Node-Pakete holen (nur zum Testen des Builds)
 #
 # Voraussetzungen auf dem Build-Rechner: podman, git, gebautes UI (ui/dist; sonst `make ui`), die Container-Images laut
@@ -20,7 +21,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-OUT="$PWD/offline-bundle"; JOBS=2; IMG="quay.io/rockylinux/rockylinux:${ROCKY:-10}"; RPMFUSION=1; MINFREE=14; KEEP=0; SKIPIMG=0
+OUT="$PWD/offline-bundle"; JOBS=2; IMG="quay.io/rockylinux/rockylinux:${ROCKY:-10}"; RPMFUSION=1; MINFREE=14; KEEP=0; SKIPIMG=0; REBUILD=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="${2:?}"; shift 2 ;;
@@ -30,6 +31,7 @@ while [ $# -gt 0 ]; do
     --min-free-gb) MINFREE="${2:?}"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     --skip-images) SKIPIMG=1; shift ;;
+    --no-rebuild-node-images) REBUILD=0; shift ;;
     -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unbekannte Option: $1 (siehe --help)" >&2; exit 2 ;;
   esac
@@ -69,7 +71,13 @@ trap cleanup EXIT
 
 if [ "$SKIPIMG" = 0 ]; then
   say "1/3 Plattform-Images und Node-Pakete (Untertitel mit Modellen) auf dem Host sichern"
-  "$HERE/save-images.sh" --out "$WORK/images"
+  if [ "$REBUILD" = 1 ]; then
+    command -v cargo >/dev/null || die "cargo fehlt (oder --no-rebuild-node-images, dann werden VORHANDENE, evtl. veraltete Images genommen)"
+    (cd "$ROOT/nodes" && CARGO_BUILD_JOBS="$JOBS" nice -n 19 cargo build --release -p omp-ograf -p omp-subtitle-asr)
+    (cd "$ROOT" && nice -n 19 sh deploy/container/build.sh omp-ograf && nice -n 19 sh deploy/subtitle-asr/build.sh)
+  fi
+  # omp-ograf: Rocky hat kein wpesrc, der Grafik-Node läuft dort nur im Container
+  "$HERE/save-images.sh" --out "$WORK/images" --node-package omp-ograf
 else
   mkdir -p "$WORK/images"
 fi

@@ -17,12 +17,16 @@ fi
 dnf -y -q install --setopt=install_weak_deps=False \
   gcc gcc-c++ make pkgconf-pkg-config cmake ninja-build bison flex clang clang-devel git curl zip unzip tar xz findutils which \
   openssl-devel zlib-devel createrepo_c rpm-sign \
-  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-bad-free-devel libnice-devel glib2-devel \
+  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-bad-free-devel libnice-devel glib2-devel libfabric-devel rdma-core-devel \
   python3 zstd
 # alle Repository-Schlüssel importieren: make-offline-bundle.sh prüft damit die Signatur jedes geladenen RPMs
 rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-* 2>/dev/null || true
 
 export HOME=/work; mkdir -p /work; cd /work
+
+say "Fehlende GStreamer-Plugins (webrtc, srt) als RPM bauen und alle benötigten Elemente prüfen"
+bash /in/repo/deploy/offline/build-gst-plugins.sh /work/extra-rpms
+OMP_RPMFUSION="$RPMFUSION" bash /in/repo/deploy/offline/check-gst-elements.sh /work/extra-rpms
 export CARGO_HOME=/work/cargo RUSTUP_HOME=/work/rustup
 if ! command -v cargo >/dev/null; then
   say "Rust-Toolchain (rustup)"
@@ -44,8 +48,9 @@ mkdir -p /work/src/ui && cp -a /in/ui-dist /work/src/ui/dist
 cd /work/src
 
 say "MXL (libmxl) bauen — portables CPU-Ziel x86-64-v2"
-export VCPKG_ROOT=/work/vcpkg MXL_TARGET_ARCH=x86-64-v2 MXL_BUILD_JOBS="$J"
+export VCPKG_ROOT=/work/vcpkg MXL_TARGET_ARCH=x86-64-v2 MXL_BUILD_JOBS="$J" MXL_FABRICS=1
 nice -n 19 bash deploy/dev/install-mxl.sh
+[ -e third_party/mxl/build/Linux-GCC-Release/lib/fabrics/ofi/libmxl-fabrics.so ] || { echo "FEHLER: libmxl-fabrics.so nicht gebaut (Fabrics-Gateways liefen nicht)" >&2; exit 1; }
 
 say "Go-Binaren"
 [ ! -d /in/gomod ] || export GOPROXY="file:///in/gomod,https://proxy.golang.org,direct"
@@ -72,6 +77,6 @@ mkdir -p nodes/target/release
 say "Offline-Paket"
 OMP_COMMIT="$(git -C /in/repo rev-parse --short HEAD)"; export OMP_COMMIT
 [ -z "$(git -C /in/repo status --porcelain --untracked-files=no)" ] || export OMP_DIRTY=-dirty
-args=(--skip-build --images-dir /in/images --out /out --no-plugin)
+args=(--skip-build --images-dir /in/images --out /out --no-plugin --extra-rpms /work/extra-rpms)
 [ "$RPMFUSION" != 1 ] || args+=(--with-rpmfusion)
 nice -n 19 bash deploy/offline/make-offline-bundle.sh "${args[@]}"

@@ -108,11 +108,13 @@ if [ "$NODE_IMAGES" = 1 ]; then
     for p in $(needs_for "$t"); do
       podman run --rm --entrypoint sh "$img" -c "[ -s '$p' ]" || die "$img: '$p' fehlt oder ist leer — Image unvollständig (sh deploy/${t#omp-}/build.sh nach tools/asr-engine/install.sh [+ install-diarization.sh])"
     done
+    [ "$t" != omp-ograf ] || podman run --rm --entrypoint sh "$img" -c 'ls /usr/lib/*/gstreamer-1.0/libgstwpe.so >/dev/null' || die "$img enthält libgstwpe.so nicht"
+    replaces=false; [ "$t" != omp-ograf ] || replaces=true   # ersetzt auf rpm-Systemen den nativen Katalogeintrag (install-offline.sh)
     models=""
     [ "$t" = omp-subtitle-asr ] && models='["ggml-base","ggml-small","sherpa-onnx segmentation","sherpa-onnx embedding"]'
     ef="deploy/${t#omp-}/catalog-entry.json"; [ -f "$ROOT_DIR/$ef" ] || ef="deploy/$t/catalog-entry.json"
     [ "$t" = omp-ffmpeg-sandbox ] && ef=""
-    entries+=("{\"type\":\"$t\",\"version\":\"$ver\",\"image\":\"$img\",\"entry\":\"$ef\",\"models\":${models:-[]}}")
+    entries+=("{\"type\":\"$t\",\"version\":\"$ver\",\"image\":\"$img\",\"entry\":\"$ef\",\"models\":${models:-[]},\"replacesBuiltin\":$replaces}")
     nimgs+=("$img")
   done
   printf '%s\n' "${nimgs[@]}" > "$OUT/node-images.list"
