@@ -192,6 +192,18 @@ export OMP_CATALOG_PATH="$ROOT_DIR/deploy/catalog.json"
 # Ordner wie backup-omp.sh/restore-omp.sh, gleicher Grund für den
 # absoluten Pfad wie bei OMP_UI_DIR/OMP_CATALOG_PATH oben.
 export OMP_BACKUP_DIR="$ROOT_DIR/.backups"
+# Paketinstallation: Die Vorgaben des Orchestrators ("../data", "../.run") gelten für den Start aus orchestrator/ und lägen
+# hier NEBEN dem Installationsverzeichnis. Deshalb ausdrücklich innerhalb setzen. Eine ältere Installation, deren
+# Anmeldegeheimnis schon außerhalb liegt, behält ihren bisherigen Ort.
+if [ "$PREBUILT" = 1 ]; then
+  DATA_DIR="$ROOT_DIR/data"
+  [ -f "$DATA_DIR/auth-jwt-secret" ] || [ ! -f "$ROOT_DIR/../data/auth-jwt-secret" ] || DATA_DIR="$ROOT_DIR/../data"
+  mkdir -p "$DATA_DIR"
+  export OMP_AUTH_JWT_SECRET_FILE="${OMP_AUTH_JWT_SECRET_FILE:-$DATA_DIR/auth-jwt-secret}"
+  export OMP_RAFT_DATA_DIR="${OMP_RAFT_DATA_DIR:-$DATA_DIR/raft/${OMP_NODE_ID:-node-1}}"
+  export OMP_NODE_VERSIONS_DIR="${OMP_NODE_VERSIONS_DIR:-$ROOT_DIR/.node-versions}"
+  export OMP_UPDATE_PUBKEY_FILE="${OMP_UPDATE_PUBKEY_FILE:-$ROOT_DIR/.run/update-trusted.pub}"
+fi
 # System-Update per Browser-Upload (docs/entwuerfe/ENTWURF-SYSTEM-UPDATE.md): Ablage
 # der Pakete + vertrauenswürdige Ed25519-Public-Keys (einer pro Zeile,
 # erzeugt mit `make update-keygen`). Ohne Schlüsseldatei wird jedes Paket
