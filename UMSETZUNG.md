@@ -6959,6 +6959,7 @@ fremder Buchungs-/Leitungsverwaltungssysteme, Lautheitsangleichung (gehört zu d
 | 106.16 Inhaltsbasierte Messung | offen | | |
 | 106.17 Doku-Abschluss | erledigt (2026-11-22, uncommittet) | – | BENUTZERHANDBUCH §10p (Ablauf planen→testen→live→abbauen, „unverändert“, Rückwege, Grenzen), HANDBUCH Modul-mcr-Absatz (Überwachung, Alarme, Rollen, Kette, Betrieb, Grenzen), ENTWURF-MCR §9 Endstand, ARCHITECTURE §33.4a. Screenshots hell/dunkel und README-Zeile: siehe Prüfung unten |
 | Englische Handbücher (2026-11-23) | erledigt | 2026-11-23 | `docs/MANUAL.md` (= HANDBUCH.md) und `docs/USER-MANUAL.md` (= BENUTZERHANDBUCH.md): vollständige englische Fassungen, gleiche Abschnittsnummern, englische Oberflächenbezeichnungen; deutsche Originale verweisen darauf. **Pflege:** Änderungen am deutschen Handbuch im selben Arbeitsgang in die englische Fassung übernehmen (deutsch ist maßgeblich). Abgleich: `grep -c '^## ' ` beider Dateien muss gleich sein. |
+| 106.18 Fehlererkennung nur auf Sendung (Tally) | erledigt (2026-11-30), Go-/Rust-Tests grün; **nicht live geprüft** | – | `mcr/tally.go`, `omp.tallystate.<geber>` im Node-SDK, ARCHITECTURE §33 M16 |
 
 ## Kapitel 107: Audio-Matrix `omp-audio-matrix` — freie Ein-/Ausgänge, Kreuzschiene, Kanal-Labels, MCR-Anbindung (Nutzerauftrag 2026-11-24, **umgesetzt, uncommittet**)
 
@@ -7131,3 +7132,17 @@ müssen neu gesetzt werden) oder gleiche ID (Orchestrator verhandelt neu)? Vorsc
 4. **Umschalter blieb nach dem Anlauf auf dem Standby**: Aussetzer des Hauptmischers beim Aufschalten (mehr als 3 Bilder) schalteten um, ohne Rückkehr. Jetzt: Anlauf-Schonzeit (`arm_required`, scharf erst nach erstem gesunden Hauptsignal, spätestens 10 s) und Rückkehr nach 5 s stabilem Hauptsignal (`returnMs`/`minHoldMs` 5000).
 Beobachtung: Ein Aufschalten einer Quelle lässt die PGM-Ausgabe des Mischers kurz (> 3 Bilder) aussetzen — der Umschalter reagiert darauf wie auf einen Ausfall (schaltet auf den Standby, der durch die Spiegelung gleichzeitig aussetzen kann). Das ist kein Fehler des Umschalters, sondern eine Eigenschaft des Mischers; **nicht untersucht**.
 Die Standby-Kachel `s` (vor der Übernahme) ist in der Konsole bedienbar — ein Befehl dort wird nicht an den Primär gespiegelt (nur Primär → Standby). Nicht verhindert.
+
+## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **nur Plan, noch kein Code**)
+
+Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitzung.
+
+| Schritt | Inhalt | Verifikation |
+|---|---|---|
+| **110.1 Vorlagenformat + Prüfung** | Crate `omp-gst`: Vorlage lesen/validieren (Art, Anschlüsse, Anker, Parameter mit Typ/Bereich/Ziel `element.eigenschaft`), Positivliste der Elemente als Datei | Rust-Tests: gültige Vorlage; **negativ:** fehlender Anker, unbekanntes Element, `filesrc`/`filesink`, Parameterwert mit `!` bleibt ein Wert |
+| **110.2 Art `source`** | Pipeline bauen, `omp_vout`/`omp_aout` → MXL, NMOS-Sender, Elementprüfung auch bei dynamisch erzeugten Elementen, Wiederaufbau mit gleichen Flow-IDs (Muster `omp-hls-source`) | Live mit `videotestsrc`-Vorlage: Flows im Viewer, Bildzähler steigt ~10 s; verbotenes Element → Node meldet Fehler, kein Flow |
+| **110.3 Arten `processor` und `sink`** | MXL-Eingang per IS-05 an `omp_vin`/`omp_ain`; Herkunfts-Index beim Verarbeiten erhalten bzw. Abweichung dokumentieren | Live: Quelle → `videobalance`-Vorlage → Viewer; Umstecken im Betrieb; Latenz messen |
+| **110.4 Laufzeit-Parameter** | Parameter im Descriptor, PATCH setzt die Eigenschaft; Stop/Start verliert nichts | Test + Live: Wert ändern, Workflow stoppen/starten, Wert bleibt |
+| **110.5 Katalog und Verwaltung** | Mitgelieferte Beispielvorlagen, Auswahl je Instanz (Node-Option), Verwaltung nur für Administratoren, Host-Agent-Freigabe, Handbücher | Negativtest: Konto ohne Admin kann keine Vorlage ändern; Remote-Start |
+| **110.6 Container und fremde Plugins** | Betrieb im Container mit zusätzlichem Plugin-Verzeichnis, Beispiel Web-Overlay mit Transparenz (Fill/Key) | Live im Container; ohne Plugin klare Fehlermeldung |
+

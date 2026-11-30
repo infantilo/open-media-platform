@@ -258,6 +258,21 @@ pub struct NodeHandle {
     shared_receivers: Arc<std::sync::Mutex<RegisteredReceivers>>,
     liveness: Arc<crate::liveness::LivenessMonitor>,
     kpis: Arc<crate::kpi::RateKpis>,
+    /// Quellen, die dieser Node gerade auf Sendung hat; `None`, solange er nie Tally gesendet hat (kein Geber).
+    tally_on: Arc<std::sync::Mutex<Option<std::collections::BTreeSet<String>>>>,
+}
+
+/// Abstand der Zustandsmeldung eines Tally-Gebers (`omp.tallystate.<geber>`).
+const TALLY_STATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Führt die Menge der auf Sendung stehenden Quellen nach.
+fn remember_tally(set: &mut Option<std::collections::BTreeSet<String>>, target: &str, on: bool) {
+    let set = set.get_or_insert_with(Default::default);
+    if on {
+        set.insert(target.to_string());
+    } else {
+        set.remove(target);
+    }
 }
 
 impl NodeHandle {
@@ -339,6 +354,8 @@ impl NodeHandle {
     /// dem gerade auf Programm geschalteten Quell-Node). Kein NATS
     /// verbunden ⇒ stiller No-Op wie bei `publish_alert`.
     pub async fn publish_tally(&self, target_node_id: &str, on: bool) {
+        // Vor dem Senden merken: die Zustandsmeldung heilt so auch ein verlorenes Ereignis.
+        remember_tally(&mut self.tally_on.lock().expect("lock poisoned"), target_node_id, on);
         let Some(publisher) = &self.publisher else {
             eprintln!("omp-node-sdk: tally dropped (no nats connection): {target_node_id} on={on}");
             return;
@@ -890,7 +907,26 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         shared_receivers: shared_receivers.clone(),
         liveness: liveness.clone(),
         kpis: kpis.clone(),
+        tally_on: Default::default(),
     };
+
+    // Zustandsmeldung des Tally-Gebers: Ereignisse (`omp.tally.>`) werden nicht aufbewahrt; wer neu hinzukommt (z. B. der
+    // Orchestrator nach einem Neustart), erfährt den Stand über dieses eigene Thema, ohne dass Ereignis-Empfänger Wiederholungen sehen.
+    if let Some(p) = publisher.clone() {
+        let (tally_on, subject) = (handle.tally_on.clone(), format!("omp.tallystate.{}", handle.node_id));
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(TALLY_STATE_INTERVAL);
+            loop {
+                tick.tick().await;
+                let on = tally_on.lock().expect("lock poisoned").clone();
+                if let Some(on) = on {
+                    let payload = serde_json::json!({ "on": on });
+                    // Zeitlimit: ein hängender `flush()` darf die Schleife nicht für immer anhalten.
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), p.publish_json(subject.clone(), &payload)).await;
+                }
+            }
+        });
+    }
 
     // Bugfix 2026-07-26 (Geister-Kacheln im Flow-Editor nach Stop/
     // Pause): der Instanz-Launcher stoppt eine lokale Node ausschließlich

@@ -33,7 +33,7 @@ authorization {
 
     # Nodes: weder Host-Kommandos lesen noch senden, keine JetStream-Verwaltung.
     { user: "node", password: $NATS_NODE_PASSWORD, permissions: {
-        publish: { allow: ["omp.health.*", "omp.alert.*", "omp.tally.>", "omp.player.>", "omp.gpio.>", "omp.midi.>", "omp.ptz.>", "vfa.vision.>"] }
+        publish: { allow: ["omp.health.*", "omp.alert.*", "omp.tally.>", "omp.tallystate.*", "omp.player.>", "omp.gpio.>", "omp.midi.>", "omp.ptz.>", "vfa.vision.>"] }
         subscribe: { allow: ["omp.tally.>", "omp.channel.*.trigger", "vfa.vision.>", "_INBOX.>"] }
     } }
   ]

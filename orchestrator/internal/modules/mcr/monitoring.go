@@ -177,6 +177,7 @@ func (rt *Runtime) StopMonitoring(ctx context.Context, eventID string) {
 	delete(rt.monSent, eventID)
 	delete(rt.monLast, eventID)
 	delete(rt.monAlarms, eventID)
+	delete(rt.arm, eventID)
 	rt.mu.Unlock()
 }
 
@@ -241,6 +242,7 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 		}
 	}
 
+	armed := rt.armed(e.ID)
 	var tiles []Tile
 	alarms := map[string][]string{}
 	outSender := map[string]string{}
@@ -265,8 +267,10 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 		if sw, ok := have[id]; ok {
 			if scopeInst := instanceOf(sw, monRoleScope); scopeInst != "" {
 				rt.linkScope(ctx, e, line, outV, outA, scopeInst)
-				rt.applyScopeProfile(ctx, e, line, scopeInst)
-				active = rt.activeAlarms(ctx, scopeInst)
+				rt.applyScopeProfile(ctx, e, line, scopeInst, armed)
+				if armed {
+					active = rt.activeAlarms(ctx, scopeInst)
+				}
 			}
 		}
 		alarms[id] = active
@@ -414,6 +418,9 @@ func (rt *Runtime) MonitoringStatus(eventID string) map[string]any {
 		out["layout"] = l
 	}
 	out["alarms"] = rt.monAlarms[eventID]
+	if a, ok := rt.arm[eventID]; ok {
+		out["activation"] = map[string]any{"mode": ActivationOnAir, "armed": a.armed, "onAirLines": a.onAir}
+	}
 	rt.mu.Unlock()
 	return out
 }
@@ -483,8 +490,8 @@ func (rt *Runtime) watched(eventID string) bool {
 
 // applyScopeProfile sendet Profil und Abweichungen der Leitung an ihren Scope (Quelle der Wahrheit = Datenbank); je Instanz und Stand einmal,
 // nach Neustart der Instanz und bei Änderung erneut — zur Laufzeit ohne Neustart.
-func (rt *Runtime) applyScopeProfile(ctx context.Context, e Event, l Line, scopeInst string) {
-	params := EffectiveMon(e.Monitoring, l.Monitoring).ScopeParams()
+func (rt *Runtime) applyScopeProfile(ctx context.Context, e Event, l Line, scopeInst string, armed bool) {
+	params := ArmedParams(EffectiveMon(e.Monitoring, l.Monitoring), armed)
 	if len(params) == 0 {
 		return
 	}

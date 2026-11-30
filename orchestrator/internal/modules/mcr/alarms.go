@@ -348,6 +348,10 @@ func (rt *Runtime) IngestAlarm(ctx context.Context, s *Service, in AlarmIn) erro
 	if in.State != "cleared" && e.State != StateTesting && e.State != StateLive {
 		return nil
 	}
+	// „Nur wenn auf Sendung“: eine nachlaufende Meldung eines Scopes eröffnet keinen Alarm, solange die Prüfung ruht.
+	if in.State != "cleared" && !rt.armed(e.ID) && rt.fromScope(in.NodeID) {
+		return nil
+	}
 	name := l.Name
 	switch in.State {
 	case "cleared":

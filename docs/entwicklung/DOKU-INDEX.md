@@ -102,9 +102,10 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 6729 Kapitel 104: PTZ-Kamerasteuerung `omp-ptz`
 6742 Kapitel 105: TAMS — zeitadressierter Medienspeicher: Aufnahme, Wiedergabe, optional eigener Speicher
 6784 Kapitel 106: Hauptkontrollraum (MCR / Ingest-Leitstelle) — Leitungen, Hausformat nur bei Abweichung, A/
-6963 Kapitel 107: Audio-Matrix `omp-audio-matrix` — freie Ein-/Ausgänge, Kreuzschiene, Kanal-Labels, MCR-An
-7052 Kapitel 108: Ausfallfreier Umzug über Hostgrenzen trotz MXL-Gegenstellen
-7089 Kapitel 109: Ausfallfreies Hot-Standby
+6964 Kapitel 107: Audio-Matrix `omp-audio-matrix` — freie Ein-/Ausgänge, Kreuzschiene, Kanal-Labels, MCR-An
+7053 Kapitel 108: Ausfallfreier Umzug über Hostgrenzen trotz MXL-Gegenstellen
+7090 Kapitel 109: Ausfallfreies Hot-Standby
+7136 Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst`
 
 ## ARCHITECTURE.md
 
@@ -141,4 +142,5 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 4619 31. Netzwerkarme Platzierung: Verbünde statt Einzelrollen
 4642 32. Getrennte MXL-Domains
 4651 33. Hauptkontrollraum (MCR / Ingest-Leitstelle)
-4785 34. Audio-Matrix `omp-audio-matrix` (Kap. 107, Plan 2026-11-24)
+4790 34. Audio-Matrix `omp-audio-matrix` (Kap. 107, Plan 2026-11-24)
+4811 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, Plan 2026-11-30, noch kein Code)

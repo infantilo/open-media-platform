@@ -10,7 +10,7 @@ export interface Reaction {
   actions: string[]; gpio?: { target: string; pin: number }; panels?: number[];
   holdSeconds?: number; select?: string; fallback?: { mode?: string; lineId?: string };
 }
-export interface MonCfg { profile?: string; overrides?: Record<string, unknown>; reactions?: Reaction[] }
+export interface MonCfg { profile?: string; activation?: string; overrides?: Record<string, unknown>; reactions?: Reaction[] }
 
 export const ACTIONS = ["border", "pip", "notice", "panel", "gpio"] as const;
 const csv = (v: string): string[] | undefined => {
@@ -22,6 +22,7 @@ export function monitorEditor(initial: MonCfg | null | undefined, opts: { withRe
   const cfg: MonCfg = JSON.parse(JSON.stringify(initial ?? {}));
   const prof0 = cfg.profile ?? "";
   const profile = select([...PROFILES.map((p) => ({ value: p, label: t(`mcr.mon.prof.${p || "default"}`) })), ...((PROFILES as readonly string[]).includes(prof0) ? [] : [{ value: prof0, label: prof0 }])], prof0);
+  const activation = select([{ value: "", label: t("mcr.mon.actAlways") }, { value: "onAir", label: t("mcr.mon.actOnAir") }], cfg.activation === "onAir" ? "onAir" : "");
   let simple: Record<string, unknown> = {};
   const rest: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(cfg.overrides ?? {})) (k.endsWith(".holdSeconds") && SIMPLE_CHECKS.includes(k.split(".")[0] as SimpleCheck) ? simple : rest)[k] = v;
@@ -110,7 +111,8 @@ export function monitorEditor(initial: MonCfg | null | undefined, opts: { withRe
   };
   drawRules();
   const adv = h("details", { class: "mcr-adv" }, h("summary", {}, t("mcr.mon.advanced")), field(t("mcr.mon.overrides"), ov, t("mcr.mon.overridesHint")));
-  const el = h("div", { class: "mcr-form" }, h("div", { class: "mcr-quick" }, field(t("mcr.mon.profile"), profile, t("mcr.mon.profileHint")), badge), note(t("mcr.mon.holdHint")), holds, adv,
+  const el = h("div", { class: "mcr-form" }, ...(opts.withReactions ? [field(t("mcr.mon.activation"), activation, t("mcr.mon.activationHint"))] : []),
+    h("div", { class: "mcr-quick" }, field(t("mcr.mon.profile"), profile, t("mcr.mon.profileHint")), badge), note(t("mcr.mon.holdHint")), holds, adv,
     ...(opts.withReactions ? [h("h4", {}, t("mcr.mon.rules")), note(t("mcr.mon.rulesHint")), box] : []));
   return {
     el,
@@ -123,6 +125,7 @@ export function monitorEditor(initial: MonCfg | null | undefined, opts: { withRe
         if (k.trim() && v.length) o[k.trim()] = parseParam(v.join("="));
       }
       if (Object.keys(o).length) out.overrides = o;
+      if (opts.withReactions && activation.value) out.activation = activation.value;
       if (opts.withReactions && rules.length) out.reactions = rules.map((r) => ({ ...r, name: r.name === r.id ? undefined : r.name }));
       return Object.keys(out).length ? out : null;
     },

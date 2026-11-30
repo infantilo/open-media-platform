@@ -4,7 +4,7 @@ export interface WallAlarm { id: string; lineId: string; lineName: string; kind:
 export interface WallLine { id: string; name: string; level: string; umd: string; alarms: string[]; alarmItems?: WallAlarm[]; x: number; y: number; w: number; h: number }
 export interface WallEvent {
   id: string; name: string; state: string; plannedStart?: string; level: string; previewNodeId?: string;
-  canvasW: number; canvasH: number; lines: WallLine[]; alarmCount: number;
+  canvasW: number; canvasH: number; lines: WallLine[]; alarmCount: number; detection?: "armed" | "waiting";
   hasPip?: boolean; pipLine?: string; pipLock?: string; notices?: WallAlarm[];
   access?: { role?: string; view: boolean; test: boolean; live: boolean; edit: boolean };
 }

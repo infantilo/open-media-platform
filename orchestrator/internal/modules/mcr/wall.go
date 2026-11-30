@@ -59,6 +59,8 @@ type WallEvent struct {
 	PipLine string      `json:"pipLine,omitempty"`
 	PipLock string      `json:"pipLock,omitempty"`
 	Notices []WallAlarm `json:"notices"`
+	// Detection: nur bei Aktivierung „wenn auf Sendung“ — `armed` (Prüfung läuft) oder `waiting`.
+	Detection string `json:"detection,omitempty"`
 	// Access: was die Person an diesem Event darf (nil = nicht angegeben).
 	Access *EventAccess `json:"access,omitempty"`
 }
@@ -176,6 +178,11 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 			layout = &l
 		}
 		alarms = rt.monAlarms[e.ID]
+		if a, ok := rt.arm[e.ID]; ok && live {
+			if we.Detection = "waiting"; a.armed {
+				we.Detection = "armed"
+			}
+		}
 		rt.mu.Unlock()
 		pips := map[string]MVPip{}
 		if layout != nil {

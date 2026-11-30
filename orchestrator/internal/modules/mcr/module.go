@@ -93,6 +93,14 @@ func (m *Module) WatchAlarms(ctx context.Context, hub Subscriber) {
 	m.rt.WatchAlarms(ctx, m.svc, hub)
 }
 
+// WatchTally führt den Tally-Stand mit, bis ctx endet.
+func (m *Module) WatchTally(ctx context.Context, hub Subscriber) {
+	if m.rt == nil || m.rt.Tally == nil {
+		return
+	}
+	m.rt.Tally.Watch(ctx, hub)
+}
+
 // Start: regelmäßiger Abgleich der laufenden Events (nur auf dem Raft-Leader).
 func (m *Module) Start(ctx context.Context, d module.Deps) error {
 	if m.rt == nil || m.svc == nil {

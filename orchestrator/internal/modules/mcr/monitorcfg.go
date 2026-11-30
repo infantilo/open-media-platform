@@ -17,6 +17,9 @@ type MonCfg struct {
 	Profile string `json:"profile,omitempty"`
 	// Abweichungen vom Profil: `<Prüfung>.<Feld>` → Wert, z. B. `black.holdSeconds: 5`. Felder: enabled, threshold, holdSeconds, severity.
 	Overrides map[string]any `json:"overrides,omitempty"`
+	// Activation (nur am Event): wann die Signalprüfung läuft — leer/`always` = in Test und auf Sendung, `onAir` = nur solange
+	// irgendein Tally-Geber außerhalb des MCR eine Leitung des Events auf Sendung meldet.
+	Activation string `json:"activation,omitempty"`
 	// Reaktionsregeln (nur am Event, 106.13e).
 	Reactions []Reaction `json:"reactions,omitempty"`
 }
@@ -54,6 +57,14 @@ func ValidateMon(label string, raw json.RawMessage, isEvent bool) error {
 	if len(c.Reactions) > 0 && !isEvent {
 		return bad("%s: Reaktionsregeln gehören ans Event", label)
 	}
+	switch c.Activation {
+	case "", ActivationAlways, ActivationOnAir:
+	default:
+		return bad("%s: Aktivierung „%s“ ungültig (always|onAir)", label, c.Activation)
+	}
+	if c.Activation != "" && !isEvent {
+		return bad("%s: die Aktivierung gehört ans Event", label)
+	}
 	return ValidateReactions(label, c.Reactions)
 }
 
@@ -61,7 +72,7 @@ func ValidateMon(label string, raw json.RawMessage, isEvent bool) error {
 func EffectiveMon(event, line json.RawMessage) MonCfg {
 	e, _ := ParseMon(event)
 	l, _ := ParseMon(line)
-	out := MonCfg{Profile: e.Profile, Overrides: map[string]any{}, Reactions: e.Reactions}
+	out := MonCfg{Profile: e.Profile, Overrides: map[string]any{}, Activation: e.Activation, Reactions: e.Reactions}
 	for k, v := range e.Overrides {
 		out.Overrides[k] = v
 	}

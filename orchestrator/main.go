@@ -1295,6 +1295,15 @@ func main() {
 	mcrMod.SetRuntime(&mcrmod.Runtime{Alerter: func(a alertsink.Alert) { alertSink.Send(a) }, Wf: workflowSvc, Nodes: mcrNodes{nodes: store, http: nodeHTTPClient}, SecretsDir: mcrSecretsDir,
 		Sources: mcrFabric{nodes: store, graph: graphSvc},
 		Monitor: mcrFabric{nodes: store, graph: graphSvc},
+		Tally:   mcrmod.NewTallyBoard(),
+		NodeAlive: func(nodeID string) bool {
+			for _, n := range store.List() {
+				if n.ID == nodeID {
+					return n.Online
+				}
+			}
+			return false
+		},
 		Resolve: func(nodeID string) (string, string, bool) {
 			wid, _, role, ok := workflowSvc.FindRoleForNode(nodeID)
 			return wid, role, ok
@@ -1305,6 +1314,7 @@ func main() {
 		Capacity: mcrCapacity{hosts: hostStore, metrics: hostMetricsTracker, local: launcherSvc, profiles: profileStore},
 		Intercom: &mcrmod.Intercom{Svc: extsvcMod, Fabric: mcrFabric{nodes: store, graph: graphSvc}}})
 	go runWhileLeader(ctx, clusterNode, func(ctx context.Context) { mcrMod.WatchAlarms(ctx, hub) }) // Alarmhistorie (106.13d)
+	go mcrMod.WatchTally(ctx, hub)                                                                  // auf JEDER Instanz: ein neuer Leader kennt den Tally-Stand sofort
 	extsvcMod.S = extsvcmod.Services{Nodes: store, Secrets: serviceSecrets{l: launcherSvc, token: serviceToken}, HTTP: &http.Client{Transport: nodeauth.Wrap(nodeTransport), Timeout: 10 * time.Second}}
 	processStore := process.NewStore(database)
 	// EventPublisher = nc direkt (erfüllt process.EventPublisher: Publish

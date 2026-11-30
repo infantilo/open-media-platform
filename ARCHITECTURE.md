@@ -4746,6 +4746,11 @@ Ansicht, Aufzeichnung) zusammenfassen.
   und Operator-Sperre; zur Laufzeit änderbar, Stop/Start-fest (UMSETZUNG 106.13e).
 * **M15 Leitungsmitschnitt über den vorhandenen Ingest** (Nutzer 2026-11-20), kein eigener Speicherpfad im Leitungs-Node; Vorprüfung in 106.7,
   ob der Ingest einen Strom-Eingang kennt oder nur MXL-Flows.
+* **M16 Fehlererkennung wahlweise nur auf Sendung** (Nutzer 2026-11-30): `monitoring.activation = onAir` je Event. Der Orchestrator führt
+  den Tally-Stand je Quelle und Geber auf jeder Instanz mit; Geber melden zusätzlich alle 10 s ihren Stand (`omp.tallystate.<geber>`,
+  eigenes Thema, damit Ereignis-Empfänger keine Wiederholungen sehen). Geber des MCR (Event-Workflow, Alarm-PiP, Abhörstation) zählen
+  nicht. Im Zweifel (Anlauf, Folge-Instanz) ist die Prüfung aktiv. Betrifft die Scope-Prüfungen, nicht Normalizer/Datenspur. Anlaufzeit
+  25 s und Haltezeit 10 s sind OMP-Vorgaben, keine Normwerte.
 
 ### 33.3 Signalweg einer Leitung
 
@@ -4802,3 +4807,21 @@ Ausgangstakt 10 ms mit 1 Block Spielraum, Lesen nach Sample-Index, Eingang ohne 
 in der Konfiguration; der verbundene Flow muss mindestens so viele Kanäle haben. Ausgang mit neuer Kanalzahl → **neue Flow-ID**; gleiche Port-ID
 und Kanalzahl behalten den Flow (Umbenennen ändert nur die Anzeige). Grenzen: 16 Eingänge, 32 Ausgänge, 64 Kanäle, 16 Quellen je Kanal, Gain
 −120…+24 dB. Mischkanäle werden nicht begrenzt; Übersteuerung zählt `Shared::overs`.
+
+## 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, Plan 2026-11-30, noch kein Code)
+
+**Ziel:** Vorhandene GStreamer-Elemente (Empfänger, Web-Overlay, Tonbearbeitung, …) ohne eigenen Node-Code als Medienfunktion nutzen.
+
+* **G1 Ein generischer Node, Anwendungsfälle sind Daten.** Eine **Vorlage** (JSON) beschreibt Art (`source` | `processor` | `sink`),
+  Bild-/Ton-Anschlüsse, die Pipeline-Beschreibung (`gst-launch`-Syntax) und typisierte Parameter. Der Node ergänzt MXL-Ein-/Ausgänge,
+  NMOS-Sender/-Empfänger, Flow-Format, Vorschau, Health und Wiederaufbau; die Vorlage verbindet sich nur mit den Ankern `omp_vin`,
+  `omp_ain`, `omp_vout`, `omp_aout`.
+* **G2 Sicherheit vor Freiheit.** Eine freie Pipeline ist Codeausführung auf dem Host (Dateien lesen/schreiben, Netz). Vorlagen legt nur
+  der Administrator an; Bedienpersonen füllen nur Parameter aus. Der Node prüft nach dem Aufbau **jedes** erzeugte Element gegen eine
+  Positivliste (auch in Bins nachträglich erzeugte); Parameterwerte werden als Element-Eigenschaft gesetzt, nie in den Pipeline-Text
+  eingesetzt. Für fremde Plugins gilt der Betrieb im Container.
+* **G3 Ehrliche Angaben.** Latenz und Ressourcenbedarf stehen in der Vorlage („nicht gemessen“, wenn so); Lizenz fremder Plugins ist Sache
+  der Vorlage und des Betreibers, OMP liefert sie nicht mit.
+* **G4 FFmpeg zuletzt und getrennt:** kein Prozess-Wrapper im selben Schritt. Zuerst belegen, welche Fälle die FFmpeg-basierten
+  GStreamer-Elemente und der vorhandene FFmpeg-Job-Weg (§26) nicht abdecken.
+

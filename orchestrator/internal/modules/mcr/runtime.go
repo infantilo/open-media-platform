@@ -57,6 +57,10 @@ type Runtime struct {
 	Binder Binder
 	// GPIO setzt einen Kontaktausgang (Reaktion `gpio`); nil = nicht verfügbar.
 	GPIO GPIOSetter
+	// Tally: Stand aller Tally-Geber; nil = unbekannt, die Prüfung bleibt dann immer aktiv.
+	Tally *TallyBoard
+	// NodeAlive meldet, ob ein Geber noch registriert ist; nil = alle gelten.
+	NodeAlive func(nodeID string) bool
 	// Monitor: Verbinden und Finden der Überwachungs-Instanzen (106.13); nil = keine Überwachung.
 	Monitor MonitorFabric
 	// Alerter meldet MCR-eigene Alarme (Datenspur) in den globalen Alarmweg; nil = nur Alarmliste.
@@ -78,6 +82,7 @@ type Runtime struct {
 	monSent     map[string]monSent   // eventID → zuletzt gesendeter Multiviewer-Zustand
 	dataBad     map[string]int       // "<eventID>/<Leitung>" → aufeinanderfolgende Läufe ohne Datenspur
 	linked      map[string]string    // "<eventID>/<Rolle>" → "<Normalizer-Instanz>|<Quelle>" der zuletzt verbundenen Quelle
+	arm         map[string]armState  // eventID → Zustand der Aktivierung „nur wenn auf Sendung“
 }
 
 var ErrConfirm = errors.New("mcr: Stoppen auf Sendung braucht Bestätigung")
@@ -322,6 +327,10 @@ func (rt *Runtime) Reconcile(ctx context.Context, s *Service, e Event) (int, err
 	}
 	rt.reconcileRecordings(ctx, s, e, wf, roles)
 	rt.reconcileIntercom(ctx, s, e, wf, roles)
+	armed := rt.updateArming(e, wf, roles)
+	if !armed {
+		rt.closeScopeAlarms(ctx, s, e)
+	}
 	rt.reconcileMonitoring(ctx, s, e, wf, roles)
 	if err := rt.reconcileSources(ctx, e, wf, roles); err != nil && firstErr == nil {
 		firstErr = err
