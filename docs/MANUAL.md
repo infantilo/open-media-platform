@@ -853,7 +853,7 @@ actually exists today and can be started through the instance launcher (`deploy/
 ```bash
 cd nodes && cargo build --release -p omp-gst && cd ..
 sh deploy/container/build.sh omp-gst                       # image about 0.7 GB; more Debian packages: Containerfile argument EXTRA_PACKAGES
-OMP_IMPORT_TYPE=omp-gst-pkg OMP_USER=… OMP_PASSWORD=… sh deploy/container/import.sh omp-gst
+OMP_USER=… OMP_PASSWORD=… sh deploy/container/import.sh omp-gst   # Typ omp-gst-pkg
 ```
 
 In the data volume (`podman volume inspect omp-data-omp-gst-pkg`): `templates/<id>.json`, `plugins/*.so`, `allow.json`

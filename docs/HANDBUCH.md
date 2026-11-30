@@ -866,7 +866,7 @@ startbar ist.
 ```bash
 cd nodes && cargo build --release -p omp-gst && cd ..
 sh deploy/container/build.sh omp-gst                       # Image ca. 0,7 GB; weitere Debian-Pakete: Containerfile-Argument EXTRA_PACKAGES
-OMP_IMPORT_TYPE=omp-gst-pkg OMP_USER=… OMP_PASSWORD=… sh deploy/container/import.sh omp-gst
+OMP_USER=… OMP_PASSWORD=… sh deploy/container/import.sh omp-gst   # Typ omp-gst-pkg
 ```
 
 Im Datenvolumen (`podman volume inspect omp-data-omp-gst-pkg`): `templates/<kennung>.json`, `plugins/*.so`, `allow.json`
