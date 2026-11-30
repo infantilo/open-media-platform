@@ -4825,3 +4825,22 @@ und Kanalzahl behalten den Flow (Umbenennen ändert nur die Anzeige). Grenzen: 1
 * **G4 FFmpeg zuletzt und getrennt:** kein Prozess-Wrapper im selben Schritt. Zuerst belegen, welche Fälle die FFmpeg-basierten
   GStreamer-Elemente und der vorhandene FFmpeg-Job-Weg (§26) nicht abdecken.
 
+## 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, Idee des Nutzers 2026-11-30, nur Entwurf)
+
+**Ziel:** Medienfunktionen anderer Autoren ohne Code in OMP finden, prüfen, installieren und im Flow verbinden. Kostenlos, in Git.
+
+* **V1 Standard statt Wrapper-Code.** Eine Funktion mit NMOS IS-04/IS-05 und MXL-Transport (BCP-007-03 v1.0.0) braucht zum Verbinden
+  keinen OMP-Code. Der „Adapter“ ist ein **Katalogeintrag** (Daten): Image, Umgebungsvariablen aus OMP-Werten (Registry, Kennungs-Seed,
+  Domain-Pfad), Mounts, Ports, Bereitschaftsprüfung, Adresse der eigenen Oberfläche. Was nur der OMP-Node-Vertrag liefert (Parameter-
+  Panel, Bedienzustand sichern, Konsolen), fehlt solchen Funktionen; die Oberfläche sagt das.
+* **V2 Verzeichnis als Git-Repository** mit je einer Manifest-Datei pro Funktion: Autor, Quelle, Lizenz (Quelle **und** Image), Image mit
+  Digest, benötigte Hardware und Rechte, geprüfte OMP- und MXL-Version, Prüfstand („gemeldet“ oder „nachgestellt“). Beiträge per Pull
+  Request, Prüfung in CI. Kein eigener Server, keine Bezahlfunktion.
+* **V3 Nichts läuft ungeprüft:** Installation nur durch den Administrator mit Anzeige von Rechten und Lizenz; feste Digests; keine
+  privilegierten Container ohne ausdrückliche Zustimmung; Verteilung über den vorhandenen Weg (`catalogdist`, Signatur).
+* **V4 Erst belegen, dann bauen:** zuerst eine fremde Funktion von Hand in einem OMP-Stack verbinden (Registry, Domain, IS-05, MXL-
+  Version). Danach Manifest-Format, Import, Oberfläche.
+* **Bekannter Prüfpunkt:** Es gibt fremde Funktionen, die je Funktion eine eigene Ausgangs-Domain anlegen und alle anderen mitlesen.
+  OMP lehnt Verbindungen über Domains hinweg ab (§32). Ob der Adapter alle in eine Domain legen kann oder OMP dieses Modell zulassen muss,
+  klärt 111.1.
+

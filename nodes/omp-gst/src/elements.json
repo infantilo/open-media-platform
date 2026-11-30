@@ -1,0 +1,19 @@
+{
+  "elements": [
+    "identity", "queue", "queue2", "tee", "capsfilter", "valve", "input-selector", "output-selector", "fakesink",
+
+    "videotestsrc", "videoconvert", "videoscale", "videorate", "videobox", "videocrop", "videoflip", "videobalance", "gamma",
+    "videomedian", "deinterlace", "interlace", "compositor", "alpha", "textoverlay", "clockoverlay", "timeoverlay",
+
+    "audiotestsrc", "audioconvert", "audioresample", "audiorate", "audiomixer", "interleave", "deinterleave", "volume",
+    "audioamplify", "audiodynamic", "audioecho", "audiopanorama", "audiowsinclimit", "audiocheblimit", "equalizer-3bands",
+    "equalizer-10bands", "level",
+
+    "srtsrc", "srtsink", "udpsrc", "udpsink", "rtspsrc", "rtpbin", "rtpjitterbuffer",
+    "rtph264depay", "rtph264pay", "rtph265depay", "rtph265pay", "rtpmp4gdepay", "rtpmp4gpay", "rtpopusdepay", "rtpopuspay",
+    "rtpL16depay", "rtpL16pay", "rtpL24depay", "rtpL24pay", "rtpmp2tdepay", "rtpmp2tpay",
+
+    "tsdemux", "tsparse", "mpegtsmux", "h264parse", "h265parse", "aacparse", "opusparse", "mpegvideoparse",
+    "avdec_h264", "avdec_h265", "avdec_aac", "avdec_mpeg2video", "opusdec", "opusenc", "x264enc", "avenc_aac"
+  ]
+}

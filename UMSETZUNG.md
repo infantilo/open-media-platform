@@ -7133,7 +7133,7 @@ müssen neu gesetzt werden) oder gleiche ID (Orchestrator verhandelt neu)? Vorsc
 Beobachtung: Ein Aufschalten einer Quelle lässt die PGM-Ausgabe des Mischers kurz (> 3 Bilder) aussetzen — der Umschalter reagiert darauf wie auf einen Ausfall (schaltet auf den Standby, der durch die Spiegelung gleichzeitig aussetzen kann). Das ist kein Fehler des Umschalters, sondern eine Eigenschaft des Mischers; **nicht untersucht**.
 Die Standby-Kachel `s` (vor der Übernahme) ist in der Konsole bedienbar — ein Befehl dort wird nicht an den Primär gespiegelt (nur Primär → Standby). Nicht verhindert.
 
-## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **nur Plan, noch kein Code**)
+## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1 erledigt, ab 110.2 nur Plan**)
 
 Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitzung.
 
@@ -7145,4 +7145,15 @@ Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitz
 | **110.4 Laufzeit-Parameter** | Parameter im Descriptor, PATCH setzt die Eigenschaft; Stop/Start verliert nichts | Test + Live: Wert ändern, Workflow stoppen/starten, Wert bleibt |
 | **110.5 Katalog und Verwaltung** | Mitgelieferte Beispielvorlagen, Auswahl je Instanz (Node-Option), Verwaltung nur für Administratoren, Host-Agent-Freigabe, Handbücher | Negativtest: Konto ohne Admin kann keine Vorlage ändern; Remote-Start |
 | **110.6 Container und fremde Plugins** | Betrieb im Container mit zusätzlichem Plugin-Verzeichnis, Beispiel Web-Overlay mit Transparenz (Fill/Key) | Live im Container; ohne Plugin klare Fehlermeldung |
+
+**110.1 erledigt (2026-11-30):** `nodes/omp-gst` (Bibliothek): enger Parser (`launch.rs`; keine Bins, keine URIs als Element), Positivliste
+(`elements.json`, vom Host-Administrator erweiterbar; Datei-Elemente fest gesperrt), Vorlage mit Ankern (`identity name=omp_vin|omp_ain|
+omp_vout|omp_aout`) und typisierten Parametern (`template.rs`), Beispiel `templates/test-pattern.json`. 9 Tests grün. **Für 110.2 zu
+klären:** automatisch erzeugte Elemente (`decodebin`, `uridecodebin` stehen bewusst noch nicht auf der Liste; Regel für nachträglich
+erzeugte Decoder/Demuxer nötig), Eigenschaften mit Dateizugriff an erlaubten Elementen, Passphrasen (SRT) nur aus Dateien.
+
+## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Idee 2026-11-30, **nur Entwurf, nicht beauftragt**)
+
+`ARCHITECTURE.md` §36. Schritte: **111.1** eine fremde NMOS/MXL-Funktion von Hand anbinden und Abweichungen festhalten · **111.2**
+Manifest-Format + Prüfung in CI · **111.3** Verzeichnis lesen und Eintrag importieren (Administrator) · **111.4** Oberfläche.
 

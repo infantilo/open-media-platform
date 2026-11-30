@@ -1,0 +1,13 @@
+{
+  "id": "test-pattern",
+  "label": "Testbild und Ton",
+  "description": "Beispielvorlage: Testbild mit Uhr und Sinuston.",
+  "kind": "source",
+  "video": true,
+  "audio": true,
+  "pipeline": "videotestsrc name=video is-live=true ! videoconvert ! clockoverlay ! videoconvert ! identity name=omp_vout  audiotestsrc name=tone is-live=true ! audioconvert ! identity name=omp_aout",
+  "params": [
+    { "name": "pattern", "label": "Muster", "target": "video.pattern", "type": "enum", "values": ["smpte", "ball", "black", "snow"], "default": "smpte" },
+    { "name": "frequency", "label": "Tonfrequenz (Hz)", "target": "tone.freq", "type": "number", "min": 20, "max": 20000, "default": 1000 }
+  ]
+}

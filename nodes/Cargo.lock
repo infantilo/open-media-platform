@@ -1549,6 +1549,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "omp-gst"
+version = "0.1.0"
+dependencies = [
+ "gstreamer",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "omp-hls-source"
 version = "0.1.0"
 dependencies = [
