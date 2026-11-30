@@ -670,5 +670,21 @@
         "maxLatencyFrames": 192
       }
     }
+  },
+  {
+    "type": "omp-gst",
+    "label": "GStreamer-Pipeline",
+    "runner": "process",
+    "command": ["../nodes/target/release/omp-gst"],
+    "env": {"OMP_GST_TEMPLATE": "test-pattern"},
+    "mediaKind": "any",
+    "description": "Eigene GStreamer-Pipeline als Medienfunktion: Eine Vorlage bestimmt, ob die Instanz Bild und Ton erzeugt, verarbeitet oder ausgibt (MXL ⇄ GStreamer). Vorlage und Startwerte wählt man in den Node-Optionen oder an der Workflow-Rolle; die Parameter der Vorlage sind im Betrieb änderbar. Mitgeliefert: test-pattern (Testbild und Ton), colour (Farbe und Pegel), rtp-audio-out (Ton als RTP, kein AES67). Eigene Vorlagen legt nur der Administrator des Rechners als Datei ab; erlaubt sind ausschließlich Elemente einer Positivliste.",
+    "i18n": {
+      "en": {
+        "description": "Your own GStreamer pipeline as a media function: a template decides whether the instance generates, processes or outputs video and audio (MXL ⇄ GStreamer). Template and start values are chosen in the node options or on the workflow role; the template's parameters can be changed while running. Included: test-pattern (test picture and tone), colour (colour and level), rtp-audio-out (audio as RTP, not AES67). Own templates can only be added as files by the machine's administrator; only elements on an allow list are permitted.",
+        "expectedResources": "depends on the template (test pattern 640×360: about a third of one core)"
+      }
+    },
+    "expectedResources": "hängt von der Vorlage ab (Testbild 640×360: etwa ein Drittel Kern)"
   }
 ]

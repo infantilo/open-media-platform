@@ -108,6 +108,9 @@ var allowedExtraEnvKeys = map[string]bool{
 	"OMP_2110_GATEWAY_LISTEN_PORT": true, "OMP_2110_GATEWAY_MULTICAST_GROUP": true, "OMP_2110_GATEWAY_WIDTH": true, "OMP_2110_GATEWAY_HEIGHT": true,
 	"OMP_2110_GATEWAY_FPS_NUM": true, "OMP_2110_GATEWAY_FPS_DEN": true, "OMP_2110_GATEWAY_AUDIO_LISTEN_PORT": true,
 	"OMP_2110_GATEWAY_AUDIO_MULTICAST_GROUP": true, "OMP_2110_GATEWAY_AUDIO_CHANNELS": true,
+	// Eigene GStreamer-Pipeline (Kapitel 110): nur Vorlagen-KENNUNG und Startwerte; Vorlagenverzeichnis und Positivliste legt allein
+	// der Administrator dieses Rechners fest.
+	"OMP_GST_TEMPLATE": true, "OMP_GST_PARAMS": true,
 	"OMP_SCOPE_MODE": true, "OMP_HLS_URL": true, "OMP_HLS_MAX_BITRATE_KBPS": true,
 	// Host-Brücken beim Umzug (Kap. 108, hostbridge): Format/Adressen der Gateway-Ketten und Herkunftsmarken.
 	"OMP_FABRICS_WIDTH": true, "OMP_FABRICS_HEIGHT": true, "OMP_FABRICS_FPS_NUM": true, "OMP_FABRICS_FPS_DEN": true,

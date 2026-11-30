@@ -7133,7 +7133,7 @@ müssen neu gesetzt werden) oder gleiche ID (Orchestrator verhandelt neu)? Vorsc
 Beobachtung: Ein Aufschalten einer Quelle lässt die PGM-Ausgabe des Mischers kurz (> 3 Bilder) aussetzen — der Umschalter reagiert darauf wie auf einen Ausfall (schaltet auf den Standby, der durch die Spiegelung gleichzeitig aussetzen kann). Das ist kein Fehler des Umschalters, sondern eine Eigenschaft des Mischers; **nicht untersucht**.
 Die Standby-Kachel `s` (vor der Übernahme) ist in der Konsole bedienbar — ein Befehl dort wird nicht an den Primär gespiegelt (nur Primär → Standby). Nicht verhindert.
 
-## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1–110.4 erledigt, ab 110.5 nur Plan**)
+## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1–110.5 erledigt, 110.6 offen**)
 
 Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitzung.
 
@@ -7184,6 +7184,16 @@ vorgeben. Abgelehnte Werte antworten 400 (`SetError::Invalid` neu im Node-SDK). 
 **Live belegt** (isolierter Orchestrator, eigene Datenbank/NATS, Test-Katalog): Muster und Tonfrequenz geändert, zwei ungültige Werte
 abgelehnt, Workflow gestoppt und neu gestartet → beide Werte wieder da; Port-Änderung an der RTP-Senke → Datenstrom wechselt auf den
 neuen Port. Nicht geprüft: Bedienung im Browser, Wirkung der Änderung am Bild per Augenschein, Remote-Host.
+
+**110.5 erledigt (2026-11-30):** Katalogeintrag `omp-gst` und Node-Optionen; Auswahl einer Vorlage nur über ihre **Kennung**
+(`store.rs`: mitgelieferte stecken im Programm, eigene als `<id>.json` in `OMP_GST_TEMPLATE_DIR`). Workflow-Rolle: `Role.Env`
+`OMP_GST_TEMPLATE`/`OMP_GST_PARAMS` samt Feldern im grafischen Designer und Host-Agent-Freigabe. **Abweichung vom Plan:** Eine
+Verwaltung von Vorlagen über API/Oberfläche gibt es nicht; Vorlagen und Positivliste sind Dateien bzw. Umgebung des
+Host-Administrators. **Live belegt** (isolierter Orchestrator + Host-Agent auf demselben Rechner): Konto mit nur `view`/`operate` kann
+weder Node-Option ändern noch Workflow anlegen (403); Vorlagenverzeichnis ist weder Rollen-Env (400) noch Node-Option (404); Start auf
+dem Agent-Host, dort auch eine eigene Vorlage, die nur dessen Verzeichnis kennt; Kennung `../etc` wird abgelehnt; Designer-Felder im
+Browser (Chromium) ausgefüllt und gespeichert. Nicht geprüft: zweiter physischer Rechner, Offline-Paket mit dem neuen Eintrag,
+Parameter-Panel im Browser.
 
 ## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Idee 2026-11-30, **nur Entwurf, nicht beauftragt**)
 

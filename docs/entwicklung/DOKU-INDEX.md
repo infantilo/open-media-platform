@@ -106,7 +106,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7053 Kapitel 108: Ausfallfreier Umzug über Hostgrenzen trotz MXL-Gegenstellen
 7090 Kapitel 109: Ausfallfreies Hot-Standby
 7136 Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst`
-7188 Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“)
+7198 Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“)
 
 ## ARCHITECTURE.md
 
@@ -144,5 +144,5 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 4642 32. Getrennte MXL-Domains
 4651 33. Hauptkontrollraum (MCR / Ingest-Leitstelle)
 4790 34. Audio-Matrix `omp-audio-matrix` (Kap. 107, Plan 2026-11-24)
-4811 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, Plan 2026-11-30, noch kein Code)
+4811 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, umgesetzt 2026-11-30 bis 110.5)
 4828 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, Idee des Nutzers 2026-

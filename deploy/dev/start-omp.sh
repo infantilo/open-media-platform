@@ -201,6 +201,7 @@ if [ "$PREBUILT" = 1 ]; then
   mkdir -p "$DATA_DIR"
   export OMP_AUTH_JWT_SECRET_FILE="${OMP_AUTH_JWT_SECRET_FILE:-$DATA_DIR/auth-jwt-secret}"
   export OMP_RAFT_DATA_DIR="${OMP_RAFT_DATA_DIR:-$DATA_DIR/raft/${OMP_NODE_ID:-node-1}}"
+  export OMP_GST_TEMPLATE_DIR="${OMP_GST_TEMPLATE_DIR:-$DATA_DIR/gst-templates}"
   export OMP_NODE_VERSIONS_DIR="${OMP_NODE_VERSIONS_DIR:-$ROOT_DIR/.node-versions}"
   export OMP_UPDATE_PUBKEY_FILE="${OMP_UPDATE_PUBKEY_FILE:-$ROOT_DIR/.run/update-trusted.pub}"
 fi

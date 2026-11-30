@@ -172,6 +172,15 @@ pub struct Setting {
     pub value: String,
 }
 
+/// Gültige Vorlagen-Kennung (auch Dateiname, daher ohne Pfadzeichen).
+pub fn is_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 /// Parameter, die der Node selbst führt; Vorlagen dürfen sie nicht belegen.
 pub const RESERVED: [&str; 10] = [
     "template",
@@ -238,13 +247,7 @@ impl Template {
 
     /// Prüft die Vorlage ohne GStreamer (installierte Elemente und Eigenschaften: [`Checked::check_installed`]).
     pub fn check(self, allow: &Allowlist) -> Result<Checked, String> {
-        let id_ok = !self.id.is_empty()
-            && self.id.len() <= 64
-            && self
-                .id
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-        if !id_ok {
+        if !is_id(&self.id) {
             return Err("id: Kleinbuchstaben, Ziffern und „-“, höchstens 64 Zeichen".into());
         }
         if self.label.trim().is_empty() {

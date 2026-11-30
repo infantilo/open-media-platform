@@ -1278,6 +1278,42 @@ export class RoleDesigner extends HTMLElement {
       mixerLevelsWrap.appendChild(mixerLevelsLabel);
       mixerLevelsWrap.appendChild(mixerLevelsInput);
       mixerLevelsObject.appendChild(mixerLevelsWrap);
+    } else if (role.nodeType === "omp-gst") {
+      // Eigene GStreamer-Pipeline (Kapitel 110): Vorlage und Startwerte dieser Rolle (Role.Env).
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;gap:4px;width:100%;box-sizing:border-box;";
+      const listId = `gst-templates-${role.name}`;
+      const list = document.createElement("datalist");
+      list.id = listId;
+      for (const id of ["test-pattern", "colour", "rtp-audio-out"]) {
+        const o = document.createElement("option");
+        o.value = id;
+        list.appendChild(o);
+      }
+      const field = (key: "OMP_GST_TEMPLATE" | "OMP_GST_PARAMS", placeholder: string, title: string) => {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.placeholder = placeholder;
+        input.title = title;
+        input.setAttribute("aria-label", title);
+        input.setAttribute("data-role", key === "OMP_GST_TEMPLATE" ? "gst-template" : "gst-params");
+        input.style.cssText =
+          "flex:1;min-width:0;font-size:10px;background:#1e1e1e;color:#ddd;border:1px solid #444;box-sizing:border-box;";
+        input.value = role.env?.[key] ?? "";
+        input.addEventListener("change", () => {
+          this.#pushUndo();
+          const env = { ...(role.env ?? {}) };
+          if (input.value.trim()) env[key] = input.value.trim();
+          else delete env[key];
+          role.env = Object.keys(env).length > 0 ? env : undefined;
+          input.value = role.env?.[key] ?? "";
+        });
+        return input;
+      };
+      const template = field("OMP_GST_TEMPLATE", "test-pattern", t("gst.templateTitle"));
+      template.setAttribute("list", listId);
+      row.append(template, field("OMP_GST_PARAMS", t("gst.paramsPlaceholder"), t("gst.paramsTitle")), list);
+      mixerLevelsObject.appendChild(row);
     } else if (isAnchorRole(role, this.#catalog)) {
       // Ausgangs-Anker (Kapitel 39.6): Puffertiefe dieses Workflows (Role.Env OMP_BUFFER_MS).
       const depthWrap = document.createElement("div");

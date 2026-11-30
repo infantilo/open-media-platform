@@ -2558,6 +2558,43 @@ Anmeldedaten oder Token einträgt, sieht sie dort im Klartext; die Anzeige am
 Node blendet Benutzer, Passwort und Query aus.
 
 
+## 10c-2c. Eigene GStreamer-Pipeline
+
+Der Node **GStreamer-Pipeline** (`omp-gst`) macht aus einer **Vorlage** eine Medienfunktion. Eine Vorlage hat eine von drei Arten:
+**Quelle** (erzeugt Bild/Ton), **Verarbeitung** (MXL ein, MXL aus) oder **Ausgabe** (nimmt MXL an).
+
+Mitgeliefert:
+
+| Vorlage | Art | Parameter |
+|---|---|---|
+| `test-pattern` (Standard) | Quelle: Testbild mit Uhr und Sinuston | Muster, Tonfrequenz |
+| `colour` | Verarbeitung: Farbe und Pegel | Helligkeit, Kontrast, Sättigung, Pegel |
+| `rtp-audio-out` | Ausgabe: Ton als RTP (L16), **kein AES67** (ohne PTP und SDP) | Zieladresse, Zielport |
+
+**Auswählen.** In einem Workflow stehen an der Rolle zwei Felder: **Vorlage** (Kennung) und **Startwerte** als JSON-Objekt, z. B.
+`{"port": 6000}`. Außerhalb eines Workflows: Administration → Einstellungen → Node-Typ „GStreamer-Pipeline“ (nur Administratoren) oder
+im Start-Dialog. Leere Felder = Voreinstellung. Eine neue Vorlage wirkt nach einem Neustart der Instanz.
+
+**Bedienen.** Die Parameter der Vorlage stehen im Parameter-Panel und sind im Betrieb änderbar; manche bauen die Pipeline dafür kurz neu
+auf (die Ausgänge bleiben dieselben). Workflow-Stop/-Start stellt die Werte wieder her. Verarbeitung und Ausgabe laufen erst, wenn **alle**
+Eingänge der Vorlage verbunden sind (Zustand `waiting`). Zustände: `playing`, `restarting` (Fehler oder keine Daten, neuer Versuch),
+`blocked` (ein nicht erlaubtes Element; kein neuer Versuch). Gemessene Verzögerung der Vorlage `colour` bei 640×360p25: Bild etwa 3
+Bilder, Ton wenige Millisekunden (eine Messung).
+
+**Eigene Vorlagen** legt der Administrator des Rechners als Datei ab (siehe `docs/HANDBUCH.md` §9.1); eine Verwaltung in der Oberfläche
+gibt es nicht. Beispiel (`meinton.json`):
+
+```json
+{"id":"meinton","label":"Mein Ton","kind":"source","audio":true,
+ "pipeline":"audiotestsrc name=t is-live=true ! audioconvert ! identity name=omp_aout",
+ "params":[{"name":"frequency","target":"t.freq","type":"number","min":20,"max":2000,"default":300}]}
+```
+
+Die Pipeline verbindet sich mit der Plattform über `identity`-Elemente namens `omp_vin`/`omp_ain` (Eingang) und `omp_vout`/`omp_aout`
+(Ausgang). Parameterarten: `string`, `uri` (mit erlaubten `schemes`), `int`, `number` (mit `min`/`max`), `bool`, `enum` (mit `values`).
+**Grenzen:** nur Elemente der Positivliste; kein Dateizugriff; keine Passwörter (SRT-Verschlüsselung geht damit noch nicht); kein
+`decodebin`/`uridecodebin`.
+
 ## 10c-3. X/Y-Panel (jede Quelle auf jede Senke schalten)
 
 Der Node **X/Y-Panel (Kreuzschiene)** ist ein Bedienpanel ohne eigene Ports: Er zeigt links alle **Quellen** (Sender), rechts alle **Ziele** (Empfänger) und schaltet zwischen beliebigen kompatiblen Punkten. Starte eine Instanz und öffne ihre Kachel bzw. weise sie einer Operator-Rolle zu. Auf dem Smartphone und Tablet ordnet sich das Panel nach der Breite der Kachel an: Quellen und Ziele wechseln über zwei große Reiter, die Take-Leiste bleibt unten sichtbar.

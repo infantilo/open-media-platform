@@ -2535,6 +2535,42 @@ login data or token sees it there in plain text; the display on the
 node hides user, password and query.
 
 
+## 10c-2c. Your own GStreamer pipeline
+
+The node **GStreamer-Pipeline** (`omp-gst`) turns a **template** into a media function. A template is one of three kinds: **source**
+(generates video/audio), **processor** (MXL in, MXL out) or **sink** (takes MXL).
+
+Included:
+
+| Template | Kind | Parameters |
+|---|---|---|
+| `test-pattern` (default) | source: test picture with clock and sine tone | pattern, tone frequency |
+| `colour` | processor: colour and level | brightness, contrast, saturation, volume |
+| `rtp-audio-out` | sink: audio as RTP (L16), **not AES67** (no PTP, no SDP) | destination address and port |
+
+**Choosing.** In a workflow the role has two fields: **template** (identifier) and **start values** as a JSON object, e.g.
+`{"port": 6000}`. Outside a workflow: Administration → Settings → node type "GStreamer-Pipeline" (administrators only) or the start
+dialog. Empty fields = default. A new template takes effect after the instance restarts.
+
+**Operating.** The template's parameters are in the parameter panel and can be changed while running; some rebuild the pipeline briefly
+(the outputs stay the same). Workflow stop/start restores the values. Processors and sinks only run once **all** inputs of the template
+are connected (state `waiting`). States: `playing`, `restarting` (error or no data, retrying), `blocked` (a forbidden element; no retry).
+Measured delay of the `colour` template at 640×360p25: about 3 frames of video, a few milliseconds of audio (one measurement).
+
+**Own templates** are added as files by the machine's administrator (see `docs/MANUAL.md` §9.1); there is no management in the UI.
+Example (`mytone.json`):
+
+```json
+{"id":"mytone","label":"My tone","kind":"source","audio":true,
+ "pipeline":"audiotestsrc name=t is-live=true ! audioconvert ! identity name=omp_aout",
+ "params":[{"name":"frequency","target":"t.freq","type":"number","min":20,"max":2000,"default":300}]}
+```
+
+The pipeline connects to the platform through `identity` elements named `omp_vin`/`omp_ain` (input) and `omp_vout`/`omp_aout` (output).
+Parameter types: `string`, `uri` (with allowed `schemes`), `int`, `number` (with `min`/`max`), `bool`, `enum` (with `values`).
+**Limits:** only elements on the allow list; no file access; no passwords (so SRT encryption does not work yet); no
+`decodebin`/`uridecodebin`.
+
 ## 10c-3. X/Y panel (switch any source to any sink)
 
 The node **X/Y panel (crosspoint)** is a control panel without ports of its own: it shows on the left all **sources** (senders), on the right all **destinations** (receivers) and switches between arbitrary compatible points. Start an instance and open its tile or assign it to an operator role. On smartphones and tablets the panel arranges itself by the width of the tile: sources and destinations switch via two large tabs, the take bar stays visible at the bottom.

@@ -12,6 +12,7 @@ pub mod allow;
 pub mod build;
 pub mod launch;
 pub mod live;
+pub mod store;
 pub mod template;
 
 pub use allow::Allowlist;

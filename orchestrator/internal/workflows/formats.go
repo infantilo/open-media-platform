@@ -142,6 +142,9 @@ var allowedRoleEnv = map[string][]string{
 	"OMP_FAILOVER_FPS":     nil,
 	"OMP_FAILOVER_CLIP":    nil,
 	"OMP_FAILOVER_STILL":   nil,
+	// Eigene GStreamer-Pipeline (Kapitel 110): Kennung der Vorlage (kein Pfad) und Startwerte; der Node prüft beides.
+	"OMP_GST_TEMPLATE": nil,
+	"OMP_GST_PARAMS":   nil,
 }
 
 // validateRoleEnv prüft Role.Env gegen die Allowlist.

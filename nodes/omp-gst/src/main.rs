@@ -1,8 +1,9 @@
 //! `omp-gst`: eigene GStreamer-Pipeline als Medienfunktion (UMSETZUNG.md Kapitel 110). Arten `source`, `processor` und `sink` (Eingänge per IS-05).
 //!
-//! Umgebung: `OMP_GST_TEMPLATE` (Pfad der Vorlage, Pflicht), `OMP_GST_PARAMS` (JSON-Objekt der Parameterwerte),
-//! `OMP_GST_ALLOWLIST` (zusätzliche Positivliste des Host-Administrators), `OMP_GST_STALL_SECONDS` (Standard 15, 0 = aus),
-//! `OMP_GST_PREVIEW_PORT`, dazu die üblichen Node-Variablen und das Flow-Format (`OMP_WIDTH` …).
+//! Umgebung: `OMP_GST_TEMPLATE` (Kennung der Vorlage, Standard `test-pattern`), `OMP_GST_TEMPLATE_DIR` (zusätzliche Vorlagen
+//! des Host-Administrators), `OMP_GST_PARAMS` (JSON-Objekt der Parameterwerte), `OMP_GST_ALLOWLIST` (zusätzliche Positivliste,
+//! ebenfalls Sache des Host-Administrators), `OMP_GST_STALL_SECONDS` (Standard 15, 0 = aus), `OMP_GST_PREVIEW_PORT`, dazu die
+//! üblichen Node-Variablen und das Flow-Format (`OMP_WIDTH` …).
 
 mod pipeline;
 
@@ -12,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use gstreamer as gst;
 use omp_gst::live::{Live, Reject};
 use omp_gst::template::{ParamKind, RESERVED};
-use omp_gst::{Allowlist, Kind, Template};
+use omp_gst::{Allowlist, Kind, store};
 use omp_mediaio::preview;
 use omp_node_sdk::connection::{
     ReceiverConnection, ReceiverControl, ReceiverResource, bulk_cors_methods, bulk_discovery,
@@ -252,11 +253,9 @@ fn load() -> Result<(omp_gst::template::Checked, Live, Allowlist), String> {
     if !extra.is_empty() {
         allow.extend_from_json(&read(&extra)?)?;
     }
-    let path = env_or("OMP_GST_TEMPLATE", "");
-    if path.is_empty() {
-        return Err("OMP_GST_TEMPLATE ist nicht gesetzt (Pfad der Vorlage)".into());
-    }
-    let checked = Template::from_json(&read(&path)?)?.check(&allow)?;
+    let id = env_or("OMP_GST_TEMPLATE", "test-pattern");
+    let checked =
+        store::load(&id, &env_or("OMP_GST_TEMPLATE_DIR", store::DEFAULT_DIR))?.check(&allow)?;
 
     gst::init().map_err(|e| format!("gst init: {e}"))?;
     checked.check_installed()?;
