@@ -131,3 +131,14 @@ func TestDomainID(t *testing.T) {
 		t.Errorf("Standarddomain bekommt ihre ID: %v", d)
 	}
 }
+
+// Ein Rechner mit abweichendem Pfad der Standarddomain: der Container bekommt genau den eingehängten Pfad genannt.
+func TestMxlAccessNamesTheMountedDomain(t *testing.T) {
+	t.Setenv("OMP_MXL_DOMAIN", "/dev/shm/other-domain")
+	a := strings.Join(BuildArgs(Entry{Type: "t", Image: "i", MxlAccess: true}, Params{ID: "i1"}, 5555, 0), " ")
+	for _, want := range []string{"-v /dev/shm/other-domain:/dev/shm/other-domain:z", "-e OMP_MXL_DOMAIN=/dev/shm/other-domain "} {
+		if !strings.Contains(a+" ", want) {
+			t.Fatalf("fehlt %q in %s", want, a)
+		}
+	}
+}

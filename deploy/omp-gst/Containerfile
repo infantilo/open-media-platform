@@ -1,0 +1,28 @@
+# Eigene GStreamer-Pipeline (omp-gst) als Container: Node, GStreamer mit Web-Quelle (wpesrc / WPE-WebKit) und MXL-Laufzeit
+# (UMSETZUNG.md 110.6). Weitere Plugins: beim Bauen Pakete über EXTRA_PACKAGES oder Dateien über OMP_GST_PLUGINS_DIR (prepare.sh);
+# im Betrieb im Datenvolumen /data/plugins, die erlaubten Elemente dazu in /data/allow.json, eigene Vorlagen in /data/templates.
+# Lizenzen fremder Plugins sind Sache dessen, der sie einbaut.
+FROM docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+ENV DEBIAN_FRONTEND=noninteractive
+ARG EXTRA_PACKAGES=""
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates libunwind8 libdw1 \
+      libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-x gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-wpe \
+      libegl1 libgles2 libgl1-mesa-dri fonts-dejavu-core $EXTRA_PACKAGES \
+    && rm -rf /var/lib/apt/lists/*
+COPY node/omp-gst /opt/omp/omp-gst
+COPY mxl/ /opt/mxl/lib/
+COPY licenses/ /usr/share/licenses/omp-gst/
+COPY templates/ /opt/gst-templates/
+COPY plugins/ /opt/gst-plugins/
+COPY allow.json /opt/omp/allow.json
+COPY entrypoint.sh /opt/omp/entrypoint.sh
+RUN mkdir -p /data && chmod -R a+rX /opt && chmod a+rx /opt/omp/entrypoint.sh
+ENV OMP_GST_TEMPLATE_DIR=/opt/gst-templates:/data/templates OMP_GST_ALLOWLIST=/opt/omp/allow.json \
+    GST_PLUGIN_PATH=/opt/gst-plugins:/data/plugins LD_LIBRARY_PATH=/opt/mxl/lib XDG_RUNTIME_DIR=/tmp/xdg XDG_CACHE_HOME=/tmp/cache
+RUN mkdir -p /tmp/xdg && chmod 700 /tmp/xdg
+WORKDIR /tmp
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="omp-gst" org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.description="OpenMediaPlatform: eigene GStreamer-Pipeline als Node, mit Web-Overlay"
+ENTRYPOINT ["/opt/omp/entrypoint.sh"]

@@ -5,6 +5,7 @@
 //! ebenfalls Sache des Host-Administrators), `OMP_GST_STALL_SECONDS` (Standard 15, 0 = aus), `OMP_GST_PREVIEW_PORT`, dazu die
 //! üblichen Node-Variablen und das Flow-Format (`OMP_WIDTH` …).
 
+mod key;
 mod pipeline;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -73,13 +74,14 @@ struct Store {
     template: String,
     video_flow_id: Option<String>,
     audio_flow_id: Option<String>,
+    key_flow_id: Option<String>,
     preview_url: String,
 }
 
 /// Eigene, nur lesbare Parameter in der Reihenfolge von [`RESERVED`].
 const KINDS: [ParamType; RESERVED.len()] = {
     use ParamType::{Number as N, String as S};
-    [S, S, S, N, N, S, S, S, S, S]
+    [S, S, S, N, N, S, S, S, S, S, S]
 };
 
 /// Beschreibung eines Vorlagen-Parameters für Oberfläche und Zustandssicherung.
@@ -149,6 +151,7 @@ impl ParamStore for Store {
             "flowId" => json!(self.video_flow_id),
             "audioFlowId" => json!(self.audio_flow_id),
             "previewUrl" => json!(self.preview_url),
+            "keyFlowId" => json!(self.key_flow_id),
             "connectedFlowId" | "connectedAudioFlowId" => {
                 let audio = name == "connectedAudioFlowId";
                 json!(
@@ -249,9 +252,12 @@ fn read(path: &str) -> Result<String, String> {
 /// Vorlage, Positivliste und Parameterwerte laden und prüfen.
 fn load() -> Result<(omp_gst::template::Checked, Live, Allowlist), String> {
     let mut allow = Allowlist::builtin();
-    let extra = env_or("OMP_GST_ALLOWLIST", "");
-    if !extra.is_empty() {
-        allow.extend_from_json(&read(&extra)?)?;
+    // Mehrere Listen durch „:“ (z. B. die des Container-Pakets und eine des Administrators).
+    for file in env_or("OMP_GST_ALLOWLIST", "")
+        .split(':')
+        .filter(|f| !f.is_empty())
+    {
+        allow.extend_from_json(&read(file)?)?;
     }
     let id = env_or("OMP_GST_TEMPLATE", "test-pattern");
     let checked =
@@ -284,10 +290,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let framerate_denominator: u32 = env_num("OMP_FRAMERATE_DEN", 1);
     let video_flow_id = omp_node_sdk::idgen::new_v4();
     let audio_flow_id = omp_node_sdk::idgen::new_v4();
+    let key_flow_id = omp_node_sdk::idgen::new_v4();
+    let key = checked.template.key;
 
     let preview_broadcaster = Arc::new(preview::Broadcaster::new());
     let preview_heartbeat = Arc::new(AtomicU64::new(0));
-    let preview_port: u16 = env_or("OMP_GST_PREVIEW_PORT", "0").parse()?;
+    // Im Container ist nur der vom Launcher veröffentlichte Zusatz-Port von außen erreichbar.
+    let preview_port: u16 =
+        env_or("OMP_GST_PREVIEW_PORT", &env_or("OMP_EXTRA_PORT", "0")).parse()?;
     let actual_preview_port = preview::spawn(
         &format!("0.0.0.0:{preview_port}"),
         preview_broadcaster.clone(),
@@ -302,6 +312,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         domain: env_or("OMP_MXL_DOMAIN", "/dev/shm/omp-mxl"),
         video_flow_id: video_flow_id.clone(),
         audio_flow_id: audio_flow_id.clone(),
+        key_flow_id: key.then(|| key_flow_id.clone()),
         label: label.clone(),
         width,
         height,
@@ -370,6 +381,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         template,
         video_flow_id: has_video_out.then(|| video_flow_id.clone()),
         audio_flow_id: has_audio_out.then(|| audio_flow_id.clone()),
+        key_flow_id: key.then(|| key_flow_id.clone()),
         preview_url: if has_video_out {
             format!("http://{host}:{actual_preview_port}/preview")
         } else {
@@ -387,6 +399,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut senders = Vec::new();
     if has_video_out {
         senders.push(SenderSpec {
+            label: key.then(|| format!("{label} Fill")),
             transport: Some(TRANSPORT_MXL.to_string()),
             flow: Some(FlowSpec::Video {
                 id: Some(video_flow_id),
@@ -405,6 +418,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             .into_iter()
             .filter(|(k, _)| !reads || k != "urn:x-omp:tags")
             .collect(),
+            ..Default::default()
+        });
+    }
+    if key {
+        // Eigener Sender ohne Gruppen-Kennzeichen, am Namen erkennbar (wie bei `omp-ograf`).
+        senders.push(SenderSpec {
+            transport: Some(TRANSPORT_MXL.to_string()),
+            flow: Some(FlowSpec::Video {
+                id: Some(key_flow_id),
+                frame_width: width,
+                frame_height: height,
+                grain_rate_numerator: framerate_numerator,
+                grain_rate_denominator: framerate_denominator,
+            }),
+            label: Some(format!("{label} Key")),
             ..Default::default()
         });
     }

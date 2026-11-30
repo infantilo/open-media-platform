@@ -38,7 +38,11 @@ const FORBIDDEN_PROPERTIES: [&str; 7] = [
 
 /// Ist das Setzen dieser Eigenschaft (bzw. dieses Werts, z. B. `…?passphrase=` in einer Adresse) verboten?
 pub fn forbidden_setting(property: &str, value: &str) -> bool {
-    FORBIDDEN_PROPERTIES.contains(&property) || value.to_ascii_lowercase().contains("passphrase=")
+    let value = value.trim_start().to_ascii_lowercase();
+    // `file:` auch als Wert: Elemente mit einer Adresse (z. B. eine Web-Quelle) läsen sonst Dateien des Rechners.
+    FORBIDDEN_PROPERTIES.contains(&property)
+        || value.contains("passphrase=")
+        || value.starts_with("file:")
 }
 
 #[derive(Debug, Clone)]
@@ -105,6 +109,19 @@ mod tests {
         for e in NEVER {
             assert!(!a.allows(e), "{e}");
         }
+    }
+
+    #[test]
+    fn forbidden_values() {
+        assert!(
+            forbidden_setting("location", "file:///etc/passwd")
+                && forbidden_setting("uri", "  FILE:/x")
+        );
+        assert!(forbidden_setting("uri", "srt://h:1?PassPhrase=x"));
+        assert!(
+            !forbidden_setting("text", "Datei: file.txt")
+                && !forbidden_setting("location", "https://example.com/file")
+        );
     }
 
     #[test]

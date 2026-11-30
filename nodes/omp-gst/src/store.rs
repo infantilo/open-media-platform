@@ -70,6 +70,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shipped_container_templates_pass_with_their_allow_list() {
+        let mut allow = crate::allow::Allowlist::builtin();
+        allow
+            .extend_from_json(include_str!("../../../deploy/omp-gst/allow.json"))
+            .unwrap();
+        let json = include_str!("../../../deploy/omp-gst/templates/web-overlay.json");
+        let c = Template::from_json(json).unwrap().check(&allow).unwrap();
+        assert!(c.template.key);
+        let url = &c.template.params[0].kind;
+        assert!(
+            url.check(&serde_json::json!("https://example.com/o.html"))
+                .is_ok()
+        );
+        assert!(url.check(&serde_json::json!("file:///etc/passwd")).is_err());
+        let without = Template::from_json(json)
+            .unwrap()
+            .check(&crate::allow::Allowlist::builtin());
+        assert!(without.unwrap_err().contains("wpesrc"));
+    }
+
+    #[test]
     fn builtin_and_admin_templates_by_id_only() {
         let dir = std::env::temp_dir().join(format!("omp-gst-store-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

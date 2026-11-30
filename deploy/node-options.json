@@ -3592,5 +3592,116 @@
       "min": 1,
       "max": 100000
     }
+  ],
+  "omp-gst-pkg": [
+    {
+      "key": "OMP_GST_TEMPLATE",
+      "type": "string",
+      "label": "Vorlage",
+      "description": "Kennung der Vorlage: test-pattern, colour, rtp-audio-out oder eine eigene des Administrators (Datei <Kennung>.json im Vorlagenverzeichnis des Rechners). Wirkt nach einem Neustart der Instanz.",
+      "group": "Vorlage",
+      "i18n": {
+        "en": {
+          "label": "Template",
+          "description": "Template identifier: test-pattern, colour, rtp-audio-out or one added by the administrator (file <id>.json in the machine's template directory). Takes effect after the instance restarts.",
+          "group": "Template"
+        }
+      },
+      "default": "test-pattern"
+    },
+    {
+      "key": "OMP_GST_PARAMS",
+      "type": "string",
+      "label": "Startwerte (JSON)",
+      "description": "Parameterwerte beim Start als JSON-Objekt, z. B. {\"port\": 6000}. Leer = Voreinstellungen der Vorlage.",
+      "group": "Vorlage",
+      "i18n": {
+        "en": {
+          "label": "Start values (JSON)",
+          "description": "Parameter values at start as a JSON object, e.g. {\"port\": 6000}. Empty = the template's defaults.",
+          "group": "Template"
+        }
+      }
+    },
+    {
+      "key": "OMP_GST_STALL_SECONDS",
+      "type": "int",
+      "label": "Neuaufbau ohne Daten nach (s)",
+      "description": "Kommen so lange keine Daten, wird die Pipeline neu aufgebaut. Leer = 15, 0 = nie.",
+      "group": "Vorlage",
+      "i18n": {
+        "en": {
+          "label": "Rebuild after no data (s)",
+          "description": "If no data arrives for this long, the pipeline is rebuilt. Empty = 15, 0 = never.",
+          "group": "Template"
+        }
+      },
+      "min": 0,
+      "max": 3600
+    },
+    {
+      "key": "OMP_WIDTH",
+      "i18n": {
+        "en": {
+          "label": "Width",
+          "description": "Picture width in pixels. Empty = from the workflow format or the node default.",
+          "group": "Format (empty = workflow format or node default)"
+        }
+      },
+      "label": "Breite",
+      "type": "int",
+      "description": "Bildbreite in Pixeln. Leer = vom Workflow-Format bzw. Standard des Nodes.",
+      "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)",
+      "min": 16,
+      "max": 8192
+    },
+    {
+      "key": "OMP_HEIGHT",
+      "i18n": {
+        "en": {
+          "label": "Height",
+          "description": "Picture height in pixels. Empty = from the workflow format or the node default.",
+          "group": "Format (empty = workflow format or node default)"
+        }
+      },
+      "label": "Höhe",
+      "type": "int",
+      "description": "Bildhöhe in Pixeln. Leer = vom Workflow-Format bzw. Standard des Nodes.",
+      "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)",
+      "min": 16,
+      "max": 8192
+    },
+    {
+      "key": "OMP_FRAMERATE_NUM",
+      "i18n": {
+        "en": {
+          "label": "Frame rate (numerator)",
+          "description": "e.g. 25 or 30000.",
+          "group": "Format (empty = workflow format or node default)"
+        }
+      },
+      "label": "Bildrate (Zähler)",
+      "type": "int",
+      "description": "z. B. 25 oder 30000.",
+      "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)",
+      "min": 1,
+      "max": 240000
+    },
+    {
+      "key": "OMP_FRAMERATE_DEN",
+      "i18n": {
+        "en": {
+          "label": "Frame rate (denominator)",
+          "description": "e.g. 1 or 1001.",
+          "group": "Format (empty = workflow format or node default)"
+        }
+      },
+      "label": "Bildrate (Nenner)",
+      "type": "int",
+      "description": "z. B. 1 oder 1001.",
+      "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)",
+      "min": 1,
+      "max": 100000
+    }
   ]
 }

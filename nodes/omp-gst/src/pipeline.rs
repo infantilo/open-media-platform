@@ -45,6 +45,8 @@ pub struct Config {
     pub domain: String,
     pub video_flow_id: String,
     pub audio_flow_id: String,
+    /// Nur bei Vorlagen mit `key`.
+    pub key_flow_id: Option<String>,
     pub label: String,
     pub width: u32,
     pub height: u32,
@@ -119,6 +121,7 @@ struct Running {
     live: Arc<Live>,
     _video: Option<MxlVideoOutput>,
     _audio: Option<MxlAudioOutput>,
+    _key: Option<crate::key::KeyBranch>,
     _video_in: Option<MxlVideoInput>,
     _audio_in: Option<MxlAudioInput>,
     _preview: Vec<gst::Element>,
@@ -209,6 +212,7 @@ impl Running {
             live: config.live.clone(),
             _video: None,
             _audio: None,
+            _key: None,
             _video_in: None,
             _audio_in: None,
             _preview: Vec::new(),
@@ -244,20 +248,21 @@ impl Running {
             let rate = make("videorate")?;
             let scale = make("videoscale")?;
             let format = make("capsfilter")?;
-            format.set_property(
-                "caps",
-                gst::Caps::builder("video/x-raw")
-                    .field("width", config.width as i32)
-                    .field("height", config.height as i32)
-                    .field(
-                        "framerate",
-                        gst::Fraction::new(
-                            config.framerate_numerator as i32,
-                            config.framerate_denominator as i32,
-                        ),
-                    )
-                    .build(),
-            );
+            let mut caps = gst::Caps::builder("video/x-raw")
+                .field("width", config.width as i32)
+                .field("height", config.height as i32)
+                .field(
+                    "framerate",
+                    gst::Fraction::new(
+                        config.framerate_numerator as i32,
+                        config.framerate_denominator as i32,
+                    ),
+                );
+            if config.key_flow_id.is_some() {
+                // Transparenz muss bis hinter die Verzweigung erhalten bleiben.
+                caps = caps.field("format", "BGRA");
+            }
+            format.set_property("caps", caps.build());
             let tee = make("tee")?;
             let mxl_queue = make("queue")?;
             pipeline
@@ -265,9 +270,22 @@ impl Running {
                 .map_err(|e| format!("add: {e}"))?;
             gst::Element::link_many([&last, &rate, &scale, &format, &tee, &mxl_queue])
                 .map_err(|e| format!("link video: {e}"))?;
+            // Die Vorschau kodiert JPEG und nimmt kein BGRA: mit Key vorher umwandeln.
+            let preview_source = if config.key_flow_id.is_some() {
+                let queue = make("queue")?;
+                let convert = make("videoconvert")?;
+                pipeline
+                    .add_many([&queue, &convert])
+                    .map_err(|e| format!("add: {e}"))?;
+                gst::Element::link_many([&tee, &queue, &convert])
+                    .map_err(|e| format!("link preview: {e}"))?;
+                convert
+            } else {
+                tee.clone()
+            };
             running._preview = preview::build_mjpeg_branch(
                 &pipeline,
-                &tee,
+                &preview_source,
                 &config.preview_broadcaster,
                 320,
                 180,
@@ -288,6 +306,15 @@ impl Running {
             )?;
             output.set_active(true);
             running._video = Some(output);
+            if let Some(key_flow_id) = &config.key_flow_id {
+                running._key = Some(crate::key::KeyBranch::new(
+                    &pipeline,
+                    &tee,
+                    context.clone(),
+                    key_flow_id,
+                    config,
+                )?);
+            }
         }
         if writes && t.audio {
             let last = tail(&pipeline, "omp_aout", !reads, &shared.audio_total)?;

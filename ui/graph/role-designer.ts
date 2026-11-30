@@ -1278,14 +1278,16 @@ export class RoleDesigner extends HTMLElement {
       mixerLevelsWrap.appendChild(mixerLevelsLabel);
       mixerLevelsWrap.appendChild(mixerLevelsInput);
       mixerLevelsObject.appendChild(mixerLevelsWrap);
-    } else if (role.nodeType === "omp-gst") {
+    } else if (role.nodeType === "omp-gst" || role.nodeType === "omp-gst-pkg") {
       // Eigene GStreamer-Pipeline (Kapitel 110): Vorlage und Startwerte dieser Rolle (Role.Env).
       const row = document.createElement("div");
       row.style.cssText = "display:flex;align-items:center;gap:4px;width:100%;box-sizing:border-box;";
       const listId = `gst-templates-${role.name}`;
       const list = document.createElement("datalist");
       list.id = listId;
-      for (const id of ["test-pattern", "colour", "rtp-audio-out"]) {
+      // „web-overlay“ bringt nur das Container-Paket mit.
+      const shipped = ["test-pattern", "colour", "rtp-audio-out"];
+      for (const id of role.nodeType === "omp-gst-pkg" ? [...shipped, "web-overlay"] : shipped) {
         const o = document.createElement("option");
         o.value = id;
         list.appendChild(o);

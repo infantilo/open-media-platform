@@ -37,6 +37,9 @@ pub struct Template {
     pub video: bool,
     #[serde(default)]
     pub audio: bool,
+    /// Nur `source` mit Bild: `omp_vout` liefert Transparenz; der Node schreibt Bild (Fill) und Alpha (Key) als zwei Flows.
+    #[serde(default)]
+    pub key: bool,
     pub pipeline: String,
     #[serde(default)]
     pub params: Vec<Param>,
@@ -107,9 +110,16 @@ impl ParamKind {
             ParamKind::String { max_length } => text(*max_length),
             ParamKind::Uri { schemes } => {
                 let s = text(2048)?;
+                // `data:` ist die einzige Form ohne „//“.
                 let (scheme, rest) = s
-                    .split_once("://")
+                    .split_once(':')
                     .ok_or("Adresse der Form schema://… erwartet")?;
+                let rest = if scheme.eq_ignore_ascii_case("data") {
+                    rest
+                } else {
+                    rest.strip_prefix("//")
+                        .ok_or("Adresse der Form schema://… erwartet")?
+                };
                 if rest.is_empty() || !schemes.iter().any(|x| x.eq_ignore_ascii_case(scheme)) {
                     return Err(format!("erlaubt sind: {}", schemes.join(", ")));
                 }
@@ -182,7 +192,7 @@ pub fn is_id(id: &str) -> bool {
 }
 
 /// Parameter, die der Node selbst führt; Vorlagen dürfen sie nicht belegen.
-pub const RESERVED: [&str; 10] = [
+pub const RESERVED: [&str; 11] = [
     "template",
     "state",
     "lastError",
@@ -193,6 +203,7 @@ pub const RESERVED: [&str; 10] = [
     "previewUrl",
     "connectedFlowId",
     "connectedAudioFlowId",
+    "keyFlowId",
 ];
 
 const ANCHORS: [&str; 4] = ["omp_vin", "omp_ain", "omp_vout", "omp_aout"];
@@ -255,6 +266,9 @@ impl Template {
         }
         if !self.video && !self.audio {
             return Err("weder video noch audio".into());
+        }
+        if self.key && !(self.video && self.kind == Kind::Source) {
+            return Err("key: nur für Vorlagen der Art „source“ mit video".into());
         }
         let description = launch::parse(&self.pipeline)?;
         if let Some(e) = description.elements().find(|e| !allow.allows(&e.factory)) {
@@ -558,6 +572,13 @@ mod tests {
                 variant(pipeline(
                     "videotestsrc name=video ! identity name=omp_vout  audiotestsrc name=tone ! identity name=omp_aout  srtsrc uri=\"srt://h:1?passphrase=geheim123456\" ! fakesink",
                 )),
+            ),
+            (
+                "key:",
+                variant(|v| {
+                    v["key"] = json!(true);
+                    v["video"] = json!(false);
+                }),
             ),
             (
                 "weder",

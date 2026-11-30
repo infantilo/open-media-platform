@@ -246,8 +246,10 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 		// Getrennte Domain (Kap. 103): nur DIESE Domain einhängen und dem Node ihren Pfad nennen.
 		if dp, ok := DomainPath(merged[DomainNameKey]); ok {
 			domain = dp
-			merged["OMP_MXL_DOMAIN"] = dp
 		}
+		// Auch ohne getrennte Domain den eingehängten Pfad nennen: weicht OMP_MXL_DOMAIN des Rechners vom Standard ab,
+		// suchte der Node sonst am Standardpfad und fände ihn im Container nicht.
+		merged["OMP_MXL_DOMAIN"] = domain
 		// ":z": unter SELinux (Rocky/RHEL) darf der Container das Verzeichnis nur mit dem gemeinsamen Container-Label
 		// benutzen; neue Flows erben es vom Verzeichnis. Ohne SELinux wirkungslos.
 		args = append(args, "-v", domain+":"+domain+":z")

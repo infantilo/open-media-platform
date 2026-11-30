@@ -2566,6 +2566,12 @@ Example (`mytone.json`):
  "params":[{"name":"frequency","target":"t.freq","type":"number","min":20,"max":2000,"default":300}]}
 ```
 
+**Web overlay (container package).** The package "GStreamer pipeline (container)" also brings the template `web-overlay`: a web page
+with a transparent background becomes two outputs, **Fill** (picture) and **Key** (transparency as a grey picture), for the vision
+mixer's keyer. Start value `{"url": "https://…"}` (`http`, `https` or `data:`; no files). The fill is premultiplied with the
+transparency (semi-transparent areas appear correspondingly darker). Fill and key are labelled separately; an offset of single frames
+cannot be ruled out. For OGraf templates with take in/out use the node "OGraf Graphics".
+
 The pipeline connects to the platform through `identity` elements named `omp_vin`/`omp_ain` (input) and `omp_vout`/`omp_aout` (output).
 Parameter types: `string`, `uri` (with allowed `schemes`), `int`, `number` (with `min`/`max`), `bool`, `enum` (with `values`).
 **Limits:** only elements on the allow list; no file access; no passwords (so SRT encryption does not work yet); no

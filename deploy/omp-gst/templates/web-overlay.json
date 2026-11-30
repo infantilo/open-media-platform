@@ -1,0 +1,12 @@
+{
+  "id": "web-overlay",
+  "label": "Web-Overlay (Fill und Key)",
+  "description": "Rendert eine Webseite mit durchsichtigem Hintergrund als Bild (Fill) und Transparenz (Key). Braucht das GStreamer-Plugin wpesrc.",
+  "kind": "source",
+  "video": true,
+  "key": true,
+  "pipeline": "wpesrc name=web draw-background=false ! video/x-raw,format=BGRA ! videoconvert ! identity name=omp_vout",
+  "params": [
+    { "name": "url", "label": "Adresse der Seite", "target": "web.location", "type": "uri", "schemes": ["http", "https", "data"], "default": "data:text/html,<body></body>" }
+  ]
+}

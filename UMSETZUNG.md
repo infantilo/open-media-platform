@@ -7133,7 +7133,7 @@ müssen neu gesetzt werden) oder gleiche ID (Orchestrator verhandelt neu)? Vorsc
 Beobachtung: Ein Aufschalten einer Quelle lässt die PGM-Ausgabe des Mischers kurz (> 3 Bilder) aussetzen — der Umschalter reagiert darauf wie auf einen Ausfall (schaltet auf den Standby, der durch die Spiegelung gleichzeitig aussetzen kann). Das ist kein Fehler des Umschalters, sondern eine Eigenschaft des Mischers; **nicht untersucht**.
 Die Standby-Kachel `s` (vor der Übernahme) ist in der Konsole bedienbar — ein Befehl dort wird nicht an den Primär gespiegelt (nur Primär → Standby). Nicht verhindert.
 
-## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1–110.5 erledigt, 110.6 offen**)
+## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1–110.6 erledigt**)
 
 Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitzung.
 
@@ -7194,6 +7194,17 @@ weder Node-Option ändern noch Workflow anlegen (403); Vorlagenverzeichnis ist w
 dem Agent-Host, dort auch eine eigene Vorlage, die nur dessen Verzeichnis kennt; Kennung `../etc` wird abgelehnt; Designer-Felder im
 Browser (Chromium) ausgefüllt und gespeichert. Nicht geprüft: zweiter physischer Rechner, Offline-Paket mit dem neuen Eintrag,
 Parameter-Panel im Browser.
+
+**110.6 erledigt (2026-11-30):** Container-Paket `deploy/omp-gst/` (Debian 12, GStreamer mit `wpesrc`), Import als `omp-gst-pkg`;
+eigene Vorlagen, Plugins und Positivliste im Datenvolumen. Vorlagen-Schalter `key` (nur `source`): Alpha als zweiter MXL-Flow
+(`key.rs`); Vorlage `web-overlay`; Werte mit `file:` sind generell verboten; `data:` ist als Adresse zulässig, wenn die Vorlage es nennt.
+Mehrere Positivlisten durch `:`. **Bestehender Fehler behoben (`podmanrun`):** bei abweichendem `OMP_MXL_DOMAIN` wurde die Domain
+eingehängt, dem Container aber nicht genannt. Live gefunden und behoben: die JPEG-Vorschau ließ sich an BGRA nicht anschließen.
+**Live belegt** (isolierter Stack, Standardformat 1280×720p25): Import samt Aufnahmeprüfung, Start über Workflow, Fill +200 / Key +201
+Bilder in 8 s (Kopfindizes 1 Grain auseinander), Fill und Key im `omp-viewer` geprüft (Rechteck deckend → Key weiß, 50 % → Key grau),
+Vorschau-Port veröffentlicht, `file:`-Adresse abgelehnt; unerlaubtes Element, erlaubtes aber fehlendes Plugin und Plugin aus dem
+Datenvolumen je mit erwartetem Ergebnis. Nicht geprüft: Keyer im Bildmischer, Seiten mit Bewegung oder aus dem Netz, bildgenauer
+Gleichlauf Fill/Key, CPU im Container (Rechner ohne cgroups v2), Container-Start auf einem zweiten Rechner.
 
 ## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Idee 2026-11-30, **nur Entwurf, nicht beauftragt**)
 

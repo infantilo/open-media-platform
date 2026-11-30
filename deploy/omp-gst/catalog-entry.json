@@ -1,0 +1,18 @@
+{
+  "type": "omp-gst",
+  "label": "GStreamer-Pipeline",
+  "runner": "podman",
+  "env": {},
+  "description": "Eigene GStreamer-Pipeline als Medienfunktion im Container, mit Web-Overlay (Vorlage web-overlay: Webseite als Fill und Key). Weitere Vorlagen, Plugins und erlaubte Elemente legt der Administrator im Datenvolumen ab; beim Entfernen des Node-Typs verschwindet es mit.",
+  "i18n": {
+    "en": {
+      "label": "GStreamer pipeline",
+      "description": "Your own GStreamer pipeline as a media function in a container, including a web overlay (template web-overlay: a web page as fill and key). The administrator adds further templates, plugins and allowed elements in the data volume; removing the node type removes it.",
+      "expectedResources": "depends on the template (web overlay: web rendering); image about 0.6 GB"
+    }
+  },
+  "expectedResources": "hängt von der Vorlage ab (Web-Overlay: Web-Rendering); Image ca. 0,6 GB",
+  "mxlAccess": true,
+  "dataDir": "/data",
+  "extraPort": true
+}

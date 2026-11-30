@@ -4808,7 +4808,7 @@ in der Konfiguration; der verbundene Flow muss mindestens so viele Kanäle haben
 und Kanalzahl behalten den Flow (Umbenennen ändert nur die Anzeige). Grenzen: 16 Eingänge, 32 Ausgänge, 64 Kanäle, 16 Quellen je Kanal, Gain
 −120…+24 dB. Mischkanäle werden nicht begrenzt; Übersteuerung zählt `Shared::overs`.
 
-## 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, umgesetzt 2026-11-30 bis 110.5)
+## 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, umgesetzt 2026-11-30, 110.1–110.6)
 
 **Ziel:** Vorhandene GStreamer-Elemente (Empfänger, Web-Overlay, Tonbearbeitung, …) ohne eigenen Node-Code als Medienfunktion nutzen.
 

@@ -2590,6 +2590,12 @@ gibt es nicht. Beispiel (`meinton.json`):
  "params":[{"name":"frequency","target":"t.freq","type":"number","min":20,"max":2000,"default":300}]}
 ```
 
+**Web-Overlay (Container-Paket).** Das Paket „GStreamer-Pipeline (Container)“ bringt zusätzlich die Vorlage `web-overlay` mit: Eine
+Webseite mit durchsichtigem Hintergrund wird zu zwei Ausgängen, **Fill** (Bild) und **Key** (Transparenz als Graubild), für den
+Keyer des Bildmischers. Startwert `{"url": "https://…"}` (`http`, `https` oder `data:`; keine Dateien). Das Fill ist mit der
+Transparenz vormultipliziert (halbdurchsichtige Flächen erscheinen entsprechend dunkler). Fill und Key werden getrennt etikettiert;
+ein Versatz um einzelne Bilder ist nicht ausgeschlossen. Für OGraf-Vorlagen mit Ein-/Ausblenden bleibt der Node „OGraf Graphics“.
+
 Die Pipeline verbindet sich mit der Plattform über `identity`-Elemente namens `omp_vin`/`omp_ain` (Eingang) und `omp_vout`/`omp_aout`
 (Ausgang). Parameterarten: `string`, `uri` (mit erlaubten `schemes`), `int`, `number` (mit `min`/`max`), `bool`, `enum` (mit `values`).
 **Grenzen:** nur Elemente der Positivliste; kein Dateizugriff; keine Passwörter (SRT-Verschlüsselung geht damit noch nicht); kein
