@@ -307,6 +307,8 @@ impl Running {
             output.set_active(true);
             running._video = Some(output);
             if let Some(key_flow_id) = &config.key_flow_id {
+                // Fill mit gerader Alpha ausgeben, wie sie der Keyer erwartet (s. `omp_mediaio::alpha`); die Vorschau bleibt.
+                omp_mediaio::alpha::unpremultiply_on_pad(&mxl_queue.static_pad("src").ok_or("queue (Fill) ohne src-Pad")?);
                 running._key = Some(crate::key::KeyBranch::new(
                     &pipeline,
                     &tee,

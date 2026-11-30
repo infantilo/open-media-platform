@@ -2592,8 +2592,9 @@ gibt es nicht. Beispiel (`meinton.json`):
 
 **Web-Overlay (Container-Paket).** Das Paket „GStreamer-Pipeline (Container)“ bringt zusätzlich die Vorlage `web-overlay` mit: Eine
 Webseite mit durchsichtigem Hintergrund wird zu zwei Ausgängen, **Fill** (Bild) und **Key** (Transparenz als Graubild), für den
-Keyer des Bildmischers. Startwert `{"url": "https://…"}` (`http`, `https` oder `data:`; keine Dateien). Das Fill ist mit der
-Transparenz vormultipliziert (halbdurchsichtige Flächen erscheinen entsprechend dunkler). Fill und Key werden getrennt etikettiert;
+Keyer des Bildmischers. Startwert `{"url": "https://…"}` (`http`, `https` oder `data:`; keine Dateien). Das Fill trägt die **unverrechneten**
+Farben (gerade Alpha), wie sie der Keyer erwartet; allein betrachtet erscheinen halbdurchsichtige Flächen deshalb in voller Farbe. Dasselbe
+gilt für das Fill von „OGraf Graphics“. Fill und Key werden getrennt etikettiert;
 ein Versatz um einzelne Bilder ist nicht ausgeschlossen. Für OGraf-Vorlagen mit Ein-/Ausblenden bleibt der Node „OGraf Graphics“.
 
 Die Pipeline verbindet sich mit der Plattform über `identity`-Elemente namens `omp_vin`/`omp_ain` (Eingang) und `omp_vout`/`omp_aout`

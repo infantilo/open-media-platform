@@ -513,6 +513,11 @@ impl Pipeline {
         // MxlVideoOutput bekommt schon v210 und wandelt nur noch durch.
         let (fill_convert_head, fill_convert) =
             dedupe_convert(&pipeline, "fill", v210_caps(config.width, config.height))?;
+        // `wpesrc` liefert vormultipliziert, der Keyer erwartet gerade Alpha (s. `omp_mediaio::alpha`). Diese Probe kommt
+        // **nach** der Wiederholungs-Erkennung: sie rechnet nur Bilder, die wirklich gewandelt werden.
+        omp_mediaio::alpha::unpremultiply_on_pad(
+            &fill_convert_head.static_pad("sink").ok_or_else(|| PipelineError("videoconvert (fill) ohne sink-Pad".to_string()))?,
+        );
         pipeline
             .add(&fill_queue)
             .map_err(|e| PipelineError(format!("add fill elements: {e}")))?;

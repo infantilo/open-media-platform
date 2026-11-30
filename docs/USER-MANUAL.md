@@ -2568,8 +2568,9 @@ Example (`mytone.json`):
 
 **Web overlay (container package).** The package "GStreamer pipeline (container)" also brings the template `web-overlay`: a web page
 with a transparent background becomes two outputs, **Fill** (picture) and **Key** (transparency as a grey picture), for the vision
-mixer's keyer. Start value `{"url": "https://…"}` (`http`, `https` or `data:`; no files). The fill is premultiplied with the
-transparency (semi-transparent areas appear correspondingly darker). Fill and key are labelled separately; an offset of single frames
+mixer's keyer. Start value `{"url": "https://…"}` (`http`, `https` or `data:`; no files). The fill carries the **unweighted** colours
+(straight alpha), as the keyer expects; viewed on its own, semi-transparent areas therefore appear in full colour. The same applies to the
+fill of "OGraf Graphics". Fill and key are labelled separately; an offset of single frames
 cannot be ruled out. For OGraf templates with take in/out use the node "OGraf Graphics".
 
 The pipeline connects to the platform through `identity` elements named `omp_vin`/`omp_ain` (input) and `omp_vout`/`omp_aout` (output).

@@ -37,7 +37,8 @@ pub struct Template {
     pub video: bool,
     #[serde(default)]
     pub audio: bool,
-    /// Nur `source` mit Bild: `omp_vout` liefert Transparenz; der Node schreibt Bild (Fill) und Alpha (Key) als zwei Flows.
+    /// Nur `source` mit Bild: `omp_vout` liefert **vormultiplizierte** Transparenz (so liefert sie `wpesrc`); der Node schreibt
+    /// Bild (Fill, mit herausgerechneter Alpha) und Alpha (Key) als zwei Flows.
     #[serde(default)]
     pub key: bool,
     pub pipeline: String,

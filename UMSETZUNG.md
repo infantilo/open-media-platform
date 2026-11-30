@@ -7206,6 +7206,14 @@ Vorschau-Port veröffentlicht, `file:`-Adresse abgelehnt; unerlaubtes Element, e
 Datenvolumen je mit erwartetem Ergebnis. Nicht geprüft: Keyer im Bildmischer, Seiten mit Bewegung oder aus dem Netz, bildgenauer
 Gleichlauf Fill/Key, CPU im Container (Rechner ohne cgroups v2), Container-Start auf einem zweiten Rechner.
 
+**Nachtrag Keyer (2026-11-30):** `wpesrc` liefert vormultipliziertes BGRA, der Keyer von `omp-video-mixer-me` mischt mit gerader
+Alpha — die Transparenz wirkte doppelt, in `omp-gst` **und** `omp-ograf` (beide gemessen: Grün 50 % über Blau (14, 69, 124), Weiß 50 %
+(71, 69, 180)). Behoben in den Quellen (`omp_mediaio::alpha`, Fill-Zweig), Mischer unverändert. Nachgemessen in beiden: (12, 125, 121)
+und (127, 125, 236) gegenüber Soll (0, 128, 127) und (128, 128, 255); die Abweichung entspricht der des reinen Hintergrunds
+(16, 13, 239 statt 0, 0, 255). CPU bei stehender Grafik 640×360: `omp-ograf` 32 → 31 %, `omp-gst` Einzelwerte ohne Korrektur 51 %,
+mit Korrektur 47 und 61 % — im Streubereich. Nicht gemessen: bewegte Grafik, 720p/1080p, weiche Kanten per Augenschein. Bestehende
+`omp-ograf`-Images (auch Offline-Paket) enthalten den Fehler, bis sie neu gebaut sind.
+
 ## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Idee 2026-11-30, **nur Entwurf, nicht beauftragt**)
 
 `ARCHITECTURE.md` §36. Schritte: **111.1** eine fremde NMOS/MXL-Funktion von Hand anbinden und Abweichungen festhalten · **111.2**
