@@ -1,0 +1,15 @@
+{
+  "id": "colour",
+  "label": "Farbe und Pegel",
+  "description": "Beispielvorlage: Helligkeit, Kontrast, Sättigung und Tonpegel eines Signals ändern.",
+  "kind": "processor",
+  "video": true,
+  "audio": true,
+  "pipeline": "identity name=omp_vin ! videoconvert ! videobalance name=balance ! videoconvert ! identity name=omp_vout  identity name=omp_ain ! audioconvert ! volume name=level ! identity name=omp_aout",
+  "params": [
+    { "name": "brightness", "label": "Helligkeit", "target": "balance.brightness", "type": "number", "min": -1, "max": 1, "default": 0 },
+    { "name": "contrast", "label": "Kontrast", "target": "balance.contrast", "type": "number", "min": 0, "max": 2, "default": 1 },
+    { "name": "saturation", "label": "Sättigung", "target": "balance.saturation", "type": "number", "min": 0, "max": 2, "default": 1 },
+    { "name": "volume", "label": "Pegel (Faktor)", "target": "level.volume", "type": "number", "min": 0, "max": 4, "default": 1 }
+  ]
+}

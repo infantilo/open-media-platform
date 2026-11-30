@@ -225,7 +225,9 @@ impl Description {
                 s
             }
             Item::Reference { name, pad } => format!("{name}.{}", pad.as_deref().unwrap_or("")),
-            Item::Caps(c) => quote(c),
+            // Caps bleiben ohne Anführungszeichen (GStreamer lehnt sie sonst ab); `is_caps` lässt weder Leerzeichen noch
+            // „!“ oder Anführungszeichen zu.
+            Item::Caps(c) => c.clone(),
         };
         self.chains
             .iter()

@@ -555,6 +555,21 @@ mod tests {
     }
 
     #[test]
+    fn shipped_templates_are_valid_and_buildable() {
+        gst::init().unwrap();
+        let allow = Allowlist::builtin();
+        for json in [
+            EXAMPLE,
+            include_str!("../templates/colour.json"),
+            include_str!("../templates/rtp-audio-out.json"),
+        ] {
+            let c = Template::from_json(json).unwrap().check(&allow).unwrap();
+            c.check_installed().unwrap();
+            crate::build::build(&c, &c.settings(&Default::default()).unwrap(), &allow).unwrap();
+        }
+    }
+
+    #[test]
     fn missing_property_is_reported() {
         gst::init().unwrap();
         let c = variant(|v| v["params"][0]["target"] = json!("video.gibtesnicht")).unwrap();

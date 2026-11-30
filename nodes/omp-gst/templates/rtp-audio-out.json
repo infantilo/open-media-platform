@@ -1,0 +1,12 @@
+{
+  "id": "rtp-audio-out",
+  "label": "Ton als RTP (L16)",
+  "description": "Beispielvorlage: Ton eines Signals unkomprimiert (L16) per RTP/UDP senden. Kein AES67: ohne PTP und SDP.",
+  "kind": "sink",
+  "audio": true,
+  "pipeline": "identity name=omp_ain ! audioconvert ! audio/x-raw,format=S16BE ! rtpL16pay ! udpsink name=out",
+  "params": [
+    { "name": "host", "label": "Zieladresse", "target": "out.host", "type": "string", "maxLength": 128, "default": "127.0.0.1" },
+    { "name": "port", "label": "Zielport", "target": "out.port", "type": "int", "min": 1024, "max": 65535, "default": 5004 }
+  ]
+}

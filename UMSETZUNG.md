@@ -7133,7 +7133,7 @@ müssen neu gesetzt werden) oder gleiche ID (Orchestrator verhandelt neu)? Vorsc
 Beobachtung: Ein Aufschalten einer Quelle lässt die PGM-Ausgabe des Mischers kurz (> 3 Bilder) aussetzen — der Umschalter reagiert darauf wie auf einen Ausfall (schaltet auf den Standby, der durch die Spiegelung gleichzeitig aussetzen kann). Das ist kein Fehler des Umschalters, sondern eine Eigenschaft des Mischers; **nicht untersucht**.
 Die Standby-Kachel `s` (vor der Übernahme) ist in der Konsole bedienbar — ein Befehl dort wird nicht an den Primär gespiegelt (nur Primär → Standby). Nicht verhindert.
 
-## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1 und 110.2 erledigt, ab 110.3 nur Plan**)
+## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1–110.3 erledigt, ab 110.4 nur Plan**)
 
 Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitzung.
 
@@ -7163,6 +7163,18 @@ Verschlüsselung erst, wenn es einen Weg über eine Geheimnisdatei gibt). `decod
 Live gefunden und behoben: ohne festes Format vor der Verzweigung handelte der Vorschau-Zweig die Quelle auf 5 Bilder/s herunter.
 CPU in zwei Messungen über `/proc` etwa 33 % eines Kerns; ein einzelner früherer `ps`-Wert von 395 % ließ sich nicht nachstellen,
 Ursache offen. **Nicht live geprüft:** Verstoß erst zur Laufzeit (nur Unit-Test), Netzquellen (SRT/RTSP), Start über den Orchestrator.
+
+**110.3 erledigt (2026-11-30):** Arten `processor` und `sink`: je Anschluss ein IS-05-Empfänger (`video/v210`, `audio/float32`),
+MXL-Eingang → `omp_vin`/`omp_ain`. Die Pipeline läuft erst, wenn **alle** Eingänge der Vorlage verbunden sind (Zustand `waiting`);
+Quellwechsel = Neuaufbau mit gleichen Ausgangs-Flow-IDs. Ausgangsformat eines `processor` ist das Flow-Format des Nodes, nicht das der
+Quelle. Wer liest, versucht es nach Fehlern spätestens alle 4 s erneut. Mitgeliefert: `templates/colour.json`, `rtp-audio-out.json`.
+Dabei Fehler aus 110.1 behoben: Caps-Filter wurden in der kanonischen Form in Anführungszeichen gesetzt und von GStreamer abgelehnt.
+**Live belegt** (640×360p25; zwei Quellen → `colour` (Sättigung 0) → RTP-Senke): Bild im `processor` grau, +202 Bilder bzw. +386 880
+Samples in 8 s wie an der Quelle; RTP 47 898 Abtastwerte/s je Kanal; Umstecken auf die zweite Quelle im Betrieb ohne Fehler; Quelle
+beendet → `restarting` nach 15 s, Rückverbindung → wieder `playing`. **Latenz** (Alter des Kopf-Grains laut `mxl-info`, eine Messung):
+Bild Quelle 96–136 ms, Ausgang 229–269 ms (**≈ 134 ms zusätzlich, gut 3 Bilder**); Ton 21,5 → 27,3 ms (≈ 6 ms). CPU des `processor`
+≈ 25 % eines Kerns. Die Kopf-Indizes lagen 3 Grains bzw. 44 Samples hinter der Quelle; dass jeder Grain seinen Ursprungs-Index behält,
+ist damit **nicht bildgenau belegt**. Nicht geprüft: Ton/Bild-Versatz, Start über den Orchestrator, Netzempfänger als Quelle.
 
 ## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Idee 2026-11-30, **nur Entwurf, nicht beauftragt**)
 

@@ -1,4 +1,4 @@
-//! `omp-gst`: eigene GStreamer-Pipeline als Medienfunktion (UMSETZUNG.md Kapitel 110). Stand 110.2: Art `source`.
+//! `omp-gst`: eigene GStreamer-Pipeline als Medienfunktion (UMSETZUNG.md Kapitel 110). Arten `source`, `processor` und `sink` (Eingänge per IS-05).
 //!
 //! Umgebung: `OMP_GST_TEMPLATE` (Pfad der Vorlage, Pflicht), `OMP_GST_PARAMS` (JSON-Objekt der Parameterwerte),
 //! `OMP_GST_ALLOWLIST` (zusätzliche Positivliste des Host-Administrators), `OMP_GST_STALL_SECONDS` (Standard 15, 0 = aus),
@@ -10,17 +10,59 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gstreamer as gst;
-use omp_gst::{Allowlist, Kind, Template};
+use omp_gst::{Allowlist, Kind, Template, build};
 use omp_mediaio::preview;
-use omp_node_sdk::is04::TRANSPORT_MXL;
+use omp_node_sdk::connection::{
+    ReceiverConnection, ReceiverControl, ReceiverResource, bulk_cors_methods, bulk_discovery,
+    bulk_patch, list_ids, root_discovery,
+};
+use omp_node_sdk::is04::{RegistryClient, TRANSPORT_MXL};
 use omp_node_sdk::node::FlowSpec;
 use omp_node_sdk::{
-    Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, SenderSpec, SetError,
+    Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse,
+    ReceiverSpec, SenderSpec, SetError,
 };
-use pipeline::{CHANNELS, SAMPLE_RATE, Shared};
+use pipeline::{CHANNELS, Command, SAMPLE_RATE, Shared};
 use serde_json::{Value, json};
 
+/// IS-05-Verbindung eines Eingangs → Flow-ID an den Pipeline-Thread.
+struct Control {
+    registry: RegistryClient,
+    commands: std::sync::mpsc::Sender<Command>,
+    audio: bool,
+    connected: Arc<Mutex<String>>,
+}
+
+impl ReceiverControl for Control {
+    fn apply(&self, resource: &ReceiverResource) {
+        let flow = match (&resource.sender_id, resource.master_enable) {
+            (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
+                Ok(sender) => sender.flow_id,
+                Err(e) => {
+                    eprintln!("omp-gst: Sender {sender_id} nicht auflösbar: {e}");
+                    return;
+                }
+            },
+            _ => None,
+        };
+        *self.connected.lock().expect("lock poisoned") = flow.clone().unwrap_or_default();
+        let command = if self.audio {
+            Command::Audio(flow)
+        } else {
+            Command::Video(flow)
+        };
+        let _ = self.commands.send(command);
+    }
+}
+
+struct Input {
+    connection: Arc<ReceiverConnection<Control>>,
+    connected: Arc<Mutex<String>>,
+    audio: bool,
+}
+
 struct Store {
+    inputs: Vec<Input>,
     shared: Shared,
     fps: Arc<Mutex<f64>>,
     template: String,
@@ -29,7 +71,7 @@ struct Store {
     preview_url: String,
 }
 
-const PARAMS: [(&str, ParamType); 8] = [
+const PARAMS: [(&str, ParamType); 10] = [
     ("template", ParamType::String),
     ("state", ParamType::String),
     ("lastError", ParamType::String),
@@ -38,6 +80,8 @@ const PARAMS: [(&str, ParamType); 8] = [
     ("flowId", ParamType::String),
     ("audioFlowId", ParamType::String),
     ("previewUrl", ParamType::String),
+    ("connectedFlowId", ParamType::String),
+    ("connectedAudioFlowId", ParamType::String),
 ];
 
 impl ParamStore for Store {
@@ -70,6 +114,16 @@ impl ParamStore for Store {
             "flowId" => json!(self.video_flow_id),
             "audioFlowId" => json!(self.audio_flow_id),
             "previewUrl" => json!(self.preview_url),
+            "connectedFlowId" | "connectedAudioFlowId" => {
+                let audio = name == "connectedAudioFlowId";
+                json!(
+                    self.inputs.iter().find(|i| i.audio == audio).map(|i| i
+                        .connected
+                        .lock()
+                        .expect("lock poisoned")
+                        .clone())
+                )
+            }
             _ => return None,
         })
     }
@@ -84,6 +138,46 @@ impl ParamStore for Store {
         _args: &serde_json::Map<String, Value>,
     ) -> Result<(), InvokeError> {
         Err(InvokeError::Unknown)
+    }
+
+    fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
+        if self.inputs.is_empty() {
+            return None;
+        }
+        let ids: Vec<&str> = self.inputs.iter().map(|i| i.connection.id()).collect();
+        root_discovery(method, path)
+            .or_else(|| list_ids(method, path, "receivers", &ids))
+            .or_else(|| bulk_discovery(method, path))
+            .or_else(|| {
+                bulk_patch(method, path, "receivers", body, |id, params| {
+                    self.inputs
+                        .iter()
+                        .find(|i| i.connection.id() == id)
+                        .map(|i| i.connection.patch_staged(params).0)
+                })
+            })
+            .or_else(|| bulk_patch(method, path, "senders", body, |_, _| None))
+            .or_else(|| {
+                self.inputs
+                    .iter()
+                    .find_map(|i| i.connection.handle(method, path, body))
+            })
+            .map(|(status, content_type, body)| RawResponse {
+                status,
+                content_type,
+                body,
+            })
+    }
+
+    fn extra_options(&self, path: &str) -> Option<Vec<&'static str>> {
+        if self.inputs.is_empty() {
+            return None;
+        }
+        self.inputs
+            .iter()
+            .find_map(|i| i.connection.cors_methods(path))
+            .or_else(|| bulk_cors_methods(path, "senders"))
+            .or_else(|| bulk_cors_methods(path, "receivers"))
     }
 }
 
@@ -121,15 +215,15 @@ fn load() -> Result<
         return Err("OMP_GST_TEMPLATE ist nicht gesetzt (Pfad der Vorlage)".into());
     }
     let checked = Template::from_json(&read(&path)?)?.check(&allow)?;
-    if checked.template.kind != Kind::Source {
-        return Err("bisher nur Vorlagen der Art „source“ (UMSETZUNG 110.3 folgt)".into());
-    }
+
     gst::init().map_err(|e| format!("gst init: {e}"))?;
     checked.check_installed()?;
     let values: serde_json::Map<String, Value> =
         serde_json::from_str(&env_or("OMP_GST_PARAMS", "{}"))
             .map_err(|e| format!("OMP_GST_PARAMS: {e}"))?;
     let settings = checked.settings(&values)?;
+    // Probeaufbau: Fehler in Pipeline oder Werten beenden den Start, nicht erst die erste Verbindung.
+    build::build(&checked, &settings, &allow)?;
     Ok((checked, settings, allow))
 }
 
@@ -139,6 +233,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         load().inspect_err(|e| eprintln!("omp-gst: {}", omp_node_sdk::errcode::tag(e)))?;
     let (has_video, has_audio) = (checked.template.video, checked.template.audio);
     let template = checked.template.id.clone();
+    let kind = checked.template.kind;
+    let (reads, writes) = (kind != Kind::Source, kind != Kind::Sink);
     let label = env_or("OMP_LABEL", &checked.template.label);
     let host = env_or("OMP_HOST", "127.0.0.1");
     let port: u16 = env_or("OMP_PORT", "0").parse()?;
@@ -178,22 +274,62 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let heartbeat = Arc::new(AtomicU64::new(0));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let (command_tx, command_rx) = std::sync::mpsc::channel();
     let thread = {
         let (shared, shutdown, heartbeat) = (shared.clone(), shutdown.clone(), heartbeat.clone());
-        std::thread::spawn(move || pipeline::run(config, shared, tx, shutdown, ready_tx, heartbeat))
+        std::thread::spawn(move || {
+            pipeline::run(
+                config, shared, tx, command_rx, shutdown, ready_tx, heartbeat,
+            )
+        })
     };
     ready_rx
         .await?
         .inspect_err(|e| eprintln!("omp-gst: {}", omp_node_sdk::errcode::tag(e)))?;
 
+    let registry_url = env_or("OMP_REGISTRY_URL", "http://127.0.0.1:8010");
+    let mut inputs = Vec::new();
+    let mut receivers = Vec::new();
+    for (audio, needed, media_type) in [
+        (false, has_video, "video/v210"),
+        (true, has_audio, "audio/float32"),
+    ] {
+        if !(reads && needed) {
+            continue;
+        }
+        let id = omp_node_sdk::idgen::new_v4();
+        let connected = Arc::new(Mutex::new(String::new()));
+        let control = Control {
+            registry: RegistryClient::new(registry_url.clone()),
+            commands: command_tx.clone(),
+            audio,
+            connected: connected.clone(),
+        };
+        inputs.push(Input {
+            connection: Arc::new(ReceiverConnection::new(id.clone(), control)),
+            connected,
+            audio,
+        });
+        receivers.push(ReceiverSpec {
+            id: Some(id),
+            transport: Some(TRANSPORT_MXL.to_string()),
+            media_types: Some(vec![media_type.to_string()]),
+            ..Default::default()
+        });
+    }
+    // Hält den Befehlskanal auch ohne Eingänge offen.
+    let _commands = command_tx;
+    let (has_video_out, has_audio_out) = (writes && has_video, writes && has_audio);
+
     let fps = Arc::new(Mutex::new(0.0));
     let store: Arc<dyn ParamStore> = Arc::new(Store {
+        inputs,
         shared: shared.clone(),
         fps: fps.clone(),
         template,
-        video_flow_id: has_video.then(|| video_flow_id.clone()),
-        audio_flow_id: has_audio.then(|| audio_flow_id.clone()),
-        preview_url: if has_video {
+        video_flow_id: has_video_out.then(|| video_flow_id.clone()),
+        audio_flow_id: has_audio_out.then(|| audio_flow_id.clone()),
+        preview_url: if has_video_out {
             format!("http://{host}:{actual_preview_port}/preview")
         } else {
             String::new()
@@ -208,7 +344,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         )
     };
     let mut senders = Vec::new();
-    if has_video {
+    if has_video_out {
         senders.push(SenderSpec {
             transport: Some(TRANSPORT_MXL.to_string()),
             flow: Some(FlowSpec::Video {
@@ -225,11 +361,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     vec!["source.live".to_string()],
                 ),
             ]
-            .into(),
+            .into_iter()
+            .filter(|(k, _)| !reads || k != "urn:x-omp:tags")
+            .collect(),
             ..Default::default()
         });
     }
-    if has_audio {
+    if has_audio_out {
         senders.push(SenderSpec {
             transport: Some(TRANSPORT_MXL.to_string()),
             flow: Some(FlowSpec::Audio {
@@ -250,10 +388,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             label,
             host,
             port,
-            registry_url: env_or("OMP_REGISTRY_URL", "http://127.0.0.1:8010"),
+            registry_url,
             nats_url: env_or("OMP_NATS_URL", "nats://localhost:4222"),
             senders,
-            receivers: vec![],
+            receivers,
             instance_id: std::env::var("OMP_INSTANCE_ID").ok(),
             media_ready: omp_node_sdk::MediaReadySource::Probe(Arc::new(move || {
                 *media_ready.state.lock().expect("lock poisoned") == "playing"
@@ -265,6 +403,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     handle.register_worker("pipeline", heartbeat);
     handle.register_worker("preview-accept", preview_heartbeat);
     if has_video {
+        // Bei einer Senke die angenommenen, sonst die erzeugten Bilder.
         handle.register_rate_kpi("video_fps", shared.video_total.clone());
     }
 

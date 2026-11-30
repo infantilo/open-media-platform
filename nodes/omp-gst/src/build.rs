@@ -139,6 +139,21 @@ mod tests {
     }
 
     #[test]
+    fn caps_filters_build_in_canonical_form() {
+        gst::init().unwrap();
+        for caps in [
+            "video/x-raw,width=64,framerate=(fraction)25/1",
+            "video/x-raw,format={UYVY,I420},width=[16,640]",
+        ] {
+            let c = checked(
+                &format!("videotestsrc ! {caps} ! identity name=omp_vout"),
+                json!([]),
+            );
+            build(&c, &[], &Allowlist::builtin()).unwrap_or_else(|e| panic!("{caps}: {e}"));
+        }
+    }
+
+    #[test]
     fn out_of_range_value_is_an_error_not_a_crash() {
         gst::init().unwrap();
         let c = checked(
