@@ -230,7 +230,7 @@ make start                          # Grundsystem
 
 # nur für Medien-Bausteine:
 sudo apt-get install -y build-essential pkg-config cmake ninja-build bison flex clang libclang-dev ffmpeg \
-  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav gstreamer1.0-tools
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-x gstreamer1.0-libav gstreamer1.0-tools
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust
 ./deploy/dev/install-mxl.sh         # MXL (lange)
 make nodes                          # Medien-Nodes bauen

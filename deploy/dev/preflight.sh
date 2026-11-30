@@ -90,7 +90,7 @@ install_hint() {
     apt:make) pkg="make" ;;       dnf:make) pkg="make" ;;       pacman:make) pkg="make" ;;       zypper:make) pkg="make" ;;
     apt:git) pkg="git" ;;         dnf:git) pkg="git" ;;         pacman:git) pkg="git" ;;         zypper:git) pkg="git" ;;
     apt:pkg-config) pkg="pkg-config" ;; dnf:pkg-config) pkg="pkgconf-pkg-config" ;; pacman:pkg-config) pkg="pkgconf" ;; zypper:pkg-config) pkg="pkg-config" ;;
-    apt:gst) pkg="libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-tools" ;;
+    apt:gst) pkg="libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-x gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-tools" ;;
     dnf:gst) pkg="gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free" ;;
     pacman:gst) pkg="gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly" ;;
     zypper:gst) pkg="gstreamer-devel gstreamer-plugins-base-devel gstreamer-plugins-good gstreamer-plugins-bad gstreamer-plugins-ugly" ;;

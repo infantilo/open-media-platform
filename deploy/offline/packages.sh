@@ -1,7 +1,7 @@
 # Laufzeit-Pakete des Offline-Pakets (OHNE -dev/Compiler) — eine Quelle für make-offline-bundle.sh und rocky-inside.sh.
 # shellcheck shell=sh disable=SC2034
 RUNTIME_PKGS_apt="podman uidmap slirp4netns make curl openssl ca-certificates tar zip unzip iproute2 netcat-openbsd
- gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+ gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-x gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
  gstreamer1.0-libav gstreamer1.0-nice ffmpeg gstreamer1.0-wpe libwpebackend-fdo-1.0-1"
 
 # dnf (Rocky/RHEL): kein "curl" in der Liste — Rocky bringt curl-minimal mit, das mit "curl" kollidiert. Namen aus Rocky AppStream/CRB + EPEL.
