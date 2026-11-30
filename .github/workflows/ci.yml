@@ -70,10 +70,16 @@ jobs:
 
       - name: Systempakete (GStreamer, Bindgen, OpenSSL)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config libclang-dev libssl-dev libglib2.0-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev gstreamer1.0-plugins-base gstreamer1.0-x gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav ffmpeg \
-            libopus-dev libasound2-dev
+          # Die Ubuntu-Spiegel brechen zeitweise ab („Connection failed“, zweimal am 2026-11-30): je Datei wiederholen und bei
+          # Bedarf den ganzen Schritt bis zu dreimal anlaufen (bereits Geladenes bleibt im Zwischenspeicher).
+          apt() { sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+          for attempt in 1 2 3; do
+            apt update && apt install -y --no-install-recommends build-essential cmake pkg-config libclang-dev libssl-dev libglib2.0-dev \
+              libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev gstreamer1.0-plugins-base gstreamer1.0-x gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav ffmpeg \
+              libopus-dev libasound2-dev && break
+            if [ "$attempt" = 3 ]; then echo "Paketinstallation nach drei Versuchen gescheitert" >&2; exit 1; fi
+            echo "Versuch $attempt gescheitert, neuer Anlauf in 30 s"; sleep 30
+          done
 
       - name: MXL holen (fester Tag + OMP-Patches)
         run: |
