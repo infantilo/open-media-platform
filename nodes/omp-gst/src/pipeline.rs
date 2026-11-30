@@ -20,7 +20,8 @@ use std::time::{Duration, Instant};
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
-use omp_gst::template::{Checked, Setting};
+use omp_gst::live::Live;
+use omp_gst::template::Checked;
 use omp_gst::{Allowlist, Kind, build};
 use omp_mediaio::Output;
 use omp_mediaio::mxl::{MxlAudioInput, MxlAudioOutput, MxlContext, MxlVideoInput, MxlVideoOutput};
@@ -38,7 +39,8 @@ const FIRST_DATA_GRACE: Duration = Duration::from_secs(30);
 
 pub struct Config {
     pub checked: Checked,
-    pub settings: Vec<Setting>,
+    /// Parameterwerte; sie überleben jeden Neuaufbau und werden auch an die laufende Pipeline gegeben.
+    pub live: Arc<Live>,
     pub allow: Allowlist,
     pub domain: String,
     pub video_flow_id: String,
@@ -78,12 +80,15 @@ impl Inputs {
 pub enum Command {
     Video(Option<String>),
     Audio(Option<String>),
+    /// Ein Parameter lässt sich nicht im laufenden Betrieb setzen.
+    Rebuild,
 }
 
 fn update(inputs: &mut Inputs, command: Command) -> bool {
     let (slot, value) = match command {
         Command::Video(v) => (&mut inputs.video, v),
         Command::Audio(v) => (&mut inputs.audio, v),
+        Command::Rebuild => return true,
     };
     let changed = *slot != value;
     *slot = value;
@@ -111,6 +116,7 @@ impl Shared {
 struct Running {
     pipeline: gst::Pipeline,
     violation: build::Violation,
+    live: Arc<Live>,
     _video: Option<MxlVideoOutput>,
     _audio: Option<MxlAudioOutput>,
     _video_in: Option<MxlVideoInput>,
@@ -120,6 +126,7 @@ struct Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
+        self.live.retire();
         let _ = self.pipeline.set_state(gst::State::Null);
     }
 }
@@ -186,7 +193,7 @@ impl Running {
         context: &Arc<MxlContext>,
         shared: &Shared,
     ) -> Result<Self, String> {
-        let (pipeline, violation) = build::build(&config.checked, &config.settings, &config.allow)?;
+        let (pipeline, violation) = config.live.start(&config.allow)?;
         {
             let diag = pipeline.clone();
             omp_node_sdk::diag::register(
@@ -199,6 +206,7 @@ impl Running {
         let mut running = Running {
             pipeline: pipeline.clone(),
             violation,
+            live: config.live.clone(),
             _video: None,
             _audio: None,
             _video_in: None,

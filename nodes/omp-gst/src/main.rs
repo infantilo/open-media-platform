@@ -10,7 +10,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gstreamer as gst;
-use omp_gst::{Allowlist, Kind, Template, build};
+use omp_gst::live::{Live, Reject};
+use omp_gst::template::{ParamKind, RESERVED};
+use omp_gst::{Allowlist, Kind, Template};
 use omp_mediaio::preview;
 use omp_node_sdk::connection::{
     ReceiverConnection, ReceiverControl, ReceiverResource, bulk_cors_methods, bulk_discovery,
@@ -19,7 +21,7 @@ use omp_node_sdk::connection::{
 use omp_node_sdk::is04::{RegistryClient, TRANSPORT_MXL};
 use omp_node_sdk::node::FlowSpec;
 use omp_node_sdk::{
-    Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse,
+    Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, Range, RawResponse,
     ReceiverSpec, SenderSpec, SetError,
 };
 use pipeline::{CHANNELS, Command, SAMPLE_RATE, Shared};
@@ -63,6 +65,8 @@ struct Input {
 
 struct Store {
     inputs: Vec<Input>,
+    live: Arc<Live>,
+    commands: std::sync::mpsc::Sender<Command>,
     shared: Shared,
     fps: Arc<Mutex<f64>>,
     template: String,
@@ -71,33 +75,63 @@ struct Store {
     preview_url: String,
 }
 
-const PARAMS: [(&str, ParamType); 10] = [
-    ("template", ParamType::String),
-    ("state", ParamType::String),
-    ("lastError", ParamType::String),
-    ("restarts", ParamType::Number),
-    ("fps", ParamType::Number),
-    ("flowId", ParamType::String),
-    ("audioFlowId", ParamType::String),
-    ("previewUrl", ParamType::String),
-    ("connectedFlowId", ParamType::String),
-    ("connectedAudioFlowId", ParamType::String),
-];
+/// Eigene, nur lesbare Parameter in der Reihenfolge von [`RESERVED`].
+const KINDS: [ParamType; RESERVED.len()] = {
+    use ParamType::{Number as N, String as S};
+    [S, S, S, N, N, S, S, S, S, S]
+};
+
+/// Beschreibung eines Vorlagen-Parameters für Oberfläche und Zustandssicherung.
+fn spec(p: &omp_gst::template::Param) -> ParamSpec {
+    let (kind, range) = match &p.kind {
+        ParamKind::String { .. } | ParamKind::Uri { .. } => (ParamType::String, None),
+        ParamKind::Int { min, max } => (
+            ParamType::Number,
+            Some(Range::Number {
+                min: *min as f64,
+                max: *max as f64,
+            }),
+        ),
+        ParamKind::Number { min, max } => (
+            ParamType::Number,
+            Some(Range::Number {
+                min: *min,
+                max: *max,
+            }),
+        ),
+        ParamKind::Bool => (ParamType::Boolean, None),
+        ParamKind::Enum { values } => (
+            ParamType::Enum,
+            Some(Range::Enum {
+                values: values.clone(),
+            }),
+        ),
+    };
+    ParamSpec {
+        name: p.name.clone(),
+        kind,
+        unit: None,
+        range,
+        readonly: false,
+    }
+}
 
 impl ParamStore for Store {
     fn descriptor(&self) -> Descriptor {
         Descriptor {
             // Die Latenz hängt von der Vorlage ab und wird nicht geschätzt.
             latency: None,
-            parameters: PARAMS
+            parameters: RESERVED
                 .iter()
+                .zip(KINDS)
                 .map(|(name, kind)| ParamSpec {
                     name: name.to_string(),
-                    kind: *kind,
+                    kind,
                     unit: None,
                     range: None,
                     readonly: true,
                 })
+                .chain(self.live.params().iter().map(spec))
                 .collect(),
             methods: vec![],
         }
@@ -124,12 +158,27 @@ impl ParamStore for Store {
                         .clone())
                 )
             }
-            _ => return None,
+            _ => return self.live.value(name),
         })
     }
 
-    fn set(&self, _name: &str, _value: Value) -> Result<(), SetError> {
-        Err(SetError::ReadOnly)
+    fn set(&self, name: &str, value: Value) -> Result<(), SetError> {
+        if RESERVED.contains(&name) {
+            return Err(SetError::ReadOnly);
+        }
+        match self.live.set(name, value) {
+            Ok(rebuild) => {
+                if rebuild {
+                    let _ = self.commands.send(Command::Rebuild);
+                }
+                Ok(())
+            }
+            Err(Reject::Unknown) => Err(SetError::Unknown),
+            Err(Reject::Invalid(e)) => {
+                eprintln!("omp-gst: Parameter {name} abgelehnt: {e}");
+                Err(SetError::Invalid)
+            }
+        }
     }
 
     fn invoke(
@@ -197,14 +246,7 @@ fn read(path: &str) -> Result<String, String> {
 }
 
 /// Vorlage, Positivliste und Parameterwerte laden und prüfen.
-fn load() -> Result<
-    (
-        omp_gst::template::Checked,
-        Vec<omp_gst::template::Setting>,
-        Allowlist,
-    ),
-    String,
-> {
+fn load() -> Result<(omp_gst::template::Checked, Live, Allowlist), String> {
     let mut allow = Allowlist::builtin();
     let extra = env_or("OMP_GST_ALLOWLIST", "");
     if !extra.is_empty() {
@@ -221,15 +263,14 @@ fn load() -> Result<
     let values: serde_json::Map<String, Value> =
         serde_json::from_str(&env_or("OMP_GST_PARAMS", "{}"))
             .map_err(|e| format!("OMP_GST_PARAMS: {e}"))?;
-    let settings = checked.settings(&values)?;
-    // Probeaufbau: Fehler in Pipeline oder Werten beenden den Start, nicht erst die erste Verbindung.
-    build::build(&checked, &settings, &allow)?;
-    Ok((checked, settings, allow))
+    // Baut die Pipeline einmal zur Probe: Fehler in Pipeline oder Werten beenden den Start, nicht erst die erste Verbindung.
+    let live = Live::new(checked.clone(), values, &allow)?;
+    Ok((checked, live, allow))
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let (checked, settings, allow) =
+    let (checked, live, allow) =
         load().inspect_err(|e| eprintln!("omp-gst: {}", omp_node_sdk::errcode::tag(e)))?;
     let (has_video, has_audio) = (checked.template.video, checked.template.audio);
     let template = checked.template.id.clone();
@@ -254,9 +295,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         preview_heartbeat.clone(),
     )?;
 
+    let live = Arc::new(live);
     let config = pipeline::Config {
         checked,
-        settings,
+        live: live.clone(),
         allow,
         domain: env_or("OMP_MXL_DOMAIN", "/dev/shm/omp-mxl"),
         video_flow_id: video_flow_id.clone(),
@@ -317,13 +359,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             ..Default::default()
         });
     }
-    // Hält den Befehlskanal auch ohne Eingänge offen.
-    let _commands = command_tx;
     let (has_video_out, has_audio_out) = (writes && has_video, writes && has_audio);
 
     let fps = Arc::new(Mutex::new(0.0));
     let store: Arc<dyn ParamStore> = Arc::new(Store {
         inputs,
+        live,
+        commands: command_tx,
         shared: shared.clone(),
         fps: fps.clone(),
         template,

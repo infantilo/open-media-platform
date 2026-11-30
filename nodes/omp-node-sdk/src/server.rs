@@ -24,6 +24,8 @@ use crate::descriptor::Descriptor;
 pub enum SetError {
     Unknown,
     ReadOnly,
+    /// Parameter bekannt und schreibbar, der Wert wird aber abgelehnt (falscher Typ, außerhalb des Bereichs).
+    Invalid,
 }
 
 /// Grund, warum `ParamStore::invoke` fehlschlug. `Unknown` bleibt der
@@ -292,6 +294,7 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
             };
             return match store.set(name, value.clone()) {
                 Ok(()) => json_response(200, &serde_json::json!({"value": value})),
+                Err(SetError::Invalid) => error_response(400, "invalid value"),
                 Err(_) => error_response(404, "unknown or readonly parameter"),
             };
         }

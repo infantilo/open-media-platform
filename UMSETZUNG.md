@@ -7133,7 +7133,7 @@ müssen neu gesetzt werden) oder gleiche ID (Orchestrator verhandelt neu)? Vorsc
 Beobachtung: Ein Aufschalten einer Quelle lässt die PGM-Ausgabe des Mischers kurz (> 3 Bilder) aussetzen — der Umschalter reagiert darauf wie auf einen Ausfall (schaltet auf den Standby, der durch die Spiegelung gleichzeitig aussetzen kann). Das ist kein Fehler des Umschalters, sondern eine Eigenschaft des Mischers; **nicht untersucht**.
 Die Standby-Kachel `s` (vor der Übernahme) ist in der Konsole bedienbar — ein Befehl dort wird nicht an den Primär gespiegelt (nur Primär → Standby). Nicht verhindert.
 
-## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1–110.3 erledigt, ab 110.4 nur Plan**)
+## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1–110.4 erledigt, ab 110.5 nur Plan**)
 
 Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitzung.
 
@@ -7175,6 +7175,15 @@ beendet → `restarting` nach 15 s, Rückverbindung → wieder `playing`. **Late
 Bild Quelle 96–136 ms, Ausgang 229–269 ms (**≈ 134 ms zusätzlich, gut 3 Bilder**); Ton 21,5 → 27,3 ms (≈ 6 ms). CPU des `processor`
 ≈ 25 % eines Kerns. Die Kopf-Indizes lagen 3 Grains bzw. 44 Samples hinter der Quelle; dass jeder Grain seinen Ursprungs-Index behält,
 ist damit **nicht bildgenau belegt**. Nicht geprüft: Ton/Bild-Versatz, Start über den Orchestrator, Netzempfänger als Quelle.
+
+**110.4 erledigt (2026-11-30):** Die Parameter der Vorlage stehen schreibbar im Descriptor (Typ und Bereich); `PATCH /params/<name>`
+prüft Vorlage **und** Element, merkt den Wert und setzt ihn an der laufenden Pipeline (`live.rs`). Eigenschaften ohne Kennzeichen
+„steuerbar“/„im Betrieb änderbar“ führen zu einem Neuaufbau mit gleichen Flow-IDs; die Vorlage kann das mit `live: true|false`
+vorgeben. Abgelehnte Werte antworten 400 (`SetError::Invalid` neu im Node-SDK). Parameternamen des Nodes sind reserviert. Stop/Start
+über den vorhandenen Weg des Orchestrators (Sicherung der schreibbaren Parameter), der Node speichert nichts.
+**Live belegt** (isolierter Orchestrator, eigene Datenbank/NATS, Test-Katalog): Muster und Tonfrequenz geändert, zwei ungültige Werte
+abgelehnt, Workflow gestoppt und neu gestartet → beide Werte wieder da; Port-Änderung an der RTP-Senke → Datenstrom wechselt auf den
+neuen Port. Nicht geprüft: Bedienung im Browser, Wirkung der Änderung am Bild per Augenschein, Remote-Host.
 
 ## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Idee 2026-11-30, **nur Entwurf, nicht beauftragt**)
 

@@ -47,6 +47,10 @@ pub struct Param {
     pub name: String,
     #[serde(default)]
     pub label: String,
+    /// Im laufenden Betrieb setzen (`true`) oder dafür neu aufbauen (`false`). Ohne Angabe entscheiden die Kennzeichen der
+    /// Element-Eigenschaft (im Zweifel Neuaufbau).
+    #[serde(default)]
+    pub live: Option<bool>,
     /// Ziel `element.eigenschaft`; das Element muss in der Pipeline benannt sein.
     pub target: String,
     #[serde(flatten)]
@@ -168,6 +172,20 @@ pub struct Setting {
     pub value: String,
 }
 
+/// Parameter, die der Node selbst führt; Vorlagen dürfen sie nicht belegen.
+pub const RESERVED: [&str; 10] = [
+    "template",
+    "state",
+    "lastError",
+    "restarts",
+    "fps",
+    "flowId",
+    "audioFlowId",
+    "previewUrl",
+    "connectedFlowId",
+    "connectedAudioFlowId",
+];
+
 const ANCHORS: [&str; 4] = ["omp_vin", "omp_ain", "omp_vout", "omp_aout"];
 
 impl Template {
@@ -189,7 +207,7 @@ impl Template {
                 _ => &[],
             };
             if let Some(k) = p.keys().find(|k| {
-                !["name", "label", "target", "type", "default"].contains(&k.as_str())
+                !["name", "label", "target", "type", "default", "live"].contains(&k.as_str())
                     && !extra.contains(&k.as_str())
             }) {
                 return Err(format!(
@@ -257,6 +275,9 @@ impl Template {
             let fail = |m: String| format!("Parameter „{}“: {m}", p.name);
             if !launch::is_ident(&p.name) || !names.insert(p.name.as_str()) {
                 return Err(fail("Name ungültig oder doppelt".into()));
+            }
+            if RESERVED.contains(&p.name.as_str()) {
+                return Err(fail("Name ist dem Node vorbehalten".into()));
             }
             let (element, property) = p
                 .target

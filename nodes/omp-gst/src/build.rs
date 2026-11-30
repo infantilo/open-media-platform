@@ -74,7 +74,8 @@ fn check(element: &gst::Element, nested: bool, allow: &Allowlist) -> Result<(), 
         .ok_or_else(|| format!("Element „{name}“ ist nicht erlaubt"))
 }
 
-fn apply(pipeline: &gst::Pipeline, s: &Setting) -> Result<(), String> {
+/// Setzt eine Eigenschaft; ein Wert außerhalb des Bereichs ist ein Fehler, kein Absturz.
+pub fn apply(pipeline: &gst::Pipeline, s: &Setting) -> Result<(), String> {
     let fail = |m: &str| format!("{}.{}: {m}", s.element, s.property);
     let element = pipeline
         .by_name(&s.element)
