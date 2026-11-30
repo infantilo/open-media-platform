@@ -7133,7 +7133,7 @@ müssen neu gesetzt werden) oder gleiche ID (Orchestrator verhandelt neu)? Vorsc
 Beobachtung: Ein Aufschalten einer Quelle lässt die PGM-Ausgabe des Mischers kurz (> 3 Bilder) aussetzen — der Umschalter reagiert darauf wie auf einen Ausfall (schaltet auf den Standby, der durch die Spiegelung gleichzeitig aussetzen kann). Das ist kein Fehler des Umschalters, sondern eine Eigenschaft des Mischers; **nicht untersucht**.
 Die Standby-Kachel `s` (vor der Übernahme) ist in der Konsole bedienbar — ein Befehl dort wird nicht an den Primär gespiegelt (nur Primär → Standby). Nicht verhindert.
 
-## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1 erledigt, ab 110.2 nur Plan**)
+## Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst` (Nutzerauftrag 2026-11-30, **110.1 und 110.2 erledigt, ab 110.3 nur Plan**)
 
 Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitzung.
 
@@ -7151,6 +7151,18 @@ Entwurf und Entscheidungen G1–G4: `ARCHITECTURE.md` §35. Ein Schritt pro Sitz
 omp_vout|omp_aout`) und typisierten Parametern (`template.rs`), Beispiel `templates/test-pattern.json`. 9 Tests grün. **Für 110.2 zu
 klären:** automatisch erzeugte Elemente (`decodebin`, `uridecodebin` stehen bewusst noch nicht auf der Liste; Regel für nachträglich
 erzeugte Decoder/Demuxer nötig), Eigenschaften mit Dateizugriff an erlaubten Elementen, Passphrasen (SRT) nur aus Dateien.
+
+**110.2 erledigt (2026-11-30):** Binary `omp-gst` für die Art `source` (`main.rs`, `pipeline.rs`, `build.rs`). Umgebung:
+`OMP_GST_TEMPLATE`, `OMP_GST_PARAMS` (JSON), `OMP_GST_ALLOWLIST`, `OMP_GST_STALL_SECONDS`, `OMP_GST_PREVIEW_PORT`, Flow-Format wie bei
+`omp-source`. Entschieden zu den offenen Punkten aus 110.1: nachträglich **in einem Bin** erzeugte Elemente müssen auf der Liste oder der
+Liste `internal` stehen, sonst werden sie gesperrt und der Node meldet den Verstoß ohne neuen Versuch; `temp-template`, `temp-location`,
+`multipass-cache-file`, `option-string`, `passphrase`, `user-pw`, `proxy-pw` und `passphrase=` in Werten sind verboten (SRT mit
+Verschlüsselung erst, wenn es einen Weg über eine Geheimnisdatei gibt). `decodebin`/`uridecodebin` bleiben außen vor.
+**Live belegt** (640×360p25, temporäre Registry/NATS/MXL-Domain): Bild- und Ton-Flow, Kopfindex +250 Grains bzw. +480 000 Samples in
+10 s, `omp-viewer` per IS-05 verbunden und liest mit, Vorschaubild zeigt Testbild mit Uhr; Vorlage mit `filesrc` → Abbruch, kein Flow.
+Live gefunden und behoben: ohne festes Format vor der Verzweigung handelte der Vorschau-Zweig die Quelle auf 5 Bilder/s herunter.
+CPU in zwei Messungen über `/proc` etwa 33 % eines Kerns; ein einzelner früherer `ps`-Wert von 395 % ließ sich nicht nachstellen,
+Ursache offen. **Nicht live geprüft:** Verstoß erst zur Laufzeit (nur Unit-Test), Netzquellen (SRT/RTSP), Start über den Orchestrator.
 
 ## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Idee 2026-11-30, **nur Entwurf, nicht beauftragt**)
 

@@ -106,7 +106,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7053 Kapitel 108: Ausfallfreier Umzug über Hostgrenzen trotz MXL-Gegenstellen
 7090 Kapitel 109: Ausfallfreies Hot-Standby
 7136 Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst`
-7155 Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“)
+7167 Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“)
 
 ## ARCHITECTURE.md
 

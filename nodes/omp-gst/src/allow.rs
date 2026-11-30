@@ -24,18 +24,45 @@ pub const NEVER: [&str; 14] = [
     "downloadbuffer",
 ];
 
+/// Eigenschaften, die an keinem Element gesetzt werden dürfen: Dateizugriff (`queue2`, `x264enc`) oder Geheimnisse, die sonst
+/// in Vorlage, Umgebung und Oberfläche stünden.
+const FORBIDDEN_PROPERTIES: [&str; 7] = [
+    "temp-template",
+    "temp-location",
+    "multipass-cache-file",
+    "option-string",
+    "passphrase",
+    "user-pw",
+    "proxy-pw",
+];
+
+/// Ist das Setzen dieser Eigenschaft (bzw. dieses Werts, z. B. `…?passphrase=` in einer Adresse) verboten?
+pub fn forbidden_setting(property: &str, value: &str) -> bool {
+    FORBIDDEN_PROPERTIES.contains(&property) || value.to_ascii_lowercase().contains("passphrase=")
+}
+
 #[derive(Debug, Clone)]
-pub struct Allowlist(BTreeSet<String>);
+pub struct Allowlist {
+    /// In Vorlagen verwendbar.
+    elements: BTreeSet<String>,
+    /// Nur als Innenleben eines erlaubten Bins (nicht in Vorlagen).
+    internal: BTreeSet<String>,
+}
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
     elements: Vec<String>,
+    #[serde(default)]
+    internal: Vec<String>,
 }
 
 impl Allowlist {
     pub fn builtin() -> Self {
-        let mut list = Allowlist(BTreeSet::new());
+        let mut list = Allowlist {
+            elements: BTreeSet::new(),
+            internal: BTreeSet::new(),
+        };
         list.extend_from_json(DEFAULT)
             .expect("eingebettete Positivliste ist gültig");
         list
@@ -44,15 +71,26 @@ impl Allowlist {
     /// Ergänzt die Liste um `{"elements": [...]}`; ein gesperrtes Element macht die ganze Datei ungültig.
     pub fn extend_from_json(&mut self, json: &str) -> Result<(), String> {
         let f: File = serde_json::from_str(json).map_err(|e| format!("Positivliste: {e}"))?;
-        if let Some(bad) = f.elements.iter().find(|e| NEVER.contains(&e.as_str())) {
+        if let Some(bad) = f
+            .elements
+            .iter()
+            .chain(&f.internal)
+            .find(|e| NEVER.contains(&e.as_str()))
+        {
             return Err(format!("Positivliste: „{bad}“ ist grundsätzlich gesperrt"));
         }
-        self.0.extend(f.elements);
+        self.elements.extend(f.elements);
+        self.internal.extend(f.internal);
         Ok(())
     }
 
     pub fn allows(&self, factory: &str) -> bool {
-        !NEVER.contains(&factory) && self.0.contains(factory)
+        !NEVER.contains(&factory) && self.elements.contains(factory)
+    }
+
+    /// Darf dieses Element innerhalb eines erlaubten Bins entstehen?
+    pub fn allows_internal(&self, factory: &str) -> bool {
+        self.allows(factory) || (!NEVER.contains(&factory) && self.internal.contains(factory))
     }
 }
 

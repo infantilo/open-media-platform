@@ -15,5 +15,8 @@
 
     "tsdemux", "tsparse", "mpegtsmux", "h264parse", "h265parse", "aacparse", "opusparse", "mpegvideoparse",
     "avdec_h264", "avdec_h265", "avdec_aac", "avdec_mpeg2video", "opusdec", "opusenc", "x264enc", "avenc_aac"
+  ],
+  "internal": [
+    "rtpsession", "rtpssrcdemux", "rtpptdemux", "rtpstorage", "rtprtxqueue", "rtpmux", "rtpfunnel", "funnel"
   ]
 }

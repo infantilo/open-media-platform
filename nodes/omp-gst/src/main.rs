@@ -1,0 +1,291 @@
+//! `omp-gst`: eigene GStreamer-Pipeline als Medienfunktion (UMSETZUNG.md Kapitel 110). Stand 110.2: Art `source`.
+//!
+//! Umgebung: `OMP_GST_TEMPLATE` (Pfad der Vorlage, Pflicht), `OMP_GST_PARAMS` (JSON-Objekt der Parameterwerte),
+//! `OMP_GST_ALLOWLIST` (zusätzliche Positivliste des Host-Administrators), `OMP_GST_STALL_SECONDS` (Standard 15, 0 = aus),
+//! `OMP_GST_PREVIEW_PORT`, dazu die üblichen Node-Variablen und das Flow-Format (`OMP_WIDTH` …).
+
+mod pipeline;
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use gstreamer as gst;
+use omp_gst::{Allowlist, Kind, Template};
+use omp_mediaio::preview;
+use omp_node_sdk::is04::TRANSPORT_MXL;
+use omp_node_sdk::node::FlowSpec;
+use omp_node_sdk::{
+    Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, SenderSpec, SetError,
+};
+use pipeline::{CHANNELS, SAMPLE_RATE, Shared};
+use serde_json::{Value, json};
+
+struct Store {
+    shared: Shared,
+    fps: Arc<Mutex<f64>>,
+    template: String,
+    video_flow_id: Option<String>,
+    audio_flow_id: Option<String>,
+    preview_url: String,
+}
+
+const PARAMS: [(&str, ParamType); 8] = [
+    ("template", ParamType::String),
+    ("state", ParamType::String),
+    ("lastError", ParamType::String),
+    ("restarts", ParamType::Number),
+    ("fps", ParamType::Number),
+    ("flowId", ParamType::String),
+    ("audioFlowId", ParamType::String),
+    ("previewUrl", ParamType::String),
+];
+
+impl ParamStore for Store {
+    fn descriptor(&self) -> Descriptor {
+        Descriptor {
+            // Die Latenz hängt von der Vorlage ab und wird nicht geschätzt.
+            latency: None,
+            parameters: PARAMS
+                .iter()
+                .map(|(name, kind)| ParamSpec {
+                    name: name.to_string(),
+                    kind: *kind,
+                    unit: None,
+                    range: None,
+                    readonly: true,
+                })
+                .collect(),
+            methods: vec![],
+        }
+    }
+
+    fn get(&self, name: &str) -> Option<Value> {
+        let text = |m: &Mutex<String>| json!(*m.lock().expect("lock poisoned"));
+        Some(match name {
+            "template" => json!(self.template),
+            "state" => text(&self.shared.state),
+            "lastError" => text(&self.shared.last_error),
+            "restarts" => json!(self.shared.restarts.load(Ordering::Relaxed)),
+            "fps" => json!(*self.fps.lock().expect("lock poisoned")),
+            "flowId" => json!(self.video_flow_id),
+            "audioFlowId" => json!(self.audio_flow_id),
+            "previewUrl" => json!(self.preview_url),
+            _ => return None,
+        })
+    }
+
+    fn set(&self, _name: &str, _value: Value) -> Result<(), SetError> {
+        Err(SetError::ReadOnly)
+    }
+
+    fn invoke(
+        &self,
+        _name: &str,
+        _args: &serde_json::Map<String, Value>,
+    ) -> Result<(), InvokeError> {
+        Err(InvokeError::Unknown)
+    }
+}
+
+fn env_or(key: &str, fallback: &str) -> String {
+    std::env::var(key)
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn env_num<T: std::str::FromStr>(key: &str, fallback: T) -> T {
+    env_or(key, "").trim().parse().unwrap_or(fallback)
+}
+
+fn read(path: &str) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
+}
+
+/// Vorlage, Positivliste und Parameterwerte laden und prüfen.
+fn load() -> Result<
+    (
+        omp_gst::template::Checked,
+        Vec<omp_gst::template::Setting>,
+        Allowlist,
+    ),
+    String,
+> {
+    let mut allow = Allowlist::builtin();
+    let extra = env_or("OMP_GST_ALLOWLIST", "");
+    if !extra.is_empty() {
+        allow.extend_from_json(&read(&extra)?)?;
+    }
+    let path = env_or("OMP_GST_TEMPLATE", "");
+    if path.is_empty() {
+        return Err("OMP_GST_TEMPLATE ist nicht gesetzt (Pfad der Vorlage)".into());
+    }
+    let checked = Template::from_json(&read(&path)?)?.check(&allow)?;
+    if checked.template.kind != Kind::Source {
+        return Err("bisher nur Vorlagen der Art „source“ (UMSETZUNG 110.3 folgt)".into());
+    }
+    gst::init().map_err(|e| format!("gst init: {e}"))?;
+    checked.check_installed()?;
+    let values: serde_json::Map<String, Value> =
+        serde_json::from_str(&env_or("OMP_GST_PARAMS", "{}"))
+            .map_err(|e| format!("OMP_GST_PARAMS: {e}"))?;
+    let settings = checked.settings(&values)?;
+    Ok((checked, settings, allow))
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (checked, settings, allow) =
+        load().inspect_err(|e| eprintln!("omp-gst: {}", omp_node_sdk::errcode::tag(e)))?;
+    let (has_video, has_audio) = (checked.template.video, checked.template.audio);
+    let template = checked.template.id.clone();
+    let label = env_or("OMP_LABEL", &checked.template.label);
+    let host = env_or("OMP_HOST", "127.0.0.1");
+    let port: u16 = env_or("OMP_PORT", "0").parse()?;
+    let width: u32 = env_num("OMP_WIDTH", 1280);
+    let height: u32 = env_num("OMP_HEIGHT", 720);
+    let framerate_numerator: u32 = env_num("OMP_FRAMERATE_NUM", 25);
+    let framerate_denominator: u32 = env_num("OMP_FRAMERATE_DEN", 1);
+    let video_flow_id = omp_node_sdk::idgen::new_v4();
+    let audio_flow_id = omp_node_sdk::idgen::new_v4();
+
+    let preview_broadcaster = Arc::new(preview::Broadcaster::new());
+    let preview_heartbeat = Arc::new(AtomicU64::new(0));
+    let preview_port: u16 = env_or("OMP_GST_PREVIEW_PORT", "0").parse()?;
+    let actual_preview_port = preview::spawn(
+        &format!("0.0.0.0:{preview_port}"),
+        preview_broadcaster.clone(),
+        preview_heartbeat.clone(),
+    )?;
+
+    let config = pipeline::Config {
+        checked,
+        settings,
+        allow,
+        domain: env_or("OMP_MXL_DOMAIN", "/dev/shm/omp-mxl"),
+        video_flow_id: video_flow_id.clone(),
+        audio_flow_id: audio_flow_id.clone(),
+        label: label.clone(),
+        width,
+        height,
+        framerate_numerator,
+        framerate_denominator,
+        stall_secs: env_num("OMP_GST_STALL_SECONDS", 15),
+        preview_broadcaster,
+    };
+    let shared = Shared::default();
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let heartbeat = Arc::new(AtomicU64::new(0));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let thread = {
+        let (shared, shutdown, heartbeat) = (shared.clone(), shutdown.clone(), heartbeat.clone());
+        std::thread::spawn(move || pipeline::run(config, shared, tx, shutdown, ready_tx, heartbeat))
+    };
+    ready_rx
+        .await?
+        .inspect_err(|e| eprintln!("omp-gst: {}", omp_node_sdk::errcode::tag(e)))?;
+
+    let fps = Arc::new(Mutex::new(0.0));
+    let store: Arc<dyn ParamStore> = Arc::new(Store {
+        shared: shared.clone(),
+        fps: fps.clone(),
+        template,
+        video_flow_id: has_video.then(|| video_flow_id.clone()),
+        audio_flow_id: has_audio.then(|| audio_flow_id.clone()),
+        preview_url: if has_video {
+            format!("http://{host}:{actual_preview_port}/preview")
+        } else {
+            String::new()
+        },
+    });
+
+    let group = omp_node_sdk::group::name_or(&video_flow_id);
+    let grouphint = |role: &str| {
+        (
+            "urn:x-nmos:tag:grouphint/v1.0".to_string(),
+            vec![format!("{group}:{role}")],
+        )
+    };
+    let mut senders = Vec::new();
+    if has_video {
+        senders.push(SenderSpec {
+            transport: Some(TRANSPORT_MXL.to_string()),
+            flow: Some(FlowSpec::Video {
+                id: Some(video_flow_id),
+                frame_width: width,
+                frame_height: height,
+                grain_rate_numerator: framerate_numerator,
+                grain_rate_denominator: framerate_denominator,
+            }),
+            tags: [
+                grouphint("high"),
+                (
+                    "urn:x-omp:tags".to_string(),
+                    vec!["source.live".to_string()],
+                ),
+            ]
+            .into(),
+            ..Default::default()
+        });
+    }
+    if has_audio {
+        senders.push(SenderSpec {
+            transport: Some(TRANSPORT_MXL.to_string()),
+            flow: Some(FlowSpec::Audio {
+                id: Some(audio_flow_id),
+                sample_rate_numerator: SAMPLE_RATE,
+                channel_count: CHANNELS,
+                media_type: "audio/float32".to_string(),
+                bit_depth: 32,
+                source_id: None,
+            }),
+            tags: [grouphint("audio")].into(),
+            ..Default::default()
+        });
+    }
+    let media_ready = shared.clone();
+    let handle = omp_node_sdk::start(
+        NodeConfig {
+            label,
+            host,
+            port,
+            registry_url: env_or("OMP_REGISTRY_URL", "http://127.0.0.1:8010"),
+            nats_url: env_or("OMP_NATS_URL", "nats://localhost:4222"),
+            senders,
+            receivers: vec![],
+            instance_id: std::env::var("OMP_INSTANCE_ID").ok(),
+            media_ready: omp_node_sdk::MediaReadySource::Probe(Arc::new(move || {
+                *media_ready.state.lock().expect("lock poisoned") == "playing"
+            })),
+        },
+        store,
+    )
+    .await?;
+    handle.register_worker("pipeline", heartbeat);
+    handle.register_worker("preview-accept", preview_heartbeat);
+    if has_video {
+        handle.register_rate_kpi("video_fps", shared.video_total.clone());
+    }
+
+    let events = async {
+        while let Some(event) = rx.recv().await {
+            match event {
+                pipeline::Event::Fps(measured) => *fps.lock().expect("lock poisoned") = measured,
+                pipeline::Event::Error(message) => {
+                    let message = omp_node_sdk::errcode::tag(&message);
+                    eprintln!("omp-gst: {message}");
+                    handle.publish_alert(message).await;
+                }
+            }
+        }
+    };
+    // Endet der Pipeline-Thread (verbotenes Element), bleibt der Node stehen und zeigt den Fehler; die Flows sind weg.
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => eprintln!("omp-gst: Ende angefordert"),
+        _ = async { events.await; std::future::pending::<()>().await } => {}
+    }
+    shutdown.store(true, Ordering::Relaxed);
+    let _ = thread.join();
+    Ok(())
+}

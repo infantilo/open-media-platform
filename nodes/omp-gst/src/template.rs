@@ -11,7 +11,7 @@ use gstreamer::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::allow::Allowlist;
+use crate::allow::{self, Allowlist};
 use crate::launch::{self, Description, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -239,6 +239,14 @@ impl Template {
         if let Some(e) = description.elements().find(|e| !allow.allows(&e.factory)) {
             return Err(format!("Element „{}“ ist nicht erlaubt", e.factory));
         }
+        for e in description.elements() {
+            if let Some((k, _)) = e.props.iter().find(|(k, v)| allow::forbidden_setting(k, v)) {
+                return Err(format!(
+                    "Eigenschaft „{k}“ an „{}“ ist nicht erlaubt (Dateizugriff oder Geheimnis)",
+                    e.factory
+                ));
+            }
+        }
         check_anchors(&description, &self.required_anchors())?;
         let named: BTreeSet<&str> = description
             .elements()
@@ -257,6 +265,11 @@ impl Template {
             if !named.contains(element) || ANCHORS.contains(&element) {
                 return Err(fail(format!(
                     "Zielelement „{element}“ gibt es nicht oder ist ein Anker"
+                )));
+            }
+            if allow::forbidden_setting(property, "") {
+                return Err(fail(format!(
+                    "Eigenschaft „{property}“ ist nicht erlaubt (Dateizugriff oder Geheimnis)"
                 )));
             }
             if !launch::is_ident(property)
@@ -359,6 +372,12 @@ impl Checked {
                     .check(v)
                     .map_err(|m| format!("Parameter „{}“: {m}", p.name))?;
                 let (element, property) = p.target.split_once('.').expect("in check() geprüft");
+                if allow::forbidden_setting(property, &value) {
+                    return Err(format!(
+                        "Parameter „{}“: Passphrasen sind hier nicht erlaubt",
+                        p.name
+                    ));
+                }
                 Ok(Setting {
                     element: element.to_string(),
                     property: property.to_string(),
@@ -503,6 +522,18 @@ mod tests {
             (
                 "Voreinstellung",
                 variant(|v| v["params"][0]["default"] = json!("gibt-es-nicht")),
+            ),
+            (
+                "Dateizugriff",
+                variant(pipeline(
+                    "videotestsrc name=video ! queue2 temp-template=/tmp/x ! identity name=omp_vout  audiotestsrc name=tone ! identity name=omp_aout",
+                )),
+            ),
+            (
+                "Geheimnis",
+                variant(pipeline(
+                    "videotestsrc name=video ! identity name=omp_vout  audiotestsrc name=tone ! identity name=omp_aout  srtsrc uri=\"srt://h:1?passphrase=geheim123456\" ! fakesink",
+                )),
             ),
             (
                 "weder",
