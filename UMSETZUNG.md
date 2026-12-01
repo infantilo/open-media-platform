@@ -7232,7 +7232,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 | 112.3 ✅ (ohne Live-Lauf) | Modus `sync`: Operationen anwenden, eigene Uhr, Hold folgen, Abweichungsalarm, dauerhafte Zuordnung, Einstieg mitten im Event | Live am Testchannel mit zeitlich eingespielten Dateien: laufendes Event ohne Neuladen; Hold-Verspätung gemessen |
 | 112.4 ✅ (ohne Live-Lauf) | Asset-Bezug, automatisches Bereitstellen, SOM + Segmente aus der Eingangskontrolle, Pullliste (UI/API/CSV) | fehlender Inhalt landet am Player; Segment 2 beginnt bildgenau an seiner Marke |
 | 112.5 ✅ (ohne Live-Lauf) | Grafik/Logo-Zuordnung je Ausgang, Typisierung der Felder, Voiceover/Audio-Preset | Live mit OGraf-Vorlagen gleicher ID |
-| 112.6 | Regional-Trigger → zweiter Channel | zwei Channels, Start/Stopp zeitgenau |
+| 112.6 ✅ (ohne Live-Lauf) | Regional-Trigger → zweiter Channel | zwei Channels, Start/Stopp zeitgenau |
 | 112.7 | Treiber für externen Untertitel-Generator (**blockiert:** Protokoll-Handbuch) | gegen Nachbildung bzw. echtes Gerät |
 | 112.8 | VPS, AFD/4:3→16:9, Loudness, Audio-Shuffle | je Merkmal Test mit passendem Material |
 | 112.9 | Housekeeping nach Listenbedarf | Benutztes bleibt, Ungebrauchtes geht nach Frist in den Papierkorb |
@@ -7265,3 +7265,6 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   zeigen/blenden **ihre** Ebene (vorher blendete jeder Stopp alle Ebenen aus — Logo verschwand mit der Bauchbinde); ein
   verspäteter Stopp nimmt eine vom nächsten Event genutzte Ebene nicht weg; `omp-ograf` wandelt Textwerte nach
   Vorlagenschema. **Offen:** Live-Prüfung mit echten Vorlagen gleicher ID; Voiceover-Beispiel aus der Quelle fehlt.
+- **112.6 umgesetzt (2026-12-01):** `featureMap` (Merkmal → Child Event), benannte Channel-Trigger `start`/`stop` im
+  Automator (vorher ohne Handler), Trigger-Kinder mit Vorlauf und Zielzeit. **Offen:** Live-Lauf mit zwei Channels;
+  Bedeutung des Zusatzes „Delay“ (als `delayMs` einstellbar); Herkunft der Regionalliste.

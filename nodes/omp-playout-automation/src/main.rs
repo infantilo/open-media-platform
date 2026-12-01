@@ -1133,9 +1133,28 @@ impl AutomationStore {
                 self.state.lock().expect("lock poisoned").playlist.set_mode(Mode::Auto);
                 Ok("Auto".to_string())
             }
-            Some(Event::Custom) => Err("benannte Trigger (CHANNEL_TRIGGER) haben noch keinen Handler im Automator".to_string()),
+            Some(Event::Custom) => match env.args.get("action").and_then(Value::as_str) {
+                Some("start") => self.start_list(),
+                Some("stop") => self.do_stop().map(|_| "gestoppt".to_string()),
+                other => Err(format!("CHANNEL_TRIGGER: args.action „{}\u{201c} unbekannt (start | stop)", other.unwrap_or(""))),
+            },
             None => Err(format!("unbekanntes Event „{}\u{201c}", env.event)),
         }
+    }
+
+    /// Kap. 112.6: „Liste starten“ (z. B. Regionalfenster). Läuft sie schon, geschieht nichts; sonst geht das nächste
+    /// noch nicht gesendete Event auf Sendung.
+    fn start_list(&self) -> Result<String, String> {
+        let already_played = {
+            let mut state = self.state.lock().expect("lock poisoned");
+            state.playlist.set_mode(Mode::Auto);
+            if state.playlist.on_air() {
+                return Ok("läuft bereits".to_string());
+            }
+            let current = state.playlist.current_index().and_then(|i| state.playlist.items().get(i));
+            current.is_some() && current == state.last_live_item_id.as_ref()
+        };
+        if already_played { self.do_next() } else { self.do_take() }.map(|_| "gestartet".to_string())
     }
 
     fn audio_status_hint(&self, status: String) {
@@ -4152,12 +4171,19 @@ fn execute_child(
         }
         let p = &child.params;
         let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        // Ohne eigene Zielzeit gilt der Sollzeitpunkt des Kinds: der Empfänger schaltet zeitgenau.
+        let mut target_time = text("targetTime");
+        if target_time.is_empty()
+            && let Some(t) = at_utc_ms.and_then(chrono::DateTime::from_timestamp_millis)
+        {
+            target_time = t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        }
         return store
             .send_channel_trigger(
                 &text("event"),
                 p.get("target").cloned().unwrap_or(Value::Null),
                 p.get("args").cloned().unwrap_or_else(|| serde_json::json!({})),
-                &text("targetTime"),
+                &target_time,
                 p.get("relativeOffsetMs").and_then(Value::as_i64).unwrap_or(0),
                 &text("latePolicy"),
             )
@@ -6477,7 +6503,8 @@ async fn child_loop(store: Arc<AutomationStore>, events: mpsc::UnboundedSender<E
         let due: Vec<(ScheduledChild, ChildEvent, Option<String>, i64)> = {
             let mut state = store.state.lock().expect("lock poisoned");
             let mut due_events = Vec::new();
-            let rt_graphics: Vec<(String, String)> = state.child_runtime.iter().filter(|r| r.child.kind.is_graphics()).map(|r| (r.item_id.clone(), r.child.id.clone())).collect();
+            // Mit Vorlauf: Befehle, die eine Sollzeit mitgeben können (Grafik, Channel-Trigger).
+            let rt_graphics: Vec<(String, String)> = state.child_runtime.iter().filter(|r| r.child.kind.is_graphics() || r.child.kind == ChildType::ChannelTrigger).map(|r| (r.item_id.clone(), r.child.id.clone())).collect();
             state.child_schedule.retain(|ev| {
                 let ahead = if rt_graphics.iter().any(|(i, c)| *i == ev.item_id && *c == ev.child_id) { CHILD_LOOKAHEAD } else { Duration::ZERO };
                 if ev.fire_at <= now + ahead {
@@ -6553,7 +6580,7 @@ async fn child_loop(store: Arc<AutomationStore>, events: mpsc::UnboundedSender<E
 
         for (ev, child, graphics_node, occurrence_secs) in due {
             // Sollzeit des Befehls als UTC-ms; nur für Grafik-Kinder mit Vorlauf (Grafik-Node wartet bis dahin).
-            let at_utc_ms = child.kind.is_graphics().then(|| {
+            let at_utc_ms = (child.kind.is_graphics() || child.kind == ChildType::ChannelTrigger).then(|| {
                 let ahead_ms = ev.fire_at.saturating_duration_since(Instant::now()).as_millis() as i64;
                 chrono::Utc::now().timestamp_millis() + ahead_ms
             });

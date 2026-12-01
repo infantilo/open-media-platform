@@ -19,6 +19,8 @@ pub struct MapConfig {
     pub live_map: BTreeMap<String, Value>,
     /// Fremder Kind-Typ → Vorlage eines Child Events (JSON, `children.rs`); `delayMs`/`durationMs` werden gesetzt.
     pub child_map: BTreeMap<String, Value>,
+    /// Merkmal eines Events (z. B. ein Makro-Trigger) → Vorlage eines Child Events; Platzhalter `{value}`, `{title}`.
+    pub feature_map: BTreeMap<String, Value>,
     /// Medienkennungen von Kindern, die „nichts zeigen“ bedeuten (Anfang der Kennung, z. B. `transparent`).
     pub off_media: Vec<String>,
     /// Bereits gelaufene Events (Fremdzustand `Done`) auslassen.
@@ -29,7 +31,7 @@ pub struct MapConfig {
 
 impl Default for MapConfig {
     fn default() -> Self {
-        Self { media_template: "{name}".into(), live_map: BTreeMap::new(), child_map: BTreeMap::new(), off_media: Vec::new(), skip_done: true, require_release: false }
+        Self { media_template: "{name}".into(), live_map: BTreeMap::new(), child_map: BTreeMap::new(), off_media: Vec::new(), feature_map: BTreeMap::new(), skip_done: true, require_release: false }
     }
 }
 
@@ -40,7 +42,7 @@ impl MapConfig {
         if let Some(s) = v.get("mediaTemplate").and_then(Value::as_str).filter(|s| s.contains("{name}")) {
             c.media_template = s.to_string();
         }
-        for (key, dst) in [("liveMap", &mut c.live_map), ("childMap", &mut c.child_map)] {
+        for (key, dst) in [("liveMap", &mut c.live_map), ("childMap", &mut c.child_map), ("featureMap", &mut c.feature_map)] {
             if let Some(o) = v.get(key).and_then(Value::as_object) {
                 *dst = o.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             }
@@ -176,6 +178,16 @@ fn fill_placeholders(v: &mut Value, c: &ForeignEvent, title: &str) {
         }
         Value::Array(a) => a.iter_mut().for_each(|x| fill_placeholders(x, c, title)),
         Value::Object(o) => o.values_mut().for_each(|x| fill_placeholders(x, c, title)),
+        _ => {}
+    }
+}
+
+/// Platzhalter eines Merkmals: `{value}` (Wert aus der Liste) und `{title}`.
+fn fill_value(v: &mut Value, value: &str, title: &str) {
+    match v {
+        Value::String(s) if s.contains('{') => *s = s.replace("{value}", value).replace("{title}", title),
+        Value::Array(a) => a.iter_mut().for_each(|x| fill_value(x, value, title)),
+        Value::Object(o) => o.values_mut().for_each(|x| fill_value(x, value, title)),
         _ => {}
     }
 }
@@ -372,6 +384,17 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             }
             kids.push(k);
         }
+        // Merkmale mit Zuordnung werden zu eigenen Kindern (zum Start des Events, falls die Vorlage nichts anderes sagt).
+        for (feature, value) in &e.features {
+            let Some(tpl) = cfg.feature_map.get(feature).filter(|t| !t.is_null()) else { continue };
+            let mut k = tpl.clone();
+            fill_value(&mut k, value, &label);
+            if let Some(o) = k.as_object_mut() {
+                o.entry("timing").or_insert(json!("RELATIVE_TO_START"));
+                o.insert("id".into(), json!(format!("m-{feature}")));
+                kids.push(k);
+            }
+        }
         if !kids.is_empty() {
             patch.insert("children".into(), Value::Array(kids));
         }
@@ -381,6 +404,9 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
         for (f, v) in unmapped(e) {
             // SOM und Sendesegmente werden über das Asset aufgelöst (Eingangskontrolle).
             if e.kind == Kind::Clip && (f == "SOM" || (f == "Segment" && segment_number(e) > 0)) {
+                continue;
+            }
+            if cfg.feature_map.contains_key(&f) {
                 continue;
             }
             out.approximated.push(not_mapped(&e.uid, &label, &f, &v));
@@ -531,6 +557,23 @@ mod tests {
         // `null` = diese Art absichtlich ignorieren.
         let p = plan(&list(), &MapConfig::from_json(&json!({"childMap": {"LogoHD": null, "VIZ": null}})));
         assert!(p.dropped.is_empty() && !p.items[0].patch.contains_key("children"));
+    }
+
+    #[test]
+    fn regional_trigger_aus_merkmal() {
+        let xml = include_str!("fixtures/mini.mpl").replace(
+            "<features>",
+            "<features><feature type=\"REGIO START\"><properties><macro value=\"START (Delay)\"/></properties></feature>",
+        );
+        let l = Mpl3.parse(xml.as_bytes(), &ParseCtx::default()).unwrap();
+        let cfg = MapConfig::from_json(&json!({"featureMap": {"REGIO START": {"type": "CHANNEL_TRIGGER", "delayMs": 2000,
+            "params": {"event": "TRIGGER", "target": {"channel": "Regional"}, "args": {"action": "start", "note": "{value}"}}}}}));
+        let p = plan(&l, &cfg);
+        let kids = p.items[0].patch["children"].as_array().unwrap();
+        assert_eq!((kids[0]["id"].as_str(), kids[0]["params"]["args"]["note"].as_str()), (Some("m-REGIO START"), Some("START (Delay)")));
+        let c: crate::children::ChildEvent = serde_json::from_value(kids[0].clone()).unwrap();
+        c.validate().unwrap();
+        assert!(!p.approximated.iter().any(|a| a.contains("REGIO START")));
     }
 
     #[test]
