@@ -1,7 +1,11 @@
 // Reine Logik der Multiview-Wand (106.13f): welche Events groß mit Bild gezeigt werden und wie die Klickflächen liegen.
 
 export interface WallAlarm { id: string; lineId: string; lineName: string; kind: string; severity: string; text: string; since: string; ackedBy?: string }
-export interface WallLine { id: string; name: string; level: string; umd: string; alarms: string[]; alarmItems?: WallAlarm[]; x: number; y: number; w: number; h: number }
+export interface Diagnosis {
+  rule: string; severity: string; headline: string; cause: string; confidence: "confirmed" | "probable" | "unknown";
+  evidence: string[]; steps: string[]; also?: string[]; since?: string;
+}
+export interface WallLine { id: string; name: string; level: string; umd: string; alarms: string[]; alarmItems?: WallAlarm[]; x: number; y: number; w: number; h: number; diagnosis?: Diagnosis }
 export interface WallEvent {
   id: string; name: string; state: string; plannedStart?: string; level: string; previewNodeId?: string;
   canvasW: number; canvasH: number; lines: WallLine[]; alarmCount: number; detection?: "armed" | "waiting";
@@ -39,4 +43,12 @@ export const LEVEL_COLOR: Record<string, string> = { bad: "var(--omp-error)", wa
 /** Signatur der Wand: ändert sich nur, wenn sich Sichtbares ändert (kein Neuaufbau bei jedem Abruf). */
 export function wallSignature(events: WallEvent[]): string {
   return events.map((e) => `${e.id}:${e.level}:${e.state}`).join("|");
+}
+
+/** Befunde eines Events: Fehler vor Warnungen, ältere zuerst (die längste Störung ist die dringendste). */
+export function diagnoses(e: WallEvent): { line: WallLine; d: Diagnosis }[] {
+  const rank = (d: Diagnosis) => (d.severity === "error" ? 0 : 1);
+  return e.lines
+    .flatMap((line) => (line.diagnosis ? [{ line, d: line.diagnosis }] : []))
+    .sort((a, b) => rank(a.d) - rank(b.d) || (a.d.since ?? "9").localeCompare(b.d.since ?? "9"));
 }

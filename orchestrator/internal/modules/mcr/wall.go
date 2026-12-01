@@ -28,6 +28,8 @@ type WallLine struct {
 	Y          int         `json:"y"`
 	W          int         `json:"w"`
 	H          int         `json:"h"`
+	// Diagnosis (Kap. 113.8): was ist passiert, warum, was tun; nil = nichts Auffälliges.
+	Diagnosis *Diagnosis `json:"diagnosis,omitempty"`
 }
 
 // WallAlarm ist ein laufender Alarm in der Wand.
@@ -178,6 +180,10 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 			layout = &l
 		}
 		alarms = rt.monAlarms[e.ID]
+		var diags map[string]*Diagnosis
+		if live {
+			diags = rt.monDiag[e.ID]
+		}
 		if a, ok := rt.arm[e.ID]; ok && live {
 			if we.Detection = "waiting"; a.armed {
 				we.Detection = "armed"
@@ -192,7 +198,7 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 			}
 		}
 		for _, l := range e.Lines {
-			wl := WallLine{ID: l.ID, Name: l.Name, Alarms: []string{}, AlarmItems: []WallAlarm{}}
+			wl := WallLine{ID: l.ID, Name: l.Name, Alarms: []string{}, AlarmItems: []WallAlarm{}, Diagnosis: diags[l.ID]}
 			for _, a := range open {
 				if a.LineID != l.ID {
 					continue

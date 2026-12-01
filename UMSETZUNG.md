@@ -7285,3 +7285,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   10-ms-Block überblendet; ohne Verzögerung weiter bitgleiche Kopie). Prüfung in Node und MCR. Tests der Verzögerungsleitung;
   **nicht** live mit MXL gemessen. Nicht-PCM-Spuren: Änderungen im Betrieb stören sie (Überblendung).
 - **113.8** (Nutzerauftrag 2026-12-01): Alarm mit Ursache, Begründung und Handlung im Multiviewer (Entwurf §7).
+- **113.8 erledigt (2026-12-01):** `mcr/diagnose.go` (rein): Befund je Leitung aus Eingangs-/Normalizer-Parametern und offenen
+  Alarmen, Ursache vor Folge, „belegt/wahrscheinlich/unklar“, eigene Schritte per `monitoring.runbook`; Anzeige in der
+  Multiview-Wand und Kurzfassung in der Kachelunterschrift. Go- und UI-Tests. **Offen:** Klicktest am laufenden Event;
+  Texte nur deutsch; Befund nicht in der Alarmhistorie gespeichert; keine eigene Eingabemaske für das Runbook.

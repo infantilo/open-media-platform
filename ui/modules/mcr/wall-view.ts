@@ -3,7 +3,7 @@
 // (kein Neuaufbau), der Takt läuft nur, solange die Wand sichtbar ist.
 import { apiFetch, showToast, t } from "../host.ts";
 import { h, modal } from "./mcr-dom.ts";
-import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine } from "./wall-logic.ts";
+import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses } from "./wall-logic.ts";
 
 const TOKEN_KEY = "omp-auth-token";
 const POLL_MS = 3000;
@@ -28,8 +28,7 @@ interface Tile {
   img: HTMLImageElement;
   chips: HTMLElement;
   pin: HTMLButtonElement;
-  pipbar: HTMLElement;
-}
+  pipbar: HTMLElement; diag: HTMLElement }
 
 export class Wall {
   readonly el = h("div", { class: "mcr-wall" });
@@ -126,8 +125,10 @@ export class Wall {
     const pic = h("div", { class: "mcr-wall-pic" }, img);
     const chips = h("div", { class: "mcr-wall-chips" });
     const pipbar = h("div", { class: "mcr-wall-pipbar" });
-    const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open), pic, pipbar, chips);
-    return { root, lamp, sub, pic, img, chips, pin, pipbar };
+    // Befunde stehen ganz unten, damit sich beim Erscheinen keine Bedienelemente verschieben.
+    const diag = h("div", { class: "mcr-wall-diag", role: "status" });
+    const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open), pic, pipbar, chips, diag);
+    return { root, lamp, sub, pic, img, chips, pin, pipbar, diag };
   }
 
   #update(tile: Tile, e: WallEvent, big: boolean) {
@@ -162,6 +163,31 @@ export class Wall {
       tile.chips.dataset.sig = sig;
       tile.chips.replaceChildren(...e.lines.map((l) => this.#chip(e, l)));
     }
+    this.#updateDiagnoses(tile, e);
+  }
+
+  /** Was ist passiert, warum, was tun — je Leitung mit Befund; nur bei Änderung neu aufgebaut (aufgeklappt bleibt aufgeklappt). */
+  #updateDiagnoses(tile: Tile, e: WallEvent) {
+    const list = diagnoses(e);
+    const sig = JSON.stringify(list.map(({ d }) => [d.rule, d.headline, d.cause, d.evidence, d.steps, d.also, d.since]));
+    if (tile.diag.dataset.sig === sig) return;
+    tile.diag.dataset.sig = sig;
+    tile.diag.style.display = list.length ? "" : "none";
+    const part = (title: string, items: string[], ordered = false) =>
+      items.length ? h("div", { class: "mcr-diag-part" }, h("em", {}, title), h(ordered ? "ol" : "ul", {}, ...items.map((x) => h("li", {}, x)))) : null;
+    tile.diag.replaceChildren(...list.map(({ d }, i) => {
+      const since = d.since ? t("mcr.diag.since", { time: new Date(d.since).toLocaleTimeString() }) : "";
+      const box = h("details", { class: "mcr-diag", "data-severity": d.severity },
+        h("summary", {}, h("b", {}, d.headline), h("span", { class: "mcr-diag-meta" }, [since, t(`mcr.diag.${d.confidence}`)].filter(Boolean).join(" · "))),
+        h("div", { class: "mcr-diag-cause" }, h("em", {}, t("mcr.diag.why")), h("p", {}, d.cause)),
+        part(t("mcr.diag.todo"), d.steps, true),
+        part(t("mcr.diag.evidence"), d.evidence),
+        part(t("mcr.diag.also"), d.also ?? []),
+      ) as HTMLDetailsElement;
+      // Die dringendsten zwei sind gleich offen.
+      box.open = i < 2;
+      return box;
+    }));
   }
 
   #chip(e: WallEvent, l: WallLine): HTMLElement {

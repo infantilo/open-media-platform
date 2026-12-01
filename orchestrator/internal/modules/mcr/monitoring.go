@@ -244,6 +244,8 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 
 	armed := rt.armed(e.ID)
 	var tiles []Tile
+	diags := map[string]*Diagnosis{}
+	openAlarms, _ := s.St.EventAlarms(ctx, e.ID, true)
 	alarms := map[string][]string{}
 	outSender := map[string]string{}
 	for _, id := range ids {
@@ -256,13 +258,26 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 		lr := roles[id]
 		normInst := instanceOf(wf, lr.Normalizer)
 		outV, outA := instanceOf(wf, lr.VideoOut()), instanceOf(wf, lr.AudioOut())
+		facts := LineFacts{HasInput: lr.Input != "", NormRunning: normInst != ""}
+		if lr.Input != "" {
+			if in := instanceOf(wf, lr.Input); in != "" {
+				facts.InputRunning = true
+				facts.Input, _ = rt.readParams(ctx, in, inputParams)
+			}
+		}
+		for _, a := range openAlarms {
+			if a.LineID == id {
+				facts.Alarms = append(facts.Alarms, a)
+			}
+		}
 		if normInst == "" {
-			tiles = append(tiles, Tile{ID: id, UMD: line.Name, Alarm: AlarmWarn})
+			diags[id] = explain(e, line, facts)
+			tiles = append(tiles, Tile{ID: id, UMD: umdWithDiagnosis(line.Name, diags[id]), Alarm: AlarmWarn})
 			continue
 		}
 		sender, _ := rt.Monitor.VideoSender(outV)
 		outSender[id] = sender
-		norm, _ := rt.readParams(ctx, normInst, []string{"normalize.state", "normalize.inputFormat", "avsync.appliedMs"})
+		norm, _ := rt.readParams(ctx, normInst, []string{"normalize.state", "normalize.videoState", "normalize.audioState", "normalize.inputFormat", "normalize.warnings", "normalize.lastError", "avsync.appliedMs"})
 		var active []string
 		if sw, ok := have[id]; ok {
 			if scopeInst := instanceOf(sw, monRoleScope); scopeInst != "" {
@@ -274,7 +289,9 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 			}
 		}
 		alarms[id] = active
-		tiles = append(tiles, Tile{ID: id, SenderID: sender, UMD: UMDText(line.Name, norm), Alarm: AlarmLevel(norm, len(active))})
+		facts.Norm, facts.Checks = norm, active
+		diags[id] = explain(e, line, facts)
+		tiles = append(tiles, Tile{ID: id, SenderID: sender, UMD: umdWithDiagnosis(UMDText(line.Name, norm), diags[id]), Alarm: AlarmLevel(norm, len(active))})
 	}
 	if mw, ok := have[""]; ok && HasPip(mustMon(e).Reactions) {
 		swInst := instanceOf(mw, monRoleAlarm)
@@ -294,6 +311,10 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 		rt.monAlarms = map[string]map[string][]string{}
 	}
 	rt.monAlarms[e.ID] = alarms
+	if rt.monDiag == nil {
+		rt.monDiag = map[string]map[string]*Diagnosis{}
+	}
+	rt.monDiag[e.ID] = diags
 	if len(tiles) > 0 { // Ampel/UMD für die Wand, auch wenn kein Multiviewer läuft
 		if rt.monLast == nil {
 			rt.monLast = map[string]MVLayout{}
@@ -525,4 +546,27 @@ func (rt *Runtime) applyScopeProfile(ctx context.Context, e Event, l Line, scope
 func mustMon(e Event) MonCfg {
 	c, _ := ParseMon(e.Monitoring)
 	return c
+}
+
+// explain: Analyse einer Leitung samt der Handlungsschritte des Hauses (Event, dann Leitung).
+func explain(e Event, l Line, f LineFacts) *Diagnosis {
+	d := Diagnose(l.Name, f)
+	if d != nil {
+		ev, _ := ParseMon(e.Monitoring)
+		ln, _ := ParseMon(l.Monitoring)
+		ApplyRunbook(d, ev.Runbook, ln.Runbook)
+	}
+	return d
+}
+
+// umdWithDiagnosis schreibt die Kurzfassung ins Multiviewer-Bild (Unterschrift der Kachel).
+func umdWithDiagnosis(umd string, d *Diagnosis) string {
+	if d == nil {
+		return umd
+	}
+	_, short, ok := strings.Cut(d.Headline, ": ")
+	if !ok {
+		short = d.Headline
+	}
+	return umd + " · ⚠ " + short
 }

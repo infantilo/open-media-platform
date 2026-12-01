@@ -22,6 +22,8 @@ type MonCfg struct {
 	Activation string `json:"activation,omitempty"`
 	// Reaktionsregeln (nur am Event, 106.13e).
 	Reactions []Reaction `json:"reactions,omitempty"`
+	// Runbook (Kap. 113.8): eigene Handlungsschritte je Analyse-Regel (`input-loss`, `content-black`, …), vor den eingebauten.
+	Runbook map[string][]string `json:"runbook,omitempty"`
 }
 
 var overrideKeyRe = regexp.MustCompile(`^[a-zA-Z]+\.(enabled|threshold|holdSeconds|severity)$`)
@@ -45,6 +47,19 @@ func ValidateMon(label string, raw json.RawMessage, isEvent bool) error {
 	c, err := ParseMon(raw)
 	if err != nil {
 		return bad("%s: %v", label, err)
+	}
+	if len(c.Runbook) > 40 {
+		return bad("%s: höchstens 40 Anweisungen", label)
+	}
+	for rule, steps := range c.Runbook {
+		if !stageIDRe.MatchString(rule) || len(steps) > 10 {
+			return bad("%s: Anweisung „%s“: Regelname wie „input-loss“, höchstens 10 Schritte", label, rule)
+		}
+		for _, s := range steps {
+			if len([]rune(s)) > 300 {
+				return bad("%s: Anweisung „%s“: Schritt länger als 300 Zeichen", label, rule)
+			}
+		}
 	}
 	if c.Profile != "" && !profileNameRe.MatchString(c.Profile) {
 		return bad("%s: Profilname ungültig", label)

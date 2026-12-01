@@ -36,3 +36,13 @@ Deno.test("Hinweise werden je Alarm genau einmal gemeldet", async () => {
   assertEquals(newNotices([e], seen).length, 0);
   assertEquals(newNotices([ev("e2", "ok")], seen).length, 0);
 });
+
+Deno.test("diagnoses: Fehler vor Warnungen, längste Störung zuerst", async () => {
+  const { diagnoses } = await import("./wall-logic.ts");
+  const d = (headline: string, severity: string, since?: string) => ({ rule: "r", severity, headline, cause: "c", confidence: "probable" as const, evidence: [], steps: [], since });
+  const line = (id: string, diagnosis?: ReturnType<typeof d>) => ({ id, name: id, level: "bad", umd: "", alarms: [], x: 0, y: 0, w: 0, h: 0, diagnosis });
+  const e = { id: "e", name: "E", state: "live", level: "bad", canvasW: 0, canvasH: 0, alarmCount: 3, lines: [line("a", d("warn", "warning", "2026-01-01T10:00:00Z")), line("b"), line("c", d("neu", "error", "2026-01-01T10:05:00Z")), line("d", d("alt", "error", "2026-01-01T10:01:00Z"))] };
+  const got = diagnoses(e).map((x) => x.d.headline).join(",");
+  if (got !== "alt,neu,warn") throw new Error(got);
+});
+

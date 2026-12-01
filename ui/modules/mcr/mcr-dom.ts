@@ -338,6 +338,14 @@ const CSS = `
 /* :not(:disabled) nötig: die globale Regel button:hover/:active (design-tokens.css) ist sonst spezifischer und deckt das Bild schwarz zu */
 .mcr-wall-hot:hover:not(:disabled), .mcr-wall-hot:active:not(:disabled) { background:rgba(255,255,255,.08); border-color:var(--omp-accent-cyan); }
 .mcr-wall-chips { display:flex; flex-wrap:wrap; gap:6px; min-height:26px; }
+.mcr-wall-diag { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.mcr-diag { border:1px solid var(--omp-border); border-left:4px solid var(--omp-warn, #db3); border-radius:6px; padding:6px 10px; font-size:var(--omp-font-size-sm); }
+.mcr-diag[data-severity="error"] { border-left-color:var(--omp-danger, #d44); }
+.mcr-diag summary { cursor:pointer; display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline; }
+.mcr-diag-meta { color:var(--omp-text-dim); }
+.mcr-diag em { font-style:normal; font-weight:600; color:var(--omp-text-dim); }
+.mcr-diag p { margin:2px 0 6px; }
+.mcr-diag ol, .mcr-diag ul { margin:2px 0 6px; padding-left:20px; }
 .mcr-wall-chip { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:3px 10px; border:1px solid var(--mcr-line); border-radius:999px; background:transparent; color:var(--omp-text); font:inherit; font-size:var(--omp-font-size-sm); }
 .mcr-wall-chip:hover { border-color:var(--omp-accent-cyan); }
 .mcr-wall-chip i { width:8px; height:8px; border-radius:50%; background:var(--omp-text-disabled); flex:none; }

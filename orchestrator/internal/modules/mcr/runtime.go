@@ -70,12 +70,13 @@ type Runtime struct {
 	Timeout time.Duration
 
 	mu          sync.Mutex
-	applied     map[string]string              // "<eventID>/<Rolle>" → Instanz-ID, an die die Einstellungen zuletzt gingen
-	monLinked   map[string]string              // "<eventID>/<Leitung>" → Normalizer-/Scope-Instanz der Verbindung
-	monAlarms   map[string]map[string][]string // eventID → Leitung → aktive Prüfungen
-	monLast     map[string]MVLayout            // eventID → zuletzt berechnete Kacheln (Ampel, UMD), unabhängig vom Multiviewer
-	recErr      map[string]string              // "<Event>/<Leitung>" → letzter Fehler beim Starten der Aufzeichnung
-	pip         map[string]PipState            // eventID → Zustand des Alarm-PiPs
+	applied     map[string]string                // "<eventID>/<Rolle>" → Instanz-ID, an die die Einstellungen zuletzt gingen
+	monLinked   map[string]string                // "<eventID>/<Leitung>" → Normalizer-/Scope-Instanz der Verbindung
+	monAlarms   map[string]map[string][]string   // eventID → Leitung → aktive Prüfungen
+	monDiag     map[string]map[string]*Diagnosis // eventID → Leitung → Ursachenanalyse
+	monLast     map[string]MVLayout              // eventID → zuletzt berechnete Kacheln (Ampel, UMD), unabhängig vom Multiviewer
+	recErr      map[string]string                // "<Event>/<Leitung>" → letzter Fehler beim Starten der Aufzeichnung
+	pip         map[string]PipState              // eventID → Zustand des Alarm-PiPs
 	alarmPurged time.Time
 	stationUsed time.Time            // letzte Nutzung der Abhör-/Messstation
 	watch       map[string]time.Time // eventID → letzte Ansicht der Überwachung
