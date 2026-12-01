@@ -5,7 +5,8 @@ export interface Diagnosis {
   rule: string; severity: string; headline: string; cause: string; confidence: "confirmed" | "probable" | "unknown";
   evidence: string[]; steps: string[]; also?: string[]; since?: string;
 }
-export interface WallLine { id: string; name: string; level: string; umd: string; alarms: string[]; alarmItems?: WallAlarm[]; x: number; y: number; w: number; h: number; diagnosis?: Diagnosis }
+export interface WallLine { id: string; name: string; level: string; umd: string; alarms: string[]; alarmItems?: WallAlarm[]; x: number; y: number; w: number; h: number; diagnosis?: Diagnosis; return?: ReturnStatus }
+export interface ReturnStatus { key: string; name: string; reason: string; onAirCount: number; since: string; warn?: string }
 export interface WallEvent {
   id: string; name: string; state: string; plannedStart?: string; level: string; previewNodeId?: string;
   canvasW: number; canvasH: number; lines: WallLine[]; alarmCount: number; detection?: "armed" | "waiting";

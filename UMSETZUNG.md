@@ -7289,3 +7289,8 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   Alarmen, Ursache vor Folge, „belegt/wahrscheinlich/unklar“, eigene Schritte per `monitoring.runbook`; Anzeige in der
   Multiview-Wand und Kurzfassung in der Kachelunterschrift. Go- und UI-Tests. **Offen:** Klicktest am laufenden Event;
   Texte nur deutsch; Befund nicht in der Alarmhistorie gespeichert; keine eigene Eingabemaske für das Runbook.
+- **113.5/113.6 erledigt (2026-12-01):** `mcr/return_rule.go` (rein, Tests aller Übergabefälle), `return_follow.go` (1-s-Takt auf
+  dem Leader, Angebote = Workflow-Ausgänge mit `return`, Tally-Geber → Workflow, N-1 per `aux.<id>.setN1`, Trennen wenn
+  nichts taugt), Oberfläche (Leitung, Schnittstellen-Dialog, Wand). **Offen/Grenzen:** nicht live mit zwei Mischern geprüft;
+  keine automatische Herkunfts-Ermittlung (Kanal wird am Angebot erklärt, nicht aus Verbindungen abgeleitet — wer umsteckt,
+  muss die Angabe nachführen); keine Vorschau-Stufe, keine Blende; Nur-Ton-Sendung meldet ggf. kein Tally.

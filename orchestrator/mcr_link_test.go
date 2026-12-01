@@ -62,3 +62,5 @@ func TestLinkOfflinePartIsReported(t *testing.T) {
 		t.Fatalf("Fehler erwartet mit Art und Quelle: %v", err)
 	}
 }
+
+func (f *fakeGraph) Disconnect(_ context.Context, _ string) error { return nil }

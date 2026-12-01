@@ -113,6 +113,7 @@ func (m *Module) Start(ctx context.Context, d module.Deps) error {
 		slog.Info("mcr: veraltete offene Alarme geschlossen", "anzahl", n)
 	}
 	go m.rt.ReconcileLoop(ctx, m.svc, 3*time.Second)
+	go m.rt.ReturnLoop(ctx, m.svc)
 	return nil
 }
 

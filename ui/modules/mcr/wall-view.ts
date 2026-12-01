@@ -28,7 +28,7 @@ interface Tile {
   img: HTMLImageElement;
   chips: HTMLElement;
   pin: HTMLButtonElement;
-  pipbar: HTMLElement; diag: HTMLElement }
+  pipbar: HTMLElement; diag: HTMLElement; returns: HTMLElement }
 
 export class Wall {
   readonly el = h("div", { class: "mcr-wall" });
@@ -127,8 +127,9 @@ export class Wall {
     const pipbar = h("div", { class: "mcr-wall-pipbar" });
     // Befunde stehen ganz unten, damit sich beim Erscheinen keine Bedienelemente verschieben.
     const diag = h("div", { class: "mcr-wall-diag", role: "status" });
-    const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open), pic, pipbar, chips, diag);
-    return { root, lamp, sub, pic, img, chips, pin, pipbar, diag };
+    const returns = h("div", { class: "mcr-wall-ret" });
+    const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open), pic, pipbar, chips, returns, diag);
+    return { root, lamp, sub, pic, img, chips, pin, pipbar, diag, returns };
   }
 
   #update(tile: Tile, e: WallEvent, big: boolean) {
@@ -163,7 +164,27 @@ export class Wall {
       tile.chips.dataset.sig = sig;
       tile.chips.replaceChildren(...e.lines.map((l) => this.#chip(e, l)));
     }
+    this.#updateReturns(tile, e);
     this.#updateDiagnoses(tile, e);
+  }
+
+  /** Wer speist gerade den Rückweg jeder Leitung, seit wann und warum. */
+  #updateReturns(tile: Tile, e: WallEvent) {
+    const lines = e.lines.filter((l) => l.return);
+    const sig = JSON.stringify(lines.map((l) => [l.id, l.return]));
+    if (tile.returns.dataset.sig === sig) return;
+    tile.returns.dataset.sig = sig;
+    tile.returns.style.display = lines.length ? "" : "none";
+    tile.returns.replaceChildren(...lines.map((l) => {
+      const r = l.return!;
+      const bits = [
+        r.reason === "unknown" ? "" : r.since && r.key ? t("mcr.diag.since", { time: new Date(r.since).toLocaleTimeString() }) : "",
+        r.reason === "none" ? "" : t(`mcr.retst.${r.reason}`),
+        r.onAirCount > 1 ? t("mcr.retst.senders", { n: r.onAirCount }) : "",
+        r.warn ?? "",
+      ].filter(Boolean).join(" · ");
+      return h("div", { class: "mcr-ret", "data-reason": r.reason }, h("b", {}, `${l.name} — ${r.key ? t("mcr.retst.now", { name: r.name || r.key }) : t("mcr.retst.none")}`), h("span", { class: "mcr-diag-meta" }, bits));
+    }));
   }
 
   /** Was ist passiert, warum, was tun — je Leitung mit Befund; nur bei Änderung neu aufgebaut (aufgeklappt bleibt aufgeklappt). */

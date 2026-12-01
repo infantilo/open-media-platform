@@ -321,20 +321,41 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   const wantRet = h("input", { type: "checkbox" }) as HTMLInputElement;
   wantRet.checked = !!rc;
   const retMode = select([{ value: "mix", label: t("mcr.ret.mix") }, { value: "guest", label: t("mcr.ret.guest") }], rc?.mode ?? "mix");
-  const retSrcType = select([{ value: "line", label: t("mcr.ret.srcLine") }, { value: "mixer", label: t("mcr.ret.srcMixer") }], rc?.source?.type ?? "line");
+  const retSrcType = select([{ value: "line", label: t("mcr.ret.srcLine") }, { value: "mixer", label: t("mcr.ret.srcMixer") }, { value: "dynamic", label: t("mcr.ret.srcDynamic") }], rc?.source?.type ?? "line");
   const retLine = select(others.map((o) => ({ value: o.id, label: o.name })), rc?.source?.lineId ?? others[0]?.id ?? "");
   const retRole = input(rc?.source?.role ?? "");
   const retAux = input(rc?.source?.auxId ?? "");
   const retComment = input(rc?.source?.commentChannel ?? "");
   const retSender = input(rc?.source?.sender ?? "");
   const retUri = input(rc?.transport?.uri ?? "", { placeholder: "srt://host:port" });
+  const retPolicy = select([{ value: "hold", label: t("mcr.ret.hold") }, { value: "newest", label: t("mcr.ret.newest") }, { value: "priority", label: t("mcr.ret.priority") }], rc?.source?.policy ?? "hold");
+  const retHold = input(String(rc?.source?.holdSec ?? 10));
+  const retFallback = select([{ value: "", label: t("mcr.ret.noFallback") }, ...others.map((o) => ({ value: o.id, label: o.name }))], rc?.source?.fallback ?? "");
+  // Rangfolge und Handschaltung: Workflows beim Namen, gespeichert wird die ID.
+  const retOrder = select([], "");
+  retOrder.multiple = true;
+  retOrder.size = 4;
+  const retPinned = select([{ value: "", label: t("mcr.ret.notPinned") }], "");
+  void apiFetch("/api/v1/workflows").then(async (res) => {
+    if (!res.ok) return;
+    const list = ((await res.json()) as { id: string; name: string; definition?: { category?: string; interface?: { outputs?: { return?: unknown }[] } } }[])
+      .filter((w) => w.definition?.category !== "mcr" && w.definition?.interface?.outputs?.some((o) => o.return));
+    const order = (rc?.source?.order ?? []) as string[];
+    // Eingetragene Rangfolge zuerst, damit ihre Reihenfolge erhalten bleibt.
+    const sorted = [...order.flatMap((id) => list.filter((w) => w.id === id)), ...list.filter((w) => !order.includes(w.id))];
+    retOrder.replaceChildren(...sorted.map((w) => new Option(w.name, w.id, false, order.includes(w.id))));
+    for (const w of list) retPinned.append(new Option(w.name, w.id));
+    retPinned.value = rc?.source?.pinned ?? "";
+  });
+  const dynRow = h("div", { class: "mcr-form-grid" }, field(t("mcr.ret.policy"), retPolicy, t("mcr.ret.dynHint")), field(t("mcr.ret.holdSec"), retHold), field(t("mcr.ret.order"), retOrder, t("mcr.ret.orderHint")), field(t("mcr.ret.pinned"), retPinned), field(t("mcr.ret.fallback"), retFallback));
   const lineRow = h("div", { class: "mcr-form-grid" }, field(t("mcr.ret.srcLine"), retLine, t("mcr.ret.srcLineHint")));
   const mixRow = h("div", { class: "mcr-form-grid" }, field(t("mcr.ret.role"), retRole), field(t("mcr.ret.aux"), retAux), field(t("mcr.ret.comment"), retComment, t("mcr.ret.commentHint")), field(t("mcr.ret.sender"), retSender));
-  const retBox = h("div", { class: "mcr-form" }, h("div", { class: "mcr-form-grid" }, field(t("mcr.ret.mode"), retMode), field(t("mcr.ret.srcType"), retSrcType)), lineRow, mixRow, h("div", { class: "mcr-form-grid" }, field(t("mcr.ret.target"), retUri, t("mcr.ret.targetHint"))));
+  const retBox = h("div", { class: "mcr-form" }, h("div", { class: "mcr-form-grid" }, field(t("mcr.ret.mode"), retMode), field(t("mcr.ret.srcType"), retSrcType)), lineRow, mixRow, dynRow, h("div", { class: "mcr-form-grid" }, field(t("mcr.ret.target"), retUri, t("mcr.ret.targetHint"))));
   const syncRet = () => {
     retBox.style.display = wantRet.checked ? "" : "none";
     lineRow.style.display = retSrcType.value === "line" ? "" : "none";
     mixRow.style.display = retSrcType.value === "mixer" ? "" : "none";
+    dynRow.style.display = retSrcType.value === "dynamic" ? "" : "none";
   };
   wantRet.addEventListener("change", syncRet);
   retSrcType.addEventListener("change", syncRet);
@@ -408,7 +429,14 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
       }
       const intercom = { ...(d.intercom ?? {}) } as Record<string, any>;
       if (wantRet.checked) {
-        const source = retSrcType.value === "line" ? { type: "line", lineId: retLine.value } : { type: "mixer", role: retRole.value.trim(), auxId: retAux.value.trim(), commentChannel: retComment.value.trim(), sender: retSender.value.trim() };
+        const dynamic = () => ({
+          type: "dynamic", policy: retPolicy.value, holdSec: Math.max(1, Number(retHold.value) || 10),
+          // Vor dem Laden der Workflow-Liste bleibt die gespeicherte Rangfolge/Handschaltung erhalten.
+          order: retOrder.options.length ? [...retOrder.selectedOptions].map((o) => o.value) : (rc?.source?.order ?? []),
+          pinned: retPinned.options.length > 1 ? retPinned.value : (rc?.source?.pinned ?? ""),
+          ...(retFallback.value ? { fallback: retFallback.value } : {}),
+        });
+        const source = retSrcType.value === "dynamic" ? dynamic() : retSrcType.value === "line" ? { type: "line", lineId: retLine.value } : { type: "mixer", role: retRole.value.trim(), auxId: retAux.value.trim(), commentChannel: retComment.value.trim(), sender: retSender.value.trim() };
         const ret: Record<string, unknown> = { mode: retMode.value, source };
         if (retMode.value === "mix" && retUri.value.trim()) ret.transport = { uri: retUri.value.trim() };
         intercom.return = ret;

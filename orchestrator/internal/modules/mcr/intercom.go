@@ -3,6 +3,7 @@ package mcr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -50,6 +51,8 @@ type returnCfg struct {
 		AuxID          string `json:"auxId"`
 		CommentChannel string `json:"commentChannel"`
 		Sender         string `json:"sender"`
+		// Bei type=dynamic (Kap. 113.5/6): Auswahlregel.
+		ReturnPolicy
 	} `json:"source"`
 	Transport json.RawMessage `json:"transport"`
 }
@@ -100,6 +103,13 @@ func PlanReturn(l Line, lines []Line) ReturnPlan {
 		default:
 			p.Action, p.MixerRole, p.AuxID, p.CommentChannel, p.SenderLabel = "n1", rc.Source.Role, rc.Source.AuxID, rc.Source.CommentChannel, rc.Source.Sender
 		}
+	case "dynamic":
+		switch rc.Source.Policy {
+		case "", ReturnHold, ReturnNewest, ReturnPriority:
+			p.Action = "dynamic"
+		default:
+			p.Action, p.Warn = "warn", fmt.Sprintf("Rückweg „%s“: Regel „%s“ unbekannt (hold, newest, priority)", l.Name, rc.Source.Policy)
+		}
 	default:
 		p.Action, p.Warn = "warn", fmt.Sprintf("Rückweg „%s“: keine Quelle eingetragen", l.Name)
 	}
@@ -122,6 +132,7 @@ type Fabric interface {
 	// IntercomSender: Mix-Ausgang „Intercom Mix <slot>“.
 	IntercomSender(slot int) (string, bool)
 	Connect(ctx context.Context, fromSender, toReceiver string) error
+	Disconnect(ctx context.Context, receiver string) error
 }
 
 // Intercom führt Rückwege aus. nil im Runtime = keine Verknüpfung.
@@ -197,15 +208,18 @@ func (ic *Intercom) Ensure(ctx context.Context, rt *Runtime, s *Service, e Event
 			}
 			srcSender = id
 		}
-		slotIn := rr.Return.RetIn
-		recv, ok := ic.Fabric.IntercomReceiver(slotIn)
-		if !ok {
-			warns = append(warns, fmt.Sprintf("Rückweg „%s“: Programmeingang %d am Intercom nicht gefunden", l.Name, slotIn))
-			continue
-		}
-		if err := ic.Fabric.Connect(ctx, srcSender, recv); err != nil {
-			warns = append(warns, fmt.Sprintf("Rückweg „%s“: Quelle nicht verbindbar (%v)", l.Name, err))
-			continue
+		// Beim dynamischen Rückweg speist `followReturns` den Programmeingang nach Sendestatus.
+		if p.Action != "dynamic" {
+			slotIn := rr.Return.RetIn
+			recv, ok := ic.Fabric.IntercomReceiver(slotIn)
+			if !ok {
+				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Programmeingang %d am Intercom nicht gefunden", l.Name, slotIn))
+				continue
+			}
+			if err := ic.Fabric.Connect(ctx, srcSender, recv); err != nil {
+				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Quelle nicht verbindbar (%v)", l.Name, err))
+				continue
+			}
 		}
 		// Rückleitung: Mix-Ausgang des Intercoms → Rückleitungs-Node der Leitung
 		if p.Mode == "mix" && roles[l.ID].Return != "" {
@@ -252,4 +266,8 @@ func (ic *Intercom) Teardown(ctx context.Context, e Event) error {
 	return nil
 }
 
-var _ = strconv.Itoa
+var (
+	errIntercom      = errors.New("Intercom nicht erreichbar oder lehnt ab")
+	errIntercomInput = errors.New("Programmeingang am Intercom nicht gefunden")
+	_                = strconv.Itoa
+)

@@ -30,6 +30,8 @@ type WallLine struct {
 	H          int         `json:"h"`
 	// Diagnosis (Kap. 113.8): was ist passiert, warum, was tun; nil = nichts Auffälliges.
 	Diagnosis *Diagnosis `json:"diagnosis,omitempty"`
+	// Return (Kap. 113.6): wer gerade den Rückweg speist und warum.
+	Return *ReturnStatus `json:"return,omitempty"`
 }
 
 // WallAlarm ist ein laufender Alarm in der Wand.
@@ -199,6 +201,9 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 		}
 		for _, l := range e.Lines {
 			wl := WallLine{ID: l.ID, Name: l.Name, Alarms: []string{}, AlarmItems: []WallAlarm{}, Diagnosis: diags[l.ID]}
+			if live {
+				wl.Return = rt.ReturnStatusOf(e.ID, l.ID)
+			}
 			for _, a := range open {
 				if a.LineID != l.ID {
 					continue

@@ -65,6 +65,7 @@ type mcrFabric struct {
 	nodes interface{ List() []registry.NodeView }
 	graph interface {
 		Connect(ctx context.Context, fromSender, toReceiver string) error
+		Disconnect(ctx context.Context, receiverID string) error
 	}
 }
 
@@ -334,4 +335,8 @@ func (f mcrFabric) NodeID(instanceID string) (string, bool) {
 		return "", false
 	}
 	return n.ID, true
+}
+
+func (f mcrFabric) Disconnect(ctx context.Context, receiver string) error {
+	return f.graph.Disconnect(ctx, receiver)
 }

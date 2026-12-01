@@ -33,6 +33,16 @@ func validateInterface(ifc *Interface, roles map[string]string) error {
 			if len(p.Members) == 0 {
 				return fmt.Errorf("%w: interface %s %q has no members", ErrValidation, side, name)
 			}
+			if r := p.Return; r != nil {
+				if side != "output" {
+					return fmt.Errorf("%w: interface %s %q: return only allowed on outputs", ErrValidation, side, name)
+				}
+				if r.MixerRole != "" {
+					if _, ok := roles[r.MixerRole]; !ok {
+						return fmt.Errorf("%w: interface %s %q: return references unknown role %q", ErrValidation, side, name, r.MixerRole)
+					}
+				}
+			}
 			for _, m := range p.Members {
 				if _, ok := roles[m.Role]; !ok {
 					return fmt.Errorf("%w: interface %s %q references unknown role %q", ErrValidation, side, name, m.Role)

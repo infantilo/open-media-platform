@@ -61,3 +61,11 @@ Deno.test("clearFeed entfernt nur die Zuordnung, Mitglieder bleiben; Umbenennen 
   const c = clearFeed(i, "FQ1");
   assertEquals(c.inputs![0], { name: "FQ1", members: [{ role: "mixer" }] });
 });
+
+Deno.test("Rückweg-Merkmal setzen und entfernen, nur am genannten Ausgang", async () => {
+  const { setReturn } = await import("./workflow-interface-logic.ts");
+  const ifc = { outputs: [{ name: "a", members: [{ role: "m" }] }, { name: "b", members: [{ role: "m" }] }] };
+  const set = setReturn(ifc, "a", { clean: true });
+  if (!set.outputs![0].return?.clean || set.outputs![1].return) throw new Error(JSON.stringify(set));
+  if ("return" in setReturn(set, "a", undefined).outputs![0]) throw new Error("nicht entfernt");
+});

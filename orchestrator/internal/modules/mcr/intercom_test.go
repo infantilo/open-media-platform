@@ -217,3 +217,8 @@ func TestMaterializeAddsReturnRole(t *testing.T) {
 		t.Fatalf("Rückleitung: %v %v", def.Roles, envs["kommentator-ret"])
 	}
 }
+
+func (f *fakeFabric) Disconnect(_ context.Context, receiver string) error {
+	f.connects = append(f.connects, "trennen>"+receiver)
+	return nil
+}

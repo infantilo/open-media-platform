@@ -16,6 +16,16 @@ export interface InterfacePort {
   members: InterfaceMember[];
   /** Nur Eingänge: dauerhaft von diesem Workflow-Ausgang gespeist (Orchestrator löst beim Start auf). */
   feed?: { workflowId: string; output: string };
+  /** Nur Ausgänge: taugt als Rückweg zu einer Leitung (MCR, Kap. 113.6). */
+  return?: ReturnSpec;
+}
+
+/** Warum sich die Gegenstelle nicht selbst hört: Ausgang ohne die Leitung (`clean`) oder N-1-Bus am Audiomischer. */
+export interface ReturnSpec {
+  clean?: boolean;
+  mixerRole?: string;
+  auxId?: string;
+  commentChannel?: string;
 }
 
 export interface WorkflowInterface {
@@ -141,6 +151,18 @@ export function clearFeed(ifc: WorkflowInterface, name: string): WorkflowInterfa
       if (p.name !== name) return p;
       const { feed: _feed, ...rest } = p;
       return rest;
+    }),
+  };
+}
+
+/** Setzt bzw. entfernt das Rückweg-Merkmal eines Ausgangs. */
+export function setReturn(ifc: WorkflowInterface, name: string, spec: ReturnSpec | undefined): WorkflowInterface {
+  return {
+    ...ifc,
+    outputs: (ifc.outputs ?? []).map((p) => {
+      if (p.name !== name) return p;
+      const { return: _old, ...rest } = p;
+      return spec ? { ...rest, return: spec } : rest;
     }),
   };
 }

@@ -338,6 +338,9 @@ const CSS = `
 /* :not(:disabled) nötig: die globale Regel button:hover/:active (design-tokens.css) ist sonst spezifischer und deckt das Bild schwarz zu */
 .mcr-wall-hot:hover:not(:disabled), .mcr-wall-hot:active:not(:disabled) { background:rgba(255,255,255,.08); border-color:var(--omp-accent-cyan); }
 .mcr-wall-chips { display:flex; flex-wrap:wrap; gap:6px; min-height:26px; }
+.mcr-wall-ret { display:flex; flex-direction:column; gap:2px; margin-top:6px; font-size:var(--omp-font-size-sm); }
+.mcr-ret { display:flex; flex-wrap:wrap; gap:4px 10px; }
+.mcr-ret[data-reason="none"] b { color:var(--omp-danger, #d44); }
 .mcr-wall-diag { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
 .mcr-diag { border:1px solid var(--omp-border); border-left:4px solid var(--omp-warn, #db3); border-radius:6px; padding:6px 10px; font-size:var(--omp-font-size-sm); }
 .mcr-diag[data-severity="error"] { border-left-color:var(--omp-danger, #d44); }

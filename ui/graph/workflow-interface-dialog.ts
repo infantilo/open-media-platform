@@ -3,7 +3,7 @@
 
 import { t } from "../shell/i18n.ts";
 import {
-  addMember, addPort, clearFeed, type InterfaceSide, normalize, problems, removeMember, removePort, renamePort, setLabel, type WorkflowInterface,
+  addMember, addPort, clearFeed, type InterfaceSide, normalize, problems, removeMember, removePort, renamePort, setLabel, setReturn, type WorkflowInterface,
 } from "./workflow-interface-logic.ts";
 
 export interface InterfaceDialogOptions {
@@ -100,6 +100,35 @@ export function openInterfaceDialog(opts: InterfaceDialogOptions): Promise<Workf
           unlink.addEventListener("click", () => apply(clearFeed(work!, port.name)));
           feedRow.append(unlink);
           card.append(feedRow);
+        }
+
+        if (side === "outputs") {
+          const retRow = el("div", "display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0 0 12px;font-size:12px;");
+          retRow.setAttribute("data-role", "wfi-return");
+          const kind = el("select", FIELD);
+          for (const [v, text] of [["", t("wfi.retNone")], ["clean", t("wfi.retClean")], ["n1", t("wfi.retN1")]]) kind.append(new Option(text, v));
+          const spec = port.return;
+          kind.value = !spec ? "" : spec.clean ? "clean" : "n1";
+          kind.addEventListener("change", () =>
+            apply(setReturn(work!, port.name, kind.value === "" ? undefined : kind.value === "clean" ? { clean: true } : { mixerRole: opts.roles[0] ?? "", auxId: "", commentChannel: "" })));
+          retRow.append(el("span", DIM, t("wfi.ret")), kind);
+          if (spec && !spec.clean) {
+            const mixer = el("select", FIELD);
+            for (const r of opts.roles) mixer.append(new Option(r, r));
+            mixer.value = spec.mixerRole ?? "";
+            const field = (key: "auxId" | "commentChannel", text: string) => {
+              const i = el("input", FIELD + "width:90px;");
+              i.type = "text";
+              i.value = spec[key] ?? "";
+              i.placeholder = text;
+              i.title = text;
+              i.addEventListener("change", () => apply(setReturn(work!, port.name, { ...spec, [key]: i.value.trim() })));
+              return i;
+            };
+            mixer.addEventListener("change", () => apply(setReturn(work!, port.name, { ...spec, mixerRole: mixer.value })));
+            retRow.append(mixer, field("auxId", t("wfi.retAux")), field("commentChannel", t("wfi.retChannel")));
+          }
+          card.append(retRow);
         }
 
         port.members.forEach((m, index) => {

@@ -84,6 +84,7 @@ type Runtime struct {
 	dataBad     map[string]int       // "<eventID>/<Leitung>" → aufeinanderfolgende Läufe ohne Datenspur
 	linked      map[string]string    // "<eventID>/<Rolle>" → "<Normalizer-Instanz>|<Quelle>" der zuletzt verbundenen Quelle
 	arm         map[string]armState  // eventID → Zustand der Aktivierung „nur wenn auf Sendung“
+	returns     map[string]returnRun // "<Event>/<Leitung>" → dynamischer Rückweg
 }
 
 var ErrConfirm = errors.New("mcr: Stoppen auf Sendung braucht Bestätigung")

@@ -425,6 +425,18 @@ type InterfacePort struct {
 	// Feed (nur Eingänge): dauerhafte Zuordnung „dieser Eingang wird von jenem Workflow-Ausgang gespeist“. Wird beim
 	// Start beider Seiten aufgelöst; Sender-IDs wechseln, der Verweis auf Workflow + Ausgang nicht.
 	Feed *InterfaceFeed `json:"feed,omitempty"`
+	// Return (nur Ausgänge, Kap. 113.6): dieser Ausgang taugt als Rückweg zu einer Leitung, die der Workflow sendet.
+	Return *ReturnSpec `json:"return,omitempty"`
+}
+
+// ReturnSpec belegt, warum sich die Gegenstelle in diesem Rückweg nicht selbst hört.
+type ReturnSpec struct {
+	// Clean: der Ausgang enthält die Leitung nicht (z. B. internationaler Ton).
+	Clean bool `json:"clean,omitempty"`
+	// Sonst N-1-Bus am Audiomischer: Rolle, Aux-Bus und der Kanal, der herausgenommen wird.
+	MixerRole      string `json:"mixerRole,omitempty"`
+	AuxID          string `json:"auxId,omitempty"`
+	CommentChannel string `json:"commentChannel,omitempty"`
 }
 
 // InterfaceFeed verweist auf den Ausgang eines anderen Workflows.
