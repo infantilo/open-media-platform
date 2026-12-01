@@ -156,6 +156,7 @@ func (m *Module) loop(ctx context.Context) {
 			}
 			if time.Since(lastSweep) >= time.Duration(cfg.SweepEveryMin)*time.Minute {
 				lastSweep = time.Now()
+				m.AutoClean(ctx, cfg)
 				m.Sweep(ctx, cfg)
 			}
 		}()

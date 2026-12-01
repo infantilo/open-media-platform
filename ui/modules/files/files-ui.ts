@@ -10,6 +10,7 @@ export interface Root {
 export interface Cfg {
   trashDays: number; emergencyFreeGb: number; emergencyFreePct: number; graceMinutes: number; lockBeforeH: number; lockAfterH: number;
   plannedIsHard: boolean; checkEveryMin: number; checkBatch: number; sweepEveryMin: number;
+  autoCleanDays?: number; autoCleanRoots?: string[];
 }
 
 export const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-sm);";

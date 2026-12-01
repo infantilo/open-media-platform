@@ -49,20 +49,24 @@ export class FilesSettings extends HTMLElement {
       const card = el("div", CARD);
       card.append(el("h3", "margin:0 0 8px;font-size:var(--omp-font-size-md);", t("filesv.set.config")));
       const fields: [keyof Cfg, string][] = [["trashDays", "filesv.set.trashDays"], ["emergencyFreeGb", "filesv.set.emerGb"], ["emergencyFreePct", "filesv.set.emerPct"], ["graceMinutes", "filesv.set.grace"],
-        ["lockBeforeH", "filesv.set.lockBefore"], ["lockAfterH", "filesv.set.lockAfter"], ["checkEveryMin", "filesv.set.checkEvery"], ["sweepEveryMin", "filesv.set.sweepEvery"]];
+        ["lockBeforeH", "filesv.set.lockBefore"], ["lockAfterH", "filesv.set.lockAfter"], ["checkEveryMin", "filesv.set.checkEvery"], ["sweepEveryMin", "filesv.set.sweepEvery"], ["autoCleanDays", "filesv.set.autoCleanDays"]];
       const inputs = new Map<keyof Cfg, HTMLInputElement>();
       const grid = el("div", "display:grid;grid-template-columns:minmax(260px,1fr) 120px;gap:6px 12px;align-items:center;max-width:620px;");
       for (const [k, key] of fields) {
-        const i = el("input", INPUT) as HTMLInputElement; i.type = "number"; i.min = "0"; i.step = "any"; i.value = String(c[k]);
+        const i = el("input", INPUT) as HTMLInputElement; i.type = "number"; i.min = "0"; i.step = "any"; i.value = String(c[k] ?? 0);
         inputs.set(k, i); grid.append(el("label", "", t(key)), i);
       }
       const pl = el("input") as HTMLInputElement; pl.type = "checkbox"; pl.checked = c.plannedIsHard;
       const plWrap = el("label", "display:flex;gap:6px;align-items:center;grid-column:1 / span 2;"); plWrap.append(pl, document.createTextNode(t("filesv.set.planned")));
       grid.append(plWrap);
+      const cleanRoots = el("input", INPUT + "grid-column:1 / span 2;") as HTMLInputElement;
+      cleanRoots.value = (c.autoCleanRoots ?? []).join(", ");
+      grid.append(el("label", "grid-column:1 / span 2;", t("filesv.set.autoCleanRoots")), cleanRoots);
       card.append(grid);
       card.append(btn(t("filesv.set.save"), async () => {
         const body: Record<string, unknown> = { plannedIsHard: pl.checked };
         for (const [k, i] of inputs) body[k] = Number(i.value);
+        body.autoCleanRoots = cleanRoots.value.split(",").map((s) => s.trim()).filter(Boolean);
         const res = await apiFetch("/api/v1/files/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         if (res.ok) { this.#cfg = (await res.json()) as Cfg; showToast(t("filesv.set.saved")); } else showToast(((await res.json().catch(() => ({}))) as { error?: string }).error ?? String(res.status));
       }, { role: "files-config-save" }));

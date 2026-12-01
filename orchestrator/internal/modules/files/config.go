@@ -35,6 +35,10 @@ type Config struct {
 	CheckBatch    int `json:"checkBatch"`
 	// SweepEveryMin: Abstand der Papierkorb-Pflege.
 	SweepEveryMin int `json:"sweepEveryMin"`
+	// AutoCleanRoots: Orte (ID oder Name), in denen nicht mehr gebrauchte Arbeitskopien in den Papierkorb wandern;
+	// AutoCleanDays: Frist nach letzter Änderung bzw. Sendung (0 = aus). Siehe autoclean.go.
+	AutoCleanRoots []string `json:"autoCleanRoots,omitempty"`
+	AutoCleanDays  int      `json:"autoCleanDays,omitempty"`
 }
 
 // DefaultConfig: Standardwerte (Entwurf Kap. 86 E3/E4).
@@ -64,6 +68,8 @@ func (c Config) Validate() error {
 		return fmt.Errorf("Notfallgrenze: GB ≥ 0, Prozent 0–<100")
 	case c.GraceMinutes < 0 || c.GraceMinutes > 1440:
 		return fmt.Errorf("graceMinutes 0–1440")
+	case c.AutoCleanDays < 0 || c.AutoCleanDays > 3650:
+		return fmt.Errorf("autoCleanDays 0–3650")
 	case c.LockBeforeH < 0 || c.LockAfterH < 0 || c.LockBeforeH > 24*365 || c.LockAfterH > 24*365:
 		return fmt.Errorf("Sperrfenster: Stunden ≥ 0")
 	case c.CheckEveryMin < 1 || c.CheckBatch < 1 || c.CheckBatch > 5000 || c.SweepEveryMin < 1:

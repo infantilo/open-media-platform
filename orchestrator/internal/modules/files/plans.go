@@ -2,11 +2,14 @@ package files
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
 )
+
+var errBadPlan = errors.New("files: Playlist-Stand nicht lesbar")
 
 // planItem ist ein Medienbezug aus dem Zustand eines Playout-Kanals (Snapshot des Automators).
 type planItem struct {
