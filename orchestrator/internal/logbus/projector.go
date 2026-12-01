@@ -50,6 +50,7 @@ func RunProjector(ctx context.Context, nc *nats.Conn, store *Store) {
 		return
 	}
 
+	failures := 0
 	for {
 		if ctx.Err() != nil {
 			return
@@ -59,8 +60,11 @@ func RunProjector(ctx context.Context, nc *nats.Conn, store *Store) {
 			if errors.Is(err, context.Canceled) {
 				return
 			}
-			slog.Warn("logbus: fetch failed", "error", err)
-			time.Sleep(time.Second)
+			failures++
+			slog.Warn("logbus: fetch failed", "error", err, "attempt", failures)
+			if !sleep(ctx, retryDelay(failures)) {
+				return
+			}
 			continue
 		}
 		for msg := range batch.Messages() {
@@ -82,8 +86,34 @@ func RunProjector(ctx context.Context, nc *nats.Conn, store *Store) {
 		// keinen Fehler zurück (nats.go v1.52), nur batch.Error() nach
 		// Verbrauch des Kanals kann einen echten Server-/Netzwerkfehler
 		// tragen, der es wert ist, geloggt zu werden.
+		// Ist JetStream nicht verfügbar (z. B. nach voller Platte abgeschaltet), kommt dieser Fehler sofort: ohne
+		// Pause lief die Schleife mit voller CPU und füllte die Platte mit dem Protokoll (2026-12-01).
 		if err := batch.Error(); err != nil {
-			slog.Warn("logbus: batch error", "error", err)
+			failures++
+			slog.Warn("logbus: batch error", "error", err, "attempt", failures)
+			if !sleep(ctx, retryDelay(failures)) {
+				return
+			}
+			continue
 		}
+		failures = 0
+	}
+}
+
+// retryDelay: Pause nach dem n-ten Fehler in Folge — 1 s, verdoppelt bis höchstens 30 s.
+func retryDelay(failures int) time.Duration {
+	if failures > 5 {
+		return 30 * time.Second
+	}
+	return time.Second << max(failures-1, 0)
+}
+
+// sleep wartet d; false, wenn ctx vorher endet.
+func sleep(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
 	}
 }
