@@ -7220,7 +7220,7 @@ mit Korrektur 47 und 61 % — im Streubereich. Nicht gemessen: bewegte Grafik, 7
 Manifest-Format + Prüfung in CI · **111.3** Verzeichnis lesen und Eintrag importieren (Administrator) · **111.4** Oberfläche.
 
 
-## Kapitel 112: Synchron mitlaufendes Playout zu einer Fremdliste (Nutzerauftrag 2026-12-01, **nur Entwurf, noch kein Code**)
+## Kapitel 112: Synchron mitlaufendes Playout zu einer Fremdliste (Nutzerauftrag 2026-12-01, **112.1–112.6, 112.8 (Teil), 112.9 gebaut; ohne Live-Lauf**)
 
 Entwurf, Befund, Entscheidungen und Schutzregeln: **`docs/entwuerfe/ENTWURF-SYNC-MITLAUF.md`**. Hebt die Vertagung des
 Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.

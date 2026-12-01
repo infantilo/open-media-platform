@@ -147,4 +147,4 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 4790 34. Audio-Matrix `omp-audio-matrix` (Kap. 107, Plan 2026-11-24)
 4811 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, umgesetzt 2026-11-30, 110.1–110.6)
 4828 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, Idee des Nutzers 2026-
-4848 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01, nur Entwurf)
+4848 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01; umgesetzt bis

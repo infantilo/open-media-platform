@@ -4845,7 +4845,7 @@ und Kanalzahl behalten den Flow (Umbenennen ändert nur die Anzeige). Grenzen: 1
   klärt 111.1.
 
 
-## 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01, nur Entwurf)
+## 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01; umgesetzt bis auf Untertitel-Treiber und Dauerlauf)
 
 Vollständig: `docs/entwuerfe/ENTWURF-SYNC-MITLAUF.md`. OMP schaltet **selbst nach eigener Uhr** und gleicht mit der
 Fremdliste ab (Ausnahme: „Hold“ folgt der Fremdliste). Abgleich als reine Funktion, angewendet als Einzeloperationen;

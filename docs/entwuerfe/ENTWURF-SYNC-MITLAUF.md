@@ -1,6 +1,6 @@
 # Entwurf: Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112)
 
-Stand 2026-12-01. **Nur Entwurf, kein Code.** Baut auf Kap. 74 (`ENTWURF-FREMDPLAYLIST-UND-DURCHLAUF.md`: Adapter,
+Stand 2026-12-01. Entwurf; der Umsetzungsstand je Schritt steht in `UMSETZUNG.md`, Kapitel 112 (dort auch, was offen ist). Baut auf Kap. 74 (`ENTWURF-FREMDPLAYLIST-UND-DURCHLAUF.md`: Adapter,
 Watchfolder, Schattenliste) auf. Echte Sendelisten bleiben außerhalb des Repos; Tests nutzen anonymisierte Fixtures.
 
 **Ziel:** OMP spielt parallel zur führenden Automation dieselbe Liste, schaltet selbst und gleicht laufend ab, ohne das
