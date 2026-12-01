@@ -26,11 +26,11 @@ func TestCleanableOnlyUnusedRestorableCopies(t *testing.T) {
 	keep := []bool{
 		ok(young, src),
 		ok(file, nil), // unbekannte Datei
-		ok(file, []sourceCopy{{AssetID: "a1", URI: abs, Size: 1000}}),                       // Original
+		ok(file, []sourceCopy{{AssetID: "a1", URI: abs, Size: 1000}}),                        // Original
 		ok(file, []sourceCopy{{AssetID: "a1", URI: "/archiv/MED1.mxf", Size: 999}}),          // andere Größe
-		ok(file, []sourceCopy{{AssetID: "a1", URI: "/archiv/anders.mxf", Size: 1000}}),      // anderer Name
+		ok(file, []sourceCopy{{AssetID: "a1", URI: "/archiv/anders.mxf", Size: 1000}}),       // anderer Name
 		ok(file, src, planItem{Path: "MED1.mxf"}),                                            // verplant
-		ok(file, src, planItem{AssetID: "a1"}),                                              // verplant über Asset
+		ok(file, src, planItem{AssetID: "a1"}),                                               // verplant über Asset
 		ok(file, src, planItem{Path: "MED1.mxf", Aired: true, EndMs: ago(1)}),                // gerade erst gesendet
 		ok(file, src, planItem{Path: "MED1.mxf", Aired: true}),                               // Zeit unbekannt
 		ok(file, src, planItem{Path: "MED1.mxf", OnAir: true, Aired: false}),                 // auf Sendung
