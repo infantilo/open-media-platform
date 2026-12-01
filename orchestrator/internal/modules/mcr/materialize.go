@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -30,6 +31,9 @@ const (
 )
 
 // LineRoles nennt die Rollen einer Leitung im Workflow (Eingang kann leer sein).
+// SourceRoles sind Eingang (leer = vorhandener Node oder Platzhalter) und Normalizer einer weiteren Quelle.
+type SourceRoles struct{ Input, Normalizer string }
+
 type LineRoles struct {
 	Input      string `json:"input,omitempty"`
 	Normalizer string `json:"normalizer"`
@@ -52,6 +56,8 @@ type LineRoles struct {
 	OutAudio   string `json:"outAudio,omitempty"`
 	// OutData: letzte Rolle der Kette, die die Datenspur trägt (nur gesetzt, wenn die Leitung eine Datenquelle hat).
 	OutData string `json:"outData,omitempty"`
+	// Sources: Rollen der weiteren Quellen (Kap. 113.2) je Quellen-Kennung.
+	Sources map[string]SourceRoles
 }
 
 // ChainRoles: alle Stufen-Rollen der Leitung in Kettenreihenfolge.
@@ -313,6 +319,72 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 		}
 		def.Roles = append(def.Roles, workflows.Role{Name: lr.Normalizer, NodeType: cc.normalizerType()})
 		envs[lr.Normalizer] = nenv
+		// Weitere Quellen (Kap. 113.2): je eigener Eingang und Normalizer ins Hausformat.
+		patch, err := patchOf(l)
+		if err != nil {
+			return def, nil, nil, err
+		}
+		for _, src := range patch.Sources {
+			sl := sourceLine(l, src)
+			sr := SourceRoles{Normalizer: base + "-src-" + src.ID + "-norm"}
+			if len(src.Transport) > 0 {
+				if nt := inputRoleFor(sl); nt != "" {
+					sr.Input = base + "-src-" + src.ID + "-in"
+					env, err := inputEnv(sl, secretsDir)
+					if err != nil {
+						return def, nil, nil, err
+					}
+					def.Roles = append(def.Roles, workflows.Role{Name: sr.Input, NodeType: nt})
+					envs[sr.Input] = env
+				}
+			}
+			senv, err := normalizerEnv(sl, eff, cc.Slots)
+			if err != nil {
+				return def, nil, nil, err
+			}
+			// Zusätzliche Quellen gleichen nicht selbst aus; ihr Versatz steht an der Quelle bzw. am Matrix-Ausgang.
+			def.Roles = append(def.Roles, workflows.Role{Name: sr.Normalizer, NodeType: cc.normalizerType()})
+			envs[sr.Normalizer] = senv
+			for _, c := range wire(sr.Input, nil, sr.Normalizer, nil, cc).conns {
+				def.Connections = append(def.Connections, workflows.Connection{FromRole: c[0], FromSender: c[1], ToRole: c[2], ToReceiver: c[3]})
+			}
+			if lr.Sources == nil {
+				lr.Sources = map[string]SourceRoles{}
+			}
+			lr.Sources[src.ID] = sr
+		}
+		// Versatz der Matrix-Ausgänge (Kap. 113.3): ggf. muss das Bild warten.
+		houseCh := 0
+		if eff.Audio != nil {
+			houseCh = eff.Audio.Channels
+		}
+		matrixCfg, err := ResolveAudioMatrix(l, houseCh)
+		if err != nil {
+			return def, nil, nil, err
+		}
+		videoWait := 0
+		if matrixCfg != nil {
+			resolved, frames, err := ApplySkew(*matrixCfg, patch.Sources, frameDuration(eff))
+			if err != nil {
+				return def, nil, nil, bad("Leitung „%s“: %v", l.Name, err)
+			}
+			matrixCfg, videoWait = &resolved, frames
+			if videoWait > 0 {
+				hasDelay := strings.TrimSpace(cc.Slots.AVDelay.NodeType) != "" && slices.ContainsFunc(lr.Post, func(s StageRole) bool { return s.Stage.ID == "avdelay" })
+				maxFrames := cc.Slots.AVDelay.MaxFrames
+				if maxFrames <= 0 {
+					maxFrames = DefaultMaxDelayFrames
+				}
+				switch {
+				case !hasDelay:
+					return def, nil, nil, bad("Leitung „%s“: negativer Ton-Versatz verzögert das Bild und braucht die A/V-Delay-Stufe in der Kette", l.Name)
+				case patch.VideoSource != "":
+					return def, nil, nil, bad("Leitung „%s“: negativer Ton-Versatz ist nur mit dem Bild der Hauptquelle möglich", l.Name)
+				case videoWait > maxFrames:
+					return def, nil, nil, bad("Leitung „%s“: Bild müsste %d Bilder warten, möglich sind %d", l.Name, videoWait, maxFrames)
+				}
+			}
+		}
 		// Gemessener/vorgegebener A/V-Versatz geht an den getrennten Delay-Node (statt an den Normalizer, dessen Ausgleich dann aus ist).
 		for i := range lr.Post {
 			if lr.Post[i].Stage.ID != "avdelay" || strings.TrimSpace(cc.Slots.AVDelay.NodeType) == "" {
@@ -328,6 +400,10 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 				for k, v := range plan.Params() {
 					merged[k] = v
 				}
+			}
+			if videoWait > 0 {
+				have, _ := merged[ParamDelayVideoFrames].(int)
+				merged[ParamDelayVideoFrames] = have + videoWait
 			}
 			lr.Post[i].Stage.Params = merged
 		}
@@ -353,10 +429,6 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 			envs[lr.Return] = renv
 		}
 		// Tonteiler (normalize.audioSplit): hängt hinter dem Ton-Ausgang der Kette, jeder Ausgang wird ein Workflow-Ausgang.
-		houseCh := 0
-		if eff.Audio != nil {
-			houseCh = eff.Audio.Channels
-		}
 		splitOuts, err := ResolveAudioSplit(l, houseCh)
 		if err != nil {
 			return def, nil, nil, err
@@ -373,15 +445,19 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 			}
 		}
 		// Ton-Matrix (normalize.audioMatrix): wie der Tonteiler hinter dem Ton-Ausgang der Kette; der erste Eingang bekommt den Haus-Ton.
-		matrixCfg, err := ResolveAudioMatrix(l, houseCh)
-		if err != nil {
-			return def, nil, nil, err
-		}
 		if matrixCfg != nil && w.outAudio != "" {
 			lr.Matrix = base + "-matrix"
 			def.Roles = append(def.Roles, workflows.Role{Name: lr.Matrix, NodeType: cc.matrixType()})
 			envs[lr.Matrix] = MatrixEnv(*matrixCfg)
 			def.Connections = append(def.Connections, workflows.Connection{FromRole: w.outAudio, FromSender: w.outAudioPort, ToRole: lr.Matrix, ToReceiver: cc.matrixIn(strings.TrimSpace(matrixCfg.Inputs[0].Name))})
+			for _, src := range patch.Sources {
+				for _, in := range matrixCfg.Inputs[1:] {
+					if strings.TrimSpace(in.Name) != strings.TrimSpace(src.Name) {
+						continue
+					}
+					def.Connections = append(def.Connections, workflows.Connection{FromRole: lr.Sources[src.ID].Normalizer, FromSender: Ports{}.resolved().AudioOut, ToRole: lr.Matrix, ToReceiver: strings.TrimSpace(in.Name)})
+				}
+			}
 			for _, o := range matrixCfg.Outputs {
 				name := strings.TrimSpace(o.Name)
 				lr.MatrixOutputs = append(lr.MatrixOutputs, name)
@@ -391,6 +467,11 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 		}
 		// Die Datenspur (ANC, Zeitcode, Untertitel) geht nur mit, wenn die Leitung eine Datenquelle hat.
 		members := []workflows.InterfaceMember{{Role: lr.OutVideo, Port: w.outVideoPort}, {Role: lr.OutAudio, Port: w.outAudioPort}}
+		// Bild aus einer weiteren Quelle: deren Normalizer vertritt die Leitung im Bild.
+		if sr, ok := lr.Sources[patch.VideoSource]; ok {
+			lr.OutVideo = sr.Normalizer
+			members[0] = workflows.InterfaceMember{Role: sr.Normalizer, Port: Ports{}.resolved().VideoOut}
+		}
 		if HasDataSource(l) && w.outData != "" {
 			lr.OutData = w.outData
 			members = append(members, workflows.InterfaceMember{Role: w.outData, Port: w.outDataPort})

@@ -57,6 +57,8 @@ type MatrixPort struct {
 	Channels []MatrixChan `json:"channels"`
 	// DelayMs: nur Ausgänge, samplegenaue Verzögerung (Kap. 113.1).
 	DelayMs float64 `json:"delayMs,omitempty"`
+	// OffsetMs: gewünschter Ton-zu-Bild-Versatz (auch negativ, Kap. 113.3); wird vor dem Start in delayMs umgerechnet.
+	OffsetMs float64 `json:"offsetMs,omitempty"`
 }
 
 type MatrixRoute struct {
@@ -156,6 +158,9 @@ func ValidateMatrix(label string, c MatrixConfig) error {
 		}
 	}
 	for _, p := range c.Outputs {
+		if math.IsNaN(p.OffsetMs) || math.Abs(p.OffsetMs) > MatrixMaxDelayMs {
+			return bad("%s: Ausgang „%s“: offsetMs außerhalb ±%v", label, p.Name, MatrixMaxDelayMs)
+		}
 		if math.IsNaN(p.DelayMs) || p.DelayMs < 0 || p.DelayMs > MatrixMaxDelayMs {
 			return bad("%s: Ausgang „%s“: delayMs außerhalb 0…%v", label, p.Name, MatrixMaxDelayMs)
 		}

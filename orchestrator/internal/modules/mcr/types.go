@@ -206,6 +206,18 @@ func validateLine(l *Line) error {
 			return bad("Leitung „%s“: Tonteiler (audioSplit) und Ton-Matrix (audioMatrix) schließen sich aus", l.Name)
 		}
 	}
+	if err := ValidatePatch(*l); err != nil {
+		return err
+	}
+	if p, _ := patchOf(*l); len(p.Sources) > 0 {
+		for _, s := range p.Sources {
+			if len(s.Transport) > 0 {
+				if err := checkNoSecrets("Leitung „"+l.Name+"“ Quelle „"+s.Name+"“", s.Transport); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if len(l.Avsync) > 0 {
 		var a struct {
 			Mode string `json:"mode"`

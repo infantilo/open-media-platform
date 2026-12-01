@@ -7294,3 +7294,8 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   nichts taugt), Oberfläche (Leitung, Schnittstellen-Dialog, Wand). **Offen/Grenzen:** nicht live mit zwei Mischern geprüft;
   keine automatische Herkunfts-Ermittlung (Kanal wird am Angebot erklärt, nicht aus Verbindungen abgeleitet — wer umsteckt,
   muss die Angabe nachführen); keine Vorschau-Stufe, keine Blende; Nur-Ton-Sendung meldet ggf. kein Tally.
+- **113.2/113.3 erledigt (2026-12-01):** `mcr/patch.go` + Materialisierung: weitere Quellen mit eigenem Eingang/Normalizer,
+  Verbindung zur Matrix, vorhandene Nodes werden mitverbunden, Bildquelle wählbar; Versatzrechnung (`offsetMs`/
+  `baseOffsetMs` → Bildverzögerung + `delayMs`). Reine und Materialisierungs-Tests, **nicht live**. **Grenzen:** Quellen-
+  oder Patch-Änderung geht über den Umbau des Workflows (nicht stufenlos); kein automatischer Reserve-Umschalter je Quelle
+  oder Spur; Versatz-Messung je Quelle nicht automatisch übernommen; negativer Versatz nur mit dem Bild der Hauptquelle.

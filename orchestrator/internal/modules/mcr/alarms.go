@@ -327,7 +327,11 @@ func (rt *Runtime) LocateAlarm(ctx context.Context, s *Service, nodeID string) (
 		}
 		for _, l := range e.Lines {
 			lr := roles[l.ID]
-			if role == lr.Normalizer || role == lr.Input || role == lr.OutVideo || role == lr.OutAudio {
+			isSource := false
+			for _, sr := range lr.Sources {
+				isSource = isSource || role == sr.Normalizer || role == sr.Input
+			}
+			if role == lr.Normalizer || role == lr.Input || role == lr.OutVideo || role == lr.OutAudio || isSource {
 				return e, l, true
 			}
 		}

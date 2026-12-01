@@ -9,6 +9,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -352,9 +353,25 @@ func (rt *Runtime) reconcileSources(ctx context.Context, e Event, wf workflows.W
 		return nil
 	}
 	var firstErr error
+	// Weitere Quellen (Kap. 113.2) werden wie die Hauptquelle verbunden, an ihren eigenen Normalizer.
+	lines := e.Lines
+	extra := map[string]LineRoles{}
 	for _, l := range e.Lines {
+		p, _ := patchOf(l)
+		for _, src := range p.Sources {
+			if sr, ok := roles[l.ID].Sources[src.ID]; ok && len(src.Transport) > 0 {
+				v := sourceLine(l, src)
+				extra[v.ID] = LineRoles{Normalizer: sr.Normalizer}
+				lines = append(slices.Clip(lines), v)
+			}
+		}
+	}
+	for _, l := range lines {
 		ex := ExistingSourceOf(l)
 		lr, ok := roles[l.ID]
+		if !ok {
+			lr, ok = extra[l.ID]
+		}
 		if ex == nil || !ok {
 			continue
 		}
