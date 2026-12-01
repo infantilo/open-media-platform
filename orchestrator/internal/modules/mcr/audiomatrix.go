@@ -26,6 +26,7 @@ const (
 	MatrixMaxSources  = 16
 	MatrixGainMin     = -120.0
 	MatrixGainMax     = 24.0
+	MatrixMaxDelayMs  = 5000.0
 	NodeAudioMatrix   = "omp-audio-matrix"
 )
 
@@ -54,6 +55,8 @@ type MatrixPort struct {
 	ID       string       `json:"id"`
 	Name     string       `json:"name"`
 	Channels []MatrixChan `json:"channels"`
+	// DelayMs: nur Ausgänge, samplegenaue Verzögerung (Kap. 113.1).
+	DelayMs float64 `json:"delayMs,omitempty"`
 }
 
 type MatrixRoute struct {
@@ -146,6 +149,16 @@ func ValidateMatrix(label string, c MatrixConfig) error {
 	}
 	if err := validateMatrixPorts(label, "Ausgang", c.Outputs, MatrixMaxOutputs); err != nil {
 		return err
+	}
+	for _, p := range c.Inputs {
+		if p.DelayMs != 0 {
+			return bad("%s: Verzögerung gibt es nur an Ausgängen", label)
+		}
+	}
+	for _, p := range c.Outputs {
+		if math.IsNaN(p.DelayMs) || p.DelayMs < 0 || p.DelayMs > MatrixMaxDelayMs {
+			return bad("%s: Ausgang „%s“: delayMs außerhalb 0…%v", label, p.Name, MatrixMaxDelayMs)
+		}
 	}
 	in, out := map[string]int{}, map[string]int{}
 	for _, p := range c.Inputs {

@@ -144,3 +144,22 @@ func TestMaterializeWithAudioMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestMatrixDelayOnlyOnOutputs(t *testing.T) {
+	c := MatrixConfig{Inputs: []MatrixPort{{ID: "i", Name: "I", Channels: []MatrixChan{{Label: "1"}}}}, Outputs: []MatrixPort{{ID: "o", Name: "O", Channels: []MatrixChan{{Label: "1"}}, DelayMs: 40}}}
+	if err := ValidateMatrix("x", c); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(c)
+	if !strings.Contains(string(b), `"delayMs":40`) {
+		t.Fatalf("delayMs muss an den Node gehen: %s", b)
+	}
+	c.Outputs[0].DelayMs = 6000
+	if ValidateMatrix("x", c) == nil {
+		t.Fatal("zu groß")
+	}
+	c.Outputs[0].DelayMs, c.Inputs[0].DelayMs = 0, 1
+	if ValidateMatrix("x", c) == nil {
+		t.Fatal("Eingang")
+	}
+}

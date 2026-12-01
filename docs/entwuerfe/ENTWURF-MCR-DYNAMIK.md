@@ -126,6 +126,7 @@ Bestehende Leitungen (`transport`, `intercom.return`) bleiben gültig und werden
 | 113.5 | Rückweg-Regel als reine Funktion (Angebote, Tally, Zeit → Wahl) | Tests aller Zeilen aus §3.2 |
 | 113.6 | Angebote an Workflows, Herkunfts-Ermittlung, N-1 automatisch | zwei Mischer-Workflows, Übergabe live, Eigenton nie im Rückweg |
 | 113.7 | Rückbild, Sprech-Vorrang, Bedienung/Protokoll | Live |
+| 113.8 | Alarm mit Ursache und Handlungsanweisung im Multiviewer und in der Oberfläche (§7) | Tests der Analyse; Klicktest |
 
 ## 6. Grenzen und offene Fragen
 
@@ -134,3 +135,14 @@ Bestehende Leitungen (`transport`, `intercom.return`) bleiben gültig und werden
 - Herkunfts-Ermittlung über Zwischenstufen (Teiler, Verzögerung, Brücken) braucht, dass jede Stufe ihre Eingänge nennt.
 - Fragen: Wer darf den Rückweg selbst wählen? Vorgabe bei zwei gleichzeitigen Sendern? Soll ein fremder Workflow sein
   Angebot freigeben müssen (Zugriffsregeln)? Braucht die Gegenstelle eine hörbare Ankündigung beim Wechsel?
+
+## 7. Alarm erklärt sich selbst (Nutzerauftrag 2026-12-01)
+
+Erscheint im Multiviewer ein Event-Alarm, steht dort sofort: **Was** ist passiert (Leitung, seit wann), **warum**
+(wahrscheinlichste Ursache mit dem Beleg dafür) und **was tun** (wenige konkrete Schritte).
+
+- Die Analyse ist eine reine Funktion über die gerade offenen Alarme des Events und den Zustand der Kette. Sie
+  folgt dem Signalweg: Eingang → Normalizer → Stufen → Überwachung. Ein Fehler weiter vorn **erklärt** die Folgefehler
+  (Eingang weg erklärt Schwarz, Stille, Formatalarm) — angezeigt wird die Ursache, die Folgen darunter als „deshalb auch“.
+- Ehrlichkeit: „belegt“ nur, wenn ein Messwert die Ursache zeigt (z. B. Paketverlust der Leitung); sonst „wahrscheinlich“
+  bzw. „unklar“ mit den Prüfschritten. Texte und Schritte sind Daten und je Haus änderbar.

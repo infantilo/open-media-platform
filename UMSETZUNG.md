@@ -7280,3 +7280,8 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 
 `docs/entwuerfe/ENTWURF-MCR-DYNAMIK.md`: mehrere Quellen je Leitung, Kreuzschiene, Versatz je Spur; Rückweg als Regel
 (Angebote der Workflows, Wahl nach Tally, automatisches Mix-minus). Schritte 113.1–113.7 dort.
+
+- **113.1 erledigt (2026-12-01):** Ausgänge der Audio-Matrix haben `delayMs` (0…5000, samplegenau, Änderung über einen
+  10-ms-Block überblendet; ohne Verzögerung weiter bitgleiche Kopie). Prüfung in Node und MCR. Tests der Verzögerungsleitung;
+  **nicht** live mit MXL gemessen. Nicht-PCM-Spuren: Änderungen im Betrieb stören sie (Überblendung).
+- **113.8** (Nutzerauftrag 2026-12-01): Alarm mit Ursache, Begründung und Handlung im Multiviewer (Entwurf §7).

@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use crate::matrix::{ChanPlan, Config, Plan, compile, mix_into, validate};
+use crate::matrix::{ChanPlan, Config, DelayLine, Plan, compile, delay_samples, mix_into, validate};
 use crate::mxl::MxlContext;
 use crate::rawcopy::{check_split_source, copy_fragments};
 
@@ -167,6 +167,8 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
     let mut plan = Plan::default();
     let mut writers: Vec<Writer> = Vec::new();
     let mut readers: HashMap<String, Reader> = HashMap::new();
+    // Verzögerungsleitungen je (Ausgangs-Port, Kanal); nur für verzögerte Ausgänge angelegt.
+    let mut delays: HashMap<(String, usize), DelayLine> = HashMap::new();
     let batch = AUDIO_BATCH as u64;
     let now_index = |c: &MxlContext| c.ns_to_index(c.now_ns(), rate, 1).unwrap_or(0);
     let mut index = now_index(&in_ctx).saturating_sub(batch * 3);
@@ -183,6 +185,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
                         readers.retain(|id, _| new.inputs.iter().any(|p| &p.id == id));
                         shared.inputs.lock().expect("lock poisoned").retain(|id, _| readers.contains_key(id));
                         config = *new;
+                        delays.retain(|(id, k), _| config.outputs.iter().any(|p| &p.id == id && *k < p.channels.len()));
                         *shared.outputs.lock().expect("lock poisoned") = writers.iter().map(|w| w.info.clone()).collect();
                     }
                     let _ = reply.send(result.map(|_| writers.iter().map(|w| w.info.clone()).collect()));
@@ -245,24 +248,39 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
         let mut over = false;
         for (w, op) in writers.iter().zip(plan.outputs.iter()) {
             let Ok(mut access) = w.writer.open_samples(index, AUDIO_BATCH) else { continue };
+            let wanted = config.outputs.iter().find(|p| p.id == op.id).map_or(0, |p| delay_samples(p.delay_ms, rate));
             for (k, ch) in op.channels.iter().enumerate() {
                 let Ok(dst) = access.channel_data_mut(k) else { continue };
-                match ch {
-                    ChanPlan::Silence => zero(dst),
-                    ChanPlan::Copy { input, ch } => match datas.get(*input).and_then(|d| d.as_ref()).filter(|d| *ch < d.num_of_channels()).and_then(|d| d.channel_data(*ch).ok()) {
-                        Some(src) => copy_fragments(src, dst),
-                        None => zero(dst),
-                    },
+                let source = |i: &usize, c: &usize| datas.get(*i).and_then(|d| d.as_ref()).filter(|d| *c < d.num_of_channels()).and_then(|d| d.channel_data(*c).ok());
+                let key = (op.id.clone(), k);
+                let delayed = wanted > 0 || delays.get(&key).is_some_and(DelayLine::active);
+                let samples: Vec<f32> = match ch {
+                    // Ohne Verzögerung bleibt die bitgleiche Kopie direkt von Ring zu Ring.
+                    ChanPlan::Copy { input, ch } if !delayed => {
+                        match source(input, ch) {
+                            Some(src) => copy_fragments(src, dst),
+                            None => zero(dst),
+                        }
+                        continue;
+                    }
+                    ChanPlan::Silence if !delayed => {
+                        zero(dst);
+                        continue;
+                    }
+                    ChanPlan::Silence => vec![0.0; AUDIO_BATCH],
+                    ChanPlan::Copy { input, ch } => source(input, ch).map(read_f32).unwrap_or_else(|| vec![0.0; AUDIO_BATCH]),
                     ChanPlan::Mix(terms) => {
-                        let bufs: Vec<Option<Vec<f32>>> = terms
-                            .iter()
-                            .map(|(i, c, _)| datas.get(*i).and_then(|d| d.as_ref()).filter(|d| *c < d.num_of_channels()).and_then(|d| d.channel_data(*c).ok()).map(read_f32))
-                            .collect();
+                        let bufs: Vec<Option<Vec<f32>>> = terms.iter().map(|(i, c, _)| source(i, c).map(read_f32)).collect();
                         let sources: Vec<(Option<&[f32]>, f32)> = bufs.iter().zip(terms.iter()).map(|(b, t)| (b.as_deref(), t.2)).collect();
                         let mut out = vec![0.0f32; AUDIO_BATCH];
                         over |= mix_into(&mut out, &sources) > 1.0;
-                        write_f32(&out, dst);
+                        out
                     }
+                };
+                if delayed {
+                    write_f32(&delays.entry(key).or_default().process(&samples, wanted), dst);
+                } else {
+                    write_f32(&samples, dst);
                 }
             }
             wrote |= access.commit().is_ok();
@@ -323,7 +341,7 @@ mod tests {
     use crate::matrix::{Channel, Port, Route};
 
     fn port(id: &str, name: &str, n: usize) -> Port {
-        Port { id: id.into(), name: name.into(), channels: (1..=n).map(|i| Channel { label: i.to_string(), symbol: None }).collect() }
+        Port { id: id.into(), name: name.into(), delay_ms: None, channels: (1..=n).map(|i| Channel { label: i.to_string(), symbol: None }).collect() }
     }
     fn route(out: &str, ch: usize, input: &str, in_ch: usize, g: Option<f32>) -> Route {
         Route { out: out.into(), ch, input: input.into(), in_ch, gain_db: g }
