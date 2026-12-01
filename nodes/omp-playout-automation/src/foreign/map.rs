@@ -19,6 +19,8 @@ pub struct MapConfig {
     pub live_map: BTreeMap<String, Value>,
     /// Fremder Kind-Typ → Vorlage eines Child Events (JSON, `children.rs`); `delayMs`/`durationMs` werden gesetzt.
     pub child_map: BTreeMap<String, Value>,
+    /// Medienkennungen von Kindern, die „nichts zeigen“ bedeuten (Anfang der Kennung, z. B. `transparent`).
+    pub off_media: Vec<String>,
     /// Bereits gelaufene Events (Fremdzustand `Done`) auslassen.
     pub skip_done: bool,
     /// Event bekommt das Freigabe-Flag (Kap. 74.3).
@@ -27,7 +29,7 @@ pub struct MapConfig {
 
 impl Default for MapConfig {
     fn default() -> Self {
-        Self { media_template: "{name}".into(), live_map: BTreeMap::new(), child_map: BTreeMap::new(), skip_done: true, require_release: false }
+        Self { media_template: "{name}".into(), live_map: BTreeMap::new(), child_map: BTreeMap::new(), off_media: Vec::new(), skip_done: true, require_release: false }
     }
 }
 
@@ -42,6 +44,9 @@ impl MapConfig {
             if let Some(o) = v.get(key).and_then(Value::as_object) {
                 *dst = o.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             }
+        }
+        if let Some(a) = v.get("offMedia").and_then(Value::as_array) {
+            c.off_media = a.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string).collect();
         }
         if let Some(b) = v.get("skipDone").and_then(Value::as_bool) {
             c.skip_done = b;
@@ -154,6 +159,25 @@ fn child_timing(c: &ForeignEvent, parent: &ForeignEvent, o: &mut Map<String, Val
         o.entry("durationMs").or_insert(json!(0));
     }
     exact
+}
+
+/// Ersetzt in allen Texten der Vorlage `{media}` (Medienkennung), `{preset}` (Audio-Preset, sonst Medienkennung),
+/// `{title}` (Titel des Events) und `{cg.<Feld>}` durch die Angaben des Fremd-Kinds.
+fn fill_placeholders(v: &mut Value, c: &ForeignEvent, title: &str) {
+    match v {
+        Value::String(s) if s.contains('{') => {
+            let media = c.media_name.clone().unwrap_or_default();
+            let preset = c.meta.get("audioMixer.preset").cloned().unwrap_or_else(|| media.clone());
+            let mut out = s.replace("{media}", &media).replace("{preset}", &preset).replace("{title}", title);
+            for (k, val) in c.meta.iter().filter(|(k, _)| k.starts_with("cg.")) {
+                out = out.replace(&format!("{{{k}}}"), val);
+            }
+            *s = out;
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| fill_placeholders(x, c, title)),
+        Value::Object(o) => o.values_mut().for_each(|x| fill_placeholders(x, c, title)),
+        _ => {}
+    }
 }
 
 /// Laufende Nummer unter Kindern gleicher Art (Typ, Vorlage, Versatz).
@@ -305,11 +329,17 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
                 out.dropped.push(format!("{} „{label}“: Kind „{t}“ deaktiviert", c.uid));
                 continue;
             }
+            // Bewusst nichts: „Logo aus“-Kennung oder Kind-Art in der Zuordnung auf `null` gesetzt.
+            if c.media_name.as_ref().is_some_and(|m| cfg.off_media.iter().any(|o| m.starts_with(o.as_str()))) || cfg.child_map.get(t).is_some_and(Value::is_null) {
+                continue;
+            }
             let Some(tpl) = cfg.child_map.get(t) else {
                 out.dropped.push(format!("{} „{label}“: Kind „{t}“ ohne Eintrag in childMap", c.uid));
                 continue;
             };
             let mut k = tpl.clone();
+            fill_placeholders(&mut k, c, &label);
+            let uses_preset = tpl.to_string().contains("{preset}") || tpl.to_string().contains("{media}");
             if let Some(o) = k.as_object_mut() {
                 if !child_timing(c, e, o) {
                     out.approximated.push(format!("{} „{label}“: Zeitbezug von Kind „{t}“ nur angenähert", c.uid));
@@ -320,14 +350,16 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
                         o.entry("data").or_insert_with(|| json!({})).as_object_mut().map(|d| d.insert(f.to_string(), json!(v)));
                     }
                 }
-                if let Some(m) = &c.media_name {
+                if let Some(m) = &c.media_name
+                    && matches!(o.get("type").and_then(Value::as_str), None | Some("GRAPHIC" | "LOGO" | "CHANNEL_BRANDING" | "GRAPHICS"))
+                {
                     o.entry("templateId").or_insert(json!(m));
                 }
             }
             if let Some(l) = c.meta.get("cg.layer").filter(|l| *l != "Auto") {
                 out.approximated.push(format!("{} „{label}“: Grafik-Ebene nicht abgebildet („{l}“)", c.uid));
             }
-            if let Some(p) = c.meta.get("audioMixer.preset") {
+            if let Some(p) = c.meta.get("audioMixer.preset").filter(|_| !uses_preset) {
                 out.approximated.push(format!("{} „{label}“: Audio-Preset nicht abgebildet („{p}“)", c.uid));
             }
             for (f, v) in &c.features {
@@ -480,6 +512,25 @@ mod tests {
         l.events[2].state = "Done".into();
         let p = plan(&l, &MapConfig::default());
         assert!(!p.items[0].patch.get("note").and_then(Value::as_str).unwrap_or("").contains("Validierungsproblem"));
+    }
+
+    #[test]
+    fn logo_aus_platzhalter_und_ziel_je_art() {
+        let cfg = MapConfig::from_json(&json!({
+            "offMedia": ["transparent"],
+            "childMap": {"LogoHD": {"type": "LOGO"}, "VIZ": {"type": "AUDIO", "target": "Tonmischer", "method": "scene.recall", "params": {"sceneId": "{preset}", "info": "{title}/{cg.Titel}"}}},
+        }));
+        let p = plan(&list(), &cfg);
+        let kids = p.items[0].patch["children"].as_array().unwrap();
+        // Das transparente Logo fällt bewusst weg (keine Meldung), der Audio-Befehl bekommt die Werte.
+        assert_eq!(kids.len(), 1);
+        assert_eq!(kids[0]["params"], json!({"sceneId": "02700221", "info": "Beispielsendung/Ein Titel"}));
+        assert!(kids[0].get("templateId").is_none());
+        serde_json::from_value::<crate::children::ChildEvent>(kids[0].clone()).unwrap().validate().unwrap();
+        assert!(p.dropped.is_empty());
+        // `null` = diese Art absichtlich ignorieren.
+        let p = plan(&list(), &MapConfig::from_json(&json!({"childMap": {"LogoHD": null, "VIZ": null}})));
+        assert!(p.dropped.is_empty() && !p.items[0].patch.contains_key("children"));
     }
 
     #[test]

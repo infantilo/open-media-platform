@@ -459,6 +459,7 @@ impl ParamStore for OgrafStore {
                         }
                     }
                 }
+                templates::coerce_to_schema(&info.schema, &mut data);
                 let layer_id = args
                     .get("layerId")
                     .and_then(Value::as_str)

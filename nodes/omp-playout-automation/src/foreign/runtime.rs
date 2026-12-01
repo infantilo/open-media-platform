@@ -33,6 +33,7 @@ fn default_config() -> Value {
         "mediaTemplate": "{name}",
         "liveMap": {},
         "childMap": {},
+        "offMedia": ["transparent"],
         "skipDone": true,
         "requireRelease": false,
     })

@@ -150,6 +150,29 @@ pub fn schema_defaults(schema: &Value) -> Value {
     Value::Object(out)
 }
 
+/// Passt Textwerte an den im Vorlagenschema erklärten Typ an: Fremdsysteme liefern Felder oft nur als Text
+/// (`"1"`, `"0"`, `"3"`). Was nicht eindeutig ist, bleibt unverändert.
+pub fn coerce_to_schema(schema: &Value, data: &mut Value) {
+    let Some(map) = data.as_object_mut() else { return };
+    for (key, value) in map.iter_mut() {
+        let Some(prop) = schema.get("properties").and_then(|p| p.get(key)) else { continue };
+        let Some(text) = value.as_str().map(str::trim) else { continue };
+        let new = match prop.get("type").and_then(Value::as_str) {
+            Some("boolean") => match text.to_ascii_lowercase().as_str() {
+                "1" | "true" => Some(Value::Bool(true)),
+                "0" | "false" | "" => Some(Value::Bool(false)),
+                _ => None,
+            },
+            Some("integer") => text.parse::<i64>().ok().map(Value::from),
+            Some("number") => text.parse::<f64>().ok().and_then(serde_json::Number::from_f64).map(Value::Number),
+            _ => None,
+        };
+        if let Some(new) = new {
+            *value = new;
+        }
+    }
+}
+
 /// Traversal-Schutz identisch zum bereits etablierten Muster in
 /// `omp-player::resolve_media_path` (`docs/decisions.md`/`UMSETZUNG.md`
 /// K2-Teil-1) — `canonicalize()` + `starts_with()`-Prüfung gegen die
@@ -369,5 +392,16 @@ mod upgrade_tests {
         ensure_builtin_pip_wall(&dir);
         assert!(std::fs::read_to_string(&p).unwrap().contains("meins"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod coerce_tests {
+    #[test]
+    fn text_values_follow_the_schema_type() {
+        let schema = serde_json::json!({"properties": {"a": {"type": "boolean"}, "b": {"type": "integer"}, "c": {"type": "string"}, "d": {"type": "number"}, "e": {"type": "boolean"}}});
+        let mut data = serde_json::json!({"a": "1", "b": "42", "c": "0", "d": "1.5", "e": "vielleicht", "f": "1"});
+        super::coerce_to_schema(&schema, &mut data);
+        assert_eq!(data, serde_json::json!({"a": true, "b": 42, "c": "0", "d": 1.5, "e": "vielleicht", "f": "1"}));
     }
 }

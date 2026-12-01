@@ -7231,7 +7231,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 | 112.2 ✅ | Abgleich als reine Funktion mit Schutzregeln (§3) | Tests mit künstlich veränderten Listen: einfügen, löschen, verschieben, kürzen, laufendes Event geändert/verschwunden, Hold, Haupt↔Reserve |
 | 112.3 ✅ (ohne Live-Lauf) | Modus `sync`: Operationen anwenden, eigene Uhr, Hold folgen, Abweichungsalarm, dauerhafte Zuordnung, Einstieg mitten im Event | Live am Testchannel mit zeitlich eingespielten Dateien: laufendes Event ohne Neuladen; Hold-Verspätung gemessen |
 | 112.4 ✅ (ohne Live-Lauf) | Asset-Bezug, automatisches Bereitstellen, SOM + Segmente aus der Eingangskontrolle, Pullliste (UI/API/CSV) | fehlender Inhalt landet am Player; Segment 2 beginnt bildgenau an seiner Marke |
-| 112.5 | Grafik/Logo-Zuordnung je Ausgang, Typisierung der Felder, Voiceover/Audio-Preset | Live mit OGraf-Vorlagen gleicher ID |
+| 112.5 ✅ (ohne Live-Lauf) | Grafik/Logo-Zuordnung je Ausgang, Typisierung der Felder, Voiceover/Audio-Preset | Live mit OGraf-Vorlagen gleicher ID |
 | 112.6 | Regional-Trigger → zweiter Channel | zwei Channels, Start/Stopp zeitgenau |
 | 112.7 | Treiber für externen Untertitel-Generator (**blockiert:** Protokoll-Handbuch) | gegen Nachbildung bzw. echtes Gerät |
 | 112.8 | VPS, AFD/4:3→16:9, Loudness, Audio-Shuffle | je Merkmal Test mit passendem Material |
@@ -7261,3 +7261,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   `somMs`/`eomMs` an den Player, Pullliste (Parameter `pullList`, Methode `pull.refresh`, Panel mit CSV). Tests Go
   (inkl. DB-Tests auf Wegwerf-Postgres) und Rust. **Offen:** Live-Lauf; Untertitel nicht in der Pullliste (112.7);
   Segmentart „User“ wird nicht aufgelöst; Nummerierung „Segment n = n-tes freigegebenes Segment“ ist eine Annahme.
+- **112.5 umgesetzt (2026-12-01):** `childMap` mit eigenem Ziel je Art, `null`, `offMedia`, Platzhaltern; Grafik-Kinder
+  zeigen/blenden **ihre** Ebene (vorher blendete jeder Stopp alle Ebenen aus — Logo verschwand mit der Bauchbinde); ein
+  verspäteter Stopp nimmt eine vom nächsten Event genutzte Ebene nicht weg; `omp-ograf` wandelt Textwerte nach
+  Vorlagenschema. **Offen:** Live-Prüfung mit echten Vorlagen gleicher ID; Voiceover-Beispiel aus der Quelle fehlt.

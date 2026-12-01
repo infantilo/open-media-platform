@@ -3810,9 +3810,7 @@ fn ad_break_children(state: &AutomationState, item_id: &str) -> Vec<ChildEvent> 
 /// aufgelösten Grafik-Node, Webhooks sind immer „auflösbar“ — das Netz zeigt
 /// sich erst beim Senden.)
 fn child_target_ok(state: &AutomationState, child: &ChildEvent) -> bool {
-    if child.kind.is_graphics() {
-        state.graphics_node_id.is_some()
-    } else if child.kind == ChildType::Subtitle {
+    if child.kind.is_graphics() || child.kind == ChildType::Subtitle {
         if child.target.trim().is_empty() {
             state.graphics_node_id.is_some()
         } else {
@@ -4019,6 +4017,33 @@ fn ensure_mixer_keyer(store: &AutomationStore) {
     }
 }
 
+/// Ebene eines Grafik-Kinds: `params.layerId`, sonst die Vorlagen-ID (eine Ebene je Vorlage).
+fn graphics_layer(child: &ChildEvent) -> String {
+    child.params.get("layerId").and_then(Value::as_str).filter(|l| !l.is_empty()).unwrap_or(&child.template_id).to_string()
+}
+
+/// Nutzt inzwischen ein Kind eines **anderen** Events dieselbe Ebene am selben Grafik-Node? Dann darf der verspätete
+/// Stopp sie nicht wegnehmen (z. B. dasselbe Logo über zwei Events hinweg).
+fn layer_taken_over(state: &AutomationState, item_id: &str, child: &ChildEvent, now: Instant) -> bool {
+    if !child.kind.is_graphics() {
+        return false;
+    }
+    let layer = graphics_layer(child);
+    state.child_runtime.iter().any(|r| {
+        r.item_id != item_id
+            && r.child.kind.is_graphics()
+            && r.child.target == child.target
+            && graphics_layer(&r.child) == layer
+            && match r.state {
+                ChildState::Fired | ChildState::Active => true,
+                ChildState::Scheduled | ChildState::Armed => state.child_schedule.iter().any(|e| {
+                    e.item_id == r.item_id && e.child_id == r.child.id && e.action != ChildAction::Stop && e.fire_at <= now + Duration::from_millis(200)
+                }),
+                _ => false,
+            }
+    })
+}
+
 /// Führt Start oder Stopp eines Kindes aus (blockierend, `spawn_blocking`).
 /// Knoten-agnostisch: Grafik → `show`/`hide` am Grafik-Node, sonst der in
 /// `target`/`method` genannte Node-Befehl über denselben Proxy wie überall.
@@ -4032,7 +4057,13 @@ fn execute_child(
 ) -> Result<(), String> {
     let obj = |v: &Value| if v.is_null() { serde_json::json!({}) } else { v.clone() };
     if child.kind.is_graphics() {
-        let node_id = graphics_node_id.ok_or("kein Ziel-omp-ograf aufgelöst (targetGraphicsLabel)")?;
+        // `target` = anderer Grafik-Node (z. B. je Ausgang ein eigener), sonst der eingestellte.
+        let node_id = if child.target.trim().is_empty() {
+            graphics_node_id.ok_or("kein Ziel-omp-ograf aufgelöst (targetGraphicsLabel)")?
+        } else {
+            remote::resolve_node_id_by_label(&store.registry, &child.target).ok_or_else(|| format!("Grafik-Node „{}\u{201c} nicht gefunden", child.target))?
+        };
+        let layer = graphics_layer(child);
         let graphics = store.proxy_client(node_id);
         // Mit `atUtcMs` führt der Grafik-Node den Befehl auf die Millisekunde genau zur Sollzeit aus.
         let timed = |mut args: Value| {
@@ -4042,11 +4073,14 @@ fn execute_child(
             args
         };
         return if stop {
-            graphics.invoke("hide", timed(serde_json::json!({}))).map_err(|e| e.to_string())
+            // Nur die eigene Ebene: andere Grafiken (Logo neben Bauchbinde) bleiben stehen.
+            graphics.invoke("hide", timed(serde_json::json!({"layerId": layer}))).map_err(|e| e.to_string())
         } else {
-            ensure_mixer_keyer(store);
+            if child.target.trim().is_empty() {
+                ensure_mixer_keyer(store);
+            }
             graphics
-                .invoke("show", timed(serde_json::json!({"templateId": child.template_id, "data": child.data})))
+                .invoke("show", timed(serde_json::json!({"templateId": child.template_id, "layerId": layer, "data": child.data})))
                 .map_err(|e| e.to_string())
         };
     }
@@ -6474,6 +6508,20 @@ async fn child_loop(store: Arc<AutomationStore>, events: mpsc::UnboundedSender<E
                 }
             }
             due_events.sort_by_key(|ev| ev.fire_at);
+            let taken: Vec<(String, String)> = due_events
+                .iter()
+                .filter(|ev| ev.action == ChildAction::Stop)
+                .filter(|ev| state.child_runtime.iter().any(|r| r.item_id == ev.item_id && r.child.id == ev.child_id && layer_taken_over(&state, &ev.item_id, &r.child, now)))
+                .map(|ev| (ev.item_id.clone(), ev.child_id.clone()))
+                .collect();
+            for (i, c) in &taken {
+                due_events.retain(|ev| !(ev.item_id == *i && ev.child_id == *c && ev.action == ChildAction::Stop));
+                if let Some(rt) = state.child_runtime.iter_mut().find(|r| r.item_id == *i && r.child.id == *c)
+                    && rt.state.can_go(ChildState::Completed)
+                {
+                    rt.state = ChildState::Completed;
+                }
+            }
             let graphics_node = state.graphics_node_id.clone();
             let occurrence_secs = state.onair_utc_ms.div_euclid(1000);
             let state = &*state;

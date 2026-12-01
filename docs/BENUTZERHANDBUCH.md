@@ -1177,6 +1177,13 @@ Diese Funktionen gehören zum Node **Playout-Automation** (Panel-Abschnitt **Fre
 
 **Medien aus der Fremdliste.** Im Mitspielen sucht OMP zu jeder Medienkennung ein **Asset** (Dateiname ohne Endung, sonst Titel; Mehrdeutiges wird nicht geraten). Danach greifen Preflight und automatisches Bereitstellen am Player (Vorlauf: *Preflight-Fenster*). Start-Timecode (SOM) und **Sendesegmente** werden aus der Eingangskontrolle gelöst: Segment *n* der Liste = *n*-tes Segment der **freigegebenen** Revision. Fehlt es, wird das Event **nicht** als ganze Datei gespielt, sondern es greift die Ausfallrichtlinie.
 
+**Grafik, Logos, Audio zuordnen** (Plugin-Konfiguration `childMap`, je Fremd-Art):
+
+* `{"LogoHD": {"type": "LOGO"}, "<Grafikart>": {"type": "GRAPHIC"}}` — Vorlagen-ID = Medienkennung der Liste, Felder mit gleichen Namen; Textwerte (`"1"`) wandelt der Grafik-Node nach dem Vorlagenschema um.
+* `"target": "<Label>"` schickt eine Art an einen eigenen Grafik-Node (z. B. je Ausgang); `null` ignoriert sie bewusst (z. B. `"LogoSD": null`). Kennungen, die mit einem Eintrag aus `offMedia` (Standard `transparent`) beginnen, zeigen nichts.
+* Audio-Presets bzw. Voiceover: `{"type": "AUDIO", "target": "<Tonmischer>", "method": "…", "params": {"…": "{preset}"}}`; Platzhalter `{media}`, `{preset}`, `{title}`, `{cg.<Feld>}`.
+* Jede Grafik belegt eine **Ebene** (Vorlagen-ID, oder `params.layerId`); ihr Ende blendet nur diese Ebene aus, und dasselbe Logo bleibt beim Wechsel zum nächsten Event stehen.
+
 **Pullliste.** Abschnitt *Pullliste (fehlende Inhalte)*: je fehlendem Medium, Segment oder fehlender Grafikvorlage ein Eintrag mit erster Sendezeit und Anzahl; jede Minute neu, *Neu prüfen* sofort, *CSV speichern*. Per API: Parameter `pullList` des Nodes (`GET /api/v1/nodes/<id>/params/pullList` über den Orchestrator), Methode `pull.refresh`.
 
 **Sendefreigabe.** *Sendefreigabe verlangen* (Ziele; Node-Option `OMP_REQUIRE_RELEASE`) bzw. je Event *Sendefreigabe* (Event-Editor, Datei): Das Event geht nur auf Sendung, wenn die Datei im Eingang (5c) **QC grün** hat **oder manuell freigegeben** wurde; eine Ablehnung im Eingang gilt immer. Gesperrte Events zeigen 🔒 mit Begründung, werden nicht gecued/getaket, und es greift die Ausfallrichtlinie des Events (halten, überspringen, Ersatzdatei …). Ist der Eingang nicht erreichbar, gilt die Datei als **nicht freigegeben**. Eine Datei, die noch nicht angekommen ist, bleibt als nicht verfügbar markiert, bis sie im Medienverzeichnis liegt.
