@@ -80,6 +80,17 @@ const T = (() => {
       "fo.syncAsk": "OMP spielt dann die Fremdliste selbst: Events werden eingefügt, geändert und entfernt, die Player und der Bildmischer geschaltet. Bei stehender Sendung steigt OMP sofort in das laufende Event ein. Einschalten?",
       "fo.syncGo": "Mitspielen",
       "fo.syncState": "Letzter Abgleich: +{added} ~{updated} −{removed}",
+      "sec.pull": "Pullliste (fehlende Inhalte)",
+      "pl.refresh": "Neu prüfen",
+      "pl.csv": "CSV speichern",
+      "pl.ok": "Nichts fehlt ({events} Events geprüft)",
+      "pl.none": "Noch nicht geprüft",
+      "pl.time": "Erste Sendung",
+      "pl.kind": "Art",
+      "pl.name": "Kennung",
+      "pl.title": "Titel",
+      "pl.state": "Zustand",
+      "pl.count": "Anzahl",
       "fo.stale": "⚠ VERALTET — Fremdsystem liefert keine neuen Listen",
       "fo.fresh": "aktuell",
       "fo.onair": "Läuft laut Liste",
@@ -470,6 +481,17 @@ const T = (() => {
       "fo.syncAsk": "OMP then plays the foreign list itself: events are inserted, changed and removed, players and video mixer are switched. If nothing is on air, OMP joins the running event immediately. Enable?",
       "fo.syncGo": "Play along",
       "fo.syncState": "Last reconciliation: +{added} ~{updated} −{removed}",
+      "sec.pull": "Pull list (missing content)",
+      "pl.refresh": "Check again",
+      "pl.csv": "Save CSV",
+      "pl.ok": "Nothing missing ({events} events checked)",
+      "pl.none": "Not checked yet",
+      "pl.time": "First airing",
+      "pl.kind": "Kind",
+      "pl.name": "Id",
+      "pl.title": "Title",
+      "pl.state": "State",
+      "pl.count": "Count",
       "fo.stale": "⚠ STALE — the other system delivers no new lists",
       "fo.fresh": "current",
       "fo.onair": "On air per list",
@@ -2002,6 +2024,38 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       kids.push(h("div", { class: "ctrl", style: "margin-top:6px" }, pick, h("button", { onclick: () => pick.click() }, T("fo.import"))));
       foBody.replaceChildren(...kids);
     }
+    const plBody = h("div", { class: "body" });
+    const pullSec = h("details", { class: "sec" }, h("summary", {}, T("sec.pull")), plBody);
+    let plKey = "";
+    const csvCell = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@]/.test(s)) s = "'" + s; // keine Formeln in Tabellenprogrammen
+      return `"${s.replaceAll('"', '""')}"`;
+    };
+    function renderPull(doc) {
+      const key = JSON.stringify(doc ?? null);
+      if (key === plKey) return;
+      plKey = key;
+      const entries = doc?.entries || [];
+      const when = (ms) => (ms ? new Date(ms).toLocaleString() : "?");
+      const head = ["pl.time", "pl.kind", "pl.name", "pl.title", "pl.state", "pl.count"].map((k) => T(k));
+      const rows = entries.map((e) => [when(e.firstStartMs), e.kind, e.name, e.title, e.detail ? `${e.state} — ${e.detail}` : e.state, e.count]);
+      plBody.replaceChildren(
+        h("div", { class: "ctrl" },
+          h("button", { onclick: async () => { await act("pull.refresh", {}); poll(); } }, T("pl.refresh")),
+          entries.length ? h("button", { onclick: () => {
+            const csv = [head, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
+            const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+            const a = h("a", { href: url, download: "pullliste.csv" });
+            a.click();
+            URL.revokeObjectURL(url);
+          } }, T("pl.csv")) : null),
+        ...(doc?.error ? [h("div", { class: "hint", style: "color:#f66" }, doc.error)] : []),
+        !doc?.updatedMs ? h("div", { class: "hint" }, T("pl.none")) : !entries.length ? h("div", { class: "hint" }, T("pl.ok", { events: doc.events }))
+          : h("div", { style: "max-height:260px;overflow:auto" }, h("table", { style: "width:100%;font-size:12px;border-collapse:collapse" },
+            h("thead", {}, h("tr", {}, ...head.map((t) => h("th", { style: "text-align:left;padding:2px 6px" }, t)))),
+            h("tbody", {}, ...rows.map((r) => h("tr", {}, ...r.map((c) => h("td", { style: "padding:2px 6px;border-top:1px solid var(--bd)" }, String(c)))))))));
+    }
     async function openImport(text) {
       const err = await tryCall("foreign.import", { text, mode: "preview" });
       if (err) { showBanner(err); return; }
@@ -2145,7 +2199,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       ["live", T("tab.live"), [controlSec, playlistSec]],
       ["carts", T("tab.carts"), [cartsSec]],
       ["auto", T("tab.auto"), [triggerSec, adSec]],
-      ["config", T("tab.config"), [channelSec, targetsSec, audioSec, foreignSec]],
+      ["config", T("tab.config"), [channelSec, targetsSec, audioSec, foreignSec, pullSec]],
     ];
     for (const [, , secs] of TABS) for (const sec of secs) if (sec !== audioSec) sec.open = true; // Audio-Editor erst auf Wunsch laden
     let activeTab = "live";
@@ -3399,7 +3453,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       if (dragging) return;
       const names = ["items", "currentItemId", "cuedItemId", "mode", "connected", "playheadPositionMs", "currentDurationMs", "assets", "activeCartId", "activeCartRemaining",
         "availableNodes", "targetPlayerALabel", "targetPlayerBLabel", "targetMixerLabel", "targetGraphicsLabel", "targetAudioMixerLabel", "liveChannel", "mediaLibrary", "audioPlans", "audioGroups", "audioMappings",
-        "availableSources", "channelName", "instanceId", "persistence", "schedule", "childEvents", "triggerLog", "channelId", "preflightWindowMin", "defaultFiller", "idleSource", "requireRelease", "mixerAutoSetup", "foreignStatus", "adBreakEnabled", "adBreakTarget", "adBreakPreRollMs", "adBlocks", "operatorWait"];
+        "availableSources", "channelName", "instanceId", "persistence", "schedule", "childEvents", "triggerLog", "channelId", "preflightWindowMin", "defaultFiller", "idleSource", "requireRelease", "mixerAutoSetup", "foreignStatus", "pullList", "adBreakEnabled", "adBreakTarget", "adBreakPreRollMs", "adBlocks", "operatorWait"];
       const v = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await getParam(n)])));
       if (dragging) return;
       items = v.items || [];
@@ -3533,6 +3587,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       const rr = shadow.getElementById("requireRelease");
       if (rr && shadow.activeElement !== rr && v.requireRelease !== undefined) rr.checked = !!v.requireRelease;
       renderForeign(v.foreignStatus);
+      renderPull(v.pullList);
       if (v.idleSource !== undefined && shadow.activeElement !== idleKind && shadow.activeElement !== idleVal) {
         const [k, ...r] = String(v.idleSource || "").split(":");
         idleKind.value = ["live", "file", "image", "pattern"].includes(k) ? k : "";

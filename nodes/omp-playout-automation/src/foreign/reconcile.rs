@@ -41,6 +41,13 @@ pub struct Link {
     pub source: String,
     /// [`media_print`] des zuletzt übernommenen Stands.
     pub media: String,
+    /// Medienkennung der Fremdliste (Asset-Suche), Segment (ab 1, 0 = keines) und Start-Timecode.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub segment: u32,
+    #[serde(default, rename = "somTimecodeMs")]
+    pub som_timecode_ms: i64,
     /// Abdruck der lokalen Eigenschaften direkt nach dem Übernehmen; weicht er ab, hat der Bediener geändert.
     pub local: String,
 }
@@ -341,6 +348,8 @@ mod tests {
             end_ms: None,
             extra: Default::default(),
             done: false,
+            segment: 0,
+            som_timecode_ms: 0,
         }
     }
 
@@ -352,7 +361,7 @@ mod tests {
     fn local(p: &[PlanItem], on_air: usize) -> (Local, Memory) {
         let items = p
             .iter()
-            .map(|i| LocalItem { id: format!("i{}", key(i)), link: Some(Link { key: key(i), source: source_print(i), media: media_print(i), local: String::new() }), edited: false })
+            .map(|i| LocalItem { id: format!("i{}", key(i)), link: Some(Link { key: key(i), source: source_print(i), media: media_print(i), ..Default::default() }), edited: false })
             .collect();
         let mem = Memory { order: p.iter().map(key).collect(), applied: p.iter().map(key).collect() };
         (Local { items, current: Some(on_air), on_air: true, next_in_ms: Some(60_000), waits: false }, mem)

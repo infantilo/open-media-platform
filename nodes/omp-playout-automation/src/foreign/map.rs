@@ -72,6 +72,15 @@ pub struct PlanItem {
     pub extra: BTreeMap<String, String>,
     /// Laut Fremdliste gelaufen (nur ohne `skipDone` im Plan).
     pub done: bool,
+    /// Sendesegment (ab 1; 0 = ganze Datei ab `som_timecode_ms`).
+    pub segment: u32,
+    /// Start-Timecode laut Fremdliste in ms (0 = Dateianfang).
+    pub som_timecode_ms: i64,
+}
+
+/// Nummer eines Sendesegments (`Markup <Name> <n>`); andere Segmentarten nennen keine Marken in der Eingangskontrolle.
+fn segment_number(e: &ForeignEvent) -> u32 {
+    e.meta.get("segment").filter(|s| s.starts_with("Markup ")).and_then(|s| s.rsplit(' ').next()).and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
 #[derive(Debug, Default)]
@@ -338,6 +347,10 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             patch.insert("note".into(), json!(notes.join(" | ")));
         }
         for (f, v) in unmapped(e) {
+            // SOM und Sendesegmente werden über das Asset aufgelöst (Eingangskontrolle).
+            if e.kind == Kind::Clip && (f == "SOM" || (f == "Segment" && segment_number(e) > 0)) {
+                continue;
+            }
             out.approximated.push(not_mapped(&e.uid, &label, &f, &v));
         }
         out.items.push(PlanItem {
@@ -352,6 +365,8 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             end_ms: e.end_ms,
             extra,
             done: e.state == "Done",
+            segment: segment_number(e),
+            som_timecode_ms: e.som_ms.unwrap_or(0),
         });
     }
     out
@@ -449,7 +464,8 @@ mod tests {
         )
         .replace("<video jobType=\"Play\"/>", "<video jobType=\"Play\"/><segment type=\"Markup\"><markup name=\"TxSegments\" orderNo=\"1\"/></segment>");
         let p = plan(&Mpl3.parse(xml.as_bytes(), &ParseCtx::default()).unwrap(), &MapConfig::default());
-        for what in ["AFD", "REGIO START nicht abgebildet („START (Delay)“)", "Loudness", "Subtitle", "SOM", "Segment nicht abgebildet („Markup TxSegments 1“)"] {
+        assert_eq!((p.items[0].segment, p.items[0].som_timecode_ms), (1, 36_000_000));
+        for what in ["AFD", "REGIO START nicht abgebildet („START (Delay)“)", "Loudness", "Subtitle"] {
             assert!(p.approximated.iter().any(|a| a.contains(what)), "{what}: {:?}", p.approximated);
         }
         assert_eq!(p.items[0].extra.get("AFD").map(String::as_str), Some("16:9"));

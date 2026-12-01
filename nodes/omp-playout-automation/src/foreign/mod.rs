@@ -13,6 +13,7 @@
 
 pub mod apply;
 pub mod map;
+pub mod media;
 pub mod mpl3;
 pub mod reconcile;
 pub mod runtime;

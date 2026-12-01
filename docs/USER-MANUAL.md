@@ -1162,6 +1162,10 @@ These functions belong to the node **Playout automation** (panel section **Forei
 * When enabled for the first time while **nothing is on air**, OMP joins the running event in the middle (file from the matching position).
 * *Pull emergency* is not available in this mode.
 
+**Media from the foreign list.** In play-along mode OMP looks, for each media ID, for an **asset** (file name without extension, otherwise title; ambiguous matches are not guessed). Preflight and automatic provisioning to the player then apply (lead time: *preflight window*). Start timecode (SOM) and **transmission segments** are resolved from the intake review: segment *n* of the list = *n*-th segment of the **approved** revision. If it is missing, the event is **not** played as a whole file; the failure policy applies.
+
+**Pull list.** Section *Pull list (missing content)*: one entry per missing medium, segment or graphics template with first airing and count; refreshed every minute, *Check again* immediately, *Save CSV*. Via API: node parameter `pullList` (`GET /api/v1/nodes/<id>/params/pullList` through the orchestrator), method `pull.refresh`.
+
 **Broadcast release.** *Require broadcast release* (targets; node option `OMP_REQUIRE_RELEASE`) or per event *Broadcast release* (event editor, file): the event goes on air only if the file in the intake (5c) has **QC green** **or was released manually**; a rejection in the intake always applies. Blocked events show 🔒 with a reason, are not cued/taken, and the failure policy of the event applies (hold, skip, fallback file …). If the intake is not reachable, the file counts as **not released**. A file that has not arrived yet stays marked unavailable until it is in the media directory.
 
 **Secondary record and overwrite protection.** `record.start` of the recorder has the argument `overwrite` (default **off**): if the media ID already exists as a clip (in the recording directory or in the directory of the option *Clip directory*), the recording is rejected. With `overwrite=true` it is overwritten deliberately.

@@ -7230,7 +7230,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 | 112.1 ✅ | Fehler F1–F6 in `foreign/` beheben, jedes nicht abgebildete Merkmal im Bericht | Unit-Tests je Fehler; Echtdateien: 0 Änderungen, wo sich in der Datei nichts änderte |
 | 112.2 ✅ | Abgleich als reine Funktion mit Schutzregeln (§3) | Tests mit künstlich veränderten Listen: einfügen, löschen, verschieben, kürzen, laufendes Event geändert/verschwunden, Hold, Haupt↔Reserve |
 | 112.3 ✅ (ohne Live-Lauf) | Modus `sync`: Operationen anwenden, eigene Uhr, Hold folgen, Abweichungsalarm, dauerhafte Zuordnung, Einstieg mitten im Event | Live am Testchannel mit zeitlich eingespielten Dateien: laufendes Event ohne Neuladen; Hold-Verspätung gemessen |
-| 112.4 | Asset-Bezug, automatisches Bereitstellen, SOM + Segmente aus der Eingangskontrolle, Pullliste (UI/API/CSV) | fehlender Inhalt landet am Player; Segment 2 beginnt bildgenau an seiner Marke |
+| 112.4 ✅ (ohne Live-Lauf) | Asset-Bezug, automatisches Bereitstellen, SOM + Segmente aus der Eingangskontrolle, Pullliste (UI/API/CSV) | fehlender Inhalt landet am Player; Segment 2 beginnt bildgenau an seiner Marke |
 | 112.5 | Grafik/Logo-Zuordnung je Ausgang, Typisierung der Felder, Voiceover/Audio-Preset | Live mit OGraf-Vorlagen gleicher ID |
 | 112.6 | Regional-Trigger → zweiter Channel | zwei Channels, Start/Stopp zeitgenau |
 | 112.7 | Treiber für externen Untertitel-Generator (**blockiert:** Protokoll-Handbuch) | gegen Nachbildung bzw. echtes Gerät |
@@ -7255,3 +7255,9 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   Echtdateien in Folge: zwei Kanäle mit 343 bzw. 97 Events einmal angelegt, danach keine Änderung an der Playlist, keine Alarme.
   **Offen:** Live-Lauf mit Playern/Mischer (Einstieg, Hold-Verspätung, Verhalten des Player-Seeks) — nicht gefahren.
   Kinder relativ zum Ende eines überzogenen Hold-Events rechnen weiter mit der Plandauer.
+- **112.4 umgesetzt (2026-12-01):** Orchestrator-Preflight nimmt `mediaName`/`segment`/`somTimecodeMs` (Asset-Suche
+  `asset.FindByMediaName`, Marken `review.DecideMarks` aus Timeline + freigegebener Revision). Node `foreign/media.rs`:
+  Zuordnung (ändert nie das laufende Event, zählt nicht als Bedienereingriff), Segment ohne Marken = gesperrt,
+  `somMs`/`eomMs` an den Player, Pullliste (Parameter `pullList`, Methode `pull.refresh`, Panel mit CSV). Tests Go
+  (inkl. DB-Tests auf Wegwerf-Postgres) und Rust. **Offen:** Live-Lauf; Untertitel nicht in der Pullliste (112.7);
+  Segmentart „User“ wird nicht aufgelöst; Nummerierung „Segment n = n-tes freigegebenes Segment“ ist eine Annahme.

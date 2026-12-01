@@ -1175,6 +1175,10 @@ Diese Funktionen gehören zum Node **Playout-Automation** (Panel-Abschnitt **Fre
 * Beim ersten Einschalten bei **stehender** Sendung steigt OMP mitten in das laufende Event ein (Datei ab der passenden Stelle).
 * *Havarie ziehen* entfällt in dieser Betriebsart.
 
+**Medien aus der Fremdliste.** Im Mitspielen sucht OMP zu jeder Medienkennung ein **Asset** (Dateiname ohne Endung, sonst Titel; Mehrdeutiges wird nicht geraten). Danach greifen Preflight und automatisches Bereitstellen am Player (Vorlauf: *Preflight-Fenster*). Start-Timecode (SOM) und **Sendesegmente** werden aus der Eingangskontrolle gelöst: Segment *n* der Liste = *n*-tes Segment der **freigegebenen** Revision. Fehlt es, wird das Event **nicht** als ganze Datei gespielt, sondern es greift die Ausfallrichtlinie.
+
+**Pullliste.** Abschnitt *Pullliste (fehlende Inhalte)*: je fehlendem Medium, Segment oder fehlender Grafikvorlage ein Eintrag mit erster Sendezeit und Anzahl; jede Minute neu, *Neu prüfen* sofort, *CSV speichern*. Per API: Parameter `pullList` des Nodes (`GET /api/v1/nodes/<id>/params/pullList` über den Orchestrator), Methode `pull.refresh`.
+
 **Sendefreigabe.** *Sendefreigabe verlangen* (Ziele; Node-Option `OMP_REQUIRE_RELEASE`) bzw. je Event *Sendefreigabe* (Event-Editor, Datei): Das Event geht nur auf Sendung, wenn die Datei im Eingang (5c) **QC grün** hat **oder manuell freigegeben** wurde; eine Ablehnung im Eingang gilt immer. Gesperrte Events zeigen 🔒 mit Begründung, werden nicht gecued/getaket, und es greift die Ausfallrichtlinie des Events (halten, überspringen, Ersatzdatei …). Ist der Eingang nicht erreichbar, gilt die Datei als **nicht freigegeben**. Eine Datei, die noch nicht angekommen ist, bleibt als nicht verfügbar markiert, bis sie im Medienverzeichnis liegt.
 
 **Secondary Record und Überschreibschutz.** `record.start` des Recorders hat das Argument `overwrite` (Standard **aus**): Liegt die Medien-ID schon als Clip vor (im Aufnahmeverzeichnis oder im Verzeichnis der Option *Clip-Verzeichnis*), wird die Aufnahme abgelehnt. Mit `overwrite=true` wird bewusst überschrieben.

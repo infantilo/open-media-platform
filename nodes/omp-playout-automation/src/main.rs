@@ -496,6 +496,10 @@ fn item_media_from_args(
 /// ist ein gepflegter Katalog, kein Dateisystem mit Ausweich-Ordnern,
 /// s. §6.4-Doku).
 fn item_is_available(m: &ItemMeta, media_library: &[String], available_sources: &[Value], sources: &[omp_resolver::Source]) -> bool {
+    // Kap. 112.4: ein Sendesegment ohne Marken darf nicht als ganze Datei laufen.
+    if foreign::media::segment_block(m).is_some() {
+        return false;
+    }
     // Kapitel 27 / P8: Items mit Asset-Referenz regelt der Medien-Preflight (Bereitschaft + Ausfallrichtlinie
     // beim Take) — die Datei muss nicht schon im Medienverzeichnis liegen, sie wird bereitgestellt.
     if m.media_ref.asset.is_some() && matches!(m.media, ItemMedia::File { .. }) {
@@ -2841,7 +2845,7 @@ fn apply_media_policy(store: &AutomationStore, state: &AutomationState, target_l
     } else {
         None
     };
-    let why = match release_why {
+    let why = match release_why.or_else(|| foreign::media::segment_block(meta)) {
         Some(w) => w,
         None => {
             let Some(asset) = meta.media_ref.asset.clone() else { return Ok(meta.clone()) };
@@ -4306,6 +4310,7 @@ impl ParamStore for AutomationStore {
             ParamSpec { name: "hookStatus".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             // Kapitel 74: Fremdplaylist-Mitlauf (Schattenliste, Alter, Bericht, letzter Import).
             ParamSpec { name: "foreignStatus".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
+            ParamSpec { name: "pullList".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             ParamSpec {
                 name: "targetGraphicsLabel".to_string(),
                 kind: ParamType::String,
@@ -4556,6 +4561,7 @@ impl ParamStore for AutomationStore {
                 ],
             },
             MethodSpec { name: "foreign.rescan".to_string(), args: vec![] },
+            MethodSpec { name: "pull.refresh".to_string(), args: vec![] },
             // Kapitel 27 / P8: Event mit Asset-Referenz (Datei wird am Ziel-Player aufgelöst) und
             // nachträgliche Änderung von Asset/Ausfallrichtlinie/Ersatzdatei.
             MethodSpec {
@@ -4801,6 +4807,7 @@ impl ParamStore for AutomationStore {
             "persistence" => Some(serde_json::json!(self.persistence.status())),
             "hookStatus" => Some(hooks::status_json(&self.plugins)),
             "foreignStatus" => Some(foreign::runtime::status_json(&self.plugins)),
+            "pullList" => Some(self.state.lock().expect("lock poisoned").foreign.pull.clone()),
             // Kapitel 6 Teil 7: welcher Kanal gerade live ist — reine
             // Anzeige fürs UI (z. B. um die aktive Kanal-Kachel optisch
             // hervorzuheben), keine Bedienmöglichkeit über diesen Node
@@ -5039,6 +5046,10 @@ impl ParamStore for AutomationStore {
             })(),
             "foreign.import" => foreign::runtime::import(self, args),
             "foreign.takeover" => foreign::runtime::takeover(self, args),
+            "pull.refresh" => {
+                foreign::media::refresh_pull_list(self);
+                Ok(())
+            }
             "foreign.rescan" => {
                 foreign::runtime::rescan(self);
                 Ok(())
@@ -6872,6 +6883,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tokio::spawn(preflight_loop(store.clone()));
     // Kap. 112: Mitlauf zu einer Fremdliste (nur wirksam, wenn ein Adapter im Modus `sync` läuft).
     tokio::spawn(foreign::runtime::sync_loop(store.clone()));
+    // Kap. 112.4: Medienzuordnung (Asset, Marken) und Pullliste.
+    tokio::spawn(foreign::media::media_loop(store.clone()));
     tokio::spawn(asset_meta_loop(store.clone()));
     tokio::spawn(release_loop(store.clone()));
     // Kapitel 27 / P7: Channel-Trigger empfangen.

@@ -22,6 +22,9 @@ pub struct SyncState {
     /// Einstieg ins laufende Event, noch auszuführen: (Item-ID, Versatz in ms).
     #[serde(skip)]
     pub join: Option<(String, u64)>,
+    /// Zuletzt berechnete Pullliste (Anzeige und API).
+    #[serde(skip)]
+    pub pull: Value,
     /// Seit wann (UTC ms) lokal und in der Fremdliste Verschiedenes läuft.
     #[serde(skip)]
     pub deviation_since_ms: Option<i64>,
@@ -77,9 +80,28 @@ fn link_of(meta: &ItemMeta) -> Option<Link> {
     meta.media_ref.foreign.clone().and_then(|v| serde_json::from_value(v).ok())
 }
 
-fn set_link(meta: &mut ItemMeta, key: String, source: String, media: String) {
-    let link = Link { key, source, media, local: local_print(meta) };
+fn set_link(meta: &mut ItemMeta, p: &PlanItem) {
+    let link = Link {
+        key: reconcile::key(p),
+        source: source_print(p),
+        media: media_print(p),
+        name: p.media_name.clone().unwrap_or_default(),
+        segment: p.segment,
+        som_timecode_ms: p.som_timecode_ms,
+        local: local_print(meta),
+    };
     meta.media_ref.foreign = serde_json::to_value(link).ok();
+}
+
+/// Medium aus der Fremdliste setzen: bei geändertem Medium verfallen Asset-Bezug und Marken.
+fn set_media(meta: &mut ItemMeta, p: &PlanItem) {
+    if link_of(meta).is_some_and(|l| l.media == media_print(p)) {
+        return;
+    }
+    meta.media = media_of(p);
+    meta.media_ref.asset = None;
+    meta.media_ref.som_ms = None;
+    meta.media_ref.eom_ms = None;
 }
 
 fn media_of(p: &PlanItem) -> ItemMedia {
@@ -278,7 +300,7 @@ pub fn apply(
                     done.errors.push(format!("„{}\u{201c}: {e}", p.title));
                 }
                 if let Some(meta) = state.metadata.get_mut(&id) {
-                    set_link(meta, reconcile::key(p), source_print(p), media_print(p));
+                    set_link(meta, p);
                 }
                 done.added += 1;
                 ids.push(id);
@@ -290,7 +312,7 @@ pub fn apply(
                         update_on_air(state, id, p)
                     } else {
                         if let Some(meta) = state.metadata.get_mut(id) {
-                            meta.media = media_of(p);
+                            set_media(meta, p);
                         }
                         patch_item(state, id, p)
                     };
@@ -298,7 +320,7 @@ pub fn apply(
                         done.errors.push(format!("„{}\u{201c}: {e}", p.title));
                     }
                     if let Some(meta) = state.metadata.get_mut(id) {
-                        set_link(meta, reconcile::key(p), source_print(p), media_print(p));
+                        set_link(meta, p);
                     }
                     done.updated += 1;
                 }
@@ -376,8 +398,10 @@ pub fn apply(
                     let link = link_of(meta);
                     meta.start_type = StartType::Fixtime;
                     meta.start_at_utc_ms = Some(at);
-                    if let Some(l) = link {
-                        set_link(meta, l.key, l.source, l.media);
+                    // Die Fixzeit ist kein Eingriff des Bedieners.
+                    if let Some(mut l) = link {
+                        l.local = local_print(meta);
+                        meta.media_ref.foreign = serde_json::to_value(l).ok();
                     }
                     state.fixtime_resolved.remove(&id);
                 }
