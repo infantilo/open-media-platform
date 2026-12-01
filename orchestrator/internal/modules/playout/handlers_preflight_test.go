@@ -3,6 +3,7 @@ package playout
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -165,5 +166,56 @@ func TestPreflightReportsReleaseStatusFromTheIntake(t *testing.T) {
 	}
 	if out.Items[2].Release != nil {
 		t.Fatalf("ohne assetId keine Auskunft: %+v", out.Items[2])
+	}
+}
+
+type fakeMediaPreflight struct{ *fakePreflight }
+
+func (f fakeMediaPreflight) ResolveMedia(name string) (string, error) {
+	if name == "MED1" {
+		return "asset-med1", nil
+	}
+	return "", errors.New("kein Asset zur Medienkennung")
+}
+
+type fakeMarks struct{ fakeRelease }
+
+func (fakeMarks) PlayoutMarks(_ context.Context, id string, segment int, _ int64) (review.Marks, error) {
+	if id == "asset-med1" && segment == 2 {
+		in, out := int64(20_000), int64(30_000)
+		return review.Marks{SomMs: &in, EomMs: &out}, nil
+	}
+	return review.Marks{Problem: "Segment fehlt"}, nil
+}
+
+func TestPreflightFindsAssetsByMediaNameAndSegmentMarks(t *testing.T) {
+	svc, l, vals := preflightFixture()
+	fp := &fakePreflight{result: materialize.Result{State: materialize.StateReady, FileName: "MED1.mxf"}}
+	h := handlePlayoutPreflight(fakeMediaPreflight{fp}, fakeMarks{}, svc, fakeVerbs{}, nil, l, vals)
+	w := httptest.NewRecorder()
+	h(w, playoutReq("POST", "/x", `{"target":{"nodeLabel":"Player A"},"items":[{"key":"a","mediaName":"MED1","segment":2},{"key":"b","mediaName":"FEHLT"},{"key":"c","mediaName":"MED1","segment":3}]}`, "inst-1"))
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	var out struct {
+		Items []struct {
+			State       string `json:"state"`
+			AssetID     string `json:"assetId"`
+			FileName    string `json:"fileName"`
+			SomMs       *int64 `json:"somMs"`
+			EomMs       *int64 `json:"eomMs"`
+			MarkProblem string `json:"markProblem"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	a, b, c := out.Items[0], out.Items[1], out.Items[2]
+	if a.AssetID != "asset-med1" || a.FileName != "MED1.mxf" || a.SomMs == nil || *a.SomMs != 20_000 || *a.EomMs != 30_000 {
+		t.Fatalf("a: %+v", a)
+	}
+	if b.State != materialize.StateMissing || b.AssetID != "" {
+		t.Fatalf("b: %+v", b)
+	}
+	if c.MarkProblem == "" || c.SomMs != nil {
+		t.Fatalf("c: %+v", c)
 	}
 }

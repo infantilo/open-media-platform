@@ -42,6 +42,21 @@ type preflightItem struct {
 	materialize.Ref
 	// ReleaseFile: nur Freigabe-Auskunft zu diesem Dateinamen (Item ohne Asset-Bezug); die Verfügbarkeit wird dann nicht geprüft.
 	ReleaseFile string `json:"releaseFile,omitempty"`
+	// MediaName: Medienkennung eines Fremdsystems (Kap. 112.4) — ohne AssetID wird daraus das Asset gesucht.
+	MediaName string `json:"mediaName,omitempty"`
+	// Segment (ab 1) bzw. SomTimecodeMs: verlangte Startmarke; die Antwort nennt somMs/eomMs in der Datei.
+	Segment       int   `json:"segment,omitempty"`
+	SomTimecodeMs int64 `json:"somTimecodeMs,omitempty"`
+}
+
+// mediaResolver sucht ein Asset zu einer Medienkennung (*materialize.Preflight).
+type mediaResolver interface {
+	ResolveMedia(name string) (assetID string, err error)
+}
+
+// markProvider liefert Start-/Endmarken aus dem Eingang (*review.Store).
+type markProvider interface {
+	PlayoutMarks(ctx context.Context, assetID string, segment int, somTimecodeMs int64) (review.Marks, error)
 }
 
 // hostFileChecker adaptiert LauncherService.CheckPathOnHost auf materialize.HostPaths.
@@ -127,13 +142,40 @@ func handlePlayoutPreflight(p PreflightService, rel ReleaseChecker, svc PlayoutS
 			materialize.Result
 			// Release: Freigabe-Auskunft des Eingangs (nur bei Asset-Referenz und verfügbarem Eingang).
 			Release *review.ReleaseInfo `json:"release,omitempty"`
+			// AssetID: zur Medienkennung gefundenes Asset.
+			AssetID string `json:"assetId,omitempty"`
+			review.Marks
 		}
 		out := make([]entry, 0, len(body.Items))
 		for _, it := range body.Items {
 			e := entry{Key: it.Key}
+			unresolved := false
+			if it.AssetID == "" && it.RepresentationID == "" && it.MediaName != "" {
+				id, err := "", errors.New("Suche nach Medienkennung nicht verfügbar")
+				if mr, ok := p.(mediaResolver); ok {
+					id, err = mr.ResolveMedia(it.MediaName)
+				}
+				if err != nil {
+					e.Result = materialize.Result{State: materialize.StateMissing, Detail: err.Error()}
+					unresolved = true
+				} else {
+					it.AssetID, e.AssetID = id, id
+				}
+			}
 			fileOnly := it.AssetID == "" && it.RepresentationID == "" && it.ReleaseFile != ""
-			if !fileOnly {
+			if !fileOnly && !unresolved {
 				e.Result = p.Check(it.Ref, target, hostFileChecker{launcher})
+			}
+			if it.AssetID != "" && (it.Segment > 0 || it.SomTimecodeMs != 0) {
+				if mp, ok := rel.(markProvider); ok {
+					marks, err := mp.PlayoutMarks(r.Context(), it.AssetID, it.Segment, it.SomTimecodeMs)
+					if err != nil {
+						marks = review.Marks{Problem: err.Error()}
+					}
+					e.Marks = marks
+				} else {
+					e.Marks = review.Marks{Problem: "Eingang nicht verfügbar"}
+				}
 			}
 			if rel != nil {
 				var info review.ReleaseInfo

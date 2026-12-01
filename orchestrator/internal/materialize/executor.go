@@ -129,3 +129,12 @@ func (p Preflight) Resolve(ref Ref, target Target) (Spec, error) {
 
 // Start startet die Materialisierung als Prozess.
 func (p Preflight) Start(spec Spec, by string) (string, error) { return p.Starter.Start(spec, by) }
+
+// ResolveMedia findet das Asset zu einer Medienkennung eines Fremdsystems (Kapitel 112.4).
+func (p Preflight) ResolveMedia(name string) (string, error) {
+	f, ok := p.Manager.Assets.(interface{ FindByMediaName(string) (string, error) })
+	if !ok {
+		return "", errors.New("materialize: Suche nach Medienkennung nicht verfügbar")
+	}
+	return f.FindByMediaName(name)
+}
