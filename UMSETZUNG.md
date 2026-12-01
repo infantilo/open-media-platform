@@ -7275,3 +7275,8 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 - **112.9 umgesetzt (2026-12-01):** `files/autoclean.go` (Standard aus, nur genannte Orte, nur wiederherstellbare Kopien,
   Abbruch bei unlesbaren Playlisten, Papierkorb über die vorhandene Verwendungsprüfung), Einstellungen in der Oberfläche.
   Test der Entscheidung; **nicht** an einem laufenden Stack mit echten Dateien geprüft. Nur oberste Ordnerebene.
+
+## Kapitel 113: MCR – frei gepatchte Leitungen und dynamische Rückwege (Nutzerauftrag 2026-12-01, **nur Konzept**)
+
+`docs/entwuerfe/ENTWURF-MCR-DYNAMIK.md`: mehrere Quellen je Leitung, Kreuzschiene, Versatz je Spur; Rückweg als Regel
+(Angebote der Workflows, Wahl nach Tally, automatisches Mix-minus). Schritte 113.1–113.7 dort.
