@@ -74,6 +74,12 @@ const T = (() => {
       "fo.waiting": "Wartet auf eine vollständige Datei in {dir}",
       "fo.file": "Datei",
       "fo.age": "Alter",
+      "fo.mode": "Betriebsart",
+      "fo.modeShadow": "nur mitlesen (Schattenliste)",
+      "fo.modeSync": "mitspielen (Sync)",
+      "fo.syncAsk": "OMP spielt dann die Fremdliste selbst: Events werden eingefügt, geändert und entfernt, die Player und der Bildmischer geschaltet. Bei stehender Sendung steigt OMP sofort in das laufende Event ein. Einschalten?",
+      "fo.syncGo": "Mitspielen",
+      "fo.syncState": "Letzter Abgleich: +{added} ~{updated} −{removed}",
       "fo.stale": "⚠ VERALTET — Fremdsystem liefert keine neuen Listen",
       "fo.fresh": "aktuell",
       "fo.onair": "Läuft laut Liste",
@@ -458,6 +464,12 @@ const T = (() => {
       "fo.waiting": "Waiting for a complete file in {dir}",
       "fo.file": "File",
       "fo.age": "Age",
+      "fo.mode": "Operating mode",
+      "fo.modeShadow": "read only (shadow list)",
+      "fo.modeSync": "play along (sync)",
+      "fo.syncAsk": "OMP then plays the foreign list itself: events are inserted, changed and removed, players and video mixer are switched. If nothing is on air, OMP joins the running event immediately. Enable?",
+      "fo.syncGo": "Play along",
+      "fo.syncState": "Last reconciliation: +{added} ~{updated} −{removed}",
       "fo.stale": "⚠ STALE — the other system delivers no new lists",
       "fo.fresh": "current",
       "fo.onair": "On air per list",
@@ -1959,10 +1971,20 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
             ...(a.rejected || []).map((r) => h("div", { class: "hint", style: "margin-left:10px" }, `${T("fo.rejected")}: ${r}`)),
             groupList(T("fo.approx"), a.report?.approximated), groupList(T("fo.dropped"), a.report?.dropped));
         }
+        if (a.enabled && a.sync) {
+          row.append(h("div", { class: "hint" }, T("fo.syncState", { added: a.sync.added, updated: a.sync.updated, removed: a.sync.removed })),
+            ...[...(a.sync.alarms || []), ...(a.sync.errors || [])].slice(0, 8).map((x) => h("div", { class: "hint", style: "color:#fb4;margin-left:10px" }, x)));
+        }
         if (a.enabled) {
+          const mode = h("select", { title: T("fo.mode"), onchange: async () => {
+            if (mode.value === "sync" && !(await confirmDialog(T("fo.syncAsk"), T("fo.syncGo")))) { mode.value = "shadow"; return; }
+            await pluginCall(a.pluginId, { config: { mode: mode.value } }); foKey = ""; poll();
+          } }, h("option", { value: "shadow" }, T("fo.modeShadow")), h("option", { value: "sync" }, T("fo.modeSync")));
+          mode.value = a.mode || "shadow";
+          row.append(h("div", { class: "ctrl", style: "margin-top:6px" }, h("span", { class: "hint" }, T("fo.mode")), mode));
           row.append(h("div", { class: "ctrl", style: "margin-top:6px" },
             h("button", { onclick: () => act("foreign.rescan", {}) }, T("fo.rescan")),
-            a.file ? h("button", { class: "danger", onclick: async () => {
+            a.file && a.mode !== "sync" ? h("button", { class: "danger", onclick: async () => {
               if (!(await confirmDialog(T("fo.takeoverAsk", { title: a.onAir ? a.onAir.title : "?" }), T("fo.takeoverGo")))) return;
               const err = await tryCall("foreign.takeover", { adapter: a.id });
               showBanner(err || T("fo.done", { n: "✓" }), !err);

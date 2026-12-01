@@ -7,7 +7,7 @@
 //! * Vom Bediener Geändertes, Entferntes und Eingefügtes bleibt; die Reihenfolge folgt der Fremdliste erst, wenn diese
 //!   selbst umsortiert.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -66,12 +66,12 @@ pub struct Local {
 }
 
 /// Gedächtnis des letzten Abgleichs.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Memory {
     /// Schlüssel in der Reihenfolge des letzten Plans.
     pub order: Vec<String>,
     /// Schlüssel, die schon einmal in die Playlist übernommen wurden (fehlt eines lokal, hat der Bediener es entfernt).
-    pub applied: HashSet<String>,
+    pub applied: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -340,6 +340,7 @@ mod tests {
             start_ms: Some(1000),
             end_ms: None,
             extra: Default::default(),
+            done: false,
         }
     }
 

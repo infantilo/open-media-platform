@@ -437,6 +437,7 @@ fn replace_playlist(state: &mut AutomationState, ids: Vec<String>, metadata: Has
     state.asrun.end(chrono::Utc::now().timestamp_millis(), "INTERRUPTED", asrun_reason);
     state.metadata = metadata;
     state.onair_since = None;
+    state.foreign = Default::default();
     // Das gemerkte letzte Live-Item gibt es in der neuen Liste nicht mehr.
     state.last_live_item_id = None;
     // C20: Zeitplan-Cache ab Index 0 ungültig.
@@ -847,6 +848,8 @@ struct AutomationState {
     cut_utc_ms: i64,
     /// Kapitel 37: vorgegebener Schaltzeitpunkt (TAI ns, nominales Ende des laufenden Items) nur für den Auto-Advance-Take.
     take_at_hint_ns: Option<u64>,
+    /// Kap. 112: Mitlauf zu einer Fremdliste (Gedächtnis des Abgleichs).
+    foreign: foreign::apply::SyncState,
     /// Kapitel 37: Werbeblöcke, deren Out gesendet wurde und deren In noch aussteht (Schlüssel = Block).
     ad_open: HashMap<String, AdOpen>,
 }
@@ -885,6 +888,7 @@ impl AutomationState {
             held_cue: None,
             last_live_item_id: None,
             carts: Vec::new(),
+            foreign: Default::default(),
             cart_follow: HashMap::new(),
             next_cart_seq: 0,
             active_cart: None,
@@ -1170,6 +1174,15 @@ impl AutomationStore {
             state.onair_utc_ms = state.cut_utc_ms;
             state.onair_since = Some(onair_since);
         }
+        // Kap. 112: beim Einstieg hat das Event schon früher begonnen (Dauer, Kinder und Restzeit rechnen ab dort).
+        if let Some((id, offset)) = state.foreign.join.take()
+            && id == item_id
+            && let Some(t) = onair_since.checked_sub(Duration::from_millis(offset))
+        {
+            onair_since = t;
+            state.onair_since = Some(t);
+            state.onair_utc_ms -= offset as i64;
+        }
         asrun_primary_changed(state, item_id);
         for notice in plan_children(state, item_id, onair_since, None, false) {
             self.report(notice);
@@ -1233,7 +1246,12 @@ impl AutomationStore {
             .ok_or("Ziel-Mixer nicht aufgelöst (targetMixerLabel unbekannt/noch nicht gestartet)")?;
         let (transition, rate_frames) = item_transition(&state, &item_id);
 
-        let new_channel = take_on_targets(self, &state, &mixer_node_id, &meta, transition, rate_frames)?;
+        // Kap. 112: Einstieg mitten in ein laufendes Fremd-Event — die Datei beginnt um den Versatz später.
+        let mut load_meta = meta.clone();
+        if let Some((_, offset)) = state.foreign.join.as_ref().filter(|(id, _)| *id == item_id) {
+            load_meta.media_ref.som_ms = Some(meta.media_ref.som_ms.unwrap_or(0) + offset);
+        }
+        let new_channel = take_on_targets(self, &state, &mixer_node_id, &load_meta, transition, rate_frames)?;
         state.live_channel = new_channel;
 
         state.playlist.take().map_err(|e| e.to_string())?;
@@ -2423,6 +2441,14 @@ fn load_args(meta: &ItemMeta) -> Value {
         // `LiveSelect` wird vorher zu `Live` aufgelöst (`resolve_item_media`).
         ItemMedia::Hold | ItemMedia::Jump { .. } | ItemMedia::LiveSelect { .. } => {}
     }
+    if matches!(meta.media, ItemMedia::File { .. }) {
+        if let Some(ms) = meta.media_ref.som_ms {
+            body["somMs"] = serde_json::json!(ms);
+        }
+        if let Some(ms) = meta.media_ref.eom_ms {
+            body["eomMs"] = serde_json::json!(ms);
+        }
+    }
     // Audio-Zuordnung des Events (Kapitel 27 / A4): der Player löst sie gegen die Quelle auf.
     if !meta.media_ref.audio_mapping.is_empty() {
         body["audioMapping"] = serde_json::json!(meta.media_ref.audio_mapping);
@@ -3520,6 +3546,24 @@ fn plan_children(
     saved: Option<&HashMap<String, ChildState>>,
     preplan: bool,
 ) -> Vec<String> {
+    plan_children_filtered(state, item_id, onair_since, saved, preplan, None)
+}
+
+/// Plant nur die genannten Kinder des laufenden Events nach (Kap. 112: vom Mitlauf neu hinzugekommene).
+fn plan_children_only(state: &mut AutomationState, item_id: &str, onair_since: Instant, only: &std::collections::HashSet<String>) {
+    for notice in plan_children_filtered(state, item_id, onair_since, None, false, Some(only)) {
+        eprintln!("omp-playout-automation: {notice}");
+    }
+}
+
+fn plan_children_filtered(
+    state: &mut AutomationState,
+    item_id: &str,
+    onair_since: Instant,
+    saved: Option<&HashMap<String, ChildState>>,
+    preplan: bool,
+    only: Option<&std::collections::HashSet<String>>,
+) -> Vec<String> {
     let mut notices = Vec::new();
     // Carts tragen ihre Children selbst (kein Eintrag in `metadata`)
     let cart_meta = state.carts.iter().find(|(id, _)| id == item_id).map(|(_, m)| m.clone());
@@ -3545,6 +3589,9 @@ fn plan_children(
         let mut child = original.clone();
         if child.id.is_empty() {
             child.id = format!("c{}", n + 1);
+        }
+        if only.is_some_and(|o| !o.contains(&child.id)) {
+            continue;
         }
         let window = match child.resolve_window(item_duration_ms, state.onair_utc_ms) {
             Ok(w) => w,
@@ -6823,6 +6870,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tokio::spawn(persist::audio_targets_loop(store.clone()));
     // Kapitel 27 / P8: Medien-Preflight (Verfügbarkeit, rechtzeitige Bereitstellung, Bereitschaft je Event).
     tokio::spawn(preflight_loop(store.clone()));
+    // Kap. 112: Mitlauf zu einer Fremdliste (nur wirksam, wenn ein Adapter im Modus `sync` läuft).
+    tokio::spawn(foreign::runtime::sync_loop(store.clone()));
     tokio::spawn(asset_meta_loop(store.clone()));
     tokio::spawn(release_loop(store.clone()));
     // Kapitel 27 / P7: Channel-Trigger empfangen.

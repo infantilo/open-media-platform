@@ -1150,9 +1150,19 @@ These functions belong to the node **Playout automation** (panel section **Forei
 
 **Follow mode as emergency playout.** In the section *Foreign list / follow* enter the folder (watch folder with the automatically saved lists) and channel identifier (e.g. `5000`) and **Save & activate**. OMP reads the **newest complete** file each time (half-written ones are never loaded), reconciles it with the last state (new/dropped/changed/reordered ⇅) and shows which event is running according to the list. The players are **not touched** in the process. **⚠ OUTDATED** appears if the newest valid file is older than `maxAgeSec` (default 900 s), or if a change announced in it has been due for more than `graceSec` (default 30 s) without a newer file (not for events with "hold"). Settings that are already saved keep their value. Events with "hold" are adopted with *Manual Hold*: they do not advance by themselves, the duration is only a planning value. Everything that is not mapped yet (e.g. subtitles, VPS, AFD, SOM, segments, macro triggers, audio preset) is listed in the import report. **Pull emergency …** replaces the playlist with the shadow list from the event after the running one; the first event gets its planned fixed time. The running event itself is not taken along (no jump into the middle of a file).
 
-**Broadcast release.** *Require broadcast release* (targets; node option `OMP_REQUIRE_RELEASE`) or per event *Broadcast release* (event editor, file): the event goes on air only if the file in the intake (5c) has **QC green** **or was released manually**; a rejection in the intake always applies. Blocked events show 🔒 with a reason, are not cued/taken, and the failure policy of the event applies (hold, skip, fallback file …). If the intake is not reachable, the file counts as **not released**. A file that has not arrived yet stays marked unavailable until it is in the media directory.
+**Play along (sync).** In the operating mode **play along (sync)** (plugin configuration `mode: "sync"`) OMP plays the foreign list itself, in parallel to the leading system:
 
-**Follow mode (emergency).** Follow mode is prepared but postponed: it will only be used once the POC for it is large enough (plugin off by default).
+* Every new file is applied as **single changes** (insert, change, remove, reorder) — the playlist is never reloaded.
+* Switching follows **OMP's own clock**. When the same event is on air as in the list, its start is adopted (up to `deviationSec`, default 10 s) so that switching delays do not add up.
+* The **running event** is never reloaded: only duration, end and title change, graphics are added or removed. If the list names a different medium for it, an alarm appears.
+* The **next event** is touched during the last `freezeSec` (10 s) before the change only if at least `minRecueSec` (3 s) remain, otherwise an alarm.
+* **Hold / manual advance:** OMP follows as soon as the list reports the next event as `Preroll`/`Running`.
+* **Your own changes stay:** events changed, removed or inserted here are not overwritten; the order follows the list only when the list itself reorders.
+* If more than half of the events are suddenly missing (implausible file), nothing is changed.
+* When enabled for the first time while **nothing is on air**, OMP joins the running event in the middle (file from the matching position).
+* *Pull emergency* is not available in this mode.
+
+**Broadcast release.** *Require broadcast release* (targets; node option `OMP_REQUIRE_RELEASE`) or per event *Broadcast release* (event editor, file): the event goes on air only if the file in the intake (5c) has **QC green** **or was released manually**; a rejection in the intake always applies. Blocked events show 🔒 with a reason, are not cued/taken, and the failure policy of the event applies (hold, skip, fallback file …). If the intake is not reachable, the file counts as **not released**. A file that has not arrived yet stays marked unavailable until it is in the media directory.
 
 **Secondary record and overwrite protection.** `record.start` of the recorder has the argument `overwrite` (default **off**): if the media ID already exists as a clip (in the recording directory or in the directory of the option *Clip directory*), the recording is rejected. With `overwrite=true` it is overwritten deliberately.
 

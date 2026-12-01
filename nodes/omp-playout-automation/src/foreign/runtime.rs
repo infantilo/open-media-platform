@@ -25,6 +25,11 @@ fn default_config() -> Value {
         "pollSec": 5,
         "settleMs": 1500,
         "autoSync": true,
+        // `shadow`: nur Schattenliste. `sync`: OMP spielt mit und gleicht ab (Kap. 112).
+        "mode": "shadow",
+        "freezeSec": 10,
+        "minRecueSec": 3,
+        "deviationSec": 10,
         "mediaTemplate": "{name}",
         "liveMap": {},
         "childMap": {},
@@ -104,7 +109,10 @@ fn tick_one(id: &str, cfg: &Value, now: i64) -> bool {
                     return false;
                 }
             };
-            let plan = map::plan(&list, &MapConfig::from_json(cfg));
+            let mut map_cfg = MapConfig::from_json(cfg);
+            // Im Mitlauf entscheidet der Abgleich selbst, was von Gelaufenem zählt.
+            map_cfg.skip_done &= !is_sync(cfg);
+            let plan = map::plan(&list, &map_cfg);
             s.last_diff = sync::diff(&s.plan.items, &plan.items);
             s.file = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             s.order = order;
@@ -143,6 +151,98 @@ fn empty_shadow(now: i64) -> Shadow {
     }
 }
 
+fn is_sync(cfg: &Value) -> bool {
+    cfg.get("mode").and_then(Value::as_str) == Some("sync")
+}
+
+/// Letztes Ergebnis des Mitlaufs je Adapter (Anzeige).
+static SYNC: OnceLock<Mutex<BTreeMap<String, Value>>> = OnceLock::new();
+
+fn sync_results() -> std::sync::MutexGuard<'static, BTreeMap<String, Value>> {
+    SYNC.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Aus der Schattenliste: Plan, laufendes Fremd-Event und Fremdzustände je Schlüssel.
+fn sync_input(id: &str, now: i64) -> Option<(u64, Arc<Plan>, Option<String>, HashMap<String, String>)> {
+    let g = shadows();
+    let s = g.get(id).filter(|s| s.files_loaded > 0)?;
+    let key = |e: &super::ForeignEvent| e.reconcile_key.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| format!("uid:{}", e.uid));
+    let on_air = sync::on_air(&s.list, now).map(&key);
+    let states = s.list.events.iter().map(|e| (key(e), e.state.clone())).collect();
+    Some((s.files_loaded, s.plan.clone(), on_air, states))
+}
+
+/// Nimmt ein Item auf Sendung (Einstieg bzw. Folgen bei „Hold“). Scheitert es, bleibt es als „wartet auf TAKE“ stehen.
+fn take_item(store: &crate::AutomationStore, item_id: &str) -> Result<(), String> {
+    {
+        let mut st = store.state.lock().expect("lock poisoned");
+        let index = st.playlist.index_of(item_id).ok_or("Event nicht mehr in der Playlist")?;
+        st.playlist.cue(index).map_err(|e| e.to_string())?;
+        st.held_cue = Some(item_id.to_string());
+    }
+    store.do_take()
+}
+
+/// Ein Abgleich samt der Folgeaufgaben (blockierend).
+fn sync_once(store: &crate::AutomationStore, adapter_id: &str, cfg: &Value) {
+    let now = now_ms();
+    let Some((_, plan, on_air, states)) = sync_input(adapter_id, now) else { return };
+    let applied = {
+        let mut st = store.state.lock().expect("lock poisoned");
+        super::apply::apply(&mut st, &plan, on_air.as_deref(), &states, super::apply::Options::from_json(cfg), now)
+    };
+    for a in applied.alarms.iter().chain(&applied.errors) {
+        crate::report_throttled(store, a.clone());
+    }
+    if let Some(id) = &applied.tasks.recue
+        && let Err(e) = store.do_cue(id)
+    {
+        crate::report_throttled(store, format!("Mitlauf: neu cuen fehlgeschlagen: {e}"));
+    }
+    if let Some(id) = &applied.tasks.take
+        && let Err(e) = take_item(store, id)
+    {
+        crate::report_throttled(store, format!("Mitlauf: Take fehlgeschlagen: {e}"));
+    }
+    let mut r = serde_json::to_value(&applied).unwrap_or_default();
+    r["atMs"] = json!(now);
+    sync_results().insert(adapter_id.to_string(), r);
+}
+
+/// Takt des Mitlaufs: sofort bei jeder neuen Datei; sonst alle 2 s, solange etwas offen ist, ansonsten alle 30 s.
+pub async fn sync_loop(store: Arc<crate::AutomationStore>) {
+    let mut interval = tokio::time::interval(Duration::from_millis(250));
+    let mut last: HashMap<String, (u64, i64)> = HashMap::new();
+    loop {
+        interval.tick().await;
+        for a in adapters() {
+            let id = a.id().to_string();
+            let pid = format!("{PLUGIN_PREFIX}{id}");
+            let Some(p) = store.plugins.get(&pid).filter(|p| p.enabled && is_sync(&p.config)) else {
+                last.remove(&id);
+                continue;
+            };
+            let now = now_ms();
+            let Some(files) = shadows().get(&id).map(|s| s.files_loaded).filter(|f| *f > 0) else { continue };
+            // Ohne neue Datei nur dann oft nachsehen, wenn etwas offen ist (Einstieg, Abweichung) — der Abgleich
+            // hält die Playlist gesperrt.
+            let pending = {
+                let st = store.state.lock().expect("lock poisoned");
+                st.foreign.join.is_some() || st.foreign.deviation_since_ms.is_some()
+            };
+            if last.get(&id).is_some_and(|(f, at)| *f == files && now - at < if pending { 2000 } else { 30_000 }) {
+                continue;
+            }
+            last.insert(id.clone(), (files, now));
+            let s2 = store.clone();
+            let cfg = p.config.clone();
+            if tokio::task::spawn_blocking(move || sync_once(&s2, &id, &cfg)).await.is_err() {
+                crate::report_throttled(&store, "Mitlauf: Abgleich abgestürzt".to_string());
+            }
+        }
+    }
+}
+
 /// Startet den Watchfolder-Thread (ein Thread für alle Adapter; kostet im Leerlauf nur einen Verzeichnisscan je Takt).
 pub fn start(plugins: Arc<PluginRegistry>) {
     std::thread::Builder::new()
@@ -155,7 +255,8 @@ pub fn start(plugins: Arc<PluginRegistry>) {
                 for a in adapters() {
                     let pid = format!("{PLUGIN_PREFIX}{}", a.id());
                     let Some(p) = plugins.get(&pid).filter(|p| p.enabled) else { continue };
-                    let poll = p.config.get("pollSec").and_then(Value::as_u64).unwrap_or(5).clamp(1, 600) as i64 * 1000;
+                    // Im Mitlauf zählt jede Sekunde (Folgen bei „Hold“): kurzer Takt, unabhängig von `pollSec`.
+                    let poll = if is_sync(&p.config) { 500 } else { p.config.get("pollSec").and_then(Value::as_u64).unwrap_or(5).clamp(1, 600) as i64 * 1000 };
                     if now - last.get(&pid).copied().unwrap_or(0) < poll {
                         continue;
                     }
@@ -201,7 +302,13 @@ pub fn status_json(plugins: &PluginRegistry) -> Value {
         let max_age = p.config.get("maxAgeSec").and_then(Value::as_i64).unwrap_or(900) * 1000;
         let grace = p.config.get("graceSec").and_then(Value::as_i64).unwrap_or(30) * 1000;
         let mut o = json!({"id": a.id(), "pluginId": pid, "label": a.label(), "enabled": p.enabled,
-            "watchDir": p.config.get("watchDir"), "channelKey": p.config.get("channelKey")});
+            "watchDir": p.config.get("watchDir"), "channelKey": p.config.get("channelKey"),
+            "mode": if is_sync(&p.config) { "sync" } else { "shadow" }});
+        if is_sync(&p.config)
+            && let Some(r) = sync_results().get(a.id())
+        {
+            o["sync"] = r.clone();
+        }
         if let Some(s) = g.get(a.id()).filter(|s| s.files_loaded > 0 || s.error.is_some() || !s.rejected.is_empty()) {
             let age = sync::age_ms(&s.list, now);
             // Maßgeblich ist das Alter der neuesten brauchbaren Datei (Hausuhr der Datei), nicht der Prüfzeitpunkt.
@@ -316,6 +423,9 @@ pub fn import(store: &crate::AutomationStore, args: &Map<String, Value>) -> Resu
 /// Playlist übernehmen. Das erste Event bekommt seine geplante Fixzeit (liegt sie schon hinter uns: Folgestart).
 pub fn takeover(store: &crate::AutomationStore, args: &Map<String, Value>) -> Result<(), String> {
     let id = args.get("adapter").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("mpl3").to_string();
+    if store.plugins.get(&format!("{PLUGIN_PREFIX}{id}")).is_some_and(|p| p.enabled && is_sync(&p.config)) {
+        return Err("im Modus „sync“ spielt OMP bereits mit — Übernahme nicht nötig".to_string());
+    }
     let include_current = args.get("includeCurrent").and_then(Value::as_bool).unwrap_or(false);
     let (list, plan) = {
         let g = shadows();

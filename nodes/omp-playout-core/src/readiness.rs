@@ -120,6 +120,14 @@ pub struct MediaRef {
     /// Event nur gecued; der Operator schaltet mit Next/Take weiter (PIPELINE CONTROLLER `endType: manual`).
     #[serde(rename = "endType", default, skip_serializing_if = "String::is_empty")]
     pub end_type: String,
+    /// Start- und Endmarke in der Datei (ms ab Dateianfang); `None` = Anfang bzw. Ende.
+    #[serde(rename = "somMs", default, skip_serializing_if = "Option::is_none")]
+    pub som_ms: Option<u64>,
+    #[serde(rename = "eomMs", default, skip_serializing_if = "Option::is_none")]
+    pub eom_ms: Option<u64>,
+    /// Kap. 112: Verbindung zu einem Event einer Fremdliste (vom Mitlauf gepflegt, sonst `None`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreign: Option<serde_json::Value>,
 }
 
 /// Auskunft des Eingangs zur Freigabe einer Datei (Kapitel 74.3).

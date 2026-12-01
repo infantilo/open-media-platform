@@ -7228,8 +7228,8 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 | Schritt | Inhalt | Verifikation |
 |---|---|---|
 | 112.1 ✅ | Fehler F1–F6 in `foreign/` beheben, jedes nicht abgebildete Merkmal im Bericht | Unit-Tests je Fehler; Echtdateien: 0 Änderungen, wo sich in der Datei nichts änderte |
-| 112.2 | Abgleich als reine Funktion mit Schutzregeln (§3) | Tests mit künstlich veränderten Listen: einfügen, löschen, verschieben, kürzen, laufendes Event geändert/verschwunden, Hold, Haupt↔Reserve |
-| 112.3 | Modus `sync`: Operationen anwenden, eigene Uhr, Hold folgen, Abweichungsalarm, dauerhafte Zuordnung, Einstieg mitten im Event | Live am Testchannel mit zeitlich eingespielten Dateien: laufendes Event ohne Neuladen; Hold-Verspätung gemessen |
+| 112.2 ✅ | Abgleich als reine Funktion mit Schutzregeln (§3) | Tests mit künstlich veränderten Listen: einfügen, löschen, verschieben, kürzen, laufendes Event geändert/verschwunden, Hold, Haupt↔Reserve |
+| 112.3 ✅ (ohne Live-Lauf) | Modus `sync`: Operationen anwenden, eigene Uhr, Hold folgen, Abweichungsalarm, dauerhafte Zuordnung, Einstieg mitten im Event | Live am Testchannel mit zeitlich eingespielten Dateien: laufendes Event ohne Neuladen; Hold-Verspätung gemessen |
 | 112.4 | Asset-Bezug, automatisches Bereitstellen, SOM + Segmente aus der Eingangskontrolle, Pullliste (UI/API/CSV) | fehlender Inhalt landet am Player; Segment 2 beginnt bildgenau an seiner Marke |
 | 112.5 | Grafik/Logo-Zuordnung je Ausgang, Typisierung der Felder, Voiceover/Audio-Preset | Live mit OGraf-Vorlagen gleicher ID |
 | 112.6 | Regional-Trigger → zweiter Channel | zwei Channels, Start/Stopp zeitgenau |
@@ -7246,3 +7246,12 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   Untertitel, Loudness, Audio-Shuffle/-Preset, Ebene) steht im Bericht; `layer` nicht mehr in den Grafikdaten; Kommentar-Kinder
   werden Notiz. Nachweis: alle 20 Echtdateien in Folge → 0 geändert, 0 umsortiert, nur entfallene (gelaufene) Events; alle
   erzeugten Kinder gültig. **Nicht geprüft:** laufender Stack/Browser; redaktionelle Änderungen nur mit künstlichen Listen.
+- **112.2 erledigt (2026-12-01):** `foreign/reconcile.rs` (rein): Schutz von Gelaufenem und laufendem Event, Sperrfenster,
+  Vorrang für Bedienereingriffe, Reihenfolge folgt nur bei Umsortieren der Quelle, Plausibilitätsprüfung, Folgen bei Hold.
+  9 Tests (einfügen, löschen, verschieben, kürzen, laufendes Event geändert/verschwunden, Hold, Haupt↔Reserve).
+- **112.3 umgesetzt (2026-12-01):** `foreign/apply.rs` + `runtime.rs`: Betriebsart `sync` (Standard aus), Einzeländerungen
+  unter der Zustandssperre, Verbindung je Item in `MediaRef.foreign`, Gedächtnis im Snapshot, Takt an die Liste angelegt,
+  Einstieg mitten im Event (`somMs`, Beginn zurückdatiert), Wiederholung, Abweichungsalarm, Oberfläche. Tests am Zustand;
+  Echtdateien in Folge: zwei Kanäle mit 343 bzw. 97 Events einmal angelegt, danach keine Änderung an der Playlist, keine Alarme.
+  **Offen:** Live-Lauf mit Playern/Mischer (Einstieg, Hold-Verspätung, Verhalten des Player-Seeks) — nicht gefahren.
+  Kinder relativ zum Ende eines überzogenen Hold-Events rechnen weiter mit der Plandauer.

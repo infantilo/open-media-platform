@@ -70,6 +70,8 @@ pub struct PlanItem {
     pub end_ms: Option<i64>,
     /// Angaben der Fremdliste, die (noch) nicht abgebildet werden — nur für den Abgleich, damit ihre Änderung auffällt.
     pub extra: BTreeMap<String, String>,
+    /// Laut Fremdliste gelaufen (nur ohne `skipDone` im Plan).
+    pub done: bool,
 }
 
 #[derive(Debug, Default)]
@@ -143,6 +145,12 @@ fn child_timing(c: &ForeignEvent, parent: &ForeignEvent, o: &mut Map<String, Val
         o.entry("durationMs").or_insert(json!(0));
     }
     exact
+}
+
+/// Laufende Nummer unter Kindern gleicher Art (Typ, Vorlage, Versatz).
+fn n_same(kids: &[Value], t: &str, c: &ForeignEvent) -> usize {
+    let prefix = format!("f-{t}-{}-{}-", c.media_name.as_deref().unwrap_or(""), c.start_offset_ms.unwrap_or(0));
+    kids.iter().filter(|k| k.get("id").and_then(Value::as_str).is_some_and(|i| i.starts_with(&prefix))).count()
 }
 
 /// Alles, was an einem Event hängt und nicht in `append`/`patch` landet.
@@ -316,6 +324,11 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             for (f, v) in &c.features {
                 out.approximated.push(not_mapped(&c.uid, &label, f, v));
             }
+            // Stabile Kennung (Typ, Vorlage, Zeitbezug): bleibt gleich, wenn Nachbarn dazukommen oder wegfallen.
+            if let Some(o) = k.as_object_mut() {
+                let base = format!("f-{t}-{}-{}-{}", c.media_name.as_deref().unwrap_or(""), c.start_offset_ms.unwrap_or(0), n_same(&kids, t, c));
+                o.insert("id".into(), json!(base));
+            }
             kids.push(k);
         }
         if !kids.is_empty() {
@@ -338,6 +351,7 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             start_ms: e.start_ms,
             end_ms: e.end_ms,
             extra,
+            done: e.state == "Done",
         });
     }
     out
@@ -407,7 +421,7 @@ mod tests {
         let cfg = MapConfig::from_json(&json!({"childMap": {"LogoHD": {"type": "LOGO"}, "VIZ": {"type": "GRAPHIC"}}}));
         let mut l = list();
         let before = plan(&l, &cfg).items[0].patch["children"].clone();
-        assert_eq!(before[0], json!({"type": "LOGO", "timing": "RELATIVE_TO_START", "delayMs": 0, "durationMs": 0, "templateId": "transparent_720"}));
+        assert_eq!(before[0], json!({"type": "LOGO", "timing": "RELATIVE_TO_START", "delayMs": 0, "durationMs": 0, "templateId": "transparent_720", "id": "f-LogoHD-transparent_720-0-0"}));
         assert_eq!(before[1]["endBeforeEndMs"], 10_000);
         assert!(before[1]["data"].get("layer").is_none());
         // Gelaufene Kinder eines noch laufenden Events haben keine Zeiten mehr: keine Änderung.
