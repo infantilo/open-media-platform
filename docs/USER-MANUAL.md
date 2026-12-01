@@ -2656,6 +2656,8 @@ For studios with several cameras and several people: whoever speaks is shown in 
 
 The intercom connects people with each other: **channels** are shared talk lines (e.g. "Control room", "Engineering", "Camera"), every **station** hears and speaks in the channels assigned to it. Nobody hears themselves. It is operated in the browser — on the computer as on the phone, without additional software.
 
+The interface is delivered by the running intercom node. Without an instance the tab says so; after starting one, **Reload** or another click on the tab is enough.
+
 **Set up once (Administration → Production → Intercom):**
 
 1. Start the service **Intercom** via the catalog (Instances tab). It is a service of its own: it stores channels, participants and guests itself (file `data/omp-intercom.json`, path changeable via `OMP_INTERCOM_DATA`) and keeps running independently of the orchestrator; a backup copy lies in the orchestrator's database (data backup) and is restored automatically if the service ever starts empty. Without a running service the setup is not reachable (message in the UI). It needs no further setting; for the microphone in the browser it runs with HTTPS (self-signed certificate, confirm once). If you open the UI via `localhost` on the same machine, the panel uses plain HTTP — `localhost` counts as secure for the microphone, the certificate prompt is dropped.

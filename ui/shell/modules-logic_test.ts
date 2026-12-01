@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { adminGroups, insertIndex, mainTabs, pickLabel, type ModuleInfo, workTiles } from "./modules-logic.ts";
+import { adminGroups, insertIndex, mainTabs, pickLabel, type ModuleInfo, workTiles, isServiceBundle, retryUrl } from "./modules-logic.ts";
 
 const tab = (id: string, extra: Record<string, unknown> = {}) => ({ id, placement: "main", label: { de: "Cloud", en: "Cloud EN" }, element: "x-" + id, bundle: "/b.js", ...extra });
 
@@ -61,4 +61,12 @@ Deno.test("workTiles: nur gemountete Module, nur Kacheln mit passendem Recht, Sp
 Deno.test("adminGroups: Untergruppe (cluster) wird durchgereicht", () => {
   const g = adminGroups([{ name: "jobs", state: "mounted", ui: [{ id: "jobs", placement: "admin:platform", label: { de: "Jobs" }, cluster: "operations", element: "x-y", bundle: "/b.js" }] }] as never, "de");
   assertEquals(g[0].tabs[0].cluster, "operations");
+});
+
+Deno.test("Dienst-Bundles: erkannt, erneuter Versuch mit neuer Adresse", () => {
+  assertEquals(isServiceBundle("/api/v1/ext/intercom/_ui/admin.js"), true);
+  assertEquals(isServiceBundle("/modules/mcr.js"), false);
+  assertEquals(retryUrl("/a.js", 0), "/a.js");
+  assertEquals(retryUrl("/a.js", 2), "/a.js?r=2");
+  assertEquals(retryUrl("/a.js?v=1", 1), "/a.js?v=1&r=1");
 });

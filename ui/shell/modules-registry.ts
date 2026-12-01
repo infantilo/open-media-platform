@@ -2,7 +2,7 @@
 // einmal geladen, jedes Bundle höchstens einmal importiert (Hauptleiste und Administration teilen sich beides).
 import { apiFetch } from "./connection.ts";
 import { exposeHostApi } from "./host-api.ts";
-import type { ModuleInfo } from "./modules-logic.ts";
+import { type ModuleInfo, retryUrl } from "./modules-logic.ts";
 
 let manifest: Promise<ModuleInfo[]> | null = null;
 const bundles = new Map<string, Promise<string | null>>();
@@ -23,15 +23,20 @@ export function getModules(force = false): Promise<ModuleInfo[]> {
   return manifest;
 }
 
-/** Lädt ein Modul-Bundle (einmal). Rückgabe: Fehlermeldung oder null bei Erfolg. */
+const failures = new Map<string, number>();
+
+/** Lädt ein Modul-Bundle (erfolgreich nur einmal; nach einem Fehlschlag versucht der nächste Aufruf es erneut). Rückgabe: Fehlermeldung oder null bei Erfolg. */
 export function ensureBundle(url: string): Promise<string | null> {
   let p = bundles.get(url);
   if (!p) {
     exposeHostApi();
-    p = import(/* webpackIgnore: true */ url).then(
+    const attempt = failures.get(url) ?? 0;
+    p = import(/* webpackIgnore: true */ retryUrl(url, attempt)).then(
       () => null,
       (e) => {
         console.warn(`module bundle ${url} failed to load`, e);
+        failures.set(url, attempt + 1);
+        bundles.delete(url);
         return String(e);
       },
     );

@@ -278,6 +278,8 @@ export const de = {
   "cloud.reserved": "Cloud-Kapazität reserviert",
   "cloud.reserveFailed": "Reservierung fehlgeschlagen: {p0}",
   "app.module.loadFailed": "Die Oberfläche von „{name}“ konnte nicht geladen werden.",
+  "app.module.serviceDown": "„{name}“ ist nicht verfügbar: Die Oberfläche kommt vom laufenden Dienst. Eine Instanz starten (Flow-Editor, Node-Katalog) und dann erneut laden.",
+  "app.module.retry": "Erneut laden",
   "console.unavailable": "Dienst nicht verfügbar – der Node antwortet nicht.",
   "board.arrangeAll": "⊞ Alle anordnen",
   "board.arrangeAllTitle": "Alle Kacheln in einem Raster neu anordnen und ausklappen",

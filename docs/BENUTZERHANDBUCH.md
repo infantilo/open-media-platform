@@ -2680,6 +2680,8 @@ Für Studios mit mehreren Kameras und mehreren Personen: Wer spricht, wird im Bi
 
 Das Intercom verbindet Menschen untereinander: **Kanäle** sind gemeinsame Sprechleitungen (z. B. „Regie“, „Technik“, „Kamera“), jede **Sprechstelle** hört und spricht in den Kanälen, die ihr zugeteilt sind. Niemand hört sich selbst. Bedient wird im Browser – am Rechner wie am Handy, ohne zusätzliche Software.
 
+Die Oberfläche kommt vom laufenden Intercom-Node. Läuft keine Instanz, meldet der Reiter das; nach dem Start der Instanz genügt **Erneut laden** bzw. ein erneuter Klick auf den Reiter.
+
 **Einmal einrichten (Administration → Produktion → Intercom):**
 
 1. Dienst **Intercom** über den Katalog starten (Reiter Instanzen). Er ist ein eigener Dienst: er speichert Kanäle, Teilnehmer und Gäste selbst (Datei `data/omp-intercom.json`, Pfad per `OMP_INTERCOM_DATA` änderbar) und läuft unabhängig vom Orchestrator weiter; eine Sicherungskopie liegt in der Datenbank des Orchestrators (Datensicherung) und wird automatisch zurückgespielt, falls der Dienst einmal leer startet. Ohne laufenden Dienst ist die Einrichtung nicht erreichbar (Meldung in der Oberfläche). Er braucht keine weitere Einstellung; für das Mikrofon im Browser läuft er mit HTTPS (selbst signiertes Zertifikat, einmal bestätigen). Öffnen Sie die Oberfläche über `localhost` auf demselben Rechner, nutzt das Panel einfaches HTTP – `localhost` gilt für das Mikrofon als sicher, die Zertifikats-Rückfrage entfällt.

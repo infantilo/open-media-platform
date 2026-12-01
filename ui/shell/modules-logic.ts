@@ -141,3 +141,13 @@ export function adminGroups(modules: ModuleInfo[], lang: string): AdminModuleGro
   }
   return [...groups.values()];
 }
+
+/** Bundle eines Fachdienstes: es wird vom laufenden Node geliefert und fehlt, solange keine Instanz läuft. */
+export function isServiceBundle(url: string): boolean {
+  return url.startsWith("/api/v1/ext/");
+}
+
+/** Adresse für den n-ten erneuten Ladeversuch: der Browser merkt sich einen gescheiterten `import()` je Adresse. */
+export function retryUrl(url: string, attempt: number): string {
+  return attempt > 0 ? `${url}${url.includes("?") ? "&" : "?"}r=${attempt}` : url;
+}

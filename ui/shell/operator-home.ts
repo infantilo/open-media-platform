@@ -7,7 +7,7 @@ import { whoami } from "./auth.ts";
 import "./upcoming.ts";
 import { getDirectory, getMyFeatures, getMyTasks } from "./features-api.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
-import { workTiles, type WorkTile } from "./modules-logic.ts";
+import { isServiceBundle, workTiles, type WorkTile } from "./modules-logic.ts";
 import { type Directory, groupName, hasAnyFeature } from "../kit/features.ts";
 import { dueText, problemKey, sortTasks, stateKey, summarize, type Task, tasksOf } from "./task-logic.ts";
 import { tLoose } from "./i18n.ts";
@@ -367,7 +367,11 @@ export async function renderTileView(root: HTMLElement, tile: WorkTile, ref: str
   root.replaceChildren(page);
   const err = await ensureBundle(tile.bundle);
   if (err) {
-    body.append(el("p", "color:var(--omp-error);padding:16px;", t("op.tile.failed", { label: tile.label })));
+    const again = el("button", "margin:0 16px;", t("app.module.retry"));
+    again.dataset.role = "module-retry";
+    again.addEventListener("click", () => location.reload());
+    const key = isServiceBundle(tile.bundle) ? "app.module.serviceDown" : "op.tile.failed";
+    body.append(el("p", "color:var(--omp-error);padding:16px;", t(key, { name: tile.label, label: tile.label })), again);
     return;
   }
   const view = document.createElement(tile.element);

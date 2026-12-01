@@ -30,7 +30,7 @@ import { AccessRulesPanel } from "./access-rules-panel.ts";
 import { MxlFlowsPanel } from "./mxl-flows-panel.ts";
 import { TimelinePanel } from "./timeline-panel.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
-import { adminGroups, type AdminModuleGroup } from "./modules-logic.ts";
+import { adminGroups, type AdminModuleGroup, isServiceBundle } from "./modules-logic.ts";
 import { getLang } from "./i18n.ts";
 import "./locations-view.ts";
 import { CatalogHosts } from "./catalog-hosts.ts";
@@ -2657,7 +2657,7 @@ class AdminView extends HTMLElement {
   // eine Fehlermeldung.
   async #loadModuleTabs() {
     try {
-      const groups = adminGroups(await getModules(), getLang());
+      const groups = adminGroups(await getModules(true), getLang());
       for (const g of groups) {
         for (const tab of g.tabs) {
           const err = await ensureBundle(tab.bundle);
@@ -2671,6 +2671,16 @@ class AdminView extends HTMLElement {
     }
   }
 
+  // Erneuter Ladeversuch: ein Dienst, der inzwischen gestartet wurde, ist ohne Neuladen der Seite nutzbar.
+  async #retryModuleTab(id: string) {
+    const tab = this.#moduleGroups.flatMap((g) => g.tabs).find((x) => x.id === id);
+    if (!tab || !this.#moduleErrors.has(id)) return;
+    const err = await ensureBundle(tab.bundle);
+    if (err) this.#moduleErrors.set(id, err);
+    else this.#moduleErrors.delete(id);
+    this.#render();
+  }
+
   #renderModuleTab(id: string): HTMLElement {
     const tab = this.#moduleGroups.flatMap((g) => g.tabs).find((x) => x.id === id);
     const box = document.createElement("div");
@@ -2679,8 +2689,15 @@ class AdminView extends HTMLElement {
     if (err) {
       box.className = "omp-empty";
       box.style.cssText = "color:var(--omp-error);padding:var(--omp-space-3);";
-      box.textContent = t("app.module.loadFailed", { name: tab.label });
+      box.textContent = t(isServiceBundle(tab.bundle) ? "app.module.serviceDown" : "app.module.loadFailed", { name: tab.label });
       box.title = err;
+      const again = document.createElement("button");
+      again.type = "button";
+      again.dataset.role = "module-retry";
+      again.textContent = t("app.module.retry");
+      again.style.cssText = "display:block;margin-top:var(--omp-space-2);";
+      again.addEventListener("click", () => void this.#retryModuleTab(id));
+      box.appendChild(again);
       return box;
     }
     let el = this.#moduleEls.get(id);
@@ -2745,6 +2762,7 @@ class AdminView extends HTMLElement {
         const last = this.#lastTabOfGroup.get(group.id);
         this.#activeAdminTab = last && group.tabs.some((x) => x.id === last) ? last : group.tabs[0].id;
         this.#render();
+        void this.#retryModuleTab(this.#activeAdminTab);
       });
       top.appendChild(btn);
     }
@@ -2792,6 +2810,7 @@ class AdminView extends HTMLElement {
         btn.addEventListener("click", () => {
           this.#activeAdminTab = tab.id;
           this.#render();
+          void this.#retryModuleTab(tab.id);
         });
         cluster.appendChild(btn);
       }

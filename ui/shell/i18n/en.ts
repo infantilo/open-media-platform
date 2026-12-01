@@ -279,6 +279,8 @@ export const en: Record<keyof typeof de, string> = {
   "cloud.reserved": "Cloud capacity reserved",
   "cloud.reserveFailed": "Reservation failed: {p0}",
   "app.module.loadFailed": "The interface of “{name}” could not be loaded.",
+  "app.module.serviceDown": "“{name}” is not available: its interface is delivered by the running service. Start an instance (flow editor, node catalog), then reload.",
+  "app.module.retry": "Reload",
   "console.unavailable": "Service unavailable – the node is not responding.",
   "board.arrangeAll": "⊞ Arrange all",
   "board.arrangeAllTitle": "Rearrange all tiles in a grid and expand them",
