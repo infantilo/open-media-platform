@@ -338,6 +338,15 @@ const CSS = `
 /* :not(:disabled) nötig: die globale Regel button:hover/:active (design-tokens.css) ist sonst spezifischer und deckt das Bild schwarz zu */
 .mcr-wall-hot:hover:not(:disabled), .mcr-wall-hot:active:not(:disabled) { background:rgba(255,255,255,.08); border-color:var(--omp-accent-cyan); }
 .mcr-wall-chips { display:flex; flex-wrap:wrap; gap:6px; min-height:26px; }
+.mcr-patch-scroll { overflow:auto; max-height:46vh; max-width:100%; }
+.mcr-patch-grid { border-collapse:collapse; font-size:var(--omp-font-size-sm); }
+.mcr-patch-grid th, .mcr-patch-grid td { border:1px solid var(--omp-border); padding:2px 4px; text-align:left; white-space:nowrap; }
+.mcr-patch-out { vertical-align:top; }
+.mcr-patch-out label, .mcr-patch-group label { display:inline-flex; gap:4px; align-items:center; margin:0 8px; font-weight:400; }
+.mcr-patch-out span { display:flex; gap:4px; margin-top:4px; }
+.mcr-patch-num { width:72px; }
+.mcr-patch-x { width:28px; height:24px; padding:0; background:var(--omp-bg); color:var(--omp-accent-cyan); border:1px solid var(--omp-border); border-radius:4px; cursor:pointer; }
+.mcr-patch-x[aria-pressed="true"] { background:var(--omp-surface-raised); border-color:var(--omp-accent-cyan); }
 .mcr-wall-ret { display:flex; flex-direction:column; gap:2px; margin-top:6px; font-size:var(--omp-font-size-sm); }
 .mcr-ret { display:flex; flex-wrap:wrap; gap:4px 10px; }
 .mcr-ret[data-reason="none"] b { color:var(--omp-danger, #d44); }

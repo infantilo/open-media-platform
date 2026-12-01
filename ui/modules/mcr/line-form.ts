@@ -5,6 +5,7 @@ import { field, h, input, modal, note, segmented, select } from "./mcr-dom.ts";
 import { chainEditor } from "./chain-editor.ts";
 import { type MonCfg, monitorEditor } from "./monitor-editor.ts";
 import { type Stage, type StageType } from "./chain-logic.ts";
+import { patchEditor } from "./patch-editor.ts";
 import { FORMAT_PRESETS, type HouseDraft, KINDS, type Kind, type LineDraft, validateHouse, validateLine } from "./mcr-logic.ts";
 
 const num = (v: string): number => Number(v.trim());
@@ -283,7 +284,18 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   const nz = (d.normalize ?? {}) as Record<string, unknown>;
   const sp = nz.audioSplit as { mode?: string; outputs?: { name: string; channels: number[] }[] } | undefined;
   const am = nz.audioMatrix as Record<string, unknown> | undefined;
-  let splitMode = am && Object.keys(am).length ? "matrix" : sp?.outputs?.length ? "custom" : sp?.mode === "tracks" || sp?.mode === "pairs" ? sp.mode : "off";
+  // Eine vollständige Matrix bzw. weitere Quellen bearbeitet der Patch-Editor; „mode“-Kurzformen bleiben JSON.
+  const hasPatch = Array.isArray(nz.sources) || Array.isArray((am as { inputs?: unknown } | undefined)?.inputs);
+  const houseChannels = Number((d.houseFormat as HouseDraft | undefined)?.audio?.channels ?? 2);
+  const patch = patchEditor(nz, houseChannels, 40, (k, tr) => {
+    if (k === "existing") {
+      const f = existingFields(Object.keys(tr).length ? tr : undefined);
+      return { el: f.el, read: f.read };
+    }
+    const f = transportFields(k, tr);
+    return { el: f.el, read: f.read };
+  });
+  let splitMode = hasPatch ? "patch" : am && Object.keys(am).length ? "matrix" : sp?.outputs?.length ? "custom" : sp?.mode === "tracks" || sp?.mode === "pairs" ? sp.mode : "off";
   const matrixJson = h("textarea", { rows: "7", spellcheck: "false", style: "width:100%;font-family:monospace;font-size:12px" }) as HTMLTextAreaElement;
   matrixJson.value = am && Object.keys(am).length ? JSON.stringify(am, null, 1) : "";
   matrixJson.placeholder = '{"mode":"pairs"}';
@@ -293,9 +305,10 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   const syncSplit = () => {
     splitJsonRow.style.display = splitMode === "custom" ? "" : "none";
     matrixRow.style.display = splitMode === "matrix" ? "" : "none";
+    patch.el.style.display = splitMode === "patch" ? "" : "none";
   };
   const splitSeg = segmented(
-    [{ value: "off", label: t("mcr.split.off") }, { value: "tracks", label: t("mcr.split.tracks"), title: t("mcr.split.tracksHint") }, { value: "pairs", label: t("mcr.split.pairs"), title: t("mcr.split.pairsHint") }, { value: "custom", label: t("mcr.split.custom") }, { value: "matrix", label: t("mcr.split.matrix"), title: t("mcr.split.matrixHint") }],
+    [{ value: "off", label: t("mcr.split.off") }, { value: "tracks", label: t("mcr.split.tracks"), title: t("mcr.split.tracksHint") }, { value: "pairs", label: t("mcr.split.pairs"), title: t("mcr.split.pairsHint") }, { value: "custom", label: t("mcr.split.custom") }, { value: "matrix", label: t("mcr.split.matrix"), title: t("mcr.split.matrixHint") }, { value: "patch", label: t("mcr.split.patch"), title: t("mcr.split.patchHint") }],
     splitMode,
     (v) => {
       splitMode = v;
@@ -368,7 +381,7 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.f.transport")), srcSeg, tpBox, ex.el),
     h("div", { class: "mcr-fieldset" }, sw(ownHouse, t("mcr.f.ownHouse")), hfBox),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.title")), chain.el),
-    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.split.title")), note(t("mcr.split.hint")), splitSeg, splitJsonRow, matrixRow),
+    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.split.title")), note(t("mcr.split.hint")), splitSeg, splitJsonRow, matrixRow, patch.el),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.mon.title")), mon.el),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.rec.title")), h("label", { class: "mcr-sw" }, recOn, t("mcr.rec.house")), recBox, note(t("mcr.rec.hint"))),
     h("div", { class: "mcr-fieldset" }, sw(wantRet, t("mcr.f.wantReturn")), retBox),
@@ -391,9 +404,16 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
       else delete out.monitoring;
       if (recOn.checked) out.record = { house: true, profileId: recProfile.value.trim(), ...(recDir.value.trim() ? { dir: recDir.value.trim() } : {}) };
       else delete out.record;
-      const norm = { ...nz } as Record<string, unknown>;
+      let norm = { ...nz } as Record<string, unknown>;
       delete norm.audioMatrix;
-      if (splitMode === "matrix") {
+      // Weitere Quellen gibt es nur im Patch-Editor; eine andere Wahl entfernt sie.
+      if (splitMode !== "patch" && splitMode !== "matrix") {
+        delete norm.sources;
+        delete norm.videoSource;
+      }
+      if (splitMode === "patch") {
+        norm = patch.read();
+      } else if (splitMode === "matrix") {
         let obj: unknown;
         try {
           obj = JSON.parse(matrixJson.value);

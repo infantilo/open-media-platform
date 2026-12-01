@@ -7299,3 +7299,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   `baseOffsetMs` → Bildverzögerung + `delayMs`). Reine und Materialisierungs-Tests, **nicht live**. **Grenzen:** Quellen-
   oder Patch-Änderung geht über den Umbau des Workflows (nicht stufenlos); kein automatischer Reserve-Umschalter je Quelle
   oder Spur; Versatz-Messung je Quelle nicht automatisch übernommen; negativer Versatz nur mit dem Bild der Hauptquelle.
+- **113.4 erledigt (2026-12-01):** Patch-Editor im Leitungsdialog (`ui/modules/mcr/patch-logic.ts`, `patch-editor.ts`).
+  Logik-Tests und Klicklauf im Headless-Chromium (Quelle anlegen, Kreuzpunkt, Versatz, Speichern; kein Verschieben beim
+  Klick). **Grenzen:** Hinweis „Bild wartet“ rechnet mit 25 Bildern/s; Pegel je Kreuzpunkt nur per JSON; nicht am
+  laufenden Event geprüft.
