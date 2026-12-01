@@ -148,6 +148,8 @@ pub struct Item {
     pub audio_mapping: Option<String>,
     /// Start-/Endpunkt und Haltemodus (Kap. 31.5); nur für `File`-Items wirksam.
     pub timing: Timing,
+    /// Nur für `File`-Items wirksam.
+    pub aspect: Aspect,
 }
 
 /// Framegenauer Start (Kap. 31.5): `hold` baut die Pipeline bis zum Preroll auf und hält sie an
@@ -270,7 +272,53 @@ fn video_caps(width: u32, height: u32) -> gst::Caps {
         .field("width", width as i32)
         .field("height", height as i32)
         .field("framerate", gst::Fraction::new(framerate().0 as i32, framerate().1 as i32))
+        // Quadratische Bildpunkte: sonst „löst“ videoscale ein 4:3-Bild über ein anderes Pixelseitenverhältnis, das im
+        // MXL-Flow verloren geht — das Bild erschiene verzerrt statt mit Balken.
+        .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
         .build()
+}
+
+/// Umgang mit Material, dessen Seitenverhältnis vom Ausgang abweicht (z. B. 4:3 in 16:9).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Aspect {
+    /// Seitenverhältnis behalten, Rest schwarz (Pillar-/Letterbox).
+    #[default]
+    Fit,
+    /// Verzerrt auf das ganze Bild ziehen (anamorphes Material ohne Kennzeichnung).
+    Stretch,
+    /// Bildfüllend: Mitte ausschneiden, Seitenverhältnis behalten.
+    Zoom,
+}
+
+impl Aspect {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "" | "fit" => Some(Self::Fit),
+            "stretch" => Some(Self::Stretch),
+            "zoom" => Some(Self::Zoom),
+            _ => None,
+        }
+    }
+}
+
+/// Skalierstufe eines Datei-Zweigs: `[aspectratiocrop !] videoscale`. Liefert (erstes, letztes) Element; beide sind in
+/// die Pipeline eingefügt und miteinander verbunden.
+fn build_scaler(pipeline: &gst::Pipeline, width: u32, height: u32, aspect: Aspect) -> Result<(gst::Element, gst::Element), String> {
+    let scale = gst::ElementFactory::make("videoscale")
+        .property("add-borders", aspect != Aspect::Stretch)
+        .build()
+        .map_err(|e| format!("videoscale: {e}"))?;
+    pipeline.add(&scale).map_err(|e| format!("add videoscale: {e}"))?;
+    if aspect != Aspect::Zoom {
+        return Ok((scale.clone(), scale));
+    }
+    let crop = gst::ElementFactory::make("aspectratiocrop")
+        .property("aspect-ratio", gst::Fraction::new(width as i32, height as i32))
+        .build()
+        .map_err(|e| format!("aspectratiocrop: {e}"))?;
+    pipeline.add(&crop).map_err(|e| format!("add aspectratiocrop: {e}"))?;
+    gst::Element::link(&crop, &scale).map_err(|e| format!("link aspectratiocrop: {e}"))?;
+    Ok((crop, scale))
 }
 
 fn audio_caps() -> gst::Caps {
@@ -365,13 +413,13 @@ fn build_testpattern_audio(pipeline: &gst::Pipeline, tone_freq: f64, live: bool)
 /// laufende Pipeline einfügen) erforderlich.
 /// Rückgabe: (`uridecodebin`-Element für Positions-/Dauer-Query,
 /// Video-Tail, Audio-Tail).
-fn build_generic_file(pipeline: &gst::Pipeline, uri: &str, width: u32, height: u32, with_video: bool) -> Result<(gst::Element, Option<gst::Element>, gst::Element), String> {
+fn build_generic_file(pipeline: &gst::Pipeline, uri: &str, width: u32, height: u32, with_video: bool, aspect: Aspect) -> Result<(gst::Element, Option<gst::Element>, gst::Element), String> {
     if !with_video {
         return build_generic_audio_file(pipeline, uri).map(|(s, a)| (s, None, a));
     }
     let vdeint = make_deinterlace()?;
     let vconvert = gst::ElementFactory::make("videoconvert").build().map_err(|e| format!("videoconvert: {e}"))?;
-    let vscale = gst::ElementFactory::make("videoscale").build().map_err(|e| format!("videoscale: {e}"))?;
+    let (scale_in, scale_out) = build_scaler(pipeline, width, height, aspect)?;
     let vrate = gst::ElementFactory::make("videorate").build().map_err(|e| format!("videorate: {e}"))?;
     let vcaps = gst::ElementFactory::make("capsfilter")
         .property("caps", video_caps(width, height))
@@ -380,11 +428,11 @@ fn build_generic_file(pipeline: &gst::Pipeline, uri: &str, width: u32, height: u
     pipeline
         .add(&vdeint)
         .and_then(|()| pipeline.add(&vconvert))
-        .and_then(|()| pipeline.add(&vscale))
         .and_then(|()| pipeline.add(&vrate))
         .and_then(|()| pipeline.add(&vcaps))
         .map_err(|e| format!("add file video chain: {e}"))?;
-    gst::Element::link_many([&vdeint, &vconvert, &vscale, &vrate, &vcaps]).map_err(|e| format!("link file video chain: {e}"))?;
+    gst::Element::link_many([&vdeint, &vconvert, &scale_in]).map_err(|e| format!("link file video chain: {e}"))?;
+    gst::Element::link_many([&scale_out, &vrate, &vcaps]).map_err(|e| format!("link file video chain: {e}"))?;
 
     let aconvert = gst::ElementFactory::make("audioconvert").build().map_err(|e| format!("audioconvert: {e}"))?;
     let aresample = gst::ElementFactory::make("audioresample").build().map_err(|e| format!("audioresample: {e}"))?;
@@ -541,7 +589,7 @@ fn make_deinterlace() -> Result<gst::Element, String> {
 /// default_settings()`-Gruppen — dieser Node hat nur einen Audio-Sender,
 /// s. Moduldoku. Rückgabe: (`mxfdemux`-Element für Positions-/Dauer-
 /// Query, Video-Tail, Audio-Tail).
-fn build_mxf_file(pipeline: &gst::Pipeline, path: &str, width: u32, height: u32, dist: Arc<Distributor>, mapping: Option<Mapping>) -> Result<(gst::Element, gst::Element, gst::Element), String> {
+fn build_mxf_file(pipeline: &gst::Pipeline, path: &str, width: u32, height: u32, dist: Arc<Distributor>, mapping: Option<Mapping>, aspect: Aspect) -> Result<(gst::Element, gst::Element, gst::Element), String> {
     let filesrc = gst::ElementFactory::make("filesrc")
         .property("location", path)
         .build()
@@ -556,7 +604,7 @@ fn build_mxf_file(pipeline: &gst::Pipeline, path: &str, width: u32, height: u32,
     let decodebin = gst::ElementFactory::make("decodebin").build().map_err(|e| format!("decodebin: {e}"))?;
     let vdeint = make_deinterlace()?;
     let vconvert = gst::ElementFactory::make("videoconvert").build().map_err(|e| format!("videoconvert: {e}"))?;
-    let vscale = gst::ElementFactory::make("videoscale").build().map_err(|e| format!("videoscale: {e}"))?;
+    let (scale_in, scale_out) = build_scaler(pipeline, width, height, aspect)?;
     let vrate = gst::ElementFactory::make("videorate").build().map_err(|e| format!("videorate: {e}"))?;
     let vcaps = gst::ElementFactory::make("capsfilter")
         .property("caps", video_caps(width, height))
@@ -567,12 +615,12 @@ fn build_mxf_file(pipeline: &gst::Pipeline, path: &str, width: u32, height: u32,
         .add(&decodebin)
         .and_then(|()| pipeline.add(&vdeint))
         .and_then(|()| pipeline.add(&vconvert))
-        .and_then(|()| pipeline.add(&vscale))
         .and_then(|()| pipeline.add(&vrate))
         .and_then(|()| pipeline.add(&vcaps))
         .and_then(|()| pipeline.add(&vqueue))
         .map_err(|e| format!("add video chain: {e}"))?;
-    gst::Element::link_many([&vdeint, &vconvert, &vscale, &vrate, &vcaps, &vqueue]).map_err(|e| format!("link video chain: {e}"))?;
+    gst::Element::link_many([&vdeint, &vconvert, &scale_in]).map_err(|e| format!("link video chain: {e}"))?;
+    gst::Element::link_many([&scale_out, &vrate, &vcaps, &vqueue]).map_err(|e| format!("link video chain: {e}"))?;
 
     let decodebin_sink = vdeint.static_pad("sink").ok_or("deinterlace: no sink pad")?;
     decodebin.connect_pad_added(move |_db, new_pad| {
@@ -859,13 +907,13 @@ fn build(config: &Config, item: &Item, tx: UnboundedSender<Event>, events: std::
             }
             if path.to_ascii_lowercase().ends_with(".mxf") {
                 let mapping = requested_mapping.clone().or_else(|| dist.mapping_named(audio::DEFAULT_MXF_MAPPING));
-                let (demux, v, a) = build_mxf_file(&pipeline, path, config.width, config.height, dist.clone(), mapping)?;
+                let (demux, v, a) = build_mxf_file(&pipeline, path, config.width, config.height, dist.clone(), mapping, item.aspect)?;
                 mxf_audio = true;
                 query_el = Some(demux);
                 (Some(v), a)
             } else {
                 let uri = gst::glib::filename_to_uri(path, None).map_err(|e| format!("filename_to_uri({path}): {e}"))?;
-                let (src, v, a) = build_generic_file(&pipeline, uri.as_str(), config.width, config.height, !config.audio_only)?;
+                let (src, v, a) = build_generic_file(&pipeline, uri.as_str(), config.width, config.height, !config.audio_only, item.aspect)?;
                 query_el = Some(src);
                 (v, a)
             }
@@ -1087,6 +1135,7 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, ready: oneshot::Sender<Re
                         duration_hint_ms: None,
                         audio_mapping: None,
                         timing: Timing::default(),
+                        aspect: Default::default(),
                     });
                     shared.lock().expect("lock poisoned").label = String::new();
                 }
@@ -1164,6 +1213,51 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, ready: oneshot::Sender<Re
                 duration_ms.store(dur, Ordering::Relaxed);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod aspect_tests {
+    use super::*;
+    use gst::prelude::*;
+
+    /// Ein 4:3-Bild (720x576, anamorphe Bildpunkte 16:15) durch die Skalierstufe nach 320x180; Helligkeit am linken Rand
+    /// und in der Mitte der mittleren Zeile.
+    fn run(aspect: Aspect) -> (u8, u8) {
+        gst::init().unwrap();
+        let p = gst::Pipeline::new();
+        let src = gst::ElementFactory::make("videotestsrc").property("num-buffers", 1i32).property_from_str("pattern", "white").build().unwrap();
+        let input = gst::ElementFactory::make("capsfilter")
+            .property("caps", gst::Caps::builder("video/x-raw").field("format", "GRAY8").field("width", 720i32).field("height", 576i32).field("pixel-aspect-ratio", gst::Fraction::new(16, 15)).build())
+            .build()
+            .unwrap();
+        p.add_many([&src, &input]).unwrap();
+        let (first, last) = build_scaler(&p, 320, 180, aspect).unwrap();
+        let mut caps = video_caps(320, 180);
+        caps.make_mut().set("format", "GRAY8");
+        let out = gst::ElementFactory::make("capsfilter").property("caps", caps).build().unwrap();
+        let sink = gst::ElementFactory::make("appsink").property("sync", false).build().unwrap();
+        p.add_many([&out, &sink]).unwrap();
+        gst::Element::link_many([&src, &input, &first]).unwrap();
+        gst::Element::link_many([&last, &out, &sink]).unwrap();
+        p.set_state(gst::State::Playing).unwrap();
+        let sample: gst::Sample = sink.emit_by_name::<Option<gst::Sample>>("pull-sample", &[]).expect("sample");
+        let map = sample.buffer().unwrap().map_readable().unwrap();
+        let row = 90 * 320;
+        let out = (map[row + 2], map[row + 160]);
+        let _ = p.set_state(gst::State::Null);
+        out
+    }
+
+    #[test]
+    fn four_by_three_is_pillarboxed_stretched_or_zoomed() {
+        let (edge, mid) = run(Aspect::Fit);
+        assert!(edge < 40 && mid > 200, "Balken links: {edge}/{mid}");
+        for a in [Aspect::Stretch, Aspect::Zoom] {
+            let (edge, mid) = run(a);
+            assert!(edge > 200 && mid > 200, "{a:?}: {edge}/{mid}");
+        }
+        assert_eq!((Aspect::parse(""), Aspect::parse("zoom"), Aspect::parse("x")), (Some(Aspect::Fit), Some(Aspect::Zoom), None));
     }
 }
 

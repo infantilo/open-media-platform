@@ -125,6 +125,7 @@ impl ParamStore for PlayerStore {
                     MethodArg { name: "mediaType".to_string(), kind: ParamType::String },
                     // ID einer Audio-Zuordnungsvorlage (s. `audioMappings`); leer = Standard.
                     MethodArg { name: "audioMapping".to_string(), kind: ParamType::String },
+                    MethodArg { name: "aspect".to_string(), kind: ParamType::String },
                 ],
             },
             // Kap. 31.5: gehaltenes Item (`load` mit `hold`) auf den TAI-Zeitpunkt `takeAt` (ns) freigeben.
@@ -191,6 +192,7 @@ impl ParamStore for PlayerStore {
                         duration_hint_ms: None,
                         audio_mapping: audio_mapping.clone(),
                         timing: Default::default(),
+                        aspect: Default::default(),
                     });
                     return Ok(());
                 }
@@ -205,6 +207,7 @@ impl ParamStore for PlayerStore {
                             duration_hint_ms: duration_ms_arg,
                             audio_mapping: audio_mapping.clone(),
                             timing: pipeline::Timing { hold: args.get("hold").and_then(Value::as_bool).unwrap_or(false), ..Default::default() },
+                    aspect: Default::default(),
                         });
                         return Ok(());
                     }
@@ -220,6 +223,9 @@ impl ParamStore for PlayerStore {
                             som_ms: args.get("somMs").and_then(Value::as_f64).filter(|v| *v > 0.0).map(|v| v as u64),
                             eom_ms: args.get("eomMs").and_then(Value::as_f64).filter(|v| *v > 0.0).map(|v| v as u64),
                         },
+                        // Seitenverhältnis: "" | fit (Balken) | stretch | zoom.
+                        aspect: pipeline::Aspect::parse(args.get("aspect").and_then(Value::as_str).unwrap_or(""))
+                            .ok_or_else(|| InvokeError::Message("aspect unbekannt (fit | stretch | zoom)".to_string()))?,
                     });
                     return Ok(());
                 }
@@ -231,6 +237,7 @@ impl ParamStore for PlayerStore {
                     duration_hint_ms: duration_ms_arg,
                     audio_mapping,
                     timing: pipeline::Timing { hold: args.get("hold").and_then(Value::as_bool).unwrap_or(false), ..Default::default() },
+                    aspect: Default::default(),
                 });
                 Ok(())
             }
@@ -246,6 +253,7 @@ impl ParamStore for PlayerStore {
                     duration_hint_ms: None,
                     audio_mapping: None,
                     timing: Default::default(),
+                    aspect: Default::default(),
                 });
                 Ok(())
             }

@@ -7234,7 +7234,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 | 112.5 ✅ (ohne Live-Lauf) | Grafik/Logo-Zuordnung je Ausgang, Typisierung der Felder, Voiceover/Audio-Preset | Live mit OGraf-Vorlagen gleicher ID |
 | 112.6 ✅ (ohne Live-Lauf) | Regional-Trigger → zweiter Channel | zwei Channels, Start/Stopp zeitgenau |
 | 112.7 | Treiber für externen Untertitel-Generator (**blockiert:** Protokoll-Handbuch) | gegen Nachbildung bzw. echtes Gerät |
-| 112.8 | VPS, AFD/4:3→16:9, Loudness, Audio-Shuffle | je Merkmal Test mit passendem Material |
+| 112.8 teilweise | VPS, AFD/4:3→16:9, Loudness, Audio-Shuffle | je Merkmal Test mit passendem Material |
 | 112.9 | Housekeeping nach Listenbedarf | Benutztes bleibt, Ungebrauchtes geht nach Frist in den Papierkorb |
 | 112.10 | Dauerlauf mit Mitschrift der Fremddateien (**blockiert:** Mitschrift) | Abweichungsbericht über mehrere Stunden |
 
@@ -7268,3 +7268,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 - **112.6 umgesetzt (2026-12-01):** `featureMap` (Merkmal → Child Event), benannte Channel-Trigger `start`/`stop` im
   Automator (vorher ohne Handler), Trigger-Kinder mit Vorlauf und Zielzeit. **Offen:** Live-Lauf mit zwei Channels;
   Bedeutung des Zusatzes „Delay“ (als `delayMs` einstellbar); Herkunft der Regionalliste.
+- **112.8 teilweise (2026-12-01):** Kanal-Player gibt feste quadratische Bildpunkte aus (vorher konnte 4:3/anamorphes
+  Material verzerrt in den Flow gehen) und kann `fit`/`stretch`/`zoom` (Test mit echter Skalierstufe); `audioMap`,
+  `aspectMap`; Loudness/VPS nur als Node-Befehl über `featureMap`. **Nicht gebaut:** VPS-Datenzeile (ETSI EN 300 231) und
+  AFD-Signal (SMPTE ST 2016) am Ausgang, Auswahl `aspect` in der Oberfläche; kein Live-Lauf mit 4:3-Dateien.

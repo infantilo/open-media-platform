@@ -131,7 +131,7 @@ fn full_patch(p: &PlanItem) -> Result<ItemPatch, String> {
     let mut m: Map<String, Value> = json!({
         "label": p.append.get("label").cloned().unwrap_or_else(|| json!(p.title)),
         "durationMs": p.append.get("durationMs").and_then(Value::as_u64).unwrap_or(DEFAULT_DURATION_MS),
-        "startType": "sequence", "endType": "", "transition": "cut", "children": [], "note": "",
+        "startType": "sequence", "endType": "", "transition": "cut", "children": [], "note": "", "audioMapping": "", "aspect": "",
     })
     .as_object()
     .cloned()

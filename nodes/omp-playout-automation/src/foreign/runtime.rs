@@ -34,6 +34,8 @@ fn default_config() -> Value {
         "liveMap": {},
         "childMap": {},
         "featureMap": {},
+        "audioMap": {},
+        "aspectMap": {},
         "offMedia": ["transparent"],
         "skipDone": true,
         "requireRelease": false,

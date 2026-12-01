@@ -670,7 +670,7 @@ fn item_meta_to_json(id: &str, m: &ItemMeta) -> Value {
     if let Some(f) = &m.media_ref.fallback_file {
         v["fallbackFile"] = serde_json::json!(f);
     }
-    for (k, val) in [("icon", &m.media_ref.icon), ("color", &m.media_ref.color), ("note", &m.media_ref.note), ("adClass", &m.media_ref.ad_class), ("audioMapping", &m.media_ref.audio_mapping), ("endType", &m.media_ref.end_type)] {
+    for (k, val) in [("icon", &m.media_ref.icon), ("color", &m.media_ref.color), ("note", &m.media_ref.note), ("adClass", &m.media_ref.ad_class), ("audioMapping", &m.media_ref.audio_mapping), ("endType", &m.media_ref.end_type), ("aspect", &m.media_ref.aspect)] {
         if !val.is_empty() {
             v[k] = serde_json::json!(val);
         }
@@ -1944,6 +1944,11 @@ impl AutomationStore {
         {
             return Err(format!("adClass „{c}\u{201c} unbekannt ({})", readiness::AD_CLASSES.join(" | ")));
         }
+        if let Some(a) = p.aspect.as_deref()
+            && !matches!(a, "" | "fit" | "stretch" | "zoom")
+        {
+            return Err(format!("aspect „{a}\u{201c} unbekannt (fit | stretch | zoom)"));
+        }
         if let Some(e) = p.end_type.as_deref()
             && !matches!(e, "" | "sequence" | "manual")
         {
@@ -2471,6 +2476,9 @@ fn load_args(meta: &ItemMeta) -> Value {
         if let Some(ms) = meta.media_ref.eom_ms {
             body["eomMs"] = serde_json::json!(ms);
         }
+        if !meta.media_ref.aspect.is_empty() {
+            body["aspect"] = serde_json::json!(meta.media_ref.aspect);
+        }
     }
     // Audio-Zuordnung des Events (Kapitel 27 / A4): der Player löst sie gegen die Quelle auf.
     if !meta.media_ref.audio_mapping.is_empty() {
@@ -2536,6 +2544,8 @@ struct ItemPatch {
     ad_class: Option<String>,
     #[serde(rename = "audioMapping")]
     audio_mapping: Option<String>,
+    /// `""`/`fit`, `stretch`, `zoom`.
+    aspect: Option<String>,
     /// `""`/`sequence` = weiter nach Plan, `manual` = Manual Hold am Ende.
     #[serde(rename = "endType")]
     end_type: Option<String>,
@@ -2595,7 +2605,7 @@ fn apply_item_patch(
     if let Some(l) = p.label {
         meta.label = l;
     }
-    for (field, val) in [(&mut meta.media_ref.note, p.note), (&mut meta.media_ref.icon, p.icon), (&mut meta.media_ref.color, p.color), (&mut meta.media_ref.ad_class, p.ad_class), (&mut meta.media_ref.audio_mapping, p.audio_mapping)] {
+    for (field, val) in [(&mut meta.media_ref.note, p.note), (&mut meta.media_ref.icon, p.icon), (&mut meta.media_ref.color, p.color), (&mut meta.media_ref.ad_class, p.ad_class), (&mut meta.media_ref.audio_mapping, p.audio_mapping), (&mut meta.media_ref.aspect, p.aspect)] {
         if let Some(v) = val {
             *field = v;
         }

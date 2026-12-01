@@ -125,6 +125,9 @@ pub struct MediaRef {
     pub som_ms: Option<u64>,
     #[serde(rename = "eomMs", default, skip_serializing_if = "Option::is_none")]
     pub eom_ms: Option<u64>,
+    /// Umgang mit abweichendem Seitenverhältnis am Player: leer/`fit` (Balken), `stretch`, `zoom`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub aspect: String,
     /// Kap. 112: Verbindung zu einem Event einer Fremdliste (vom Mitlauf gepflegt, sonst `None`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreign: Option<serde_json::Value>,

@@ -19,6 +19,10 @@ pub struct MapConfig {
     pub live_map: BTreeMap<String, Value>,
     /// Fremder Kind-Typ → Vorlage eines Child Events (JSON, `children.rs`); `delayMs`/`durationMs` werden gesetzt.
     pub child_map: BTreeMap<String, Value>,
+    /// Audio-Shuffle-Vorlage der Liste → ID einer OMP-Audio-Zuordnung.
+    pub audio_map: BTreeMap<String, Value>,
+    /// AFD-Angabe der Liste (z. B. `4:3`) → Umgang am Player (`fit` | `stretch` | `zoom`).
+    pub aspect_map: BTreeMap<String, Value>,
     /// Merkmal eines Events (z. B. ein Makro-Trigger) → Vorlage eines Child Events; Platzhalter `{value}`, `{title}`.
     pub feature_map: BTreeMap<String, Value>,
     /// Medienkennungen von Kindern, die „nichts zeigen“ bedeuten (Anfang der Kennung, z. B. `transparent`).
@@ -31,7 +35,7 @@ pub struct MapConfig {
 
 impl Default for MapConfig {
     fn default() -> Self {
-        Self { media_template: "{name}".into(), live_map: BTreeMap::new(), child_map: BTreeMap::new(), off_media: Vec::new(), feature_map: BTreeMap::new(), skip_done: true, require_release: false }
+        Self { media_template: "{name}".into(), live_map: BTreeMap::new(), child_map: BTreeMap::new(), off_media: Vec::new(), feature_map: BTreeMap::new(), audio_map: BTreeMap::new(), aspect_map: BTreeMap::new(), skip_done: true, require_release: false }
     }
 }
 
@@ -42,7 +46,7 @@ impl MapConfig {
         if let Some(s) = v.get("mediaTemplate").and_then(Value::as_str).filter(|s| s.contains("{name}")) {
             c.media_template = s.to_string();
         }
-        for (key, dst) in [("liveMap", &mut c.live_map), ("childMap", &mut c.child_map), ("featureMap", &mut c.feature_map)] {
+        for (key, dst) in [("liveMap", &mut c.live_map), ("childMap", &mut c.child_map), ("featureMap", &mut c.feature_map), ("audioMap", &mut c.audio_map), ("aspectMap", &mut c.aspect_map)] {
             if let Some(o) = v.get(key).and_then(Value::as_object) {
                 *dst = o.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             }
@@ -384,6 +388,14 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             }
             kids.push(k);
         }
+        // Audio-Shuffle und AFD: Zuordnung auf Event-Eigenschaften.
+        let mut handled = Vec::new();
+        for (feature, field, table) in [("AudioShuffle", "audioMapping", &cfg.audio_map), ("AFD", "aspect", &cfg.aspect_map)] {
+            if let Some(v) = e.features.get(feature).and_then(|v| table.get(v)).and_then(Value::as_str) {
+                patch.insert(field.into(), json!(v));
+                handled.push(feature);
+            }
+        }
         // Merkmale mit Zuordnung werden zu eigenen Kindern (zum Start des Events, falls die Vorlage nichts anderes sagt).
         for (feature, value) in &e.features {
             let Some(tpl) = cfg.feature_map.get(feature).filter(|t| !t.is_null()) else { continue };
@@ -406,7 +418,7 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             if e.kind == Kind::Clip && (f == "SOM" || (f == "Segment" && segment_number(e) > 0)) {
                 continue;
             }
-            if cfg.feature_map.contains_key(&f) {
+            if cfg.feature_map.contains_key(&f) || handled.contains(&f.as_str()) {
                 continue;
             }
             out.approximated.push(not_mapped(&e.uid, &label, &f, &v));
@@ -574,6 +586,21 @@ mod tests {
         let c: crate::children::ChildEvent = serde_json::from_value(kids[0].clone()).unwrap();
         c.validate().unwrap();
         assert!(!p.approximated.iter().any(|a| a.contains("REGIO START")));
+    }
+
+    #[test]
+    fn audio_shuffle_und_afd_zuordnen() {
+        let xml = include_str!("fixtures/mini.mpl").replace(
+            "<features>",
+            "<features><feature type=\"AFD\"><properties><aspectRatio type=\"4:3\"/></properties></feature><feature type=\"AudioShuffle\"><properties><effect><audioShuffle><trackPreset name=\"ST-AD\"/></audioShuffle></effect></properties></feature>",
+        );
+        let l = Mpl3.parse(xml.as_bytes(), &ParseCtx::default()).unwrap();
+        let cfg = MapConfig::from_json(&json!({"audioMap": {"ST-AD": "stereo-ad"}, "aspectMap": {"4:3": "fit"}}));
+        let p = plan(&l, &cfg);
+        assert_eq!((p.items[0].patch["audioMapping"].as_str(), p.items[0].patch["aspect"].as_str()), (Some("stereo-ad"), Some("fit")));
+        assert!(!p.approximated.iter().any(|a| a.contains("AFD") || a.contains("AudioShuffle")));
+        // Ohne Zuordnung bleibt es gemeldet.
+        assert!(plan(&l, &MapConfig::default()).approximated.iter().any(|a| a.contains("AudioShuffle")));
     }
 
     #[test]
