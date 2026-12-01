@@ -181,6 +181,7 @@ export class Wall {
         r.reason === "unknown" ? "" : r.since && r.key ? t("mcr.diag.since", { time: new Date(r.since).toLocaleTimeString() }) : "",
         r.reason === "none" ? "" : t(`mcr.retst.${r.reason}`),
         r.onAirCount > 1 ? t("mcr.retst.senders", { n: r.onAirCount }) : "",
+        r.video ? t("mcr.retst.video") : "",
         r.warn ?? "",
       ].filter(Boolean).join(" · ");
       return h("div", { class: "mcr-ret", "data-reason": r.reason }, h("b", {}, `${l.name} — ${r.key ? t("mcr.retst.now", { name: r.name || r.key }) : t("mcr.retst.none")}`), h("span", { class: "mcr-diag-meta" }, bits));

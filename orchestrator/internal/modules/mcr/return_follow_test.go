@@ -1,6 +1,8 @@
 package mcr
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
@@ -43,5 +45,26 @@ func TestReturnOffersOnlyFromRunningForeignWorkflowsWithProvenMixMinus(t *testin
 	l.Intercom = []byte(`{"return":{"source":{"type":"dynamic","policy":"irgendwas"}}}`)
 	if plan := PlanReturn(l, []Line{l}); plan.Action != "warn" {
 		t.Fatalf("%+v", plan)
+	}
+}
+
+func TestReturnVideoFollowsAndDisconnects(t *testing.T) {
+	fab := &fakeFabric{}
+	rt := &Runtime{Intercom: &Intercom{Fabric: fab}}
+	var run returnRun
+	step := func(sender string) {
+		t.Helper()
+		if err := rt.switchReturnVideo(context.Background(), &run, "ret", sender); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step("")   // nichts zu tun
+	step("v1") // verbinden
+	step("v1") // unverändert
+	step("v2") // wechseln
+	step("")   // trennen
+	got := strings.Join(fab.connects, ",")
+	if len(fab.connects) != 3 || !strings.Contains(got, "v1") || !strings.Contains(got, "v2") || !strings.Contains(got, "trennen>vrecv-ret") {
+		t.Fatal(got)
 	}
 }

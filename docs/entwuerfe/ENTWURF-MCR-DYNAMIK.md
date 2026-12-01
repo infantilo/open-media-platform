@@ -1,6 +1,6 @@
 # Entwurf: MCR – frei gepatchte Leitungen und dynamische Rückwege (Kap. 113)
 
-Stand 2026-12-01. **Nur Konzept, kein Code.** Nutzerauftrag: Beim Hinzufügen einer Leitung Bild aus Quelle 1 und Ton aus
+Stand 2026-12-01. Konzept; Umsetzungsstand und Abweichungen je Schritt in `UMSETZUNG.md`, Kapitel 113 (u. a. Kommentarkanal wird erklärt, nicht automatisch ermittelt). Nutzerauftrag: Beim Hinzufügen einer Leitung Bild aus Quelle 1 und Ton aus
 Quelle 2 und/oder 1 wählen, auskreuzen, Ton-zu-Bild-Versatz je Spur; die Rückweg-Quelle steht beim Anlegen oft noch nicht
 fest und wechselt (zuerst gibt Workflow 1, später Workflow 2 die Leitung auf Sendung). **Leitgedanke: alles dynamisch.**
 

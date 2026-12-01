@@ -4852,7 +4852,7 @@ Fremdliste ab (Ausnahme: „Hold“ folgt der Fremdliste). Abgleich als reine Fu
 das laufende Event wird nie neu geladen. Segmente kommen über eine Schnittstelle (zuerst Eingangskontrolle, später MAM),
 Regional-Start/Stopp als Channel-Trigger, externe Untertitel-Generatoren über einen eigenen Treiber-Node.
 
-## 38. MCR: Leitung als Patch, Rückweg als Regel (Kap. 113, Konzept 2026-12-01)
+## 38. MCR: Leitung als Patch, Rückweg als Regel (Kap. 113, 2026-12-01; Stand je Schritt in UMSETZUNG.md)
 
 `docs/entwuerfe/ENTWURF-MCR-DYNAMIK.md`. Erweitert §33: Eine Leitung hat ein stabiles Ergebnis aus austauschbaren Quellen;
 der Rückweg wird nicht verdrahtet, sondern zur Laufzeit aus Angeboten laufender Workflows nach Sendestatus gewählt,

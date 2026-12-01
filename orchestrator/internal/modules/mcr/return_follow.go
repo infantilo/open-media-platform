@@ -24,12 +24,16 @@ type ReturnStatus struct {
 	Since time.Time `json:"since"`
 	// Warn: warum nicht geschaltet werden konnte bzw. welche Angebote nicht taugen.
 	Warn string `json:"warn,omitempty"`
+	// Video: das Rückbild ist geschaltet.
+	Video bool `json:"video,omitempty"`
 }
 
 type returnRun struct {
 	state  ReturnState
 	sig    string // zuletzt geschaltet: "<Empfänger>|<Sender>"
 	status ReturnStatus
+	// video: zuletzt geschaltetes Rückbild "<Empfänger>|<Sender>".
+	video string
 }
 
 func dynamicPolicy(l Line) (ReturnPolicy, bool) {
@@ -175,6 +179,17 @@ func (rt *Runtime) followReturns(ctx context.Context, s *Service, e Event, now t
 		if err := rt.switchReturn(ctx, e, l, &run, sender); err != nil {
 			warn = append(warn, err.Error())
 		}
+		// Rückbild: nur wenn die Leitung eine Rückleitung hat; folgt demselben Anbieter wie der Ton.
+		if ret := roles[l.ID].Return; ret != "" {
+			video := ""
+			if os, ok := sources[choice.Key]; ok {
+				video = rt.offerVideo(os)
+			}
+			if err := rt.switchReturnVideo(ctx, &run, instanceOf(wf, ret), video); err != nil {
+				warn = append(warn, "Rückbild: "+err.Error())
+			}
+		}
+		run.status.Video = run.video != "" && !strings.HasSuffix(run.video, "|")
 		run.status.Warn = strings.Join(warn, "; ")
 		rt.setReturn(key, run)
 	}
@@ -221,6 +236,47 @@ func (rt *Runtime) offerSender(ctx context.Context, os offerSource) (string, str
 		}
 	}
 	return "", "der angebotene Ausgang hat keinen Tonsender"
+}
+
+// offerVideo: Bildsender des Angebots ("" = das Angebot hat kein Bild).
+func (rt *Runtime) offerVideo(os offerSource) string {
+	for _, m := range os.port.Members {
+		if inst := instanceOf(os.wf, m.Role); inst != "" {
+			if id, ok := rt.Intercom.Fabric.ReturnVideoSender(inst, m.Port); ok {
+				return id
+			}
+		}
+	}
+	return ""
+}
+
+// switchReturnVideo legt das Rückbild auf die Rückleitung bzw. trennt es.
+func (rt *Runtime) switchReturnVideo(ctx context.Context, run *returnRun, instance, sender string) error {
+	if instance == "" {
+		run.video = ""
+		return nil
+	}
+	recv, ok := rt.Intercom.Fabric.ReturnVideoReceiver(instance)
+	if !ok {
+		run.video = ""
+		return nil // die Rückleitung nimmt kein Bild
+	}
+	sig := recv + "|" + sender
+	if sig == run.video || (sender == "" && run.video == "") {
+		return nil
+	}
+	var err error
+	if sender == "" {
+		err = rt.Intercom.Fabric.Disconnect(ctx, recv)
+	} else {
+		err = rt.Intercom.Fabric.Connect(ctx, sender, recv)
+	}
+	if err != nil {
+		run.video = ""
+		return err
+	}
+	run.video = sig
+	return nil
 }
 
 // switchReturn legt `sender` auf den Programmeingang des Rückwegs; ohne Sender wird getrennt (nie bleibt ein ungeprüfter Ton liegen).

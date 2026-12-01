@@ -222,3 +222,8 @@ func (f *fakeFabric) Disconnect(_ context.Context, receiver string) error {
 	f.connects = append(f.connects, "trennen>"+receiver)
 	return nil
 }
+
+func (f *fakeFabric) ReturnVideoSender(inst, _ string) (string, bool) {
+	return "video-" + inst, !f.noSender
+}
+func (f *fakeFabric) ReturnVideoReceiver(inst string) (string, bool) { return "vrecv-" + inst, true }

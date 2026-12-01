@@ -81,13 +81,22 @@ func (f mcrFabric) node(instanceID string) (registry.NodeView, bool) {
 }
 
 func (f mcrFabric) AudioSender(instanceID, hint string) (string, bool) {
+	return f.sender(instanceID, hint, mcrFormatAudio)
+}
+
+// ReturnVideoSender: Bildsender einer Instanz für das Rückbild, Auswahl wie beim Ton.
+func (f mcrFabric) ReturnVideoSender(instanceID, hint string) (string, bool) {
+	return f.sender(instanceID, hint, mcrFormatVideo)
+}
+
+func (f mcrFabric) sender(instanceID, hint, format string) (string, bool) {
 	n, ok := f.node(instanceID)
 	if !ok {
 		return "", false
 	}
 	first := ""
 	for _, s := range n.Senders {
-		if s.Format != mcrFormatAudio {
+		if s.Format != format {
 			continue
 		}
 		if hint != "" && strings.Contains(s.Label, hint) {
@@ -104,12 +113,20 @@ func (f mcrFabric) AudioSender(instanceID, hint string) (string, bool) {
 }
 
 func (f mcrFabric) AudioReceiver(instanceID string) (string, bool) {
+	return f.receiver(instanceID, mcrFormatAudio)
+}
+
+func (f mcrFabric) ReturnVideoReceiver(instanceID string) (string, bool) {
+	return f.receiver(instanceID, mcrFormatVideo)
+}
+
+func (f mcrFabric) receiver(instanceID, format string) (string, bool) {
 	n, ok := f.node(instanceID)
 	if !ok {
 		return "", false
 	}
 	for _, r := range n.Receivers {
-		if r.Format == mcrFormatAudio {
+		if r.Format == format {
 			return r.ID, true
 		}
 	}

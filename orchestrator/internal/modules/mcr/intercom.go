@@ -131,6 +131,9 @@ type Fabric interface {
 	IntercomReceiver(slot int) (string, bool)
 	// IntercomSender: Mix-Ausgang „Intercom Mix <slot>“.
 	IntercomSender(slot int) (string, bool)
+	// ReturnVideoSender/ReturnVideoReceiver: Rückbild (Kap. 113.7).
+	ReturnVideoSender(instanceID, labelHint string) (string, bool)
+	ReturnVideoReceiver(instanceID string) (string, bool)
 	Connect(ctx context.Context, fromSender, toReceiver string) error
 	Disconnect(ctx context.Context, receiver string) error
 }

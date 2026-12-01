@@ -7276,7 +7276,7 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   Abbruch bei unlesbaren Playlisten, Papierkorb über die vorhandene Verwendungsprüfung), Einstellungen in der Oberfläche.
   Test der Entscheidung; **nicht** an einem laufenden Stack mit echten Dateien geprüft. Nur oberste Ordnerebene.
 
-## Kapitel 113: MCR – frei gepatchte Leitungen und dynamische Rückwege (Nutzerauftrag 2026-12-01, **nur Konzept**)
+## Kapitel 113: MCR – frei gepatchte Leitungen und dynamische Rückwege (Nutzerauftrag 2026-12-01, **113.1–113.6, 113.8 gebaut, 113.7 teilweise; ohne Live-Lauf**)
 
 `docs/entwuerfe/ENTWURF-MCR-DYNAMIK.md`: mehrere Quellen je Leitung, Kreuzschiene, Versatz je Spur; Rückweg als Regel
 (Angebote der Workflows, Wahl nach Tally, automatisches Mix-minus). Schritte 113.1–113.7 dort.
@@ -7303,3 +7303,6 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
   Logik-Tests und Klicklauf im Headless-Chromium (Quelle anlegen, Kreuzpunkt, Versatz, Speichern; kein Verschieben beim
   Klick). **Grenzen:** Hinweis „Bild wartet“ rechnet mit 25 Bildern/s; Pegel je Kreuzpunkt nur per JSON; nicht am
   laufenden Event geprüft.
+- **113.7 teilweise (2026-12-01):** Rückbild folgt dem gewählten Anbieter auf die Rückleitung (Test mit Attrappe).
+  **Nicht gebaut:** Sprech-Vorrang im Intercom (braucht eine Erweiterung des Intercom-Vertrags), gespeichertes
+  Umschalt-Protokoll (Umschaltungen stehen nur im Orchestrator-Log; die Wand zeigt den aktuellen Stand).
