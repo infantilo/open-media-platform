@@ -73,8 +73,10 @@ pub enum StartMode {
     Sequential,
     /// Gleichzeitig mit dem Eltern-Event (Kinder).
     ParentStart,
-    /// Relativ zum Ende des Eltern-Events (Kinder).
+    /// Vor dem Ende des Eltern-Events (Kinder, Versatz `start_offset_ms`).
     ParentEnd,
+    /// Nach dem Ende des Eltern-Events (Kinder).
+    AfterParentEnd,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,7 +84,10 @@ pub enum EndMode {
     Duration,
     /// Läuft bis zur manuellen Weiterschaltung.
     Hold,
+    /// Nach dem Ende des Eltern-Events (Versatz `end_offset_ms`; 0 = mit dem Eltern-Event).
     ParentEnd,
+    /// Vor dem Ende des Eltern-Events (Versatz `end_offset_ms`).
+    BeforeParentEnd,
     None,
 }
 
@@ -107,7 +112,9 @@ pub struct ForeignEvent {
     /// Geplanter Start/Ende (UTC ms), soweit das Fremdsystem sie berechnet hat.
     pub start_ms: Option<i64>,
     pub end_ms: Option<i64>,
-    /// Dauer aus dem Event (nur bei `EndMode::Duration`); bei Kindern Versatz-Ende `-ParentEnd` getrennt in `end_offset_ms`.
+    /// Versatz des Starts aus dem Ablauf (nur relative Starts; bei fester Uhrzeit `None`).
+    pub start_offset_ms: Option<i64>,
+    /// Dauer aus dem Event (`EndMode::Duration`; bei `EndMode::Hold` die geplante Dauer ohne selbsttätiges Ende).
     pub duration_ms: Option<i64>,
     pub end_offset_ms: Option<i64>,
     pub transition: Option<String>,

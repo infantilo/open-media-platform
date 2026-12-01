@@ -68,6 +68,8 @@ pub struct PlanItem {
     /// Geplante Zeiten aus der Fremdliste (UTC ms).
     pub start_ms: Option<i64>,
     pub end_ms: Option<i64>,
+    /// Angaben der Fremdliste, die (noch) nicht abgebildet werden — nur für den Abgleich, damit ihre Änderung auffällt.
+    pub extra: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default)]
@@ -87,11 +89,84 @@ fn transition(t: &str) -> (&'static str, bool) {
 }
 
 fn effective_duration(e: &ForeignEvent) -> Option<i64> {
-    match (e.duration_ms, e.start_ms, e.end_ms) {
-        (Some(d), ..) if e.end_mode == EndMode::Duration && d > 0 => Some(d),
-        (_, Some(s), Some(en)) if en > s => Some(en - s),
-        _ => None,
+    let from_list = e.duration_ms.filter(|d| *d > 0);
+    match e.end_mode {
+        // Die berechneten Zeiten verschieben sich im Betrieb; die Dauer aus dem Ablauf bleibt stabil.
+        EndMode::Duration | EndMode::Hold if from_list.is_some() => from_list,
+        _ => match (e.start_ms, e.end_ms) {
+            (Some(s), Some(en)) if en > s => Some(en - s),
+            _ => None,
+        },
     }
+}
+
+/// Zeitangaben eines Kindes aus seinem **Ablauf** (Versatz und Bezug), nicht aus den berechneten Zeiten: die fehlen bei
+/// gelaufenen Kindern eines noch laufenden Events und ändern sich mit jeder Verschiebung.
+/// Liefert `false`, wenn der Bezug nicht abbildbar ist (dann Näherung aus den Zeiten).
+fn child_timing(c: &ForeignEvent, parent: &ForeignEvent, o: &mut Map<String, Value>) -> bool {
+    for k in ["timing", "delayMs", "endBeforeEndMs", "endAfterEndMs"] {
+        o.remove(k);
+    }
+    let offset = c.start_offset_ms.unwrap_or(0).max(0);
+    let (timing, delay, exact) = match c.start_mode {
+        StartMode::ParentStart => ("RELATIVE_TO_START", offset, true),
+        StartMode::ParentEnd => ("RELATIVE_TO_END", offset, true),
+        StartMode::AfterParentEnd => ("AFTER_END", offset, true),
+        StartMode::Fixed | StartMode::Sequential => {
+            let d = match (c.start_ms, parent.start_ms) {
+                (Some(cs), Some(ps)) if cs >= ps => cs - ps,
+                _ => 0,
+            };
+            ("RELATIVE_TO_START", d, false)
+        }
+    };
+    o.insert("timing".into(), json!(timing));
+    o.insert("delayMs".into(), json!(delay));
+    let end = c.end_offset_ms.unwrap_or(0).max(0);
+    // `durationMs` 0 = bis zum Ende des Events.
+    let duration = match c.end_mode {
+        EndMode::Duration => c.duration_ms.unwrap_or(0).max(0),
+        EndMode::ParentEnd if end > 0 => {
+            o.insert("endAfterEndMs".into(), json!(end));
+            0
+        }
+        EndMode::BeforeParentEnd if end > 0 => {
+            o.insert("endBeforeEndMs".into(), json!(end));
+            0
+        }
+        _ => 0,
+    };
+    // Eine feste Dauer aus der Vorlage (`childMap`) gilt, wenn die Liste selbst keine nennt.
+    if duration > 0 {
+        o.insert("durationMs".into(), json!(duration));
+    } else {
+        o.entry("durationMs").or_insert(json!(0));
+    }
+    exact
+}
+
+/// Alles, was an einem Event hängt und nicht in `append`/`patch` landet.
+fn unmapped(e: &ForeignEvent) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    for (k, v) in &e.features {
+        m.insert(k.clone(), v.clone());
+    }
+    if let Some(s) = e.som_ms.filter(|s| *s != 0) {
+        m.insert("SOM".into(), format!("{s} ms"));
+    }
+    if let Some(s) = e.meta.get("segment") {
+        m.insert("Segment".into(), s.clone());
+    }
+    if let Some(b) = e.backup_source.as_ref().filter(|b| e.source.as_ref() != Some(b)) {
+        m.insert("Rückfallquelle".into(), b.clone());
+    }
+    m
+}
+
+/// Meldung für eine nicht abgebildete Angabe. Der Wert steht am Ende in Klammern, damit der Bericht nach Merkmal gruppiert.
+fn not_mapped(uid: &str, label: &str, what: &str, value: &str) -> String {
+    let v = if value.is_empty() { String::new() } else { format!(" („{value}“)") };
+    format!("{uid} „{label}“: {what} nicht abgebildet{v}")
 }
 
 pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
@@ -124,6 +199,8 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             }
             Kind::Clip | Kind::Live => {}
         }
+        // Kommentare gehören zum nächsten Sendeevent, auch wenn dieses ausgelassen wird — sonst wandern sie weiter.
+        let mut notes = std::mem::take(&mut pending_notes);
         if !e.enabled {
             out.dropped.push(format!("{} „{}“: deaktiviert", e.uid, e.title));
             continue;
@@ -154,9 +231,6 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
                 });
                 append.insert("eventType".into(), json!("LIVE"));
                 append.insert("sourceSelectorJson".into(), json!(sel.to_string()));
-                if let Some(b) = &e.backup_source {
-                    out.approximated.push(format!("{} „{label}“: Rückfallquelle „{b}“ nicht abgebildet", e.uid));
-                }
             }
         }
         if let Some(d) = effective_duration(e) {
@@ -171,8 +245,8 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             _ => {}
         }
         if e.end_mode == EndMode::Hold {
-            // Läuft bis zur manuellen Weiterschaltung: ohne Dauer bleibt das Event stehen.
-            out.approximated.push(format!("{} „{label}“: „Hold“ — Event endet erst durch Bedienung", e.uid));
+            // Kein selbsttätiges Weiterschalten; die Dauer bleibt als Planwert (Anzeige, Kinder relativ zum Ende).
+            patch.insert("endType".into(), json!("manual"));
         }
         if let Some(t) = &e.transition {
             let (tr, soft) = transition(t);
@@ -184,35 +258,48 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
         if cfg.require_release {
             patch.insert("requireRelease".into(), json!(true));
         }
-        let mut notes = std::mem::take(&mut pending_notes);
         if let Some(b) = &pending_block {
             notes.insert(0, format!("Block: {b}"));
         }
-        if !notes.is_empty() {
-            patch.insert("note".into(), json!(notes.join(" | ")));
-        }
         // Kinder
         let mut kids = Vec::new();
-        for c in &e.children {
-            let Kind::Child(t) = &c.kind else { continue };
+        let mut extra = unmapped(e);
+        for (n, c) in e.children.iter().enumerate() {
+            let t = match &c.kind {
+                Kind::Child(t) => t,
+                Kind::Comment => {
+                    if let Some(text) = &c.comment {
+                        notes.push(text.clone());
+                    }
+                    continue;
+                }
+                other => {
+                    out.dropped.push(format!("{} „{label}“: Kind vom Typ {other:?} nicht abgebildet", c.uid));
+                    continue;
+                }
+            };
+            // Für den Abgleich: auch nicht abgebildete Kinder und Felder (Audio-Preset, Merkmale).
+            let mut print = format!("{t} {} {:?} {:?} {:?} {:?} {:?}", c.media_name.as_deref().unwrap_or(""), c.start_mode, c.start_offset_ms, c.end_mode, c.duration_ms, c.end_offset_ms);
+            for (k, v) in c.meta.iter().chain(c.features.iter()) {
+                print.push_str(&format!(" {k}={v}"));
+            }
+            extra.insert(format!("Kind {n}"), print);
+            if !c.enabled {
+                out.dropped.push(format!("{} „{label}“: Kind „{t}“ deaktiviert", c.uid));
+                continue;
+            }
             let Some(tpl) = cfg.child_map.get(t) else {
                 out.dropped.push(format!("{} „{label}“: Kind „{t}“ ohne Eintrag in childMap", c.uid));
                 continue;
             };
             let mut k = tpl.clone();
             if let Some(o) = k.as_object_mut() {
-                let delay = match (c.start_ms, e.start_ms) {
-                    (Some(cs), Some(ps)) if cs >= ps => (cs - ps) as u64,
-                    _ => 0,
-                };
-                o.insert("delayMs".into(), json!(delay));
-                let dur = match (c.start_ms, c.end_ms) {
-                    (Some(s), Some(en)) if en > s => (en - s) as u64,
-                    _ => 0, // 0 = bis zum Ende des Primary
-                };
-                o.entry("durationMs").or_insert(json!(dur));
+                if !child_timing(c, e, o) {
+                    out.approximated.push(format!("{} „{label}“: Zeitbezug von Kind „{t}“ nur angenähert", c.uid));
+                }
                 for (k2, v) in &c.meta {
-                    if let Some(f) = k2.strip_prefix("cg.") {
+                    // `cg.layer` ist die Ebene im Fremdsystem, kein Feld der Vorlage.
+                    if let Some(f) = k2.strip_prefix("cg.").filter(|f| *f != "layer") {
                         o.entry("data").or_insert_with(|| json!({})).as_object_mut().map(|d| d.insert(f.to_string(), json!(v)));
                     }
                 }
@@ -220,15 +307,25 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
                     o.entry("templateId").or_insert(json!(m));
                 }
             }
+            if let Some(l) = c.meta.get("cg.layer").filter(|l| *l != "Auto") {
+                out.approximated.push(format!("{} „{label}“: Grafik-Ebene nicht abgebildet („{l}“)", c.uid));
+            }
+            if let Some(p) = c.meta.get("audioMixer.preset") {
+                out.approximated.push(format!("{} „{label}“: Audio-Preset nicht abgebildet („{p}“)", c.uid));
+            }
+            for (f, v) in &c.features {
+                out.approximated.push(not_mapped(&c.uid, &label, f, v));
+            }
             kids.push(k);
         }
         if !kids.is_empty() {
             patch.insert("children".into(), Value::Array(kids));
         }
-        for f in ["Loudness", "AudioShuffle", "Subtitle"] {
-            if let Some(v) = e.features.get(f).filter(|v| !v.is_empty()) {
-                out.approximated.push(format!("{} „{label}“: {f} „{v}“ nicht abgebildet", e.uid));
-            }
+        if !notes.is_empty() {
+            patch.insert("note".into(), json!(notes.join(" | ")));
+        }
+        for (f, v) in unmapped(e) {
+            out.approximated.push(not_mapped(&e.uid, &label, &f, &v));
         }
         out.items.push(PlanItem {
             uid: e.uid.clone(),
@@ -240,6 +337,7 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             is_live: e.kind == Kind::Live,
             start_ms: e.start_ms,
             end_ms: e.end_ms,
+            extra,
         });
     }
     out
@@ -292,6 +390,66 @@ mod tests {
         assert_eq!(kids[0]["delayMs"], 0);
         assert_eq!(kids[1]["data"]["Titel"], "Ein Titel");
         assert!(p.dropped.is_empty());
+    }
+
+    #[test]
+    fn hold_schaltet_nicht_selbst_weiter() {
+        let p = plan(&list(), &MapConfig::default());
+        let live = &p.items[1];
+        assert_eq!(live.patch["endType"], "manual");
+        // Geplante Dauer aus dem Ablauf (8:30), nicht aus den berechneten Zeiten.
+        assert_eq!(live.append["durationMs"], 510_000);
+        assert!(!p.items[0].patch.contains_key("endType"));
+    }
+
+    #[test]
+    fn kinderzeiten_aus_dem_ablauf() {
+        let cfg = MapConfig::from_json(&json!({"childMap": {"LogoHD": {"type": "LOGO"}, "VIZ": {"type": "GRAPHIC"}}}));
+        let mut l = list();
+        let before = plan(&l, &cfg).items[0].patch["children"].clone();
+        assert_eq!(before[0], json!({"type": "LOGO", "timing": "RELATIVE_TO_START", "delayMs": 0, "durationMs": 0, "templateId": "transparent_720"}));
+        assert_eq!(before[1]["endBeforeEndMs"], 10_000);
+        assert!(before[1]["data"].get("layer").is_none());
+        // Gelaufene Kinder eines noch laufenden Events haben keine Zeiten mehr: keine Änderung.
+        for c in &mut l.events[1].children {
+            c.start_ms = None;
+            c.end_ms = None;
+            c.state = "Done".into();
+        }
+        assert_eq!(plan(&l, &cfg).items[0].patch["children"], before);
+        let c = &mut l.events[1].children[1];
+        (c.start_mode, c.start_offset_ms, c.end_mode, c.duration_ms) = (StartMode::ParentEnd, Some(60_000), EndMode::Duration, Some(32_000));
+        let k = plan(&l, &cfg).items[0].patch["children"][1].clone();
+        assert_eq!((k["timing"].as_str(), k["delayMs"].as_u64(), k["durationMs"].as_u64()), (Some("RELATIVE_TO_END"), Some(60_000), Some(32_000)));
+        // Alle erzeugten Kinder bestehen die Prüfung des Automators.
+        for k in plan(&l, &cfg).items[0].patch["children"].as_array().unwrap() {
+            serde_json::from_value::<crate::children::ChildEvent>(k.clone()).unwrap().validate().unwrap();
+        }
+    }
+
+    #[test]
+    fn jedes_nicht_abgebildete_merkmal_steht_im_bericht() {
+        let xml = include_str!("fixtures/mini.mpl").replace(
+            "<features>",
+            "<features><feature type=\"AFD\"><properties><aspectRatio type=\"16:9\"/></properties></feature><feature type=\"REGIO START\"><properties><macro value=\"START (Delay)\"/></properties></feature>",
+        )
+        .replace("<video jobType=\"Play\"/>", "<video jobType=\"Play\"/><segment type=\"Markup\"><markup name=\"TxSegments\" orderNo=\"1\"/></segment>");
+        let p = plan(&Mpl3.parse(xml.as_bytes(), &ParseCtx::default()).unwrap(), &MapConfig::default());
+        for what in ["AFD", "REGIO START nicht abgebildet („START (Delay)“)", "Loudness", "Subtitle", "SOM", "Segment nicht abgebildet („Markup TxSegments 1“)"] {
+            assert!(p.approximated.iter().any(|a| a.contains(what)), "{what}: {:?}", p.approximated);
+        }
+        assert_eq!(p.items[0].extra.get("AFD").map(String::as_str), Some("16:9"));
+    }
+
+    #[test]
+    fn kommentar_bleibt_bei_seinem_event() {
+        let mut l = list();
+        let comment = l.events.remove(3);
+        l.events.insert(1, comment); // vor dem Datei-Event
+        assert!(plan(&l, &MapConfig::default()).items[0].patch["note"].as_str().unwrap().contains("Validierungsproblem"));
+        l.events[2].state = "Done".into();
+        let p = plan(&l, &MapConfig::default());
+        assert!(!p.items[0].patch.get("note").and_then(Value::as_str).unwrap_or("").contains("Validierungsproblem"));
     }
 
     #[test]

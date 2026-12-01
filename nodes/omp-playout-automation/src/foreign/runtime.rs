@@ -19,7 +19,9 @@ fn default_config() -> Value {
     json!({
         "watchDir": "",
         "channelKey": "",
-        "maxAgeSec": 120,
+        // Dateien entstehen nur bei Zustandswechseln; während langer Sendungen liegen Minuten dazwischen.
+        "maxAgeSec": 900,
+        "graceSec": 30,
         "pollSec": 5,
         "settleMs": 1500,
         "autoSync": true,
@@ -168,7 +170,9 @@ pub fn start(plugins: Arc<PluginRegistry>) {
 fn group(notes: &[String]) -> Vec<Value> {
     let mut m: BTreeMap<String, (usize, String)> = BTreeMap::new();
     for n in notes {
-        let reason = n.split_once("\u{201c}: ").or_else(|| n.split_once(": ")).map(|x| x.1).unwrap_or(n).to_string();
+        let reason = n.split_once("\u{201c}: ").or_else(|| n.split_once(": ")).map(|x| x.1).unwrap_or(n);
+        // Angehängten Wert („…“) abschneiden: gruppiert wird nach der Ursache.
+        let reason = reason.split_once(" (\u{201e}").map(|x| x.0).unwrap_or(reason).to_string();
         let e = m.entry(reason).or_insert((0, n.clone()));
         e.0 += 1;
     }
@@ -194,13 +198,14 @@ pub fn status_json(plugins: &PluginRegistry) -> Value {
     for a in adapters() {
         let pid = format!("{PLUGIN_PREFIX}{}", a.id());
         let Some(p) = plugins.get(&pid) else { continue };
-        let max_age = p.config.get("maxAgeSec").and_then(Value::as_i64).unwrap_or(120) * 1000;
+        let max_age = p.config.get("maxAgeSec").and_then(Value::as_i64).unwrap_or(900) * 1000;
+        let grace = p.config.get("graceSec").and_then(Value::as_i64).unwrap_or(30) * 1000;
         let mut o = json!({"id": a.id(), "pluginId": pid, "label": a.label(), "enabled": p.enabled,
             "watchDir": p.config.get("watchDir"), "channelKey": p.config.get("channelKey")});
         if let Some(s) = g.get(a.id()).filter(|s| s.files_loaded > 0 || s.error.is_some() || !s.rejected.is_empty()) {
             let age = sync::age_ms(&s.list, now);
             // Maßgeblich ist das Alter der neuesten brauchbaren Datei (Hausuhr der Datei), nicht der Prüfzeitpunkt.
-            let stale = age.map(|a| a > max_age).unwrap_or(s.files_loaded == 0);
+            let stale = sync::stale(&s.list, now, max_age, grace).unwrap_or(s.files_loaded == 0);
             let on_air = sync::on_air(&s.list, now).map(|e| json!({"uid": e.uid, "title": e.title, "mediaName": e.media_name, "startMs": e.start_ms, "endMs": e.end_ms}));
             if let Some(m) = o.as_object_mut() {
                 m.extend(
@@ -209,7 +214,7 @@ pub fn status_json(plugins: &PluginRegistry) -> Value {
                         "houseTimeMs": s.list.house_time_ms, "ageMs": age, "stale": stale && p.enabled,
                         "loadedMs": s.loaded_ms, "checkedMs": s.checked_ms, "filesLoaded": s.files_loaded,
                         "onAir": on_air, "events": s.list.count_all(),
-                        "diff": {"added": s.last_diff.added.len(), "removed": s.last_diff.removed.len(), "changed": s.last_diff.changed.len()},
+                        "diff": {"added": s.last_diff.added.len(), "removed": s.last_diff.removed.len(), "changed": s.last_diff.changed.len(), "moved": s.last_diff.moved.len()},
                         "rejected": s.rejected, "error": s.error, "warnings": s.list.warnings.len(),
                         "report": report_json(&s.plan),
                     })

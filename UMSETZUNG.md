@@ -7219,3 +7219,30 @@ mit Korrektur 47 und 61 % — im Streubereich. Nicht gemessen: bewegte Grafik, 7
 `ARCHITECTURE.md` §36. Schritte: **111.1** eine fremde NMOS/MXL-Funktion von Hand anbinden und Abweichungen festhalten · **111.2**
 Manifest-Format + Prüfung in CI · **111.3** Verzeichnis lesen und Eintrag importieren (Administrator) · **111.4** Oberfläche.
 
+
+## Kapitel 112: Synchron mitlaufendes Playout zu einer Fremdliste (Nutzerauftrag 2026-12-01, **nur Entwurf, noch kein Code**)
+
+Entwurf, Befund, Entscheidungen und Schutzregeln: **`docs/entwuerfe/ENTWURF-SYNC-MITLAUF.md`**. Hebt die Vertagung des
+Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
+
+| Schritt | Inhalt | Verifikation |
+|---|---|---|
+| 112.1 ✅ | Fehler F1–F6 in `foreign/` beheben, jedes nicht abgebildete Merkmal im Bericht | Unit-Tests je Fehler; Echtdateien: 0 Änderungen, wo sich in der Datei nichts änderte |
+| 112.2 | Abgleich als reine Funktion mit Schutzregeln (§3) | Tests mit künstlich veränderten Listen: einfügen, löschen, verschieben, kürzen, laufendes Event geändert/verschwunden, Hold, Haupt↔Reserve |
+| 112.3 | Modus `sync`: Operationen anwenden, eigene Uhr, Hold folgen, Abweichungsalarm, dauerhafte Zuordnung, Einstieg mitten im Event | Live am Testchannel mit zeitlich eingespielten Dateien: laufendes Event ohne Neuladen; Hold-Verspätung gemessen |
+| 112.4 | Asset-Bezug, automatisches Bereitstellen, SOM + Segmente aus der Eingangskontrolle, Pullliste (UI/API/CSV) | fehlender Inhalt landet am Player; Segment 2 beginnt bildgenau an seiner Marke |
+| 112.5 | Grafik/Logo-Zuordnung je Ausgang, Typisierung der Felder, Voiceover/Audio-Preset | Live mit OGraf-Vorlagen gleicher ID |
+| 112.6 | Regional-Trigger → zweiter Channel | zwei Channels, Start/Stopp zeitgenau |
+| 112.7 | Treiber für externen Untertitel-Generator (**blockiert:** Protokoll-Handbuch) | gegen Nachbildung bzw. echtes Gerät |
+| 112.8 | VPS, AFD/4:3→16:9, Loudness, Audio-Shuffle | je Merkmal Test mit passendem Material |
+| 112.9 | Housekeeping nach Listenbedarf | Benutztes bleibt, Ungebrauchtes geht nach Frist in den Papierkorb |
+| 112.10 | Dauerlauf mit Mitschrift der Fremddateien (**blockiert:** Mitschrift) | Abweichungsbericht über mehrere Stunden |
+
+- **112.1 erledigt (2026-12-01):** F1 Kinderzeiten kommen aus dem Ablauf (Start-/Endbezug und Versatz) statt aus den berechneten
+  Zeiten, inkl. relativ zum Eltern-Ende; F2 „Hold“ → `endType: manual`, Dauer = Planwert; F3 Höchstalter 900 s plus fälliger
+  Wechsel (`graceSec` 30 s); F4 Abgleich meldet Umsortieren (`moved`) und Änderungen an nicht abgebildeten Angaben; F5
+  Kommentare bleiben beim nächsten Sendeevent, Notizen zählen nicht als Änderung; F6 Fremdzustand `Running`/`Ending` gilt, die
+  Uhr nur, wenn die Datei den Wechsel nicht kennen konnte. Nicht Abgebildetes (VPS, AFD, Makro-Trigger, SOM, Segment,
+  Untertitel, Loudness, Audio-Shuffle/-Preset, Ebene) steht im Bericht; `layer` nicht mehr in den Grafikdaten; Kommentar-Kinder
+  werden Notiz. Nachweis: alle 20 Echtdateien in Folge → 0 geändert, 0 umsortiert, nur entfallene (gelaufene) Events; alle
+  erzeugten Kinder gültig. **Nicht geprüft:** laufender Stack/Browser; redaktionelle Änderungen nur mit künstlichen Listen.

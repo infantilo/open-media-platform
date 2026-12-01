@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::map::PlanItem;
-use super::{ForeignEvent, ForeignFormat, ForeignList, Kind};
+use super::{EndMode, ForeignEvent, ForeignFormat, ForeignList, Kind};
 
 /// Dateiname `Autosaved_<Kennung>_<hh-mm-ss-ff>_<dd-mm-yyyy>.<ext>` → (Kennung, Sortierschlüssel `yyyymmddhhmmssff`).
 pub fn parse_name(name: &str) -> Option<(String, u64)> {
@@ -100,11 +100,13 @@ pub struct Diff {
     pub added: Vec<String>,
     pub removed: Vec<String>,
     pub changed: Vec<String>,
+    /// Gegenüber den übrigen Events umsortiert.
+    pub moved: Vec<String>,
 }
 
 impl Diff {
     pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty() && self.moved.is_empty()
     }
 }
 
@@ -112,18 +114,57 @@ fn key(i: &PlanItem) -> String {
     i.reconcile_key.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| format!("uid:{}", i.uid))
 }
 
-/// Abgleich über den Planungsschlüssel (sonst UID): neu, entfallen, inhaltlich geändert.
+/// Inhaltlich gleich? Notizen (Kommentare, Blockname) zählen nicht: sie wandern, wenn die Fremdliste oben Zeilen abschneidet.
+fn same(a: &PlanItem, b: &PlanItem) -> bool {
+    let strip = |p: &PlanItem| {
+        let mut m = p.patch.clone();
+        m.remove("note");
+        m
+    };
+    a.append == b.append && a.extra == b.extra && strip(a) == strip(b)
+}
+
+/// Positionen, die **nicht** zur längsten aufsteigenden Teilfolge gehören — also möglichst wenige „verschobene“ Events.
+fn out_of_order(seq: &[usize]) -> Vec<usize> {
+    let mut tails: Vec<usize> = Vec::new(); // Index in `seq` je Länge
+    let mut prev: Vec<Option<usize>> = vec![None; seq.len()];
+    for (i, v) in seq.iter().enumerate() {
+        let at = tails.partition_point(|&t| seq[t] < *v);
+        prev[i] = at.checked_sub(1).map(|a| tails[a]);
+        if at == tails.len() {
+            tails.push(i);
+        } else {
+            tails[at] = i;
+        }
+    }
+    let mut keep = vec![false; seq.len()];
+    let mut cur = tails.last().copied();
+    while let Some(i) = cur {
+        keep[i] = true;
+        cur = prev[i];
+    }
+    (0..seq.len()).filter(|i| !keep[*i]).collect()
+}
+
+/// Abgleich über den Planungsschlüssel (sonst UID): neu, entfallen, inhaltlich geändert, umsortiert.
 pub fn diff(old: &[PlanItem], new: &[PlanItem]) -> Diff {
     let mut d = Diff::default();
     let o: std::collections::HashMap<String, &PlanItem> = old.iter().map(|i| (key(i), i)).collect();
     let n: std::collections::HashMap<String, &PlanItem> = new.iter().map(|i| (key(i), i)).collect();
+    let old_pos: std::collections::HashMap<String, usize> = old.iter().enumerate().map(|(n, i)| (key(i), n)).collect();
+    let mut common: Vec<(String, usize)> = Vec::new();
     for i in new {
         match o.get(&key(i)) {
             None => d.added.push(key(i)),
-            Some(p) if p.append != i.append || p.patch != i.patch => d.changed.push(key(i)),
+            Some(p) if !same(p, i) => d.changed.push(key(i)),
             _ => {}
         }
+        if let Some(n) = old_pos.get(&key(i)) {
+            common.push((key(i), *n));
+        }
     }
+    let seq: Vec<usize> = common.iter().map(|c| c.1).collect();
+    d.moved = out_of_order(&seq).into_iter().map(|n| common[n].0.clone()).collect();
     for i in old {
         if !n.contains_key(&key(i)) {
             d.removed.push(key(i));
@@ -132,8 +173,9 @@ pub fn diff(old: &[PlanItem], new: &[PlanItem]) -> Diff {
     d
 }
 
-/// Welches Haupt-Event läuft jetzt? Zuerst der Fremdzustand `Running`, sonst nach Uhrzeit (letztes begonnenes Event,
-/// dessen Ende noch nicht erreicht ist). `None`, wenn nichts passt.
+/// Welches Haupt-Event läuft jetzt? Der Fremdzustand (`Running`, sonst `Ending`) gilt. Die Uhr gewinnt nur, wenn die Datei
+/// den Wechsel noch nicht kennen kann: sie wurde vor dem Beginn des Folge-Events geschrieben, das gemeldete Event ist
+/// planmäßig zu Ende und endet nicht erst durch Bedienung (`Hold`). Ohne gemeldetes Event entscheidet die Uhr.
 pub fn on_air<'a>(list: &'a ForeignList, now_ms: i64) -> Option<&'a ForeignEvent> {
     let is_media = |e: &&ForeignEvent| matches!(e.kind, Kind::Clip | Kind::Live);
     let by_time = list
@@ -142,14 +184,33 @@ pub fn on_air<'a>(list: &'a ForeignList, now_ms: i64) -> Option<&'a ForeignEvent
         .filter(is_media)
         .filter(|e| e.start_ms.is_some_and(|s| s <= now_ms) && e.end_ms.map(|en| en > now_ms).unwrap_or(true))
         .last();
-    // Die Uhr schlägt den Zustand, sobald die Datei älter ist als das laufende Event (Datei hängt hinterher).
-    let running = list.events.iter().filter(is_media).find(|e| e.state == "Running");
-    match (by_time, running) {
-        (Some(t), Some(r)) if t.uid != r.uid => Some(t),
-        (_, Some(r)) => Some(r),
-        (Some(t), None) => Some(t),
-        _ => None,
+    let in_state = |s: &str| list.events.iter().filter(is_media).find(|e| e.state == s);
+    let Some(r) = in_state("Running").or_else(|| in_state("Ending")) else { return by_time };
+    let Some(t) = by_time.filter(|t| t.uid != r.uid) else { return Some(r) };
+    let unknown_to_file = matches!((list.house_time_ms, t.start_ms), (Some(h), Some(s)) if h < s);
+    let over = r.end_ms.is_some_and(|en| en <= now_ms);
+    if unknown_to_file && over && r.end_mode != EndMode::Hold { Some(t) } else { Some(r) }
+}
+
+/// Ist der Eingang veraltet? Entweder ist die Datei älter als `max_age_ms`, oder ein darin angekündigter Wechsel ist seit
+/// mehr als `grace_ms` fällig und keine neuere Datei gekommen (nicht bei `Hold`: dessen Ende steht nicht fest).
+/// `None`: Alter unbekannt.
+pub fn stale(list: &ForeignList, now_ms: i64, max_age_ms: i64, grace_ms: i64) -> Option<bool> {
+    let house = list.house_time_ms?;
+    if now_ms - house > max_age_ms {
+        return Some(true);
     }
+    if on_air(list, house).is_some_and(|e| e.end_mode == EndMode::Hold) {
+        return Some(false);
+    }
+    let next = list
+        .events
+        .iter()
+        .filter(|e| matches!(e.kind, Kind::Clip | Kind::Live) && e.state != "Validation failed")
+        .filter_map(|e| e.start_ms)
+        .filter(|s| *s > house)
+        .min();
+    Some(next.is_some_and(|n| now_ms - n > grace_ms))
 }
 
 /// Alter der Liste in Millisekunden (Hausuhr der Datei gegen jetzt); negativ → 0.
@@ -224,5 +285,73 @@ mod tests {
         assert_eq!(on_air(&l, l.events[2].start_ms.unwrap() + 1000).unwrap().uid, "5");
         assert!(on_air(&l, 0).is_some()); // Running gewinnt, wenn die Uhr nichts findet
         assert_eq!(age_ms(&l, l.house_time_ms.unwrap() + 90_000), Some(90_000));
+    }
+
+    fn mini() -> ForeignList {
+        Mpl3.parse(MINI.as_bytes(), &ParseCtx::default()).unwrap()
+    }
+
+    #[test]
+    fn umsortieren_und_merkmale_fallen_auf() {
+        let l = mini();
+        let cfg = map::MapConfig::default();
+        let a = map::plan(&l, &cfg).items;
+        let mut l2 = l.clone();
+        l2.events.swap(1, 2);
+        let d = diff(&a, &map::plan(&l2, &cfg).items);
+        assert_eq!((d.moved.len(), d.changed.len(), d.added.len()), (1, 0, 0));
+        assert!(!d.is_empty());
+        // Nur die Untertitel-Kennung bzw. nur ein Feld eines nicht zugeordneten Kindes ändert sich.
+        for (from, to) in [("10280930", "10281000"), ("Ein Titel", "Anderer Titel")] {
+            let l3 = Mpl3.parse(MINI.replace(from, to).as_bytes(), &ParseCtx::default()).unwrap();
+            assert_eq!(diff(&a, &map::plan(&l3, &cfg).items).changed, vec!["KEY-1"], "{from}");
+        }
+        // Wegfallende Events am Listenanfang sind kein Umsortieren.
+        let d = diff(&a, &a[1..]);
+        assert!(d.moved.is_empty() && d.removed.len() == 1);
+        assert_eq!(out_of_order(&[3, 0, 1, 2]), vec![0]);
+        assert!(out_of_order(&[]).is_empty());
+    }
+
+    #[test]
+    fn blockname_und_kommentar_sind_keine_aenderung() {
+        let l = mini();
+        let cfg = map::MapConfig::default();
+        let a = map::plan(&l, &cfg).items;
+        let mut l2 = l.clone();
+        l2.events.remove(0); // Blockanfang oben abgeschnitten
+        assert!(diff(&a, &map::plan(&l2, &cfg).items).is_empty());
+    }
+
+    #[test]
+    fn ueberzogenes_event_bleibt_on_air() {
+        let mut l = mini();
+        let start_next = l.events[2].start_ms.unwrap();
+        // Datei nach dem planmäßigen Beginn des Folge-Events geschrieben und meldet weiter `Running`.
+        l.house_time_ms = Some(start_next + 5000);
+        assert_eq!(on_air(&l, start_next + 6000).unwrap().uid, "2");
+        // Ebenso bei Hold, auch wenn die Datei älter ist.
+        let mut l = mini();
+        l.events[1].end_mode = EndMode::Hold;
+        assert_eq!(on_air(&l, start_next + 1000).unwrap().uid, "2");
+        // `Ending` zählt als laufend.
+        let mut l = mini();
+        l.events[1].state = "Ending".into();
+        assert_eq!(on_air(&l, l.events[1].start_ms.unwrap() + 1000).unwrap().uid, "2");
+    }
+
+    #[test]
+    fn veraltet_erst_bei_faelligem_wechsel_oder_hoechstalter() {
+        let mut l = mini();
+        let house = l.house_time_ms.unwrap();
+        let next = l.events[2].start_ms.unwrap();
+        let (max, grace) = (3_600_000, 30_000);
+        assert_eq!(stale(&l, house + 121_000, max, grace), Some(false));
+        assert_eq!(stale(&l, next + 31_000, max, grace), Some(true));
+        assert_eq!(stale(&l, house + max + 1, max, grace), Some(true));
+        l.events[1].end_mode = EndMode::Hold;
+        assert_eq!(stale(&l, next + 31_000, max, grace), Some(false));
+        l.house_time_ms = None;
+        assert_eq!(stale(&l, next, max, grace), None);
     }
 }

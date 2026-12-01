@@ -150,7 +150,8 @@ impl Parser {
         let start_mode = match sched.and_then(|n| n.attribute("startType")) {
             Some("Fixed") => StartMode::Fixed,
             Some("+ParentStart") => StartMode::ParentStart,
-            Some("-ParentEnd") | Some("+ParentEnd") => StartMode::ParentEnd,
+            Some("-ParentEnd") => StartMode::ParentEnd,
+            Some("+ParentEnd") => StartMode::AfterParentEnd,
             Some("Sequential") | None => StartMode::Sequential,
             Some(o) => {
                 self.warnings.push(format!("Event {uid}: unbekannter Starttyp „{o}“, als Sequential gelesen"));
@@ -161,15 +162,18 @@ impl Parser {
         let end_mode = match end_type {
             Some("Duration") => EndMode::Duration,
             Some("Hold") => EndMode::Hold,
-            Some("+ParentEnd") | Some("-ParentEnd") => EndMode::ParentEnd,
+            Some("+ParentEnd") => EndMode::ParentEnd,
+            Some("-ParentEnd") => EndMode::BeforeParentEnd,
             _ => EndMode::None,
         };
         let end_off = sched.and_then(|n| n.attribute("endOffset")).and_then(|s| self.duration(s));
         let (duration_ms, end_offset_ms) = match end_mode {
-            EndMode::Duration => (end_off, None),
-            EndMode::ParentEnd => (None, end_off),
-            _ => (None, None),
+            EndMode::Duration | EndMode::Hold => (end_off, None),
+            EndMode::ParentEnd | EndMode::BeforeParentEnd => (None, end_off),
+            EndMode::None => (None, None),
         };
+        // Bei fester Uhrzeit steht hier ein Zeitstempel statt eines Versatzes → `None`.
+        let start_offset_ms = sched.and_then(|n| n.attribute("startOffset")).and_then(|s| self.duration(s));
         let mut meta = BTreeMap::new();
         if let Some(c) = ev.and_then(|n| child(n, "classifications")).and_then(|n| child(n, "classification")) {
             if let Some(v) = c.attribute("category") {
@@ -205,6 +209,15 @@ impl Parser {
                 meta.insert("audioMixer.preset".into(), v.to_string());
             }
         }
+        if let Some(s) = props.and_then(|n| child(n, "mediaStream")).and_then(|n| child(n, "segment")) {
+            let ty = s.attribute("type").unwrap_or("");
+            if !ty.is_empty() && ty != "Media" {
+                let m = child(s, "markup");
+                let name = m.and_then(|m| m.attribute("name")).unwrap_or("");
+                let order = m.and_then(|m| m.attribute("orderNo")).unwrap_or("");
+                meta.insert("segment".into(), format!("{ty} {name} {order}").trim().to_string());
+            }
+        }
         if let Some(t) = media.and_then(|n| n.attribute("mediaType")) {
             meta.insert("mediaType".into(), t.to_string());
             if kind == Kind::Clip && t != "Video" {
@@ -222,7 +235,8 @@ impl Parser {
                     "Subtitle" => fp.and_then(|n| child(n, "media")).and_then(|n| n.attribute("mediaName")),
                     "AudioShuffle" => fp.and_then(|n| descendant(n, "trackPreset")).and_then(|n| n.attribute("name")),
                     "AFD" => fp.and_then(|n| child(n, "aspectRatio")).and_then(|n| n.attribute("type")),
-                    _ => None,
+                    // Unbekannte Merkmale (z. B. Makro-Trigger): Makrowert, damit nichts namenlos verschwindet.
+                    _ => fp.and_then(|n| descendant(n, "macro")).and_then(|n| n.attribute("value")),
                 };
                 features.insert(ft.to_string(), val.unwrap_or("").to_string());
             }
@@ -262,6 +276,7 @@ impl Parser {
             backup_source: logical("backupSource"),
             start_mode,
             end_mode,
+            start_offset_ms,
             start_ms: state.and_then(|n| n.attribute("schedStartTime")).and_then(|s| self.stamp(s)),
             end_ms: state.and_then(|n| n.attribute("schedEndTime")).and_then(|s| self.stamp(s)),
             duration_ms,

@@ -4844,3 +4844,10 @@ und Kanalzahl behalten den Flow (Umbenennen ändert nur die Anzeige). Grenzen: 1
   OMP lehnt Verbindungen über Domains hinweg ab (§32). Ob der Adapter alle in eine Domain legen kann oder OMP dieses Modell zulassen muss,
   klärt 111.1.
 
+
+## 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01, nur Entwurf)
+
+Vollständig: `docs/entwuerfe/ENTWURF-SYNC-MITLAUF.md`. OMP schaltet **selbst nach eigener Uhr** und gleicht mit der
+Fremdliste ab (Ausnahme: „Hold“ folgt der Fremdliste). Abgleich als reine Funktion, angewendet als Einzeloperationen;
+das laufende Event wird nie neu geladen. Segmente kommen über eine Schnittstelle (zuerst Eingangskontrolle, später MAM),
+Regional-Start/Stopp als Channel-Trigger, externe Untertitel-Generatoren über einen eigenen Treiber-Node.

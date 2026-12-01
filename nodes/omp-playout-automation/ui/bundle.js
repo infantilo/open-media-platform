@@ -1954,7 +1954,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
           row.append(
             h("div", { class: "hint" }, `${T("fo.file")}: ${a.file} · ${a.channel || ""} · ${T("fo.age")} ${fmtAge(a.ageMs)} · `,
               h("b", { style: a.stale ? "color:#f66" : "color:#7c7" }, a.stale ? T("fo.stale") : T("fo.fresh"))),
-            h("div", { class: "hint" }, `${T("fo.onair")}: ${a.onAir ? a.onAir.title : "?"} · ${T("fo.events")}: ${a.events} · ${T("fo.changes")}: +${a.diff.added} −${a.diff.removed} ~${a.diff.changed}`),
+            h("div", { class: "hint" }, `${T("fo.onair")}: ${a.onAir ? a.onAir.title : "?"} · ${T("fo.events")}: ${a.events} · ${T("fo.changes")}: +${a.diff.added} −${a.diff.removed} ~${a.diff.changed} ⇅${a.diff.moved}`),
             ...(a.error ? [h("div", { class: "hint", style: "color:#f66" }, a.error)] : []),
             ...(a.rejected || []).map((r) => h("div", { class: "hint", style: "margin-left:10px" }, `${T("fo.rejected")}: ${r}`)),
             groupList(T("fo.approx"), a.report?.approximated), groupList(T("fo.dropped"), a.report?.dropped));
