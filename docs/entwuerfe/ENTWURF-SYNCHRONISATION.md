@@ -109,6 +109,32 @@ der bei „jetzt“ lesende Verbraucher dauerhaft außerhalb. Etiketten in der V
 Bild um die Verzögerung später als den Ton, S4); die Leser-Latenz regelt höchstens 1 s nach, ein getakteter Ausgang bei
 größerer Verzögerung ist ungeprüft; Speicherbedarf je verzögertem Bild ein volles Bild.
 
+### 4.3 S2 gebaut und Rest von S1 (2026-12-02)
+
+**S2:** Die Schreibpfade von `omp-mediaio` (Bild, Ton, direkter Kopierer) halten die Herkunft fest
+(`<Domain>/.omp-time/<Flow>`), die Ansicht „MXL-Flows“ zeigt sie. Abweichend von 3.1 sind die Werte `origin` (vom
+Eingang übernommen), `pts` (neu aus dem Takt der eigenen Pipeline) und `clock`. **`pts` unterscheidet nicht**, ob der
+Takt aus einer Quellzeit abgeleitet ist (`mapped`) oder aus der Ankunft. Nicht erfasst: Datenflüsse, Audio-Matrix,
+Segue-Player, Niedriglatenz-Mischer.
+
+**Messung** (`tools/sync-labels/origins.py`, Testbild mit Testton auf der Entwicklungsmaschine):
+
+| Node | Bild | Ton |
+|---|---|---|
+| Normalizer (durchreichend), A/V-Delay, Playout-Puffer | übernommen | übernommen |
+| Scaler, Switcher | übernommen | – |
+| Audio-Delay | – | eigener Takt (bewusste Verschiebung) |
+| **Failover** | – | **eigener Takt — als durchreichende Stufe unerwartet, zu klären** |
+| Bildmischer, Multiviewer (custom), OGraf | eigener Takt (zusammenführend bzw. erzeugend) | – |
+| Audiomischer | – | eigener Takt (zusammenführend) |
+
+Nicht aussagekräftig: Audio-Split und Audio-Matrix (ohne Einrichtung keine Ausgänge).
+
+**Eingänge von außen (nur aus dem Code, nicht gemessen):** 2110-, AES67-, WebRTC-, HLS-, Contribution-Eingang,
+Capture-Karte, Player und Brücken hängen **keine Ursprungszeit** an ihre Puffer; ihre Etiketten entstehen aus dem
+Takt der Pipeline. Ob dieser Takt die Quellzeit abbildet (etwa 2110 mit `ingest.labelSource=rtp`), ist je Node mit
+echter Gegenstelle zu prüfen. Der TAMS-Reader und der Playout-Puffer setzen die Zeit selbst.
+
 ## 5. Schritte (Vorschlag, je einzeln abnehmbar)
 
 | Nr. | Inhalt | Prüfung |

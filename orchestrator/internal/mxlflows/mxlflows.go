@@ -44,6 +44,9 @@ type Flow struct {
 	// Stale: Flow-Verzeichnis ohne Schreiber, ohne dass das SDK es beim nächsten Start aufräumen würde — also ein
 	// Rest eines beendeten oder abgestürzten Schreibers (belegt Speicher, taucht in Listen auf).
 	Stale bool `json:"stale"`
+	// TimeOrigin: Herkunft der Zeitetiketten, vom Schreiber festgehalten (`origin` übernommen, `pts` eigener Takt,
+	// `clock` Uhr beim Schreiben); leer = unbekannt (Schreiber hält es nicht fest).
+	TimeOrigin string `json:"timeOrigin,omitempty"`
 	// SizeBytes: belegter Platz des Flow-Verzeichnisses (ohne Verzeichniseinträge).
 	SizeBytes int64 `json:"sizeBytes"`
 }
@@ -80,6 +83,7 @@ func Scan(domain string, o Options) ([]Flow, error) {
 		dir := filepath.Join(domain, name)
 		f := Flow{ID: id, Writers: []Writer{}}
 		readDef(filepath.Join(dir, "flow_def.json"), &f)
+		f.TimeOrigin = readTimeOrigin(domain, id)
 		f.SizeBytes = dirSize(dir)
 		if st, err := os.Stat(filepath.Join(dir, "data")); err == nil {
 			if sys, ok := st.Sys().(*syscall.Stat_t); ok {
@@ -100,6 +104,19 @@ func Scan(domain string, o Options) ([]Flow, error) {
 		return out[i].ID < out[j].ID
 	})
 	return out, nil
+}
+
+// readTimeOrigin liest `<Domain>/.omp-time/<Flow>` (s. omp-mediaio TimeNote); nur bekannte Werte.
+func readTimeOrigin(domain, id string) string {
+	b, err := os.ReadFile(filepath.Join(domain, ".omp-time", filepath.Base(id)))
+	if err != nil {
+		return ""
+	}
+	switch v := strings.TrimSpace(string(b)); v {
+	case "origin", "pts", "clock":
+		return v
+	}
+	return ""
 }
 
 func readDef(path string, f *Flow) {

@@ -189,7 +189,7 @@ export class MxlFlowsPanel {
     }
     const table = el("table", "border-collapse:collapse;width:100%;");
     const head = el("tr");
-    for (const k of ["mxlflows.col.flow", "mxlflows.col.format", "mxlflows.col.status", "mxlflows.col.writer", "mxlflows.col.size"] as const) {
+    for (const k of ["mxlflows.col.flow", "mxlflows.col.format", "mxlflows.col.status", "mxlflows.col.time", "mxlflows.col.writer", "mxlflows.col.size"] as const) {
       head.append(el("th", "text-align:left;padding:4px 8px;border-bottom:1px solid var(--omp-border);", t(k)));
     }
     table.append(head);
@@ -216,6 +216,8 @@ export class MxlFlowsPanel {
         cell(r.label || r.id.slice(0, 8), r.id),
         cell(formatName(r.format)),
         status,
+        // Veraltete Flows behalten ggf. einen alten Eintrag: dort nichts behaupten.
+        r.timeOrigin && !r.stale ? cell(t(`mxlflows.time.${r.timeOrigin}`), t(`mxlflows.time.${r.timeOrigin}.hint`)) : cell("–"),
         cell(writer.split("\n")[0] ?? "–", writer),
         cell(humanSize(r.sizeBytes)),
       );

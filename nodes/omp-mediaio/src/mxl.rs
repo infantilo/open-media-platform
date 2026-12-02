@@ -64,6 +64,7 @@ pub fn tai_reference_caps() -> gst::Caps {
 /// `MxlVideoOutput` in einem Prozess).
 pub struct MxlContext {
     instance: mxl::MxlInstance,
+    domain: String,
     /// MXL-v1.1-Flow-Synchronization-Group (Kapitel 30, Spike): nur mit
     /// `OMP_MXL_SYNCGROUP=1`. Alle über diesen Kontext gelesenen Flows
     /// werden zu einer Gruppe; die Lese-Threads geben ein Grain/Batch erst
@@ -259,7 +260,7 @@ impl MxlContext {
         } else {
             None
         };
-        Ok(MxlContext { instance, sync_group, shared_latency: shared_latency.then(|| Arc::new(SharedLatency::default())) })
+        Ok(MxlContext { instance, domain: domain.to_string(), sync_group, shared_latency: shared_latency.then(|| Arc::new(SharedLatency::default())) })
     }
 
     /// Neue, leere Synchronization-Group dieser Instanz (für
@@ -283,6 +284,10 @@ impl MxlContext {
     /// (`nodes/omp-scope/src/timing.rs`).
     pub fn now_ns(&self) -> u64 {
         self.instance.get_time()
+    }
+
+    pub(crate) fn domain(&self) -> &str {
+        &self.domain
     }
 
     /// Die zugrunde liegende MXL-Instanz (für Messwerkzeuge, die Samples direkt lesen, z. B. `omp-segue-player/examples/onset_probe.rs`).
@@ -907,8 +912,10 @@ impl MxlVideoOutput {
 
         let frame_hook: Arc<Mutex<Option<FrameHook>>> = Arc::new(Mutex::new(None));
         let frame_hook_thread = frame_hook.clone();
+        let time_note = TimeNote::new(&context.domain, flow_id);
         thread::spawn(move || {
             write_loop(
+                time_note,
                 &frame_hook_thread,
                 &context,
                 grain_writer,
@@ -929,6 +936,76 @@ impl MxlVideoOutput {
             flowed,
             heartbeat,
         })
+    }
+}
+
+/// Woher die Etiketten eines Flows stammen (ENTWURF-SYNCHRONISATION S2), je Schreibvorgang festgestellt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimeOrigin {
+    /// Ursprungszeit vom Eingang übernommen.
+    Origin,
+    /// Aus dem Bild-/Sampletakt (PTS) der eigenen Pipeline.
+    Pts,
+    /// Uhr im Moment des Schreibens (kein brauchbarer PTS).
+    Clock,
+}
+
+impl TimeOrigin {
+    pub fn name(self) -> &'static str {
+        match self {
+            TimeOrigin::Origin => "origin",
+            TimeOrigin::Pts => "pts",
+            TimeOrigin::Clock => "clock",
+        }
+    }
+}
+
+/// Legt die Herkunft neben dem Flow ab (`<Domain>/.omp-time/<Flow-ID>`), nur bei Änderung; beim Ende entfernt. Die
+/// Flow-Definition selbst ist nach dem Anlegen unveränderlich, die Herkunft zeigt sich aber erst beim Schreiben.
+pub(crate) struct TimeNote {
+    path: std::path::PathBuf,
+    last: Option<TimeOrigin>,
+}
+
+impl TimeNote {
+    pub(crate) fn new(domain: &str, flow_id: &str) -> Self {
+        TimeNote { path: std::path::Path::new(domain).join(".omp-time").join(flow_id), last: None }
+    }
+
+    pub(crate) fn note(&mut self, kind: TimeOrigin) {
+        if self.last == Some(kind) {
+            return;
+        }
+        if self.last.is_none() {
+            self.sweep();
+        }
+        self.last = Some(kind);
+        // Nur Diagnose: ein Fehler (z. B. fremde Rechte) darf den Medienpfad nicht stören.
+        if let Some(dir) = self.path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&self.path, kind.name());
+    }
+}
+
+impl TimeNote {
+    /// Einträge ohne Flow entfernen: Nodes werden oft beendet, ohne dass `Drop` läuft.
+    fn sweep(&self) {
+        let Some((dir, domain)) = self.path.parent().and_then(|d| Some((d, d.parent()?))) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            if !domain.join(format!("{}.mxl-flow", e.file_name().to_string_lossy())).exists() {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
+impl Drop for TimeNote {
+    fn drop(&mut self) {
+        if self.last.is_some() {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }
 
@@ -1118,6 +1195,7 @@ fn pts_index(
 
 #[allow(clippy::too_many_arguments)]
 fn write_loop(
+    mut time_note: TimeNote,
     frame_hook: &Arc<Mutex<Option<FrameHook>>>,
     context: &Arc<MxlContext>,
     grain_writer: mxl::GrainWriter,
@@ -1281,16 +1359,18 @@ fn write_loop(
         if std::env::var("OMP_MXL_DEBUG").is_ok() && last_written.is_some_and(|l| l % 100 == 50) {
             eprintln!("MXLDBG write video origin_index={origin_index:?} pts={:?} last_written={last_written:?}", buffer.pts());
         }
+        let mut kind = TimeOrigin::Origin;
         let Some(this_index) = compute_write_index(origin_index, last_written, 1, strict_origin_labels(), || {
             // Zeitbasis (Nachtrag 271): ohne durchgereichten Ursprung den
             // Index aus dem PTS des Bildes ableiten (Aufnahme-/Erzeugungs-
             // zeit), nicht aus dem Moment des Abholens — sonst bekommen
             // stoßweise ankommende Bilder (WebRTC/Netz) aufgestaute bzw.
             // übersprungene Indizes. Unplausibler PTS → wie bisher Wallclock.
-            index_timebase_enabled()
+            let from_pts = index_timebase_enabled()
                 .then(|| pts_index(context, app_sink, &sample, grain_rate, last_written, 1, PTS_INDEX_MAX_AHEAD, PTS_INDEX_MAX_BEHIND))
-                .flatten()
-                .unwrap_or_else(|| context.instance.get_current_index(grain_rate))
+                .flatten();
+            kind = if from_pts.is_some() { TimeOrigin::Pts } else { TimeOrigin::Clock };
+            from_pts.unwrap_or_else(|| context.instance.get_current_index(grain_rate))
         }) else {
             // Ratschen-Boden eilt der Wallclock um mehr als
             // `MAX_RATCHET_AHEAD_STEPS` voraus (s. dortige Doku) — dieses
@@ -1300,6 +1380,7 @@ fn write_loop(
             continue;
         };
 
+        time_note.note(kind);
         let steps = delay.min(crate::timebase::MAX_DELAY_STEPS) as u32;
         if steps == 0 && delayed.next_in(std::time::Instant::now()).is_none() {
             publish(this_index, buffer.pts(), map.as_slice());
@@ -1723,8 +1804,10 @@ impl MxlAudioOutput {
             }
         };
 
+        let time_note = TimeNote::new(&context.domain, flow_id);
         thread::spawn(move || {
             write_audio_loop(
+                time_note,
                 &context,
                 samples_writer,
                 &sample_rate_r,
@@ -1748,6 +1831,7 @@ impl MxlAudioOutput {
 
 #[allow(clippy::too_many_arguments)]
 fn write_audio_loop(
+    mut time_note: TimeNote,
     context: &Arc<MxlContext>,
     samples_writer: mxl::SamplesWriter,
     sample_rate: &mxl_sys::Rational,
@@ -1812,18 +1896,21 @@ fn write_audio_loop(
         // `output_delay`, daher fest `0`.
         let origin_index =
             origin_index_from_buffer(context, buffer, &reference_caps, sample_rate);
+        let mut kind = TimeOrigin::Origin;
         let Some(this_index) = compute_write_index(origin_index, last_written, batch_size, false, || {
             // Zeitbasis (Nachtrag 271), wie write_loop: Sample-Index aus dem
             // PTS (1 s voraus / 10 s zurück plausibel), sonst Wallclock.
             let rate_hz = (sample_rate.numerator / sample_rate.denominator.max(1)).max(1) as u64;
-            index_timebase_enabled()
+            let from_pts = index_timebase_enabled()
                 .then(|| pts_index(context, app_sink, &sample, sample_rate, last_written, batch_size, rate_hz, rate_hz * 10))
-                .flatten()
-                .unwrap_or_else(|| context.instance.get_current_index(sample_rate))
+                .flatten();
+            kind = if from_pts.is_some() { TimeOrigin::Pts } else { TimeOrigin::Clock };
+            from_pts.unwrap_or_else(|| context.instance.get_current_index(sample_rate))
         }) else {
             continue;
         };
 
+        time_note.note(kind);
         if std::env::var("OMP_MXL_DEBUG").is_ok() {
             let n = (bytes_per_channel / 4) as u64;
             let jump = last_written.map(|l| this_index as i64 - (l + batch_size) as i64);
@@ -3235,6 +3322,24 @@ mod tests {
     // nötig — anders als die übrigen Tests in diesem Modul.
 
     #[test]
+    fn time_note_writes_on_change_and_removes_itself() {
+        let dir = std::env::temp_dir().join(format!("omp-time-test-{}", std::process::id()));
+        let path = dir.join(".omp-time").join("flow");
+        std::fs::create_dir_all(dir.join(".omp-time")).expect("dir");
+        std::fs::write(dir.join(".omp-time").join("verwaist"), "pts").expect("alt");
+        {
+            let mut n = TimeNote::new(dir.to_str().expect("utf8"), "flow");
+            n.note(TimeOrigin::Pts);
+            assert_eq!(std::fs::read_to_string(&path).expect("datei"), "pts");
+            assert!(!dir.join(".omp-time").join("verwaist").exists(), "Eintrag ohne Flow wird entfernt");
+            n.note(TimeOrigin::Origin);
+            assert_eq!(std::fs::read_to_string(&path).expect("datei"), "origin");
+        }
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn compute_write_index_keeps_the_origin_as_label() {
         let index = compute_write_index(Some(1000), None, 1, false, || unreachable!("mit Ursprung zählt die Uhr nicht"));
         assert_eq!(index, Some(1000), "Etikett bleibt, der Latenzausgleich geschieht beim Bereitstellen");
@@ -3250,53 +3355,24 @@ mod tests {
         // Altes Verhalten (nicht strikt): Duplikat → 101, nächstes echtes Bild → 102 (Drift).
         assert_eq!(compute_write_index(Some(100), Some(100), 1, false, || 0), Some(101));
         assert_eq!(compute_write_index(Some(101), Some(101), 1, false, || 0), Some(102));
-        // Mit Delay bleibt die Lage relativ zum Ursprung exakt.
-        assert_eq!(compute_write_index(Some(101), Some(103), 1, true, || 0), Some(104));
     }
 
     #[test]
-    fn compute_write_index_zero_delay_is_a_no_op() {
-        let index = compute_write_index(Some(1000), None, 1, false, || 0);
-        assert_eq!(index, Some(1000), "unverändertes Verhalten ohne gesetztes Delay");
-    }
-
-    #[test]
-    fn compute_write_index_origin_with_delay_still_monotonic() {
-        // last_written liegt bereits VOR origin+delay -> origin+delay gewinnt.
-        let index = compute_write_index(Some(1000), Some(1001), 1, false, || 0);
-        assert_eq!(index, Some(1003));
-        // last_written knapp NACH origin+delay (innerhalb des Caps) ->
-        // Monotonie-Schutz greift, kein Rückwärtssprung.
-        let index = compute_write_index(Some(1000), Some(1003), 1, false, || 0);
-        assert_eq!(index, Some(1004), "max(origin+delay, letzter+1) schützt vor Rückwärtssprüngen");
-        // Weit davor (z. B. Delay live verkleinert, oder Bilder schneller als
-        // Echtzeit) -> Sample verwerfen statt dauerhaft in die Zukunft zu
-        // schreiben (Nachtrag 271, live: omp-switcher +33..+100 Grains).
-        let index = compute_write_index(Some(1000), Some(1010), 1, false, || 0);
-        assert_eq!(index, None, "Origin-Zweig ist jetzt ebenfalls gecapped");
+    fn compute_write_index_origin_stays_monotonic_and_capped() {
+        assert_eq!(compute_write_index(Some(1000), Some(999), 1, false, || 0), Some(1000));
+        // Letzter knapp davor (innerhalb des Caps): kein Rückwärtssprung.
+        assert_eq!(compute_write_index(Some(1000), Some(1000), 1, false, || 0), Some(1001));
+        // Weit davor (Bilder schneller als Echtzeit): verwerfen statt dauerhaft in die Zukunft zu schreiben (Nachtrag 271).
+        assert_eq!(compute_write_index(Some(1000), Some(1010), 1, false, || 0), None);
         // Audio: Cap in Batches.
-        assert_eq!(compute_write_index(Some(48_000), Some(48_000 + 480 * 3), 0, 480, false, || 0), None);
+        assert_eq!(compute_write_index(Some(48_000), Some(48_000 + 480 * 3), 480, false, || 0), None);
         assert_eq!(compute_write_index(Some(48_000), Some(48_000), 480, false, || 0), Some(48_480));
     }
 
     #[test]
-    fn compute_write_index_no_origin_reads_delay_and_wallclock_every_call() {
-        // Live gefunden (D8-Teil-3-Verifikation, Mixer-PGM): anders als eine
-        // frühere Fassung wird HIER JEDER Aufruf frisch gegen die aktuelle
-        // Wallclock-Position UND den aktuellen Delay-Wert berechnet, nicht
-        // nur einmalig am ersten Frame — eine später (nach dem ersten
-        // geschriebenen Grain) gesetzte Delay-Änderung muss sofort wirken,
-        // weil der Orchestrator setOutputDelay erst NACH awaitRegistration
-        // aufrufen kann, ein Node wie der Mixer aber ggf. schon vorher
-        // Frames schreibt (s. compute_write_index-Doku).
-        let index = compute_write_index(None, None, 1, false, || 2000);
-        assert_eq!(index, Some(2005));
-        // Folgeaufruf mit geändertem Delay UND fortgeschrittener Wallclock
-        // -> beide werden neu gelesen, nicht eingefroren. Wallclock+delay
-        // liegt hier VOR dem Ratschen-Boden, das Cap greift also gar nicht
-        // erst (candidate gewinnt sowieso).
-        let index = compute_write_index(None, Some(2005), 1, false, || 2001);
-        assert_eq!(index, Some(2010), "wallclock (2001) + neues delay (9), nicht der alte Anker");
+    fn compute_write_index_without_origin_reads_the_wallclock_every_call() {
+        assert_eq!(compute_write_index(None, None, 1, false, || 2000), Some(2000));
+        assert_eq!(compute_write_index(None, Some(2000), 1, false, || 2010), Some(2010), "nicht der alte Anker");
     }
 
     #[test]

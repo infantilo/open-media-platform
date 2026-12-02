@@ -1376,6 +1376,7 @@ untereinander):
   mit einer Meldung ab (dafür wäre eine Brücke nötig, die es noch nicht gibt). Gilt nur
   für Instanzen auf dem Orchestrator-Rechner und nicht für Container-Nodes; die
   Trennung erfolgt nach Pfad, nicht als Sicherheitsgrenze.
+  Die Spalte **Zeit** zeigt, woher die Zeitstempel eines Flows stammen: *übernommen* (vom Eingang durchgereicht), *eigener Takt* (neu aus dem Bild- bzw. Sampletakt des Nodes) oder *Uhr* (Zeitpunkt des Schreibens). „–“ heißt unbekannt; nicht jeder Schreibweg hält die Angabe fest.
 
   **Rechner und Hosts:** Gibt es Host-Agents, erscheint über der Tabelle eine Auswahl „Rechner“:
   jeder Host hat seine eigenen Domains in seinem Arbeitsspeicher; die Tabelle zeigt dann

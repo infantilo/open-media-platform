@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::mxl::MxlContext;
+use crate::mxl::{MxlContext, TimeNote, TimeOrigin};
 
 /// Wie lange ohne ein einziges Grain, bis der Kopierer sich selbst als tot meldet (die Quelle ist weg oder wurde neu
 /// angelegt; der Aufrufer baut dann neu auf) — er ruft dazu `on_dead` auf.
@@ -246,9 +246,12 @@ impl RawAudioCopy {
         let running = Arc::new(AtomicBool::new(true));
         let dead = Arc::new(AtomicBool::new(false));
         let (run, dd) = (running.clone(), dead.clone());
+        let mut time_note = TimeNote::new(out_ctx.domain(), out_flow_id);
         let handle = thread::Builder::new()
             .name("mxl-rawcopy-a".into())
             .spawn(move || {
+                // Etikett = Index der Quelle (eine Verzögerung verschiebt den Inhalt, nicht den Index).
+                time_note.note(TimeOrigin::Origin);
                 let now_index = || in_ctx.ns_to_index(in_ctx.now_ns(), target.sample_rate, 1).unwrap_or(0);
                 let batch = AUDIO_BATCH as u64;
                 let mut index = now_index().saturating_sub(batch * 3);
@@ -462,9 +465,11 @@ impl RawAudioSplit {
         let running = Arc::new(AtomicBool::new(true));
         let dead = Arc::new(AtomicBool::new(false));
         let (run, dd, mp) = (running.clone(), dead.clone(), map.clone());
+        let mut time_notes: Vec<TimeNote> = outputs.iter().map(|o| TimeNote::new(out_ctx.domain(), &o.flow_id)).collect();
         let handle = thread::Builder::new()
             .name("mxl-audio-split".into())
             .spawn(move || {
+                time_notes.iter_mut().for_each(|n| n.note(TimeOrigin::Origin));
                 let now_index = || in_ctx.ns_to_index(in_ctx.now_ns(), sample_rate, 1).unwrap_or(0);
                 let batch = AUDIO_BATCH as u64;
                 let mut index = now_index().saturating_sub(batch * 3);
@@ -696,9 +701,12 @@ impl RawVideoCopy {
         let running = Arc::new(AtomicBool::new(true));
         let dead = Arc::new(AtomicBool::new(false));
         let (run, dd) = (running.clone(), dead.clone());
+        let mut time_note = TimeNote::new(out_ctx.domain(), out_flow_id);
         let handle = thread::Builder::new()
             .name("mxl-rawcopy".into())
             .spawn(move || {
+                // Etikett = Index der Quelle (eine Verzögerung verschiebt den Inhalt, nicht den Index).
+                time_note.note(TimeOrigin::Origin);
                 let now_index = || {
                     in_ctx
                         .ns_to_index(in_ctx.now_ns(), target.rate_num, target.rate_den)

@@ -1362,6 +1362,7 @@ one below the other):
   with a message (a bridge would be needed for that, which does not yet exist). Applies only
   to instances on the orchestrator machine and not to container nodes; the
   separation is by path, not a security boundary.
+  The column **Time** shows where a flow's timestamps come from: *carried over* (passed through from the input), *own timing* (newly assigned from the node's picture or sample timing) or *clock* (moment of writing). "–" means unknown; not every write path records it.
 
   **Machines and hosts:** if there are host agents, a "Machine" selection appears above the table:
   every host has its own domains in its own memory; the table then shows

@@ -6,6 +6,7 @@ export interface FlowRow {
   format?: string;
   active: boolean;
   stale: boolean;
+  timeOrigin?: "origin" | "pts" | "clock";
   sizeBytes: number;
   writers: { pid: number; cmd?: string; container?: string }[];
   instance?: string;
