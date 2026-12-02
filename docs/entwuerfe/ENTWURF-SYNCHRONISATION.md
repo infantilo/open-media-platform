@@ -136,6 +136,14 @@ Capture-Karte, Player und Brücken hängen **keine Ursprungszeit** an ihre Puffe
 Takt der Pipeline. Ob dieser Takt die Quellzeit abbildet (etwa 2110 mit `ingest.labelSource=rtp`), ist je Node mit
 echter Gegenstelle zu prüfen. Der TAMS-Reader und der Playout-Puffer setzen die Zeit selbst.
 
+### 4.4 S4, erster Teil (2026-12-02)
+
+`omp-avdelay` hat `setOutputDelay`: Bild und Ton behalten ihren Index und werden gemeinsam später bereitgestellt
+(höchstens 10 s). Gemessen mit 25 Bildern: Bild −40 → −1040 ms, Ton −19 → −1022 ms, danach wieder zurück. Der
+Orchestrator bevorzugt Rollen mit `delaysAudio` (A/V-Delay, Playout-Puffer) und warnt sonst in der Start-Vorschau.
+**Offen:** getrennt laufende Tonwege (z. B. über den Audiomischer) werden nicht geplant; Daten werden nicht verzögert;
+Scaler und Bildmischer verzögern weiterhin nur das Bild.
+
 ## 5. Schritte (Vorschlag, je einzeln abnehmbar)
 
 | Nr. | Inhalt | Prüfung |

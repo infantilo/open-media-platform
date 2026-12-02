@@ -225,6 +225,7 @@ impl LatencyTracker {
 /// erhalten, auch wenn die Verzögerung im Betrieb verkleinert wird.
 pub struct DelayLine<T> {
     queue: std::collections::VecDeque<(std::time::Instant, T)>,
+    limit: usize,
 }
 
 /// Obergrenze gegen unbegrenzten Speicher (10 s bei 25 Bildern/s).
@@ -232,15 +233,24 @@ pub const MAX_DELAY_STEPS: u64 = 250;
 
 impl<T> Default for DelayLine<T> {
     fn default() -> Self {
-        DelayLine { queue: std::collections::VecDeque::new() }
+        DelayLine::bounded(MAX_DELAY_STEPS as usize + 2)
     }
 }
 
 impl<T> DelayLine<T> {
+    /// Eigene Obergrenze (z. B. Tonblöcke: deutlich kürzer als Bilder, darum mehr Einträge).
+    pub fn bounded(limit: usize) -> Self {
+        DelayLine { queue: std::collections::VecDeque::new(), limit }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
     pub fn push(&mut self, due: std::time::Instant, item: T) {
         self.queue.push_back((due, item));
         // Mehr Einträge als die längste zulässige Verzögerung heißt: es wird nicht abgeholt — Ältestes verwerfen.
-        while self.queue.len() as u64 > MAX_DELAY_STEPS + 2 {
+        while self.queue.len() > self.limit {
             self.queue.pop_front();
         }
     }

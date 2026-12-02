@@ -27,6 +27,7 @@ func lr(pattern, repl string) l10nRule {
 
 var l10nRules = []l10nRule{
 	// Platzierung/Plan
+	lr(`Latenzausgleich nur für das Bild \(([^)]*)\): Ton wird dort nicht mitverzögert — für Bild und Ton einen A/V-Delay oder Playout-Puffer in den Weg setzen`, `Latency compensation for picture only ($1): sound is not delayed there — add an A/V delay or playout buffer to the path to delay both`),
 	lr(`Ausweichhost gewählt`, `Fallback host chosen`),
 	lr(`bevorzugter Host verfügbar`, `preferred host available`),
 	lr(`kein passender Remote-Host, lokal gestartet`, `no suitable remote host, started locally`),

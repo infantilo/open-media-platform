@@ -207,3 +207,25 @@ func TestComputeDelayPlanPrefersPlayoutBufferAtPathEnd(t *testing.T) {
 		t.Fatalf("plan = %+v, want {out: 6}", plan)
 	}
 }
+
+// Eine Rolle, die Bild und Ton verzögert, geht einer späteren Nur-Bild-Rolle vor; ohne sie wird gewarnt.
+func TestComputeDelayPlanPrefersRoleThatDelaysAudio(t *testing.T) {
+	catalog := []launcher.CatalogEntry{
+		{Type: "src", Latency: &launcher.CatalogLatency{Video: &launcher.LatencyRange{}}},
+		{Type: "av", Latency: &launcher.CatalogLatency{Video: &launcher.LatencyRange{}, SupportsDelayCompensation: true, DelaysAudio: true}},
+		{Type: "scaler", Latency: &launcher.CatalogLatency{Video: &launcher.LatencyRange{}, SupportsDelayCompensation: true}},
+	}
+	def := Definition{Roles: []Role{{Name: "a", NodeType: "src"}, {Name: "b", NodeType: "av"}, {Name: "c", NodeType: "scaler"}},
+		Connections: []Connection{{FromRole: "a", ToRole: "b"}, {FromRole: "b", ToRole: "c"}}, Settings: Settings{TargetLatencyFrames: 5}}
+	plan, err := computeDelayPlan(def, catalog)
+	if err != nil || plan["b"] != 5 || plan["c"] != 0 {
+		t.Fatal(plan, err)
+	}
+	if w := videoOnlyDelayWarning(def, catalog); w != "" {
+		t.Fatal(w)
+	}
+	def.Roles[1].NodeType = "scaler"
+	if w := videoOnlyDelayWarning(def, catalog); w == "" {
+		t.Fatal("Warnung fehlt")
+	}
+}

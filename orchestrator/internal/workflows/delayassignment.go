@@ -33,6 +33,36 @@ func buildDelayCapabilityLookup(catalog []launcher.CatalogEntry) map[string]bool
 	return lookup
 }
 
+// audioDelayLookup: Node-Typen, deren `setOutputDelay` auch den Ton zurückhält.
+func audioDelayLookup(catalog []launcher.CatalogEntry) map[string]bool {
+	lookup := map[string]bool{}
+	for _, e := range catalog {
+		if e.Latency != nil && e.Latency.SupportsDelayCompensation && e.Latency.DelaysAudio {
+			lookup[e.Type] = true
+		}
+	}
+	return lookup
+}
+
+// videoOnlyDelayWarning nennt die Rollen, die nur das Bild verzögern (leer = nichts zu melden).
+func videoOnlyDelayWarning(def Definition, catalog []launcher.CatalogEntry) string {
+	plan, err := computeDelayPlan(def, catalog)
+	if err != nil {
+		return ""
+	}
+	audio := audioDelayLookup(catalog)
+	var roles []string
+	for _, r := range def.Roles {
+		if plan[r.Name] > 0 && !audio[r.NodeType] {
+			roles = append(roles, r.Name)
+		}
+	}
+	if len(roles) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Latenzausgleich nur für das Bild (%s): Ton wird dort nicht mitverzögert — für Bild und Ton einen A/V-Delay oder Playout-Puffer in den Weg setzen", strings.Join(roles, ", "))
+}
+
 // computeDelayPlan berechnet, welche Rolle wie viele Frames Verzögerung
 // zugewiesen bekommt, damit jeder Pfad im Verbindungs-Template exakt
 // target Frames erreicht. target==0 (nicht gesetzt) liefert einen leeren
@@ -63,6 +93,7 @@ func computeDelayPlan(def Definition, catalog []launcher.CatalogEntry) (delayPla
 		return nil, err
 	}
 	delayCapable := buildDelayCapabilityLookup(catalog)
+	audioCapable := audioDelayLookup(catalog)
 
 	nodeTypeByRole := make(map[string]string, len(def.Roles))
 	for _, r := range def.Roles {
@@ -76,12 +107,13 @@ func computeDelayPlan(def Definition, catalog []launcher.CatalogEntry) (delayPla
 		}
 		deficit := target - p.frames
 
+		// Zuerst eine Rolle, die Bild UND Ton verzögert (sonst liefe der Ton dem Bild voraus), darin die späteste.
 		assignedRole := ""
-		for i := len(p.roles) - 1; i >= 0; i-- {
-			role := p.roles[i]
-			if delayCapable[nodeTypeByRole[role]] {
-				assignedRole = role
-				break
+		for _, want := range []map[string]bool{audioCapable, delayCapable} {
+			for i := len(p.roles) - 1; i >= 0 && assignedRole == ""; i-- {
+				if want[nodeTypeByRole[p.roles[i]]] {
+					assignedRole = p.roles[i]
+				}
 			}
 		}
 		label := strings.Join(p.roles, "→")

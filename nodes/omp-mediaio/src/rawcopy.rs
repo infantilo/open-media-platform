@@ -12,10 +12,52 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::mxl::{MxlContext, TimeNote, TimeOrigin};
+use crate::timebase::DelayLine;
 
 /// Wie lange ohne ein einziges Grain, bis der Kopierer sich selbst als tot meldet (die Quelle ist weg oder wurde neu
 /// angelegt; der Aufrufer baut dann neu auf) — er ruft dazu `on_dead` auf.
 const STALL: Duration = Duration::from_secs(3);
+
+/// Längster Latenzausgleich (Speicher: je Bild ein volles Bild).
+pub const MAX_OUTPUT_DELAY_NS: u64 = 10_000_000_000;
+
+/// Lese-Zeitlimit so, dass ein wartendes Bild/Block rechtzeitig bereitgestellt wird.
+fn read_wait<T>(queue: &DelayLine<T>) -> Duration {
+    queue.next_in(Instant::now()).map_or(READ_TIMEOUT, |d| d.clamp(Duration::from_millis(1), READ_TIMEOUT))
+}
+
+fn write_samples(writer: &mxl::SamplesWriter, index: u64, channels: &[Vec<u8>]) -> bool {
+    match writer.open_samples(index, AUDIO_BATCH) {
+        Ok(mut access) => {
+            for (ch, data) in channels.iter().enumerate().take(access.channels()) {
+                if let Ok(dst) = access.channel_data_mut(ch) {
+                    copy_fragments((data, &[]), dst);
+                }
+            }
+            access.commit().is_ok()
+        }
+        Err(e) => {
+            eprintln!("omp-mediaio(rawcopy): open_samples {index} failed: {e}");
+            false
+        }
+    }
+}
+
+fn write_video(writer: &mxl::GrainWriter, index: u64, data: &[u8]) -> bool {
+    match writer.open_grain(index) {
+        Ok(mut access) => {
+            let payload = access.payload_mut();
+            let n = payload.len().min(data.len());
+            payload[..n].copy_from_slice(&data[..n]);
+            let total = access.total_slices();
+            access.commit(total).is_ok()
+        }
+        Err(e) => {
+            eprintln!("omp-mediaio(rawcopy): open_grain {index} failed: {e}");
+            false
+        }
+    }
+}
 
 /// Wartezeit eines blockierenden Lesens (Futex); danach wird kurz die Stopp-Bedingung geprüft und erneut gewartet.
 const READ_TIMEOUT: Duration = Duration::from_millis(100);
@@ -31,6 +73,8 @@ pub struct AvDelay {
     audio_current: std::sync::atomic::AtomicU64,
     slew_permille: std::sync::atomic::AtomicU64,
     video_frames: std::sync::atomic::AtomicU32,
+    /// Latenzausgleich (`setOutputDelay`): Bild **und** Ton behalten ihren Index und werden so viel später bereitgestellt.
+    output_delay_ns: std::sync::atomic::AtomicU64,
     max_video_frames: u32,
     data_channels: Mutex<Vec<usize>>,
 }
@@ -42,6 +86,7 @@ impl AvDelay {
             audio_current: std::sync::atomic::AtomicU64::new(0f64.to_bits()),
             slew_permille: std::sync::atomic::AtomicU64::new(5.0f64.to_bits()),
             video_frames: std::sync::atomic::AtomicU32::new(0),
+            output_delay_ns: std::sync::atomic::AtomicU64::new(0),
             max_video_frames,
             data_channels: Mutex::new(Vec::new()),
         })
@@ -66,6 +111,12 @@ impl AvDelay {
     }
     pub fn max_frames(&self) -> u32 {
         self.max_video_frames
+    }
+    pub fn set_output_delay_ns(&self, ns: u64) {
+        self.output_delay_ns.store(ns.min(MAX_OUTPUT_DELAY_NS), Ordering::Relaxed);
+    }
+    pub fn output_delay(&self) -> Duration {
+        Duration::from_nanos(self.output_delay_ns.load(Ordering::Relaxed))
     }
     pub fn video_frames(&self) -> u32 {
         self.video_frames.load(Ordering::Relaxed)
@@ -257,7 +308,16 @@ impl RawAudioCopy {
                 let mut index = now_index().saturating_sub(batch * 3);
                 let mut last_ok = Instant::now();
                 let mut cur_delay = 0.0f64;
+                // 10-ms-Blöcke: 1000 reichen für den längsten Ausgleich.
+                let mut held: DelayLine<(u64, Vec<Vec<u8>>)> = DelayLine::bounded((MAX_OUTPUT_DELAY_NS / 10_000_000) as usize + 2);
                 while run.load(Ordering::Relaxed) {
+                    while let Some((at, channels)) = held.pop_due(Instant::now()) {
+                        if write_samples(&samples_writer, at, &channels) {
+                            flowed.store(true, Ordering::Relaxed);
+                        }
+                    }
+                    let comp = ctl.as_ref().map_or(Duration::ZERO, |c| c.output_delay());
+                    let wait = read_wait(&held);
                     let (target_d, slew) = match &ctl {
                         Some(c) => (c.audio_target_samples(), f64::from_bits(c.slew_permille.load(Ordering::Relaxed)) / 1000.0),
                         None => (0.0, 0.0),
@@ -288,11 +348,14 @@ impl RawAudioCopy {
                             continue;
                         }
                         let (lo, len) = (lo_f as u64, (hi_f - lo_f) as usize + 1);
-                        match samples_reader.get_samples(lo + len as u64 - 1, len, READ_TIMEOUT) {
+                        match samples_reader.get_samples(lo + len as u64 - 1, len, wait) {
                             Ok(data) => {
-                                if let Ok(mut access) = samples_writer.open_samples(index, AUDIO_BATCH) {
-                                    for ch in 0..data.num_of_channels().min(access.channels()) {
-                                        let Ok(src) = data.channel_data(ch) else { continue };
+                                let mut channels = Vec::with_capacity(data.num_of_channels());
+                                for ch in 0..data.num_of_channels() {
+                                    let Ok(src) = data.channel_data(ch) else {
+                                        channels.push(vec![0u8; AUDIO_BATCH * 4]);
+                                        continue;
+                                    };
                                         let words: Vec<u32> = src.0.chunks_exact(4).chain(src.1.chunks_exact(4)).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
                                         let mut out = Vec::with_capacity(AUDIO_BATCH * 4);
                                         for i in 0..AUDIO_BATCH {
@@ -309,14 +372,16 @@ impl RawAudioCopy {
                                             };
                                             out.extend_from_slice(&w.to_le_bytes());
                                         }
-                                        if let Ok(dst) = access.channel_data_mut(ch) {
-                                            copy_fragments((&out, &[]), dst);
-                                        }
-                                    }
-                                    if access.commit().is_ok() {
+                                        channels.push(out);
+                                }
+                                if comp.is_zero() && held.is_empty() {
+                                    if write_samples(&samples_writer, index, &channels) {
                                         flowed.store(true, Ordering::Relaxed);
                                         last_ok = Instant::now();
                                     }
+                                } else {
+                                    held.push(Instant::now() + comp, (index, channels));
+                                    last_ok = Instant::now();
                                 }
                                 index += batch;
                                 cur_delay = next_delay;
@@ -341,8 +406,9 @@ impl RawAudioCopy {
                     }
                     // Stationär (auch Verzögerung 0): bitgleiche Kopie, gelesen wird um die ganzzahlige Verzögerung früher.
                     let read_at = index.saturating_sub(cur_delay as u64);
-                    match samples_reader.get_samples(read_at, AUDIO_BATCH, READ_TIMEOUT) {
-                        Ok(data) => {
+                    match samples_reader.get_samples(read_at, AUDIO_BATCH, wait) {
+                        Ok(data) if comp.is_zero() && held.is_empty() => {
+                            // Ohne Ausgleich wie bisher: direkt von Ring zu Ring (bitgleich).
                             match samples_writer.open_samples(index, AUDIO_BATCH) {
                                 Ok(mut access) => {
                                     for ch in 0..data.num_of_channels().min(access.channels()) {
@@ -357,6 +423,14 @@ impl RawAudioCopy {
                                 }
                                 Err(e) => eprintln!("omp-mediaio(rawcopy): open_samples {index} failed: {e}"),
                             }
+                            index += batch;
+                        }
+                        Ok(data) => {
+                            let channels = (0..data.num_of_channels())
+                                .map(|ch| data.channel_data(ch).map_or_else(|_| vec![0u8; AUDIO_BATCH * 4], |s| s.0.iter().chain(s.1).copied().collect()))
+                                .collect();
+                            held.push(Instant::now() + comp, (index, channels));
+                            last_ok = Instant::now();
                             index += batch;
                         }
                         Err(mxl::Error::Timeout) => {}
@@ -716,37 +790,40 @@ impl RawVideoCopy {
                 let mut index = now_index().saturating_sub(2);
                 let mut last_ok = Instant::now();
                 let mut ring: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
+                let mut held: DelayLine<(u64, Vec<u8>)> = DelayLine::bounded(crate::timebase::MAX_DELAY_STEPS as usize * 4);
                 while run.load(Ordering::Relaxed) {
+                    while let Some((at, data)) = held.pop_due(Instant::now()) {
+                        if write_video(&grain_writer, at, &data) {
+                            flowed.store(true, Ordering::Relaxed);
+                        }
+                    }
+                    let comp = ctl.as_ref().map_or(Duration::ZERO, |c| c.output_delay());
                     // Blockierend: der Aufruf kehrt zurück, sobald der Schreiber das Grain fertig committet hat (Futex), oder
                     // nach dem Timeout — kein Nachsehen im Takt. Gemessen (blocking_read_probe, MXL 1.1.0 GA): auch mit 8
                     // Lesern und ständigem Öffnen/Schließen kein Hängen über das Timeout hinaus.
-                    match grain_reader.get_complete_grain(index, READ_TIMEOUT) {
+                    match grain_reader.get_complete_grain(index, read_wait(&held)) {
                         // Vom Schreiber ausgelassener Index: nichts zu kopieren.
                         Ok(g) if g.index == index && crate::mxl::grain_invalid(g.flags) => index += 1,
                         Ok(g) if g.index == index => {
-                            match grain_writer.open_grain(index) {
-                                Ok(mut access) => {
-                                    let payload = access.payload_mut();
-                                    let k = ctl.as_ref().map_or(0, |c| c.video_frames()) as usize;
-                                    if k == 0 {
-                                        ring.clear();
-                                    } else {
-                                        // Lokaler Ring: das Bild von vor `k` Bildern ausgeben (solange der Ring noch nicht reicht, das älteste).
-                                        ring.push_back(g.payload.to_vec());
-                                        while ring.len() > k + 1 {
-                                            ring.pop_front();
-                                        }
-                                    }
-                                    let src: &[u8] = if k == 0 { &g.payload[..] } else { &ring[0][..] };
-                                    let n = payload.len().min(src.len());
-                                    payload[..n].copy_from_slice(&src[..n]);
-                                    let total = access.total_slices();
-                                    if access.commit(total).is_ok() {
-                                        flowed.store(true, Ordering::Relaxed);
-                                        last_ok = Instant::now();
-                                    }
+                            let k = ctl.as_ref().map_or(0, |c| c.video_frames()) as usize;
+                            if k == 0 {
+                                ring.clear();
+                            } else {
+                                // Lokaler Ring: das Bild von vor `k` Bildern ausgeben (solange der Ring noch nicht reicht, das älteste).
+                                ring.push_back(g.payload.to_vec());
+                                while ring.len() > k + 1 {
+                                    ring.pop_front();
                                 }
-                                Err(e) => eprintln!("omp-mediaio(rawcopy): open_grain {index} failed: {e}"),
+                            }
+                            let src: &[u8] = if k == 0 { &g.payload[..] } else { &ring[0][..] };
+                            if comp.is_zero() && held.is_empty() {
+                                if write_video(&grain_writer, index, src) {
+                                    flowed.store(true, Ordering::Relaxed);
+                                    last_ok = Instant::now();
+                                }
+                            } else {
+                                held.push(Instant::now() + comp, (index, src.to_vec()));
+                                last_ok = Instant::now();
                             }
                             index += 1;
                         }

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use omp_mediaio::rawcopy::AvDelay;
+use omp_node_sdk::{MethodArg, MethodSpec};
 use omp_node_sdk::connection::{
     ReceiverConnection, ReceiverControl, ReceiverResource, bulk_cors_methods, bulk_discovery,
     bulk_patch, list_ids, root_discovery,
@@ -146,7 +147,7 @@ impl ParamStore for DelayStore {
                 ro("delay.offsetMs", ParamType::Number),
                 ro("delay.maxVideoFrames", ParamType::Number),
             ],
-            methods: vec![],
+            methods: vec![MethodSpec { name: "setOutputDelay".to_string(), args: vec![MethodArg { name: "frames".to_string(), kind: ParamType::Number }] }],
         }
     }
 
@@ -223,10 +224,19 @@ impl ParamStore for DelayStore {
 
     fn invoke(
         &self,
-        _name: &str,
-        _args: &serde_json::Map<String, Value>,
+        name: &str,
+        args: &serde_json::Map<String, Value>,
     ) -> Result<(), InvokeError> {
-        Err(InvokeError::Unknown)
+        match name {
+            // Latenzausgleich: Bild und Ton gemeinsam später bereitstellen, Zeitstempel unverändert. Unabhängig vom
+            // A/V-Ausgleich (`delay.*`).
+            "setOutputDelay" => {
+                let frames = args.get("frames").and_then(Value::as_f64).filter(|v| v.is_finite() && *v >= 0.0).ok_or(InvokeError::Unknown)?;
+                self.delay.set_output_delay_ns((frames * self.frame_ms * 1e6) as u64);
+                Ok(())
+            }
+            _ => Err(InvokeError::Unknown),
+        }
     }
 
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {

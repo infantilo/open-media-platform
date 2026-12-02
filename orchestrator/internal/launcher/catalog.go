@@ -219,6 +219,8 @@ type CatalogLatency struct {
 	// Video/Audio/Data oben), da ein Node entweder die Fähigkeit hat
 	// oder nicht.
 	SupportsDelayCompensation bool `json:"supportsDelayCompensation,omitempty"`
+	// DelaysAudio: `setOutputDelay` hält auch den Ton zurück (nicht nur das Bild).
+	DelaysAudio bool `json:"delaysAudio,omitempty"`
 }
 
 // LoadCatalog liest und validiert die Katalog-Datei unter path. Ein

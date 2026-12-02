@@ -137,6 +137,9 @@ func (s *Service) planFor(wf Workflow) StartPlan {
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("Verbindung „%s“ → „%s“ überquert eine Host-Grenze — direktes MXL gilt nur auf einem Host; dafür ein Fabrics/RDMA-Gateway-Paar (Initiator/Target) in den Workflow einsetzen", l.A, l.B))
 		}
 	}
+	if msg := videoOnlyDelayWarning(wf.Definition, s.catalogEntries()); msg != "" {
+		plan.Warnings = append(plan.Warnings, msg)
+	}
 	if msg := missingAnchorWarning(wf.Definition, s.catalogEntries()); msg != "" {
 		plan.Warnings = append(plan.Warnings, msg)
 	}

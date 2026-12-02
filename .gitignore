@@ -55,3 +55,4 @@ build/
 /deploy/dev/vendor/
 /tools/update-bundle/update-bundle
 deploy/subtitle-asr/ctx/
+__pycache__/

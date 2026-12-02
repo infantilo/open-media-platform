@@ -547,6 +547,8 @@ Practically useful to let several camera paths of different length (e.g.
 one via a scaler, one direct) arrive at the video mixer
 picture-synchronous again without calculating the delay by hand.
 
+**Timestamps and sound:** compensated pictures keep their timestamp and are only made available later. The orchestrator prefers a role that holds back picture **and** sound (**A/V delay**, **playout buffer**). If a path only has roles that delay the picture alone (scaler, video mixer), the start preview warns that sound is not delayed there. Audio paths running separately beside the picture path are not planned.
+
 ## 5. Scheduler
 
 The **Scheduler** tab shows a row of its own for every workflow on

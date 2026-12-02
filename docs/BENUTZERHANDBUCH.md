@@ -554,6 +554,8 @@ einer über einen Scaler, einer direkt) am Bildmischer wieder
 bildsynchron ankommen zu lassen, ohne die Verzögerung von Hand
 auszurechnen.
 
+**Zeitstempel und Ton:** Ausgeglichene Bilder behalten ihren Zeitstempel und werden nur später bereitgestellt. Der Orchestrator wählt vorrangig eine Rolle, die Bild **und** Ton zurückhält (**A/V-Delay**, **Playout-Puffer**). Gibt es auf dem Weg nur Rollen, die allein das Bild verzögern (Scaler, Bildmischer), warnt die Start-Vorschau: Der Ton wird dort nicht mitverzögert. Tonwege, die getrennt neben dem Bildweg laufen, plant der Orchestrator nicht mit.
+
 ## 5. Scheduler
 
 Der Reiter **Scheduler** zeigt für jeden Workflow eine eigene Zeile auf
