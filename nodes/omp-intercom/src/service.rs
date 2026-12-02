@@ -34,6 +34,9 @@ pub enum Op {
     /// Vertragsrolle `panel.notice` (106.13d): Textanzeige an Sprechstellen.
     PanelNotice,
     DeleteEventReturns(String),
+    /// Vertragsrollen `event.links.set` / `event.links.delete` (114.1): Sprechwege eines Events.
+    SetEventLinks(String),
+    DeleteEventLinks(String),
     Panels,
     Status,
     Metrics,
@@ -63,6 +66,8 @@ pub fn route(method: &str, path: &str) -> Option<Op> {
         ("POST", ["event-returns"]) => Op::CreateEventReturn,
         ("POST", ["panel-notices"]) => Op::PanelNotice,
         ("DELETE", ["event-returns", e]) if !e.is_empty() => Op::DeleteEventReturns((*e).to_string()),
+        ("PUT", ["event-links", e]) if !e.is_empty() => Op::SetEventLinks((*e).to_string()),
+        ("DELETE", ["event-links", e]) if !e.is_empty() => Op::DeleteEventLinks((*e).to_string()),
         ("GET", ["panels"]) => Op::Panels,
         ("GET", ["status"]) => Op::Status,
         ("GET", ["metrics"]) => Op::Metrics,
@@ -223,6 +228,8 @@ pub fn manifest(importable: bool) -> Value {
             role("DELETE", "/guests/{id}", &[FEAT_ADMIN, FEAT_GUEST], "guest.revoke"),
             role("POST", "/event-returns", &[FEAT_ADMIN, FEAT_GUEST], "event.return.create"),
             role("DELETE", "/event-returns/{id}", &[FEAT_ADMIN, FEAT_GUEST], "event.return.delete"),
+            role("PUT", "/event-links/{id}", &[FEAT_ADMIN, FEAT_GUEST], "event.links.set"),
+            role("DELETE", "/event-links/{id}", &[FEAT_ADMIN, FEAT_GUEST], "event.links.delete"),
             role("POST", "/panel-notices", &[FEAT_ADMIN, FEAT_GUEST], "panel.notice"),
             role("GET", "/channels", &[FEAT_USE, FEAT_ADMIN, FEAT_GUEST], "channels"),
             role("GET", "/panels", &[FEAT_USE, FEAT_ADMIN], "panels"),
@@ -284,7 +291,7 @@ mod tests {
         assert_eq!(m["import"]["importable"], true);
         assert_eq!(m["kind"], "intercom");
         let roles: Vec<&str> = m["routes"].as_array().unwrap().iter().filter_map(|r| r["role"].as_str()).collect();
-        assert_eq!(roles, ["guest.create", "guest.revoke", "event.return.create", "event.return.delete", "panel.notice", "channels", "panels", "status", "deck.state", "deck.command"]);
+        assert_eq!(roles, ["guest.create", "guest.revoke", "event.return.create", "event.return.delete", "event.links.set", "event.links.delete", "panel.notice", "channels", "panels", "status", "deck.state", "deck.command"]);
         let ids: Vec<&str> = m["features"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
         assert_eq!(ids, [FEAT_USE, FEAT_GUEST, FEAT_ADMIN]);
     }

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 /// Kanal-IDs ab `CALL_BASE` (hub) belegt der Node für Rufe; Gäste bekommen Teilnehmer-IDs ab `GUEST_BASE`.
 pub const MAX_CHANNEL_ID: u32 = 999_999;
 pub const GUEST_BASE: u32 = 100_000;
-const MAX_PAGES: usize = 8;
+pub const MAX_PAGES: usize = 8;
 const MAX_KEYS_PER_PAGE: usize = 48;
 
 fn is_zero_u32(v: &u32) -> bool {
@@ -189,6 +189,9 @@ pub struct Config {
     /// Event-Rückwege (106.12): je Rückweg die angelegten Kanäle/Teilnehmer; sie verschwinden mit `delete_event_returns`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub event_returns: Vec<EventReturn>,
+    /// Event-Verknüpfungen (114.1): getrennt von der Handkonfiguration, wirksam über [`Config::effective`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub event_links: Vec<crate::event_links::EventLinks>,
 }
 
 /// Ein Rückweg zu einer Leitung eines Events: IFB-Kanal (Programm + Regie mit Ducking), Programmeingang (Quelle, N-1 schon
@@ -500,6 +503,7 @@ impl Config {
             }
         }
         self.event_returns = old.event_returns.clone();
+        self.event_links = old.event_links.clone();
         let tokens: BTreeMap<u32, &str> = old.parties.iter().map(|p| (p.id, p.token.as_str())).collect();
         for p in &mut self.parties {
             p.token = match tokens.get(&p.id) {
@@ -583,6 +587,10 @@ impl Config {
 
     /// Das Dokument, das `Core::apply_config` erwartet (aktive Gäste als Teilnehmer, Layouts aufgelöst).
     pub fn node_config(&self, now: i64) -> Value {
+        self.effective().document(now)
+    }
+
+    fn document(&self, now: i64) -> Value {
         let route = |r: &Route| {
             let mut m = json!({"ch": r.ch, "talk": r.talk, "listen": r.listen});
             if r.level > 0.0 {
@@ -689,6 +697,15 @@ impl Admin {
         let Some(path) = &self.path else { return Ok(()) };
         write_atomic(path, &serde_json::to_vec_pretty(&self.cfg).map_err(|e| AdminError::Internal(e.to_string()))?)
             .map_err(|e| AdminError::Internal(format!("{}: {e}", path.display())))
+    }
+
+    /// Speichert; scheitert das, gilt wieder `prev`.
+    pub fn persist_or_restore(&mut self, prev: Config) -> Result<(), AdminError> {
+        if let Err(e) = self.save() {
+            self.cfg = prev;
+            return Err(e);
+        }
+        Ok(())
     }
 
     /// Ersetzt Kanäle, Teilnehmer und Vorlagen (Token und Gäste bleiben beim Dienst).
@@ -855,8 +872,9 @@ impl Admin {
         let mut cand = self.cfg.clone();
         cand.drop_expired_guests(now);
         let free_slot = |used: Vec<u32>, max: u32| (1..=max.min(16)).find(|n| !used.contains(n));
-        let used_in: Vec<u32> = cand.parties.iter().map(|p| p.mxl_in).collect();
-        let used_out: Vec<u32> = cand.parties.iter().map(|p| p.mxl_out).collect();
+        let linked = || cand.event_links.iter().flat_map(|e| &e.channels);
+        let used_in: Vec<u32> = cand.parties.iter().map(|p| p.mxl_in).chain(linked().map(|c| c.ret_in)).collect();
+        let used_out: Vec<u32> = cand.parties.iter().map(|p| p.mxl_out).chain(linked().map(|c| c.mix_out)).collect();
         let ret_in = free_slot(used_in, self.mxl_inputs)
             .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Programmeingang ({} vorhanden, OMP_INTERCOM_PROGRAM_INPUTS)", self.mxl_inputs)]))?;
         let out_slot = free_slot(used_out, self.mxl_outputs)

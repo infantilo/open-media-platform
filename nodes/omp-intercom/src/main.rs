@@ -9,6 +9,7 @@
 
 mod admin;
 mod encpool;
+mod event_links;
 mod hub;
 mod ice;
 mod mix;
@@ -260,7 +261,8 @@ impl Store {
                     .iter()
                     .map(|c| json!({"id": c.id, "name": c.name, "kind": if c.kind.is_empty() { "party" } else { c.kind.as_str() }, "color": c.color}))
                     .collect();
-                reply(json_resp(200, json!({"channels": list})))
+                let parties: Vec<Value> = adm.cfg.panel_parties().into_iter().map(|p| json!({"id": p.id, "name": p.name})).collect();
+                reply(json_resp(200, json!({"channels": list, "parties": parties})))
             }
             service::Op::ListGuests => {
                 let adm = self.admin.lock().expect("lock poisoned");
@@ -345,6 +347,32 @@ impl Store {
                 match adm.delete_event_returns(&event) {
                     Ok((n, note)) => match self.apply_admin(&adm) {
                         Ok(()) => (json_resp(200, json!({"ok": true, "removed": n})), audit(note)),
+                        Err(e) => reply(json_resp(500, json!({"error": e}))),
+                    },
+                    Err(e) => reply(Self::admin_err(e)),
+                }
+            }
+            service::Op::SetEventLinks(event) => {
+                let input = match body_json().and_then(|v| serde_json::from_value::<event_links::EventLinks>(v).map_err(|e| json_resp(400, json!({"error": format!("ungültige Verknüpfung: {e}")})))) {
+                    Ok(v) => v,
+                    Err(r) => return reply(r),
+                };
+                let mut adm = self.admin.lock().expect("lock poisoned");
+                match adm.set_event_links(&actor, &event, input) {
+                    // Unverändert: nichts anwenden und nichts ins Audit-Log (der Abgleich wiederholt den Aufruf laufend).
+                    Ok((out, note)) if note.action == "event-links-unchanged" => reply(json_resp(200, out)),
+                    Ok((out, note)) => match self.apply_admin(&adm) {
+                        Ok(()) => (json_resp(200, out), audit(note)),
+                        Err(e) => reply(json_resp(500, json!({"error": e}))),
+                    },
+                    Err(e) => reply(Self::admin_err(e)),
+                }
+            }
+            service::Op::DeleteEventLinks(event) => {
+                let mut adm = self.admin.lock().expect("lock poisoned");
+                match adm.delete_event_links(&event) {
+                    Ok((n, note)) => match self.apply_admin(&adm) {
+                        Ok(()) => (json_resp(200, json!({"ok": true, "removed": n})), if n > 0 { audit(note) } else { Vec::new() }),
                         Err(e) => reply(json_resp(500, json!({"error": e}))),
                     },
                     Err(e) => reply(Self::admin_err(e)),
