@@ -209,3 +209,14 @@ Deno.test("Vorlagennamen: doppelte werden gemeldet", () => {
   addTemplate(c, "a");
   assertEquals(localProblems(c).length, 1);
 });
+
+Deno.test("Gruppenruf-Taste: Kanal als Ziel, Beschriftung, Aufräumen mit dem Kanal", () => {
+  const c = cfgWith();
+  const l = newLayout();
+  addKey(l, 0, "group", 2);
+  c.parties[0].layout = l;
+  assertEquals(cleanLayout(l)!.pages[0].keys, [{ type: "group", ch: 2 }]);
+  assertEquals(keyCaption(l.pages[0].keys[0], c, (t) => t).startsWith("group: "), true);
+  removeChannel(c, 2);
+  assertEquals(c.parties[0].layout!.pages[0].keys, []);
+});

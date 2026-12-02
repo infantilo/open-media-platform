@@ -333,7 +333,7 @@ func (a *api) getSettings() http.HandlerFunc {
 			writeErr(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"houseFormat": h, "chain": a.svc.chainOrEmpty(), "stageTypes": a.svc.StageTypes(), "slots": a.svc.FunctionSlots(), "alarmRetentionDays": a.svc.AlarmRetentionDays()})
+		writeJSON(w, 200, map[string]any{"houseFormat": h, "chain": a.svc.chainOrEmpty(), "stageTypes": a.svc.StageTypes(), "slots": a.svc.FunctionSlots(), "alarmRetentionDays": a.svc.AlarmRetentionDays(), "captionLanguage": a.svc.CaptionLanguage()})
 	}
 }
 
@@ -362,6 +362,18 @@ func (a *api) putSettings() http.HandlerFunc {
 				writeErr(w, err)
 				return
 			}
+		}
+		if raw, ok := in["captionLanguage"]; ok {
+			var v string
+			if err := json.Unmarshal(raw, &v); err != nil {
+				writeErr(w, bad("captionLanguage: %v", err))
+				return
+			}
+			if err := a.svc.SetCaptionLanguage(v); err != nil {
+				writeErr(w, err)
+				return
+			}
+			a.svc.audit(actorOf(r), "settings", "settings.captionLanguage", nil)
 		}
 		if raw, ok := in["slots"]; ok {
 			var sl Slots
@@ -396,7 +408,7 @@ func (a *api) putSettings() http.HandlerFunc {
 			a.svc.audit(actorOf(r), "settings", "settings.chain", nil)
 		}
 		h, _ := a.svc.GlobalHouse()
-		writeJSON(w, 200, map[string]any{"houseFormat": h, "chain": a.svc.chainOrEmpty(), "stageTypes": a.svc.StageTypes(), "slots": a.svc.FunctionSlots(), "alarmRetentionDays": a.svc.AlarmRetentionDays()})
+		writeJSON(w, 200, map[string]any{"houseFormat": h, "chain": a.svc.chainOrEmpty(), "stageTypes": a.svc.StageTypes(), "slots": a.svc.FunctionSlots(), "alarmRetentionDays": a.svc.AlarmRetentionDays(), "captionLanguage": a.svc.CaptionLanguage()})
 	}
 }
 

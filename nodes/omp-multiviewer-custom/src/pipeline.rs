@@ -476,7 +476,7 @@ fn build_tile(
     // immer als erste Zeile, UMD-Freitext optional als zweite — beide in
     // EINEM `textoverlay` (Mehrzeilentext per `\n`), horizontal UND
     // vertikal innerhalb der Leiste zentriert.
-    let source_label_text = pip.source_label.as_deref().unwrap_or("— kein Signal —");
+    let source_label_text = pip.source_label.as_deref().unwrap_or("— kein Signal / no signal —");
     let label_text = if pip.umd.trim().is_empty() {
         source_label_text.to_string()
     } else {

@@ -77,6 +77,7 @@ class McrView extends HTMLElement {
   #globalChain: Stage[] = [];
   #stageTypes: StageType[] = [];
   #slots: Slots = {};
+  #captionLang = "de";
   /** Node-Typen des Katalogs (Auswahllisten der Einstellungen). */
   #catalog: { type: string; label: string }[] = [];
   #isAdmin = false;
@@ -170,12 +171,13 @@ class McrView extends HTMLElement {
     if (r.ok) this.#templates = r.data.templates ?? [];
   }
   async #loadGlobal() {
-    const r = await api<{ houseFormat: Obj | null; chain?: Stage[]; stageTypes?: StageType[]; slots?: Slots }>("GET", "/settings");
+    const r = await api<{ houseFormat: Obj | null; chain?: Stage[]; stageTypes?: StageType[]; slots?: Slots; captionLanguage?: string }>("GET", "/settings");
     if (r.ok) {
       this.#global = r.data.houseFormat ?? null;
       this.#globalChain = r.data.chain ?? [];
       this.#stageTypes = r.data.stageTypes ?? [];
       this.#slots = r.data.slots ?? {};
+      this.#captionLang = r.data.captionLanguage ?? "de";
     }
   }
   async #loadCatalog() {
@@ -1069,10 +1071,22 @@ class McrView extends HTMLElement {
         cout.textContent = String((e as Error).message);
       }
     });
+    // Sprache der ins Multiviewer-Bild eingebrannten Beschriftung (gilt für alle).
+    const lang = select([{ value: "de", label: "Deutsch" }, { value: "en", label: "English" }], this.#captionLang);
+    lang.disabled = !this.#isAdmin;
+    const lout = h("div", { class: "mcr-hint", "aria-live": "polite", style: "min-height:18px" });
+    const lsave = h("button", { class: "mcr-btn mcr-btn-primary", type: "button", disabled: !this.#isAdmin }, t("mcr.save"));
+    lsave.addEventListener("click", async () => {
+      const r = await api("PUT", "/settings", { captionLanguage: lang.value });
+      lout.style.color = r.ok ? "var(--omp-preset)" : "var(--omp-error)";
+      lout.textContent = r.ok ? t("mcr.caption.saved") : errText(r.data);
+      if (r.ok) await this.#loadGlobal();
+    });
+    const captionBox = h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.caption.title")), note(t("mcr.caption.hint")), h("div", { style: "display:flex;gap:12px;align-items:center" }, lang, lsave, lout));
     const types = this.#typesEditor();
     const slots = this.#slotsEditor();
     page.append(h("h2", {}, t("mcr.tab.house")), h("p", { class: "mcr-sub" }, t("mcr.house.sub")), h("div", { class: "mcr-form" }, h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.house.global")), hf.el), h("div", { style: "display:flex;gap:12px;align-items:center" }, save, out), this.#isAdmin ? null : note(t("mcr.house.adminOnly"))),
-      h("div", { class: "mcr-form", style: "margin-top:18px" }, h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.global")), note(t("mcr.chain.globalHint")), chain.el, h("div", { style: "display:flex;gap:12px;align-items:center" }, csave, cout)), slots, types));
+      h("div", { class: "mcr-form", style: "margin-top:18px" }, h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.global")), note(t("mcr.chain.globalHint")), chain.el, h("div", { style: "display:flex;gap:12px;align-items:center" }, csave, cout)), slots, types, captionBox));
     this.#body.replaceChildren(page);
   }
 }

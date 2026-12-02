@@ -127,6 +127,29 @@ function itemsFor(s, latch) {
       }
     });
   }
+  for (const c of s.channels.filter((x) => x.talk_allowed && x.kind !== "call")) {
+    items.push({
+      key: {
+        label: `Gruppe ${c.name}`,
+        sub: "rufen",
+        state: "off",
+        dim: me.forced
+      },
+      press: me.forced ? {} : {
+        down: {
+          t: "call",
+          to: {
+            ch: c.id
+          },
+          on: true
+        },
+        up: {
+          t: "call",
+          on: false
+        }
+      }
+    });
+  }
   return items;
 }
 function layoutIntercom(s, cols, rows, dialCount, page, latch) {

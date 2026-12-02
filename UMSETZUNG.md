@@ -7322,5 +7322,4 @@ Wand mit Multiviewer-Bild. **Nicht live belegt:** Kanal-Mix auf eine Rückleitun
 Einzelteile getestet), Hören/Sprechen mit echtem Panel, die Sprechstellen-Auswahl im Schnittstellen-Dialog.
 **Grenzen:** nach Neustart des Orchestrators kann ein während des
 Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zustandswechsel scheiterte.
-**Nachtrag 2026-12-02:** Voreinstellung je 4 Programmeingänge/Mix-Ausgänge; Gruppenruf je Kanal im Panel (im
-Stream-Deck und im Layout-Editor noch keine eigene Taste).
+**Nachtrag 2026-12-02:** Voreinstellung je 4 Programmeingänge/Mix-Ausgänge; Gruppenruf je Kanal im Panel, im Layout-Editor und auf dem Stream Deck.

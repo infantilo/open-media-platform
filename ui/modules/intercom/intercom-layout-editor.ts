@@ -69,7 +69,7 @@ export function layoutEditor(layout: Layout, cfg: Config, changed: () => void, r
     addBtn.disabled = pg.keys.length >= MAX_KEYS;
     addBtn.addEventListener("click", () => {
       const ty = type.value as KeyType;
-      const target = ty === "channel" ? cfg.channels[0]?.id : ty === "call" ? cfg.parties[0]?.id : undefined;
+      const target = ty === "channel" || ty === "group" ? cfg.channels[0]?.id : ty === "call" ? cfg.parties[0]?.id : undefined;
       addKey(layout, pi, ty, target);
       rebuild();
     });
@@ -108,20 +108,22 @@ function keyRow(layout: Layout, pi: number, ki: number, k: Key, cfg: Config, cha
       k.style = "strip";
     }
     if (ty === "call") k.party = cfg.parties[0]?.id;
+    if (ty === "group") k.ch = cfg.channels[0]?.id;
     rebuild();
   });
   row.append(type);
-  if (k.type === "channel" || k.type === "call") {
+  const byChannel = k.type === "channel" || k.type === "group";
+  if (byChannel || k.type === "call") {
     const target = el("select", "padding:3px 6px;min-width:120px;");
-    const list = k.type === "channel" ? cfg.channels.map((c) => ({ id: c.id, name: c.name })) : cfg.parties.map((p) => ({ id: p.id, name: p.name }));
+    const list = byChannel ? cfg.channels.map((c) => ({ id: c.id, name: c.name })) : cfg.parties.map((p) => ({ id: p.id, name: p.name }));
     for (const x of list) {
       const o = el("option", "", x.name || `#${x.id}`);
       o.value = String(x.id);
       target.append(o);
     }
-    target.value = String(k.type === "channel" ? k.ch : k.party);
+    target.value = String(byChannel ? k.ch : k.party);
     target.addEventListener("change", () => {
-      if (k.type === "channel") k.ch = Number(target.value);
+      if (byChannel) k.ch = Number(target.value);
       else k.party = Number(target.value);
       rebuild();
     });

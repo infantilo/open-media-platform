@@ -369,6 +369,11 @@ fn valid_layout(owner: &str, l: &Layout, channels: &BTreeSet<u32>, parties: &BTr
                         p.push(format!("{at}: unbekannter Teilnehmer {}", k.party));
                     }
                 }
+                "group" => {
+                    if !channels.contains(&k.ch) {
+                        p.push(format!("{at}: unbekannter Kanal {}", k.ch));
+                    }
+                }
                 "all" | "reply" | "mute" | "dnd" => {}
                 other => p.push(format!("{at}: Tastenart {other:?} unbekannt")),
             }

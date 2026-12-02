@@ -243,6 +243,7 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 	}
 
 	armed := rt.armed(e.ID)
+	lang := s.CaptionLanguage()
 	var tiles []Tile
 	diags := map[string]*Diagnosis{}
 	openAlarms, _ := s.St.EventAlarms(ctx, e.ID, true)
@@ -272,7 +273,7 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 		}
 		if normInst == "" {
 			diags[id] = explain(e, line, facts)
-			tiles = append(tiles, Tile{ID: id, UMD: umdWithDiagnosis(line.Name, diags[id]), Alarm: AlarmWarn})
+			tiles = append(tiles, Tile{ID: id, UMD: caption(lang, line.Name, nil, diags[id]), Alarm: AlarmWarn})
 			continue
 		}
 		sender, _ := rt.Monitor.VideoSender(outV)
@@ -291,7 +292,7 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 		alarms[id] = active
 		facts.Norm, facts.Checks = norm, active
 		diags[id] = explain(e, line, facts)
-		tiles = append(tiles, Tile{ID: id, SenderID: sender, UMD: umdWithDiagnosis(UMDText(line.Name, norm), diags[id]), Alarm: AlarmLevel(norm, len(active))})
+		tiles = append(tiles, Tile{ID: id, SenderID: sender, UMD: caption(lang, line.Name, norm, diags[id]), Alarm: AlarmLevel(norm, len(active))})
 	}
 	if mw, ok := have[""]; ok && HasPip(mustMon(e).Reactions) {
 		swInst := instanceOf(mw, monRoleAlarm)

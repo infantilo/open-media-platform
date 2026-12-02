@@ -32,7 +32,7 @@ export interface Party {
   mxl_out?: number;
   routes: Route[];
 }
-export type KeyType = "channel" | "call" | "all" | "reply" | "mute" | "dnd";
+export type KeyType = "channel" | "call" | "group" | "all" | "reply" | "mute" | "dnd";
 export interface Key {
   type: KeyType;
   ch?: number;
@@ -53,7 +53,7 @@ export interface Template {
   layout: Layout;
 }
 
-export const KEY_TYPES: KeyType[] = ["channel", "call", "all", "reply", "mute", "dnd"];
+export const KEY_TYPES: KeyType[] = ["channel", "call", "group", "all", "reply", "mute", "dnd"];
 export const MAX_PAGES = 8;
 export const MAX_KEYS = 48;
 
@@ -160,6 +160,7 @@ export function addKey(l: Layout, page: number, type: KeyType, target?: number):
     k.style = "strip";
   }
   if (type === "call") k.party = target;
+  if (type === "group") k.ch = target;
   pg.keys.push(k);
   return k;
 }
@@ -190,7 +191,9 @@ export function layoutFromAssignment(p: Party, cfg: Config): Layout {
 /** Beschriftung einer Taste für die Vorschau (eigene Beschriftung, sonst Kanal-/Teilnehmername, sonst die Art). */
 export function keyCaption(k: Key, cfg: Config, typeLabel: (t: KeyType) => string): string {
   if (k.label) return k.label;
-  if (k.type === "channel") return cfg.channels.find((c) => c.id === k.ch)?.name || `#${k.ch ?? "?"}`;
+  const channel = () => cfg.channels.find((c) => c.id === k.ch)?.name || `#${k.ch ?? "?"}`;
+  if (k.type === "channel") return channel();
+  if (k.type === "group") return `${typeLabel(k.type)}: ${channel()}`;
   if (k.type === "call") return cfg.parties.find((p) => p.id === k.party)?.name || `#${k.party ?? "?"}`;
   return typeLabel(k.type);
 }
@@ -219,7 +222,7 @@ export function pruneLayouts(cfg: Config): void {
   const pa = new Set(cfg.parties.map((p) => p.id));
   const prune = (l: Layout | undefined) => {
     for (const pg of l?.pages ?? []) {
-      pg.keys = pg.keys.filter((k) => (k.type === "channel" ? ch.has(k.ch ?? -1) : k.type === "call" ? pa.has(k.party ?? -1) : true));
+      pg.keys = pg.keys.filter((k) => (k.type === "channel" || k.type === "group" ? ch.has(k.ch ?? -1) : k.type === "call" ? pa.has(k.party ?? -1) : true));
     }
   };
   for (const p of cfg.parties) {
@@ -242,6 +245,7 @@ export function cleanLayout(l: Layout | undefined): Layout | undefined {
           c.style = k.style === "key" ? "key" : "strip";
         }
         if (k.type === "call") c.party = k.party;
+        if (k.type === "group") c.ch = k.ch;
         if (k.label?.trim()) c.label = k.label.trim();
         return c;
       }),

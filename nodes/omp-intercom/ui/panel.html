@@ -326,6 +326,14 @@ html.embed .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8
         const c = chanById(k.ch); if (!c) return null;
         return { cell: makeChannel(c, k.style !== 'key'), label: k.label };
       }
+      case 'group': {
+        if (!chanById(k.ch)) return null;
+        const id = 'g' + k.ch;
+        return { label: k.label, cell: makeSimple((b, t, d, label) => {
+          const c = chanById(k.ch); if (!c) return;
+          b.disabled = !c.talk_allowed || !!me().forced; b.setAttribute('aria-pressed', String(callOn.has(id))); d.className = 'dot on'; t.textContent = label || (T.group + ': ' + c.name); b.title = T.groupTitle;
+        }, b => holdButton(b, () => { callOn.add(id); send({ t: 'call', to: { ch: k.ch }, on: true }); }, () => { callOn.delete(id); send({ t: 'call', on: false }); })) };
+      }
       case 'call': {
         if (!state.parties.some(p => p.id === k.party)) return null;
         return { label: k.label, cell: makeSimple((b, t, d, label) => {

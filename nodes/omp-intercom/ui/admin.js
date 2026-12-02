@@ -149,6 +149,7 @@ var messages = {
     "icom.key.reply": "Antworten",
     "icom.key.mute": "Mikrofon stumm",
     "icom.key.dnd": "Nicht st\xF6ren",
+    "icom.key.group": "Gruppenruf",
     "icom.templates": "Layout-Vorlagen",
     "icom.templatesHint": "Eine Vorlage ist ein Layout, das mehrere Teilnehmer teilen (z. B. \u201EKamera\u201C, \u201ERegie\u201C). \xC4nderungen wirken bei allen, die sie nutzen.",
     "icom.template.add": "+ Vorlage",
@@ -320,6 +321,7 @@ var messages = {
     "icom.key.reply": "Reply",
     "icom.key.mute": "Microphone mute",
     "icom.key.dnd": "Do not disturb",
+    "icom.key.group": "Group call",
     "icom.templates": "Layout templates",
     "icom.templatesHint": 'A template is a layout shared by several parties (e.g. "Camera", "Control room"). Changes affect everyone who uses it.',
     "icom.template.add": "+ Template",
@@ -366,6 +368,7 @@ addMessages("en", messages.en);
 var KEY_TYPES = [
   "channel",
   "call",
+  "group",
   "all",
   "reply",
   "mute",
@@ -467,6 +470,7 @@ function addKey(l, page, type, target) {
     k.style = "strip";
   }
   if (type === "call") k.party = target;
+  if (type === "group") k.ch = target;
   pg.keys.push(k);
   return k;
 }
@@ -510,7 +514,9 @@ function layoutFromAssignment(p, cfg) {
 }
 function keyCaption(k, cfg, typeLabel2) {
   if (k.label) return k.label;
-  if (k.type === "channel") return cfg.channels.find((c) => c.id === k.ch)?.name || `#${k.ch ?? "?"}`;
+  const channel = () => cfg.channels.find((c) => c.id === k.ch)?.name || `#${k.ch ?? "?"}`;
+  if (k.type === "channel") return channel();
+  if (k.type === "group") return `${typeLabel2(k.type)}: ${channel()}`;
   if (k.type === "call") return cfg.parties.find((p) => p.id === k.party)?.name || `#${k.party ?? "?"}`;
   return typeLabel2(k.type);
 }
@@ -537,7 +543,7 @@ function pruneLayouts(cfg) {
   const pa = new Set(cfg.parties.map((p) => p.id));
   const prune = (l) => {
     for (const pg of l?.pages ?? []) {
-      pg.keys = pg.keys.filter((k) => k.type === "channel" ? ch.has(k.ch ?? -1) : k.type === "call" ? pa.has(k.party ?? -1) : true);
+      pg.keys = pg.keys.filter((k) => k.type === "channel" || k.type === "group" ? ch.has(k.ch ?? -1) : k.type === "call" ? pa.has(k.party ?? -1) : true);
     }
   };
   for (const p of cfg.parties) {
@@ -560,6 +566,7 @@ function cleanLayout(l) {
           c.style = k.style === "key" ? "key" : "strip";
         }
         if (k.type === "call") c.party = k.party;
+        if (k.type === "group") c.ch = k.ch;
         if (k.label?.trim()) c.label = k.label.trim();
         return c;
       })
@@ -707,7 +714,7 @@ function layoutEditor(layout, cfg, changed, rebuild) {
     addBtn.disabled = pg.keys.length >= MAX_KEYS;
     addBtn.addEventListener("click", () => {
       const ty = type.value;
-      const target = ty === "channel" ? cfg.channels[0]?.id : ty === "call" ? cfg.parties[0]?.id : void 0;
+      const target = ty === "channel" || ty === "group" ? cfg.channels[0]?.id : ty === "call" ? cfg.parties[0]?.id : void 0;
       addKey(layout, pi, ty, target);
       rebuild();
     });
@@ -745,12 +752,14 @@ function keyRow(layout, pi, ki, k, cfg, changed, rebuild) {
       k.style = "strip";
     }
     if (ty === "call") k.party = cfg.parties[0]?.id;
+    if (ty === "group") k.ch = cfg.channels[0]?.id;
     rebuild();
   });
   row.append(type);
-  if (k.type === "channel" || k.type === "call") {
+  const byChannel = k.type === "channel" || k.type === "group";
+  if (byChannel || k.type === "call") {
     const target = el("select", "padding:3px 6px;min-width:120px;");
-    const list = k.type === "channel" ? cfg.channels.map((c) => ({
+    const list = byChannel ? cfg.channels.map((c) => ({
       id: c.id,
       name: c.name
     })) : cfg.parties.map((p) => ({
@@ -762,9 +771,9 @@ function keyRow(layout, pi, ki, k, cfg, changed, rebuild) {
       o.value = String(x.id);
       target.append(o);
     }
-    target.value = String(k.type === "channel" ? k.ch : k.party);
+    target.value = String(byChannel ? k.ch : k.party);
     target.addEventListener("change", () => {
-      if (k.type === "channel") k.ch = Number(target.value);
+      if (byChannel) k.ch = Number(target.value);
       else k.party = Number(target.value);
       rebuild();
     });

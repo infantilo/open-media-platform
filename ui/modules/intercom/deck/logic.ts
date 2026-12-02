@@ -86,6 +86,13 @@ export function itemsFor(s: DeckState, latch: boolean): Item[] {
       press: { down: { t: "listen", ch: c.id, on: !c.listen_on } },
     });
   }
+  // Ans Ende, damit vorhandene Tasten ihren Platz behalten. Gruppenruf: alle Teilnehmer eines Kanals rufen (nur wo das Sprechrecht besteht, nicht in laufenden Ruf-Kanälen).
+  for (const c of s.channels.filter((x) => x.talk_allowed && x.kind !== "call")) {
+    items.push({
+      key: { label: `Gruppe ${c.name}`, sub: "rufen", state: "off", dim: me.forced },
+      press: me.forced ? {} : { down: { t: "call", to: { ch: c.id }, on: true }, up: { t: "call", on: false } },
+    });
+  }
   return items;
 }
 

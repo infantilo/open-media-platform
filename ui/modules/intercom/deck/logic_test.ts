@@ -12,7 +12,7 @@ const state = (over: Partial<DeckState["me"]> = {}): DeckState => ({
 
 Deno.test("Tasten: Stumm, Nicht stören, Rasten, Kanäle, Teilnehmer, Hören", () => {
   const labels = itemsFor(state(), false).map((i) => i.key.label);
-  assertEquals(labels, ["Mikro", "Nicht stören", "Rasten", "Regie", "Technik", "Kamera", "Tonmeister", "Hören Regie", "Hören Technik"]);
+  assertEquals(labels, ["Mikro", "Nicht stören", "Rasten", "Regie", "Technik", "Kamera", "Tonmeister", "Hören Regie", "Hören Technik", "Gruppe Regie"]);
 });
 
 Deno.test("Halten = sprechen solange gedrückt, Rasten = umschalten", () => {
@@ -50,9 +50,15 @@ Deno.test("Seiten: Raster füllt zeilenweise, weitere Seiten, Drehgeber nur für
   assertEquals(l.keys[1].map((k) => k?.label), ["Regie", "Technik", "Kamera"]);
   const l2 = layoutIntercom(state(), 3, 2, 2, 1, false);
   assertEquals(l2.keys[0].map((k) => k?.label), ["Tonmeister", "Hören Regie", "Hören Technik"]);
-  assertEquals(l2.keys[1], [null, null, null]);
+  assertEquals(l2.keys[1].map((k) => k?.label ?? null), ["Gruppe Regie", null, null]);
   assertEquals(l.dials.map((d) => d?.label), ["Regie", "Technik"]);
   assertEquals(layoutIntercom(state(), 3, 2, 2, 99, false).keys[0][0]?.label, "Tonmeister", "Seite wird begrenzt");
+});
+
+Deno.test("Gruppenruf nur, wo gesprochen werden darf", () => {
+  const items = itemsFor(state(), false);
+  assertEquals(items.find((i) => i.key.label === "Gruppe Regie")!.press, { down: { t: "call", to: { ch: 1 }, on: true }, up: { t: "call", on: false } });
+  assertEquals(items.some((i) => i.key.label === "Gruppe Technik"), false);
 });
 
 Deno.test("Pegelschritt bleibt zwischen 0 und 2", () => {
