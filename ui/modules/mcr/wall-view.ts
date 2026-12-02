@@ -128,7 +128,7 @@ export class Wall {
     tile.root.style.setProperty("--lv", LEVEL_COLOR[e.level] ?? LEVEL_COLOR[""]);
     tile.root.dataset.level = e.level || "none";
     tile.root.classList.toggle("big", big);
-    tile.sub.textContent = [t(`mcr.state.${e.state}`), e.alarmCount ? t("mcr.wall.alarms", { n: e.alarmCount }) : "", e.detection ? t(`mcr.mon.${e.detection}`) : ""].filter(Boolean).join(" · ");
+    tile.sub.textContent = [t(`mcr.state.${e.state}`), e.alarmCount ? t("mcr.wall.alarms", { n: e.alarmCount }) : "", e.detection ? t(`mcr.mon.${e.detection}`) : "", e.intercom?.length ? t("mcr.wall.intercom", { names: e.intercom.join(", ") }) : ""].filter(Boolean).join(" · ");
     tile.pin.style.display = e.state === "planned" ? "none" : "";
     tile.pin.setAttribute("aria-pressed", String(this.#pinned.has(e.id)));
     tile.pic.style.display = big ? "" : "none";

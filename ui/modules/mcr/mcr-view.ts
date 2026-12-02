@@ -13,6 +13,8 @@ import { Wall } from "./wall-view.ts";
 import { AlarmHistory } from "./alarm-view.ts";
 import { type MonCfg, monitorEditor } from "./monitor-editor.ts";
 import { type Member, membersEditor } from "./members-editor.ts";
+import { intercomLinksEditor } from "./intercom-links-editor.ts";
+import type { LinkSet } from "./intercom-links-logic.ts";
 import {
   avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, inputLamp, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime,
   scalePct, STATE_INFO, STATES, stateColor, validateHouse,
@@ -648,15 +650,17 @@ class McrView extends HTMLElement {
     const mayMembers = ev.access ? !!(ev.access as Obj).members : this.#canManage;
     const members = membersEditor((ev.members ?? []) as Member[]);
     const mon = monitorEditor(ev.monitoring as MonCfg | null | undefined, { withReactions: true, lines: (ev.lines ?? []).map((l: Obj) => ({ id: l.id, name: l.name })) });
+    const ic = intercomLinksEditor(ev.intercomLinks as LinkSet | undefined, (ev.lines ?? []) as Obj[] as { id?: string; name: string }[]);
     const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), h("div", { class: "mcr-form-grid" }, field(t("mcr.event.start"), start), field(t("mcr.event.end"), end)),
       h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.title")), chain.el),
       h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.mon.title")), mon.el),
+      h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.ic.title")), ic.el),
       ...(mayMembers ? [h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.members.title")), members.el)] : []),
       h("div", { class: "mcr-fieldset" }, h("label", { class: "mcr-sw" }, own, t("mcr.event.ownHouse")), note(t("mcr.event.houseHint")), hbox));
     const out = await modal<Obj>(t("mcr.event.edit"), body, {
       wide: true,
       onSave: async () => {
-        const upd: Obj = { name: name.value.trim(), plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: null, chain: chain.read(), monitoring: mon.read() };
+        const upd: Obj = { name: name.value.trim(), plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: null, chain: chain.read(), monitoring: mon.read(), intercomLinks: ic.read() };
         if (own.checked) {
           const hd = hf.read();
           const bad = validateHouse(hd);
@@ -850,12 +854,14 @@ class McrView extends HTMLElement {
         redraw();
       }
     });
-    const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), field(t("mcr.tpl.desc"), desc), h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.tpl.lines")), list, addBtn));
+    const ic = intercomLinksEditor(tp?.intercomLinks as LinkSet | undefined, lines as { id?: string; name: string }[]);
+    const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), field(t("mcr.tpl.desc"), desc), h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.tpl.lines")), list, addBtn),
+      h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.ic.title")), ic.el));
     const out = await modal<Obj>(tp ? t("mcr.tpl.edit") : t("mcr.tpl.new"), body, {
       wide: true,
       onSave: async () => {
         if (!name.value.trim()) throw new Error(t("mcr.err.line.name"));
-        const payload = { name: name.value.trim(), description: desc.value.trim(), lines, houseFormat: tp?.houseFormat ?? null };
+        const payload = { name: name.value.trim(), description: desc.value.trim(), lines, houseFormat: tp?.houseFormat ?? null, intercomLinks: ic.read() };
         const r = tp ? await api("PUT", `/templates/${tp.id}`, payload) : await api("POST", "/templates", payload);
         if (!r.ok) throw new Error(errText(r.data));
         return r.data;

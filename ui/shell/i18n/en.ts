@@ -339,6 +339,7 @@ export const en: Record<keyof typeof de, string> = {
   "wfi.connected": "{p0} connected.",
   "wfi.fedBy": "Fed by {p0} → {p1}",
   "wfi.ret": "Return for lines:",
+  "wfi.stations": "Stations:",
   "wfi.retNone": "no",
   "wfi.retClean": "yes, does not contain the line",
   "wfi.retN1": "yes, via N-1 bus",

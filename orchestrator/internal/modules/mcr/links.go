@@ -519,3 +519,27 @@ func remapLinks(raw json.RawMessage, ids map[string]string) json.RawMessage {
 	}
 	return out
 }
+
+// linkNames: kurze Namen der Sprechwege für die Anzeige.
+func linkNames(e Event) []string {
+	set, err := ParseLinks(e.IntercomLinks)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, l := range set.Links {
+		switch l.Channel.Type {
+		case LinkExisting:
+			out = append(out, "#"+strconv.Itoa(l.Channel.ChannelID))
+		case LinkEvent:
+			out = append(out, l.Channel.Name)
+		case LinkLine:
+			for _, x := range e.Lines {
+				if x.ID == l.Channel.LineID {
+					out = append(out, x.Name)
+				}
+			}
+		}
+	}
+	return out
+}

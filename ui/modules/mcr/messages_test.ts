@@ -9,7 +9,7 @@ Deno.test("alle im Quelltext benutzten Schlüssel stehen in beiden Sprachen", as
   // Das Projekt startet `deno test ui/` ohne Dateirechte: dann überspringen (mit --allow-read läuft die Prüfung).
   if ((await Deno.permissions.query({ name: "read" })).state !== "granted") return;
   const used = new Set<string>();
-  for (const f of ["mcr-view.ts", "line-form.ts", "mcr-dom.ts", "timeline-view.ts", "alarm-view.ts"]) {
+  for (const f of ["mcr-view.ts", "line-form.ts", "mcr-dom.ts", "timeline-view.ts", "alarm-view.ts", "intercom-links-editor.ts", "wall-view.ts"]) {
     const src = await Deno.readTextFile(new URL(f, import.meta.url));
     for (const m of src.matchAll(/\bt\(\s*"(mcr\.[A-Za-z0-9_.]*[A-Za-z0-9_])"/g)) used.add(m[1]);
   }
@@ -27,5 +27,8 @@ Deno.test("dynamisch gebildete Schlüssel sind vollständig", () => {
   for (const k of ["name", "uri", "url", "ports", "secret"]) need.push(`mcr.err.line.${k}`);
   for (const k of ["size", "scan", "interlaceHeight", "rate", "sampleRate", "channels"]) need.push(`mcr.err.house.${k}`);
   for (const k of ["mix", "guest"]) need.push(`mcr.ret.${k}`);
+  for (const k of ["role", "user", "group", "party", "sender"]) need.push(`mcr.ic.who.${k}`);
+  for (const k of ["event", "existing", "line"]) need.push(`mcr.ic.kind.${k}`);
+  for (const k of ["both", "talk", "listen"]) need.push(`mcr.ic.mode.${k}`);
   assertEquals(need.filter((k) => !(k in messages.de) || !(k in messages.en)), []);
 });

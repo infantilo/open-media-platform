@@ -44,6 +44,13 @@ export function openInterfaceDialog(opts: InterfaceDialogOptions): Promise<Workf
     );
     overlay.append(box);
 
+    let stations: { id: number; name: string }[] = [];
+    void fetch("/api/v1/mcr/intercom/options").then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d?.parties?.length) return;
+      stations = d.parties;
+      render();
+    }).catch(() => {});
+
     const close = (value: WorkflowInterface | undefined | null) => {
       overlay.remove();
       resolve(value);
@@ -110,7 +117,7 @@ export function openInterfaceDialog(opts: InterfaceDialogOptions): Promise<Workf
           const spec = port.return;
           kind.value = !spec ? "" : spec.clean ? "clean" : "n1";
           kind.addEventListener("change", () =>
-            apply(setReturn(work!, port.name, kind.value === "" ? undefined : kind.value === "clean" ? { clean: true } : { mixerRole: opts.roles[0] ?? "", auxId: "", commentChannel: "" })));
+            apply(setReturn(work!, port.name, kind.value === "" ? undefined : kind.value === "clean" ? { clean: true, stations: spec?.stations } : { mixerRole: opts.roles[0] ?? "", auxId: "", commentChannel: "", stations: spec?.stations })));
           retRow.append(el("span", DIM, t("wfi.ret")), kind);
           if (spec && !spec.clean) {
             const mixer = el("select", FIELD);
@@ -127,6 +134,26 @@ export function openInterfaceDialog(opts: InterfaceDialogOptions): Promise<Workf
             };
             mixer.addEventListener("change", () => apply(setReturn(work!, port.name, { ...spec, mixerRole: mixer.value })));
             retRow.append(mixer, field("auxId", t("wfi.retAux")), field("commentChannel", t("wfi.retChannel")));
+          }
+          // Welche Sprechstellen gehören zu diesem Workflow? Nur sichtbar, wenn ein Intercom welche anbietet oder schon welche eingetragen sind.
+          if (spec && (stations.length || spec.stations?.length)) {
+            const list = el("span", "display:flex;gap:8px;flex-wrap:wrap;align-items:center;");
+            list.setAttribute("data-role", "wfi-stations");
+            list.append(el("span", DIM, t("wfi.stations")));
+            const known = [...stations, ...(spec.stations ?? []).filter((id) => !stations.some((s) => s.id === id)).map((id) => ({ id, name: `#${id}` }))];
+            for (const s of known) {
+              const box = el("input", "");
+              box.type = "checkbox";
+              box.checked = !!spec.stations?.includes(s.id);
+              box.addEventListener("change", () => {
+                const next = box.checked ? [...(spec.stations ?? []), s.id] : (spec.stations ?? []).filter((id) => id !== s.id);
+                apply(setReturn(work!, port.name, { ...spec, stations: next }));
+              });
+              const label = el("label", "display:flex;gap:3px;align-items:center;");
+              label.append(box, s.name);
+              list.append(label);
+            }
+            retRow.append(list);
           }
           card.append(retRow);
         }

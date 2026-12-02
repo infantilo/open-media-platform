@@ -26,6 +26,8 @@ export interface ReturnSpec {
   mixerRole?: string;
   auxId?: string;
   commentChannel?: string;
+  /** Sprechstellen dieses Workflows (Intercom-IDs): ein MCR-Event holt sie dazu, solange er die Leitung sendet (Kap. 114.5). */
+  stations?: number[];
 }
 
 export interface WorkflowInterface {

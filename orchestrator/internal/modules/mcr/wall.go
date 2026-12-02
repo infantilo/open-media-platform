@@ -63,6 +63,8 @@ type WallEvent struct {
 	PipLine string      `json:"pipLine,omitempty"`
 	PipLock string      `json:"pipLock,omitempty"`
 	Notices []WallAlarm `json:"notices"`
+	// Intercom: Namen der Sprechwege, die das Event in Test/Sendung mitbringt (114.3).
+	Intercom []string `json:"intercom,omitempty"`
 	// Detection: nur bei Aktivierung „wenn auf Sendung“ — `armed` (Prüfung läuft) oder `waiting`.
 	Detection string `json:"detection,omitempty"`
 	// Access: was die Person an diesem Event darf (nil = nicht angegeben).
@@ -159,6 +161,9 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 			continue
 		}
 		we := WallEvent{ID: e.ID, Name: e.Name, State: e.State, PlannedStart: e.PlannedStart, Lines: []WallLine{}, Notices: []WallAlarm{}}
+		if e.State == StateTesting || e.State == StateLive {
+			we.Intercom = linkNames(e)
+		}
 		if access != nil {
 			we.Access = access(e)
 		}

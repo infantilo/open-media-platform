@@ -338,6 +338,7 @@ export const de = {
   "wfi.connected": "{p0} geschaltet.",
   "wfi.fedBy": "Gespeist von {p0} → {p1}",
   "wfi.ret": "Rückweg für Leitungen:",
+  "wfi.stations": "Sprechstellen:",
   "wfi.retNone": "nein",
   "wfi.retClean": "ja, enthält die Leitung nicht",
   "wfi.retN1": "ja, über N-1-Bus",
