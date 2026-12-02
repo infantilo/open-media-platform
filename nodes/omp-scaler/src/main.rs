@@ -197,8 +197,8 @@ impl ParamStore for ScalerStore {
         match name {
             // D8 Teil 3 (ARCHITECTURE.md §15.1 Punkt 3): vom Orchestrator
             // beim Start aufgerufen, um den Ausgang um genau `frames`
-            // MXL-Grains gegenüber dem durchgereichten Origin-Index zu
-            // verzögern (`omp-mediaio::mxl::write_loop`).
+            // Bilder später bereitzustellen; das Etikett bleibt der
+            // durchgereichte Ursprung (`omp-mediaio::mxl::write_loop`).
             "setOutputDelay" => {
                 let frames = args
                     .get("frames")

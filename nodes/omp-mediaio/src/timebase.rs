@@ -221,6 +221,70 @@ impl LatencyTracker {
     }
 }
 
+/// Latenzausgleich (`setOutputDelay`): ein Bild behält sein Etikett und wird erst später bereitgestellt. Reihenfolge bleibt
+/// erhalten, auch wenn die Verzögerung im Betrieb verkleinert wird.
+pub struct DelayLine<T> {
+    queue: std::collections::VecDeque<(std::time::Instant, T)>,
+}
+
+/// Obergrenze gegen unbegrenzten Speicher (10 s bei 25 Bildern/s).
+pub const MAX_DELAY_STEPS: u64 = 250;
+
+impl<T> Default for DelayLine<T> {
+    fn default() -> Self {
+        DelayLine { queue: std::collections::VecDeque::new() }
+    }
+}
+
+impl<T> DelayLine<T> {
+    pub fn push(&mut self, due: std::time::Instant, item: T) {
+        self.queue.push_back((due, item));
+        // Mehr Einträge als die längste zulässige Verzögerung heißt: es wird nicht abgeholt — Ältestes verwerfen.
+        while self.queue.len() as u64 > MAX_DELAY_STEPS + 2 {
+            self.queue.pop_front();
+        }
+    }
+
+    pub fn pop_due(&mut self, now: std::time::Instant) -> Option<T> {
+        if self.queue.front().is_some_and(|(due, _)| *due <= now) { self.queue.pop_front().map(|(_, item)| item) } else { None }
+    }
+
+    /// Wartezeit bis zum nächsten fälligen Eintrag (`None` = leer).
+    pub fn next_in(&self, now: std::time::Instant) -> Option<std::time::Duration> {
+        self.queue.front().map(|(due, _)| due.saturating_duration_since(now))
+    }
+}
+
+#[cfg(test)]
+mod delay_line_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn gibt_erst_bei_faelligkeit_und_in_reihenfolge_aus() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        let mut d = DelayLine::default();
+        d.push(t0 + ms(40), 1);
+        d.push(t0 + ms(10), 2); // Verzögerung im Betrieb verkleinert
+        assert_eq!(d.pop_due(t0 + ms(20)), None, "Zweites überholt das Erste nicht");
+        assert_eq!(d.next_in(t0), Some(ms(40)));
+        assert_eq!(d.pop_due(t0 + ms(40)), Some(1));
+        assert_eq!(d.pop_due(t0 + ms(40)), Some(2));
+        assert_eq!(d.next_in(t0), None);
+    }
+
+    #[test]
+    fn waechst_nicht_unbegrenzt() {
+        let t0 = Instant::now();
+        let mut d = DelayLine::default();
+        for i in 0..(MAX_DELAY_STEPS + 20) {
+            d.push(t0, i);
+        }
+        assert_eq!(d.pop_due(t0), Some(18));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

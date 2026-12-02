@@ -128,26 +128,26 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 1661 13. Produktions-Microservices für den Regieplatz
 1876 14. Rollen-gescoptes Operator-Console-UI („virtuelles Pult")
 1942 15. Deterministische Ende-zu-Ende-Latenz & A/V/Daten-Synchronität
-2102 16. Ressourcen-Kapazitätsplanung über die Zeit (Erweiterung von §6.2, geplant ab D7)
-2155 17. Monitoring-Vertiefung: frame-genaue Erkennung, Operator- vs. Engineering-Sicht
-2212 18. Remote-Host-Erkennung & Host-Agent
-2428 19. Orchestrator-Redundanz / Control-Plane-HA (Konzept + Umsetzungsplan ab D12, 2026-08-18)
-2827 20. 24/7 Broadcast-Grade Hardening — Gap-Analyse & Fahrplan (Zielbild, Priorisierung ausstehend)
-3131 21. Ausfallsicherheits-Gesamtkonzept (konsolidiert, 2026-07-13)
-3233 22. Professionelles UI-Gesamtkonzept (2026-07-13)
-3403 23. MXL/DMF-Metadatenebene (2026-07-13)
-3485 24. Playlist-Suite-Erweiterung: Media-Library, Cart-Assets, Plugin-Host,
-4007 25. Zentralisierte Observability: Logs, Distributed Tracing, Diagnose-Cockpit (Teil 1 umgesetzt, 2026-09-
-4193 26. FFmpeg/FFprobe-Assistent: geführte Bedienung statt roher CLI-Argumente (2026-09-25)
-4321 27. Cloud-Ressourcen dynamisch bereitstellen, Kosten, Autoscaling
-4438 28. Orchestrator-Module: Domänenfunktionen vom Kern trennen (Stufe 1 umgesetzt 2026-10-09, UMSETZUNG.md 
-4508 29. SCTE-104/-35: Werbeblöcke kennzeichnen und ins Signal einbetten
-4565 30. Playout-Puffer: Ausgangs-Anker und Failover-Puffer
-4619 31. Netzwerkarme Platzierung: Verbünde statt Einzelrollen
-4642 32. Getrennte MXL-Domains
-4651 33. Hauptkontrollraum (MCR / Ingest-Leitstelle)
-4790 34. Audio-Matrix `omp-audio-matrix` (Kap. 107, Plan 2026-11-24)
-4811 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, umgesetzt 2026-11-30, 110.1–110.6)
-4828 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, Idee des Nutzers 2026-
-4848 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01; umgesetzt bis
-4855 38. MCR: Leitung als Patch, Rückweg als Regel (Kap. 113, 2026-12-01; Stand je Schritt in UMSETZUNG.md)
+2106 16. Ressourcen-Kapazitätsplanung über die Zeit (Erweiterung von §6.2, geplant ab D7)
+2159 17. Monitoring-Vertiefung: frame-genaue Erkennung, Operator- vs. Engineering-Sicht
+2216 18. Remote-Host-Erkennung & Host-Agent
+2432 19. Orchestrator-Redundanz / Control-Plane-HA (Konzept + Umsetzungsplan ab D12, 2026-08-18)
+2831 20. 24/7 Broadcast-Grade Hardening — Gap-Analyse & Fahrplan (Zielbild, Priorisierung ausstehend)
+3135 21. Ausfallsicherheits-Gesamtkonzept (konsolidiert, 2026-07-13)
+3237 22. Professionelles UI-Gesamtkonzept (2026-07-13)
+3407 23. MXL/DMF-Metadatenebene (2026-07-13)
+3489 24. Playlist-Suite-Erweiterung: Media-Library, Cart-Assets, Plugin-Host,
+4011 25. Zentralisierte Observability: Logs, Distributed Tracing, Diagnose-Cockpit (Teil 1 umgesetzt, 2026-09-
+4197 26. FFmpeg/FFprobe-Assistent: geführte Bedienung statt roher CLI-Argumente (2026-09-25)
+4325 27. Cloud-Ressourcen dynamisch bereitstellen, Kosten, Autoscaling
+4442 28. Orchestrator-Module: Domänenfunktionen vom Kern trennen (Stufe 1 umgesetzt 2026-10-09, UMSETZUNG.md 
+4512 29. SCTE-104/-35: Werbeblöcke kennzeichnen und ins Signal einbetten
+4569 30. Playout-Puffer: Ausgangs-Anker und Failover-Puffer
+4623 31. Netzwerkarme Platzierung: Verbünde statt Einzelrollen
+4646 32. Getrennte MXL-Domains
+4655 33. Hauptkontrollraum (MCR / Ingest-Leitstelle)
+4794 34. Audio-Matrix `omp-audio-matrix` (Kap. 107, Plan 2026-11-24)
+4815 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, umgesetzt 2026-11-30, 110.1–110.6)
+4832 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, Idee des Nutzers 2026-
+4852 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01; umgesetzt bis
+4859 38. MCR: Leitung als Patch, Rückweg als Regel (Kap. 113, 2026-12-01; Stand je Schritt in UMSETZUNG.md)

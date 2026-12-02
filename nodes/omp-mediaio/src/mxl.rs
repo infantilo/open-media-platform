@@ -1007,7 +1007,6 @@ const MAX_RATCHET_AHEAD_STEPS: u64 = 2;
 fn compute_write_index(
     origin_index: Option<u64>,
     last_written: Option<u64>,
-    delay: u64,
     step: u64,
     strict_origin: bool,
     now: impl FnOnce() -> u64,
@@ -1023,7 +1022,7 @@ fn compute_write_index(
             // Ein verkleinerter Delay führt jetzt zu einem kurzen
             // Standbild (Samples verwerfen, bis der Ursprung aufholt)
             // statt zu einem bleibenden Vorlauf.
-            let candidate = origin + delay;
+            let candidate = origin;
             match last_written {
                 Some(last) => {
                     let floor = last + step;
@@ -1047,7 +1046,7 @@ fn compute_write_index(
             }
         }
         None => {
-            let candidate = now() + delay;
+            let candidate = now();
             match last_written {
                 Some(last) => {
                     let floor = last + step;
@@ -1140,10 +1139,35 @@ fn write_loop(
     // Millisekunden bis Sekunden dauernden PAUSED-Preroll-Vorgangs
     // (Nachtrag 160/161, `build_mxf_branch`).
     let mut consecutive_eos_polls: u32 = 0;
+    // `setOutputDelay`: Bilder warten hier mit unverändertem Etikett auf ihre Bereitstellung.
+    let mut delayed: crate::timebase::DelayLine<(u64, Option<gst::ClockTime>, Vec<u8>)> = Default::default();
+    let period = std::time::Duration::from_nanos(1_000_000_000u64 * grain_rate.denominator.max(1) as u64 / grain_rate.numerator.max(1) as u64);
+    let mut publish = |index: u64, pts: Option<gst::ClockTime>, data: &[u8]| match grain_writer.open_grain(index) {
+        Ok(mut access) => {
+            let payload = access.payload_mut();
+            let n = payload.len().min(data.len());
+            payload[..n].copy_from_slice(&data[..n]);
+            let total_slices = access.total_slices();
+            match access.commit(total_slices) {
+                Ok(()) => {
+                    flowed.store(true, Ordering::Relaxed);
+                    if let Some(hook) = frame_hook.lock().expect("lock poisoned").as_ref() {
+                        hook(index, pts);
+                    }
+                }
+                Err(e) => eprintln!("omp-mediaio(mxl): commit grain {index} failed: {e}"),
+            }
+        }
+        Err(e) => eprintln!("omp-mediaio(mxl): open_grain {index} failed: {e}"),
+    };
     while running.load(Ordering::Relaxed) {
         heartbeat.fetch_add(1, Ordering::Relaxed);
+        while let Some((index, pts, data)) = delayed.pop_due(std::time::Instant::now()) {
+            publish(index, pts, &data);
+        }
+        let wait = delayed.next_in(std::time::Instant::now()).map_or(200, |d| (d.as_millis() as u64).clamp(1, 200));
         let polled = std::time::Instant::now();
-        let sample = match app_sink.try_pull_sample(gst::ClockTime::from_mseconds(200)) {
+        let sample = match app_sink.try_pull_sample(gst::ClockTime::from_mseconds(wait)) {
             Some(sample) => sample,
             // 2026-08-21 root-caused per `gdb`-Backtrace an
             // `omp-mxf-player` (docs/decisions.md Nachtrag 154): einmal
@@ -1237,7 +1261,7 @@ fn write_loop(
                 consecutive_eos_polls = 0;
                 // Steht die Pipeline (Fehler/EOS vor dem ersten Bild, Appsink nicht gestartet), kehrt `try_pull_sample`
                 // sofort zurück: ohne Pause lief dieser Thread dauerhaft mit 100 % CPU (Befund 2026-11-26).
-                if polled.elapsed() < std::time::Duration::from_millis(20) {
+                if polled.elapsed() < std::time::Duration::from_millis(20) && delayed.next_in(polled).is_none() {
                     std::thread::sleep(std::time::Duration::from_millis(20));
                 }
                 continue;
@@ -1257,7 +1281,7 @@ fn write_loop(
         if std::env::var("OMP_MXL_DEBUG").is_ok() && last_written.is_some_and(|l| l % 100 == 50) {
             eprintln!("MXLDBG write video origin_index={origin_index:?} pts={:?} last_written={last_written:?}", buffer.pts());
         }
-        let Some(this_index) = compute_write_index(origin_index, last_written, delay, 1, strict_origin_labels(), || {
+        let Some(this_index) = compute_write_index(origin_index, last_written, 1, strict_origin_labels(), || {
             // Zeitbasis (Nachtrag 271): ohne durchgereichten Ursprung den
             // Index aus dem PTS des Bildes ableiten (Aufnahme-/Erzeugungs-
             // zeit), nicht aus dem Moment des Abholens — sonst bekommen
@@ -1276,25 +1300,11 @@ fn write_loop(
             continue;
         };
 
-        match grain_writer.open_grain(this_index) {
-            Ok(mut access) => {
-                let payload = access.payload_mut();
-                let n = payload.len().min(map.as_slice().len());
-                payload[..n].copy_from_slice(&map.as_slice()[..n]);
-                let total_slices = access.total_slices();
-                match access.commit(total_slices) {
-                    Ok(()) => {
-                        flowed.store(true, Ordering::Relaxed);
-                        if let Some(hook) = frame_hook.lock().expect("lock poisoned").as_ref() {
-                            hook(this_index, buffer.pts());
-                        }
-                    }
-                    Err(e) => eprintln!("omp-mediaio(mxl): commit grain {this_index} failed: {e}"),
-                }
-            }
-            Err(e) => {
-                eprintln!("omp-mediaio(mxl): open_grain {this_index} failed: {e}");
-            }
+        let steps = delay.min(crate::timebase::MAX_DELAY_STEPS) as u32;
+        if steps == 0 && delayed.next_in(std::time::Instant::now()).is_none() {
+            publish(this_index, buffer.pts(), map.as_slice());
+        } else {
+            delayed.push(std::time::Instant::now() + period * steps, (this_index, buffer.pts(), map.as_slice().to_vec()));
         }
 
         last_written = Some(this_index);
@@ -1802,7 +1812,7 @@ fn write_audio_loop(
         // `output_delay`, daher fest `0`.
         let origin_index =
             origin_index_from_buffer(context, buffer, &reference_caps, sample_rate);
-        let Some(this_index) = compute_write_index(origin_index, last_written, 0, batch_size, false, || {
+        let Some(this_index) = compute_write_index(origin_index, last_written, batch_size, false, || {
             // Zeitbasis (Nachtrag 271), wie write_loop: Sample-Index aus dem
             // PTS (1 s voraus / 10 s zurück plausibel), sonst Wallclock.
             let rate_hz = (sample_rate.numerator / sample_rate.denominator.max(1)).max(1) as u64;
@@ -3225,53 +3235,48 @@ mod tests {
     // nötig — anders als die übrigen Tests in diesem Modul.
 
     #[test]
-    fn compute_write_index_adds_delay_to_origin() {
-        let now_called = std::cell::Cell::new(false);
-        let index = compute_write_index(Some(1000), None, 3, 1, false, || {
-            now_called.set(true);
-            0
-        });
-        assert_eq!(index, Some(1003), "origin + delay, exakt nach §15.1 Punkt 4");
-        assert!(!now_called.get(), "now()-Closure darf bei vorhandenem Origin nicht laufen");
+    fn compute_write_index_keeps_the_origin_as_label() {
+        let index = compute_write_index(Some(1000), None, 1, false, || unreachable!("mit Ursprung zählt die Uhr nicht"));
+        assert_eq!(index, Some(1000), "Etikett bleibt, der Latenzausgleich geschieht beim Bereitstellen");
     }
 
     #[test]
     fn strict_origin_drops_a_duplicate_instead_of_ratcheting_the_label_ahead() {
         // Bild mit Ursprung 100 wurde auf Etikett 100 geschrieben; `videorate` liefert ein
         // Duplikat (Ursprung 100): strikt → verworfen (kein Etikett 101).
-        assert_eq!(compute_write_index(Some(100), Some(100), 0, 1, true, || 0), None);
+        assert_eq!(compute_write_index(Some(100), Some(100), 1, true, || 0), None);
         // Das nächste echte Bild (Ursprung 101) bekommt dann exakt 101 (nicht 102).
-        assert_eq!(compute_write_index(Some(101), Some(100), 0, 1, true, || 0), Some(101));
+        assert_eq!(compute_write_index(Some(101), Some(100), 1, true, || 0), Some(101));
         // Altes Verhalten (nicht strikt): Duplikat → 101, nächstes echtes Bild → 102 (Drift).
-        assert_eq!(compute_write_index(Some(100), Some(100), 0, 1, false, || 0), Some(101));
-        assert_eq!(compute_write_index(Some(101), Some(101), 0, 1, false, || 0), Some(102));
+        assert_eq!(compute_write_index(Some(100), Some(100), 1, false, || 0), Some(101));
+        assert_eq!(compute_write_index(Some(101), Some(101), 1, false, || 0), Some(102));
         // Mit Delay bleibt die Lage relativ zum Ursprung exakt.
-        assert_eq!(compute_write_index(Some(101), Some(103), 3, 1, true, || 0), Some(104));
+        assert_eq!(compute_write_index(Some(101), Some(103), 1, true, || 0), Some(104));
     }
 
     #[test]
     fn compute_write_index_zero_delay_is_a_no_op() {
-        let index = compute_write_index(Some(1000), None, 0, 1, false, || 0);
+        let index = compute_write_index(Some(1000), None, 1, false, || 0);
         assert_eq!(index, Some(1000), "unverändertes Verhalten ohne gesetztes Delay");
     }
 
     #[test]
     fn compute_write_index_origin_with_delay_still_monotonic() {
         // last_written liegt bereits VOR origin+delay -> origin+delay gewinnt.
-        let index = compute_write_index(Some(1000), Some(1001), 3, 1, false, || 0);
+        let index = compute_write_index(Some(1000), Some(1001), 1, false, || 0);
         assert_eq!(index, Some(1003));
         // last_written knapp NACH origin+delay (innerhalb des Caps) ->
         // Monotonie-Schutz greift, kein Rückwärtssprung.
-        let index = compute_write_index(Some(1000), Some(1003), 3, 1, false, || 0);
+        let index = compute_write_index(Some(1000), Some(1003), 1, false, || 0);
         assert_eq!(index, Some(1004), "max(origin+delay, letzter+1) schützt vor Rückwärtssprüngen");
         // Weit davor (z. B. Delay live verkleinert, oder Bilder schneller als
         // Echtzeit) -> Sample verwerfen statt dauerhaft in die Zukunft zu
         // schreiben (Nachtrag 271, live: omp-switcher +33..+100 Grains).
-        let index = compute_write_index(Some(1000), Some(1010), 3, 1, false, || 0);
+        let index = compute_write_index(Some(1000), Some(1010), 1, false, || 0);
         assert_eq!(index, None, "Origin-Zweig ist jetzt ebenfalls gecapped");
         // Audio: Cap in Batches.
         assert_eq!(compute_write_index(Some(48_000), Some(48_000 + 480 * 3), 0, 480, false, || 0), None);
-        assert_eq!(compute_write_index(Some(48_000), Some(48_000), 0, 480, false, || 0), Some(48_480));
+        assert_eq!(compute_write_index(Some(48_000), Some(48_000), 480, false, || 0), Some(48_480));
     }
 
     #[test]
@@ -3284,13 +3289,13 @@ mod tests {
         // weil der Orchestrator setOutputDelay erst NACH awaitRegistration
         // aufrufen kann, ein Node wie der Mixer aber ggf. schon vorher
         // Frames schreibt (s. compute_write_index-Doku).
-        let index = compute_write_index(None, None, 5, 1, false, || 2000);
+        let index = compute_write_index(None, None, 1, false, || 2000);
         assert_eq!(index, Some(2005));
         // Folgeaufruf mit geändertem Delay UND fortgeschrittener Wallclock
         // -> beide werden neu gelesen, nicht eingefroren. Wallclock+delay
         // liegt hier VOR dem Ratschen-Boden, das Cap greift also gar nicht
         // erst (candidate gewinnt sowieso).
-        let index = compute_write_index(None, Some(2005), 9, 1, false, || 2001);
+        let index = compute_write_index(None, Some(2005), 1, false, || 2001);
         assert_eq!(index, Some(2010), "wallclock (2001) + neues delay (9), nicht der alte Anker");
     }
 
@@ -3299,7 +3304,7 @@ mod tests {
         // Ratschen-Boden liegt nur 1 Schritt vor der Wallclock (innerhalb
         // von MAX_RATCHET_AHEAD_STEPS=2) -> weiterhin normal bedient, kein
         // Verwerfen bei jedem kleinen, harmlosen Vorsprung.
-        let index = compute_write_index(None, Some(2010), 0, 1, false, || 2010);
+        let index = compute_write_index(None, Some(2010), 1, false, || 2010);
         assert_eq!(index, Some(2011), "max(wallclock+delay, letzter+1) innerhalb des Caps");
     }
 
@@ -3311,7 +3316,7 @@ mod tests {
         // zurück -- hier liegt er 9 vor der Wallclock, klar über dem Cap
         // von 2. Erwartung: `None` (Sample verwerfen), NICHT einfach der
         // alte Ratschen-Wert 2011 wie vor dem Fix.
-        let index = compute_write_index(None, Some(2010), 0, 1, false, || 2001);
+        let index = compute_write_index(None, Some(2010), 1, false, || 2001);
         assert_eq!(
             index, None,
             "Vorsprung von 9 > Cap 2 -> verwerfen statt Ratschen-Boden weiter zu bedienen"
@@ -3325,7 +3330,7 @@ mod tests {
         // — `continue` ohne `last_written`-Update). Holt die Wallclock
         // wieder bis auf das Cap auf, läuft das Schreiben ohne
         // Rückwärtssprung von selbst weiter.
-        let index = compute_write_index(None, Some(2010), 0, 1, false, || 2009);
+        let index = compute_write_index(None, Some(2010), 1, false, || 2009);
         assert_eq!(index, Some(2011), "Vorsprung wieder innerhalb des Caps -> normales Ratschen");
     }
 
@@ -3334,16 +3339,16 @@ mod tests {
         // `step` ist `batch_size` im Audio-Schreibpfad (`write_audio_loop`),
         // nicht `1` wie bei Video — dieselbe Cap-Logik muss dafür
         // unverändert funktionieren, nur mit größerer Schrittweite.
-        let index = compute_write_index(None, Some(1000), 0, 480, false, || 1480);
+        let index = compute_write_index(None, Some(1000), 480, false, || 1480);
         assert_eq!(index, Some(1480), "Wallclock exakt im Takt -> kein Ratschen nötig");
 
         // Wallclock ~1,7 ms (80 Samples) hinter dem Boden: normaler Abhol-
         // Jitter, KEIN Verwerfen (früher: Cap in Samples statt Batches,
         // verwarf hier einen ganzen Block, Nachtrag 271).
-        let index = compute_write_index(None, Some(1000), 0, 480, false, || 1400);
+        let index = compute_write_index(None, Some(1000), 480, false, || 1400);
         assert_eq!(index, Some(1480), "Jitter innerhalb von 2 Batches wird bedient");
 
-        let index = compute_write_index(None, Some(1480), 0, 480, false, || 900);
+        let index = compute_write_index(None, Some(1480), 480, false, || 900);
         assert_eq!(
             index, None,
             "Wallclock weit hinter dem Ratschen-Boden -> verwerfen, exakt wie bei Video"

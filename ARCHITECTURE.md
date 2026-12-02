@@ -2026,6 +2026,10 @@ früher am Ausgang an als ein Bildpfad durch DVE+Keyer+Grafik-Kompositing
    Grundlage für einen künftigen `omp-seamless-switch`-Redundanz-Node
    (§6.3/§20.1) — Zustands-Synchronität und Rebind-Zeit bleiben davon
    unberührt offene Probleme.
+   **Geändert 2026-12-02** (Nutzerentscheidung, `docs/entwuerfe/ENTWURF-SYNCHRONISATION.md` S0): Der Ausgang behält den
+   Ursprungs-Index (**Ausgangs-Grain(N) = Eingangs-Grain(N)**) und wird um D Bilder **später bereitgestellt**. Die
+   frühere Regel „+ D“ schrieb Etiketten in die Zukunft; Leser fielen damit aus dem 200-ms-Verlauf des Flows.
+
 5. **Audio-/Daten-Pfade separat, nicht als Kopie des Video-Budgets:** Ein
    Video-Frame-Budget ist kein automatisches Audio-Sample- oder
    Ancillary-Daten-Budget — derselbe Mechanismus (Deklaration + Ausgleich)

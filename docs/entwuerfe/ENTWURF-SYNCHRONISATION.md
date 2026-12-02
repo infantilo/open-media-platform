@@ -42,9 +42,8 @@ Nicht Teil: Regelung fremder Takte, verlustfreies Umschalten zwischen Clustern.
 | Speichernd | Recorder, TAMS, Wiedergabe | speichert `T0`; Wiedergabe vergibt neues `T0` und behält das alte als Herkunft |
 | Bewusste Zeitverschiebung | Verzögerung zur Zensur, Zeitversatz | neues `T0 = alt + Verschiebung`, ausdrücklich so benannt |
 
-**Entschieden (Nutzer, 2026-12-02): Das Etikett bleibt unverändert; der Latenzausgleich gibt nur später aus.** §15.1
-und `setOutputDelay` rechnen heute noch „Ausgangs-Grain = Eingangs-Grain + D“ und sind darauf umzustellen (Schritt S0);
-bis dahin gilt im Code das alte Verhalten.
+**Entschieden (Nutzer, 2026-12-02) und gebaut (S0): Das Etikett bleibt unverändert; der Latenzausgleich stellt nur
+später bereit** (`omp-mediaio`, Warteschlange vor dem MXL-Schreiben, höchstens 250 Bilder).
 
 ### 3.3 Bild, Ton, Daten
 
@@ -98,6 +97,17 @@ lief er. Das Weiterzählen des Etiketts kann Verbraucher also abhängen — ein 
 
 **Noch nicht gemessen:** Ton, Daten, Eintritte (SRT/RIST/WebRTC/2110), Player, Grafik, Keyer, Effekte, Playout-Puffer,
 A/V-Delay, Recorder, Rechner-Brücken; Multiviewer mit Leser am Ausgang.
+
+### 4.2 S0 umgesetzt (2026-12-02)
+
+Nachmessung mit demselben Aufbau, Verzögerung am zweiten Scaler: 10 Bilder → Eingang Prüfling −14, Normalizer −14,
+Switcher −18; 40 Bilder → Normalizer −45. Keine Neuverbindungen (vorher bei 10 Bildern Ausfall). Ursache des früheren
+Ausfalls: Ein Flow hält standardmäßig 200 ms Verlauf (MXL `history_duration`); bei Etiketten weiter in der Zukunft lag
+der bei „jetzt“ lesende Verbraucher dauerhaft außerhalb. Etiketten in der Vergangenheit lassen ihn nur warten.
+
+**Grenzen:** nur Bild (Ton und Daten werden nicht verzögert — wer nach Ankunft statt nach Etikett ausgibt, sieht das
+Bild um die Verzögerung später als den Ton, S4); die Leser-Latenz regelt höchstens 1 s nach, ein getakteter Ausgang bei
+größerer Verzögerung ist ungeprüft; Speicherbedarf je verzögertem Bild ein volles Bild.
 
 ## 5. Schritte (Vorschlag, je einzeln abnehmbar)
 
