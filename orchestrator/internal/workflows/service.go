@@ -289,6 +289,10 @@ type IOPortClaimer interface {
 // Service verwaltet Workflow-Definitionen und führt Bundle-Start/-Stop
 // aus (ARCHITECTURE.md §6.2, UMSETZUNG.md D7 Teil 1/Teil 2).
 type Service struct {
+	// starts: laufende Starts und Rollen-Neustarts (*startRun -> Workflow-ID). Stop/Pause bricht sie ab und wartet, bevor
+	// Rollen beendet werden.
+	starts sync.Map
+
 	// groupMoves: Instanzen, die gerade gemeinsam (als MXL-Verbund) auf einen Zielhost umziehen (netplace.go).
 	groupMoves sync.Map // "<Workflow>|<Rolle>" -> groupMove (Teil eines geplanten Verbund-Umzugs)
 
@@ -910,7 +914,11 @@ func (s *Service) Start(ctx context.Context, id string) error {
 	s.runOpen(wf, triggerOf(ctx))
 	s.publish(wf)
 
-	safego.Go("workflows.runStart", func() { s.runStart(wf, ioAssignments) })
+	runCtx, finish := s.trackRun(wf.ID)
+	safego.Go("workflows.runStart", func() {
+		defer finish()
+		s.runStart(runCtx, wf, ioAssignments)
+	})
 	return nil
 }
 
@@ -1030,10 +1038,20 @@ func ioAssignmentRoles(assignments map[string]ioPortAssignment) []string {
 // eine zusätzliche, davon unabhängige CPU/RAM-basierte Umplatzierung
 // hier würde den gerade erst geclaimten Port auf dem falschen Host
 // zurücklassen.
-func (s *Service) runStart(wf Workflow, ioAssignments map[string]ioPortAssignment) {
+func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments map[string]ioPortAssignment) {
 	s.markSavedRolesUnrestored(wf.ID)
-	ctx, cancel := context.WithTimeout(context.Background(), registrationTimeout.Load())
+	ctx, cancel := context.WithTimeout(runCtx, registrationTimeout.Load())
 	defer cancel()
+	// aborted: Stop während des Starts. Die bisher gestarteten Rollen festhalten (Stop beendet sie), nichts Weiteres tun.
+	aborted := func() bool {
+		if runCtx.Err() == nil {
+			return false
+		}
+		if err := s.store.UpdateRuntime(wf); err != nil {
+			slog.Warn("workflows: failed to persist aborted start", "id", wf.ID, "error", err)
+		}
+		return true
+	}
 
 	// Kapitel 15 (docs/END-GOAL-FEATURES.md §15.3c): Workflow-Settings
 	// wie das Programm-Format wandern als extraEnv in jeden lokalen
@@ -1068,6 +1086,9 @@ func (s *Service) runStart(wf Workflow, ioAssignments map[string]ioPortAssignmen
 
 	pending := map[string]string{} // roleName -> instanceID, noch nicht in der Registry gesehen
 	for _, role := range wf.Definition.Roles {
+		if aborted() {
+			return
+		}
 		resolvedHostID := role.HostID
 		var placementReason string
 		var claimedPortID string
@@ -1169,7 +1190,9 @@ func (s *Service) runStart(wf Workflow, ioAssignments map[string]ioPortAssignmen
 	}
 
 	if err := s.awaitRegistration(ctx, wf, pending); err != nil {
-		s.fail(wf, err.Error())
+		if !aborted() {
+			s.fail(wf, err.Error())
+		}
 		return
 	}
 
@@ -1199,6 +1222,9 @@ func (s *Service) runStart(wf Workflow, ioAssignments map[string]ioPortAssignmen
 	// Delay-loser Anfangsabschnitt entsteht.
 	s.applyDelayPlan(ctx, wf)
 
+	if aborted() {
+		return
+	}
 	wf.Status = StatusStarted
 	wf.Error = ""
 	wf.UpdatedAt = time.Now()
@@ -1623,7 +1649,11 @@ func (s *Service) RestartRole(ctx context.Context, id, roleName, format string, 
 	}
 	s.publish(wf)
 
-	safego.Go("workflows.runRestartRole", func() { s.runRestartRole(wf, roleName) })
+	runCtx, finish := s.trackRun(wf.ID)
+	safego.Go("workflows.runRestartRole", func() {
+		defer finish()
+		s.runRestartRole(runCtx, wf, roleName)
+	})
 	return nil
 }
 
@@ -1637,7 +1667,7 @@ func (s *Service) RestartRole(ctx context.Context, id, roleName, format string, 
 // "failed"-Zustand zu versetzen — ein einzelner Rollen-Neustart, der
 // nicht klappt, soll die übrigen, weiterlaufenden Rollen nicht als
 // Kollateralschaden mit reißen.
-func (s *Service) runRestartRole(wf Workflow, roleName string) {
+func (s *Service) runRestartRole(runCtx context.Context, wf Workflow, roleName string) {
 	role, ok := roleByName(wf, roleName)
 	if !ok {
 		return
@@ -1717,6 +1747,9 @@ func (s *Service) runRestartRole(wf Workflow, roleName string) {
 	// weiterläuft und ein stabiler Seed daher zwei gleichzeitig lebende
 	// NMOS-Nodes mit identischer ID erzeugen würde (deshalb dort bewusst
 	// kein withRoleSeed).
+	if runCtx.Err() != nil {
+		return // inzwischen gestoppt: nichts Neues starten
+	}
 	inst, err := s.launcher.StartLabeled(role.NodeType, "", resolvedHostID, role.Name, roleEnv)
 	if err != nil {
 		slog.Warn("workflows: RestartRole: start failed", "workflow", wf.ID, "role", roleName, "error", err)
@@ -1738,7 +1771,7 @@ func (s *Service) runRestartRole(wf Workflow, roleName string) {
 	}
 	s.publish(wf)
 
-	ctx, cancel := context.WithTimeout(context.Background(), registrationTimeout.Load())
+	ctx, cancel := context.WithTimeout(runCtx, registrationTimeout.Load())
 	defer cancel()
 	if err := s.awaitRegistration(ctx, wf, map[string]string{roleName: inst.ID}); err != nil {
 		slog.Warn("workflows: RestartRole: registration timed out", "workflow", wf.ID, "role", roleName, "error", err)
@@ -1779,6 +1812,9 @@ func (s *Service) runRestartRole(wf Workflow, roleName string) {
 		}
 	}
 
+	if runCtx.Err() != nil {
+		return // Stop läuft: nicht den alten Zustand zurückschreiben
+	}
 	wf.UpdatedAt = time.Now()
 	if err := s.store.UpdateRuntime(wf); err != nil {
 		slog.Warn("workflows: RestartRole: persist final state failed", "workflow", wf.ID, "role", roleName, "error", err)
@@ -2155,6 +2191,40 @@ func (s *Service) nodeForRole(wf Workflow, role string) (registry.NodeView, bool
 	return registry.NodeView{}, false
 }
 
+// startRun ist ein laufender Start oder Rollen-Neustart.
+type startRun struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// trackRun meldet einen Lauf an (vor dem Start der Goroutine aufrufen); `finish` meldet ihn ab.
+func (s *Service) trackRun(workflowID string) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	run := &startRun{cancel: cancel, done: make(chan struct{})}
+	s.starts.Store(run, workflowID)
+	return ctx, func() {
+		s.starts.Delete(run)
+		cancel()
+		close(run.done)
+	}
+}
+
+// abortRuns bricht die Läufe eines Workflows ab und wartet auf ihr Ende; true, wenn es welche gab.
+func (s *Service) abortRuns(workflowID string) bool {
+	var runs []*startRun
+	s.starts.Range(func(k, v any) bool {
+		if v.(string) == workflowID {
+			runs = append(runs, k.(*startRun))
+		}
+		return true
+	})
+	for _, r := range runs {
+		r.cancel()
+		<-r.done
+	}
+	return len(runs) > 0
+}
+
 func (s *Service) fail(wf Workflow, reason string) {
 	s.runClose(wf.ID, RunEndFailed)
 	wf.Status = StatusFailed
@@ -2206,6 +2276,13 @@ func (s *Service) stopOrPause(ctx context.Context, id string, confirm bool, targ
 	}
 	if wf.Definition.Settings.ConfirmStop && !confirm {
 		return ErrConfirmationRequired
+	}
+	// Läuft der Start noch, erst abbrechen und abwarten: sonst startet er nach dem Stop (oder Löschen) weitere Rollen,
+	// die dann niemandem mehr gehören.
+	if s.abortRuns(id) {
+		if wf, err = s.store.Get(id); err != nil {
+			return err
+		}
 	}
 
 	cause := RunEndManual

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -2838,5 +2839,57 @@ func TestReshapeAddsAndRemovesRolesWithoutStoppingOthers(t *testing.T) {
 	// nicht laufend: Fehler
 	if err := svc.Reshape(context.Background(), "gibt-es-nicht", "x", def3); err == nil {
 		t.Fatal("unbekannter Workflow")
+	}
+}
+
+// Stop (und danach Löschen) während eines laufenden Starts: keine Rolle darf übrig bleiben (live: MCR-Multiviewer lief
+// nach dem Löschen seines Workflows weiter).
+func TestStopDuringStartLeavesNoInstance(t *testing.T) {
+	store := newFakeStore()
+	l := &fakeLauncher{}
+	svc := newTestService(store, &fakeNodeLister{}, &fakeGraph{}, l) // Nodes registrieren sich nie: Start bleibt hängen
+	wf, _ := svc.Create("wf", Definition{Roles: []Role{{Name: "a", NodeType: "omp-source"}, {Name: "b", NodeType: "omp-viewer"}}}, nil, "")
+	if err := svc.Start(context.Background(), wf.ID); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if err := svc.Stop(context.Background(), wf.ID, true); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+	waitForStatus(t, svc, wf.ID, StatusStopped)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.stopped) != len(l.started) {
+		t.Fatalf("gestartet %d, gestoppt %v", len(l.started), l.stopped)
+	}
+	if err := svc.Delete(wf.ID); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+}
+
+// Wie oben für den Neustart einer Rolle: die neue Instanz darf einen Stop nicht überleben.
+func TestStopDuringRestartRoleLeavesNoInstance(t *testing.T) {
+	store := newFakeStore()
+	l := &fakeLauncher{}
+	svc := newTestService(store, &fakeNodeLister{}, &fakeGraph{}, l)
+	wf, _ := svc.Create("wf", Definition{Roles: []Role{{Name: "src", NodeType: "omp-source"}}}, nil, "")
+	running := wf
+	running.Status = StatusStarted
+	running.Runtime = map[string]RoleRuntime{"src": {InstanceID: "inst-alt", NodeID: "node-alt"}}
+	store.Put(running)
+	if err := svc.RestartRole(context.Background(), wf.ID, "src", "", nil); err != nil {
+		t.Fatalf("RestartRole() error = %v", err)
+	}
+	time.Sleep(20 * time.Millisecond) // neue Instanz gestartet, wartet auf Registrierung
+	if err := svc.Stop(context.Background(), wf.ID, true); err != nil {
+		t.Fatalf("Stop() error = %v", err)
+	}
+	waitForStatus(t, svc, wf.ID, StatusStopped)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := range l.started {
+		id := l.started[i] + "-instance-" + strconv.Itoa(i+1)
+		if !slices.Contains(l.stopped, id) {
+			t.Fatalf("Instanz %s läuft weiter, gestoppt: %v", id, l.stopped)
+		}
 	}
 }

@@ -15,7 +15,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use crate::matrix::{ChanPlan, Config, DelayLine, Plan, compile, delay_samples, mix_into, validate};
-use crate::mxl::MxlContext;
+use crate::mxl::{MxlContext, TimeNote, TimeOrigin};
 use crate::rawcopy::{check_split_source, copy_fragments};
 
 const AUDIO_BATCH: usize = 480;
@@ -169,6 +169,8 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
     let mut readers: HashMap<String, Reader> = HashMap::new();
     // Verzögerungsleitungen je (Ausgangs-Port, Kanal); nur für verzögerte Ausgänge angelegt.
     let mut delays: HashMap<(String, usize), DelayLine> = HashMap::new();
+    // Herkunft je Ausgangs-Flow: gelesen und geschrieben wird mit demselben Index (eine Verzögerung ändert nur den Inhalt).
+    let mut notes: HashMap<String, TimeNote> = HashMap::new();
     let batch = AUDIO_BATCH as u64;
     let now_index = |c: &MxlContext| c.ns_to_index(c.now_ns(), rate, 1).unwrap_or(0);
     let mut index = now_index(&in_ctx).saturating_sub(batch * 3);
@@ -283,7 +285,10 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
                     write_f32(&samples, dst);
                 }
             }
-            wrote |= access.commit().is_ok();
+            if access.commit().is_ok() {
+                wrote = true;
+                notes.entry(w.info.flow_id.clone()).or_insert_with(|| TimeNote::new(out_ctx.domain(), &w.info.flow_id)).note(TimeOrigin::Origin);
+            }
         }
         if over {
             shared.overs.fetch_add(1, Ordering::Relaxed);

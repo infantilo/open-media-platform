@@ -104,7 +104,9 @@ func (s *Service) runReshape(wf Workflow, removed []RoleRuntime, removedNames []
 		if err != nil || cur.Status != StatusStarted {
 			return
 		}
-		s.runRestartRole(cur, name)
+		runCtx, finish := s.trackRun(cur.ID)
+		s.runRestartRole(runCtx, cur, name)
+		finish()
 	}
 	cur, err := s.store.Get(wf.ID)
 	if err != nil {

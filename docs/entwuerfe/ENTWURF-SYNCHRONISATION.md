@@ -113,9 +113,10 @@ größerer Verzögerung ist ungeprüft; Speicherbedarf je verzögertem Bild ein 
 
 **S2:** Die Schreibpfade von `omp-mediaio` (Bild, Ton, direkter Kopierer) halten die Herkunft fest
 (`<Domain>/.omp-time/<Flow>`), die Ansicht „MXL-Flows“ zeigt sie. Abweichend von 3.1 sind die Werte `origin` (vom
-Eingang übernommen), `pts` (neu aus dem Takt der eigenen Pipeline) und `clock`. **`pts` unterscheidet nicht**, ob der
-Takt aus einer Quellzeit abgeleitet ist (`mapped`) oder aus der Ankunft. Nicht erfasst: Datenflüsse, Audio-Matrix,
-Segue-Player, Niedriglatenz-Mischer.
+Eingang übernommen), `pts` (neu aus dem Takt der eigenen Pipeline) und `clock`. Die Audio-Matrix meldet `origin`
+(gleicher Index wie gelesen). **`pts` unterscheidet nicht**, ob der
+Takt aus einer Quellzeit abgeleitet ist (`mapped`) oder aus der Ankunft. Nicht erfasst: Datenflüsse (der Aufrufer wählt den Index
+selbst), Segue-Player, Niedriglatenz-Mischer.
 
 **Messung** (`tools/sync-labels/origins.py`, Testbild mit Testton auf der Entwicklungsmaschine):
 
@@ -124,7 +125,7 @@ Segue-Player, Niedriglatenz-Mischer.
 | Normalizer (durchreichend), A/V-Delay, Playout-Puffer | übernommen | übernommen |
 | Scaler, Switcher | übernommen | – |
 | Audio-Delay | – | eigener Takt (bewusste Verschiebung) |
-| **Failover** | – | **eigener Takt — als durchreichende Stufe unerwartet, zu klären** |
+| Failover | – | eigener Takt (puffert und blendet zwischen Quellen, also zusammenführend; geprüft im Code) |
 | Bildmischer, Multiviewer (custom), OGraf | eigener Takt (zusammenführend bzw. erzeugend) | – |
 | Audiomischer | – | eigener Takt (zusammenführend) |
 
