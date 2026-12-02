@@ -3176,12 +3176,18 @@ The tab **MCR** is the workstation of the master control room. It has five pages
 
 **Templates.** A template is a scaffold of lines. From it you create an event with one click. It is only saved with **Save**.
 
+![MCR, Events (German interface): list with state, next to it the line cards of the selected event](screenshots/mcr-events.png)
+
+![MCR, event dialog (German interface): check times, reaction rules and intercom talk paths](screenshots/mcr-event-dialog.png)
+
 **House format.** The format to which all lines are brought. An event and every line may override it. The common formats only fill in the fields, what is saved is what stands below them. Passphrases are never in these settings.
 
 
 **Source of a line.** When adding a line you choose "Start new" (OMP starts the matching input) or "Existing node": the running nodes with senders then appear, such as dedicated SRT or ST 2110 nodes. Video and audio flow you choose individually or let them be determined automatically. The normalizer is connected to the chosen node when the event starts.
 
 **Monitoring (multiview wall).** The first page of the tab shows all running events, tests and the next planned events (next 24 hours). Events with errors or warnings automatically appear first and larger, with a multiviewer picture; quiet events stay small and cost hardly any computing power. The button "▣" shows and hides the picture of an event, including one that appeared automatically (at most three pictures at the same time, every picture keeps a multiviewer running). The event keeps its place. A hidden picture comes back as soon as a new alarm is added or a warning turns into an error; the choice lasts until the page is reloaded. If no picture is visible (another tab, hidden browser tab, small tile), the multiviewer ends after about 45 seconds and frees the computing power; checks and alarms keep running. When shown again it restarts and the picture appears after a few seconds. A click on a line opens a menu: **Listen** puts the audio of the line on the listening station, **On scope** shows waveform and vectorscope of the line. The listen and measurement station starts at first use and ends after 15 minutes without use.
+
+![MCR, Monitoring (German interface): an event in test with its multiviewer picture, one line showing black with its finding; next to it a planned event](screenshots/mcr-ueberwachung.png)
 
 **Rights and roles per event.** Who sees an event and what the person may do on it depends on two things. Globally: "See all events" (`mcr.view`, read only), "Operate event" (`mcr.live`, test all events, go on air, compensation) and "Manage events and lines" (`mcr.manage`, everything, also entering members); each right includes the one before it. Per event: **members** with a role — **Lead** (everything on the event except the members; the responsible persons count as lead), **Engineer** (Planned ↔ Test, measure, A/V compensation, acknowledge alarms, alarm PiP, listen and scope), **Viewer** (view only) and **Commentator** (only the own station in the intercom, no access in the administration). Whoever may not see an event does not get it displayed at all; whoever sees it but may not do an action gets an error message. Administrators enter members in the event dialog. Lead and Engineer may additionally operate the nodes of the event workflow, Viewer may look at them; this release ends with the event. The access rules for sources are not changed in the process.
 
