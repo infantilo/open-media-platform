@@ -40,7 +40,7 @@
 | EBU R 128 / ITU-R BS.1770 | Loudness & true peak | `omp-scope` computes both and gives a live compliance verdict |
 | EBU R 103 v3.0 | Video signal tolerance (RGB/Y gamut, 1 % area rule, prescribed pre-filter) | `omp-scope` live alarm and a file-QC check; one set of test vectors in Rust and Go; file QC run on real generated files (approximation: measured on a downscaled image) |
 | EBU Tech 3293 v1.10 (EBUCore) | Metadata exchange for assets, including your own dynamic fields | Export validated against the official `ebucore.xsd` 1.10.1; round trip keeps dynamic fields; import preview |
-| EBU R 143 v3.0 | Cybersecurity requirements for media vendors' products | Honest control-by-control assessment in `docs/berichte/R143-KONFORMITAET.md` (8 met, 17 partly, 2 open of 28) — an assessment, not a certification |
+| EBU R 143 v3.0 | Cybersecurity requirements for media vendors' products | Honest control-by-control assessment in `docs/berichte/R143-KONFORMITAET.md` (8 met, 18 partly, 1 open of 28) — an assessment, not a certification |
 
 > **Reading this table:** "verified" means the check named in the right-hand column was run. Except where the official
 > AMWA test tool is named, no row is a certification or a third-party conformance statement, and OpenMediaPlatform is
@@ -916,8 +916,11 @@ Being upfront about the current edges, not just the highlights:
   operator positions and engineering workstations; touch layouts exist
   for the audio mixer, the X/Y panel and the phone-camera pages, the
   flow editor itself is not touch-optimized.
-- **No external identity provider.** User accounts are local to the
-  orchestrator; there is no SSO/LDAP/OIDC integration.
+- **No single sign-on.** Besides local accounts, users can sign in against
+  Active Directory / LDAP (optional, directory groups mapped to OMP groups),
+  but this has only been tested against the project's own minimal test
+  server, **not against a real directory**. There is no OIDC or SAML, and no
+  multi-factor sign-in.
 
 If any of these matter for your use case and you'd like to help close
 the gap, contributions and issues are welcome.

@@ -356,6 +356,10 @@ const CSS = `
   .mcr-wall-stage .mcr-wall-area { container-type:normal; display:block; }
   .mcr-wall-stage .mcr-wall-pic { width:100%; }
 }
+.mcr-report table { border-collapse:collapse; margin:0 0 14px; width:100%; }
+.mcr-report th, .mcr-report td { border:1px solid var(--omp-border); padding:3px 8px; text-align:left; vertical-align:top; }
+.mcr-report h1 { font-size:var(--omp-font-size-lg); margin:0 0 4px; }
+.mcr-report h2 { font-size:var(--omp-font-size-md); margin:8px 0 6px; }
 .mcr-wall-tile { --lv:var(--omp-text-disabled); background:var(--mcr-card); border:1px solid var(--mcr-line); border-left:5px solid var(--lv); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; min-width:0; }
 .mcr-wall-tile.big { border-color:var(--lv); box-shadow:0 0 0 1px color-mix(in srgb,var(--lv) 40%,transparent); }
 .mcr-wall-tile header { display:flex; align-items:center; gap:8px; min-height:30px; }

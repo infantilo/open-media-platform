@@ -66,6 +66,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("POST /api/v1/mcr/events/{id}/transition", module.Authenticated(), a.transition())
 	r.Handle("PUT /api/v1/mcr/events/{id}/members", module.Feature(FeatManage), a.putMembers())
 	r.Handle("GET /api/v1/mcr/events/{id}/alarms", module.Authenticated(), a.eventAlarms())
+	r.Handle("GET /api/v1/mcr/events/{id}/report", module.Authenticated(), a.report())
 	r.Handle("POST /api/v1/mcr/events/{id}/alarms/{alarmId}/ack", module.Authenticated(), a.ackAlarm())
 	r.Handle("POST /api/v1/mcr/events/{id}/alarm-pip", module.Authenticated(), a.pipLock())
 	r.Handle("GET /api/v1/mcr/alarms/history", module.Authenticated(), a.alarmHistory())

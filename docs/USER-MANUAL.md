@@ -3176,6 +3176,8 @@ The tab **MCR** is the workstation of the master control room. It has five pages
 - The **scope** shows the A/V offset. Green is within the tolerance per stage (+5 / −15 ms), yellow within the broadcast limit (+40 / −60 ms), red above that. Positive means: the audio leads the picture. **Measure** starts a measurement of 10 seconds, **Apply** holds the value and compensates. **Off / Once / Manual** chooses the mode; with Manual you type the value yourself.
 - With **+ Add line** and the menu ⋯ on the card you change the lines. On air the structure stays locked, settings can still be changed.
 
+**Final report.** The **Report** button of an event shows planned and actual times (test, on air, end), the lines, the alarms per line (count, duration, not acknowledged) and the history (who did what and when); **Save as file** produces a printable HTML file. The report is compiled on request: after the retention period (alarms 30 days by default) or once the event is deleted the information is gone, so save it in time. It does not include resource usage.
+
 **Templates.** A template is a scaffold of lines. From it you create an event with one click. It is only saved with **Save**.
 
 ![MCR, Events (German interface): list with state, next to it the line cards of the selected event](screenshots/mcr-events.png)

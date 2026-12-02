@@ -3201,6 +3201,8 @@ Der Tab **MCR** ist der Arbeitsplatz des Hauptkontrollraums. Er hat fünf Seiten
 - Das **Messgerät** zeigt den A/V-Versatz. Grün ist innerhalb der Toleranz je Stufe (+5 / −15 ms), gelb innerhalb der Sendegrenze (+40 / −60 ms), rot darüber. Positiv heißt: Der Ton eilt dem Bild voraus. **Messen** startet eine Messung von 10 Sekunden, **Übernehmen** hält den Wert und gleicht aus. **Aus / Einmal / Manuell** wählt den Modus; bei Manuell tippst du den Wert selbst ein.
 - Mit **+ Leitung hinzufügen** und dem Menü ⋯ an der Karte änderst du die Leitungen. Auf Sendung bleibt die Struktur gesperrt, Einstellungen lassen sich weiter ändern.
 
+**Abschlussbericht.** Der Knopf **Bericht** an einem Event zeigt geplante und tatsächliche Zeiten (Test, auf Sendung, Ende), die Leitungen, die Alarme je Leitung (Anzahl, Dauer, nicht quittiert) und den Verlauf (wer wann was getan hat); **Als Datei speichern** erzeugt eine druckbare HTML-Datei. Der Bericht wird auf Abruf erstellt: Nach Ablauf der Aufbewahrung (Alarme standardmäßig 30 Tage) oder nach dem Löschen des Events fehlen die Angaben, also rechtzeitig speichern. Verbrauch an Rechenleistung enthält er nicht.
+
 **Vorlagen.** Eine Vorlage ist ein Gerüst aus Leitungen. Aus ihr legst du mit einem Klick ein Event an. Gespeichert wird erst mit **Speichern**.
 
 ![MCR, Events: Liste mit Zustand, daneben die Leitungskarten des gewählten Events](screenshots/mcr-events.png)

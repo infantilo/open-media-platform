@@ -1755,6 +1755,12 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/mcr/events/{id}/report",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/mcr/events/{id}/status",
     "auth": "auth",
     "domain": "core"

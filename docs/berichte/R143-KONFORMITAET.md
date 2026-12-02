@@ -1,6 +1,6 @@
 # EBU R 143 v3.0 — Konformität von OpenMediaPlatform (Kapitel 78.5)
 
-Stand 2026-11-02. Grundlage: **EBU R 143 v3.0 „Cybersecurity Recommendation for media vendors’ systems,
+Stand 2026-11-02, M-AA-01 nachgeführt am 2026-12-02. Grundlage: **EBU R 143 v3.0 „Cybersecurity Recommendation for media vendors’ systems,
 software & services“ (März 2025)**, Annex B (Media Appliance: Produkt beim Kunden betrieben). Die
 Gegenseite zu dieser Datei ist die Excel-Tabelle *Security Controls Assertation* der EBU (Arbeitsblatt B).
 
@@ -33,7 +33,7 @@ Legende: **✔** erfüllt · **◐** teilweise · **✘** offen · **n/a** nicht
 ### AA — Authentisierung und Autorisierung
 | ID | P | Anforderung | Stand | Beleg / Lücke |
 |---|---|---|---|---|
-| M-AA-01 | P2 | Zentrale Authentisierung (üblicher Dienst) | ✘ | Konten sind lokal; keine LDAP/OIDC/SAML-Anbindung (README „Limits“, `orchestrator/internal/auth/auth.go`). |
+| M-AA-01 | P2 | Zentrale Authentisierung (üblicher Dienst) | ◐ | Anmeldung gegen Active Directory/LDAP optional (`internal/directory`, Kap. 92, HANDBUCH), Gruppenabbildung auf OMP-Gruppen. **Nur gegen einen eigenen Test-LDAP-Server geprüft, nicht gegen ein echtes Verzeichnis**; kein OIDC/SAML. |
 | M-AA-02 | P2 | Sitzungs-Timeout | ◐ | Token läuft nach 12 h ab (`auth.TokenTTL`); **kein** Inaktivitäts-Timeout. |
 | M-AA-03 | P2 | Rollenbasierte Rechte (RBAC) | ✔ | Rechtestufen und Funktionsrechte (`internal/authz`, Kap. 44), je Route erzwungen (Routentabelle). |
 | M-AA-04 | P2 | Personenbezogene Konten | ✔ | Lokale Nutzer, Organisationen (`internal/auth`, `internal/organizations`). |
@@ -77,14 +77,14 @@ Legende: **✔** erfüllt · **◐** teilweise · **✘** offen · **n/a** nicht
 | Stand | Anzahl (Annex B) |
 |---|---|
 | ✔ erfüllt | 8 |
-| ◐ teilweise | 17 |
-| ✘ offen | 2 |
+| ◐ teilweise | 18 |
+| ✘ offen | 1 |
 | n/a | 1 |
 | gesamt | 28 Kontrollen (DO 6, AA 7, EN 5, BA 7, NE 2, AP 1) |
 
 **Offen mit P1 oder grundsätzlicher Wirkung** (Reihenfolge nach Nutzen):
 1. **M-EN-03** — Verschlüsselung/Authentisierung standardmäßig an (Produktionsprofil ist der Weg; Dev-Stack bleibt offen).
-2. **M-AA-06 / M-AA-01** — MFA und zentrale Anmeldung (OIDC); größerer Eigenbau, daher eigener Schritt.
+2. **M-AA-06 / M-AA-01** — MFA und Anmeldung über OIDC (LDAP ist da, aber nicht an einem echten Verzeichnis erprobt); größerer Eigenbau, daher eigener Schritt.
 3. **M-EN-05** — Schlüsselablage (KMS/Dateiberechtigungen).
 4. **M-BA-01** — Weitergabe von Sicherheitsprotokollen an ein SIEM (Syslog nach RFC 5424 wäre die Norm-Lösung).
 5. **Dokumentation** (M-DO-01…06): ein „Betreiberleitfaden Sicherheit“ schließt gleich sechs Zeilen.

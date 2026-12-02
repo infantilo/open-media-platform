@@ -11,6 +11,7 @@ import { Timeline } from "./timeline-view.ts";
 import { type Stage, type StageType } from "./chain-logic.ts";
 import { Wall } from "./wall-view.ts";
 import { AlarmHistory } from "./alarm-view.ts";
+import { type Report, reportFile, reportHtml } from "./report-logic.ts";
 import { type MonCfg, monitorEditor } from "./monitor-editor.ts";
 import { type Member, membersEditor } from "./members-editor.ts";
 import { intercomLinksEditor } from "./intercom-links-editor.ts";
@@ -396,6 +397,9 @@ class McrView extends HTMLElement {
     const edit = h("button", { class: "mcr-btn", type: "button", disabled: !["planned", "testing", "live"].includes(ev.state) }, t("mcr.event.edit"));
     edit.addEventListener("click", () => void this.#editEvent(ev));
     if (this.#can(ev, "edit")) actions.append(edit);
+    const rep = h("button", { class: "mcr-btn mcr-btn-quiet", type: "button" }, t("mcr.rep.button"));
+    rep.addEventListener("click", () => void this.#showReport(ev));
+    actions.append(rep);
     if (this.#can(ev, "edit") && ["planned", "done", "cancelled"].includes(ev.state)) {
       const del = h("button", { class: "mcr-btn mcr-btn-quiet", type: "button" }, t("mcr.event.delete"));
       del.addEventListener("click", () => void this.#deleteEvent(ev));
@@ -405,6 +409,24 @@ class McrView extends HTMLElement {
     const house = this.#houseSummary(ev);
     const meta = h("div", { class: "mcr-meta" }, h("span", { class: "mcr-pill", style: `--st:${st}` }, t(`mcr.state.${ev.state}`)), h("span", {}, when + (ev.plannedStart ? ` · ${relTime(ev.plannedStart, now, getLang())}` : "")), h("span", {}, `${t("mcr.house")}: ${house}`), ev.owner ? h("span", {}, `${t("mcr.owner")}: ${ev.owner}`) : null);
     return h("div", { class: "mcr-head" }, h("div", {}, h("h1", { class: "mcr-title", title: ev.name }, ev.name), meta), actions, steps);
+  }
+
+  /** Abschlussbericht ansehen und als druckbare Datei speichern. */
+  async #showReport(ev: Obj) {
+    const r = await api<Report>("GET", `/events/${ev.id}/report`);
+    if (!r.ok) return showToast(t("mcr.err.generic"));
+    const body = reportHtml(r.data, t, dateLocale());
+    const box = h("div", { class: "mcr-report" });
+    box.innerHTML = body; // alle Werte sind in reportHtml maskiert
+    await modal(t("mcr.rep.button"), box, {
+      save: t("mcr.rep.save"), wide: true,
+      onSave: () => {
+        const a = h("a", { href: URL.createObjectURL(new Blob([reportFile(body, r.data.name, getLang())], { type: "text/html" })), download: `${r.data.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}-bericht.html` }) as HTMLAnchorElement;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        return true;
+      },
+    });
   }
 
   /** Hausformat des Events: Vorgabe, vom Event überstimmt (Leitungen mit eigenem Format zählen hier nicht). */
