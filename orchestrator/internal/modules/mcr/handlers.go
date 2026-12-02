@@ -186,6 +186,13 @@ func (a *api) wall() http.HandlerFunc {
 			writeErr(w, err)
 			return
 		}
+		if strings.HasPrefix(r.Header.Get("Accept-Language"), "en") {
+			for i := range out {
+				for j := range out[i].Lines {
+					out[i].Lines[j].Diagnosis = out[i].Lines[j].Diagnosis.English()
+				}
+			}
+		}
 		writeJSON(w, 200, map[string]any{"events": out})
 	}
 }

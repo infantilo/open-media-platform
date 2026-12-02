@@ -393,6 +393,13 @@ impl Core {
                         }
                         self.parties.keys().copied().filter(|p| *p != who).collect()
                     }
+                    // Gruppenruf: alle Teilnehmer eines Kanals, in den der Rufende selbst sprechen darf.
+                    Some(Value::Object(o)) => match o.get("ch").and_then(Value::as_u64).map(|c| c as ChannelId) {
+                        Some(c) if c < CALL_BASE && self.engine.parties.get(&who).and_then(|p| p.routes.get(&c)).is_some_and(|r| r.talk_allowed) => {
+                            self.engine.parties.iter().filter(|(id, p)| **id != who && p.routes.contains_key(&c)).map(|(id, _)| *id).collect()
+                        }
+                        _ => return,
+                    },
                     _ => Vec::new(),
                 };
                 self.call(who, &to, on);
@@ -864,6 +871,24 @@ mod tests {
         let e = |v: &Vec<f32>| v.iter().map(|x| x * x).sum::<f32>();
         assert!(e(&outs[&3].left) > 0.1);
         assert!(e(&outs[&2].left) < 1e-9 && e(&outs[&1].left) < 1e-9);
+    }
+
+    #[test]
+    fn group_call_reaches_the_channel_members_and_needs_talk_right() {
+        let mut c = Core::new();
+        c.apply_config(&json!({"channels": [{"id": 1}, {"id": 2}], "parties": [
+            {"id": 1, "routes": [{"ch": 1, "talk": true, "listen": true}]},
+            {"id": 2, "routes": [{"ch": 1, "listen": true}]},
+            {"id": 3, "routes": [{"ch": 2, "talk": true, "listen": true}]}]}))
+        .unwrap();
+        c.command(2, &json!({"t": "call", "to": {"ch": 1}, "on": true}));
+        assert!(!c.engine.channels.contains_key(&(CALL_BASE + 2)), "ohne Sprechrecht kein Gruppenruf");
+        c.command(3, &json!({"t": "call", "to": {"ch": 1}, "on": true}));
+        assert!(!c.engine.channels.contains_key(&(CALL_BASE + 3)), "fremder Kanal");
+        c.command(1, &json!({"t": "call", "to": {"ch": 1}, "on": true}));
+        let id = CALL_BASE + 1;
+        assert!(c.engine.parties[&2].routes[&id].listen);
+        assert!(c.engine.parties[&3].routes.get(&id).is_none());
     }
 
     #[test]

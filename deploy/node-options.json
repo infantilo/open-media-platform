@@ -2684,7 +2684,7 @@
       "type": "int",
       "description": "Anzahl der MXL-Eingänge (IS-05-Receiver „Programm n“) für Programmton/IFB und Anbindungen.",
       "group": "Anschlüsse",
-      "default": "2",
+      "default": "4",
       "min": 0,
       "max": 16
     },
@@ -2701,7 +2701,7 @@
       "type": "int",
       "description": "Anzahl der MXL-Sender „Intercom Mix n“ (Hörsignal eines Teilnehmers, z. B. für Studiolautsprecher oder Aufnahme).",
       "group": "Anschlüsse",
-      "default": "2",
+      "default": "4",
       "min": 0,
       "max": 16
     },

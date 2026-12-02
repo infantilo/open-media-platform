@@ -3,7 +3,7 @@
 // (kein Neuaufbau), der Takt läuft nur, solange die Wand sichtbar ist.
 import { apiFetch, showToast, t } from "../host.ts";
 import { h, modal } from "./mcr-dom.ts";
-import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses, hiddenState, isLive, pruneHidden, type Hidden, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
+import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses, hiddenState, isLive, pruneHidden, checkLabel, type Hidden, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
 
 const POLL_MS = 3000;
 const PICTURE_FPS = 10;
@@ -74,7 +74,7 @@ export class Wall {
     // Hinweise (Reaktion „notice“): beim ersten Abruf nur merken, danach jeden neuen Alarm einmal melden
     for (const { event, alarm } of newNotices(this.#events, this.#seenNotices)) {
       this.#seenNotices.add(alarm.id);
-      if (!this.#firstPoll) showToast(t("mcr.wall.noticeTitle", { event: event.name, line: alarm.lineName, kind: alarm.kind.replace(/^signal-/, "") }));
+      if (!this.#firstPoll) showToast(t("mcr.wall.noticeTitle", { event: event.name, line: alarm.lineName, kind: checkLabel(alarm.kind, t) }));
     }
     this.#firstPoll = false;
     pruneHidden(this.#events, this.#hidden);
@@ -190,7 +190,7 @@ export class Wall {
       for (const l of e.lines) {
         const r = hotspot(l, e.canvasW, e.canvasH);
         if (!r) continue;
-        const b = h("button", { type: "button", class: "mcr-wall-hot", "data-level": l.level || "none", title: `${l.name}${l.alarms.length ? " — " + l.alarms.join(", ") : ""}`, style: `left:${r.left}%;top:${r.top}%;width:${r.width}%;height:${r.height}%` });
+        const b = h("button", { type: "button", class: "mcr-wall-hot", "data-level": l.level || "none", title: `${l.name}${l.alarms.length ? " — " + l.alarms.map((k) => checkLabel(k, t)).join(", ") : ""}`, style: `left:${r.left}%;top:${r.top}%;width:${r.width}%;height:${r.height}%` });
         b.addEventListener("click", (ev) => this.#menu(e, l, b, ev));
         tile.pic.append(b);
       }
@@ -254,7 +254,7 @@ export class Wall {
   }
 
   #chip(e: WallEvent, l: WallLine): HTMLElement {
-    const c = h("button", { type: "button", class: "mcr-wall-chip", "data-level": l.level || "none", title: l.umd || l.name }, h("i", {}), h("span", {}, l.name), l.alarms.length ? h("em", {}, l.alarms.join(", ")) : null);
+    const c = h("button", { type: "button", class: "mcr-wall-chip", "data-level": l.level || "none", title: l.umd || l.name }, h("i", {}), h("span", {}, l.name), l.alarms.length ? h("em", {}, l.alarms.map((k) => checkLabel(k, t)).join(", ")) : null);
     c.addEventListener("click", (ev) => this.#menu(e, l, c, ev));
     return c;
   }
@@ -278,7 +278,7 @@ export class Wall {
     const may = e.access ? e.access.test : this.#canRoute; // Rechte am Event, sonst die globalen
     menu.append(
       h("div", { class: "mcr-hint", style: "padding:6px 10px 4px" }, l.name),
-      ...(l.alarmItems ?? []).map((a) => item(a.ackedBy ? t("mcr.wall.acked", { by: a.ackedBy }) : `${t("mcr.wall.ack")}: ${a.kind.replace(/^signal-/, "")}`, () => void this.#ack(e, a.id), !!a.ackedBy || !may)),
+      ...(l.alarmItems ?? []).map((a) => item(a.ackedBy ? t("mcr.wall.acked", { by: a.ackedBy }) : `${t("mcr.wall.ack")}: ${checkLabel(a.kind, t)}`, () => void this.#ack(e, a.id), !!a.ackedBy || !may)),
       ...(e.hasPip ? [item(e.pipLock === l.id ? t("mcr.wall.pipUnlock") : t("mcr.wall.pipLock"), () => void this.#lock(e, e.pipLock === l.id ? "" : l.id), !may || !live)] : []),
       item(t("mcr.wall.listen"), () => void this.#route(e, l, "listen"), !may || !live),
       item(t("mcr.wall.meter"), () => void this.#route(e, l, "meter"), !may || !live),

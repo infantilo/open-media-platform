@@ -1,4 +1,5 @@
 // Alarmhistorie (106.13d): beendete und laufende Signalalarme aller Events, neueste zuerst.
+import { checkLabel } from "./wall-logic.ts";
 import { apiFetch, t } from "../host.ts";
 import { h, input, select } from "./mcr-dom.ts";
 
@@ -79,7 +80,7 @@ export class AlarmHistory {
     const dateFmt = (iso: string) => new Date(iso).toLocaleString();
     const filtered = [...q.keys()].some((k) => k !== "days");
     this.#body.replaceChildren(...(list.length ? [h("table", { class: "mcr-alarm-table" }, h("thead", {}, h("tr", {}, ...["start", "event", "line", "kind", "sev", "duration", "ack"].map((c) => h("th", {}, t(`mcr.alarms.c.${c}`))))),
-      h("tbody", {}, ...list.map((a) => h("tr", { "data-open": String(!a.endedAt), "data-sev": a.severity }, h("td", {}, dateFmt(a.startedAt)), h("td", {}, this.#events[a.eventId] ?? a.eventId.slice(0, 8)), h("td", {}, a.lineName), h("td", { title: a.text }, a.kind.replace(/^signal-/, "")), h("td", {}, a.severity),
+      h("tbody", {}, ...list.map((a) => h("tr", { "data-open": String(!a.endedAt), "data-sev": a.severity }, h("td", {}, dateFmt(a.startedAt)), h("td", {}, this.#events[a.eventId] ?? a.eventId.slice(0, 8)), h("td", {}, a.lineName), h("td", { title: a.text }, checkLabel(a.kind, t)), h("td", {}, a.severity),
         h("td", {}, a.endedAt ? fmtDuration(a.durationSec) : `${t("mcr.alarms.open")} · ${fmtDuration(a.durationSec)}`), h("td", {}, a.ackedBy ?? "")))))] : [h("div", { class: "mcr-hint" }, filtered ? t("mcr.alarms.noneFiltered") : t("mcr.alarms.none"))]));
   }
 }

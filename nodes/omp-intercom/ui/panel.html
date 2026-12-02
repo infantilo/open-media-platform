@@ -34,6 +34,7 @@ button:disabled{opacity:.4;cursor:default}
 .hb{border-radius:6px;padding:0 10px;height:28px;font-size:12px;font-weight:600}
 .hb[aria-pressed=true]{background:linear-gradient(180deg,#a82622,#e53935 60%,#a42521);color:#fff;box-shadow:var(--glow),inset 0 2px 4px rgba(0,0,0,.35)}
 #dnd[aria-pressed=true]{background:linear-gradient(180deg,#b86300,#fb8c00 60%,#b86300);box-shadow:0 0 8px 1px rgba(251,140,0,.6),inset 0 2px 4px rgba(0,0,0,.35)}
+.mini.grp{width:100%}
 .mini{width:26px;height:24px;border-radius:5px;font-size:11px;font-weight:700;color:var(--mute)}
 .mini.listen[aria-pressed=true]{background:linear-gradient(180deg,#2f7d32,#43a047 60%,#2f7d32);color:#fff;box-shadow:0 0 6px 1px rgba(67,160,71,.55),inset 0 2px 4px rgba(0,0,0,.35)}
 .mini.solo[aria-pressed=true]{background:linear-gradient(180deg,#b86300,#fb8c00 60%,#b86300);color:#fff;box-shadow:0 0 6px 1px rgba(251,140,0,.55),inset 0 2px 4px rgba(0,0,0,.35)}
@@ -117,8 +118,8 @@ html.embed .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8
   // ?lang=de|en (z. B. von der Handy-Kamera-Seite eingebettet) hat Vorrang vor der Browsersprache.
   const L = (new URLSearchParams(location.search).get('lang') || navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en';
   const T = {
-    de: {find:'Sprechstelle suchen …', intro:'Mikrofon und Kopfhörer bereithalten.', go:'Verbinden', mute:'Mikrofon', dnd:'Nicht stören', busy:'ist nicht erreichbar (Nicht stören)', reply:'Antworten', muted:'Mikrofon stumm', talk:'Sprechen', hold:'Halten = sprechen (loslassen beendet)', latch:'Rasten', latchTitle:'Rasten: Tippen schaltet das Sprechen ein und beim nächsten Tippen aus. Aus (Standard): nur sprechen, solange gedrückt.', listen:'Hören', level:'Pegel', pan:'Lage', solo:'Solo', people:'Teilnehmer', call:'Rufen', all:'Alle rufen', hint:'Tasten 1–9: Kanal sprechen (halten) · M: Mikrofon stumm', offline:'offline', forced:'Mikrofon gesperrt', onair:'ON AIR', ring:'Ruf von', reconnect:'Verbindung verloren – verbinde neu …', noaudio:'Kein Mikrofonzugriff', badtoken:'Zugang ungültig oder abgelaufen', secure:'Mikrofon braucht HTTPS oder localhost.', speaking:'spricht'},
-    en: {find:'Find station …', intro:'Have your microphone and headphones ready.', go:'Connect', mute:'Microphone', dnd:'Do not disturb', busy:'is not available (do not disturb)', reply:'Reply', muted:'Microphone muted', talk:'Talk', hold:'Hold = talk (release ends it)', latch:'Latch', latchTitle:'Latch: a tap turns talking on, the next tap off. Off (default): talk only while pressed.', listen:'Listen', level:'Level', pan:'Pan', solo:'Solo', people:'Parties', call:'Call', all:'Call all', hint:'Keys 1–9: talk on channel (hold) · M: mute microphone', offline:'offline', forced:'Microphone locked', onair:'ON AIR', ring:'Call from', reconnect:'Connection lost – reconnecting …', noaudio:'No microphone access', badtoken:'Access invalid or expired', secure:'The microphone needs HTTPS or localhost.', speaking:'speaking'}
+    de: {find:'Sprechstelle suchen …', intro:'Mikrofon und Kopfhörer bereithalten.', go:'Verbinden', mute:'Mikrofon', dnd:'Nicht stören', busy:'ist nicht erreichbar (Nicht stören)', reply:'Antworten', muted:'Mikrofon stumm', talk:'Sprechen', hold:'Halten = sprechen (loslassen beendet)', latch:'Rasten', latchTitle:'Rasten: Tippen schaltet das Sprechen ein und beim nächsten Tippen aus. Aus (Standard): nur sprechen, solange gedrückt.', listen:'Hören', level:'Pegel', pan:'Lage', solo:'Solo', people:'Teilnehmer', call:'Rufen', all:'Alle rufen', group:'Gruppe rufen', groupTitle:'Halten: alle Teilnehmer dieses Kanals rufen', hint:'Tasten 1–9: Kanal sprechen (halten) · M: Mikrofon stumm', offline:'offline', forced:'Mikrofon gesperrt', onair:'ON AIR', ring:'Ruf von', reconnect:'Verbindung verloren – verbinde neu …', noaudio:'Kein Mikrofonzugriff', badtoken:'Zugang ungültig oder abgelaufen', secure:'Mikrofon braucht HTTPS oder localhost.', speaking:'spricht'},
+    en: {find:'Find station …', intro:'Have your microphone and headphones ready.', go:'Connect', mute:'Microphone', dnd:'Do not disturb', busy:'is not available (do not disturb)', reply:'Reply', muted:'Microphone muted', talk:'Talk', hold:'Hold = talk (release ends it)', latch:'Latch', latchTitle:'Latch: a tap turns talking on, the next tap off. Off (default): talk only while pressed.', listen:'Listen', level:'Level', pan:'Pan', solo:'Solo', people:'Parties', call:'Call', all:'Call all', group:'Call group', groupTitle:'Hold: call everyone on this channel', hint:'Keys 1–9: talk on channel (hold) · M: mute microphone', offline:'offline', forced:'Microphone locked', onair:'ON AIR', ring:'Call from', reconnect:'Connection lost – reconnecting …', noaudio:'No microphone access', badtoken:'Access invalid or expired', secure:'The microphone needs HTTPS or localhost.', speaking:'speaking'}
   }[L];
   const $ = id => document.getElementById(id);
   const q = new URLSearchParams(location.search);
@@ -293,6 +294,12 @@ html.embed .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8
       e.ctl.append(lvl.el, pan.el);
     }
     e.listen.onclick = () => send({ t: 'listen', ch: c.id, on: !chanById(c.id).listen_on });
+    // Gruppenruf an alle Teilnehmer dieses Kanals (halten); nicht in Ruf-Kanälen.
+    let grp = null;
+    if (c.kind !== 'call') {
+      grp = document.createElement('button'); grp.className = 'mini grp'; grp.textContent = T.group; grp.title = T.groupTitle; rootEl.append(grp);
+      holdButton(grp, () => { callOn.add('g' + c.id); send({ t: 'call', to: { ch: c.id }, on: true }); }, () => { callOn.delete('g' + c.id); send({ t: 'call', on: false }); });
+    }
     talkButton(c.id, e.talk);
     return { el: rootEl, update(label) {
       const me = state.me, cc = chanById(c.id); if (!cc) return;
@@ -303,6 +310,7 @@ html.embed .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8
       rootEl.dataset.speaking = String(sp.length > 0);
       e.who.innerHTML = sp.length ? '<b>' + sp.map(esc).join(', ') + '</b> ' + T.speaking : '&nbsp;';
       e.talk.title = T.hold; e.talk.disabled = !cc.talk_allowed || me.forced; e.talk.setAttribute('aria-pressed', String(cc.talk));
+      if (grp) { grp.disabled = !cc.talk_allowed || me.forced; grp.style.visibility = cc.talk_allowed ? '' : 'hidden'; grp.setAttribute('aria-pressed', String(callOn.has('g' + c.id))); }
       if (knobs) { e.solo.setAttribute('aria-pressed', String(cc.solo)); lvl.put(Math.round(cc.level * 100)); pan.put(Math.round(cc.pan * 100)); }
     } };
   }

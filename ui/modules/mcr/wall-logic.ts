@@ -98,3 +98,12 @@ export function stageColumns(n: number, w: number, h: number, ar = 16 / 9): numb
   }
   return best;
 }
+
+/** Prüfungen mit eigenem Namen; unbekannte Arten bleiben, wie sie sind. */
+export const CHECK_KINDS = ["black", "freeze", "silence", "clipping", "loudness", "phase", "monoDropout", "signalLoss", "formatMismatch", "gamut", "dataLoss"];
+
+/** „signal-black“ oder „black“ → lesbarer Name über `t("mcr.check.<art>")`. */
+export function checkLabel(kind: string, t: (key: string) => string): string {
+  const k = kind.replace(/^signal-/, "");
+  return CHECK_KINDS.includes(k) ? t(`mcr.check.${k}`) : k;
+}

@@ -74,3 +74,11 @@ Deno.test("ausgeblendetes Bild bleibt weg, bis ein neuer Alarm kommt oder es sch
   pruneHidden([{ ...e, level: "ok", lines: [] }], hidden);
   assertEquals(hidden.size, 0);
 });
+
+Deno.test("Prüfarten bekommen Namen, unbekannte bleiben", async () => {
+  const { checkLabel } = await import("./wall-logic.ts");
+  const t = (k: string) => `<${k}>`;
+  assertEquals(checkLabel("signal-black", t), "<mcr.check.black>");
+  assertEquals(checkLabel("signalLoss", t), "<mcr.check.signalLoss>");
+  assertEquals(checkLabel("input-weird", t), "input-weird");
+});

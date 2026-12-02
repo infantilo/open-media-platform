@@ -298,6 +298,9 @@ fn build(
     let timing_context = context.clone();
     raw_src_pad.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
         frame_count_probe.fetch_add(1, Ordering::Relaxed);
+        // „Signal da“ gilt am Eingang, nicht erst nach der Analyse: auf einem überlasteten Rechner hinkt diese hinterher
+        // und meldete sonst Signalverlust, obwohl der Fluss läuft.
+        crate::monitor::rt().video_frame(timing_context.now_ns());
         if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data
             && let Some(meta) = buffer.meta::<gst::ReferenceTimestampMeta>()
             && meta.reference().structure(0).is_some_and(|s| s.name() == omp_mediaio::mxl::TAI_REFERENCE_CAPS_NAME)
@@ -402,7 +405,6 @@ fn build(
                         // Überwachung (106.13c): Rohbedingungen gegen die einstellbaren Schwellen; Haltezeit/Flanken wertet `monitor` aus.
                         let snap = qc.snapshot();
                         let mon = crate::monitor::rt();
-                        mon.video_frame(now);
                         mon.feed("black", snap.mean_luma_percent.is_some_and(|p| p * 2.55 <= mon.cfg("black").threshold), now, None);
                         mon.feed("freeze", snap.frame_diff.is_some_and(|d| d <= mon.cfg("freeze").threshold), now, None);
                     }

@@ -661,8 +661,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     // MXL-Programmeingänge und Kanalmix-Ausgänge (fehlt libmxl/die Domain, läuft der Node ohne).
     let domain = env_or("OMP_MXL_DOMAIN", "/dev/shm/omp-mxl");
-    let n_in: usize = env_or("OMP_INTERCOM_PROGRAM_INPUTS", "2").parse()?;
-    let n_out: usize = env_or("OMP_INTERCOM_MIX_OUTPUTS", "2").parse()?;
+    let n_in: usize = env_or("OMP_INTERCOM_PROGRAM_INPUTS", "4").parse()?;
+    let n_out: usize = env_or("OMP_INTERCOM_MIX_OUTPUTS", "4").parse()?;
     let out_flow_ids: Vec<String> = (0..n_out).map(|_| omp_node_sdk::idgen::new_v4()).collect();
     let io = if n_in + n_out == 0 {
         None

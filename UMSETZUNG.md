@@ -7320,5 +7320,7 @@ Konzept `docs/entwuerfe/ENTWURF-MCR-INTERCOM.md`, Vertrag `docs/contracts/CONTRA
 **Live belegt (2026-12-02):** Setzen, Ändern und Abbau am echten Intercom; Leitungston auf „Programm 1“; Klicktest Vorlage;
 Wand mit Multiviewer-Bild. **Nicht live belegt:** Kanal-Mix auf eine Rückleitung (114.4), Wechsel nach Tally (114.5, nur
 Einzelteile getestet), Hören/Sprechen mit echtem Panel, die Sprechstellen-Auswahl im Schnittstellen-Dialog.
-**Grenzen:** Programmeingänge/Mix-Ausgänge je 2 in der Voreinstellung; nach Neustart des Orchestrators kann ein während des
-Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zustandswechsel scheiterte; keine Gruppenrufe.
+**Grenzen:** nach Neustart des Orchestrators kann ein während des
+Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zustandswechsel scheiterte.
+**Nachtrag 2026-12-02:** Voreinstellung je 4 Programmeingänge/Mix-Ausgänge; Gruppenruf je Kanal im Panel (im
+Stream-Deck und im Layout-Editor noch keine eigene Taste).

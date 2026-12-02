@@ -430,13 +430,13 @@ class OmpScopePanel extends HTMLElement {
       status.textContent = T("scp.a00fa5");
       status.style.display = "";
     });
-    const previewUrl = () => withToken(`/api/v1/nodes/${nodeId}/stream/previewUrl?_=${Date.now()}`);
-    img.src = previewUrl();
-    this._previewInterval = setInterval(() => {
-      // Das Messbild wird nur geholt, solange der Tab „Video“ offen ist (spart Last auf Node und Orchestrator).
-      if (!img.complete || this._tab !== "video") return;
-      img.src = previewUrl();
-    }, 200);
+    // Messbild per Push (ui/kit/pictures.ts, Rückfall Polling); angemeldet nur, solange der Tab „Video“ offen ist
+    // (spart Last auf Node und Orchestrator).
+    this._img = img;
+    const showPicture = (on) => {
+      if (on) globalThis.ompPictures.attach(img, nodeId, { pollMs: 200 });
+      else globalThis.ompPictures.detach(img);
+    };
 
     // --- Hilfsfunktionen ---
     const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -861,7 +861,7 @@ class OmpScopePanel extends HTMLElement {
         pane.hidden = k !== id;
         tabBtn[k].classList.toggle("active", k === id);
       }
-      if (id === "video") img.src = previewUrl();
+      showPicture(id === "video");
     };
     let stored = "ov";
     try { stored = localStorage.getItem("omp-scope-tab") || "ov"; } catch { /* egal */ }
@@ -1068,7 +1068,7 @@ class OmpScopePanel extends HTMLElement {
   }
 
   disconnectedCallback() {
-    clearInterval(this._previewInterval);
+    if (this._img) globalThis.ompPictures.detach(this._img);
     clearInterval(this._metaInterval);
     if (this._levelsSource) this._levelsSource.close();
   }

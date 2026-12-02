@@ -93,6 +93,59 @@ impl Broadcaster {
     }
 }
 
+/// Wächter für Multiviewer: liefert eine laufende Pipeline keine neuen Vorschaubilder mehr (z. B. `compositor` steht nach
+/// einem Neuaufbau), bliebe das letzte, oft schwarze Bild stehen, ohne dass etwas auffällt.
+pub struct FrameWatch {
+    seq: u64,
+    since: std::time::Instant,
+}
+
+impl Default for FrameWatch {
+    fn default() -> Self {
+        FrameWatch { seq: 0, since: std::time::Instant::now() }
+    }
+}
+
+impl FrameWatch {
+    /// Nach jedem Neuaufbau aufrufen.
+    pub fn restart(&mut self) {
+        self.since = std::time::Instant::now();
+    }
+
+    /// `true`, wenn seit `limit` kein Bild mehr kam; zählt danach von vorn.
+    pub fn stalled(&mut self, broadcaster: &Broadcaster, limit: Duration) -> bool {
+        let seq = broadcaster.last_frame.lock().expect("lock poisoned").0;
+        if seq != self.seq {
+            self.seq = seq;
+            self.restart();
+        }
+        let stalled = self.since.elapsed() >= limit;
+        if stalled {
+            self.restart();
+        }
+        stalled
+    }
+}
+
+#[cfg(test)]
+mod frame_watch_tests {
+    use super::*;
+
+    #[test]
+    fn meldet_nur_stillstand() {
+        let b = Broadcaster::new();
+        let mut w = FrameWatch::default();
+        let limit = Duration::from_millis(20);
+        assert!(!w.stalled(&b, limit));
+        std::thread::sleep(limit);
+        b.publish(b"x");
+        assert!(!w.stalled(&b, limit), "neues Bild setzt die Uhr zurück");
+        std::thread::sleep(limit);
+        assert!(w.stalled(&b, limit));
+        assert!(!w.stalled(&b, limit), "danach von vorn");
+    }
+}
+
 /// Bindet addr synchron (Bind-Fehler sofort sichtbar) und verschiebt die
 /// Accept-Loop in einen eigenen Thread. Liefert den tatsächlich
 /// gebundenen Port zurück: bei `addr`s Port `0` (`UMSETZUNG.md` C8, für

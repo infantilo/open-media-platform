@@ -706,6 +706,7 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
 }
 
 const RETRY_MISSING: Duration = Duration::from_secs(5);
+const STALL_LIMIT: Duration = Duration::from_secs(15);
 
 fn flow_exists(domain: &str, flow_id: &str) -> bool {
     std::path::Path::new(domain).join(format!("{flow_id}.mxl-flow")).join("flow_def.json").exists()
@@ -769,6 +770,8 @@ pub fn run(
         alarms: alarms_slot.clone(),
     }));
 
+    let mut watch = omp_mediaio::preview::FrameWatch::default();
+
     loop {
         // omp_node_sdk::liveness::LivenessMonitor (docs/decisions.md
         // Nachtrag 130/131).
@@ -798,6 +801,7 @@ pub fn run(
                 let new_layout = Layout { canvas_width, canvas_height, pips };
                 if new_layout != current_layout {
                     current_layout = new_layout;
+                    watch.restart();
                     active = None; // Reader-Threads/State-Null vor dem Neuaufbau stoppen.
                     match build(&config, &context, &broadcaster, &current_layout, burn.then_some(&subtitle)) {
                         Ok(p) => {
@@ -833,7 +837,11 @@ pub fn run(
                 // Ebenso, wenn eine Kachel mit Platzhalter läuft und ihr Flow inzwischen existiert (höchstens alle 5 s,
                 // falls er vorhanden, aber nicht lesbar ist).
                 let appeared = active.as_ref().is_some_and(|a| a.built.elapsed() >= RETRY_MISSING && a.missing.iter().any(|f| flow_exists(&config.domain, f)));
-                if appeared {
+                let stalled = active.is_some() && watch.stalled(&broadcaster, STALL_LIMIT);
+                if stalled {
+                    eprintln!("omp-multiviewer-custom: seit {} s kein neues Bild, Pipeline wird neu aufgebaut", STALL_LIMIT.as_secs());
+                }
+                if appeared || stalled {
                     active = None;
                 }
                 if active.is_none()

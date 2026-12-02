@@ -116,12 +116,22 @@ struct ActivePipeline {
     pipeline: gst::Pipeline,
     _inputs: Vec<MxlVideoInput>,
     flowed: Vec<Arc<AtomicBool>>,
+    /// Flows mit Platzhalter statt Bild; sobald einer auftaucht, wird neu aufgebaut.
+    missing: Vec<String>,
+    built: std::time::Instant,
 }
 
 impl Drop for ActivePipeline {
     fn drop(&mut self) {
         let _ = self.pipeline.set_state(gst::State::Null);
     }
+}
+
+const RETRY_MISSING: Duration = Duration::from_secs(5);
+const STALL_LIMIT: Duration = Duration::from_secs(15);
+
+fn flow_exists(domain: &str, flow_id: &str) -> bool {
+    std::path::Path::new(domain).join(format!("{flow_id}.mxl-flow")).join("flow_def.json").exists()
 }
 
 fn build(
@@ -149,6 +159,7 @@ fn build(
 
     let mut mxl_inputs = Vec::with_capacity(inputs.len());
     let mut flowed = Vec::with_capacity(inputs.len());
+    let mut missing = Vec::new();
     if inputs.is_empty() {
         let black = gst::ElementFactory::make("videotestsrc")
             .property("is-live", true)
@@ -175,8 +186,23 @@ fn build(
             // selbst braucht keine Anpassung (liest die tatsächliche
             // Flow-Auflösung aus dem MXL-Flow-Def, s. `omp-mediaio::mxl`).
             let read_flow_id = input.lowres_flow_id.as_deref().unwrap_or(&input.flow_id);
+            // Eine nicht lesbare Quelle kostet nur ihre Kachel (schwarzes Platzhalterbild), nicht das ganze Raster.
             let mxl_input = MxlVideoInput::new(&pipeline, context.clone(), read_flow_id)
-                .map_err(|e| format!("MxlVideoInput({}): {e}", input.sender_id))?;
+                .inspect_err(|e| eprintln!("omp-multiviewer: Quelle {} nicht lesbar: {e}", input.sender_id))
+                .ok();
+            let (head, label) = match &mxl_input {
+                Some(i) => (i.tail.clone(), input.label.clone()),
+                None => {
+                    missing.push(read_flow_id.to_string());
+                    let src = gst::ElementFactory::make("videotestsrc")
+                        .property("is-live", true)
+                        .build()
+                        .map_err(|e| format!("videotestsrc (placeholder {i}): {e}"))?;
+                    src.set_property_from_str("pattern", "black");
+                    pipeline.add(&src).map_err(|e| format!("add placeholder {i}: {e}"))?;
+                    (src, format!("{} — kein Signal", input.label))
+                }
+            };
 
             let videoconvert = gst::ElementFactory::make("videoconvert")
                 .build()
@@ -203,7 +229,7 @@ fn build(
             // Kommentar in omp-viewer/src/pipeline.rs (per Absturz
             // gefunden).
             let umd = gst::ElementFactory::make("textoverlay")
-                .property("text", input.label.as_str())
+                .property("text", label.as_str())
                 .property("shaded-background", true)
                 .property("font-desc", "Sans Bold 13")
                 .build()
@@ -217,7 +243,7 @@ fn build(
                 .and_then(|()| pipeline.add(&caps))
                 .and_then(|()| pipeline.add(&umd))
                 .map_err(|e| format!("add tile {i} elements: {e}"))?;
-            gst::Element::link_many([&mxl_input.tail, &videoconvert, &videoscale, &caps, &umd])
+            gst::Element::link_many([&head, &videoconvert, &videoscale, &caps, &umd])
                 .map_err(|e| format!("link tile {i} chain: {e}"))?;
 
             let pad = comp
@@ -235,8 +261,10 @@ fn build(
             pad.set_property("width", TILE_WIDTH as i32);
             pad.set_property("height", TILE_HEIGHT as i32);
 
-            flowed.push(mxl_input.flowed_handle());
-            mxl_inputs.push(mxl_input);
+            if let Some(mxl_input) = mxl_input {
+                flowed.push(mxl_input.flowed_handle());
+                mxl_inputs.push(mxl_input);
+            }
         }
     }
 
@@ -273,6 +301,8 @@ fn build(
         pipeline,
         _inputs: mxl_inputs,
         flowed,
+        missing,
+        built: std::time::Instant::now(),
     })
 }
 
@@ -326,6 +356,8 @@ pub fn run(
         flowed: flowed_slot.clone(),
     }));
 
+    let mut watch = omp_mediaio::preview::FrameWatch::default();
+
     loop {
         // omp_node_sdk::liveness::LivenessMonitor (docs/decisions.md
         // Nachtrag 130/131).
@@ -341,6 +373,7 @@ pub fn run(
                 // sichtbar flackern.
                 if inputs_changed(&current_inputs, &inputs) {
                     current_inputs = inputs;
+                    watch.restart();
                     active = None; // Reader-Threads/State-Null vor dem Neuaufbau stoppen.
                     match build(&context, &broadcaster, &current_inputs) {
                         Ok(p) => {
@@ -368,6 +401,14 @@ pub fn run(
             // begann. Deshalb hier zusätzlich bei jedem 500ms-Tick erneut
             // versuchen, solange keine aktive Pipeline steht.
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let appeared = active.as_ref().is_some_and(|a| a.built.elapsed() >= RETRY_MISSING && a.missing.iter().any(|f| flow_exists(&config.domain, f)));
+                let stalled = active.is_some() && watch.stalled(&broadcaster, STALL_LIMIT);
+                if stalled {
+                    eprintln!("omp-multiviewer: seit {} s kein neues Bild, Pipeline wird neu aufgebaut", STALL_LIMIT.as_secs());
+                }
+                if appeared || stalled {
+                    active = None;
+                }
                 if active.is_none()
                     && let Ok(p) = build(&context, &broadcaster, &current_inputs)
                 {
