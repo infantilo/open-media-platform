@@ -42,9 +42,9 @@ Nicht Teil: Regelung fremder Takte, verlustfreies Umschalten zwischen Clustern.
 | Speichernd | Recorder, TAMS, Wiedergabe | speichert `T0`; Wiedergabe vergibt neues `T0` und behält das alte als Herkunft |
 | Bewusste Zeitverschiebung | Verzögerung zur Zensur, Zeitversatz | neues `T0 = alt + Verschiebung`, ausdrücklich so benannt |
 
-Hinweis: §15.1 beschreibt den Ausgleich heute als „Ausgangs-Grain = Eingangs-Grain + D“ (`setOutputDelay`), also als
-Änderung des Index. Die Trennung oben (Latenzausgleich ändert das Etikett nicht) weicht davon ab und **muss vor jedem
-Bau entschieden werden** (Frage 1).
+**Entschieden (Nutzer, 2026-12-02): Das Etikett bleibt unverändert; der Latenzausgleich gibt nur später aus.** §15.1
+und `setOutputDelay` rechnen heute noch „Ausgangs-Grain = Eingangs-Grain + D“ und sind darauf umzustellen (Schritt S0);
+bis dahin gilt im Code das alte Verhalten.
 
 ### 3.3 Bild, Ton, Daten
 
@@ -77,10 +77,33 @@ Alarm, wenn die Reserve unter eine Schwelle fällt, **bevor** Grains fehlen.
 | Austritt zur Frist in synchrone Welt | Sendeseite 2110 setzt PTP-Zeit; **Fristhaltung gegen `T0 + D` fehlt**, Pacing auf Hardware nicht belegt |
 | Reserve-/Verspätungsmessung | Messgerät zeigt Transportlatenz je Flow; **keine facilityweite Sicht** |
 
+### 4.1 Messung S1 (2026-12-02, erster Teil: Bild)
+
+`tools/sync-labels/measure.py`: Testbild → zwei Scaler → Prüfling auf der Entwicklungsmaschine, 25 Bilder/s. Gemessen wird
+`Kopfindex − Index des letzten Schreibzeitpunkts` (Alter des Inhalts in Bildern; Median aus 6 Stichproben, je Lauf).
+Am Eingang des Prüflings: −4 bis −5.
+
+| Node | Ausgang | Läufe | Einordnung |
+|---|---|---|---|
+| Normalizer | −5 | 3 gleich | reicht die Ursprungszeit durch |
+| Scaler | −7 | 1 | reicht durch |
+| Switcher | −8 | 2 gleich | reicht durch |
+| Bildmischer (PGM) | −1 | 2 gleich | etikettiert neu (zusammenführend; die Eingangszeit dient nur dem Zeitcode) |
+| Multiviewer (custom) | −4 und −22 | 2 verschieden | **nicht bewertbar**: Ausgang ohne Leser geparkt |
+| Multiviewer (automatisch) | – | – | hat keinen MXL-Ausgang |
+
+**Befund zum heutigen `setOutputDelay`:** Mit 10 Bildern Verzögerung (Etiketten 400 ms in der Zukunft) bekam der
+nachfolgende Normalizer kein Bild mehr („Videoquelle liefert keine Bilder mehr“, 7 Neuverbindungen); mit 0 und 3 Bildern
+lief er. Das Weiterzählen des Etiketts kann Verbraucher also abhängen — ein weiterer Grund für S0.
+
+**Noch nicht gemessen:** Ton, Daten, Eintritte (SRT/RIST/WebRTC/2110), Player, Grafik, Keyer, Effekte, Playout-Puffer,
+A/V-Delay, Recorder, Rechner-Brücken; Multiviewer mit Leser am Ausgang.
+
 ## 5. Schritte (Vorschlag, je einzeln abnehmbar)
 
 | Nr. | Inhalt | Prüfung |
 |---|---|---|
+| S0 | `setOutputDelay`: Etikett behalten, Bereitstellung verzögern (samt §15.1 und Verbrauchern, die „jetzt“ lesen) | Etikett am Ausgang = Eingang, Ankunft um D später |
 | S1 | Bestandsaufnahme: je Node Ein-/Ausgangsetikett messen (Marker-Signal, Kette aus 2–3 Stufen) | Tabelle „erhält / vergibt neu / verliert“ |
 | S2 | Herkunft der Zeit (`source`/`mapped`/`arrival`) als Flow-Angabe und Anzeige | Test je Eintrittsart |
 | S3 | Reserve und „zu spät“ je Verbraucher messen und anzeigen | künstliche Verzögerung löst Warnung aus |
@@ -88,12 +111,23 @@ Alarm, wenn die Reserve unter eine Schwelle fällt, **bevor** Grains fehlen.
 | S5 | Zusammenführende Stufen wählen Eingänge nach Etikett | Messung A/B gegen heute; nur übernehmen, wenn nachweislich besser |
 | S6 | Fristhaltender Austritt (2110, SDI-Karte) | **braucht echte PTP-Umgebung und Hardware** |
 
-S1–S3 sind ohne neue Hardware machbar und sollten zuerst kommen: Ohne Messung ist jede Änderung an S4/S5 Vermutung.
+S0–S3 sind ohne neue Hardware machbar und sollten zuerst kommen: Ohne Messung ist jede Änderung an S4/S5 Vermutung.
 
-## 6. Offene Fragen
+## 6. Stand der gemeinsamen Normungsarbeit (nachgesehen 2026-12-02)
 
-1. Latenzausgleich: Etikett behalten (Vorschlag 3.2) oder wie heute um `D` weiterzählen? Berührt §15.1 und alle
-   nach Etikett ausrichtenden Verbraucher.
+- Die Joint Task Force von EBU und AMWA (JT-DMF) hat eine Arbeitsgruppe **End-to-End Synchronisation** mit dem Ziel eines
+  einheitlichen Zeit- und Synchronisationsmodells (<https://www.amwa.tv/jtdmf>). Die EBU-Gruppenseite führt sie als
+  teilweise erledigt (<https://tech.ebu.ch/groups/dynamic-media-facility>). **Ein veröffentlichtes Ergebnisdokument
+  haben wir nicht gefunden**; die Arbeitsunterlagen sind nicht öffentlich.
+- Öffentlich und anwendbar ist **AMWA MS-04 „ID & Timing Model“** (<https://specs.amwa.tv/ms-04/latest/>, Status „AMWA
+  Specification“), auf die auch das White Paper verweist: gemeinsamer Nullpunkt („Time Context“, z. B. PTP mit
+  SMPTE-Epoche), Zeitwerte mit ausreichender Genauigkeit, Übertragung mit oder neben den Medien. Gelesen wurden bisher
+  nur Überblick, Begriffe und die Zeit-Erläuterung, **nicht** die Praxisleitfäden (3.x).
+- Folge für uns: Kein Regelwerk abwarten, aber nichts bauen, was einem gemeinsamen Zeitnullpunkt widerspricht, und die
+  Begriffe an MS-04 ausrichten. Vor S4/S5 erneut nachsehen.
+
+## 7. Offene Fragen
+
 2. Welches `D` ist im Betrieb zulässig (Studio mit Intercom und Bildschirmen gegenüber Abwicklung)?
 3. Verhalten bei Verspätung je Ausgang: halten, Schwarz oder Ersatzsignal?
 4. Welche Angaben zur Signalisierung eines Link-Offsets aus SMPTE/VSF übernehmen wir? Das White Paper nennt die Arbeiten
