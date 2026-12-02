@@ -558,6 +558,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("POST /api/v1/nodes/{id}/layouts/{name}/apply", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/layouts/{name}/apply", nodeLogs)))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/layouts/{name}", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/layouts/{name}", nodeLogs)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/stream/{name}", g.requireAuth(handleNodeStreamProxy(nodes, nodeClient)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/stream/{name}/ws", g.requireAuth(handleNodeFramePush(nodes, nodeClient)))
 	// Einladungs-Tokens für `omp-webrtc-gateway`s `/whip`/`/whep`
 	// (Nutzerwunsch 2026-09-23, "security!") — wie /state/layouts oben
 	// generisch über handleNodeProxy geroutet (kein Node-Typ-Wissen im

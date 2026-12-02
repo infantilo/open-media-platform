@@ -495,6 +495,9 @@ type statusRecorder struct {
 	status int
 }
 
+// Unwrap erlaubt http.NewResponseController (Hijack für den Bild-Push, framepush.go).
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
 func (s *statusRecorder) WriteHeader(code int) {
 	s.status = code
 	s.ResponseWriter.WriteHeader(code)

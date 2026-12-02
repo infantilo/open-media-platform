@@ -204,3 +204,6 @@ func localizeEnglish(next http.Handler) http.Handler {
 		lw.finish()
 	})
 }
+
+// Unwrap erlaubt http.NewResponseController (Hijack für den Bild-Push, framepush.go).
+func (w *l10nWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

@@ -134,6 +134,8 @@ struct ActivePipeline {
     /// Nur die "live" Pipeline darf Bilder an den Broadcaster geben: eine im Hintergrund vorbereitete
     /// (Make-before-break) bleibt stumm, bis sie die alte ablöst.
     live: Arc<AtomicBool>,
+    /// Ohne Terminal-Sink taktet allein der Lese-Thread; die Vorschau-Caps legen dann keine Bildrate fest.
+    paced_by_reader: bool,
 }
 
 impl Drop for ActivePipeline {
@@ -190,14 +192,18 @@ impl Drop for ActivePipeline {
 /// (vorher fror bereits der zweite Wechsel unabhängig vom zeitlichen
 /// Abstand reproduzierbar ein).
 fn rebuild_mjpeg_branch(active: &mut ActivePipeline, fps: i32) {
-    active.mjpeg_caps.set_property(
-        "caps",
-        gst::Caps::builder("video/x-raw")
-            .field("width", PREVIEW_WIDTH as i32)
-            .field("height", PREVIEW_HEIGHT as i32)
-            .field("framerate", gst::Fraction::new(fps * MJPEG_RATE_FACTOR, 1))
-            .build(),
-    );
+    let rate = (!active.paced_by_reader).then_some(fps);
+    active.mjpeg_caps.set_property("caps", preview_caps(rate));
+}
+
+/// Caps des MJPEG-Zweigs; `fps` nur mit Terminal-Sink (voller Fluss, der Zweig dünnt selbst aus). Ohne Sink darf keine Bildrate
+/// stehen: der Eingang läuft `drop-only` (`emit_immediately`) und kann nicht auf eine höhere Rate verdoppeln.
+fn preview_caps(fps: Option<i32>) -> gst::Caps {
+    let caps = gst::Caps::builder("video/x-raw").field("width", PREVIEW_WIDTH as i32).field("height", PREVIEW_HEIGHT as i32);
+    match fps {
+        Some(fps) => caps.field("framerate", gst::Fraction::new(fps * MJPEG_RATE_FACTOR, 1)).build(),
+        None => caps.build(),
+    }
 }
 
 /// Ziel-Framerate des MJPEG-Zweigs = `previewFps` × Faktor: den Takt gibt der Lese-Thread vor (`MxlVideoInput::max_fps`), das
@@ -245,6 +251,7 @@ fn build(
     // volle Rate. Die Quellenbezeichnung zeigt die UI als HTML-Overlay
     // (Parameter `connectedLabel`), nicht im Bild.
     if sink_element.is_none() {
+        input.emit_immediately();
         spawn_fps_follower(input.max_fps.clone(), preview_fps_live.clone());
     }
 
@@ -286,6 +293,12 @@ fn build(
         preview_fps * MJPEG_RATE_FACTOR,
         PREVIEW_JPEG_QUALITY,
     )?;
+    // Reihenfolge aus `preview::build_mjpeg_branch`: [queue, videoscale, videorate, caps, jpegenc, appsink].
+    if sink_element.is_none()
+        && let Some(capsfilter) = mjpeg_elements.get(3)
+    {
+        capsfilter.set_property("caps", preview_caps(None));
+    }
     if let Some(sink_name) = sink_element {
         build_sink_branch(&pipeline, &tee, sink_name)?;
     }
@@ -317,6 +330,7 @@ fn build(
         _input: input,
         mjpeg_caps,
         live,
+        paced_by_reader: sink_element.is_none(),
     })
 }
 

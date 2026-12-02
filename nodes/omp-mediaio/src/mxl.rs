@@ -1939,6 +1939,13 @@ pub struct MxlVideoInput {
 }
 
 impl MxlVideoInput {
+    /// Für reine Anzeigezweige (Viewer-Vorschau): `videorate` gibt jedes Bild sofort weiter. Ohne `drop-only` hält es ein Bild
+    /// fest, bis das nächste kommt (eine Periode Zusatzlatenz, bei 5 Bildern/s 200 ms; gemessen 2026-12-02). Nicht für Zweige,
+    /// die ein lückenloses Taktraster brauchen (Mischer, Ausgänge).
+    pub fn emit_immediately(&self) {
+        self.tail.set_property("drop-only", true);
+    }
+
     /// Baut die interne Lesekette, verlinkt sie intern UND zieht sie
     /// sofort auf den Zustand der Eltern-Pipeline hoch (`activate()`
     /// unten, s. dortige Doku). Für einen chirurgischen Hot-Swap in eine

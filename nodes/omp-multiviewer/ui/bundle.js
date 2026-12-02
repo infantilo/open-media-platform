@@ -6,6 +6,53 @@ const T = (() => {
   return (k) => (D[lang] && D[lang][k]) ?? D.de[k] ?? k;
 })();
 
+// Bilder per Push (WebSocket, jedes sofort, sobald der Node es fertig hat); kommt keiner zustande, Einzelbild-Polling wie
+// zuvor. Nachricht binaer = JPEG, "noframe" = kein Bild; jedes verarbeitete Bild wird quittiert, damit sich nichts staut.
+// Gleiche Funktion in omp-viewer und omp-multiviewer (Node-Bundles haben keine gemeinsamen Importe).
+function showPictures(img, base, token) {
+  const query = token ? `?access_token=${encodeURIComponent(token)}` : "";
+  let ws, poll, retry, objectUrl, stopped = false, pollMs = 500;
+  const stopPolling = () => { clearInterval(poll); poll = undefined; };
+  const startPolling = () => {
+    stopPolling();
+    const next = () => { img.src = `${base}${query}${query ? "&" : "?"}_=${Date.now()}`; };
+    next();
+    poll = setInterval(() => { if (img.complete) next(); }, pollMs);
+  };
+  const connect = () => {
+    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${base}/ws${query}`);
+    ws.onmessage = (ev) => {
+      stopPolling();
+      const ack = () => { if (ws.readyState === WebSocket.OPEN) ws.send("1"); };
+      if (typeof ev.data === "string") {
+        img.removeAttribute("src");
+        img.dispatchEvent(new Event("error"));
+        return;
+      }
+      const previous = objectUrl;
+      objectUrl = URL.createObjectURL(ev.data);
+      img.src = objectUrl;
+      img.decode().catch(() => {}).finally(() => { if (previous) URL.revokeObjectURL(previous); ack(); });
+    };
+    ws.onclose = () => {
+      if (stopped) return;
+      if (!poll) startPolling();
+      retry = setTimeout(connect, 3000);
+    };
+  };
+  connect();
+  return {
+    setPollMs(ms) { pollMs = ms; if (poll) startPolling(); },
+    stop() {
+      stopped = true;
+      stopPolling();
+      clearTimeout(retry);
+      ws.close();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    },
+  };
+}
+
 class OmpMultiviewerPanel extends HTMLElement {
   connectedCallback() {
     const nodeId = this.getAttribute("node-id");
@@ -28,11 +75,6 @@ class OmpMultiviewerPanel extends HTMLElement {
     const getParam = async (name) => {
       const res = await fetch(`/api/v1/nodes/${nodeId}/params/${encodeURIComponent(name)}`);
       return res.ok ? (await res.json()).value : undefined;
-    };
-    const url = () => {
-      const base = `/api/v1/nodes/${nodeId}/stream/previewUrl`;
-      const withToken = token ? `${base}?access_token=${encodeURIComponent(token)}` : base;
-      return `${withToken}${withToken.includes("?") ? "&" : "?"}_=${Date.now()}`;
     };
     const wrap = document.createElement("div");
     wrap.className = "wrap";
@@ -73,16 +115,14 @@ class OmpMultiviewerPanel extends HTMLElement {
     this._umdInterval = setInterval(refreshUmds, 2000);
     img.addEventListener("load", () => { img.style.display = ""; status.style.display = "none"; });
     img.addEventListener("error", () => { img.style.display = "none"; status.textContent = T("notConnected"); status.style.display = ""; });
-    img.src = url();
-    // Einzelbild-Polling (Chromium rendert multipart/x-mixed-replace nicht); erst weiter, wenn das vorige Bild fertig ist.
-    this._previewInterval = setInterval(() => { if (img.complete) img.src = url(); }, 500);
+    this._pictures = showPictures(img, `/api/v1/nodes/${nodeId}/stream/previewUrl`, token);
     const refreshSubtitle = async () => { sub.textContent = (await getParam("subtitle")) || ""; };
     refreshSubtitle();
     this._subInterval = setInterval(refreshSubtitle, 500);
     shadow.append(style, wrap);
   }
   disconnectedCallback() {
-    clearInterval(this._previewInterval);
+    this._pictures?.stop();
     clearInterval(this._subInterval);
     clearInterval(this._umdInterval);
   }

@@ -16,7 +16,7 @@ import (
 // Dauerstroeme (alles ausser image/*) sind nie betroffen.
 const (
 	streamURLTTL   = 10 * time.Second
-	frameShareTTL  = 150 * time.Millisecond
+	frameShareTTL  = 30 * time.Millisecond // 150 ms deckelten auf ~6 neue Bilder/s (gemessen 2026-12-02, tools/browser-latency)
 	frameMaxBytes  = 4 << 20
 	cacheSweepSize = 256
 )

@@ -31021,3 +31021,34 @@ Jetzt endet der Kontext aller Anfragen nach 1 s, Frist 3 s, Stop-Skript wartet b
   Failover und auf einem Netzlaufwerk.
 - Am laufenden System ansehen: Workflow „OGraf folgt PIPs (Demo)“ zeigt nach Stop/Start die PIP-Wand ohne Zutun.
   (`make nodes` wurde am 28.11. mit Release v0.12.0 vollständig gebaut.)
+
+## 2026-12-02: Latenz der Browser-Vorschau gemessen und gesenkt
+
+**Messmittel.** `OMP_SOURCE_TIMESTAMP_STRIP=1` schreibt in `omp-source` die Erzeugungszeit als Streifen ins Bild (Format wie
+`omp-webrtc-gateway`); `tools/browser-latency/measure.ts` liest ihn in einem Headless-Chromium. Ein Rechner (8 Kerne, VM ohne GPU),
+Quelle -> Viewer, 10-12 s je Lauf; ohne Bildschirmausgabe, also nicht Glas-zu-Glas.
+
+**Latenz bei Ankunft, Mittelwert** (vorher: Polling wie bisher; nachher: Push):
+
+| previewFps | vorher | nachher | neue Bilder/s vorher -> nachher |
+|---|---|---|---|
+| 5 | 311 ms | 90 ms | 4,7 -> 5 |
+| 25 | 132 ms (nur 5,7 B/s) | 71 ms | 5,7 -> 22,5 |
+
+**Drei Ursachen.**
+1. `frameShareTTL` 150 ms im Orchestrator deckelte auf ~6 neue Bilder/s. Jetzt 30 ms. Lastfall `media.py` (100 x 4) im
+   Gegenlauf 150/30 ms ohne Unterschied (p95 885/937 ms, vom Lastgenerator begrenzt).
+2. Das `videorate` am Ende von `MxlVideoInput` hielt jedes Bild bis zum naechsten fest (eine Periode). Der Viewer ohne
+   Terminal-Sink nutzt `emit_immediately()` (`drop-only`); seine Vorschau-Caps duerfen dann keine Bildrate nennen (sonst friert
+   die Vorschau oberhalb der halben Flussrate ein).
+3. Der Go-Client hielt die Verbindung zum Node (`tiny_http`) offen; je Bild ~60 ms Stau (Nagle/verzoegertes ACK, aus dem
+   Messverlauf geschlossen: mit `req.Close` verschwindet er). Gilt fuer den Push; der Polling-Proxy ist unveraendert.
+
+**Push.** Node: `GET /preview?after=<seq>` wartet auf das naechste Bild (`X-Frame-Seq`). Orchestrator:
+`/api/v1/nodes/<id>/stream/<name>/ws` (`framepush.go`, `golang.org/x/net/websocket`) holt je Quelle einmal ab und verteilt;
+hoechstens 2 unquittierte Bilder je Betrachter; fremder `Origin` wird abgewiesen. Viewer- und Multiviewer-Panel nutzen ihn,
+mit Rueckfall auf Polling. Long-Polling schied aus: es haette die 6 HTTP/1.1-Verbindungen des Browsers belegt.
+
+**Offen.** Kacheln im Flow-Editor, MCR-Wand, Mischer-/Switcher-Kacheln, Scope pollen weiter. `videorate`-Haltezeit in
+Multiviewer, Mischer und in den MXL-Ausgaengen nicht untersucht. Unter etwa einer Periode plus Kodierung geht es mit
+Einzelbildern nicht; der naechste Schritt waere Teilbild-Uebertragung oder der WebRTC-Weg (WHEP, dort Latenz noch messen).

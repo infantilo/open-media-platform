@@ -92,6 +92,41 @@ pub enum Event {
     Error(String),
 }
 
+/// Zeitstempel-Streifen in die Luma-Ebene eines I420-Bildes: 49 Zellen über die volle Breite, oberste 1/40 der Höhe;
+/// 1 Marker (hell) + 44 Bit Epoch-Millisekunden + 4 Bit Prüfsumme (Summe der 11 Nibbles mod 16). Format wie
+/// `omp-webrtc-gateway` (`decode_timestamp_strip`).
+fn draw_timestamp_strip(frame: &mut [u8], width: usize, height: usize, ts_ms: u64) {
+    const CELLS: usize = 49;
+    let stride = width.next_multiple_of(4);
+    let rows = (height / 40).max(2);
+    if width < CELLS * 2 || frame.len() < stride * rows {
+        return;
+    }
+    let ts = ts_ms & ((1 << 44) - 1);
+    let chk = (0..11).map(|k| (ts >> (4 * k)) & 0xf).sum::<u64>() % 16;
+    for row in frame.chunks_mut(stride).take(rows) {
+        for (x, px) in row.iter_mut().take(width).enumerate() {
+            let cell = x * CELLS / width;
+            let on = match cell {
+                0 => true,
+                1..=44 => (ts >> (44 - cell)) & 1 == 1,
+                _ => (chk >> (48 - cell)) & 1 == 1,
+            };
+            *px = if on { 235 } else { 16 };
+        }
+    }
+    // Farbe im Streifen neutral, sonst färben die Testbalken die Zellen ein.
+    let luma_len = stride * height.next_multiple_of(2);
+    let chroma_stride = (width.next_multiple_of(2) / 2).next_multiple_of(4);
+    let chroma_len = chroma_stride * height.next_multiple_of(2) / 2;
+    for plane in 0..2 {
+        let start = luma_len + plane * chroma_len;
+        if let Some(c) = frame.get_mut(start..start + chroma_stride * rows.div_ceil(2)) {
+            c.fill(128);
+        }
+    }
+}
+
 struct PipelineError(String);
 
 impl std::fmt::Display for PipelineError {
@@ -149,7 +184,9 @@ impl Pipeline {
 
         let marker_mode = std::env::var("OMP_SOURCE_VIDEO_MARKER").is_ok_and(|v| v == "1");
         let mut caps_builder = gst::Caps::builder("video/x-raw");
-        if marker_mode {
+        // `OMP_SOURCE_TIMESTAMP_STRIP=1` (Latenzmessung, `tools/browser-latency`): Erzeugungszeit als Streifen oben im Bild.
+        let strip_mode = std::env::var("OMP_SOURCE_TIMESTAMP_STRIP").is_ok_and(|v| v == "1");
+        if marker_mode || strip_mode {
             caps_builder = caps_builder.field("format", "I420");
         }
         let caps = gst::ElementFactory::make("capsfilter")
@@ -192,6 +229,18 @@ impl Pipeline {
                             m.as_mut_slice().fill(235);
                         }
                     }
+                }
+                gst::PadProbeReturn::Ok
+            });
+        }
+        if strip_mode && let Some(pad) = caps.static_pad("src") {
+            let (width, height) = (config.width as usize, config.height as usize);
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                if let Some(gst::PadProbeData::Buffer(buf)) = &mut info.data
+                    && let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    && let Ok(mut map) = buf.make_mut().map_writable()
+                {
+                    draw_timestamp_strip(map.as_mut_slice(), width, height, now.as_millis() as u64);
                 }
                 gst::PadProbeReturn::Ok
             });

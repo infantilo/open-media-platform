@@ -21,7 +21,7 @@
 //! `nodes/omp-viewer/ui/bundle.js`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use gst::prelude::*;
@@ -31,10 +31,15 @@ use tiny_http::{Header, Response, Server};
 
 type Frame = Arc<Vec<u8>>;
 
+/// So lange wartet `GET /preview?after=<seq>` höchstens auf ein neues Bild, bevor das vorhandene (mit gleicher Nummer) zurückgeht.
+const NEXT_FRAME_WAIT: Duration = Duration::from_millis(500);
+
 /// Hält das zuletzt vom Pipeline-Thread encodierte JPEG-Frame vor; jeder
 /// `GET /preview` liefert genau dieses eine Bild (s. Moduldoku).
 pub struct Broadcaster {
-    last_frame: Mutex<Option<Frame>>,
+    /// Laufende Bildnummer (steigt auch bei `reset`) und letztes Bild.
+    last_frame: Mutex<(u64, Option<Frame>)>,
+    changed: Condvar,
     /// Zeitpunkt des letzten `GET /preview` — Erzeuger, die ihr Bild nur auf Nachfrage rechnen (z. B. der PGM-Monitor
     /// des Videomixers), prüfen damit, ob überhaupt jemand zuschaut.
     last_request: Mutex<Option<std::time::Instant>>,
@@ -49,7 +54,8 @@ impl Default for Broadcaster {
 impl Broadcaster {
     pub fn new() -> Self {
         Broadcaster {
-            last_frame: Mutex::new(None),
+            last_frame: Mutex::new((0, None)),
+            changed: Condvar::new(),
             last_request: Mutex::new(None),
         }
     }
@@ -61,17 +67,29 @@ impl Broadcaster {
 
     /// Vom Pipeline-Thread aufgerufen: hinterlegt das neueste JPEG-Frame.
     pub fn publish(&self, jpeg: &[u8]) {
-        *self.last_frame.lock().expect("lock poisoned") = Some(Arc::new(jpeg.to_vec()));
+        self.replace(Some(Arc::new(jpeg.to_vec())));
     }
 
     /// Beim Trennen (`ReceiverControl::apply` ohne aktiven Sender): kein
     /// veraltetes letztes Bild mehr für künftige Requests vorhalten.
     pub fn reset(&self) {
-        *self.last_frame.lock().expect("lock poisoned") = None;
+        self.replace(None);
     }
 
-    fn snapshot(&self) -> Option<Frame> {
-        self.last_frame.lock().expect("lock poisoned").clone()
+    fn replace(&self, frame: Option<Frame>) {
+        let mut g = self.last_frame.lock().expect("lock poisoned");
+        *g = (g.0 + 1, frame);
+        self.changed.notify_all();
+    }
+
+    /// Aktuelles Bild samt Nummer. Mit `after` wird bis [`NEXT_FRAME_WAIT`] gewartet, solange die Nummer noch `after` ist
+    /// (Push über den Orchestrator: jedes Bild wird abgeholt, sobald es fertig ist, statt im Takt zu pollen).
+    fn snapshot(&self, after: Option<u64>) -> (u64, Option<Frame>) {
+        let mut g = self.last_frame.lock().expect("lock poisoned");
+        if let Some(after) = after {
+            g = self.changed.wait_timeout_while(g, NEXT_FRAME_WAIT, |g| g.0 == after).expect("lock poisoned").0;
+        }
+        g.clone()
     }
 }
 
@@ -104,7 +122,9 @@ pub fn spawn(addr: &str, broadcaster: Arc<Broadcaster>, heartbeat: Arc<AtomicU64
                         crate::streamauth::deny(request);
                         continue;
                     }
-                    if request.url() != "/preview" {
+                    let (path, query) = request.url().split_once('?').unwrap_or((request.url(), ""));
+                    let after = query.strip_prefix("after=").and_then(|v| v.parse::<u64>().ok());
+                    if path != "/preview" {
                         let _ = request.respond(Response::from_string("not found").with_status_code(404));
                         continue;
                     }
@@ -120,9 +140,12 @@ pub fn spawn(addr: &str, broadcaster: Arc<Broadcaster>, heartbeat: Arc<AtomicU64
                             .expect("static header");
                         let no_store =
                             Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]).expect("static header");
-                        match broadcaster.snapshot() {
+                        let (seq, frame) = broadcaster.snapshot(after);
+                        let seq_header = Header::from_bytes(&b"X-Frame-Seq"[..], seq.to_string().as_bytes()).expect("ascii header");
+                        match frame {
                             Some(frame) => {
                                 let response = Response::from_data(frame.as_slice())
+                                    .with_header(seq_header)
                                     .with_header(jpeg_header)
                                     .with_header(no_store);
                                 let _ = request.respond(response);
@@ -303,4 +326,26 @@ pub fn build_mjpeg_branch(
     let _ = pipeline.state(gst::ClockTime::from_mseconds(500));
 
     Ok(vec![queue, videoscale, videorate, caps, jpegenc, appsink])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wait_for_next_frame() {
+        let b = Arc::new(Broadcaster::new());
+        b.publish(b"a");
+        let (seq, _) = b.snapshot(None);
+        // Veraltete Nummer: sofort.
+        assert_eq!(b.snapshot(Some(seq + 7)).0, seq);
+        let writer = b.clone();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            writer.publish(b"b");
+        });
+        let (next, frame) = b.snapshot(Some(seq));
+        t.join().expect("writer");
+        assert_eq!((next, frame.expect("frame").as_slice()), (seq + 1, &b"b"[..]));
+    }
 }
