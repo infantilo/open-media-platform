@@ -3,7 +3,7 @@
 // (kein Neuaufbau), der Takt läuft nur, solange die Wand sichtbar ist.
 import { apiFetch, showToast, t } from "../host.ts";
 import { h, modal } from "./mcr-dom.ts";
-import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
+import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses, hiddenState, isLive, pruneHidden, type Hidden, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
 
 const POLL_MS = 3000;
 const PICTURE_FPS = 10;
@@ -34,6 +34,7 @@ export class Wall {
   #tiles = new Map<string, Tile>();
   #events: WallEvent[] = [];
   #pinned = new Set<string>();
+  #hidden = new Map<string, Hidden>();
   #seenNotices = new Set<string>();
   #firstPoll = true;
   #timer = 0;
@@ -62,7 +63,7 @@ export class Wall {
 
   async #poll() {
     // Bilder nur anfordern, wenn sie zu sehen sind: jede Anforderung hält einen Multiviewer am Laufen.
-    const want = document.hidden || !this.el.getClientRects().length ? [] : pictureIds(this.#events, this.#pinned);
+    const want = document.hidden || !this.el.getClientRects().length ? [] : pictureIds(this.#events, this.#pinned, this.#hidden);
     try {
       const res = await apiFetch(`/api/v1/mcr/monitor${want.length ? `?watch=${want.join(",")}` : ""}`);
       if (!res.ok) return;
@@ -76,11 +77,12 @@ export class Wall {
       if (!this.#firstPoll) showToast(t("mcr.wall.noticeTitle", { event: event.name, line: alarm.lineName, kind: alarm.kind.replace(/^signal-/, "") }));
     }
     this.#firstPoll = false;
+    pruneHidden(this.#events, this.#hidden);
     this.#render();
   }
 
   #render() {
-    const pics = new Set(pictureIds(this.#events, this.#pinned));
+    const pics = new Set(pictureIds(this.#events, this.#pinned, this.#hidden));
     const alarms = this.#events.filter((e) => e.level === "bad" || e.level === "warn").length;
     this.#head.textContent = this.#events.length ? t("mcr.wall.summary", { n: this.#events.length, a: alarms }) : "";
     const seen = new Set<string>();
@@ -94,7 +96,8 @@ export class Wall {
       }
       const big = pics.has(e.id);
       // Reihenfolge nachführen, nur wenn sie abweicht (kein Flackern)
-      const box = big ? this.#stage : this.#grid;
+      // Von Hand ausgeblendete bleiben auf ihrem Platz: sonst rückt das Nachbarbild unter den Mauszeiger.
+      const box = big || this.#hidden.has(e.id) ? this.#stage : this.#grid;
       const prev = last.get(box);
       const at: Element | null = prev ? prev.nextElementSibling : box.firstElementChild;
       if (at !== tile.root) box.insertBefore(tile.root, at);
@@ -129,12 +132,8 @@ export class Wall {
   #build(e: WallEvent): Tile {
     const lamp = h("span", { class: "mcr-wall-lamp" });
     const sub = h("div", { class: "mcr-wall-sub" });
-    const pin = h("button", { type: "button", class: "mcr-btn mcr-btn-sm mcr-btn-quiet", title: t("mcr.wall.pin") }, "▣") as HTMLButtonElement;
-    pin.addEventListener("click", () => {
-      if (this.#pinned.has(e.id)) this.#pinned.delete(e.id);
-      else this.#pinned.add(e.id);
-      void this.#poll();
-    });
+    const pin = h("button", { type: "button", class: "mcr-btn mcr-btn-sm mcr-btn-quiet" }, "▣") as HTMLButtonElement;
+    pin.addEventListener("click", () => this.#togglePicture(e.id));
     const open = h("button", { type: "button", class: "mcr-btn mcr-btn-sm mcr-btn-quiet", title: t("mcr.wall.open") }, "↗");
     open.addEventListener("click", () => this.#openEvent(e.id));
     const img = h("img", { alt: "", class: "mcr-wall-img" }) as HTMLImageElement;
@@ -149,13 +148,33 @@ export class Wall {
     return { root, lamp, sub, pic, img, chips, pin, pipbar, diag, returns };
   }
 
+  /** Bild ein- oder ausblenden, auch ein automatisch erschienenes; sofort sichtbar, nicht erst beim nächsten Takt. */
+  #togglePicture(id: string) {
+    const e = this.#events.find((x) => x.id === id);
+    if (!e) return;
+    if (pictureIds(this.#events, this.#pinned, this.#hidden).includes(id)) {
+      this.#pinned.delete(id);
+      this.#hidden.set(id, hiddenState(e));
+    } else {
+      this.#hidden.delete(id);
+      this.#pinned.add(id);
+      if (!pictureIds(this.#events, this.#pinned, this.#hidden).includes(id)) {
+        this.#pinned.delete(id);
+        showToast(t("mcr.wall.picFull", { n: MAX_PICTURES }));
+      }
+    }
+    this.#render();
+    void this.#poll();
+  }
+
   #update(tile: Tile, e: WallEvent, big: boolean) {
     tile.root.style.setProperty("--lv", LEVEL_COLOR[e.level] ?? LEVEL_COLOR[""]);
     tile.root.dataset.level = e.level || "none";
     tile.root.classList.toggle("big", big);
     tile.sub.textContent = [t(`mcr.state.${e.state}`), e.alarmCount ? t("mcr.wall.alarms", { n: e.alarmCount }) : "", e.detection ? t(`mcr.mon.${e.detection}`) : "", e.intercom?.length ? t("mcr.wall.intercom", { names: e.intercom.join(", ") }) : ""].filter(Boolean).join(" · ");
-    tile.pin.style.display = e.state === "planned" ? "none" : "";
-    tile.pin.setAttribute("aria-pressed", String(this.#pinned.has(e.id)));
+    tile.pin.style.display = isLive(e) ? "" : "none";
+    tile.pin.setAttribute("aria-pressed", String(big));
+    tile.pin.title = t(big ? "mcr.wall.picHide" : "mcr.wall.picShow");
     tile.pic.style.display = big ? "" : "none";
     // Das Bildfeld hat genau das Seitenverhältnis der Leinwand (sonst säßen die Klickflächen daneben), s. Stylesheet.
     tile.root.style.setProperty("--ar", String(e.canvasW && e.canvasH ? e.canvasW / e.canvasH : 16 / 9));

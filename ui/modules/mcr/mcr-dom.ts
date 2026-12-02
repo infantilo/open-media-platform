@@ -336,6 +336,10 @@ const CSS = `
 .mcr-wall-stage.lead > .mcr-wall-tile:first-child { grid-column:1 / -1; }
 .mcr-wall-stage .mcr-wall-pic { width:min(100cqw, calc(100cqh * var(--ar))); }
 .mcr-wall-stage .mcr-wall-info { min-height:0; overflow:auto; }
+.mcr-wall-stage .mcr-wall-tile:not(.big) { container-type:inline-size; align-self:start; }
+.mcr-wall-stage .mcr-wall-tile:not(.big) .mcr-wall-main { display:flex; flex-direction:column; flex:none; }
+.mcr-wall-stage .mcr-wall-tile:not(.big) .mcr-wall-area { display:none; }
+.mcr-wall-body.has-stage .mcr-wall-grid:empty { display:none; }
 @container mcrtile (min-aspect-ratio: 8/5) { .mcr-wall-main { grid-template-rows:minmax(0,1fr) !important; grid-template-columns:minmax(0,1fr) 340px !important; } }
 .mcr-wall-grid .mcr-wall-area { display:none; }
 .mcr-wall-info { display:flex; flex-direction:column; gap:8px; min-width:0; }

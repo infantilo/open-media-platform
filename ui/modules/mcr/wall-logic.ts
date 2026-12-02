@@ -25,12 +25,30 @@ export function newNotices(events: WallEvent[], seen: Set<string>): { event: Wal
 /** Höchstens so viele Bilder gleichzeitig (jedes Bild hält einen Multiviewer am Laufen, ~2 Kerne). */
 export const MAX_PICTURES = 3;
 
-/** Events mit Fehler oder Warnung kommen automatisch groß ins Bild, dazu die angehefteten; höchstens `MAX_PICTURES`. */
-export function pictureIds(events: WallEvent[], pinned: Set<string>): string[] {
+export const isLive = (e: WallEvent) => e.state === "testing" || e.state === "live";
+const urgent = (e: WallEvent) => e.level === "bad" || e.level === "warn";
+
+/** Von Hand ausgeblendetes Bild: Stand beim Ausblenden, damit eine Verschlechterung es wieder holt. */
+export interface Hidden { level: string; alarms: string[] }
+export const hiddenState = (e: WallEvent): Hidden => ({ level: e.level, alarms: e.lines.flatMap((l) => (l.alarmItems ?? []).map((a) => a.id)) });
+
+/** Ausblendungen aufheben, sobald ein neuer Alarm dazukommt, die Stufe auf „Fehler“ steigt oder das Event wieder ruhig ist. */
+export function pruneHidden(events: WallEvent[], hidden: Map<string, Hidden>): void {
+  for (const e of events) {
+    const was = hidden.get(e.id);
+    if (!was) continue;
+    const now = hiddenState(e);
+    if (!isLive(e) || (urgent({ ...e, level: was.level }) && !urgent(e)) || (e.level === "bad" && was.level !== "bad") || now.alarms.some((a) => !was.alarms.includes(a))) hidden.delete(e.id);
+    else was.level = e.level;
+  }
+}
+
+/** Events mit Fehler oder Warnung kommen automatisch groß ins Bild, dazu die angehefteten; ausgeblendete nicht; höchstens `MAX_PICTURES`. */
+export function pictureIds(events: WallEvent[], pinned: Set<string>, hidden: Map<string, Hidden> = new Map()): string[] {
   const out: string[] = [];
-  const live = (e: WallEvent) => e.state === "testing" || e.state === "live";
-  for (const e of events) if (live(e) && (e.level === "bad" || e.level === "warn")) out.push(e.id);
-  for (const e of events) if (live(e) && pinned.has(e.id) && !out.includes(e.id)) out.push(e.id);
+  const can = (e: WallEvent) => isLive(e) && !hidden.has(e.id);
+  for (const e of events) if (can(e) && urgent(e)) out.push(e.id);
+  for (const e of events) if (can(e) && pinned.has(e.id) && !out.includes(e.id)) out.push(e.id);
   return out.slice(0, MAX_PICTURES);
 }
 

@@ -57,3 +57,20 @@ Deno.test("Bühne: so viele Spalten, dass die Bilder am größten werden", () =>
 Deno.test("Bühne: drei Bilder breit = eines groß, sonst gleich verteilt", () => {
   assertEquals([leadLayout(3, 1500, 900), leadLayout(2, 1500, 900), leadLayout(3, 900, 1200)], [true, false, false]);
 });
+
+Deno.test("ausgeblendetes Bild bleibt weg, bis ein neuer Alarm kommt oder es schlimmer wird", async () => {
+  const { hiddenState, pruneHidden } = await import("./wall-logic.ts");
+  const alarm = (id: string) => ({ id: "l", name: "A", level: "warn", umd: "", alarms: [], x: 0, y: 0, w: 0, h: 0, alarmItems: [{ id, lineId: "l", lineName: "A", kind: "k", severity: "s", text: "", since: "" }] });
+  const e = { ...ev("e", "warn"), lines: [alarm("1")] };
+  const hidden = new Map([["e", hiddenState(e)]]);
+  pruneHidden([e], hidden);
+  assertEquals(pictureIds([e], new Set(), hidden), []);
+  pruneHidden([{ ...e, lines: [alarm("2")] }], hidden);
+  assertEquals(hidden.size, 0);
+  hidden.set("e", hiddenState(e));
+  pruneHidden([{ ...e, level: "bad" }], hidden);
+  assertEquals(hidden.size, 0);
+  hidden.set("e", hiddenState(e));
+  pruneHidden([{ ...e, level: "ok", lines: [] }], hidden);
+  assertEquals(hidden.size, 0);
+});
