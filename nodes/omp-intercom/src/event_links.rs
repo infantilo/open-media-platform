@@ -115,7 +115,7 @@ impl Config {
                 if ch.ret_in > 0 && !out.parties.iter().any(|p| p.mxl_in == ch.ret_in) {
                     out.parties.push(Party {
                         id: ch.prog_party,
-                        name: unique(format!("{}: {} Ton", ev.name, ch.name), |n| out.parties.iter().any(|p| p.name.eq_ignore_ascii_case(n))),
+                        name: unique(format!("{} Ton", ch.name), |n| out.parties.iter().any(|p| p.name.eq_ignore_ascii_case(n))),
                         kind: "program".into(),
                         mxl_in: ch.ret_in,
                         routes: vec![Route { ch: ch.id, talk: true, ..Default::default() }],
@@ -126,7 +126,7 @@ impl Config {
                 if ch.mix_out > 0 && !out.parties.iter().any(|p| p.mxl_out == ch.mix_out) {
                     out.parties.push(Party {
                         id: ch.port_party,
-                        name: unique(format!("{}: {} Ausgang", ev.name, ch.name), |n| out.parties.iter().any(|p| p.name.eq_ignore_ascii_case(n))),
+                        name: unique(format!("{} Ausgang", ch.name), |n| out.parties.iter().any(|p| p.name.eq_ignore_ascii_case(n))),
                         kind: "port".into(),
                         mxl_out: ch.mix_out,
                         routes: vec![Route { ch: ch.id, listen: true, ..Default::default() }],

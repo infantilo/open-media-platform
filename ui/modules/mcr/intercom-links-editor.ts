@@ -95,7 +95,10 @@ export function intercomLinksEditor(initial: LinkSet | null | undefined, lines: 
       l.members.push({ type: "role", role: "lead", mode: "both" });
       draw();
     });
-    return h("div", { class: "mcr-fieldset" }, h("div", { class: "mcr-members-row" }, ...head), ...extra, ...l.members.map((m, i) => memberRow(l, m, i)), h("div", { class: "mcr-quick" }, add));
+    // Kopfzeile eigenes Raster: Art in voller Breite, Name/Auswahl füllt den Rest, ✕ schmal.
+    head[0].style.flex = "0 0 15em";
+    head[1].style.flex = "1";
+    return h("div", { class: "mcr-fieldset" }, h("div", { style: "display:flex;gap:8px;align-items:center" }, ...head), ...extra, ...l.members.map((m, i) => memberRow(l, m, i)), h("div", { class: "mcr-quick" }, add));
   };
 
   function draw() {
