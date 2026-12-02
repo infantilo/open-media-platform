@@ -73,3 +73,39 @@ func TestFramePush(t *testing.T) {
 		t.Fatalf("nach Quittung kein aktuelles Bild: %q (Stand %d) %v", m, before, err)
 	}
 }
+
+func TestFramePushRate(t *testing.T) {
+	pump := &framePump{changed: make(chan struct{})}
+	srv := httptest.NewServer(websocket.Handler(func(ws *websocket.Conn) { servePush(ws, pump, 100*time.Millisecond) }))
+	defer srv.Close()
+	ws, err := websocket.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), "", srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			case <-time.After(10 * time.Millisecond):
+				pump.set([]byte(strconv.Itoa(i)))
+			}
+		}
+	}()
+	end := time.Now().Add(500 * time.Millisecond)
+	n := 0
+	for time.Now().Before(end) {
+		var b []byte
+		if err := websocket.Message.Receive(ws, &b); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		_ = websocket.Message.Send(ws, "1")
+	}
+	if n < 4 || n > 7 {
+		t.Fatalf("%d Bilder in 500 ms bei 10/s", n)
+	}
+}

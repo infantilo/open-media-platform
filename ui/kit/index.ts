@@ -14,3 +14,4 @@ import "./omp-toast.ts";
 import "./omp-confirm.ts";
 import "./omp-prompt.ts";
 import "./omp-source-selector.ts";
+import "./pictures.ts";

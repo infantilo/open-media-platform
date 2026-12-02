@@ -5,20 +5,13 @@ import { apiFetch, showToast, t } from "../host.ts";
 import { h, modal } from "./mcr-dom.ts";
 import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses } from "./wall-logic.ts";
 
-const TOKEN_KEY = "omp-auth-token";
 const POLL_MS = 3000;
-const PICTURE_MS = 1000;
+const PICTURE_FPS = 10;
+
+// Aus ui/kit/pictures.ts, global registriert (Push per WebSocket, Rückfall auf Polling).
+const pictures = () => (globalThis as unknown as { ompPictures: { attach(img: HTMLImageElement, nodeId: string, o?: { fps?: number }): void; detach(img: HTMLImageElement): void } }).ompPictures;
 
 type Obj = Record<string, any>;
-
-function previewSrc(nodeId: string): string {
-  let token: string | null = null;
-  try {
-    token = localStorage.getItem(TOKEN_KEY);
-  } catch { /* ohne Speicher */ }
-  const base = `/api/v1/nodes/${nodeId}/stream/previewUrl`;
-  return `${base}?${token ? `access_token=${encodeURIComponent(token)}&` : ""}_=${Date.now()}`;
-}
 
 interface Tile {
   root: HTMLElement;
@@ -40,7 +33,6 @@ export class Wall {
   #seenNotices = new Set<string>();
   #firstPoll = true;
   #timer = 0;
-  #pic = 0;
   #canRoute: boolean;
   #openEvent: (id: string) => void;
 
@@ -54,12 +46,11 @@ export class Wall {
     this.stop();
     void this.#poll();
     this.#timer = setInterval(() => void this.#poll(), POLL_MS) as unknown as number;
-    this.#pic = setInterval(() => this.#refreshPictures(), PICTURE_MS) as unknown as number;
   }
 
   stop() {
     clearInterval(this.#timer);
-    clearInterval(this.#pic);
+    for (const tile of this.#tiles.values()) pictures().detach(tile.img);
   }
 
   async #poll() {
@@ -102,6 +93,7 @@ export class Wall {
     }
     for (const [id, tile] of this.#tiles) {
       if (!seen.has(id)) {
+        pictures().detach(tile.img);
         tile.root.remove();
         this.#tiles.delete(id);
       }
@@ -142,7 +134,11 @@ export class Wall {
     tile.pic.style.display = big ? "" : "none";
     tile.pic.style.aspectRatio = e.canvasW && e.canvasH ? `${e.canvasW} / ${e.canvasH}` : "16 / 9";
     tile.pic.dataset.node = big ? (e.previewNodeId ?? "") : "";
-    if (!big) tile.img.removeAttribute("src");
+    if (tile.pic.dataset.node) pictures().attach(tile.img, tile.pic.dataset.node, { fps: PICTURE_FPS });
+    else {
+      pictures().detach(tile.img);
+      tile.img.removeAttribute("src");
+    }
     // Klickflächen über dem Bild
     tile.pic.querySelectorAll(".mcr-wall-hot").forEach((n) => n.remove());
     if (big) {
@@ -216,17 +212,6 @@ export class Wall {
     const c = h("button", { type: "button", class: "mcr-wall-chip", "data-level": l.level || "none", title: l.umd || l.name }, h("i", {}), h("span", {}, l.name), l.alarms.length ? h("em", {}, l.alarms.join(", ")) : null);
     c.addEventListener("click", (ev) => this.#menu(e, l, c, ev));
     return c;
-  }
-
-  #refreshPictures() {
-    for (const tile of this.#tiles.values()) {
-      const id = tile.pic.dataset.node;
-      if (id && tile.root.classList.contains("big") && !document.hidden) {
-        const next = new Image();
-        next.onload = () => (tile.img.src = next.src);
-        next.src = previewSrc(id);
-      }
-    }
   }
 
   #menu(e: WallEvent, l: WallLine, anchor: HTMLElement, ev: Event) {
@@ -305,16 +290,10 @@ export class Wall {
   async #meterDialog(l: WallLine, nodeId: string) {
     if (!nodeId) return;
     const img = h("img", { alt: "", style: "width:100%;background:#000;border-radius:8px;display:block;min-height:240px" }) as HTMLImageElement;
-    const tick = () => {
-      const next = new Image();
-      next.onload = () => (img.src = next.src);
-      next.src = previewSrc(nodeId);
-    };
-    tick();
-    const timer = setInterval(tick, 500);
+    pictures().attach(img, nodeId, { fps: PICTURE_FPS });
     const body = h("div", { class: "mcr-form" }, h("div", { class: "mcr-hint" }, t("mcr.wall.meterHint")), img);
     await modal(t("mcr.wall.meterTitle", { name: l.name }), body, { save: t("mcr.wall.close"), wide: true, onSave: () => true });
-    clearInterval(timer);
+    pictures().detach(img);
   }
 }
 

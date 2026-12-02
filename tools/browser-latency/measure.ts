@@ -52,16 +52,17 @@ function probe(nodeId: string, token: string, pollMs: number, secs: number, mode
   document.body.append(img);
   img.onload = () => seen(decode(img, img.naturalWidth, img.naturalHeight));
   img.onerror = () => errors++;
-  // mode "push": dieselbe Funktion wie im Viewer-Bundle (aus der Datei geladen), sonst reines Polling.
-  const pictures = mode === "push"
-    ? (globalThis as any).showPictures(img, `/api/v1/nodes/${nodeId}/stream/previewUrl`, token)
-    : (img.src = url(), undefined);
+  // mode "push" bzw. "push:<Höchstrate>": ui/kit/pictures.ts aus der geladenen Shell, sonst reines Polling.
+  const [kind, limit] = mode.split(":");
+  const pictures = kind === "push" ? (globalThis as any).ompPictures : undefined;
+  if (pictures) pictures.attach(img, nodeId, limit ? { fps: Number(limit) } : {});
+  else img.src = url();
   const poll = pictures ? undefined : setInterval(() => { if (img.complete) img.src = url(); }, pollMs);
   const sample = setInterval(() => { if (shown) age.push(Date.now() - shown); }, 10);
   return new Promise((resolve) => setTimeout(() => {
     clearInterval(poll);
     clearInterval(sample);
-    pictures?.stop();
+    pictures?.detach(img);
     img.remove();
     const stat = (a: number[]) => {
       const s = [...a].sort((x, y) => x - y);
@@ -88,9 +89,6 @@ try {
     new Promise<any>((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   await send("Page.navigate", { url: `${BASE}/` /* Shell-Seite: ihre CSP gilt auch fuer die Messung */ });
   await new Promise((r) => setTimeout(r, 1000));
-  const bundle = await Deno.readTextFile(new URL("../../nodes/omp-viewer/ui/bundle.js", import.meta.url));
-  const helper = bundle.slice(bundle.indexOf("function showPictures"), bundle.indexOf("\n}\n", bundle.indexOf("function showPictures")) + 3);
-  await send("Runtime.evaluate", { expression: `globalThis.showPictures = ${helper}` });
   for (const fps of fpsList.split(",").map(Number)) {
     await (await fetch(`${BASE}/api/v1/nodes/${nodeId}/params/previewFps`, { method: "PATCH", headers: auth, body: JSON.stringify({ value: fps }) })).body?.cancel();
     await new Promise((r) => setTimeout(r, 1500));

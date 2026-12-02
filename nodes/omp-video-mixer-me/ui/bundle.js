@@ -666,18 +666,12 @@ class OmpVideoMixerMePanel extends HTMLElement {
     // beschrifteten Knopf.
     // Nicht an die Node-ID binden: die wechselt bei jedem Workflow-Start, die Wahl soll den Neustart überleben.
     const THUMBS_KEY = "omp-vmix-thumbs";
-    const STREAM_TOKEN_KEY = "omp-auth-token";
+    const THUMB_FPS = 10; // Kacheln sind klein: mehr bringt nur Last
     let thumbsEnabled = localStorage.getItem(THUMBS_KEY) === "1";
     // Freezes sind Standbilder des Mischers selbst (keine Quelle im Netz): ihr Vorschaubild kommt als data-URI aus freeze.list.
     const isFreezeId = (senderId) => typeof senderId === "string" && senderId.startsWith("freeze:");
     const freezeThumbs = new Map(); // Sender-ID -> data-URI, gefüllt aus freeze.list
     const freezeThumb = (senderId) => freezeThumbs.get(senderId) || "";
-    const previewSnapshotUrl = (sourceNodeId) => {
-      const token = localStorage.getItem(STREAM_TOKEN_KEY);
-      const base = `/api/v1/nodes/${sourceNodeId}/stream/previewUrl`;
-      const withToken = token ? `${base}?access_token=${encodeURIComponent(token)}` : base;
-      return `${withToken}${withToken.includes("?") ? "&" : "?"}_=${Date.now()}`;
-    };
 
     // Ebenenzahl VOR dem Aufbau der Bedienoberfläche ermitteln (s.
     // Moduldoku oben) — ein `async connectedCallback` ist zulässig
@@ -860,48 +854,14 @@ class OmpVideoMixerMePanel extends HTMLElement {
     `;
     style.textContent += SKIN_C2_CSS;
 
-    // Bugfund 2026-09-28 Teil 2 (Nutzermeldung: T("noPicture")-Text ist weg,
-    // aber es blitzt weiterhin zyklisch schwarz durch): live per
-    // Pixel-genauem `requestAnimationFrame`-Sampling bestätigt (nicht
-    // geraten) — direkt nach JEDER `img.src = neueURL`-Zuweisung lief das
-    // `<img>` tatsächlich kurz durch `complete=false`/`naturalWidth=0`
-    // (Netzwerk-Ladezeit), NICHT durchgehend das alte Bild weiter, wie
-    // der bisherige Kommentar unten annahm — die schwarze
-    // `.bus-thumb`-Hintergrundfarbe scheint in genau diesem Moment durch,
-    // unabhängig davon, dass derselbe `<img>`-Knoten wiederverwendet wird
-    // (Nachtrag-295-Fix betraf ein ANDERES, bereits behobenes Problem:
-    // Knoten-Neuerzeugung, nicht diesen Lade-Zwischenzustand). Ein
-    // simples "Bild vorab laden, dann dieselbe URL zuweisen" hilft NICHT
-    // — der Server setzt bewusst `Cache-Control: no-store` (kein
-    // veraltetes Bild einer anderen Instanz), eine zweite Zuweisung
-    // derselben URL löst deshalb einen zweiten echten Netzwerk-Roundtrip
-    // aus. Fix: als Blob laden + Object-URL zuweisen — die Object-URL
-    // zeigt auf bereits vollständig im Speicher liegende Daten, das
-    // Zuweisen an `img.src` braucht keinen Netzwerk-Wartezustand mehr
-    // (das Decodieren eines kleinen Vorschaubilds ist praktisch
-    // augenblicklich). `img._previewToken` verhindert, dass eine
-    // langsamere ältere Anfrage eine währenddessen bereits fertige
-    // neuere überschreibt (z. B. wenn Tally-Events refreshAll() öfter als
-    // alle 2s auslösen).
-    const loadPreviewImage = async (img, noSignal, url) => {
-      const token = (img._previewToken = (img._previewToken || 0) + 1);
-      try {
-        const res = await fetch(url, { cache: "no-store" });
-        if (!res.ok) throw new Error(`status ${res.status}`);
-        const blob = await res.blob();
-        if (img._previewToken !== token) return; // durch eine neuere Anfrage überholt
-        const objectUrl = URL.createObjectURL(blob);
-        const oldObjectUrl = img.dataset.blobUrl;
-        img.src = objectUrl;
-        img.dataset.blobUrl = objectUrl;
-        img.style.display = "";
-        noSignal.style.display = "none";
-        if (oldObjectUrl) URL.revokeObjectURL(oldObjectUrl);
-      } catch {
-        if (img._previewToken !== token) return;
-        img.style.display = "none";
-        noSignal.style.display = "";
+    // Vorschaubilder per Push (ui/kit/pictures.ts); jeder Auffrisch-Durchlauf meldet nur an bzw. auf eine andere Quelle um.
+    const showPreview = (img, noSignal, sourceNodeId) => {
+      if (!img._wired) {
+        img._wired = true;
+        img.addEventListener("load", () => { img.style.display = ""; noSignal.style.display = "none"; });
+        img.addEventListener("error", () => { img.style.display = "none"; noSignal.style.display = ""; });
       }
+      globalThis.ompPictures.attach(img, sourceNodeId, { fps: THUMB_FPS });
     };
 
     // Geteilte, ebenenunabhängige Hilfsfunktionen — je einmal definiert,
@@ -1002,7 +962,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
           // `style.display` hat Spezifität 1000 und schlägt jede externe
           // Regel zuverlässig.
           noSignal.style.display = "none";
-          void loadPreviewImage(img, noSignal, previewSnapshotUrl(sourceNodeId));
+          showPreview(img, noSignal, sourceNodeId);
           thumb.append(img, noSignal);
         } else if (isFreezeId(senderId) && freezeThumb(senderId)) {
           const img = document.createElement("img");
@@ -1037,7 +997,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
       if (wantsThumb) {
         const img = btn.querySelector("img");
         const noSignal = btn.querySelector(".no-signal");
-        if (img && noSignal && sourceNodeId) void loadPreviewImage(img, noSignal, previewSnapshotUrl(sourceNodeId));
+        if (img && noSignal && sourceNodeId) showPreview(img, noSignal, sourceNodeId);
         const thumbLabel = btn.querySelector(".bus-thumb-label");
         if (thumbLabel) thumbLabel.textContent = label;
       } else {
@@ -1415,48 +1375,6 @@ class OmpVideoMixerMePanel extends HTMLElement {
         setTimeout(() => this._refresh?.(), 150);
         setTimeout(() => this._refresh?.(), 800);
       });
-      const monUrl = () => {
-        const token = localStorage.getItem(STREAM_TOKEN_KEY);
-        const base = `/api/v1/nodes/${nodeId}/stream/${prefixed("pgmPreviewUrl")}`;
-        const withToken = token ? `${base}?access_token=${encodeURIComponent(token)}` : base;
-        return `${withToken}${withToken.includes("?") ? "&" : "?"}_=${Date.now()}`;
-      };
-      const MON_FRAME_MS = 40;
-      // Mehrere Abrufe gleichzeitig: die Antwortzeit im Browser über den Orchestrator (50–110 ms) läge sonst über der Bildperiode von
-      // 40 ms. Antworten, die ein neueres Bild überholt hat, werden verworfen (sonst ruckelt das Bild rückwärts).
-      const MON_MAX_IN_FLIGHT = 4;
-      let monInFlight = 0;
-      let monSeq = 0;
-      let monShown = 0;
-      let monFails = 0;
-      let monPauseUntil = 0;
-      const monTick = async () => {
-        if (monInFlight >= MON_MAX_IN_FLIGHT || !monitorOn || !latestPgmPreview) return;
-        // Node weg/nicht erreichbar: nach mehreren Fehlern nur noch alle 2 s versuchen statt 25×/s.
-        if (Date.now() < monPauseUntil) return;
-        monInFlight++;
-        const seq = ++monSeq;
-        try {
-          const res = await fetch(monUrl(), { cache: "no-store" });
-          if (res.ok) {
-            const blob = await res.blob();
-            if (seq > monShown) {
-              monShown = seq;
-              const url = URL.createObjectURL(blob);
-              const old = monImg.dataset.blobUrl;
-              monImg.src = url;
-              monImg.dataset.blobUrl = url;
-              if (old) URL.revokeObjectURL(old);
-            }
-            monFails = 0;
-          } else if (++monFails >= 5) {
-            monPauseUntil = Date.now() + 2000;
-          }
-        } catch {
-          if (++monFails >= 5) monPauseUntil = Date.now() + 2000;
-        }
-        monInFlight--;
-      };
       const renderMonitor = () => {
         monGroup.style.display = latestPgmPreview ? "" : "none";
         monBtn.active = monitorOn;
@@ -1464,18 +1382,11 @@ class OmpVideoMixerMePanel extends HTMLElement {
         monInner.style.aspectRatio = `${WIDTH} / ${HEIGHT}`;
         if (monitorOn && latestPgmPreview) {
           renderMonOverlay();
-          if (!this._monTimers) this._monTimers = new Set();
-          if (!monImg._timer) {
-            // Takt = Ausgangsrate des Mischers (25 Bilder/s, `FRAMERATE_NUMERATOR` im Node); `MON_MAX_IN_FLIGHT` begrenzt die gleichzeitigen Abrufe,
-            // so entsteht nie ein Stau.
-            monImg._timer = setInterval(monTick, MON_FRAME_MS);
-            this._monTimers.add(monImg._timer);
-            monTick();
-          }
-        } else if (monImg._timer) {
-          clearInterval(monImg._timer);
-          this._monTimers?.delete(monImg._timer);
-          monImg._timer = null;
+          // Jedes Bild per Push; der Mischer rechnet den Monitor nur, solange er abgeholt wird.
+          this._monImg = monImg;
+          globalThis.ompPictures.attach(monImg, nodeId, { param: prefixed("pgmPreviewUrl"), pollMs: 40 });
+        } else {
+          globalThis.ompPictures.detach(monImg);
         }
       };
       monBtn.addEventListener("click", () => {
@@ -2708,7 +2619,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._interval);
-    for (const t of this._monTimers || []) clearInterval(t);
+    if (this._monImg) globalThis.ompPictures.detach(this._monImg);
     if (this._es) this._es.close();
   }
 }

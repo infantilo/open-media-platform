@@ -5,6 +5,7 @@ package httpapi
 // (`?after=<seq>`, der Node antwortet, sobald es fertig ist) und verteilt es an alle Betrachter. Nachricht binär = ein JPEG, Text
 // "noframe" = zurzeit kein Bild. Der Browser quittiert jedes angezeigte Bild mit einer beliebigen Nachricht; ohne Quittung sind
 // höchstens pushWindow Bilder unterwegs, danach wird übersprungen — ein langsamer Betrachter sieht weniger, aber nie alte Bilder.
+// `?fps=<n>` begrenzt die Rate je Betrachter (kleine Kacheln brauchen nicht jedes Bild); gesendet wird dann stets das neueste.
 
 import (
 	"bufio"
@@ -229,15 +230,19 @@ func handleNodeFramePush(nodes NodeLister, client *http.Client) http.HandlerFunc
 			http.Error(w, "unknown node", http.StatusNotFound)
 			return
 		}
+		var gap time.Duration
+		if fps, err := strconv.Atoi(r.URL.Query().Get("fps")); err == nil && fps > 0 && fps <= 100 {
+			gap = time.Second / time.Duration(fps)
+		}
 		websocket.Server{Handshake: sameOrigin, Handler: func(ws *websocket.Conn) {
 			pump, leave := hub.join(id, name)
 			defer leave()
-			servePush(ws, pump)
+			servePush(ws, pump, gap)
 		}}.ServeHTTP(hijackable{w}, r)
 	}
 }
 
-func servePush(ws *websocket.Conn, pump *framePump) {
+func servePush(ws *websocket.Conn, pump *framePump, gap time.Duration) {
 	ws.MaxPayloadBytes = 64
 	// Der Server-Lesetimeout/Schreibtimeout gilt nach dem Hijack nicht mehr weiter.
 	_ = ws.SetDeadline(time.Time{})
@@ -254,9 +259,12 @@ func servePush(ws *websocket.Conn, pump *framePump) {
 		}
 	}()
 	credit, sent := pushWindow, uint64(0)
+	due := time.Now() // frühester Zeitpunkt des nächsten Bildes bei begrenzter Rate (nie die Nullzeit: time.Until liefe über)
 	for {
 		version, frame, changed := pump.get()
-		if version != sent && (frame == nil || credit > 0) {
+		// Etwas Nachsicht, sonst fällt bei Quellrate = Vielfaches der Höchstrate durch Jitter jedes zweite Mal ein Bild zu viel weg.
+		wait := time.Until(due) - gap/8
+		if version != sent && (frame == nil || (credit > 0 && wait <= 0)) {
 			_ = ws.SetWriteDeadline(time.Now().Add(pushWriteLimit))
 			var err error
 			if frame == nil {
@@ -264,6 +272,11 @@ func servePush(ws *websocket.Conn, pump *framePump) {
 			} else {
 				err = websocket.Message.Send(ws, frame)
 				credit--
+				if now := time.Now(); due.Add(gap).After(now) {
+					due = due.Add(gap)
+				} else {
+					due = now.Add(gap)
+				}
 			}
 			if err != nil {
 				return
@@ -271,7 +284,12 @@ func servePush(ws *websocket.Conn, pump *framePump) {
 			sent = version
 			continue
 		}
+		var later <-chan time.Time
+		if version != sent && credit > 0 && wait > 0 {
+			later = time.After(wait)
+		}
 		select {
+		case <-later:
 		case <-changed:
 		case <-acks:
 			credit = min(credit+1, pushWindow)

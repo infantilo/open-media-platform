@@ -37,53 +37,6 @@ const T = (() => {
   };
 })();
 
-// Bilder per Push (WebSocket, jedes sofort, sobald der Node es fertig hat); kommt keiner zustande, Einzelbild-Polling wie
-// zuvor. Nachricht binaer = JPEG, "noframe" = kein Bild; jedes verarbeitete Bild wird quittiert, damit sich nichts staut.
-// Gleiche Funktion in omp-viewer und omp-multiviewer (Node-Bundles haben keine gemeinsamen Importe).
-function showPictures(img, base, token) {
-  const query = token ? `?access_token=${encodeURIComponent(token)}` : "";
-  let ws, poll, retry, objectUrl, stopped = false, pollMs = 500;
-  const stopPolling = () => { clearInterval(poll); poll = undefined; };
-  const startPolling = () => {
-    stopPolling();
-    const next = () => { img.src = `${base}${query}${query ? "&" : "?"}_=${Date.now()}`; };
-    next();
-    poll = setInterval(() => { if (img.complete) next(); }, pollMs);
-  };
-  const connect = () => {
-    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${base}/ws${query}`);
-    ws.onmessage = (ev) => {
-      stopPolling();
-      const ack = () => { if (ws.readyState === WebSocket.OPEN) ws.send("1"); };
-      if (typeof ev.data === "string") {
-        img.removeAttribute("src");
-        img.dispatchEvent(new Event("error"));
-        return;
-      }
-      const previous = objectUrl;
-      objectUrl = URL.createObjectURL(ev.data);
-      img.src = objectUrl;
-      img.decode().catch(() => {}).finally(() => { if (previous) URL.revokeObjectURL(previous); ack(); });
-    };
-    ws.onclose = () => {
-      if (stopped) return;
-      if (!poll) startPolling();
-      retry = setTimeout(connect, 3000);
-    };
-  };
-  connect();
-  return {
-    setPollMs(ms) { pollMs = ms; if (poll) startPolling(); },
-    stop() {
-      stopped = true;
-      stopPolling();
-      clearTimeout(retry);
-      ws.close();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    },
-  };
-}
-
 // Node-UI-Bundle des Viewers (UMSETZUNG.md C6, ARCHITECTURE.md §4.5):
 // zeigt den MJPEG-Preview-Stream als <img>. Bis K4 (docs/END-GOAL-
 // FEATURES.md Kapitel 10 Entscheidungssitzung Punkt 5) zeigte die Quelle
@@ -337,7 +290,8 @@ class OmpViewerPanel extends HTMLElement {
       status.style.display = "";
     });
     // `multipart/x-mixed-replace` rendert Chromium nicht mehr (s. `omp-mediaio/src/preview.rs`), daher Einzelbilder.
-    this._pictures = showPictures(img, `/api/v1/nodes/${nodeId}/stream/previewUrl`, token);
+    this._img = img;
+    globalThis.ompPictures.attach(img, nodeId);
 
     // Aktuellen Server-Wert beim Laden übernehmen (Select + eigenes
     // Poll-Tempo) statt immer bei den festen 500ms zu bleiben — betrifft
@@ -346,12 +300,12 @@ class OmpViewerPanel extends HTMLElement {
     getParam("previewFps").then((fps) => {
       if (!fps) return;
       fpsSelect.value = String(fps);
-      this._pictures.setPollMs(Math.max(20, Math.round(1000 / fps)));
+      globalThis.ompPictures.setPollMs(img, Math.max(20, Math.round(1000 / fps)));
     });
     fpsSelect.addEventListener("change", () => {
       const fps = Number(fpsSelect.value);
       setParam("previewFps", fps);
-      this._pictures.setPollMs(Math.max(20, Math.round(1000 / fps)));
+      globalThis.ompPictures.setPollMs(img, Math.max(20, Math.round(1000 / fps)));
     });
 
     // id -> {row, meter}. Neu ankommende `inputId`s aus dem SSE-Strom,
@@ -446,7 +400,7 @@ class OmpViewerPanel extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener("keydown", this._onKey);
     clearInterval(this._inputsInterval);
-    this._pictures?.stop();
+    if (this._img) globalThis.ompPictures.detach(this._img);
     clearInterval(this._labelInterval);
     clearInterval(this._subInterval);
     if (this._levelsSource) this._levelsSource.close();

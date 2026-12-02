@@ -82,7 +82,7 @@ class OmpSwitcherPanel extends HTMLElement {
     const shadow = this.attachShadow({ mode: "open" });
 
     const THUMBS_KEY = `omp-switcher-thumbs-${nodeId}`;
-    const STREAM_TOKEN_KEY = "omp-auth-token";
+    const THUMB_FPS = 10; // Kacheln sind klein: mehr bringt nur Last
     let thumbsEnabled = localStorage.getItem(THUMBS_KEY) === "1";
     // Menü-Navigation (Workflows/Gruppen -> Untergruppen -> Quellen):
     // aktueller Pfad (Schlüsselliste) und "nur eigene Gruppe" pro Switcher.
@@ -338,47 +338,14 @@ class OmpSwitcherPanel extends HTMLElement {
       return scopeEntry ?? { key: "", label: T("sources"), folders: roots, senders: [], count: inputs.length };
     };
 
-    // Vorschaubild-Snapshot-URL — identisches Muster zu `ui/shell/node-
-    // preview.ts#previewSnapshotUrl` (eigenes, kleines Modul statt Import:
-    // Node-UI-Bundles sind eigenständig gebaut, kein Zugriff auf die
-    // Shell-eigenen TS-Module).
-    const previewSnapshotUrl = (sourceNodeId) => {
-      const token = localStorage.getItem(STREAM_TOKEN_KEY);
-      const base = `/api/v1/nodes/${sourceNodeId}/stream/previewUrl`;
-      const withToken = token ? `${base}?access_token=${encodeURIComponent(token)}` : base;
-      return `${withToken}${withToken.includes("?") ? "&" : "?"}_=${Date.now()}`;
-    };
-
-    // Bugfund 2026-09-28 Teil 2 (identisch zu omp-video-mixer-me, gleiche
-    // Ursache — dort ausführlich dokumentiert): live per Pixel-genauem
-    // Sampling bestätigt, dass ein direktes `img.src = neueURL` kurz
-    // durch `complete=false`/`naturalWidth=0` läuft (Netzwerk-Ladezeit),
-    // NICHT durchgehend das alte Bild zeigt — die schwarze `.thumb`-
-    // Hintergrundfarbe scheint in diesem Moment durch. Server setzt
-    // bewusst `Cache-Control: no-store`, ein "vorab laden, dieselbe URL
-    // zuweisen"-Trick löst deshalb einen zweiten echten Roundtrip aus.
-    // Fix: als Blob laden + Object-URL zuweisen (keine Netzwerk-Wartezeit
-    // mehr beim Zuweisen). `img._previewToken` verhindert, dass eine
-    // ältere, langsamere Anfrage eine bereits fertige neuere überschreibt.
-    const loadPreviewImage = async (img, noSignal, url) => {
-      const token = (img._previewToken = (img._previewToken || 0) + 1);
-      try {
-        const res = await fetch(url, { cache: "no-store" });
-        if (!res.ok) throw new Error(`status ${res.status}`);
-        const blob = await res.blob();
-        if (img._previewToken !== token) return;
-        const objectUrl = URL.createObjectURL(blob);
-        const oldObjectUrl = img.dataset.blobUrl;
-        img.src = objectUrl;
-        img.dataset.blobUrl = objectUrl;
-        img.style.display = "";
-        noSignal.style.display = "none";
-        if (oldObjectUrl) URL.revokeObjectURL(oldObjectUrl);
-      } catch {
-        if (img._previewToken !== token) return;
-        img.style.display = "none";
-        noSignal.style.display = "";
+    // Vorschaubilder per Push (ui/kit/pictures.ts); jeder Auffrisch-Durchlauf meldet nur an bzw. auf eine andere Quelle um.
+    const showPreview = (img, noSignal, sourceNodeId) => {
+      if (!img._wired) {
+        img._wired = true;
+        img.addEventListener("load", () => { img.style.display = ""; noSignal.style.display = "none"; });
+        img.addEventListener("error", () => { img.style.display = "none"; noSignal.style.display = ""; });
       }
+      globalThis.ompPictures.attach(img, sourceNodeId, { fps: THUMB_FPS });
     };
 
     // Formatabweichung (Nutzerwunsch 2026-09-30): Warnsymbol + Tooltip.
@@ -411,7 +378,7 @@ class OmpSwitcherPanel extends HTMLElement {
           // `style.display` hat Spezifität 1000 und schlägt jede externe
           // Regel zuverlässig.
           noSignal.style.display = "none";
-          void loadPreviewImage(img, noSignal, previewSnapshotUrl(sourceNodeId));
+          showPreview(img, noSignal, sourceNodeId);
           thumb.append(img, noSignal);
         } else {
           const noSignal = document.createElement("div");
@@ -441,7 +408,7 @@ class OmpSwitcherPanel extends HTMLElement {
       if (thumbsEnabled) {
         const img = btn.querySelector("img");
         const noSignal = btn.querySelector(".no-signal");
-        if (img && noSignal && sourceNodeId) void loadPreviewImage(img, noSignal, previewSnapshotUrl(sourceNodeId));
+        if (img && noSignal && sourceNodeId) showPreview(img, noSignal, sourceNodeId);
         const label = btn.querySelector(".thumb-label");
         if (label) label.textContent = shownLabel(input);
         setMismatchTitle(btn, input);

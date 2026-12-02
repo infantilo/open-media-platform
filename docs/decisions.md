@@ -31049,6 +31049,14 @@ Quelle -> Viewer, 10-12 s je Lauf; ohne Bildschirmausgabe, also nicht Glas-zu-Gl
 hoechstens 2 unquittierte Bilder je Betrachter; fremder `Origin` wird abgewiesen. Viewer- und Multiviewer-Panel nutzen ihn,
 mit Rueckfall auf Polling. Long-Polling schied aus: es haette die 6 HTTP/1.1-Verbindungen des Browsers belegt.
 
-**Offen.** Kacheln im Flow-Editor, MCR-Wand, Mischer-/Switcher-Kacheln, Scope pollen weiter. `videorate`-Haltezeit in
-Multiviewer, Mischer und in den MXL-Ausgaengen nicht untersucht. Unter etwa einer Periode plus Kodierung geht es mit
-Einzelbildern nicht; der naechste Schritt waere Teilbild-Uebertragung oder der WebRTC-Weg (WHEP, dort Latenz noch messen).
+**Nachtrag (zweiter Schritt).** Die Bildfunktion liegt einmal in `ui/kit/pictures.ts` (`ompPictures`): je Node, Parameter und
+Rate eine Verbindung fuer beliebig viele `<img>`, Abmelden beim Verschwinden aus dem DOM, Ruhe im verborgenen Tab. `?fps=<n>`
+begrenzt je Betrachter. Umgestellt: Viewer, Multiviewer, Mischer (Quellkacheln, vorher Abruf alle 2 s; PGM-Monitor),
+Switcher, MCR-Wand samt Messgeraet-Dialog. Live in der Shell geprueft: Viewer, Switcher, Mischer (nach Entfernen 0 offene
+Verbindungen); **Multiviewer-Panel und MCR-Wand nicht live geprueft.** Last: 400 Betrachter mit fps=10 an einer 5-B/s-Quelle,
+1986 Bilder/s, Orchestrator 69 % eines Kerns (Polling vorher ~560 Bilder/s bei 45-50 %).
+
+**Offen.** Flow-Editor-Kacheln pollen bewusst weiter (nur Orientierung, viele Kacheln); Scope noch nicht umgestellt.
+`videorate`-Haltezeit in Multiviewer, Mischer und in den MXL-Ausgaengen nicht untersucht. Unter etwa einer Periode plus
+Kodierung geht es mit Einzelbildern nicht; der naechste Schritt waere Teilbild-Uebertragung oder der WebRTC-Weg (WHEP,
+dort Latenz noch messen).
