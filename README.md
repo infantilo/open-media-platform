@@ -163,6 +163,22 @@ loudness with ITU-R BS.1770 true peak. Further down the same panel:
 per-flow transport latency, delay variation, cadence and dropped-grain
 counters, next to what the writer actually declares about the flow._
 
+### Main control room (MCR)
+
+Contribution lines are planned as events, tested, put on air and torn down
+again. The monitoring wall shows the running events with their multiviewer
+picture and, for every line with a problem, what is wrong, why and what to do.
+(Screenshots show the German interface with test sources.)
+
+![MCR monitoring: an event in test with its multiviewer picture, one line showing black with its finding; next to it a planned event](docs/screenshots/mcr-ueberwachung.png)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/mcr-events.png" width="420"><br><sub><b>Events:</b> state from planned to finished, one card per line with input format, house format and A/V offset measurement</sub></td>
+<td width="50%"><img src="docs/screenshots/mcr-event-dialog.png" width="420"><br><sub><b>Per event:</b> check times, reaction rules and intercom talk paths that exist only while the event runs</sub></td>
+</tr>
+</table>
+
 ### More screens
 
 <table>
@@ -431,6 +447,17 @@ Full walkthroughs and context for every screen above are in
   them against their own trust anchor. See `docs/HANDBUCH.md` §5b.
 - Database backup/restore from the browser, an orchestrator cluster
   (Raft) with guided join/leave, and an audit log of all write requests.
+
+**Main control room**
+
+- Contribution lines (SRT, RIST, ST 2110, HLS, MXL) planned as events with
+  templates, a schedule, roles per event and a planned → test → on air →
+  teardown flow.
+- A/V offset measured and compensated; conversion to the house format only
+  where a line needs it.
+- Monitoring wall with multiviewer pictures, signal alarms per line and a
+  finding for each one (what, why, what to do; texts currently German).
+- Intercom talk paths and return feeds that follow the event.
 
 **Business process engine & asset catalog**
 

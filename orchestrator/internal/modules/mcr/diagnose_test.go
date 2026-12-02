@@ -61,7 +61,8 @@ func TestDiagnoseFollowsTheSignalPath(t *testing.T) {
 	f.Norm["normalize.audioState"] = "waiting"
 	check("kein Signal", f, "no-signal", ConfidenceProbable)
 	for kinds, rule := range map[string]string{"signal-black": "content-black", "signal-black,signal-silence": "content-black-silent", "signal-freeze": "content-freeze",
-		"signal-silence": "content-silence", KindDataLoss: "data-loss", "signal-clipping": "content-quality"} {
+		"signal-silence": "content-silence", KindDataLoss: "data-loss", "signal-clipping": "content-quality",
+		"signal-signalLoss": "signal-loss", "signal-signalLoss,signal-black": "signal-loss"} {
 		f = good()
 		for _, k := range strings.Split(kinds, ",") {
 			f.Alarms = append(f.Alarms, alarm(k, time.Second))

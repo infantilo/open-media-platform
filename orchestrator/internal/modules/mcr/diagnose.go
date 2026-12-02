@@ -54,7 +54,7 @@ type LineFacts struct {
 // param: Textwert eines Node-Parameters ohne Rand.
 func param(m map[string]any, k string) string { return strings.TrimSpace(str(m, k)) }
 
-var checkText = map[string]string{"black": "Schwarzbild", "freeze": "Standbild", "silence": "Stille", "clipping": "Übersteuerung", "loudness": "Lautheit außerhalb des Ziels", "phase": "Phasenfehler", "gamut": "Farbbereich verletzt", "dataLoss": "Zusatzdaten fehlen"}
+var checkText = map[string]string{"black": "Schwarzbild", "freeze": "Standbild", "silence": "Stille", "clipping": "Übersteuerung", "loudness": "Lautheit außerhalb des Ziels", "phase": "Phasenfehler", "gamut": "Farbbereich verletzt", "dataLoss": "Zusatzdaten fehlen", "signalLoss": "Signalverlust", "monoDropout": "Mono-Ausfall", "formatMismatch": "Format weicht ab"}
 
 func checkName(kind string) string {
 	k := strings.TrimPrefix(kind, "signal-")
@@ -217,6 +217,12 @@ func diagnoseContent(f LineFacts, checks []string) *Diagnosis {
 	has := func(c string) bool { return slices.Contains(checks, c) }
 	d := &Diagnosis{Severity: "error", Confidence: ConfidenceProbable, Evidence: ok}
 	switch {
+	// Zuerst: ohne neue Daten sagen die inhaltlichen Prüfungen nichts über den Absender aus.
+	case has("signalLoss"):
+		d.Rule, d.Headline = "signal-loss", "Signalverlust"
+		d.Cause = "Eingang und Aufbereitung melden keinen Fehler, am Messplatz kommen aber keine neuen Bilder oder Töne mehr an: Der Datenstrom stockt, etwa weil die Quelle steht oder der Rechner überlastet ist."
+		d.Steps = []string{"Multiviewer bzw. Abhörstation prüfen: läuft die Leitung noch?", "Auslastung des Hosts ansehen (Reiter Hosts bzw. Instanzen); bei Überlast Last wegnehmen oder verlegen.", "Steht nur diese Leitung: Quelle bzw. Absender prüfen, dann Eingang und Normalizer neu starten."}
+		d.Also = names(checks, "signalLoss")
 	case has("black") && has("silence"):
 		d.Rule, d.Headline = "content-black-silent", "Schwarz und Stille"
 		d.Cause = "Die Strecke ist in Ordnung; sehr wahrscheinlich liefert der Absender kein Programm (Quelle nicht aufgeschaltet, Pause, Band zu Ende)."
