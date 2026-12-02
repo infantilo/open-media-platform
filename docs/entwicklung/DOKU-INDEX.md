@@ -109,6 +109,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7217 Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“)
 7223 Kapitel 112: Synchron mitlaufendes Playout zu einer Fremdliste
 7279 Kapitel 113: MCR – frei gepatchte Leitungen und dynamische Rückwege
+7310 Kapitel 114: Intercom an MCR-Events
 
 ## ARCHITECTURE.md
 

@@ -1,6 +1,6 @@
 # Entwurf: Intercom an MCR-Events koppeln (Kapitel 114)
 
-Stand 2026-12-01. **Nur Konzept, kein Code.**
+Stand 2026-12-02: **gebaut** (Kapitel 114, Stand und Grenzen in `UMSETZUNG.md`).
 
 ## 1. Ausgangslage
 
@@ -69,3 +69,10 @@ Gruppen und Sprechstellen.
 - Eigene Panel-Layouts: Erscheinen neue Kanäle dort von selbst, oder braucht es einen Event-Bereich?
 - Dürfen Event-Leitungen ohne Intercom-Verwaltungsrecht Kanäle zuordnen? (Vorschlag: ja, nur am eigenen Event.)
 - Sollen Rufe und Kurzwahlen (Gruppenruf an alle am Event) mitkommen? (Vorschlag: später.)
+
+## 8. Entschieden beim Bau (2026-12-02)
+
+- Eigene Panel-Layouts: Eine Sprechstelle mit Layout bekommt für die Dauer des Events eine zusätzliche Seite.
+- Event-Leitungen dürfen die Sprechwege am eigenen Event ändern (Recht „Event bearbeiten“); der Abgleich ruft das Intercom als System.
+- Personen und Gruppen ohne Sprechstelle: Warnung, es wird keine Sprechstelle angelegt.
+- Rufe und Kurzwahlen: nicht gebaut.

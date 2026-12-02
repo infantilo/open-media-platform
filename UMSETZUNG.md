@@ -7306,3 +7306,19 @@ Mitlaufs aus Kap. 74 auf (Konzept). Je Schritt eine Sitzung.
 - **113.7 teilweise (2026-12-01):** Rückbild folgt dem gewählten Anbieter auf die Rückleitung (Test mit Attrappe).
   **Nicht gebaut:** Sprech-Vorrang im Intercom (braucht eine Erweiterung des Intercom-Vertrags), gespeichertes
   Umschalt-Protokoll (Umschaltungen stehen nur im Orchestrator-Log; die Wand zeigt den aktuellen Stand).
+
+## Kapitel 114: Intercom an MCR-Events (Nutzerauftrag 2026-12-01/02, **114.1–114.5 gebaut**)
+
+Konzept `docs/entwuerfe/ENTWURF-MCR-INTERCOM.md`, Vertrag `docs/contracts/CONTRACT-INTERCOM.md` (`event.links.set/delete`).
+
+- **114.1** Intercom: Überlagerung `nodes/omp-intercom/src/event_links.rs`; Handkonfiguration unverändert. 63 Rust-Tests.
+- **114.2** MCR: `orchestrator/internal/modules/mcr/links.go`, Feld `intercomLinks` an Event/Vorlage (Migration 7), Abgleich im
+  Sekundentakt des Leaders (Auffrischung 10 s), Abbau wird bis zum Erfolg wiederholt. Go-Tests mit Attrappe.
+- **114.3** Oberfläche: `ui/modules/mcr/intercom-links-editor.ts`, Hinweis in der Wand, Sprechstellen am Workflow-Ausgang.
+- **114.4** Kanal je Leitung mit Ton und Rückleitung. **114.5** Sprechstellen folgen dem sendenden Workflow.
+
+**Live belegt (2026-12-02):** Setzen, Ändern und Abbau am echten Intercom; Leitungston auf „Programm 1“; Klicktest Vorlage;
+Wand mit Multiviewer-Bild. **Nicht live belegt:** Kanal-Mix auf eine Rückleitung (114.4), Wechsel nach Tally (114.5, nur
+Einzelteile getestet), Hören/Sprechen mit echtem Panel, die Sprechstellen-Auswahl im Schnittstellen-Dialog.
+**Grenzen:** Programmeingänge/Mix-Ausgänge je 2 in der Voreinstellung; nach Neustart des Orchestrators kann ein während des
+Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zustandswechsel scheiterte; keine Gruppenrufe.

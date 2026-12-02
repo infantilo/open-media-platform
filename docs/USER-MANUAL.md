@@ -3077,6 +3077,8 @@ Details and limits: `docs/contracts/CONTRACT-TAMS.md`.
 
 **Return feeds:** the return feed to the event venue (mix without the own line, "N-1") is defined per line; if the required source is missing, the event warns instead of staying silently quiet.
 
+**Intercom on the event (talk paths):** the **Edit** dialog of an event or template has an **Intercom** section. Each **talk path** is a channel of the event, an existing channel or a channel for a line (optionally with the line's audio in it and the channel mix on its return line). You say who **talks, listens or both**: an event role, a person, a group, a fixed station or the **sending workflow** (its stations are set in the **Interface** dialog on the output, under "Return for lines"). Talk paths apply during test and on air, optionally some minutes before the planned start, and disappear at the end. They come **on top of** the setup under Administration → Intercom: nothing there is overwritten or taken away. Persons and groups need an existing station, otherwise the event warns. Without a reachable intercom the event keeps running and carries a warning. Line audio and return need free programme inputs and mix outputs on the intercom node (2 each by default).
+
 **Limits:** one audio flow per line; no motion-compensated standards conversion; quality of HDR mapping is a minimum scope only; the content-based A/V measurement (speaker in picture) is not yet available.
 
 ## 11. Further documents

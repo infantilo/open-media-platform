@@ -3102,6 +3102,8 @@ Einzelheiten und Grenzen: `docs/contracts/CONTRACT-TAMS.md`.
 
 **Rückwege:** Der Rückweg zum Veranstaltungsort (Mix ohne die eigene Leitung, „N-1“) wird je Leitung festgelegt; fehlt die nötige Quelle, warnt das Event, statt still zu schweigen.
 
+**Intercom am Event (Sprechwege):** Im Dialog **Bearbeiten** eines Events oder einer Vorlage gibt es den Abschnitt **Intercom**. Je **Sprechweg** wählst du einen eigenen Kanal des Events, einen vorhandenen Kanal oder einen Kanal zu einer Leitung (auf Wunsch mit dem Ton der Leitung darin und dem Kanal-Mix auf ihrer Rückleitung) und trägst ein, wer **spricht, hört oder beides**: eine Event-Rolle, eine Person, eine Gruppe, eine feste Sprechstelle oder den **sendenden Workflow** (dessen Sprechstellen stehen im Dialog **Schnittstelle** am Ausgang, bei „Rückweg für Leitungen“). Die Sprechwege gelten in Test und Sendung, auf Wunsch schon einige Minuten vor dem geplanten Beginn, und verschwinden mit dem Ende. Sie kommen **zusätzlich** zur Einrichtung unter Administration → Intercom: dort wird nichts überschrieben oder entzogen. Personen und Gruppen brauchen eine vorhandene Sprechstelle, sonst warnt das Event. Ohne erreichbares Intercom läuft das Event weiter und trägt eine Warnung. Für Leitungston und Rückleitung braucht der Intercom-Node freie Programmeingänge und Mix-Ausgänge (Voreinstellung je 2).
+
 **Grenzen:** je Leitung ein Tonfluss; keine bewegungskompensierte Normwandlung; Qualität von HDR-Abbildung nur Mindestumfang; die inhaltsbasierte A/V-Messung (Sprecher im Bild) ist noch nicht verfügbar.
 
 ## 11. Weiterführende Dokumente
