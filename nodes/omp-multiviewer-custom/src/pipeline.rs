@@ -239,6 +239,9 @@ impl PipelineHandle {
 
 struct ActivePipeline {
     pipeline: gst::Pipeline,
+    /// Flows mit Platzhalter statt Bild; sobald einer auftaucht, wird neu aufgebaut.
+    missing: Vec<String>,
+    built: std::time::Instant,
     _inputs: Vec<MxlVideoInput>,
     flowed: Vec<Arc<AtomicBool>>,
     tally_borders: HashMap<String, gst::Element>,
@@ -388,9 +391,15 @@ fn build_tile(
     let mut mxl_input = None;
     let mut flowed_handle = None;
 
-    if let Some(flow_id) = &pip.flow_id {
-        let input = MxlVideoInput::new(pipeline, context.clone(), flow_id)
-            .map_err(|e| format!("MxlVideoInput({}, pip {}): {e}", flow_id, pip.id))?;
+    // Eine nicht lesbare Quelle (Flow noch nicht da, Sender offline) darf nur ihre eigene Kachel kosten: sie bekommt den
+    // Platzhalter, die übrigen laufen. `new` scheitert vor dem ersten `pipeline.add`, es bleiben keine Reste zurück.
+    let opened = pip.flow_id.as_ref().and_then(|flow_id| {
+        MxlVideoInput::new(pipeline, context.clone(), flow_id)
+            .inspect_err(|e| eprintln!("omp-multiviewer-custom: pip {}: Quelle {flow_id} nicht lesbar: {e}", pip.id))
+            .ok()
+    });
+
+    if let Some(input) = opened {
         input.max_fps.store(TILE_MAX_FPS, std::sync::atomic::Ordering::Relaxed);
         let videoconvert = gst::ElementFactory::make("videoconvert")
             .build()
@@ -579,6 +588,7 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
     let mut mxl_inputs = Vec::new();
     let mut flowed = Vec::new();
     let mut tally_borders = HashMap::new();
+    let mut missing = Vec::new();
 
     if layout.pips.is_empty() {
         // Gleiche Begründung wie `omp-multiviewer::build`s
@@ -608,8 +618,9 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
             let border = build_tally_border(&pipeline, &comp, pip, border_index)?;
             tally_borders.insert(pip.id.clone(), border);
             let (input, flowed_handle) = build_tile(&pipeline, context, &comp, pip, video_index, label_index)?;
-            if let Some(input) = input {
-                mxl_inputs.push(input);
+            match input {
+                Some(input) => mxl_inputs.push(input),
+                None => missing.extend(pip.flow_id.clone()),
             }
             if let Some(handle) = flowed_handle {
                 flowed.push(handle);
@@ -691,7 +702,13 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
         .set_state(gst::State::Playing)
         .map_err(|e| format!("set state playing: {e}"))?;
 
-    Ok(ActivePipeline { pipeline, _inputs: mxl_inputs, flowed, tally_borders, _pgm_output: pgm_output, _burn: burn_poller })
+    Ok(ActivePipeline { pipeline, missing, built: std::time::Instant::now(), _inputs: mxl_inputs, flowed, tally_borders, _pgm_output: pgm_output, _burn: burn_poller })
+}
+
+const RETRY_MISSING: Duration = Duration::from_secs(5);
+
+fn flow_exists(domain: &str, flow_id: &str) -> bool {
+    std::path::Path::new(domain).join(format!("{flow_id}.mxl-flow")).join("flow_def.json").exists()
 }
 
 /// Läuft auf einem eigenen Thread (analog `omp-multiviewer::pipeline::run`):
@@ -813,6 +830,12 @@ pub fn run(
             // Versuch auslöst. Deshalb hier zusätzlich bei jedem 500ms-Tick
             // erneut versuchen, solange keine aktive Pipeline steht.
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // Ebenso, wenn eine Kachel mit Platzhalter läuft und ihr Flow inzwischen existiert (höchstens alle 5 s,
+                // falls er vorhanden, aber nicht lesbar ist).
+                let appeared = active.as_ref().is_some_and(|a| a.built.elapsed() >= RETRY_MISSING && a.missing.iter().any(|f| flow_exists(&config.domain, f)));
+                if appeared {
+                    active = None;
+                }
                 if active.is_none()
                     && let Ok(p) = build(&config, &context, &broadcaster, &current_layout, burn.then_some(&subtitle))
                 {
