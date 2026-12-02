@@ -7,6 +7,7 @@ export interface FlowRow {
   active: boolean;
   stale: boolean;
   timeOrigin?: "origin" | "pts" | "clock";
+  readers?: { pid: number; reserveMs: number; late: number; dropped: number; cmd?: string }[];
   sizeBytes: number;
   writers: { pid: number; cmd?: string; container?: string }[];
   instance?: string;
@@ -53,4 +54,15 @@ export function matchesFlow(r: FlowRow, query: string): boolean {
     ...r.writers.flatMap((w) => [String(w.pid), w.cmd, w.container]),
   ].join(" ").toLowerCase();
   return words.every((w) => hay.includes(w));
+}
+
+export type ReaderRow = NonNullable<FlowRow["readers"]>[number];
+
+/** Kleinste Reserve und Summe der Verspätungen aller Leser eines Flows; `null` ohne Meldung. */
+export function readerSummary(readers: ReaderRow[] | undefined): { reserveMs: number; late: number; dropped: number; bad: boolean } | null {
+  if (!readers?.length) return null;
+  const reserveMs = Math.min(...readers.map((r) => r.reserveMs));
+  const late = readers.reduce((n, r) => n + r.late, 0);
+  const dropped = readers.reduce((n, r) => n + r.dropped, 0);
+  return { reserveMs, late, dropped, bad: reserveMs < 0 };
 }

@@ -1,7 +1,7 @@
 // Admin → MXL-Flows: die Flows der lokalen MXL-Domain mit Schreiber (Instanz, Programm, PID, Container) und
 // Rest-Erkennung (Flow-Verzeichnis ohne Schreiber). Nur lesend; Datenquelle GET /api/v1/admin/mxl/flows.
 import { t } from "./i18n.ts";
-import { type DomainRow, domainOptionLabel, type FlowRow, humanSize, matchesFlow, formatName } from "./mxl-flows-logic.ts";
+import { type DomainRow, domainOptionLabel, type FlowRow, humanSize, readerSummary, matchesFlow, formatName } from "./mxl-flows-logic.ts";
 import { apiFetch } from "./connection.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
@@ -189,7 +189,7 @@ export class MxlFlowsPanel {
     }
     const table = el("table", "border-collapse:collapse;width:100%;");
     const head = el("tr");
-    for (const k of ["mxlflows.col.flow", "mxlflows.col.format", "mxlflows.col.status", "mxlflows.col.time", "mxlflows.col.writer", "mxlflows.col.size"] as const) {
+    for (const k of ["mxlflows.col.flow", "mxlflows.col.format", "mxlflows.col.status", "mxlflows.col.time", "mxlflows.col.readers", "mxlflows.col.writer", "mxlflows.col.size"] as const) {
       head.append(el("th", "text-align:left;padding:4px 8px;border-bottom:1px solid var(--omp-border);", t(k)));
     }
     table.append(head);
@@ -203,6 +203,13 @@ export class MxlFlowsPanel {
       const status = r.stale
         ? cell(t("mxlflows.status.stale"), t("mxlflows.status.stale.hint"), "color:#e0a020;")
         : cell(t("mxlflows.status.active"));
+      // Reserve der Leser: negativ = sie bekommen Inhalte zu spät. Einzelwerte im Hinweistext.
+      const sum = readerSummary(r.readers);
+      const readers = !sum ? cell("–") : cell(
+        `${sum.reserveMs} ms${sum.late ? ` · ${t("mxlflows.readers.late", { n: String(sum.late) })}` : ""}${sum.dropped ? ` · ${t("mxlflows.readers.dropped", { n: String(sum.dropped) })}` : ""}`,
+        (r.readers ?? []).map((x) => `${x.cmd || "?"} (PID ${x.pid}): ${x.reserveMs} ms`).join("\n"),
+        sum.bad ? "color:#e0a020;" : "",
+      );
       const writer = r.writers.length === 0
         ? "–"
         : r.writers
@@ -218,6 +225,7 @@ export class MxlFlowsPanel {
         status,
         // Veraltete Flows behalten ggf. einen alten Eintrag: dort nichts behaupten.
         r.timeOrigin && !r.stale ? cell(t(`mxlflows.time.${r.timeOrigin}`), t(`mxlflows.time.${r.timeOrigin}.hint`)) : cell("–"),
+        readers,
         cell(writer.split("\n")[0] ?? "–", writer),
         cell(humanSize(r.sizeBytes)),
       );

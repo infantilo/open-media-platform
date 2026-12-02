@@ -2403,6 +2403,7 @@ fn index_pts(
     latency: &mut Option<crate::timebase::LatencyTracker>,
     last_pts: &mut Option<u64>,
     shared: Option<&LatencyMember>,
+    note: &mut crate::readernote::ReaderNote,
 ) -> IndexPts {
     use crate::timebase::{tai_to_running, LatencyChange, LatencyTracker};
     let (Some(clock), Some(base)) = (element.clock(), element.base_time()) else {
@@ -2459,6 +2460,7 @@ fn index_pts(
         return IndexPts::Skip;
     }
     *last_pts = Some(pts);
+    note.observe(effective_latency as i64 - lag);
     IndexPts::Push(pts)
 }
 
@@ -2491,6 +2493,7 @@ fn read_loop(
     gate_stat.stats.member.store(member.is_some(), Ordering::Relaxed);
     let timebase = index_timebase_enabled();
     let period_ns = (1_000_000_000u64 * grain_rate.denominator.max(1) as u64) / grain_rate.numerator.max(1) as u64;
+    let mut note = crate::readernote::ReaderNote::new(&context.domain, flow_id);
     let mut latency: Option<crate::timebase::LatencyTracker> = None;
     let latency_member = context.shared_latency.as_ref().map(|d| d.register());
     let mut last_pts: Option<u64> = None;
@@ -2551,7 +2554,7 @@ fn read_loop(
                     continue;
                 }
                 let pts = if timebase {
-                    match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref()) {
+                    match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note) {
                         IndexPts::Push(pts) => Some(pts),
                         IndexPts::Skip => {
                             st[2] += 1;
@@ -2627,6 +2630,7 @@ fn read_loop(
                 index += 1;
             }
             Err(mxl::Error::OutOfRangeTooLate) => {
+                note.dropped();
                 st[4] += 1;
                 // Live gefundener Busy-Loop (Nutzerreport "Viewer freezt
                 // nach DSK aktivieren", tatsächlich unabhängig von DSK
@@ -3117,6 +3121,7 @@ fn read_audio_loop(
     gate_stat.stats.member.store(member.is_some(), Ordering::Relaxed);
     let timebase = index_timebase_enabled();
     let batch_ns = (batch_size * 1_000_000_000 * sample_rate.denominator.max(1) as u64) / sample_rate.numerator.max(1) as u64;
+    let mut note = crate::readernote::ReaderNote::new(&context.domain, flow_id);
     let mut latency: Option<crate::timebase::LatencyTracker> = None;
     let latency_member = context.shared_latency.as_ref().map(|d| d.register());
     let mut last_pts: Option<u64> = None;
@@ -3142,7 +3147,7 @@ fn read_audio_loop(
         match read_result {
             Ok(data) => {
                 let pts = if timebase {
-                    match index_pts(context, app_src, sample_rate, index, batch_ns, &mut latency, &mut last_pts, latency_member.as_ref()) {
+                    match index_pts(context, app_src, sample_rate, index, batch_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note) {
                         IndexPts::Push(pts) => Some(pts),
                         IndexPts::Skip => {
                             index += batch_size;
@@ -3188,6 +3193,7 @@ fn read_audio_loop(
                 index += batch_size;
             }
             Err(mxl::Error::OutOfRangeTooLate) => {
+                note.dropped();
                 // Wie bei MxlVideoInputs read_loop: zu weit zurück, auf
                 // den aktuellen Head springen statt endlos veraltete
                 // Indizes anzufragen. Backoff wie bei OutOfRangeTooEarly

@@ -144,6 +144,13 @@ Orchestrator bevorzugt Rollen mit `delaysAudio` (A/V-Delay, Playout-Puffer) und 
 **Offen:** getrennt laufende Tonwege (z. B. über den Audiomischer) werden nicht geplant; Daten werden nicht verzögert;
 Scaler und Bildmischer verzögern weiterhin nur das Bild.
 
+### 4.5 S3 gebaut (2026-12-02)
+
+Die Leser von `omp-mediaio` (Bild, Ton) melden alle 2 s die kleinste Reserve (Leser-Latenz − Alter beim Lesen), die Zahl
+der verspäteten und der verpassten Grains (`<Domain>/.omp-read/`); „MXL-Flows“ zeigt sie je Flow. **Grenzen:** kein Alarm
+(nur Anzeige), kein Verlauf; direkte Kopierer und Nodes mit eigenem Leseweg melden nicht; Zustand der Zeitbasis (PTP)
+wird nicht mit angezeigt; die Leser-Latenz regelt selbst nach, eine negative Reserve ist darum meist kurz sichtbar.
+
 ## 5. Schritte (Vorschlag, je einzeln abnehmbar)
 
 | Nr. | Inhalt | Prüfung |

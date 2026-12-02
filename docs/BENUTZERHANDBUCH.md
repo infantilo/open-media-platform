@@ -1379,6 +1379,7 @@ untereinander):
   für Instanzen auf dem Orchestrator-Rechner und nicht für Container-Nodes; die
   Trennung erfolgt nach Pfad, nicht als Sicherheitsgrenze.
   Die Spalte **Zeit** zeigt, woher die Zeitstempel eines Flows stammen: *übernommen* (vom Eingang durchgereicht), *eigener Takt* (neu aus dem Bild- bzw. Sampletakt des Nodes) oder *Uhr* (Zeitpunkt des Schreibens). „–“ heißt unbekannt; nicht jeder Schreibweg hält die Angabe fest.
+  Die Spalte **Leser-Reserve** zeigt, wie viel Zeit den Lesern eines Flows bleibt, bis sie ein Bild oder einen Tonblock ausgeben müssen (kleinster Wert der letzten Sekunden). Negativ (gelb) heißt zu spät; „verpasst“ zählt Inhalte, die nicht mehr lesbar waren. Es melden die Leser der Medienbibliothek mit eigener Zeitbasis; direkte Kopierer (z. B. A/V-Delay, Audio-Matrix) melden nicht.
 
   **Rechner und Hosts:** Gibt es Host-Agents, erscheint über der Tabelle eine Auswahl „Rechner“:
   jeder Host hat seine eigenen Domains in seinem Arbeitsspeicher; die Tabelle zeigt dann

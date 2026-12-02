@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const flowSuffix = ".mxl-flow"
@@ -47,6 +48,8 @@ type Flow struct {
 	// TimeOrigin: Herkunft der Zeitetiketten, vom Schreiber festgehalten (`origin` übernommen, `pts` eigener Takt,
 	// `clock` Uhr beim Schreiben); leer = unbekannt (Schreiber hält es nicht fest).
 	TimeOrigin string `json:"timeOrigin,omitempty"`
+	// Readers: Reserve und Verspätungen der Leser, die das melden (laufende Prozesse).
+	Readers []Reader `json:"readers,omitempty"`
 	// SizeBytes: belegter Platz des Flow-Verzeichnisses (ohne Verzeichniseinträge).
 	SizeBytes int64 `json:"sizeBytes"`
 }
@@ -84,6 +87,7 @@ func Scan(domain string, o Options) ([]Flow, error) {
 		f := Flow{ID: id, Writers: []Writer{}}
 		readDef(filepath.Join(dir, "flow_def.json"), &f)
 		f.TimeOrigin = readTimeOrigin(domain, id)
+		f.Readers = readReaders(domain, id, o.proc())
 		f.SizeBytes = dirSize(dir)
 		if st, err := os.Stat(filepath.Join(dir, "data")); err == nil {
 			if sys, ok := st.Sys().(*syscall.Stat_t); ok {
@@ -117,6 +121,48 @@ func readTimeOrigin(domain, id string) string {
 		return v
 	}
 	return ""
+}
+
+// Reader: Meldung eines Lesers (s. omp-mediaio `readernote`).
+type Reader struct {
+	PID int `json:"pid"`
+	// ReserveMs: kleinste Reserve im letzten Meldezeitraum; negativ = zu spät.
+	ReserveMs int64  `json:"reserveMs"`
+	Late      uint64 `json:"late"`
+	Dropped   uint64 `json:"dropped"`
+	Cmd       string `json:"cmd,omitempty"`
+}
+
+// readerStale: ältere Meldungen zählen nicht (Leser steht oder ist weg).
+const readerStale = 15 * time.Second
+
+func readReaders(domain, flow, proc string) []Reader {
+	matches, _ := filepath.Glob(filepath.Join(domain, ".omp-read", filepath.Base(flow)+".*"))
+	var out []Reader
+	for _, m := range matches {
+		st, err := os.Stat(m)
+		if err != nil || time.Since(st.ModTime()) > readerStale {
+			continue
+		}
+		suffix := m[strings.LastIndex(m, ".")+1:]
+		pidText, _, _ := strings.Cut(suffix, "-")
+		pid, err := strconv.Atoi(pidText)
+		if err != nil {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(proc, pidText)); err != nil {
+			continue
+		}
+		b, err := os.ReadFile(m)
+		r := Reader{}
+		if err != nil || json.Unmarshal(b, &r) != nil {
+			continue
+		}
+		r.PID, r.Cmd = pid, describe(proc, pid).Cmd
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ReserveMs < out[j].ReserveMs })
+	return out
 }
 
 func readDef(path string, f *Flow) {
