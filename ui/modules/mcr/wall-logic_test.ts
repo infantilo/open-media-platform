@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { hotspot, MAX_PICTURES, pictureIds, type WallEvent, wallSignature } from "./wall-logic.ts";
+import { hotspot, leadLayout, MAX_PICTURES, pictureIds, stageColumns, type WallEvent, wallSignature } from "./wall-logic.ts";
 
 const ev = (id: string, level: string, state = "live"): WallEvent => ({ id, name: id, state, level, canvasW: 1280, canvasH: 720, lines: [], alarmCount: 0 });
 
@@ -46,3 +46,14 @@ Deno.test("diagnoses: Fehler vor Warnungen, längste Störung zuerst", async () 
   if (got !== "alt,neu,warn") throw new Error(got);
 });
 
+
+Deno.test("Bühne: so viele Spalten, dass die Bilder am größten werden", () => {
+  assertEquals(stageColumns(1, 1500, 900), 1);
+  assertEquals(stageColumns(2, 1500, 900), 2); // breit: nebeneinander
+  assertEquals(stageColumns(2, 900, 1300), 1); // hoch: untereinander
+  assertEquals(stageColumns(3, 2100, 1250), 2);
+});
+
+Deno.test("Bühne: drei Bilder breit = eines groß, sonst gleich verteilt", () => {
+  assertEquals([leadLayout(3, 1500, 900), leadLayout(2, 1500, 900), leadLayout(3, 900, 1200)], [true, false, false]);
+});

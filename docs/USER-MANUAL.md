@@ -3163,6 +3163,8 @@ The node **Return feed (SRT/RIST)** sends a source back to whoever delivers the 
 
 ## 10o. Workstation "MCR" (master control room)
 
+**Wall with multiviewer:** as soon as an event shows a picture (error, warning or pinned), the pictures fill the area; all other events sit in a narrow column beside them with its own scrollbar. With three pictures the most urgent one gets the full width. Lines and findings sit beside or below the picture in a box of fixed size that scrolls by itself. On narrow windows everything is stacked.
+
 The tab **MCR** is the workstation of the master control room. It has five pages: **Monitoring**, **Events**, **Alarms**, **Templates** and **House format**.
 
 **Events.** On the left are all events as cards with state stripe and the time until the start. At the top you can filter. Choose an event, then you see on the right:

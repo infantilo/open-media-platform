@@ -54,3 +54,29 @@ export function diagnoses(e: WallEvent): { line: WallLine; d: Diagnosis }[] {
     .flatMap((line) => (line.diagnosis ? [{ line, d: line.diagnosis }] : []))
     .sort((a, b) => rank(a.d) - rank(b.d) || (a.d.since ?? "9").localeCompare(b.d.since ?? "9"));
 }
+
+/** Maße der Bühne (px); `SIDE_RATIO`/`INFO_*` entsprechen den Regeln im Stylesheet (mcr-dom.ts). */
+export const STAGE_GAP = 12;
+export const SIDE_RATIO = 1.6;
+const CHROME = 58; // Kopfzeile und Ränder einer Kachel
+const INFO_SIDE = 340;
+const INFO_BELOW = (h: number) => Math.max(110, Math.min(260, h * 0.3));
+
+/** Drei Bilder auf einer breiten Bühne: das erste (dringendste) bekommt die volle Breite, die zwei anderen darunter. */
+export function leadLayout(n: number, w: number, h: number): boolean {
+  return n === 3 && w >= 1100 && w / h > 1.2;
+}
+
+/** Spaltenzahl der Bühne, bei der die Bilder am größten werden. Rein. */
+export function stageColumns(n: number, w: number, h: number, ar = 16 / 9): number {
+  let best = 1, width = -1;
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const tw = (w - STAGE_GAP * (cols - 1)) / cols;
+    const th = (h - STAGE_GAP * (rows - 1)) / rows;
+    const side = tw / th >= SIDE_RATIO;
+    const pic = Math.min(side ? tw - INFO_SIDE : tw - 24, (th - CHROME - (side ? 0 : INFO_BELOW(th))) * ar);
+    if (pic > width) [best, width] = [cols, pic];
+  }
+  return best;
+}

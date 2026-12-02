@@ -321,18 +321,48 @@ const CSS = `
 .mcr-mx-x.aud.on { background:rgba(120,220,150,.2); color:var(--mcr-ok); }
 .mcr-mx-x.dat.on { background:rgba(255,190,60,.2); color:var(--mcr-warn); }
 .mcr-mx-x.other:not(.on):hover { background:rgba(255,190,60,.14); }
-.mcr-wall { padding:16px; display:flex; flex-direction:column; gap:12px; height:100%; overflow:auto; box-sizing:border-box; }
-.mcr-wall-head { color:var(--omp-text-dim); min-height:20px; }
-.mcr-wall-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:12px; align-content:start; align-items:start; }
+.mcr-wall { padding:16px; display:flex; flex-direction:column; gap:12px; height:100%; min-height:0; box-sizing:border-box; container:mcrwall / inline-size; }
+.mcr-wall-head { color:var(--omp-text-dim); min-height:20px; flex:none; }
+.mcr-wall-body { flex:1; min-height:0; display:flex; gap:12px; }
+.mcr-wall-stage { display:none; }
+.mcr-wall-grid { flex:1; min-width:0; overflow:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:12px; align-content:start; align-items:start; }
+.mcr-wall-body.has-stage .mcr-wall-stage { display:grid; flex:1; min-width:0; min-height:0; overflow:auto; grid-auto-rows:minmax(320px,1fr); }
+.mcr-wall-body.has-stage .mcr-wall-grid { flex:0 0 clamp(280px,22cqw,380px); grid-template-columns:minmax(0,1fr); }
+/* Kachel auf der Bühne: Kopf, darunter Bild und Informationsfeld fester Größe (nichts springt, wenn Befunde erscheinen) */
+.mcr-wall-stage .mcr-wall-tile { container:mcrtile / size; min-height:0; }
+.mcr-wall-stage .mcr-wall-main { flex:1; min-height:0; display:grid; grid-template-rows:min(calc((100cqw - 29px) / var(--ar)), calc(100cqh - 58px - clamp(110px,30cqh,260px))) minmax(0,1fr); grid-template-columns:minmax(0,1fr); gap:8px; }
+.mcr-wall-stage .mcr-wall-area { container-type:size; min-height:0; display:flex; align-items:flex-start; justify-content:center; }
+.mcr-wall-body.has-stage .mcr-wall-stage.lead { grid-auto-rows:minmax(0,1fr); grid-template-rows:minmax(360px,3fr) minmax(300px,2fr); }
+.mcr-wall-stage.lead > .mcr-wall-tile:first-child { grid-column:1 / -1; }
+.mcr-wall-stage .mcr-wall-pic { width:min(100cqw, calc(100cqh * var(--ar))); }
+.mcr-wall-stage .mcr-wall-info { min-height:0; overflow:auto; }
+@container mcrtile (min-aspect-ratio: 8/5) { .mcr-wall-main { grid-template-rows:minmax(0,1fr) !important; grid-template-columns:minmax(0,1fr) 340px !important; } }
+.mcr-wall-grid .mcr-wall-area { display:none; }
+.mcr-wall-info { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.mcr-wall-info > * { flex:none; margin-top:0; }
+.mcr-wall-stage, .mcr-wall-grid, .mcr-wall-info, .mcr-wall-body { scrollbar-width:thin; scrollbar-color:var(--omp-border) transparent; }
+.mcr-wall-chip span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.mcr-wall-body.has-stage .mcr-wall-grid .mcr-wall-sub { flex:none; max-width:45%; }
+@container mcrwall (max-width: 1000px) {
+  .mcr-wall-body { flex-direction:column; overflow:auto; }
+  .mcr-wall-body.has-stage .mcr-wall-stage { flex:none; grid-template-columns:minmax(0,1fr) !important; grid-auto-rows:auto; overflow:visible; }
+  .mcr-wall-body.has-stage .mcr-wall-grid { flex:none; overflow:visible; }
+  .mcr-wall-stage .mcr-wall-tile { container-type:inline-size; }
+  .mcr-wall-stage .mcr-wall-main { display:flex; flex-direction:column; }
+  .mcr-wall-stage .mcr-wall-area { container-type:normal; display:block; }
+  .mcr-wall-stage .mcr-wall-pic { width:100%; }
+}
 .mcr-wall-tile { --lv:var(--omp-text-disabled); background:var(--mcr-card); border:1px solid var(--mcr-line); border-left:5px solid var(--lv); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; min-width:0; }
-.mcr-wall-tile.big { grid-column:span 2; border-color:var(--lv); box-shadow:0 0 0 1px color-mix(in srgb,var(--lv) 40%,transparent); }
+.mcr-wall-tile.big { border-color:var(--lv); box-shadow:0 0 0 1px color-mix(in srgb,var(--lv) 40%,transparent); }
 .mcr-wall-tile header { display:flex; align-items:center; gap:8px; min-height:30px; }
 .mcr-wall-tile header b { font-size:var(--omp-font-size-lg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mcr-wall-lamp { width:10px; height:10px; border-radius:50%; background:var(--lv); flex:none; }
-.mcr-wall-sub { color:var(--omp-text-dim); font-size:var(--omp-font-size-sm); white-space:nowrap; }
+.mcr-wall-sub { color:var(--omp-text-dim); font-size:var(--omp-font-size-sm); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.mcr-wall-tile header b { flex:0 1 auto; min-width:0; }
+.mcr-wall-sub { flex:0 100 auto; }
 .mcr-wall-spacer { flex:1; }
 .mcr-wall-tile [aria-pressed="true"] { border-color:var(--omp-accent-cyan); color:var(--omp-accent-cyan); }
-.mcr-wall-pic { position:relative; width:100%; background:#000; border-radius:6px; overflow:hidden; }
+.mcr-wall-pic { position:relative; width:100%; aspect-ratio:var(--ar, 16 / 9); background:#000; border-radius:6px; overflow:hidden; }
 .mcr-wall-img { width:100%; height:100%; display:block; object-fit:contain; }
 .mcr-wall-hot { position:absolute; background:transparent; border:2px solid transparent; border-radius:4px; cursor:pointer; padding:0; }
 /* :not(:disabled) nötig: die globale Regel button:hover/:active (design-tokens.css) ist sonst spezifischer und deckt das Bild schwarz zu */

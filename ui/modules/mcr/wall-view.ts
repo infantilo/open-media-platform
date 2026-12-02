@@ -3,7 +3,7 @@
 // (kein Neuaufbau), der Takt läuft nur, solange die Wand sichtbar ist.
 import { apiFetch, showToast, t } from "../host.ts";
 import { h, modal } from "./mcr-dom.ts";
-import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses } from "./wall-logic.ts";
+import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
 
 const POLL_MS = 3000;
 const PICTURE_FPS = 10;
@@ -27,6 +27,10 @@ export class Wall {
   readonly el = h("div", { class: "mcr-wall" });
   #grid = h("div", { class: "mcr-wall-grid" });
   #head = h("div", { class: "mcr-wall-head" });
+  // Bühne: die Events mit Bild, sie füllen die Fläche; daneben (schmal, eigener Rollbalken) alle anderen.
+  #stage = h("div", { class: "mcr-wall-stage" });
+  #body = h("div", { class: "mcr-wall-body" }, this.#stage, this.#grid);
+  #resize = new ResizeObserver(() => this.#layoutStage());
   #tiles = new Map<string, Tile>();
   #events: WallEvent[] = [];
   #pinned = new Set<string>();
@@ -39,11 +43,13 @@ export class Wall {
   constructor(canRoute: boolean, openEvent: (id: string) => void) {
     this.#canRoute = canRoute;
     this.#openEvent = openEvent;
-    this.el.append(this.#head, this.#grid);
+    this.el.append(this.#head, this.#body);
+    this.#resize.observe(this.#stage);
   }
 
   start() {
     this.stop();
+    this.#resize.observe(this.#stage);
     void this.#poll();
     this.#timer = setInterval(() => void this.#poll(), POLL_MS) as unknown as number;
   }
@@ -51,6 +57,7 @@ export class Wall {
   stop() {
     clearInterval(this.#timer);
     for (const tile of this.#tiles.values()) pictures().detach(tile.img);
+    this.#resize.disconnect();
   }
 
   async #poll() {
@@ -77,7 +84,7 @@ export class Wall {
     const alarms = this.#events.filter((e) => e.level === "bad" || e.level === "warn").length;
     this.#head.textContent = this.#events.length ? t("mcr.wall.summary", { n: this.#events.length, a: alarms }) : "";
     const seen = new Set<string>();
-    let prev: Element | null = null as Element | null;
+    const last = new Map<Element, Element>(); // letzte einsortierte Kachel je Behälter
     for (const e of this.#events) {
       seen.add(e.id);
       let tile = this.#tiles.get(e.id);
@@ -85,11 +92,14 @@ export class Wall {
         tile = this.#build(e);
         this.#tiles.set(e.id, tile);
       }
-      this.#update(tile, e, pics.has(e.id));
+      const big = pics.has(e.id);
       // Reihenfolge nachführen, nur wenn sie abweicht (kein Flackern)
-      const at: Element | null = prev ? (prev as Element).nextElementSibling : this.#grid.firstElementChild;
-      if (at !== tile.root) this.#grid.insertBefore(tile.root, at);
-      prev = tile.root;
+      const box = big ? this.#stage : this.#grid;
+      const prev = last.get(box);
+      const at: Element | null = prev ? prev.nextElementSibling : box.firstElementChild;
+      if (at !== tile.root) box.insertBefore(tile.root, at);
+      last.set(box, tile.root);
+      this.#update(tile, e, big);
     }
     for (const [id, tile] of this.#tiles) {
       if (!seen.has(id)) {
@@ -100,6 +110,20 @@ export class Wall {
     }
     if (!this.#events.length && !this.#grid.querySelector(".mcr-empty")) this.#grid.replaceChildren(h("div", { class: "mcr-empty" }, h("h3", {}, t("mcr.wall.none")), h("p", {}, t("mcr.wall.noneHint"))));
     else if (this.#events.length) this.#grid.querySelector(".mcr-empty")?.remove();
+    this.#body.classList.toggle("has-stage", !!this.#stage.firstElementChild);
+    this.#layoutStage();
+  }
+
+  #layoutStage() {
+    const tiles = [...this.#stage.children] as HTMLElement[];
+    if (!tiles.length) return;
+    const first = this.#events.find((e) => e.id === tiles[0].dataset.id);
+    const lead = leadLayout(tiles.length, this.#stage.clientWidth, this.#stage.clientHeight);
+    this.#stage.classList.toggle("lead", lead);
+    const cols = lead ? 2 : stageColumns(tiles.length, this.#stage.clientWidth, this.#stage.clientHeight, first?.canvasW && first.canvasH ? first.canvasW / first.canvasH : 16 / 9);
+    this.#stage.style.gap = `${STAGE_GAP}px`;
+    const template = `repeat(${cols}, minmax(0, 1fr))`;
+    if (this.#stage.style.gridTemplateColumns !== template) this.#stage.style.gridTemplateColumns = template;
   }
 
   #build(e: WallEvent): Tile {
@@ -120,7 +144,8 @@ export class Wall {
     // Befunde stehen ganz unten, damit sich beim Erscheinen keine Bedienelemente verschieben.
     const diag = h("div", { class: "mcr-wall-diag", role: "status" });
     const returns = h("div", { class: "mcr-wall-ret" });
-    const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open), pic, pipbar, chips, returns, diag);
+    const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open),
+      h("div", { class: "mcr-wall-main" }, h("div", { class: "mcr-wall-area" }, pic), h("div", { class: "mcr-wall-info" }, pipbar, chips, returns, diag)));
     return { root, lamp, sub, pic, img, chips, pin, pipbar, diag, returns };
   }
 
@@ -132,7 +157,8 @@ export class Wall {
     tile.pin.style.display = e.state === "planned" ? "none" : "";
     tile.pin.setAttribute("aria-pressed", String(this.#pinned.has(e.id)));
     tile.pic.style.display = big ? "" : "none";
-    tile.pic.style.aspectRatio = e.canvasW && e.canvasH ? `${e.canvasW} / ${e.canvasH}` : "16 / 9";
+    // Das Bildfeld hat genau das Seitenverhältnis der Leinwand (sonst säßen die Klickflächen daneben), s. Stylesheet.
+    tile.root.style.setProperty("--ar", String(e.canvasW && e.canvasH ? e.canvasW / e.canvasH : 16 / 9));
     tile.pic.dataset.node = big ? (e.previewNodeId ?? "") : "";
     if (tile.pic.dataset.node) pictures().attach(tile.img, tile.pic.dataset.node, { fps: PICTURE_FPS });
     else {

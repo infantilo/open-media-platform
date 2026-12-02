@@ -3188,6 +3188,8 @@ Der Node **Rückleitung (SRT/RIST)** schickt eine Quelle zurück zu dem, der die
 
 ## 10o. Arbeitsplatz „MCR“ (Hauptkontrollraum)
 
+**Wand mit Multiviewer:** Sobald ein Event ein Bild zeigt (Fehler, Warnung oder angeheftet), füllen die Bilder die Fläche; alle anderen Events stehen in einer schmalen Spalte daneben mit eigenem Rollbalken. Bei drei Bildern bekommt das dringendste die volle Breite. Leitungen und Befunde stehen neben bzw. unter dem Bild in einem Feld fester Größe, das bei viel Inhalt selbst rollt. Auf schmalen Fenstern steht alles untereinander.
+
 Der Tab **MCR** ist der Arbeitsplatz des Hauptkontrollraums. Er hat fünf Seiten: **Überwachung**, **Events**, **Alarme**, **Vorlagen** und **Hausformat**.
 
 **Events.** Links stehen alle Events als Karten mit Zustandsstreifen und der Zeit bis zum Beginn. Oben lässt sich filtern. Wähle ein Event, dann siehst du rechts:
