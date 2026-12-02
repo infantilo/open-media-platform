@@ -11,6 +11,7 @@ func (*Module) Migrations() []module.Migration {
 		{Version: 4, Name: "mcr-alarms-monitoring", SQL: schemaV4},
 		{Version: 5, Name: "mcr-recordings", SQL: schemaV5},
 		{Version: 6, Name: "mcr-bindings", SQL: schemaV6},
+		{Version: 7, Name: "mcr-intercom-links", SQL: schemaV7},
 	}
 }
 
@@ -120,4 +121,10 @@ CREATE TABLE IF NOT EXISTS mcr_bindings (
     verb         TEXT NOT NULL,
     PRIMARY KEY (event_id, binding_id)
 );
+`
+
+// schemaV7 (114.2): Intercom-Verknüpfungen an Vorlage und Event.
+const schemaV7 = `
+ALTER TABLE mcr_templates ADD COLUMN IF NOT EXISTS intercom_links JSONB;
+ALTER TABLE mcr_events ADD COLUMN IF NOT EXISTS intercom_links JSONB;
 `

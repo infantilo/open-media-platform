@@ -80,6 +80,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	if d.Hooks != nil && m.rt != nil {
 		d.Hooks.OnNodeMethod([]string{"avsync.apply", "avsync.reset"}, m.onAvsyncMethod)
 	}
+	r.Handle("GET /api/v1/mcr/intercom/options", module.Authenticated(), a.intercomOptions())
 	r.Handle("GET /api/v1/mcr/settings", module.Authenticated(), a.getSettings())
 	r.Handle("PUT /api/v1/mcr/settings", module.Verb(authz.VerbAdmin), a.putSettings())
 	return nil

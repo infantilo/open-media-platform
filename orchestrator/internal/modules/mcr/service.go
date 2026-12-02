@@ -118,6 +118,9 @@ func (s *Service) validateEvent(e *Event) error {
 		}
 		names[l.Name] = true
 	}
+	if err := ValidateLinks(e.IntercomLinks, e.Lines); err != nil {
+		return err
+	}
 	return validateMembers(e.Members)
 }
 
@@ -142,7 +145,7 @@ func (s *Service) ValidateTemplate(t *Template) error {
 		}
 		names[l.Name] = true
 	}
-	return nil
+	return ValidateLinks(t.IntercomLinks, t.Lines)
 }
 
 // NewEventInput: Eingabe zum Anlegen. Mit `TemplateID` werden die Leitungen (neue IDs) und das Hausformat der Vorlage übernommen,
@@ -157,13 +160,15 @@ type NewEventInput struct {
 	HouseFormat  json.RawMessage `json:"houseFormat"`
 	Chain        json.RawMessage `json:"chain"`
 	Monitoring   json.RawMessage `json:"monitoring"`
-	Lines        []Line          `json:"lines"`
-	Members      []Member        `json:"members"`
+	// IntercomLinks: beim Ändern bedeutet „fehlt“ = unverändert, {"links":[]} = keine.
+	IntercomLinks json.RawMessage `json:"intercomLinks"`
+	Lines         []Line          `json:"lines"`
+	Members       []Member        `json:"members"`
 }
 
 func (s *Service) CreateEvent(ctx context.Context, in NewEventInput, actor string) (Event, error) {
 	e := Event{Name: in.Name, TemplateID: in.TemplateID, PlannedStart: in.PlannedStart, PlannedEnd: in.PlannedEnd, Owner: in.Owner, OwnerGroup: in.OwnerGroup,
-		HouseFormat: in.HouseFormat, Chain: in.Chain, Monitoring: in.Monitoring, Lines: in.Lines, Members: in.Members}
+		HouseFormat: in.HouseFormat, Chain: in.Chain, Monitoring: in.Monitoring, Lines: in.Lines, Members: in.Members, IntercomLinks: in.IntercomLinks}
 	if e.Owner == "" && e.OwnerGroup == "" {
 		e.Owner = actor
 	}
@@ -173,9 +178,18 @@ func (s *Service) CreateEvent(ctx context.Context, in NewEventInput, actor strin
 			return e, err
 		}
 		if len(e.Lines) == 0 {
+			renamed := map[string]string{}
 			for _, l := range t.Lines {
-				l.ID = "" // neue IDs je Event
+				// neue IDs je Event; Sprechwege der Vorlage, die auf eine Leitung zeigen, ziehen mit
+				id := newID()
+				if l.ID != "" {
+					renamed[l.ID] = id
+				}
+				l.ID = id
 				e.Lines = append(e.Lines, l)
+			}
+			if len(e.IntercomLinks) == 0 {
+				e.IntercomLinks = remapLinks(t.IntercomLinks, renamed)
 			}
 		}
 		if len(e.HouseFormat) == 0 {
@@ -215,6 +229,9 @@ func (s *Service) UpdateEvent(ctx context.Context, id string, in NewEventInput, 
 	e.Name, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, e.HouseFormat = in.Name, in.PlannedStart, in.PlannedEnd, in.Owner, in.OwnerGroup, in.HouseFormat
 	e.Chain = in.Chain
 	e.Monitoring = in.Monitoring
+	if len(in.IntercomLinks) > 0 {
+		e.IntercomLinks = in.IntercomLinks
+	}
 	if replaceLines {
 		e.Lines = in.Lines
 	}

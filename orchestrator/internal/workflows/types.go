@@ -431,6 +431,9 @@ type InterfacePort struct {
 
 // ReturnSpec belegt, warum sich die Gegenstelle in diesem Rückweg nicht selbst hört.
 type ReturnSpec struct {
+	// Stations: Sprechstellen (Intercom-Teilnehmer-IDs), die zu diesem Workflow gehören — ein MCR-Event holt sie in seine
+	// Sprechwege, solange der Workflow die Leitung sendet (Kap. 114.5).
+	Stations []int `json:"stations,omitempty"`
 	// Clean: der Ausgang enthält die Leitung nicht (z. B. internationaler Ton).
 	Clean bool `json:"clean,omitempty"`
 	// Sonst N-1-Bus am Audiomischer: Rolle, Aux-Bus und der Kanal, der herausgenommen wird.

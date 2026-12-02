@@ -509,3 +509,24 @@ func (a *api) pipLock() http.HandlerFunc {
 		writeJSON(w, 200, map[string]any{"lock": in.Lock})
 	}
 }
+
+// intercomOptions: Kanäle und Sprechstellen zur Auswahl am Event (114.3). Ohne Intercom: `available: false`.
+func (a *api) intercomOptions() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		out := map[string]any{"available": false, "channels": []any{}, "parties": []any{}}
+		if rt := a.svc.Run; rt != nil && rt.Intercom != nil && rt.Intercom.Svc != nil {
+			code, body, err := rt.Intercom.Svc.CallRole(r.Context(), "intercom", "channels", nil, nil, "mcr")
+			var got map[string]any
+			if err == nil && code < 300 && json.Unmarshal(body, &got) == nil {
+				out["available"] = true
+				for _, k := range []string{"channels", "parties"} {
+					if v, ok := got[k]; ok {
+						out[k] = v
+					}
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
+	}
+}

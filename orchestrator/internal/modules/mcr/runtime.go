@@ -85,6 +85,7 @@ type Runtime struct {
 	dataBad     map[string]int       // "<eventID>/<Leitung>" → aufeinanderfolgende Läufe ohne Datenspur
 	linked      map[string]string    // "<eventID>/<Rolle>" → "<Normalizer-Instanz>|<Quelle>" der zuletzt verbundenen Quelle
 	arm         map[string]armState  // eventID → Zustand der Aktivierung „nur wenn auf Sendung“
+	links       map[string]*linkRun  // Event → Intercom-Verknüpfungen (114.2)
 	returns     map[string]returnRun // "<Event>/<Leitung>" → dynamischer Rückweg
 }
 
@@ -634,6 +635,7 @@ func (rt *Runtime) reconcileIntercom(ctx context.Context, s *Service, e Event, w
 		return
 	}
 	warns := rt.Intercom.Ensure(ctx, rt, s, e, func(role string) string { return instanceOf(wf, role) }, roles)
+	warns = append(warns, rt.linkWarnings(e.ID)...)
 	if err := s.St.SetWarnings(ctx, e.ID, warns); err != nil {
 		slog.Warn("mcr: Warnungen nicht gespeichert", "event", e.ID, "error", err)
 	}

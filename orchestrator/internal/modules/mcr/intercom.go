@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 )
@@ -249,6 +250,12 @@ func (ic *Intercom) Ensure(ctx context.Context, rt *Runtime, s *Service, e Event
 func (ic *Intercom) Teardown(ctx context.Context, e Event) error {
 	if ic == nil || ic.Svc == nil {
 		return nil
+	}
+	// Sprechwege (114): sofort abbauen; scheitert das, holt der Takt (`SyncLinks`) es nach und das Event läuft weiter.
+	if set, err := ParseLinks(e.IntercomLinks); err == nil && len(set.Links) > 0 {
+		if code, _, err := ic.Svc.CallRole(ctx, "intercom", "event.links.delete", []string{e.ID}, nil, "mcr"); err != nil || code >= 300 {
+			slog.Warn("mcr: Intercom-Verknüpfungen noch nicht abgebaut", "event", e.ID, "code", code, "error", err)
+		}
 	}
 	wanted := false
 	for _, l := range e.Lines {

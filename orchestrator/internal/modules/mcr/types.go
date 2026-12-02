@@ -88,9 +88,11 @@ type Template struct {
 	Description string          `json:"description,omitempty"`
 	Lines       []Line          `json:"lines"`
 	HouseFormat json.RawMessage `json:"houseFormat,omitempty"`
-	CreatedBy   string          `json:"createdBy,omitempty"`
-	CreatedAt   time.Time       `json:"createdAt"`
-	UpdatedAt   time.Time       `json:"updatedAt"`
+	// IntercomLinks: Sprechwege, die Events aus dieser Vorlage mitbringen (Kap. 114, s. links.go).
+	IntercomLinks json.RawMessage `json:"intercomLinks,omitempty"`
+	CreatedBy     string          `json:"createdBy,omitempty"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
 }
 
 type Event struct {
@@ -108,8 +110,10 @@ type Event struct {
 	Chain json.RawMessage `json:"chain,omitempty"`
 	// Monitoring: Profil, Abweichungen und Reaktionsregeln der Überwachung dieses Events.
 	Monitoring json.RawMessage `json:"monitoring,omitempty"`
-	Lines      []Line          `json:"lines"`
-	Members    []Member        `json:"members"`
+	// IntercomLinks: Sprechwege, die das Event mitbringt (Kap. 114, s. links.go).
+	IntercomLinks json.RawMessage `json:"intercomLinks,omitempty"`
+	Lines         []Line          `json:"lines"`
+	Members       []Member        `json:"members"`
 	// Warnings: Hinweise des Abgleichs (z. B. „Rückweg ohne Quelle“); leer = keine.
 	Warnings  []string  `json:"warnings"`
 	CreatedBy string    `json:"createdBy,omitempty"`

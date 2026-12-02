@@ -54,7 +54,7 @@ func rawOrNil(b []byte) json.RawMessage {
 // ---- Vorlagen ----
 
 func (s *Store) ListTemplates(ctx context.Context) ([]Template, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, description, lines, house_format, created_by, created_at, updated_at FROM mcr_templates ORDER BY name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, description, lines, house_format, created_by, created_at, updated_at, intercom_links FROM mcr_templates ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -74,8 +74,8 @@ type scanner interface{ Scan(dest ...any) error }
 
 func scanTemplate(r scanner) (Template, error) {
 	var t Template
-	var lines, house []byte
-	if err := r.Scan(&t.ID, &t.Name, &t.Description, &lines, &house, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt); err != nil {
+	var lines, house, links []byte
+	if err := r.Scan(&t.ID, &t.Name, &t.Description, &lines, &house, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt, &links); err != nil {
 		return t, err
 	}
 	_ = json.Unmarshal(lines, &t.Lines)
@@ -83,11 +83,12 @@ func scanTemplate(r scanner) (Template, error) {
 		t.Lines = []Line{}
 	}
 	t.HouseFormat = rawOrNil(house)
+	t.IntercomLinks = rawOrNil(links)
 	return t, nil
 }
 
 func (s *Store) GetTemplate(ctx context.Context, id string) (Template, error) {
-	t, err := scanTemplate(s.db.QueryRowContext(ctx, `SELECT id, name, description, lines, house_format, created_by, created_at, updated_at FROM mcr_templates WHERE id=$1`, id))
+	t, err := scanTemplate(s.db.QueryRowContext(ctx, `SELECT id, name, description, lines, house_format, created_by, created_at, updated_at, intercom_links FROM mcr_templates WHERE id=$1`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -97,8 +98,8 @@ func (s *Store) GetTemplate(ctx context.Context, id string) (Template, error) {
 func (s *Store) CreateTemplate(ctx context.Context, t Template, actor string) (Template, error) {
 	t.ID = newID()
 	lines, _ := json.Marshal(t.Lines)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO mcr_templates (id, name, description, lines, house_format, created_by) VALUES ($1,$2,$3,$4,$5,$6)`,
-		t.ID, t.Name, t.Description, lines, nullable(t.HouseFormat), actor)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO mcr_templates (id, name, description, lines, house_format, created_by, intercom_links) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		t.ID, t.Name, t.Description, lines, nullable(t.HouseFormat), actor, nullableJSON(t.IntercomLinks))
 	if err != nil {
 		return t, err
 	}
@@ -107,8 +108,8 @@ func (s *Store) CreateTemplate(ctx context.Context, t Template, actor string) (T
 
 func (s *Store) UpdateTemplate(ctx context.Context, t Template) (Template, error) {
 	lines, _ := json.Marshal(t.Lines)
-	res, err := s.db.ExecContext(ctx, `UPDATE mcr_templates SET name=$2, description=$3, lines=$4, house_format=$5, updated_at=now() WHERE id=$1`,
-		t.ID, t.Name, t.Description, lines, nullable(t.HouseFormat))
+	res, err := s.db.ExecContext(ctx, `UPDATE mcr_templates SET name=$2, description=$3, lines=$4, house_format=$5, intercom_links=$6, updated_at=now() WHERE id=$1`,
+		t.ID, t.Name, t.Description, lines, nullable(t.HouseFormat), nullableJSON(t.IntercomLinks))
 	if err != nil {
 		return t, err
 	}
@@ -131,13 +132,13 @@ func (s *Store) DeleteTemplate(ctx context.Context, id string) error {
 
 // ---- Events ----
 
-const eventCols = `id, name, template_id, state, planned_start, planned_end, workflow_id, owner, owner_group, house_format, warnings, created_by, created_at, updated_at, chain, monitoring`
+const eventCols = `id, name, template_id, state, planned_start, planned_end, workflow_id, owner, owner_group, house_format, warnings, created_by, created_at, updated_at, chain, monitoring, intercom_links`
 
 func scanEvent(r scanner) (Event, error) {
 	var e Event
-	var house, warn, chain, mon []byte
+	var house, warn, chain, mon, links []byte
 	var ps, pe sql.NullTime
-	if err := r.Scan(&e.ID, &e.Name, &e.TemplateID, &e.State, &ps, &pe, &e.WorkflowID, &e.Owner, &e.OwnerGroup, &house, &warn, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &chain, &mon); err != nil {
+	if err := r.Scan(&e.ID, &e.Name, &e.TemplateID, &e.State, &ps, &pe, &e.WorkflowID, &e.Owner, &e.OwnerGroup, &house, &warn, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &chain, &mon, &links); err != nil {
 		return e, err
 	}
 	_ = json.Unmarshal(warn, &e.Warnings)
@@ -155,6 +156,7 @@ func scanEvent(r scanner) (Event, error) {
 	e.HouseFormat = rawOrNil(house)
 	e.Chain = rawOrNil(chain)
 	e.Monitoring = rawOrNil(mon)
+	e.IntercomLinks = rawOrNil(links)
 	e.Lines, e.Members = []Line{}, []Member{}
 	return e, nil
 }
@@ -258,8 +260,8 @@ func (s *Store) CreateEvent(ctx context.Context, e Event, actor string) (Event, 
 		return e, err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO mcr_events (id, name, template_id, state, planned_start, planned_end, owner, owner_group, house_format, created_by, chain, monitoring) VALUES ($1,$2,$3,'planned',$4,$5,$6,$7,$8,$9,$10,$11)`,
-		e.ID, e.Name, e.TemplateID, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, nullable(e.HouseFormat), actor, nullableJSON(e.Chain), nullableJSON(e.Monitoring))
+	_, err = tx.ExecContext(ctx, `INSERT INTO mcr_events (id, name, template_id, state, planned_start, planned_end, owner, owner_group, house_format, created_by, chain, monitoring, intercom_links) VALUES ($1,$2,$3,'planned',$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		e.ID, e.Name, e.TemplateID, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, nullable(e.HouseFormat), actor, nullableJSON(e.Chain), nullableJSON(e.Monitoring), nullableJSON(e.IntercomLinks))
 	if err != nil {
 		return e, err
 	}
@@ -282,8 +284,8 @@ func (s *Store) UpdateEvent(ctx context.Context, e Event, replaceLines bool) (Ev
 		return e, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE mcr_events SET name=$2, planned_start=$3, planned_end=$4, owner=$5, owner_group=$6, house_format=$7, chain=$8, monitoring=$9, updated_at=now() WHERE id=$1`,
-		e.ID, e.Name, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, nullable(e.HouseFormat), nullableJSON(e.Chain), nullableJSON(e.Monitoring))
+	res, err := tx.ExecContext(ctx, `UPDATE mcr_events SET name=$2, planned_start=$3, planned_end=$4, owner=$5, owner_group=$6, house_format=$7, chain=$8, monitoring=$9, intercom_links=$10, updated_at=now() WHERE id=$1`,
+		e.ID, e.Name, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, nullable(e.HouseFormat), nullableJSON(e.Chain), nullableJSON(e.Monitoring), nullableJSON(e.IntercomLinks))
 	if err != nil {
 		return e, err
 	}

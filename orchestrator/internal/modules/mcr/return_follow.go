@@ -326,20 +326,32 @@ func (rt *Runtime) ReturnLoop(ctx context.Context, s *Service) {
 		case <-ctx.Done():
 			return
 		case now := <-t.C:
-			for _, st := range []string{StateTesting, StateLive} {
+			var linked []Event
+			listed := true
+			for _, st := range []string{StatePlanned, StateTesting, StateLive} {
 				evs, err := s.St.ListEvents(ctx, st)
 				if err != nil {
+					listed = false
 					continue
 				}
 				for _, e := range evs {
 					full, err := s.St.GetEvent(ctx, e.ID)
 					if err != nil {
+						listed = false
+						continue
+					}
+					linked = append(linked, full)
+					if st == StatePlanned {
 						continue
 					}
 					c, cancel := context.WithTimeout(ctx, 10*time.Second)
 					rt.followReturns(c, s, full, now)
 					cancel()
 				}
+			}
+			// Nur bei vollständiger Liste: sonst würde ein Datenbankfehler laufende Sprechwege abbauen.
+			if listed {
+				rt.SyncLinks(ctx, s, linked, now)
 			}
 		}
 	}
