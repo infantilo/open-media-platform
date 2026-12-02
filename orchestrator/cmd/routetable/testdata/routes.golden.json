@@ -1767,6 +1767,12 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/mcr/intercom/options",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/mcr/monitor",
     "auth": "auth",
     "domain": "core"
@@ -1990,6 +1996,12 @@
   {
     "method": "GET",
     "path": "/api/v1/nodes/{id}/stream/{name}",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/nodes/{id}/stream/{name}/ws",
     "auth": "auth",
     "domain": "core"
   },
