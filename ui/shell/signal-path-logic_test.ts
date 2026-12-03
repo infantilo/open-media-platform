@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { diagnosePath, findPaths, loopFeeder, withImplicitFeeds, firstError, linkNetNote, netDemandText, type GraphData, type GraphNode } from "./signal-path-logic.ts";
+import { diagnosePath, findPaths, loopFeeder, withImplicitFeeds, firstError, linkNetNote, netDemandText, type GraphData, type GraphNode, preselectedQuery } from "./signal-path-logic.ts";
 import { setLang } from "./i18n.ts";
 
 setLang("de", false);
@@ -228,4 +228,11 @@ Deno.test("Ursache: Meldung des Ziels (Symptom) tritt hinter einen Befund stroma
   // Ein echter Fehler stromaufwärts schlägt alles
   const real = diag(path, (id) => (id === "src" ? { crashed: true } : ctx(id)), null);
   assertEquals(firstError(real)?.symptom, undefined);
+});
+
+Deno.test("Vorwahl: Empfänger als Ziel, Netzeingang ab dem passenden Ausgang", () => {
+  const g = { nodes: [{ id: "gw", label: "G", inputs: [], outputs: [{ id: "v", label: "v", format: "urn:x-nmos:format:video" }, { id: "a", label: "a", format: "urn:x-nmos:format:audio" }] }], edges: [] } as unknown as Parameters<typeof preselectedQuery>[0];
+  assertEquals(preselectedQuery(g, { toReceiver: "r1" }), { from: "", to: "rx:r1" });
+  assertEquals(preselectedQuery(g, { fromNodeId: "gw", essence: "audio" }), { from: "a", to: "" });
+  assertEquals(preselectedQuery(g, { fromNodeId: "weg", essence: "video" }), { from: "", to: "" });
 });

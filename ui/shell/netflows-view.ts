@@ -127,7 +127,7 @@ class NetFlowsView extends HTMLElement {
           td.append(el("div", "", `${new Date(h.at).toLocaleString(dateLocale())}  ${tLoose(`nf.s.${String(h.data?.previous)}`)} → ${tLoose(`nf.s.${String(h.data?.state)}`)}`));
         }
         const btn = el("button", "margin-top:6px;cursor:pointer;", t("nf.signalPath"));
-        btn.addEventListener("click", () => this.dispatchEvent(new CustomEvent("omp-open-tab", { bubbles: true, detail: { tab: "signal-path" } })));
+        btn.addEventListener("click", () => this.dispatchEvent(new CustomEvent("omp-open-tab", { bubbles: true, detail: { tab: "signal-path", select: f.redundancy ? { fromNodeId: f.toNodeId, essence: f.toPort } : { toReceiver: f.id } } })));
         td.append(btn);
         detail.append(td);
         table.append(detail);

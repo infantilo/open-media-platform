@@ -175,12 +175,13 @@ class AppShell extends HTMLElement {
   #activeTab: TabId = "flow";
   #userNavigated = false;
   #onOpenTab = (ev: Event) => {
-    const { tab, adminTab } = (ev as CustomEvent<{ tab: string; adminTab?: string }>).detail;
+    const { tab, adminTab, select } = (ev as CustomEvent<{ tab: string; adminTab?: string; select?: unknown }>).detail;
     // Modul-Reiter heißen `mod:<modul>:<tab>`; „mod:<modul>“ meint den ersten des Moduls.
     const target = this.#tabs.find((x) => x.id === tab || x.id.startsWith(`${tab}:`));
     if (!target) return;
     this.#userNavigated = true;
     this.#switchTab(target.id);
+    if (select) (this.#contentEl.firstElementChild as (HTMLElement & { select?(s: unknown): void }) | null)?.select?.(select);
     if (adminTab) (this.#contentEl.querySelector("omp-admin-view") as (HTMLElement & { showTab(id: string): void }) | null)?.showTab(adminTab);
   };
   #tabs: TabDef[] = [...BASE_TABS];

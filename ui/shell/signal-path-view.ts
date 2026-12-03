@@ -24,6 +24,8 @@ import {
   type NodeContext,
   netDemandText,
   nodeOptions,
+  type Preselect,
+  preselectedQuery,
   senderOptions,
   targetOptions,
   transportName,
@@ -88,6 +90,25 @@ class SignalPathView extends HTMLElement {
   #to = "";
   #via = "";
   #loaded = false;
+  #pending: Preselect | null = null;
+
+  /** Vorwahl durch die Shell; wirkt, sobald der Graph geladen ist. */
+  select(p: Preselect) {
+    this.#pending = p;
+    if (this.#loaded) this.#applyPending();
+  }
+
+  #applyPending() {
+    if (!this.#pending) return;
+    const q = preselectedQuery(this.#graph, this.#pending);
+    this.#pending = null;
+    this.#from = q.from;
+    this.#to = q.to;
+    this.#via = "";
+    this.#renderForm();
+    this.#renderResult();
+    this.querySelector("#result")?.scrollIntoView({ block: "nearest" });
+  }
 
   connectedCallback() {
     this.style.cssText =
@@ -293,6 +314,7 @@ class SignalPathView extends HTMLElement {
       this.#renderForm();
       this.#renderOverview();
       this.#renderResult();
+      this.#applyPending();
     } catch {
       // Orchestrator kurzzeitig nicht erreichbar — nächster Poll holt es auf.
     }

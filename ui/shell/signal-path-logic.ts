@@ -529,6 +529,21 @@ export function targetOptions(g: GraphData): { value: string; label: string }[] 
   return out.sort((a, b) => a.label.localeCompare(b.label, getLang()));
 }
 
+/** Vorwahl von außen (Reiter „Medienflüsse“): ein Empfänger als Ziel oder ein Netzeingang als Quelle. */
+export interface Preselect {
+  toReceiver?: string;
+  /** Netzeingang: Kette ab dem Ausgang dieser Node, passend zur Essenz (video/audio). */
+  fromNodeId?: string;
+  essence?: string;
+}
+
+export function preselectedQuery(g: GraphData, p: Preselect): { from: string; to: string } {
+  if (p.toReceiver) return { from: "", to: `rx:${p.toReceiver}` };
+  const outputs = g.nodes.find((n) => n.id === p.fromNodeId)?.outputs ?? [];
+  const match = outputs.find((o) => (o.format ?? "").endsWith(`:${p.essence}`)) ?? outputs[0];
+  return { from: match?.id ?? "", to: "" };
+}
+
 export function nodeOptions(g: GraphData): { id: string; label: string }[] {
   return g.nodes.map((n) => ({ id: n.id, label: n.label })).sort((a, b) => a.label.localeCompare(b.label, getLang()));
 }
