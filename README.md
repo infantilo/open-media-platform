@@ -124,10 +124,19 @@ entry point so far.)
 
 ## Screenshots
 
-![Flow editor with running node instances](docs/screenshots/flow-editor.png)
+![Flow editor inside a running workflow: vision mixer, sound desk, two test cameras and a programme viewer](docs/screenshots/en/flow-editor.png)
 
-_The flow editor: node catalog on the left, drag-and-drop wiring on the
-canvas, a running workflow shown as a collapsible tile._
+_The flow editor inside a running workflow: drag-and-drop wiring, live
+thumbnails, one tile per media function with its video, audio and data ports._
+
+![Flow editor, domain view: a default MXL domain, two demo zones and one isolated workflow in its own domain](docs/screenshots/en/flow-domains.png)
+
+_Domain view: each MXL domain is its own zone. A workflow marked as isolated
+runs in a separate domain and cannot see the shared one._
+
+![Workflow list with three running workflows, one of them marked isolated](docs/screenshots/en/workflows.png)
+
+_Workflows: a whole facility function started, paused and stopped as one._
 
 ![Host zones: two hosts, a group spanning both, and an MXL connection flagged for crossing a host boundary](docs/screenshots/host-zonen.png)
 
@@ -138,10 +147,19 @@ design) is automatically flagged in the warning style, because that
 link needs an ST 2110/SRT/Fabrics gateway to actually work across
 hosts, not a same-host zero-copy MXL flow._
 
-![Operator console with four assigned node UIs plus two sources honestly reporting they have no UI of their own](docs/screenshots/operator-konsole.png)
+![Operator start page: choose one of the assigned workflows](docs/screenshots/en/operator-landing.png)
 
-_An operator's console: every node UI it's entitled to operate, live,
-side by side — no flow editor, no catalog, nothing to misconfigure._
+_An operator starts by choosing one of the workflows assigned to them._
+
+![Operator console with sound desk and vision mixer side by side](docs/screenshots/en/operator-console.png)
+
+_The operator console: the node UIs they may operate, live, side by side — no
+flow editor, no catalog, nothing to misconfigure._
+
+![Multi-channel desk with two playout channels in one overview](docs/screenshots/en/multichannel.png)
+
+_The multi-channel desk: several playout channels in one overview, with gang
+roll for several channels at once (here two empty demo channels)._
 
 ![Audio mixer "Console 2": detail view of the selected channel (input, gate/comp, draggable EQ graph, aux and routing) above a row of channel strips, group/bus strips and the master](docs/screenshots/audiomischer-konsole2.png)
 
@@ -168,16 +186,32 @@ counters, next to what the writer actually declares about the flow._
 Contribution lines are planned as events, tested, put on air and torn down
 again. The monitoring wall shows the running events with their multiviewer
 picture and, for every line with a problem, what is wrong, why and what to do.
-(Screenshots show the German interface with test sources.)
+The interface is available in English and German.
 
-![MCR monitoring: an event in test with its multiviewer picture, one line showing black with its finding; next to it a planned event](docs/screenshots/mcr-ueberwachung.png)
+![MCR event: three contribution lines (SRT, RIST) with house format and A/V offset measurement](docs/screenshots/en/mcr-event.png)
+
+_A planned event: one card per contribution line, from planned to test, on air
+and teardown (demo event)._
+
+![MCR monitoring (German interface): an event in test with its multiviewer picture, one line showing black with its finding; next to it a planned event](docs/screenshots/mcr-ueberwachung.png)
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/mcr-events.png" width="420"><br><sub><b>Events:</b> state from planned to finished, one card per line with input format, house format and A/V offset measurement</sub></td>
 <td width="50%"><img src="docs/screenshots/mcr-event-dialog.png" width="420"><br><sub><b>Per event:</b> check times, reaction rules and intercom talk paths that exist only while the event runs</sub></td>
 </tr>
 </table>
+
+### Support and troubleshooting
+
+![Support self-test: a traffic light and notices with error code and what to do](docs/screenshots/en/support.png)
+
+_Self-test: one status, and for each notice an error code, what it means and
+what to do. A support package can be created from the same page._
+
+![Timeline of faults, markers, changes and operations on one axis](docs/screenshots/en/timeline.png)
+
+_Timeline: "what changed at 14:02?" — faults, restarts, changes and markers on
+one axis._
 
 ### More screens
 
@@ -193,7 +227,7 @@ picture and, for every line with a problem, what is wrong, why and what to do.
 <td width="33%"><img src="docs/screenshots/instanzen.png" width="260"><br><sub>Running instances: CPU/RAM per process, across all hosts</sub></td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/screenshots/workflows.png" width="260"><br><sub>Workflow management — presets, snapshots, running state</sub></td>
+<td width="33%"><img src="docs/screenshots/workflows.png" width="260"><br><sub>Workflow management — presets, snapshots, running state (German interface)</sub></td>
 <td width="33%"><img src="docs/screenshots/scheduler.png" width="260"><br><sub>Scheduler with resource planning — per-host CPU/RAM/I-O timeline, bottlenecks in red, free capacity, drag to move/resize/create</sub></td>
 <td width="33%"><img src="docs/screenshots/gruppen.png" width="260"><br><sub>Grouped/nested tiles in the flow editor</sub></td>
 </tr>
