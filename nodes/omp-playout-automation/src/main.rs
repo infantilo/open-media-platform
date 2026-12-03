@@ -4877,7 +4877,8 @@ impl ParamStore for AutomationStore {
             "persistence" => Some(serde_json::json!(self.persistence.status())),
             "hookStatus" => Some(hooks::status_json(&self.plugins)),
             "foreignStatus" => Some(foreign::runtime::status_json(&self.plugins)),
-            "pullList" => Some(self.state.lock().expect("lock poisoned").foreign.pull.clone()),
+            // Nie erneut sperren: `state` ist hier schon gesperrt (std-Mutex, sonst hängt der ganze Node; Fund 2026-12-03).
+            "pullList" => Some(state.foreign.pull.clone()),
             // Kapitel 6 Teil 7: welcher Kanal gerade live ist — reine
             // Anzeige fürs UI (z. B. um die aktive Kanal-Kachel optisch
             // hervorzuheben), keine Bedienmöglichkeit über diesen Node
@@ -8196,5 +8197,20 @@ mod cart_block_tests {
         st.cart_follow.insert("d".into(), vec!["a".into()]); // Schleife zurück zum Start
         assert_eq!(expand_cart_follow(&st, "a"), vec!["b", "d", "c"]);
         assert!(expand_cart_follow(&st, "x").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod param_lock_tests {
+    /// `get`/`set` sperren `state` einmal am Anfang; ein zweites `lock()` darin verklemmt den Node (Fund 2026-12-03, "pullList").
+    #[test]
+    fn get_and_set_lock_state_only_once() {
+        let source = include_str!("main.rs");
+        let impl_start = source.find("impl ParamStore for AutomationStore {").unwrap();
+        for name in ["    fn get(&self", "    fn set(&self"] {
+            let from = impl_start + source[impl_start..].find(name).unwrap();
+            let body = &source[from..from + source[from..].find("\n    }\n").unwrap()];
+            assert_eq!(body.matches("self.state.lock()").count(), 1, "{name}");
+        }
     }
 }
