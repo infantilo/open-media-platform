@@ -16,7 +16,7 @@ apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
   build-essential cmake ninja-build bison flex clang libclang-dev pkg-config git curl ca-certificates zip unzip tar xz-utils python3 \
   autoconf automake libtool libssl-dev zlib1g-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
   libgstreamer-plugins-bad1.0-dev libnice-dev libopus-dev libasound2-dev libfabric-dev librdmacm-dev libibverbs-dev >/dev/null
-export HOME=/root; mkdir -p /work; cd /work
+export HOME=/work; mkdir -p /work; cd /work # MXL-Preset erwartet vcpkg unter $HOME/vcpkg
 export CARGO_HOME=/work/cargo RUSTUP_HOME=/work/rustup
 else
 
