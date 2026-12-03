@@ -164,6 +164,7 @@ func (s *Store) Get(id string) (Workflow, error) {
 	if err := json.Unmarshal(data, &wf); err != nil {
 		return Workflow{}, err
 	}
+	wf.fillDerived()
 	return wf, nil
 }
 
@@ -185,6 +186,7 @@ func (s *Store) List() ([]Workflow, error) {
 		if err := json.Unmarshal(data, &wf); err != nil {
 			continue
 		}
+		wf.fillDerived()
 		out = append(out, wf)
 	}
 	if err := rows.Err(); err != nil {

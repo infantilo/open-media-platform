@@ -3187,6 +3187,7 @@ export const en: Record<keyof typeof de, string> = {
   "amail.sev.warning": "warning",
   "amail.sev.info": "info / recovery",
   "amail.kind.node-alert": "Node alert (e.g. pipeline broke)",
+  "amail.kind.mxl-reader-late": "MXL reader persistently late",
   "amail.kind.mxl-domain-limit": "MXL domain above its size limit",
   "amail.kind.host-offline": "Host offline",
   "amail.kind.media-lost": "Signal path delivers no media",

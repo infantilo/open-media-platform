@@ -44,7 +44,13 @@ export function roleDomain(role: { domain?: string } | undefined, settings: { do
 export function workflowDomainZone(
   roles: { domain?: string }[] | undefined,
   settings: { domain?: string } | undefined,
+  ownDomain?: string,
 ): string {
+  // Abgeschottet: die eigene Domain gilt als Vorgabe; "workflow" in einer Rolle meint sie ebenfalls.
+  if (ownDomain) {
+    settings = { domain: ownDomain };
+    roles = roles?.map((r) => (r.domain === "workflow" ? { domain: ownDomain } : r));
+  }
   const set = new Set((roles ?? []).map((r) => roleDomain(r, settings)));
   if (set.size === 0) return roleDomain(undefined, settings);
   return set.size === 1 ? [...set][0] : "mixed";
@@ -61,7 +67,11 @@ export interface DomainZone {
  * Zonen der Domain-Ansicht: Standarddomain zuerst, dann die angelegten Domains nach Namen, dann Domains, die nur
  * Instanzen nennen, aber nicht (mehr) angelegt sind (z. B. nach Löschen des Eintrags) — sie sollen nicht verschwinden.
  */
-export function domainZones(known: DomainInfo[], usedNames: Iterable<string>): DomainZone[] {
+export function domainZones(
+  known: DomainInfo[],
+  usedNames: Iterable<string>,
+  own: Map<string, string> = new Map(), // eigene Domain → Name des Workflows
+): DomainZone[] {
   const info = new Map(known.map((d) => [d.default ? DEFAULT_DOMAIN : d.name, d]));
   const names = new Set<string>([DEFAULT_DOMAIN]);
   for (const k of [...info.keys()].sort()) names.add(k);
@@ -70,6 +80,11 @@ export function domainZones(known: DomainInfo[], usedNames: Iterable<string>): D
   for (const n of [...names, ...extra]) {
     const d = info.get(n);
     const base = d?.description || (d || n === DEFAULT_DOMAIN ? "" : "nicht angelegt");
+    const workflow = own.get(n);
+    if (workflow !== undefined) {
+      out.push({ id: n, label: workflow, subtitle: `🔒 ${n}`, isolated: true });
+      continue;
+    }
     out.push({ id: n, label: n === DEFAULT_DOMAIN ? DEFAULT_DOMAIN : n, subtitle: d?.isolated ? `🔒 ${base}`.trim() : base, isolated: !!d?.isolated });
   }
   return out;

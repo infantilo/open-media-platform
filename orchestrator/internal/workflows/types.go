@@ -569,4 +569,14 @@ type Workflow struct {
 	OwnerOrgID string `json:"ownerOrgId,omitempty"`
 	// ImportNotes: Hinweise des Imports (z. B. nicht übernommene Alarmregeln); nur in der Antwort, nicht gespeichert.
 	ImportNotes []string `json:"importNotes,omitempty"`
+	// OwnDomain: Name der eigenen MXL-Domain (nur abgeschottet), beim Lesen berechnet, für die Domain-Ansicht.
+	OwnDomain string `json:"ownDomain,omitempty"`
+}
+
+// fillDerived setzt die beim Lesen berechneten Felder.
+func (w *Workflow) fillDerived() {
+	w.OwnDomain = ""
+	if w.Definition.Settings.Isolated {
+		w.OwnDomain = OwnDomainName(w.ID)
+	}
 }

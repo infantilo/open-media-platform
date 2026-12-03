@@ -114,6 +114,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7335 Energie je Workflow (Schätzung, Nutzerauftrag 2026-12-03,
 7339 Vorschaubild im Kanal-Player (2026-12-03)
 7343 Schutz gegen hängende Nodes in der Oberfläche, Browser-Prüfung Abschottung, Lastmessung (2026-12-03)
+7349 Domain-Ansicht, Leser-Alarm, Mischer-Last, Rocky-10-CI (2026-12-03)
 
 ## ARCHITECTURE.md
 

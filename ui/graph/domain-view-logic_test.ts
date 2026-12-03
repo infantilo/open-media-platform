@@ -72,3 +72,11 @@ Deno.test("abgeschottete Domain: Schloss im Zonenkopf, Sandbox-Erkennung", async
   assertEquals(instanceSandboxed({ extraEnv: {} }), false);
   assertEquals(instanceSandboxed(undefined), false);
 });
+
+Deno.test("abgeschotteter Workflow bekommt eine eigene Zone mit seinem Namen", () => {
+  assertEquals(workflowDomainZone([{}, {}], {}, "wf-1"), "wf-1");
+  assertEquals(workflowDomainZone([{}, { domain: "workflow" }], undefined, "wf-1"), "wf-1");
+  assertEquals(workflowDomainZone([{}, { domain: "default" }], {}, "wf-1"), "mixed");
+  const zones = domainZones([], ["wf-1"], new Map([["wf-1", "Regie"]]));
+  assertEquals(zones.map((z) => [z.id, z.label, z.isolated]), [["default", "default", false], ["wf-1", "Regie", true]]);
+});

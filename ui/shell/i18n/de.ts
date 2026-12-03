@@ -3186,6 +3186,7 @@ export const de = {
   "amail.sev.warning": "Warnung",
   "amail.sev.info": "Info / Entwarnung",
   "amail.kind.node-alert": "Node-Alarm (z. B. Pipeline gerissen)",
+  "amail.kind.mxl-reader-late": "MXL-Leser anhaltend zu spät",
   "amail.kind.mxl-domain-limit": "MXL-Domain über der Größengrenze",
   "amail.kind.host-offline": "Host offline",
   "amail.kind.media-lost": "Sendeweg liefert keine Medien",

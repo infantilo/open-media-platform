@@ -7345,3 +7345,11 @@ Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zust
 - `ui/kit/node-fetch-guard.ts` (Shell und isolierte Node-Oberflächen): laufende gleiche `params`/`descriptor`-Abfragen werden zusammengelegt, je Node höchstens 3 gleichzeitig; Schreibzugriff beendet das Zusammenlegen. Geprüft im Chromium mit angehaltenem Node (`SIGSTOP`): 800 Aufrufe → 3 gleichzeitig, andere Anfragen ≈ 0,1 s.
 - Abschottung im Browser geprüft: Haken/Grenze ohne Layout-Sprung, Speichern behält Einstellungen und Zeitpläne (Formular und Rollen-Designer), Chip, Auswahl „workflow“ im Designer. Energie-Anzeige weiter ohne Messwert-Rechner unbelegt.
 - Last (1 Player + 1 Mischer, 8-s-Messung, % eines Kerns): ohne Programmformat (Player 1080p, Mischer 720p) Mischer 90 / Player 118; Programmformat 720p25: 71 / 94.
+
+## Domain-Ansicht, Leser-Alarm, Mischer-Last, Rocky-10-CI (2026-12-03)
+
+- Domain-Ansicht: ein abgeschotteter Workflow hat eine eigene Zone mit seinem Namen, auch gestoppt (neues Antwortfeld `ownDomain`). Unit-/Go-Tests grün; **im Browser noch nicht geprüft** (Orchestrator muss dafür neu starten).
+- Alarmart `mxl-reader-late` (`orchestrator/reader_reserve.go`): Leser-Reserve in 3 Prüfungen in Folge (10 s Abstand) negativ → einmal melden. Nur lokale Domains. Test der Zähllogik; nicht live ausgelöst.
+- Audio-Mischer: ausgeschaltetes Gate/Kompressor rechnet kein `powf` je Sample (Profil: `pow` ≈ 8 % → 0,1 %; Gesamtlast-Messung zu ungenau für einen Nachweis).
+- `.github/workflows/rocky10.yml`: baut mit `rocky-inside.sh` (`OMP_BUILD_ONLY=1`) in Rocky 10; kein Paket, kein Upload, keine Tests.
+- Offen: Latenzausgleich für getrennte Tonwege braucht eine Entwurfsentscheidung (Medienart je Verbindung und Audio-Latenz im Katalog fehlen); schwarzes Wandbild unter Last ohne Reproduktion nicht untersucht.

@@ -316,6 +316,7 @@ interface WorkflowSummary {
   // category, ...). Der Bearbeiten-Modus liest/schreibt nur roles/
   // connections, muss die übrigen Felder aber beim PUT unangetastet
   // durchreichen (Object-Spread) statt ein neues Objekt zu bauen.
+  ownDomain?: string; // eigene MXL-Domain eines abgeschotteten Workflows
   definition: WorkflowDefinition;
 }
 
@@ -1668,7 +1669,7 @@ export class FlowCanvas extends HTMLElement {
         const set = new Set(Object.values(runtime).map((rt) => instanceDomain(this.#paletteInstances.find((i) => i.id === rt.instanceId))));
         return set.size === 1 ? [...set][0] : "mixed";
       }
-      return workflowDomainZone(wf.definition?.roles, wf.definition?.settings as { domain?: string } | undefined);
+      return workflowDomainZone(wf.definition?.roles, wf.definition?.settings as { domain?: string } | undefined, wf.ownDomain);
     }
     // Nicht gestartet: Zone aus der Planung (voraussichtlicher Host je Rolle); verteilt sich der Workflow auf
     // mehrere Hosts, steht die Kachel in "mixed" und jede beteiligte Zone zeigt einen "Geplant"-Eintrag.
@@ -1778,7 +1779,9 @@ export class FlowCanvas extends HTMLElement {
   #hostZones(tiles: TileSpec[]): { id: string; label: string; metrics?: HostMetrics; maintenance?: HostMaintenance; subtitle?: string }[] {
     if (this.#zoneMode === "domain") {
       const used = this.#paletteInstances.map((i) => instanceDomain(i));
-      const zones: { id: string; label: string; subtitle?: string }[] = domainZones(this.#domains, used);
+      const own = new Map(this.#workflows.flatMap((wf) => (wf.ownDomain ? [[wf.ownDomain, wf.name] as const] : [])));
+      for (const wf of this.#workflowsInScope()) if (wf.ownDomain) used.push(wf.ownDomain);
+      const zones: { id: string; label: string; subtitle?: string }[] = domainZones(this.#domains, used, own);
       const wfMixed = this.#workflowsInScope().some((wf) => this.#zoneIdForWorkflow(wf) === "mixed");
       if (wfMixed || tiles.some((t) => this.#zoneIdForTile(t) === "mixed")) zones.push({ id: "mixed", label: tt("flow.28a45c") });
       return zones;
@@ -3711,7 +3714,7 @@ export class FlowCanvas extends HTMLElement {
         domainBtn.setAttribute("data-role", "domain-view-toggle");
         const domainActive = this.#hostViewEnabled && this.#zoneMode === "domain";
         domainBtn.textContent = domainActive ? tt("flow.domainView.on") : tt("flow.domainView.off");
-        const noDomain = !hasNamedDomains(this.#domains) && !domainActive;
+        const noDomain = !hasNamedDomains(this.#domains) && !this.#workflows.some((wf) => wf.ownDomain) && !domainActive;
         domainBtn.title = noDomain ? tt("flow.domainView.noDomains") : tt("flow.domainView.hint");
         if (domainActive) domainBtn.className = "omp-btn-primary";
         domainBtn.style.cssText = "font-size:var(--omp-font-size-xs);" + (noDomain ? "opacity:.6;" : "");
