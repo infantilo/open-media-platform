@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LÄUFT IM WEGWERF-CONTAINER (Rocky Linux 9 oder 10), gestartet von make-rocky-bundle.sh — nicht von Hand ausführen.
+# LÄUFT IM WEGWERF-CONTAINER (Rocky Linux 9 oder 10), gestartet von make-rocky-bundle.sh oder der CI (rocky10.yml) — nicht von Hand ausführen.
 # Baut OMP gegen die Rocky-Bibliotheken (Rocky-glibc und -GStreamer) und erzeugt das Offline-Paket.
 # Eingänge (read-only): /in/repo (Quellen, git), /in/ui-dist (gebautes UI), /in/images (save-images.sh-Ausgabe)
 # Ausgang: /out  Arbeitsplatz: /work (benanntes Volume, vom Host danach gelöscht)
@@ -73,6 +73,11 @@ export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS="$J"
 mkdir -p nodes/target/release
 (cd nodes/omp-vfa && nice -n 19 go build -o ../target/release/omp-vfa .)
 (cd nodes/omp-vfa-vision && nice -n 19 go build -o ../target/release/omp-vfa-vision .)
+
+if [ "${OMP_BUILD_ONLY:-0}" = 1 ]; then # CI (.github/workflows/rocky10.yml): nur prüfen, dass alles baut
+  say "Nur Build geprüft (OMP_BUILD_ONLY=1), kein Paket"
+  exit 0
+fi
 
 say "Offline-Paket"
 OMP_COMMIT="$(git -C /in/repo rev-parse --short HEAD)"; export OMP_COMMIT

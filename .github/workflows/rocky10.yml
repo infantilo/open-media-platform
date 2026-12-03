@@ -1,0 +1,51 @@
+name: Rocky 10
+
+# Baut OMP in einem Rocky-Linux-10-Container (glibc/GStreamer wie auf dem Zielrechner), mit demselben Skript wie das
+# Offline-Paket (deploy/offline/rocky-inside.sh), aber ohne Paketbau: nichts wird hochgeladen oder veröffentlicht.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1" # montags
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rocky10.yml"
+      - "deploy/offline/**"
+      - "deploy/dev/install-mxl.sh"
+      - "deploy/dev/mxl-patches/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rocky10-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+
+      - name: UI bauen (distributionsunabhängig)
+        run: make ui
+
+      - name: Plattenplatz schaffen
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: In Rocky 10 bauen
+        run: |
+          docker run --rm -e OMP_BUILD_ONLY=1 -e OMP_RPMFUSION=1 -e OMP_BUILD_JOBS="$(nproc)" \
+            -v "$PWD:/in/repo:ro" -v "$PWD/ui/dist:/in/ui-dist:ro" \
+            quay.io/rockylinux/rockylinux:10 bash /in/repo/deploy/offline/rocky-inside.sh
+
+      - name: Plattenplatz danach
+        if: always()
+        run: df -h /
