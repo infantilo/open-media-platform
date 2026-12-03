@@ -1,3 +1,5 @@
+import { assertEquals } from "jsr:@std/assert@1";
+
 
 Deno.test("Leser-Zusammenfassung: kleinste Reserve, Summen, negativ ist schlecht", async () => {
   const { readerSummary } = await import("./mxl-flows-logic.ts");
