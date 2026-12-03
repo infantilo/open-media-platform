@@ -18,13 +18,9 @@ updates:
     groups:
       go-minor-patch:
         update-types: [minor, patch]
-  - package-ecosystem: cargo
-    directory: /nodes
-    schedule:
-      interval: weekly
-    groups:
-      cargo-minor-patch:
-        update-types: [minor, patch]
+  # Kein cargo-Eintrag: der Workspace /nodes haengt per Pfad an third_party/mxl (nicht im Repo), Dependabot kann ihn
+  # nicht aufloesen (jeder Lauf "dependency_file_not_resolvable"). Sicherheitsmeldungen deckt security.yml ab
+  # (cargo audit, cargo deny); Versionsupdates von Hand (cargo update in nodes/).
   - package-ecosystem: github-actions
     directory: /
     schedule:
