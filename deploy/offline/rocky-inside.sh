@@ -44,6 +44,7 @@ git config --global --add safe.directory /in/repo
 mkdir -p /work/src
 (cd /in/repo && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | tar -C /work/src -xf -
 cp -a /in/repo/.git /work/src/.git
+git config --global --add safe.directory /work/src # Kopie gehört in der CI einem anderen Benutzer
 mkdir -p /work/src/ui && cp -a /in/ui-dist /work/src/ui/dist
 cd /work/src
 
