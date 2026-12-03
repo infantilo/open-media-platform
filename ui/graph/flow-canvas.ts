@@ -5,6 +5,7 @@
 // `deno test` geprüft) — dieses Modul bindet sie nur an DOM-/Fetch-/
 // EventSource-APIs.
 
+import { essenceView, FIELDS as REDUNDANCY_FIELDS, redundantEssences, type Essence as RedundancyEssence, type EssenceView as RedundancyView } from "./redundancy-logic.ts";
 import { TallyBoard, tallyLabel } from "./tally-logic.ts";
 import { t as tt, tLoose } from "../shell/i18n.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
@@ -6266,9 +6267,15 @@ export class FlowCanvas extends HTMLElement {
     if (hasBcp008Monitor) {
       this.#panelContent.appendChild(await this.#buildBcp008Section(nodeId, descriptor));
     }
+    const redundant = redundantEssences(descriptor.parameters.map((p) => p.name));
+    if (redundant.length) {
+      this.#panelContent.appendChild(this.#buildRedundancySection(nodeId, redundant));
+    }
 
     for (const param of descriptor.parameters) {
       if (hasBcp008Monitor && isBcp008Param(param.name)) continue;
+      // Messwerte zeigt der Redundanz-Block; die Einstellwerte (redundancy.legTimeoutMs …) bleiben als Zeilen.
+      if (/^redundancy\.(video|audio|anc)\./.test(param.name)) continue;
       const value = await this.#fetchParamValue(nodeId, param.name);
       this.#panelContent.appendChild(this.#buildParamRow(nodeId, param, value));
     }
@@ -6524,6 +6531,81 @@ export class FlowCanvas extends HTMLElement {
     controls.appendChild(resetBtn);
 
     wrapper.appendChild(controls);
+    return wrapper;
+  }
+
+  // ST 2022-7 je Weg (Kapitel 115.5). Feste Zeilen und Spalten, nur Texte und Farben ändern sich beim Auffrischen.
+  #buildRedundancySection(nodeId: string, essences: RedundancyEssence[]): HTMLElement {
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-role", "redundancy-section");
+    wrapper.style.cssText = "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:4px;font-size:11px;font-variant-numeric:tabular-nums;";
+    const heading = document.createElement("div");
+    heading.style.cssText = "font-weight:600;font-size:13px;margin-bottom:6px;";
+    heading.textContent = tt("red.title");
+    wrapper.appendChild(heading);
+    const colors = { ok: "#3fb950", warn: "#d29922", bad: "#f85149", idle: "#6e7681" };
+    const cell = (css = "") => {
+      const e = document.createElement("div");
+      e.style.cssText = `white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${css}`;
+      return e;
+    };
+    const dot = () => {
+      const d = document.createElement("span");
+      d.style.cssText = `display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:${colors.idle};`;
+      return d;
+    };
+    const rows = essences.map((essence) => {
+      const box = document.createElement("div");
+      box.dataset.essence = essence;
+      box.style.cssText = "margin-top:6px;";
+      const head = cell("display:flex;align-items:center;height:18px;");
+      const headDot = dot();
+      const headText = cell("font-weight:600;");
+      head.append(headDot, headText);
+      const legs = [0, 1].map(() => {
+        const row = cell("display:grid;grid-template-columns:14px 52px 1fr 1fr;height:16px;align-items:center;");
+        const parts = { dot: dot(), name: cell(), rate: cell(), lost: cell() };
+        row.append(parts.dot, parts.name, parts.rate, parts.lost);
+        return { row, ...parts };
+      });
+      const foot = cell("height:16px;color:var(--omp-text-dim,#888);");
+      box.append(head, legs[0].row, legs[1].row, foot);
+      wrapper.appendChild(box);
+      return { essence, headDot, headText, legs, foot };
+    });
+    let views = new Map<string, RedundancyView>();
+    let last = 0;
+    const refresh = async () => {
+      const names = essences.flatMap((e) => REDUNDANCY_FIELDS.map((f) => `redundancy.${e}.${f}`));
+      const values = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await this.#fetchParamValue(nodeId, n)] as const)));
+      const now = Date.now();
+      const seconds = last ? (now - last) / 1000 : 0;
+      last = now;
+      const next = new Map<string, RedundancyView>();
+      for (const r of rows) {
+        const v = essenceView(r.essence, values, views.get(r.essence), seconds);
+        next.set(r.essence, v);
+        r.headDot.style.background = colors[v.tone];
+        r.headText.textContent = `${tt(`red.essence.${r.essence}`)}: ${tt(`red.state.${v.state}`)}`;
+        v.legs.forEach((leg, i) => {
+          const c = r.legs[i];
+          c.dot.style.background = leg.up === null ? colors.idle : leg.up ? colors.ok : colors.bad;
+          c.name.textContent = tt("red.leg", { p0: i === 0 ? "A" : "B" });
+          c.rate.textContent = tt("red.rate", { p0: leg.rate ?? "–" });
+          c.lost.textContent = tt("red.lost", { p0: leg.lost ?? "–" });
+        });
+        r.foot.textContent = tt("red.delay", { p0: v.delayMs }) + (v.ssrcMismatch ? ` · ${tt("red.ssrc")}` : "");
+        r.foot.title = r.foot.textContent;
+      }
+      views = next;
+    };
+    // Auffrischen, solange der Block im Panel hängt; beim Neuaufbau oder Schließen endet die Kette von selbst.
+    const loop = async (first: boolean) => {
+      if (!first && !wrapper.isConnected) return;
+      await refresh();
+      setTimeout(() => void loop(false), 2000);
+    };
+    void loop(true);
     return wrapper;
   }
 
