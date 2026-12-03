@@ -1445,7 +1445,8 @@ fn build_source_branch(
             if gate_probe.load(Ordering::Relaxed) {
                 gst::PadProbeReturn::Ok
             } else {
-                gst::PadProbeReturn::Drop
+                // `Handled`, nicht `Drop`: mit gstreamer-rs und GStreamer 1.22 meldet `Drop` bei jedem Puffer „mini_object != NULL“
+                gst::PadProbeReturn::Handled
             }
         });
     }
@@ -2333,7 +2334,8 @@ fn build_pip_2d_chain(
     if std::env::var("OMP_PIP_2D_IDLE_SKIP").map_or(true, |v| v != "0") {
         if let Some(pad) = scale.static_pad("sink") {
             pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
-                if live.load(Ordering::Relaxed) { gst::PadProbeReturn::Ok } else { gst::PadProbeReturn::Drop }
+                // `Handled`, nicht `Drop`: mit gstreamer-rs und GStreamer 1.22 meldet `Drop` bei jedem Puffer „mini_object != NULL“
+                if live.load(Ordering::Relaxed) { gst::PadProbeReturn::Ok } else { gst::PadProbeReturn::Handled }
             });
         }
     } else {

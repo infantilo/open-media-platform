@@ -316,7 +316,8 @@ fn build(
             if live_probe.load(Ordering::Relaxed) {
                 gst::PadProbeReturn::Ok
             } else {
-                gst::PadProbeReturn::Drop
+                // `Handled`, nicht `Drop`: mit gstreamer-rs und GStreamer 1.22 meldet `Drop` bei jedem Puffer „mini_object != NULL“
+                gst::PadProbeReturn::Handled
             }
         });
     }
