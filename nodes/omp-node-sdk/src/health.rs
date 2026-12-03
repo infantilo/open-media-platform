@@ -31,6 +31,9 @@ pub struct Status {
     /// Raten-Kennzahlen (z. B. `video_fps`), s. [`crate::kpi`]; leer = nicht gesendet.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub kpis: std::collections::BTreeMap<String, f64>,
+    /// Messwerte zum Mediennetz (z. B. ST 2022-7 je Weg, Kapitel 115); `None` = nicht gesendet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub net: Option<serde_json::Value>,
 }
 
 /// Auf `omp.alert.<node_id>` veröffentlichter Payload — ein Node meldet

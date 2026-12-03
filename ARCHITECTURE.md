@@ -5157,16 +5157,14 @@ nach Weg/Zustand, Klick öffnet den vorhandenen Signalweg). Karte „Medienflüs
 Keine Messung von Bildinhalt (das macht `omp-scope`), keine Prüfung nach ST 2110-21, keine Hardware-Zeitstempel,
 keine Umschaltung (die nahtlose Umschaltung macht weiterhin der Jitterbuffer; dieses Kapitel beobachtet nur).
 
-### 39.8 Offene Fragen an den Nutzer
+### 39.8 Entscheidungen des Nutzers (2026-12-03)
 
-1. Kann der Normtext von ST 2022-7 (und ST 2059-2) beschafft werden? Ohne ihn bleiben Schwellen OMP-Vorgaben und es
-   gibt keine Konformitätsaussage.
-2. Netzkarte je Weg (`..._IFACE`, `..._B_IFACE`) als neue Start-Option aufnehmen (115.3a)? Ohne sie ist echte
-   Zwei-Netz-Redundanz auf einem Host mit zwei Karten nicht sicher eingerichtet.
-3. Soll der Monitor getrennt je Essenz werden (eigener BCP-Monitor für Audio)? Heute teilen sich Video und Audio
-   einen; die Spec ist je Empfänger gedacht.
-4. Zweiter Weg auch für ANC (ST 2110-40) und `omp-aes67-gateway` nachrüsten (Redundanz selbst, nicht nur Anzeige)?
-5. Stufe 2: Darf der Host-Agent einen PTP-Dienst des Betriebssystems abfragen bzw. `/dev/ptpN` lesen, oder bleibt
-   es bei den Werten der Node-Uhren und `adjtimex`?
-6. Prüfen lassen: Jitterbuffer-Latenz 200 ms bei Rohvideo. Bei sehr hohen Paketraten liegen in 200 ms mehr Pakete,
-   als die halbe 16-Bit-Nummernfolge fasst; ob der Jitterbuffer das sauber verarbeitet, ist ungeprüft (115.0).
+1. Normtexte (ST 2022-7, ST 2059-2) liegen **noch nicht** vor: Schwellen bleiben OMP-Vorgaben, keine Konformitätsaussage.
+2. Netzkarte je Weg: **ja** (115.3a).
+3. Getrennte Überwachung: **optional**, als einstellbare Gruppen aus Video, Audio und Daten (115.3b). Standard bleibt ein
+   gemeinsamer Monitor.
+4. Zweiter Weg für ANC (ST 2110-40) und `omp-aes67-gateway`: **ja** (115.3c).
+5. Abfrage eines PTP-Dienstes des Betriebssystems durch den Host-Agent (Stufe 2): **ja, aber als abschaltbare
+   Einstellung** (Standard aus).
+
+Weiter offen (Prüfung, keine Entscheidung): Jitterbuffer mit mehr als 32 768 Paketen im Fenster (115.0 c).

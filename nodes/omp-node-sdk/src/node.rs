@@ -258,6 +258,7 @@ pub struct NodeHandle {
     shared_receivers: Arc<std::sync::Mutex<RegisteredReceivers>>,
     liveness: Arc<crate::liveness::LivenessMonitor>,
     kpis: Arc<crate::kpi::RateKpis>,
+    net: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
     /// Quellen, die dieser Node gerade auf Sendung hat; `None`, solange er nie Tally gesendet hat (kein Geber).
     tally_on: Arc<std::sync::Mutex<Option<std::collections::BTreeSet<String>>>>,
 }
@@ -304,6 +305,11 @@ impl NodeHandle {
     /// Health-Takt veröffentlicht daraus `kpis[name]` = Ereignisse je Sekunde, der Orchestrator zeigt Mittel/Minimum im Health-Tab.
     pub fn register_rate_kpi(&self, name: impl Into<String>, counter: Arc<std::sync::atomic::AtomicU64>) {
         self.kpis.register(name, counter);
+    }
+
+    /// Netz-Messwerte, die der nächste Health-Takt im Feld `net` mitschickt.
+    pub fn set_net_health(&self, value: serde_json::Value) {
+        *self.net.lock().expect("lock poisoned") = Some(value);
     }
 
     pub fn unregister_rate_kpi(&self, name: &str) {
@@ -897,6 +903,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
 
     let liveness = Arc::new(crate::liveness::LivenessMonitor::new());
     let kpis = Arc::new(crate::kpi::RateKpis::new());
+    let net: Arc<std::sync::Mutex<Option<serde_json::Value>>> = Default::default();
 
     let handle = NodeHandle {
         node_id: node_id.clone(),
@@ -907,6 +914,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         shared_receivers: shared_receivers.clone(),
         liveness: liveness.clone(),
         kpis: kpis.clone(),
+        net: net.clone(),
         tally_on: Default::default(),
     };
 
@@ -994,6 +1002,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         config.media_ready,
         liveness,
         kpis,
+        net,
     ));
 
     Ok(handle)
@@ -1042,6 +1051,7 @@ async fn heartbeat_loop(
     media_ready: MediaReadySource,
     liveness: Arc<crate::liveness::LivenessMonitor>,
     kpis: Arc<crate::kpi::RateKpis>,
+    net: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
 ) {
     let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
     loop {
@@ -1139,6 +1149,7 @@ async fn heartbeat_loop(
                 // Reiner Empfänger ohne aktive Verbindung: nichts zu liefern, also bereit (kein Fehlalarm im Signalweg).
                 media_ready: media_ready.is_ready() || (all_senders.is_empty() && crate::connection::receivers_all_idle()),
                 kpis: kpis.sample(std::time::Instant::now()),
+                net: net.lock().expect("lock poisoned").clone(),
             };
             if let Err(e) = publisher.publish(&status).await {
                 eprintln!("omp-node-sdk: health publish failed: {e}");

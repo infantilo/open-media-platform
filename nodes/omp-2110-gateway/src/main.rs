@@ -29,6 +29,7 @@
 //!   AES67-Discovery-Erwartung).
 
 mod pipeline;
+mod redundancy;
 mod sdp;
 
 use std::collections::BTreeMap;
@@ -125,6 +126,8 @@ struct IngestStore {
     audio_channels: i32,
     /// AMWA IS-08 (D21).
     channel_mapping: Arc<ChannelMapping<IngestMatrixApply>>,
+    /// ST 2022-7 je Weg (Kapitel 115).
+    redundancy: Arc<redundancy::Redundancy>,
 }
 
 impl ParamStore for IngestStore {
@@ -186,11 +189,15 @@ impl ParamStore for IngestStore {
             ParamSpec { name: "ingest.labelFallbacks".to_string(), kind: ParamType::Number, unit: None, range: None, readonly: true },
             ParamSpec { name: "ingest.labelMessage".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
         ];
+        parameters.extend(self.redundancy.param_specs());
         parameters.extend(self.monitor.param_specs("monitor"));
         Descriptor { latency: None, parameters, methods: self.monitor.method_specs("monitor") }
     }
 
     fn get(&self, name: &str) -> Option<Value> {
+        if name.starts_with("redundancy.") {
+            return self.redundancy.get(name);
+        }
         match name {
             "direction" => Some(serde_json::json!("ingest")),
             "flowId" => Some(serde_json::json!(self.flow_id)),
@@ -224,17 +231,22 @@ impl ParamStore for IngestStore {
             _ => self.monitor.get("monitor", name, None, || {
                 let (lost, late) = self.pipeline.jitterbuffer_stats();
                 let (audio_lost, audio_late) = self.pipeline.audio_jitterbuffer_stats();
-                vec![
+                let mut counters = vec![
                     ("num-lost".to_string(), "RTP-Pakete (Video), laut rtpjitterbuffer verloren".to_string(), lost as i64),
                     ("num-late".to_string(), "RTP-Pakete (Video), laut rtpjitterbuffer zu spät angekommen".to_string(), late as i64),
                     ("audio-num-lost".to_string(), "RTP-Pakete (Audio), laut rtpjitterbuffer verloren".to_string(), audio_lost as i64),
                     ("audio-num-late".to_string(), "RTP-Pakete (Audio), laut rtpjitterbuffer zu spät angekommen".to_string(), audio_late as i64),
-                ]
+                ];
+                counters.extend(self.redundancy.lost_counters());
+                counters
             }),
         }
     }
 
     fn set(&self, name: &str, value: Value) -> Result<(), SetError> {
+        if name.starts_with("redundancy.") {
+            return if self.redundancy.set(name, &value) { Ok(()) } else { Err(SetError::Unknown) };
+        }
         if name == "ingest.labelSource" {
             let on = match value.as_str() {
                 Some("rtp") => true,
@@ -258,6 +270,7 @@ impl ParamStore for IngestStore {
 
     fn invoke(&self, name: &str, _args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
         if self.monitor.invoke("monitor", name) {
+            self.redundancy.reset_counters();
             Ok(())
         } else {
             Err(InvokeError::Unknown)
@@ -807,7 +820,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             // Moduldoku) — sofort aktivieren, kein IS-05-Connect-Ereignis
             // wie bei Output.
             monitor.activate();
-            spawn_ingest_monitor_tick(monitor.clone(), pipeline_handle.clone());
+            let redundancy = Arc::new(redundancy::Redundancy::new(pipeline_handle.video_redundancy.clone(), pipeline_handle.audio_redundancy.clone()));
+            let (net_tx, net_rx) = tokio::sync::mpsc::unbounded_channel();
+            spawn_ingest_monitor_tick(monitor.clone(), pipeline_handle.clone(), redundancy.clone(), net_tx);
 
             // AMWA IS-08 (D21) — "2110-audio-in" bündelt die per Netzwerk
             // empfangenen Audiokanäle (kein IS-04-Receiver dafür
@@ -848,6 +863,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 audio_multicast_group,
                 audio_channels,
                 channel_mapping,
+                redundancy,
             });
 
             let handle = omp_node_sdk::start(
@@ -910,7 +926,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             // Nachtrag 130/131).
             handle.register_worker("pipeline", pipeline_heartbeat);
 
-            run_event_loop(handle, &mut events_rx, shutdown, vec![pipeline_thread]).await;
+            run_event_loop(handle, &mut events_rx, Some(net_rx), shutdown, vec![pipeline_thread]).await;
         }
         Direction::Output => {
             let destination_host = env_or("OMP_2110_GATEWAY_DEST_HOST", "239.1.1.1");
@@ -1156,7 +1172,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             handle.register_worker("audio-pipeline", audio_pipeline_heartbeat);
             tally_giver.attach(handle.clone());
 
-            run_event_loop(handle, &mut events_rx, shutdown, vec![pipeline_thread, audio_pipeline_thread]).await;
+            run_event_loop(handle, &mut events_rx, None, shutdown, vec![pipeline_thread, audio_pipeline_thread]).await;
         }
     }
 
@@ -1179,7 +1195,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 /// `connectionStatus` (`num-lost` bleibt 0, aber `media_ready()` fällt
 /// zurück auf `false`, sobald der Depayloader keine neuen Buffer mehr
 /// sieht — s. `pipeline::IngestHandle`-Doku zur "media-ready"-Probe).
-fn spawn_ingest_monitor_tick(monitor: Arc<omp_node_sdk::Monitor>, pipeline: Arc<pipeline::IngestHandle>) {
+fn spawn_ingest_monitor_tick(
+    monitor: Arc<omp_node_sdk::Monitor>,
+    pipeline: Arc<pipeline::IngestHandle>,
+    redundancy: Arc<redundancy::Redundancy>,
+    net: tokio::sync::mpsc::UnboundedSender<redundancy::Outcome>,
+) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         let (mut prev_lost, mut prev_late) = pipeline.jitterbuffer_stats();
@@ -1212,10 +1233,15 @@ fn spawn_ingest_monitor_tick(monitor: Arc<omp_node_sdk::Monitor>, pipeline: Arc<
             prev_audio_lost = audio_lost;
             prev_audio_late = audio_late;
             let total_lost = delta_lost + delta_audio_lost;
-            let total_late = delta_late + delta_audio_late;
+            // ST 2022-7: Mit zweitem Weg zählt der Jitterbuffer die Doppelpakete als „zu spät“ (Vorprüfung 115.0),
+            // deshalb geht `num-late` dieser Essenz nicht in den Status ein. Echter Verlust steht weiter in `num-lost`.
+            let outcome = redundancy.tick(delay);
+            let total_late = if redundancy.has_video() { 0 } else { delta_late } + if redundancy.has_audio() { 0 } else { delta_audio_late };
+            let degraded = outcome.degraded.clone();
+            let _ = net.send(outcome);
             let connection_level = if total_lost > 0 {
                 omp_node_sdk::HealthLevel::Unhealthy
-            } else if total_late > 0 {
+            } else if total_late > 0 || degraded.is_some() {
                 omp_node_sdk::HealthLevel::PartiallyHealthy
             } else {
                 omp_node_sdk::HealthLevel::Healthy
@@ -1223,9 +1249,10 @@ fn spawn_ingest_monitor_tick(monitor: Arc<omp_node_sdk::Monitor>, pipeline: Arc<
             monitor.activity.observe(
                 connection_level,
                 delay,
-                Some(&format!(
-                    "rtpjitterbuffer meldet {total_lost} verlorene/{total_late} verspätete Pakete seit dem letzten Tick (Video+Audio)"
-                )),
+                Some(&match (&degraded, total_lost) {
+                    (Some(message), 0) => message.clone(),
+                    _ => format!("rtpjitterbuffer meldet {total_lost} verlorene/{total_late} verspätete Pakete seit dem letzten Tick (Video+Audio)"),
+                }),
             );
 
             let stream_level = if pipeline.media_ready() && pipeline.audio_media_ready() {
@@ -1305,9 +1332,25 @@ fn spawn_output_monitor_tick(
 async fn run_event_loop(
     handle: omp_node_sdk::NodeHandle,
     events_rx: &mut tokio::sync::mpsc::UnboundedReceiver<pipeline::Event>,
+    net_rx: Option<tokio::sync::mpsc::UnboundedReceiver<redundancy::Outcome>>,
     shutdown: Arc<AtomicBool>,
     pipeline_threads: Vec<std::thread::JoinHandle<()>>,
 ) {
+    // Netz-Messwerte und -Alarme (Kapitel 115); endet nie von selbst, damit allein die Pipeline über das Ende entscheidet.
+    let net = async {
+        if let Some(mut rx) = net_rx {
+            while let Some(outcome) = rx.recv().await {
+                if let Some(health) = outcome.health {
+                    handle.set_net_health(health);
+                }
+                for a in outcome.alerts {
+                    eprintln!("omp-2110-gateway: {} {}: {}", a.kind, a.state, a.message);
+                    handle.publish_alert_ex(a.kind, a.state, "warning", "", a.message).await;
+                }
+            }
+        }
+        std::future::pending::<()>().await
+    };
     let events = async {
         while let Some(event) = events_rx.recv().await {
             match event {
@@ -1325,6 +1368,7 @@ async fn run_event_loop(
         _ = tokio::signal::ctrl_c() => {
             eprintln!("omp-2110-gateway: shutdown requested");
         }
+        _ = net => {}
         _ = events => {
             eprintln!("omp-2110-gateway: pipeline thread ended");
         }

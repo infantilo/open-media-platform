@@ -54,6 +54,7 @@ use std::time::Duration;
 
 use gst::prelude::*;
 use gstreamer as gst;
+use omp_mediaio::st2022_7::RedundancyStats;
 use omp_mediaio::Output;
 use omp_mediaio::mxl::{MxlAudioInput, MxlAudioOutput, MxlContext, MxlVideoInput, MxlVideoOutput};
 use omp_mediaio::st2110::{St2110AudioInput, St2110AudioOutput, St2110VideoInput, St2110VideoOutput};
@@ -176,6 +177,10 @@ pub fn wire_depth() -> Result<u8, String> {
 
 /// ST 2022-7 Empfang: zweiter Schenkel aus `<prefix>_B_PORT` und optional `<prefix>_B_GROUP` (z. B. Präfix
 /// `OMP_2110_GATEWAY_LISTEN`, `OMP_2110_GATEWAY_AUDIO_LISTEN`). `None` = kein zweiter Schenkel.
+fn redundancy_monitor() -> bool {
+    !matches!(std::env::var("OMP_2110_GATEWAY_REDUNDANCY_MONITOR").as_deref(), Ok("off" | "0" | "false"))
+}
+
 fn redundant_rx(prefix: &str) -> Result<Option<(u16, Option<String>)>, String> {
     let Ok(port) = std::env::var(format!("{prefix}_B_PORT")) else { return Ok(None) };
     let port = port.trim().parse::<u16>().map_err(|e| format!("{prefix}_B_PORT: {e}"))?;
@@ -225,6 +230,9 @@ pub struct IngestHandle {
     pub video_labels: Arc<omp_mediaio::rtplabel::RtpLabels>,
     pub audio_labels: Arc<omp_mediaio::rtplabel::RtpLabels>,
     pub label_clock: &'static str,
+    /// ST 2022-7: Messung je Empfangsweg; `None` ohne zweiten Weg oder bei abgeschalteter Messung.
+    pub video_redundancy: Option<Arc<RedundancyStats>>,
+    pub audio_redundancy: Option<Arc<RedundancyStats>>,
 }
 
 impl IngestHandle {
@@ -316,12 +324,16 @@ pub fn run_ingest(
             return;
         }
     };
+    let mut video_redundancy = None;
     match redundant_rx("OMP_2110_GATEWAY_LISTEN") {
         Ok(Some((port, group))) => {
-            if let Err(e) = input.add_redundant_leg(&pipeline, port, group.as_deref(), false) {
-                let _ = tx.send(Event::Error(e.clone()));
-                let _ = ready.send(Err(e));
-                return;
+            match input.add_redundant_leg(&pipeline, port, group.as_deref(), redundancy_monitor()) {
+                Ok(stats) => video_redundancy = stats,
+                Err(e) => {
+                    let _ = tx.send(Event::Error(e.clone()));
+                    let _ = ready.send(Err(e));
+                    return;
+                }
             }
         }
         Ok(None) => {}
@@ -387,12 +399,16 @@ pub fn run_ingest(
             return;
         }
     };
+    let mut audio_redundancy = None;
     match redundant_rx("OMP_2110_GATEWAY_AUDIO_LISTEN") {
         Ok(Some((port, group))) => {
-            if let Err(e) = audio_input.add_redundant_leg(&pipeline, port, group.as_deref(), false) {
-                let _ = tx.send(Event::Error(e.clone()));
-                let _ = ready.send(Err(e));
-                return;
+            match audio_input.add_redundant_leg(&pipeline, port, group.as_deref(), redundancy_monitor()) {
+                Ok(stats) => audio_redundancy = stats,
+                Err(e) => {
+                    let _ = tx.send(Event::Error(e.clone()));
+                    let _ = ready.send(Err(e));
+                    return;
+                }
             }
         }
         Ok(None) => {}
@@ -490,6 +506,8 @@ pub fn run_ingest(
     }
 
     let _ = ready.send(Ok(IngestHandle {
+        video_redundancy,
+        audio_redundancy,
         pipeline: pipeline.clone(),
         input,
         _output: output,
