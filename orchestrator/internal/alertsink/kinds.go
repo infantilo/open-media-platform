@@ -137,6 +137,8 @@ func init() {
 		{Kind: "signal-dataLoss", Severity: SevWarning, Group: "signal", Label: "Signal: Datenspur fehlt (ANC, Zeitcode, Untertitel)", LabelEN: "Signal: data track missing (ANC, timecode, subtitles)"},
 		{Kind: "signal-signalLoss", Severity: SevCritical, Group: "signal", Label: "Signal: Signalverlust", LabelEN: "Signal: signal loss"},
 		{Kind: "signal-formatMismatch", Severity: SevWarning, Group: "signal", Label: "Signal: Format weicht ab", LabelEN: "Signal: format mismatch"},
+		{Kind: "net-redundancy-lost", Severity: SevWarning, Group: "net", Label: "Netz: Redundanz verloren (ST 2022-7)", LabelEN: "Network: redundancy lost (ST 2022-7)"},
+		{Kind: "net-diffdelay-high", Severity: SevWarning, Group: "net", Label: "Netz: Laufzeitunterschied der Wege zu groß", LabelEN: "Network: path delay difference too large"},
 		{Kind: "user-action", Severity: SevInfo, Group: "user", Label: "Manuelle Benutzeraktion", OptIn: true},
 	} {
 		RegisterKind(k)

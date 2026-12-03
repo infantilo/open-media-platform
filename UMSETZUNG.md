@@ -7423,7 +7423,7 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 | 115.3a Netzkarte je Weg | offen |
 | 115.3b Monitor-Gruppen | offen |
 | 115.3c Zweiter Weg ANC/AES67 | offen |
-| 115.4 Orchestrator | offen |
+| 115.4 Orchestrator | erledigt 03.12.2026 (Go-Tests grün); noch kein Lauf mit neu gestartetem Orchestrator |
 | 115.5 UI | offen |
 | 115.6 Doku Stufe 1 | offen |
 | 115.7 PTP-Werte im Node | offen |

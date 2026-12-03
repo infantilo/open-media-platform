@@ -80,6 +80,7 @@ type handlerOptions struct {
 	alertStatus         func(alertsink.Alert) *alertsink.StatusReport
 	startupSkipped      []string
 	workflowRuns        WorkflowRunReader
+	netStats            NetReader
 }
 
 // MediaKPIReader liefert Medien-Kennzahlen je Node (implementiert von *kpi.Tracker, Audit M7).

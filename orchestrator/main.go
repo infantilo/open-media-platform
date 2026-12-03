@@ -9,6 +9,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/clusterupdate"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/kpi"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/uiorigin"
@@ -341,10 +342,13 @@ func main() {
 	kpiTracker := kpi.NewTracker()
 	// Flugschreiber (Kap. 72.10): die letzten 15 Minuten der Node-Kennzahlen und Prozesswerte in 5-s-Auflösung, Grundlage von „Einfrieren“.
 	flightBox := blackbox.New()
+	// Kapitel 115: Netz-Messwerte der Nodes (ST 2022-7 je Weg).
+	netStats := netstat.New()
 	go func() {
 		ch, cancel := hub.Subscribe()
 		defer cancel()
 		for ev := range ch {
+			netStats.Observe(ev)
 			if id, label, ready, kpis, ok := kpi.FromEvent(ev); ok {
 				kpiTracker.Observe(id, label, ready, kpis, time.Now())
 				flightBox.Record(id, label, ready, kpis, time.Now())
@@ -1843,7 +1847,7 @@ func main() {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
 		return h, err
-	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
+	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithNetStats(netStats), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
 		sg := hostSigner.Load()
 		if sg == nil {
 			return errors.New("no command channel")

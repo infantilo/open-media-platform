@@ -1851,6 +1851,13 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/net/redundancy",
+    "auth": "auth",
+    "when": "options.netStats != nil",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/nodes",
     "auth": "auth",
     "domain": "core"

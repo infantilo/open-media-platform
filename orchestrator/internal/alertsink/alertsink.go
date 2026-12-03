@@ -272,7 +272,7 @@ func FromEvent(ev sse.Event) (Alert, bool) {
 	if p.Message == "" {
 		p.Message = string(ev.Data)
 	}
-	if strings.HasPrefix(p.Kind, "signal-") {
+	if strings.HasPrefix(p.Kind, "signal-") || strings.HasPrefix(p.Kind, "net-") {
 		if _, known := lookupKind(p.Kind); known {
 			sev := SevWarning
 			switch p.Severity {
