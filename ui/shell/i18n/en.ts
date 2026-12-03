@@ -1021,6 +1021,7 @@ export const en: Record<keyof typeof de, string> = {
   "flow.f3e350": "Edit: {p0}",
   "flow.de024d": "Auto-arrange",
   "flow.486700": "Arrange tiles by signal flow — sources left, sinks right.",
+  "flow.saveInWorkflow": "Save in workflow",
   "flow.b97d23": "Save",
   "flow.27e3d2": "No unsaved changes",
   "flow.save_live_state": "Also saves the current state of the nodes (pattern, keyer, channels …) as the start state",

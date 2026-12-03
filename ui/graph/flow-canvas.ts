@@ -3630,7 +3630,7 @@ export class FlowCanvas extends HTMLElement {
 
       const dirty = this.#isDraftDirty();
       const saveBtn = document.createElement("button");
-      saveBtn.textContent = isLive ? "Im Workflow speichern" : tt("flow.b97d23");
+      saveBtn.textContent = isLive ? tt("flow.saveInWorkflow") : tt("flow.b97d23");
       if (dirty) saveBtn.className = "omp-btn-primary";
       saveBtn.style.cssText = "font-size:var(--omp-font-size-xs);";
       // Laufender Workflow: immer speicherbar. Einstellungen der Nodes (Muster, Keyer, Kanäle …) lassen sich nicht billig mit dem

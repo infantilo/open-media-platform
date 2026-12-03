@@ -1020,6 +1020,7 @@ export const de = {
   "flow.f3e350": "Bearbeiten: {p0}",
   "flow.de024d": "Auto-Anordnen",
   "flow.486700": "Kacheln nach Signalfluss anordnen — Quellen links, Senken rechts.",
+  "flow.saveInWorkflow": "Im Workflow speichern",
   "flow.b97d23": "Speichern",
   "flow.27e3d2": "Keine ungespeicherten Änderungen",
   "flow.save_live_state": "Speichert auch den aktuellen Zustand der Nodes (Muster, Keyer, Kanäle …) als Startzustand",
