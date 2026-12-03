@@ -7339,3 +7339,9 @@ Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zust
 ## Vorschaubild im Kanal-Player (2026-12-03)
 
 `omp-channel-player` liefert `previewUrl` (320×180, 5 Bilder/s, nicht im Tonbetrieb), damit Mischer-/Kreuzschienen-Tasten ein Bild zeigen. Geprüft: Einzelinstanz mit Testbild, JPEG über den Orchestrator. Nicht geprüft: Dateien, gehaltene Items, Mehraufwand unter Last.
+
+## Schutz gegen hängende Nodes in der Oberfläche, Browser-Prüfung Abschottung, Lastmessung (2026-12-03)
+
+- `ui/kit/node-fetch-guard.ts` (Shell und isolierte Node-Oberflächen): laufende gleiche `params`/`descriptor`-Abfragen werden zusammengelegt, je Node höchstens 3 gleichzeitig; Schreibzugriff beendet das Zusammenlegen. Geprüft im Chromium mit angehaltenem Node (`SIGSTOP`): 800 Aufrufe → 3 gleichzeitig, andere Anfragen ≈ 0,1 s.
+- Abschottung im Browser geprüft: Haken/Grenze ohne Layout-Sprung, Speichern behält Einstellungen und Zeitpläne (Formular und Rollen-Designer), Chip, Auswahl „workflow“ im Designer. Energie-Anzeige weiter ohne Messwert-Rechner unbelegt.
+- Last (1 Player + 1 Mischer, 8-s-Messung, % eines Kerns): ohne Programmformat (Player 1080p, Mischer 720p) Mischer 90 / Player 118; Programmformat 720p25: 71 / 94.
