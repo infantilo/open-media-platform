@@ -401,8 +401,8 @@ pub struct St2110VideoInput {
 
 impl St2110VideoInput {
     /// ST 2022-7: zweiten Empfangsschenkel einbauen (s. [`St2110AudioInput::add_redundant_leg`]).
-    pub fn add_redundant_leg(&self, pipeline: &gst::Pipeline, port: u16, group: Option<&str>) -> Result<(), String> {
-        crate::st2022_7::add_rx_leg(pipeline, &self.jitterbuffer, "st2110_video_src_b", port, &self.rtp_caps, group)
+    pub fn add_redundant_leg(&self, pipeline: &gst::Pipeline, port: u16, group: Option<&str>, monitor: bool) -> Result<Option<std::sync::Arc<crate::st2022_7::RedundancyStats>>, String> {
+        crate::st2022_7::add_rx_leg(pipeline, &self.jitterbuffer, "st2110_video_src_b", port, &self.rtp_caps, group, monitor)
     }
 
     /// Halbbild-Empfang: GStreamers `rtpvrawdepay` kann das nicht (1.22), deshalb `jitterbuffer → appsink`, der eigene
@@ -890,8 +890,8 @@ pub struct St2110AudioInput {
 impl St2110AudioInput {
     /// ST 2022-7: zweiten Empfangsschenkel (andere Gruppe/anderer Port, anderes Netz) einbauen. Vor dem Start der
     /// Pipeline aufrufen; doppelt ankommende Pakete verwirft der Jitterbuffer.
-    pub fn add_redundant_leg(&self, pipeline: &gst::Pipeline, port: u16, group: Option<&str>) -> Result<(), String> {
-        crate::st2022_7::add_rx_leg(pipeline, &self.jitterbuffer, "st2110_audio_src_b", port, &self.rtp_caps, group)
+    pub fn add_redundant_leg(&self, pipeline: &gst::Pipeline, port: u16, group: Option<&str>, monitor: bool) -> Result<Option<std::sync::Arc<crate::st2022_7::RedundancyStats>>, String> {
+        crate::st2022_7::add_rx_leg(pipeline, &self.jitterbuffer, "st2110_audio_src_b", port, &self.rtp_caps, group, monitor)
     }
 
     /// `multicast_group`: s. `St2110VideoInput::new`-Doku, identisches
@@ -1348,7 +1348,7 @@ mod tests {
         let rp = gst::Pipeline::new();
         // Empfänger: Schenkel A lauscht auf dem toten Port 52360 (dort sendet Schenkel A, kommt an), B auf 52361.
         let input = St2110VideoInput::new_with_depth(&rp, 52361, 320, 180, 25, 1, None, 10).unwrap();
-        input.add_redundant_leg(&rp, 52362, None).unwrap(); // zweiter Schenkel lauscht auf einem Port ohne Sender
+        input.add_redundant_leg(&rp, 52362, None, false).unwrap(); // zweiter Schenkel lauscht auf einem Port ohne Sender
         let got = Arc::new(AtomicBool::new(false));
         let g = got.clone();
         input.tail.static_pad("src").unwrap().add_probe(gst::PadProbeType::BUFFER, move |_, _| {

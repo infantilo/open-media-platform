@@ -318,7 +318,7 @@ pub fn run_ingest(
     };
     match redundant_rx("OMP_2110_GATEWAY_LISTEN") {
         Ok(Some((port, group))) => {
-            if let Err(e) = input.add_redundant_leg(&pipeline, port, group.as_deref()) {
+            if let Err(e) = input.add_redundant_leg(&pipeline, port, group.as_deref(), false) {
                 let _ = tx.send(Event::Error(e.clone()));
                 let _ = ready.send(Err(e));
                 return;
@@ -389,7 +389,7 @@ pub fn run_ingest(
     };
     match redundant_rx("OMP_2110_GATEWAY_AUDIO_LISTEN") {
         Ok(Some((port, group))) => {
-            if let Err(e) = audio_input.add_redundant_leg(&pipeline, port, group.as_deref()) {
+            if let Err(e) = audio_input.add_redundant_leg(&pipeline, port, group.as_deref(), false) {
                 let _ = tx.send(Event::Error(e.clone()));
                 let _ = ready.send(Err(e));
                 return;

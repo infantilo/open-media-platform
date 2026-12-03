@@ -5050,7 +5050,9 @@ monoton seit Prozessstart (übliches Verhalten von Zählern; ein Prozessneustart
 **CPU-Kosten.** Je Paket: ein lesendes Map, einige Byte lesen, drei bis fünf atomare Operationen auf Speicher, den
 nur dieser Thread schreibt; jede 1024. Nummer ein Ringeintrag. Erwartung (nicht gemessen): deutlich unter dem Aufwand,
 den `udpsrc` je Paket ohnehin hat. In 115.2 wird gemessen (kurz, kleiner Strom, `nice`), Ergebnis kommt hierher.
-Abschaltbar über `redundancy.monitor = false` (dann keine Probe, Zustand `Unknown`).
+**Erste Messung 03.12.2026** (Debug-Build, 640×360, 50 Bilder/s, rund 7 700 Pakete/s je Weg, Sender im selben Prozess,
+je zweimal 6 s): 9,7/9,9 s CPU ohne Probe, 10,4/10,5 s mit Probe, also rund 7 % mehr. Ein optimierter Build ist **noch
+nicht** gemessen, HD-Raten ebenfalls nicht. Abschaltbar über `redundancy.monitor = false` (dann keine Probe, Zustand `Unknown`).
 
 **Senderseite.** Beide Wege tragen dieselben Pakete aus einem `tee`; eine Messung je Weg gäbe keinen Mehrwert.
 Ehrlich: ohne Rückmeldung vom Empfänger sieht der Sender nicht, ob ein Weg im Netz ankommt. Angezeigt werden nur die
