@@ -15,7 +15,7 @@ apt-get -o Acquire::Retries=5 update -qq
 apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
   build-essential cmake ninja-build bison flex clang libclang-dev pkg-config git curl ca-certificates zip unzip tar xz-utils python3 \
   autoconf automake libtool libssl-dev zlib1g-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-  libgstreamer-plugins-bad1.0-dev libnice-dev libopus-dev libasound2-dev libfabric-dev librdmacm-dev libibverbs-dev >/dev/null
+  libgstreamer-plugins-bad1.0-dev libnice-dev libopus-dev libasound2-dev >/dev/null
 export HOME=/work; mkdir -p /work; cd /work # MXL-Preset erwartet vcpkg unter $HOME/vcpkg
 export CARGO_HOME=/work/cargo RUSTUP_HOME=/work/rustup
 else
@@ -62,9 +62,12 @@ mkdir -p /work/src/ui && cp -a /in/ui-dist /work/src/ui/dist
 cd /work/src
 
 say "MXL (libmxl) bauen — portables CPU-Ziel x86-64-v2"
-export VCPKG_ROOT=/work/vcpkg MXL_TARGET_ARCH=x86-64-v2 MXL_BUILD_JOBS="$J" MXL_FABRICS=1
+export VCPKG_ROOT=/work/vcpkg MXL_TARGET_ARCH=x86-64-v2 MXL_BUILD_JOBS="$J"
+# Debian 12 hat nur libfabric 1.17, libmxl-fabrics braucht 2.x. Das Update-Paket liefert die Bibliothek nicht mit (der
+# Gateway-Node lädt die auf dem Server vorhandene), deshalb dort nicht bauen.
+[ -f /etc/debian_version ] || export MXL_FABRICS=1
 nice -n 19 bash deploy/dev/install-mxl.sh
-[ -e third_party/mxl/build/Linux-GCC-Release/lib/fabrics/ofi/libmxl-fabrics.so ] || { echo "FEHLER: libmxl-fabrics.so nicht gebaut (Fabrics-Gateways liefen nicht)" >&2; exit 1; }
+[ -z "${MXL_FABRICS:-}" ] || [ -e third_party/mxl/build/Linux-GCC-Release/lib/fabrics/ofi/libmxl-fabrics.so ] || { echo "FEHLER: libmxl-fabrics.so nicht gebaut (Fabrics-Gateways liefen nicht)" >&2; exit 1; }
 
 if [ -n "${OMP_UPDATE_VERSION:-}" ]; then # Build-Stempel der Node-Binaries
   export OMP_BUILD_VERSION="$OMP_UPDATE_VERSION" OMP_BUILD_COMMIT OMP_BUILD_AT
