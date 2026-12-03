@@ -3125,6 +3125,16 @@ Details and limits: `docs/contracts/CONTRACT-TAMS.md`.
 
 **Limits:** one audio flow per line; no motion-compensated standards conversion; quality of HDR mapping is a minimum scope only; the content-based A/V measurement (speaker in picture) is not yet available.
 
+## 10q. Media network monitoring: ST 2022-7, PTP, media flows
+
+**Redundancy per leg (ST 2022-7).** ST 2110 and AES67 reception with a second leg measure each leg on its own. In the Flow Editor the gateway panel shows the block **Redundancy (ST 2022-7)**: packets per second and loss per leg, the delay difference between the legs and the state: **protected**, **degraded**, **leg A only**, **leg B only** or **down**. If a leg is missing, the BCP-008 status reports "partially healthy" and an alarm names essence and leg; once it returns, the alarm ends after the hold time. The picture keeps running over the other leg. On the 2110 gateway the node settings let you choose a network interface per leg (its link state appears in the status) and separate monitors for picture and sound; the measurement can be switched off. The AES67 gateway accepts the second leg for receiving and sending, the 2110 gateway also for ANC data. The SDP of the AES67 sender and of the ANC data describes leg A only: tell the far end about the second leg separately.
+
+**Timing (PTP).** Gateways with a PTP clock show the block **PTP** in the panel (domain, grandmaster, master, correction, path delay) and also report the grandmaster through NMOS. The host view has the column **Timing**: locked, not locked or different grandmasters; "–" means no node on this host uses PTP. Alarms: not locked, grandmaster changed, different grandmasters within one domain.
+
+**Media flows (administrators only).** The tab **Media flows** lists every connection with source, destination, hosts, path (MXL, RTP, SRT, RIST) and state, faulty ones first; network inputs with two legs have their own row. Filter by path, state or text. Clicking a row shows the changes of the last 24 hours and leads to the signal path. **"not measured" does not mean "ok"**: the receiver measures nothing (currently true for most plain MXL connections as well). The list is rebuilt every 10 seconds; the overview summarizes it in the **Media flows** card, and the timeline records changes.
+
+**Limits.** The thresholds are defaults of this platform; no conformity with ST 2022-7 or ST 2059 is claimed. Measurement is done in software without hardware timestamps. The PTP displays and the second network card have not been checked on real hardware. Prometheus metrics: `omp_net_*`, `omp_ptp_*` and `omp_host_clock_*`.
+
 ## 11. Further documents
 
 - [`MANUAL.md`](MANUAL.md) — installation, `make` targets,

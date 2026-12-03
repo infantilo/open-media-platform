@@ -7425,15 +7425,15 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 | 115.3c Zweiter Weg ANC/AES67 | erledigt 03.12.2026: ANC-Ausgang mit zweitem Ziel, AES67 Empfang (mit Messung) und Sendung; SDP/SAP beschreiben nur Weg A |
 | 115.4 Orchestrator | erledigt 03.12.2026 (Go-Tests grün); noch kein Lauf mit neu gestartetem Orchestrator |
 | 115.5 UI | erledigt 03.12.2026 (933 UI-Tests; Browser: Protected → SingleA → Protected, Block bleibt an Ort und Höhe) |
-| 115.6 Doku Stufe 1 | offen |
+| 115.6 Doku Stufe 1 | erledigt 03.12.2026 (Handbuch-Abschnitt 10q de/en, HANDBUCH §9/MANUAL, Katalog, `decisions.md`, ARCHITECTURE §39) |
 | 115.7 PTP-Werte im Node | erledigt 03.12.2026 (künstliche Statistik-Strukturen; ohne PTP-Quelle nicht live belegt) |
 | 115.8 Gateways PTP | erledigt 03.12.2026 (Tests; Health-Angaben stehen unter `net.ptp`; nicht live mit PTP) |
 | 115.9 Orchestrator je Host | erledigt 03.12.2026 (Go-Tests; nicht mit laufendem Orchestrator) |
-| 115.10 UI + Doku Stufe 2 | UI erledigt 03.12.2026 (Spalte „Takt“, Block im Panel; Spalte im Browser mit Testdaten geprüft, Panel-Block nicht); Doku mit 115.14 |
+| 115.10 UI + Doku Stufe 2 | UI erledigt 03.12.2026 (Spalte „Takt“, Block im Panel; Spalte im Browser mit Testdaten geprüft, Panel-Block nicht); Doku mit 115.6 |
 | 115.11 Endpunkt Medienflüsse | erledigt 03.12.2026 (`/api/v1/net/flows`, nur Admin; Go-Tests; nicht mit laufendem Orchestrator). MXL-Leserwerte fließen noch nicht ein: reine MXL-Wege ohne BCP-008 stehen auf „keine Messung“ |
 | 115.12 Admin-Reiter | erledigt 03.12.2026 (im Browser mit eingespielten Testdaten geprüft, nicht gegen den neuen Orchestrator) |
 | 115.13 Karte Übersicht | erledigt 03.12.2026 (ebenso) |
-| 115.14 Doku Stufe 3 | offen |
+| 115.14 Doku Stufe 3 | erledigt 03.12.2026 (zusammen mit 115.6) |
 
 **Offene Fragen an den Nutzer:** siehe ARCHITECTURE §39.8 (Normtext ST 2022-7/ST 2059-2, Netzkarte je Weg,
 getrennter Monitor je Essenz, Redundanz für ANC und AES67, PTP-Abfrage im Host-Agent, Jitterbuffer-Fenster bei

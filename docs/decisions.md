@@ -31060,3 +31060,9 @@ Verbindungen); **Multiviewer-Panel und MCR-Wand nicht live geprueft.** Last: 400
 `videorate`-Haltezeit in Multiviewer, Mischer und in den MXL-Ausgaengen nicht untersucht. Unter etwa einer Periode plus
 Kodierung geht es mit Einzelbildern nicht; der naechste Schritt waere Teilbild-Uebertragung oder der WebRTC-Weg (WHEP,
 dort Latenz noch messen).
+
+## 2026-12-03: Schwellen der Medien-Netzüberwachung sind OMP-Vorgaben (Kap. 115)
+
+Die Texte von ST 2022-7 und ST 2059-2 liegen nicht vor. Haltezeiten, Hysterese, Verlust- und Laufzeitschwellen sind
+deshalb eigene, einstellbare Vorgaben; Oberfläche und Handbücher behaupten keine Konformität. „Keine Messung“ ist ein
+eigener Zustand und wird nie als gesund dargestellt.

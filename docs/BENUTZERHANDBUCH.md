@@ -3155,6 +3155,16 @@ Einzelheiten und Grenzen: `docs/contracts/CONTRACT-TAMS.md`.
 
 **Grenzen:** je Leitung ein Tonfluss; keine bewegungskompensierte Normwandlung; Qualität von HDR-Abbildung nur Mindestumfang; die inhaltsbasierte A/V-Messung (Sprecher im Bild) ist noch nicht verfügbar.
 
+## 10q. Medien-Netzüberwachung: ST 2022-7, PTP, Medienflüsse
+
+**Redundanz je Weg (ST 2022-7).** ST-2110- und AES67-Empfang mit zweitem Weg messen jeden Weg einzeln. Im Flow Editor zeigt das Panel des Gateways den Block **Redundanz (ST 2022-7)**: je Weg Pakete pro Sekunde und Verlust, dazu der Laufzeitunterschied der Wege und der Zustand: **geschützt**, **eingeschränkt**, **nur Weg A**, **nur Weg B** oder **ausgefallen**. Fehlt ein Weg, meldet der BCP-008-Status „teilweise gesund“ und ein Alarm nennt Essenz und Weg; kommt er zurück, endet der Alarm nach der Haltezeit. Das Bild läuft dabei über den zweiten Weg weiter. Beim 2110-Gateway lassen sich in den Node-Einstellungen je Weg eine Netzkarte (der Link-Zustand erscheint im Status) und getrennte Monitore für Bild und Ton wählen; die Messung ist abschaltbar. Das AES67-Gateway nimmt den zweiten Weg beim Empfang und beim Senden an, das 2110-Gateway auch für ANC-Daten. Das SDP der AES67-Sendung und der ANC-Daten beschreibt nur Weg A: dem Gegenüber den zweiten Weg gesondert mitteilen.
+
+**Takt (PTP).** Gateways mit PTP-Uhr zeigen im Panel den Block **PTP** (Domain, Grandmaster, Master, Nachführung, Laufzeit) und melden den Grandmaster auch über NMOS. Die Host-Ansicht hat die Spalte **Takt**: synchron, nicht synchron oder verschiedene Grandmaster; „–“ heißt, kein Node dieses Hosts nutzt PTP. Alarme: nicht synchron, Grandmaster gewechselt, verschiedene Grandmaster in einer Domain.
+
+**Medienflüsse (nur Administratoren).** Der Reiter **Medienflüsse** listet jede Verbindung mit Quelle, Ziel, Hosts, Weg (MXL, RTP, SRT, RIST) und Zustand, gestörte zuerst; Netzeingänge mit zwei Wegen stehen als eigene Zeile. Filtern nach Weg, Zustand oder Text. Ein Klick auf eine Zeile zeigt die Wechsel der letzten 24 Stunden und führt zum Signalweg. **„keine Messung“ heißt nicht „in Ordnung“**: der Empfänger misst nichts (das gilt derzeit auch für die meisten reinen MXL-Verbindungen). Die Liste wird alle 10 Sekunden neu erhoben; die Übersicht fasst sie in der Karte **Medienflüsse** zusammen, die Zeitleiste hält Wechsel fest.
+
+**Grenzen.** Die Schwellen sind Vorgaben dieser Plattform; eine Konformität zu ST 2022-7 oder ST 2059 wird nicht behauptet. Gemessen wird in Software ohne Hardware-Zeitstempel. PTP-Anzeigen und die zweite Netzkarte sind noch nicht an echter Hardware geprüft. Für Prometheus gibt es `omp_net_*`, `omp_ptp_*` und `omp_host_clock_*`.
+
 ## 11. Weiterführende Dokumente
 
 - [`HANDBUCH.md`](HANDBUCH.md) — Installation, `make`-Targets,

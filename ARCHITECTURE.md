@@ -5152,6 +5152,14 @@ nach Weg/Zustand, Klick öffnet den vorhandenen Signalweg). Karte „Medienflüs
 - Switch-Daten (Portlast, Fehlerzähler, Gruppenmitgliedschaften) über offene Standard-Verwaltungsschnittstellen der
   Switches; braucht eine eigene Entscheidung, welche Schnittstelle, und Zugangsdaten.
 
+### 39.6a Stand der Umsetzung (2026-12-03)
+
+Stufen 1–3 sind gebaut (Status in `UMSETZUNG.md` Kap. 115). Abweichungen vom Entwurf: Die Liste der Medienflüsse
+erhebt der Orchestrator alle 10 s (`internal/netflows`); als Zustand einer Verbindung gilt `monitor.overallStatus` des
+empfangenden Nodes — liest ein Node mehrere Eingänge, tragen alle denselben Status. MXL-Leserwerte fließen noch nicht
+ein. `GET /api/v1/net/flows` ist Administratoren vorbehalten (nicht nach Zugriffsregeln gefiltert). Nicht belegt: PTP mit
+echter Quelle, zweite Netzkarte, Lauf mit neu gestartetem Orchestrator, Störtests für den zweiten AES67-/ANC-Weg.
+
 ### 39.7 Abgrenzung
 
 Keine Messung von Bildinhalt (das macht `omp-scope`), keine Prüfung nach ST 2110-21, keine Hardware-Zeitstempel,
