@@ -9,6 +9,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/clusterupdate"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/kpi"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
@@ -1844,11 +1845,26 @@ func main() {
 	timelineSink(timeline.Event{At: time.Now(), Kind: "orchestrator.started", Severity: timeline.SevInfo, Subject: cfg.ClusterNodeID, Data: map[string]any{"version": version.Version}})
 	go timelineRec.Run(ctx, hub, timelineSink)
 	go timelineStore.RunRetention(ctx, cfg.AuditRetentionDays)
+	// Kapitel 115.11: Medienflüsse alle 10 s; Zustandswechsel in die Zeitleiste.
+	flows := &netflows.Collector{
+		Graph: graphSvc.Graph, Monitors: monitorReader(store, nodeHTTPClient), Redundancy: netStats.Snapshot,
+		Hosts: nodeHostNames(store, launcherSvc, hostStore),
+		OnChange: func(c netflows.Change) {
+			sev := timeline.SevInfo
+			if c.Flow.State == netflows.Degraded || c.Flow.State == netflows.Bad {
+				sev = timeline.SevWarn
+			}
+			timelineSink(timeline.Event{At: c.Flow.Since, Kind: "net.flow", Severity: sev, Subject: c.Flow.ToNode,
+				Data: map[string]any{"label": c.Flow.To + " · " + c.Flow.ToPort, "from": c.Flow.From, "state": c.Flow.State, "previous": c.Previous, "path": c.Flow.Path}})
+		},
+	}
+	go flows.Run(ctx, 10*time.Second)
+
 	handler := httpapi.NewHandler(cfg, store, hub, graphSvc, layoutStore, snapshotSvc, launcherSvc, consoleResolver, nodeHTTPClient, authSvc, authzStore, audit.NewAsyncLogger(auditStore, 16384), auditStore, hostStore, hostMetricsTracker, hostHistory, workflowSvc, placementEngine, profileStore, placementThresholds, nodeSettingsStore, backupSvc, supervisorClient, clusterNode, ioPortStore, logStore, logPublisher, processStore, processEngine, assetStore, httpapi.WithAlarmAckStore(alarmacks.NewStore(database)), httpapi.WithScriptCommands(scriptCommandNames), httpapi.WithFFmpegTools(ffmpegToolsStore), httpapi.WithDomainAudit(domainAuditStore, domainAuditStore), httpapi.WithAssetLinks(assetLinkStore), httpapi.WithStorageBackends(storageBackendSvc), httpapi.WithOrganizations(orgStore), httpapi.WithGroups(groupStore), httpapi.WithAccessRules(accessRuleStore, accessEngine), httpapi.WithDirectory(dirMgr, dirMap), httpapi.WithSigningKeyRotator(rotateSigningKey), httpapi.WithSourceTags(sourcetags.NewStore(database)), httpapi.WithSourceNamer(mcrMod.SourceName), httpapi.WithMXLDomains(mxlDomainStore), httpapi.WithWorkflowRuns(workflowRunStore), httpapi.WithUpdates(updateSvc, supervisorClient, backupSvc), httpapi.WithUpdateDistributor(updateDist), httpapi.WithCatalogDistributor(catalogDist), httpapi.WithHostSoftware(hostSoftwareSvc), httpapi.WithClusterRollout(clusterRollout, clusterRolloutToken), httpapi.WithNodeVersions(nodeVersionStore), httpapi.WithSettings(nodeOptionStore, systemSettingsStore, startupSkipped), httpapi.WithAlertMail(alertMailStore), httpapi.WithAlertStatus(alertStatusFn), httpapi.WithLocations(locations.NewStore(database)), httpapi.WithMaintenance(maintenanceMgr), httpapi.WithProfile(profileName, profileFindings), httpapi.WithDBHealth(func(ctx context.Context) (housekeeping.Health, error) {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
 		return h, err
-	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithNetStats(netStats), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
+	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
 		sg := hostSigner.Load()
 		if sg == nil {
 			return errors.New("no command channel")

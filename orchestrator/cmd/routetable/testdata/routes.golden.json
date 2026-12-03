@@ -1851,6 +1851,13 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/net/flows",
+    "auth": "verb:Admin",
+    "when": "options.netFlows != nil",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/net/ptp",
     "auth": "auth",
     "when": "options.ptpView != nil",

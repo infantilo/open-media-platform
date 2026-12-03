@@ -706,6 +706,9 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	if options.ptpView != nil {
 		mux.HandleFunc("GET /api/v1/net/ptp", g.requireAuth(handleNetPTP(options.ptpView)))
 	}
+	if options.netFlows != nil {
+		mux.HandleFunc("GET /api/v1/net/flows", g.requireVerbGlobal(authz.VerbAdmin, handleNetFlows(options.netFlows)))
+	}
 	if options.mediaKPI != nil {
 		mux.HandleFunc("GET /api/v1/kpi/media", g.requireAuth(handleMediaKPI(options.mediaKPI)))
 	}

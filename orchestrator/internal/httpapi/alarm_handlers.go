@@ -7,6 +7,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/freeze"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/kpi"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/timeline"
@@ -83,6 +84,7 @@ type handlerOptions struct {
 	workflowRuns        WorkflowRunReader
 	netStats            NetReader
 	ptpView             func() netstat.PTPView
+	netFlows            func() netflows.View
 }
 
 // MediaKPIReader liefert Medien-Kennzahlen je Node (implementiert von *kpi.Tracker, Audit M7).

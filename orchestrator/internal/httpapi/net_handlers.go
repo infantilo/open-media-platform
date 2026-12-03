@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 )
 
@@ -24,6 +25,15 @@ func WithPTPView(view func() netstat.PTPView) HandlerOption {
 }
 
 func handleNetPTP(view func() netstat.PTPView) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, view()) }
+}
+
+// WithNetFlows aktiviert GET /api/v1/net/flows (nur Administratoren: die Liste ist nicht nach Zugriffsregeln gefiltert).
+func WithNetFlows(view func() netflows.View) HandlerOption {
+	return func(o *handlerOptions) { o.netFlows = view }
+}
+
+func handleNetFlows(view func() netflows.View) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, view()) }
 }
 
