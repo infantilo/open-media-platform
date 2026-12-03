@@ -124,6 +124,13 @@ entry point so far.)
 
 ## Screenshots
 
+![Administrator overview: overall state and cards for alarms, incidents, storage, hosts, productions, media functions, main control room and system](docs/screenshots/en/overview.png)
+
+_The administrator's start page: what is going on right now — open alarms,
+incidents of the last hour, storage, hosts, running productions and the next
+control room events, each with a jump to the responsible view (demo
+workflows and events)._
+
 ![Flow editor inside a running workflow: vision mixer, sound desk, two test cameras and a programme viewer](docs/screenshots/en/flow-editor.png)
 
 _The flow editor inside a running workflow: drag-and-drop wiring, live
