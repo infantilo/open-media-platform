@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -276,6 +277,63 @@ func domainStartEnv(ds MXLDomainStore, name, target string) (map[string]string, 
 	return env, nil
 }
 
+// portDomain: MXL-Domain der Ein- (output=false) bzw. Ausgänge einer Instanz. Eingang = Domain der Instanz, Ausgang einer
+// Domain-Brücke = ihre Zieldomain; alles, was nicht vom Launcher kommt, zählt zur Standarddomain.
+func portDomain(ls LauncherService, instanceID string, output bool) string {
+	if instanceID == "" {
+		return mxldomains.DefaultName
+	}
+	in, ok := ls.Get(instanceID)
+	if !ok {
+		return mxldomains.DefaultName
+	}
+	if t := in.ExtraEnv[podmanrun.TargetDomainNameKey]; output && t != "" {
+		return t
+	}
+	return domainOrDefault(instanceDomain(in))
+}
+
+// withPortDomain trägt in die Liste von /sources bzw. /sinks je Eintrag "domain" ein (nur, wenn nicht Standarddomain),
+// damit Bedienoberflächen unschaltbare Paare erkennen. Die Liste selbst bleibt sonst unverändert.
+func withPortDomain(ls LauncherService, output bool, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if ls == nil {
+			next(w, r)
+			return
+		}
+		rec := &bufferedResponse{header: http.Header{}, status: http.StatusOK}
+		next(rec, r)
+		body := rec.body.Bytes()
+		var list []map[string]any
+		if rec.status == http.StatusOK && json.Unmarshal(body, &list) == nil {
+			for _, e := range list {
+				id, _ := e["instanceId"].(string)
+				if d := portDomain(ls, id, output); d != mxldomains.DefaultName {
+					e["domain"] = d
+				}
+			}
+			if b, err := json.Marshal(list); err == nil {
+				body = b
+			}
+		}
+		for k, v := range rec.header {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(rec.status)
+		_, _ = w.Write(body)
+	}
+}
+
+type bufferedResponse struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (b *bufferedResponse) Header() http.Header         { return b.header }
+func (b *bufferedResponse) WriteHeader(status int)      { b.status = status }
+func (b *bufferedResponse) Write(p []byte) (int, error) { return b.body.Write(p) }
+
 func domainOrDefault(n string) string {
 	if n == "" {
 		return mxldomains.DefaultName
@@ -302,19 +360,7 @@ func sameMXLDomain(g graph.Graph, ls LauncherService, fromSender, toReceiver str
 			}
 		}
 	}
-	// Eingang einer Instanz = ihre Domain; Ausgang einer Domain-Brücke = ihre Zieldomain.
-	domainOf := func(id string, output bool) string {
-		if id == "" {
-			return mxldomains.DefaultName
-		}
-		if in, ok := ls.Get(id); ok {
-			if t := in.ExtraEnv[podmanrun.TargetDomainNameKey]; output && t != "" {
-				return t
-			}
-			return domainOrDefault(instanceDomain(in))
-		}
-		return mxldomains.DefaultName
-	}
+	domainOf := func(id string, output bool) string { return portDomain(ls, id, output) }
 	a, b := domainOf(fromInst, true), domainOf(toInst, false)
 	if a == b {
 		return nil

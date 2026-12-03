@@ -11,6 +11,8 @@ import "../../../../nodes/omp-xy-panel/ui/logic.js";
 const L = () => (globalThis as any).OmpXyLogic;
 
 export interface Point {
+  domain?: string;
+  ifc?: unknown;
   id: string;
   label: string;
   nodeLabel: string;
@@ -94,6 +96,7 @@ export const pointName = (p: Point) => {
 };
 
 export function compatible(a: Point | undefined, b: Point | undefined): boolean {
+  if (a && b && !("ifc" in b && b.ifc) && (a.domain || "default") !== (b.domain || "default")) return false; // verschiedene MXL-Domains
   if (!a || !b) return false;
   if (!a.mediaType || !b.mediaType) return true;
   return a.mediaType === b.mediaType;

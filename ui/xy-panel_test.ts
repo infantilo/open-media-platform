@@ -262,3 +262,20 @@ Deno.test("interfacePoints: Workflow-Ausgänge als virtuelle Nodes, Eingänge al
   // Virtuelle Nodes zählen nicht als "nicht zugewiesen".
   assert(!model.folders.get("unassigned").nodeIds.some((id: string) => id.startsWith("ifc-")));
 });
+
+Deno.test("Domains: kein Schalten und keine Paarung über Domaingrenzen", () => {
+  const s = L.normSources([{ ...src("s1", "cam", "V", "video"), domain: "wf-1" }]);
+  const k = L.normSinks([snk("k1", "mix", "In", "video")]);
+  assert(L.domainConflict(s[0], k[0]) && !L.compatible(s[0], k[0]));
+  assertEquals(L.planTagRoutes(s, k, { fallbackOrder: true }).routes.length, 0);
+  assert(L.compatible(s[0], { ...k[0], domain: "wf-1" }));
+});
+
+Deno.test("Ebenen: je Senke eine Ebene, abgewählte Ebene verschiebt die übrigen nicht", () => {
+  const s = L.normSources([src("v", "cam", "V", "video"), src("a1", "cam", "A1", "audio"), src("a2", "cam", "A2", "audio"), src("d", "cam", "D", "data")]);
+  const k = L.normSinks([snk("kv", "mix", "V", "video"), snk("k1", "mix", "A1", "audio"), snk("k2", "mix", "A2", "audio")]);
+  assertEquals(L.levelPlan(s, []).rows.map((r: { media: string }) => r.media), ["video", "audio", "audio", "data"]);
+  const p = L.levelPlan(s, k, { off: new Set(["k1"]) });
+  assertEquals(p.rows.map((r: { from: { id: string } | null }) => r.from?.id), ["v", "a1", "a2"]);
+  assertEquals(p.routes.map((r: { from: { id: string }; to: { id: string } }) => r.from.id + ">" + r.to.id), ["v>kv", "a2>k2"]);
+});

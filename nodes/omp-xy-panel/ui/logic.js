@@ -16,6 +16,7 @@
       mediaType: s.mediaType || "",
       tags: (s.tags || []).map((t) => t.tag),
       online: s.online !== false,
+      domain: s.domain || "",
     }));
   }
   function normSinks(list) {
@@ -28,6 +29,7 @@
       mediaType: s.mediaType || "",
       tags: (s.tags || []).map((t) => t.tag),
       online: s.online !== false,
+      domain: s.domain || "",
     }));
   }
 
@@ -242,8 +244,14 @@
   }
 
   /** Format unbekannt (leer) gilt wie im Flow-Editor als kompatibel. */
+  /** Verschiedene MXL-Domains lassen sich nicht direkt schalten (Workflow-Eingänge prüft der Orchestrator selbst). */
+  function domainConflict(source, sink) {
+    if (!source || !sink || sink.ifc) return false;
+    return (source.domain || "default") !== (sink.domain || "default");
+  }
+
   function compatible(source, sink) {
-    if (!source || !sink) return false;
+    if (!source || !sink || domainConflict(source, sink)) return false;
     if (!source.mediaType || !sink.mediaType) return true;
     return source.mediaType === sink.mediaType;
   }
@@ -277,7 +285,7 @@
       let best = null;
       let bestScore = 0;
       for (const s of byTags ? live : []) {
-        if (!s.mediaType || s.mediaType !== sink.mediaType) continue;
+        if (!s.mediaType || s.mediaType !== sink.mediaType || domainConflict(s, sink)) continue;
         const n = sharedTags(s, sink).length;
         if (n === 0) continue;
         if (!best || n > bestScore || (n === bestScore && used.has(best.id) && !used.has(s.id))) {
@@ -295,13 +303,34 @@
     if (!fallbackOrder && byTags) return { routes, unmatched };
     const stillUnmatched = [];
     for (const sink of unmatched) {
-      const cand = live.find((s) => !used.has(s.id) && s.mediaType && s.mediaType === sink.mediaType);
+      const cand = live.find((s) => !used.has(s.id) && s.mediaType && s.mediaType === sink.mediaType && !domainConflict(s, sink));
       if (cand) {
         used.add(cand.id);
         routes.push({ from: cand, to: sink, reason: "order", tags: [] });
       } else stillUnmatched.push(sink);
     }
     return { routes, unmatched: stillUnmatched };
+  }
+
+  // ---- Ebenen (Router-Ansicht) ------------------------------------------------
+
+  /**
+   * Ebenen zwischen Quell- und Ziel-Node. Mit Zielen: eine Ebene je Senke (`from` = geplante Quelle), sonst eine je Sender.
+   * `off` (Port-IDs) nimmt Ebenen aus der Schaltung; die Paarung selbst bleibt dabei unverändert (Audio 2 rutscht nicht auf
+   * Audio 1). `mode`: "tags" (sonst 1:1) | "tagsOnly" | "order".
+   */
+  function levelPlan(sources, sinks, { mode = "tags", off = new Set() } = {}) {
+    const plan = sources.length && sinks.length
+      ? planTagRoutes(sources, sinks, { fallbackOrder: mode === "tags", byTags: mode !== "order" }).routes
+      : [];
+    const bySink = new Map(plan.map((r) => [r.to.id, r.from]));
+    const rows = (sinks.length ? sinks : sources).map((port) => ({
+      port,
+      media: port.mediaType || "data",
+      from: sinks.length ? bySink.get(port.id) || null : null,
+      off: off.has(port.id),
+    }));
+    return { rows, routes: plan.filter((r) => !off.has(r.to.id) && !off.has(r.from.id)) };
   }
 
   // ---- Bouquets --------------------------------------------------------------
@@ -403,7 +432,7 @@
       slot.set(media, n + 1);
       if (!from) { missing.push(describeRef(item)); continue; }
       if (!from.online) { missing.push(describeRef(item) + " (offline)"); continue; }
-      const cands = sinks.filter((s) => s.mediaType === media);
+      const cands = sinks.filter((s) => s.mediaType === media && !domainConflict(from, s));
       let to = null;
       let tags = [];
       if (how === "order") {
@@ -442,6 +471,8 @@
     matchesQuery,
     filterPoints,
     compatible,
+    domainConflict,
+    levelPlan,
     routeMap,
     sharedTags,
     planTagRoutes,

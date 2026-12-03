@@ -31,7 +31,7 @@ const XY_T = (() => {
       pickTarget: "Ziel-Node wählen.", nothingToRoute: "Nichts zu schalten — Zuordnung prüfen.", moveUp: "Nach oben",
       skinNew: "Konsole 2 ▸", skinClassic: "◂ Klassisch", skinTip: "Optik umschalten (nur Darstellung)", moveDown: "Nach unten",
       bundleN: "{n} Quellen", notMatched: "Ohne Partner",
-      viewList: "Listen", viewMatrix: "Matrix", viewRouter: "Router", rtLevels: "Ebenen", rtAllLevels: "Alle Ebenen", rtEmpty: "leer", collapseAll: "Alle zu", expandAll: "Alle auf", mxTip: "Zeile = Ziel, Spalte = Quelle. Klick auf einen Kreuzpunkt schaltet, Klick auf einen aktiven Kreuzpunkt trennt. Node-Kopf klicken: auf-/zuklappen.", mxCorner: "Ziele ↓ / Quellen →", mxGroup: "{n} Punkte, {r} geschaltet (zum Aufklappen klicken)", mxEmpty: "Keine Quellen oder Ziele für diesen Filter.",
+      viewList: "Listen", viewMatrix: "Matrix", viewRouter: "Router", rtLevels: "Ebenen", rtAllLevels: "Alle Ebenen", rtEmpty: "leer", rtPick: "Quelle oder Ziel wählen, dann erscheinen die Ebenen.", rtNone: "nicht belegt", otherDomain: "Andere MXL-Domain — dafür ist eine Domain-Brücke nötig.", domain: "Domain", domainAll: "alle Domains", collapseAll: "Alle zu", expandAll: "Alle auf", mxTip: "Zeile = Ziel, Spalte = Quelle. Klick auf einen Kreuzpunkt schaltet, Klick auf einen aktiven Kreuzpunkt trennt. Node-Kopf klicken: auf-/zuklappen.", mxCorner: "Ziele ↓ / Quellen →", mxGroup: "{n} Punkte, {r} geschaltet (zum Aufklappen klicken)", mxEmpty: "Keine Quellen oder Ziele für diesen Filter.",
       grant: "Schalten über dieses Panel freigeben", grantHint: "Nutzer/Gruppen mit Bedienrecht (operate) auf diesem Panel dürfen darüber beliebige Ziele schalten.", grantFailed: "Freigabe konnte nicht gespeichert werden: {detail}",
     },
     en: {
@@ -60,7 +60,7 @@ const XY_T = (() => {
       pickTarget: "Choose a destination node.", nothingToRoute: "Nothing to route — check the mapping.", moveUp: "Move up",
       skinNew: "Console 2 ▸", skinClassic: "◂ Classic", skinTip: "Switch look (display only)", moveDown: "Move down",
       bundleN: "{n} sources", notMatched: "No partner",
-      viewList: "Lists", viewMatrix: "Matrix", viewRouter: "Router", rtLevels: "Levels", rtAllLevels: "All levels", rtEmpty: "empty", collapseAll: "Collapse all", expandAll: "Expand all", mxTip: "Row = destination, column = source. Click a crosspoint to route, click an active crosspoint to disconnect. Click a node header to expand/collapse.", mxCorner: "Destinations ↓ / Sources →", mxGroup: "{n} points, {r} routed (click to expand)", mxEmpty: "No sources or destinations for this filter.",
+      viewList: "Lists", viewMatrix: "Matrix", viewRouter: "Router", rtLevels: "Levels", rtAllLevels: "All levels", rtEmpty: "empty", rtPick: "Pick a source or destination to see its levels.", rtNone: "not connected", otherDomain: "Different MXL domain — a domain bridge is needed.", domain: "Domain", domainAll: "all domains", collapseAll: "Collapse all", expandAll: "Expand all", mxTip: "Row = destination, column = source. Click a crosspoint to route, click an active crosspoint to disconnect. Click a node header to expand/collapse.", mxCorner: "Destinations ↓ / Sources →", mxGroup: "{n} points, {r} routed (click to expand)", mxEmpty: "No sources or destinations for this filter.",
       grant: "Allow routing via this panel", grantHint: "Users/groups with operate rights on this panel may route any destination through it.", grantFailed: "Could not save the permission: {detail}",
     },
   };
@@ -275,13 +275,28 @@ const XY_RT_CSS = `
 .rt .side-btns button.disc { color: #e0b44a; font-size: 9px; letter-spacing: -0.04em; }
 .rt .side-btns button.take { background: #5a1818; color: #ff6060; border-color: #a02020; font-weight: 600; }
 .rt .side-btns button.take:disabled { opacity: .35; }
-.rt .lv { display: flex; gap: 8px; }
-.rt .lv .lvall { width: 70px; background: #3a3414; color: #ffe27a; border: 1px solid #0a0d13; border-radius: 2px; font-size: 11px; }
-.rt .lv .lvt { flex: 1; min-height: 44px; border-radius: 2px; border: 2px solid #0a0d13; font-size: 14px; background: #1b212c; color: #7f8da3; opacity: .55; }
-.rt .lv .lvt.on { opacity: 1; }
-.rt .lv .lvt.video.on { background: #4a331a; color: #ffb35c; border-color: #8a5a22; }
-.rt .lv .lvt.audio.on { background: #17402a; color: #5be08a; border-color: #2c8a54; }
-.rt .lv .lvt.data.on { background: #26244a; color: #9d93ff; border-color: #4a45a0; }
+.rt .lv { display: flex; gap: 8px; align-items: stretch; min-height: 150px; }
+.rt .lv .lvall { width: 70px; flex: none; background: #3a3414; color: #ffe27a; border: 1px solid #0a0d13; border-radius: 2px; font-size: 11px; }
+.rt .lvg { flex: 1 1 0; min-width: 90px; display: flex; flex-direction: column; gap: 4px; border: 1px solid; border-radius: 2px; padding: 4px; }
+.rt .lvg.audio { flex-grow: 3; border-color: #2c8a54; background: #0f2418; }
+.rt .lvg.video { border-color: #8a5a22; background: #2a1d0f; }
+.rt .lvg.data { border-color: #4a45a0; background: #17162e; }
+.rt .lvg > button.lvh { background: none; border: 0; box-shadow: none; min-height: 20px; font-size: 13px; }
+.rt .lvg.video > .lvh { color: #ffb35c; } .rt .lvg.audio > .lvh { color: #5be08a; } .rt .lvg.data > .lvh { color: #9d93ff; }
+.rt .lvc { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); grid-auto-rows: 78px; gap: 4px; max-height: 164px; overflow: auto; }
+.rt .lvc button { display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; padding: 2px; min-width: 0; overflow: hidden;
+  font-size: 10px; line-height: 1.15; border: 1px solid #0a0d13; border-radius: 2px; text-transform: none; letter-spacing: 0; }
+.rt .lvg.video .lvc button { background: #4a331a; color: #ffcf96; }
+.rt .lvg.audio .lvc button { background: #17402a; color: #a6efbf; }
+.rt .lvg.data .lvc button { background: #26244a; color: #c4beff; }
+.rt .lvc button.off { opacity: .32; }
+.rt .lvc button .n { font-weight: 700; overflow: hidden; overflow-wrap: anywhere; max-height: 24px; }
+.rt .lvc button .p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rt .lvc button .c { background: #000; color: #d8dde2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rt .lvhint { color: var(--omp-text-dim, #93a1ba); align-self: center; flex: 1; text-align: center; }
+.dom { font-size: 9px; color: #ffe27a; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+.rt .tiles button.sel .dom, .rt .tiles button.sel small { color: #333; opacity: 1; }
+.rt .tiles button.sel:hover:not(:disabled) { background: #e8e8e8; color: #111; }
 `;
 
 class OmpXyPanel extends HTMLElement {
@@ -312,7 +327,8 @@ class OmpXyPanel extends HTMLElement {
       nodeMode: ["tags", "tagsOnly", "order"].includes(localStorage.getItem("omp-xy-nodemode")) ? localStorage.getItem("omp-xy-nodemode") : "tags",
       tab: "src",
       view: ["matrix", "router"].includes(localStorage.getItem("omp-xy-view")) ? localStorage.getItem("omp-xy-view") : "list",
-      rt: { levels: { video: true, audio: true, data: true } },
+      rt: { off: new Set() }, // abgewählte Ebenen (Port-IDs)
+      domain: null, // Domain-Filter: null = Vorgabe (eigene Domain eines abgeschotteten Workflows), "" = alle
       mx: { sm: "", sq: "", dm: "", dq: "", closedSrc: new Set(), closedDst: new Set(), top: 0, left: 0 },
       draft: null, // null = aus, sonst [{from,to}]
       bundle: null, // null = aus, sonst {items:[Quellpunkte], name, mode}
@@ -323,8 +339,19 @@ class OmpXyPanel extends HTMLElement {
 
     // Workflow-Schnittstellen (Kap. 88): Kopien der Sender unter virtuellen Ausgangs-Nodes, virtuelle Eingangs-Senken.
     // Bei gleicher ID gewinnt das Original (steht in der Map zuletzt).
-    const allSources = () => [...st.ifcSources, ...st.sources];
-    const allSinks = () => [...st.ifcSinks, ...st.sinks];
+    const rawSources = () => [...st.ifcSources, ...st.sources];
+    const rawSinks = () => [...st.ifcSinks, ...st.sinks];
+    const domainOf = (p) => p.domain || "default";
+    const domains = () => [...new Set([...st.sources, ...st.sinks].map(domainOf))].sort();
+    const multiDomain = () => domains().length > 1;
+    // Ein Panel in einem abgeschotteten Workflow zeigt ohne eigene Wahl nur dessen Domain.
+    const ownDomain = () => (st.workflows.find((w) => w.ownDomain && Object.values(w.runtime || {}).some((r) => r && r.nodeId === panelId)) || {}).ownDomain || "";
+    const domainFilter = () => (!multiDomain() ? "" : st.domain === null ? ownDomain() : st.domain);
+    const inDomain = (p) => !domainFilter() || p.ifc || domainOf(p) === domainFilter();
+    const allSources = () => rawSources().filter(inDomain);
+    const allSinks = () => rawSinks().filter(inDomain);
+    const domLabel = (d) => (st.workflows.find((w) => w.ownDomain === d) || {}).name || d;
+    const domBadge = (p) => (multiDomain() && !p.ifc ? xyEl("span", { class: "dom", title: t("domain") + ": " + domainOf(p), text: "⬡ " + domLabel(domainOf(p)) }) : null);
     const bySrc = () => new Map(allSources().map((p) => [p.id, p]));
     const byDst = () => new Map(allSinks().map((p) => [p.id, p]));
 
@@ -423,7 +450,7 @@ class OmpXyPanel extends HTMLElement {
         st.ifcSources = ifcPts.sources;
         st.ifcSinks = ifcPts.sinks;
         st.ifcVirtual = ifcPts.virtual;
-        st.names = L.nodeNames([...allSources(), ...allSinks()]);
+        st.names = L.nodeNames([...rawSources(), ...rawSinks()]);
         if (slow) {
           st.groupTree = (slow.layout && slow.layout.groups) || { groups: {} };
           st.workflows = Array.isArray(slow.workflows) ? slow.workflows : [];
@@ -492,7 +519,7 @@ class OmpXyPanel extends HTMLElement {
     }
 
     async function doTake(from, to) {
-      if (!L.compatible(from, to)) { setMsg(t("incompatible"), true); return; }
+      if (!L.compatible(from, to)) { setMsg(t(L.domainConflict(from, to) ? "otherDomain" : "incompatible"), true); return; }
       if (st.draft) {
         if (!st.draft.some((d) => d.from.id === from.id && d.to.id === to.id)) st.draft.push({ from, to });
         st.selDst = null; render(); return;
@@ -621,7 +648,7 @@ class OmpXyPanel extends HTMLElement {
         title: `${pointName(p)}${subTitle ? "\n" + subTitle : ""}${p.tags.length ? "\n" + p.tags.join(", ") : ""}${p.online ? "" : "\n" + t("offline")}`,
         "aria-pressed": sel ? "true" : "false",
         onclick: () => pick(kind, p),
-      }, xyEl("span", { class: "n", text: L.shortLabel(p, nodeName(p)) }), xyEl("small", { class: live ? "from" : "", text: sub }));
+      }, xyEl("span", { class: "n", text: L.shortLabel(p, nodeName(p)) }), xyEl("small", { class: live ? "from" : "", text: sub }), domBadge(p));
     }
 
     function renderSide(kind) {
@@ -692,7 +719,7 @@ class OmpXyPanel extends HTMLElement {
       const feeds = (d) => (d.ifc ? new Set(d.feedSenderIds || []) : new Set(routeOf.has(d.id) ? [routeOf.get(d.id)] : []));
       const feedOf = new Map(dsts.map((d) => [d.id, feeds(d)]));
       const units = (points, closed) => [...L.groupPointsByNode(points)].map(([id, pts]) => ({
-        id, pts, label: st.names.get(id) ?? L.stripInstanceId(pts[0].nodeLabel), closed: closed.has(id) && pts.length > 1,
+        id, pts, label: (st.names.get(id) ?? L.stripInstanceId(pts[0].nodeLabel)) + (multiDomain() && !pts[0].ifc ? " ⬡ " + domLabel(domainOf(pts[0])) : ""), closed: closed.has(id) && pts.length > 1,
       })).sort((a, b) => a.label.localeCompare(b.label));
       const cu = units(srcs, m.closedSrc), ru = units(dsts, m.closedDst);
 
@@ -768,16 +795,115 @@ class OmpXyPanel extends HTMLElement {
       return xyEl("div", { class: "mxbox" }, tools, wrap);
     }
 
+    // ---- Router-Ansicht ----------------------------------------------------------
+    /** Ports der gewählten Nodes und die daraus folgende Ebenen-Planung. */
+    function routerState() {
+      const srcs = st.selSrcNode ? allSources().filter((x) => x.nodeId === st.selSrcNode) : [];
+      const dsts = st.selDstNode ? allSinks().filter((x) => x.nodeId === st.selDstNode) : [];
+      const ifc = dsts.find((d) => d.ifc) || null;
+      const plan = L.levelPlan(srcs, ifc ? [] : dsts, { mode: st.nodeMode, off: st.rt.off });
+      const feedIds = ifc ? srcs.filter((x) => x.online && !st.rt.off.has(x.id)).map((x) => x.id) : [];
+      return { srcs, dsts, ifc, plan, feedIds };
+    }
+    async function routerTake() {
+      const r = routerState();
+      if (!r.srcs.length || !r.dsts.length) return;
+      const from = nodeNameById(st.selSrcNode), to = nodeNameById(st.selDstNode);
+      if (r.ifc) {
+        if (!r.feedIds.length) { setMsg(t("nodeNoPairs", { from, to }), true); return; }
+        try { await connectIfc(r.ifc, r.feedIds); setMsg(t("ifcRouted", { from, to, n: r.feedIds.length })); }
+        catch (e) { setMsg(t("failed", { detail: e.message }), true); }
+        await refresh(false); render(); return;
+      }
+      const routes = r.plan.routes;
+      if (!routes.length) {
+        setMsg(r.srcs.every((a) => r.dsts.every((b) => L.domainConflict(a, b))) ? t("otherDomain") : t("nodeNoPairs", { from, to }), true);
+        return;
+      }
+      if (st.draft) {
+        for (const x of routes) if (!st.draft.some((d) => d.from.id === x.from.id && d.to.id === x.to.id)) st.draft.push(x);
+        st.selDstNode = null; render(); return;
+      }
+      const { ok, bad } = await runRoutes(routes);
+      if (bad.length) setMsg(t("failed", { detail: bad.join("; ") }), true);
+      else setMsg(t("nodeRouted", { n: ok, tag: routes.filter((x) => x.reason === "tag").length, order: routes.filter((x) => x.reason === "order").length }));
+      render();
+    }
+    async function routerDisconnect(sinks) {
+      pushUndo(sinks);
+      const bad = [];
+      for (const d of sinks) { try { await disconnect(d); } catch (e) { bad.push(`${pointName(d)} (${e.message})`); } }
+      await refresh(false);
+      if (bad.length) setMsg(t("failed", { detail: bad.join("; ") }), true);
+      else setMsg(t("disconnected", { to: nodeNameById(st.selDstNode) }));
+      render();
+    }
+    function routerPick(kind, nodeId) {
+      const key = kind === "src" ? "selSrcNode" : "selDstNode";
+      st.selSrc = null; st.selDst = null;
+      st[key] = st[key] === nodeId ? null : nodeId;
+      if (st[key] && st.auto && st.selSrcNode && st.selDstNode) { render(); routerTake(); return; }
+      render();
+    }
+
+    /** Eine Kachel je Node (Quelle bzw. Ziel); seine einzelnen Ports stehen als Ebenen in der Mitte. */
+    function renderNodeTile(kind, n, routeOfSink, srcMap) {
+      const sel = (kind === "src" ? st.selSrcNode : st.selDstNode) === n.id;
+      const count = (m) => n.points.filter((p) => p.mediaType === m).length;
+      const parts = [["video", "V"], ["audio", "A"], ["data", "D"]].filter(([m]) => count(m)).map(([m, k]) => count(m) + k).join(" · ");
+      const other = kind === "src" ? st.selDstNode : st.selSrcNode;
+      let dim = false;
+      if (other) {
+        const o = (kind === "src" ? allSinks() : allSources()).filter((x) => x.nodeId === other);
+        dim = !n.points.some((p) => o.some((q) => p.ifc || q.ifc || (kind === "src" ? L.compatible(p, q) : L.compatible(q, p))));
+      }
+      let sub = parts, live = false;
+      if (kind === "dst") {
+        const feeds = n.points.flatMap((p) => (p.ifc ? p.feedSenderIds || [] : routeOfSink.has(p.id) ? [routeOfSink.get(p.id)] : []));
+        const names = [...new Set(feeds.map((id) => (srcMap.get(id) ? nodeName(srcMap.get(id)) : id.slice(0, 8))))];
+        live = names.length > 0;
+        if (live) sub = "◄ " + names.join(", ");
+      }
+      const name = st.names.get(n.id) ?? L.stripInstanceId(n.label);
+      const cls = ["node-tile", count("video") ? "video" : count("audio") ? "audio" : "data", sel ? "sel" : "", live ? "live" : "", dim ? "dim" : "",
+        n.points.some((p) => p.online) ? "" : "off"].filter(Boolean).join(" ");
+      return xyEl("button", { class: cls, title: `${name} (${parts})${live ? "\n" + sub : ""}`, "aria-pressed": sel ? "true" : "false", onclick: () => routerPick(kind, n.id) },
+        xyEl("span", { class: "n", text: name }), xyEl("small", { text: sub }), domBadge(n.points[0]));
+    }
+
+    function renderLevels(r, routeOfSink, srcMap) {
+      const toggle = (ids, off) => { for (const id of ids) { if (off) st.rt.off.add(id); else st.rt.off.delete(id); } render(); };
+      const all = xyEl("button", { class: "lvall", onclick: () => { st.rt.off.clear(); render(); } }, t("rtAllLevels"));
+      if (!r.plan.rows.length) return xyEl("div", { class: "lv" }, all, xyEl("div", { class: "lvhint", text: t("rtPick") }));
+      const toSinks = r.dsts.length > 0 && !r.ifc;
+      const group = (media) => {
+        const rows = r.plan.rows.filter((x) => x.media === media);
+        const ids = rows.map((x) => x.port.id);
+        return xyEl("div", { class: "lvg " + media },
+          xyEl("button", { class: "lvh", disabled: !rows.length, onclick: () => toggle(ids, !rows.every((x) => x.off)) }, t(media)),
+          xyEl("div", { class: "lvc" }, rows.map((x) => {
+            const label = L.shortLabel(x.port, nodeName(x.port));
+            const planned = x.from ? L.shortLabel(x.from, nodeName(x.from)) : "";
+            const cur = toSinks ? srcMap.get(routeOfSink.get(x.port.id)) : null;
+            const curText = !toSinks ? "" : cur ? `${nodeName(cur)} ${L.shortLabel(cur, nodeName(cur))}` : t("rtNone");
+            return xyEl("button", {
+              class: x.off ? "off" : "", "aria-pressed": x.off ? "false" : "true",
+              title: pointName(x.port) + (planned ? "\n◄ " + pointName(x.from) : "") + (curText ? "\n" + curText : ""),
+              onclick: () => toggle([x.port.id], !x.off),
+            }, xyEl("span", { class: "n", text: label }), xyEl("span", { class: "p", text: planned ? "◄ " + planned : "" }), xyEl("span", { class: "c", text: curText }));
+          })));
+      };
+      return xyEl("div", { class: "lv" }, all, group("video"), group("audio"), group("data"));
+    }
+
     /** Router-Ansicht: Quellen-Bank, Ebenen, Ziele-Bank, Take (Kachelraster wie ein Hardware-Router-Panel). */
     function renderRouter() {
       const routeOfSink = L.routeMap(st.edges);
-      const srcMap = bySrc();
-      const levelOn = (p) => st.rt.levels[p.mediaType] !== false;
+      const srcMap = new Map(rawSources().map((p) => [p.id, p]));
       const MIN_TILES = 18;
       const bank = (kind) => {
         const s = st.side[kind];
-        const all = (kind === "src" ? allSources() : allSinks()).filter(levelOn);
-        const byNode = L.groupPointsByNode(all);
+        const byNode = L.groupPointsByNode(kind === "src" ? allSources() : allSinks());
         const top = L.levelContents(st.model, [], byNode);
         const lvl = L.levelContents(st.model, s.path, byNode);
         const banks = xyEl("div", { class: "banks" },
@@ -786,34 +912,31 @@ class OmpXyPanel extends HTMLElement {
         const tiles = [
           ...lvl.folders.map((f) => xyEl("button", { class: "folder", onclick: () => { s.path = [...s.path, f.id]; render(); } },
             xyEl("span", { class: "n", text: L.folderLabel(f, t) }), xyEl("small", { text: String(f.count) }))),
-          ...lvl.nodes.flatMap((n) => n.points.map((p) => renderPoint(kind, p, routeOfSink, srcMap))),
+          ...lvl.nodes.map((n) => renderNodeTile(kind, n, routeOfSink, srcMap)),
         ];
         while (tiles.length < MIN_TILES) tiles.push(xyEl("div", { class: "none" }));
         return { banks, tiles: xyEl("div", { class: "tiles" }, tiles) };
       };
-      const src = bySrc().get(st.selSrc);
-      const dst = byDst().get(st.selDst);
-      const connected = dst && L.routeMap(st.edges).has(dst.id);
-      const nodeMode = st.selSrcNode && st.selDstNode;
-      const anySel = src || dst || st.selSrcNode || st.selDstNode;
-      const clearSel = () => { st.selSrc = null; st.selDst = null; st.selSrcNode = null; st.selDstNode = null; render(); };
+      const r = routerState();
+      const connected = r.plan.rows.filter((x) => !x.off && r.dsts.length && !r.ifc && routeOfSink.has(x.port.id)).map((x) => x.port);
+      const ifcFed = r.ifc && (r.ifc.feedSenderIds || []).length ? [r.ifc] : [];
+      const cut = r.ifc ? ifcFed : connected;
+      const canTake = !!(r.srcs.length && r.dsts.length && (r.ifc ? r.feedIds.length : r.plan.routes.length));
+      const anySel = st.selSrcNode || st.selDstNode;
+      const clearSel = () => { st.selSrcNode = null; st.selDstNode = null; st.rt.off.clear(); render(); };
       const sb = bank("src");
       const db = bank("dst");
-      const levels = xyEl("div", { class: "lv" },
-        xyEl("button", { class: "lvall", onclick: () => { st.rt.levels = { video: true, audio: true, data: true }; render(); } }, t("rtAllLevels")),
-        ["video", "audio", "data"].map((m) => xyEl("button", { class: "lvt " + m + (st.rt.levels[m] ? " on" : ""), "aria-pressed": st.rt.levels[m] ? "true" : "false",
-          onclick: () => { st.rt.levels[m] = !st.rt.levels[m]; render(); } }, t(m))));
       return xyEl("div", { class: "rt" },
         xyEl("div", { class: "blk" }, xyEl("h4", { text: t("sources") }), sb.banks,
           xyEl("div", { class: "row" }, sb.tiles, xyEl("div", { class: "side-btns" },
             xyEl("button", { class: "clear", disabled: !anySel, onclick: clearSel }, t("clear"))))),
-        xyEl("div", { class: "blk" }, xyEl("h4", { text: t("rtLevels") }), levels),
+        xyEl("div", { class: "blk" }, xyEl("h4", { text: t("rtLevels") }), renderLevels(r, routeOfSink, srcMap)),
         xyEl("div", { class: "blk" }, xyEl("h4", { text: t("sinks") }), db.banks,
           xyEl("div", { class: "row" }, db.tiles, xyEl("div", { class: "side-btns" },
             xyEl("button", { class: "clear", disabled: !anySel, onclick: clearSel }, t("clear")),
-            xyEl("button", { class: "disc", disabled: !connected, onclick: () => doDisconnect(dst) }, t("disconnect")),
+            xyEl("button", { class: "disc", disabled: !cut.length, onclick: () => routerDisconnect(cut) }, t("disconnect")),
             xyEl("button", { disabled: !liveUndo(), onclick: doUndo }, "↶ " + t("undo")),
-            xyEl("button", { class: "take", disabled: !(nodeMode || (src && dst)), onclick: () => nodeMode ? doNodeTake(st.selSrcNode, st.selDstNode) : doTake(src, dst) }, t("take"))))));
+            xyEl("button", { class: "take", disabled: !canTake, onclick: routerTake }, t("take"))))));
     }
 
     function renderBar() {
@@ -1046,6 +1169,13 @@ class OmpXyPanel extends HTMLElement {
         cb.checked = st.grant.on;
         grantUi = xyEl("label", { class: "auto", title: t("grantHint") }, cb, t("grant"));
       }
+      let domainUi = null;
+      if (multiDomain()) {
+        const sel = xyEl("select", { "aria-label": t("domain"), title: t("domain"), style: "width:auto", onchange: (e) => { st.domain = e.target.value; render(); } },
+          xyEl("option", { value: "", text: t("domainAll") }), domains().map((d) => xyEl("option", { value: d, text: "⬡ " + domLabel(d) })));
+        sel.value = domainFilter();
+        domainUi = sel;
+      }
       const matrix = st.view === "matrix" && !st.bundle;
       const router = st.view === "router" && !st.bundle;
       const views = xyEl("div", { class: "views" },
@@ -1054,6 +1184,7 @@ class OmpXyPanel extends HTMLElement {
         xyEl("button", { class: router ? "on" : "", onclick: () => { st.view = "router"; try { localStorage.setItem("omp-xy-view", "router"); } catch {} render(); } }, "▤ " + t("viewRouter")));
       const top = xyEl("div", { class: "top" },
         views,
+        ...(domainUi ? [domainUi] : []),
         xyEl("div", { class: "grp" }, xyEl("button", { onclick: openBouquetDialog }, "▦ " + t("bouquets")), xyEl("button", { onclick: openTagDialog }, "# " + t("tagRouting"))),
         ...(grantUi ? [grantUi] : []), auto,
         xyEl("button", { class: "skin-toggle", type: "button", title: t("skinTip"), onclick: () => {
