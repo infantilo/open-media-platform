@@ -7429,7 +7429,7 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 | 115.7 PTP-Werte im Node | erledigt 03.12.2026 (künstliche Statistik-Strukturen; ohne PTP-Quelle nicht live belegt) |
 | 115.8 Gateways PTP | erledigt 03.12.2026 (Tests; Health-Angaben stehen unter `net.ptp`; nicht live mit PTP) |
 | 115.9 Orchestrator je Host | erledigt 03.12.2026 (Go-Tests; nicht mit laufendem Orchestrator) |
-| 115.10 UI + Doku Stufe 2 | offen |
+| 115.10 UI + Doku Stufe 2 | UI erledigt 03.12.2026 (Spalte „Takt“, Block im Panel; nicht im Browser geprüft); Doku mit 115.14 |
 | 115.11 Endpunkt Medienflüsse | offen |
 | 115.12 Admin-Reiter | offen |
 | 115.13 Karte Übersicht | offen |

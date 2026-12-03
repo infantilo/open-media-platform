@@ -6267,6 +6267,10 @@ export class FlowCanvas extends HTMLElement {
     if (hasBcp008Monitor) {
       this.#panelContent.appendChild(await this.#buildBcp008Section(nodeId, descriptor));
     }
+    const hasPtp = descriptor.parameters.some((p) => p.name === "ptp.gmid");
+    if (hasPtp) {
+      this.#panelContent.appendChild(await this.#buildPtpSection(nodeId));
+    }
     const redundant = redundantEssences(descriptor.parameters.map((p) => p.name));
     if (redundant.length) {
       this.#panelContent.appendChild(this.#buildRedundancySection(nodeId, redundant));
@@ -6276,6 +6280,7 @@ export class FlowCanvas extends HTMLElement {
       if (hasBcp008Monitor && isBcp008Param(param.name)) continue;
       // Messwerte zeigt der Redundanz-Block; die Einstellwerte (redundancy.legTimeoutMs …) bleiben als Zeilen.
       if (/^redundancy\.(video|audio|anc)\./.test(param.name)) continue;
+      if (hasPtp && param.name.startsWith("ptp.")) continue;
       const value = await this.#fetchParamValue(nodeId, param.name);
       this.#panelContent.appendChild(this.#buildParamRow(nodeId, param, value));
     }
@@ -6531,6 +6536,31 @@ export class FlowCanvas extends HTMLElement {
     controls.appendChild(resetBtn);
 
     wrapper.appendChild(controls);
+    return wrapper;
+  }
+
+  // PTP je Node (Kapitel 115.10): Werte beim Öffnen des Panels.
+  async #buildPtpSection(nodeId: string): Promise<HTMLElement> {
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-role", "ptp-section");
+    wrapper.style.cssText = "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:4px;font-size:11px;font-variant-numeric:tabular-nums;";
+    const heading = document.createElement("div");
+    heading.style.cssText = "font-weight:600;font-size:13px;margin-bottom:6px;";
+    heading.textContent = tt("ptp.title");
+    wrapper.appendChild(heading);
+    const fields = ["domain", "gmid", "masterId", "masterPort", "discontinuityNs", "meanPathDelayNs", "rSquared"];
+    const values = await Promise.all(fields.map((f) => this.#fetchParamValue(nodeId, `ptp.${f}`)));
+    fields.forEach((f, i) => {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;justify-content:space-between;gap:8px;";
+      const name = document.createElement("span");
+      name.style.color = "var(--omp-text-dim,#888)";
+      name.textContent = tt(`ptp.field.${f}`);
+      const value = document.createElement("span");
+      value.textContent = String(values[i] ?? "–");
+      row.append(name, value);
+      wrapper.appendChild(row);
+    });
     return wrapper;
   }
 

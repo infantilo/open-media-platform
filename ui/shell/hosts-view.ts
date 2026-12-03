@@ -13,6 +13,7 @@
 // (POLL_FALLBACK_INTERVAL_MS). Über apiFetch() (connection.ts), damit
 // ein Fehlschlag den geteilten ConnectionMonitor auf "degraded" setzt
 // statt still zu bleiben.
+import { type PtpHost, ptpCell } from "./ptp-logic.ts";
 import { t, t as tt, tLoose } from "./i18n.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
 import { whoami } from "./auth.ts";
@@ -456,6 +457,11 @@ class HostsView extends HTMLElement {
 
   async #poll() {
     try {
+      void apiFetch("/api/v1/net/ptp")
+        .then(async (r) => {
+          if (r.ok) this.#ptp = ((await r.json()) as { hosts: PtpHost[] }).hosts;
+        })
+        .catch(() => {});
       const [hostsRes, adviceRes, pendingRes] = await Promise.all([
         apiFetch("/api/v1/hosts"),
         apiFetch("/api/v1/placement/advice"),
@@ -560,6 +566,17 @@ class HostsView extends HTMLElement {
     return new Map(entries.filter((e): e is [string, HistoryWindow] => e !== undefined));
   }
 
+  #ptp: PtpHost[] = [];
+
+  /** Spalte „Takt“: PTP-Stand der Nodes dieses Hosts; „–“, wenn kein Node PTP nutzt. */
+  #ptpCellHtml(hostId: string): string {
+    const c = ptpCell(hostId, this.#ptp);
+    if (c.state === "NoPtp") return `<span style="color:var(--omp-text-dim);" title="${escapeHtml(t("ptp.none"))}">–</span>`;
+    const color = { ok: "#4caf50", warn: "#d9a21b", bad: "#e05252", idle: "var(--omp-text-dim)" }[c.tone];
+    const title = c.lines.map((l) => t("ptp.line", { p0: l.domain, p1: tLoose(`ptp.state.${l.state}`, {}), p2: l.gmids, p3: l.nodes })).join("\n");
+    return `<span style="color:${color};white-space:nowrap;" title="${escapeHtml(title)}">● ${escapeHtml(tLoose(`ptp.state.${c.state}`, {}))}</span>`;
+  }
+
   #render(hosts: HostEntry[], advice: PlacementAdvice[], history: Map<string, HistoryWindow>, pending: PendingMigration[]) {
     this.#lastHosts = hosts;
     this.#lastAdvice = advice;
@@ -651,6 +668,7 @@ class HostsView extends HTMLElement {
           <td style="padding:2px 8px;white-space:nowrap;">${net}</td>
           <td style="padding:2px 8px;white-space:nowrap;">${gpu}</td>
           <td style="padding:2px 8px;white-space:nowrap;">${sensors}</td>
+          <td style="padding:2px 8px;">${this.#ptpCellHtml(h.id)}</td>
           <td style="padding:2px 8px;">${spark}</td>
           <td style="padding:2px 8px;white-space:nowrap;">${minAvgMax}</td>
           <td style="padding:2px 8px;color:var(--omp-text-dim);">${seen}</td>
@@ -728,6 +746,7 @@ class HostsView extends HTMLElement {
                 <th style="padding:2px 8px;">${t("hosts.72ce72")}</th>
                 <th style="padding:2px 8px;">${t("hosts.52f9ec")}</th>
                 <th style="padding:2px 8px;" title="${escapeHtml(t("hosts.sensorsTitle"))}">${t("hosts.sensors")}</th>
+                <th style="padding:2px 8px;">${t("ptp.column")}</th>
                 <th style="padding:2px 8px;">${t("hosts.25850a")}</th>
                 <th style="padding:2px 8px;">${t("hosts.be62a5")}</th>
                 <th style="padding:2px 8px;">${t("hosts.4d62c2")}</th>
