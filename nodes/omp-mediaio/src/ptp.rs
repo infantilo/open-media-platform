@@ -21,6 +21,66 @@
 use gst::prelude::*;
 use gstreamer as gst;
 use gstreamer_net::PtpClock;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
+
+/// Letzte Angaben des PTP-Clients je Domain (Kapitel 115.7). „Abweichung“ (`discontinuity_ns`) beschreibt die
+/// Software-Nachführung dieser einen Uhr, nicht den Versatz einer Hardware-Uhr.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PtpStats {
+    pub grandmaster: Option<u64>,
+    pub master: Option<u64>,
+    pub master_port: Option<u32>,
+    pub discontinuity_ns: Option<i64>,
+    pub mean_path_delay_ns: Option<u64>,
+    pub r_squared: Option<f64>,
+    pub updated: Option<Instant>,
+}
+
+/// Clock-ID im Format von IS-04 `gmid`: acht Hex-Paare mit Bindestrich.
+pub fn gmid(id: u64) -> String {
+    id.to_be_bytes().map(|b| format!("{b:02x}")).join("-")
+}
+
+fn table() -> &'static Mutex<BTreeMap<u8, PtpStats>> {
+    static T: OnceLock<Mutex<BTreeMap<u8, PtpStats>>> = OnceLock::new();
+    T.get_or_init(Default::default)
+}
+
+/// Statistik-Rückruf einmal je Prozess anmelden. Er läuft im Thread des PTP-Clients (selten, nicht im Medienpfad).
+fn watch() {
+    static CALLBACK: OnceLock<()> = OnceLock::new();
+    CALLBACK.get_or_init(|| {
+        // Der Griff wird bewusst nicht entfernt: gilt bis zum Prozessende.
+        let _ = PtpClock::add_statistics_callback(|domain, s| {
+            apply(table().lock().expect("lock poisoned").entry(domain).or_default(), s);
+            gst::glib::ControlFlow::Continue
+        });
+    });
+}
+
+fn apply(out: &mut PtpStats, s: &gst::StructureRef) {
+    match s.name().as_str() {
+        "GstPtpStatisticsBestMasterClockSelected" => {
+            out.grandmaster = s.get::<u64>("grandmaster-clock-id").ok();
+            out.master = s.get::<u64>("master-clock-id").ok();
+            out.master_port = s.get::<u32>("master-clock-port").ok();
+        }
+        "GstPtpStatisticsTimeUpdated" => {
+            out.discontinuity_ns = s.get::<i64>("discontinuity").ok();
+            out.mean_path_delay_ns = s.get::<gst::ClockTime>("mean-path-delay-avg").ok().map(|t| t.nseconds());
+            out.r_squared = s.get::<f64>("r-squared").ok();
+        }
+        _ => return,
+    }
+    out.updated = Some(Instant::now());
+}
+
+/// Letzter Stand der Domain (leer, solange nichts gemeldet wurde).
+pub fn stats(domain: u32) -> PtpStats {
+    u8::try_from(domain).ok().and_then(|d| table().lock().expect("lock poisoned").get(&d).cloned()).unwrap_or_default()
+}
 
 /// Baut eine `PtpClock` für `domain` (AES67-Pflichtprofil:
 /// Domain 0, s. `st2110.rs`-Moduldoku zu AES67) und setzt sie sofort
@@ -31,6 +91,8 @@ use gstreamer_net::PtpClock;
 /// `media_ready`: ein echtes, abfragbares Signal statt "Pipeline läuft"
 /// als stillschweigende Annahme).
 pub fn apply_ptp_clock(pipeline: &gst::Pipeline, domain: u32, sync_timeout: gst::ClockTime) -> Result<PtpClock, String> {
+    gst::init().map_err(|e| format!("gst init: {e}"))?;
+    watch();
     let clock = PtpClock::new(None, domain).map_err(|e| format!("PtpClock::new(domain={domain}): {e}"))?;
 
     if let Err(e) = clock.wait_for_sync(sync_timeout) {
@@ -95,6 +157,26 @@ fn set_base_time_and_offsets(pipeline: &gst::Pipeline, now: gst::ClockTime, audi
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[test]
+    fn statistics_and_gmid() {
+        gst::init().unwrap();
+        assert_eq!(gmid(0x0800_11ff_fe21_e1b0), "08-00-11-ff-fe-21-e1-b0");
+        let mut s = PtpStats::default();
+        let best = gst::Structure::builder("GstPtpStatisticsBestMasterClockSelected")
+            .field("grandmaster-clock-id", 7u64)
+            .field("master-clock-id", 8u64)
+            .field("master-clock-port", 1u32)
+            .build();
+        apply(&mut s, &best);
+        let time = gst::Structure::builder("GstPtpStatisticsTimeUpdated")
+            .field("discontinuity", -40i64)
+            .field("mean-path-delay-avg", gst::ClockTime::from_nseconds(900))
+            .field("r-squared", 0.99f64)
+            .build();
+        apply(&mut s, &time);
+        assert_eq!((s.grandmaster, s.master_port, s.discontinuity_ns, s.mean_path_delay_ns), (Some(7), Some(1), Some(-40), Some(900)));
+    }
 
     /// Echte Gegenprobe (Kapitel 19 Teil 2 Verifikationskriterium,
     /// `docs/END-GOAL-FEATURES.md` §19.4: "`ptp4l` als Software-Master

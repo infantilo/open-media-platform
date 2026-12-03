@@ -16,6 +16,7 @@ const LEG_NAME: [&str; 2] = ["A", "B"];
 pub struct Alert {
     pub kind: &'static str,
     pub state: &'static str,
+    pub severity: &'static str,
     pub message: String,
 }
 
@@ -25,6 +26,8 @@ pub struct Outcome {
     pub degraded: [Option<String>; 2],
     pub alerts: Vec<Alert>,
     pub health: Option<Value>,
+    /// IS-04 `clocks`, wenn sie sich geändert haben (PTP).
+    pub clocks: Option<Vec<Value>>,
 }
 
 #[derive(Default)]
@@ -224,9 +227,9 @@ fn evaluate(essences: &mut [Essence; 2], reports: [Option<Report>; 2]) -> Outcom
             };
             // Eine Art gilt für beide Essenzen: beendet wird erst, wenn keine sie mehr hält.
             if edge == Edge::Raised {
-                out.alerts.push(Alert { kind, state: "raised", message });
+                out.alerts.push(Alert { kind, state: "raised", severity: "warning", message });
             } else if !essences[1 - i].raised[k] {
-                out.alerts.push(Alert { kind, state: "cleared", message });
+                out.alerts.push(Alert { kind, state: "cleared", severity: "warning", message });
             }
         }
         let leg = |l: usize| json!({"up": r.verdict.up[l], "packets": r.legs[l].packets, "lost": r.legs[l].lost, "reordered": r.legs[l].reordered, "restarts": r.legs[l].restarts});

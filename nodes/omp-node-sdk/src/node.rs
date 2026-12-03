@@ -259,6 +259,7 @@ pub struct NodeHandle {
     liveness: Arc<crate::liveness::LivenessMonitor>,
     kpis: Arc<crate::kpi::RateKpis>,
     net: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
+    clocks: Arc<std::sync::Mutex<Option<Vec<serde_json::Value>>>>,
     /// Quellen, die dieser Node gerade auf Sendung hat; `None`, solange er nie Tally gesendet hat (kein Geber).
     tally_on: Arc<std::sync::Mutex<Option<std::collections::BTreeSet<String>>>>,
 }
@@ -310,6 +311,11 @@ impl NodeHandle {
     /// Netz-Messwerte, die der nächste Health-Takt im Feld `net` mitschickt.
     pub fn set_net_health(&self, value: serde_json::Value) {
         *self.net.lock().expect("lock poisoned") = Some(value);
+    }
+
+    /// IS-04 `clocks` des Node-Eintrags ersetzen; wirkt mit dem nächsten Heartbeat (Neuregistrierung).
+    pub fn set_clocks(&self, clocks: Vec<serde_json::Value>) {
+        *self.clocks.lock().expect("lock poisoned") = Some(clocks);
     }
 
     pub fn unregister_rate_kpi(&self, name: &str) {
@@ -904,6 +910,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     let liveness = Arc::new(crate::liveness::LivenessMonitor::new());
     let kpis = Arc::new(crate::kpi::RateKpis::new());
     let net: Arc<std::sync::Mutex<Option<serde_json::Value>>> = Default::default();
+    let clocks: Arc<std::sync::Mutex<Option<Vec<serde_json::Value>>>> = Default::default();
 
     let handle = NodeHandle {
         node_id: node_id.clone(),
@@ -915,6 +922,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         liveness: liveness.clone(),
         kpis: kpis.clone(),
         net: net.clone(),
+        clocks: clocks.clone(),
         tally_on: Default::default(),
     };
 
@@ -1003,6 +1011,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         liveness,
         kpis,
         net,
+        clocks,
     ));
 
     Ok(handle)
@@ -1052,6 +1061,7 @@ async fn heartbeat_loop(
     liveness: Arc<crate::liveness::LivenessMonitor>,
     kpis: Arc<crate::kpi::RateKpis>,
     net: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
+    clocks: Arc<std::sync::Mutex<Option<Vec<serde_json::Value>>>>,
 ) {
     let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
     loop {
@@ -1080,6 +1090,12 @@ async fn heartbeat_loop(
                 label = new_label;
                 force_register = true;
             }
+        }
+
+        if let Some(new_clocks) = clocks.lock().expect("lock poisoned").take() {
+            node_res.clocks = new_clocks;
+            node_res.version = is04::now_version();
+            force_register = true;
         }
 
         let registry_clone = registry.clone();

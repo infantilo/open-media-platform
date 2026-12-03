@@ -25,6 +25,8 @@ mod pipeline;
 // Gemeinsam mit dem 2110-Gateway: Parameter, Zähler und Alarme je Weg.
 #[path = "../../omp-2110-gateway/src/redundancy.rs"]
 mod redundancy;
+#[path = "../../omp-2110-gateway/src/ptpmon.rs"]
+mod ptpmon;
 mod sap;
 mod sdp;
 
@@ -95,6 +97,8 @@ fn is_multicast(host: &str) -> bool {
 }
 
 struct SinkStore {
+    /// PTP-Angaben, Grandmaster und Alarme (Kapitel 115.8).
+    ptp: Arc<ptpmon::PtpMon>,
     flow_id: String,
     listen_port: u16,
     multicast_group: Option<String>,
@@ -125,10 +129,14 @@ impl ParamStore for SinkStore {
         ];
         parameters.extend(self.redundancy.param_specs().into_iter().filter(|p| !p.name.starts_with("redundancy.video.")));
         parameters.extend(self.monitor.param_specs("monitor"));
+        parameters.extend(self.ptp.param_specs());
         Descriptor { latency: None, parameters, methods: self.monitor.method_specs("monitor") }
     }
 
     fn get(&self, name: &str) -> Option<Value> {
+        if name.starts_with("ptp.") {
+            return self.ptp.get(name);
+        }
         if name.starts_with("redundancy.") {
             return self.redundancy.get(name);
         }
@@ -144,7 +152,7 @@ impl ParamStore for SinkStore {
                 Some(_) => Some(serde_json::json!(self.pipeline.ptp_synced().unwrap_or(false))),
                 None => Some(Value::Null),
             },
-            _ => self.monitor.get("monitor", name, None, || {
+            _ => self.monitor.get("monitor", name, self.ptp.source_id().as_deref(), || {
                 let (lost, late) = self.pipeline.jitterbuffer_stats();
                 let mut counters = vec![
                     ("num-lost".to_string(), "RTP-Pakete, laut rtpjitterbuffer verloren".to_string(), lost as i64),
@@ -221,6 +229,8 @@ impl ReceiverControl for SourceControl {
 }
 
 struct SourceStore {
+    /// PTP-Angaben, Grandmaster und Alarme (Kapitel 115.8).
+    ptp: Arc<ptpmon::PtpMon>,
     destination_host: String,
     destination_port: u16,
     connected_flow_id: Arc<Mutex<String>>,
@@ -246,10 +256,14 @@ impl ParamStore for SourceStore {
             ParamSpec { name: "ptpSynced".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: true },
         ];
         parameters.extend(self.monitor.param_specs("monitor"));
+        parameters.extend(self.ptp.param_specs());
         Descriptor { latency: None, parameters, methods: self.monitor.method_specs("monitor") }
     }
 
     fn get(&self, name: &str) -> Option<Value> {
+        if name.starts_with("ptp.") {
+            return self.ptp.get(name);
+        }
         match name {
             "direction" => Some(serde_json::json!("source")),
             "connectedFlowId" => Some(serde_json::json!(*self.connected_flow_id.lock().expect("lock poisoned"))),
@@ -262,7 +276,7 @@ impl ParamStore for SourceStore {
             },
             // Kein Rückkanal von einem echten AES67-Empfänger — leere
             // Zählerliste (s. `omp-2110-gateway::OutputStore::get`).
-            _ => self.monitor.get("monitor", name, None, Vec::new),
+            _ => self.monitor.get("monitor", name, self.ptp.source_id().as_deref(), Vec::new),
         }
     }
 
@@ -480,7 +494,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             monitor.activate();
             let redundancy = Arc::new(redundancy::Redundancy::new(None, pipeline_handle.redundancy.clone()));
             let (net_tx, net_rx) = tokio::sync::mpsc::unbounded_channel();
-            spawn_sink_monitor_tick(monitor.clone(), pipeline_handle.clone(), redundancy.clone(), net_tx);
+            let ptp = Arc::new(ptpmon::PtpMon::new(ptp_domain));
+            spawn_sink_monitor_tick(monitor.clone(), pipeline_handle.clone(), redundancy.clone(), ptp.clone(), net_tx);
 
             // AMWA IS-08 (`UMSETZUNG.md` D17): "aes67-in" bündelt die
             // eingehenden AES67-Kanäle (kein IS-04-Receiver dafür
@@ -512,6 +527,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             ));
 
             let store: Arc<dyn ParamStore> = Arc::new(SinkStore {
+                ptp,
                 flow_id: flow_id.clone(),
                 listen_port,
                 multicast_group,
@@ -634,7 +650,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             // Connect/Disconnect (unabhängig vom SAP-Announcer, s.
             // `SourceStore::monitor`-Doku).
             monitor.deactivate();
-            spawn_source_monitor_tick(monitor.clone(), pipeline_handle.clone());
+            let ptp = Arc::new(ptpmon::PtpMon::new(ptp_domain));
+            let (net_tx, net_rx) = tokio::sync::mpsc::unbounded_channel();
+            spawn_source_monitor_tick(monitor.clone(), pipeline_handle.clone(), ptp.clone(), net_tx);
             let connection = Arc::new(ReceiverConnection::new(
                 receiver_id.clone(),
                 SourceControl {
@@ -675,6 +693,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             ));
 
             let store: Arc<dyn ParamStore> = Arc::new(SourceStore {
+                ptp,
                 destination_host,
                 destination_port,
                 connected_flow_id,
@@ -722,7 +741,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             handle.register_worker("pipeline", pipeline_heartbeat);
             handle.register_worker("sap-announcer", sap_announcer.heartbeat_handle());
 
-            run_event_loop(handle, &mut events_rx, shutdown, pipeline_thread, Some(sap_announcer), monitor, None).await;
+            run_event_loop(handle, &mut events_rx, shutdown, pipeline_thread, Some(sap_announcer), monitor, Some(net_rx)).await;
         }
     }
 
@@ -741,6 +760,7 @@ fn spawn_sink_monitor_tick(
     monitor: Arc<omp_node_sdk::Monitor>,
     pipeline: Arc<pipeline::SinkHandle>,
     redundancy: Arc<redundancy::Redundancy>,
+    ptp: Arc<ptpmon::PtpMon>,
     net: tokio::sync::mpsc::UnboundedSender<redundancy::Outcome>,
 ) {
     tokio::spawn(async move {
@@ -749,13 +769,6 @@ fn spawn_sink_monitor_tick(
         loop {
             ticker.tick().await;
             let delay = monitor.status_reporting_delay();
-
-            let sync_level = match pipeline.ptp_synced() {
-                Some(true) => omp_node_sdk::HealthLevel::Healthy,
-                Some(false) => omp_node_sdk::HealthLevel::Unhealthy,
-                None => omp_node_sdk::HealthLevel::Neutral,
-            };
-            monitor.sync.observe(sync_level, delay, Some("PTP nicht synchronisiert"));
 
             let (lost, late) = pipeline.jitterbuffer_stats();
             let (delta_lost, delta_late) = (lost.saturating_sub(prev_lost), late.saturating_sub(prev_late));
@@ -771,7 +784,9 @@ fn spawn_sink_monitor_tick(
                 monitor.link.observe(level, delay, Some(&format!("Netzkarte ohne Verbindung: {}", down.join(", "))));
             }
             // ST 2022-7: s. 2110-Gateway — mit zweitem Weg zählt `num-late` die Doppelpakete.
-            let outcome = redundancy.tick(delay);
+            let mut outcome = redundancy.tick(delay);
+            let sync = ptp.tick(pipeline.ptp_synced(), delay, &mut outcome);
+            monitor.sync.observe(sync.level, delay, Some(&sync.message));
             let degraded = outcome.degraded[1].clone();
             let _ = net.send(outcome);
             let delta_late = if redundancy.has_audio() { 0 } else { delta_late };
@@ -803,19 +818,22 @@ fn spawn_sink_monitor_tick(
 /// Signal auf der Senderseite verfügbar (kein Rückkanal von einem
 /// echten AES67-Empfänger) — `transmissionStatus`/`essenceStatus`
 /// stützen sich deshalb, wie beim 2110-Gateway, auf `media_ready()`.
-fn spawn_source_monitor_tick(monitor: Arc<omp_node_sdk::Monitor>, pipeline: pipeline::SourcePipelineHandle) {
+fn spawn_source_monitor_tick(
+    monitor: Arc<omp_node_sdk::Monitor>,
+    pipeline: pipeline::SourcePipelineHandle,
+    ptp: Arc<ptpmon::PtpMon>,
+    net: tokio::sync::mpsc::UnboundedSender<redundancy::Outcome>,
+) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         loop {
             ticker.tick().await;
             let delay = monitor.status_reporting_delay();
 
-            let sync_level = match pipeline.ptp_synced() {
-                Some(true) => omp_node_sdk::HealthLevel::Healthy,
-                Some(false) => omp_node_sdk::HealthLevel::Unhealthy,
-                None => omp_node_sdk::HealthLevel::Neutral,
-            };
-            monitor.sync.observe(sync_level, delay, Some("PTP nicht synchronisiert"));
+            let mut outcome = redundancy::Outcome::default();
+            let sync = ptp.tick(pipeline.ptp_synced(), delay, &mut outcome);
+            monitor.sync.observe(sync.level, delay, Some(&sync.message));
+            let _ = net.send(outcome);
 
             if monitor.overall() == omp_node_sdk::HealthLevel::Neutral {
                 continue;
@@ -847,9 +865,12 @@ async fn run_event_loop(
                 if let Some(health) = outcome.health {
                     handle.set_net_health(health);
                 }
+                if let Some(clocks) = outcome.clocks {
+                    handle.set_clocks(clocks);
+                }
                 for a in outcome.alerts {
                     eprintln!("omp-aes67-gateway: {} {}: {}", a.kind, a.state, a.message);
-                    handle.publish_alert_ex(a.kind, a.state, "warning", "", a.message).await;
+                    handle.publish_alert_ex(a.kind, a.state, a.severity, "", a.message).await;
                 }
             }
         }

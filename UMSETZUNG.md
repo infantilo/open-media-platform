@@ -7426,8 +7426,8 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 | 115.4 Orchestrator | erledigt 03.12.2026 (Go-Tests grün); noch kein Lauf mit neu gestartetem Orchestrator |
 | 115.5 UI | erledigt 03.12.2026 (933 UI-Tests; Browser: Protected → SingleA → Protected, Block bleibt an Ort und Höhe) |
 | 115.6 Doku Stufe 1 | offen |
-| 115.7 PTP-Werte im Node | offen |
-| 115.8 Gateways PTP | offen |
+| 115.7 PTP-Werte im Node | erledigt 03.12.2026 (künstliche Statistik-Strukturen; ohne PTP-Quelle nicht live belegt) |
+| 115.8 Gateways PTP | erledigt 03.12.2026 (Tests; Health-Angaben stehen unter `net.ptp`; nicht live mit PTP) |
 | 115.9 Orchestrator je Host | offen |
 | 115.10 UI + Doku Stufe 2 | offen |
 | 115.11 Endpunkt Medienflüsse | offen |

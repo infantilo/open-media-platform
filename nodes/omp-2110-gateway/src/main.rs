@@ -30,6 +30,7 @@
 
 mod pipeline;
 mod redundancy;
+mod ptpmon;
 mod sdp;
 
 use std::collections::BTreeMap;
@@ -99,6 +100,8 @@ fn is_multicast(host: &str) -> bool {
 }
 
 struct IngestStore {
+    /// PTP-Angaben, Grandmaster und Alarme (Kapitel 115.8).
+    ptp: Arc<ptpmon::PtpMon>,
     flow_id: String,
     listen_port: u16,
     multicast_group: Option<String>,
@@ -223,6 +226,7 @@ impl ParamStore for IngestStore {
         ];
         parameters.extend(self.redundancy.param_specs());
         parameters.extend(self.monitor.param_specs("monitor"));
+        parameters.extend(self.ptp.param_specs());
         let mut methods = self.monitor.method_specs("monitor");
         if let Some(m) = &self.audio_monitor {
             parameters.extend(m.param_specs("audioMonitor"));
@@ -232,6 +236,9 @@ impl ParamStore for IngestStore {
     }
 
     fn get(&self, name: &str) -> Option<Value> {
+        if name.starts_with("ptp.") {
+            return self.ptp.get(name);
+        }
         if name.starts_with("redundancy.") {
             return self.redundancy.get(name);
         }
@@ -267,7 +274,7 @@ impl ParamStore for IngestStore {
             },
             _ => match &self.audio_monitor {
                 Some(audio) if name.starts_with("audioMonitor.") => audio.get("audioMonitor", name, None, || self.lost_counters(false, true)),
-                separate => self.monitor.get("monitor", name, None, || self.lost_counters(true, separate.is_none())),
+                separate => self.monitor.get("monitor", name, self.ptp.source_id().as_deref(), || self.lost_counters(true, separate.is_none())),
             },
         }
     }
@@ -457,6 +464,8 @@ impl ReceiverControl for AncOutputControl {
 }
 
 struct OutputStore {
+    /// PTP-Angaben, Grandmaster und Alarme (Kapitel 115.8).
+    ptp: Arc<ptpmon::PtpMon>,
     destination_host: String,
     destination_port: u16,
     connected_flow_id: Arc<Mutex<String>>,
@@ -549,10 +558,14 @@ impl ParamStore for OutputStore {
             parameters.push(ParamSpec { name: format!("redundancy.{essence}.targets"), kind: ParamType::String, unit: None, range: None, readonly: true });
         }
         parameters.extend(self.monitor.param_specs("monitor"));
+        parameters.extend(self.ptp.param_specs());
         Descriptor { latency: None, parameters, methods: self.monitor.method_specs("monitor") }
     }
 
     fn get(&self, name: &str) -> Option<Value> {
+        if name.starts_with("ptp.") {
+            return self.ptp.get(name);
+        }
         match name {
             "direction" => Some(serde_json::json!("output")),
             "connectedFlowId" => Some(serde_json::json!(
@@ -607,7 +620,7 @@ impl ParamStore for OutputStore {
             // — `Vec::new` liefert bewusst eine leere Zählerliste statt
             // erfundener Werte, spec-konform für "capability absent"
             // (`GetTransmissionErrorCounters`-Doku).
-            _ => self.monitor.get("monitor", name, None, Vec::new),
+            _ => self.monitor.get("monitor", name, self.ptp.source_id().as_deref(), Vec::new),
         }
     }
 
@@ -878,7 +891,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 m.activate();
                 m
             });
-            spawn_ingest_monitor_tick(monitor.clone(), audio_monitor.clone(), pipeline_handle.clone(), redundancy.clone(), net_tx);
+            let ptp = Arc::new(ptpmon::PtpMon::new(ptp_domain));
+            spawn_ingest_monitor_tick(monitor.clone(), audio_monitor.clone(), pipeline_handle.clone(), redundancy.clone(), ptp.clone(), net_tx);
 
             // AMWA IS-08 (D21) — "2110-audio-in" bündelt die per Netzwerk
             // empfangenen Audiokanäle (kein IS-04-Receiver dafür
@@ -908,6 +922,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             ));
 
             let store: Arc<dyn ParamStore> = Arc::new(IngestStore {
+                ptp,
                 flow_id: flow_id.clone(),
                 listen_port,
                 multicast_group,
@@ -1084,7 +1099,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             // Video-Connect (Video bleibt alleiniger Treiber, s.
             // `AudioOutputControl`-Doku).
             monitor.deactivate();
+            let ptp = Arc::new(ptpmon::PtpMon::new(ptp_domain));
+            let (net_tx, net_rx) = tokio::sync::mpsc::unbounded_channel();
             spawn_output_monitor_tick(
+                ptp.clone(),
+                net_tx,
                 monitor.clone(),
                 pipeline_handle.clone(),
                 audio_pipeline_handle.clone(),
@@ -1153,6 +1172,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             ));
 
             let store: Arc<dyn ParamStore> = Arc::new(OutputStore {
+                ptp,
                 destination_host,
                 destination_port,
                 connected_flow_id,
@@ -1229,7 +1249,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             handle.register_worker("audio-pipeline", audio_pipeline_heartbeat);
             tally_giver.attach(handle.clone());
 
-            run_event_loop(handle, &mut events_rx, None, shutdown, vec![pipeline_thread, audio_pipeline_thread]).await;
+            run_event_loop(handle, &mut events_rx, Some(net_rx), shutdown, vec![pipeline_thread, audio_pipeline_thread]).await;
         }
     }
 
@@ -1257,6 +1277,7 @@ fn spawn_ingest_monitor_tick(
     audio_monitor: Option<Arc<omp_node_sdk::Monitor>>,
     pipeline: Arc<pipeline::IngestHandle>,
     redundancy: Arc<redundancy::Redundancy>,
+    ptp: Arc<ptpmon::PtpMon>,
     net: tokio::sync::mpsc::UnboundedSender<redundancy::Outcome>,
 ) {
     tokio::spawn(async move {
@@ -1269,20 +1290,16 @@ fn spawn_ingest_monitor_tick(
                 Some(audio) => vec![(&monitor, &[0]), (audio, &[1])],
                 None => vec![(&monitor, &[0, 1])],
             };
-            let outcome = redundancy.tick(monitor.status_reporting_delay());
+            let mut outcome = redundancy.tick(monitor.status_reporting_delay());
             let now = [pipeline.jitterbuffer_stats(), pipeline.audio_jitterbuffer_stats()];
             let delta = [0, 1].map(|i| (now[i].0.saturating_sub(prev[i].0), now[i].1.saturating_sub(prev[i].1)));
             prev = now;
             let ready = [pipeline.media_ready(), pipeline.audio_media_ready()];
             let redundant = [redundancy.has_video(), redundancy.has_audio()];
-            let sync_level = match pipeline.ptp_synced() {
-                Some(true) => omp_node_sdk::HealthLevel::Healthy,
-                Some(false) => omp_node_sdk::HealthLevel::Unhealthy,
-                None => omp_node_sdk::HealthLevel::Neutral,
-            };
+            let sync = ptp.tick(pipeline.ptp_synced(), monitor.status_reporting_delay(), &mut outcome);
             for (m, essences) in groups {
                 let delay = m.status_reporting_delay();
-                m.sync.observe(sync_level, delay, Some("PTP nicht synchronisiert"));
+                m.sync.observe(sync.level, delay, Some(&sync.message));
                 observe_link(m, essences.iter().flat_map(|&i| pipeline.interfaces[i].iter().cloned()).collect(), delay);
 
                 let lost: u64 = essences.iter().map(|&i| delta[i].0).sum();
@@ -1342,6 +1359,8 @@ fn observe_link(monitor: &omp_node_sdk::Monitor, interfaces: Vec<String>, delay:
 /// `AudioOutputControl`-Doku) — sonst würde ein rein Video-Setup ohne
 /// jemals verbundenes Audio fälschlich als "Audio fehlt" degradiert.
 fn spawn_output_monitor_tick(
+    ptp: Arc<ptpmon::PtpMon>,
+    net: tokio::sync::mpsc::UnboundedSender<redundancy::Outcome>,
     monitor: Arc<omp_node_sdk::Monitor>,
     pipeline: pipeline::OutputPipelineHandle,
     audio_pipeline: pipeline::AudioOutputPipelineHandle,
@@ -1353,12 +1372,10 @@ fn spawn_output_monitor_tick(
             ticker.tick().await;
             let delay = monitor.status_reporting_delay();
 
-            let sync_level = match pipeline.ptp_synced() {
-                Some(true) => omp_node_sdk::HealthLevel::Healthy,
-                Some(false) => omp_node_sdk::HealthLevel::Unhealthy,
-                None => omp_node_sdk::HealthLevel::Neutral,
-            };
-            monitor.sync.observe(sync_level, delay, Some("PTP nicht synchronisiert"));
+            let mut outcome = redundancy::Outcome::default();
+            let sync = ptp.tick(pipeline.ptp_synced(), delay, &mut outcome);
+            monitor.sync.observe(sync.level, delay, Some(&sync.message));
+            let _ = net.send(outcome);
 
             // Nur relevant, solange verbunden (`Monitor::deactivate()`
             // hat `activity`/`content` sonst schon auf `Inactive`
@@ -1404,9 +1421,12 @@ async fn run_event_loop(
                 if let Some(health) = outcome.health {
                     handle.set_net_health(health);
                 }
+                if let Some(clocks) = outcome.clocks {
+                    handle.set_clocks(clocks);
+                }
                 for a in outcome.alerts {
                     eprintln!("omp-2110-gateway: {} {}: {}", a.kind, a.state, a.message);
-                    handle.publish_alert_ex(a.kind, a.state, "warning", "", a.message).await;
+                    handle.publish_alert_ex(a.kind, a.state, a.severity, "", a.message).await;
                 }
             }
         }
