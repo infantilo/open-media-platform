@@ -349,6 +349,10 @@ impl Compressor {
             if self.gr_db > -0.001 {
                 self.gr_db = 0.0;
             }
+            // Ausgeschaltet und zurückgelaufen: Faktor ist 1, `powf` je Sample sparen.
+            if self.gr_db == 0.0 {
+                return 1.0;
+            }
             return db_to_lin(self.gr_db);
         }
         let level = if self.p.rms {
@@ -436,6 +440,11 @@ impl Gate {
             self.gain_db *= self.att;
             if self.gain_db > -0.001 {
                 self.gain_db = 0.0;
+            }
+            // Ausgeschaltet und zurückgelaufen: Faktor ist 1, `powf` je Sample sparen.
+            if self.gain_db == 0.0 {
+                self.open = true;
+                return 1.0;
             }
             self.open = true;
             return db_to_lin(self.gain_db);
