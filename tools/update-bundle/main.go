@@ -49,6 +49,8 @@ func main() {
 		err = sign(os.Args[2:])
 	case "verify":
 		err = verify(os.Args[2:])
+	case "notices":
+		err = notices(os.Args[2:])
 	case "sbom":
 		err = sbom(os.Args[2:])
 	default:
@@ -61,7 +63,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Usage: update-bundle keygen|pack|sign|verify|sbom …  (siehe Kopfkommentar in main.go)")
+	fmt.Fprintln(os.Stderr, "Usage: update-bundle keygen|pack|sign|verify|notices|sbom …  (siehe Kopfkommentar in main.go)")
 	os.Exit(2)
 }
 
@@ -113,6 +115,7 @@ func pack(args []string) error {
 	orch := fset.String("orchestrator", "", "Orchestrator-Binary")
 	sup := fset.String("supervisor", "", "Supervisor-Binary")
 	agent := fset.String("host-agent", "", "Host-Agent-Binary")
+	legalDir := fset.String("legal-dir", "", "Lizenztexte (aus `notices`); landen unter ui/dist/legal/")
 	uiDir := fset.String("ui-dir", "", "UI-Verzeichnis ui/dist (alle Dateien)")
 	minFrom := fset.String("min-from", "", "frühestens installierbar ab Version")
 	rollingSafe := fset.Bool("rolling-safe", false, "Paket ist fuer den Cluster-Rollout geeignet (Migrationen additiv, altes Binary laeuft gegen neues Schema, FSM-Befehle abwaertslesbar)")
@@ -169,6 +172,15 @@ func pack(args []string) error {
 		sort.Strings(rels)
 		for _, rel := range rels {
 			add("ui/"+rel, filepath.Join(*uiDir, rel), "ui/dist/"+rel, "ui/dist/"+rel)
+		}
+	}
+	if *legalDir != "" {
+		entries, err := os.ReadDir(*legalDir)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries { // unter ui/dist/: dieses Ziel nehmen auch ältere Server an
+			add("legal/"+e.Name(), filepath.Join(*legalDir, e.Name()), "ui/dist/legal/"+e.Name(), "ui/dist/legal/"+e.Name())
 		}
 	}
 	if *catalog != "" {

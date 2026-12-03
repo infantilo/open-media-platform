@@ -1023,6 +1023,11 @@ to this repository (fetched at build time by `deploy/dev/install-mxl.sh`
 and friends) and keep their own upstream licenses (both Apache-2.0/
 BSD-or-GPLv2-compatible).
 
+Provided free of charge and "as is" — please read the
+[legal notice](docs/RECHTLICHE-HINWEISE.md) (German/English: warranty, liability, patents and codecs). Third-party
+attributions: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md); update packages additionally carry the license texts
+of all compiled-in libraries under `ui/dist/legal/`.
+
 The optional GStreamer plugin **`avvideofilter`** (frame-rate conversion by
 blending, `docs/INSTALLATION.md` §9) is a separate project by
 [emcodem](https://github.com/emcodem/avvideofilter), licensed LGPL-2.1-or-later

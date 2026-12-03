@@ -113,11 +113,12 @@ update-bundle: ui nodes
 	cd orchestrator && go build -ldflags "-X $(VERSION_PKG).Version=$(UPDATE_VERSION) -X $(VERSION_PKG).Commit=$$(git rev-parse --short HEAD) -X $(VERSION_PKG).BuiltAt=$$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o ../dist/update/omp-orchestrator .
 	cd supervisor && go build -o ../dist/update/omp-supervisor .
 	cd host-agent && go build -ldflags "-X github.com/infantilo/openmediaplatform/host-agent/internal/version.Version=$(UPDATE_VERSION) -X github.com/infantilo/openmediaplatform/host-agent/internal/version.Commit=$$(git rev-parse --short HEAD) -X github.com/infantilo/openmediaplatform/host-agent/internal/version.BuiltAt=$$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o ../dist/update/omp-host-agent .
+	rm -rf dist/update/legal && cd tools/update-bundle && go run . notices -root ../.. -out ../../dist/update/legal
 	cd tools/update-bundle && go run . pack -version "$(UPDATE_VERSION)" $(if $(UPDATE_UNSIGNED),-unsigned,-key "$(UPDATE_KEY)") \
 		-commit "$$(git rev-parse --short HEAD)" -out ../../dist/omp-update-$(UPDATE_VERSION).tar.gz \
 		-orchestrator ../../dist/update/omp-orchestrator -supervisor ../../dist/update/omp-supervisor \
 		-host-agent ../../dist/update/omp-host-agent -ui-dir ../../ui/dist \
-		-catalog ../../deploy/catalog.json -nodes-dir ../../nodes/target/$(NODES_PROFILE) $(UPDATE_BUNDLE_ARGS)
+		-legal-dir ../../dist/update/legal -catalog ../../deploy/catalog.json -nodes-dir ../../nodes/target/$(NODES_PROFILE) $(UPDATE_BUNDLE_ARGS)
 	@echo "Paket: dist/omp-update-$(UPDATE_VERSION).tar.gz"
 	@$(MAKE) --no-print-directory sbom UPDATE_VERSION=$(UPDATE_VERSION) SBOM_OUT=dist/omp-update-$(UPDATE_VERSION).sbom.cdx.json
 

@@ -1,4 +1,5 @@
 [package]
+license = "Apache-2.0"
 name = "omp-video-mixer-me"
 version = "0.1.0"
 edition = "2024"

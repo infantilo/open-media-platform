@@ -16,8 +16,10 @@ Technische Bestandsaufnahme, **keine Rechtsberatung**. Sie ersetzt weder die Pr�
 Hinweise
 * **MPL-2.0** ist dateiweises Copyleft: unveränderte Nutzung ist unkritisch; wer die MPL-Dateien ändert, muss diese
   Dateien unter MPL offenlegen. Bei Weitergabe von Binaries den Quellverweis auf das Upstream-Projekt beilegen.
-* Eigene Rust-Pakete haben **kein** `license`-Feld in der `Cargo.toml` (cargo-deny meldet sie als „Unlicensed“,
-  `[licenses.private] ignore` blendet das aus). Vor einer Veröffentlichung `license = "Apache-2.0"` ergänzen.
+* Eigene Rust-Pakete tragen `license = "Apache-2.0"` in der `Cargo.toml`.
+* **Update-Pakete** legen seit 2026-12-03 die Lizenztexte aller einkompilierten Bibliotheken samt Quelladresse,
+  `LICENSE`, `NOTICE` und die rechtlichen Hinweise unter `ui/dist/legal/` bei (`update-bundle notices`, läuft in
+  `make update-bundle`). Container-Images und das Offline-Paket sind davon **nicht** erfasst.
 
 ## 2. Container-Images (`deploy/images.env`)
 
@@ -63,3 +65,9 @@ Codecs** (H.264, HEVC, AAC über `gstreamer1.0-plugins-ugly`, `-libav`, `ffmpeg`
 3. Markenrecherche für den Namen „OpenMediaPlatform“.
 4. Quellangebot und Codec-Patente beim Offline-Paket (Abschnitt 3).
 5. Patent- und Marken-Regeln von SMPTE und AMWA einmal bestätigen lassen; „kompatibel“, nie „zertifiziert“ sagen.
+6. Rechtsprüfung für Österreich vor jeder gewerblichen Tätigkeit rund um OMP: Das neue Produkthaftungsrecht
+   (Richtlinie (EU) 2024/2853, anwendbar ab 9.12.2026; in Österreich als Entwurf „PHG 2026“) und die
+   Cyberresilienz-Verordnung (EU) 2024/2847 nehmen freie Software nur **außerhalb einer Geschäftstätigkeit** aus.
+   Ob das hier zutrifft (Support, Dienstleistungen, Verkauf, Bezug zum Arbeitgeber), muss geklärt werden. Ob ein
+   Haftungsausschluss gegenüber Verbrauchern wirkt, ist nicht abschließend geklärt (§ 6 Abs 1 Z 9 KSchG, § 879 ABGB).
+   Die Hinweise in `docs/RECHTLICHE-HINWEISE.md` sind **nicht anwaltlich geprüft**.
