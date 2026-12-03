@@ -4861,3 +4861,300 @@ Regional-Start/Stopp als Channel-Trigger, externe Untertitel-Generatoren über e
 `docs/entwuerfe/ENTWURF-MCR-DYNAMIK.md`. Erweitert §33: Eine Leitung hat ein stabiles Ergebnis aus austauschbaren Quellen;
 der Rückweg wird nicht verdrahtet, sondern zur Laufzeit aus Angeboten laufender Workflows nach Sendestatus gewählt,
 nur mit belegbarem Mix-minus.
+
+## 39. Medien-Netzüberwachung (Kap. 115, Entwurf 2026-12-03, noch kein Code)
+
+**Ziel:** Ein Betreiber sieht, ob die Medienwege im Netz gesund sind, bevor ein Bild fehlt. Es geht um Medienwege
+(RTP-Ströme, Redundanz, Takt), nicht um allgemeines IT-Monitoring (Ping, Plattenplatz, Dienste). Vier Stufen; Stufe 1
+wird zuerst gebaut und ist hier am genauesten beschrieben. Umsetzungsschritte: `UMSETZUNG.md` Kapitel 115.
+
+### 39.1 Normen und was davon belegt ist
+
+| Quelle | Gelesen | Wofür |
+|---|---|---|
+| AMWA BCP-008-01 „NMOS Receiver Status Monitoring“ v1.0.0 (Release-Tag `v1.0.0`, Text unter specs.amwa.tv, gelesen 2026-12-03) | ja | Statusdomänen am Empfänger |
+| AMWA BCP-008-02 „NMOS Sender Status Monitoring“ v1.0.0 (wie oben) | ja | Statusdomänen am Sender |
+| IETF RFC 3550 (RTP), Anhang A.1 und A.3 | ja | Sequenznummern, Überlauf, Verlustrechnung |
+| IETF RFC 4175, Abschnitt 4.2 | ja | erweiterte Sequenznummer bei Rohvideo (Grundlage von ST 2110-20) |
+| AMWA IS-04 v1.3, Schema `clock_ptp.json` (Zweig `v1.3.x`) | ja | Uhrangabe am Node (`gmid`, `locked`, `traceable`) |
+| GStreamer 1.22 `gstptpclock.h` (lokal installiert) | ja | was die PTP-Uhr der Pipelines an Messwerten liefert |
+| SMPTE ST 2022-7 | **nein** (Text kostenpflichtig, lag nicht vor) | nahtlose Schutzumschaltung über zwei Wege |
+| SMPTE ST 2059-1/-2, IEEE 1588 | **nein** (nicht vorliegend) | PTP-Profil und Zeitbezug |
+
+Folge: Für ST 2022-7, ST 2059 und IEEE 1588 nennt dieses Kapitel **keine Version, keine Abschnitte und keine
+Zahlenwerte** (zum Beispiel keine Klassen für den erlaubten Laufzeitunterschied). Alle Schwellen in 39.3 sind
+**eigene OMP-Vorgaben** und als solche gekennzeichnet. Bevor jemand Normkonformität behauptet, muss der Normtext
+gelesen werden (offene Frage an den Nutzer, 39.8).
+
+**Was BCP-008-01 wörtlich verlangt (für diesen Entwurf entscheidend):**
+- `connectionStatus` ist `Healthy`, wenn alle Pakete ankommen, **ohne** dass eine Form von Verlustausgleich nötig ist;
+  `PartiallyHealthy`, wenn alle Pakete ankommen, **aber** Verlustausgleich genutzt wird — die Spec nennt ausdrücklich
+  „redundant leg recovery“; `Unhealthy`, wenn keine Pakete kommen oder Fehler nicht ausgeglichen werden können.
+  Damit ist „Redundanz verloren“ in der Norm **`connectionStatus = PartiallyHealthy`**.
+- `linkStatus` beschreibt die **Schnittstellen** (`AllUp` / `SomeDown` / `AllDown`), mit Empfehlung, die betroffenen
+  Schnittstellen in `linkStatusMessage` zu nennen. Ein toter Weg bei laufender Netzkarte ist also kein `linkStatus`-,
+  sondern ein `connectionStatus`-Fall.
+- `GetLostPacketCounters`/`GetLatePacketCounters` liefern eine Liste von Zählern, ausdrücklich, damit ein Gerät
+  Verluste **je Schnittstelle** melden kann. Das passt genau auf Zähler je Weg.
+- `externalSynchronizationStatus` muss bei einem Wechsel der Synchronisationsquelle **vorübergehend**
+  `PartiallyHealthy` werden; `synchronizationSourceId` **muss** die benutzte Quelle nennen (oder `null`, wenn keine
+  gefunden wird).
+- Verschlechterung sofort melden, Verbesserung erst nach `statusReportingDelay` (Standard 3 s).
+
+**Wie das Node-SDK das heute umsetzt (`nodes/omp-node-sdk/src/bcp008.rs`):** kein MS-05-02-Objektbaum, sondern
+flache Parameter mit Präfix (`monitor.connectionStatus` usw.), die Zähler-Methoden als lesbare Parameter, nur
+`resetCountersAndMessages` als Methode (Abweichung bewusst, `docs/decisions.md` Nachtrag 207). Entprellung nach der
+Spec in `DebouncedDomain`. Genutzt von mehreren Nodes (u. a. `omp-2110-gateway`, `omp-aes67-gateway`,
+`omp-srt-gateway`, `omp-capture-card`, `omp-viewer`, `omp-recorder`); im `omp-2110-gateway` Ingest = Empfänger-Monitor,
+Output = Sender-Monitor. `omp-srt-gateway` und `omp-aes67-gateway` zählen ebenfalls aus `rtpjitterbuffer`.
+
+### 39.2 Bestand (im Code geprüft, 2026-12-03)
+
+- `nodes/omp-mediaio/src/st2022_7.rs`: Senden `valve → tee → zwei udpsink`, Empfangen `zwei udpsrc → funnel →
+  rtpjitterbuffer`. Der Jitterbuffer verwirft die Kopie und überbrückt den Ausfall eines Weges. **Je Weg wird nichts
+  gemessen.** Ein toter Weg bleibt unbemerkt, solange der andere läuft.
+- **Einziger Nutzer ist `omp-2110-gateway`**, und zwar für **Video (ST 2110-20) und Audio (ST 2110-30)**, je Senden
+  und Empfangen (`add_redundant_leg` in `nodes/omp-mediaio/src/st2110.rs`). Eingestellt wird über Start-Optionen
+  (`OMP_2110_GATEWAY_LISTEN_B_PORT`/`_B_GROUP`, `..._AUDIO_LISTEN_B_*`, `..._DEST_B_HOST`/`_B_PORT`,
+  `..._AUDIO_DEST_B_*`, `deploy/node-options.json`), nicht über Parameter zur Laufzeit.
+- **ANC (ST 2110-40, `st2110_anc.rs`) hat keinen zweiten Weg.** `omp-aes67-gateway` nutzt den zweiten Weg ebenfalls
+  nicht. Beides ist eine Lücke in der Redundanz selbst, nicht nur in der Überwachung (39.8).
+- **Keine Schnittstelle je Weg wählbar:** `kbypass::make_src` setzt nur Port und Gruppe, keine Netzkarte
+  (`multicast-iface`). Auf einem Host mit zwei Medien-Netzkarten entscheidet heute die Routing-Tabelle, welche Karte
+  einen Weg empfängt. Für echte Redundanz und für `linkStatus` je Weg fehlt diese Angabe.
+- Der Jitterbuffer läuft mit seiner Voreinstellung (200 ms laut Moduldoku; im Code nicht gesetzt).
+- BCP-008 im Gateway: `connectionStatus` aus dem Zuwachs von `num-lost`/`num-late` je Sekunde, `streamStatus` aus
+  „Bild/Ton kam an“, `externalSynchronizationStatus` aus `PtpClock::is_synced()`. **`linkStatus` ist fest `AllUp`.**
+  **`synchronizationSourceId` wird als `null` geliefert, auch wenn PTP synchron ist** — das widerspricht der oben
+  zitierten Muss-Regel. Video und Audio teilen sich einen Monitor.
+- PTP: `nodes/omp-mediaio/src/ptp.rs` setzt eine GStreamer-PTP-Uhr (Software, je Prozess, Opt-in über
+  `OMP_PTP_DOMAIN`), genutzt in `omp-2110-gateway` und `omp-aes67-gateway`. Ausgewertet wird nur `is_synced()`.
+  GStreamer liefert mehr (Grandmaster-ID, Master-ID und -Port, mittlere Pfadverzögerung, Abweichung zwischen
+  geschätzter und gemessener PTP-Zeit, Güte der Schätzung) über `PtpClock::add_statistics_callback` und die
+  Eigenschaften `grandmaster-clock-id`/`master-clock-id` — **heute ungenutzt**.
+- Host-Agent (`host-agent/internal/telemetry/clock.go`): **kein PTP**, sondern der Uhrzustand des Kernels über
+  `adjtimex` (synchron ja/nein, Fehlergrenze, Fehlerschätzung, TAI-Versatz). `nic.go` meldet je Netzkarte, ob sie eine
+  PTP-Hardware-Uhr hat (`ptpClock`), liest sie aber nicht aus.
+- IS-04: das SDK veröffentlicht `clocks` als leere Liste.
+- Alarme: Nodes melden über `omp.alert.<id>` (`Alert` mit `kind`/`state`/`severity`). Der Orchestrator übernimmt eine
+  eigene Art nur bei Präfix `signal-` (`alertsink.FromEvent`); alles andere wird `node-alert`. Arten werden mit
+  `alertsink.RegisterKind` angemeldet.
+- `/metrics` des Orchestrators (`orchestrator/internal/httpapi/metrics.go`, Textformat von Hand geschrieben) enthält
+  heute keine Medien- oder Netzwerte je Node.
+- Netz-Planlast: `GET /api/v1/graph/network` rechnet den Bedarf je Instanz und zeigt die Auslastung der Host-Karte
+  (Grundlage für Stufe 4).
+
+**Selbst gebaut** ist in diesem Kapitel: die Messung je Weg, die Verdichtung zu Zuständen, die Schwellen und
+Haltezeiten, die Alarmarten, die Orchestrator-Ansicht. Aus Normen kommen: die Statusnamen und ihre Bedeutung
+(BCP-008), die Sequenzrechnung (RFC 3550, RFC 4175), die Uhrangabe (IS-04).
+
+### 39.3 Stufe 1: ST 2022-7 je Weg (wird zuerst gebaut)
+
+**Wo gemessen wird.** In `st2022_7::add_rx_leg` je eine Pad-Probe auf das `src`-Pad **beider** `udpsrc`, also **vor**
+dem `funnel` (Weg A: das bisherige Peer-Pad des Jitterbuffers; Weg B: das neue `udpsrc`). Nur dort ist noch
+erkennbar, über welchen Weg ein Paket kam. Die Probe gibt immer `PadProbeReturn::Ok` zurück (sie beobachtet nur, sie
+verwirft nie). Muss eine Test-Probe Pakete verwerfen (Störung im Test), dann mit `Handled`, nicht mit `Drop`
+(`Drop` flutete mit gstreamer-rs 0.25/GStreamer 1.22 das Log mit CRITICAL-Meldungen). Die Probe nimmt
+`BUFFER` und `BUFFER_LIST` an, falls eine Quelle Pufferlisten schiebt.
+
+**Kein Sperren im Streaming-Thread.** Jeder `udpsrc` hat einen eigenen Streaming-Thread. Der Zustand eines Weges wird
+nur von genau diesem Thread geschrieben und liegt in Atomics (`AtomicU64`, `Relaxed`). Kein `Mutex`, keine
+Speicheranforderung, kein Log je Paket. Gelesen wird von einem Takt außerhalb der Pipeline (der bestehende 1-s-Takt
+des Monitors im Gateway). Kleine Unschärfen zwischen zwei Feldern beim Lesen sind für eine Anzeige hinnehmbar und
+werden so dokumentiert. Zurücksetzen schreibt **nie** in den Zustand der Probe: der Takt merkt sich Grundwerte und
+zieht sie ab.
+
+**Was je Paket gelesen wird.** Der Puffer wird nur lesend gemappt (keine Kopie). Gelesen werden: Version (2), SSRC,
+16-Bit-Sequenznummer; bei Video zusätzlich die 16 höherwertigen Bits der erweiterten Sequenznummer aus dem
+Payload-Header (RFC 4175 Abschnitt 4.2; Lage hinter festem Header, CSRC-Liste und ggf. Header-Erweiterung). Als Zeit
+dient der Zeitstempel, den `udpsrc` dem Puffer ohnehin gibt — kein eigener Uhraufruf je Paket. Pakete, die keine
+gültigen RTP-Pakete sind, zählen als `invalid` und sonst nichts.
+
+**Sequenznummern je Weg.**
+- Audio und alle Ströme ohne erweiterte Nummer: Verfahren nach RFC 3550 Anhang A.1 (Überlaufzähler `cycles`,
+  `MAX_DROPOUT = 3000`, `MAX_MISORDER = 100`, Neubeginn, wenn zwei Pakete hintereinander zu einem großen Sprung
+  passen). Bei 1-ms-Paketen läuft die 16-Bit-Nummer nur etwa einmal pro Minute über; das reicht.
+- Video (ST 2110-20): **32-Bit-Nummer** aus RTP-Nummer (niedrige 16 Bit) und erweiterter Nummer (hohe 16 Bit). Grund:
+  ein Rohvideo-Strom in HD hat weit über 100 000 Pakete je Sekunde; die 16-Bit-Nummer läuft dann mehrmals pro
+  Sekunde über, und `MAX_DROPOUT = 3000` entspräche nur wenigen Millisekunden. Mit 32 Bit gelten eigene, größere
+  Fenster (OMP-Vorgabe: Sprung bis 2^20 vorwärts = Verlust, bis 2^12 rückwärts = Umsortierung, größer = Neubeginn
+  nach RFC-3550-Muster).
+  **Zu prüfen in 115.0:** ob GStreamers `rtpvrawpay` und Fremdsender die erweiterte Nummer wirklich hochzählen. Bleibt
+  sie über einen Überlauf der 16-Bit-Nummer gleich, schaltet der Weg auf das 16-Bit-Verfahren zurück und meldet das
+  (`seqMode = "16"`).
+- Zähler je Weg: `packets` (angekommen), `lost` (= erwartet − angekommen, wie RFC 3550 A.3; Duplikate auf demselben
+  Weg drücken den Wert, das ist dort so beschrieben), `reordered` (Nummer kleiner als die höchste, innerhalb des
+  Fensters), `restarts` (Neubeginn erkannt), `ssrc` (zuletzt gesehen). Verlust je Takt wird aus den Differenzen
+  gerechnet (Muster `expected_interval`/`received_interval` aus A.3), nie aus Einzelpaketen.
+
+**Laufzeitunterschied der Wege.** Nicht jedes Paket wird verglichen. Jeder Weg schreibt nur für jede 1024. Nummer
+(32-Bit- oder erweiterte 16-Bit-Nummer, Vielfaches von 1024) Zeit und Nummer in einen kleinen Ring (64 Plätze,
+Platz = (Nummer / 1024) mod 64, je Platz zwei Atomics: erst Zeit, dann Nummer mit `Release`). Der Takt liest beide
+Ringe (Nummer vor und nach der Zeit lesen; ändert sie sich, Platz verwerfen), paart gleiche Nummern und bildet
+Δ = Zeit(B) − Zeit(A). Ausgegeben werden je Takt Mittel, Minimum und Maximum von Δ in Mikrosekunden (Vorzeichen:
+positiv = B kommt später). Bei Audio mit 1000 Paketen/s ist 1024 zu grob; dort wird jede 16. Nummer genommen
+(Teiler je Essenz fest, OMP-Vorgabe).
+
+**Zustand je Essenz (Video und Audio getrennt, je eigener Satz).**
+
+| Zustand (`redundancy.<essenz>.state`) | Bedingung im Takt |
+|---|---|
+| `NotConfigured` | kein zweiter Weg eingerichtet |
+| `Protected` | beide Wege liefern, keiner verliert Pakete |
+| `Degraded` | beide liefern, aber mindestens einer verliert Pakete (der andere füllt auf) |
+| `SingleA` / `SingleB` | nur ein Weg liefert (der andere seit `legTimeoutMs` ohne Paket) |
+| `Down` | kein Weg liefert |
+
+Zusätzlich je Weg `up` (bool) und `lastPacketAgeMs`; Warnung `ssrcMismatch`, wenn beide Wege verschiedene SSRC tragen
+(dann sind es nicht dieselben Ströme, Redundanz ist nur scheinbar da).
+
+**Abbildung auf BCP-008-01 (Spec-konform, s. 39.1):**
+- `Protected` → `connectionStatus` bleibt wie bisher aus dem Jitterbuffer berechnet (`Healthy` ohne Verlust).
+- `Degraded`, `SingleA`, `SingleB` → `connectionStatus = PartiallyHealthy` mit Meldung, welcher Weg fehlt oder
+  verliert („Weg B liefert seit 4 s nichts“), **sofern der Jitterbuffer keinen Verlust meldet**. Meldet er Verlust
+  (beide Wege fehlten am selben Paket), bleibt es `Unhealthy` wie heute.
+- `GetLostPacketCounters` bekommt zusätzlich `legA-lost`, `legB-lost` (Video) und `audio-legA-lost`,
+  `audio-legB-lost`. Die bisherigen Einträge (`num-lost` usw.) bleiben unverändert.
+- `linkStatus` erst, wenn je Weg eine Netzkarte eingestellt ist (Schritt 115.3a): Karte unten (`operstate` aus
+  `/sys/class/net`) → `SomeDown`/`AllDown` mit Kartennamen. Ohne Angabe bleibt es ehrlich bei `AllUp` (wie heute)
+  und die Moduldoku sagt, warum.
+- **Zu prüfen in 115.0:** ob die verspäteten Kopien des langsameren Weges im Jitterbuffer als `num-late` gezählt
+  werden. Dann würde der bestehende Takt bei gesunder Redundanz fälschlich `PartiallyHealthy` melden; die
+  Spät-Zählung muss dann um diese Kopien bereinigt werden.
+
+**Schwellen und Haltezeiten (alle OMP-Vorgaben, als Parameter änderbar, keine Normwerte):**
+
+| Parameter | Standard | Bedeutung |
+|---|---|---|
+| `redundancy.legTimeoutMs` | 1000 | so lange ohne Paket = Weg tot |
+| `redundancy.alarmHoldMs` | 2000 | so lange muss `Degraded`/`Single*` anhalten, bevor der Alarm kommt (BCP-Status selbst wechselt sofort, wie verlangt) |
+| `redundancy.clearHoldMs` | = `monitor.statusReportingDelay` (3 s) | so lange muss `Protected` anhalten, bevor der Alarm endet |
+| `redundancy.diffWarnPercent` | 50 | Warnung, wenn \|Δ\|max über diesem Anteil der Jitterbuffer-Latenz liegt (dann reicht der Puffer bald nicht mehr, um einen Weg zu ersetzen); Ende unter 40 % (feste Hysterese 10 Punkte), jeweils 3 Takte in Folge |
+| `redundancy.lossAlarmPerMille` | 1 | `Degraded` löst den Alarm erst aus, wenn ein Weg mehr als diesen Anteil verliert (einzelne Ausreißer nur im Status) |
+
+**Neustart der Zähler.** Grundwerte neu setzen bei: Start der Pipeline, IS-05-Aktivierung (wenn
+`monitor.autoResetCountersAndMessages` an ist, wie BCP-008 es vorsieht), `monitor.resetCountersAndMessages`,
+erkanntem Neubeginn eines Weges (SSRC-Wechsel oder RFC-3550-Neubeginn: nur dieser Weg). Zähler im `/metrics` bleiben
+monoton seit Prozessstart (übliches Verhalten von Zählern; ein Prozessneustart setzt sie zurück).
+
+**CPU-Kosten.** Je Paket: ein lesendes Map, einige Byte lesen, drei bis fünf atomare Operationen auf Speicher, den
+nur dieser Thread schreibt; jede 1024. Nummer ein Ringeintrag. Erwartung (nicht gemessen): deutlich unter dem Aufwand,
+den `udpsrc` je Paket ohnehin hat. In 115.2 wird gemessen (kurz, kleiner Strom, `nice`), Ergebnis kommt hierher.
+Abschaltbar über `redundancy.monitor = false` (dann keine Probe, Zustand `Unknown`).
+
+**Senderseite.** Beide Wege tragen dieselben Pakete aus einem `tee`; eine Messung je Weg gäbe keinen Mehrwert.
+Ehrlich: ohne Rückmeldung vom Empfänger sieht der Sender nicht, ob ein Weg im Netz ankommt. Angezeigt werden nur die
+eingerichteten Ziele (`redundancy.<essenz>.targets`). BCP-008-02 `GetTransmissionErrorCounters` bleibt leer (die Spec
+verlangt die Methode nur bei vorhandener Fähigkeit).
+
+**Ehrliche Grenzen.** Keine Hardware-Zeitstempel: Δ enthält Planungs- und Kernel-Laufzeiten beider Threads und ist
+nur auf etwa Millisekunden genau, nicht auf Mikrosekunden. Kein Blick auf Paketabstände nach ST 2110-21. Ein Weg kann
+„liefern“, obwohl er über dieselbe Karte wie der andere läuft — das erkennt nur die Angabe der Karte je Weg (115.3a).
+Wege über Kernel-Bypass (Bildebene) sind von dieser Messung nicht erfasst.
+
+**Wege zum Orchestrator.**
+- Parameter am Node (sofort sichtbar im Flow-Editor): Präfix `redundancy.video.` und `redundancy.audio.`, Felder
+  `state`, `seqMode`, `diffDelayUs` (Mittel), `diffDelayMinUs`, `diffDelayMaxUs`, `ssrcMismatch`, je Weg
+  `legA.up`, `legA.packets`, `legA.lost`, `legA.reordered`, `legA.restarts`, `legA.lastPacketAgeMs` (B gleich).
+- Health-Ereignis: neues optionales Feld `net` im SDK-`Status` (wird weggelassen, wenn leer; alte Empfänger
+  ignorieren es) mit denselben Zahlen je Essenz. Der Orchestrator merkt sich den letzten Stand je Node.
+- `/metrics` (neu): `omp_net_leg_up{node,essence,leg}`, `omp_net_leg_packets_total{…}`,
+  `omp_net_leg_lost_total{…}`, `omp_net_leg_reordered_total{…}`,
+  `omp_net_redundancy_state{node,essence,state}` (1 für den aktuellen Zustand),
+  `omp_net_leg_diff_delay_seconds{node,essence,stat="mean|min|max"}`. Wenige Label-Werte je Node, keine Explosion.
+- `GET /api/v1/net/redundancy`: Liste je Node/Essenz mit Zustand und Zahlen (für UI und Stufe 3).
+
+**Alarmweg.** Der Node veröffentlicht `Alert{kind, state: raised|cleared, severity}` auf `omp.alert.<id>`:
+`net-redundancy-lost` (Warnung: nur noch ein Weg oder ein Weg verliert über Schwelle; Meldung nennt Essenz und Weg)
+und `net-diffdelay-high` (Warnung). `alertsink.FromEvent` übernimmt künftig auch das Präfix `net-` (heute nur
+`signal-`), `RegisterKind` meldet beide Arten in neuer Gruppe `net` an. Damit greifen Regeln, Mail/Webhook,
+Quittierung und die MCR-Zuordnung über die bestehende Kette. Totalausfall bleibt bei den vorhandenen Wegen
+(`connectionStatus = Unhealthy`, `media-lost`).
+
+**UI.** Im Flow-Editor unter dem vorhandenen BCP-008-Abschnitt (`#buildBcp008Section`) ein Block „Redundanz
+(ST 2022-7)“ je Essenz: zwei Lampen A/B, Pakete/s, Verlust, Δ in ms, Zustand als Text. Feste Größen, kein
+Layout-Sprung bei Wechsel. Alarm-Arten im Alarm-Reiter mit Beschriftung (`amail.kind.net-…`). Alle Texte über `t()`
+in `ui/shell/i18n/de.ts` und `en.ts`.
+
+**Test in Software (CPU-schonend).** Alles auf `127.0.0.1`, kleiner Strom (160×90, 25 Bilder/s), je Test höchstens
+etwa 3 s, nur `cargo test -p omp-mediaio` (nie der ganze Workspace), mit `nice`:
+1. reiner Rechenteil ohne GStreamer: Überlauf 16 Bit, 32-Bit-Nummer, Umsortierung, großer Sprung/Neubeginn,
+   Verlustrechnung je Takt, Paarung im Ring, Hysterese;
+2. beide Wege gesund → `Protected`, Verlust je Weg 0;
+3. Weg A an einen Port ohne Empfänger → `SingleB`;
+4. Weg A verliert jedes 10. Paket (Test-Probe auf der Senderseite von Weg A, `Handled`) → `Degraded`, `legA.lost`
+   ≈ 10 %, Jitterbuffer ohne Verlust;
+5. Weg B um 20 ms verzögert (`queue` mit Mindestfüllzeit auf der Senderseite) → Δ ≈ +20 ms (Toleranz grob, weil
+   Software-Zeit);
+6. Weg A fällt mitten im Lauf aus (Test-Probe auf der Senderseite von Weg A verwirft ab Sekunde 1 alles, `Handled`;
+   das vorhandene `valve` sitzt vor dem `tee` und taugt dafür nicht) → Wechsel nach `SingleB` innerhalb von
+   `legTimeoutMs` + 1 Takt; Probe wieder durchlassen → `Protected` nach Haltezeit;
+7. verschiedene SSRC auf beiden Wegen → `ssrcMismatch`.
+Danach ein kurzer Lauf mit zwei echten Gateway-Prozessen (Ausgang mit zwei Zielen, Eingang mit zwei Wegen), Alarm
+im Orchestrator und Zahlen in `/metrics` — nur eigene Test-PIDs beenden.
+
+### 39.4 Stufe 2: PTP je Host
+
+**Messwerte je Node mit PTP-Uhr** (`omp-2110-gateway`, `omp-aes67-gateway`, später jeder Node mit `ptp.rs`): aus dem
+GStreamer-Statistik-Rückruf `GstPtpStatisticsBestMasterClockSelected` (`grandmaster-clock-id`, `master-clock-id`,
+`master-clock-port`) und `GstPtpStatisticsTimeUpdated` (`synced`, `discontinuity` = Abweichung zwischen geschätzter
+und gemessener PTP-Zeit in ns, `mean-path-delay-avg`, `r-squared`). Achtung: der Rückruf ist prozessweit und läuft
+in einem GStreamer-Thread; er schreibt nur Atomics, kein Sperren. „Abweichung“ heißt hier ehrlich: Güte der
+Software-Nachführung dieser einen Uhr, nicht der Versatz einer Hardware-Uhr.
+
+**Normpflichten, die dabei erfüllt werden:** `synchronizationSourceId` = Grandmaster-ID im Format von IS-04
+`gmid` (acht Hex-Paare mit Bindestrich); bei Wechsel der ID `externalSynchronizationStatus` vorübergehend
+`PartiallyHealthy` (BCP-008-01/-02). IS-04 `clocks` am Node mit `ref_type = ptp`, `gmid`, `locked`, `traceable`,
+`version = "IEEE1588-2008"` (Wert vom Schema vorgegeben).
+
+**Je Host verdichtet der Orchestrator:** alle PTP-Nodes eines Hosts und einer Domain; dazu die vorhandene
+Kernel-Uhr des Host-Agents (`synced`, `estErrorUs`, `taiOffsetS`). Zustände: `Locked` (alle synchron, gleicher
+Grandmaster), `Unlocked`, `Disagree` (verschiedene Grandmaster in derselben Domain, auf einem Host oder zwischen
+Hosts), `NoPtp`. Optional später: Host-Agent liest die PTP-Hardware-Uhr der Karte gegen die Systemuhr (nur mit
+Leserecht auf `/dev/ptpN`) oder fragt einen PTP-Dienst des Betriebssystems über dessen lokale Verwaltungsschnittstelle
+ab — beides nur, wenn ein solcher Dienst läuft; offen (39.8).
+
+**Alarme:** `ptp-unlocked` (kritisch, wenn ein Node mit PTP länger als Haltezeit nicht synchron ist),
+`ptp-gm-changed` (Info/Warnung), `ptp-gm-disagree` (Warnung). `/metrics`: `omp_ptp_synced{host,node,domain}`,
+`omp_ptp_discontinuity_seconds{…}`, `omp_ptp_mean_path_delay_seconds{…}`, `omp_ptp_grandmaster_info{…,gmid} 1`,
+dazu neu aus vorhandenen Daten `omp_host_clock_synced{host}` und `omp_host_clock_est_error_seconds{host}`.
+UI: Spalte „Takt“ in der Host-Ansicht, Block im Flow-Editor-Panel.
+
+### 39.5 Stufe 3: Ansicht „Medienflüsse“
+
+Je aktive Verbindung (Kante aus `GET /api/v1/graph` = IS-05-Verbindung): Quelle, Ziel, Host beider Seiten, Weg
+(`mxl`, `rtp` = ST 2110/AES67, `srt`, `rist`, aus dem Transport des Senders), Zustand, Verlauf. Zustand kommt aus dem,
+was der Empfänger misst: BCP-008 `overallStatus` (wo vorhanden), Redundanz aus Stufe 1, Verluste
+(`rtpjitterbuffer`/Transportstatistik), bei MXL die vorhandenen Leser-Werte. Wo ein Node nichts misst, steht
+„keine Messung“ — nie „gesund“. Verlauf aus dem vorhandenen Zeitleisten-Rekorder (`orchestrator/internal/timeline`):
+Zustandswechsel je Verbindung. Endpunkt `GET /api/v1/net/flows`. Neuer Admin-Reiter „Medienflüsse“ (Tabelle, Filter
+nach Weg/Zustand, Klick öffnet den vorhandenen Signalweg). Karte „Medienflüsse“ auf der Admin-Übersicht
+(`ui/shell/overview-view.ts`): Anzahl je Zustand, Zahl ungeschützter Redundanzen, PTP-Zustand je Host.
+
+### 39.6 Stufe 4 (später, nur Richtung)
+
+- Bandbreite je Schnittstelle gegen Planlast: Host-Agent liefert Zähler je Karte (`/sys/class/net/<if>/statistics`),
+  Vergleich mit dem Bedarf aus `graph/network` je Karte statt je Host.
+- IGMP: Host-Agent liest die beigetretenen Gruppen je Karte (`/proc/net/igmp`), Vergleich mit den Gruppen, die
+  Empfänger laut Konfiguration brauchen → „Gruppe fehlt“ / „Gruppe ohne Empfänger“.
+- Switch-Daten (Portlast, Fehlerzähler, Gruppenmitgliedschaften) über offene Standard-Verwaltungsschnittstellen der
+  Switches; braucht eine eigene Entscheidung, welche Schnittstelle, und Zugangsdaten.
+
+### 39.7 Abgrenzung
+
+Keine Messung von Bildinhalt (das macht `omp-scope`), keine Prüfung nach ST 2110-21, keine Hardware-Zeitstempel,
+keine Umschaltung (die nahtlose Umschaltung macht weiterhin der Jitterbuffer; dieses Kapitel beobachtet nur).
+
+### 39.8 Offene Fragen an den Nutzer
+
+1. Kann der Normtext von ST 2022-7 (und ST 2059-2) beschafft werden? Ohne ihn bleiben Schwellen OMP-Vorgaben und es
+   gibt keine Konformitätsaussage.
+2. Netzkarte je Weg (`..._IFACE`, `..._B_IFACE`) als neue Start-Option aufnehmen (115.3a)? Ohne sie ist echte
+   Zwei-Netz-Redundanz auf einem Host mit zwei Karten nicht sicher eingerichtet.
+3. Soll der Monitor getrennt je Essenz werden (eigener BCP-Monitor für Audio)? Heute teilen sich Video und Audio
+   einen; die Spec ist je Empfänger gedacht.
+4. Zweiter Weg auch für ANC (ST 2110-40) und `omp-aes67-gateway` nachrüsten (Redundanz selbst, nicht nur Anzeige)?
+5. Stufe 2: Darf der Host-Agent einen PTP-Dienst des Betriebssystems abfragen bzw. `/dev/ptpN` lesen, oder bleibt
+   es bei den Werten der Node-Uhren und `adjtimex`?
+6. Prüfen lassen: Jitterbuffer-Latenz 200 ms bei Rohvideo. Bei sehr hohen Paketraten liegen in 200 ms mehr Pakete,
+   als die halbe 16-Bit-Nummernfolge fasst; ob der Jitterbuffer das sauber verarbeitet, ist ungeprüft (115.0).

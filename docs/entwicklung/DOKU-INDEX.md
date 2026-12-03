@@ -115,6 +115,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7339 Vorschaubild im Kanal-Player (2026-12-03)
 7343 Schutz gegen hängende Nodes in der Oberfläche, Browser-Prüfung Abschottung, Lastmessung (2026-12-03)
 7349 Domain-Ansicht, Leser-Alarm, Mischer-Last, Rocky-10-CI (2026-12-03)
+7357 Kapitel 115: Medien-Netzüberwachung — ST 2022-7 je Weg, PTP je Host, Ansicht „Medienflüsse“
 
 ## ARCHITECTURE.md
 
@@ -156,3 +157,4 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 4832 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, Idee des Nutzers 2026-
 4852 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01; umgesetzt bis
 4859 38. MCR: Leitung als Patch, Rückweg als Regel (Kap. 113, 2026-12-01; Stand je Schritt in UMSETZUNG.md)
+4865 39. Medien-Netzüberwachung (Kap. 115, Entwurf 2026-12-03, noch kein Code)

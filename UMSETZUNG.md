@@ -7353,3 +7353,84 @@ Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zust
 - Audio-Mischer: ausgeschaltetes Gate/Kompressor rechnet kein `powf` je Sample (Profil: `pow` ≈ 8 % → 0,1 %; Gesamtlast-Messung zu ungenau für einen Nachweis).
 - `.github/workflows/rocky10.yml`: baut mit `rocky-inside.sh` (`OMP_BUILD_ONLY=1`) in Rocky 10; kein Paket, kein Upload, keine Tests.
 - Offen: Latenzausgleich für getrennte Tonwege braucht eine Entwurfsentscheidung (Medienart je Verbindung und Audio-Latenz im Katalog fehlen); schwarzes Wandbild unter Last ohne Reproduktion nicht untersucht.
+
+## Kapitel 115: Medien-Netzüberwachung — ST 2022-7 je Weg, PTP je Host, Ansicht „Medienflüsse“ (Nutzerauftrag 2026-12-03, **nur Entwurf, noch kein Code**)
+
+**Auftrag (Nutzer):** Medienwege im Netz überwachen, nicht allgemeines IT-Monitoring. Stufe 1: ST 2022-7 je Weg
+(Pakete, Verluste, Laufzeitunterschied, Alarm „Redundanz verloren“). Stufe 2: PTP je Host (Abweichung, Grandmaster,
+Sperrzustand, Alarm bei Wechsel/Uneinigkeit). Stufe 3: Ansicht „Medienflüsse“ mit Karte auf der Admin-Übersicht.
+Stufe 4 später: Bandbreite je Schnittstelle, IGMP, Switch-Daten. Entwurf, Normen und Bestand: `ARCHITECTURE.md` §39.
+
+**Regeln für dieses Kapitel (zusätzlich zu §0):** Tests kurz und klein (160×90, ≤ 3 s je Test, `nice`), nur
+`cargo test -p <crate>` (nie der ganze Workspace, Platte prüfen), nur eigene Test-PIDs beenden. In Pad-Probes nie
+sperren, nie Speicher anfordern, nie loggen; verwerfen nur in Test-Probes und dann mit `Handled`. Neue Texte über
+`t()` in `ui/shell/i18n/de.ts` und `en.ts`. Neue Funktionen ins Handbuch und in die Katalogbeschreibung. Keine
+Normnummer, Version oder Schwelle zitieren, die nicht gelesen wurde (ST 2022-7 und ST 2059 lagen beim Entwurf nicht
+vor).
+
+### Stufe 1: ST 2022-7 je Weg
+
+| Schritt | Inhalt | Verifikation |
+|---|---|---|
+| 115.0 Vorprüfung | (a) Liefert `rtpvrawpay` eine hochzählende erweiterte Sequenznummer (RFC 4175 Abschnitt 4.2)? (b) Zählt `rtpjitterbuffer` die Kopien des langsameren Weges als `num-late` oder `num-duplicates`? (c) Verhält sich der Jitterbuffer bei 200 ms Latenz und Rohvideo mit mehr als 32 768 Paketen im Fenster korrekt? (d) Schiebt `udpsrc` Einzelpuffer oder Pufferlisten? Ergebnis mit Belegstelle (Quelltext-Datei/Zeile der installierten GStreamer-Version oder kurzer Versuch) in ARCHITECTURE §39.3 | jede der vier Fragen mit „ja/nein + Beleg“ beantwortet; Versuche ≤ 3 s, kleiner Strom |
+| 115.1 Rechenteil | `nodes/omp-mediaio/src/legstats.rs` ohne GStreamer: `SeqTracker` (RFC 3550 A.1 mit 16 Bit; 32-Bit-Modus mit eigenen Fenstern; Rückfall auf 16 Bit, wenn die erweiterte Nummer beim Überlauf stehen bleibt), Takt-Auswertung nach A.3, Ring für Δ (64 Plätze, Teiler 1024 Video / 16 Audio), Zustandsermittlung (`NotConfigured/Protected/Degraded/SingleA/SingleB/Down`), Haltezeiten und Hysterese. Alle Zustände in Atomics, Schreiber = genau ein Thread | Rust-Tests: Überlauf 65535→0, 32-Bit-Folge, Umsortierung innerhalb des Fensters, großer Sprung → Neubeginn erst beim zweiten passenden Paket, Verlust je Takt, Duplikat auf demselben Weg, Ring-Paarung mit Verwerfen eines überschriebenen Platzes, Hysterese Δ (50 %/40 %, 3 Takte), Alarm-Halte- und Endezeit |
+| 115.2 Probes in `st2022_7.rs` | `add_rx_leg` setzt je Weg eine Probe vor dem `funnel` (Weg A: bisheriges Peer-Pad, Weg B: neues `udpsrc`), gibt einen `RedundancyStats`-Griff zurück; `BUFFER` und `BUFFER_LIST`; nur lesendes Map; Zeit aus dem Puffer-Zeitstempel. Schalter zum Abschalten. `St2110VideoInput`/`St2110AudioInput::add_redundant_leg` reichen den Griff durch | Tests auf 127.0.0.1 nach ARCHITECTURE §39.3 Punkte 2–7 (gesund, toter Weg, 10 % Verlust auf A, B um 20 ms verzögert, Ausfall mitten im Lauf, SSRC verschieden); bestehende Tests `both_legs_deliver_each_frame_once`, `stream_survives_loss_of_leg_a`, `redundant_legs_end_to_end` bleiben grün; CPU-Messung: 8 s, ein Strom, mit und ohne Probe, Ergebnis in §39.3 |
+| 115.3 Gateway | `omp-2110-gateway`: Parameter `redundancy.video.*`/`redundancy.audio.*` (Namen §39.3), Einstellparameter `redundancy.legTimeoutMs`, `alarmHoldMs`, `diffWarnPercent`, `lossAlarmPerMille`, `monitor`; BCP-008: `connectionStatus = PartiallyHealthy` bei `Degraded/Single*` ohne Jitterbuffer-Verlust (Meldung nennt Essenz und Weg), Zähler `legA-lost`/`legB-lost` (+ `audio-…`) in `GetLostPacketCounters`; ggf. Bereinigung von `num-late` nach 115.0 (b); Zähler-Grundwerte bei Start, Aktivierung, Reset, Neubeginn; Alarm `net-redundancy-lost` und `net-diffdelay-high` (raised/cleared) über `publish_alert`; SDK-`Status` bekommt optionales Feld `net` | Rust-Tests der Abbildung Zustand → BCP-Status und Alarmfolge (mit künstlicher Zeit); Deskriptor enthält die neuen Parameter; Live: zwei Gateway-Prozesse (Ausgang mit zwei Zielen, Eingang mit zwei Wegen) auf 127.0.0.1, zweites Ziel auf toten Port → `SingleA`, `monitor.connectionStatus = PartiallyHealthy`, Alarm einmal ausgelöst; zweites Ziel richtig → `Protected`, Alarm „cleared“ nach Haltezeit; Lauf ≤ 60 s |
+| 115.3a Netzkarte je Weg (nur nach Nutzerentscheidung, §39.8 Frage 2) | Start-Optionen `OMP_2110_GATEWAY_LISTEN_IFACE`, `..._LISTEN_B_IFACE` (+ Audio) → `udpsrc` `multicast-iface`; `linkStatus` aus `/sys/class/net/<if>/operstate` (`SomeDown`/`AllDown`, Kartenname in `linkStatusMessage`); `node-options.json` de/en | Rust-Test mit Attrappen-Verzeichnis statt `/sys`; Option ohne Karte = bisheriges Verhalten (`AllUp`) |
+| 115.4 Orchestrator | `alertsink.FromEvent` übernimmt Präfix `net-`; `RegisterKind` für `net-redundancy-lost`, `net-diffdelay-high` (Gruppe `net`, de/en); Speicher für das Health-Feld `net` je Node; `GET /api/v1/net/redundancy`; `/metrics` mit `omp_net_leg_up`, `omp_net_leg_packets_total`, `omp_net_leg_lost_total`, `omp_net_leg_reordered_total`, `omp_net_redundancy_state`, `omp_net_leg_diff_delay_seconds` | Go-Tests: `FromEvent` mit `net-…` (raised → Warnung, cleared → Info), unbekanntes `net-xyz` → `node-alert`; Metrik-Text mit festen Testdaten (Namen, Label, Werte); Endpunkt-Test; `go test -count=1 ./internal/alertsink/ ./internal/httpapi/` |
+| 115.5 UI | Flow-Editor: Block „Redundanz (ST 2022-7)“ unter dem BCP-008-Abschnitt je Essenz (Lampen A/B, Pakete/s, Verlust, Δ in ms, Zustand), Logik in eigener `*-logic.ts` mit Tests; Alarmbeschriftungen `amail.kind.net-redundancy-lost`, `amail.kind.net-diffdelay-high`; alle Texte über `t()` de/en | `deno check` sauber; Logik-Tests grün; im Browser mit echter Maus: Wechsel `Protected` → `SingleA` → `Protected` ohne Layout-Sprung (Positionen vor/nach gleich), Screenshot angesehen; UI-Bundle neu gebaut |
+| 115.6 Doku Stufe 1 | BENUTZERHANDBUCH + USER-MANUAL (Abschnitt Redundanz), HANDBUCH §9 + MANUAL, Katalogbeschreibung `omp-2110-gateway` de/en, `node-options.json`, ARCHITECTURE §39 mit Messergebnissen, `docs/decisions.md` (Schwellen als OMP-Vorgaben), Doku-Index | `sh docs/entwicklung/doku-index.sh`; Suche nach Hersteller-/Produktnamen in den neuen Texten leer |
+
+### Stufe 2: PTP je Host
+
+| Schritt | Inhalt | Verifikation |
+|---|---|---|
+| 115.7 PTP-Werte im Node | `omp-mediaio/src/ptp.rs`: Statistik-Rückruf (`BestMasterClockSelected`, `TimeUpdated`) schreibt nur Atomics je Domain; Griff liefert `synced`, Grandmaster-/Master-ID, Port, `discontinuity`, `mean-path-delay-avg`, `r-squared`, Zeit des letzten Updates | Rust-Test der Umrechnung (Clock-ID → `gmid`-Text nach IS-04-Muster, acht Hex-Paare mit Bindestrich); bestehender PTP-Test (`--ignored`, braucht PTP-Quelle) unverändert |
+| 115.8 Gateways | `omp-2110-gateway`, `omp-aes67-gateway`: `synchronizationSourceId` = `gmid` (heute `null`), bei ID-Wechsel `externalSynchronizationStatus` vorübergehend `PartiallyHealthy`; Parameter `ptp.*`; IS-04 `clocks` mit `ref_type ptp`; Alarme `ptp-unlocked`, `ptp-gm-changed`; Health-Feld `ptp` | Rust-Tests mit künstlichen Statistik-Strukturen (Wechsel der ID → PartiallyHealthy, nach `statusReportingDelay` zurück); IS-04-Node-JSON gegen Schema `clock_ptp.json` (IS-04 v1.3.x) |
+| 115.9 Orchestrator je Host | Verdichtung je Host und Domain (`Locked/Unlocked/Disagree/NoPtp`) aus Node-Werten + vorhandener Kernel-Uhr des Host-Agents; Alarm `ptp-gm-disagree`; `GET /api/v1/net/ptp`; `/metrics` `omp_ptp_*` und `omp_host_clock_synced`, `omp_host_clock_est_error_seconds` | Go-Tests: zwei Nodes gleiche/verschiedene Grandmaster, ein Node ungesynct, Host ohne PTP |
+| 115.10 UI + Doku Stufe 2 | Spalte „Takt“ in der Host-Ansicht, Block im Flow-Editor-Panel, Texte de/en, Handbücher, Doku-Index | wie 115.5/115.6 |
+
+**Testweg Stufe 2 ohne PTP-Hardware:** Rechenteil mit künstlichen Strukturen; ein echter Lauf nur, wenn im
+Entwicklungsnetz eine PTP-Quelle erreichbar ist (sonst ehrlich „nicht live belegt“). Keine PTP-Quelle selbst
+starten, ohne den Nutzer zu fragen.
+
+### Stufe 3: Ansicht „Medienflüsse“
+
+| Schritt | Inhalt | Verifikation |
+|---|---|---|
+| 115.11 Endpunkt | `GET /api/v1/net/flows`: je IS-05-Verbindung Quelle, Ziel, Hosts, Weg (`mxl`/`rtp`/`srt`/`rist`), Zustand aus BCP-008 bzw. Redundanz/Verlust/Leser-Werten, „keine Messung“ statt „gesund“, wenn nichts gemessen wird; Zustandswechsel in den Zeitleisten-Rekorder | Go-Tests mit Attrappen-Graph (je Weg ein Fall, ein Node ohne Messung) |
+| 115.12 Admin-Reiter „Medienflüsse“ | Tabelle mit Filter, Verlauf je Verbindung, Klick öffnet den Signalweg; Logik in `*-logic.ts` | Logik-Tests; Browser-Klicktest mit echter Maus, kein Layout-Sprung |
+| 115.13 Karte auf der Übersicht | `ui/shell/overview-view.ts`: Karte „Medienflüsse“ (Anzahl je Zustand, ungeschützte Redundanzen, PTP je Host), Sprung in den Reiter | Logik-Test in `overview-logic_test.ts`; Browser-Prüfung |
+| 115.14 Doku Stufe 3 | Handbücher, Doku-Index | `sh docs/entwicklung/doku-index.sh` |
+
+### Stufe 4 (später, nicht beauftragt)
+
+Nur Richtung, Schritte werden erst nach Nutzerentscheidung geschnitten: Zähler je Netzkarte im Host-Agent gegen
+Planlast aus `graph/network`; IGMP-Gruppen je Karte aus `/proc/net/igmp` gegen benötigte Gruppen; Switch-Daten über
+offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdaten offen).
+
+**Status-Checkliste Kapitel 115 (nach jedem Schritt pflegen):**
+
+| Schritt | Stand |
+|---|---|
+| Entwurf ARCHITECTURE §39 + dieses Kapitel | erledigt (2026-12-03, uncommittet): BCP-008-01/-02 v1.0.0, RFC 3550, RFC 4175, IS-04 `clock_ptp.json` gelesen; ST 2022-7/ST 2059/IEEE 1588 nicht gelesen |
+| 115.0 Vorprüfung | offen |
+| 115.1 Rechenteil | offen |
+| 115.2 Probes `st2022_7.rs` | offen |
+| 115.3 Gateway | offen |
+| 115.3a Netzkarte je Weg | offen (wartet auf Nutzerentscheidung) |
+| 115.4 Orchestrator | offen |
+| 115.5 UI | offen |
+| 115.6 Doku Stufe 1 | offen |
+| 115.7 PTP-Werte im Node | offen |
+| 115.8 Gateways PTP | offen |
+| 115.9 Orchestrator je Host | offen |
+| 115.10 UI + Doku Stufe 2 | offen |
+| 115.11 Endpunkt Medienflüsse | offen |
+| 115.12 Admin-Reiter | offen |
+| 115.13 Karte Übersicht | offen |
+| 115.14 Doku Stufe 3 | offen |
+
+**Offene Fragen an den Nutzer:** siehe ARCHITECTURE §39.8 (Normtext ST 2022-7/ST 2059-2, Netzkarte je Weg,
+getrennter Monitor je Essenz, Redundanz für ANC und AES67, PTP-Abfrage im Host-Agent, Jitterbuffer-Fenster bei
+Rohvideo).
