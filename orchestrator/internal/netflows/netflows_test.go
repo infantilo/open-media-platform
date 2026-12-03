@@ -21,7 +21,7 @@ func TestBuildAndChanges(t *testing.T) {
 		Edges: []graph.Edge{{FromSender: "s1", ToReceiver: "r1"}, {FromSender: "s2", ToReceiver: "r2"}, {FromSender: "s3", ToReceiver: "r3"}, {FromSender: "weg", ToReceiver: "r3"}},
 	}
 	mon := map[string]Monitor{"a": {Status: "Healthy"}, "b": {Status: "Unhealthy", Message: "x"}}
-	red := []netstat.Essence{{NodeID: "a", Essence: "video", State: "SingleA"}}
+	red := []netstat.Essence{{NodeID: "a", Essence: "video", State: "SingleA"}, {NodeID: "weg", Essence: "video", State: "Protected"}}
 	status := "Healthy"
 	var changes []Change
 	c := &Collector{

@@ -120,6 +120,10 @@ func Build(g graph.Graph, monitors map[string]Monitor, redundancy []netstat.Esse
 		out = append(out, f)
 	}
 	for _, r := range redundancy {
+		// Abgemeldete Nodes: die letzte Messung lebt bis zu ihrem Verfall weiter, gilt aber nicht mehr.
+		if _, present := labels[r.NodeID]; !present {
+			continue
+		}
 		out = append(out, Flow{ID: r.NodeID + "/" + r.Essence, FromPort: r.Essence, To: labels[r.NodeID], ToPort: r.Essence, ToNode: r.NodeID,
 			ToHost: hosts[r.NodeID], Path: "rtp", State: stateOfRedundancy(r.State), Redundancy: r.State})
 	}
