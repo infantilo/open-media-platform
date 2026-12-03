@@ -14,6 +14,7 @@ func TestFromEventNetKinds(t *testing.T) {
 		{"net-redundancy-lost", "raised", "net-redundancy-lost", SevWarning},
 		{"net-redundancy-lost", "cleared", "net-redundancy-lost", SevInfo},
 		{"net-diffdelay-high", "raised", "net-diffdelay-high", SevWarning},
+		{"ptp-unlocked", "cleared", "ptp-unlocked", SevInfo},
 		{"net-xyz", "raised", "node-alert", "warning"},
 	} {
 		a, ok := FromEvent(ev(c.kind, c.state))

@@ -42,6 +42,7 @@ type Essence struct {
 type entry struct {
 	at   time.Time
 	list []Essence
+	ptp  *PTPNode
 }
 
 // Store ist nebenläufig sicher.
@@ -64,6 +65,7 @@ func (s *Store) Observe(ev sse.Event) {
 		Label string `json:"label"`
 		Net   *struct {
 			Redundancy map[string]Essence `json:"redundancy"`
+			PTP        *PTPNode           `json:"ptp"`
 		} `json:"net"`
 	}
 	if json.Unmarshal(ev.Data, &p) != nil || p.Net == nil {
@@ -79,7 +81,10 @@ func (s *Store) Observe(ev sse.Event) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.nodes[id] = entry{at: s.now(), list: list}
+	if p.Net.PTP != nil {
+		p.Net.PTP.NodeID, p.Net.PTP.Node = id, p.Label
+	}
+	s.nodes[id] = entry{at: s.now(), list: list, ptp: p.Net.PTP}
 }
 
 // Snapshot liefert alle aktuellen Einträge, stabil nach Node-Name, Node-ID und Essenz (Video zuerst).

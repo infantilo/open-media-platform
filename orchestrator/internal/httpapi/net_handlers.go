@@ -18,6 +18,80 @@ func handleNetRedundancy(r NetReader) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, r.Snapshot()) }
 }
 
+// WithPTPView aktiviert GET /api/v1/net/ptp und die Metriken omp_ptp_* / omp_host_clock_*.
+func WithPTPView(view func() netstat.PTPView) HandlerOption {
+	return func(o *handlerOptions) { o.ptpView = view }
+}
+
+func handleNetPTP(view func() netstat.PTPView) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, view()) }
+}
+
+func ptpMetrics(view func() netstat.PTPView) func(io.Writer) {
+	if view == nil {
+		return nil
+	}
+	return func(w io.Writer) {
+		v := view()
+		head := func(name, help string) { fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n", name, help, name) }
+		labels := func(n netstat.PTPNode) string {
+			return fmt.Sprintf("host=%q,node=%q,domain=\"%d\"", n.Host, n.NodeID, n.Domain)
+		}
+		bit := func(b bool) int {
+			if b {
+				return 1
+			}
+			return 0
+		}
+		if len(v.Nodes) > 0 {
+			head("omp_ptp_synced", "PTP clock of this node is synced.")
+			for _, n := range v.Nodes {
+				fmt.Fprintf(w, "omp_ptp_synced{%s} %d\n", labels(n), bit(n.Synced))
+			}
+			head("omp_ptp_discontinuity_seconds", "Software clock correction reported by the PTP client.")
+			for _, n := range v.Nodes {
+				if n.DiscontinuityNs != nil {
+					fmt.Fprintf(w, "omp_ptp_discontinuity_seconds{%s} %s\n", labels(n), formatValue(float64(*n.DiscontinuityNs)/1e9))
+				}
+			}
+			head("omp_ptp_mean_path_delay_seconds", "Mean path delay to the PTP master.")
+			for _, n := range v.Nodes {
+				if n.MeanPathDelayNs != nil {
+					fmt.Fprintf(w, "omp_ptp_mean_path_delay_seconds{%s} %s\n", labels(n), formatValue(float64(*n.MeanPathDelayNs)/1e9))
+				}
+			}
+			head("omp_ptp_grandmaster_info", "Grandmaster seen by this node (value 1).")
+			for _, n := range v.Nodes {
+				if n.GMID != nil {
+					fmt.Fprintf(w, "omp_ptp_grandmaster_info{%s,gmid=%q} 1\n", labels(n), *n.GMID)
+				}
+			}
+		}
+		// Kernel-Uhr je Host (vom Host-Agent), einmal je Host.
+		seen := map[string]bool{}
+		var hosts []netstat.PTPHost
+		for _, h := range v.Hosts {
+			if !seen[h.HostID] && h.ClockSync != nil {
+				seen[h.HostID] = true
+				hosts = append(hosts, h)
+			}
+		}
+		if len(hosts) == 0 {
+			return
+		}
+		head("omp_host_clock_synced", "Kernel clock of the host is synchronised.")
+		for _, h := range hosts {
+			fmt.Fprintf(w, "omp_host_clock_synced{host=%q} %d\n", h.Host, bit(*h.ClockSync))
+		}
+		head("omp_host_clock_est_error_seconds", "Estimated error of the host kernel clock.")
+		for _, h := range hosts {
+			if h.EstErrorUs != nil {
+				fmt.Fprintf(w, "omp_host_clock_est_error_seconds{host=%q} %s\n", h.Host, formatValue(float64(*h.EstErrorUs)/1e6))
+			}
+		}
+	}
+}
+
 func netMetrics(r NetReader) func(io.Writer) {
 	if r == nil {
 		return nil

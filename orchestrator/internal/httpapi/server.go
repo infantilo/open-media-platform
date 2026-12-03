@@ -451,7 +451,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// Bewusst unauthentifiziert wie /healthz (Prometheus-Scraper senden
 	// üblicherweise keinen Bearer-Token; Netzwerk-Isolation ist hier die
 	// erwartete Absicherung, nicht Anwendungs-Auth) — s. metrics.go.
-	mux.HandleFunc("GET /metrics", requireMetricsToken(cfg.MetricsToken, handleMetrics(nodes, events, launcherSvc, reqCounters, combineMetrics(moduleMetrics(options.modules), hostSensorMetrics(hostRegistry, hostMetrics), dbHealthMetrics(options.dbHealth), netMetrics(options.netStats)))))
+	mux.HandleFunc("GET /metrics", requireMetricsToken(cfg.MetricsToken, handleMetrics(nodes, events, launcherSvc, reqCounters, combineMetrics(moduleMetrics(options.modules), hostSensorMetrics(hostRegistry, hostMetrics), dbHealthMetrics(options.dbHealth), netMetrics(options.netStats), ptpMetrics(options.ptpView)))))
 
 	// Nachtrag 243: geteilter Quittier-/Maskierstand der Alarme. Lesen für
 	// jeden authentifizierten Nutzer, Ändern braucht "operate" (globaler
@@ -702,6 +702,9 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	}
 	if options.netStats != nil {
 		mux.HandleFunc("GET /api/v1/net/redundancy", g.requireAuth(handleNetRedundancy(options.netStats)))
+	}
+	if options.ptpView != nil {
+		mux.HandleFunc("GET /api/v1/net/ptp", g.requireAuth(handleNetPTP(options.ptpView)))
 	}
 	if options.mediaKPI != nil {
 		mux.HandleFunc("GET /api/v1/kpi/media", g.requireAuth(handleMediaKPI(options.mediaKPI)))
