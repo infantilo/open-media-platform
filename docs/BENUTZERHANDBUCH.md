@@ -1422,6 +1422,12 @@ untereinander):
   Benutzerkennung und übriges Dateisystem bleiben gemeinsam. Die Domain-Ansicht des Flow Editors
   ordnet einen solchen Workflow noch nicht seiner eigenen Zone zu.
 
+  **Energie je Workflow (Schätzung):** Laufende Workflows zeigen in der Workflow-Ansicht „⚡ ≈ … W“, wenn
+  ihr Rechner eine Leistung meldet (RAPL = nur CPU-Paket; Batterie = ganzes Gerät). Die gemessene
+  Rechnerleistung wird nach dem Anteil an der belegten CPU-Zeit verteilt, samt Leerlaufanteil; GPU, Netz und
+  Speicher zählen nicht gesondert. „(2/3)“ heißt: nur zwei von drei Instanzen waren messbar. Ohne
+  Messwert (viele virtuelle Maschinen) erscheint nichts.
+
   **Im Flow Editor:** Sobald es benannte Domains gibt, erscheint neben „Host-Ansicht“
   der Umschalter **„Domain-Ansicht“**: der Editor gruppiert die Kacheln dann in
   Zonen je Domain (Standarddomain zuerst, farbiger Streifen und Name in der Domain-Farbe,

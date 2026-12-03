@@ -1403,6 +1403,11 @@ one below the other):
   mount per domain, i.e. root). The sandbox only hides other domains' flows; user ID and the rest of the file
   system stay shared. The Flow Editor's domain view does not yet place such a workflow in its own zone.
 
+  **Energy per workflow (estimate):** running workflows show "⚡ ≈ … W" in the Workflows view when their host
+  reports power (RAPL = CPU package only; battery = whole device). The measured host power is split by share of
+  busy CPU time, idle share included; GPU, network and storage are not counted separately. "(2/3)" means only
+  two of three instances were measurable. Without a reading (many VMs) nothing is shown.
+
   ![Workflow form with "MXL domain" selection](screenshots/workflow-domain.png)
 
   **In the Flow Editor:** as soon as named domains exist, the switch **"Domain view"** appears next to "Host view":

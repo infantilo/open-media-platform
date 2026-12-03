@@ -7331,3 +7331,7 @@ Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zust
 - Nebenbefund behoben: Der Rollen-Designer verwarf beim Speichern Einstellungen, Zeitpläne und Beschreibungsfelder. Domain-Löschen ließ das Verzeichnis wegen `.omp-read`/`.omp-time` stehen.
 - Geprüft: Go-Tests; Lauf Quelle→Viewer (beide sehen nur ihre Domain), Alarm im Log, Verzeichnis nach Löschen weg.
 - Offen: Domain-Ansicht des Flow-Editors kennt die eigene Domain nicht; Brücke in abgeschottetem Workflow, entfernte Hosts und Browser-Bedienung nicht live geprüft.
+
+## Energie je Workflow (Schätzung, Nutzerauftrag 2026-12-03, **gebaut, Rechenlogik getestet; ohne Messwert-Rechner nicht live belegt**)
+
+`GET /api/v1/workflows/energy`: gemessene Host-Leistung (RAPL/Batterie, Kap. Host-Sensoren) × Anteil der Workflow-Instanzen an der belegten CPU-Zeit; ohne Messwert kein Wert (nie 0). Anzeige als Chip in der Workflow-Karte. Grenzen: Leerlauf wird mitverteilt, GPU/Netz nicht gesondert, kein Verlauf/keine kWh.

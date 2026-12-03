@@ -341,6 +341,8 @@ class WorkflowsView extends HTMLElement {
   // Kap. 103: MXL-Domain des Workflows (leer = Standard) und die angelegten Domainnamen für die Auswahl.
   #formDomain = "";
   #formIsolated = false;
+  // Geschätzte Leistung je laufendem Workflow (nur Rechner mit Messwert).
+  #energy = new Map<string, { watts?: number; counted: number; total: number; sources?: string[] }>();
   #formDomainLimit = "";
   #domainNames: string[] = [];
   // D7 Teil 2 (ARCHITECTURE.md §6.2 Punkt 1/2).
@@ -429,9 +431,21 @@ class WorkflowsView extends HTMLElement {
       if (!res.ok) return;
       this.#workflows = await res.json();
       await this.#loadPlans();
+      await this.#loadEnergy();
       this.#render();
     } catch {
       // Orchestrator kurzzeitig nicht erreichbar — nächster Poll holt es auf.
+    }
+  }
+
+  async #loadEnergy() {
+    try {
+      const res = await apiFetch("/api/v1/workflows/energy");
+      if (!res.ok) return;
+      const data = (await res.json()) as { workflows: { id: string; watts?: number; counted: number; total: number; sources?: string[] }[] };
+      this.#energy = new Map(data.workflows.map((e) => [e.id, e]));
+    } catch {
+      // Anzeige ist optional.
     }
   }
 
@@ -1382,6 +1396,11 @@ class WorkflowsView extends HTMLElement {
     if (wf.definition.category) addChip(CATEGORY_LABELS[wf.definition.category] ?? wf.definition.category);
     if (settings?.programFormat) addChip(settings.programFormat);
     if (settings?.domain) addChip(`⬡ ${settings.domain}`);
+    const energy = wf.status === "started" ? this.#energy.get(wf.id) : undefined;
+    if (energy?.watts !== undefined) {
+      const partial = energy.counted < energy.total ? ` (${energy.counted}/${energy.total})` : "";
+      addChip(`⚡ ≈ ${energy.watts.toFixed(energy.watts < 10 ? 1 : 0)} W${partial}`, false, tt("wf.energy.hint", { p0: (energy.sources ?? []).join(", ") }));
+    }
     if (settings?.isolated) addChip(`🔒 ${tt("wf.iso.chip")}${settings.domainLimitMB ? ` ≤ ${settings.domainLimitMB} MB` : ""}`);
     if (settings?.confirmStop) addChip(tt("wf.91d470"));
     if (settings?.targetLatencyFrames) addChip(tt("wf.7b3fe9", { p0: settings.targetLatencyFrames }));

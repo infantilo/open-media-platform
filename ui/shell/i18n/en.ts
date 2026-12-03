@@ -752,6 +752,7 @@ export const en: Record<keyof typeof de, string> = {
   "wf.276af7": "Edit graphically →",
   "wf.17c01d": "Programme format (optional)",
   "wf.domain.hint": "MXL domain of the workflow: all roles run in this domain (roles can override it). Flows are only visible within one domain.",
+  "wf.energy.hint": "Estimate: measured host power ({p0}; rapl = CPU package only, battery = whole device), split by CPU share. Not a metered value.",
   "wf.iso.chip": "isolated",
   "wf.iso.label": "Own isolated MXL domain (flows invisible to others)",
   "wf.iso.hint": "A private domain is created at start. Links to the outside only through a domain bridge (role). Roles with their own domain keep it.",

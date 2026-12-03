@@ -751,6 +751,7 @@ export const de = {
   "wf.276af7": "Grafisch bearbeiten →",
   "wf.17c01d": "Programm-Format (optional)",
   "wf.domain.hint": "MXL-Domain des Workflows: alle Rollen laufen in dieser Domain (Rollen können sie überschreiben). Flows sind nur innerhalb einer Domain sichtbar.",
+  "wf.energy.hint": "Geschätzt: gemessene Rechnerleistung ({p0}; rapl = nur CPU-Paket, battery = ganzes Gerät), verteilt nach CPU-Anteil. Kein Messwert eines Zählers.",
   "wf.iso.chip": "abgeschottet",
   "wf.iso.label": "Eigene, abgeschottete MXL-Domain (Flows für andere unsichtbar)",
   "wf.iso.hint": "Beim Start wird eine eigene Domain angelegt. Verbindungen nach außen nur über eine Domain-Brücke (Rolle). Rollen mit eigener Domain behalten diese.",
