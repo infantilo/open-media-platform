@@ -68,6 +68,8 @@ Codecs** (H.264, HEVC, AAC über `gstreamer1.0-plugins-ugly`, `-libav`, `ffmpeg`
 6. Rechtsprüfung für Österreich vor jeder gewerblichen Tätigkeit rund um OMP: Das neue Produkthaftungsrecht
    (Richtlinie (EU) 2024/2853, anwendbar ab 9.12.2026; in Österreich als Entwurf „PHG 2026“) und die
    Cyberresilienz-Verordnung (EU) 2024/2847 nehmen freie Software nur **außerhalb einer Geschäftstätigkeit** aus.
-   Ob das hier zutrifft (Support, Dienstleistungen, Verkauf, Bezug zum Arbeitgeber), muss geklärt werden. Ob ein
+   Angabe des Projektinhabers (3.12.2026): bleibt Open Source, **kein Verkauf, kein Support**. Damit spricht viel für
+   die Ausnahme; sie muss neu geprüft werden, sobald sich das ändert (auch Spenden mit Gegenleistung, bezahlte
+   Aufträge) oder der Code doch einem Arbeit-/Auftraggeber gehört. Ob ein
    Haftungsausschluss gegenüber Verbrauchern wirkt, ist nicht abschließend geklärt (§ 6 Abs 1 Z 9 KSchG, § 879 ABGB).
    Die Hinweise in `docs/RECHTLICHE-HINWEISE.md` sind **nicht anwaltlich geprüft**.
