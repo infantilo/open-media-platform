@@ -7,6 +7,8 @@
 //	    [-orchestrator F] [-supervisor F] [-host-agent F] [-ui-dir D]
 //	    [-node omp-source=F ...] [-min-from V] [-migrations a.sql,b.sql] [-rolling-safe]
 //	    [-commit C] [-notes T] [-arch linux/amd64] [-unsigned]
+//	update-bundle sign -key <signing.key> -out <signiert.tar.gz> [-expect-commit C] <unsigniert.tar.gz>
+//	    signiert ein anderswo (CI) unsigniert gebautes Paket nach
 //	update-bundle verify -pub <trusted.pub> <paket.tar.gz>
 //	update-bundle sbom -version V -out <omp.cdx.json> [-root .] [-commit C]   (CycloneDX 1.6, sbom.go)
 package main
@@ -43,6 +45,8 @@ func main() {
 		err = keygen(os.Args[2:])
 	case "pack":
 		err = pack(os.Args[2:])
+	case "sign":
+		err = sign(os.Args[2:])
 	case "verify":
 		err = verify(os.Args[2:])
 	case "sbom":
@@ -57,7 +61,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Usage: update-bundle keygen|pack|verify|sbom …  (siehe Kopfkommentar in main.go)")
+	fmt.Fprintln(os.Stderr, "Usage: update-bundle keygen|pack|sign|verify|sbom …  (siehe Kopfkommentar in main.go)")
 	os.Exit(2)
 }
 
@@ -235,6 +239,36 @@ func catalogNodeNames(file string) ([]string, error) {
 	}
 	sort.Strings(names)
 	return names, nil
+}
+
+func sign(args []string) error {
+	fset := flag.NewFlagSet("sign", flag.ExitOnError)
+	keyFile := fset.String("key", "", "privater Signaturschlüssel")
+	out := fset.String("out", "", "signiertes Paket (darf nicht existieren)")
+	expect := fset.String("expect-commit", "", "Git-Commit, aus dem das Paket gebaut sein muss (Anfang reicht)")
+	_ = fset.Parse(args)
+	if *keyFile == "" || *out == "" || fset.NArg() != 1 {
+		return fmt.Errorf("-key, -out und genau eine Paketdatei sind Pflicht")
+	}
+	priv, err := loadPrivateKey(*keyFile)
+	if err != nil {
+		return err
+	}
+	if *expect != "" {
+		pkg, err := update.ReadPackage(fset.Arg(0), update.Options{AllowUnsigned: true})
+		if err != nil {
+			return err
+		}
+		if c := pkg.Manifest.GitCommit; c == "" || !strings.HasPrefix(*expect, c) {
+			return fmt.Errorf("Paket stammt aus Commit %q, erwartet %q — nicht signiert", c, *expect)
+		}
+	}
+	m, err := update.SignPackage(fset.Arg(0), *out, priv)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Signiert: %s (Version %s, Commit %s, %d Komponenten)\n", *out, m.Version, m.GitCommit, len(m.Components))
+	return nil
 }
 
 func verify(args []string) error {

@@ -390,3 +390,12 @@ Texte über `t()` (de.ts + en.ts), Dialoge nie per JS-`confirm`.
    aktualisierter Mitglieder; manuell „Fortsetzen“ (das „bereits
    aktualisierte zurücksetzen“ aus 11.2 Punkt 5 entfällt).
 3. **Paket ohne `rollingSafe` wird verweigert** (kein „alle gleichzeitig“).
+
+## Nachtrag: Pakete aus GitHub Actions (2026-12-03)
+
+1. GitHub → Actions → **Update-Paket** → „Run workflow“ (oder `gh workflow run update-bundle.yml`). Baut Debian 12 und Rocky 10, **unsigniert**.
+2. Auf dem Rechner mit dem Schlüssel: `make update-sign` (fragt einmal nach; `PUBLISH=1` legt einen Release-Entwurf an).
+   Signiert wird nur ein erfolgreicher Lauf von `main`, dessen Paket-Commit zum Lauf passt. Ergebnis: `dist/ci/<Lauf>/signed/`.
+
+Der Schlüssel liegt nicht bei GitHub. Die Prüfung auf dem Server kennt nur die Architektur, **nicht die Distribution**:
+das passende Paket (`…-debian12` / `…-rocky10`) wählt der Admin; die Distribution steht auch in den Paket-Hinweisen.

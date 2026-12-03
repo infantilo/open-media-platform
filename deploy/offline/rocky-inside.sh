@@ -5,8 +5,20 @@
 # Ausgang: /out  Arbeitsplatz: /work (benanntes Volume, vom Host danach gelöscht)
 set -euo pipefail
 J="${OMP_BUILD_JOBS:-2}"
-say() { printf '\n\033[1m==> [rocky] %s\033[0m\n' "$*"; }
+say() { printf '\n\033[1m==> [build] %s\033[0m\n' "$*"; }
 RPMFUSION="${OMP_RPMFUSION:-0}"
+
+if [ -f /etc/debian_version ]; then # nur für Update-Pakete der CI (OMP_UPDATE_VERSION), nicht fürs Offline-Paket
+say "Debian: Entwicklungspakete"
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o Acquire::Retries=5 update -qq
+apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
+  build-essential cmake ninja-build bison flex clang libclang-dev pkg-config git curl ca-certificates zip unzip tar xz-utils python3 \
+  autoconf automake libtool libssl-dev zlib1g-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  libgstreamer-plugins-bad1.0-dev libnice-dev libopus-dev libasound2-dev libfabric-dev librdmacm-dev libibverbs-dev >/dev/null
+export HOME=/root; mkdir -p /work; cd /work
+export CARGO_HOME=/work/cargo RUSTUP_HOME=/work/rustup
+else
 
 say "Rocky: Entwicklungspakete (BaseOS/AppStream + CRB + EPEL)"
 dnf -y -q install epel-release dnf-plugins-core
@@ -28,9 +40,10 @@ say "Fehlende GStreamer-Plugins (webrtc, srt) als RPM bauen und alle benötigten
 bash /in/repo/deploy/offline/build-gst-plugins.sh /work/extra-rpms
 OMP_RPMFUSION="$RPMFUSION" bash /in/repo/deploy/offline/check-gst-elements.sh /work/extra-rpms
 export CARGO_HOME=/work/cargo RUSTUP_HOME=/work/rustup
+fi
 if ! command -v cargo >/dev/null; then
   say "Rust-Toolchain (rustup)"
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | RUSTUP_INIT_SKIP_PATH_CHECK=yes HOME=/root sh -s -- -y --profile minimal
 fi
 export PATH="$CARGO_HOME/bin:/work/go/bin:$PATH"
 GOVER="$(sed -n 's/^go \([0-9.]*\).*/\1/p' /in/repo/orchestrator/go.mod | head -1)"
@@ -53,6 +66,11 @@ export VCPKG_ROOT=/work/vcpkg MXL_TARGET_ARCH=x86-64-v2 MXL_BUILD_JOBS="$J" MXL_
 nice -n 19 bash deploy/dev/install-mxl.sh
 [ -e third_party/mxl/build/Linux-GCC-Release/lib/fabrics/ofi/libmxl-fabrics.so ] || { echo "FEHLER: libmxl-fabrics.so nicht gebaut (Fabrics-Gateways liefen nicht)" >&2; exit 1; }
 
+if [ -n "${OMP_UPDATE_VERSION:-}" ]; then # Build-Stempel der Node-Binaries
+  export OMP_BUILD_VERSION="$OMP_UPDATE_VERSION" OMP_BUILD_COMMIT OMP_BUILD_AT
+  OMP_BUILD_COMMIT="$(git -C /work/src rev-parse --short HEAD)"; OMP_BUILD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+fi
+
 say "Go-Binaren"
 [ ! -d /in/gomod ] || export GOPROXY="file:///in/gomod,https://proxy.golang.org,direct"
 mkdir -p bin
@@ -74,6 +92,17 @@ export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS="$J"
 mkdir -p nodes/target/release
 (cd nodes/omp-vfa && nice -n 19 go build -o ../target/release/omp-vfa .)
 (cd nodes/omp-vfa-vision && nice -n 19 go build -o ../target/release/omp-vfa-vision .)
+
+if [ -n "${OMP_UPDATE_VERSION:-}" ]; then # Update-Paket OHNE Signatur; signiert wird lokal (make update-sign)
+  say "Update-Paket $OMP_UPDATE_VERSION (unsigniert, $OMP_DISTRO)"
+  make -o ui -o nodes update-bundle UPDATE_VERSION="$OMP_UPDATE_VERSION" UPDATE_UNSIGNED=1 \
+    UPDATE_BUNDLE_ARGS="-notes 'gebaut für $OMP_DISTRO'"
+  name="omp-update-$OMP_UPDATE_VERSION-$OMP_DISTRO"
+  cp "dist/omp-update-$OMP_UPDATE_VERSION.tar.gz" "/out/$name-unsigned.tar.gz"
+  cp "dist/omp-update-$OMP_UPDATE_VERSION.sbom.cdx.json" "/out/$name.sbom.cdx.json"
+  (cd /out && sha256sum "$name-unsigned.tar.gz" > "$name-unsigned.tar.gz.sha256")
+  exit 0
+fi
 
 if [ "${OMP_BUILD_ONLY:-0}" = 1 ]; then # CI (.github/workflows/rocky10.yml): nur prüfen, dass alles baut
   say "Nur Build geprüft (OMP_BUILD_ONLY=1), kein Paket"

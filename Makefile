@@ -95,6 +95,10 @@ UPDATE_VERSION ?= $(shell date +%Y.%-m.%-d.%H%M)
 NODES_PROFILE ?= release
 VERSION_PKG := github.com/infantilo/openmediaplatform/orchestrator/internal/version
 
+# In GitHub Actions gebaute Pakete holen, lokal signieren, prüfen (PUBLISH=1: als Release-Entwurf hochladen).
+update-sign:
+	UPDATE_KEY="$(UPDATE_KEY)" RUN="$(RUN)" PUBLISH="$(PUBLISH)" sh deploy/update/sign-ci-packages.sh
+
 update-keygen:
 	cd tools/update-bundle && go run . keygen -out $(dir $(UPDATE_KEY))
 
@@ -104,12 +108,12 @@ update-bundle: export OMP_BUILD_VERSION := $(UPDATE_VERSION)
 update-bundle: export OMP_BUILD_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null)
 update-bundle: export OMP_BUILD_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 update-bundle: ui nodes
-	@[ -f "$(UPDATE_KEY)" ] || (echo "Signaturschlüssel $(UPDATE_KEY) fehlt — 'make update-keygen' oder UPDATE_KEY=... setzen." >&2; exit 1)
+	@[ -n "$(UPDATE_UNSIGNED)" ] || [ -f "$(UPDATE_KEY)" ] || (echo "Signaturschlüssel $(UPDATE_KEY) fehlt — 'make update-keygen' oder UPDATE_KEY=... setzen." >&2; exit 1)
 	mkdir -p dist/update
 	cd orchestrator && go build -ldflags "-X $(VERSION_PKG).Version=$(UPDATE_VERSION) -X $(VERSION_PKG).Commit=$$(git rev-parse --short HEAD) -X $(VERSION_PKG).BuiltAt=$$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o ../dist/update/omp-orchestrator .
 	cd supervisor && go build -o ../dist/update/omp-supervisor .
 	cd host-agent && go build -ldflags "-X github.com/infantilo/openmediaplatform/host-agent/internal/version.Version=$(UPDATE_VERSION) -X github.com/infantilo/openmediaplatform/host-agent/internal/version.Commit=$$(git rev-parse --short HEAD) -X github.com/infantilo/openmediaplatform/host-agent/internal/version.BuiltAt=$$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o ../dist/update/omp-host-agent .
-	cd tools/update-bundle && go run . pack -version "$(UPDATE_VERSION)" -key "$(UPDATE_KEY)" \
+	cd tools/update-bundle && go run . pack -version "$(UPDATE_VERSION)" $(if $(UPDATE_UNSIGNED),-unsigned,-key "$(UPDATE_KEY)") \
 		-commit "$$(git rev-parse --short HEAD)" -out ../../dist/omp-update-$(UPDATE_VERSION).tar.gz \
 		-orchestrator ../../dist/update/omp-orchestrator -supervisor ../../dist/update/omp-supervisor \
 		-host-agent ../../dist/update/omp-host-agent -ui-dir ../../ui/dist \

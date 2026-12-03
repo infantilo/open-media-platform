@@ -1,0 +1,70 @@
+name: Update-Paket
+
+# Baut die Update-Pakete (docs/entwuerfe/ENTWURF-SYSTEM-UPDATE.md) je Zieldistribution OHNE Signatur. Der private Schlüssel
+# liegt bewusst NICHT bei GitHub: signiert wird lokal mit `make update-sign`.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Paketversion (z. B. 2026.12.3.1), leer = Datum und Uhrzeit"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          v="${INPUT:-$(date -u +%Y.%-m.%-d.%H%M)}"
+          printf '%s' "$v" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "ungültige Version" >&2; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian12
+            image: docker.io/library/debian:12
+          - distro: rocky10
+            image: quay.io/rockylinux/rockylinux:10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+
+      - name: UI bauen
+        run: make ui
+
+      - name: Plattenplatz schaffen
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Bauen (${{ matrix.distro }})
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          IMAGE: ${{ matrix.image }}
+          DISTRO: ${{ matrix.distro }}
+        run: |
+          mkdir -p out
+          docker run --rm -e OMP_UPDATE_VERSION="$VERSION" -e OMP_DISTRO="$DISTRO" -e OMP_RPMFUSION=1 -e OMP_BUILD_JOBS="$(nproc)" \
+            -v "$PWD:/in/repo:ro" -v "$PWD/ui/dist:/in/ui-dist:ro" -v "$PWD/out:/out" \
+            "$IMAGE" bash /in/repo/deploy/offline/rocky-inside.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.distro }}
+          path: out/*
+          retention-days: 14
+          if-no-files-found: error
