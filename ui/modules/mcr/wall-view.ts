@@ -1,6 +1,7 @@
 // Multiview-Wand (106.13f): alle laufenden und nächsten Events dynamisch. Events mit Fehlern/Alarmen erscheinen automatisch und
 // zuerst, mit Bild; ein Klick auf eine Leitung routet sie zum Abhören oder auf das Messgerät. Aktualisiert Kacheln in ihren Werten
 // (kein Neuaufbau), der Takt läuft nur, solange die Wand sichtbar ist.
+import { mountUIBundleEl } from "../../shell/ui-bundle.ts";
 import { apiFetch, showToast, t } from "../host.ts";
 import { h, modal } from "./mcr-dom.ts";
 import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses, hiddenState, isLive, pruneHidden, checkLabel, type Hidden, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
@@ -331,14 +332,25 @@ export class Wall {
     void this.#meterDialog(l, String(data.nodeId ?? ""));
   }
 
-  /** Das Messgerät (Scope im Vollmodus) zeigt Waveform und Vektorskop als Vorschaubild; hier groß angezeigt, solange der Dialog offen ist. */
+  /**
+   * Messgerät zur Leitung: genau die Oberfläche der Scope-Instanz (Bild, Ton, Zeitverhalten, Fluss, ANC, SCTE), kein Nachbau.
+   * Lässt sie sich nicht laden (kein Recht auf den Node o. Ä.), bleibt das Waveform-/Vektorskop-Bild wie bisher.
+   */
   async #meterDialog(l: WallLine, nodeId: string) {
     if (!nodeId) return;
-    const img = h("img", { alt: "", style: "width:100%;background:#000;border-radius:8px;display:block;min-height:240px" }) as HTMLImageElement;
-    pictures().attach(img, nodeId, { fps: PICTURE_FPS });
-    const body = h("div", { class: "mcr-form" }, h("div", { class: "mcr-hint" }, t("mcr.wall.meterHint")), img);
-    await modal(t("mcr.wall.meterTitle", { name: l.name }), body, { save: t("mcr.wall.close"), wide: true, onSave: () => true });
-    pictures().detach(img);
+    const host = h("div", { class: "mcr-meter" }, h("div", { class: "mcr-hint" }, t("mcr.wall.meterLoading")));
+    const body = h("div", { class: "mcr-form" }, h("div", { class: "mcr-hint" }, t("mcr.wall.meterHint")), host);
+    const closed = modal(t("mcr.wall.meterTitle", { name: l.name }), body, { save: t("mcr.wall.close"), wide: true, onSave: () => true });
+    let img: HTMLImageElement | undefined;
+    if (!(await mountUIBundleEl(host, `/api/v1/nodes/${nodeId}`)) && host.isConnected) {
+      img = h("img", { alt: "", style: "width:100%;background:#000;border-radius:8px;display:block;min-height:240px" }) as HTMLImageElement;
+      host.replaceChildren(h("div", { class: "mcr-hint" }, t("mcr.wall.meterOnlyPicture")), img);
+      pictures().attach(img, nodeId, { fps: PICTURE_FPS });
+    }
+    await closed;
+    // Entfernt das Panel auch, wenn es erst nach dem Schließen geladen war (es beendet dann seine Abfragen).
+    host.replaceChildren();
+    if (img) pictures().detach(img);
   }
 }
 

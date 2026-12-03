@@ -278,6 +278,7 @@ const CSS = `
 .mcr-back { position:fixed; inset:0; z-index:2500; background:rgba(3,6,12,.66); display:grid; place-items:center; padding:20px; }
 .mcr-modal { background:var(--omp-surface); border:1px solid var(--mcr-line); border-radius:12px; padding:20px 22px 16px; width:min(560px,100%); max-height:calc(100vh - 40px); display:flex; flex-direction:column; gap:14px; box-shadow:0 18px 60px rgba(0,0,0,.6); color:var(--omp-text); font-family:var(--omp-font); font-size:var(--omp-font-size-md); }
 .mcr-modal-wide { width:min(760px,100%); }
+.mcr-modal:has(.mcr-meter) { width:min(810px,100%); height:calc(100vh - 40px); }
 .mcr-modal h2 { flex:none; margin:0; font-size:20px; font-weight:650; }
 .mcr-modal-body { overflow-y:auto; overflow-x:hidden; display:grid; gap:14px; align-content:start; padding:2px 4px 2px 2px; flex:1 1 auto; min-height:0; }
 .mcr-modal-err { flex:none; color:var(--omp-error); min-height:0; white-space:pre-wrap; font-size:var(--omp-font-size-sm); }
