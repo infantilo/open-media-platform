@@ -1861,6 +1861,7 @@ export const de = {
   "adm.69a300": "Jetzt installieren",
   "adm.2f93d5": "Verlauf",
   "adm.641ad5": "Noch kein Update durchgeführt.",
+  "adm.updSkipped": "Nicht eingespielt, weil nicht im Katalog",
   "adm.5a64e9": "FEHLGESCHLAGEN, zurückgerollt",
   "adm.bf3cfc": "Aktualisieren",
   "adm.13e8c8": "Backup „{p0}\" wirklich zurückspielen? Dies ERSETZT den kompletten ",

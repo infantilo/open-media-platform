@@ -217,7 +217,7 @@ func TestUpdateRejectsTamperedAndUntrustedBeforeAnyChange(t *testing.T) {
 	}
 }
 
-func TestUpdateNodeMissingInCatalogRejected(t *testing.T) {
+func TestUpdateNodeMissingInCatalogSkipped(t *testing.T) {
 	h := newHarness(t)
 	node := filepath.Join(t.TempDir(), "n")
 	_ = os.WriteFile(node, []byte("x"), 0o644)
@@ -226,8 +226,12 @@ func TestUpdateNodeMissingInCatalogRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.upd.plan(pkg.Manifest); err == nil {
-		t.Error("node not in catalog must be rejected at planning time")
+	plan, err := h.upd.plan(pkg.Manifest)
+	if err != nil {
+		t.Fatalf("Node ohne Katalogeintrag darf das Update nicht verhindern: %v", err)
+	}
+	if got := skippedNodes(pkg.Manifest, plan); len(got) != 1 || got[0] != "omp-unknown" || len(plan) != len(pkg.Manifest.Components)-1 {
+		t.Fatalf("ausgelassen=%v plan=%d", got, len(plan))
 	}
 }
 

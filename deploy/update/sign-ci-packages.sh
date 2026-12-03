@@ -43,7 +43,7 @@ for f in "$DIR"/in/*/*-unsigned.tar.gz; do
   (cd tools/update-bundle && go run . verify -pub "$PUB" "$out" | head -1)
   (cd "$DIR/signed" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
   cp "$(dirname "$f")/$name.sbom.cdx.json" "$DIR/signed/"
-  version="${name#omp-update-}"; version="${version%-*}"
+  version="${name#omp-update-}"; version="${version%%-*}"
 done
 echo "Signierte Pakete: $DIR/signed/"
 if [ "${PUBLISH:-}" = 1 ]; then

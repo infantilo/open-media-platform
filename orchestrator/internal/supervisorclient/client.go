@@ -26,6 +26,10 @@ import (
 // hängt) unnötig lange verschleiern.
 const requestTimeout = 5 * time.Second
 
+// updateTimeout: bei /update prüft der Supervisor erst das ganze Paket (Entpacken, Prüfsummen) und antwortet dann. Auf
+// kleinen Rechnern dauert das länger als requestTimeout; ein Abbruch würde den Ablehnungsgrund verschlucken.
+const updateTimeout = 3 * time.Minute
+
 // Client ruft den Supervisor über HTTP an.
 type Client struct {
 	baseURL string
@@ -75,7 +79,7 @@ func (c *Client) TriggerUpdate(ctx context.Context, file string) error {
 		return fmt.Errorf("request bauen: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, err := c.http.Do(req)
+	res, err := (&http.Client{Timeout: updateTimeout, Transport: c.http.Transport}).Do(req)
 	if err != nil {
 		return fmt.Errorf("supervisor nicht erreichbar (läuft er? deploy/dev/start-supervisor.sh): %w", err)
 	}

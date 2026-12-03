@@ -240,7 +240,7 @@ interface UpdatePackage {
     components: UpdateComponent[];
   };
 }
-interface UpdateHistoryEntry { time: string; from?: string; version: string; ok: boolean; rolledBack?: boolean; error?: string }
+interface UpdateHistoryEntry { time: string; from?: string; version: string; ok: boolean; rolledBack?: boolean; error?: string; skipped?: string[] }
 interface UpdateHostResult { hostId: string; label: string; state: string; detail?: string; updated: string }
 interface UpdateDistribution { packageId: string; version: string; running: boolean; hosts: UpdateHostResult[] }
 interface ClusterRolloutStep {
@@ -2256,7 +2256,8 @@ class AdminView extends HTMLElement {
       line.textContent =
         `${new Date(h.time).toLocaleString()} · ${h.from ? `${h.from} → ` : ""}${h.version} · ` +
         (h.ok ? "erfolgreich" : h.rolledBack ? tt("adm.5a64e9") : "FEHLGESCHLAGEN") +
-        (h.error ? `\n${h.error}` : "");
+        (h.error ? `\n${h.error}` : "") +
+        (h.skipped?.length ? `\n${tt("adm.updSkipped")}: ${h.skipped.join(", ")}` : "");
       section.appendChild(line);
     }
 

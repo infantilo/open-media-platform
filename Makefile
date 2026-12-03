@@ -118,7 +118,7 @@ update-bundle: ui nodes
 		-commit "$$(git rev-parse --short HEAD)" -out ../../dist/omp-update-$(UPDATE_VERSION).tar.gz \
 		-orchestrator ../../dist/update/omp-orchestrator -supervisor ../../dist/update/omp-supervisor \
 		-host-agent ../../dist/update/omp-host-agent -ui-dir ../../ui/dist \
-		-legal-dir ../../dist/update/legal -catalog ../../deploy/catalog.json -nodes-dir ../../nodes/target/$(NODES_PROFILE) $(UPDATE_BUNDLE_ARGS)
+		-legal-dir ../../dist/update/legal $(if $(UPDATE_BASE),,-catalog ../../deploy/catalog.json) -nodes-dir ../../nodes/target/$(NODES_PROFILE) $(UPDATE_BUNDLE_ARGS)
 	@echo "Paket: dist/omp-update-$(UPDATE_VERSION).tar.gz"
 	@$(MAKE) --no-print-directory sbom UPDATE_VERSION=$(UPDATE_VERSION) SBOM_OUT=dist/omp-update-$(UPDATE_VERSION).sbom.cdx.json
 

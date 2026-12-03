@@ -1862,6 +1862,7 @@ export const en: Record<keyof typeof de, string> = {
   "adm.69a300": "Install now",
   "adm.2f93d5": "History",
   "adm.641ad5": "No update performed yet.",
+  "adm.updSkipped": "Not applied, not in the catalog",
   "adm.5a64e9": "FAILED, rolled back",
   "adm.bf3cfc": "Refresh",
   "adm.13e8c8": "Really restore backup “{p0}”? This REPLACES the entire ",

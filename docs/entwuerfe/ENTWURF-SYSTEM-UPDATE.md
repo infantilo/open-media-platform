@@ -402,3 +402,16 @@ Der Schlüssel liegt nicht bei GitHub.
 **Distribution:** Das Paket nennt sie in den Hinweisen (`distro:debian12`); Orchestrator, Supervisor und Host-Agent lehnen
 ein Paket für eine andere Distribution ab (Rocky/Alma/RHEL gelten als dieselbe Familie). Erst Server mit diesem Stand
 prüfen das; ältere und Pakete ohne Angabe verhalten sich wie bisher.
+
+## Nachtrag 2026-12-03: Nodes außerhalb des Katalogs, Basispaket
+
+Beim ersten Einspielen eines CI-Pakets auf einem echten Rocky-10-Rechner gefunden: Ein Node im Paket, den der Katalog des
+Servers nicht als Programm führt (neu hinzugekommen oder dort als Container betrieben), ließ das **ganze** Update
+scheitern; der Grund ging verloren, weil der Orchestrator nur 5 s auf die Prüfung wartete.
+
+* Der Supervisor **lässt solche Nodes aus** und nennt sie im Verlauf. Neue Node-Typen kommen weiterhin **nicht** per
+  Update auf einen Server (dafür fehlen Katalogeintrag und -verteilung).
+* Der Orchestrator wartet bei `/update` bis zu 3 Minuten.
+* Installationen mit altem Supervisor brauchen zuerst das **Basispaket** (`…-basis-<distro>`, Version V: Orchestrator,
+  Supervisor, Host-Agent, Oberfläche, keine Nodes), danach das volle Paket (Version V.1). Das volle Paket verlangt über
+  `minFromVersion` (`deploy/update/min-from-version`) mindestens diesen Stand.

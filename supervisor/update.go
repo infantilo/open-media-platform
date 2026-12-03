@@ -141,6 +141,23 @@ func (u *updater) readPackage(path string) (*update.Package, error) {
 	})
 }
 
+var errNotInCatalog = errors.New("steht nicht im Katalog")
+
+// skippedNodes: Namen der Node-Komponenten des Pakets, die der Plan ausgelassen hat.
+func skippedNodes(m update.Manifest, plan []planItem) []string {
+	planned := map[string]bool{}
+	for _, it := range plan {
+		planned[it.comp.Target] = true
+	}
+	var out []string
+	for _, c := range m.Components {
+		if name, ok := strings.CutPrefix(c.Target, "node:"); ok && !planned[c.Target] {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // planItem: eine Komponente mit allen Zielpfaden.
 type planItem struct {
 	comp  update.Component
@@ -151,6 +168,12 @@ func (u *updater) plan(m update.Manifest) ([]planItem, error) {
 	var out []planItem
 	for _, c := range m.Components {
 		dests, err := u.resolveTarget(c.Target)
+		if errors.Is(err, errNotInCatalog) {
+			// Ein Node, den diese Installation nicht als Programm führt (neu hinzugekommen oder hier als Container
+			// betrieben), wird ausgelassen statt das ganze Update abzulehnen; der Verlauf nennt ihn.
+			slog.Warn("supervisor: Komponente ausgelassen", "component", c.ID, "reason", err.Error())
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("komponente %s: %w", c.ID, err)
 		}
@@ -211,7 +234,7 @@ func (u *updater) resolveNode(name string) ([]string, error) {
 		}
 	}
 	if len(dests) == 0 {
-		return nil, fmt.Errorf("node %q steht nicht im Katalog", name)
+		return nil, fmt.Errorf("node %q: %w", name, errNotInCatalog)
 	}
 	return dests, nil
 }
@@ -228,7 +251,7 @@ func (u *updater) run(pkgPath string, pkg *update.Package, plan []planItem) {
 	u.saveLastStatus()
 	u.appendHistory(historyEntry{
 		Time: time.Now().UTC(), From: from, Version: pkg.Manifest.Version,
-		Ok: res.err == nil, RolledBack: res.rolledBack, Error: errString(res.err),
+		Ok: res.err == nil, RolledBack: res.rolledBack, Error: errString(res.err), Skipped: skippedNodes(pkg.Manifest, plan),
 	})
 	if res.err != nil {
 		slog.Error("supervisor: update failed", "version", pkg.Manifest.Version, "error", res.err, "rolledBack", res.rolledBack)
@@ -528,6 +551,7 @@ type historyEntry struct {
 	Ok         bool      `json:"ok"`
 	RolledBack bool      `json:"rolledBack,omitempty"`
 	Error      string    `json:"error,omitempty"`
+	Skipped    []string  `json:"skipped,omitempty"` // nicht im Katalog, deshalb nicht eingespielt
 }
 
 func (u *updater) appendHistory(h historyEntry) {

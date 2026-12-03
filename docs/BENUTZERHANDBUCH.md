@@ -1772,6 +1772,10 @@ untereinander):
 
   ![System-Update: hochgeladenes, signiertes Paket mit Inhalt, Backup-Häkchen und Versionsbestätigung](screenshots/system-update.png)
 
+  > Pakete ab Dezember 2026: Wurde der Server noch nicht mit einem solchen aktualisiert, zuerst das **Basispaket**
+  > (`…-basis-…`) einspielen, danach das volle. Nodes, die im Katalog des Servers fehlen, werden ausgelassen und im
+  > Verlauf genannt.
+
   1. Ein **Update-Paket** (`.tar.gz`, vom Betreiber mit `make update-bundle`
      gebaut und **signiert**) über „Update-Paket hochladen" auswählen. Der
      Server prüft sofort Aufbau, Prüfsummen und die Signatur gegen die

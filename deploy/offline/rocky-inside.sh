@@ -98,12 +98,18 @@ mkdir -p nodes/target/release
 
 if [ -n "${OMP_UPDATE_VERSION:-}" ]; then # Update-Paket OHNE Signatur; signiert wird lokal (make update-sign)
   say "Update-Paket $OMP_UPDATE_VERSION (unsigniert, $OMP_DISTRO)"
-  make -o ui -o nodes update-bundle UPDATE_VERSION="$OMP_UPDATE_VERSION" UPDATE_UNSIGNED=1 \
-    UPDATE_BUNDLE_ARGS="-distro $OMP_DISTRO"
-  name="omp-update-$OMP_UPDATE_VERSION-$OMP_DISTRO"
-  cp "dist/omp-update-$OMP_UPDATE_VERSION.tar.gz" "/out/$name-unsigned.tar.gz"
-  cp "dist/omp-update-$OMP_UPDATE_VERSION.sbom.cdx.json" "/out/$name.sbom.cdx.json"
-  (cd /out && sha256sum "$name-unsigned.tar.gz" > "$name-unsigned.tar.gz.sha256")
+  # Zwei Pakete: erst das Basispaket (Version V, ohne Nodes; nimmt auch ein alter Supervisor an), dann das volle (V.1).
+  # Das volle verlangt per -min-from mindestens den ersten Stand mit nachsichtigem Supervisor.
+  pack() { # Version, Namenszusatz, UPDATE_BASE, weitere Argumente
+    make -o ui -o nodes update-bundle UPDATE_VERSION="$1" UPDATE_UNSIGNED=1 UPDATE_BASE="$3" \
+      UPDATE_BUNDLE_ARGS="-distro $OMP_DISTRO $4"
+    name="omp-update-$1$2-$OMP_DISTRO"
+    cp "dist/omp-update-$1.tar.gz" "/out/$name-unsigned.tar.gz"
+    cp "dist/omp-update-$1.sbom.cdx.json" "/out/$name.sbom.cdx.json"
+    (cd /out && sha256sum "$name-unsigned.tar.gz" > "$name-unsigned.tar.gz.sha256")
+  }
+  pack "$OMP_UPDATE_VERSION" -basis 1 ""
+  pack "$OMP_UPDATE_VERSION.1" "" "" "-min-from $(cat deploy/update/min-from-version)"
   exit 0
 fi
 

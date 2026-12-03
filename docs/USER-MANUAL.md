@@ -1753,6 +1753,9 @@ one below the other):
 
   ![System update: uploaded, signed package with contents, backup tick and version confirmation](screenshots/system-update.png)
 
+  > Packages from December 2026: if the server has not been updated with one yet, apply the **base package**
+  > (`…-basis-…`) first, then the full one. Nodes missing from the server's catalog are skipped and listed in the history.
+
   1. Choose an **update package** (`.tar.gz`, built by the operator with `make update-bundle`
      and **signed**) via "Upload update package". The
      server immediately checks structure, checksums and the signature against the

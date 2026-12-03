@@ -54,6 +54,7 @@ type HistoryEntry struct {
 	Ok         bool      `json:"ok"`
 	RolledBack bool      `json:"rolledBack,omitempty"`
 	Error      string    `json:"error,omitempty"`
+	Skipped    []string  `json:"skipped,omitempty"`
 }
 
 // Service verwaltet das Update-Verzeichnis.
