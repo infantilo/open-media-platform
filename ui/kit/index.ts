@@ -15,3 +15,6 @@ import "./omp-confirm.ts";
 import "./omp-prompt.ts";
 import "./omp-source-selector.ts";
 import "./pictures.ts";
+
+import { installNodeFetchGuard } from "./node-fetch-guard.ts";
+installNodeFetchGuard();
