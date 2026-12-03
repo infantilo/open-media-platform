@@ -4970,6 +4970,16 @@ Payload-Header (RFC 4175 Abschnitt 4.2; Lage hinter festem Header, CSRC-Liste un
 dient der Zeitstempel, den `udpsrc` dem Puffer ohnehin gibt — kein eigener Uhraufruf je Paket. Pakete, die keine
 gültigen RTP-Pakete sind, zählen als `invalid` und sonst nichts.
 
+**Ergebnisse der Vorprüfung 115.0** (GStreamer 1.22.0, kurzer Versuch auf 127.0.0.1, 160×90, 03.12.2026):
+(a) **Nein** — `rtpvrawpay` zählt die erweiterte Sequenznummer beim Überlauf nicht hoch (Start mit `seqnum-offset=65500`,
+die Bytes 12–13 blieben nach 65535→0 auf 0). Der Rückfall auf 16 Bit ist also der Normalfall für eigene Sender; er
+braucht für Video größere Fenster (OMP-Vorgabe: Sprung bis 30 000, Umsortierung bis 3 000).
+(b) **Als `num-late`** — mit Weg B um 20 ms verzögert zählte der Jitterbuffer 847 von 1100 Kopien als `num-late` und
+nur 93 als `num-duplicates`. Folge: mit zweitem Weg darf `num-late` **nicht** in den BCP-Status eingehen (echter Verlust
+beider Wege steht weiter in `num-lost`).
+(c) **Offen** — mehr als 32 768 Pakete im Fenster wurden nicht geprüft (bräuchte einen HD-Strom).
+(d) `udpsrc` schiebt Einzelpuffer mit Zeitstempel; `rtpvrawpay` dagegen Pufferlisten (wichtig für Test-Proben).
+
 **Sequenznummern je Weg.**
 - Audio und alle Ströme ohne erweiterte Nummer: Verfahren nach RFC 3550 Anhang A.1 (Überlaufzähler `cycles`,
   `MAX_DROPOUT = 3000`, `MAX_MISORDER = 100`, Neubeginn, wenn zwei Pakete hintereinander zu einem großen Sprung
