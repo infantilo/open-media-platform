@@ -112,6 +112,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7310 Kapitel 114: Intercom an MCR-Events
 7327 Kapitel 103 (Teil 6): Abschottung je Workflow, weiche Größengrenze
 7335 Energie je Workflow (Schätzung, Nutzerauftrag 2026-12-03,
+7339 Vorschaubild im Kanal-Player (2026-12-03)
 
 ## ARCHITECTURE.md
 

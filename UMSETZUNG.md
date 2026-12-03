@@ -7335,3 +7335,7 @@ Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zust
 ## Energie je Workflow (Schätzung, Nutzerauftrag 2026-12-03, **gebaut, Rechenlogik getestet; ohne Messwert-Rechner nicht live belegt**)
 
 `GET /api/v1/workflows/energy`: gemessene Host-Leistung (RAPL/Batterie, Kap. Host-Sensoren) × Anteil der Workflow-Instanzen an der belegten CPU-Zeit; ohne Messwert kein Wert (nie 0). Anzeige als Chip in der Workflow-Karte. Grenzen: Leerlauf wird mitverteilt, GPU/Netz nicht gesondert, kein Verlauf/keine kWh.
+
+## Vorschaubild im Kanal-Player (2026-12-03)
+
+`omp-channel-player` liefert `previewUrl` (320×180, 5 Bilder/s, nicht im Tonbetrieb), damit Mischer-/Kreuzschienen-Tasten ein Bild zeigen. Geprüft: Einzelinstanz mit Testbild, JPEG über den Orchestrator. Nicht geprüft: Dateien, gehaltene Items, Mehraufwand unter Last.

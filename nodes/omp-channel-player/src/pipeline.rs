@@ -50,6 +50,7 @@ use std::sync::{Arc, Mutex};
 use gst::prelude::*;
 use gstreamer as gst;
 use omp_mediaio::Output;
+use omp_mediaio::preview;
 use omp_mediaio::mxl::{GateStats, MxlAudioInput, MxlAudioOutput, MxlContext, MxlVideoInput, MxlVideoOutput};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
@@ -94,6 +95,8 @@ pub struct Config {
     pub label: String,
     /// Reiner Tonbetrieb (Radio, Kapitel 89/RA1): kein Bild-Sender und kein Bild-Zweig; `media_ready` fragt nur den Ton.
     pub audio_only: bool,
+    /// Vorschaubild für Quellentasten (Bildmischer, Kreuzschiene); `None` im Tonbetrieb.
+    pub preview: Option<Arc<preview::Broadcaster>>,
     pub width: u32,
     pub height: u32,
     /// Bildnummer der Medienposition des laufenden Clips (Stream-Zeit × Bildrate, 0 = Clipanfang bei Medienzeit 0), -1 = kein Clip
@@ -869,6 +872,9 @@ fn attach_timecode_probe(tail: &gst::Element, tc_frame: Arc<crate::tc::TcSource>
 }
 
 fn build(config: &Config, item: &Item, tx: UnboundedSender<Event>, events: std::sync::mpsc::Sender<LoopEvent>, plan_slot: Arc<Mutex<Option<AudioPlan>>>) -> Result<ActivePipeline, String> {
+    if let Some(p) = &config.preview {
+        p.reset(); // kein Bild des vorigen Items stehen lassen
+    }
     config.tc_frame.clear();
     let context = Arc::new(MxlContext::new_synced(&config.domain)?);
     let pipeline = gst::Pipeline::new();
@@ -960,9 +966,21 @@ fn build(config: &Config, item: &Item, tx: UnboundedSender<Event>, events: std::
     let (mxl_video_output, video_flowed) = match video_tail.as_ref() {
         None => (None, Arc::new(AtomicBool::new(true))), // Tonbetrieb: kein Bild, nichts abzuwarten
         Some(video_tail) => {
+            // Verteiler: MXL-Ausgang und Vorschaubild (320×180, 5 Bilder/s) je mit eigener Warteschlange.
+            let writer_tail = match &config.preview {
+                Some(broadcaster) => {
+                    let tee = gst::ElementFactory::make("tee").build().map_err(|e| format!("tee: {e}"))?;
+                    let queue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue: {e}"))?;
+                    pipeline.add_many([&tee, &queue]).map_err(|e| format!("add preview tee: {e}"))?;
+                    gst::Element::link_many([video_tail, &tee, &queue]).map_err(|e| format!("link preview tee: {e}"))?;
+                    preview::build_mjpeg_branch(&pipeline, &tee, broadcaster, 320, 180, 5, 70)?;
+                    queue
+                }
+                None => video_tail.clone(),
+            };
             let out = MxlVideoOutput::new_paced(
                 &pipeline,
-                video_tail,
+                &writer_tail,
                 context.clone(),
                 &config.video_flow_id,
                 &config.label,

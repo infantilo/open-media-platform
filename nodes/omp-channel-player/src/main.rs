@@ -75,11 +75,13 @@ struct PlayerStore {
     // — im periodischen Poll-Loop statt bei jedem `GET availableSources`
     // ausgeführt, gleiches Muster wie `omp-player`.
     available_sources: Arc<Mutex<Vec<discovery::DiscoveredSource>>>,
+    preview_url: Option<String>,
 }
 
 impl ParamStore for PlayerStore {
     fn descriptor(&self) -> Descriptor {
         let parameters = vec![
+            ParamSpec { name: "previewUrl".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             ParamSpec { name: "currentLabel".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             ParamSpec { name: "mediaType".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             ParamSpec {
@@ -138,6 +140,7 @@ impl ParamStore for PlayerStore {
 
     fn get(&self, name: &str) -> Option<Value> {
         match name {
+            "previewUrl" => self.preview_url.as_ref().map(|u| serde_json::json!(u)),
             "currentLabel" => Some(serde_json::json!(self.pipeline.current_label())),
             "mediaType" => Some(serde_json::json!(self.pipeline.media_type())),
             "syncGate" => Some(serde_json::json!(self.pipeline.sync_gate())),
@@ -306,7 +309,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
 
     let tc_frame = Arc::new(tc::TcSource::new());
+    // Vorschaubild (wie `omp-source`): eigener HTTP-Server mit freiem Port, Adresse als `previewUrl`.
+    let (preview_broadcaster, preview_url) = if audio_only {
+        (None, None)
+    } else {
+        let broadcaster = Arc::new(omp_mediaio::preview::Broadcaster::new());
+        let port = omp_mediaio::preview::spawn("0.0.0.0:0", broadcaster.clone(), Default::default())?;
+        (Some(broadcaster), Some(format!("http://{host}:{port}/preview")))
+    };
     let pipeline_config = pipeline::Config {
+        preview: preview_broadcaster,
         domain: domain.clone(),
         video_flow_id: video_flow_id.clone(),
         audio: audio_ctx.clone(),
@@ -417,6 +429,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         registry: RegistryClient::new(registry_url.clone()),
         audio_only,
         available_sources: available_sources.clone(),
+        preview_url,
     });
 
     let media_ready_pipeline = pipeline_handle.clone();
