@@ -119,6 +119,7 @@ func pack(args []string) error {
 	migrations := fset.String("migrations", "", "Komma-Liste neuer Migrationsdateien")
 	commit := fset.String("commit", "", "Git-Commit")
 	notes := fset.String("notes", "", "Hinweistext")
+	distro := fset.String("distro", update.HostDistro(), "Zieldistribution (z. B. debian12, rocky10); leer = nicht festlegen")
 	arch := fset.String("arch", runtime.GOOS+"/"+runtime.GOARCH, "Zielarchitektur")
 	catalog := fset.String("catalog", "", "Katalog (deploy/catalog.json): alle dort referenzierten omp-* Binaries aus -nodes-dir aufnehmen")
 	nodesDir := fset.String("nodes-dir", "", "Verzeichnis der Node-Binaries (z. B. nodes/target/debug), zusammen mit -catalog")
@@ -199,6 +200,9 @@ func pack(args []string) error {
 		if m = strings.TrimSpace(m); m != "" {
 			migs = append(migs, m)
 		}
+	}
+	if *distro != "" {
+		*notes = strings.TrimSpace("distro:" + *distro + " " + *notes)
 	}
 	err := update.Build(*out, update.Manifest{
 		Version: *version, GitCommit: *commit, Arch: *arch, MinFromVersion: *minFrom,

@@ -397,5 +397,8 @@ Texte über `t()` (de.ts + en.ts), Dialoge nie per JS-`confirm`.
 2. Auf dem Rechner mit dem Schlüssel: `make update-sign` (fragt einmal nach; `PUBLISH=1` legt einen Release-Entwurf an).
    Signiert wird nur ein erfolgreicher Lauf von `main`, dessen Paket-Commit zum Lauf passt. Ergebnis: `dist/ci/<Lauf>/signed/`.
 
-Der Schlüssel liegt nicht bei GitHub. Die Prüfung auf dem Server kennt nur die Architektur, **nicht die Distribution**:
-das passende Paket (`…-debian12` / `…-rocky10`) wählt der Admin; die Distribution steht auch in den Paket-Hinweisen.
+Der Schlüssel liegt nicht bei GitHub.
+
+**Distribution:** Das Paket nennt sie in den Hinweisen (`distro:debian12`); Orchestrator, Supervisor und Host-Agent lehnen
+ein Paket für eine andere Distribution ab (Rocky/Alma/RHEL gelten als dieselbe Familie). Erst Server mit diesem Stand
+prüfen das; ältere und Pakete ohne Angabe verhalten sich wie bisher.

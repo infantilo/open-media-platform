@@ -96,7 +96,7 @@ mkdir -p nodes/target/release
 if [ -n "${OMP_UPDATE_VERSION:-}" ]; then # Update-Paket OHNE Signatur; signiert wird lokal (make update-sign)
   say "Update-Paket $OMP_UPDATE_VERSION (unsigniert, $OMP_DISTRO)"
   make -o ui -o nodes update-bundle UPDATE_VERSION="$OMP_UPDATE_VERSION" UPDATE_UNSIGNED=1 \
-    UPDATE_BUNDLE_ARGS="-notes 'gebaut für $OMP_DISTRO'"
+    UPDATE_BUNDLE_ARGS="-distro $OMP_DISTRO"
   name="omp-update-$OMP_UPDATE_VERSION-$OMP_DISTRO"
   cp "dist/omp-update-$OMP_UPDATE_VERSION.tar.gz" "/out/$name-unsigned.tar.gz"
   cp "dist/omp-update-$OMP_UPDATE_VERSION.sbom.cdx.json" "/out/$name.sbom.cdx.json"

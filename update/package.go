@@ -296,6 +296,12 @@ func ReadPackage(filePath string, opts Options) (*Package, error) {
 	if opts.Arch != "" && m.Arch != opts.Arch {
 		return nil, fmt.Errorf("update: Paket für %q, dieser Server ist %q", m.Arch, opts.Arch)
 	}
+	// Wer die Architektur prüft, will hier installieren: dann muss auch die Distribution passen (s. distro.go).
+	if opts.Arch != "" {
+		if want, have := DistroOf(m), hostDistro(); want != "" && have != "" && want != have {
+			return nil, fmt.Errorf("update: Paket für Distribution %q, dieser Server ist %q", want, have)
+		}
+	}
 
 	listed := map[string]bool{ManifestName: true, SignatureName: true}
 	for _, c := range m.Components {
