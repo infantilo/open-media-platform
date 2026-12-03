@@ -55,6 +55,25 @@ deutsch:** Meldungen und Beschreibungen, die ein Node selbst erzeugt,
 Workflow-Namen/-Beschreibungen und Audio-Gruppennamen aus Ihren Daten.
 Die beiden Handbücher gibt es auf Deutsch und Englisch (`BENUTZERHANDBUCH.md`/`USER-MANUAL.md`, `HANDBUCH.md`/`MANUAL.md`).
 
+## 1a. Übersicht (Startseite für Administratoren)
+
+Wer Administratorrechte hat, landet nach der Anmeldung auf dem Reiter **Übersicht**. Oben steht der Gesamtzustand
+(grün: alles in Ordnung, gelb: läuft mit Hinweisen, rot: kritische Störung), darunter acht Karten:
+
+| Karte | Inhalt | „Öffnen“ führt zu |
+|---|---|---|
+| Jetzt zu tun | offene, nicht quittierte Alarme | Alarme |
+| Störungen der letzten Stunde | Warnungen und Fehler, gleiche zusammengefasst; „[offen]“ = besteht noch; Fehlermeldungen aus Logs je Fehlercode | Administration → Zeitleiste |
+| Speicher | Ablageorte mit freiem Platz (gelb unter 10 %, rot unter 5 %), Systemplatte, Austauschspeicher | Administration → Support |
+| Hosts | online, Prozessor und Arbeitsspeicher | Hosts |
+| Produktionen | aktive und gestörte Workflows, nächste Starts | Workflows |
+| Medienfunktionen | abgestürzte oder neu gestartete Instanzen, auffällige Nodes | Health |
+| Hauptkontrollraum | Events auf Sendung, im Test, geplant | MCR |
+| System | letzte Sicherung (gelb nach 48 Stunden), Befunde des Selbsttests | Administration → Support |
+
+Die Seite aktualisiert sich alle 20 Sekunden (Selbsttest und Sicherungen jede Minute), solange sie sichtbar ist.
+„nicht abrufbar“ heißt: Diese Angabe ließ sich nicht laden — es heißt nicht, dass alles in Ordnung ist.
+
 ## 2. Der Flow Editor
 
 Der Flow Editor ist die zentrale Ansicht: links der **Node-Katalog**

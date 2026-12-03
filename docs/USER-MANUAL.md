@@ -55,6 +55,25 @@ German:** messages and descriptions that a node produces itself,
 workflow names/descriptions and audio group names from your own data.
 Both manuals exist in German and English (`BENUTZERHANDBUCH.md`/`USER-MANUAL.md`, `HANDBUCH.md`/`MANUAL.md`).
 
+## 1a. Overview (start page for administrators)
+
+With administrator rights you land on the **Overview** tab after logging in. At the top is the overall state
+(green: all good, yellow: running with notices, red: critical problem), below it eight cards:
+
+| Card | Content | “Open” leads to |
+|---|---|---|
+| Needs attention now | open, unacknowledged alarms | Alarms |
+| Incidents, last hour | warnings and errors, identical ones combined; “[open]” = still the case; log error messages per error code | Administration → Timeline |
+| Storage | storage locations with free space (yellow below 10 %, red below 5 %), system disk, exchange memory | Administration → Support |
+| Hosts | online, CPU and memory | Hosts |
+| Productions | active and failed workflows, next starts | Workflows |
+| Media functions | crashed or restarted instances, unhealthy nodes | Health |
+| Main control room | events on air, in test, planned | MCR |
+| System | latest backup (yellow after 48 hours), self-test findings | Administration → Support |
+
+The page refreshes every 20 seconds (self-test and backups every minute) while it is visible.
+“not available” means this information could not be loaded — it does not mean all is well.
+
 ## 2. The Flow Editor
 
 The Flow Editor is the central view: on the left the **node catalog**

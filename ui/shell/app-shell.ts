@@ -13,6 +13,7 @@ import { createDeckToggle } from "./streamdeck/panel.ts";
 import { createMidiToggle } from "./midi/panel.ts";
 import type { FlowCanvas } from "../graph/flow-canvas.ts";
 import "./hosts-view.ts";
+import "./overview-view.ts";
 import "./workflows-view.ts";
 import { WorkflowPicker } from "./workflow-picker.ts";
 import "./process-view.ts";
@@ -87,6 +88,9 @@ const BASE_TABS: TabDef[] = [
 // Teil von BASE_TABS, weil er nur bei whoami().isAdmin nachträglich
 // angehängt wird (admin-Verb ODER Bootstrap-Modus, s. auth_handlers.go:
 // handleWhoami) — für alle anderen Nutzer bleibt die Bar unverändert.
+// Startseite für Administratoren (overview-view.ts), erster Reiter und Einstieg nach der Anmeldung.
+const OVERVIEW_TAB: TabDef = { id: "overview", labelKey: "app.tab.overview", element: "omp-overview-view" };
+
 const ADMIN_TAB: TabDef = { id: "admin", labelKey: "app.tab.admin", element: "omp-admin-view" };
 
 const PILL_LABEL: Record<ConnectionState, I18nKey> = {
@@ -166,6 +170,16 @@ function makeBarMenu(label: string, title: string, items: HTMLButtonElement[]): 
 
 class AppShell extends HTMLElement {
   #activeTab: TabId = "flow";
+  #userNavigated = false;
+  #onOpenTab = (ev: Event) => {
+    const { tab, adminTab } = (ev as CustomEvent<{ tab: string; adminTab?: string }>).detail;
+    // Modul-Reiter heißen `mod:<modul>:<tab>`; „mod:<modul>“ meint den ersten des Moduls.
+    const target = this.#tabs.find((x) => x.id === tab || x.id.startsWith(`${tab}:`));
+    if (!target) return;
+    this.#userNavigated = true;
+    this.#switchTab(target.id);
+    if (adminTab) (this.#contentEl.querySelector("omp-admin-view") as (HTMLElement & { showTab(id: string): void }) | null)?.showTab(adminTab);
+  };
   #tabs: TabDef[] = [...BASE_TABS];
   #lastState: ConnectionState = "connected";
   #tabsWrap!: HTMLElement;
@@ -232,6 +246,7 @@ class AppShell extends HTMLElement {
     // hier liegt (kein composed:true nötig).
     this.#contentEl.addEventListener("open-workflow-in-editor", this.#onOpenWorkflowInEditor);
     this.#contentEl.addEventListener("omp-view-trace", this.#onViewTrace);
+    this.#contentEl.addEventListener("omp-open-tab", this.#onOpenTab);
 
     this.#lastState = connectionMonitor.state;
     connectionMonitor.addEventListener("statechange", this.#onStateChange);
@@ -274,6 +289,12 @@ class AppShell extends HTMLElement {
       const { isAdmin } = me;
       if (!isAdmin || this.#tabs.some((t) => t.id === "admin")) return;
       this.#tabs.push(ADMIN_TAB);
+      this.#tabs.unshift(OVERVIEW_TAB);
+      const overview = this.#buildTabButton(OVERVIEW_TAB);
+      this.#tabsWrap.prepend(overview);
+      this.#styleTabButton(overview);
+      // Nur solange noch niemand selbst gewechselt hat, auf die Übersicht springen.
+      if (!this.#userNavigated) this.#switchTab("overview");
       const btn = this.#buildTabButton(ADMIN_TAB);
       this.#tabsWrap.appendChild(btn);
       this.#styleTabButton(btn);
@@ -456,7 +477,10 @@ class AppShell extends HTMLElement {
     btn.type = "button";
     btn.textContent = tab.label ?? t(tab.labelKey as I18nKey);
     btn.setAttribute("data-tab-id", tab.id);
-    btn.addEventListener("click", () => this.#switchTab(tab.id));
+    btn.addEventListener("click", () => {
+      this.#userNavigated = true;
+      this.#switchTab(tab.id);
+    });
     return btn;
   }
 

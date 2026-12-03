@@ -568,6 +568,12 @@ class AdminView extends HTMLElement {
   // (ausgelöst z. B. von flow-canvas.ts nach einem fehlgeschlagenen
   // IS-05-Connect) aufgefangen und zu diesem Tab gewechselt hat —
   // gleiches Cross-Komponenten-Musters wie FlowCanvas.setWorkflowFilter.
+  // Sprung aus der Startseite (overview-view.ts) in einen bestimmten Bereich.
+  showTab(id: "timeline" | "support") {
+    this.#activeAdminTab = id;
+    this.#render();
+  }
+
   showTrace(traceId: string) {
     this.#activeAdminTab = "diagnose";
     this.#diagnosePanel.showTrace(traceId);
