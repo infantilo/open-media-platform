@@ -218,10 +218,20 @@ pub struct St2110AncOutput {
 #[cfg(feature = "mxl")]
 impl St2110AncOutput {
     pub fn new(context: Arc<MxlContext>, flow_id: &str, dest_host: &str, dest_port: u16, ssrc: u32) -> Result<Self, String> {
+        Self::new_redundant(context, flow_id, dest_host, dest_port, None, ssrc)
+    }
+
+    /// Wie [`Self::new`], mit zweitem Ziel (ST 2022-7): beide Wege tragen dieselben Pakete.
+    pub fn new_redundant(context: Arc<MxlContext>, flow_id: &str, dest_host: &str, dest_port: u16, second: Option<(&str, u16)>, ssrc: u32) -> Result<Self, String> {
         let (num, den) = grain_rate(&context.flow_def(flow_id)?);
-        let socket = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("UDP-Socket: {e}"))?;
-        let _ = socket.set_multicast_ttl_v4(MULTICAST_TTL);
-        socket.connect((dest_host, dest_port)).map_err(|e| format!("UDP-Ziel {dest_host}:{dest_port}: {e}"))?;
+        let open = |host: &str, port: u16| -> Result<UdpSocket, String> {
+            let socket = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("UDP-Socket: {e}"))?;
+            let _ = socket.set_multicast_ttl_v4(MULTICAST_TTL);
+            socket.connect((host, port)).map_err(|e| format!("UDP-Ziel {host}:{port}: {e}"))?;
+            Ok(socket)
+        };
+        let socket = open(dest_host, dest_port)?;
+        let socket_b = second.map(|(h, p)| open(h, p)).transpose()?;
         let packetizer = Mutex::new(Packetizer::new(ssrc));
         let (frames, packets, errors) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
         let (f, p, e) = (frames.clone(), packets.clone(), errors.clone());
@@ -231,6 +241,10 @@ impl St2110AncOutput {
             match packetizer.lock().expect("lock poisoned").packetize(grain, ts) {
                 Ok(pkts) => {
                     for pkt in pkts {
+                        // Weg B zählt nur Fehler, die Paketzahl meint den Strom.
+                        if socket_b.as_ref().is_some_and(|b| b.send(&pkt).is_err()) {
+                            e.fetch_add(1, Ordering::Relaxed);
+                        }
                         if socket.send(&pkt).is_ok() {
                             p.fetch_add(1, Ordering::Relaxed);
                         } else {

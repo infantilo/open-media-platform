@@ -7419,10 +7419,10 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 | 115.0 Vorprüfung | erledigt 03.12.2026 (a, b, d beantwortet; c offen), ARCHITECTURE §39.3 |
 | 115.1 Rechenteil | erledigt 03.12.2026 (7 Tests) |
 | 115.2 Probes `st2022_7.rs` | erledigt 03.12.2026 (6 Störtests auf localhost, 2× grün); CPU nur im Debug-Build gemessen |
-| 115.3 Gateway | erledigt 03.12.2026 für die Empfangsrichtung, live auf localhost; offen: Anzeige der Ziele (`…targets`) auf der Senderseite. Abschalten der Messung über `OMP_2110_GATEWAY_REDUNDANCY_MONITOR=off` statt Parameter |
-| 115.3a Netzkarte je Weg | offen |
-| 115.3b Monitor-Gruppen | offen |
-| 115.3c Zweiter Weg ANC/AES67 | offen |
+| 115.3 Gateway | erledigt 03.12.2026 für die Empfangsrichtung, live auf localhost; Ziele der Senderseite unter `redundancy.*.targets`. Abschalten der Messung über `OMP_2110_GATEWAY_REDUNDANCY_MONITOR=off` statt Parameter |
+| 115.3a Netzkarte je Weg | erledigt 03.12.2026 (Tests mit Attrappen-`/sys`; nicht mit echter zweiter Karte erprobt) |
+| 115.3b Monitor-Gruppen | erledigt 03.12.2026 für den 2110-Empfang (`video+audio`/`video,audio`); Daten haben empfangsseitig keine Essenz, Sender bleiben bei einem Monitor |
+| 115.3c Zweiter Weg ANC/AES67 | erledigt 03.12.2026: ANC-Ausgang mit zweitem Ziel, AES67 Empfang (mit Messung) und Sendung; SDP/SAP beschreiben nur Weg A |
 | 115.4 Orchestrator | erledigt 03.12.2026 (Go-Tests grün); noch kein Lauf mit neu gestartetem Orchestrator |
 | 115.5 UI | erledigt 03.12.2026 (933 UI-Tests; Browser: Protected → SingleA → Protected, Block bleibt an Ort und Höhe) |
 | 115.6 Doku Stufe 1 | offen |

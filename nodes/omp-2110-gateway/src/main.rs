@@ -128,6 +128,38 @@ struct IngestStore {
     channel_mapping: Arc<ChannelMapping<IngestMatrixApply>>,
     /// ST 2022-7 je Weg (Kapitel 115).
     redundancy: Arc<redundancy::Redundancy>,
+    /// Eigener BCP-008-Monitor für Audio, wenn `OMP_2110_GATEWAY_MONITOR_GROUPS=video,audio` (115.3b); sonst zählt Audio
+    /// in `monitor` mit.
+    audio_monitor: Option<Arc<omp_node_sdk::Monitor>>,
+}
+
+/// `video+audio` (Standard): ein gemeinsamer Monitor. `video,audio`: je einer. `true` = getrennt.
+fn separate_monitors(value: Option<&str>) -> Result<bool, String> {
+    match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None | Some("video+audio") => Ok(false),
+        Some("video,audio") => Ok(true),
+        Some(v) => Err(format!("OMP_2110_GATEWAY_MONITOR_GROUPS={v}: möglich sind video+audio oder video,audio")),
+    }
+}
+
+impl IngestStore {
+    /// Einträge für `GetLostPacketCounters` der gewünschten Essenzen.
+    fn lost_counters(&self, video: bool, audio: bool) -> Vec<(String, String, i64)> {
+        let entry = |name: &str, text: &str, value: u64| (name.to_string(), text.to_string(), value as i64);
+        let mut out = Vec::new();
+        if video {
+            let (lost, late) = self.pipeline.jitterbuffer_stats();
+            out.push(entry("num-lost", "RTP-Pakete (Video), laut rtpjitterbuffer verloren", lost));
+            out.push(entry("num-late", "RTP-Pakete (Video), laut rtpjitterbuffer zu spät angekommen", late));
+        }
+        if audio {
+            let (lost, late) = self.pipeline.audio_jitterbuffer_stats();
+            out.push(entry("audio-num-lost", "RTP-Pakete (Audio), laut rtpjitterbuffer verloren", lost));
+            out.push(entry("audio-num-late", "RTP-Pakete (Audio), laut rtpjitterbuffer zu spät angekommen", late));
+        }
+        out.extend(self.redundancy.lost_counters().into_iter().filter(|(n, ..)| if n.starts_with("audio-") { audio } else { video }));
+        out
+    }
 }
 
 impl ParamStore for IngestStore {
@@ -191,7 +223,12 @@ impl ParamStore for IngestStore {
         ];
         parameters.extend(self.redundancy.param_specs());
         parameters.extend(self.monitor.param_specs("monitor"));
-        Descriptor { latency: None, parameters, methods: self.monitor.method_specs("monitor") }
+        let mut methods = self.monitor.method_specs("monitor");
+        if let Some(m) = &self.audio_monitor {
+            parameters.extend(m.param_specs("audioMonitor"));
+            methods.extend(m.method_specs("audioMonitor"));
+        }
+        Descriptor { latency: None, parameters, methods }
     }
 
     fn get(&self, name: &str) -> Option<Value> {
@@ -228,18 +265,10 @@ impl ParamStore for IngestStore {
                 Some(_) => Some(serde_json::json!(self.pipeline.ptp_synced().unwrap_or(false))),
                 None => Some(Value::Null),
             },
-            _ => self.monitor.get("monitor", name, None, || {
-                let (lost, late) = self.pipeline.jitterbuffer_stats();
-                let (audio_lost, audio_late) = self.pipeline.audio_jitterbuffer_stats();
-                let mut counters = vec![
-                    ("num-lost".to_string(), "RTP-Pakete (Video), laut rtpjitterbuffer verloren".to_string(), lost as i64),
-                    ("num-late".to_string(), "RTP-Pakete (Video), laut rtpjitterbuffer zu spät angekommen".to_string(), late as i64),
-                    ("audio-num-lost".to_string(), "RTP-Pakete (Audio), laut rtpjitterbuffer verloren".to_string(), audio_lost as i64),
-                    ("audio-num-late".to_string(), "RTP-Pakete (Audio), laut rtpjitterbuffer zu spät angekommen".to_string(), audio_late as i64),
-                ];
-                counters.extend(self.redundancy.lost_counters());
-                counters
-            }),
+            _ => match &self.audio_monitor {
+                Some(audio) if name.starts_with("audioMonitor.") => audio.get("audioMonitor", name, None, || self.lost_counters(false, true)),
+                separate => self.monitor.get("monitor", name, None, || self.lost_counters(true, separate.is_none())),
+            },
         }
     }
 
@@ -261,6 +290,13 @@ impl ParamStore for IngestStore {
             self.pipeline.audio_labels.use_rtp.store(on, std::sync::atomic::Ordering::Relaxed);
             return Ok(());
         }
+        if let Some(audio) = self.audio_monitor.as_ref().filter(|_| name.starts_with("audioMonitor.")) {
+            return match audio.set("audioMonitor", name, &value) {
+                Some(true) => Ok(()),
+                Some(false) => Err(SetError::Unknown),
+                None => Err(SetError::ReadOnly),
+            };
+        }
         match self.monitor.set("monitor", name, &value) {
             Some(true) => Ok(()),
             Some(false) => Err(SetError::Unknown),
@@ -269,7 +305,7 @@ impl ParamStore for IngestStore {
     }
 
     fn invoke(&self, name: &str, _args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
-        if self.monitor.invoke("monitor", name) {
+        if self.monitor.invoke("monitor", name) || self.audio_monitor.as_ref().is_some_and(|m| m.invoke("audioMonitor", name)) {
             self.redundancy.reset_counters();
             Ok(())
         } else {
@@ -285,6 +321,15 @@ impl ParamStore for IngestStore {
 
     fn extra_options(&self, path: &str) -> Option<Vec<&'static str>> {
         self.channel_mapping.cors_methods(path)
+    }
+}
+
+/// Sendeseite (ST 2022-7): nur das eingerichtete zweite Ziel. Ob es im Netz ankommt, sieht der Sender nicht.
+fn targets(prefix: &str) -> Value {
+    match pipeline::redundant_tx(prefix) {
+        Ok(Some((host, port))) => serde_json::json!(format!("zweiter Weg: {host}:{port}")),
+        Ok(None) => serde_json::json!("kein zweiter Weg"),
+        Err(e) => serde_json::json!(e),
     }
 }
 
@@ -395,7 +440,7 @@ impl ReceiverControl for AncOutputControl {
         match flow_id {
             Some(flow_id) => {
                 let ssrc = flow_id.bytes().fold(0x811C_9DC5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193));
-                match omp_mediaio::st2110_anc::St2110AncOutput::new(self.context.clone(), &flow_id, &self.destination_host, self.destination_port, ssrc) {
+                match pipeline::redundant_tx("OMP_2110_GATEWAY_ANC_DEST").and_then(|b| omp_mediaio::st2110_anc::St2110AncOutput::new_redundant(self.context.clone(), &flow_id, &self.destination_host, self.destination_port, b.as_ref().map(|(h, p)| (h.as_str(), *p)), ssrc)) {
                     Ok(o) => {
                         *out = Some(o);
                         *self.connected_flow_id.lock().expect("lock poisoned") = flow_id;
@@ -500,6 +545,9 @@ impl ParamStore for OutputStore {
                 readonly: true,
             },
         ];
+        for essence in ["video", "audio", "anc"] {
+            parameters.push(ParamSpec { name: format!("redundancy.{essence}.targets"), kind: ParamType::String, unit: None, range: None, readonly: true });
+        }
         parameters.extend(self.monitor.param_specs("monitor"));
         Descriptor { latency: None, parameters, methods: self.monitor.method_specs("monitor") }
     }
@@ -522,6 +570,9 @@ impl ParamStore for OutputStore {
                 self.destination_audio_host, self.destination_audio_port
             ))),
             "connectedAncFlowId" => Some(serde_json::json!(*self.connected_anc_flow_id.lock().expect("lock poisoned"))),
+            "redundancy.video.targets" => Some(targets("OMP_2110_GATEWAY_DEST")),
+            "redundancy.audio.targets" => Some(targets("OMP_2110_GATEWAY_AUDIO_DEST")),
+            "redundancy.anc.targets" => Some(targets("OMP_2110_GATEWAY_ANC_DEST")),
             "destinationAncEndpoint" => Some(serde_json::json!(format!("{}:{}", self.destination_anc_host, self.destination_anc_port))),
             "ancSdp" => {
                 let (origin_ip, mac) = omp_mediaio::st2110_anc::local_route_info(&self.destination_anc_host);
@@ -822,7 +873,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             monitor.activate();
             let redundancy = Arc::new(redundancy::Redundancy::new(pipeline_handle.video_redundancy.clone(), pipeline_handle.audio_redundancy.clone()));
             let (net_tx, net_rx) = tokio::sync::mpsc::unbounded_channel();
-            spawn_ingest_monitor_tick(monitor.clone(), pipeline_handle.clone(), redundancy.clone(), net_tx);
+            let audio_monitor = separate_monitors(std::env::var("OMP_2110_GATEWAY_MONITOR_GROUPS").ok().as_deref())?.then(|| {
+                let m = Arc::new(omp_node_sdk::Monitor::new(omp_node_sdk::MonitorKind::Receiver));
+                m.activate();
+                m
+            });
+            spawn_ingest_monitor_tick(monitor.clone(), audio_monitor.clone(), pipeline_handle.clone(), redundancy.clone(), net_tx);
 
             // AMWA IS-08 (D21) — "2110-audio-in" bündelt die per Netzwerk
             // empfangenen Audiokanäle (kein IS-04-Receiver dafür
@@ -864,6 +920,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 audio_channels,
                 channel_mapping,
                 redundancy,
+                audio_monitor,
             });
 
             let handle = omp_node_sdk::start(
@@ -1197,76 +1254,80 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 /// sieht — s. `pipeline::IngestHandle`-Doku zur "media-ready"-Probe).
 fn spawn_ingest_monitor_tick(
     monitor: Arc<omp_node_sdk::Monitor>,
+    audio_monitor: Option<Arc<omp_node_sdk::Monitor>>,
     pipeline: Arc<pipeline::IngestHandle>,
     redundancy: Arc<redundancy::Redundancy>,
     net: tokio::sync::mpsc::UnboundedSender<redundancy::Outcome>,
 ) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
-        let (mut prev_lost, mut prev_late) = pipeline.jitterbuffer_stats();
-        let (mut prev_audio_lost, mut prev_audio_late) = pipeline.audio_jitterbuffer_stats();
+        let mut prev = [pipeline.jitterbuffer_stats(), pipeline.audio_jitterbuffer_stats()];
         loop {
             ticker.tick().await;
-            let delay = monitor.status_reporting_delay();
-
+            // Getrennte Monitore: Video nur in `monitor`, Audio nur in `audio_monitor`; sonst beide in `monitor`.
+            let groups: Vec<(&omp_node_sdk::Monitor, &[usize])> = match &audio_monitor {
+                Some(audio) => vec![(&monitor, &[0]), (audio, &[1])],
+                None => vec![(&monitor, &[0, 1])],
+            };
+            let outcome = redundancy.tick(monitor.status_reporting_delay());
+            let now = [pipeline.jitterbuffer_stats(), pipeline.audio_jitterbuffer_stats()];
+            let delta = [0, 1].map(|i| (now[i].0.saturating_sub(prev[i].0), now[i].1.saturating_sub(prev[i].1)));
+            prev = now;
+            let ready = [pipeline.media_ready(), pipeline.audio_media_ready()];
+            let redundant = [redundancy.has_video(), redundancy.has_audio()];
             let sync_level = match pipeline.ptp_synced() {
                 Some(true) => omp_node_sdk::HealthLevel::Healthy,
                 Some(false) => omp_node_sdk::HealthLevel::Unhealthy,
                 None => omp_node_sdk::HealthLevel::Neutral,
             };
-            monitor.sync.observe(sync_level, delay, Some("PTP nicht synchronisiert"));
+            for (m, essences) in groups {
+                let delay = m.status_reporting_delay();
+                m.sync.observe(sync_level, delay, Some("PTP nicht synchronisiert"));
+                observe_link(m, essences.iter().flat_map(|&i| pipeline.interfaces[i].iter().cloned()).collect(), delay);
 
-            // D21: Video- UND Audio-Zweig teilen sich diesen EINEN
-            // Monitor (s. `IngestStore::monitor`-Doku) — `activity`/
-            // `content` fassen beide Essenzen zusammen (Verlust/
-            // Ausbleiben SUMMIERT bzw. UND-verknüpft), damit "eine
-            // Essenz fehlt" nicht stillschweigend als "alles gesund"
-            // durchgeht. Die einzelnen Zähler bleiben trotzdem separat
-            // abfragbar (`IngestStore::get`s `audio-num-lost`/`-late`).
-            let (lost, late) = pipeline.jitterbuffer_stats();
-            let (audio_lost, audio_late) = pipeline.audio_jitterbuffer_stats();
-            let (delta_lost, delta_late) = (lost.saturating_sub(prev_lost), late.saturating_sub(prev_late));
-            let (delta_audio_lost, delta_audio_late) =
-                (audio_lost.saturating_sub(prev_audio_lost), audio_late.saturating_sub(prev_audio_late));
-            prev_lost = lost;
-            prev_late = late;
-            prev_audio_lost = audio_lost;
-            prev_audio_late = audio_late;
-            let total_lost = delta_lost + delta_audio_lost;
-            // ST 2022-7: Mit zweitem Weg zählt der Jitterbuffer die Doppelpakete als „zu spät“ (Vorprüfung 115.0),
-            // deshalb geht `num-late` dieser Essenz nicht in den Status ein. Echter Verlust steht weiter in `num-lost`.
-            let outcome = redundancy.tick(delay);
-            let total_late = if redundancy.has_video() { 0 } else { delta_late } + if redundancy.has_audio() { 0 } else { delta_audio_late };
-            let degraded = outcome.degraded.clone();
+                let lost: u64 = essences.iter().map(|&i| delta[i].0).sum();
+                // ST 2022-7: Mit zweitem Weg zählt der Jitterbuffer die Doppelpakete als „zu spät“ (Vorprüfung 115.0),
+                // deshalb geht `num-late` dieser Essenz nicht in den Status ein. Echter Verlust steht weiter in `num-lost`.
+                let late: u64 = essences.iter().filter(|&&i| !redundant[i]).map(|&i| delta[i].1).sum();
+                let degraded: Vec<String> = essences.iter().filter_map(|&i| outcome.degraded[i].clone()).collect();
+                let level = if lost > 0 {
+                    omp_node_sdk::HealthLevel::Unhealthy
+                } else if late > 0 || !degraded.is_empty() {
+                    omp_node_sdk::HealthLevel::PartiallyHealthy
+                } else {
+                    omp_node_sdk::HealthLevel::Healthy
+                };
+                let message = if lost == 0 && !degraded.is_empty() {
+                    degraded.join("; ")
+                } else {
+                    format!("rtpjitterbuffer meldet {lost} verlorene/{late} verspätete Pakete seit dem letzten Tick")
+                };
+                m.activity.observe(level, delay, Some(&message));
+
+                let stream_level = if essences.iter().all(|&i| ready[i]) {
+                    omp_node_sdk::HealthLevel::Healthy
+                } else {
+                    omp_node_sdk::HealthLevel::Unhealthy
+                };
+                m.content.observe(stream_level, delay, Some("kein dekodiertes Bild/kein Ton seit dem letzten Tick"));
+            }
             let _ = net.send(outcome);
-            let connection_level = if total_lost > 0 {
-                omp_node_sdk::HealthLevel::Unhealthy
-            } else if total_late > 0 || degraded.is_some() {
-                omp_node_sdk::HealthLevel::PartiallyHealthy
-            } else {
-                omp_node_sdk::HealthLevel::Healthy
-            };
-            monitor.activity.observe(
-                connection_level,
-                delay,
-                Some(&match (&degraded, total_lost) {
-                    (Some(message), 0) => message.clone(),
-                    _ => format!("rtpjitterbuffer meldet {total_lost} verlorene/{total_late} verspätete Pakete seit dem letzten Tick (Video+Audio)"),
-                }),
-            );
-
-            let stream_level = if pipeline.media_ready() && pipeline.audio_media_ready() {
-                omp_node_sdk::HealthLevel::Healthy
-            } else {
-                omp_node_sdk::HealthLevel::Unhealthy
-            };
-            monitor.content.observe(
-                stream_level,
-                delay,
-                Some("kein dekodiertes Video- oder Audiobild seit dem letzten Tick"),
-            );
         }
     });
+}
+
+/// BCP-008 `linkStatus` aus den eingestellten Netzkarten; ohne Angabe bleibt es wie bisher bei `AllUp`.
+fn observe_link(monitor: &omp_node_sdk::Monitor, interfaces: Vec<String>, delay: Duration) {
+    if interfaces.is_empty() {
+        return;
+    }
+    let (links, down) = omp_mediaio::netif::link_status(std::path::Path::new("/sys/class/net"), &interfaces);
+    let level = match links {
+        omp_mediaio::netif::Links::AllUp => omp_node_sdk::HealthLevel::Healthy,
+        omp_mediaio::netif::Links::SomeDown => omp_node_sdk::HealthLevel::PartiallyHealthy,
+        omp_mediaio::netif::Links::AllDown => omp_node_sdk::HealthLevel::Unhealthy,
+    };
+    monitor.link.observe(level, delay, Some(&format!("Netzkarte ohne Verbindung: {}", down.join(", "))));
 }
 
 /// BCP-008-Tick für die Output-Richtung (`omp_node_sdk::MonitorKind::

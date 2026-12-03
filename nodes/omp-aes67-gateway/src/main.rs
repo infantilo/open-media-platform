@@ -22,6 +22,9 @@
 //!   exakt wie ein Hardware-Gateway das täte).
 
 mod pipeline;
+// Gemeinsam mit dem 2110-Gateway: Parameter, Zähler und Alarme je Weg.
+#[path = "../../omp-2110-gateway/src/redundancy.rs"]
+mod redundancy;
 mod sap;
 mod sdp;
 
@@ -107,6 +110,8 @@ struct SinkStore {
     monitor: Arc<omp_node_sdk::Monitor>,
     /// AMWA IS-08 (`UMSETZUNG.md` D17).
     channel_mapping: Arc<ChannelMapping<SinkMatrixApply>>,
+    /// ST 2022-7 je Weg (Kapitel 115); nur Audio.
+    redundancy: Arc<redundancy::Redundancy>,
 }
 
 impl ParamStore for SinkStore {
@@ -118,11 +123,15 @@ impl ParamStore for SinkStore {
             ParamSpec { name: "discoveredViaSap".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: true },
             ParamSpec { name: "ptpSynced".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: true },
         ];
+        parameters.extend(self.redundancy.param_specs().into_iter().filter(|p| !p.name.starts_with("redundancy.video.")));
         parameters.extend(self.monitor.param_specs("monitor"));
         Descriptor { latency: None, parameters, methods: self.monitor.method_specs("monitor") }
     }
 
     fn get(&self, name: &str) -> Option<Value> {
+        if name.starts_with("redundancy.") {
+            return self.redundancy.get(name);
+        }
         match name {
             "direction" => Some(serde_json::json!("sink")),
             "flowId" => Some(serde_json::json!(self.flow_id)),
@@ -137,15 +146,20 @@ impl ParamStore for SinkStore {
             },
             _ => self.monitor.get("monitor", name, None, || {
                 let (lost, late) = self.pipeline.jitterbuffer_stats();
-                vec![
+                let mut counters = vec![
                     ("num-lost".to_string(), "RTP-Pakete, laut rtpjitterbuffer verloren".to_string(), lost as i64),
                     ("num-late".to_string(), "RTP-Pakete, laut rtpjitterbuffer zu spät angekommen".to_string(), late as i64),
-                ]
+                ];
+                counters.extend(self.redundancy.lost_counters());
+                counters
             }),
         }
     }
 
     fn set(&self, name: &str, value: Value) -> Result<(), SetError> {
+        if name.starts_with("redundancy.") {
+            return if self.redundancy.set(name, &value) { Ok(()) } else { Err(SetError::Unknown) };
+        }
         match self.monitor.set("monitor", name, &value) {
             Some(true) => Ok(()),
             Some(false) => Err(SetError::Unknown),
@@ -155,6 +169,7 @@ impl ParamStore for SinkStore {
 
     fn invoke(&self, name: &str, _args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
         if self.monitor.invoke("monitor", name) {
+            self.redundancy.reset_counters();
             Ok(())
         } else {
             Err(InvokeError::Unknown)
@@ -463,7 +478,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             // Sink ist immer aktiv (kein Enable/Disable-Konzept, wie
             // `omp-2110-gateway`s Ingest).
             monitor.activate();
-            spawn_sink_monitor_tick(monitor.clone(), pipeline_handle.clone());
+            let redundancy = Arc::new(redundancy::Redundancy::new(None, pipeline_handle.redundancy.clone()));
+            let (net_tx, net_rx) = tokio::sync::mpsc::unbounded_channel();
+            spawn_sink_monitor_tick(monitor.clone(), pipeline_handle.clone(), redundancy.clone(), net_tx);
 
             // AMWA IS-08 (`UMSETZUNG.md` D17): "aes67-in" bündelt die
             // eingehenden AES67-Kanäle (kein IS-04-Receiver dafür
@@ -503,6 +520,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 pipeline: pipeline_handle,
                 monitor: monitor.clone(),
                 channel_mapping,
+                redundancy,
             });
 
             let handle = omp_node_sdk::start(
@@ -551,7 +569,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             // Nachtrag 130/131).
             handle.register_worker("pipeline", pipeline_heartbeat);
 
-            run_event_loop(handle, &mut events_rx, shutdown, pipeline_thread, None, monitor).await;
+            run_event_loop(handle, &mut events_rx, shutdown, pipeline_thread, None, monitor, Some(net_rx)).await;
         }
         Direction::Source => {
             let control_host = host.clone();
@@ -704,7 +722,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             handle.register_worker("pipeline", pipeline_heartbeat);
             handle.register_worker("sap-announcer", sap_announcer.heartbeat_handle());
 
-            run_event_loop(handle, &mut events_rx, shutdown, pipeline_thread, Some(sap_announcer), monitor).await;
+            run_event_loop(handle, &mut events_rx, shutdown, pipeline_thread, Some(sap_announcer), monitor, None).await;
         }
     }
 
@@ -719,7 +737,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 /// Bus-Polling nötig, s. `omp-capture-card::main::spawn_decklink_monitor_
 /// tick`-Doku zur selben Überlegung) — der Tick selbst pusht hier nur
 /// den optimistischen Healthy-Wert.
-fn spawn_sink_monitor_tick(monitor: Arc<omp_node_sdk::Monitor>, pipeline: Arc<pipeline::SinkHandle>) {
+fn spawn_sink_monitor_tick(
+    monitor: Arc<omp_node_sdk::Monitor>,
+    pipeline: Arc<pipeline::SinkHandle>,
+    redundancy: Arc<redundancy::Redundancy>,
+    net: tokio::sync::mpsc::UnboundedSender<redundancy::Outcome>,
+) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         let (mut prev_lost, mut prev_late) = pipeline.jitterbuffer_stats();
@@ -738,9 +761,23 @@ fn spawn_sink_monitor_tick(monitor: Arc<omp_node_sdk::Monitor>, pipeline: Arc<pi
             let (delta_lost, delta_late) = (lost.saturating_sub(prev_lost), late.saturating_sub(prev_late));
             prev_lost = lost;
             prev_late = late;
+            if !pipeline.interfaces.is_empty() {
+                let (links, down) = omp_mediaio::netif::link_status(std::path::Path::new("/sys/class/net"), &pipeline.interfaces);
+                let level = match links {
+                    omp_mediaio::netif::Links::AllUp => omp_node_sdk::HealthLevel::Healthy,
+                    omp_mediaio::netif::Links::SomeDown => omp_node_sdk::HealthLevel::PartiallyHealthy,
+                    omp_mediaio::netif::Links::AllDown => omp_node_sdk::HealthLevel::Unhealthy,
+                };
+                monitor.link.observe(level, delay, Some(&format!("Netzkarte ohne Verbindung: {}", down.join(", "))));
+            }
+            // ST 2022-7: s. 2110-Gateway — mit zweitem Weg zählt `num-late` die Doppelpakete.
+            let outcome = redundancy.tick(delay);
+            let degraded = outcome.degraded[1].clone();
+            let _ = net.send(outcome);
+            let delta_late = if redundancy.has_audio() { 0 } else { delta_late };
             let connection_level = if delta_lost > 0 {
                 omp_node_sdk::HealthLevel::Unhealthy
-            } else if delta_late > 0 {
+            } else if delta_late > 0 || degraded.is_some() {
                 omp_node_sdk::HealthLevel::PartiallyHealthy
             } else {
                 omp_node_sdk::HealthLevel::Healthy
@@ -748,7 +785,10 @@ fn spawn_sink_monitor_tick(monitor: Arc<omp_node_sdk::Monitor>, pipeline: Arc<pi
             monitor.activity.observe(
                 connection_level,
                 delay,
-                Some(&format!("rtpjitterbuffer meldet {delta_lost} verlorene/{delta_late} verspätete Pakete seit dem letzten Tick")),
+                Some(&match (&degraded, delta_lost) {
+                    (Some(message), 0) => message.clone(),
+                    _ => format!("rtpjitterbuffer meldet {delta_lost} verlorene/{delta_late} verspätete Pakete seit dem letzten Tick"),
+                }),
             );
 
             let stream_level =
@@ -799,7 +839,22 @@ async fn run_event_loop(
     // Ablauf dieser Funktion gedroppt.
     _sap_announcer: Option<sap::Announcer>,
     monitor: Arc<omp_node_sdk::Monitor>,
+    net_rx: Option<tokio::sync::mpsc::UnboundedReceiver<redundancy::Outcome>>,
 ) {
+    let net = async {
+        if let Some(mut rx) = net_rx {
+            while let Some(outcome) = rx.recv().await {
+                if let Some(health) = outcome.health {
+                    handle.set_net_health(health);
+                }
+                for a in outcome.alerts {
+                    eprintln!("omp-aes67-gateway: {} {}: {}", a.kind, a.state, a.message);
+                    handle.publish_alert_ex(a.kind, a.state, "warning", "", a.message).await;
+                }
+            }
+        }
+        std::future::pending::<()>().await
+    };
     let events = async {
         while let Some(event) = events_rx.recv().await {
             match event {
@@ -824,6 +879,7 @@ async fn run_event_loop(
         _ = tokio::signal::ctrl_c() => {
             eprintln!("omp-aes67-gateway: shutdown requested");
         }
+        _ = net => {}
         _ = events => {
             eprintln!("omp-aes67-gateway: pipeline thread ended");
         }

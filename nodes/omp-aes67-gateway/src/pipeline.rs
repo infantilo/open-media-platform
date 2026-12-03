@@ -27,6 +27,7 @@ use gst::prelude::*;
 use gstreamer as gst;
 use omp_mediaio::Output;
 use omp_mediaio::mxl::{MxlAudioInput, MxlAudioOutput, MxlContext};
+use omp_mediaio::st2022_7::RedundancyStats;
 use omp_mediaio::st2110::{St2110AudioInput, St2110AudioOutput};
 use omp_node_sdk::channelmapping::MapEntry;
 use tokio::sync::mpsc::UnboundedSender;
@@ -103,6 +104,9 @@ pub struct SinkHandle {
     ptp_clock: Option<gstreamer_net::PtpClock>,
     mixmatrix: gst::Element,
     channels: i32,
+    pub redundancy: Option<Arc<RedundancyStats>>,
+    /// Eingestellte Netzkarten (BCP-008 `linkStatus`).
+    pub interfaces: Vec<String>,
 }
 
 impl SinkHandle {
@@ -133,6 +137,40 @@ impl SinkHandle {
 impl Drop for SinkHandle {
     fn drop(&mut self) {
         let _ = self.pipeline.set_state(gst::State::Null);
+    }
+}
+
+fn env_trimmed(name: &str) -> Option<String> {
+    std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+type SecondLeg = (Option<Arc<RedundancyStats>>, Vec<String>);
+
+fn second_receive_leg(pipeline: &gst::Pipeline, input: &St2110AudioInput, port: u16) -> Result<SecondLeg, String> {
+    let b_port = env_trimmed("OMP_AES67_GATEWAY_LISTEN_B_PORT")
+        .map(|p| p.parse::<u16>().map_err(|e| format!("OMP_AES67_GATEWAY_LISTEN_B_PORT: {e}")))
+        .transpose()?;
+    let monitor = !matches!(env_trimmed("OMP_AES67_GATEWAY_REDUNDANCY_MONITOR").as_deref(), Some("off" | "0" | "false"));
+    let stats = match b_port {
+        Some(b) => input.add_redundant_leg(pipeline, b, env_trimmed("OMP_AES67_GATEWAY_LISTEN_B_GROUP").as_deref(), monitor)?,
+        None => None,
+    };
+    let mut interfaces = Vec::new();
+    for (var, port) in [("OMP_AES67_GATEWAY_LISTEN_IFACE", Some(port)), ("OMP_AES67_GATEWAY_LISTEN_B_IFACE", b_port)] {
+        let Some(iface) = env_trimmed(var) else { continue };
+        let port = port.ok_or_else(|| format!("{var} ohne OMP_AES67_GATEWAY_LISTEN_B_PORT"))?;
+        omp_mediaio::netif::set_receive_iface(pipeline, port, &iface)?;
+        interfaces.push(iface);
+    }
+    Ok((stats, interfaces))
+}
+
+/// Zweites Sendeziel (ST 2022-7) aus `OMP_AES67_GATEWAY_DEST_B_HOST` + `..._B_PORT`.
+pub fn second_destination() -> Result<Option<(String, u16)>, String> {
+    match (env_trimmed("OMP_AES67_GATEWAY_DEST_B_HOST"), env_trimmed("OMP_AES67_GATEWAY_DEST_B_PORT")) {
+        (Some(h), Some(p)) => Ok(Some((h, p.parse().map_err(|e| format!("OMP_AES67_GATEWAY_DEST_B_PORT: {e}"))?))),
+        (None, None) => Ok(None),
+        _ => Err("OMP_AES67_GATEWAY_DEST_B_HOST und ..._B_PORT müssen zusammen gesetzt sein".to_string()),
     }
 }
 
@@ -169,6 +207,16 @@ pub fn run_sink(
         config.multicast_group.as_deref(),
     ) {
         Ok(i) => i,
+        Err(e) => {
+            let _ = tx.send(Event::Error(e.clone()));
+            let _ = ready.send(Err(e));
+            return;
+        }
+    };
+
+    // ST 2022-7 (115.3c): zweiter Empfangsweg und Netzkarten je Weg; ohne die Start-Optionen unverändert.
+    let (redundancy, interfaces) = match second_receive_leg(&pipeline, &input, config.listen_port) {
+        Ok(v) => v,
         Err(e) => {
             let _ = tx.send(Event::Error(e.clone()));
             let _ = ready.send(Err(e));
@@ -231,6 +279,8 @@ pub fn run_sink(
     }
 
     let _ = ready.send(Ok(SinkHandle {
+        redundancy,
+        interfaces,
         pipeline: pipeline.clone(),
         input,
         _output: output,
@@ -396,6 +446,9 @@ fn build_source(
 
     let output =
         St2110AudioOutput::new(&pipeline, &mixmatrix, destination_host, destination_port, sample_rate, channels)?;
+    if let Some((host, port)) = second_destination()? {
+        output.add_redundant_leg(&pipeline, &host, port)?;
+    }
     output.set_active(true);
 
     pipeline.set_state(gst::State::Playing).map_err(|e| format!("set state playing: {e}"))?;

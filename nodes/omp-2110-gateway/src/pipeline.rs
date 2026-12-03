@@ -177,6 +177,19 @@ pub fn wire_depth() -> Result<u8, String> {
 
 /// ST 2022-7 Empfang: zweiter Schenkel aus `<prefix>_B_PORT` und optional `<prefix>_B_GROUP` (z. B. Präfix
 /// `OMP_2110_GATEWAY_LISTEN`, `OMP_2110_GATEWAY_AUDIO_LISTEN`). `None` = kein zweiter Schenkel.
+/// `<prefix>_IFACE` (Weg A) und `<prefix>_B_IFACE` (Weg B) auf die Empfänger setzen; liefert die genannten Karten.
+fn receive_ifaces(pipeline: &gst::Pipeline, prefix: &str, port: u16) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let b_port = redundant_rx(prefix)?.map(|(p, _)| p);
+    for (var, port) in [(format!("{prefix}_IFACE"), Some(port)), (format!("{prefix}_B_IFACE"), b_port)] {
+        let Some(iface) = std::env::var(&var).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) else { continue };
+        let port = port.ok_or_else(|| format!("{var} ohne {prefix}_B_PORT"))?;
+        omp_mediaio::netif::set_receive_iface(pipeline, port, &iface)?;
+        out.push(iface);
+    }
+    Ok(out)
+}
+
 fn redundancy_monitor() -> bool {
     !matches!(std::env::var("OMP_2110_GATEWAY_REDUNDANCY_MONITOR").as_deref(), Ok("off" | "0" | "false"))
 }
@@ -190,7 +203,7 @@ fn redundant_rx(prefix: &str) -> Result<Option<(u16, Option<String>)>, String> {
 
 /// ST 2022-7 Senden: zweites Ziel aus `<prefix>_B_HOST` + `<prefix>_B_PORT` (Präfix `OMP_2110_GATEWAY_DEST`,
 /// `OMP_2110_GATEWAY_AUDIO_DEST`). Nur `HOST` ohne `PORT` (oder umgekehrt) ist ein Fehler.
-fn redundant_tx(prefix: &str) -> Result<Option<(String, u16)>, String> {
+pub(crate) fn redundant_tx(prefix: &str) -> Result<Option<(String, u16)>, String> {
     match (std::env::var(format!("{prefix}_B_HOST")), std::env::var(format!("{prefix}_B_PORT"))) {
         (Ok(h), Ok(p)) => Ok(Some((h, p.trim().parse::<u16>().map_err(|e| format!("{prefix}_B_PORT: {e}"))?))),
         (Err(_), Err(_)) => Ok(None),
@@ -233,6 +246,8 @@ pub struct IngestHandle {
     /// ST 2022-7: Messung je Empfangsweg; `None` ohne zweiten Weg oder bei abgeschalteter Messung.
     pub video_redundancy: Option<Arc<RedundancyStats>>,
     pub audio_redundancy: Option<Arc<RedundancyStats>>,
+    /// Eingestellte Netzkarten je Essenz (Video, Audio), für BCP-008 `linkStatus`.
+    pub interfaces: [Vec<String>; 2],
 }
 
 impl IngestHandle {
@@ -498,6 +513,20 @@ pub fn run_ingest(
         eprintln!("omp-2110-gateway: Etiketten aus RTP-Zeitstempeln (Uhr: {label_clock})");
     }
 
+
+    // Netzkarte je Weg (115.3a): ohne Angabe bleibt die Routingtabelle maßgeblich.
+    let mut interfaces: [Vec<String>; 2] = Default::default();
+    for (essence, prefix, port) in [(0, "OMP_2110_GATEWAY_LISTEN", config.listen_port), (1, "OMP_2110_GATEWAY_AUDIO_LISTEN", config.audio_listen_port)] {
+        match receive_ifaces(&pipeline, prefix, port) {
+            Ok(list) => interfaces[essence] = list,
+            Err(e) => {
+                let _ = tx.send(Event::Error(e.clone()));
+                let _ = ready.send(Err(e));
+                return;
+            }
+        }
+    }
+
     if let Err(e) = pipeline.set_state(gst::State::Playing) {
         let msg = format!("set state playing: {e}");
         let _ = tx.send(Event::Error(msg.clone()));
@@ -506,6 +535,7 @@ pub fn run_ingest(
     }
 
     let _ = ready.send(Ok(IngestHandle {
+        interfaces,
         video_redundancy,
         audio_redundancy,
         pipeline: pipeline.clone(),

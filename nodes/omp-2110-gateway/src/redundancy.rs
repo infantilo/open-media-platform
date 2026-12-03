@@ -21,8 +21,8 @@ pub struct Alert {
 
 #[derive(Default)]
 pub struct Outcome {
-    /// Meldung für `connectionStatus = PartiallyHealthy`, wenn ein Weg fehlt oder verliert.
-    pub degraded: Option<String>,
+    /// Je Essenz (Video, Audio) die Meldung für `connectionStatus = PartiallyHealthy`, wenn ein Weg fehlt oder verliert.
+    pub degraded: [Option<String>; 2],
     pub alerts: Vec<Alert>,
     pub health: Option<Value>,
 }
@@ -206,14 +206,13 @@ fn describe(essence: &str, r: &Report) -> String {
 
 fn evaluate(essences: &mut [Essence; 2], reports: [Option<Report>; 2]) -> Outcome {
     let mut out = Outcome::default();
-    let mut degraded = Vec::new();
     let mut health = serde_json::Map::new();
     for (i, report) in reports.into_iter().enumerate() {
         let Some(r) = report else { continue };
         let name = if i == 0 { "Video" } else { "Audio" };
         essences[i].last = Some(r);
         if matches!(r.verdict.state, State::Degraded | State::SingleA | State::SingleB) {
-            degraded.push(describe(name, &r));
+            out.degraded[i] = Some(describe(name, &r));
         }
         for (k, (edge, kind)) in [(r.verdict.redundancy, "net-redundancy-lost"), (r.verdict.diff_delay, "net-diffdelay-high")].into_iter().enumerate() {
             let Some(edge) = edge else { continue };
@@ -237,7 +236,6 @@ fn evaluate(essences: &mut [Essence; 2], reports: [Option<Report>; 2]) -> Outcom
                    "diffDelayMinUs": r.diff_us.map(|d| d.1), "diffDelayMaxUs": r.diff_us.map(|d| d.2), "legA": leg(0), "legB": leg(1)}),
         );
     }
-    out.degraded = (!degraded.is_empty()).then(|| degraded.join("; "));
     out.health = (!health.is_empty()).then(|| json!({"redundancy": health}));
     out
 }
@@ -261,13 +259,13 @@ mod tests {
     fn state_maps_to_degraded_message_and_alarm_sequence() {
         let mut e: [Essence; 2] = Default::default();
         let o = evaluate(&mut e, [Some(report(State::SingleA, Some(Edge::Raised))), Some(report(State::Protected, None))]);
-        assert_eq!(o.degraded.as_deref(), Some("Video: Weg B liefert seit 4 s nichts"));
+        assert_eq!(o.degraded[0].as_deref(), Some("Video: Weg B liefert seit 4 s nichts"));
         assert_eq!((o.alerts.len(), o.alerts[0].kind, o.alerts[0].state), (1, "net-redundancy-lost", "raised"));
         assert_eq!(o.health.unwrap()["redundancy"]["video"]["state"], "SingleA");
         // Audio fällt auch aus und erholt sich, Video fehlt weiter: kein „cleared“
         evaluate(&mut e, [None, Some(report(State::SingleA, Some(Edge::Raised)))]);
         let o = evaluate(&mut e, [None, Some(report(State::Protected, Some(Edge::Cleared)))]);
-        assert!(o.alerts.is_empty() && o.degraded.is_none());
+        assert!(o.alerts.is_empty() && o.degraded == [None, None]);
         let o = evaluate(&mut e, [Some(report(State::Protected, Some(Edge::Cleared))), None]);
         assert_eq!(o.alerts[0].state, "cleared");
     }

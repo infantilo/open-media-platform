@@ -737,7 +737,12 @@
       "placeholder": "z. B. 2-3",
       "description": "Diese Instanz auf diese CPU-Kerne festlegen (taskset-Liste, z. B. 2-3 oder 0,2,4). Leer = keine Bindung (Standard). Auf Produktions-Hosts nützlich, um zeitkritische Nodes vor Batch-Arbeit zu schützen; eine falsche Liste kostet nur Leistung. Ungültige oder nicht vorhandene Kerne werden mit Warnung ignoriert.",
       "group": "Leistung"
-    }
+    },
+    {"key": "OMP_2110_GATEWAY_LISTEN_IFACE", "i18n": {"en": {"label": "Video: network interface leg A", "description": "Interface name (e.g. eth1) used for multicast reception on leg A; its state appears in BCP-008 linkStatus. Empty = routing table, linkStatus unchecked. With unicast only the status applies.", "group": "Redundancy"}}, "label": "Video: Netzkarte Weg A", "type": "string", "description": "Name der Netzkarte (z. B. eth1) für den Multicast-Empfang auf Weg A; ihr Zustand erscheint im BCP-008 linkStatus. Leer = Routingtabelle, linkStatus ohne Prüfung. Bei Unicast wirkt nur die Anzeige.", "group": "Redundanz"},
+    {"key": "OMP_2110_GATEWAY_LISTEN_B_IFACE", "i18n": {"en": {"label": "Video: network interface leg B", "description": "Interface name (e.g. eth1) used for multicast reception on leg B; its state appears in BCP-008 linkStatus. Empty = routing table, linkStatus unchecked. With unicast only the status applies.", "group": "Redundancy"}}, "label": "Video: Netzkarte Weg B", "type": "string", "description": "Name der Netzkarte (z. B. eth1) für den Multicast-Empfang auf Weg B; ihr Zustand erscheint im BCP-008 linkStatus. Leer = Routingtabelle, linkStatus ohne Prüfung. Bei Unicast wirkt nur die Anzeige.", "group": "Redundanz"},
+    {"key": "OMP_2110_GATEWAY_AUDIO_LISTEN_IFACE", "i18n": {"en": {"label": "Audio: network interface leg A", "description": "Interface name (e.g. eth1) used for multicast reception on leg A; its state appears in BCP-008 linkStatus. Empty = routing table, linkStatus unchecked. With unicast only the status applies.", "group": "Redundancy"}}, "label": "Audio: Netzkarte Weg A", "type": "string", "description": "Name der Netzkarte (z. B. eth1) für den Multicast-Empfang auf Weg A; ihr Zustand erscheint im BCP-008 linkStatus. Leer = Routingtabelle, linkStatus ohne Prüfung. Bei Unicast wirkt nur die Anzeige.", "group": "Redundanz"},
+    {"key": "OMP_2110_GATEWAY_AUDIO_LISTEN_B_IFACE", "i18n": {"en": {"label": "Audio: network interface leg B", "description": "Interface name (e.g. eth1) used for multicast reception on leg B; its state appears in BCP-008 linkStatus. Empty = routing table, linkStatus unchecked. With unicast only the status applies.", "group": "Redundancy"}}, "label": "Audio: Netzkarte Weg B", "type": "string", "description": "Name der Netzkarte (z. B. eth1) für den Multicast-Empfang auf Weg B; ihr Zustand erscheint im BCP-008 linkStatus. Leer = Routingtabelle, linkStatus ohne Prüfung. Bei Unicast wirkt nur die Anzeige.", "group": "Redundanz"},
+    {"key": "OMP_2110_GATEWAY_MONITOR_GROUPS", "i18n": {"en": {"label": "Monitoring: groups", "description": "video+audio = one shared BCP-008 status; video,audio = one each (second under audioMonitor.*).", "group": "Redundancy"}}, "label": "Überwachung: Gruppen", "type": "enum", "description": "video+audio = ein gemeinsamer BCP-008-Status; video,audio = je ein eigener (zweiter unter audioMonitor.*).", "group": "Redundanz", "default": "video+audio", "choices": [{"value": "video+audio"}, {"value": "video,audio"}]}
   ],
   "omp-2110-gateway-output": [
     {
@@ -948,7 +953,9 @@
       "placeholder": "z. B. 2-3",
       "description": "Diese Instanz auf diese CPU-Kerne festlegen (taskset-Liste, z. B. 2-3 oder 0,2,4). Leer = keine Bindung (Standard). Auf Produktions-Hosts nützlich, um zeitkritische Nodes vor Batch-Arbeit zu schützen; eine falsche Liste kostet nur Leistung. Ungültige oder nicht vorhandene Kerne werden mit Warnung ignoriert.",
       "group": "Leistung"
-    }
+    },
+    {"key": "OMP_2110_GATEWAY_ANC_DEST_B_HOST", "i18n": {"en": {"label": "Data (ANC): second leg (2022-7), destination", "description": "ST 2022-7: destination address of the second leg; together with the port. The SDP describes leg A only.", "group": "Redundancy"}}, "label": "Daten (ANC): zweiter Weg (2022-7), Ziel", "type": "string", "description": "ST 2022-7: Zieladresse des zweiten Weges; zusammen mit dem Port. Das SDP beschreibt nur Weg A.", "group": "Redundanz"},
+    {"key": "OMP_2110_GATEWAY_ANC_DEST_B_PORT", "i18n": {"en": {"label": "Data (ANC): second leg (2022-7), port", "description": "ST 2022-7: UDP destination port of the second leg.", "group": "Redundancy"}}, "label": "Daten (ANC): zweiter Weg (2022-7), Port", "type": "port", "description": "ST 2022-7: UDP-Zielport des zweiten Weges.", "group": "Redundanz"}
   ],
   "omp-srt-gateway-uplink": [
     {
@@ -1288,7 +1295,9 @@
       "placeholder": "z. B. 2-3",
       "description": "Diese Instanz auf diese CPU-Kerne festlegen (taskset-Liste, z. B. 2-3 oder 0,2,4). Leer = keine Bindung (Standard). Auf Produktions-Hosts nützlich, um zeitkritische Nodes vor Batch-Arbeit zu schützen; eine falsche Liste kostet nur Leistung. Ungültige oder nicht vorhandene Kerne werden mit Warnung ignoriert.",
       "group": "Leistung"
-    }
+    },
+    {"key": "OMP_AES67_GATEWAY_DEST_B_HOST", "i18n": {"en": {"label": "Audio: second leg (2022-7), destination", "description": "ST 2022-7: destination address of the second leg; together with the port. The SDP describes leg A only.", "group": "Redundancy"}}, "label": "Audio: zweiter Weg (2022-7), Ziel", "type": "string", "description": "ST 2022-7: Zieladresse des zweiten Weges; zusammen mit dem Port. Das SDP beschreibt nur Weg A.", "group": "Redundanz"},
+    {"key": "OMP_AES67_GATEWAY_DEST_B_PORT", "i18n": {"en": {"label": "Audio: second leg (2022-7), port", "description": "ST 2022-7: UDP destination port of the second leg.", "group": "Redundancy"}}, "label": "Audio: zweiter Weg (2022-7), Port", "type": "port", "description": "ST 2022-7: UDP-Zielport des zweiten Weges.", "group": "Redundanz"}
   ],
   "omp-aes67-gateway-source": [
     {
@@ -1375,7 +1384,11 @@
       "placeholder": "z. B. 2-3",
       "description": "Diese Instanz auf diese CPU-Kerne festlegen (taskset-Liste, z. B. 2-3 oder 0,2,4). Leer = keine Bindung (Standard). Auf Produktions-Hosts nützlich, um zeitkritische Nodes vor Batch-Arbeit zu schützen; eine falsche Liste kostet nur Leistung. Ungültige oder nicht vorhandene Kerne werden mit Warnung ignoriert.",
       "group": "Leistung"
-    }
+    },
+    {"key": "OMP_AES67_GATEWAY_LISTEN_B_PORT", "i18n": {"en": {"label": "Audio: second leg (2022-7), port", "description": "ST 2022-7: UDP port of the second leg. Empty = no redundancy.", "group": "Redundancy"}}, "label": "Audio: zweiter Weg (2022-7), Port", "type": "port", "description": "ST 2022-7: UDP-Port des zweiten Weges. Leer = keine Redundanz.", "group": "Redundanz"},
+    {"key": "OMP_AES67_GATEWAY_LISTEN_B_GROUP", "i18n": {"en": {"label": "Audio: second leg (2022-7), multicast group", "description": "Multicast group of the second leg.", "group": "Redundancy"}}, "label": "Audio: zweiter Weg (2022-7), Multicast-Gruppe", "type": "string", "description": "Multicast-Gruppe des zweiten Weges.", "group": "Redundanz"},
+    {"key": "OMP_AES67_GATEWAY_LISTEN_IFACE", "i18n": {"en": {"label": "Audio: network interface leg A", "description": "Interface name (e.g. eth1) used for multicast reception on leg A; its state appears in BCP-008 linkStatus. Empty = routing table, linkStatus unchecked. With unicast only the status applies.", "group": "Redundancy"}}, "label": "Audio: Netzkarte Weg A", "type": "string", "description": "Name der Netzkarte (z. B. eth1) für den Multicast-Empfang auf Weg A; ihr Zustand erscheint im BCP-008 linkStatus. Leer = Routingtabelle, linkStatus ohne Prüfung. Bei Unicast wirkt nur die Anzeige.", "group": "Redundanz"},
+    {"key": "OMP_AES67_GATEWAY_LISTEN_B_IFACE", "i18n": {"en": {"label": "Audio: network interface leg B", "description": "Interface name (e.g. eth1) used for multicast reception on leg B; its state appears in BCP-008 linkStatus. Empty = routing table, linkStatus unchecked. With unicast only the status applies.", "group": "Redundancy"}}, "label": "Audio: Netzkarte Weg B", "type": "string", "description": "Name der Netzkarte (z. B. eth1) für den Multicast-Empfang auf Weg B; ihr Zustand erscheint im BCP-008 linkStatus. Leer = Routingtabelle, linkStatus ohne Prüfung. Bei Unicast wirkt nur die Anzeige.", "group": "Redundanz"}
   ],
   "omp-webrtc-gateway-camera": [
     {
