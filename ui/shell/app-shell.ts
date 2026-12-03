@@ -291,20 +291,19 @@ class AppShell extends HTMLElement {
       if (me.support) this.#showSupportBanner(me.supportExpiresAt, me.supportNote);
       const { isAdmin } = me;
       if (!isAdmin || this.#tabs.some((t) => t.id === "admin")) return;
-      this.#tabs.push(ADMIN_TAB);
+      this.#tabs.push(NETFLOWS_TAB, ADMIN_TAB);
       this.#tabs.unshift(OVERVIEW_TAB);
       const overview = this.#buildTabButton(OVERVIEW_TAB);
       this.#tabsWrap.prepend(overview);
       this.#styleTabButton(overview);
       // Nur solange noch niemand selbst gewechselt hat, auf die Übersicht springen.
       if (!this.#userNavigated) this.#switchTab("overview");
-      const btn = this.#buildTabButton(ADMIN_TAB);
-      this.#tabsWrap.appendChild(btn);
-      this.#styleTabButton(btn);
-      this.#tabs.push(NETFLOWS_TAB);
       const flowsBtn = this.#buildTabButton(NETFLOWS_TAB);
       this.#tabsWrap.appendChild(flowsBtn);
       this.#styleTabButton(flowsBtn);
+      const btn = this.#buildTabButton(ADMIN_TAB);
+      this.#tabsWrap.appendChild(btn);
+      this.#styleTabButton(btn);
     } catch {
       // Kein Administration-Tab ohne bestätigtes isAdmin — sicherer
       // Default, kein Rätselraten bei einem unerreichbaren Orchestrator.
