@@ -7,6 +7,8 @@ import { fetchAlarms, isAlarmRefreshEvent, type AlarmState } from "./alarms.ts";
 import { describeItem, timelineUrl, type TLItem } from "./timeline-logic.ts";
 import type { Resolvers } from "./audit-logic.ts";
 import { levelColor, type SelftestReport, splitChecks } from "./support-logic.ts";
+import { type FlowView, ptpProblemsFirst } from "./netflows-logic.ts";
+import type { PtpHost } from "./ptp-logic.ts";
 import { gib, hostOnline, incidents, latestBackup, type Level, overallLevel, storageLevel } from "./overview-logic.ts";
 
 const REFRESH_MS = 20_000;
@@ -127,6 +129,7 @@ class OverviewView extends HTMLElement {
     card("productions", t("ov.productions"), "workflows");
     card("media", t("ov.media"), "health");
     card("mcr", t("ov.mcr"), "mod:mcr");
+    card("flows", t("nf.title"), "netflows");
     card("system", t("ov.system"), "admin", "support");
     this.replaceChildren(this.#head, grid);
   }
@@ -152,6 +155,7 @@ class OverviewView extends HTMLElement {
         });
         this.#backups = await get<string[]>("/api/v1/admin/backups");
       }
+      void Promise.all([get<FlowView>("/api/v1/net/flows"), get<{ hosts: PtpHost[] }>("/api/v1/net/ptp")]).then(([f, p]) => this.#renderFlows(f, p?.hosts ?? []));
       const [alarms, tl, hosts, local, wfs, insts, graph, roots, mcr, upcoming] = await Promise.all([
         fetchAlarms().catch(() => null),
         // 24 h für „noch offen“, angezeigt wird die letzte Stunde; Log-Fluten verdrängen sonst nichts, was offen ist.
@@ -299,6 +303,22 @@ class OverviewView extends HTMLElement {
     this.#fill("mcr", open.length
       ? open.map((e) => line(e.state === "live" ? "ok" : null, e.name, `${tLoose(`ov.mcr.${e.state}`)}${e.state === "planned" && e.plannedStart ? ` ${new Date(e.plannedStart).toLocaleString(dateLocale(), { dateStyle: "short", timeStyle: "short" })}` : ""}`))
       : [el("div", DIM, t("ov.noEvents"))]);
+  }
+
+  #renderFlows(view: FlowView | null, ptp: PtpHost[]) {
+    if (!view) return this.#fill("flows", [el("div", DIM, t("ov.unavailable"))]);
+    const c = view.counts;
+    const rows = [
+      line(c.bad ? "err" : c.degraded ? "warn" : c.ok ? "ok" : null, t("nf.summary", { bad: c.bad, degraded: c.degraded, ok: c.ok, unmeasured: c.unmeasured })),
+    ];
+    if (view.unprotected) rows.push(line("warn", t("nf.unprotected", { n: view.unprotected })));
+    for (const f of view.flows.filter((x) => x.state === "bad" || x.state === "degraded").slice(0, 5)) {
+      rows.push(line(f.state === "bad" ? "err" : "warn", `${f.to} · ${f.toPort}`, f.path.toUpperCase(), f.message));
+    }
+    for (const h of ptpProblemsFirst(ptp)) {
+      rows.push(line(h.state === "Locked" ? "ok" : h.state === "Disagree" ? "warn" : "err", `PTP ${h.host}`, tLoose(`ptp.state.${h.state}`)));
+    }
+    this.#fill("flows", rows);
   }
 
   // Auch nach verspätetem Selbsttest: Kopf, Speicher und Systemkarte neu.

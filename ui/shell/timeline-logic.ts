@@ -127,6 +127,7 @@ export function describeItem(i: TLItem, r: Resolvers, tr: (key: string) => strin
     case "orchestrator.started":
       return { icon, key: "tl.k.orchestrator.started", params: { version: str(d.version) } };
   }
+  if (i.kind === "net.flow") return { icon: "⇆", key: "tl.k.net.flow", params: { label } };
   const known = ["node.ready", "node.notready", "host.silent", "host.resumed", "host.clock.lost", "host.clock.ok"];
   if (known.includes(i.kind)) return { icon, key: `tl.k.${i.kind}`, params: { label } };
   return { icon, key: "tl.k.other", params: { kind: i.kind } };

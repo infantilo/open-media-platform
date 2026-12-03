@@ -7429,10 +7429,10 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 | 115.7 PTP-Werte im Node | erledigt 03.12.2026 (künstliche Statistik-Strukturen; ohne PTP-Quelle nicht live belegt) |
 | 115.8 Gateways PTP | erledigt 03.12.2026 (Tests; Health-Angaben stehen unter `net.ptp`; nicht live mit PTP) |
 | 115.9 Orchestrator je Host | erledigt 03.12.2026 (Go-Tests; nicht mit laufendem Orchestrator) |
-| 115.10 UI + Doku Stufe 2 | UI erledigt 03.12.2026 (Spalte „Takt“, Block im Panel; nicht im Browser geprüft); Doku mit 115.14 |
+| 115.10 UI + Doku Stufe 2 | UI erledigt 03.12.2026 (Spalte „Takt“, Block im Panel; Spalte im Browser mit Testdaten geprüft, Panel-Block nicht); Doku mit 115.14 |
 | 115.11 Endpunkt Medienflüsse | erledigt 03.12.2026 (`/api/v1/net/flows`, nur Admin; Go-Tests; nicht mit laufendem Orchestrator). MXL-Leserwerte fließen noch nicht ein: reine MXL-Wege ohne BCP-008 stehen auf „keine Messung“ |
-| 115.12 Admin-Reiter | offen |
-| 115.13 Karte Übersicht | offen |
+| 115.12 Admin-Reiter | erledigt 03.12.2026 (im Browser mit eingespielten Testdaten geprüft, nicht gegen den neuen Orchestrator) |
+| 115.13 Karte Übersicht | erledigt 03.12.2026 (ebenso) |
 | 115.14 Doku Stufe 3 | offen |
 
 **Offene Fragen an den Nutzer:** siehe ARCHITECTURE §39.8 (Normtext ST 2022-7/ST 2059-2, Netzkarte je Weg,

@@ -25,6 +25,7 @@ import "./health-view.ts";
 import "./signal-path-view.ts";
 import "./scheduler-view.ts";
 import "./admin-view.ts";
+import "./netflows-view.ts";
 import { apiFetch, type ConnectionChangeDetail, type ConnectionState, connectionMonitor } from "./connection.ts";
 import { whoami } from "./auth.ts";
 import { showToast } from "../kit/omp-toast.ts";
@@ -90,6 +91,8 @@ const BASE_TABS: TabDef[] = [
 // handleWhoami) — für alle anderen Nutzer bleibt die Bar unverändert.
 // Startseite für Administratoren (overview-view.ts), erster Reiter und Einstieg nach der Anmeldung.
 const OVERVIEW_TAB: TabDef = { id: "overview", labelKey: "app.tab.overview", element: "omp-overview-view" };
+
+const NETFLOWS_TAB: TabDef = { id: "netflows", labelKey: "app.tab.netflows", element: "omp-netflows-view" };
 
 const ADMIN_TAB: TabDef = { id: "admin", labelKey: "app.tab.admin", element: "omp-admin-view" };
 
@@ -298,6 +301,10 @@ class AppShell extends HTMLElement {
       const btn = this.#buildTabButton(ADMIN_TAB);
       this.#tabsWrap.appendChild(btn);
       this.#styleTabButton(btn);
+      this.#tabs.push(NETFLOWS_TAB);
+      const flowsBtn = this.#buildTabButton(NETFLOWS_TAB);
+      this.#tabsWrap.appendChild(flowsBtn);
+      this.#styleTabButton(flowsBtn);
     } catch {
       // Kein Administration-Tab ohne bestätigtes isAdmin — sicherer
       // Default, kein Rätselraten bei einem unerreichbaren Orchestrator.

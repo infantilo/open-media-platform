@@ -6555,7 +6555,7 @@ export class FlowCanvas extends HTMLElement {
       row.style.cssText = "display:flex;justify-content:space-between;gap:8px;";
       const name = document.createElement("span");
       name.style.color = "var(--omp-text-dim,#888)";
-      name.textContent = tt(`ptp.field.${f}`);
+      name.textContent = tLoose(`ptp.field.${f}`);
       const value = document.createElement("span");
       value.textContent = String(values[i] ?? "–");
       row.append(name, value);
@@ -6616,7 +6616,7 @@ export class FlowCanvas extends HTMLElement {
         const v = essenceView(r.essence, values, views.get(r.essence), seconds);
         next.set(r.essence, v);
         r.headDot.style.background = colors[v.tone];
-        r.headText.textContent = `${tt(`red.essence.${r.essence}`)}: ${tt(`red.state.${v.state}`)}`;
+        r.headText.textContent = `${tt(`red.essence.${r.essence}`)}: ${tLoose(`red.state.${v.state}`)}`;
         v.legs.forEach((leg, i) => {
           const c = r.legs[i];
           c.dot.style.background = leg.up === null ? colors.idle : leg.up ? colors.ok : colors.bad;
