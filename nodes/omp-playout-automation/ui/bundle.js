@@ -3448,7 +3448,22 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
     }
 
     // ---- Poll ------------------------------------------------------------
-    const poll = async () => {
+    // Nie zwei Abrufrunden zugleich: jede holt rund 40 Parameter. Bei einem hängenden Node stauten sich sonst jede Sekunde
+    // weitere Anfragen, bis der Browser-Tab nicht mehr reagierte (Fund 2026-12-03). Aufrufe währenddessen: eine Runde danach.
+    let polling = null, again = false;
+    const poll = () => {
+      if (polling) { again = true; return polling; }
+      polling = (async () => {
+        try {
+          do { again = false; await pollOnce(); } while (again && this.isConnected);
+        } finally {
+          polling = null;
+        }
+      })();
+      return polling;
+    };
+
+    const pollOnce = async () => {
       clockEl.textContent = new Date().toLocaleTimeString(LOCALE);
       if (dragging) return;
       const names = ["items", "currentItemId", "cuedItemId", "mode", "connected", "playheadPositionMs", "currentDurationMs", "assets", "activeCartId", "activeCartRemaining",
