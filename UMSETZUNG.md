@@ -7323,3 +7323,11 @@ Einzelteile getestet), Hören/Sprechen mit echtem Panel, die Sprechstellen-Auswa
 **Grenzen:** nach Neustart des Orchestrators kann ein während des
 Ausfalls beendetes Event Sprechwege zurücklassen, wenn auch der Abbau beim Zustandswechsel scheiterte.
 **Nachtrag 2026-12-02:** Voreinstellung je 4 Programmeingänge/Mix-Ausgänge; Gruppenruf je Kanal im Panel, im Layout-Editor und auf dem Stream Deck.
+
+## Kapitel 103 (Teil 6): Abschottung je Workflow, weiche Größengrenze (Nutzerauftrag 2026-12-03, **gebaut, Orchestrator-Lauf geprüft; UI nicht angeklickt**)
+
+- `settings.isolated` (Standard aus): eigene abgeschottete Domain `wf-<12 Hex aus der Workflow-ID>`, angelegt beim Start, Flow-Reste beim Stop entfernt, Domain beim Löschen entfernt. Schließt `settings.domain` aus; nur am gestoppten Workflow änderbar. Brücken (selbst als Rolle gesetzt) nennen die eigene Domain `workflow` (reservierter Name).
+- `settings.domainLimitMB`: weiche Grenze, Alarm `mxl-domain-limit` (10-s-Takt, nur Orchestrator-Rechner). Harte Grenze bräuchte tmpfs je Domain (Root).
+- Nebenbefund behoben: Der Rollen-Designer verwarf beim Speichern Einstellungen, Zeitpläne und Beschreibungsfelder. Domain-Löschen ließ das Verzeichnis wegen `.omp-read`/`.omp-time` stehen.
+- Geprüft: Go-Tests; Lauf Quelle→Viewer (beide sehen nur ihre Domain), Alarm im Log, Verzeichnis nach Löschen weg.
+- Offen: Domain-Ansicht des Flow-Editors kennt die eigene Domain nicht; Brücke in abgeschottetem Workflow, entfernte Hosts und Browser-Bedienung nicht live geprüft.

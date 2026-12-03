@@ -1,7 +1,14 @@
 package workflows
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/mxlflows"
 
 	"github.com/infantilo/openmediaplatform/podmanrun"
 )
@@ -24,6 +31,99 @@ type SandboxChecker interface {
 
 // SetDomains verdrahtet die Domain-Verwaltung nachträglich (nil = Domains nicht eingeschaltet).
 func (s *Service) SetDomains(d DomainResolver) { s.domains = d }
+
+// WorkflowDomainRef steht in Role.Domain/TargetDomain für "die eigene Domain dieses Workflows" (eine Brücke braucht das,
+// weil der erzeugte Name vorher nicht bekannt ist). Nur mit Settings.Isolated.
+const WorkflowDomainRef = "workflow"
+
+// OwnDomainName: Name der eigenen Domain eines abgeschotteten Workflows (aus der ID, übersteht Umbenennen).
+func OwnDomainName(workflowID string) string {
+	sum := sha256.Sum256([]byte(workflowID))
+	return "wf-" + hex.EncodeToString(sum[:6])
+}
+
+// domainDef: die Definition mit aufgelöster eigener Domain. Ohne Settings.Isolated unverändert.
+func domainDef(wf Workflow) Definition {
+	def := wf.Definition
+	if !def.Settings.Isolated {
+		return def
+	}
+	own := OwnDomainName(wf.ID)
+	def.Settings.Domain = own
+	def.Roles = append([]Role(nil), def.Roles...)
+	for i := range def.Roles {
+		if def.Roles[i].Domain == WorkflowDomainRef {
+			def.Roles[i].Domain = own
+		}
+		if def.Roles[i].TargetDomain == WorkflowDomainRef {
+			def.Roles[i].TargetDomain = own
+		}
+	}
+	return def
+}
+
+// domainRole: wie domainDef, für eine einzelne Rolle (die auch nicht in der Definition stehen muss, z. B. Reserve).
+func domainRole(wf Workflow, r Role) Role {
+	if wf.Definition.Settings.Isolated {
+		if r.Domain == WorkflowDomainRef {
+			r.Domain = OwnDomainName(wf.ID)
+		}
+		if r.TargetDomain == WorkflowDomainRef {
+			r.TargetDomain = OwnDomainName(wf.ID)
+		}
+	}
+	return r
+}
+
+// DomainProvisioner: optional — legt Domains an und entfernt sie (*mxldomains.Store kann es).
+type DomainProvisioner interface {
+	Ensure(name, description string, isolated bool) error
+	Remove(name string) error
+}
+
+// ensureOwnDomain legt die eigene Domain eines abgeschotteten Workflows an (idempotent).
+func (s *Service) ensureOwnDomain(wf Workflow) error {
+	if !wf.Definition.Settings.Isolated {
+		return nil
+	}
+	p, ok := s.domains.(DomainProvisioner)
+	if !ok {
+		return fmt.Errorf("%w: abgeschotteter Workflow, aber die Domain-Verwaltung ist nicht eingeschaltet", ErrValidation)
+	}
+	return p.Ensure(OwnDomainName(wf.ID), "Workflow "+wf.Name, true)
+}
+
+// cleanupOwnDomain räumt Flow-Reste der eigenen Domain auf diesem Rechner ab (nie Flows mit Schreiber); remove löscht
+// zusätzlich die Domain, wenn nichts mehr darin schreibt (Löschen des Workflows). Best effort.
+func (s *Service) cleanupOwnDomain(wf Workflow, remove bool) {
+	// Ohne Blick auf den Schalter: er kann inzwischen aus sein; den abgeleiteten Namen trägt nur diese Domain.
+	if s.domains == nil {
+		return
+	}
+	name := OwnDomainName(wf.ID)
+	path, err := s.domains.Resolve(name)
+	if err != nil {
+		return
+	}
+	flows, err := mxlflows.Scan(path, mxlflows.Options{})
+	if err != nil {
+		slog.Warn("workflows: scan own mxl domain failed", "workflow", wf.ID, "domain", name, "error", err)
+		return
+	}
+	busy := false
+	for _, f := range flows {
+		if f.Active {
+			busy = true
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(path, f.ID+".mxl-flow"))
+	}
+	if p, ok := s.domains.(DomainProvisioner); ok && remove && !busy {
+		if err := p.Remove(name); err != nil {
+			slog.Warn("workflows: remove own mxl domain failed", "workflow", wf.ID, "domain", name, "error", err)
+		}
+	}
+}
 
 // effectiveDomain: die Domain einer Rolle ("" = Standard).
 func effectiveDomain(def Definition, role Role) string {
@@ -66,6 +166,17 @@ func (s *Service) withRoleDomain(env map[string]string, def Definition, role Rol
 
 // validateDomainNames prüft nur die Schreibweise (beim Speichern); ob die Domain existiert, prüft checkDomains beim Start.
 func validateDomainNames(def Definition) error {
+	if def.Settings.Isolated && def.Settings.Domain != "" && def.Settings.Domain != "default" {
+		return fmt.Errorf("%w: settings.isolated und settings.domain schließen sich aus", ErrValidation)
+	}
+	if def.Settings.DomainLimitMB > 0 && !def.Settings.Isolated {
+		return fmt.Errorf("%w: eine Größengrenze braucht settings.isolated", ErrValidation)
+	}
+	for _, r := range def.Roles {
+		if !def.Settings.Isolated && (r.Domain == WorkflowDomainRef || r.TargetDomain == WorkflowDomainRef) {
+			return fmt.Errorf("%w: role %s: Domain %q gibt es nur in abgeschotteten Workflows", ErrValidation, r.Name, WorkflowDomainRef)
+		}
+	}
 	check := func(where, d string) error {
 		if d == "" || d == "default" || podmanrun.ValidDomainName(d) {
 			return nil

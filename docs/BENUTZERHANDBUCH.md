@@ -1409,6 +1409,19 @@ untereinander):
 
   ![Workflow-Formular mit „MXL-Domain“-Auswahl](screenshots/workflow-domain.png)
 
+  **Workflow abschotten (ohne Domains von Hand):** Der Haken **„abgeschottet“** im Workflow-Formular
+  (standardmäßig aus) gibt dem Workflow eine eigene, abgeschottete Domain. Sie wird beim Start angelegt,
+  beim Stoppen werden ihre Flow-Reste entfernt, beim Löschen des Workflows verschwindet sie.
+  Einstellungen und Verbindungen bleiben beim Stoppen erhalten. Rollen mit ausdrücklich gesetzter Domain
+  behalten diese. Signale von oder nach außen laufen nur über eine Rolle **Domain-Brücke**: für „herein“
+  Eingang `default`, Ziel `workflow`; für „hinaus“ Eingang leer, Ziel `default`. Der Schalter lässt sich
+  nur am gestoppten Workflow ändern.
+  Optional: **Grenze MB**. Das ist eine weiche Grenze: Wird sie überschritten, kommt ein Alarm; blockiert
+  wird nichts. Gemessen wird nur auf dem Orchestrator-Rechner. Eine harte Grenze bräuchte je Domain einen
+  eigenen tmpfs-Mount mit Root-Rechten. Die Sandbox verbirgt nur die Flows anderer Domains;
+  Benutzerkennung und übriges Dateisystem bleiben gemeinsam. Die Domain-Ansicht des Flow Editors
+  ordnet einen solchen Workflow noch nicht seiner eigenen Zone zu.
+
   **Im Flow Editor:** Sobald es benannte Domains gibt, erscheint neben „Host-Ansicht“
   der Umschalter **„Domain-Ansicht“**: der Editor gruppiert die Kacheln dann in
   Zonen je Domain (Standarddomain zuerst, farbiger Streifen und Name in der Domain-Farbe,

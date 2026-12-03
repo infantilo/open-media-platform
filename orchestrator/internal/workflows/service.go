@@ -578,6 +578,7 @@ func (s *Service) Delete(id string) error {
 	if err := s.store.Delete(id); err != nil {
 		return err
 	}
+	s.cleanupOwnDomain(wf, true)
 	// Nutzerwunsch 2026-07-28: ein endgültig gelöschter Workflow darf
 	// keine verwaisten Rollenbindungen zurücklassen, die auf eine nicht
 	// mehr existierende workflow_id zeigen (sonst zeigt die
@@ -789,6 +790,9 @@ func (s *Service) Update(id, name string, def Definition) (Workflow, error) {
 		return Workflow{}, ErrNotStopped
 	}
 	wasStarted := wf.Status == StatusStarted
+	if wasStarted && wf.Definition.Settings.Isolated != def.Settings.Isolated {
+		return Workflow{}, fmt.Errorf("%w: die MXL-Abschottung lässt sich nur am gestoppten Workflow ändern", ErrValidation)
+	}
 	topologyChanged := roleTopologyChanged(wf.Definition, def)
 	wf.Name = name
 	wf.Definition = def
@@ -886,7 +890,10 @@ func (s *Service) Start(ctx context.Context, id string) error {
 		return err
 	}
 	// Kap. 103: genutzte MXL-Domains müssen angelegt sein (Abbruch vor dem ersten Node).
-	if err := s.checkDomains(wf.Definition); err != nil {
+	if err := s.ensureOwnDomain(wf); err != nil {
+		return err
+	}
+	if err := s.checkDomains(domainDef(wf)); err != nil {
 		return err
 	}
 	// D13 (ARCHITECTURE.md §6.1 Erweiterung 2026-07-10): I/O-Karten-Port-
@@ -1115,7 +1122,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 		// statt mutierten Map.
 		roleEnv := roleExtraEnv(extraEnv, role)
 		roleEnv = s.withRoleHooks(roleEnv, wf.Definition, role)
-		roleEnv = s.withRoleDomain(roleEnv, wf.Definition, role)
+		roleEnv = s.withRoleDomain(roleEnv, domainDef(wf), domainRole(wf, role))
 		roleEnv = withRoleSeed(roleEnv, wf.ID, role.Name)
 		// D13-Fix (2026-08-20, s. ioPortExtraEnv-Doku): der geclaimte
 		// physische Port muss an die Instanz weitergereicht werden, sonst
@@ -1716,7 +1723,7 @@ func (s *Service) runRestartRole(runCtx context.Context, wf Workflow, roleName s
 	// role.MixerLevels (Nutzerwunsch 2026-08-14) additiv gemergt.
 	roleEnv := roleExtraEnv(extraEnv, role)
 	roleEnv = s.withRoleHooks(roleEnv, wf.Definition, role)
-	roleEnv = s.withRoleDomain(roleEnv, wf.Definition, role)
+	roleEnv = s.withRoleDomain(roleEnv, domainDef(wf), domainRole(wf, role))
 	roleEnv = withRoleSeed(roleEnv, wf.ID, role.Name)
 
 	resolvedHostID := role.HostID
@@ -2398,6 +2405,8 @@ func (s *Service) runStop(wf Workflow, targetStatus string) {
 		}
 		s.publish(wf)
 	}
+
+	s.cleanupOwnDomain(wf, false)
 
 	if len(errs) > 0 {
 		wf.Status = StatusFailed

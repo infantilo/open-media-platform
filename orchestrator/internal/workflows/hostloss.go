@@ -378,7 +378,7 @@ func (s *Service) roleBaseEnv(wf Workflow, roleDef Role) map[string]string {
 	for k, v := range formatExtraEnv(roleDef.Format) {
 		env[k] = v
 	}
-	out := s.withRoleDomain(s.withRoleHooks(env, wf.Definition, roleDef), wf.Definition, roleDef)
+	out := s.withRoleDomain(s.withRoleHooks(env, wf.Definition, roleDef), domainDef(wf), domainRole(wf, roleDef))
 	if out == nil {
 		out = map[string]string{}
 	}

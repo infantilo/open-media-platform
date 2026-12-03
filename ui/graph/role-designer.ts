@@ -180,6 +180,7 @@ interface WorkflowDto {
   definition: {
     roles: DraftRole[];
     connections: DraftConnection[];
+    settings?: { isolated?: boolean };
   };
 }
 
@@ -216,6 +217,11 @@ export class RoleDesigner extends HTMLElement {
   #hosts: HostEntry[] = [];
   // Kap. 103: Namen der angelegten MXL-Domains (ohne Standard) für die Domain-Auswahl je Rolle.
   #domainNames: string[] = [];
+  // Abgeschotteter Workflow: die Auswahl bietet zusätzlich „workflow“ (die eigene Domain, für Brücken) an.
+  #isolated = false;
+  // Die geladene Definition: beim Speichern bleiben Felder erhalten, die der Designer nicht bearbeitet
+  // (Einstellungen, Zeitpläne, Beschreibung) — sonst gingen sie verloren.
+  #loadedDefinition: WorkflowDto["definition"] | null = null;
   #drag: DesignerDragState | null = null;
   #saving = false;
   // Nutzerwunsch 2026-07-30 ("sprechender Name" je Service/Stream, s.
@@ -345,6 +351,8 @@ export class RoleDesigner extends HTMLElement {
   // bereits gestoppten/pausierten Definition.
   async open(workflowId: string | null) {
     this.#workflowId = workflowId;
+    this.#loadedDefinition = null;
+    this.#isolated = false;
     if (workflowId) {
       try {
         const res = await apiFetch(`/api/v1/workflows/${workflowId}`);
@@ -352,6 +360,8 @@ export class RoleDesigner extends HTMLElement {
           const wf = (await res.json()) as WorkflowDto;
           this.#name = wf.name;
           this.#roles = wf.definition.roles.map((r) => ({ ...r }));
+          this.#isolated = wf.definition.settings?.isolated === true;
+          this.#loadedDefinition = wf.definition;
           this.#connections = wf.definition.connections.map((c) => ({ ...c }));
         }
       } catch {
@@ -549,7 +559,7 @@ export class RoleDesigner extends HTMLElement {
     }
     const body = {
       name: this.#name,
-      definition: { roles, connections: this.#connections },
+      definition: { ...this.#loadedDefinition, roles, connections: this.#connections },
     };
     this.#saving = true;
     this.#renderToolbar();
@@ -1042,7 +1052,7 @@ export class RoleDesigner extends HTMLElement {
     });
     // Kap. 103: Domain-Auswahl neben dem Host (gleiche Zeile, damit die Kachelhöhe unverändert bleibt) — nur, wenn es
     // angelegte Domains gibt oder die Rolle schon eine trägt.
-    if (this.#domainNames.length > 0 || role.domain || role.nodeType === "omp-mxl-bridge") {
+    if (this.#isolated || this.#domainNames.length > 0 || role.domain || role.nodeType === "omp-mxl-bridge") {
       const row = document.createElement("div");
       row.style.cssText = "display:flex;gap:4px;width:100%;";
       hostSelect.style.width = "58%";
@@ -1054,7 +1064,8 @@ export class RoleDesigner extends HTMLElement {
       wfDefault.value = "";
       wfDefault.textContent = t("rd.domain.inherit");
       domainSelect.appendChild(wfDefault);
-      const names = [...new Set(["default", ...this.#domainNames, ...(role.domain ? [role.domain] : [])])];
+      const own = this.#isolated ? ["workflow"] : [];
+      const names = [...new Set(["default", ...own, ...this.#domainNames, ...(role.domain ? [role.domain] : [])])];
       for (const n of names) {
         const opt = document.createElement("option");
         opt.value = n;
@@ -1079,7 +1090,7 @@ export class RoleDesigner extends HTMLElement {
         none.value = "";
         none.textContent = t("rd.domain.targetPick");
         targetSelect.appendChild(none);
-        for (const n of [...new Set(["default", ...this.#domainNames, ...(role.targetDomain ? [role.targetDomain] : [])])]) {
+        for (const n of [...new Set(["default", ...own, ...this.#domainNames, ...(role.targetDomain ? [role.targetDomain] : [])])]) {
           const opt = document.createElement("option");
           opt.value = n;
           opt.textContent = `→ ${n}`;

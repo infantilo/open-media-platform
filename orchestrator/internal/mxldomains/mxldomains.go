@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -36,6 +37,9 @@ var (
 // ValidateName prüft den Namen: Kleinbuchstaben, Ziffern, Bindestrich; beginnt mit Buchstabe, endet nicht mit
 // Bindestrich; höchstens 32 Zeichen; "default" ist reserviert.
 func ValidateName(name string) error {
+	if name == "workflow" {
+		return fmt.Errorf("%w: %q ist reserviert", ErrValidation, name)
+	}
 	if name == DefaultName {
 		return fmt.Errorf("%w: %q ist die Standarddomain", ErrValidation, name)
 	}
@@ -173,6 +177,26 @@ func (s *Store) Create(name, description, by string, isolated bool) (Domain, err
 	return Domain{Name: name, ID: podmanrun.DomainID(name), Path: path, Description: description, Isolated: isolated, CreatedBy: by, CreatedAt: time.Now()}, nil
 }
 
+// Ensure legt eine Domain an, falls es sie noch nicht gibt (abgeschottete Workflows), und stellt das Verzeichnis sicher.
+func (s *Store) Ensure(name, description string, isolated bool) error {
+	if len(description) > 200 {
+		description = strings.ToValidUTF8(description[:200], "")
+	}
+	_, err := s.Create(name, description, "system", isolated)
+	if errors.Is(err, ErrExists) {
+		return os.MkdirAll(s.PathFor(name), 0o755)
+	}
+	return err
+}
+
+// Remove ist Delete ohne Fehler, wenn es die Domain nicht mehr gibt.
+func (s *Store) Remove(name string) error {
+	if err := s.Delete(name); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
 // Delete entfernt den Eintrag. Das Verzeichnis wird nur entfernt, wenn es leer ist (os.Remove, kein RemoveAll): was
 // noch Flows enthält, prüft und räumt der Aufrufer vorher ab. Die Standarddomain lässt sich nicht löschen.
 func (s *Store) Delete(name string) error {
@@ -185,6 +209,10 @@ func (s *Store) Delete(name string) error {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("%w: %q", ErrNotFound, name)
+	}
+	// Hilfsordner der Plattform (Zeitherkunft, Leser-Reserve) mit entfernen, sonst bliebe das Verzeichnis stehen.
+	for _, sub := range []string{".omp-read", ".omp-time"} {
+		_ = os.RemoveAll(filepath.Join(s.PathFor(name), sub))
 	}
 	_ = os.Remove(s.PathFor(name))
 	return nil

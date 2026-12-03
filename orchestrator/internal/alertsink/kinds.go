@@ -112,6 +112,7 @@ func init() {
 		{Kind: "host-online", Severity: SevInfo, Group: "hosts", Label: "Host wieder online"},
 		{Kind: "load-high", Severity: SevWarning, Group: "hosts", Label: "Last zu hoch"},
 		{Kind: "load-recovered", Severity: SevInfo, Group: "hosts", Label: "Last wieder normal"},
+		{Kind: "mxl-domain-limit", Severity: SevWarning, Group: "hosts", Label: "MXL-Domain eines Workflows über der Größengrenze", LabelEN: "Workflow MXL domain above its size limit"},
 		{Kind: "process-failed", Severity: SevCritical, Group: "process", Label: "Prozess fehlgeschlagen"},
 		{Kind: "qc-failed", Severity: SevWarning, Group: "review", Label: "Datei hat die QC nicht bestanden"},
 		{Kind: "qc-error", Severity: SevWarning, Group: "review", Label: "QC konnte nicht ausgeführt werden"},

@@ -1159,6 +1159,7 @@ func main() {
 		slog.Info("externes Alarming aktiv", "webhook", sink.URL != "", "email_env", sink.Mail != nil)
 		go sink.Run(ctx)
 		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) { alertsink.NodeAlerts(ctx, hub, sink) })
+		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) { watchDomainLimits(ctx, workflowSvc, sink) })
 		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) { (&alertsink.HealthWatch{Sink: sink}).Run(ctx, hub) })
 		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
 			alertsink.WatchLoad(ctx, 5*time.Second, time.Duration(getEnvIntMain("OMP_ALERT_LOAD_SECONDS", 120))*time.Second, float64(getEnvIntMain("OMP_ALERT_CPU_PERCENT", 95)), float64(getEnvIntMain("OMP_ALERT_MEM_PERCENT", 95)), float64(getEnvIntMain("OMP_ALERT_TEMP_C", 85)), func() map[string]alertsink.Load {

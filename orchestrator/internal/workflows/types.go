@@ -292,6 +292,11 @@ type Settings struct {
 	ProgramFormat string `json:"programFormat,omitempty"`
 	// Domain: getrennte MXL-Domain für alle Rollen des Workflows (Kap. 103, s. domain.go); leer = Standarddomain.
 	Domain string `json:"domain,omitempty"`
+	// Isolated (Kap. 103 Teil 6): eigene, abgeschottete MXL-Domain nur für diesen Workflow; der Orchestrator legt sie beim
+	// Start an (Name aus der Workflow-ID). Rollen mit eigener Domain behalten diese. Schließt Domain aus.
+	Isolated bool `json:"isolated,omitempty"`
+	// DomainLimitMB: weiche Größengrenze der eigenen Domain (nur mit Isolated); Überschreitung gibt einen Alarm, 0 = keine.
+	DomainLimitMB uint32 `json:"domainLimitMB,omitempty"`
 	// ConfirmStop (D7 Teil 2, ARCHITECTURE.md §6.2 Punkt 2): wenn gesetzt,
 	// verlangt Stop() ein explizites confirm=true (zweistufig — ein Stop
 	// ohne Bestätigung wird mit ErrConfirmationRequired abgelehnt, die UI

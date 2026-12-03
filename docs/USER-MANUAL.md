@@ -1393,6 +1393,16 @@ one below the other):
   the directory itself. The start is rejected if a domain is not created
   or a connection of the workflow runs across a domain boundary.
 
+  **Isolating a workflow (no manual domains):** the **"isolated"** checkbox in the workflow form (off by
+  default) gives the workflow its own sealed-off domain. It is created at start, leftover flows are removed
+  at stop, and the domain disappears when the workflow is deleted. Settings and connections survive a stop.
+  Roles with an explicitly set domain keep it. Signals from or to the outside only pass through a **domain
+  bridge** role: inbound = input `default`, target `workflow`; outbound = input empty, target `default`.
+  The switch can only be changed on a stopped workflow. Optional **Limit MB**: a soft limit that raises an
+  alarm and blocks nothing, measured on the orchestrator host only (a hard limit would need a separate tmpfs
+  mount per domain, i.e. root). The sandbox only hides other domains' flows; user ID and the rest of the file
+  system stay shared. The Flow Editor's domain view does not yet place such a workflow in its own zone.
+
   ![Workflow form with "MXL domain" selection](screenshots/workflow-domain.png)
 
   **In the Flow Editor:** as soon as named domains exist, the switch **"Domain view"** appears next to "Host view":

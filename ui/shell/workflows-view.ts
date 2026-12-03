@@ -95,6 +95,9 @@ interface Settings {
   programFormat?: string;
   // domain (Kap. 103): getrennte MXL-Domain für alle Rollen; leer = Standarddomain.
   domain?: string;
+  // isolated (Kap. 103 Teil 6): eigene abgeschottete Domain; domainLimitMB: weiche Größengrenze (Alarm).
+  isolated?: boolean;
+  domainLimitMB?: number;
   confirmStop?: boolean;
   // targetLatencyFrames (D8 Teil 2, ARCHITECTURE.md §15.1 Punkt 2):
   // Latenzbudget in Video-Frames — 0/undefined = nicht gesetzt (kein
@@ -337,6 +340,8 @@ class WorkflowsView extends HTMLElement {
   #formProgramFormat = "";
   // Kap. 103: MXL-Domain des Workflows (leer = Standard) und die angelegten Domainnamen für die Auswahl.
   #formDomain = "";
+  #formIsolated = false;
+  #formDomainLimit = "";
   #domainNames: string[] = [];
   // D7 Teil 2 (ARCHITECTURE.md §6.2 Punkt 1/2).
   #formSchedules: Schedule[] = [];
@@ -597,7 +602,13 @@ class WorkflowsView extends HTMLElement {
     }
     const settings: Settings = {};
     if (this.#formProgramFormat) settings.programFormat = this.#formProgramFormat;
-    if (this.#formDomain) settings.domain = this.#formDomain;
+    if (this.#formIsolated) {
+      settings.isolated = true;
+      const limit = parseInt(this.#formDomainLimit, 10);
+      if (Number.isFinite(limit) && limit > 0) settings.domainLimitMB = limit;
+    } else if (this.#formDomain) {
+      settings.domain = this.#formDomain;
+    }
     if (this.#formConfirmStop) settings.confirmStop = true;
     const targetLatencyFrames = parseInt(this.#formTargetLatencyFrames, 10);
     if (Number.isFinite(targetLatencyFrames) && targetLatencyFrames > 0) {
@@ -670,6 +681,8 @@ class WorkflowsView extends HTMLElement {
     this.#formConnections = [];
     this.#formProgramFormat = "";
     this.#formDomain = "";
+    this.#formIsolated = false;
+    this.#formDomainLimit = "";
     this.#formSchedules = [];
     this.#formConfirmStop = false;
     this.#formTargetLatencyFrames = "";
@@ -689,6 +702,8 @@ class WorkflowsView extends HTMLElement {
     this.#formConnections = wf.definition.connections.map((c) => ({ ...c }));
     this.#formProgramFormat = wf.definition.settings?.programFormat ?? "";
     this.#formDomain = wf.definition.settings?.domain ?? "";
+    this.#formIsolated = wf.definition.settings?.isolated ?? false;
+    this.#formDomainLimit = wf.definition.settings?.domainLimitMB ? String(wf.definition.settings.domainLimitMB) : "";
     this.#formConfirmStop = wf.definition.settings?.confirmStop ?? false;
     this.#formTargetLatencyFrames = wf.definition.settings?.targetLatencyFrames
       ? String(wf.definition.settings.targetLatencyFrames)
@@ -1367,6 +1382,7 @@ class WorkflowsView extends HTMLElement {
     if (wf.definition.category) addChip(CATEGORY_LABELS[wf.definition.category] ?? wf.definition.category);
     if (settings?.programFormat) addChip(settings.programFormat);
     if (settings?.domain) addChip(`⬡ ${settings.domain}`);
+    if (settings?.isolated) addChip(`🔒 ${tt("wf.iso.chip")}${settings.domainLimitMB ? ` ≤ ${settings.domainLimitMB} MB` : ""}`);
     if (settings?.confirmStop) addChip(tt("wf.91d470"));
     if (settings?.targetLatencyFrames) addChip(tt("wf.7b3fe9", { p0: settings.targetLatencyFrames }));
     const scheduleCount = wf.definition.schedules?.length ?? 0;
@@ -1662,7 +1678,7 @@ class WorkflowsView extends HTMLElement {
     });
     settingsRow.appendChild(formatSelect);
     // Kap. 103: MXL-Domain des Workflows — nur anbieten, wenn Domains angelegt sind oder der Workflow schon eine trägt.
-    if (this.#domainNames.length > 0 || this.#formDomain) {
+    if (!this.#formIsolated && (this.#domainNames.length > 0 || this.#formDomain)) {
       const domainSelect = document.createElement("select");
       domainSelect.title = tt("wf.domain.hint");
       domainSelect.style.cssText = "width:100%;";
@@ -1737,6 +1753,33 @@ class WorkflowsView extends HTMLElement {
     confirmStopLabel.textContent = tt("wf.b7d530");
     confirmStopRow.append(confirmStopCheckbox, confirmStopLabel);
     form.appendChild(confirmStopRow);
+
+    // Kap. 103 Teil 6: eigene abgeschottete MXL-Domain, optional mit weicher Größengrenze.
+    const isoRow = document.createElement("label");
+    isoRow.style.cssText = "display:flex;align-items:center;gap:4px;margin-bottom:8px;cursor:pointer;";
+    isoRow.title = tt("wf.iso.hint");
+    const isoCheckbox = document.createElement("input");
+    isoCheckbox.type = "checkbox";
+    isoCheckbox.checked = this.#formIsolated;
+    const isoLabel = document.createElement("span");
+    isoLabel.textContent = tt("wf.iso.label");
+    const limitInput = document.createElement("input");
+    limitInput.type = "number";
+    limitInput.min = "0";
+    limitInput.placeholder = tt("wf.iso.limit");
+    limitInput.title = tt("wf.iso.limitHint");
+    limitInput.value = this.#formDomainLimit;
+    limitInput.style.cssText = "width:30%;margin-left:auto;";
+    limitInput.disabled = !this.#formIsolated; // immer vorhanden: kein Layout-Sprung beim Umschalten
+    limitInput.addEventListener("input", () => {
+      this.#formDomainLimit = limitInput.value;
+    });
+    isoCheckbox.addEventListener("change", () => {
+      this.#formIsolated = isoCheckbox.checked;
+      this.#render();
+    });
+    isoRow.append(isoCheckbox, isoLabel, limitInput);
+    form.appendChild(isoRow);
 
     const createBtn = document.createElement("button");
     createBtn.className = "omp-btn-primary";
