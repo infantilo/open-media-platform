@@ -47,6 +47,8 @@ func TestDistributorReportsPerHost(t *testing.T) {
 	var mu sync.Mutex
 	var subjects []string
 	var lastPayload map[string]string
+	// release hält die Antworten zurück, bis der zweite Start geprüft ist (sonst kann die Verteilung schon fertig sein).
+	release := make(chan struct{})
 	d := &Distributor{
 		Downloads: NewDownloads(),
 		Hosts: func() ([]HostRef, error) {
@@ -54,6 +56,7 @@ func TestDistributorReportsPerHost(t *testing.T) {
 		},
 		Online: func(id string) bool { return id != "h3" },
 		Request: func(subject string, data []byte, _ time.Duration) ([]byte, error) {
+			<-release
 			mu.Lock()
 			defer mu.Unlock()
 			subjects = append(subjects, subject)
@@ -74,6 +77,7 @@ func TestDistributorReportsPerHost(t *testing.T) {
 	if _, err := d.Start(e); !errors.Is(err, ErrBusy) {
 		t.Errorf("second Start while running: err = %v, want ErrBusy", err)
 	}
+	close(release)
 	res := waitDone(t, d)
 
 	byLabel := map[string]HostResult{}
