@@ -428,4 +428,62 @@ mod tests {
         let lost = lost_with_delayed_b(52670, 100);
         assert!(lost <= 25, "trotz zweitem Weg verloren: {lost}");
     }
+
+    /// Handversuch mit Video (640×360, 50 Bilder/s, rund 17 000 Pakete/s): `cargo test -p omp-mediaio --lib
+    /// video_two_legs -- --ignored --nocapture`. Nicht im normalen Lauf: braucht Last und einen großen
+    /// UDP-Empfangspuffer; ohne ihn verliert schon ein einzelner Weg Pakete im Kernel.
+    #[test]
+    #[ignore]
+    fn video_two_legs() {
+        gst::init().unwrap();
+        let caps = gst::Caps::builder("application/x-rtp")
+            .field("media", "video")
+            .field("clock-rate", 90000)
+            .field("encoding-name", "RAW")
+            .field("sampling", "YCbCr-4:2:2")
+            .field("depth", "8")
+            .field("width", "640")
+            .field("height", "360")
+            .field("payload", 96)
+            .build();
+        // (zweiter Weg, Verlust auf A, Verzug B in ms)
+        for (i, (two, loss, delay)) in [(false, false, 0u64), (false, true, 0), (true, false, 20), (true, true, 0), (true, true, 20), (true, true, 100)].into_iter().enumerate() {
+            let base = 52700 + 10 * i as u16;
+            let rx = gst::Pipeline::new();
+            let src = crate::kbypass::make_src("rx_a", base, &caps, None).unwrap().0;
+            let jb = gst::ElementFactory::make("rtpjitterbuffer").property("latency", 200u32).build().unwrap();
+            let sink = gst::ElementFactory::make("fakesink").property("sync", false).build().unwrap();
+            rx.add_many([&src, &jb, &sink]).unwrap();
+            gst::Element::link_many([&src, &jb, &sink]).unwrap();
+            if two {
+                add_rx_leg(&rx, &jb, "rx_b", base + 1, &caps, None, false).unwrap();
+            }
+            for e in rx.iterate_elements().into_iter().flatten().filter(|e| e.factory().is_some_and(|f| f.name() == "udpsrc")) {
+                e.set_property("buffer-size", 33_554_432i32);
+            }
+            rx.set_state(gst::State::Playing).unwrap();
+            let _ = rx.state(gst::ClockTime::from_mseconds(500));
+            let b = if two {
+                format!("t. ! queue min-threshold-time={} max-size-buffers=0 max-size-bytes=0 max-size-time=0 ! udpsink host=127.0.0.1 port={} sync=false async=false", delay * 1_000_000, base + 1)
+            } else {
+                String::new()
+            };
+            let tx = gst::parse::launch(&format!(
+                "videotestsrc is-live=true num-buffers=150 pattern=black ! video/x-raw,format=UYVY,width=640,height=360,framerate=50/1 ! rtpvrawpay ! tee name=t ! queue ! udpsink name=a host=127.0.0.1 port={base} sync=false {b}"
+            ))
+            .unwrap()
+            .downcast::<gst::Pipeline>()
+            .unwrap();
+            if loss {
+                disturb(&tx.by_name("a").unwrap(), Arc::new(AtomicU8::new(DROP_TENTH)));
+            }
+            tx.set_state(gst::State::Playing).unwrap();
+            std::thread::sleep(Duration::from_millis(3800));
+            let s: gst::Structure = jb.property("stats");
+            tx.set_state(gst::State::Null).unwrap();
+            rx.set_state(gst::State::Null).unwrap();
+            let get = |k: &str| s.get::<u64>(k).unwrap();
+            println!("zweiWege={two} verlustA={loss} verzugB={delay}ms: raus={} lost={} late={} dup={}", get("num-pushed"), get("num-lost"), get("num-late"), get("num-duplicates"));
+        }
+    }
 }

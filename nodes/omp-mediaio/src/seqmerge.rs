@@ -19,19 +19,19 @@ const MAX_SPAN: u16 = 30_000;
 
 /// Reine Ordnungslogik über 16-Bit-Sequenznummern.
 pub struct Merger<T> {
-    ring: Vec<Option<T>>,
+    /// Je Nummer das wartende Paket und seine Ankunft.
+    ring: Vec<Option<(T, Instant)>>,
     next: Option<u16>,
     held: usize,
     /// Kleinste zurückgehaltene Nummer, solange `next` fehlt.
     first: Option<u16>,
-    gap_since: Option<Instant>,
     last_accept: Option<Instant>,
     pub hold: Duration,
 }
 
 impl<T> Merger<T> {
     pub fn new(hold: Duration) -> Self {
-        Merger { ring: (0..SLOTS).map(|_| None).collect(), next: None, held: 0, first: None, gap_since: None, last_accept: None, hold }
+        Merger { ring: (0..SLOTS).map(|_| None).collect(), next: None, held: 0, first: None, last_accept: None, hold }
     }
 
     /// Ein Paket aufnehmen; weiterzugebende Pakete landen in Reihenfolge in `out`.
@@ -50,7 +50,7 @@ impl<T> Merger<T> {
         if slot.is_some() {
             return;
         }
-        *slot = Some(item);
+        *slot = Some((item, now));
         self.held += 1;
         self.last_accept = Some(now);
         let base = self.next.unwrap_or(seq);
@@ -63,11 +63,10 @@ impl<T> Merger<T> {
     fn release(&mut self, now: Instant, mut force: bool, out: &mut Vec<T>) {
         while self.held > 0 {
             let Some(next) = self.next else { return };
-            if let Some(item) = self.ring[next as usize].take() {
+            if let Some((item, _)) = self.ring[next as usize].take() {
                 out.push(item);
                 self.held -= 1;
                 self.next = Some(next.wrapping_add(1));
-                self.gap_since = None;
                 if self.first == Some(next) {
                     self.first = None;
                 }
@@ -84,8 +83,9 @@ impl<T> Merger<T> {
                     k
                 }
             };
-            let since = *self.gap_since.get_or_insert(now);
-            if !force && now.duration_since(since) < self.hold {
+            // Die Frist zählt ab Ankunft des Pakets hinter der Lücke; so laufen die Fristen mehrerer Lücken gleichzeitig.
+            let waited = self.ring[first as usize].as_ref().map_or(Duration::ZERO, |(_, t)| now.saturating_duration_since(*t));
+            if !force && waited < self.hold {
                 return;
             }
             force = false;
@@ -97,14 +97,13 @@ impl<T> Merger<T> {
     pub fn flush(&mut self, out: &mut Vec<T>) {
         while self.held > 0 {
             let Some(next) = self.next else { break };
-            if let Some(item) = self.ring[next as usize].take() {
+            if let Some((item, _)) = self.ring[next as usize].take() {
                 out.push(item);
                 self.held -= 1;
             }
             self.next = Some(next.wrapping_add(1));
         }
         self.first = None;
-        self.gap_since = None;
     }
 
     pub fn reset(&mut self) {
@@ -271,6 +270,14 @@ mod tests {
         let mut m = Merger::new(Duration::from_millis(100));
         let out = feed(&mut m, Instant::now(), &[(40000, 0), (40001, 1), (30000, 10), (30001, 500), (30002, 501)]);
         assert_eq!(out, [40000, 40001, 30001, 30002]);
+    }
+
+    /// Mehrere Lücken, die kein Weg füllt: die Fristen laufen gleichzeitig, nicht nacheinander.
+    #[test]
+    fn unfilled_gaps_do_not_add_up() {
+        let mut m = Merger::new(Duration::from_millis(100));
+        let out = feed(&mut m, Instant::now(), &[(0, 0), (2, 1), (4, 2), (6, 3), (7, 104)]);
+        assert_eq!(out, [0, 2, 4, 6, 7]);
     }
 
     #[test]

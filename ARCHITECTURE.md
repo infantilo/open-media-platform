@@ -5201,3 +5201,14 @@ schlechter als vorher). Test mit Produktcode: 32 Verluste vorher, jetzt ≤ 10 (
 Paketen nur wenige Verluste, ein einzelner Weg war dort ohne Verlust (damit 115.0 c für L16 beantwortet). Grenzen:
 Weg B mehr als ¾ der Latenz zurück füllt keine Lücken mehr; Paketfolge wird nur beim nächsten ankommenden Paket
 weitergegeben; nicht geprüft mit HD-Video, Netz und anderen GStreamer-Versionen.
+
+**Nachtrag 2026-12-04, Fehler in der ersten Fassung (`1b017d90`):** Die Frist je Lücke begann erst, wenn die vorige
+abgelaufen war. Mehrere Lücken, die kein Weg füllt, addierten ihre Wartezeiten; bei Videorate wuchs der Rückstau auf
+fast 30 000 Pakete und mehr als die Hälfte kam nicht rechtzeitig heraus. Jetzt zählt die Frist ab Ankunft des
+wartenden Pakets (Test `unfilled_gaps_do_not_add_up`). Handversuch `video_two_legs` (640×360p50, rund 17 000
+Pakete/s, localhost, 3 Läufe): ein Weg mit Verlust 5 040–5 878 verloren; zwei Wege 0–294 verloren, `raus`
+50 106–50 400 von 50 400. HD wurde nicht erreicht.
+
+**Offen (neu):** `kbypass::make_src` setzt keine Puffergröße für `udpsrc`. Im Versuch (2 MB Systemgrenze, 1280×720p25
+und 640×360p50) gingen ohne großen Puffer schon auf einem ungestörten Weg 60–76 % im Kernel verloren
+(`RcvbufErrors`). Ob und welche Vorgabe der Empfang setzen soll, ist nicht entschieden.
