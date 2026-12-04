@@ -8,10 +8,12 @@ import {
   clipLen,
   insert,
   overwrite,
+  move,
   remove,
   segmentFor,
   timecode,
   timelineLength,
+  trim,
   type Track,
   TRACKS,
   unlink,
@@ -199,6 +201,8 @@ class NewsCutView extends HTMLElement {
   #jobTimer: ReturnType<typeof setTimeout> | undefined;
   #recorder: MediaRecorder | null = null;
   #previewShown = "";
+  // Laufendes Ziehen in der Zeitleiste: Vorschau der Clips bei eingefrorenem Maßstab.
+  #drag: { scale: number; clips: Clip[] } | null = null;
 
   // Teile des Editors, die einzeln neu gezeichnet werden
   #state = el("span", DIM + "min-width:110px;");
@@ -526,8 +530,9 @@ class NewsCutView extends HTMLElement {
   #renderTimeline() {
     const p = this.#data!.project;
     const total = Math.max(timelineLength(p.doc.clips), this.#cursor, Math.round(p.rate.num / p.rate.den) * 30);
-    const width = Math.max(600, this.#timeline.clientWidth - 110);
-    const scale = width / total;
+    const scale = this.#drag?.scale ?? Math.max(600, this.#timeline.clientWidth - 110) / total;
+    const clips = this.#drag?.clips ?? p.doc.clips;
+    const width = Math.max(600, this.#timeline.clientWidth - 110, Math.max(total, timelineLength(clips)) * scale);
     const rows = TRACKS.map((track) => {
       const row = el("div", "display:flex;align-items:center;gap:4px;margin-bottom:3px;");
       const label = el("span", DIM + "width:100px;flex-shrink:0;", t(track === "v" ? "nc.trackV" : track === "a1" ? "nc.trackA1" : "nc.trackA2"));
@@ -541,23 +546,31 @@ class NewsCutView extends HTMLElement {
         if (this.#preview.src) this.#preview.currentTime = (f + 0.5) * p.rate.den / p.rate.num;
         this.#renderTimeline();
       });
-      for (const c of p.doc.clips.filter((x) => x.track === track)) {
+      for (const c of clips.filter((x) => x.track === track)) {
         const title = this.#sources.get(c.ref)?.title ?? c.ref;
         const box = el(
           "div",
           `position:absolute;top:1px;bottom:1px;left:${c.at * scale}px;width:${Math.max(2, clipLen(c) * scale)}px;overflow:hidden;white-space:nowrap;` +
-            `font-size:var(--omp-font-size-xs);padding:0 3px;box-sizing:border-box;cursor:pointer;border-radius:3px;color:#fff;` +
+            `font-size:var(--omp-font-size-xs);padding:0 8px;box-sizing:border-box;cursor:grab;border-radius:3px;color:#fff;` +
             `background:${track === "v" ? "#3a5a7d" : track === "a1" ? "#4a7d4a" : "#7d5a3a"};border:2px solid ${c.id === this.#selected ? "#fff" : "transparent"};`,
           title,
         );
         box.title = title;
         box.setAttribute("data-role", "nc-clip");
-        box.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.#selected = c.id;
-          this.#renderTimeline();
-          this.#renderInspector();
-        });
+        box.style.touchAction = "none";
+        box.style.userSelect = "none";
+        box.addEventListener("pointerdown", (e) => this.#startDrag(e, c, "move", scale));
+        for (const side of ["in", "out"] as const) {
+          const grip = el("div", `position:absolute;top:0;bottom:0;${side === "in" ? "left" : "right"}:0;width:7px;max-width:40%;cursor:ew-resize;background:rgba(255,255,255,0.35);`);
+          grip.setAttribute("data-role", `nc-trim-${side}`);
+          grip.title = t("nc.dragHint");
+          grip.addEventListener("pointerdown", (e) => {
+            e.stopPropagation();
+            this.#startDrag(e, c, side, scale);
+          });
+          box.append(grip);
+        }
+        box.addEventListener("click", (e) => e.stopPropagation());
         lane.append(box);
       }
       lane.append(el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale}px;width:2px;background:var(--omp-error);pointer-events:none;`));
@@ -565,7 +578,59 @@ class NewsCutView extends HTMLElement {
       return row;
     });
     const info = el("div", DIM, `${t("nc.cursor")} ${timecode(this.#cursor, p.rate.num, p.rate.den)} · Σ ${timecode(timelineLength(p.doc.clips), p.rate.num, p.rate.den)}`);
+    info.append(el("span", "margin-left:12px;", t("nc.dragHint")));
     this.#timeline.replaceChildren(...rows, info);
+  }
+
+  // Kante ziehen = trimmen, Clip ziehen = umsortieren; Shift: ohne Nachrücken bzw. frei platzieren.
+  #startDrag(down: PointerEvent, c: Clip, kind: "move" | "in" | "out", scale: number) {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    const p = this.#data!.project;
+    const original = p.doc.clips;
+    const grab = down.clientX;
+    const grabFrame = c.at + (down.clientX - (down.target as HTMLElement).getBoundingClientRect().left) / scale;
+    // Neue Kennungen während des Ziehens stabil halten.
+    const ids: string[] = [];
+    let moved = false;
+    const onMove = (e: PointerEvent) => {
+      if (!moved && Math.abs(e.clientX - grab) < 4) return;
+      moved = true;
+      const delta = Math.round((e.clientX - grab) / scale);
+      let n = 0;
+      const next = kind === "move"
+        ? move(original, c.id, c.at + delta, grabFrame + delta, e.shiftKey, () => ids[n++] ??= uid())
+        : trim(original, c.id, kind, delta, !e.shiftKey, this.#sources.get(c.ref)?.frames);
+      this.#selected = c.id;
+      if (next) this.#drag = { scale, clips: next };
+      else this.#drag ??= { scale, clips: original };
+      this.#renderTimeline();
+    };
+    const finish = (apply: boolean) => {
+      removeEventListener("pointermove", onMove);
+      removeEventListener("pointerup", onUp);
+      removeEventListener("pointercancel", onCancel);
+      const result = this.#drag?.clips;
+      this.#drag = null;
+      if (this.#data?.project !== p) return;
+      if (!moved) {
+        this.#selected = c.id;
+        this.#renderTimeline();
+        return this.#renderInspector();
+      }
+      if (apply && result && result !== original) {
+        p.doc.clips = result;
+        this.#touch();
+      } else {
+        this.#renderTimeline();
+        this.#renderInspector();
+      }
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    addEventListener("pointermove", onMove);
+    addEventListener("pointerup", onUp);
+    addEventListener("pointercancel", onCancel);
   }
 
   #renderInspector() {

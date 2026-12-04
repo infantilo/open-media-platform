@@ -1113,6 +1113,9 @@ Material des Eingangs und laufender Aufnahmen.
    *Nur Bild darüber* (B-Bilder über laufenden O-Ton) oder *Ton auf A2*.
 5. Clip anklicken: In, Out, Position, Pegel, Blenden; *Bild/Ton lösen* für J-/L-Schnitt; entfernen mit oder ohne
    Aufrücken.
+   **Mit der Maus:** An der linken oder rechten Kante ziehen ändert In bzw. Out, die folgenden Clips rücken mit.
+   Den Clip selbst ziehen sortiert um (eingefügt an der nächsten Schnittkante). Mit Umschalt rückt nichts mit bzw.
+   der Clip wird frei auf eine leere Stelle gelegt. B-Bilder über O-Ton und Spur A2 verschieben nie andere Clips.
 6. **Voice-over:** *aufnehmen* beginnt an der Einfügemarke; eine vorhandene Vorschau läuft stumm mit. Die
    *Mikrofon-Verzögerung* wird am Anfang der Aufnahme abgeschnitten (Wert selbst ermitteln). Das Mikrofon geht nur
    über HTTPS oder auf dem Rechner selbst.

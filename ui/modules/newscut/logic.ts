@@ -124,6 +124,61 @@ export function change(clips: Clip[], clipId: string, patch: ClipPatch): Clip[] 
   return bad || overlaps(next) ? null : next;
 }
 
+// Lücke schließen/öffnen ist nur eindeutig, wenn im Bereich der Gruppe auf Bild und O-Ton nichts anderes liegt
+// (sonst z. B. B-Bilder über O-Ton: Nachrücken würde den Gleichlauf zerstören).
+function standsAlone(clips: Clip[], group: Clip[]): boolean {
+  if (group.some((c) => c.track === "a2")) return false;
+  const ids = new Set(group.map((c) => c.id));
+  const start = Math.min(...group.map((c) => c.at)), end = Math.max(...group.map(clipEnd));
+  return !clips.some((x) => x.track !== "a2" && !ids.has(x.id) && x.at < end && clipEnd(x) > start);
+}
+
+// Kante eines Clips ziehen (`delta` Frames nach rechts positiv), verbundene Clips gehen mit. `ripple` lässt die
+// Nachfolger auf Bild und O-Ton mitrücken. Der Betrag wird auf den größten gültigen Wert begrenzt.
+export function trim(clips: Clip[], clipId: string, side: "in" | "out", delta: number, ripple: boolean, frames?: number): Clip[] {
+  const c = clips.find((x) => x.id === clipId);
+  if (!c) return clips;
+  const ids = partners(clips, c);
+  const group = clips.filter((x) => ids.has(x.id));
+  const end = Math.max(...group.map(clipEnd));
+  const follow = ripple && standsAlone(clips, group);
+  for (let d = Math.round(delta); d !== 0; d -= Math.sign(d)) {
+    const grow = side === "out" ? d : -d;
+    let bad = false;
+    const next = clips.map((x) => {
+      if (!ids.has(x.id)) return follow && x.track !== "a2" && x.at >= end ? { ...x, at: x.at + grow } : x;
+      const y = side === "out" ? { ...x, out: x.out + d } : { ...x, in: x.in + d, at: follow ? x.at : x.at + d };
+      if (y.in < 0 || y.at < 0 || y.out <= y.in || (frames !== undefined && y.out > Math.max(frames, x.out))) bad = true;
+      return fitFades(y);
+    });
+    if (!bad && !overlaps(next)) return next;
+  }
+  return clips;
+}
+
+// Clip an eine andere Stelle ziehen. `pointer` = Zeitleistenposition unter der Maus, `at` = gewünschter neuer Anfang.
+// Umsortieren: Gruppe herausnehmen (Lücke schließen) und an der nächsten Schnittkante beim Zeiger einfügen.
+// `free`, Spur A2 und überdeckte Clips: nur auf `at` legen; null, wenn dort schon etwas liegt.
+export function move(clips: Clip[], clipId: string, at: number, pointer: number, free: boolean, id: NewId): Clip[] | null {
+  const c = clips.find((x) => x.id === clipId);
+  if (!c) return null;
+  const ids = partners(clips, c);
+  const group = clips.filter((x) => ids.has(x.id));
+  if (free || !standsAlone(clips, group)) {
+    return change(clips, clipId, { at: Math.max(0, Math.round(at), c.at - Math.min(...group.map((x) => x.at))) });
+  }
+  const start = Math.min(...group.map((x) => x.at)), len = Math.max(...group.map(clipEnd)) - start;
+  const rest = clips.filter((x) => !ids.has(x.id));
+  const edges = [0, ...rest.filter((x) => x.track !== "a2").flatMap((x) => [x.at, clipEnd(x)])];
+  const edge = edges.reduce((a, b) => Math.abs(b - pointer) < Math.abs(a - pointer) ? b : a);
+  const target = edge >= start + len ? edge - len : edge;
+  if (target === start) return clips;
+  const closed = rest.map((x) => x.track !== "a2" && x.at >= start + len ? { ...x, at: x.at - len } : x);
+  const open = splitAt(closed, target, ["v", "a1"], id).map((x) => x.track !== "a2" && x.at >= target ? { ...x, at: x.at + len } : x);
+  const next = [...open, ...group.map((x) => ({ ...x, at: target + x.at - start }))];
+  return overlaps(next) ? null : next;
+}
+
 // Bild/Ton lösen (für J-/L-Schnitt).
 export function unlink(clips: Clip[], clipId: string): Clip[] {
   const c = clips.find((x) => x.id === clipId);

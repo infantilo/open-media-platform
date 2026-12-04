@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { change, type Clip, insert, overlaps, overwrite, remove, timecode, timelineLength, unlink } from "./logic.ts";
+import { change, type Clip, insert, move, trim, overlaps, overwrite, remove, timecode, timelineLength, unlink } from "./logic.ts";
 
 let n = 0;
 const id = () => `n${n++}`;
@@ -49,4 +49,40 @@ Deno.test("trimmen wirkt auf Bild und Ton, gelöst nur auf eines (J-Schnitt); Ü
 Deno.test("Timecode", () => {
   assertEquals(timecode(90061, 25, 1), "01:00:02:11");
   assertEquals(timecode(61, 30000, 1001), "00:00:02:01");
+});
+
+const two = () => insert(insert([], { ref: "a", in: 10, out: 60 }, ["v", "a1"], 0, id), { ref: "b", in: 0, out: 30 }, ["v", "a1"], 50, id);
+const first = (c: Clip[], ref: string) => c.find((x) => x.ref === ref && x.track === "v")!.id;
+
+Deno.test("Kante ziehen: Nachfolger rücken mit, ohne Nachrücken begrenzt der Nachbar", () => {
+  const c = two();
+  assertEquals(shape(trim(c, first(c, "a"), "out", -10, true)), ["a1:a[10,50)@0", "a1:b[0,30)@40", "v:a[10,50)@0", "v:b[0,30)@40"]);
+  assertEquals(shape(trim(c, first(c, "a"), "in", 5, true)), ["a1:a[15,60)@0", "a1:b[0,30)@45", "v:a[15,60)@0", "v:b[0,30)@45"]);
+  // nach vorn nur bis zum Anfang der Quelle
+  assertEquals(shape(trim(c, first(c, "a"), "in", -99, true))[2], "v:a[0,60)@0");
+  // ohne Nachrücken: Verlängern gegen den Nachbarn ist unmöglich, Kürzen lässt eine Lücke
+  assertEquals(trim(c, first(c, "a"), "out", 10, false), c);
+  assertEquals(shape(trim(c, first(c, "b"), "in", 10, false)), ["a1:a[10,60)@0", "a1:b[10,30)@60", "v:a[10,60)@0", "v:b[10,30)@60"]);
+  // Länge der Quelle begrenzt das Ende
+  assertEquals(shape(trim(c, first(c, "b"), "out", 99, true, 45))[3], "v:b[0,45)@50");
+});
+
+Deno.test("Ziehen sortiert um; Voice-over bleibt liegen", () => {
+  const c = overwrite(two(), { ref: "vo", in: 0, out: 10 }, ["a2"], 5, id);
+  const sorted = ["a1:a[10,60)@30", "a1:b[0,30)@0", "a2:vo[0,10)@5", "v:a[10,60)@30", "v:b[0,30)@0"];
+  assertEquals(shape(move(c, first(c, "b"), 0, 3, false, id)!), sorted);
+  assertEquals(shape(move(c, first(c, "a"), 40, 78, false, id)!), sorted);
+  assertEquals(move(c, first(c, "a"), 2, 4, false, id), c);
+  // frei platzieren: nur auf freie Stellen
+  assertEquals(move(c, first(c, "b"), 20, 20, true, id), null);
+  assertEquals(shape(move(c, first(c, "b"), 70, 70, true, id)!)[1], "a1:b[0,30)@70");
+});
+
+Deno.test("B-Bilder über O-Ton werden frei verschoben, nichts anderes rückt", () => {
+  const base = unlink(insert([], { ref: "a", in: 0, out: 100 }, ["v", "a1"], 0, id), "x");
+  const c = overwrite(base, { ref: "b", in: 0, out: 20 }, ["v"], 30, id);
+  const b = first(c, "b");
+  const ton = (x: Clip[]) => shape(x).filter((s) => s.startsWith("a1"));
+  assertEquals(ton(trim(c, b, "out", -5, true)), ton(c));
+  assertEquals(move(c, b, 60, 70, false, id), null); // dort liegt Bild
 });
