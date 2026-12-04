@@ -154,6 +154,12 @@ design) is automatically flagged in the warning style, because that
 link needs an ST 2110/SRT/Fabrics gateway to actually work across
 hosts, not a same-host zero-copy MXL flow._
 
+![Filter editor: an ffmpeg filter chain drawn as a signal flow, with templates, settings of the selected filter and a before/after preview frame](docs/screenshots/en/filter-editor.png)
+
+_Processes: build an ffmpeg `filter_complex` as a signal flow instead of
+typing it — templates, filters grouped by task, existing filter text read
+back into the graph, and a before/after preview frame from real files._
+
 ![Operator start page: choose one of the assigned workflows](docs/screenshots/en/operator-landing.png)
 
 _An operator starts by choosing one of the workflows assigned to them._

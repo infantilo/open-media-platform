@@ -164,7 +164,7 @@ Deno.test("compileFilterGraph: reports which unconnected input is missing, by po
   };
   const r = compileFilterGraph(graph);
   assertEquals(r.ok, false);
-  if (!r.ok) assertEquals(r.error, 'Eingang 2 von „overlay" ist nicht verbunden.');
+  if (!r.ok) assertEquals(r.error, 'Eingang 2 von „overlay“ ist nicht verbunden.');
 });
 
 Deno.test("compileFilterGraph: rejects an unconnected output", () => {
@@ -174,7 +174,7 @@ Deno.test("compileFilterGraph: rejects an unconnected output", () => {
   };
   const r = compileFilterGraph(graph);
   assertEquals(r.ok, false);
-  if (!r.ok) assertEquals(r.error, 'Ausgang „final" ist nicht verbunden.');
+  if (!r.ok) assertEquals(r.error, 'Ausgang „final“ ist nicht verbunden.');
 });
 
 Deno.test("compileFilterGraph: rejects an input node without a stream label", () => {
@@ -184,7 +184,7 @@ Deno.test("compileFilterGraph: rejects an input node without a stream label", ()
   };
   const r = compileFilterGraph(graph);
   assertEquals(r.ok, false);
-  if (!r.ok) assertEquals(r.error, 'Eingang „in0" hat keine Kennung (z. B. 0:v).');
+  if (!r.ok) assertEquals(r.error, 'Eingang „in0“ hat keine Kennung (z. B. 0:v).');
 });
 
 Deno.test("compileFilterGraph: detects a cycle instead of looping forever", () => {
