@@ -7466,7 +7466,7 @@ Reihenfolge: zuerst die beiden Vorprüfungen, weil sie den Aufbau ändern könne
 
 | Schritt | Stand |
 |---|---|
-| 116.1 | erledigt: MXF und Matroska während des Schreibens, Bild für Bild verglichen (kleine Testbilder, nicht Hausformat 1080i; CPU und Rückstand nicht gemessen) |
+| 116.1 | erledigt: MXF und Matroska während des Schreibens, Bild für Bild verglichen (kleine Testbilder, nicht Hausformat 1080i). Nachtrag: Vorschau-Kodierung von 10 s 1080i25 (MPEG-2 50 Mbit/s) dauert auf dem Entwicklungsrechner (8 Kerne) 3,5 s, rund 0,9 Kerne bei Echtzeit; mit ffmpeg nachgestellt, nicht mit laufendem Recorder |
 | 116.2 | erledigt am Player-Ausgang (ARCHITECTURE §40.6): mit `hold`/`playAt` auf zwei Kanälen bildgenau; Mischerschnitt und 1080i nicht gemessen |
 | 116.3 | erledigt (Go-Tests, API gegen isolierte Datenbank) |
 | 116.4 | erledigt im Modul `newscut`; nicht mit laufendem `omp-recorder` und Aufnahmeauftrag geprüft |
