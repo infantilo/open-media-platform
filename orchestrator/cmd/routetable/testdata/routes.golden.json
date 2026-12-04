@@ -1622,6 +1622,12 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/jobs/filtercheck",
+    "auth": "feature:jobs.run|jobs.configure",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/jobs/frame",
     "auth": "feature:jobs.run|jobs.configure",
     "domain": "core"

@@ -337,3 +337,63 @@ export function replaceFilterInArgs(args: string[], filterComplex: string, outpu
   if (next > 0 || !oldText) out.splice(insertAt, 0, ...maps.slice(next).flatMap((m) => ["-map", m]));
   return out;
 }
+
+// ---- Eingabedateien ------------------------------------------------------------------------------
+
+// Datei-Spur eines Eingang-Bausteins: "<Datei>[:v|a|s|d[:<Spur>]]", Datei ab 0 in der Reihenfolge der `-i`-Argumente.
+export interface InputRef {
+  file: number;
+  type: "" | "v" | "a" | "s" | "d";
+  track: number | null;
+}
+
+export function parseInputRef(label: string): InputRef | null {
+  const m = /^\s*(\d+)(?::([vVasd])(?::(\d+))?)?\s*$/.exec(label);
+  if (!m) return null;
+  return { file: Number(m[1]), type: (m[2]?.toLowerCase() ?? "") as InputRef["type"], track: m[3] === undefined ? null : Number(m[3]) };
+}
+
+export function formatInputRef(r: InputRef): string {
+  return `${r.file}${r.type ? ":" + r.type : ""}${r.type && r.track !== null ? ":" + r.track : ""}`;
+}
+
+export interface InputProblem {
+  code: "badRef" | "noFile" | "emptyFile";
+  label: string;
+  file: number;
+}
+
+// Jede angesprochene Datei muss als Eingabedatei vorhanden und ausgefüllt sein.
+export function inputProblems(graph: FilterGraph, files: string[]): InputProblem[] {
+  const out: InputProblem[] = [];
+  for (const n of graph.nodes) {
+    if (n.kind !== "input") continue;
+    const label = n.label?.trim() ?? "";
+    const ref = parseInputRef(label);
+    if (!ref) out.push({ code: "badRef", label, file: -1 });
+    else if (ref.file >= files.length) out.push({ code: "noFile", label, file: ref.file });
+    else if (!files[ref.file].trim()) out.push({ code: "emptyFile", label, file: ref.file });
+  }
+  return out;
+}
+
+// Setzt die Dateiliste in vorhandene Argumente ein: `-i`-Werte der Reihe nach ersetzen, zusätzliche hinter der letzten
+// Eingabe anfügen, überzählige am Ende entfernen. Optionen vor den einzelnen `-i` bleiben stehen.
+export function replaceInputsInArgs(args: string[], files: string[]): string[] {
+  const out = [...args];
+  let next = 0;
+  let end = 0;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] !== "-i") continue;
+    if (next < files.length) {
+      out[i + 1] = files[next++];
+      end = i + 2;
+      i++;
+    } else {
+      out.splice(i, 2);
+      i--;
+    }
+  }
+  out.splice(end, 0, ...files.slice(next).flatMap((f) => ["-i", f]));
+  return out;
+}

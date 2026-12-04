@@ -28,6 +28,10 @@ import {
   type PadType,
   padType,
   parseFilterComplex,
+  formatInputRef,
+  inputProblems,
+  type InputRef,
+  parseInputRef,
   previewPlan,
   TEMPLATE_IDS,
   templateGraph,
@@ -133,6 +137,23 @@ function optionControl(opt: FFOption, value: string, set: (v: string) => void): 
   return wrap;
 }
 
+// Prüft die Kette mit ffmpeg auf dem Server (Testsignale statt Dateien). "" = in Ordnung. Ohne das Recht dafür oder
+// ohne Antwort blockiert die Prüfung das Übernehmen nicht (`explicit` meldet das dann trotzdem).
+async function checkWithFFmpeg(filterComplex: string, outputs: string[], explicit = false): Promise<string> {
+  try {
+    const r = await apiFetch("/api/v1/jobs/filtercheck", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filterComplex, outputs }),
+    });
+    if (!r.ok) return explicit ? (r.status === 403 ? t("fge.forbidden") : t("fge.in.noCheck")) : "";
+    const data = await r.json() as { ok: boolean; error?: string };
+    return data.ok ? "" : data.error || t("fge.in.noCheck");
+  } catch {
+    return explicit ? t("fge.in.noCheck") : "";
+  }
+}
+
 export function openFilterGraphEditor(
   host: HTMLElement,
   initialGraph: FilterGraph | null,
@@ -142,7 +163,15 @@ export function openFilterGraphEditor(
   files: string[] = [],
   // Vorhandener Filtertext ohne gespeichertes Netz: wird eingelesen, sobald die Filterliste da ist.
   initialText = "",
+  // Eingabedateien bearbeitbar machen: `fileField` baut das Feld (mit Variablen-Knopf), `onFiles` erhält die Liste beim
+  // Übernehmen. Ohne `onFiles` bleibt die Liste Sache des Aufrufers.
+  inputs: {
+    fileField?: (value: string) => { el: HTMLElement; input: HTMLInputElement };
+    onFiles?: (files: string[]) => void;
+  } = {},
 ) {
+  const fileList = files.length > 0 ? [...files] : [""];
+  while (fileList.length > 1 && !fileList[fileList.length - 1].trim()) fileList.pop();
   let nodes: GraphNode[] = initialGraph ? initialGraph.nodes.map((n) => ({ ...n, options: { ...n.options } })) : [];
   let edges: GraphEdge[] = initialGraph ? initialGraph.edges.map((e) => ({ ...e })) : [];
   const positions: Record<string, Point> = initialPositions ? { ...initialPositions } : {};
@@ -165,6 +194,7 @@ export function openFilterGraphEditor(
   const arrangeBtn = button(t("fg.3ce2cc"), "", "filter-graph-arrange");
   const cancelBtn = button(t("fg.4b9727"), "", "filter-graph-cancel");
   const applyBtn = button(t("fg.bf8310"), "", "filter-graph-apply");
+  const checkBtn = button(t("fge.in.check"), "", "filter-graph-check");
   applyBtn.className = "omp-btn-primary";
   const legend = h("span", DIM + "display:flex;gap:10px;margin-right:12px;");
   for (const [type, label] of [["v", t("fge.video")], ["a", t("fge.audio")]] as const) {
@@ -172,7 +202,7 @@ export function openFilterGraphEditor(
     item.append(h("span", `width:10px;height:10px;border-radius:50%;background:${PAD_COLOR[type]};`), h("span", "", label));
     legend.appendChild(item);
   }
-  toolbar.append(h("div", "font-weight:600;flex:1;", t("fg.10c6b6")), legend, previewBtn, arrangeBtn, cancelBtn, applyBtn);
+  toolbar.append(h("div", "font-weight:600;flex:1;", t("fg.10c6b6")), legend, checkBtn, previewBtn, arrangeBtn, cancelBtn, applyBtn);
 
   const body = h("div", "flex:1;display:flex;min-height:0;");
   const palette = h("div", "width:250px;flex-shrink:0;border-right:1px solid var(--omp-border);padding:8px;overflow-y:auto;box-sizing:border-box;");
@@ -212,10 +242,18 @@ export function openFilterGraphEditor(
 
   // ---- Zustand ----------------------------------------------------------
 
+  function inputError(): string {
+    // Ohne `onFiles` kennt der Editor die Dateiliste nur als Vorschlag und prüft nur die Schreibweise.
+    const problems = inputProblems({ nodes, edges }, fileList).filter((p) => inputs.onFiles || p.code === "badRef");
+    const p = problems[0];
+    if (!p) return "";
+    return t(`fge.in.${p.code}` as Parameters<typeof t>[0], { p0: p.label, p1: p.file });
+  }
+
   function syncText() {
     const result = compileFilterGraph({ nodes, edges });
     const dangling = danglingOutput({ nodes, edges });
-    const error = !result.ok ? result.error : dangling ? t("fge.dangling", { p0: dangling.filterName ?? "" }) : "";
+    const error = !result.ok ? result.error : dangling ? t("fge.dangling", { p0: dangling.filterName ?? "" }) : inputError();
     textArea.value = result.ok ? result.result.filterComplex : "";
     importBtn.disabled = true;
     status.textContent = nodes.length === 0 ? t("fge.importHint") : error || t("fge.ok");
@@ -322,6 +360,59 @@ export function openFilterGraphEditor(
     }
   };
   search.addEventListener("input", renderFilterList);
+  const fileRows = h("div", "display:flex;flex-direction:column;gap:3px;");
+  fileRows.setAttribute("data-role", "filter-files");
+  function renderFiles() {
+    fileRows.replaceChildren();
+    fileList.forEach((value, i) => {
+      const row = h("div", "display:flex;gap:4px;align-items:center;");
+      const make = inputs.fileField ?? ((v: string) => {
+        const input = h("input", "width:100%;box-sizing:border-box;");
+        input.value = v;
+        return { el: input, input };
+      });
+      const field = make(value);
+      field.el.style.flex = "1";
+      field.el.style.minWidth = "0";
+      field.input.style.minWidth = "0";
+      field.input.setAttribute("data-role", `filter-file-${i}`);
+      field.input.placeholder = t("fge.in.filePlaceholder");
+      const take = () => {
+        fileList[i] = field.input.value;
+        changed = true;
+        syncText();
+      };
+      field.input.addEventListener("input", take);
+      field.input.addEventListener("change", take);
+      row.append(h("span", DIM + "width:14px;flex-shrink:0;", String(i)), field.el);
+      // Nur die letzte Datei lässt sich entfernen: sonst verschöben sich die Nummern im Netz.
+      if (i > 0 && i === fileList.length - 1) {
+        const rm = button("✕", "flex-shrink:0;", "filter-file-remove");
+        rm.addEventListener("click", () => {
+          fileList.pop();
+          changed = true;
+          renderFiles();
+          renderInspector();
+          syncText();
+        });
+        row.appendChild(rm);
+      }
+      fileRows.appendChild(row);
+    });
+    const add = button(t("psx.addInput"), "", "filter-file-add");
+    add.addEventListener("click", () => {
+      fileList.push("");
+      changed = true;
+      renderFiles();
+      renderInspector();
+      syncText();
+    });
+    fileRows.appendChild(add);
+  }
+  if (inputs.onFiles) {
+    renderFiles();
+    palette.append(heading(t("fge.in.files")), fileRows);
+  }
   palette.append(heading(t("fge.templates")), templates, heading(t("fg.642d30")), ends, heading(t("fge.filters")), search, list);
   renderFilterList();
   void fetchFFmpegList<FFFilterEntry>("filters").then((filters) => {
@@ -395,7 +486,44 @@ export function openFilterGraphEditor(
         node.label = label.value;
         update();
       });
-      inspector.append(label, h("div", DIM + "margin-top:4px;", node.kind === "input" ? t("fge.inputHelp") : t("fge.outputHelp")), remove);
+      const picker = h("div", "display:flex;flex-direction:column;gap:4px;margin-top:8px;");
+      if (node.kind === "input") {
+        const ref: InputRef = parseInputRef(node.label ?? "") ?? { file: 0, type: "v", track: null };
+        const file = h("select", "width:100%;");
+        file.setAttribute("data-role", "filter-input-file");
+        const count = Math.max(fileList.length, ref.file + 1);
+        for (let i = 0; i < count; i++) file.appendChild(new Option(`${i}: ${fileList[i]?.trim() || t("fge.in.unset")}`, String(i)));
+        file.value = String(ref.file);
+        const type = h("select", "width:100%;");
+        type.setAttribute("data-role", "filter-input-type");
+        type.append(new Option(t("fge.video"), "v"), new Option(t("fge.audio"), "a"));
+        type.value = ref.type === "a" ? "a" : "v";
+        const track = h("input", "width:100%;box-sizing:border-box;");
+        track.setAttribute("data-role", "filter-input-track");
+        track.type = "number";
+        track.min = "0";
+        track.max = "31";
+        track.placeholder = t("fge.in.firstTrack");
+        track.value = ref.track === null ? "" : String(ref.track);
+        const apply = () => {
+          const n = track.value === "" ? null : Math.max(0, Math.floor(Number(track.value)));
+          node.label = formatInputRef({ file: Number(file.value), type: type.value as InputRef["type"], track: n });
+          label.value = node.label;
+          // Leitungen, deren Medientyp nicht mehr passt, lösen.
+          edges = edges.filter((e) => {
+            const to = nodes.find((x) => x.id === e.toNode);
+            return e.fromNode !== node.id || !to || compatible(padType(node, "output", 0), padType(to, "input", e.toPort));
+          });
+          update();
+        };
+        for (const [text, control] of [[t("fge.in.file"), file], [t("fge.in.type"), type], [t("fge.in.track"), track]] as const) {
+          control.addEventListener("change", apply);
+          const l = h("label", "display:flex;flex-direction:column;gap:2px;");
+          l.append(h("span", DIM, text), control);
+          picker.appendChild(l);
+        }
+      }
+      inspector.append(picker, label, h("div", DIM + "margin-top:4px;", node.kind === "input" ? t("fge.inputHelp") : t("fge.outputHelp")), remove);
       return;
     }
     const entry = allFilters.find((f) => f.name === node.filterName);
@@ -803,12 +931,38 @@ export function openFilterGraphEditor(
     const graph: FilterGraph = { nodes, edges };
     const result = compileFilterGraph(graph);
     const dangling = danglingOutput(graph);
-    if (!result.ok || dangling) {
-      showToast(!result.ok ? result.error : t("fge.dangling", { p0: dangling!.filterName ?? "" }), { variant: "error" });
+    const bad = inputError();
+    if (!result.ok || dangling || bad) {
+      showToast(!result.ok ? result.error : dangling ? t("fge.dangling", { p0: dangling.filterName ?? "" }) : bad, { variant: "error" });
       return;
     }
-    onApply(graph, positions, result.result.filterComplex, result.result.outputLabels);
-    overlay.remove();
+    const finish = () => {
+      inputs.onFiles?.(fileList.map((f) => f.trim()));
+      onApply(graph, positions, result.result.filterComplex, result.result.outputLabels);
+      overlay.remove();
+    };
+    if (!result.result.filterComplex) return finish();
+    applyBtn.disabled = true;
+    void checkWithFFmpeg(result.result.filterComplex, result.result.outputLabels).then(async (error) => {
+      applyBtn.disabled = false;
+      if (error && !(await confirmDialog(t("fge.in.applyAnyway", { p0: error })))) return;
+      finish();
+    });
+  });
+  checkBtn.addEventListener("click", () => {
+    const result = compileFilterGraph({ nodes, edges });
+    const dangling = danglingOutput({ nodes, edges });
+    const local = !result.ok ? result.error : dangling ? t("fge.dangling", { p0: dangling.filterName ?? "" }) : inputError();
+    if (local || !result.ok) {
+      showToast(local, { variant: "error" });
+      return;
+    }
+    checkBtn.disabled = true;
+    void checkWithFFmpeg(result.result.filterComplex, result.result.outputLabels, true).then((error) => {
+      checkBtn.disabled = false;
+      status.textContent = error || t("fge.in.checked");
+      status.style.color = error ? "var(--omp-error)" : "var(--omp-text-dim)";
+    });
   });
 
   host.appendChild(overlay);

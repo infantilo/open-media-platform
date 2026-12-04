@@ -1025,7 +1025,8 @@ export function buildConvertArgs(input: ConvertInput): string[] {
     // Zuordnung (auch zu Filter-/Matrix-Ausgängen) — das automatische
     // "jeder Filter-Ausgang wird gemappt" gilt nur im einfachen Modus.
     if (!hasOutputTracks) {
-      for (const label of input.filterOutputLabels ?? []) args.push("-map", `[${label}]`);
+      // Eine direkt durchgereichte Datei-Spur ("1:a") wird ohne Klammern zugeordnet.
+      for (const label of input.filterOutputLabels ?? []) args.push("-map", label.includes(":") ? label : `[${label}]`);
     }
   }
   if (hasOutputTracks) {

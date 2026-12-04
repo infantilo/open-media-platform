@@ -22,7 +22,7 @@ import type { DraftDefinition, DraftStep, RetryPolicy } from "./process-editor-l
 import type { Point } from "./geometry.ts";
 import type { FilterGraph } from "./filter-graph-logic.ts";
 import { openFilterGraphEditor } from "./filter-graph.ts";
-import { filterComplexOf, replaceFilterInArgs, savedGraphFor, type SavedFilterGraph } from "./filter-graph-extras-logic.ts";
+import { filterComplexOf, replaceFilterInArgs, replaceInputsInArgs, savedGraphFor, type SavedFilterGraph } from "./filter-graph-extras-logic.ts";
 import { openAudioMatrixEditor } from "./audio-matrix.ts";
 import type { AudioMatrixCell } from "./audio-matrix-logic.ts";
 import {
@@ -1120,7 +1120,15 @@ function buildScriptWizardConvert(vars: VariableOption[]): ScriptWizardForm {
       syncFilterSummary();
       refreshAllQuickLabels();
       el.dispatchEvent(new Event("input", { bubbles: true }));
-    }, [input.input.value.trim(), ...additionalInputs.map((e) => e.input.value.trim())]);
+    }, [input.input.value.trim(), ...additionalInputs.map((e) => e.input.value.trim())], "", {
+      fileField: (value) => templateInput(value, "", vars),
+      onFiles: ([first, ...rest]) => {
+        input.input.value = first;
+        additionalInputs.splice(0, additionalInputs.length);
+        additionalInputsList.replaceChildren();
+        for (const path of rest) addAdditionalInput(path);
+      },
+    });
   });
   filterClearBtn.addEventListener("click", () => {
     filterGraph = null;
@@ -1965,11 +1973,20 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
     const text = filterComplexOf(args);
     const net = savedGraphFor(savedFilter, text);
     const files = args.flatMap((a, i) => (a === "-i" ? [args[i + 1] ?? ""] : []));
+    let chosen = files;
     openFilterGraphEditor(document.body, net?.graph ?? null, net?.positions ?? null, (graph, positions, expr, labels) => {
       savedFilter = { graph, positions: { ...positions } };
-      if (expr !== text) setArgs(replaceFilterInArgs(args, expr, labels));
+      const filesChanged = chosen.join("\n") !== files.join("\n");
+      if (expr !== text || filesChanged) {
+        const withFiles = filesChanged ? replaceInputsInArgs(args, chosen) : args;
+        setArgs(expr !== text ? replaceFilterInArgs(withFiles, expr, labels) : withFiles);
+      }
       argsList.dispatchEvent(new Event("input", { bubbles: true }));
-    }, files, net ? "" : text);
+    }, files, net ? "" : text, {
+      fileField: (value) => templateInput(value, "", vars),
+      // Eine leere Liste ohne bisherige Eingaben erzeugt kein `-i ""`.
+      onFiles: (list) => (chosen = list.filter((f, i) => f !== "" || i < files.length)),
+    });
   });
 
   // ---- Parameter-Explorer: nach Encoder-/Decoder-/Muxer-/Demuxer-/

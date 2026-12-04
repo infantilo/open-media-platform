@@ -35,6 +35,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("GET /api/v1/jobs/{id}", module.Feature("jobs.view", "jobs.run", "jobs.configure"), m.get)
 	r.Handle("POST /api/v1/jobs", module.Feature("jobs.run", "jobs.configure"), m.submit)
 	r.Handle("POST /api/v1/jobs/frame", module.Feature("jobs.run", "jobs.configure"), m.frame)
+	r.Handle("POST /api/v1/jobs/filtercheck", module.Feature("jobs.run", "jobs.configure"), m.filterCheck)
 	r.Handle("DELETE /api/v1/jobs/{id}", module.Feature("jobs.run", "jobs.configure"), m.cancel)
 	return nil
 }

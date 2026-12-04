@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { compileFilterGraph, type GraphNode } from "./filter-graph-logic.ts";
-import { compatible, connect, danglingOutput, filterGroup, padType, filterComplexOf, parseFilterComplex, replaceFilterInArgs, savedGraphFor, parseOptionSpec, previewPlan, TEMPLATE_IDS, templateGraph } from "./filter-graph-extras-logic.ts";
+import { compatible, connect, danglingOutput, filterGroup, padType, filterComplexOf, parseFilterComplex, replaceFilterInArgs, savedGraphFor, parseOptionSpec, previewPlan, TEMPLATE_IDS, templateGraph, formatInputRef, inputProblems, parseInputRef, replaceInputsInArgs } from "./filter-graph-extras-logic.ts";
 
 const FILTERS = [
   { name: "scale", io: "V->V" }, { name: "pad", io: "V->V" }, { name: "overlay", io: "VV->V" }, { name: "split", io: "V->N" },
@@ -95,4 +95,17 @@ Deno.test("replaceFilterInArgs: Zuordnungen folgen den neuen Ausgängen", () => 
   assertEquals(replaceFilterInArgs(["-i", "a", "o"], "F", ["s0"]), ["-i", "a", "-filter_complex", "F", "-map", "[s0]", "o"]);
   // ohne -map (ffmpeg wählt selbst) bleibt es dabei
   assertEquals(replaceFilterInArgs(["-i", "a", "-filter_complex", "hflip", "o"], "F", ["s0"]), ["-i", "a", "-filter_complex", "F", "o"]);
+});
+
+Deno.test("Datei-Spuren: lesen, schreiben und fehlende Dateien melden", () => {
+  assertEquals(formatInputRef(parseInputRef("1:a:2")!), "1:a:2");
+  assertEquals(formatInputRef(parseInputRef("2")!), "2");
+  assertEquals(parseInputRef("datei"), null);
+  const graph = { nodes: ["0:v", "1:v", "2:a", "x"].map((label, i) => ({ id: String(i), kind: "input" as const, label })), edges: [] };
+  assertEquals(inputProblems(graph, ["a.mxf", ""]).map((p) => p.code), ["emptyFile", "noFile", "badRef"]);
+});
+
+Deno.test("Eingaben in Argumente einsetzen: ersetzen, anfügen, entfernen", () => {
+  assertEquals(replaceInputsInArgs(["-y", "-ss", "1", "-i", "a", "-c", "copy", "o"], ["x", "${input.logo}"]), ["-y", "-ss", "1", "-i", "x", "-i", "${input.logo}", "-c", "copy", "o"]);
+  assertEquals(replaceInputsInArgs(["-i", "a", "-i", "b", "o"], ["a"]), ["-i", "a", "o"]);
 });
