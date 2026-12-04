@@ -1096,7 +1096,8 @@ never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake
 4. Click the timeline to set the insert point, then *Insert* (everything after moves), *Overwrite*, *Picture only on
    top* (B-roll over running sound) or *Sound to A2*.
 5. Click a clip: in, out, position, level, fades; *Unlink* for J/L cuts; remove with or without closing the gap.
-   **With the mouse:** drag the left or right edge to change in or out; the following clips move along. Drag the clip
+   **With the mouse:** drag the left or right edge to change in or out; the following clips move along. While dragging, a small window shows the picture at that edge (for out: the
+   last frame of the clip). Drag the clip
    itself to reorder (inserted at the nearest cut). With Shift nothing else moves and the clip is placed freely on an
    empty spot. B-roll over running sound and track A2 never move other clips.
 6. **Voice-over** records from the insert point while an existing preview plays muted. The *microphone delay* is cut

@@ -1114,6 +1114,7 @@ Material des Eingangs und laufender Aufnahmen.
 5. Clip anklicken: In, Out, Position, Pegel, Blenden; *Bild/Ton lösen* für J-/L-Schnitt; entfernen mit oder ohne
    Aufrücken.
    **Mit der Maus:** An der linken oder rechten Kante ziehen ändert In bzw. Out, die folgenden Clips rücken mit.
+   Während des Ziehens zeigt ein kleines Fenster das Bild an der Kante (bei Out das letzte Bild des Clips).
    Den Clip selbst ziehen sortiert um (eingefügt an der nächsten Schnittkante). Mit Umschalt rückt nichts mit bzw.
    der Clip wird frei auf eine leere Stelle gelegt. B-Bilder über O-Ton und Spur A2 verschieben nie andere Clips.
 6. **Voice-over:** *aufnehmen* beginnt an der Einfügemarke; eine vorhandene Vorschau läuft stumm mit. Die

@@ -127,6 +127,7 @@ class SegmentPlayer {
   video = el("video", "width:100%;aspect-ratio:16/9;background:#000;display:block;");
   frame = 0;
   #index = -1;
+  #time = 0;
   #proxy: Proxy | null = null;
   #rate: Rate = { num: 25, den: 1 };
   onFrame: () => void = () => {};
@@ -171,13 +172,13 @@ class SegmentPlayer {
     if (!p || p.frames === 0) return;
     this.frame = Math.max(0, Math.min(p.frames - 1, Math.round(frame)));
     const { index, local } = segmentFor(this.frame, p.segFrames);
-    const time = (local + 0.5) / this.#fps(); // Bildmitte
+    this.#time = (local + 0.5) / this.#fps(); // Bildmitte
     if (index !== this.#index) {
       this.#index = index;
       this.video.src = mediaUrl(`${p.key}/${index}.mp4`);
-      this.video.addEventListener("loadedmetadata", () => (this.video.currentTime = time), { once: true });
+      this.video.addEventListener("loadedmetadata", () => (this.video.currentTime = this.#time), { once: true });
     } else {
-      this.video.currentTime = time;
+      this.video.currentTime = this.#time;
     }
     this.onFrame();
   }
@@ -203,6 +204,11 @@ class NewsCutView extends HTMLElement {
   #previewShown = "";
   // Laufendes Ziehen in der Zeitleiste: Vorschau der Clips bei eingefrorenem Maßstab.
   #drag: { scale: number; clips: Clip[] } | null = null;
+  // Bild an der gezogenen Kante: schwebt über der Oberfläche (verschiebt nichts), eigener Player.
+  #trimPlayer = new SegmentPlayer();
+  #trimBox: HTMLElement | null = null;
+  #trimProxies = new Map<string, Proxy>();
+  #trimWanted: { ref: string; frame: number; rate: Rate } | null = null;
 
   // Teile des Editors, die einzeln neu gezeichnet werden
   #state = el("span", DIM + "min-width:110px;");
@@ -228,6 +234,46 @@ class NewsCutView extends HTMLElement {
     this.#player.video.pause();
     this.#preview.pause();
     this.#recorder?.stop();
+    this.#hideTrimFrame();
+  }
+
+  #showTrimFrame(ref: string, frame: number, label: string, x: number, y: number) {
+    const rate = this.#sources.get(ref)?.rate ?? this.#data!.project.rate;
+    if (!this.#trimBox) {
+      const box = el("div", "position:fixed;z-index:50;width:320px;pointer-events:none;background:#000;border:1px solid var(--omp-border);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.6);");
+      box.setAttribute("data-role", "nc-trim-frame");
+      this.#trimPlayer.video.setAttribute("data-role", "nc-trim-video");
+      this.#trimPlayer.video.muted = true;
+      box.append(this.#trimPlayer.video, el("div", "color:#fff;font-family:ui-monospace,monospace;font-size:var(--omp-font-size-xs);padding:2px 6px;"));
+      document.body.append(box);
+      this.#trimBox = box;
+    }
+    this.#trimBox.lastElementChild!.textContent = `${label} ${timecode(frame, rate.num, rate.den)}`;
+    this.#trimBox.style.left = `${Math.max(4, Math.min(innerWidth - 330, x - 160))}px`;
+    this.#trimBox.style.top = `${Math.max(4, y - 220)}px`; // über der Maus, die Zeitleiste bleibt sichtbar
+    const asked = this.#trimWanted?.ref === ref;
+    this.#trimWanted = { ref, frame, rate };
+    const known = this.#trimProxies.get(ref);
+    if (known) {
+      this.#trimPlayer.load(known, rate);
+      this.#trimPlayer.seek(frame);
+    } else if (!asked) {
+      this.#trimPlayer.clear();
+      void call<{ proxy: Proxy }>("POST", "/proxy", { ref }).then((r) => {
+        const wanted = this.#trimWanted;
+        if (!r.ok || !wanted || wanted.ref !== ref) return;
+        // Nur fertige Vorschauen merken; unfertige werden beim nächsten Ziehen neu gefragt.
+        if (r.data.proxy.state === "done") this.#trimProxies.set(ref, r.data.proxy);
+        this.#trimPlayer.load(r.data.proxy, wanted.rate);
+        this.#trimPlayer.seek(wanted.frame);
+      });
+    }
+  }
+  #hideTrimFrame() {
+    this.#trimBox?.remove();
+    this.#trimBox = null;
+    this.#trimWanted = null;
+    this.#trimPlayer.clear();
   }
 
   // ---- Projektliste --------------------------------------------------------
@@ -606,11 +652,15 @@ class NewsCutView extends HTMLElement {
       if (next) this.#drag = { scale, clips: next };
       else this.#drag ??= { scale, clips: original };
       this.#renderTimeline();
+      const now = kind === "move" ? undefined : this.#drag!.clips.find((x) => x.id === c.id);
+      // Beim Out das letzte Bild, das noch dazugehört.
+      if (now) this.#showTrimFrame(now.ref, kind === "in" ? now.in : now.out - 1, t(kind === "in" ? "nc.in" : "nc.out"), e.clientX, e.clientY);
     };
     const finish = (apply: boolean) => {
       removeEventListener("pointermove", onMove);
       removeEventListener("pointerup", onUp);
       removeEventListener("pointercancel", onCancel);
+      this.#hideTrimFrame();
       const result = this.#drag?.clips;
       this.#drag = null;
       if (this.#data?.project !== p) return;
