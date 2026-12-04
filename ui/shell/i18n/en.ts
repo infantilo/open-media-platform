@@ -3284,6 +3284,7 @@ export const en: Record<keyof typeof de, string> = {
   "nf.to": "To",
   "nf.hosts": "Hosts",
   "nf.since": "Since",
+  "nf.reader": "MXL reader: reserve {ms} ms, since the last reading {late} late, {dropped} lost",
   "nf.network": "Network, 2 legs: {state}",
   "nf.history": "Changes in the last 24 hours",
   "nf.noHistory": "None recorded.",

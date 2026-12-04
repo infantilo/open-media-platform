@@ -51,3 +51,53 @@ func TestBuildAndChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestReaders(t *testing.T) {
+	g := graph.Graph{
+		Nodes: []graph.Node{
+			{ID: "src", Outputs: []graph.Port{{ID: "s1", Transport: "urn:x-nmos:transport:mxl"}}},
+			{ID: "a", Inputs: []graph.Port{{ID: "r1"}}},
+		},
+		Edges: []graph.Edge{{FromSender: "s1", ToReceiver: "r1"}},
+	}
+	sample := ReaderSample{ReserveMs: 20, Late: 5, Dropped: 2}
+	monitor := ""
+	c := &Collector{
+		Graph:      func(context.Context) graph.Graph { return g },
+		Monitors:   func(context.Context, []string) map[string]Monitor { return map[string]Monitor{"a": {Status: monitor}} },
+		Redundancy: func() []netstat.Essence { return nil },
+		Hosts:      func([]string) map[string]string { return nil },
+		Readers: func(_ context.Context, refs []ReaderRef) map[string]ReaderSample {
+			if len(refs) != 1 || refs[0] != (ReaderRef{"r1", "src", "s1", "a"}) {
+				t.Fatalf("refs %+v", refs)
+			}
+			return map[string]ReaderSample{"r1": sample}
+		},
+	}
+	state := func() string {
+		c.Refresh(context.Background(), time.Unix(1, 0))
+		return c.Snapshot().Flows[0].State
+	}
+	if s := state(); s != OK { // erste Erhebung: alte Zählerstände zählen nicht
+		t.Fatal("erste:", s)
+	}
+	sample.Late = 6
+	if s := state(); s != Degraded {
+		t.Fatal("spät:", s)
+	}
+	sample.Dropped = 3
+	if s := state(); s != Bad {
+		t.Fatal("verloren:", s)
+	}
+	if s := state(); s != OK {
+		t.Fatal("erholt:", s)
+	}
+	sample.ReserveMs = -1
+	if s := state(); s != Degraded {
+		t.Fatal("Reserve:", s)
+	}
+	sample.ReserveMs, monitor = 5, "Unhealthy"
+	if s := state(); s != Bad {
+		t.Fatal("Monitor gilt weiter:", s)
+	}
+}

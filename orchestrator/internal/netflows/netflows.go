@@ -42,8 +42,70 @@ type Flow struct {
 	Message  string `json:"message"`
 	// Redundancy: Zustand nach ST 2022-7 (nur Netzeingänge), sonst leer.
 	Redundancy string `json:"redundancy,omitempty"`
+	// Reader: Meldung des MXL-Lesers (nur Weg mxl, nur wenn er meldet).
+	Reader *ReaderInfo `json:"reader,omitempty"`
 	// Since: seit wann der Zustand gilt (Beobachtung des Orchestrators).
 	Since time.Time `json:"since"`
+}
+
+// ReaderRef benennt eine MXL-Verbindung, deren Lesermeldung gesucht wird.
+type ReaderRef struct{ ReceiverID, SenderNode, SenderID, ReceiverNode string }
+
+// ReaderSample ist die Meldung des lesenden Prozesses: kleinste Reserve im letzten Zeitraum, Zähler seit Prozessbeginn.
+type ReaderSample struct {
+	ReserveMs     int64
+	Late, Dropped uint64
+}
+
+// ReaderInfo: Reserve und Zuwachs der Zähler seit der vorigen Erhebung.
+type ReaderInfo struct {
+	ReserveMs int64  `json:"reserveMs"`
+	Late      uint64 `json:"late"`
+	Dropped   uint64 `json:"dropped"`
+}
+
+// applyReaders verrechnet die Lesermeldungen: verlorene Grains = gestört, zu spät = eingeschränkt. Die Zähler wirken
+// nur durch ihren Zuwachs (alte Aussetzer bleiben nicht hängen). Es gilt der schlechtere Zustand von Monitor und Leser.
+func applyReaders(flows []Flow, now, before map[string]ReaderSample) {
+	for i := range flows {
+		f := &flows[i]
+		cur, ok := now[f.ID]
+		if !ok || f.Path != "mxl" || f.Redundancy != "" {
+			continue
+		}
+		info := ReaderInfo{ReserveMs: cur.ReserveMs}
+		if prev, known := before[f.ID]; known {
+			if cur.Late > prev.Late {
+				info.Late = cur.Late - prev.Late
+			}
+			if cur.Dropped > prev.Dropped {
+				info.Dropped = cur.Dropped - prev.Dropped
+			}
+		}
+		state := OK
+		if info.ReserveMs < 0 || info.Late > 0 {
+			state = Degraded
+		}
+		if info.Dropped > 0 {
+			state = Bad
+		}
+		if rank[state] > rank[f.State] {
+			f.State = state
+		}
+		f.Reader = &info
+	}
+}
+
+func sortFlows(out []Flow) {
+	sort.SliceStable(out, func(i, j int) bool {
+		if rank[out[i].State] != rank[out[j].State] {
+			return rank[out[i].State] > rank[out[j].State]
+		}
+		if out[i].To != out[j].To {
+			return out[i].To < out[j].To
+		}
+		return out[i].ID < out[j].ID
+	})
 }
 
 // View ist die Antwort von GET /api/v1/net/flows.
@@ -127,15 +189,7 @@ func Build(g graph.Graph, monitors map[string]Monitor, redundancy []netstat.Esse
 		out = append(out, Flow{ID: r.NodeID + "/" + r.Essence, FromPort: r.Essence, To: labels[r.NodeID], ToPort: r.Essence, ToNode: r.NodeID,
 			ToHost: hosts[r.NodeID], Path: "rtp", State: stateOfRedundancy(r.State), Redundancy: r.State})
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if rank[out[i].State] != rank[out[j].State] {
-			return rank[out[i].State] > rank[out[j].State]
-		}
-		if out[i].To != out[j].To {
-			return out[i].To < out[j].To
-		}
-		return out[i].ID < out[j].ID
-	})
+	sortFlows(out)
 	return out
 }
 
@@ -157,6 +211,10 @@ type Collector struct {
 	Redundancy func() []netstat.Essence
 	Hosts      func([]string) map[string]string
 	OnChange   func(Change)
+	// Readers: Lesermeldungen je Empfänger-Port (nil = keine Quelle).
+	Readers func(context.Context, []ReaderRef) map[string]ReaderSample
+
+	lastReaders map[string]ReaderSample // nur von Refresh benutzt
 
 	mu    sync.Mutex
 	view  View
@@ -186,6 +244,28 @@ func (c *Collector) Refresh(ctx context.Context, now time.Time) {
 		all = append(all, n.ID)
 	}
 	flows := Build(g, c.Monitors(ctx, ids), c.Redundancy(), c.Hosts(all))
+	if c.Readers != nil {
+		senderNode := map[string]string{}
+		for _, n := range g.Nodes {
+			for _, p := range n.Outputs {
+				senderNode[p.ID] = n.ID
+			}
+		}
+		paths := map[string]string{}
+		for _, f := range flows {
+			paths[f.ID] = f.Path
+		}
+		var refs []ReaderRef
+		for _, e := range g.Edges {
+			if paths[e.ToReceiver] == "mxl" {
+				refs = append(refs, ReaderRef{ReceiverID: e.ToReceiver, SenderNode: senderNode[e.FromSender], SenderID: e.FromSender, ReceiverNode: receivers[e.ToReceiver]})
+			}
+		}
+		samples := c.Readers(ctx, refs)
+		applyReaders(flows, samples, c.lastReaders)
+		c.lastReaders = samples
+		sortFlows(flows)
+	}
 	c.apply(flows, now)
 }
 

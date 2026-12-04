@@ -3283,6 +3283,7 @@ export const de = {
   "nf.to": "Nach",
   "nf.hosts": "Hosts",
   "nf.since": "Seit",
+  "nf.reader": "MXL-Leser: Reserve {ms} ms, seit der letzten Erhebung {late} zu spät, {dropped} verloren",
   "nf.network": "Netz, 2 Wege: {state}",
   "nf.history": "Wechsel der letzten 24 Stunden",
   "nf.noHistory": "Keine aufgezeichnet.",

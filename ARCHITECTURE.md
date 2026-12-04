@@ -5156,8 +5156,8 @@ nach Weg/Zustand, Klick öffnet den vorhandenen Signalweg). Karte „Medienflüs
 
 Stufen 1–3 sind gebaut (Status in `UMSETZUNG.md` Kap. 115). Abweichungen vom Entwurf: Die Liste der Medienflüsse
 erhebt der Orchestrator alle 10 s (`internal/netflows`); als Zustand einer Verbindung gilt `monitor.overallStatus` des
-empfangenden Nodes — liest ein Node mehrere Eingänge, tragen alle denselben Status. MXL-Leserwerte fließen noch nicht
-ein. `GET /api/v1/net/flows` ist Administratoren vorbehalten (nicht nach Zugriffsregeln gefiltert). Nicht belegt: PTP mit
+empfangenden Nodes — liest ein Node mehrere Eingänge, tragen alle denselben Status. Seit 2026-12-04 fließen die MXL-Leserwerte ein (Zuordnung über Flow-ID = IS-04 `flow_id` und PID der
+Empfänger-Instanz; schlechterer Zustand von Monitor und Leser; Zähler wirken nur durch ihren Zuwachs). `GET /api/v1/net/flows` ist Administratoren vorbehalten (nicht nach Zugriffsregeln gefiltert). Nicht belegt: PTP mit
 echter Quelle, zweite Netzkarte, Lauf mit neu gestartetem Orchestrator, Störtests für den zweiten AES67-/ANC-Weg.
 
 **Nachtrag 2026-12-04 (39.8 Punkt 5 gebaut):** Der Host-Agent ruft `pmc` (linuxptp) auf, statt PTP-Verwaltungs-

@@ -17,6 +17,8 @@ export interface MediaFlow {
   state: FlowState;
   message: string;
   redundancy?: string;
+  /** Meldung des MXL-Lesers: Reserve, Zuwachs seit der vorigen Erhebung. */
+  reader?: { reserveMs: number; late: number; dropped: number };
   since: string;
 }
 export interface FlowView {

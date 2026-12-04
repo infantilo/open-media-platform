@@ -5,12 +5,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/hosts"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/mxldomains"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/mxlflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
 )
@@ -38,6 +41,102 @@ func nodeHostNames(nodes *registry.Store, instances *launcher.Launcher, hostStor
 		}
 		return out
 	}
+}
+
+// mxlReaders sucht je MXL-Verbindung die Meldung des lesenden Prozesses: Flow-ID = IS-04 flow_id des Senders, Leser =
+// PID der Instanz des Empfängers auf demselben Host. Ohne Zuordnung (Container mit eigener PID-Zählung, fremder Node,
+// Leser meldet nicht) bleibt die Verbindung ohne Messung.
+func mxlReaders(nodes *registry.Store, instances *launcher.Launcher, domains *mxldomains.Store) func(context.Context, []netflows.ReaderRef) map[string]netflows.ReaderSample {
+	return func(_ context.Context, refs []netflows.ReaderRef) map[string]netflows.ReaderSample {
+		byInstance := map[string]launcher.Instance{}
+		for _, in := range instances.List() {
+			byInstance[in.ID] = in
+		}
+		type want struct {
+			receiver, flow string
+			pid            int
+		}
+		wanted := map[string][]want{} // je Host
+		for _, r := range refs {
+			from, ok1 := nodes.Get(r.SenderNode)
+			to, ok2 := nodes.Get(r.ReceiverNode)
+			if !ok1 || !ok2 {
+				continue
+			}
+			in, ok := byInstance[to.InstanceID]
+			if !ok || in.PID <= 0 {
+				continue
+			}
+			for _, s := range from.Senders {
+				if s.ID == r.SenderID && s.FlowID != "" {
+					wanted[in.HostID] = append(wanted[in.HostID], want{r.ReceiverID, s.FlowID, in.PID})
+				}
+			}
+		}
+		out := map[string]netflows.ReaderSample{}
+		if len(wanted) == 0 {
+			return out
+		}
+		list, err := domains.List()
+		if err != nil {
+			slog.Warn("net flows: list mxl domains failed", "error", err)
+			return out
+		}
+		for host, w := range wanted {
+			found := map[string][]mxlflows.Reader{} // je Flow
+			for _, d := range list {
+				var flows []mxlflows.Flow
+				if host == "" {
+					flows, err = mxlflows.Scan(d.Path, mxlflows.Options{})
+				} else {
+					flows, err = remoteMXLFlows(instances, host, d)
+				}
+				if err != nil {
+					slog.Debug("net flows: mxl scan failed", "host", host, "domain", d.Name, "error", err)
+					continue
+				}
+				for _, f := range flows {
+					found[f.ID] = append(found[f.ID], f.Readers...)
+				}
+			}
+			for _, x := range w {
+				if s, ok := readerSample(found[x.flow], x.pid); ok {
+					out[x.receiver] = s
+				}
+			}
+		}
+		return out
+	}
+}
+
+func remoteMXLFlows(instances *launcher.Launcher, host string, d mxldomains.Domain) ([]mxlflows.Flow, error) {
+	name := d.Name
+	if d.Default {
+		name = ""
+	}
+	raw, err := instances.MXLFlowsOnHost(host, name)
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Flows []mxlflows.Flow `json:"flows"`
+	}
+	err = json.Unmarshal(raw, &resp)
+	return resp.Flows, err
+}
+
+// readerSample fasst die Leser eines Prozesses zusammen: kleinste Reserve, Summe der Zähler.
+func readerSample(readers []mxlflows.Reader, pid int) (s netflows.ReaderSample, ok bool) {
+	for _, r := range readers {
+		if r.PID != pid {
+			continue
+		}
+		if !ok || r.ReserveMs < s.ReserveMs {
+			s.ReserveMs = r.ReserveMs
+		}
+		s.Late, s.Dropped, ok = s.Late+r.Late, s.Dropped+r.Dropped, true
+	}
+	return s, ok
 }
 
 // monitorReader liest `monitor.overallStatus` je Node (höchstens 8 Abfragen zugleich, 2 s je Abfrage).

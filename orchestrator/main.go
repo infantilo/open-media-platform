@@ -1850,7 +1850,7 @@ func main() {
 	// Kapitel 115.11: Medienflüsse alle 10 s; Zustandswechsel in die Zeitleiste.
 	flows := &netflows.Collector{
 		Graph: graphSvc.Graph, Monitors: monitorReader(store, nodeHTTPClient), Redundancy: netStats.Snapshot,
-		Hosts: nodeHostNames(store, launcherSvc, hostStore),
+		Hosts: nodeHostNames(store, launcherSvc, hostStore), Readers: mxlReaders(store, launcherSvc, mxlDomainStore),
 		OnChange: func(c netflows.Change) {
 			sev := timeline.SevInfo
 			if c.Flow.State == netflows.Degraded || c.Flow.State == netflows.Bad {

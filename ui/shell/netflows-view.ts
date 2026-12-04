@@ -110,7 +110,8 @@ class NetFlowsView extends HTMLElement {
       const row = el("tr", "border-top:1px solid var(--omp-border);cursor:pointer;");
       row.setAttribute("data-flow", f.id);
       const level = flowLevel(f.state);
-      const state = cell(tLoose(`nf.s.${f.state}`), f.message);
+      const reader = f.reader ? t("nf.reader", { ms: f.reader.reserveMs, late: f.reader.late, dropped: f.reader.dropped }) : "";
+      const state = cell(tLoose(`nf.s.${f.state}`), [f.message, reader].filter(Boolean).join("\n"));
       state.prepend(el("span", `display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:${level ? levelColor(level) : "#6e7681"};`));
       const from = f.redundancy ? t("nf.network", { state: tLoose(`red.state.${f.redundancy}`) }) : `${f.from} · ${f.fromPort}`;
       row.append(state, cell(from), cell(`${f.to} · ${f.toPort}`), cell(f.path.toUpperCase()), cell(f.redundancy ? f.toHost || "–" : `${f.fromHost || "–"} → ${f.toHost || "–"}`), cell(new Date(f.since).toLocaleString(dateLocale())));
@@ -121,6 +122,7 @@ class NetFlowsView extends HTMLElement {
         const td = el("td", "padding:4px 8px 10px 24px;background:var(--omp-surface);") as HTMLTableCellElement;
         td.colSpan = 6;
         if (f.message) td.append(el("div", "", f.message));
+        if (reader) td.append(el("div", "", reader));
         td.append(el("div", DIM, t("nf.history")));
         if (!this.#history.length) td.append(el("div", DIM, t("nf.noHistory")));
         for (const h of this.#history) {

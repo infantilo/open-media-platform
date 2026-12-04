@@ -7435,6 +7435,7 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 | 115.13 Karte Übersicht | erledigt 03.12.2026 (ebenso) |
 | 115.14 Doku Stufe 3 | erledigt 03.12.2026 (zusammen mit 115.6) |
 | 115.15 PTP-Dienst im Host-Agent (§39.8 Punkt 5) | erledigt 04.12.2026: `pmc`-Abfrage, Standard aus; Verdichtung je Host, Metrik, Tooltip. **Verifiziert:** Go-Tests (Ausgabeaufbau nach `pmc.c` linuxptp 3.1.1, erfundene Werte; Verdichtung), 938+ UI-Tests; Nachtrag: Alarm `ptp-service-unlocked` (Haltezeit 5 s, Go-Test mit künstlicher Zeit), Rechte-Hinweis im MANUAL/HANDBUCH; echter `pmc` ohne Dienst → „keine Antwort“. Nicht belegt: laufender `ptp4l`, Socket-Rechte, laufender Orchestrator, Tooltip im Browser |
+| 115.16 MXL-Leserwerte in den Medienflüssen | erledigt 04.12.2026 (Go-Test der Zustandsregeln, UI-Tests). Host-Agent liefert die Lesermeldungen mit. Nicht belegt: laufender Stack, entfernter Host, Container-Nodes (bleiben „keine Messung“) |
 
 **Offene Fragen an den Nutzer:** siehe ARCHITECTURE §39.8 (Normtext ST 2022-7/ST 2059-2, Netzkarte je Weg,
 getrennter Monitor je Essenz, Redundanz für ANC und AES67, PTP-Abfrage im Host-Agent, Jitterbuffer-Fenster bei
