@@ -1462,6 +1462,7 @@ mod tests {
         assert!(got.load(Ordering::Relaxed), "kein L16-Ton angekommen");
     }
 
+    #[cfg(feature = "mxl")] // der Halbbild-Empfang gehört zum Feature `mxl`
     /// Halbbild über die echte Strecke: SDP trägt `interlace`, die Bilder kommen als verschränkte Vollbilder an.
     #[test]
     fn interlaced_roundtrip_keeps_interleaved_caps() {
