@@ -70,6 +70,15 @@ func (*Module) Features() []module.FeatureDef {
 	}
 }
 
+// Tiles: Kachel auf der Arbeitsplatz-Startseite (Kapitel 44) für Personen mit einem News-Cut-Recht.
+func (*Module) Tiles() []module.UITile {
+	return []module.UITile{{
+		ID: "cut", Label: map[string]string{"de": "News Cut", "en": "News Cut"},
+		Needs:   []string{"newscut.*"},
+		Element: "omp-newscut-view", Bundle: "/dist/modules/newscut.js",
+	}}
+}
+
 // UI: Tab „News Cut“ nach dem Eingang.
 func (*Module) UI() []module.UITab {
 	return []module.UITab{{

@@ -14,6 +14,8 @@ type RenderProfile struct {
 	// Width/Height 0 = Projektgröße.
 	Width, Height int
 	Codec         []string
+	// MonoTracks: Ton als zwei Mono-Spuren statt einer Stereospur (MXF im Sendebetrieb; omp-channel-player erwartet Mono-Spuren).
+	MonoTracks bool
 }
 
 var renderProfiles = map[string]RenderProfile{
@@ -21,7 +23,7 @@ var renderProfiles = map[string]RenderProfile{
 		Codec: []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", "mp4"}},
 	"mp4": {ID: "mp4", Ext: "mp4", PixFmt: "yuv420p",
 		Codec: []string{"-c:v", "libx264", "-preset", "medium", "-crf", "18", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-f", "mp4"}},
-	"mxf": {ID: "mxf", Ext: "mxf", PixFmt: "yuv422p",
+	"mxf": {ID: "mxf", Ext: "mxf", PixFmt: "yuv422p", MonoTracks: true,
 		Codec: []string{"-c:v", "mpeg2video", "-b:v", "50M", "-minrate", "50M", "-maxrate", "50M", "-bufsize", "17825792", "-g", "12", "-bf", "2",
 			"-c:a", "pcm_s24le", "-ar", "48000", "-f", "mxf"}},
 }
@@ -119,7 +121,12 @@ func buildRender(d Doc, rate review.Rate, width, height int, prof RenderProfile,
 	}
 	graph = append(graph, fmt.Sprintf("%samix=inputs=%d:duration=first:normalize=0[aout]", strings.Join(mix, ""), len(mix)))
 
-	args = append(args, "-filter_complex", strings.Join(graph, ";"), "-map", "[vout]", "-map", "[aout]")
+	maps := []string{"-map", "[vout]", "-map", "[aout]"}
+	if prof.MonoTracks {
+		graph = append(graph, "[aout]channelsplit=channel_layout=stereo[al][ar]")
+		maps = []string{"-map", "[vout]", "-map", "[al]", "-map", "[ar]"}
+	}
+	args = append(append(args, "-filter_complex", strings.Join(graph, ";")), maps...)
 	args = append(args, prof.Codec...)
 	return append(args, out), nil
 }

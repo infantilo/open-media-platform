@@ -55,7 +55,7 @@ export function tileForTask(tiles: WorkTile[], task: Task): WorkTile | undefined
 }
 
 /** Symbol je Modul (Kachel); unbekannte Module bekommen einen neutralen Rhombus. */
-const MODULE_ICON: Record<string, string> = { qc: "✔", ingest: "⤓", recording: "⏺", record: "⏺", review: "▶", playout: "▤", radio: "♫", files: "🗂", graphics: "✦" };
+const MODULE_ICON: Record<string, string> = { newscut: "✂", qc: "✔", ingest: "⤓", recording: "⏺", record: "⏺", review: "▶", playout: "▤", radio: "♫", files: "🗂", graphics: "✦" };
 function iconFor(module: string): string {
   const k = Object.keys(MODULE_ICON).find((m) => module.toLowerCase().includes(m));
   return k ? MODULE_ICON[k]! : "◆";

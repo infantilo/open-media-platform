@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 )
 
@@ -166,6 +167,12 @@ func TestRenderIsFrameAccurate(t *testing.T) {
 				t.Errorf("%s Bild %d: Helligkeit %d, erwartet %d", prof, i, v, want)
 			}
 		}
+		if prof == "mxf" { // zwei Mono-Spuren, sonst lädt der Channel Player die Datei nicht
+			ch := strings.Fields(string(run(t, "ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=channels", "-of", "csv=p=0", out)))
+			if strings.Join(ch, ",") != "1,1" {
+				t.Errorf("mxf: Tonspuren %v, erwartet zwei Mono-Spuren", ch)
+			}
+		}
 		smp := run(t, "ffmpeg", "-v", "error", "-i", out, "-map", "0:a:0", "-f", "s16le", "-ac", "1", "-")
 		if n := len(smp) / 2; n < 30*1920 || n > 30*1920+4096 {
 			t.Errorf("%s: %d Abtastwerte", prof, n)
@@ -284,5 +291,13 @@ func TestProxyFollowsGrowingFile(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Ohne Kachel sieht ein Operator das Modul trotz Funktionsrechten nicht auf seiner Startseite.
+func TestOperatorTile(t *testing.T) {
+	var p module.TileProvider = &Module{}
+	if tiles := p.Tiles(); len(tiles) != 1 || tiles[0].Element != "omp-newscut-view" || tiles[0].Needs[0] != "newscut.*" {
+		t.Fatalf("%+v", tiles)
 	}
 }
