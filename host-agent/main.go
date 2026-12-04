@@ -445,6 +445,7 @@ func main() {
 	// ein eigener ProcessSampler statt Momentwerten, weil CPU% ein Delta
 	// über zwei Ticks braucht (s. telemetry.ProcessSampler-Doku).
 	procSampler := telemetry.NewProcessSampler()
+	ptpService := ptpServiceFromEnv(os.Getenv)
 
 	ticker := time.NewTicker(telemetryInterval)
 	defer ticker.Stop()
@@ -551,6 +552,10 @@ func main() {
 		sample.Jobs = executor.JobsInfo()
 		if c, ok := telemetry.TakeClock(); ok {
 			sample.Clock = &c
+		}
+		if ptpService != nil {
+			s := telemetry.TakePTPService(context.Background(), *ptpService)
+			sample.PTPService = &s
 		}
 		sample.Sensors = telemetry.TakeSensors()
 		sample.Nics = telemetry.TakeNICs()
@@ -661,4 +666,27 @@ func fenceAfterFromEnv(v string) time.Duration {
 		return 0
 	}
 	return d
+}
+
+// ptpServiceFromEnv: Abfrage des PTP-Dienstes (Kap. 115.15), Standard aus.
+func ptpServiceFromEnv(get func(string) string) *telemetry.PTPServiceConfig {
+	switch strings.ToLower(get("OMP_HOST_AGENT_PTP_SERVICE")) {
+	case "on", "1", "true":
+	default:
+		return nil
+	}
+	cfg := &telemetry.PTPServiceConfig{Socket: "/var/run/ptp4l"}
+	if v := get("OMP_HOST_AGENT_PTP_SOCKET"); v != "" {
+		cfg.Socket = v
+	}
+	if v := get("OMP_HOST_AGENT_PTP_DOMAIN"); v != "" {
+		d, err := strconv.Atoi(v)
+		if err != nil || d < 0 || d > 255 {
+			slog.Warn("OMP_HOST_AGENT_PTP_DOMAIN invalid, using 0", "value", v)
+		} else {
+			cfg.Domain = d
+		}
+	}
+	slog.Info("ptp service query enabled", "socket", cfg.Socket, "domain", cfg.Domain)
+	return cfg
 }

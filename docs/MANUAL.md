@@ -738,6 +738,8 @@ other hosts. Remedy: chrony with `leapsectz right/UTC` (sets the
 TAI offset) or `ptp4l`/`phc2sys`; check with `timedatectl` and `chronyc tracking`.
 The notice only appears for host agents that report the clock.
 
+**PTP service (ch. 115.15, off by default):** `OMP_HOST_AGENT_PTP_SERVICE=on`, `…_PTP_SOCKET`, `…_PTP_DOMAIN` — the host agent queries `ptp4l` through `pmc` (metric `omp_host_ptp_service_synced`).
+
 **Commands to a host fail with "unauthorized: …"** — the host agent
 checks the signature of commands (section 5b). "command is not signed":
 the command does not come from the orchestrator (or the orchestrator has not yet delivered a key for

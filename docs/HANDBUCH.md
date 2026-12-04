@@ -748,6 +748,8 @@ nicht mit anderen Hosts überein. Abhilfe: chrony mit `leapsectz right/UTC` (set
 TAI-Versatz) bzw. `ptp4l`/`phc2sys`; prüfen mit `timedatectl` und `chronyc tracking`.
 Der Hinweis erscheint nur bei Host-Agents, die die Uhr melden.
 
+**PTP-Dienst (Kap. 115.15, Standard aus):** `OMP_HOST_AGENT_PTP_SERVICE=on`, `…_PTP_SOCKET`, `…_PTP_DOMAIN` — der Host-Agent fragt `ptp4l` über `pmc` ab (Metrik `omp_host_ptp_service_synced`).
+
 **Befehle an einen Host scheitern mit „unauthorized: …“** — der Host-Agent
 prüft die Signatur der Kommandos (Abschnitt 5b). „command is not signed“:
 das Kommando stammt nicht vom Orchestrator (oder der Orchestrator hat für

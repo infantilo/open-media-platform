@@ -25,6 +25,7 @@ func ptpView(store *netstat.Store, nodes *registry.Store, instances *launcher.La
 				synced, est := m.Clock.Synced, m.Clock.EstErrorUs
 				r.ClockSync, r.EstErrorUs = &synced, &est
 			}
+			r.Service = ptpServiceOf(metrics, id)
 			refs = append(refs, r)
 		}
 		names := map[string]string{"": "local"}
@@ -56,7 +57,7 @@ func ptpView(store *netstat.Store, nodes *registry.Store, instances *launcher.La
 }
 
 // watchPTPAgreement meldet je Domain den Beginn und das Ende uneiniger Grandmaster.
-func watchPTPAgreement(ctx context.Context, every time.Duration, store *netstat.Store, sink *alertsink.Sink) {
+func watchPTPAgreement(ctx context.Context, every time.Duration, store *netstat.Store, hostStore *hosts.Store, metrics *hosts.Tracker, sink *alertsink.Sink) {
 	open := map[int]bool{}
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -66,7 +67,13 @@ func watchPTPAgreement(ctx context.Context, every time.Duration, store *netstat.
 			return
 		case <-t.C:
 		}
-		now := netstat.Disagreeing(store.PTPNodes())
+		refs := []netstat.HostRef{{ID: "", Service: ptpServiceOf(metrics, "")}}
+		if all, err := hostStore.ListHosts(); err == nil {
+			for _, h := range all {
+				refs = append(refs, netstat.HostRef{ID: h.ID, Service: ptpServiceOf(metrics, h.ID)})
+			}
+		}
+		now := netstat.Disagreeing(append(store.PTPNodes(), netstat.ServiceNodes(refs)...))
 		for d, ids := range now {
 			if !open[d] {
 				open[d] = true
@@ -82,4 +89,12 @@ func watchPTPAgreement(ctx context.Context, every time.Duration, store *netstat.
 			}
 		}
 	}
+}
+
+// ptpServiceOf: letzter, frischer Stand des PTP-Dienstes eines Hosts (nil = Abfrage aus oder Host still).
+func ptpServiceOf(metrics *hosts.Tracker, id string) *netstat.PTPService {
+	if m, ok := metrics.Get(id); ok && time.Since(m.ReceivedAt) < 30*time.Second {
+		return m.PTPService
+	}
+	return nil
 }

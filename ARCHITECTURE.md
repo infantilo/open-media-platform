@@ -5160,6 +5160,11 @@ empfangenden Nodes — liest ein Node mehrere Eingänge, tragen alle denselben S
 ein. `GET /api/v1/net/flows` ist Administratoren vorbehalten (nicht nach Zugriffsregeln gefiltert). Nicht belegt: PTP mit
 echter Quelle, zweite Netzkarte, Lauf mit neu gestartetem Orchestrator, Störtests für den zweiten AES67-/ANC-Weg.
 
+**Nachtrag 2026-12-04 (39.8 Punkt 5 gebaut):** Der Host-Agent ruft `pmc` (linuxptp) auf, statt PTP-Verwaltungs-
+nachrichten selbst zu bauen; gelesen werden `PARENT_DATA_SET`, `PORT_DATA_SET`, `CURRENT_DATA_SET` (Ausgabeformat aus
+`pmc.c` 3.1.1; IEEE 1588 selbst nicht gelesen). „Synchron“ = ein Port `SLAVE`, oder `stepsRemoved` 0 mit Port
+`MASTER`/`GRAND_MASTER` (OMP-Vorgabe). Der UDS-Socket von 3.1.1 hat Rechte 0660.
+
 ### 39.7 Abgrenzung
 
 Keine Messung von Bildinhalt (das macht `omp-scope`), keine Prüfung nach ST 2110-21, keine Hardware-Zeitstempel,

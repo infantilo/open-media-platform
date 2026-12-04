@@ -21,3 +21,19 @@ func TestAggregate(t *testing.T) {
 		t.Fatal("Domains vermischt")
 	}
 }
+
+func TestAggregateWithService(t *testing.T) {
+	gm := "x"
+	hosts := []HostRef{
+		{ID: "a", Service: &PTPService{Synced: true, GMID: "x"}},
+		{ID: "b", Service: &PTPService{Synced: true, GMID: "y"}},
+		{ID: "c", Service: &PTPService{Error: "no-answer"}},
+	}
+	v := Aggregate([]PTPNode{{NodeID: "n", HostID: "a", Synced: true, GMID: &gm}}, hosts)
+	if v.Hosts[0].State != PTPDisagree || v.Hosts[0].Nodes != 1 || v.Hosts[1].State != PTPDisagree || v.Hosts[1].Nodes != 0 {
+		t.Fatalf("uneinig: %+v", v.Hosts)
+	}
+	if v.Hosts[2].State != PTPNone || v.Hosts[2].Service == nil || len(v.Nodes) != 1 {
+		t.Fatalf("ohne Antwort: %+v", v)
+	}
+}

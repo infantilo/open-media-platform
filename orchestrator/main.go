@@ -1192,7 +1192,9 @@ func main() {
 				return out
 			}, sink)
 		})
-		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) { watchPTPAgreement(ctx, 5*time.Second, netStats, sink) })
+		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
+			watchPTPAgreement(ctx, 5*time.Second, netStats, hostStore, hostMetricsTracker, sink)
+		})
 		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
 			alertsink.WatchHosts(ctx, 5*time.Second, func() map[string]alertsink.HostState {
 				out := map[string]alertsink.HostState{}

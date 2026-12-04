@@ -60,6 +60,8 @@ type Sample struct {
 	Jobs *jobs.Info `json:"jobs,omitempty"`
 	// Clock: Zustand der Systemuhr (Synchronisation, TAI-Versatz); nil, wenn der Kernel ihn nicht liefert.
 	Clock *ClockSample `json:"clock,omitempty"`
+	// PTPService: PTP-Dienst des Betriebssystems (ptpservice.go); nil = Abfrage nicht eingeschaltet.
+	PTPService *PTPServiceSample `json:"ptpService,omitempty"`
 	// Sensors: Temperatur und Leistungsaufnahme (sensors.go); nil = der Host liefert beides nicht.
 	Sensors *SensorSample `json:"sensors,omitempty"`
 	// Nics: physische Netzwerkkarten (nic.go) mit Treiber, Link, PTP-Hardware-Uhr, RDMA, Bypass-Wegen.

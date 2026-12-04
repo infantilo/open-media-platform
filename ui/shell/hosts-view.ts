@@ -571,9 +571,17 @@ class HostsView extends HTMLElement {
   /** Spalte „Takt“: PTP-Stand der Nodes dieses Hosts; „–“, wenn kein Node PTP nutzt. */
   #ptpCellHtml(hostId: string): string {
     const c = ptpCell(hostId, this.#ptp);
-    if (c.state === "NoPtp") return `<span style="color:var(--omp-text-dim);" title="${escapeHtml(t("ptp.none"))}">–</span>`;
+    const s = c.service;
+    const serviceLine = !s ? "" : s.error
+      ? tLoose(`ptp.service.${s.error}`, {})
+      : t("ptp.service.line", { p0: s.domain, p1: (s.portStates ?? []).join(", ") || "–", p2: s.gmid ?? "–", p3: s.offsetNs ?? "–" });
+    if (c.state === "NoPtp") {
+      return s?.error
+        ? `<span style="color:#d9a21b;" title="${escapeHtml(serviceLine)}">●</span>`
+        : `<span style="color:var(--omp-text-dim);" title="${escapeHtml(t("ptp.none"))}">–</span>`;
+    }
     const color = { ok: "#4caf50", warn: "#d9a21b", bad: "#e05252", idle: "var(--omp-text-dim)" }[c.tone];
-    const title = c.lines.map((l) => t("ptp.line", { p0: l.domain, p1: tLoose(`ptp.state.${l.state}`, {}), p2: l.gmids, p3: l.nodes })).join("\n");
+    const title = c.lines.map((l) => t("ptp.line", { p0: l.domain, p1: tLoose(`ptp.state.${l.state}`, {}), p2: l.gmids, p3: l.nodes })).concat(serviceLine ? [serviceLine] : []).join("\n");
     return `<span style="color:${color};white-space:nowrap;" title="${escapeHtml(title)}">● ${escapeHtml(tLoose(`ptp.state.${c.state}`, {}))}</span>`;
   }
 

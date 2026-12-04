@@ -19,6 +19,8 @@ package hosts
 import (
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
+
 	"github.com/infantilo/openmediaplatform/jobwire"
 )
 
@@ -74,12 +76,17 @@ type Metrics struct {
 	// Clock: Zustand der Systemuhr des Hosts (Spiegelbild von host-agent/internal/telemetry.ClockSample, Audit 2026-10-23 M1);
 	// nil bei einem älteren Host-Agent.
 	Clock *ClockMetrics `json:"clock,omitempty"`
+	// PTPService: PTP-Dienst des Betriebssystems (Spiegel von host-agent telemetry.PTPServiceSample); nil = Abfrage aus.
+	PTPService *PTPServiceMetrics `json:"ptpService,omitempty"`
 	// Goodbye: der Host-Agent hat sich per SIGTERM/SIGINT absichtlich
 	// abgemeldet (Spiegelbild von host-agent/internal/telemetry.Sample.
 	// Goodbye). Ein danach ausbleibender Telemetrie-Strom ist kein Alarm;
 	// ein Ausbleiben OHNE dieses Flag ist ein kritischer Alarm.
 	Goodbye bool `json:"goodbye,omitempty"`
 }
+
+// PTPServiceMetrics: Stand des PTP-Dienstes eines Hosts (Kap. 115.15).
+type PTPServiceMetrics = netstat.PTPService
 
 // JobsMetrics ist die Fähigkeitsmeldung der Job-Ausführung (gemeinsames Wire-Format, jobwire).
 type JobsMetrics = jobwire.Info

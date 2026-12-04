@@ -77,6 +77,20 @@ func ptpMetrics(view func() netstat.PTPView) func(io.Writer) {
 				}
 			}
 		}
+		// PTP-Dienst je Host (Kap. 115.15), nur bei eingeschalteter Abfrage; ohne Antwort 0.
+		first := true
+		reported := map[string]bool{}
+		for _, h := range v.Hosts {
+			if h.Service == nil || reported[h.HostID] {
+				continue
+			}
+			reported[h.HostID] = true
+			if first {
+				head("omp_host_ptp_service_synced", "PTP service of the host is locked (0 also when it does not answer).")
+				first = false
+			}
+			fmt.Fprintf(w, "omp_host_ptp_service_synced{host=%q,domain=\"%d\"} %d\n", h.Host, h.Service.Domain, bit(h.Service.Synced))
+		}
 		// Kernel-Uhr je Host (vom Host-Agent), einmal je Host.
 		seen := map[string]bool{}
 		var hosts []netstat.PTPHost

@@ -9,3 +9,9 @@ Deno.test("schlechtester Zustand je Host; ohne PTP-Node keine Aussage", () => {
   assertEquals(ptpCell("b", list).tone, "warn");
   assertEquals([ptpCell("c", list).state, ptpCell("x", list).tone], ["NoPtp", "idle"]);
 });
+
+Deno.test("PTP-Dienst wird mitgegeben, auch ohne Antwort", () => {
+  const silent = { ...h("a", null, "NoPtp"), service: { domain: 0, error: "no-answer" as const, synced: false } };
+  assertEquals(ptpCell("a", [silent]).service?.error, "no-answer");
+  assertEquals(ptpCell("b", [silent]).service, undefined);
+});
