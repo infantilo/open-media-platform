@@ -5290,6 +5290,17 @@ in der Originaldatei.
 - **Export** nur OpenTimelineIO (Schemas und Quelle im Kopf von `export.go`); CMX-3600-EDL nicht gebaut, weil die
   Beschreibung nicht gelesen wurde.
 - Rechte `newscut.view|edit|render`; Ausgaben prüft und gibt der Eingang frei (kein eigenes `publish`).
-- **Playout-Übergänge (116.2):** nur nach Code gelesen: `omp-channel-player` baut je Event seine Pipeline neu
-  (`load()` ersetzt den Inhalt, kein Cue/Take). Lückenlosigkeit ist damit nicht zu erwarten, aber **nicht gemessen**.
+- **Playout-Übergänge (116.2), gemessen am 04.12.2026** am MXL-Ausgang von `omp-channel-player`
+  (`omp-mediaio/examples/transition_probe.rs`; 320×180p25, MXF mit nummerierten Bildern, Marken 1000–3000 ms):
+  - Zwei Kanäle, vorgeladen mit `hold` und per `playAt(takeAt)` freigegeben (3 Läufe je Kanal): jeweils genau die
+    50 Bilder 25–74, erstes Bild auf `takeAt`; Ton gegenüber dem Bild rund 9 ms früher (Anfang und Ende), der Ton
+    des zweiten Kanals schließt an den des ersten an. Diesen Weg nutzt `omp-playout-automation` (Standby-Kanal).
+  - Ein Kanal, `load()` zum Ende des laufenden Clips (kein Vorladen): neues Bild erst 250–370 ms nach dem Aufruf,
+    4–6 Bilder (160–240 ms) ohne neues Bild, Tonlücke 170–300 ms; bei Aufruf zum Sollzeitpunkt fehlen dadurch auch
+    die letzten Bilder des Vorgängers.
+  - Nach dem Dateiende ohne Folgebefehl: rund 600 ms kein Bild, dann Schwarz (Flow wird neu angelegt).
+  - Nicht gemessen: der Schnitt im Mischer, sehr kurze Clips, 1080i, Last.
+  - Dabei gefunden: Der MXF-Zweig des Players lädt keine Datei mit **einer Stereospur** (`Noformat`), nur
+    Mono-Spuren. Die MXF-Ausgabe von News Cut schreibt deshalb jetzt zwei Mono-Spuren; der Player selbst ist
+    unverändert (offen für fremde Dateien mit Stereospur).
 
