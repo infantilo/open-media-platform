@@ -128,6 +128,7 @@ const WEEKDAY_LABELS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 // Objekts selbst), s. orchestrator/internal/workflows/types.go.
 interface Workflow {
   id: string;
+  missingRoles?: string[];
   name: string;
   definition: {
     roles: Role[];
@@ -168,7 +169,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 const POLL_FALLBACK_INTERVAL_MS = 30000;
 
 // Event-Typen, bei denen die Workflow-Liste neu geladen wird.
-const REFRESH_EVENT_TYPES = new Set(["workflow.updated", "workflow.statehold", "lost-events"]);
+const REFRESH_EVENT_TYPES = new Set(["workflow.updated", "workflow.statehold", "node.added", "node.removed", "lost-events"]);
 
 // Nutzerauftrag 2026-09-02 ("Workflows nach demselben Muster"): Design-
 // Tokens statt roher Hex-Werte, gleiche Farbsemantik wie überall sonst
@@ -1351,7 +1352,8 @@ class WorkflowsView extends HTMLElement {
   }
 
   #renderWorkflowRow(wf: Workflow): HTMLElement {
-    const color = STATUS_COLORS[wf.status] ?? "var(--omp-text-dim)";
+    const missing = wf.missingRoles ?? [];
+    const color = missing.length ? "var(--omp-error)" : STATUS_COLORS[wf.status] ?? "var(--omp-text-dim)";
     const live = wf.status === "started" || wf.status === "starting" || wf.status === "stopping" || wf.status === "pausing";
     const row = document.createElement("div");
     row.setAttribute("data-role", "workflow-row");
@@ -1371,7 +1373,8 @@ class WorkflowsView extends HTMLElement {
     status.setAttribute("data-role", "workflow-status");
     status.className = "wf-state" + (live ? " wf-live" : "");
     const dot = document.createElement("i");
-    status.append(dot, wf.status);
+    status.append(dot, missing.length ? tt("wf.disturbed") : wf.status);
+    if (missing.length) status.title = tt("wf.disturbedTip", { p0: missing.join(", ") });
     head.append(title, status);
     row.appendChild(head);
 

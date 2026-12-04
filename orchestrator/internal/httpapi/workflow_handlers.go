@@ -11,7 +11,18 @@ import (
 
 // handleListWorkflows liefert GET /api/v1/workflows (ARCHITECTURE.md
 // §6.2, UMSETZUNG.md D7 Teil 1).
-func handleListWorkflows(svc WorkflowService) http.HandlerFunc {
+// runningInstances: IDs der Instanzen, die nicht abgestürzt sind.
+func runningInstances(launcherSvc LauncherService) map[string]bool {
+	running := map[string]bool{}
+	for _, inst := range launcherSvc.List() {
+		if !inst.Crashed {
+			running[inst.ID] = true
+		}
+	}
+	return running
+}
+
+func handleListWorkflows(svc WorkflowService, launcherSvc LauncherService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Nur lesend + serialisiert -> geteilter Cache genügt (Lastfund 2026-11-12).
 		lister := svc.List
@@ -27,8 +38,10 @@ func handleListWorkflows(svc WorkflowService) http.HandlerFunc {
 		}
 		// Kapitel 21 B14: nur die eigene Organisation, s. org_enforcement.go.
 		visible := make([]workflows.Workflow, 0, len(list))
+		running := runningInstances(launcherSvc)
 		for _, wf := range list {
 			if orgMatches(r, wf.OwnerOrgID) {
+				wf.MissingRoles = workflows.FindMissingRoles(wf, running) // wf ist eine Kopie, der Cache bleibt unberührt
 				visible = append(visible, wf)
 			}
 		}
@@ -37,7 +50,7 @@ func handleListWorkflows(svc WorkflowService) http.HandlerFunc {
 }
 
 // handleGetWorkflow liefert GET /api/v1/workflows/{id}.
-func handleGetWorkflow(svc WorkflowService) http.HandlerFunc {
+func handleGetWorkflow(svc WorkflowService, launcherSvc LauncherService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		wf, err := svc.Get(r.PathValue("id"))
 		if err != nil {
@@ -48,6 +61,7 @@ func handleGetWorkflow(svc WorkflowService) http.HandlerFunc {
 			writeOrgNotFound(w)
 			return
 		}
+		wf.MissingRoles = workflows.FindMissingRoles(wf, runningInstances(launcherSvc))
 		writeJSON(w, http.StatusOK, wf)
 	}
 }

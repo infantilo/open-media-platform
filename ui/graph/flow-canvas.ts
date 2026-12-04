@@ -305,6 +305,7 @@ interface ResolvedInterfaceView {
 
 interface WorkflowSummary {
   id: string;
+  missingRoles?: string[];
   name: string;
   status: string;
   runtime?: Record<string, { instanceId: string; nodeId?: string; hostId?: string }>;
@@ -3481,7 +3482,8 @@ export class FlowCanvas extends HTMLElement {
       const id = workflowTileId(wf.id);
       const pos = this.#positions[id];
       if (!pos) continue;
-      const color = WORKFLOW_FRAME_COLORS[wf.status] ?? "#5b9bd5";
+      const missing = wf.missingRoles ?? [];
+      const color = missing.length ? WORKFLOW_FRAME_COLORS.failed : WORKFLOW_FRAME_COLORS[wf.status] ?? "#5b9bd5";
 
       const height = workflowTileHeight(wf);
       const g = document.createElementNS(SVG_NS, "g");
@@ -3524,7 +3526,7 @@ export class FlowCanvas extends HTMLElement {
       // Kachel-Rand hinaus — gleiches Kürzungsmuster wie beim Titel oben
       // (truncateTileTitle), nur mit größerem Budget (kleinere Schrift,
       // 11px statt 12px).
-      const fullSubtitle = tt("flow.224cb4", { p0: wf.status });
+      const fullSubtitle = tt("flow.224cb4", { p0: missing.length ? tt("wf.disturbed") : wf.status });
       subtitle.textContent = truncateTileTitle(fullSubtitle, 26);
       if (fullSubtitle.length > 26) {
         const subtitleTooltip = document.createElementNS(SVG_NS, "title");

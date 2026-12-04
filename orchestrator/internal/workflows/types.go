@@ -569,6 +569,9 @@ type Workflow struct {
 	OwnerOrgID string `json:"ownerOrgId,omitempty"`
 	// ImportNotes: Hinweise des Imports (z. B. nicht übernommene Alarmregeln); nur in der Antwort, nicht gespeichert.
 	ImportNotes []string `json:"importNotes,omitempty"`
+	// MissingRoles: Rollen eines gestarteten Workflows ohne laufende Instanz (gelöscht oder abgestürzt) — die Oberfläche
+	// zeigt ihn dann als gestört. Beim Abruf berechnet, nicht gespeichert; es wird nichts selbsttätig geändert.
+	MissingRoles []string `json:"missingRoles,omitempty"`
 	// OwnDomain: Name der eigenen MXL-Domain (nur abgeschottet), beim Lesen berechnet, für die Domain-Ansicht.
 	OwnDomain string `json:"ownDomain,omitempty"`
 }

@@ -3428,6 +3428,8 @@ export const en: Record<keyof typeof de, string> = {
   "wf.ui.g.paused": "Paused",
   "wf.ui.g.failed": "Failed",
   "wf.ui.roles": "{p0} roles",
+  "wf.disturbed": "degraded",
+  "wf.disturbedTip": "No running instance: {p0}",
   "wf.ui.hosts": "{p0} hosts",
   "wf.ui.plan": "Roles and hosts ({p0})",
   "wf.ui.designShort": "Graphic",

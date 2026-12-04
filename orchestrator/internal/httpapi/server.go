@@ -780,10 +780,10 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// Graph-Kanten/Layouts/Snapshots), Start/Stop ist "admin" (wie der
 	// Instanz-Launcher — ein Workflow-Start ist nichts anderes als
 	// mehrere gebündelte Instanz-Starts).
-	mux.HandleFunc("GET /api/v1/workflows", g.requireAuth(handleListWorkflows(workflowSvc)))
+	mux.HandleFunc("GET /api/v1/workflows", g.requireAuth(handleListWorkflows(workflowSvc, launcherSvc)))
 	mux.HandleFunc("GET /api/v1/workflows/runs", g.requireAuth(handleWorkflowRuns(options.workflowRuns, workflowSvc)))
 	mux.HandleFunc("GET /api/v1/workflows/energy", g.requireAuth(handleWorkflowEnergy(workflowSvc, launcherSvc, hostRegistry, hostMetrics)))
-	mux.HandleFunc("GET /api/v1/workflows/{id}", g.requireAuth(handleGetWorkflow(workflowSvc)))
+	mux.HandleFunc("GET /api/v1/workflows/{id}", g.requireAuth(handleGetWorkflow(workflowSvc, launcherSvc)))
 	mux.HandleFunc("POST /api/v1/workflows", g.requireVerbGlobal(authz.VerbConfigure, handleCreateWorkflow(workflowSvc)))
 	mux.HandleFunc("PUT /api/v1/workflows/{id}", g.requireVerbGlobal(authz.VerbConfigure, handleUpdateWorkflow(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/rename-roles", g.requireVerbGlobal(authz.VerbConfigure, handleRenameWorkflowRoles(workflowSvc)))

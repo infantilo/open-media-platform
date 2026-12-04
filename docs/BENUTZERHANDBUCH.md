@@ -342,6 +342,8 @@ wirklich Bild/Ton fließt, prüfen die Health- und Scope-Ansichten.
 
 ## 4. Workflows
 
+**Zustand „gestört“.** Hat ein gestarteter Workflow eine Rolle ohne laufende Instanz (gelöscht oder abgestürzt), zeigen ihn Workflow-Liste, Übersicht und Flow-Editor als **gestört**; der Tooltip in Liste und Übersicht nennt die Rollen. Es geschieht nichts von selbst: Rolle neu starten oder den Workflow stoppen. Während eines Rollen-Neustarts kann die Anzeige kurz erscheinen. **Nach einem Neustart des Hauptrechners** startet die Plattform die lokalen Nodes wieder und stellt die Verbindungen laufender Workflows neu her; von Hand zusätzlich gezogene Verbindungen, die nicht zum Workflow gehören, sind davon nicht erfasst.
+
 > **Sicherheitsabfrage:** Manuelles Starten, Stoppen und Löschen eines Workflows sowie das manuelle Starten eines neuen Nodes aus dem Katalog (Startdialog) fragen vor der Ausführung nach („Wirklich …?“ bzw. der Dialog). Erst „Starten“/„Stoppen“/„Löschen“ löst die Aktion aus; „Abbrechen“ oder Escape verwirft sie.
 
 Der Reiter **Workflows** verwaltet benannte, wiederverwendbare

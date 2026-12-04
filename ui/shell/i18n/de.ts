@@ -3427,6 +3427,8 @@ export const de = {
   "wf.ui.g.paused": "Pausiert",
   "wf.ui.g.failed": "Fehler",
   "wf.ui.roles": "{p0} Rollen",
+  "wf.disturbed": "gestört",
+  "wf.disturbedTip": "Ohne laufende Instanz: {p0}",
   "wf.ui.hosts": "{p0} Hosts",
   "wf.ui.plan": "Rollen und Hosts ({p0})",
   "wf.ui.designShort": "Grafisch",

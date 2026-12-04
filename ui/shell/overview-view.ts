@@ -22,7 +22,7 @@ interface Host {
   metrics?: { receivedAt: string; goodbye?: boolean; cpuPercent: number; memUsedBytes: number; memTotalBytes: number };
   maintenance?: unknown;
 }
-interface Wf { id: string; name: string; status: string; error?: string }
+interface Wf { id: string; name: string; status: string; error?: string; missingRoles?: string[] }
 interface Inst { id: string; label: string; crashed?: boolean; restartCount?: number }
 interface GraphNode { id: string; label: string; instanceId?: string; health?: string }
 interface Root { name: string; free: number; total: number; reachable: boolean }
@@ -272,6 +272,10 @@ class OverviewView extends HTMLElement {
     const live = wfs.filter((w) => w.status !== "stopped");
     const rows = [el("div", DIM, t("ov.wfCount", { active: live.length, total: wfs.length }))];
     for (const w of live.sort((a, b) => Number(b.status === "failed") - Number(a.status === "failed"))) {
+      if (w.missingRoles?.length) {
+        rows.push(line("err", w.name, t("wf.disturbed"), t("wf.disturbedTip", { p0: w.missingRoles.join(", ") })));
+        continue;
+      }
       const level: Level = w.status === "failed" ? "err" : w.status === "started" || w.status === "running" ? "ok" : "warn";
       rows.push(line(level, w.name, tLoose(`ov.wf.${w.status}`) === `ov.wf.${w.status}` ? w.status : tLoose(`ov.wf.${w.status}`), w.error));
     }
