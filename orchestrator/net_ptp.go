@@ -56,9 +56,11 @@ func ptpView(store *netstat.Store, nodes *registry.Store, instances *launcher.La
 	}
 }
 
-// watchPTPAgreement meldet je Domain den Beginn und das Ende uneiniger Grandmaster.
+// watchPTPAgreement meldet je Domain den Beginn und das Ende uneiniger Grandmaster und je Host einen nicht
+// synchronen PTP-Dienst.
 func watchPTPAgreement(ctx context.Context, every time.Duration, store *netstat.Store, hostStore *hosts.Store, metrics *hosts.Tracker, sink *alertsink.Sink) {
 	open := map[int]bool{}
+	var services netstat.ServiceAlarm
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -67,11 +69,22 @@ func watchPTPAgreement(ctx context.Context, every time.Duration, store *netstat.
 			return
 		case <-t.C:
 		}
-		refs := []netstat.HostRef{{ID: "", Service: ptpServiceOf(metrics, "")}}
+		names := map[string]string{"": "local"}
 		if all, err := hostStore.ListHosts(); err == nil {
 			for _, h := range all {
-				refs = append(refs, netstat.HostRef{ID: h.ID, Service: ptpServiceOf(metrics, h.ID)})
+				names[h.ID] = h.Label
 			}
+		}
+		refs := []netstat.HostRef{}
+		readings := []netstat.ServiceReading{}
+		for id, name := range names {
+			s := ptpServiceOf(metrics, id)
+			refs = append(refs, netstat.HostRef{ID: id, Service: s})
+			m, ok := metrics.Get(id)
+			readings = append(readings, netstat.ServiceReading{HostID: id, Host: name, Fresh: ok && time.Since(m.ReceivedAt) < 30*time.Second, Service: s})
+		}
+		for _, e := range services.Evaluate(time.Now(), readings) {
+			sink.Send(ptpServiceAlert(e))
 		}
 		now := netstat.Disagreeing(append(store.PTPNodes(), netstat.ServiceNodes(refs)...))
 		for d, ids := range now {
@@ -97,4 +110,19 @@ func ptpServiceOf(metrics *hosts.Tracker, id string) *netstat.PTPService {
 		return m.PTPService
 	}
 	return nil
+}
+
+func ptpServiceAlert(e netstat.ServiceEdge) alertsink.Alert {
+	a := alertsink.Alert{Kind: "ptp-service-unlocked", Severity: alertsink.SevCritical, Subject: "host-" + e.HostID, Name: e.Host}
+	switch {
+	case !e.Raised:
+		a.Severity, a.Message = alertsink.SevInfo, "PTP-Dienst: wieder in Ordnung oder Abfrage abgeschaltet"
+	case e.Error == "no-pmc":
+		a.Message = "PTP-Dienst: Werkzeug pmc nicht gefunden"
+	case e.Error != "":
+		a.Message = fmt.Sprintf("PTP-Dienst (Domain %d) antwortet nicht", e.Domain)
+	default:
+		a.Message = fmt.Sprintf("PTP-Dienst (Domain %d) nicht synchron", e.Domain)
+	}
+	return a
 }

@@ -748,7 +748,9 @@ nicht mit anderen Hosts überein. Abhilfe: chrony mit `leapsectz right/UTC` (set
 TAI-Versatz) bzw. `ptp4l`/`phc2sys`; prüfen mit `timedatectl` und `chronyc tracking`.
 Der Hinweis erscheint nur bei Host-Agents, die die Uhr melden.
 
-**PTP-Dienst (Kap. 115.15, Standard aus):** `OMP_HOST_AGENT_PTP_SERVICE=on`, `…_PTP_SOCKET`, `…_PTP_DOMAIN` — der Host-Agent fragt `ptp4l` über `pmc` ab (Metrik `omp_host_ptp_service_synced`).
+**PTP-Dienst (Kap. 115.15, Standard aus):** `OMP_HOST_AGENT_PTP_SERVICE=on`, `…_PTP_SOCKET`, `…_PTP_DOMAIN` — der Host-Agent fragt `ptp4l` über `pmc` ab (Metrik `omp_host_ptp_service_synced`, Alarm `ptp-service-unlocked`).
+
+**Rechte für linuxptp:** `ptp4l` legt seinen Verwaltungs-Socket (Standard `/var/run/ptp4l`) bei Version 3.1.1 mit den Rechten **0660** an. Der Host-Agent läuft meist nicht als root und braucht deshalb Lese- **und** Schreibrecht auf den Socket, am einfachsten über die Gruppe: Gruppe des Sockets prüfen (`ls -l /var/run/ptp4l`) und den Benutzer des Host-Agents aufnehmen bzw. `ptp4l` unter einer gemeinsamen Gruppe starten, danach den Host-Agent neu starten. Der Socket entsteht bei jedem Start von `ptp4l` neu; ein einmaliges `chmod`/`chgrp` hält also nicht. Außerdem muss `pmc` installiert sein (Paket `linuxptp`). Der Schreibzugriff erlaubt grundsätzlich auch Verwaltungsbefehle an `ptp4l`; die Gruppe klein halten. Probe als Benutzer des Host-Agents: `pmc -u -b 0 -d 0 -s /var/run/ptp4l -i /tmp/pmc.test "GET PORT_DATA_SET"` — ohne Zeile `RESPONSE` fehlt Dienst, Domain oder Recht. Andere linuxptp-Versionen sind nicht geprüft.
 
 **Befehle an einen Host scheitern mit „unauthorized: …“** — der Host-Agent
 prüft die Signatur der Kommandos (Abschnitt 5b). „command is not signed“:

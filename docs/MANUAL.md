@@ -738,7 +738,9 @@ other hosts. Remedy: chrony with `leapsectz right/UTC` (sets the
 TAI offset) or `ptp4l`/`phc2sys`; check with `timedatectl` and `chronyc tracking`.
 The notice only appears for host agents that report the clock.
 
-**PTP service (ch. 115.15, off by default):** `OMP_HOST_AGENT_PTP_SERVICE=on`, `…_PTP_SOCKET`, `…_PTP_DOMAIN` — the host agent queries `ptp4l` through `pmc` (metric `omp_host_ptp_service_synced`).
+**PTP service (ch. 115.15, off by default):** `OMP_HOST_AGENT_PTP_SERVICE=on`, `…_PTP_SOCKET`, `…_PTP_DOMAIN` — the host agent queries `ptp4l` through `pmc` (metric `omp_host_ptp_service_synced`, alarm `ptp-service-unlocked`).
+
+**Permissions for linuxptp:** with version 3.1.1 `ptp4l` creates its management socket (default `/var/run/ptp4l`) with mode **0660**. The host agent usually does not run as root and therefore needs read **and** write access to the socket, most easily through the group: check the group of the socket (`ls -l /var/run/ptp4l`) and add the host agent's user to it, or start `ptp4l` under a shared group, then restart the host agent. The socket is recreated on every start of `ptp4l`, so a one-off `chmod`/`chgrp` does not last. `pmc` must be installed (package `linuxptp`). Write access also permits management commands to `ptp4l` in principle; keep the group small. Check as the host agent's user: `pmc -u -b 0 -d 0 -s /var/run/ptp4l -i /tmp/pmc.test "GET PORT_DATA_SET"` — without a `RESPONSE` line the service, domain or permission is missing. Other linuxptp versions have not been checked.
 
 **Commands to a host fail with "unauthorized: …"** — the host agent
 checks the signature of commands (section 5b). "command is not signed":

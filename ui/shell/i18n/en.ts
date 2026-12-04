@@ -3262,6 +3262,7 @@ export const en: Record<keyof typeof de, string> = {
   "ptp.field.meanPathDelayNs": "Mean path delay (ns)",
   "ptp.field.rSquared": "Fit quality (r²)",
   "amail.kind.ptp-unlocked": "Timing: PTP not locked",
+  "amail.kind.ptp-service-unlocked": "Timing: host PTP service not locked",
   "amail.kind.ptp-gm-changed": "Timing: PTP grandmaster changed",
   "amail.kind.ptp-gm-disagree": "Timing: different PTP grandmasters",
   "app.tab.netflows": "Media flows",

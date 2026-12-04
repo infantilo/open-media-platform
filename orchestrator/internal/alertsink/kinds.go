@@ -140,6 +140,7 @@ func init() {
 		{Kind: "net-redundancy-lost", Severity: SevWarning, Group: "net", Label: "Netz: Redundanz verloren (ST 2022-7)", LabelEN: "Network: redundancy lost (ST 2022-7)"},
 		{Kind: "net-diffdelay-high", Severity: SevWarning, Group: "net", Label: "Netz: Laufzeitunterschied der Wege zu groß", LabelEN: "Network: path delay difference too large"},
 		{Kind: "ptp-unlocked", Severity: SevCritical, Group: "net", Label: "Takt: PTP nicht synchron", LabelEN: "Timing: PTP not locked"},
+		{Kind: "ptp-service-unlocked", Severity: SevCritical, Group: "net", Label: "Takt: PTP-Dienst des Hosts nicht synchron", LabelEN: "Timing: host PTP service not locked"},
 		{Kind: "ptp-gm-changed", Severity: SevWarning, Group: "net", Label: "Takt: PTP-Grandmaster gewechselt", LabelEN: "Timing: PTP grandmaster changed"},
 		{Kind: "ptp-gm-disagree", Severity: SevWarning, Group: "net", Label: "Takt: verschiedene PTP-Grandmaster", LabelEN: "Timing: different PTP grandmasters"},
 		{Kind: "user-action", Severity: SevInfo, Group: "user", Label: "Manuelle Benutzeraktion", OptIn: true},

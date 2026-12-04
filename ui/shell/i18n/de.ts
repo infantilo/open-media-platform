@@ -3261,6 +3261,7 @@ export const de = {
   "ptp.field.meanPathDelayNs": "Mittlere Laufzeit (ns)",
   "ptp.field.rSquared": "Güte der Anpassung (r²)",
   "amail.kind.ptp-unlocked": "Takt: PTP nicht synchron",
+  "amail.kind.ptp-service-unlocked": "Takt: PTP-Dienst des Hosts nicht synchron",
   "amail.kind.ptp-gm-changed": "Takt: PTP-Grandmaster gewechselt",
   "amail.kind.ptp-gm-disagree": "Takt: verschiedene PTP-Grandmaster",
   "app.tab.netflows": "Medienflüsse",
