@@ -140,6 +140,26 @@ func (p *startPlacer) place(role Role, occ placement.Occupancy) placement.Placem
 	return res
 }
 
+// restartPlace: wohin eine neu gestartete Rolle soll. MXL ist host-lokal, deshalb zuerst zu den laufenden Gegenstellen
+// (Kapitel 56), sonst dorthin, wo die Rolle bisher lief, sonst zum Host der Definition. `local` = auf diesem Rechner ohne
+// Platzierungswahl: der Scheduler kennt "" nicht als Wunsch und verschöbe die Rolle auf einen Host-Agenten. Eine in der
+// Definition fest genannte Host-Zuweisung bleibt Sache des Schedulers.
+func restartPlace(roleHost string, old RoleRuntime, hadOld bool, peer string, hasPeer bool) (preferred string, local bool) {
+	known := hadOld && old.InstanceID != ""
+	switch {
+	case hasPeer:
+		preferred, known = peer, true
+	case known:
+		preferred = old.HostID
+	default:
+		preferred = roleHost
+	}
+	if preferred == "" && roleHost != "" {
+		return roleHost, false
+	}
+	return preferred, known && preferred == ""
+}
+
 // peerHost: Host der laufenden, über MXL verbundenen Gegenstellen von role ("" und false, wenn keine oder uneinig).
 func peerHost(wf Workflow, links []placement.Link, role string) (string, bool) {
 	host, found := "", false

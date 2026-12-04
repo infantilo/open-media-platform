@@ -551,7 +551,10 @@ Paket). Follower melden ihre HTTP-Adresse selbst dem Leader (`…/internal/clust
 **„veraltet"**, bis sie neu gestartet werden — Erkennung: das Programm ist
 jünger als der Prozessstart. „Veraltete Instanzen jetzt neu starten"
 (`POST /api/v1/admin/updates/restart-outdated`) startet Workflow-Rollen
-über RestartRole und freistehende Instanzen per Stop + Start neu.
+über RestartRole und freistehende Instanzen per Stop + Start neu. Eine neu
+gestartete Rolle bleibt auf ihrem bisherigen Rechner (laufende
+MXL-Gegenstellen gehen vor); nur wenn dieser Host nicht in Frage kommt,
+wählt die Platzierung einen anderen.
 „An Remote-Hosts verteilen" (`POST /api/v1/admin/updates/{id}/distribute`)
 schickt jedem erreichbaren Host-Agent ein `update`-Kommando; der Agent
 lädt das Paket mit einem Einmal-Token vom eigenen Orchestrator, prüft es

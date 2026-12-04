@@ -277,6 +277,7 @@ type fakeLauncher struct {
 	// lastLabel (Nutzerwunsch 2026-07-28) — das customLabel des zuletzt
 	// beobachteten StartLabeled()-Aufrufs, ein Eintrag pro nodeType.
 	lastLabel map[string]string
+	hosts     []string // Ziel-Host je Start
 }
 
 func (f *fakeLauncher) Catalog() []launcher.CatalogEntry {
@@ -296,6 +297,7 @@ func (f *fakeLauncher) StartLabeled(nodeType, version, hostID, customLabel strin
 		return launcher.Instance{}, f.startErr
 	}
 	f.started = append(f.started, nodeType)
+	f.hosts = append(f.hosts, hostID)
 	id := nodeType + "-instance-" + strconv.Itoa(len(f.started))
 	if f.instances == nil {
 		f.instances = map[string]string{}

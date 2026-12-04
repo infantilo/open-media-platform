@@ -545,7 +545,7 @@ package). Followers announce their HTTP address to the leader themselves (`…/i
 **"outdated"** until restarted — detection: the program is
 newer than the process start. "Restart outdated instances now"
 (`POST /api/v1/admin/updates/restart-outdated`) restarts workflow roles
-via RestartRole and standalone instances by stop + start.
+via RestartRole and standalone instances by stop + start. A restarted role stays on its current machine (running MXL peers take precedence); only if that host does not qualify does placement pick another one.
 "Distribute to remote hosts" (`POST /api/v1/admin/updates/{id}/distribute`)
 sends an `update` command to every reachable host agent; the agent
 fetches the package from its own orchestrator with a one-time token, checks it

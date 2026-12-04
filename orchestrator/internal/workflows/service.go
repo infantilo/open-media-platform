@@ -1729,19 +1729,18 @@ func (s *Service) runRestartRole(runCtx context.Context, wf Workflow, roleName s
 	resolvedHostID := role.HostID
 	if s.resources != nil {
 		occ := s.buildOccupancy(time.Now())
-		preferred := role.HostID
-		// MXL ist host-lokal: eine neu gestartete Rolle bleibt bei ihren laufenden MXL-Gegenstellen (Kapitel 56).
 		peer, hasPeer := peerHost(wf, roleLinks(wf.Definition, s.catalogEntries()), roleName)
-		if hasPeer {
-			preferred = peer
+		old, hadOld := wf.Runtime[roleName]
+		preferred, local := restartPlace(role.HostID, old, hadOld, peer, hasPeer)
+		resolvedHostID = ""
+		if !local {
+			resolvedHostID = s.resources.SelectHost(placement.PlacementRequest{
+				NodeType:        role.NodeType,
+				PreferredHostID: preferred,
+				AffinityGroup:   role.AffinityGroup,
+				RedundancyGroup: role.RedundancyGroup,
+			}, occ).HostID
 		}
-		result := s.resources.SelectHost(placement.PlacementRequest{
-			NodeType:        role.NodeType,
-			PreferredHostID: preferred,
-			AffinityGroup:   role.AffinityGroup,
-			RedundancyGroup: role.RedundancyGroup,
-		}, occ)
-		resolvedHostID = result.HostID
 		if hasPeer && resolvedHostID != peer {
 			slog.Warn("workflows: RestartRole: MXL-Gegenstelle liegt auf einem anderen Host als der neue Platz", "workflow", wf.ID, "role", roleName, "peerHost", peer, "newHost", resolvedHostID)
 		}
