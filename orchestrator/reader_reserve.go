@@ -14,7 +14,7 @@ import (
 // lateRounds: so viele Prüfungen in Folge muss ein Leser zu spät sein, damit ein einzelner Aussetzer nicht meldet.
 const lateRounds = 3
 
-// readerWatch merkt sich je Leser (Domain/Flow/PID), wie oft er in Folge zu spät war.
+// readerWatch merkt sich je Leser (Domain/Flow/Instanz/PID), wie oft er in Folge zu spät war.
 type readerWatch map[string]int
 
 type lateReader struct {
@@ -27,7 +27,7 @@ func (w readerWatch) observe(domain string, flows []mxlflows.Flow, seen map[stri
 	var out []lateReader
 	for _, f := range flows {
 		for _, r := range f.Readers {
-			key := fmt.Sprintf("%s/%s/%d", domain, f.ID, r.PID)
+			key := fmt.Sprintf("%s/%s/%s/%d", domain, f.ID, r.Instance, r.PID)
 			if r.ReserveMs >= 0 {
 				continue
 			}

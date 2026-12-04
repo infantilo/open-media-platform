@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -126,6 +127,8 @@ func readTimeOrigin(domain, id string) string {
 // Reader: Meldung eines Lesers (s. omp-mediaio `readernote`).
 type Reader struct {
 	PID int `json:"pid"`
+	// Instance: OMP_INSTANCE_ID des Lesers; leer bei fremden oder älteren Nodes. Im Container ist nur sie eindeutig.
+	Instance string `json:"instance,omitempty"`
 	// ReserveMs: kleinste Reserve im letzten Meldezeitraum; negativ = zu spät.
 	ReserveMs int64  `json:"reserveMs"`
 	Late      uint64 `json:"late"`
@@ -150,15 +153,22 @@ func readReaders(domain, flow, proc string) []Reader {
 		if err != nil {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(proc, pidText)); err != nil {
-			continue
-		}
 		b, err := os.ReadFile(m)
 		r := Reader{}
 		if err != nil || json.Unmarshal(b, &r) != nil {
 			continue
 		}
-		r.PID, r.Cmd = pid, describe(proc, pid).Cmd
+		r.PID = pid
+		// Mit Instanz kann die PID aus einem Container stammen: dann zählt das Alter der Meldung, und der Name wird nur
+		// übernommen, wenn der Host-Prozess mit dieser PID wirklich zu der Instanz gehört.
+		if r.Instance == "" {
+			if _, err := os.Stat(filepath.Join(proc, pidText)); err != nil {
+				continue
+			}
+			r.Cmd = describe(proc, pid).Cmd
+		} else if env, err := os.ReadFile(filepath.Join(proc, pidText, "environ")); err == nil && slices.Contains(strings.Split(string(env), "\x00"), "OMP_INSTANCE_ID="+r.Instance) {
+			r.Cmd = describe(proc, pid).Cmd
+		}
 		out = append(out, r)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ReserveMs < out[j].ReserveMs })

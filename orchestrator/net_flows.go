@@ -44,8 +44,8 @@ func nodeHostNames(nodes *registry.Store, instances *launcher.Launcher, hostStor
 }
 
 // mxlReaders sucht je MXL-Verbindung die Meldung des lesenden Prozesses: Flow-ID = IS-04 flow_id des Senders, Leser =
-// PID der Instanz des Empfängers auf demselben Host. Ohne Zuordnung (Container mit eigener PID-Zählung, fremder Node,
-// Leser meldet nicht) bleibt die Verbindung ohne Messung.
+// Instanz des Empfängers auf demselben Host (ältere Nodes ohne Instanz-Angabe: deren PID). Ohne Zuordnung (fremder
+// Node, Leser meldet nicht) bleibt die Verbindung ohne Messung.
 func mxlReaders(nodes *registry.Store, instances *launcher.Launcher, domains *mxldomains.Store) func(context.Context, []netflows.ReaderRef) map[string]netflows.ReaderSample {
 	return func(_ context.Context, refs []netflows.ReaderRef) map[string]netflows.ReaderSample {
 		byInstance := map[string]launcher.Instance{}
@@ -53,8 +53,8 @@ func mxlReaders(nodes *registry.Store, instances *launcher.Launcher, domains *mx
 			byInstance[in.ID] = in
 		}
 		type want struct {
-			receiver, flow string
-			pid            int
+			receiver, flow, instance string
+			pid                      int
 		}
 		wanted := map[string][]want{} // je Host
 		for _, r := range refs {
@@ -64,12 +64,12 @@ func mxlReaders(nodes *registry.Store, instances *launcher.Launcher, domains *mx
 				continue
 			}
 			in, ok := byInstance[to.InstanceID]
-			if !ok || in.PID <= 0 {
+			if !ok {
 				continue
 			}
 			for _, s := range from.Senders {
 				if s.ID == r.SenderID && s.FlowID != "" {
-					wanted[in.HostID] = append(wanted[in.HostID], want{r.ReceiverID, s.FlowID, in.PID})
+					wanted[in.HostID] = append(wanted[in.HostID], want{r.ReceiverID, s.FlowID, in.ID, in.PID})
 				}
 			}
 		}
@@ -100,7 +100,7 @@ func mxlReaders(nodes *registry.Store, instances *launcher.Launcher, domains *mx
 				}
 			}
 			for _, x := range w {
-				if s, ok := readerSample(found[x.flow], x.pid); ok {
+				if s, ok := readerSample(found[x.flow], x.instance, x.pid); ok {
 					out[x.receiver] = s
 				}
 			}
@@ -125,10 +125,10 @@ func remoteMXLFlows(instances *launcher.Launcher, host string, d mxldomains.Doma
 	return resp.Flows, err
 }
 
-// readerSample fasst die Leser eines Prozesses zusammen: kleinste Reserve, Summe der Zähler.
-func readerSample(readers []mxlflows.Reader, pid int) (s netflows.ReaderSample, ok bool) {
+// readerSample fasst die Leser einer Instanz zusammen: kleinste Reserve, Summe der Zähler.
+func readerSample(readers []mxlflows.Reader, instance string, pid int) (s netflows.ReaderSample, ok bool) {
 	for _, r := range readers {
-		if r.PID != pid {
+		if r.Instance != "" && r.Instance != instance || r.Instance == "" && (pid <= 0 || r.PID != pid) {
 			continue
 		}
 		if !ok || r.ReserveMs < s.ReserveMs {

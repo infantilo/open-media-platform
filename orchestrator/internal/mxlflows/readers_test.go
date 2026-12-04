@@ -32,4 +32,14 @@ func TestReadReaders(t *testing.T) {
 	if len(got) != 2 || got[0].PID != 12 || got[0].ReserveMs != -8 || got[0].Late != 3 || got[1].PID != 11 {
 		t.Fatalf("%+v", got)
 	}
+	// Leser im Container: PID 1 gibt es unter proc nicht bzw. gehört einem anderen Prozess.
+	write("f3.1-0-aaa", `{"reserveMs":4,"late":0,"dropped":0,"instance":"aaa"}`)
+	write("f3.1-0-bbb", `{"reserveMs":7,"late":0,"dropped":0,"instance":"bbb"}`)
+	_ = os.MkdirAll(filepath.Join(proc, "1"), 0o755)
+	_ = os.WriteFile(filepath.Join(proc, "1", "comm"), []byte("init\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(proc, "1", "environ"), []byte("PATH=/bin\x00"), 0o644)
+	got = readReaders(domain, "f3", proc)
+	if len(got) != 2 || got[0].Instance != "aaa" || got[0].Cmd != "" || got[1].Instance != "bbb" {
+		t.Fatalf("container: %+v", got)
+	}
 }

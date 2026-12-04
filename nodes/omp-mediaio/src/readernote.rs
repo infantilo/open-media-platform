@@ -1,5 +1,5 @@
 //! Reserve und Verspätungen je Leser (ENTWURF-SYNCHRONISATION S3). Reserve = eingestellte Leser-Latenz − Alter des Grains beim
-//! Lesen; negativ = zu spät für seinen Ausgabezeitpunkt. Abgelegt neben der MXL-Domain (`.omp-read/<Flow>.<PID>-<Nr>`),
+//! Lesen; negativ = zu spät für seinen Ausgabezeitpunkt. Abgelegt neben der MXL-Domain (`.omp-read/<Flow>.<PID>-<Nr>[-<Instanz>]`),
 //! die Ansicht „MXL-Flows“ zeigt sie. Reine Diagnose: Fehler beim Schreiben bleiben ohne Folgen.
 
 use std::path::{Path, PathBuf};
@@ -11,6 +11,8 @@ const EVERY: Duration = Duration::from_secs(2);
 
 pub struct ReaderNote {
     path: PathBuf,
+    /// `OMP_INSTANCE_ID`: im Container passt die eigene PID nicht zum Host (dort meist 1).
+    instance: Option<String>,
     min_ns: Option<i64>,
     late: u64,
     dropped: u64,
@@ -23,8 +25,11 @@ impl ReaderNote {
         static N: AtomicU32 = AtomicU32::new(0);
         let dir = Path::new(domain).join(".omp-read");
         sweep(&dir, Path::new(domain));
-        let path = dir.join(format!("{flow_id}.{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-        ReaderNote { path, min_ns: None, late: 0, dropped: 0, since: Instant::now(), written: false }
+        let instance = instance_id(std::env::var("OMP_INSTANCE_ID").ok());
+        // Die Instanz im Namen: zwei Container mit gleicher PID überschrieben sich sonst gegenseitig.
+        let suffix = instance.as_ref().map(|i| format!("-{i}")).unwrap_or_default();
+        let path = dir.join(format!("{flow_id}.{}-{}{suffix}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        ReaderNote { path, instance, min_ns: None, late: 0, dropped: 0, since: Instant::now(), written: false }
     }
 
     /// Ein ausgegebenes Grain/Block mit dieser Reserve.
@@ -55,8 +60,14 @@ impl ReaderNote {
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(&self.path, format!("{{\"reserveMs\":{},\"late\":{},\"dropped\":{}}}", min / 1_000_000, self.late, self.dropped));
+        let instance = self.instance.as_ref().map(|i| format!(",\"instance\":\"{i}\"")).unwrap_or_default();
+        let _ = std::fs::write(&self.path, format!("{{\"reserveMs\":{},\"late\":{},\"dropped\":{}{instance}}}", min / 1_000_000, self.late, self.dropped));
     }
+}
+
+/// Nur Zeichen, die in Dateiname und JSON unverändert bleiben (kein Punkt: er trennt Flow und Leser).
+fn instance_id(raw: Option<String>) -> Option<String> {
+    raw.filter(|v| !v.is_empty() && v.len() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
 }
 
 /// Einträge zu Flows, die es nicht mehr gibt (Nodes enden oft ohne `Drop`).
@@ -88,6 +99,7 @@ mod tests {
         let domain = std::env::temp_dir().join(format!("omp-read-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&domain);
         let mut n = ReaderNote::new(domain.to_str().expect("utf8"), "flow");
+        n.instance = None; // unabhängig von der Umgebung des Testlaufs
         n.observe(30_000_000);
         let path = n.path.clone();
         assert_eq!(std::fs::read_to_string(&path).expect("datei"), r#"{"reserveMs":30,"late":0,"dropped":0}"#);
@@ -98,6 +110,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("datei"), r#"{"reserveMs":-5,"late":1,"dropped":1}"#);
         drop(n);
         assert!(!path.exists());
+        assert_eq!(instance_id(Some("ab12-cd".into())).as_deref(), Some("ab12-cd"));
+        assert_eq!((instance_id(None), instance_id(Some("a.b".into())), instance_id(Some("a\"b".into()))), (None, None, None));
         let _ = std::fs::remove_dir_all(domain);
     }
 }
