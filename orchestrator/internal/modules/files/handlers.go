@@ -99,6 +99,10 @@ func (*Module) UI() []module.UITab {
 
 // Mount implementiert module.Module.
 func (m *Module) Mount(r module.Routes, d module.Deps) error {
+	// Schon hier, nicht erst in Start: Start läuft nur auf dem Leader und erst nach der Wahl, Anfragen kommen früher.
+	m.mu.Lock()
+	m.d = d
+	m.mu.Unlock()
 	r.Handle("GET /api/v1/files/roots", module.Feature(FeatView), m.hRoots)
 	r.Handle("POST /api/v1/files/roots", module.Feature(FeatAdmin), m.hCreateRoot)
 	r.Handle("PUT /api/v1/files/roots/{id}", module.Feature(FeatAdmin), m.hUpdateRoot)
