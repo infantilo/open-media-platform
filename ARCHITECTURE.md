@@ -5181,3 +5181,13 @@ keine Umschaltung (die nahtlose Umschaltung macht weiterhin der Jitterbuffer; di
    Einstellung** (Standard aus).
 
 Weiter offen (Prüfung, keine Entscheidung): Jitterbuffer mit mehr als 32 768 Paketen im Fenster (115.0 c).
+
+**Befund 2026-12-04 (bei 115.0 c, GStreamer 1.22.0, eigener C-Versuch: zwei `udpsrc` → `funnel` → `rtpjitterbuffer`,
+Latenz 200 ms, L16-Pakete, `RcvbufErrors` 0):** Verliert **ein Weg einzelne Pakete** und läuft der andere hinterher,
+schließt der Jitterbuffer die Lücken nicht zuverlässig. Bei 1 000 Paketen/s, 10 % Verlust auf A, B +20 ms fehlen 217
+von etwa 800 (B +5 ms: 10, +0 ms: 5, ohne Verlust: 0). Im Debug-Log: geschätzte `packet_rate: 2`, daraus
+`max_misorder: 10`; ältere Kopien von B gelten als „big gap“. `max-misorder-time`/`max-dropout-time` = 60 000 senkt
+217 auf 2, bei 8 000/12 000 Paketen/s oder B +100 ms bleiben aber hunderte bis tausende Verluste. Der **Ausfall eines
+ganzen Weges** mitten im Lauf blieb ohne Lücke (B +5/20/100 ms). Nicht geprüft: mit dem Produktcode selbst, Video,
+andere GStreamer-Versionen. 115.0 c bleibt offen, weil dieser Effekt die Messung über 32 768 Paketen überdeckt.
+Abhilfe ist noch nicht entschieden.

@@ -7416,7 +7416,7 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 | Schritt | Stand |
 |---|---|
 | Entwurf ARCHITECTURE §39 + dieses Kapitel | erledigt (2026-12-03, uncommittet): BCP-008-01/-02 v1.0.0, RFC 3550, RFC 4175, IS-04 `clock_ptp.json` gelesen; ST 2022-7/ST 2059/IEEE 1588 nicht gelesen |
-| 115.0 Vorprüfung | erledigt 03.12.2026 (a, b, d beantwortet; c offen), ARCHITECTURE §39.3 |
+| 115.0 Vorprüfung | erledigt 03.12.2026 (a, b, d beantwortet; c offen), ARCHITECTURE §39.3. **04.12.: Befund — Teilverlust auf einem Weg wird bei verspätetem anderem Weg nicht zuverlässig geheilt (§39.8); Abhilfe offen** |
 | 115.1 Rechenteil | erledigt 03.12.2026 (7 Tests) |
 | 115.2 Probes `st2022_7.rs` | erledigt 03.12.2026 (6 Störtests auf localhost, 2× grün); CPU nur im Debug-Build gemessen |
 | 115.3 Gateway | erledigt 03.12.2026 für die Empfangsrichtung, live auf localhost; Ziele der Senderseite unter `redundancy.*.targets`. Abschalten der Messung über `OMP_2110_GATEWAY_REDUNDANCY_MONITOR=off` statt Parameter |
