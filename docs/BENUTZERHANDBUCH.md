@@ -908,6 +908,15 @@ Signalfluss von links nach rechts:
 - **Unten** der entstehende Filtertext. Vorhandenen Text kann man dort
   einfügen und mit **„Text als Netz einlesen“** als Netz weiterbearbeiten.
 
+**Probebild:** „Probebild …“ rechnet ein Einzelbild aus echten Dateien
+durch die Kette und zeigt es vorher und nachher. Dazu je Eingabe den
+Dateipfad auf dem Server und die Sekunde angeben (die Sekunde gilt für
+die erste Datei); bei mehreren Bild-Ausgängen den Ausgang wählen. Es
+läuft als ffmpeg-Job auf dem Orchestrator-Rechner, braucht deshalb das
+Recht `jobs.run` und beachtet die dort eingestellten erlaubten Ordner.
+`movie`/`amovie` sind im Probebild gesperrt. Reine Tonketten haben kein
+Probebild. Variablen wie `${input.path}` werden nicht aufgelöst.
+
 „Übernehmen“ prüft, dass nichts offen ist. Mit „Abbrechen“ wird bei
 Änderungen nachgefragt. Referenziert die Kette mehr als eine Quelle
 (z. B. Logo: `1:v`), gehört die Datei im Reiter „Filter“ unter **Weitere

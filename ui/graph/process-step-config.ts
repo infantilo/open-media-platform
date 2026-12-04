@@ -1119,7 +1119,7 @@ function buildScriptWizardConvert(vars: VariableOption[]): ScriptWizardForm {
       syncFilterSummary();
       refreshAllQuickLabels();
       el.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    }, [input.input.value.trim(), ...additionalInputs.map((e) => e.input.value.trim())]);
   });
   filterClearBtn.addEventListener("click", () => {
     filterGraph = null;

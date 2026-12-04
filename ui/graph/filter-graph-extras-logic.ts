@@ -260,3 +260,26 @@ export function parseFilterComplex(text: string, filters: { name: string; io: st
   ends.forEach((e, i) => b.link(e.node, b.output(e.label ?? t("fg.75f7d9", { p0: i + 1 })), 0, e.port));
   return { ok: true, graph: { nodes: b.nodes, edges: b.edges } };
 }
+
+// ---- Probebild -----------------------------------------------------------------------------------
+
+export interface PreviewPlan {
+  inputIndexes: number[]; // 0 … höchste benutzte Eingabedatei
+  video: string[]; // Labels der Bild-Ausgänge
+  audio: string[];
+}
+
+// Was für ein Probebild gebraucht wird; null = die Kette erzeugt kein Bild.
+export function previewPlan(graph: FilterGraph, outputLabels: string[]): PreviewPlan | null {
+  const used = graph.nodes.filter((n) => n.kind === "input").map((n) => Number((n.label ?? "").split(":")[0])).filter((n) => Number.isInteger(n) && n >= 0 && n < 8);
+  const outputs = graph.nodes.filter((n) => n.kind === "output");
+  const video: string[] = [], audio: string[] = [];
+  outputs.forEach((out, i) => {
+    // Typ vom Ursprung; offene Filter (concat) gelten als Bild, außer die Datei-Spur sagt Ton.
+    const edge = graph.edges.find((e) => e.toNode === out.id);
+    const from = graph.nodes.find((n) => n.id === edge?.fromNode);
+    (from && padType(from, "output", edge!.fromPort) === "a" ? audio : video).push(outputLabels[i]);
+  });
+  if (video.length === 0) return null;
+  return { inputIndexes: Array.from({ length: Math.max(0, ...used) + 1 }, (_, i) => i), video, audio };
+}

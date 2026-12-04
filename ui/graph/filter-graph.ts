@@ -28,9 +28,11 @@ import {
   type PadType,
   padType,
   parseFilterComplex,
+  previewPlan,
   TEMPLATE_IDS,
   templateGraph,
 } from "./filter-graph-extras-logic.ts";
+import { apiFetch } from "../shell/connection.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 
@@ -136,6 +138,8 @@ export function openFilterGraphEditor(
   initialGraph: FilterGraph | null,
   initialPositions: Record<string, Point> | null,
   onApply: (graph: FilterGraph, positions: Record<string, Point>, filterComplex: string, outputLabels: string[]) => void,
+  // Eingabedateien des Schritts als Vorschlag fürs Probebild (Index = Eingabenummer).
+  files: string[] = [],
 ) {
   let nodes: GraphNode[] = initialGraph ? initialGraph.nodes.map((n) => ({ ...n, options: { ...n.options } })) : [];
   let edges: GraphEdge[] = initialGraph ? initialGraph.edges.map((e) => ({ ...e })) : [];
@@ -155,6 +159,7 @@ export function openFilterGraphEditor(
   panel.setAttribute("data-role", "filter-graph-editor");
 
   const toolbar = h("div", "display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid var(--omp-border);flex-shrink:0;");
+  const previewBtn = button(t("fge.preview"), "", "filter-graph-preview");
   const arrangeBtn = button(t("fg.3ce2cc"), "", "filter-graph-arrange");
   const cancelBtn = button(t("fg.4b9727"), "", "filter-graph-cancel");
   const applyBtn = button(t("fg.bf8310"), "", "filter-graph-apply");
@@ -165,7 +170,7 @@ export function openFilterGraphEditor(
     item.append(h("span", `width:10px;height:10px;border-radius:50%;background:${PAD_COLOR[type]};`), h("span", "", label));
     legend.appendChild(item);
   }
-  toolbar.append(h("div", "font-weight:600;flex:1;", t("fg.10c6b6")), legend, arrangeBtn, cancelBtn, applyBtn);
+  toolbar.append(h("div", "font-weight:600;flex:1;", t("fg.10c6b6")), legend, previewBtn, arrangeBtn, cancelBtn, applyBtn);
 
   const body = h("div", "flex:1;display:flex;min-height:0;");
   const palette = h("div", "width:250px;flex-shrink:0;border-right:1px solid var(--omp-border);padding:8px;overflow-y:auto;box-sizing:border-box;");
@@ -181,7 +186,10 @@ export function openFilterGraphEditor(
   const viewportGroup = svgEl("g");
   svg.appendChild(viewportGroup);
   const emptyHint = h("div", DIM + "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;text-align:center;padding:20px;", t("fge.emptyCanvas"));
-  canvasWrap.append(svg, emptyHint);
+  // Liegt über der unteren Hälfte der Fläche: Öffnen und Bilder verschieben nichts.
+  const previewPanel = h("div", "position:absolute;left:0;right:0;bottom:0;max-height:75%;overflow:auto;display:none;background:var(--omp-surface);border-top:1px solid var(--omp-border);padding:10px;box-sizing:border-box;");
+  previewPanel.setAttribute("data-role", "filter-preview");
+  canvasWrap.append(svg, emptyHint, previewPanel);
 
   // Textleiste unten: feste Höhe, damit beim Tippen nichts springt.
   const bottom = h("div", "display:flex;gap:8px;align-items:stretch;padding:8px;border-top:1px solid var(--omp-border);flex-shrink:0;height:84px;box-sizing:border-box;");
@@ -214,6 +222,7 @@ export function openFilterGraphEditor(
   }
   function update() {
     changed = true;
+    previewPanel.style.display = "none";
     render();
     syncText();
   }
@@ -663,6 +672,105 @@ export function openFilterGraphEditor(
     const scale = Math.min(1, (rect.width - 40) / width, (rect.height - 40) / height);
     viewport = { scale, x: (rect.width - width * scale) / 2 - minX * scale, y: (rect.height - height * scale) / 2 - minY * scale };
   }
+
+  // ---- Probebild --------------------------------------------------------
+
+  const fileValues = new Map<number, string>();
+  const PATHS_KEY = "omp-filter-preview-files";
+  const remembered = (): string[] => {
+    try {
+      return JSON.parse(localStorage.getItem(PATHS_KEY) ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  };
+  function openPreview() {
+    const compiled = compileFilterGraph({ nodes, edges });
+    const dangling = danglingOutput({ nodes, edges });
+    if (!compiled.ok || dangling) {
+      showToast(!compiled.ok ? compiled.error : t("fge.dangling", { p0: dangling!.filterName ?? "" }), { variant: "error" });
+      return;
+    }
+    const plan = previewPlan({ nodes, edges }, compiled.result.outputLabels);
+    if (!plan) {
+      showToast(t("fge.noVideo"), { variant: "error" });
+      return;
+    }
+    previewPanel.replaceChildren();
+    previewPanel.style.display = "block";
+    const row = h("div", "display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;");
+    const labelled = (text: string, control: HTMLElement, css = "") => {
+      const l = h("label", "display:flex;flex-direction:column;gap:2px;" + css);
+      l.append(h("span", DIM, text), control);
+      row.appendChild(l);
+    };
+    const inputs = plan.inputIndexes.map((index) => {
+      const field = h("input", "width:100%;box-sizing:border-box;");
+      field.setAttribute("data-role", `filter-preview-file-${index}`);
+      field.placeholder = "/pfad/zur/datei.mp4";
+      const given = files[index] ?? "";
+      field.value = fileValues.get(index) ?? (given.startsWith("/") && !given.includes("${") ? given : remembered()[index] ?? "");
+      field.addEventListener("input", () => fileValues.set(index, field.value));
+      labelled(t("fge.file", { p0: index }), field, "flex:1;min-width:240px;");
+      return field;
+    });
+    const at = h("input", "width:80px;");
+    at.type = "number";
+    at.min = "0";
+    at.step = "0.5";
+    at.value = "1";
+    labelled(t("fge.second"), at);
+    const show = h("select", "");
+    plan.video.forEach((label, i) => show.appendChild(new Option(nodes.filter((n) => n.kind === "output")[compiled.result.outputLabels.indexOf(label)]?.label || String(i + 1), label)));
+    if (plan.video.length > 1) labelled(t("fg.2b73e4"), show);
+    const run = button(t("fge.run"), "", "filter-preview-run");
+    run.className = "omp-btn-primary";
+    const close = button(t("fge.close"), "", "filter-preview-close");
+    close.addEventListener("click", () => (previewPanel.style.display = "none"));
+    row.append(run, close);
+    const images = h("div", "display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;");
+    const message = h("pre", "white-space:pre-wrap;margin:8px 0 0;font-size:var(--omp-font-size-xs);");
+    message.setAttribute("data-role", "filter-preview-message");
+    run.addEventListener("click", () => {
+      const paths = inputs.map((f) => f.value.trim());
+      localStorage.setItem(PATHS_KEY, JSON.stringify(paths));
+      run.disabled = true;
+      images.replaceChildren();
+      message.style.color = "";
+      message.textContent = t("fge.running");
+      const fail = (text: string) => {
+        message.style.color = "var(--omp-error)";
+        message.textContent = text;
+      };
+      void apiFetch("/api/v1/jobs/frame", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inputs: paths, filterComplex: compiled.result.filterComplex, outputs: plan.video, audioOutputs: plan.audio, show: show.value || plan.video[0], at: Number(at.value) || 0 }),
+      }).then(async (r) => {
+        const text = await r.text();
+        if (!r.ok) {
+          if (r.status === 403) return fail(t("fge.forbidden"));
+          try {
+            return fail((JSON.parse(text) as { error: string }).error);
+          } catch {
+            return fail(text);
+          }
+        }
+        const data = JSON.parse(text) as { before: string; after: string };
+        message.textContent = "";
+        for (const [label, png] of [[t("fge.before"), data.before], [t("fge.after"), data.after]]) {
+          const figure = h("figure", "margin:0;flex:1;min-width:240px;max-width:640px;");
+          const img = h("img", "width:100%;background:repeating-conic-gradient(#333 0 25%,#222 0 50%) 0 0/16px 16px;");
+          img.src = `data:image/png;base64,${png}`;
+          img.alt = label;
+          figure.append(h("figcaption", DIM, label), img);
+          images.appendChild(figure);
+        }
+      }).catch((err) => fail(String(err))).finally(() => (run.disabled = false));
+    });
+    previewPanel.append(row, message, images);
+  }
+  previewBtn.addEventListener("click", openPreview);
 
   arrangeBtn.addEventListener("click", () => {
     arrange();

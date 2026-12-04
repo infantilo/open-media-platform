@@ -894,6 +894,15 @@ right:
 - **At the bottom** the resulting filter text. Existing text can be
   pasted there and edited as a graph after **"Read text as graph"**.
 
+**Preview frame:** "Preview frame …" runs a single frame of real files
+through the chain and shows it before and after. Give the path on the
+server for each input and the second (the second applies to the first
+file); with several video outputs choose one. It runs as an ffmpeg job
+on the orchestrator machine, therefore needs the right `jobs.run` and
+respects the allowed folders configured there. `movie`/`amovie` are
+blocked in the preview. Audio-only chains have no preview. Variables
+such as `${input.path}` are not resolved.
+
 "Apply" checks that nothing is left open. "Cancel" asks if there are
 changes. If the chain references more than one source (e.g. logo:
 `1:v`), add the file in the "Filter" tab under **Further input files** —

@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { compileFilterGraph, type GraphNode } from "./filter-graph-logic.ts";
-import { compatible, connect, danglingOutput, filterGroup, padType, parseFilterComplex, parseOptionSpec, TEMPLATE_IDS, templateGraph } from "./filter-graph-extras-logic.ts";
+import { compatible, connect, danglingOutput, filterGroup, padType, parseFilterComplex, parseOptionSpec, previewPlan, TEMPLATE_IDS, templateGraph } from "./filter-graph-extras-logic.ts";
 
 const FILTERS = [
   { name: "scale", io: "V->V" }, { name: "pad", io: "V->V" }, { name: "overlay", io: "VV->V" }, { name: "split", io: "V->N" },
@@ -62,4 +62,16 @@ Deno.test("Text einlesen: Fehler werden benannt", () => {
   for (const text of ["", "gibtsnicht=1", "[fehlt]scale=1:1", "[0:v]scale[a];[0:v]scale[a]"]) {
     assertEquals(parseFilterComplex(text, FILTERS, "t").ok, false, text);
   }
+});
+
+Deno.test("previewPlan: Eingaben und Bild-/Ton-Ausgänge", () => {
+  const plan = (id: Parameters<typeof templateGraph>[0]) => {
+    const g = templateGraph(id, "p");
+    const c = compileFilterGraph(g);
+    assert(c.ok);
+    return previewPlan(g, c.result.outputLabels);
+  };
+  assertEquals(plan("logo")?.inputIndexes, [0, 1]);
+  assertEquals(plan("ladder")?.video.length, 3);
+  assertEquals(plan("loudness"), null);
 });
