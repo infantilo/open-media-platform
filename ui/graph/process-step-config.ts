@@ -564,10 +564,10 @@ function buildHumanTask(cfg: Record<string, unknown>, isApproval: boolean): Form
   const role = textInput(String(cfg.role ?? ""), tt("psc.01daf3"), "role");
   const prio = select(
     [
-      { value: "low", label: "niedrig" },
+      { value: "low", label: tt("psx.prioLow") },
       { value: "normal", label: "normal" },
-      { value: "high", label: "hoch" },
-      { value: "urgent", label: "dringend" },
+      { value: "high", label: tt("psx.prioHigh") },
+      { value: "urgent", label: tt("psx.prioUrgent") },
     ],
     String(cfg.priority ?? "normal"),
     "priority",
@@ -889,7 +889,7 @@ function codecPicker(
   withOptions = true,
 ): { el: HTMLElement; read(): { codec: string; options: Record<string, string> } } {
   const wrap = h("div", "");
-  const sel = select([{ value: "", label: "lade Codecs …" }], "");
+  const sel = select([{ value: "", label: tt("psx.loadCodecs") }], "");
   const panel = withOptions ? ffmpegOptionsList(vars) : null;
   wrap.append(sel);
   if (panel) wrap.append(panel.el);
@@ -914,7 +914,7 @@ function codecPicker(
 
 function formatPicker(vars: VariableOption[], withOptions: boolean): { el: HTMLElement; read(): { format: string; options: Record<string, string> } } {
   const wrap = h("div", "");
-  const sel = select([{ value: "", label: "lade Container …" }], "");
+  const sel = select([{ value: "", label: tt("psx.loadFormats") }], "");
   const panel = withOptions ? ffmpegOptionsList(vars) : null;
   wrap.append(sel);
   if (panel) wrap.append(panel.el);
@@ -1189,7 +1189,7 @@ function buildScriptWizardConvert(vars: VariableOption[]): ScriptWizardForm {
     additionalInputs.push(entry);
     additionalInputsList.appendChild(row);
   };
-  const addAdditionalInputBtn = h("button", "margin-top:4px;", "+ weitere Eingabedatei");
+  const addAdditionalInputBtn = h("button", "margin-top:4px;", tt("psx.addInput"));
   addAdditionalInputBtn.type = "button";
   addAdditionalInputBtn.addEventListener("click", () => addAdditionalInput());
 
@@ -1255,7 +1255,7 @@ function buildScriptWizardConvert(vars: VariableOption[]): ScriptWizardForm {
     syncQuickLabels();
     quickLabelRefreshers.push(syncQuickLabels);
     const mediaTypeSel = select([{ value: "audio", label: tt("psc.b22f04") }, { value: "video", label: tt("psc.34e2d1") }, { value: "subtitle", label: tt("psc.b5b672") }], "audio");
-    const codecSel = select([{ value: "", label: "lade Codecs …" }], "");
+    const codecSel = select([{ value: "", label: tt("psx.loadCodecs") }], "");
     const optionsPanel = ffmpegOptionsList(vars);
     const metadataEditor = keyValueEditor([], { keyPlaceholder: "z. B. title, language, …", valuePlaceholder: tt("psc.5a597b"), name: `track-meta-${outputTrackRows.length}` });
     const rm = h("button", "margin-top:4px;", tt("psc.e9da74"));
@@ -1408,7 +1408,7 @@ function buildScriptWizardConcat(vars: VariableOption[]): ScriptWizardForm {
   const list = h("div", "");
   // Verlustfrei-Häkchen (weiter unten definiert) blendet pro-Clip
   // Beschnitt-Felder aus — jede addClip()-Zeile trägt ihre beiden
-  // Feld-Wrapper hier ein, damit auch NACHTRÄGLICH per "+ weiterer Clip"
+  // Feld-Wrapper hier ein, damit auch NACHTRÄGLICH per tt("psx.addClip")
   // hinzugefügte Zeilen sofort den aktuellen Sichtbarkeits-Zustand
   // bekommen (s. syncLosslessVisibility).
   const trimFieldsEls: HTMLElement[] = [];
@@ -1461,7 +1461,7 @@ function buildScriptWizardConcat(vars: VariableOption[]): ScriptWizardForm {
   };
   addClip();
   addClip();
-  const addBtn = h("button", "margin-top:6px;", "+ weiterer Clip");
+  const addBtn = h("button", "margin-top:6px;", tt("psx.addClip"));
   addBtn.type = "button";
   addBtn.addEventListener("click", addClip);
 
@@ -1647,7 +1647,7 @@ function buildScriptWizardOverlay(vars: VariableOption[]): ScriptWizardForm {
     redrawTimeline();
   };
   addEvent();
-  const addBtn = h("button", "margin-top:6px;", "+ weiteres Ereignis");
+  const addBtn = h("button", "margin-top:6px;", tt("psx.addEvent"));
   addBtn.type = "button";
   addBtn.addEventListener("click", addEvent);
 
@@ -1994,13 +1994,13 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
     closeExplorer();
   };
   const updateExplorerIndexStatus = () => {
-    const globalPart = globalFlagsLoaded ? tt("psc.a6eb55", { p0: fetchedGlobalFlagDefs.length }) : "globale Flags laden …";
+    const globalPart = globalFlagsLoaded ? tt("psc.a6eb55", { p0: fetchedGlobalFlagDefs.length }) : tt("psx.loadFlags");
     const paramPart = fullOptionIndexReady
       ? tt("psc.345b00", { p0: fullOptionIndex.length })
       : fullOptionIndexStarted
       ? tt("psc.a96ba4", { p0: fullOptionIndex.length })
       : tt("psc.d79ecf");
-    explorerIndexStatus.textContent = `${globalPart} · ${paramPart} durchsuchbar.`;
+    explorerIndexStatus.textContent = tt("psx.searchable", { p0: globalPart, p1: paramPart });
   };
   // Tastatur-Navigation über alle Top-Level-Treffer hinweg (Kapitel 25
   // R5) — bewusst NICHT auf die dynamisch nachgeladenen Unteroptionen
@@ -2321,7 +2321,8 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   copyBtn.type = "button";
   copyBtn.addEventListener("click", () => {
     const text = (mode === "advanced" ? expertPreview : preview).textContent ?? "";
-    void navigator.clipboard?.writeText(text).then(() => showToast(tt("psc.drawer.copied")));
+    if (!text) return;
+    void copyText(text).then((ok) => showToast(tt(ok ? "psc.drawer.copied" : "psc.drawer.copyFailed"), { variant: ok ? "info" : "error" }));
   });
   previewHead.append(h("span", "", tt("psc.sec.command")), copyBtn);
   preview.style.cssText += "max-height:22vh;overflow:auto;margin-bottom:0;";
@@ -2393,7 +2394,7 @@ interface MethodSpec {
 
 function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]): FormPart {
   const el = h("div", "");
-  const inst = select([{ value: "", label: "lade laufende Microservices …" }], "", "instanceId");
+  const inst = select([{ value: "", label: tt("psx.loadServices") }], "", "instanceId");
   const meth = select([{ value: "", label: tt("psc.d8e721") }], "", "method");
   const argsBox = h("div", "");
   const argsIn: Record<string, { read(): string; type: string }> = {};
@@ -2504,7 +2505,7 @@ function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]
 
 function buildSubworkflow(cfg: Record<string, unknown>): FormPart {
   const el = h("div", "");
-  const defSel = select([{ value: "", label: "lade Prozesse …" }], "", "processDefinitionId");
+  const defSel = select([{ value: "", label: tt("psx.loadProcesses") }], "", "processDefinitionId");
   const verSel = select([{ value: "", label: tt("psc.249a28") }], "", "processVersionId");
   const inputPairs = flatStringObject(cfg.input);
   const inputKv = inputPairs !== null ? keyValueEditor(inputPairs, { keyPlaceholder: tt("psc.144d62"), valuePlaceholder: tt("psc.7b71ec"), name: "subinput" }) : null;
@@ -2657,6 +2658,23 @@ function buildForm(step: DraftStep, ctx: StepConfigContext, vars: VariableOption
       return buildInfoOnly(tt("psc.3ee9be"), cfg);
     default:
       return buildInfoOnly(tt("psc.7cc481"), cfg);
+  }
+}
+
+// Zwischenablage; ohne sicheren Kontext (http im Netz) fehlt navigator.clipboard, dann über ein verstecktes Textfeld.
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0;";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
   }
 }
 

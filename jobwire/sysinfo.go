@@ -28,21 +28,23 @@ type DiskUse struct {
 
 // Sysinfo ist der Zustand eines Rechners.
 type Sysinfo struct {
-	Hostname     string            `json:"hostname"`
-	At           time.Time         `json:"at"`
-	CPUs         int               `json:"cpus"`
-	Load1        float64           `json:"load1"`
-	MemTotal     uint64            `json:"memTotal"`
-	MemAvailable uint64            `json:"memAvailable"`
-	ShmTotal     uint64            `json:"shmTotal"`
-	ShmFree      uint64            `json:"shmFree"`
-	ShmErr       string            `json:"shmErr,omitempty"`
+	Hostname     string    `json:"hostname"`
+	At           time.Time `json:"at"`
+	CPUs         int       `json:"cpus"`
+	Load1        float64   `json:"load1"`
+	MemTotal     uint64    `json:"memTotal"`
+	MemAvailable uint64    `json:"memAvailable"`
+	ShmTotal     uint64    `json:"shmTotal"`
+	ShmFree      uint64    `json:"shmFree"`
+	ShmErr       string    `json:"shmErr,omitempty"`
 	// RmemMax: net.core.rmem_max in Bytes (größter UDP-Empfangspuffer); 0 = nicht feststellbar.
-	RmemMax uint64 `json:"rmemMax,omitempty"`
-	OpenFDs      int               `json:"openFds"`
-	FDLimit      int               `json:"fdLimit"`
-	Disks        []DiskUse         `json:"disks"`
-	Files        map[string]string `json:"files,omitempty"` // Textberichte: Name → Inhalt (Prozesse, Kernel-Meldungen, …)
+	RmemMax          uint64            `json:"rmemMax,omitempty"`
+	FFmpegVersion    string            `json:"ffmpegVersion,omitempty"`
+	GStreamerVersion string            `json:"gstreamerVersion,omitempty"`
+	OpenFDs          int               `json:"openFds"`
+	FDLimit          int               `json:"fdLimit"`
+	Disks            []DiskUse         `json:"disks"`
+	Files            map[string]string `json:"files,omitempty"` // Textberichte: Name → Inhalt (Prozesse, Kernel-Meldungen, …)
 }
 
 // DiskTarget ist ein zu messender Pfad.
@@ -80,6 +82,7 @@ func ProbeSystem(disks []DiskTarget) Sysinfo {
 	if data, err := os.ReadFile("/proc/sys/net/core/rmem_max"); err == nil {
 		s.RmemMax, _ = strconv.ParseUint(strings.TrimSpace(string(data)), 10, 64)
 	}
+	s.FFmpegVersion, s.GStreamerVersion = MediaVersions()
 	if data, err := os.ReadFile("/proc/loadavg"); err == nil {
 		s.Load1 = ParseLoad1(string(data))
 	}

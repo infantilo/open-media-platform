@@ -734,6 +734,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	hostSysCache := newSysCache(options.hostSysinfo, 20*time.Second)
 	// Selbsttest und Support-Paket (Kap. 72): sammeln über den eigenen Router mit den Rechten der aufrufenden Person.
 	mux.HandleFunc("GET /api/v1/admin/selftest", g.requireVerbGlobal(authz.VerbAdmin, handleSelftest(mux, cfg.ClusterDataDir, clusterSvc, hostSysCache, options.trends)))
+	mux.HandleFunc("GET /api/v1/admin/media-versions", g.requireVerbGlobal(authz.VerbAdmin, handleMediaVersions(mux, hostSysCache)))
 	// MXL-Flows der lokalen Domain mit Schreiber-Zuordnung und Rest-Erkennung.
 	if options.mxlDomains != nil {
 		mux.HandleFunc("GET /api/v1/admin/mxl/domains", g.requireVerbGlobal(authz.VerbAdmin, handleListMXLDomains(options.mxlDomains, launcherSvc)))

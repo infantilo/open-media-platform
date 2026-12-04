@@ -9,6 +9,8 @@
 // echten `/api/v1/tools/ffmpeg/filters`-Liste (W1) — keine
 // eingebaute Positivliste, kein Sonderfall für einzelne Filter.
 
+import { t } from "../shell/i18n.ts";
+
 // ---- Filter-IO-Notation ("V->V", "AA->A", "N->N", "|->A") ----------------------------------------
 
 export interface FilterPadSpec {
@@ -139,11 +141,11 @@ export type CompileResult = { ok: true; result: CompiledFilterGraph } | { ok: fa
 
 export function compileFilterGraph(graph: FilterGraph): CompileResult {
   if (graph.nodes.filter((n) => n.kind === "output").length === 0) {
-    return { ok: false, error: "Mindestens ein Ausgang ist nötig." };
+    return { ok: false, error: t("psx.fgNoOutput") };
   }
 
   const order = dependencyOrder(graph.nodes, graph.edges);
-  if (!order) return { ok: false, error: "Der Filter-Graph enthält einen Kreis (eine Verbindung führt zyklisch zurück)." };
+  if (!order) return { ok: false, error: t("psx.fgCycle") };
 
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
   const incomingByPort = (nodeId: string, port: number): GraphEdge | undefined =>
@@ -157,7 +159,7 @@ export function compileFilterGraph(graph: FilterGraph): CompileResult {
   for (const n of graph.nodes) {
     if (n.kind !== "input") continue;
     const label = n.label?.trim();
-    if (!label) return { ok: false, error: `Eingang „${n.id}" hat keine Kennung (z. B. 0:v).` };
+    if (!label) return { ok: false, error: t("psx.fgNoLabel", { p0: n.id }) };
     outputLabelOf.set(`${n.id}:0`, label);
   }
 
@@ -173,11 +175,11 @@ export function compileFilterGraph(graph: FilterGraph): CompileResult {
     for (let i = 0; i < inCount; i++) {
       const edge = incomingByPort(id, i);
       if (!edge) {
-        const what = node.kind === "output" ? `Ausgang „${node.label || id}"` : `Eingang ${i + 1} von „${node.filterName}"`;
-        return { ok: false, error: `${what} ist nicht verbunden.` };
+        const what = node.kind === "output" ? t("psx.fgOutput", { p0: node.label || id }) : t("psx.fgInput", { p0: i + 1, p1: node.filterName });
+        return { ok: false, error: t("psx.fgUnconnected", { p0: what }) };
       }
       const label = outputLabelOf.get(`${edge.fromNode}:${edge.fromPort}`);
-      if (!label) return { ok: false, error: `Interne Reihenfolge-Verletzung an Knoten „${id}" — bitte die Verbindung neu ziehen.` };
+      if (!label) return { ok: false, error: t("psx.fgOrder", { p0: id }) };
       inLabels.push(label);
     }
 

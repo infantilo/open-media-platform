@@ -129,7 +129,7 @@ export function openAudioMatrixEditor(
           cells.set(cellKey(cell.sourceIndex, cell.channelIndex, cell.outputIndex), cell);
         }
         outputCount = Math.max(outputCount, preset.outputCount);
-        showToast(`"${preset.label}" angewendet (Ausgangsspur 1${preset.outputCount > 1 ? `–${preset.outputCount}` : ""}).`, { variant: "info" });
+        showToast(t("psx.presetApplied", { p0: preset.label, p1: preset.outputCount > 1 ? `1–${preset.outputCount}` : "1" }), { variant: "info" });
         renderOutputControl();
         renderTable();
       });
@@ -226,7 +226,7 @@ export function openAudioMatrixEditor(
       sourcesSection.appendChild(card);
     });
 
-    const addBtn = h("button", "margin-top:4px;", "+ weitere Quelldatei (Auxinput)");
+    const addBtn = h("button", "margin-top:4px;", t("psx.addAux"));
     addBtn.type = "button";
     addBtn.addEventListener("click", () => {
       sources.push({ inputPath: "", channelCount: 2, layout: "stereo" });

@@ -1777,6 +1777,10 @@ one below the other):
   database content and reloads the page automatically after a few seconds
   as soon as the orchestrator is reachable again (details:
   `docs/MANUAL.md` §5, including the supervisor process needed for it).
+- **ffmpeg and GStreamer versions**: *System update* lists the installed
+  version per machine (server and hosts). "unknown" means the host is
+  unreachable or its agent is too old. Container nodes ship their own
+  versions.
 - **System update** — installs a new version of the server by
   browser upload (firmware-like, without access to the machine):
 

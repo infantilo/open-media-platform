@@ -1797,6 +1797,10 @@ untereinander):
   Datenbankinhalt und lädt die Seite nach einigen Sekunden automatisch
   neu, sobald der Orchestrator wieder erreichbar ist (Details:
   `docs/HANDBUCH.md` §5, inkl. des dafür nötigen Supervisor-Prozesses).
+- **Versionen von ffmpeg und GStreamer**: unter *System-Update* steht je
+  Rechner (Server und Hosts), welche Version installiert ist. „unbekannt“
+  heißt: Host nicht erreichbar oder Agent zu alt. Container-Nodes bringen
+  eigene Versionen mit.
 - **System-Update** — spielt eine neue Version des Servers per
   Browser-Upload ein (Firmware-artig, ohne Zugriff auf die Maschine):
 

@@ -40,6 +40,38 @@ import { login, whoami } from "./auth.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { showToast } from "../kit/omp-toast.ts";
 
+// ffmpeg-/GStreamer-Version je Rechner (Orchestrator und Hosts); wird nach dem Aufbau nachgeladen.
+function mediaVersionsTable(): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.setAttribute("data-role", "media-versions");
+  wrap.style.cssText = "margin:8px 0 12px;";
+  void apiFetch("/api/v1/admin/media-versions").then(async (r) => {
+    if (!r.ok) return;
+    const rows = (await r.json()) as { host: string; local: boolean; ffmpeg: string; gstreamer: string; known: boolean }[];
+    const table = document.createElement("table");
+    table.style.cssText = "border-collapse:collapse;";
+    const add = (cells: string[], tag: "td" | "th") => {
+      const tr = table.insertRow();
+      for (const text of cells) {
+        const c = document.createElement(tag);
+        c.textContent = text;
+        c.style.cssText = "text-align:left;padding:2px 16px 2px 0;";
+        tr.appendChild(c);
+      }
+    };
+    add([tt("mv.host"), "ffmpeg", "GStreamer"], "th");
+    for (const row of rows) {
+      const none = row.known ? tt("mv.missing") : tt("mv.unknown");
+      add([row.local ? `${row.host} (${tt("mv.local")})` : row.host, row.ffmpeg || none, row.gstreamer || none], "td");
+    }
+    const note = document.createElement("div");
+    note.textContent = tt("mv.note");
+    note.style.cssText = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
+    wrap.append(table, note);
+  }).catch(() => {});
+  return wrap;
+}
+
 interface UserEntry {
   id: string;
   username: string;
@@ -2014,6 +2046,7 @@ class AdminView extends HTMLElement {
     fw.textContent = upd ? formatFirmwareLong(upd.current) : tt("adm.2a87f2");
     if (!upd) void fetchBuildInfo().then((i) => { if (i && !this.#upd) fw.textContent = formatFirmwareLong(i); });
     section.appendChild(fw);
+    section.appendChild(mediaVersionsTable());
 
     const info = document.createElement("div");
     info.style.cssText = "color:var(--omp-text-dim);margin:6px 0 12px;white-space:pre-wrap;";

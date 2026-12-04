@@ -790,7 +790,7 @@ export const GENERIC_SCRIPT_TASKS: GenericScriptTask[] = [
         label: tt("pscl.f59f69"),
         help: tt("pscl.4cba27"),
         minItems: 2,
-        addLabel: "+ weitere Rendition",
+        addLabel: tt("psx.addRendition"),
         itemLabel: (i) => tt("pscl.475096", { p0: i + 1 }),
         itemFields: [
           { kind: "text", id: "label", label: tt("pscl.49ee30"), defaultValue: "", placeholder: "z. B. 1080p", required: true },

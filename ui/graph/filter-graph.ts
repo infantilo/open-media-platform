@@ -158,7 +158,7 @@ export function openFilterGraphEditor(
       item.addEventListener("click", () => addFilterNode(f));
       filterList.appendChild(item);
     }
-    if (shown.length === 0) filterList.appendChild(h("div", "font-size:11px;color:var(--omp-text-dim);", q ? t("fg.f3a961") : "lade Filter …"));
+    if (shown.length === 0) filterList.appendChild(h("div", "font-size:11px;color:var(--omp-text-dim);", q ? t("fg.f3a961") : t("psx.loadFilters")));
   };
   filterSearch.addEventListener("input", renderFilterList);
   (async () => {
@@ -323,7 +323,7 @@ export function openFilterGraphEditor(
       }
       const defs = optionDefs.get(node.id);
       if (defs === undefined) {
-        fowrap.appendChild(h("div", "color:#999;", "lade Optionen …"));
+        fowrap.appendChild(h("div", "color:#999;", t("psx.loadOptions")));
       } else {
         for (const opt of defs) {
           const row = h("div", "margin-bottom:2px;");
