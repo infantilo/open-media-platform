@@ -1,0 +1,703 @@
+// Tab „News Cut“: Projektliste → Editor (Material, Quellplayer mit Marken, Vorschau, Zeitleiste). Die Schnittlogik liegt
+// in logic.ts; gespeichert wird nur ausdrücklich.
+import { apiFetch, authToken, confirmDialog, dateLocale, showToast, t } from "../host.ts";
+import {
+  change,
+  type Clip,
+  clipEnd,
+  clipLen,
+  insert,
+  overwrite,
+  remove,
+  segmentFor,
+  timecode,
+  timelineLength,
+  type Track,
+  TRACKS,
+  unlink,
+} from "./logic.ts";
+
+interface Rate {
+  num: number;
+  den: number;
+}
+interface Source {
+  ref: string;
+  title: string;
+  growing?: boolean;
+  frames: number;
+  rate: Rate;
+  audioStreams: number;
+}
+interface Project {
+  id: string;
+  title: string;
+  rate: Rate;
+  width: number;
+  height: number;
+  doc: { clips: Clip[] };
+  revision: number;
+  updatedBy: string;
+  updatedAt: string;
+}
+interface Job {
+  id: string;
+  profile: string;
+  state: "queued" | "running" | "done" | "failed";
+  error?: string;
+  assetId?: string;
+  revision: number;
+}
+interface ProjectData {
+  project: Project;
+  sources: Record<string, Source>;
+  problems: string[] | null;
+  directBlockers: string[] | null;
+  renders: Job[];
+}
+interface Proxy {
+  key: string;
+  state: "queued" | "running" | "done" | "error";
+  frames: number;
+  segFrames: number;
+  verified: boolean;
+  error?: string;
+}
+
+const FORMATS: [string, number, number, number, number][] = [
+  ["1080p25", 25, 1, 1920, 1080],
+  ["1080p50", 50, 1, 1920, 1080],
+  ["720p50", 50, 1, 1280, 720],
+  ["1080p29.97", 30000, 1001, 1920, 1080],
+  ["1080p30", 30, 1, 1920, 1080],
+];
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (css) e.style.cssText = css;
+  if (text) e.textContent = text;
+  return e;
+}
+function btn(text: string, role: string, onClick: () => void): HTMLButtonElement {
+  const b = el("button", "", text);
+  b.type = "button";
+  b.setAttribute("data-role", role);
+  b.addEventListener("click", onClick);
+  return b;
+}
+const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
+const BOX = "border:1px solid var(--omp-border);border-radius:4px;padding:8px;box-sizing:border-box;min-width:0;";
+const ROW = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;";
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T; error: string }> {
+  try {
+    const blob = body instanceof Blob;
+    const res = await apiFetch(`/api/v1/newscut${path}`, {
+      method,
+      headers: body === undefined || blob ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : blob ? body : JSON.stringify(body),
+    });
+    const data = (await res.json().catch(() => ({}))) as T & { error?: string; problems?: string[] };
+    return { ok: res.ok, status: res.status, data, error: data.problems?.join(" · ") || data.error || `HTTP ${res.status}` };
+  } catch (e) {
+    return { ok: false, status: 0, data: {} as T, error: String(e) };
+  }
+}
+const mediaUrl = (path: string) => {
+  const tok = authToken();
+  return `/api/v1/newscut/media/${path}${tok ? `?access_token=${encodeURIComponent(tok)}` : ""}`;
+};
+const toastError = (text: string) => showToast(t("nc.error", { p0: text }));
+
+function download(name: string, data: unknown) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  a.download = name.replace(/[^\w.-]+/g, "_");
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// Quellplayer: spielt die Proxy-Stücke nacheinander und rechnet in Bildern der Quelle.
+class SegmentPlayer {
+  video = el("video", "width:100%;aspect-ratio:16/9;background:#000;display:block;");
+  frame = 0;
+  #index = -1;
+  #proxy: Proxy | null = null;
+  #rate: Rate = { num: 25, den: 1 };
+  onFrame: () => void = () => {};
+
+  constructor() {
+    this.video.preload = "auto";
+    this.video.setAttribute("data-role", "nc-source-video");
+    this.video.addEventListener("timeupdate", () => {
+      if (!this.#proxy || this.video.paused) return;
+      this.frame = this.#index * this.#proxy.segFrames + Math.floor(this.video.currentTime * this.#fps() + 0.001);
+      this.onFrame();
+    });
+    this.video.addEventListener("ended", () => {
+      if (!this.#proxy) return;
+      const next = (this.#index + 1) * this.#proxy.segFrames;
+      if (next < this.#proxy.frames) {
+        this.seek(next);
+        void this.video.play();
+      }
+    });
+  }
+  #fps = () => this.#rate.num / this.#rate.den;
+  load(proxy: Proxy, rate: Rate) {
+    const other = this.#proxy?.key !== proxy.key;
+    this.#proxy = proxy;
+    this.#rate = rate;
+    if (other) {
+      this.#index = -1;
+      this.frame = 0;
+    }
+    if (this.#index < 0 && proxy.frames > 0) this.seek(this.frame);
+  }
+  clear() {
+    this.#proxy = null;
+    this.#index = -1;
+    this.frame = 0;
+    this.video.removeAttribute("src");
+    this.video.load();
+  }
+  seek(frame: number) {
+    const p = this.#proxy;
+    if (!p || p.frames === 0) return;
+    this.frame = Math.max(0, Math.min(p.frames - 1, Math.round(frame)));
+    const { index, local } = segmentFor(this.frame, p.segFrames);
+    const time = (local + 0.5) / this.#fps(); // Bildmitte
+    if (index !== this.#index) {
+      this.#index = index;
+      this.video.src = mediaUrl(`${p.key}/${index}.mp4`);
+      this.video.addEventListener("loadedmetadata", () => (this.video.currentTime = time), { once: true });
+    } else {
+      this.video.currentTime = time;
+    }
+    this.onFrame();
+  }
+  toggle() {
+    if (this.video.paused) void this.video.play();
+    else this.video.pause();
+  }
+}
+
+class NewsCutView extends HTMLElement {
+  #data: ProjectData | null = null;
+  #sources = new Map<string, Source>();
+  #dirty = false;
+  #selected = "";
+  #cursor = 0;
+  #current: Source | null = null;
+  #markIn = 0;
+  #markOut = 0;
+  #player = new SegmentPlayer();
+  #proxyTimer: ReturnType<typeof setTimeout> | undefined;
+  #jobTimer: ReturnType<typeof setTimeout> | undefined;
+  #recorder: MediaRecorder | null = null;
+  #previewShown = "";
+
+  // Teile des Editors, die einzeln neu gezeichnet werden
+  #state = el("span", DIM + "min-width:110px;");
+  #sourceList = el("div", "overflow-y:auto;max-height:320px;");
+  #sourceInfo = el("div", DIM + "min-height:2.6em;");
+  #marks = el("div", "font-family:ui-monospace,monospace;font-size:var(--omp-font-size-sm);min-height:1.4em;");
+  #scrub = el("input", "width:100%;margin:4px 0;box-sizing:border-box;min-width:0;");
+  #timeline = el("div", "overflow-x:auto;");
+  #inspector = el("div", BOX + "width:260px;flex-shrink:0;");
+  #preview = el("video", "width:100%;aspect-ratio:16/9;background:#000;display:block;");
+  #jobs = el("div", DIM + "min-height:3em;");
+  #direct = el("div", DIM + "min-height:1.4em;");
+
+  connectedCallback() {
+    this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px;";
+    this.tabIndex = -1;
+    if (this.#data) void this.#pollJobs();
+    else void this.#showList();
+  }
+  disconnectedCallback() {
+    clearTimeout(this.#proxyTimer);
+    clearTimeout(this.#jobTimer);
+    this.#player.video.pause();
+    this.#preview.pause();
+    this.#recorder?.stop();
+  }
+
+  // ---- Projektliste --------------------------------------------------------
+
+  async #showList() {
+    this.#data = null;
+    clearTimeout(this.#proxyTimer);
+    clearTimeout(this.#jobTimer);
+    const r = await call<{ projects: Project[] }>("GET", "/projects");
+    this.replaceChildren(el("h2", "margin:0 0 8px;", t("nc.title")));
+    if (!r.ok) {
+      this.append(el("div", "color:var(--omp-error);", t("nc.error", { p0: r.error })));
+      return;
+    }
+    const name = el("input", "min-width:260px;");
+    name.placeholder = t("nc.name");
+    name.setAttribute("data-role", "nc-new-title");
+    const format = el("select");
+    FORMATS.forEach((f, i) => format.appendChild(new Option(f[0], String(i))));
+    const create = btn(t("nc.create"), "nc-create", async () => {
+      const [, num, den, width, height] = FORMATS[Number(format.value)];
+      const res = await call<Project>("POST", "/projects", { title: name.value, rate: { num, den }, width, height });
+      if (res.ok) void this.#openProject(res.data.id);
+      else toastError(res.error);
+    });
+    create.className = "omp-btn-primary";
+    const form = el("div", ROW + "margin-bottom:12px;");
+    form.append(el("span", "", t("nc.new")), name, format, create);
+    this.append(form);
+    if (r.data.projects.length === 0) this.append(el("div", DIM, t("nc.noProjects")));
+    for (const p of r.data.projects) {
+      const row = el("div", ROW + "padding:6px 0;border-bottom:1px solid var(--omp-border);");
+      row.append(
+        el("span", "flex:1;min-width:200px;", p.title),
+        el("span", DIM, `${timecode(timelineLength(p.doc.clips), p.rate.num, p.rate.den)} · ${t("nc.updated")}: ${new Date(p.updatedAt).toLocaleString(dateLocale())} ${p.updatedBy}`),
+        btn(t("nc.open"), "nc-open", () => void this.#openProject(p.id)),
+        btn(t("nc.delete"), "nc-delete", async () => {
+          if (!(await confirmDialog(t("nc.deleteAsk", { p0: p.title })))) return;
+          const res = await call("DELETE", `/projects/${p.id}`);
+          if (!res.ok) toastError(res.error);
+          void this.#showList();
+        }),
+      );
+      this.append(row);
+    }
+  }
+
+  // ---- Editor --------------------------------------------------------------
+
+  async #openProject(id: string) {
+    const r = await call<ProjectData>("GET", `/projects/${id}`);
+    if (!r.ok) return toastError(r.error);
+    this.#data = r.data;
+    this.#sources = new Map(Object.entries(r.data.sources));
+    this.#dirty = false;
+    this.#selected = "";
+    this.#current = null;
+    this.#cursor = timelineLength(r.data.project.doc.clips);
+    this.#previewShown = "";
+    this.#preview.removeAttribute("src");
+    this.#player.clear();
+    this.#buildEditor();
+    this.#renderAll();
+    void this.#loadSources("");
+    void this.#pollJobs();
+  }
+
+  #buildEditor() {
+    const p = this.#data!.project;
+    const head = el("div", ROW + "margin-bottom:8px;");
+    const title = el("input", "min-width:280px;font-weight:600;");
+    title.value = p.title;
+    title.setAttribute("data-role", "nc-title");
+    title.addEventListener("input", () => {
+      p.title = title.value;
+      this.#touch();
+    });
+    const save = btn(t("nc.save"), "nc-save", () => void this.#save());
+    save.className = "omp-btn-primary";
+    head.append(
+      btn(t("nc.back"), "nc-back", async () => {
+        if (this.#dirty && !(await confirmDialog(t("nc.unsaved")))) return;
+        void this.#showList();
+      }),
+      title,
+      save,
+      this.#state,
+    );
+
+    // Material
+    const search = el("input", "width:100%;box-sizing:border-box;margin-bottom:4px;");
+    search.placeholder = t("nc.search");
+    search.addEventListener("input", () => void this.#loadSources(search.value));
+    const material = el("div", BOX + "width:260px;flex-shrink:0;");
+    material.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.sources")), search, this.#sourceList);
+
+    // Quellplayer
+    this.#scrub.type = "range";
+    this.#scrub.min = "0";
+    this.#scrub.max = "0";
+    this.#scrub.setAttribute("data-role", "nc-scrub");
+    this.#scrub.addEventListener("input", () => {
+      this.#player.video.pause();
+      this.#player.seek(Number(this.#scrub.value));
+    });
+    this.#player.onFrame = () => this.#renderMarks();
+    const transport = el("div", ROW);
+    transport.append(
+      btn("−1", "nc-step-back", () => this.#step(-1)),
+      btn(t("nc.play"), "nc-play", () => this.#player.toggle()),
+      btn("+1", "nc-step", () => this.#step(1)),
+      btn(t("nc.markIn"), "nc-mark-in", () => this.#mark("in")),
+      btn(t("nc.markOut"), "nc-mark-out", () => this.#mark("out")),
+    );
+    const actions = el("div", ROW + "margin-top:6px;");
+    actions.append(
+      btn(t("nc.insertAV"), "nc-insert", () => this.#add("insert", ["v", "a1"])),
+      btn(t("nc.overAV"), "nc-overwrite", () => this.#add("over", ["v", "a1"])),
+      btn(t("nc.overV"), "nc-broll", () => this.#add("over", ["v"])),
+      btn(t("nc.addAtmo"), "nc-atmo", () => this.#add("over", ["a2"])),
+    );
+    const source = el("div", BOX + "flex:1;min-width:320px;");
+    source.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.source")), this.#player.video, this.#scrub, this.#marks, this.#sourceInfo, transport, actions);
+
+    // Vorschau und Ausgabe
+    this.#preview.controls = true;
+    this.#preview.setAttribute("data-role", "nc-preview-video");
+    const outputs = el("div", ROW);
+    outputs.append(
+      btn(t("nc.preview"), "nc-preview", () => void this.#render("preview")),
+      btn(t("nc.renderMxf"), "nc-render-mxf", () => void this.#render("mxf")),
+      btn(t("nc.renderMp4"), "nc-render-mp4", () => void this.#render("mp4")),
+      btn(t("nc.otio"), "nc-otio", () => void this.#export("otio", "otio")),
+      btn(t("nc.playout"), "nc-playout", () => void this.#export("playout", "playout.json")),
+    );
+    const out = el("div", BOX + "flex:1;min-width:320px;");
+    out.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.output")), this.#preview, outputs, this.#jobs, this.#direct);
+
+    const top = el("div", "display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;");
+    top.append(material, source, out);
+
+    // Zeitleiste
+    const tools = el("div", ROW + "margin-bottom:4px;");
+    const latency = el("input", "width:70px;");
+    latency.type = "number";
+    latency.value = localStorage.getItem("omp-newscut-latency") ?? "0";
+    latency.addEventListener("change", () => localStorage.setItem("omp-newscut-latency", latency.value));
+    const record = btn(t("nc.record"), "nc-record", () => void this.#toggleRecording(record, Number(latency.value) || 0));
+    record.style.minWidth = "220px";
+    tools.append(
+      el("span", "font-weight:600;", t("nc.timeline")),
+      btn(t("nc.toEnd"), "nc-cursor-end", () => {
+        this.#cursor = timelineLength(p.doc.clips);
+        this.#renderTimeline();
+      }),
+      record,
+      el("span", DIM, t("nc.latency")),
+      latency,
+    );
+    const line = el("div", BOX + "flex:1;");
+    line.append(tools, this.#timeline);
+    const bottom = el("div", "display:flex;gap:8px;margin-top:8px;align-items:stretch;");
+    bottom.append(line, this.#inspector);
+    this.replaceChildren(head, top, bottom);
+
+    this.onkeydown = (e) => {
+      if ((e.target as HTMLElement).matches("input,textarea,select")) return;
+      if (e.key === "i") this.#mark("in");
+      else if (e.key === "o") this.#mark("out");
+      else if (e.key === " ") this.#player.toggle();
+      else if (e.key === "ArrowLeft") this.#step(e.shiftKey ? -10 : -1);
+      else if (e.key === "ArrowRight") this.#step(e.shiftKey ? 10 : 1);
+      else return;
+      e.preventDefault();
+    };
+  }
+
+  #renderAll() {
+    this.#state.textContent = this.#dirty ? t("nc.dirty") : t("nc.saved");
+    this.#renderTimeline();
+    this.#renderInspector();
+    this.#renderMarks();
+    const why = this.#data!.directBlockers ?? [];
+    this.#direct.textContent = this.#dirty ? "" : why.length ? t("nc.notDirect", { p0: why.join(", ") }) : t("nc.direct");
+    if (!this.#dirty && this.#data!.problems?.length) this.#direct.textContent = this.#data!.problems.join(" · ");
+  }
+
+  #touch() {
+    this.#dirty = true;
+    this.#renderAll();
+  }
+
+  async #save() {
+    const p = this.#data!.project;
+    const r = await call<ProjectData>("PUT", `/projects/${p.id}`, { title: p.title, doc: p.doc, revision: p.revision });
+    if (!r.ok) return toastError(r.status === 409 ? t("nc.conflict") : r.error);
+    // dasselbe Projektobjekt weiterverwenden (das Titelfeld schreibt hinein)
+    p.revision = r.data.project.revision;
+    p.doc = r.data.project.doc;
+    this.#data = { ...r.data, project: p };
+    this.#dirty = false;
+    this.#renderAll();
+  }
+
+  // ---- Material und Quellplayer ---------------------------------------------
+
+  async #loadSources(query: string) {
+    const r = await call<{ sources: Source[] }>("GET", `/sources?q=${encodeURIComponent(query)}`);
+    this.#sourceList.replaceChildren();
+    if (!r.ok) return void this.#sourceList.append(el("div", DIM, r.error));
+    if (r.data.sources.length === 0) this.#sourceList.append(el("div", DIM, t("nc.noSources")));
+    for (const s of r.data.sources) {
+      const b = btn(s.title + (s.growing ? ` ${t("nc.recording")}` : ""), "nc-source", () => void this.#select(s.ref));
+      b.style.cssText = "display:block;width:100%;text-align:left;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+      b.title = s.title;
+      this.#sourceList.append(b);
+    }
+  }
+
+  async #select(ref: string, retry = false) {
+    clearTimeout(this.#proxyTimer);
+    if (this.#current?.ref !== ref) {
+      this.#player.clear();
+      this.#current = null;
+      this.#markIn = 0;
+      this.#markOut = 0;
+    }
+    this.#sourceInfo.textContent = t("nc.preparing");
+    const poll = async (first: boolean) => {
+      const r = await call<{ proxy: Proxy; source: Source }>("POST", "/proxy", { ref, retry: first && retry });
+      if (!this.isConnected || !this.#data) return;
+      if (!r.ok) {
+        this.#sourceInfo.textContent = t("nc.error", { p0: r.error });
+        if (r.status === 409) this.#proxyTimer = setTimeout(() => void poll(false), 3000);
+        return;
+      }
+      const { proxy, source } = r.data;
+      const full = this.#markOut === 0 || this.#markOut === this.#current?.frames;
+      this.#current = source;
+      this.#sources.set(ref, source);
+      if (full) this.#markOut = source.frames;
+      this.#scrub.max = String(Math.max(0, source.frames - 1));
+      this.#player.load(proxy, source.rate);
+      this.#sourceInfo.textContent = proxy.state === "error"
+        ? t("nc.proxyError", { p0: proxy.error ?? "" })
+        : `${source.title} · ${t("nc.available", { p0: timecode(proxy.frames, source.rate.num, source.rate.den) })}${source.growing ? ` · ${t("nc.stillGrowing")}` : ""}`;
+      if (proxy.state === "done" && !proxy.verified && !source.growing) this.#sourceInfo.textContent = t("nc.unverified");
+      if (proxy.state === "error" || (proxy.state === "done" && !proxy.verified && !source.growing)) {
+        this.#sourceInfo.append(" ", btn(t("nc.retry"), "nc-retry", () => void this.#select(ref, true)));
+      }
+      this.#renderMarks();
+      if (proxy.state !== "error" && (proxy.state !== "done" || source.growing)) this.#proxyTimer = setTimeout(() => void poll(false), 2000);
+    };
+    await poll(true);
+  }
+
+  #step(n: number) {
+    this.#player.video.pause();
+    this.#player.seek(this.#player.frame + n);
+  }
+
+  #mark(which: "in" | "out") {
+    if (!this.#current) return;
+    if (which === "in") {
+      this.#markIn = this.#player.frame;
+      if (this.#markOut <= this.#markIn) this.#markOut = this.#current.frames;
+    } else {
+      this.#markOut = this.#player.frame + 1; // das angezeigte Bild gehört dazu
+      if (this.#markIn >= this.#markOut) this.#markIn = 0;
+    }
+    this.#renderMarks();
+  }
+
+  #renderMarks() {
+    const s = this.#current;
+    this.#scrub.value = String(this.#player.frame);
+    if (!s) {
+      this.#marks.textContent = t("nc.pickSource");
+      return;
+    }
+    const tc = (f: number) => timecode(f, s.rate.num, s.rate.den);
+    this.#marks.textContent = `${tc(this.#player.frame)}  [ ${tc(this.#markIn)} – ${tc(this.#markOut)} )  ${tc(Math.max(0, this.#markOut - this.#markIn))}`;
+  }
+
+  #add(mode: "insert" | "over", tracks: Track[]) {
+    const s = this.#current;
+    const p = this.#data!.project;
+    if (!s || this.#markOut <= this.#markIn) return toastError(t("nc.pickSource"));
+    if (s.rate.num * p.rate.den !== p.rate.num * s.rate.den) return toastError(`${s.rate.num}/${s.rate.den} ≠ ${p.rate.num}/${p.rate.den}`);
+    const use = s.audioStreams > 0 ? tracks : tracks.filter((x) => x === "v");
+    if (use.length === 0) return toastError(t("nc.impossible"));
+    const sel = { ref: s.ref, in: this.#markIn, out: this.#markOut };
+    p.doc.clips = (mode === "insert" ? insert : overwrite)(p.doc.clips, sel, use, this.#cursor, uid);
+    this.#cursor += sel.out - sel.in;
+    this.#touch();
+  }
+
+  // ---- Zeitleiste ------------------------------------------------------------
+
+  #renderTimeline() {
+    const p = this.#data!.project;
+    const total = Math.max(timelineLength(p.doc.clips), this.#cursor, Math.round(p.rate.num / p.rate.den) * 30);
+    const width = Math.max(600, this.#timeline.clientWidth - 110);
+    const scale = width / total;
+    const rows = TRACKS.map((track) => {
+      const row = el("div", "display:flex;align-items:center;gap:4px;margin-bottom:3px;");
+      const label = el("span", DIM + "width:100px;flex-shrink:0;", t(track === "v" ? "nc.trackV" : track === "a1" ? "nc.trackA1" : "nc.trackA2"));
+      const lane = el("div", `position:relative;height:34px;width:${width}px;flex-shrink:0;background:rgba(128,128,128,0.12);cursor:text;`);
+      lane.setAttribute("data-role", `nc-lane-${track}`);
+      // Klick setzt die Einfügemarke; nahe Schnittkanten rastet sie ein.
+      lane.addEventListener("click", (e) => {
+        let f = Math.max(0, Math.round((e.clientX - lane.getBoundingClientRect().left) / scale));
+        for (const edge of [0, ...p.doc.clips.flatMap((c) => [c.at, clipEnd(c)])]) if (Math.abs(edge - f) * scale < 8) f = edge;
+        this.#cursor = f;
+        if (this.#preview.src) this.#preview.currentTime = (f + 0.5) * p.rate.den / p.rate.num;
+        this.#renderTimeline();
+      });
+      for (const c of p.doc.clips.filter((x) => x.track === track)) {
+        const title = this.#sources.get(c.ref)?.title ?? c.ref;
+        const box = el(
+          "div",
+          `position:absolute;top:1px;bottom:1px;left:${c.at * scale}px;width:${Math.max(2, clipLen(c) * scale)}px;overflow:hidden;white-space:nowrap;` +
+            `font-size:var(--omp-font-size-xs);padding:0 3px;box-sizing:border-box;cursor:pointer;border-radius:3px;color:#fff;` +
+            `background:${track === "v" ? "#3a5a7d" : track === "a1" ? "#4a7d4a" : "#7d5a3a"};border:2px solid ${c.id === this.#selected ? "#fff" : "transparent"};`,
+          title,
+        );
+        box.title = title;
+        box.setAttribute("data-role", "nc-clip");
+        box.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.#selected = c.id;
+          this.#renderTimeline();
+          this.#renderInspector();
+        });
+        lane.append(box);
+      }
+      lane.append(el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale}px;width:2px;background:var(--omp-error);pointer-events:none;`));
+      row.append(label, lane);
+      return row;
+    });
+    const info = el("div", DIM, `${t("nc.cursor")} ${timecode(this.#cursor, p.rate.num, p.rate.den)} · Σ ${timecode(timelineLength(p.doc.clips), p.rate.num, p.rate.den)}`);
+    this.#timeline.replaceChildren(...rows, info);
+  }
+
+  #renderInspector() {
+    const p = this.#data!.project;
+    const c = p.doc.clips.find((x) => x.id === this.#selected);
+    this.#inspector.replaceChildren(el("div", "font-weight:600;margin-bottom:4px;", t("nc.clip")));
+    if (!c) return void this.#inspector.append(el("div", DIM, t("nc.noClip")));
+    this.#inspector.append(el("div", DIM, `${this.#sources.get(c.ref)?.title ?? c.ref} · ${c.track.toUpperCase()}`));
+    const field = (key: "in" | "out" | "at" | "gainDb" | "fadeIn" | "fadeOut", label: string) => {
+      const row = el("label", "display:flex;justify-content:space-between;gap:6px;margin-top:4px;align-items:center;");
+      const i = el("input", "width:90px;");
+      i.type = "number";
+      i.setAttribute("data-role", `nc-field-${key}`);
+      i.value = String(c[key] ?? 0);
+      i.addEventListener("change", () => {
+        const v = Number(i.value);
+        const next = Number.isFinite(v) ? change(p.doc.clips, c.id, { [key]: key === "gainDb" ? v : Math.round(v) }) : null;
+        const limit = this.#sources.get(c.ref)?.frames;
+        if (!next || (limit && next.some((x) => x.ref === c.ref && x.out > limit))) {
+          toastError(t("nc.impossible"));
+          return this.#renderInspector();
+        }
+        p.doc.clips = next;
+        this.#touch();
+      });
+      row.append(el("span", "", label), i);
+      this.#inspector.append(row);
+    };
+    field("in", t("nc.in"));
+    field("out", t("nc.out"));
+    field("at", t("nc.at"));
+    if (c.track !== "v") {
+      field("gainDb", t("nc.gain"));
+      field("fadeIn", t("nc.fadeIn"));
+      field("fadeOut", t("nc.fadeOut"));
+    }
+    const act = el("div", ROW + "margin-top:8px;");
+    const drop = (ripple: boolean) => {
+      p.doc.clips = remove(p.doc.clips, c.id, ripple);
+      this.#selected = "";
+      this.#touch();
+    };
+    if (c.link) {
+      act.append(btn(t("nc.unlink"), "nc-unlink", () => {
+        p.doc.clips = unlink(p.doc.clips, c.id);
+        this.#touch();
+      }));
+    }
+    act.append(btn(t("nc.remove"), "nc-remove", () => drop(false)), btn(t("nc.removeRipple"), "nc-remove-ripple", () => drop(true)));
+    this.#inspector.append(act);
+  }
+
+  // ---- Voice-over ------------------------------------------------------------
+
+  async #toggleRecording(button: HTMLButtonElement, latencyMs: number) {
+    if (this.#recorder) return this.#recorder.stop();
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch {
+      return toastError(t("nc.noMic"));
+    }
+    const project = this.#data!.project;
+    const at = this.#cursor;
+    const chunks: Blob[] = [];
+    const rec = new MediaRecorder(stream);
+    this.#recorder = rec;
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = async () => {
+      this.#recorder = null;
+      button.textContent = t("nc.record");
+      this.#preview.pause();
+      this.#preview.muted = false;
+      stream.getTracks().forEach((x) => x.stop());
+      if (this.#data?.project !== project) return;
+      const r = await call<Source>("POST", `/projects/${project.id}/voice`, new Blob(chunks, { type: rec.mimeType }));
+      if (!r.ok) return toastError(r.error);
+      this.#sources.set(r.data.ref, r.data);
+      // Die Verzögerung von Mikrofon und Browser liegt am Anfang der Aufnahme: dort abschneiden.
+      const skip = Math.max(0, Math.round(latencyMs * project.rate.num / (1000 * project.rate.den)));
+      if (skip >= r.data.frames) return;
+      project.doc.clips = overwrite(project.doc.clips, { ref: r.data.ref, in: skip, out: r.data.frames }, ["a2"], at, uid);
+      this.#touch();
+    };
+    rec.start();
+    button.textContent = t("nc.stop");
+    if (this.#preview.src) { // stumm mitlaufen lassen, damit auf das Bild gesprochen werden kann
+      this.#preview.muted = true;
+      this.#preview.currentTime = at * project.rate.den / project.rate.num;
+      void this.#preview.play();
+    }
+  }
+
+  // ---- Ausgabe ---------------------------------------------------------------
+
+  async #render(profile: string) {
+    if (this.#dirty) return toastError(t("nc.saveFirst"));
+    const id = this.#data!.project.id;
+    const r = await call("POST", `/projects/${id}/${profile === "preview" ? "preview" : `render/${profile}`}`);
+    if (!r.ok) return toastError(r.error);
+    void this.#pollJobs();
+  }
+
+  async #export(path: string, suffix: string) {
+    if (this.#dirty) return toastError(t("nc.saveFirst"));
+    const p = this.#data!.project;
+    const r = await call("GET", `/projects/${p.id}/${path}`);
+    if (!r.ok) return toastError(r.error);
+    download(`${p.title}.${suffix}`, r.data);
+  }
+
+  async #pollJobs() {
+    clearTimeout(this.#jobTimer);
+    const data = this.#data;
+    if (!data) return;
+    const r = await call<ProjectData>("GET", `/projects/${data.project.id}`);
+    if (!r.ok || !this.isConnected || this.#data?.project !== data.project) return;
+    const jobs = r.data.renders;
+    this.#jobs.replaceChildren(...jobs.slice(0, 4).map((j) => {
+      const state = j.state === "done" && j.assetId ? t("nc.inReview") : t(`nc.${j.state}`);
+      return el("div", j.state === "failed" ? "color:var(--omp-error);" : "", t("nc.job", { p0: j.profile, p1: state }) + (j.error ? ` — ${j.error}` : ""));
+    }));
+    const preview = jobs.find((j) => j.profile === "preview" && j.state === "done");
+    if (preview) {
+      if (preview.id !== this.#previewShown) {
+        this.#previewShown = preview.id;
+        this.#preview.src = mediaUrl(`render/${preview.id}`);
+      }
+      if (preview.revision !== this.#data.project.revision) this.#jobs.append(el("div", "", t("nc.stale")));
+    }
+    if (jobs.some((j) => j.state === "queued" || j.state === "running")) this.#jobTimer = setTimeout(() => void this.#pollJobs(), 1500);
+  }
+}
+
+customElements.define("omp-newscut-view", NewsCutView);

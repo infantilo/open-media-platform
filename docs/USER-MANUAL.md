@@ -946,6 +946,10 @@ A click on a hit likewise inserts it as a new argument.
 
 ![Expert mode: parameter explorer finds "cxf" by typo tolerance (filter/muxer/demuxer), category badges instead of plain text](screenshots/prozess-ffmpeg-fuzzy-search.png)
 
+**Filter editor with several files:** *Input files* on the left lists the files in the order of the `-i` arguments
+(path or variable); pick file and track on each input block. *Check with ffmpeg* tests the chain with test signals
+(syntax, options, connections – not the real file formats); it also runs on apply.
+
 ## 5b. Assets
 
 The **Assets** tab manages media assets with metadata,
@@ -1078,6 +1082,28 @@ original file is never changed in the process.
 - **QC profiles** (administrators, *Administration → Platform → QC profiles*): list of all profiles with identifier and version (`broadcast-default@1`), the default mark and a short summary of the expectations and the loudness. **+ New profile** starts with the values of the supplied broadcast profile; **Edit**, **Copy**, **Make default** and **Delete** (the default profile and the last profile stay). The editor contains the thresholds for black picture, frozen picture, silence and **gamut (EBU R 103 v3.0)** (area limit, samples per second, minimum duration, warning/error threshold; the check samples the file and reports contiguous sections; new profiles have it on, existing saved profiles only after activating it), the loudness (EBU R128), overload, picture/sound offset, the time limit and the expectations on the file (resolution, frame rate, fields, codec, container, audio tracks, sample rate, bit depth, subtitles). The identifier of a new profile follows the name and cannot be changed afterwards, because it appears in every check report. **If the rules change, the version rises automatically** (a mere rename leaves it), so that every finding stays attributable to a rule state. Nonsensical values (warning threshold above the error threshold, negative times, levels above 0 dB …) are rejected by the server with a message. A profile is chosen per file when checking; without a choice the default profile applies.
 - **Settings** (administrators): form with the sections *Approval and checking* (mode, self-approval), *Segment rules*, *Quality control* (default profile, parallel checks; edit the profiles themselves under *Administration → Platform → QC profiles*, see below), *Review copy*, *Metadata form* (create fields, sort, type, mandatory, allowed values) and *Import*. Entries are checked before saving; the server checks in addition.
   The module can be switched off with `OMP_MODULES_DISABLE=review`; proxies are under `OMP_REVIEW_DIR` (default `data/review`).
+
+## 5c-3. News Cut (rough cut across several files)
+
+Tab **News Cut**. A cut project has one picture track (V), natural sound (A1) and voice-over/atmos (A2). Originals are
+never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake material and running recordings.
+
+1. Create a project (title, format). Material with a different frame rate is rejected.
+2. Pick material on the left. Running recordings are marked “● recording” and grow in the player; a piece of about 2 s
+   can be cut as soon as it is complete.
+3. Set marks with **I** and **O** (arrow keys = 1 frame, with Shift 10, space = play). The shown frame is included
+   in the out mark.
+4. Click the timeline to set the insert point, then *Insert* (everything after moves), *Overwrite*, *Picture only on
+   top* (B-roll over running sound) or *Sound to A2*.
+5. Click a clip: in, out, position, level, fades; *Unlink* for J/L cuts; remove with or without closing the gap.
+6. **Voice-over** records from the insert point while an existing preview plays muted. The *microphone delay* is cut
+   off the start of the recording. Browsers allow the microphone only over HTTPS or on the machine itself.
+7. **Save** is a separate button.
+
+**Output** (always the saved version): *preview*; *MXF/MP4* rendered from the originals, progressive, as a new asset
+for the intake (only after a recording has ended); *OpenTimelineIO* (levels and fades are metadata only); *playout
+list* with in/out marks, only for plain cuts. The list is not loaded into playout automatically, and gap-free
+transitions in the player have not been measured.
 
 ## 5d. Stream ingest (scheduled live recording)
 

@@ -1068,6 +1068,8 @@ whose start or migration fails is shown as `failed` in the manifest, the others 
 
 **Tally-controlled error detection (ch. 106.18):** `monitoring.activation` = `always` (default) or `onAir` (event only). Besides the events `omp.tally.<source>`, tally givers publish their state every 10 s on `omp.tallystate.<giver>` (`{"on":[…]}`); a custom NATS permission list must allow this subject (`deploy/quadlets/omp-nats.conf.example`). Older node binaries do not send the state: after an orchestrator restart it learns them again only with the next cut.
 
+**News Cut** (`modules/newscut`): data in `data/newscut` (`OMP_NEWSCUT_DIR`): proxy pieces (removed after 7 unused days), voice-overs and renders (not removed automatically; back them up). Runs on the orchestrator machine, at most two proxy jobs and one render at a time. Needs ffmpeg/ffprobe and locally readable material.
+
 ### 9.9a Access rules, file transfer and AVC-Intra (new)
 
 - **Access rules for sources and sinks** (`internal/accessrules`, table `access_rules`, migration 0064): who may see and switch which sources/sinks, per user, group or global; blocking wins, every allow rule switches to an allow list, switching requires seeing. Enforced in `GET /api/v1/sources|sinks|graph` (filtered), `POST/DELETE /api/v1/graph/edges` and switching onto workflow inputs (403 with a reason); administration under `/api/v1/access-rules` (right `configure`, change log), preview `GET /api/v1/access-rules/effective?user=…`. Exempt: `configure`, service accounts of the nodes, support access. Operation: user manual 10c-3b.

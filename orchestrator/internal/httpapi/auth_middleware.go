@@ -195,6 +195,10 @@ func queryTokenAllowedPath(path string) bool {
 	if strings.HasPrefix(path, "/api/v1/review/media/") {
 		return true
 	}
+	// News Cut (Kapitel 116): Proxy-Stücke und Vorschau für <video>, nur lesend.
+	if strings.HasPrefix(path, "/api/v1/newscut/media/") {
+		return true
+	}
 	if !strings.HasPrefix(path, "/api/v1/nodes/") {
 		return false
 	}

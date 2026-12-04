@@ -1,0 +1,292 @@
+package newscut
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
+)
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	code, msg := http.StatusInternalServerError, "interner Fehler"
+	switch {
+	case errors.Is(err, ErrNotFound), errors.Is(err, review.ErrNotFound):
+		code, msg = http.StatusNotFound, "nicht gefunden"
+	case errors.Is(err, ErrConflict):
+		code, msg = http.StatusConflict, err.Error()
+	case errors.Is(err, ErrValidation):
+		code, msg = http.StatusUnprocessableEntity, err.Error()
+	case errors.Is(err, errNotReady):
+		code, msg = http.StatusConflict, err.Error()
+	default:
+		slog.Warn("newscut", "error", err)
+	}
+	writeJSON(w, code, map[string]any{"error": msg})
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(v); err != nil && err != io.EOF {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "ungültiges JSON"})
+		return false
+	}
+	return true
+}
+
+func actor(r *http.Request) string {
+	if u := module.Actor(r); u != "" {
+		return u
+	}
+	return "local"
+}
+
+// Mount meldet die Routen an.
+func (m *Module) Mount(rt module.Routes, d module.Deps) error {
+	s := m.service(d)
+	view := module.Feature("newscut.view", "newscut.edit", "newscut.render")
+	edit := module.Feature("newscut.edit")
+	render := module.Feature("newscut.render")
+	const base = "/api/v1/newscut"
+
+	rt.Handle("GET "+base+"/sources", view, func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.media.List(r.Context(), r.URL.Query().Get("q"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if list == nil {
+			list = []Source{}
+		}
+		writeJSON(w, 200, map[string]any{"sources": list})
+	})
+	rt.Handle("GET "+base+"/projects", view, func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.st.list(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"projects": list})
+	})
+	rt.Handle("POST "+base+"/projects", edit, func(w http.ResponseWriter, r *http.Request) {
+		var in Project
+		if !readJSON(w, r, &in) {
+			return
+		}
+		in.Title = strings.TrimSpace(in.Title)
+		if in.Title == "" || len(in.Title) > 200 || in.Rate.Num <= 0 || in.Rate.Den <= 0 || in.Rate.Num/in.Rate.Den < 1 || in.Rate.Num/in.Rate.Den > 120 ||
+			in.Width < 64 || in.Width > 4096 || in.Height < 64 || in.Height > 2304 || in.Width%2 != 0 || in.Height%2 != 0 {
+			writeJSON(w, 422, map[string]any{"error": "Titel, Bildrate oder Bildgröße ungültig"})
+			return
+		}
+		p, err := s.st.create(r.Context(), in, actor(r))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		s.log(actor(r), p.ID, "project_created", map[string]any{"title": p.Title})
+		writeJSON(w, 201, p)
+	})
+	// project antwortet mit Projekt, Angaben zu den verwendeten Quellen und den Gründen gegen „direkt sendbar“.
+	project := func(w http.ResponseWriter, r *http.Request, code int, p Project) {
+		src := s.sources(r.Context(), p.Doc)
+		_, why := directPlayout(p.Doc, p.Rate, src)
+		renders, err := s.st.renders(r.Context(), p.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		problems := Validate(p.Doc, p.Rate, src)
+		writeJSON(w, code, map[string]any{"project": p, "sources": src, "problems": problems, "directBlockers": why, "renders": renders})
+	}
+	rt.Handle("GET "+base+"/projects/{id}", view, func(w http.ResponseWriter, r *http.Request) {
+		p, err := s.st.get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		project(w, r, 200, p)
+	})
+	rt.Handle("PUT "+base+"/projects/{id}", edit, func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Title    string `json:"title"`
+			Doc      Doc    `json:"doc"`
+			Revision int64  `json:"revision"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		cur, err := s.st.get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if in.Title = strings.TrimSpace(in.Title); in.Title == "" || len(in.Title) > 200 {
+			writeJSON(w, 422, map[string]any{"error": "Titel fehlt oder ist zu lang"})
+			return
+		}
+		if in.Doc.Clips == nil {
+			in.Doc.Clips = []Clip{}
+		}
+		if problems := Validate(in.Doc, cur.Rate, s.sources(r.Context(), in.Doc)); len(problems) > 0 {
+			writeJSON(w, 422, map[string]any{"error": "Schnittliste ungültig", "problems": problems})
+			return
+		}
+		p, err := s.st.save(r.Context(), cur.ID, in.Title, in.Doc, in.Revision, actor(r))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		s.log(actor(r), p.ID, "project_saved", map[string]any{"revision": p.Revision, "clips": len(p.Doc.Clips)})
+		project(w, r, 200, p)
+	})
+	rt.Handle("DELETE "+base+"/projects/{id}", edit, func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		renders, _ := s.st.renders(r.Context(), id)
+		if err := s.st.delete(r.Context(), id); err != nil {
+			fail(w, err)
+			return
+		}
+		for _, x := range renders { // gerenderte Assets bleiben, nur Vorschauen gehen mit
+			if x.Profile == "preview" && x.Path != "" {
+				_ = os.Remove(x.Path)
+			}
+		}
+		s.log(actor(r), id, "project_deleted", nil)
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	// Schnitt-Proxy: anfordern/Stand abfragen
+	rt.Handle("POST "+base+"/proxy", view, func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Ref   string `json:"ref"`
+			Retry bool   `json:"retry"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		if in.Retry {
+			s.proxy.Retry(in.Ref)
+		}
+		st, err := s.proxy.Ensure(r.Context(), in.Ref)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		src, err := s.resolve(r.Context(), in.Ref)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		src.Frames = st.Frames
+		writeJSON(w, 200, map[string]any{"proxy": st, "source": src})
+	})
+	rt.Handle("GET "+base+"/media/{key}/{n}", view, func(w http.ResponseWriter, r *http.Request) {
+		n, err := strconv.ParseInt(strings.TrimSuffix(r.PathValue("n"), ".mp4"), 10, 64)
+		path, ok := s.proxy.SegmentFile(r.PathValue("key"), n)
+		if err != nil || !ok {
+			http.Error(w, "Stück nicht vorhanden", http.StatusNotFound)
+			return
+		}
+		serveFile(w, r, path, "video/mp4")
+	})
+
+	rt.Handle("POST "+base+"/projects/{id}/voice", edit, func(w http.ResponseWriter, r *http.Request) {
+		p, err := s.st.get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		src, err := s.voice.Add(r.Context(), http.MaxBytesReader(w, r.Body, maxVoiceBytes+1), p.Rate)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 201, src)
+	})
+
+	// Vorschau darf, wer schneidet; eine Ausgabe als Asset braucht „render“.
+	startRender := func(profile func(r *http.Request) string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			job, problems, err := s.requestRender(r.Context(), r.PathValue("id"), profile(r), actor(r))
+			if len(problems) > 0 {
+				writeJSON(w, 422, map[string]any{"error": "Rendern nicht möglich", "problems": problems})
+				return
+			}
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			writeJSON(w, 202, job)
+		}
+	}
+	rt.Handle("POST "+base+"/projects/{id}/preview", edit, startRender(func(*http.Request) string { return "preview" }))
+	rt.Handle("POST "+base+"/projects/{id}/render/{profile}", render, startRender(func(r *http.Request) string { return r.PathValue("profile") }))
+	rt.Handle("GET "+base+"/media/render/{rid}", view, func(w http.ResponseWriter, r *http.Request) {
+		job, err := s.st.getRender(r.Context(), r.PathValue("rid"))
+		if err != nil || job.State != "done" || job.Profile != "preview" {
+			http.Error(w, "Vorschau nicht vorhanden", http.StatusNotFound)
+			return
+		}
+		serveFile(w, r, job.Path, "video/mp4")
+	})
+
+	rt.Handle("GET "+base+"/projects/{id}/playout", render, func(w http.ResponseWriter, r *http.Request) {
+		p, err := s.st.get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		src := s.sources(r.Context(), p.Doc)
+		events, why := directPlayout(p.Doc, p.Rate, src)
+		why = append(why, Validate(p.Doc, p.Rate, src)...)
+		if len(why) > 0 {
+			writeJSON(w, 409, map[string]any{"error": "nicht direkt sendbar", "problems": why})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"title": p.Title, "events": events})
+	})
+	rt.Handle("GET "+base+"/projects/{id}/otio", render, func(w http.ResponseWriter, r *http.Request) {
+		p, err := s.st.get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		src := s.sources(r.Context(), p.Doc)
+		if problems := Validate(p.Doc, p.Rate, src); len(problems) > 0 {
+			writeJSON(w, 409, map[string]any{"error": "Export nicht möglich", "problems": problems})
+			return
+		}
+		writeJSON(w, 200, buildOTIO(p.Title, p.Doc, p.Rate, src))
+	})
+	return nil
+}
+
+func serveFile(w http.ResponseWriter, r *http.Request, path, contentType string) {
+	f, err := os.Open(path)
+	if err != nil {
+		http.Error(w, "nicht vorhanden", http.StatusNotFound)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		http.Error(w, "nicht vorhanden", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	http.ServeContent(w, r, "", st.ModTime(), f)
+}

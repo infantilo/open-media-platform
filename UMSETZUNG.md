@@ -7442,3 +7442,42 @@ offene Standard-Verwaltungsschnittstellen (Wahl der Schnittstelle und Zugangsdat
 **Offene Fragen an den Nutzer:** siehe ARCHITECTURE §39.8 (Normtext ST 2022-7/ST 2059-2, Netzkarte je Weg,
 getrennter Monitor je Essenz, Redundanz für ANC und AES67, PTP-Abfrage im Host-Agent, Jitterbuffer-Fenster bei
 Rohvideo).
+
+## Kapitel 116: News Cut — Rohschnitt über mehrere Dateien (Nutzerauftrag 2026-12-04, Entwurf ARCHITECTURE §40)
+
+Reihenfolge: zuerst die beiden Vorprüfungen, weil sie den Aufbau ändern können. Je Sitzung ein Schritt.
+
+| Schritt | Inhalt | Verifikation |
+|---|---|---|
+| 116.1 | Vorprüfung wachsende Datei: fortlaufendes Mitlesen (MXF und Matroska, Hausprofil), Proxy in Stücken | Burn-in: Proxy-Bild n = Quellbild n, während und nach der Aufnahme; Rückstand und CPU gemessen |
+| 116.2 | Vorprüfung Playout: kurze Clips mit SOM/EOM direkt hintereinander im `omp-channel-player` | Messung am Ausgang: Schnittbild, Schwarzbilder, Tonlücke |
+| 116.3 | Modul `newscut`: Datenmodell, Rechte, API, Prüfregeln (Frames, `[in,out)`) | Go-Tests |
+| 116.4 | Wachsender Proxy im Eingang (Ergebnis aus 116.1), Verifikation nach Aufnahmeende | Go-Test mit echter wachsender Datei |
+| 116.5 | UI: Quellliste, Quellplayer mit Marken, Zeitleiste (einfügen, trimmen, verschieben, löschen), Speichern | Logik-Tests, Browser mit echter Maus |
+| 116.6 | Programm-Vorschau der Zeitleiste über Proxys | Browser: angezeigtes Bild an Schnittstellen = Soll (Burn-in) |
+| 116.7 | Bild/Ton lösen (J-/L-Schnitt), Pegel, Blenden | Logik-Tests, Browser |
+| 116.8 | Voice-over aufnehmen, Versatz messen und einstellen | Browser, Messung mit Prüfton |
+| 116.9 | Rendern als neues Asset mit Herkunft, Übergabe an den Eingang | Go-Test: Bild für Bild und Tonpegel gegen Quellen |
+| 116.10 | Direkt sendbar: Schnittliste → Playout-Events (nach 116.2) | Live-Lauf |
+| 116.11 | Export (Formatbeschreibungen vorher lesen) | Rücklesen, Testvektoren |
+| 116.12 | Handbücher, Doku-Index, Katalog | `sh docs/entwicklung/doku-index.sh` |
+
+**Stand je Schritt (2026-12-04, auf Nutzerwunsch in einer Sitzung):**
+
+| Schritt | Stand |
+|---|---|
+| 116.1 | erledigt: MXF und Matroska während des Schreibens, Bild für Bild verglichen (kleine Testbilder, nicht Hausformat 1080i; CPU und Rückstand nicht gemessen) |
+| 116.2 | **offen**: nur Code gelesen (ARCHITECTURE §40.6), nicht gemessen |
+| 116.3 | erledigt (Go-Tests, API gegen isolierte Datenbank) |
+| 116.4 | erledigt im Modul `newscut`; nicht mit laufendem `omp-recorder` und Aufnahmeauftrag geprüft |
+| 116.5 | erledigt (Logik-Tests, Browser mit Mausereignissen; angezeigtes Bild = Soll an 11 Stellen) |
+| 116.6 | erledigt als gerenderte Vorschau |
+| 116.7 | erledigt (Logik-Tests; Pegel/Blenden im Browser nicht durchgeklickt) |
+| 116.8 | erledigt mit Browser-Testmikrofon; Versatz mit echtem Gerät nicht gemessen |
+| 116.9 | erledigt (Bild für Bild getestet, MXF und MP4; Tonpegel nicht nachgemessen) |
+| 116.10 | **teilweise**: Liste mit Marken; kein Einspielen ins Playout, kein Live-Lauf |
+| 116.11 | erledigt für OpenTimelineIO (nicht mit fremdem Programm eingelesen); EDL nicht gebaut |
+| 116.12 | erledigt (Handbücher de/en, HANDBUCH/MANUAL; kein Node, daher kein Katalogeintrag) |
+
+**Filter-Editor (Nutzermeldung während Kap. 116):** Eingabedateien/Spuren wählbar und Prüfung mit ffmpeg
+(`POST /api/v1/jobs/filtercheck`), Commit 556ce475; im Browser geprüft.

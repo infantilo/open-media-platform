@@ -31066,3 +31066,11 @@ dort Latenz noch messen).
 Die Texte von ST 2022-7 und ST 2059-2 liegen nicht vor. Haltezeiten, Hysterese, Verlust- und Laufzeitschwellen sind
 deshalb eigene, einstellbare Vorgaben; Oberfläche und Handbücher behaupten keine Konformität. „Keine Messung“ ist ein
 eigener Zustand und wird nie als gesund dargestellt.
+
+## 2026-12-04 News Cut: Schnitt-Proxy, Vorschau und wachsende Dateien (Kap. 116)
+
+- Wachsende Datei wird vom Orchestrator selbst gelesen und an ffmpeg-stdin gereicht (MXF ohne Index ist nicht
+  durchsuchbar); Ende erkennt er am Auftragszustand, nicht am Dateiende.
+- Proxy-Ton FLAC (`-strict -2` auch für den inneren Muxer), Stückgrenze mit 2 ms Toleranz: nur so ist Proxy-Bild n
+  = Quellbild n.
+- Keine neue Abhängigkeit (ffmpeg, Postgres vorhanden).

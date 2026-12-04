@@ -5218,3 +5218,78 @@ wenn `net.core.rmem_max` kleiner ist. `video_two_legs`, ungestörter Weg: mit 16
 (0–195 verloren), mit Systemstandard 17 520 (32 304 verloren). Auf diesem Rechner kappt das System bei 2 MB und hat
 kein `/proc/sys/net/core/rmem_max`, die Warnung ist deshalb nur im Test der Textfunktion belegt. Nicht geprüft: HD,
 echter Host, Container-Nodes.
+
+## 40. News Cut: Rohschnitt über mehrere Dateien (Kap. 116, 2026-12-04; Stand siehe 40.6)
+
+**Entscheidungen des Nutzers (04.12.2026):** News Cut (Clips aus mehreren Dateien, Bild und Ton getrennt
+schneidbar, Voice-over, harte Schnitte und kurze Tonblenden; kein Mehrspur-Editor mit Effekten). Drei Ausgänge:
+neue Datei, direkt sendbar, Export zum Schnittplatz. Schneiden während der Aufnahme von Anfang an.
+
+### 40.1 Bestand, auf dem aufgebaut wird
+
+- Eingang (Kap. 43): Review-Proxy (H.264 nur Intra, Proxy-Bild n = Quellbild n), Player mit Jog/Shuttle/Marken,
+  Zeitmodell ganzzahlige Frames `[in, out)`.
+- Playout: Marken `somMs`/`eomMs` aus Conform-Segmenten (`review.PlayoutMarks`, Kap. 112.4);
+  `omp-channel-player` sucht je Event in der Datei.
+- Aufnahme: `omp-recorder` schreibt MXF (`mxfmux`) oder Matroska (`streamable=true`).
+
+### 40.2 Befund: Lesen einer wachsenden Datei (gemessen 04.12.2026)
+
+Kleiner Lauf: 320×180/25, H.264, `gst-launch`, Kopie der Datei nach 10 s bei weiterlaufender Aufnahme, ffmpeg/ffprobe.
+
+| Container | sequentiell dekodieren | `-ss 5` vor `-i` | Dauer laut ffprobe |
+|---|---|---|---|
+| MXF (`mxfmux`) | ja (242 Bilder) | **nein** (0 Bilder) | unbekannt |
+| Matroska `streamable=true` | ja (219 Bilder) | ja | unbekannt |
+
+Nicht gemessen: MPEG-2 4:2:2, 1080i, viele Tonspuren, Lesen über Netzablage, fortlaufendes Mitlesen.
+Folge: Der Proxy einer laufenden Aufnahme entsteht durch **einmaliges sequentielles Mitlesen**, nie durch Springen
+in der Originaldatei.
+
+### 40.3 Aufbau
+
+- Eigenes Orchestrator-Modul `newscut` (abschaltbar) und UI-Modul `ui/modules/newscut`; Player, Timecode und
+  Proxy kommen aus `review` (gemeinsam genutzt, nicht kopiert). Rechte: `newscut.view|edit|render|publish`.
+- **Schnittprojekt:** Titel, Bildrate, Verantwortliche, Revision (optimistisch), Speichern nur ausdrücklich.
+- **Zwei Spuren Bild/Ton plus Voice-over:** V1, A1 (O-Ton), A2 (Voice-over/Atmo). Je Clip: Asset, Quellrevision,
+  `[in, out)` in Quellframes, Position in Projektframes, Pegel, Ein-/Ausblende. Bild und Ton eines Clips sind
+  verbunden und lösbar (J-/L-Schnitt). Positionen bleiben ganzzahlig.
+- **Wachsender Proxy:** Mitleser (ein ffmpeg je Aufnahme) liest die Originaldatei fortlaufend und schreibt
+  abgeschlossene Proxy-Stücke fester Bildzahl samt Index. Stück vorhanden = schneidbar. Nach Aufnahmeende wird
+  gegen die Zeitachse der fertigen Datei geprüft; erst dann gilt der Proxy als verifiziert. Wie eine wachsende
+  Datei an ffmpeg gereicht wird (Folgen am Dateiende), ist noch zu erproben (Schritt 116.1).
+- **Voice-over:** Aufnahme im Browser, Upload als eigenes Asset; Lage in der Zeitleiste in Frames. Der Versatz
+  durch Browser/Audiogerät muss gemessen und einstellbar sein.
+
+### 40.4 Drei Ausgänge
+
+1. **Neue Datei:** ffmpeg-Auftrag aus den **Originalen** (nie aus dem Proxy), Hausformat-Profil, Ergebnis als
+   neues Asset mit Herkunftsliste; läuft in den Eingang (QC, Freigabe).
+2. **Direkt sendbar:** Die Schnittliste wird zu Playout-Events mit `somMs`/`eomMs`. Geht nur ohne Voice-over,
+   Tonblenden und J-/L-Schnitt; die Oberfläche nennt den Grund, sonst „erst rendern“. Ob `omp-channel-player`
+   kurze Clips bildgenau ohne Schwarz/Tonloch aneinanderreiht, ist **nicht belegt** (Schritt 116.2).
+3. **Export:** Austauschformat (Kandidaten OpenTimelineIO und CMX-3600-EDL). Vor dem Bau die jeweilige
+   Formatbeschreibung selbst lesen und Version nennen; bisher nicht gelesen.
+
+### 40.5 Grenzen und offene Punkte
+
+- Keine Effekte, Titel, Farbkorrektur, mehrere Bildspuren.
+- Nur lokal lesbare Ablagen (wie Eingang).
+- Material mit abweichender Bildrate: Vorschlag erste Stufe ablehnen, nicht still wandeln.
+- Rechenlast: Mitleser und Rendern belegen den Orchestrator-Host; Grenze gleichzeitiger Läufe nötig.
+
+### 40.6 Umgesetzt, und wo es vom Entwurf abweicht (2026-12-04)
+
+- **Eigener Schnitt-Proxy** statt des Review-Proxys: Stücke von ≈ 2 s, 360 Zeilen, nur Intra, mit Ton (FLAC), ein
+  Weg für fertige und wachsende Dateien. Grund: der Review-Proxy entsteht erst nach der Analyse, am Stück und ohne
+  Ton im Bildstrom. AAC verworfen: sein Vorlauf verschob die Bildzeiten (erstes Stück 49 statt 50 Bilder).
+- **Vorschau = gerenderte kleine Fassung** statt Abspielen der Zeitleiste im Browser: zeigt Ton, Blenden und
+  Voice-over genau so, wie sie ausgegeben werden; kostet Wartezeit.
+- **Voice-over** liegt im Datenverzeichnis des Moduls, nicht als eigenes Asset.
+- **Direkt sendbar** liefert eine Liste (JSON) mit `somMs`/`eomMs`; kein Einspielen ins Playout.
+- **Export** nur OpenTimelineIO (Schemas und Quelle im Kopf von `export.go`); CMX-3600-EDL nicht gebaut, weil die
+  Beschreibung nicht gelesen wurde.
+- Rechte `newscut.view|edit|render`; Ausgaben prüft und gibt der Eingang frei (kein eigenes `publish`).
+- **Playout-Übergänge (116.2):** nur nach Code gelesen: `omp-channel-player` baut je Event seine Pipeline neu
+  (`load()` ersetzt den Inhalt, kein Cue/Take). Lückenlosigkeit ist damit nicht zu erwarten, aber **nicht gemessen**.
+

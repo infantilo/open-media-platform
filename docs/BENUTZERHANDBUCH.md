@@ -961,6 +961,10 @@ Klick auf einen Treffer fügt ihn ebenso als neues Argument ein.
 
 ![Experten-Modus: Parameter-Explorer findet "cxf" per Tippfehler-Toleranz (Filter/Muxer/Demuxer), Kategorie-Badges statt Klartext](screenshots/prozess-ffmpeg-fuzzy-search.png)
 
+**Filter-Editor mit mehreren Dateien:** Links unter *Eingabedateien* stehen die Dateien in der Reihenfolge der
+`-i`-Argumente (Pfad oder Variable); am Eingang-Baustein wählt man Datei und Spur. *Mit ffmpeg prüfen* testet die
+Kette mit Testsignalen (Syntax, Optionen, Anschlüsse – nicht die echten Dateiformate); auch beim Übernehmen.
+
 ## 5b. Assets
 
 Der Reiter **Assets** verwaltet Medien-Assets samt Metadaten,
@@ -1093,6 +1097,37 @@ Originaldatei wird dabei nie verändert.
 - **QC-Profile** (Administratoren, *Administration → Plattform → QC-Profile*): Liste aller Profile mit Kennung und Version (`broadcast-default@1`), dem Standard-Zeichen und einer Kurzfassung der Erwartungen und der Lautheit. **+ Neues Profil** beginnt mit den Werten des mitgelieferten Rundfunkprofils; **Bearbeiten**, **Kopieren**, **Zum Standard machen** und **Löschen** (das Standardprofil und das letzte Profil bleiben). Der Editor enthält die Schwellen für Schwarzbild, Standbild, Stille und **Gamut (EBU R 103 v3.0)** (Flächengrenze, Stichproben je Sekunde, Mindestdauer, Warn-/Fehlerschwelle; die Prüfung tastet die Datei stichprobenweise ab und meldet zusammenhängende Abschnitte; neue Profile haben sie an, bestehende gespeicherte Profile erst nach dem Aktivieren), die Lautheit (EBU R128), Übersteuerung, Bild/Ton-Versatz, die Zeitgrenze und die Erwartungen an die Datei (Auflösung, Bildrate, Halbbilder, Codec, Container, Tonspuren, Abtastrate, Bittiefe, Untertitel). Die Kennung eines neuen Profils folgt dem Namen und lässt sich danach nicht mehr ändern, weil sie in jedem Prüfbericht steht. **Ändern sich die Regeln, steigt die Version automatisch** (reine Umbenennung lässt sie stehen), damit jeder Befund einem Regelstand zuordenbar bleibt. Unsinnige Werte (Warnschwelle über der Fehlerschwelle, negative Zeiten, Pegel über 0 dB …) lehnt der Server mit einer Meldung ab. Ein Profil wird je Datei beim Prüfen gewählt; ohne Wahl gilt das Standardprofil.
 - **Einstellungen** (Administratoren): Formular mit den Abschnitten *Freigabe und Prüfung* (Modus, Selbstfreigabe), *Segmentregeln*, *Qualitätskontrolle* (Standardprofil, parallele Prüfungen; die Profile selbst bearbeiten Sie unter *Administration → Plattform → QC-Profile*, s. unten), *Prüfkopie*, *Metadatenformular* (Felder anlegen, sortieren, Typ, Pflicht, erlaubte Werte) und *Import*. Eingaben werden vor dem Speichern geprüft; der Server prüft zusätzlich.
   Das Modul lässt sich mit `OMP_MODULES_DISABLE=review` abschalten; Proxys liegen unter `OMP_REVIEW_DIR` (Standard `data/review`).
+
+## 5c-3. News Cut (Rohschnitt über mehrere Dateien)
+
+Reiter **News Cut**. Ein Schnittprojekt hat eine Bildspur (V), O-Ton (A1) und Voice-over/Atmo (A2). Die Originale
+bleiben unverändert. Rechte: *News Cut ansehen*, *Schneiden*, *Ausgeben*; wer schneiden darf, sieht damit das
+Material des Eingangs und laufender Aufnahmen.
+
+1. Projekt anlegen (Titel, Format). Material mit abweichender Bildrate wird abgelehnt.
+2. Links Material wählen. Laufende Aufnahmen sind mit „● Aufnahme läuft“ markiert und wachsen im Player mit; ein
+   Stück von rund 2 s ist schneidbar, sobald es fertig ist.
+3. Marken mit **I** und **O** (Pfeiltasten = 1 Bild, mit Umschalt 10, Leertaste = Wiedergabe). Das angezeigte Bild
+   gehört zur Out-Marke dazu.
+4. Einfügemarke durch Klick in die Zeitleiste setzen, dann *Einfügen* (alles dahinter rückt), *Überschreiben*,
+   *Nur Bild darüber* (B-Bilder über laufenden O-Ton) oder *Ton auf A2*.
+5. Clip anklicken: In, Out, Position, Pegel, Blenden; *Bild/Ton lösen* für J-/L-Schnitt; entfernen mit oder ohne
+   Aufrücken.
+6. **Voice-over:** *aufnehmen* beginnt an der Einfügemarke; eine vorhandene Vorschau läuft stumm mit. Die
+   *Mikrofon-Verzögerung* wird am Anfang der Aufnahme abgeschnitten (Wert selbst ermitteln). Das Mikrofon geht nur
+   über HTTPS oder auf dem Rechner selbst.
+7. **Speichern** ist ein eigener Knopf.
+
+**Ausgabe** (immer vom gespeicherten Stand):
+- *Vorschau rendern* – kleine Fassung mit Ton, Blenden und Voice-over.
+- *Als MXF/MP4 ausgeben* – aus den Originalen, progressiv; neues Asset, das der Eingang prüft. Erst nach
+  Aufnahmeende möglich.
+- *OpenTimelineIO exportieren* – für den Schnittplatz; Pegel und Blenden stehen nur in den Zusatzdaten.
+- *Playout-Liste exportieren* – Dateien mit Start-/Endmarken, nur bei Schnitten ohne Lücke, Pegel, Blende,
+  Voice-over und J-/L-Schnitt. Die Liste wird noch nicht selbst ins Playout geladen, und ob der Player die
+  Übergänge ohne Schwarzbild spielt, ist nicht nachgemessen.
+
+Ton einer Quelle: die ersten zwei Monospuren als Stereo, sonst die erste Tonspur.
 
 ## 5d. Stream Ingest (geplante Live-Aufnahme)
 
