@@ -160,6 +160,14 @@ _Processes: build an ffmpeg `filter_complex` as a signal flow instead of
 typing it — templates, filters grouped by task, existing filter text read
 back into the graph, and a before/after preview frame from real files._
 
+![News Cut: material list, source player with in and out marks, output preview, a timeline with picture, sound and voice-over tracks, the picture at the insert point and the clip settings](docs/screenshots/en/news-cut.png)
+
+_News Cut: rough cut in the browser across several files, also while they are
+still recording — drag clip edges to trim (with the picture at the edge), set
+the insert point in the ruler, record a voice-over, then render a new file,
+export the timeline or append a directly playable cut list to a playout
+playlist. Shown with synthetic demo material._
+
 ![Operator start page: choose one of the assigned workflows](docs/screenshots/en/operator-landing.png)
 
 _An operator starts by choosing one of the workflows assigned to them._
