@@ -209,6 +209,10 @@ class NewsCutView extends HTMLElement {
   #trimBox: HTMLElement | null = null;
   #trimProxies = new Map<string, Proxy>();
   #trimWanted: { ref: string; frame: number; rate: Rate } | null = null;
+  // Bild an der Einfügemarke (rote Linie): fester Monitor neben der Zeitleiste.
+  #cursorPlayer = new SegmentPlayer();
+  #cursorWanted: { ref: string; frame: number; rate: Rate } | null = null;
+  #cursorLabel = el("div", DIM + "min-height:2.6em;font-family:ui-monospace,monospace;");
 
   // Teile des Editors, die einzeln neu gezeichnet werden
   #state = el("span", DIM + "min-width:110px;");
@@ -253,21 +257,48 @@ class NewsCutView extends HTMLElement {
     this.#trimBox.style.top = `${Math.max(4, y - 220)}px`; // über der Maus, die Zeitleiste bleibt sichtbar
     const asked = this.#trimWanted?.ref === ref;
     this.#trimWanted = { ref, frame, rate };
-    const known = this.#trimProxies.get(ref);
+    this.#loadFrame(this.#trimPlayer, () => this.#trimWanted, asked);
+  }
+
+  // Zeigt das verlangte Einzelbild; die Vorschau der Quelle wird bei Bedarf geholt (`asked`: Anfrage läuft schon).
+  #loadFrame(player: SegmentPlayer, wanted: () => { ref: string; frame: number; rate: Rate } | null, asked: boolean) {
+    const now = wanted()!;
+    const known = this.#trimProxies.get(now.ref);
     if (known) {
-      this.#trimPlayer.load(known, rate);
-      this.#trimPlayer.seek(frame);
-    } else if (!asked) {
-      this.#trimPlayer.clear();
-      void call<{ proxy: Proxy }>("POST", "/proxy", { ref }).then((r) => {
-        const wanted = this.#trimWanted;
-        if (!r.ok || !wanted || wanted.ref !== ref) return;
-        // Nur fertige Vorschauen merken; unfertige werden beim nächsten Ziehen neu gefragt.
-        if (r.data.proxy.state === "done") this.#trimProxies.set(ref, r.data.proxy);
-        this.#trimPlayer.load(r.data.proxy, wanted.rate);
-        this.#trimPlayer.seek(wanted.frame);
-      });
+      player.load(known, now.rate);
+      player.seek(now.frame);
+      return;
     }
+    if (asked) return;
+    player.clear();
+    void call<{ proxy: Proxy }>("POST", "/proxy", { ref: now.ref }).then((r) => {
+      const later = wanted();
+      if (!r.ok || !later || later.ref !== now.ref) return;
+      // Nur fertige Vorschauen merken; unfertige werden beim nächsten Mal neu gefragt.
+      if (r.data.proxy.state === "done") this.#trimProxies.set(now.ref, r.data.proxy);
+      player.load(r.data.proxy, later.rate);
+      player.seek(later.frame);
+    });
+  }
+
+  // Bild der Bildspur an der Einfügemarke; in einer Lücke oder am Ende schwarz.
+  #showCursorFrame() {
+    const p = this.#data!.project;
+    const c = p.doc.clips.find((x) => x.track === "v" && this.#cursor >= x.at && this.#cursor < clipEnd(x));
+    const at = `${t("nc.cursor")} ${timecode(this.#cursor, p.rate.num, p.rate.den)}`;
+    if (!c) {
+      this.#cursorWanted = null;
+      this.#cursorPlayer.clear();
+      this.#cursorLabel.textContent = `${at} · ${t("nc.noPicture")}`;
+      return;
+    }
+    const rate = this.#sources.get(c.ref)?.rate ?? p.rate;
+    const frame = c.in + (this.#cursor - c.at);
+    const before = this.#cursorWanted;
+    if (before?.ref === c.ref && before.frame === frame) return;
+    this.#cursorWanted = { ref: c.ref, frame, rate };
+    this.#cursorLabel.textContent = `${at} · ${this.#sources.get(c.ref)?.title ?? c.ref}`;
+    this.#loadFrame(this.#cursorPlayer, () => this.#cursorWanted, before?.ref === c.ref && !this.#trimProxies.has(c.ref));
   }
   #hideTrimFrame() {
     this.#trimBox?.remove();
@@ -437,7 +468,15 @@ class NewsCutView extends HTMLElement {
     const line = el("div", BOX + "flex:1;");
     line.append(tools, this.#timeline);
     const bottom = el("div", "display:flex;gap:8px;margin-top:8px;align-items:stretch;");
-    bottom.append(line, this.#inspector);
+    this.#cursorPlayer.video.setAttribute("data-role", "nc-cursor-video");
+    this.#cursorPlayer.video.muted = true;
+    this.#cursorWanted = null;
+    this.#cursorPlayer.clear();
+    const side = el("div", "display:flex;flex-direction:column;gap:8px;width:260px;flex-shrink:0;");
+    const monitor = el("div", BOX);
+    monitor.append(this.#cursorPlayer.video, this.#cursorLabel);
+    side.append(monitor, this.#inspector);
+    bottom.append(line, side);
     this.replaceChildren(head, top, bottom);
 
     this.onkeydown = (e) => {
@@ -585,14 +624,7 @@ class NewsCutView extends HTMLElement {
       const label = el("span", DIM + "width:100px;flex-shrink:0;", t(track === "v" ? "nc.trackV" : track === "a1" ? "nc.trackA1" : "nc.trackA2"));
       const lane = el("div", `position:relative;height:34px;width:${width}px;flex-shrink:0;background:rgba(128,128,128,0.12);cursor:text;`);
       lane.setAttribute("data-role", `nc-lane-${track}`);
-      // Klick setzt die Einfügemarke; nahe Schnittkanten rastet sie ein.
-      lane.addEventListener("click", (e) => {
-        let f = Math.max(0, Math.round((e.clientX - lane.getBoundingClientRect().left) / scale));
-        for (const edge of [0, ...p.doc.clips.flatMap((c) => [c.at, clipEnd(c)])]) if (Math.abs(edge - f) * scale < 8) f = edge;
-        this.#cursor = f;
-        if (this.#preview.src) this.#preview.currentTime = (f + 0.5) * p.rate.den / p.rate.num;
-        this.#renderTimeline();
-      });
+      lane.addEventListener("click", (e) => this.#setCursor((e.clientX - lane.getBoundingClientRect().left) / scale, scale));
       for (const c of clips.filter((x) => x.track === track)) {
         const title = this.#sources.get(c.ref)?.title ?? c.ref;
         const box = el(
@@ -626,7 +658,40 @@ class NewsCutView extends HTMLElement {
     });
     const info = el("div", DIM, `${t("nc.cursor")} ${timecode(this.#cursor, p.rate.num, p.rate.den)} · Σ ${timecode(timelineLength(p.doc.clips), p.rate.num, p.rate.den)}`);
     info.append(el("span", "margin-left:12px;", t("nc.dragHint")));
-    this.#timeline.replaceChildren(...rows, info);
+    // Lineal: Einfügemarke setzen und ziehen, auch wenn darunter Clips liegen.
+    const ruler = el("div", "display:flex;align-items:center;gap:4px;margin-bottom:3px;");
+    const bar = el("div", `position:relative;height:16px;width:${width}px;flex-shrink:0;background:rgba(128,128,128,0.28);cursor:col-resize;touch-action:none;user-select:none;`);
+    bar.setAttribute("data-role", "nc-ruler");
+    bar.title = t("nc.rulerHint");
+    bar.append(el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale - 4}px;width:10px;background:var(--omp-error);pointer-events:none;border-radius:2px;`));
+    bar.addEventListener("pointerdown", (down) => {
+      if (down.button !== 0) return;
+      down.preventDefault();
+      const left = bar.getBoundingClientRect().left;
+      const at = (e: PointerEvent) => this.#setCursor((e.clientX - left) / scale, scale);
+      const end = () => {
+        removeEventListener("pointermove", at);
+        removeEventListener("pointerup", end);
+        removeEventListener("pointercancel", end);
+      };
+      addEventListener("pointermove", at);
+      addEventListener("pointerup", end);
+      addEventListener("pointercancel", end);
+      at(down);
+    });
+    ruler.append(el("span", "width:100px;flex-shrink:0;"), bar);
+    this.#timeline.replaceChildren(ruler, ...rows, info);
+    if (!this.#drag) this.#showCursorFrame();
+  }
+
+  // Setzt die Einfügemarke; nahe Schnittkanten rastet sie ein.
+  #setCursor(position: number, scale: number) {
+    const p = this.#data!.project;
+    let f = Math.max(0, Math.round(position));
+    for (const edge of [0, ...p.doc.clips.flatMap((c) => [c.at, clipEnd(c)])]) if (Math.abs(edge - f) * scale < 8) f = edge;
+    this.#cursor = f;
+    if (this.#preview.src) this.#preview.currentTime = (f + 0.5) * p.rate.den / p.rate.num;
+    this.#renderTimeline();
   }
 
   // Kante ziehen = trimmen, Clip ziehen = umsortieren; Shift: ohne Nachrücken bzw. frei platzieren.

@@ -1109,7 +1109,7 @@ Material des Eingangs und laufender Aufnahmen.
    Stück von rund 2 s ist schneidbar, sobald es fertig ist.
 3. Marken mit **I** und **O** (Pfeiltasten = 1 Bild, mit Umschalt 10, Leertaste = Wiedergabe). Das angezeigte Bild
    gehört zur Out-Marke dazu.
-4. Einfügemarke durch Klick in die Zeitleiste setzen, dann *Einfügen* (alles dahinter rückt), *Überschreiben*,
+4. Einfügemarke durch Klick oder Ziehen im Lineal über den Spuren setzen, oder Klick auf eine freie Stelle (der kleine Monitor rechts zeigt das Bild an dieser Stelle), dann *Einfügen* (alles dahinter rückt), *Überschreiben*,
    *Nur Bild darüber* (B-Bilder über laufenden O-Ton) oder *Ton auf A2*.
 5. Clip anklicken: In, Out, Position, Pegel, Blenden; *Bild/Ton lösen* für J-/L-Schnitt; entfernen mit oder ohne
    Aufrücken.

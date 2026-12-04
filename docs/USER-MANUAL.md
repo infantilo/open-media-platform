@@ -1093,7 +1093,7 @@ never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake
    can be cut as soon as it is complete.
 3. Set marks with **I** and **O** (arrow keys = 1 frame, with Shift 10, space = play). The shown frame is included
    in the out mark.
-4. Click the timeline to set the insert point, then *Insert* (everything after moves), *Overwrite*, *Picture only on
+4. Click or drag in the ruler above the tracks to set the insert point, or click an empty spot (the small monitor on the right shows the picture there), then *Insert* (everything after moves), *Overwrite*, *Picture only on
    top* (B-roll over running sound) or *Sound to A2*.
 5. Click a clip: in, out, position, level, fades; *Unlink* for J/L cuts; remove with or without closing the gap.
    **With the mouse:** drag the left or right edge to change in or out; the following clips move along. While dragging, a small window shows the picture at that edge (for out: the
