@@ -890,22 +890,30 @@ wieder ausgebaute „Mehrspur-Container bauen“-Sonderfunktion war:
   Angaben gleichzeitig sichtbar sind.
 
 Ebenfalls bei „Format/Codec konvertieren“ öffnet **„Filter-Kette
-bearbeiten …“** einen eigenen, größeren Dialog: Filter aus der echten
-Filterliste dieses Servers suchen und als Kachel hinzufügen, per
-Ziehen vom farbigen Punkt einer Kachel auf den Eingang der nächsten
-verbinden. Ein „Eingang“-Baustein steht für eine Quelldatei (Kennung
-z. B. `0:v`), ein „Ausgang“-Baustein für das Ergebnis. Filter mit
-einstellbarer Eingangs-/Ausgangszahl (z. B. zum Mischen mehrerer
-Tonspuren) zeigen ein Zahlenfeld dafür, Zahlenwerte mit bekannter
-Ober-/Untergrenze erscheinen als Schieberegler. „Automatisch anordnen“
-räumt die Kacheln auf, „Übernehmen“ baut daraus die tatsächliche
-Filterkette. Referenziert die Filterkette mehr als eine Quelle,
-erscheint im Hauptformular darunter „Weitere Eingabedateien“ — die
-erste Datei bleibt Kennung `0`, jede weitere zählt hoch. Audio-Matrix
-und Filter-Kette teilen sich dasselbe Ergebnis (die Filterkette hinter
-den Kulissen) und ersetzen sich daher gegenseitig, statt sich zu
-ergänzen — wer beides braucht, baut die Audio-Matrix-Logik von Hand als
-Filterkette nach.
+bearbeiten …“** den Filter-Editor. Er zeigt die Filterkette als
+Signalfluss von links nach rechts:
+
+- **Links** die **Vorlagen** (auf 1920×1080 einpassen, Logo, Bild im
+  Bild, Lautheit angleichen, drei Qualitätsstufen), darunter Bild- und
+  Tonspur, Ausgang und alle Filter dieses Servers, nach Aufgaben
+  gruppiert und durchsuchbar.
+- **In der Mitte** das Netz: von einem Punkt rechts auf einen Punkt
+  links ziehen. Blau ist Bild, grün ist Ton, beides lässt sich nicht
+  mischen. Ein Filter-Ausgang hat genau ein Ziel (für mehrere
+  *split*/*asplit*), eine Eingangsspur darf mehrfach verwendet werden.
+  Eine Verbindung anklicken entfernt sie, Entf löscht den gewählten
+  Baustein.
+- **Rechts** die Einstellungen des angeklickten Bausteins mit
+  Erklärung, gesetzte Werte zuoberst.
+- **Unten** der entstehende Filtertext. Vorhandenen Text kann man dort
+  einfügen und mit **„Text als Netz einlesen“** als Netz weiterbearbeiten.
+
+„Übernehmen“ prüft, dass nichts offen ist. Mit „Abbrechen“ wird bei
+Änderungen nachgefragt. Referenziert die Kette mehr als eine Quelle
+(z. B. Logo: `1:v`), gehört die Datei im Reiter „Filter“ unter **Weitere
+Eingabedateien** dazu — die erste Datei ist `0`, jede weitere zählt
+hoch. Audio-Matrix und Filter-Kette teilen sich dasselbe Ergebnis und
+ersetzen sich daher gegenseitig.
 
 ![Visueller Filter-Graph-Builder: Eingang → scale → Ausgang, echte Filterliste + Optionen links](screenshots/filter-graph-builder.png)
 

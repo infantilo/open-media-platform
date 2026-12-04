@@ -1,0 +1,65 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { compileFilterGraph, type GraphNode } from "./filter-graph-logic.ts";
+import { compatible, connect, danglingOutput, filterGroup, padType, parseFilterComplex, parseOptionSpec, TEMPLATE_IDS, templateGraph } from "./filter-graph-extras-logic.ts";
+
+const FILTERS = [
+  { name: "scale", io: "V->V" }, { name: "pad", io: "V->V" }, { name: "overlay", io: "VV->V" }, { name: "split", io: "V->N" },
+  { name: "loudnorm", io: "A->A" }, { name: "aformat", io: "A->A" }, { name: "amix", io: "N->A" }, { name: "drawtext", io: "V->V" },
+];
+const node = (filterName: string, filterIO: string): GraphNode => ({ id: filterName, kind: "filter", filterName, filterIO });
+
+function compiled(text: string): string {
+  const p = parseFilterComplex(text, FILTERS, "t");
+  assert(p.ok, p.ok ? "" : p.error);
+  const c = compileFilterGraph(p.graph);
+  assert(c.ok, c.ok ? "" : c.error);
+  return c.result.filterComplex;
+}
+
+Deno.test("Anschlusstypen und Verträglichkeit", () => {
+  assertEquals(padType(node("split", "V->N"), "output", 1), "v");
+  assertEquals(padType(node("amix", "N->A"), "input", 1), "a");
+  assertEquals(padType(node("concat", "N->N"), "input", 0), "?");
+  assertEquals(padType({ id: "i", kind: "input", label: "1:a:0" }, "output", 0), "a");
+  assert(!compatible("v", "a") && compatible("?", "a"));
+  assertEquals(filterGroup("loudnorm", "A->A"), "level");
+  assertEquals(filterGroup("irgendwas", "|->V"), "source");
+  assertEquals(filterGroup("irgendwas", "A->A"), "audio");
+});
+
+Deno.test("connect: Filter-Ausgang nur einmal, Datei-Spur mehrfach", () => {
+  const nodes: GraphNode[] = [{ id: "i", kind: "input", label: "0:v" }, node("scale", "V->V"), node("overlay", "VV->V")];
+  let g = connect({ nodes, edges: [] }, { id: "1", fromNode: "i", fromPort: 0, toNode: "overlay", toPort: 0 });
+  g = connect(g, { id: "2", fromNode: "i", fromPort: 0, toNode: "scale", toPort: 0 });
+  assertEquals(g.edges.length, 2);
+  g = connect(g, { id: "3", fromNode: "scale", fromPort: 0, toNode: "overlay", toPort: 1 });
+  g = connect(g, { id: "4", fromNode: "scale", fromPort: 0, toNode: "overlay", toPort: 0 });
+  assertEquals(g.edges.map((e) => e.id), ["2", "4"]);
+  assertEquals(danglingOutput(g)?.id, "overlay");
+});
+
+Deno.test("Vorlagen lassen sich übersetzen und wieder einlesen", () => {
+  for (const id of TEMPLATE_IDS) {
+    const g = templateGraph(id, "x");
+    assertEquals(danglingOutput(g), null, id);
+    const c = compileFilterGraph(g);
+    assert(c.ok, id);
+    assertEquals(compiled(c.result.filterComplex), c.result.filterComplex, id);
+  }
+});
+
+Deno.test("Text einlesen: Ketten, Labels, Anführungszeichen, positionelle Werte", () => {
+  assertEquals(compiled("scale=1280:720,pad=w=1280:h=720"), "[0:v]scale=1280:720[s0];[s0]pad=w=1280:h=720[s1]");
+  assertEquals(compiled("[1:v]scale=200:-1[logo];[0:v][logo]overlay=x=10:y=10[out]"), "[1:v]scale=200:-1[s0];[0:v][s0]overlay=x=10:y=10[s1]");
+  assertEquals(parseOptionSpec("text='a, b: c':x=1"), { text: "a, b: c", x: "1" });
+  assertEquals(compiled("[0:a][1:a]amix=inputs=2"), "[0:a][1:a]amix=inputs=2[s0]");
+  const p = parseFilterComplex("split=3[a][b][c]", FILTERS, "t");
+  assert(p.ok);
+  assertEquals(p.graph.nodes.filter((n) => n.kind === "output").map((n) => n.label), ["a", "b", "c"]);
+});
+
+Deno.test("Text einlesen: Fehler werden benannt", () => {
+  for (const text of ["", "gibtsnicht=1", "[fehlt]scale=1:1", "[0:v]scale[a];[0:v]scale[a]"]) {
+    assertEquals(parseFilterComplex(text, FILTERS, "t").ok, false, text);
+  }
+});

@@ -876,22 +876,29 @@ removed special function "Build multi-track container":
   further up are hidden for that, so that never two contradictory
   entries are visible at the same time.
 
-Also with "Convert format/codec", **"Edit filter chain
-…"** opens a separate, larger dialog: search filters from the real
-filter list of this server and add them as tiles, connect them by
-dragging from the colored dot of a tile to the input of the next.
-An "Input" block stands for a source file (identifier
-e.g. `0:v`), an "Output" block for the result. Filters with an
-adjustable number of inputs/outputs (e.g. for mixing several
-audio tracks) show a number field for it, numeric values with known
-upper/lower limit appear as sliders. "Arrange automatically"
-tidies the tiles, "Apply" builds the actual
-filter chain from them. If the filter chain references more than one source,
-"Further input files" appears below in the main form — the
-first file stays identifier `0`, every further one counts up. Audio matrix
-and filter chain share the same result (the filter chain behind
-the scenes) and therefore replace each other instead of complementing each other — whoever needs both builds the audio matrix logic by hand as a
-filter chain.
+Also with "Convert format/codec", **"Edit filter chain …"** opens the
+filter editor. It shows the filter chain as a signal flow from left to
+right:
+
+- **Left** the **templates** (fit into 1920×1080, logo, picture in
+  picture, normalise loudness, three renditions), below them video and
+  audio track, output, and all filters of this server, grouped by task
+  and searchable.
+- **In the middle** the graph: drag from a dot on the right to a dot on
+  the left. Blue is video, green is audio, the two cannot be mixed. A
+  filter output has exactly one target (use *split*/*asplit* for more),
+  an input track may be used several times. Click a connection to remove
+  it, Delete removes the selected block.
+- **Right** the settings of the clicked block with explanations, values
+  already set on top.
+- **At the bottom** the resulting filter text. Existing text can be
+  pasted there and edited as a graph after **"Read text as graph"**.
+
+"Apply" checks that nothing is left open. "Cancel" asks if there are
+changes. If the chain references more than one source (e.g. logo:
+`1:v`), add the file in the "Filter" tab under **Further input files** —
+the first file is `0`, every further one counts up. Audio matrix and
+filter chain share the same result and therefore replace each other.
 
 ![Visual filter graph builder: input → scale → output, real filter list + options on the left](screenshots/filter-graph-builder.png)
 

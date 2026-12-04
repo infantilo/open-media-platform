@@ -49,11 +49,14 @@ export function escapeFilterOptionValue(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
+// Schlüssel "#0", "#1" … sind Werte ohne Namen (`scale=1280:720`); sie müssen vor den benannten stehen.
 export function filterOptionsToSpec(options: Record<string, string>): string {
-  return Object.entries(options)
-    .filter(([, v]) => v !== "")
-    .map(([k, v]) => `${k}=${escapeFilterOptionValue(v)}`)
-    .join(":");
+  const set = Object.entries(options).filter(([, v]) => v !== "");
+  const positional = set.filter(([k]) => k.startsWith("#")).sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1)));
+  return [
+    ...positional.map(([, v]) => escapeFilterOptionValue(v)),
+    ...set.filter(([k]) => !k.startsWith("#")).map(([k, v]) => `${k}=${escapeFilterOptionValue(v)}`),
+  ].join(":");
 }
 
 // ---- Graph-Datenmodell ---------------------------------------------------------------------------
