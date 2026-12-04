@@ -5211,4 +5211,10 @@ Pakete/s, localhost, 3 Läufe): ein Weg mit Verlust 5 040–5 878 verloren; zwei
 
 **Offen (neu):** `kbypass::make_src` setzt keine Puffergröße für `udpsrc`. Im Versuch (2 MB Systemgrenze, 1280×720p25
 und 640×360p50) gingen ohne großen Puffer schon auf einem ungestörten Weg 60–76 % im Kernel verloren
-(`RcvbufErrors`). Ob und welche Vorgabe der Empfang setzen soll, ist nicht entschieden.
+(`RcvbufErrors`).
+
+**Gebaut 2026-12-04:** `make_src` fordert 16 MiB an (`OMP_RTP_RCVBUF_BYTES`, `0` = Systemstandard) und warnt im Log,
+wenn `net.core.rmem_max` kleiner ist. `video_two_legs`, ungestörter Weg: mit 16 MiB 50 205–50 400 von 50 400
+(0–195 verloren), mit Systemstandard 17 520 (32 304 verloren). Auf diesem Rechner kappt das System bei 2 MB und hat
+kein `/proc/sys/net/core/rmem_max`, die Warnung ist deshalb nur im Test der Textfunktion belegt. Nicht geprüft: HD,
+echter Host, Container-Nodes.

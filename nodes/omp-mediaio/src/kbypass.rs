@@ -118,6 +118,23 @@ pub fn set_destination(el: &gst::Element, host: &str, port: u16) {
     set_if_exists(el, "port", &port.to_string());
 }
 
+/// Angeforderter UDP-Empfangspuffer je RTP-Empfänger. Ohne Vorgabe gilt der Systemstandard; bei Videorate gehen dann
+/// ganze Paketschübe im Kernel verloren (ARCHITECTURE §39.8). Der Wert ist eine Obergrenze, kein belegter Speicher.
+pub const DEFAULT_RCVBUF: i32 = 16 * 1024 * 1024;
+
+/// `OMP_RTP_RCVBUF_BYTES`: Größe in Bytes, `0` = Systemstandard lassen; ungültig oder leer = [`DEFAULT_RCVBUF`].
+pub fn rcvbuf_bytes(raw: Option<&str>) -> i32 {
+    raw.and_then(|v| v.trim().parse::<i32>().ok()).filter(|v| *v >= 0).unwrap_or(DEFAULT_RCVBUF)
+}
+
+/// Hinweistext, wenn das System weniger hergibt als angefordert (`rmem_max` = Inhalt von `net.core.rmem_max`).
+pub fn rcvbuf_warning(requested: i32, rmem_max: &str) -> Option<String> {
+    let max: i64 = rmem_max.trim().parse().ok()?;
+    (max < i64::from(requested)).then(|| {
+        format!("UDP-Empfangspuffer auf {max} Bytes begrenzt (angefordert {requested}): net.core.rmem_max auf diesem Host erhöhen, sonst drohen Paketverluste bei Videorate")
+    })
+}
+
 /// Empfangselement für RTP-Pakete (`caps` = RTP-Caps, `group` = Multicast-Gruppe).
 pub fn make_src(name: &str, port: u16, caps: &gst::Caps, group: Option<&str>) -> Result<(gst::Element, Resolved), String> {
     let r = selected();
@@ -127,6 +144,13 @@ pub fn make_src(name: &str, port: u16, caps: &gst::Caps, group: Option<&str>) ->
     let el = gst::ElementFactory::make("udpsrc").name(name).build().map_err(|e| format!("udpsrc: {e}"))?;
     set_if_exists(&el, "port", &port.to_string());
     el.set_property("caps", caps);
+    let rcvbuf = rcvbuf_bytes(std::env::var("OMP_RTP_RCVBUF_BYTES").ok().as_deref());
+    if rcvbuf > 0 {
+        set_if_exists(&el, "buffer-size", &rcvbuf.to_string());
+        if let Some(w) = std::fs::read_to_string("/proc/sys/net/core/rmem_max").ok().and_then(|m| rcvbuf_warning(rcvbuf, &m)) {
+            eprintln!("omp-mediaio(kbypass): {name}: {w}");
+        }
+    }
     if let Some(g) = group {
         set_if_exists(&el, "address", g);
     }
@@ -206,5 +230,16 @@ mod tests {
         assert_eq!(el.property::<String>("host"), "127.0.0.2");
         assert_eq!(el.property::<i32>("port"), 6000);
         assert!(!set_if_exists(&el, "gibt-es-nicht", "1"));
+    }
+
+    #[test]
+    fn receive_buffer_setting_and_warning() {
+        gst::init().unwrap();
+        assert_eq!((rcvbuf_bytes(None), rcvbuf_bytes(Some("x")), rcvbuf_bytes(Some("-1"))), (DEFAULT_RCVBUF, DEFAULT_RCVBUF, DEFAULT_RCVBUF));
+        assert_eq!((rcvbuf_bytes(Some("0")), rcvbuf_bytes(Some(" 4194304 "))), (0, 4_194_304));
+        assert!(rcvbuf_warning(DEFAULT_RCVBUF, "212992\n").expect("Hinweis").contains("212992"));
+        assert_eq!(rcvbuf_warning(DEFAULT_RCVBUF, "33554432"), None);
+        let (src, _) = make_src("t_rcvbuf", 52991, &gst::Caps::new_empty_simple("application/x-rtp"), None).expect("udpsrc");
+        assert_eq!(src.property::<i32>("buffer-size"), rcvbuf_bytes(std::env::var("OMP_RTP_RCVBUF_BYTES").ok().as_deref()));
     }
 }

@@ -430,8 +430,8 @@ mod tests {
     }
 
     /// Handversuch mit Video (640×360, 50 Bilder/s, rund 17 000 Pakete/s): `cargo test -p omp-mediaio --lib
-    /// video_two_legs -- --ignored --nocapture`. Nicht im normalen Lauf: braucht Last und einen großen
-    /// UDP-Empfangspuffer; ohne ihn verliert schon ein einzelner Weg Pakete im Kernel.
+    /// video_two_legs -- --ignored --nocapture`. Nicht im normalen Lauf: braucht Last. Mit
+    /// `OMP_RTP_RCVBUF_BYTES=0` (Systemstandard) verliert hier schon ein einzelner Weg Pakete im Kernel.
     #[test]
     #[ignore]
     fn video_two_legs() {
@@ -457,9 +457,6 @@ mod tests {
             gst::Element::link_many([&src, &jb, &sink]).unwrap();
             if two {
                 add_rx_leg(&rx, &jb, "rx_b", base + 1, &caps, None, false).unwrap();
-            }
-            for e in rx.iterate_elements().into_iter().flatten().filter(|e| e.factory().is_some_and(|f| f.name() == "udpsrc")) {
-                e.set_property("buffer-size", 33_554_432i32);
             }
             rx.set_state(gst::State::Playing).unwrap();
             let _ = rx.state(gst::ClockTime::from_mseconds(500));
