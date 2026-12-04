@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/safego"
@@ -15,10 +16,17 @@ const bootRewireAttempts = 3
 // RewireRespawned wendet nach Neustart/Reboot des Rechners die Verbindungen laufender Workflows neu an: die vom
 // Launcher wieder gestarteten Nodes kommen unverbunden hoch, und anders als nach einem Absturz ruft dabei niemand
 // InstanceRestarted. Den gespeicherten Node-Zustand stellt getrennt davon die Sicherungsrunde wieder her
-// (MarkRespawned), deshalb hier kein Festhalten wie nach einem Absturz. Läuft im Hintergrund.
-func (s *Service) RewireRespawned(instanceIDs []string) {
+// (MarkRespawned), deshalb hier kein Festhalten wie nach einem Absturz. Läuft im Hintergrund; der Kanal schließt,
+// wenn alle Workflows bearbeitet sind.
+func (s *Service) RewireRespawned(instanceIDs []string) <-chan struct{} {
+	done := make(chan struct{})
+	var running sync.WaitGroup
+	finish := func() {
+		safego.Go("workflows.rewireRespawnedDone", func() { running.Wait(); close(done) })
+	}
+	defer finish()
 	if len(instanceIDs) == 0 {
-		return
+		return done
 	}
 	fresh := make(map[string]bool, len(instanceIDs))
 	for _, id := range instanceIDs {
@@ -27,7 +35,7 @@ func (s *Service) RewireRespawned(instanceIDs []string) {
 	wfs, err := s.store.List()
 	if err != nil {
 		slog.Warn("workflows: rewire after boot: list failed", "error", err)
-		return
+		return done
 	}
 	for _, wf := range wfs {
 		if wf.Status != StatusStarted {
@@ -41,9 +49,11 @@ func (s *Service) RewireRespawned(instanceIDs []string) {
 		}
 		if len(roles) > 0 {
 			id := wf.ID
-			safego.Go("workflows.rewireRespawned", func() { s.rewireRespawnedWorkflow(id, roles) })
+			running.Add(1)
+			safego.Go("workflows.rewireRespawned", func() { defer running.Done(); s.rewireRespawnedWorkflow(id, roles) })
 		}
 	}
+	return done
 }
 
 func (s *Service) rewireRespawnedWorkflow(workflowID string, roles map[string]string) {

@@ -337,7 +337,7 @@ picture/sound really flows is checked by the health and scope views.
 
 ## 4. Workflows
 
-**"Degraded" state.** If a started workflow has a role without a running instance (deleted or crashed), the workflow list, overview and flow editor show it as **degraded**; the tooltip in list and overview names the roles. Nothing happens by itself: restart the role or stop the workflow. The state may show briefly while a role restarts. **After a reboot of the main machine** the platform starts the local nodes again and re-applies the connections of running workflows; additional manual connections that are not part of the workflow are not covered.
+**"Degraded" state.** If a started workflow has a role without a running instance (deleted or crashed), the workflow list, overview and flow editor show it as **degraded**; the tooltip in list and overview names the roles. Nothing happens by itself: restart the role or stop the workflow. The state may show briefly while a role restarts. **After a reboot of the main machine** the platform starts the local nodes again and re-applies the connections of running workflows; manually drawn or re-patched connections between platform instances are restored as well (not those to foreign NMOS devices). When instances on a host come back after a restart, only missing connections are added there; an existing one is never switched.
 
 > **Safety prompt:** manually starting, stopping and deleting a workflow as well as manually starting a new node from the catalog (start dialog) ask before execution ("Really …?" or the dialog). Only "Start"/"Stop"/"Delete" triggers the action; "Cancel" or Escape discards it.
 

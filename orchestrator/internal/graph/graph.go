@@ -149,6 +149,9 @@ type Service struct {
 	// flows: zuletzt gesehener Flow je Sender (Kap. 107.6a). Wechselt der Flow eines Senders bei gleicher Sender-ID (z. B. Matrix-Ausgang
 	// mit neuer Kanalzahl), müssen angeschlossene Empfänger neu aktiviert werden, sonst zeigen sie noch auf den alten Flow.
 	flows map[string]string
+	// memory/remembered: dauerhaft gemerkte Verbindungen (memory.go).
+	memory     Memory
+	remembered map[portKey]Remembered
 }
 
 // NewService verbindet einen NodeLister mit einem IS-05-Client und
@@ -156,7 +159,7 @@ type Service struct {
 // einem LogPublisher für den zentralen Log-Kanal (ARCHITECTURE.md
 // §25.2, UMSETZUNG.md D19).
 func NewService(nodes NodeLister, client is05Client, events EventPublisher, logs LogPublisher) *Service {
-	return &Service{nodes: nodes, is05: client, events: events, logs: logs, edges: map[string]Edge{}, flows: map[string]string{}}
+	return &Service{nodes: nodes, is05: client, events: events, logs: logs, edges: map[string]Edge{}, flows: map[string]string{}, remembered: map[portKey]Remembered{}}
 }
 
 // publishLog — s. LogPublisher-Doku. Stiller No-Op ohne konfigurierten
@@ -203,6 +206,11 @@ func (s *Service) reconcileOnce(ctx context.Context) {
 	s.mu.Unlock()
 
 	logEdgeDivergence(previous, fresh)
+	// Auch außerhalb von Connect geschaltete (und vor dieser Fassung bestehende) Verbindungen merken. Verschwundene
+	// bleiben gemerkt: nach einem Neustart sind die Nodes zunächst unverbunden.
+	for receiver, e := range fresh {
+		s.remember(views, e.FromSender, receiver)
+	}
 }
 
 // logEdgeDivergence meldet Kanten, die sich zwischen zwei Cache-Ständen
@@ -426,6 +434,7 @@ func (s *Service) Connect(ctx context.Context, fromSender, toReceiver string) er
 	}
 
 	s.setEdge(Edge{ID: toReceiver, FromSender: fromSender, ToReceiver: toReceiver, State: "active"})
+	s.remember(views, fromSender, toReceiver)
 	s.publish("edge.added", toReceiver)
 	return nil
 }
@@ -469,6 +478,7 @@ func (s *Service) Disconnect(ctx context.Context, receiverID string) error {
 	}
 
 	s.deleteEdge(receiverID)
+	s.forget(views, receiverID)
 	s.publish("edge.removed", receiverID)
 	return nil
 }

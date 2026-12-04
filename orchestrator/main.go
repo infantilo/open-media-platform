@@ -628,6 +628,7 @@ func main() {
 		hub.Broadcast(sse.Event{Type: eventType, Data: data})
 	}
 	go poller.Run(ctx)
+	graphSvc.SetMemory(graph.SQLMemory{DB: database})
 	go graphSvc.Run(ctx)
 	layoutStore := layouts.NewStore(database)
 	snapshotSvc := snapshots.NewService(store, graphSvc, snapshots.NewStore(database), nodeHTTPClient)
@@ -1018,6 +1019,16 @@ func main() {
 	// claimMigrationAttempt schützt nur innerhalb EINES Prozesses, nicht
 	// clusterweit).
 	go runWhileLeader(ctx, clusterNode, placementEngine.Run)
+	// Instanzen auf Hosts kommen später und vielleicht ohne Neustart zurück: nur Fehlendes verbinden.
+	launcherSvc.SetRemoteRestoredHook(func(instanceID string) {
+		safego.Go("graph.restoreRemote", func() {
+			restoreCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			defer cancel()
+			if missing := graphSvc.Restore(restoreCtx, graphSvc.Recall([]string{instanceID}), false); missing > 0 {
+				slog.Warn("graph: connections not restored after host restart", "instance", instanceID, "missing", missing)
+			}
+		})
+	})
 	go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
 		launcherSvc.RestoreRemote()
 		<-ctx.Done()
@@ -1303,7 +1314,23 @@ func main() {
 		Jobs: &jobrun.Runner{D: jobDisp, Caller: "convert", Class: jobrun.ClassScheduled}}
 	workflowSvc.RegisterRoleEnvHook(mcrMod.RoleEnvHook)
 	// Nach allen Verdrahtungen des Dienstes: vom Launcher nach Reboot neu gestartete Nodes wieder verbinden.
-	workflowSvc.RewireRespawned(launcherSvc.RespawnedAtBoot())
+	// Zuerst die Verbindungen aus der Workflow-Definition, danach der gemerkte letzte Stand (auch von Hand gezogene
+	// oder umgesteckte Verbindungen). Vor beidem abgerufen, weil das Wiederverbinden den Speicher überschreibt.
+	respawned := launcherSvc.RespawnedAtBoot()
+	remembered := graphSvc.Recall(respawned)
+	definitionDone := workflowSvc.RewireRespawned(respawned)
+	safego.Go("graph.restoreAfterBoot", func() {
+		select {
+		case <-definitionDone:
+		case <-ctx.Done():
+			return
+		}
+		restoreCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		if missing := graphSvc.Restore(restoreCtx, remembered, true); missing > 0 {
+			slog.Warn("graph: connections not restored after boot", "missing", missing)
+		}
+	})
 	mcrMod.SetRuntime(&mcrmod.Runtime{Alerter: func(a alertsink.Alert) { alertSink.Send(a) }, Wf: workflowSvc, Nodes: mcrNodes{nodes: store, http: nodeHTTPClient}, SecretsDir: mcrSecretsDir,
 		Sources: mcrFabric{nodes: store, graph: graphSvc},
 		Monitor: mcrFabric{nodes: store, graph: graphSvc},

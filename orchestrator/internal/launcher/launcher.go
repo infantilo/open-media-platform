@@ -415,6 +415,8 @@ type Launcher struct {
 	peerToken string
 	// respawned: IDs der Instanzen, die RestoreLocal nach Neustart/Reboot frisch (leer) gestartet hat.
 	respawned []string
+	// remoteRestored: nach jeder auf einem Host wiederhergestellten Instanz (SetRemoteRestoredHook).
+	remoteRestored func(instanceID string)
 
 	binaryResolver BinaryResolver
 	binaryLookup   BinaryLookup
@@ -3063,6 +3065,13 @@ func (l *Launcher) respawnLocal(inst Instance) error {
 	return nil
 }
 
+// SetRemoteRestoredHook meldet jede von RestoreRemote wiederhergestellte Instanz (Verbindungen nachziehen).
+func (l *Launcher) SetRemoteRestoredHook(hook func(instanceID string)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.remoteRestored = hook
+}
+
 // RestoreRemote stellt vorgemerkte Instanzen auf Host-Agents wieder her (Kommando "start" mit der
 // alten Instanz-ID; der Agent meldet eine noch laufende Instanz idempotent zurück). Nur auf dem
 // Cluster-Leader aufrufen. Ist der Host noch nicht erreichbar (Reboot: Agent startet gerade),
@@ -3133,6 +3142,12 @@ func (l *Launcher) restoreRemoteOne(inst Instance) {
 			_ = l.persistInstanceLocked(inst.ID)
 			l.mu.Unlock()
 			slog.Info("launcher: restored remote instance", "id", inst.ID, "type", inst.Type, "host_id", inst.HostID)
+			l.mu.Lock()
+			hook := l.remoteRestored
+			l.mu.Unlock()
+			if hook != nil {
+				hook(inst.ID)
+			}
 			return
 		}
 		if err != nil {
