@@ -783,13 +783,11 @@ fn spawn_sink_monitor_tick(
                 };
                 monitor.link.observe(level, delay, Some(&format!("Netzkarte ohne Verbindung: {}", down.join(", "))));
             }
-            // ST 2022-7: s. 2110-Gateway — mit zweitem Weg zählt `num-late` die Doppelpakete.
             let mut outcome = redundancy.tick(delay);
             let sync = ptp.tick(pipeline.ptp_synced(), delay, &mut outcome);
             monitor.sync.observe(sync.level, delay, Some(&sync.message));
             let degraded = outcome.degraded[1].clone();
             let _ = net.send(outcome);
-            let delta_late = if redundancy.has_audio() { 0 } else { delta_late };
             let connection_level = if delta_lost > 0 {
                 omp_node_sdk::HealthLevel::Unhealthy
             } else if delta_late > 0 || degraded.is_some() {

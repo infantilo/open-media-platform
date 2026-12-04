@@ -1295,7 +1295,6 @@ fn spawn_ingest_monitor_tick(
             let delta = [0, 1].map(|i| (now[i].0.saturating_sub(prev[i].0), now[i].1.saturating_sub(prev[i].1)));
             prev = now;
             let ready = [pipeline.media_ready(), pipeline.audio_media_ready()];
-            let redundant = [redundancy.has_video(), redundancy.has_audio()];
             let sync = ptp.tick(pipeline.ptp_synced(), monitor.status_reporting_delay(), &mut outcome);
             for (m, essences) in groups {
                 let delay = m.status_reporting_delay();
@@ -1303,9 +1302,8 @@ fn spawn_ingest_monitor_tick(
                 observe_link(m, essences.iter().flat_map(|&i| pipeline.interfaces[i].iter().cloned()).collect(), delay);
 
                 let lost: u64 = essences.iter().map(|&i| delta[i].0).sum();
-                // ST 2022-7: Mit zweitem Weg zählt der Jitterbuffer die Doppelpakete als „zu spät“ (Vorprüfung 115.0),
-                // deshalb geht `num-late` dieser Essenz nicht in den Status ein. Echter Verlust steht weiter in `num-lost`.
-                let late: u64 = essences.iter().filter(|&&i| !redundant[i]).map(|&i| delta[i].1).sum();
+                // Auch mit zweitem Weg echt: die Doppelpakete entfernt die Zusammenführung vor dem Jitterbuffer.
+                let late: u64 = essences.iter().map(|&i| delta[i].1).sum();
                 let degraded: Vec<String> = essences.iter().filter_map(|&i| outcome.degraded[i].clone()).collect();
                 let level = if lost > 0 {
                     omp_node_sdk::HealthLevel::Unhealthy

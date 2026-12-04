@@ -5191,3 +5191,13 @@ von etwa 800 (B +5 ms: 10, +0 ms: 5, ohne Verlust: 0). Im Debug-Log: geschätzte
 ganzen Weges** mitten im Lauf blieb ohne Lücke (B +5/20/100 ms). Nicht geprüft: mit dem Produktcode selbst, Video,
 andere GStreamer-Versionen. 115.0 c bleibt offen, weil dieser Effekt die Messung über 32 768 Paketen überdeckt.
 Abhilfe ist noch nicht entschieden.
+
+**Gebaut 2026-12-04:** `omp-mediaio/src/seqmerge.rs`, ein eigenes Element zwischen `funnel` und `rtpjitterbuffer`:
+ordnet nach 16-Bit-Sequenznummer, verwirft Doppelte, wartet nur bei einer Lücke und höchstens ¾ der
+Jitterbuffer-Latenz (150 ms bei 200 ms), kein eigener Thread. Nur Doppelte zu entfernen reichte nicht (im Versuch
+schlechter als vorher). Test mit Produktcode: 32 Verluste vorher, jetzt ≤ 10 (B +20 ms) und ≤ 25 (B +100 ms),
+`num-late`/`num-duplicates` 0; beide Gateways werten `num-late` deshalb auch mit zweitem Weg wieder. Ordnungslogik
+27 ns je ankommendem Paket (`rustc -O`, ohne GStreamer). Im C-Versuch blieben auch bei einem Fenster von 48 000
+Paketen nur wenige Verluste, ein einzelner Weg war dort ohne Verlust (damit 115.0 c für L16 beantwortet). Grenzen:
+Weg B mehr als ¾ der Latenz zurück füllt keine Lücken mehr; Paketfolge wird nur beim nächsten ankommenden Paket
+weitergegeben; nicht geprüft mit HD-Video, Netz und anderen GStreamer-Versionen.

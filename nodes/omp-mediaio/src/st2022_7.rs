@@ -4,11 +4,12 @@
 //!
 //! - **Senden:** `valve ! tee`, ein Zweig je `udpsink`; beide Schenkel tragen dieselben RTP-Pakete (gleiche SSRC und
 //!   Sequenznummern), wie ST 2022-7 es verlangt.
-//! - **Empfangen:** zwei `udpsrc` laufen über einen `funnel` in den bestehenden `rtpjitterbuffer`; dieser verwirft ein
-//!   doppelt ankommendes Paket (gleiche Sequenznummer) und gleicht die Laufzeitunterschiede der Schenkel aus. Fällt
-//!   ein Schenkel aus, läuft der Strom über den anderen ohne Lücke weiter.
+//! - **Empfangen:** zwei `udpsrc` laufen über einen `funnel` und die Zusammenführung (`seqmerge.rs`) in den
+//!   bestehenden `rtpjitterbuffer`. Die Zusammenführung verwirft Doppelte und füllt Lücken eines Schenkels aus dem
+//!   anderen. Fällt ein Schenkel aus, läuft der Strom über den anderen ohne Lücke weiter.
 //!
-//! **Grenzen (ehrlich):** Die Pakete laufen über den Kernel-UDP-Pfad (keine Hardware-Zeitstempel, kein
+//! **Grenzen (ehrlich):** Läuft ein Schenkel mehr als drei Viertel der Jitterbuffer-Latenz hinter dem anderen, füllt er
+//! dessen Lücken nicht mehr. Die Pakete laufen über den Kernel-UDP-Pfad (keine Hardware-Zeitstempel, kein
 //! ST-2110-21-Pacing). Die Laufzeitdifferenz der Schenkel darf die Jitterbuffer-Latenz (Standard 200 ms) nicht
 //! überschreiten. Beide Schenkel müssen verschiedene Netze/Gruppen sein, sonst gibt es keine Redundanz.
 
@@ -112,6 +113,11 @@ pub fn add_rx_leg(
 
     let funnel = gst::ElementFactory::make("funnel").build().map_err(|e| format!("funnel: {e}"))?;
     let (src_b, _) = crate::kbypass::make_src(name, port, caps, group)?;
+    // Vor dem Jitterbuffer nach Sequenznummer zusammenführen (seqmerge.rs). Gewartet wird auf eine Lücke höchstens
+    // drei Viertel der Jitterbuffer-Latenz, damit das nachgereichte Paket noch rechtzeitig kommt.
+    let latency = jitterbuffer.property::<u32>("latency");
+    let merge = crate::seqmerge::element(std::time::Duration::from_millis(u64::from(latency) * 3 / 4));
+    pipeline.add(&merge).map_err(|e| format!("Zusammenführung hinzufügen: {e}"))?;
     pipeline.add_many([&funnel, &src_b]).map_err(|e| format!("Schenkel B hinzufügen: {e}"))?;
     let fsink_a = funnel.request_pad_simple("sink_%u").ok_or("funnel: kein Pad")?;
     peer.link(&fsink_a).map_err(|e| format!("Schenkel A → funnel: {e}"))?;
@@ -124,8 +130,13 @@ pub fn add_rx_leg(
     funnel
         .static_pad("src")
         .ok_or("funnel ohne src-Pad")?
+        .link(&merge.static_pad("sink").ok_or("Zusammenführung ohne sink-Pad")?)
+        .map_err(|e| format!("funnel → Zusammenführung: {e}"))?;
+    merge
+        .static_pad("src")
+        .ok_or("Zusammenführung ohne src-Pad")?
         .link(&jb_sink)
-        .map_err(|e| format!("funnel → jitterbuffer: {e}"))?;
+        .map_err(|e| format!("Zusammenführung → jitterbuffer: {e}"))?;
     if !monitor {
         return Ok(None);
     }
@@ -365,5 +376,56 @@ mod tests {
         let rep = after(&r, 700);
         other.set_state(gst::State::Null).unwrap();
         assert!(rep.verdict.ssrc_mismatch, "{rep:?}");
+    }
+
+    /// AES67-Rate (1000 Pakete/s), Weg A verliert jedes zehnte Paket, Weg B kommt `delay_b_ms` später: der zweite Weg
+    /// muss die Lücken füllen. Ohne Zusammenführen vor dem Jitterbuffer ging das schief (ARCHITECTURE §39.8).
+    fn lost_with_delayed_b(base: u16, delay_b_ms: u64) -> u64 {
+        gst::init().unwrap();
+        let caps = gst::Caps::builder("application/x-rtp")
+            .field("media", "audio")
+            .field("clock-rate", 48000)
+            .field("encoding-name", "L16")
+            .field("payload", 96)
+            .build();
+        let rx = gst::Pipeline::new();
+        let src = crate::kbypass::make_src("rx_a", base, &caps, None).unwrap().0;
+        let jb = gst::ElementFactory::make("rtpjitterbuffer").property("latency", 200u32).build().unwrap();
+        let sink = gst::ElementFactory::make("fakesink").property("sync", false).build().unwrap();
+        rx.add_many([&src, &jb, &sink]).unwrap();
+        gst::Element::link_many([&src, &jb, &sink]).unwrap();
+        add_rx_leg(&rx, &jb, "rx_b", base + 1, &caps, None, false).unwrap();
+        rx.set_state(gst::State::Playing).unwrap();
+        let _ = rx.state(gst::ClockTime::from_mseconds(500));
+        let tx = gst::parse::launch(&format!(
+            "audiotestsrc is-live=true wave=silence samplesperbuffer=48 ! audio/x-raw,format=S16BE,rate=48000,channels=1,layout=interleaved ! rtpL16pay ! tee name=t ! queue ! udpsink name=a host=127.0.0.1 port={base} sync=false t. ! queue min-threshold-time={} max-size-buffers=0 max-size-bytes=0 max-size-time=0 ! udpsink host=127.0.0.1 port={} sync=false async=false",
+            delay_b_ms * 1_000_000,
+            base + 1
+        ))
+        .unwrap()
+        .downcast::<gst::Pipeline>()
+        .unwrap();
+        disturb(&tx.by_name("a").unwrap(), Arc::new(AtomicU8::new(DROP_TENTH)));
+        tx.set_state(gst::State::Playing).unwrap();
+        std::thread::sleep(Duration::from_millis(2500));
+        let s: gst::Structure = jb.property("stats");
+        tx.set_state(gst::State::Null).unwrap();
+        rx.set_state(gst::State::Null).unwrap();
+        // der Jitterbuffer sieht keine Doppelten mehr; „zu spät“ ist damit wieder eine echte Aussage
+        assert_eq!((s.get::<u64>("num-duplicates").unwrap(), s.get::<u64>("num-late").unwrap()), (0, 0), "{s:?}");
+        s.get::<u64>("num-lost").unwrap()
+    }
+
+    #[test]
+    fn delayed_leg_b_fills_losses_on_a() {
+        let lost = lost_with_delayed_b(52660, 20);
+        // rund 250 Pakete fehlen auf Weg A; wenige Verluste im Anlauf sind zulässig
+        assert!(lost <= 10, "trotz zweitem Weg verloren: {lost}");
+    }
+
+    #[test]
+    fn leg_b_100ms_behind_still_fills_losses() {
+        let lost = lost_with_delayed_b(52670, 100);
+        assert!(lost <= 25, "trotz zweitem Weg verloren: {lost}");
     }
 }

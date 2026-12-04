@@ -27,6 +27,7 @@ pub mod st2110;
 pub mod jxs;
 pub mod legstats;
 pub mod netif;
+pub mod seqmerge;
 pub mod st2022_7;
 pub mod st2110_interlaced;
 pub mod kbypass;
