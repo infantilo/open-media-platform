@@ -5300,7 +5300,7 @@ in der Originaldatei.
     die letzten Bilder des Vorgängers.
   - Nach dem Dateiende ohne Folgebefehl: rund 600 ms kein Bild, dann Schwarz (Flow wird neu angelegt).
   - Nicht gemessen: der Schnitt im Mischer, sehr kurze Clips, 1080i, Last.
-  - Dabei gefunden: Der MXF-Zweig des Players lädt keine Datei mit **einer Stereospur** (`Noformat`), nur
-    Mono-Spuren. Die MXF-Ausgabe von News Cut schreibt deshalb jetzt zwei Mono-Spuren; der Player selbst ist
-    unverändert (offen für fremde Dateien mit Stereospur).
+  - Dabei gefunden: Der MXF-Zweig des Players lud keine Datei mit **einer Stereospur** (`Noformat`). Behoben:
+    Mehrkanal-Spuren werden in Einzelkanäle zerlegt (nachgemessen mit einer Stereo-MXF, bildgenau mit Ton). Die
+    MXF-Ausgabe von News Cut schreibt trotzdem zwei Mono-Spuren.
 

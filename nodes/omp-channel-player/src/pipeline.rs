@@ -585,6 +585,14 @@ fn make_deinterlace() -> Result<gst::Element, String> {
         .map_err(|e| format!("deinterlace: {e}"))
 }
 
+/// Element erzeugen, in die laufende Pipeline hängen und deren Zustand übernehmen.
+fn add_synced(pipeline: &gst::Pipeline, factory: &str) -> Result<gst::Element, String> {
+    let e = gst::ElementFactory::make(factory).build().map_err(|e| format!("{factory}: {e}"))?;
+    pipeline.add(&e).map_err(|e| format!("add {factory}: {e}"))?;
+    e.sync_state_with_parent().map_err(|e| format!("sync {factory}: {e}"))?;
+    Ok(e)
+}
+
 /// MXF-Datei-Zweig — Element-Konstruktion wortgleich aus
 /// `omp-mxf-player-direct/src/pipeline.rs::build()` übernommen (dort
 /// selbst wortgleich aus `omp-mxf-player`), auf EINE feste Ausgabegruppe
@@ -686,36 +694,63 @@ fn build_mxf_file(pipeline: &gst::Pipeline, path: &str, width: u32, height: u32,
         let Some(pipeline_for_nmp) = pipeline_weak.upgrade() else { return };
         let mut sorted = std::mem::take(&mut *pending.lock().expect("lock poisoned"));
         sorted.sort_by_key(|(track, _)| *track);
-        let input_channels = sorted.len() as u32;
-
-        for (rank, (_, pad)) in sorted.iter().enumerate() {
-            let Some(sink) = interleave.request_pad_simple(&format!("sink_{rank}")) else {
-                eprintln!("omp-channel-player: interleave: request sink_{rank} failed");
+        // Je Tonkanal (nicht je Spur) ein Eingang: eine Spur kann Mono sein oder mehrere Kanäle tragen (Stereo-MXF aus
+        // dem Dateibereich); Mehrkanal-Spuren zerlegt ein `deinterleave`.
+        let mut input_channels = 0u32;
+        for (track, (_, pad)) in sorted.iter().enumerate() {
+            let channels = pad.current_caps().and_then(|c| c.structure(0).and_then(|s| s.get::<i32>("channels").ok())).unwrap_or(1).max(1) as u32;
+            let mut sinks = Vec::new();
+            for rank in input_channels..input_channels + channels {
+                let Some(sink) = interleave.request_pad_simple(&format!("sink_{rank}")) else {
+                    eprintln!("omp-channel-player: interleave: request sink_{rank} failed");
+                    continue;
+                };
+                sinks.push(sink);
+            }
+            input_channels += channels;
+            if sinks.len() != channels as usize {
                 continue;
-            };
-            let queue = match gst::ElementFactory::make("queue").build() {
+            }
+            let queue = match add_synced(&pipeline_for_nmp, "queue") {
                 Ok(q) => q,
                 Err(e) => {
-                    eprintln!("omp-channel-player: queue(track {rank}): {e}");
+                    eprintln!("omp-channel-player: queue(track {track}): {e}");
                     continue;
                 }
             };
-            if let Err(e) = pipeline_for_nmp.add(&queue) {
-                eprintln!("omp-channel-player: add queue(track {rank}) failed: {e:?}");
-                continue;
+            let (Some(queue_sink), Some(queue_src)) = (queue.static_pad("sink"), queue.static_pad("src")) else { continue };
+            if channels == 1 {
+                if let Err(e) = queue_src.link(&sinks[0]) {
+                    eprintln!("omp-channel-player: link queue to interleave (track {track}) failed: {e:?}");
+                }
+            } else {
+                let split = match add_synced(&pipeline_for_nmp, "deinterleave") {
+                    Ok(d) => d,
+                    Err(e) => {
+                        eprintln!("omp-channel-player: deinterleave(track {track}): {e}");
+                        continue;
+                    }
+                };
+                let weak = pipeline_for_nmp.downgrade();
+                split.connect_pad_added(move |_, src| {
+                    let index: Option<usize> = src.name().rsplit('_').next().and_then(|n| n.parse().ok());
+                    let (Some(pipeline), Some(sink)) = (weak.upgrade(), index.and_then(|n| sinks.get(n))) else { return };
+                    // Eigene Queue je Kanal: `interleave` wartet auf alle Eingänge.
+                    let linked = add_synced(&pipeline, "queue").and_then(|q| {
+                        let (Some(qin), Some(qout)) = (q.static_pad("sink"), q.static_pad("src")) else { return Err("queue ohne Pads".to_string()) };
+                        qout.link(sink).map_err(|e| format!("{e:?}"))?;
+                        src.link(&qin).map_err(|e| format!("{e:?}")).map(|_| ())
+                    });
+                    if let Err(e) = linked {
+                        eprintln!("omp-channel-player: Kanal einer Mehrkanal-Spur nicht verbunden: {e}");
+                    }
+                });
+                if let Err(e) = queue.link(&split) {
+                    eprintln!("omp-channel-player: link queue to deinterleave (track {track}) failed: {e}");
+                }
             }
-            if let Err(e) = queue.sync_state_with_parent() {
-                eprintln!("omp-channel-player: sync queue(track {rank}) failed: {e:?}");
-                continue;
-            }
-            let Some(queue_sink) = queue.static_pad("sink") else { continue };
-            let Some(queue_src) = queue.static_pad("src") else { continue };
             if let Err(e) = pad.link(&queue_sink) {
-                eprintln!("omp-channel-player: link mxfdemux track {rank} to queue failed: {e:?}");
-                continue;
-            }
-            if let Err(e) = queue_src.link(&sink) {
-                eprintln!("omp-channel-player: link queue to interleave (track {rank}) failed: {e:?}");
+                eprintln!("omp-channel-player: link mxfdemux track {track} to queue failed: {e:?}");
             }
         }
 
