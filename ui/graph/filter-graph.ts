@@ -140,6 +140,8 @@ export function openFilterGraphEditor(
   onApply: (graph: FilterGraph, positions: Record<string, Point>, filterComplex: string, outputLabels: string[]) => void,
   // Eingabedateien des Schritts als Vorschlag fürs Probebild (Index = Eingabenummer).
   files: string[] = [],
+  // Vorhandener Filtertext ohne gespeichertes Netz: wird eingelesen, sobald die Filterliste da ist.
+  initialText = "",
 ) {
   let nodes: GraphNode[] = initialGraph ? initialGraph.nodes.map((n) => ({ ...n, options: { ...n.options } })) : [];
   let edges: GraphEdge[] = initialGraph ? initialGraph.edges.map((e) => ({ ...e })) : [];
@@ -325,6 +327,21 @@ export function openFilterGraphEditor(
   void fetchFFmpegList<FFFilterEntry>("filters").then((filters) => {
     allFilters = filters;
     renderFilterList();
+    if (initialText && nodes.length === 0) {
+      const parsed = parseFilterComplex(initialText, allFilters, nextId("p"));
+      if (parsed.ok) {
+        nodes = parsed.graph.nodes;
+        edges = parsed.graph.edges;
+        arrange();
+        render();
+        syncText();
+      } else {
+        textArea.value = initialText;
+        importBtn.disabled = false;
+        status.textContent = parsed.error;
+        status.style.color = "var(--omp-error)";
+      }
+    }
     renderInspector();
   });
 
@@ -795,7 +812,7 @@ export function openFilterGraphEditor(
   });
 
   host.appendChild(overlay);
-  if (!initialPositions) arrange();
+  if (!initialPositions || Object.keys(initialPositions).length === 0) arrange();
   else fit();
   render();
   syncText();

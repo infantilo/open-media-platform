@@ -22,6 +22,7 @@ import type { DraftDefinition, DraftStep, RetryPolicy } from "./process-editor-l
 import type { Point } from "./geometry.ts";
 import type { FilterGraph } from "./filter-graph-logic.ts";
 import { openFilterGraphEditor } from "./filter-graph.ts";
+import { filterComplexOf, replaceFilterInArgs, savedGraphFor, type SavedFilterGraph } from "./filter-graph-extras-logic.ts";
 import { openAudioMatrixEditor } from "./audio-matrix.ts";
 import type { AudioMatrixCell } from "./audio-matrix-logic.ts";
 import {
@@ -937,7 +938,7 @@ function formatPicker(vars: VariableOption[], withOptions: boolean): { el: HTMLE
   return { el: wrap, read: () => ({ format: sel.value, options: panel ? panel.read() : {} }) };
 }
 
-type ScriptCompileResult = { ok: true; command: string; args: string[] } | { ok: false; error: string };
+type ScriptCompileResult = { ok: true; command: string; args: string[]; filterGraph?: SavedFilterGraph } | { ok: false; error: string };
 interface ScriptWizardForm {
   el: HTMLElement;
   read(): ScriptCompileResult;
@@ -1361,9 +1362,11 @@ function buildScriptWizardConvert(vars: VariableOption[]): ScriptWizardForm {
       const v = video.read();
       const a = audio.read();
       const f = fmt.read();
+      const net = filterGraph && { graph: filterGraph, positions: filterPositions ?? {} };
       return {
         ok: true,
         command: "ffmpeg",
+        filterGraph: savedGraphFor(net, filterComplex) ?? undefined, // Audio-Matrix: kein Netz
         args: buildConvertArgs({
           inputPath: p,
           outputPath: o,
@@ -1951,6 +1954,24 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   };
   setArgs(Array.isArray(cfg.args) ? (cfg.args as string[]) : []);
 
+  // Filter-Kette der Argumente im Editor öffnen: mit dem gespeicherten Netz, sonst aus dem Text eingelesen.
+  let savedFilter = cfg.filterGraph;
+  const currentArgs = () => argInputs.map((i) => i.value).filter((v) => v !== "");
+  const editFilterBtn = h("button", "margin-top:4px;margin-left:4px;", tt("psc.0a42fd"));
+  editFilterBtn.type = "button";
+  editFilterBtn.setAttribute("data-role", "expert-filter");
+  editFilterBtn.addEventListener("click", () => {
+    const args = currentArgs();
+    const text = filterComplexOf(args);
+    const net = savedGraphFor(savedFilter, text);
+    const files = args.flatMap((a, i) => (a === "-i" ? [args[i + 1] ?? ""] : []));
+    openFilterGraphEditor(document.body, net?.graph ?? null, net?.positions ?? null, (graph, positions, expr, labels) => {
+      savedFilter = { graph, positions: { ...positions } };
+      if (expr !== text) setArgs(replaceFilterInArgs(args, expr, labels));
+      argsList.dispatchEvent(new Event("input", { bubbles: true }));
+    }, files, net ? "" : text);
+  });
+
   // ---- Parameter-Explorer: nach Encoder-/Decoder-/Muxer-/Demuxer-/
   // Filter-Optionen suchen, per Klick als neues Argument einfügen
   // (und für Validierung/Autovervollständigung merken) — deckt "jeder
@@ -2218,6 +2239,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
     addBtn,
     freeBtn,
     pasteBtn,
+    editFilterBtn,
     explorerPanel,
   );
 
@@ -2294,7 +2316,10 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   wizBtn.title = tt("psc.mode.wizard.hint");
   expBtn.title = tt("psc.mode.expert.hint");
   switchBar.append(wizBtn, expBtn);
+  const syncFilterBtn = () => (editFilterBtn.style.display = cmd.value === "ffmpeg" ? "" : "none");
+  cmd.addEventListener("change", syncFilterBtn);
   const syncMode = () => {
+    syncFilterBtn();
     wizardWrap.style.display = mode === "wizard" ? "block" : "none";
     advancedWrap.style.display = mode === "advanced" ? "block" : "none";
     preview.style.display = mode === "wizard" ? "" : "none";
@@ -2365,7 +2390,8 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
       if (mode === "advanced") {
         if (!cmd.value) return { ok: false, error: tt("psc.305b37") };
         const out = { ...cfg, command: cmd.value };
-        setOrDelete(out, "args", argInputs.map((i) => i.value).filter((v) => v !== ""));
+        setOrDelete(out, "args", currentArgs());
+        setOrDelete(out, "filterGraph", savedGraphFor(savedFilter, filterComplexOf(currentArgs())) ?? undefined);
         setOrDelete(out, "timeoutSeconds", t);
         setOrDelete(out, "target", targetInput.value.trim());
         return { ok: true, config: out };
@@ -2374,6 +2400,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
       const r = activeForm.read();
       if (!r.ok) return { ok: false, error: r.error };
       const out = { ...cfg, command: r.command, args: r.args };
+      setOrDelete(out, "filterGraph", r.filterGraph);
       setOrDelete(out, "timeoutSeconds", t);
       setOrDelete(out, "target", targetInput.value.trim());
       return { ok: true, config: out };

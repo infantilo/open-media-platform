@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { compileFilterGraph, type GraphNode } from "./filter-graph-logic.ts";
-import { compatible, connect, danglingOutput, filterGroup, padType, parseFilterComplex, parseOptionSpec, previewPlan, TEMPLATE_IDS, templateGraph } from "./filter-graph-extras-logic.ts";
+import { compatible, connect, danglingOutput, filterGroup, padType, filterComplexOf, parseFilterComplex, replaceFilterInArgs, savedGraphFor, parseOptionSpec, previewPlan, TEMPLATE_IDS, templateGraph } from "./filter-graph-extras-logic.ts";
 
 const FILTERS = [
   { name: "scale", io: "V->V" }, { name: "pad", io: "V->V" }, { name: "overlay", io: "VV->V" }, { name: "split", io: "V->N" },
@@ -74,4 +74,25 @@ Deno.test("previewPlan: Eingaben und Bild-/Ton-Ausgänge", () => {
   assertEquals(plan("logo")?.inputIndexes, [0, 1]);
   assertEquals(plan("ladder")?.video.length, 3);
   assertEquals(plan("loudness"), null);
+});
+
+Deno.test("gespeichertes Netz gilt nur zum passenden Text", () => {
+  const graph = templateGraph("logo", "s");
+  const c = compileFilterGraph(graph);
+  assert(c.ok);
+  const saved = JSON.parse(JSON.stringify({ graph, positions: { a: { x: 1, y: 2 } } }));
+  assertEquals(savedGraphFor(saved, c.result.filterComplex)?.positions, { a: { x: 1, y: 2 } });
+  assertEquals(savedGraphFor(saved, c.result.filterComplex + "x"), null);
+  assertEquals(savedGraphFor(undefined, "a"), null);
+  assertEquals(savedGraphFor({ graph: {} }, "a"), null);
+});
+
+Deno.test("replaceFilterInArgs: Zuordnungen folgen den neuen Ausgängen", () => {
+  const args = ["-y", "-i", "a", "-filter_complex", "[0:v]split=2[x][y]", "-map", "[x]", "-c:v:0", "h264", "-map", "[y]", "-map", "0:a?", "o"];
+  assertEquals(filterComplexOf(args), "[0:v]split=2[x][y]");
+  assertEquals(replaceFilterInArgs(args, "F", ["s0"]), ["-y", "-i", "a", "-filter_complex", "F", "-map", "[s0]", "-c:v:0", "h264", "-map", "0:a?", "o"]);
+  assertEquals(replaceFilterInArgs(args, "F", ["s0", "s1", "s2"]).slice(5, 13), ["-map", "[s0]", "-c:v:0", "h264", "-map", "[s1]", "-map", "[s2]"]);
+  assertEquals(replaceFilterInArgs(["-i", "a", "o"], "F", ["s0"]), ["-i", "a", "-filter_complex", "F", "-map", "[s0]", "o"]);
+  // ohne -map (ffmpeg wählt selbst) bleibt es dabei
+  assertEquals(replaceFilterInArgs(["-i", "a", "-filter_complex", "hflip", "o"], "F", ["s0"]), ["-i", "a", "-filter_complex", "F", "o"]);
 });

@@ -1,6 +1,6 @@
 // Reine Logik des Filter-Editors: Anschlusstypen, Aufgaben-Gruppen, Vorlagen und das Einlesen eines vorhandenen
 // `-filter_complex`-Textes. DOM-frei, per `deno test` geprüft. Das Erzeugen des Textes liegt in filter-graph-logic.ts.
-import { type FilterGraph, type GraphEdge, type GraphNode, nodePadCounts, parseFilterIO } from "./filter-graph-logic.ts";
+import { compileFilterGraph, type FilterGraph, type GraphEdge, type GraphNode, nodePadCounts, parseFilterIO } from "./filter-graph-logic.ts";
 import { t } from "../shell/i18n.ts";
 
 // ---- Anschlusstypen ------------------------------------------------------------------------------
@@ -282,4 +282,58 @@ export function previewPlan(graph: FilterGraph, outputLabels: string[]): Preview
   });
   if (video.length === 0) return null;
   return { inputIndexes: Array.from({ length: Math.max(0, ...used) + 1 }, (_, i) => i), video, audio };
+}
+
+// ---- Netz mit dem Schritt speichern --------------------------------------------------------------
+
+// Steht als `filterGraph` in der Konfiguration des Schritts. Maßgeblich bleiben die Argumente: das Netz gilt nur, wenn
+// es genau deren Filtertext erzeugt (sonst wurde der Text von Hand geändert und wird neu eingelesen).
+export interface SavedFilterGraph {
+  graph: FilterGraph;
+  positions: Record<string, { x: number; y: number }>;
+}
+
+export function savedGraphFor(saved: unknown, filterComplex: string): SavedFilterGraph | null {
+  const s = saved as SavedFilterGraph | null | undefined;
+  if (!filterComplex || !Array.isArray(s?.graph?.nodes) || !Array.isArray(s.graph.edges)) return null;
+  const compiled = compileFilterGraph(s.graph);
+  return compiled.ok && compiled.result.filterComplex === filterComplex ? { graph: s.graph, positions: s.positions ?? {} } : null;
+}
+
+export function filterComplexOf(args: string[]): string {
+  const i = args.indexOf("-filter_complex");
+  return i < 0 ? "" : args[i + 1] ?? "";
+}
+
+// Setzt eine bearbeitete Kette in vorhandene Argumente ein. `-map [alt]` wird der Reihe nach durch die neuen Ausgänge
+// ersetzt (überzählige entfallen, zusätzliche folgen dem letzten); Zuordnungen von Datei-Spuren bleiben.
+export function replaceFilterInArgs(args: string[], filterComplex: string, outputLabels: string[]): string[] {
+  const out = [...args];
+  const at = out.indexOf("-filter_complex");
+  const oldText = at < 0 ? "" : out[at + 1] ?? "";
+  if (at >= 0) out[at + 1] = filterComplex;
+  else {
+    // Hinter die letzte Eingabe, sonst an den Anfang.
+    const lastInput = out.lastIndexOf("-i");
+    out.splice(lastInput < 0 ? 0 : lastInput + 2, 0, "-filter_complex", filterComplex);
+  }
+  const maps = outputLabels.map((l) => l.includes(":") ? l : `[${l}]`);
+  let insertAt = out.indexOf("-filter_complex") + 2;
+  let next = 0;
+  for (let i = 0; i < out.length - 1; i++) {
+    const label = /^\[([^\]]+)\]$/.exec(out[i + 1])?.[1];
+    if (out[i] !== "-map" || !label || !oldText.includes(`[${label}]`)) continue;
+    if (next < maps.length) {
+      out[i + 1] = maps[next++];
+      insertAt = i + 2;
+      i++;
+    } else {
+      out.splice(i, 2);
+      i--;
+    }
+  }
+  // Ohne jede bisherige Zuordnung und ohne alte Kette: alle Ausgänge zuordnen. Hatte die alte Kette keine
+  // `-map`-Argumente auf ihre Ausgänge (ffmpeg wählt selbst), bleibt das so.
+  if (next > 0 || !oldText) out.splice(insertAt, 0, ...maps.slice(next).flatMap((m) => ["-map", m]));
+  return out;
 }

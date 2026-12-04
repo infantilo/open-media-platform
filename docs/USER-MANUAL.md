@@ -903,6 +903,14 @@ respects the allowed folders configured there. `movie`/`amovie` are
 blocked in the preview. Audio-only chains have no preview. Variables
 such as `${input.path}` are not resolved.
 
+**The graph is saved with the step** (including the block layout). A
+saved step opens in expert mode; there **"Edit filter chain …"** leads
+back into the graph, and "Apply" writes the filter text and the `-map`
+entries of the outputs into the arguments (mappings of file tracks
+stay). The arguments are authoritative: if the filter text was changed
+by hand, it is read in again. Everything becomes permanent only with
+"Save" of the flow.
+
 "Apply" checks that nothing is left open. "Cancel" asks if there are
 changes. If the chain references more than one source (e.g. logo:
 `1:v`), add the file in the "Filter" tab under **Further input files** —

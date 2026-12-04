@@ -917,6 +917,14 @@ Recht `jobs.run` und beachtet die dort eingestellten erlaubten Ordner.
 `movie`/`amovie` sind im Probebild gesperrt. Reine Tonketten haben kein
 Probebild. Variablen wie `${input.path}` werden nicht aufgelöst.
 
+**Das Netz wird mit dem Schritt gespeichert** (mit der Anordnung der
+Bausteine). Ein gespeicherter Schritt öffnet im Experten-Modus; dort
+führt **„Filter-Kette bearbeiten …“** wieder ins Netz, und
+„Übernehmen“ setzt Filtertext und `-map`-Zuordnungen der Ausgänge in
+die Argumente ein (Zuordnungen von Datei-Spuren bleiben). Maßgeblich
+sind die Argumente: Wurde der Filtertext von Hand geändert, wird er neu
+eingelesen. Dauerhaft ist alles erst mit „Speichern“ des Ablaufs.
+
 „Übernehmen“ prüft, dass nichts offen ist. Mit „Abbrechen“ wird bei
 Änderungen nachgefragt. Referenziert die Kette mehr als eine Quelle
 (z. B. Logo: `1:v`), gehört die Datei im Reiter „Filter“ unter **Weitere
