@@ -349,3 +349,24 @@ func TestEvaluateTrendFindings(t *testing.T) {
 		t.Errorf("englisch: %+v", en.Checks)
 	}
 }
+
+func TestEvaluateReceiveBuffer(t *testing.T) {
+	check := func(v uint64) *Check {
+		r := Evaluate(Inputs{Local: Local{RmemMax: v, DatabaseError: "-"}}, "", now)
+		for i := range r.Checks {
+			if r.Checks[i].ID == "rcvbuf" {
+				return &r.Checks[i]
+			}
+		}
+		return nil
+	}
+	if check(0) != nil {
+		t.Fatal("unbekannt darf nichts melden")
+	}
+	if c := check(212992); c == nil || c.Level != LevelWarn || c.Fix == "" {
+		t.Fatalf("klein: %+v", c)
+	}
+	if c := check(32 << 20); c == nil || c.Level != LevelOK {
+		t.Fatalf("groß: %+v", c)
+	}
+}

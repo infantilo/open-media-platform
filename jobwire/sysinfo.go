@@ -37,6 +37,8 @@ type Sysinfo struct {
 	ShmTotal     uint64            `json:"shmTotal"`
 	ShmFree      uint64            `json:"shmFree"`
 	ShmErr       string            `json:"shmErr,omitempty"`
+	// RmemMax: net.core.rmem_max in Bytes (größter UDP-Empfangspuffer); 0 = nicht feststellbar.
+	RmemMax uint64 `json:"rmemMax,omitempty"`
 	OpenFDs      int               `json:"openFds"`
 	FDLimit      int               `json:"fdLimit"`
 	Disks        []DiskUse         `json:"disks"`
@@ -74,6 +76,9 @@ func ProbeSystem(disks []DiskTarget) Sysinfo {
 		s.ShmErr = err.Error()
 	} else {
 		s.ShmTotal, s.ShmFree = st.Blocks*uint64(st.Bsize), st.Bavail*uint64(st.Bsize)
+	}
+	if data, err := os.ReadFile("/proc/sys/net/core/rmem_max"); err == nil {
+		s.RmemMax, _ = strconv.ParseUint(strings.TrimSpace(string(data)), 10, 64)
 	}
 	if data, err := os.ReadFile("/proc/loadavg"); err == nil {
 		s.Load1 = ParseLoad1(string(data))

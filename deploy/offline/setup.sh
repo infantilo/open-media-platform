@@ -11,7 +11,7 @@
 #   OMP_SETUP_CLUSTER=yes|no (weitere Hosts geplant)  OMP_SETUP_ADMIN_USER  OMP_SETUP_ADMIN_PASSWORD
 #   OMP_SETUP_ADDRESS=IP (Adresse des Hauptrechners)  OMP_SETUP_JOIN_CODE  OMP_SETUP_LABEL
 #   OMP_SETUP_TIMEZONE=Europe/Vienna  OMP_SETUP_NTP=SERVER  OMP_SETUP_MEDIA_DIR=VERZ  OMP_SETUP_HTTPS=yes|no
-#   OMP_SETUP_BROWSERMEDIA=yes|no  OMP_SETUP_NEW_HOST_IP=IP
+#   OMP_SETUP_BROWSERMEDIA=yes|no  OMP_SETUP_RTPBUF=yes|no  OMP_SETUP_NEW_HOST_IP=IP
 #   OMP_SETUP_USERS="name:rolle:passwort …" (Rolle: view|operate|configure|admin)
 #
 # Der Assistent fragt, erklärt, ruft install-offline.sh auf und richtet danach ein (Videospeicher, Uhr, Firewall,
@@ -239,6 +239,22 @@ need_sudo() {
 }
 
 # ---- Systemeinrichtung -----------------------------------------------------------------------------------------------
+setup_rtpbuffers() { # ST 2110 / AES67: ohne großen UDP-Empfangspuffer gehen Pakete verloren
+  local s="$TARGET/deploy/dev/rtp-buffers.sh"
+  [ -x "$s" ] && ! "$s" --check || return 0
+  if yesno "$(t "NETZEMPFANG
+
+Für den Empfang von Video und Ton über das Netz (ST 2110, AES67) erlaubt das System derzeit nur kleine Empfangspuffer; dabei gehen Pakete verloren.
+
+Größere Puffer erlauben (dauerhaft)? Empfohlen: Ja." "NETWORK RECEPTION
+
+For receiving video and audio over the network (ST 2110, AES67) the system currently allows only small receive buffers; packets get lost.
+
+Allow larger buffers (permanently)? Recommended: yes.")" yes OMP_SETUP_RTPBUF; then
+    "$s" || note "$(t 'Einstellung nicht gesetzt (siehe HANDBUCH, UDP-Empfangspuffer).' 'Setting not applied (see MANUAL, UDP receive buffer).')"
+  fi
+}
+
 setup_videomemory() { # MXL-Flows liegen in /dev/shm (RAM)
   local ram shm want
   ram=$(awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo); shm=$(df -Pm /dev/shm | awk 'NR==2 {print $2}')
@@ -567,7 +583,7 @@ Install now?")" yes || cancelled
   run_installer "${args[@]}"
 
   say "$(t 'System einrichten' 'Setting up the system')"
-  setup_videomemory; apply_time; setup_media "$MEDIA_DIR"
+  setup_videomemory; setup_rtpbuffers; apply_time; setup_media "$MEDIA_DIR"
   local net; net="$(subnet_of "$ADDRESS")"
   [ "$cluster" = no ] || serve_time "$net"
   if firewall_active; then
@@ -773,7 +789,7 @@ Install now?")" yes || cancelled
   [ ! -f "$TARGET/.omp-host-agent-state.json" ] || mv "$TARGET/.omp-host-agent-state.json" "$TARGET/.omp-host-agent-state.json.bak"
   run_installer
   say "$(t 'System einrichten' 'Setting up the system')"
-  setup_videomemory; apply_time
+  setup_videomemory; setup_rtpbuffers; apply_time
   sudo loginctl enable-linger "$(id -un)"
   [ -z "$UPDATE_KEY" ] || printf '%s\n' "$UPDATE_KEY" > "$TARGET/update-trusted.pub"
   if firewall_active; then

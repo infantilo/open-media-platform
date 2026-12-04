@@ -61,6 +61,7 @@ type Local struct {
 	ShmFree       uint64
 	ShmTotal      uint64
 	ShmErr        string
+	RmemMax       uint64 // net.core.rmem_max; 0 = unbekannt
 	Load1         float64
 	CPUs          int
 	OpenFDs       int
@@ -157,6 +158,9 @@ func pct(part, total uint64) float64 {
 	return float64(part) / float64(total) * 100
 }
 
+// minRmemMax: so viel fordert jeder RTP-Empfänger an (DEFAULT_RCVBUF in nodes/omp-mediaio/src/kbypass.rs).
+const minRmemMax = 16 << 20
+
 // machineChecks bewertet die Messwerte eines Rechners (Orchestrator-Rechner oder Host). idp ist das Präfix der Check-IDs.
 func machineChecks(t tr, grp, idp string, l0 Local, add func(Check)) {
 	for _, d := range l0.Disks {
@@ -206,6 +210,15 @@ func machineChecks(t tr, grp, idp string, l0 Local, add func(Check)) {
 		case free < 20:
 			c.Level = LevelWarn
 			c.Fix = t.s("Wird knapp. Ungenutzte Flows entfernen oder /dev/shm vergrößern.", "Running low. Remove unused flows or enlarge /dev/shm.")
+		}
+		add(c)
+	}
+	if l := l0; l.RmemMax > 0 {
+		c := Check{ID: idp + "rcvbuf", Group: grp, Level: LevelOK, Title: t.s("Netz-Empfangspuffer (UDP)", "Network receive buffer (UDP)"),
+			Detail: "net.core.rmem_max = " + human(l.RmemMax)}
+		if l.RmemMax < minRmemMax {
+			c.Level = LevelWarn
+			c.Fix = t.s("Nur wichtig, wenn dieser Rechner ST 2110 oder AES67 empfängt: dann gehen Pakete verloren. net.core.rmem_max auf 33554432 setzen (./install.sh --rtp-buffers oder Handbuch „UDP-Empfangspuffer“) und die Nodes neu starten.", "Only matters if this machine receives ST 2110 or AES67: packets then get lost. Set net.core.rmem_max to 33554432 (./install.sh --rtp-buffers or the manual, “UDP receive buffer”) and restart the nodes.")
 		}
 		add(c)
 	}

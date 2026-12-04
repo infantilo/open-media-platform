@@ -11,6 +11,7 @@
 #   ./install.sh --systemd     start OMP automatically at boot (systemd service "omp", main machine)
 #   ./install.sh --streamdeck-udev   install the udev rule for the Stream Deck (WebHID in the browser) — belongs on the
 #                              operator workstation the device is plugged into (docs/BENUTZERHANDBUCH.md §10g)
+#   ./install.sh --rtp-buffers       allow large UDP receive buffers for ST 2110 / AES67 (writes /etc/sysctl.d)
 #   ./install.sh --host-agent-service --orchestrator <IP> [--label NAME] [--token TOKEN]
 #                              connect this machine as an additional host (service "omp-host-agent")
 #
@@ -20,17 +21,18 @@
 #   3. with --media: build the MXL library (deploy/dev/install-mxl.sh) and the media nodes (make nodes);
 #      plus, optionally, the GStreamer plugin avvideofilter (pinned, SHA256-verified; --no-avvideofilter skips it)
 #   4. run make preflight
-# It opens NO firewall ports and changes no system configuration besides the packages.
+# It opens NO firewall ports and changes no system configuration besides the packages, unless an option above asks for it.
 # Can be run repeatedly: anything already present is skipped.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MEDIA=0; START=0; DRY=0; YES=0; SYSTEMD=0; STREAMDECK=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; AVF=1; AVF_ARCHIVE=""
+MEDIA=0; START=0; DRY=0; YES=0; SYSTEMD=0; STREAMDECK=0; RTPBUF=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; AVF=1; AVF_ARCHIVE=""
 while [ $# -gt 0 ]; do
   a="$1"; shift
   case "$a" in
     --systemd) SYSTEMD=1 ;;
     --streamdeck-udev) STREAMDECK=1 ;;
+    --rtp-buffers) RTPBUF=1 ;;
     --host-agent-service) AGENT_SVC=1 ;;
     --orchestrator) ORCH_IP="${1:-}"; shift || true ;;
     --label) AGENT_LABEL="${1:-}"; shift || true ;;
@@ -41,7 +43,7 @@ while [ $# -gt 0 ]; do
     --start) START=1 ;;
     --dry-run) DRY=1 ;;
     --yes|-y) YES=1 ;;
-    -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -196,6 +198,13 @@ fi
 if [ "$STREAMDECK" = 1 ]; then
   say "Stream Deck: udev rule"
   run "\"$ROOT_DIR/deploy/dev/streamdeck-udev.sh\""
+fi
+
+if [ "$RTPBUF" = 1 ]; then
+  say "ST 2110 / AES67: large UDP receive buffers (net.core.rmem_max)"
+  run "\"$ROOT_DIR/deploy/dev/rtp-buffers.sh\""
+elif [ "$MEDIA" = 1 ] && ! "$ROOT_DIR/deploy/dev/rtp-buffers.sh" --check; then
+  echo "    Note: net.core.rmem_max is small. Receiving ST 2110 / AES67 on this machine needs: ./install.sh --rtp-buffers"
 fi
 
 # ---- Verification ------------------------------------------------------------------------
