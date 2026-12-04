@@ -169,6 +169,12 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/media-versions",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/mxl/domains",
     "auth": "verb:Admin",
     "when": "options.mxlDomains != nil",
@@ -1612,6 +1618,12 @@
     "method": "PUT",
     "path": "/api/v1/jobs/config",
     "auth": "feature:jobs.configure",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/jobs/frame",
+    "auth": "feature:jobs.run|jobs.configure",
     "domain": "core"
   },
   {
