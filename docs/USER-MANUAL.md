@@ -712,6 +712,14 @@ on the right their versions, executions and open tasks.
   *value · comparison · value*, for the node function the running
   microservices and their functions as a choice. If a
   mandatory entry is missing, the tile shows "⚠ … missing".
+  The form appears as a **side panel** on the right, the flow stays
+  visible; drag its left edge to change the width. Tabs: *Settings*,
+  *If something goes wrong*, *Advanced (JSON)*; a red dot on a tab marks
+  an empty mandatory field. For the file tool, "Convert format/codec" has
+  its own tabs (Files, Video, Audio, Filter, Output tracks), and the
+  **command** stays at the bottom, with "Copy". **?** shows or hides the
+  help texts. The panel closes only with "Apply" or "Cancel"; the flow is
+  saved with "Save" as before.
 - **"{x} Variable"** next to text fields inserts values from the process run:
   fields of the start input/of the triggering event (e.g.
   asset ID), results of previous steps (e.g. "Output (stdout)"

@@ -182,6 +182,8 @@ export interface StepConfigResult {
 type ReadResult = { ok: true; config: Record<string, unknown> | undefined } | { ok: false; error: string };
 
 interface FormPart {
+  // bleibt außerhalb des Rollbereichs unter den Reitern (Befehlsvorschau)
+  footer?: HTMLElement;
   el: HTMLElement;
   read(): ReadResult;
 }
@@ -201,7 +203,13 @@ function field(label: string, control: HTMLElement, help?: string, required = fa
   const wrap = h("label", "display:flex;flex-direction:column;gap:2px;margin-top:8px;");
   const l = h("span", HELP_CSS + "font-weight:600;", label + (required ? " *" : ""));
   wrap.append(l, control);
-  if (help) wrap.appendChild(h("span", HELP_CSS, help));
+  if (required) wrap.setAttribute("data-required", "");
+  if (help) {
+    const note = h("span", HELP_CSS, help);
+    note.setAttribute("data-help", "");
+    wrap.title = help; // bleibt erreichbar, wenn die Hilfetexte ausgeblendet sind
+    wrap.appendChild(note);
+  }
   return wrap;
 }
 
@@ -239,6 +247,7 @@ function select(options: { value: string; label: string }[], value = "", name = 
 function section(title: string): HTMLElement {
   const sec = h("div", "margin-top:14px;padding-top:8px;border-top:1px solid var(--omp-border);");
   sec.appendChild(h("div", "font-weight:600;", title));
+  sec.setAttribute("data-section", title);
   return sec;
 }
 
@@ -1097,6 +1106,7 @@ function buildScriptWizardConvert(vars: VariableOption[]): ScriptWizardForm {
   filterClearBtn.type = "button";
   filterClearBtn.style.display = "none";
   const syncFilterSummary = () => {
+    queueMicrotask(() => el.dispatchEvent(new Event("change", { bubbles: true }))); // Befehlsvorschau nachziehen
     filterSummary.textContent = filterComplex ? tt("psc.cb4d72", { p0: filterGraph?.nodes.filter((n) => n.kind === "filter").length ?? 0 }) : tt("psc.95b1db");
     filterClearBtn.style.display = filterComplex ? "" : "none";
   };
@@ -2258,7 +2268,10 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
         activeForm = task ? buildGenericScriptForm(task, vars) : null;
       }
     }
-    if (activeForm) dynamicArea.appendChild(activeForm.el);
+    if (activeForm) {
+      tabifySections(activeForm.el);
+      dynamicArea.appendChild(activeForm.el);
+    }
     updatePreview();
   };
   intentSel.addEventListener("change", renderIntent);
@@ -2267,7 +2280,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   if (intentOptions.length === 0) {
     wizardWrap.appendChild(h("div", HELP_CSS + "margin-top:8px;", tt("psc.3ce979")));
   } else {
-    wizardWrap.append(sectionHead(1, tt("psc.8c5713")), field(tt("psc.8c5713"), intentSel), intentHelp, sectionHead(2, tt("psc.sec.settings")), dynamicArea, sectionHead(3, tt("psc.sec.command")), preview);
+    wizardWrap.append(sectionHead(1, tt("psc.8c5713")), field(tt("psc.8c5713"), intentSel), intentHelp, sectionHead(2, tt("psc.sec.settings")), dynamicArea);
     renderIntent();
   }
 
@@ -2284,6 +2297,8 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   const syncMode = () => {
     wizardWrap.style.display = mode === "wizard" ? "block" : "none";
     advancedWrap.style.display = mode === "advanced" ? "block" : "none";
+    preview.style.display = mode === "wizard" ? "" : "none";
+    expertPreview.style.display = mode === "advanced" ? "" : "none";
     wizBtn.style.background = mode === "wizard" ? "var(--omp-surface-raised)" : "";
     wizBtn.style.fontWeight = mode === "wizard" ? "700" : "400";
     expBtn.style.background = mode === "advanced" ? "var(--omp-surface-raised)" : "";
@@ -2299,7 +2314,21 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
     mode = "advanced";
     syncMode();
   });
-  advancedWrap.append(h("div", "font-weight:600;margin-top:14px;padding-top:8px;border-top:1px solid var(--omp-border);", tt("psc.sec.command")), expertPreview);
+  // Befehlsvorschau: bleibt unter den Reitern stehen (der Dialog zeigt `footer` außerhalb des Rollbereichs).
+  const previewBox = h("div", "");
+  const previewHead = h("div", "display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;");
+  const copyBtn = h("button", "", tt("psc.drawer.copy"));
+  copyBtn.type = "button";
+  copyBtn.addEventListener("click", () => {
+    const text = (mode === "advanced" ? expertPreview : preview).textContent ?? "";
+    void navigator.clipboard?.writeText(text).then(() => showToast(tt("psc.drawer.copied")));
+  });
+  previewHead.append(h("span", "", tt("psc.sec.command")), copyBtn);
+  preview.style.cssText += "max-height:22vh;overflow:auto;margin-bottom:0;";
+  expertPreview.style.cssText += "max-height:22vh;overflow:auto;margin-bottom:0;";
+  previewBox.append(previewHead, preview, expertPreview);
+  // Knöpfe (Filter entfernen, Spur hinzufügen …) ändern den Befehl ohne input-Ereignis.
+  dynamicArea.addEventListener("click", () => queueMicrotask(updatePreview));
   if (intentOptions.length === 0) mode = "advanced";
   syncMode();
 
@@ -2328,6 +2357,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
 
   return {
     el,
+    footer: previewBox,
     read: () => {
       const t = timeout.read();
       if (t === null) return { ok: false, error: tt("psc.de6fc7") };
@@ -2630,6 +2660,104 @@ function buildForm(step: DraftStep, ctx: StepConfigContext, vars: VariableOption
   }
 }
 
+// ---- Seitenleiste: Reiter, Breite, Hilfe -------------------------------------------------------
+
+const WIDTH_KEY = "omp-step-drawer-width";
+const HELP_KEY = "omp-step-drawer-help";
+
+function clampDrawerWidth(w: number): number {
+  return Math.round(Math.min(Math.max(w, 380), Math.max(380, window.innerWidth * 0.96)));
+}
+
+function storedDrawerWidth(): number {
+  const w = Number(localStorage.getItem(WIDTH_KEY));
+  return clampDrawerWidth(w > 0 ? w : 620);
+}
+
+// Ziehgriff am linken Rand der Seitenleiste.
+function drawerResizer(modal: HTMLElement): HTMLElement {
+  const grip = h("div", "position:absolute;left:0;top:0;bottom:0;width:6px;cursor:ew-resize;touch-action:none;");
+  grip.setAttribute("data-role", "drawer-resize");
+  grip.title = tt("psc.drawer.resize");
+  grip.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    grip.setPointerCapture(ev.pointerId);
+    const move = (e: PointerEvent) => (modal.style.width = `${clampDrawerWidth(window.innerWidth - e.clientX)}px`);
+    const up = () => {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      localStorage.setItem(WIDTH_KEY, String(parseInt(modal.style.width, 10)));
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+  });
+  return grip;
+}
+
+// Reiterleiste. Ein Punkt am Reiter zeigt ein leeres Pflichtfeld darin.
+function tabView(tabs: { id: string; label: string; el: HTMLElement }[], onShow?: (id: string) => void) {
+  const bar = h("div", "display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--omp-border);margin-top:10px;flex-shrink:0;");
+  bar.setAttribute("role", "tablist");
+  const body = h("div", "");
+  const buttons = tabs.map((t) => {
+    t.el.setAttribute("data-pane", "");
+    const b = h("button", "border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:6px 10px;");
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.setAttribute("data-tab", t.id);
+    const mark = h("span", "color:var(--omp-error);visibility:hidden;margin-left:4px;", "●");
+    mark.title = tt("psc.drawer.missing");
+    b.append(h("span", "", t.label), mark);
+    b.addEventListener("click", () => show(t.id));
+    bar.appendChild(b);
+    body.appendChild(t.el);
+    return { b, mark, t };
+  });
+  const check = () => {
+    for (const { mark, t } of buttons) {
+      const missing = [...t.el.querySelectorAll("[data-required]")].some((f) => {
+        // Ausgeblendete Felder (anderer Modus) zählen nicht; ein anderer Reiter dagegen schon.
+        for (let e = f as HTMLElement; e !== t.el; e = e.parentElement!) if (e.style.display === "none" && !e.hasAttribute("data-pane")) return false;
+        const c = f.querySelector<HTMLInputElement>("input,select,textarea");
+        return !!c && c.value.trim() === "";
+      });
+      mark.style.visibility = missing ? "visible" : "hidden"; // fester Platz, nichts springt
+    }
+  };
+  const show = (id: string) => {
+    for (const { b, t } of buttons) {
+      const on = t.id === id;
+      t.el.style.display = on ? "" : "none";
+      b.setAttribute("aria-selected", String(on));
+      b.style.borderBottomColor = on ? "var(--omp-accent)" : "transparent";
+      b.style.fontWeight = on ? "700" : "400";
+    }
+    check();
+    onShow?.(id);
+  };
+  body.addEventListener("input", check);
+  body.addEventListener("change", check);
+  body.addEventListener("click", () => queueMicrotask(check));
+  show(tabs[0].id);
+  return { bar, body };
+}
+
+// Zerlegt ein Formular an seinen section()-Überschriften in Reiter (Dateien, Bild, Ton, Filter …).
+function tabifySections(el: HTMLElement): void {
+  const children = [...el.children] as HTMLElement[];
+  if (children.filter((c) => c.hasAttribute("data-section")).length < 2) return;
+  const panes: { id: string; label: string; el: HTMLElement }[] = [];
+  for (const c of children) {
+    const title = c.getAttribute("data-section");
+    if (title !== null || panes.length === 0) panes.push({ id: `s${panes.length}`, label: title?.split(" (")[0] ?? tt("psc.sec.settings"), el: h("div", "") });
+    panes[panes.length - 1].el.appendChild(c);
+    if (title !== null) c.style.cssText = ""; // Trennlinie entfällt, die Überschrift steht im Reiter
+    if (title !== null && c.firstElementChild && c.children.length === 1) c.style.display = "none";
+  }
+  const view = tabView(panes);
+  el.append(view.bar, view.body);
+}
+
 // ---- Dialog -----------------------------------------------------------------------------------
 
 export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, onApply: (r: StepConfigResult) => void) {
@@ -2641,12 +2769,41 @@ export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, o
   const overlay = h("div");
   overlay.className = "omp-modal-overlay";
   overlay.style.zIndex = "2100";
-  const modal = h("div", "max-width:640px;max-height:88vh;overflow-y:auto;font-family:var(--omp-font);font-size:var(--omp-font-size-sm);");
+  // Seitenleiste rechts: der Ablauf bleibt sichtbar. Klick daneben schließt bewusst nicht (Eingaben gingen verloren).
+  overlay.style.cssText += "justify-content:flex-end;align-items:stretch;padding:0;background:rgba(0,0,0,0.25);";
+  const modal = h(
+    "div",
+    "max-width:96vw;max-height:100vh;height:100vh;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;" +
+      "border-radius:0;font-family:var(--omp-font);font-size:var(--omp-font-size-sm);",
+  );
   modal.className = "omp-modal";
+  modal.style.width = `${storedDrawerWidth()}px`;
   modal.setAttribute("data-role", "step-config-modal");
   const title = h("div", "margin-bottom:2px;", `${stepTypeLabel(step.type)}: ${step.name || step.id}`);
   title.className = "omp-h1";
-  modal.append(title, h("div", HELP_CSS, info?.help ?? ""));
+  const typeHelp = h("div", HELP_CSS, info?.help ?? "");
+  typeHelp.setAttribute("data-help", "");
+  const helpStyle = h("style");
+  helpStyle.textContent = "[data-role=step-config-modal][data-hide-help] [data-help]{display:none}";
+  const helpBtn = h("button", "flex-shrink:0;", "?");
+  helpBtn.type = "button";
+  helpBtn.title = tt("psc.drawer.help");
+  helpBtn.setAttribute("data-role", "drawer-help");
+  const syncHelp = (show: boolean) => {
+    modal.toggleAttribute("data-hide-help", !show);
+    helpBtn.setAttribute("aria-pressed", String(show));
+    helpBtn.style.fontWeight = show ? "700" : "400";
+  };
+  syncHelp(localStorage.getItem(HELP_KEY) === "1");
+  helpBtn.addEventListener("click", () => {
+    const show = modal.hasAttribute("data-hide-help");
+    localStorage.setItem(HELP_KEY, show ? "1" : "0");
+    syncHelp(show);
+  });
+  const head = h("div", "display:flex;align-items:flex-start;gap:8px;");
+  title.style.flex = "1";
+  head.append(title, helpBtn);
+  modal.append(helpStyle, drawerResizer(modal), head, typeHelp);
 
   const nameInput = textInput(step.name ?? "", tt("psc.441f14"), "name");
   modal.appendChild(field(tt("psc.2eb6eb"), nameInput, tt("psc.f0ab2e")));
@@ -2654,10 +2811,9 @@ export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, o
   const form = buildForm(step, ctx, vars);
   const formWrap = h("div", "");
   formWrap.appendChild(form.el);
-  modal.appendChild(formWrap);
 
   // Fehlerbehandlung: Wiederholen / Zeitlimit / Kompensation.
-  const errSec = section(tt("psc.69794d"));
+  const errSec = h("div", "");
   const retryOn = h("input");
   retryOn.type = "checkbox";
   retryOn.name = "retry-enabled";
@@ -2693,39 +2849,40 @@ export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, o
     field(tt("psc.c288c7"), timeout.el, tt("psc.faa307")),
     field(tt("psc.d8dc39"), comp, tt("psc.a92403")),
   );
-  modal.appendChild(errSec);
 
-  // Erweitert (JSON) — bewusst am Ende und zugeklappt.
-  const adv = h("details", "margin-top:14px;");
-  const advSum = h("summary", "cursor:pointer;" + HELP_CSS, tt("psc.9b0008"));
-  adv.appendChild(advSum);
+  // Erweitert (JSON) — eigener Reiter; solange er offen ist, zählt das JSON.
+  const adv = h("div", "");
+  let jsonActive = false;
   const advNote = h("div", HELP_CSS + "margin:4px 0;", tt("psc.3404a3"));
   const advArea = h("textarea", "width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:var(--omp-font-size-xs);resize:vertical;");
   advArea.rows = 8;
   advArea.name = "advanced-json";
   adv.append(advNote, advArea);
-  adv.addEventListener("toggle", () => {
-    if (!adv.open) return;
-    const r = form.read();
-    advArea.value = JSON.stringify(r.ok ? r.config ?? {} : step.config ?? {}, null, 2);
-    formWrap.style.opacity = "0.5";
-    formWrap.style.pointerEvents = "none";
-  });
-  adv.addEventListener("toggle", () => {
-    if (adv.open) return;
-    formWrap.style.opacity = "";
-    formWrap.style.pointerEvents = "";
-  });
-  modal.appendChild(adv);
 
-  // Knopfleiste klebt am unteren Rand des (scrollbaren) Dialogs — bei
-  // langen Formularen (Vorlagen mit vielen Argumenten) sonst erst nach
-  // Scrollen sichtbar (im Live-Klicktest aufgefallen).
-  const actions = h(
-    "div",
-    "display:flex;justify-content:flex-end;gap:8px;margin-top:14px;position:sticky;bottom:calc(-1 * var(--omp-space-4, 16px));" +
-      "background:var(--omp-surface);padding:8px 0;border-top:1px solid var(--omp-border);",
+  const tabs = tabView(
+    [
+      { id: "settings", label: tt("psc.sec.settings"), el: formWrap },
+      { id: "errors", label: tt("psc.69794d"), el: errSec },
+      { id: "json", label: tt("psc.9b0008"), el: adv },
+    ],
+    (id) => {
+      const wasJson = jsonActive;
+      jsonActive = id === "json";
+      if (form.footer) form.footer.style.display = id === "settings" ? "" : "none";
+      if (!jsonActive || wasJson) return;
+      const r = form.read();
+      advArea.value = JSON.stringify(r.ok ? r.config ?? {} : step.config ?? {}, null, 2);
+    },
   );
+  tabs.bar.setAttribute("data-role", "drawer-tabs");
+  tabs.body.style.cssText = "flex:1;min-height:0;overflow-y:auto;padding-right:4px;";
+  modal.append(tabs.bar, tabs.body);
+  if (form.footer) {
+    form.footer.style.cssText += "flex-shrink:0;border-top:1px solid var(--omp-border);padding-top:8px;margin-top:8px;";
+    modal.appendChild(form.footer);
+  }
+
+  const actions = h("div", "display:flex;justify-content:flex-end;gap:8px;padding-top:8px;margin-top:8px;border-top:1px solid var(--omp-border);flex-shrink:0;");
   const cancel = h("button", "", tt("psc.4b9727"));
   cancel.addEventListener("click", () => overlay.remove());
   const save = h("button", "", tt("psc.bf8310"));
@@ -2733,7 +2890,7 @@ export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, o
   save.setAttribute("data-role", "step-config-apply");
   save.addEventListener("click", () => {
     let config: unknown;
-    if (adv.open) {
+    if (jsonActive) {
       if (advArea.value.trim()) {
         try {
           config = JSON.parse(advArea.value);
@@ -2784,9 +2941,6 @@ export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, o
   modal.appendChild(actions);
 
   overlay.appendChild(modal);
-  overlay.addEventListener("mousedown", (ev) => {
-    if (ev.target === overlay) overlay.remove();
-  });
   host.appendChild(overlay);
   queueMicrotask(() => nameInput.focus());
 }

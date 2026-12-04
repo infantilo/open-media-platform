@@ -723,6 +723,15 @@ rechts deren Versionen, Ausführungen und offene Aufgaben.
   *Wert · Vergleich · Wert*, bei der Node-Funktion die laufenden
   Microservices und ihre Funktionen als Auswahl. Fehlt eine
   Pflichtangabe, zeigt die Kachel „⚠ … fehlt“.
+  Das Formular erscheint als **Seitenleiste** rechts, der Ablauf bleibt
+  sichtbar; die Breite lässt sich am linken Rand ziehen. Reiter:
+  *Einstellungen*, *Wenn etwas schiefgeht*, *Erweitert (JSON)*; ein roter
+  Punkt am Reiter zeigt ein leeres Pflichtfeld. Beim Datei-Werkzeug hat
+  „Format/Codec wandeln“ eigene Reiter (Dateien, Bild, Ton, Filter,
+  Ausgabespuren), und der **Befehl** steht dauerhaft unten, mit „Kopieren“.
+  Die Hilfetexte blendet **?** ein und aus. Die Seitenleiste schließt nur
+  über „Übernehmen“ oder „Abbrechen“; gespeichert wird der Ablauf wie
+  bisher mit „Speichern“.
 - **„{x} Variable“** neben Textfeldern setzt Werte aus dem Prozesslauf
   ein: Felder der Start-Eingabe/des auslösenden Ereignisses (z. B.
   Asset-ID), Ergebnisse vorheriger Schritte (z. B. „Ausgabe (stdout)“
