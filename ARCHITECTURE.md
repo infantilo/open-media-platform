@@ -5286,7 +5286,8 @@ in der Originaldatei.
 - **Vorschau = gerenderte kleine Fassung** statt Abspielen der Zeitleiste im Browser: zeigt Ton, Blenden und
   Voice-over genau so, wie sie ausgegeben werden; kostet Wartezeit.
 - **Voice-over** liegt im Datenverzeichnis des Moduls, nicht als eigenes Asset.
-- **Direkt sendbar** liefert eine Liste (JSON) mit `somMs`/`eomMs`; kein Einspielen ins Playout.
+- **Direkt sendbar:** Liste mit `somMs`/`eomMs`; „An Playlist anhängen“ übergibt sie als „omp-playlist“-Dokument mit
+  Asset-Bezug an `playlist.import` (nur `append`, eine laufende Liste wird nie ersetzt). Live noch nicht erprobt.
 - **Export** nur OpenTimelineIO (Schemas und Quelle im Kopf von `export.go`); CMX-3600-EDL nicht gebaut, weil die
   Beschreibung nicht gelesen wurde.
 - Rechte `newscut.view|edit|render`; Ausgaben prüft und gibt der Eingang frei (kein eigenes `publish`).

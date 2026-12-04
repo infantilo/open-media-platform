@@ -132,6 +132,16 @@ mod tests {
         assert_eq!(st.metadata.len(), 2);
     }
 
+    /// Dokument aus News Cut (Orchestrator, gemeinsame Testdatei): wird gelesen, Marken und Asset bleiben erhalten.
+    #[test]
+    fn newscut_document_is_accepted() {
+        let items = parse(include_str!("../../../orchestrator/internal/modules/newscut/testdata/playlist.json")).unwrap();
+        let saved = serde_json::to_value(&items[0].meta).unwrap();
+        assert_eq!((saved["somMs"].as_u64(), saved["eomMs"].as_u64()), (Some(1000), Some(3000)));
+        assert_eq!(saved["asset"]["assetId"], "x");
+        assert_eq!(saved["duration_ms"], 2000);
+    }
+
     #[test]
     fn broken_files_are_rejected() {
         assert!(parse("{}").is_err());

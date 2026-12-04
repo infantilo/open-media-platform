@@ -29,7 +29,9 @@ type Source struct {
 	// MonoPair: die ersten beiden Tonspuren sind Mono und werden als linker/rechter Kanal genommen.
 	MonoPair bool   `json:"-"`
 	Path     string `json:"-"`
-	Rev      string `json:"-"`
+	// AssetID: Asset hinter der Quelle (leer bei Voice-over und laufender Aufnahme); darüber lädt das Playout die Datei.
+	AssetID string `json:"-"`
+	Rev     string `json:"-"`
 }
 
 // Media löst Quellverweise auf. In Tests durch eine Attrappe ersetzbar.
@@ -136,5 +138,7 @@ func (m *platformMedia) asset(ctx context.Context, ref, id string) (Source, erro
 	if s.Title == "" {
 		s.Title = filepath.Base(sm.Path)
 	}
-	return s, nil
+	out := s
+	out.AssetID = id
+	return out, nil
 }

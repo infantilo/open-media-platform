@@ -1,8 +1,10 @@
 package newscut
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"path/filepath"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 )
@@ -68,6 +70,35 @@ func directPlayout(d Doc, rate review.Rate, sources map[string]Source) ([]Playou
 		return nil, why
 	}
 	return out, nil
+}
+
+// playlistDocument baut aus der direkt sendbaren Schnittliste ein Dokument für `playlist.import` der Playout-Automation
+// (Format „omp-playlist“ Version 1, Felder wie in omp-playout-automation). Die Datei holt sich die Automation über den
+// Asset-Bezug; Clips ohne Asset können nicht geladen werden.
+func playlistDocument(events []PlayoutEvent, sources map[string]Source) (string, []string) {
+	items := []map[string]any{}
+	var why []string
+	for i, e := range events {
+		s := sources[e.Ref]
+		if s.AssetID == "" {
+			why = append(why, "Material „"+e.Title+"“ ist kein Asset")
+			continue
+		}
+		items = append(items, map[string]any{"id": fmt.Sprintf("nc%d", i+1), "meta": map[string]any{
+			"label": e.Title, "media": map[string]any{"kind": "file", "path": filepath.Base(e.File)},
+			"duration_ms": e.EomMs - e.SomMs, "start_type": "sequence", "fixtime_hms": nil, "transition": "cut",
+			"transition_rate_frames": nil, "children": []any{},
+			"asset": map[string]any{"assetId": s.AssetID}, "somMs": e.SomMs, "eomMs": e.EomMs,
+		}})
+	}
+	if len(why) > 0 {
+		return "", why
+	}
+	b, err := json.Marshal(map[string]any{"format": "omp-playlist", "version": 1, "items": items})
+	if err != nil {
+		return "", []string{err.Error()}
+	}
+	return string(b), nil
 }
 
 // buildOTIO erzeugt eine OpenTimelineIO-Datei (Schemas Timeline.1, Stack.1, Track.1, Clip.2, Gap.1, ExternalReference.1,

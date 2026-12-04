@@ -1122,6 +1122,8 @@ Material des Eingangs und laufender Aufnahmen.
 7. **Speichern** ist ein eigener Knopf.
 
 **Ausgabe** (immer vom gespeicherten Stand):
+- *An Playlist anhängen* – nur bei direkt sendbaren Schnitten: hängt die Clips mit Start-/Endmarken an die Playlist
+  einer laufenden Playout-Automation an (die bestehende Liste bleibt). Freigabepflicht des Eingangs gilt auch hier.
 - *Vorschau rendern* – kleine Fassung mit Ton, Blenden und Voice-over.
 - *Als MXF/MP4 ausgeben* – aus den Originalen, progressiv; neues Asset, das der Eingang prüft. Erst nach
   Aufnahmeende möglich.

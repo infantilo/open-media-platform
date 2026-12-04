@@ -1115,6 +1115,8 @@ The **Stream ingest** tab plans recordings of live sources (MXL senders): once o
 
 ![Stream ingest: timeline per host, capacity per resource type, jobs and schedules](screenshots/stream-ingest.png)
 
+- *Append to playlist* – only for directly playable cuts: appends the clips with start/end marks to the playlist of a
+  running playout automation (the existing list stays). The intake release rule applies here too.
 - **＋ Schedule / ＋ Single recording:** name, source (node with senders), recording profile, **time zone** and start as local time, duration (h:mm), repetition (daily/weekly with weekdays/monthly, until/count),
   priority 0–9, "If the source is missing" (wait / wait for a limited time / fail immediately — the recording always ends at the planned time), attempts on abort, preferred host, target folder and file name.
   Below the form the **live check** shows with every input whether the recording would be admitted — with reasons and earliest possible start, without saving anything.

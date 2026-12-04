@@ -362,6 +362,7 @@ class NewsCutView extends HTMLElement {
       btn(t("nc.renderMp4"), "nc-render-mp4", () => void this.#render("mp4")),
       btn(t("nc.otio"), "nc-otio", () => void this.#export("otio", "otio")),
       btn(t("nc.playout"), "nc-playout", () => void this.#export("playout", "playout.json")),
+      btn(t("nc.toPlayout"), "nc-to-playout", () => void this.#toPlayout()),
     );
     const out = el("div", BOX + "flex:1;min-width:320px;");
     out.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.output")), this.#preview, outputs, this.#jobs, this.#direct);
@@ -740,6 +741,33 @@ class NewsCutView extends HTMLElement {
     const r = await call("GET", `/projects/${p.id}/${path}`);
     if (!r.ok) return toastError(r.error);
     download(`${p.title}.${suffix}`, r.data);
+  }
+
+  // Direkt sendbare Schnittliste an eine Playout-Automation ANHÄNGEN (nie ersetzen: die Liste kann auf Sendung sein).
+  async #toPlayout() {
+    if (this.#dirty) return toastError(t("nc.saveFirst"));
+    const p = this.#data!.project;
+    const r = await call<{ document: string; documentProblems?: string[] | null; events: unknown[] }>("GET", `/projects/${p.id}/playout`);
+    if (!r.ok) return toastError(r.error);
+    if (!r.data.document) return toastError((r.data.documentProblems ?? []).join(" · "));
+    const [instances, nodes] = await Promise.all([apiFetch("/api/v1/instances"), apiFetch("/api/v1/nodes")]);
+    if (!instances.ok || !nodes.ok) return toastError(t("nc.playoutDenied"));
+    const types = new Set(((await instances.json()) as { id: string; type: string }[]).filter((x) => x.type === "omp-playout-automation").map((x) => x.id));
+    const targets = ((await nodes.json()) as { id: string; label: string; online: boolean; instance_id?: string }[])
+      .filter((n) => n.online && n.instance_id && types.has(n.instance_id));
+    if (targets.length === 0) return toastError(t("nc.noAutomation"));
+    this.#direct.replaceChildren(el("span", "", t("nc.pickAutomation")), ...targets.map((n) =>
+      btn(n.label, "nc-automation", async () => {
+        if (!(await confirmDialog(t("nc.appendAsk", { p0: r.data.events.length, p1: n.label })))) return;
+        const res = await apiFetch(`/api/v1/nodes/${n.id}/methods/playlist.import`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ documentJson: r.data.document, mode: "append" }),
+        });
+        if (!res.ok) return toastError(t("nc.error", { p0: `HTTP ${res.status} ${await res.text()}` }));
+        this.#direct.textContent = t("nc.appended", { p0: n.label });
+      })
+    ));
   }
 
   async #pollJobs() {

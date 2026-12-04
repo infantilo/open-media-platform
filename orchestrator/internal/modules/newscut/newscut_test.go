@@ -301,3 +301,16 @@ func TestOperatorTile(t *testing.T) {
 		t.Fatalf("%+v", tiles)
 	}
 }
+
+// Das Dokument ist dasselbe, das omp-playout-automation im eigenen Test einliest (gemeinsame Datei).
+func TestPlaylistDocumentFixture(t *testing.T) {
+	ev := []PlayoutEvent{{Title: "A", Ref: "asset:x", File: "/m/a.mxf", SomMs: 1000, EomMs: 3000}}
+	got, why := playlistDocument(ev, map[string]Source{"asset:x": {AssetID: "x"}})
+	want, err := os.ReadFile("testdata/playlist.json")
+	if err != nil || len(why) != 0 || got != strings.TrimSpace(string(want)) {
+		t.Fatalf("%v %v\n%s", err, why, got)
+	}
+	if _, why := playlistDocument(ev, map[string]Source{}); len(why) == 0 {
+		t.Fatal("ohne Asset darf nichts geladen werden")
+	}
+}

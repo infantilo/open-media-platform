@@ -256,7 +256,8 @@ func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 			writeJSON(w, 409, map[string]any{"error": "nicht direkt sendbar", "problems": why})
 			return
 		}
-		writeJSON(w, 200, map[string]any{"title": p.Title, "events": events})
+		doc, missing := playlistDocument(events, src)
+		writeJSON(w, 200, map[string]any{"title": p.Title, "events": events, "document": doc, "documentProblems": missing})
 	})
 	rt.Handle("GET "+base+"/projects/{id}/otio", render, func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.st.get(r.Context(), r.PathValue("id"))

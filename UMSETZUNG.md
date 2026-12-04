@@ -7475,7 +7475,7 @@ Reihenfolge: zuerst die beiden Vorprüfungen, weil sie den Aufbau ändern könne
 | 116.7 | erledigt (Logik-Tests; Pegel/Blenden im Browser nicht durchgeklickt) |
 | 116.8 | erledigt mit Browser-Testmikrofon; Versatz mit echtem Gerät nicht gemessen |
 | 116.9 | erledigt (Bild für Bild getestet, MXF und MP4; Tonpegel nicht nachgemessen) |
-| 116.10 | **teilweise**: Liste mit Marken; kein Einspielen ins Playout, kein Live-Lauf |
+| 116.10 | gebaut: „An Playlist anhängen“ (`playlist.import`, append); Dokumentformat in Go und Rust gegen dieselbe Testdatei geprüft; **kein Live-Lauf** mit laufender Automation und echtem Asset |
 | 116.11 | erledigt für OpenTimelineIO (nicht mit fremdem Programm eingelesen); EDL nicht gebaut |
 | 116.12 | erledigt (Handbücher de/en, HANDBUCH/MANUAL; kein Node, daher kein Katalogeintrag) |
 
