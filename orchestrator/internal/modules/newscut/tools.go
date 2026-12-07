@@ -2,7 +2,6 @@ package newscut
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,10 +11,27 @@ import (
 	"strings"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 )
 
-type tools struct{ ffmpeg, ffprobe string }
+// jobRunner: der Job-Dispatcher (internal/jobrun) — Hostwahl, Sperren je Aufrufer, Anzeige unter „ffmpeg-Jobs“.
+type jobRunner interface {
+	Active() bool
+	Run(ctx context.Context, spec jobrun.Spec) jobrun.Result
+	Track(spec jobrun.Spec, cancel func()) (func(error), error)
+}
+
+// Aufrufer-Schlüssel für Standardziel und Sperren (jobrun.Config.Defaults, HostOpts.Deny).
+const (
+	callerRender = "newscut"       // Rendern (Vorschau, MXF, MP4) und Voice-over-Aufbereitung
+	callerProxy  = "newscut-proxy" // Schnitt-Proxys
+)
+
+type tools struct {
+	ffmpeg, ffprobe string
+	jobs            jobRunner // nil: direkt ausführen (Tests, Modul ohne Dispatcher)
+}
 
 func newTools(ffmpeg, ffprobe string) *tools {
 	if ffmpeg == "" {
@@ -25,6 +41,100 @@ func newTools(ffmpeg, ffprobe string) *tools {
 		ffprobe = "ffprobe"
 	}
 	return &tools{ffmpeg: ffmpeg, ffprobe: ffprobe}
+}
+
+// job beschreibt einen ffmpeg-Lauf des Moduls.
+type job struct {
+	caller string
+	class  jobrun.Class
+	label  string
+	args   []string
+	stdin  io.Reader         // nur lokal möglich (der Dispatcher reicht keine Eingabe weiter)
+	onLine func(line string) // Zeilen der Standardfehlerausgabe
+}
+
+// exec führt ffmpeg aus: über den Dispatcher, wenn er plant (Leader) und keine Eingabe über stdin nötig ist; sonst lokal mit
+// nice, beim Dispatcher als laufender Prozess gemeldet (sichtbar, abbrechbar, Sperre des Aufrufers gilt).
+func (t *tools) exec(ctx context.Context, j job) error {
+	if t.jobs != nil && t.jobs.Active() && j.stdin == nil {
+		in, out := jobrun.InferPaths("ffmpeg", j.args)
+		res := t.jobs.Run(ctx, jobrun.Spec{Caller: j.caller, Tool: "ffmpeg", Args: j.args, Class: j.class, Label: j.label,
+			Inputs: in, Outputs: out, OnStderr: j.onLine})
+		if res.Err != nil {
+			return fmt.Errorf("ffmpeg: %w", res.Err)
+		}
+		if res.ExitCode != 0 {
+			return fmt.Errorf("ffmpeg: Exit-Code %d: %s", res.ExitCode, errTail(res.Tail))
+		}
+		return nil
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	finish := func(error) {}
+	if t.jobs != nil {
+		f, err := t.jobs.Track(jobrun.Spec{Caller: j.caller, Tool: "ffmpeg", Args: j.args, Class: j.class, Label: j.label}, cancel)
+		if err != nil {
+			return fmt.Errorf("ffmpeg: %w", err)
+		}
+		finish = f
+	}
+	err := t.local(cctx, j)
+	finish(err)
+	return err
+}
+
+// local startet ffmpeg auf diesem Rechner (nice 10, wie lokale Dispatcher-Jobs).
+func (t *tools) local(ctx context.Context, j job) error {
+	name, args := t.ffmpeg, j.args
+	if n, err := exec.LookPath("nice"); err == nil {
+		name, args = n, append([]string{"-n", "10", t.ffmpeg}, args...)
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin = j.stdin
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("ffmpeg: %w", err)
+	}
+	var tail []string
+	sc := bufio.NewScanner(stderr)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		l := sc.Text()
+		if j.onLine != nil {
+			j.onLine(l)
+		}
+		if tail = append(tail, l); len(tail) > 40 {
+			tail = tail[1:]
+		}
+	}
+	_, _ = io.Copy(io.Discard, stderr)
+	if err := cmd.Wait(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("ffmpeg: %w: %s", err, errTail(tail))
+	}
+	return nil
+}
+
+// errTail: Fehlertext aus den letzten Zeilen, ohne Fortschrittszeilen (`schlüssel=wert`), höchstens 600 Zeichen.
+func errTail(lines []string) string {
+	var keep []string
+	for _, l := range lines {
+		k, v, ok := strings.Cut(l, "=")
+		if l == "" || (ok && !strings.ContainsAny(k, " \t") && !strings.Contains(v, " ")) {
+			continue
+		}
+		keep = append(keep, l)
+	}
+	msg := strings.TrimSpace(strings.Join(keep, "\n"))
+	if len(msg) > 600 {
+		msg = msg[len(msg)-600:]
+	}
+	return msg
 }
 
 // probe liest die Streams einer Datei (auch einer noch wachsenden).
@@ -89,47 +199,24 @@ func parseRate(v string) review.Rate {
 	return review.Rate{Num: num, Den: den}
 }
 
-func (t *tools) run(ctx context.Context, args []string) error {
-	return t.runProgress(ctx, args, 0, nil)
+func (t *tools) run(ctx context.Context, caller, label string, args []string) error {
+	return t.exec(ctx, job{caller: caller, class: jobrun.ClassInteractive, label: label, args: args})
 }
 
-// runProgress startet ffmpeg mit `-progress pipe:1` und meldet den Fortschritt (0–99 %, gedrosselt auf ≥1 s Abstand)
-// anhand von out_time gegen die erwartete Ausgabedauer totalS.
-func (t *tools) runProgress(ctx context.Context, args []string, totalS float64, onPct func(int)) error {
+// runProgress startet ffmpeg mit `-progress pipe:2` (Fortschritt auf der Standardfehlerausgabe: geht auch über den
+// Dispatcher) und meldet 0–99 %, gedrosselt auf ≥1 s Abstand, anhand von out_time gegen die Ausgabedauer totalS.
+func (t *tools) runProgress(ctx context.Context, j job, totalS float64, onPct func(int)) error {
 	if onPct != nil && totalS > 0 {
-		args = append([]string{"-progress", "pipe:1", "-nostats"}, args...)
-	}
-	cmd := exec.CommandContext(ctx, t.ffmpeg, args...)
-	var errBuf bytes.Buffer
-	cmd.Stderr = &errBuf
-	var stdout io.ReadCloser
-	if onPct != nil && totalS > 0 {
-		var err error
-		if stdout, err = cmd.StdoutPipe(); err != nil {
-			return err
-		}
-	}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("ffmpeg: %w", err)
-	}
-	if stdout != nil {
-		sc := bufio.NewScanner(stdout)
+		j.args = append([]string{"-progress", "pipe:2", "-nostats"}, j.args...)
 		last, lastPct := time.Time{}, -1
-		for sc.Scan() {
-			if pct, ok := progressPct(sc.Text(), totalS); ok && pct != lastPct && time.Since(last) >= time.Second {
+		j.onLine = func(l string) {
+			if pct, ok := progressPct(l, totalS); ok && pct != lastPct && time.Since(last) >= time.Second {
 				last, lastPct = time.Now(), pct
 				onPct(pct)
 			}
 		}
 	}
-	if err := cmd.Wait(); err != nil {
-		msg := strings.TrimSpace(errBuf.String())
-		if len(msg) > 600 {
-			msg = msg[len(msg)-600:]
-		}
-		return fmt.Errorf("ffmpeg: %w: %s", err, msg)
-	}
-	return nil
+	return t.exec(ctx, j)
 }
 
 // stereoSource liefert den Filteranfang, der aus Eingang n ein Stereosignal (48 kHz) mit Beginn bei 0 macht.

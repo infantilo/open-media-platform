@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
@@ -21,6 +22,8 @@ type Module struct {
 	Assets  *asset.Store
 	DataDir string // leer = $OMP_NEWSCUT_DIR oder data/newscut
 	Media   Media  // nur Tests
+	// Jobs: Job-Dispatcher (Hostwahl, Sperren je Aufrufer, Anzeige unter „ffmpeg-Jobs“); nil = ffmpeg direkt starten.
+	Jobs *jobrun.Dispatcher
 
 	mu  sync.Mutex
 	svc *service
@@ -49,6 +52,9 @@ func (m *Module) service(d module.Deps) *service {
 		}
 	}
 	t := newTools(os.Getenv("OMP_FFMPEG"), os.Getenv("OMP_FFPROBE"))
+	if m.Jobs != nil {
+		t.jobs = m.Jobs
+	}
 	media := m.Media
 	if media == nil {
 		media = &platformMedia{review: m.Review, ingest: m.Ingest, tools: t}

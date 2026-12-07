@@ -82,3 +82,12 @@ export function fmtDuration(totalS: number): string {
   if (s >= 3600) return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/**
+ * Sperrliste je Host aus der Matrix „Aufrufer darf auf Host laufen“ (HostOpts.deny). Aufrufer, die die Matrix nicht kennt,
+ * bleiben, wie sie in `prev` stehen (z. B. von Hand oder per API gesetzt).
+ */
+export function denyFromMatrix(allowed: Record<string, boolean>, callers: readonly string[], prev: string[] | undefined): string[] {
+  const keep = (prev ?? []).filter((c) => !callers.includes(c));
+  return [...keep, ...callers.filter((c) => allowed[c] === false)];
+}

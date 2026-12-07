@@ -3,7 +3,7 @@
 // Pfadzuordnung). Einstellungen werden explizit gespeichert und vom Poll nicht überschrieben.
 import { apiFetch, confirmDialog, features, showToast, t } from "../host.ts";
 import { hasFeature } from "../../kit/features.ts";
-import { fmtDuration, fromPercent, loadLevel, pathMapFromRows, pathRows, targetOptions, toPercent, type HostInfo, type PathRow } from "./jobs-logic.ts";
+import { denyFromMatrix, fmtDuration, fromPercent, loadLevel, pathMapFromRows, pathRows, targetOptions, toPercent, type HostInfo, type PathRow } from "./jobs-logic.ts";
 
 interface Candidate { host: string; label?: string; score?: number; parts?: Record<string, number>; rejected?: string }
 interface Decision { target: string; host?: string; reason?: string; candidates: Candidate[] }
@@ -13,7 +13,7 @@ interface Job {
   exitCode: number; error?: string; progress?: string; paused?: boolean; wait?: string; placement?: Decision; events?: JobEvent[];
   spec: { caller: string; tool: string; class?: string; target?: string; label?: string; args?: string[] };
 }
-interface HostOpts { reserve?: Reserve; enabled?: boolean; maxJobs?: number; batchOnly?: boolean; noBatch?: boolean; pools?: string[]; nice?: number }
+interface HostOpts { reserve?: Reserve; enabled?: boolean; maxJobs?: number; batchOnly?: boolean; noBatch?: boolean; pools?: string[]; deny?: string[]; nice?: number }
 interface Share { now: number; p95: number; peak: number }
 interface Reserve { cpu: number; mem: number; gpu: number; net: number }
 interface Cal {
@@ -32,7 +32,8 @@ interface Cfg {
   local: HostOpts; hosts?: Record<string, HostOpts>; pathMap?: Record<string, Record<string, string>>;
 }
 
-const CALLERS = ["script", "qc", "proxy", "convert"] as const;
+const CALLERS = ["script", "qc", "proxy", "convert", "newscut", "newscut-proxy"] as const;
+const callerLabel = (c: string) => ((CALLERS as readonly string[]).includes(c) ? t(`jobsv.caller.${c}`) : c);
 const POLL_MS = 3000;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, style = "", text = ""): HTMLElementTagNameMap[K] {
@@ -97,9 +98,12 @@ export class JobsView extends HTMLElement {
     if (this.#timer !== undefined) window.clearInterval(this.#timer);
   }
 
+  #forbidden = false;
+
   async #get<T>(url: string): Promise<T | null> {
     try {
       const r = await apiFetch(url);
+      if (url === "/api/v1/jobs") this.#forbidden = r.status === 403;
       return r.ok ? ((await r.json()) as T) : null;
     } catch {
       return null;
@@ -131,6 +135,11 @@ export class JobsView extends HTMLElement {
     if (sel) this.#testTarget = sel.value;
     const root = el("div");
     root.append(el("h2", "font-size:var(--omp-font-size-lg);margin:0 0 4px;", t("jobsv.title")), el("div", DIM + "margin-bottom:12px;", t("jobsv.intro")));
+    if (this.#forbidden) {
+      root.append(el("div", "", t("jobsv.forbidden")));
+      this.#live.replaceChildren(root);
+      return;
+    }
     root.append(this.#hostsCard(), this.#calCard(), this.#jobsCard(), this.#testCard());
     this.#live.replaceChildren(root);
   }
@@ -289,7 +298,7 @@ export class JobsView extends HTMLElement {
       const tr = el("tr", "cursor:pointer;");
       tr.addEventListener("click", () => { if (this.#open.has(j.id)) this.#open.delete(j.id); else this.#open.add(j.id); this.#renderLive(); });
       tr.append(el("td", TD + "font-family:monospace;", (j.spec.label || j.id).slice(0, 28)));
-      tr.append(el("td", TD, `${j.spec.caller}/${j.spec.tool}`));
+      tr.append(el("td", TD, `${callerLabel(j.spec.caller)} · ${j.spec.tool}`));
       tr.append(el("td", TD, j.spec.class ?? ""));
       tr.append(el("td", TD, j.placement?.target ?? j.spec.target ?? ""));
       tr.append(el("td", TD, this.#hostLabel(j.host)));
@@ -510,6 +519,31 @@ export class JobsView extends HTMLElement {
     }
     card.append(htbl);
 
+    // Wo darf was laufen: Aufrufer × Host (Haken = erlaubt; ohne Haken auch kein Ausweichen auf diesen Rechner)
+    card.append(el("div", "font-weight:600;margin-top:12px;", t("jobsv.allow")), el("div", DIM + "margin-bottom:4px;", t("jobsv.allowHelp")));
+    const allow: Record<string, Record<string, HTMLInputElement>> = {};
+    const atbl = el("table", "border-collapse:collapse;");
+    atbl.setAttribute("data-role", "jobs-allow-matrix");
+    const ah = el("tr");
+    ah.append(el("th", TH, t("jobsv.col.caller")));
+    for (const id of hostIds) ah.append(el("th", TH, id === "local" ? t("jobsv.local") : this.#hosts.find((h) => h.ID === id)?.Label || id));
+    atbl.append(ah);
+    for (const c of CALLERS) {
+      const tr = el("tr");
+      tr.append(el("td", TD, callerLabel(c)));
+      for (const id of hostIds) {
+        const o = (id === "local" ? cfg.local : cfg.hosts?.[id]) ?? {};
+        const box = chk(!(o.deny ?? []).includes(c));
+        box.title = `${callerLabel(c)} → ${id === "local" ? t("jobsv.local") : id}`;
+        (allow[id] ??= {})[c] = box;
+        const td = el("td", TD + "text-align:center;");
+        td.append(box);
+        tr.append(td);
+      }
+      atbl.append(tr);
+    }
+    card.append(atbl);
+
     // Pfadzuordnung
     card.append(el("div", "font-weight:600;margin-top:12px;", t("jobsv.pathMap")), el("div", DIM + "margin-bottom:4px;", t("jobsv.pathMapHelp")));
     const ptbl = el("table", "border-collapse:collapse;");
@@ -559,7 +593,9 @@ export class JobsView extends HTMLElement {
         };
         for (const [id, r] of Object.entries(hostRows)) {
           const prev = id === "local" ? cfg.local : cfg.hosts?.[id];
-          const o: HostOpts = { reserve: prev?.reserve, enabled: r.en.checked, maxJobs: +r.max.value, batchOnly: r.bo.checked, noBatch: r.nb.checked, nice: +r.nice.value, pools: r.pools.value.split(",").map((s) => s.trim()).filter(Boolean) };
+          const allowed = Object.fromEntries(CALLERS.map((c) => [c, allow[id]?.[c]?.checked ?? true]));
+          const o: HostOpts = { reserve: prev?.reserve, enabled: r.en.checked, maxJobs: +r.max.value, batchOnly: r.bo.checked, noBatch: r.nb.checked, nice: +r.nice.value, pools: r.pools.value.split(",").map((s) => s.trim()).filter(Boolean),
+            deny: denyFromMatrix(allowed, CALLERS, prev?.deny) };
           if (id === "local") next.local = o; else next.hosts![id] = o;
         }
         const res = await apiFetch("/api/v1/jobs/config", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) });

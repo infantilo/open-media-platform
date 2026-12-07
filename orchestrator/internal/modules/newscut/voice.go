@@ -67,7 +67,7 @@ func (v *voiceStore) Add(ctx context.Context, body io.Reader, rate review.Rate) 
 		return Source{}, err
 	}
 	wav := filepath.Join(v.dir, id+".wav")
-	if err := v.tools.run(ctx, []string{"-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file", "-f", format, "-i", "file:" + tmp,
+	if err := v.tools.run(ctx, callerRender, "News Cut: Voice-over aufbereiten", []string{"-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file", "-f", format, "-i", "file:" + tmp,
 		// Lautheit angleichen (EBU R 128: −23 LUFS, True Peak ≤ −2 dBTP): Browser-Mikrofone liefern ohne Pegelautomatik
 		// oft 10 dB und mehr unter dem O-Ton — dann ist der Sprecher in der Mischung kaum zu hören.
 		"-vn", "-af", voiceLoudnorm, "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", wav}); err != nil {
@@ -147,7 +147,7 @@ func (v *voiceStore) normalize(id string, m voiceMeta) {
 	defer os.Remove(tmp)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if err := v.tools.run(ctx, []string{"-nostdin", "-v", "error", "-y", "-i", "file:" + wav, "-af", voiceLoudnorm,
+	if err := v.tools.run(ctx, callerRender, "News Cut: Voice-over angleichen", []string{"-nostdin", "-v", "error", "-y", "-i", "file:" + wav, "-af", voiceLoudnorm,
 		"-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", "file:" + tmp}); err != nil {
 		slog.Warn("newscut: Voice-over nicht angeglichen", "id", id, "error", err)
 		return

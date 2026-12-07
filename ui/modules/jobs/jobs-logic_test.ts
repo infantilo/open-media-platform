@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { fmtDuration, fromPercent, loadLevel, pathMapFromRows, pathRows, targetOptions, toPercent, type HostInfo } from "./jobs-logic.ts";
+import { denyFromMatrix, fmtDuration, fromPercent, loadLevel, pathMapFromRows, pathRows, targetOptions, toPercent, type HostInfo } from "./jobs-logic.ts";
 
 const H = (id: string, local = false): HostInfo => ({ ID: id, Label: id, Local: local, Online: true, Capable: true, CPUPercent: 0, MemUsedPct: 0, MaxJobs: 2, Running: 0, Reserved: 0, LiveInstances: 0 });
 const L = { auto: "Automatisch", local: "Orchestrator", host: "Host", pool: "Pool" };
@@ -27,4 +27,9 @@ Deno.test("Prozent ↔ Anteil", () => {
 Deno.test("Auslastungsstufe und Dauer", () => {
   assertEquals([loadLevel(50, 70), loadLevel(65, 70), loadLevel(70, 70), loadLevel(5, 0)], ["ok", "warn", "full", "ok"]);
   assertEquals([fmtDuration(65), fmtDuration(3723), fmtDuration(-4)], ["1:05", "1 h 02", "0:00"]);
+});
+
+Deno.test("Sperrmatrix: abgewählte Aufrufer gesperrt, unbekannte bleiben", () => {
+  assertEquals(denyFromMatrix({ qc: true, newscut: false }, ["qc", "newscut"], ["extern", "qc"]), ["extern", "newscut"]);
+  assertEquals(denyFromMatrix({ qc: true }, ["qc"], undefined), []);
 });

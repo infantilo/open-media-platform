@@ -3142,6 +3142,17 @@ host:port) —, enter the audio mixer (display name), "Save and restart". The pr
 
 All ffmpeg/ffprobe runs of the platform — the workflow step **Script**, the **file QC**, **review proxies** and single frames, the **post-processing of recordings** — run as *jobs*. Under **Administration → Platform → ffmpeg jobs** you see hosts, jobs and settings. (For viewing the right "View jobs" is enough, to change "Set job distribution", to cancel "Start and cancel jobs".)
 
+**News Cut, main bar and restrictions.** **News Cut** starts ffmpeg as jobs too: rendering (preview, MXF, MP4) and
+voice-over under the caller *News Cut: rendering and voice-over*, editing proxies under *News Cut: editing proxies*.
+Proxies of a recording that is still growing read the file continuously via standard input; that works only on the
+orchestrator machine, but they still appear in the list and can be cancelled. Very short News Cut calls (ffprobe,
+single thumbnails) run on the orchestrator machine without an entry. For operations and support (1st/2nd level) the
+view is also available as the tab **ffmpeg jobs** in the main bar: anyone with the right *View jobs* sees which job of
+which caller (with its label) runs or waits on which machine, and why; without *Configure job placement* it is read-only. In the
+settings, the matrix **"What may run where?"** sets per caller and machine whether ffmpeg may start there. Unticked:
+none of it runs there, not even as fallback to the orchestrator machine; a job without a free permitted machine waits
+with a reason ("für newscut gesperrt").
+
 **Where a job runs (target).** Every job has a target: `local` (the orchestrator machine), `auto` (automatically by load on the best suitable host), `host:<id>` (a particular host) or `pool:<name>` (the best host of a named group, e.g. all hosts with a graphics card). Which target applies is determined in this order: the target on the job (for the script step in the dialog under "More settings → Execution location") → the default target of the caller (QC, proxy, post-processing, script) → the **default target** of the system. Shipped is `local`: after an update everything runs as before until you switch.
 
 **Automatic assignment.** With `auto` (and `pool:`) the platform first checks which hosts are suitable at all: online, not in maintenance, jobs allowed, program and required encoder present, the files visible, a free job slot, and the **live reserve** stays free. Among the suitable ones the one with the lowest score wins from CPU load, GPU load (only if the job uses the GPU, e.g. `h264_nvenc`; if the measurement is missing the value counts as "unknown", not "empty"), number of running jobs, live nodes on the host, data proximity and network load. Equally bad hosts get jobs in turn; jobs that are assigned but not yet started already count. If no host is free at the moment, the job **waits** in the queue (most important class first) and shows the reason; if it waits longer than set, there is a warning in the log. Click a job and then **"Why there?"**: you see all candidates with score or rejection reason. Under **Test job** you can try out a target (`ffmpeg -version`) without touching media.

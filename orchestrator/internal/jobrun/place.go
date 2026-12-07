@@ -64,6 +64,7 @@ type HostState struct {
 	// Reserve: für diesen Host geltende Live-Reserve (Host-Vorgabe, Auto-Kalibrierung oder System-Wert); nil = System-Wert.
 	Reserve   *Reserve
 	Pools     []string
+	Deny      []string // gesperrte Aufrufer
 	BatchOnly bool
 	NoBatch   bool
 	Disabled  bool
@@ -263,6 +264,8 @@ func Place(spec Spec, tgt Target, hosts []HostState, cfg Config, pc PlaceCtx) De
 			continue // gehört nicht zum Ziel: nicht einmal als Kandidat aufführen
 		case h.Disabled:
 			reject("für ffmpeg-Jobs deaktiviert")
+		case spec.Caller != "" && has(h.Deny, spec.Caller):
+			reject("für %s gesperrt", spec.Caller)
 		case !h.Online:
 			reject("offline")
 		case h.Maintenance:

@@ -3184,6 +3184,17 @@ ein: Host:Port) —, den Audiomischer (Anzeigename) eintragen, „Speichern und 
 
 Alle ffmpeg-/ffprobe-Läufe der Plattform — der Workflow-Schritt **Script**, die **File-QC**, **Review-Proxys** und Einzelbilder, die **Nachbearbeitung der Aufnahmen** — laufen als *Jobs*. Unter **Administration → Plattform → ffmpeg-Jobs** sehen Sie Hosts, Jobs und Einstellungen. (Für die Ansicht genügt das Recht „Jobs ansehen“, zum Ändern „Job-Verteilung einstellen“, zum Abbrechen „Jobs starten und abbrechen“.)
 
+**News Cut, Hauptleiste und Sperren.** Auch der **News Cut** startet ffmpeg als Job: Rendern (Vorschau, MXF, MP4) und
+Voice-over unter dem Aufrufer *News Cut: Rendern und Voice-over*, Schnitt-Proxys unter *News Cut: Schnitt-Proxys*. Proxys
+einer noch wachsenden Aufnahme lesen die Datei laufend über die Standardeingabe; das geht nur auf dem Orchestrator-Rechner,
+sie erscheinen trotzdem in der Liste und lassen sich abbrechen. Sehr kurze Aufrufe des News Cut (ffprobe, einzelne
+Vorschaubilder) laufen ohne Eintrag auf dem Orchestrator-Rechner. Für Betrieb und Support (1st/2nd Level) gibt es die
+Ansicht zusätzlich als Reiter **ffmpeg-Jobs** in der Hauptleiste: wer das Recht *Jobs ansehen* hat, sieht dort, welcher
+Job von wem (Aufrufer, Beschriftung) auf welchem Rechner läuft oder wartet und warum; ohne *Job-Verteilung einstellen* nur lesend.
+In den Einstellungen legt die Matrix **„Wo darf was laufen?“** je Aufrufer und Rechner fest, ob dort ffmpeg starten
+darf. Ohne Haken läuft dort nichts davon, auch nicht als Ausweichen auf den Orchestrator-Rechner; ein Job, für den
+kein erlaubter Rechner frei ist, wartet mit Begründung („für newscut gesperrt“).
+
 **Wo ein Job läuft (Ziel).** Jeder Job hat ein Ziel: `local` (der Orchestrator-Rechner), `auto` (automatisch nach Last auf dem besten geeigneten Host), `host:<id>` (ein bestimmter Host) oder `pool:<name>` (der beste Host einer benannten Gruppe, z. B. alle Hosts mit Grafikkarte). Welches Ziel gilt, wird in dieser Reihenfolge bestimmt: das Ziel am Job (beim Script-Schritt im Dialog unter „Weitere Einstellungen → Ausführungsort“) → das Standardziel des Aufrufers (QC, Proxy, Nachbearbeitung, Script) → das **Standardziel** des Systems. Ausgeliefert ist `local`: nach einem Update läuft alles wie bisher, bis Sie umstellen.
 
 **Automatische Zuweisung.** Bei `auto` (und `pool:`) prüft die Plattform zuerst, welche Hosts überhaupt geeignet sind: online, nicht in Wartung, Jobs erlaubt, Programm und benötigter Encoder vorhanden, die Dateien sichtbar, noch ein freier Job-Platz, und die **Live-Reserve** bleibt frei. Unter den geeigneten gewinnt der mit der niedrigsten Bewertung aus CPU-Last, GPU-Last (nur wenn der Job die GPU nutzt, z. B. `h264_nvenc`; fehlt die Messung, gilt der Wert als „unbekannt“, nicht als „leer“), Anzahl laufender Jobs, Live-Nodes auf dem Host, Datennähe und Netzlast. Gleich schlechte Hosts bekommen abwechselnd Jobs; zugewiesene, aber noch nicht gestartete Jobs zählen schon mit. Ist gerade kein Host frei, **wartet** der Job in der Warteschlange (wichtigste Klasse zuerst) und zeigt den Grund; wartet er länger als eingestellt, gibt es eine Warnung im Protokoll. Klicken Sie auf einen Job und dann auf **„Warum dort?“**: Sie sehen alle Kandidaten mit Bewertung bzw. Ablehnungsgrund. Unter **Testjob** können Sie ein Ziel ausprobieren (`ffmpeg -version`), ohne Medien anzufassen.

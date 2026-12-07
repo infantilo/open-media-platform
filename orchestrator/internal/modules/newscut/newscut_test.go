@@ -148,7 +148,7 @@ func TestRenderIsFrameAccurate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := tl.run(context.Background(), args); err != nil {
+		if err := tl.run(context.Background(), "test", "", args); err != nil {
 			t.Fatal(prof, err)
 		}
 		got := lumas(t, out)

@@ -49,7 +49,10 @@ type HostOpts struct {
 	BatchOnly bool     `json:"batchOnly,omitempty"`
 	NoBatch   bool     `json:"noBatch,omitempty"`
 	Pools     []string `json:"pools,omitempty"`
-	Nice      int      `json:"nice,omitempty"`
+	// Deny: Aufrufer (Spec.Caller, z. B. "qc", "newscut"), deren Jobs auf diesem Host nicht laufen dürfen — auch nicht als
+	// Ausweichen auf den Orchestrator-Rechner.
+	Deny []string `json:"deny,omitempty"`
+	Nice int      `json:"nice,omitempty"`
 	// Reserve überschreibt die Live-Reserve für diesen Host (nil = System-Reserve bzw. Auto-Kalibrierung).
 	Reserve *Reserve `json:"reserve,omitempty"`
 	// Roots (nur lokal): erlaubte Wurzelverzeichnisse für absolute Pfade in den Argumenten. Leer = keine Einschränkung

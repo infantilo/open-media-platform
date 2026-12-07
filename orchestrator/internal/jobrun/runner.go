@@ -28,10 +28,16 @@ func (r *Runner) Run(ctx context.Context, name string, args []string, onStderr f
 
 // InferPaths liest Ein- und Ausgabedateien aus einem Argumentvektor (für Sichtbarkeitsprüfung und Pfadumschreibung):
 // ffmpeg: Werte nach -i, Ausgabe = letztes Argument, wenn es ein Dateipfad ist; ffprobe: letztes Argument.
+// Das Protokollpräfix „file:“ wird abgelöst.
 func InferPaths(tool string, args []string) (inputs, outputs []string) {
 	isPath := func(s string) bool {
 		return s != "" && !strings.HasPrefix(s, "-") && s != "/dev/null" && !strings.HasPrefix(s, "pipe:") && !strings.Contains(s, "://") && (filepath.IsAbs(s))
 	}
+	plain := make([]string, len(args))
+	for i, a := range args {
+		plain[i] = strings.TrimPrefix(a, "file:")
+	}
+	args = plain
 	switch tool {
 	case "ffprobe":
 		if n := len(args); n > 0 && isPath(args[n-1]) {

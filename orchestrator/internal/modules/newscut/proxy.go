@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
 )
 
 const (
@@ -204,28 +206,28 @@ func (p *proxies) build(ctx context.Context, key string, s Source) error {
 		"-segment_time_delta", "0.002", "-segment_format", "mp4",
 		"-segment_format_options", "movflags=+faststart:strict=-2", "-segment_list", filepath.Join(dir, "list.csv"),
 		"-segment_list_type", "csv", "-reset_timestamps", "1", filepath.Join(dir, "%05d.mp4"))
-	cmd := exec.CommandContext(ctx, p.tools.ffmpeg, args...)
-	var errBuf bytes.Buffer
-	cmd.Stderr = &errBuf
-	var stdin io.WriteCloser
+	j := job{caller: callerProxy, class: jobrun.ClassInteractive, label: "News Cut Proxy: " + s.Title, args: args}
+	var followErr error
 	if s.Growing {
-		var err error
-		if stdin, err = cmd.StdinPipe(); err != nil {
+		// Wachsende Datei: Mitlesen über stdin, das geht nur lokal (der Dispatcher zeigt den Prozess trotzdem an).
+		pr, pw := io.Pipe()
+		j.stdin = pr
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			followErr = p.follow(ctx, s, pw)
+			_ = pw.Close()
+		}()
+		err := p.tools.exec(ctx, j)
+		_ = pr.CloseWithError(io.ErrClosedPipe) // Mitleser beenden, falls ffmpeg vorher aufhört
+		<-done
+		if err != nil {
 			return err
 		}
-	}
-	if err := cmd.Start(); err != nil {
+	} else if err := p.tools.exec(ctx, j); err != nil {
 		return err
 	}
-	var followErr error
-	if stdin != nil {
-		followErr = p.follow(ctx, s, stdin)
-		_ = stdin.Close()
-	}
-	if err := cmd.Wait(); err != nil {
-		return fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(errBuf.String()))
-	}
-	if followErr != nil {
+	if followErr != nil && !errors.Is(followErr, io.ErrClosedPipe) {
 		return followErr
 	}
 	n := p.segments(key)

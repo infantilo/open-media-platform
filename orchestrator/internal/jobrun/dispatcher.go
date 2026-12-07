@@ -64,7 +64,12 @@ type Dispatcher struct {
 	nPlaced, nRetry, nDone, nFailed, nCancelled atomic.Int64
 	nProtect                                    [4]atomic.Int64 // throttle, pause, resume, cancel
 	nWaitAlarm                                  atomic.Int64
+	active                                      atomic.Bool // Loop läuft (Raft-Leader)
 }
+
+// Active: die Zuweisungsschleife läuft (nur auf dem Raft-Leader). Sonst bliebe ein eingereichter Job liegen — Aufrufer,
+// die auch auf anderen Instanzen arbeiten, führen dann selbst lokal aus und melden den Prozess über [Dispatcher.Track].
+func (d *Dispatcher) Active() bool { return d.active.Load() }
 
 type pathCheck struct {
 	ok      bool
@@ -274,6 +279,8 @@ func (d *Dispatcher) finishLocked(e *entry, res Result, st State) {
 func (d *Dispatcher) Loop(ctx context.Context) {
 	t := time.NewTicker(500 * time.Millisecond)
 	defer t.Stop()
+	d.active.Store(true)
+	defer d.active.Store(false)
 	var lastProtect, lastHousekeep, lastCalib time.Time
 	for {
 		select {
@@ -330,7 +337,7 @@ func (d *Dispatcher) statesLocked(cfg Config) []HostState {
 	for _, h := range src {
 		o := cfg.hostOpts(h.ID)
 		h.Disabled = !o.enabled()
-		h.BatchOnly, h.NoBatch, h.Pools = o.BatchOnly, o.NoBatch, o.Pools
+		h.BatchOnly, h.NoBatch, h.Pools, h.Deny = o.BatchOnly, o.NoBatch, o.Pools, o.Deny
 		if o.MaxJobs > 0 {
 			h.MaxJobs = o.MaxJobs
 		}
@@ -750,6 +757,11 @@ func MapPath(cfg Config, hostID, p string) (string, bool) {
 func mapArgs(cfg Config, hostID string, args []string) []string {
 	out := make([]string, len(args))
 	for i, a := range args {
+		if rest, ok := strings.CutPrefix(a, "file:"); ok { // ffmpeg-Protokollpräfix erhalten
+			m, _ := MapPath(cfg, hostID, rest)
+			out[i] = "file:" + m
+			continue
+		}
 		out[i], _ = MapPath(cfg, hostID, a)
 	}
 	return out
@@ -988,4 +1000,44 @@ func (d *Dispatcher) Calibrations() []Calibration {
 		out = append(out, c)
 	}
 	return out
+}
+
+// ErrDenied: der Aufrufer darf auf dem Rechner nicht laufen (HostOpts.Deny).
+var ErrDenied = errors.New("für diesen Aufrufer auf dem Orchestrator-Rechner gesperrt")
+
+// Track macht einen Prozess sichtbar, den ein Aufrufer selbst auf dem Orchestrator-Rechner startet, weil der Dispatcher
+// ihn nicht ausführen kann (z. B. ffmpeg, das eine wachsende Datei über stdin liest). Der Job erscheint als laufend auf
+// „local“, zählt gegen die lokalen Plätze, lässt sich über [Dispatcher.Cancel] abbrechen (cancel) und beachtet die
+// Sperre des Aufrufers. finish beendet den Eintrag (err == nil: erledigt; nach Abbruch: abgebrochen).
+func (d *Dispatcher) Track(spec Spec, cancel func()) (finish func(err error), err error) {
+	if !spec.Class.valid() {
+		spec.Class = ClassBatch
+	}
+	if spec.Caller != "" && has(d.Config().Local.Deny, spec.Caller) {
+		return nil, ErrDenied
+	}
+	now := time.Now()
+	e := &entry{spec: spec, done: make(chan struct{}), stdout: map[int][]byte{}, waitFrom: now, cancel: cancel, gen: 1}
+	e.job = Job{ID: newID(), Spec: spec, State: StateRunning, Host: LocalHostID, Attempt: 1, Created: now, Started: &now}
+	d.mu.Lock()
+	d.logEvent(e, "placed", LocalHostID+" (vom Aufrufer gestartet)")
+	d.jobs[e.job.ID] = e
+	d.mu.Unlock()
+	d.save(e)
+	var once sync.Once
+	return func(err error) {
+		once.Do(func() {
+			d.mu.Lock()
+			st, res := StateDone, Result{}
+			switch {
+			case e.userStop:
+				st, res = StateCancelled, Result{ExitCode: -1, Err: context.Canceled}
+			case err != nil:
+				st, res = StateFailed, Result{ExitCode: -1, Err: err}
+			}
+			d.finishLocked(e, res, st)
+			d.mu.Unlock()
+			d.save(e)
+		})
+	}, nil
 }

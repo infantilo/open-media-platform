@@ -34,7 +34,7 @@ func TestVoiceOverDucksOriginalSound(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := tl.run(context.Background(), args); err != nil {
+		if err := tl.run(context.Background(), "test", "", args); err != nil {
 			t.Fatal(err)
 		}
 		raw := run(t, "ffmpeg", "-v", "error", "-i", out, "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "-")
