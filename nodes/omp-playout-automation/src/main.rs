@@ -3226,11 +3226,11 @@ fn take_on_targets(
 /// wird er daher auf das leere Bild gestellt (`stop`, kein Dekodieren mehr). Unterbleibt, wenn in der Zwischenzeit
 /// ein Kanal neu beladen wurde (Cue, nächster Take): der Zähler `load_gen` hat sich dann geändert.
 fn release_old_channel(store: &AutomationStore, state: &AutomationState, transition: Transition, rate_frames: Option<u32>, take_at: u64) {
-    let old = match state.live_channel {
-        Channel::A => state.player_a_node_id.clone(),
-        Channel::B => state.player_b_node_id.clone(),
+    let (old, old_label) = match state.live_channel {
+        Channel::A => (state.player_a_node_id.clone(), state.target_player_a_label.clone()),
+        Channel::B => (state.player_b_node_id.clone(), state.target_player_b_label.clone()),
     };
-    let Some(old) = old else { return };
+    let (Some(old), Some(mixer_id)) = (old, state.mixer_node_id.clone()) else { return };
     let lead_ms = if take_at == 0 { 0 } else { take_at.saturating_sub(tai_now_ns()) / 1_000_000 };
     let transition_ms = match transition {
         Transition::Cut => 0,
@@ -3244,11 +3244,25 @@ fn release_old_channel(store: &AutomationStore, state: &AutomationState, transit
     let generation = store.load_gen.load(std::sync::atomic::Ordering::SeqCst);
     let load_gen = store.load_gen.clone();
     let client = store.proxy_client(old);
+    let mixer = store.proxy_client(mixer_id);
     std::thread::spawn(move || {
         std::thread::sleep(wait);
-        if load_gen.load(std::sync::atomic::Ordering::SeqCst) == generation
-            && let Err(e) = client.invoke("stop", serde_json::json!({}))
-        {
+        if load_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+            return;
+        }
+        // Nur freigeben, wenn der Mischer nachweislich NICHT mehr auf diesem Kanal steht (Programm ist ein anderer
+        // Eingang, kein Übergang läuft). Hat der Schnitt nicht gegriffen, bliebe sonst das Sendebild schwarz.
+        let old_sender = resolve_mixer_sender_id(&mixer, &old_label);
+        let program = mixer.get_param("crosspoint.programInput").ok().and_then(|v| v.as_str().map(str::to_string));
+        let position = mixer.get_param("crosspoint.transitionPosition").ok().and_then(|v| v.as_f64());
+        let off_air = matches!((&old_sender, &program, position), (Some(o), Some(p), Some(pos)) if o != p && pos == 0.0);
+        if !off_air {
+            eprintln!(
+                "omp-playout-automation: alter Sendekanal „{old_label}\u{201c} NICHT freigegeben — Mischer-Programm steht noch darauf oder ist unbekannt (Programm {program:?}, Kanal {old_sender:?}, Übergang {position:?})"
+            );
+            return;
+        }
+        if let Err(e) = client.invoke("stop", serde_json::json!({})) {
             eprintln!("omp-playout-automation: alter Sendekanal nicht freigegeben: {e}");
         }
     });
