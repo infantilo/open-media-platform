@@ -1757,6 +1757,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         freezes.clone(),
         keyfill_inputs,
         source_timecodes,
+        pinned.clone(),
     );
 
     let events = handle_events(
@@ -2136,8 +2137,11 @@ async fn discovery_loop(
     freezes: Arc<freeze::Freezes>,
     keyfill_inputs: Arc<Mutex<Vec<DiscoveredKeyFill>>>,
     source_timecodes: Option<Arc<tc::SourceTimecodes>>,
+    pinned: PerLevel<Vec<String>>,
 ) {
     let registry = RegistryClient::new(registry_url);
+    // Zuletzt gesehenes Label je angehefteter Sender-ID (s. `repin_by_label`).
+    let mut pin_labels: HashMap<String, String> = HashMap::new();
     let mut interval = tokio::time::interval(Duration::from_secs(2));
 
     loop {
@@ -2164,8 +2168,78 @@ async fn discovery_loop(
         *keyfill_inputs.lock().expect("lock poisoned") = discovered_keyfill.clone();
         pipeline.set_keyfill_inputs(discovered_keyfill);
 
+        let seen: Vec<(String, String)> = discovered.iter().map(|i| (i.sender_id.clone(), i.label.clone())).collect();
+        for level_pins in &pinned {
+            let mut p = level_pins.lock().expect("lock poisoned");
+            for (old, new) in repin_by_label(&mut p, &mut pin_labels, &seen) {
+                println!("omp-video-mixer-me: angeheftete Quelle neu zugeordnet (Sender neu gestartet): {old} → {new}");
+            }
+        }
+
         // Registry-Quellen + Freezes (Standbilder) zusammen als Eingänge.
         freezes.publish(Some(discovered));
+    }
+}
+
+/// Startet eine Quelle neu (z. B. ein Kanal-Player), meldet sie sich mit einer NEUEN Sender-ID an — ihre Taste verschwand
+/// dann von der Kreuzschiene, weil die Pin-Liste die alte ID hielt. Eine angeheftete ID, die nicht mehr angeboten wird, geht
+/// deshalb auf die Quelle mit demselben Label über (nur wenn das Label eindeutig ist und die neue ID nicht schon angeheftet ist).
+/// Rückgabe: die Umzüge (alt, neu).
+fn repin_by_label(pinned: &mut [String], labels: &mut HashMap<String, String>, inputs: &[(String, String)]) -> Vec<(String, String)> {
+    for (id, label) in inputs {
+        if pinned.contains(id) {
+            labels.insert(id.clone(), label.clone());
+        }
+    }
+    let mut moved = Vec::new();
+    for i in 0..pinned.len() {
+        if inputs.iter().any(|(id, _)| *id == pinned[i]) {
+            continue;
+        }
+        let Some(label) = labels.get(&pinned[i]).cloned() else { continue };
+        let mut same = inputs.iter().filter(|(_, l)| *l == label);
+        let (Some((new_id, _)), None) = (same.next(), same.next()) else { continue };
+        if pinned.contains(new_id) {
+            continue;
+        }
+        let old = std::mem::replace(&mut pinned[i], new_id.clone());
+        labels.remove(&old);
+        labels.insert(new_id.clone(), label);
+        moved.push((old, new_id.clone()));
+    }
+    moved
+}
+
+#[cfg(test)]
+mod repin_tests {
+    use super::*;
+
+    fn inp(v: &[(&str, &str)]) -> Vec<(String, String)> {
+        v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    #[test]
+    fn restarted_source_keeps_its_pin_and_position() {
+        let mut pinned = vec!["a1".to_string(), "b1".to_string()];
+        let mut labels = HashMap::new();
+        repin_by_label(&mut pinned, &mut labels, &inp(&[("a1", "Player A Sender"), ("b1", "Player B Sender")]));
+        // Neustart: beide verschwinden kurz, dann kommen sie mit neuen IDs zurück.
+        assert!(repin_by_label(&mut pinned, &mut labels, &inp(&[])).is_empty());
+        let moved = repin_by_label(&mut pinned, &mut labels, &inp(&[("b2", "Player B Sender"), ("a2", "Player A Sender")]));
+        assert_eq!(pinned, vec!["a2", "b2"]);
+        assert_eq!(moved.len(), 2);
+    }
+
+    #[test]
+    fn ambiguous_or_unknown_labels_are_left_alone() {
+        let mut pinned = vec!["x1".to_string()];
+        let mut labels = HashMap::new();
+        repin_by_label(&mut pinned, &mut labels, &inp(&[("x1", "Kamera")]));
+        repin_by_label(&mut pinned, &mut labels, &inp(&[("x2", "Kamera"), ("x3", "Kamera")]));
+        assert_eq!(pinned, vec!["x1"]);
+        let mut never_seen = vec!["y1".to_string()];
+        repin_by_label(&mut never_seen, &mut HashMap::new(), &inp(&[("y2", "Kamera")]));
+        assert_eq!(never_seen, vec!["y1"]);
     }
 }
 

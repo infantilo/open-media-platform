@@ -3254,11 +3254,11 @@ fn release_old_channel(store: &AutomationStore, state: &AutomationState, transit
     let lead_ms = if take_at == 0 { 0 } else { take_at.saturating_sub(tai_now_ns()) / 1_000_000 };
     let transition_ms = match transition {
         Transition::Cut => 0,
-        // Ohne eigene Rate gilt die am Mischer eingestellte; 2 s decken die üblichen Werte ab.
-        _ => rate_frames.map_or(2000, |f| {
+        // Ohne eigene Rate gilt die am Mischer eingestellte (zuletzt gelesen, s. `effective_rate_frames`).
+        _ => {
             let fr = take_framerate();
-            u64::from(f) * 1000 * fr.den / fr.num.max(1)
-        }),
+            u64::from(effective_rate_frames(store, rate_frames)) * 1000 * fr.den / fr.num.max(1)
+        }
     };
     let wait = Duration::from_millis(lead_ms + transition_ms + 500);
     let generation = store.load_gen.load(std::sync::atomic::Ordering::SeqCst);

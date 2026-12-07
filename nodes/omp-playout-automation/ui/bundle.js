@@ -422,7 +422,7 @@ const T = (() => {
       "cart.noSource": "Quelle fehlt", "cart.pickIcon": "Symbol wählen …", "cart.manager.edit": "Bearbeiten",
       "ic.title": "Symbol wählen", "ic.none": "Kein Symbol", "ic.custom": "Eigenes Zeichen", "ic.use": "Übernehmen", "ic.playback": "Wiedergabe", "ic.onair": "Sendung", "ic.audio": "Ton", "ic.notice": "Hinweis", "ic.misc": "Sonstiges",
       "fixCountdown": "⏰ {hms} „{label}“ in {t}",
-      "cntLive": "Nächstes Live-Event", "cntMan": "Nächstes manuelles Event", "waitHold": "HOLD: wartet auf Next", "waitMan": "{label} startet manuell", "waitEnd": "Manual Hold nach „{label}“", "waitCued": "{label} wartet auf Take/Next", "cntFix": "Nächstes Fix-Event", "cntMiss": "Nächstes Event ohne Quelle", "cntShow": "Zähler anzeigen:", "badMiss": "QUELLE FEHLT", "badErr": "FEHLERHAFT", "badKid": "CHILD-FEHLER", "tlBtn": "Timeline", "tlTip": "Zeitleiste mit Child Events ein-/ausblenden", "tlNow": "jetzt", "tlEmpty": "Keine Events in der Playlist.", "tlWin": "Fenster",
+      "cntLive": "Nächstes Live-Event", "cntMan": "Nächstes manuelles Event", "cntNext": "Nächstes Event", "waitHold": "HOLD: wartet auf Next", "waitMan": "{label} startet manuell", "waitEnd": "Manual Hold nach „{label}“", "waitCued": "{label} wartet auf Take/Next", "cntFix": "Nächstes Fix-Event", "cntMiss": "Nächstes Event ohne Quelle", "cntShow": "Zähler anzeigen:", "badMiss": "QUELLE FEHLT", "badErr": "FEHLERHAFT", "badKid": "CHILD-FEHLER", "tlBtn": "Timeline", "tlTip": "Zeitleiste mit Child Events ein-/ausblenden", "tlNow": "jetzt", "tlEmpty": "Keine Events in der Playlist.", "tlWin": "Fenster",
       "cntIn": "{label} in {t}",
       "planWarn.one": "⚠ 1 Plan-Warnung (Überlappung, Lücke oder unbestimmter Start — Details am ⚠ in der Zeitspalte)",
       "planWarn.many": "⚠ {n} Plan-Warnungen (Überlappung, Lücke oder unbestimmter Start — Details am ⚠ in der Zeitspalte)",
@@ -848,7 +848,7 @@ const T = (() => {
       "cart.noSource": "source missing", "cart.pickIcon": "Choose symbol …", "cart.manager.edit": "Edit",
       "ic.title": "Choose symbol", "ic.none": "No symbol", "ic.custom": "Custom character", "ic.use": "Apply", "ic.playback": "Playback", "ic.onair": "On air", "ic.audio": "Audio", "ic.notice": "Notice", "ic.misc": "Other",
       "fixCountdown": "⏰ {hms} “{label}” in {t}",
-      "cntLive": "Next live event", "cntMan": "Next manual event", "waitHold": "HOLD: waiting for Next", "waitMan": "{label} starts manually", "waitEnd": "Manual hold after “{label}”", "waitCued": "{label} waits for Take/Next", "cntFix": "Next fixed event", "cntMiss": "Next event without source", "cntShow": "Show counters:", "badMiss": "SOURCE MISSING", "badErr": "FAULTY", "badKid": "CHILD FAILED", "tlBtn": "Timeline", "tlTip": "Show/hide timeline with child events", "tlNow": "now", "tlEmpty": "No events in the playlist.", "tlWin": "Window",
+      "cntLive": "Next live event", "cntMan": "Next manual event", "cntNext": "Next event", "waitHold": "HOLD: waiting for Next", "waitMan": "{label} starts manually", "waitEnd": "Manual hold after “{label}”", "waitCued": "{label} waits for Take/Next", "cntFix": "Next fixed event", "cntMiss": "Next event without source", "cntShow": "Show counters:", "badMiss": "SOURCE MISSING", "badErr": "FAULTY", "badKid": "CHILD FAILED", "tlBtn": "Timeline", "tlTip": "Show/hide timeline with child events", "tlNow": "now", "tlEmpty": "No events in the playlist.", "tlWin": "Window",
       "cntIn": "{label} in {t}",
       "planWarn.one": "⚠ 1 plan warning (overlap, gap or undetermined start — details at the ⚠ in the time column)",
       "planWarn.many": "⚠ {n} plan warnings (overlap, gap or undetermined start — details at the ⚠ in the time column)",
@@ -1638,8 +1638,8 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
     const connectedChip = h("span", { class: "chip" }, T("notConnected"));
     const persistChip = h("span", { class: "chip" }, T("channelLabel", { name: "…" }));
     // Zähler bis zum nächsten Live-/Fix-/Quelle-fehlt-Event; jeder einzeln abschaltbar (nur in diesem Browser gemerkt).
-    const CNT_KINDS = ["live", "fix", "miss", "man"];
-    const cntOn = (() => { try { return { live: true, fix: true, miss: true, man: true, ...JSON.parse(localStorage.getItem("omp-pa-counters") || "{}") }; } catch { return { live: true, fix: true, miss: true, man: true }; } })();
+    const CNT_KINDS = ["next", "live", "fix", "miss", "man"];
+    const cntOn = (() => { try { return { next: true, live: true, fix: true, miss: true, man: true, ...JSON.parse(localStorage.getItem("omp-pa-counters") || "{}") }; } catch { return { next: true, live: true, fix: true, miss: true, man: true }; } })();
     const cntEls = Object.fromEntries(CNT_KINDS.map((k) => [k, h("span", { class: "chip blue", style: cntOn[k] ? "" : "display:none" })]));
     // Feste Zeile: Höhe konstant, jeder angehakte Zähler hat einen gleich breiten Platz (Text wird gekürzt statt zu schieben);
     // die Auswahl liegt in einem Popover (⚙) und verschiebt nichts. Die Spaltenzahl ändert sich nur durch Umschalten durch den Nutzer.
@@ -3713,20 +3713,10 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
         }
         return "";
       };
+      // Nächstes Event der Playlist (gleich welcher Art) — mit Fade-Cut/V-Fade beginnt der Übergang entsprechend früher.
+      show("next", remainTo(() => true) && `▶ ${remainTo(() => true)}`);
       show("live", remainTo((it) => !!it.senderId) && `● ${remainTo((it) => !!it.senderId)}`);
       show("miss", remainTo((it) => !(it.available ?? true)) && `⚠ ${remainTo((it) => !(it.available ?? true))}`);
-      // Nächstes manuell startendes Event (oder Event nach einem „Manual Hold“-Ende): bis dahin läuft die Automatik selbst.
-      const isMan = (it, i) => it.startType === "manual" || (i > 0 && items[i - 1].endType === "manual");
-      const manRemain = (() => {
-        if (curIdx < 0 || !tl.get(curIdx)) return "";
-        for (let i = curIdx + 1; i < items.length; i++) {
-          if (!isMan(items[i], i) || !tl.get(i)) continue;
-          const ms = tl.get(i).startMs - (tl.get(curIdx).startMs + playheadMs);
-          return ms >= 0 ? T("cntIn", { label: `${items[i].label}`, t: fmtRemain(Math.floor(ms / 1000)) }) : "";
-        }
-        return "";
-      })();
-      show("man", manRemain && `✋ ${manRemain}`);
 
       planById = new Map(((v.schedule && v.schedule.entries) || []).map((e) => [e.id, e]));
       const nw = [...planById.values()].filter((e) => e.warnings && e.warnings.length).length;
