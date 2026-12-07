@@ -3,6 +3,7 @@
 import { apiFetch, authToken, confirmDialog, dateLocale, deckTabRegister, deckTabUnregister, showToast, t } from "../host.ts";
 import type { AdapterLayout, LayoutContext, StreamDeckAdapter } from "../../shell/streamdeck/adapter.ts";
 import { layoutNewsCut, type NcAct, type NcDeckState, type NcLayout } from "./deck-logic.ts";
+import { clipVolume, laneAt } from "./live-logic.ts";
 import {
   change,
   type Clip,
@@ -191,6 +192,56 @@ class SegmentPlayer {
   }
 }
 
+// Eine Tonspur der Live-Vorschau: Proxy-Ton (Material) oder Voice-over-Datei.
+class LiveLane {
+  seg = new SegmentPlayer();
+  audio = new Audio();
+  constructor() {
+    this.audio.preload = "auto";
+  }
+  stop() {
+    this.seg.video.pause();
+    this.audio.pause();
+  }
+  clear() {
+    this.stop();
+    this.seg.clear();
+    this.audio.removeAttribute("src");
+  }
+}
+
+// Pegelanzeige fürs Mikrofon: Spitzenwert in dBFS (−60 … 0), Farbe grün / gelb ab −12 / rot ab −3, Anzeige mit Haltezeit.
+function startMeter(stream: MediaStream, bar: HTMLElement, text: HTMLElement): () => void {
+  const ctx = new AudioContext();
+  const an = ctx.createAnalyser();
+  an.fftSize = 2048;
+  ctx.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  let raf = 0, hold = -Infinity, holdAt = 0;
+  const tick = () => {
+    an.getFloatTimeDomainData(buf);
+    let peak = 0;
+    for (const v of buf) peak = Math.max(peak, Math.abs(v));
+    const db = peak > 0 ? 20 * Math.log10(peak) : -Infinity;
+    const now = performance.now();
+    if (db >= hold || now - holdAt > 1500) {
+      hold = db;
+      holdAt = now;
+    }
+    bar.style.width = `${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%`;
+    bar.style.background = db >= -3 ? "#ef5350" : db >= -12 ? "#fdd835" : "#43a047";
+    text.textContent = Number.isFinite(hold) ? `${hold.toFixed(1)} dB` : "−∞ dB";
+    raf = requestAnimationFrame(tick);
+  };
+  tick();
+  return () => {
+    cancelAnimationFrame(raf);
+    void ctx.close();
+    bar.style.width = "0";
+    text.textContent = "";
+  };
+}
+
 class NewsCutView extends HTMLElement {
   #data: ProjectData | null = null;
   #sources = new Map<string, Source>();
@@ -204,6 +255,14 @@ class NewsCutView extends HTMLElement {
   #proxyTimer: ReturnType<typeof setTimeout> | undefined;
   #jobTimer: ReturnType<typeof setTimeout> | undefined;
   #recorder: MediaRecorder | null = null;
+  // Live-Vorschau der Zeitleiste (ohne Rendern): Bildspur im Monitor, Tonspuren in eigenen Playern.
+  #live: { raf: number; t0: number; f0: number; f: number; muted: boolean; cur: Record<string, string>; synced: Record<string, number>; a1: LiveLane; a2: LiveLane } | null = null;
+  #liveButton: HTMLButtonElement | null = null;
+  #scale = 1;
+  // Pegelanzeige der Voice-over-Aufnahme (feste Größe, springt nicht)
+  #meterBar = el("div", "height:100%;width:0;background:#43a047;");
+  #meterText = el("span", DIM + "display:inline-block;width:5.5em;text-align:right;font-family:ui-monospace,monospace;");
+  #meterStop: (() => void) | null = null;
   #previewShown = "";
   // Laufendes Ziehen in der Zeitleiste: Vorschau der Clips bei eingefrorenem Maßstab.
   #drag: { scale: number; clips: Clip[] } | null = null;
@@ -239,6 +298,7 @@ class NewsCutView extends HTMLElement {
     else void this.#showList();
   }
   disconnectedCallback() {
+    this.#stopLive();
     deckTabUnregister("newscut");
     clearTimeout(this.#deckTimer);
     clearTimeout(this.#proxyTimer);
@@ -318,6 +378,7 @@ class NewsCutView extends HTMLElement {
   // ---- Projektliste --------------------------------------------------------
 
   async #showList() {
+    this.#stopLive();
     this.#deckChanged();
     this.#data = null;
     clearTimeout(this.#proxyTimer);
@@ -464,14 +525,26 @@ class NewsCutView extends HTMLElement {
     latency.value = localStorage.getItem("omp-newscut-latency") ?? "0";
     latency.addEventListener("change", () => localStorage.setItem("omp-newscut-latency", latency.value));
     const record = btn(t("nc.record"), "nc-record", () => void this.#toggleRecording(record, Number(latency.value) || 0));
+    const live = btn(t("nc.livePlay"), "nc-live", () => (this.#live ? this.#stopLive() : void this.#startLive(false)));
+    live.style.minWidth = "190px"; // fester Platz: „▶ Zeitleiste abspielen“ ↔ „■ Stopp“
+    live.title = t("nc.liveHint");
+    this.#liveButton = live;
     record.style.minWidth = "220px";
+    const meter = el("div", "display:inline-block;width:140px;height:10px;background:rgba(128,128,128,0.25);border-radius:2px;overflow:hidden;vertical-align:middle;");
+    meter.setAttribute("data-role", "nc-vo-meter");
+    meter.title = t("nc.meterHint");
+    meter.append(this.#meterBar);
+    this.#meterText.textContent = "";
     tools.append(
       el("span", "font-weight:600;", t("nc.timeline")),
+      live,
       btn(t("nc.toEnd"), "nc-cursor-end", () => {
         this.#cursor = timelineLength(p.doc.clips);
         this.#renderTimeline();
       }),
       record,
+      meter,
+      this.#meterText,
       el("span", DIM, t("nc.latency")),
       latency,
     );
@@ -496,6 +569,8 @@ class NewsCutView extends HTMLElement {
       else if (e.key === " ") this.#player.toggle();
       else if (e.key === "ArrowLeft") this.#step(e.shiftKey ? -10 : -1);
       else if (e.key === "ArrowRight") this.#step(e.shiftKey ? 10 : 1);
+      else if (e.key === "Enter") this.#live ? this.#stopLive() : void this.#startLive(false); // Zeitleiste live abspielen
+      else if (e.key === "Escape" && this.#live) this.#stopLive();
       else return;
       e.preventDefault();
     };
@@ -561,6 +636,7 @@ class NewsCutView extends HTMLElement {
       cursorTc: d ? timecode(this.#cursor, d.project.rate.num, d.project.rate.den) : "",
       range: !!s && this.#markOut > this.#markIn,
       dirty: this.#dirty,
+      live: !!this.#live,
       jobs,
     };
   }
@@ -587,6 +663,8 @@ class NewsCutView extends HTMLElement {
       case "mxf":
       case "mp4":
         return void this.#render(a);
+      case "live":
+        return this.#live ? this.#stopLive() : void this.#startLive(false);
     }
   }
 
@@ -717,6 +795,7 @@ class NewsCutView extends HTMLElement {
     const p = this.#data!.project;
     const total = Math.max(timelineLength(p.doc.clips), this.#cursor, Math.round(p.rate.num / p.rate.den) * 30);
     const scale = this.#drag?.scale ?? Math.max(600, this.#timeline.clientWidth - 110) / total;
+    this.#scale = scale;
     const clips = this.#drag?.clips ?? p.doc.clips;
     const width = Math.max(600, this.#timeline.clientWidth - 110, Math.max(total, timelineLength(clips)) * scale);
     const rows = TRACKS.map((track) => {
@@ -757,7 +836,9 @@ class NewsCutView extends HTMLElement {
         box.addEventListener("click", (e) => e.stopPropagation());
         lane.append(box);
       }
-      lane.append(el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale}px;width:2px;background:var(--omp-error);pointer-events:none;`));
+      const line = el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale}px;width:2px;background:var(--omp-error);pointer-events:none;`);
+      line.dataset.cursorOffset = "0";
+      lane.append(line);
       row.append(label, lane);
       return row;
     });
@@ -768,7 +849,9 @@ class NewsCutView extends HTMLElement {
     const bar = el("div", `position:relative;height:16px;width:${width}px;flex-shrink:0;background:rgba(128,128,128,0.28);cursor:col-resize;touch-action:none;user-select:none;`);
     bar.setAttribute("data-role", "nc-ruler");
     bar.title = t("nc.rulerHint");
-    bar.append(el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale - 4}px;width:10px;background:var(--omp-error);pointer-events:none;border-radius:2px;`));
+    const handle = el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale - 4}px;width:10px;background:var(--omp-error);pointer-events:none;border-radius:2px;`);
+    handle.dataset.cursorOffset = "-4";
+    bar.append(handle);
     bar.addEventListener("pointerdown", (down) => {
       if (down.button !== 0) return;
       down.preventDefault();
@@ -787,7 +870,7 @@ class NewsCutView extends HTMLElement {
     ruler.append(el("span", "width:100px;flex-shrink:0;"), bar);
     this.#timeline.replaceChildren(ruler, ...rows, info);
     this.#deckChanged();
-    if (!this.#drag) this.#showCursorFrame();
+    if (!this.#drag && !this.#live) this.#showCursorFrame(); // live: der Monitor zeigt die laufende Bildspur
   }
 
   // Vorschaubilder an In und Out eines Video-Clips (feste Größe, unter Titel und Griffen; bei schmalen Clips nur In).
@@ -952,8 +1035,12 @@ class NewsCutView extends HTMLElement {
     const rec = new MediaRecorder(stream);
     this.#recorder = rec;
     rec.ondataavailable = (e) => chunks.push(e.data);
+    this.#meterStop = startMeter(stream, this.#meterBar, this.#meterText);
     rec.onstop = async () => {
       this.#recorder = null;
+      this.#meterStop?.();
+      this.#meterStop = null;
+      this.#stopLive();
       button.textContent = t("nc.record");
       this.#preview.pause();
       this.#preview.muted = false;
@@ -970,10 +1057,111 @@ class NewsCutView extends HTMLElement {
     };
     rec.start();
     button.textContent = t("nc.stop");
-    if (this.#preview.src) { // stumm mitlaufen lassen, damit auf das Bild gesprochen werden kann
-      this.#preview.muted = true;
-      this.#preview.currentTime = at * project.rate.den / project.rate.num;
-      void this.#preview.play();
+    // Zeitleiste stumm live mitlaufen lassen (ohne vorher zu rendern), damit auf das Bild gesprochen werden kann
+    void this.#startLive(true);
+  }
+
+  // ---- Live-Vorschau der Zeitleiste --------------------------------------------
+
+  // Startet an der Einfügemarke (am Ende: von vorn). muted: nur Bild (Voice-over-Aufnahme).
+  async #startLive(muted: boolean) {
+    if (!this.#data || this.#live) return;
+    const p = this.#data.project;
+    const total = timelineLength(p.doc.clips);
+    if (total === 0) return;
+    // Proxys aller Materialquellen (Voice-over braucht keinen)
+    const refs = [...new Set(p.doc.clips.map((c) => c.ref).filter((r) => !r.startsWith("vo:") && !this.#trimProxies.has(r)))];
+    const got = await Promise.all(refs.map((ref) => call<{ proxy: Proxy }>("POST", "/proxy", { ref })));
+    let missing = 0;
+    got.forEach((r, i) => {
+      if (r.ok && r.data.proxy.state === "done") this.#trimProxies.set(refs[i], r.data.proxy);
+      else missing++;
+    });
+    if (missing) showToast(t("nc.liveNoProxy", { p0: missing }));
+    if (this.#live || !this.isConnected || this.#data?.project !== p) return;
+    const f0 = this.#cursor >= total ? 0 : this.#cursor;
+    this.#cursorPlayer.video.muted = true;
+    this.#live = { raf: 0, t0: performance.now(), f0, f: f0, muted, cur: {}, synced: {}, a1: new LiveLane(), a2: new LiveLane() };
+    if (this.#liveButton) this.#liveButton.textContent = t("nc.liveStop");
+    this.#deckChanged();
+    this.#liveTick();
+  }
+
+  #stopLive() {
+    const l = this.#live;
+    if (!l) return;
+    cancelAnimationFrame(l.raf);
+    this.#live = null;
+    this.#cursorPlayer.video.pause();
+    l.a1.clear();
+    l.a2.clear();
+    if (this.#liveButton) this.#liveButton.textContent = t("nc.livePlay");
+    this.#deckChanged();
+    this.#cursor = Math.round(l.f);
+    this.#cursorWanted = null;
+    if (this.#data) this.#renderTimeline();
+  }
+
+  #liveTick() {
+    const l = this.#live, d = this.#data;
+    if (!l || !d) return;
+    const p = d.project, fps = p.rate.num / p.rate.den;
+    const f = l.f0 + (performance.now() - l.t0) / 1000 * fps;
+    l.f = f;
+    if (f >= timelineLength(p.doc.clips)) return this.#stopLive();
+    const fi = Math.floor(f);
+    // Bildspur im Monitor
+    const v = laneAt(p.doc.clips, "v", fi);
+    this.#liveFollow("v", v?.clip ?? null, v?.srcFrame ?? 0, this.#cursorPlayer, null, 0);
+    // Tonspuren
+    for (const tr of ["a1", "a2"] as const) {
+      const a = laneAt(p.doc.clips, tr, fi);
+      const vol = a && !l.muted ? clipVolume(p.doc.clips, a.clip, fi, p.rate) : 0;
+      this.#liveFollow(tr, a?.clip ?? null, a?.srcFrame ?? 0, l[tr].seg, l[tr], vol);
+    }
+    // Einfügemarke mitführen, ohne die Zeitleiste neu aufzubauen
+    for (const m of this.#timeline.querySelectorAll<HTMLElement>("[data-cursor-offset]")) m.style.left = `${f * this.#scale + Number(m.dataset.cursorOffset)}px`;
+    this.#cursorLabel.textContent = `▶ ${timecode(fi, p.rate.num, p.rate.den)}`;
+    l.raf = requestAnimationFrame(() => this.#liveTick());
+  }
+
+  // Hält einen Spur-Player beim gewünschten Clip und Quellbild: Wechsel → neu laden; Abweichung > 12 Bilder → nachsetzen,
+  // höchstens einmal je Sekunde (die Bildposition des Players kommt nur mit timeupdate, ein Stück lädt erst).
+  #liveFollow(track: string, c: Clip | null, srcFrame: number, seg: SegmentPlayer, lane: LiveLane | null, volume: number) {
+    const l = this.#live!;
+    const changed = (c?.id ?? "") !== (l.cur[track] ?? "");
+    l.cur[track] = c?.id ?? "";
+    if (!c) {
+      if (changed) lane ? lane.stop() : seg.clear();
+      return;
+    }
+    const rate = this.#sources.get(c.ref)?.rate ?? this.#data!.project.rate;
+    if (c.ref.startsWith("vo:") && lane) {
+      const want = srcFrame * rate.den / rate.num;
+      if (changed) {
+        lane.seg.video.pause();
+        lane.audio.src = mediaUrl(`voice/${c.ref.slice(3)}.wav`);
+        lane.audio.currentTime = want;
+        void lane.audio.play().catch(() => {});
+      } else if (Math.abs(lane.audio.currentTime - want) > 0.25) lane.audio.currentTime = want;
+      lane.audio.volume = volume;
+      return;
+    }
+    const proxy = this.#trimProxies.get(c.ref);
+    if (!proxy) return; // Proxy noch nicht fertig: diese Spur bleibt stumm bzw. schwarz
+    if (lane) {
+      lane.audio.pause();
+      seg.video.volume = volume;
+    }
+    if (changed) {
+      l.synced[track] = performance.now();
+      seg.load(proxy, rate);
+      seg.seek(srcFrame);
+      void seg.video.play().catch(() => {});
+    } else if (Math.abs(seg.frame - srcFrame) > 12 && performance.now() - (l.synced[track] ?? 0) > 1000) {
+      l.synced[track] = performance.now();
+      seg.seek(srcFrame);
+      void seg.video.play().catch(() => {});
     }
   }
 

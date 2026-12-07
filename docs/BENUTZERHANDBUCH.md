@@ -1122,9 +1122,15 @@ Material des Eingangs und laufender Aufnahmen.
    Während des Ziehens zeigt ein kleines Fenster das Bild an der Kante (bei Out das letzte Bild des Clips).
    Den Clip selbst ziehen sortiert um (eingefügt an der nächsten Schnittkante). Mit Umschalt rückt nichts mit bzw.
    der Clip wird frei auf eine leere Stelle gelegt. B-Bilder über O-Ton und Spur A2 verschieben nie andere Clips.
-6. **Voice-over:** *aufnehmen* beginnt an der Einfügemarke; eine vorhandene Vorschau läuft stumm mit. Die
-   *Mikrofon-Verzögerung* wird am Anfang der Aufnahme abgeschnitten (Wert selbst ermitteln). Das Mikrofon geht nur
-   über HTTPS oder auf dem Rechner selbst.
+6. **Voice-over:** *aufnehmen* beginnt an der Einfügemarke; die Zeitleiste läuft dabei stumm live mit (ohne vorher
+   zu rendern). Neben dem Knopf zeigt eine Pegelanzeige den Mikrofonpegel (Spitze in dBFS; Sprache etwa −18 bis
+   −6 dB, rot = übersteuert). Die Aufnahme wird danach auf −23 LUFS (EBU R 128, True Peak −2 dBTP) angeglichen, ältere
+   Aufnahmen beim nächsten Zugriff. Unter einem Voice-over senkt das Rendern den O-Ton auf A1 um 12 dB ab (Rampen
+   0,25 s); Atmo auf A2 senkt nichts. Die *Mikrofon-Verzögerung* wird am Anfang der Aufnahme abgeschnitten (Wert
+   selbst ermitteln). Das Mikrofon geht nur über HTTPS oder auf dem Rechner selbst.
+   *▶ Zeitleiste abspielen* (Eingabetaste, Esc stoppt; auch auf dem Stream Deck) spielt die Zeitleiste ab der
+   Einfügemarke live aus den Proxys ab, mit Pegeln, Blenden und Absenkung wie beim Rendern. An Clipgrenzen kann es
+   kurz haken; maßgeblich bleibt die gerenderte Vorschau.
 7. **Speichern** ist ein eigener Knopf.
 8. In der Zeitleiste zeigen Video-Clips an In und Out ein kleines Vorschaubild (bei schmalen Clips nur an In), sobald der Proxy der Quelle fertig ist.
 

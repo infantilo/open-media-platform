@@ -259,6 +259,16 @@ func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 		serveFile(w, r, job.Path, "video/mp4")
 	})
 
+	// Voice-over-Aufnahme zum Abhören (Live-Vorschau der Zeitleiste).
+	rt.Handle("GET "+base+"/media/voice/{vid}", view, func(w http.ResponseWriter, r *http.Request) {
+		src, err := s.voice.Resolve("vo:" + strings.TrimSuffix(r.PathValue("vid"), ".wav"))
+		if err != nil {
+			http.Error(w, "Aufnahme nicht vorhanden", http.StatusNotFound)
+			return
+		}
+		serveFile(w, r, src.Path, "audio/wav")
+	})
+
 	rt.Handle("GET "+base+"/projects/{id}/playout", render, func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.st.get(r.Context(), r.PathValue("id"))
 		if err != nil {

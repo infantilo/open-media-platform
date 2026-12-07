@@ -2,6 +2,7 @@ package newscut
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -95,6 +96,7 @@ func buildRender(d Doc, rate review.Rate, width, height int, prof RenderProfile,
 
 	graph = append(graph, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=end_sample=%d[abase]", samples(total, rate)))
 	mix := []string{"[abase]"}
+	duck := duckExpr(d, rate)
 	for _, c := range append(d.Track(TrackA1), d.Track(TrackA2)...) {
 		i, s, err := input(c)
 		if err != nil {
@@ -115,6 +117,9 @@ func buildRender(d Doc, rate review.Rate, width, height int, prof RenderProfile,
 		if c.At > 0 {
 			chain += fmt.Sprintf(",adelay=delays=%dS:all=1", samples(c.At, rate))
 		}
+		if c.Track == TrackA1 && duck != "" {
+			chain += ",volume=volume='" + duck + "':eval=frame" // t = Zeitleistenzeit (nach adelay)
+		}
 		label := fmt.Sprintf("[a%d]", i)
 		graph = append(graph, chain+label)
 		mix = append(mix, label)
@@ -129,4 +134,28 @@ func buildRender(d Doc, rate review.Rate, width, height int, prof RenderProfile,
 	args = append(append(args, "-filter_complex", strings.Join(graph, ";")), maps...)
 	args = append(args, prof.Codec...)
 	return append(args, out), nil
+}
+
+// Unter einem Voice-over (Spur A2, Quelle „vo:“) wird der O-Ton auf A1 abgesenkt, wie am Schnittplatz üblich:
+// duckDB tiefer, mit duckRampS langen Rampen vor Beginn und nach Ende der Sprache.
+const (
+	duckDB    = -12.0
+	duckRampS = 0.25
+)
+
+// duckExpr liefert den ffmpeg-Ausdruck (Faktor über t in Sekunden Zeitleistenzeit) oder "" ohne Voice-over.
+func duckExpr(d Doc, rate review.Rate) string {
+	g := math.Pow(10, duckDB/20)
+	var parts []string
+	for _, c := range d.Track(TrackA2) {
+		if !strings.HasPrefix(c.Ref, "vo:") {
+			continue
+		}
+		a := float64(c.At) * float64(rate.Den) / float64(rate.Num)
+		b := float64(c.End()) * float64(rate.Den) / float64(rate.Num)
+		// w = 1 innerhalb [a, b], Rampen davor/danach; Faktor 1 − (1 − g)·w
+		w := fmt.Sprintf("clip((t-%.4f)/%g,0,1)*clip((%.4f-t)/%g,0,1)", a-duckRampS, duckRampS, b+duckRampS, duckRampS)
+		parts = append(parts, fmt.Sprintf("(1-%.4f*%s)", 1-g, w))
+	}
+	return strings.Join(parts, "*")
 }

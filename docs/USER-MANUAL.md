@@ -1105,8 +1105,14 @@ never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake
    last frame of the clip). Drag the clip
    itself to reorder (inserted at the nearest cut). With Shift nothing else moves and the clip is placed freely on an
    empty spot. B-roll over running sound and track A2 never move other clips.
-6. **Voice-over** records from the insert point while an existing preview plays muted. The *microphone delay* is cut
-   off the start of the recording. Browsers allow the microphone only over HTTPS or on the machine itself.
+6. **Voice-over** records from the insert point while the timeline plays live and muted (no rendering needed). A level
+   meter next to the button shows the microphone peak in dBFS (speech roughly −18 to −6 dB, red = clipping). The
+   recording is then normalised to −23 LUFS (EBU R 128, true peak −2 dBTP), older recordings on next access. Under a
+   voice-over the render ducks natural sound on A1 by 12 dB (0.25 s ramps); atmos on A2 does not duck. The *microphone
+   delay* is cut off the start of the recording. Browsers allow the microphone only over HTTPS or on the machine itself.
+   *▶ Play timeline* (Enter, Esc stops; also on the Stream Deck) plays the timeline live from the insert point using the
+   proxies, with levels, fades and ducking as in the render. It may hitch briefly at clip boundaries; the rendered
+   preview remains authoritative.
 7. **Save** is a separate button.
 8. Video clips in the timeline show a small thumbnail at in and out (narrow clips at in only) once the source proxy is ready.
 

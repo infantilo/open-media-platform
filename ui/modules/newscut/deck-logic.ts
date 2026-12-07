@@ -20,7 +20,8 @@ export type NcAct =
   | "save"
   | "preview"
   | "mxf"
-  | "mp4";
+  | "mp4"
+  | "live";
 
 export type NcDial = "jog" | "cursor" | null;
 
@@ -43,6 +44,8 @@ export interface NcDeckState {
   /** Gültiger Bereich In < Out. */
   range: boolean;
   dirty: boolean;
+  /** Zeitleiste läuft live (ohne Rendern). */
+  live?: boolean;
   /** Jüngster Auftrag je Ausgabeart. */
   jobs: Partial<Record<"preview" | "mxf" | "mp4", NcJob>>;
 }
@@ -82,6 +85,7 @@ export function deckKeys(s: NcDeckState, t: T): { act: NcAct; key: KeyDef }[] {
     { act: "preview", key: jobKey(t("nc.deck.preview"), s.jobs.preview, s.dirty, t) },
     { act: "mxf", key: jobKey("MXF", s.jobs.mxf, s.dirty, t) },
     { act: "mp4", key: jobKey("MP4", s.jobs.mp4, s.dirty, t) },
+    { act: "live", key: { label: s.live ? "■" : "▶", sub: t("nc.deck.timeline"), state: s.live ? "onair" : "off" } },
   ];
 }
 

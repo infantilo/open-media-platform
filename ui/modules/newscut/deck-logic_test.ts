@@ -22,13 +22,13 @@ Deno.test("Stream Deck MK.2 (5×2 unter der Kopfzeile): erste Seite Suchen/In/Ou
   assertEquals(l.pages, 2);
   const p2 = layoutNewsCut(base, { cols: 5, rows: 2, dials: 0, page: 1 }, t);
   assertEquals(p2.acts[0], ["step-10", "step+10", "end", "save", "preview"]);
-  assertEquals(p2.acts[1], ["mxf", "mp4", null, null, null]);
+  assertEquals(p2.acts[1], ["mxf", "mp4", "live", null, null]);
 });
 
 Deno.test("XL (8×3): alles auf einer Seite", () => {
   const l = layoutNewsCut(base, { cols: 8, rows: 3, dials: 0, page: 0 }, t);
   assertEquals(l.pages, 1);
-  assertEquals(l.acts.flat().filter(Boolean).length, 16);
+  assertEquals(l.acts.flat().filter(Boolean).length, 17);
 });
 
 Deno.test("Ausgabe zeigt Fortschritt; ungespeichert gedimmt", () => {
