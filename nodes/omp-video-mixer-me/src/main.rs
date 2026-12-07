@@ -127,6 +127,9 @@ struct MixerStore {
     /// unabhängig (Nutzerwunsch 2026-08-14: "jede wählt unabhängig
     /// PGM/PST/Keyer/PIP").
     pinned: PerLevel<Vec<String>>,
+    /// Zuletzt gesehenes Label je angehefteter Sender-ID (alle Ebenen) — wird mitgesichert, damit die Pins auch nach einem
+    /// Neustart des ganzen Workflows (alle Quellen mit neuen IDs) ihren Quellen folgen (`repin_by_label`).
+    pin_labels: Arc<Mutex<HashMap<String, String>>>,
     /// `crosspoint.transRate` (Bug 4, vormals ausgegraut — s.
     /// `ui/bundle.js`-Moduldoku "K3-Teil-2"): Rampendauer für
     /// `crosspoint.autoTrans`, in Frames @25fps (6/12/25/50, s.
@@ -1353,6 +1356,10 @@ impl MixerStore {
             (pips.slots[0].clone(), doc)
         };
         let box_ = slot0.hold.bounds();
+        let pinned_labels: serde_json::Map<String, Value> = {
+            let labels = self.pin_labels.lock().expect("lock poisoned");
+            self.pinned[level].lock().expect("lock poisoned").iter().filter_map(|id| labels.get(id).map(|l| (id.clone(), serde_json::json!(l)))).collect()
+        };
         serde_json::json!({
             "programSenderId": self.program[level].lock().expect("lock poisoned").clone(),
             "presetSenderId": self.preset[level].lock().expect("lock poisoned").clone(),
@@ -1364,6 +1371,7 @@ impl MixerStore {
             "pipSourceSenderId": slot0.source,
             "pipSlots": slots_doc,
             "pinnedSenderIds": self.pinned[level].lock().expect("lock poisoned").clone(),
+            "pinnedLabels": pinned_labels,
             "transRateFrames": *self.trans_rate[level].lock().expect("lock poisoned"),
             "transType": self.trans_kind[level].lock().expect("lock poisoned").name(),
             "swapOnTransition": *self.swap_on_transition[level].lock().expect("lock poisoned"),
@@ -1468,6 +1476,14 @@ impl MixerStore {
             if let Some(source) = doc.get("pipSourceSenderId").and_then(Value::as_str).map(str::to_string) {
                 self.pip[level].lock().expect("lock poisoned").slots[0].source = Some(source.clone());
                 self.pipeline.set_pip_source(level, 0, Some(source));
+            }
+        }
+        if let Some(labels) = doc.get("pinnedLabels").and_then(Value::as_object) {
+            let mut known = self.pin_labels.lock().expect("lock poisoned");
+            for (id, label) in labels {
+                if let Some(l) = label.as_str() {
+                    known.insert(id.clone(), l.to_string());
+                }
             }
         }
         if let Some(pinned) = doc.get("pinnedSenderIds").and_then(Value::as_array) {
@@ -1605,6 +1621,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let keyer_label: PerLevel<Option<String>> = (0..level_count).map(|_| Arc::new(Mutex::new(None))).collect();
     let pip: PerLevel<LevelPips> = (0..level_count).map(|_| Arc::new(Mutex::new(LevelPips::new(pip_slots, pip_2d_slots, width, height)))).collect();
     let pinned: PerLevel<Vec<String>> = (0..level_count).map(|_| Arc::new(Mutex::new(Vec::new()))).collect();
+    let pin_labels: Arc<Mutex<HashMap<String, String>>> = Arc::new(Mutex::new(HashMap::new()));
     let trans_rate: PerLevel<i32> =
         (0..level_count).map(|_| Arc::new(Mutex::new(DEFAULT_TRANS_RATE_FRAMES as i32))).collect();
     let swap_on_transition: PerLevel<bool> = (0..level_count).map(|_| Arc::new(Mutex::new(false))).collect();
@@ -1653,6 +1670,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         pip: pip.clone(),
         pgm_preview_urls: pgm_urls,
         pinned: pinned.clone(),
+        pin_labels: pin_labels.clone(),
         trans_rate: trans_rate.clone(),
         swap_on_transition: swap_on_transition.clone(),
         trans_kind: trans_kind.clone(),
@@ -1758,6 +1776,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         keyfill_inputs,
         source_timecodes,
         pinned.clone(),
+        pin_labels.clone(),
     );
 
     let events = handle_events(
@@ -2138,10 +2157,9 @@ async fn discovery_loop(
     keyfill_inputs: Arc<Mutex<Vec<DiscoveredKeyFill>>>,
     source_timecodes: Option<Arc<tc::SourceTimecodes>>,
     pinned: PerLevel<Vec<String>>,
+    pin_labels: Arc<Mutex<HashMap<String, String>>>,
 ) {
     let registry = RegistryClient::new(registry_url);
-    // Zuletzt gesehenes Label je angehefteter Sender-ID (s. `repin_by_label`).
-    let mut pin_labels: HashMap<String, String> = HashMap::new();
     let mut interval = tokio::time::interval(Duration::from_secs(2));
 
     loop {
@@ -2171,7 +2189,8 @@ async fn discovery_loop(
         let seen: Vec<(String, String)> = discovered.iter().map(|i| (i.sender_id.clone(), i.label.clone())).collect();
         for level_pins in &pinned {
             let mut p = level_pins.lock().expect("lock poisoned");
-            for (old, new) in repin_by_label(&mut p, &mut pin_labels, &seen) {
+            let mut labels = pin_labels.lock().expect("lock poisoned");
+            for (old, new) in repin_by_label(&mut p, &mut labels, &seen) {
                 println!("omp-video-mixer-me: angeheftete Quelle neu zugeordnet (Sender neu gestartet): {old} → {new}");
             }
         }
@@ -2202,8 +2221,8 @@ fn repin_by_label(pinned: &mut [String], labels: &mut HashMap<String, String>, i
         if pinned.contains(new_id) {
             continue;
         }
+        // Altes Label bleibt stehen: andere Ebenen können dieselbe alte ID angeheftet haben.
         let old = std::mem::replace(&mut pinned[i], new_id.clone());
-        labels.remove(&old);
         labels.insert(new_id.clone(), label);
         moved.push((old, new_id.clone()));
     }
@@ -2228,6 +2247,18 @@ mod repin_tests {
         let moved = repin_by_label(&mut pinned, &mut labels, &inp(&[("b2", "Player B Sender"), ("a2", "Player A Sender")]));
         assert_eq!(pinned, vec!["a2", "b2"]);
         assert_eq!(moved.len(), 2);
+    }
+
+    #[test]
+    fn labels_from_a_saved_state_carry_pins_across_a_workflow_restart() {
+        // Nach dem Workflow-Neustart kennt der Mischer die alten IDs nur aus dem gesicherten Zustand (`pinnedLabels`).
+        let mut labels: HashMap<String, String> = [("a1".to_string(), "Player A Sender".to_string())].into();
+        let mut level1 = vec!["a1".to_string()];
+        let mut level2 = vec!["a1".to_string()];
+        let seen = inp(&[("a9", "Player A Sender")]);
+        repin_by_label(&mut level1, &mut labels, &seen);
+        repin_by_label(&mut level2, &mut labels, &seen);
+        assert_eq!((level1, level2), (vec!["a9".to_string()], vec!["a9".to_string()]));
     }
 
     #[test]
