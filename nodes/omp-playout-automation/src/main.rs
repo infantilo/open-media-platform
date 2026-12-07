@@ -1053,6 +1053,9 @@ struct AutomationStore {
     voiceovers_active: Mutex<Vec<(String, i64)>>,
     /// Kapitel 37: Bildgrenze (TAI ns) des zuletzt verwendeten Schaltzeitpunkts; 0 = keiner.
     last_take_at_ns: std::sync::atomic::AtomicU64,
+    /// Zähler aller `load`-Aufrufe an die Kanal-Player: die Freigabe des alten Sendekanals nach einem Take
+    /// (`release_old_channel`) unterbleibt, wenn seitdem neu geladen wurde (Cue, nächster Take).
+    load_gen: Arc<std::sync::atomic::AtomicU64>,
     /// Kapitel 27 / P9.2: laufende SCTE-35-Events (`Label:Kind-ID` → Event-ID), damit der Stopp dieselbe ID trägt.
     scte35_events: Mutex<HashMap<String, u32>>,
     /// Kapitel 27 / P9.3: Plugin-Host des Node-SDK (Plugin `event-hooks`, s. `hooks.rs`).
@@ -3041,6 +3044,7 @@ fn load_onto_channel(store: &AutomationStore, node_id: &str, meta: &ItemMeta, ho
     }
     let resolved = resolve_item_media(store, meta)?;
     let meta = &resolved;
+    store.load_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     store
         .proxy_client(node_id.to_string())
         .invoke("load", {
@@ -3212,8 +3216,42 @@ fn take_on_targets(
         }
     }
 
+    release_old_channel(store, state, transition, rate_frames, take_at);
     apply_audio_context(store, state, meta);
     Ok(state.live_channel.other())
+}
+
+/// Ohne Freigabe spielt der bisherige Sendekanal nach dem Take im Hintergrund bis zum nächsten Take weiter — mit
+/// voller Dekodierlast (zwei 1080i-Dateien gleichzeitig ließen das Mischer-Bild ruckeln). Nach Ende des Übergangs
+/// wird er daher auf das leere Bild gestellt (`stop`, kein Dekodieren mehr). Unterbleibt, wenn in der Zwischenzeit
+/// ein Kanal neu beladen wurde (Cue, nächster Take): der Zähler `load_gen` hat sich dann geändert.
+fn release_old_channel(store: &AutomationStore, state: &AutomationState, transition: Transition, rate_frames: Option<u32>, take_at: u64) {
+    let old = match state.live_channel {
+        Channel::A => state.player_a_node_id.clone(),
+        Channel::B => state.player_b_node_id.clone(),
+    };
+    let Some(old) = old else { return };
+    let lead_ms = if take_at == 0 { 0 } else { take_at.saturating_sub(tai_now_ns()) / 1_000_000 };
+    let transition_ms = match transition {
+        Transition::Cut => 0,
+        // Ohne eigene Rate gilt die am Mischer eingestellte; 2 s decken die üblichen Werte ab.
+        _ => rate_frames.map_or(2000, |f| {
+            let fr = take_framerate();
+            u64::from(f) * 1000 * fr.den / fr.num.max(1)
+        }),
+    };
+    let wait = Duration::from_millis(lead_ms + transition_ms + 500);
+    let generation = store.load_gen.load(std::sync::atomic::Ordering::SeqCst);
+    let load_gen = store.load_gen.clone();
+    let client = store.proxy_client(old);
+    std::thread::spawn(move || {
+        std::thread::sleep(wait);
+        if load_gen.load(std::sync::atomic::Ordering::SeqCst) == generation
+            && let Err(e) = client.invoke("stop", serde_json::json!({}))
+        {
+            eprintln!("omp-playout-automation: alter Sendekanal nicht freigegeben: {e}");
+        }
+    });
 }
 
 /// Kapitel 31.4: Vorlauf des gemeinsamen Schaltzeitpunkts in ms (`OMP_PLAYOUT_TAKE_LEAD_MS`,
@@ -7028,6 +7066,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         own_label: label.clone(),
         voiceovers_active: Mutex::new(Vec::new()),
         last_take_at_ns: std::sync::atomic::AtomicU64::new(0),
+        load_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         scte35_events: Mutex::new(HashMap::new()),
         plugins: {
             let p = Arc::new(omp_node_sdk::PluginRegistry::new());
