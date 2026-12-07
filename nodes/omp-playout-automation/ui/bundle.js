@@ -280,7 +280,32 @@ const T = (() => {
       "ed.fallbackFile": "Ersatzdatei",
       "ed.fallbackPh": "nur bei „Ersatzdatei“",
       "ed.durationMs": "Dauer (HH:MM:SS.FF)",
-      "ed.durationHint": "Die Dauer wird vom Ziel-Player aus der Datei ermittelt.",
+      "ed.durationHint": "Die Dauer folgt aus dem Wiedergabebereich (Dateilänge laut Eingangskontrolle); ist sie unbekannt, bleibt die bisherige Dauer.",
+      "clip.range": "Wiedergabebereich",
+      "clip.media": "Media – ganzer Clip (erstes bis letztes Bild)",
+      "clip.segment": "Segment aus der Eingangskontrolle",
+      "clip.user": "User – SOM und EOM/Dauer von Hand",
+      "clip.seg": "Segment",
+      "clip.pickSeg": "– Segment wählen –",
+      "clip.som": "SOM",
+      "clip.end": "Ende",
+      "clip.byEom": "EOM",
+      "clip.byDur": "Dauer",
+      "clip.loading": "Angaben zur Datei werden gelesen …",
+      "clip.noInfo": "Eingangskontrolle nicht erreichbar",
+      "clip.fileLen": "Datei: {len} · {fps} B/s · Start-TC {tc}",
+      "clip.fileUnknown": "Länge der Datei unbekannt ({why}) — geprüft wird nur die Reihenfolge.",
+      "clip.noSegs": "Keine Segmente: {why}",
+      "clip.segGone": "Segment {n} ist nicht mehr in der Freigabe — bisherige Marken {som}–{eom} bleiben, bis ein Segment gewählt wird.",
+      "clip.result": "Gesendet wird {som} bis {eom} · Dauer {dur}",
+      "clip.toEnd": "Dateiende",
+      "clip.hint": "Zeiten ab dem ersten Bild der Datei (00:00:00.00), nicht im Datei-Timecode. EOM 00:00:00.00 = bis Dateiende.",
+      "clip.errSeg": "Bitte ein Segment wählen",
+      "clip.errOrder": "EOM ({eom}) muss nach SOM ({som}) liegen",
+      "clip.errShort": "Bereich ist kürzer als ein Bild",
+      "clip.errSomOut": "SOM ({som}) liegt nicht in der Datei (Länge {len})",
+      "clip.errEomOut": "EOM ({eom}) liegt hinter dem Dateiende ({len})",
+      "clip.errDur": "Dauer muss größer als 0 sein",
       "ed.onAirHint": "Dieses Event läuft gerade: Medium und Dauer sind gesperrt, Titel/Timing/Child Events sind änderbar.",
       "ed.note": "Notiz",
       "ed.notePh": "Operator-Notiz",
@@ -681,7 +706,32 @@ const T = (() => {
       "ed.fallbackFile": "Fallback file",
       "ed.fallbackPh": "only for “Fallback file”",
       "ed.durationMs": "Duration (HH:MM:SS.FF)",
-      "ed.durationHint": "The duration is determined by the target player from the file.",
+      "ed.durationHint": "The duration follows from the play range (file length from incoming review); if unknown, the previous duration stays.",
+      "clip.range": "Play range",
+      "clip.media": "Media – whole clip (first to last frame)",
+      "clip.segment": "Segment from incoming review",
+      "clip.user": "User – SOM and EOM/duration by hand",
+      "clip.seg": "Segment",
+      "clip.pickSeg": "– choose segment –",
+      "clip.som": "SOM",
+      "clip.end": "End",
+      "clip.byEom": "EOM",
+      "clip.byDur": "Duration",
+      "clip.loading": "Reading file information …",
+      "clip.noInfo": "Incoming review not reachable",
+      "clip.fileLen": "File: {len} · {fps} fps · start TC {tc}",
+      "clip.fileUnknown": "File length unknown ({why}) — only the order is checked.",
+      "clip.noSegs": "No segments: {why}",
+      "clip.segGone": "Segment {n} is no longer in the approved revision — previous marks {som}–{eom} stay until a segment is chosen.",
+      "clip.result": "Plays {som} to {eom} · duration {dur}",
+      "clip.toEnd": "end of file",
+      "clip.hint": "Times from the first frame of the file (00:00:00.00), not in file timecode. EOM 00:00:00.00 = to end of file.",
+      "clip.errSeg": "Please choose a segment",
+      "clip.errOrder": "EOM ({eom}) must be after SOM ({som})",
+      "clip.errShort": "Range is shorter than one frame",
+      "clip.errSomOut": "SOM ({som}) is not inside the file (length {len})",
+      "clip.errEomOut": "EOM ({eom}) is beyond the end of file ({len})",
+      "clip.errDur": "Duration must be greater than 0",
       "ed.onAirHint": "This event is on air: media and duration are locked; title, timing and child events can be changed.",
       "ed.note": "Note",
       "ed.notePh": "Operator note",
@@ -2839,8 +2889,13 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
         transition: item?.transition || "cut", rateFrames: item?.transitionRateFrames ?? "",
         audioCap: item?.audio?.intent?.capability || "",
         audioMapping: item?.audioMapping || "",
+        // Wiedergabebereich (SOM/EOM) für Datei-Events
+        clipMode: item?.clipMode || (item?.somMs != null || item?.eomMs != null ? "user" : "media"),
+        clipSegment: item?.clipSegment ?? "", somMs: item?.somMs ?? 0, eomMs: item?.eomMs ?? 0,
+        clipLen: "eom", clipDurMs: item?.somMs != null && item?.eomMs != null ? item.eomMs - item.somMs : 0,
       };
       const origSig = mediaSig(d);
+      const origClip = { mode: d.clipMode, som: item?.somMs ?? null, eom: item?.eomMs ?? null, seg: item?.clipSegment ?? null };
       const origDur = d.durationMs;
       const kids = JSON.parse(JSON.stringify(item?.children || []));
       let kidIdx = Math.min(startKid ?? 0, kids.length - 1);
@@ -2864,8 +2919,117 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       const block = [...(item?.follow || [])];
       const kindOptions = cart ? MEDIA_KINDS.filter(([k]) => ["pattern", "file", "image", "live", "liveselect"].includes(k)) : MEDIA_KINDS;
 
+      // ---- Wiedergabebereich (SOM/EOM): Media / Segment / User ----
+      let clipInfo = null, clipKey = null, clipBox = null, clipDis = {};
+      const clipRef = () => (d.kind === "asset" ? (d.assetId.trim() ? `assetId=${encodeURIComponent(d.assetId.trim())}` : "") : d.kind === "file" && d.file ? `file=${encodeURIComponent(d.file)}` : "");
+      const clipFps = () => (clipInfo?.rate?.num > 0 && clipInfo?.rate?.den > 0 ? Math.round(clipInfo.rate.num / clipInfo.rate.den) : TC_FPS);
+      const clipFrameMs = () => (clipInfo?.rate?.num > 0 && clipInfo?.rate?.den > 0 ? (1000 * clipInfo.rate.den) / clipInfo.rate.num : 1000 / TC_FPS);
+      const tcc = (ms) => tcFormat(ms, clipFps());
+      // Prüft wie der Node (validate_clip): liefert { err } oder { clip } für den Patch.
+      const clipCheck = () => {
+        const file = clipInfo?.durationMs > 0 ? clipInfo.durationMs : 0;
+        const frame = clipFrameMs();
+        if (d.clipMode === "media") return { clip: { mode: "media", fileDurationMs: file || undefined }, som: 0, eom: file || null };
+        let som, eom, segment;
+        if (d.clipMode === "segment") {
+          segment = Number(d.clipSegment) || 0;
+          const seg = clipInfo?.segments?.find((x) => x.number === segment);
+          if (seg) { som = seg.somMs; eom = seg.eomMs; }
+          else if (segment && origClip.seg === segment && origClip.som != null && origClip.eom != null) { som = origClip.som; eom = origClip.eom; }
+          else return { err: T("clip.errSeg") };
+        } else {
+          som = d.somMs || 0;
+          if (d.clipLen === "dur") {
+            if (!(d.clipDurMs > 0)) return { err: T("clip.errDur") };
+            eom = som + d.clipDurMs;
+          } else eom = d.eomMs > 0 ? d.eomMs : null;
+        }
+        if (file && som >= file) return { err: T("clip.errSomOut", { som: tcc(som), len: tcc(file) }) };
+        if (eom != null) {
+          if (eom <= som) return { err: T("clip.errOrder", { som: tcc(som), eom: tcc(eom) }) };
+          if (eom - som < Math.ceil(frame)) return { err: T("clip.errShort") };
+          if (file && eom > file + Math.ceil(frame)) return { err: T("clip.errEomOut", { eom: tcc(eom), len: tcc(file) }) };
+          if (file) eom = Math.min(eom, file);
+        } else if (file && file - som < Math.ceil(frame)) return { err: T("clip.errShort") };
+        const clip = { mode: d.clipMode, somMs: som, fileDurationMs: file || undefined, frameMs: frame };
+        if (eom != null) clip.eomMs = eom;
+        if (segment) clip.segment = segment;
+        return { clip, som, eom };
+      };
+      const drawClip = () => {
+        if (!clipBox) return;
+        const ci = clipInfo;
+        const rows = [];
+        rows.push(...field(T("clip.range"), bindSelect(d, "clipMode", [["media", T("clip.media")], ["segment", T("clip.segment")], ["user", T("clip.user")]], drawClip)));
+        if (d.clipMode === "segment") {
+          const segs = ci?.segments || [];
+          const opts = segs.map((x) => [String(x.number), `${x.number}. ${x.label || ""} · ${tcc(x.somMs)}–${tcc(x.eomMs)} (${tcc(x.eomMs - x.somMs)})`]);
+          const cur = d.clipSegment === "" ? "" : String(d.clipSegment);
+          if (cur && !segs.some((x) => String(x.number) === cur)) opts.unshift([cur, `${cur}. ?`]);
+          const sel = bindSelect({ v: cur }, "v", [["", T("clip.pickSeg")], ...opts], () => {});
+          sel.addEventListener("change", (e) => { d.clipSegment = e.target.value === "" ? "" : Number(e.target.value); drawClip(); });
+          rows.push(...field(T("clip.seg"), sel));
+          if (cur && ci && !segs.some((x) => String(x.number) === cur) && origClip.som != null) {
+            rows.push(h("div", { class: "hint", style: "color:var(--warn)" }, T("clip.segGone", { n: cur, som: tcc(origClip.som), eom: tcc(origClip.eom ?? 0) })));
+          }
+          if (ci && !segs.length) rows.push(h("div", { class: "hint", style: "color:var(--warn)" }, T("clip.noSegs", { why: ci.problem || "—" })));
+        } else if (d.clipMode === "user") {
+          const redo = () => setTimeout(drawResult, 0);
+          const som = bindTc(d, "somMs", clipDis); som.addEventListener("input", redo);
+          rows.push(...field(T("clip.som"), som));
+          const endInp = bindTc(d, d.clipLen === "dur" ? "clipDurMs" : "eomMs", clipDis); endInp.addEventListener("input", redo);
+          rows.push(...field(T("clip.end"), bindSelect(d, "clipLen", [["eom", T("clip.byEom")], ["dur", T("clip.byDur")]], () => {
+            // beim Umschalten den gleichen Bereich behalten
+            if (d.clipLen === "dur") d.clipDurMs = d.eomMs > d.somMs ? d.eomMs - d.somMs : 0;
+            else d.eomMs = d.clipDurMs > 0 ? d.somMs + d.clipDurMs : 0;
+            drawClip();
+          }), endInp));
+          rows.push(h("div", { class: "hint" }, T("clip.hint")));
+        }
+        if (clipRef() && !ci) rows.push(h("div", { class: "hint" }, T("clip.loading")));
+        else if (ci && ci.durationMs > 0) rows.push(h("div", { class: "hint" }, T("clip.fileLen", { len: tcc(ci.durationMs), fps: clipFps(), tc: tcc(ci.startTcMs || 0) })));
+        else if (ci && d.clipMode !== "media") rows.push(h("div", { class: "hint" }, T("clip.fileUnknown", { why: ci.problem || "—" })));
+        const result = h("div", { class: "hint clip-result" });
+        rows.push(result);
+        clipBox.replaceChildren(...rows);
+        if (clipDis.disabled !== undefined) clipBox.querySelectorAll("select").forEach((x) => { x.disabled = true; });
+        drawResult();
+      };
+      const drawResult = () => {
+        const el = clipBox?.querySelector(".clip-result");
+        if (!el) return;
+        const r = clipCheck();
+        if (r.err) { el.style.color = "var(--err,#ff6b6b)"; el.textContent = `⚠ ${r.err}`; return; }
+        el.style.color = "";
+        el.textContent = r.eom != null ? T("clip.result", { som: tcc(r.som), eom: tcc(r.eom), dur: tcc(r.eom - r.som) }) : r.som ? T("clip.result", { som: tcc(r.som), eom: T("clip.toEnd"), dur: "—" }) : "";
+      };
+      const syncClip = () => {
+        const k = clipRef();
+        if (k === clipKey) return;
+        if (clipKey !== null && d.clipMode === "segment") d.clipSegment = ""; // andere Datei: Segment neu wählen
+        clipKey = k; clipInfo = null;
+        drawClip();
+        if (!k) return;
+        fetch(`/api/v1/review/clip-info?${k}`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((ci) => {
+          if (clipKey !== k) return;
+          clipInfo = ci || { segments: [], problem: T("clip.noInfo") };
+          drawClip();
+        });
+      };
+      const clipSection = (dis) => {
+        clipDis = dis;
+        clipBox = h("div", { class: "form", style: "grid-column:1/-1" });
+        // Neuaufbau des Reiters mit derselben Datei: vorhandene Angaben behalten
+        if (clipKey !== null && clipKey === clipRef()) drawClip(); else syncClip();
+        return [clipBox];
+      };
+
       const renderContent = (ctx) => {
         const f = h("div", { class: "form" });
+        // Dateiwahl ändert sich ohne Neuaufbau: Wiedergabebereich nachziehen
+        f.addEventListener("click", () => setTimeout(syncClip, 0));
+        f.addEventListener("change", () => setTimeout(syncClip, 0));
+        f.addEventListener("focusout", () => setTimeout(syncClip, 0));
         f.append(...field(T("ed.title"), bindText(d, "label", { placeholder: T("ed.title") })));
         f.append(...field(T("ed.type"), bindSelect(d, "kind", kindOptions, ctx.redraw)));
         if (onAir) f.querySelectorAll("select").forEach((s) => { s.disabled = true; });
@@ -2917,6 +3081,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
             break;
           default: break;
         }
+        if (!cart && (d.kind === "file" || d.kind === "asset")) f.append(...clipSection(dis));
         if (durationEditable()) f.append(...field(T("ed.durationMs"), bindTc(d, "durationMs", dis)));
         else if (d.kind === "file" || d.kind === "asset") f.append(h("div", { class: "hint" }, T("ed.durationHint")));
         if (cart) f.append(h("div", { class: "hint" }, T("cart.durationHint")));
@@ -3249,6 +3414,15 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
           p.requireRelease = d.requireRelease === "" ? null : d.requireRelease === "true";
         }
         if (d.kind === "asset") { p.onMissing = d.onMissing; p.fallbackFile = d.onMissing === "FALLBACK" ? d.fallbackFile.trim() : ""; }
+        if (!cart && !onAir && (d.kind === "file" || d.kind === "asset")) {
+          const r = clipCheck();
+          if (r.err) throw new Error(`${T("clip.range")}: ${r.err}`);
+          const c = r.clip;
+          const same = c.mode === origClip.mode && (c.mode === "media" ? origClip.som == null && origClip.eom == null
+            : c.somMs === origClip.som && (c.eomMs ?? null) === origClip.eom && (c.segment ?? null) === origClip.seg);
+          // Unverändert nur mitschicken, wenn die Dauer der Dateilänge folgen soll (ganzer Clip, Länge bekannt)
+          if (isNew || !same || (c.mode === "media" && c.fileDurationMs && c.fileDurationMs !== item.durationMs)) p.clip = c;
+        }
         return p;
       };
       const mediaPatch = () => {

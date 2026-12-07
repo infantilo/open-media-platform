@@ -125,6 +125,12 @@ pub struct MediaRef {
     pub som_ms: Option<u64>,
     #[serde(rename = "eomMs", default, skip_serializing_if = "Option::is_none")]
     pub eom_ms: Option<u64>,
+    /// Herkunft der Marken (Event-Editor): leer = ganze Datei (oder vom Mitlauf gesetzt), `segment` = Segment
+    /// `clip_segment` der Eingangskontrolle, `user` = von Hand eingegeben.
+    #[serde(rename = "clipMode", default, skip_serializing_if = "String::is_empty")]
+    pub clip_mode: String,
+    #[serde(rename = "clipSegment", default, skip_serializing_if = "Option::is_none")]
+    pub clip_segment: Option<u32>,
     /// Umgang mit abweichendem Seitenverhältnis am Player: leer/`fit` (Balken), `stretch`, `zoom`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub aspect: String,

@@ -670,7 +670,18 @@ fn item_meta_to_json(id: &str, m: &ItemMeta) -> Value {
     if let Some(f) = &m.media_ref.fallback_file {
         v["fallbackFile"] = serde_json::json!(f);
     }
-    for (k, val) in [("icon", &m.media_ref.icon), ("color", &m.media_ref.color), ("note", &m.media_ref.note), ("adClass", &m.media_ref.ad_class), ("audioMapping", &m.media_ref.audio_mapping), ("endType", &m.media_ref.end_type), ("aspect", &m.media_ref.aspect)] {
+    if matches!(m.media, ItemMedia::File { .. }) {
+        if let Some(ms) = m.media_ref.som_ms {
+            v["somMs"] = serde_json::json!(ms);
+        }
+        if let Some(ms) = m.media_ref.eom_ms {
+            v["eomMs"] = serde_json::json!(ms);
+        }
+        if let Some(n) = m.media_ref.clip_segment {
+            v["clipSegment"] = serde_json::json!(n);
+        }
+    }
+    for (k, val) in [("icon", &m.media_ref.icon), ("color", &m.media_ref.color), ("note", &m.media_ref.note), ("adClass", &m.media_ref.ad_class), ("audioMapping", &m.media_ref.audio_mapping), ("endType", &m.media_ref.end_type), ("aspect", &m.media_ref.aspect), ("clipMode", &m.media_ref.clip_mode)] {
         if !val.is_empty() {
             v[k] = serde_json::json!(val);
         }
@@ -1994,12 +2005,13 @@ impl AutomationStore {
             }
         }
 
-        Ok(PreparedPatch { p, new_media, start_type, start_at_ms, on_missing, audio })
+        let clip = p.clip.as_ref().map(validate_clip).transpose()?;
+        Ok(PreparedPatch { p, new_media, start_type, start_at_ms, on_missing, audio, clip })
     }
 
     fn do_update_item(&self, item_id: &str, patch: &Value) -> Result<(), String> {
-        let PreparedPatch { p, new_media, start_type, start_at_ms, on_missing, audio } = self.prepare_patch(patch)?;
-        apply_item_patch(&mut self.state.lock().expect("lock poisoned"), item_id, new_media, start_type, start_at_ms, on_missing, audio, p)
+        let PreparedPatch { p, new_media, start_type, start_at_ms, on_missing, audio, clip } = self.prepare_patch(patch)?;
+        apply_item_patch(&mut self.state.lock().expect("lock poisoned"), item_id, new_media, start_type, start_at_ms, on_missing, audio, clip, p)
     }
 
     /// Ändert ein bestehendes Cart (Panel „Assets verwalten“): dieselben Eigenschaften wie beim Event-Editor (Quelle, Dauer,
@@ -2532,6 +2544,7 @@ struct PreparedPatch {
     start_at_ms: Option<Option<i64>>,
     on_missing: Option<readiness::MissingPolicy>,
     audio: Option<Option<omp_resolver::audio::AudioIntent>>,
+    clip: Option<Clip>,
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -2570,6 +2583,86 @@ struct ItemPatch {
     /// Kapitel 74.3: `true`/`false` setzt, `null` löscht (= Channel-Standard).
     #[serde(rename = "requireRelease", default, deserialize_with = "double_option")]
     require_release: Option<Option<bool>>,
+    /// Wiedergabebereich in der Datei (SOM/EOM), nur für Datei-Events.
+    clip: Option<ClipPatch>,
+}
+
+/// Wiedergabebereich aus dem Event-Editor: `media` = ganze Datei (erstes bis letztes Bild), `segment` = Segment
+/// `segment` der Eingangskontrolle (Marken vom Editor aus `/api/v1/review/clip-info`), `user` = SOM und EOM von Hand
+/// (EOM fehlt = bis Dateiende). `fileDurationMs`/`frameMs` sind die Angaben des Eingangs zur Datei (0 = unbekannt)
+/// und dienen der Plausibilitätsprüfung.
+#[derive(serde::Deserialize, Default, Debug, Clone)]
+struct ClipPatch {
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    segment: Option<u32>,
+    #[serde(rename = "somMs", default)]
+    som_ms: Option<u64>,
+    #[serde(rename = "eomMs", default)]
+    eom_ms: Option<u64>,
+    #[serde(rename = "fileDurationMs", default)]
+    file_duration_ms: Option<u64>,
+    #[serde(rename = "frameMs", default)]
+    frame_ms: Option<f64>,
+}
+
+/// Geprüfter Wiedergabebereich; `duration_ms` = daraus folgende Event-Dauer (`None` = unbekannt, Dauer bleibt).
+#[derive(Debug, Clone, PartialEq)]
+struct Clip {
+    mode: String,
+    segment: Option<u32>,
+    som_ms: Option<u64>,
+    eom_ms: Option<u64>,
+    duration_ms: Option<u64>,
+}
+
+fn fmt_ms(ms: u64) -> String {
+    format!("{:02}:{:02}:{:02}.{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+}
+
+/// Plausibilität des Wiedergabebereichs (reine Funktion): EOM nach SOM, mindestens ein Bild lang, beides innerhalb
+/// der Datei, sofern deren Länge bekannt ist (Toleranz ein Bild für Rundung Bild→ms).
+fn validate_clip(c: &ClipPatch) -> Result<Clip, String> {
+    let frame = c.frame_ms.filter(|f| *f > 0.0 && *f <= 1000.0).unwrap_or(40.0);
+    let frame_ms = frame.ceil() as u64;
+    let file = c.file_duration_ms.filter(|d| *d > 0);
+    let (mode, segment, som, eom) = match c.mode.as_str() {
+        "" | "media" => return Ok(Clip { mode: String::new(), segment: None, som_ms: None, eom_ms: None, duration_ms: file }),
+        "segment" => {
+            let n = c.segment.filter(|n| *n >= 1).ok_or("Segmentnummer fehlt (ab 1)")?;
+            let som = c.som_ms.ok_or_else(|| format!("Segment {n}: SOM fehlt"))?;
+            let eom = c.eom_ms.ok_or_else(|| format!("Segment {n}: EOM fehlt"))?;
+            ("segment", Some(n), som, Some(eom))
+        }
+        "user" => ("user", None, c.som_ms.unwrap_or(0), c.eom_ms),
+        other => return Err(format!("Bereich „{other}\u{201c} unbekannt (media | segment | user)")),
+    };
+    if let Some(f) = file
+        && som >= f
+    {
+        return Err(format!("SOM {} liegt nicht in der Datei (Länge {})", fmt_ms(som), fmt_ms(f)));
+    }
+    if let Some(e) = eom {
+        if e <= som {
+            return Err(format!("EOM {} muss nach SOM {} liegen", fmt_ms(e), fmt_ms(som)));
+        }
+        if e - som < frame_ms {
+            return Err(format!("Bereich {} ist kürzer als ein Bild", fmt_ms(e - som)));
+        }
+        if let Some(f) = file
+            && e > f + frame_ms
+        {
+            return Err(format!("EOM {} liegt hinter dem Dateiende ({})", fmt_ms(e), fmt_ms(f)));
+        }
+    } else if let Some(f) = file
+        && f - som < frame_ms
+    {
+        return Err(format!("Ab SOM {} bleibt weniger als ein Bild bis zum Dateiende", fmt_ms(som)));
+    }
+    let eom = eom.map(|e| file.map_or(e, |f| e.min(f)));
+    let duration_ms = eom.map(|e| e - som).or(file.map(|f| f - som));
+    Ok(Clip { mode: mode.to_string(), segment, som_ms: Some(som), eom_ms: eom, duration_ms })
 }
 
 /// Unterscheidet „Feld fehlt“ (`None`) von „Feld ist null“ (`Some(None)`).
@@ -2589,12 +2682,21 @@ fn apply_item_patch(
     start_at_ms: Option<Option<i64>>,
     on_missing: Option<readiness::MissingPolicy>,
     audio: Option<Option<omp_resolver::audio::AudioIntent>>,
+    clip: Option<Clip>,
     p: ItemPatch,
 ) -> Result<(), String> {
     let index = state.playlist.index_of(item_id).ok_or("unbekannte itemId".to_string())?;
     let is_on_air = state.playlist.on_air() && state.playlist.current_index() == Some(index);
-    if is_on_air && (new_media.is_some() || p.duration_ms.is_some()) {
-        return Err("Das laufende Event kann nicht umgebaut werden (Medium/Dauer) — Titel, Children, Audio, Start und Transition sind änderbar".to_string());
+    let old = state.metadata.get(item_id).ok_or("Metadaten fehlen".to_string())?;
+    let clip_changes = clip.as_ref().is_some_and(|c| {
+        (c.som_ms, c.eom_ms, c.mode.as_str(), c.segment) != (old.media_ref.som_ms, old.media_ref.eom_ms, old.media_ref.clip_mode.as_str(), old.media_ref.clip_segment)
+    });
+    if is_on_air && (new_media.is_some() || p.duration_ms.is_some() || clip_changes) {
+        return Err("Das laufende Event kann nicht umgebaut werden (Medium/Dauer/SOM/EOM) — Titel, Children, Audio, Start und Transition sind änderbar".to_string());
+    }
+    let is_file = matches!(new_media.as_ref().map_or(&old.media, |(m, _)| m), ItemMedia::File { .. });
+    if clip.as_ref().is_some_and(|c| c.som_ms.is_some()) && !is_file {
+        return Err("SOM/EOM gibt es nur für Datei-Events".to_string());
     }
     if let Some((ItemMedia::Jump { target_id }, _)) = &new_media
         && state.playlist.index_of(target_id).is_none()
@@ -2613,6 +2715,7 @@ fn apply_item_patch(
     if let Some(e) = p.end_type.as_deref() {
         meta.media_ref.end_type = if e == "manual" { "manual".to_string() } else { String::new() };
     }
+    let new_media_set = new_media.is_some();
     if let Some((media, asset)) = new_media {
         meta.media = media;
         meta.media_ref.asset = asset;
@@ -2624,6 +2727,20 @@ fn apply_item_patch(
         && !meta.media.is_control()
     {
         meta.duration_ms = d;
+    }
+    // Neues Medium ohne Bereichsangabe: die alten Marken gehörten zur alten Datei.
+    let clip = clip.or_else(|| new_media_set.then(|| Clip { mode: String::new(), segment: None, som_ms: None, eom_ms: None, duration_ms: None }));
+    // Beim laufenden Event bleibt der (unveränderte) Bereich samt Dauer, wie er ist.
+    if let Some(c) = clip.filter(|_| !is_on_air)
+        && (is_file || c.som_ms.is_none())
+    {
+        meta.media_ref.som_ms = c.som_ms;
+        meta.media_ref.eom_ms = c.eom_ms;
+        meta.media_ref.clip_mode = c.mode;
+        meta.media_ref.clip_segment = c.segment;
+        if let Some(d) = c.duration_ms.filter(|_| is_file) {
+            meta.duration_ms = d;
+        }
     }
     if let Some(st) = start_type {
         meta.start_type = st;
@@ -7877,7 +7994,7 @@ mod patch_tests {
 
     fn apply(st: &mut AutomationState, id: &str, patch: Value) -> Result<(), String> {
         let p: ItemPatch = serde_json::from_value(patch).unwrap();
-        apply_item_patch(st, id, None, None, None, None, None, p)
+        apply_item_patch(st, id, None, None, None, None, None, None, p)
     }
 
     #[test]
@@ -7960,35 +8077,107 @@ mod patch_tests {
         let mut st = state_with(&["a", "b"]);
         st.playlist.take().unwrap(); // a on air
         let media = Some((ItemMedia::Hold, None));
-        let err = apply_item_patch(&mut st, "a", media, None, None, None, None, ItemPatch::default()).unwrap_err();
+        let err = apply_item_patch(&mut st, "a", media, None, None, None, None, None, ItemPatch::default()).unwrap_err();
         assert!(err.contains("laufende Event"));
         assert!(apply(&mut st, "a", serde_json::json!({"durationMs": 5})).unwrap_err().contains("laufende Event"));
         apply(&mut st, "a", serde_json::json!({"label": "Live-Titel", "children": []})).unwrap();
         assert_eq!(st.metadata["a"].label, "Live-Titel");
         // Das nicht laufende Event b ist frei änderbar.
-        apply_item_patch(&mut st, "b", Some((ItemMedia::File { path: "x.mxf".into() }, None)), None, None, None, None, ItemPatch::default()).unwrap();
+        apply_item_patch(&mut st, "b", Some((ItemMedia::File { path: "x.mxf".into() }, None)), None, None, None, None, None, ItemPatch::default()).unwrap();
         assert!(matches!(&st.metadata["b"].media, ItemMedia::File { path } if path == "x.mxf"));
     }
 
     #[test]
     fn control_media_zeroes_the_duration_and_fixtime_without_a_time_falls_back() {
         let mut st = state_with(&["a", "b"]);
-        apply_item_patch(&mut st, "b", Some((ItemMedia::Hold, None)), None, None, None, None, ItemPatch::default()).unwrap();
+        apply_item_patch(&mut st, "b", Some((ItemMedia::Hold, None)), None, None, None, None, None, ItemPatch::default()).unwrap();
         assert_eq!(st.metadata["b"].duration_ms, 0);
-        apply_item_patch(&mut st, "a", None, Some(StartType::Fixtime), None, None, None, ItemPatch::default()).unwrap();
+        apply_item_patch(&mut st, "a", None, Some(StartType::Fixtime), None, None, None, None, ItemPatch::default()).unwrap();
         assert_eq!(st.metadata["a"].start_type, StartType::default(), "Fixtime ohne Zeit gibt es nicht");
-        apply_item_patch(&mut st, "a", None, Some(StartType::Fixtime), Some(Some(1_790_000_000_000)), None, None, ItemPatch::default()).unwrap();
+        apply_item_patch(&mut st, "a", None, Some(StartType::Fixtime), Some(Some(1_790_000_000_000)), None, None, None, ItemPatch::default()).unwrap();
         assert_eq!((st.metadata["a"].start_type, st.metadata["a"].start_at_utc_ms), (StartType::Fixtime, Some(1_790_000_000_000)));
         // Zurück auf „sequence“ räumt die Zeiten ab.
-        apply_item_patch(&mut st, "a", None, Some(StartType::default()), None, None, None, ItemPatch::default()).unwrap();
+        apply_item_patch(&mut st, "a", None, Some(StartType::default()), None, None, None, None, ItemPatch::default()).unwrap();
         assert_eq!(st.metadata["a"].start_at_utc_ms, None);
+    }
+
+    /// Wie der Editor: Patch mit `clip` erst prüfen, dann anwenden.
+    fn apply_clip(st: &mut AutomationState, id: &str, clip: Value) -> Result<(), String> {
+        let c = validate_clip(&serde_json::from_value(clip).unwrap())?;
+        apply_item_patch(st, id, None, None, None, None, None, Some(c), ItemPatch::default())
+    }
+
+    #[test]
+    fn clip_range_media_segment_user() {
+        let mut st = state_with(&["a", "b"]);
+        // Segment 2 aus der Eingangskontrolle: Marken + Dauer = EOM − SOM
+        apply_clip(&mut st, "b", serde_json::json!({"mode": "segment", "segment": 2, "somMs": 20_000, "eomMs": 30_000, "fileDurationMs": 600_000})).unwrap();
+        let m = &st.metadata["b"];
+        assert_eq!((m.media_ref.som_ms, m.media_ref.eom_ms, m.media_ref.clip_segment, m.duration_ms), (Some(20_000), Some(30_000), Some(2), 10_000));
+        assert_eq!(m.media_ref.clip_mode, "segment");
+        let j = item_meta_to_json("b", m);
+        assert_eq!((j["somMs"].as_u64(), j["eomMs"].as_u64(), j["clipMode"].as_str(), j["clipSegment"].as_u64()), (Some(20_000), Some(30_000), Some("segment"), Some(2)));
+        // Load-Argumente tragen die Marken an den Player
+        assert_eq!((load_args(m)["somMs"].as_u64(), load_args(m)["eomMs"].as_u64()), (Some(20_000), Some(30_000)));
+        // Von Hand: nur SOM = bis Dateiende
+        apply_clip(&mut st, "b", serde_json::json!({"mode": "user", "somMs": 5_000, "fileDurationMs": 60_000})).unwrap();
+        assert_eq!((st.metadata["b"].media_ref.som_ms, st.metadata["b"].media_ref.eom_ms, st.metadata["b"].duration_ms), (Some(5_000), None, 55_000));
+        // Ganze Datei: Marken weg, Dauer = Dateilänge
+        apply_clip(&mut st, "b", serde_json::json!({"mode": "media", "fileDurationMs": 60_000})).unwrap();
+        let m = &st.metadata["b"];
+        assert_eq!((m.media_ref.som_ms, m.media_ref.eom_ms, m.media_ref.clip_segment, m.duration_ms), (None, None, None, 60_000));
+        assert!(m.media_ref.clip_mode.is_empty() && item_meta_to_json("b", m).get("somMs").is_none());
+        // Ganze Datei ohne bekannte Länge: Dauer bleibt
+        apply_clip(&mut st, "b", serde_json::json!({"mode": "media"})).unwrap();
+        assert_eq!(st.metadata["b"].duration_ms, 60_000);
+        // Laufendes Event: Bereich nicht änderbar
+        st.playlist.take().unwrap(); // a on air
+        assert!(apply_clip(&mut st, "a", serde_json::json!({"mode": "user", "somMs": 100, "eomMs": 900})).unwrap_err().contains("laufende Event"));
+        // Unveränderter Bereich (Editor sendet ihn immer mit) stört beim laufenden Event nicht
+        apply_clip(&mut st, "a", serde_json::json!({"mode": "media", "fileDurationMs": 60_000})).unwrap();
+        assert_eq!(st.metadata["a"].duration_ms, 1000, "Dauer des laufenden Events bleibt");
+    }
+
+    #[test]
+    fn clip_range_is_checked_for_plausibility() {
+        let v = |j: Value| validate_clip(&serde_json::from_value(j).unwrap());
+        let err = |j: Value| v(j).unwrap_err();
+        assert!(err(serde_json::json!({"mode": "user", "somMs": 5_000, "eomMs": 5_000})).contains("nach SOM"));
+        assert!(err(serde_json::json!({"mode": "user", "somMs": 5_000, "eomMs": 4_000})).contains("nach SOM"));
+        assert!(err(serde_json::json!({"mode": "user", "somMs": 5_000, "eomMs": 5_020, "frameMs": 40})).contains("kürzer als ein Bild"));
+        assert!(err(serde_json::json!({"mode": "user", "somMs": 70_000, "fileDurationMs": 60_000})).contains("nicht in der Datei"));
+        assert!(err(serde_json::json!({"mode": "user", "somMs": 0, "eomMs": 61_000, "fileDurationMs": 60_000})).contains("Dateiende"));
+        assert!(err(serde_json::json!({"mode": "user", "somMs": 59_990, "fileDurationMs": 60_000})).contains("weniger als ein Bild"));
+        assert!(err(serde_json::json!({"mode": "segment", "somMs": 0, "eomMs": 1_000})).contains("Segmentnummer"));
+        assert!(err(serde_json::json!({"mode": "segment", "segment": 1, "somMs": 0})).contains("EOM fehlt"));
+        assert!(err(serde_json::json!({"mode": "quatsch"})).contains("unbekannt"));
+        // EOM innerhalb eines Bildes hinter dem Ende (Rundung Bild→ms) wird aufs Dateiende gekürzt
+        let c = v(serde_json::json!({"mode": "user", "somMs": 0, "eomMs": 60_020, "fileDurationMs": 60_000, "frameMs": 40})).unwrap();
+        assert_eq!((c.eom_ms, c.duration_ms), (Some(60_000), Some(60_000)));
+        // Ohne bekannte Länge: nur die Reihenfolge zählt, Dauer aus EOM − SOM
+        let c = v(serde_json::json!({"mode": "user", "somMs": 1_000, "eomMs": 3_000})).unwrap();
+        assert_eq!((c.som_ms, c.eom_ms, c.duration_ms), (Some(1_000), Some(3_000), Some(2_000)));
+    }
+
+    #[test]
+    fn clip_only_for_files_and_new_media_drops_old_marks() {
+        let mut st = state_with(&["a"]);
+        apply_clip(&mut st, "a", serde_json::json!({"mode": "user", "somMs": 1_000, "eomMs": 3_000})).unwrap();
+        // neue Datei ohne Bereichsangabe: alte Marken verfallen
+        apply_item_patch(&mut st, "a", Some((ItemMedia::File { path: "neu.mxf".into() }, None)), None, None, None, None, None, ItemPatch::default()).unwrap();
+        assert_eq!((st.metadata["a"].media_ref.som_ms, st.metadata["a"].media_ref.eom_ms), (None, None));
+        // Testmuster mit Marken: abgelehnt, nichts geändert
+        let c = validate_clip(&serde_json::from_value(serde_json::json!({"mode": "user", "somMs": 1_000})).unwrap()).unwrap();
+        let pattern = Some((ItemMedia::TestPattern { pattern: "smpte".into(), tone_frequency: 0.0 }, None));
+        assert!(apply_item_patch(&mut st, "a", pattern, None, None, None, None, Some(c), ItemPatch::default()).unwrap_err().contains("nur für Datei"));
+        assert!(matches!(&st.metadata["a"].media, ItemMedia::File { path } if path == "neu.mxf"));
     }
 
     #[test]
     fn jump_target_must_exist_and_unknown_items_are_rejected() {
         let mut st = state_with(&["a"]);
         let jump = Some((ItemMedia::Jump { target_id: "gibts-nicht".into() }, None));
-        assert!(apply_item_patch(&mut st, "a", jump, None, None, None, None, ItemPatch::default()).unwrap_err().contains("kein Event"));
+        assert!(apply_item_patch(&mut st, "a", jump, None, None, None, None, None, ItemPatch::default()).unwrap_err().contains("kein Event"));
         assert_eq!(st.metadata["a"].label, "a", "bei Fehler bleibt alles unverändert");
         assert!(apply(&mut st, "nix", serde_json::json!({"label": "x"})).unwrap_err().contains("unbekannte itemId"));
     }
@@ -7998,14 +8187,14 @@ mod patch_tests {
         let mut st = state_with(&["a"]);
         let asset = readiness::AssetRef { asset_id: "as1".into(), ..Default::default() };
         apply_item_patch(&mut st, "a", Some((ItemMedia::File { path: "clip.mxf".into() }, Some(asset.clone()))),
-            None, None, Some(readiness::MissingPolicy::Black), None,
+            None, None, Some(readiness::MissingPolicy::Black), None, None,
             serde_json::from_value(serde_json::json!({"fallbackFile": "filler.mxf"})).unwrap()).unwrap();
         let m = &st.metadata["a"];
         assert_eq!(m.media_ref.asset, Some(asset));
         assert_eq!(m.media_ref.on_missing, readiness::MissingPolicy::Black);
         assert_eq!(m.media_ref.fallback_file.as_deref(), Some("filler.mxf"));
         let c = ChildEvent::graphic("t1", children::TimingMode::RelativeToStart, 1000, 0);
-        apply_item_patch(&mut st, "a", None, None, None, None, None, ItemPatch { children: Some(vec![c]), ..Default::default() }).unwrap();
+        apply_item_patch(&mut st, "a", None, None, None, None, None, None, ItemPatch { children: Some(vec![c]), ..Default::default() }).unwrap();
         assert_eq!(st.metadata["a"].children.len(), 1);
     }
 }

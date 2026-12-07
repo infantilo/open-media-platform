@@ -102,6 +102,8 @@ fn set_media(meta: &mut ItemMeta, p: &PlanItem) {
     meta.media_ref.asset = None;
     meta.media_ref.som_ms = None;
     meta.media_ref.eom_ms = None;
+    meta.media_ref.clip_mode.clear();
+    meta.media_ref.clip_segment = None;
 }
 
 fn media_of(p: &PlanItem) -> ItemMedia {
@@ -160,7 +162,7 @@ fn patch_item(state: &mut AutomationState, id: &str, p: &PlanItem) -> Result<(),
         Some(t) => Some(Some(crate::schedule::parse_start_at(t).ok_or("startAt ungültig")?)),
         None => None,
     };
-    apply_item_patch(state, id, None, start_type, start_at, None, None, patch)
+    apply_item_patch(state, id, None, start_type, start_at, None, None, None, patch)
 }
 
 fn snapshot(state: &AutomationState, now: Instant, now_ms: i64) -> (Local, Option<usize>) {

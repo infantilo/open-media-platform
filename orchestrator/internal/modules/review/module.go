@@ -153,6 +153,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("POST /api/v1/review/items/{id}/proxy", module.Feature("review.work", "review.qc.run"), a.requestProxy())
 	r.Handle("GET /api/v1/review/items/{id}/proxy", module.Authenticated(), a.proxyStatus())
 	r.Handle("GET /api/v1/review/items/{id}/timecode", module.Authenticated(), a.timecode())
+	r.Handle("GET /api/v1/review/clip-info", module.Authenticated(), a.clipInfo())
 	r.Handle("GET /api/v1/review/media/{id}/proxy", module.Authenticated(), a.serveProxy())
 	r.Handle("GET /api/v1/review/media/{id}/audio/{track}/{block}", module.Authenticated(), a.serveAudioBlock())
 	r.Handle("GET /api/v1/review/media/{id}/peaks/{track}", module.Authenticated(), a.servePeaks())
