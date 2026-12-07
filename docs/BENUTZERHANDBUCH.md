@@ -1112,7 +1112,10 @@ Material des Eingangs und laufender Aufnahmen.
 1. Projekt anlegen (Titel, Format). Material mit abweichender Bildrate wird abgelehnt.
 2. Links Material wählen. Laufende Aufnahmen sind mit „● Aufnahme läuft“ markiert und wachsen im Player mit; ein
    Stück von rund 2 s ist schneidbar, sobald es fertig ist.
-3. Marken mit **I** und **O** (Pfeiltasten = 1 Bild, mit Umschalt 10, Leertaste = Wiedergabe). Das angezeigte Bild
+3. Marken mit **I** und **O** (Pfeiltasten = 1 Bild, mit Umschalt 10, Leertaste = Wiedergabe der Quelle; nach einem
+   Klick in die Zeitleiste spielt die Leertaste die Zeitleiste ab). In der Zeitleiste löscht **Entf** den gewählten
+   Clip (Umschalt+Entf schließt die Lücke); **Strg+Z** macht Änderungen rückgängig, **Strg+Umschalt+Z** bzw. **Strg+Y**
+   wiederholt sie (bis 100 Schritte, auch über Speichern hinweg). Das angezeigte Bild
    gehört zur Out-Marke dazu.
 4. Einfügemarke durch Klick oder Ziehen im Lineal über den Spuren setzen, oder Klick auf eine freie Stelle (der kleine Monitor rechts zeigt das Bild an dieser Stelle), dann *Einfügen* (alles dahinter rückt), *Überschreiben*,
    *Nur Bild darüber* (B-Bilder über laufenden O-Ton) oder *Ton auf A2*.

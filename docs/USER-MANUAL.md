@@ -1096,7 +1096,10 @@ never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake
 1. Create a project (title, format). Material with a different frame rate is rejected.
 2. Pick material on the left. Running recordings are marked “● recording” and grow in the player; a piece of about 2 s
    can be cut as soon as it is complete.
-3. Set marks with **I** and **O** (arrow keys = 1 frame, with Shift 10, space = play). The shown frame is included
+3. Set marks with **I** and **O** (arrow keys = 1 frame, with Shift 10, space = play the source; after a click in the
+   timeline, space plays the timeline). In the timeline **Del** deletes the selected clip (Shift+Del closes the gap);
+   **Ctrl+Z** undoes changes, **Ctrl+Shift+Z** or **Ctrl+Y** redoes them (up to 100 steps, also across saving). The
+   shown frame is included
    in the out mark.
 4. Click or drag in the ruler above the tracks to set the insert point, or click an empty spot (the small monitor on the right shows the picture there), then *Insert* (everything after moves), *Overwrite*, *Picture only on
    top* (B-roll over running sound) or *Sound to A2*.

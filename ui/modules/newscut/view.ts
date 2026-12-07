@@ -247,6 +247,12 @@ class NewsCutView extends HTMLElement {
   #sources = new Map<string, Source>();
   #dirty = false;
   #selected = "";
+  // Rückgängig/Wiederholen: Stände der Zeitleiste (je Änderung einer, auch über Speichern hinweg)
+  #undo: Clip[][] = [];
+  #redo: Clip[][] = [];
+  #lastClips: Clip[] = [];
+  // Wohin die Leertaste wirkt: zuletzt in die Zeitleiste geklickt → Zeitleiste abspielen, sonst Quelle
+  #focusTimeline = false;
   #cursor = 0;
   #current: Source | null = null;
   #markIn = 0;
@@ -438,6 +444,9 @@ class NewsCutView extends HTMLElement {
     this.#sources = new Map(Object.entries(r.data.sources));
     this.#dirty = false;
     this.#selected = "";
+    this.#undo = [];
+    this.#redo = [];
+    this.#lastClips = structuredClone(r.data.project.doc.clips);
     this.#current = null;
     this.#cursor = timelineLength(r.data.project.doc.clips);
     this.#previewShown = "";
@@ -505,6 +514,8 @@ class NewsCutView extends HTMLElement {
       btn(t("nc.addAtmo"), "nc-atmo", () => this.#add("over", ["a2"])),
     );
     const source = el("div", BOX + "flex:1;min-width:320px;");
+    source.onpointerdown = () => (this.#focusTimeline = false);
+    this.#timeline.onpointerdown = () => (this.#focusTimeline = true);
     source.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.source")), this.#player.video, this.#scrub, this.#marks, this.#sourceInfo, transport, actions);
 
     // Vorschau und Ausgabe
@@ -576,7 +587,20 @@ class NewsCutView extends HTMLElement {
       if ((e.target as HTMLElement).matches("input,textarea,select")) return;
       if (e.key === "i") this.#mark("in");
       else if (e.key === "o") this.#mark("out");
-      else if (e.key === " ") this.#player.toggle();
+      else if (e.key === " ") {
+        e.preventDefault(); // sonst rollt die Seite
+        if (this.#focusTimeline) this.#live ? this.#stopLive() : void this.#startLive(false);
+        else this.#player.toggle();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && this.#selected) {
+        e.preventDefault();
+        this.#removeSelected(e.shiftKey); // Umschalt: Lücke schließen
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        this.#undoRedo(e.shiftKey);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        this.#undoRedo(true);
+      }
       else if (e.key === "ArrowLeft") this.#step(e.shiftKey ? -10 : -1);
       else if (e.key === "ArrowRight") this.#step(e.shiftKey ? 10 : 1);
       else if (e.key === "Enter") this.#live ? this.#stopLive() : void this.#startLive(false); // Zeitleiste live abspielen
@@ -689,6 +713,13 @@ class NewsCutView extends HTMLElement {
   }
 
   #touch() {
+    const now = this.#data!.project.doc.clips;
+    if (JSON.stringify(now) !== JSON.stringify(this.#lastClips)) {
+      this.#undo.push(this.#lastClips);
+      if (this.#undo.length > 100) this.#undo.shift();
+      this.#redo = [];
+      this.#lastClips = structuredClone(now);
+    }
     this.#dirty = true;
     this.#renderAll();
     this.#showOutStale();
@@ -1040,6 +1071,28 @@ class NewsCutView extends HTMLElement {
     addEventListener("pointercancel", onCancel);
   }
 
+  #removeSelected(ripple: boolean) {
+    const p = this.#data!.project;
+    if (!p.doc.clips.some((x) => x.id === this.#selected)) return;
+    p.doc.clips = remove(p.doc.clips, this.#selected, ripple);
+    this.#selected = "";
+    this.#touch();
+  }
+
+  #undoRedo(redo: boolean) {
+    if (!this.#data || this.#drag) return;
+    const from = redo ? this.#redo : this.#undo, to = redo ? this.#undo : this.#redo;
+    const next = from.pop();
+    if (!next) return showToast(t(redo ? "nc.nothingToRedo" : "nc.nothingToUndo"));
+    to.push(this.#lastClips);
+    this.#data.project.doc.clips = structuredClone(next);
+    this.#lastClips = next;
+    if (!next.some((c) => c.id === this.#selected)) this.#selected = "";
+    this.#dirty = true;
+    this.#renderAll();
+    this.#showOutStale();
+  }
+
   #renderInspector() {
     const p = this.#data!.project;
     const c = p.doc.clips.find((x) => x.id === this.#selected);
@@ -1075,11 +1128,7 @@ class NewsCutView extends HTMLElement {
       field("fadeOut", t("nc.fadeOut"));
     }
     const act = el("div", ROW + "margin-top:8px;");
-    const drop = (ripple: boolean) => {
-      p.doc.clips = remove(p.doc.clips, c.id, ripple);
-      this.#selected = "";
-      this.#touch();
-    };
+    const drop = (ripple: boolean) => this.#removeSelected(ripple);
     if (c.link) {
       act.append(btn(t("nc.unlink"), "nc-unlink", () => {
         p.doc.clips = unlink(p.doc.clips, c.id);
