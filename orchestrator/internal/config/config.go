@@ -197,6 +197,8 @@ type Config struct {
 	// `postgres-up`-Target (REST-Ports 8008/8018/8028).
 	PatroniNodes string
 	BackupKeep   int
+	// MxlHistoryMs: Puffer je MXL-Fluss in ms (MXL-Domänenoption history_duration; MXL-Standard 200).
+	MxlHistoryMs int
 	// Audit M8: Schlüsselbündel (verschlüsselt) neben jeder Sicherung und Kopie auf ein Fremdziel.
 	BackupKeyFiles []string
 	// Audit H1: zweiter Ursprung für Node-Oberflächen (internal/uiorigin). UIOriginListen leer = aus (Oberflächen laufen wie bisher in der Shell).
@@ -358,6 +360,7 @@ func Load() Config {
 		// dupliziert statt importiert, gleiches Muster wie die
 		// Placement-/Audit-Defaults oben).
 		BackupKeep:          getEnvInt("OMP_BACKUP_KEEP", 14),
+		MxlHistoryMs:        getEnvInt("OMP_MXL_HISTORY_MS", 200),
 		BackupIntervalHours: getEnvInt("OMP_BACKUP_INTERVAL_HOURS", 24),
 		BackupKeyFiles:      backupKeyFiles(),
 		UIOriginListen:      getEnv("OMP_UI_ORIGIN_LISTEN", ""),

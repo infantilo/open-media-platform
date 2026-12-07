@@ -30,6 +30,8 @@ type Def struct {
 	Min         float64 `json:"min"`
 	Max         float64 `json:"max"`
 	Integer     bool    `json:"integer"`
+	// Live: der gespeicherte Wert gilt sofort (wird bei Bedarf frisch gelesen), kein Neustart des Orchestrators nötig.
+	Live bool `json:"live,omitempty"`
 
 	get func(c *config.Config) float64
 	set func(c *config.Config, v float64)
@@ -51,6 +53,11 @@ func intDef(key, label, desc, group, unit string, min, max float64, get func(*co
 		set: func(c *config.Config, v float64) { set(c, int(v)) }}
 }
 
+func (d Def) live() Def {
+	d.Live = true
+	return d
+}
+
 func pctDef(key, label, desc string, get func(*config.Config) float64, set func(*config.Config, float64)) Def {
 	return Def{Key: key, Label: label, Description: desc, Group: "Platzierung (Auslastungs-Schwellwerte)", Unit: "%", Min: 1, Max: 100, get: get, set: set}
 }
@@ -58,6 +65,7 @@ func pctDef(key, label, desc string, get func(*config.Config) float64, set func(
 const (
 	groupRetention = "Aufbewahrung"
 	groupBackup    = "Backup"
+	groupMXL       = "MXL (Arbeitsspeicher)"
 )
 
 // Defs sind alle einstellbaren Betriebswerte (stabile Reihenfolge).
@@ -74,6 +82,8 @@ var Defs = []Def{
 		func(c *config.Config) int { return c.HostTokenRetentionDays }, func(c *config.Config, v int) { c.HostTokenRetentionDays = v }),
 	intDef("OMP_PROCESS_EXECUTION_RETENTION_DAYS", "Prozess-Ausführungen", "Aufbewahrung der Ausführungs-Historie der Prozess-Engine.", groupRetention, "Tage", 1, 3650,
 		func(c *config.Config) int { return c.ProcessExecutionRetentionDays }, func(c *config.Config, v int) { c.ProcessExecutionRetentionDays = v }),
+	intDef("OMP_MXL_HISTORY_MS", "Puffer je MXL-Fluss", "Wie lange jeder MXL-Fluss rückwirkend vorhält (MXL-Domänenoption history_duration, Standard 200 ms). Bestimmt den Arbeitsspeicher der Flüsse: ein 1080p-Bildfluss mit 50 Bildern/s braucht je 100 ms etwa 28 MB (5 Bilder à 5,5 MB), ein Tonfluss das Doppelte der Zeit. Kleiner spart Speicher, aber ein Leser, der weiter zurückliegt, verliert Bilder. Gilt für Flüsse, die danach neu angelegt werden (Workflow neu starten); kein Neustart des Orchestrators nötig.", groupMXL, "ms", 100, 2000,
+		func(c *config.Config) int { return c.MxlHistoryMs }, func(c *config.Config, v int) { c.MxlHistoryMs = v }).live(),
 	intDef("OMP_BACKUP_KEEP", "Anzahl Backups", "Wie viele Datenbank-Backups behalten werden; ältere werden beim Anlegen eines neuen gelöscht.", groupBackup, "Stück", 1, 1000,
 		func(c *config.Config) int { return c.BackupKeep }, func(c *config.Config, v int) { c.BackupKeep = v }),
 	pctDef("OMP_PLACEMENT_CPU_THRESHOLD", "CPU — überlastet ab", "Ein Host gilt ab dieser CPU-Auslastung als überlastet (kein Ziel für neue Instanzen).",
@@ -229,7 +239,11 @@ func Items(active *config.Config, overrides map[string]string) []Item {
 	out := make([]Item, 0, len(Defs))
 	for _, d := range Defs {
 		it := Item{Def: d, Active: d.Value(active), Override: overrides[d.Key]}
-		if it.Override != "" {
+		if d.Live && it.Override != "" { // gilt schon: aktiv ist der gespeicherte Wert
+			if v, err := d.Parse(it.Override); err == nil {
+				it.Active = format(v, d.Integer)
+			}
+		} else if it.Override != "" {
 			if v, err := d.Parse(it.Override); err == nil {
 				it.PendingRestart = format(v, d.Integer) != it.Active
 			} else {

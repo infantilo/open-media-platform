@@ -305,7 +305,11 @@ func handleSetSystemSetting(store SystemSettingsStore, active config.Config, dom
 			return
 		}
 		logDomainAudit(domainAudit, actorFromRequest(r), "system_setting", key, "set", map[string]any{"value": value})
-		writeJSON(w, http.StatusOK, map[string]any{"value": value, "note": "wirksam nach dem nächsten Neustart des Orchestrators"})
+		note := "wirksam nach dem nächsten Neustart des Orchestrators"
+		if key == "OMP_MXL_HISTORY_MS" { // wird bei jedem Node-Start frisch gelesen (main.go mxlHistorySource)
+			note = "wirksam für MXL-Flüsse, die danach angelegt werden (Workflow neu starten)"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"value": value, "note": note})
 	}
 }
 

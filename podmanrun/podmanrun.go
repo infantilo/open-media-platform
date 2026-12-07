@@ -7,6 +7,7 @@ package podmanrun
 
 import (
 	"crypto/sha1"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -113,6 +114,60 @@ func ApplyDomainEnv(merged map[string]string) {
 	merged["OMP_MXL_DOMAIN_ID"] = DomainID(name)
 	delete(merged, DomainNameKey)
 	delete(merged, TargetDomainNameKey)
+	if ms, err := strconv.Atoi(merged[HistoryKey]); err == nil && ms > 0 {
+		own := merged["OMP_MXL_DOMAIN"]
+		if own == "" {
+			own = MxlDomainPath()
+		}
+		_ = WriteDomainOptions(own, ms)
+		if t := merged["OMP_MXL_TARGET_DOMAIN"]; t != "" {
+			_ = WriteDomainOptions(t, ms)
+		}
+	}
+}
+
+// HistoryKey: extraEnv-Schlüssel für den Puffer je MXL-Fluss in Millisekunden (Betriebswert OMP_MXL_HISTORY_MS). Der Ort,
+// an dem die Instanz startet, schreibt ihn als Domänenoption (WriteDomainOptions) — er gilt für alle Flüsse der Domain,
+// die danach angelegt werden.
+const HistoryKey = "OMP_MXL_HISTORY_MS"
+
+// historyOption: Domänenoption der MXL-Bibliothek (v1.1.0, lib/internal/src/Instance.cpp, Datei options.json im
+// Domänenverzeichnis): Vorhaltezeit je Fluss in Nanosekunden. Bildflüsse halten history × Bildrate Bilder, Tonflüsse
+// das Doppelte der Zeit.
+const historyOption = "urn:x-mxl:option:history_duration/v1.0"
+
+// WriteDomainOptions legt options.json im Domänenverzeichnis an bzw. aktualisiert sie (nur bei Änderung; atomar über eine
+// Temporärdatei, damit ein gleichzeitig startender Node nie eine halbe Datei liest). Weitere Schlüssel bleiben erhalten.
+func WriteDomainOptions(dir string, historyMs int) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, "options.json")
+	opts := map[string]any{}
+	if b, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(b, &opts)
+	}
+	ns := float64(historyMs) * 1e6
+	if v, ok := opts[historyOption].(float64); ok && v == ns {
+		return nil
+	}
+	opts[historyOption] = ns
+	b, err := json.MarshalIndent(opts, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".options-*.json")
+	if err != nil {
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		_ = os.Remove(tmp.Name())
+		return err
+	}
+	tmp.Close()
+	_ = os.Chmod(tmp.Name(), 0o644)
+	return os.Rename(tmp.Name(), path)
 }
 
 // ValidDomainName: Kleinbuchstaben, Ziffern, Bindestrich; beginnt mit einem Buchstaben; höchstens 32 Zeichen; kein
@@ -304,6 +359,13 @@ func Run(e Entry, p Params) (containerID string, hostPort int, err error) {
 	// Getrennte MXL-Domain (Kap. 103): das Verzeichnis muss vor dem Einhängen existieren.
 	if dp, ok := DomainPath(p.ExtraEnv[DomainNameKey]); ok && e.MxlAccess {
 		_ = os.MkdirAll(dp, 0o755)
+	}
+	if ms, err := strconv.Atoi(p.ExtraEnv[HistoryKey]); err == nil && ms > 0 && e.MxlAccess {
+		dp, ok := DomainPath(p.ExtraEnv[DomainNameKey])
+		if !ok {
+			dp = MxlDomainPath()
+		}
+		_ = WriteDomainOptions(dp, ms)
 	}
 	out, err := exec.Command(Binary, BuildArgs(e, p, port, extraPort)...).Output()
 	if err != nil {

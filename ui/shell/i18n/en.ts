@@ -567,6 +567,7 @@ export const en: Record<keyof typeof de, string> = {
   "sett.fad7a2": " Note: {p0}",
   "sett.688b22": " {p0} running instance(s) need a restart (System update → “Restart outdated instances”, or restart the instance).",
   "sett.948895": "“{p0}” saved — effective after the next orchestrator restart.",
+  "sett.savedLive": "“{p0}” saved — applies right away to instances that start from now on.",
   "sett.27014d": "Settings",
   "sett.089fb5": "Settings that so far could only be set via environment variables are managed here. Changes to node options apply ",
   "sett.347f18": "to newly started instances (running ones show “outdated” until restarted); orchestrator operating values apply after its restart. ",
@@ -3699,4 +3700,5 @@ export const en: Record<keyof typeof de, string> = {
   "fj.caller.newscut-proxy": "News Cut: editing proxy",
   "fj.caller.preview": "Filter preview",
   "fj.caller.manual": "Test job",
+  "fj.frame": "Frame",
 };

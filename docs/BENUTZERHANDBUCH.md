@@ -1427,6 +1427,15 @@ Normalbetrieb bleibt er leer:
 
 Die Einstellungen sind in drei Reiter gegliedert: **Node-Optionen** (je Node-Typ und Instanz), **Betriebswerte** (Aufbewahrung, Backups, Platzierungs-Schwellen des Orchestrators) und **E-Mail-Alarmierung**. Das **Suchfeld** darüber durchsucht alle drei Reiter zugleich — Bezeichnung, Name der Umgebungsvariable, Beschreibung und Gruppe; mehrere Wörter müssen alle vorkommen („audit tage“). Die Reiter zeigen die Trefferzahl; ein Reiter ohne Treffer ist abgeblendet, und die Ansicht springt von allein zum ersten Reiter mit Treffern (bei Node-Optionen zum ersten Node-Typ mit Treffern, die Typ-Auswahl nennt die Zahl je Typ). Leeres Suchfeld zeigt wieder alles. Nicht gespeicherte Eingaben bleiben beim Suchen und Wechseln der Reiter erhalten.
 
+**Arbeitsspeicher der MXL-Flüsse.** Unter *Betriebswerte → MXL (Arbeitsspeicher)* legt **Puffer je MXL-Fluss** fest,
+wie lange jeder MXL-Fluss rückwirkend vorhält (MXL-Domänenoption `history_duration`, Standard 200 ms, erlaubt
+100–2000 ms). Davon hängt der Speicher ab: ein 1080p-Bildfluss mit 50 Bildern/s hält bei 200 ms zehn Bilder à etwa
+5,5 MB (rund 55 MB), bei 100 ms die Hälfte; Tonflüsse halten das Doppelte der Zeit, sind aber klein. Weniger spart
+Speicher, doch ein Leser, der weiter zurückliegt als der Puffer, verliert Bilder — nur schrittweise verkleinern und den
+Betrieb beobachten. Der Wert gilt sofort für alle Flüsse, die danach angelegt werden: Workflows neu starten, ein
+Neustart des Orchestrators ist nicht nötig. Die Plattform schreibt ihn beim Start jeder Instanz als `options.json` in
+das Domänenverzeichnis des jeweiligen Rechners (auch auf Host-Agents).
+
 ### Alarme per E-Mail und Webhook
 
 Wer nicht auf die Oberfläche schaut, erfährt von einem ausgefallenen Host oder einer gerissenen Pipeline sonst nichts. Der Orchestrator kann Alarme deshalb nach außen schicken: Node-Alarme, Host online/offline, Medien-Gesundheit (Sendeweg liefert keine Medien mehr) und hohe Last. Gleiche Meldungen werden eine Minute lang zusammengefasst; ein nicht erreichbares Ziel bremst nichts (3 Wiederholungen nach 2/10/30 s, danach Warnung im Log). Gesendet wird nur vom führenden Orchestrator im Cluster.

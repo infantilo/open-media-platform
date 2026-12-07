@@ -405,6 +405,8 @@ func (l *Launcher) SetNodeAPIToken(token string) {
 }
 
 type Launcher struct {
+	// MxlHistoryMs liefert den Puffer je MXL-Fluss (Betriebswert OMP_MXL_HISTORY_MS) für jeden Start; nil oder ≤ 0 = MXL-Standard.
+	MxlHistoryMs func() int
 	// serviceToken s. SetServiceToken (nur unter mu schreiben; Lesen im Startpfad ohne Sperre ist unkritisch, weil es
 	// einmal beim Start des Orchestrators gesetzt wird, bevor Instanzen gestartet werden).
 	serviceToken string
@@ -1228,6 +1230,7 @@ func (l *Launcher) startLocalPre(nodeType, version, customLabel string, extraEnv
 		pre(id)
 	}
 	extraEnv = withStateKey(extraEnv, id, optionsFrom)
+	extraEnv = l.withMxlHistory(extraEnv)
 	label := customLabel
 	if label == "" {
 		label = fmt.Sprintf("%s (%s)", entry.Label, id[:8])
@@ -2077,6 +2080,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 		pre(id)
 	}
 	extraEnv = withStateKey(extraEnv, id, optionsFrom)
+	extraEnv = l.withMxlHistory(extraEnv)
 	label := customLabel
 	if label == "" {
 		label = fmt.Sprintf("%s (%s)", nodeType, id[:8])
@@ -2924,6 +2928,24 @@ func (b *tailBuffer) String() string {
 // Neustart (Stop + Start mit neuer ID): er steht im gespeicherten ExtraEnv der Instanz, und
 // Neustart und Migration geben dieses ExtraEnv an die neue Instanz weiter.
 const StateKeyEnv = "OMP_STATE_KEY"
+
+// withMxlHistory setzt den aktuellen Puffer je MXL-Fluss (podmanrun.HistoryKey); der Startort schreibt ihn als
+// Domänenoption. Ein gespeicherter älterer Wert wird ersetzt. Die übergebene Map wird nicht verändert.
+func (l *Launcher) withMxlHistory(extraEnv map[string]string) map[string]string {
+	if l.MxlHistoryMs == nil {
+		return extraEnv
+	}
+	ms := l.MxlHistoryMs()
+	if ms <= 0 {
+		return extraEnv
+	}
+	out := make(map[string]string, len(extraEnv)+1)
+	for k, v := range extraEnv {
+		out[k] = v
+	}
+	out[podmanrun.HistoryKey] = strconv.Itoa(ms)
+	return out
+}
 
 // withStateKey liefert extraEnv mit gesetztem [StateKeyEnv]. Ein geerbter Wert bleibt. Fehlt er
 // (Erststart, oder Instanz aus der Zeit vor dem Schlüssel), gilt die ID der Vorgängerinstanz

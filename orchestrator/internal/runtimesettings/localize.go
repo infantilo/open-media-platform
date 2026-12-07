@@ -13,6 +13,7 @@ var enText = map[string]text{
 	"OMP_OUTBOX_RETENTION_DAYS":            {"Event outbox", "Retention of delivered events in the outbox.", "Retention"},
 	"OMP_HOST_TOKEN_RETENTION_DAYS":        {"Host tokens", "Retention of expired host agent tokens.", "Retention"},
 	"OMP_PROCESS_EXECUTION_RETENTION_DAYS": {"Process executions", "Retention of the execution history of the process engine.", "Retention"},
+	"OMP_MXL_HISTORY_MS":                   {"Buffer per MXL flow", "How far back each MXL flow keeps media (MXL domain option history_duration, default 200 ms). Determines the memory of the flows: a 1080p video flow at 50 frames/s needs about 28 MB per 100 ms (5 frames of 5.5 MB), an audio flow twice the time. Smaller saves memory, but a reader that lags further behind loses frames. Applies to flows created afterwards (restart the workflow); no orchestrator restart needed.", "MXL (memory)"},
 	"OMP_BACKUP_KEEP":                      {"Number of backups", "How many database backups are kept; older ones are deleted when a new one is created.", "Backup"},
 	"OMP_PLACEMENT_CPU_THRESHOLD":          {"CPU — overloaded from", "A host counts as overloaded from this CPU load (no target for new instances).", "Placement (load thresholds)"},
 	"OMP_PLACEMENT_HEALTHY_CPU_THRESHOLD":  {"CPU — healthy up to", "Below this CPU load a host counts as healthy (preferred target).", "Placement (load thresholds)"},

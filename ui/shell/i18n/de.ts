@@ -566,6 +566,7 @@ export const de = {
   "sett.fad7a2": " Hinweis: {p0}",
   "sett.688b22": " {p0} laufende Instanz(en) brauchen einen Neustart (System-Update → „Veraltete Instanzen neu starten“, oder Instanz neu starten).",
   "sett.948895": "„{p0}“ gespeichert — wirksam nach dem nächsten Neustart des Orchestrators.",
+  "sett.savedLive": "„{p0}“ gespeichert — gilt ab sofort für neu startende Instanzen.",
   "sett.27014d": "Einstellungen",
   "sett.089fb5": "Hier werden die bisher nur per Umgebungsvariable möglichen Einstellungen verwaltet. Änderungen an Node-Optionen gelten ",
   "sett.347f18": "für neu gestartete Instanzen (laufende zeigen „veraltet“ bis zum Neustart); Betriebswerte des Orchestrators gelten nach dessen Neustart. ",
@@ -3698,4 +3699,5 @@ export const de = {
   "fj.caller.newscut-proxy": "News Cut: Schnitt-Proxy",
   "fj.caller.preview": "Filtervorschau",
   "fj.caller.manual": "Testjob",
+  "fj.frame": "Bild",
 };

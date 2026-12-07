@@ -20,4 +20,5 @@ Deno.test("Laufzeit und Fortschritt", () => {
   assertEquals(progressText("out_time=00:01:02.500000"), "00:01:02");
   assertEquals(progressText("frame=  10 fps=0.0 q=28.0 size= 0kB time=00:00:04.00 bitrate"), "00:00:04");
   assertEquals(progressText("progress=continue"), "");
+  assertEquals(progressText("frame=613", "Frame"), "Frame 613");
 });

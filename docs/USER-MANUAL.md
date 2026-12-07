@@ -1402,6 +1402,14 @@ normal operation it stays empty:
 
 The settings are divided into three tabs: **Node options** (per node type and instance), **Operating values** (retention, backups, placement thresholds of the orchestrator) and **E-mail alerting**. The **search field** above searches all three tabs at the same time — label, name of the environment variable, description and group; several words must all occur ("audit days"). The tabs show the number of hits; a tab without hits is dimmed, and the view jumps by itself to the first tab with hits (for node options to the first node type with hits, the type selection names the number per type). An empty search field shows everything again. Unsaved entries are kept while searching and switching tabs.
 
+**Memory of the MXL flows.** Under *Operating values → MXL (memory)*, **Buffer per MXL flow** sets how far back each MXL
+flow keeps media (MXL domain option `history_duration`, default 200 ms, allowed 100–2000 ms). Memory depends on it: a
+1080p video flow at 50 frames/s keeps ten frames of about 5.5 MB at 200 ms (about 55 MB), half of that at 100 ms;
+audio flows keep twice the time but are small. Less saves memory, but a reader that lags further behind than the
+buffer loses frames — reduce step by step and watch operation. The value applies right away to all flows created
+afterwards: restart workflows, no orchestrator restart needed. The platform writes it as `options.json` into the domain
+directory of the respective machine when each instance starts (also on host agents).
+
 ### Alarms by e-mail and webhook
 
 Whoever does not look at the UI would otherwise learn nothing of a failed host or a broken pipeline. The orchestrator can therefore send alarms outward: node alarms, host online/offline, media health (broadcast path delivers no media any more) and high load. Identical messages are combined for one minute; an unreachable target slows nothing (3 retries after 2/10/30 s, then a warning in the log). Only the leading orchestrator in the cluster sends.

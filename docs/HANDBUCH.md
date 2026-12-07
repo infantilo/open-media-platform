@@ -930,6 +930,13 @@ vendort in MXL selbst (`third_party/mxl/lib/fabrics/ofi/`).
 
 ### 9.3a MXL-Domains: Betrieb und Best Practice
 
+**Puffer je Fluss (Arbeitsspeicher).** Betriebswert `OMP_MXL_HISTORY_MS` (Standard 200, 100–2000 ms, sofort wirksam):
+der Launcher setzt ihn bei jedem Start als extraEnv `OMP_MXL_HISTORY_MS` (Host-Agent: Freigabeliste), und
+`podmanrun.ApplyDomainEnv` bzw. der Podman-Start schreibt `options.json` mit
+`urn:x-mxl:option:history_duration/v1.0` (Nanosekunden) in das Domänenverzeichnis (und die Zieldomain einer Brücke) —
+die Domänenoption der MXL-Bibliothek v1.1.0. MXL liest sie beim Anlegen eines Flusses: Bildflüsse halten
+history × Bildrate Grains, Tonflüsse das Doppelte der Zeit. Bestehende Flüsse behalten ihre Größe bis zum Neuanlegen.
+
 **Grundsatz: eine Domain, bis es einen Grund für mehr gibt.** Die Standarddomain `default` (`/dev/shm/omp-mxl`) genügt für einen Betrieb mit einer Produktion. Jede zusätzliche Domain kostet Aufmerksamkeit: Verbindungen über Domaingrenzen gibt es nur über eine Brücke, und jede Brücke ist ein Prozess, der Bilder kopiert.
 
 **Wann eine eigene Domain sinnvoll ist**

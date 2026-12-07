@@ -648,6 +648,7 @@ func main() {
 		launcherNATS = natsRequester{nc: nc}
 	}
 	launcherSvc := launcher.New(catalog, cfg.RegistryURL, cfg.NodeNatsURL, launcher.NewStore(database), hub, launcherNATS, launcher.NewCatalogStore(database))
+	launcherSvc.MxlHistoryMs = mxlHistorySource(systemSettingsStore, cfg.MxlHistoryMs)
 	nodeSettingsStore := launcher.NewNodeSettingsStore(database)
 	// ARCHITECTURE.md §24.1, UMSETZUNG.md C16: OMP_ORCHESTRATOR_URL für
 	// jede lokal gestartete Instanz — Control-Plane-Nodes nutzen sie,
@@ -2073,4 +2074,26 @@ func (d hostDirectory) HostLabel(id string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// mxlHistorySource: Puffer je MXL-Fluss für jeden Node-Start — der gespeicherte Betriebswert gilt sofort (ohne Neustart des
+// Orchestrators), sonst der Startwert. Kurz zwischengespeichert, damit ein Workflow-Start nicht je Rolle die DB fragt.
+func mxlHistorySource(store *runtimesettings.Store, startup int) func() int {
+	var mu sync.Mutex
+	var at time.Time
+	val := startup
+	return func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		if store != nil && time.Since(at) > 10*time.Second {
+			at = time.Now()
+			val = startup
+			if ov, err := store.Overrides(); err == nil {
+				if v, err := strconv.Atoi(ov["OMP_MXL_HISTORY_MS"]); err == nil && v > 0 {
+					val = v
+				}
+			}
+		}
+		return val
+	}
 }

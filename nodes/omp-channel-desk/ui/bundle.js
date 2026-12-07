@@ -700,6 +700,7 @@ var de = {
   "sett.fad7a2": " Hinweis: {p0}",
   "sett.688b22": " {p0} laufende Instanz(en) brauchen einen Neustart (System-Update \u2192 \u201EVeraltete Instanzen neu starten\u201C, oder Instanz neu starten).",
   "sett.948895": "\u201E{p0}\u201C gespeichert \u2014 wirksam nach dem n\xE4chsten Neustart des Orchestrators.",
+  "sett.savedLive": "\u201E{p0}\u201C gespeichert \u2014 gilt ab sofort f\xFCr neu startende Instanzen.",
   "sett.27014d": "Einstellungen",
   "sett.089fb5": "Hier werden die bisher nur per Umgebungsvariable m\xF6glichen Einstellungen verwaltet. \xC4nderungen an Node-Optionen gelten ",
   "sett.347f18": "f\xFCr neu gestartete Instanzen (laufende zeigen \u201Everaltet\u201C bis zum Neustart); Betriebswerte des Orchestrators gelten nach dessen Neustart. ",
@@ -3823,7 +3824,8 @@ var de = {
   "fj.caller.newscut": "News Cut: Rendern / Voice-over",
   "fj.caller.newscut-proxy": "News Cut: Schnitt-Proxy",
   "fj.caller.preview": "Filtervorschau",
-  "fj.caller.manual": "Testjob"
+  "fj.caller.manual": "Testjob",
+  "fj.frame": "Bild"
 };
 
 // ui/shell/i18n/en.ts
@@ -4382,6 +4384,7 @@ var en = {
   "sett.fad7a2": " Note: {p0}",
   "sett.688b22": " {p0} running instance(s) need a restart (System update \u2192 \u201CRestart outdated instances\u201D, or restart the instance).",
   "sett.948895": "\u201C{p0}\u201D saved \u2014 effective after the next orchestrator restart.",
+  "sett.savedLive": "\u201C{p0}\u201D saved \u2014 applies right away to instances that start from now on.",
   "sett.27014d": "Settings",
   "sett.089fb5": "Settings that so far could only be set via environment variables are managed here. Changes to node options apply ",
   "sett.347f18": "to newly started instances (running ones show \u201Coutdated\u201D until restarted); orchestrator operating values apply after its restart. ",
@@ -7505,7 +7508,8 @@ var en = {
   "fj.caller.newscut": "News Cut: rendering / voice-over",
   "fj.caller.newscut-proxy": "News Cut: editing proxy",
   "fj.caller.preview": "Filter preview",
-  "fj.caller.manual": "Test job"
+  "fj.caller.manual": "Test job",
+  "fj.frame": "Frame"
 };
 
 // ui/shell/i18n.ts

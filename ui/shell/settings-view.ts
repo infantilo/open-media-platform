@@ -145,7 +145,7 @@ class SettingsView extends HTMLElement {
     const r = await this.#call(`/api/v1/admin/settings/system/${encodeURIComponent(item.key)}`, "PUT", { value });
     if (r.ok) {
       this.#drafts.delete("sys|" + item.key);
-      this.#message = tr("sett.948895", { p0: item.label });
+      this.#message = item.live ? tr("sett.savedLive", { p0: item.label }) : tr("sett.948895", { p0: item.label });
     }
     await this.#load();
   }

@@ -92,7 +92,7 @@ export class FfmpegJobsPanel extends HTMLElement {
         for (const j of list) {
           const tr = document.createElement("tr");
           const state = j.state === "running" ? (j.paused ? t("fj.paused") : t("fj.running")) : t("fj.queued");
-          const cells = [this.#caller(j.spec.caller), j.spec.label ?? "", this.#hostLabel(j.host), state, since(j, now), j.state === "queued" ? (j.wait ?? "") : progressText(j.progress)];
+          const cells = [this.#caller(j.spec.caller), j.spec.label ?? "", this.#hostLabel(j.host), state, since(j, now), j.state === "queued" ? (j.wait ?? "") : progressText(j.progress, t("fj.frame"))];
           for (const c of cells) {
             const td = document.createElement("td");
             td.style.cssText = TD;

@@ -70,6 +70,7 @@ var allowedExtraEnvKeys = map[string]bool{
 	// Getrennte MXL-Domain (Kap. 103): nur der NAME; den Pfad leitet buildEnv aus der lokalen Standarddomain ab.
 	podmanrun.DomainNameKey:       true,
 	podmanrun.TargetDomainNameKey: true, // Zieldomain einer Domain-Brücke
+	podmanrun.HistoryKey:          true, // Puffer je MXL-Fluss (ms), als Domänenoption geschrieben
 	podmanrun.SandboxKey:          true, // abgeschottete Domain: Node in der Mount-Sandbox starten
 	"OMP_WORKFLOW_ID":             true, // 2026-09-30: Workflow-Zugehörigkeit als NMOS-Node-Tag, s. workflows/state.go workflowIDEnvKey
 	// Kap. 81: stabiler Zustandsschlüssel der Instanz (launcher.StateKeyEnv) — der Orchestrator setzt ihn bei JEDEM Start;

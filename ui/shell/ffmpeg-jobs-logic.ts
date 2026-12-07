@@ -52,9 +52,14 @@ export function since(j: FfJob, now: number): string {
   return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} h`;
 }
 
-/** Fortschrittszeile von ffmpeg kurz gefasst: `out_time=00:01:02.5` bzw. `time=…` → „00:01:02“; sonst leer. */
-export function progressText(p: string | undefined): string {
+/**
+ * Fortschrittszeile von ffmpeg kurz gefasst: `out_time=00:01:02.5` bzw. `time=…` → „00:01:02“; `frame=613` (Zeilen von
+ * `-progress`) → „613“ mit Präfix `frameLabel`; sonst leer.
+ */
+export function progressText(p: string | undefined, frameLabel = "Bild"): string {
   if (!p) return "";
   const m = /(?:out_time|time)=(\d+:\d\d:\d\d)/.exec(p);
-  return m ? m[1] : "";
+  if (m) return m[1];
+  const f = /^frame=\s*(\d+)\s*$/.exec(p.trim());
+  return f ? `${frameLabel} ${f[1]}` : "";
 }

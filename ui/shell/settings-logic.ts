@@ -73,6 +73,8 @@ export interface SystemItem {
   active: string;
   override?: string;
   pendingRestart: boolean;
+  /** Gilt sofort nach dem Speichern (kein Neustart des Orchestrators). */
+  live?: boolean;
 }
 
 /** Suche: alle Wörter der Eingabe müssen (ohne Groß-/Kleinschreibung) in einem der Felder vorkommen; leere Eingabe trifft alles. */

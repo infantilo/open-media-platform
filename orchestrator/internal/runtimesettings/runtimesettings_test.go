@@ -91,3 +91,16 @@ func TestStartupInfoMasksSecrets(t *testing.T) {
 		}
 	}
 }
+
+// Sofort wirksame Werte (MXL-Puffer) zeigen den gespeicherten Wert als aktiv und keinen ausstehenden Neustart.
+func TestLiveSettingIsActiveWithoutRestart(t *testing.T) {
+	c := config.Config{MxlHistoryMs: 200}
+	for _, it := range Items(&c, map[string]string{"OMP_MXL_HISTORY_MS": "120"}) {
+		if it.Key == "OMP_MXL_HISTORY_MS" && (it.Active != "120" || it.PendingRestart || !it.Live) {
+			t.Errorf("%+v", it)
+		}
+	}
+	if d, _ := Find("OMP_MXL_HISTORY_MS"); d.Min != 100 || d.Max != 2000 {
+		t.Errorf("Grenzen %v–%v", d.Min, d.Max)
+	}
+}
