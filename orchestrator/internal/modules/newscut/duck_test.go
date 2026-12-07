@@ -87,7 +87,7 @@ func TestVoiceUploadIsLoudnessNormalised(t *testing.T) {
 	if _, err := fmt.Sscanf(strings.TrimSpace(out[i+2:]), "%f", &lufs); err != nil {
 		t.Fatalf("ebur128: %v", err)
 	}
-	if lufs < -26 || lufs > -21 {
+	if lufs < -24.5 || lufs > -21.5 { // zweistufig: höchstens 1,5 LU daneben (einstufig waren es 3–5)
 		t.Errorf("Lautheit %.1f LUFS, erwartet ≈ −23", lufs)
 	}
 }
@@ -108,7 +108,8 @@ func TestOldVoiceIsNormalisedOnResolve(t *testing.T) {
 	dir := t.TempDir()
 	id := "abc123"
 	run(t, "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=300:r=48000:d=4,volume=-40dB", "-ac", "1", "-c:a", "pcm_s16le", filepath.Join(dir, id+".wav"))
-	if err := os.WriteFile(filepath.Join(dir, id+".json"), []byte(`{"frames":100,"rate":{"num":25,"den":1}}`), 0o644); err != nil {
+	// Stand 1 (einstufig angeglichen) gilt als veraltet und wird ebenfalls neu angeglichen
+	if err := os.WriteFile(filepath.Join(dir, id+".json"), []byte(`{"frames":100,"rate":{"num":25,"den":1},"normalized":true}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	v := &voiceStore{dir: dir, tools: tl}
@@ -126,7 +127,24 @@ func TestOldVoiceIsNormalisedOnResolve(t *testing.T) {
 		t.Errorf("nicht angeglichen:\n%s", out[strings.Index(out, "max_volume"):])
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, id+".json"))
-	if !strings.Contains(string(b), `"normalized":true`) {
+	if !strings.Contains(string(b), `"norm":2`) {
 		t.Errorf("Vermerk fehlt: %s", b)
+	}
+}
+
+// Messblock: Zahlen werden übernommen, Stille („-inf“) und fremde Zeichen nicht (sie gelangen sonst in die Filterkette).
+func TestParseLoudnorm(t *testing.T) {
+	block := func(i string) []string {
+		return []string{"[Parsed_loudnorm_0 @ 0x1]", "{", `	"input_i" : "` + i + `",`, `	"input_tp" : "-6.09",`, `	"input_lra" : "2.90",`,
+			`	"input_thresh" : "-51.18",`, `	"target_offset" : "2.14"`, "}"}
+	}
+	m, ok := parseLoudnorm(block("-40.96"))
+	if !ok || m["input_i"] != "-40.96" || m["target_offset"] != "2.14" {
+		t.Errorf("%v %v", m, ok)
+	}
+	for _, bad := range []string{"-inf", "-1:af=x", ""} {
+		if _, ok := parseLoudnorm(block(bad)); ok {
+			t.Errorf("%q angenommen", bad)
+		}
 	}
 }

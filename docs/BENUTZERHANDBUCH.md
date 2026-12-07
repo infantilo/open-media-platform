@@ -1127,7 +1127,7 @@ Material des Eingangs und laufender Aufnahmen.
    der Clip wird frei auf eine leere Stelle gelegt. B-Bilder über O-Ton und Spur A2 verschieben nie andere Clips.
 6. **Voice-over:** *aufnehmen* beginnt an der Einfügemarke; die Zeitleiste läuft dabei stumm live mit (ohne vorher
    zu rendern). Neben dem Knopf zeigt eine Pegelanzeige den Mikrofonpegel (Spitze in dBFS; Sprache etwa −18 bis
-   −6 dB, rot = übersteuert). Die Aufnahme wird danach auf −23 LUFS (EBU R 128, True Peak −2 dBTP) angeglichen, ältere
+   −6 dB, rot = übersteuert). Die Aufnahme wird danach zweistufig (erst messen, dann angleichen) auf −23 LUFS (EBU R 128, True Peak −2 dBTP) gebracht, ältere
    Aufnahmen beim nächsten Zugriff. Unter einem Voice-over senkt das Rendern den O-Ton auf A1 um 12 dB ab (Rampen
    0,25 s); Atmo auf A2 senkt nichts. Die *Mikrofon-Verzögerung* wird am Anfang der Aufnahme abgeschnitten (Wert
    selbst ermitteln). Das Mikrofon geht nur über HTTPS oder auf dem Rechner selbst.

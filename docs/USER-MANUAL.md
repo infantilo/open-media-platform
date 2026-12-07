@@ -1110,7 +1110,7 @@ never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake
    empty spot. B-roll over running sound and track A2 never move other clips.
 6. **Voice-over** records from the insert point while the timeline plays live and muted (no rendering needed). A level
    meter next to the button shows the microphone peak in dBFS (speech roughly −18 to −6 dB, red = clipping). The
-   recording is then normalised to −23 LUFS (EBU R 128, true peak −2 dBTP), older recordings on next access. Under a
+   recording is then normalised in two passes (measure, then adjust) to −23 LUFS (EBU R 128, true peak −2 dBTP), older recordings on next access. Under a
    voice-over the render ducks natural sound on A1 by 12 dB (0.25 s ramps); atmos on A2 does not duck. The *microphone
    delay* is cut off the start of the recording. Browsers allow the microphone only over HTTPS or on the machine itself.
    *▶ Play timeline* (Enter, Esc stops; also on the Stream Deck) plays the timeline live from the insert point using the
