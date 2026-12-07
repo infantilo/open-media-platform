@@ -1142,7 +1142,8 @@ verschiebt die Einfügemarke.
 **Ausgabe** (immer vom gespeicherten Stand; Fortschritt in % unter der Vorschau):
 - *An Playlist anhängen* – nur bei direkt sendbaren Schnitten: hängt die Clips mit Start-/Endmarken an die Playlist
   einer laufenden Playout-Automation an (die bestehende Liste bleibt). Freigabepflicht des Eingangs gilt auch hier.
-- *Vorschau rendern* – kleine Fassung mit Ton, Blenden und Voice-over.
+- *Vorschau rendern* – kleine Fassung mit Ton, Blenden und Voice-over. Abspielen oder Springen in der Vorschau führt
+  die Einfügemarke der Zeitleiste mit.
 - *Als MXF/MP4 ausgeben* – aus den Originalen, progressiv; neues Asset, das der Eingang prüft. Erst nach
   Aufnahmeende möglich.
 - *OpenTimelineIO exportieren* – für den Schnittplatz; Pegel und Blenden stehen nur in den Zusatzdaten.

@@ -1120,7 +1120,8 @@ never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake
 IN, OUT (with timecode), INSERT, OVERWRITE, B-ROLL, AMBIENCE, ◀◀ 10 / 10 ▶▶, TO END, SAVE, PREVIEW, MXF, MP4 (render progress in %). Small devices
 page with the last key. On the Stream Deck + the first dial jogs the source frame by frame (press = play/stop), the second moves the insert point.
 
-**Output** (always the saved version; progress in % below the preview): *preview*; *MXF/MP4* rendered from the originals, progressive, as a new asset
+**Output** (always the saved version; progress in % below the preview): *preview* (playing or seeking it moves the
+timeline insert point along); *MXF/MP4* rendered from the originals, progressive, as a new asset
 for the intake (only after a recording has ended); *OpenTimelineIO* (levels and fades are metadata only); *playout
 list* with in/out marks, only for plain cuts. The list is not loaded into playout automatically, and gap-free
 transitions in the player have not been measured.

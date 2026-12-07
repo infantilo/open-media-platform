@@ -287,10 +287,13 @@ class NewsCutView extends HTMLElement {
   #timeline = el("div", "overflow-x:auto;");
   #inspector = el("div", BOX + "width:260px;flex-shrink:0;");
   #preview = el("video", "width:100%;aspect-ratio:16/9;background:#000;display:block;");
+  #previewFollow = false;
+  #previewRaf = 0;
   #jobs = el("div", DIM + "min-height:3em;");
   #direct = el("div", DIM + "min-height:1.4em;");
 
   connectedCallback() {
+    if (!this.#previewFollow) this.#followPreview();
     deckTabRegister("newscut", "News Cut", this); // Stream Deck: Tab für diese Ansicht (Belegung: deck-logic.ts)
     this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px;";
     this.tabIndex = -1;
@@ -299,6 +302,7 @@ class NewsCutView extends HTMLElement {
   }
   disconnectedCallback() {
     this.#stopLive();
+    this.#preview.pause();
     deckTabUnregister("newscut");
     clearTimeout(this.#deckTimer);
     clearTimeout(this.#proxyTimer);
@@ -901,6 +905,51 @@ class NewsCutView extends HTMLElement {
       img.addEventListener("error", () => img.remove(), { once: true });
       img.src = mediaUrl(`${proxy.key}/thumb/${f}.jpg`);
       box.prepend(img);
+    });
+  }
+
+  // Die Wiedergabeposition der gerenderten Vorschau führt die Einfügemarke mit: beim Abspielen flüssig (nur die Marke
+  // wandert), bei Pause oder Sprung wird sie gesetzt und die Zeitleiste neu gezeichnet. Bild f liegt bei (f+0.5)/fps.
+  #followPreview() {
+    this.#previewFollow = true;
+    const v = this.#preview;
+    const frameNow = () => {
+      const p = this.#data?.project;
+      if (!p) return null;
+      const total = timelineLength(p.doc.clips);
+      return Math.max(0, Math.min(Math.max(0, total - 1), Math.floor(v.currentTime * p.rate.num / p.rate.den)));
+    };
+    const tick = () => {
+      const f = frameNow();
+      if (f !== null && !this.#live && !this.#drag) {
+        const exact = v.currentTime * this.#data!.project.rate.num / this.#data!.project.rate.den;
+        for (const m of this.#timeline.querySelectorAll<HTMLElement>("[data-cursor-offset]")) m.style.left = `${exact * this.#scale + Number(m.dataset.cursorOffset)}px`;
+        this.#cursor = f;
+        const p = this.#data!.project;
+        this.#cursorLabel.textContent = `▶ ${timecode(f, p.rate.num, p.rate.den)}`;
+      }
+      this.#previewRaf = v.paused ? 0 : requestAnimationFrame(tick);
+    };
+    v.addEventListener("play", () => {
+      cancelAnimationFrame(this.#previewRaf);
+      if (v.muted && this.#recorder) return; // nicht während der Voice-over-Aufnahme
+      this.#previewRaf = requestAnimationFrame(tick);
+    });
+    const settle = () => {
+      if (!v.paused || this.#live || this.#drag) return;
+      const f = frameNow();
+      if (f === null) return;
+      cancelAnimationFrame(this.#previewRaf);
+      this.#previewRaf = 0;
+      this.#cursor = f;
+      this.#deckChanged();
+      this.#renderTimeline(); // zeichnet Marke und Bild an der Einfügemarke
+    };
+    v.addEventListener("pause", settle);
+    v.addEventListener("seeked", () => {
+      if (!v.paused) return; // beim Abspielen übernimmt tick
+      const f = frameNow();
+      if (f !== null && f !== this.#cursor) settle(); // eigener Sprung aus #setCursor: nichts zu tun
     });
   }
 
