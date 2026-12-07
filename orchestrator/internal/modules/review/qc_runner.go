@@ -146,6 +146,7 @@ func (t *Tools) ExecProxy() Runner {
 type ExecError struct {
 	Phase string
 	Msg   string
+	Parts []MsgPart // übersetzbare Fassung von Msg (qc_msg.go); leer = Msg unverändert (z. B. Meldung des Werkzeugs)
 }
 
 func (e *ExecError) Error() string {
@@ -158,13 +159,13 @@ func (t *Tools) Discover(ctx context.Context) error {
 		t.versions = map[string]string{}
 		t.filters = map[string]bool{}
 		if t.FFmpeg == "" || t.FFprobe == "" {
-			t.discErr = &ExecError{Phase: "tools", Msg: "ffmpeg/ffprobe nicht gefunden (PATH)"}
+			t.discErr = &ExecError{Phase: "tools", Msg: "ffmpeg/ffprobe nicht gefunden (PATH)", Parts: M("job.tools.missing")}
 			return
 		}
 		for name, bin := range map[string]string{"ffmpeg": t.FFmpeg, "ffprobe": t.FFprobe} {
 			out, code, err := t.R.Run(ctx, bin, []string{"-hide_banner", "-version"}, nil)
 			if err != nil || code != 0 {
-				t.discErr = &ExecError{Phase: "tools", Msg: fmt.Sprintf("%s nicht ausführbar", name)}
+				t.discErr = &ExecError{Phase: "tools", Msg: fmt.Sprintf("%s nicht ausführbar", name), Parts: M("job.tools.broken", name)}
 				return
 			}
 			first := strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]
@@ -172,7 +173,7 @@ func (t *Tools) Discover(ctx context.Context) error {
 		}
 		out, _, err := t.R.Run(ctx, t.FFmpeg, []string{"-hide_banner", "-filters"}, nil)
 		if err != nil {
-			t.discErr = &ExecError{Phase: "tools", Msg: "Filterliste nicht lesbar"}
+			t.discErr = &ExecError{Phase: "tools", Msg: "Filterliste nicht lesbar", Parts: M("job.tools.filters")}
 			return
 		}
 		for _, l := range strings.Split(string(out), "\n") {

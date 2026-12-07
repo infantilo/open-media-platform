@@ -10,8 +10,17 @@ func (*Module) Migrations() []module.Migration {
 		{Version: 3, Name: "review-audio-proxy", SQL: schemaV3},
 		{Version: 4, Name: "review-proxy-progress", SQL: schemaV4},
 		{Version: 5, Name: "review-subtitles", SQL: schemaV5},
+		{Version: 6, Name: "review-qc-finding-msg", SQL: schemaV6},
+		{Version: 7, Name: "review-qc-job-error-msg", SQL: schemaV7},
 	}
 }
+
+// schemaV7: Fehlergrund eines QC-Auftrags als übersetzbare Bausteine (wie die Befunde).
+const schemaV7 = `ALTER TABLE qc_jobs ADD COLUMN IF NOT EXISTS error_msg JSONB;`
+
+// schemaV6: sprachneutrale Bausteine der Befund-Meldung (Schlüssel + Werte, qc_msg.go), aus denen die Oberfläche den Text
+// in der Bediensprache setzt; ältere Befunde behalten nur den deutschen Text.
+const schemaV6 = `ALTER TABLE qc_findings ADD COLUMN IF NOT EXISTS msg JSONB;`
 
 // schemaV5: Untertitel (SRT) aus der Datei erzeugen — ein Auftrag je Zeile, Rechenarbeit im Auto-Untertitel-Node (Sprecher- und Spracherkennung).
 const schemaV5 = `

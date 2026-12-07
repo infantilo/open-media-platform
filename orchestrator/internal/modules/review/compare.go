@@ -60,6 +60,15 @@ type CompareCheck struct {
 	Original string `json:"original,omitempty"`
 	Recorded string `json:"recorded,omitempty"`
 	Message  string `json:"message"`
+	// Msg / OriginalMsg / RecordedMsg: sprachneutrale Bausteine (qc_msg.go); die Oberfläche übersetzt sie, Label über die ID.
+	Msg         []MsgPart `json:"msg,omitempty"`
+	OriginalMsg []MsgPart `json:"originalMsg,omitempty"`
+	RecordedMsg []MsgPart `json:"recordedMsg,omitempty"`
+}
+
+// say setzt Status und Meldung (Bausteine + deutscher Text) einer Vergleichszeile.
+func (c *CompareCheck) say(status string, msg ...MsgPart) {
+	c.Status, c.Msg, c.Message = status, msg, renderDE(msg)
 }
 
 type CompareReport struct {
@@ -149,46 +158,48 @@ func CompareFacts(o, r MediaFacts, opt CompareOptions) []CompareCheck {
 	diff := (r.DurationSec - opt.OffsetSec - o.DurationSec) * 1000
 	c := CompareCheck{ID: "duration", Label: "Dauer", Original: fmt.Sprintf("%.3f s", o.DurationSec), Recorded: fmt.Sprintf("%.3f s", r.DurationSec)}
 	if math.Abs(diff) <= tol+0.5 {
-		c.Status, c.Message = "pass", fmt.Sprintf("Abweichung %.0f ms (erlaubt ±%.0f ms)", diff, tol)
+		c.say("pass", P("cmp.duration.ok", f0(diff), f0(tol)))
 	} else {
-		c.Status, c.Message = "fail", fmt.Sprintf("Abweichung %.0f ms, erlaubt sind ±%.0f ms (Aufnahme-Vorlauf %.2f s abgezogen)", diff, tol, opt.OffsetSec)
+		c.say("fail", P("cmp.duration.bad", f0(diff), f0(tol), f2(opt.OffsetSec)))
 	}
 	add(c)
 	// Bildrate: exakt gleicher Bruch (Wert), 25/1 == 50/2.
 	c = CompareCheck{ID: "framerate", Label: "Bildrate", Original: o.FrameRate, Recorded: r.FrameRate}
 	switch {
 	case o.FrameRate == "" || r.FrameRate == "":
-		c.Status, c.Message = "skipped", "kein Videostream"
+		c.say("skipped", P("cmp.novideo"))
 	case math.Abs(rate(o.FrameRate)-rate(r.FrameRate)) < 1e-6:
-		c.Status, c.Message = "pass", "gleich"
+		c.say("pass", P("cmp.same"))
 	default:
-		c.Status, c.Message = "fail", fmt.Sprintf("%.4f ≠ %.4f Bilder/s", rate(o.FrameRate), rate(r.FrameRate))
+		c.say("fail", P("cmp.framerate.bad", fmt.Sprintf("%.4f", rate(o.FrameRate)), fmt.Sprintf("%.4f", rate(r.FrameRate))))
 	}
 	add(c)
 	// Auflösung: Hinweis, kein Fehler (Aufnahmeprofile dürfen anders skalieren).
 	c = CompareCheck{ID: "resolution", Label: "Auflösung", Original: fmt.Sprintf("%dx%d", o.Width, o.Height), Recorded: fmt.Sprintf("%dx%d", r.Width, r.Height)}
 	if o.Width == r.Width && o.Height == r.Height {
-		c.Status, c.Message = "pass", "gleich"
+		c.say("pass", P("cmp.same"))
 	} else {
-		c.Status, c.Message = "warn", "Auflösung weicht ab (Aufnahmeprofil?)"
+		c.say("warn", P("cmp.resolution.bad"))
 	}
 	add(c)
-	c = CompareCheck{ID: "codec", Label: "Videocodec", Original: o.VideoCodec, Recorded: r.VideoCodec, Status: "pass", Message: "gleich"}
+	c = CompareCheck{ID: "codec", Label: "Videocodec", Original: o.VideoCodec, Recorded: r.VideoCodec}
+	c.say("pass", P("cmp.same"))
 	if o.VideoCodec != r.VideoCodec {
-		c.Status, c.Message = "warn", "Codec weicht ab (Information)"
+		c.say("warn", P("cmp.codec.bad"))
 	}
 	add(c)
 	// Audio
-	c = CompareCheck{ID: "audio", Label: "Audio", Original: fmt.Sprintf("%d Spuren, %d Kanäle, %d Hz", o.AudioStreams, o.Channels, o.SampleRate), Recorded: fmt.Sprintf("%d Spuren, %d Kanäle, %d Hz", r.AudioStreams, r.Channels, r.SampleRate)}
+	c = CompareCheck{ID: "audio", Label: "Audio", OriginalMsg: M("cmp.audiofacts", o.AudioStreams, o.Channels, o.SampleRate), RecordedMsg: M("cmp.audiofacts", r.AudioStreams, r.Channels, r.SampleRate)}
+	c.Original, c.Recorded = renderDE(c.OriginalMsg), renderDE(c.RecordedMsg)
 	switch {
 	case o.AudioStreams == 0 && r.AudioStreams == 0:
-		c.Status, c.Message = "skipped", "kein Audio"
+		c.say("skipped", P("cmp.noaudio"))
 	case r.AudioStreams == 0:
-		c.Status, c.Message = "fail", "Aufnahme ohne Ton"
+		c.say("fail", P("cmp.audio.missing"))
 	case o.Channels != r.Channels || o.SampleRate != r.SampleRate:
-		c.Status, c.Message = "warn", "Kanalzahl oder Abtastrate weicht ab"
+		c.say("warn", P("cmp.audio.bad"))
 	default:
-		c.Status, c.Message = "pass", "gleich"
+		c.say("pass", P("cmp.same"))
 	}
 	add(c)
 	return out
@@ -258,12 +269,15 @@ func (t *Tools) Compare(ctx context.Context, orig, rec string, opt CompareOption
 		off, ok, err := t.EstimateOffset(ctx, orig, rec, 5)
 		switch {
 		case err != nil:
-			autoNote = &CompareCheck{ID: "offset", Label: "Vorlauf", Status: "warn", Message: "automatische Bestimmung nicht möglich: " + err.Error()}
+			autoNote = &CompareCheck{ID: "offset", Label: "Vorlauf"}
+			autoNote.say("warn", P("cmp.offset.error"), P("raw", err.Error()))
 		case !ok:
-			autoNote = &CompareCheck{ID: "offset", Label: "Vorlauf", Status: "warn", Message: fmt.Sprintf("nicht eindeutig bestimmbar (z. B. fast einfarbiges Bild) — es gilt %.2f s", opt.OffsetSec)}
+			autoNote = &CompareCheck{ID: "offset", Label: "Vorlauf"}
+			autoNote.say("warn", P("cmp.offset.unclear", f2(opt.OffsetSec)))
 		default:
 			opt.OffsetSec, offsetAuto = off, true
-			autoNote = &CompareCheck{ID: "offset", Label: "Vorlauf", Status: "pass", Message: offsetText(off)}
+			autoNote = &CompareCheck{ID: "offset", Label: "Vorlauf"}
+			autoNote.say("pass", offsetMsg(off))
 		}
 	}
 	rep := CompareReport{Original: of, Recorded: rf, Checks: CompareFacts(of, rf, opt), OffsetSec: opt.OffsetSec, OffsetAuto: offsetAuto}
@@ -273,20 +287,20 @@ func (t *Tools) Compare(ctx context.Context, orig, rec string, opt CompareOption
 	q := CompareCheck{ID: "quality", Label: "Bildqualität (SSIM)"}
 	switch {
 	case opt.SkipQuality:
-		q.Status, q.Message = "skipped", "nicht gemessen"
+		q.say("skipped", P("cmp.notmeasured"))
 	case of.VideoCodec == "" || rf.VideoCodec == "":
-		q.Status, q.Message = "skipped", "kein Videostream"
+		q.say("skipped", P("cmp.novideo"))
 	default:
 		v, err := t.MeasureSSIM(ctx, orig, rec, opt)
 		if err != nil {
-			q.Status, q.Message = "fail", "Messung fehlgeschlagen: "+err.Error()
+			q.say("fail", P("cmp.ssim.error"), P("raw", err.Error()))
 		} else {
 			rep.SSIM = &v
 			q.Original, q.Recorded = "1.0000", fmt.Sprintf("%.4f", v)
 			if v >= opt.SSIMMin {
-				q.Status, q.Message = "pass", fmt.Sprintf("SSIM %.4f ≥ %.2f (Stichprobe %.0f s ab %.1f s)", v, opt.SSIMMin, opt.SampleSec, opt.SampleStartSec)
+				q.say("pass", P("cmp.ssim.ok", fmt.Sprintf("%.4f", v), f2(opt.SSIMMin), f0(opt.SampleSec), f1(opt.SampleStartSec)))
 			} else {
-				q.Status, q.Message = "fail", fmt.Sprintf("SSIM %.4f < %.2f — Aufnahme weicht sichtbar vom Original ab (oder Versatz %.2f s stimmt nicht)", v, opt.SSIMMin, opt.OffsetSec)
+				q.say("fail", P("cmp.ssim.bad", fmt.Sprintf("%.4f", v), f2(opt.SSIMMin), f2(opt.OffsetSec)))
 			}
 		}
 	}
@@ -428,9 +442,9 @@ func (t *Tools) EstimateOffset(ctx context.Context, orig, rec string, maxSec flo
 }
 
 // offsetText beschreibt den Vorlauf in Worten (negativ: die Aufnahme beginnt erst NACH dem Original).
-func offsetText(off float64) string {
+func offsetMsg(off float64) MsgPart {
 	if off < 0 {
-		return fmt.Sprintf("aus den Bildern bestimmt: Aufnahme beginnt %.2f s nach dem Original (Anfang fehlt)", -off)
+		return P("cmp.offset.late", f2(-off))
 	}
-	return fmt.Sprintf("aus den Bildern bestimmt: Aufnahme beginnt %.2f s vor dem Original", off)
+	return P("cmp.offset.early", f2(off))
 }

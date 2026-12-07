@@ -112,6 +112,7 @@ type Finding struct {
 	Status     string         `json:"status"`
 	Severity   string         `json:"severity"`
 	Message    string         `json:"message"`
+	Msg        []MsgPart      `json:"msg,omitempty"` // sprachneutrale Bausteine der Meldung (qc_msg.go)
 	Measured   map[string]any `json:"measured,omitempty"`
 	Threshold  map[string]any `json:"threshold,omitempty"`
 	StartFrame *int64         `json:"startFrame,omitempty"` // Frame-Index [in …
@@ -150,6 +151,7 @@ type Job struct {
 	Progress    int        `json:"progress"`
 	Attempts    int        `json:"attempts"`
 	Error       string     `json:"error,omitempty"`
+	ErrorMsg    []MsgPart  `json:"errorMsg,omitempty"` // übersetzbare Fassung von Error (qc_msg.go)
 	ReportID    string     `json:"reportId,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	StartedAt   *time.Time `json:"startedAt,omitempty"`

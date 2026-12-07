@@ -3,6 +3,7 @@
 import { t as tt } from "../host.ts";
 import { call, errText } from "./api.ts";
 import { type CompareForm, type CompareReport, compareOptions, sortChecks, STATUS_ICON, statusColor } from "./compare-logic.ts";
+import { msgText } from "./review-logic.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -117,9 +118,12 @@ export class ComparePanel {
         return x;
       };
       td(STATUS_ICON[c.status] ?? "?", `color:${statusColor(c.status)};font-weight:700;`);
-      td(c.label, "font-weight:600;");
-      td(`${c.original ?? ""}${c.original || c.recorded ? " ↔ " : ""}${c.recorded ?? ""}`, "color:var(--omp-text-dim);");
-      td(c.message);
+      const lk = `rv.cmp.check.${c.id}`;
+      const label = tt(lk);
+      td(label === lk ? c.label : label, "font-weight:600;");
+      const o = msgText(c.originalMsg, c.original ?? "", tt), r = msgText(c.recordedMsg, c.recorded ?? "", tt);
+      td(`${o}${o || r ? " ↔ " : ""}${r}`, "color:var(--omp-text-dim);");
+      td(msgText(c.msg, c.message, tt));
       table.append(tr);
     }
     box.append(table);

@@ -1,7 +1,5 @@
 package review
 
-import "fmt"
-
 // HDR-Kennzeichnung einer Datei (Kapitel 79). ffprobe liefert color_transfer/color_primaries/color_space; abgebildet
 // wird auf die Begriffe von NMOS IS-04 v1.3 (`transfer_characteristic`: SDR, HLG, PQ):
 //
@@ -30,9 +28,9 @@ func (q *qcCtx) colorimetry(v map[string]any, depth int) {
 	ct, prim, space := gs(v, "color_transfer"), gs(v, "color_primaries"), gs(v, "color_space")
 	tr, known := TransferOf(ct)
 	measured := map[string]any{"transfer": tr, "colorTransfer": ct, "colorPrimaries": prim, "colorSpace": space, "bitDepth": depth, "labelled": known}
-	msg := fmt.Sprintf("Kennzeichnung %s (color_transfer=%s, primaries=%s)", tr, orDash(ct), orDash(prim))
+	msg := M("color.label", tr, orDash(ct), orDash(prim))
 	if !known {
-		msg = "Übertragungsfunktion nicht gekennzeichnet (SDR angenommen)"
+		msg = M("color.unlabelled")
 	}
 	status, sev := CheckPass, SevInfo
 	if !known {
@@ -41,13 +39,13 @@ func (q *qcCtx) colorimetry(v map[string]any, depth int) {
 	if tr != "SDR" {
 		if depth > 0 && depth < 10 {
 			status, sev = CheckFail, SevMajor
-			msg += fmt.Sprintf(" — HDR braucht mindestens 10 Bit, die Datei hat %d Bit", depth)
+			msg = append(msg, P("color.hdrdepth", depth))
 		}
 		if prim != "bt2020" {
 			if status == CheckPass {
 				status, sev = CheckWarning, SevMinor
 			}
-			msg += fmt.Sprintf(" — HDR erwartet BT.2020-Primärfarben, gekennzeichnet ist %s", orDash(prim))
+			msg = append(msg, P("color.hdrprimaries", orDash(prim)))
 		}
 	}
 	e := q.prof.Expect.Transfer
@@ -56,10 +54,10 @@ func (q *qcCtx) colorimetry(v map[string]any, depth int) {
 		thr["transfer"] = e
 		if !equalFold(tr, e) {
 			status, sev = CheckFail, SevMajor
-			msg += fmt.Sprintf(" — erwartet: %s", e)
+			msg = append(msg, P("color.expected", e))
 		}
 	}
-	q.add(Finding{CheckID: "video.colorimetry", Category: CatVideo, Status: status, Severity: sev, Message: msg, Measured: measured, Threshold: thr})
+	q.add(Finding{CheckID: "video.colorimetry", Category: CatVideo, Status: status, Severity: sev, Msg: msg, Measured: measured, Threshold: thr})
 }
 
 func orDash(s string) string {

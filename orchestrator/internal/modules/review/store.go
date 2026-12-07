@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ var (
 	ErrForbidden  = errors.New("review: nicht berechtigt")
 	ErrClaimed    = errors.New("review: bereits von jemand anderem übernommen")
 	ErrValidation = errors.New("review: ungültige Eingabe")
+	ErrDuplicate  = errors.New("review: Datei ist bereits importiert")
 )
 
 // ValidationError trägt die Einzelmeldungen.
@@ -39,7 +41,8 @@ var Transitions = statemachine.New([][2]string{
 	{StateAwaitingQC, StateInReview}, // Review trotz fehlender QC (Richtlinie)
 	{StateQCRunning, StateAwaitingReview},
 	{StateQCRunning, StateQCFailedToRun},
-	{StateQCRunning, StateAwaitingQC}, // verwaister Auftrag zurückgesetzt
+	{StateAwaitingQC, StateQCFailedToRun}, // wartende QC abgebrochen
+	{StateQCRunning, StateAwaitingQC},     // verwaister Auftrag zurückgesetzt
 	{StateQCRunning, StateInReview},
 	{StateQCFailedToRun, StateAwaitingQC},
 	{StateQCFailedToRun, StateInReview},
@@ -329,12 +332,16 @@ func (s *Store) withItem(ctx context.Context, assetID string, expectedRev int64,
 
 // ---- QC-Aufträge -------------------------------------------------------------------------------------------------
 
-const jobCols = `id, asset_id, source_rev, profile_id, state, phase, progress, attempts, error, report_id, requested_by, created_at, started_at, finished_at`
+const jobCols = `id, asset_id, source_rev, profile_id, state, phase, progress, attempts, error, report_id, requested_by, created_at, started_at, finished_at, error_msg`
 
 func scanJob(r interface{ Scan(...any) error }) (Job, error) {
 	var j Job
 	var st, fin sql.NullTime
-	err := r.Scan(&j.ID, &j.AssetID, &j.SourceRev, &j.ProfileID, &j.State, &j.Phase, &j.Progress, &j.Attempts, &j.Error, &j.ReportID, &j.RequestedBy, &j.CreatedAt, &st, &fin)
+	var emsg []byte
+	err := r.Scan(&j.ID, &j.AssetID, &j.SourceRev, &j.ProfileID, &j.State, &j.Phase, &j.Progress, &j.Attempts, &j.Error, &j.ReportID, &j.RequestedBy, &j.CreatedAt, &st, &fin, &emsg)
+	if len(emsg) > 0 {
+		_ = json.Unmarshal(emsg, &j.ErrorMsg)
+	}
 	if st.Valid {
 		t := st.Time
 		j.StartedAt = &t
@@ -416,6 +423,7 @@ func (s *Store) JobProgress(ctx context.Context, id, phase string, pct int) {
 func (s *Store) RequeueStale(ctx context.Context, olderThan time.Duration, maxAttempts int) ([]Job, error) {
 	rows, err := s.db.QueryContext(ctx, `UPDATE qc_jobs SET state = CASE WHEN attempts >= $2 THEN 'execution_failed' ELSE 'queued' END,
 		error = CASE WHEN attempts >= $2 THEN 'Abgebrochen: Prozess ohne Lebenszeichen (mehrfach)' ELSE error END,
+		error_msg = CASE WHEN attempts >= $2 THEN '[{"key":"job.stale"}]'::jsonb ELSE error_msg END,
 		finished_at = CASE WHEN attempts >= $2 THEN now() ELSE finished_at END
 		WHERE state='running' AND heartbeat_at < now() - make_interval(secs => $1) RETURNING `+jobCols, olderThan.Seconds(), maxAttempts)
 	if err != nil {
@@ -433,16 +441,66 @@ func (s *Store) RequeueStale(ctx context.Context, olderThan time.Duration, maxAt
 	return out, rows.Err()
 }
 
-// FailJob beendet einen Auftrag als „nicht ausführbar“.
-func (s *Store) FailJob(ctx context.Context, id, msg string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE qc_jobs SET state='execution_failed', error=$2, finished_at=now() WHERE id=$1`, id, msg)
+// FailJob beendet einen Auftrag als „nicht ausführbar“ (Grund als Bausteine + deutscher Text).
+func (s *Store) FailJob(ctx context.Context, id string, parts []MsgPart) error {
+	b, _ := json.Marshal(parts)
+	_, err := s.db.ExecContext(ctx, `UPDATE qc_jobs SET state='execution_failed', error=$2, error_msg=$3, finished_at=now() WHERE id=$1`, id, renderDE(parts), b)
 	return err
 }
 
-// CancelJob bricht einen wartenden/laufenden Auftrag ab.
-func (s *Store) CancelJob(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE qc_jobs SET state='cancelled', finished_at=now() WHERE id=$1 AND state IN ('queued','running')`, id)
-	return err
+// CancelJob bricht einen wartenden/laufenden Auftrag ab. ok=false: der Auftrag war schon beendet.
+func (s *Store) CancelJob(ctx context.Context, id string, parts []MsgPart) (bool, error) {
+	b, _ := json.Marshal(parts)
+	res, err := s.db.ExecContext(ctx, `UPDATE qc_jobs SET state='cancelled', error=$2, error_msg=$3, finished_at=now() WHERE id=$1 AND state IN ('queued','running')`, id, renderDE(parts), b)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// ActiveJob: der wartende oder laufende QC-Auftrag eines Eintrags (ErrNotFound, wenn keiner).
+func (s *Store) ActiveJob(ctx context.Context, assetID string) (Job, error) {
+	j, err := scanJob(s.db.QueryRowContext(ctx, `SELECT `+jobCols+` FROM qc_jobs WHERE asset_id=$1 AND state IN ('queued','running') ORDER BY created_at DESC LIMIT 1`, assetID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return j, ErrNotFound
+	}
+	return j, err
+}
+
+// JobState liest nur den Zustand eines Auftrags (Abbruch-Prüfung des laufenden Workers).
+func (s *Store) JobState(ctx context.Context, id string) (string, error) {
+	var st string
+	err := s.db.QueryRowContext(ctx, `SELECT state FROM qc_jobs WHERE id=$1`, id).Scan(&st)
+	return st, err
+}
+
+// SourceRef: ein Eintrag der Arbeitsliste zu einer Quelldatei (Doppel-Import-Prüfung).
+type SourceRef struct {
+	AssetID string `json:"assetId"`
+	Title   string `json:"title"`
+	State   string `json:"state"`
+}
+
+// ItemsBySource: alle Einträge mit lokaler Quelldatei, nach absolutem Pfad (ohne gelöschte Assets).
+func (s *Store) ItemsBySource(ctx context.Context) (map[string]SourceRef, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT r.uri, i.asset_id, COALESCE(a.title,''), i.state FROM review_items i
+		JOIN representations r ON r.id = i.source_rep_id JOIN assets a ON a.id = i.asset_id
+		WHERE a.status NOT IN ('deleted','expired') AND r.storage_provider IN ('filesystem','file','local')`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]SourceRef{}
+	for rows.Next() {
+		var uri string
+		var ref SourceRef
+		if err := rows.Scan(&uri, &ref.AssetID, &ref.Title, &ref.State); err != nil {
+			return nil, err
+		}
+		out[filepath.Clean(strings.TrimPrefix(uri, "file://"))] = ref
+	}
+	return out, rows.Err()
 }
 
 // ---- Berichte ----------------------------------------------------------------------------------------------------
@@ -473,9 +531,13 @@ func (s *Store) SaveReport(ctx context.Context, job Job, out *QCOutput) (Report,
 		if f.Threshold == nil {
 			th = nil
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO qc_findings (report_id, check_id, category, status, severity, message, measured, threshold, start_frame, end_frame, stream, tool, tool_version, analyzed_at, ruleset)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-			rep.ID, f.CheckID, f.Category, f.Status, f.Severity, f.Message, m, th, f.StartFrame, f.EndFrame, f.Stream, f.Tool, f.ToolVer, f.AnalyzedAt, f.Ruleset); err != nil {
+		var msg []byte
+		if len(f.Msg) > 0 {
+			msg, _ = json.Marshal(f.Msg)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO qc_findings (report_id, check_id, category, status, severity, message, measured, threshold, start_frame, end_frame, stream, tool, tool_version, analyzed_at, ruleset, msg)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+			rep.ID, f.CheckID, f.Category, f.Status, f.Severity, f.Message, m, th, f.StartFrame, f.EndFrame, f.Stream, f.Tool, f.ToolVer, f.AnalyzedAt, f.Ruleset, msg); err != nil {
 			return rep, err
 		}
 	}
@@ -514,7 +576,7 @@ func (s *Store) GetReport(ctx context.Context, id string, withFindings bool) (Re
 }
 
 func (s *Store) findings(ctx context.Context, reportID string) ([]Finding, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, check_id, category, status, severity, message, measured, threshold, start_frame, end_frame, stream, tool, tool_version, analyzed_at, ruleset FROM qc_findings WHERE report_id=$1 ORDER BY id`, reportID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, check_id, category, status, severity, message, measured, threshold, start_frame, end_frame, stream, tool, tool_version, analyzed_at, ruleset, msg FROM qc_findings WHERE report_id=$1 ORDER BY id`, reportID)
 	if err != nil {
 		return nil, err
 	}
@@ -522,11 +584,14 @@ func (s *Store) findings(ctx context.Context, reportID string) ([]Finding, error
 	var out []Finding
 	for rows.Next() {
 		var f Finding
-		var m, th []byte
+		var m, th, msg []byte
 		var sf, ef sql.NullInt64
 		var st sql.NullInt32
-		if err := rows.Scan(&f.ID, &f.CheckID, &f.Category, &f.Status, &f.Severity, &f.Message, &m, &th, &sf, &ef, &st, &f.Tool, &f.ToolVer, &f.AnalyzedAt, &f.Ruleset); err != nil {
+		if err := rows.Scan(&f.ID, &f.CheckID, &f.Category, &f.Status, &f.Severity, &f.Message, &m, &th, &sf, &ef, &st, &f.Tool, &f.ToolVer, &f.AnalyzedAt, &f.Ruleset, &msg); err != nil {
 			return nil, err
+		}
+		if len(msg) > 0 {
+			_ = json.Unmarshal(msg, &f.Msg)
 		}
 		_ = json.Unmarshal(m, &f.Measured)
 		_ = json.Unmarshal(th, &f.Threshold)

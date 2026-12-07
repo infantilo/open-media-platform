@@ -657,7 +657,25 @@ func (a *api) importList() http.HandlerFunc {
 		if files == nil {
 			files = []string{}
 		}
-		writeJSON(w, 200, map[string]any{"enabled": true, "files": files})
+		// bereits im Eingang (relativer Pfad → Eintrag): die Oberfläche sperrt diese Dateien für einen zweiten Import
+		imported := map[string]SourceRef{}
+		if refs, err := a.svc.St.ItemsBySource(r.Context()); err == nil {
+			if absRoot, e := filepath.Abs(root); e == nil {
+				if real, e := filepath.EvalSymlinks(absRoot); e == nil {
+					absRoot = real
+				}
+				for _, f := range files {
+					p := filepath.Join(absRoot, f)
+					if real, e := filepath.EvalSymlinks(p); e == nil {
+						p = real
+					}
+					if ref, ok := refs[filepath.Clean(p)]; ok {
+						imported[f] = ref
+					}
+				}
+			}
+		}
+		writeJSON(w, 200, map[string]any{"enabled": true, "files": files, "imported": imported})
 	}
 }
 
@@ -668,6 +686,14 @@ func (a *api) importFile() http.HandlerFunc {
 			return
 		}
 		it, err := a.svc.ImportFile(r.Context(), b.Path, b.Title, actorOf(r))
+		if errors.Is(err, ErrDuplicate) {
+			body := map[string]any{"error": err.Error(), "code": "duplicate"}
+			if it.AssetID != "" {
+				body["existing"] = it
+			}
+			writeJSON(w, http.StatusConflict, body)
+			return
+		}
 		if err != nil {
 			a.writeErr(w, err, nil)
 			return
@@ -785,6 +811,18 @@ func (a *api) listSubtitles() http.HandlerFunc {
 			}
 		}
 		writeJSON(w, 200, map[string]any{"jobs": jobs, "available": avail, "subtitleDir": a.svc.Cfg().SubtitleDir})
+	}
+}
+
+// cancelQC: POST /api/v1/review/items/{id}/qc/cancel — wartende oder laufende QC abbrechen.
+func (a *api) cancelQC() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		it, err := a.svc.CancelQC(r.Context(), r.PathValue("id"), actorOf(r))
+		if err != nil {
+			a.writeErr(w, err, nil)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"item": it})
 	}
 }
 

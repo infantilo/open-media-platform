@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
@@ -35,7 +36,14 @@ type Service struct {
 	Alerter func(kind, assetID, title, message string)
 	Log     *slog.Logger
 	Now     func() time.Time
+	// importing: Dateien, deren Import gerade läuft (Schutz gegen Doppelklick/zweiten Versuch).
+	importing sync.Map
+	// running: laufende QC-Aufträge dieses Prozesses (Job-ID → context.CancelCauseFunc) für den sofortigen Abbruch.
+	running sync.Map
 }
+
+// errQCCancelled: Ursache, wenn ein Bediener die QC abbricht (≠ Shutdown, ≠ Zeitüberschreitung).
+var errQCCancelled = errors.New("QC vom Bediener abgebrochen")
 
 func (s *Service) now() time.Time {
 	if s.Now != nil {
@@ -78,18 +86,18 @@ func LocalPath(r asset.Representation) (string, error) {
 	switch r.Storage.Provider {
 	case "filesystem", "file", "local":
 	default:
-		return "", fmt.Errorf("Ablage %q ist nicht lokal lesbar — die Datei muss zuerst bereitgestellt (materialisiert) werden", r.Storage.Provider)
+		return "", msgErr(nil, P("src.notlocal", r.Storage.Provider))
 	}
 	p := strings.TrimPrefix(r.Storage.URI, "file://")
 	if !filepath.IsAbs(p) {
-		return "", fmt.Errorf("kein absoluter Dateipfad: %q", p)
+		return "", msgErr(nil, P("src.notabs", p))
 	}
 	st, err := os.Stat(p)
 	if err != nil {
-		return "", fmt.Errorf("Datei nicht lesbar: %w", err)
+		return "", msgErr(err, P("src.unreadable"), P("raw", err.Error()))
 	}
 	if !st.Mode().IsRegular() {
-		return "", fmt.Errorf("keine reguläre Datei: %s", p)
+		return "", msgErr(nil, P("src.notregular", p))
 	}
 	return p, nil
 }
@@ -242,6 +250,20 @@ func (s *Service) ImportFile(ctx context.Context, rel, title, actor string) (Ite
 	if err != nil || !st.Mode().IsRegular() || !mediaExt[strings.ToLower(filepath.Ext(full))] {
 		return Item{}, fmt.Errorf("%w: keine unterstützte Mediendatei", ErrValidation)
 	}
+	if _, busy := s.importing.LoadOrStore(full, struct{}{}); busy {
+		return Item{}, fmt.Errorf("%w: die Datei wird gerade importiert", ErrDuplicate)
+	}
+	defer s.importing.Delete(full)
+	// Dieselbe Datei nie zweimal im Eingang: ein bestehender Eintrag (auch archiviert) wird zurückgegeben, nicht dupliziert.
+	// Geänderter Dateiinhalt → am bestehenden Eintrag „QC wiederholen“ (Fingerprint-Vergleich in RequestQC).
+	existing, err := s.St.ItemsBySource(ctx)
+	if err != nil {
+		return Item{}, err
+	}
+	if ref, ok := existing[filepath.Clean(full)]; ok {
+		it, _ := s.St.GetItem(ctx, ref.AssetID)
+		return it, fmt.Errorf("%w: %q", ErrDuplicate, ref.Title)
+	}
 	if title == "" {
 		title = strings.TrimSuffix(filepath.Base(full), filepath.Ext(full))
 	}
@@ -265,7 +287,67 @@ func (s *Service) ImportFile(ctx context.Context, rel, title, actor string) (Ite
 		_, _ = s.Assets.UpdateAssetStatus(a.ID, cur.RowVersion, asset.StatusRegistered, actor)
 	}
 	it, _, err := s.Register(ctx, a.ID, actor)
+	if err != nil || ctx.Err() != nil {
+		// Import abgebrochen (Dialog „Abbrechen“ beendet die Anfrage) oder gescheitert: nichts Halbfertiges zurücklassen —
+		// sonst registriert ScanNew das Asset später doch noch.
+		s.discardImport(context.WithoutCancel(ctx), a.ID, actor)
+		if err == nil {
+			err = ctx.Err()
+		}
+		return Item{}, err
+	}
 	s.audit(actor, a.ID, "import", map[string]any{"file": filepath.Base(full)})
+	return it, nil
+}
+
+// discardImport entfernt einen abgebrochenen Import: Eintrag samt QC-Auftrag, Asset als gelöscht markiert.
+func (s *Service) discardImport(ctx context.Context, assetID, actor string) {
+	if j, err := s.St.ActiveJob(ctx, assetID); err == nil {
+		s.cancelJob(ctx, j.ID, M("job.importCancelled"))
+	}
+	if _, err := s.RemoveItem(ctx, assetID, actor, true, true); err != nil && !errors.Is(err, ErrNotFound) {
+		s.log().Warn("review: abgebrochener Import nicht entfernt", "asset", assetID, "error", err)
+	} else if errors.Is(err, ErrNotFound) {
+		if a, e := s.Assets.GetAsset(assetID); e == nil {
+			_, _ = s.Assets.UpdateAssetStatus(assetID, a.RowVersion, asset.StatusDeleted, actor)
+		}
+	}
+	s.audit(actor, assetID, "import_cancelled", nil)
+}
+
+// cancelJob markiert einen Auftrag als abgebrochen und beendet ihn sofort, falls er in diesem Prozess läuft
+// (läuft er auf einem anderen Orchestrator, sieht dessen Worker den Zustand „cancelled“ bei der nächsten Prüfung).
+func (s *Service) cancelJob(ctx context.Context, jobID string, msg []MsgPart) bool {
+	ok, err := s.St.CancelJob(ctx, jobID, msg)
+	if err != nil {
+		s.log().Warn("review: QC-Auftrag nicht abbrechbar", "job", jobID, "error", err)
+	}
+	if c, found := s.running.Load(jobID); found {
+		c.(context.CancelCauseFunc)(errQCCancelled)
+	}
+	return ok
+}
+
+// CancelQC bricht die wartende oder laufende QC eines Eintrags ab. Der Eintrag geht auf „QC nicht ausführbar“
+// (kein Prüfergebnis); „QC wiederholen“ startet sie neu.
+func (s *Service) CancelQC(ctx context.Context, assetID, actor string) (Item, error) {
+	j, err := s.St.ActiveJob(ctx, assetID)
+	if errors.Is(err, ErrNotFound) {
+		return Item{}, fmt.Errorf("%w: es läuft keine QC", ErrState)
+	}
+	if err != nil {
+		return Item{}, err
+	}
+	if !s.cancelJob(ctx, j.ID, M("job.cancelledBy", actor)) {
+		return Item{}, fmt.Errorf("%w: die QC ist bereits beendet", ErrState)
+	}
+	it, err := s.St.withItem(ctx, assetID, -1, func(tx *sql.Tx, i *Item) (string, map[string]any, error) {
+		if i.State == StateQCRunning || i.State == StateAwaitingQC {
+			i.State = StateQCFailedToRun
+		}
+		return "qc_cancelled", map[string]any{"job": j.ID}, nil
+	}, actor)
+	s.audit(actor, assetID, "qc_cancelled", map[string]any{"job": j.ID})
 	return it, err
 }
 
@@ -361,7 +443,7 @@ func (s *Service) runJob(ctx context.Context, job Job) {
 	log := s.log().With("asset", job.AssetID, "job", job.ID)
 	it, err := s.St.GetItem(ctx, job.AssetID)
 	if err != nil {
-		_ = s.St.FailJob(ctx, job.ID, "Eintrag nicht gefunden")
+		_ = s.St.FailJob(ctx, job.ID, M("job.item.gone"))
 		return
 	}
 	// Zustand: waiting → running
@@ -376,42 +458,60 @@ func (s *Service) runJob(ctx context.Context, job Job) {
 	cfg := s.Cfg()
 	prof, ok := cfg.Profile(job.ProfileID)
 	if !ok {
-		s.failJob(ctx, job, "QC-Profil "+job.ProfileID+" existiert nicht mehr")
+		s.failJob(ctx, job, M("job.profile.gone", job.ProfileID))
 		return
 	}
 	path, err := s.sourcePath(it)
 	if err != nil {
-		s.failJob(ctx, job, err.Error())
+		s.failJob(ctx, job, errParts(err))
 		return
 	}
+	// Eigener Kontext je Auftrag: „QC abbrechen“ beendet die laufenden ffprobe/ffmpeg-Prozesse sofort.
+	jctx, jcancel := context.WithCancelCause(ctx)
+	defer jcancel(nil)
+	s.running.Store(job.ID, jcancel)
+	defer s.running.Delete(job.ID)
 	beat := make(chan struct{})
 	go func() {
-		t := time.NewTicker(15 * time.Second)
+		// alle 3 s: Abbruch von einem anderen Orchestrator erkannt? alle 15 s: Lebenszeichen.
+		t := time.NewTicker(3 * time.Second)
 		defer t.Stop()
-		for {
+		for n := 1; ; n++ {
 			select {
 			case <-beat:
 				return
-			case <-ctx.Done():
+			case <-jctx.Done():
 				return
 			case <-t.C:
-				_, _ = s.St.db.ExecContext(context.Background(), `UPDATE qc_jobs SET heartbeat_at=now() WHERE id=$1 AND state='running'`, job.ID)
+				// abgebrochen, oder Eintrag samt Auftrag entfernt (RemoveItem mit force)
+				if st, err := s.St.JobState(context.Background(), job.ID); (err == nil && st == JobCancelled) || errors.Is(err, sql.ErrNoRows) {
+					jcancel(errQCCancelled)
+					return
+				}
+				if n%5 == 0 {
+					_, _ = s.St.db.ExecContext(context.Background(), `UPDATE qc_jobs SET heartbeat_at=now() WHERE id=$1 AND state='running'`, job.ID)
+				}
 			}
 		}
 	}()
-	out, err := s.Tools.RunQC(ctx, path, prof, func(phase string, pct int) { s.St.JobProgress(ctx, job.ID, phase, pct) })
+	out, err := s.Tools.RunQC(jctx, path, prof, func(phase string, pct int) { s.St.JobProgress(ctx, job.ID, phase, pct) })
 	close(beat)
+	if errors.Is(context.Cause(jctx), errQCCancelled) {
+		// Auftrag + Eintrag hat CancelQC schon umgestellt; ein Teilergebnis wird verworfen.
+		log.Info("QC vom Bediener abgebrochen")
+		return
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			log.Info("QC abgebrochen (Shutdown) — Auftrag wird später fortgesetzt")
 			return
 		}
-		s.failJob(ctx, job, err.Error())
+		s.failJob(ctx, job, errParts(err))
 		return
 	}
 	rep, err := s.St.SaveReport(ctx, job, out)
 	if err != nil {
-		s.failJob(ctx, job, "Bericht nicht speicherbar: "+err.Error())
+		s.failJob(ctx, job, []MsgPart{P("job.report.save"), P("raw", err.Error())})
 		return
 	}
 	// Quelle während der Analyse geändert? Dann ist der Bericht veraltet → neu planen.
@@ -483,8 +583,9 @@ func (s *Service) recordLoudness(assetID string, out *QCOutput, profileID, repor
 // mergeTimeline: der Start-Timecode/Rate aus der Analyse ersetzt die vorläufige Zeitachse der Registrierung.
 func mergeTimeline(old, nw *Timeline) *Timeline { return nw }
 
-func (s *Service) failJob(ctx context.Context, job Job, msg string) {
-	_ = s.St.FailJob(ctx, job.ID, msg)
+func (s *Service) failJob(ctx context.Context, job Job, parts []MsgPart) {
+	_ = s.St.FailJob(ctx, job.ID, parts)
+	msg := renderDE(parts)
 	_, _ = s.St.withItem(ctx, job.AssetID, -1, func(tx *sql.Tx, i *Item) (string, map[string]any, error) {
 		if i.State == StateQCRunning || i.State == StateAwaitingQC {
 			i.State = StateQCFailedToRun

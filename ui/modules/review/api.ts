@@ -7,10 +7,11 @@ export interface ApiResult<T = Record<string, unknown>> {
   data: T;
 }
 
-export async function call<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
+export async function call<T = Record<string, unknown>>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> {
   try {
     const res = await apiFetch(`/api/v1/review${path}`, {
       method,
+      signal,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });

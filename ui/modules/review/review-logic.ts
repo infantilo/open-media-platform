@@ -36,6 +36,8 @@ export interface Finding {
   status: string;
   severity: string;
   message: string;
+  /** Sprachneutrale Bausteine der Meldung (neuere Berichte); fehlt bei älteren — dann gilt `message`. */
+  msg?: { key: string; args?: string[] }[];
   measured?: Record<string, unknown>;
   threshold?: Record<string, unknown>;
   startFrame?: number;
@@ -114,13 +116,36 @@ export interface FindingFilter {
 
 export const NO_FILTER: FindingFilter = { category: "", status: "", severity: "", q: "", onlyIssues: false };
 
-/** Filtert Befunde; Ergebnis nach Status (schlechteste zuerst), dann Position. */
-export function filterFindings(all: Finding[], f: FindingFilter): Finding[] {
+export type MsgParts = { key: string; args?: string[] }[];
+type Tr = (key: string, params?: Record<string, string>) => string;
+
+/** Text aus Server-Bausteinen in der Bediensprache (`rv.qcm.<key>`, {p0}…); ohne Bausteine oder bei unbekanntem Schlüssel der gespeicherte (deutsche) Text. */
+export function msgText(parts: MsgParts | undefined, fallback: string, t: Tr): string {
+  if (!parts?.length) return fallback;
+  let missing = false;
+  const s = parts.map((p) => {
+    const params: Record<string, string> = {};
+    (p.args ?? []).forEach((a, i) => (params["p" + i] = a));
+    const key = "rv.qcm." + p.key;
+    const r = t(key, params);
+    if (r === key) missing = true;
+    return r;
+  }).join("");
+  return missing ? fallback : s;
+}
+
+/** Meldung eines Befunds in der Bediensprache. */
+export function findingText(f: Finding, t: Tr): string {
+  return msgText(f.msg, f.message, t);
+}
+
+/** Filtert Befunde; Ergebnis nach Status (schlechteste zuerst), dann Position. `text` liefert die angezeigte Meldung (Suche). */
+export function filterFindings(all: Finding[], f: FindingFilter, text: (x: Finding) => string = (x) => x.message): Finding[] {
   const q = f.q.trim().toLowerCase();
   return all
     .filter((x) => (!f.category || x.category === f.category) && (!f.status || x.status === f.status) && (!f.severity || x.severity === f.severity))
     .filter((x) => !f.onlyIssues || x.status === "fail" || x.status === "warning")
-    .filter((x) => !q || x.message.toLowerCase().includes(q) || x.checkId.toLowerCase().includes(q))
+    .filter((x) => !q || text(x).toLowerCase().includes(q) || x.checkId.toLowerCase().includes(q))
     .sort((a, b) => (STATUS_RANK[b.status] ?? 0) - (STATUS_RANK[a.status] ?? 0) || (a.startFrame ?? -1) - (b.startFrame ?? -1));
 }
 

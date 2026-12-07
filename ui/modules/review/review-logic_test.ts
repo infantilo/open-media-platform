@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import type { Timeline } from "./timecode.ts";
 import {
-  addSegment, clampFrame, filterFindings, type Finding, keyAction, measuredRows, moveSegment, NO_FILTER, nextBoundary, removeSegment, type Segment, shuttleFrame,
+  addSegment, clampFrame, filterFindings, type Finding, findingText, keyAction, measuredRows, moveSegment, NO_FILTER, nextBoundary, removeSegment, type Segment, shuttleFrame,
   shuttleStep, stateBadge, toServerSegments, updateSegment, validateSegments,
 } from "./review-logic.ts";
 
@@ -150,4 +150,17 @@ Deno.test("Proxy-Fortschritt: wartend ist unbestimmt, laufend zeigt Prozent, Wer
   assertEquals(proxyProgress({ state: "running" }), { pct: 0, waiting: false }); // älterer Server ohne Feld
   assertEquals(proxyProgress({ state: "running", progress: 250 }).pct, 100);
   assertEquals(proxyProgress({ state: "running", progress: -3 }).pct, 0);
+});
+
+Deno.test("findingText: Bausteine übersetzt, ältere Befunde mit gespeichertem Text", () => {
+  const dict: Record<string, string> = { "rv.qcm.label.black": "Black", "rv.qcm.interval.found": " {p0} s ({p1} – {p2})" };
+  const t = (k: string, p?: Record<string, string>) => {
+    let s = dict[k] ?? k;
+    for (const [n, v] of Object.entries(p ?? {})) s = s.replaceAll(`{${n}}`, v);
+    return s;
+  };
+  const base = { checkId: "video.black", category: "video", status: "warning", severity: "minor", tool: "ffmpeg", toolVersion: "", analyzedAt: "", ruleset: "" };
+  assertEquals(findingText({ ...base, message: "Schwarzbild 2.00 s", msg: [{ key: "label.black" }, { key: "interval.found", args: ["2.00", "10:00:00:00", "10:00:02:00"] }] }, t), "Black 2.00 s (10:00:00:00 – 10:00:02:00)");
+  assertEquals(findingText({ ...base, message: "Alter Text" }, t), "Alter Text");
+  assertEquals(findingText({ ...base, message: "Fallback", msg: [{ key: "unbekannt" }] }, t), "Fallback");
 });

@@ -7,6 +7,10 @@ export interface CompareCheck {
   original?: string;
   recorded?: string;
   message: string;
+  /** Übersetzbare Bausteine (Server: qc_msg.go). */
+  msg?: { key: string; args?: string[] }[];
+  originalMsg?: { key: string; args?: string[] }[];
+  recordedMsg?: { key: string; args?: string[] }[];
 }
 
 export interface CompareReport {

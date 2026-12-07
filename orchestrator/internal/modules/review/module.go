@@ -133,6 +133,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("POST /api/v1/review/items/{id}/assign", module.Feature("review.assign"), a.assign())
 	r.Handle("POST /api/v1/review/items/{id}/reassign", module.Feature("review.assign"), a.reassign())
 	r.Handle("POST /api/v1/review/items/{id}/qc", module.Feature("review.qc.run"), a.requestQC())
+	r.Handle("POST /api/v1/review/items/{id}/qc/cancel", module.Feature("review.qc.run"), a.cancelQC())
 	r.Handle("POST /api/v1/review/items/{id}/compare", module.Feature("review.work"), a.compare())
 	r.Handle("GET /api/v1/review/items/{id}/qc/reports", module.Authenticated(), a.listReports())
 	r.Handle("GET /api/v1/review/items/{id}/qc/jobs", module.Authenticated(), a.listJobs())
@@ -286,7 +287,7 @@ func (m *Module) run(ctx context.Context, svc *Service) {
 					for _, j := range re {
 						log.Warn("QC-Auftrag ohne Lebenszeichen", "asset", j.AssetID, "job", j.ID, "now", j.State)
 						if j.State == JobExecFail {
-							svc.failJob(ctx, j, j.Error)
+							svc.failJob(ctx, j, M("job.stale"))
 						}
 					}
 				}

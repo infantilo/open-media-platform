@@ -3,9 +3,9 @@
 //
 // Ehrlichkeit: Das ist eine Analyse mit ffprobe/ffmpeg-Filtern (Metadaten-Probe + Inhaltsprüfungen). Eine Strukturvalidierung
 // nach MXF-Standards (SMPTE ST 377 …) leistet sie nicht — der Hinweis steht im Bericht selbst.
-import { dateLocale, showToast, t as tt } from "../host.ts";
+import { confirmDialog, dateLocale, showToast, t as tt } from "../host.ts";
 import { call, download, errText } from "./api.ts";
-import { countBy, filterFindings, type Finding, type FindingFilter, type Item, measuredRows, NO_FILTER, qcBadge } from "./review-logic.ts";
+import { countBy, filterFindings, type Finding, findingText, msgText, type MsgParts, type FindingFilter, type Item, measuredRows, NO_FILTER, qcBadge } from "./review-logic.ts";
 import { timecodeOf } from "./timecode.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
@@ -21,6 +21,7 @@ export interface Job {
   phase?: string;
   progress: number;
   error?: string;
+  errorMsg?: MsgParts;
   reportId?: string;
   createdAt: string;
   profileId: string;
@@ -118,12 +119,31 @@ export class QcPanel {
       const bar = el("div", "height:6px;background:var(--omp-surface-raised);border-radius:3px;margin-top:6px;overflow:hidden;");
       bar.append(el("div", `height:100%;width:${job.state === "running" ? job.progress : 0}%;background:var(--omp-info);`));
       b.append(bar);
+      if (c.canOperate) {
+        const stop = el("button", "padding:3px 10px;margin-top:8px;", tt("rv.qc.cancel"));
+        stop.dataset.role = "qc-cancel";
+        stop.addEventListener("click", async () => {
+          if (!(await confirmDialog(tt("rv.qc.cancel.confirm"), { confirmLabel: tt("rv.qc.cancel") }))) return;
+          stop.disabled = true;
+          const res = await call("POST", `/items/${c.item.assetId}/qc/cancel`);
+          if (!res.ok) showToast(errText(res.data) || tt("rv.err.generic"));
+          await c.reload();
+          await this.load();
+        });
+        b.append(stop);
+      }
+      this.el.append(b);
+    } else if (job && job.state === "cancelled" && (!this.#report || this.#report.id !== job.reportId)) {
+      const b = el("div", "border:1px solid var(--omp-cue);border-radius:6px;padding:8px 12px;");
+      b.dataset.role = "qc-cancelled";
+      b.append(el("b", "color:var(--omp-cue);", tt("rv.qc.cancelled")));
+      b.append(el("div", "margin-top:4px;color:var(--omp-text-dim);font-size:12px;", tt("rv.qc.cancelled.hint")));
       this.el.append(b);
     } else if (job && job.state === "execution_failed" && (!this.#report || this.#report.id !== job.reportId)) {
       const b = el("div", "border:1px solid var(--omp-error);border-radius:6px;padding:8px 12px;background:rgba(239,83,80,.08);");
       b.dataset.role = "qc-exec-failed";
       b.append(el("b", "color:var(--omp-error);", tt("rv.qc.execfailed")));
-      b.append(el("div", "margin-top:4px;", job.error || ""));
+      b.append(el("div", "margin-top:4px;", msgText(job.errorMsg, job.error || "", tt)));
       b.append(el("div", "margin-top:4px;color:var(--omp-text-dim);font-size:12px;", tt("rv.qc.execfailed.hint")));
       this.el.append(b);
     }
@@ -249,7 +269,8 @@ export class QcPanel {
     const r = this.#report!;
     const tl = this.#ctx.item.timeline;
     list.replaceChildren();
-    const shown = filterFindings(r.findings, this.#filter);
+    const text = (f: Finding) => findingText(f, tt);
+    const shown = filterFindings(r.findings, this.#filter, text);
     list.append(el("div", "font-size:11px;color:var(--omp-text-dim);", tt("rv.qc.shown", { p0: shown.length, p1: r.findings.length })));
     for (const x of shown) {
       const id = x.id ?? Math.random();
@@ -259,7 +280,7 @@ export class QcPanel {
       const head = el("div", "display:flex;gap:8px;align-items:center;padding:4px 8px;cursor:pointer;");
       head.append(el("span", `color:${ST_COLOR[x.status]};width:16px;text-align:center;font-weight:700;`, ST_ICON[x.status] ?? "?"));
       head.append(el("span", "font:11px var(--omp-font-mono);color:var(--omp-text-dim);min-width:170px;", x.checkId + (x.stream !== undefined ? `#${x.stream + 1}` : "")));
-      head.append(el("span", "flex:1;", x.message));
+      head.append(el("span", "flex:1;", text(x)));
       if (x.startFrame !== undefined && tl) {
         const go = el("button", "padding:1px 7px;font:11px var(--omp-font-mono);", `▶ ${timecodeOf(tl, x.startFrame)}`);
         go.title = tt("rv.qc.goto");

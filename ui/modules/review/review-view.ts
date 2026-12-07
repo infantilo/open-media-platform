@@ -302,14 +302,20 @@ class ReviewView extends HTMLElement {
   }
 
   async #importDialog() {
-    const r = await call<{ enabled: boolean; files: string[] }>("GET", "/import/files");
+    const r = await call<{ enabled: boolean; files: string[]; imported?: Record<string, { assetId: string; title: string }> }>("GET", "/import/files");
     if (!r.ok || !r.data.enabled) {
       showToast(tt("rv.import.disabled"));
       return;
     }
     const files = r.data.files;
+    const imported = r.data.imported ?? {};
     if (!files.length) {
       showToast(tt("rv.import.nofiles"));
+      return;
+    }
+    const free = files.filter((f) => !imported[f]);
+    if (!free.length) {
+      showToast(tt("rv.import.allimported"));
       return;
     }
     const overlay = el("div");
@@ -322,11 +328,14 @@ class ReviewView extends HTMLElement {
     const sel = el("select", "width:100%;") as HTMLSelectElement;
     sel.size = Math.min(12, files.length);
     for (const f of files) {
-      const o = el("option", "", f);
+      // Bereits im Eingang: sichtbar, aber nicht wählbar — dieselbe Datei wird nie zweimal importiert.
+      const ref = imported[f];
+      const o = el("option", "", ref ? tt("rv.import.already", { p0: f, p1: ref.title || ref.assetId }) : f);
       o.value = f;
+      o.disabled = !!ref;
       sel.append(o);
     }
-    sel.value = files[0];
+    sel.value = free[0];
     sel.dataset.role = "import-file";
     const title = el("input", "width:100%;box-sizing:border-box;margin-top:8px;") as HTMLInputElement;
     title.placeholder = tt("rv.import.title");
@@ -335,10 +344,37 @@ class ReviewView extends HTMLElement {
     const ok = el("button", "", tt("rv.import.do"));
     ok.className = "omp-btn-primary";
     ok.dataset.role = "import-ok";
-    cancel.addEventListener("click", () => overlay.remove());
+    ok.style.minWidth = "10em"; // fester Platz für „Wird importiert …“, kein Layout-Sprung
+    // Während der Import läuft: Auswahl und „Importieren“ gesperrt, sichtbar „läuft“; „Abbrechen“ bleibt
+    // bedienbar und bricht die Anfrage ab — der Server räumt den halb angelegten Eintrag dann weg.
+    let pending: AbortController | null = null;
+    const setBusy = (on: boolean) => {
+      for (const c of [ok, sel, title]) (c as HTMLButtonElement).disabled = on;
+      ok.textContent = on ? tt("rv.import.busy") : tt("rv.import.do");
+      m.setAttribute("aria-busy", on ? "true" : "false");
+    };
+    cancel.addEventListener("click", () => {
+      if (pending) {
+        pending.abort();
+        showToast(tt("rv.import.aborted"));
+      }
+      overlay.remove();
+    });
     ok.addEventListener("click", async () => {
-      const res = await call("POST", "/import", { path: sel.value, title: title.value });
+      if (pending) return;
+      pending = new AbortController();
+      setBusy(true);
+      const res = await call<{ code?: string; existing?: { title?: string; assetId?: string } }>("POST", "/import", { path: sel.value, title: title.value }, pending.signal);
+      if (pending.signal.aborted) return;
+      pending = null;
       if (!res.ok) {
+        setBusy(false);
+        if (res.data.code === "duplicate") {
+          showToast(tt("rv.import.duplicate", { p0: res.data.existing?.title || sel.value }));
+          overlay.remove();
+          void this.#refresh();
+          return;
+        }
         showToast(errText(res.data) || tt("rv.err.generic"));
         return;
       }

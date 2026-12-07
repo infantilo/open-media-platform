@@ -51,6 +51,9 @@ func (q *qcCtx) add(f Finding) {
 	}
 	f.AnalyzedAt = q.at
 	f.Ruleset = q.prof.Ruleset()
+	if f.Message == "" && len(f.Msg) > 0 {
+		f.Message = renderDE(f.Msg)
+	}
 	q.findings = append(q.findings, f)
 }
 
@@ -58,8 +61,8 @@ func ptr[T any](v T) *T { return &v }
 
 // notEvaluated: Prüfung konnte nicht ausgewertet werden. incomplete=true zählt für den Gesamtstatus (die Analyse ist
 // dann unvollständig), false heißt „by design nicht gefordert / nicht verfügbar“.
-func (q *qcCtx) notEvaluated(id, cat, why string, incomplete bool, tool string) {
-	q.add(Finding{CheckID: id, Category: cat, Status: CheckNotEvaluated, Severity: SevInfo, Message: why, Tool: tool,
+func (q *qcCtx) notEvaluated(id, cat string, why []MsgPart, incomplete bool, tool string) {
+	q.add(Finding{CheckID: id, Category: cat, Status: CheckNotEvaluated, Severity: SevInfo, Msg: why, Tool: tool,
 		Measured: map[string]any{"incomplete": incomplete}})
 }
 
@@ -127,13 +130,13 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 	}
 	jerr := json.Unmarshal(stdout, &probe)
 	if code != 0 || jerr != nil || probe.Error != nil || len(probe.Streams) == 0 {
-		msg := "ffprobe konnte die Datei nicht lesen"
+		why := P("probe.unreadable.default")
 		if probe.Error != nil {
-			msg = gs(probe.Error, "string")
+			why = P("raw", gs(probe.Error, "string")) // Meldung von ffprobe selbst (englisch)
 		}
 		q.add(Finding{CheckID: "container.readable", Category: CatContainer, Status: CheckFail, Severity: SevCritical,
-			Message: "Datei nicht lesbar oder ohne Streams: " + msg, Measured: map[string]any{"ffprobeExit": code}})
-		q.notEvaluated("analysis.content", CatContent, "Inhaltsprüfungen übersprungen, weil die Datei nicht lesbar ist", false, "ffmpeg")
+			Msg: []MsgPart{P("probe.unreadable"), why}, Measured: map[string]any{"ffprobeExit": code}})
+		q.notEvaluated("analysis.content", CatContent, M("analysis.skipped"), false, "ffmpeg")
 		return q.finish(out), nil
 	}
 	out.Streams, _ = json.Marshal(map[string]any{"format": probe.Format, "streams": probe.Streams})
@@ -161,24 +164,24 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 		}
 	}
 	q.add(Finding{CheckID: "container.readable", Category: CatContainer, Status: CheckPass, Severity: SevInfo,
-		Message:  "Datei lesbar, Streams: " + strconv.Itoa(len(probe.Streams)),
+		Msg:      M("container.readable", len(probe.Streams)),
 		Measured: map[string]any{"streams": len(probe.Streams), "probeScore": gn(probe.Format, "probe_score")}})
 	fmtName := gs(probe.Format, "format_name")
 	q.add(Finding{CheckID: "container.format", Category: CatContainer, Status: CheckPass, Severity: SevInfo,
-		Message:  fmt.Sprintf("Container %s", gs(probe.Format, "format_long_name")),
+		Msg:      M("container.format", gs(probe.Format, "format_long_name")),
 		Measured: map[string]any{"formatName": fmtName, "duration": gn(probe.Format, "duration"), "sizeBytes": gn(probe.Format, "size"), "bitRate": gn(probe.Format, "bit_rate")}})
 	ftags := tagsOf(probe.Format)
 	if strings.Contains(fmtName, "mxf") {
 		q.add(Finding{CheckID: "container.mxf", Category: CatContainer, Status: CheckPass, Severity: SevInfo,
-			Message:  "MXF gelesen (nur ffprobe-Parser; keine Strukturvalidierung nach SMPTE ST 377 — dafür fehlt hier ein Spezialwerkzeug)",
+			Msg:      M("container.mxf"),
 			Measured: map[string]any{"operationalPattern": gs(ftags, "operational_pattern_ul"), "company": gs(ftags, "company_name"), "product": gs(ftags, "product_name"), "version": gs(ftags, "product_version")}})
 	}
 	if e := prof.Expect.Container; e != "" {
-		st, sev, msg := CheckPass, SevInfo, "Container entspricht dem Profil"
+		st, sev, msg := CheckPass, SevInfo, M("delivery.container.ok")
 		if !strings.Contains(fmtName, e) {
-			st, sev, msg = CheckFail, SevMajor, fmt.Sprintf("Container %q, erwartet %q", fmtName, e)
+			st, sev, msg = CheckFail, SevMajor, M("delivery.container.bad", fmtName, e)
 		}
-		q.add(Finding{CheckID: "delivery.container", Category: CatDelivery, Status: st, Severity: sev, Message: msg, Measured: map[string]any{"formatName": fmtName}, Threshold: map[string]any{"expected": e}})
+		q.add(Finding{CheckID: "delivery.container", Category: CatDelivery, Status: st, Severity: sev, Msg: msg, Measured: map[string]any{"formatName": fmtName}, Threshold: map[string]any{"expected": e}})
 	}
 
 	// ---- Zeitachse ----
@@ -196,17 +199,17 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 			switch {
 			case tcs == "":
 				q.add(Finding{CheckID: "container.timecode", Category: CatContainer, Status: CheckWarning, Severity: SevMinor,
-					Message: "Kein Start-Timecode in der Datei; 00:00:00:00 angenommen"})
+					Msg: M("timecode.none")})
 			case tcErr != nil:
 				q.add(Finding{CheckID: "container.timecode", Category: CatContainer, Status: CheckWarning, Severity: SevMinor,
-					Message: "Start-Timecode nicht auswertbar: " + tcs, Measured: map[string]any{"startTimecode": tcs}})
+					Msg: M("timecode.bad", tcs), Measured: map[string]any{"startTimecode": tcs}})
 			default:
 				q.add(Finding{CheckID: "container.timecode", Category: CatContainer, Status: CheckPass, Severity: SevInfo,
-					Message: "Start-Timecode " + tcs, Measured: map[string]any{"startTimecode": tcs, "dropFrame": tl.DropFrame}})
+					Msg: M("timecode.ok", tcs), Measured: map[string]any{"startTimecode": tcs, "dropFrame": tl.DropFrame}})
 			}
 			if tl.VFR {
 				q.add(Finding{CheckID: "video.vfr", Category: CatVideo, Status: CheckWarning, Severity: SevMajor,
-					Message:  "Variable Bildrate: Frame-Positionen beziehen sich auf den CFR-Review-Proxy und sind nur näherungsweise",
+					Msg:      M("video.vfr"),
 					Measured: map[string]any{"rFrameRate": gs(video, "r_frame_rate"), "avgFrameRate": gs(video, "avg_frame_rate")}})
 			}
 			dur := gn(video, "duration")
@@ -215,11 +218,11 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 			}
 			expect := int64(math.Round(dur * tl.Rate.Float()))
 			frames := tl.DurationFrames
-			st, sev, msg := CheckPass, SevInfo, fmt.Sprintf("%d Bilder (%s)", frames, gs(video, "r_frame_rate"))
+			st, sev, msg := CheckPass, SevInfo, M("frames.ok", frames, gs(video, "r_frame_rate"))
 			if math.Abs(float64(frames-expect)) > 1 {
-				st, sev, msg = CheckWarning, SevMinor, fmt.Sprintf("Bildanzahl %d weicht von Dauer×Bildrate (%d) ab", frames, expect)
+				st, sev, msg = CheckWarning, SevMinor, M("frames.bad", frames, expect)
 			}
-			q.add(Finding{CheckID: "video.frame_count", Category: CatVideo, Status: st, Severity: sev, Message: msg,
+			q.add(Finding{CheckID: "video.frame_count", Category: CatVideo, Status: st, Severity: sev, Msg: msg,
 				Measured: map[string]any{"frames": frames, "expected": expect}})
 		}
 		w, h := gn(video, "width"), gn(video, "height")
@@ -227,7 +230,7 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 		depth := bitDepth(pix, gn(video, "bits_per_raw_sample"))
 		fo := gs(video, "field_order")
 		q.add(Finding{CheckID: "video.format", Category: CatVideo, Status: CheckPass, Severity: SevInfo,
-			Message: fmt.Sprintf("%s %.0f×%.0f %s %s", gs(video, "codec_name"), w, h, gs(video, "r_frame_rate"), scanLabel(fo)),
+			Msg: []MsgPart{P("video.format", gs(video, "codec_name"), f0(w), f0(h), gs(video, "r_frame_rate")), scanLabel(fo)},
 			Measured: map[string]any{"codec": gs(video, "codec_name"), "profile": gs(video, "profile"), "width": w, "height": h, "frameRate": gs(video, "r_frame_rate"),
 				"fieldOrder": fo, "pixFmt": pix, "bitDepth": depth, "chroma": chromaOf(pix), "colorSpace": gs(video, "color_space"),
 				"colorTransfer": gs(video, "color_transfer"), "colorPrimaries": gs(video, "color_primaries"), "colorRange": gs(video, "color_range")}})
@@ -235,10 +238,10 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 		q.deliveryVideo(video, w, h, fo)
 		out.Timeline = tl
 	} else {
-		q.notEvaluated("video.format", CatVideo, "Kein Videostream vorhanden", false, "ffprobe")
+		q.notEvaluated("video.format", CatVideo, M("video.none"), false, "ffprobe")
 	}
 	if nVideo > 1 {
-		q.add(Finding{CheckID: "video.multiple", Category: CatVideo, Status: CheckWarning, Severity: SevMinor, Message: fmt.Sprintf("%d Videostreams; analysiert wird nur der erste", nVideo)})
+		q.add(Finding{CheckID: "video.multiple", Category: CatVideo, Status: CheckWarning, Severity: SevMinor, Msg: M("video.multiple", nVideo)})
 	}
 	q.audioFormat(audios, others)
 
@@ -271,7 +274,7 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 	// ---- 4. Audio-Analyse je Spur ----
 	for i, a := range audios {
 		if i >= prof.MaxAudioStreams {
-			q.notEvaluated("audio.analysis", CatAudio, fmt.Sprintf("Nur die ersten %d Tonspuren analysiert (%d vorhanden)", prof.MaxAudioStreams, len(audios)), false, "ffmpeg")
+			q.notEvaluated("audio.analysis", CatAudio, M("audio.toomany", prof.MaxAudioStreams, len(audios)), false, "ffmpeg")
 			break
 		}
 		progress(fmt.Sprintf("audio %d/%d", i+1, len(audios)), 55+int(40*float64(i)/float64(len(audios))))
@@ -287,7 +290,7 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 
 func qcExec(phase string, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return &ExecError{Phase: phase, Msg: "Zeitlimit überschritten"}
+		return &ExecError{Phase: phase, Msg: "Zeitlimit überschritten", Parts: M("job.timeout")}
 	}
 	if errors.Is(err, context.Canceled) {
 		return err
@@ -319,18 +322,18 @@ func (q *qcCtx) finish(out *QCOutput) *QCOutput {
 	return out
 }
 
-func scanLabel(fo string) string {
+func scanLabel(fo string) MsgPart {
 	switch fo {
 	case "progressive":
-		return "progressiv"
+		return P("scan.progressive")
 	case "tt":
-		return "interlaced (TFF)"
+		return P("scan.tt")
 	case "bb":
-		return "interlaced (BFF)"
+		return P("scan.bb")
 	case "tb", "bt":
-		return "interlaced (gemischt)"
+		return P("scan.mixed")
 	}
-	return "Halbbild-Reihenfolge unbekannt"
+	return P("scan.unknown")
 }
 
 func chromaOf(pix string) string {
@@ -361,15 +364,15 @@ func (q *qcCtx) deliveryVideo(v map[string]any, w, h float64, fo string) {
 	e := q.prof.Expect
 	if e.Width > 0 || e.Height > 0 {
 		ok := (e.Width == 0 || int(w) == e.Width) && (e.Height == 0 || int(h) == e.Height)
-		q.deliv("delivery.resolution", ok, fmt.Sprintf("Auflösung %.0f×%.0f, erwartet %d×%d", w, h, e.Width, e.Height), map[string]any{"width": w, "height": h}, map[string]any{"width": e.Width, "height": e.Height})
+		q.deliv("delivery.resolution", ok, M("delivery.resolution", f0(w), f0(h), e.Width, e.Height), map[string]any{"width": w, "height": h}, map[string]any{"width": e.Width, "height": e.Height})
 	}
 	if e.FrameRate != "" {
 		want, _ := ParseRate(e.FrameRate)
 		got, ok := parseFPS(gs(v, "r_frame_rate"))
-		q.deliv("delivery.framerate", ok && got == want, fmt.Sprintf("Bildrate %s, erwartet %s", gs(v, "r_frame_rate"), e.FrameRate), map[string]any{"frameRate": gs(v, "r_frame_rate")}, map[string]any{"frameRate": e.FrameRate})
+		q.deliv("delivery.framerate", ok && got == want, M("delivery.framerate", gs(v, "r_frame_rate"), e.FrameRate), map[string]any{"frameRate": gs(v, "r_frame_rate")}, map[string]any{"frameRate": e.FrameRate})
 	}
 	if len(e.VideoCodecs) > 0 {
-		q.deliv("delivery.codec", contains(e.VideoCodecs, gs(v, "codec_name")), fmt.Sprintf("Video-Codec %s, erlaubt: %s", gs(v, "codec_name"), strings.Join(e.VideoCodecs, ", ")), map[string]any{"codec": gs(v, "codec_name")}, map[string]any{"allowed": e.VideoCodecs})
+		q.deliv("delivery.codec", contains(e.VideoCodecs, gs(v, "codec_name")), M("delivery.codec", gs(v, "codec_name"), strings.Join(e.VideoCodecs, ", ")), map[string]any{"codec": gs(v, "codec_name")}, map[string]any{"allowed": e.VideoCodecs})
 	}
 	if len(e.VideoProfiles) > 0 {
 		got := strings.ToLower(gs(v, "profile"))
@@ -379,33 +382,33 @@ func (q *qcCtx) deliveryVideo(v map[string]any, w, h float64, fo string) {
 				ok = true
 			}
 		}
-		q.deliv("delivery.video_profile", ok, fmt.Sprintf("Videoprofil %q, erwartet: %s", gs(v, "profile"), strings.Join(e.VideoProfiles, " / ")), map[string]any{"profile": gs(v, "profile")}, map[string]any{"profiles": e.VideoProfiles})
+		q.deliv("delivery.video_profile", ok, M("delivery.video_profile", gs(v, "profile"), strings.Join(e.VideoProfiles, " / ")), map[string]any{"profile": gs(v, "profile")}, map[string]any{"profiles": e.VideoProfiles})
 	}
 	if e.Chroma != "" {
 		got := chromaOf(gs(v, "pix_fmt"))
-		q.deliv("delivery.chroma", got == e.Chroma, fmt.Sprintf("Chroma %s, erwartet %s", got, e.Chroma), map[string]any{"chroma": got}, map[string]any{"chroma": e.Chroma})
+		q.deliv("delivery.chroma", got == e.Chroma, M("delivery.chroma", got, e.Chroma), map[string]any{"chroma": got}, map[string]any{"chroma": e.Chroma})
 	}
 	if e.VideoBitDepth > 0 {
 		d := bitDepth(gs(v, "pix_fmt"), gn(v, "bits_per_raw_sample"))
-		q.deliv("delivery.video_bitdepth", d >= e.VideoBitDepth, fmt.Sprintf("Bildtiefe %d Bit, mindestens %d erwartet", d, e.VideoBitDepth), map[string]any{"bitDepth": d}, map[string]any{"min": e.VideoBitDepth})
+		q.deliv("delivery.video_bitdepth", d >= e.VideoBitDepth, M("delivery.video_bitdepth", d, e.VideoBitDepth), map[string]any{"bitDepth": d}, map[string]any{"min": e.VideoBitDepth})
 	}
 	if e.FieldOrder != "" && e.FieldOrder != "any" {
-		q.deliv("delivery.scan", fo == e.FieldOrder, fmt.Sprintf("Halbbild-Reihenfolge %q, erwartet %q", fo, e.FieldOrder), map[string]any{"fieldOrder": fo}, map[string]any{"fieldOrder": e.FieldOrder})
+		q.deliv("delivery.scan", fo == e.FieldOrder, M("delivery.scan", fo, e.FieldOrder), map[string]any{"fieldOrder": fo}, map[string]any{"fieldOrder": e.FieldOrder})
 	}
 }
 
-func (q *qcCtx) deliv(id string, ok bool, msg string, measured, threshold map[string]any) {
+func (q *qcCtx) deliv(id string, ok bool, msg []MsgPart, measured, threshold map[string]any) {
 	st, sev := CheckPass, SevInfo
 	if !ok {
 		st, sev = CheckFail, SevMajor
 	}
-	q.add(Finding{CheckID: id, Category: CatDelivery, Status: st, Severity: sev, Message: msg, Measured: measured, Threshold: threshold})
+	q.add(Finding{CheckID: id, Category: CatDelivery, Status: st, Severity: sev, Msg: msg, Measured: measured, Threshold: threshold})
 }
 
 func (q *qcCtx) audioFormat(audios, others []map[string]any) {
 	e := q.prof.Expect
 	if len(audios) == 0 {
-		q.add(Finding{CheckID: "audio.present", Category: CatAudio, Status: CheckWarning, Severity: SevMajor, Message: "Kein Audiostream vorhanden"})
+		q.add(Finding{CheckID: "audio.present", Category: CatAudio, Status: CheckWarning, Severity: SevMajor, Msg: M("audio.none")})
 	}
 	for i, a := range audios {
 		idx := i
@@ -415,24 +418,24 @@ func (q *qcCtx) audioFormat(audios, others []map[string]any) {
 			bits = int(gn(a, "bits_per_sample"))
 		}
 		q.add(Finding{CheckID: "audio.format", Category: CatAudio, Status: CheckPass, Severity: SevInfo, Stream: &idx,
-			Message:  fmt.Sprintf("Spur %d: %s %s Hz, %.0f Kanal/Kanäle, %d Bit", i+1, gs(a, "codec_name"), gs(a, "sample_rate"), gn(a, "channels"), bits),
+			Msg:      M("audio.format", i+1, gs(a, "codec_name"), gs(a, "sample_rate"), f0(gn(a, "channels")), bits),
 			Measured: map[string]any{"codec": gs(a, "codec_name"), "sampleRate": gn(a, "sample_rate"), "channels": gn(a, "channels"), "bitDepth": bits, "channelLayout": layout}})
 		if layout == "" || layout == "unknown" {
 			q.add(Finding{CheckID: "audio.layout", Category: CatAudio, Status: CheckPass, Severity: SevInfo, Stream: &idx,
-				Message: fmt.Sprintf("Spur %d: Kanalbelegung nicht im Container angegeben (bei MXF: Zuordnung nur über MCA-Labels bestimmbar)", i+1), Measured: map[string]any{"channelLayout": layout}})
+				Msg: M("audio.layout", i+1), Measured: map[string]any{"channelLayout": layout}})
 		}
 		if e.SampleRate > 0 {
-			q.deliv("delivery.samplerate", int(gn(a, "sample_rate")) == e.SampleRate, fmt.Sprintf("Spur %d: %s Hz, erwartet %d", i+1, gs(a, "sample_rate"), e.SampleRate), map[string]any{"sampleRate": gn(a, "sample_rate")}, map[string]any{"sampleRate": e.SampleRate})
+			q.deliv("delivery.samplerate", int(gn(a, "sample_rate")) == e.SampleRate, M("delivery.samplerate", i+1, gs(a, "sample_rate"), e.SampleRate), map[string]any{"sampleRate": gn(a, "sample_rate")}, map[string]any{"sampleRate": e.SampleRate})
 		}
 		if e.MinBitDepth > 0 {
-			q.deliv("delivery.bitdepth", bits >= e.MinBitDepth, fmt.Sprintf("Spur %d: %d Bit, mindestens %d erwartet", i+1, bits, e.MinBitDepth), map[string]any{"bitDepth": bits}, map[string]any{"minBitDepth": e.MinBitDepth})
+			q.deliv("delivery.bitdepth", bits >= e.MinBitDepth, M("delivery.bitdepth", i+1, bits, e.MinBitDepth), map[string]any{"bitDepth": bits}, map[string]any{"minBitDepth": e.MinBitDepth})
 		}
 	}
 	if e.AudioTracks > 0 {
-		q.deliv("delivery.audio_tracks", len(audios) >= e.AudioTracks, fmt.Sprintf("%d Tonspur(en), mindestens %d erwartet", len(audios), e.AudioTracks), map[string]any{"tracks": len(audios)}, map[string]any{"minTracks": e.AudioTracks})
+		q.deliv("delivery.audio_tracks", len(audios) >= e.AudioTracks, M("delivery.audio_tracks", len(audios), e.AudioTracks), map[string]any{"tracks": len(audios)}, map[string]any{"minTracks": e.AudioTracks})
 	}
 	if e.ExactAudioTracks > 0 {
-		q.deliv("delivery.audio_tracks_exact", len(audios) == e.ExactAudioTracks, fmt.Sprintf("%d Tonspur(en), genau %d erwartet", len(audios), e.ExactAudioTracks), map[string]any{"tracks": len(audios)}, map[string]any{"exact": e.ExactAudioTracks})
+		q.deliv("delivery.audio_tracks_exact", len(audios) == e.ExactAudioTracks, M("delivery.audio_tracks_exact", len(audios), e.ExactAudioTracks), map[string]any{"tracks": len(audios)}, map[string]any{"exact": e.ExactAudioTracks})
 	}
 	_ = others
 }
@@ -448,27 +451,27 @@ func (q *qcCtx) syncChecks(video map[string]any, audios []map[string]any, vStart
 		aStart := gn(a, "start_time")
 		if !math.IsNaN(aStart) {
 			off := (aStart - vStart) * 1000
-			st, sev, msg := CheckPass, SevInfo, fmt.Sprintf("Spur %d: Startversatz zum Video %.1f ms", i+1, off)
+			st, sev, msg := CheckPass, SevInfo, M("sync.start_offset", i+1, f1(off))
 			switch {
 			case math.Abs(off) > 5*maxOff:
 				st, sev = CheckFail, SevMajor
 			case math.Abs(off) > maxOff:
 				st, sev = CheckWarning, SevMinor
 			}
-			q.add(Finding{CheckID: "sync.start_offset", Category: CatSync, Status: st, Severity: sev, Message: msg, Stream: &idx,
+			q.add(Finding{CheckID: "sync.start_offset", Category: CatSync, Status: st, Severity: sev, Msg: msg, Stream: &idx,
 				Measured: map[string]any{"offsetMs": off}, Threshold: map[string]any{"maxMs": maxOff}})
 		}
 		aDur := gn(a, "duration")
 		if !math.IsNaN(aDur) && !math.IsNaN(vDur) {
 			d := (aDur - vDur) * 1000
-			st, sev, msg := CheckPass, SevInfo, fmt.Sprintf("Spur %d: Dauerdifferenz zum Video %.1f ms", i+1, d)
+			st, sev, msg := CheckPass, SevInfo, M("sync.duration", i+1, f1(d))
 			switch {
 			case math.Abs(d) > 5*maxDur:
 				st, sev = CheckFail, SevMajor
 			case math.Abs(d) > maxDur:
 				st, sev = CheckWarning, SevMinor
 			}
-			q.add(Finding{CheckID: "sync.duration_mismatch", Category: CatSync, Status: st, Severity: sev, Message: msg, Stream: &idx,
+			q.add(Finding{CheckID: "sync.duration_mismatch", Category: CatSync, Status: st, Severity: sev, Msg: msg, Stream: &idx,
 				Measured: map[string]any{"differenceMs": d}, Threshold: map[string]any{"maxMs": maxDur}})
 		}
 	}
@@ -479,9 +482,9 @@ var discWords = []string{"non-monotonic", "discontinuity", "timestamp", "pts has
 
 func (q *qcCtx) integrity(lines []string, code int, video map[string]any, tl *Timeline) {
 	if len(lines) == 0 && code == 0 {
-		q.add(Finding{CheckID: "media.decode_errors", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Message: "Vollständig dekodiert, keine Fehler gemeldet", Tool: "ffmpeg"})
-		q.add(Finding{CheckID: "container.truncation", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Message: "Keine Hinweise auf abgeschnittene Datei", Tool: "ffmpeg"})
-		q.add(Finding{CheckID: "sync.discontinuity", Category: CatSync, Status: CheckPass, Severity: SevInfo, Message: "Keine Zeitstempelsprünge gemeldet", Tool: "ffmpeg"})
+		q.add(Finding{CheckID: "media.decode_errors", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Msg: M("decode.clean"), Tool: "ffmpeg"})
+		q.add(Finding{CheckID: "container.truncation", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Msg: M("trunc.none"), Tool: "ffmpeg"})
+		q.add(Finding{CheckID: "sync.discontinuity", Category: CatSync, Status: CheckPass, Severity: SevInfo, Msg: M("disc.none"), Tool: "ffmpeg"})
 		return
 	}
 	var trunc, disc, other []string
@@ -504,21 +507,21 @@ func (q *qcCtx) integrity(lines []string, code int, video map[string]any, tl *Ti
 	}
 	if len(other) > 0 || (code != 0 && len(trunc) == 0 && len(disc) == 0) {
 		q.add(Finding{CheckID: "media.decode_errors", Category: CatContainer, Status: CheckFail, Severity: SevMajor, Tool: "ffmpeg",
-			Message: fmt.Sprintf("%d Dekodierfehler/-meldungen", len(other)), Measured: map[string]any{"count": len(other), "exitCode": code, "first": first(other)}})
+			Msg: M("decode.errors", len(other)), Measured: map[string]any{"count": len(other), "exitCode": code, "first": first(other)}})
 	} else {
-		q.add(Finding{CheckID: "media.decode_errors", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Message: "Keine Dekodierfehler", Tool: "ffmpeg"})
+		q.add(Finding{CheckID: "media.decode_errors", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Msg: M("decode.none"), Tool: "ffmpeg"})
 	}
 	if len(trunc) > 0 {
 		q.add(Finding{CheckID: "container.truncation", Category: CatContainer, Status: CheckFail, Severity: SevCritical, Tool: "ffmpeg",
-			Message: "Hinweise auf abgeschnittene/unvollständige Datei", Measured: map[string]any{"count": len(trunc), "first": first(trunc)}})
+			Msg: M("trunc.found"), Measured: map[string]any{"count": len(trunc), "first": first(trunc)}})
 	} else {
-		q.add(Finding{CheckID: "container.truncation", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Message: "Keine Hinweise auf abgeschnittene Datei", Tool: "ffmpeg"})
+		q.add(Finding{CheckID: "container.truncation", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Msg: M("trunc.none"), Tool: "ffmpeg"})
 	}
 	if len(disc) > 0 {
 		q.add(Finding{CheckID: "sync.discontinuity", Category: CatSync, Status: CheckWarning, Severity: SevMajor, Tool: "ffmpeg",
-			Message: fmt.Sprintf("%d Meldung(en) zu Zeitstempelsprüngen", len(disc)), Measured: map[string]any{"count": len(disc), "first": first(disc)}})
+			Msg: M("disc.found", len(disc)), Measured: map[string]any{"count": len(disc), "first": first(disc)}})
 	} else {
-		q.add(Finding{CheckID: "sync.discontinuity", Category: CatSync, Status: CheckPass, Severity: SevInfo, Message: "Keine Zeitstempelsprünge gemeldet", Tool: "ffmpeg"})
+		q.add(Finding{CheckID: "sync.discontinuity", Category: CatSync, Status: CheckPass, Severity: SevInfo, Msg: M("disc.none"), Tool: "ffmpeg"})
 	}
 }
 
@@ -557,7 +560,7 @@ func (q *qcCtx) videoPass(ctx context.Context, file string, video map[string]any
 	}
 	for _, c := range []struct{ filter, id string }{{"blackdetect", "video.black"}, {"freezedetect", "video.freeze"}, {"idet", "video.scan"}} {
 		if !have(c.filter) {
-			q.notEvaluated(c.id, CatVideo, fmt.Sprintf("ffmpeg-Filter %q ist in dieser ffmpeg-Version nicht verfügbar", c.filter), true, "ffmpeg")
+			q.notEvaluated(c.id, CatVideo, M("filter.missing", c.filter), true, "ffmpeg")
 		}
 	}
 	if len(filters) == 0 {
@@ -581,15 +584,15 @@ func (q *qcCtx) videoPass(ctx context.Context, file string, video map[string]any
 	ip.Finish(vStart + dur)
 	if code != 0 {
 		for _, c := range []string{"video.black", "video.freeze", "video.scan"} {
-			q.notEvaluated(c, CatVideo, fmt.Sprintf("Videoanalyse endete mit Exit-Code %d", code), true, "ffmpeg")
+			q.notEvaluated(c, CatVideo, M("video.exitcode", code), true, "ffmpeg")
 		}
 		return nil
 	}
 	if have("blackdetect") {
-		q.intervalFindings("video.black", CatVideo, "Schwarzbild", ip.Black, tl, vStart, dur, p.Black.WarnAboveS, p.Black.FailAboveS, p.Black.MinDurationS, p.Black.IgnoreHeadS, p.Black.IgnoreTailS, nil, "blackdetect")
+		q.intervalFindings("video.black", CatVideo, "black", 0, ip.Black, tl, vStart, dur, p.Black.WarnAboveS, p.Black.FailAboveS, p.Black.MinDurationS, p.Black.IgnoreHeadS, p.Black.IgnoreTailS, nil, "blackdetect")
 	}
 	if have("freezedetect") {
-		q.intervalFindings("video.freeze", CatVideo, "Standbild", ip.Freeze, tl, vStart, dur, p.Freeze.WarnAboveS, p.Freeze.FailAboveS, p.Freeze.MinDurationS, 0, 0, nil, "freezedetect")
+		q.intervalFindings("video.freeze", CatVideo, "freeze", 0, ip.Freeze, tl, vStart, dur, p.Freeze.WarnAboveS, p.Freeze.FailAboveS, p.Freeze.MinDurationS, 0, 0, nil, "freezedetect")
 	}
 	if have("idet") {
 		q.scanFinding(lines, gs(video, "field_order"))
@@ -597,7 +600,8 @@ func (q *qcCtx) videoPass(ctx context.Context, file string, video map[string]any
 	return nil
 }
 
-func (q *qcCtx) intervalFindings(id, cat, label string, iv []Interval, tl *Timeline, base, total, warnAbove, failAbove, minDur, ignoreHead, ignoreTail float64, stream *int, filter string) {
+// kind: black | freeze | silence | gamut (Bausteine label.<kind>/none.<kind>); track: Tonspur (1-basiert) oder 0.
+func (q *qcCtx) intervalFindings(id, cat, kind string, track int, iv []Interval, tl *Timeline, base, total, warnAbove, failAbove, minDur, ignoreHead, ignoreTail float64, stream *int, filter string) {
 	reported := 0
 	for _, it := range iv {
 		s, e := it.Start-base, it.End-base
@@ -621,22 +625,27 @@ func (q *qcCtx) intervalFindings(id, cat, label string, iv []Interval, tl *Timel
 		}
 		sf, ef := q.frameAt(tl, s+base, base), q.frameAt(tl, e+base, base)
 		q.add(Finding{CheckID: id, Category: cat, Status: st, Severity: sev, Stream: stream, Tool: "ffmpeg",
-			Message:    fmt.Sprintf("%s %.2f s (%s – %s)%s", label, d, tl.Timecode(sf), tl.Timecode(ef), openNote(it.Open)),
+			Msg:        intervalMsg(kind, track, d, tl.Timecode(sf), tl.Timecode(ef), it.Open),
 			Measured:   map[string]any{"durationS": round3(d), "startS": round3(s), "endS": round3(e), "toEndOfFile": it.Open, "filter": filter},
 			Threshold:  map[string]any{"warnAboveS": warnAbove, "failAboveS": failAbove, "minDurationS": minDur},
 			StartFrame: &sf, EndFrame: &ef})
 	}
 	if reported == 0 {
 		q.add(Finding{CheckID: id, Category: cat, Status: CheckPass, Severity: SevInfo, Stream: stream, Tool: "ffmpeg",
-			Message: fmt.Sprintf("Kein %s ≥ %g s", label, minDur), Threshold: map[string]any{"minDurationS": minDur}})
+			Msg: M("none."+kind, fg(minDur), track), Threshold: map[string]any{"minDurationS": minDur}})
 	}
 }
 
-func openNote(open bool) string {
-	if open {
-		return " – bis Dateiende"
+func intervalMsg(kind string, track int, d float64, from, to string, open bool) []MsgPart {
+	label := P("label." + kind)
+	if track > 0 {
+		label = P("label."+kind, track)
 	}
-	return ""
+	parts := []MsgPart{label, P("interval.found", f2(d), from, to)}
+	if open {
+		parts = append(parts, P("interval.open"))
+	}
+	return parts
 }
 
 func round3(f float64) float64 { return math.Round(f*1000) / 1000 }
@@ -644,7 +653,7 @@ func round3(f float64) float64 { return math.Round(f*1000) / 1000 }
 func (q *qcCtx) scanFinding(lines []string, declared string) {
 	d, ok := ParseIdet(lines)
 	if !ok || d.Total() == 0 {
-		q.notEvaluated("video.scan", CatVideo, "Halbbild-Erkennung lieferte kein Ergebnis", true, "ffmpeg")
+		q.notEvaluated("video.scan", CatVideo, M("scan.none"), true, "ffmpeg")
 		return
 	}
 	tot := float64(d.Total())
@@ -658,14 +667,14 @@ func (q *qcCtx) scanFinding(lines []string, declared string) {
 	case frac(d.BFF) >= 0.9:
 		detected = "bb"
 	}
-	st, sev, msg := CheckPass, SevInfo, fmt.Sprintf("Erkannt: %s (deklariert: %s)", detected, declared)
+	st, sev, msg := CheckPass, SevInfo, M("scan.detected", detected, declared)
 	switch {
 	case detected == "mixed":
-		st, sev, msg = CheckWarning, SevMinor, "Gemischte Halbbild-/Vollbild-Kadenz erkannt (Kadenzwechsel möglich)"
+		st, sev, msg = CheckWarning, SevMinor, M("scan.mixedcadence")
 	case declared != "" && declared != "unknown" && declared != detected:
-		st, sev, msg = CheckWarning, SevMinor, fmt.Sprintf("Deklariert %q, erkannt %q (bei Vollbildern in Halbbild-Container z. B. PsF möglich)", declared, detected)
+		st, sev, msg = CheckWarning, SevMinor, M("scan.mismatch", declared, detected)
 	}
-	q.add(Finding{CheckID: "video.scan", Category: CatVideo, Status: st, Severity: sev, Message: msg, Tool: "ffmpeg",
+	q.add(Finding{CheckID: "video.scan", Category: CatVideo, Status: st, Severity: sev, Msg: msg, Tool: "ffmpeg",
 		Measured: map[string]any{"declared": declared, "detected": detected, "tff": d.TFF, "bff": d.BFF, "progressive": d.Progressive, "undetermined": d.Undetermined}})
 }
 
@@ -683,7 +692,7 @@ func (q *qcCtx) audioPass(ctx context.Context, file string, i int, a map[string]
 		filters = append(filters, "astats=metadata=0")
 	}
 	if len(filters) == 0 {
-		q.notEvaluated("audio.analysis", CatAudio, "Keine Audio-Analysefilter in diesem ffmpeg", true, "ffmpeg")
+		q.notEvaluated("audio.analysis", CatAudio, M("audio.nofilters"), true, "ffmpeg")
 		return nil
 	}
 	ip := &IntervalParser{}
@@ -698,7 +707,7 @@ func (q *qcCtx) audioPass(ctx context.Context, file string, i int, a map[string]
 		return qcExec(fmt.Sprintf("audio %d", i+1), err)
 	}
 	if code != 0 {
-		q.notEvaluated("audio.analysis", CatAudio, fmt.Sprintf("Spur %d: Analyse endete mit Exit-Code %d", i+1, code), true, "ffmpeg")
+		q.notEvaluated("audio.analysis", CatAudio, M("audio.exitcode", i+1, code), true, "ffmpeg")
 		return nil
 	}
 	dur := gn(a, "duration")
@@ -721,31 +730,31 @@ func (q *qcCtx) audioPass(ctx context.Context, file string, i int, a map[string]
 	if q.t.Has("silencedetect") {
 		if wholeSilent {
 			q.add(Finding{CheckID: "audio.silence", Category: CatAudio, Status: CheckWarning, Severity: SevMinor, Stream: &idx, Tool: "ffmpeg",
-				Message:  fmt.Sprintf("Spur %d vollständig stumm (ungenutzte Spur?)", i+1),
+				Msg:      M("audio.silent", i+1),
 				Measured: map[string]any{"durationS": round3(dur), "wholeTrack": true}, Threshold: map[string]any{"noiseDb": p.Silence.NoiseDb}})
 		} else if tl != nil {
-			q.intervalFindings("audio.silence", CatAudio, fmt.Sprintf("Spur %d: Stille", i+1), ip.Silence, tl, vStart, dur, p.Silence.WarnAboveS, p.Silence.FailAboveS, p.Silence.MinDurationS, 0, 0, &idx, "silencedetect")
+			q.intervalFindings("audio.silence", CatAudio, "silence", i+1, ip.Silence, tl, vStart, dur, p.Silence.WarnAboveS, p.Silence.FailAboveS, p.Silence.MinDurationS, 0, 0, &idx, "silencedetect")
 		}
 	}
 	if q.t.Has("astats") {
 		if st, ok := ParseAstats(lines); ok && !math.IsNaN(st.PeakDB) {
-			stt, sev, msg := CheckPass, SevInfo, fmt.Sprintf("Spur %d: Spitzenpegel %.1f dBFS", i+1, st.PeakDB)
+			stt, sev, msg := CheckPass, SevInfo, M("audio.peak", i+1, f1(st.PeakDB))
 			if st.PeakDB >= p.ClipPeakDB && !math.IsInf(st.PeakDB, -1) {
-				stt, sev, msg = CheckWarning, SevMajor, fmt.Sprintf("Spur %d: Spitzenpegel %.1f dBFS — Clipping-Verdacht", i+1, st.PeakDB)
+				stt, sev, msg = CheckWarning, SevMajor, M("audio.peak.clip", i+1, f1(st.PeakDB))
 			}
-			q.add(Finding{CheckID: "audio.clipping", Category: CatAudio, Status: stt, Severity: sev, Stream: &idx, Tool: "ffmpeg", Message: msg,
+			q.add(Finding{CheckID: "audio.clipping", Category: CatAudio, Status: stt, Severity: sev, Stream: &idx, Tool: "ffmpeg", Msg: msg,
 				Measured: map[string]any{"samplePeakDb": jsonFloat(st.PeakDB), "samples": st.Samples}, Threshold: map[string]any{"clipPeakDb": p.ClipPeakDB}})
 		} else {
-			q.notEvaluated("audio.clipping", CatAudio, fmt.Sprintf("Spur %d: astats lieferte keinen Pegel", i+1), true, "ffmpeg")
+			q.notEvaluated("audio.clipping", CatAudio, M("audio.peak.none", i+1), true, "ffmpeg")
 		}
 	}
 	if p.Loudness.Enabled && q.t.Has("ebur128") {
 		l, ok := ParseLoudness(lines)
 		switch {
 		case wholeSilent:
-			q.notEvaluated("audio.loudness", CatAudio, fmt.Sprintf("Spur %d stumm — keine Lautheitsmessung", i+1), false, "ffmpeg")
+			q.notEvaluated("audio.loudness", CatAudio, M("loud.silent", i+1), false, "ffmpeg")
 		case !ok || math.IsNaN(l.IntegratedLUFS) || math.IsInf(l.IntegratedLUFS, 0) || l.IntegratedLUFS <= -69.9:
-			q.notEvaluated("audio.loudness", CatAudio, fmt.Sprintf("Spur %d: Lautheit nicht messbar (zu kurz oder zu leise)", i+1), false, "ffmpeg")
+			q.notEvaluated("audio.loudness", CatAudio, M("loud.unmeasurable", i+1), false, "ffmpeg")
 		default:
 			diff := round3(l.IntegratedLUFS - p.Loudness.TargetLUFS) // gerundet: −22,8 − (−23) darf nicht als 0,2000000000000028 über der Toleranz liegen
 			stt, sev := judgeLoudness(diff, p.Loudness.WarnToleranceLU, p.Loudness.FailToleranceLU)
@@ -764,34 +773,34 @@ func (q *qcCtx) audioPass(ctx context.Context, file string, i int, a map[string]
 				q.loud = m
 			}
 			q.add(Finding{CheckID: "audio.loudness", Category: CatAudio, Status: stt, Severity: sev, Stream: &idx, Tool: "ffmpeg",
-				Message:   fmt.Sprintf("Spur %d: %.1f LUFS (Ziel %.1f, Abweichung %+.1f LU)", i+1, l.IntegratedLUFS, p.Loudness.TargetLUFS, diff),
+				Msg:       M("loud.integrated", i+1, f1(l.IntegratedLUFS), f1(p.Loudness.TargetLUFS), f1s(diff)),
 				Measured:  map[string]any{"integratedLufs": round3(l.IntegratedLUFS), "lra": jsonFloat(l.LRA), "diffLu": round3(diff)},
 				Threshold: map[string]any{"targetLufs": p.Loudness.TargetLUFS, "warnToleranceLu": p.Loudness.WarnToleranceLU, "failToleranceLu": p.Loudness.FailToleranceLU}})
 			if p.Loudness.CheckShortTerm {
 				switch {
 				case !st.Valid:
-					q.notEvaluated("audio.short_term", CatAudio, fmt.Sprintf("Spur %d: kein Short-term-Wert (Datei kürzer als 3 s)", i+1), false, "ffmpeg")
+					q.notEvaluated("audio.short_term", CatAudio, M("loud.st.none", i+1), false, "ffmpeg")
 				case st.Max > p.Loudness.MaxShortTermLUFS:
 					q.add(Finding{CheckID: "audio.short_term", Category: CatAudio, Status: CheckFail, Severity: SevMajor, Stream: &idx, Tool: "ffmpeg",
-						Message:  fmt.Sprintf("Spur %d: höchste Short-term-Lautheit %.1f LUFS über Grenze %.1f", i+1, st.Max, p.Loudness.MaxShortTermLUFS),
+						Msg:      M("loud.st.over", i+1, f1(st.Max), f1(p.Loudness.MaxShortTermLUFS)),
 						Measured: map[string]any{"maxShortTermLufs": round3(st.Max)}, Threshold: map[string]any{"maxShortTermLufs": p.Loudness.MaxShortTermLUFS}})
 				default:
 					q.add(Finding{CheckID: "audio.short_term", Category: CatAudio, Status: CheckPass, Severity: SevInfo, Stream: &idx, Tool: "ffmpeg",
-						Message:  fmt.Sprintf("Spur %d: höchste Short-term-Lautheit %.1f LUFS (Grenze %.1f)", i+1, st.Max, p.Loudness.MaxShortTermLUFS),
+						Msg:      M("loud.st.ok", i+1, f1(st.Max), f1(p.Loudness.MaxShortTermLUFS)),
 						Measured: map[string]any{"maxShortTermLufs": round3(st.Max)}, Threshold: map[string]any{"maxShortTermLufs": p.Loudness.MaxShortTermLUFS}})
 				}
 			}
 			if p.Loudness.MaxLRA > 0 && !math.IsNaN(l.LRA) && l.LRA > p.Loudness.MaxLRA {
 				q.add(Finding{CheckID: "audio.lra", Category: CatAudio, Status: CheckWarning, Severity: SevMinor, Stream: &idx, Tool: "ffmpeg",
-					Message:  fmt.Sprintf("Spur %d: Lautheitsumfang %.1f LU über %.1f", i+1, l.LRA, p.Loudness.MaxLRA),
+					Msg:      M("loud.lra", i+1, f1(l.LRA), f1(p.Loudness.MaxLRA)),
 					Measured: map[string]any{"lra": round3(l.LRA)}, Threshold: map[string]any{"maxLra": p.Loudness.MaxLRA}})
 			}
 			if !math.IsNaN(l.TruePeakDBFS) && !math.IsInf(l.TruePeakDBFS, -1) {
-				st, sev, msg := CheckPass, SevInfo, fmt.Sprintf("Spur %d: True Peak %.1f dBTP", i+1, l.TruePeakDBFS)
+				st, sev, msg := CheckPass, SevInfo, M("tp.ok", i+1, f1(l.TruePeakDBFS))
 				if l.TruePeakDBFS > p.Loudness.MaxTruePeakDB {
-					st, sev, msg = CheckFail, SevMajor, fmt.Sprintf("Spur %d: True Peak %.1f dBTP über Grenze %.1f", i+1, l.TruePeakDBFS, p.Loudness.MaxTruePeakDB)
+					st, sev, msg = CheckFail, SevMajor, M("tp.over", i+1, f1(l.TruePeakDBFS), f1(p.Loudness.MaxTruePeakDB))
 				}
-				q.add(Finding{CheckID: "audio.true_peak", Category: CatAudio, Status: st, Severity: sev, Stream: &idx, Tool: "ffmpeg", Message: msg,
+				q.add(Finding{CheckID: "audio.true_peak", Category: CatAudio, Status: st, Severity: sev, Stream: &idx, Tool: "ffmpeg", Msg: msg,
 					Measured: map[string]any{"truePeakDbtp": round3(l.TruePeakDBFS)}, Threshold: map[string]any{"maxDbtp": p.Loudness.MaxTruePeakDB}})
 			}
 		}
@@ -834,11 +843,11 @@ func (q *qcCtx) captions(others []map[string]any) {
 	}
 	switch {
 	case n > 0:
-		q.add(Finding{CheckID: "content.captions", Category: CatContent, Status: CheckPass, Severity: SevInfo, Message: fmt.Sprintf("%d Untertitel-/Datenstrom(e) vorhanden (Inhalt nicht geprüft)", n), Measured: map[string]any{"streams": n}})
+		q.add(Finding{CheckID: "content.captions", Category: CatContent, Status: CheckPass, Severity: SevInfo, Msg: M("captions.present", n), Measured: map[string]any{"streams": n}})
 	case q.prof.Expect.Captions:
-		q.add(Finding{CheckID: "content.captions", Category: CatContent, Status: CheckFail, Severity: SevMajor, Message: "Untertitel/Zusatzdaten laut Profil erwartet, aber nicht vorhanden"})
+		q.add(Finding{CheckID: "content.captions", Category: CatContent, Status: CheckFail, Severity: SevMajor, Msg: M("captions.missing")})
 	default:
-		q.notEvaluated("content.captions", CatContent, "Nicht gefordert. ffprobe sieht keinen Untertitel-/Datenstrom (in Videodaten eingebettete CEA-608/708 sind hier nicht prüfbar)", false, "ffprobe")
+		q.notEvaluated("content.captions", CatContent, M("captions.notrequired"), false, "ffprobe")
 	}
 }
 

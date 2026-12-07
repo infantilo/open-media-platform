@@ -1621,6 +1621,42 @@ const TABLE: Record<string, [string, string]> = {
     "Importieren",
     "Import"
   ],
+  "rv.import.busy": [
+    "Wird importiert …",
+    "Importing …"
+  ],
+  "rv.import.aborted": [
+    "Import abgebrochen.",
+    "Import cancelled."
+  ],
+  "rv.import.already": [
+    "{p0} — bereits importiert ({p1})",
+    "{p0} — already imported ({p1})"
+  ],
+  "rv.import.allimported": [
+    "Alle Dateien im Importverzeichnis sind bereits importiert.",
+    "All files in the import directory have already been imported."
+  ],
+  "rv.import.duplicate": [
+    "Diese Datei ist bereits importiert: „{p0}“. Bei geändertem Inhalt dort „QC wiederholen“.",
+    "This file has already been imported: “{p0}”. If its content changed, use “Re-run QC” there."
+  ],
+  "rv.qc.cancel": [
+    "QC abbrechen",
+    "Cancel QC"
+  ],
+  "rv.qc.cancel.confirm": [
+    "Die laufende Qualitätsprüfung abbrechen? Das bisherige Teilergebnis wird verworfen; „QC wiederholen“ startet sie neu.",
+    "Cancel the running quality check? The partial result is discarded; “Re-run QC” starts it again."
+  ],
+  "rv.qc.cancelled": [
+    "QC abgebrochen",
+    "QC cancelled"
+  ],
+  "rv.qc.cancelled.hint": [
+    "Es liegt kein Prüfergebnis vor. „QC wiederholen“ startet die Prüfung neu.",
+    "There is no verdict. “Re-run QC” starts the check again."
+  ],
   "rv.import.done": [
     "Importiert — die QC läuft.",
     "Imported — QC is running."
@@ -1792,6 +1828,523 @@ const TABLE: Record<string, [string, string]> = {
   "rv.sub.delete.q": [
     "Untertitel „{p0}“ löschen? Die Kopie für die Playout-Automation wird entfernt.",
     "Delete subtitle “{p0}”? The copy for playout automation is removed."
+  ],
+  // QC-Befund-Bausteine (Server: orchestrator/internal/modules/review/qc_msg.go — deutsche Fassung muss gleich lauten)
+  "rv.qcm.raw": [
+    "{p0}",
+    "{p0}"
+  ],
+  "rv.qcm.probe.unreadable": [
+    "Datei nicht lesbar oder ohne Streams: ",
+    "File unreadable or without streams: "
+  ],
+  "rv.qcm.probe.unreadable.default": [
+    "ffprobe konnte die Datei nicht lesen",
+    "ffprobe could not read the file"
+  ],
+  "rv.qcm.analysis.skipped": [
+    "Inhaltsprüfungen übersprungen, weil die Datei nicht lesbar ist",
+    "Content checks skipped because the file is unreadable"
+  ],
+  "rv.qcm.container.readable": [
+    "Datei lesbar, Streams: {p0}",
+    "File readable, streams: {p0}"
+  ],
+  "rv.qcm.container.format": [
+    "Container {p0}",
+    "Container {p0}"
+  ],
+  "rv.qcm.container.mxf": [
+    "MXF gelesen (nur ffprobe-Parser; keine Strukturvalidierung nach SMPTE ST 377 — dafür fehlt hier ein Spezialwerkzeug)",
+    "MXF read (ffprobe parser only; no structural validation per SMPTE ST 377 — that needs a dedicated tool)"
+  ],
+  "rv.qcm.delivery.container.ok": [
+    "Container entspricht dem Profil",
+    "Container matches the profile"
+  ],
+  "rv.qcm.delivery.container.bad": [
+    "Container \"{p0}\", erwartet \"{p1}\"",
+    "Container \"{p0}\", expected \"{p1}\""
+  ],
+  "rv.qcm.timecode.none": [
+    "Kein Start-Timecode in der Datei; 00:00:00:00 angenommen",
+    "No start timecode in the file; 00:00:00:00 assumed"
+  ],
+  "rv.qcm.timecode.bad": [
+    "Start-Timecode nicht auswertbar: {p0}",
+    "Start timecode not parseable: {p0}"
+  ],
+  "rv.qcm.timecode.ok": [
+    "Start-Timecode {p0}",
+    "Start timecode {p0}"
+  ],
+  "rv.qcm.video.vfr": [
+    "Variable Bildrate: Frame-Positionen beziehen sich auf den CFR-Review-Proxy und sind nur näherungsweise",
+    "Variable frame rate: frame positions refer to the CFR review proxy and are approximate"
+  ],
+  "rv.qcm.frames.ok": [
+    "{p0} Bilder ({p1})",
+    "{p0} frames ({p1})"
+  ],
+  "rv.qcm.frames.bad": [
+    "Bildanzahl {p0} weicht von Dauer×Bildrate ({p1}) ab",
+    "Frame count {p0} differs from duration × frame rate ({p1})"
+  ],
+  "rv.qcm.video.format": [
+    "{p0} {p1}×{p2} {p3} ",
+    "{p0} {p1}×{p2} {p3} "
+  ],
+  "rv.qcm.scan.progressive": [
+    "progressiv",
+    "progressive"
+  ],
+  "rv.qcm.scan.tt": [
+    "interlaced (TFF)",
+    "interlaced (TFF)"
+  ],
+  "rv.qcm.scan.bb": [
+    "interlaced (BFF)",
+    "interlaced (BFF)"
+  ],
+  "rv.qcm.scan.mixed": [
+    "interlaced (gemischt)",
+    "interlaced (mixed)"
+  ],
+  "rv.qcm.scan.unknown": [
+    "Halbbild-Reihenfolge unbekannt",
+    "field order unknown"
+  ],
+  "rv.qcm.video.none": [
+    "Kein Videostream vorhanden",
+    "No video stream"
+  ],
+  "rv.qcm.video.multiple": [
+    "{p0} Videostreams; analysiert wird nur der erste",
+    "{p0} video streams; only the first is analysed"
+  ],
+  "rv.qcm.audio.toomany": [
+    "Nur die ersten {p0} Tonspuren analysiert ({p1} vorhanden)",
+    "Only the first {p0} audio tracks analysed ({p1} present)"
+  ],
+  "rv.qcm.delivery.resolution": [
+    "Auflösung {p0}×{p1}, erwartet {p2}×{p3}",
+    "Resolution {p0}×{p1}, expected {p2}×{p3}"
+  ],
+  "rv.qcm.delivery.framerate": [
+    "Bildrate {p0}, erwartet {p1}",
+    "Frame rate {p0}, expected {p1}"
+  ],
+  "rv.qcm.delivery.codec": [
+    "Video-Codec {p0}, erlaubt: {p1}",
+    "Video codec {p0}, allowed: {p1}"
+  ],
+  "rv.qcm.delivery.video_profile": [
+    "Videoprofil \"{p0}\", erwartet: {p1}",
+    "Video profile \"{p0}\", expected: {p1}"
+  ],
+  "rv.qcm.delivery.chroma": [
+    "Chroma {p0}, erwartet {p1}",
+    "Chroma {p0}, expected {p1}"
+  ],
+  "rv.qcm.delivery.video_bitdepth": [
+    "Bildtiefe {p0} Bit, mindestens {p1} erwartet",
+    "Bit depth {p0} bit, at least {p1} expected"
+  ],
+  "rv.qcm.delivery.scan": [
+    "Halbbild-Reihenfolge \"{p0}\", erwartet \"{p1}\"",
+    "Field order \"{p0}\", expected \"{p1}\""
+  ],
+  "rv.qcm.audio.none": [
+    "Kein Audiostream vorhanden",
+    "No audio stream"
+  ],
+  "rv.qcm.audio.format": [
+    "Spur {p0}: {p1} {p2} Hz, {p3} Kanal/Kanäle, {p4} Bit",
+    "Track {p0}: {p1} {p2} Hz, {p3} channel(s), {p4} bit"
+  ],
+  "rv.qcm.audio.layout": [
+    "Spur {p0}: Kanalbelegung nicht im Container angegeben (bei MXF: Zuordnung nur über MCA-Labels bestimmbar)",
+    "Track {p0}: channel layout not declared in the container (for MXF only determinable via MCA labels)"
+  ],
+  "rv.qcm.delivery.samplerate": [
+    "Spur {p0}: {p1} Hz, erwartet {p2}",
+    "Track {p0}: {p1} Hz, expected {p2}"
+  ],
+  "rv.qcm.delivery.bitdepth": [
+    "Spur {p0}: {p1} Bit, mindestens {p2} erwartet",
+    "Track {p0}: {p1} bit, at least {p2} expected"
+  ],
+  "rv.qcm.delivery.audio_tracks": [
+    "{p0} Tonspur(en), mindestens {p1} erwartet",
+    "{p0} audio track(s), at least {p1} expected"
+  ],
+  "rv.qcm.delivery.audio_tracks_exact": [
+    "{p0} Tonspur(en), genau {p1} erwartet",
+    "{p0} audio track(s), exactly {p1} expected"
+  ],
+  "rv.qcm.sync.start_offset": [
+    "Spur {p0}: Startversatz zum Video {p1} ms",
+    "Track {p0}: start offset to video {p1} ms"
+  ],
+  "rv.qcm.sync.duration": [
+    "Spur {p0}: Dauerdifferenz zum Video {p1} ms",
+    "Track {p0}: duration difference to video {p1} ms"
+  ],
+  "rv.qcm.decode.clean": [
+    "Vollständig dekodiert, keine Fehler gemeldet",
+    "Fully decoded, no errors reported"
+  ],
+  "rv.qcm.decode.errors": [
+    "{p0} Dekodierfehler/-meldungen",
+    "{p0} decode error(s)/message(s)"
+  ],
+  "rv.qcm.decode.none": [
+    "Keine Dekodierfehler",
+    "No decode errors"
+  ],
+  "rv.qcm.trunc.none": [
+    "Keine Hinweise auf abgeschnittene Datei",
+    "No signs of a truncated file"
+  ],
+  "rv.qcm.trunc.found": [
+    "Hinweise auf abgeschnittene/unvollständige Datei",
+    "Signs of a truncated/incomplete file"
+  ],
+  "rv.qcm.disc.none": [
+    "Keine Zeitstempelsprünge gemeldet",
+    "No timestamp discontinuities reported"
+  ],
+  "rv.qcm.disc.found": [
+    "{p0} Meldung(en) zu Zeitstempelsprüngen",
+    "{p0} message(s) about timestamp discontinuities"
+  ],
+  "rv.qcm.filter.missing": [
+    "ffmpeg-Filter \"{p0}\" ist in dieser ffmpeg-Version nicht verfügbar",
+    "ffmpeg filter \"{p0}\" is not available in this ffmpeg version"
+  ],
+  "rv.qcm.video.exitcode": [
+    "Videoanalyse endete mit Exit-Code {p0}",
+    "Video analysis ended with exit code {p0}"
+  ],
+  "rv.qcm.label.black": [
+    "Schwarzbild",
+    "Black"
+  ],
+  "rv.qcm.label.freeze": [
+    "Standbild",
+    "Freeze frame"
+  ],
+  "rv.qcm.label.silence": [
+    "Spur {p0}: Stille",
+    "Track {p0}: silence"
+  ],
+  "rv.qcm.label.gamut": [
+    "Gamut-Fehler (EBU R 103)",
+    "Gamut error (EBU R 103)"
+  ],
+  "rv.qcm.interval.found": [
+    " {p0} s ({p1} – {p2})",
+    " {p0} s ({p1} – {p2})"
+  ],
+  "rv.qcm.interval.open": [
+    " – bis Dateiende",
+    " – to end of file"
+  ],
+  "rv.qcm.none.black": [
+    "Kein Schwarzbild ≥ {p0} s",
+    "No black ≥ {p0} s"
+  ],
+  "rv.qcm.none.freeze": [
+    "Kein Standbild ≥ {p0} s",
+    "No freeze frame ≥ {p0} s"
+  ],
+  "rv.qcm.none.silence": [
+    "Spur {p1}: keine Stille ≥ {p0} s",
+    "Track {p1}: no silence ≥ {p0} s"
+  ],
+  "rv.qcm.none.gamut": [
+    "Kein Gamut-Fehler (EBU R 103) ≥ {p0} s",
+    "No gamut error (EBU R 103) ≥ {p0} s"
+  ],
+  "rv.qcm.scan.none": [
+    "Halbbild-Erkennung lieferte kein Ergebnis",
+    "Field detection returned no result"
+  ],
+  "rv.qcm.scan.detected": [
+    "Erkannt: {p0} (deklariert: {p1})",
+    "Detected: {p0} (declared: {p1})"
+  ],
+  "rv.qcm.scan.mixedcadence": [
+    "Gemischte Halbbild-/Vollbild-Kadenz erkannt (Kadenzwechsel möglich)",
+    "Mixed interlaced/progressive cadence detected (cadence change possible)"
+  ],
+  "rv.qcm.scan.mismatch": [
+    "Deklariert \"{p0}\", erkannt \"{p1}\" (bei Vollbildern in Halbbild-Container z. B. PsF möglich)",
+    "Declared \"{p0}\", detected \"{p1}\" (possibly PsF: progressive frames in an interlaced container)"
+  ],
+  "rv.qcm.audio.nofilters": [
+    "Keine Audio-Analysefilter in diesem ffmpeg",
+    "No audio analysis filters in this ffmpeg"
+  ],
+  "rv.qcm.audio.exitcode": [
+    "Spur {p0}: Analyse endete mit Exit-Code {p1}",
+    "Track {p0}: analysis ended with exit code {p1}"
+  ],
+  "rv.qcm.audio.silent": [
+    "Spur {p0} vollständig stumm (ungenutzte Spur?)",
+    "Track {p0} completely silent (unused track?)"
+  ],
+  "rv.qcm.audio.peak": [
+    "Spur {p0}: Spitzenpegel {p1} dBFS",
+    "Track {p0}: peak level {p1} dBFS"
+  ],
+  "rv.qcm.audio.peak.clip": [
+    "Spur {p0}: Spitzenpegel {p1} dBFS — Clipping-Verdacht",
+    "Track {p0}: peak level {p1} dBFS — possible clipping"
+  ],
+  "rv.qcm.audio.peak.none": [
+    "Spur {p0}: astats lieferte keinen Pegel",
+    "Track {p0}: astats returned no level"
+  ],
+  "rv.qcm.loud.silent": [
+    "Spur {p0} stumm — keine Lautheitsmessung",
+    "Track {p0} silent — no loudness measurement"
+  ],
+  "rv.qcm.loud.unmeasurable": [
+    "Spur {p0}: Lautheit nicht messbar (zu kurz oder zu leise)",
+    "Track {p0}: loudness not measurable (too short or too quiet)"
+  ],
+  "rv.qcm.loud.integrated": [
+    "Spur {p0}: {p1} LUFS (Ziel {p2}, Abweichung {p3} LU)",
+    "Track {p0}: {p1} LUFS (target {p2}, deviation {p3} LU)"
+  ],
+  "rv.qcm.loud.st.none": [
+    "Spur {p0}: kein Short-term-Wert (Datei kürzer als 3 s)",
+    "Track {p0}: no short-term value (file shorter than 3 s)"
+  ],
+  "rv.qcm.loud.st.over": [
+    "Spur {p0}: höchste Short-term-Lautheit {p1} LUFS über Grenze {p2}",
+    "Track {p0}: maximum short-term loudness {p1} LUFS above limit {p2}"
+  ],
+  "rv.qcm.loud.st.ok": [
+    "Spur {p0}: höchste Short-term-Lautheit {p1} LUFS (Grenze {p2})",
+    "Track {p0}: maximum short-term loudness {p1} LUFS (limit {p2})"
+  ],
+  "rv.qcm.loud.lra": [
+    "Spur {p0}: Lautheitsumfang {p1} LU über {p2}",
+    "Track {p0}: loudness range {p1} LU above {p2}"
+  ],
+  "rv.qcm.tp.ok": [
+    "Spur {p0}: True Peak {p1} dBTP",
+    "Track {p0}: true peak {p1} dBTP"
+  ],
+  "rv.qcm.tp.over": [
+    "Spur {p0}: True Peak {p1} dBTP über Grenze {p2}",
+    "Track {p0}: true peak {p1} dBTP above limit {p2}"
+  ],
+  "rv.qcm.captions.present": [
+    "{p0} Untertitel-/Datenstrom(e) vorhanden (Inhalt nicht geprüft)",
+    "{p0} subtitle/data stream(s) present (content not checked)"
+  ],
+  "rv.qcm.captions.missing": [
+    "Untertitel/Zusatzdaten laut Profil erwartet, aber nicht vorhanden",
+    "Subtitles/ancillary data expected by the profile but missing"
+  ],
+  "rv.qcm.captions.notrequired": [
+    "Nicht gefordert. ffprobe sieht keinen Untertitel-/Datenstrom (in Videodaten eingebettete CEA-608/708 sind hier nicht prüfbar)",
+    "Not required. ffprobe sees no subtitle/data stream (CEA-608/708 embedded in the video cannot be checked here)"
+  ],
+  "rv.qcm.color.label": [
+    "Kennzeichnung {p0} (color_transfer={p1}, primaries={p2})",
+    "Labelled {p0} (color_transfer={p1}, primaries={p2})"
+  ],
+  "rv.qcm.color.unlabelled": [
+    "Übertragungsfunktion nicht gekennzeichnet (SDR angenommen)",
+    "Transfer function not labelled (SDR assumed)"
+  ],
+  "rv.qcm.color.hdrdepth": [
+    " — HDR braucht mindestens 10 Bit, die Datei hat {p0} Bit",
+    " — HDR needs at least 10 bit, the file has {p0} bit"
+  ],
+  "rv.qcm.color.hdrprimaries": [
+    " — HDR erwartet BT.2020-Primärfarben, gekennzeichnet ist {p0}",
+    " — HDR expects BT.2020 primaries, labelled is {p0}"
+  ],
+  "rv.qcm.color.expected": [
+    " — erwartet: {p0}",
+    " — expected: {p0}"
+  ],
+  "rv.qcm.gamut.exitcode": [
+    "Gamut-Analyse endete mit Exit-Code {p0}",
+    "Gamut analysis ended with exit code {p0}"
+  ],
+  "rv.qcm.gamut.noframes": [
+    "Gamut-Analyse lieferte keine Bilder",
+    "Gamut analysis returned no frames"
+  ],
+  "rv.qcm.job.exec": [
+    "QC nicht ausführbar ({p0}): ",
+    "QC could not run ({p0}): "
+  ],
+  "rv.qcm.job.tools.missing": [
+    "ffmpeg/ffprobe nicht gefunden (PATH)",
+    "ffmpeg/ffprobe not found (PATH)"
+  ],
+  "rv.qcm.job.tools.broken": [
+    "{p0} nicht ausführbar",
+    "{p0} cannot be executed"
+  ],
+  "rv.qcm.job.tools.filters": [
+    "Filterliste nicht lesbar",
+    "Filter list not readable"
+  ],
+  "rv.qcm.job.timeout": [
+    "Zeitlimit überschritten",
+    "Time limit exceeded"
+  ],
+  "rv.qcm.job.profile.gone": [
+    "QC-Profil {p0} existiert nicht mehr",
+    "QC profile {p0} no longer exists"
+  ],
+  "rv.qcm.job.report.save": [
+    "Bericht nicht speicherbar: ",
+    "Report could not be saved: "
+  ],
+  "rv.qcm.job.item.gone": [
+    "Eintrag nicht gefunden",
+    "Entry not found"
+  ],
+  "rv.qcm.job.stale": [
+    "Abgebrochen: Prozess ohne Lebenszeichen (mehrfach)",
+    "Cancelled: process stopped responding (repeatedly)"
+  ],
+  "rv.qcm.job.cancelledBy": [
+    "Abgebrochen von {p0}",
+    "Cancelled by {p0}"
+  ],
+  "rv.qcm.job.importCancelled": [
+    "Import abgebrochen",
+    "Import cancelled"
+  ],
+  "rv.qcm.src.notlocal": [
+    "Ablage \"{p0}\" ist nicht lokal lesbar — die Datei muss zuerst bereitgestellt (materialisiert) werden",
+    "Storage \"{p0}\" is not locally readable — the file must be provided (materialised) first"
+  ],
+  "rv.qcm.src.notabs": [
+    "kein absoluter Dateipfad: \"{p0}\"",
+    "not an absolute file path: \"{p0}\""
+  ],
+  "rv.qcm.src.unreadable": [
+    "Datei nicht lesbar: ",
+    "File not readable: "
+  ],
+  "rv.qcm.src.notregular": [
+    "keine reguläre Datei: {p0}",
+    "not a regular file: {p0}"
+  ],
+  "rv.qcm.cmp.same": [
+    "gleich",
+    "same"
+  ],
+  "rv.qcm.cmp.duration.ok": [
+    "Abweichung {p0} ms (erlaubt ±{p1} ms)",
+    "Difference {p0} ms (allowed ±{p1} ms)"
+  ],
+  "rv.qcm.cmp.duration.bad": [
+    "Abweichung {p0} ms, erlaubt sind ±{p1} ms (Aufnahme-Vorlauf {p2} s abgezogen)",
+    "Difference {p0} ms, allowed is ±{p1} ms (recording pre-roll {p2} s subtracted)"
+  ],
+  "rv.qcm.cmp.novideo": [
+    "kein Videostream",
+    "no video stream"
+  ],
+  "rv.qcm.cmp.framerate.bad": [
+    "{p0} ≠ {p1} Bilder/s",
+    "{p0} ≠ {p1} frames/s"
+  ],
+  "rv.qcm.cmp.resolution.bad": [
+    "Auflösung weicht ab (Aufnahmeprofil?)",
+    "Resolution differs (recording profile?)"
+  ],
+  "rv.qcm.cmp.codec.bad": [
+    "Codec weicht ab (Information)",
+    "Codec differs (information)"
+  ],
+  "rv.qcm.cmp.audiofacts": [
+    "{p0} Spuren, {p1} Kanäle, {p2} Hz",
+    "{p0} tracks, {p1} channels, {p2} Hz"
+  ],
+  "rv.qcm.cmp.noaudio": [
+    "kein Audio",
+    "no audio"
+  ],
+  "rv.qcm.cmp.audio.missing": [
+    "Aufnahme ohne Ton",
+    "Recording without sound"
+  ],
+  "rv.qcm.cmp.audio.bad": [
+    "Kanalzahl oder Abtastrate weicht ab",
+    "Channel count or sample rate differs"
+  ],
+  "rv.qcm.cmp.offset.error": [
+    "automatische Bestimmung nicht möglich: ",
+    "automatic detection not possible: "
+  ],
+  "rv.qcm.cmp.offset.unclear": [
+    "nicht eindeutig bestimmbar (z. B. fast einfarbiges Bild) — es gilt {p0} s",
+    "not clearly detectable (e.g. nearly uniform picture) — {p0} s applies"
+  ],
+  "rv.qcm.cmp.offset.late": [
+    "aus den Bildern bestimmt: Aufnahme beginnt {p0} s nach dem Original (Anfang fehlt)",
+    "detected from the pictures: recording starts {p0} s after the original (beginning missing)"
+  ],
+  "rv.qcm.cmp.offset.early": [
+    "aus den Bildern bestimmt: Aufnahme beginnt {p0} s vor dem Original",
+    "detected from the pictures: recording starts {p0} s before the original"
+  ],
+  "rv.qcm.cmp.notmeasured": [
+    "nicht gemessen",
+    "not measured"
+  ],
+  "rv.qcm.cmp.ssim.error": [
+    "Messung fehlgeschlagen: ",
+    "Measurement failed: "
+  ],
+  "rv.qcm.cmp.ssim.ok": [
+    "SSIM {p0} ≥ {p1} (Stichprobe {p2} s ab {p3} s)",
+    "SSIM {p0} ≥ {p1} (sample {p2} s from {p3} s)"
+  ],
+  "rv.qcm.cmp.ssim.bad": [
+    "SSIM {p0} < {p1} — Aufnahme weicht sichtbar vom Original ab (oder Versatz {p2} s stimmt nicht)",
+    "SSIM {p0} < {p1} — recording visibly differs from the original (or offset {p2} s is wrong)"
+  ],
+  "rv.cmp.check.duration": [
+    "Dauer",
+    "Duration"
+  ],
+  "rv.cmp.check.framerate": [
+    "Bildrate",
+    "Frame rate"
+  ],
+  "rv.cmp.check.resolution": [
+    "Auflösung",
+    "Resolution"
+  ],
+  "rv.cmp.check.codec": [
+    "Videocodec",
+    "Video codec"
+  ],
+  "rv.cmp.check.audio": [
+    "Audio",
+    "Audio"
+  ],
+  "rv.cmp.check.offset": [
+    "Vorlauf",
+    "Pre-roll"
+  ],
+  "rv.cmp.check.quality": [
+    "Bildqualität (SSIM)",
+    "Picture quality (SSIM)"
   ]
 };
 

@@ -14,7 +14,7 @@ import { t as tt } from "../host.ts";
 import { type AudioSource, audibleTracks, ReviewAudio } from "./audio.ts";
 import { Waveform } from "./waveform.ts";
 import * as zm from "./timeline-zoom.ts";
-import { clampFrame, type Finding, keyAction, nextBoundary, type Segment, shuttleFrame, shuttleStep, SHUTTLE_SPEEDS } from "./review-logic.ts";
+import { clampFrame, type Finding, findingText, keyAction, nextBoundary, type Segment, shuttleFrame, shuttleStep, SHUTTLE_SPEEDS } from "./review-logic.ts";
 import { frameForPts, frameForTime, frameForTimecode, timecodeOf, timeForFrame, type Timeline } from "./timecode.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
@@ -790,7 +790,7 @@ export class ReviewPlayer {
       if (f.startFrame < v.start || f.startFrame >= v.end) continue;
       const m = el("div", `position:absolute;top:0;height:16px;left:${pct(f.startFrame)};width:5px;margin-left:-2px;background:${SEV_COLOR[f.severity] ?? "#ef5350"};cursor:pointer;`);
       m.dataset.findingFrame = String(f.startFrame);
-      m.title = f.message;
+      m.title = findingText(f, tt);
       m.addEventListener("click", (e) => {
         e.stopPropagation();
         this.pause();

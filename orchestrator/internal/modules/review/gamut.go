@@ -191,7 +191,7 @@ func (q *qcCtx) gamutPass(ctx context.Context, file string, video map[string]any
 			return qcExec("video.gamut", err)
 		}
 		if code != 0 {
-			q.notEvaluated(id, CatVideo, fmt.Sprintf("Gamut-Analyse endete mit Exit-Code %d", code), true, "ffmpeg")
+			q.notEvaluated(id, CatVideo, M("gamut.exitcode", code), true, "ffmpeg")
 			return nil
 		}
 		for i := 0; (i+1)*frameBytes <= len(out); i++ {
@@ -222,11 +222,11 @@ func (q *qcCtx) gamutPass(ctx context.Context, file string, video map[string]any
 		iv = append(iv, Interval{Start: *open, End: vStart + dur, Open: true})
 	}
 	if total == 0 {
-		q.notEvaluated(id, CatVideo, "Gamut-Analyse lieferte keine Bilder", true, "ffmpeg")
+		q.notEvaluated(id, CatVideo, M("gamut.noframes"), true, "ffmpeg")
 		return nil
 	}
 	n := len(q.findings)
-	q.intervalFindings(id, CatVideo, "Gamut-Fehler (EBU R 103)", iv, tl, vStart, dur, g.WarnAboveS, g.FailAboveS, math.Max(g.MinDurationS, step), 0, 0, nil, "R 103 v3.0")
+	q.intervalFindings(id, CatVideo, "gamut", 0, iv, tl, vStart, dur, g.WarnAboveS, g.FailAboveS, math.Max(g.MinDurationS, step), 0, 0, nil, "R 103 v3.0")
 	for i := n; i < len(q.findings); i++ {
 		q.findings[i].Tool = "omp-r103"
 		q.findings[i].ToolVer = "R 103 v3.0"
