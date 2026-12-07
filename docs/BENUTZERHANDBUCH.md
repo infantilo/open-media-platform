@@ -1061,11 +1061,16 @@ Originaldatei wird dabei nie verändert.
 
 - **Liste:** Ansichten „Zu prüfen (frei)“, „Meine“, „QC wartet/läuft/fehlgeschlagen“, „In Bearbeitung“, „Zur Freigabe“, „Freigegeben“, „Archiviert“.
   Doppelklick oder „Öffnen“ zeigt die Detailansicht. Mit dem Funktionsrecht *Dateien importieren* gibt es **Datei importieren** (Dateien aus dem Importverzeichnis
-  der Einstellungen); neu eingehende Assets mit lokaler Datei erscheinen automatisch. „Meine Aufgaben“ zeigt, was einem selbst oder der eigenen Gruppe zugewiesen ist.
+  der Einstellungen); neu eingehende Assets mit lokaler Datei erscheinen automatisch. Bereits importierte Dateien stehen in der Auswahl mit „bereits importiert“
+  und lassen sich nicht ein zweites Mal importieren — bei geändertem Inhalt am vorhandenen Eintrag „QC wiederholen“. Während des Imports zeigt der Knopf
+  „Wird importiert …“; **Abbrechen** beendet den Import, ohne einen Eintrag zu hinterlassen. „Meine Aufgaben“ zeigt, was einem selbst oder der eigenen Gruppe zugewiesen ist.
   Wer das Recht *Alle Dateien sehen* nicht hat, sieht in der Liste nur Dateien, die ihm oder seiner Gruppe zugewiesen sind oder die er bearbeitet (bei *Freigeben und ablehnen* zusätzlich die zur Freigabe eingereichten).
 - **QC-Bericht:** Gesamtstatus (Bestanden / Warnungen / Fehler / **Unvollständig**), Zähler, Regelsatz, Werkzeugversionen. Befunde lassen sich nach
   Kategorie, Ergebnis, Schwere und Text filtern und aufklappen (Messwert gegen Grenzwert, Werkzeug, Zeitpunkt). „▶ Timecode“ springt im Player an die Stelle.
   „QC wiederholen“ (optional mit anderem Profil) erzeugt einen neuen Bericht — die früheren bleiben im Auswahlfeld „Berichte“. Export als JSON (vollständig) oder CSV.
+  Eine wartende oder laufende QC lässt sich mit **QC abbrechen** beenden (etwa bei sehr großen Dateien); der Eintrag hat dann kein Prüfergebnis
+  und steht auf „QC nicht ausführbar“, bis „QC wiederholen“ die Prüfung neu startet. Befunde, Fehlergründe und der Vergleich
+  Original ↔ Aufnahme erscheinen in der Sprache der Oberfläche (Berichte von vor dieser Version nur deutsch; der CSV-/JSON-Export enthält die deutsche Fassung).
   Technische Stream-Metadaten stehen unten aufklappbar.
 
   ![QC-Bericht einer Datei: ein Fehler (Lautheit), zwei Warnungen, 17 bestanden; Filter, Wiederholen und Export](screenshots/file-eingangskontrolle-qc.png)
@@ -1121,8 +1126,14 @@ Material des Eingangs und laufender Aufnahmen.
    *Mikrofon-Verzögerung* wird am Anfang der Aufnahme abgeschnitten (Wert selbst ermitteln). Das Mikrofon geht nur
    über HTTPS oder auf dem Rechner selbst.
 7. **Speichern** ist ein eigener Knopf.
+8. In der Zeitleiste zeigen Video-Clips an In und Out ein kleines Vorschaubild (bei schmalen Clips nur an In), sobald der Proxy der Quelle fertig ist.
 
-**Ausgabe** (immer vom gespeicherten Stand):
+**Stream Deck:** Ist ein Stream Deck verbunden, erscheint **News Cut** als eigener Reiter am Gerät, solange ein Projekt offen ist. Tasten: ◀ 1 / ▶ (Wiedergabe) /
+1 ▶, IN, OUT (mit Timecode), EINFÜGEN, ÜBERSCHR., B-ROLL, ATMO, ◀◀ 10 / 10 ▶▶, ANS ENDE, SPEICHERN, VORSCHAU, MXF, MP4 (Ausgabe mit Fortschritt in %).
+Kleine Geräte blättern mit der letzten Taste. Am Stream Deck + sucht der erste Drehregler bildweise in der Quelle (Drücken = Wiedergabe/Halt), der zweite
+verschiebt die Einfügemarke.
+
+**Ausgabe** (immer vom gespeicherten Stand; Fortschritt in % unter der Vorschau):
 - *An Playlist anhängen* – nur bei direkt sendbaren Schnitten: hängt die Clips mit Start-/Endmarken an die Playlist
   einer laufenden Playout-Automation an (die bestehende Liste bleibt). Freigabepflicht des Eingangs gilt auch hier.
 - *Vorschau rendern* – kleine Fassung mit Ton, Blenden und Voice-over.

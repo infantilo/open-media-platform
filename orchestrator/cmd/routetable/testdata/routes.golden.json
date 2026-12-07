@@ -2634,6 +2634,12 @@
     "domain": "core"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/review/items/{id}/qc/cancel",
+    "auth": "feature:review.qc.run",
+    "domain": "core"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/review/items/{id}/qc/jobs",
     "auth": "auth",

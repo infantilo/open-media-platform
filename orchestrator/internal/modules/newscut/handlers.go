@@ -193,6 +193,22 @@ func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 		src.Frames = st.Frames
 		writeJSON(w, 200, map[string]any{"proxy": st, "source": src})
 	})
+	// Vorschaubild eines Proxy-Bildes (Zeitleiste: In/Out der Clips).
+	rt.Handle("GET "+base+"/media/{key}/thumb/{frame}", view, func(w http.ResponseWriter, r *http.Request) {
+		key := r.PathValue("key")
+		frame, err := strconv.ParseInt(strings.TrimSuffix(r.PathValue("frame"), ".jpg"), 10, 64)
+		if err != nil || len(key) != 24 || strings.Trim(key, "0123456789abcdef") != "" {
+			http.Error(w, "ungültig", http.StatusBadRequest)
+			return
+		}
+		path, err := s.proxy.Thumb(r.Context(), key, frame)
+		if err != nil {
+			http.Error(w, "Bild nicht vorhanden", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		serveFile(w, r, path, "image/jpeg")
+	})
 	rt.Handle("GET "+base+"/media/{key}/{n}", view, func(w http.ResponseWriter, r *http.Request) {
 		n, err := strconv.ParseInt(strings.TrimSuffix(r.PathValue("n"), ".mp4"), 10, 64)
 		path, ok := s.proxy.SegmentFile(r.PathValue("key"), n)

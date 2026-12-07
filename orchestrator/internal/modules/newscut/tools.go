@@ -1,10 +1,12 @@
 package newscut
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -88,10 +90,39 @@ func parseRate(v string) review.Rate {
 }
 
 func (t *tools) run(ctx context.Context, args []string) error {
+	return t.runProgress(ctx, args, 0, nil)
+}
+
+// runProgress startet ffmpeg mit `-progress pipe:1` und meldet den Fortschritt (0–99 %, gedrosselt auf ≥1 s Abstand)
+// anhand von out_time gegen die erwartete Ausgabedauer totalS.
+func (t *tools) runProgress(ctx context.Context, args []string, totalS float64, onPct func(int)) error {
+	if onPct != nil && totalS > 0 {
+		args = append([]string{"-progress", "pipe:1", "-nostats"}, args...)
+	}
 	cmd := exec.CommandContext(ctx, t.ffmpeg, args...)
 	var errBuf bytes.Buffer
 	cmd.Stderr = &errBuf
-	if err := cmd.Run(); err != nil {
+	var stdout io.ReadCloser
+	if onPct != nil && totalS > 0 {
+		var err error
+		if stdout, err = cmd.StdoutPipe(); err != nil {
+			return err
+		}
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("ffmpeg: %w", err)
+	}
+	if stdout != nil {
+		sc := bufio.NewScanner(stdout)
+		last, lastPct := time.Time{}, -1
+		for sc.Scan() {
+			if pct, ok := progressPct(sc.Text(), totalS); ok && pct != lastPct && time.Since(last) >= time.Second {
+				last, lastPct = time.Now(), pct
+				onPct(pct)
+			}
+		}
+	}
+	if err := cmd.Wait(); err != nil {
 		msg := strings.TrimSpace(errBuf.String())
 		if len(msg) > 600 {
 			msg = msg[len(msg)-600:]
@@ -109,4 +140,17 @@ func stereoSource(n int, s Source) string {
 		return fmt.Sprintf("[%d:a:0][%d:a:1]amerge=inputs=2,%s", n, n, tail)
 	}
 	return fmt.Sprintf("[%d:a:0]%s", n, tail)
+}
+
+// progressPct liest eine Zeile der ffmpeg-Fortschrittsausgabe (`out_time_us=…`; `out_time_ms` ist trotz Namens ebenfalls µs).
+func progressPct(line string, totalS float64) (int, bool) {
+	k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+	if !ok || (k != "out_time_us" && k != "out_time_ms") {
+		return 0, false
+	}
+	us, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || us < 0 {
+		return 0, false
+	}
+	return min(99, int(float64(us)/1e6/totalS*100)), true
 }

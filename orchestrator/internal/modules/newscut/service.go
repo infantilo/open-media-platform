@@ -132,7 +132,8 @@ func (s *service) render(ctx context.Context, r Render) (path, assetID string, e
 	}
 	rctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()
-	if err := s.tools.run(rctx, args); err != nil {
+	totalS := float64(r.Doc.Length()) * float64(p.Rate.Den) / float64(p.Rate.Num)
+	if err := s.tools.runProgress(rctx, args, totalS, func(pct int) { s.st.renderProgress(ctx, r.ID, pct) }); err != nil {
 		return "", "", err
 	}
 	if err := os.Rename(part, path); err != nil {

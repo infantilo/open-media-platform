@@ -313,3 +313,48 @@ func (p *proxies) Cleanup() {
 		}
 	}
 }
+
+// thumbSlots begrenzt gleichzeitige Bild-Auszüge (Zeitleisten-Vorschaubilder sollen die CPU nicht belasten).
+var thumbSlots = make(chan struct{}, 2)
+
+// Thumb liefert ein kleines JPEG (60 px hoch) des Proxy-Bildes frame; einmal erzeugt, liegt es im Proxy-Ordner
+// (thumbs/<frame>.jpg) und verschwindet mit ihm (Cleanup).
+func (p *proxies) Thumb(ctx context.Context, key string, frame int64) (string, error) {
+	m, ok := p.readMeta(key)
+	if !ok || m.SegFrames <= 0 || frame < 0 {
+		return "", fs.ErrNotExist
+	}
+	seg, ok := p.SegmentFile(key, frame/m.SegFrames)
+	if !ok {
+		return "", fs.ErrNotExist
+	}
+	dir := filepath.Join(p.dir, key, "thumbs")
+	out := filepath.Join(dir, strconv.FormatInt(frame, 10)+".jpg")
+	if _, err := os.Stat(out); err == nil {
+		return out, nil
+	}
+	select {
+	case thumbSlots <- struct{}{}:
+		defer func() { <-thumbSlots }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	tmp := out + ".tmp.jpg"
+	local := frame % m.SegFrames
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, p.tools.ffmpeg, "-nostdin", "-v", "error", "-y", "-i", "file:"+seg,
+		"-vf", fmt.Sprintf(`select=eq(n\,%d),scale=-2:60`, local), "-frames:v", "1", "-q:v", "5", "file:"+tmp)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		_ = os.Remove(tmp)
+		return "", fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(string(b)))
+	}
+	if st, err := os.Stat(tmp); err != nil || st.Size() == 0 {
+		_ = os.Remove(tmp)
+		return "", fs.ErrNotExist // Bild jenseits des Stücks (letztes Stück kürzer)
+	}
+	return out, os.Rename(tmp, out)
+}

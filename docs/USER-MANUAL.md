@@ -1046,11 +1046,16 @@ original file is never changed in the process.
 
 - **List:** views "To check (free)", "Mine", "QC waiting/running/failed", "In progress", "For approval", "Approved", "Archived".
   Double click or "Open" shows the detail view. With the function right *Import files* there is **Import file** (files from the import directory
-  of the settings); newly arriving assets with a local file appear automatically. "My tasks" shows what is assigned to yourself or your own group.
+  of the settings); newly arriving assets with a local file appear automatically. Files that were already imported are marked "already imported" in the
+  list and cannot be imported a second time — if their content changed, use "Repeat QC" on the existing entry. While importing, the button reads
+  "Importing …"; **Cancel** stops the import without leaving an entry behind. "My tasks" shows what is assigned to yourself or your own group.
   Whoever does not have the right *See all files* sees in the list only files assigned to them or their group or that they are working on (with *Approve and reject* additionally those submitted for approval).
 - **QC report:** overall status (Passed / Warnings / Errors / **Incomplete**), counters, rule set, tool versions. Findings can be filtered by
   category, result, severity and text and expanded (measured value against limit, tool, time). "▶ Timecode" jumps to the spot in the player.
   "Repeat QC" (optionally with another profile) creates a new report — the earlier ones stay in the "Reports" selection field. Export as JSON (complete) or CSV.
+  A waiting or running QC can be stopped with **Cancel QC** (for very large files, say); the entry then has no verdict and shows "QC could not run"
+  until "Repeat QC" starts it again. Findings, failure reasons and the original ↔ recording
+  comparison appear in the UI language (reports from before this version in German only; the CSV/JSON export contains the German text).
   Technical stream metadata is at the bottom, expandable.
 
   ![QC report of a file: one error (loudness), two warnings, 17 passed; filter, repeat and export](screenshots/file-eingangskontrolle-qc.png)
@@ -1103,8 +1108,13 @@ never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake
 6. **Voice-over** records from the insert point while an existing preview plays muted. The *microphone delay* is cut
    off the start of the recording. Browsers allow the microphone only over HTTPS or on the machine itself.
 7. **Save** is a separate button.
+8. Video clips in the timeline show a small thumbnail at in and out (narrow clips at in only) once the source proxy is ready.
 
-**Output** (always the saved version): *preview*; *MXF/MP4* rendered from the originals, progressive, as a new asset
+**Stream Deck:** With a Stream Deck connected, **News Cut** appears as its own tab on the device while a project is open. Keys: ◀ 1 / ▶ (play) / 1 ▶,
+IN, OUT (with timecode), INSERT, OVERWRITE, B-ROLL, AMBIENCE, ◀◀ 10 / 10 ▶▶, TO END, SAVE, PREVIEW, MXF, MP4 (render progress in %). Small devices
+page with the last key. On the Stream Deck + the first dial jogs the source frame by frame (press = play/stop), the second moves the insert point.
+
+**Output** (always the saved version; progress in % below the preview): *preview*; *MXF/MP4* rendered from the originals, progressive, as a new asset
 for the intake (only after a recording has ended); *OpenTimelineIO* (levels and fades are metadata only); *playout
 list* with in/out marks, only for plain cuts. The list is not loaded into playout automatically, and gap-free
 transitions in the player have not been measured.

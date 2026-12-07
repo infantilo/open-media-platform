@@ -290,6 +290,19 @@ func TestProxyFollowsGrowingFile(t *testing.T) {
 					t.Fatalf("Proxy-Bild %d: %d, Quelle %d", i, all[i], want[i])
 				}
 			}
+			// Vorschaubild der Zeitleiste: Bild 75 (Stück 1, Bild 25) zeigt genau dieses Quellbild; zweiter Abruf aus dem Ablageordner.
+			for try := 0; try < 2; try++ {
+				thumb, err := p.Thumb(ctx, done.Key, 75)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := lumas(t, thumb); len(got) != 1 || !near(got[0], want[75]) {
+					t.Fatalf("Vorschaubild 75: %v, Quelle %d", got, want[75])
+				}
+			}
+			if _, err := p.Thumb(ctx, done.Key, total+10); err == nil {
+				t.Fatal("Vorschaubild jenseits des Endes")
+			}
 		})
 	}
 }

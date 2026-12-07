@@ -51,7 +51,8 @@ CREATE INDEX IF NOT EXISTS newscut_renders_project_idx ON newscut_renders (proje
 
 // Migrations: Tabellen des Moduls. Nie nachträglich ändern — neue Version anhängen.
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "newscut", SQL: schemaV1}}
+	return []module.Migration{{Version: 1, Name: "newscut", SQL: schemaV1},
+		{Version: 2, Name: "newscut-render-progress", SQL: `ALTER TABLE newscut_renders ADD COLUMN IF NOT EXISTS progress INT NOT NULL DEFAULT 0;`}}
 }
 
 // Project ist ein Schnittprojekt.
@@ -74,7 +75,8 @@ type Render struct {
 	ProjectID string    `json:"projectId"`
 	Revision  int64     `json:"revision"`
 	Profile   string    `json:"profile"`
-	State     string    `json:"state"` // queued | running | done | failed
+	State     string    `json:"state"`    // queued | running | done | failed
+	Progress  int       `json:"progress"` // 0–100 während „running“ (aus ffmpeg -progress)
 	Error     string    `json:"error,omitempty"`
 	Path      string    `json:"-"`
 	AssetID   string    `json:"assetId,omitempty"`
@@ -159,12 +161,12 @@ func (s *store) delete(ctx context.Context, id string) error {
 	return nil
 }
 
-const renderCols = `id, project_id, revision, profile, state, error, path, asset_id, doc, created_by, created_at`
+const renderCols = `id, project_id, revision, profile, state, progress, error, path, asset_id, doc, created_by, created_at`
 
 func scanRender(s scanner) (Render, error) {
 	var r Render
 	var doc []byte
-	err := s.Scan(&r.ID, &r.ProjectID, &r.Revision, &r.Profile, &r.State, &r.Error, &r.Path, &r.AssetID, &doc, &r.CreatedBy, &r.CreatedAt)
+	err := s.Scan(&r.ID, &r.ProjectID, &r.Revision, &r.Profile, &r.State, &r.Progress, &r.Error, &r.Path, &r.AssetID, &doc, &r.CreatedBy, &r.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -206,8 +208,13 @@ func (s *store) renders(ctx context.Context, projectID string) ([]Render, error)
 }
 
 func (s *store) nextRender(ctx context.Context) (Render, error) {
-	return scanRender(s.db.QueryRowContext(ctx, `UPDATE newscut_renders SET state='running' WHERE id =
+	return scanRender(s.db.QueryRowContext(ctx, `UPDATE newscut_renders SET state='running', progress=0 WHERE id =
 		(SELECT id FROM newscut_renders WHERE state='queued' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING `+renderCols))
+}
+
+// renderProgress vermerkt den Fortschritt eines laufenden Auftrags (Prozent).
+func (s *store) renderProgress(ctx context.Context, id string, pct int) {
+	_, _ = s.db.ExecContext(ctx, `UPDATE newscut_renders SET progress=$2 WHERE id=$1 AND state='running'`, id, pct)
 }
 
 func (s *store) finishRender(ctx context.Context, id, state, path, assetID, errText string) error {

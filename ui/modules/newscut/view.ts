@@ -1,6 +1,8 @@
 // Tab „News Cut“: Projektliste → Editor (Material, Quellplayer mit Marken, Vorschau, Zeitleiste). Die Schnittlogik liegt
 // in logic.ts; gespeichert wird nur ausdrücklich.
-import { apiFetch, authToken, confirmDialog, dateLocale, showToast, t } from "../host.ts";
+import { apiFetch, authToken, confirmDialog, dateLocale, deckTabRegister, deckTabUnregister, showToast, t } from "../host.ts";
+import type { AdapterLayout, LayoutContext, StreamDeckAdapter } from "../../shell/streamdeck/adapter.ts";
+import { layoutNewsCut, type NcAct, type NcDeckState, type NcLayout } from "./deck-logic.ts";
 import {
   change,
   type Clip,
@@ -46,6 +48,7 @@ interface Job {
   id: string;
   profile: string;
   state: "queued" | "running" | "done" | "failed";
+  progress?: number;
   error?: string;
   assetId?: string;
   revision: number;
@@ -208,6 +211,8 @@ class NewsCutView extends HTMLElement {
   #trimPlayer = new SegmentPlayer();
   #trimBox: HTMLElement | null = null;
   #trimProxies = new Map<string, Proxy>();
+  // Vorschaubilder in der Zeitleiste: je Quelle einmal den Proxy-Stand holen (Schlüssel für /media/<key>/thumb/<frame>).
+  #thumbAsked = new Set<string>();
   #trimWanted: { ref: string; frame: number; rate: Rate } | null = null;
   // Bild an der Einfügemarke (rote Linie): fester Monitor neben der Zeitleiste.
   #cursorPlayer = new SegmentPlayer();
@@ -227,12 +232,15 @@ class NewsCutView extends HTMLElement {
   #direct = el("div", DIM + "min-height:1.4em;");
 
   connectedCallback() {
+    deckTabRegister("newscut", "News Cut", this); // Stream Deck: Tab für diese Ansicht (Belegung: deck-logic.ts)
     this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px;";
     this.tabIndex = -1;
     if (this.#data) void this.#pollJobs();
     else void this.#showList();
   }
   disconnectedCallback() {
+    deckTabUnregister("newscut");
+    clearTimeout(this.#deckTimer);
     clearTimeout(this.#proxyTimer);
     clearTimeout(this.#jobTimer);
     this.#player.video.pause();
@@ -310,6 +318,7 @@ class NewsCutView extends HTMLElement {
   // ---- Projektliste --------------------------------------------------------
 
   async #showList() {
+    this.#deckChanged();
     this.#data = null;
     clearTimeout(this.#proxyTimer);
     clearTimeout(this.#jobTimer);
@@ -411,6 +420,7 @@ class NewsCutView extends HTMLElement {
       this.#player.seek(Number(this.#scrub.value));
     });
     this.#player.onFrame = () => this.#renderMarks();
+    for (const ev of ["play", "pause"]) this.#player.video.addEventListener(ev, () => this.#deckChanged());
     const transport = el("div", ROW);
     transport.append(
       btn("−1", "nc-step-back", () => this.#step(-1)),
@@ -489,6 +499,95 @@ class NewsCutView extends HTMLElement {
       else return;
       e.preventDefault();
     };
+  }
+
+  // ---- Stream Deck ----------------------------------------------------------
+
+  #deck: (StreamDeckAdapter & { onChange: () => void; onError: (e: unknown) => void }) | null = null;
+  #deckGrid: NcLayout | null = null;
+  #deckTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Belegung fürs Stream Deck (vom Broker über adapterOf gefunden). */
+  get streamDeck(): StreamDeckAdapter {
+    this.#deck ??= {
+      onChange: () => {},
+      onError: (_e: unknown) => {},
+      getLayout: (ctx: LayoutContext): AdapterLayout => (this.#deckGrid = layoutNewsCut(this.#deckState(), ctx, t)),
+      onKey: (row: number, col: number, down: boolean) => {
+        const act = this.#deckGrid?.acts[row]?.[col];
+        if (down && act) this.#deckAct(act);
+      },
+      onDial: (i: number, delta: number) => {
+        const a = this.#deckGrid?.dialActs[i];
+        if (!this.#data || !a) return;
+        if (a === "jog" && this.#current) this.#step(delta);
+        if (a === "cursor") {
+          this.#cursor = Math.max(0, this.#cursor + delta);
+          this.#renderTimeline();
+        }
+      },
+      onDialPress: (i: number, down: boolean) => {
+        if (down && this.#deckGrid?.dialActs[i] === "jog" && this.#current) this.#player.toggle();
+      },
+    };
+    return this.#deck;
+  }
+
+  // Gerät neu zeichnen, gebündelt (beim Abspielen kommt jedes Bild hier an)
+  #deckChanged() {
+    if (!this.#deck || this.#deckTimer !== undefined) return;
+    this.#deckTimer = setTimeout(() => {
+      this.#deckTimer = undefined;
+      this.#deck?.onChange();
+    }, 150);
+  }
+
+  #deckState(): NcDeckState {
+    const d = this.#data;
+    const s = this.#current;
+    const tc = (f: number) => (s ? timecode(f, s.rate.num, s.rate.den) : "");
+    const jobs: NcDeckState["jobs"] = {};
+    for (const j of d?.renders ?? []) {
+      const k = j.profile as "preview" | "mxf" | "mp4";
+      if (!jobs[k]) jobs[k] = { state: j.state, progress: j.progress };
+    }
+    return {
+      open: !!d && this.contains(this.#timeline),
+      source: !!s,
+      playing: !!s && !this.#player.video.paused,
+      frameTc: tc(this.#player.frame),
+      inTc: tc(this.#markIn),
+      outTc: tc(this.#markOut),
+      cursorTc: d ? timecode(this.#cursor, d.project.rate.num, d.project.rate.den) : "",
+      range: !!s && this.#markOut > this.#markIn,
+      dirty: this.#dirty,
+      jobs,
+    };
+  }
+
+  #deckAct(a: NcAct) {
+    if (!this.#data || !this.contains(this.#timeline)) return;
+    switch (a) {
+      case "step-1": return this.#step(-1);
+      case "step+1": return this.#step(1);
+      case "step-10": return this.#step(-10);
+      case "step+10": return this.#step(10);
+      case "play": return this.#current ? this.#player.toggle() : undefined;
+      case "in": return this.#mark("in");
+      case "out": return this.#mark("out");
+      case "insert": return this.#add("insert", ["v", "a1"]);
+      case "over": return this.#add("over", ["v", "a1"]);
+      case "broll": return this.#add("over", ["v"]);
+      case "atmo": return this.#add("over", ["a2"]);
+      case "end":
+        this.#cursor = timelineLength(this.#data.project.doc.clips);
+        return this.#renderTimeline();
+      case "save": return this.#dirty ? void this.#save() : undefined;
+      case "preview":
+      case "mxf":
+      case "mp4":
+        return void this.#render(a);
+    }
   }
 
   #renderAll() {
@@ -596,6 +695,7 @@ class NewsCutView extends HTMLElement {
     }
     const tc = (f: number) => timecode(f, s.rate.num, s.rate.den);
     this.#marks.textContent = `${tc(this.#player.frame)}  [ ${tc(this.#markIn)} – ${tc(this.#markOut)} )  ${tc(Math.max(0, this.#markOut - this.#markIn))}`;
+    this.#deckChanged();
   }
 
   #add(mode: "insert" | "over", tracks: Track[]) {
@@ -639,6 +739,11 @@ class NewsCutView extends HTMLElement {
         box.style.touchAction = "none";
         box.style.userSelect = "none";
         box.addEventListener("pointerdown", (e) => this.#startDrag(e, c, "move", scale));
+        if (track === "v") {
+          box.textContent = "";
+          box.append(el("span", "position:relative;z-index:1;text-shadow:0 0 3px #000,0 0 2px #000;", title));
+          this.#clipThumbs(box, c);
+        }
         for (const side of ["in", "out"] as const) {
           const grip = el("div", `position:absolute;top:0;bottom:0;${side === "in" ? "left" : "right"}:0;width:7px;max-width:40%;cursor:ew-resize;background:rgba(255,255,255,0.35);`);
           grip.setAttribute("data-role", `nc-trim-${side}`);
@@ -681,7 +786,39 @@ class NewsCutView extends HTMLElement {
     });
     ruler.append(el("span", "width:100px;flex-shrink:0;"), bar);
     this.#timeline.replaceChildren(ruler, ...rows, info);
+    this.#deckChanged();
     if (!this.#drag) this.#showCursorFrame();
+  }
+
+  // Vorschaubilder an In und Out eines Video-Clips (feste Größe, unter Titel und Griffen; bei schmalen Clips nur In).
+  #clipThumbs(box: HTMLElement, c: Clip) {
+    const proxy = this.#trimProxies.get(c.ref);
+    if (!proxy) {
+      if (!this.#thumbAsked.has(c.ref)) {
+        this.#thumbAsked.add(c.ref);
+        void call<{ proxy: Proxy }>("POST", "/proxy", { ref: c.ref }).then((r) => {
+          if (r.ok && r.data.proxy.state === "done") {
+            this.#trimProxies.set(c.ref, r.data.proxy);
+            if (!this.#drag && this.#data) this.#renderTimeline();
+          } else {
+            this.#thumbAsked.delete(c.ref); // Proxy entsteht noch: beim nächsten Zeichnen erneut fragen
+          }
+        });
+      }
+      return;
+    }
+    const w = parseFloat(box.style.width); // Box hängt beim Zeichnen noch nicht im Dokument
+    const frames = [c.in, ...(w >= 130 ? [c.out - 1] : [])].filter((f) => f >= 0 && f < proxy.frames);
+    frames.forEach((f, i) => {
+      const img = el("img", `position:absolute;top:0;bottom:0;height:100%;width:auto;max-width:45%;object-fit:cover;${i === 0 ? "left:0" : "right:0"};pointer-events:none;opacity:.85;`) as HTMLImageElement;
+      img.alt = "";
+      img.loading = "lazy";
+      img.draggable = false;
+      img.dataset.role = i === 0 ? "nc-thumb-in" : "nc-thumb-out";
+      img.addEventListener("error", () => img.remove(), { once: true });
+      img.src = mediaUrl(`${proxy.key}/thumb/${f}.jpg`);
+      box.prepend(img);
+    });
   }
 
   // Setzt die Einfügemarke; nahe Schnittkanten rastet sie ein.
@@ -847,6 +984,7 @@ class NewsCutView extends HTMLElement {
     const id = this.#data!.project.id;
     const r = await call("POST", `/projects/${id}/${profile === "preview" ? "preview" : `render/${profile}`}`);
     if (!r.ok) return toastError(r.error);
+    showToast(t("nc.renderStarted"));
     void this.#pollJobs();
   }
 
@@ -893,8 +1031,18 @@ class NewsCutView extends HTMLElement {
     if (!r.ok || !this.isConnected || this.#data?.project !== data.project) return;
     const jobs = r.data.renders;
     this.#jobs.replaceChildren(...jobs.slice(0, 4).map((j) => {
-      const state = j.state === "done" && j.assetId ? t("nc.inReview") : t(`nc.${j.state}`);
-      return el("div", j.state === "failed" ? "color:var(--omp-error);" : "", t("nc.job", { p0: j.profile, p1: state }) + (j.error ? ` — ${j.error}` : ""));
+      const state = j.state === "done" && j.assetId ? t("nc.inReview") : j.state === "running" ? t("nc.runningPct", { p0: j.progress ?? 0 }) : t(`nc.${j.state}`);
+      const row = el("div", j.state === "failed" ? "color:var(--omp-error);" : "", t("nc.job", { p0: j.profile, p1: state }) + (j.error ? ` — ${j.error}` : ""));
+      if (j.state === "running" || j.state === "queued") {
+        // Fortschrittsbalken fester Höhe (kein Layout-Sprung beim Wechsel wartet → läuft)
+        row.dataset.role = "nc-job-progress";
+        const bar = el("div", "height:4px;background:var(--omp-surface-raised);border-radius:2px;overflow:hidden;margin:2px 0 4px;");
+        bar.setAttribute("role", "progressbar");
+        bar.setAttribute("aria-valuenow", String(j.progress ?? 0));
+        bar.append(el("div", `height:100%;width:${j.state === "running" ? j.progress ?? 0 : 0}%;background:var(--omp-info);transition:width .4s;`));
+        row.append(bar);
+      }
+      return row;
     }));
     const preview = jobs.find((j) => j.profile === "preview" && j.state === "done");
     if (preview) {
@@ -904,6 +1052,7 @@ class NewsCutView extends HTMLElement {
       }
       if (preview.revision !== this.#data.project.revision) this.#jobs.append(el("div", "", t("nc.stale")));
     }
+    this.#deckChanged();
     if (jobs.some((j) => j.state === "queued" || j.state === "running")) this.#jobTimer = setTimeout(() => void this.#pollJobs(), 1500);
   }
 }
