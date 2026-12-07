@@ -100,6 +100,9 @@ export const messages: Record<"de" | "en", Record<string, string>> = {
   "nc.failed": "fehlgeschlagen",
   "nc.inReview": "fertig – neues Asset im Eingang",
   "nc.stale": "Vorschau zeigt einen älteren Stand.",
+  "nc.staleUnsaved": "Zeitleiste geändert — die Vorschau zeigt den alten Stand. Speichern, dann neu rendern (oder „▶ Zeitleiste abspielen“).",
+  "nc.renderAgain": "Vorschau neu rendern",
+  "nc.voiceUnavailable": "Voice-over-Aufnahme lässt sich nicht laden — läuft der Orchestrator in der aktuellen Version?",
   "nc.error": "Fehler: {p0}",
  },
  en: {
@@ -202,6 +205,9 @@ export const messages: Record<"de" | "en", Record<string, string>> = {
   "nc.failed": "failed",
   "nc.inReview": "done – new asset in the intake",
   "nc.stale": "Preview shows an older version.",
+  "nc.staleUnsaved": "Timeline changed — the preview shows the old version. Save, then render again (or “▶ Play timeline”).",
+  "nc.renderAgain": "Render preview again",
+  "nc.voiceUnavailable": "Voice-over recording cannot be loaded — is the orchestrator running the current version?",
   "nc.error": "Error: {p0}",
  },
 };

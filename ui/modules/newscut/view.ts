@@ -264,6 +264,9 @@ class NewsCutView extends HTMLElement {
   #meterText = el("span", DIM + "display:inline-block;width:5.5em;text-align:right;font-family:ui-monospace,monospace;");
   #meterStop: (() => void) | null = null;
   #previewShown = "";
+  #previewRev = -1;
+  // Überlagerung der Ausgabe, wenn die gerenderte Vorschau nicht (mehr) zur Zeitleiste passt (Overlay: kein Layoutsprung)
+  #outStale = el("div", "position:absolute;left:0;right:0;top:0;padding:6px 8px;display:none;gap:8px;align-items:center;flex-wrap:wrap;background:rgba(0,0,0,0.72);color:#fff;font-size:12px;");
   // Laufendes Ziehen in der Zeitleiste: Vorschau der Clips bei eingefrorenem Maßstab.
   #drag: { scale: number; clips: Clip[] } | null = null;
   // Bild an der gezogenen Kante: schwebt über der Oberfläche (verschiebt nichts), eigener Player.
@@ -517,7 +520,10 @@ class NewsCutView extends HTMLElement {
       btn(t("nc.toPlayout"), "nc-to-playout", () => void this.#toPlayout()),
     );
     const out = el("div", BOX + "flex:1;min-width:320px;");
-    out.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.output")), this.#preview, outputs, this.#jobs, this.#direct);
+    const screen = el("div", "position:relative;");
+    this.#outStale.setAttribute("data-role", "nc-out-stale");
+    screen.append(this.#preview, this.#outStale);
+    out.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.output")), screen, outputs, this.#jobs, this.#direct);
 
     const top = el("div", "display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;");
     top.append(material, source, out);
@@ -685,6 +691,21 @@ class NewsCutView extends HTMLElement {
   #touch() {
     this.#dirty = true;
     this.#renderAll();
+    this.#showOutStale();
+  }
+
+  // Ausgabe veraltet: nach Schnittänderungen (gespeichert oder nicht) zeigt die gerenderte Vorschau noch den alten Stand.
+  #outIsStale(): boolean {
+    return !!this.#previewShown && !!this.#data && (this.#dirty || this.#previewRev !== this.#data.project.revision);
+  }
+  #showOutStale() {
+    const stale = this.#outIsStale();
+    this.#outStale.style.display = stale ? "flex" : "none";
+    if (!stale) return;
+    const again = btn(t("nc.renderAgain"), "nc-out-rerender", () => void this.#render("preview"));
+    again.disabled = this.#dirty;
+    again.title = this.#dirty ? t("nc.saveFirst") : "";
+    this.#outStale.replaceChildren(el("span", "", this.#dirty ? t("nc.staleUnsaved") : t("nc.stale")), again);
   }
 
   async #save() {
@@ -697,6 +718,7 @@ class NewsCutView extends HTMLElement {
     this.#data = { ...r.data, project: p };
     this.#dirty = false;
     this.#renderAll();
+    this.#showOutStale();
   }
 
   // ---- Material und Quellplayer ---------------------------------------------
@@ -921,7 +943,7 @@ class NewsCutView extends HTMLElement {
     };
     const tick = () => {
       const f = frameNow();
-      if (f !== null && !this.#live && !this.#drag) {
+      if (f !== null && !this.#live && !this.#drag && !this.#outIsStale()) {
         const exact = v.currentTime * this.#data!.project.rate.num / this.#data!.project.rate.den;
         for (const m of this.#timeline.querySelectorAll<HTMLElement>("[data-cursor-offset]")) m.style.left = `${exact * this.#scale + Number(m.dataset.cursorOffset)}px`;
         this.#cursor = f;
@@ -936,7 +958,7 @@ class NewsCutView extends HTMLElement {
       this.#previewRaf = requestAnimationFrame(tick);
     });
     const settle = () => {
-      if (!v.paused || this.#live || this.#drag) return;
+      if (!v.paused || this.#live || this.#drag || this.#outIsStale()) return; // alter Stand: Zeiten passen nicht
       const f = frameNow();
       if (f === null) return;
       cancelAnimationFrame(this.#previewRaf);
@@ -1190,6 +1212,7 @@ class NewsCutView extends HTMLElement {
       if (changed) {
         lane.seg.video.pause();
         lane.audio.src = mediaUrl(`voice/${c.ref.slice(3)}.wav`);
+        lane.audio.addEventListener("error", () => toastError(t("nc.voiceUnavailable")), { once: true });
         lane.audio.currentTime = want;
         void lane.audio.play().catch(() => {});
       } else if (Math.abs(lane.audio.currentTime - want) > 0.25) lane.audio.currentTime = want;
@@ -1287,8 +1310,9 @@ class NewsCutView extends HTMLElement {
         this.#previewShown = preview.id;
         this.#preview.src = mediaUrl(`render/${preview.id}`);
       }
-      if (preview.revision !== this.#data.project.revision) this.#jobs.append(el("div", "", t("nc.stale")));
+      this.#previewRev = preview.revision;
     }
+    this.#showOutStale();
     this.#deckChanged();
     if (jobs.some((j) => j.state === "queued" || j.state === "running")) this.#jobTimer = setTimeout(() => void this.#pollJobs(), 1500);
   }

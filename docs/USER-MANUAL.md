@@ -1121,7 +1121,8 @@ IN, OUT (with timecode), INSERT, OVERWRITE, B-ROLL, AMBIENCE, ◀◀ 10 / 10 ▶
 page with the last key. On the Stream Deck + the first dial jogs the source frame by frame (press = play/stop), the second moves the insert point.
 
 **Output** (always the saved version; progress in % below the preview): *preview* (playing or seeking it moves the
-timeline insert point along); *MXF/MP4* rendered from the originals, progressive, as a new asset
+timeline insert point along; after any edit a notice over the output says it shows the old version, with *Render
+preview again* once saved, and the insert point stops following it until then); *MXF/MP4* rendered from the originals, progressive, as a new asset
 for the intake (only after a recording has ended); *OpenTimelineIO* (levels and fades are metadata only); *playout
 list* with in/out marks, only for plain cuts. The list is not loaded into playout automatically, and gap-free
 transitions in the player have not been measured.
