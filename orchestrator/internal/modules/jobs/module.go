@@ -114,14 +114,10 @@ func (m *Module) Start(ctx context.Context, d module.Deps) error {
 
 func (m *Module) WriteMetrics(w io.Writer) { m.disp.WriteMetrics(w) }
 
-// UI: im Admin-Bereich und — für Betrieb und Support (1st/2nd Level, Recht „Jobs ansehen“) — in der Hauptleiste. Dieselbe
-// Ansicht; ohne „jobs.configure“ ist sie nur lesend.
+// UI: Einstellungen und Gesamtansicht nur im Admin-Bereich. Für Betrieb und Support (1st/2nd Level, Recht „Jobs ansehen“)
+// zeigen die Ansichten „Hosts“ und „Instanzen“ der Shell die laufenden ffmpeg-Prozesse (ui/shell/ffmpeg-jobs-panel.ts).
 func (*Module) UI() []module.UITab {
 	return []module.UITab{{
-		ID: "jobs-main", Placement: "main", After: "hosts",
-		Label:   map[string]string{"de": "ffmpeg-Jobs", "en": "ffmpeg jobs"},
-		Element: "omp-jobs-view", Bundle: "/dist/modules/jobs.js",
-	}, {
 		ID: "jobs", Placement: "admin:platform", After: "storage",
 		Label: map[string]string{"de": "ffmpeg-Jobs", "en": "ffmpeg jobs"},
 		Group: map[string]string{"de": "Plattform", "en": "Platform"}, Cluster: "operations",

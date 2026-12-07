@@ -23,6 +23,7 @@ import { showToast } from "../kit/omp-toast.ts";
 import { previewLines } from "./migrate-preview.ts";
 import "./host-topology.ts"; // registriert <omp-host-topology> (Seiteneffekt-Import: ein reiner Typ-Import würde wegoptimiert)
 import "./host-trends.ts";
+import { FfmpegJobsPanel } from "./ffmpeg-jobs-panel.ts";
 import "./host-software.ts"; // registriert <omp-host-software> (Seiteneffekt-Import)
 import type { HostTopology } from "./host-topology.ts";
 import type { HostTrends } from "./host-trends.ts";
@@ -278,6 +279,8 @@ class HostsView extends HTMLElement {
   // dabei weder Auswahl noch Zeitfenster verlieren).
   #topo = document.createElement("omp-host-topology") as HostTopology;
   #trends = document.createElement("omp-host-trends") as HostTrends;
+  // ffmpeg-Prozesse je Host (Kapitel 52); dasselbe Element über das Neuzeichnen hinweg
+  #ffmpeg = Object.assign(document.createElement("omp-ffmpeg-jobs-panel") as FfmpegJobsPanel, { mode: "hosts" as const });
   // Kap. 85: Software-Stand je Host; eigenes Element, überlebt das Neuzeichnen per innerHTML.
   #software = document.createElement("omp-host-software") as HTMLElement & { staleFor(id: string): { agentOlder: boolean; nodes: { type: string; newerOn: string; newer: string }[] } | undefined };
   #topoKey = "";
@@ -763,6 +766,7 @@ class HostsView extends HTMLElement {
               <tbody>${rows}</tbody>
             </table>`
       }
+      <div data-slot="ffmpeg"></div>
       <div data-slot="software" style="margin-top:var(--omp-space-4);"></div>
       <div data-slot="trend" style="margin-top:var(--omp-space-4);">
         <div class="omp-h1" style="margin-bottom:var(--omp-space-2);">${t("trend.title")}</div>
@@ -771,6 +775,7 @@ class HostsView extends HTMLElement {
     this.querySelector('[data-slot="topo"]')?.append(this.#topo);
     this.querySelector('[data-slot="software"]')?.append(this.#software);
     this.querySelector('[data-slot="trend"]')?.append(this.#trends);
+    this.querySelector('[data-slot="ffmpeg"]')?.append(this.#ffmpeg);
   }
 }
 

@@ -3145,14 +3145,15 @@ host:port) —, enter the audio mixer (display name), "Save and restart". The pr
 
 All ffmpeg/ffprobe runs of the platform — the workflow step **Script**, the **file QC**, **review proxies** and single frames, the **post-processing of recordings** — run as *jobs*. Under **Administration → Platform → ffmpeg jobs** you see hosts, jobs and settings. (For viewing the right "View jobs" is enough, to change "Set job distribution", to cancel "Start and cancel jobs".)
 
-**News Cut, main bar and restrictions.** **News Cut** starts ffmpeg as jobs too: rendering (preview, MXF, MP4) and
+**News Cut, hosts/instances and restrictions.** **News Cut** starts ffmpeg as jobs too: rendering (preview, MXF, MP4) and
 voice-over under the caller *News Cut: rendering and voice-over*, editing proxies under *News Cut: editing proxies*.
 Proxies of a recording that is still growing read the file continuously via standard input; that works only on the
 orchestrator machine, but they still appear in the list and can be cancelled. Very short News Cut calls (ffprobe,
 single thumbnails) run on the orchestrator machine without an entry. For operations and support (1st/2nd level) the
-view is also available as the tab **ffmpeg jobs** in the main bar: anyone with the right *View jobs* sees which job of
-which caller (with its label) runs or waits on which machine, and why; without *Configure job placement* it is read-only. In the
-settings, the matrix **"What may run where?"** sets per caller and machine whether ffmpeg may start there. Unticked:
+tabs **Instances** and **Hosts** show the ffmpeg processes if the right *View jobs* is present (otherwise the section is
+absent): under *Instances* all running and waiting processes with caller, label, machine, runtime and progress or
+reason for waiting, cancellable with *Start and cancel jobs*; under *Hosts* the running processes per machine. The
+settings are only under Administration. In the settings, the matrix **"What may run where?"** sets per caller and machine whether ffmpeg may start there. Unticked:
 none of it runs there, not even as fallback to the orchestrator machine; a job without a free permitted machine waits
 with a reason ("für newscut gesperrt").
 

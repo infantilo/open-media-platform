@@ -3187,14 +3187,15 @@ ein: Host:Port) —, den Audiomischer (Anzeigename) eintragen, „Speichern und 
 
 Alle ffmpeg-/ffprobe-Läufe der Plattform — der Workflow-Schritt **Script**, die **File-QC**, **Review-Proxys** und Einzelbilder, die **Nachbearbeitung der Aufnahmen** — laufen als *Jobs*. Unter **Administration → Plattform → ffmpeg-Jobs** sehen Sie Hosts, Jobs und Einstellungen. (Für die Ansicht genügt das Recht „Jobs ansehen“, zum Ändern „Job-Verteilung einstellen“, zum Abbrechen „Jobs starten und abbrechen“.)
 
-**News Cut, Hauptleiste und Sperren.** Auch der **News Cut** startet ffmpeg als Job: Rendern (Vorschau, MXF, MP4) und
+**News Cut, Hosts/Instanzen und Sperren.** Auch der **News Cut** startet ffmpeg als Job: Rendern (Vorschau, MXF, MP4) und
 Voice-over unter dem Aufrufer *News Cut: Rendern und Voice-over*, Schnitt-Proxys unter *News Cut: Schnitt-Proxys*. Proxys
 einer noch wachsenden Aufnahme lesen die Datei laufend über die Standardeingabe; das geht nur auf dem Orchestrator-Rechner,
 sie erscheinen trotzdem in der Liste und lassen sich abbrechen. Sehr kurze Aufrufe des News Cut (ffprobe, einzelne
-Vorschaubilder) laufen ohne Eintrag auf dem Orchestrator-Rechner. Für Betrieb und Support (1st/2nd Level) gibt es die
-Ansicht zusätzlich als Reiter **ffmpeg-Jobs** in der Hauptleiste: wer das Recht *Jobs ansehen* hat, sieht dort, welcher
-Job von wem (Aufrufer, Beschriftung) auf welchem Rechner läuft oder wartet und warum; ohne *Job-Verteilung einstellen* nur lesend.
-In den Einstellungen legt die Matrix **„Wo darf was laufen?“** je Aufrufer und Rechner fest, ob dort ffmpeg starten
+Vorschaubilder) laufen ohne Eintrag auf dem Orchestrator-Rechner. Für Betrieb und Support (1st/2nd Level) zeigen die
+Reiter **Instanzen** und **Hosts** die ffmpeg-Prozesse, sofern das Recht *Jobs ansehen* vorhanden ist (sonst fehlt der
+Abschnitt): unter *Instanzen* alle laufenden und wartenden Prozesse mit Aufrufer, Bezeichnung, Rechner, Laufzeit und
+Fortschritt bzw. Wartegrund, abbrechbar mit *Jobs starten und abbrechen*; unter *Hosts* die laufenden Prozesse je
+Rechner. Die Einstellungen stehen nur unter Administration. In den Einstellungen legt die Matrix **„Wo darf was laufen?“** je Aufrufer und Rechner fest, ob dort ffmpeg starten
 darf. Ohne Haken läuft dort nichts davon, auch nicht als Ausweichen auf den Orchestrator-Rechner; ein Job, für den
 kein erlaubter Rechner frei ist, wartet mit Begründung („für newscut gesperrt“).
 

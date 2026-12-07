@@ -19,6 +19,7 @@
 import { t } from "./i18n.ts";
 import { confirmMigrate } from "./migrate-preview.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
+import { FfmpegJobsPanel } from "./ffmpeg-jobs-panel.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { showToast } from "../kit/omp-toast.ts";
 
@@ -78,6 +79,8 @@ const SORT_KEYS: InstanceSortKey[] = ["label", "status", "host", "cpu", "ram", "
 
 class InstancesView extends HTMLElement {
   #pollHandle: number | undefined;
+  // ffmpeg-Prozesse (Kapitel 52) unter den Instanzen: bleibt über das Neuzeichnen hinweg dasselbe Element
+  #ffmpeg = Object.assign(document.createElement("omp-ffmpeg-jobs-panel") as FfmpegJobsPanel, { mode: "list" as const });
   // Sortierung überlebt Polls und (best effort) einen Neuladen der Seite.
   #sortKey: InstanceSortKey = "label";
   #sortDir: SortDir = "asc";
@@ -362,6 +365,7 @@ class InstancesView extends HTMLElement {
             </table>`
       }
     `;
+    this.append(this.#ffmpeg);
   }
 }
 
