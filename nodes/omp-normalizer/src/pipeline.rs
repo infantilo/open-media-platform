@@ -476,7 +476,9 @@ fn build_video_chain(
         );
         let di = make("deinterlace")?;
         di.set_property_from_str("mode", "interlaced");
-        di.set_property_from_str("method", &std::env::var("OMP_DEINTERLACE_METHOD").unwrap_or_else(|_| "greedyh".into()));
+        // Unbekannte Namen fallen auf greedyh zurück: `set_property_from_str` bräche sonst intern ab.
+        let method = std::env::var("OMP_DEINTERLACE_METHOD").ok().filter(|m| ["greedyh", "greedyl", "linear", "linearblend", "vfir", "tomsmocomp", "scalerbob"].contains(&m.as_str())).unwrap_or_else(|| "greedyh".into());
+        di.set_property_from_str("method", &method);
         di.set_property_from_str("fields", if plan.deinterlace_double { "all" } else { "top" });
         add(vec![make("videoconvert")?, eight_bit()?, setter, di], &pipeline, &mut chain)?;
     }

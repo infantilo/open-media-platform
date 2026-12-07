@@ -1,5 +1,65 @@
 {
+  "omp-tams-janitor": [
+    {"key": "OMP_TAMS_URL", "i18n": {"en": {"label": "Store address (TAMS)", "description": "Base address of the time-addressable media store (TAMS API) that the janitor maintains. Required.", "group": "Store (TAMS)"}}, "label": "Speicher-Adresse (TAMS)", "type": "url", "description": "Basis-Adresse des zeitadressierten Medienspeichers (TAMS-API), den der Aufräumdienst pflegt. Pflicht.", "group": "Speicher (TAMS)", "placeholder": "https://tams.example/"},
+    {"key": "OMP_TAMS_AUTH", "i18n": {"en": {"label": "Authentication", "description": "Authentication at the store: none, bearer = token in the header, url_token = token in the address, basic = user and password. Secret from the token file.", "group": "Store (TAMS)"}}, "label": "Anmeldung", "type": "enum", "description": "Anmeldeverfahren am Speicher: none = keine, bearer = Token im Header, url_token = Token in der Adresse, basic = Benutzer und Passwort. Geheimnis aus der Token-Datei.", "group": "Speicher (TAMS)", "default": "none", "choices": [{"value": "none"}, {"value": "bearer"}, {"value": "url_token"}, {"value": "basic"}]},
+    {"key": "OMP_TAMS_USER", "i18n": {"en": {"label": "User name", "description": "Only for authentication \"basic\".", "group": "Store (TAMS)"}}, "label": "Benutzername", "type": "string", "description": "Nur für Anmeldung „basic“.", "group": "Speicher (TAMS)"},
+    {"key": "OMP_TAMS_TOKEN_FILE", "i18n": {"en": {"label": "Token file", "description": "File with the token or password (never shown or logged). Needed for bearer, url_token and basic.", "group": "Store (TAMS)"}}, "label": "Token-Datei", "type": "path", "description": "Datei mit dem Token bzw. Passwort (wird nie angezeigt oder protokolliert). Nötig für bearer, url_token und basic.", "group": "Speicher (TAMS)", "pathKind": "file"},
+    {"key": "OMP_TAMS_JANITOR_INTERVAL_S", "i18n": {"en": {"label": "Check interval (s)", "description": "How often to clean up.", "group": "Store (TAMS)"}}, "label": "Prüfabstand (s)", "type": "int", "description": "Wie oft aufgeräumt wird.", "group": "Speicher (TAMS)", "default": "60", "min": 10, "max": 86400},
+    {"key": "OMP_TAMS_EMPTY_FLOW_HOURS", "i18n": {"en": {"label": "Remove empty flows after (h)", "description": "Delete flows without segments after this time. 0 = never.", "group": "Store (TAMS)"}}, "label": "Leere Flows entfernen nach (h)", "type": "float", "description": "Flows ohne Segmente nach dieser Zeit löschen. 0 = nie.", "group": "Speicher (TAMS)", "default": "0", "min": 0, "max": 87600}
+  ],
+  "omp-tams-reader": [
+    {"key": "OMP_TAMS_URL", "i18n": {"en": {"label": "Store address (TAMS)", "description": "Base address of the time-addressable media store (TAMS API) that playback reads from. Required.", "group": "Store (TAMS)"}}, "label": "Speicher-Adresse (TAMS)", "type": "url", "description": "Basis-Adresse des zeitadressierten Medienspeichers (TAMS-API), den die Wiedergabe liest. Pflicht.", "group": "Speicher (TAMS)", "placeholder": "https://tams.example/"},
+    {"key": "OMP_TAMS_AUTH", "i18n": {"en": {"label": "Authentication", "description": "Authentication at the store: none, bearer = token in the header, url_token = token in the address, basic = user and password. Secret from the token file.", "group": "Store (TAMS)"}}, "label": "Anmeldung", "type": "enum", "description": "Anmeldeverfahren am Speicher: none = keine, bearer = Token im Header, url_token = Token in der Adresse, basic = Benutzer und Passwort. Geheimnis aus der Token-Datei.", "group": "Speicher (TAMS)", "default": "none", "choices": [{"value": "none"}, {"value": "bearer"}, {"value": "url_token"}, {"value": "basic"}]},
+    {"key": "OMP_TAMS_USER", "i18n": {"en": {"label": "User name", "description": "Only for authentication \"basic\".", "group": "Store (TAMS)"}}, "label": "Benutzername", "type": "string", "description": "Nur für Anmeldung „basic“.", "group": "Speicher (TAMS)"},
+    {"key": "OMP_TAMS_TOKEN_FILE", "i18n": {"en": {"label": "Token file", "description": "File with the token or password (never shown or logged). Needed for bearer, url_token and basic.", "group": "Store (TAMS)"}}, "label": "Token-Datei", "type": "path", "description": "Datei mit dem Token bzw. Passwort (wird nie angezeigt oder protokolliert). Nötig für bearer, url_token und basic.", "group": "Speicher (TAMS)", "pathKind": "file"},
+    {"key": "OMP_TAMS_GAP", "i18n": {"en": {"label": "Fill gaps with", "description": "hold = hold last picture, black = black picture (audio silent in both cases).", "group": "Signal"}}, "label": "Lücken füllen mit", "type": "enum", "description": "hold = letztes Bild halten, black = Schwarzbild (Ton jeweils Stille).", "group": "Signal", "default": "hold", "choices": [{"value": "hold"}, {"value": "black"}]},
+    {"key": "OMP_TAMS_LEAD_MS", "i18n": {"en": {"label": "Lead time (ms)", "description": "How far playback reads ahead before output.", "group": "Operation"}}, "label": "Vorlauf (ms)", "type": "int", "description": "So weit liest die Wiedergabe voraus, bevor sie ausgibt.", "group": "Betrieb", "default": "2000", "min": 500, "max": 30000},
+    {"key": "OMP_TAMS_EXPORT_DIR", "i18n": {"en": {"label": "Export directory", "description": "Target of the clip export (tams.export, needs ffmpeg).", "group": "Media and files"}}, "label": "Export-Verzeichnis", "type": "path", "description": "Ziel des Clip-Exports (tams.export, braucht ffmpeg).", "group": "Medien und Dateien", "default": "data/tams-export", "pathKind": "dir"}
+  ],
+  "omp-tams-writer": [
+    {"key": "OMP_TAMS_URL", "i18n": {"en": {"label": "Store address (TAMS)", "description": "Base address of the time-addressable media store (TAMS API) that the recording writes to. Required.", "group": "Store (TAMS)"}}, "label": "Speicher-Adresse (TAMS)", "type": "url", "description": "Basis-Adresse des zeitadressierten Medienspeichers (TAMS-API), den die Aufnahme beschreibt. Pflicht.", "group": "Speicher (TAMS)", "placeholder": "https://tams.example/"},
+    {"key": "OMP_TAMS_AUTH", "i18n": {"en": {"label": "Authentication", "description": "Authentication at the store: none, bearer = token in the header, url_token = token in the address, basic = user and password. Secret from the token file.", "group": "Store (TAMS)"}}, "label": "Anmeldung", "type": "enum", "description": "Anmeldeverfahren am Speicher: none = keine, bearer = Token im Header, url_token = Token in der Adresse, basic = Benutzer und Passwort. Geheimnis aus der Token-Datei.", "group": "Speicher (TAMS)", "default": "none", "choices": [{"value": "none"}, {"value": "bearer"}, {"value": "url_token"}, {"value": "basic"}]},
+    {"key": "OMP_TAMS_USER", "i18n": {"en": {"label": "User name", "description": "Only for authentication \"basic\".", "group": "Store (TAMS)"}}, "label": "Benutzername", "type": "string", "description": "Nur für Anmeldung „basic“.", "group": "Speicher (TAMS)"},
+    {"key": "OMP_TAMS_TOKEN_FILE", "i18n": {"en": {"label": "Token file", "description": "File with the token or password (never shown or logged). Needed for bearer, url_token and basic.", "group": "Store (TAMS)"}}, "label": "Token-Datei", "type": "path", "description": "Datei mit dem Token bzw. Passwort (wird nie angezeigt oder protokolliert). Nötig für bearer, url_token und basic.", "group": "Speicher (TAMS)", "pathKind": "file"},
+    {"key": "OMP_TAMS_CONTAINER", "i18n": {"en": {"label": "Segment format", "description": "mpegts = MPEG-TS segments, mp4 = fragmented MP4 with an init segment.", "group": "Store (TAMS)"}}, "label": "Segment-Format", "type": "enum", "description": "mpegts = MPEG-TS-Segmente, mp4 = fragmentiertes MP4 mit Init-Segment.", "group": "Speicher (TAMS)", "default": "mpegts", "choices": [{"value": "mpegts"}, {"value": "mp4"}]},
+    {"key": "OMP_TAMS_SEGMENT_SECONDS", "i18n": {"en": {"label": "Segment length (s)", "description": "Approximate length of a segment (GOP-aligned).", "group": "Store (TAMS)"}}, "label": "Segmentlänge (s)", "type": "int", "description": "Ungefähre Länge eines Segments (GOP-genau).", "group": "Speicher (TAMS)", "default": "2", "min": 1, "max": 30},
+    {"key": "OMP_TAMS_VIDEO_KBPS", "i18n": {"en": {"label": "Video bit rate (kbit/s)", "description": "Bit rate of the H.264 video.", "group": "Store (TAMS)"}}, "label": "Video-Datenrate (kbit/s)", "type": "int", "description": "Datenrate des H.264-Videos.", "group": "Speicher (TAMS)", "default": "4000", "min": 100, "max": 200000},
+    {"key": "OMP_TAMS_AUDIO_BPS", "i18n": {"en": {"label": "Audio bit rate (bit/s)", "description": "Bit rate of the AAC audio.", "group": "Store (TAMS)"}}, "label": "Ton-Datenrate (bit/s)", "type": "int", "description": "Datenrate des AAC-Tons.", "group": "Speicher (TAMS)", "default": "192000", "min": 32000, "max": 512000},
+    {"key": "OMP_TAMS_SPOOL_DIR", "i18n": {"en": {"label": "Queue (directory)", "description": "Segments are buffered here while the store is unreachable. Empty = /var/tmp/omp-tams-spool/<instance>.", "group": "Store (TAMS)"}}, "label": "Warteschlange (Verzeichnis)", "type": "path", "description": "Hier puffern Segmente, wenn der Speicher nicht erreichbar ist. Leer = /var/tmp/omp-tams-spool/<Instanz>.", "group": "Speicher (TAMS)", "pathKind": "dir"},
+    {"key": "OMP_TAMS_SPOOL_MAX_MB", "i18n": {"en": {"label": "Queue at most (MB)", "description": "When full, the oldest segments are dropped (a gap, never an overlap).", "group": "Store (TAMS)"}}, "label": "Warteschlange höchstens (MB)", "type": "int", "description": "Ist sie voll, werden die ältesten Segmente verworfen (Lücke, nie Überlappung).", "group": "Speicher (TAMS)", "default": "2048", "min": 16, "max": 1048576},
+    {"key": "OMP_TAMS_RETENTION_HOURS", "i18n": {"en": {"label": "Keep segments (h)", "description": "The recorder deletes older segments itself. 0 = unlimited.", "group": "Store (TAMS)"}}, "label": "Segmente aufbewahren (h)", "type": "float", "description": "Ältere Segmente löscht die Aufnahme selbst. 0 = unbegrenzt.", "group": "Speicher (TAMS)", "default": "0", "min": 0, "max": 87600},
+    {"key": "OMP_TAMS_FLOW_RETENTION_HOURS", "i18n": {"en": {"label": "Keep flows (h)", "description": "Older flows (whole recordings) are deleted. 0 = unlimited.", "group": "Store (TAMS)"}}, "label": "Flows aufbewahren (h)", "type": "float", "description": "Ältere Flows (ganze Aufnahmen) werden gelöscht. 0 = unbegrenzt.", "group": "Speicher (TAMS)", "default": "0", "min": 0, "max": 87600},
+    {"key": "OMP_TAMS_EMPTY_FLOW_HOURS", "i18n": {"en": {"label": "Remove empty flows after (h)", "description": "Delete flows without segments after this time. 0 = never.", "group": "Store (TAMS)"}}, "label": "Leere Flows entfernen nach (h)", "type": "float", "description": "Flows ohne Segmente nach dieser Zeit löschen. 0 = nie.", "group": "Speicher (TAMS)", "default": "0", "min": 0, "max": 87600}
+  ],
+  "omp-segue-player": [
+    {"key": "OMP_SEGUE_CACHE_MIB", "i18n": {"en": {"label": "Cache (MiB)", "description": "Memory for preloaded audio files.", "group": "Performance"}}, "label": "Zwischenspeicher (MiB)", "type": "int", "description": "Speicher für vorgeladene Tondateien.", "group": "Leistung", "default": "256", "min": 16, "max": 16384}
+  ],
+  "omp-gpio": [
+    {"key": "OMP_GPIO_DEBOUNCE_MS", "i18n": {"en": {"label": "Debounce time (ms)", "description": "How long an input must be stable before a change counts. Against bouncing buttons and relays.", "group": "Signal"}}, "label": "Entprellzeit (ms)", "type": "int", "description": "So lange muss ein Eingang stabil sein, bevor ein Wechsel gilt. Gegen prellende Taster und Relais.", "group": "Signal", "default": "20", "min": 0, "max": 1000}
+  ],
+  "omp-device-hub": [
+    {"key": "OMP_DEVICE_HUB_STATE", "i18n": {"en": {"label": "State file", "description": "Where the device assignments are saved. Empty = ~/.local/state (or XDG_STATE_HOME).", "group": "Media and files"}}, "label": "Zustandsdatei", "type": "path", "description": "Wo die Geräte-Zuordnungen gesichert werden. Leer = ~/.local/state (bzw. XDG_STATE_HOME).", "group": "Medien und Dateien", "pathKind": "file"}
+  ],
+  "omp-audio-delay": [
+    {"key": "OMP_DELAY_MS", "i18n": {"en": {"label": "Delay (ms)", "description": "Initial audio delay (changeable at runtime in the panel). At most 60,000 ms.", "group": "Operation"}}, "label": "Verzögerung (ms)", "type": "int", "description": "Startwert der Tonverzögerung (zur Laufzeit im Panel änderbar). Höchstens 60 000 ms.", "group": "Betrieb", "default": "8000", "min": 0, "max": 60000},
+    {"key": "OMP_REBUILD_PERMILLE", "i18n": {"en": {"label": "Build-up/reduction speed (‰)", "description": "How much faster or slower audio is read until the target delay is reached (10 = 1 %, barely audible). Larger = reaches the target sooner, but more audible.", "group": "Operation"}}, "label": "Auf-/Abbau-Geschwindigkeit (‰)", "type": "int", "description": "Um wie viel schneller bzw. langsamer gelesen wird, bis die Zielverzögerung erreicht ist (10 = 1 %, kaum hörbar). Größer = schneller am Ziel, aber hörbarer.", "group": "Betrieb", "default": "10", "min": 1, "max": 50}
+  ],
+  "omp-normalizer": [
+    {"key": "OMP_AVSYNC_MAX_VIDEO_FRAMES", "i18n": {"en": {"label": "Maximum video delay (frames)", "description": "Up to this many frames the video path may be delayed for lip-sync correction (memory reserved up front).", "group": "Performance"}}, "label": "Höchste Bildverzögerung (Bilder)", "type": "int", "description": "Bis zu so vielen Bildern darf der Bildweg für den Ton-Bild-Abgleich verzögert werden (Speicher fest reserviert).", "group": "Leistung", "default": "12", "min": 0, "max": 100},
+    {"key": "OMP_HOUSE_FORMAT_FILE", "i18n": {"en": {"label": "House format (file)", "description": "Initial house format from a JSON file (changeable at runtime in the panel). Empty = no house format, the node passes through.", "group": "Media and files"}}, "label": "Hausformat (Datei)", "type": "path", "description": "Startwert des Hausformats aus einer JSON-Datei (zur Laufzeit im Panel änderbar). Leer = kein Hausformat, der Node reicht durch.", "group": "Medien und Dateien", "pathKind": "file"},
+    {
+      "key": "OMP_DEINTERLACE_METHOD",
+      "i18n": { "en": {"label": "Deinterlacing method", "description": "Method for converting interlaced material (e.g. 1080i) into progressive pictures. greedyh = best quality, but the most expensive step (about twice the decoding time for 1080i MPEG-2); linear or vfir cost a fraction of that with slightly softer motion. Progressive material is not affected. Takes effect when the instance starts.", "group": "Performance"} },
+      "label": "Deinterlacing-Verfahren",
+      "type": "enum",
+      "description": "Verfahren, mit dem Zeilensprung-Material (z. B. 1080i) in Vollbilder gewandelt wird. greedyh = beste Qualität, aber der teuerste Schritt (bei 1080i-MPEG-2 etwa doppelt so viel Rechenzeit wie das Dekodieren); linear oder vfir kosten einen Bruchteil davon bei etwas weicherer Bewegung. Progressives Material ist nicht betroffen. Wirkt beim Start der Instanz.",
+      "default": "greedyh",
+      "group": "Leistung",
+      "choices": [{"value": "greedyh"}, {"value": "greedyl"}, {"value": "linear"}, {"value": "linearblend"}, {"value": "vfir"}, {"value": "tomsmocomp"}, {"value": "scalerbob"}]
+    }
+  ],
   "omp-mxl-bridge": [
+    {"key": "OMP_BRIDGE_CONVERT", "i18n": {"en": {"label": "Convert differing format", "description": "If the source format differs from the target format, convert instead of rejecting. Costs a lot of CPU.", "group": "Performance"}}, "label": "Abweichendes Format wandeln", "type": "enum", "description": "Weicht das Quellformat vom Zielformat ab, wandeln statt ablehnen. Kostet viel Rechenzeit.", "group": "Leistung", "default": "0", "choices": [{"value": "1"}, {"value": "0"}]},
     {
       "key": "OMP_WIDTH",
       "i18n": {
@@ -66,6 +126,7 @@
     }
   ],
   "omp-hls-source": [
+    {"key": "OMP_HLS_PREVIEW_PORT", "i18n": {"en": {"label": "Preview port", "description": "Fixed port of the preview. 0 = pick a free one (default).", "group": "Network"}}, "label": "Vorschau-Port", "type": "port", "description": "Fester Port der Vorschau. 0 = frei wählen (Standard).", "group": "Netzwerk", "default": "0"},
     {
       "key": "OMP_HLS_URL",
       "i18n": {
@@ -544,6 +605,10 @@
     }
   ],
   "omp-2110-gateway-ingest": [
+    {"key": "OMP_2110_GATEWAY_REDUNDANCY_MONITOR", "i18n": {"en": {"label": "Monitor redundant paths separately", "description": "When receiving over two paths (ST 2022-7, A and B), count and show packet loss and lateness per path. Off saves a little CPU; the paths are merged in any case.", "group": "Network"}}, "label": "Redundanz-Wege einzeln überwachen", "type": "enum", "description": "Bei Empfang über zwei Wege (ST 2022-7, A und B) Paketverlust und Verspätung je Weg zählen und anzeigen. Aus spart etwas Rechenzeit; die Zusammenführung der Wege läuft in jedem Fall.", "group": "Netzwerk", "default": "1", "choices": [{"value": "1"}, {"value": "0"}]},
+    {"key": "OMP_2110_LABEL_SOURCE", "i18n": {"en": {"label": "Time labels from", "description": "rtp = from the sender's RTP timestamps (only with a synchronised PTP clock; frame-accurate across paths and devices), arrival = arrival time at the receiver.", "group": "Signal"}}, "label": "Zeitetiketten aus", "type": "enum", "description": "rtp = aus den RTP-Zeitstempeln des Senders (nur mit synchroner PTP-Uhr; bildgenau über Wege und Geräte hinweg), arrival = Ankunftszeit am Empfänger.", "group": "Signal", "default": "rtp", "choices": [{"value": "rtp"}, {"value": "arrival"}]},
+    {"key": "OMP_2110_TRANSPORT", "i18n": {"en": {"label": "Packet path", "description": "kernel = the operating system's normal network stack, mtl = kernel bypass via Media Transport Library (only if installed; otherwise falls back to kernel with a notice).", "group": "Network"}}, "label": "Paketweg", "type": "enum", "description": "kernel = normaler Netzwerk-Stack des Betriebssystems, mtl = Kernel-Umgehung über Media Transport Library (nur wenn installiert; sonst Rückfall auf kernel mit Hinweis).", "group": "Netzwerk", "default": "kernel", "choices": [{"value": "kernel"}, {"value": "mtl"}]},
+    {"key": "OMP_RTP_RCVBUF_BYTES", "i18n": {"en": {"label": "Receive buffer (bytes)", "description": "Size of the socket receive buffer. Larger absorbs load peaks; the operating system caps it with net.core.rmem_max (the node warns if the limit is smaller). Default 16 MiB.", "group": "Network"}}, "label": "Empfangspuffer (Bytes)", "type": "int", "description": "Größe des Socket-Empfangspuffers. Größer fängt Lastspitzen ab; das Betriebssystem begrenzt ihn mit net.core.rmem_max (der Node warnt, wenn das Limit kleiner ist). Standard 16 MiB.", "group": "Netzwerk", "default": "16777216", "min": 0, "max": 1073741824},
     {
       "key": "OMP_2110_GATEWAY_INTERLACED",
       "i18n": { "en": {"label": "Video: interlaced (TFF)", "description": "1 = interlaced stream, top field first (1080i). The frame rate below is then the frame rate (1080i50 = 25/1). With a supplied SDP its `interlace` token decides."} },
@@ -745,6 +810,8 @@
     {"key": "OMP_2110_GATEWAY_MONITOR_GROUPS", "i18n": {"en": {"label": "Monitoring: groups", "description": "video+audio = one shared BCP-008 status; video,audio = one each (second under audioMonitor.*).", "group": "Redundancy"}}, "label": "Überwachung: Gruppen", "type": "enum", "description": "video+audio = ein gemeinsamer BCP-008-Status; video,audio = je ein eigener (zweiter unter audioMonitor.*).", "group": "Redundanz", "default": "video+audio", "choices": [{"value": "video+audio"}, {"value": "video,audio"}]}
   ],
   "omp-2110-gateway-output": [
+    {"key": "OMP_2110_PACING", "i18n": {"en": {"label": "Packet pacing (ST 2110-21)", "description": "Spread packets evenly over the frame time (software approximation of ST 2110-21, wide profile). Off = packets as fast as possible, for receivers with a large buffer.", "group": "Network"}}, "label": "Paket-Taktung (ST 2110-21)", "type": "enum", "description": "Pakete gleichmäßig über die Bildzeit verteilen (Software-Näherung an ST 2110-21, breites Profil). Aus = Pakete so schnell wie möglich, für Empfänger mit großem Puffer.", "group": "Netzwerk", "default": "on", "choices": [{"value": "on"}, {"value": "off"}]},
+    {"key": "OMP_2110_TRANSPORT", "i18n": {"en": {"label": "Packet path", "description": "kernel = the operating system's normal network stack, mtl = kernel bypass via Media Transport Library (only if installed; otherwise falls back to kernel with a notice).", "group": "Network"}}, "label": "Paketweg", "type": "enum", "description": "kernel = normaler Netzwerk-Stack des Betriebssystems, mtl = Kernel-Umgehung über Media Transport Library (nur wenn installiert; sonst Rückfall auf kernel mit Hinweis).", "group": "Netzwerk", "default": "kernel", "choices": [{"value": "kernel"}, {"value": "mtl"}]},
     {
       "key": "OMP_2110_GATEWAY_INTERLACED",
       "i18n": { "en": {"label": "Video: interlaced (TFF)", "description": "1 = interlaced stream, top field first (1080i). The frame rate below is then the frame rate (1080i50 = 25/1). With a supplied SDP its `interlace` token decides."} },
@@ -958,6 +1025,9 @@
     {"key": "OMP_2110_GATEWAY_ANC_DEST_B_PORT", "i18n": {"en": {"label": "Data (ANC): second leg (2022-7), port", "description": "ST 2022-7: UDP destination port of the second leg.", "group": "Redundancy"}}, "label": "Daten (ANC): zweiter Weg (2022-7), Port", "type": "port", "description": "ST 2022-7: UDP-Zielport des zweiten Weges.", "group": "Redundanz"}
   ],
   "omp-srt-gateway-uplink": [
+    {"key": "OMP_SRT_GATEWAY_CODEC", "i18n": {"en": {"label": "Video coding", "description": "raw = uncompressed, h264 or hevc = compressed (bit rate below).", "group": "Signal"}}, "label": "Video-Kodierung", "type": "enum", "description": "raw = unkomprimiert, h264 oder hevc = komprimiert (Datenrate unten).", "group": "Signal", "default": "raw", "choices": [{"value": "raw"}, {"value": "h264"}, {"value": "hevc"}]},
+    {"key": "OMP_SRT_GATEWAY_BIT_DEPTH", "i18n": {"en": {"label": "Bit depth", "description": "8 or 10 bits per colour value.", "group": "Signal"}}, "label": "Bittiefe", "type": "enum", "description": "8 oder 10 Bit je Farbwert.", "group": "Signal", "default": "8", "choices": [{"value": "8"}, {"value": "10"}]},
+    {"key": "OMP_SRT_GATEWAY_BITRATE_KBPS", "i18n": {"en": {"label": "Video bit rate (kbit/s)", "description": "Only h264/hevc. 0 = encoder default.", "group": "Signal"}}, "label": "Video-Datenrate (kbit/s)", "type": "int", "description": "Nur h264/hevc. 0 = Standard des Encoders.", "group": "Signal", "default": "0", "min": 0, "max": 500000},
     {
       "key": "OMP_SRT_GATEWAY_SRT_URI",
       "i18n": { "en": {"label": "SRT address", "description": "Destination/source of the SRT link, e.g. srt://host:7000."} },
@@ -994,6 +1064,9 @@
     }
   ],
   "omp-srt-gateway-downlink": [
+    {"key": "OMP_SRT_GATEWAY_CODEC", "i18n": {"en": {"label": "Video coding", "description": "raw = uncompressed, h264 or hevc = compressed (bit rate below).", "group": "Signal"}}, "label": "Video-Kodierung", "type": "enum", "description": "raw = unkomprimiert, h264 oder hevc = komprimiert (Datenrate unten).", "group": "Signal", "default": "raw", "choices": [{"value": "raw"}, {"value": "h264"}, {"value": "hevc"}]},
+    {"key": "OMP_SRT_GATEWAY_BIT_DEPTH", "i18n": {"en": {"label": "Bit depth", "description": "8 or 10 bits per colour value.", "group": "Signal"}}, "label": "Bittiefe", "type": "enum", "description": "8 oder 10 Bit je Farbwert.", "group": "Signal", "default": "8", "choices": [{"value": "8"}, {"value": "10"}]},
+    {"key": "OMP_SRT_GATEWAY_RASTER", "i18n": {"en": {"label": "Raster from the stream", "description": "auto = picture size automatically from the incoming stream (compressed only). Empty = fixed width/height.", "group": "Signal"}}, "label": "Raster aus dem Strom", "type": "enum", "description": "auto = Bildgröße automatisch aus dem ankommenden Strom (nur komprimiert). Leer = feste Breite/Höhe.", "group": "Signal", "choices": [{"value": "auto"}]},
     {
       "key": "OMP_SRT_GATEWAY_SRT_URI",
       "i18n": { "en": {"label": "SRT address", "description": "Destination/source of the SRT link, e.g. srt://host:7000."} },
@@ -1300,6 +1373,7 @@
     {"key": "OMP_AES67_GATEWAY_DEST_B_PORT", "i18n": {"en": {"label": "Audio: second leg (2022-7), port", "description": "ST 2022-7: UDP destination port of the second leg.", "group": "Redundancy"}}, "label": "Audio: zweiter Weg (2022-7), Port", "type": "port", "description": "ST 2022-7: UDP-Zielport des zweiten Weges.", "group": "Redundanz"}
   ],
   "omp-aes67-gateway-source": [
+    {"key": "OMP_AES67_GATEWAY_REDUNDANCY_MONITOR", "i18n": {"en": {"label": "Monitor redundant paths separately", "description": "When receiving over two paths (ST 2022-7), count and show packet loss and lateness per path.", "group": "Network"}}, "label": "Redundanz-Wege einzeln überwachen", "type": "enum", "description": "Bei Empfang über zwei Wege (ST 2022-7) Paketverlust und Verspätung je Weg zählen und anzeigen.", "group": "Netzwerk", "default": "1", "choices": [{"value": "1"}, {"value": "0"}]},
     {
       "key": "OMP_AES67_GATEWAY_CHANNELS",
       "i18n": { "en": {"label": "Channels"} },
@@ -1391,6 +1465,8 @@
     {"key": "OMP_AES67_GATEWAY_LISTEN_B_IFACE", "i18n": {"en": {"label": "Audio: network interface leg B", "description": "Interface name (e.g. eth1) used for multicast reception on leg B; its state appears in BCP-008 linkStatus. Empty = routing table, linkStatus unchecked. With unicast only the status applies.", "group": "Redundancy"}}, "label": "Audio: Netzkarte Weg B", "type": "string", "description": "Name der Netzkarte (z. B. eth1) für den Multicast-Empfang auf Weg B; ihr Zustand erscheint im BCP-008 linkStatus. Leer = Routingtabelle, linkStatus ohne Prüfung. Bei Unicast wirkt nur die Anzeige.", "group": "Redundanz"}
   ],
   "omp-webrtc-gateway-camera": [
+    {"key": "OMP_WEBRTC_GATEWAY_STATE_DIR", "i18n": {"en": {"label": "State directory", "description": "The invitation links are stored here.", "group": "Media and files"}}, "label": "Zustandsverzeichnis", "type": "path", "description": "Hier werden die Einladungslinks gespeichert.", "group": "Medien und Dateien", "default": ".run/webrtc-gateway", "pathKind": "dir"},
+    {"key": "OMP_WEBRTC_GATEWAY_INVITE_KEEP_DAYS", "i18n": {"en": {"label": "Delete old invitations after (days)", "description": "Invitation files of other instances unchanged for this long are removed at start.", "group": "Media and files"}}, "label": "Alte Einladungen löschen nach (Tage)", "type": "int", "description": "Einladungsdateien anderer Instanzen, die so lange unverändert sind, werden beim Start entfernt.", "group": "Medien und Dateien", "default": "90", "min": 1, "max": 3650},
     {
       "key": "OMP_WIDTH",
       "i18n": { "en": {"label": "Width", "description": "Picture width in pixels. Empty = from the workflow format or the node default.", "group": "Format (empty = workflow format or node default)"} },
@@ -1489,6 +1565,8 @@
     }
   ],
   "omp-webrtc-gateway-monitor": [
+    {"key": "OMP_WEBRTC_GATEWAY_STATE_DIR", "i18n": {"en": {"label": "State directory", "description": "The invitation links are stored here.", "group": "Media and files"}}, "label": "Zustandsverzeichnis", "type": "path", "description": "Hier werden die Einladungslinks gespeichert.", "group": "Medien und Dateien", "default": ".run/webrtc-gateway", "pathKind": "dir"},
+    {"key": "OMP_WEBRTC_GATEWAY_INVITE_KEEP_DAYS", "i18n": {"en": {"label": "Delete old invitations after (days)", "description": "Invitation files of other instances unchanged for this long are removed at start.", "group": "Media and files"}}, "label": "Alte Einladungen löschen nach (Tage)", "type": "int", "description": "Einladungsdateien anderer Instanzen, die so lange unverändert sind, werden beim Start entfernt.", "group": "Medien und Dateien", "default": "90", "min": 1, "max": 3650},
     {
       "key": "OMP_WIDTH",
       "i18n": { "en": {"label": "Width", "description": "Picture width in pixels. Empty = from the workflow format or the node default.", "group": "Format (empty = workflow format or node default)"} },
@@ -1647,6 +1725,9 @@
     }
   ],
   "omp-scope": [
+    {"key": "OMP_SCOPE_PROFILE", "i18n": {"en": {"label": "Check profile", "description": "Initial signal check profile: standard, strict (shorter hold times, e.g. black picture) or off. Changeable at runtime in the panel.", "group": "Operation"}}, "label": "Prüfprofil", "type": "enum", "description": "Startwert der Signalprüfung: standard, strict (kürzere Haltezeiten, z. B. Schwarzbild) oder off. Zur Laufzeit im Panel änderbar.", "group": "Betrieb", "default": "standard", "choices": [{"value": "standard"}, {"value": "strict"}, {"value": "off"}]},
+    {"key": "OMP_SCOPE_LINE", "i18n": {"en": {"label": "Line name", "description": "Appears in the alarm texts (e.g. \"Line Vienna 1\").", "group": "Operation"}}, "label": "Name der Leitung", "type": "string", "description": "Erscheint in den Alarmtexten (z. B. „Leitung Wien 1“).", "group": "Betrieb"},
+    {"key": "OMP_SCOPE_EXPECTED_FORMAT", "i18n": {"en": {"label": "Expected house format (JSON)", "description": "House format as JSON (as output by the normalizer); if the signal differs, an alarm is raised. Empty = no check.", "group": "Operation"}}, "label": "Erwartetes Hausformat (JSON)", "type": "string", "description": "Hausformat als JSON (wie der Normalizer es ausgibt); weicht das Signal ab, gibt es einen Alarm. Leer = keine Prüfung.", "group": "Betrieb"},
     {
       "key": "OMP_SCOPE_SCTE35_UDP",
       "i18n": { "en": {"label": "SCTE-35 input (UDP)", "description": "Listens on host:port for raw SCTE-35 splice sections (e.g. the UDP output of the SCTE node, OMP_SCTE35_UDP) and decodes them in the ANC/SCTE log. Empty = off.", "group": "ANC / SCTE"} },
@@ -1685,6 +1766,7 @@
     }
   ],
   "omp-video-mixer-me": [
+    {"key": "OMP_PIP_2D_DIV", "i18n": {"en": {"label": "PIP processing resolution (divisor)", "description": "PIP layers are processed at 1/n of the area: 1 = full resolution, 2 = half (default from 720p, saves a lot of CPU, a full-screen PIP is slightly softer). Empty = automatic.", "group": "Performance"}}, "label": "PIP-Rechenauflösung (Teiler)", "type": "int", "description": "PIP-Ebenen werden in 1/n der Fläche gerechnet: 1 = volle Auflösung, 2 = halbe (Standard ab 720p, spart viel Rechenzeit, PIP im Vollbild etwas weicher). Leer = automatisch.", "group": "Leistung", "min": 1, "max": 4},
     {
       "key": "OMP_WIDTH",
       "i18n": { "en": {"label": "Width", "description": "Picture width in pixels. Empty = from the workflow format or the node default.", "group": "Format (empty = workflow format or node default)"} },
@@ -1803,6 +1885,11 @@
     }
   ],
   "omp-subtitle-asr": [
+    {"key": "OMP_ASR_ENABLED", "i18n": {"en": {"label": "Live recognition on at start", "description": "Only role live: recognition starts immediately (switchable at runtime in the panel).", "group": "Operation"}}, "label": "Live-Erkennung beim Start an", "type": "enum", "description": "Nur Rolle live: Erkennung startet sofort (zur Laufzeit im Panel schaltbar).", "group": "Betrieb", "default": "1", "choices": [{"value": "1"}, {"value": "0"}]},
+    {"key": "OMP_ASR_LIVE_DISPLAY", "i18n": {"en": {"label": "Show subtitles live", "description": "Show recognised subtitles via the graphics node. Off = record only.", "group": "Operation"}}, "label": "Untertitel live einblenden", "type": "enum", "description": "Erkannte Untertitel über die Grafik einblenden. Aus = nur aufzeichnen.", "group": "Betrieb", "default": "1", "choices": [{"value": "1"}, {"value": "0"}]},
+    {"key": "OMP_ASR_FILE_MAX_MINUTES", "i18n": {"en": {"label": "Maximum file job length (min)", "description": "Longer files are rejected (protection against very long jobs).", "group": "Operation"}}, "label": "Höchstlänge Dateiauftrag (min)", "type": "int", "description": "Längere Dateien werden abgelehnt (Schutz vor sehr langen Aufträgen).", "group": "Betrieb", "default": "180", "min": 1, "max": 1440},
+    {"key": "OMP_ASR_DIARIZE_THRESHOLD", "i18n": {"en": {"label": "Speaker separation: threshold", "description": "From this similarity two sections count as the same speaker (0–1). Smaller = more different speakers.", "group": "Operation"}}, "label": "Sprechertrennung: Schwelle", "type": "float", "description": "Ab dieser Ähnlichkeit gelten zwei Abschnitte als derselbe Sprecher (0–1). Kleiner = mehr verschiedene Sprecher.", "group": "Betrieb", "default": "0.7", "min": 0, "max": 1},
+    {"key": "OMP_ASR_DIARIZE_THREADS", "i18n": {"en": {"label": "Speaker separation: threads", "description": "Threads for speaker separation.", "group": "Performance"}}, "label": "Sprechertrennung: Threads", "type": "int", "description": "Rechen-Threads für die Sprechertrennung.", "group": "Leistung", "default": "2", "min": 1, "max": 64},
       {
           "key": "OMP_ASR_ROLE",
           "i18n": {
@@ -2087,6 +2174,16 @@
   ],
   "omp-mxf-player-direct": [
     {
+      "key": "OMP_DEINTERLACE_METHOD",
+      "i18n": { "en": {"label": "Deinterlacing method", "description": "Method for converting interlaced material (e.g. 1080i) into progressive pictures. greedyh = best quality, but the most expensive step (about twice the decoding time for 1080i MPEG-2); linear or vfir cost a fraction of that with slightly softer motion. Progressive material is not affected. Takes effect when the instance starts.", "group": "Performance"} },
+      "label": "Deinterlacing-Verfahren",
+      "type": "enum",
+      "description": "Verfahren, mit dem Zeilensprung-Material (z. B. 1080i) in Vollbilder gewandelt wird. greedyh = beste Qualität, aber der teuerste Schritt (bei 1080i-MPEG-2 etwa doppelt so viel Rechenzeit wie das Dekodieren); linear oder vfir kosten einen Bruchteil davon bei etwas weicherer Bewegung. Progressives Material ist nicht betroffen. Wirkt beim Start der Instanz.",
+      "default": "greedyh",
+      "group": "Leistung",
+      "choices": [{"value": "greedyh"}, {"value": "greedyl"}, {"value": "linear"}, {"value": "linearblend"}, {"value": "vfir"}, {"value": "tomsmocomp"}, {"value": "scalerbob"}]
+    },
+    {
       "key": "OMP_MEDIA_DIR",
       "i18n": { "en": {"label": "Media directory", "description": "Directory with the media files on the machine the node runs on (local or mounted network share). Relative paths are relative to the working directory of the orchestrator.", "group": "Media and files"} },
       "label": "Medienverzeichnis",
@@ -2144,6 +2241,18 @@
     }
   ],
   "omp-channel-player": [
+    {"key": "OMP_LOOP", "i18n": {"en": {"label": "Repeat file at the end", "description": "Only for stand-alone use without automation: the file loops. Leave off in playout — there the channel shows the empty picture after the end until the next event is loaded.", "group": "Operation"}}, "label": "Datei am Ende wiederholen", "type": "enum", "description": "Nur für Einzelbetrieb ohne Automation: die Datei läuft endlos. Im Playout aus lassen — dort zeigt der Kanal nach dem Dateiende das leere Bild, bis das nächste Event geladen wird.", "group": "Betrieb", "default": "0", "choices": [{"value": "1"}, {"value": "0"}]},
+    {"key": "OMP_AUDIO_RULES_CHANNEL", "i18n": {"en": {"label": "Audio rules from channel", "description": "Only for stand-alone players: ID of the playout channel whose audio rules apply. In a workflow the orchestrator sets this itself.", "group": "Operation"}}, "label": "Audio-Regeln von Channel", "type": "string", "description": "Nur für freistehende Player: ID des Playout-Channels, dessen Audio-Regeln gelten. In einem Workflow setzt der Orchestrator das selbst.", "group": "Betrieb"},
+    {
+      "key": "OMP_DEINTERLACE_METHOD",
+      "i18n": { "en": {"label": "Deinterlacing method", "description": "Method for converting interlaced material (e.g. 1080i) into progressive pictures. greedyh = best quality, but the most expensive step (about twice the decoding time for 1080i MPEG-2); linear or vfir cost a fraction of that with slightly softer motion. Progressive material is not affected. Takes effect when the instance starts.", "group": "Performance"} },
+      "label": "Deinterlacing-Verfahren",
+      "type": "enum",
+      "description": "Verfahren, mit dem Zeilensprung-Material (z. B. 1080i) in Vollbilder gewandelt wird. greedyh = beste Qualität, aber der teuerste Schritt (bei 1080i-MPEG-2 etwa doppelt so viel Rechenzeit wie das Dekodieren); linear oder vfir kosten einen Bruchteil davon bei etwas weicherer Bewegung. Progressives Material ist nicht betroffen. Wirkt beim Start der Instanz.",
+      "default": "greedyh",
+      "group": "Leistung",
+      "choices": [{"value": "greedyh"}, {"value": "greedyl"}, {"value": "linear"}, {"value": "linearblend"}, {"value": "vfir"}, {"value": "tomsmocomp"}, {"value": "scalerbob"}]
+    },
     {
       "key": "OMP_MEDIA_DIR",
       "i18n": { "en": {"label": "Media directory", "description": "Directory with the media files on the machine the node runs on (local or mounted network share). Relative paths are relative to the working directory of the orchestrator.", "group": "Media and files"} },
@@ -2234,6 +2343,9 @@
     }
   ],
   "omp-playout-automation": [
+    {"key": "OMP_PLAYOUT_TAKE_LEAD_MS", "i18n": {"en": {"label": "Take lead time (ms)", "description": "Audio and picture are switched at a common moment this far in the future; must cover the run time of the control commands. 0 = switch immediately (not frame-accurate).", "group": "Operation"}}, "label": "Schalt-Vorlauf (ms)", "type": "int", "description": "Ton und Bild werden auf einen gemeinsamen Zeitpunkt so weit in der Zukunft geschaltet; muss die Laufzeit der Steuerbefehle überdecken. 0 = sofort schalten (nicht bildgenau).", "group": "Betrieb", "default": "300", "min": 0, "max": 2000},
+    {"key": "OMP_PLAYOUT_MIXER_AUTO_SETUP", "i18n": {"en": {"label": "Set up audio mixer automatically", "description": "Set up the audio mixer from the channel's presets as soon as it is connected (changeable at runtime in the panel).", "group": "Operation"}}, "label": "Audiomischer automatisch einrichten", "type": "enum", "description": "Den Audiomischer aus den Vorgaben des Channels einrichten, sobald er verbunden ist (zur Laufzeit im Panel änderbar).", "group": "Betrieb", "default": "0", "choices": [{"value": "1"}, {"value": "0"}]},
+    {"key": "OMP_PLAYOUT_STATE_DIR", "i18n": {"en": {"label": "State directory (without channel)", "description": "Only for stand-alone instances without a channel: the automation saves playlist and settings here. With a channel the state is kept by the orchestrator.", "group": "Media and files"}}, "label": "Zustandsverzeichnis (ohne Channel)", "type": "path", "description": "Nur für freistehende Instanzen ohne Channel: hier sichert die Automation Playlist und Einstellungen. Mit Channel liegt der Zustand beim Orchestrator.", "group": "Medien und Dateien", "default": ".run/playout-automation", "pathKind": "dir"},
     {
       "key": "OMP_PLAYOUT_TARGET_PLAYER_A_LABEL",
       "i18n": { "en": {"label": "Target player A", "description": "Label of the instance serving as player A (changeable at runtime in the panel).", "group": "Targets"} },
@@ -2396,6 +2508,7 @@
     }
   ],
   "omp-recorder": [
+    {"key": "OMP_RECORDER_RAW_AUDIO", "i18n": {"en": {"label": "Uncompressed audio", "description": "Record audio as PCM instead of AAC (MXF always records PCM).", "group": "Signal"}}, "label": "Ton unkomprimiert", "type": "enum", "description": "Ton als PCM statt AAC aufzeichnen (MXF zeichnet immer PCM auf).", "group": "Signal", "default": "0", "choices": [{"value": "1"}, {"value": "0"}]},
     {
       "key": "OMP_RECORDER_PROFILE",
       "i18n": { "en": {"label": "Recording profile", "description": "h264 = the usual H.264 (Matroska or MXF). AVC-Intra (SMPTE RDD 32) writes intra-only 10-bit 4:2:2 into MXF with every audio channel as its own mono track (16 tracks by default). Class 100 covers 1080/50p at about 230 Mbit/s (about 100 GB per hour) and needs roughly 14 CPU cores for real time in software. Needs a .mxf target file."} },
@@ -2505,6 +2618,7 @@
     }
   ],
   "omp-playout-buffer": [
+    {"key": "OMP_AUDIO_RATE", "i18n": {"en": {"label": "Audio sample rate (Hz)", "description": "Sample rate of the buffered audio.", "group": "Signal"}}, "label": "Abtastrate Ton (Hz)", "type": "enum", "description": "Abtastrate des gepufferten Tons.", "group": "Signal", "default": "48000", "choices": [{"value": "48000"}, {"value": "44100"}, {"value": "96000"}]},
     {"key": "OMP_WIDTH", "i18n": {"en": {"label": "Width", "description": "Picture width in pixels. Empty = from the workflow format or the node default.", "group": "Format (empty = workflow format or node default)"}}, "label": "Breite", "type": "int", "description": "Bildbreite in Pixeln. Leer = vom Workflow-Format bzw. Standard des Nodes.", "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)", "min": 16, "max": 8192},
     {"key": "OMP_HEIGHT", "i18n": {"en": {"label": "Height", "description": "Picture height in pixels. Empty = from the workflow format or the node default.", "group": "Format (empty = workflow format or node default)"}}, "label": "Höhe", "type": "int", "description": "Bildhöhe in Pixeln. Leer = vom Workflow-Format bzw. Standard des Nodes.", "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)", "min": 16, "max": 8192},
     {"key": "OMP_FRAMERATE_NUM", "i18n": {"en": {"label": "Frame rate (numerator)", "description": "e.g. 25 or 30000.", "group": "Format (empty = workflow format or node default)"}}, "label": "Bildrate (Zähler)", "type": "int", "description": "z. B. 25 oder 30000.", "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)", "min": 1, "max": 240000},
@@ -2670,6 +2784,10 @@
     }
   ],
   "omp-intercom": [
+    {"key": "OMP_INTERCOM_DATA", "i18n": {"en": {"label": "Configuration file", "description": "File in which the intercom setup (stations, groups, keys) is stored. An unreadable file stops the start instead of silently starting empty.", "group": "Media and files"}}, "label": "Einrichtungsdatei", "type": "path", "description": "Datei, in der die Intercom-Einrichtung (Sprechstellen, Gruppen, Tasten) gespeichert wird. Eine unlesbare Datei verhindert den Start, statt still leer anzufangen.", "group": "Medien und Dateien", "default": "data/omp-intercom.json", "pathKind": "file"},
+    {"key": "OMP_INTERCOM_CONFIG", "i18n": {"en": {"label": "Initial setup (file)", "description": "Optional preset loaded at start (e.g. from a template).", "group": "Media and files"}}, "label": "Startvorgabe (Datei)", "type": "path", "description": "Optionale Vorgabe, die beim Start geladen wird (z. B. aus einer Vorlage).", "group": "Medien und Dateien", "pathKind": "file"},
+    {"key": "OMP_WEBRTC_ICE_PORTS", "i18n": {"en": {"label": "UDP port range (WebRTC)", "description": "Port range min-max for the browser stations, e.g. 40000-40100 (for firewall/port forwarding). Empty = any ports.", "group": "Network"}}, "label": "UDP-Portbereich (WebRTC)", "type": "string", "description": "Portbereich min-max für die Sprechstellen im Browser, z. B. 40000-40100 (für Firewall/Portweiterleitung). Leer = beliebige Ports.", "group": "Netzwerk", "placeholder": "40000-40100"},
+    {"key": "OMP_WEBRTC_PUBLIC_IP", "i18n": {"en": {"label": "Public address (WebRTC)", "description": "Address offered to the browsers instead of the local one (behind NAT or port forwarding).", "group": "Network"}}, "label": "Öffentliche Adresse (WebRTC)", "type": "host", "description": "Adresse, die den Browsern statt der lokalen angeboten wird (hinter NAT oder Portweiterleitung).", "group": "Netzwerk"},
     {
       "key": "OMP_INTERCOM_ONAIR_SOURCES",
       "i18n": {
@@ -3496,6 +3614,9 @@
     }
   ],
   "omp-gst": [
+    {"key": "OMP_GST_TEMPLATE_DIR", "i18n": {"en": {"label": "Template directory", "description": "Directory with the pipeline templates.", "group": "Media and files"}}, "label": "Vorlagen-Verzeichnis", "type": "path", "description": "Verzeichnis mit den Pipeline-Vorlagen.", "group": "Medien und Dateien", "default": "../data/gst-templates", "pathKind": "dir"},
+    {"key": "OMP_GST_ALLOWLIST", "i18n": {"en": {"label": "Additional element allowlists", "description": "Files with further allowed GStreamer elements, several separated by \":\". Extends the built-in list.", "group": "Operation"}}, "label": "Zusätzliche Element-Freigaben", "type": "string", "description": "Dateien mit weiteren erlaubten GStreamer-Elementen, mehrere durch „:“ getrennt. Ergänzt die eingebaute Liste.", "group": "Betrieb"},
+    {"key": "OMP_GST_PREVIEW_PORT", "i18n": {"en": {"label": "Preview port", "description": "Fixed port of the preview. 0 = pick a free one (default).", "group": "Network"}}, "label": "Vorschau-Port", "type": "port", "description": "Fester Port der Vorschau. 0 = frei wählen (Standard).", "group": "Netzwerk", "default": "0"},
     {
       "key": "OMP_GST_TEMPLATE",
       "type": "string",
