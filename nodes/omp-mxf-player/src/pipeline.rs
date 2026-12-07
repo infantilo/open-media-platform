@@ -608,26 +608,31 @@ fn build_mxf_branch(
     gst::Element::link(&filesrc, &demux).map_err(|e| format!("link filesrc to mxfdemux: {e}"))?;
 
     // Video-Kette: decodebin (Codec generisch) → Konform-Kette → video_pad.
+    // Queue vor dem Decoder: Dekodieren läuft in einem eigenen Thread statt im Streaming-Thread von mxfdemux
+    // (1080i MPEG-2 50 Mbit schaffte ein Kern allein nicht in Echtzeit, s. omp-channel-player).
+    let dqueue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue(decode): {e}"))?;
     let decodebin = gst::ElementFactory::make("decodebin").build().map_err(|e| format!("decodebin: {e}"))?;
-    let vconvert = gst::ElementFactory::make("videoconvert").build().map_err(|e| format!("videoconvert: {e}"))?;
-    let vscale = gst::ElementFactory::make("videoscale").build().map_err(|e| format!("videoscale: {e}"))?;
+    let vconvert = gst::ElementFactory::make("videoconvert").property("n-threads", 4u32).build().map_err(|e| format!("videoconvert: {e}"))?;
+    let vscale = gst::ElementFactory::make("videoscale").property("n-threads", 4u32).build().map_err(|e| format!("videoscale: {e}"))?;
     let vrate = gst::ElementFactory::make("videorate").build().map_err(|e| format!("videorate: {e}"))?;
     let vcaps = gst::ElementFactory::make("capsfilter")
         .property("caps", video_caps(width, height))
         .build()
         .map_err(|e| format!("capsfilter(video): {e}"))?;
     let vqueue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue(video): {e}"))?;
-    for el in [&decodebin, &vconvert, &vscale, &vrate, &vcaps, &vqueue] {
+    for el in [&dqueue, &decodebin, &vconvert, &vscale, &vrate, &vcaps, &vqueue] {
         el.set_locked_state(true);
     }
     pipeline
-        .add(&decodebin)
+        .add(&dqueue)
+        .and_then(|()| pipeline.add(&decodebin))
         .and_then(|()| pipeline.add(&vconvert))
         .and_then(|()| pipeline.add(&vscale))
         .and_then(|()| pipeline.add(&vrate))
         .and_then(|()| pipeline.add(&vcaps))
         .and_then(|()| pipeline.add(&vqueue))
         .map_err(|e| format!("add video chain: {e}"))?;
+    gst::Element::link(&dqueue, &decodebin).map_err(|e| format!("link queue(decode) to decodebin: {e}"))?;
     gst::Element::link_many([&vconvert, &vscale, &vrate, &vcaps, &vqueue])
         .map_err(|e| format!("link video chain: {e}"))?;
     let video_tail_pad = vqueue.static_pad("src").ok_or("video chain: no src pad")?;
@@ -664,7 +669,8 @@ fn build_mxf_branch(
         .map_err(|e| format!("add audio backbone: {e}"))?;
     gst::Element::link_many([&interleave, &aconvert, &atee]).map_err(|e| format!("link audio backbone: {e}"))?;
 
-    let mut elements = vec![filesrc.clone(), demux.clone(), decodebin, vconvert, vscale, vrate, vcaps, vqueue];
+    // Index 2 = Ziel des Video-Pads von mxfdemux (unten): die Decoder-Queue.
+    let mut elements = vec![filesrc.clone(), demux.clone(), dqueue, decodebin, vconvert, vscale, vrate, vcaps, vqueue];
     elements.extend([interleave.clone(), aconvert, atee.clone()]);
 
     let mut group_terminals = Vec::with_capacity(group_pads.len());
@@ -745,7 +751,7 @@ fn build_mxf_branch(
     // unterstützt beliebig viele `connect_pad_added`-Handler).
     let decodebin_sink_target = elements.lock().expect("lock poisoned")[2]
         .static_pad("sink")
-        .ok_or("decodebin: no sink pad")?;
+        .ok_or("queue(decode): no sink pad")?;
     demux.connect_pad_added(move |_demux, new_pad| {
         let Some(caps) = new_pad.current_caps() else { return };
         let Some(structure) = caps.structure(0) else { return };

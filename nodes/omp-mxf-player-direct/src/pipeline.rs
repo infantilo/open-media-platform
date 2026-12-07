@@ -407,6 +407,10 @@ fn build(config: &Config, tx: UnboundedSender<Event>, events: std::sync::mpsc::S
         .map_err(|e| format!("add filesrc/mxfdemux: {e}"))?;
     gst::Element::link(&filesrc, &demux).map_err(|e| format!("link filesrc to mxfdemux: {e}"))?;
 
+    // Queue vor dem Decoder und nach dem Deinterlacer: Dekodieren, Deinterlacen und Wandeln laufen in eigenen Threads
+    // statt alle im Streaming-Thread von mxfdemux (1080i MPEG-2 50 Mbit schaffte ein Kern allein nicht in Echtzeit).
+    let dqueue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue(decode): {e}"))?;
+    let pqueue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue(post-deinterlace): {e}"))?;
     let decodebin = gst::ElementFactory::make("decodebin").build().map_err(|e| format!("decodebin: {e}"))?;
     // Deinterlace VOR videoconvert (Nutzerfund 2026-09-30: Kammartefakte bei
     // Bewegung im Viewer). Der MXL-Flow ist als "progressive" deklariert
@@ -417,11 +421,12 @@ fn build(config: &Config, tx: UnboundedSender<Event>, events: std::sync::mpsc::S
     let vdeint = gst::ElementFactory::make("deinterlace")
         .property_from_str("mode", "auto")
         .property_from_str("fields", "top")
-        .property_from_str("method", "greedyh")
+        // Node-Option OMP_DEINTERLACE_METHOD (greedyh = beste Qualität, linear/vfir deutlich sparsamer).
+        .property_from_str("method", &deinterlace_method())
         .build()
         .map_err(|e| format!("deinterlace: {e}"))?;
-    let vconvert = gst::ElementFactory::make("videoconvert").build().map_err(|e| format!("videoconvert: {e}"))?;
-    let vscale = gst::ElementFactory::make("videoscale").build().map_err(|e| format!("videoscale: {e}"))?;
+    let vconvert = gst::ElementFactory::make("videoconvert").property("n-threads", 4u32).build().map_err(|e| format!("videoconvert: {e}"))?;
+    let vscale = gst::ElementFactory::make("videoscale").property("n-threads", 4u32).build().map_err(|e| format!("videoscale: {e}"))?;
     let vrate = gst::ElementFactory::make("videorate").build().map_err(|e| format!("videorate: {e}"))?;
     let vcaps = gst::ElementFactory::make("capsfilter")
         .property("caps", video_caps(config.width, config.height))
@@ -429,15 +434,18 @@ fn build(config: &Config, tx: UnboundedSender<Event>, events: std::sync::mpsc::S
         .map_err(|e| format!("capsfilter(video): {e}"))?;
     let vqueue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue(video): {e}"))?;
     pipeline
-        .add(&decodebin)
+        .add(&dqueue)
+        .and_then(|()| pipeline.add(&decodebin))
         .and_then(|()| pipeline.add(&vdeint))
+        .and_then(|()| pipeline.add(&pqueue))
         .and_then(|()| pipeline.add(&vconvert))
         .and_then(|()| pipeline.add(&vscale))
         .and_then(|()| pipeline.add(&vrate))
         .and_then(|()| pipeline.add(&vcaps))
         .and_then(|()| pipeline.add(&vqueue))
         .map_err(|e| format!("add video chain: {e}"))?;
-    gst::Element::link_many([&vdeint, &vconvert, &vscale, &vrate, &vcaps, &vqueue]).map_err(|e| format!("link video chain: {e}"))?;
+    gst::Element::link(&dqueue, &decodebin).map_err(|e| format!("link queue(decode) to decodebin: {e}"))?;
+    gst::Element::link_many([&vdeint, &pqueue, &vconvert, &vscale, &vrate, &vcaps, &vqueue]).map_err(|e| format!("link video chain: {e}"))?;
 
     // Zählt jeden Video-Buffer, der `vqueue`s Src-Pad passiert — ground
     // truth für "MxlVideoOutput bekommt gerade wirklich ein frisches
@@ -511,7 +519,7 @@ fn build(config: &Config, tx: UnboundedSender<Event>, events: std::sync::mpsc::S
         pending_pad_added.lock().expect("lock poisoned").pads.push((track_num, new_pad.clone()));
     });
 
-    let decodebin_sink_target = decodebin.static_pad("sink").ok_or("decodebin: no sink pad")?;
+    let decodebin_sink_target = dqueue.static_pad("sink").ok_or("queue(decode): no sink pad")?;
     demux.connect_pad_added(move |_demux, new_pad| {
         let Some(caps) = new_pad.current_caps() else { return };
         let Some(structure) = caps.structure(0) else { return };
@@ -1129,3 +1137,11 @@ pub fn run(
     }
 }
 
+/// Deinterlacing-Verfahren aus `OMP_DEINTERLACE_METHOD`; Unbekanntes fällt auf `greedyh` zurück
+/// (`property_from_str` würde bei einem ungültigen Namen intern abbrechen).
+fn deinterlace_method() -> String {
+    std::env::var("OMP_DEINTERLACE_METHOD")
+        .ok()
+        .filter(|m| ["greedyh", "greedyl", "linear", "linearblend", "vfir", "tomsmocomp", "scalerbob"].contains(&m.as_str()))
+        .unwrap_or_else(|| "greedyh".to_string())
+}
