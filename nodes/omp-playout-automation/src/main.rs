@@ -1056,6 +1056,9 @@ struct AutomationStore {
     /// Zähler aller `load`-Aufrufe an die Kanal-Player: die Freigabe des alten Sendekanals nach einem Take
     /// (`release_old_channel`) unterbleibt, wenn seitdem neu geladen wurde (Cue, nächster Take).
     load_gen: Arc<std::sync::atomic::AtomicU64>,
+    /// Zuletzt am Mischer gelesene Übergangsdauer in Bildern (`crosspoint.transRate`) — für Events ohne eigene Dauer,
+    /// damit die Auto-Advance-Schleife den Vorlauf eines Fade-Cuts ohne Netzaufruf kennt. 0 = noch unbekannt.
+    mixer_rate_frames: std::sync::atomic::AtomicU32,
     /// Kapitel 27 / P9.2: laufende SCTE-35-Events (`Label:Kind-ID` → Event-ID), damit der Stopp dieselbe ID trägt.
     scte35_events: Mutex<HashMap<String, u32>>,
     /// Kapitel 27 / P9.3: Plugin-Host des Node-SDK (Plugin `event-hooks`, s. `hooks.rs`).
@@ -1356,7 +1359,7 @@ impl AutomationStore {
         // Kapitel 37: bei aktiver Werbeblock-Kennzeichnung fällt der Schnitt auf das nominale Ende des
         // laufenden Items (Schnitt + Dauer) statt auf „jetzt + Vorlauf“ — so stimmt der angekündigte Zeitpunkt.
         let leaving_duration_ms = state.playlist.current_index().and_then(|i| state.playlist.items().get(i)).and_then(|id| state.metadata.get(id)).map_or(0, |m| m.duration_ms);
-        let hint = (state.ad.active() && state.cut_tai_ns != 0 && leaving_duration_ms > 0).then(|| state.cut_tai_ns + leaving_duration_ms * 1_000_000);
+        let leaving_end_tai = (state.cut_tai_ns != 0 && leaving_duration_ms > 0).then(|| state.cut_tai_ns + leaving_duration_ms * 1_000_000);
         let Some(item_id) = state.playlist.advance() else {
             state.onair_since = None;
             state.asrun.end(chrono::Utc::now().timestamp_millis(), "COMPLETED", "Playlist-Ende");
@@ -1401,6 +1404,12 @@ impl AutomationStore {
             .clone()
             .ok_or("Ziel-Mixer nicht aufgelöst")?;
         let (transition, rate_frames) = item_transition(&state, &item_id);
+        // Schaltzeitpunkt = geplantes Ende des laufenden Events, bei Fade-Cut/V-Fade um den Teil des Übergangs früher, der
+        // noch im alten Clip liegen muss (das Ausblenden endet auf dem geplanten Ende).
+        let hint = (meta.start_type == StartType::Sequence || state.ad.active())
+            .then_some(leaving_end_tai)
+            .flatten()
+            .map(|end| end.saturating_sub(transition_pre_ns(transition, effective_rate_frames(self, rate_frames))));
 
         state.take_at_hint_ns = hint;
         let taken = take_on_targets(self, &state, &mixer_node_id, &meta, transition, rate_frames);
@@ -3171,14 +3180,25 @@ fn take_on_targets(
         .map_err(|e| format!("Mixer-crosspoint.select fehlgeschlagen: {e}"))?;
     // Kapitel 31.4: gemeinsamer Schaltzeitpunkt (TAI ns) für Bild- und Tonmischer; 0 = aus.
     let take_at = take_at_for(store, state);
+    if rate_frames.is_none()
+        && let Some(r) = mixer.get_param("crosspoint.transRate").ok().and_then(|v| v.as_u64())
+    {
+        store.mixer_rate_frames.store(r as u32, std::sync::atomic::Ordering::Relaxed);
+    }
+    // Fade-Cut/V-Fade: das neue Bild wird erst nach dem Ausblenden sichtbar — erst dann starten Clip und Ton, und dort
+    // beginnt auch die Dauer des Events (sonst liefen die ersten Bilder unsichtbar weg und das Ende käme zu früh).
+    let visible_at = if take_at != 0 { take_at + transition_pre_ns(transition, effective_rate_frames(store, rate_frames)) } else { 0 };
+    if visible_at != take_at {
+        store.last_take_at_ns.store(visible_at.saturating_sub(500_000), std::sync::atomic::Ordering::SeqCst);
+    }
     if take_at != 0 {
-        schedule_audio_follow(store, state, &standby_node_id, take_at);
+        schedule_audio_follow(store, state, &standby_node_id, visible_at);
     }
     if held {
-        // Gehaltenes Datei-Item: erstes Bild + erster Ton genau am Take-Zeitpunkt (sonst sofort).
+        // Gehaltenes Datei-Item: erstes Bild + erster Ton genau, wenn es sichtbar wird (sonst sofort).
         store
             .proxy_client(standby_node_id.clone())
-            .invoke("playAt", serde_json::json!({"takeAt": take_at}))
+            .invoke("playAt", serde_json::json!({"takeAt": visible_at}))
             .map_err(|e| format!("Kanal-playAt fehlgeschlagen: {e}"))?;
     }
     let at_args = |mut v: serde_json::Value| {
@@ -3267,6 +3287,32 @@ fn release_old_channel(store: &AutomationStore, state: &AutomationState, transit
         }
     });
 }
+
+/// Wie viel des Übergangs VOR dem geplanten Ende des laufenden Events liegt (ns) — und damit auch, wie spät nach dem
+/// Übergangsbeginn das neue Bild erstmals sichtbar wird (dann startet der neue Clip). Fade-Cut: das alte Bild blendet über
+/// die ganze Dauer aus, das neue steht erst am Ende hart da → ganze Dauer. V-Fade: erst Ab-, dann Aufblende → halbe Dauer.
+/// Alle anderen (Cut, Mix, Cut-Fade, Slide/Push) zeigen das neue Bild sofort → 0.
+fn transition_pre_ns(transition: Transition, rate_frames: u32) -> u64 {
+    let fr = take_framerate();
+    let full = u64::from(rate_frames) * 1_000_000_000 * fr.den / fr.num.max(1);
+    match transition {
+        Transition::FadeCut => full,
+        Transition::VFade => full / 2,
+        _ => 0,
+    }
+}
+
+/// Übergangsdauer in Bildern: die des Events, sonst die zuletzt am Mischer gelesene (1 s, solange unbekannt).
+fn effective_rate_frames(store: &AutomationStore, rate_frames: Option<u32>) -> u32 {
+    rate_frames.unwrap_or_else(|| match store.mixer_rate_frames.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => take_framerate().num as u32 / take_framerate().den.max(1) as u32,
+        r => r,
+    })
+}
+
+/// Vorlauf, mit dem die Auto-Advance-Schleife den Wechsel anstößt, damit der Schnitt (bzw. das Ende eines Fade-Cuts)
+/// genau auf dem geplanten Ende liegt: Schaltvorlauf + Takt + Laden des Standby-Kanals (Preroll einer MXF-Datei).
+const ADVANCE_PREROLL_BUDGET_MS: u64 = 1500;
 
 /// Kapitel 31.4: Vorlauf des gemeinsamen Schaltzeitpunkts in ms (`OMP_PLAYOUT_TAKE_LEAD_MS`,
 /// Standard 150; 0 = Funktion aus, Take sofort wie bisher). Muss die Laufzeit der folgenden
@@ -6101,13 +6147,18 @@ async fn auto_advance_loop(
                             .unwrap_or(0);
                         // Kapitel 37: mit aktiver Werbeblock-Kennzeichnung schneidet das nächste Item genau am nominalen
                         // Ende (Schnitt + Dauer); der Wechsel wird dafür um Schnittvorlauf und Takt früher angestoßen.
-                        let early_ms = if state.ad.active()
-                            && state.cut_tai_ns != 0
-                            && state.playlist.peek_next().and_then(|id| state.metadata.get(id)).is_some_and(|m| m.start_type == StartType::Sequence)
-                        {
-                            (take_lead_ms() + ADVANCE_TICK.as_millis() as f64 + 50.0) as u64
-                        } else {
-                            0
+                        // Ebenso ohne Werbeblock: der Wechsel wird so früh angestoßen, dass der Schnitt — bzw. das Ende eines
+                        // Fade-Cuts — genau auf dem geplanten Ende liegt (vorher kam der Schnitt erst nach Ende + Laden +
+                        // Vorlauf, über eine Sekunde zu spät). Nur für Sequenz-Nachfolger; manuelles Ende wartet wie bisher.
+                        let end_manual = state.metadata.get(state.playlist.items().get(idx).map(String::as_str).unwrap_or("")).is_some_and(|m| m.media_ref.end_type == "manual");
+                        let next = state.playlist.peek_next().and_then(|id| state.metadata.get(id));
+                        let early_ms = match next {
+                            Some(m) if state.cut_tai_ns != 0 && take_at_enabled() && !end_manual && m.start_type == StartType::Sequence => {
+                                let pre_ms = transition_pre_ns(m.transition, effective_rate_frames(&store, m.transition_rate_frames)) / 1_000_000;
+                                let preroll = if state.ad.active() { 0 } else { ADVANCE_PREROLL_BUDGET_MS };
+                                (take_lead_ms() + ADVANCE_TICK.as_millis() as f64 + 50.0) as u64 + preroll + pre_ms
+                            }
+                            _ => 0,
                         };
                         let due = if early_ms > 0 {
                             let end_tai = state.cut_tai_ns + duration_ms * 1_000_000;
@@ -7081,6 +7132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         voiceovers_active: Mutex::new(Vec::new()),
         last_take_at_ns: std::sync::atomic::AtomicU64::new(0),
         load_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+        mixer_rate_frames: std::sync::atomic::AtomicU32::new(0),
         scte35_events: Mutex::new(HashMap::new()),
         plugins: {
             let p = Arc::new(omp_node_sdk::PluginRegistry::new());
@@ -7279,6 +7331,16 @@ mod fixtime_tests {
         assert_eq!(parse_hms_to_secs("12:00:00:00"), None);
         assert_eq!(parse_hms_to_secs("not-a-time"), None);
         assert_eq!(parse_hms_to_secs(""), None);
+    }
+
+    #[test]
+    fn fade_cut_lies_before_the_planned_end() {
+        // 25 Bilder bei 25 Bildern/s = 1 s; Fade-Cut ganz, V-Fade halb vor dem Ende, alles andere am Ende.
+        assert_eq!(transition_pre_ns(Transition::FadeCut, 25), 1_000_000_000);
+        assert_eq!(transition_pre_ns(Transition::VFade, 25), 500_000_000);
+        assert_eq!(transition_pre_ns(Transition::Mix, 25), 0);
+        assert_eq!(transition_pre_ns(Transition::Cut, 25), 0);
+        assert_eq!(transition_pre_ns(Transition::CutFade, 25), 0);
     }
 
     #[test]

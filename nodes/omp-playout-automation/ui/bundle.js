@@ -3715,6 +3715,18 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       };
       show("live", remainTo((it) => !!it.senderId) && `● ${remainTo((it) => !!it.senderId)}`);
       show("miss", remainTo((it) => !(it.available ?? true)) && `⚠ ${remainTo((it) => !(it.available ?? true))}`);
+      // Nächstes manuell startendes Event (oder Event nach einem „Manual Hold“-Ende): bis dahin läuft die Automatik selbst.
+      const isMan = (it, i) => it.startType === "manual" || (i > 0 && items[i - 1].endType === "manual");
+      const manRemain = (() => {
+        if (curIdx < 0 || !tl.get(curIdx)) return "";
+        for (let i = curIdx + 1; i < items.length; i++) {
+          if (!isMan(items[i], i) || !tl.get(i)) continue;
+          const ms = tl.get(i).startMs - (tl.get(curIdx).startMs + playheadMs);
+          return ms >= 0 ? T("cntIn", { label: `${items[i].label}`, t: fmtRemain(Math.floor(ms / 1000)) }) : "";
+        }
+        return "";
+      })();
+      show("man", manRemain && `✋ ${manRemain}`);
 
       planById = new Map(((v.schedule && v.schedule.entries) || []).map((e) => [e.id, e]));
       const nw = [...planById.values()].filter((e) => e.warnings && e.warnings.length).length;
