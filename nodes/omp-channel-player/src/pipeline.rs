@@ -309,6 +309,7 @@ impl Aspect {
 fn build_scaler(pipeline: &gst::Pipeline, width: u32, height: u32, aspect: Aspect) -> Result<(gst::Element, gst::Element), String> {
     let scale = gst::ElementFactory::make("videoscale")
         .property("add-borders", aspect != Aspect::Stretch)
+        .property("n-threads", 4u32)
         .build()
         .map_err(|e| format!("videoscale: {e}"))?;
     pipeline.add(&scale).map_err(|e| format!("add videoscale: {e}"))?;
@@ -612,9 +613,14 @@ fn build_mxf_file(pipeline: &gst::Pipeline, path: &str, width: u32, height: u32,
         .map_err(|e| format!("add filesrc/mxfdemux: {e}"))?;
     gst::Element::link(&filesrc, &demux).map_err(|e| format!("link filesrc to mxfdemux: {e}"))?;
 
+    // Je eine Queue vor dem Decoder und nach dem Deinterlacer: Dekodieren, Deinterlacen und Wandeln/Skalieren laufen
+    // so in eigenen Threads statt alle im Streaming-Thread des Demuxers (1080i MPEG-2 50 Mbit schaffte ein Kern allein
+    // nicht in Echtzeit — der Player fiel Sekunden zurück, das Mischer-Bild ruckelte).
+    let dqueue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue(decode): {e}"))?;
     let decodebin = gst::ElementFactory::make("decodebin").build().map_err(|e| format!("decodebin: {e}"))?;
     let vdeint = make_deinterlace()?;
-    let vconvert = gst::ElementFactory::make("videoconvert").build().map_err(|e| format!("videoconvert: {e}"))?;
+    let pqueue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue(post-deinterlace): {e}"))?;
+    let vconvert = gst::ElementFactory::make("videoconvert").property("n-threads", 4u32).build().map_err(|e| format!("videoconvert: {e}"))?;
     let (scale_in, scale_out) = build_scaler(pipeline, width, height, aspect)?;
     let vrate = gst::ElementFactory::make("videorate").build().map_err(|e| format!("videorate: {e}"))?;
     let vcaps = gst::ElementFactory::make("capsfilter")
@@ -623,14 +629,17 @@ fn build_mxf_file(pipeline: &gst::Pipeline, path: &str, width: u32, height: u32,
         .map_err(|e| format!("capsfilter(video): {e}"))?;
     let vqueue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue(video): {e}"))?;
     pipeline
-        .add(&decodebin)
+        .add(&dqueue)
+        .and_then(|()| pipeline.add(&decodebin))
         .and_then(|()| pipeline.add(&vdeint))
+        .and_then(|()| pipeline.add(&pqueue))
         .and_then(|()| pipeline.add(&vconvert))
         .and_then(|()| pipeline.add(&vrate))
         .and_then(|()| pipeline.add(&vcaps))
         .and_then(|()| pipeline.add(&vqueue))
         .map_err(|e| format!("add video chain: {e}"))?;
-    gst::Element::link_many([&vdeint, &vconvert, &scale_in]).map_err(|e| format!("link video chain: {e}"))?;
+    gst::Element::link(&dqueue, &decodebin).map_err(|e| format!("link queue(decode) to decodebin: {e}"))?;
+    gst::Element::link_many([&vdeint, &pqueue, &vconvert, &scale_in]).map_err(|e| format!("link video chain: {e}"))?;
     gst::Element::link_many([&scale_out, &vrate, &vcaps, &vqueue]).map_err(|e| format!("link video chain: {e}"))?;
 
     let decodebin_sink = vdeint.static_pad("sink").ok_or("deinterlace: no sink pad")?;
@@ -674,7 +683,7 @@ fn build_mxf_file(pipeline: &gst::Pipeline, path: &str, width: u32, height: u32,
         pending_pad_added.lock().expect("lock poisoned").push((track_num, new_pad.clone()));
     });
 
-    let decodebin_sink_target = decodebin.static_pad("sink").ok_or("decodebin: no sink pad")?;
+    let decodebin_sink_target = dqueue.static_pad("sink").ok_or("queue(decode): no sink pad")?;
     demux.connect_pad_added(move |_demux, new_pad| {
         let Some(caps) = new_pad.current_caps() else { return };
         let Some(structure) = caps.structure(0) else { return };
