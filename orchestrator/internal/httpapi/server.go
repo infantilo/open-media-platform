@@ -1027,7 +1027,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		options.modules.Mount(moduleRoutes{mux: mux, g: g}, options.moduleDeps)
 	}
 
-	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
+	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() bool { return hasForeignEntries(launcherSvc) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
 	return countRequests(reqCounters, noStoreForAPI(localizeEnglish(errorCodeHeader(supportReadOnly(g, mux)))))
 }
 

@@ -28,6 +28,19 @@ func foreignWebPort(nodes NodeLister, ls LauncherService, nodeID string) int {
 	return 0
 }
 
+// hasForeignEntries: enthält der Katalog Fremdfunktionen?
+func hasForeignEntries(ls LauncherService) bool {
+	if ls == nil {
+		return false
+	}
+	for _, e := range ls.Catalog() {
+		if e.Foreign {
+			return true
+		}
+	}
+	return false
+}
+
 // foreignUIOr beantwortet ui/manifest.json und ui/bundle.js für Fremd-Nodes selbst, sonst next.
 func foreignUIOr(next http.HandlerFunc, kind string, nodes NodeLister, ls LauncherService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
