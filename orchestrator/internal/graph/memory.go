@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/is05"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
 )
 
@@ -173,7 +174,7 @@ func (s *Service) Restore(ctx context.Context, wanted []Remembered, override boo
 				next = append(next, r)
 				continue
 			}
-			if connected := active.SenderID != nil && active.MasterEnable; connected && (*active.SenderID == senderID || !override) {
+			if connected := active.SenderID != nil && active.MasterEnable; connected && (*active.SenderID == senderID || !override) && !s.mxlFlowStale(ctx, views, active, senderID) {
 				continue
 			}
 			if err := s.Connect(ctx, senderID, receiverID); err != nil {
@@ -194,6 +195,31 @@ func (s *Service) Restore(ctx context.Context, wanted []Remembered, override boo
 		}
 	}
 	return 0
+}
+
+// mxlFlowStale: der Empfänger ist mit dem richtigen Sender verbunden, hält aber (aus seinem eigenen gespeicherten Stand)
+// eine veraltete MXL-Flow-ID — der Sender hat nach einem Neustart einen neuen Fluss. Dann muss neu verbunden werden.
+func (s *Service) mxlFlowStale(ctx context.Context, views []registry.NodeView, active is05.ActiveResource, senderID string) bool {
+	if active.SenderID == nil || *active.SenderID != senderID {
+		return false
+	}
+	mp, ok := s.is05.(mxlParamPatcher)
+	if !ok {
+		return false
+	}
+	sn, found := findNodeByPort(views, senderID)
+	if !found {
+		return false
+	}
+	want := mp.SenderMXLParams(ctx, sn.ConnectionAPIs(senderID), senderID)
+	if want == nil {
+		return false
+	}
+	have := ""
+	if len(active.TransportParams) > 0 {
+		have, _ = active.TransportParams[0]["mxl_flow_id"].(string)
+	}
+	return have != want[0]["mxl_flow_id"]
 }
 
 func (s *Service) stillRemembered(r Remembered) bool {

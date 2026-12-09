@@ -2,8 +2,10 @@ package is05
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/tracing"
@@ -134,5 +136,40 @@ func TestPatchStagedFallsBackOnlyWithoutAnswer(t *testing.T) {
 	}
 	if err := NewClient(nil).PatchSenderStaged(context.Background(), nil, "sender-1", true); err == nil {
 		t.Error("ohne Adresse muss ein Fehler kommen")
+	}
+}
+
+// TestSenderMXLParamsAndPatchWithParams: MXL-Parameter des Senders werden
+// gelesen und beim Verbinden als transport_params mitgesendet; ohne
+// mxl_flow_id kommt nil zurueck.
+func TestSenderMXLParamsAndPatchWithParams(t *testing.T) {
+	var patched string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/senders/mxl/"):
+			_, _ = w.Write([]byte(`{"transport_params":[{"mxl_domain_id":"d","mxl_flow_id":"f"}]}`))
+		case r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"transport_params":[{"destination_ip":"1.2.3.4"}]}`))
+		default:
+			b, _ := io.ReadAll(r.Body)
+			patched = string(b)
+		}
+	}))
+	defer srv.Close()
+	apis := []string{srv.URL + "/x-nmos/connection/v1.1"}
+	c := NewClient(nil)
+	p := c.SenderMXLParams(context.Background(), apis, "mxl")
+	if p == nil || p[0]["mxl_flow_id"] != "f" {
+		t.Fatalf("params = %v", p)
+	}
+	if c.SenderMXLParams(context.Background(), apis, "other") != nil {
+		t.Fatal("non-MXL sender must give nil")
+	}
+	s := "mxl"
+	if err := c.PatchStagedParams(context.Background(), apis, "r", &s, true, p); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(patched, `"mxl_flow_id":"f"`) {
+		t.Fatalf("body = %s", patched)
 	}
 }

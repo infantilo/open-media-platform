@@ -82,7 +82,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"state":`))
-		_, _ = w.Write(body)
+		_, _ = w.Write(stripRoutes(body))
 		_, _ = w.Write([]byte(`}`))
 	case http.MethodPost:
 		raw, err := io.ReadAll(io.LimitReader(r.Body, maxState+1))
@@ -93,7 +93,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `body must be {"state": …}`, http.StatusBadRequest)
 			return
 		}
-		req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, target+"import", bytes.NewReader(in.State))
+		req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, target+"import", bytes.NewReader(stripRoutes(in.State)))
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := s.client.Do(req)
 		if err != nil {
@@ -111,4 +111,23 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// stripRoutes entfernt "routes" (Verbindungen Empfänger↔Sender samt MXL-Flow-ID) aus dem Zustand: Verbindungen gehören dem
+// Orchestrator (Graph/Workflow). Ein gespeicherter Stand würde nach einem Neustart die alte Flow-ID des Senders wieder
+// einspielen und die frisch gesetzte Verbindung überschreiben (Kanal bliebe auf "waiting").
+func stripRoutes(doc []byte) []byte {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(doc, &m) != nil {
+		return doc
+	}
+	if _, ok := m["routes"]; !ok {
+		return doc
+	}
+	delete(m, "routes")
+	out, err := json.Marshal(m)
+	if err != nil {
+		return doc
+	}
+	return out
 }

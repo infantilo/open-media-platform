@@ -54,3 +54,13 @@ func TestStateMapsToConfigExportImport(t *testing.T) {
 		t.Errorf("leerer Zustand: %d", r.StatusCode)
 	}
 }
+
+func TestStripRoutes(t *testing.T) {
+	got := string(stripRoutes([]byte(`{"version":"1","routes":[{"sender_id":"x"}],"settings":{}}`)))
+	if strings.Contains(got, "routes") || !strings.Contains(got, "settings") {
+		t.Fatalf("got %s", got)
+	}
+	if in := `{"a":1}`; string(stripRoutes([]byte(in))) != in {
+		t.Fatal("document without routes must stay unchanged")
+	}
+}

@@ -25,6 +25,8 @@ import (
 type ActiveResource struct {
 	SenderID     *string `json:"sender_id"`
 	MasterEnable bool    `json:"master_enable"`
+	// TransportParams: nur fuer den Abgleich der MXL-Flow-ID (Fremdfunktionen).
+	TransportParams []map[string]any `json:"transport_params"`
 }
 
 // Client PATCHt/liest die Connection-API einzelner Receiver.
@@ -100,11 +102,46 @@ func (c *Client) GetActive(ctx context.Context, connectionAPIs []string, receive
 // einen Receiver, mit sofortiger Aktivierung
 // (activation.mode = "activate_immediate").
 func (c *Client) PatchStaged(ctx context.Context, connectionAPIs []string, receiverID string, senderID *string, masterEnable bool) error {
-	body, err := json.Marshal(map[string]any{
+	return c.PatchStagedParams(ctx, connectionAPIs, receiverID, senderID, masterEnable, nil)
+}
+
+// SenderMXLParams liest die MXL-Transportparameter (mxl_domain_id,
+// mxl_flow_id) eines Senders aus seinem /active. Liefert nil, wenn der
+// Sender keine MXL-Parameter hat (andere Transporte, Fehler).
+func (c *Client) SenderMXLParams(ctx context.Context, connectionAPIs []string, senderID string) []map[string]any {
+	resp, _, err := c.do(ctx, http.MethodGet, connectionAPIs, "/single/senders/"+senderID+"/active", nil)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var res struct {
+		TransportParams []map[string]any `json:"transport_params"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&res) != nil || len(res.TransportParams) == 0 {
+		return nil
+	}
+	if v, ok := res.TransportParams[0]["mxl_flow_id"].(string); !ok || v == "" {
+		return nil
+	}
+	return res.TransportParams
+}
+
+// PatchStagedParams wie PatchStaged, aber mit optionalen transport_params
+// (z. B. MXL-Flow/-Domain fuer Fremdfunktionen, die den Fluss nicht selbst
+// aus dem Sender aufloesen). params == nil: Feld wird nicht gesendet.
+func (c *Client) PatchStagedParams(ctx context.Context, connectionAPIs []string, receiverID string, senderID *string, masterEnable bool, params []map[string]any) error {
+	m := map[string]any{
 		"sender_id":     senderID,
 		"master_enable": masterEnable,
 		"activation":    map[string]any{"mode": "activate_immediate"},
-	})
+	}
+	if params != nil {
+		m["transport_params"] = params
+	}
+	body, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}

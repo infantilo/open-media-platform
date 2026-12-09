@@ -72,3 +72,9 @@ Alle vier lassen sich später durch einen Durchleitungsweg über den Orchestrato
 - Das Instanz-Tag `urn:x-omp:instance` setzt der Katalogeintrag über `NMOS_TAGS` (Platzhalter `{{instance}}`); Instanzen aus älteren Importen ohne dieses Tag erscheinen als manuell gestartet, bis der Eintrag neu importiert und die Instanz neu gestartet wird.
 - Auf entfernten Hosts werden die Felder `mxlMountPath`, `keepId` und `foreign` noch nicht ausgewertet.
 - Die Funktionen sind Proofs of Concept laut ihrer eigenen Dokumentation; im Zweifel gilt deren README.
+
+## Verbindungen und gespeicherter Zustand
+
+- Beim Verbinden liest der Orchestrator die MXL-Parameter des Senders (`mxl_domain_id`, `mxl_flow_id`, aus IS-05 `/active`) und sendet sie als `transport_params` an den Empfänger. Fremdfunktionen lösen den Fluss nicht selbst aus der `sender_id` auf; ohne diese Parameter blieb der Kanal auf „waiting“.
+- Beim Wiederherstellen nach einem Neustart wird neu verbunden, wenn der Empfänger zwar den richtigen Sender, aber eine veraltete Flow-ID hält (der Sender bekommt nach einem Neustart einen neuen Fluss).
+- Der gesicherte Zustand (`/state`) enthält bewusst **keine** `routes`: Verbindungen gehören dem Orchestrator. Sonst würde ein gespeicherter Stand die alte Flow-ID zurückspielen.

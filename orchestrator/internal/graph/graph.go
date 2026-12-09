@@ -106,6 +106,28 @@ type is05Client interface {
 	PatchSenderStaged(ctx context.Context, connectionAPIs []string, senderID string, masterEnable bool) error
 }
 
+// mxlParamPatcher ist optional: ein is05-Client, der MXL-Transportparameter
+// des Senders lesen und beim Verbinden mitsenden kann. Fremdfunktionen
+// (mxl-stack) loesen den Fluss nicht selbst aus sender_id auf.
+type mxlParamPatcher interface {
+	SenderMXLParams(ctx context.Context, connectionAPIs []string, senderID string) []map[string]any
+	PatchStagedParams(ctx context.Context, connectionAPIs []string, receiverID string, senderID *string, masterEnable bool, params []map[string]any) error
+}
+
+// patchConnect verbindet receiverID mit senderID; haengt die MXL-Parameter
+// des Senders an, wenn dieser welche meldet und der Client es kann.
+func (s *Service) patchConnect(ctx context.Context, views []registry.NodeView, receiverAPIs []string, receiverID, senderID string) error {
+	if mp, ok := s.is05.(mxlParamPatcher); ok {
+		if sn, found := findNodeByPort(views, senderID); found {
+			params := mp.SenderMXLParams(ctx, sn.ConnectionAPIs(senderID), senderID)
+			if params != nil {
+				return mp.PatchStagedParams(ctx, receiverAPIs, receiverID, &senderID, true, params)
+			}
+		}
+	}
+	return s.is05.PatchStaged(ctx, receiverAPIs, receiverID, &senderID, true)
+}
+
 // EventPublisher verteilt ein SSE-Event an alle verbundenen Flow-Editor-
 // Clients (implementiert von *sse.Hub). Schließt eine Lücke aus B4: bis
 // hierhin lösten nur Node-Inventar-Änderungen ("node.added" etc., siehe
@@ -303,8 +325,7 @@ func (s *Service) Rewire(ctx context.Context, senderID string) int {
 		if !ok || node.APIBaseURL == "" {
 			continue
 		}
-		sender := senderID
-		if err := s.is05.PatchStaged(ctx, node.ConnectionAPIs(e.ToReceiver), e.ToReceiver, &sender, true); err != nil {
+		if err := s.patchConnect(ctx, views, node.ConnectionAPIs(e.ToReceiver), e.ToReceiver, senderID); err != nil {
 			slog.Warn("graph rewire: receiver reactivation failed", "receiver", e.ToReceiver, "sender", senderID, "error", err)
 			s.publishLog(ctx, "warn", fmt.Sprintf("flow of sender %s changed; reactivating receiver %s failed: %v", senderID, e.ToReceiver, err), node.ID)
 			continue
@@ -417,8 +438,7 @@ func (s *Service) Connect(ctx context.Context, fromSender, toReceiver string) er
 		}
 	}
 
-	sender := fromSender
-	if err := s.is05.PatchStaged(ctx, receiverNode.ConnectionAPIs(toReceiver), toReceiver, &sender, true); err != nil {
+	if err := s.patchConnect(ctx, views, receiverNode.ConnectionAPIs(toReceiver), toReceiver, fromSender); err != nil {
 		s.publishLog(ctx, "error", fmt.Sprintf("is05 PatchStaged failed: %v", err), receiverNode.ID)
 		return err
 	}
