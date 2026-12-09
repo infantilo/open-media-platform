@@ -39,6 +39,6 @@ Weitere Funktionen von mxl-stack lassen sich nach demselben Muster ergänzen. Ni
 
 ## Grenzen
 
-- Die Node erscheint ohne Instanz-Tag (`urn:x-omp:instance`) in der Registry, also wie ein manuell gestarteter Node; Stop/Neustart laufen über die Container-ID.
+- Das Instanz-Tag `urn:x-omp:instance` setzt der Katalogeintrag über `NMOS_TAGS` (Platzhalter `{{instance}}`); Instanzen aus älteren Importen ohne dieses Tag erscheinen als manuell gestartet, bis der Eintrag neu importiert und die Instanz neu gestartet wird.
 - Auf entfernten Hosts werden die Felder `mxlMountPath`, `keepId` und `foreign` noch nicht ausgewertet.
 - Die Funktionen sind Proofs of Concept laut ihrer eigenen Dokumentation; im Zweifel gilt deren README.

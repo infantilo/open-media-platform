@@ -6216,11 +6216,13 @@ export class FlowCanvas extends HTMLElement {
   /** Web-Port der eigenen Oberfläche, wenn der Node eine Fremdfunktion ist (Instanz mit gleichem Namen), sonst 0. */
   async #foreignWebPort(nodeId: string): Promise<number> {
     try {
-      const label = this.#graph.nodes.find((n) => n.id === nodeId)?.label;
+      const node = this.#graph.nodes.find((n) => n.id === nodeId);
       const res = await apiFetch("/api/v1/instances");
-      if (!res.ok || !label) return 0;
-      const list = (await res.json()) as { label: string; webPort?: number }[];
-      return list.find((i) => i.webPort && i.label === label)?.webPort ?? 0;
+      if (!res.ok || !node) return 0;
+      const list = (await res.json()) as { id: string; label: string; webPort?: number }[];
+      // Zuordnung über das Instanz-Tag (NMOS_TAGS im Katalogeintrag); ältere Instanzen ohne Tag: über den Namen.
+      const byId = node.instanceId ? list.find((i) => i.webPort && i.id === node.instanceId) : undefined;
+      return (byId ?? list.find((i) => i.webPort && i.label === node.label))?.webPort ?? 0;
     } catch {
       return 0;
     }
