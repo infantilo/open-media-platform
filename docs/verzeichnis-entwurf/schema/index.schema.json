@@ -55,33 +55,6 @@
           }
         }
       }
-    },
-    "signing": {
-      "type": "object",
-      "required": [
-        "tool",
-        "keyId",
-        "sums",
-        "signature"
-      ],
-      "additionalProperties": false,
-      "description": "Signatur über die Prüfsummen-Datei. Der Client verlangt sie für jede Quelle außer einer ausdrücklich als 'unsigned' freigegebenen.",
-      "properties": {
-        "tool": {
-          "const": "minisign"
-        },
-        "keyId": {
-          "type": "string",
-          "description": "Schlüssel-ID (minisign); der öffentliche Schlüssel liegt im OMP-Paket oder wird vom Admin hinterlegt"
-        },
-        "sums": {
-          "type": "string",
-          "description": "Datei mit SHA-256 aller Dateien des Verzeichnisses (index.json, functions/*, images/*)"
-        },
-        "signature": {
-          "type": "string"
-        }
-      }
     }
   }
 }

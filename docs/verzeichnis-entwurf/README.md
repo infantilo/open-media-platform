@@ -53,21 +53,19 @@ Images offline:
 
 Der Import-Weg ist in jedem Fall derselbe Admin-Vorgang wie heute (`POST /api/v1/catalog` mit dem `catalog`-Teil), nur komfortabler und mit Prüfungen.
 
-## Signatur und Vertrauen (auch offline)
+## Integrität und Vertrauen
 
-Offline ist das Verzeichnis nur dann vertrauenswürdig, wenn es sich **ohne Netz** prüfen lässt. Entscheidung: signiert von Anfang an mit [minisign](https://jedisct1.github.io/minisign/).
+Bewusst **ohne Signaturen** der Einträge: sie würden das Mitmachen für Autoren und Betreiber erschweren. Geschützt wird, was zählt:
 
-- Im Verzeichnis liegt `SHA256SUMS` (SHA-256 von `index.json`, `functions/*.json` und `images/*.tar`) und `SHA256SUMS.minisig`. `index.json` nennt die Schlüssel-ID im Feld `signing`.
-- Der öffentliche Schlüssel des Verzeichnisses liegt im OMP-Paket (`deploy/directory-trust/`); ein Administrator kann weitere Schlüssel hinterlegen (eigener Mirror, eigene Einträge).
-- Prüfreihenfolge des Clients, immer gleich für Ordner, Mirror und Git: (1) Signatur von `SHA256SUMS` gegen einen bekannten Schlüssel, (2) SHA-256 jeder gelesenen Datei gegen `SHA256SUMS`, (3) bei Images zusätzlich der geladene Digest gegen den Eintrag. Schlägt ein Schritt fehl, wird nichts aufgenommen.
-- Zusätzlich werden die Git-Tags des öffentlichen Repositories signiert. Das ist für Git-Nutzer, die Prüfung im Client stützt sich aber auf minisign, weil sie ohne Git und ohne Netz funktioniert.
-- Eine Quelle ohne Signatur ist nur nach ausdrücklicher Freigabe durch den Administrator zulässig (Entwicklung), mit deutlichem Hinweis im Dialog.
-- Der Schlüssel des Verzeichnisses schützt die **Einträge**, nicht den Inhalt der Images: das Image selbst ist durch den Digest fest bestimmt, nicht durch eine Signatur des Autors.
-- Offen: Schlüsselerzeugung und -verwahrung, Rotation (zweiter Schlüssel im Paket), Widerruf eines Eintrags (Sperrliste im signierten Index).
+- Das Image ist durch den **Digest** fest bestimmt. Ein verändertes Image startet nicht.
+- Offline-Archive werden gegen `archiveSha256` und danach gegen den Digest geprüft.
+- Die Einträge selbst vertraut der Administrator über die **Quelle**, die er einstellt (eigener Ordner, eigener Mirror oder das öffentliche Repository). Der Dialog zeigt vor dem Hinzufügen Autor, Lizenzen, Quelle und was die Funktion bekommt; nichts geschieht ohne seine Zustimmung.
+- Ein Eintrag mit neuem Digest erscheint als Update, nie als stille Änderung.
+- Spätere Ergänzung möglich (Signatur oder signierte Git-Tags), ohne das Format zu ändern.
 
 ## Sicherheit
 
-Ein Eintrag startet fremden Code mit Host-Netz und Schreibzugriff auf die MXL-Domain. Deshalb: fester Digest, signiertes Verzeichnis, Zustimmung des Administrators, keine Auto-Updates.
+Ein Eintrag startet fremden Code mit Host-Netz und Schreibzugriff auf die MXL-Domain. Deshalb: fester Digest, Zustimmung des Administrators, keine Auto-Updates, Quelle nur nach Wahl des Betreibers.
 
 ## Offene Fragen an LeeO86 und für uns
 
@@ -75,7 +73,7 @@ Ein Eintrag startet fremden Code mit Host-Netz und Schreibzugriff auf die MXL-Do
   `verified: false`, bis LeeO86 bestätigt.
 - Digests: aus einem lokalen Pull am 2026-12-09 übernommen, vor Veröffentlichung gegen die Registry gegenprüfen.
 - `sourceRepo`: Namen der Einzel-Repositories sind angenommen und zu bestätigen.
-- Wer pflegt Einträge: der Autor selbst per Pull Request, oder wir für ihn? Und wer signiert die Verzeichnisstände?
+- Wer pflegt Einträge: der Autor selbst per Pull Request, oder wir für ihn?
 - Namens-/Markennutzung im Verzeichnis (siehe `docs/RECHTLICHE-HINWEISE.md`).
 - Eigenes Repository und Name (`omp-function-directory`?) — bis dahin bleibt der Entwurf in diesem Ordner.
 - Mehrere Architekturen (`arch`) und Multi-Image-Funktionen (z. B. mit MediaMTX-Vorschau) sind im Schema noch nicht abgebildet.
