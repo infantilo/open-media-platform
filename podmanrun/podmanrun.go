@@ -295,6 +295,7 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 		args = append(args, "--userns=keep-id")
 	}
 	mxlTarget := ""
+	domainName := merged[DomainNameKey]
 	if e.HostNetwork {
 		args = append(args, "--network=host")
 	} else {
@@ -335,7 +336,7 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 		}
 	}
 	// Platzhalter in Werten (Fremd-Funktionen mit eigener Konfiguration, die unseren OMP_*-Vertrag nicht kennen).
-	tpl := templateValues(merged, port, extraPort, mxlTarget)
+	tpl := templateValues(merged, port, extraPort, mxlTarget, domainName)
 	for k, v := range merged {
 		if strings.Contains(v, "{{") {
 			merged[k] = ExpandTemplate(v, tpl)
@@ -506,7 +507,8 @@ func PID(containerID string) int {
 //	registryHost/Port      Registry (IS-04 Registrierung und Abfrage liegen auf demselben Port)
 //	instance, label        Instanz-ID und Anzeigename
 //	mxlDomain              Pfad der MXL-Domain im Container (leer ohne mxlAccess)
-func templateValues(merged map[string]string, port, extraPort int, mxlDomain string) map[string]string {
+//	domainID               unsere mxl_domain_id (UUID) dieser Domain — Fremd-Funktionen nehmen sie statt einer eigenen
+func templateValues(merged map[string]string, port, extraPort int, mxlDomain, domainName string) map[string]string {
 	v := map[string]string{
 		"port":      strconv.Itoa(port),
 		"extraPort": strconv.Itoa(extraPort),
@@ -516,6 +518,10 @@ func templateValues(merged map[string]string, port, extraPort int, mxlDomain str
 		"mxlDomain": mxlDomain,
 		"hostIP":    HostIP(),
 	}
+	if domainName == "" {
+		domainName = "default"
+	}
+	v["domainID"] = DomainID(domainName)
 	if u, err := url.Parse(merged["OMP_REGISTRY_URL"]); err == nil {
 		v["registryHost"] = u.Hostname()
 		v["registryPort"] = u.Port()

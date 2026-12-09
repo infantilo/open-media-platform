@@ -695,6 +695,8 @@ func (l *Launcher) SetRemoteTypeCheck(f func(nodeType, version, hostID string) e
 // Prozess-Kommando-Import würde bedeuten, ein Fremd-Binary direkt auf
 // dem Host laufen zu lassen (die Namensraum-Isolation aus podman.go
 // gäbe es dafür nicht).
+var ErrCatalogImageMissing = errors.New("launcher: image of foreign function is not available locally (podman pull first)")
+
 var ErrCatalogInvalidEntry = errors.New("launcher: catalog entry is not a valid podman-runner entry (type/image required)")
 
 // ImportCatalogEntry fügt entry als neuen, importierten Katalog-Eintrag
@@ -725,7 +727,7 @@ func (l *Launcher) ImportCatalogEntry(entry CatalogEntry) error {
 	if entry.Foreign {
 		// Fremdfunktion: kein Node-Contract zu prüfen, aber das Image muss da sein (sonst scheitert erst der Start).
 		if !podmanrun.ImageExists(entry.Image) {
-			return fmt.Errorf("launcher: image %q of foreign function %q is not available locally (podman pull first)", entry.Image, entry.Type)
+			return fmt.Errorf("%w: %s (%s)", ErrCatalogImageMissing, entry.Image, entry.Type)
 		}
 	} else {
 		results, err := runAdmissionCheck(entry, l.registryURL, l.natsURL)

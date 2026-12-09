@@ -20,7 +20,8 @@
       "WEB_PORT": "{{port}}",
       "NMOS_PORT": "{{extraPort}}",
       "CC_CHANNELS": "1",
-      "CC_STATE_DIR": "/config"
+      "CC_STATE_DIR": "/config",
+      "MXL_OUTPUT_DOMAIN_ID": "{{domainID}}"
     },
     "description": "Farbkorrektur (Gain, Pedestal, Sättigung, Gamut-Begrenzung, AVX2/AVX-512) für MXL-Bildflüsse. Fremdfunktion aus dem Projekt mxl-stack (github.com/LeeO86/mxl-stack), Lizenz MIT; eigene NMOS-Node mit eigener Weboberfläche (Port = Instanz-Port). Image-Version fest gepinnt.",
     "expectedResources": "mittel (CPU-Verarbeitung je Kanal)",
@@ -61,7 +62,8 @@
       "NMOS_PORT": "{{extraPort}}",
       "STATE_DIR": "/config",
       "SRTGW_PUBLIC_IP": "{{hostIP}}",
-      "SRT_PORT_RANGE": "9000-9099"
+      "SRT_PORT_RANGE": "9000-9099",
+      "MXL_OUTPUT_DOMAIN_ID": "{{domainID}}"
     },
     "description": "SRT-Ein- und Ausgang (MPEG-TS) zu und von MXL. Fremdfunktion aus dem Projekt mxl-stack (github.com/LeeO86/mxl-stack), Lizenz MIT (Image GPL-2.0+, x264/x265); eigene NMOS-Node mit eigener Weboberfläche (Port = Instanz-Port). Image-Version fest gepinnt.",
     "expectedResources": "mittel bis hoch (Software-Kodierung), Netzlast je Stream",
@@ -110,7 +112,8 @@
       "PLAYER_OUTPUTS": "2",
       "PLAYER_AUDIO_CHANNELS": "16",
       "PLAYER_LIBRARY_DIR": "/config/library",
-      "CONFIG_DIR": "/config"
+      "CONFIG_DIR": "/config",
+      "MXL_OUTPUT_DOMAIN_ID": "{{domainID}}"
     },
     "description": "Taktgenaue Testquelle (Bild, Ton, Timecode, Fill/Key) als MXL-Flows. Fremdfunktion aus dem Projekt mxl-stack (github.com/LeeO86/mxl-stack), Lizenz MIT; eigene NMOS-Node mit eigener Weboberfläche (Port = Instanz-Port). Image-Version fest gepinnt.",
     "expectedResources": "gering bis mittel; Image ca. 0,5 GB",

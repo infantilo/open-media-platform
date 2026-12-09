@@ -118,6 +118,8 @@ Im Node-Katalog links steht jeder Node-Typ als Karte mit **Namen, Beschreibung u
 
 „Starten" startet die Instanz mit genau diesen Werten schon beim ersten Start (sie stehen danach als Instanz-Werte unter Administration → Einstellungen). Escape oder „Abbrechen" verwirft den Dialog. Die Instanz erscheint nach kurzer Zeit als neue Kachel auf der Arbeitsfläche und im Katalogeintrag mit CPU-/RAM-Werten und einem „Stop"-Knopf. Im Bearbeiten-Modus eines gestoppten Workflows heißt der Knopf stattdessen **„Als Rolle hinzufügen"** und fügt die Rolle ohne Dialog hinzu.
 
+Fremdfunktionen aus dem Projekt mxl-stack (Test Player, Colour Corrector, SRT Gateway) lassen sich als Container-Nodes importieren und bringen ihre eigene Weboberfläche mit: siehe `docs/funktionen/MXL-STACK-FUNKTIONEN.md`.
+
 ### 2.2 Verbinden (Routing)
 
 Von einem Ausgangs-Anschlusspunkt (rechter Rand einer Kachel) auf einen

@@ -153,6 +153,8 @@ func writeCatalogImportError(w http.ResponseWriter, err error) {
 		})
 	case errors.Is(err, launcher.ErrCatalogInvalidEntry):
 		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, launcher.ErrCatalogImageMissing):
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 	case errors.Is(err, launcher.ErrCatalogTypeExists):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, launcher.ErrCatalogTypeNotImported):

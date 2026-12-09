@@ -1,0 +1,44 @@
+# Fremdfunktionen aus mxl-stack als Container-Nodes
+
+Das Projekt [mxl-stack](https://github.com/LeeO86/mxl-stack) (MIT) bietet eigenständige Medienfunktionen für MXL. Jede ist ein Container mit eigener
+NMOS-Node (IS-04/IS-05, BCP-007-03) und eigener Weboberfläche. Sie sprechen **nicht** unseren Node-Contract; OpenMediaPlatform startet sie trotzdem
+als Container-Nodes und lässt sie über NMOS verbinden. Die Funktionen bleiben unverändert; ihre Einstellungen nimmt ihre eigene Oberfläche entgegen.
+Es ist ein unabhängiges Gemeinschaftsprojekt, nicht Teil von OpenMediaPlatform.
+
+## Mitgelieferte Einträge
+
+`deploy/mxl-stack/catalog.json` — Image-Versionen fest gepinnt (wie im Compose-Beispiel von mxl-stack):
+
+| Typ | Funktion | Image | Lizenz |
+| --- | --- | --- | --- |
+| `mxl-test-player` | taktgenaue Testquelle (Bild, Ton, Timecode, Fill/Key) | `ghcr.io/leeo86/mxl-test-player:1.3.1` | MIT |
+| `mxl-color-corrector` | Farbkorrektur für Bildflüsse | `ghcr.io/leeo86/mxl-color-corrector:1.2.3` | MIT |
+| `mxl-srt-gateway` | SRT-Ein-/Ausgang (MPEG-TS) | `ghcr.io/leeo86/mxl-srt-gateway:1.5.1` | MIT (Image GPL-2.0+, x264/x265) |
+
+Weitere Funktionen von mxl-stack lassen sich nach demselben Muster ergänzen. Nicht ohne Weiteres möglich sind Funktionen, die einen MediaMTX-Server
+(Vorschau) oder zusätzliche Container-Grenzen (`ulimits`, `shm_size`) brauchen.
+
+## Einrichten
+
+1. Image holen: `podman pull ghcr.io/leeo86/mxl-test-player:1.3.1` (der Import prüft nur, dass es lokal vorhanden ist; fehlt es, antwortet er mit 422).
+2. Eintrag importieren (Administrator): `POST /api/v1/catalog` mit dem Eintrag aus `deploy/mxl-stack/catalog.json`, **oder** die Datei per
+   `OMP_CATALOG_PATH` als Katalog angeben.
+3. Instanz im Node-Katalog starten (Startdialog) oder per `POST /api/v1/instances`.
+
+## Wie der Adapter arbeitet
+
+- Katalogfeld `foreign: true`: der Import überspringt die Contract-Aufnahmeprüfung.
+- Werte in `env` dürfen Platzhalter enthalten: `{{port}}` (Weboberfläche), `{{extraPort}}` (NMOS-Port), `{{hostIP}}`, `{{registryHost}}`,
+  `{{registryPort}}`, `{{domainID}}`, `{{instance}}`, `{{label}}`, `{{mxlDomain}}`. Unbekannte Platzhalter bleiben stehen.
+- `{{hostIP}}`: erste Nicht-Loopback-IPv4 des Rechners (`OMP_HOST_IP` überschreibt). Die Funktionen verweigern `127.0.0.1` als NMOS-Adresse.
+- `mxlAccess` + `mxlMountPath: "/Volumes/mxl"`: unsere MXL-Domain erscheint im Container unter dem Pfad, den die Funktion erwartet. Ihre Flüsse liegen
+  damit in derselben Domain wie die unserer Nodes. `MXL_OUTPUT_DOMAIN_ID={{domainID}}` gibt ihr unsere `mxl_domain_id`; ohne diese Zeile
+  verweigert die zweite Funktion den Start („domain_def.json … does not match“).
+- `hostNetwork`, `keepId` (rootless Podman darf in die Domain schreiben), `dataDir` (Einstellungen überleben Neustarts).
+- Absturz-Neustart, Stop und Entfernen laufen wie bei jedem Container-Node.
+
+## Grenzen
+
+- Die Node erscheint ohne Instanz-Tag (`urn:x-omp:instance`) in der Registry, also wie ein manuell gestarteter Node; Stop/Neustart laufen über die Container-ID.
+- Auf entfernten Hosts werden die Felder `mxlMountPath`, `keepId` und `foreign` noch nicht ausgewertet.
+- Die Funktionen sind Proofs of Concept laut ihrer eigenen Dokumentation; im Zweifel gilt deren README.
