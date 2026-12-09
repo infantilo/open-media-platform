@@ -2,6 +2,7 @@
 
 Anleitung für Administratoren und Autoren: wie eine Funktion, die **nicht** unseren Node-Contract spricht (z. B. aus [mxl-stack](MXL-STACK-FUNKTIONEN.md)), heute in OpenMediaPlatform läuft.
 Es gibt noch keinen Verzeichnis-Client (Entwurf: `docs/verzeichnis-entwurf/`); ein Administrator trägt die Funktion von Hand ein. Die Funktion wird nicht verändert.
+English version: [ADD-YOUR-OWN-FUNCTION.md](ADD-YOUR-OWN-FUNCTION.md).
 
 ## Was die Funktion mitbringen muss
 
