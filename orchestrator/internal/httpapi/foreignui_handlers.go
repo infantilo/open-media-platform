@@ -1,0 +1,145 @@
+package httpapi
+
+import (
+	"net/http"
+)
+
+// Fremdfunktionen (Katalogfeld foreign, z. B. aus mxl-stack) haben kein ui/bundle.js. Ihre Weboberfläche liefert aber einbettbare
+// Widgets (`GET /widgets`, `GET /widget/<id>?…`, Fenster-Nachrichten widget-ready/widget-size). Der Orchestrator erzeugt für solche
+// Nodes Manifest und Bundle selbst: ein Custom Element, das die Widgets als eingebettete Fenster zeigt. So landen sie wie jedes
+// Node-UI in Flow Editor und Bedienplatz.
+
+// foreignWebPort liefert den Web-Port der Fremdfunktion hinter dem Node (0: kein Fremd-Node).
+func foreignWebPort(nodes NodeLister, ls LauncherService, nodeID string) int {
+	ng, ok := nodes.(nodeGetter)
+	if !ok || ls == nil {
+		return 0
+	}
+	n, found := ng.Get(nodeID)
+	if !found || n.InstanceID == "" {
+		return 0
+	}
+	if inst, ok := ls.Get(n.InstanceID); ok {
+		return inst.WebPort
+	}
+	return 0
+}
+
+// foreignUIOr beantwortet ui/manifest.json und ui/bundle.js für Fremd-Nodes selbst, sonst next.
+func foreignUIOr(next http.HandlerFunc, kind string, nodes NodeLister, ls LauncherService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if foreignWebPort(nodes, ls, r.PathValue("id")) == 0 {
+			next(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		if kind == "manifest" {
+			writeJSON(w, http.StatusOK, map[string]string{"tag": "omp-foreign-widgets"})
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write([]byte(foreignWidgetsBundle))
+	}
+}
+
+// handleForeignUI liefert {"webPort": n} für den Fremd-Node (404, wenn es keiner ist).
+func handleForeignUI(nodes NodeLister, ls LauncherService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p := foreignWebPort(nodes, ls, r.PathValue("id"))
+		if p == 0 {
+			http.Error(w, "not a foreign function", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, map[string]int{"webPort": p})
+	}
+}
+
+// foreignWidgetsBundle: Custom Element <omp-foreign-widgets node-id="…">. Holt den Web-Port, liest /widgets der Funktion und
+// bettet je Widget (und je Kanal/Ausgang 1..max, höchstens 8) ein Fenster ein. Die Höhe folgt widget-size.
+const foreignWidgetsBundle = `
+const TXT = {
+  de: { down: "Fremdfunktion nicht erreichbar: ", nowidgets: "Diese Funktion bietet keine einbettbaren Widgets, oder die Seite darf hier nicht eingebettet werden (WIDGET_FRAME_ANCESTORS).", open: "Eigene Oberfläche öffnen ↗" },
+  en: { down: "Third-party function not reachable: ", nowidgets: "This function offers no embeddable widgets, or its page may not be embedded here (WIDGET_FRAME_ANCESTORS).", open: "Open its own UI ↗" },
+};
+const tx = (k) => (TXT[(document.documentElement.lang || navigator.language || "de").slice(0, 2)] || TXT.de)[k];
+class OmpForeignWidgets extends HTMLElement {
+  connectedCallback() {
+    this.style.display = "block";
+    this.load();
+  }
+  note(text) {
+    const p = document.createElement("p");
+    p.style.cssText = "margin:8px 0;font:13px sans-serif;opacity:.8;";
+    p.textContent = text;
+    this.replaceChildren(p);
+  }
+  async load() {
+    const id = this.getAttribute("node-id");
+    let port = 0;
+    try {
+      const r = await fetch("/api/v1/nodes/" + encodeURIComponent(id) + "/foreign-ui");
+      if (!r.ok) throw new Error(String(r.status));
+      port = (await r.json()).webPort;
+    } catch (e) {
+      this.note(tx("down") + e);
+      return;
+    }
+    const base = location.protocol + "//" + location.hostname + ":" + port;
+    let widgets = [];
+    try {
+      const r = await fetch(base + "/widgets");
+      if (!r.ok) throw new Error(String(r.status));
+      widgets = await r.json();
+    } catch (e) {
+      this.note(tx("nowidgets"));
+      this.appendLink(base);
+      return;
+    }
+    const theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    const box = document.createElement("div");
+    box.style.cssText = "display:flex;flex-direction:column;gap:12px;";
+    const frames = new Map();
+    for (const w of widgets) {
+      const props = (w.params && w.params.properties) || {};
+      const req = (w.params && w.params.required) || [];
+      const key = req.find((k) => props[k] && props[k].type === "integer");
+      const count = key ? Math.min(props[key].maximum || 1, 8) : 1;
+      for (let n = 1; n <= count; n++) {
+        const q = new URLSearchParams({ theme });
+        if (key) q.set(key, String(n));
+        const f = document.createElement("iframe");
+        f.src = base + "/widget/" + encodeURIComponent(w.id) + "?" + q;
+        f.title = w.title + (key ? " " + n : "");
+        f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+        f.style.cssText = "border:0;width:100%;max-width:" + Math.max(w.min_size.w, 480) + "px;height:" + w.min_size.h + "px;background:transparent;";
+        frames.set(f, w.min_size);
+        box.appendChild(f);
+      }
+    }
+    this.onMsg = (ev) => {
+      for (const [f] of frames) {
+        if (ev.source === f.contentWindow && ev.data && ev.data.type === "widget-size" && ev.data.h > 0) {
+          f.style.height = Math.ceil(ev.data.h) + "px";
+        }
+      }
+    };
+    addEventListener("message", this.onMsg);
+    this.replaceChildren(box);
+    this.appendLink(base);
+  }
+  appendLink(base) {
+    const a = document.createElement("a");
+    a.href = base + "/";
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = tx("open");
+    a.style.cssText = "display:inline-block;margin-top:8px;font:13px sans-serif;";
+    this.appendChild(a);
+  }
+  disconnectedCallback() {
+    if (this.onMsg) removeEventListener("message", this.onMsg);
+  }
+}
+if (!customElements.get("omp-foreign-widgets")) customElements.define("omp-foreign-widgets", OmpForeignWidgets);
+`

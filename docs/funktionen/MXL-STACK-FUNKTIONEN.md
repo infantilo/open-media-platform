@@ -37,6 +37,19 @@ Weitere Funktionen von mxl-stack lassen sich nach demselben Muster ergänzen. Ni
 - `hostNetwork`, `keepId` (rootless Podman darf in die Domain schreiben), `dataDir` (Einstellungen überleben Neustarts).
 - Absturz-Neustart, Stop und Entfernen laufen wie bei jedem Container-Node.
 
+## Oberfläche in Flow Editor und Bedienplatz
+
+Funktionen mit einbettbaren Widgets (`GET /widgets`, `GET /widget/<id>?…`; Test Player: `transport`, Colour Corrector: `controls`, `bypass`) bekommen vom
+Orchestrator ein eigenes Node-UI: `ui/manifest.json` und `ui/bundle.js` werden für Fremd-Nodes selbst erzeugt (Custom Element `omp-foreign-widgets`).
+Es bettet je Widget und je Ausgang/Kanal (1 bis höchstens 8) ein Fenster ein und folgt der gemeldeten Höhe (`widget-size`). Damit erscheinen sie wie
+jedes Node-UI in der Eigenschaften-Leiste und in der Konsole; ein Link zur vollen Oberfläche der Funktion steht darunter.
+
+- Erlaubnis zum Einbetten: der Katalogeintrag setzt `WIDGET_FRAME_ANCESTORS={{uiOrigins}}`. Das sind die Ursprünge unserer Oberfläche, abgeleitet aus
+  der Orchestrator-Adresse (mit `localhost`, `127.0.0.1` und der Rechner-IP). Erreichen Sie die Oberfläche unter einem anderen Namen oder über https
+  (z. B. hinter einem Proxy), setzen Sie `OMP_WIDGET_ORIGINS` (durch Leerzeichen oder Komma getrennt) am Orchestrator.
+- Das Fenster lädt direkt vom Port der Funktion (`http://<Browser-Host>:<Port>`), nicht über den Orchestrator: die Funktion hat keinen Login. Unter
+  https würde der Browser den Inhalt als gemischt blockieren.
+
 ## Grenzen
 
 - Das Instanz-Tag `urn:x-omp:instance` setzt der Katalogeintrag über `NMOS_TAGS` (Platzhalter `{{instance}}`); Instanzen aus älteren Importen ohne dieses Tag erscheinen als manuell gestartet, bis der Eintrag neu importiert und die Instanz neu gestartet wird.

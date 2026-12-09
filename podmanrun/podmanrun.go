@@ -336,7 +336,7 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 		}
 	}
 	// Platzhalter in Werten (Fremd-Funktionen mit eigener Konfiguration, die unseren OMP_*-Vertrag nicht kennen).
-	tpl := templateValues(merged, port, extraPort, mxlTarget, domainName)
+	tpl := templateValues(merged, port, extraPort, mxlTarget, domainName, p.OrchestratorURL)
 	for k, v := range merged {
 		if strings.Contains(v, "{{") {
 			merged[k] = ExpandTemplate(v, tpl)
@@ -507,8 +507,10 @@ func PID(containerID string) int {
 //	registryHost/Port      Registry (IS-04 Registrierung und Abfrage liegen auf demselben Port)
 //	instance, label        Instanz-ID und Anzeigename
 //	mxlDomain              Pfad der MXL-Domain im Container (leer ohne mxlAccess)
+//	uiOrigins              Ursprünge, von denen aus unsere Oberfläche Fenster der Funktion einbetten darf (CSP frame-ancestors);
+//	                       OMP_WIDGET_ORIGINS (durch Leerzeichen oder Komma getrennt) überschreibt die abgeleitete Liste
 //	domainID               unsere mxl_domain_id (UUID) dieser Domain — Fremd-Funktionen nehmen sie statt einer eigenen
-func templateValues(merged map[string]string, port, extraPort int, mxlDomain, domainName string) map[string]string {
+func templateValues(merged map[string]string, port, extraPort int, mxlDomain, domainName, orchestratorURL string) map[string]string {
 	v := map[string]string{
 		"port":      strconv.Itoa(port),
 		"extraPort": strconv.Itoa(extraPort),
@@ -522,6 +524,7 @@ func templateValues(merged map[string]string, port, extraPort int, mxlDomain, do
 		domainName = "default"
 	}
 	v["domainID"] = DomainID(domainName)
+	v["uiOrigins"] = UIOrigins(orchestratorURL, v["hostIP"])
 	if u, err := url.Parse(merged["OMP_REGISTRY_URL"]); err == nil {
 		v["registryHost"] = u.Hostname()
 		v["registryPort"] = u.Port()
@@ -569,4 +572,32 @@ func HostIP() string {
 		return a.IP.String()
 	}
 	return ""
+}
+
+// UIOrigins: Ursprünge unserer Oberfläche für `frame-ancestors` einer Fremdfunktion. Abgeleitet aus der Orchestrator-Adresse
+// (Schema und Port) mit localhost, 127.0.0.1 und der Rechner-IP; OMP_WIDGET_ORIGINS ersetzt das (z. B. bei einem Proxy mit
+// eigenem Namen oder https).
+func UIOrigins(orchestratorURL, hostIP string) string {
+	if v := strings.TrimSpace(os.Getenv("OMP_WIDGET_ORIGINS")); v != "" {
+		return strings.Join(strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' }), " ")
+	}
+	u, err := url.Parse(orchestratorURL)
+	if err != nil || u.Scheme == "" {
+		return "'self'"
+	}
+	hosts := []string{u.Hostname(), "localhost", "127.0.0.1", hostIP}
+	seen := map[string]bool{}
+	var out []string
+	for _, h := range hosts {
+		if h == "" || seen[h] {
+			continue
+		}
+		seen[h] = true
+		o := u.Scheme + "://" + h
+		if p := u.Port(); p != "" {
+			o += ":" + p
+		}
+		out = append(out, o)
+	}
+	return strings.Join(out, " ")
 }

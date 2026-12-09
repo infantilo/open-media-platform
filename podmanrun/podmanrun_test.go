@@ -161,3 +161,15 @@ func TestBuildArgsForeignFunctionTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestUIOrigins(t *testing.T) {
+	t.Setenv("OMP_WIDGET_ORIGINS", "")
+	got := UIOrigins("http://127.0.0.1:8000", "10.1.2.3")
+	if got != "http://127.0.0.1:8000 http://localhost:8000 http://10.1.2.3:8000" {
+		t.Fatal(got)
+	}
+	t.Setenv("OMP_WIDGET_ORIGINS", "https://omp.example, https://x:9")
+	if got := UIOrigins("http://127.0.0.1:8000", "10.1.2.3"); got != "https://omp.example https://x:9" {
+		t.Fatal(got)
+	}
+}

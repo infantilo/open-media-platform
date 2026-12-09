@@ -523,9 +523,10 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// Endpunkt antworten schlicht mit 404 aus dem Node selbst. Lesend,
 	// daher requireAuth wie params-GET.
 	mux.HandleFunc("GET /api/v1/nodes/{id}/measurements", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/measurements", nodeLogs)))
-	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/manifest.json", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/ui/manifest.json", nodeLogs)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/manifest.json", g.requireAuth(foreignUIOr(handleNodeProxy(nodes, nodeClient, "/ui/manifest.json", nodeLogs), "manifest", nodes, launcherSvc)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/foreign-ui", g.requireAuth(handleForeignUI(nodes, launcherSvc)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/segue-editor.js", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/ui/segue-editor.js", nodeLogs)))
-	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/bundle.js", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/ui/bundle.js", nodeLogs)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/bundle.js", g.requireAuth(foreignUIOr(handleNodeProxy(nodes, nodeClient, "/ui/bundle.js", nodeLogs), "bundle", nodes, launcherSvc)))
 	// Node-eigener Vollzustand (`GET`/`POST /state`, bisher NUR vom
 	// Snapshot-Service serverseitig direkt gegen node.APIBaseURL genutzt,
 	// s. internal/snapshots/nodeclient.go) — Nutzerauftrag 2026-08-20
