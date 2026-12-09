@@ -40,7 +40,8 @@
     "hostNetwork": true,
     "extraPort": true,
     "keepId": true,
-    "dataDir": "/config"
+    "dataDir": "/config",
+    "foreignState": true
   },
   {
     "type": "mxl-srt-gateway",
@@ -136,6 +137,7 @@
     "hostNetwork": true,
     "extraPort": true,
     "keepId": true,
-    "dataDir": "/config"
+    "dataDir": "/config",
+    "foreignState": true
   }
 ]

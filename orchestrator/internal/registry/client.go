@@ -25,7 +25,10 @@ type Client struct {
 	// fillSuspiciouslyEmptyDevices) leer blieb — Control-Plane-Nodes haben
 	// dauerhaft weder Sender noch Receiver und wurden sonst in JEDEM Poll
 	// mit zwei Zusatzrequests abgefragt.
-	emptyMu      sync.Mutex
+	emptyMu sync.Mutex
+	// apiBase ersetzt die API-Adresse von Nodes, für die der Orchestrator den Node-Contract selbst nachbildet (Fremdfunktionen): Parameter
+	// instanceID → Adresse, leer = unverändert.
+	apiBase      func(instanceID string) string
 	emptyChecked map[string]time.Time
 }
 
@@ -38,6 +41,9 @@ const fetchParallelism = 8
 
 // NewClient erstellt einen Client für die Query-API unter baseURL (z. B.
 // "http://127.0.0.1:8010"), Version v1.3.
+// SetAPIBaseResolver setzt die Auflösung für Nodes mit Instanz-Tag (s. Feld apiBase).
+func (c *Client) SetAPIBaseResolver(f func(instanceID string) string) { c.apiBase = f }
+
 func NewClient(baseURL string, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = http.DefaultClient
@@ -95,6 +101,16 @@ func (c *Client) FetchSnapshot(ctx context.Context) ([]NodeView, error) {
 	// Kapitel 27 / P4: Audio-Kanalanzahl je Sender über Flow → Source. Nicht
 	// fatal: ohne Sources bleibt ChannelCount 0 (nur abgeleitete Tags fehlen).
 	views := buildSnapshot(nodes, devices, senders, receivers, flows)
+	if c.apiBase != nil {
+		for i := range views {
+			if views[i].InstanceID == "" {
+				continue
+			}
+			if base := c.apiBase(views[i].InstanceID); base != "" {
+				views[i].APIBaseURL = base
+			}
+		}
+	}
 	applyChannelCounts(views, flows, sources)
 
 	// Nutzerfund 2026-07-28 (Regieplatz-1-Start scheiterte mit "role

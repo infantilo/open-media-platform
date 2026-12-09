@@ -52,6 +52,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/eventbus"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/events"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/ffmpegtools"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/foreignstate"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/freeze"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/graph"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/groups"
@@ -609,7 +610,8 @@ func main() {
 	store := registry.NewStore()
 	graphSvc := graph.NewService(store, is05.NewClient(nodeHTTPClient), hub, logPublisher)
 
-	poller := registry.NewPoller(registry.NewClient(cfg.RegistryURL, registryHTTPClient), store)
+	registryClient := registry.NewClient(cfg.RegistryURL, registryHTTPClient)
+	poller := registry.NewPoller(registryClient, store)
 	poller.HealthTracker = healthTracker
 	poller.HealthStaleAfter = healthStaleAfter
 	poller.OnChange = func(eventType string, node registry.NodeView) {
@@ -648,6 +650,25 @@ func main() {
 		launcherNATS = natsRequester{nc: nc}
 	}
 	launcherSvc := launcher.New(catalog, cfg.RegistryURL, cfg.NodeNatsURL, launcher.NewStore(database), hub, launcherNATS, launcher.NewCatalogStore(database))
+	// Fremdfunktionen (Katalogfeld foreign): Zustandsweg /state über config/export und config/import (internal/foreignstate).
+	if fs, err := foreignstate.New(func() []int {
+		var ports []int
+		for _, in := range launcherSvc.List() {
+			if in.WebPort > 0 && launcherSvc.StateSync(in) {
+				ports = append(ports, in.WebPort)
+			}
+		}
+		return ports
+	}); err != nil {
+		slog.Warn("foreignstate: nicht gestartet", "error", err)
+	} else {
+		registryClient.SetAPIBaseResolver(func(instanceID string) string {
+			if in, ok := launcherSvc.Get(instanceID); ok && in.WebPort > 0 && launcherSvc.StateSync(in) {
+				return fs.BaseURL(in.WebPort)
+			}
+			return ""
+		})
+	}
 	launcherSvc.MxlHistoryMs = mxlHistorySource(systemSettingsStore, cfg.MxlHistoryMs)
 	nodeSettingsStore := launcher.NewNodeSettingsStore(database)
 	// ARCHITECTURE.md §24.1, UMSETZUNG.md C16: OMP_ORCHESTRATOR_URL für

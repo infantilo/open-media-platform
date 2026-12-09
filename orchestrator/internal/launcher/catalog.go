@@ -175,6 +175,10 @@ type CatalogEntry struct {
 	// (descriptor.json, Parameter) nicht spricht. Der Import überspringt dann die Contract-Aufnahmeprüfung; geprüft wird nur,
 	// dass das Image lokal vorhanden ist. Die Einstellungen nimmt die Funktion über ihre eigene Oberfläche entgegen.
 	Foreign bool `json:"foreign,omitempty"`
+	// ForeignState (nur mit foreign): Zustand dieser Funktion über config/export und config/import sichern und wiederherstellen (Snapshots,
+	// Workflow-Stop/Start, Instanz-Umzug; internal/foreignstate). Nur einschalten, wo der Import geprüft ist — ein Import kann eine Funktion
+	// zum Absturz bringen. Ohne Feld hat der Node keine /state-Route (wie bisher).
+	ForeignState bool `json:"foreignState,omitempty"`
 	// Realtime (Handbuch Kap. 10): CPU-Pinning/Priorität des Prozesses (nur runner:"process").
 	Realtime *CatalogRealtime `json:"realtime,omitempty"`
 }

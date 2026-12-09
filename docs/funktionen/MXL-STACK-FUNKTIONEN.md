@@ -51,6 +51,16 @@ jedes Node-UI in der Eigenschaften-Leiste und in der Konsole; ein Link zur volle
 - Das Fenster lädt direkt vom Port der Funktion (`http://<Browser-Host>:<Port>`), nicht über den Orchestrator: die Funktion hat keinen Login. Unter
   https würde der Browser den Inhalt als gemischt blockieren.
 
+## Zustand sichern und wiederherstellen
+
+Snapshots, Workflow-Stop/Start und Instanz-Umzug sichern den Zustand eines Nodes über `<API>/state`. Für Fremdfunktionen bildet der Orchestrator diese Route
+auf `GET /api/v1/config/export` und `POST /api/v1/config/import` der Funktion ab (`internal/foreignstate`, nur auf 127.0.0.1, nur für Ports laufender
+Fremdinstanzen). Der Export enthält den Bedienzustand (Ausgänge, Presets, Playlists bzw. Kanäle, Presets, Routen), nicht Ports, Registry oder Seed.
+
+Eingeschaltet wird das je Katalogeintrag mit `"foreignState": true`: Test Player und Colour Corrector ja, **SRT Gateway nein**. Dessen `POST /api/v1/config/import`
+mit einer Kanalliste beendet die Funktion mit Exit 139 (Speicherzugriffsfehler); sein Export ist in der Spezifikation vorgesehen, ein Import nicht.
+Ohne das Feld hat der Node keine `/state`-Route, wie bisher.
+
 ## Entscheidungen, die wir später ändern können
 
 Siehe `docs/decisions.md` (2026-12-09). Kurz: Die Shell erlaubt das Einbetten nur für die Web-Ports der laufenden Fremdfunktionen (nach Neustart einmal

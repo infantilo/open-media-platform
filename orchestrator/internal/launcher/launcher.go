@@ -144,10 +144,10 @@ type NATSRequester interface {
 type Instance struct {
 	// WebPort: Port der eigenen Weboberfläche einer Fremdfunktion (Katalogfeld foreign); 0 sonst. Die UI baut daraus den Link.
 	WebPort int    `json:"webPort,omitempty"`
-	ID    string `json:"id"`
-	Type  string `json:"type"`
-	Label string `json:"label"`
-	PID   int    `json:"pid"`
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Label   string `json:"label"`
+	PID     int    `json:"pid"`
 	// HostID ist die Host-Agent-ID, auf der diese Instanz läuft
 	// (ARCHITECTURE.md §18.5, UMSETZUNG.md D6 Teil 2) — leer für lokal
 	// (auf demselben Host wie der Orchestrator) gestartete Instanzen,
@@ -1665,6 +1665,14 @@ func (l *Launcher) applyProductiveBinary(entry CatalogEntry) (CatalogEntry, stri
 // gleiche Instanz-ID-/Label-/Persistenz-/Supervise-Struktur, aber ein
 // Container statt eines Subprozesses. Wird von startLocal aufgerufen,
 // nachdem id/label bereits vergeben sind (gemeinsamer erster Teil).
+// StateSync: ist für den Typ dieser Fremd-Instanz die Zustandssicherung über config/export und config/import eingeschaltet (Katalogfeld foreignState)?
+func (l *Launcher) StateSync(in Instance) bool {
+	if e, ok := l.findEntry(in.Type, in.Version); ok {
+		return e.Foreign && e.ForeignState
+	}
+	return false
+}
+
 // foreignWebPort: bei Fremdfunktionen ist der vorab gewählte Port der ihrer Weboberfläche ({{port}}).
 func foreignWebPort(e CatalogEntry, port int) int {
 	if e.Foreign {
