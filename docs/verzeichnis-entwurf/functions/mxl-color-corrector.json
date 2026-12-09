@@ -18,7 +18,6 @@
   },
   "listing": {
     "status": "community",
-    "reviewedBy": null,
     "note": {
       "de": "Community-Funktion, von OpenMediaPlatform nicht geprüft oder unterstützt.",
       "en": "Community function, not reviewed or supported by OpenMediaPlatform."

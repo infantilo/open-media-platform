@@ -36,5 +36,11 @@
       ],
       "author": "LeeO86"
     }
-  ]
+  ],
+  "signing": {
+    "tool": "minisign",
+    "keyId": "TODO-nach-Schluesselerzeugung",
+    "sums": "SHA256SUMS",
+    "signature": "SHA256SUMS.minisig"
+  }
 }
