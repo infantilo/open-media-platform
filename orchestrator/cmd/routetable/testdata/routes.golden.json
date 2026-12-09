@@ -1914,6 +1914,12 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/nodes/{id}/foreign-ui",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/nodes/{id}/https-info",
     "auth": "auth",
     "domain": "core"
@@ -2510,6 +2516,12 @@
   {
     "method": "GET",
     "path": "/api/v1/representations/{id}/download-url",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/review/clip-info",
     "auth": "auth",
     "domain": "core"
   },
