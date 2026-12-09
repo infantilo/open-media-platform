@@ -118,14 +118,61 @@ type mxlParamPatcher interface {
 // des Senders an, wenn dieser welche meldet und der Client es kann.
 func (s *Service) patchConnect(ctx context.Context, views []registry.NodeView, receiverAPIs []string, receiverID, senderID string) error {
 	if mp, ok := s.is05.(mxlParamPatcher); ok {
-		if sn, found := findNodeByPort(views, senderID); found {
-			params := mp.SenderMXLParams(ctx, sn.ConnectionAPIs(senderID), senderID)
-			if params != nil {
-				return mp.PatchStagedParams(ctx, receiverAPIs, receiverID, &senderID, true, params)
-			}
+		if params := s.mxlParamsFor(ctx, mp, views, senderID); params != nil {
+			return mp.PatchStagedParams(ctx, receiverAPIs, receiverID, &senderID, true, params)
 		}
 	}
 	return s.is05.PatchStaged(ctx, receiverAPIs, receiverID, &senderID, true)
+}
+
+// mxlParamsFor liefert die MXL-Transportparameter des Senders mit einer echten Flow-UUID. Unsere eigenen Nodes melden im
+// IS-05-/active teils "auto" als mxl_flow_id (der Fluss entsteht erst beim Verbinden); dann gilt der in IS-04 gemeldete Fluss
+// des Senders, und fehlt auch der, werden keine Parameter gesendet (die Funktion lehnt Nicht-UUIDs mit 400 ab).
+func (s *Service) mxlParamsFor(ctx context.Context, mp mxlParamPatcher, views []registry.NodeView, senderID string) []map[string]any {
+	sn, found := findNodeByPort(views, senderID)
+	if !found {
+		return nil
+	}
+	params := mp.SenderMXLParams(ctx, sn.ConnectionAPIs(senderID), senderID)
+	if params == nil {
+		return nil
+	}
+	if isUUID(params[0]["mxl_flow_id"]) {
+		return params
+	}
+	for _, sd := range sn.Senders {
+		if sd.ID == senderID && isUUID(sd.FlowID) {
+			out := make([]map[string]any, len(params))
+			for i, m := range params {
+				c := map[string]any{}
+				for k, v := range m {
+					c[k] = v
+				}
+				out[i] = c
+			}
+			out[0]["mxl_flow_id"] = sd.FlowID
+			return out
+		}
+	}
+	return nil
+}
+
+func isUUID(v any) bool {
+	str, ok := v.(string)
+	if !ok || len(str) != 36 {
+		return false
+	}
+	for i, c := range str {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'):
+			return false
+		}
+	}
+	return true
 }
 
 // EventPublisher verteilt ein SSE-Event an alle verbundenen Flow-Editor-

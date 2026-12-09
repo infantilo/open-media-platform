@@ -645,3 +645,36 @@ func TestRewireReactivatesOnlyReceiversOfThatSender(t *testing.T) {
 		t.Error("recv-D hängt an einem anderen Sender und darf nicht berührt werden")
 	}
 }
+
+type fakeMXLParams struct {
+	fakeIS05Client
+	params []map[string]any
+}
+
+func (f *fakeMXLParams) SenderMXLParams(context.Context, []string, string) []map[string]any {
+	return f.params
+}
+func (f *fakeMXLParams) PatchStagedParams(context.Context, []string, string, *string, bool, []map[string]any) error {
+	return nil
+}
+
+// TestMXLParamsForReplacesAutoFlowID: ein Sender, der "auto" meldet, bekommt den IS-04-Fluss; ohne UUID gibt es keine Parameter.
+func TestMXLParamsForReplacesAutoFlowID(t *testing.T) {
+	const flow = "11111111-2222-3333-4444-555555555555"
+	view := func(flowID string) []registry.NodeView {
+		return []registry.NodeView{{ID: "n", Senders: []registry.SenderView{{ID: "s", FlowID: flowID}}}}
+	}
+	mk := func(id any) *fakeMXLParams {
+		return &fakeMXLParams{params: []map[string]any{{"mxl_domain_id": "d", "mxl_flow_id": id}}}
+	}
+	svc := &Service{}
+	if got := svc.mxlParamsFor(context.Background(), mk("auto"), view(flow), "s"); got == nil || got[0]["mxl_flow_id"] != flow {
+		t.Fatalf("auto + IS-04 flow: got %v", got)
+	}
+	if got := svc.mxlParamsFor(context.Background(), mk("auto"), view(""), "s"); got != nil {
+		t.Fatalf("auto without flow: got %v, want nil", got)
+	}
+	if got := svc.mxlParamsFor(context.Background(), mk(flow), view(""), "s"); got == nil || got[0]["mxl_flow_id"] != flow {
+		t.Fatalf("uuid passthrough: got %v", got)
+	}
+}

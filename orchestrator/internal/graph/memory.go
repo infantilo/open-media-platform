@@ -207,11 +207,7 @@ func (s *Service) mxlFlowStale(ctx context.Context, views []registry.NodeView, a
 	if !ok {
 		return false
 	}
-	sn, found := findNodeByPort(views, senderID)
-	if !found {
-		return false
-	}
-	want := mp.SenderMXLParams(ctx, sn.ConnectionAPIs(senderID), senderID)
+	want := s.mxlParamsFor(ctx, mp, views, senderID)
 	if want == nil {
 		return false
 	}
