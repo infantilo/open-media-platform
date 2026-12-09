@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "name": "OpenMediaPlatform function directory (draft)",
+  "updated": "2026-12-09",
+  "functions": [
+    {
+      "id": "mxl-test-player",
+      "name": "MXL Test Player",
+      "file": "functions/mxl-test-player.json",
+      "latest": "1.3.1",
+      "licenses": [
+        "MIT",
+        "MIT"
+      ],
+      "author": "LeeO86"
+    },
+    {
+      "id": "mxl-color-corrector",
+      "name": "MXL Colour Corrector",
+      "file": "functions/mxl-color-corrector.json",
+      "latest": "1.2.3",
+      "licenses": [
+        "MIT",
+        "MIT"
+      ],
+      "author": "LeeO86"
+    },
+    {
+      "id": "mxl-srt-gateway",
+      "name": "MXL SRT Gateway",
+      "file": "functions/mxl-srt-gateway.json",
+      "latest": "1.5.1",
+      "licenses": [
+        "MIT",
+        "GPL-2.0-or-later"
+      ],
+      "author": "LeeO86"
+    }
+  ]
+}

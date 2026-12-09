@@ -1,0 +1,112 @@
+{
+  "$schema": "../schema/function-entry.schema.json",
+  "schemaVersion": 1,
+  "id": "mxl-srt-gateway",
+  "name": "MXL SRT Gateway",
+  "summary": {
+    "de": "SRT-Ein-/Ausgang (MPEG-TS) für MXL.",
+    "en": "SRT input/output (MPEG-TS) for MXL."
+  },
+  "author": {
+    "name": "LeeO86",
+    "url": "https://github.com/LeeO86"
+  },
+  "project": {
+    "name": "mxl-stack",
+    "url": "https://github.com/LeeO86/mxl-stack",
+    "sourceRepo": "https://github.com/LeeO86/mxl-srt-gateway"
+  },
+  "listing": {
+    "status": "community",
+    "reviewedBy": null,
+    "note": {
+      "de": "Community-Funktion, von OpenMediaPlatform nicht geprüft oder unterstützt.",
+      "en": "Community function, not reviewed or supported by OpenMediaPlatform."
+    }
+  },
+  "licenses": {
+    "function": "MIT",
+    "image": "GPL-2.0-or-later",
+    "licenseUrl": "https://github.com/LeeO86/mxl-stack/blob/main/LICENSE",
+    "notes": "Das Image enthält x264/x265 (GPL). Die Weitergabe des Images liegt beim Autor; das Verzeichnis verlinkt nur.",
+    "verified": false,
+    "verificationNote": "Lizenz laut mxl-stack-Dokumentation; das Einzel-Repository weist (laut GitHub) keine Lizenzdatei aus. Vom Autor zu bestätigen."
+  },
+  "capabilities": [
+    "gateway",
+    "widgets"
+  ],
+  "versions": [
+    {
+      "version": "1.5.1",
+      "image": {
+        "repository": "ghcr.io/leeo86/mxl-srt-gateway",
+        "tag": "1.5.1",
+        "digest": "sha256:e38f7e845a8c8c3d09ed686c0bb85b7db38f1541392c0a4351d9422ee0fe4456",
+        "sizeBytes": 160712953,
+        "arch": [
+          "amd64"
+        ]
+      },
+      "omp": {
+        "minVersion": "0.14.0",
+        "testedWith": "0.13.0-90",
+        "tested": "2026-12-09"
+      },
+      "offline": {
+        "archive": "mxl-srt-gateway-1.5.1.tar",
+        "archiveSha256": null
+      },
+      "catalog": {
+        "runner": "podman",
+        "env": {
+          "NMOS_REGISTRY_ADDRESS": "{{registryHost}}",
+          "NMOS_REGISTRY_PORT": "{{registryPort}}",
+          "NMOS_QUERY_ADDRESS": "{{registryHost}}",
+          "NMOS_QUERY_PORT": "{{registryPort}}",
+          "NMOS_DNS_SD": "false",
+          "NMOS_HOST_ADDRESS": "{{hostIP}}",
+          "NMOS_SEED": "omp-{{instance}}",
+          "NMOS_LABEL": "{{label}}",
+          "MXL_OUTPUT_DOMAIN_DIR": "{{mxlDomain}}",
+          "MXL_DOMAIN_SCAN_PATH": "{{mxlDomain}}",
+          "MXL_CLEANUP_ON_EXIT": "true",
+          "SHUTDOWN_TIMEOUT_S": "10",
+          "WEB_PORT": "{{port}}",
+          "NMOS_PORT": "{{extraPort}}",
+          "STATE_DIR": "/config",
+          "SRTGW_PUBLIC_IP": "{{hostIP}}",
+          "SRT_PORT_RANGE": "9000-9099",
+          "MXL_OUTPUT_DOMAIN_ID": "{{domainID}}",
+          "NMOS_TAGS": "{\"urn:x-omp:instance\":[\"{{instance}}\"]}",
+          "WIDGET_FRAME_ANCESTORS": "{{uiOrigins}}"
+        },
+        "mxlAccess": true,
+        "foreign": true,
+        "mxlMountPath": "/Volumes/mxl",
+        "hostNetwork": true,
+        "extraPort": true,
+        "keepId": true,
+        "dataDir": "/config",
+        "network": {
+          "direction": "both",
+          "kind": "fixed",
+          "mbps": 20,
+          "estimated": true
+        },
+        "type": "mxl-srt-gateway",
+        "label": "MXL SRT Gateway",
+        "image": "ghcr.io/leeo86/mxl-srt-gateway@sha256:e38f7e845a8c8c3d09ed686c0bb85b7db38f1541392c0a4351d9422ee0fe4456",
+        "description": "SRT-Ein- und Ausgang (MPEG-TS) zu und von MXL. Fremdfunktion aus dem Projekt mxl-stack (github.com/LeeO86/mxl-stack), Lizenz MIT (Image GPL-2.0+, x264/x265); eigene NMOS-Node mit eigener Weboberfläche (Port = Instanz-Port). Image-Version fest gepinnt.",
+        "i18n": {
+          "en": {
+            "label": "MXL SRT Gateway",
+            "description": "SRT (MPEG-TS) ingest and egress to and from MXL. Third-party function from the mxl-stack project (github.com/LeeO86/mxl-stack), licence MIT (image GPL-2.0+, x264/x265); its own NMOS node with its own web UI (port = instance port). Image version pinned.",
+            "expectedResources": "medium to high (software encoding), network load per stream"
+          }
+        },
+        "expectedResources": "mittel bis hoch (Software-Kodierung), Netzlast je Stream"
+      }
+    }
+  ]
+}

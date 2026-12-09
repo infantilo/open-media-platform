@@ -1,0 +1,107 @@
+{
+  "$schema": "../schema/function-entry.schema.json",
+  "schemaVersion": 1,
+  "id": "mxl-color-corrector",
+  "name": "MXL Colour Corrector",
+  "summary": {
+    "de": "Farbkorrektur für MXL-Bildflüsse.",
+    "en": "Colour correction for MXL video flows."
+  },
+  "author": {
+    "name": "LeeO86",
+    "url": "https://github.com/LeeO86"
+  },
+  "project": {
+    "name": "mxl-stack",
+    "url": "https://github.com/LeeO86/mxl-stack",
+    "sourceRepo": "https://github.com/LeeO86/mxl-color-corrector"
+  },
+  "listing": {
+    "status": "community",
+    "reviewedBy": null,
+    "note": {
+      "de": "Community-Funktion, von OpenMediaPlatform nicht geprüft oder unterstützt.",
+      "en": "Community function, not reviewed or supported by OpenMediaPlatform."
+    }
+  },
+  "licenses": {
+    "function": "MIT",
+    "image": "MIT",
+    "licenseUrl": "https://github.com/LeeO86/mxl-stack/blob/main/LICENSE",
+    "notes": null,
+    "verified": false,
+    "verificationNote": "Lizenz laut mxl-stack-Dokumentation; das Einzel-Repository weist (laut GitHub) keine Lizenzdatei aus. Vom Autor zu bestätigen."
+  },
+  "capabilities": [
+    "processor",
+    "widgets",
+    "state-export"
+  ],
+  "versions": [
+    {
+      "version": "1.2.3",
+      "image": {
+        "repository": "ghcr.io/leeo86/mxl-color-corrector",
+        "tag": "1.2.3",
+        "digest": "sha256:cb7ca962cfd69c5f0fdf9a4d129b14e8faf4b8229b19c780e5a60a7606b683f9",
+        "sizeBytes": 97440819,
+        "arch": [
+          "amd64"
+        ]
+      },
+      "omp": {
+        "minVersion": "0.14.0",
+        "testedWith": "0.13.0-90",
+        "tested": "2026-12-09"
+      },
+      "offline": {
+        "archive": "mxl-color-corrector-1.2.3.tar",
+        "archiveSha256": null
+      },
+      "catalog": {
+        "runner": "podman",
+        "env": {
+          "NMOS_REGISTRY_ADDRESS": "{{registryHost}}",
+          "NMOS_REGISTRY_PORT": "{{registryPort}}",
+          "NMOS_QUERY_ADDRESS": "{{registryHost}}",
+          "NMOS_QUERY_PORT": "{{registryPort}}",
+          "NMOS_DNS_SD": "false",
+          "NMOS_HOST_ADDRESS": "{{hostIP}}",
+          "NMOS_SEED": "omp-{{instance}}",
+          "NMOS_LABEL": "{{label}}",
+          "MXL_OUTPUT_DOMAIN_DIR": "{{mxlDomain}}",
+          "MXL_DOMAIN_SCAN_PATH": "{{mxlDomain}}",
+          "MXL_CLEANUP_ON_EXIT": "true",
+          "SHUTDOWN_TIMEOUT_S": "10",
+          "WEB_PORT": "{{port}}",
+          "NMOS_PORT": "{{extraPort}}",
+          "CC_CHANNELS": "1",
+          "CC_STATE_DIR": "/config",
+          "MXL_OUTPUT_DOMAIN_ID": "{{domainID}}",
+          "NMOS_TAGS": "{\"urn:x-omp:instance\":[\"{{instance}}\"]}",
+          "WIDGET_FRAME_ANCESTORS": "{{uiOrigins}}"
+        },
+        "mxlAccess": true,
+        "foreign": true,
+        "mxlMountPath": "/Volumes/mxl",
+        "hostNetwork": true,
+        "extraPort": true,
+        "keepId": true,
+        "dataDir": "/config",
+        "foreignState": true,
+        "type": "mxl-color-corrector",
+        "label": "MXL Colour Corrector",
+        "image": "ghcr.io/leeo86/mxl-color-corrector@sha256:cb7ca962cfd69c5f0fdf9a4d129b14e8faf4b8229b19c780e5a60a7606b683f9",
+        "description": "Farbkorrektur (Gain, Pedestal, Sättigung, Gamut-Begrenzung, AVX2/AVX-512) für MXL-Bildflüsse. Fremdfunktion aus dem Projekt mxl-stack (github.com/LeeO86/mxl-stack), Lizenz MIT; eigene NMOS-Node mit eigener Weboberfläche (Port = Instanz-Port). Image-Version fest gepinnt.",
+        "i18n": {
+          "en": {
+            "label": "MXL Colour Corrector",
+            "description": "Colour correction (gain, pedestal, saturation, gamut clip, AVX2/AVX-512) for MXL video flows. Third-party function from the mxl-stack project (github.com/LeeO86/mxl-stack), licence MIT; its own NMOS node with its own web UI (port = instance port). Image version pinned.",
+            "expectedResources": "medium (CPU processing per channel)"
+          }
+        },
+        "expectedResources": "mittel (CPU-Verarbeitung je Kanal)"
+      }
+    }
+  ]
+}

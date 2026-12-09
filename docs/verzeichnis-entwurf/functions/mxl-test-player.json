@@ -1,0 +1,110 @@
+{
+  "$schema": "../schema/function-entry.schema.json",
+  "schemaVersion": 1,
+  "id": "mxl-test-player",
+  "name": "MXL Test Player",
+  "summary": {
+    "de": "Taktgenaue Testquelle (Bild, Ton, Timecode, Fill/Key).",
+    "en": "Clock-accurate test source (picture, audio, timecode, fill/key)."
+  },
+  "author": {
+    "name": "LeeO86",
+    "url": "https://github.com/LeeO86"
+  },
+  "project": {
+    "name": "mxl-stack",
+    "url": "https://github.com/LeeO86/mxl-stack",
+    "sourceRepo": "https://github.com/LeeO86/mxl-test-player"
+  },
+  "listing": {
+    "status": "community",
+    "reviewedBy": null,
+    "note": {
+      "de": "Community-Funktion, von OpenMediaPlatform nicht geprüft oder unterstützt.",
+      "en": "Community function, not reviewed or supported by OpenMediaPlatform."
+    }
+  },
+  "licenses": {
+    "function": "MIT",
+    "image": "MIT",
+    "licenseUrl": "https://github.com/LeeO86/mxl-stack/blob/main/LICENSE",
+    "notes": null,
+    "verified": false,
+    "verificationNote": "Lizenz laut mxl-stack-Dokumentation; das Einzel-Repository weist (laut GitHub) keine Lizenzdatei aus. Vom Autor zu bestätigen."
+  },
+  "capabilities": [
+    "source",
+    "widgets",
+    "state-export"
+  ],
+  "versions": [
+    {
+      "version": "1.3.1",
+      "image": {
+        "repository": "ghcr.io/leeo86/mxl-test-player",
+        "tag": "1.3.1",
+        "digest": "sha256:44981be3cd88ea47d59ead7cd593add5c21dd744a77e81373382d3fb817ab4aa",
+        "sizeBytes": 544533379,
+        "arch": [
+          "amd64"
+        ]
+      },
+      "omp": {
+        "minVersion": "0.14.0",
+        "testedWith": "0.13.0-90",
+        "tested": "2026-12-09"
+      },
+      "offline": {
+        "archive": "mxl-test-player-1.3.1.tar",
+        "archiveSha256": null
+      },
+      "catalog": {
+        "runner": "podman",
+        "env": {
+          "NMOS_REGISTRY_ADDRESS": "{{registryHost}}",
+          "NMOS_REGISTRY_PORT": "{{registryPort}}",
+          "NMOS_QUERY_ADDRESS": "{{registryHost}}",
+          "NMOS_QUERY_PORT": "{{registryPort}}",
+          "NMOS_DNS_SD": "false",
+          "NMOS_HOST_ADDRESS": "{{hostIP}}",
+          "NMOS_SEED": "omp-{{instance}}",
+          "NMOS_LABEL": "{{label}}",
+          "MXL_OUTPUT_DOMAIN_DIR": "{{mxlDomain}}",
+          "MXL_DOMAIN_SCAN_PATH": "{{mxlDomain}}",
+          "MXL_CLEANUP_ON_EXIT": "true",
+          "SHUTDOWN_TIMEOUT_S": "10",
+          "WEB_PORT": "{{port}}",
+          "NMOS_PORT": "{{extraPort}}",
+          "PLAYER_FORMAT": "1080p50",
+          "PLAYER_OUTPUTS": "2",
+          "PLAYER_AUDIO_CHANNELS": "16",
+          "PLAYER_LIBRARY_DIR": "/config/library",
+          "CONFIG_DIR": "/config",
+          "MXL_OUTPUT_DOMAIN_ID": "{{domainID}}",
+          "NMOS_TAGS": "{\"urn:x-omp:instance\":[\"{{instance}}\"]}",
+          "WIDGET_FRAME_ANCESTORS": "{{uiOrigins}}"
+        },
+        "mxlAccess": true,
+        "foreign": true,
+        "mxlMountPath": "/Volumes/mxl",
+        "hostNetwork": true,
+        "extraPort": true,
+        "keepId": true,
+        "dataDir": "/config",
+        "foreignState": true,
+        "type": "mxl-test-player",
+        "label": "MXL Test Player",
+        "image": "ghcr.io/leeo86/mxl-test-player@sha256:44981be3cd88ea47d59ead7cd593add5c21dd744a77e81373382d3fb817ab4aa",
+        "description": "Taktgenaue Testquelle (Bild, Ton, Timecode, Fill/Key) als MXL-Flows. Fremdfunktion aus dem Projekt mxl-stack (github.com/LeeO86/mxl-stack), Lizenz MIT; eigene NMOS-Node mit eigener Weboberfläche (Port = Instanz-Port). Image-Version fest gepinnt.",
+        "i18n": {
+          "en": {
+            "label": "MXL Test Player",
+            "description": "TAI-locked test source (video, audio, timecode, fill/key) as MXL flows. Third-party function from the mxl-stack project (github.com/LeeO86/mxl-stack), licence MIT; its own NMOS node with its own web UI (port = instance port). Image version pinned.",
+            "expectedResources": "low to medium; image about 0.5 GB"
+          }
+        },
+        "expectedResources": "gering bis mittel; Image ca. 0,5 GB"
+      }
+    }
+  ]
+}

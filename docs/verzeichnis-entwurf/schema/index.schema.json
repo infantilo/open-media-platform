@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "index.schema.json",
+  "title": "Index des Funktionsverzeichnisses (Entwurf)",
+  "type": "object",
+  "required": ["schemaVersion", "name", "functions"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "name": { "type": "string" },
+    "updated": { "type": "string", "format": "date" },
+    "functions": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "name", "file", "latest"], "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" }, "name": { "type": "string" }, "file": { "type": "string" },
+          "latest": { "type": "string" }, "licenses": { "type": "array", "items": { "type": "string" } }, "author": { "type": "string" }
+        }
+      }
+    }
+  }
+}
