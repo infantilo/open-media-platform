@@ -44,9 +44,10 @@ Orchestrator ein eigenes Node-UI: `ui/manifest.json` und `ui/bundle.js` werden f
 Es bettet je Widget und je Ausgang/Kanal (1 bis höchstens 8) ein Fenster ein und folgt der gemeldeten Höhe (`widget-size`). Damit erscheinen sie wie
 jedes Node-UI in der Eigenschaften-Leiste und in der Konsole; ein Link zur vollen Oberfläche der Funktion steht darunter.
 
-- Erlaubnis zum Einbetten: der Katalogeintrag setzt `WIDGET_FRAME_ANCESTORS={{uiOrigins}}`. Das sind die Ursprünge unserer Oberfläche, abgeleitet aus
-  der Orchestrator-Adresse (mit `localhost`, `127.0.0.1` und der Rechner-IP). Erreichen Sie die Oberfläche unter einem anderen Namen oder über https
-  (z. B. hinter einem Proxy), setzen Sie `OMP_WIDGET_ORIGINS` (durch Leerzeichen oder Komma getrennt) am Orchestrator.
+- Erlaubnis zum Einbetten: der Katalogeintrag setzt `WIDGET_FRAME_ANCESTORS={{uiOrigins}}`. Standard ist `*`, weil unsere Oberfläche unter Namen
+  erreichbar ist, die der Orchestrator nicht kennt (Rechnername, VPN, Proxy); die Seiten der Funktionen haben ohnehin keinen Login. `OMP_WIDGET_ORIGINS`
+  am Orchestrator (durch Leerzeichen oder Komma getrennt, z. B. `https://omp.example`) schränkt auf diese Ursprünge ein. Die Widget-Liste holt der
+  Orchestrator selbst bei der Funktion; der Browser braucht dafür keine CORS-Erlaubnis.
 - Das Fenster lädt direkt vom Port der Funktion (`http://<Browser-Host>:<Port>`), nicht über den Orchestrator: die Funktion hat keinen Login. Unter
   https würde der Browser den Inhalt als gemischt blockieren.
 

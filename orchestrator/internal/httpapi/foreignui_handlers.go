@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"time"
 )
 
 // Fremdfunktionen (Katalogfeld foreign, z. B. aus mxl-stack) haben kein ui/bundle.js. Ihre Weboberfläche liefert aber einbettbare
@@ -51,7 +54,18 @@ func handleForeignUI(nodes NodeLister, ls LauncherService) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, map[string]int{"webPort": p})
+		// Die Widget-Liste holt der Orchestrator selbst (gleicher Rechner, Host-Netz): der Browser braucht dafür weder CORS-Erlaubnis
+		// noch den richtigen Ursprung. Eingebettet wird erst danach (frame-ancestors der Funktion).
+		out := map[string]any{"webPort": p, "widgets": []any{}}
+		c := &http.Client{Timeout: 3 * time.Second}
+		if resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/widgets", p)); err == nil {
+			defer resp.Body.Close()
+			var ws []any
+			if resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&ws) == nil {
+				out["widgets"] = ws
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
 }
 
@@ -77,21 +91,19 @@ class OmpForeignWidgets extends HTMLElement {
   async load() {
     const id = this.getAttribute("node-id");
     let port = 0;
+    let widgets = [];
     try {
       const r = await fetch("/api/v1/nodes/" + encodeURIComponent(id) + "/foreign-ui");
       if (!r.ok) throw new Error(String(r.status));
-      port = (await r.json()).webPort;
+      const j = await r.json();
+      port = j.webPort;
+      widgets = j.widgets || [];
     } catch (e) {
       this.note(tx("down") + e);
       return;
     }
     const base = location.protocol + "//" + location.hostname + ":" + port;
-    let widgets = [];
-    try {
-      const r = await fetch(base + "/widgets");
-      if (!r.ok) throw new Error(String(r.status));
-      widgets = await r.json();
-    } catch (e) {
+    if (!widgets.length) {
       this.note(tx("nowidgets"));
       this.appendLink(base);
       return;
