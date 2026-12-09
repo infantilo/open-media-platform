@@ -122,9 +122,12 @@ class OmpForeignWidgets extends HTMLElement {
       this.appendLink(base);
       return;
     }
-    const theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    // Farbschema der Oberfläche übernehmen: Helligkeit des Seitenhintergrunds (die Shell ist dunkel), sonst die Systemeinstellung.
+    const m = (getComputedStyle(document.body).backgroundColor || "").match(/\d+/g);
+    const lum = m && m.length >= 3 ? (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255 : null;
+    const theme = lum !== null && !(m.length === 4 && +m[3] === 0) ? (lum > 0.5 ? "light" : "dark") : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
     const box = document.createElement("div");
-    box.style.cssText = "display:flex;flex-direction:column;gap:12px;";
+    box.style.cssText = "display:flex;flex-direction:column;gap:12px;overflow-x:auto;";
     const frames = new Map();
     for (const w of widgets) {
       const props = (w.params && w.params.properties) || {};
@@ -146,25 +149,41 @@ class OmpForeignWidgets extends HTMLElement {
         f.src = base + "/widget/" + encodeURIComponent(w.id) + "?" + q;
         f.title = w.title + (key ? " " + n : "");
         f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
-        f.style.cssText = "border:0;width:100%;max-width:" + Math.max(w.min_size.w, 480) + "px;height:" + w.min_size.h + "px;background:transparent;";
-        frames.set(f, w.min_size);
-        box.appendChild(f);
+        f.style.cssText = "border:0;position:absolute;left:0;top:0;transform-origin:0 0;width:" + w.min_size.w + "px;height:" + w.min_size.h + "px;background:transparent;";
+        // Das Widget ist für mindestens min_size.w Pixel gebaut: bei schmalerem Platz (Eigenschaften-Leiste) verkleinert statt abgeschnitten.
+        const wrap = document.createElement("div");
+        wrap.style.cssText = "position:relative;width:100%;overflow:hidden;";
+        wrap.appendChild(f);
+        frames.set(f, { wrap, w: w.min_size.w, h: w.min_size.h });
+        box.appendChild(wrap);
       }
     }
+    const fit = () => {
+      for (const [f, m] of frames) {
+        const sc = Math.min(1, (m.wrap.clientWidth || m.w) / m.w);
+        f.style.transform = "scale(" + sc + ")";
+        m.wrap.style.height = Math.ceil(m.h * sc) + "px";
+      }
+    };
     if (!frames.size) {
       this.note(tx("noitems"));
       this.appendLink(base);
       return;
     }
     this.onMsg = (ev) => {
-      for (const [f] of frames) {
+      for (const [f, m] of frames) {
         if (ev.source === f.contentWindow && ev.data && ev.data.type === "widget-size" && ev.data.h > 0) {
-          f.style.height = Math.ceil(ev.data.h) + "px";
+          m.h = Math.ceil(ev.data.h);
+          f.style.height = m.h + "px";
+          fit();
         }
       }
     };
     addEventListener("message", this.onMsg);
     this.replaceChildren(box);
+    this.ro = new ResizeObserver(fit);
+    this.ro.observe(box);
+    fit();
     this.appendLink(base);
   }
   appendLink(base) {
@@ -173,11 +192,12 @@ class OmpForeignWidgets extends HTMLElement {
     a.target = "_blank";
     a.rel = "noopener";
     a.textContent = tx("open");
-    a.style.cssText = "display:inline-block;margin-top:8px;font:13px sans-serif;";
+    a.style.cssText = "display:inline-block;margin-top:8px;font:13px sans-serif;color:var(--omp-link, #6cb6ff);";
     this.appendChild(a);
   }
   disconnectedCallback() {
     if (this.onMsg) removeEventListener("message", this.onMsg);
+    if (this.ro) this.ro.disconnect();
   }
 }
 if (!customElements.get("omp-foreign-widgets")) customElements.define("omp-foreign-widgets", OmpForeignWidgets);
