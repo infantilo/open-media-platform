@@ -87,8 +87,8 @@ func handleForeignUI(nodes NodeLister, ls LauncherService) http.HandlerFunc {
 // bettet je Widget (und je Kanal/Ausgang 1..max, höchstens 8) ein Fenster ein. Die Höhe folgt widget-size.
 const foreignWidgetsBundle = `
 const TXT = {
-  de: { down: "Fremdfunktion nicht erreichbar: ", noitems: "Zurzeit gibt es nichts anzuzeigen (z. B. noch keine Kanäle angelegt). Lege sie in der eigenen Oberfläche an.", nowidgets: "Diese Funktion bietet keine einbettbaren Widgets, oder die Seite darf hier nicht eingebettet werden (WIDGET_FRAME_ANCESTORS).", open: "Eigene Oberfläche öffnen ↗" },
-  en: { down: "Third-party function not reachable: ", noitems: "Nothing to show yet (e.g. no channels created). Create them in the function's own UI.", nowidgets: "This function offers no embeddable widgets, or its page may not be embedded here (WIDGET_FRAME_ANCESTORS).", open: "Open its own UI ↗" },
+  de: { down: "Fremdfunktion nicht erreichbar: ", noitems: "Zurzeit gibt es nichts anzuzeigen (z. B. noch keine Kanäle angelegt). Lege sie in der eigenen Oberfläche an.", nowidgets: "Diese Funktion bietet keine einbettbaren Widgets, oder die Seite darf hier nicht eingebettet werden (WIDGET_FRAME_ANCESTORS).", open: "Eigene Oberfläche öffnen ↗", blocked: "Der Browser blockiert diese Funktion noch: die Seite wurde geladen, bevor sie gestartet wurde. Seite neu laden.", reload: "Seite neu laden" },
+  en: { down: "Third-party function not reachable: ", noitems: "Nothing to show yet (e.g. no channels created). Create them in the function's own UI.", nowidgets: "This function offers no embeddable widgets, or its page may not be embedded here (WIDGET_FRAME_ANCESTORS).", open: "Open its own UI ↗", blocked: "The browser still blocks this function: the page was loaded before it was started. Reload the page.", reload: "Reload page" },
 };
 const tx = (k) => (TXT[(document.documentElement.lang || navigator.language || "de").slice(0, 2)] || TXT.de)[k];
 class OmpForeignWidgets extends HTMLElement {
@@ -180,6 +180,25 @@ class OmpForeignWidgets extends HTMLElement {
       }
     };
     addEventListener("message", this.onMsg);
+    // Die Content-Security-Policy der Shell erlaubt nur die Web-Ports, die beim Laden der Seite liefen. Ein später gestarteter
+    // Port wird blockiert, bis die Seite neu geladen wird: das erkennen wir am Verstoß-Ereignis und sagen es dazu.
+    this.onViolation = (ev) => {
+      if (ev.violatedDirective && ev.violatedDirective.indexOf("frame-src") === 0 && String(ev.blockedURI).indexOf(":" + port) >= 0 && !this.querySelector("[data-reload]")) {
+        const b = document.createElement("button");
+        b.dataset.reload = "1";
+        b.textContent = tx("reload");
+        b.style.cssText = "margin:8px 0;font:13px sans-serif;";
+        b.onclick = () => location.reload();
+        const p = document.createElement("p");
+        p.style.cssText = "margin:8px 0;font:13px sans-serif;";
+        p.textContent = tx("blocked");
+        p.appendChild(document.createElement("br"));
+        p.appendChild(b);
+        p.dataset.reload = "1";
+        this.prepend(p);
+      }
+    };
+    document.addEventListener("securitypolicyviolation", this.onViolation);
     this.replaceChildren(box);
     this.ro = new ResizeObserver(fit);
     this.ro.observe(box);
@@ -198,6 +217,7 @@ class OmpForeignWidgets extends HTMLElement {
   disconnectedCallback() {
     if (this.onMsg) removeEventListener("message", this.onMsg);
     if (this.ro) this.ro.disconnect();
+    if (this.onViolation) document.removeEventListener("securitypolicyviolation", this.onViolation);
   }
 }
 if (!customElements.get("omp-foreign-widgets")) customElements.define("omp-foreign-widgets", OmpForeignWidgets);

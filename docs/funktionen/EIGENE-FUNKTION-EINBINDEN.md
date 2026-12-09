@@ -89,7 +89,7 @@ Vollständige Beispiele: `deploy/mxl-stack/catalog.json`.
 - NMOS-Adresse `127.0.0.1` wird von manchen Funktionen abgelehnt: `{{hostIP}}` verwenden (`OMP_HOST_IP` überschreibt).
 - Eintrag geändert: löschen, neu importieren und die Instanz neu starten; bestehende Instanzen behalten die alte Umgebung.
 - Receiver bleibt „waiting“: im IS-05-`active` des Receivers muss `mxl_flow_id` stehen. OMP sendet sie beim Verbinden vom Sender; siehe „Verbindungen und gespeicherter Zustand“ in [MXL-STACK-FUNKTIONEN.md](MXL-STACK-FUNKTIONEN.md).
-- Widget zeigt „Inhalt blockiert“: die OMP-Seite nach dem Start einer neuen Funktionsinstanz einmal neu laden.
+- Widget zeigt „Inhalt blockiert“ (die Eigenschaften-Leiste weist selbst darauf hin, mit Knopf „Seite neu laden“): die Sicherheitsrichtlinie der Seite kennt nur die Ports, die beim Laden liefen; die OMP-Seite nach dem Start einer neuen Funktionsinstanz einmal neu laden.
 - Nach Handtests kann `/dev/shm/omp-mxl/domain_def.json` übrig bleiben und den nächsten Start stören: löschen.
 
 ## Grenzen
