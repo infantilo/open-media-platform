@@ -3,6 +3,7 @@ package launcher
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -134,5 +135,24 @@ func TestCatalogEntryLocalized(t *testing.T) {
 	}
 	if got := e.Localized("de"); got.Label != "Kanal" {
 		t.Fatalf("de = %+v", got)
+	}
+}
+
+// Die mitgelieferten Katalogeinträge für Fremdfunktionen (mxl-stack) müssen ladbar und fest gepinnt sein.
+func TestMxlStackCatalogLoads(t *testing.T) {
+	entries, err := LoadCatalog("../../../deploy/mxl-stack/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) == 0 {
+		t.Fatal("leer")
+	}
+	for _, e := range entries {
+		if e.Runner != runnerPodman || !e.HostNetwork || !e.MxlAccess || e.MxlMountPath == "" {
+			t.Errorf("%s: Podman-/Host-Netz-/MXL-Felder fehlen", e.Type)
+		}
+		if i := strings.LastIndex(e.Image, ":"); i < 0 || strings.HasSuffix(e.Image, ":latest") {
+			t.Errorf("%s: Image nicht gepinnt: %s", e.Type, e.Image)
+		}
 	}
 }

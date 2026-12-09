@@ -166,6 +166,15 @@ type CatalogEntry struct {
 	// Default false: wie MxlAccess ein bewusster Opt-in, kein globales
 	// Verhalten für jeden Podman-Import.
 	ExtraPort bool `json:"extraPort,omitempty"`
+	// MxlMountPath (nur runner:"podman" mit mxlAccess): Pfad, unter dem die MXL-Domain im Container liegt (Standard: gleicher Pfad wie
+	// auf dem Host). Für Fremd-Funktionen mit festem Pfad (z. B. /Volumes/mxl).
+	MxlMountPath string `json:"mxlMountPath,omitempty"`
+	// KeepID (nur runner:"podman"): `--userns=keep-id`, damit der Container in die Host-Domain schreiben darf (rootless Podman).
+	KeepID bool `json:"keepId,omitempty"`
+	// Foreign (nur runner:"podman"): Fremdfunktion mit eigener NMOS-Node und eigener Oberfläche, die unseren Node-Contract
+	// (descriptor.json, Parameter) nicht spricht. Der Import überspringt dann die Contract-Aufnahmeprüfung; geprüft wird nur,
+	// dass das Image lokal vorhanden ist. Die Einstellungen nimmt die Funktion über ihre eigene Oberfläche entgegen.
+	Foreign bool `json:"foreign,omitempty"`
 	// Realtime (Handbuch Kap. 10): CPU-Pinning/Priorität des Prozesses (nur runner:"process").
 	Realtime *CatalogRealtime `json:"realtime,omitempty"`
 }

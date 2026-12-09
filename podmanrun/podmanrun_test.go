@@ -142,3 +142,22 @@ func TestMxlAccessNamesTheMountedDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildArgsForeignFunctionTemplates(t *testing.T) {
+	t.Setenv("OMP_MXL_DOMAIN", "/dev/shm/omp-x")
+	e := Entry{Type: "mxl-test-player", Image: "img:1", HostNetwork: true, ExtraPort: true, MxlAccess: true,
+		MxlMountPath: "/Volumes/mxl", KeepID: true,
+		Env: map[string]string{
+			"WEB_PORT": "{{port}}", "NMOS_PORT": "{{extraPort}}", "NMOS_REGISTRY_ADDRESS": "{{registryHost}}",
+			"NMOS_REGISTRY_PORT": "{{registryPort}}", "NMOS_HOST_ADDRESS": "{{host}}", "NMOS_SEED": "{{instance}}",
+			"MXL_OUTPUT_DOMAIN_DIR": "{{mxlDomain}}", "KEEP": "{{unbekannt}}"}}
+	p := Params{ID: "i1", Label: "L", AdvertiseHost: "10.1.2.3", RegistryURL: "http://10.1.2.3:8010", NatsURL: "nats://10.1.2.3:4222"}
+	a := strings.Join(BuildArgs(e, p, 5555, 6666), " ")
+	for _, want := range []string{"--userns=keep-id", "-v /dev/shm/omp-x:/Volumes/mxl:z", "WEB_PORT=5555", "NMOS_PORT=6666",
+		"NMOS_REGISTRY_ADDRESS=10.1.2.3", "NMOS_REGISTRY_PORT=8010", "NMOS_HOST_ADDRESS=10.1.2.3", "NMOS_SEED=i1",
+		"MXL_OUTPUT_DOMAIN_DIR=/Volumes/mxl", "KEEP={{unbekannt}}"} {
+		if !strings.Contains(a, want) {
+			t.Errorf("fehlt %q in %s", want, a)
+		}
+	}
+}

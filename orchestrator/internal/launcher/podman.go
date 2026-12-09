@@ -24,7 +24,8 @@ func mxlDomainPath() string { return podmanrun.MxlDomainPath() }
 
 func podmanEntryOf(e CatalogEntry) podmanrun.Entry {
 	return podmanrun.Entry{Type: e.Type, Image: e.Image, Command: e.Command, Env: e.Env, MxlAccess: e.MxlAccess,
-		MediaRead: e.MediaRead, HostNetwork: e.HostNetwork, ExtraPort: e.ExtraPort, DataDir: e.DataDir}
+		MediaRead: e.MediaRead, HostNetwork: e.HostNetwork, ExtraPort: e.ExtraPort, DataDir: e.DataDir,
+		MxlMountPath: e.MxlMountPath, KeepID: e.KeepID}
 }
 
 // runPodmanEntry startet entry als Podman-Container (Details: podmanrun.Run). OMP_HOST ist 127.0.0.1: der Orchestrator

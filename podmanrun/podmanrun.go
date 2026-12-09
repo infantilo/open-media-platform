@@ -37,6 +37,12 @@ type Entry struct {
 	HostNetwork bool
 	ExtraPort   bool
 	DataDir     string
+	// MxlMountPath: Pfad, unter dem die MXL-Domain im Container erscheint (leer = gleicher Pfad wie auf dem Host).
+	// Für Fremd-Funktionen, die einen festen Pfad erwarten (mxl-stack: /Volumes/mxl).
+	MxlMountPath string
+	// KeepID: `--userns=keep-id` — der Container-Benutzer trägt die UID des aufrufenden Benutzers, damit er in die
+	// Host-Domain schreiben darf (rootless Podman bildet sonst auf Unter-UIDs ab).
+	KeepID bool
 }
 
 // Params sind die Laufzeitwerte eines Starts.
@@ -285,6 +291,10 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 	}
 
 	args := []string{"run", "-d", "--rm", "--name", "omp-" + p.ID}
+	if e.KeepID {
+		args = append(args, "--userns=keep-id")
+	}
+	mxlTarget := ""
 	if e.HostNetwork {
 		args = append(args, "--network=host")
 	} else {
@@ -305,9 +315,14 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 		// Auch ohne getrennte Domain den eingehängten Pfad nennen: weicht OMP_MXL_DOMAIN des Rechners vom Standard ab,
 		// suchte der Node sonst am Standardpfad und fände ihn im Container nicht.
 		merged["OMP_MXL_DOMAIN"] = domain
+		mxlTarget = domain
+		if e.MxlMountPath != "" {
+			mxlTarget = e.MxlMountPath
+			merged["OMP_MXL_DOMAIN"] = mxlTarget
+		}
 		// ":z": unter SELinux (Rocky/RHEL) darf der Container das Verzeichnis nur mit dem gemeinsamen Container-Label
 		// benutzen; neue Flows erben es vom Verzeichnis. Ohne SELinux wirkungslos.
-		args = append(args, "-v", domain+":"+domain+":z")
+		args = append(args, "-v", domain+":"+mxlTarget+":z")
 	}
 	delete(merged, DomainNameKey)
 	if e.MediaRead {
@@ -317,6 +332,13 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 		}
 		for _, d := range MediaMountPaths() {
 			args = append(args, "-v", d+":"+d+":ro")
+		}
+	}
+	// Platzhalter in Werten (Fremd-Funktionen mit eigener Konfiguration, die unseren OMP_*-Vertrag nicht kennen).
+	tpl := templateValues(merged, port, extraPort, mxlTarget)
+	for k, v := range merged {
+		if strings.Contains(v, "{{") {
+			merged[k] = ExpandTemplate(v, tpl)
 		}
 	}
 	// Reihenfolge der -e-Argumente stabil halten (Tests, Logs)
@@ -473,4 +495,72 @@ func PID(containerID string) int {
 	}
 	n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
 	return n
+}
+
+// templateValues: die Werte, die {{name}}-Platzhalter in Env-Werten ersetzen.
+//
+//	port, extraPort        vorab gewählte Host-Ports (bei HostNetwork die echten Listen-Ports)
+//	hostIP                 erste Nicht-Loopback-IPv4 des Rechners (OMP_HOST_IP überschreibt); Fremd-Funktionen
+//	                       wie mxl-stack verweigern 127.0.0.1 als NMOS-Adresse
+//	host                   Adresse, unter der sich der Node ankündigt
+//	registryHost/Port      Registry (IS-04 Registrierung und Abfrage liegen auf demselben Port)
+//	instance, label        Instanz-ID und Anzeigename
+//	mxlDomain              Pfad der MXL-Domain im Container (leer ohne mxlAccess)
+func templateValues(merged map[string]string, port, extraPort int, mxlDomain string) map[string]string {
+	v := map[string]string{
+		"port":      strconv.Itoa(port),
+		"extraPort": strconv.Itoa(extraPort),
+		"host":      merged["OMP_HOST"],
+		"instance":  merged["OMP_INSTANCE_ID"],
+		"label":     merged["OMP_LABEL"],
+		"mxlDomain": mxlDomain,
+		"hostIP":    HostIP(),
+	}
+	if u, err := url.Parse(merged["OMP_REGISTRY_URL"]); err == nil {
+		v["registryHost"] = u.Hostname()
+		v["registryPort"] = u.Port()
+		if v["registryPort"] == "" {
+			v["registryPort"] = "80"
+		}
+	}
+	return v
+}
+
+// ExpandTemplate ersetzt {{name}} durch vals[name]; Unbekanntes bleibt unverändert stehen.
+func ExpandTemplate(s string, vals map[string]string) string {
+	for {
+		i := strings.Index(s, "{{")
+		if i < 0 {
+			return s
+		}
+		j := strings.Index(s[i:], "}}")
+		if j < 0 {
+			return s
+		}
+		name := s[i+2 : i+j]
+		v, ok := vals[name]
+		if !ok {
+			// Unbekannter Name: stehen lassen, dahinter weitersuchen
+			rest := ExpandTemplate(s[i+j+2:], vals)
+			return s[:i+j+2] + rest
+		}
+		s = s[:i] + v + s[i+j+2:]
+	}
+}
+
+// HostIP: Adresse des Rechners im Netz (Umgebung OMP_HOST_IP, sonst die Quelladresse der Standardroute; es wird nichts gesendet).
+// Leer, wenn keine Route besteht.
+func HostIP() string {
+	if v := strings.TrimSpace(os.Getenv("OMP_HOST_IP")); v != "" {
+		return v
+	}
+	c, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	if a, ok := c.LocalAddr().(*net.UDPAddr); ok && !a.IP.IsLoopback() {
+		return a.IP.String()
+	}
+	return ""
 }

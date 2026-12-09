@@ -722,13 +722,20 @@ func (l *Launcher) ImportCatalogEntry(entry CatalogEntry) error {
 	}
 	l.mu.Unlock()
 
-	results, err := runAdmissionCheck(entry, l.registryURL, l.natsURL)
-	if err != nil {
-		return fmt.Errorf("launcher: admission check for %q: %w", entry.Type, err)
-	}
-	for _, r := range results {
-		if r.Status == checker.StatusFail {
-			return &ErrAdmissionCheckFailed{Results: results}
+	if entry.Foreign {
+		// Fremdfunktion: kein Node-Contract zu prüfen, aber das Image muss da sein (sonst scheitert erst der Start).
+		if !podmanrun.ImageExists(entry.Image) {
+			return fmt.Errorf("launcher: image %q of foreign function %q is not available locally (podman pull first)", entry.Image, entry.Type)
+		}
+	} else {
+		results, err := runAdmissionCheck(entry, l.registryURL, l.natsURL)
+		if err != nil {
+			return fmt.Errorf("launcher: admission check for %q: %w", entry.Type, err)
+		}
+		for _, r := range results {
+			if r.Status == checker.StatusFail {
+				return &ErrAdmissionCheckFailed{Results: results}
+			}
 		}
 	}
 
