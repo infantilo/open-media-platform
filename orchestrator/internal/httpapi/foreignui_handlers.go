@@ -87,8 +87,8 @@ func handleForeignUI(nodes NodeLister, ls LauncherService) http.HandlerFunc {
 // bettet je Widget (und je Kanal/Ausgang 1..max, höchstens 8) ein Fenster ein. Die Höhe folgt widget-size.
 const foreignWidgetsBundle = `
 const TXT = {
-  de: { down: "Fremdfunktion nicht erreichbar: ", nowidgets: "Diese Funktion bietet keine einbettbaren Widgets, oder die Seite darf hier nicht eingebettet werden (WIDGET_FRAME_ANCESTORS).", open: "Eigene Oberfläche öffnen ↗" },
-  en: { down: "Third-party function not reachable: ", nowidgets: "This function offers no embeddable widgets, or its page may not be embedded here (WIDGET_FRAME_ANCESTORS).", open: "Open its own UI ↗" },
+  de: { down: "Fremdfunktion nicht erreichbar: ", noitems: "Zurzeit gibt es nichts anzuzeigen (z. B. noch keine Kanäle angelegt). Lege sie in der eigenen Oberfläche an.", nowidgets: "Diese Funktion bietet keine einbettbaren Widgets, oder die Seite darf hier nicht eingebettet werden (WIDGET_FRAME_ANCESTORS).", open: "Eigene Oberfläche öffnen ↗" },
+  en: { down: "Third-party function not reachable: ", noitems: "Nothing to show yet (e.g. no channels created). Create them in the function's own UI.", nowidgets: "This function offers no embeddable widgets, or its page may not be embedded here (WIDGET_FRAME_ANCESTORS).", open: "Open its own UI ↗" },
 };
 const tx = (k) => (TXT[(document.documentElement.lang || navigator.language || "de").slice(0, 2)] || TXT.de)[k];
 class OmpForeignWidgets extends HTMLElement {
@@ -129,9 +129,17 @@ class OmpForeignWidgets extends HTMLElement {
     for (const w of widgets) {
       const props = (w.params && w.params.properties) || {};
       const req = (w.params && w.params.required) || [];
-      const key = req.find((k) => props[k] && props[k].type === "integer");
-      const count = key ? Math.min(props[key].maximum || 1, 8) : 1;
-      for (let n = 1; n <= count; n++) {
+      // Pflichtparameter: Ganzzahl (1..maximum, höchstens 8) oder Liste erlaubter Werte (enum; leer = nichts anzuzeigen).
+      // Andere Pflichtparameter kennen wir nicht: das Widget wird dann übersprungen.
+      const key = req.find((k) => props[k] && (props[k].type === "integer" || Array.isArray(props[k].enum)));
+      if (req.length && !key) continue;
+      let values = [null];
+      if (key) {
+        values = Array.isArray(props[key].enum)
+          ? props[key].enum.slice(0, 8)
+          : Array.from({ length: Math.min(props[key].maximum || 1, 8) }, (_, i) => i + 1);
+      }
+      for (const n of values) {
         const q = new URLSearchParams({ theme });
         if (key) q.set(key, String(n));
         const f = document.createElement("iframe");
@@ -142,6 +150,11 @@ class OmpForeignWidgets extends HTMLElement {
         frames.set(f, w.min_size);
         box.appendChild(f);
       }
+    }
+    if (!frames.size) {
+      this.note(tx("noitems"));
+      this.appendLink(base);
+      return;
     }
     this.onMsg = (ev) => {
       for (const [f] of frames) {
