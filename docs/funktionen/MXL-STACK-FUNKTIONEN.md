@@ -51,6 +51,12 @@ jedes Node-UI in der Eigenschaften-Leiste und in der Konsole; ein Link zur volle
 - Das Fenster lädt direkt vom Port der Funktion (`http://<Browser-Host>:<Port>`), nicht über den Orchestrator: die Funktion hat keinen Login. Unter
   https würde der Browser den Inhalt als gemischt blockieren.
 
+## Entscheidungen, die wir später ändern können
+
+Siehe `docs/decisions.md` (2026-12-09). Kurz: Die Shell erlaubt das Einbetten nur für die Web-Ports der laufenden Fremdfunktionen (nach Neustart einmal
+die Seite neu laden); `WIDGET_FRAME_ANCESTORS` steht auf `*`; die Funktionen laufen im Host-Netz ohne Login; der Import prüft den Node-Contract nicht.
+Alle vier lassen sich später durch einen Durchleitungsweg über den Orchestrator mit Login ersetzen.
+
 ## Grenzen
 
 - Das Instanz-Tag `urn:x-omp:instance` setzt der Katalogeintrag über `NMOS_TAGS` (Platzhalter `{{instance}}`); Instanzen aus älteren Importen ohne dieses Tag erscheinen als manuell gestartet, bis der Eintrag neu importiert und die Instanz neu gestartet wird.

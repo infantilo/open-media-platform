@@ -31074,3 +31074,20 @@ eigener Zustand und wird nie als gesund dargestellt.
 - Proxy-Ton FLAC (`-strict -2` auch für den inneren Muxer), Stückgrenze mit 2 ms Toleranz: nur so ist Proxy-Bild n
   = Quellbild n.
 - Keine neue Abhängigkeit (ffmpeg, Postgres vorhanden).
+
+## 2026-12-09 Fremdfunktionen (mxl-stack) als Container-Nodes
+
+- **Adapter statt Änderung bei den Funktionen:** Katalogeinträge mit Umgebungs-Platzhaltern (`{{port}}`, `{{hostIP}}`, `{{domainID}}` …),
+  `foreign: true` (Import ohne Contract-Aufnahmeprüfung), Instanz-Tag über `NMOS_TAGS`, Widgets als erzeugtes Node-UI.
+- **Bewusst so, mit möglicher späterer Änderung:**
+  - Shell-CSP: `frame-src` nennt genau die Web-Ports der laufenden Fremdfunktionen (nicht `host:*`). Folge: nach Neustart oder neuer
+    Instanz einmal die Seite neu laden. *Später ändern:* Widgets über den Orchestrator durchleiten (eigener Ursprung, Login, keine
+    CSP-Lockerung) — braucht je Funktion Pfad-Umschreibung für WebSocket und absolute URLs.
+  - `WIDGET_FRAME_ANCESTORS` Standard `*` (unser Ursprung ist nicht bekannt), einschränkbar mit `OMP_WIDGET_ORIGINS`.
+    *Später ändern:* Ursprung aus der Anfrage ableiten, sobald die Widgets durch den Orchestrator laufen.
+  - Fremdfunktionen laufen im Host-Netz und mit unserer UID (`keepId`), ihre REST-Schnittstelle hat keinen Login (so in ihrer Spezifikation).
+    *Später ändern:* Zugriff über den Orchestrator mit Login und Rollenprüfung; Container-Netz statt Host-Netz, wenn die Funktion es zulässt.
+  - `foreign: true` überspringt die Aufnahmeprüfung; nur Administratoren dürfen importieren.
+    *Später ändern:* eigene, kleinere Prüfung (Image-Signatur/Digest, Lizenzfeld, `/readyz`).
+  - Zuordnung Node ↔ Instanz über das Tag aus `NMOS_TAGS`; Parameter-Panel und Zustandssicherung (`config/export`/`import`) sind noch nicht
+    angebunden.

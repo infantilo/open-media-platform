@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -58,8 +59,8 @@ const shellCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsaf
 	"connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // withShellSecurityHeaders setzt CSP und Begleitkopfzeilen auf die ausgelieferte Shell (nicht auf die API: Antworten von Nodes können eigene Seiten tragen).
-// foreign: gibt es Fremdfunktionen (Katalogfeld foreign)? Dann darf die Shell deren Widget-Fenster (anderer Port desselben Rechners) einbetten.
-func withShellSecurityHeaders(uiPort string, foreign func() bool, next http.Handler) http.Handler {
+// foreignPorts: Web-Ports der laufenden Fremdfunktionen (Katalogfeld foreign). Genau diese Ports desselben Rechners darf die Shell einbetten.
+func withShellSecurityHeaders(uiPort string, foreignPorts func() []int, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		csp := shellCSP
@@ -75,15 +76,18 @@ func withShellSecurityHeaders(uiPort string, foreign func() bool, next http.Hand
 				csp += "; frame-src 'self' http://" + host + ":" + uiPort + " https://" + host + ":" + uiPort
 			}
 		}
-		if foreign != nil && foreign() {
-			host := r.Host
-			if u, err := url.Parse("//" + r.Host); err == nil {
-				host = u.Hostname()
-			}
-			if strings.Contains(csp, "frame-src") {
-				csp += " http://" + host + ":*"
-			} else {
-				csp += "; frame-src 'self' http://" + host + ":*"
+		if foreignPorts != nil {
+			if ports := foreignPorts(); len(ports) > 0 {
+				host := r.Host
+				if u, err := url.Parse("//" + r.Host); err == nil {
+					host = u.Hostname()
+				}
+				if !strings.Contains(csp, "frame-src") {
+					csp += "; frame-src 'self'"
+				}
+				for _, p := range ports {
+					csp += " http://" + host + ":" + strconv.Itoa(p)
+				}
 			}
 		}
 		h.Set("Content-Security-Policy", csp)

@@ -28,17 +28,18 @@ func foreignWebPort(nodes NodeLister, ls LauncherService, nodeID string) int {
 	return 0
 }
 
-// hasForeignEntries: enthält der Katalog Fremdfunktionen?
-func hasForeignEntries(ls LauncherService) bool {
+// foreignWebPorts: Web-Ports der laufenden Fremdfunktionen (für frame-src der Shell-CSP).
+func foreignWebPorts(ls LauncherService) []int {
 	if ls == nil {
-		return false
+		return nil
 	}
-	for _, e := range ls.Catalog() {
-		if e.Foreign {
-			return true
+	var out []int
+	for _, i := range ls.List() {
+		if i.WebPort > 0 {
+			out = append(out, i.WebPort)
 		}
 	}
-	return false
+	return out
 }
 
 // foreignUIOr beantwortet ui/manifest.json und ui/bundle.js für Fremd-Nodes selbst, sonst next.
