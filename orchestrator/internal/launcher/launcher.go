@@ -142,6 +142,8 @@ type NATSRequester interface {
 // Instance ist eine laufende (oder nach einem Orchestrator-Neustart per
 // PID wiedererkannte) Node-Instanz.
 type Instance struct {
+	// WebPort: Port der eigenen Weboberfläche einer Fremdfunktion (Katalogfeld foreign); 0 sonst. Die UI baut daraus den Link.
+	WebPort int    `json:"webPort,omitempty"`
 	ID    string `json:"id"`
 	Type  string `json:"type"`
 	Label string `json:"label"`
@@ -1663,13 +1665,21 @@ func (l *Launcher) applyProductiveBinary(entry CatalogEntry) (CatalogEntry, stri
 // gleiche Instanz-ID-/Label-/Persistenz-/Supervise-Struktur, aber ein
 // Container statt eines Subprozesses. Wird von startLocal aufgerufen,
 // nachdem id/label bereits vergeben sind (gemeinsamer erster Teil).
+// foreignWebPort: bei Fremdfunktionen ist der vorab gewählte Port der ihrer Weboberfläche ({{port}}).
+func foreignWebPort(e CatalogEntry, port int) int {
+	if e.Foreign {
+		return port
+	}
+	return 0
+}
+
 func (l *Launcher) startPodmanLocal(nodeType string, entry CatalogEntry, id, label, launchSecret string, extraEnv map[string]string, optionsFrom string) (Instance, error) {
-	containerID, _, err := runPodmanEntry(entry, id, label, launchSecret, l.withOptions(nodeType, id, optionsFrom, extraEnv), l.registryURL, l.orchestratorURL, l.natsURL)
+	containerID, hostPort, err := runPodmanEntry(entry, id, label, launchSecret, l.withOptions(nodeType, id, optionsFrom, extraEnv), l.registryURL, l.orchestratorURL, l.natsURL)
 	if err != nil {
 		return Instance{}, fmt.Errorf("launcher: start %s: %w", nodeType, err)
 	}
 
-	inst := Instance{OptionsApplied: l.appliedFor(id), ID: id, Type: nodeType, Label: label, ContainerID: containerID, ExtraEnv: extraEnv, Version: entry.Version, LaunchSecret: launchSecret, Origin: l.orchestratorURL}
+	inst := Instance{WebPort: foreignWebPort(entry, hostPort), OptionsApplied: l.appliedFor(id), ID: id, Type: nodeType, Label: label, ContainerID: containerID, ExtraEnv: extraEnv, Version: entry.Version, LaunchSecret: launchSecret, Origin: l.orchestratorURL}
 
 	l.mu.Lock()
 	l.instances[id] = inst
@@ -1964,7 +1974,7 @@ func (l *Launcher) supervisePodman(id, nodeType string, entry CatalogEntry, labe
 		}
 		l.mu.Unlock()
 
-		newContainerID, _, err := runPodmanEntry(entry, id, beforeRestart.Label, beforeRestart.LaunchSecret, l.withOptions(nodeType, id, "", extraEnv), l.registryURL, l.orchestratorURL, l.natsURL)
+		newContainerID, newPort, err := runPodmanEntry(entry, id, beforeRestart.Label, beforeRestart.LaunchSecret, l.withOptions(nodeType, id, "", extraEnv), l.registryURL, l.orchestratorURL, l.natsURL)
 		if err != nil {
 			l.mu.Lock()
 			current, stillTracked := l.instances[id]
@@ -1998,6 +2008,7 @@ func (l *Launcher) supervisePodman(id, nodeType string, entry CatalogEntry, labe
 			return
 		}
 		current.ContainerID = newContainerID
+		current.WebPort = foreignWebPort(entry, newPort)
 		current.Crashed = false
 		current.CrashMessage = ""
 		current.RestartCount = restartCount

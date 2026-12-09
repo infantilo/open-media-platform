@@ -6213,6 +6213,19 @@ export class FlowCanvas extends HTMLElement {
     return bar;
   }
 
+  /** Web-Port der eigenen Oberfläche, wenn der Node eine Fremdfunktion ist (Instanz mit gleichem Namen), sonst 0. */
+  async #foreignWebPort(nodeId: string): Promise<number> {
+    try {
+      const label = this.#graph.nodes.find((n) => n.id === nodeId)?.label;
+      const res = await apiFetch("/api/v1/instances");
+      if (!res.ok || !label) return 0;
+      const list = (await res.json()) as { label: string; webPort?: number }[];
+      return list.find((i) => i.webPort && i.label === label)?.webPort ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
   async #renderGenericPanel(nodeId: string) {
     let descriptor: Descriptor;
     try {
@@ -6223,6 +6236,20 @@ export class FlowCanvas extends HTMLElement {
       this.#panelContent.replaceChildren();
       this.#panelContent.appendChild(this.#panelButtonBar(nodeId));
       const p = document.createElement("p");
+      const foreignPort = await this.#foreignWebPort(nodeId);
+      if (foreignPort) {
+        // Fremdfunktion ohne Node-Contract: keine Parameter hier, aber eine eigene Weboberfläche.
+        p.textContent = tt("flow.foreign1");
+        const a = document.createElement("a");
+        a.href = `${location.protocol}//${location.hostname}:${foreignPort}/`;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = tt("flow.foreign2");
+        a.style.cssText = "display:inline-block;margin-top:8px;";
+        this.#panelContent.appendChild(p);
+        this.#panelContent.appendChild(a);
+        return;
+      }
       p.textContent = tt("flow.d7db68", { p0: err });
       this.#panelContent.appendChild(p);
       return;

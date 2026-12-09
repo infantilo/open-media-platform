@@ -1076,6 +1076,8 @@ export const en: Record<keyof typeof de, string> = {
   "flow.e6871e": "Disconnect failed: {p0}",
   "flow.3b7344": "Loading…",
   "flow.c9533f": "View as operator ↗",
+  "flow.foreign1": "This node is a third-party function without a parameter descriptor. Settings and controls are in its own web UI.",
+  "flow.foreign2": "Open its own UI ↗",
   "flow.d7db68": "Descriptor could not be loaded: {p0}",
   "flow.6f8bd9": "Role target format",
   "flow.386c76": "Node default",

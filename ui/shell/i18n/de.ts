@@ -1075,6 +1075,8 @@ export const de = {
   "flow.e6871e": "Trennen fehlgeschlagen: {p0}",
   "flow.3b7344": "Lädt…",
   "flow.c9533f": "Als Operator ansehen ↗",
+  "flow.foreign1": "Dieser Node ist eine Fremdfunktion ohne Parameter-Beschreibung. Einstellungen und Bedienung stehen in ihrer eigenen Oberfläche.",
+  "flow.foreign2": "Eigene Oberfläche öffnen ↗",
   "flow.d7db68": "Descriptor konnte nicht geladen werden: {p0}",
   "flow.6f8bd9": "Rollen-Zielformat",
   "flow.386c76": "Node-Standard",
