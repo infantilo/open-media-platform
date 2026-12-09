@@ -56,3 +56,4 @@ build/
 /tools/update-bundle/update-bundle
 deploy/subtitle-asr/ctx/
 __pycache__/
+docs/ebu-pts-2027/
