@@ -744,7 +744,11 @@ functions: [`docs/HANDBUCH.md`](docs/HANDBUCH.md) §9):
   (`make streamdeck-udev`). Own nodes (also AI-built microservices) get a Stream Deck layout by a descriptor-only grid or by a `streamDeck` property on their UI element
   (`docs/entwicklung/NODE-TUTORIAL.md`, "Stream-Deck-Belegung"). Verified against the simulator and the real stack; not yet tried on the physical device
 
-  ![Stream Deck XL (simulator): OGraf page with one graphic on air](docs/screenshots/streamdeck-xl-ograf-onair.png)
+  ![Stream Deck XL (simulator): audio mixer EQ page; the top row holds the open nodes, the EQ curve runs across nine keys](docs/screenshots/en/streamdeck-xl-audio-eq.png)
+
+  ![Stream Deck + XL (simulator): the same EQ page with the curve on the touch strip and dials D1–D6](docs/screenshots/en/streamdeck-plusxl-audio-eq.png)
+
+  ![Stream Deck XL (simulator): nodes in the top row, the X/Y panel below with sources on the left and destinations on the right](docs/screenshots/en/streamdeck-xl-xy-panel.png)
 - **MIDI control surfaces (Mackie Control, browser and gateway node)** — motorised-fader surfaces such as the iCON P1-M/V1-M with their P1-X/V1-X extenders
   operate the audio mixer: faders (motor follows the mixer, never fights a touching finger; same fader law as the on-screen faders), mute, solo (= PFL),
   select, knobs (= pan), bank/channel keys, channel names and levels on the display, REC lamp = on air, master fader on an aux bus. The right-hand section is
