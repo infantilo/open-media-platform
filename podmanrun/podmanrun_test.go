@@ -172,3 +172,12 @@ func TestUIOrigins(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestTemplatesOnlyExpandCatalogEnv(t *testing.T) {
+	e := Entry{Type: "t", Image: "img:1", Env: map[string]string{"A": "{{port}}"}}
+	p := Params{ID: "i1", Label: "L", ExtraEnv: map[string]string{"B": "{{port}}", "A2": "x"}, RegistryURL: "http://127.0.0.1:8010"}
+	a := strings.Join(BuildArgs(e, p, 5555, 0), " ")
+	if !strings.Contains(a, "A=5555") || !strings.Contains(a, "B={{port}}") {
+		t.Fatal(a)
+	}
+}

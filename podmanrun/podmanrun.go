@@ -337,8 +337,9 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 	}
 	// Platzhalter in Werten (Fremd-Funktionen mit eigener Konfiguration, die unseren OMP_*-Vertrag nicht kennen).
 	tpl := templateValues(merged, port, extraPort, mxlTarget, domainName)
-	for k, v := range merged {
-		if strings.Contains(v, "{{") {
+	// Nur Werte aus dem Katalogeintrag (vom Administrator importiert) werden ersetzt, nie Werte aus Optionen oder Instanz-Startdaten.
+	for k, v := range e.Env {
+		if strings.Contains(v, "{{") && merged[k] == v {
 			merged[k] = ExpandTemplate(v, tpl)
 		}
 	}
