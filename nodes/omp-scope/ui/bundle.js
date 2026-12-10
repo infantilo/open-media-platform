@@ -15,6 +15,7 @@ const T = (() => {
         "scp.30b199": "Ton hinkt nach",
         "scp.dede84": "Ton eilt vor",
         "scp.3203b1": "Quellgruppe unbekannt",
+        "scp.latency": "Latenz (Zeitstempel im Bild): {p0} (max. {p1})",
         "scp.003b20": "Schwarzbild",
         "scp.bdaf0f": "Standbild",
         "scp.a0a083": "Stille",
@@ -134,6 +135,7 @@ const T = (() => {
         "scp.30b199": "Audio lags",
         "scp.dede84": "Audio leads",
         "scp.3203b1": "Source group unknown",
+        "scp.latency": "Latency (timestamp in picture): {p0} (max {p1})",
         "scp.003b20": "Black picture",
         "scp.bdaf0f": "Frozen picture",
         "scp.a0a083": "Silence",
@@ -511,7 +513,12 @@ class OmpScopePanel extends HTMLElement {
     groupBadge.style.marginLeft = "6px";
     groupBadge.textContent = T("scp.3203b1");
     syncBadgeWrap.append(syncBadge, groupBadge);
-    syncBox.append(syncBig, syncSub, scale, ticks, syncBadgeWrap);
+    // Nur sichtbar, wenn das Bild einen Zeitstempel trägt; belegt immer eine Zeile (kein Layout-Sprung).
+    const latencyLine = document.createElement("div");
+    latencyLine.className = "center";
+    latencyLine.style.visibility = "hidden";
+    latencyLine.textContent = "–";
+    syncBox.append(syncBig, syncSub, scale, ticks, syncBadgeWrap, latencyLine);
 
     // --- QC-Alarme ---
     const chips = document.createElement("div");
@@ -903,6 +910,12 @@ class OmpScopePanel extends HTMLElement {
         m = await res.json();
       } catch {
         return;
+      }
+
+      const latency = num(m.testSignalLatencyMs);
+      latencyLine.style.visibility = latency === undefined ? "hidden" : "visible";
+      if (latency !== undefined) {
+        latencyLine.textContent = T("scp.latency", { p0: signed(latency, 0, "ms"), p1: signed(num(m.testSignalLatencyMaxMs) ?? latency, 0, "ms") });
       }
 
       // Lipsync

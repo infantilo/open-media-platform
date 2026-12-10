@@ -828,7 +828,7 @@ startbar ist.
 
 | Node | Funktion |
 |---|---|
-| **omp-source** | Erzeugt ein wählbares GStreamer-Testbild (Farbbalken u. a.) inkl. Testton als MXL-Flow. Reine Testquelle, keine echte Kamera-/Dateianbindung. |
+| **omp-source** | Erzeugt ein wählbares GStreamer-Testbild (Farbbalken u. a.) inkl. Testton als MXL-Flow. Reine Testquelle, keine echte Kamera-/Dateianbindung. Schaltbare Prüfsignale: `testSignalTimestamp` (Zeitstempel im Bild, Latenz am Messgerät), `testSignalAvMarker` (Weißbild + Tonimpuls je Sekunde). |
 | **omp-gst** | Eigene GStreamer-Pipeline als Medienfunktion (Quelle, Verarbeitung oder Ausgabe), beschrieben durch eine Vorlage. Eigene Vorlagen: Datei `<kennung>.json` im Vorlagenverzeichnis des Rechners (`OMP_GST_TEMPLATE_DIR`, Standard `data/gst-templates`; auf weiteren Hosts in der Umgebung des Host-Agents setzen). Zusätzliche Elemente nur über `OMP_GST_ALLOWLIST` (JSON `{"elements":[…]}`) in der Umgebung des Orchestrators bzw. Host-Agents; Datei-Elemente bleiben gesperrt. Beides ist bewusst keine Einstellung der Oberfläche. Braucht auf Debian/Ubuntu zusätzlich `gstreamer1.0-x` (Texteinblendung). Details: `docs/BENUTZERHANDBUCH.md` §10c-2c. |
 | **omp-hls-source** | HLS-Eingang: holt einen HTTP-Live-Streaming-Strom (`.m3u8`, http/https) und schreibt Video und Ton als MXL-Flows; verbindet bei Fehlern selbst neu. Siehe BENUTZERHANDBUCH 10c-2b. |
 | **omp-mxl-bridge** | MXL-Domain-Brücke: kopiert einen Flow (Video oder Audio) aus einer MXL-Domain in eine andere, **ohne Umwandlung** (gleiches Format; Umwandlung optional per `OMP_BRIDGE_CONVERT`). Blockierendes Lesen, wartet per inotify auf Quellen, die später erscheinen. Best Practice: Abschnitt 9.3a. |

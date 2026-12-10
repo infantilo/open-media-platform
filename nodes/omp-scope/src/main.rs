@@ -229,6 +229,9 @@ impl ParamStore for ScopeStore {
             readonly_number("avOffsetFrames", Some("Bilder")),
             readonly_string("avSyncVerdict"),
             readonly_string("avSourceGroupMatch"),
+            // Latenz aus dem Zeitstempel im Bild (omp-source „testSignalTimestamp“, Handy-Sendeseite „Latenz messen“)
+            readonly_number("testSignalLatencyMs", Some("ms")),
+            readonly_number("testSignalLatencyMaxMs", Some("ms")),
             // --- MXL-Flow-Deklaration (Video) ---
             readonly_string("videoFlowMediaType"),
             readonly_string("videoFlowGrainRate"),
@@ -341,6 +344,9 @@ impl ParamStore for ScopeStore {
                     None => "unbekannt",
                 }
             )),
+
+            "testSignalLatencyMs" => Some(opt_f64_json(self.video_measurements.strip_latency().map(|l| l.0))),
+            "testSignalLatencyMaxMs" => Some(opt_f64_json(self.video_measurements.strip_latency().map(|l| l.2))),
 
             // --- MXL-Flow-Deklaration ---
             "videoFlowMediaType" => Some(opt_string_json(self.video_measurements.flow().media_type)),

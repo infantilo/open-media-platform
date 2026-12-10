@@ -7481,3 +7481,23 @@ Reihenfolge: zuerst die beiden Vorprüfungen, weil sie den Aufbau ändern könne
 
 **Filter-Editor (Nutzermeldung während Kap. 116):** Eingabedateien/Spuren wählbar und Prüfung mit ffmpeg
 (`POST /api/v1/jobs/filtercheck`), Commit 556ce475; im Browser geprüft.
+
+## Kapitel 117: Prüfsignale und Messung für Latenz, A/V-Versatz und Bildqualität (Nutzerauftrag 2026-12-10)
+
+Ziel: ein Prüfsignalgeber mit Auswertung für die eigene Signalkette **und** für entfernte Kameras (auch Handy):
+Latenz, Lippensynchronität und Bildqualität messen und protokollieren. Vorhandenes wird genutzt, nicht neu gebaut:
+Handy-Sendeseite mit Latenzmessung (`omp-webrtc-gateway`), Markermessung (`omp_mediaio::avmarker`, Normalizer),
+Signalüberwachung und Transportzeiten im Messgerät (`omp-scope`).
+
+| Schritt | Inhalt | Verifikation |
+|---|---|---|
+| 117.1 | Zeitstempel und A/V-Marker an `omp-source` zur Laufzeit schaltbar; Latenzanzeige im Messgerät; Streifenformat als gemeinsames Modul `omp_mediaio::tsstrip` | Unit-Tests; Quelle → Messgerät in privater Domain |
+| 117.2 | Messgerät misst den A/V-Versatz am **Inhalt** (Marker, auf Anforderung) — `avOffsetMs` beruht nur auf Transportzeiten | Quelle mit bekanntem Versatz (`OMP_SOURCE_AUDIO_OFFSET_MS`) |
+| 117.3 | Entfernte Kamera optisch/akustisch: Handy filmt einen Bildschirm mit Prüfbild samt Lautsprecherton → Latenz und Versatz einschließlich Sensor und Mikrofon (Muster muss im schräg gefilmten Bild gefunden werden) | echtes Handy |
+| 117.4 | Bildqualität: Prüfsequenz mit bekanntem Inhalt (Bildzähler, Pegelstufen, Auflösung, Bewegung); Auswertung fehlender/doppelter Bilder, Pegel, Abweichung zur Referenz. Messverfahren vorher in der jeweiligen Norm nachlesen (§0 Regel 10) | gezielt gestörte Kette |
+| 117.5 | Messprotokoll (Export), Handbücher | Browser |
+
+**Stand 2026-12-10:** 117.1 erledigt (Unit-Tests; Live in privater Domain: Latenz Quelle → Messgerät im Mittel 47 ms,
+Maximum 69 ms; Marker mit `av_marker_probe` 1,3 ms). Nicht geprüft: Anzeige im Browser, echtes Handy. 117.2–117.5 offen.
+Grenzen von 117.1: Messung mit der Systemuhr (zwischen Rechnern nur mit synchronen Uhren); das Messgerät liest den
+Streifen nur aus `v210`-Eingängen (MXL-Video).

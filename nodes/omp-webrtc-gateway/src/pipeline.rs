@@ -51,50 +51,7 @@ pub struct Config {
 // Latenzmessung (Schritt 2): Zeitstempel-Streifen im Bild
 // ---------------------------------------------------------------------
 
-/// Anzahl Zellen des Zeitstempel-Streifens: 1 Marker (immer hell) + 44 Bit
-/// Server-Epoch-Millisekunden + 4 Bit Prüfsumme (Summe der 11 Nibbles
-/// mod 16). Die Sendeseite (`camera.html`) zeichnet den Streifen über die
-/// volle Bildbreite in die oberste 1/40 der Bildhöhe; weil er relativ zur
-/// Bildgröße gezeichnet wird, übersteht er eine vom Browser verkleinerte
-/// Auflösung.
-const STRIP_CELLS: usize = 49;
-const STRIP_HEIGHT_DIVISOR: usize = 40;
-
-/// Liest den Zeitstempel-Streifen aus der Luma-Ebene eines Bildes. `None`,
-/// wenn Marker oder Prüfsumme nicht stimmen (kein Streifen im Bild oder
-/// von der Kompression zerstört).
-fn decode_timestamp_strip(luma: &[u8], stride: usize, width: usize, height: usize) -> Option<u64> {
-    if width < STRIP_CELLS * 2 || height < STRIP_HEIGHT_DIVISOR {
-        return None;
-    }
-    let y0 = (height / STRIP_HEIGHT_DIVISOR / 2).max(1);
-    let cell_w = width as f64 / STRIP_CELLS as f64;
-    let half = ((cell_w / 4.0) as usize).max(1);
-    let mut bits = [false; STRIP_CELLS];
-    for (i, bit) in bits.iter_mut().enumerate() {
-        let cx = ((i as f64 + 0.5) * cell_w) as usize;
-        let (mut sum, mut n) = (0u32, 0u32);
-        for y in y0.saturating_sub(1)..=(y0 + 1).min(height - 1) {
-            for x in cx.saturating_sub(half)..=(cx + half).min(width - 1) {
-                sum += u32::from(*luma.get(y * stride + x)?);
-                n += 1;
-            }
-        }
-        // Schwelle mittig zwischen Schwarz (16) und Weiß (235), Limited Range.
-        *bit = sum / n.max(1) > 126;
-    }
-    if !bits[0] {
-        return None;
-    }
-    let ts = bits[1..45]
-        .iter()
-        .fold(0u64, |acc, b| (acc << 1) | u64::from(*b));
-    let chk = bits[45..49]
-        .iter()
-        .fold(0u64, |acc, b| (acc << 1) | u64::from(*b));
-    let nibble_sum: u64 = (0..11).map(|k| (ts >> (4 * k)) & 0xf).sum();
-    (nibble_sum % 16 == chk).then_some(ts)
-}
+use omp_mediaio::tsstrip::decode_luma8 as decode_timestamp_strip;
 
 const LATENCY_WINDOW: usize = 50;
 /// Ohne neue Messung länger als so lange → Wert gilt als veraltet (`null`).
@@ -593,49 +550,6 @@ fn attach_receive_chain(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Zeichnet einen Streifen wie `camera.html` (Luma 16/235) in ein Bild.
-    fn draw_strip(width: usize, height: usize, ts: u64) -> Vec<u8> {
-        let mut luma = vec![100u8; width * height];
-        let nibble_sum: u64 = (0..11).map(|k| (ts >> (4 * k)) & 0xf).sum();
-        let mut bits = vec![true];
-        bits.extend((0..44).rev().map(|i| (ts >> i) & 1 == 1));
-        bits.extend((0..4).rev().map(|i| ((nibble_sum % 16) >> i) & 1 == 1));
-        let cell_w = width as f64 / STRIP_CELLS as f64;
-        for y in 0..height / STRIP_HEIGHT_DIVISOR {
-            for x in 0..width {
-                let cell = ((x as f64 / cell_w) as usize).min(STRIP_CELLS - 1);
-                luma[y * width + x] = if bits[cell] { 235 } else { 16 };
-            }
-        }
-        luma
-    }
-
-    #[test]
-    fn strip_roundtrips_at_several_resolutions() {
-        let ts = 1_790_000_123_456u64;
-        for (w, h) in [(1280, 720), (640, 360), (1920, 1080), (960, 540)] {
-            let luma = draw_strip(w, h, ts);
-            assert_eq!(decode_timestamp_strip(&luma, w, w, h), Some(ts), "{w}x{h}");
-        }
-    }
-
-    #[test]
-    fn strip_rejects_missing_or_corrupt_pattern() {
-        let flat = vec![100u8; 1280 * 720];
-        assert_eq!(decode_timestamp_strip(&flat, 1280, 1280, 720), None);
-        let mut luma = draw_strip(1280, 720, 1_790_000_123_456);
-        // Ein Datenbit (Zelle 10) komplett kippen → Prüfsumme muss anschlagen.
-        let cell_w = 1280.0 / STRIP_CELLS as f64;
-        let (x0, x1) = ((10.0 * cell_w) as usize + 1, (11.0 * cell_w) as usize - 1);
-        let flipped = if luma[(x0 + x1) / 2] == 235 { 16 } else { 235 };
-        for y in 0..720 / STRIP_HEIGHT_DIVISOR {
-            for x in x0..x1 {
-                luma[y * 1280 + x] = flipped;
-            }
-        }
-        assert_eq!(decode_timestamp_strip(&luma, 1280, 1280, 720), None);
-    }
 
     #[test]
     fn stats_window_reports_avg_last_max() {

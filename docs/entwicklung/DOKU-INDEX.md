@@ -117,6 +117,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7349 Domain-Ansicht, Leser-Alarm, Mischer-Last, Rocky-10-CI (2026-12-03)
 7357 Kapitel 115: Medien-Netzüberwachung — ST 2022-7 je Weg, PTP je Host, Ansicht „Medienflüsse“
 7446 Kapitel 116: News Cut — Rohschnitt über mehrere Dateien
+7485 Kapitel 117: Prüfsignale und Messung für Latenz, A/V-Versatz und Bildqualität
 
 ## ARCHITECTURE.md
 

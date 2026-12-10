@@ -2415,6 +2415,20 @@ Im Überwachungsbetrieb meldet das Messgerät Signalfehler als **Alarm bei Eintr
 
 Ein Ereignis kürzer als die Haltezeit löst keinen Alarm aus; die Entwarnung kommt erst nach zwei Sekunden Ruhe, damit Flackern keine Alarmflut macht. Die Alarme erscheinen als Alarmarten `signal-black`, `signal-freeze` usw. in der Gruppe „signal“ und lassen sich wie alle Alarme an Empfänger leiten.
 
+**Latenz und A/V-Versatz messen (Prüfsignale).** Die Quelle (`omp-source`) hat zwei Schalter in ihrem Bedienpanel:
+
+- **testSignalTimestamp** schreibt die Erzeugungszeit als Streifen in die obersten Bildzeilen. Jedes Messgerät, dessen
+  Bild diesen Streifen trägt (auch hinter Mischer, Scaler oder Videokompression, solange der Streifen oben, über die
+  volle Breite und unverdeckt bleibt), zeigt im Tab *Timing* **Latenz (Zeitstempel im Bild)** mit Mittelwert und
+  Maximum der letzten 50 Bilder (Parameter `testSignalLatencyMs`, `testSignalLatencyMaxMs`). Dasselbe gilt für das Bild
+  einer Handy- oder Remote-Kamera, wenn dort „Latenz messen“ angehakt ist.
+- **testSignalAvMarker** setzt je Sekunde ein weißes Bild und gleichzeitig einen Tonimpuls (Ton sonst unverändert nach
+  dem Ausschalten). Damit misst der Normalizer-Node den A/V-Versatz am Inhalt (`avsync.measure`).
+
+Gemessen wird mit der Systemuhr: Liegen Quelle und Messgerät auf verschiedenen Rechnern, müssen deren Uhren
+synchronisiert sein. Der Handy-Weg enthält Verpackung, Netz und Dekodierung, **nicht** Kamerasensor und Mikrofon, weil
+die Seite den Streifen erst nach der Aufnahme einzeichnet.
+
 ## 10a. Audiomischer-Konsole
 
 Die Konsole des Audiomischers zeigt Kanäle als **Kanalzüge** (Name, Pegel,

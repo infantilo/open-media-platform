@@ -5,8 +5,8 @@
     "runner": "process",
     "command": ["../nodes/target/release/omp-source"],
     "env": {},
-    "description": "Erzeugt ein wählbares GStreamer-Testbild (Farbbalken u. a.) inkl. Testton als MXL-Flow. Reine Testquelle, keine echte Kamera-/Dateianbindung.",
-    "i18n": { "en": {"description": "Produces a selectable GStreamer test picture (colour bars etc.) incl. test tone as an MXL flow. Pure test source, no real camera/file connection.", "expectedResources": "low, constant"} },
+    "description": "Erzeugt ein wählbares GStreamer-Testbild (Farbbalken u. a.) inkl. Testton als MXL-Flow. Reine Testquelle, keine echte Kamera-/Dateianbindung. Schaltbare Prüfsignale: Zeitstempel im Bild (Latenzmessung) und A/V-Marker.",
+    "i18n": { "en": {"description": "Produces a selectable GStreamer test picture (colour bars etc.) incl. test tone as an MXL flow. Pure test source, no real camera/file connection. Switchable test signals: timestamp in the picture (latency measurement) and A/V marker.", "expectedResources": "low, constant"} },
     "expectedResources": "gering, konstant",
     "latency": { "video": { "minLatencyFrames": 0, "maxLatencyFrames": 0 } }
   },

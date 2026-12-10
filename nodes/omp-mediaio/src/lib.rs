@@ -36,6 +36,7 @@ pub mod scte_decode;
 pub mod hwaccel;
 pub mod framerate;
 pub mod group;
+pub mod tsstrip;
 
 #[cfg(feature = "mxl")]
 pub mod mxl;

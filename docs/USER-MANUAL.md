@@ -2377,6 +2377,20 @@ In monitoring operation the scope reports signal errors as an **alarm on onset**
 
 An event shorter than the hold time triggers no alarm; the all-clear comes only after two seconds of calm, so that flicker causes no flood of alarms. The alarms appear as alarm kinds `signal-black`, `signal-freeze` etc. in the group "signal" and can be routed to recipients like all alarms.
 
+**Measuring latency and A/V offset (test signals).** The source (`omp-source`) has two switches in its panel:
+
+- **testSignalTimestamp** writes the creation time as a strip into the top lines of the picture. Any Scope whose picture
+  carries this strip (also behind a mixer, scaler or video compression, as long as the strip stays at the top, full
+  width and uncovered) shows **Latency (timestamp in picture)** in the *Timing* tab, with the mean and maximum of the
+  last 50 frames (parameters `testSignalLatencyMs`, `testSignalLatencyMaxMs`). The same applies to the picture of a
+  phone or remote camera when "measure latency" is ticked there.
+- **testSignalAvMarker** puts one white frame and a simultaneous tone pulse into every second (sound unchanged again
+  once switched off). The Normalizer node uses it to measure the A/V offset from the content (`avsync.measure`).
+
+The system clock is used: if source and Scope run on different machines, their clocks must be synchronised. The phone
+path includes encoding, network and decoding, **not** camera sensor and microphone, because the page draws the strip
+after capture.
+
 ## 10a. Audio mixer console
 
 The console of the audio mixer shows channels as **channel strips** (name, level,

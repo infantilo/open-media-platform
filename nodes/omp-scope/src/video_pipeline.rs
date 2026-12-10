@@ -19,6 +19,7 @@
 //! Caps-Verhandlung zieht die Skalierung/Ratenanpassung automatisch
 //! durch die bereits vorhandene Kette durch.
 
+use omp_mediaio::tsstrip::{self, LatencyWindow};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -83,6 +84,8 @@ pub struct Measurements {
     timing: Arc<Mutex<FlowTiming>>,
     qc: Arc<Mutex<VideoQc>>,
     flow: Arc<Mutex<VideoFlowMeta>>,
+    /// Latenz aus dem eingebrannten Zeitstempel (`omp_mediaio::tsstrip`), falls das Bild einen trägt.
+    strip: Arc<Mutex<LatencyWindow>>,
 }
 
 impl Measurements {
@@ -94,6 +97,11 @@ impl Measurements {
         self.qc.lock().expect("lock poisoned").snapshot()
     }
 
+    /// (Mittel, Letzter, Maximum) in ms; `None` ohne Zeitstempel im Bild.
+    pub fn strip_latency(&self) -> Option<(f64, f64, f64)> {
+        self.strip.lock().expect("lock poisoned").snapshot()
+    }
+
     pub fn flow(&self) -> VideoFlowMeta {
         self.flow.lock().expect("lock poisoned").clone()
     }
@@ -102,6 +110,7 @@ impl Measurements {
     /// VORIGEN Quelle an einer neuen weiterzuzeigen wäre eine
     /// Falschaussage (s. `FlowTiming::reset`).
     fn reset(&self) {
+        self.strip.lock().expect("lock poisoned").clear();
         self.timing.lock().expect("lock poisoned").reset();
         self.qc.lock().expect("lock poisoned").reset();
         *self.flow.lock().expect("lock poisoned") = VideoFlowMeta::default();
@@ -296,7 +305,17 @@ fn build(
     // einmal drohte).
     let timing_probe = measurements.timing.clone();
     let timing_context = context.clone();
-    raw_src_pad.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
+    let strip_probe = measurements.strip.clone();
+    raw_src_pad.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+        // Zeitstempel-Streifen am rohen Eingang lesen (volle Rate, vor der Analyse-Drosselung); nur wenige Pixel je Bild.
+        if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data
+            && let Some(vinfo) = pad.current_caps().and_then(|c| gst_video::VideoInfo::from_caps(&c).ok())
+            && vinfo.format() == gst_video::VideoFormat::V210
+            && let Ok(map) = buffer.map_readable()
+            && let Some(ts) = tsstrip::decode_v210(&map, vinfo.width() as usize, vinfo.height() as usize)
+        {
+            strip_probe.lock().expect("lock poisoned").observe(ts);
+        }
         frame_count_probe.fetch_add(1, Ordering::Relaxed);
         // „Signal da“ gilt am Eingang, nicht erst nach der Analyse: auf einem überlasteten Rechner hinkt diese hinterher
         // und meldete sonst Signalverlust, obwohl der Fluss läuft.

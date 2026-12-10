@@ -20,8 +20,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-use gst::prelude::*;
 use gstreamer as gst;
+use gstreamer_video as gst_video;
+use gst_video::prelude::*;
+use omp_mediaio::tsstrip;
 use omp_mediaio::Output;
 use omp_mediaio::mxl::{MxlAudioOutput, MxlContext, MxlVideoOutput};
 use omp_mediaio::preview;
@@ -85,6 +87,10 @@ pub struct Config {
     /// vor dem Pipeline-Thread erzeugt (dort läuft auch der zugehörige
     /// `preview::spawn()`-HTTP-Server) — hier nur durchgereicht.
     pub preview_broadcaster: Arc<preview::Broadcaster>,
+    /// Startwerte der Prüfsignale; die Handle-Methoden ändern sie zur Laufzeit.
+    pub signals: Arc<TestSignals>,
+    /// Wellenform ohne A/V-Marker (`OMP_SOURCE_AUDIO_WAVE`).
+    pub audio_wave: String,
 }
 
 pub enum Event {
@@ -92,37 +98,61 @@ pub enum Event {
     Error(String),
 }
 
-/// Zeitstempel-Streifen in die Luma-Ebene eines I420-Bildes: 49 Zellen über die volle Breite, oberste 1/40 der Höhe;
-/// 1 Marker (hell) + 44 Bit Epoch-Millisekunden + 4 Bit Prüfsumme (Summe der 11 Nibbles mod 16). Format wie
-/// `omp-webrtc-gateway` (`decode_timestamp_strip`).
-fn draw_timestamp_strip(frame: &mut [u8], width: usize, height: usize, ts_ms: u64) {
-    const CELLS: usize = 49;
-    let stride = width.next_multiple_of(4);
-    let rows = (height / 40).max(2);
-    if width < CELLS * 2 || frame.len() < stride * rows {
-        return;
-    }
-    let ts = ts_ms & ((1 << 44) - 1);
-    let chk = (0..11).map(|k| (ts >> (4 * k)) & 0xf).sum::<u64>() % 16;
-    for row in frame.chunks_mut(stride).take(rows) {
-        for (x, px) in row.iter_mut().take(width).enumerate() {
-            let cell = x * CELLS / width;
-            let on = match cell {
-                0 => true,
-                1..=44 => (ts >> (44 - cell)) & 1 == 1,
-                _ => (chk >> (48 - cell)) & 1 == 1,
-            };
-            *px = if on { 235 } else { 16 };
+/// Schaltbare Prüfsignale, zur Laufzeit änderbar.
+#[derive(Default)]
+pub struct TestSignals {
+    /// Zeitstempel-Streifen oben im Bild (Latenzmessung, [`tsstrip`]).
+    pub timestamp: AtomicBool,
+    /// A/V-Marker: je Sekunde ein weißes Bild und gleichzeitig ein Tonimpuls.
+    pub av_marker: AtomicBool,
+}
+
+/// Zeichnet Marker und Zeitstempel in das fertige Bild (v210 oder 8 Bit planar), ohne das Format zu ändern.
+fn draw_test_signals(frame: &mut gst_video::VideoFrameRef<&mut gst::BufferRef>, marker: bool, ts_ms: Option<u64>) {
+    use gst_video::VideoFormat as F;
+    let (width, height) = (frame.width() as usize, frame.height() as usize);
+    match frame.format() {
+        F::V210 => {
+            let stride = frame.plane_stride()[0] as usize;
+            let Ok(data) = frame.plane_data_mut(0) else { return };
+            if marker {
+                // Ein weißes Bild: eine Zeile weiß zeichnen (neutrale Farbe) und auf alle Zeilen kopieren.
+                let mut white = vec![0u8; stride];
+                for group in white.chunks_exact_mut(16) {
+                    for (dst, w) in group.chunks_exact_mut(4).zip([0x200u32 | (940 << 10) | (0x200 << 20), 940 | (0x200 << 10) | (940 << 20), 0x200 | (940 << 10) | (0x200 << 20), 940 | (0x200 << 10) | (940 << 20)]) {
+                        dst.copy_from_slice(&w.to_le_bytes());
+                    }
+                }
+                for row in data.chunks_mut(stride) {
+                    row.copy_from_slice(&white[..row.len()]);
+                }
+            }
+            if let Some(ts) = ts_ms {
+                tsstrip::draw_v210(data, width, height, ts);
+            }
         }
-    }
-    // Farbe im Streifen neutral, sonst färben die Testbalken die Zellen ein.
-    let luma_len = stride * height.next_multiple_of(2);
-    let chroma_stride = (width.next_multiple_of(2) / 2).next_multiple_of(4);
-    let chroma_len = chroma_stride * height.next_multiple_of(2) / 2;
-    for plane in 0..2 {
-        let start = luma_len + plane * chroma_len;
-        if let Some(c) = frame.get_mut(start..start + chroma_stride * rows.div_ceil(2)) {
-            c.fill(128);
+        F::I420 | F::Y42b | F::Y444 => {
+            let stride = frame.plane_stride()[0] as usize;
+            let chroma_rows = |rows: usize| if frame.format() == F::I420 { rows.div_ceil(2) } else { rows };
+            let strip_rows = chroma_rows(tsstrip::rows(height));
+            for plane in 1..3 {
+                let chroma_stride = frame.plane_stride()[plane as usize] as usize;
+                if let Ok(c) = frame.plane_data_mut(plane) {
+                    let n = if marker { c.len() } else if ts_ms.is_some() { (chroma_stride * strip_rows).min(c.len()) } else { 0 };
+                    c[..n].fill(128);
+                }
+            }
+            let Ok(luma) = frame.plane_data_mut(0) else { return };
+            if marker {
+                luma.fill(235);
+            }
+            if let Some(ts) = ts_ms {
+                tsstrip::draw_luma8(luma, stride, width, height, ts);
+            }
+        }
+        other => {
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            ONCE.call_once(|| eprintln!("omp-source: Prüfsignale werden im Bildformat {other:?} nicht gezeichnet"));
         }
     }
 }
@@ -138,6 +168,7 @@ impl std::fmt::Display for PipelineError {
 struct Pipeline {
     pipeline: gst::Pipeline,
     videotestsrc: gst::Element,
+    tone_sources: Vec<gst::Element>,
     video_buffers: Arc<AtomicU64>,
     /// Monoton steigende Bildzahl (nie zurückgesetzt) — Grundlage der Kennzahl `video_fps` im Health-Ereignis (Audit M7).
     video_total: Arc<AtomicU64>,
@@ -182,13 +213,7 @@ impl Pipeline {
             .map_err(|e| PipelineError(format!("videotestsrc: {e}")))?;
         videotestsrc.set_property_from_str("pattern", &config.initial_pattern);
 
-        let marker_mode = std::env::var("OMP_SOURCE_VIDEO_MARKER").is_ok_and(|v| v == "1");
-        let mut caps_builder = gst::Caps::builder("video/x-raw");
-        // `OMP_SOURCE_TIMESTAMP_STRIP=1` (Latenzmessung, `tools/browser-latency`): Erzeugungszeit als Streifen oben im Bild.
-        let strip_mode = std::env::var("OMP_SOURCE_TIMESTAMP_STRIP").is_ok_and(|v| v == "1");
-        if marker_mode || strip_mode {
-            caps_builder = caps_builder.field("format", "I420");
-        }
+        let caps_builder = gst::Caps::builder("video/x-raw");
         let caps = gst::ElementFactory::make("capsfilter")
             .property(
                 "caps",
@@ -206,41 +231,26 @@ impl Pipeline {
             )
             .build()
             .map_err(|e| PipelineError(format!("capsfilter: {e}")))?;
-        // `OMP_SOURCE_VIDEO_MARKER=1` (Diagnose, zusammen mit `OMP_SOURCE_PATTERN=black`
-        // und `OMP_SOURCE_AUDIO_WAVE=ticks`): je volle Sekunde der Pipeline-Laufzeit
-        // EIN weißes Bild — passend zum Audio-Tick (Sekundenbeginn), zur echten
-        // A/V-Versatzmessung der MXL-Etiketten (`omp-mediaio` `av_marker_probe`).
-        if std::env::var("OMP_SOURCE_VIDEO_MARKER").is_ok_and(|v| v == "1")
-            && let Some(pad) = caps.static_pad("src")
-        {
-            pad.add_probe(gst::PadProbeType::BUFFER, |pad, info| {
-                if let Some(gst::PadProbeData::Buffer(buf)) = &mut info.data {
-                    let is_marker = buf.pts().is_some_and(|p| p.nseconds() % 1_000_000_000 < 40_000_000);
-                    let fmt_i420 = pad
-                        .current_caps()
-                        .and_then(|c| c.structure(0).and_then(|s| s.get::<String>("format").ok()))
-                        .is_some_and(|f| f == "I420");
-                    if is_marker && let Some(p) = buf.pts() {
-                        eprintln!("MARKER video pts_ns={}", p.nseconds());
-                    }
-                    if is_marker && fmt_i420 {
-                        let b = buf.make_mut();
-                        if let Ok(mut m) = b.map_writable() {
-                            m.as_mut_slice().fill(235);
-                        }
-                    }
+        // Prüfsignale (Parameter `testSignal*`, Startwert `OMP_SOURCE_TIMESTAMP_STRIP`/`OMP_SOURCE_VIDEO_MARKER`): je volle
+        // Sekunde der Pipeline-Laufzeit EIN weißes Bild — passend zum Audio-Tick (Sekundenbeginn).
+        if let Some(pad) = caps.static_pad("src") {
+            let signals = config.signals.clone();
+            let frame_ns = 1_000_000_000 * u64::from(config.framerate_denominator) / u64::from(config.framerate_numerator.max(1));
+            pad.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+                let stamp = signals.timestamp.load(Ordering::Relaxed);
+                let marker_on = signals.av_marker.load(Ordering::Relaxed);
+                if !stamp && !marker_on {
+                    return gst::PadProbeReturn::Ok;
                 }
-                gst::PadProbeReturn::Ok
-            });
-        }
-        if strip_mode && let Some(pad) = caps.static_pad("src") {
-            let (width, height) = (config.width as usize, config.height as usize);
-            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
-                if let Some(gst::PadProbeData::Buffer(buf)) = &mut info.data
-                    && let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                    && let Ok(mut map) = buf.make_mut().map_writable()
-                {
-                    draw_timestamp_strip(map.as_mut_slice(), width, height, now.as_millis() as u64);
+                if let Some(gst::PadProbeData::Buffer(buf)) = &mut info.data {
+                    let marker = marker_on && buf.pts().is_some_and(|p| p.nseconds() % 1_000_000_000 < frame_ns);
+                    let ts = stamp.then(tsstrip::epoch_ms);
+                    if (marker || ts.is_some())
+                        && let Some(info) = pad.current_caps().and_then(|c| gst_video::VideoInfo::from_caps(&c).ok())
+                        && let Ok(mut frame) = gst_video::VideoFrameRef::from_buffer_ref_writable(buf.make_mut(), &info)
+                    {
+                        draw_test_signals(&mut frame, marker, ts);
+                    }
                 }
                 gst::PadProbeReturn::Ok
             });
@@ -321,26 +331,10 @@ impl Pipeline {
         // `OMP_SOURCE_AUDIO_WAVE=ticks` (Diagnose): periodische Ticks im
         // Sekundentakt — zusammen mit dem Muster `blink` ein Marker-Paar
         // zur echten A/V-Versatzmessung (`examples/av_marker_probe`).
-        let wave = std::env::var("OMP_SOURCE_AUDIO_WAVE").ok().filter(|w| matches!(w.as_str(), "sine" | "ticks" | "silence")).unwrap_or_else(|| "sine".to_string());
-        audiotestsrc.set_property_from_str("wave", &wave);
-        if std::env::var("OMP_SOURCE_VIDEO_MARKER").is_ok_and(|v| v == "1")
-            && let Some(pad) = audiotestsrc.static_pad("src")
-        {
-            pad.add_probe(gst::PadProbeType::BUFFER, |_pad, info| {
-                if let Some(gst::PadProbeData::Buffer(buf)) = &info.data
-                    && let (Some(pts), Some(off)) = (buf.pts(), Some(buf.offset()))
-                {
-                    // Sample-Offset des Buffer-Beginns; ein Tick beginnt bei jedem Vielfachen von 48000.
-                    let n = buf.duration().map_or(0, |d| d.nseconds() * 48_000 / 1_000_000_000);
-                    let next = off.div_ceil(48_000) * 48_000;
-                    if next >= off && next < off + n {
-                        let tick_pts = pts.nseconds() + (next - off) * 1_000_000_000 / 48_000;
-                        eprintln!("MARKER audio tick pts_ns={tick_pts} (buf pts={} offset={off} samples={n})", pts.nseconds());
-                    }
-                }
-                gst::PadProbeReturn::Ok
-            });
-        }
+        let wave = config.audio_wave.clone();
+        let marker_on = config.signals.av_marker.load(Ordering::Relaxed);
+        audiotestsrc.set_property_from_str("wave", if marker_on { "ticks" } else { &wave });
+        let mut tone_sources = Vec::new();
         // `OMP_SOURCE_AUDIO_OFFSET_MS` (Diagnose, nur Tests): verschiebt den Ton relativ zum Bild. Positiv = Ton später
         // (hinkt nach), negativ = Ton früher. Wirkt über den Pad-Versatz, also auf die Zeit der Etiketten (106.4).
         if let Some(ms) = std::env::var("OMP_SOURCE_AUDIO_OFFSET_MS").ok().and_then(|v| v.parse::<i64>().ok())
@@ -355,6 +349,7 @@ impl Pipeline {
         pipeline.add(&audioconvert).map_err(|e| PipelineError(format!("add audio elements: {e}")))?;
         if audio_channels == DEFAULT_CHANNELS {
             pipeline.add(&audiotestsrc).map_err(|e| PipelineError(format!("add audio elements: {e}")))?;
+            tone_sources.push(audiotestsrc.clone());
             gst::Element::link_many([&audiotestsrc, &audioconvert]).map_err(|e| PipelineError(format!("link audio chain: {e}")))?;
         } else {
             // Mehrkanal: je Kanal ein Mono-Sinuston (220·k Hz), zusammengeführt mit `interleave`.
@@ -367,7 +362,8 @@ impl Pipeline {
                     .property("volume", 0.3f64)
                     .build()
                     .map_err(|e| PipelineError(format!("audiotestsrc: {e}")))?;
-                src.set_property_from_str("wave", &wave);
+                src.set_property_from_str("wave", if marker_on { "ticks" } else { &wave });
+                tone_sources.push(src.clone());
                 let caps = gst::ElementFactory::make("capsfilter")
                     .property("caps", gst::Caps::builder("audio/x-raw").field("channels", 1i32).field("rate", SAMPLE_RATE as i32).build())
                     .build()
@@ -436,6 +432,7 @@ impl Pipeline {
         Ok(Pipeline {
             pipeline,
             videotestsrc,
+            tone_sources,
             video_buffers,
             video_total,
             video_flowed,
@@ -476,6 +473,9 @@ impl Pipeline {
 #[derive(Clone)]
 pub struct PipelineHandle {
     videotestsrc: gst::Element,
+    tone_sources: Vec<gst::Element>,
+    pub signals: Arc<TestSignals>,
+    audio_wave: String,
     video_flowed: Arc<AtomicBool>,
     video_total: Arc<AtomicU64>,
 }
@@ -488,6 +488,14 @@ impl PipelineHandle {
 
     pub fn set_pattern(&self, pattern: &str) {
         self.videotestsrc.set_property_from_str("pattern", pattern);
+    }
+
+    /// Schaltet den A/V-Marker (Bild folgt über das Flag, Ton über die Wellenform).
+    pub fn set_av_marker(&self, on: bool) {
+        self.signals.av_marker.store(on, Ordering::Relaxed);
+        for src in &self.tone_sources {
+            src.set_property_from_str("wave", if on { "ticks" } else { &self.audio_wave });
+        }
     }
 
     /// Ob mindestens ein echter Video-Buffer durch die Pipeline geflossen
@@ -516,6 +524,9 @@ pub fn run(
 
     let _ = ready.send(Ok(PipelineHandle {
         videotestsrc: pipeline.videotestsrc.clone(),
+        tone_sources: pipeline.tone_sources.clone(),
+        signals: config.signals.clone(),
+        audio_wave: config.audio_wave.clone(),
         video_flowed: pipeline.video_flowed.clone(),
         video_total: pipeline.video_total.clone(),
     }));
