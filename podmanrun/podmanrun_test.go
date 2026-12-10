@@ -134,9 +134,10 @@ func TestDomainID(t *testing.T) {
 
 // Ein Rechner mit abweichendem Pfad der Standarddomain: der Container bekommt genau den eingehängten Pfad genannt.
 func TestMxlAccessNamesTheMountedDomain(t *testing.T) {
-	t.Setenv("OMP_MXL_DOMAIN", "/dev/shm/other-domain")
+	dir := t.TempDir()
+	t.Setenv("OMP_MXL_DOMAIN", dir)
 	a := strings.Join(BuildArgs(Entry{Type: "t", Image: "i", MxlAccess: true}, Params{ID: "i1"}, 5555, 0), " ")
-	for _, want := range []string{"-v /dev/shm/other-domain:/dev/shm/other-domain:z", "-e OMP_MXL_DOMAIN=/dev/shm/other-domain "} {
+	for _, want := range []string{"-v " + dir + ":" + dir + ":z", "-e OMP_MXL_DOMAIN=" + dir + " "} {
 		if !strings.Contains(a+" ", want) {
 			t.Fatalf("fehlt %q in %s", want, a)
 		}
@@ -144,7 +145,8 @@ func TestMxlAccessNamesTheMountedDomain(t *testing.T) {
 }
 
 func TestBuildArgsForeignFunctionTemplates(t *testing.T) {
-	t.Setenv("OMP_MXL_DOMAIN", "/dev/shm/omp-x")
+	dir := t.TempDir()
+	t.Setenv("OMP_MXL_DOMAIN", dir)
 	e := Entry{Type: "mxl-test-player", Image: "img:1", HostNetwork: true, ExtraPort: true, MxlAccess: true,
 		MxlMountPath: "/Volumes/mxl", KeepID: true,
 		Env: map[string]string{
@@ -153,9 +155,9 @@ func TestBuildArgsForeignFunctionTemplates(t *testing.T) {
 			"MXL_OUTPUT_DOMAIN_DIR": "{{mxlDomain}}", "MXL_OUTPUT_DOMAIN_ID": "{{domainID}}", "KEEP": "{{unbekannt}}"}}
 	p := Params{ID: "i1", Label: "L", AdvertiseHost: "10.1.2.3", RegistryURL: "http://10.1.2.3:8010", NatsURL: "nats://10.1.2.3:4222"}
 	a := strings.Join(BuildArgs(e, p, 5555, 6666), " ")
-	for _, want := range []string{"--userns=keep-id", "-v /dev/shm/omp-x:/Volumes/mxl:z", "WEB_PORT=5555", "NMOS_PORT=6666",
+	for _, want := range []string{"--userns=keep-id", "-v " + dir + ":/Volumes/mxl:z", "WEB_PORT=5555", "NMOS_PORT=6666",
 		"NMOS_REGISTRY_ADDRESS=10.1.2.3", "NMOS_REGISTRY_PORT=8010", "NMOS_HOST_ADDRESS=10.1.2.3", "NMOS_SEED=i1",
-		"MXL_OUTPUT_DOMAIN_DIR=/Volumes/mxl", "MXL_OUTPUT_DOMAIN_ID=" + DomainID("default"), "KEEP={{unbekannt}}"} {
+		"MXL_OUTPUT_DOMAIN_DIR=/Volumes/mxl", "MXL_OUTPUT_DOMAIN_ID=" + DomainDefinitionID(dir, "default"), "KEEP={{unbekannt}}"} {
 		if !strings.Contains(a, want) {
 			t.Errorf("fehlt %q in %s", want, a)
 		}
@@ -179,5 +181,20 @@ func TestTemplatesOnlyExpandCatalogEnv(t *testing.T) {
 	a := strings.Join(BuildArgs(e, p, 5555, 0), " ")
 	if !strings.Contains(a, "A=5555") || !strings.Contains(a, "B={{port}}") {
 		t.Fatal(a)
+	}
+}
+
+// Der Platzhalter {{domainID}} muss zu domain_def.json passen (sonst starten Fremdfunktionen nicht).
+func TestDomainDefinitionID(t *testing.T) {
+	dir := t.TempDir()
+	id := DomainDefinitionID(dir, "default")
+	if again := DomainDefinitionID(dir, "default"); again != id || id == DomainID("default") {
+		t.Fatalf("angelegte ID nicht stabil: %q %q", id, again)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "domain_def.json"), []byte(`{"id":"ba126435-d280-41e0-ad29-2906407a0477"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DomainDefinitionID(dir, "default"); got != "ba126435-d280-41e0-ad29-2906407a0477" {
+		t.Fatalf("vorhandene Datei nicht gelesen: %q", got)
 	}
 }

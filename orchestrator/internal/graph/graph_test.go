@@ -694,3 +694,30 @@ func TestCheckCapabilities(t *testing.T) {
 		}
 	}
 }
+
+// rejectAuto: wie eine Fremdfunktion, die für mxl_domain_id nur UUIDs annimmt.
+type rejectAuto struct {
+	*fakeMXLParams
+	got []any
+}
+
+func (r *rejectAuto) PatchStagedParams(_ context.Context, _ []string, _ string, _ *string, _ bool, p []map[string]any) error {
+	r.got = append(r.got, p[0]["mxl_domain_id"])
+	if p[0]["mxl_domain_id"] == "auto" {
+		return errors.New("400")
+	}
+	return nil
+}
+
+func TestPatchConnectRetriesWithSenderDomain(t *testing.T) {
+	const dom, flow = "22222222-2222-3333-4444-555555555555", "11111111-2222-3333-4444-555555555555"
+	fake := &rejectAuto{fakeMXLParams: &fakeMXLParams{params: []map[string]any{{"mxl_domain_id": dom, "mxl_flow_id": flow}}}}
+	s := &Service{is05: fake}
+	views := []registry.NodeView{{ID: "n", Senders: []registry.SenderView{{ID: "s", FlowID: flow}}}}
+	if err := s.patchConnect(context.Background(), views, nil, "r", "s"); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.got) != 2 || fake.got[0] != "auto" || fake.got[1] != dom {
+		t.Fatalf("Versuche: %v", fake.got)
+	}
+}

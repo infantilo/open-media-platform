@@ -6,6 +6,7 @@
 package podmanrun
 
 import (
+	"crypto/rand"
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
@@ -207,6 +208,43 @@ func DomainID(name string) string {
 	b[6] = (b[6] & 0x0f) | 0x50
 	b[8] = (b[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// DomainDefinitionID liefert die ID aus `<dir>/domain_def.json`. Fehlt die Datei, wird sie wie im Node-SDK mit einer
+// neuen UUID angelegt (gleich benannte Domains auf verschiedenen Rechnern haben verschiedene Identitäten; gleichzeitige
+// Starts: der erste gewinnt). Ist das nicht möglich, gilt die aus dem Namen abgeleitete ID.
+func DomainDefinitionID(dir, name string) string {
+	path := filepath.Join(dir, "domain_def.json")
+	read := func() string {
+		var def struct {
+			ID string `json:"id"`
+		}
+		b, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(b, &def) != nil {
+			return ""
+		}
+		return def.ID
+	}
+	if id := read(); id != "" {
+		return id
+	}
+	var b [16]byte
+	if _, err := os.Stat(path); os.IsNotExist(err) && os.MkdirAll(dir, 0o755) == nil {
+		if _, err := rand.Read(b[:]); err == nil {
+			b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+			id := fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+			def, _ := json.Marshal(map[string]any{"id": id, "label": filepath.Base(dir), "description": "", "tags": map[string]any{}})
+			tmp := filepath.Join(dir, ".domain_def."+id+".tmp")
+			if os.WriteFile(tmp, def, 0o644) == nil {
+				_ = os.Link(tmp, path) // scheitert, wenn schon jemand anders angelegt hat
+				_ = os.Remove(tmp)
+			}
+		}
+	}
+	if id := read(); id != "" {
+		return id
+	}
+	return DomainID(name)
 }
 
 // DomainPath leitet den Pfad einer benannten Domain aus der lokalen Standarddomain ab. Ungültiger Name → "", false.
@@ -524,7 +562,12 @@ func templateValues(merged map[string]string, port, extraPort int, mxlDomain, do
 	if domainName == "" {
 		domainName = "default"
 	}
-	v["domainID"] = DomainID(domainName)
+	// Dieselbe ID, die in der Domain steht: BCP-007-03 verlangt domain_def.json, Fremdfunktionen verweigern bei Abweichung.
+	dir, ok := DomainPath(domainName)
+	if !ok {
+		dir = MxlDomainPath()
+	}
+	v["domainID"] = DomainDefinitionID(dir, domainName)
 	v["uiOrigins"] = UIOrigins()
 	if u, err := url.Parse(merged["OMP_REGISTRY_URL"]); err == nil {
 		v["registryHost"] = u.Hostname()

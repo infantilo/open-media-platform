@@ -124,6 +124,21 @@ type mxlParamPatcher interface {
 func (s *Service) patchConnect(ctx context.Context, views []registry.NodeView, receiverAPIs []string, receiverID, senderID string) error {
 	if mp, ok := s.is05.(mxlParamPatcher); ok {
 		if params := s.mxlParamsFor(ctx, mp, views, senderID); params != nil {
+			err := mp.PatchStagedParams(ctx, receiverAPIs, receiverID, &senderID, true, params)
+			if err == nil || params[0]["mxl_domain_id"] != "auto" {
+				return err
+			}
+			// Manche Fremdfunktionen verlangen für `mxl_domain_id` eine UUID und lehnen `auto` ab: dann mit der Domain des
+			// Senders (gilt auf demselben Rechner; nur dort laufen Fremdfunktionen).
+			sn, found := findNodeByPort(views, senderID)
+			if !found {
+				return err
+			}
+			own := mp.SenderMXLParams(ctx, sn.ConnectionAPIs(senderID), senderID)
+			if len(own) == 0 || !isUUID(own[0]["mxl_domain_id"]) {
+				return err
+			}
+			params[0]["mxl_domain_id"] = own[0]["mxl_domain_id"]
 			return mp.PatchStagedParams(ctx, receiverAPIs, receiverID, &senderID, true, params)
 		}
 	}
