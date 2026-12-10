@@ -55,18 +55,20 @@ type Disk struct {
 
 // Local sind die Messwerte des Rechners, auf dem der Orchestrator läuft.
 type Local struct {
-	Disks         []Disk
-	MemAvailable  uint64
-	MemTotal      uint64
-	ShmFree       uint64
-	ShmTotal      uint64
-	ShmErr        string
-	RmemMax       uint64 // net.core.rmem_max; 0 = unbekannt
-	Load1         float64
-	CPUs          int
-	OpenFDs       int
-	FDLimit       int
-	DatabaseError string // leer = erreichbar; "-" = nicht geprüft
+	Disks        []Disk
+	MemAvailable uint64
+	MemTotal     uint64
+	ShmFree      uint64
+	ShmTotal     uint64
+	ShmErr       string
+	RmemMax      uint64 // net.core.rmem_max; 0 = unbekannt
+	// InotifyInstances: fs.inotify.max_user_instances; 0 = unbekannt
+	InotifyInstances uint64
+	Load1            float64
+	CPUs             int
+	OpenFDs          int
+	FDLimit          int
+	DatabaseError    string // leer = erreichbar; "-" = nicht geprüft
 }
 
 // Host ist die Sicht auf einen Host-Agent.
@@ -161,6 +163,9 @@ func pct(part, total uint64) float64 {
 // minRmemMax: so viel fordert jeder RTP-Empfänger an (DEFAULT_RCVBUF in nodes/omp-mediaio/src/kbypass.rs).
 const minRmemMax = 16 << 20
 
+// minInotifyInstances: darunter warnt auch deploy/dev/inotify-limit.sh (NEED).
+const minInotifyInstances = 512
+
 // machineChecks bewertet die Messwerte eines Rechners (Orchestrator-Rechner oder Host). idp ist das Präfix der Check-IDs.
 func machineChecks(t tr, grp, idp string, l0 Local, add func(Check)) {
 	for _, d := range l0.Disks {
@@ -219,6 +224,15 @@ func machineChecks(t tr, grp, idp string, l0 Local, add func(Check)) {
 		if l.RmemMax < minRmemMax {
 			c.Level = LevelWarn
 			c.Fix = t.s("Nur wichtig, wenn dieser Rechner ST 2110 oder AES67 empfängt: dann gehen Pakete verloren. net.core.rmem_max auf 33554432 setzen (./install.sh --rtp-buffers oder Handbuch „UDP-Empfangspuffer“) und die Nodes neu starten.", "Only matters if this machine receives ST 2110 or AES67: packets then get lost. Set net.core.rmem_max to 33554432 (./install.sh --rtp-buffers or the manual, “UDP receive buffer”) and restart the nodes.")
+		}
+		add(c)
+	}
+	if l := l0; l.InotifyInstances > 0 {
+		c := Check{ID: idp + "inotify", Group: grp, Level: LevelOK, Title: t.s("Grenze für Medien-Nodes (inotify)", "Limit for media nodes (inotify)"),
+			Detail: fmt.Sprintf("fs.inotify.max_user_instances = %d", l.InotifyInstances)}
+		if l.InotifyInstances < minInotifyInstances {
+			c.Level = LevelWarn
+			c.Fix = t.s("Ab einigen Dutzend Medien-Nodes starten keine weiteren. Auf diesem Rechner ./deploy/dev/inotify-limit.sh ausführen (Handbuch „inotify-Grenze“).", "Beyond a few dozen media nodes no further ones start. Run ./deploy/dev/inotify-limit.sh on this machine (manual, “inotify limit”).")
 		}
 		add(c)
 	}

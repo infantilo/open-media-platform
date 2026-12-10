@@ -370,3 +370,24 @@ func TestEvaluateReceiveBuffer(t *testing.T) {
 		t.Fatalf("groß: %+v", c)
 	}
 }
+
+func TestEvaluateInotifyLimit(t *testing.T) {
+	check := func(v uint64) *Check {
+		r := Evaluate(Inputs{Local: Local{InotifyInstances: v, DatabaseError: "-"}}, "", now)
+		for i := range r.Checks {
+			if r.Checks[i].ID == "inotify" {
+				return &r.Checks[i]
+			}
+		}
+		return nil
+	}
+	if check(0) != nil {
+		t.Fatal("unbekannt darf nichts melden")
+	}
+	if c := check(128); c == nil || c.Level != LevelWarn || c.Fix == "" {
+		t.Fatalf("klein: %+v", c)
+	}
+	if c := check(1024); c == nil || c.Level != LevelOK {
+		t.Fatalf("groß: %+v", c)
+	}
+}
