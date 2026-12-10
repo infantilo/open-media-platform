@@ -746,6 +746,10 @@ The notice only appears for host agents that report the clock.
 
 **inotify limit (many media nodes):** every MXL context of a node uses one inotify instance (usually 1 to 3 per node), and all processes and containers of one user share `fs.inotify.max_user_instances`. With the kernel default of 128 (also on Rocky 10.3), no further nodes start after a few dozen; MXL then only reports that the instance could not be created (`inotify_init1 failed` in the node log). `./install.sh --media` or `--host-agent-service` and the setup wizard raise the value to 1024, `make preflight`, `make start` and the self-test (per machine, "Limit for media nodes") warn below 512. Later: `./deploy/dev/inotify-limit.sh` (writes `/etc/sysctl.d/90-omp-inotify.conf`).
 
+**CPU frequency governor:** with the governor set to `powersave` or `conservative`, `make preflight`, `make start` and the self-test warn: clocking down adds latency, especially for transfers between machines. For production use `sudo cpupower frequency-set -g performance` (more power draw and heat). VMs usually have no governor, then nothing is shown.
+
+**MXL with third-party media functions:** restart all nodes of a build together; nodes from before 2026-12-10 address audio one block (10 ms) differently. Every MXL domain directory gets a `domain_def.json` (identity of the domain, do not edit). A connection whose sender media type the receiver does not accept is rejected with error 409.
+
 **Commands to a host fail with "unauthorized: …"** — the host agent
 checks the signature of commands (section 5b). "command is not signed":
 the command does not come from the orchestrator (or the orchestrator has not yet delivered a key for

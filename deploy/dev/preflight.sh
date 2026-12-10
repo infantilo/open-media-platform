@@ -170,6 +170,14 @@ else
   ok "inotify instance limit" "sufficient"
 fi
 
+# CPU frequency governor (not present in most VMs)
+gov="$(cat "${OMP_GOVERNOR_FILE:-/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor}" 2>/dev/null)"
+case "$gov" in
+  powersave|conservative) warn "CPU frequency governor" "$gov — clocks down when idle, adds media latency" "For production: sudo cpupower frequency-set -g performance   (more power draw and heat)" ;;
+  "") ;;
+  *) ok "CPU frequency governor" "$gov" ;;
+esac
+
 # Disk space in the project directory
 free_kb="$(df -Pk "$ROOT_DIR" 2>/dev/null | awk 'NR==2 {print $4}')"
 if [ -n "${free_kb:-}" ]; then

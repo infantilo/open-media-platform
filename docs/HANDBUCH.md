@@ -759,6 +759,10 @@ Der Hinweis erscheint nur bei Host-Agents, die die Uhr melden.
 
 **inotify-Grenze (viele Medien-Nodes):** Jeder MXL-Kontext eines Node belegt eine inotify-Instanz (je Node meist 1 bis 3), und alle Prozesse und Container eines Benutzers teilen sich `fs.inotify.max_user_instances`. Mit der Kernel-Vorgabe 128 (so auch Rocky 10.3) starten ab einigen Dutzend Nodes keine weiteren; MXL meldet dann nur, dass die Instanz nicht angelegt werden konnte (`inotify_init1 failed` im Node-Log). `./install.sh --media` bzw. `--host-agent-service` und der Installations-Assistent heben den Wert auf 1024 an, `make preflight`, `make start` und der Selbsttest (je Rechner, „Grenze für Medien-Nodes“) warnen unter 512. Nachträglich: `./deploy/dev/inotify-limit.sh` (schreibt `/etc/sysctl.d/90-omp-inotify.conf`).
 
+**CPU-Frequenzregler:** Steht der Regler auf `powersave` oder `conservative`, warnen `make preflight`, `make start` und der Selbsttest: das Heruntertakten kostet Latenz, vor allem bei Übertragungen zwischen Rechnern. Für Produktion `sudo cpupower frequency-set -g performance` (mehr Verbrauch und Wärme). In VMs gibt es meist keinen Regler, dann erscheint nichts.
+
+**MXL zusammen mit fremden Medienfunktionen:** Alle Nodes eines Stands gemeinsam neu starten; Nodes von vor dem 10.12.2026 adressieren Audio um einen Block (10 ms) anders. Jedes MXL-Domain-Verzeichnis bekommt eine `domain_def.json` (Kennung der Domain, nicht von Hand ändern). Passt der Medientyp eines Senders nicht zum Empfänger, lehnt die Verbindung mit Fehler 409 ab.
+
 **Befehle an einen Host scheitern mit „unauthorized: …“** — der Host-Agent
 prüft die Signatur der Kommandos (Abschnitt 5b). „command is not signed“:
 das Kommando stammt nicht vom Orchestrator (oder der Orchestrator hat für

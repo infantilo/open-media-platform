@@ -64,6 +64,7 @@ type Local struct {
 	RmemMax      uint64 // net.core.rmem_max; 0 = unbekannt
 	// InotifyInstances: fs.inotify.max_user_instances; 0 = unbekannt
 	InotifyInstances uint64
+	CPUGovernor      string // Frequenzregler; leer = unbekannt
 	Load1            float64
 	CPUs             int
 	OpenFDs          int
@@ -233,6 +234,14 @@ func machineChecks(t tr, grp, idp string, l0 Local, add func(Check)) {
 		if l.InotifyInstances < minInotifyInstances {
 			c.Level = LevelWarn
 			c.Fix = t.s("Ab einigen Dutzend Medien-Nodes starten keine weiteren. Auf diesem Rechner ./deploy/dev/inotify-limit.sh ausführen (Handbuch „inotify-Grenze“).", "Beyond a few dozen media nodes no further ones start. Run ./deploy/dev/inotify-limit.sh on this machine (manual, “inotify limit”).")
+		}
+		add(c)
+	}
+	if l := l0; l.CPUGovernor != "" {
+		c := Check{ID: idp + "governor", Group: grp, Level: LevelOK, Title: t.s("CPU-Frequenzregler", "CPU frequency governor"), Detail: l.CPUGovernor}
+		if l.CPUGovernor == "powersave" || l.CPUGovernor == "conservative" {
+			c.Level = LevelWarn
+			c.Fix = t.s("Der Regler taktet im Leerlauf herunter, das kostet Latenz (bei Übertragungen zwischen Rechnern deutlich). Für Produktion: sudo cpupower frequency-set -g performance — mehr Verbrauch und Wärme.", "The governor clocks down when idle, which adds latency (noticeably for transfers between machines). For production: sudo cpupower frequency-set -g performance — more power draw and heat.")
 		}
 		add(c)
 	}

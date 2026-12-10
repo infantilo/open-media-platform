@@ -40,7 +40,9 @@ type Sysinfo struct {
 	// RmemMax: net.core.rmem_max in Bytes (größter UDP-Empfangspuffer); 0 = nicht feststellbar.
 	RmemMax uint64 `json:"rmemMax,omitempty"`
 	// InotifyInstances: fs.inotify.max_user_instances (je MXL-Kontext eine Instanz); 0 = nicht feststellbar.
-	InotifyInstances uint64            `json:"inotifyInstances,omitempty"`
+	InotifyInstances uint64 `json:"inotifyInstances,omitempty"`
+	// CPUGovernor: Frequenzregler von cpu0 (`performance`, `powersave` …); leer = nicht feststellbar (z. B. VM).
+	CPUGovernor      string            `json:"cpuGovernor,omitempty"`
 	FFmpegVersion    string            `json:"ffmpegVersion,omitempty"`
 	GStreamerVersion string            `json:"gstreamerVersion,omitempty"`
 	OpenFDs          int               `json:"openFds"`
@@ -86,6 +88,9 @@ func ProbeSystem(disks []DiskTarget) Sysinfo {
 	}
 	if data, err := os.ReadFile("/proc/sys/fs/inotify/max_user_instances"); err == nil {
 		s.InotifyInstances, _ = strconv.ParseUint(strings.TrimSpace(string(data)), 10, 64)
+	}
+	if data, err := os.ReadFile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"); err == nil {
+		s.CPUGovernor = strings.TrimSpace(string(data))
 	}
 	s.FFmpegVersion, s.GStreamerVersion = MediaVersions()
 	if data, err := os.ReadFile("/proc/loadavg"); err == nil {

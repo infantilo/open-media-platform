@@ -67,6 +67,14 @@ echo 4096 >"$TMP/ino"
 OUT="$(OMP_INOTIFY_FILE="$TMP/ino" PREFLIGHT_PORTS="" NO_COLOR=1 "$PF" --for=start --quiet 2>&1)"
 check "sufficient inotify limit is silent" bash -c '! grep -q "inotify" <<<"$0"' "$OUT"
 
+# 3d) CPU governor: powersave is warned, performance is silent
+echo powersave >"$TMP/gov"
+OUT="$(OMP_GOVERNOR_FILE="$TMP/gov" PREFLIGHT_PORTS="" NO_COLOR=1 "$PF" --for=start --quiet 2>&1)"
+check "powersave governor is warned" grep -q "CPU frequency governor" <<<"$OUT"
+echo performance >"$TMP/gov"
+OUT="$(OMP_GOVERNOR_FILE="$TMP/gov" PREFLIGHT_PORTS="" NO_COLOR=1 "$PF" --for=start --quiet 2>&1)"
+check "performance governor is silent" bash -c '! grep -q "frequency governor" <<<"$0"' "$OUT"
+
 # 4) JSON output is valid
 if command -v python3 >/dev/null 2>&1; then
   PREFLIGHT_PORTS="" "$PF" --for=start --json 2>/dev/null | python3 -c "

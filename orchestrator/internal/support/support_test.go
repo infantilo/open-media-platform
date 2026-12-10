@@ -371,6 +371,21 @@ func TestEvaluateReceiveBuffer(t *testing.T) {
 	}
 }
 
+func TestEvaluateCPUGovernor(t *testing.T) {
+	for gov, want := range map[string]Level{"powersave": LevelWarn, "performance": LevelOK} {
+		r := Evaluate(Inputs{Local: Local{CPUGovernor: gov, DatabaseError: "-"}}, "", now)
+		got := Level("")
+		for _, c := range r.Checks {
+			if c.ID == "governor" {
+				got = c.Level
+			}
+		}
+		if got != want {
+			t.Errorf("%s: %q, erwartet %q", gov, got, want)
+		}
+	}
+}
+
 func TestEvaluateInotifyLimit(t *testing.T) {
 	check := func(v uint64) *Check {
 		r := Evaluate(Inputs{Local: Local{InotifyInstances: v, DatabaseError: "-"}}, "", now)
