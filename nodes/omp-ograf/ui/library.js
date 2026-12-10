@@ -3137,6 +3137,16 @@ var CanvasEditor = class {
   }
 };
 
+// ui/kit/visible-interval.ts
+function visibleInterval(fn, ms, hidden = () => globalThis.document?.hidden === true) {
+  let last = Date.now();
+  return setInterval(() => {
+    if (hidden() || Date.now() - last < ms - 50) return;
+    last = Date.now();
+    fn();
+  }, Math.min(ms, 1e3));
+}
+
 // ui/modules/ograf-editor/layout-panel.ts
 var L2 = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
 var tr2 = (k, p) => {
@@ -3194,7 +3204,7 @@ var OmpOgrafLayout = class extends HTMLElement {
       mode: "open"
     });
     void this.#tick();
-    this.#timer = window.setInterval(() => void this.#tick(), 2e3);
+    this.#timer = visibleInterval(() => void this.#tick(), 2e3);
   }
   disconnectedCallback() {
     window.clearInterval(this.#timer);

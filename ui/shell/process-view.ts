@@ -12,6 +12,7 @@
 // ui/graph-Basis, kein Blockly) — ein rohes JSON-<textarea> war Teil 1s
 // bewusst dokumentierte Übergangslösung, s. dortiger docs/decisions.md-
 // Nachtrag 266, jetzt ersetzt.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
@@ -240,7 +241,7 @@ class ProcessView extends HTMLElement {
       this.#username = w.username ?? "";
     });
     void this.#refresh();
-    this.#pollHandle = window.setInterval(() => void this.#refresh(), POLL_FALLBACK_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => void this.#refresh(), POLL_FALLBACK_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
 

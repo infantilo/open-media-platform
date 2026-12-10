@@ -1,6 +1,7 @@
 // <omp-jobs-view> — ffmpeg-Jobs (Kapitel 52, docs/entwuerfe/ENTWURF-FFMPEG-HOSTWAHL.md): Hosts mit Last und Live-Reserve, laufende/wartende/
 // beendete Jobs mit „Warum dort?“, Testjob und die Einstellungen (Standardziel, Live-Reserve, Sendeschutz, Gewichte, Hosts,
 // Pfadzuordnung). Einstellungen werden explizit gespeichert und vom Poll nicht überschrieben.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, features, showToast, t } from "../host.ts";
 import { hasFeature } from "../../kit/features.ts";
 import { denyFromMatrix, fmtDuration, fromPercent, loadLevel, pathMapFromRows, pathRows, targetOptions, toPercent, type HostInfo, type PathRow } from "./jobs-logic.ts";
@@ -91,7 +92,7 @@ export class JobsView extends HTMLElement {
       void this.#loadConfig();
     });
     void this.#poll();
-    this.#timer = window.setInterval(() => void this.#poll(), POLL_MS);
+    this.#timer = visibleInterval(() => void this.#poll(), POLL_MS);
   }
 
   disconnectedCallback() {

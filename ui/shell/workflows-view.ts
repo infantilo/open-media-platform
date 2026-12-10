@@ -14,6 +14,7 @@
 // s. sse.Hub). Über apiFetch() (connection.ts) statt rohem fetch — ein
 // Fehlschlag setzt den geteilten ConnectionMonitor auf "degraded" statt
 // still zu bleiben.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
 import { demandText, groupByHost, loadText, type StartPlan } from "./workflow-plan-logic.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
@@ -383,7 +384,7 @@ class WorkflowsView extends HTMLElement {
     this.#render();
     this.#loadStatic();
     this.#poll();
-    this.#pollHandle = window.setInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
 

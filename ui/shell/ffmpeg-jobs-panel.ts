@@ -1,6 +1,7 @@
 // Laufende und wartende ffmpeg-Prozesse (Kapitel 52) als Baustein der Ansichten „Instanzen“ (mode=list: alle aktiven Jobs mit
 // Abbrechen) und „Hosts“ (mode=hosts: laufende Jobs je Rechner). Ohne Recht „Jobs ansehen“ (403) bleibt der Baustein
 // unsichtbar. Einstellungen (Ziele, Sperren, Sendeschutz) liegen unter Administration → ffmpeg-Jobs.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t, tLoose } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
@@ -19,7 +20,7 @@ export class FfmpegJobsPanel extends HTMLElement {
 
   connectedCallback() {
     void this.#poll();
-    this.#timer = window.setInterval(() => void this.#poll(), POLL_MS);
+    this.#timer = visibleInterval(() => void this.#poll(), POLL_MS);
   }
   disconnectedCallback() {
     window.clearInterval(this.#timer);

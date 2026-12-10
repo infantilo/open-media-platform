@@ -1,4 +1,5 @@
 // Tab „Eingang“ (Kapitel 43): Arbeitsliste neu eingegangener Medien-Assets → Detailansicht (QC-Bericht, Review & Conform, Verlauf).
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { dateLocale, directory, features, showToast, t as tt, whoami } from "../host.ts";
 import { type Directory, groupName, hasFeature } from "../../kit/features.ts";
 import { call, errText } from "./api.ts";
@@ -74,7 +75,7 @@ class ReviewView extends HTMLElement {
   #start() {
     clearInterval(this.#timer);
     void this.#refresh();
-    this.#timer = setInterval(() => {
+    this.#timer = visibleInterval(() => {
       if (!this.#detail) void this.#refresh();
     }, 5000) as unknown as number;
   }

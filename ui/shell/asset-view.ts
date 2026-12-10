@@ -11,6 +11,7 @@
 // Render-Modell: Filterleiste und Modals sind persistent, der 15s-Poll
 // rendert nur Liste und Detailbereich neu — sonst verlöre ein Nutzer
 // mitten im Tippen (Suche, Metadaten-Formular) Fokus und Eingaben.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 import { showToast } from "../kit/omp-toast.ts";
@@ -212,7 +213,7 @@ class AssetView extends HTMLElement {
       "box-sizing:border-box;width:100%;height:100%;overflow:hidden;";
     if (!this.#built) this.#build();
     void this.#loadLifecycle().then(() => this.#refresh());
-    this.#pollHandle = window.setInterval(() => void this.#refresh(), POLL_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => void this.#refresh(), POLL_INTERVAL_MS);
   }
 
   disconnectedCallback() {

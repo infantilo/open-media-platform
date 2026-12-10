@@ -26,6 +26,7 @@
 // maskierbar (ausgeblendet, unter "Maskiert" wiederherstellbar). Beides
 // gilt nur, solange der Alarm-Zustand (Fingerprint, s. alarms.ts) gleich
 // bleibt, und ist serverseitig geteilt (/api/v1/alarms/acks).
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t, t as tt } from "./i18n.ts";
 import { connectionMonitor } from "./connection.ts";
 import { clearAlarmAck, fetchAlarms, isAlarmRefreshEvent, setAlarmAck, SEVERITY_COLOR, SEVERITY_LABEL } from "./alarms.ts";
@@ -48,7 +49,7 @@ class AlarmView extends HTMLElement {
       "box-sizing:border-box;width:100%;height:100%;overflow-y:auto;";
     this.#render();
     this.#poll();
-    this.#pollHandle = window.setInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
     this.addEventListener("click", this.#onClick);
     this.addEventListener("focusout", this.#onFocusOut);

@@ -1,5 +1,6 @@
 // Node-Diagnose an der Kachel (UMSETZUNG.md Kap. 72.7): „Was ist mit diesem Node los?“ in einem Fenster — Ampel mit „Was tun?“,
 // Prozess und Medien, die Pipeline als Bild (wo stockt der Fluss?), Ereignisse und Meldungen dieses einen Nodes.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { apiFetch } from "../shell/connection.ts";
 import { freezeNow } from "../shell/freeze.ts";
 import { askNote } from "../shell/note-prompt.ts";
@@ -298,5 +299,5 @@ export function openNodeDiagnosis(nodeId: string, label: string): void {
   };
   again.addEventListener("click", () => void load());
   void load();
-  timer = window.setInterval(() => void load(), REFRESH_MS);
+  timer = visibleInterval(() => void load(), REFRESH_MS);
 }

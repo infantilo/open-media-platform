@@ -242,3 +242,37 @@ func TestStoreRoleStateBackupKeepsShrunkenState(t *testing.T) {
 		t.Fatalf("guter Stand nicht zurueck: %s", st["Grafik"])
 	}
 }
+
+// Nach Ablauf des Zwischenspeichers: unverändert → dasselbe Ergebnis ohne Neuladen; Schreiben eines anderen
+// Orchestrators (eigener Store) → neu geladen, ebenso nach dem Löschen.
+func TestStoreListSharedSeesForeignWrites(t *testing.T) {
+	db := testDB(t)
+	mine, other := NewStore(db), NewStore(db)
+	if err := other.Put(Workflow{ID: "w1", Name: "eins"}); err != nil {
+		t.Fatal(err)
+	}
+	read := func() []Workflow {
+		mine.listAt = time.Time{} // Frist abgelaufen
+		l, err := mine.ListShared()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	first := read()
+	if again := read(); &again[0] != &first[0] {
+		t.Fatal("unverändert, aber neu dekodiert")
+	}
+	if err := other.Put(Workflow{ID: "w1", Name: "zwei"}); err != nil {
+		t.Fatal(err)
+	}
+	if l := read(); l[0].Name != "zwei" {
+		t.Fatalf("Änderung nicht gesehen: %q", l[0].Name)
+	}
+	if err := other.Delete("w1"); err != nil {
+		t.Fatal(err)
+	}
+	if l := read(); len(l) != 0 {
+		t.Fatalf("Löschen nicht gesehen: %d", len(l))
+	}
+}

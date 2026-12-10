@@ -1,6 +1,7 @@
 // Support (Admin → Support): "Ist mein System gesund?" als Ampel und das Support-Paket als ein Knopf.
 //   • Ampel      — Befunde in Klartext mit nächstem Schritt, aktualisiert sich alle 30 s, solange der Tab offen ist
 //   • Paket      — eine ZIP-Datei mit dem Zustand des Systems (ohne Medien, Passwörter und Tokens) für den Support
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
@@ -144,7 +145,7 @@ export class SupportPanel {
   start() {
     void this.refresh();
     if (this.#timer !== undefined) return;
-    this.#timer = window.setInterval(() => {
+    this.#timer = visibleInterval(() => {
       if (!this.el.isConnected) {
         window.clearInterval(this.#timer);
         this.#timer = undefined;

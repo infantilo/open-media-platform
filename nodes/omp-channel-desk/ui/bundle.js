@@ -1,3 +1,13 @@
+// ui/kit/visible-interval.ts
+function visibleInterval(fn, ms, hidden = () => globalThis.document?.hidden === true) {
+  let last = Date.now();
+  return setInterval(() => {
+    if (hidden() || Date.now() - last < ms - 50) return;
+    last = Date.now();
+    fn();
+  }, Math.min(ms, 1e3));
+}
+
 // ui/shell/client-id.ts
 var cached = "";
 function clientId() {
@@ -8343,7 +8353,7 @@ var ChannelDesk = class extends HTMLElement {
     this.#buildOverview();
     this.#renderAll();
     addEventListener("keydown", this.#keyHandler);
-    this.#timer = setInterval(() => void this.#poll(), POLL_MS);
+    this.#timer = visibleInterval(() => void this.#poll(), POLL_MS);
   }
   disconnectedCallback() {
     clearInterval(this.#timer);
@@ -9267,7 +9277,7 @@ var ChannelDeskPanel = class extends HTMLElement {
     this.#desk.onModelChange = () => this.#deck?.onChange();
     this.append(this.#desk);
     void this.#refresh();
-    this.#timer = setInterval(() => void this.#refresh(), REFRESH_MS);
+    this.#timer = visibleInterval(() => void this.#refresh(), REFRESH_MS);
   }
   /**
    * Stream-Deck-Belegung (Stufe 1 des Node-Tutorials): Übersicht mit Channel-Tasten und Gruppen-Start, in der

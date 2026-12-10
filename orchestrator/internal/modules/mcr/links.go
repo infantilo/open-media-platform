@@ -282,7 +282,7 @@ func (rt *Runtime) senderParties(s *Service, e Event, lineID string) ([]int, boo
 	if err != nil {
 		return nil, false
 	}
-	all, err := rt.Wf.List()
+	all, err := rt.listWorkflows()
 	if err != nil {
 		return nil, false
 	}

@@ -622,6 +622,16 @@ func (rt *Runtime) CallMethod(ctx context.Context, instanceID, method string, ar
 }
 
 // instanceOf liefert die Instanz einer Rolle im laufenden Workflow ("" = läuft nicht).
+// listWorkflows liefert alle Workflows zum NUR LESEN, aus dem gemeinsamen Cache, wenn der Dienst einen hat.
+func (rt *Runtime) listWorkflows() ([]workflows.Workflow, error) {
+	if shared, ok := rt.Wf.(interface {
+		ListShared() ([]workflows.Workflow, error)
+	}); ok {
+		return shared.ListShared()
+	}
+	return rt.Wf.List()
+}
+
 func instanceOf(wf workflows.Workflow, role string) string {
 	if wf.Status != workflows.StatusStarted {
 		return ""

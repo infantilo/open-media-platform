@@ -1,5 +1,6 @@
 // Arbeitsplatz „Hauptkontrollraum“ (UMSETZUNG 106.15): Eventliste, Event-Detail mit Leitungskarten, Vorlagen, Hausformat.
 // Aufbau: Karten werden einmal gebaut und danach nur noch in ihren Werten aktualisiert (feste Größen, kein Springen).
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, deckTabRegister, deckTabUnregister, dateLocale, features, getLang, showToast, t, whoami } from "../host.ts";
 import { hasFeature } from "../../kit/features.ts";
 import { promptDialog } from "../../kit/omp-prompt.ts";
@@ -146,8 +147,8 @@ class McrView extends HTMLElement {
     clearInterval(this.#t1);
     clearInterval(this.#t2);
     clearInterval(this.#t3);
-    this.#t1 = setInterval(() => void this.#pollList(), 5000) as unknown as number;
-    this.#t2 = setInterval(() => void this.#pollStatus(), 2000) as unknown as number;
+    this.#t1 = visibleInterval(() => void this.#pollList(), 5000) as unknown as number;
+    this.#t2 = visibleInterval(() => void this.#pollStatus(), 2000) as unknown as number;
     this.#t3 = setInterval(() => this.#tickClock(), 1000) as unknown as number;
     this.#tickClock();
     if (this.#tab === "wall") this.#wall?.start();

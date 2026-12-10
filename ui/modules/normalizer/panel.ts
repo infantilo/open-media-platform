@@ -1,6 +1,7 @@
 // Bedienfeld von `omp-normalizer`: Zustand je Zweig (Video/Ton/Daten) mit Eingang → Haus, Abweichungen, Stufen, Warnungen;
 // Hausformat und Ton-Zuordnung als Entwurf mit explizitem „Speichern“; A/V-Sync (Modus, Messung, Übernahme, Offset).
 // Feste Zeilenhöhen für Meldungen, damit nichts springt. Kein confirm/alert.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 const D: Record<string, Record<string, string>> = {
   de: {
     unreachable: "Node nicht erreichbar", state: "Zustand", video: "Bild", audio: "Ton", data: "Daten", input: "Eingang", house: "Haus", none: "—", noInput: "kein Eingang verbunden",
@@ -141,7 +142,7 @@ class OmpNormalizerPanel extends HTMLElement {
     this.#discardBtn = h("button", { onclick: () => { this.#draft = this.#fromParams(); this.#renderEdit(); this.#updateMsg(); } }, T("discard")) as HTMLButtonElement;
     this.#root.append(h("style", {}, STYLE), this.#live, h("div", { class: "row" }, this.#saveBtn, this.#discardBtn), this.#msg, this.#edit);
     void this.#poll();
-    this.#timers.push(setInterval(() => void this.#poll(), 1000) as unknown as number);
+    this.#timers.push(visibleInterval(() => void this.#poll(), 1000) as unknown as number);
   }
   disconnectedCallback() {
     for (const t of this.#timers) clearInterval(t);

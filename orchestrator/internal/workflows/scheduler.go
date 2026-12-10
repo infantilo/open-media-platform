@@ -7,6 +7,7 @@ package workflows
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,7 +66,11 @@ func (s *Scheduler) Run(ctx context.Context) {
 }
 
 func (s *Scheduler) tick() {
-	wfs, err := s.svc.List()
+	list := s.svc.List
+	if shared, ok := s.svc.(interface{ ListShared() ([]Workflow, error) }); ok {
+		list = shared.ListShared // nur lesen; tickWorkflow kopiert, bevor es ändert
+	}
+	wfs, err := list()
 	if err != nil {
 		slog.Warn("workflows: scheduler: list failed", "error", err)
 		return
@@ -99,6 +104,7 @@ func (s *Scheduler) tick() {
 // lassen"-Linie für zeitweise nicht erreichbare Zeitpunkte.
 func (s *Scheduler) tickWorkflow(wf Workflow, now time.Time) {
 	var due []ScheduleAction
+	wf.Definition.Schedules = slices.Clone(wf.Definition.Schedules) // die Liste stammt aus dem gemeinsamen Cache
 	for i := range wf.Definition.Schedules {
 		sched := &wf.Definition.Schedules[i]
 		occ, ok := occurrenceAt(*sched, now)

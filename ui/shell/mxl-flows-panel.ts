@@ -1,5 +1,6 @@
 // Admin → MXL-Flows: die Flows der lokalen MXL-Domain mit Schreiber (Instanz, Programm, PID, Container) und
 // Rest-Erkennung (Flow-Verzeichnis ohne Schreiber). Nur lesend; Datenquelle GET /api/v1/admin/mxl/flows.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { type DomainRow, domainOptionLabel, type FlowRow, humanSize, readerSummary, matchesFlow, formatName } from "./mxl-flows-logic.ts";
 import { apiFetch } from "./connection.ts";
@@ -47,7 +48,7 @@ export class MxlFlowsPanel {
   start() {
     void this.refresh();
     if (this.#timer !== undefined) return;
-    this.#timer = window.setInterval(() => {
+    this.#timer = visibleInterval(() => {
       if (!this.el.isConnected) {
         window.clearInterval(this.#timer);
         this.#timer = undefined;

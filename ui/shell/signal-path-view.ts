@@ -5,6 +5,7 @@
 // schaltet oder verbindet. Konsument von GET /api/v1/graph (Kanten =
 // aktive IS-05-Verbindungen), GET /api/v1/instances (Host, Absturz) und
 // GET /api/v1/hosts (Label). Pfadsuche/Diagnose: signal-path-logic.ts.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
 import { t } from "./i18n.ts";
 import {
@@ -139,7 +140,7 @@ class SignalPathView extends HTMLElement {
     this.addEventListener("mousedown", this.#onMouseDown);
     this.addEventListener("click", this.#onClick);
     this.#poll();
-    this.#pollHandle = window.setInterval(() => this.#poll(), POLL_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => this.#poll(), POLL_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
 

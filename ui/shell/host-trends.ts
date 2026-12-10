@@ -1,5 +1,6 @@
 // <omp-host-trends> — Verlaufsdiagramme der Hosts (Kapitel 54): CPU, RAM, Live-Anteil der Nodes, GPU und Netz über 1 h bis 30 Tage.
 // Linie = Mittelwert, Band = bis zur Spitze; bei CPU die Grenze, ab der Jobs nicht mehr starten (Live-Reserve).
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { apiFetch } from "./connection.ts";
 import { t } from "./i18n.ts";
 import { chartPaths, hasData, METRICS, nearest, series, unitOf, WINDOWS, yMax, type HistoryWindowIn, type Metric } from "./host-trend-logic.ts";
@@ -46,7 +47,7 @@ export class HostTrends extends HTMLElement {
     if (this.#timer !== undefined) return;
     this.#renderControls();
     void this.#load();
-    this.#timer = window.setInterval(() => void this.#load(), 30000);
+    this.#timer = visibleInterval(() => void this.#load(), 30000);
   }
 
   disconnectedCallback() {

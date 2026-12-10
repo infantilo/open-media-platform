@@ -13,6 +13,7 @@
 // (POLL_FALLBACK_INTERVAL_MS). Über apiFetch() (connection.ts), damit
 // ein Fehlschlag den geteilten ConnectionMonitor auf "degraded" setzt
 // statt still zu bleiben.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { type PtpHost, ptpCell } from "./ptp-logic.ts";
 import { t, t as tt, tLoose } from "./i18n.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
@@ -304,7 +305,7 @@ class HostsView extends HTMLElement {
       "box-sizing:border-box;width:100%;height:100%;overflow-y:auto;";
     this.#render([], [], new Map(), []);
     this.#poll();
-    this.#pollHandle = window.setInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
     // Event-Delegation auf `this` statt Listener pro Render neu zu
     // binden (#render setzt innerHTML komplett neu) — gleiches Muster

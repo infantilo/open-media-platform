@@ -1,6 +1,7 @@
 // Layout-Kopplung im Panel des Grafik-Nodes (Kapitel 90.8, Bedienung zu 90.2/90.3): zeigt die von der Seite vermessenen Zonen der
 // stehenden Grafiken und lässt je Zone wählen, was der Bildmischer damit tut — ein PIP-Bild in die Zone legen (Squeeze-back) oder die
 // Zone als Fenster des Paternoster-Übergangs setzen. Spricht `layout.bind`/`layout.unbind` und liest `zones`/`layout` des Nodes.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { messages } from "./messages.ts";
 
 const L = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
@@ -99,7 +100,7 @@ class OmpOgrafLayout extends HTMLElement {
     this.#nodeId = this.getAttribute("node-id") ?? "";
     this.attachShadow({ mode: "open" });
     void this.#tick();
-    this.#timer = window.setInterval(() => void this.#tick(), 2000);
+    this.#timer = visibleInterval(() => void this.#tick(), 2000);
   }
   disconnectedCallback() {
     window.clearInterval(this.#timer);

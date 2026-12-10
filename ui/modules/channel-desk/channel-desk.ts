@@ -6,6 +6,7 @@
 //   (mit Live-Ampel und Restzeit je Channel, Alt+←/→) schaltet ohne Umweg zwischen den Channels um.
 // Alles dynamisch: Die Channel-Liste folgt `setEntries` (Rollen kommen/gehen); ein Node gilt als Playout-Channel,
 // wenn er die Parameter der Playout-Automation liefert — kein fest verdrahteter Typ.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch } from "../../shell/connection.ts";
 import { confirmDialog } from "../../kit/omp-confirm.ts";
 import { showToast } from "../../kit/omp-toast.ts";
@@ -162,7 +163,7 @@ export class ChannelDesk extends HTMLElement {
     this.#buildOverview();
     this.#renderAll();
     addEventListener("keydown", this.#keyHandler);
-    this.#timer = setInterval(() => void this.#poll(), POLL_MS) as unknown as number;
+    this.#timer = visibleInterval(() => void this.#poll(), POLL_MS) as unknown as number;
   }
 
   disconnectedCallback() {

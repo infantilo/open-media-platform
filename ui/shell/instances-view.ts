@@ -16,6 +16,7 @@
 // docs/decisions.md Nachtrag 32) — eine als "live" beworbene
 // Ressourcen-Ansicht muss deshalb selbst im Sample-Takt pollen, SSE
 // deckt hier nur den Status-Sprung (Crash/Neustart) zusätzlich ab.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { confirmMigrate } from "./migrate-preview.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
@@ -109,7 +110,7 @@ class InstancesView extends HTMLElement {
     this.addEventListener("keydown", this.#onKeyDown);
     this.#render([], []);
     this.#poll();
-    this.#pollHandle = window.setInterval(() => this.#poll(), POLL_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => this.#poll(), POLL_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
 

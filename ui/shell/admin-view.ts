@@ -18,6 +18,7 @@
 // Audit-Log reagiert auf "audit.appended" (neu, audit.go) statt alle
 // paar Sekunden zu pollen. Poll bleibt nur als deutlich langsamerer
 // Reconnect-/Fallback-Pfad (AUDIT_POLL_FALLBACK_INTERVAL_MS).
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { type I18nKey, t, t as tt } from "./i18n.ts";
 import "./settings-view.ts";
 import { PermissionsEditor } from "./permissions-editor.ts";
@@ -581,8 +582,8 @@ class AdminView extends HTMLElement {
     this.#loadNodeVersions();
     this.#loadClusterStatus();
     void this.#loadModuleTabs();
-    this.#auditPollHandle = window.setInterval(() => this.#loadAudit(), AUDIT_POLL_FALLBACK_INTERVAL_MS);
-    this.#logPollHandle = window.setInterval(() => this.#loadLogs(), LOG_POLL_FALLBACK_INTERVAL_MS);
+    this.#auditPollHandle = visibleInterval(() => this.#loadAudit(), AUDIT_POLL_FALLBACK_INTERVAL_MS);
+    this.#logPollHandle = visibleInterval(() => this.#loadLogs(), LOG_POLL_FALLBACK_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
 

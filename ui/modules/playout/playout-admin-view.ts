@@ -1,6 +1,7 @@
 // Admin → Playout (Kapitel 27 / P7): Channels (Gruppen, Zeitzone), Trigger-Regeln („wer darf wen
 // steuern“) und das Trigger-Protokoll samt Zustellzustand je Ziel (Spec §84, §162, §164, §165).
 
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, dateLocale, t as tt } from "../host.ts";
 import {
   actualDurationMs, asRunKindText, asRunTone, deviationText, describeSelector, durationText, filterAsRun, groupByCorrelation, startDeviationMs, statusText, statusTone,
@@ -49,7 +50,7 @@ class PlayoutAdminView extends HTMLElement {
       this.#loaded = true;
       void this.#load();
     }
-    this.#poll = window.setInterval(() => void this.#loadLog().then(() => this.#loadAsRun()), 3000);
+    this.#poll = visibleInterval(() => void this.#loadLog().then(() => this.#loadAsRun()), 3000);
   }
 
   disconnectedCallback() {

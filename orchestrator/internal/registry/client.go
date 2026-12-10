@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -30,6 +32,22 @@ type Client struct {
 	// instanceID → Adresse, leer = unverändert.
 	apiBase      func(instanceID string) string
 	emptyChecked map[string]time.Time
+
+	// Unveränderte Antworten nicht erneut auswerten (Last im Leerlauf: der Poller fragt alle 2 s dasselbe ab). Nur für
+	// die stabilen Adressen der Sammelabfragen, damit die Merker nicht wachsen. Die gemerkten Werte sind nur zu lesen.
+	cacheMu sync.Mutex
+	pages   map[string]cachedPage
+	decoded map[string]cachedResource
+}
+
+type cachedPage struct {
+	body  []byte
+	items []json.RawMessage
+}
+
+type cachedResource struct {
+	raw   []byte
+	value reflect.Value
 }
 
 // emptyRecheckAfter: wie lange ein als leer bestätigtes Device nicht erneut
@@ -295,7 +313,61 @@ func (c *Client) getJSON(ctx context.Context, resource string, dst any) error {
 		buf.Write(it)
 	}
 	buf.WriteByte(']')
-	return json.Unmarshal(buf.Bytes(), dst)
+	return c.decode(resource, buf.Bytes(), dst)
+}
+
+// decode ist json.Unmarshal in ein leeres Ziel; bei bytegleicher Sammelantwort wird das frühere Ergebnis übernommen.
+func (c *Client) decode(resource string, raw []byte, dst any) error {
+	target := reflect.ValueOf(dst).Elem()
+	if strings.Contains(resource, "?") {
+		return json.Unmarshal(raw, dst)
+	}
+	key := resource + " " + target.Type().String()
+	c.cacheMu.Lock()
+	hit, ok := c.decoded[key]
+	c.cacheMu.Unlock()
+	if ok && bytes.Equal(hit.raw, raw) {
+		target.Set(hit.value)
+		return nil
+	}
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return err
+	}
+	value := reflect.New(target.Type()).Elem()
+	value.Set(target)
+	c.cacheMu.Lock()
+	if c.decoded == nil {
+		c.decoded = map[string]cachedResource{}
+	}
+	c.decoded[key] = cachedResource{raw: raw, value: value}
+	c.cacheMu.Unlock()
+	return nil
+}
+
+// pageItems zerlegt eine Seite in ihre Einträge, bei unverändertem Inhalt ohne erneutes Auswerten.
+func (c *Client) pageItems(url string, body []byte) ([]json.RawMessage, error) {
+	stable := !strings.Contains(url, "paging.since=") && !strings.Contains(url, "paging.until=") && !strings.Contains(url, "device_id=")
+	if stable {
+		c.cacheMu.Lock()
+		hit, ok := c.pages[url]
+		c.cacheMu.Unlock()
+		if ok && bytes.Equal(hit.body, body) {
+			return hit.items, nil
+		}
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(body, &items); err != nil {
+		return nil, err
+	}
+	if stable {
+		c.cacheMu.Lock()
+		if c.pages == nil {
+			c.pages = map[string]cachedPage{}
+		}
+		c.pages[url] = cachedPage{body: body, items: items}
+		c.cacheMu.Unlock()
+	}
+	return items, nil
 }
 
 var linkNextRe = regexp.MustCompile(`<([^>]+)>\s*;\s*rel="next"`)
@@ -381,8 +453,12 @@ func (c *Client) getPage(ctx context.Context, url string) ([]json.RawMessage, st
 	if resp.StatusCode != http.StatusOK {
 		return nil, "", "", fmt.Errorf("unexpected status %d from %s", resp.StatusCode, url)
 	}
-	var items []json.RawMessage
-	if err := json.NewDecoder(resp.Body).Decode(&items); err != nil {
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, "", "", err
+	}
+	items, err := c.pageItems(url, body)
+	if err != nil {
 		return nil, "", "", err
 	}
 	next := ""

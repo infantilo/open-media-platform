@@ -1,3 +1,13 @@
+// ui/kit/visible-interval.ts
+function visibleInterval(fn, ms, hidden = () => globalThis.document?.hidden === true) {
+  let last = Date.now();
+  return setInterval(() => {
+    if (hidden() || Date.now() - last < ms - 50) return;
+    last = Date.now();
+    fn();
+  }, Math.min(ms, 1e3));
+}
+
 // ui/modules/matrix-editor/matrix-logic.ts
 var MAX_INPUTS = 16;
 var MAX_OUTPUTS = 32;
@@ -552,8 +562,8 @@ var OmpAudioMatrixPanel = class extends HTMLElement {
     this.#render();
     void this.#loadConfig(true);
     void this.#loadStatus();
-    this.#timers.push(setInterval(() => void this.#loadStatus(), 1e3));
-    this.#timers.push(setInterval(() => void this.#loadConfig(false), 3e3));
+    this.#timers.push(visibleInterval(() => void this.#loadStatus(), 1e3));
+    this.#timers.push(visibleInterval(() => void this.#loadConfig(false), 3e3));
   }
   disconnectedCallback() {
     for (const t of this.#timers) clearInterval(t);

@@ -1,3 +1,13 @@
+// ui/kit/visible-interval.ts
+function visibleInterval(fn, ms, hidden = () => globalThis.document?.hidden === true) {
+  let last = Date.now();
+  return setInterval(() => {
+    if (hidden() || Date.now() - last < ms - 50) return;
+    last = Date.now();
+    fn();
+  }, Math.min(ms, 1e3));
+}
+
 // ui/modules/intercom/deck/logic.ts
 function itemsFor(s, latch) {
   const items = [];
@@ -361,7 +371,7 @@ var OmpIntercomPanel = class extends HTMLElement {
   connectedCallback() {
     this.style.cssText = "display:block;padding:8px;font:13px system-ui,sans-serif;";
     void this.#load();
-    this.#timer = setInterval(() => void this.#status(), 3e3);
+    this.#timer = visibleInterval(() => void this.#status(), 3e3);
   }
   disconnectedCallback() {
     clearInterval(this.#timer);

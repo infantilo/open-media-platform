@@ -136,7 +136,7 @@ func MonitorEnv(def workflows.Definition, role workflows.Role) map[string]string
 
 // monWorkflows liefert die vorhandenen Überwachungs-Workflows eines Events nach Leitungs-ID ("" = Multiviewer).
 func (rt *Runtime) monWorkflows(eventID string) (map[string]workflows.Workflow, error) {
-	all, err := rt.Wf.List()
+	all, err := rt.listWorkflows()
 	if err != nil {
 		return nil, err
 	}
@@ -451,7 +451,7 @@ func (rt *Runtime) MonitoringStatus(eventID string) map[string]any {
 // Sendung ist (oder nicht mehr existiert), und Event-Workflows gelöschter Events. Läuft ohne Warten in zwei Schritten über die
 // Abgleichschleife (erst anhalten, beim nächsten Durchlauf löschen) — so bleibt kein Prozess dauerhaft zurück und nichts brennt CPU.
 func (rt *Runtime) sweepOrphans(ctx context.Context, s *Service) {
-	all, err := rt.Wf.List()
+	all, err := rt.listWorkflows()
 	if err != nil {
 		return
 	}

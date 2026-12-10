@@ -23,6 +23,7 @@ type Store struct {
 	listMu    sync.Mutex
 	listCache []Workflow
 	listAt    time.Time
+	listMark  string
 }
 
 // listCacheTTL begrenzt die Gültigkeit der geteilten Nur-Lese-Liste (ListShared);
@@ -82,8 +83,8 @@ func (s *Store) invalidateRoleIndex() {
 	s.listMu.Unlock()
 }
 
-// ListShared liefert wie List alle Workflows, aber aus einem kurzlebigen
-// gemeinsamen Cache (Lastfund 2026-11-12: GET /workflows dekodierte pro Aufruf
+// ListShared liefert wie List alle Workflows, aber aus einem gemeinsamen
+// Cache (Lastfund 2026-11-12: GET /workflows dekodierte pro Aufruf
 // alle Blobs = 43 % der Orchestrator-CPU bei 100 Clients). Das Ergebnis darf
 // NICHT verändert werden — nur zum Lesen/Serialisieren; wer ändert, nimmt List.
 func (s *Store) ListShared() ([]Workflow, error) {
@@ -92,11 +93,21 @@ func (s *Store) ListShared() ([]Workflow, error) {
 	if s.listCache != nil && time.Since(s.listAt) < listCacheTTL {
 		return s.listCache, nil
 	}
+	// Nach Ablauf nur neu dekodieren, wenn sich eine Zeile geändert hat (auch durch andere Orchestratoren): `xmin`
+	// wechselt bei jedem Schreiben. Fingerabdruck VOR dem Laden lesen, damit ein Schreiben dazwischen auffällt.
+	var mark string
+	if err := s.db.QueryRow(`SELECT coalesce(string_agg(id || ':' || xmin::text, ',' ORDER BY id), '') FROM workflows`).Scan(&mark); err != nil {
+		return nil, err
+	}
+	if s.listCache != nil && mark == s.listMark {
+		s.listAt = time.Now()
+		return s.listCache, nil
+	}
 	l, err := s.List()
 	if err != nil {
 		return nil, err
 	}
-	s.listCache, s.listAt = l, time.Now()
+	s.listCache, s.listAt, s.listMark = l, time.Now(), mark
 	return l, nil
 }
 

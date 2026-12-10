@@ -2,6 +2,7 @@
 // Ein-/Ausgänge anlegen, Gain, Schnellaktionen. Arbeitet auf einer Entwurfskopie; erst „Speichern“ schreibt `matrix.config` (der Node
 // prüft und wendet live an). Layout mit festen Zellgrößen und festen Zeilen für Meldungen, damit nichts springt. Kein confirm/alert:
 // Löschen verlangt einen zweiten Klick auf dieselbe Taste.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import {
   addPort, clearOutput, clickCell, clone, combineAll, findRoute, gainText, kindOf, monoToAll, normalize, removePort, renamePort, routeStraight, routesOf,
   sameConfig, setChannel, setChannelCount, setGain, splitInput, SYMBOLS, validate, type MatrixConfig, type Port,
@@ -139,8 +140,8 @@ class OmpAudioMatrixPanel extends HTMLElement {
     this.#render();
     void this.#loadConfig(true);
     void this.#loadStatus();
-    this.#timers.push(setInterval(() => void this.#loadStatus(), 1000) as unknown as number);
-    this.#timers.push(setInterval(() => void this.#loadConfig(false), 3000) as unknown as number);
+    this.#timers.push(visibleInterval(() => void this.#loadStatus(), 1000) as unknown as number);
+    this.#timers.push(visibleInterval(() => void this.#loadConfig(false), 3000) as unknown as number);
   }
   disconnectedCallback() {
     for (const t of this.#timers) clearInterval(t);

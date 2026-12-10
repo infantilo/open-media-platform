@@ -1,5 +1,6 @@
 // Tab „Aufnahmen“ (Kapitel 42): Zeitleiste geplanter Aufnahmen je Host, Kapazität **je Ressourcenart** über den Planungshorizont,
 // Engpässe mit Ursache und Gegenmaßnahme (vorhergesagt ≠ tatsächlich fehlgeschlagen), Aufträge, Zeitpläne.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, dateLocale, directory, features, showToast, t as tt, whoami } from "../host.ts";
 import { type Directory, type FeatureSet, groupName, hasFeature, isMine } from "../../kit/features.ts";
 import { openScheduleForm } from "./schedule-form.ts";
@@ -115,7 +116,7 @@ class IngestView extends HTMLElement {
   #start() {
     clearInterval(this.#timer);
     void this.#refresh();
-    this.#timer = setInterval(() => void this.#refresh(), 5000) as unknown as number;
+    this.#timer = visibleInterval(() => void this.#refresh(), 5000) as unknown as number;
   }
 
   async #refresh() {

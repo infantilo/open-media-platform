@@ -14,6 +14,7 @@
 // Icon bis zum ersten Frame). Eigenes, kleines Modul statt Import aus
 // flow-canvas.ts, weil dessen Vorschau an SVG-<foreignObject>-Kacheln
 // hängt — hier reines HTML (die Operator-Konsole hat keinen SVG-Canvas).
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 
@@ -132,9 +133,9 @@ export function mountNodePreview(apiBase: string): MountedPreview {
   wrapper.append(img, notConnected, subtitle);
   img.src = previewSnapshotUrl(apiBase);
   void refreshSubtitle();
-  const subtitleTimer = setInterval(() => void refreshSubtitle(), 300);
+  const subtitleTimer = visibleInterval(() => void refreshSubtitle(), 300);
 
-  const timer = setInterval(() => {
+  const timer = visibleInterval(() => {
     // Nur neu anfragen, wenn der vorherige Request fertig ist — sonst
     // reißt ein blindes Neusetzen von `src` einen noch laufenden Request
     // ab, was `error` auslöst wie ein echter Verbindungsabbruch

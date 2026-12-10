@@ -276,7 +276,7 @@ func stationDefinition() workflows.Definition {
 }
 
 func (rt *Runtime) stationWorkflow() (workflows.Workflow, bool) {
-	all, err := rt.Wf.List()
+	all, err := rt.listWorkflows()
 	if err != nil {
 		return workflows.Workflow{}, false
 	}

@@ -1,6 +1,7 @@
 // Bundle des Nodes `omp-channel-desk` (Kapitel 96): das Mehrkanal-Panel als Konsole eines Operators.
 // Es zeigt genau die Playout-Channels, die der angemeldete Nutzer laut `/api/v1/me/consoles` bedienen darf
 // (Rechte werden im Orchestrator aufgelöst, hier nur gelesen) und folgt Rollen, die kommen und gehen.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch } from "../../shell/connection.ts";
 import { ChannelDesk } from "./channel-desk.ts";
 import type { ConsoleEntry } from "../../shell/console-view.ts";
@@ -25,7 +26,7 @@ export class ChannelDeskPanel extends HTMLElement {
     this.#desk.onModelChange = () => this.#deck?.onChange();
     this.append(this.#desk);
     void this.#refresh();
-    this.#timer = setInterval(() => void this.#refresh(), REFRESH_MS) as unknown as number;
+    this.#timer = visibleInterval(() => void this.#refresh(), REFRESH_MS) as unknown as number;
   }
 
   /**

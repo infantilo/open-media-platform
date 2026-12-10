@@ -2,6 +2,7 @@
 // darunter die Aufgabenliste (zugewiesene QC-Dateien, eigene Aufnahmen) und die Kacheln der Module, für die die Person
 // Funktionsrechte hat. Kachel-Ansicht (`/?tile=<modul>:<kachel>`): dieselbe Modul-Oberfläche wie der Engineering-Tab, der
 // Server beschränkt den Inhalt auf das, was die Person sehen und tun darf.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { dateLocale, getLang, t } from "./i18n.ts";
 import { whoami } from "./auth.ts";
 import "./upcoming.ts";
@@ -133,7 +134,7 @@ export class OperatorHome extends HTMLElement {
   connectedCallback() {
     this.classList.add("oh-root");
     this.style.cssText = LANDING_BOX;
-    this.#timer = window.setInterval(() => void this.#load(), REFRESH_MS);
+    this.#timer = visibleInterval(() => void this.#load(), REFRESH_MS);
     this.#clockTimer = window.setInterval(() => this.#tickClock(), 1000);
     void whoami().then((w) => {
       this.#user = w.username ?? "";
@@ -397,7 +398,7 @@ export function attachTaskBadge(widget: HTMLElement, tiles: WorkTile[]): void {
     } else badge.style.display = "none";
   };
   void poll();
-  window.setInterval(() => void poll(), 30_000);
+  visibleInterval(() => void poll(), 30_000);
 }
 
 /**

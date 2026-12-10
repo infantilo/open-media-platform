@@ -364,6 +364,16 @@ var messages = {
 addMessages("de", messages.de);
 addMessages("en", messages.en);
 
+// ui/kit/visible-interval.ts
+function visibleInterval(fn, ms, hidden = () => globalThis.document?.hidden === true) {
+  let last = Date.now();
+  return setInterval(() => {
+    if (hidden() || Date.now() - last < ms - 50) return;
+    last = Date.now();
+    fn();
+  }, Math.min(ms, 1e3));
+}
+
 // ui/modules/intercom/intercom-logic.ts
 var KEY_TYPES = [
   "channel",
@@ -1454,7 +1464,7 @@ var IntercomAdmin = class extends HTMLElement {
       this.#loaded = true;
       void this.#load();
     }
-    this.#timer = setInterval(() => void this.#poll(), 2e3);
+    this.#timer = visibleInterval(() => void this.#poll(), 2e3);
     void this.#poll();
     this.#render();
   }

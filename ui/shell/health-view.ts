@@ -25,6 +25,7 @@
 // alarm-view.ts (node.added/node.removed/instance.crashed/-restarted
 // lösen einen sofortigen Refresh aus), da sich diese Struktur seltener
 // ändert als die Statuswerte.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
 import type { Descriptor } from "../graph/controls.ts";
@@ -135,13 +136,13 @@ class HealthView extends HTMLElement {
     this.#render([], "loading");
     void this.#refreshStructure().then(() => this.#pollValues());
 
-    this.#structurePollHandle = window.setInterval(
+    this.#structurePollHandle = visibleInterval(
       () => this.#refreshStructure(),
       STRUCTURE_POLL_FALLBACK_INTERVAL_MS,
     );
-    this.#valuesPollHandle = window.setInterval(() => this.#pollValues(), VALUES_POLL_INTERVAL_MS);
+    this.#valuesPollHandle = visibleInterval(() => this.#pollValues(), VALUES_POLL_INTERVAL_MS);
     void this.#loadKpi();
-    this.#kpiHandle = window.setInterval(() => void this.#loadKpi(), 15000);
+    this.#kpiHandle = visibleInterval(() => void this.#loadKpi(), 15000);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
 

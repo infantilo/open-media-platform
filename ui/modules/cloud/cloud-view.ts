@@ -4,6 +4,7 @@
 // Bewusst ehrlich in der Darstellung: alle Beträge sind SCHÄTZUNGEN aus Preisliste × Laufzeit (nicht die Abrechnung des
 // Anbieters). Regel-Formulare werden explizit gespeichert ("Speichern", nicht je Klick) und beim Neuzeichnen durch den
 // Poll nicht überschrieben, solange sie sich im Bearbeiten befinden.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, showToast, t, whoami } from "../host.ts";
 import { budgetBar, demoCloud, describeReason, fmtMoney, policyFromForm, policyToForm, reservationPayload, type Mode, type Policy, type PolicyForm } from "./cloud-logic.ts";
 
@@ -80,7 +81,7 @@ export class CloudView extends HTMLElement {
       void this.#poll();
     });
     void this.#poll();
-    this.#timer = window.setInterval(() => void this.#poll(), POLL_MS);
+    this.#timer = visibleInterval(() => void this.#poll(), POLL_MS);
   }
 
   disconnectedCallback() {

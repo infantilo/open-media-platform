@@ -30,6 +30,7 @@
 //   (09:00–17:00, Kind aus einer kleinen Auswahl), kein Klick-Zieh-Neu-
 //   Anlegen direkt auf leerer Fläche — reduziert Aufwand deutlich, ohne
 //   Funktion zu verlieren (danach normal ziehbar).
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { suggestForLane, type CloudSuggestion, type CloudType } from "./scheduler-cloud-logic.ts";
@@ -215,7 +216,7 @@ class SchedulerView extends HTMLElement {
       "font-size:var(--omp-font-size-sm);color:var(--omp-text);padding:var(--omp-space-3);" +
       "box-sizing:border-box;width:100%;height:100%;overflow-y:auto;user-select:none;";
     this.#poll();
-    this.#pollHandle = window.setInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
 

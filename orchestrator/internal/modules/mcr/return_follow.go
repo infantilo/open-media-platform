@@ -120,7 +120,7 @@ func (rt *Runtime) followReturns(ctx context.Context, s *Service, e Event, now t
 	if err != nil {
 		return
 	}
-	all, err := rt.Wf.List()
+	all, err := rt.listWorkflows()
 	if err != nil {
 		return
 	}

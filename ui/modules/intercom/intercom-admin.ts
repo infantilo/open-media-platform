@@ -1,6 +1,7 @@
 // Administration → Produktion → Intercom (Kapitel 47): Kanäle, Teilnehmer (mit Kanal-Matrix), Gäste und Betriebsstatus.
 // Explizites Speichern (Entwurf lokal, ein PUT); Gäste und Zugangslinks laufen über eigene Endpunkte und wirken sofort.
 
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, dateLocale, directory, showToast, t as tt } from "../host.ts";
 import { layoutEditor } from "./intercom-layout-editor.ts";
 import { matrixView, type MatrixState, newMatrixState } from "./intercom-matrix.ts";
@@ -100,7 +101,7 @@ class IntercomAdmin extends HTMLElement {
       this.#loaded = true;
       void this.#load();
     }
-    this.#timer = setInterval(() => void this.#poll(), 2000) as unknown as number;
+    this.#timer = visibleInterval(() => void this.#poll(), 2000) as unknown as number;
     void this.#poll();
     this.#render();
   }

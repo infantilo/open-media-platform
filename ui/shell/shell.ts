@@ -18,6 +18,7 @@
 // das `customElements.define(...)` in console-view.ts stillschweigend
 // entfernen (per Browser-Test gefunden: `view.setEntries is not a
 // function`, weil das Custom Element nie registriert wurde).
+import { visibleInterval } from "../kit/visible-interval.ts";
 import "./touch-guard.ts"; // Berührungsschutz (Kontextmenü auf Tasten) vor allen Elementen installieren
 import { t } from "./i18n.ts";
 import { installToastCodes } from "./errorcodes.ts";
@@ -262,7 +263,7 @@ function watchConsoleEntries(
   // SPA-Router-Ziel (jeder Routenwechsel ist ein echter Seitenwechsel,
   // s. Datei-Kommentar oben zu spaFallback) — Listener/Intervall leben
   // ohnehin nur so lange wie die Seite selbst.
-  window.setInterval(() => void refresh(), CONSOLE_POLL_FALLBACK_INTERVAL_MS);
+  visibleInterval(() => void refresh(), CONSOLE_POLL_FALLBACK_INTERVAL_MS);
 }
 
 interface ShellContext {
@@ -442,7 +443,7 @@ function renderNoActiveConsole(root: HTMLElement) {
     body: [upcoming, landingButton(t("op.reload"), () => location.reload())],
   });
   // Sobald ein zugewiesener Workflow läuft, die Seite selbst neu laden statt auf „Neu laden“ zu warten.
-  window.setInterval(async () => {
+  visibleInterval(async () => {
     try {
       const { consoles } = await fetchConsoles();
       if (consoles.length > 0) location.reload();

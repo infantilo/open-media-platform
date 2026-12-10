@@ -4,6 +4,7 @@
 // Produktnamen. Eigenständiges Bundle (kein Zugriff auf die Shell außer dem Anmelde-Token) — es kommt vom Node selbst
 // (`/ui/bundle.js`).
 
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { type DeckIO, intercomAdapter } from "./deck/adapter.ts";
 import type { Cmd, DeckState } from "./deck/logic.ts";
 
@@ -60,7 +61,7 @@ class OmpIntercomPanel extends HTMLElement {
   #svc: Service | null = null;
   #panels: PanelEntry[] = [];
   #current = 0;
-  #timer: ReturnType<typeof setInterval> | undefined;
+  #timer: number | undefined;
   #error = "";
   #deck: ReturnType<typeof intercomAdapter> | null = null;
 
@@ -91,7 +92,7 @@ class OmpIntercomPanel extends HTMLElement {
   connectedCallback() {
     this.style.cssText = "display:block;padding:8px;font:13px system-ui,sans-serif;";
     void this.#load();
-    this.#timer = setInterval(() => void this.#status(), 3000);
+    this.#timer = visibleInterval(() => void this.#status(), 3000);
   }
 
   disconnectedCallback() {

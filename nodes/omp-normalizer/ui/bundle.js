@@ -1,3 +1,13 @@
+// ui/kit/visible-interval.ts
+function visibleInterval(fn, ms2, hidden = () => globalThis.document?.hidden === true) {
+  let last = Date.now();
+  return setInterval(() => {
+    if (hidden() || Date.now() - last < ms2 - 50) return;
+    last = Date.now();
+    fn();
+  }, Math.min(ms2, 1e3));
+}
+
 // ui/modules/normalizer/panel.ts
 var D = {
   de: {
@@ -285,7 +295,7 @@ var OmpNormalizerPanel = class _OmpNormalizerPanel extends HTMLElement {
       class: "row"
     }, this.#saveBtn, this.#discardBtn), this.#msg, this.#edit);
     void this.#poll();
-    this.#timers.push(setInterval(() => void this.#poll(), 1e3));
+    this.#timers.push(visibleInterval(() => void this.#poll(), 1e3));
   }
   disconnectedCallback() {
     for (const t of this.#timers) clearInterval(t);

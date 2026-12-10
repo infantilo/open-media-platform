@@ -1,5 +1,6 @@
 // Admin → Verbundene Clients: wer hat gerade einen Browser mit der Oberfläche offen
 // (Event-Streams des Orchestrators), mit Benutzer, Adresse und Verbindungsdauer.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
@@ -56,7 +57,7 @@ export class ClientsPanel {
   start() {
     void this.refresh();
     if (this.#timer !== undefined) return;
-    this.#timer = window.setInterval(() => {
+    this.#timer = visibleInterval(() => {
       if (!this.el.isConnected) {
         window.clearInterval(this.#timer);
         this.#timer = undefined;

@@ -2,6 +2,7 @@
 // Konsole bedienen können. Datenquelle: GET /api/v1/me/upcoming (nur Workflows,
 // die der Nutzer bedienen darf, frühester Start zuerst).
 
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { dateLocale, t } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 import { formatCountdown, pickNext, type UpcomingStart } from "./upcoming-logic.ts";
@@ -17,7 +18,7 @@ class UpcomingStartElement extends HTMLElement {
     this.style.cssText = "display:none;margin-top:var(--omp-space-3);";
     void this.#load();
     this.#tick = window.setInterval(() => this.#paint(), 1000);
-    this.#refresh = window.setInterval(() => void this.#load(), REFRESH_MS);
+    this.#refresh = visibleInterval(() => void this.#load(), REFRESH_MS);
   }
 
   disconnectedCallback() {

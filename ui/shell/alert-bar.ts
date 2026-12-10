@@ -6,6 +6,7 @@
 // vom app-shell behandelt). Quelle ist dieselbe fetchAlarms() wie im
 // Alarme-Tab; Poll alle 5 s, weil "Host offline" zeitbasiert entsteht
 // (kein SSE-Event beim Ausbleiben von Telemetrie).
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { connectionMonitor } from "./connection.ts";
 import { fetchAlarms, isAlarmRefreshEvent, SEVERITY_COLOR } from "./alarms.ts";
@@ -22,7 +23,7 @@ class AlertBar extends HTMLElement {
     this.style.display = "none";
     this.addEventListener("click", this.#onClick);
     this.#poll();
-    this.#pollHandle = window.setInterval(() => this.#poll(), POLL_INTERVAL_MS);
+    this.#pollHandle = visibleInterval(() => this.#poll(), POLL_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
 

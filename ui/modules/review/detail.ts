@@ -1,4 +1,5 @@
 // Detailansicht eines Eingangs-Assets: QC-Bericht, Review & Conform (Player + Editor), Verlauf.
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { confirmDialog, dateLocale, showToast, t as tt } from "../host.ts";
 import { type Directory, groupName } from "../../kit/features.ts";
 import { call, errText, mediaUrl } from "./api.ts";
@@ -201,7 +202,7 @@ export class ReviewDetail {
       this.#tab = this.#d && this.#isMine() ? "review" : "qc";
       this.#render();
     });
-    this.#poll = setInterval(() => void this.#refreshQuiet(), 5000) as unknown as number;
+    this.#poll = visibleInterval(() => void this.#refreshQuiet(), 5000) as unknown as number;
   }
 
   get dirty(): boolean {

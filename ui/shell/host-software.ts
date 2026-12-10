@@ -1,5 +1,6 @@
 // <omp-host-software> — „welcher Host läuft mit welcher Version“ (Kap. 85): je Host Build-Stempel des Agents und der
 // Node-Typen mit Version, Commit und laufenden Instanzen. Eigenes Element, damit es das Neuzeichnen der Host-Tabelle überlebt.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { apiFetch } from "./connection.ts";
 import { t } from "./i18n.ts";
 import { buildLabel, deviates, hostSummary, type HostStale, mixedVersions, nodeVersion, shortTime, staleHosts, type SwHost, type SwReport } from "./host-software-logic.ts";
@@ -19,7 +20,7 @@ export class HostSoftware extends HTMLElement {
     // Die Hosts-Ansicht zeichnet sich neu (Countdown, SSE) und hängt dieses Element dabei jedes Mal neu an; ein Neuladen samt
     // Neuaufbau des Knopfes bei jedem Anhängen würde Klicks verschlucken (mousedown/mouseup auf verschiedenen Knöpfen).
     if (!this.#report || Date.now() - this.#loadedAt > REFRESH_MS) void this.load(false);
-    this.#timer = window.setInterval(() => void this.load(false), REFRESH_MS);
+    this.#timer = visibleInterval(() => void this.load(false), REFRESH_MS);
   }
 
   disconnectedCallback() {

@@ -1,6 +1,7 @@
 // <omp-host-topology> — grafische Ansicht der Hosts und ihrer Verbindungen (Kapitel 54): Kästen = Hosts mit Auslastung und ihren
 // Nodes, Linien = Verbindungen des Signalgraphen, die Hostgrenzen überschreiten. Daten: Signalgraph, Instanzen und die vom
 // Hosts-Reiter übergebene Hostliste.
+import { visibleInterval } from "../kit/visible-interval.ts";
 import { apiFetch } from "./connection.ts";
 import { t } from "./i18n.ts";
 import { buildTopology, layoutBoxes, levelOf, routeLink, strokeFor, type GraphEdgeIn, type GraphNodeIn, type InstanceIn, type TopoBox, type TopoHostIn } from "./host-topology-logic.ts";
@@ -47,7 +48,7 @@ export class HostTopology extends HTMLElement {
     this.style.cssText = "display:block;";
     if (this.#timer !== undefined) return;
     void this.#load();
-    this.#timer = window.setInterval(() => void this.#load(), POLL_MS);
+    this.#timer = visibleInterval(() => void this.#load(), POLL_MS);
     this.#ro = new ResizeObserver(() => this.#render());
     this.#ro.observe(this);
   }
