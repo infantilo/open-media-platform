@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -676,5 +677,20 @@ func TestMXLParamsForReplacesAutoFlowID(t *testing.T) {
 	}
 	if got := svc.mxlParamsFor(context.Background(), mk(flow), view(""), "s"); got == nil || got[0]["mxl_flow_id"] != flow {
 		t.Fatalf("uuid passthrough: got %v", got)
+	}
+}
+
+func TestCheckCapabilities(t *testing.T) {
+	views := []registry.NodeView{{
+		Senders:   []registry.SenderView{{ID: "v", MediaType: "video/v210"}, {ID: "old"}},
+		Receivers: []registry.ReceiverView{{ID: "a", AcceptedMediaTypes: []string{"audio/float32"}}, {ID: "any"}},
+	}}
+	if err := checkCapabilities(views, "v", "a"); !errors.Is(err, ErrIncompatible) {
+		t.Fatalf("video in Audio-Empfänger: %v", err)
+	}
+	for _, c := range [][2]string{{"v", "any"}, {"old", "a"}, {"unbekannt", "a"}} {
+		if err := checkCapabilities(views, c[0], c[1]); err != nil {
+			t.Errorf("%v: %v", c, err)
+		}
 	}
 }

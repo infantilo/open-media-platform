@@ -83,12 +83,16 @@ type is04Receiver struct {
 	Transport string `json:"transport"`
 	// Tags: IS-04-Receiver-Tags (Quelle der DiscoveredTags, s. OMPTagsTag).
 	Tags map[string][]string `json:"tags"`
+	Caps struct {
+		ConstraintSets []map[string]json.RawMessage `json:"constraint_sets"`
+	} `json:"caps"`
 }
 
 type is04Flow struct {
-	ID       string `json:"id"`
-	Format   string `json:"format"`
-	SourceID string `json:"source_id"`
+	ID        string `json:"id"`
+	MediaType string `json:"media_type,omitempty"`
+	Format    string `json:"format"`
+	SourceID  string `json:"source_id"`
 	// Format-Merkmale (IS-04 v1.3): Bild-Raster/-Rate, Abtastrate; für Host-Brücken (Kap. 108).
 	FrameWidth  int       `json:"frame_width,omitempty"`
 	FrameHeight int       `json:"frame_height,omitempty"`
@@ -192,6 +196,8 @@ type SenderView struct {
 	Transport string `json:"transport,omitempty"`
 	// FlowID: der referenzierte IS-04-Flow (leer, wenn keiner).
 	FlowID string `json:"flow_id,omitempty"`
+	// MediaType des Flows (`video/v210` …), für die Fähigkeitenprüfung nach BCP-004-01.
+	MediaType string `json:"media_type,omitempty"`
 	// DiscoveredTags: Werte des IS-04-Sender-Tags OMPTagsTag (`urn:x-omp:tags`) —
 	// semantische Tags, die der Node selbst meldet (Herkunft DISCOVERED).
 	DiscoveredTags []string `json:"discovered_tags,omitempty"`
@@ -218,8 +224,26 @@ type ReceiverView struct {
 	DeviceID  string `json:"device_id"`
 	Format    string `json:"format"`
 	Transport string `json:"transport,omitempty"`
+	// AcceptedMediaTypes aus `caps.constraint_sets` (BCP-004-01); leer = keine Einschränkung auswertbar.
+	AcceptedMediaTypes []string `json:"accepted_media_types,omitempty"`
 	// DiscoveredTags: Werte des IS-04-Receiver-Tags OMPTagsTag — semantische
 	// Tags der Senke (z. B. `audio.commentator`), Grundlage der tag-basierten
 	// Schaltung im X/Y-Panel.
 	DiscoveredTags []string `json:"discovered_tags,omitempty"`
+}
+
+// acceptedMediaTypes sammelt die Medientypen aller Constraint-Sets. Ein Set ohne (auswertbare) Medientyp-Einschränkung
+// lässt alles zu (BCP-004-01: ein erfülltes Set genügt) — dann nil.
+func (r is04Receiver) acceptedMediaTypes() []string {
+	var out []string
+	for _, set := range r.Caps.ConstraintSets {
+		var c struct {
+			Enum []string `json:"enum"`
+		}
+		if json.Unmarshal(set["urn:x-nmos:cap:format:media_type"], &c) != nil || len(c.Enum) == 0 {
+			return nil
+		}
+		out = append(out, c.Enum...)
+	}
+	return out
 }

@@ -11,7 +11,10 @@ import (
 	"fmt"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/errcodes"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -89,6 +92,8 @@ var (
 	// Feedback-Schleife im Node-Signalfluss schließen würde (Node A
 	// speist über eine Kette von Kanten am Ende wieder sich selbst).
 	ErrRoutingLoop = errors.New("graph: connecting would create a routing loop")
+	// ErrIncompatible: der Flow des Senders erfüllt die Receiver Capabilities nicht (BCP-004-01).
+	ErrIncompatible = errors.New("graph: receiver does not accept the sender's media type")
 )
 
 // NodeLister liefert den zuletzt bekannten Node-Snapshot (implementiert
@@ -137,6 +142,14 @@ func (s *Service) mxlParamsFor(ctx context.Context, mp mxlParamPatcher, views []
 	if params == nil {
 		return nil
 	}
+	// Die Domain-ID des Senders gilt nicht für den Empfänger (je Rechner eine eigene, und Flows können gespiegelt sein):
+	// der Empfänger löst `auto` selbst auf.
+	if _, ok := params[0]["mxl_domain_id"]; ok {
+		params = append([]map[string]any(nil), params...)
+		first := maps.Clone(params[0])
+		first["mxl_domain_id"] = "auto"
+		params[0] = first
+	}
 	if isUUID(params[0]["mxl_flow_id"]) {
 		return params
 	}
@@ -155,6 +168,29 @@ func (s *Service) mxlParamsFor(ctx context.Context, mp mxlParamPatcher, views []
 		}
 	}
 	return nil
+}
+
+// checkCapabilities lehnt nur ab, was sicher nicht passt: beide Seiten bekannt und der Medientyp nicht aufgeführt.
+func checkCapabilities(views []registry.NodeView, senderID, receiverID string) error {
+	var mediaType string
+	var accepted []string
+	for _, n := range views {
+		for _, s := range n.Senders {
+			if s.ID == senderID {
+				mediaType = s.MediaType
+			}
+		}
+		for _, r := range n.Receivers {
+			if r.ID == receiverID {
+				accepted = r.AcceptedMediaTypes
+			}
+		}
+	}
+	known := strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/")
+	if !known || len(accepted) == 0 || slices.Contains(accepted, mediaType) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s, accepted: %s", ErrIncompatible, mediaType, strings.Join(accepted, ", "))
 }
 
 func isUUID(v any) bool {
@@ -483,6 +519,11 @@ func (s *Service) Connect(ctx context.Context, fromSender, toReceiver string) er
 		if reachable(signalGraph, receiverNode.ID, senderNode.ID) {
 			return ErrRoutingLoop
 		}
+	}
+
+	if err := checkCapabilities(views, fromSender, toReceiver); err != nil {
+		s.publishLog(ctx, "error", err.Error(), receiverNode.ID)
+		return err
 	}
 
 	if err := s.patchConnect(ctx, views, receiverNode.ConnectionAPIs(toReceiver), toReceiver, fromSender); err != nil {

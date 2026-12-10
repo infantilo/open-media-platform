@@ -94,7 +94,62 @@ pub fn is_mxl_uuid(s: &str) -> bool {
 /// abgeleitete UUID). Ein SENDER einer Domain-Brücke schreibt in die Zieldomain (`OMP_MXL_TARGET_DOMAIN_ID`). Ohne gültige
 /// Umgebungsvariable `None` — dann bleibt es beim Literal `auto` (Einzel-Domain-Fall der Norm).
 fn node_domain_id(is_sender: bool) -> Option<String> {
-    domain_id_from(is_sender, |k| std::env::var(k).ok())
+    // Maßgeblich ist die Datei im Domain-Verzeichnis (BCP-007-03 „MXL Domain definition“); die Umgebungsvariable ist
+    // nur der Rückfall, wenn kein Verzeichnis bekannt oder beschreibbar ist.
+    let dir = is_sender
+        .then(|| std::env::var("OMP_MXL_TARGET_DOMAIN").ok())
+        .flatten()
+        .filter(|d| !d.is_empty())
+        .or_else(|| std::env::var("OMP_MXL_DOMAIN").ok().filter(|d| !d.is_empty()));
+    dir.and_then(|d| domain_definition_id(std::path::Path::new(&d)))
+        .or_else(|| domain_id_from(is_sender, |k| std::env::var(k).ok()))
+}
+
+/// ID aus `<dir>/domain_def.json`. Fehlt die Datei, wird sie angelegt: eine neue UUID je Verzeichnis, damit gleich
+/// benannte Domains auf verschiedenen Rechnern verschiedene Identitäten haben. Gleichzeitige Starts: der erste gewinnt.
+pub fn domain_definition_id(dir: &std::path::Path) -> Option<String> {
+    let path = dir.join("domain_def.json");
+    let read = || -> Option<String> {
+        let def: Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+        def.get("id")?.as_str().filter(|v| is_mxl_uuid(v)).map(str::to_string)
+    };
+    if let Some(id) = read() {
+        return Some(id);
+    }
+    if path.exists() || !dir.is_dir() {
+        return None; // vorhandene, unlesbare Datei nie überschreiben
+    }
+    let id = crate::idgen::new_v4();
+    let label = dir.file_name().map_or_else(|| "mxl".to_string(), |n| n.to_string_lossy().into_owned());
+    let def = serde_json::json!({"id": id, "label": label, "description": "", "tags": {}});
+    let tmp = dir.join(format!(".domain_def.{id}.tmp"));
+    std::fs::write(&tmp, serde_json::to_vec(&def).ok()?).ok()?;
+    let _ = std::fs::hard_link(&tmp, &path); // scheitert, wenn schon jemand anders angelegt hat
+    let _ = std::fs::remove_file(&tmp);
+    read()
+}
+
+/// Flow je MXL-Sender, damit `/active` `auto` auflösen kann.
+static SENDER_FLOWS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn note_sender_flow(sender_id: &str, flow_id: Option<&str>) {
+    let mut v = SENDER_FLOWS.lock().expect("lock poisoned");
+    v.retain(|(id, _)| id != sender_id);
+    if let Some(f) = flow_id {
+        v.push((sender_id.to_string(), f.to_string()));
+    }
+}
+
+/// `/active` darf kein `auto` enthalten (BCP-007-03): durch den echten Wert ersetzen, sonst `null`.
+fn resolve_active(mut resource: Value, flow: Option<String>, is_sender: bool) -> Vec<u8> {
+    if let Some(leg) = resource.pointer_mut("/transport_params/0").and_then(Value::as_object_mut) {
+        for (key, real) in [("mxl_domain_id", node_domain_id(is_sender)), ("mxl_flow_id", flow)] {
+            if leg.get(key).and_then(Value::as_str) == Some("auto") {
+                leg.insert(key.to_string(), real.map(Value::String).unwrap_or(Value::Null));
+            }
+        }
+    }
+    serde_json::to_vec(&resource).unwrap_or_default()
 }
 
 fn domain_id_from(is_sender: bool, env: impl Fn(&str) -> Option<String>) -> Option<String> {
@@ -170,6 +225,15 @@ fn merge_leg(
     let Some(patch_obj) = patch.as_object() else {
         return Ok(());
     };
+    // Nur `null`, `auto` oder eine UUID (Schema der MXL-Transportparameter).
+    if transport_urn == TRANSPORT_MXL
+        && ["mxl_domain_id", "mxl_flow_id"]
+            .iter()
+            .filter_map(|k| patch_obj.get(*k))
+            .any(|v| !(v.is_null() || v.as_str().is_some_and(|s| s == "auto" || is_mxl_uuid(s))))
+    {
+        return Err(());
+    }
     if transport_urn == TRANSPORT_MXL
         && !is_sender
         && patch_obj.get("mxl_flow_id").and_then(Value::as_str) == Some("auto")
@@ -596,6 +660,11 @@ impl<C: SenderControl, S: SenderSdp> SenderConnection<C, S> {
         let sub = strip_versioned_prefix(path, "senders", &self.sender_id)?;
 
         match (method, sub) {
+            ("GET", "active") if self.transport_urn == TRANSPORT_MXL => {
+                let resource = serde_json::to_value(&*self.state.lock().expect("lock poisoned")).unwrap_or_default();
+                let flow = SENDER_FLOWS.lock().expect("lock poisoned").iter().find(|(id, _)| *id == self.sender_id).map(|(_, f)| f.clone());
+                Some((200, "application/json", resolve_active(resource, flow, true)))
+            }
             ("GET", "staged") | ("GET", "active") => {
                 let state = self.state.lock().expect("lock poisoned");
                 Some((
@@ -605,6 +674,9 @@ impl<C: SenderControl, S: SenderSdp> SenderConnection<C, S> {
                 ))
             }
             ("PATCH", "staged") => Some(self.patch_staged(body)),
+            ("GET", "transportfile") if self.transport_urn == TRANSPORT_MXL => {
+                Some((404, "application/json", br#"{"code":404,"error":"MXL senders have no transport file","debug":null}"#.to_vec()))
+            }
             ("GET", "transportfile") => {
                 let state = self.state.lock().expect("lock poisoned");
                 Some((200, "application/sdp", self.sdp.sdp(&state).into_bytes()))
@@ -812,6 +884,11 @@ impl<C: ReceiverControl> ReceiverConnection<C> {
         let sub = strip_versioned_prefix(path, "receivers", &self.receiver_id)?;
 
         match (method, sub) {
+            ("GET", "active") if self.transport_urn == TRANSPORT_MXL => {
+                let resource = serde_json::to_value(&*self.state.lock().expect("lock poisoned")).unwrap_or_default();
+                let flow = None;
+                Some((200, "application/json", resolve_active(resource, flow, false)))
+            }
             ("GET", "staged") | ("GET", "active") => {
                 let state = self.state.lock().expect("lock poisoned");
                 Some((
@@ -1439,5 +1516,40 @@ mod default_sender_tests {
         assert!(default_sender_route("PATCH", "/x-nmos/connection/v1.2/single/senders/unbekannt/staged", b"{}").is_none());
         unregister_default_sender("ds-test-1");
         assert!(default_sender_route("GET", &format!("{base}/active"), b"").is_none());
+    }
+
+    /// domain_def.json wird einmal angelegt und danach unverändert gelesen; je Verzeichnis eine eigene ID.
+    #[test]
+    fn domain_definition_is_created_once_and_unique_per_directory() {
+        let base = std::env::temp_dir().join(format!("omp-domdef-{}", crate::idgen::new_v4()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let id = domain_definition_id(&a).expect("angelegt");
+        assert!(is_mxl_uuid(&id));
+        assert_eq!(domain_definition_id(&a).as_deref(), Some(id.as_str()));
+        assert_ne!(domain_definition_id(&b), Some(id));
+        std::fs::write(a.join("domain_def.json"), b"kaputt").unwrap();
+        assert_eq!(domain_definition_id(&a), None);
+        assert_eq!(std::fs::read(a.join("domain_def.json")).unwrap(), b"kaputt");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    /// BCP-007-03: kein transportfile, kein `auto` in /active, nur null/auto/UUID im PATCH.
+    #[test]
+    fn mxl_sender_follows_bcp_007_03() {
+        let flow = "550e8400-e29b-41d4-a716-446655440000";
+        let id = "bcp-sender-1";
+        note_sender_flow(id, Some(flow));
+        let conn = SenderConnection::new(id, DefaultSenderControl, DefaultSenderSdp);
+        let base = format!("/x-nmos/connection/v1.1/single/senders/{id}");
+        let (status, _, _) = conn.handle("GET", &format!("{base}/transportfile"), b"").unwrap();
+        assert_eq!(status, 404);
+        let (_, _, body) = conn.handle("GET", &format!("{base}/active"), b"").unwrap();
+        let active: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(active["transport_params"][0]["mxl_flow_id"], flow);
+        assert_ne!(active["transport_params"][0]["mxl_domain_id"], "auto");
+        let (status, _, _) = conn.handle("PATCH", &format!("{base}/staged"), br#"{"transport_params":[{"mxl_flow_id":"quatsch"}]}"#).unwrap();
+        assert_eq!(status, 400);
     }
 }

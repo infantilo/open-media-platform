@@ -7510,3 +7510,19 @@ Signalüberwachung und Transportzeiten im Messgerät (`omp-scope`).
 Zusätzlich: Hochformat → 16:9 auf der Handy-Seite (Balken/unscharfer Rand/Ausschnitt, per Headless-Browser geprüft) und
 Balken statt Verzerrung im Gateway für jeden Sender. Das Messgerät liest Prüfsignale nur aus `v210`-Eingängen; zwischen
 Rechnern setzt die Latenzmessung synchrone Uhren voraus.
+
+## Kapitel 118 — Zusammenspiel mit fremden MXL-Medienfunktionen (BCP-007-03 v1.0, BCP-004-01)
+
+Stand 2026-12-10.
+
+- **Audio-Index:** `openSamples`/`getSamples(index, n)` meinen `[index − n, index)`. Alle Nodes rufen das SDK jetzt über
+  `omp_mediaio::mxlsamples` mit dem ersten Index auf. Gegen den Schreiber aus `gst-mxl-rs` gemessen: Etikett vorher
+  9,99 ms zu spät, danach 0,0 ms. Alte und neue Nodes dürfen nicht gemischt laufen (10 ms Versatz).
+- **NMOS:** MXL-Sender/-Receiver ohne `interface_bindings`; `/transportfile` am MXL-Sender 404; `/active` ohne `auto`;
+  PATCH nur `null`/`auto`/UUID; Receiver mit `constraint_sets` (Medientyp) und `caps.version`; der Orchestrator lehnt
+  unpassende Medientypen mit 409 ab und kopiert die Domain-ID des Senders nicht mehr.
+- **`domain_def.json`** legt der erste Node je Domain-Verzeichnis an (eigene ID je Rechner und Domain).
+- **Offen:** `master_enable=false` an einem MXL-Sender stoppt das Schreiben nicht (Norm: MUSS); `mxl_flow_id` des
+  Receivers wird von einzelnen Nodes (u. a. Viewer) nicht ausgewertet, sie lösen über `sender_id` auf. Keine Prüfung mit
+  einem Test-Werkzeug der AMWA.
+

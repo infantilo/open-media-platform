@@ -11,6 +11,7 @@ package mxldomains
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -52,7 +53,8 @@ func ValidateName(name string) error {
 // Domain ist eine Domain samt Pfad.
 type Domain struct {
 	Name string `json:"name"`
-	// ID: die BCP-007-03-Domain-ID (UUIDv5 aus dem Namen, podmanrun.DomainID) — erscheint als mxl_domain_id in IS-05.
+	// ID: die BCP-007-03-Domain-ID, wie sie als mxl_domain_id in IS-05 erscheint — aus `domain_def.json` des Verzeichnisses
+	// auf diesem Rechner; solange noch kein Node sie angelegt hat, die aus dem Namen abgeleitete (podmanrun.DomainID).
 	ID          string `json:"id"`
 	Path        string `json:"path"`
 	Description string `json:"description,omitempty"`
@@ -87,7 +89,7 @@ func (s *Store) PathFor(name string) string {
 
 // List liefert die Standarddomain und alle benannten Domains (nach Namen).
 func (s *Store) List() ([]Domain, error) {
-	out := []Domain{{Name: DefaultName, ID: podmanrun.DomainID(DefaultName), Path: s.defaultPath, Default: true}}
+	out := []Domain{{Name: DefaultName, ID: domainID(DefaultName, s.defaultPath), Path: s.defaultPath, Default: true}}
 	rows, err := s.db.Query(`SELECT name, description, created_by, created_at, isolated FROM mxl_domains ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -100,7 +102,7 @@ func (s *Store) List() ([]Domain, error) {
 			return nil, err
 		}
 		d.Path = s.PathFor(d.Name)
-		d.ID = podmanrun.DomainID(d.Name)
+		d.ID = domainID(d.Name, d.Path)
 		named = append(named, d)
 	}
 	if err := rows.Err(); err != nil {
@@ -216,4 +218,14 @@ func (s *Store) Delete(name string) error {
 	}
 	_ = os.Remove(s.PathFor(name))
 	return nil
+}
+
+func domainID(name, path string) string {
+	var def struct {
+		ID string `json:"id"`
+	}
+	if b, err := os.ReadFile(filepath.Join(path, "domain_def.json")); err == nil && json.Unmarshal(b, &def) == nil && def.ID != "" {
+		return def.ID
+	}
+	return podmanrun.DomainID(name)
 }

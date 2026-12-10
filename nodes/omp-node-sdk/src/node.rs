@@ -434,6 +434,9 @@ fn build_sender_parts(
             if let Some(transport) = &spec.transport {
                 sender.transport = transport.clone();
             }
+            if sender.transport == is04::TRANSPORT_MXL {
+                sender.interface_bindings.clear();
+            }
             if let Some(flow_spec) = &spec.flow {
                 let source_id = match flow_spec {
                     FlowSpec::Audio {
@@ -550,7 +553,21 @@ fn build_receiver(
             }
         }
     }
+    if receiver.transport == is04::TRANSPORT_MXL {
+        declare_mxl_receiver(&mut receiver);
+    }
     receiver
+}
+
+/// BCP-007-03 für MXL-Receiver: keine Netzschnittstellen, Fähigkeiten als `constraint_sets` mit `version` (BCP-004-01).
+fn declare_mxl_receiver(receiver: &mut Receiver) {
+    receiver.interface_bindings.clear();
+    // `video/raw` ist der RTP-Vorgabewert; MXL-Bild ist `video/v210`.
+    if receiver.caps.media_types == ["video/raw"] {
+        receiver.caps.media_types = vec!["video/v210".to_string()];
+    }
+    receiver.caps.constraint_sets = Some(vec![serde_json::json!({"urn:x-nmos:cap:format:media_type": {"enum": receiver.caps.media_types}})]);
+    receiver.caps.version = Some(receiver.version.clone());
 }
 
 impl NodeHandle {
@@ -566,6 +583,7 @@ impl NodeHandle {
             let index = shared.device.senders.len();
             let (sender, source, flow) = build_sender_parts(&id, index, index, &spec, &shared.device.id, &self.label);
             crate::connection::register_default_sender(&id, spec.transport.as_deref());
+            crate::connection::note_sender_flow(&id, sender.flow_id.as_deref());
             shared.device.senders.push(id.clone());
             shared.device.version = is04::now_version();
             shared.extra_senders.push(ExtraSender { sender: sender.clone(), source: source.clone(), flow: flow.clone() });
@@ -806,6 +824,9 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     // Standard-IS-05-Sender-Endpunkte (connection.rs) für alle MXL-Sender, die der Node nicht selbst bedient.
     for (id, spec) in sender_ids.iter().zip(&config.senders) {
         crate::connection::register_default_sender(id, spec.transport.as_deref());
+    }
+    for sender in &senders {
+        crate::connection::note_sender_flow(&sender.id, sender.flow_id.as_deref());
     }
     let receivers: Vec<Receiver> = receiver_ids
         .iter()

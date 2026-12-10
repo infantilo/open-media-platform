@@ -211,7 +211,7 @@ func (c *Client) fillSuspiciouslyEmptyDevices(ctx context.Context, views []NodeV
 		}
 		for _, rc := range r.receivers {
 			views[t.ni].Receivers = append(views[t.ni].Receivers, ReceiverView{
-				ID: rc.ID, Label: rc.Label, DeviceID: rc.DeviceID, Format: rc.Format, Transport: rc.Transport, DiscoveredTags: rc.Tags[OMPTagsTag],
+				ID: rc.ID, Label: rc.Label, DeviceID: rc.DeviceID, Format: rc.Format, Transport: rc.Transport, DiscoveredTags: rc.Tags[OMPTagsTag], AcceptedMediaTypes: rc.acceptedMediaTypes(),
 			})
 		}
 		if r.sOK && r.rOK && len(r.senders) == 0 && len(r.receivers) == 0 {
@@ -447,12 +447,13 @@ func buildSnapshot(nodes []is04Node, devices []is04Device, senders []is04Sender,
 
 			for _, r := range receiversByDevice[d.ID] {
 				view.Receivers = append(view.Receivers, ReceiverView{
-					ID:             r.ID,
-					Label:          r.Label,
-					DeviceID:       r.DeviceID,
-					Format:         r.Format,
-					Transport:      r.Transport,
-					DiscoveredTags: r.Tags[OMPTagsTag],
+					ID:                 r.ID,
+					Label:              r.Label,
+					DeviceID:           r.DeviceID,
+					Format:             r.Format,
+					Transport:          r.Transport,
+					AcceptedMediaTypes: r.acceptedMediaTypes(),
+					DiscoveredTags:     r.Tags[OMPTagsTag],
 				})
 			}
 		}
@@ -599,6 +600,7 @@ func applyChannelCounts(views []NodeView, flows []is04Flow, sources []is04Source
 				sv := &views[ni].Senders[si]
 				sv.ChannelCount = channelsBySource[sourceByFlow[fid]]
 				if f, ok := flowByID[fid]; ok {
+					sv.MediaType = f.MediaType
 					sv.Width, sv.Height = f.FrameWidth, f.FrameHeight
 					if f.GrainRate != nil {
 						sv.RateNum, sv.RateDen = f.GrainRate.Numerator, f.GrainRate.Denominator

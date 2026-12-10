@@ -1211,7 +1211,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         ReceiverSpec {
                             id: Some(audio_receiver_id),
                             transport: Some(TRANSPORT_MXL.to_string()),
-                            media_types: Some(vec!["audio/L24".to_string()]),
+                            media_types: Some(vec!["audio/float32".to_string()]),
                             label: Some("Audio".to_string()),
                             ..Default::default()
                         },

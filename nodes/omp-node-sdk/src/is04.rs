@@ -581,6 +581,11 @@ pub struct ReceiverSubscription {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReceiverCaps {
     pub media_types: Vec<String>,
+    /// BCP-004-01; nur zusammen mit `version`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constraint_sets: Option<Vec<serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 /// Minimale Teilmenge eines IS-04-v1.3-Video-Receiver-Resource
@@ -619,6 +624,8 @@ impl Receiver {
             format: FORMAT_VIDEO.to_string(),
             caps: ReceiverCaps {
                 media_types: vec!["video/raw".to_string()],
+                constraint_sets: None,
+                version: None,
             },
         }
     }
