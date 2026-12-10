@@ -21,29 +21,19 @@
 //! `do-timestamp=true`, deren PTS ist damit die lokale ANKUNFTSzeit,
 //! enthält also gar keine Ursprungsinformation mehr).
 //!
-//! **Lipsync (`av_offset_ms`)** ist genau die Differenz dieser beiden
-//! Transportlatenzen — der Trick dabei: die (konstante, unbekannte)
-//! Umrechnung zwischen Uhren kürzt sich weg, und die beiden Flows müssen
-//! NICHT im selben Moment abgetastet werden:
+//! **Transportversatz (`av_offset_ms`)** ist die Differenz dieser beiden
+//! Transportlatenzen:
 //!
 //! ```text
 //! Δ = (Ankunft_V − Ursprung_V) − (Ankunft_A − Ursprung_A)
 //! ```
 //!
-//! Δ > 0 heißt: Video braucht länger durch das System als Audio, bezogen
-//! auf die Zeitstempel, die die Quelle beiden mitgegeben hat → **der Ton
-//! eilt dem Bild voraus**. Δ < 0 → der Ton hinkt nach.
-//!
-//! **Was diese Messung ehrlicherweise NICHT leistet:** sie misst den
-//! Versatz, den die MXL-TAI-Zeitstempel der beiden Flows beschreiben —
-//! sie kann nicht erkennen, ob eine Quelle Video und Audio schon
-//! gegeneinander verschoben *stempelt* (z. B. `MxlVideoOutput`s
-//! dokumentierter Vereinfachungspfad, der den Grain-Index bei der ersten
-//! Sample aus `get_current_index()` setzt statt aus der PTS). Genau
-//! solche Stempel-Fehler macht sie aber SICHTBAR, statt sie unbemerkt
-//! zu lassen — der Messwert ist der Versatz „wie die Zeitstempel ihn
-//! behaupten", und wenn der von der Realität abweicht, liegt der Fehler
-//! nachweisbar beim Schreiber.
+//! Δ > 0 heißt: Bildgrains stehen später bereit als Tonblöcke desselben
+//! Ursprungs-Zeitpunkts. Das ist **kein Lipsync-Wert**: ein Empfänger, der
+//! nach Zeitstempeln ausrichtet, gleicht es aus. Ob Bild und Ton
+//! gegeneinander verschoben *gestempelt* sind, zeigt nur der Inhalt
+//! (`avMarker.measure`, `omp_mediaio::avmarker`); nur dieser Wert wird nach
+//! EBU R 37 bewertet.
 
 /// Länge des gleitenden Messfensters für Min/Max/Jitter. Lifetime-Zähler
 /// (Grains/Drops/Diskontinuitäten) laufen davon unberührt weiter — ein
@@ -223,9 +213,8 @@ fn mean_ms(sum_ns: u64, count: u64) -> Option<f64> {
     (count > 0).then(|| sum_ns as f64 / count as f64 / 1e6)
 }
 
-/// A/V-Versatz am Tap: positiv = Ton eilt dem Bild voraus (Video braucht
-/// länger durch das System), negativ = Ton hinkt nach. Siehe Moduldoku
-/// für die Herleitung.
+/// Transportversatz am Tap: positiv = das Bild braucht länger durch das
+/// System als der Ton. Siehe Moduldoku.
 pub fn av_offset_ms(video: &TimingSnapshot, audio: &TimingSnapshot) -> Option<f64> {
     Some(video.latency_avg_ms? - audio.latency_avg_ms?)
 }

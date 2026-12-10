@@ -57,6 +57,9 @@ struct AvMarker {
     state: &'static str,
     offset_ms: Option<f64>,
     samples: usize,
+    /// Gemessene Flows: das Ergebnis gilt nur, solange genau diese verbunden sind.
+    video_flow: String,
+    audio_flow: String,
 }
 
 /// Zähler nur zeigen, wenn überhaupt Zeitstempel gelesen wurden.
@@ -170,9 +173,16 @@ struct ScopeStore {
 }
 
 impl ScopeStore {
-    /// A/V-Versatz aus den beiden geglätteten Transportlatenzen
-    /// (s. `timing`-Moduldoku). `None`, solange nicht BEIDE Flows
-    /// fließen — ein Lipsync-Wert aus nur einem Flow wäre erfunden.
+    /// Markermessung der gerade verbundenen Flows: `(Zustand, Versatz, Marker)`. Nach Umstecken verfällt sie.
+    fn marker(&self) -> (&'static str, Option<f64>, usize) {
+        let video = self.video_connected_flow_id.lock().expect("lock poisoned").clone();
+        let audio = self.audio_connected_flow_id.lock().expect("lock poisoned").clone();
+        let m = self.av_marker.lock().expect("lock poisoned");
+        if m.video_flow == video && m.audio_flow == audio { (m.state, m.offset_ms, m.samples) } else { ("", None, 0) }
+    }
+
+    /// Transportversatz: Differenz der geglätteten Transportlatenzen (s. `timing`-Moduldoku), **kein**
+    /// Lipsync-Wert. `None`, solange nicht BEIDE Flows fließen.
     fn av_offset_ms(&self) -> Option<f64> {
         timing::av_offset_ms(&self.video_measurements.timing(), &self.audio_measurements.timing())
     }
@@ -366,7 +376,7 @@ impl ParamStore for ScopeStore {
                 self.av_offset_ms(),
                 self.video_measurements.timing().nominal_cadence_ms,
             ))),
-            "avSyncVerdict" => Some(serde_json::json!(timing::sync_verdict(self.av_offset_ms()).as_str())),
+            "avSyncVerdict" => Some(serde_json::json!(timing::sync_verdict(self.marker().1).as_str())),
             "avSourceGroupMatch" => Some(serde_json::json!(
                 match flowmeta::same_group(&self.video_measurements.flow(), &self.audio_measurements.flow()) {
                     Some(true) => "dieselbe Quelle",
@@ -386,9 +396,9 @@ impl ParamStore for ScopeStore {
             "testSignalLevelErrorMax" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| {
                 l.iter().zip(omp_mediaio::tsstrip::LEVELS).map(|(got, want)| (got - f64::from(want)).abs()).fold(0.0, f64::max)
             }))),
-            "avMarkerState" => Some(serde_json::json!(self.av_marker.lock().expect("lock poisoned").state)),
-            "avMarkerOffsetMs" => Some(opt_f64_json(self.av_marker.lock().expect("lock poisoned").offset_ms)),
-            "avMarkerSamples" => Some(serde_json::json!(self.av_marker.lock().expect("lock poisoned").samples)),
+            "avMarkerState" => Some(serde_json::json!(self.marker().0)),
+            "avMarkerOffsetMs" => Some(opt_f64_json(self.marker().1)),
+            "avMarkerSamples" => Some(serde_json::json!(self.marker().2)),
 
             // --- MXL-Flow-Deklaration ---
             "videoFlowMediaType" => Some(opt_string_json(self.video_measurements.flow().media_type)),
@@ -469,7 +479,7 @@ impl ParamStore for ScopeStore {
             if state.state == "läuft" {
                 return Err(InvokeError::Unknown);
             }
-            *state = AvMarker { state: if video.is_empty() || audio.is_empty() { "Bild und Ton verbinden" } else { "läuft" }, ..Default::default() };
+            *state = AvMarker { state: if video.is_empty() || audio.is_empty() { "Bild und Ton verbinden" } else { "läuft" }, video_flow: video.clone(), audio_flow: audio.clone(), ..Default::default() };
             if state.state != "läuft" {
                 return Ok(());
             }
@@ -481,11 +491,11 @@ impl ParamStore for ScopeStore {
                 omp_mediaio::avmarker::measure(ctx.instance(), &video, &audio, seconds, 500.0, &std::sync::atomic::AtomicBool::new(false))
             });
             let mut state = state.lock().expect("lock poisoned");
-            *state = match result {
+            let measured = match result {
                 Ok(m) if !m.offsets_ms.is_empty() => {
                     let mut d = m.offsets_ms;
                     d.sort_by(f64::total_cmp);
-                    AvMarker { state: "gemessen", offset_ms: Some(d[d.len() / 2]), samples: d.len() }
+                    AvMarker { state: "gemessen", offset_ms: Some(d[d.len() / 2]), samples: d.len(), ..Default::default() }
                 }
                 Ok(_) => AvMarker { state: "kein Marker erkannt", ..Default::default() },
                 Err(e) => {
@@ -493,6 +503,7 @@ impl ParamStore for ScopeStore {
                     AvMarker { state: "Messung fehlgeschlagen", ..Default::default() }
                 }
             };
+            *state = AvMarker { video_flow: video, audio_flow: audio, ..measured };
         });
         Ok(())
     }

@@ -2344,12 +2344,15 @@ Von oben nach unten:
 
 - **Messbild** — Luma-Waveform (links) und Cb/Cr-Vektorskop (rechts).
 - **A/V-Timing (Lipsync)** — der Versatz zwischen Bild und Ton in
-  Millisekunden und in Bildern, gerechnet aus den Ursprungszeitstempeln,
-  die die Quelle den MXL-Grains mitgibt (nicht aus Ankunftszeiten). Der
-  grüne Bereich der Skala ist das nach **EBU R 37** zulässige Fenster:
-  der Ton darf dem Bild höchstens 40 ms vorauseilen und höchstens 60 ms
-  nachhinken. Ein positiver Wert heißt „Ton eilt vor", ein negativer
-  „Ton hinkt nach".
+  Millisekunden und in Bildern, **am Inhalt gemessen**: *Versatz am Inhalt
+  messen* wertet 10 s lang Weißbild und Tonimpuls aus (die Quelle muss Marker
+  senden). Der grüne Bereich der Skala ist das nach **EBU R 37** zulässige
+  Fenster: der Ton darf dem Bild höchstens 40 ms vorauseilen und höchstens
+  60 ms nachhinken. Ein positiver Wert heißt „Ton eilt vor", ein negativer
+  „Ton hinkt nach". Der Wert verfällt, sobald andere Flows verbunden werden.
+  Die Zeile *Transportversatz* darunter zeigt, wie viel später das Bild
+  bereitsteht als der Ton; das ist eine Laufzeit und kein Lipsync-Fehler,
+  weil Empfänger nach Zeitstempeln ausrichten können.
 - **Signalüberwachung** — Schwarzbild, Standbild und Stille. Alle drei
   schlagen erst an, wenn der Zustand ununterbrochen anhält (1 s bzw.
   2 s); ein einzelnes schwarzes Bild zwischen zwei Schnitten ist kein
@@ -2432,8 +2435,8 @@ die Seite den Streifen erst nach der Aufnahme einzeichnet.
 **Versatz am Inhalt und Bildqualität (Scope, Tab *Timing*).**
 
 - **Versatz am Inhalt messen** misst 10 s lang Weißbild und Tonimpuls in den verbundenen Flows und zeigt den Median
-  (positiv = Ton eilt dem Bild voraus). Er braucht Marker im Signal (`testSignalAvMarker` oder die Prüftafel unten). Die
-  Zahl darüber („A/V-Versatz“) beruht nur auf Transportzeiten.
+  (positiv = Ton eilt dem Bild voraus). Er braucht Marker im Signal (`testSignalAvMarker` oder die Prüftafel unten). Nur
+  dieser Wert wird nach EBU R 37 bewertet.
 - Mit Zeitstempel im Bild zählt das Scope **doppelte und fehlende Bilder**.
 - `testSignalLevels` an der Quelle legt eine **Pegeltreppe** ins Bild; das Scope zeigt Schwarz, Weiß und die größte
   Abweichung in 8-Bit-Stufen. Beides sind eigene Messungen, keine Normprüfung.

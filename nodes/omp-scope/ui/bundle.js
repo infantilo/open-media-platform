@@ -12,6 +12,8 @@ const T = (() => {
         "scp.d7607a": "Waveform / Vektorskop",
         "scp.a00fa5": "kein Video verbunden",
         "scp.18f42a": "kein Video-/Audio-Paar verbunden",
+        "scp.notMeasured": "noch nicht gemessen – „Versatz am Inhalt messen“ (braucht Marker im Signal)",
+        "scp.transportDiff": "Transportversatz: Bild {p0} gegenüber Ton (Ankunftszeit, kein Lipsync-Wert)",
         "scp.30b199": "Ton hinkt nach",
         "scp.dede84": "Ton eilt vor",
         "scp.3203b1": "Quellgruppe unbekannt",
@@ -20,7 +22,7 @@ const T = (() => {
         "scp.levels": "Pegeltreppe: Schwarz {p0}, Weiß {p1}, größte Abweichung {p2}",
         "scp.marker.run": "Versatz am Inhalt messen",
         "scp.marker.state": "Am Inhalt: {p0}",
-        "scp.marker.value": "Am Inhalt: {p0} ({p1} Marker, positiv = Ton eilt vor)",
+        "scp.marker.value": "{p0} Marker, positiv = Ton eilt vor",
         "scp.report": "Messprotokoll speichern",
         "scp.003b20": "Schwarzbild",
         "scp.bdaf0f": "Standbild",
@@ -63,7 +65,7 @@ const T = (() => {
         "scp.97b764": "Bilddifferenz",
         "scp.6d7bfd": "Audio-Quelle",
         "scp.0ab6cb": "Abtastrate",
-        "scp.f488c4": "· aus MXL-Ursprungszeitstempeln",
+        "scp.f488c4": "· am Inhalt gemessen",
         "scp.ee42eb": "Signalüberwachung",
         "scp.e71d24": "Audio-Pegel",
         "scp.00f47c": "Lautheit (EBU R 128)",
@@ -138,6 +140,8 @@ const T = (() => {
         "scp.d7607a": "Waveform / Vectorscope",
         "scp.a00fa5": "no video connected",
         "scp.18f42a": "no video/audio pair connected",
+        "scp.notMeasured": "not measured yet – “Measure offset from content” (needs markers in the signal)",
+        "scp.transportDiff": "Transport offset: picture {p0} against sound (arrival time, not a lip-sync value)",
         "scp.30b199": "Audio lags",
         "scp.dede84": "Audio leads",
         "scp.3203b1": "Source group unknown",
@@ -146,7 +150,7 @@ const T = (() => {
         "scp.levels": "Level staircase: black {p0}, white {p1}, largest deviation {p2}",
         "scp.marker.run": "Measure offset from content",
         "scp.marker.state": "From content: {p0}",
-        "scp.marker.value": "From content: {p0} ({p1} markers, positive = sound leads)",
+        "scp.marker.value": "{p0} markers, positive = sound leads",
         "scp.report": "Save measurement report",
         "v:läuft": "running",
         "v:gemessen": "measured",
@@ -194,7 +198,7 @@ const T = (() => {
         "scp.97b764": "Picture difference",
         "scp.6d7bfd": "Audio source",
         "scp.0ab6cb": "Sample rate",
-        "scp.f488c4": "· from MXL origin timestamps",
+        "scp.f488c4": "· measured from content",
         "scp.ee42eb": "Signal monitoring",
         "scp.e71d24": "Audio level",
         "scp.00f47c": "Loudness (EBU R 128)",
@@ -545,6 +549,7 @@ class OmpScopePanel extends HTMLElement {
     const qualityLine = line();
     const levelsLine = line();
     const markerLine = line();
+    const transportLine = line();
     const actions = document.createElement("div");
     actions.className = "center";
     const markerBtn = document.createElement("button");
@@ -572,7 +577,7 @@ class OmpScopePanel extends HTMLElement {
       URL.revokeObjectURL(a.href);
     });
     actions.append(markerBtn, reportBtn);
-    syncBox.append(syncBig, syncSub, scale, ticks, syncBadgeWrap, latencyLine, qualityLine, levelsLine, markerLine, actions);
+    syncBox.append(syncBig, syncSub, scale, ticks, syncBadgeWrap, latencyLine, qualityLine, levelsLine, markerLine, transportLine, actions);
 
     // --- QC-Alarme ---
     const chips = document.createElement("div");
@@ -982,17 +987,21 @@ class OmpScopePanel extends HTMLElement {
       show(markerLine, !!m.avMarkerState, () =>
         num(m.avMarkerOffsetMs) === undefined
           ? T("scp.marker.state", { p0: vt(m.avMarkerState) })
-          : T("scp.marker.value", { p0: signed(m.avMarkerOffsetMs, 1, "ms"), p1: m.avMarkerSamples }));
+          : T("scp.marker.value", { p0: m.avMarkerSamples }));
       markerBtn.disabled = m.avMarkerState === "läuft";
 
       // Lipsync
-      const offset = num(m.avOffsetMs);
+      const transport = num(m.avOffsetMs);
+      show(transportLine, transport !== undefined, () => T("scp.transportDiff", { p0: signed(transport, 0, "ms") }));
+      // Lipsync-Wert und R-37-Urteil nur aus der Messung am Inhalt.
+      const offset = num(m.avMarkerOffsetMs);
       syncBig.textContent = offset === undefined ? "–" : signed(offset, 1, "ms");
       if (offset === undefined) {
-        syncSub.textContent = T("scp.18f42a");
+        syncSub.textContent = T(m.videoConnectedFlowId && m.audioConnectedFlowId ? "scp.notMeasured" : "scp.18f42a");
         marker.style.display = "none";
       } else {
-        const frames = num(m.avOffsetFrames);
+        const period = num(m.videoGrainCadenceNominalMs);
+        const frames = period ? offset / period : undefined;
         syncSub.textContent =
           (frames === undefined ? "" : T("scp.ac4b1a", { p0: signed(frames, 2) })) +
           (offset > 0 ? T("scp.4b686e") : offset < 0 ? T("scp.3e11ba") : "deckungsgleich");

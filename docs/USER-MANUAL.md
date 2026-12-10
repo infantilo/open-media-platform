@@ -2306,12 +2306,15 @@ From top to bottom:
 
 - **Measurement picture** — luma waveform (left) and Cb/Cr vectorscope (right).
 - **A/V timing (lipsync)** — the offset between picture and sound in
-  milliseconds and in frames, computed from the origin timestamps
-  that the source gives the MXL grains (not from arrival times). The
-  green area of the scale is the window permitted according to **EBU R 37**:
-  the sound may lead the picture by at most 40 ms and lag
-  by at most 60 ms. A positive value means "sound leads", a negative one
-  "sound lags".
+  milliseconds and in frames, **measured from the content**: *Measure offset
+  from content* evaluates white frame and tone pulse for 10 s (the source has
+  to send markers). The green area of the scale is the window permitted
+  according to **EBU R 37**: the sound may lead the picture by at most 40 ms
+  and lag by at most 60 ms. A positive value means "sound leads", a negative
+  one "sound lags". The value expires as soon as other flows are connected.
+  The *transport offset* line below shows how much later the picture becomes
+  available than the sound; that is a delay, not a lip-sync error, because
+  receivers can align by timestamps.
 - **Signal monitoring** — black, freeze and silence. All three
   only trigger when the state persists uninterrupted (1 s or
   2 s); a single black picture between two cuts is not an
@@ -2395,7 +2398,7 @@ after capture.
 
 - **Measure offset from content** observes white frame and tone pulse in the connected flows for 10 s and shows the
   median (positive = sound leads picture). It needs markers in the signal (`testSignalAvMarker` or the test chart
-  below). The "A/V offset" figure above it is based on transport times only.
+  below). Only this value is rated against EBU R 37.
 - With a timestamp in the picture the Scope counts **repeated and missing frames**.
 - `testSignalLevels` on the source puts a **level staircase** into the picture; the Scope shows black, white and the
   largest deviation in 8-bit steps. These are our own measurements, not a standards compliance check.
