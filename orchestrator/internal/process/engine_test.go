@@ -981,3 +981,27 @@ func TestEngineWaitingStepIsPolledAtIntervalNotInATightLoop(t *testing.T) {
 		t.Fatalf("wartender Schritt wurde %d-mal geprüft; erwartet ein Takt von ~150 ms (2–12), nicht ein Dauertakt", n)
 	}
 }
+
+// Wartet eine Execution nur auf Menschen, wird selten nachgesehen — CompleteHumanTask muss sie sofort wecken.
+func TestEngineHumanTaskWakesImmediately(t *testing.T) {
+	engine, store := testEngine(t, WithPollInterval(3*time.Second))
+	_, v := publishedVersion(t, store, Definition{StartStepID: "review", Steps: []Step{{ID: "review", Type: StepTypeHumanTask}}})
+	exec, err := engine.Start(CreateExecutionParams{ProcessDefinitionID: v.ProcessDefinitionID, ProcessVersionID: v.ID, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	se := awaitStepExecution(t, store, exec.ID, "review", time.Second)
+	task := awaitHumanTask(t, store, se.ID, time.Second)
+	time.Sleep(200 * time.Millisecond) // Engine ist jetzt in der langen Pause
+	claimed, err := engine.CompleteHumanTask(task.ID, task.RowVersion, HumanTaskStatusClaimed, "", "")
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	if _, err := engine.CompleteHumanTask(claimed.ID, claimed.RowVersion, HumanTaskStatusApproved, "", ""); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	final := awaitExecutionStatus(t, store, exec.ID, 2*time.Second, StatusCompleted, StatusFailed)
+	if final.Status != StatusCompleted {
+		t.Fatalf("status = %s (%q)", final.Status, final.Error)
+	}
+}

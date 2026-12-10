@@ -43,6 +43,12 @@ import (
 // Projekt priorisiert).
 const DefaultPollInterval = 2 * time.Second
 
+// humanPollFactor: wartet eine Execution NUR auf Menschen (Aufgabe/Freigabe ohne Zeitgrenze), wird nur alle
+// pollInterval × humanPollFactor nachgesehen; CompleteHumanTask weckt sie sofort. Der Takt bleibt als Netz für
+// Änderungen an der Engine vorbei (anderer Prozess). Befund 2026-12-10: 40 offene Freigaben kosteten im 2-s-Takt
+// rund ein Drittel der Orchestrator-CPU.
+const humanPollFactor = 15
+
 // ErrVersionNotPublished wird von Engine.Start geliefert, wenn
 // CreateExecutionParams.ProcessVersionID auf eine noch nicht (oder
 // nicht mehr) veröffentlichte ProcessVersion verweist (A7) — per
@@ -63,6 +69,8 @@ type Engine struct {
 	executors    map[StepType]StepExecutor
 	events       EventPublisher
 	pollInterval time.Duration
+	// wake: je Execution ein Weckkanal (Puffer 1), geschützt durch mu.
+	wake map[string]chan struct{}
 
 	mu          sync.Mutex
 	cancelFuncs map[string]context.CancelFunc
@@ -98,6 +106,7 @@ func NewEngine(store *Store, opts ...EngineOption) *Engine {
 		executors:    make(map[StepType]StepExecutor),
 		pollInterval: DefaultPollInterval,
 		cancelFuncs:  make(map[string]context.CancelFunc),
+		wake:         make(map[string]chan struct{}),
 	}
 	for _, opt := range opts {
 		opt(e)
@@ -226,7 +235,14 @@ func (e *Engine) Resume(executionID string) (ProcessExecution, error) {
 // RecoverAll gelaufen ist) — der nächste RecoverAll/Start holt den
 // Fortschritt zuverlässig nach.
 func (e *Engine) CompleteHumanTask(humanTaskID string, expectedRowVersion int, status, decision, comment string) (HumanTask, error) {
-	return e.store.UpdateHumanTaskStatus(humanTaskID, expectedRowVersion, status, decision, comment)
+	task, err := e.store.UpdateHumanTaskStatus(humanTaskID, expectedRowVersion, status, decision, comment)
+	if err == nil {
+		select {
+		case e.wakeChan(task.ProcessExecutionID) <- struct{}{}:
+		default: // Weckruf steht schon an
+		}
+	}
+	return task, err
 }
 
 // RecoverAll sucht alle nicht-terminalen Executions (pending/running/
@@ -299,6 +315,11 @@ func (e *Engine) interrupt(executionID string) {
 // Neustart wiederaufgenommenen Lauf korrekt behandelt (kein separater
 // Recovery-Algorithmus nötig).
 func (e *Engine) run(ctx context.Context, executionID string) {
+	defer func() {
+		e.mu.Lock()
+		delete(e.wake, executionID)
+		e.mu.Unlock()
+	}()
 	// Absicherung gegen einen Programmierfehler in einem Drittanbieter-
 	// StepExecutor (Phase 4): ein Panic dort darf nicht den ganzen
 	// Orchestrator-Prozess mitreißen, nur den treibenden Zyklus dieser
@@ -387,12 +408,7 @@ func (e *Engine) run(ctx context.Context, executionID string) {
 		// die Datenbank abfragen: erst nach pollInterval erneut prüfen. Ohne diese Pause belegte jede wartende
 		// Execution dauerhaft CPU im Orchestrator und Postgres (Befund 2026-10-28 per CPU-Profil).
 		if after, err := e.store.ListStepExecutions(exec.ID); err == nil {
-			for _, se := range after {
-				if se.Status == StatusWaiting {
-					e.sleep(ctx, e.pollInterval)
-					break
-				}
-			}
+			e.waitForChange(ctx, executionID, version.Definition, after)
 		}
 	}
 }
@@ -765,6 +781,50 @@ func (e *Engine) runStep(ctx context.Context, exec ProcessExecution, step Step, 
 			}
 			return
 		}
+	}
+}
+
+func (e *Engine) wakeChan(executionID string) chan struct{} {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	c, ok := e.wake[executionID]
+	if !ok {
+		c = make(chan struct{}, 1)
+		e.wake[executionID] = c
+	}
+	return c
+}
+
+// waitForChange legt die Pause zwischen zwei Zyklen fest, wenn Schritte warten: kurz im Normalfall, lang (mit Weckruf),
+// wenn ausschließlich auf Menschen ohne Zeitgrenze gewartet wird.
+func (e *Engine) waitForChange(ctx context.Context, executionID string, def Definition, steps []ProcessStepExecution) {
+	waiting, humanOnly := false, true
+	for _, se := range steps {
+		if se.Status != StatusWaiting {
+			continue
+		}
+		waiting = true
+		human := false
+		for _, st := range def.Steps {
+			if st.ID == se.StepID {
+				human = (st.Type == StepTypeHumanTask || st.Type == StepTypeApproval) && st.TimeoutSeconds == 0
+			}
+		}
+		humanOnly = humanOnly && human
+	}
+	if !waiting {
+		return
+	}
+	d := e.pollInterval
+	if humanOnly {
+		d *= humanPollFactor
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-e.wakeChan(executionID):
+	case <-ctx.Done():
 	}
 }
 
