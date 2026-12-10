@@ -441,6 +441,7 @@ fn video_caps(
 pub type FrameHook = Box<dyn Fn(u64, Option<gst::ClockTime>) + Send>;
 
 pub struct MxlVideoOutput {
+    videorate: gst::Element,
     frame_hook: Arc<Mutex<Option<FrameHook>>>,
     valve: gst::Element,
     /// Gesetzt von [`MxlVideoOutput::gate_on_consumers`], solange geparkt.
@@ -493,6 +494,13 @@ impl MxlVideoOutput {
             RateMode::Videorate,
             false,
         )
+    }
+
+    /// Für Quellen, die selbst exakt in der Zielrate takten (`omp-source`s `videotestsrc`): jedes Bild geht sofort
+    /// weiter. Sonst hält `videorate` ein Bild, bis das nächste da ist (gemessen 2026-12-10 bei 25 fps: rund 54 ms).
+    /// Preis: Lücken werden nicht mehr mit Wiederholungen gefüllt. Vor dem Start der Pipeline aufrufen.
+    pub fn forward_immediately(&self) {
+        self.videorate.set_property("drop-only", true);
     }
 
     /// Wie [`Self::new`] für Halbbild-Quellen (z. B. 1080i50 einer Capture-Karte): Flow-Definition
@@ -930,6 +938,7 @@ impl MxlVideoOutput {
         });
 
         Ok(MxlVideoOutput {
+            videorate,
             frame_hook,
             valve,
             gate_parked: Arc::new(AtomicBool::new(false)),

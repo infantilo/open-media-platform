@@ -329,6 +329,8 @@ impl Pipeline {
             Arc::new(AtomicU64::new(0)),
         )
         .map_err(PipelineError)?;
+        // videotestsrc liefert exakt die Zielrate: kein Bild in `videorate` zurückhalten.
+        mxl_output.forward_immediately();
         mxl_output.set_active(true);
 
         let audiotestsrc = gst::ElementFactory::make("audiotestsrc")
