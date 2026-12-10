@@ -5,7 +5,7 @@
 > **Standards-first:** built directly on AMWA NMOS — IS-04 v1.3 for
 > discovery/registration, **IS-05 v1.1 and the current v1.2.0 release
 > served side by side** (wire-compatible, same handlers) for connection
-> management, IS-12/IS-14 for self-described control, BCP-008-01/02
+> management, self-describing nodes (own descriptor, modelled on the idea of IS-12/IS-14), BCP-008-01/02
 > for real receiver/sender health status (link, sync, connection/
 > transmission, stream/essence) on the network-facing nodes, and
 > **BCP-007-03** for standardized IS-05 connection management of MXL
@@ -25,7 +25,6 @@
 | AMWA NMOS IS-04 v1.3 | Discovery & registration | Official AMWA NMOS Testing Tool, in CI on every push |
 | AMWA NMOS IS-05 v1.1 + v1.2.0 | Connection management, both API versions served side by side | Official AMWA NMOS Testing Tool — 62/62 checks, zero accepted exceptions |
 | AMWA NMOS IS-08 | Audio channel mapping | Real `audiomixmatrix` routing over the standard API, round-trip live-verified |
-| AMWA NMOS IS-12 / IS-14 | Self-described control (no built-in node-type knowledge) | Every node self-describes; new node types integrate with zero orchestrator changes |
 | AMWA BCP-003-01 | Secure transport for the NMOS control plane | Registry over TLS, opt-in, same model as orchestrator↔node mTLS |
 | AMWA BCP-007-03 | MXL as a standardized NMOS transport, not a proprietary one | Own schema-conformance tool against the real published JSON schemas (spec too new for an official AMWA suite yet) |
 | AMWA BCP-008-01/02 | Receiver/sender health status | Real signals (GStreamer jitterbuffer stats, PTP lock, DeckLink cable lock, SRT stats), live-verified |
@@ -41,6 +40,17 @@
 | EBU R 103 v3.0 | Video signal tolerance (RGB/Y gamut, 1 % area rule, prescribed pre-filter) | `omp-scope` live alarm and a file-QC check; one set of test vectors in Rust and Go; file QC run on real generated files (approximation: measured on a downscaled image) |
 | EBU Tech 3293 v1.10 (EBUCore) | Metadata exchange for assets, including your own dynamic fields | Export validated against the official `ebucore.xsd` 1.10.1; round trip keeps dynamic fields; import preview |
 | EBU R 143 v3.0 | Cybersecurity requirements for media vendors' products | Honest control-by-control assessment in `docs/berichte/R143-KONFORMITAET.md` (8 met, 18 partly, 1 open of 28) — an assessment, not a certification |
+
+### Interoperability with independent projects
+
+**[mxl-stack](https://github.com/LeeO86/mxl-stack) by LeeO86** — open-source MXL media functions with their own NMOS
+nodes and web UIs, developed independently of OpenMediaPlatform. Three of them (Test Player 1.3.1, Colour Corrector
+1.2.3, SRT Gateway 1.5.1) run here as unmodified container images: they start from the node catalog and register in the
+same NMOS registry. Test Player and OpenMediaPlatform's own source were each connected to the Colour Corrector over
+IS-05 / MXL (BCP-007-03), with the corrector reading the flow live (checked on one host, 10 December 2026; the SRT
+Gateway has not been checked with a media connection in that run). The adapter lives on the OpenMediaPlatform side:
+[how it works](docs/funktionen/MXL-STACK-FUNKTIONEN.md) (German) ·
+[add your own function](docs/funktionen/ADD-YOUR-OWN-FUNCTION.md).
 
 > **Reading this table:** "verified" means the check named in the right-hand column was run. Except where the official
 > AMWA test tool is named, no row is a certification or a third-party conformance statement, and OpenMediaPlatform is
@@ -78,7 +88,7 @@ need to know or care what they do.
 
 Domain functions such as playout (channels, triggers, as-run), audio output rules and cloud capacity are **modules** of the orchestrator rather than core features: each registers its routes, background jobs, metrics and UI tab through a small interface, can be switched off with `OMP_MODULES_DISABLE`, and the core does not import any of them (`docs/entwicklung/MODULE-SCHREIBEN.md`).
 
-An essential part of the architecture is also the NMOS Control Framework (IS-12/IS-14). Each service describes its own parameters and capabilities. Therefore, the orchestrator doesn't need to know whether it's a video mixer, audio mixer, or a future node type. New components can be integrated without requiring any modifications to the orchestrator. This self-description capability is precisely what makes the platform scalable in the long term.
+An essential part of the architecture is self-description: each service describes its own parameters and capabilities (our own descriptor, modelled on the idea of the NMOS Control Framework IS-12/IS-14, which is not implemented). Therefore, the orchestrator doesn't need to know whether it's a video mixer, audio mixer, or a future node type. New components can be integrated without requiring any modifications to the orchestrator. This self-description capability is precisely what makes the platform scalable in the long term.
 
 Although the project is still in its early stages, the current version is already fully functional on my Chromebook. For me, this is important proof that modern broadcast architectures can initially be developed and validated with manageable resources. The installer has also been verified on a fresh **Proxmox** server (clean Debian 13 VM, installed and started with `install.sh`), i.e. beyond the development machine.
 
@@ -348,8 +358,8 @@ Full walkthroughs and context for every screen above are in
 - EBU DMF-style service decomposition — a mixer, a player, a graphics
   engine, etc. are independent, self-describing processes, not modules
   inside a monolith.
-- AMWA NMOS IS-04 v1.3/IS-05 for discovery and routing; IS-12/IS-14 for
-  self-described parameters and methods — the orchestrator never has
+- AMWA NMOS IS-04 v1.3/IS-05 for discovery and routing; own node descriptors
+  (not IS-12/IS-14) for self-described parameters and methods — the orchestrator never has
   built-in knowledge of a specific node type. IS-05 serves both the
   v1.1.x line and the current **v1.2.0** release side by side (wire-
   compatible, same handlers) so existing v1.1 controllers keep working
@@ -523,7 +533,7 @@ definitions, versions with an immutable-once-published lifecycle, and executions
 that survive an orchestrator restart mid-run (crash-recovery is a
 tested requirement, not an afterthought). The step vocabulary covers
 task, media function (drives any self-described node method through
-the same IS-12/14 contract the Flow Editor uses), service call,
+the same node contract the Flow Editor uses), service call,
 allow-listed shell script (`ffmpeg`/`ffprobe` auto-detected on the
 host, nothing else runs unless explicitly allow-listed) — with a
 **guided assistant** on top rather than raw CLI flags, built entirely
