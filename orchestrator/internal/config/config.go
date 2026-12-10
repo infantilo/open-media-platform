@@ -35,6 +35,8 @@ type Config struct {
 	Listen string
 	// RegistryURL zeigt auf die NMOS-Registry (IS-04 Query/Registration API).
 	RegistryURL string
+	// RegistrySubscribe: Änderungen per Query-API-Abo (WebSocket) statt Abfragen (OMP_REGISTRY_SUBSCRIBE, Default an).
+	RegistrySubscribe bool
 	// OrchestratorURL ist die von gestarteten Instanzen erreichbare
 	// Basis-URL des Orchestrators selbst (ARCHITECTURE.md §24.1,
 	// UMSETZUNG.md C16) — genutzt von Control-Plane-Nodes
@@ -307,6 +309,10 @@ func Load() Config {
 	// unterschiedlichem OMP_NODE_ID, aber ohne explizit gesetztem
 	// OMP_RAFT_DATA_DIR, versehentlich denselben Log/Snapshot-Ordner
 	// teilen).
+	registrySubscribe, err := strconv.ParseBool(getEnv("OMP_REGISTRY_SUBSCRIBE", "true"))
+	if err != nil {
+		registrySubscribe = true
+	}
 	clusterNodeID := getEnv("OMP_NODE_ID", "node-1")
 	clusterJoin, _ := strconv.ParseBool(getEnv("OMP_CLUSTER_JOIN", "false"))
 	minioUseSSL, _ := strconv.ParseBool(getEnv("OMP_MINIO_USE_SSL", "false"))
@@ -314,6 +320,7 @@ func Load() Config {
 		Listen:             getEnv("OMP_LISTEN", ":8000"),
 		OrchestratorURL:    getEnv("OMP_ORCHESTRATOR_URL", "http://localhost:8000"),
 		RegistryURL:        getEnv("OMP_REGISTRY_URL", "http://127.0.0.1:8010"),
+		RegistrySubscribe:  registrySubscribe,
 		NatsURL:            getEnv("OMP_NATS_URL", defaultNatsURL),
 		NodeNatsURL:        getEnv("OMP_NODE_NATS_URL", getEnv("OMP_NATS_URL", defaultNatsURL)),
 		UIDir:              getEnv("OMP_UI_DIR", "../ui"),

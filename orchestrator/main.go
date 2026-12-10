@@ -629,6 +629,9 @@ func main() {
 		}
 		hub.Broadcast(sse.Event{Type: eventType, Data: data})
 	}
+	if cfg.RegistrySubscribe {
+		registryClient.Subscribe(ctx)
+	}
 	go poller.Run(ctx)
 	graphSvc.SetMemory(graph.SQLMemory{DB: database})
 	go graphSvc.Run(ctx)

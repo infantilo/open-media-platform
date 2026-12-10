@@ -1135,6 +1135,16 @@ Linux: udev-Regel auf dem **Bedienplatz-Rechner** (`make streamdeck-udev [ARGS=-
 `./install.sh --streamdeck-udev`; siehe auch `docs/INSTALLATION.md` §6). Testseite/Simulator: `/streamdeck-sim` (Orchestrator-Route; eingebettet im Panel der Konsole).
 Der Simulator skaliert auf die Fensterbreite. Tests: `cd ui && deno test -A shell/streamdeck`.
 
+### Große Anlagen: Änderungen aus der NMOS-Registry
+
+Der Orchestrator abonniert die Query-API der Registry (WebSocket, Port 8011) und bekommt nur Änderungen gemeldet.
+Neue und entfernte Nodes erscheinen so in rund einer Sekunde, und die Registry muss ihren Bestand nicht alle paar
+Sekunden neu ausliefern (Messung mit 500 simulierten Nodes: Orchestrator 21 % → 9 % eines Kerns, Registry 112 % → 79 %;
+der Rest der Registry-Last sind vor allem die Lebenszeichen der Nodes). Ist das Abo nicht erreichbar (Firewall,
+Neustart der Registry), fragt der Orchestrator wie früher ab, bei großen Anlagen entsprechend seltener (höchstens alle
+15 s), schreibt „Registry-Abo unterbrochen“ ins Log und verbindet sich selbst neu. Alle 5 Minuten holt er den
+Bestand vollständig neu. Abschalten: `OMP_REGISTRY_SUBSCRIBE=false`.
+
 ## 10. Echtzeit-Betrieb (deterministisches Timing, Host-Tuning)
 
 OMP selbst setzt **keine** Echtzeit-Prioritäten, Affinitäten oder Speichersperren;

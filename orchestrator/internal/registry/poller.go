@@ -9,8 +9,7 @@ import (
 )
 
 // PollInterval ist der Abstand zwischen zwei Abfragen der Query-API
-// (UMSETZUNG.md A5: "Poll alle 2s reicht", spätere Schritte ersetzen das
-// ggf. durch eine WebSocket-Subscription).
+// (UMSETZUNG.md A5); mit Abo (subscribe.go) wird zusätzlich bei jeder Änderung sofort ausgewertet.
 const PollInterval = 2 * time.Second
 
 // ChangeFunc wird für jede erkannte Node-Inventar-Änderung aufgerufen.
@@ -69,23 +68,46 @@ func NewPoller(client *Client, store *Store) *Poller {
 // geloggt, der Store behält den letzten guten Stand.
 func (p *Poller) Run(ctx context.Context) {
 	p.pollOnce(ctx)
+	last := time.Now()
 
-	// Adaptiver Takt (Lastfund 2026-11-12): bei grossen Installationen dauert ein Poll fast so lange wie das Intervall
-	// (500 Nodes ~0,9 s, 1000 ~2 s); dann wuerde der Orchestrator dauerhaft nur noch pollen. Pause = max(Intervall, 2 x letzte
-	// Dauer) begrenzt die Poll-Last auf ein Drittel eines Kerns.
+	// Mit Abo löst eine Änderung sofort aus; der Takt bleibt für die Offline-Erkennung (HealthStaleAfter) und kostet
+	// dann keine Anfragen. Ohne Abo ist er die einzige Quelle.
+	timer := time.NewTimer(p.interval())
+	defer timer.Stop()
 	for {
-		wait := PollInterval
-		if d := 2 * p.store.PollDuration(); d > wait {
-			wait = d
-		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
-			p.pollOnce(ctx)
+		case <-timer.C:
+		case <-p.client.Changed():
+			// Änderungen kurz sammeln; bei dauerndem Wechsel höchstens ein Drittel eines Kerns.
+			gap := max(changeSettle, 2*p.store.PollDuration())
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(max(changeSettle, gap-time.Since(last))):
+			}
 		}
+		p.pollOnce(ctx)
+		last = time.Now()
+		timer.Reset(p.interval())
 	}
 }
+
+// changeSettle: eine Anmeldung trifft als mehrere Meldungen ein (Node, Device, Sender …).
+const changeSettle = 100 * time.Millisecond
+
+// interval: beim Abfragen wächst der Abstand mit der Dauer eines Abrufs (500 Nodes ~0,65 s → ~4 s), weil jeder Abruf
+// die Registry etwa doppelt so lange beschäftigt (Messung 2026-12-10). Aus dem Abo kostet ein Lauf die Registry nichts.
+func (p *Poller) interval() time.Duration {
+	d := p.store.PollDuration()
+	if p.client.Subscribed() {
+		return max(PollInterval, 2*d)
+	}
+	return min(max(PollInterval, 6*d), maxPollInterval)
+}
+
+const maxPollInterval = 15 * time.Second
 
 // PollNow stößt außerhalb des regulären `PollInterval`-Takts sofort
 // einen einzelnen Poll-Zyklus an (Nutzerfund 2026-09-03, `workflows.
@@ -97,6 +119,12 @@ func (p *Poller) Run(ctx context.Context) {
 // aufräumt, den bereits ungebundenen, aber im Graphen noch nicht
 // verschwundenen Node kurz einzeln im Flow-Editor aufblitzen lässt.
 func (p *Poller) PollNow(ctx context.Context) {
+	if p.client.Subscribed() {
+		select { // die Abmeldung kommt als Meldung; ihr kurz Zeit geben
+		case <-ctx.Done():
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 	p.pollOnce(ctx)
 }
 

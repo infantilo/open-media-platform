@@ -52,7 +52,7 @@ func ItemsLang(active *config.Config, overrides map[string]string, lang string) 
 }
 
 var enStartup = map[string]string{
-	"OMP_LISTEN": "Listen address", "OMP_ORCHESTRATOR_URL": "Orchestrator URL", "OMP_REGISTRY_URL": "NMOS registry", "OMP_NATS_URL": "NATS",
+	"OMP_LISTEN": "Listen address", "OMP_ORCHESTRATOR_URL": "Orchestrator URL", "OMP_REGISTRY_URL": "NMOS registry", "OMP_REGISTRY_SUBSCRIBE": "Subscribe to registry changes", "OMP_NATS_URL": "NATS",
 	"OMP_POSTGRES_URL": "Database", "OMP_AUTH_JWT_SECRET": "JWT secret", "OMP_STORAGE_SECRET_KEY": "Storage master key",
 	"OMP_MTLS_ENABLED": "mTLS", "OMP_NATS_TLS_ENABLED": "NATS TLS", "OMP_REGISTRY_TLS_ENABLED": "Registry TLS", "OMP_UI_DIR": "UI directory",
 	"OMP_CATALOG_PATH": "Catalog", "OMP_BACKUP_DIR": "Backup directory", "OMP_UPDATE_DIR": "Update storage", "OMP_NODE_VERSIONS_DIR": "Version store",

@@ -31,3 +31,5 @@ go build -o /tmp/fakenodes tools/loadtest/fakenodes.go && nice /tmp/fakenodes -n
 curl -s localhost:8000/metrics | grep -E 'omp_registry_(nodes|poll_duration)'
 ```
 Die simulierten Nodes erscheinen kurz als offline/neu im UI und lösen SSE-Ereignisse aus; danach per SIGTERM beenden (meldet ab).
+
+Mit dem Registry-Abo (Standard) sagt `omp_registry_poll_duration_seconds` nur noch die Auswertzeit; zum Vergleich mit Abfragen den Orchestrator mit `OMP_REGISTRY_SUBSCRIBE=false` starten.

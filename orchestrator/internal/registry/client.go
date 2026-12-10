@@ -38,6 +38,9 @@ type Client struct {
 	cacheMu sync.Mutex
 	pages   map[string]cachedPage
 	decoded map[string]cachedResource
+
+	// mirror: Abbild aus den Abos (s. subscribe.go); nil = nur abfragen.
+	mirror *mirror
 }
 
 type cachedPage struct {
@@ -49,6 +52,9 @@ type cachedResource struct {
 	raw   []byte
 	value reflect.Value
 }
+
+// maxCachedPages begrenzt die gemerkten Antwortseiten (veraltete Adressen bleiben sonst liegen).
+const maxCachedPages = 128
 
 // emptyRecheckAfter: wie lange ein als leer bestätigtes Device nicht erneut
 // gezielt abgefragt wird.
@@ -261,6 +267,11 @@ func hasSenderOrReceiverFor(view NodeView, deviceID string) bool {
 // paging.limit=100 gefragt und dem `rel="next"`-Link bis zur leeren Seite
 // gefolgt.
 func (c *Client) getJSON(ctx context.Context, resource string, dst any) error {
+	if c.mirror != nil {
+		if raw, ok := c.mirror.list(resource); ok {
+			return c.decode(resource, raw, dst)
+		}
+	}
 	sep := "?"
 	if strings.Contains(resource, "?") {
 		sep = "&"
@@ -346,7 +357,8 @@ func (c *Client) decode(resource string, raw []byte, dst any) error {
 
 // pageItems zerlegt eine Seite in ihre Einträge, bei unverändertem Inhalt ohne erneutes Auswerten.
 func (c *Client) pageItems(url string, body []byte) ([]json.RawMessage, error) {
-	stable := !strings.Contains(url, "paging.since=") && !strings.Contains(url, "paging.until=") && !strings.Contains(url, "device_id=")
+	// Auch die Folgeseiten merken; ihre Adressen ändern sich mit dem Bestand, deshalb ist die Menge begrenzt.
+	stable := !strings.Contains(url, "device_id=")
 	if stable {
 		c.cacheMu.Lock()
 		hit, ok := c.pages[url]
@@ -361,7 +373,7 @@ func (c *Client) pageItems(url string, body []byte) ([]json.RawMessage, error) {
 	}
 	if stable {
 		c.cacheMu.Lock()
-		if c.pages == nil {
+		if c.pages == nil || len(c.pages) >= maxCachedPages {
 			c.pages = map[string]cachedPage{}
 		}
 		c.pages[url] = cachedPage{body: body, items: items}

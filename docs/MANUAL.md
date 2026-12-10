@@ -1111,6 +1111,16 @@ Linux: udev rule on the **operator-position machine** (`make streamdeck-udev [AR
 `./install.sh --streamdeck-udev`; see also `docs/INSTALLATION.md` §6). Test page/simulator: `/streamdeck-sim` (orchestrator route; embedded in the console panel).
 The simulator scales to the window width. Tests: `cd ui && deno test -A shell/streamdeck`.
 
+### Large installations: changes from the NMOS registry
+
+The orchestrator subscribes to the registry's query API (WebSocket, port 8011) and is only told about changes. New and
+removed nodes show up within about a second, and the registry no longer has to deliver its whole content every few
+seconds (measured with 500 simulated nodes: orchestrator 21 % → 9 % of one core, registry 112 % → 79 %; what remains of
+the registry load is mainly the nodes' heartbeats). If the subscription cannot be reached (firewall, registry restart),
+the orchestrator polls as before, less often in large installations (at most every 15 s), logs "Registry-Abo
+unterbrochen" and reconnects by itself. Every 5 minutes it fetches the whole content again. To switch off:
+`OMP_REGISTRY_SUBSCRIBE=false`.
+
 ## 10. Real-time operation (deterministic timing, host tuning)
 
 OMP itself sets **no** real-time priorities, affinities or memory locks;
