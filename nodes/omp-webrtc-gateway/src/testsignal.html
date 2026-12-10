@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OMP Prüftafel</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; color:#888; font:16px system-ui, sans-serif; }
+  #flash { position:fixed; inset:0; background:#000; }
+  #setup { position:fixed; inset:0; display:flex; flex-direction:column; gap:16px; align-items:center; justify-content:center; padding:24px; text-align:center; }
+  button { font:inherit; padding:12px 24px; }
+</style>
+</head>
+<body>
+<div id="flash"></div>
+<div id="setup">
+  <p id="text"></p>
+  <button id="start"></button>
+  <p id="info"></p>
+</div>
+<script>
+// Prüftafel für Kamera-Messungen: zu jeder vollen Sekunde der Server-Uhr ein weißer Blitz und ein Piep. Die Kamera filmt
+// diesen Bildschirm bildfüllend; das Gateway misst daraus die Latenz (camTestVideoLatencyMs / camTestAudioLatencyMs).
+const de = (navigator.language || 'de').toLowerCase().startsWith('de');
+const $ = (id) => document.getElementById(id);
+$('text').textContent = de
+  ? 'Diesen Bildschirm mit der zu prüfenden Kamera bildfüllend filmen. Lautsprecher an. Der Bildschirm blitzt einmal je Sekunde.'
+  : 'Film this screen with the camera under test so that it fills the picture. Speaker on. The screen flashes once per second.';
+$('start').textContent = 'Start';
+let offset = 0;
+async function sync() {
+  let best = null;
+  for (let i = 0; i < 10; i++) {
+    const t0 = Date.now();
+    const r = await fetch('clock', { cache: 'no-store' }).then((x) => x.json());
+    const t1 = Date.now();
+    if (!best || t1 - t0 < best.rtt) best = { rtt: t1 - t0, off: r.ms - (t0 + t1) / 2 };
+  }
+  offset = best.off;
+  return best;
+}
+$('start').addEventListener('click', async () => {
+  const audio = new AudioContext();
+  const best = await sync();
+  $('setup').style.display = 'none';
+  try { await document.documentElement.requestFullscreen(); } catch (_) {}
+  try { await navigator.wakeLock?.request('screen'); } catch (_) {}
+  console.log('clock offset', best.off, 'rtt', best.rtt);
+  let scheduled = 0;
+  const frame = () => {
+    const now = Date.now() + offset;
+    $('flash').style.background = now % 1000 < 80 ? '#fff' : '#000';
+    // Piep für die nächste volle Sekunde vorab in die Audio-Zeit legen (Ausgabeverzögerung ausgeglichen).
+    const next = Math.floor(now / 1000) + 1;
+    const inS = (next * 1000 - now) / 1000;
+    const lead = audio.outputLatency || audio.baseLatency || 0;
+    if (next !== scheduled && inS > lead && inS < lead + 0.4) {
+      scheduled = next;
+      const osc = audio.createOscillator();
+      osc.frequency.value = 1000;
+      osc.connect(audio.destination);
+      osc.start(audio.currentTime + inS - lead);
+      osc.stop(audio.currentTime + inS - lead + 0.06);
+    }
+    requestAnimationFrame(frame);
+  };
+  frame();
+});
+</script>
+</body>
+</html>

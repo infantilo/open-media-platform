@@ -51,6 +51,7 @@ pub struct Config {
 // Latenzmessung (Schritt 2): Zeitstempel-Streifen im Bild
 // ---------------------------------------------------------------------
 
+use omp_mediaio::camtest::EdgeTimer;
 use omp_mediaio::tsstrip::decode_luma8 as decode_timestamp_strip;
 
 const LATENCY_WINDOW: usize = 50;
@@ -104,6 +105,65 @@ pub fn server_epoch_ms() -> u64 {
     now_epoch_ms()
 }
 
+/// Messung einer gefilmten Prüftafel (`testsignal.html`, `omp_mediaio::camtest`).
+#[derive(Default)]
+pub struct CamTest {
+    video: Mutex<EdgeTimer>,
+    audio: Mutex<EdgeTimer>,
+}
+
+impl CamTest {
+    /// (Bild, Ton) in ms; `None`, solange keine Prüftafel erkannt wird.
+    pub fn latencies(&self) -> (Option<f64>, Option<f64>) {
+        let now = now_epoch_ms();
+        (self.video.lock().expect("lock poisoned").latency_ms(now), self.audio.lock().expect("lock poisoned").latency_ms(now))
+    }
+}
+
+/// Mittlere Helligkeit (jedes 8. Pixel jeder 8. Zeile) hinter dem Video-Decoder.
+fn install_cam_video_probe(decoder_src: &gst::Pad, test: Arc<CamTest>) {
+    decoder_src.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+        let now = now_epoch_ms();
+        if let Some(buffer) = info.buffer()
+            && let Some(vinfo) = pad.current_caps().and_then(|c| gst_video::VideoInfo::from_caps(&c).ok())
+            && let Ok(frame) = gst_video::VideoFrameRef::from_buffer_ref_readable(buffer, &vinfo)
+            && let Ok(luma) = frame.plane_data(0)
+        {
+            let (width, stride) = (vinfo.width() as usize, frame.plane_stride()[0] as usize);
+            let (mut sum, mut n) = (0u64, 0u64);
+            for row in luma.chunks(stride.max(1)).take(vinfo.height() as usize).step_by(8) {
+                for px in row.iter().take(width).step_by(8) {
+                    sum += u64::from(*px);
+                    n += 1;
+                }
+            }
+            test.video.lock().expect("lock poisoned").feed(now, sum as f64 / n.max(1) as f64, 60.0);
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
+/// Spitzenpegel hinter dem Opus-Decoder (S16LE); der Zeitpunkt wird auf das erste laute Sample im Puffer gelegt.
+fn install_cam_audio_probe(decoder_src: &gst::Pad, test: Arc<CamTest>) {
+    decoder_src.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+        let now = now_epoch_ms();
+        if let Some(buffer) = info.buffer()
+            && let Some(caps) = pad.current_caps()
+            && let Some(s) = caps.structure(0)
+            && s.get::<&str>("format").is_ok_and(|f| f == "S16LE")
+            && let (Ok(channels), Ok(rate)) = (s.get::<i32>("channels"), s.get::<i32>("rate"))
+            && let Ok(map) = buffer.map_readable()
+        {
+            let samples: Vec<i32> = map.chunks_exact(2).map(|b| i32::from(i16::from_le_bytes([b[0], b[1]])).abs()).collect();
+            let peak = samples.iter().copied().max().unwrap_or(0);
+            let first = samples.iter().position(|v| *v > peak / 2).unwrap_or(0) / channels.max(1) as usize;
+            let at = now + (first as u64 * 1000 / rate.max(1) as u64);
+            test.audio.lock().expect("lock poisoned").feed(at, f64::from(peak), 3000.0);
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
 fn install_latency_probe(decoder_src: &gst::Pad, stats: Arc<LatencyStats>) {
     decoder_src.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
         let Some(buffer) = info.buffer() else {
@@ -152,6 +212,7 @@ pub struct Gateway {
     pub heartbeat: Arc<AtomicU64>,
     shutdown: Arc<AtomicBool>,
     latency: Arc<LatencyStats>,
+    cam_test: Arc<CamTest>,
     /// Anzahl der bisher am Video-Ausgang angekommenen Bilder (für den BCP-008-Sender-Monitor).
     frames: Arc<AtomicU64>,
 }
@@ -173,9 +234,25 @@ impl Gateway {
             .add_many([&video_tail, &audio_tail])
             .map_err(|e| format!("pipeline add: {e}"))?;
 
+        // Seitenverhältnis erhalten: ohne festes Pixel-Seitenverhältnis 1:1 verzerrt `videoscale` ein Hochformat-Bild auf das
+        // Querformat des Flows, statt Balken zu setzen (MXL kennt kein Pixel-Seitenverhältnis).
+        let video_fit = make("videoscale")?;
+        let video_square = gst::ElementFactory::make("capsfilter")
+            .property(
+                "caps",
+                gst::Caps::builder("video/x-raw")
+                    .field("width", config.width as i32)
+                    .field("height", config.height as i32)
+                    .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+                    .build(),
+            )
+            .build()
+            .map_err(|e| format!("capsfilter: {e}"))?;
+        pipeline.add_many([&video_fit, &video_square]).map_err(|e| format!("pipeline add: {e}"))?;
+        gst::Element::link_many([&video_tail, &video_fit, &video_square]).map_err(|e| format!("link video fit: {e}"))?;
         let video_out = MxlVideoOutput::new(
             &pipeline,
-            &video_tail,
+            &video_square,
             context.clone(),
             &config.flow_id,
             &config.label,
@@ -260,6 +337,7 @@ impl Gateway {
             connection_state: Arc::new(Mutex::new("none".to_string())),
             latency_ms: config.latency_ms,
             heartbeat,
+            cam_test: Arc::default(),
             shutdown,
             latency: Arc::new(LatencyStats::default()),
             frames,
@@ -280,6 +358,10 @@ impl Gateway {
 
     pub fn latency_stats(&self) -> Option<(f64, f64, f64)> {
         self.latency.snapshot()
+    }
+
+    pub fn cam_test(&self) -> (Option<f64>, Option<f64>) {
+        self.cam_test.latencies()
     }
 
     pub fn latency_ms(&self) -> u32 {
@@ -331,6 +413,7 @@ impl Gateway {
             let audio_tail = self.audio_tail.clone();
             let elements = elements.clone();
             let latency = self.latency.clone();
+            let cam_test = self.cam_test.clone();
             webrtcbin.connect_pad_added(move |_, pad| {
                 if pad.direction() != gst::PadDirection::Src {
                     return;
@@ -342,6 +425,7 @@ impl Gateway {
                     &audio_tail,
                     &elements,
                     &latency,
+                    &cam_test,
                 ) {
                     eprintln!("omp-webrtc-gateway: receive chain failed: {e}");
                 }
@@ -476,6 +560,7 @@ fn attach_receive_chain(
     audio_tail: &gst::Element,
     elements: &Arc<Mutex<Vec<gst::Element>>>,
     latency: &Arc<LatencyStats>,
+    cam_test: &Arc<CamTest>,
 ) -> Result<(), String> {
     let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
     let structure = caps.structure(0).ok_or("pad without caps")?;
@@ -542,6 +627,12 @@ fn attach_receive_chain(
             .and_then(|i| chain[i].static_pad("src"))
     {
         install_latency_probe(&src, latency.clone());
+        install_cam_video_probe(&src, cam_test.clone());
+    }
+    if media == "audio"
+        && let Some(src) = chain.last().and_then(|el| el.static_pad("src"))
+    {
+        install_cam_audio_probe(&src, cam_test.clone());
     }
     elements.lock().expect("lock poisoned").extend(chain);
     Ok(())

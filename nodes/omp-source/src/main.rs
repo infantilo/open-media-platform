@@ -87,6 +87,7 @@ impl ParamStore for SourceStore {
                 },
                 // Prüfsignale: Zeitstempel (Latenzmessung) und A/V-Marker (Versatzmessung).
                 ParamSpec { name: "testSignalTimestamp".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: false },
+                ParamSpec { name: "testSignalLevels".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: false },
                 ParamSpec { name: "testSignalAvMarker".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: false },
                 ParamSpec {
                     name: "fps".to_string(),
@@ -123,6 +124,7 @@ impl ParamStore for SourceStore {
             "fps" => Some(serde_json::json!(*self.fps.lock().expect("lock poisoned"))),
             "flowId" => Some(serde_json::json!(self.flow_id)),
             "testSignalTimestamp" => Some(serde_json::json!(self.pipeline.signals.timestamp.load(Ordering::Relaxed))),
+            "testSignalLevels" => Some(serde_json::json!(self.pipeline.signals.levels.load(Ordering::Relaxed))),
             "testSignalAvMarker" => Some(serde_json::json!(self.pipeline.signals.av_marker.load(Ordering::Relaxed))),
             "previewUrl" => Some(serde_json::json!(self.preview_url)),
             "pattern" => Some(serde_json::json!(
@@ -133,12 +135,14 @@ impl ParamStore for SourceStore {
     }
 
     fn set(&self, name: &str, value: Value) -> Result<(), SetError> {
-        if name == "testSignalTimestamp" || name == "testSignalAvMarker" {
+        if matches!(name, "testSignalTimestamp" | "testSignalAvMarker" | "testSignalLevels") {
             let Some(on) = value.as_bool() else {
                 return Err(SetError::Unknown);
             };
             if name == "testSignalTimestamp" {
                 self.pipeline.signals.timestamp.store(on, Ordering::Relaxed);
+            } else if name == "testSignalLevels" {
+                self.pipeline.signals.levels.store(on, Ordering::Relaxed);
             } else {
                 self.pipeline.set_av_marker(on);
             }
@@ -254,6 +258,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         signals: Arc::new(pipeline::TestSignals {
             timestamp: AtomicBool::new(env_or("OMP_SOURCE_TIMESTAMP_STRIP", "") == "1"),
             av_marker: AtomicBool::new(env_or("OMP_SOURCE_VIDEO_MARKER", "") == "1"),
+            levels: AtomicBool::new(false),
         }),
         audio_wave: Some(env_or("OMP_SOURCE_AUDIO_WAVE", "sine")).filter(|w| matches!(w.as_str(), "sine" | "ticks" | "silence")).unwrap_or_else(|| "sine".to_string()),
     };

@@ -172,6 +172,15 @@
     </label>
   </div>
   <div class="row">
+    <label>Hochformat
+      <select id="portrait">
+        <option value="bars" selected>16:9 mit Balken</option>
+        <option value="blur">16:9, unscharfer Rand</option>
+        <option value="crop">16:9, Ausschnitt</option>
+      </select>
+    </label>
+  </div>
+  <div class="row">
     <label class="check"><input type="checkbox" id="audio" checked> Ton senden</label>
     <label class="check"><input type="checkbox" id="measure"> Latenz messen (Zeitstempel im Bild)</label>
   </div>
@@ -313,7 +322,7 @@ const T = (() => {
 // Statische Texte der Seite (Markup) per exaktem Textvergleich übersetzen.
 (() => {
   if (LANG !== "en") return;
-  const MAP = {"Auflösung": "Resolution", "Bereit": "Ready", "Bildrate": "Frame rate", "Kamera": "Camera", "Latenz Glas→Decoder:": "Latency glass→decoder:", "Latenz messen (Zeitstempel im Bild)": "Measure latency (timestamp in picture)", "Retourbild": "Return feed", "In neuem Tab öffnen": "Open in new tab", "Standards. Technologie. Freiheit.": "Standards. Technology. Freedom.", "Status": "Status", "Ton senden": "Send audio", "Verbinden": "Connect", "Verbindung Kamera:": "Connection camera:", "Verbindung Retourbild:": "Connection return feed:", "Verbindung trennen": "Disconnect", "Verbindung wiederherstellen": "Reconnect", "· Zuspielung": "· Contribution", "(Ø · max": "(avg · max", "ms)": "ms)"};
+  const MAP = {"Hochformat": "Portrait video", "16:9 mit Balken": "16:9 with bars", "16:9, unscharfer Rand": "16:9, blurred edges", "16:9, Ausschnitt": "16:9, cropped", "Auflösung": "Resolution", "Bereit": "Ready", "Bildrate": "Frame rate", "Kamera": "Camera", "Latenz Glas→Decoder:": "Latency glass→decoder:", "Latenz messen (Zeitstempel im Bild)": "Measure latency (timestamp in picture)", "Retourbild": "Return feed", "In neuem Tab öffnen": "Open in new tab", "Standards. Technologie. Freiheit.": "Standards. Technology. Freedom.", "Status": "Status", "Ton senden": "Send audio", "Verbinden": "Connect", "Verbindung Kamera:": "Connection camera:", "Verbindung Retourbild:": "Connection return feed:", "Verbindung trennen": "Disconnect", "Verbindung wiederherstellen": "Reconnect", "· Zuspielung": "· Contribution", "(Ø · max": "(avg · max", "ms)": "ms)"};
   document.documentElement.lang = "en";
   document.title = "OMP Camera";
   const walk = (n) => {
@@ -458,6 +467,36 @@ function drawStrip(ctx, w, h) {
   }
 }
 
+// Lage eines w×h-Bildes in der Fläche W×H: ganz sichtbar (Balken) oder flächenfüllend (Ausschnitt).
+function placeRect(w, h, W, H, cover) {
+  const s = (cover ? Math.max : Math.min)(W / w, H / h);
+  return { x: (W - w * s) / 2, y: (H - h * s) / 2, w: w * s, h: h * s };
+}
+function drawFrame(ctx, small, src, W, H, mode) {
+  const w = src.videoWidth, h = src.videoHeight;
+  if (!w || !h) return;
+  const portrait = h > w;
+  if (!portrait || mode === 'crop') {
+    const r = placeRect(w, h, W, H, portrait);
+    if (!portrait) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
+    ctx.drawImage(src, r.x, r.y, r.w, r.h);
+    return;
+  }
+  if (mode === 'blur') {
+    // Weichzeichnen durch Verkleinern und Vergrößern (ctx.filter fehlt in manchen Handy-Browsern).
+    const sc = small.getContext('2d');
+    const b = placeRect(w, h, small.width, small.height, true);
+    sc.drawImage(src, b.x, b.y, b.w, b.h);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(small, 0, 0, W, H);
+  } else {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+  }
+  const r = placeRect(w, h, W, H, false);
+  ctx.drawImage(src, r.x, r.y, r.w, r.h);
+}
+
 async function listCameras() {
   const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
   const sel = $('camera');
@@ -526,7 +565,11 @@ async function openCamera() {
   const video = { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps } };
   if ($('camera').value) video.deviceId = { exact: $('camera').value };
   else video.facingMode = 'environment';
-  camStream = await navigator.mediaDevices.getUserMedia({ video, audio: $('audio').checked });
+  // Beim Messen die Sprachfilter abschalten, sonst unterdrücken sie den Prüfpiep.
+  const audio = $('audio').checked && $('measure').checked
+    ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    : $('audio').checked;
+  camStream = await navigator.mediaDevices.getUserMedia({ video, audio });
   await listCameras(); // erst nach der Freigabe sind die Kameranamen sichtbar
   $('preview').srcObject = camStream;
   const t = camStream.getVideoTracks()[0];
@@ -571,16 +614,20 @@ async function start() {
     const { fps } = await openCamera();
     const measure = $('measure').checked;
     sendStream = camStream;
-    if (measure) {
-      await syncClock();
-      // Kamerabild + Zeitstempel über eine Canvas senden (kostet etwas Latenz
-      // gegenüber dem direkten Kameratrack — nur im Messmodus).
+    const portrait = isScreen() ? 'bars' : $('portrait').value;
+    if (measure) await syncClock();
+    // Über eine Canvas senden, wenn ein Zeitstempel ins Bild soll oder Hochformat anders als mit Balken (die setzt das
+    // Gateway selbst) auf 16:9 gebracht werden soll. Kostet etwas Latenz gegenüber dem direkten Kameratrack.
+    if (measure || portrait !== 'bars') {
       const vs = camStream.getVideoTracks()[0].getSettings();
       const cv = document.createElement('canvas');
-      cv.width = vs.width; cv.height = vs.height;
+      // Immer Querformat, auch wenn das Handy hochkant gehalten oder während der Sendung gedreht wird.
+      cv.width = Math.max(vs.width, vs.height); cv.height = Math.min(vs.width, vs.height);
       const ctx = cv.getContext('2d');
       const src = document.createElement('video');
       src.muted = true; src.playsInline = true; src.srcObject = camStream; await src.play();
+      const small = document.createElement('canvas');
+      small.width = 32; small.height = 18;
       drawing = true;
       // Feste Bildrate per Timer (mit Drift-Ausgleich) statt an die Frames
       // des Kameratracks gekoppelt: der Kameratrack liefert je nach Gerät
@@ -589,8 +636,8 @@ async function start() {
       let next = performance.now();
       const tick = () => {
         if (!drawing) return;
-        ctx.drawImage(src, 0, 0, cv.width, cv.height);
-        drawStrip(ctx, cv.width, cv.height);
+        drawFrame(ctx, small, src, cv.width, cv.height, portrait);
+        if (measure) drawStrip(ctx, cv.width, cv.height);
         next += period;
         setTimeout(tick, Math.max(0, next - performance.now()));
       };

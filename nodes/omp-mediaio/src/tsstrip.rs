@@ -162,6 +162,107 @@ impl LatencyWindow {
     }
 }
 
+// ---- Pegeltreppe (Bildqualität) ------------------------------------------------------------------------------------
+
+/// Sollwerte der Treppenfelder (8-Bit-Luma, Schwarz 16 … Weiß 235).
+pub const LEVELS: [u8; 6] = [16, 60, 104, 148, 192, 235];
+
+/// Zeilenbereich der Treppe: ein Zehntel der Bildhöhe, unterhalb des Zeitstempels.
+fn wedge_rows(height: usize) -> std::ops::Range<usize> {
+    height / 10..height / 5
+}
+
+/// Zeichnet die Pegeltreppe (volle Breite, neutrale Farbe) in ein v210-Bild.
+pub fn draw_levels_v210(frame: &mut [u8], width: usize, height: usize) -> bool {
+    let stride = width.div_ceil(48) * 128;
+    let rows = wedge_rows(height);
+    if width < LEVELS.len() * 8 || frame.len() < stride * rows.end {
+        return false;
+    }
+    let luma = |x: usize| -> u32 { u32::from(LEVELS[(x * LEVELS.len() / width).min(LEVELS.len() - 1)]) << 2 };
+    const C: u32 = 512;
+    for row in frame.chunks_mut(stride).take(rows.end).skip(rows.start) {
+        for (g, group) in row.chunks_exact_mut(16).take(width.div_ceil(6)).enumerate() {
+            let x = g * 6;
+            let words = [
+                C | (luma(x) << 10) | (C << 20),
+                luma(x + 1) | (C << 10) | (luma(x + 2) << 20),
+                C | (luma(x + 3) << 10) | (C << 20),
+                luma(x + 4) | (C << 10) | (luma(x + 5) << 20),
+            ];
+            for (dst, w) in group.chunks_exact_mut(4).zip(words) {
+                dst.copy_from_slice(&w.to_le_bytes());
+            }
+        }
+    }
+    true
+}
+
+/// Wie [`draw_levels_v210`] für eine 8-Bit-Luma-Ebene.
+pub fn draw_levels_luma8(luma: &mut [u8], stride: usize, width: usize, height: usize) -> bool {
+    let rows = wedge_rows(height);
+    if width < LEVELS.len() * 8 || stride < width || luma.len() < stride * rows.end {
+        return false;
+    }
+    for row in luma.chunks_mut(stride).take(rows.end).skip(rows.start) {
+        for (x, px) in row.iter_mut().take(width).enumerate() {
+            *px = LEVELS[x * LEVELS.len() / width];
+        }
+    }
+    true
+}
+
+/// Gemessene Mittelwerte der Treppenfelder eines v210-Bildes. `None`, wenn dort keine Treppe liegt (Werte nicht streng
+/// steigend oder Kontrast zu klein).
+pub fn measure_levels_v210(frame: &[u8], width: usize, height: usize) -> Option<[f64; 6]> {
+    let stride = width.div_ceil(48) * 128;
+    let rows = wedge_rows(height);
+    let patch = width / LEVELS.len();
+    if patch < 8 || rows.len() < 4 {
+        return None;
+    }
+    let mut out = [0.0f64; 6];
+    for (i, value) in out.iter_mut().enumerate() {
+        // Mittleres Viertel jedes Felds, damit Kanten (Skalierung, Kompression) nicht mitzählen.
+        let (mut sum, mut n) = (0u64, 0u64);
+        for y in (rows.start + rows.len() / 4)..(rows.end - rows.len() / 4) {
+            for x in (i * patch + patch * 3 / 8)..(i * patch + patch * 5 / 8) {
+                sum += u64::from(v210_luma(frame, stride, x, y)?);
+                n += 1;
+            }
+        }
+        *value = sum as f64 / n.max(1) as f64;
+    }
+    (out.windows(2).all(|w| w[1] - w[0] > 10.0)).then_some(out)
+}
+
+// ---- Fehlende und doppelte Bilder aus den Zeitstempeln --------------------------------------------------------------
+
+/// Zählt anhand aufeinanderfolgender Zeitstempel wiederholte und fehlende Bilder.
+#[derive(Default, Clone, Copy)]
+pub struct Continuity {
+    last: Option<u64>,
+    pub frames: u64,
+    pub repeated: u64,
+    pub missing: u64,
+}
+
+impl Continuity {
+    /// `period_ms`: Soll-Bildabstand. Sprünge über 5 s (Quelle neu gestartet) zählen nicht als Verlust.
+    pub fn observe(&mut self, ts_ms: u64, period_ms: f64) {
+        self.frames += 1;
+        if let Some(last) = self.last {
+            let gap = ts_ms as f64 - last as f64;
+            if gap == 0.0 {
+                self.repeated += 1;
+            } else if period_ms > 0.0 && gap > period_ms * 1.5 && gap < 5000.0 {
+                self.missing += (gap / period_ms).round() as u64 - 1;
+            }
+        }
+        self.last = Some(ts_ms);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,5 +296,26 @@ mod tests {
         win.observe(epoch_ms() - 100);
         let (avg, _, _) = win.snapshot().expect("frisch");
         assert!((100.0..1000.0).contains(&avg), "{avg}");
+    }
+
+    #[test]
+    fn levels_are_measured_and_absence_is_reported() {
+        let (w, h) = (1280usize, 720usize);
+        let mut f = vec![0u8; w.div_ceil(48) * 128 * h];
+        assert_eq!(measure_levels_v210(&f, w, h), None);
+        assert!(draw_levels_v210(&mut f, w, h));
+        let m = measure_levels_v210(&f, w, h).expect("Treppe");
+        for (got, want) in m.iter().zip(LEVELS) {
+            assert!((got - f64::from(want)).abs() < 1.0, "{got} {want}");
+        }
+    }
+
+    #[test]
+    fn continuity_counts_repeats_and_gaps() {
+        let mut c = Continuity::default();
+        for ts in [0u64, 40, 80, 80, 200, 240, 90_000] {
+            c.observe(ts, 40.0);
+        }
+        assert_eq!((c.frames, c.repeated, c.missing), (7, 1, 2));
     }
 }

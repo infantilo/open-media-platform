@@ -41,6 +41,7 @@ use serde_json::Value;
 
 const CAMERA_PAGE: &str = include_str!("camera.html");
 const MONITOR_PAGE: &str = include_str!("monitor.html");
+const TESTSIGNAL_PAGE: &str = include_str!("testsignal.html");
 
 /// Einladungsablage dieser Instanz (Kap. 81): `OMP_WEBRTC_GATEWAY_STATE_DIR`,
 /// sonst `.run/webrtc-gateway` relativ zum Arbeitsverzeichnis des Nodes (Dev:
@@ -147,6 +148,9 @@ impl ParamStore for CameraStore {
                 ro("e2eLatencyMs", ParamType::Number),
                 ro("e2eLatencyLastMs", ParamType::Number),
                 ro("e2eLatencyMaxMs", ParamType::Number),
+                // Gefilmte Prüftafel (/testsignal.html): Latenz einschließlich Kamerasensor bzw. Mikrofon
+                ro("camTestVideoLatencyMs", ParamType::Number),
+                ro("camTestAudioLatencyMs", ParamType::Number),
         ];
         parameters.extend(self.monitor.param_specs("monitor"));
         Descriptor { latency: None, parameters, methods: self.monitor.method_specs("monitor") }
@@ -162,6 +166,8 @@ impl ParamStore for CameraStore {
                 self.gateway.connection_state() == "connected"
             )),
             "jitterbufferMs" => Some(serde_json::json!(self.gateway.latency_ms())),
+            "camTestVideoLatencyMs" => Some(latency_value(self.gateway.cam_test().0)),
+            "camTestAudioLatencyMs" => Some(latency_value(self.gateway.cam_test().1)),
             "e2eLatencyMs" => Some(latency_value(
                 self.gateway.latency_stats().map(|(avg, _, _)| avg),
             )),
@@ -178,7 +184,7 @@ impl ParamStore for CameraStore {
     fn set(&self, name: &str, _value: Value) -> Result<(), SetError> {
         match name {
             "flowId" | "audioFlowId" | "whipEndpoint" | "connectionState" | "sessionActive"
-            | "jitterbufferMs" | "e2eLatencyMs" | "e2eLatencyLastMs" | "e2eLatencyMaxMs" => {
+            | "jitterbufferMs" | "e2eLatencyMs" | "e2eLatencyLastMs" | "e2eLatencyMaxMs" | "camTestVideoLatencyMs" | "camTestAudioLatencyMs" => {
                 Err(SetError::ReadOnly)
             }
             _ => match self.monitor.set("monitor", name, &_value) {
@@ -214,6 +220,12 @@ impl ParamStore for CameraStore {
                 status: 200,
                 content_type: "text/html; charset=utf-8",
                 body: self.camera_page.clone(),
+            }),
+            // Prüftafel für Kamera-Messungen: auf einem zweiten Gerät öffnen und mit der Kamera filmen.
+            ("GET", "/testsignal.html") => Some(RawResponse {
+                status: 200,
+                content_type: "text/html; charset=utf-8",
+                body: TESTSIGNAL_PAGE.as_bytes().to_vec(),
             }),
             // Uhrenabgleich für die Latenzmessung: die Seite schätzt daraus
             // ihren Versatz zur Server-Uhr (NTP-artig, kleinste RTT gewinnt).
@@ -280,7 +292,7 @@ impl ParamStore for CameraStore {
     /// nicht durch das Node-API-Token (Audit 2026-10-23 B1).
     fn public_route(&self, method: &str, path: &str) -> bool {
         let bare = path.split('?').next().unwrap_or(path);
-        matches!((method, bare), ("GET", "/" | "/camera.html" | "/whip-test.html" | "/clock") | (_, "/whip" | "/tally"))
+        matches!((method, bare), ("GET", "/" | "/camera.html" | "/whip-test.html" | "/testsignal.html" | "/clock") | (_, "/whip" | "/tally"))
     }
 
     fn extra_options(&self, path: &str) -> Option<Vec<&'static str>> {

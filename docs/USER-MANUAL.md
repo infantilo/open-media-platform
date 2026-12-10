@@ -2391,6 +2391,27 @@ The system clock is used: if source and Scope run on different machines, their c
 path includes encoding, network and decoding, **not** camera sensor and microphone, because the page draws the strip
 after capture.
 
+**Offset from content and picture quality (Scope, *Timing* tab).**
+
+- **Measure offset from content** observes white frame and tone pulse in the connected flows for 10 s and shows the
+  median (positive = sound leads picture). It needs markers in the signal (`testSignalAvMarker` or the test chart
+  below). The "A/V offset" figure above it is based on transport times only.
+- With a timestamp in the picture the Scope counts **repeated and missing frames**.
+- `testSignalLevels` on the source puts a **level staircase** into the picture; the Scope shows black, white and the
+  largest deviation in 8-bit steps. These are our own measurements, not a standards compliance check.
+- **Save measurement report** downloads all current readings with a time stamp as a JSON file.
+
+**Testing a camera including sensor and microphone (test chart).** On a **second** device with screen and speaker open
+the address of the phone page with `testsignal.html` at the end and tap *Start*. The screen flashes and beeps at every
+full second. Film it with the camera that sends to the gateway so that it fills the picture. The gateway shows
+`camTestVideoLatencyMs` and `camTestAudioLatencyMs`; for the picture/sound offset connect a Scope to the gateway outputs
+and use **Measure offset from content**. Limits: latency is only unambiguous below 1 s; the delay of the test device's
+screen and speaker is included.
+
+**Phone held upright.** The result is always 16:9. On the sending page choose under *Portrait video*: bars (default),
+blurred edges, or cropped (top and bottom cut off). Senders without that page get bars instead of a distorted
+picture.
+
 ## 10a. Audio mixer console
 
 The console of the audio mixer shows channels as **channel strips** (name, level,

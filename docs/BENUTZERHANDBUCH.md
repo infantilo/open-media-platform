@@ -2429,6 +2429,27 @@ Gemessen wird mit der Systemuhr: Liegen Quelle und Messgerät auf verschiedenen 
 synchronisiert sein. Der Handy-Weg enthält Verpackung, Netz und Dekodierung, **nicht** Kamerasensor und Mikrofon, weil
 die Seite den Streifen erst nach der Aufnahme einzeichnet.
 
+**Versatz am Inhalt und Bildqualität (Scope, Tab *Timing*).**
+
+- **Versatz am Inhalt messen** misst 10 s lang Weißbild und Tonimpuls in den verbundenen Flows und zeigt den Median
+  (positiv = Ton eilt dem Bild voraus). Er braucht Marker im Signal (`testSignalAvMarker` oder die Prüftafel unten). Die
+  Zahl darüber („A/V-Versatz“) beruht nur auf Transportzeiten.
+- Mit Zeitstempel im Bild zählt das Scope **doppelte und fehlende Bilder**.
+- `testSignalLevels` an der Quelle legt eine **Pegeltreppe** ins Bild; das Scope zeigt Schwarz, Weiß und die größte
+  Abweichung in 8-Bit-Stufen. Beides sind eigene Messungen, keine Normprüfung.
+- **Messprotokoll speichern** lädt alle aktuellen Messwerte mit Zeitpunkt als JSON-Datei herunter.
+
+**Kamera einschließlich Sensor und Mikrofon prüfen (Prüftafel).** Öffnen Sie auf einem **zweiten** Gerät mit Bildschirm
+und Lautsprecher die Adresse der Handy-Sendeseite mit `testsignal.html` am Ende und tippen Sie auf *Start*. Der
+Bildschirm blitzt und piept zu jeder vollen Sekunde. Filmen Sie ihn bildfüllend mit der Kamera, die an das Gateway
+sendet. Das Gateway zeigt `camTestVideoLatencyMs` und `camTestAudioLatencyMs`; für den Bild-Ton-Versatz das Scope an die
+Ausgänge des Gateways hängen und **Versatz am Inhalt messen**. Grenzen: Latenz nur unter 1 s eindeutig; Verzögerung von
+Bildschirm und Lautsprecher des Prüfgeräts steckt im Wert.
+
+**Handy hochkant.** Das Ergebnis ist immer 16:9. Auf der Sendeseite wählen Sie unter *Hochformat*: Balken (Standard),
+unscharfer Rand oder Ausschnitt (oben und unten abgeschnitten). Auch Sender ohne diese Seite bekommen Balken statt eines
+verzerrten Bildes.
+
 ## 10a. Audiomischer-Konsole
 
 Die Konsole des Audiomischers zeigt Kanäle als **Kanalzüge** (Name, Pegel,

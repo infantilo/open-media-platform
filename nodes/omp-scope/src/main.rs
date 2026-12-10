@@ -48,8 +48,21 @@ use omp_mediaio::mxl::MxlContext;
 use omp_mediaio::preview;
 use omp_node_sdk::connection::{ReceiverConnection, ReceiverControl, ReceiverResource};
 use omp_node_sdk::is04::{RegistryClient, TRANSPORT_MXL};
-use omp_node_sdk::{Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse, SetError};
+use omp_node_sdk::{Descriptor, InvokeError, MethodArg, MethodSpec, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse, SetError};
 use serde_json::Value;
+
+/// Stand der Markermessung am Inhalt.
+#[derive(Default)]
+struct AvMarker {
+    state: &'static str,
+    offset_ms: Option<f64>,
+    samples: usize,
+}
+
+/// Zähler nur zeigen, wenn überhaupt Zeitstempel gelesen wurden.
+fn strip_count(q: video_pipeline::Quality, pick: fn(&omp_mediaio::tsstrip::Continuity) -> u64) -> Value {
+    if q.continuity.frames == 0 { Value::Null } else { serde_json::json!(pick(&q.continuity)) }
+}
 
 struct VideoControl {
     registry: RegistryClient,
@@ -137,6 +150,8 @@ impl ReceiverControl for AncControl {
 }
 
 struct ScopeStore {
+    av_marker: Arc<Mutex<AvMarker>>,
+    domain: String,
     anc_connection: Arc<ReceiverConnection<AncControl>>,
     anc: Arc<anc::AncAnalyzer>,
     preview_url: String,
@@ -232,6 +247,17 @@ impl ParamStore for ScopeStore {
             // Latenz aus dem Zeitstempel im Bild (omp-source „testSignalTimestamp“, Handy-Sendeseite „Latenz messen“)
             readonly_number("testSignalLatencyMs", Some("ms")),
             readonly_number("testSignalLatencyMaxMs", Some("ms")),
+            // Bildqualität aus den Prüfsignalen (Zeitstempel: Bildfolge; Pegeltreppe: 8-Bit-Werte)
+            readonly_number("testSignalFrames", None),
+            readonly_number("testSignalRepeatedFrames", None),
+            readonly_number("testSignalMissingFrames", None),
+            readonly_number("testSignalBlackLevel", None),
+            readonly_number("testSignalWhiteLevel", None),
+            readonly_number("testSignalLevelErrorMax", None),
+            // A/V-Versatz am Inhalt (Methode avMarker.measure)
+            readonly_string("avMarkerState"),
+            readonly_number("avMarkerOffsetMs", Some("ms")),
+            readonly_number("avMarkerSamples", None),
             // --- MXL-Flow-Deklaration (Video) ---
             readonly_string("videoFlowMediaType"),
             readonly_string("videoFlowGrainRate"),
@@ -288,7 +314,11 @@ impl ParamStore for ScopeStore {
         }
         parameters.extend(timing_params("video"));
         parameters.extend(timing_params("audio"));
-        Descriptor { latency: None, parameters, methods: vec![] }
+        Descriptor {
+            latency: None,
+            parameters,
+            methods: vec![MethodSpec { name: "avMarker.measure".to_string(), args: vec![MethodArg { name: "seconds".to_string(), kind: ParamType::Number }] }],
+        }
     }
 
     fn get(&self, name: &str) -> Option<Value> {
@@ -347,6 +377,18 @@ impl ParamStore for ScopeStore {
 
             "testSignalLatencyMs" => Some(opt_f64_json(self.video_measurements.strip_latency().map(|l| l.0))),
             "testSignalLatencyMaxMs" => Some(opt_f64_json(self.video_measurements.strip_latency().map(|l| l.2))),
+
+            "testSignalFrames" => Some(strip_count(self.video_measurements.quality(), |c| c.frames)),
+            "testSignalRepeatedFrames" => Some(strip_count(self.video_measurements.quality(), |c| c.repeated)),
+            "testSignalMissingFrames" => Some(strip_count(self.video_measurements.quality(), |c| c.missing)),
+            "testSignalBlackLevel" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| l[0]))),
+            "testSignalWhiteLevel" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| l[5]))),
+            "testSignalLevelErrorMax" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| {
+                l.iter().zip(omp_mediaio::tsstrip::LEVELS).map(|(got, want)| (got - f64::from(want)).abs()).fold(0.0, f64::max)
+            }))),
+            "avMarkerState" => Some(serde_json::json!(self.av_marker.lock().expect("lock poisoned").state)),
+            "avMarkerOffsetMs" => Some(opt_f64_json(self.av_marker.lock().expect("lock poisoned").offset_ms)),
+            "avMarkerSamples" => Some(serde_json::json!(self.av_marker.lock().expect("lock poisoned").samples)),
 
             // --- MXL-Flow-Deklaration ---
             "videoFlowMediaType" => Some(opt_string_json(self.video_measurements.flow().media_type)),
@@ -415,8 +457,44 @@ impl ParamStore for ScopeStore {
         }
     }
 
-    fn invoke(&self, _name: &str, _args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
-        Err(InvokeError::Unknown)
+    fn invoke(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
+        if name != "avMarker.measure" {
+            return Err(InvokeError::Unknown);
+        }
+        let seconds = args.get("seconds").and_then(Value::as_f64).unwrap_or(10.0).clamp(3.0, 60.0);
+        let video = self.video_connected_flow_id.lock().expect("lock poisoned").clone();
+        let audio = self.audio_connected_flow_id.lock().expect("lock poisoned").clone();
+        {
+            let mut state = self.av_marker.lock().expect("lock poisoned");
+            if state.state == "läuft" {
+                return Err(InvokeError::Unknown);
+            }
+            *state = AvMarker { state: if video.is_empty() || audio.is_empty() { "Bild und Ton verbinden" } else { "läuft" }, ..Default::default() };
+            if state.state != "läuft" {
+                return Ok(());
+            }
+        }
+        let (state, domain) = (self.av_marker.clone(), self.domain.clone());
+        // Eigener Thread mit eigener MXL-Instanz (wie im Normalizer), damit der Aufruf sofort zurückkehrt.
+        std::thread::spawn(move || {
+            let result = MxlContext::new(&domain).and_then(|ctx| {
+                omp_mediaio::avmarker::measure(ctx.instance(), &video, &audio, seconds, 500.0, &std::sync::atomic::AtomicBool::new(false))
+            });
+            let mut state = state.lock().expect("lock poisoned");
+            *state = match result {
+                Ok(m) if !m.offsets_ms.is_empty() => {
+                    let mut d = m.offsets_ms;
+                    d.sort_by(f64::total_cmp);
+                    AvMarker { state: "gemessen", offset_ms: Some(d[d.len() / 2]), samples: d.len() }
+                }
+                Ok(_) => AvMarker { state: "kein Marker erkannt", ..Default::default() },
+                Err(e) => {
+                    eprintln!("omp-scope: avMarker.measure: {e}");
+                    AvMarker { state: "Messung fehlgeschlagen", ..Default::default() }
+                }
+            };
+        });
+        Ok(())
     }
 
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
@@ -764,6 +842,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let media_ready_anc = anc_analyzer.clone();
 
     let store: Arc<dyn ParamStore> = Arc::new(ScopeStore {
+        av_marker: Arc::default(),
+        domain: domain.clone(),
         anc_connection,
         anc: anc_analyzer.clone(),
         preview_url,

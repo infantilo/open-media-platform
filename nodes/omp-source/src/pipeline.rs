@@ -105,10 +105,12 @@ pub struct TestSignals {
     pub timestamp: AtomicBool,
     /// A/V-Marker: je Sekunde ein weißes Bild und gleichzeitig ein Tonimpuls.
     pub av_marker: AtomicBool,
+    /// Pegeltreppe unter dem Zeitstempel (Bildqualität).
+    pub levels: AtomicBool,
 }
 
 /// Zeichnet Marker und Zeitstempel in das fertige Bild (v210 oder 8 Bit planar), ohne das Format zu ändern.
-fn draw_test_signals(frame: &mut gst_video::VideoFrameRef<&mut gst::BufferRef>, marker: bool, ts_ms: Option<u64>) {
+fn draw_test_signals(frame: &mut gst_video::VideoFrameRef<&mut gst::BufferRef>, marker: bool, levels: bool, ts_ms: Option<u64>) {
     use gst_video::VideoFormat as F;
     let (width, height) = (frame.width() as usize, frame.height() as usize);
     match frame.format() {
@@ -127,6 +129,9 @@ fn draw_test_signals(frame: &mut gst_video::VideoFrameRef<&mut gst::BufferRef>, 
                     row.copy_from_slice(&white[..row.len()]);
                 }
             }
+            if levels && !marker {
+                tsstrip::draw_levels_v210(data, width, height);
+            }
             if let Some(ts) = ts_ms {
                 tsstrip::draw_v210(data, width, height, ts);
             }
@@ -138,13 +143,16 @@ fn draw_test_signals(frame: &mut gst_video::VideoFrameRef<&mut gst::BufferRef>, 
             for plane in 1..3 {
                 let chroma_stride = frame.plane_stride()[plane as usize] as usize;
                 if let Ok(c) = frame.plane_data_mut(plane) {
-                    let n = if marker { c.len() } else if ts_ms.is_some() { (chroma_stride * strip_rows).min(c.len()) } else { 0 };
+                    let n = if marker || levels { c.len() } else if ts_ms.is_some() { (chroma_stride * strip_rows).min(c.len()) } else { 0 };
                     c[..n].fill(128);
                 }
             }
             let Ok(luma) = frame.plane_data_mut(0) else { return };
             if marker {
                 luma.fill(235);
+            }
+            if levels && !marker {
+                tsstrip::draw_levels_luma8(luma, stride, width, height);
             }
             if let Some(ts) = ts_ms {
                 tsstrip::draw_luma8(luma, stride, width, height, ts);
@@ -239,17 +247,18 @@ impl Pipeline {
             pad.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
                 let stamp = signals.timestamp.load(Ordering::Relaxed);
                 let marker_on = signals.av_marker.load(Ordering::Relaxed);
-                if !stamp && !marker_on {
+                let levels = signals.levels.load(Ordering::Relaxed);
+                if !stamp && !marker_on && !levels {
                     return gst::PadProbeReturn::Ok;
                 }
                 if let Some(gst::PadProbeData::Buffer(buf)) = &mut info.data {
                     let marker = marker_on && buf.pts().is_some_and(|p| p.nseconds() % 1_000_000_000 < frame_ns);
                     let ts = stamp.then(tsstrip::epoch_ms);
-                    if (marker || ts.is_some())
+                    if (marker || levels || ts.is_some())
                         && let Some(info) = pad.current_caps().and_then(|c| gst_video::VideoInfo::from_caps(&c).ok())
                         && let Ok(mut frame) = gst_video::VideoFrameRef::from_buffer_ref_writable(buf.make_mut(), &info)
                     {
-                        draw_test_signals(&mut frame, marker, ts);
+                        draw_test_signals(&mut frame, marker, levels, ts);
                     }
                 }
                 gst::PadProbeReturn::Ok

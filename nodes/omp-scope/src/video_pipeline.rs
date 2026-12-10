@@ -19,7 +19,7 @@
 //! Caps-Verhandlung zieht die Skalierung/Ratenanpassung automatisch
 //! durch die bereits vorhandene Kette durch.
 
-use omp_mediaio::tsstrip::{self, LatencyWindow};
+use omp_mediaio::tsstrip::{self, Continuity, LatencyWindow};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -79,6 +79,20 @@ enum Command {
 /// (liest). Bewusst EIN Bündel statt drei einzeln durchgereichter Arcs
 /// — jede neue Messgröße käme sonst als weiterer Parameter durch
 /// `run`/`build` hindurch.
+/// Aus den Prüfsignalen im Bild gewonnene Qualitätswerte (eigene Messung, keine Normprüfung).
+#[derive(Clone, Copy, Default)]
+pub struct Quality {
+    pub continuity: Continuity,
+    levels: Option<([f64; 6], std::time::Instant)>,
+}
+
+impl Quality {
+    /// Gemessene Treppe, nur solange sie noch im Bild ist.
+    pub fn levels(&self) -> Option<[f64; 6]> {
+        self.levels.filter(|(_, at)| at.elapsed().as_secs() < 3).map(|(l, _)| l)
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Measurements {
     timing: Arc<Mutex<FlowTiming>>,
@@ -86,6 +100,8 @@ pub struct Measurements {
     flow: Arc<Mutex<VideoFlowMeta>>,
     /// Latenz aus dem eingebrannten Zeitstempel (`omp_mediaio::tsstrip`), falls das Bild einen trägt.
     strip: Arc<Mutex<LatencyWindow>>,
+    /// Bildqualität aus den Prüfsignalen: wiederholte/fehlende Bilder, Pegeltreppe.
+    quality: Arc<Mutex<Quality>>,
 }
 
 impl Measurements {
@@ -102,6 +118,10 @@ impl Measurements {
         self.strip.lock().expect("lock poisoned").snapshot()
     }
 
+    pub fn quality(&self) -> Quality {
+        *self.quality.lock().expect("lock poisoned")
+    }
+
     pub fn flow(&self) -> VideoFlowMeta {
         self.flow.lock().expect("lock poisoned").clone()
     }
@@ -111,6 +131,7 @@ impl Measurements {
     /// Falschaussage (s. `FlowTiming::reset`).
     fn reset(&self) {
         self.strip.lock().expect("lock poisoned").clear();
+        *self.quality.lock().expect("lock poisoned") = Quality::default();
         self.timing.lock().expect("lock poisoned").reset();
         self.qc.lock().expect("lock poisoned").reset();
         *self.flow.lock().expect("lock poisoned") = VideoFlowMeta::default();
@@ -306,15 +327,24 @@ fn build(
     let timing_probe = measurements.timing.clone();
     let timing_context = context.clone();
     let strip_probe = measurements.strip.clone();
+    let quality_probe = measurements.quality.clone();
     raw_src_pad.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
         // Zeitstempel-Streifen am rohen Eingang lesen (volle Rate, vor der Analyse-Drosselung); nur wenige Pixel je Bild.
         if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data
             && let Some(vinfo) = pad.current_caps().and_then(|c| gst_video::VideoInfo::from_caps(&c).ok())
             && vinfo.format() == gst_video::VideoFormat::V210
             && let Ok(map) = buffer.map_readable()
-            && let Some(ts) = tsstrip::decode_v210(&map, vinfo.width() as usize, vinfo.height() as usize)
         {
-            strip_probe.lock().expect("lock poisoned").observe(ts);
+            let (width, height) = (vinfo.width() as usize, vinfo.height() as usize);
+            if let Some(ts) = tsstrip::decode_v210(&map, width, height) {
+                strip_probe.lock().expect("lock poisoned").observe(ts);
+                let fps = vinfo.fps();
+                let period_ms = if fps.numer() > 0 { 1000.0 * f64::from(fps.denom()) / f64::from(fps.numer()) } else { 0.0 };
+                quality_probe.lock().expect("lock poisoned").continuity.observe(ts, period_ms);
+            }
+            if let Some(levels) = tsstrip::measure_levels_v210(&map, width, height) {
+                quality_probe.lock().expect("lock poisoned").levels = Some((levels, std::time::Instant::now()));
+            }
         }
         frame_count_probe.fetch_add(1, Ordering::Relaxed);
         // „Signal da“ gilt am Eingang, nicht erst nach der Analyse: auf einem überlasteten Rechner hinkt diese hinterher

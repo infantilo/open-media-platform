@@ -7497,7 +7497,16 @@ Signalüberwachung und Transportzeiten im Messgerät (`omp-scope`).
 | 117.4 | Bildqualität: Prüfsequenz mit bekanntem Inhalt (Bildzähler, Pegelstufen, Auflösung, Bewegung); Auswertung fehlender/doppelter Bilder, Pegel, Abweichung zur Referenz. Messverfahren vorher in der jeweiligen Norm nachlesen (§0 Regel 10) | gezielt gestörte Kette |
 | 117.5 | Messprotokoll (Export), Handbücher | Browser |
 
-**Stand 2026-12-10:** 117.1 erledigt (Unit-Tests; Live in privater Domain: Latenz Quelle → Messgerät im Mittel 47 ms,
-Maximum 69 ms; Marker mit `av_marker_probe` 1,3 ms). Nicht geprüft: Anzeige im Browser, echtes Handy. 117.2–117.5 offen.
-Grenzen von 117.1: Messung mit der Systemuhr (zwischen Rechnern nur mit synchronen Uhren); das Messgerät liest den
-Streifen nur aus `v210`-Eingängen (MXL-Video).
+**Stand 2026-12-10 (117.1–117.5 in einer Sitzung, Nutzerauftrag „selbständig fertig machen“):**
+
+| Schritt | Stand |
+|---|---|
+| 117.1 | erledigt; live in privater Domain (Latenz Quelle → Messgerät rund 47–50 ms) |
+| 117.2 | erledigt: `avMarker.measure` am Messgerät; live gemessen. Die Testquelle selbst hat je Start bis zu einem Bild A/V-Versatz (1,3 ms und 31 ms in zwei Läufen), das begrenzt Aussagen mit ihr als Referenz |
+| 117.3 | gebaut: Prüftafel `testsignal.html`, `camTestVideo-/AudioLatencyMs` am Gateway; Versatz über 117.2. Erkennung per Unit-Test und mit Headless-Browser als Kamera; **nicht** mit echtem Handy vor echtem Bildschirm |
+| 117.4 | gebaut: doppelte/fehlende Bilder aus Zeitstempeln, Pegeltreppe; live gemessen (Schwarz 16, Weiß 235,7). Keine Rauschen-/Schärfe-/Referenzvergleich-Messung |
+| 117.5 | gebaut: JSON-Protokoll-Knopf im Messgerät; Browser nicht angeklickt |
+
+Zusätzlich: Hochformat → 16:9 auf der Handy-Seite (Balken/unscharfer Rand/Ausschnitt, per Headless-Browser geprüft) und
+Balken statt Verzerrung im Gateway für jeden Sender. Das Messgerät liest Prüfsignale nur aus `v210`-Eingängen; zwischen
+Rechnern setzt die Latenzmessung synchrone Uhren voraus.

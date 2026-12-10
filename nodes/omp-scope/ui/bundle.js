@@ -16,6 +16,12 @@ const T = (() => {
         "scp.dede84": "Ton eilt vor",
         "scp.3203b1": "Quellgruppe unbekannt",
         "scp.latency": "Latenz (Zeitstempel im Bild): {p0} (max. {p1})",
+        "scp.quality": "Bildfolge: {p0} doppelt, {p1} fehlend",
+        "scp.levels": "Pegeltreppe: Schwarz {p0}, Weiß {p1}, größte Abweichung {p2}",
+        "scp.marker.run": "Versatz am Inhalt messen",
+        "scp.marker.state": "Am Inhalt: {p0}",
+        "scp.marker.value": "Am Inhalt: {p0} ({p1} Marker, positiv = Ton eilt vor)",
+        "scp.report": "Messprotokoll speichern",
         "scp.003b20": "Schwarzbild",
         "scp.bdaf0f": "Standbild",
         "scp.a0a083": "Stille",
@@ -136,6 +142,17 @@ const T = (() => {
         "scp.dede84": "Audio leads",
         "scp.3203b1": "Source group unknown",
         "scp.latency": "Latency (timestamp in picture): {p0} (max {p1})",
+        "scp.quality": "Frame sequence: {p0} repeated, {p1} missing",
+        "scp.levels": "Level staircase: black {p0}, white {p1}, largest deviation {p2}",
+        "scp.marker.run": "Measure offset from content",
+        "scp.marker.state": "From content: {p0}",
+        "scp.marker.value": "From content: {p0} ({p1} markers, positive = sound leads)",
+        "scp.report": "Save measurement report",
+        "v:läuft": "running",
+        "v:gemessen": "measured",
+        "v:kein Marker erkannt": "no marker detected",
+        "v:Bild und Ton verbinden": "connect picture and sound",
+        "v:Messung fehlgeschlagen": "measurement failed",
         "scp.003b20": "Black picture",
         "scp.bdaf0f": "Frozen picture",
         "scp.a0a083": "Silence",
@@ -518,7 +535,44 @@ class OmpScopePanel extends HTMLElement {
     latencyLine.className = "center";
     latencyLine.style.visibility = "hidden";
     latencyLine.textContent = "–";
-    syncBox.append(syncBig, syncSub, scale, ticks, syncBadgeWrap, latencyLine);
+    const line = () => {
+      const el = document.createElement("div");
+      el.className = "center";
+      el.style.visibility = "hidden";
+      el.textContent = "–";
+      return el;
+    };
+    const qualityLine = line();
+    const levelsLine = line();
+    const markerLine = line();
+    const actions = document.createElement("div");
+    actions.className = "center";
+    const markerBtn = document.createElement("button");
+    markerBtn.type = "button";
+    markerBtn.textContent = T("scp.marker.run");
+    markerBtn.addEventListener("click", () => {
+      fetch(`/api/v1/nodes/${nodeId}/methods/avMarker.measure`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seconds: 10 }),
+      }).catch(() => {});
+    });
+    const reportBtn = document.createElement("button");
+    reportBtn.type = "button";
+    reportBtn.style.marginLeft = "6px";
+    reportBtn.textContent = T("scp.report");
+    reportBtn.addEventListener("click", async () => {
+      const res = await fetch(`/api/v1/nodes/${nodeId}/measurements`);
+      if (!res.ok) return;
+      const report = { savedAt: new Date().toISOString(), nodeId, measurements: await res.json() };
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+      a.download = `scope-report-${report.savedAt.replace(/[:.]/g, "-")}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    actions.append(markerBtn, reportBtn);
+    syncBox.append(syncBig, syncSub, scale, ticks, syncBadgeWrap, latencyLine, qualityLine, levelsLine, markerLine, actions);
 
     // --- QC-Alarme ---
     const chips = document.createElement("div");
@@ -917,6 +971,19 @@ class OmpScopePanel extends HTMLElement {
       if (latency !== undefined) {
         latencyLine.textContent = T("scp.latency", { p0: signed(latency, 0, "ms"), p1: signed(num(m.testSignalLatencyMaxMs) ?? latency, 0, "ms") });
       }
+
+      const show = (el, on, text) => {
+        el.style.visibility = on ? "visible" : "hidden";
+        if (on) el.textContent = text();
+      };
+      show(qualityLine, num(m.testSignalFrames) !== undefined, () => T("scp.quality", { p0: m.testSignalRepeatedFrames, p1: m.testSignalMissingFrames }));
+      show(levelsLine, num(m.testSignalLevelErrorMax) !== undefined, () =>
+        T("scp.levels", { p0: m.testSignalBlackLevel.toFixed(0), p1: m.testSignalWhiteLevel.toFixed(0), p2: m.testSignalLevelErrorMax.toFixed(1) }));
+      show(markerLine, !!m.avMarkerState, () =>
+        num(m.avMarkerOffsetMs) === undefined
+          ? T("scp.marker.state", { p0: vt(m.avMarkerState) })
+          : T("scp.marker.value", { p0: signed(m.avMarkerOffsetMs, 1, "ms"), p1: m.avMarkerSamples }));
+      markerBtn.disabled = m.avMarkerState === "läuft";
 
       // Lipsync
       const offset = num(m.avOffsetMs);
