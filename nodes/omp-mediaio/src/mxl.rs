@@ -2757,7 +2757,9 @@ fn read_loop(
                 // `Option<GrainReader>`, `None` genau in diesem Fenster.
                 drop(member.take());
                 drop(grain_reader.take());
-                loop {
+                // Quelle weg: nachlassend oft versuchen (200 ms bis 2 s), selten melden, beim Stoppen aufgeben.
+                let mut attempts = 0u32;
+                while running.load(Ordering::Relaxed) {
                     match context
                         .instance
                         .create_flow_reader(flow_id)
@@ -2771,10 +2773,12 @@ fn read_loop(
                             break;
                         }
                         Err(e) => {
-                            eprintln!(
-                                "omp-mediaio(mxl): reopen after FLOW_INVALID failed: {e} — retrying"
-                            );
-                            thread::sleep(Duration::from_millis(200));
+                            // beim ersten Versuch und dann etwa jede Minute
+                            if attempts % 30 == 0 {
+                                eprintln!("omp-mediaio(mxl): reopen {flow_id} after FLOW_INVALID failed: {e} — retrying");
+                            }
+                            attempts += 1;
+                            thread::sleep(Duration::from_millis(200 * u64::from(attempts.min(10))));
                         }
                     }
                 }
@@ -3232,7 +3236,9 @@ fn read_audio_loop(
                 // auf gelöschte Dateien zeigenden Reader zurück.
                 drop(member.take());
                 drop(samples_reader.take());
-                loop {
+                // Quelle weg: nachlassend oft versuchen (200 ms bis 2 s), selten melden, beim Stoppen aufgeben.
+                let mut attempts = 0u32;
+                while running.load(Ordering::Relaxed) {
                     match context
                         .instance
                         .create_flow_reader(flow_id)
@@ -3246,10 +3252,12 @@ fn read_audio_loop(
                             break;
                         }
                         Err(e) => {
-                            eprintln!(
-                                "omp-mediaio(mxl): reopen after FLOW_INVALID failed: {e} — retrying"
-                            );
-                            thread::sleep(Duration::from_millis(200));
+                            // beim ersten Versuch und dann etwa jede Minute
+                            if attempts % 30 == 0 {
+                                eprintln!("omp-mediaio(mxl): reopen {flow_id} after FLOW_INVALID failed: {e} — retrying");
+                            }
+                            attempts += 1;
+                            thread::sleep(Duration::from_millis(200 * u64::from(attempts.min(10))));
                         }
                     }
                 }

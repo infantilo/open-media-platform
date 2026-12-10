@@ -379,11 +379,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     handle.register_rate_kpi("video_fps", video_counter);
 
     let events = async {
+        let mut logged_fps = -1.0;
         while let Some(event) = rx.recv().await {
             match event {
                 pipeline::Event::Fps(measured) => {
                     *fps.lock().expect("lock poisoned") = measured;
-                    eprintln!("omp-source: measured video fps ~= {measured:.1}");
+                    // Nur Änderungen melden, sonst füllt der Messwert alle paar Sekunden das Log.
+                    if (measured - logged_fps).abs() > 0.5 {
+                        logged_fps = measured;
+                        eprintln!("omp-source: measured video fps ~= {measured:.1}");
+                    }
                 }
                 pipeline::Event::Error(message) => {
                     // Fehlercode [OMP-nnnn] voranstellen, wenn die Meldung einem Katalogeintrag entspricht (Kap. 72.8)
