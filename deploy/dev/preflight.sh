@@ -163,6 +163,13 @@ else
   ok "CPU cores" "$cores"
 fi
 
+# inotify instances: one per MXL context, shared by all processes/containers of the user
+if ! "$ROOT_DIR/deploy/dev/inotify-limit.sh" --check; then
+  warn "inotify instance limit" "fs.inotify.max_user_instances = $(cat "${OMP_INOTIFY_FILE:-/proc/sys/fs/inotify/max_user_instances}") — beyond a few dozen media nodes, further nodes fail to start" "./deploy/dev/inotify-limit.sh   (needs sudo)"
+else
+  ok "inotify instance limit" "sufficient"
+fi
+
 # Disk space in the project directory
 free_kb="$(df -Pk "$ROOT_DIR" 2>/dev/null | awk 'NR==2 {print $4}')"
 if [ -n "${free_kb:-}" ]; then

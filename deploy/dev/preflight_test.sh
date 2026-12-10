@@ -57,6 +57,16 @@ for pn in pasta pasta.avx2 rootlessport conmon; do
 done
 check "allowlist rejects foreign process" bash -c 'case "$1" in '"$PAT"') exit 1;; esac; exit 0' _ nginx
 
+# 3c) inotify limit: warning when too small, silent when sufficient; the setup script writes the drop-in
+echo 128 >"$TMP/ino"
+OUT="$(OMP_INOTIFY_FILE="$TMP/ino" PREFLIGHT_PORTS="" NO_COLOR=1 "$PF" --for=start --quiet 2>&1)"
+check "small inotify limit is warned" grep -q "max_user_instances = 128" <<<"$OUT"
+OMP_INOTIFY_FILE="$TMP/ino" OMP_SYSCTL_DIR="$TMP" "$ROOT_DIR/deploy/dev/inotify-limit.sh" >/dev/null
+check "writes sysctl drop-in" grep -q "^fs.inotify.max_user_instances = 1024$" "$TMP/90-omp-inotify.conf"
+echo 4096 >"$TMP/ino"
+OUT="$(OMP_INOTIFY_FILE="$TMP/ino" PREFLIGHT_PORTS="" NO_COLOR=1 "$PF" --for=start --quiet 2>&1)"
+check "sufficient inotify limit is silent" bash -c '! grep -q "inotify" <<<"$0"' "$OUT"
+
 # 4) JSON output is valid
 if command -v python3 >/dev/null 2>&1; then
   PREFLIGHT_PORTS="" "$PF" --for=start --json 2>/dev/null | python3 -c "

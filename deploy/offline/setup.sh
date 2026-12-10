@@ -255,6 +255,22 @@ Allow larger buffers (permanently)? Recommended: yes.")" yes OMP_SETUP_RTPBUF; t
   fi
 }
 
+setup_inotify() { # jeder MXL-Kontext belegt eine inotify-Instanz; die Vorgabe 128 reicht nur für einige Dutzend Nodes
+  local s="$TARGET/deploy/dev/inotify-limit.sh"
+  [ -x "$s" ] && ! "$s" --check || return 0
+  if yesno "$(t "ANZAHL DER MEDIEN-NODES
+
+Das System begrenzt, wie viele Programme Verzeichnisse überwachen dürfen (inotify). Mit der Vorgabe starten nur einige Dutzend Medien-Nodes.
+
+Grenze anheben (dauerhaft)? Empfohlen: Ja." "NUMBER OF MEDIA NODES
+
+The system limits how many programs may watch directories (inotify). With the default only a few dozen media nodes can start.
+
+Raise the limit (permanently)? Recommended: yes.")" yes OMP_SETUP_INOTIFY; then
+    "$s" || note "$(t 'Einstellung nicht gesetzt (siehe HANDBUCH, inotify-Grenze).' 'Setting not applied (see MANUAL, inotify limit).')"
+  fi
+}
+
 setup_videomemory() { # MXL-Flows liegen in /dev/shm (RAM)
   local ram shm want
   ram=$(awk '/MemTotal/ {printf "%d", $2/1024}' /proc/meminfo); shm=$(df -Pm /dev/shm | awk 'NR==2 {print $2}')
@@ -583,7 +599,7 @@ Install now?")" yes || cancelled
   run_installer "${args[@]}"
 
   say "$(t 'System einrichten' 'Setting up the system')"
-  setup_videomemory; setup_rtpbuffers; apply_time; setup_media "$MEDIA_DIR"
+  setup_videomemory; setup_rtpbuffers; setup_inotify; apply_time; setup_media "$MEDIA_DIR"
   local net; net="$(subnet_of "$ADDRESS")"
   [ "$cluster" = no ] || serve_time "$net"
   if firewall_active; then
@@ -789,7 +805,7 @@ Install now?")" yes || cancelled
   [ ! -f "$TARGET/.omp-host-agent-state.json" ] || mv "$TARGET/.omp-host-agent-state.json" "$TARGET/.omp-host-agent-state.json.bak"
   run_installer
   say "$(t 'System einrichten' 'Setting up the system')"
-  setup_videomemory; setup_rtpbuffers; apply_time
+  setup_videomemory; setup_rtpbuffers; setup_inotify; apply_time
   sudo loginctl enable-linger "$(id -un)"
   [ -z "$UPDATE_KEY" ] || printf '%s\n' "$UPDATE_KEY" > "$TARGET/update-trusted.pub"
   if firewall_active; then

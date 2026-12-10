@@ -22,6 +22,8 @@
 #      plus, optionally, the GStreamer plugin avvideofilter (pinned, SHA256-verified; --no-avvideofilter skips it)
 #   4. run make preflight
 # It opens NO firewall ports and changes no system configuration besides the packages, unless an option above asks for it.
+# One exception: with --media or --host-agent-service it raises a too small fs.inotify.max_user_instances (needs sudo,
+# asks first; writes /etc/sysctl.d/90-omp-inotify.conf) — otherwise only a few dozen media nodes can start.
 # Can be run repeatedly: anything already present is skipped.
 set -euo pipefail
 
@@ -43,7 +45,7 @@ while [ $# -gt 0 ]; do
     --start) START=1 ;;
     --dry-run) DRY=1 ;;
     --yes|-y) YES=1 ;;
-    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -205,6 +207,17 @@ if [ "$RTPBUF" = 1 ]; then
   run "\"$ROOT_DIR/deploy/dev/rtp-buffers.sh\""
 elif [ "$MEDIA" = 1 ] && ! "$ROOT_DIR/deploy/dev/rtp-buffers.sh" --check; then
   echo "    Note: net.core.rmem_max is small. Receiving ST 2110 / AES67 on this machine needs: ./install.sh --rtp-buffers"
+fi
+
+# ---- inotify limit (one instance per MXL context) ----------------------------------------
+if { [ "$MEDIA" = 1 ] || [ "$AGENT_SVC" = 1 ]; } && ! "$ROOT_DIR/deploy/dev/inotify-limit.sh" --check; then
+  say "Media nodes: more inotify instances (fs.inotify.max_user_instances)"
+  ans=Y
+  if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then read -r -p "    The system limit is too small for many media nodes. Raise it permanently with sudo? [Y/n] " ans; fi
+  case "${ans:-Y}" in
+    n|N) echo "    Skipped. Later: ./deploy/dev/inotify-limit.sh" ;;
+    *) run "\"$ROOT_DIR/deploy/dev/inotify-limit.sh\"" ;;
+  esac
 fi
 
 # ---- Verification ------------------------------------------------------------------------

@@ -757,6 +757,8 @@ Der Hinweis erscheint nur bei Host-Agents, die die Uhr melden.
 
 **UDP-Empfangspuffer für ST 2110 / AES67:** Jeder RTP-Empfänger fordert 16 MiB an (`OMP_RTP_RCVBUF_BYTES` in der Umgebung des Node; `0` = Systemstandard). Linux kappt auf `net.core.rmem_max`, und die Vorgabe dort ist für Video meist viel zu klein. Auf jedem Host mit solchen Empfängern setzen, z. B. in `/etc/sysctl.d/90-omp-rtp.conf`: `net.core.rmem_max = 33554432`, dann `sudo sysctl --system` und die Nodes neu starten. Kurzweg: `./install.sh --rtp-buffers`; der Installations-Assistent des Offline-Pakets fragt danach, und der Selbsttest warnt je Rechner („Netz-Empfangspuffer“). Ist der Wert zu klein, steht im Node-Log „UDP-Empfangspuffer auf … Bytes begrenzt“. Prüfen auf Verluste: Spalte `RcvbufErrors` in `/proc/net/snmp` (Zeile `Udp:`) darf nicht wachsen.
 
+**inotify-Grenze (viele Medien-Nodes):** Jeder MXL-Kontext eines Node belegt eine inotify-Instanz (je Node meist 1 bis 3), und alle Prozesse und Container eines Benutzers teilen sich `fs.inotify.max_user_instances`. Mit der Kernel-Vorgabe 128 (so auch Rocky 10.3) starten ab einigen Dutzend Nodes keine weiteren; MXL meldet dann nur, dass die Instanz nicht angelegt werden konnte (`inotify_init1 failed` im Node-Log). `./install.sh --media` bzw. `--host-agent-service` und der Installations-Assistent heben den Wert auf 1024 an, `make preflight` und `make start` warnen unter 512. Nachträglich: `./deploy/dev/inotify-limit.sh` (schreibt `/etc/sysctl.d/90-omp-inotify.conf`).
+
 **Befehle an einen Host scheitern mit „unauthorized: …“** — der Host-Agent
 prüft die Signatur der Kommandos (Abschnitt 5b). „command is not signed“:
 das Kommando stammt nicht vom Orchestrator (oder der Orchestrator hat für
