@@ -10,6 +10,7 @@
 //! Alle 2 s wird die `flow_def` der Quelle erneut gelesen; ändert sich das Eingangsformat (Rasterwechsel der Leitung),
 //! baut der Zweig mit denselben Ausgangs-Flow-IDs neu auf.
 
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -1419,7 +1420,7 @@ mod live_stage_tests {
     }
 
     fn read_ch(rd: &mxl::SamplesReader, start: u64, len: usize, ch: usize) -> Option<Vec<f32>> {
-        let d = rd.get_samples(start, len, Duration::from_millis(100)).map_err(|e| eprintln!("read_ch {start}+{len}: {e}")).ok()?;
+        let d = rd.read_block(start, len, Duration::from_millis(100)).map_err(|e| eprintln!("read_ch {start}+{len}: {e}")).ok()?;
         let (a, b) = d.channel_data(ch).map_err(|e| eprintln!("channel_data: {e}")).ok()?;
         Some(a.chunks_exact(4).chain(b.chunks_exact(4)).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
     }

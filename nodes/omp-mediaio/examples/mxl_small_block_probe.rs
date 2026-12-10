@@ -5,6 +5,7 @@
 //! Block blockierend ab. Latenz = Rückkehr aus `get_samples` − Zeitpunkt unmittelbar nach dem Commit (µs).
 //!
 //!   cargo run --release -p omp-mediaio --features mxl --example mxl_small_block_probe -- [block=48] [sekunden=10] [kanäle=2] [spin]
+use omp_mediaio::mxlsamples::{ReadBlock, WriteBlock};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -48,7 +49,7 @@ fn main() {
                 std::hint::spin_loop();
             }
             let idx = start_index + (n * block) as u64;
-            let opened = sw.open_samples(idx, block);
+            let opened = sw.open_block(idx, block);
             if let Err(e) = &opened {
                 if n < 3 {
                     eprintln!("Schreiber: open_samples {idx}: {e:?}");
@@ -90,7 +91,7 @@ fn main() {
         let got = if spin {
             let t = Instant::now();
             loop {
-                match reader.get_samples_non_blocking(idx, block) {
+                match reader.read_block_now(idx, block) {
                     Ok(d) => break Ok(d),
                     Err(e) => {
                         if t.elapsed() > Duration::from_millis(50) {
@@ -101,7 +102,7 @@ fn main() {
                 }
             }
         } else {
-            reader.get_samples(idx, block, Duration::from_millis(50))
+            reader.read_block(idx, block, Duration::from_millis(50))
         };
         match got {
             Ok(_d) => {

@@ -2,6 +2,7 @@
 //! GStreamer-Umweg). Der Sample-Index jedes Blocks folgt aus der eigenen Ausgabeuhr (`index = idx0 + n`), nicht aus einer
 //! Ankunftszeit — damit ist ein Einsatz auf den Sample genau (gemessen: Streuung unter einem Sample).
 
+use omp_mediaio::mxlsamples::WriteBlock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -45,12 +46,10 @@ impl MxlOut {
         self.ctx.ns_to_index(tai_ns, SR, 1)
     }
 
-    /// Schreibt einen Block (`BLOCK` Frames, interleaved Stereo), dessen **erster** Frame der Sample-Index `first_index` ist. MXL adressiert
-    /// einen Sample-Block über den Index seines **letzten** Samples (wie der Kopf-Index des Flows) — daher `first_index + BLOCK − 1`.
+    /// Schreibt einen Block (`BLOCK` Frames, interleaved Stereo), dessen **erster** Frame der Sample-Index `first_index` ist.
     pub fn write(&self, block: &[f32], first_index: u64) -> Result<(), String> {
-        let index = first_index + BLOCK as u64 - 1;
         let writer = self.writer.lock().expect("lock poisoned");
-        let mut access = writer.open_samples(index, BLOCK).map_err(|e| format!("open_samples {index}: {e}"))?;
+        let mut access = writer.open_block(first_index, BLOCK).map_err(|e| format!("open_samples {first_index}: {e}"))?;
         for channel in 0..access.channels().min(CH) {
             let (d1, d2) = access.channel_data_mut(channel).map_err(|e| format!("channel_data_mut: {e}"))?;
             let mut i = 0usize;
@@ -60,7 +59,7 @@ impl MxlOut {
                 i += 1;
             }
         }
-        access.commit().map_err(|e| format!("commit {index}: {e}"))?;
+        access.commit().map_err(|e| format!("commit {first_index}: {e}"))?;
         self.flowed.store(true, Ordering::Relaxed);
         Ok(())
     }

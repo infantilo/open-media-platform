@@ -17,6 +17,11 @@ fn main() {
     let stop = std::sync::atomic::AtomicBool::new(false);
     let m = omp_mediaio::avmarker::measure(&inst, vflow, aflow, secs, 500.0, &stop).expect("Messung");
     println!("video grains={}, Bildwechsel={}, Audio-Ticks={}", m.video_grains, m.flips, m.ticks);
+    // Absolut: Abstand jedes Impulses zur Sollzeit (OMP_AVPROBE_T0 = MXL-Zeit eines Impulses in ns, Impulse je Sekunde).
+    if let Some(t0) = std::env::var("OMP_AVPROBE_T0").ok().and_then(|v| v.parse::<i128>().ok()) {
+        let e: Vec<f64> = m.tick_ns.iter().map(|&t| ((t as i128 - t0 + 500_000_000).rem_euclid(1_000_000_000) - 500_000_000) as f64 / 1e6).collect();
+        println!("Ton gegen Sollzeit [ms] (positiv = Etikett zu spät): {:?}", e.iter().map(|v| (v * 100.0).round() / 100.0).collect::<Vec<_>>());
+    }
     let mut d = m.offsets_ms.clone();
     d.sort_by(|x, y| x.total_cmp(y));
     println!("Versatz [ms] je Tick (positiv = Ton früh): {:?}", d.iter().map(|v| (v * 10.0).round() / 10.0).collect::<Vec<_>>());

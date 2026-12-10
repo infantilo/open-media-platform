@@ -6,6 +6,7 @@
 //! Der Grain-Index bleibt erhalten (beide Domains teilen dieselbe TAI-Zeit): Bild und Ton einer Quelle bleiben nach der
 //! Brücke zueinander ausgerichtet.
 
+use crate::mxlsamples::{ReadBlock, WriteBlock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -27,7 +28,7 @@ fn read_wait<T>(queue: &DelayLine<T>) -> Duration {
 }
 
 fn write_samples(writer: &mxl::SamplesWriter, index: u64, channels: &[Vec<u8>]) -> bool {
-    match writer.open_samples(index, AUDIO_BATCH) {
+    match writer.open_block(index, AUDIO_BATCH) {
         Ok(mut access) => {
             for (ch, data) in channels.iter().enumerate().take(access.channels()) {
                 if let Ok(dst) = access.channel_data_mut(ch) {
@@ -338,8 +339,7 @@ impl RawAudioCopy {
                             }
                             d.push(next_delay);
                         }
-                        // MXL adressiert einen Sample-Block über seinen LETZTEN Index: der Block `index` umfasst [index−479, index].
-                        let w0 = (index + 1).saturating_sub(AUDIO_BATCH as u64);
+                        let w0 = index;
                         let pos = |i: usize| (w0 + i as u64) as f64 - d[i];
                         let lo_f = pos(0).min(pos(AUDIO_BATCH - 1)).floor();
                         let hi_f = pos(0).max(pos(AUDIO_BATCH - 1)).floor() + 1.0;
@@ -348,7 +348,7 @@ impl RawAudioCopy {
                             continue;
                         }
                         let (lo, len) = (lo_f as u64, (hi_f - lo_f) as usize + 1);
-                        match samples_reader.get_samples(lo + len as u64 - 1, len, wait) {
+                        match samples_reader.read_block(lo, len, wait) {
                             Ok(data) => {
                                 let mut channels = Vec::with_capacity(data.num_of_channels());
                                 for ch in 0..data.num_of_channels() {
@@ -406,10 +406,10 @@ impl RawAudioCopy {
                     }
                     // Stationär (auch Verzögerung 0): bitgleiche Kopie, gelesen wird um die ganzzahlige Verzögerung früher.
                     let read_at = index.saturating_sub(cur_delay as u64);
-                    match samples_reader.get_samples(read_at, AUDIO_BATCH, wait) {
+                    match samples_reader.read_block(read_at, AUDIO_BATCH, wait) {
                         Ok(data) if comp.is_zero() && held.is_empty() => {
                             // Ohne Ausgleich wie bisher: direkt von Ring zu Ring (bitgleich).
-                            match samples_writer.open_samples(index, AUDIO_BATCH) {
+                            match samples_writer.open_block(index, AUDIO_BATCH) {
                                 Ok(mut access) => {
                                     for ch in 0..data.num_of_channels().min(access.channels()) {
                                         if let (Ok(src), Ok(dst)) = (data.channel_data(ch), access.channel_data_mut(ch)) {
@@ -549,12 +549,12 @@ impl RawAudioSplit {
                 let mut index = now_index().saturating_sub(batch * 3);
                 let mut last_ok = Instant::now();
                 while run.load(Ordering::Relaxed) {
-                    match samples_reader.get_samples(index, AUDIO_BATCH, READ_TIMEOUT) {
+                    match samples_reader.read_block(index, AUDIO_BATCH, READ_TIMEOUT) {
                         Ok(data) => {
                             let channels = mp.read().map(|g| g.clone()).unwrap_or_default();
                             let mut wrote = false;
                             for (o, writer) in writers.iter().enumerate() {
-                                match writer.open_samples(index, AUDIO_BATCH) {
+                                match writer.open_block(index, AUDIO_BATCH) {
                                     Ok(mut access) => {
                                         for (k, &ch) in channels.get(o).into_iter().flatten().enumerate() {
                                             if ch >= 1 && ch <= data.num_of_channels() && k < access.channels() {
@@ -647,7 +647,7 @@ mod split_tests {
         let feeder = thread::spawn(move || {
             let mut idx = c2.ns_to_index(c2.now_ns(), 48000, 1).unwrap().saturating_sub(AUDIO_BATCH as u64 * 6);
             while !st.load(Ordering::Relaxed) {
-                if let Ok(mut a) = writer.open_samples(idx, AUDIO_BATCH) {
+                if let Ok(mut a) = writer.open_block(idx, AUDIO_BATCH) {
                     for ch in 0..16usize {
                         if let Ok(dst) = a.channel_data_mut(ch) {
                             let word = ((ch + 1) as f32 / 100.0).to_le_bytes();
@@ -678,7 +678,7 @@ mod split_tests {
         let first = |flow: &str, ch: usize| -> (u32, f32) {
             let r = ctx.instance().create_flow_reader(flow).and_then(|r| r.to_samples_reader()).unwrap();
             let index = ctx.ns_to_index(ctx.now_ns(), 48000, 1).unwrap().saturating_sub(AUDIO_BATCH as u64 * 2);
-            let d = r.get_samples(index, AUDIO_BATCH, Duration::from_millis(500)).unwrap();
+            let d = r.read_block(index, AUDIO_BATCH, Duration::from_millis(500)).unwrap();
             let (a, b) = d.channel_data(ch).unwrap();
             let bytes: Vec<u8> = a.iter().chain(b.iter()).copied().collect();
             (d.num_of_channels() as u32, f32::from_le_bytes(bytes[..4].try_into().unwrap()))

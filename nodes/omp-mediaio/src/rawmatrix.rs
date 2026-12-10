@@ -7,6 +7,7 @@
 //! Ändert sich die Kanalzahl eines Ausgangs, entsteht ein **neuer Flow mit neuer ID** (Entscheidung Nutzer 2026-11-24); der
 //! Aufrufer erfährt es über [`OutputInfo`] und zieht die Sender nach.
 
+use crate::mxlsamples::{ReadBlock, WriteBlock};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -228,7 +229,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
             .iter()
             .map(|id| {
                 let rd = readers.get(*id)?;
-                match rd.reader.get_samples(index, AUDIO_BATCH, INPUT_WAIT) {
+                match rd.reader.read_block(index, AUDIO_BATCH, INPUT_WAIT) {
                     Ok(d) => {
                         rd.last_ok.set(Some(std::time::Instant::now()));
                         Some(d)
@@ -249,7 +250,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
         let mut wrote = false;
         let mut over = false;
         for (w, op) in writers.iter().zip(plan.outputs.iter()) {
-            let Ok(mut access) = w.writer.open_samples(index, AUDIO_BATCH) else { continue };
+            let Ok(mut access) = w.writer.open_block(index, AUDIO_BATCH) else { continue };
             let wanted = config.outputs.iter().find(|p| p.id == op.id).map_or(0, |p| delay_samples(p.delay_ms, rate));
             for (k, ch) in op.channels.iter().enumerate() {
                 let Ok(dst) = access.channel_data_mut(k) else { continue };
@@ -384,7 +385,7 @@ mod tests {
             thread::spawn(move || {
                 let mut idx = c.ns_to_index(c.now_ns(), 48000, 1).unwrap().saturating_sub(AUDIO_BATCH as u64 * 6);
                 while !stop.load(Ordering::Relaxed) {
-                    if let Ok(mut a) = writer.open_samples(idx, AUDIO_BATCH) {
+                    if let Ok(mut a) = writer.open_block(idx, AUDIO_BATCH) {
                         for (ch, v) in values.iter().enumerate() {
                             if let Ok(dst) = a.channel_data_mut(ch) {
                                 let buf: Vec<u8> = (0..AUDIO_BATCH).flat_map(|_| v.to_le_bytes()).collect();
@@ -421,7 +422,7 @@ mod tests {
         let read = |flow: &str, ch: usize| -> (usize, f32) {
             let r = ctx.instance().create_flow_reader(flow).and_then(|r| r.to_samples_reader()).unwrap();
             let index = ctx.ns_to_index(ctx.now_ns(), 48000, 1).unwrap().saturating_sub(AUDIO_BATCH as u64 * 3);
-            let d = r.get_samples(index, AUDIO_BATCH, Duration::from_millis(500)).unwrap();
+            let d = r.read_block(index, AUDIO_BATCH, Duration::from_millis(500)).unwrap();
             (d.num_of_channels(), read_f32(d.channel_data(ch).unwrap())[10])
         };
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;

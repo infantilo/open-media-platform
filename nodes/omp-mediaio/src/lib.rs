@@ -38,6 +38,8 @@ pub mod framerate;
 pub mod group;
 pub mod tsstrip;
 pub mod camtest;
+#[cfg(feature = "mxl")]
+pub mod mxlsamples;
 
 #[cfg(feature = "mxl")]
 pub mod mxl;

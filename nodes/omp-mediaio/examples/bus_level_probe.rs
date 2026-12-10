@@ -1,5 +1,6 @@
 //! Misst den RMS je Kanal eines (Mehrkanal-)MXL-Audio-Flows über ein Zeitfenster — für Panner-Tests (Kap. 32).
 //!   cargo run -p omp-mediaio --features mxl --example bus_level_probe -- <domain> <audio_flow> <sekunden>
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::time::{Duration, Instant};
 
 fn main() {
@@ -15,7 +16,7 @@ fn main() {
     let (mut sum, mut n): (Vec<f64>, u64) = (Vec::new(), 0);
     let t0 = Instant::now();
     while t0.elapsed().as_secs_f64() < secs {
-        match reader.get_samples_non_blocking(idx, 480) {
+        match reader.read_block_now(idx, 480) {
             Ok(d) => {
                 let ch = d.num_of_channels();
                 sum.resize(ch, 0.0);

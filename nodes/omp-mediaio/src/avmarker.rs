@@ -7,6 +7,7 @@
 //! zum Beispiel einmal je Sekunde. **Eindeutigkeitsgrenze:** `|Versatz| < halbe Impulsperiode` (bei 1 Impuls/s 500 ms);
 //! größere Versätze würden dem Nachbarimpuls zugeordnet. Der reine Erkennungsteil hat keine MXL-Abhängigkeit.
 
+use crate::mxlsamples::ReadBlock;
 /// Tonimpuls-Erkennung: erster Ausschlag über der Schwelle nach mindestens `quiet_samples` Stille.
 #[derive(Clone, Debug)]
 pub struct TickDetector {
@@ -79,6 +80,8 @@ pub fn offsets_ms(flip_ns: &[u64], tick_ns: &[u64], max_abs_ms: f64) -> Vec<f64>
 /// Ergebnis einer Messung am MXL-Eingang.
 #[derive(Clone, Debug, Default)]
 pub struct Measurement {
+    /// MXL-Zeit (ns) je erkanntem Tonimpuls.
+    pub tick_ns: Vec<u64>,
     pub offsets_ms: Vec<f64>,
     pub flips: usize,
     pub ticks: usize,
@@ -136,7 +139,7 @@ pub fn measure(
             Ok(_) | Err(mxl::Error::OutOfRangeTooLate) => vidx = inst.get_current_index(&vrate),
             Err(_) => {}
         }
-        match ar.get_samples_non_blocking(aidx, BATCH as usize) {
+        match ar.read_block_now(aidx, BATCH as usize) {
             Ok(d) => {
                 if let Ok((d1, d2)) = d.channel_data(0) {
                     let samples: Vec<f32> = d1.chunks_exact(4).chain(d2.chunks_exact(4)).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
@@ -157,7 +160,7 @@ pub fn measure(
         }
     }
     let flips = video_flips(&means, 8.0);
-    Ok(Measurement { offsets_ms: offsets_ms(&flips, &ticks, max_abs_ms), flips: flips.len(), ticks: ticks.len(), video_grains: means.len() })
+    Ok(Measurement { offsets_ms: offsets_ms(&flips, &ticks, max_abs_ms), flips: flips.len(), ticks: ticks.len(), tick_ns: ticks.clone(), video_grains: means.len() })
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 //! Differenz in Frames bzw. Samples.
 //!
 //!   cargo run -p omp-mediaio --features mxl --example take_probe -- <domain> <video_flow> <audio_flow> <sekunden> [take_at_ns]
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::time::{Duration, Instant};
 
 fn rate(def: &serde_json::Value, key: &str) -> mxl_sys::Rational {
@@ -54,7 +55,7 @@ fn main() {
             }
             Err(_) => {}
         }
-        match ar.get_samples_non_blocking(aidx, BATCH as usize) {
+        match ar.read_block_now(aidx, BATCH as usize) {
             Ok(d) => {
                 if let Ok((d1, d2)) = d.channel_data(0) {
                     let samples: Vec<f32> = d1.chunks_exact(4).chain(d2.chunks_exact(4)).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();

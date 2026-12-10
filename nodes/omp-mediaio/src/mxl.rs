@@ -14,6 +14,7 @@
 //! Funktion [`mxl::load_api`]) — muss über `LD_LIBRARY_PATH` auffindbar
 //! sein (`deploy/dev/mxl.env`).
 
+use crate::mxlsamples::{ReadBlock, WriteBlock};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
@@ -1918,7 +1919,7 @@ fn write_audio_loop(
                 eprintln!("MXLDBG audio batch n={n} (soll {batch_size}) index-Sprung={jump:?} pts={:?}", buffer.pts());
             }
         }
-        match samples_writer.open_samples(this_index, batch_size as usize) {
+        match samples_writer.open_block(this_index, batch_size as usize) {
             Ok(mut access) => {
                 for channel in 0..access.channels().min(channels) {
                     let Ok((dst_1, dst_2)) = access.channel_data_mut(channel) else {
@@ -3129,7 +3130,8 @@ fn read_audio_loop(
     while running.load(Ordering::Relaxed) {
         heartbeat.fetch_add(1, Ordering::Relaxed);
         if let (Some(_), Some(g)) = (&member, &context.sync_group) {
-            sync_gate(context, g, sample_rate, index, running, &mut gate_stat);
+            // Die Gruppe wartet auf eine Zeit; der Block ist erst mit seinem Ende vollständig.
+            sync_gate(context, g, sample_rate, index + batch_size, running, &mut gate_stat);
         }
         // Stale-Reader-Wächter: s. read_loop (Video).
         let read_result = if last_ok.elapsed() > STALE_READER_AFTER {
@@ -3138,7 +3140,7 @@ fn read_audio_loop(
         } else {
             {
                 let r = samples_reader.as_ref().expect("samples_reader is Some outside the FLOW_INVALID branch");
-                if blocking_reads() { r.get_samples(index, batch_size as usize, READ_WAIT) } else { r.get_samples_non_blocking(index, batch_size as usize) }
+                if blocking_reads() { r.read_block(index, batch_size as usize, READ_WAIT) } else { r.read_block_now(index, batch_size as usize) }
             }
         };
         if read_result.is_ok() {

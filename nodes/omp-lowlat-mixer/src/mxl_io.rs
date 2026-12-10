@@ -4,6 +4,7 @@
 //! der MXL-Uhr; weicht der Misch-Takt langsam von der MXL-Uhr ab, wird ein Block um einen Rahmen gestreckt/gestaucht, damit der
 //! Sample-Index lückenlos bleibt.
 
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -129,7 +130,7 @@ fn poll_loop(ctx: Arc<MxlContext>, slots: Vec<Arc<InSlot>>, block: usize, shutdo
             let mut blocks = 0;
             let mut drop_reader = false;
             while blocks < 64 {
-                match a.reader.get_samples_non_blocking(a.idx, block) {
+                match a.reader.read_block_now(a.idx, block) {
                     Ok(d) => {
                         let nch = d.num_of_channels().min(a.channels).max(1);
                         let mut planar: [Vec<f32>; 2] = [Vec::with_capacity(block), Vec::with_capacity(block)];

@@ -1,5 +1,6 @@
 //! Prüft einen Ton-Fluss: Kanalzahl, Pegel (RMS in dBFS je Kanal) und Frequenz (Nulldurchgänge).
 //!   cargo run -p omp-contribution --example tone_check -- <domain> <flow> <sekunden>
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::time::{Duration, Instant};
 
 use omp_mediaio::mxl::MxlContext;
@@ -18,7 +19,7 @@ fn main() {
     let mut n = 0u64;
     let end = Instant::now() + Duration::from_secs(secs);
     while Instant::now() < end {
-        match rd.get_samples_non_blocking(idx, 480) {
+        match rd.read_block_now(idx, 480) {
             Ok(d) => {
                 for c in 0..ch {
                     if let Ok((x, y)) = d.channel_data(c) {

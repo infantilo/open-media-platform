@@ -1,6 +1,7 @@
 //! Latenz einer Strecke aus Tonimpulsen: liest zwei Audio-Flows (Quelle und Empfang, gleiche Domain und Zeitbasis), findet die
 //! Impulse und gibt den Median von „Empfang − Quelle“ aus (positiv = Empfang später). Zeit aus dem Sample-Index (TAI).
 //!   cargo run -p omp-contribution --example tick_latency -- <domain> <quell_flow> <empfangs_flow> <sekunden>
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::time::{Duration, Instant};
 
 use omp_mediaio::avmarker::TickDetector;
@@ -14,7 +15,7 @@ fn collect(ctx: &MxlContext, flow: &str, secs: u64) -> Vec<u64> {
     let mut ticks = Vec::new();
     let end = Instant::now() + Duration::from_secs(secs);
     while Instant::now() < end {
-        match rd.get_samples_non_blocking(idx, 480) {
+        match rd.read_block_now(idx, 480) {
             Ok(d) => {
                 if let Ok((a, b)) = d.channel_data(0) {
                     let s: Vec<f32> = a.chunks_exact(4).chain(b.chunks_exact(4)).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();

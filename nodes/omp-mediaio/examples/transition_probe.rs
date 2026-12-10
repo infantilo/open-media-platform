@@ -2,6 +2,7 @@
 //! den Tonpegel eines MXL-Flow-Paars mit TAI-Zeit. Fehlende Grains/Samples werden als solche notiert.
 //!   cargo run --release -p omp-mediaio --features mxl --example transition_probe -- <domain> <video_flow> <audio_flow> <sekunden> <breite> <höhe>
 //! Ausgabezeilen: `V <tai_ns> <y> <cb>` | `A <tai_ns> <spitze>` | `R <tai_ns>`
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
@@ -87,7 +88,7 @@ fn main() {
                 aidx = head.saturating_sub(1_920);
             }
             while aidx + BLOCK <= head {
-                let Ok(d) = r.get_samples_non_blocking(aidx, BLOCK as usize) else { break };
+                let Ok(d) = r.read_block_now(aidx, BLOCK as usize) else { break };
                 if let Ok((d1, d2)) = d.channel_data(0) {
                     let peak = d1.chunks_exact(4).chain(d2.chunks_exact(4)).map(|c| f32::from_le_bytes(c.try_into().unwrap()).abs()).fold(0.0f32, f32::max);
                     writeln!(out, "A {} {peak:.4}", inst.index_to_timestamp(aidx, &arate).unwrap()).unwrap();

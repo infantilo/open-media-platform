@@ -14,6 +14,7 @@
 //!
 //!   cargo run --release -p omp-mediaio --features mxl --example through_latency_probe -- \
 //!       <domain> <video|audio> <eingang_flow_id> <ausgang_flow_id> [sekunden]
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::time::{Duration, Instant};
 
 struct Rec {
@@ -119,7 +120,7 @@ fn main() {
         while t0.elapsed() < Duration::from_secs(secs) {
             let mut idle = true;
             for k in 0..2 {
-                match readers[k].get_samples_non_blocking(idx[k], batch[k] as usize) {
+                match readers[k].read_block_now(idx[k], batch[k] as usize) {
                     Ok(d) => {
                         let arrive = inst.get_time();
                         let mut peak = 0f32;

@@ -1,6 +1,7 @@
 //! Sucht Aussetzer (Stille-Läufe ≥ 1 ms mitten in einem lauten Signal) in einem MXL-Audio-Flow und meldet
 //! TAI-Zeit und Länge. Nur zum Messen von Tonlücken (Kap. 31).
 //!   cargo run -p omp-mediaio --features mxl --example audio_gap_probe -- <domain> <audio_flow> <sekunden>
+use omp_mediaio::mxlsamples::ReadBlock;
 use std::time::{Duration, Instant};
 
 fn main() {
@@ -17,7 +18,7 @@ fn main() {
     let (mut run, mut loud_seen, mut resets, mut total) = (0u64, false, 0u32, 0u64);
     let t0 = Instant::now();
     while t0.elapsed() < Duration::from_secs(secs) {
-        match ar.get_samples_non_blocking(aidx, BATCH as usize) {
+        match ar.read_block_now(aidx, BATCH as usize) {
             Ok(d) => {
                 if let Ok((d1, d2)) = d.channel_data(0) {
                     for (i, c) in d1.chunks_exact(4).chain(d2.chunks_exact(4)).enumerate() {
