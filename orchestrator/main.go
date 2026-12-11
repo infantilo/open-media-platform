@@ -1681,7 +1681,15 @@ func main() {
 		playoutSvc.Publisher = nc
 	}
 	moduleDeps := module.Deps{Hooks: module.NewHooks(), DB: database, Audit: domainAuditStore, Settings: moduleSettings{nodeSettingsStore}, Access: moduleAccess{authzStore}, Actor: httpapi.ActorFromRequest,
-		Hosts: hostStore, HostMetrics: hostMetricsTracker, Instances: moduleInstances{launcherSvc}, Placement: placementEngine}
+		Hosts: hostStore, HostMetrics: hostMetricsTracker, Instances: moduleInstances{launcherSvc}, Placement: placementEngine,
+		HostJobs: func(hostID string) (n int) {
+			for _, j := range jobDisp.List(jobrun.StateRunning) {
+				if j.Host == hostID {
+					n++
+				}
+			}
+			return n
+		}}
 	// Audit H1: zweiter Ursprung für Node-Oberflächen (nur mit OMP_UI_ORIGIN_LISTEN).
 	var uiIso *httpapi.UIIsolation
 	uiMgr := uiorigin.NewManager()

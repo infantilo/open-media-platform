@@ -172,6 +172,8 @@ type Instances interface {
 type Placement interface {
 	// SetDraining sperrt/entsperrt einen Host für neue Platzierungen (laufende Instanzen bleiben).
 	SetDraining(hostID string, on bool)
+	// IsDraining: Host ist für neue Platzierungen gesperrt (Abbau oder Wartung).
+	IsDraining(hostID string) bool
 }
 
 // Access ist die Rechte-Sicht des Kerns für Module (Kapitel 44): Funktionsrechte und Gruppenmitgliedschaft der anfragenden Person.
@@ -194,6 +196,8 @@ type Deps struct {
 	HostMetrics HostMetrics
 	Instances   Instances
 	Placement   Placement
+	// HostJobs zählt die laufenden Jobs (ffmpeg, QC, Ingest …) auf einem Host-Agent; nil = keine Job-Ausführung.
+	HostJobs func(hostID string) int
 	// Hooks sind Beobachtungspunkte im Kern (z. B. erfolgreiche Methodenaufrufe an Nodes).
 	Hooks *Hooks
 	// Access: Funktionsrechte und Gruppen der anfragenden Person (nil in Tests ohne Rechte-Speicher).

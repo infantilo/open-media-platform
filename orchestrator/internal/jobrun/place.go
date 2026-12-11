@@ -38,6 +38,8 @@ type HostState struct {
 	Local       bool
 	Online      bool
 	Maintenance bool
+	// Draining: Host wird abgebaut (z. B. Cloud-Host) und nimmt keine neuen Jobs mehr an.
+	Draining bool
 	// Capable: der Host kann Jobs ausführen (Agent meldet tools.json bzw. lokal: ffmpeg gefunden).
 	Capable  bool
 	Tools    map[string]ToolCaps
@@ -272,6 +274,8 @@ func Place(spec Spec, tgt Target, hosts []HostState, cfg Config, pc PlaceCtx) De
 			reject("offline")
 		case h.Maintenance:
 			reject("im Wartungsmodus")
+		case h.Draining:
+			reject("wird abgebaut")
 		case !h.Capable:
 			reject("führt keine Jobs aus (tools.json fehlt bzw. Programm nicht gefunden)")
 		}

@@ -80,6 +80,15 @@ Ort (z. B. außerhalb des Repos). Auf einem Produktionssystem setzt man dieselbe
 2. Erst danach mit `=1`, kleinster Instanztyp, Reservierung von wenigen Minuten, Pool-Max 1, Tagesdeckel klein.
 3. Danach in der AWS-Konsole prüfen, dass **keine** Instanz mit dem Tag `omp-deployment` mehr läuft.
 
+## Was von selbst hochfährt – und was nicht
+
+- Hochfahren: Pool-Minimum, **Reservierungen** (Zeitfenster, 5 Minuten Vorlauf) und **Autoscaling** nach mittlerer
+  CPU-/Speicherauslastung (je Pool: aus, vorschlagen, automatisch; mit Budgetdeckel).
+- Abbau: überzählige Hosts erst, wenn sie `idleAfterSec` ohne Node-Instanzen **und ohne laufende Jobs** sind; ein Host
+  im Abbau bekommt weder neue Nodes noch neue Jobs.
+- **Nicht** von selbst: Ein Workflow oder Job, der keinen Platz findet, fordert keinen Host an, und aus den Zeitplänen
+  der Workflows entstehen keine Reservierungen.
+
 ## Nicht geprüft (Stand der Umsetzung)
 
 Alle Aufrufe sind gegen simulierte Antworten und die veröffentlichte Signatur-Testdatei geprüft, **nicht gegen echtes AWS**

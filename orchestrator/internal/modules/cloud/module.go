@@ -183,7 +183,7 @@ func (m *Module) setup(d module.Deps) (costs *cloud.CostService, svc *cloud.Serv
 			slog.Warn("cloud: AWS launching is DISABLED (dry run only) — set OMP_CLOUD_AWS_ALLOW_LAUNCH=1 to start instances")
 		}
 		prov = aws
-		env = cloud.HostsEnv{Tokens: d.Hosts, Hosts: d.Hosts, Instances: d.Instances, Placement: d.Placement}
+		env = cloud.HostsEnv{Tokens: d.Hosts, Hosts: d.Hosts, Instances: d.Instances, Placement: d.Placement, Jobs: d.HostJobs}
 	default:
 		slog.Warn("unknown OMP_CLOUD_PROVIDER, cloud features off", "value", name)
 		return nil, nil, "", ""

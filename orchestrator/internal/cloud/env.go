@@ -64,6 +64,8 @@ type HostsEnv struct {
 	Hosts     interface{ ListHosts() ([]hosts.Host, error) }
 	Instances interface{ CountOnHost(hostID string) int }
 	Placement interface{ SetDraining(hostID string, on bool) }
+	// Jobs zählt laufende Jobs je Host (nil = keine). Ohne sie gälte ein Host, der nur rechnet, als leer.
+	Jobs func(hostID string) int
 }
 
 func (e HostsEnv) NewBootstrapToken(ttl time.Duration) (string, error) {
@@ -85,7 +87,11 @@ func (e HostsEnv) AgentRegistered(cloudHostID string) (string, bool) {
 }
 
 func (e HostsEnv) InstanceCount(agentHostID string) (int, error) {
-	return e.Instances.CountOnHost(agentHostID), nil
+	n := e.Instances.CountOnHost(agentHostID)
+	if e.Jobs != nil {
+		n += e.Jobs(agentHostID)
+	}
+	return n, nil
 }
 
 func (e HostsEnv) SetDraining(agentHostID string, on bool) { e.Placement.SetDraining(agentHostID, on) }

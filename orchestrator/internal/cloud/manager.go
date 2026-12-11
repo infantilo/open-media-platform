@@ -116,6 +116,10 @@ func (m *Manager) SetStore(s HostStore) error {
 		h := h
 		m.hosts[h.ID] = &h
 		m.saved[h.ID] = h
+		// Die Sperre im Placement lebt nur im Speicher: nach Neustart/Leaderwechsel erneut setzen.
+		if h.State == HostDraining && h.AgentHostID != "" {
+			m.env.SetDraining(h.AgentHostID, true)
+		}
 	}
 	return nil
 }

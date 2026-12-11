@@ -26,7 +26,9 @@ func (h hostSource) Hosts() []jobrun.HostState {
 		return out
 	}
 	for _, ho := range list {
-		out = append(out, agentState(d, ho))
+		st := agentState(d, ho)
+		st.Draining = d.Placement != nil && d.Placement.IsDraining(ho.ID)
+		out = append(out, st)
 	}
 	return out
 }
