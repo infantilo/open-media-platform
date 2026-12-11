@@ -93,3 +93,26 @@ func TestFencedOnlyRelocation(t *testing.T) {
 		t.Fatal("Standard: umziehen (mit Warnung)")
 	}
 }
+
+// Je Quellhost läuft nur ein Umzug; danach Beruhigungszeit. Die größte Instanz kommt zuerst.
+func TestOverloadMovesOneAtATimeLargestFirst(t *testing.T) {
+	svc, _, metrics := standaloneSetup(t, "host-b")
+	metrics.mu.Lock()
+	metrics.byID["host-a"] = hosts.Metrics{ReceivedAt: time.Now(), Instances: []hosts.InstanceMetrics{
+		{InstanceID: "small", CPUPercent: 10}, {InstanceID: "big", CPUPercent: 90}}}
+	metrics.known["host-a"] = true
+	metrics.mu.Unlock()
+	if got := svc.byCPU("host-a", []string{"small", "big"}); got[0] != "big" {
+		t.Fatalf("Reihenfolge %v", got)
+	}
+	if !svc.claimSourceHost("host-a") || svc.claimSourceHost("host-a") {
+		t.Fatal("zweiter Umzug vom selben Host zugelassen")
+	}
+	svc.releaseSourceHost("host-a", true)
+	if svc.claimSourceHost("host-a") {
+		t.Fatal("ohne Beruhigungszeit")
+	}
+	if !svc.claimSourceHost("host-c") {
+		t.Fatal("anderer Host blockiert")
+	}
+}

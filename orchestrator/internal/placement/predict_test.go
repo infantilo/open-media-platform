@@ -75,6 +75,11 @@ func TestVorwarnungWarnModus(t *testing.T) {
 func TestVorwarnungActModusEskaliert(t *testing.T) {
 	e, obs := predictSetup("act")
 	e.evaluateOnce()
+	e.evaluateOnce()
+	if len(obs.raised) != 0 {
+		t.Fatalf("zwei Messwerte sind noch keine anhaltende Überlast: %v", obs.raised)
+	}
+	e.evaluateOnce()
 	if len(obs.raised) != 1 || obs.raised[0] != "h1" {
 		t.Fatalf("im Modus act greift die Eskalation: %v", obs.raised)
 	}

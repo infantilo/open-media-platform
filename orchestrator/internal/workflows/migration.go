@@ -70,6 +70,9 @@ type migrationState struct {
 	// migrationCooldown: instanceID -> frühester Zeitpunkt für einen
 	// erneuten Versuch (s. migrationRetryCooldown-Doku).
 	migrationCooldown map[string]time.Time
+	// sourceBusy/sourceCooldown: je überlastetem Quellhost läuft höchstens ein Umzug; danach erst wieder messen.
+	sourceBusy     map[string]bool
+	sourceCooldown map[string]time.Time
 	// pendingMigrations: "<workflowID>|<role>" -> laufender
 	// auto-confirm-window-Timer.
 	pendingMigrations map[string]*pendingMigration
@@ -79,6 +82,8 @@ func newMigrationState() *migrationState {
 	return &migrationState{
 		migratingInstances: map[string]bool{},
 		migrationCooldown:  map[string]time.Time{},
+		sourceBusy:         map[string]bool{},
+		sourceCooldown:     map[string]time.Time{},
 		pendingMigrations:  map[string]*pendingMigration{},
 	}
 }
@@ -173,14 +178,69 @@ func (s *Service) OnAdviceRaised(a placement.Advice) {
 	if a.SuggestedHostID == "" {
 		return // kein gesunder Ausweichhost gefunden — bleibt advisory-only, s. placement.Advice-Doku ("nicht migrierbar", kein stiller Fallback)
 	}
-	for _, instanceID := range a.InstanceIDs {
-		if !s.claimMigrationAttempt(instanceID) {
-			continue
-		}
-		safego.Go("workflows.considerMigration", func() {
-			s.considerMigration(instanceID, a.HostID, a.SuggestedHostID, a.SuggestedHostLabel)
-		})
+	if !s.claimSourceHost(a.HostID) {
+		return
 	}
+	safego.Go("workflows.considerMigration", func() {
+		started := false
+		defer func() { s.releaseSourceHost(a.HostID, started) }()
+		// Nur so viel wie nötig: eine Instanz, die größte zuerst. Bleibt der Host überlastet, folgt nach der
+		// Beruhigungszeit die nächste.
+		for _, instanceID := range s.byCPU(a.HostID, a.InstanceIDs) {
+			if !s.claimMigrationAttempt(instanceID) {
+				continue
+			}
+			if s.considerMigration(instanceID, a.HostID, a.SuggestedHostID, a.SuggestedHostLabel) {
+				started = true
+				return
+			}
+		}
+	})
+}
+
+// sourceSettle: Pause nach einem Überlast-Umzug, bis die Messung des Quellhosts die Entlastung zeigt.
+const sourceSettle = 30 * time.Second
+
+func (s *Service) claimSourceHost(hostID string) bool {
+	s.migrations.mu.Lock()
+	defer s.migrations.mu.Unlock()
+	if s.migrations.sourceBusy[hostID] || time.Now().Before(s.migrations.sourceCooldown[hostID]) {
+		return false
+	}
+	for _, pm := range s.migrations.pendingMigrations {
+		if pm.hostID == hostID {
+			return false
+		}
+	}
+	s.migrations.sourceBusy[hostID] = true
+	return true
+}
+
+func (s *Service) releaseSourceHost(hostID string, started bool) {
+	s.migrations.mu.Lock()
+	defer s.migrations.mu.Unlock()
+	delete(s.migrations.sourceBusy, hostID)
+	if started {
+		s.migrations.sourceCooldown[hostID] = time.Now().Add(sourceSettle)
+	}
+}
+
+// byCPU ordnet ids nach der zuletzt gemessenen CPU-Last auf hostID, größte zuerst.
+func (s *Service) byCPU(hostID string, ids []string) []string {
+	out := append([]string(nil), ids...)
+	if s.hostMetrics == nil {
+		return out
+	}
+	m, ok := s.hostMetrics.Get(hostID)
+	if !ok {
+		return out
+	}
+	cpu := map[string]float64{}
+	for _, i := range m.Instances {
+		cpu[i.InstanceID] = i.CPUPercent
+	}
+	sort.SliceStable(out, func(i, j int) bool { return cpu[out[i]] > cpu[out[j]] })
+	return out
 }
 
 // OnAdviceCleared implementiert placement.AdviceObserver: hostID ist
@@ -255,25 +315,40 @@ func (s *Service) finishMigrationAttempt(instanceID string) {
 // verzweigt nach deren Role.Placement.Escalation. instanceID ohne
 // laufenden Workflow (z. B. gerade gestoppt) oder unbekannte Rolle:
 // Zuteilung wird wieder freigegeben, kein Fehlerfall.
-func (s *Service) considerMigration(instanceID, sourceHostID, targetHostID, targetHostLabel string) {
+// Liefert true, wenn ein Umzug ausgeführt oder zur Bestätigung vorgemerkt wurde.
+func (s *Service) considerMigration(instanceID, sourceHostID, targetHostID, targetHostLabel string) bool {
 	wf, role, ok := s.findStartedRoleForInstance(instanceID)
 	if !ok {
 		s.releaseMigrationClaim(instanceID)
-		return
+		return false
 	}
 	r, ok := roleByName(wf, role)
 	if !ok {
 		s.releaseMigrationClaim(instanceID)
-		return
+		return false
 	}
 	if s.roleHostBound(r) { // Hardware-/Host-Bindung: nie automatisch umziehen, nur Alarm
 		s.releaseMigrationClaim(instanceID)
-		return
+		return false
+	}
+	// Ziel für genau diese Rolle bestimmen (Profil, Vormerkungen, Node-Typ vorhanden) statt alles auf den einen
+	// Vorschlag des Alarms zu legen.
+	if s.resources != nil && r.PlacementEscalation() != EscalationAdvisory {
+		res := s.resources.SelectHost(placement.PlacementRequest{
+			NodeType: r.NodeType, AffinityGroup: r.AffinityGroup, RedundancyGroup: r.RedundancyGroup,
+		}, s.buildOccupancy(time.Now()))
+		if res.HostID == "" || res.HostID == sourceHostID {
+			s.releaseMigrationClaim(instanceID)
+			return false
+		}
+		if res.HostID != targetHostID {
+			targetHostID, targetHostLabel = res.HostID, res.HostID
+		}
 	}
 	if target, ok := s.groupMigrationTarget(wf, role, sourceHostID); ok {
 		if target == sourceHostID { // der beste Platz für den Verbund bleibt der aktuelle: kein Umzug
 			s.releaseMigrationClaim(instanceID)
-			return
+			return false
 		}
 		if target != targetHostID {
 			targetHostID, targetHostLabel = target, target
@@ -286,7 +361,9 @@ func (s *Service) considerMigration(instanceID, sourceHostID, targetHostID, targ
 		s.scheduleConfirmWindowMigration(wf.ID, role, instanceID, sourceHostID, targetHostID, targetHostLabel, r.PlacementConfirmWindowSeconds())
 	default: // EscalationAdvisory
 		s.releaseMigrationClaim(instanceID)
+		return false
 	}
+	return true
 }
 
 // scheduleConfirmWindowMigration startet den Bestätigungs-Timer. Die

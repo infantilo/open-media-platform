@@ -233,6 +233,8 @@ type Engine struct {
 	// cores: Kernzahl je Host aus den Fähigkeiten (kurz gepuffert, scoreHost läuft in der Suche sehr oft).
 	cores   map[string]int
 	coresAt time.Time
+	// streak: je Host die Zahl der Auswertungen in Folge mit Überlast (nur in evaluateOnce benutzt).
+	streak map[string]int
 
 	// reservations: Starts, die die Telemetrie noch nicht zeigt (reserve.go).
 	resMu        sync.Mutex
@@ -897,8 +899,8 @@ func (e *Engine) evaluateOnce() {
 	var withMetrics []scored
 	for _, h := range allHosts {
 		m, ok := e.metrics.Get(h.ID)
-		if !ok {
-			continue // noch nie Telemetrie gesehen — weder Alarm noch Ausweichziel-Kandidat.
+		if !ok || time.Since(m.ReceivedAt) >= HostOnlineThreshold {
+			continue // keine oder veraltete Telemetrie — weder Alarm noch Ausweichziel-Kandidat.
 		}
 		memPercent := 0.0
 		if m.MemTotalBytes > 0 {
@@ -1017,7 +1019,22 @@ func (e *Engine) evaluateOnce() {
 	e.mu.Unlock()
 
 	e.publishChanges(prev, next)
+
+	// Die Eskalation (Migration) erst bei anhaltender Überlast: ein einzelner Messwert (Startspitze, kurzer Job) soll
+	// nichts verschieben. Der Beobachter wird dann bei jeder Auswertung gerufen und ist idempotent.
+	streak := map[string]int{}
+	for hostID, a := range next {
+		streak[hostID] = e.streak[hostID] + 1
+		// Eine Vorwarnung eskaliert nur im Modus "act"; sonst bleibt sie Alarm + Vorschlag.
+		if e.adviceObs != nil && streak[hostID] >= overloadStreak && (!a.Predicted || e.predict.Mode == "act") {
+			e.adviceObs.OnAdviceRaised(a)
+		}
+	}
+	e.streak = streak
 }
+
+// overloadStreak: so viele Auswertungen in Folge muss ein Host überlastet sein, bevor etwas umzieht.
+const overloadStreak = 3
 
 // healthiestAlternative sucht unter candidates (ausgenommen excludeID)
 // den Host mit der niedrigsten CPU-Auslastung, der beide
@@ -1028,7 +1045,7 @@ func (e *Engine) healthiestAlternative(candidates []scored, excludeID string) (s
 	var best scored
 	found := false
 	for _, c := range candidates {
-		if c.host.ID == excludeID || e.IsDraining(c.host.ID) {
+		if c.host.ID == excludeID || e.IsDraining(c.host.ID) || !e.hostOnline(c.host.ID) {
 			continue
 		}
 		if c.m.CPUPercent > e.thresholds.HealthyCPUPercent || c.memPercent > e.thresholds.HealthyMemPercent {
@@ -1074,10 +1091,6 @@ func (e *Engine) publishChanges(prev, next map[string]Advice) {
 			continue
 		}
 		e.broadcastAdvice(a)
-		// Eine Vorwarnung löst die Eskalation (Migration) nur im Modus "act" aus; sonst bleibt sie Alarm + Vorschlag.
-		if e.adviceObs != nil && (!a.Predicted || e.predict.Mode == "act") {
-			e.adviceObs.OnAdviceRaised(a)
-		}
 	}
 	for hostID, old := range prev {
 		if _, stillPresent := next[hostID]; stillPresent {
