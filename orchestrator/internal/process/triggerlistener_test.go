@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/events"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -194,6 +195,24 @@ func waitForConsumerActive(t *testing.T, tl *TriggerListener, versionID string, 
 	t.Fatalf("trigger consumer for version %s never became active within %s", versionID, timeout)
 }
 
+// waitForStreamSubject wartet, bis der Stream das Subject abdeckt: der Listener erweitert ihn erst in der Consumer-Goroutine, also
+// nach dem Eintrag in `active`.
+func waitForStreamSubject(t *testing.T, js jetstream.JetStream, stream, subject string, timeout time.Duration) {
+	t.Helper()
+	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		st, err := js.Stream(context.Background(), stream)
+		if err != nil {
+			continue
+		}
+		for _, s := range st.CachedInfo().Config.Subjects {
+			if events.Covers(s, subject) {
+				return
+			}
+		}
+	}
+	t.Fatalf("stream %s never covered %s", stream, subject)
+}
+
 func mustNewTestID(t *testing.T) string {
 	t.Helper()
 	id, err := newID()
@@ -307,6 +326,7 @@ func TestTriggerListenerExtendsStreamAndFilters(t *testing.T) {
 	listener.Start()
 	t.Cleanup(listener.Stop)
 	waitForConsumerActive(t, listener, v.ID, 3*time.Second)
+	waitForStreamSubject(t, js, streamName, subject, 5*time.Second)
 
 	pubCtx, pubCancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer pubCancel()
