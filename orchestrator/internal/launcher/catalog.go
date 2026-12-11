@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/version"
 )
 
 // runnerProcess startet den Katalog-Eintrag als lokalen Subprozess
@@ -97,6 +99,13 @@ type CatalogEntry struct {
 	// dürfen parallel im Katalog stehen — Identität ist das Paar
 	// (Type, Version), s. Launcher.ImportCatalogEntry/findEntry.
 	Version string `json:"version,omitempty"`
+	// Herkunft (Pflicht bei jedem Import): wer die Funktion liefert, in welcher Version und unter welcher Lizenz. Bei den
+	// mitgelieferten eigenen Nodes bleibt das leer und wird bei der Ausgabe ergänzt (withOrigin).
+	Vendor          string `json:"vendor,omitempty"`
+	SoftwareVersion string `json:"softwareVersion,omitempty"`
+	License         string `json:"license,omitempty"`
+	// Origin ("native" | "third-party") setzt immer der Orchestrator; ein mitgegebener Wert zählt nicht.
+	Origin string `json:"origin,omitempty"`
 	// HostBound: der Node-Typ braucht Hardware an seinem Host (z. B. DeckLink-Karte, USB-Gerät) und
 	// darf nie automatisch umgezogen werden (Wartungsmodus, Überlast-Eskalation).
 	HostBound bool `json:"hostBound,omitempty"`
@@ -288,4 +297,27 @@ func LoadCatalog(path string) ([]CatalogEntry, error) {
 	}
 
 	return entries, nil
+}
+
+const (
+	originNative     = "native"
+	originThirdParty = "third-party"
+
+	nativeVendor  = "OpenMediaPlatform"
+	nativeLicense = "Apache-2.0"
+)
+
+// withOrigin ergänzt die Herkunft für die Ausgabe. Nativ ist nur ein mitgelieferter eigener Node (statischer Katalog, `omp-`-Typ,
+// weder Fremdfunktion noch mit abweichendem Anbieter); alles andere gilt als Drittanbieter, fehlende Angaben bleiben leer.
+func (e CatalogEntry) withOrigin(imported bool) CatalogEntry {
+	if imported || e.Foreign || e.Vendor != "" || !strings.HasPrefix(e.Type, "omp-") {
+		e.Origin = originThirdParty
+		return e
+	}
+	e.Origin, e.Vendor, e.License = originNative, nativeVendor, nativeLicense
+	e.SoftwareVersion = version.Release
+	if e.SoftwareVersion == "" {
+		e.SoftwareVersion = version.Version
+	}
+	return e
 }

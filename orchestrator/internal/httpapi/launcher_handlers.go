@@ -151,7 +151,7 @@ func writeCatalogImportError(w http.ResponseWriter, err error) {
 			"error":   "admission check failed",
 			"results": admissionErr.Results,
 		})
-	case errors.Is(err, launcher.ErrCatalogInvalidEntry):
+	case errors.Is(err, launcher.ErrCatalogInvalidEntry), errors.Is(err, launcher.ErrCatalogMissingOrigin):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, launcher.ErrCatalogImageMissing):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)

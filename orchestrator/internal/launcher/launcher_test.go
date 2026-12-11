@@ -332,7 +332,7 @@ func requireImage(t *testing.T, image string) {
 
 func TestImportCatalogEntryUnavailableWithoutCatalogStore(t *testing.T) {
 	l := newWithStore(nil, "http://registry", "nats://nats", newFakeInstanceStore(), nil, nil, nil)
-	entry := CatalogEntry{Type: "x", Runner: runnerPodman, Image: "example.com/x:1.0"}
+	entry := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "x", Runner: runnerPodman, Image: "example.com/x:1.0"}
 	if err := l.ImportCatalogEntry(entry); err != ErrCatalogImportUnavailable {
 		t.Fatalf("ImportCatalogEntry() error = %v, want ErrCatalogImportUnavailable", err)
 	}
@@ -369,7 +369,7 @@ func TestImportCatalogEntryRejectsInvalidEntry(t *testing.T) {
 // echtes Podman).
 func TestImportCatalogEntryRejectsCollisionWithStaticType(t *testing.T) {
 	l := newWithStore(sleepyCatalog(), "http://registry", "nats://nats", newFakeInstanceStore(), nil, nil, testCatalogStore(t))
-	entry := CatalogEntry{Type: "sleepy", Runner: runnerPodman, Image: "example.com/sleepy:1.0"}
+	entry := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "sleepy", Runner: runnerPodman, Image: "example.com/sleepy:1.0"}
 	if err := l.ImportCatalogEntry(entry); err != ErrCatalogTypeExists {
 		t.Fatalf("ImportCatalogEntry() error = %v, want ErrCatalogTypeExists", err)
 	}
@@ -393,6 +393,7 @@ func TestImportCatalogEntryRealAdmissionCheck(t *testing.T) {
 	stubImageRemoval(t) // das Test-Image soll das Entfernen des Eintrags überleben
 	l := newWithStore(nil, "http://localhost:8010", "nats://localhost:4222", newFakeInstanceStore(), nil, nil, testCatalogStore(t))
 	entry := CatalogEntry{
+		Vendor: "Acme", SoftwareVersion: "1", License: "MIT",
 		Type:   "imported-mock",
 		Label:  "Imported Mock",
 		Runner: runnerPodman,
@@ -436,6 +437,7 @@ func TestImportCatalogEntryRealAdmissionCheckRejectsNonConformingImage(t *testin
 	requirePodman(t)
 	l := newWithStore(nil, "http://localhost:8010", "nats://localhost:4222", newFakeInstanceStore(), nil, nil, testCatalogStore(t))
 	entry := CatalogEntry{
+		Vendor: "Acme", SoftwareVersion: "1", License: "MIT",
 		Type:    "imported-busybox",
 		Label:   "Imported Busybox",
 		Runner:  runnerPodman,
@@ -463,8 +465,8 @@ func TestImportCatalogEntryRealAdmissionCheckRejectsNonConformingImage(t *testin
 // explizite Angabe gefunden, eine mehrdeutige verlangt eine Angabe.
 func TestResolveCatalogEntryVersioning(t *testing.T) {
 	l := newWithStore(sleepyCatalog(), "http://registry", "nats://nats", newFakeInstanceStore(), nil, nil, nil)
-	v1 := CatalogEntry{Type: "acme-widget", Label: "Acme v1", Runner: runnerPodman, Image: "acme:1.0", Version: "1.0.0"}
-	v2 := CatalogEntry{Type: "acme-widget", Label: "Acme v2", Runner: runnerPodman, Image: "acme:2.0", Version: "2.0.0"}
+	v1 := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "acme-widget", Label: "Acme v1", Runner: runnerPodman, Image: "acme:1.0", Version: "1.0.0"}
+	v2 := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "acme-widget", Label: "Acme v2", Runner: runnerPodman, Image: "acme:2.0", Version: "2.0.0"}
 	l.importedCatalog[catalogKey(v1.Type, v1.Version)] = v1
 	l.importedCatalog[catalogKey(v2.Type, v2.Version)] = v2
 
@@ -504,7 +506,7 @@ func TestResolveCatalogEntryVersioning(t *testing.T) {
 	// Ein Typ mit genau einer importierten Version bleibt ohne
 	// explizite Angabe eindeutig auflösbar (unverändertes Verhalten seit
 	// §17 Teil 4 für den Ein-Versionen-Fall).
-	single := CatalogEntry{Type: "solo-widget", Label: "Solo", Runner: runnerPodman, Image: "solo:1.0", Version: "1.0.0"}
+	single := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "solo-widget", Label: "Solo", Runner: runnerPodman, Image: "solo:1.0", Version: "1.0.0"}
 	l.importedCatalog[catalogKey(single.Type, single.Version)] = single
 	got, err = l.resolveCatalogEntry("solo-widget", "")
 	if err != nil || got.Label != "Solo" {
@@ -526,8 +528,8 @@ func TestResolveCatalogEntryVersioning(t *testing.T) {
 // als "nicht importiert", nicht als Fund.
 func TestRemoveCatalogEntryVersionScoped(t *testing.T) {
 	l := newWithStore(nil, "http://registry", "nats://nats", newFakeInstanceStore(), nil, nil, testCatalogStore(t))
-	v1 := CatalogEntry{Type: "acme-widget", Label: "Acme v1", Runner: runnerPodman, Image: "acme:1.0", Version: "1.0.0"}
-	v2 := CatalogEntry{Type: "acme-widget", Label: "Acme v2", Runner: runnerPodman, Image: "acme:2.0", Version: "2.0.0"}
+	v1 := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "acme-widget", Label: "Acme v1", Runner: runnerPodman, Image: "acme:1.0", Version: "1.0.0"}
+	v2 := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "acme-widget", Label: "Acme v2", Runner: runnerPodman, Image: "acme:2.0", Version: "2.0.0"}
 	l.importedCatalog[catalogKey(v1.Type, v1.Version)] = v1
 	l.importedCatalog[catalogKey(v2.Type, v2.Version)] = v2
 	l.instances["running-1"] = Instance{ID: "running-1", Type: "acme-widget", Version: "1.0.0"}
@@ -564,7 +566,7 @@ func TestImportCatalogEntryRealMultiVersion(t *testing.T) {
 	requireImage(t, image)
 
 	l := newWithStore(nil, "http://localhost:8010", "nats://localhost:4222", newFakeInstanceStore(), nil, nil, testCatalogStore(t))
-	base := CatalogEntry{Type: "imported-mock-mv", Label: "Imported Mock MV", Runner: runnerPodman, Image: image}
+	base := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "imported-mock-mv", Label: "Imported Mock MV", Runner: runnerPodman, Image: image}
 	v1 := base
 	v1.Version = "1.0.0"
 	v2 := base
@@ -1481,7 +1483,7 @@ func TestRemoveCatalogEntryDeletesItsImageUnlessAnotherEntryUsesIt(t *testing.T)
 	removed := stubImageRemoval(t)
 	l := newWithStore(nil, "http://localhost:8010", "nats://localhost:4222", newFakeInstanceStore(), nil, nil, testCatalogStore(t))
 	add := func(typ, version, image string) {
-		e := CatalogEntry{Type: typ, Version: version, Runner: runnerPodman, Image: image}
+		e := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: typ, Version: version, Runner: runnerPodman, Image: image}
 		if err := l.catalog.Put(e); err != nil {
 			t.Fatal(err)
 		}
@@ -1520,7 +1522,7 @@ func TestRemoveCatalogEntryDeletesDataVolumeWithLastVersion(t *testing.T) {
 	t.Cleanup(func() { removeDataVolume = orig })
 	l := newWithStore(nil, "http://localhost:8010", "nats://localhost:4222", newFakeInstanceStore(), nil, nil, testCatalogStore(t))
 	for _, v := range []string{"1", "2"} {
-		e := CatalogEntry{Type: "svc", Version: v, Runner: runnerPodman, Image: "localhost/svc:" + v, DataDir: "/data"}
+		e := CatalogEntry{Vendor: "Acme", SoftwareVersion: "1", License: "MIT", Type: "svc", Version: v, Runner: runnerPodman, Image: "localhost/svc:" + v, DataDir: "/data"}
 		if err := l.catalog.Put(e); err != nil {
 			t.Fatal(err)
 		}
@@ -1560,5 +1562,27 @@ func TestProcessTreeUsageIncludesOwnProcess(t *testing.T) {
 	_, rss, err := processTreeUsage(os.Getpid())
 	if err != nil || rss == 0 {
 		t.Fatalf("rss=%d err=%v, want >0 / nil", rss, err)
+	}
+}
+
+// Ohne Anbieter, Version oder Lizenz kein Import; nativ ist nur, was als eigener Node mitgeliefert wird.
+func TestCatalogOriginRequiredAndComputed(t *testing.T) {
+	l := newWithStore([]CatalogEntry{{Type: "omp-own", Runner: "process", Command: []string{"true"}}, {Type: "mxl-x", Runner: runnerPodman, Image: "x:1", Foreign: true}},
+		"http://registry", "nats://nats", newFakeInstanceStore(), nil, nil, testCatalogStore(t))
+	for _, e := range []CatalogEntry{
+		{Type: "a", Runner: runnerPodman, Image: "a:1", SoftwareVersion: "1", License: "MIT"},
+		{Type: "a", Runner: runnerPodman, Image: "a:1", Vendor: "Acme", License: "MIT"},
+		{Type: "a", Runner: runnerPodman, Image: "a:1", Vendor: "Acme", SoftwareVersion: "1", License: " "},
+	} {
+		if err := l.ImportCatalogEntry(e); err != ErrCatalogMissingOrigin {
+			t.Errorf("ImportCatalogEntry(%+v) = %v, want ErrCatalogMissingOrigin", e, err)
+		}
+	}
+	cat := l.Catalog()
+	if cat[0].Origin != "native" || cat[0].Vendor != "OpenMediaPlatform" || cat[0].License != "Apache-2.0" || cat[0].SoftwareVersion == "" {
+		t.Errorf("own node: %+v", cat[0])
+	}
+	if cat[1].Origin != "third-party" || cat[1].Vendor != "" || cat[1].License != "" {
+		t.Errorf("foreign node must not be claimed as ours: %+v", cat[1])
 	}
 }

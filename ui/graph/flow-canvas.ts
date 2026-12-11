@@ -9,6 +9,7 @@ import { essenceView, FIELDS as REDUNDANCY_FIELDS, redundantEssences, type Essen
 import { TallyBoard, tallyLabel } from "./tally-logic.ts";
 import { t as tt, tLoose } from "../shell/i18n.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
+import { originBadge, originDetails } from "../kit/catalog-origin.ts";
 import { DEFAULT_DOMAIN, domainColor, type DomainInfo, domainZones, hasNamedDomains, domainTabText, hostChipLabel, hostSummary, instanceDomain, instanceSandboxed, instanceTargetDomain, workflowDomainZone } from "./domain-view-logic.ts";
 import { ghostEntriesForZone, type GhostEntry, type PlanInput, type StartPlan, zoneForStoppedWorkflow } from "../shell/workflow-plan-logic.ts";
 import {
@@ -376,6 +377,10 @@ interface CatalogEntry {
   // (unverändertes Verhalten seit §17 Teil 4) — gesetzt, wenn mehrere
   // Versionen desselben Typs parallel importiert wurden.
   version?: string;
+  origin?: string;
+  vendor?: string;
+  softwareVersion?: string;
+  license?: string;
   // Ausgangs-Anker (Kapitel 39.6): Rollen dieses Typs sind im Workflow-Editor nicht entfernbar.
   anchor?: boolean;
 }
@@ -7007,7 +7012,7 @@ export class FlowCanvas extends HTMLElement {
     const query = this.#paletteFilterQuery.trim().toLowerCase();
     const filtered = (query === ""
       ? catalog
-      : catalog.filter((entry) => entry.label.toLowerCase().includes(query) || entry.type.toLowerCase().includes(query)))
+      : catalog.filter((entry) => `${entry.label} ${entry.type} ${entry.vendor ?? ""} ${entry.license ?? ""}`.toLowerCase().includes(query)))
       // Nutzerwunsch 2026-07-28: alphabetisch statt in deploy/catalog.json-
       // Dateireihenfolge (historisch gewachsen, kein bewusstes Ordnungs-
       // prinzip) — localeCompare für Umlaute/Groß-Kleinschreibung korrekt.
@@ -7111,6 +7116,12 @@ export class FlowCanvas extends HTMLElement {
       });
       row.appendChild(btn);
       card.appendChild(row);
+
+      // Herkunft immer sichtbar: nativ oder Drittanbieter, wer, welche Version, welche Lizenz.
+      const origin = document.createElement("div");
+      origin.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:2px;";
+      origin.append(originBadge(entry), originDetails(entry));
+      card.appendChild(origin);
 
       // §17 Teil 1 (docs/END-GOAL-FEATURES.md, 2026-07-17): sichtbare
       // Kurzbeschreibung + grobe Ressourcen-Schätzung statt nur eines

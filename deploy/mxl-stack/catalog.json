@@ -1,6 +1,9 @@
 [
   {
     "type": "mxl-color-corrector",
+    "vendor": "LeeO86 (mxl-stack)",
+    "softwareVersion": "1.2.3",
+    "license": "MIT",
     "label": "MXL Colour Corrector",
     "runner": "podman",
     "image": "ghcr.io/leeo86/mxl-color-corrector:1.2.3",
@@ -45,6 +48,9 @@
   },
   {
     "type": "mxl-srt-gateway",
+    "vendor": "LeeO86 (mxl-stack)",
+    "softwareVersion": "1.5.1",
+    "license": "MIT (Image GPL-2.0+)",
     "label": "MXL SRT Gateway",
     "runner": "podman",
     "image": "ghcr.io/leeo86/mxl-srt-gateway:1.5.1",
@@ -95,6 +101,9 @@
   },
   {
     "type": "mxl-test-player",
+    "vendor": "LeeO86 (mxl-stack)",
+    "softwareVersion": "1.3.1",
+    "license": "MIT",
     "label": "MXL Test Player",
     "runner": "podman",
     "image": "ghcr.io/leeo86/mxl-test-player:1.3.1",

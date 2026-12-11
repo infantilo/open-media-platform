@@ -18,6 +18,7 @@
 // Audit-Log reagiert auf "audit.appended" (neu, audit.go) statt alle
 // paar Sekunden zu pollen. Poll bleibt nur als deutlich langsamerer
 // Reconnect-/Fallback-Pfad (AUDIT_POLL_FALLBACK_INTERVAL_MS).
+import { originBadge, originDetails } from "../kit/catalog-origin.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { type I18nKey, t, t as tt } from "./i18n.ts";
 import "./settings-view.ts";
@@ -210,6 +211,10 @@ interface CatalogEntry {
   description?: string;
   expectedResources?: string;
   version?: string;
+  origin?: string;
+  vendor?: string;
+  softwareVersion?: string;
+  license?: string;
 }
 
 // AdmissionResult — Wire-Format identisch zu tools/contract-check/
@@ -474,6 +479,9 @@ class AdminView extends HTMLElement {
   #newCatalogLabel = "";
   #newCatalogImage = "";
   #newCatalogVersion = "";
+  #newCatalogVendor = "";
+  #newCatalogSoftwareVersion = "";
+  #newCatalogLicense = "";
   #newCatalogDescription = "";
   #newCatalogExpectedResources = "";
   #newCatalogCommand = "";
@@ -2388,6 +2396,11 @@ class AdminView extends HTMLElement {
       this.#newCatalogType = parsed.type ?? "";
       this.#newCatalogLabel = parsed.label ?? "";
       this.#newCatalogImage = parsed.image ?? "";
+      // Von einem nativen Export stammende Angaben nicht als die eines Imports übernehmen.
+      const own = parsed.origin !== "native";
+      this.#newCatalogVendor = (own && parsed.vendor) || "";
+      this.#newCatalogSoftwareVersion = (own && parsed.softwareVersion) || "";
+      this.#newCatalogLicense = (own && parsed.license) || "";
       this.#newCatalogVersion = parsed.version ?? "";
       this.#newCatalogDescription = parsed.description ?? "";
       this.#newCatalogExpectedResources = parsed.expectedResources ?? "";
@@ -2402,6 +2415,11 @@ class AdminView extends HTMLElement {
 
   async #importCatalogEntry() {
     if (!this.#newCatalogType || !this.#newCatalogImage) return;
+    if (!this.#newCatalogVendor.trim() || !this.#newCatalogSoftwareVersion.trim() || !this.#newCatalogLicense.trim()) {
+      this.#error = tt("origin.required");
+      this.#render();
+      return;
+    }
     let env: Record<string, string>;
     try {
       env = JSON.parse(this.#newCatalogEnvText || "{}");
@@ -2420,6 +2438,9 @@ class AdminView extends HTMLElement {
       description: this.#newCatalogDescription || undefined,
       expectedResources: this.#newCatalogExpectedResources || undefined,
       version: this.#newCatalogVersion || undefined,
+      vendor: this.#newCatalogVendor.trim(),
+      softwareVersion: this.#newCatalogSoftwareVersion.trim(),
+      license: this.#newCatalogLicense.trim(),
     };
 
     const res = await apiFetch("/api/v1/catalog", {
@@ -2445,6 +2466,9 @@ class AdminView extends HTMLElement {
     this.#newCatalogLabel = "";
     this.#newCatalogImage = "";
     this.#newCatalogVersion = "";
+    this.#newCatalogVendor = "";
+    this.#newCatalogSoftwareVersion = "";
+    this.#newCatalogLicense = "";
     this.#newCatalogDescription = "";
     this.#newCatalogExpectedResources = "";
     this.#newCatalogCommand = "";
@@ -3746,7 +3770,8 @@ class AdminView extends HTMLElement {
       (e) =>
         e.label.toLowerCase().includes(q) ||
         e.type.toLowerCase().includes(q) ||
-        (e.description ?? "").toLowerCase().includes(q),
+        (e.description ?? "").toLowerCase().includes(q) ||
+        `${e.vendor ?? ""} ${e.license ?? ""}`.toLowerCase().includes(q),
     );
   }
 
@@ -3772,9 +3797,12 @@ class AdminView extends HTMLElement {
     searchInput.placeholder = tt("adm.2132be");
     searchInput.value = this.#catalogSearch;
     searchInput.style.cssText = "width:220px;";
+    // Beim Tippen nur die Treffer ersetzen: ein voller Neuaufbau nähme dem Feld den Fokus.
     searchInput.addEventListener("input", () => {
       this.#catalogSearch = searchInput.value;
-      this.#render();
+      const next = this.#renderCatalogResults();
+      results.replaceWith(next);
+      results = next;
     });
     searchWrap.appendChild(searchInput);
     controls.appendChild(searchWrap);
@@ -3797,24 +3825,26 @@ class AdminView extends HTMLElement {
       tt("adm.438c04");
     section.appendChild(hint);
 
-    const filtered = this.#filteredCatalog();
-    if (filtered.length > 0) {
-      const grid = document.createElement("div");
-      grid.className = "omp-card-grid";
-      for (const entry of filtered) grid.appendChild(this.#renderCatalogCard(entry));
-      section.appendChild(grid);
-    } else {
-      const empty = document.createElement("div");
-      empty.className = "omp-empty";
-      empty.textContent = this.#catalogSearch
-        ? tt("adm.c7c031")
-        : tt("adm.f74d2d");
-      section.appendChild(empty);
-    }
+    let results = this.#renderCatalogResults();
+    section.appendChild(results);
 
     if (this.#showCatalogForm) section.appendChild(this.#renderCatalogModal());
 
     return section;
+  }
+
+  #renderCatalogResults(): HTMLElement {
+    const filtered = this.#filteredCatalog();
+    if (filtered.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "omp-empty";
+      empty.textContent = this.#catalogSearch ? tt("adm.c7c031") : tt("adm.f74d2d");
+      return empty;
+    }
+    const grid = document.createElement("div");
+    grid.className = "omp-card-grid";
+    for (const entry of filtered) grid.appendChild(this.#renderCatalogCard(entry));
+    return grid;
   }
 
   #closeCatalogModal() {
@@ -3913,6 +3943,15 @@ class AdminView extends HTMLElement {
     );
     form.appendChild(fieldsRow);
 
+    const originRow = document.createElement("div");
+    originRow.style.cssText = "display:flex;gap:var(--omp-space-2);flex-wrap:wrap;";
+    originRow.append(
+      mkField(tt("origin.formVendor"), "", this.#newCatalogVendor, (v) => (this.#newCatalogVendor = v)),
+      mkField(tt("origin.formVersion"), "1.0.0", this.#newCatalogSoftwareVersion, (v) => (this.#newCatalogSoftwareVersion = v)),
+      mkField(tt("origin.formLicense"), "MIT, Apache-2.0, …", this.#newCatalogLicense, (v) => (this.#newCatalogLicense = v)),
+    );
+    form.appendChild(originRow);
+
     const fieldsRow2 = document.createElement("div");
     fieldsRow2.style.cssText = "display:flex;gap:var(--omp-space-2);flex-wrap:wrap;";
     fieldsRow2.append(
@@ -3984,16 +4023,14 @@ class AdminView extends HTMLElement {
     const label = document.createElement("span");
     label.style.cssText = "font-weight:600;";
     label.textContent = entry.label;
-    const badge = document.createElement("span");
-    badge.className = `omp-badge ${isImported ? "omp-badge-imported" : "omp-badge-builtin"}`;
-    badge.textContent = isImported ? tt("adm.e9e1f9") : tt("adm.5e4eb4");
-    head.append(label, badge);
+    head.append(label, originBadge(entry));
     card.appendChild(head);
 
     const sub = document.createElement("div");
     sub.style.cssText = "font-family:var(--omp-font-mono);font-size:var(--omp-font-size-xs);color:var(--omp-text-dim);";
     sub.textContent = `${entry.type}${entry.version ? " · " + entry.version : ""}`;
     card.appendChild(sub);
+    card.appendChild(originDetails(entry));
 
     // Nur bei vorhandenem Wert rendern (optionale Freitextfelder) — bisher
     // in der Tabelle unsichtbares Backend-Feld, s. plan-Kontext.

@@ -1674,6 +1674,9 @@ untereinander):
   Nutzernamen in den Service-Token-Bindungen legt der Orchestrator
   automatisch für Control-Plane-Nodes wie `omp-playout-automation` an
   (dessen Instanz-ID als Subject) — keine echten Personenkonten.
+- **Herkunft** — jede Karte (hier und links im Flow Editor) zeigt **Nativ** (eigener Node von OpenMediaPlatform) oder
+  **Drittanbieter** sowie **Anbieter, Version und Lizenz**. Beim Import sind diese drei Angaben Pflicht; fehlen sie bei einem
+  früher importierten Eintrag, steht rot „unbekannt“ (Eintrag entfernen und mit Angaben neu importieren).
 - **Node-Katalog: Import/Export** — jeder eingebaute Node-Typ ist hier
   als Referenz exportierbar; „+ Node/Microservice importieren"
   (Abschnitt „Related project"/`HANDBUCH.md`) nimmt zusätzlich

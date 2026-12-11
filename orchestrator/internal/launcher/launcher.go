@@ -614,10 +614,12 @@ func (l *Launcher) Catalog() []CatalogEntry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	out := make([]CatalogEntry, 0, len(l.staticCatalog)+len(l.importedCatalog))
-	out = append(out, l.staticCatalog...)
+	for _, e := range l.staticCatalog {
+		out = append(out, e.withOrigin(false))
+	}
 	imported := make([]CatalogEntry, 0, len(l.importedCatalog))
 	for _, e := range l.importedCatalog {
-		imported = append(imported, e)
+		imported = append(imported, e.withOrigin(true))
 	}
 	sort.Slice(imported, func(i, j int) bool {
 		if imported[i].Type != imported[j].Type {
@@ -632,6 +634,9 @@ func (l *Launcher) Catalog() []CatalogEntry {
 // RemoveCatalogEntry aufgerufen werden, aber kein CatalogStore
 // verdrahtet ist (§17 Teil 4 nicht konfiguriert).
 var ErrCatalogImportUnavailable = errors.New("launcher: catalog import not available (no catalog store configured)")
+
+// ErrCatalogMissingOrigin: ein Import ohne Herkunftsangaben wird abgelehnt (wer, welche Version, welche Lizenz).
+var ErrCatalogMissingOrigin = errors.New("launcher: catalog entry needs vendor, softwareVersion and license")
 
 // ErrCatalogTypeExists wird von ImportCatalogEntry geliefert, wenn der
 // Typname bereits statisch vergeben ist (jede Version wäre eine
@@ -724,6 +729,11 @@ func (l *Launcher) ImportCatalogEntry(entry CatalogEntry) error {
 	}
 	if entry.Type == "" || entry.Runner != runnerPodman || entry.Image == "" {
 		return ErrCatalogInvalidEntry
+	}
+	entry.Vendor, entry.License = strings.TrimSpace(entry.Vendor), strings.TrimSpace(entry.License)
+	entry.SoftwareVersion, entry.Origin = strings.TrimSpace(entry.SoftwareVersion), ""
+	if entry.Vendor == "" || entry.SoftwareVersion == "" || entry.License == "" {
+		return ErrCatalogMissingOrigin
 	}
 
 	l.mu.Lock()

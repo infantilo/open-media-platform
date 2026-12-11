@@ -41,6 +41,9 @@ English version: [ADD-YOUR-OWN-FUNCTION.md](ADD-YOUR-OWN-FUNCTION.md).
 {
   "type": "my-function",
   "label": "My Function",
+  "vendor": "Meine Firma",
+  "softwareVersion": "1.0.0",
+  "license": "MIT",
   "runner": "podman",
   "image": "ghcr.io/me/my-function:1.0.0",
   "foreign": true,
@@ -72,6 +75,7 @@ English version: [ADD-YOUR-OWN-FUNCTION.md](ADD-YOUR-OWN-FUNCTION.md).
 
 | Feld | Wirkung |
 | --- | --- |
+| `vendor`, `softwareVersion`, `license` | **Pflicht** (sonst lehnt der Import ab): wer die Funktion liefert, in welcher Version, unter welcher Lizenz; wird überall angezeigt |
 | `foreign` | der Import überspringt die Prüfung gegen unseren Node-Contract |
 | `mxlAccess`, `mxlMountPath` | die gemeinsame MXL-Domain erscheint im Container unter dem Pfad, den die Funktion erwartet |
 | `hostNetwork` | Container im Host-Netz |

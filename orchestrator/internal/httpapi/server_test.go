@@ -1530,7 +1530,7 @@ func TestHandlePostCatalogEntry(t *testing.T) {
 	h := NewHandler(config.Config{UIDir: t.TempDir(), BootstrapOpen: true}, fakeNodeLister{}, fakeEventSubscriber{ch: make(chan sse.Event)}, &fakeGraphService{}, fakeLayoutStore{}, fakeSnapshotService{}, svc, fakeConsoleResolver{}, nil, fakeAuthSvc{}, fakeAuthzSvc{}, &fakeAuditSvc{}, &fakeAuditSvc{}, fakeHostRegistry{}, fakeHostMetrics{}, fakeHostHistory{}, fakeWorkflowService{}, fakePlacementAdvisor{}, fakeProfileReader{}, placement.Thresholds{}, fakeNodeSettingsStore{}, fakeBackupSvc{}, fakeSupervisorClient{}, fakeClusterService{}, nil, nil, nil, nil, nil, nil)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog", strings.NewReader(`{"type":"acme-widget","runner":"podman","image":"example.com/acme/widget:1.0"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog", strings.NewReader(`{"type":"acme-widget","runner":"podman","image":"example.com/acme/widget:1.0","vendor":"Acme","softwareVersion":"1.0","license":"MIT"}`))
 	h.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
@@ -1557,7 +1557,7 @@ func TestHandlePostCatalogEntryAdmissionFailureReturns422(t *testing.T) {
 	h := NewHandler(config.Config{UIDir: t.TempDir(), BootstrapOpen: true}, fakeNodeLister{}, fakeEventSubscriber{ch: make(chan sse.Event)}, &fakeGraphService{}, fakeLayoutStore{}, fakeSnapshotService{}, svc, fakeConsoleResolver{}, nil, fakeAuthSvc{}, fakeAuthzSvc{}, &fakeAuditSvc{}, &fakeAuditSvc{}, fakeHostRegistry{}, fakeHostMetrics{}, fakeHostHistory{}, fakeWorkflowService{}, fakePlacementAdvisor{}, fakeProfileReader{}, placement.Thresholds{}, fakeNodeSettingsStore{}, fakeBackupSvc{}, fakeSupervisorClient{}, fakeClusterService{}, nil, nil, nil, nil, nil, nil)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog", strings.NewReader(`{"type":"acme-widget","runner":"podman","image":"example.com/acme/widget:1.0"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/catalog", strings.NewReader(`{"type":"acme-widget","runner":"podman","image":"example.com/acme/widget:1.0","vendor":"Acme","softwareVersion":"1.0","license":"MIT"}`))
 	h.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnprocessableEntity {
