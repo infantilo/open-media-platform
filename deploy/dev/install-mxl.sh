@@ -62,7 +62,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MXL_SRC_DIR="${MXL_SRC_DIR:-$ROOT_DIR/third_party/mxl}"
 MXL_PRESET="${MXL_PRESET:-Linux-GCC-Release}"
 MXL_DOMAIN="${MXL_DOMAIN:-/dev/shm/omp-mxl}"
-VCPKG_ROOT="${VCPKG_ROOT:-$HOME/vcpkg}"
+# MXLs CMake-Voreinstellungen lesen VCPKG_ROOT aus der Umgebung (ab release/v1.1 nach v1.1.0).
+export VCPKG_ROOT="${VCPKG_ROOT:-$HOME/vcpkg}"
 
 echo "== System-Pakete (cmake, ninja, bison/flex fürs vcpkg-Paket libpcap, libclang fürs Rust-mxl-sys-bindgen, ...) =="
 if ! command -v cmake >/dev/null || ! command -v bison >/dev/null || ! command -v clang >/dev/null; then
@@ -80,6 +81,9 @@ if ! command -v cargo >/dev/null; then
   # shellcheck disable=SC1090
   source "$HOME/.cargo/env"
 fi
+
+# vcpkg bringt für ARM keine eigenen Werkzeuge mit und verlangt dann diese Variable.
+if [ "$(uname -m)" = "aarch64" ]; then export VCPKG_FORCE_SYSTEM_BINARIES=1; fi
 
 echo "== vcpkg (CMake-Preset erwartet \$HOME/vcpkg) =="
 if [ ! -x "$VCPKG_ROOT/vcpkg" ]; then
@@ -151,6 +155,13 @@ if [ -z "${MXL_TARGET_ARCH:-}" ] && [ "$(uname -m)" = "x86_64" ]; then
   if has avx2 && has bmi2 && has fma && has movbe; then MXL_TARGET_ARCH="x86-64-v3"
   elif has sse4_2 && has ssse3 && has popcnt; then MXL_TARGET_ARCH="x86-64-v2"
   else MXL_TARGET_ARCH="x86-64"; fi
+  echo "  CPU-Ziel für libmxl: $MXL_TARGET_ARCH (nach /proc/cpuinfo)"
+fi
+# ARM: MXL baut ohne Vorgabe für armv8.5-a. Neoverse N1 (armv8.2) und Cortex-A72 (armv8.0, Raspberry Pi 4) können das nicht
+# ("Illegal instruction"), deshalb auch hier nach /proc/cpuinfo wählen.
+if [ -z "${MXL_TARGET_ARCH:-}" ] && [ "$(uname -m)" = "aarch64" ]; then
+  if grep -m1 '^Features' /proc/cpuinfo 2>/dev/null | grep -qw dcpop; then MXL_TARGET_ARCH="armv8.2-a"
+  else MXL_TARGET_ARCH="armv8-a"; fi
   echo "  CPU-Ziel für libmxl: $MXL_TARGET_ARCH (nach /proc/cpuinfo)"
 fi
 # MXL_FABRICS=1: zusätzlich libmxl-fabrics (Fabrics-Gateways; braucht die libfabric-Entwicklungsdateien)

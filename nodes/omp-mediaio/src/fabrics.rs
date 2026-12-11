@@ -357,7 +357,7 @@ impl FabricsRuntime {
 
         let mut buf = vec![0u8; size];
         let status =
-            unsafe { self.api.fabrics_target_info_to_string(info, buf.as_mut_ptr() as *mut i8, &mut size) };
+            unsafe { self.api.fabrics_target_info_to_string(info, buf.as_mut_ptr() as *mut std::os::raw::c_char, &mut size) };
         status_ok(status).map_err(|e| format!("mxlFabricsTargetInfoToString: {e}"))?;
 
         if buf.last() == Some(&0) {

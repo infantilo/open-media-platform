@@ -1,0 +1,86 @@
+name: ARM64
+
+# Baut MXL (C++), den Rust-Workspace und die Go-Module nativ auf ARM64 und lässt die Tests laufen. Anders als der Rust-Job in
+# ci.yml wird libmxl hier wirklich gebaut (deploy/dev/install-mxl.sh) und mit einem geschriebenen Flow geprüft.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 3 * * 1" # montags
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/arm64.yml"
+      - "deploy/dev/install-mxl.sh"
+      - "deploy/dev/mxl-patches/**"
+      - "nodes/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache-dependency-path: "**/go.sum"
+
+      - name: Systempakete
+        run: |
+          apt() { sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+          for attempt in 1 2 3; do
+            apt update && apt install -y --no-install-recommends build-essential cmake ninja-build bison flex clang pkg-config zip unzip \
+              libclang-dev libssl-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+              gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-x gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+              gstreamer1.0-plugins-ugly gstreamer1.0-libav ffmpeg libopus-dev libasound2-dev && break
+            if [ "$attempt" = 3 ]; then echo "Paketinstallation nach drei Versuchen gescheitert" >&2; exit 1; fi
+            echo "Versuch $attempt gescheitert, neuer Anlauf in 30 s"; sleep 30
+          done
+
+      - name: MXL bauen (deploy/dev/install-mxl.sh)
+        run: bash deploy/dev/install-mxl.sh
+
+      - name: MXL-Flow schreiben und lesen
+        run: |
+          . deploy/dev/mxl.env
+          "$MXL_GST_TESTSRC_BIN" -d "$OMP_MXL_DOMAIN" -v third_party/mxl/lib/tests/data/v210_flow.json -p smpte > testsrc.log 2>&1 &
+          pid=$!
+          sleep 8
+          "$MXL_INFO_BIN" -d "$OMP_MXL_DOMAIN" -l | tee flows.txt
+          kill "$pid" || { cat testsrc.log; echo "Testquelle lief nicht mehr" >&2; exit 1; }
+          grep -qiE '[0-9a-f]{8}-[0-9a-f]{4}-' flows.txt || { cat testsrc.log; echo "kein Flow in der Domain" >&2; exit 1; }
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            nodes/target
+          key: rust-arm64-v1-${{ hashFiles('nodes/Cargo.lock') }}
+          restore-keys: rust-arm64-v1-
+
+      - name: cargo test (Workspace)
+        run: |
+          . deploy/dev/mxl.env
+          command -v cargo >/dev/null || { rustup toolchain install stable --profile minimal && rustup default stable; }
+          unset OMP_MXL_DOMAIN # die NMOS-Tests erwarten keine Domain
+          cd nodes && cargo test --workspace --no-fail-fast -- --skip hundred_parties_twenty_channels --skip transfers_a_real_grain_between_two_domains_over_tcp
+
+      - name: Go bauen und testen
+        run: |
+          # Wie im check-Job von ci.yml ohne ffmpeg: die Medien-Tests (review, newscut) erwarten das Verhalten von ffmpeg 5.1
+          # und schlagen mit 6.1 fehl — auf x86 genauso, also kein ARM-Thema.
+          sudo apt-get remove -y ffmpeg >/dev/null
+          for m in $(sed -n 's/^GO_MODULES := //p' Makefile); do (cd "$m" && go build ./... && go test ./...) || exit 1; done

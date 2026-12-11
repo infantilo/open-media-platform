@@ -30,7 +30,7 @@ Das Installationsskript erledigt das (apt, dnf, pacman, zypper). Zum Nachlesen o
 
 | Was | Wozu | Hinweis |
 |---|---|---|
-| Linux (x86_64, aarch64 ungetestet) | Betriebssystem | getestet: Debian 12 |
+| Linux x86_64 (aarch64: wird in der CI gebaut und getestet, noch nie auf echter Hardware betrieben) | Betriebssystem | getestet: Debian 12 |
 | **Podman** (rootless) | startet NATS, NMOS-Registry, etcd, PostgreSQL als Container | kein Docker nötig; `subuid`/`subgid` für den Nutzer (Skript richtet sie ein) |
 | **Go** ≥ 1.26 (Version steht in `orchestrator/go.mod`) | baut Orchestrator, Supervisor, Host-Agent | zu alte Version: Go lädt die passende Toolchain selbst nach (Internet nötig) |
 | **Deno** | baut die Weboberfläche (kein Node/npm) | `curl -fsSL https://deno.land/install.sh \| sh` |
