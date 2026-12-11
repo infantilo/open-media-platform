@@ -120,7 +120,7 @@ func (s *Service) relocateStandaloneFromLostHost(hostID string) int {
 		}
 		ev := instanceMigrationEvent{InstanceID: in.ID, Label: in.Label, NodeType: in.Type, FromHostID: hostID, Status: "failed"}
 		res := s.resources.SelectHost(placement.PlacementRequest{NodeType: in.Type}, s.buildOccupancy(time.Now()))
-		if res.HostID == hostID || (res.HostID != "" && s.hostOffline(res.HostID)) {
+		if res.HostID == hostID || (res.HostID != "" && s.hostOffline(res.HostID)) || (res.HostID == "" && !s.autoLocalAllowed()) {
 			slog.Warn("workflows: standalone instance stays on the lost host, no target", "instance", in.ID, "host", hostID)
 			ev.Reason, ev.At = "host-lost-no-target", time.Now()
 			s.publishInstanceMigrationEvent(ev)

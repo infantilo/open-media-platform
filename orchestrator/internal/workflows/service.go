@@ -343,6 +343,12 @@ type Service struct {
 	// (kein Crash, nur ein fehlendes Feature ohne Verdrahtung, gleiches
 	// Nil-Safety-Muster wie resources ResourcePrecheck).
 	hostMetrics HostMetricsReader
+	// Schutz der automatischen Umzüge (hostloss_guard.go).
+	busConnected func() bool
+	localLoad    func() (cpuPercent, memPercent float64, ok bool)
+	busMu        sync.Mutex
+	busDownSeen  bool
+	busUpSince   time.Time
 	// hostUnseen (failover.go): Hosts, von denen dieser Prozess noch nie Telemetrie gesehen hat -> Zeitpunkt der
 	// ersten Beobachtung. promoting: laufende Standby-Übernahmen je "<Workflow>|<Rolle>".
 	hostUnseenMu sync.Mutex

@@ -1130,6 +1130,16 @@ func main() {
 	// Bedienzustands-Erfassung für Rollen mit Standby ab (s. failover.go).
 	launcherSvc.SetFailoverObserver(workflowSvc)
 	workflowSvc.SetHostMetrics(hostMetricsTracker)
+	if nc != nil {
+		workflowSvc.SetBusCheck(nc.IsConnected)
+	}
+	workflowSvc.SetLocalLoad(func() (float64, float64, bool) {
+		sample := launcherSvc.LocalHost()
+		if sample == nil {
+			return 0, 0, false
+		}
+		return sample.CPUPercent, sample.MemPercent, true
+	})
 	// D12 Teil 3: gleiches Leader-Gating wie placementEngine.Run oben —
 	// der Host-Offline-Trigger (Stufe 2 in failover.go) würde sonst auf
 	// jeder Cluster-Instanz unabhängig denselben Host als offline

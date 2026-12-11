@@ -104,21 +104,32 @@ func (s *Service) hostLostForRelocation(hostID string) bool {
 // checkLostHosts stößt für jeden ausgefallenen Host mit Rollen laufender Workflows einen Umzugslauf an (höchstens
 // einer je Host zur selben Zeit, danach hostLossRetryInterval Pause).
 func (s *Service) checkLostHosts(wfs []Workflow) {
-	lost := map[string]bool{}
+	if !s.busReady() {
+		return // ohne Bus fehlt die Telemetrie aller Hosts; das ist kein Host-Ausfall
+	}
+	lost, busy := map[string]bool{}, map[string]bool{}
 	for _, wf := range wfs {
 		if wf.Status != StatusStarted {
 			continue
 		}
 		for _, rt := range wf.Runtime {
+			if rt.InstanceID != "" && rt.HostID != "" {
+				busy[rt.HostID] = true
+			}
 			if rt.InstanceID != "" && rt.HostID != "" && !lost[rt.HostID] && s.hostLostForRelocation(rt.HostID) {
 				lost[rt.HostID] = true
 			}
 		}
 	}
 	for _, hostID := range s.standaloneLostHosts() {
+		busy[hostID] = true
 		if s.hostLostForRelocation(hostID) {
 			lost[hostID] = true
 		}
+	}
+	if massLoss(len(lost), len(busy)) {
+		slog.Error("workflows: majority of hosts without telemetry, no automatic relocation (check the control network)", "lost", len(lost), "hosts", len(busy))
+		return
 	}
 	for hostID := range lost {
 		if v, ok := s.relocating.Load(hostID); ok {
@@ -185,7 +196,7 @@ func (s *Service) relocateFromLostHost(hostID string) int {
 			continue
 		}
 		target, why := s.evacuationTarget(wf, it, roles, hostID, groupCache)
-		if why != "" {
+		if why != "" || (target == "" && !s.autoLocalAllowed()) {
 			skip(wf, it.Role, it.InstanceID, "host-lost-no-target")
 			continue
 		}
