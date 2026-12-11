@@ -76,11 +76,16 @@ const crashStderrLines = 5
 // Konfigurierbarkeit ist dokumentierte Folgearbeit, kein stiller Gap.
 // var statt const: Tests verkürzen Fenster/Backoff, um nicht real 60s
 // warten zu müssen (gleiches Muster wie stopGracePeriod).
+//
+// Gezählt werden Abstürze in Folge: zurückgesetzt wird erst, wenn die Instanz seit dem letzten Absturz crashRestartWindow
+// lang durchlief. Ein festes Fenster ab dem ersten Absturz ließ einen Node, der alle ~13 s abstürzt, endlos neu starten.
+// Die Wartezeit verdoppelt sich je Absturz (2, 4, 8 s …) bis crashRestartBackoffMax.
 var (
 	// atomic: Supervise-Goroutinen lesen den Wert, während Tests ihn setzen.
-	maxCrashRestarts    atomic.Int64
-	crashRestartWindow  = 60 * time.Second
-	crashRestartBackoff = 2 * time.Second
+	maxCrashRestarts       atomic.Int64
+	crashRestartWindow     = 2 * time.Minute
+	crashRestartBackoff    = 2 * time.Second
+	crashRestartBackoffMax = 15 * time.Second
 )
 
 func init() { maxCrashRestarts.Store(5) }
@@ -315,7 +320,7 @@ type ExitObserver interface {
 // persistiert — ein Orchestrator-Neustart ist ein anderer, bereits
 // separat behandelter Fehlerfall, s. loadState).
 type restartState struct {
-	windowStart   time.Time
+	lastCrash     time.Time
 	countInWindow int
 	total         int
 }
@@ -1791,7 +1796,7 @@ func (l *Launcher) superviseWait(id, nodeType string, entry CatalogEntry, label 
 
 		slog.Warn("launcher: instance exited unexpectedly, restarting",
 			"id", id, "type", nodeType, "error", waitErr, "attempt", restartCount)
-		time.Sleep(crashRestartBackoff)
+		time.Sleep(l.restartDelay(id))
 
 		l.mu.Lock()
 		beforeRestart, stillTracked := l.instances[id]
@@ -1972,7 +1977,7 @@ func (l *Launcher) supervisePodman(id, nodeType string, entry CatalogEntry, labe
 
 		slog.Warn("launcher: container exited unexpectedly, restarting",
 			"id", id, "type", nodeType, "exitCode", exitCode, "attempt", restartCount)
-		time.Sleep(crashRestartBackoff)
+		time.Sleep(l.restartDelay(id))
 
 		l.mu.Lock()
 		beforeRestart, stillTracked := l.instances[id]
@@ -2051,10 +2056,14 @@ func podmanCrashMessage(exitCode int, waitErr error) string {
 func (l *Launcher) recordRestartLocked(id string) (shouldRestart bool, totalRestarts int) {
 	st, ok := l.restarts[id]
 	now := time.Now()
-	if !ok || now.Sub(st.windowStart) > crashRestartWindow {
-		st = &restartState{windowStart: now}
+	if !ok {
+		st = &restartState{}
 		l.restarts[id] = st
 	}
+	if now.Sub(st.lastCrash) > crashRestartWindow {
+		st.countInWindow = 0
+	}
+	st.lastCrash = now
 	st.countInWindow++
 	st.total++
 	l.totalRestarts.Add(1)
@@ -2065,6 +2074,19 @@ func (l *Launcher) recordRestartLocked(id string) (shouldRestart bool, totalRest
 		return false, st.total
 	}
 	return true, st.total
+}
+
+// restartDelay: Wartezeit vor dem nächsten Neustart von id, doppelt so lang je Absturz in Folge.
+func (l *Launcher) restartDelay(id string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	d := crashRestartBackoff
+	if st, ok := l.restarts[id]; ok {
+		for i := 1; i < st.countInWindow && d < crashRestartBackoffMax; i++ {
+			d *= 2
+		}
+	}
+	return max(min(d, crashRestartBackoffMax), crashRestartBackoff)
 }
 
 // startRemote schickt ein Start-Kommando an den Host-Agent von hostID
@@ -2316,7 +2338,7 @@ func (l *Launcher) HandleRemoteExit(hostID string, payload []byte) {
 
 	slog.Warn("launcher: remote instance exited unexpectedly, restarting",
 		"id", ev.InstanceID, "host_id", hostID, "exit_code", ev.ExitCode, "attempt", restartCount)
-	time.Sleep(crashRestartBackoff)
+	time.Sleep(l.restartDelay(ev.InstanceID))
 
 	l.mu.Lock()
 	current, tracked = l.instances[ev.InstanceID]
