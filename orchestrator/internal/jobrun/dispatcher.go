@@ -48,6 +48,8 @@ type Dispatcher struct {
 	Busy func(hostID string, within time.Duration) (bool, string)
 	// Demand liefert den gemessenen Live-Bedarf eines Hosts (hosts.History.LiveDemand) für die Auto-Kalibrierung; nil = keine.
 	Demand func(hostID string, window time.Duration) (hosts.LiveDemand, bool)
+	// OnWaiting wird je Job einmal gerufen, der länger als maxWaitS auf einen Host wartet (nil = nur Log).
+	OnWaiting func(jobID, caller, reason string)
 	// Degraded meldet Aussetzer eines Live-Nodes auf dem Host (nil = nie).
 	Degraded func(hostID string) bool
 
@@ -436,6 +438,9 @@ func (d *Dispatcher) schedule(cfg Config) {
 				e.alarmed = true
 				d.nWaitAlarm.Add(1)
 				slog.Warn("jobrun: job wartet länger als maxWaitS", "job", e.job.ID, "caller", e.spec.Caller, "reason", dec.Reason)
+				if d.OnWaiting != nil {
+					go d.OnWaiting(e.job.ID, e.spec.Caller, dec.Reason)
+				}
 			}
 			continue
 		}

@@ -57,3 +57,13 @@ func TestPrecheckNoHosts(t *testing.T) {
 		t.Fatal("ohne Hosts muss die Vorprüfung ehrlich sagen, dass sie nichts belegt")
 	}
 }
+
+func TestPacksNeedsRoomOnOneHost(t *testing.T) {
+	hosts := []HostCap{{Cores: 4}, {Cores: 4}} // je 3,4 Kerne frei
+	if packs([]CapacityItem{{Count: 1, Cores: 5}}, hosts) {
+		t.Fatal("5 Kerne passen auf keinen Host")
+	}
+	if !packs([]CapacityItem{{Count: 2, Cores: 6}}, hosts) {
+		t.Fatal("je 3 Kerne passen")
+	}
+}

@@ -326,6 +326,9 @@ func (e *Engine) SelectHostGroup(members []GroupMember, links []Link, occ Occupa
 			if m.Fixed != "" && hostIDs[h] != m.Fixed {
 				continue
 			}
+			if m.Fixed == "" && !e.typeAvailable(hostIDs[h], m.Req.NodeType) {
+				continue
+			}
 			sc := e.scoreHostCredit(hostIDs[h], m.Req.NodeType, extra[h], occ.Credit[hostIDs[h]])
 			if !sc.ok && m.Fixed == "" {
 				continue
@@ -387,6 +390,20 @@ func (e *Engine) groupOverloaded(members []GroupMember, hostIDs []string, occ Oc
 		score hostScore
 	}
 	var cands []cand
+	// Nur Hosts, auf denen alle freien Mitglieder installiert sind (gibt es keinen, bleiben alle im Rennen).
+	var usable []string
+	for _, id := range hostIDs {
+		ok := true
+		for _, m := range members {
+			ok = ok && (m.Fixed != "" || e.typeAvailable(id, m.Req.NodeType))
+		}
+		if ok {
+			usable = append(usable, id)
+		}
+	}
+	if len(usable) > 0 {
+		hostIDs = usable
+	}
 	for _, id := range hostIDs {
 		extra := occ.ExtraLoad[id]
 		var last hostScore

@@ -2804,6 +2804,12 @@ func (l *Launcher) loadState() {
 			l.instances[inst.ID] = inst
 			continue
 		}
+		// Abgestürzte entfernte Instanz: ihr Prozess ist hier nie sichtbar. Sie bleibt (rot) geführt, statt dass ein
+		// Neustart des Orchestrators sie aus der gemeinsamen Tabelle löscht.
+		if inst.HostID != "" && inst.Crashed {
+			l.instances[inst.ID] = inst
+			continue
+		}
 		// Kapitel 17 Teil 4: ContainerID gesetzt heißt Podman-Instanz,
 		// podmanContainerRunning statt processAlive prüfen — gleiche
 		// Nachsicht/Wiedererkennungslogik wie beim Prozess-Runner, nur

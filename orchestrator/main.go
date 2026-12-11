@@ -1173,6 +1173,10 @@ func main() {
 		if alertMailStore != nil {
 			sink.MailProvider = alertMailStore.Current
 		}
+		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) { watchPlacementAlarms(ctx, hub, sink) })
+		jobWaitHook = func(jobID, caller, reason string) {
+			sink.Send(alertsink.Alert{Kind: "job-waiting", Subject: jobID, Name: caller, Message: reason})
+		}
 		// Kap. 83: Eingangs-Ereignisse (QC nicht bestanden/nicht ausführbar, Datei abgelehnt).
 		reviewMod.Alerter = func(kind, assetID, title, message string) {
 			sink.Send(alertsink.Alert{Kind: kind, Subject: assetID, Name: title, Message: message})
@@ -1361,6 +1365,7 @@ func main() {
 	})
 	safego.Go("degradedTracker", func() { degraded.run(ctx, hub) })
 	jobDisp.Degraded = degraded.Degraded
+	jobDisp.OnWaiting = jobWaitHook
 	late := func() { degraded.lateReader(jobrun.LocalHostID) }
 	lateReaderHook.Store(&late)
 	reviewMod.QCRunner = &jobrun.Runner{D: jobDisp, Caller: "qc", Class: jobrun.ClassBatch}

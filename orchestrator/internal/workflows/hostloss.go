@@ -347,7 +347,7 @@ func (s *Service) rearmStandby(workflowID, primaryRole string) {
 	res := s.resources.SelectHost(placement.PlacementRequest{
 		NodeType: roleDef.NodeType, AffinityGroup: roleDef.AffinityGroup, RedundancyGroup: roleDef.RedundancyGroup,
 	}, s.buildOccupancy(time.Now()))
-	if res.HostID == promoted.HostID {
+	if res.HostID == promoted.HostID || (res.HostID == "" && !s.autoLocalAllowed()) {
 		// Ein Standby auf demselben Host wie die aktive Instanz schützt vor nichts.
 		fail("no-other-host")
 		return
