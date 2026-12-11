@@ -1034,7 +1034,7 @@ func (d *Dispatcher) Track(spec Spec, cancel func()) (finish func(err error), er
 		return nil, ErrDenied
 	}
 	now := time.Now()
-	e := &entry{spec: spec, done: make(chan struct{}), stdout: map[int][]byte{}, waitFrom: now, cancel: cancel, gen: 1}
+	e := &entry{spec: spec, done: make(chan struct{}), stdout: map[int][]byte{}, waitFrom: now, cancel: cancel, renice: spec.Renice, gen: 1}
 	e.job = Job{ID: newID(), Spec: spec, State: StateRunning, Host: LocalHostID, Attempt: 1, Created: now, Started: &now}
 	d.mu.Lock()
 	d.logEvent(e, "placed", LocalHostID+" (vom Aufrufer gestartet)")

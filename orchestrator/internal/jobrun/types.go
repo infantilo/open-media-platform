@@ -58,6 +58,8 @@ type Spec struct {
 	LiveInput bool `json:"liveInput,omitempty"`
 	// OnStderr bekommt Zeilen (nur im Prozess, nicht serialisiert).
 	OnStderr func(line string) `json:"-"`
+	// Renice: nur für Track — so kann der Sendeschutz auch selbst gestartete Prozesse drosseln.
+	Renice func(nice int) error `json:"-"`
 }
 
 // State ist der Zustand eines Jobs.

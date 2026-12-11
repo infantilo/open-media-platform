@@ -24,7 +24,7 @@ func (f *fakeJobs) Run(ctx context.Context, s jobrun.Spec) jobrun.Result {
 	f.mu.Lock()
 	f.run = append(f.run, s)
 	f.mu.Unlock()
-	err := f.t.local(ctx, job{args: s.Args, onLine: s.OnStderr})
+	err := f.t.local(ctx, job{args: s.Args, onLine: s.OnStderr}, nil)
 	if err != nil {
 		return jobrun.Result{ExitCode: 1, Tail: []string{err.Error()}}
 	}

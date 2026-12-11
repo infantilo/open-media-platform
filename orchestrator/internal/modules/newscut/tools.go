@@ -4,11 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
@@ -71,32 +74,45 @@ func (t *tools) exec(ctx context.Context, j job) error {
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	finish := func(error) {}
+	var pgid atomic.Int64
 	if t.jobs != nil {
-		f, err := t.jobs.Track(jobrun.Spec{Caller: j.caller, Tool: "ffmpeg", Args: j.args, Class: j.class, Label: j.label}, cancel)
+		renice := func(n int) error {
+			if p := pgid.Load(); p > 0 {
+				return syscall.Setpriority(syscall.PRIO_PGRP, int(p), n)
+			}
+			return errors.New("ffmpeg läuft noch nicht")
+		}
+		f, err := t.jobs.Track(jobrun.Spec{Caller: j.caller, Tool: "ffmpeg", Args: j.args, Class: j.class, Label: j.label, Renice: renice}, cancel)
 		if err != nil {
 			return fmt.Errorf("ffmpeg: %w", err)
 		}
 		finish = f
 	}
-	err := t.local(cctx, j)
+	err := t.local(cctx, j, &pgid)
 	finish(err)
 	return err
 }
 
 // local startet ffmpeg auf diesem Rechner (nice 10, wie lokale Dispatcher-Jobs).
-func (t *tools) local(ctx context.Context, j job) error {
+func (t *tools) local(ctx context.Context, j job, pgid *atomic.Int64) error {
 	name, args := t.ffmpeg, j.args
 	if n, err := exec.LookPath("nice"); err == nil {
 		name, args = n, append([]string{"-n", "10", t.ffmpeg}, args...)
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = j.stdin
+	// Eigene Prozessgruppe, damit der Sendeschutz alle Fäden drosseln kann.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		return err
 	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("ffmpeg: %w", err)
+	}
+	if pgid != nil {
+		pgid.Store(int64(cmd.Process.Pid))
+		defer pgid.Store(0)
 	}
 	var tail []string
 	sc := bufio.NewScanner(stderr)

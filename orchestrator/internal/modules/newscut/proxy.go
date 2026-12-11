@@ -206,6 +206,10 @@ func (p *proxies) build(ctx context.Context, key string, s Source) error {
 		"-segment_time_delta", "0.002", "-segment_format", "mp4",
 		"-segment_format_options", "movflags=+faststart:strict=-2", "-segment_list", filepath.Join(dir, "list.csv"),
 		"-segment_list_type", "csv", "-reset_timestamps", "1", filepath.Join(dir, "%05d.mp4"))
+	if s.Growing {
+		// Läuft ohne Zulassung auf dem Orchestrator-Rechner (stdin): höchstens zwei Encoder-Fäden vor dem Ausgabepfad.
+		args = append(args[:len(args)-1:len(args)-1], "-threads", "2", args[len(args)-1])
+	}
 	j := job{caller: callerProxy, class: jobrun.ClassInteractive, label: "News Cut Proxy: " + s.Title, args: args}
 	var followErr error
 	if s.Growing {
