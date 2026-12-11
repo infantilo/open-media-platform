@@ -345,6 +345,17 @@ type InstanceInfo struct {
 	Outdated bool
 }
 
+// StartingIDs: Instanzen, deren Start gerade läuft.
+func (e *Executor) StartingIDs() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]string, 0, len(e.starting))
+	for id := range e.starting {
+		out = append(out, id)
+	}
+	return out
+}
+
 // Instances liefert eine Momentaufnahme aller aktuell laufenden
 // Instanzen (nur ID+PID).
 func (e *Executor) Instances() []InstanceInfo {

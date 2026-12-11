@@ -387,6 +387,7 @@ func main() {
 	default:
 		slog.Error("no command key — all commands are refused. Register this host again, or start once with OMP_HOST_AGENT_ALLOW_NATS_PROVISION=1")
 	}
+	var perInstance commands.KeyedQueue
 	cmdSub, err := nc.Subscribe(cmdSubject, func(msg *nats.Msg) {
 		req, err := commands.DecodeRequest(msg.Data)
 		if err != nil {
@@ -410,6 +411,10 @@ func main() {
 			// Subscription-Callback blockieren (Start/Stop-Kommandos
 			// müssen weiter durchkommen).
 			go handle()
+			return
+		}
+		if req.InstanceID != "" && (req.Action == "start" || req.Action == "stop" || req.Action == "kill") {
+			perInstance.Go(req.InstanceID, handle)
 			return
 		}
 		handle()
@@ -552,6 +557,8 @@ func main() {
 			}
 			sample.Instances = append(sample.Instances, is)
 		}
+		// Auch Instanzen im Anlauf melden: der Orchestrator hält sie sonst für verloren.
+		sample.RunningInstanceIDs = append(sample.RunningInstanceIDs, executor.StartingIDs()...)
 		procSampler.Prune(keepPIDs)
 		sample.Jobs = executor.JobsInfo()
 		if c, ok := telemetry.TakeClock(); ok {

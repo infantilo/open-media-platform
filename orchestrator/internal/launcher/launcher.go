@@ -46,6 +46,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/safego"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/sse"
 	"github.com/infantilo/openmediaplatform/tools/contract-check/checker"
+	"github.com/nats-io/nats.go"
 )
 
 // crashStderrLines ist die Anzahl der zuletzt geschriebenen stderr-Zeilen
@@ -460,6 +461,8 @@ type Launcher struct {
 	// laufend geführte entfernte Instanz fehlte, bzw. Instanzen, deren (Neu-)Start gerade läuft.
 	remoteMissing map[string]int
 	remoteBusy    map[string]bool
+	// unconfirmed: Remote-Starts ohne Antwort in der Zeit; der Agent startet evtl. noch (s. startRemotePre).
+	unconfirmed map[string]time.Time
 	// seenInStore (SyncRemoteFromStore): entfernte Instanzen, deren Zeile dieser Prozess schon in der Tabelle sah.
 	seenInStore map[string]bool
 	// adoptedAtLoad: beim Laden noch laufende lokale Instanzen (per PID bzw. Container wiedererkannt). Sie sind keine
@@ -2185,10 +2188,22 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 		NodeAPIToken: l.nodeTokenFor(hostID), NodePeerToken: l.peerToken,
 		ServiceToken: l.serviceToken,
 	})
-	if err != nil {
+	// Zeitüberschreitung heißt nicht „nicht gestartet“: der Agent kann noch arbeiten (Container laden, ausgelasteter
+	// Host). Die Instanz bleibt geführt; meldet der Agent sie auch nach unconfirmedGrace nicht, startet
+	// ReconcileRemote sie wie eine verlorene mit derselben ID neu. Sonst liefe sie unverwaltet weiter.
+	unanswered := errors.Is(err, nats.ErrTimeout) || errors.Is(err, context.DeadlineExceeded)
+	if err != nil && !unanswered {
 		return Instance{}, fmt.Errorf("launcher: remote start on host %s: %w", hostID, err)
 	}
-	if !resp.OK {
+	if unanswered {
+		slog.Warn("launcher: no reply to remote start, keeping the instance as unconfirmed", "id", id, "host_id", hostID)
+		l.mu.Lock()
+		if l.unconfirmed == nil {
+			l.unconfirmed = map[string]time.Time{}
+		}
+		l.unconfirmed[id] = time.Now()
+		l.mu.Unlock()
+	} else if !resp.OK {
 		return Instance{}, fmt.Errorf("launcher: remote start on host %s failed: %s", hostID, resp.Error)
 	}
 
@@ -3288,6 +3303,9 @@ func (l *Launcher) stillPersisted(id string) bool {
 // beendet gilt. Eine einzelne Meldung kann vor einem gerade erfolgten Start entstanden sein.
 const remoteMissingThreshold = 3
 
+// unconfirmedGrace: so lange darf ein unbeantworteter Start dauern, bevor die Instanz als nicht gestartet gilt.
+const unconfirmedGrace = 60 * time.Second
+
 func (l *Launcher) setRemoteBusy(id string, on bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -3326,6 +3344,12 @@ func (l *Launcher) ReconcileRemote(hostID string, running []string) []string {
 	}
 	for id, inst := range l.instances {
 		if inst.HostID != hostID {
+			continue
+		}
+		if present[id] {
+			delete(l.unconfirmed, id)
+		}
+		if at, ok := l.unconfirmed[id]; ok && time.Since(at) < unconfirmedGrace {
 			continue
 		}
 		if inst.Crashed || inst.StopPending || l.remoteBusy[id] || present[id] {
