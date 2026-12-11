@@ -69,7 +69,7 @@ BASE_PKGS_dnf="podman make curl openssl git ca-certificates zip unzip tar iprout
 BASE_PKGS_pacman="podman make curl openssl git ca-certificates zip unzip tar iproute2"
 BASE_PKGS_zypper="podman make curl openssl git ca-certificates zip unzip tar iproute2"
 
-MEDIA_PKGS_apt="build-essential pkg-config cmake ninja-build bison flex clang libclang-dev ffmpeg libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev gstreamer1.0-plugins-base gstreamer1.0-x gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-tools gstreamer1.0-nice libnice-dev"
+MEDIA_PKGS_apt="build-essential pkg-config cmake ninja-build bison flex clang libclang-dev ffmpeg libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev gstreamer1.0-plugins-base gstreamer1.0-x gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-tools gstreamer1.0-nice libnice-dev gstreamer1.0-wpe libwpebackend-fdo-1.0-1"
 MEDIA_PKGS_dnf="gcc gcc-c++ pkgconf-pkg-config cmake ninja-build bison flex clang clang-devel ffmpeg-free gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-bad-free-devel gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free libnice-devel libnice-gstreamer1"
 MEDIA_PKGS_pacman="base-devel pkgconf cmake ninja bison flex clang ffmpeg gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly libnice"
 MEDIA_PKGS_zypper="gcc gcc-c++ pkg-config cmake ninja bison flex clang libclang-devel ffmpeg gstreamer-devel gstreamer-plugins-base-devel gstreamer-plugins-bad-devel gstreamer-plugins-good gstreamer-plugins-bad gstreamer-plugins-ugly"

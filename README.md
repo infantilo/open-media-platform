@@ -109,7 +109,16 @@ git clone <repo-url> OpenMediaPlatform && cd OpenMediaPlatform
 ./install.sh --media --start   # installs prerequisites, builds everything, starts the stack
 ```
 
-Then open http://localhost:8000. `./install.sh --start` (without `--media`)
+Then open http://localhost:8000.
+
+Two functions need a word:
+
+- **Graphics (OGraf)** is included with `--media` on Debian/Ubuntu. RHEL-like systems have no WPE plugin; use the
+  container package there (`deploy/offline/ograf-container.sh`).
+- **Automatic subtitles** are not part of the default build (speech engine and models are large). Add them with
+  `make subtitles`, then import with the command it prints.
+
+`./install.sh --start` (without `--media`)
 installs only the core system (orchestrator, UI, database, message bus —
 no video/audio nodes) in about ten minutes. Run `make preflight` at any time
 to check the machine; it names the fix for every problem.

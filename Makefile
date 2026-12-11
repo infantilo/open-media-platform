@@ -62,6 +62,14 @@ GO_NODES := omp-vfa omp-vfa-vision
 EXTRA_RELEASE_NODES := omp-subtitle-asr
 CATALOG_NODES := $(shell sed -n 's|.*nodes/target/release/\([a-z0-9-]*\)".*|\1|p' deploy/catalog.json)
 RELEASE_NODES := $(sort $(filter-out $(GO_NODES),$(CATALOG_NODES)) $(EXTRA_RELEASE_NODES))
+# Auto-Untertitel als Node-Typ: Engine (whisper.cpp) samt Modellen laden und bauen, Container-Image erzeugen. Danach bei
+# laufendem System importieren (braucht Internet, einige GB und Zeit). Braucht vorher `make nodes`.
+.PHONY: subtitles
+subtitles:
+	sh tools/asr-engine/install.sh small base
+	sh deploy/subtitle-asr/build.sh
+	@echo "Jetzt bei laufendem System importieren: OMP_USER=<admin> OMP_PASSWORD=<passwort> sh deploy/subtitle-asr/import.sh"
+
 nodes:
 	cd nodes && cargo build --workspace --bins $(foreach n,$(RELEASE_NODES),--exclude $(n))
 	cd nodes && cargo build --release $(foreach n,$(RELEASE_NODES),-p $(n))
