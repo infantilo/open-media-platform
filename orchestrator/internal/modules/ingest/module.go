@@ -42,6 +42,8 @@ type Module struct {
 	mu  sync.Mutex
 	svc *Service
 	cfg cfgHolder
+	// booked: zuletzt gelesene Buchungen für BusyOn (bookings.go).
+	booked bookingCache
 }
 
 func New(s Services) *Module { return &Module{S: s} }
@@ -331,10 +333,7 @@ func (m *Module) BusyOn(hostID string, from, to time.Time) (bool, string) {
 	if svc == nil {
 		return false, ""
 	}
-	booked, err := svc.St.Booked(context.Background(), from)
-	if err != nil {
-		return false, ""
-	}
+	booked := m.booked.get(func() ([]Booked, error) { return svc.St.Booked(context.Background(), time.Now()) })
 	for _, b := range booked {
 		if b.Host == hostID && b.End.After(from) && b.Start.Before(to) {
 			return true, fmt.Sprintf("Aufnahme %s–%s", b.Start.Local().Format("15:04"), b.End.Local().Format("15:04"))

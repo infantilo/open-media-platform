@@ -328,7 +328,8 @@ func Place(spec Spec, tgt Target, hosts []HostState, cfg Config, pc PlaceCtx) De
 				reject("Pfade nicht sichtbar: %s", why)
 			}
 		}
-		if c.Rejected == "" && pc.Busy != nil {
+		// Kurze interaktive Jobs (Vorschau, Proxy) laufen auch neben einer Buchung; der Sendeschutz drosselt sie.
+		if c.Rejected == "" && pc.Busy != nil && class != ClassInteractive {
 			if busy, why := pc.Busy(h, within); busy {
 				reject("gebuchte Live-Belegung: %s", why)
 			}
