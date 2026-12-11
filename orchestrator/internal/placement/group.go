@@ -11,6 +11,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profiles"
 )
@@ -110,6 +111,9 @@ type GroupResult struct {
 
 // searchBudget begrenzt die Suche (Knoten der Tiefensuche); Verbünde sind klein, die Grenze ist nur ein Schutz.
 const searchBudget = 400000
+
+// searchTimeLimit: ein Start soll nicht auf die Suche warten; danach gilt die beste bis dahin gefundene Verteilung.
+const searchTimeLimit = 200 * time.Millisecond
 
 type groupCost struct {
 	redundancy int     // Mitglieder auf Hosts, die ihre Redundanz-Gruppe schon trägt
@@ -250,6 +254,7 @@ func (e *Engine) SelectHostGroup(members []GroupMember, links []Link, occ Occupa
 	var best []int
 	var bestCost groupCost
 	nodes := 0
+	deadline := time.Now().Add(searchTimeLimit)
 
 	redViol := func(m GroupMember, hostID string) bool {
 		g := m.Req.RedundancyGroup
@@ -300,7 +305,7 @@ func (e *Engine) SelectHostGroup(members []GroupMember, links []Link, occ Occupa
 	}
 	var dfs func(pos int)
 	dfs = func(pos int) {
-		if nodes > searchBudget {
+		if nodes > searchBudget || (nodes&255 == 255 && time.Now().After(deadline)) {
 			return
 		}
 		nodes++

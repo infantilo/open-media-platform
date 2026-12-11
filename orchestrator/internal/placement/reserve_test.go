@@ -39,3 +39,11 @@ func TestReservationSpreadsConsecutiveStarts(t *testing.T) {
 		t.Fatal("alte Vormerkung nicht verfallen")
 	}
 }
+
+// Geplant wird mit dem 95. Perzentil, wenn es über dem Mittel liegt.
+func TestProfilePlanningValueUsesP95(t *testing.T) {
+	e := groupEngine(fakeMetrics{}, fakeProfiles{{"t", "h1"}: {CPUAvg: 20, CPUP95: 60}}, "h1")
+	if got := e.ProjectedLoad("t", "h1").CPUAvg; got != 60 {
+		t.Fatalf("%v", got)
+	}
+}

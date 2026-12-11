@@ -239,6 +239,7 @@ type Engine struct {
 	// reservations: Starts, die die Telemetrie noch nicht zeigt (reserve.go).
 	resMu        sync.Mutex
 	reservations map[string]reservation
+	profCache    map[string]cachedProfile
 }
 
 const coresTTL = 30 * time.Second
@@ -829,21 +830,43 @@ func (e *Engine) SelectHost(req PlacementRequest, occ Occupancy) PlacementResult
 	return PlacementResult{HostID: "", Reason: "kein passender Remote-Host, lokal gestartet"}
 }
 
-// lookupProfile holt das Profil für (nodeType, hostID), fällt auf das
-// Typ-Fallback zurück, wenn keins host-spezifisches existiert — s.
-// CheckHost-Doku. ok=false, wenn e.profiles nil ist oder überhaupt kein
-// Profil (auch nicht das Fallback) existiert.
+// lookupProfile holt das Profil für (nodeType, hostID), ersatzweise das typweite. CPUAvg des Ergebnisses ist der
+// Planungswert: das 95. Perzentil, wenn es über dem Mittel liegt — mit dem Mittelwert geplant, wäre ein Host bei jeder
+// Lastspitze überbucht. Kurz gepuffert, weil die Verbund-Suche sehr oft fragt.
 func (e *Engine) lookupProfile(nodeType, hostID string) (profiles.Snapshot, bool) {
 	if e.profiles == nil {
 		return profiles.Snapshot{}, false
 	}
-	if snap, ok, err := e.profiles.Get(context.Background(), nodeType, hostID); err == nil && ok {
-		return snap, true
+	key := nodeType + "\x00" + hostID
+	e.resMu.Lock()
+	c, hit := e.profCache[key]
+	e.resMu.Unlock()
+	if hit && time.Since(c.at) < profileCacheTTL {
+		return c.snap, c.ok
 	}
-	if snap, ok, err := e.profiles.Get(context.Background(), nodeType, profiles.GlobalHostID); err == nil && ok {
-		return snap, true
+	snap, ok, err := e.profiles.Get(context.Background(), nodeType, hostID)
+	if err != nil || !ok {
+		snap, ok, err = e.profiles.Get(context.Background(), nodeType, profiles.GlobalHostID)
 	}
-	return profiles.Snapshot{}, false
+	if err != nil || !ok {
+		snap, ok = profiles.Snapshot{}, false
+	}
+	snap.CPUAvg = max(snap.CPUAvg, snap.CPUP95)
+	e.resMu.Lock()
+	defer e.resMu.Unlock()
+	if e.profCache == nil {
+		e.profCache = map[string]cachedProfile{}
+	}
+	e.profCache[key] = cachedProfile{snap: snap, ok: ok, at: time.Now()}
+	return snap, ok
+}
+
+const profileCacheTTL = 10 * time.Second
+
+type cachedProfile struct {
+	snap profiles.Snapshot
+	ok   bool
+	at   time.Time
 }
 
 // ProjectedLoad liefert das erwartete Verbrauchsprofil von nodeType auf
