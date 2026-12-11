@@ -373,6 +373,26 @@ nicht gegenseitig die Instanzen wegnehmen), Instanzen auf Host-Agents vom Cluste
 meldet eine noch laufende Instanz idempotent zurück; ist ein Host noch nicht erreichbar, versucht der
 Leader es bis zu 10 Minuten lang alle 10 s. Podman-Instanzen werden nicht automatisch wiederhergestellt.
 
+### 4.3 Überwachung, Wiederanlauf und Platzierung: Verhalten und Schalter
+
+**Host-Ausfall (Umzug der Rollen).** Meldet sich ein Host 45 s nicht, ziehen seine umziehbaren Rollen um. Nichts wird bewegt, wenn der Orchestrator selbst nicht am Nachrichtenbus hängt (und 20 s nach der Wiederkehr) oder wenn die Mehrheit von mindestens zwei Hosts mit Aufgaben gleichzeitig schweigt — dann liegt der Fehler eher im Steuernetz. Rollen mit fester Bindung (angeheftet, I/O-Port, hardwaregebundener Node-Typ) bleiben immer auf ihrem Host.
+
+| Variable | Wo | Wirkung |
+|---|---|---|
+| `OMP_HOST_FAILURE_RELOCATE` | Orchestrator | `off` = nie umziehen; `fenced-only` = nur Hosts räumen, die sich rechtzeitig selbst abgrenzen; sonst umziehen (mit Warnung vor Doppelsendung) |
+| `OMP_HOST_AGENT_FENCE_AFTER` | Host-Agent | z. B. `30s`: ohne Bus beendet der Agent seine Instanzen selbst. Muss **unter** der Umzugsfrist (45 s) liegen, mindestens 30 s |
+| `OMP_PLACEMENT_LOCAL_FALLBACK` | Orchestrator | Automatisches Ausweichen auf den Orchestrator-Rechner: `off` nie, `on` immer, sonst nur unter 85 % CPU/Speicher |
+
+**Überlast.** Umgezogen wird erst, wenn ein Host drei Auswertungen in Folge über der Schwelle liegt, je Host immer nur eine Instanz (die größte zuerst), danach 30 s Beruhigung. Geplant wird mit dem 95. Perzentil des gemessenen Verbrauchs; gerade gestartete Instanzen sind vorgemerkt, bis die Messung sie zeigt.
+
+**Absturz-Schleife.** Gezählt werden Abstürze in Folge (zurückgesetzt nach 2 Minuten stabilem Lauf), die Wartezeit wächst von 2 auf 15 s; nach 5 Neustarts gibt der Launcher auf.
+
+**Start ohne Antwort.** Antwortet ein Host-Agent nicht binnen 5 s, bleibt die Instanz geführt. Meldet der Agent sie 60 s lang nicht, wird sie mit derselben ID neu gestartet.
+
+**ffmpeg-Jobs.** Der Sendeschutz reagiert zusätzlich auf Live-Nodes ohne Medien und auf zu späte MXL-Leser. Gebuchte Aufnahmen sperren keine interaktiven Jobs.
+
+**Neue Alarmarten:** `instance-gave-up`, `relocation-failed`, `standby-failed`, `job-waiting`.
+
 ## 5. Backup & Restore
 
 Verhalten bei Störungen (Datenbank, NATS, Cluster, Host, Schlüssel): [`betrieb/STOERUNGEN.md`](betrieb/STOERUNGEN.md).

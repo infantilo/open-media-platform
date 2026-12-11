@@ -368,6 +368,26 @@ do not take instances away from each other), instances on host agents by the clu
 idempotently reports back an instance that is still running; if a host is not yet reachable, the
 leader retries for up to 10 minutes every 10 s. Podman instances are not restored automatically.
 
+### 4.3 Monitoring, recovery and placement: behaviour and switches
+
+**Host failure (moving roles).** If a host stays silent for 45 s, its movable roles move. Nothing is moved while the orchestrator itself is not connected to the message bus (and for 20 s after it reconnects), or when the majority of at least two hosts with work fall silent at once — the control network is then the more likely fault. Bound roles (pinned, I/O port, hardware-bound node type) always stay on their host.
+
+| Variable | Where | Effect |
+|---|---|---|
+| `OMP_HOST_FAILURE_RELOCATE` | orchestrator | `off` = never move; `fenced-only` = only clear hosts that fence themselves in time; otherwise move (with a warning about double sending) |
+| `OMP_HOST_AGENT_FENCE_AFTER` | host agent | e.g. `30s`: without the bus the agent stops its own instances. Must be **below** the relocation delay (45 s), at least 30 s |
+| `OMP_PLACEMENT_LOCAL_FALLBACK` | orchestrator | Automatic fallback onto the orchestrator machine: `off` never, `on` always, otherwise only below 85 % CPU/memory |
+
+**Overload.** Roles move only after a host has been over the threshold for three evaluations in a row, one instance per host at a time (largest first), followed by 30 s of settling. Planning uses the 95th percentile of measured consumption; freshly started instances are reserved until telemetry shows them.
+
+**Crash loop.** Consecutive crashes are counted (reset after 2 minutes of stable running), the delay grows from 2 to 15 s; after 5 restarts the launcher gives up.
+
+**Start without reply.** If a host agent does not answer within 5 s, the instance stays tracked. If the agent does not report it for 60 s, it is restarted with the same ID.
+
+**ffmpeg jobs.** Broadcast protection also reacts to live nodes without media and to late MXL readers. Booked recordings no longer block interactive jobs.
+
+**New alarm kinds:** `instance-gave-up`, `relocation-failed`, `standby-failed`, `job-waiting`.
+
 ## 5. Backup & restore
 
 Incidents (database, NATS, cluster, host, keys): [`betrieb/INCIDENTS.md`](betrieb/INCIDENTS.md).
