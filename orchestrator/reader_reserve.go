@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
@@ -54,6 +55,9 @@ func (w readerWatch) prune(seen map[string]bool) {
 	}
 }
 
+// lateReaderHook erfährt jeden anhaltend zu späten Leser (Sendeschutz der Job-Ausführung, degraded.go).
+var lateReaderHook atomic.Pointer[func()]
+
 // watchReaderReserve meldet Leser, deren Reserve anhaltend negativ ist (Inhalte kommen zu spät). Nur die Domains des
 // Orchestrator-Rechners; Leser auf entfernten Hosts sind nicht sichtbar.
 func watchReaderReserve(ctx context.Context, domains *mxldomains.Store, sink *alertsink.Sink) {
@@ -78,6 +82,9 @@ func watchReaderReserve(ctx context.Context, domains *mxldomains.Store, sink *al
 				continue
 			}
 			for _, l := range watch.observe(d.Name, flows, seen) {
+				if hook := lateReaderHook.Load(); hook != nil {
+					(*hook)()
+				}
 				slog.Warn("mxl reader too late", "domain", l.Domain, "flow", l.Flow, "pid", l.Reader.PID, "reserveMs", l.Reader.ReserveMs, "late", l.Reader.Late, "dropped", l.Reader.Dropped, "cmd", l.Reader.Cmd)
 				sink.Send(alertsink.Alert{Kind: "mxl-reader-late", Subject: fmt.Sprintf("%s/%s/%d", l.Domain, l.Flow, l.Reader.PID), Name: l.Flow,
 					Message: fmt.Sprintf("Leser %s liest Flow %s zu spät (Reserve %d ms, %d verpasst, Domain %s)", l.Reader.Cmd, l.Flow, l.Reader.ReserveMs, l.Reader.Dropped, l.Domain)})

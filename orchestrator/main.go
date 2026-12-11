@@ -1344,6 +1344,25 @@ func main() {
 		return true, ""
 	}
 	jobDisp.Busy = jobsmod.BusyFromBookings(ingestMod.BusyOn)
+	degraded := newDegradedTracker(func(nodeID string) (string, bool) {
+		n, ok := store.Get(nodeID)
+		if !ok || n.InstanceID == "" {
+			return "", false
+		}
+		for _, inst := range launcherSvc.List() {
+			if inst.ID == n.InstanceID {
+				if inst.HostID == "" {
+					return jobrun.LocalHostID, true
+				}
+				return inst.HostID, true
+			}
+		}
+		return "", false
+	})
+	safego.Go("degradedTracker", func() { degraded.run(ctx, hub) })
+	jobDisp.Degraded = degraded.Degraded
+	late := func() { degraded.lateReader(jobrun.LocalHostID) }
+	lateReaderHook.Store(&late)
 	reviewMod.QCRunner = &jobrun.Runner{D: jobDisp, Caller: "qc", Class: jobrun.ClassBatch}
 	reviewMod.ProxyRunner = &jobrun.Runner{D: jobDisp, Caller: "proxy", Class: jobrun.ClassInteractive}
 	ingestMod.S = ingestmod.Services{Assets: assetStore, Launcher: launcherSvc, Nodes: store, Graph: graphSvc, FFmpeg: ingestFFmpeg,
