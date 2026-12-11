@@ -55,11 +55,13 @@ type Dispatcher struct {
 	jobs     map[string]*entry
 	finished []string // IDs, älteste zuerst
 	blocked  map[string]time.Time
-	paths    map[string]pathCheck
-	pathMu   sync.Mutex
-	wake     chan struct{}
-	lastSeen map[string]time.Time   // Host-ID → zuletzt online gesehen
-	cal      map[string]Calibration // Host-ID → letzte (geglättete) Kalibrierung
+	// protected: je Host die zuletzt ausgewertete Messung (nur in der Dispatcher-Schleife benutzt).
+	protected map[string]time.Time
+	paths     map[string]pathCheck
+	pathMu    sync.Mutex
+	wake      chan struct{}
+	lastSeen  map[string]time.Time   // Host-ID → zuletzt online gesehen
+	cal       map[string]Calibration // Host-ID → letzte (geglättete) Kalibrierung
 
 	nPlaced, nRetry, nDone, nFailed, nCancelled atomic.Int64
 	nProtect                                    [4]atomic.Int64 // throttle, pause, resume, cancel
@@ -667,6 +669,17 @@ func (d *Dispatcher) protect(cfg Config) {
 	for _, h := range states {
 		if len(h.Jobs) == 0 {
 			continue
+		}
+		// Der Takt des Wächters ist kürzer als der der Telemetrie: ohne dies folgten mehrere Eingriffe auf denselben
+		// Messwert, bevor der erste wirken konnte.
+		if !h.SampledAt.IsZero() {
+			if d.protected[h.ID].Equal(h.SampledAt) {
+				continue
+			}
+			if d.protected == nil {
+				d.protected = map[string]time.Time{}
+			}
+			d.protected[h.ID] = h.SampledAt
 		}
 		deg := d.Degraded != nil && d.Degraded(h.ID)
 		for _, a := range Evaluate(ProtectInput{Host: h, Degraded: deg, Now: time.Now()}, cfg) {

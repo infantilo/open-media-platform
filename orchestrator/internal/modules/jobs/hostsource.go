@@ -43,6 +43,7 @@ func (h hostSource) local(d module.Deps) jobrun.HostState {
 	if d.Instances != nil {
 		if cpu, mem, ok := d.Instances.LocalLoad(); ok {
 			st.CPUPercent, st.MemUsedPct = cpu, mem
+			st.SampledAt = time.Now().Truncate(5 * time.Second)
 		}
 		st.LiveInstances = d.Instances.CountOnHost("")
 	}
@@ -63,7 +64,7 @@ func agentState(d module.Deps, ho hosts.Host) jobrun.HostState {
 		return st
 	}
 	st.Online = true
-	st.CPUPercent = m.CPUPercent
+	st.CPUPercent, st.SampledAt = m.CPUPercent, m.ReceivedAt
 	if m.MemTotalBytes > 0 {
 		st.MemUsedPct = 100 * float64(m.MemUsedBytes) / float64(m.MemTotalBytes)
 	}

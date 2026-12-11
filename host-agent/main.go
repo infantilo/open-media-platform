@@ -456,6 +456,7 @@ func main() {
 	// Orchestrators liegen und kürzer sein als alles, was man an Doppelsendung hinnehmen will.
 	fenceAfter := fenceAfterFromEnv(os.Getenv("OMP_HOST_AGENT_FENCE_AFTER"))
 	var busLostSince time.Time
+	var cpuMeter telemetry.CPUMeter
 	// Absichtliches Beenden (SIGTERM/SIGINT) meldet sich per Goodbye-
 	// Nachricht ab, damit der Orchestrator es von einem Absturz/
 	// Netzausfall unterscheiden kann (telemetry.Sample.Goodbye).
@@ -498,6 +499,7 @@ func main() {
 			continue
 		}
 
+		sample.CPUPercent = cpuMeter.Percent(sample.CPUPercent)
 		sample.FenceAfterSeconds = int(fenceAfter / time.Second)
 
 		if gpuEnabled {

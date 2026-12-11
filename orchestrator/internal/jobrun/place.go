@@ -45,6 +45,8 @@ type HostState struct {
 	AllowNet bool
 
 	CPUPercent float64 // Gesamtauslastung 0–100
+	// SampledAt: Zeitpunkt der Messung; der Sendeschutz greift je Messung nur einmal ein (Null = unbekannt, immer).
+	SampledAt  time.Time
 	CPUCores   float64
 	MemUsedPct float64
 	Gpu        *GPUState
