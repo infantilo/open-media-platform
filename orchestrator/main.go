@@ -1689,6 +1689,14 @@ func main() {
 				}
 			}
 			return n
+		},
+		ScheduledRuns: func(from, to time.Time) ([]module.ScheduledRun, error) {
+			runs, err := workflowSvc.ScheduledRuns(from, to)
+			out := make([]module.ScheduledRun, len(runs))
+			for i, r := range runs {
+				out[i] = module.ScheduledRun(r)
+			}
+			return out, err
 		}}
 	// Audit H1: zweiter Ursprung für Node-Oberflächen (nur mit OMP_UI_ORIGIN_LISTEN).
 	var uiIso *httpapi.UIIsolation

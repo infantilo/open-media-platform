@@ -86,8 +86,11 @@ Ort (z. B. außerhalb des Repos). Auf einem Produktionssystem setzt man dieselbe
   CPU-/Speicherauslastung (je Pool: aus, vorschlagen, automatisch; mit Budgetdeckel).
 - Abbau: überzählige Hosts erst, wenn sie `idleAfterSec` ohne Node-Instanzen **und ohne laufende Jobs** sind; ein Host
   im Abbau bekommt weder neue Nodes noch neue Jobs.
-- **Nicht** von selbst: Ein Workflow oder Job, der keinen Platz findet, fordert keinen Host an, und aus den Zeitplänen
-  der Workflows entstehen keine Reservierungen.
+- **Zeitpläne:** Steht in einem Pool `"scheduleWorkflows": {"Abendsendung": 1}` (Workflow-Name oder -ID → Hosts), entsteht
+  aus jedem geplanten Start dieses Workflows eine Reservierung (Hosts 5 Minuten vorher, bis zum geplanten Stop, ohne
+  Stop eine Stunde). Sie erscheint mit „⏱ Name“ in der Reservierungsliste und ändert sich mit dem Zeitplan.
+  Auf welchen Host die Rollen dann gehen, entscheidet wie immer die Platzierung (oder die Host-Angabe der Rolle).
+- **Nicht** von selbst: Ein Workflow oder Job, der ohne Zeitplan startet und keinen Platz findet, fordert keinen Host an.
 
 ## Nicht geprüft (Stand der Umsetzung)
 

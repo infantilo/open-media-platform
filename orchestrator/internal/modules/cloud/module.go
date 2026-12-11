@@ -77,6 +77,8 @@ type poolConfig struct {
 	Max            int    `json:"max"`
 	IdleAfterSec   int    `json:"idleAfterSec"`
 	MaxLifetimeSec int    `json:"maxLifetimeSec"`
+	// ScheduleWorkflows: Workflow (ID oder Name) → Hosts, die zu seinen Zeitplan-Starts bereitstehen sollen.
+	ScheduleWorkflows map[string]int `json:"scheduleWorkflows"`
 }
 
 func (c poolConfig) pool(userData string) cloud.Pool {
@@ -198,7 +200,28 @@ func (m *Module) setup(d module.Deps) (costs *cloud.CostService, svc *cloud.Serv
 	if err := mgr.SetStore(cloud.NewSQLHosts(d.DB)); err != nil {
 		slog.Warn("cloud: restoring hosts failed", "error", err)
 	}
-	store := cloud.NewSQLReservations(d.DB)
+	var store cloud.ReservationStore = cloud.NewSQLReservations(d.DB)
+	rules := map[string]map[string]int{}
+	for _, c := range cfgs {
+		if len(c.ScheduleWorkflows) > 0 {
+			rules[c.Name] = c.ScheduleWorkflows
+			if c.Max > 0 {
+				for wf, n := range c.ScheduleWorkflows {
+					c.ScheduleWorkflows[wf] = min(n, c.Max)
+				}
+			}
+		}
+	}
+	if len(rules) > 0 && d.ScheduledRuns != nil {
+		store = cloud.ScheduledReservations{ReservationStore: store, Rules: rules, Runs: func(from, to time.Time) ([]cloud.Run, error) {
+			runs, err := d.ScheduledRuns(from, to)
+			out := make([]cloud.Run, len(runs))
+			for i, r := range runs {
+				out[i] = cloud.Run(r)
+			}
+			return out, err
+		}}
+	}
 	policies := cloud.NewSQLPolicies(d.DB)
 	m.ctrl = &cloud.PoolController{Manager: mgr, Reservations: store, Lead: 5 * time.Minute, Teardown: 5 * time.Minute,
 		Policies: policies, Load: clusterLoad(d),

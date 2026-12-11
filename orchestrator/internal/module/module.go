@@ -176,6 +176,14 @@ type Placement interface {
 	IsDraining(hostID string) bool
 }
 
+// ScheduledRun ist ein geplanter Lauf eines Workflows (Stop leer = kein Stop geplant).
+type ScheduledRun struct {
+	WorkflowID string
+	Name       string
+	Start      time.Time
+	Stop       time.Time
+}
+
 // Access ist die Rechte-Sicht des Kerns für Module (Kapitel 44): Funktionsrechte und Gruppenmitgliedschaft der anfragenden Person.
 type Access interface {
 	// Can: hat die Person der Anfrage das Funktionsrecht? Im Bootstrap-Modus (noch kein Nutzer) immer ja.
@@ -198,6 +206,8 @@ type Deps struct {
 	Placement   Placement
 	// HostJobs zählt die laufenden Jobs (ffmpeg, QC, Ingest …) auf einem Host-Agent; nil = keine Job-Ausführung.
 	HostJobs func(hostID string) int
+	// ScheduledRuns: laut Workflow-Zeitplänen anstehende Läufe in [from, to); nil = keine Zeitpläne.
+	ScheduledRuns func(from, to time.Time) ([]ScheduledRun, error)
 	// Hooks sind Beobachtungspunkte im Kern (z. B. erfolgreiche Methodenaufrufe an Nodes).
 	Hooks *Hooks
 	// Access: Funktionsrechte und Gruppen der anfragenden Person (nil in Tests ohne Rechte-Speicher).
