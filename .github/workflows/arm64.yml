@@ -80,7 +80,7 @@ jobs:
 
       - name: Go bauen und testen
         run: |
-          # Wie im check-Job von ci.yml ohne ffmpeg: die Medien-Tests (review, newscut) erwarten das Verhalten von ffmpeg 5.1
-          # und schlagen mit 6.1 fehl — auf x86 genauso, also kein ARM-Thema.
+          # Ohne ffmpeg: TestRunQCTruncatedFileIsReportedAsFinding liefert auf ARM64 mit ffmpeg 6.1 „warning“ statt „fail“
+          # (offen). Auf x86_64 laufen die Medien-Tests im check-Job von ci.yml.
           sudo apt-get remove -y ffmpeg >/dev/null
           for m in $(sed -n 's/^GO_MODULES := //p' Makefile); do (cd "$m" && go build ./... && go test ./...) || exit 1; done

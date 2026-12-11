@@ -49,6 +49,16 @@ jobs:
       # C4 nie funktioniert). Rust/MXL-Code bleibt Pflicht zur echten
       # lokalen Live-Verifikation vor jedem Commit (`make check`, s.
       # Historie in docs/decisions.md) statt Teil dieses Gates.
+      # Ohne ffmpeg überspringen sich die Medien-Tests (Dateiprüfung, News Cut) still — so blieb unbemerkt, dass die QC unter
+      # ffmpeg 8 (Version auf ubuntu-latest) alle Analysefilter für nicht vorhanden hielt (2026-12-11).
+      - name: ffmpeg für die Medien-Tests
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get -o Acquire::Retries=5 update && sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends ffmpeg && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 30
+          done
+
       - name: make check-ci
         env:
           OMP_POSTGRES_URL: postgres://omp:omp@localhost:5432/omp?sslmode=disable

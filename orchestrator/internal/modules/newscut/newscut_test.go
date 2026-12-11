@@ -54,7 +54,8 @@ func numbered(t *testing.T, path string, frames, base int, extra ...string) {
 // lumas liest die mittlere Helligkeit jedes Bildes.
 func lumas(t *testing.T, path string) []int {
 	t.Helper()
-	raw := run(t, "ffmpeg", "-v", "error", "-i", path, "-map", "0:v:0", "-vf", "scale=1:1:flags=area", "-pix_fmt", "yuv420p", "-f", "rawvideo", "-fps_mode", "passthrough", "-")
+	// out_range=tv: JPEG-Vorschaubilder sind Vollbereich; ffmpeg 8 reicht die Werte sonst unverändert durch.
+	raw := run(t, "ffmpeg", "-v", "error", "-i", path, "-map", "0:v:0", "-vf", "scale=1:1:flags=area:out_range=tv", "-pix_fmt", "yuv420p", "-f", "rawvideo", "-fps_mode", "passthrough", "-")
 	// 1x1 in 4:2:0 belegt je Bild 3 Byte (Y, U, V)
 	var out []int
 	for i := 0; i+2 < len(raw); i += 3 {

@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/ffmpegtools"
 )
 
 // Runner startet externe Werkzeuge. Fehler (err != nil) bedeuten „konnte nicht ausgeführt werden“ (nicht gefunden,
@@ -176,11 +178,10 @@ func (t *Tools) Discover(ctx context.Context) error {
 			t.discErr = &ExecError{Phase: "tools", Msg: "Filterliste nicht lesbar", Parts: M("job.tools.filters")}
 			return
 		}
-		for _, l := range strings.Split(string(out), "\n") {
-			f := strings.Fields(l)
-			if len(f) >= 3 && len(f[0]) == 3 {
-				t.filters[f[1]] = true
-			}
+		// Gemeinsamer Parser: die Kennzeichen-Spalte hat bis ffmpeg 7 drei Zeichen, ab ffmpeg 8 zwei — eine feste Breite hielt dort
+		// jeden Filter für nicht vorhanden, die Prüfungen liefen dann gar nicht.
+		for _, f := range ffmpegtools.ParseFilters(string(out)) {
+			t.filters[f.Name] = true
 		}
 	})
 	return t.discErr
