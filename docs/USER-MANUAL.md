@@ -2822,7 +2822,7 @@ Under **Administration → Access → Sources and sinks** you define which sourc
 
 ## 10c-3c. Multiviewer: layout, meters, grid, routing to pictures
 
-The **Multiviewer** node composes sources as pictures on one canvas (preview in the panel and an MXL programme output). Everything is set in the panel and takes effect after **Save**. (The **Automatic Multiviewer** shows all sources without any setup and does not have the functions below.)
+The **Multiviewer** node composes sources as pictures on one canvas (preview in the panel and an MXL programme output). Everything is set in the panel and takes effect after **Save**. (The **Automatic Multiviewer** shows all sources without any setup and does not have the functions below. Its **frame rate** (1, 2, 5, 10, 15, 25 fps, default 5) is selected in the panel below the picture; more frames need more CPU.)
 
 ![Multiviewer editor in grid mode with meters inside the pictures and along the bottom edge](screenshots/multiviewer-editor.png)
 

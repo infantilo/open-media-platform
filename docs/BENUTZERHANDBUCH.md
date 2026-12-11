@@ -2866,7 +2866,7 @@ Unter **Administration → Zugriff → Quellen und Senken** legen Sie fest, welc
 
 ## 10c-3c. Multiviewer: Layout, Pegel, Raster, Kacheln schalten
 
-Der Node **Multiviewer** stellt Quellen als Kacheln auf einem Bild zusammen (Vorschau im Panel und MXL-Programmausgang). Alles wird im Panel eingestellt und gilt nach **Speichern**. (Der **Automatic Multiviewer** zeigt dagegen ohne Einstellungen alle Quellen und hat die folgenden Funktionen nicht.)
+Der Node **Multiviewer** stellt Quellen als Kacheln auf einem Bild zusammen (Vorschau im Panel und MXL-Programmausgang). Alles wird im Panel eingestellt und gilt nach **Speichern**. (Der **Automatic Multiviewer** zeigt dagegen ohne Einstellungen alle Quellen und hat die folgenden Funktionen nicht. Seine **Bildrate** (1, 2, 5, 10, 15, 25 Bilder/s, Standard 5) wird im Panel unter dem Bild gewählt; mehr Bilder brauchen mehr CPU.)
 
 ![Multiviewer-Editor im Raster mit Pegeln in den Kacheln und an der Unterkante](screenshots/multiviewer-editor.png)
 

@@ -361,8 +361,8 @@
     "runner": "process",
     "command": ["../nodes/target/release/omp-multiviewer"],
     "env": {},
-    "description": "Zeigt alle im Netz entdeckten MXL-Videoquellen automatisch als Kachel-Raster, ohne manuelle Auswahl/Layout. Reines Monitoring, kein weiterverkettbares Programmsignal. Für manuell konfigurierte Layouts mit Tally/UMD s. \"Multiviewer\" (omp-multiviewer-custom).",
-    "i18n": { "en": {"description": "Shows all MXL video sources discovered on the network automatically as a tile grid, without manual selection/layout. Pure monitoring, no chainable programme signal. For manually configured layouts with tally/UMD see “Multiviewer” (omp-multiviewer-custom).", "expectedResources": "grows with the number of visible tiles"} },
+    "description": "Zeigt alle im Netz entdeckten MXL-Videoquellen automatisch als Kachel-Raster, ohne manuelle Auswahl/Layout. Reines Monitoring, kein weiterverkettbares Programmsignal. Bildrate der Vorschau im Panel wählbar (1–25 Bilder/s). Für manuell konfigurierte Layouts mit Tally/UMD s. \"Multiviewer\" (omp-multiviewer-custom).",
+    "i18n": { "en": {"description": "Shows all MXL video sources discovered on the network automatically as a tile grid, without manual selection/layout. Pure monitoring, no chainable programme signal. Preview frame rate selectable in the panel (1–25 fps). For manually configured layouts with tally/UMD see “Multiviewer” (omp-multiviewer-custom).", "expectedResources": "grows with the number of visible tiles"} },
     "expectedResources": "wächst mit der Zahl sichtbarer Kacheln"
   },
   {

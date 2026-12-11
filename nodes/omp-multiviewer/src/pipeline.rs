@@ -12,7 +12,7 @@
 //! ein Multiviewer speist in der Praxis eine Bedienplatz-Anzeige, kein
 //! weiterverkettbares Programmsignal.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -26,7 +26,10 @@ use tokio::sync::oneshot;
 
 pub const TILE_WIDTH: u32 = 320;
 pub const TILE_HEIGHT: u32 = 180;
-const PREVIEW_FPS: i32 = 5;
+/// Bildrate der Vorschau (Parameter `previewFps`): zugleich Takt des Rasters und der Eingänge.
+pub const PREVIEW_FPS_DEFAULT: i32 = 5;
+pub const PREVIEW_FPS_MIN: i32 = 1;
+pub const PREVIEW_FPS_MAX: i32 = 25;
 const PREVIEW_JPEG_QUALITY: i32 = 70;
 /// Bei 0 Quellen zeigt der Multiviewer ein einzelnes Schwarzbild in
 /// Kachelgröße statt eines leeren/fehlerhaften Canvas.
@@ -58,6 +61,7 @@ pub enum Event {
 
 enum Command {
     SetInputs(Vec<DiscoveredInput>),
+    SetFps,
 }
 
 #[derive(Clone)]
@@ -67,9 +71,22 @@ pub struct PipelineHandle {
     /// `ActivePipeline::flowed`) — bei jeder Quellenmengen-Änderung neu
     /// befüllt (analog `omp-switcher`, C7).
     flowed: Arc<Mutex<Vec<Arc<AtomicBool>>>>,
+    fps: Arc<AtomicI32>,
 }
 
 impl PipelineHandle {
+    pub fn preview_fps(&self) -> i32 {
+        self.fps.load(Ordering::Relaxed)
+    }
+
+    /// Wird auf den gültigen Bereich begrenzt; die Pipeline baut sich mit der neuen Rate neu auf.
+    pub fn set_preview_fps(&self, fps: i32) {
+        let fps = fps.clamp(PREVIEW_FPS_MIN, PREVIEW_FPS_MAX);
+        if self.fps.swap(fps, Ordering::Relaxed) != fps {
+            let _ = self.commands.send(Command::SetFps);
+        }
+    }
+
     pub fn set_inputs(&self, inputs: Vec<DiscoveredInput>) {
         let _ = self.commands.send(Command::SetInputs(inputs));
     }
@@ -130,6 +147,34 @@ impl Drop for ActivePipeline {
 const RETRY_MISSING: Duration = Duration::from_secs(5);
 const STALL_LIMIT: Duration = Duration::from_secs(15);
 
+/// Format aller Kacheln, Platzhalter und der Leinwand: fest I420 mit HD-Farbraum. Ohne Vorgabe handeln
+/// `videotestsrc` und `compositor` ein 16-Bit-Format aus, das je Ausgabebild gewandelt werden muss.
+fn layer_caps() -> gst::caps::Builder<gst::caps::NoFeature> {
+    gst::Caps::builder("video/x-raw").field("format", "I420").field("chroma-site", "mpeg2").field("colorimetry", "bt709")
+}
+
+fn tile_caps() -> gst::Caps {
+    layer_caps()
+        .field("width", TILE_WIDTH as i32)
+        .field("height", TILE_HEIGHT as i32)
+        // Quadratische Pixel, sonst passt `videoscale` das Seitenverhältnis statt der Bildgröße an.
+        .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+        .build()
+}
+
+/// Schwarze Fläche in Kachelgröße und Rasterrate (Platzhalter bzw. leeres Raster).
+fn black_source(pipeline: &gst::Pipeline, fps: i32) -> Result<gst::Element, String> {
+    let src = gst::ElementFactory::make("videotestsrc").property("is-live", true).build().map_err(|e| format!("videotestsrc (black): {e}"))?;
+    src.set_property_from_str("pattern", "black");
+    let caps = gst::ElementFactory::make("capsfilter")
+        .property("caps", layer_caps().field("width", TILE_WIDTH as i32).field("height", TILE_HEIGHT as i32).field("framerate", gst::Fraction::new(fps, 1)).build())
+        .build()
+        .map_err(|e| format!("capsfilter (black): {e}"))?;
+    pipeline.add(&src).and_then(|()| pipeline.add(&caps)).map_err(|e| format!("add black source: {e}"))?;
+    src.link(&caps).map_err(|e| format!("link black source: {e}"))?;
+    Ok(caps)
+}
+
 fn flow_exists(domain: &str, flow_id: &str) -> bool {
     std::path::Path::new(domain).join(format!("{flow_id}.mxl-flow")).join("flow_def.json").exists()
 }
@@ -138,6 +183,7 @@ fn build(
     context: &Arc<MxlContext>,
     broadcaster: &Arc<Broadcaster>,
     inputs: &[DiscoveredInput],
+    fps: i32,
 ) -> Result<ActivePipeline, String> {
     let pipeline = gst::Pipeline::new();
     // Zustand dieser Pipeline für die Node-Diagnose (GET /diag/pipelines, Kap. 72.7)
@@ -156,19 +202,14 @@ fn build(
     pipeline
         .add(&comp)
         .map_err(|e| format!("add compositor: {e}"))?;
+    // Ein Misch-Thread genügt; die Automatik (Pool je CPU-Kern) kostet spürbar mehr.
+    comp.set_property("max-threads", 1u32);
 
     let mut mxl_inputs = Vec::with_capacity(inputs.len());
     let mut flowed = Vec::with_capacity(inputs.len());
     let mut missing = Vec::new();
     if inputs.is_empty() {
-        let black = gst::ElementFactory::make("videotestsrc")
-            .property("is-live", true)
-            .build()
-            .map_err(|e| format!("videotestsrc (black): {e}"))?;
-        black.set_property_from_str("pattern", "black");
-        pipeline
-            .add(&black)
-            .map_err(|e| format!("add black source: {e}"))?;
+        let black = black_source(&pipeline, fps)?;
         let pad = comp
             .request_pad_simple("sink_0")
             .ok_or("compositor: request sink_0 failed")?;
@@ -190,16 +231,17 @@ fn build(
             let mxl_input = MxlVideoInput::new(&pipeline, context.clone(), read_flow_id)
                 .inspect_err(|e| eprintln!("omp-multiviewer: Quelle {} nicht lesbar: {e}", input.sender_id))
                 .ok();
+            // Nur so viele Bilder aus MXL lesen, wie die Vorschau zeigt (der Lese-Thread verwirft den Rest vor der
+            // Kopie und der Wandlung) und jedes sofort weitergeben.
+            if let Some(i) = &mxl_input {
+                i.emit_immediately();
+                i.max_fps.store(fps, Ordering::Relaxed);
+            }
             let (head, label) = match &mxl_input {
                 Some(i) => (i.tail.clone(), input.label.clone()),
                 None => {
                     missing.push(read_flow_id.to_string());
-                    let src = gst::ElementFactory::make("videotestsrc")
-                        .property("is-live", true)
-                        .build()
-                        .map_err(|e| format!("videotestsrc (placeholder {i}): {e}"))?;
-                    src.set_property_from_str("pattern", "black");
-                    pipeline.add(&src).map_err(|e| format!("add placeholder {i}: {e}"))?;
+                    let src = black_source(&pipeline, fps)?;
                     (src, format!("{} — kein Signal", input.label))
                 }
             };
@@ -211,13 +253,7 @@ fn build(
                 .build()
                 .map_err(|e| format!("videoscale (tile {i}): {e}"))?;
             let caps = gst::ElementFactory::make("capsfilter")
-                .property(
-                    "caps",
-                    gst::Caps::builder("video/x-raw")
-                        .field("width", TILE_WIDTH as i32)
-                        .field("height", TILE_HEIGHT as i32)
-                        .build(),
-                )
+                .property("caps", tile_caps())
                 .build()
                 .map_err(|e| format!("capsfilter (tile {i}): {e}"))?;
             // UMD-artiges Textoverlay mit der IS-04-Sender-Bezeichnung
@@ -277,7 +313,10 @@ fn build(
     // `compositor` blieb nach dem ersten Bild stehen (Vorschau dauerhaft
     // 503).
     let grid_caps = gst::ElementFactory::make("capsfilter")
-        .property("caps", gst::Caps::builder("video/x-raw").field("format", "I420").build())
+        .property(
+            "caps",
+            layer_caps().field("width", canvas_width as i32).field("height", canvas_height as i32).field("framerate", gst::Fraction::new(fps, 1)).build(),
+        )
         .build()
         .map_err(|e| format!("capsfilter (grid): {e}"))?;
     pipeline.add(&grid_caps).map_err(|e| format!("add grid capsfilter: {e}"))?;
@@ -289,7 +328,7 @@ fn build(
         broadcaster,
         canvas_width,
         canvas_height,
-        PREVIEW_FPS,
+        fps,
         PREVIEW_JPEG_QUALITY,
     )?;
 
@@ -318,6 +357,7 @@ pub fn run(
     ready: oneshot::Sender<Result<PipelineHandle, String>>,
     heartbeat: Arc<AtomicU64>,
 ) {
+    let fps = Arc::new(AtomicI32::new(PREVIEW_FPS_DEFAULT));
     if let Err(e) = gst::init() {
         let msg = format!("gst init failed: {e}");
         let _ = tx.send(Event::Error(msg.clone()));
@@ -337,7 +377,7 @@ pub fn run(
     let flowed_slot: Arc<Mutex<Vec<Arc<AtomicBool>>>> = Arc::new(Mutex::new(Vec::new()));
 
     let mut current_inputs: Vec<DiscoveredInput> = Vec::new();
-    let mut active = match build(&context, &broadcaster, &current_inputs) {
+    let mut active = match build(&context, &broadcaster, &current_inputs, fps.load(Ordering::Relaxed)) {
         Ok(p) => {
             *flowed_slot.lock().expect("lock poisoned") = p.flowed.clone();
             Some(p)
@@ -354,6 +394,7 @@ pub fn run(
     let _ = ready.send(Ok(PipelineHandle {
         commands: commands_tx,
         flowed: flowed_slot.clone(),
+        fps: fps.clone(),
     }));
 
     let mut watch = omp_mediaio::preview::FrameWatch::default();
@@ -375,7 +416,7 @@ pub fn run(
                     current_inputs = inputs;
                     watch.restart();
                     active = None; // Reader-Threads/State-Null vor dem Neuaufbau stoppen.
-                    match build(&context, &broadcaster, &current_inputs) {
+                    match build(&context, &broadcaster, &current_inputs, fps.load(Ordering::Relaxed)) {
                         Ok(p) => {
                             *flowed_slot.lock().expect("lock poisoned") = p.flowed.clone();
                             active = Some(p);
@@ -386,6 +427,19 @@ pub fn run(
                                 current_inputs.len()
                             )));
                         }
+                    }
+                }
+            }
+            Ok(Command::SetFps) => {
+                watch.restart();
+                active = None;
+                match build(&context, &broadcaster, &current_inputs, fps.load(Ordering::Relaxed)) {
+                    Ok(p) => {
+                        *flowed_slot.lock().expect("lock poisoned") = p.flowed.clone();
+                        active = Some(p);
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Event::Error(format!("rebuild with new frame rate failed: {e}")));
                     }
                 }
             }
@@ -410,7 +464,7 @@ pub fn run(
                     active = None;
                 }
                 if active.is_none()
-                    && let Ok(p) = build(&context, &broadcaster, &current_inputs)
+                    && let Ok(p) = build(&context, &broadcaster, &current_inputs, fps.load(Ordering::Relaxed))
                 {
                     *flowed_slot.lock().expect("lock poisoned") = p.flowed.clone();
                     active = Some(p);

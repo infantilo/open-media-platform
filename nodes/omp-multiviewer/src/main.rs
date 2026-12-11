@@ -26,7 +26,7 @@ use omp_mediaio::preview;
 use omp_node_sdk::connection::{ReceiverConnection, ReceiverControl, ReceiverResource};
 use omp_node_sdk::is04::{self, RegistryClient, Sender, TRANSPORT_MXL};
 use omp_node_sdk::{
-    Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, PeerClient, RawResponse, ReceiverSpec, SetError,
+    Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, PeerClient, Range, RawResponse, ReceiverSpec, SetError,
     resolve_owning_node_href,
 };
 use pipeline::DiscoveredInput;
@@ -75,6 +75,7 @@ struct MultiviewerStore {
     scope: Scope,
     inputs: Arc<Mutex<Vec<DiscoveredInput>>>,
     preview_url: String,
+    pipeline: pipeline::PipelineHandle,
     subtitle: Arc<omp_mediaio::mxl::SubtitleInput>,
     subtitle_connection: Arc<ReceiverConnection<SubtitleControl>>,
 }
@@ -105,6 +106,14 @@ impl ParamStore for MultiviewerStore {
                     range: None,
                     readonly: true,
                 },
+                // Bildrate der Vorschau (gleicher Parametername wie omp-viewer)
+                ParamSpec {
+                    name: "previewFps".to_string(),
+                    kind: ParamType::Number,
+                    unit: Some("fps".to_string()),
+                    range: Some(Range::Number { min: pipeline::PREVIEW_FPS_MIN as f64, max: pipeline::PREVIEW_FPS_MAX as f64 }),
+                    readonly: false,
+                },
                 // JSON-Array von NMOS-Node-IDs: nur deren Quellen werden gekachelt (Ebene des Multiviewers); leer = kein Filter
                 ParamSpec { name: "scopeNodeIds".to_string(), kind: ParamType::String, unit: None, range: None, readonly: false },
                 // Aux-Eingang „Untertitel“: aktueller Text (leer = nichts), als HTML-Overlay in der Vorschau
@@ -126,6 +135,7 @@ impl ParamStore for MultiviewerStore {
                 ))
             }
             "previewUrl" => Some(serde_json::json!(self.preview_url)),
+            "previewFps" => Some(serde_json::json!(self.pipeline.preview_fps())),
             "scopeNodeIds" => {
                 let scope = self.scope.lock().expect("lock poisoned");
                 Some(serde_json::json!(match &*scope {
@@ -143,6 +153,11 @@ impl ParamStore for MultiviewerStore {
     }
 
     fn set(&self, name: &str, value: Value) -> Result<(), SetError> {
+        if name == "previewFps" {
+            let fps = value.as_f64().ok_or(SetError::Unknown)?;
+            self.pipeline.set_preview_fps(fps.round() as i32);
+            return Ok(());
+        }
         if name == "scopeNodeIds" {
             let text = value.as_str().ok_or(SetError::Unknown)?.trim();
             let parsed = if text.is_empty() {
@@ -251,6 +266,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         scope: scope.clone(),
         inputs: inputs.clone(),
         preview_url,
+        pipeline: pipeline_handle.clone(),
         subtitle,
         subtitle_connection,
     });
