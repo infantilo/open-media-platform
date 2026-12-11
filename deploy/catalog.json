@@ -371,8 +371,8 @@
     "runner": "process",
     "command": ["../nodes/target/release/omp-multiviewer-custom"],
     "env": {},
-    "description": "Manuell konfigurierbarer Multiviewer: grafischer Layout-Editor (Position/Größe je Kachel), frei wählbare Quellen, dynamische Kachelzahl, Tally (omp.tally.<nodeId>-Bus) + individueller UMD-Text pro Kachel. Reines Monitoring wie \"Automatic Multiviewer\" (omp-multiviewer), aber ohne automatische Alle-Quellen-Discovery.",
-    "i18n": { "en": {"description": "Manually configurable multiviewer: graphical layout editor (position/size per tile), freely selectable sources, dynamic tile count, tally (omp.tally.<nodeId> bus) + individual UMD text per tile. Pure monitoring like “Automatic Multiviewer” (omp-multiviewer), but without automatic all-sources discovery.", "expectedResources": "grows with the number of configured tiles"} },
+    "description": "Manuell konfigurierbarer Multiviewer: grafischer Layout-Editor (freie Anordnung oder Raster mit 1–36 Kacheln), frei wählbare Quellen, Tonpegel an den Kanten und in den Kacheln, Kacheln über das X/Y-Panel schaltbar (Bild und Ton), Low-Latency-Modus, Tally (omp.tally.<nodeId>-Bus) + individueller UMD-Text pro Kachel. Reines Monitoring wie \"Automatic Multiviewer\" (omp-multiviewer), aber ohne automatische Alle-Quellen-Discovery.",
+    "i18n": { "en": {"description": "Manually configurable multiviewer: graphical layout editor (free arrangement or grid with 1–36 tiles), freely selectable sources, audio meters at the edges and inside tiles, tiles routable from the X/Y panel (video and audio), low-latency mode, tally (omp.tally.<nodeId> bus) + individual UMD text per tile. Pure monitoring like “Automatic Multiviewer” (omp-multiviewer), but without automatic all-sources discovery.", "expectedResources": "grows with the number of configured tiles"} },
     "expectedResources": "wächst mit der Zahl konfigurierter Kacheln"
   },
   {

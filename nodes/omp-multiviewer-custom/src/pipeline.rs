@@ -42,6 +42,9 @@ use omp_mediaio::preview::{self, Broadcaster};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
+use crate::layout::{Orientation, Rect};
+use crate::meters;
+
 const PREVIEW_FPS: i32 = 5;
 const PREVIEW_JPEG_QUALITY: i32 = 70;
 pub const DEFAULT_CANVAS_WIDTH: u32 = 1280;
@@ -93,11 +96,14 @@ const PLACEHOLDER_COLOR: u32 = 0xFF1A1A1A;
 /// MXL gelesen (`MxlVideoInput::max_fps`, Grains werden vor der Kopie
 /// verworfen); der Compositor wiederholt das letzte Bild bis zum nächsten.
 const TILE_MAX_FPS: i32 = 12;
-/// Statische Ebenen (Label, Platzhalter) brauchen kaum Bilder pro
-/// Sekunde, Tally-Rahmen nur genug für eine zügige Farbumschaltung.
-/// `videotestsrc` lief vorher mit seinem Default (30 fps, volle Kachelgröße).
-const STATIC_LAYER_FPS: i32 = 1;
-const TALLY_LAYER_FPS: i32 = 5;
+/// Jede Compositor-Ebene läuft mit voller Bildrate: eine live laufende Ebene mit niedriger Rate hält den Ausgang um bis
+/// zu eine Periode zurück (gemessen 2026-12-11: ~1 s durch 1-fps-Labels). Statische Ebenen (Label, Platzhalter) werden
+/// nur EINMAL erzeugt und per `imagefreeze` ohne Neuberechnung wiederholt (`freeze`). `repeat-after-eos` am
+/// Compositor-Pad wäre der naheliegende Weg, kostet aber rund 0,7 CPU-Kerne.
+const TALLY_LAYER_FPS: i32 = 25;
+const METER_FPS: i32 = 25;
+/// Low-Latency-Modus: Vorschau mit voller Bildrate, Kacheln ungedrosselt und ohne Haltepuffer.
+const LOW_LATENCY_FPS: i32 = 25;
 
 pub struct Config {
     pub domain: String,
@@ -148,13 +154,33 @@ pub struct ResolvedPip {
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    /// Bildfläche innerhalb der Kachel (kleiner als die Kachel, wenn ein Pegel an sie gekoppelt ist).
+    pub video: Rect,
+}
+
+/// Ein Pegel mit fertiger Geometrie (`layout::arrange_meters` bzw. `layout::pip_meter`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedMeter {
+    pub flow_id: Option<String>,
+    pub label: String,
+    pub rect: Rect,
+    pub orientation: Orientation,
+    pub channels: meters::Channels,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Layout {
-    canvas_width: u32,
-    canvas_height: u32,
-    pips: Vec<ResolvedPip>,
+pub struct Layout {
+    pub canvas_width: u32,
+    pub canvas_height: u32,
+    pub pips: Vec<ResolvedPip>,
+    pub meters: Vec<ResolvedMeter>,
+    pub low_latency: bool,
+}
+
+impl Layout {
+    fn empty() -> Self {
+        Layout { canvas_width: DEFAULT_CANVAS_WIDTH, canvas_height: DEFAULT_CANVAS_HEIGHT, pips: Vec::new(), meters: Vec::new(), low_latency: false }
+    }
 }
 
 pub enum Event {
@@ -164,7 +190,7 @@ pub enum Event {
 enum Command {
     /// Untertitel ins PGM-Bild einbrennen an/aus (Neuaufbau der Pipeline, damit bei „aus“ nichts mitläuft).
     SetBurn(bool),
-    SetLayout { canvas_width: u32, canvas_height: u32, pips: Vec<ResolvedPip> },
+    SetLayout(Layout),
 }
 
 #[derive(Clone)]
@@ -208,8 +234,8 @@ impl PipelineHandle {
         let _ = self.commands.send(Command::SetBurn(on));
     }
 
-    pub fn set_layout(&self, canvas_width: u32, canvas_height: u32, pips: Vec<ResolvedPip>) {
-        let _ = self.commands.send(Command::SetLayout { canvas_width, canvas_height, pips });
+    pub fn set_layout(&self, layout: Layout) {
+        let _ = self.commands.send(Command::SetLayout(layout));
     }
 
     /// Färbt den Tally-Rahmen einer Kachel um — No-op, wenn `pip_id`
@@ -252,6 +278,21 @@ struct ActivePipeline {
     _pgm_output: MxlVideoOutput,
     /// Nachführung des eingebrannten Untertitels (nur wenn eingeschaltet).
     _burn: Option<BurnPoller>,
+    /// Pegel: Zeichen-Thread und Audio-Lesezweige.
+    _painter: Option<meters::Painter>,
+    _audio: Vec<omp_mediaio::mxl::MxlAudioInput>,
+}
+
+/// Ein Puffer tiefe, verwerfende Queue: entkoppelt (eigener Thread je Zweig) ohne Rückstau.
+fn leaky_queue() -> Result<gst::Element, String> {
+    let q = gst::ElementFactory::make("queue")
+        .property("max-size-buffers", 1u32)
+        .property("max-size-bytes", 0u32)
+        .property("max-size-time", 0u64)
+        .build()
+        .map_err(|e| format!("queue (low latency): {e}"))?;
+    q.set_property_from_str("leaky", "downstream");
+    Ok(q)
 }
 
 /// Hält `text` eines `textoverlay` auf dem aktuellen Untertitel (10 Hz, nur bei Änderung) — reiner Property-Set, kein Neuaufbau.
@@ -292,6 +333,37 @@ impl Drop for ActivePipeline {
     }
 }
 
+const PADS_PER_PIP: usize = 4;
+
+/// Caps der selbst erzeugten Ebenen: fest I420 wie die Leinwand. Ohne Angabe handeln `videotestsrc` und Compositor
+/// `Y412_LE` aus, das bei jedem Ausgabebild gewandelt wird (gemessen 2026-12-11: rund 0,8 Kerne bei einer Kachel).
+fn layer_caps() -> gst::caps::Builder<gst::caps::NoFeature> {
+    gst::Caps::builder("video/x-raw").field("format", "I420").field("chroma-site", "mpeg2").field("colorimetry", "bt709")
+}
+
+/// Stehender schwarzer Grund innerhalb des Tally-Rahmens.
+fn build_backing(pipeline: &gst::Pipeline, comp: &gst::Element, tile: Rect, sink_index: usize) -> Result<(), String> {
+    let inset = TALLY_BORDER_PX;
+    let (width, height) = (tile.width.saturating_sub(2 * inset as u32).max(2), tile.height.saturating_sub(2 * inset as u32).max(2));
+    let src = gst::ElementFactory::make("videotestsrc").property("num-buffers", 1i32).build().map_err(|e| format!("videotestsrc (backing): {e}"))?;
+    src.set_property_from_str("pattern", "black");
+    let caps = gst::ElementFactory::make("capsfilter")
+        .property("caps", layer_caps().field("width", width as i32).field("height", height as i32).build())
+        .build()
+        .map_err(|e| format!("capsfilter (backing): {e}"))?;
+    pipeline.add(&src).and_then(|()| pipeline.add(&caps)).map_err(|e| format!("add backing elements: {e}"))?;
+    src.link(&caps).map_err(|e| format!("link backing: {e}"))?;
+    let still = freeze(pipeline, &caps)?;
+    let pad = comp.request_pad_simple(&format!("sink_{sink_index}")).ok_or_else(|| format!("compositor: request sink_{sink_index} (backing) failed"))?;
+    still.static_pad("src").ok_or("backing: no src pad")?.link(&pad).map_err(|e| format!("link backing to compositor: {e}"))?;
+    pad.set_property("xpos", tile.x + inset);
+    pad.set_property("ypos", tile.y + inset);
+    pad.set_property("width", width as i32);
+    pad.set_property("height", height as i32);
+    pad.set_property("zorder", sink_index as u32);
+    Ok(())
+}
+
 /// Baut den Tally-Rahmen einer Kachel (`videotestsrc pattern=solid-color`,
 /// exakt kachelgroß, `zorder` eins UNTER der eigentlichen Kachel — der
 /// `TALLY_BORDER_PX`-Einzug der Kachel selbst lässt ihn ringsum sichtbar
@@ -307,7 +379,7 @@ fn build_tally_border(pipeline: &gst::Pipeline, comp: &gst::Element, pip: &Resol
     let caps = gst::ElementFactory::make("capsfilter")
         .property(
             "caps",
-            gst::Caps::builder("video/x-raw")
+            layer_caps()
                 .field("width", pip.width as i32)
                 .field("height", pip.height as i32)
                 .field("framerate", gst::Fraction::new(TALLY_LAYER_FPS, 1))
@@ -376,11 +448,13 @@ fn build_tile(
     pip: &ResolvedPip,
     video_sink_index: usize,
     label_sink_index: usize,
+    low_latency: bool,
 ) -> Result<(Option<MxlVideoInput>, Option<Arc<AtomicBool>>), String> {
-    let inner_width = pip.width.saturating_sub(2 * TALLY_BORDER_PX as u32).max(1);
-    let inner_height = pip.height.saturating_sub(2 * TALLY_BORDER_PX as u32).max(1);
-    let inner_x = pip.x + TALLY_BORDER_PX;
-    let inner_y = pip.y + TALLY_BORDER_PX;
+    let v = pip.video;
+    let inner_width = v.width.saturating_sub(2 * TALLY_BORDER_PX as u32).max(1);
+    let inner_height = v.height.saturating_sub(2 * TALLY_BORDER_PX as u32).max(1);
+    let inner_x = v.x + TALLY_BORDER_PX;
+    let inner_y = v.y + TALLY_BORDER_PX;
     // Höchstens ein Drittel der Kachel für die Label-Leiste (s.
     // LABEL_STRIP_PX-Doku) — der Rest bleibt IMMER Video, auch bei sehr
     // niedrigen Kacheln.
@@ -400,7 +474,11 @@ fn build_tile(
     });
 
     if let Some(input) = opened {
-        input.max_fps.store(TILE_MAX_FPS, std::sync::atomic::Ordering::Relaxed);
+        if low_latency {
+            input.emit_immediately();
+        } else {
+            input.max_fps.store(TILE_MAX_FPS, std::sync::atomic::Ordering::Relaxed);
+        }
         let videoconvert = gst::ElementFactory::make("videoconvert")
             .build()
             .map_err(|e| format!("videoconvert (pip {}): {e}", pip.id))?;
@@ -425,14 +503,22 @@ fn build_tile(
             .and_then(|()| pipeline.add(&videoscale))
             .and_then(|()| pipeline.add(&caps))
             .map_err(|e| format!("add pip {} elements: {e}", pip.id))?;
-        gst::Element::link_many([&input.tail, &videoconvert, &videoscale, &caps])
+        let head = if low_latency {
+            let q = leaky_queue()?;
+            pipeline.add(&q).map_err(|e| format!("add pip {} queue: {e}", pip.id))?;
+            input.tail.link(&q).map_err(|e| format!("link pip {} queue: {e}", pip.id))?;
+            q
+        } else {
+            input.tail.clone()
+        };
+        gst::Element::link_many([&head, &videoconvert, &videoscale, &caps])
             .map_err(|e| format!("link pip {} chain: {e}", pip.id))?;
         tail = caps;
         flowed_handle = Some(input.flowed_handle());
         mxl_input = Some(input);
     } else {
         let placeholder = gst::ElementFactory::make("videotestsrc")
-            .property("is-live", true)
+            .property("num-buffers", 1i32)
             .build()
             .map_err(|e| format!("videotestsrc (placeholder, pip {}): {e}", pip.id))?;
         placeholder.set_property_from_str("pattern", "solid-color");
@@ -440,10 +526,9 @@ fn build_tile(
         let caps = gst::ElementFactory::make("capsfilter")
             .property(
                 "caps",
-                gst::Caps::builder("video/x-raw")
+                layer_caps()
                     .field("width", inner_width as i32)
                     .field("height", video_height as i32)
-                    .field("framerate", gst::Fraction::new(STATIC_LAYER_FPS, 1))
                     .build(),
             )
             .build()
@@ -454,7 +539,7 @@ fn build_tile(
             .map_err(|e| format!("add placeholder pip {} elements: {e}", pip.id))?;
         gst::Element::link_many([&placeholder, &caps])
             .map_err(|e| format!("link placeholder pip {} chain: {e}", pip.id))?;
-        tail = caps;
+        tail = freeze(pipeline, &caps)?;
     }
 
     let video_pad = comp
@@ -482,34 +567,53 @@ fn build_tile(
     } else {
         format!("{source_label_text}\n{}", pip.umd)
     };
-    let font_desc = label_font(&label_text, inner_width, label_height);
+    let label_rect = Rect { x: inner_x, y: inner_y + video_height as i32, width: inner_width, height: label_height };
+    build_label(pipeline, comp, &label_text, label_rect, label_sink_index)?;
+
+    Ok((mxl_input, flowed_handle))
+}
+
+/// Wiederholt das eine Bild einer statischen Ebene als Live-Strom (ohne Kopie und ohne neu zu zeichnen).
+fn freeze(pipeline: &gst::Pipeline, upstream: &gst::Element) -> Result<gst::Element, String> {
+    let still = gst::ElementFactory::make("imagefreeze").property("is-live", true).build().map_err(|e| format!("imagefreeze: {e}"))?;
+    let rate = gst::ElementFactory::make("capsfilter")
+        .property("caps", gst::Caps::builder("video/x-raw").field("framerate", gst::Fraction::new(PGM_FRAMERATE_NUMERATOR, PGM_FRAMERATE_DENOMINATOR)).build())
+        .build()
+        .map_err(|e| format!("capsfilter (imagefreeze): {e}"))?;
+    pipeline.add(&still).and_then(|()| pipeline.add(&rate)).map_err(|e| format!("add imagefreeze: {e}"))?;
+    gst::Element::link_many([upstream, &still, &rate]).map_err(|e| format!("link imagefreeze: {e}"))?;
+    Ok(rate)
+}
+
+/// Beschriftungsfeld (Hintergrund + zentrierter Text) als eigener Compositor-Pad.
+fn build_label(pipeline: &gst::Pipeline, comp: &gst::Element, label_text: &str, rect: Rect, sink_index: usize) -> Result<(), String> {
+    let font_desc = label_font(label_text, rect.width, rect.height);
 
     let label_bg = gst::ElementFactory::make("videotestsrc")
-        .property("is-live", true)
+        .property("num-buffers", 1i32)
         .build()
-        .map_err(|e| format!("videotestsrc (label bg, pip {}): {e}", pip.id))?;
+        .map_err(|e| format!("videotestsrc (label bg {sink_index}): {e}"))?;
     label_bg.set_property_from_str("pattern", "solid-color");
     label_bg.set_property("foreground-color", LABEL_BG_COLOR);
     let label_caps = gst::ElementFactory::make("capsfilter")
         .property(
             "caps",
-            gst::Caps::builder("video/x-raw")
-                .field("width", inner_width as i32)
-                .field("height", label_height as i32)
-                .field("framerate", gst::Fraction::new(STATIC_LAYER_FPS, 1))
+            layer_caps()
+                .field("width", rect.width as i32)
+                .field("height", rect.height as i32)
                 .build(),
         )
         .build()
-        .map_err(|e| format!("capsfilter (label, pip {}): {e}", pip.id))?;
+        .map_err(|e| format!("capsfilter (label {sink_index}): {e}"))?;
     let label_overlay = gst::ElementFactory::make("textoverlay")
-        .property("text", label_text.as_str())
+        .property("text", label_text)
         .property("font-desc", font_desc.as_str())
         // Ohne dies skaliert `textoverlay` die Schrift mit Bildbreite/640 — auf breiten Kacheln lief der Text aus der Leiste.
         .property("auto-resize", false)
         .property("xpad", 4i32)
         .property("ypad", 0i32)
         .build()
-        .map_err(|e| format!("textoverlay (label, pip {}): {e}", pip.id))?;
+        .map_err(|e| format!("textoverlay (label {sink_index}): {e}"))?;
     // GEnums sind nur zur Laufzeit aufgelöst (`gstreamer enum properties
     // are runtime-only`, per Absturz gefunden) — `set_property_from_str`,
     // kein `.property()`.
@@ -519,25 +623,25 @@ fn build_tile(
         .add(&label_bg)
         .and_then(|()| pipeline.add(&label_caps))
         .and_then(|()| pipeline.add(&label_overlay))
-        .map_err(|e| format!("add pip {} label elements: {e}", pip.id))?;
+        .map_err(|e| format!("add label {sink_index} elements: {e}"))?;
     gst::Element::link_many([&label_bg, &label_caps, &label_overlay])
-        .map_err(|e| format!("link pip {} label chain: {e}", pip.id))?;
+        .map_err(|e| format!("link label {sink_index} chain: {e}"))?;
 
     let label_pad = comp
-        .request_pad_simple(&format!("sink_{label_sink_index}"))
-        .ok_or_else(|| format!("compositor: request sink_{label_sink_index} (pip {}) failed", pip.id))?;
-    label_overlay
+        .request_pad_simple(&format!("sink_{sink_index}"))
+        .ok_or_else(|| format!("compositor: request sink_{sink_index} ) failed"))?;
+    freeze(pipeline, &label_overlay)?
         .static_pad("src")
-        .ok_or("pip label overlay: no src pad")?
+        .ok_or("label overlay: no src pad")?
         .link(&label_pad)
-        .map_err(|e| format!("link pip {} label to compositor: {e}", pip.id))?;
-    label_pad.set_property("xpos", inner_x);
-    label_pad.set_property("ypos", inner_y + video_height as i32);
-    label_pad.set_property("width", inner_width as i32);
-    label_pad.set_property("height", label_height as i32);
-    label_pad.set_property("zorder", label_sink_index as u32);
+        .map_err(|e| format!("link label {sink_index} to compositor: {e}"))?;
+    label_pad.set_property("xpos", rect.x);
+    label_pad.set_property("ypos", rect.y);
+    label_pad.set_property("width", rect.width as i32);
+    label_pad.set_property("height", rect.height as i32);
+    label_pad.set_property("zorder", sink_index as u32);
 
-    Ok((mxl_input, flowed_handle))
+    Ok(())
 }
 
 fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcaster>, layout: &Layout, burn: Option<&Arc<omp_mediaio::mxl::SubtitleInput>>) -> Result<ActivePipeline, String> {
@@ -558,6 +662,11 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
     // Quadrat-Raster) — ohne dies wäre die Lücke standardmäßig ein
     // Schachbrett-Muster statt eines sauberen Schwarzbilds.
     comp.set_property_from_str("background", "black");
+    // Normalbetrieb: ein Misch-Thread. Die Automatik (Pool je CPU-Kern) kostet bei neun Kacheln rund 0,6 Kerne mehr
+    // und bringt 50 bis 85 ms weniger Latenz — die bekommt nur der Low-Latency-Modus (gemessen 2026-12-11).
+    if !layout.low_latency {
+        comp.set_property("max-threads", 1u32);
+    }
     // Erzwingt die konfigurierte Leinwandgröße unabhängig davon, ob die
     // Kacheln sie tatsächlich lückenlos ausfüllen (`compositor` würde
     // sonst seine Ausgabegröße aus der Vereinigung der Sink-Pad-Boxen
@@ -574,6 +683,10 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
                 // MJPEG-Zweig hat kein `videoconvert`, ein vom compositor
                 // gewähltes v210 blockierte ihn still.
                 .field("format", "I420")
+                // Farbraum wie `layer_caps` (HD): sonst richtet ihn der Compositor nach der ersten Quelle, und jede
+                // erzeugte Ebene wird bei jedem Bild umgerechnet.
+                .field("chroma-site", "mpeg2")
+                .field("colorimetry", "bt709")
                 // Ausgaberate fest: seit die Kacheln gedrosselt lesen
                 // (`TILE_MAX_FPS`) und statische Ebenen 1 fps liefern,
                 // würde der Compositor sonst der schnellsten Ebene folgen.
@@ -590,7 +703,7 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
     let mut tally_borders = HashMap::new();
     let mut missing = Vec::new();
 
-    if layout.pips.is_empty() {
+    if layout.pips.is_empty() && layout.meters.is_empty() {
         // Gleiche Begründung wie `omp-multiviewer::build`s
         // `EMPTY_CANVAS_TILES`: ein leeres Layout zeigt ein einzelnes
         // Schwarzbild statt einer leeren/fehlerhaften Kompositions-Kette
@@ -601,23 +714,32 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
             .map_err(|e| format!("videotestsrc (black): {e}"))?;
         black.set_property_from_str("pattern", "black");
         pipeline.add(&black).map_err(|e| format!("add black source: {e}"))?;
+        let black_caps = gst::ElementFactory::make("capsfilter")
+            .property("caps", layer_caps().field("width", layout.canvas_width as i32).field("height", layout.canvas_height as i32).build())
+            .build()
+            .map_err(|e| format!("capsfilter (black): {e}"))?;
+        pipeline.add(&black_caps).map_err(|e| format!("add black capsfilter: {e}"))?;
+        black.link(&black_caps).map_err(|e| format!("link black source: {e}"))?;
         let pad = comp.request_pad_simple("sink_0").ok_or("compositor: request sink_0 failed")?;
-        black
+        black_caps
             .static_pad("src")
             .ok_or("black source: no src pad")?
             .link(&pad)
             .map_err(|e| format!("link black source to compositor: {e}"))?;
     } else {
         for (i, pip) in layout.pips.iter().enumerate() {
-            // Drei Compositor-Sink-Pads pro Kachel seit der Label-Leiste
-            // (Nutzerfund 2026-08-20): Tally-Rahmen, Video, Label —
-            // vorher waren es zwei (Rahmen + Video-mit-Overlay-Textur).
-            let border_index = i * 3;
-            let video_index = i * 3 + 1;
-            let label_index = i * 3 + 2;
+            // Vier Compositor-Sink-Pads pro Kachel: Tally-Rahmen, schwarzer Grund (nur mit gekoppeltem Pegel,
+            // sonst schiene die Rahmenfarbe neben dem verkleinerten Bild durch), Video, Label.
+            let border_index = i * PADS_PER_PIP;
+            let video_index = i * PADS_PER_PIP + 2;
+            let label_index = i * PADS_PER_PIP + 3;
             let border = build_tally_border(&pipeline, &comp, pip, border_index)?;
             tally_borders.insert(pip.id.clone(), border);
-            let (input, flowed_handle) = build_tile(&pipeline, context, &comp, pip, video_index, label_index)?;
+            let tile = Rect { x: pip.x, y: pip.y, width: pip.width, height: pip.height };
+            if pip.video != tile {
+                build_backing(&pipeline, &comp, tile, border_index + 1)?;
+            }
+            let (input, flowed_handle) = build_tile(&pipeline, context, &comp, pip, video_index, label_index, layout.low_latency)?;
             match input {
                 Some(input) => mxl_inputs.push(input),
                 None => missing.extend(pip.flow_id.clone()),
@@ -627,6 +749,55 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
             }
         }
     }
+
+    // Pegel: je Anzeige ein Bild-Pad und ein Beschriftungs-Pad, nach den Kacheln nummeriert.
+    let meter_fps = METER_FPS;
+    let mut sink_index = (layout.pips.len() * PADS_PER_PIP).max(1);
+    let mut meter_list = Vec::new();
+    let mut audio = Vec::new();
+    for meter in &layout.meters {
+        let r = meter.rect;
+        // An eine Kachel gekoppelte Pegel haben keine eigene Beschriftung (die Kachel trägt sie).
+        let label_height = match meter.orientation {
+            _ if meter.label.is_empty() => 0,
+            Orientation::Vertical => (r.height / 3).min((layout.canvas_height / 40).max(8)),
+            Orientation::Horizontal => (r.height * 2 / 5).min((layout.canvas_height / 45).max(8)),
+        } & !1;
+        let (bar, label) = match meter.orientation {
+            _ if label_height == 0 => (r, r),
+            // Senkrechter Balken: Beschriftung darunter; waagrechter: darüber.
+            Orientation::Vertical => (
+                Rect { x: r.x + 2, y: r.y + 2, width: r.width.saturating_sub(4).max(2), height: r.height.saturating_sub(label_height + 4).max(2) },
+                Rect { x: r.x, y: r.y + r.height as i32 - label_height as i32, width: r.width, height: label_height.max(2) },
+            ),
+            Orientation::Horizontal => (
+                Rect { x: r.x + 4, y: r.y + label_height as i32, width: r.width.saturating_sub(8).max(2), height: r.height.saturating_sub(label_height + 2).max(2) },
+                Rect { x: r.x, y: r.y, width: r.width, height: label_height.max(2) },
+            ),
+        };
+        let pad = comp
+            .request_pad_simple(&format!("sink_{sink_index}"))
+            .ok_or_else(|| format!("compositor: request sink_{sink_index} (meter) failed"))?;
+        pad.set_property("xpos", bar.x);
+        pad.set_property("ypos", bar.y);
+        pad.set_property("width", bar.width as i32);
+        pad.set_property("height", bar.height as i32);
+        pad.set_property("zorder", sink_index as u32);
+        let (m, input) = meters::build(&pipeline, context, &pad, meter.flow_id.as_deref(), bar.width, bar.height, meter.orientation, meter_fps, meter.channels)?;
+        meter_list.push(m);
+        match input {
+            Some(input) => audio.push(input),
+            None => missing.extend(meter.flow_id.clone()),
+        }
+        if label_height > 0 {
+            // Schmale Felder: Text kürzen statt über den Rand laufen lassen.
+            let max_chars = (label.width / (label.height * 2 / 5).max(1)).max(3) as usize;
+            let text: String = meter.label.chars().take(max_chars).collect();
+            build_label(&pipeline, &comp, &text, label, sink_index + 1)?;
+        }
+        sink_index += 2;
+    }
+    let painter = (!meter_list.is_empty()).then(|| meters::Painter::spawn(meter_list, meter_fps));
 
     // Fan-out der komponierten Leinwand auf ZWEI unabhängige Abnehmer
     // (Nutzerauftrag 2026-08-20, s. Config::pgm_flow_id-Doku): die
@@ -641,7 +812,14 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
     pipeline.add(&tee).map_err(|e| format!("add canvas tee: {e}"))?;
     canvas_caps.link(&tee).map_err(|e| format!("link canvas capsfilter to tee: {e}"))?;
 
-    let mjpeg_queue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue (mjpeg branch): {e}"))?;
+    let branch_queue = |name: &str| -> Result<gst::Element, String> {
+        if layout.low_latency {
+            leaky_queue()
+        } else {
+            gst::ElementFactory::make("queue").build().map_err(|e| format!("queue ({name} branch): {e}"))
+        }
+    };
+    let mjpeg_queue = branch_queue("mjpeg")?;
     pipeline.add(&mjpeg_queue).map_err(|e| format!("add mjpeg branch queue: {e}"))?;
     tee.link(&mjpeg_queue).map_err(|e| format!("link tee to mjpeg branch queue: {e}"))?;
     preview::build_mjpeg_branch(
@@ -650,11 +828,11 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
         broadcaster,
         layout.canvas_width,
         layout.canvas_height,
-        PREVIEW_FPS,
+        if layout.low_latency { LOW_LATENCY_FPS } else { PREVIEW_FPS },
         PREVIEW_JPEG_QUALITY,
     )?;
 
-    let pgm_queue = gst::ElementFactory::make("queue").build().map_err(|e| format!("queue (pgm branch): {e}"))?;
+    let pgm_queue = branch_queue("pgm")?;
     pipeline.add(&pgm_queue).map_err(|e| format!("add pgm branch queue: {e}"))?;
     tee.link(&pgm_queue).map_err(|e| format!("link tee to pgm branch queue: {e}"))?;
     // Optional: Untertitel ins PGM-Bild brennen (kostet CPU, deshalb nur auf Wunsch). Die Browser-Vorschau bleibt sauber, dort
@@ -692,6 +870,9 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
         Arc::new(AtomicU64::new(0)),
     )
     .map_err(|e| format!("MxlVideoOutput (pgm): {e}"))?;
+    if layout.low_latency {
+        pgm_output.forward_immediately();
+    }
     pgm_output.set_active(true);
     // PGM nur bei Abnehmer (Nutzerauftrag 2026-10-09): ohne Leser Ventil zu.
     pgm_output
@@ -702,7 +883,7 @@ fn build(config: &Config, context: &Arc<MxlContext>, broadcaster: &Arc<Broadcast
         .set_state(gst::State::Playing)
         .map_err(|e| format!("set state playing: {e}"))?;
 
-    Ok(ActivePipeline { pipeline, missing, built: std::time::Instant::now(), _inputs: mxl_inputs, flowed, tally_borders, _pgm_output: pgm_output, _burn: burn_poller })
+    Ok(ActivePipeline { pipeline, missing, built: std::time::Instant::now(), _inputs: mxl_inputs, flowed, tally_borders, _pgm_output: pgm_output, _burn: burn_poller, _painter: painter, _audio: audio })
 }
 
 const RETRY_MISSING: Duration = Duration::from_secs(5);
@@ -746,7 +927,7 @@ pub fn run(
     let tally_borders_slot: Arc<Mutex<HashMap<String, gst::Element>>> = Arc::new(Mutex::new(HashMap::new()));
     let alarms_slot: Arc<Mutex<HashMap<String, u32>>> = Arc::new(Mutex::new(HashMap::new()));
 
-    let mut current_layout = Layout { canvas_width: DEFAULT_CANVAS_WIDTH, canvas_height: DEFAULT_CANVAS_HEIGHT, pips: Vec::new() };
+    let mut current_layout = Layout::empty();
     let mut burn = initial_burn;
     let mut active = match build(&config, &context, &broadcaster, &current_layout, burn.then_some(&subtitle)) {
         Ok(p) => {
@@ -797,8 +978,7 @@ pub fn run(
                     }
                 }
             }
-            Ok(Command::SetLayout { canvas_width, canvas_height, pips }) => {
-                let new_layout = Layout { canvas_width, canvas_height, pips };
+            Ok(Command::SetLayout(new_layout)) => {
                 if new_layout != current_layout {
                     current_layout = new_layout;
                     watch.restart();

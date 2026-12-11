@@ -2846,6 +2846,7 @@ Der Node **X/Y-Panel (Kreuzschiene)** ist ein Bedienpanel ohne eigene Ports: Er 
 - **Bouquets (feste Schaltungen):** Mehrere Schaltungen mit einem Klick. *Bouquets → Feste Schaltungen aufzeichnen*: Quellen/Ziele wie gewohnt wählen (es wird nichts geschaltet, sondern gesammelt), Namen vergeben, **Speichern**. Im Dialog *Bouquets* schaltet **Schalten** alle Einträge; nicht mehr auffindbare Punkte werden namentlich gemeldet. Bouquets gelten für alle Nutzer und überstehen Neustarts (Bezug über Node und Portname, nicht über wechselnde IDs).
 - **Tag-Schaltung:** Quelle und Ziel tragen Tags (z. B. `role.commentator`). Im Dialog *Tag-Schaltung* wählst du einen Quell-Node und einen Ziel-Node; die **Vorschau** zeigt, welcher Sender zu welchem Empfänger passt (gemeinsamer Tag, gleicher Medientyp, die allgemeinen `media.*`-Tags zählen nicht). Optional „Rest nach Reihenfolge verbinden“. **Schalten** führt aus, **Als Bouquet speichern** merkt sich die Regel und wertet die Tags erst beim Schalten aus. Tags setzt du im Flow-Editor über den Knopf 🏷 im Kachelkopf (Abschnitt 2.2) oder per API: für Quellen über `PUT /api/v1/sources/{senderId}/tags`, für Ziele über `PUT /api/v1/sinks/{receiverId}/tags` (Recht *Konfigurieren*); ein Node kann sie auch selbst melden (IS-04-Tag `urn:x-omp:tags` am Sender bzw. Empfänger).
 
+- **Kacheln eines Multiviewers:** Empfänger mit dem Tag `group.<Name>` bilden ein eigenes Ziel „Node · Name“ (beim Multiviewer je schaltbarer Kachel „PiP *n*“ mit Bild und Ton, s. 10c-3c).
 - **Optik:** Das Panel hat dieselbe dunkle **Konsole-2-Optik** wie Audio- und Bildmischer (Quellen cyan, Ziele magenta, Take rot). Umschalten mit **„Konsole 2 ▸“** bzw. **„◂ Klassisch“** oben rechts; die Browser-Einstellung gilt für alle drei Panels (`?skin=classic` erzwingt die alte Optik). Nur die Darstellung ändert sich.
 
 ![X/Y-Panel in der Konsole-2-Optik](screenshots/xy-panel-konsole2.png)
@@ -2862,6 +2863,23 @@ Unter **Administration → Zugriff → Quellen und Senken** legen Sie fest, welc
 - **Wirkung prüfen:** Unten im Reiter zeigt die Vorschau für einen gewählten Nutzer, welche Quellen und Senken er sieht und schaltet, **mit der Regel, die entscheidet**. Das ist der schnellste Weg, eine neue Regel zu kontrollieren.
 - Löscht man einen Nutzer oder eine Gruppe, verschwinden ihre Regeln mit. Änderungen an den Regeln stehen im Änderungsprotokoll.
 - **Grenzen:** Die Regeln gelten für die Listen der Quellen/Senken, den Graph und das Schalten. Andere Ansichten, die Nodes direkt auflisten (z. B. die Instanzen-Übersicht), blenden nichts aus. Ein Nutzer mit direktem Zugriff auf die Node-Oberfläche (Panel eines Nodes) wird davon nicht gebremst — dafür bleiben die Rollenbindungen zuständig.
+
+## 10c-3c. Multiviewer: Layout, Pegel, Raster, Kacheln schalten
+
+Der Node **Multiviewer** stellt Quellen als Kacheln auf einem Bild zusammen (Vorschau im Panel und MXL-Programmausgang). Alles wird im Panel eingestellt und gilt nach **Speichern**. (Der **Automatic Multiviewer** zeigt dagegen ohne Einstellungen alle Quellen und hat die folgenden Funktionen nicht.)
+
+![Multiviewer-Editor im Raster mit Pegeln in den Kacheln und an der Unterkante](screenshots/multiviewer-editor.png)
+
+- **Anordnung:** *Frei* (Kacheln ziehen und in der Größe ändern) oder *Raster* mit 1 bis 36 gleich großen Kacheln. Im Raster wird eine Kachel nur angeklickt, nicht gezogen.
+- **Pegel an den Kanten:** **+ Pegel** legt eine Anzeige an der linken, rechten, oberen oder unteren Kante an (bis 64). Je Pegel: Audioquelle, Beschriftung, Kante, Kanäle. Die Balkenrichtung (senkrecht oder waagrecht) wird unter **⚙ Einstellungen** je Kante gewählt. Die Videofläche und das Raster rechnen den Platz der Pegel heraus; ein freies Layout wird passend verkleinert.
+- **Pegel in der Kachel:** Haken **Pegel in der Kachel**. Das Bild wird seitenrichtig verkleinert, der Pegel steht links oder rechts daneben. Als Ton gilt automatisch der Ton **derselben Quelle** wie das Bild; alternativ eine fest gewählte Audioquelle.
+- **Ton nach Tag/Name** (z. B. `ST-PT`): Der Pegel nimmt den Audio-Sender, dessen Name den Begriff enthält oder der ihn als Tag selbst meldet (`ST-PT` entspricht dem Tag `role.st-pt`). Mehrere Begriffe mit Komma, alle müssen passen. Bei einer Kachel hat der passende Ton der Bildquelle Vorrang, sonst gilt der erste passende im System. **Hinweis:** Tags, die nur im Flow-Editor oder in der Verwaltung vergeben wurden (auch die automatischen wie `audio.stereo`), sieht der Multiviewer hier nicht; sie wirken aber beim Schalten über das X/Y-Panel.
+- **Mehrkanalton:** Pegel an den Kanten zeigen alle Kanäle (höchstens 16). In der Kachel sind es 2; wählbar sind 1, 2, 4, 6, 8 oder 16. Mit **Ab Kanal** wird ein Ausschnitt gewählt (z. B. Kanal 3–4).
+- **Über X/Y-Panel schaltbar:** Die Kachel erscheint im X/Y-Panel (und im Flow-Editor als Eingang) als eigenes Ziel „Multiviewer · PiP *n*“ mit Bild und, mit Pegel in der Kachel, Ton. Ein Take von einer Quelle auf diese Kachel schaltet beides. **Für alle Kacheln übernehmen** überträgt die Einstellungen der gewählten Kachel auf alle.
+- **Low Latency:** Das Bild folgt der Quelle schneller (gemessen auf dem Entwicklungsrechner etwa 0,2 s statt 0,3 s vom Quellwechsel bis zum Programmausgang), die Vorschau läuft mit 25 statt 5 Bildern/s; kostet mehr Rechenleistung.
+- **Pegelskala:** Spitzenwert der Abtastwerte in dBFS von −60 bis 0 (grün unter −18, gelb bis −9, darüber rot) mit Spitzenwerthalter. Es ist keine True-Peak-, PPM- oder Lautheitsmessung.
+
+![X/Y-Panel: jede Kachel ist ein eigenes Ziel, Take schaltet Bild und Ton](screenshots/multiviewer-xy-kacheln.png)
 
 ## 10c-4. Video folgt Audio (Kamera schaltet auf den Sprecher)
 

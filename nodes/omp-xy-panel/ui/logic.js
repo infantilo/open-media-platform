@@ -19,18 +19,28 @@
       domain: s.domain || "",
     }));
   }
+  /**
+   * Senken mit dem Tag `group.<name>` (z. B. die Kacheln eines Multiviewers: Bild- und Ton-Receiver) bilden eine
+   * eigene Ziel-Einheit "Node · Name", damit eine Quelle mit Bild und Ton in einem Zug darauf geschaltet wird.
+   */
   function normSinks(list) {
-    return (list || []).map((s) => ({
-      kind: "sink",
-      id: s.receiverId,
-      label: s.label || s.receiverId,
-      nodeId: s.nodeId,
-      nodeLabel: s.nodeLabel || s.nodeId,
-      mediaType: s.mediaType || "",
-      tags: (s.tags || []).map((t) => t.tag),
-      online: s.online !== false,
-      domain: s.domain || "",
-    }));
+    return (list || []).map((s) => {
+      const tags = (s.tags || []).map((t) => t.tag);
+      const group = tags.find((t) => t.startsWith("group."))?.slice("group.".length);
+      const nodeLabel = s.nodeLabel || s.nodeId;
+      return {
+        kind: "sink",
+        id: s.receiverId,
+        label: s.label || s.receiverId,
+        nodeId: group ? `${s.nodeId}#${group}` : s.nodeId,
+        nodeLabel: group ? `${nodeLabel} · ${group.replace(/^pip-/, "PiP ")}` : nodeLabel,
+        ...(group ? { parentNodeId: s.nodeId } : {}),
+        mediaType: s.mediaType || "",
+        tags,
+        online: s.online !== false,
+        domain: s.domain || "",
+      };
+    });
   }
 
   /**
@@ -92,15 +102,25 @@
    * Ein Workflow, den eine Gruppe per `workflowId` referenziert, übernimmt deren
    * Untergruppen und Nodes (die Gruppe erscheint dann nicht zusätzlich).
    */
-  function buildModel({ nodes, groupTree, workflows, virtual }) {
+  function buildModel({ nodes, groupTree, workflows, virtual, sinks }) {
     const groups = (groupTree && groupTree.groups) || {};
     const known = new Set([...(nodes || []).map((n) => n.id), ...(virtual || []).map((v) => v.id)]);
     const nodeLabel = new Map((nodes || []).map((n) => [n.id, n.label || n.id]));
+    // Ziel-Einheiten innerhalb eines Nodes (s. normSinks) liegen im selben Ordner wie ihr Node.
+    const parts = new Map();
+    for (const p of sinks || []) {
+      if (!p.parentNodeId || !known.has(p.parentNodeId)) continue;
+      if (!parts.has(p.parentNodeId)) parts.set(p.parentNodeId, new Set());
+      parts.get(p.parentNodeId).add(p.nodeId);
+      nodeLabel.set(p.nodeId, p.nodeLabel);
+    }
+    const expand = (ids) => ids.flatMap((id) => [id, ...[...(parts.get(id) || [])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))]);
+    for (const ids of parts.values()) for (const id of ids) known.add(id);
     const folders = new Map();
     const rootIds = [];
     const assigned = new Set();
 
-    const keep = (ids) => [...new Set(ids)].filter((id) => known.has(id));
+    const keep = (ids) => [...new Set(expand(ids))].filter((id) => known.has(id));
 
     const groupByWf = new Map();
     for (const g of Object.values(groups)) if (g.workflowId) groupByWf.set(g.workflowId, g);
@@ -136,7 +156,7 @@
       });
     }
     for (const g of Object.values(groups)) {
-      for (const id of flattenGroup(groups, g.id)) if (known.has(id)) assigned.add(id);
+      for (const id of keep(flattenGroup(groups, g.id))) assigned.add(id);
       if (g.parentId === null || g.parentId === undefined) {
         if (!hiddenGroups.has(g.id)) rootIds.push("grp:" + g.id);
       }

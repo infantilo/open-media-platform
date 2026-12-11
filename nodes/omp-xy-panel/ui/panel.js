@@ -456,7 +456,7 @@ class OmpXyPanel extends HTMLElement {
           st.workflows = Array.isArray(slow.workflows) ? slow.workflows : [];
           st.bouquets = slow.bouquets;
         }
-        st.model = L.buildModel({ nodes: st.nodes, groupTree: st.groupTree, workflows: st.workflows, virtual: st.ifcVirtual });
+        st.model = L.buildModel({ nodes: st.nodes, groupTree: st.groupTree, workflows: st.workflows, virtual: st.ifcVirtual, sinks: st.sinks });
         // Auswahl verwerfen, wenn der Punkt verschwunden ist; Pfade auf gültige Ordner kürzen.
         if (st.selSrc && !bySrc().has(st.selSrc)) st.selSrc = null;
         if (st.selSrcNode && !allSources().some((x) => x.nodeId === st.selSrcNode)) st.selSrcNode = null;

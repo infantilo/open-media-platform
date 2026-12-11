@@ -4,6 +4,37 @@ const T = (() => {
   const D = {
     de: {
         "x.choose": "— auswählen —",
+        "mvc.modeFree": "Freies Layout",
+        "mvc.modeGrid": "Raster",
+        "mvc.mode": "Anordnung",
+        "mvc.count": "Kacheln",
+        "mvc.addMeter": "+ Pegel",
+        "mvc.lowLatency": "Low Latency",
+        "mvc.lowLatencyHint": "Geringste Verzögerung: Kacheln ungedrosselt und ohne Haltepuffer, Vorschau mit 25 statt 5 Bildern/s. Braucht mehr CPU. Wirkt nach „Speichern“.",
+        "mvc.orientation": "Pegelbalken je Kante",
+        "mvc.horizontal": "waagrecht",
+        "mvc.vertical": "senkrecht",
+        "mvc.left": "links",
+        "mvc.right": "rechts",
+        "mvc.top": "oben",
+        "mvc.bottom": "unten",
+        "mvc.edge": "Kante",
+        "mvc.label": "Beschriftung",
+        "mvc.removeMeter": "Pegel entfernen",
+        "mvc.audioSource": "Audioquelle",
+        "mvc.meter": "Pegel",
+        "mvc.routable": "Über X/Y-Panel schaltbar",
+        "mvc.routableHint": "Die Kachel erscheint als eigenes Ziel (Bild, mit Pegel auch Ton)",
+        "mvc.pipMeter": "Pegel in der Kachel",
+        "mvc.companion": "Automatisch: Ton zum Bild",
+        "mvc.byFollow": "Automatisch: nach Tag",
+        "mvc.follow": "Ton nach Tag/Name",
+        "mvc.followHint": "Tag oder Namensteil, z. B. ST-PT; mehrere mit Komma (alle müssen passen)",
+        "mvc.side": "Seite",
+        "mvc.channels": "Kanäle",
+        "mvc.allChannels": "Alle",
+        "mvc.firstChannel": "Ab Kanal",
+        "mvc.applyAll": "Für alle Kacheln übernehmen",
         "mvc.settings": "Einstellungen",
         "mvc.settingsTitle": "Leinwand, Layouts und Optionen",
         "mvc.close": "Schließen",
@@ -68,6 +99,37 @@ const T = (() => {
         "mvc.burn": "Burn subtitles into the PGM picture",
         "mvc.burnHint": "Off (default): the subtitle only appears as an overlay in the preview and saves processing. On: it is additionally rendered into the real PGM output (the aux input “Subtitle” must be connected).",
         "x.choose": "— choose —",
+        "mvc.modeFree": "Free layout",
+        "mvc.modeGrid": "Grid",
+        "mvc.mode": "Arrangement",
+        "mvc.count": "Tiles",
+        "mvc.addMeter": "+ Meter",
+        "mvc.lowLatency": "Low latency",
+        "mvc.lowLatencyHint": "Lowest delay: tiles unthrottled and without hold buffers, preview at 25 instead of 5 frames/s. Needs more CPU. Takes effect after “Save”.",
+        "mvc.orientation": "Meter bars per edge",
+        "mvc.horizontal": "horizontal",
+        "mvc.vertical": "vertical",
+        "mvc.left": "left",
+        "mvc.right": "right",
+        "mvc.top": "top",
+        "mvc.bottom": "bottom",
+        "mvc.edge": "Edge",
+        "mvc.label": "Label",
+        "mvc.removeMeter": "Remove meter",
+        "mvc.audioSource": "Audio source",
+        "mvc.meter": "Meter",
+        "mvc.routable": "Routable from the X/Y panel",
+        "mvc.routableHint": "The picture appears as its own destination (video, with a meter also audio)",
+        "mvc.pipMeter": "Meter inside the picture",
+        "mvc.companion": "Automatic: audio of the video",
+        "mvc.byFollow": "Automatic: by tag",
+        "mvc.follow": "Audio by tag/name",
+        "mvc.followHint": "Tag or part of the name, e.g. ST-PT; separate several with commas (all must match)",
+        "mvc.side": "Side",
+        "mvc.channels": "Channels",
+        "mvc.allChannels": "All",
+        "mvc.firstChannel": "From channel",
+        "mvc.applyAll": "Apply to all pictures",
         "mvc.26bc42": "Canvas\n            ",
         "mvc.f30ff5": "+ PIP",
         "mvc.3ee601": "When dragging the resize corner the current width/height ratio of the tile is kept instead of being freely distortable.",
@@ -158,8 +220,135 @@ const EDITOR_WIDTH = 720;
 const MIN_PIP_SIZE = 32; // muss zu pipeline::MIN_PIP_SIZE passen (Rust-Konstante, hier dupliziert wie MS_PER_TRANS_FRAME im Mixer-Bundle — kein Framework-Zwang, s. Moduldoku).
 const RESIZE_HANDLE_PX = 14;
 
+const MAX_GRID = 36;
+const MAX_METERS = 64;
+const EDGES = ["left", "right", "top", "bottom"];
+const DEFAULT_ORIENTATION = { left: "vertical", right: "vertical", top: "horizontal", bottom: "horizontal" };
+
 function defaultLayout() {
-  return { canvasWidth: 1280, canvasHeight: 720, pips: [] };
+  return withDefaults({ canvasWidth: 1280, canvasHeight: 720, pips: [] });
+}
+
+// Der Node lässt leere Felder weg.
+function withDefaults(l) {
+  l.pips ||= [];
+  l.meters ||= [];
+  l.meterOrientation = { ...DEFAULT_ORIENTATION, ...l.meterOrientation };
+  return l;
+}
+
+// --- Geometrie: Nachbildung von src/layout.rs, damit der Editor ungespeicherte Entwürfe richtig zeigt.
+// ui/geometry_test.ts und der Rust-Test `geometry_fixture` prüfen beide gegen dieselben Fälle.
+
+const even = (v) => Math.trunc(Math.max(0, v)) & ~1;
+const MAX_STRIP_SHARE = 0.3;
+
+function arrangeMeters(cw, ch, edges, orientations) {
+  const unit = ch / 720;
+  const cells = edges.map(() => ({ x: 0, y: 0, width: 2, height: 2 }));
+  const members = (edge) => edges.flatMap((e, i) => (e === edge ? [i] : []));
+  let topHeight = 0;
+  let bottomHeight = 0;
+  for (const edge of ["top", "bottom"]) {
+    const ids = members(edge);
+    const n = ids.length;
+    if (!n) continue;
+    const flat = orientations[edge] === "horizontal";
+    const cols = flat ? clamp(Math.floor(cw / (300 * unit)), 1, n) : n;
+    const rows = Math.ceil(n / cols);
+    const cellH = Math.max(2, even(Math.min(flat ? 40 * unit : 160 * unit, (ch * MAX_STRIP_SHARE) / rows)));
+    const height = cellH * rows;
+    const y0 = edge === "top" ? 0 : ch - height;
+    const cellW = Math.max(2, even(flat ? cw / cols : Math.min(48 * unit, cw / cols)));
+    const x0 = even((cw - cellW * cols) / 2);
+    ids.forEach((i, k) => (cells[i] = { x: x0 + (k % cols) * cellW, y: y0 + Math.floor(k / cols) * cellH, width: cellW, height: cellH }));
+    if (edge === "top") topHeight = height;
+    else bottomHeight = height;
+  }
+  const middle = Math.max(2, ch - topHeight - bottomHeight);
+  let leftWidth = 0;
+  let rightWidth = 0;
+  for (const edge of ["left", "right"]) {
+    const ids = members(edge);
+    const n = ids.length;
+    if (!n) continue;
+    const vertical = orientations[edge] === "vertical";
+    const cellW = Math.max(2, even(vertical ? Math.min(40 * unit, (cw * MAX_STRIP_SHARE) / n) : Math.min(200 * unit, cw * MAX_STRIP_SHARE)));
+    const cellH = vertical ? middle & ~1 : Math.max(2, even(Math.min(44 * unit, middle / n)));
+    const width = vertical ? cellW * n : cellW;
+    const x0 = edge === "left" ? 0 : cw - width;
+    ids.forEach((i, k) => (cells[i] = { x: x0 + (vertical ? k * cellW : 0), y: topHeight + (vertical ? 0 : k * cellH), width: cellW, height: cellH }));
+    if (edge === "left") leftWidth = width;
+    else rightWidth = width;
+  }
+  return { area: { x: leftWidth, y: topHeight, width: Math.max(2, cw - leftWidth - rightWidth), height: middle }, cells };
+}
+
+function gridCells(n, area) {
+  if (!n) return [];
+  const cols = Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  const tileW = Math.min(area.width / cols, ((area.height / rows) * 16) / 9);
+  const w = Math.max(2, even(tileW));
+  const h = Math.max(2, even((tileW * 9) / 16));
+  const y0 = area.y + even((area.height - h * rows) / 2);
+  return Array.from({ length: n }, (_, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x0 = area.x + even((area.width - w * (row === rows - 1 ? n - row * cols : cols)) / 2);
+    return { x: x0 + col * w, y: y0 + row * h, width: w, height: h };
+  });
+}
+
+function fitCanvas(cw, ch, area) {
+  const scale = Math.min(area.width / cw, area.height / ch);
+  return { x: area.x + (area.width - cw * scale) / 2, y: area.y + (area.height - ch * scale) / 2, scale };
+}
+
+function applyFit(f, r) {
+  if (f.scale === 1 && f.x === 0 && f.y === 0) return { x: r.x, y: r.y, width: r.width, height: r.height };
+  return {
+    x: Math.round(f.x + r.x * f.scale),
+    y: Math.round(f.y + r.y * f.scale),
+    width: Math.max(2, Math.round(r.width * f.scale)),
+    height: Math.max(2, Math.round(r.height * f.scale)),
+  };
+}
+
+// Kachel mit gekoppeltem Pegel: Bild seitenrichtig verkleinert, daneben die Leiste (wie `pip_meter` im Node).
+function pipMeter(t, side, channels) {
+  if (t.width < 64 || t.height < 36) return null;
+  const margin = Math.max(2, Math.trunc(t.height / 90));
+  const strip = Math.min(Math.max(3, Math.trunc(t.width / 80)) * Math.max(1, channels), Math.trunc((t.width * 35) / 100));
+  const width = t.width - strip - 2 * margin;
+  const height = Math.trunc((width * t.height) / t.width);
+  const left = side === "left";
+  return {
+    video: { x: left ? t.x + strip + 2 * margin : t.x, y: t.y + Math.trunc((t.height - height) / 2), width, height },
+    meter: { x: left ? t.x + margin : t.x + width + margin, y: t.y + margin, width: strip, height: t.height - 2 * margin },
+  };
+}
+
+export function computeGeometry(layout) {
+  const { canvasWidth: cw, canvasHeight: ch } = layout;
+  const { area, cells } = arrangeMeters(cw, ch, (layout.meters || []).map((m) => m.edge), { ...DEFAULT_ORIENTATION, ...layout.meterOrientation });
+  const fit = fitCanvas(cw, ch, area);
+  const pips = layout.grid ? gridCells(layout.grid, area) : (layout.pips || []).map((p) => applyFit(fit, p));
+  const tiles = pips.slice(0, (layout.pips || []).length); // wie das `zip` im Node
+  const coupled = tiles.map((tile, i) => {
+    const m = layout.pips[i].meters;
+    return m ? pipMeter(tile, m.side, m.channels ?? 2) : null;
+  });
+  return { area, meters: cells, pips, videos: tiles.map((tile, i) => coupled[i]?.video ?? tile), pipMeters: coupled.map((c) => c?.meter ?? null), fit };
+}
+
+// Raster-Modus: fehlende Kacheln ergänzen (wie `pad_grid` im Node, damit sie schon vor dem Speichern wählbar sind).
+function padGrid(layout) {
+  if (!layout.grid) return;
+  const cells = gridCells(layout.grid, { x: 0, y: 0, width: layout.canvasWidth, height: layout.canvasHeight });
+  while (layout.pips.length < layout.grid) {
+    layout.pips.push({ id: newPipId(), senderId: null, ...cells[layout.pips.length], umd: "" });
+  }
 }
 
 function newPipId() {
@@ -175,7 +364,17 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
     this._nodeId = this.getAttribute("node-id");
     this._layout = defaultLayout();
     this._sources = [];
+    this._audioSources = [];
     this._catalog = null;
+    this._audioCatalog = null;
+    this._selectedMeterId = null;
+    // Ein Element für das Live-Bild, über alle Neuzeichnungen hinweg (Push über ompPictures).
+    this._liveImg = document.createElement("img");
+    this._liveImg.className = "live";
+    this._liveImg.alt = "";
+    this._liveImg.style.display = "none";
+    this._liveImg.addEventListener("load", () => { this._liveImg.style.display = ""; });
+    this._liveImg.addEventListener("error", () => { this._liveImg.style.display = "none"; });
     this._selectedPipId = null;
     this._dirty = false;
     this._loadError = null;
@@ -188,7 +387,11 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       <style>${this._css()}</style>
       <div class="wrap">
         <div class="toolbar">
+          <label>${T("mvc.mode")} <select class="mode"><option value="free">${T("mvc.modeFree")}</option><option value="grid">${T("mvc.modeGrid")}</option></select></label>
+          <label class="count-label">${T("mvc.count")} <select class="count">${Array.from({ length: MAX_GRID }, (_, i) => `<option>${i + 1}</option>`).join("")}</select></label>
           <button class="add-pip">${T("mvc.f30ff5")}</button>
+          <button class="add-meter">${T("mvc.addMeter")}</button>
+          <label title="${T("mvc.lowLatencyHint")}"><input type="checkbox" class="low-latency"> ${T("mvc.lowLatency")}</label>
           <span class="spacer"></span>
           <span class="status"></span>
           <button class="reload">${T("mvc.6e5595")}</button>
@@ -209,6 +412,10 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
           <label class="burn-label" title="${T("mvc.burnHint")}">
             <input type="checkbox" class="burn"> ${T("mvc.burn")}
           </label>
+            </div>
+            <div class="toolbar layouts-toolbar">
+              <span>${T("mvc.orientation")}:</span>
+              ${EDGES.map((e) => `<label>${T("mvc." + e)} <select data-orientation="${e}"><option value="vertical">${T("mvc.vertical")}</option><option value="horizontal">${T("mvc.horizontal")}</option></select></label>`).join("")}
             </div>
         <div class="toolbar layouts-toolbar">
           <label>${T("mvc.e7e31a")}
@@ -240,6 +447,12 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       canvasW: shadow.querySelector(".canvas-w"),
       canvasH: shadow.querySelector(".canvas-h"),
       addPip: shadow.querySelector(".add-pip"),
+      addMeter: shadow.querySelector(".add-meter"),
+      mode: shadow.querySelector(".mode"),
+      count: shadow.querySelector(".count"),
+      countLabel: shadow.querySelector(".count-label"),
+      lowLatency: shadow.querySelector(".low-latency"),
+      orientations: [...shadow.querySelectorAll("[data-orientation]")],
       keepRatio: shadow.querySelector(".keep-ratio"),
       burn: shadow.querySelector(".burn"),
       reload: shadow.querySelector(".reload"),
@@ -300,6 +513,17 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       this._render();
     });
     this._el.addPip.addEventListener("click", () => this._addPip());
+    this._el.addMeter.addEventListener("click", () => this._addMeter());
+    this._el.mode.addEventListener("change", () => {
+      if (this._el.mode.value === "grid") this._layout.grid = clamp(this._layout.pips.length || 4, 1, MAX_GRID);
+      else delete this._layout.grid;
+      this._changed();
+    });
+    this._el.count.addEventListener("change", () => { this._layout.grid = Number(this._el.count.value); this._changed(); });
+    this._el.lowLatency.addEventListener("change", () => { this._layout.lowLatency = this._el.lowLatency.checked; this._changed(); });
+    for (const sel of this._el.orientations) {
+      sel.addEventListener("change", () => { this._layout.meterOrientation[sel.dataset.orientation] = sel.value; this._changed(); });
+    }
     this._el.reload.addEventListener("click", () => this._reload());
     this._el.save.addEventListener("click", () => this._save());
 
@@ -329,22 +553,35 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
     });
     this._resizeObs.observe(this);
 
-    // Live-Vorschau als Leinwand-Hintergrund (Einzelbild-Polling wie beim Viewer)
-    this._token = localStorage.getItem("omp-auth-token");
-    this._previewTimer = setInterval(() => {
-      const img = this._liveImg;
-      if (!img || !img.isConnected || !img.complete) return;
-      const base = `/api/v1/nodes/${this._nodeId}/stream/previewUrl`;
-      const q = this._token ? `?access_token=${encodeURIComponent(this._token)}&` : "?";
-      img.src = `${base}${q}_=${Date.now()}`;
-    }, 700);
+    // Live-Vorschau als Leinwand-Hintergrund: Push, jedes Bild sobald es fertig ist.
+    globalThis.ompPictures.attach(this._liveImg, this._nodeId);
 
     await this._reload();
+    // Schaltungen über das X/Y-Panel ändern das Layout im Node: nachziehen, solange hier nichts ungespeichert ist.
+    this._follow = setInterval(() => this._followState(), 2000);
+  }
+
+  async _followState() {
+    if (this._dirty || this._drag || this._shadow.activeElement) return;
+    try {
+      const res = await fetch(`/api/v1/nodes/${this._nodeId}/state`);
+      const body = res.ok ? await res.json() : null;
+      if (!body?.state || this._dirty || this._drag) return;
+      const next = withDefaults(body.state);
+      padGrid(next);
+      if (JSON.stringify(next) !== JSON.stringify(this._layout)) {
+        this._layout = next;
+        this._render();
+      }
+    } catch {
+      // nächster Versuch im nächsten Takt
+    }
   }
 
   disconnectedCallback() {
+    clearInterval(this._follow);
     if (this._resizeObs) this._resizeObs.disconnect();
-    clearInterval(this._previewTimer);
+    globalThis.ompPictures.detach(this._liveImg);
     window.removeEventListener("keydown", this._onKey);
     window.removeEventListener("pointermove", this._onPointerMove);
     window.removeEventListener("pointerup", this._onPointerUp);
@@ -353,6 +590,8 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
   _css() {
     return `
       :host { display:block; font-family: var(--omp-font, system-ui); color: var(--omp-text, #e8eaed); }
+      .pip-meter { position:absolute; background:rgba(67,160,71,.35); border:1px solid #43a047; box-sizing:border-box; pointer-events:none; }
+      .check { display:flex; align-items:center; gap:6px; font-size: var(--omp-font-size-sm, 12px); }
       .wrap { display:flex; flex-direction:column; gap: var(--omp-space-3, 12px); padding: var(--omp-space-3, 12px); box-sizing:border-box; }
       .toolbar { display:flex; align-items:center; gap: var(--omp-space-3, 12px); flex-wrap:wrap; }
       .toolbar label { display:flex; align-items:center; gap:4px; font-size: var(--omp-font-size-sm, 12px); color: var(--omp-text-dim, #9aa0a6); }
@@ -398,6 +637,9 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       .pip .resize { position:absolute; right:0; bottom:0; width:${RESIZE_HANDLE_PX}px; height:${RESIZE_HANDLE_PX}px; cursor:nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--omp-text-dim, #9aa0a6) 50%); }
       .inspector { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap: var(--omp-space-2, 8px); align-items:end; }
       .inspector .empty-hint, .inspector > :not(.field):not(.row) { grid-column:1 / -1; }
+      .meter { position:absolute; box-sizing:border-box; border:1px solid var(--omp-border, #2e3338); cursor:pointer; }
+      .meter.selected { border-color: var(--omp-info, #4285f4); box-shadow: 0 0 0 1px var(--omp-info, #4285f4); }
+      .toolbar [hidden] { display:none; }
       .canvas .live { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; pointer-events:none; }
       .inspector .field { display:flex; flex-direction:column; gap:2px; font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); }
       .inspector .row { display:flex; gap:6px; }
@@ -409,14 +651,15 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
   async _reload() {
     this._setStatus(T("mvc.4446bb"), "");
     try {
-      const [stateRes, sourcesRes, layoutsRes] = await Promise.all([
+      const [stateRes, sourcesRes, layoutsRes, audioRes] = await Promise.all([
         fetch(`/api/v1/nodes/${this._nodeId}/state`),
         fetch(`/api/v1/nodes/${this._nodeId}/params/sources`),
         fetch(`/api/v1/nodes/${this._nodeId}/layouts`),
+        fetch(`/api/v1/nodes/${this._nodeId}/params/audioSources`),
       ]);
       if (stateRes.ok) {
         const body = await stateRes.json();
-        if (body.state) this._layout = body.state;
+        if (body.state) this._layout = withDefaults(body.state);
       }
       if (sourcesRes.ok) {
         const body = await sourcesRes.json();
@@ -425,6 +668,11 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
         // (degradiert bei Fehlern zu Einträgen ohne Metadaten).
         const catalog = await customElements.get("omp-source-selector").loadCatalog(this._nodeId, this._sources);
         this._catalog = catalog;
+      }
+      if (audioRes.ok) {
+        const body = await audioRes.json();
+        this._audioSources = Array.isArray(body.value) ? body.value : [];
+        this._audioCatalog = await customElements.get("omp-source-selector").loadCatalog(this._nodeId, this._audioSources);
       }
       if (layoutsRes.ok) {
         const body = await layoutsRes.json();
@@ -484,8 +732,9 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       // (Quellen/gespeicherte Layouts ändern sich durch einen reinen
       // Apply-Aufruf nicht).
       const applied = this._savedLayouts.find((l) => l.name === name);
-      if (applied) this._layout = JSON.parse(JSON.stringify(applied.layout));
+      if (applied) this._layout = withDefaults(JSON.parse(JSON.stringify(applied.layout)));
       this._selectedPipId = null;
+      this._selectedMeterId = null;
       this._dirty = false;
       this._setStatus(T("mvc.5f37b7", { p0: name }), "ok");
     } catch (err) {
@@ -634,9 +883,29 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       umd: "",
     });
     this._selectedPipId = this._layout.pips[this._layout.pips.length - 1].id;
+    this._selectedMeterId = null;
     this._dirty = true;
     this._setStatus(T("mvc.74aa7e"), "dirty");
     this._render();
+  }
+
+  _changed() {
+    this._dirty = true;
+    this._setStatus(T("mvc.74aa7e"), "dirty");
+    this._render();
+  }
+
+  _addMeter() {
+    if (this._layout.meters.length >= MAX_METERS) return;
+    const meter = { id: "m-" + newPipId(), senderId: null, edge: this._meter()?.edge ?? "left", umd: "" };
+    this._layout.meters.push(meter);
+    this._selectedMeterId = meter.id;
+    this._selectedPipId = null;
+    this._changed();
+  }
+
+  _meter() {
+    return this._layout.meters.find((m) => m.id === this._selectedMeterId) || null;
   }
 
   _removePip(id) {
@@ -665,6 +934,8 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
     ev.preventDefault();
     ev.stopPropagation();
     this._selectedPipId = pip.id;
+    this._selectedMeterId = null;
+    if (this._layout.grid) return this._render(); // Raster: nur auswählen
     this._drag = {
       mode, // "move" | "resize"
       pipId: pip.id,
@@ -683,8 +954,9 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
     const pip = this._pip(this._drag.pipId);
     if (!pip) return;
     const scale = this._scale();
-    const dx = Math.round((ev.clientX - this._drag.startScreenX) / scale);
-    const dy = Math.round((ev.clientY - this._drag.startScreenY) / scale);
+    const fit = computeGeometry(this._layout).fit;
+    const dx = Math.round((ev.clientX - this._drag.startScreenX) / (scale * fit.scale));
+    const dy = Math.round((ev.clientY - this._drag.startScreenY) / (scale * fit.scale));
 
     if (this._drag.mode === "move") {
       pip.x = clamp(this._drag.startX + dx, 0, Math.max(0, this._layout.canvasWidth - pip.width));
@@ -714,12 +986,7 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
     }
 
     const box = this._el.canvas.querySelector(`[data-pip-id="${cssEscape(pip.id)}"]`);
-    if (box) {
-      box.style.left = `${Math.round(pip.x * scale)}px`;
-      box.style.top = `${Math.round(pip.y * scale)}px`;
-      box.style.width = `${Math.round(pip.width * scale)}px`;
-      box.style.height = `${Math.round(pip.height * scale)}px`;
-    }
+    if (box) place(box, applyFit(fit, pip), scale);
     this._dirty = true;
   }
 
@@ -766,23 +1033,43 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       this._el.status.className = "status" + (this._saveStatusClass ? ` ${this._saveStatusClass}` : "");
     }
 
-    this._el.canvas.innerHTML = "";
-    const live = document.createElement("img");
-    live.className = "live";
-    live.alt = "";
-    live.style.display = "none";
-    live.addEventListener("load", () => { live.style.display = ""; });
-    live.addEventListener("error", () => { live.style.display = "none"; });
-    this._liveImg = live;
-    this._el.canvas.appendChild(live);
-    for (const pip of this._layout.pips) {
+    padGrid(this._layout);
+    const grid = this._layout.grid;
+    const geometry = computeGeometry(this._layout);
+    this._el.mode.value = grid ? "grid" : "free";
+    this._el.countLabel.hidden = !grid;
+    this._el.addPip.hidden = !!grid;
+    if (grid) this._el.count.value = String(grid);
+    this._el.lowLatency.checked = !!this._layout.lowLatency;
+    for (const sel of this._el.orientations) sel.value = this._layout.meterOrientation[sel.dataset.orientation];
+
+    this._el.canvas.replaceChildren(this._liveImg);
+    this._layout.meters.forEach((meter, i) => {
+      const box = document.createElement("div");
+      box.className = "meter" + (meter.id === this._selectedMeterId ? " selected" : "");
+      box.title = meter.umd || this._audioSources.find((s) => s.senderId === meter.senderId)?.label || T("mvc.meter");
+      place(box, geometry.meters[i], scale);
+      box.addEventListener("pointerdown", () => {
+        this._selectedMeterId = meter.id;
+        this._selectedPipId = null;
+        this._render();
+      });
+      this._el.canvas.appendChild(box);
+    });
+    for (const [index, pip] of this._layout.pips.slice(0, grid || undefined).entries()) {
       const box = document.createElement("div");
       box.className = "pip" + (pip.id === this._selectedPipId ? " selected" : "");
       box.dataset.pipId = pip.id;
-      box.style.left = `${Math.round(pip.x * scale)}px`;
-      box.style.top = `${Math.round(pip.y * scale)}px`;
-      box.style.width = `${Math.round(pip.width * scale)}px`;
-      box.style.height = `${Math.round(pip.height * scale)}px`;
+      place(box, geometry.pips[index], scale);
+      if (grid) box.style.cursor = "pointer";
+      const strip = geometry.pipMeters[index];
+      if (strip) {
+        const mark = document.createElement("div");
+        mark.className = "pip-meter";
+        const tile = geometry.pips[index];
+        place(mark, { ...strip, x: strip.x - tile.x, y: strip.y - tile.y }, scale);
+        box.appendChild(mark);
+      }
       box.addEventListener("pointerdown", (ev) => this._onPipPointerDown(ev, pip, "move"));
 
       const label = document.createElement("div");
@@ -814,13 +1101,13 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
         ev.stopPropagation();
         this._removePip(pip.id);
       });
-      box.appendChild(remove);
+      if (!grid) box.appendChild(remove);
 
       const resize = document.createElement("div");
       resize.className = "resize";
       resize.title = T("mvc.f82c39");
       resize.addEventListener("pointerdown", (ev) => this._onPipPointerDown(ev, pip, "resize"));
-      box.appendChild(resize);
+      if (!grid) box.appendChild(resize);
 
       this._el.canvas.appendChild(box);
     }
@@ -831,6 +1118,8 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
   _renderInspector() {
     const inspector = this._el.inspector;
     inspector.innerHTML = "";
+    const meter = this._meter();
+    if (meter) return this._renderMeterInspector(inspector, meter);
     const pip = this._pip(this._selectedPipId);
     if (!pip) {
       const hint = document.createElement("div");
@@ -852,6 +1141,7 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
     select.value = pip.senderId || "";
     select.addEventListener("change", () => {
       pip.senderId = select.value || null;
+      if (pip.meters) pip.meters.senderId = null; // Ton wieder zum neuen Bild
       this._dirty = true;
       this._setStatus(T("mvc.74aa7e"), "dirty");
       this._render();
@@ -873,6 +1163,8 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
     });
     umdField.appendChild(umdInput);
     inspector.appendChild(umdField);
+    this._renderPipMeters(inspector, pip);
+    if (this._layout.grid) return;
 
     const row1 = document.createElement("div");
     row1.className = "row";
@@ -893,6 +1185,123 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       pip.height = clamp(v, MIN_PIP_SIZE, this._layout.canvasHeight - pip.y);
     }));
     inspector.appendChild(row2);
+  }
+
+  /** Schaltbarkeit und gekoppelter Pegel einer Kachel. */
+  _renderPipMeters(inspector, pip) {
+    const check = (text, checked, onChange, title) => {
+      const label = document.createElement("label");
+      label.className = "check";
+      if (title) label.title = title;
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = checked;
+      box.addEventListener("change", () => { onChange(box.checked); box.blur(); this._changed(); });
+      label.append(box, document.createTextNode(text));
+      return label;
+    };
+    inspector.appendChild(check(T("mvc.routable"), !!pip.routable, (on) => { if (on) pip.routable = true; else delete pip.routable; }, T("mvc.routableHint")));
+    inspector.appendChild(check(T("mvc.pipMeter"), !!pip.meters, (on) => { if (on) pip.meters = { side: "right" }; else delete pip.meters; }));
+    const meter = pip.meters;
+    if (meter) {
+      const sourceField = this._field(T("mvc.audioSource"));
+      sourceField.appendChild(this._audioPicker(meter, T("mvc.companion")));
+      const sideField = this._field(T("mvc.side"));
+      const side = document.createElement("select");
+      for (const e of ["right", "left"]) side.add(new Option(T("mvc." + e), e, false, e === (meter.side || "right")));
+      side.addEventListener("change", () => { meter.side = side.value; this._changed(); });
+      sideField.appendChild(side);
+      inspector.append(sourceField, this._followField(meter), sideField, this._channelFields(meter, "2"));
+    }
+    const all = document.createElement("button");
+    all.textContent = T("mvc.applyAll");
+    all.addEventListener("click", () => {
+      for (const other of this._layout.pips) {
+        if (other === pip) continue;
+        if (pip.routable) other.routable = true;
+        else delete other.routable;
+        if (pip.meters) other.meters = { ...pip.meters, senderId: other.meters?.senderId ?? null };
+        else delete other.meters;
+      }
+      this._changed();
+    });
+    inspector.appendChild(all);
+  }
+
+  _audioPicker(meter, emptyLabel) {
+    const select = document.createElement("omp-source-selector");
+    select.emptyLabel = emptyLabel;
+    select.accepts = ["audio"];
+    select.currentWorkflowId = this._audioCatalog?.currentWorkflowId ?? null;
+    select.entries = this._audioCatalog?.entries
+      ?? this._audioSources.map((src) => ({ id: src.senderId, label: src.label || src.senderId }));
+    select.value = meter.senderId || "";
+    select.addEventListener("change", () => { meter.senderId = select.value || null; this._changed(); });
+    return select;
+  }
+
+  /** Tag bzw. Namensteil, dem der Ton folgt (z. B. „ST-PT“). */
+  _followField(meter) {
+    const field = this._field(T("mvc.follow"));
+    const input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 64;
+    input.placeholder = "ST-PT";
+    input.title = T("mvc.followHint");
+    input.value = meter.follow || "";
+    input.addEventListener("change", () => { meter.follow = input.value.trim(); input.blur(); this._changed(); });
+    field.appendChild(input);
+    return field;
+  }
+
+  _channelFields(meter, defaultText) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const countField = this._field(T("mvc.channels"));
+    const count = document.createElement("select");
+    count.add(new Option(defaultText === "2" ? "2" : defaultText, ""));
+    for (const n of [1, 2, 4, 6, 8, 16].filter((n) => String(n) !== defaultText)) count.add(new Option(String(n), String(n), false, meter.channels === n));
+    count.addEventListener("change", () => {
+      if (count.value) meter.channels = Number(count.value);
+      else delete meter.channels;
+      this._changed();
+    });
+    countField.appendChild(count);
+    const first = this._numberField(T("mvc.firstChannel"), meter.firstChannel ?? 1, (v) => {
+      if (v > 1) meter.firstChannel = clamp(v, 1, 64);
+      else delete meter.firstChannel;
+    });
+    row.append(countField, first);
+    return row;
+  }
+
+  _renderMeterInspector(inspector, meter) {
+    const sourceField = this._field(T("mvc.audioSource"));
+    sourceField.appendChild(this._audioPicker(meter, meter.follow ? T("mvc.byFollow") : T("mvc.28ba47")));
+
+    const edgeField = this._field(T("mvc.edge"));
+    const edge = document.createElement("select");
+    for (const e of EDGES) edge.add(new Option(T("mvc." + e), e, false, e === meter.edge));
+    edge.addEventListener("change", () => { meter.edge = edge.value; this._changed(); });
+    edgeField.appendChild(edge);
+
+    const labelField = this._field(T("mvc.label"));
+    const label = document.createElement("input");
+    label.type = "text";
+    label.maxLength = 32;
+    label.value = meter.umd || "";
+    label.addEventListener("change", () => { meter.umd = label.value; this._changed(); });
+    labelField.appendChild(label);
+
+    const remove = document.createElement("button");
+    remove.className = "omp-btn-danger";
+    remove.textContent = T("mvc.removeMeter");
+    remove.addEventListener("click", () => {
+      this._layout.meters = this._layout.meters.filter((m) => m !== meter);
+      this._selectedMeterId = null;
+      this._changed();
+    });
+    inspector.append(sourceField, this._followField(meter), this._channelFields(meter, T("mvc.allChannels")), edgeField, labelField, remove);
   }
 
   _field(labelText) {
@@ -919,6 +1328,13 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
     field.appendChild(input);
     return field;
   }
+}
+
+function place(box, r, scale) {
+  box.style.left = `${Math.round(r.x * scale)}px`;
+  box.style.top = `${Math.round(r.y * scale)}px`;
+  box.style.width = `${Math.round(r.width * scale)}px`;
+  box.style.height = `${Math.round(r.height * scale)}px`;
 }
 
 // `querySelector`s Attribut-Selektor bricht bei Sonderzeichen in

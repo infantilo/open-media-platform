@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 gstreamer = "0.25.3"
+gstreamer-app = "0.25"
 omp-mediaio = { version = "0.1.0", path = "../omp-mediaio", features = ["mxl", "preview"] }
 omp-node-sdk = { version = "0.1.0", path = "../omp-node-sdk" }
 serde = { version = "1.0.228", features = ["derive"] }

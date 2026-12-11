@@ -2802,6 +2802,7 @@ The node **X/Y panel (crosspoint)** is a control panel without ports of its own:
 - **Bouquets (fixed switchings):** several switchings with one click. *Bouquets → Record fixed switchings*: choose sources/destinations as usual (nothing is switched but collected), assign a name, **Save**. In the dialog *Bouquets* **Switch** switches all entries; points that can no longer be found are reported by name. Bouquets apply to all users and survive restarts (referenced via node and port name, not via changing IDs).
 - **Tag switching:** source and destination carry tags (e.g. `role.commentator`). In the dialog *Tag switching* you choose a source node and a destination node; the **preview** shows which sender matches which receiver (common tag, same media type, the general `media.*` tags do not count). Optionally "Connect the rest in order". **Switch** executes, **Save as bouquet** remembers the rule and evaluates the tags only when switching. You set tags in the Flow Editor via the button 🏷 in the tile header (section 2.2) or via API: for sources via `PUT /api/v1/sources/{senderId}/tags`, for destinations via `PUT /api/v1/sinks/{receiverId}/tags` (right *Configure*); a node can also report them itself (IS-04 tag `urn:x-omp:tags` on the sender or receiver).
 
+- **Pictures of a multiviewer:** receivers tagged `group.<name>` form a destination of their own, "node · name" (for the multiviewer one "PiP *n*" per routable picture, with video and audio, see 10c-3c).
 - **Look:** the panel has the same dark **Console 2 look** as audio and video mixers (sources cyan, destinations magenta, take red). Switch with **"Console 2 ▸"** or **"◂ Classic"** at the top right; the browser setting applies to all three panels (`?skin=classic` forces the old look). Only the presentation changes.
 
 ![X/Y panel in the Console 2 look](screenshots/xy-panel-konsole2.png)
@@ -2818,6 +2819,23 @@ Under **Administration → Access → Sources and sinks** you define which sourc
 - **Checking the effect:** at the bottom of the tab the preview shows for a chosen user which sources and sinks they see and switch, **with the rule that decides**. That is the quickest way to check a new rule.
 - If you delete a user or a group, their rules disappear with them. Changes to the rules are in the change log.
 - **Limits:** the rules apply to the lists of sources/sinks, the graph and switching. Other views that list nodes directly (e.g. the instances overview) hide nothing. A user with direct access to the node interface (panel of a node) is not slowed by this — the role bindings remain responsible for that.
+
+## 10c-3c. Multiviewer: layout, meters, grid, routing to pictures
+
+The **Multiviewer** node composes sources as pictures on one canvas (preview in the panel and an MXL programme output). Everything is set in the panel and takes effect after **Save**. (The **Automatic Multiviewer** shows all sources without any setup and does not have the functions below.)
+
+![Multiviewer editor in grid mode with meters inside the pictures and along the bottom edge](screenshots/multiviewer-editor.png)
+
+- **Arrangement:** *Free* (drag and resize the pictures) or *Grid* with 1 to 36 equally sized pictures. In the grid a picture is only selected, not dragged.
+- **Meters at the edges:** **+ Meter** adds a meter on the left, right, top or bottom edge (up to 64). Per meter: audio source, label, edge, channels. The bar direction (vertical or horizontal) is chosen per edge under **⚙ Settings**. The video area and the grid leave room for the meters; a free layout is scaled down to fit.
+- **Meter inside the picture:** tick **Meter inside the picture**. The video is scaled down keeping its aspect ratio, the meter sits left or right of it. The audio is automatically the audio of the **same source** as the video, or a fixed audio source you choose.
+- **Audio by tag/name** (e.g. `ST-PT`): the meter takes the audio sender whose name contains the term or which reports it as a tag itself (`ST-PT` matches the tag `role.st-pt`). Several terms separated by commas must all match. For a picture the matching audio of its video source wins, otherwise the first match in the system. **Note:** tags assigned only in the flow editor or the administration (including automatic ones such as `audio.stereo`) are not visible to the multiviewer here; they do work when routing from the X/Y panel.
+- **Multichannel audio:** edge meters show all channels (up to 16). Inside a picture the default is 2; 1, 2, 4, 6, 8 or 16 can be chosen. **From channel** selects a section (e.g. channels 3–4).
+- **Routable from the X/Y panel:** the picture appears in the X/Y panel (and as an input in the flow editor) as its own destination "Multiviewer · PiP *n*" with video and, if it has a meter, audio. One take from a source to that picture routes both. **Apply to all pictures** copies the settings of the selected picture to all of them.
+- **Low latency:** the output follows the source faster (about 0.2 s instead of 0.3 s from a source change to the programme output, measured on the development machine), the preview runs at 25 instead of 5 frames/s; costs more CPU.
+- **Meter scale:** sample peak in dBFS from −60 to 0 (green below −18, amber up to −9, red above) with peak hold. This is not a true-peak, PPM or loudness measurement.
+
+![X/Y panel: every picture is its own destination, a take routes video and audio](screenshots/multiviewer-xy-kacheln.png)
 
 ## 10c-4. Video follows audio (camera switches to the speaker)
 

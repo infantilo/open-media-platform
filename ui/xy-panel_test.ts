@@ -279,3 +279,21 @@ Deno.test("Ebenen: je Senke eine Ebene, abgewählte Ebene verschiebt die übrige
   assertEquals(p.rows.map((r: { from: { id: string } | null }) => r.from?.id), ["v", "a1", "a2"]);
   assertEquals(p.routes.map((r: { from: { id: string }; to: { id: string } }) => r.from.id + ">" + r.to.id), ["v>kv", "a2>k2"]);
 });
+
+Deno.test("Senken mit group-Tag bilden eigene Ziel-Einheiten im Ordner ihres Nodes", () => {
+  const sink = (receiverId: string, mediaType: string, group?: string) => ({
+    receiverId, label: receiverId, nodeId: "mv", nodeLabel: "MV", mediaType,
+    tags: group ? [{ tag: `group.${group}` }] : [],
+  });
+  const sinks = L.normSinks([sink("sub", "data"), sink("v10", "video", "pip-10"), sink("v2", "video", "pip-2"), sink("a2", "audio", "pip-2")]);
+  assertEquals(sinks.map((s: { nodeId: string }) => s.nodeId), ["mv", "mv#pip-10", "mv#pip-2", "mv#pip-2"]);
+  assertEquals(sinks[2].nodeLabel, "MV · PiP 2");
+  const model = L.buildModel({
+    nodes: [{ id: "mv", label: "MV" }],
+    groupTree: { groups: { g: { id: "g", label: "Regie", nodeIds: ["mv"], groupIds: [] } } },
+    workflows: [],
+    sinks,
+  });
+  assertEquals(model.folders.get("grp:g").nodeIds, ["mv", "mv#pip-2", "mv#pip-10"]);
+  assertEquals(model.folders.get("unassigned").nodeIds, []);
+});

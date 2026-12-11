@@ -21,7 +21,10 @@
 //! grau statt sofort tally-fähig, kein sichtbarer Nachteil für ein
 //! Monitoring-Werkzeug.
 
+mod layout;
+mod meters;
 mod pipeline;
+mod routing;
 mod uibundle;
 
 use std::collections::HashMap;
@@ -29,6 +32,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use layout::{Edge, MAX_GRID, MAX_METERS, Orientations, Rect, Side};
 use omp_node_sdk::connection::{ReceiverConnection, ReceiverControl, ReceiverResource};
 use omp_node_sdk::health;
 use omp_node_sdk::is04::{self, RegistryClient, TRANSPORT_MXL};
@@ -36,7 +40,7 @@ use omp_node_sdk::node::FlowSpec;
 use omp_node_sdk::{
     Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse, ReceiverSpec, SenderSpec, SetError,
 };
-use pipeline::{DEFAULT_CANVAS_HEIGHT, DEFAULT_CANVAS_WIDTH, MIN_PIP_SIZE, PipelineHandle, ResolvedPip};
+use pipeline::{DEFAULT_CANVAS_HEIGHT, DEFAULT_CANVAS_WIDTH, MIN_PIP_SIZE, PipelineHandle, ResolvedMeter, ResolvedPip};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -51,7 +55,7 @@ fn env_or(key: &str, fallback: &str) -> String {
 /// Eine vom Bediener konfigurierte Kachel — Wire-Format-Pendant zu
 /// `pipeline::ResolvedPip`, aber VOR jeder Quellenauflösung (`senderId`
 /// bleibt ein reiner String-Verweis, kein `flow_id`).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 struct PipConfig {
     id: String,
     #[serde(rename = "senderId", default, skip_serializing_if = "Option::is_none")]
@@ -65,6 +69,61 @@ struct PipConfig {
     /// Alarmstufe der Kachel ("ok" | "warn" | "bad"; leer = keine): färbt den Rahmen, Vorrang vor Tally, ohne Neuaufbau.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     alarm: Option<String>,
+    /// Über IS-05 (X/Y-Panel) schaltbar: die Kachel bekommt eigene Receiver.
+    #[serde(default, skip_serializing_if = "is_false")]
+    routable: bool,
+    /// An die Kachel gekoppelter Pegel (Ton zum Bild).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    meters: Option<PipMeters>,
+}
+
+/// Pegel innerhalb einer Kachel. Quelle: ausdrücklich gewählte/geschaltete, sonst der Ton zur Bildquelle
+/// (gleiche NMOS-Gruppe bzw. gleiches Gerät), bei `follow` bevorzugt der passende.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+struct PipMeters {
+    #[serde(rename = "senderId", default, skip_serializing_if = "Option::is_none")]
+    sender_id: Option<String>,
+    /// Tag oder Namensteil, z. B. „ST-PT“; mehrere mit Komma (alle müssen passen).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    follow: String,
+    #[serde(default)]
+    side: Side,
+    /// Gezeigte Kanäle (Standard 2) — bestimmt auch die Breite der Leiste.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    channels: Option<u8>,
+    /// Erster gezeigter Kanal, ab 1.
+    #[serde(rename = "firstChannel", default, skip_serializing_if = "Option::is_none")]
+    first_channel: Option<u8>,
+}
+
+impl PipMeters {
+    fn channel_count(&self) -> u32 {
+        u32::from(self.channels.unwrap_or(2))
+    }
+}
+
+/// Eine Pegelanzeige an einer Leinwandkante; Quelle ist ein MXL-Audio-Sender.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+struct MeterConfig {
+    id: String,
+    #[serde(rename = "senderId", default, skip_serializing_if = "Option::is_none")]
+    sender_id: Option<String>,
+    edge: Edge,
+    /// Beschriftung; leer = Name der Quelle.
+    #[serde(default)]
+    umd: String,
+    /// Ohne gewählte Quelle: erster Audio-Sender, auf den Tag bzw. Namensteil passen (z. B. „ST-PT“).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    follow: String,
+    /// Gezeigte Kanäle (ohne Angabe alle).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    channels: Option<u8>,
+    #[serde(rename = "firstChannel", default, skip_serializing_if = "Option::is_none")]
+    first_channel: Option<u8>,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -74,11 +133,28 @@ struct Layout {
     #[serde(rename = "canvasHeight")]
     canvas_height: u32,
     pips: Vec<PipConfig>,
+    /// Raster-Modus: so viele gleich große Kacheln (die ersten n aus `pips`); ohne Angabe gelten deren x/y/Maße.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    meters: Vec<MeterConfig>,
+    #[serde(rename = "meterOrientation", default)]
+    meter_orientation: Orientations,
+    #[serde(rename = "lowLatency", default, skip_serializing_if = "is_false")]
+    low_latency: bool,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { canvas_width: DEFAULT_CANVAS_WIDTH, canvas_height: DEFAULT_CANVAS_HEIGHT, pips: Vec::new() }
+        Layout {
+            canvas_width: DEFAULT_CANVAS_WIDTH,
+            canvas_height: DEFAULT_CANVAS_HEIGHT,
+            pips: Vec::new(),
+            grid: None,
+            meters: Vec::new(),
+            meter_orientation: Orientations::default(),
+            low_latency: false,
+        }
     }
 }
 
@@ -126,7 +202,7 @@ fn validate_layout(layout: &Layout) -> Result<(), String> {
         if !seen_ids.insert(pip.id.as_str()) {
             return Err(format!("duplicate pip id {:?}", pip.id));
         }
-        if pip.width < MIN_PIP_SIZE || pip.height < MIN_PIP_SIZE {
+        if layout.grid.is_none() && (pip.width < MIN_PIP_SIZE || pip.height < MIN_PIP_SIZE) {
             return Err(format!("pip {:?}: width/height below minimum {MIN_PIP_SIZE}", pip.id));
         }
         if let Some(a) = pip.alarm.as_deref()
@@ -136,7 +212,82 @@ fn validate_layout(layout: &Layout) -> Result<(), String> {
             return Err(format!("pip {:?}: unknown alarm level {a:?} (ok|warn|bad)", pip.id));
         }
     }
+    let meter_settings = layout
+        .pips
+        .iter()
+        .filter_map(|p| p.meters.as_ref().map(|m| (&p.id, &m.follow, m.channels, m.first_channel)))
+        .chain(layout.meters.iter().map(|m| (&m.id, &m.follow, m.channels, m.first_channel)));
+    for (id, follow, channels, first) in meter_settings {
+        if follow.len() > 64 || channels.is_some_and(|c| !(1..=16).contains(&c)) || first.is_some_and(|c| !(1..=64).contains(&c)) {
+            return Err(format!("meter of {id:?}: follow up to 64 characters, channels 1..=16, firstChannel 1..=64"));
+        }
+    }
+    if let Some(n) = layout.grid
+        && !(1..=MAX_GRID).contains(&n)
+    {
+        return Err(format!("grid must be 1..={MAX_GRID}"));
+    }
+    if layout.meters.len() > MAX_METERS {
+        return Err(format!("too many meters (max {MAX_METERS})"));
+    }
+    let mut meter_ids = std::collections::HashSet::new();
+    for m in &layout.meters {
+        if m.id.trim().is_empty() || !meter_ids.insert(m.id.as_str()) {
+            return Err(format!("meter id {:?} empty or duplicate", m.id));
+        }
+    }
     Ok(())
+}
+
+/// Raster-Modus: fehlende Kacheln als leere anhängen (mit Rastergeometrie, damit ein späterer Wechsel auf freies
+/// Layout brauchbar bleibt). Überzählige bleiben erhalten, werden aber nicht gezeigt.
+fn pad_grid(layout: &mut Layout) {
+    let Some(n) = layout.grid else { return };
+    let cells = layout::grid_cells(n, Rect { x: 0, y: 0, width: layout.canvas_width, height: layout.canvas_height });
+    let mut serial = 0;
+    while layout.pips.len() < n as usize {
+        serial += 1;
+        let id = format!("grid-{serial}");
+        if layout.pips.iter().any(|p| p.id == id) {
+            continue;
+        }
+        let c = cells[layout.pips.len()];
+        layout.pips.push(PipConfig { id, x: c.x, y: c.y, width: c.width, height: c.height, ..PipConfig::default() });
+    }
+}
+
+/// Fertige Geometrie eines Layouts: Pegelzellen, Videofläche und die Rechtecke der gezeigten Kacheln.
+#[derive(Debug, Serialize)]
+struct Geometry {
+    area: Rect,
+    meters: Vec<Rect>,
+    pips: Vec<Rect>,
+    /// Bildfläche je Kachel (kleiner als die Kachel mit gekoppeltem Pegel).
+    videos: Vec<Rect>,
+    #[serde(rename = "pipMeters")]
+    pip_meters: Vec<Option<Rect>>,
+    /// Nur freies Layout: Abbildung Kachelkoordinate → Leinwand.
+    fit: layout::Fit,
+}
+
+fn geometry(layout: &Layout) -> Geometry {
+    let edges: Vec<Edge> = layout.meters.iter().map(|m| m.edge).collect();
+    let (area, meters) = layout::arrange_meters(layout.canvas_width, layout.canvas_height, &edges, &layout.meter_orientation);
+    let fit = layout::fit(layout.canvas_width, layout.canvas_height, area);
+    let pips = match layout.grid {
+        Some(n) => layout::grid_cells(n, area),
+        None => layout.pips.iter().map(|p| fit.apply(Rect { x: p.x, y: p.y, width: p.width, height: p.height })).collect(),
+    };
+    let (videos, pip_meters) = layout
+        .pips
+        .iter()
+        .zip(&pips)
+        .map(|(pip, &tile)| match pip.meters.as_ref().and_then(|m| layout::pip_meter(tile, m.side, m.channel_count())) {
+            Some((video, meter)) => (video, Some(meter)),
+            None => (tile, None),
+        })
+        .unzip();
+    Geometry { area, meters, pips, videos, pip_meters, fit }
 }
 
 // ---------------------------------------------------------------------
@@ -172,6 +323,11 @@ struct SourceInfo {
     label: String,
     flow_id: String,
     device_id: String,
+    audio: bool,
+    /// IS-04-Tags (`urn:x-omp:tags`).
+    tags: Vec<String>,
+    /// Gruppe aus dem NMOS-Grouphint (Bild und Ton derselben Quelle).
+    group: Option<String>,
 }
 
 fn discover_sources(registry: &RegistryClient, own_pgm_flow_id: &str) -> Result<Vec<SourceInfo>, String> {
@@ -192,46 +348,123 @@ fn discover_sources(registry: &RegistryClient, own_pgm_flow_id: &str) -> Result<
         if flow_id == own_pgm_flow_id {
             continue;
         }
-        if !matches!(registry.get_flow_format(flow_id), Ok(format) if format == is04::FORMAT_VIDEO) {
-            continue;
-        }
+        let audio = match registry.get_flow_format(flow_id) {
+            Ok(format) if format == is04::FORMAT_VIDEO => false,
+            Ok(format) if format == is04::FORMAT_AUDIO => true,
+            _ => continue,
+        };
         discovered.push(SourceInfo {
             sender_id: s.id.clone(),
             label: s.label.clone(),
             flow_id: flow_id.clone(),
             device_id: s.device_id.clone(),
+            audio,
+            tags: s.tags.get("urn:x-omp:tags").cloned().unwrap_or_default(),
+            group: s.tags.get(GROUPHINT_TAG).and_then(|v| v.first()).and_then(|v| v.split_once(':')).map(|(g, _)| g.to_string()),
         });
     }
+    discovered.sort_by(|a, b| (&a.label, &a.sender_id).cmp(&(&b.label, &b.sender_id)));
     Ok(discovered)
 }
 
-/// Löst `layout` rein synchron gegen den zuletzt gepollten Quellen-Cache
-/// zu `pipeline::ResolvedPip`s auf — KEIN Registry-Zugriff (der lebt
-/// ausschließlich im `discovery_loop`), deshalb direkt aus `POST /state`
-/// aufrufbar (s. Moduldoku "zwei getrennte Auflösungspfade"). Eine
-/// gewählte, aber (noch) nicht im Cache stehende `senderId` liefert
-/// `flow_id: None` — zeigt die Platzhalter-Kachel statt den Start zu
-/// blockieren, self-heilend über den nächsten Poll.
-fn resolve_pips(layout: &Layout, sources: &[SourceInfo]) -> Vec<ResolvedPip> {
-    layout
+/// Tag-Form eines Folge-Begriffs: `role.pt` bleibt, „ST-PT“ wird zu `role.st-pt`. `None`, wenn daraus kein
+/// gültiger Tag wird.
+fn follow_tag(wanted: &str) -> Option<String> {
+    let w = wanted.trim().to_ascii_lowercase().replace(' ', "-");
+    let valid = !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.');
+    valid.then(|| if w.contains('.') { w } else { format!("role.{w}") })
+}
+
+/// Ob alle Komma-Begriffe als Tag oder im Namen der Quelle vorkommen.
+fn matches_follow(source: &SourceInfo, follow: &str) -> bool {
+    let label = source.label.to_lowercase();
+    let mut terms = follow.split(',').map(str::trim).filter(|t| !t.is_empty()).peekable();
+    terms.peek().is_some()
+        && terms.all(|t| {
+            let t = t.to_lowercase();
+            // Voller Tag, der Teil nach dem ersten Punkt („stereo“ für `audio.stereo`) oder ein Namensteil.
+            follow_tag(&t).is_some_and(|tag| source.tags.contains(&tag))
+                || source.tags.iter().any(|tag| tag.split_once('.').is_some_and(|(_, rest)| rest == t))
+                || label.contains(&t)
+        })
+}
+
+/// Ton eines Kachel-Pegels (s. [`PipMeters`]).
+fn pip_audio<'a>(meters: &PipMeters, video: Option<&SourceInfo>, sources: &'a [SourceInfo]) -> Option<&'a SourceInfo> {
+    let audio = || sources.iter().filter(|s| s.audio);
+    if let Some(id) = &meters.sender_id {
+        return audio().find(|s| &s.sender_id == id);
+    }
+    // Erst dieselbe NMOS-Gruppe, sonst dasselbe Gerät.
+    let same_group = |s: &&SourceInfo| video.is_some_and(|v| v.group.is_some() && s.group == v.group);
+    let mut companions: Vec<&SourceInfo> = audio().filter(same_group).collect();
+    if companions.is_empty() {
+        companions = audio().filter(|s| video.is_some_and(|v| s.device_id == v.device_id)).collect();
+    }
+    if meters.follow.trim().is_empty() {
+        return companions.first().copied();
+    }
+    companions.into_iter().find(|s| matches_follow(s, &meters.follow)).or_else(|| audio().find(|s| matches_follow(s, &meters.follow)))
+}
+
+fn channels_of(first: Option<u8>, count: Option<u32>) -> meters::Channels {
+    meters::Channels { first: usize::from(first.unwrap_or(1).max(1) - 1), count: count.map(|c| c as usize) }
+}
+
+/// Löst `layout` rein synchron gegen den zuletzt gepollten Quellen-Cache auf (Geometrie + Flows) — KEIN
+/// Registry-Zugriff (der lebt ausschließlich im `discovery_loop`), deshalb direkt aus `POST /state` aufrufbar. Eine
+/// gewählte, aber (noch) nicht im Cache stehende `senderId` liefert `flow_id: None` (Platzhalter), self-heilend über
+/// den nächsten Poll.
+fn resolve(layout: &Layout, sources: &[SourceInfo]) -> pipeline::Layout {
+    let find = |id: Option<&str>, audio: bool| id.and_then(|id| sources.iter().find(|s| s.sender_id == id && s.audio == audio));
+    let g = geometry(layout);
+    let pips = layout
         .pips
         .iter()
-        .map(|pip| {
-            let source = pip.sender_id.as_deref().and_then(|id| sources.iter().find(|s| s.sender_id == id));
+        .zip(&g.pips)
+        .zip(&g.videos)
+        .map(|((pip, rect), video)| {
+            let source = find(pip.sender_id.as_deref(), false);
             ResolvedPip {
                 id: pip.id.clone(),
                 flow_id: source.map(|s| s.flow_id.clone()),
-                // Quellen-LABEL (s. ResolvedPip-Doku), nie die rohe
-                // senderId — Nutzerfund 2026-08-20.
+                // Quellen-LABEL (s. ResolvedPip-Doku), nie die rohe senderId — Nutzerfund 2026-08-20.
                 source_label: source.map(|s| s.label.clone()),
                 umd: pip.umd.clone(),
-                x: pip.x,
-                y: pip.y,
-                width: pip.width,
-                height: pip.height,
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+                video: *video,
             }
         })
-        .collect()
+        .collect();
+    let mut meters: Vec<ResolvedMeter> = layout
+        .meters
+        .iter()
+        .zip(&g.meters)
+        .map(|(m, rect)| {
+            let source = match &m.sender_id {
+                Some(id) => find(Some(id), true),
+                None => sources.iter().find(|s| s.audio && matches_follow(s, &m.follow)),
+            };
+            let label = if m.umd.trim().is_empty() { source.map(|s| s.label.clone()).unwrap_or_else(|| "—".to_string()) } else { m.umd.clone() };
+            let channels = channels_of(m.first_channel, m.channels.map(u32::from));
+            ResolvedMeter { flow_id: source.map(|s| s.flow_id.clone()), label, rect: *rect, orientation: layout.meter_orientation.of(m.edge), channels }
+        })
+        .collect();
+    for (pip, rect) in layout.pips.iter().zip(&g.pip_meters) {
+        let (Some(settings), Some(rect)) = (&pip.meters, rect) else { continue };
+        let source = pip_audio(settings, find(pip.sender_id.as_deref(), false), sources);
+        meters.push(ResolvedMeter {
+            flow_id: source.map(|s| s.flow_id.clone()),
+            label: String::new(),
+            rect: *rect,
+            orientation: layout::Orientation::Vertical,
+            channels: channels_of(settings.first_channel, Some(settings.channel_count())),
+        });
+    }
+    pipeline::Layout { canvas_width: layout.canvas_width, canvas_height: layout.canvas_height, pips, meters, low_latency: layout.low_latency }
 }
 
 /// Löst `device_id` per IS-04-Query-API zu `node_id` auf (gecacht) —
@@ -309,6 +542,8 @@ struct MultiviewerCustomStore {
     subtitle_connection: Arc<ReceiverConnection<SubtitleControl>>,
     /// Untertitel ins PGM-Bild einbrennen (Standard aus, spart Ressourcen).
     burn: Arc<AtomicBool>,
+    /// IS-05-Receiver der schaltbaren Kacheln.
+    receivers: routing::Receivers,
 }
 
 impl MultiviewerCustomStore {
@@ -317,13 +552,14 @@ impl MultiviewerCustomStore {
     /// kein Warten auf den nächsten 2s-Discovery-Tick, "explizites
     /// Speichern" (Editor-Konvention dieses Projekts) soll sich sofort
     /// sichtbar auswirken.
-    fn apply_layout(&self, layout: Layout) -> Result<(), String> {
+    fn apply_layout(&self, mut layout: Layout) -> Result<(), String> {
         validate_layout(&layout)?;
+        pad_grid(&mut layout);
         let resolved = {
             let sources = self.sources.lock().expect("lock poisoned");
-            resolve_pips(&layout, &sources)
+            resolve(&layout, &sources)
         };
-        self.pipeline.set_layout(layout.canvas_width, layout.canvas_height, resolved);
+        self.pipeline.set_layout(resolved);
         for pip in &layout.pips {
             self.pipeline.set_alarm(&pip.id, pip.alarm.as_deref());
         }
@@ -385,6 +621,8 @@ impl ParamStore for MultiviewerCustomStore {
                 // Quellen-Dropdown je Kachel (gleiche Array-als-String-
                 // Ausnahme wie `omp-multiviewer`s "inputs").
                 ParamSpec { name: "sources".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
+                // Wie "sources", aber MXL-Audio-Sender (Quellen der Pegelanzeigen).
+                ParamSpec { name: "audioSources".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
                 ParamSpec { name: "previewUrl".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
                 // Optionaler PGM-MXL-Ausgang (Nutzerauftrag 2026-08-20) —
                 // rein informativ (welchen Flow ein Gateway/Decklink-
@@ -403,10 +641,15 @@ impl ParamStore for MultiviewerCustomStore {
 
     fn get(&self, name: &str) -> Option<Value> {
         match name {
-            "sources" => {
+            "sources" | "audioSources" => {
+                let audio = name == "audioSources";
                 let sources = self.sources.lock().expect("lock poisoned");
                 Some(serde_json::json!(
-                    sources.iter().map(|s| serde_json::json!({"senderId": s.sender_id, "label": s.label})).collect::<Vec<_>>()
+                    sources
+                        .iter()
+                        .filter(|s| s.audio == audio)
+                        .map(|s| serde_json::json!({"senderId": s.sender_id, "label": s.label}))
+                        .collect::<Vec<_>>()
                 ))
             }
             "previewUrl" => Some(serde_json::json!(self.preview_url)),
@@ -435,6 +678,9 @@ impl ParamStore for MultiviewerCustomStore {
 
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
         let path = path.split('?').next().unwrap_or(path);
+        if let Some((status, content_type, body)) = self.receivers.handle(method, path, body) {
+            return Some(RawResponse { status, content_type, body });
+        }
         if let Some((status, content_type, body)) = self.subtitle_connection.handle(method, path, body) {
             return Some(RawResponse { status, content_type, body });
         }
@@ -639,6 +885,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         SubtitleControl { registry: RegistryClient::new(registry_url.clone()), context: subtitle_context, input: subtitle.clone() },
     ));
     let subtitle_label = format!("{label} Untertitel");
+    let receivers = routing::Receivers::default();
+    let router = routing::Router { layout: layout.clone(), sources: sources.clone(), pipeline: pipeline_handle.clone() };
+    let node_label = label.clone();
+    let receiver_seed = instance_id.clone().unwrap_or_else(|| label.clone());
     let store: Arc<dyn ParamStore> = Arc::new(MultiviewerCustomStore {
         layout: layout.clone(),
         sources: sources.clone(),
@@ -649,6 +899,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         subtitle,
         subtitle_connection,
         burn,
+        receivers: receivers.clone(),
     });
 
     let handle = omp_node_sdk::start(
@@ -703,6 +954,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         pgm_flow_id,
     );
     let tally = tally_loop(nats_url, pipeline_handle, pip_node_ids);
+    let routing = async {
+        let mut interval = tokio::time::interval(Duration::from_millis(500));
+        loop {
+            interval.tick().await;
+            receivers.reconcile(&handle, &router, &node_label, &receiver_seed).await;
+        }
+    };
 
     let events = async {
         while let Some(event) = rx.recv().await {
@@ -727,6 +985,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         _ = discovery => {
             eprintln!("omp-multiviewer-custom: discovery loop ended");
         }
+        () = routing => {}
         _ = tally => {
             eprintln!("omp-multiviewer-custom: tally loop ended");
         }
@@ -774,8 +1033,7 @@ async fn discovery_loop(
         *sources.lock().expect("lock poisoned") = discovered.clone();
 
         let current_layout = layout.lock().expect("lock poisoned").clone();
-        let resolved = resolve_pips(&current_layout, &discovered);
-        pipeline.set_layout(current_layout.canvas_width, current_layout.canvas_height, resolved);
+        pipeline.set_layout(resolve(&current_layout, &discovered));
 
         // Tally-Node-ID-Zuordnung (pip_id -> node_id) neu aufbauen, s.
         // `tally_loop` — nur für Kacheln mit einer aktuell auflösbaren
@@ -833,7 +1091,7 @@ mod tests {
     use super::*;
 
     fn pip(id: &str, sender_id: Option<&str>) -> PipConfig {
-        PipConfig { id: id.to_string(), sender_id: sender_id.map(str::to_string), x: 0, y: 0, width: 480, height: 270, umd: String::new(), alarm: None }
+        PipConfig { id: id.to_string(), sender_id: sender_id.map(str::to_string), width: 480, height: 270, ..PipConfig::default() }
     }
 
     #[test]
@@ -843,13 +1101,13 @@ mod tests {
 
     #[test]
     fn validate_layout_rejects_canvas_below_minimum() {
-        let layout = Layout { canvas_width: 8, canvas_height: 1080, pips: vec![] };
+        let layout = Layout { canvas_width: 8, canvas_height: 1080, ..Layout::default() };
         assert!(validate_layout(&layout).is_err());
     }
 
     #[test]
     fn validate_layout_rejects_canvas_above_maximum() {
-        let layout = Layout { canvas_width: 99999, canvas_height: 1080, pips: vec![] };
+        let layout = Layout { canvas_width: 99999, canvas_height: 1080, ..Layout::default() };
         assert!(validate_layout(&layout).is_err());
     }
 
@@ -884,53 +1142,53 @@ mod tests {
     }
 
     fn source(sender_id: &str, flow_id: &str) -> SourceInfo {
-        SourceInfo { sender_id: sender_id.to_string(), label: "Label".to_string(), flow_id: flow_id.to_string(), device_id: "dev-1".to_string() }
+        SourceInfo { sender_id: sender_id.to_string(), label: "Label".to_string(), flow_id: flow_id.to_string(), device_id: "dev-1".to_string(), audio: false, tags: Vec::new(), group: None }
     }
 
     #[test]
-    fn resolve_pips_maps_known_sender_to_its_flow_id() {
+    fn resolve_maps_known_sender_to_its_flow_id() {
         let mut layout = Layout::default();
         layout.pips.push(pip("p1", Some("sender-1")));
-        let resolved = resolve_pips(&layout, &[source("sender-1", "flow-1")]);
+        let resolved = resolve(&layout, &[source("sender-1", "flow-1")]).pips;
         assert_eq!(resolved.len(), 1);
         assert_eq!(resolved[0].flow_id.as_deref(), Some("flow-1"));
     }
 
     #[test]
-    fn resolve_pips_carries_the_source_label_not_the_sender_id() {
+    fn resolve_carries_the_source_label_not_the_sender_id() {
         // Nutzerfund 2026-08-20: die Kachel muss den menschenlesbaren
         // Quellen-Label zeigen, nie die rohe senderId.
         let mut layout = Layout::default();
         layout.pips.push(pip("p1", Some("sender-1")));
-        let resolved = resolve_pips(&layout, &[source("sender-1", "flow-1")]);
+        let resolved = resolve(&layout, &[source("sender-1", "flow-1")]).pips;
         assert_eq!(resolved[0].source_label.as_deref(), Some("Label"));
     }
 
     #[test]
-    fn resolve_pips_leaves_source_label_none_without_a_resolvable_source() {
+    fn resolve_leaves_source_label_none_without_a_resolvable_source() {
         let mut layout = Layout::default();
         layout.pips.push(pip("p1", None));
-        let resolved = resolve_pips(&layout, &[source("sender-1", "flow-1")]);
+        let resolved = resolve(&layout, &[source("sender-1", "flow-1")]).pips;
         assert_eq!(resolved[0].source_label, None);
     }
 
     #[test]
-    fn resolve_pips_leaves_unassigned_pip_without_flow_id() {
+    fn resolve_leaves_unassigned_pip_without_flow_id() {
         let mut layout = Layout::default();
         layout.pips.push(pip("p1", None));
-        let resolved = resolve_pips(&layout, &[source("sender-1", "flow-1")]);
+        let resolved = resolve(&layout, &[source("sender-1", "flow-1")]).pips;
         assert_eq!(resolved[0].flow_id, None);
     }
 
     #[test]
-    fn resolve_pips_falls_back_to_none_for_a_currently_unresolvable_sender() {
+    fn resolve_falls_back_to_none_for_a_currently_unresolvable_sender() {
         // Live gefundenes Szenario (s. Moduldoku "zwei getrennte
         // Auflösungspfade"): eine gewählte, aber (noch) nicht im
         // Quellen-Cache stehende senderId darf den Start nicht
         // blockieren, sondern zeigt die Platzhalter-Kachel.
         let mut layout = Layout::default();
         layout.pips.push(pip("p1", Some("sender-offline")));
-        let resolved = resolve_pips(&layout, &[source("sender-1", "flow-1")]);
+        let resolved = resolve(&layout, &[source("sender-1", "flow-1")]).pips;
         assert_eq!(resolved[0].flow_id, None);
     }
 
@@ -964,5 +1222,124 @@ mod tests {
         assert!(validate_layout(&layout).is_ok());
         layout.pips.push(PipConfig { alarm: Some("rot".into()), ..pip("p4", None) });
         assert!(validate_layout(&layout).unwrap_err().contains("alarm"));
+    }
+
+    #[test]
+    fn grid_mode_pads_pips_and_ignores_their_geometry() {
+        let mut layout = Layout { grid: Some(4), ..Layout::default() };
+        layout.pips.push(PipConfig { width: 0, height: 0, ..pip("p1", Some("sender-1")) });
+        assert!(validate_layout(&layout).is_ok());
+        pad_grid(&mut layout);
+        assert_eq!(layout.pips.len(), 4);
+        assert!(validate_layout(&layout).is_ok());
+        let r = resolve(&layout, &[source("sender-1", "flow-1")]);
+        assert_eq!((r.pips.len(), r.pips[0].width, r.pips[0].height), (4, 640, 360));
+        assert_eq!(r.pips[0].flow_id.as_deref(), Some("flow-1"));
+        layout.grid = Some(1);
+        assert_eq!(resolve(&layout, &[]).pips.len(), 1);
+        layout.grid = Some(37);
+        assert!(validate_layout(&layout).is_err());
+    }
+
+    fn meter(id: &str, sender_id: Option<&str>, edge: Edge, umd: &str) -> MeterConfig {
+        MeterConfig { id: id.into(), sender_id: sender_id.map(str::to_string), edge, umd: umd.into(), follow: String::new(), channels: None, first_channel: None }
+    }
+
+    #[test]
+    fn pip_meter_takes_the_companion_audio_and_follows_a_tag() {
+        let src = |id: &str, label: &str, audio, group: &str, tags: &[&str]| SourceInfo {
+            label: label.into(),
+            audio,
+            group: Some(group.into()),
+            device_id: group.into(),
+            tags: tags.iter().map(|t| t.to_string()).collect(),
+            ..source(id, id)
+        };
+        let sources = [
+            src("v", "Cam", false, "cam", &[]),
+            src("a1", "Cam Ambience", true, "cam", &[]),
+            src("a2", "Cam Programme", true, "cam", &["role.st-pt"]),
+            src("m", "Mixer ST-PT", true, "mix", &[]),
+        ];
+        let video = Some(&sources[0]);
+        let pick = |follow: &str, id: Option<&str>, video| {
+            let m = PipMeters { follow: follow.into(), sender_id: id.map(str::to_string), ..PipMeters::default() };
+            pip_audio(&m, video, &sources).map(|s| s.sender_id.as_str())
+        };
+        assert_eq!(pick("", None, video), Some("a1"));
+        assert_eq!(pick("ST-PT", None, video), Some("a2"));
+        assert_eq!(pick("ST-PT", None, None), Some("a2"));
+        assert_eq!(pick("mixer, st-pt", None, video), Some("m"));
+        assert_eq!(pick("ST-PT", Some("m"), video), Some("m"));
+        assert_eq!(pick("nix", None, video), None);
+        assert_eq!(pick("role.st-pt", None, video), Some("a2"));
+
+        let mut layout = Layout { grid: Some(4), ..Layout::default() };
+        layout.pips.push(PipConfig { meters: Some(PipMeters::default()), ..pip("p1", Some("v")) });
+        pad_grid(&mut layout);
+        let r = resolve(&layout, &sources);
+        assert_eq!(r.meters.len(), 1);
+        assert_eq!(r.meters[0].flow_id.as_deref(), Some("a1"));
+        assert!(r.pips[0].video.width < r.pips[0].width);
+        assert!(r.meters[0].rect.x >= r.pips[0].video.x + r.pips[0].video.width as i32);
+        assert_eq!(r.pips[1].video.width, r.pips[1].width);
+    }
+
+    #[test]
+    fn meters_shrink_the_video_area_and_resolve_only_audio_sources() {
+        let mut layout = Layout::default();
+        layout.pips.push(PipConfig { width: 1280, height: 720, ..pip("p1", None) });
+        layout.meters.push(meter("m1", Some("a"), Edge::Left, ""));
+        layout.meters.push(meter("m2", Some("sender-1"), Edge::Right, "PGM"));
+        let audio = SourceInfo { audio: true, ..source("a", "flow-a") };
+        let r = resolve(&layout, &[audio, source("sender-1", "flow-1")]);
+        assert_eq!((r.meters[0].flow_id.as_deref(), r.meters[1].flow_id.as_deref()), (Some("flow-a"), None));
+        assert_eq!(r.meters[1].label, "PGM");
+        assert_eq!((r.pips[0].x, r.pips[0].width), (40, 1200));
+    }
+
+    #[test]
+    fn old_layout_documents_still_parse_and_stay_unchanged_on_output() {
+        let layout: Layout = serde_json::from_str(r#"{"canvasWidth":1280,"canvasHeight":720,"pips":[]}"#).unwrap();
+        assert_eq!(layout, Layout::default());
+        let out = serde_json::to_string(&layout).unwrap();
+        assert!(!out.contains("grid") && !out.contains("meters\"") && !out.contains("lowLatency"), "{out}");
+    }
+
+    /// Gemeinsame Fälle mit der JavaScript-Nachbildung im Editor (`ui/geometry_test.ts`). Nach gewollten Änderungen
+    /// neu schreiben: `OMP_WRITE_FIXTURES=1 cargo test -p omp-multiviewer-custom geometry_fixture`.
+    #[test]
+    fn geometry_fixture() {
+        let edge_meter = |i: usize, edge| meter(&format!("m{i}"), None, edge, "");
+        let mut cases = Vec::new();
+        for (w, h) in [(1280, 720), (1920, 1080)] {
+            for grid in [None, Some(1), Some(3), Some(10), Some(36)] {
+                for per_edge in [[0, 0, 0, 0], [2, 1, 0, 0], [0, 0, 3, 7], [9, 9, 9, 9]] {
+                    for flipped in [false, true] {
+                        let mut layout = Layout { canvas_width: w, canvas_height: h, grid, ..Layout::default() };
+                        layout.pips.push(PipConfig { x: 101, y: 33, width: 641, height: 359, ..pip("p1", None) });
+                        let side = if flipped { Side::Left } else { Side::Right };
+                        let coupled = PipMeters { side, channels: (per_edge[0] > 0).then_some(8), ..PipMeters::default() };
+                        layout.pips.push(PipConfig { x: 5, y: 7, width: 333, height: 191, meters: Some(coupled), ..pip("p2", None) });
+                        for (edge, n) in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom].into_iter().zip(per_edge) {
+                            for _ in 0..n {
+                                layout.meters.push(edge_meter(layout.meters.len(), edge));
+                            }
+                        }
+                        if flipped {
+                            use layout::Orientation::{Horizontal, Vertical};
+                            layout.meter_orientation = Orientations { left: Horizontal, right: Horizontal, top: Vertical, bottom: Vertical };
+                        }
+                        cases.push(serde_json::json!({ "layout": layout, "geometry": geometry(&layout) }));
+                    }
+                }
+            }
+        }
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/geometry_cases.json");
+        let text = serde_json::to_string(&cases).unwrap() + "\n";
+        if std::env::var_os("OMP_WRITE_FIXTURES").is_some() {
+            std::fs::write(path, &text).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), text, "Geometrie geändert: Fixture neu schreiben und die JS-Nachbildung anpassen");
     }
 }
