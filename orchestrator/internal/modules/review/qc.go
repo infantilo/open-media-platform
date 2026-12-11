@@ -251,7 +251,7 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 	// ---- 2. Integrität (Decode) ----
 	progress("integrity", 10)
 	var decodeLines []string
-	_, icode, err := t.Exec().Run(ctx, t.FFmpeg, []string{"-nostdin", "-v", "error", "-i", file, "-map", "0:v?", "-map", "0:a?", "-f", "null", "-"}, func(l string) {
+	progressOut, icode, err := t.Exec().Run(ctx, t.FFmpeg, []string{"-nostdin", "-v", "error", "-progress", "pipe:1", "-i", file, "-map", "0:v?", "-map", "0:a?", "-f", "null", "-"}, func(l string) {
 		if len(decodeLines) < 200 {
 			decodeLines = append(decodeLines, l)
 		}
@@ -259,7 +259,8 @@ func (t *Tools) RunQC(ctx context.Context, file string, prof QCProfile, progress
 	if err != nil {
 		return nil, qcExec("integrity", err)
 	}
-	q.integrity(decodeLines, icode, video, tl)
+	short := shortfall(fmtName, declaredDuration(probe.Format, video, audios, others), decodedDuration(progressOut))
+	q.integrity(decodeLines, icode, short)
 
 	// ---- 3. Video-Analyse ----
 	if video != nil && tl != nil {
@@ -480,8 +481,53 @@ func (q *qcCtx) syncChecks(video map[string]any, audios []map[string]any, vStart
 var truncWords = []string{"truncat", "end of file", "premature", "unexpected end", "incomplete"}
 var discWords = []string{"non-monotonic", "discontinuity", "timestamp", "pts has no value", "dts"}
 
-func (q *qcCtx) integrity(lines []string, code int, video map[string]any, tl *Timeline) {
-	if len(lines) == 0 && code == 0 {
+// shortInfo: die Datei lässt sich nur bis decoded Sekunden lesen, obwohl der Container declared Sekunden angibt.
+type shortInfo struct{ declared, decoded float64 }
+
+// declaredDuration: längste Bild-/Tonspur laut Container; ohne Angaben je Spur (Matroska) die Containerdauer — aber nur, wenn es
+// keine weiteren Spuren gibt, die länger laufen dürfen (Untertitel, Daten).
+func declaredDuration(format, video map[string]any, audios, others []map[string]any) float64 {
+	max := 0.0
+	for _, st := range append([]map[string]any{video}, audios...) {
+		if d := gn(st, "duration"); d > max {
+			max = d
+		}
+	}
+	if max == 0 && len(others) == 0 {
+		if d := gn(format, "duration"); d > 0 {
+			max = d
+		}
+	}
+	return max
+}
+
+// decodedDuration liest den letzten Stand aus der Ausgabe von `-progress` (0 = unbekannt).
+func decodedDuration(progress []byte) float64 {
+	last := 0.0
+	for _, l := range strings.Split(string(progress), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "out_time_us="); ok {
+			if us, err := strconv.ParseFloat(v, 64); err == nil && us > 0 {
+				last = us / 1e6
+			}
+		}
+	}
+	return last
+}
+
+// shortfall meldet fehlendes Material nur bei Containern, deren Dauer im Kopf steht (MXF, MOV/MP4, Matroska) — bei TS, MP3 u. ä.
+// schätzt ffprobe sie aus der Bitrate. Toleranz: 1 s bzw. 2 %.
+func shortfall(formatName string, declared, decoded float64) *shortInfo {
+	if !strings.Contains(formatName, "mxf") && !strings.Contains(formatName, "mov") && !strings.Contains(formatName, "matroska") {
+		return nil
+	}
+	if decoded <= 0 || declared-decoded <= math.Max(1, declared*0.02) {
+		return nil
+	}
+	return &shortInfo{declared: declared, decoded: decoded}
+}
+
+func (q *qcCtx) integrity(lines []string, code int, short *shortInfo) {
+	if len(lines) == 0 && code == 0 && short == nil {
 		q.add(Finding{CheckID: "media.decode_errors", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Msg: M("decode.clean"), Tool: "ffmpeg"})
 		q.add(Finding{CheckID: "container.truncation", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Msg: M("trunc.none"), Tool: "ffmpeg"})
 		q.add(Finding{CheckID: "sync.discontinuity", Category: CatSync, Status: CheckPass, Severity: SevInfo, Msg: M("disc.none"), Tool: "ffmpeg"})
@@ -511,7 +557,11 @@ func (q *qcCtx) integrity(lines []string, code int, video map[string]any, tl *Ti
 	} else {
 		q.add(Finding{CheckID: "media.decode_errors", Category: CatContainer, Status: CheckPass, Severity: SevInfo, Msg: M("decode.none"), Tool: "ffmpeg"})
 	}
-	if len(trunc) > 0 {
+	if short != nil {
+		q.add(Finding{CheckID: "container.truncation", Category: CatContainer, Status: CheckFail, Severity: SevCritical, Tool: "ffmpeg",
+			Msg:      M("trunc.short", f1(short.decoded), f1(short.declared)),
+			Measured: map[string]any{"declaredSeconds": short.declared, "decodedSeconds": short.decoded}})
+	} else if len(trunc) > 0 {
 		q.add(Finding{CheckID: "container.truncation", Category: CatContainer, Status: CheckFail, Severity: SevCritical, Tool: "ffmpeg",
 			Msg: M("trunc.found"), Measured: map[string]any{"count": len(trunc), "first": first(trunc)}})
 	} else {

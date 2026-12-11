@@ -2010,6 +2010,10 @@ const TABLE: Record<string, [string, string]> = {
     "Hinweise auf abgeschnittene/unvollständige Datei",
     "Signs of a truncated/incomplete file"
   ],
+  "rv.qcm.trunc.short": [
+    "Datei endet früher als angegeben: {p0} s von {p1} s lesbar",
+    "File ends earlier than declared: {p0} s of {p1} s readable"
+  ],
   "rv.qcm.disc.none": [
     "Keine Zeitstempelsprünge gemeldet",
     "No timestamp discontinuities reported"

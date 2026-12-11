@@ -65,6 +65,7 @@ var qcMsgDE = map[string]string{
 	"decode.none":                 "Keine Dekodierfehler",
 	"trunc.none":                  "Keine Hinweise auf abgeschnittene Datei",
 	"trunc.found":                 "Hinweise auf abgeschnittene/unvollständige Datei",
+	"trunc.short":                 "Datei endet früher als angegeben: {p0} s von {p1} s lesbar",
 	"disc.none":                   "Keine Zeitstempelsprünge gemeldet",
 	"disc.found":                  "{p0} Meldung(en) zu Zeitstempelsprüngen",
 	"filter.missing":              "ffmpeg-Filter \"{p0}\" ist in dieser ffmpeg-Version nicht verfügbar",
