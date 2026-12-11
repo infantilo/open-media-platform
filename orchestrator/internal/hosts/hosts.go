@@ -83,6 +83,9 @@ type Metrics struct {
 	// Goodbye). Ein danach ausbleibender Telemetrie-Strom ist kein Alarm;
 	// ein Ausbleiben OHNE dieses Flag ist ein kritischer Alarm.
 	Goodbye bool `json:"goodbye,omitempty"`
+	// FenceAfterSeconds: nach so vielen Sekunden ohne Bus beendet der Host-Agent seine Instanzen selbst
+	// (OMP_HOST_AGENT_FENCE_AFTER); 0 = aus bzw. älterer Agent.
+	FenceAfterSeconds int `json:"fenceAfterSeconds,omitempty"`
 }
 
 // PTPServiceMetrics: Stand des PTP-Dienstes eines Hosts (Kap. 115.15).

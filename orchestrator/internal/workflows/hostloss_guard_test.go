@@ -3,6 +3,8 @@ package workflows
 import (
 	"testing"
 	"time"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/hosts"
 )
 
 func TestHostLossGuards(t *testing.T) {
@@ -66,5 +68,28 @@ func TestMassLossRelocatesNothing(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if n := len(rel.snapshot()); n != 0 {
 		t.Fatalf("moved %d although all hosts are silent", n)
+	}
+}
+
+// fenced-only: nur Hosts, die sich rechtzeitig selbst abgrenzen, werden geräumt.
+func TestFencedOnlyRelocation(t *testing.T) {
+	svc, _, metrics := standaloneSetup(t, "host-b")
+	set := func(fence int) {
+		metrics.mu.Lock()
+		metrics.byID["host-a"] = hosts.Metrics{ReceivedAt: time.Now().Add(-time.Hour), FenceAfterSeconds: fence}
+		metrics.known["host-a"] = true
+		metrics.mu.Unlock()
+	}
+	t.Setenv("OMP_HOST_FAILURE_RELOCATE", "fenced-only")
+	for fence, want := range map[int]bool{0: false, 30: true, 90: false} {
+		set(fence)
+		if got := svc.fencingAllowsRelocation("host-a"); got != want {
+			t.Errorf("fenceAfter %d s: %v", fence, got)
+		}
+	}
+	t.Setenv("OMP_HOST_FAILURE_RELOCATE", "")
+	set(0)
+	if !svc.fencingAllowsRelocation("host-a") {
+		t.Fatal("Standard: umziehen (mit Warnung)")
 	}
 }

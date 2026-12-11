@@ -498,6 +498,8 @@ func main() {
 			continue
 		}
 
+		sample.FenceAfterSeconds = int(fenceAfter / time.Second)
+
 		if gpuEnabled {
 			// Eigener, kurzer Timeout statt telemetryInterval: TakeGPU
 			// braucht (anders als Take()) kein Sleep-Fenster, ein

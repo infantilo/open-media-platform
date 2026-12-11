@@ -43,7 +43,7 @@ const defaultHostLossRelocateAfter = 45 * time.Second
 const hostLossRetryInterval = 60 * time.Second
 
 // hostLossRelocateDefault liest OMP_HOST_FAILURE_RELOCATE: "off" schaltet den automatischen Umzug systemweit ab (je
-// Rolle über placement.onHostFailure wieder einschaltbar), alles andere = an.
+// Rolle über placement.onHostFailure wieder einschaltbar), alles andere = an ("fenced-only" s. fencedEnough).
 func hostLossRelocateDefault() bool {
 	return strings.ToLower(strings.TrimSpace(os.Getenv("OMP_HOST_FAILURE_RELOCATE"))) != "off"
 }
@@ -67,6 +67,30 @@ func relocatesOnHostLoss(r Role) bool {
 		}
 	}
 	return hostLossRelocateDefault()
+}
+
+// fencedEnough: der Host-Agent beendet seine Instanzen bei Bus-Verlust selbst, und zwar bevor hier umgezogen wird. Nur dann
+// ist nach einer Trennung vom Steuernetz ausgeschlossen, dass zwei Instanzen derselben Rolle senden.
+func (s *Service) fencedEnough(hostID string) bool {
+	if s.hostMetrics == nil {
+		return false
+	}
+	m, ok := s.hostMetrics.Get(hostID)
+	return ok && m.FenceAfterSeconds > 0 && time.Duration(m.FenceAfterSeconds)*time.Second < hostLossRelocateAfter()
+}
+
+// fencingAllowsRelocation wendet OMP_HOST_FAILURE_RELOCATE=fenced-only an und warnt sonst vor möglicher Doppelsendung.
+func (s *Service) fencingAllowsRelocation(hostID string) bool {
+	if s.fencedEnough(hostID) {
+		return true
+	}
+	if strings.ToLower(strings.TrimSpace(os.Getenv("OMP_HOST_FAILURE_RELOCATE"))) == "fenced-only" {
+		slog.Warn("workflows: host does not fence itself in time, no automatic relocation", "host", hostID)
+		return false
+	}
+	slog.Warn("workflows: host does not fence itself in time; if only the control network failed, old and new instances send in parallel "+
+		"(set OMP_HOST_AGENT_FENCE_AFTER below the relocation delay)", "host", hostID, "relocateAfter", hostLossRelocateAfter())
+	return true
 }
 
 // seedRoleName liefert den Namen, mit dessen Rollen-Seed die Instanz von role läuft (s. RoleRuntime.SeedRole).
@@ -137,6 +161,10 @@ func (s *Service) checkLostHosts(wfs []Workflow) {
 			if !isTime || time.Now().Before(next) {
 				continue // läuft noch bzw. Pause
 			}
+		}
+		if !s.fencingAllowsRelocation(hostID) {
+			s.relocating.Store(hostID, time.Now().Add(hostLossRetryInterval))
+			continue
 		}
 		s.relocating.Store(hostID, struct{}{})
 		hostID := hostID

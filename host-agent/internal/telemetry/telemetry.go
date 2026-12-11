@@ -75,6 +75,8 @@ type Sample struct {
 	// SIGKILL und Netzausfall senden es nicht; die übrigen Felder sind
 	// in dieser Nachricht bedeutungslos (Nullwerte).
 	Goodbye bool `json:"goodbye,omitempty"`
+	// FenceAfterSeconds: Frist der Selbst-Abgrenzung (OMP_HOST_AGENT_FENCE_AFTER), 0 = aus.
+	FenceAfterSeconds int `json:"fenceAfterSeconds,omitempty"`
 }
 
 // NetSample ist die zuletzt gemessene Durchsatz-/Kapazitäts-
