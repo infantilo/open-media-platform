@@ -80,10 +80,10 @@ func Evaluate(in Inputs) []Finding {
 	}
 
 	if postgresDefaultCreds(in.PostgresURL) {
-		add("postgres-default-credentials", Critical, "Die Datenbank läuft mit dem Dev-Passwort.", "OMP_POSTGRES_URL mit eigenem, starkem Passwort setzen (Patroni-/Postgres-Konfiguration passend ändern).")
+		add("postgres-default-credentials", Critical, "Die Datenbank läuft mit dem Dev-Passwort.", "Eigenes Passwort in Postgres setzen und in OMP_POSTGRES_URL eintragen. Anleitung: docs/betrieb/ABSICHERN.md")
 	}
 	if strings.HasPrefix(in.NatsURL, "nats://") && !in.NatsTLS {
-		add("nats-plain", Critical, "NATS läuft ohne Verschlüsselung und ohne Anmeldung (Host-Kommandos, Telemetrie, Dienst-Token im Klartext).", "OMP_NATS_TLS_ENABLED=1 mit Zertifikaten; NATS-Anmeldung einrichten.")
+		add("nats-plain", Critical, "NATS läuft ohne Verschlüsselung und ohne Anmeldung (Host-Kommandos, Telemetrie, Dienst-Token im Klartext).", "OMP_NATS_TLS_ENABLED=true; Zertifikate nach .run/mtls/ (Dev) bzw. /etc/omp/nats/certs/ (Server), Benutzer und Passwort in OMP_NATS_URL. Anleitung: docs/betrieb/ABSICHERN.md")
 	}
 	if in.JWTSecret != "" && len(in.JWTSecret) < 32 {
 		add("jwt-secret-weak", Critical, "Das JWT-Geheimnis aus der Umgebung ist kürzer als 32 Zeichen.", "OMP_AUTH_JWT_SECRET weglassen (wird erzeugt und gemeinsam in der Datenbank gehalten) oder mit ≥ 32 Zufallszeichen setzen.")
@@ -101,16 +101,16 @@ func Evaluate(in Inputs) []Finding {
 		add("cluster-quorum", Critical, "Zwei Raft-Knoten haben bei Ausfall eines Knotens kein Quorum (Failover und Scheduler stehen).", "Einen dritten Knoten auf einem eigenen Rechner ergänzen: den Raft-Zeugen (cmd/witness, deploy/systemd/omp-raft-witness.service). Notfalls: Notausgang unter Administration → Cluster.")
 	}
 	if !in.NodeMTLS {
-		add("node-mtls-off", Warning, "Orchestrator↔Node ohne gegenseitiges TLS (das Node-API-Token geht im Klartext).", "OMP_MTLS_ENABLED=1 mit Zertifikaten (make mtls-issue-certs).")
+		add("node-mtls-off", Warning, "Orchestrator↔Node ohne gegenseitiges TLS (das Node-API-Token geht im Klartext).", "make mtls-up mtls-issue-certs, dann OMP_MTLS_ENABLED=true. Anleitung: docs/betrieb/ABSICHERN.md")
 	}
 	if !in.RegistryTLS {
 		add("registry-plain", Warning, "Die NMOS-Registry läuft ohne TLS.", "OMP_REGISTRY_TLS_ENABLED=1.")
 	}
 	if in.MetricsToken == "" {
-		add("metrics-open", Warning, "/metrics ist ohne Anmeldung erreichbar.", "OMP_METRICS_TOKEN setzen.")
+		add("metrics-open", Warning, "/metrics ist ohne Anmeldung erreichbar.", "OMP_METRICS_TOKEN setzen (z. B. openssl rand -hex 24). Anleitung: docs/betrieb/ABSICHERN.md")
 	}
 	if in.BackupPassphrase == "" {
-		add("backup-no-keys", Warning, "Die Sicherung enthält kein Schlüsselmaterial (keine OMP_BACKUP_PASSPHRASE).", "Passphrase setzen und sicher verwahren.")
+		add("backup-no-keys", Warning, "Die Sicherung enthält kein Schlüsselmaterial (keine OMP_BACKUP_PASSPHRASE).", "OMP_BACKUP_PASSPHRASE_FILE auf eine Datei mit Rechten 0600 setzen; Passphrase getrennt verwahren. Anleitung: docs/betrieb/ABSICHERN.md")
 	}
 	if in.BackupCopyDir == "" {
 		add("backup-same-machine", Warning, "Die Sicherung liegt nur auf dem Orchestrator-Rechner.", "OMP_BACKUP_COPY_DIR auf ein Fremdziel setzen.")

@@ -42,6 +42,15 @@ fi
 # damit `make start` allein immer reicht. Kein Fehler, falls die Datei fehlt
 # (z. B. MXL noch nicht gebaut) — dann bleibt das bisherige Verhalten
 # unverändert (Nodes ohne MXL-Bedarf funktionieren weiterhin).
+# Eigene Betriebsvariablen (NATS-TLS, Metrics-Token, Passphrase-Datei …, s. docs/betrieb/ABSICHERN.md). Steht in .gitignore.
+OMP_ENV_FILE="$ROOT_DIR/deploy/dev/omp.env"
+if [ -f "$OMP_ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$OMP_ENV_FILE"
+  set +a
+fi
+
 MXL_ENV_FILE="$ROOT_DIR/deploy/dev/mxl.env"
 if [ -f "$MXL_ENV_FILE" ]; then
   # shellcheck disable=SC1090

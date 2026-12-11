@@ -58,3 +58,4 @@ build/
 deploy/subtitle-asr/ctx/
 __pycache__/
 docs/ebu-pts-2027/
+deploy/dev/omp.env
