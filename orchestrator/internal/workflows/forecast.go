@@ -48,11 +48,10 @@ func (s *Service) buildOccupancy(now time.Time) placement.Occupancy {
 
 	for _, wf := range all {
 		// Jetzt laufend: über RoleRuntime.HostID, den beim jeweiligen
-		// Start tatsächlich aufgelösten Host — nur StatusStarted ist
-		// verlässlich "läuft wirklich" (ein "starting"-Workflow löst
-		// seine eigenen Geschwister-Rollen separat im runStart-Aufrufer
-		// selbst auf, s. dortige Doku).
-		if wf.Status == StatusStarted {
+		// Start tatsächlich aufgelösten Host. "starting" zählt mit, sonst
+		// sähen zwei gleichzeitige Starts einander nicht (Redundanz,
+		// Affinität); die Last bildet placement.Engine.Reserve ab.
+		if wf.Status == StatusStarted || wf.Status == StatusStarting {
 			for _, role := range wf.Definition.Roles {
 				rt, ok := wf.Runtime[role.Name]
 				if !ok {

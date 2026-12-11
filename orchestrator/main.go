@@ -1037,6 +1037,7 @@ func main() {
 		prediction.Horizon = time.Duration(v) * time.Minute
 	}
 	placementEngine.SetPrediction(hostHistory, prediction)
+	launcherSvc.SetStartReserver(placementEngine)
 	// D12 Teil 3: nur die aktuelle Leader-Instanz wertet aus/löst
 	// Migrations-Empfehlungen aus (s. runWhileLeader-Doku) — ohne dieses
 	// Gating würde jede Cluster-Instanz unabhängig denselben Alarm

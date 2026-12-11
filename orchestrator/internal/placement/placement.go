@@ -233,6 +233,10 @@ type Engine struct {
 	// cores: Kernzahl je Host aus den Fähigkeiten (kurz gepuffert, scoreHost läuft in der Suche sehr oft).
 	cores   map[string]int
 	coresAt time.Time
+
+	// reservations: Starts, die die Telemetrie noch nicht zeigt (reserve.go).
+	resMu        sync.Mutex
+	reservations map[string]reservation
 }
 
 const coresTTL = 30 * time.Second
@@ -568,6 +572,7 @@ func (e *Engine) scoreHostCredit(hostID, nodeType string, extraLoad, credit prof
 			memPercent += float64(snap.RSSAvg) / float64(m.MemTotalBytes) * 100
 		}
 	}
+	extraLoad = addLoad(extraLoad, e.reservedLoad(hostID, m))
 	if extraLoad.CPUAvg > 0 || extraLoad.RSSAvg > 0 {
 		cpuPercent += extraLoad.CPUAvg * perCore
 		if m.MemTotalBytes > 0 {

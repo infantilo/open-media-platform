@@ -412,6 +412,7 @@ func (l *Launcher) SetNodeAPIToken(token string) {
 }
 
 type Launcher struct {
+	startReserver StartReserver
 	// MxlHistoryMs liefert den Puffer je MXL-Fluss (Betriebswert OMP_MXL_HISTORY_MS) für jeden Start; nil oder ≤ 0 = MXL-Standard.
 	MxlHistoryMs func() int
 	// serviceToken s. SetServiceToken (nur unter mu schreiben; Lesen im Startpfad ohne Sperre ist unkritisch, weil es
@@ -2076,6 +2077,19 @@ func (l *Launcher) recordRestartLocked(id string) (shouldRestart bool, totalRest
 	return true, st.total
 }
 
+// StartReserver nimmt Remote-Starts als Last-Vormerkung entgegen (placement.Engine).
+type StartReserver interface {
+	Reserve(hostID, nodeType, instanceID string)
+	Release(instanceID string)
+}
+
+// SetStartReserver verdrahtet die Vormerkung.
+func (l *Launcher) SetStartReserver(r StartReserver) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.startReserver = r
+}
+
 // restartDelay: Wartezeit vor dem nächsten Neustart von id, doppelt so lang je Absturz in Folge.
 func (l *Launcher) restartDelay(id string) time.Duration {
 	l.mu.Lock()
@@ -2129,6 +2143,19 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 	if pre != nil {
 		pre(id)
 	}
+	l.mu.Lock()
+	reserver := l.startReserver
+	l.mu.Unlock()
+	if reserver != nil {
+		reserver.Reserve(hostID, nodeType, id)
+	}
+	// Bei jedem Fehler ist die Vormerkung hinfällig.
+	started := false
+	defer func() {
+		if !started && reserver != nil {
+			reserver.Release(id)
+		}
+	}()
 	extraEnv = withStateKey(extraEnv, id, optionsFrom)
 	extraEnv = l.withMxlHistory(extraEnv)
 	label := customLabel
@@ -2165,6 +2192,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 		return Instance{}, fmt.Errorf("launcher: remote start on host %s failed: %s", hostID, resp.Error)
 	}
 
+	started = true
 	inst := Instance{OptionsApplied: l.appliedFor(id), ID: id, Type: nodeType, Version: version, Label: label, PID: resp.PID, HostID: hostID, ExtraEnv: extraEnv, LaunchSecret: launchSecret}
 	l.mu.Lock()
 	l.instances[id] = inst
