@@ -356,8 +356,12 @@ func (d *Dispatcher) statesLocked(cfg Config) []HostState {
 			}
 			if e.starting {
 				h.Reserved++
-				h.ReservedCPU += 100 / h.CPUCores
+				h.ReservedCPU += jobCPUPercent(e.spec, h.CPUCores)
 				continue
+			}
+			// Auch nach dem Start vorgemerkt halten, bis eine Messung den Job enthält.
+			if !h.SampledAt.IsZero() && e.job.Started != nil && h.SampledAt.Before(e.job.Started.Add(jobSettle)) {
+				h.ReservedCPU += jobCPUPercent(e.spec, h.CPUCores)
 			}
 			h.Running++
 			h.ByClass[e.spec.Class]++
@@ -439,7 +443,7 @@ func (d *Dispatcher) schedule(cfg Config) {
 		for i := range states {
 			if states[i].ID == dec.Host {
 				states[i].Reserved++
-				states[i].ReservedCPU += 100 / states[i].CPUCores
+				states[i].ReservedCPU += jobCPUPercent(e.spec, states[i].CPUCores)
 				var hs HostState = states[i]
 				e.job.State, e.job.Host, e.job.Wait, e.starting = StateRunning, dec.Host, "", true
 				e.job.Attempt++
