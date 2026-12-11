@@ -50,9 +50,10 @@
 # statt die Fixes nur lokal unversioniert im Checkout zu belassen.
 set -euo pipefail
 
-MXL_VERSION="v1.1.0"
+# Wartungszweig release/v1.1 (noch kein Release): gepinnt ist allein der Commit.
+MXL_VERSION="release/v1.1"
 # Tags lassen sich verschieben: der Commit ist der eigentliche Pin (HAERTUNG-PLAN.md 98.2). Stimmt er nach dem Holen nicht, bricht das Skript ab.
-MXL_COMMIT="8f3f1096e804bfb822eb959cdf2fc23199a7d15d"
+MXL_COMMIT="d7319476a44d30875c8f104a14fc80568b346403"
 # vcpkg bestimmt die Versionen der C++-Abhängigkeiten von MXL (dessen vcpkg.json hat nur Untergrenzen, keine Baseline) — ohne Pin zöge
 # jede frische Installation den jeweils neuesten Stand. Frischer Checkout wird auf diesen Commit gesetzt; ein vorhandener Checkout wird
 # nicht verschoben, nur gemeldet (ein anderer Stand ändert die gebaute Bibliothek).
@@ -103,20 +104,22 @@ if [ "$(git -C "$VCPKG_ROOT" rev-parse HEAD 2>/dev/null)" != "$VCPKG_COMMIT" ]; 
 fi
 
 echo "== Clone dmf-mxl/mxl @ $MXL_VERSION =="
-if [ -d "$MXL_SRC_DIR/.git" ]; then
-  # Bereits gepatchter Checkout + gleiche Version: nicht anfassen — ein
-  # `checkout` auf denselben Stand ist harmlos, ein erneutes Anwenden der
-  # Patches unten ist trotzdem idempotent abgesichert (git apply --check),
-  # aber ein `fetch`/`checkout` bei jedem Lauf ist unnötiger Netzwerk-/
-  # Arbeitsaufwand für den Normalfall "läuft schon".
-  current_ref="$(git -C "$MXL_SRC_DIR" describe --tags --exact-match 2>/dev/null || true)"
-  if [ "$current_ref" != "$MXL_VERSION" ]; then
-    git -C "$MXL_SRC_DIR" fetch --depth 1 origin "tag" "$MXL_VERSION"
-    git -C "$MXL_SRC_DIR" checkout "$MXL_VERSION"
-  fi
-else
-  mkdir -p "$(dirname "$MXL_SRC_DIR")"
-  git clone --depth 1 --branch "$MXL_VERSION" https://github.com/dmf-mxl/mxl "$MXL_SRC_DIR"
+# Ein vorhandener Checkout eines anderen Stands mit eigenen Änderungen (unsere Patches) wird beiseitegelegt, nie überschrieben.
+if [ -d "$MXL_SRC_DIR/.git" ] && [ "$(git -C "$MXL_SRC_DIR" rev-parse -q --verify "HEAD^{commit}" || true)" != "$MXL_COMMIT" ] &&
+  [ -n "$(git -C "$MXL_SRC_DIR" status --porcelain --untracked-files=no)" ]; then
+  old="$MXL_SRC_DIR.old-$(git -C "$MXL_SRC_DIR" rev-parse --short HEAD)"
+  [ ! -e "$old" ] || { echo "Fehler: $old existiert schon — wegräumen, dann erneut." >&2; exit 1; }
+  echo "  alter Checkout mit Änderungen -> $old (löschen, wenn nicht mehr gebraucht)"
+  mv "$MXL_SRC_DIR" "$old"
+fi
+if [ ! -d "$MXL_SRC_DIR/.git" ]; then
+  git init -q "$MXL_SRC_DIR"
+  git -C "$MXL_SRC_DIR" remote add origin https://github.com/dmf-mxl/mxl
+fi
+# Über den Commit holen: der Zweig bewegt sich. Ein Checkout mit angewendeten Patches eines anderen Stands bricht hier ab.
+if [ "$(git -C "$MXL_SRC_DIR" rev-parse -q --verify "HEAD^{commit}" || true)" != "$MXL_COMMIT" ]; then
+  git -C "$MXL_SRC_DIR" fetch --depth 1 origin "$MXL_COMMIT"
+  git -C "$MXL_SRC_DIR" checkout -q --detach FETCH_HEAD
 fi
 
 if [ "$(git -C "$MXL_SRC_DIR" rev-parse "HEAD^{commit}")" != "$MXL_COMMIT" ]; then

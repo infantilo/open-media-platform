@@ -1,24 +1,24 @@
 diff --git a/rust/mxl/src/grain/reader.rs b/rust/mxl/src/grain/reader.rs
-index 97906c7..583550d 100644
+index 10abb71..92734ef 100644
 --- a/rust/mxl/src/grain/reader.rs
 +++ b/rust/mxl/src/grain/reader.rs
 @@ -26,6 +26,10 @@ impl GrainReader {
-         Self { context, reader }
+         }
      }
  
 +    pub(crate) fn raw_handle(&self) -> mxl_sys::FlowReader {
-+        self.reader
++        unsafe { self.reader.as_ptr() }
 +    }
 +
-     pub fn destroy(mut self) -> Result<()> {
-         self.destroy_inner()
-     }
+     #[allow(dead_code)]
+     pub(crate) fn keep_alive(&self) -> FlowReaderResourceKeepAlive {
+         self.reader.keep_alive()
 diff --git a/rust/mxl/src/instance.rs b/rust/mxl/src/instance.rs
-index bc6253d..c369bd8 100644
+index 5c24dcf..4f1e293 100644
 --- a/rust/mxl/src/instance.rs
 +++ b/rust/mxl/src/instance.rs
-@@ -86,6 +86,11 @@ impl MxlInstance {
-         create_flow_reader(&self.context, flow_id)
+@@ -72,6 +72,11 @@ impl MxlInstance {
+         Ok(FlowReader::new(reader))
      }
  
 +    /// OMP-Erweiterung: MXL-v1.1-Flow-Synchronization-Group.
@@ -30,7 +30,7 @@ index bc6253d..c369bd8 100644
          &self,
          flow_def: &str,
 diff --git a/rust/mxl/src/lib.rs b/rust/mxl/src/lib.rs
-index 8c327ce..f5249e3 100644
+index 10c1683..8fcdc7d 100644
 --- a/rust/mxl/src/lib.rs
 +++ b/rust/mxl/src/lib.rs
 @@ -7,6 +7,7 @@ mod flow;
@@ -50,20 +50,20 @@ index 8c327ce..f5249e3 100644
  pub use mxl_sys::Rational;
  pub use samples::{
 diff --git a/rust/mxl/src/samples/reader.rs b/rust/mxl/src/samples/reader.rs
-index fefb95a..f26a8cf 100644
+index ed8dd1e..2cd825f 100644
 --- a/rust/mxl/src/samples/reader.rs
 +++ b/rust/mxl/src/samples/reader.rs
 @@ -26,6 +26,10 @@ impl SamplesReader {
-         Self { context, reader }
+         }
      }
  
 +    pub(crate) fn raw_handle(&self) -> mxl_sys::FlowReader {
-+        self.reader
++        unsafe { self.reader.as_ptr() }
 +    }
 +
-     pub fn destroy(mut self) -> Result<()> {
-         self.destroy_inner()
-     }
+     #[allow(dead_code)]
+     pub(crate) fn keep_alive(&self) -> FlowReaderResourceKeepAlive {
+         self.reader.keep_alive()
 diff --git a/rust/mxl/src/sync_group.rs b/rust/mxl/src/sync_group.rs
 new file mode 100644
 index 0000000..56c562c

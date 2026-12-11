@@ -25,6 +25,7 @@ build/
 
 # MXL: geklonter/gebauter C++-Kern + generierte Env-Datei (deploy/dev/install-mxl.sh)
 /third_party/mxl/
+/third_party/mxl.old-*/
 /deploy/dev/mxl.env
 
 # Storage-Backend-Masterschlüssel (Nachtrag 286) — echtes Geheimnis,

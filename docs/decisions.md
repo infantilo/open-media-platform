@@ -31091,3 +31091,14 @@ eigener Zustand und wird nie als gesund dargestellt.
     *Später ändern:* eigene, kleinere Prüfung (Image-Signatur/Digest, Lizenzfeld, `/readyz`).
   - Zuordnung Node ↔ Instanz über das Tag aus `NMOS_TAGS`; Parameter-Panel und Zustandssicherung (`config/export`/`import`) sind noch nicht
     angebunden.
+
+## 2026-12-11: MXL auf dem Wartungszweig `release/v1.1` (Commit d7319476)
+
+- **Anlass:** v1.1.0 ist das neueste Release; der Wartungszweig hat danach u. a. ARM64-Baufehler, die Prüfung der Flow-ID, das Aufräumen
+  temporärer Flow-Ordner, `gst-mxl-rs`- und Fabrics-Korrekturen. Nutzerentscheidung: übernehmen.
+- **Pin:** `MXL_COMMIT` in `deploy/dev/install-mxl.sh` (CI liest ihn von dort). Der Zweig bewegt sich, geholt wird nur der Commit.
+  Ein vorhandener gepatchter Checkout wird nach `third_party/mxl.old-<sha>` beiseitegelegt.
+- **Patches:** 0001 ohne den `FlowManager.cpp`-Teil (upstream behoben), 0002 an die neuen Reader-Typen angepasst, 0003 unverändert.
+- **Geprüft:** CI auf x86_64 und ARM64 (libmxl gebaut, Rust-Tests); lokal Quelle → Mischer → Multiviewer mit Bild und Ton, Mischer auch
+  mit `OMP_MXL_SYNCGROUP=1`. Fabrics zwischen zwei Hosts ist **nicht** geprüft.
+- **Zurück auf ein Release:** sobald v1.1.1 erscheint, wieder auf den Tag pinnen.

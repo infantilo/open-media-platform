@@ -18,6 +18,7 @@
 
 pub mod alpha;
 pub mod anc;
+#[cfg(feature = "mxl")]
 pub mod avmarker;
 pub mod colorimetry;
 pub mod cea608;

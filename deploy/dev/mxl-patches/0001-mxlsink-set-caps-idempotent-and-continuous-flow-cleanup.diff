@@ -1,113 +1,8 @@
-diff --git a/lib/internal/src/FlowManager.cpp b/lib/internal/src/FlowManager.cpp
-index 8e54324..b045ea8 100644
---- a/lib/internal/src/FlowManager.cpp
-+++ b/lib/internal/src/FlowManager.cpp
-@@ -271,50 +271,65 @@ namespace mxl::lib
-         }
- 
-         auto const tempDirectory = createTemporaryFlowDirectory(_mxlDomain);
--        try
--        {
--            // Write the json file to disk.
--            writeFlowDescriptor(tempDirectory, flowDef);
-+        // Live found (not assumed): unlike createOrOpenDiscreteFlow above,
-+        // this function only cleaned up tempDirectory in the exception
-+        // path (catch(...) below) — the perfectly normal "flow already
-+        // exists, opening it instead" outcome (publishFlowDirectory
-+        // returns false, no exception) fell through WITHOUT removing
-+        // tempDirectory, leaking an orphaned .mxl-tmp-* directory per such
-+        // occurrence. Reproduced via a real GStreamer pipeline with a
-+        // gst-mxl-rs mxlsink whose set_caps() legitimately fires more than
-+        // once for the same flow-id (caps renegotiation) — every
-+        // "already exists" outcome left one more leaked temp directory
-+        // behind in the domain. Same unconditional defer-based cleanup as
-+        // the discrete path above closes this for every exit path (normal
-+        // return of either branch, or an exception) instead of only one.
-+        auto _ = defer(
-+            [&]() noexcept
-+            {
-+                std::error_code ec;
-+                std::filesystem::remove_all(tempDirectory, ec);
-+                if (ec)
-+                {
-+                    MXL_WARN("Failed to remove temporary flow directory: {}", ec.message());
-+                }
-+            });
-+
-+        // Write the json file to disk.
-+        writeFlowDescriptor(tempDirectory, flowDef);
- 
--            auto const flowDataPath = makeFlowDataFilePath(tempDirectory);
--            auto flowData = std::make_unique<ContinuousFlowData>(flowDataPath.string().c_str(), AccessMode::CREATE_READ_WRITE, LockMode::Shared);
-+        auto const flowDataPath = makeFlowDataFilePath(tempDirectory);
-+        auto flowData = std::make_unique<ContinuousFlowData>(flowDataPath.string().c_str(), AccessMode::CREATE_READ_WRITE, LockMode::Shared);
- 
--            auto& info = *flowData->flowInfo();
--            info.version = FLOW_DATA_VERSION;
--            info.size = sizeof info;
--            info.config.common = initCommonFlowConfigInfo(flowId, flowFormat, sampleRate, maxSyncBatchSizeHintOpt, maxCommitBatchSizeHintOpt);
--            info.config.continuous = {};
--            info.config.continuous.channelCount = channelCount;
--            info.config.continuous.bufferLength = bufferLength;
-+        auto& info = *flowData->flowInfo();
-+        info.version = FLOW_DATA_VERSION;
-+        info.size = sizeof info;
-+        info.config.common = initCommonFlowConfigInfo(flowId, flowFormat, sampleRate, maxSyncBatchSizeHintOpt, maxCommitBatchSizeHintOpt);
-+        info.config.continuous = {};
-+        info.config.continuous.channelCount = channelCount;
-+        info.config.continuous.bufferLength = bufferLength;
- 
--            info.runtime = initFlowRuntimeInfo();
-+        info.runtime = initFlowRuntimeInfo();
- 
--            auto& state = *flowData->flowState();
--            state = initFlowState(flowDataPath);
-+        auto& state = *flowData->flowState();
-+        state = initFlowState(flowDataPath);
- 
--            flowData->openChannelBuffers(makeChannelDataFilePath(tempDirectory).string().c_str(), sampleWordSize);
-+        flowData->openChannelBuffers(makeChannelDataFilePath(tempDirectory).string().c_str(), sampleWordSize);
- 
--            auto const finalDir = makeFlowDirectoryName(_mxlDomain, uuidString);
--            if (publishFlowDirectory(tempDirectory, finalDir))
-+        auto const finalDir = makeFlowDirectoryName(_mxlDomain, uuidString);
-+        if (publishFlowDirectory(tempDirectory, finalDir))
-+        {
-+            return {true, std::move(flowData)};
-+        }
-+        else
-+        {
-+            auto existingFlowData = dynamic_pointer_cast<ContinuousFlowData>(openFlow(flowId, AccessMode::READ_WRITE));
-+            if (!existingFlowData)
-             {
--                return {true, std::move(flowData)};
-+                throw std::runtime_error("Could not open existing flow because it is of a different format");
-             }
--            else
--            {
--                auto existingFlowData = dynamic_pointer_cast<ContinuousFlowData>(openFlow(flowId, AccessMode::READ_WRITE));
--                if (!existingFlowData)
--                {
--                    throw std::runtime_error("Could not open existing flow because it is of a different format");
--                }
- 
--                return {false, std::move(existingFlowData)};
--            }
--        }
--        catch (...)
--        {
--            auto ec = std::error_code{};
--            remove_all(tempDirectory, ec);
--            throw;
-+            return {false, std::move(existingFlowData)};
-         }
-     }
- 
 diff --git a/rust/gst-mxl-rs/src/mxlsink/imp.rs b/rust/gst-mxl-rs/src/mxlsink/imp.rs
-index 12181b8..812ba4c 100644
+index f5cfdb2..d58fc93 100644
 --- a/rust/gst-mxl-rs/src/mxlsink/imp.rs
 +++ b/rust/gst-mxl-rs/src/mxlsink/imp.rs
-@@ -39,6 +39,7 @@ use crate::mxlsink::state::State;
+@@ -42,6 +42,7 @@ use crate::mxlsink::state::State;
  use crate::mxlsink::state::init_state_with_audio;
  use crate::mxlsink::state::init_state_with_data;
  use crate::mxlsink::state::init_state_with_video;
@@ -115,7 +10,7 @@ index 12181b8..812ba4c 100644
  use crate::mxlsink::{render_continuous, render_discrete};
  
  pub(crate) static CAT: LazyLock<gst::DebugCategory> = LazyLock::new(|| {
-@@ -509,8 +510,24 @@ fn init_mxl_instance(
+@@ -610,8 +611,24 @@ fn init_mxl_instance(
      // Best-effort: reclaim any flow directories left behind by a writer that
      // exited or crashed before its destructors ran. Long-running processes
      // get a fresh GC pass every time an element opens an instance.
@@ -143,7 +38,7 @@ index 12181b8..812ba4c 100644
  
      Ok(mxl_instance)
 diff --git a/rust/gst-mxl-rs/src/mxlsink/state.rs b/rust/gst-mxl-rs/src/mxlsink/state.rs
-index fc333bd..2d4182b 100644
+index 4d5461b..2b85dfa 100644
 --- a/rust/gst-mxl-rs/src/mxlsink/state.rs
 +++ b/rust/gst-mxl-rs/src/mxlsink/state.rs
 @@ -1,7 +1,12 @@
@@ -158,11 +53,11 @@ index fc333bd..2d4182b 100644
 +    sync::{LazyLock, Mutex},
 +};
  
- use crate::mxlsink::imp::CAT;
- use gst::StructureRef;
-@@ -24,6 +29,50 @@ pub(crate) const DEFAULT_FLOW_ID: &str = "";
- pub(crate) const DEFAULT_DOMAIN: &str = "";
- pub(crate) const GROUPHINT_TAG: &str = "urn:x-nmos:tag:grouphint/v1.0";
+ use crate::colorimetry::flow_colorimetry_from_gst;
+ use crate::mxlsink::{
+@@ -37,6 +42,50 @@ pub(crate) const DEFAULT_ALIGNMENT_THRESHOLD_NS: u64 = 40_000_000;
+ /// wait writes the samples that follow behind MXL now.
+ pub(crate) const DEFAULT_DISCONT_WAIT_NS: u64 = 0;
  
 +/// OMP-Patch (Nachtrag 116, erneut Nachtrag 227 gegen v1.1.0 portiert):
 +/// Prozessweiter Lock, der JEDE domain-verändernde MXL-Operation über ALLE
@@ -211,7 +106,7 @@ index fc333bd..2d4182b 100644
  #[derive(Debug, Clone)]
  pub(crate) struct Settings {
      /// UUID of the MXL flow.
-@@ -280,14 +329,20 @@ pub(crate) fn init_state_with_video(
+@@ -302,14 +351,20 @@ pub(crate) fn init_state_with_video(
      };
      let instance = &state.instance;
  
@@ -240,7 +135,7 @@ index fc333bd..2d4182b 100644
      if !is_created {
          return Err(gst::loggable_error!(
              CAT,
-@@ -362,15 +417,19 @@ pub(crate) fn init_state_with_audio(
+@@ -384,15 +439,19 @@ pub(crate) fn init_state_with_audio(
          details: FlowDefDetails::Audio(flow_def_details.clone()),
      };
  
@@ -269,7 +164,7 @@ index fc333bd..2d4182b 100644
      if !is_created {
          return Err(gst::loggable_error!(
              CAT,
-@@ -448,14 +507,18 @@ pub(crate) fn init_state_with_data(
+@@ -470,14 +529,18 @@ pub(crate) fn init_state_with_data(
      };
      let instance = &state.instance;
  
