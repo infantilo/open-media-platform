@@ -395,10 +395,16 @@ func (e *Engine) groupOverloaded(members []GroupMember, hostIDs []string, occ Oc
 	}
 	chosen := 0
 	pref := ""
+	// Feste Mitglieder ziehen den Rest zu sich (Hardware geht vor Wunsch).
 	for _, m := range members {
-		if m.Req.PreferredHostID != "" && containsString(hostIDs, m.Req.PreferredHostID) {
-			pref = m.Req.PreferredHostID
+		if m.Fixed != "" {
+			pref = m.Fixed
 			break
+		}
+	}
+	for _, m := range members {
+		if pref == "" && m.Req.PreferredHostID != "" && containsString(hostIDs, m.Req.PreferredHostID) {
+			pref = m.Req.PreferredHostID
 		}
 	}
 	if pref != "" {
@@ -415,6 +421,12 @@ func (e *Engine) groupOverloaded(members []GroupMember, hostIDs []string, occ Oc
 		}
 	}
 	for _, m := range members {
+		// Ein festes Mitglied bleibt auch bei Überlast auf seinem Host.
+		if m.Fixed != "" {
+			res.Hosts[m.Name] = m.Fixed
+			res.Split = res.Split || m.Fixed != cands[chosen].id
+			continue
+		}
 		res.Hosts[m.Name] = cands[chosen].id
 	}
 	res.Overloaded = true

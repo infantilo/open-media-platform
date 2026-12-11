@@ -117,6 +117,12 @@ func (p *startPlacer) place(role Role, occ placement.Occupancy) placement.Placem
 	if r, ok := p.group[role.Name]; ok {
 		return r
 	}
+	// Gebundene Rolle (angeheftet, I/O-Port, hostBound-Typ): der genannte Host gilt, kein Wunsch. Ist er nicht erreichbar,
+	// scheitert der Start mit Grund — auf einem anderen Host fehlte ihr die Karte bzw. das Gerät.
+	if role.HostID != "" && p.s.launcher != nil && p.s.roleHostBound(role) {
+		p.placed[role.Name] = role.HostID
+		return placement.PlacementResult{HostID: role.HostID, Reason: "an diesen Host gebunden"}
+	}
 	preferred := role.HostID
 	if preferred == "" {
 		for _, l := range p.links {

@@ -239,3 +239,15 @@ func TestScoreHostNormalizesProfilesByCoreCount(t *testing.T) {
 		t.Fatalf("ohne Kernzahl 14 + 64, bekam %.2f", s.cpuPercent)
 	}
 }
+
+// Auch bei Überlast bleibt ein festes (hardware-gebundenes) Mitglied auf seinem Host; der Rest folgt ihm.
+func TestSelectHostGroupOverloadedKeepsFixedMember(t *testing.T) {
+	p := fakeProfiles{{"big", "h1"}: {CPUAvg: 80}, {"big", "h2"}: {CPUAvg: 80}}
+	e := groupEngine(fakeMetrics{"h1": {CPUPercent: 10}, "h2": {CPUPercent: 90}}, p, "h1", "h2")
+	fixed := gm("b", "big")
+	fixed.Fixed = "h2"
+	r := e.SelectHostGroup([]GroupMember{gm("a", "big"), fixed}, chain("a", "b"), emptyOcc())
+	if r.Hosts["b"] != "h2" || r.Hosts["a"] != "h2" || r.Split {
+		t.Fatalf("%+v", r)
+	}
+}
