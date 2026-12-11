@@ -1586,3 +1586,34 @@ func TestCatalogOriginRequiredAndComputed(t *testing.T) {
 		t.Errorf("foreign node must not be claimed as ours: %+v", cat[1])
 	}
 }
+
+// Eigene Container-Pakete gelten als nativ; früher importierte Einträge lassen sich um die Herkunft ergänzen, sonst nichts.
+func TestCatalogOwnPackageAndOriginBackfill(t *testing.T) {
+	store := testCatalogStore(t)
+	old := CatalogEntry{Type: "mxl-y", Label: "Y", Runner: runnerPodman, Image: "y:1", Foreign: true}
+	pkg := CatalogEntry{Type: "omp-z-pkg", Runner: runnerPodman, Image: "localhost/omp-z:v1", Version: "v1"}
+	for _, e := range []CatalogEntry{old, pkg} {
+		if err := store.Put(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := newWithStore(nil, "http://registry", "nats://nats", newFakeInstanceStore(), nil, nil, store)
+	changed := old
+	changed.Label, changed.Vendor, changed.SoftwareVersion, changed.License = "anders", "Acme", "1", "MIT"
+	if err := l.ImportCatalogEntry(changed); err != nil {
+		t.Fatalf("backfill: %v", err)
+	}
+	got := map[string]CatalogEntry{}
+	for _, e := range l.Catalog() {
+		got[e.Type] = e
+	}
+	if y := got["mxl-y"]; y.Vendor != "Acme" || y.License != "MIT" || y.Label != "Y" || y.Origin != "third-party" {
+		t.Errorf("mxl-y = %+v", y)
+	}
+	if z := got["omp-z-pkg"]; z.Origin != "native" || z.Vendor != "OpenMediaPlatform" || z.SoftwareVersion != "v1" || z.License != "Apache-2.0" {
+		t.Errorf("own package = %+v", z)
+	}
+	if err := l.ImportCatalogEntry(changed); err != ErrCatalogTypeExists {
+		t.Errorf("second import = %v, want ErrCatalogTypeExists", err)
+	}
+}

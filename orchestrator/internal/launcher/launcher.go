@@ -732,13 +732,24 @@ func (l *Launcher) ImportCatalogEntry(entry CatalogEntry) error {
 	}
 	entry.Vendor, entry.License = strings.TrimSpace(entry.Vendor), strings.TrimSpace(entry.License)
 	entry.SoftwareVersion, entry.Origin = strings.TrimSpace(entry.SoftwareVersion), ""
-	if entry.Vendor == "" || entry.SoftwareVersion == "" || entry.License == "" {
+	if !entry.ownPackage() && (entry.Vendor == "" || entry.SoftwareVersion == "" || entry.License == "") {
 		return ErrCatalogMissingOrigin
 	}
 
 	l.mu.Lock()
 	_, staticExists := findStatic(l.staticCatalog, entry.Type)
-	_, importedExists := l.importedCatalog[catalogKey(entry.Type, entry.Version)]
+	old, importedExists := l.importedCatalog[catalogKey(entry.Type, entry.Version)]
+	// Früher ohne Herkunftsangaben importiert: derselbe Eintrag (gleiches Image) ergänzt NUR diese drei Felder. Entfernen und neu
+	// importieren würde sonst das Datenvolume des Nodes kosten.
+	if importedExists && old.Image == entry.Image && (old.Vendor == "" || old.SoftwareVersion == "" || old.License == "") {
+		old.Vendor, old.SoftwareVersion, old.License = entry.Vendor, entry.SoftwareVersion, entry.License
+		defer l.mu.Unlock()
+		if err := l.catalog.Put(old); err != nil {
+			return err
+		}
+		l.importedCatalog[catalogKey(old.Type, old.Version)] = old
+		return nil
+	}
 	if staticExists || importedExists {
 		l.mu.Unlock()
 		return ErrCatalogTypeExists

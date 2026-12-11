@@ -1643,7 +1643,7 @@ one below the other):
   (its instance ID as subject) — no real person accounts.
 - **Origin** — every card (here and on the left in the Flow Editor) shows **Native** (an OpenMediaPlatform node) or
   **Third party** plus **vendor, version and licence**. These three are mandatory on import; an entry imported earlier
-  without them shows "unknown" in red (remove it and import it again with the details).
+  without them shows "unknown" in red (import the same entry again with the details: only those are added).
 - **Node catalog: import/export** — every built-in node type can be exported here
   as a reference; "+ Import node/microservice"
   (section "Related project"/`MANUAL.md`) additionally accepts

@@ -307,15 +307,30 @@ const (
 	nativeLicense = "Apache-2.0"
 )
 
+// ownPackage: eigener Node, als lokal gebautes Container-Image importiert (Intercom-, OGraf-, Untertitel-Paket).
+func (e CatalogEntry) ownPackage() bool {
+	return !e.Foreign && strings.HasPrefix(e.Type, "omp-") && strings.HasPrefix(e.Image, "localhost/omp-") &&
+		(e.Vendor == "" || e.Vendor == nativeVendor)
+}
+
 // withOrigin ergänzt die Herkunft für die Ausgabe. Nativ ist nur ein mitgelieferter eigener Node (statischer Katalog, `omp-`-Typ,
-// weder Fremdfunktion noch mit abweichendem Anbieter); alles andere gilt als Drittanbieter, fehlende Angaben bleiben leer.
+// weder Fremdfunktion noch mit abweichendem Anbieter) oder ein eigenes Container-Paket; alles andere gilt als Drittanbieter, fehlende Angaben bleiben leer.
 func (e CatalogEntry) withOrigin(imported bool) CatalogEntry {
-	if imported || e.Foreign || e.Vendor != "" || !strings.HasPrefix(e.Type, "omp-") {
+	own := !imported && !e.Foreign && e.Vendor == "" && strings.HasPrefix(e.Type, "omp-")
+	if imported {
+		own = e.ownPackage()
+	}
+	if !own {
 		e.Origin = originThirdParty
 		return e
 	}
 	e.Origin, e.Vendor, e.License = originNative, nativeVendor, nativeLicense
-	e.SoftwareVersion = version.Release
+	if imported && e.SoftwareVersion == "" {
+		e.SoftwareVersion = e.Version // Paketversion = Stand, aus dem das Image gebaut wurde
+	}
+	if e.SoftwareVersion == "" {
+		e.SoftwareVersion = version.Release
+	}
 	if e.SoftwareVersion == "" {
 		e.SoftwareVersion = version.Version
 	}
