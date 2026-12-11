@@ -7,6 +7,19 @@ A short guide to running the orchestrator locally for development. Architectural
 background is in `ARCHITECTURE.md`, the implementation plan in
 `UMSETZUNG.md` — this document is only about "how do I start the thing".
 
+## Setup: network, optional functions, certificates
+
+- **Firewall openings for your IT team:** `make ports` (also printed by every `make start`, saved to
+  `.run/netzwerk-freischaltungen.txt`; the output is in German). Phone cameras: the gateway serves HTTPS itself — set a
+  fixed `OMP_WEBRTC_ICE_PORT`, then open TCP 9443 (camera) / 9444 (monitor) and that UDP port. Intercom stations: TCP 9445
+  and the range `OMP_WEBRTC_ICE_PORTS`.
+- **Automatic subtitles** are added with `make subtitles`, then
+  `OMP_USER=<admin> OMP_PASSWORD=<password> sh deploy/subtitle-asr/import.sh` on the running system.
+- **Graphics (OGraf)** comes with `./install.sh --media` on Debian/Ubuntu; RHEL-like systems need the container package.
+- **Variables and certificates:** put them in `deploy/dev/omp.env` (`NAME=value`) or the service's `EnvironmentFile`.
+  Development certificates (`make mtls-up mtls-issue-certs`) go to `.run/mtls/` and are valid for 23 hours only;
+  production NATS server certificates go to `/etc/omp/nats/certs/`. Details (German): `docs/betrieb/ABSICHERN.md`.
+
 ## 1. Prerequisites and preflight check
 
 > **Fresh install:** see `docs/INSTALLATION.md` (one-command installer `./install.sh`, port/firewall table, communication paths). This manual describes operation.

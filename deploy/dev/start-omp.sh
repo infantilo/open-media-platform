@@ -260,6 +260,10 @@ for _ in $(seq 1 "$START_TIMEOUT"); do
     echo "Log:  $LOG_FILE"
     echo "PID:  $(cat "$PID_FILE")"
     echo "Stoppen mit: make stop"
+    # Für Netzwerk/IT: nötige Freischaltungen anzeigen und zum Weitergeben ablegen. Ein Fehler hier bricht den Start nicht ab.
+    "$ROOT_DIR/deploy/dev/ports.sh" 2>/dev/null | tee "$ROOT_DIR/.run/netzwerk-freischaltungen.txt" || true
+    echo ""
+    echo "Diese Übersicht liegt in .run/netzwerk-freischaltungen.txt, erneut anzeigen mit: make ports"
     exit 0
   fi
   kill -0 "$(cat "$PID_FILE")" 2>/dev/null || break

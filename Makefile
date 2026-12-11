@@ -62,6 +62,11 @@ GO_NODES := omp-vfa omp-vfa-vision
 EXTRA_RELEASE_NODES := omp-subtitle-asr
 CATALOG_NODES := $(shell sed -n 's|.*nodes/target/release/\([a-z0-9-]*\)".*|\1|p' deploy/catalog.json)
 RELEASE_NODES := $(sort $(filter-out $(GO_NODES),$(CATALOG_NODES)) $(EXTRA_RELEASE_NODES))
+# Übersicht der nötigen Firewall-Freischaltungen (für Netzwerk/IT).
+.PHONY: ports
+ports:
+	@./deploy/dev/ports.sh
+
 # Auto-Untertitel als Node-Typ: Engine (whisper.cpp) samt Modellen laden und bauen, Container-Image erzeugen. Danach bei
 # laufendem System importieren (braucht Internet, einige GB und Zeit). Braucht vorher `make nodes`.
 .PHONY: subtitles

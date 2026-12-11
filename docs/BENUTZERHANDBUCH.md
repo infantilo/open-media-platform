@@ -14,6 +14,13 @@ Rechner alles Nötige hat, und nennt zu jedem Problem den Befehl zur
 Behebung (`HANDBUCH.md` §1.1). Für Architektur-
 Hintergrund siehe [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 
+## Einrichten: Netzwerk, Zusatzfunktionen, Zertifikate
+
+- **Freischaltungen für die IT:** `make ports` (auch bei jedem `make start`, Datei `.run/netzwerk-freischaltungen.txt`).
+  Handy als Kamera: `docs/INSTALLATION.md` §4a.
+- **Automatische Untertitel** nachrüsten: `make subtitles`, dann `deploy/subtitle-asr/import.sh` (§4b).
+- **Variablen und Zertifikate:** `deploy/dev/omp.env`; Anleitung `docs/betrieb/ABSICHERN.md`.
+
 ## 1. Anmelden
 
 Beim Öffnen von `http://localhost:8000` (bzw. der URL, unter der der

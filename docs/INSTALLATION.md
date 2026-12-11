@@ -147,7 +147,7 @@ Zwischen den beteiligten Rechnern (nicht ins Internet!) freigeben:
 | MXL-Fabrics (Rechner ↔ Rechner) | frei wählbar, TCP oder RDMA (`OMP_FABRICS_PROVIDER`) | Sender/Empfänger-Gateway |
 | **ST 2110 / AES67** | UDP, Ports und Multicast-Gruppen aus den Parametern des Gateways (`OMP_2110_GATEWAY_*`, `OMP_AES67_GATEWAY_*`); PTP: UDP 319/320 | Netz muss Multicast/IGMP und ggf. PTP erlauben |
 | **SRT** | UDP, vom Anwender je Gateway gewählt | |
-| **WebRTC-Gateway** (Handy) | TCP: eigener Port des Nodes (steht in der Instanz-Ansicht); **UDP**: fester ICE-Port per `OMP_WEBRTC_ICE_PORT`, öffentliche Adresse per `OMP_WEBRTC_PUBLIC_IP` | Handy im selben WLAN: nichts weiter nötig. Handy übers Internet: beide Ports am Router weiterleiten und beide Variablen setzen. Zugang nur mit Einladungs-Token. |
+| **WebRTC-Gateway** (Handy) | TCP: HTTPS **9443** (Kamera) / **9444** (Monitor); **UDP**: fester ICE-Port per `OMP_WEBRTC_ICE_PORT`, öffentliche Adresse per `OMP_WEBRTC_PUBLIC_IP` | Handy im selben WLAN: nichts weiter nötig. Handy übers Internet: beide Ports am Router weiterleiten und beide Variablen setzen. Zugang nur mit Einladungs-Token. |
 
 ### Firewall-Beispiele (nur wenn du eine aktive Firewall hast)
 
@@ -157,6 +157,43 @@ sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp
 # firewalld (Fedora/openSUSE):
 sudo firewall-cmd --permanent --add-port=8000/tcp && sudo firewall-cmd --reload
 ```
+
+---
+
+## 4a. Netzwerk-Übersicht für die IT und Handy als Kamera
+
+**`make ports`** zeigt für genau diesen Rechner, welcher Port **von wo nach wo** freizuschalten ist, was von außen zu
+sperren ist und wo man es einträgt. `make start` gibt dieselbe Übersicht aus und legt sie in
+`.run/netzwerk-freischaltungen.txt` ab (zum Weiterleiten). Ports laufender Nodes (Handy, Intercom, Gateways,
+Fremdfunktionen) stehen erst darin, wenn die Nodes laufen: **nach dem Starten erneut `make ports`**.
+
+**Handy als Kamera oder Monitor**, Schritt für Schritt (die Nodes bringen HTTPS selbst mit, ein Zusatzprogramm ist nicht nötig):
+
+1. Im Node-Katalog „WebRTC Gateway“ (Kamera bzw. Monitor) starten und im Startdialog **`OMP_WEBRTC_ICE_PORT`** fest setzen
+   (z. B. 9450 Kamera, 9452 Monitor). Sonst sind die UDP-Ports zufällig und nicht freischaltbar.
+2. Freischalten (Handy ↔ Rechner): **TCP 9443** (Kamera) bzw. **TCP 9444** (Monitor) und den gewählten **UDP-Port**.
+   `make ports` zeigt die tatsächlich benutzten; läuft eine zweite Instanz, weicht deren HTTPS-Port aus.
+3. Im Panel der Instanz eine Einladung anlegen. Die Basis-URL ist mit `https://…` vorbelegt; steht dort eine Adresse, die
+   das Handy nicht erreicht (VM, ChromeOS), die richtige IP eintragen. QR-Code scannen, die einmalige Zertifikatswarnung
+   bestätigen (selbst signiertes Zertifikat, liegt unter `.run/https/`).
+
+Handy über das Internet: beide Ports am Router weiterleiten und zusätzlich `OMP_WEBRTC_PUBLIC_IP` setzen.
+Intercom-Sprechstellen: **TCP 9445** und der Bereich `OMP_WEBRTC_ICE_PORTS` (z. B. `9460-9490`).
+Einzelheiten: `docs/BENUTZERHANDBUCH.md`, WebRTC-Gateway.
+
+## 4b. Zusatzfunktionen
+
+| Funktion | Was tun |
+|---|---|
+| Grafik (OGraf) | Debian/Ubuntu: mit `./install.sh --media` dabei. RHEL-artige Systeme haben kein WPE-Plugin: Container-Paket (`deploy/offline/ograf-container.sh`). |
+| Automatische Untertitel | Nicht im Standardbau (Engine und Modelle sind groß). Nach `make nodes`: `make subtitles` (braucht Internet, einige GB, Zeit), dann bei laufendem System `OMP_USER=<admin> OMP_PASSWORD=<passwort> sh deploy/subtitle-asr/import.sh`. Danach steht „Auto-Untertitel“ im Node-Katalog. Entfernen: `sh deploy/subtitle-asr/uninstall.sh`. |
+
+## 4c. Einstellungen (Variablen) und Zertifikate
+
+Eigene Variablen gehören bei `make start` in **`deploy/dev/omp.env`** (`NAME=wert`, je Zeile eine), beim systemd-Dienst in
+eine `EnvironmentFile`. Danach neu starten. Welche Variablen für den Betrieb nötig sind (Datenbank-Passwort, NATS-TLS,
+mTLS, Metrics-Token, Sicherungs-Passphrase), **wohin die Zertifikate gehören** und was die Warnungen im Log bedeuten:
+**`docs/betrieb/ABSICHERN.md`**.
 
 ---
 

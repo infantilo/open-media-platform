@@ -111,6 +111,9 @@ git clone <repo-url> OpenMediaPlatform && cd OpenMediaPlatform
 
 Then open http://localhost:8000.
 
+**Network:** `make ports` (also printed by every start) lists the firewall openings this machine needs, including phone
+cameras (TCP 9443/9444 plus a fixed `OMP_WEBRTC_ICE_PORT`). **Settings and certificates:** `deploy/dev/omp.env`, see [`docs/betrieb/ABSICHERN.md`](docs/betrieb/ABSICHERN.md).
+
 Two functions need a word:
 
 - **Graphics (OGraf)** is included with `--media` on Debian/Ubuntu. RHEL-like systems have no WPE plugin; use the

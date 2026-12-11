@@ -6,6 +6,13 @@ Kurzanleitung für den lokalen Dev-Betrieb des Orchestrators. Architektur-
 Hintergrund steht in `ARCHITECTURE.md`, der Implementierungsplan in
 `UMSETZUNG.md` — hier geht es nur um „wie starte ich das Ding".
 
+## Einrichten: Netzwerk, Zusatzfunktionen, Zertifikate
+
+- **Freischaltungen für die IT:** `make ports` (auch bei jedem `make start`, Datei `.run/netzwerk-freischaltungen.txt`).
+  Handy als Kamera: `docs/INSTALLATION.md` §4a.
+- **Automatische Untertitel** nachrüsten: `make subtitles`, dann `deploy/subtitle-asr/import.sh` (§4b).
+- **Variablen und Zertifikate:** `deploy/dev/omp.env`; Anleitung `docs/betrieb/ABSICHERN.md`.
+
 ## 1. Voraussetzungen und Preflight-Prüfung
 
 > **Neuinstallation:** siehe `docs/INSTALLATION.md` (Ein-Befehl-Installer `./install.sh`, Port-/Firewall-Tabelle, Kommunikationswege). Dieses Handbuch beschreibt den Betrieb.
