@@ -24,7 +24,7 @@ const T = (() => {
         "mvc.audioSource": "Audioquelle",
         "mvc.meter": "Pegel",
         "mvc.routable": "Über X/Y-Panel schaltbar",
-        "mvc.routableHint": "Die Kachel erscheint als eigenes Ziel (Bild, mit Pegel auch Ton)",
+        "mvc.routableHint": "Die Kachel erscheint als eigenes Ziel (Bild, mit Pegel auch Ton). Mit Pegel in der Kachel immer an.",
         "mvc.pipMeter": "Pegel in der Kachel",
         "mvc.companion": "Automatisch: Ton zum Bild",
         "mvc.byFollow": "Automatisch: nach Tag",
@@ -119,7 +119,7 @@ const T = (() => {
         "mvc.audioSource": "Audio source",
         "mvc.meter": "Meter",
         "mvc.routable": "Routable from the X/Y panel",
-        "mvc.routableHint": "The picture appears as its own destination (video, with a meter also audio)",
+        "mvc.routableHint": "The picture appears as its own destination (video, with a meter also audio). Always on with a meter inside the picture.",
         "mvc.pipMeter": "Meter inside the picture",
         "mvc.companion": "Automatic: audio of the video",
         "mvc.byFollow": "Automatic: by tag",
@@ -1200,7 +1200,10 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       label.append(box, document.createTextNode(text));
       return label;
     };
-    inspector.appendChild(check(T("mvc.routable"), !!pip.routable, (on) => { if (on) pip.routable = true; else delete pip.routable; }, T("mvc.routableHint")));
+    // Mit Pegel in der Kachel ist sie immer ein Ziel (der Node legt Bild- und Ton-Eingang an) — Häkchen dann fest.
+    const routable = check(T("mvc.routable"), !!(pip.routable || pip.meters), (on) => { if (on) pip.routable = true; else delete pip.routable; }, T("mvc.routableHint"));
+    routable.querySelector("input").disabled = !!pip.meters;
+    inspector.appendChild(routable);
     inspector.appendChild(check(T("mvc.pipMeter"), !!pip.meters, (on) => { if (on) pip.meters = { side: "right" }; else delete pip.meters; }));
     const meter = pip.meters;
     if (meter) {

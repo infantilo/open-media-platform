@@ -1,5 +1,5 @@
-//! Kacheln als IS-05-Ziele: jede als schaltbar markierte Kachel bekommt einen Video-Receiver, mit gekoppeltem
-//! Pegel zusätzlich einen Audio-Receiver. Eine Schaltung (X/Y-Panel, Flow-Editor) schreibt die Quelle in dasselbe
+//! Kacheln als IS-05-Ziele: jede als schaltbar markierte Kachel bekommt einen Video-Receiver. Eine Kachel mit
+//! gekoppeltem Pegel ist immer ein Ziel (Video- und Audio-Receiver), auch ohne Markierung. Eine Schaltung (X/Y-Panel, Flow-Editor) schreibt die Quelle in dasselbe
 //! Layout, das auch der Editor bearbeitet; umgekehrt meldet der Receiver eine im Editor gewählte Quelle als aktiv.
 //! Die Receiver einer Kachel tragen den Tag `group.pip-<n>`, damit das X/Y-Panel sie als ein Ziel führt.
 
@@ -77,7 +77,7 @@ struct Wanted {
 fn wanted(layout: &Layout, node_label: &str) -> Vec<Wanted> {
     let shown = layout.grid.map_or(layout.pips.len(), |n| n as usize);
     let mut out = Vec::new();
-    for (i, pip) in layout.pips.iter().take(shown).enumerate().filter(|(_, p)| p.routable) {
+    for (i, pip) in layout.pips.iter().take(shown).enumerate().filter(|(_, p)| p.routable || p.meters.is_some()) {
         let n = i + 1;
         let group = format!("group.pip-{n}");
         out.push(Wanted {
@@ -186,7 +186,7 @@ mod tests {
     use crate::{PipConfig, PipMeters};
 
     #[test]
-    fn only_routable_pips_get_receivers_and_audio_needs_a_meter() {
+    fn routable_or_metered_pips_get_receivers_and_audio_needs_a_meter() {
         let pip = |id: &str, routable, meters| PipConfig { id: id.into(), routable, meters, ..PipConfig::default() };
         let meters = Some(PipMeters { follow: "ST-PT".into(), ..PipMeters::default() });
         let layout = Layout { pips: vec![pip("a", false, None), pip("b", true, meters), pip("c", true, None)], ..Layout::default() };
@@ -196,6 +196,11 @@ mod tests {
         assert_eq!(w[1].tags, ["group.pip-2", "role.st-pt"]);
         let grid = Layout { grid: Some(1), ..layout };
         assert!(wanted(&grid, "MV").is_empty());
+
+        // Pegel in der Kachel ohne Häkchen „schaltbar“: trotzdem Bild- und Ton-Eingang.
+        let metered = Layout { pips: vec![pip("d", false, Some(PipMeters::default()))], ..Layout::default() };
+        let labels: Vec<String> = wanted(&metered, "MV").into_iter().map(|w| w.label).collect();
+        assert_eq!(labels, ["MV PiP 1 Video", "MV PiP 1 Audio"]);
     }
 
     #[test]
