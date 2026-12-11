@@ -343,6 +343,21 @@ func Plan(req Request, hosts []HostCap, booked []Booked, rules Rules, now time.T
 		if (cands[i].ID == req.HostPref) != (cands[j].ID == req.HostPref) {
 			return cands[i].ID == req.HostPref
 		}
+		a, b := 0, 0
+		for _, x := range booked {
+			if !x.Start.Before(req.End) || !x.End.After(req.Start) {
+				continue
+			}
+			switch x.Host {
+			case cands[i].ID:
+				a++
+			case cands[j].ID:
+				b++
+			}
+		}
+		if a != b {
+			return a < b
+		}
 		return cands[i].ID < cands[j].ID
 	})
 	type hostResult struct {

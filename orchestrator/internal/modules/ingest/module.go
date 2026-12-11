@@ -5,6 +5,7 @@ package ingest
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/events"
@@ -154,6 +155,12 @@ func hostInfos(ctx context.Context, d module.Deps, mediaDir string) []HostInfo {
 		if hs, err := d.Hosts.ListHosts(); err == nil {
 			for _, h := range hs {
 				hi := HostInfo{ID: h.ID, Label: h.Label, Maintenance: h.MaintenanceSince != nil}
+				var caps struct {
+					NumCPU float64 `json:"numCPU"`
+				}
+				if json.Unmarshal(h.Capabilities, &caps) == nil {
+					hi.CPUCores = caps.NumCPU
+				}
 				if hi.Label == "" {
 					hi.Label = h.Hostname
 				}

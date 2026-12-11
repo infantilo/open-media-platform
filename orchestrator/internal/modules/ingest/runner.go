@@ -108,6 +108,15 @@ func (s *Service) advance(ctx context.Context, id string) {
 		if now.Before(j.PlannedStart.Add(-lead)) {
 			return
 		}
+		// Der Host wurde bei der Zulassung gewählt, womöglich Tage vorher: ist er jetzt nicht erreichbar, neu zulassen.
+		if s.hostGone(ctx, j.HostID) {
+			s.log().Warn("Host der Aufnahme nicht erreichbar, neu zugelassen", "job", j.ID, "host", j.HostID)
+			_, nj, err := s.Admit(ctx, j.ID)
+			if err != nil || nj.State != StScheduled {
+				return
+			}
+			j = nj
+		}
 		j, err = s.St.Mutate(ctx, id, -1, "Vorbereitung beginnt", func(x *Job) (map[string]any, error) {
 			if x.State != StScheduled {
 				return nil, errNoop
@@ -135,6 +144,19 @@ func (s *Service) advance(ctx context.Context, id string) {
 	case StProcessing:
 		s.process(ctx, j)
 	}
+}
+
+// hostGone: der Host ist bekannt und derzeit nicht online (ohne Host-Liste: unbekannt, also nein).
+func (s *Service) hostGone(ctx context.Context, id string) bool {
+	if s.Hosts == nil || id == "" || id == "local" {
+		return false
+	}
+	for _, h := range s.Hosts(ctx) {
+		if h.ID == id {
+			return !h.Online
+		}
+	}
+	return true
 }
 
 func hostRuntimeID(id string) string {
