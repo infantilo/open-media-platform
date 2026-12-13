@@ -78,12 +78,13 @@ say "Go-Binaren"
 [ ! -d /in/gomod ] || export GOPROXY="file:///in/gomod,https://proxy.golang.org,direct"
 mkdir -p bin
 # Modul-Downloads mit Wiederholung (kurze Netzabbrüche kippen sonst den stundenlangen Lauf)
-for d in orchestrator supervisor host-agent; do
+for d in orchestrator supervisor host-agent mcp; do
   for t in 1 2 3 4 5; do (cd "$d" && go mod download) && break || { echo "go mod download ($d) Versuch $t fehlgeschlagen"; sleep 10; }; done
 done
 (cd orchestrator && nice -n 19 go build -o ../bin/omp-orchestrator .)
 (cd supervisor && nice -n 19 go build -o ../bin/omp-supervisor .)
 (cd host-agent && nice -n 19 go build -o ../bin/omp-host-agent .)
+(cd mcp && CGO_ENABLED=0 nice -n 19 go build -trimpath -o ../bin/omp-mcp .)
 
 say "Rust-/Go-Nodes (make nodes; ohne Debug-Info und ohne inkrementelle Zwischenstände: spart Platz)"
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS="$J"

@@ -165,6 +165,15 @@ func TestAgentActions(t *testing.T) {
 		t.Fatalf("writes = %d", e.writes.Load())
 	}
 
+	// T9: in der Datenbank veränderte Anfrage — weder mit dem alten noch mit dem neuen Hash wird etwas ausgeführt.
+	id, hash = e.request(t, tok, gainChange)
+	if _, err := e.db.Exec(`UPDATE agent_actions SET canonical = replace(canonical, '-6', '10') WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.approve(id, hash, bert); rec.Code != http.StatusConflict || e.writes.Load() != 1 {
+		t.Errorf("veränderte Anfrage → %d, writes %d", rec.Code, e.writes.Load())
+	}
+
 	// ein anderer Zugang sieht die Anträge nicht
 	_, other := e.access(agentaccess.CreateParams{Stage: 3})
 	if rec := e.do(http.MethodGet, "/api/v1/agent-actions", "", bearer(other)); strings.Contains(rec.Body.String(), id) {

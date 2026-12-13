@@ -99,6 +99,8 @@ if [ "$SKIP_BUILD" = 0 ]; then
   (cd "$ROOT_DIR/orchestrator" && go build -o "$ROOT_DIR/bin/omp-orchestrator" .)
   (cd "$ROOT_DIR/supervisor" && go build -o "$ROOT_DIR/bin/omp-supervisor" .)
   (cd "$ROOT_DIR/host-agent" && go build -o "$ROOT_DIR/bin/omp-host-agent" .)
+  # KI-Zugang (Kap. 119): läuft auf dem Rechner des KI-Clients; das Modul im Orchestrator bleibt ausgeschaltet.
+  (cd "$ROOT_DIR/mcp" && CGO_ENABLED=0 go build -trimpath -o "$ROOT_DIR/bin/omp-mcp" .)
   make -C "$ROOT_DIR" ui
 else
   say "1/7 Bauen übersprungen (--skip-build)"
@@ -125,7 +127,7 @@ if [ "$ONLYPKG" = 0 ]; then
 say "2/7 Repository-Stand und Binaries"
 (cd "$ROOT_DIR" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | tar -C "$STAGE/omp" -xf -
 mkdir -p "$STAGE/omp/bin" "$STAGE/omp/ui"
-cp -a "$ROOT_DIR/bin/omp-orchestrator" "$ROOT_DIR/bin/omp-supervisor" "$ROOT_DIR/bin/omp-host-agent" "$STAGE/omp/bin/"
+cp -a "$ROOT_DIR/bin/omp-orchestrator" "$ROOT_DIR/bin/omp-supervisor" "$ROOT_DIR/bin/omp-host-agent" "$ROOT_DIR/bin/omp-mcp" "$STAGE/omp/bin/"
 cp -a "$ROOT_DIR/ui/dist" "$STAGE/omp/ui/dist"
 STRIP=""; have strip && STRIP=strip
 for b in "${CAT_BINS[@]}"; do

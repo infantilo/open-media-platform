@@ -27,8 +27,18 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	web, err := loadHTTPConfig(os.Getenv, c.token)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "omp-mcp:", err)
+		os.Exit(1)
+	}
 	fmt.Fprintln(os.Stderr, "omp-mcp", version, "verbunden mit", c.base.Host)
-	if err := newServer(c).Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
+	if web != nil {
+		err = web.serve(ctx, newServer(c))
+	} else {
+		err = newServer(c).Run(ctx, &mcp.StdioTransport{})
+	}
+	if err != nil && ctx.Err() == nil {
 		fmt.Fprintln(os.Stderr, "omp-mcp:", err)
 		os.Exit(1)
 	}

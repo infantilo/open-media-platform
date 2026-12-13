@@ -37,6 +37,12 @@ https_ports() {
   local fixed all; fixed="$(env_of "$1" OMP_HTTPS_PORT)"; all="$(ports_of_pid "$1")"
   if [ -n "$fixed" ] && [[ ",$all," == *",$fixed,"* ]]; then echo "$fixed"; else echo "$all"; fi
 }
+# KI-Zugang über das Netz (omp-mcp, nur wenn ausdrücklich eingeschaltet und nicht nur lokal gebunden).
+for pid in $(pids_of omp-mcp); do
+  l="$(env_of "$pid" OMP_MCP_HTTP_LISTEN)"
+  case "$l" in "" | 127.* | localhost:* | "[::1]"*) continue ;; esac
+  section; row "TCP ${l##*:}" "KI-Client → $IP" "MCP über HTTPS (omp-mcp)"
+done
 # Handy-Kamera / -Monitor (WebRTC): Seite per HTTPS (TCP), Bild und Ton per UDP.
 for pid in $(pids_of omp-webrtc-gateway); do
   section; tcp="$(https_ports "$pid")"; udp="$(env_of "$pid" OMP_WEBRTC_ICE_PORT)"

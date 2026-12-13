@@ -7860,15 +7860,15 @@ Bedrohungsmodell §41.7 vorher fortschreiben.
 | 119.2 | erledigt 2026-12-13 (`DefaultOff`, `OMP_MODULES_ENABLE`, Modul `agentaccess`) |
 | 119.3 | erledigt 2026-12-13 (`internal/agentaccess`, Migration 0066, Routen mit `humanSession`; Not-Aus und Einstellungen über `PUT /api/v1/admin/agent-access/settings` statt eigener kill-switch-Route) |
 | 119.4 | erledigt 2026-12-13 (`agent_gate.go`, Feldlisten `shapes.go`; Freigabeliste ohne `interface`/`plan`/`drift`/`logs/summary`; Negativtests `agent_gate_test.go`) |
-| 119.5 | offen |
+| 119.5 | erledigt 2026-12-13 (Dialog hinter Kopfzeilen-Knopf „KI“, `agent-panel.ts`; im Browser mit Mausklicks geprüft) |
 | 119.6 | erledigt 2026-12-13 (`mcp/`, Tests `mcp_test.go`: beide Protokollgenerationen, kein lauschender Socket) |
 | 119.7 | erledigt 2026-12-13 (alle Werkzeuge inkl. Stufe 2/3; fremde Texte als `{"untrusted": …}`, Seiten mit `nextCursor`) |
-| 119.8 | offen |
+| 119.8 | erledigt 2026-12-13 (Live-Lauf mit `mcp-check`, Handbücher de/en, Offline-Paket + SBOM; **nicht** im Update-Paket; Offline-Paket nicht neu gebaut) |
 | 119.9 | erledigt 2026-12-13 (Migration 0067, `agent_proposals.go`, `internal/playlistdoc`; Playlisten-Vorschläge nur mit Assets und Haltepunkten, Ziel ist der Automation-Node) |
-| 119.10 | offen |
+| 119.10 | erledigt 2026-12-13 (Workflow-Vorschlag live über den vorhandenen Import gespeichert; Playlisten-Vorschlag nicht an echter Automation geprüft) |
 | 119.11 | erledigt 2026-12-13 (Schema-Feld `effect`; SDK gibt es noch nicht aus, stattdessen Einstellung `configActions`; Sperrliste in `actions.go`) |
 | 119.12 | erledigt 2026-12-13 (Migration 0068, `agent_actions.go`; Negativtests `agent_actions_test.go`) |
-| 119.13 | offen |
-| 119.14 | offen |
-| 119.15 | offen (nach 119.14) |
+| 119.13 | erledigt 2026-12-13 (Freigabe live per Mausklick an `omp-source`, U+202E sichtbar maskiert) |
+| 119.14 | erledigt 2026-12-13 (Abnahmeliste ARCHITECTURE.md §41.11 mit offenen Punkten) |
+| 119.15 | erledigt 2026-12-13 **ohne OAuth** (`mcp/http.go`: eigenes Client-Geheimnis, Origin-Prüfung, TLS außerhalb von localhost; Abweichung §41.11) |
 

@@ -3495,3 +3495,35 @@ Der Text, der in das Multiviewer-Bild eingebrannt wird, folgt der Einstellung **
 **Tonspuren.** Bei „Vorhandener Node“ wählen Sie, welche Tonspuren die Leitung nimmt: eine Tonspur ist ein Name und eine Gruppe von Kanälen des Ton-Flows der Quelle (Kanalknöpfe, „Stereo-Paare“ legt sie automatisch an). Die Hauskanäle werden der Reihe nach mit den Spuren belegt. Ohne Auswahl laufen alle Kanäle unverändert. Dieselbe Quelle darf in mehreren Leitungen vorkommen, jede mit demselben Bild und anderen Tonspuren (z. B. Leitung „PGM Deutsch“: Spur 1–2, Leitung „International“: Spur 3–4). Die Zuordnung wird auch bei Stop/Start wiederhergestellt. Grenze: Tonspuren stammen aus **einem** Ton-Flow je Leitung; Spuren aus mehreren getrennten Ton-Flows in einer Leitung sind noch nicht möglich.
 
 **Leitungen als Quelle überall.** Sobald ein Event im Test oder auf Sendung läuft, erscheint jede Leitung in allen Quellenauswahlen (X/Y-Panel, Mischer, Playout …) unter dem Namen **MCR/Eventname/Leitung** (der Ton mit dem Zusatz „(Ton)“). Wird das Event oder die Leitung umbenannt, folgt der Name nach wenigen Sekunden.
+
+## 10p. KI-Zugang (KI-Assistenten anbinden)
+
+Ein KI-Programm (MCP-Client) kann die Anlage **lesen**, **Entwürfe vorschlagen** und **einzelne Änderungen beantragen**.
+Es ändert nie selbst etwas: gespeichert und freigegeben wird immer von einem Menschen. Die Funktion ist ab Werk
+ausgeschaltet; die Administration schaltet sie ein (HANDBUCH.md §12).
+
+**Was du brauchst:** vom Administrator die Funktionsrechte „KI-Zugang nutzen“ (`agent.use`), je nach Bedarf Stufe 2
+(`agent.stage2`), Stufe 3 (`agent.stage3`), „Anträge freigeben“ (`agent.approve`) und „KI: Protokolle lesen“
+(`agent.logs`). Die KI darf nie mehr als du selbst.
+
+**Zugang anlegen:** Kopfzeile **KI** → **Zugang anlegen**. Wähle die Stufe (1 nur lesen, 2 zusätzlich vorschlagen,
+3 zusätzlich beantragen), die Laufzeit (1 Stunde bis unbegrenzt, Vorgabe 8 Stunden), auf Wunsch ein Netz und eine
+Begrenzung auf einzelne Workflows oder Nodes. Das Token wird **nur einmal** angezeigt: in eine Datei mit Rechten 600
+speichern. Der Dialog zeigt den Eintrag für den MCP-Client. Vor Ablauf wirst du benachrichtigt; **Widerrufen** sperrt
+sofort.
+
+**Vorschläge (Stufe 2):** Sie erscheinen unter **KI**. „Prüfen und speichern …“ öffnet den Workflow-Entwurf im
+gewohnten Import mit Prüfung; erst dein „Importieren“ legt ihn an (gestoppt). Playlisten-Vorschläge hängst du mit „An
+Playlist anhängen“ an.
+
+**Anträge (Stufe 3):** Der Knopf zeigt die Zahl der wartenden Anträge, z. B. „KI (1)“. Jeder Antrag zeigt Node,
+Parameter bzw. Methode, **bisher → neu** und ob er **ON AIR** wirkt. Die Begründung stammt von der KI und ist
+ungeprüft. **Freigeben** führt genau das Gezeigte aus, **Ablehnen** verwirft. Ein Antrag verfällt nach 10 Minuten; hat
+sich der Zustand inzwischen geändert, wird er nicht ausgeführt. On-Air-Anträge aus deinem eigenen Zugang muss
+standardmäßig eine zweite Person freigeben. Take, Cut, Auto, Play und ähnliche zeitkritische Schaltungen kann eine KI
+nicht beantragen.
+
+**Datenschutz:** Was die KI liest, geht an das Sprachmodell — bei einem Modell in der Cloud verlässt es die Anlage.
+OMP gibt nur ausgewählte Felder heraus; Passwörter, Adressen, Benutzernamen und Freitexte werden entfernt oder durch
+Platzhalter ersetzt. Vertrauliches in einer Node- oder Workflow-Bezeichnung erkennt der Filter nicht. Verbinde den
+KI-Client nicht in derselben Sitzung mit Internet-Werkzeugen. Jede Anfrage steht im Audit-Log („via“).

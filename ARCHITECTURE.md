@@ -5531,7 +5531,7 @@ genannt). Die Tests entstehen im Schritt, der die Gegenmaßnahme baut; 119.14 ha
 | T10 | **Replay/Ablauf von Freigaben** | Einmaligkeit per atomarem Statuswechsel, Ablauf, Zufalls-ID | zweite Freigabe desselben Antrags → 409; Freigabe nach Ablauf → 410; parallele Doppel-Freigabe → genau eine Ausführung |
 | T11 | **TOCTOU** (Zustand ändert sich zwischen Antrag und Freigabe) | Vorbedingungen (alter Wert, Instanz-ID, Deskriptor-Prüfsumme) werden bei der Freigabe neu geprüft | Parameter zwischen Antrag und Freigabe von Hand geändert / Instanz neu gestartet → Freigabe → 409 „Zustand geändert“, nichts ausgeführt |
 | T12 | **Freigabe ohne Mensch** (Token gibt sich selbst frei; Skript im Ursprung der Shell; CSRF) | Freigabe-Route nur Cookie-Sitzung + Same-Origin; Stufe 3 nur mit zweitem Ursprung; Funktionsrecht `agent.approve`; Vier-Augen optional | Freigabe mit `ompai_`-Token, mit Sitzungs-JWT als Bearer, mit fremdem `Origin` → 403; Stufe 3 einschalten ohne `OMP_UI_ORIGIN_LISTEN` → abgelehnt; Aufruf der Freigabe-Route aus dem iframe einer isolierten Node-Oberfläche → 403 (Browser) |
-| T13 | **DNS-Rebinding / Origin** (HTTP-Transport) | nur stdio; HTTP erst mit Schritt 119.15 (Origin-Prüfung → 403, nur 127.0.0.1, Autorisierung nach Spec) | `omp-mcp` öffnet keinen lauschenden Socket (Prüfung über `/proc/self/net`); für 119.15: Anfrage mit `Origin: http://evil.example` → 403 |
+| T13 | **DNS-Rebinding / Origin** (HTTP-Transport) | stdio ist Standard; HTTP (119.15) nur ausdrücklich: Origin-Prüfung → 403, ohne TLS nur localhost, eigenes Client-Geheimnis (keine OAuth-Autorisierung, §41.11) | `omp-mcp` öffnet keinen lauschenden Socket (Prüfung über `/proc/self/net`); für 119.15: Anfrage mit `Origin: http://evil.example` → 403 |
 | T14 | **Ressourcenerschöpfung** | Token-Bucket und Gleichzeitigkeitsgrenze je Zugang im Orchestrator; Grenzen für offene Vorschläge/Anträge; Antwort- und Körpergrößen; Zeitgrenzen in `omp-mcp`; KI-Last nie vor Bedienlast | 200 Anfragen in 1 s → ab Grenze 429 mit `Retry-After`; Bedien-Route einer anderen Person bleibt dabei unter Zielzeit; 21. offener Antrag → 429 |
 | T15 | **Lieferkette des SDK** | eigenes Go-Modul, Version fest (go.sum), nur bewusste Updates, `govulncheck` in `security.yml` für `mcp/`, Lizenzinventar, SBOM (`make sbom`), Orchestrator ohne SDK | CI-Prüfung: `go list -m all` des Orchestrators enthält kein `modelcontextprotocol`; `govulncheck` für `mcp/` läuft |
 | T16 | **Betriebseinfluss / Verfügbarkeit** | Modul opt-in, Not-Aus, keine Abhängigkeit des Betriebs vom KI-Zugang | ohne `OMP_MODULES_ENABLE`: alle KI-Routen 404, Tokens 401, Routentabelle sonst unverändert; Not-Aus sperrt laufende Zugänge binnen ≤ 3 s |
@@ -5596,3 +5596,51 @@ zusätzlich zu `RedactJSON`.
 **Bedrohung T20 (Filterlücke):** Gegenmaßnahme ist die Feldliste. Negativtest: Testbestand mit markierten Werten
 (IP, Passwort, Benutzername, E-Mail, Vertragstext) in allen Quellen; **keine** Antwort irgendeiner freigegebenen
 Route enthält eine Markierung; ein neu hinzugefügtes Feld erscheint nicht.
+
+### 41.11 Stand der Umsetzung und Abnahme (13.12.2026)
+
+**Gebaut:** Modul `agentaccess` (aus per Voreinstellung), Zugänge, KI-Schranke mit Feldliste, `omp-mcp` (stdio; optional
+Streamable HTTP), Vorschläge, Anträge mit Freigabe, Oberfläche „KI“ in der Kopfzeile.
+
+**Abweichungen vom Plan:**
+
+- Die Oberfläche ist ein Dialog hinter dem Knopf „KI“ in der Kopfzeile (auch für Personen ohne Administration), kein
+  eigener Reiter in der Administration.
+- Not-Aus und Einstellungen laufen über `PUT /api/v1/admin/agent-access/settings`.
+- Das Rust-SDK gibt `effect` noch nicht aus; herabgestuft wird über die Einstellung `configActions`.
+- Playlisten-Vorschläge bestehen nur aus Assets und Haltepunkten; die KI hat kein Asset-Verzeichnis.
+- **Netzzugang ohne OAuth:** 119.15 meldet Clients mit einem eigenen Geheimnis dieses Servers an. Die
+  Autorisierung der MCP-Spezifikation (2026-07-28: Protected Resource Metadata nach RFC 9728, Zielgruppenbindung nach
+  RFC 8707) ist nicht umgesetzt, weil OMP keinen Autorisierungsserver hat. Clients, die sie verlangen, verbinden sich
+  nicht. Das Client-Geheimnis wird nicht an OMP weitergereicht, und OMP nimmt es nicht an.
+- `omp-mcp` liegt im Offline-Paket, **nicht** im Update-Paket (ein neues Ziel würde von bereits ausgelieferten
+  Supervisor-Versionen abgelehnt).
+
+**Abnahme** (automatisiert = Go-Test im Repo, „live“ = am laufenden Orchestrator mit `omp-source` und Chromium,
+Wegwerf-Datenbank):
+
+| # | Nachweis | Nicht geprüft |
+|---|---|---|
+| T1 | `mcp_test.go` (fremder Text nur unter `untrusted`), `agent_actions_test.go` (Antrag ändert nichts) | Verhalten eines echten Sprachmodells |
+| T2 | `TestProtocolToolsAndInjection` (Werkzeugliste byte-gleich) | |
+| T3 | `TestAgentActions`, `TestAgentScopeAndRights` (Rechte beider Personen, `X-OMP-User` wirkungslos) | |
+| T4 | `TestAgentAccessTokenLifecycle` | TLS-Betrieb |
+| T5 | `TestAgentAccessTokenLifecycle`, `TestHTTPTransport`, `TestConfigRefusesUnsafeSetups` | direkter Node-Port (Nodes prüfen dort kein OMP-Token) |
+| T6 | `TestAgentGateDeniesEveryUnlistedRoute` | |
+| T7 | `TestAgentScopeAndRights`, `TestAgentResponsesCarryNoSensitiveData` | Antwort-Obergrenze nicht als eigener Test |
+| T8 | `TestAgentResponsesCarryNoSensitiveData`, `mcp_test.go` (kein Token auf stderr) | Durchsicht des Orchestrator-Logs |
+| T9 | `TestAgentActions` (falscher Hash, veränderte Anfrage), `agent-logic_test.ts`; live: Anzeige alt/neu, U+202E sichtbar | |
+| T10 | `TestAgentActions` (zweite, abgelaufene, zehn parallele Freigaben) | |
+| T11 | `TestAgentActions` (Wert geändert, Instanz neu gestartet) | |
+| T12 | `TestAgentActions` (KI-Token, Sitzungs-JWT, fremde Herkunft, zweiter Ursprung), `TestAgentActionsNeedIsolation`; live: Freigabe per Mausklick | Versuch aus einem echten Node-iframe |
+| T13 | `noListenSocket` (stdio), `TestHTTPTransport`, `TestHTTPConfig` | Netzbetrieb mit echtem Zertifikat |
+| T14 | `TestAgentRateLimit`, `TestAgentProposals` (21. Vorschlag) | Antwortzeit der Bedienung unter Last |
+| T15 | CI-Schritt „Orchestrator ohne MCP-SDK“, `govulncheck` für `mcp/`, SBOM | CI-Lauf (noch nicht gepusht) |
+| T16 | `TestAgentDisabledModule`; live: Not-Aus → nächste Anfrage 401 | |
+| T17 | `TestAgentScopeAndRights`; live: Audit-Ansicht zeigt „via“ | vollständiger Zählerabgleich |
+| T18 | `TestAgentProposals`, `TestAgentActions` (fremder Zugang) | |
+| T19 | `TestActionClass` | |
+| T20 | `TestAgentResponsesCarryNoSensitiveData`, `filter_test.go` | |
+
+Nicht geprüft außerdem: ein echter KI-Client (nur der SDK-Prüfclient `mcp-check`), Playlisten-Vorschlag an einer echten
+Automation.

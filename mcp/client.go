@@ -58,18 +58,9 @@ func loadConfig(getenv func(string) string) (*config, error) {
 	}
 	token := strings.TrimSpace(getenv("OMP_MCP_TOKEN"))
 	if f := getenv("OMP_MCP_TOKEN_FILE"); f != "" {
-		st, err := os.Stat(f)
-		if err != nil {
-			return nil, fmt.Errorf("Token-Datei: %w", err)
+		if token, err = readSecretFile(f); err != nil {
+			return nil, err
 		}
-		if st.Mode().Perm()&0o077 != 0 {
-			return nil, fmt.Errorf("Token-Datei %s ist für andere lesbar (Rechte %o) — bitte chmod 600", f, st.Mode().Perm())
-		}
-		b, err := os.ReadFile(f)
-		if err != nil {
-			return nil, fmt.Errorf("Token-Datei: %w", err)
-		}
-		token = strings.TrimSpace(string(b))
 	}
 	if !strings.HasPrefix(token, tokenPrefix) {
 		return nil, errors.New("kein KI-Zugangs-Token (OMP_MCP_TOKEN_FILE oder OMP_MCP_TOKEN, beginnt mit " + tokenPrefix + ")")
@@ -154,4 +145,20 @@ func (c *config) call(ctx context.Context, method, path string, query url.Values
 		return nil, errors.New("OMP: Antwort ist kein JSON")
 	}
 	return out, nil
+}
+
+// readSecretFile liest ein Geheimnis aus einer Datei, die nur der Besitzer lesen darf.
+func readSecretFile(f string) (string, error) {
+	st, err := os.Stat(f)
+	if err != nil {
+		return "", fmt.Errorf("Token-Datei: %w", err)
+	}
+	if st.Mode().Perm()&0o077 != 0 {
+		return "", fmt.Errorf("Token-Datei %s ist für andere lesbar (Rechte %o) — bitte chmod 600", f, st.Mode().Perm())
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return "", fmt.Errorf("Token-Datei: %w", err)
+	}
+	return strings.TrimSpace(string(b)), nil
 }

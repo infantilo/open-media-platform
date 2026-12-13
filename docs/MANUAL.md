@@ -1394,3 +1394,28 @@ show which thread occupied the core.
 - Implementation plan/status: `UMSETZUNG.md` (status checklist at the end)
 - Individual decisions/blocker history: `docs/decisions.md`
 - Building your own node type (SDK tutorial): `docs/entwicklung/NODE-TUTORIAL.md`
+
+## 12. Setting up AI access (MCP)
+
+**Switch on:** `OMP_MODULES_ENABLE=agentaccess` in the orchestrator's environment (e.g. `deploy/dev/omp.env`), then
+restart. Without it there are neither routes nor tokens. **Stage 3** additionally needs `OMP_UI_ORIGIN_LISTEN` (node
+UIs in their own origin), otherwise requests are refused (OMP-6004).
+
+**Build `omp-mcp`:** `make mcp` → `bin/omp-mcp` (included in the offline package). It runs on the AI client's machine.
+
+| Variable | Meaning |
+|---|---|
+| `OMP_MCP_URL` | orchestrator address; `https://`, `http://` only on the same machine |
+| `OMP_MCP_TOKEN_FILE` | file with the access token, mode 600 (or `OMP_MCP_TOKEN`) |
+| `OMP_MCP_CA_FILE` | your own certificate authority |
+
+**Network access (optional, off):** `OMP_MCP_HTTP_LISTEN=127.0.0.1:8095` runs `omp-mcp` as an HTTP server (`/mcp`)
+instead of stdio. Required: `OMP_MCP_HTTP_CLIENT_TOKEN_FILE` (a separate secret of at least 32 characters, mode 600,
+not the OMP token; e.g. `openssl rand -base64 48`). Beyond the local machine only with `OMP_MCP_HTTP_TLS_CERT` and
+`OMP_MCP_HTTP_TLS_KEY`. Browser origins only if listed in `OMP_MCP_HTTP_ORIGINS`. The OAuth authorization of the MCP
+specification is **not** implemented; clients that require it will not connect.
+
+**Check:** `bin/mcp-check bin/omp-mcp` (with the variables above) lists the tools and calls the reading ones.
+
+**Operation:** kill switch and release of free-text groups under **AI → Administration**. Revoked, expired and
+session-revoked accesses are refused within seconds. Limits: ARCHITECTURE.md §41.8.

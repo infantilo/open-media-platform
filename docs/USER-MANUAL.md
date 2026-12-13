@@ -3454,3 +3454,32 @@ The tab **MCR** is the workstation of the master control room. It has five pages
 **Audio tracks.** With "Existing node" you choose which audio tracks the line takes: an audio track is a name and a group of channels of the audio flow of the source (channel buttons, "Stereo pairs" creates them automatically). The house channels are filled with the tracks in order. Without a selection all channels run unchanged. The same source may appear in several lines, each with the same picture and different audio tracks (e.g. line "PGM German": tracks 1–2, line "International": tracks 3–4). The assignment is also restored on stop/start. Limit: audio tracks come from **one** audio flow per line; tracks from several separate audio flows in one line are not yet possible.
 
 **Lines as a source everywhere.** As soon as an event is in test or on air, every line appears in all source selections (X/Y panel, mixer, playout …) under the name **MCR/event name/line** (the audio with the suffix "(audio)"). If the event or the line is renamed, the name follows after a few seconds.
+
+## 10p. AI access (connecting AI assistants)
+
+An AI program (MCP client) can **read** the installation, **propose drafts** and **request single changes**. It never
+changes anything itself: a person always saves and approves. The feature is off by default; the administrator switches
+it on (MANUAL.md §12).
+
+**What you need:** the feature rights “use AI access” (`agent.use`) and, as required, stage 2 (`agent.stage2`),
+stage 3 (`agent.stage3`), “approve requests” (`agent.approve`) and “AI: read logs” (`agent.logs`). The AI may never do
+more than you.
+
+**Create an access:** header **KI/AI** → **Create access**. Choose the stage (1 read only, 2 also propose, 3 also
+request), the lifetime (1 hour to unlimited, default 8 hours), optionally a network and a limit to single workflows or
+nodes. The token is shown **once**: save it to a file with mode 600. The dialog shows the entry for the MCP client.
+You are notified before it expires; **Revoke** blocks it at once.
+
+**Proposals (stage 2):** they appear under **AI**. “Review and save …” opens the workflow draft in the usual import
+with its checks; only your “Import” creates it (stopped). Playlist proposals are added with “Append to playlist”.
+
+**Requests (stage 3):** the button shows how many are waiting, e.g. “AI (1)”. Each request shows node, parameter or
+method, **before → new** and whether it affects **ON AIR**. The reason is written by the AI and unverified.
+**Approve** executes exactly what is shown, **Reject** drops it. A request expires after 10 minutes; if the state has
+changed meanwhile it is not executed. On-air requests from your own access need a second person by default. Take, cut,
+auto, play and similar time-critical switching cannot be requested by an AI.
+
+**Data protection:** whatever the AI reads goes to the language model — with a cloud model it leaves your site. OMP
+only returns selected fields; passwords, addresses, user names and free text are removed or replaced by placeholders.
+The filter cannot recognise confidential information inside a node or workflow label. Do not connect the AI client to
+internet tools in the same session. Every request is in the audit log (“via”).

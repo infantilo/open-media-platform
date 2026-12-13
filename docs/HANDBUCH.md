@@ -1415,3 +1415,29 @@ zeigen, welcher Thread den Kern belegt hat.
 - Umsetzungsplan/Status: `UMSETZUNG.md` (Status-Checkliste am Ende)
 - Einzelentscheidungen/Blocker-Historie: `docs/decisions.md`
 - Eigenen Node-Typ bauen (SDK-Tutorial): `docs/entwicklung/NODE-TUTORIAL.md`
+
+## 12. KI-Zugang (MCP) einrichten
+
+**Einschalten:** `OMP_MODULES_ENABLE=agentaccess` in der Umgebung des Orchestrators (z. B. `deploy/dev/omp.env`) und neu
+starten. Ohne diese Zeile gibt es weder Routen noch Tokens. Für **Stufe 3** zusätzlich `OMP_UI_ORIGIN_LISTEN` (§
+Node-Oberflächen im eigenen Ursprung), sonst lehnt OMP Anträge ab (OMP-6004).
+
+**`omp-mcp` bauen:** `make mcp` → `bin/omp-mcp` (im Offline-Paket enthalten). Er läuft auf dem Rechner des KI-Clients.
+
+| Variable | Bedeutung |
+|---|---|
+| `OMP_MCP_URL` | Adresse des Orchestrators; `https://`, `http://` nur auf demselben Rechner |
+| `OMP_MCP_TOKEN_FILE` | Datei mit dem Zugangs-Token, Rechte 600 (alternativ `OMP_MCP_TOKEN`) |
+| `OMP_MCP_CA_FILE` | eigene Zertifizierungsstelle |
+
+**Netzzugang (optional, aus):** `OMP_MCP_HTTP_LISTEN=127.0.0.1:8095` startet `omp-mcp` als HTTP-Server (`/mcp`) statt
+über stdio. Pflicht: `OMP_MCP_HTTP_CLIENT_TOKEN_FILE` (eigenes Geheimnis mit mindestens 32 Zeichen, Rechte 600, nicht
+das OMP-Token; z. B. `openssl rand -base64 48`). Außerhalb des eigenen Rechners nur mit `OMP_MCP_HTTP_TLS_CERT` und
+`OMP_MCP_HTTP_TLS_KEY`. Browser-Herkünfte nur, wenn in `OMP_MCP_HTTP_ORIGINS` genannt. Die OAuth-Autorisierung der
+MCP-Spezifikation ist **nicht** umgesetzt; Clients, die sie verlangen, verbinden sich nicht.
+
+**Prüfen:** `bin/mcp-check bin/omp-mcp` (mit den Variablen oben) listet die Werkzeuge und ruft die lesenden auf.
+
+**Betrieb:** Not-Aus und Freigabe von Freitextgruppen unter **KI → Verwaltung** (Administration). Widerrufene,
+abgelaufene und durch Sitzungs-Ende der Person ungültige Zugänge werden binnen Sekunden abgewiesen. Grenzen:
+ARCHITECTURE.md §41.8.

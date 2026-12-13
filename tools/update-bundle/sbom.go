@@ -25,7 +25,7 @@ import (
 )
 
 // Ausgelieferte Go-Module (Verzeichnisse relativ zum Wurzelverzeichnis).
-var sbomGoDirs = []string{"orchestrator", "supervisor", "host-agent", "nodes/mock", "nodes/omp-vfa", "nodes/omp-vfa-vision"}
+var sbomGoDirs = []string{"orchestrator", "supervisor", "host-agent", "nodes/mock", "nodes/omp-vfa", "nodes/omp-vfa-vision", "mcp"}
 
 type cdxBOM struct {
 	BOMFormat    string          `json:"bomFormat"`
