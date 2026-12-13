@@ -31106,5 +31106,6 @@ eigener Zustand und wird nie als gesund dargestellt.
 ## Nachtrag 2026-12-13: MCP-Go-SDK geprüft und eingebunden (Kap. 119.6)
 
 `github.com/modelcontextprotocol/go-sdk` v1.9.1, nur im eigenen Modul `mcp/` (Orchestrator ohne neue Abhängigkeit, CI-Prüfung in
-`security.yml`). Lizenzen: `THIRD-PARTY-NOTICES.md`. `govulncheck` für `mcp/` ohne Befund (Toolchain 1.26.11). Beide Protokollgenerationen
+`security.yml`). Lizenzen: `THIRD-PARTY-NOTICES.md`. `govulncheck` für `mcp/` (13.12.2026, Toolchain 1.26.11): keine Befunde in Abhängigkeiten; drei Befunde in `net/http` der Standardbibliothek
+(GO-2026-7049/-7051/-7052, behoben in 1.26.12), die den Orchestrator genauso treffen. Beide Protokollgenerationen
 per Test belegt (`mcp/mcp_test.go`): `initialize` (2025-11-25) und `server/discover` mit `_meta` (2026-07-28) gegen denselben stdio-Server.
