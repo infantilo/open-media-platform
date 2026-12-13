@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -30,12 +31,30 @@ type proc struct {
 	cmd    *exec.Cmd
 	in     io.WriteCloser
 	out    *bufio.Scanner
-	stderr *strings.Builder
+	stderr *syncBuffer
+}
+
+// syncBuffer: der Kindprozess schreibt stderr aus einer eigenen Goroutine, während der Test liest.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
 
 func start(t *testing.T, bin string, env ...string) *proc {
 	t.Helper()
-	p := &proc{cmd: exec.Command(bin), stderr: &strings.Builder{}}
+	p := &proc{cmd: exec.Command(bin), stderr: &syncBuffer{}}
 	p.cmd.Env = env
 	p.cmd.Stderr = p.stderr
 	in, _ := p.cmd.StdinPipe()

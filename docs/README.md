@@ -15,5 +15,5 @@ per Pfad gelesen wird.
 | `entwicklung/` | Node-Tutorial, Module schreiben |
 | `berichte/` | Abschluss-, Audit- und Konformitätsberichte |
 | `ebu-diagrams/` | Architekturgrafiken und die EBU-Präsentation |
-| `screenshots/`, `hero.png` | Bilder |
+| `screenshots/`, `hero.png` | Bilder (`hero.html` ist die Quelle des Hero-Bilds) |
 | `examples/`, `midi/`, `bcp-007-03/`, `descriptor-v0.schema.json` | Beispiele, Prüfwerte und Schemas (von Tests eingebunden, Pfade nicht ändern) |

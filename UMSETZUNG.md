@@ -7870,5 +7870,5 @@ Bedrohungsmodell §41.7 vorher fortschreiben.
 | 119.12 | erledigt 2026-12-13 (Migration 0068, `agent_actions.go`; Negativtests `agent_actions_test.go`) |
 | 119.13 | erledigt 2026-12-13 (Freigabe live per Mausklick an `omp-source`, U+202E sichtbar maskiert) |
 | 119.14 | erledigt 2026-12-13 (Abnahmeliste ARCHITECTURE.md §41.11 mit offenen Punkten) |
-| 119.15 | erledigt 2026-12-13 **ohne OAuth** (`mcp/http.go`: eigenes Client-Geheimnis, Origin-Prüfung, TLS außerhalb von localhost; Abweichung §41.11) |
+| 119.15 | erledigt 2026-12-13 **ohne OAuth** (Nutzerentscheidung: später absichern; `mcp/http.go`: eigenes Client-Geheimnis, Origin-Prüfung, TLS außerhalb von localhost; Abweichung §41.11) |
 

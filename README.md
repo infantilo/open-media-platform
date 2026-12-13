@@ -27,6 +27,7 @@
 | AMWA NMOS IS-08 | Audio channel mapping | Real `audiomixmatrix` routing over the standard API, round-trip live-verified |
 | AMWA BCP-003-01 | Secure transport for the NMOS control plane | Registry over TLS, opt-in, same model as orchestrator↔node mTLS |
 | AMWA BCP-007-03 | MXL as a standardized NMOS transport, not a proprietary one | Own schema-conformance tool against the real published JSON schemas (spec too new for an official AMWA suite yet) |
+| Model Context Protocol, revisions 2026-07-28 and 2025-11-25 | Optional access for AI assistants (`omp-mcp`) | Go tests with the official Go SDK client and a live run with our own test client; **not yet run with a third-party AI client**; OAuth authorization not implemented |
 | AMWA BCP-008-01/02 | Receiver/sender health status | Real signals (GStreamer jitterbuffer stats, PTP lock, DeckLink cable lock, SRT stats), live-verified |
 | MXL v1.1.0 + `release/v1.1` maintenance fixes (Media eXchange Layer) | Zero-copy local media exchange | Read/write path run against MXL's own independent reference tools, both directions, down to actual pixels |
 | TAMS API 8.2 (Time-addressable Media Store) + AppNotes 0002, 0005, 0008, 0010, 0019, 0024 | Record live MXL flows into a time-addressed store (MPEG-TS or fragmented MP4 with init segments), replay and time-shift, clip export, retention; client only, no store of its own | Tested against a test server that enforces the spec rules and against the specification's own mock server (requests and responses checked against its JSON schemas); end to end with real sources and `ffprobe`; playback into a real MXL domain. **Not yet run against a production store**; strict CMAF brands not checked |
@@ -97,7 +98,7 @@ I'm excited to see how this approach evolves and look forward to exchanging idea
 **Contents:** [Quickstart](#quickstart) ·
 [Screenshots](#screenshots) · [What's in the box](#whats-in-the-box)
 (standard-based core, flow editor & workflows, business process engine
-& asset catalog, microservices, reliability & operations) · [What
+& asset catalog, microservices, AI access, reliability & operations) · [What
 OpenMediaPlatform does not do](#what-openmediaplatform-does-not-do) ·
 [Status](#status) · [License](#license) · [Related
 project](#related-project)
@@ -830,6 +831,25 @@ host networking and a named data volume are supported; removing the last
 version also removes the image and the volume). Packages exist for
 automatic subtitles, OGraf and the intercom. Instances running in
 containers report their CPU and RAM like native ones.
+
+**AI access (MCP)** — optional and **off by default**. An AI assistant connects through `omp-mcp`, a separate program
+speaking the Model Context Protocol (stdio; HTTP only if you switch it on). It works on top of the normal HTTP API with
+a token of its own that can never do more than the person who created it:
+
+- **Read:** nodes, parameters, workflows, instances, alarms, diagnosis, error codes, logs. Only listed fields leave the
+  system; passwords, addresses, user names and free text are removed or replaced by placeholders.
+- **Propose:** drafts of workflows and playlist items. A person reviews and saves them in the normal UI.
+- **Request:** a single parameter change or method call. A person sees before → new and whether it affects on air, then
+  approves or rejects. Take, cut, auto, play and similar switching cannot be requested at all.
+- **Control:** expiring or unlimited tokens with warning before expiry, scope limits, audit log, emergency stop.
+
+Whatever the assistant reads goes to its language model; with a cloud model it leaves your site. Network access uses a
+secret of its own, not the OAuth authorization of the MCP specification (planned). Setup:
+[`docs/MANUAL.md`](docs/MANUAL.md) §12; threat model and limits (German): [`ARCHITECTURE.md`](ARCHITECTURE.md) §41.
+
+**Skills for AI assistants** in [`skills/`](skills/): [`omp-operator`](skills/omp-operator/SKILL.md) (work with a running
+installation over `omp-mcp`) and [`omp-node-builder`](skills/omp-node-builder/SKILL.md) (build a new node and check it
+against the node contract).
 
 **Reliability & operations**
 

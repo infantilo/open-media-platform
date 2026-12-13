@@ -5613,6 +5613,7 @@ Streamable HTTP), Vorschläge, Anträge mit Freigabe, Oberfläche „KI“ in de
   Autorisierung der MCP-Spezifikation (2026-07-28: Protected Resource Metadata nach RFC 9728, Zielgruppenbindung nach
   RFC 8707) ist nicht umgesetzt, weil OMP keinen Autorisierungsserver hat. Clients, die sie verlangen, verbinden sich
   nicht. Das Client-Geheimnis wird nicht an OMP weitergereicht, und OMP nimmt es nicht an.
+  **Entschieden 13.12.2026:** vorerst ohne OAuth, Absicherung folgt später.
 - `omp-mcp` liegt im Offline-Paket, **nicht** im Update-Paket (ein neues Ziel würde von bereits ausgelieferten
   Supervisor-Versionen abgelehnt).
 
