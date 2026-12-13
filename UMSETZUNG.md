@@ -7526,3 +7526,349 @@ Stand 2026-12-10.
   Receivers wird von einzelnen Nodes (u. a. Viewer) nicht ausgewertet, sie lösen über `sender_id` auf. Keine Prüfung mit
   einem Test-Werkzeug der AMWA.
 
+## Kapitel 119: KI-Zugang über MCP — Stufe 1 Lesen, Stufe 2 Entwerfen, Stufe 3 Ausführen mit Freigabe (Nutzerauftrag 2026-12-13, **nur Entwurf, noch kein Code**)
+
+**Auftrag (Nutzer):** KI-Assistenten erhalten über MCP einen zusätzlichen Zugang zur vorhandenen Orchestrator-API,
+in drei Stufen, „von Anfang an so sicher wie möglich“. Entwurf, Normgrundlage (MCP-Revision `2026-07-28`, Go-SDK
+v1.9.1), Bestand, Lücken, **Bedrohungsmodell T1–T20** und Ausgabefilter (§41.10): `ARCHITECTURE.md` §41. Wo dort und hier etwas
+widerspricht, gilt §41.
+
+**Regeln für dieses Kapitel (zusätzlich zu §0):**
+
+- **Sicherheit zuerst:** Jeder Schritt baut die Negativtests der Bedrohungen, die er berührt (Spalte „T“), **im
+  selben Schritt**. Ohne grüne Negativtests gilt der Schritt nicht als fertig. Keine Gegenmaßnahme „für später“.
+- **Standard verweigern:** Freigabelisten, nie Sperrlisten. Eine neue Route ist für KI-Zugänge gesperrt, bis sie
+  ausdrücklich in die Liste kommt.
+- **Kein Medienpfad, kein Takt, kein Tally, keine framegenauen Schaltungen über MCP.** IS-12/14 nicht voraussetzen.
+- **Neue Routen:** Golden-Datei aktualisieren (`go run ./cmd/routetable -strip-source > cmd/routetable/testdata/routes.golden.json`),
+  nach dem Push CI prüfen. DB-Tests über `internal/dbtest` (isoliert), `go test -count=1 -p 1` nur für die
+  betroffenen Pakete (nie den ganzen Workspace; Platte und Wärme beachten, `nice`).
+- **Testkonten:** nur `claude-test-operator` bzw. eigens angelegte Testnutzer; nie Passwörter oder Zugänge
+  echter Konten ändern. Keine fremden Instanzen beenden.
+- **UI:** Texte über `t()` in `ui/shell/i18n/de.ts` und `en.ts`; Dialoge mit `omp-confirm`/`omp-prompt`, nie
+  `confirm/alert/prompt`; im Browser mit echter Maus prüfen; Bundles neu bauen vor Live-Prüfung.
+- **Doku:** neue Funktionen in `docs/BENUTZERHANDBUCH.md`, `docs/HANDBUCH.md`, `docs/USER-MANUAL.md`, `docs/MANUAL.md`;
+  Fehlercodes in `internal/errcodes` und `docs/FEHLERCODES.md`; keine Hersteller- oder Produktnamen von KI-Anbietern
+  oder Clients, keine Vergleiche mit Fremdprojekten.
+- **Normen:** MCP-Aussagen nur mit Abschnitt der Revision `2026-07-28` (§41.2). Erscheint eine neue Revision, erst
+  lesen, dann §41.2 fortschreiben.
+
+### Übersicht
+
+| Schritt | Inhalt | T | Verifikation (Kurzform) |
+|---|---|---|---|
+| 119.1 | Vorprüfung: Geheimnisse in Leseantworten finden und schließen | T8 | Befundliste in §41.4; Go-Tests je Fund |
+| 119.2 | Opt-in-Module + Modul `agentaccess` (Gerüst, Not-Aus) | T16 | ohne Freischaltung 404/401; Golden-Datei sonst unverändert |
+| 119.3 | KI-Zugänge (Tokens): Tabelle, Store, Anmeldung, Widerruf, Funktionsrechte | T4, T5, T18 | Go-Tests Ablauf/Widerruf/Epoch/Löschung/Netzbindung |
+| 119.4 | KI-Schranke: Freigabeliste Stufe 1, Objektgrenze, Rate, Schwärzung, Audit jedes Zugriffs | T3, T6, T7, T8, T14, T17 | Test über die ganze Routentabelle; 429; Audit-Spalte `via` |
+| 119.5 | Oberfläche „KI-Zugänge“ (eigene + Administration + Not-Aus) | T4, T16 | Browser mit echter Maus; Logiktests |
+| 119.6 | `omp-mcp` Gerüst: eigenes Go-Modul, SDK-Prüfung, stdio, Konfiguration, erste Lesewerkzeuge | T2, T5, T8, T13, T15 | JSON-RPC-Tests über stdio gegen Attrappe; kein lauschender Socket |
+| 119.7 | Restliche Lesewerkzeuge, `untrusted`-Kennzeichnung, Paging/Obergrenzen | T1, T7, T14 | Injection-Fixtures; Größenkappung |
+| 119.8 | Stufe 1 Ende-zu-Ende, Handbücher, CI, Paket, `make ports` | alle bis hier | echter Orchestrator + Test-Client; Abnahmeliste Stufe 1 |
+| 119.9 | Stufe 2: Vorschlagsablage (Workflow, Playlist), Prüfung, Werkzeuge `omp_propose_*` | T1, T6, T14, T18 | Go-Tests; Vorschlag schreibt nie produktiv |
+| 119.10 | Stufe 2: Oberfläche „Vorschläge“, Übernahme im vorhandenen Editor durch die Person | T1, T9 | Browser; Speichern nur über bestehende Routen |
+| 119.11 | Deskriptor-Feld `effect` + Aktionskatalog aus Deskriptoren | T19 | Schema-/SDK-/Contract-Tests; fremder Node bleibt `onair` |
+| 119.12 | Stufe 3: Anträge, kanonische Form + Hash, Vorbedingungen, Freigabe-Route, Ausführung | T3, T9, T10, T11, T12, T17, T18 | Negativtests 409/410/403; genau eine Ausführung |
+| 119.13 | Stufe 3: Freigabe-Oberfläche + Werkzeuge `omp_request_*` | T9, T12 | Browser mit echter Maus; Anzeige = Ausführung |
+| 119.14 | Stufe 3 Ende-zu-Ende, Sicherheitsabnahme T1–T20, Handbücher | alle | Abnahmeliste vollständig; Live-Lauf an `omp-source` |
+| 119.15 | Streamable HTTP (optional einschaltbar) mit Autorisierung nach Spezifikation | T4, T5, T13 | Origin → 403; Zielgruppenbindung |
+
+Stufe 1 = 119.1–119.8, Stufe 2 = 119.9–119.10, Stufe 3 = 119.11–119.14. Jede Stufe ist für sich lieferbar;
+eine Stufe wird erst begonnen, wenn die vorige abgenommen ist.
+
+### 119.1 Vorprüfung: Geheimnisse in Leseantworten (T8)
+
+**Ziel:** Bevor irgendein KI-Zugang lesen darf, ist geklärt, welche Lese-Routen Geheimnisse ausliefern.
+**Baut auf:** Routentabelle (`cmd/routetable`), `launcher.Instance.ExtraEnv` (`json:"extraEnv,omitempty"`),
+`launcher/envfilter.go` (`envDeniedSuffix`), `support.RedactJSON`, Einladungen der Handy-Kamera
+(`GET /api/v1/nodes/{id}/invites`, Node `omp-webrtc-gateway/src/invite.rs`).
+**Tun:**
+1. Alle GET-Routen der Golden-Datei durchgehen, die für Stufe 1 in Frage kommen (Liste in 119.4); je Route
+   nachsehen, ob die Antwort Zugangsdaten, Token, Passwörter, Schlüssel, Einladungs-Links oder URLs mit
+   Zugangsdaten enthalten kann. Für Node-Parameter: Deskriptoren der eigenen Nodes nach Namen wie `*password*`,
+   `*passphrase*`, `*token*`, `*key*`, `*secret*`, `*url*` durchsuchen.
+2. Befund als Tabelle in `ARCHITECTURE.md` §41.4 Nr. 4 nachtragen (Route, Feld, wer sieht es heute, Maßnahme).
+3. Schließen, was **heute schon** ein Leck für jeden Angemeldeten ist (z. B. `extraEnv`-Werte mit
+   geheimnisverdächtigen Namen in API-Antworten schwärzen; Einladungs-Token nur mit `operate` am Node). Größere
+   Umbauten nur als Befund notieren und dem Nutzer vorlegen (§0 Regel 8).
+
+**Verifikation:** Go-Test je geschlossenem Fund (Antwort enthält den Wert nicht mehr, berechtigte Bedienung
+funktioniert weiter); `go test -count=1` der betroffenen Pakete grün; Befundtabelle vorhanden.
+
+### 119.2 Opt-in-Module und Modul `agentaccess` (T16)
+
+**Baut auf:** `internal/module` (`registry.go`, `DisabledFromEnv` liest `OMP_MODULES_DISABLE`), Module in
+`internal/modules/*`, `docs/entwicklung/MODULE-SCHREIBEN.md`, `internal/runtimesettings`.
+**Fehlt:** Module, die **ohne** ausdrückliches Einschalten nicht laden.
+**Tun:**
+1. Optionale Modul-Schnittstelle `DefaultOff() bool`; solche Module laden nur, wenn ihr Name in
+   `OMP_MODULES_ENABLE` steht (`OMP_MODULES_DISABLE` gewinnt). Das Routentabellen-Werkzeug erkennt die Bedingung
+   (`module:agentaccess`).
+2. Leeres Modul `internal/modules/agentaccess` (`DefaultOff = true`), Laufzeit-Not-Aus als Einstellung
+   (`runtimesettings`, Schlüssel z. B. `agent.killSwitch`), Funktionsrechte deklarieren: `agent.use`,
+   `agent.stage2`, `agent.stage3`, `agent.approve`, `agent.logs`.
+3. Hinweis in `make ports` (`deploy/dev/ports.sh`): „KI-Zugang: kein eigener Port“ (nur wenn eingeschaltet).
+
+**Verifikation:** Go-Tests: ohne `OMP_MODULES_ENABLE` registriert das Modul nichts (alle seine Routen 404), mit
+Freischaltung schon; `OMP_MODULES_DISABLE=agentaccess` gewinnt; Routentabelle ohne Freischaltung **unverändert**
+gegenüber der Golden-Datei (nur Bedingung ergänzt); bestehende Modul-Tests grün.
+
+### 119.3 KI-Zugänge (T4, T5, T18)
+
+**Baut auf:** `internal/supportaccess/store.go` (Muster: Präfix, SHA-256, `Verify` mit 3-s-Cache, `Touch`,
+`Revoke`, Höchstzahl), `authGate.authenticate` (Zweig für `supportaccess.TokenPrefix`), `auth.Principal`,
+`auth.Service.RevokeSessions`/`SessionsEpoch`, `authz.Store.HasFeature`, Löschpfad von Nutzern (`DeleteUser`,
+`DeleteFeatureGrantsBySubject`).
+**Fehlt:** widerrufbare, eingeschränkte Tokens im Namen einer Person (die vorhandenen Dienst-Tokens sind
+Instanz-Tokens bzw. für alle Nodes gleich, §41.4 Nr. 6).
+**Tun:**
+1. Migration (nächste freie Nummer, derzeit nach `0065`): Tabelle `agent_access` (ID, Hash, Person, Stufe 1–3,
+   Objektgrenze JSON, erlaubtes Netz, Notiz, angelegt, Ablauf, widerrufen, Epoch der Person bei Anlage, letzte
+   Nutzung/Adresse, Zähler). Präfix `ompai_`, Token = Präfix + ID + „.“ + 32 Byte Zufall.
+2. Store mit `Create` (nur für die anfragende Person; Laufzeit frei bis unbegrenzt, Vorgabe 8 h; höchstens 10 aktive je
+   Person), `List` (eigene; Administration: alle), `Revoke`, `RevokeAllOf(person)`, `Verify` (Ablauf, Widerruf,
+   Not-Aus, Person existiert und ist aktiv, Epoch unverändert, `agent.use` und Stufenrecht noch vorhanden,
+   Netzbindung).
+3. `authGate.authenticate`: Zweig für `ompai_` wie für Support, aber **ohne** den Support-Sonderweg (keine
+   Umgehung von `authz`); liefert einen Principal mit dem Namen der Person und einem Feld für den Zugang (ID, Stufe,
+   Grenze). KI-Tokens sind keine JWTs. `bearerToken`: `ompai_` nur aus dem `Authorization`-Kopf (nicht Query, nicht
+   Cookie).
+4. Routen im Modul: `GET/POST /api/v1/agent-access`, `DELETE /api/v1/agent-access/{id}`, Administration
+   `GET /api/v1/admin/agent-access`, `POST /api/v1/admin/agent-access/kill-switch`. **Alle nur mit Cookie-Sitzung**
+   (ein KI-Token darf keine Zugänge verwalten). Golden-Datei aktualisieren.
+5. Löschen/Sperren einer Person und `RevokeSessions` widerrufen ihre KI-Zugänge mit.
+6. Ablauf-Benachrichtigung: Hinweis in der Oberfläche (und über die vorhandenen Benachrichtigungswege, vorher
+   `internal/alertsink` prüfen) mit einstellbarem Vorlauf (Vorgabe 24 h, bei kürzerer Laufzeit 1 h), je Zugang
+   genau einmal; Go-Test dafür.
+
+**Verifikation (Go, isolierte DB):** Token nur einmal im Klartext (Antwort von `POST`), in der DB nur Hash;
+401 nach Ablauf, nach Widerruf, nach `RevokeSessions`, nach Löschen der Person, nach Entzug von `agent.use`, bei
+Not-Aus (≤ 3 s), von fremdem Netz bei Netzbindung; `ompai_` in `?access_token=` und als Cookie → 401;
+`ompai_` an `/api/v1/instances/{id}/service-token` → abgewiesen; Verwalten von Zugängen mit einem KI-Token → 403;
+Person B sieht/widerruft Zugänge von A nicht (404).
+
+### 119.4 KI-Schranke (T3, T6, T7, T8, T14, T17)
+
+**Baut auf:** `supportReadOnly`/`supportMayRead` (`support_access_handlers.go`) als Muster einer äußeren
+Freigabeliste in der Handler-Kette am Ende von `NewServer` (`server.go`), `support.RedactJSON`, `audit.Store`
+(Spalten username, method, path, node_id, status; `async.go`), `limits.go`, `WorkflowRoleFinder.FindRoleForNode`.
+**Fehlt:** Audit von GET, Spalte für den Zugang, Ratenbegrenzung, Objektgrenze.
+**Tun:**
+1. Middleware `agentGate` neben `supportReadOnly`: greift nur bei `ompai_`-Token. Freigabeliste Stufe 1 (nur GET,
+   exakte Pfade/Muster), Ausgangsliste: `/api/v1/nodes`, `/api/v1/nodes/{id}/descriptor`, `…/state`,
+   `…/params/{name}`, `…/diagnosis`, `/api/v1/instances`, `/api/v1/graph`, `/api/v1/workflows`,
+   `/api/v1/workflows/{id}`, `…/interface`, `…/plan`, `…/drift`, `/api/v1/hosts`, `/api/v1/alarms/acks`,
+   `/api/v1/errorcodes`, `/api/v1/mcr/alarms/history`; mit `agent.logs` zusätzlich `/api/v1/logs`,
+   `/api/v1/logs/summary` (das Adminrecht der Person gilt weiterhin) und `/api/v1/playout/channels/{id}/as-run`.
+   **Nicht** in der Liste: `invites`, `stream`, `ui/*`, `/api/v1/events`, `ext/*`, `admin/*`, alle Downloads.
+   Befund aus 119.1 berücksichtigen.
+2. Objektgrenze: liegt der Node/Workflow außerhalb der Grenze des Zugangs → 404 (verrät keine Existenz);
+   Listenantworten werden auf die Grenze gefiltert.
+3. Ratenbegrenzung je Zugang (Token-Bucket, z. B. 10/s, Spitze 20, Gleichzeitigkeit 4; Werte als Einstellung),
+   429 mit `Retry-After`. Mit der Standardbibliothek, kein neues Modul im Orchestrator.
+4. Antwort: Größe begrenzen (z. B. 1 MiB, sonst Fehler mit Hinweis auf Paging), JSON durch `RedactJSON`,
+   `Cache-Control: no-store`.
+   **Davor der Feldfilter aus §41.10** (Feldliste je Route, Platzhalter, Freitext zurückgehalten) mit dem
+   Negativtest T20. Die Freischaltung einzelner Freitext-Gruppen ist eine Administrationseinstellung.
+5. Audit: Migration ergänzt `audit_log.via` (NULL = wie bisher); **jede** KI-Anfrage (auch GET und abgewiesene)
+   wird mit `via = <Zugangs-ID>` geschrieben (asynchron). Die Audit-Ansicht zeigt die Spalte.
+
+**Verifikation (Go):** Ein Test iteriert über **alle** Routen der Golden-Datei mit Stufe-1-Token: alles außerhalb
+der Liste → 403, die Liste → wie für die Person; eine zusätzlich registrierte Fantasie-Route → 403 (Standard
+verweigern); `PUT /api/v1/playout/channels/{id}/state` und `POST /api/v1/mcr/events/{id}/transition` → 403;
+Person ohne Recht auf Node X → wie bisher abgewiesen; `X-OMP-User: admin` ändert nichts; Instanz mit `extraEnv`
+`FOO_PASSWORD` → `[entfernt]`; 30 schnelle Anfragen → 429 ab Grenze, gleichzeitig bleibt eine Bedien-Route einer
+anderen Person schnell; Audit enthält jede Anfrage mit `via`; Stufe-1-Token ohne `agent.logs` → `/api/v1/logs` 403.
+
+### 119.5 Oberfläche „KI-Zugänge“ (T4, T16)
+
+**Baut auf:** `ui/shell/support-panel.ts` (Anlegen mit einmaliger Anzeige, Liste, Widerruf), `admin-view.ts`,
+`feature-grants-logic.ts`, `audit-panel.ts`, `dialog-kit.ts`.
+**Tun:** Bereich „KI-Zugänge“ (nur sichtbar mit Modul + `agent.use`): Anlegen (Stufe, Laufzeit, Objektgrenze per
+Auswahl, Netz, Notiz), Token **einmal** anzeigen mit Kopierknopf und Beispiel-Konfiguration für `omp-mcp` (ohne
+Produktnamen), Hinweis Datenschutz/Cloud-Modelle (§41.8), Liste mit letzter Nutzung und Adresse, Widerrufen.
+Administration: alle Zugänge, Widerrufen, **Not-Aus**. Audit-Ansicht: Filter „über KI-Zugang“.
+
+**Verifikation:** Logiktests (Deno) für Formular und Liste; Browser mit echter Maus: anlegen → Token einmal
+sichtbar, nach Neuladen nicht mehr; widerrufen → Liste zeigt „widerrufen“, Token liefert 401; Not-Aus → alle 401;
+Texte de/en.
+
+### 119.6 `omp-mcp` Gerüst und erste Lesewerkzeuge (T2, T5, T8, T13, T15)
+
+**Baut auf:** `ARCHITECTURE.md` §41.2 (Revision `2026-07-28`, stdio), §41.5; Go-SDK
+`github.com/modelcontextprotocol/go-sdk` v1.9.1.
+**Tun:**
+1. **SDK prüfen, bevor es eingebunden wird** (§0 Regel 5, Ergebnis in `docs/decisions.md`): Lizenztexte (MIT +
+   Apache-2.0) in `THIRD-PARTY-NOTICES.md` und `docs/LIZENZ-INVENTAR.md`; transitive Abhängigkeiten
+   (`go mod graph`) auflisten; `govulncheck`; prüfen, dass ein stdio-Server mit dem SDK sowohl `server/discover`
+   (`2026-07-28`) als auch `initialize` (Generation `2025-11-25`) beantwortet — wenn nicht, Optionen vorlegen.
+2. Neues Go-Modul `mcp/` (eigene `go.mod`, Version fest), Programm `omp-mcp`. Konfiguration: `OMP_MCP_URL`
+   (Pflicht `https://`, außer Loopback), `OMP_MCP_TOKEN_FILE` (Modus 0600 Pflicht, sonst Abbruch mit Meldung) oder
+   `OMP_MCP_TOKEN`, optional `OMP_MCP_CA_FILE`. Logs nur auf stderr, nie das Token. Keine Weiterleitungen über
+   Ursprungsgrenzen.
+3. Werkzeuge (statische Namen und Beschreibungen, `readOnlyHint: true`): `omp_list_nodes`, `omp_describe_node`
+   (Deskriptor + aktuelle Werte, als Daten), `omp_get_param`, `omp_list_workflows`, `omp_get_workflow`. Ergebnisse
+   als `structuredContent` mit `outputSchema` und zusätzlich als Text.
+4. `.github/workflows/security.yml`: `mcp` in die `govulncheck`-Liste; CI-Prüfung „Orchestrator hängt nicht vom
+   SDK ab“.
+
+**Verifikation (Go, in `mcp/`):** Test startet `omp-mcp` als Kindprozess mit einer Orchestrator-Attrappe
+(`httptest.NewTLSServer`) und spricht JSON-RPC über stdin/stdout: `tools/list` liefert genau die festen Werkzeuge
+und ist byte-gleich bei präpariertem Deskriptor (T2); `omp_describe_node` liefert den Deskriptor nur im Ergebnis;
+`http://`-URL zu fremdem Rechner → Start verweigert; Token-Datei 0644 → Start verweigert; stderr enthält das Token
+nicht; nach dem Start besitzt der Prozess keinen lauschenden Socket (T13); `go list -m all` im Orchestrator ohne
+`modelcontextprotocol` (T15).
+
+### 119.7 Restliche Lesewerkzeuge, fremde Texte, Obergrenzen (T1, T7, T14)
+
+**Baut auf:** Freigabeliste aus 119.4; `GET /api/v1/nodes/{id}/diagnosis` (Kap. 72/73), `GET /api/v1/errorcodes`.
+**Tun:** Werkzeuge `omp_list_instances`, `omp_get_graph`, `omp_list_alarms`, `omp_list_hosts`, `omp_diagnose_node`,
+`omp_explain_error`, mit `agent.logs`: `omp_search_logs`, `omp_get_asrun`. Jedes Ergebnis trennt **eigene Felder**
+(IDs, Zahlen, Zustände) von **fremden Texten** (Asset-Titel, Metadaten, Redaktionstexte, Lognachrichten,
+Fehlertexte von Nodes, Namen fremder Nodes) unter `untrusted`; fremde Texte: Länge kappen (z. B. 500 Zeichen),
+Steuer- und Bidi-Zeichen entfernen, Zeilenumbrüche normalisieren. Paging (`cursor`), feste Höchstmengen je
+Werkzeug, Zeitgrenze je Aufruf. Personen-, Adress- und Freitextfelder filtert bereits der
+Orchestrator (119.4, §41.10); `omp-mcp` verlässt sich darauf und ergänzt nichts Eigenes.
+
+**Verifikation:** Fixtures mit Injection-Texten in Asset-Titel, Logzeile und Node-Fehlertext: erscheinen nur unter
+`untrusted`, gekappt, ohne Steuerzeichen; U+202E wird entfernt; Ergebnis über Höchstmenge → gekappt mit
+`nextCursor`; Zeitgrenze greift gegen eine absichtlich langsame Attrappe.
+
+### 119.8 Stufe 1 Ende-zu-Ende und Auslieferung
+
+**Tun:** Lauf am echten Stack (eigene Testinstanzen, `claude-test-operator`, Modul per `OMP_MODULES_ENABLE`
+eingeschaltet): ein Test-Client auf Basis des Go-SDK (in `mcp/`, z. B. `mcp/cmd/mcp-check`) ruft jedes Werkzeug
+auf; Abgleich mit dem Audit. `make`-Ziel für `omp-mcp`; Aufnahme ins Update-/Offline-Paket, Modul standardmäßig
+aus (§41.9 Nr. 3); `make sbom` enthält das Modul. Handbücher (Einrichten, Stufe 1, Datenschutz, Grenzen
+§41.8, Not-Aus), Fehlercodes.
+
+**Verifikation:** Abnahmeliste Stufe 1 (T1–T8, T13–T17, soweit Stufe 1) einzeln abgehakt mit Testname; Live-Lauf
+dokumentiert (Werkzeug, Ergebnis gekürzt, Audit-Zeile); Not-Aus während des Laufs → nächste Anfrage 401;
+Handbücher de/en; `sh docs/entwicklung/doku-index.sh`.
+
+### 119.9 Stufe 2: Vorschlagsablage (T1, T6, T14, T18)
+
+**Baut auf:** `POST /api/v1/workflows/import/preview` (Prüflogik in `internal/workflows`, u. a. `importcheck.go`),
+Playlisten-Dokument „omp-playlist“ (`internal/modules/newscut/export.go`; Gegenstück in der Automation,
+`playlist.import` mit `append`), Entwurfszustände der Prozessdefinitionen (`internal/process/types.go`) als Vorbild.
+**Fehlt:** Entwurfszustände für Workflows und Playlisten.
+**Tun:** Tabelle `agent_proposals` (Zufalls-ID, Person, Zugang, Art `workflow|playlist`, Ziel (Workflow-ID bzw.
+Channel), Inhalt ≤ 1 MiB, Prüfergebnis, Status `offen|übernommen|verworfen|abgelaufen`, Ablauf 7 Tage); höchstens
+20 offene je Zugang. Prüfung beim Ablegen mit den **vorhandenen** Prüffunktionen (die Playlisten-Prüfung als
+gemeinsames Paket aus `newscut` herauslösen, nicht kopieren). Routen `POST /api/v1/agent-proposals` (nur KI-Token
+Stufe ≥ 2 und `agent.stage2`), `GET` (eigene), `POST …/{id}/discard`. Freigabeliste Stufe 2 = Stufe 1 + diese Routen.
+MCP-Werkzeuge `omp_propose_workflow`, `omp_propose_playlist_append`, `omp_proposal_status`.
+
+**Verifikation (Go):** Vorschlag ändert keinen Workflow und keine Playlist (Zählung vor/nach); ungültiger Vorschlag
+wird mit Prüfmeldung gespeichert und als „ungültig“ markiert; Stufe-1-Token → 403; 21. offener Vorschlag → 429;
+Vorschlag von A mit Token von B → 404; der Freigabeliste-Test aus 119.4 läuft für Stufe 2 erneut über alle Routen.
+
+### 119.10 Stufe 2: Oberfläche „Vorschläge“ (T1, T9)
+
+**Baut auf:** Workflow-Import mit Vorschau in der Shell, Playout „An Playlist anhängen“ (Kap. 116.10),
+`ui/shell/dialog-kit.ts`.
+**Tun:** Liste offener Vorschläge (eigene; mit `configure` auch die anderer Personen), Kennzeichnung „von KI-Zugang
+… der Person …“, Prüfergebnis. „Öffnen“ lädt den Vorschlag in den **vorhandenen** Editor mit Unterschied zum
+Ist-Stand; Speichern läuft über die bestehende Route mit den Rechten der Person (nicht über eine neue
+Vorschlags-Route); danach Status `übernommen` (mit Verweis im Audit). Fremde Texte des Vorschlags werden als Text
+gerendert, nie als HTML.
+
+**Verifikation:** Logiktests; Browser mit echter Maus: Vorschlag öffnen, ändern, speichern → Workflow gespeichert,
+Audit zeigt die Person (ohne `via`) als Speichernde und den Vorschlag als Herkunft; Vorschlag mit `<img onerror>`
+im Namen wird als Text angezeigt; Handbuch-Abschnitt Stufe 2.
+
+### 119.11 Deskriptor-Feld `effect` und Aktionskatalog (T19)
+
+**Baut auf:** `docs/descriptor-v0.schema.json` (`additionalProperties: false`), `nodes/omp-node-sdk/src/descriptor.rs`
+(`ParamSpec`, `MethodSpec`), Mock-Node `nodes/mock/internal/descriptor`, `tools/contract-check`, Katalog-Herkunft
+„nativ“ (Commit 5f964471).
+**Tun:** Optionales Feld `effect` (`none|config|onair`) für Parameter und Methoden, additiv; fehlt → `onair`.
+Eigene Nodes nur dort kennzeichnen, wo es eindeutig ist (z. B. Anzeige-/Messparameter `none`). Orchestrator:
+Aktionskatalog im Modul = nicht-`readonly` Parameter + Methoden laufender Nodes; Klasse aus dem Deskriptor nur bei
+Herkunft „nativ“, sonst `onair`; Konfigurationsliste zum Hochstufen; feste Sperrliste (Methoden mit Zeitbezug wie
+`playAt`, Take/Cut/Auto-artige Methoden — vollständige Liste im Schritt aus den Deskriptoren erheben und in §41.6
+nachtragen). IS-12/14-Mapping-Notiz in `docs/decisions.md` ergänzen (nur Hinweis, keine Implementierung).
+
+**Verifikation:** Schema-Test (ohne `effect` gültig, mit `effect` gültig, falscher Wert ungültig);
+`cargo test -p omp-node-sdk`; Contract-Check grün; Go-Test: fremder Node mit `effect: none` → Klasse `onair`;
+gesperrte Methode erscheint nicht im Katalog.
+
+### 119.12 Stufe 3: Anträge und Freigabe (T3, T9, T10, T11, T12, T17, T18)
+
+**Baut auf:** Aktionskatalog (119.11); Ausführen über den eigenen Router mit den Rechten einer Person (Selbsttest/
+Support-Paket in `server.go`); `cookieRequestAllowed` (`session_cookie.go`); `requireVerbOnNode`; `uiorigin`
+(Voraussetzung §41.6).
+**Tun:**
+1. Tabelle `agent_actions` (Zufalls-ID, Person, Zugang, kanonische Anfrage, SHA-256, Vorbedingungen, Klasse,
+   Begründung ≤ 500 Zeichen, Status `wartet|ausgeführt|abgelehnt|abgelaufen|fehlgeschlagen`, freigebende Person,
+   Ergebnis, Zeiten; Ablauf 10 min); höchstens 20 wartende je Zugang.
+2. `POST /api/v1/agent-actions` (KI-Token Stufe 3, `agent.stage3`): nur Aktionen aus dem Katalog; Typ- und
+   Bereichsprüfung gegen den Deskriptor; die antragstellende Person muss `operate` am Node haben; Vorbedingungen
+   erfassen (aktueller Wert, Instanz-ID, Deskriptor-Prüfsumme).
+3. `POST /api/v1/agent-actions/{id}/approve` und `…/reject`: **nur Cookie-Sitzung** (jedes Bearer-Token → 403),
+   Same-Origin wie `cookieRequestAllowed`, `agent.approve` + `operate` am Node; der Körper trägt den angezeigten
+   Hash. Ablauf: Hash vergleichen → Vorbedingungen neu prüfen → atomar `wartet → ausgeführt`
+   (`UPDATE … WHERE status='wartet' AND expires_at > now()`) → gespeicherte kanonische Anfrage über den eigenen
+   Router ausführen → Ergebnis speichern. Vier-Augen-Einstellung je Klasse (Standard: an für `onair`, aus für `config`).
+   Platzhalter im Antrag (§41.10) löst der Orchestrator vor dem Bilden der kanonischen Form auf.
+4. Stufe 3 lässt sich nur einschalten, wenn `OMP_UI_ORIGIN_LISTEN` gesetzt ist; sonst Fehlercode mit Erklärung.
+5. Audit: Antrag (Person, `via`), Freigabe (freigebende Person, Hash), Ausführung (Status).
+
+**Verifikation (Go, Node-Attrappe zählt Aufrufe):** ohne Freigabe 0 Aufrufe; Freigabe mit KI-Token, mit
+Sitzungs-JWT als Bearer, mit fremdem `Origin` → 403, 0 Aufrufe; falscher Hash → 409; Wert zwischendurch geändert
+oder Instanz neu gestartet → 409; zweite Freigabe → 409; nach Ablauf → 410; 10 parallele Freigaben → genau ein
+Aufruf; Antragsteller ohne `operate` → 403 beim Anlegen; Freigebende ohne `operate` → 403; Vier-Augen an und
+gleiche Person → 403; Antrag von A mit Token von B → 404; Stufe 3 ohne zweiten Ursprung → abgelehnt; der
+Freigabeliste-Test aus 119.4 läuft für Stufe 3 über alle Routen.
+
+### 119.13 Stufe 3: Freigabe-Oberfläche und Werkzeuge (T9, T12)
+
+**Tun:** Hinweis in der Kopfzeile bei wartenden Anträgen (über die vorhandenen Ereignisse), Freigabe-Dialog mit vom
+Orchestrator erzeugter Beschreibung: Node (Bezeichnung + ID), Parameter/Methode, Einheit, **alt → neu**, Klasse
+(On-Air rot), Ablaufzeit; Begründung der KI getrennt, als „ungeprüft, von der KI“ gekennzeichnet; Steuer-/
+Bidi-Zeichen sichtbar maskiert; Knöpfe „Freigeben“ und „Ablehnen“, keine Sammelfreigabe, kein „immer erlauben“.
+MCP-Werkzeuge `omp_request_param_change`, `omp_request_method_call` (`destructiveHint: true`) und
+`omp_action_status`; die Antwort sagt ausdrücklich, dass ein Mensch in OMP freigeben muss.
+
+**Verifikation:** Logiktests für die Anzeige (alt/neu, Maskierung von U+202E und Steuerzeichen); Browser mit echter
+Maus: Antrag stellen → Hinweis erscheint → Dialog zeigt genau die Aktion → Freigeben → Wert am echten Node
+nachgelesen; Ablehnen → Node unverändert; aus dem iframe einer isolierten Node-Oberfläche ist die Freigabe-Route
+nicht erreichbar (403).
+
+### 119.14 Stufe 3 Ende-zu-Ende und Sicherheitsabnahme
+
+**Tun:** Live-Lauf mit eigener `omp-source`-Instanz (ein Parameter mit Klasse `config`, einer mit `onair`,
+Vier-Augen an); Abnahmeliste T1–T20 aus `ARCHITECTURE.md` §41.7: je Bedrohung Testname, Ergebnis, Datum; was nicht
+automatisch prüfbar ist, ausdrücklich als „nicht geprüft“ vermerken. Handbücher (Stufe 3, Freigabe, Grenzen §41.8),
+Fehlercodes, `sh docs/entwicklung/doku-index.sh`.
+
+**Verifikation:** Abnahmeliste vollständig; alle Negativtests grün in CI; Live-Lauf dokumentiert.
+
+### 119.15 Streamable HTTP, optional einschaltbar (T4, T5, T13)
+
+Nach 119.14; standardmäßig aus, lokal (stdio) bleibt der Normalfall (§41.9 Nr. 4). Vorher den dann gültigen Stand von
+Transports und Authorization lesen. Mindestens: `Origin`-Prüfung (ungültig → 403), lokal nur 127.0.0.1,
+Kopf/Körper-Abgleich (400 `HeaderMismatch`), `GET`/`DELETE` → 405, Protected Resource Metadata (RFC 9728), Tokens
+nur mit Zielgruppe dieses Servers (RFC 8707), keine Durchreichung fremder Tokens, eigener Port in `make ports`.
+Bedrohungsmodell §41.7 vorher fortschreiben.
+
+**Stand je Schritt (2026-12-13):**
+
+| Schritt | Stand |
+|---|---|
+| 119.1 | offen |
+| 119.2 | offen |
+| 119.3 | offen |
+| 119.4 | offen |
+| 119.5 | offen |
+| 119.6 | offen |
+| 119.7 | offen |
+| 119.8 | offen |
+| 119.9 | offen |
+| 119.10 | offen |
+| 119.11 | offen |
+| 119.12 | offen |
+| 119.13 | offen |
+| 119.14 | offen |
+| 119.15 | offen (nach 119.14) |
+

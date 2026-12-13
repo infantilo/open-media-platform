@@ -119,6 +119,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7446 Kapitel 116: News Cut — Rohschnitt über mehrere Dateien
 7485 Kapitel 117: Prüfsignale und Messung für Latenz, A/V-Versatz und Bildqualität
 7514 Kapitel 118 — Zusammenspiel mit fremden MXL-Medienfunktionen (BCP-007-03 v1.0, BCP-004-01)
+7529 Kapitel 119: KI-Zugang über MCP — Stufe 1 Lesen, Stufe 2 Entwerfen, Stufe 3 Ausführen mit Freigabe
 
 ## ARCHITECTURE.md
 
@@ -162,3 +163,4 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 4859 38. MCR: Leitung als Patch, Rückweg als Regel (Kap. 113, 2026-12-01; Stand je Schritt in UMSETZUNG.md)
 4865 39. Medien-Netzüberwachung (Kap. 115, Entwurf 2026-12-03, noch kein Code)
 5222 40. News Cut: Rohschnitt über mehrere Dateien (Kap. 116, 2026-12-04; Stand siehe 40.6)
+5308 41. KI-Zugang über MCP (Kap. 119, Entwurf 2026-12-13, noch kein Code)
