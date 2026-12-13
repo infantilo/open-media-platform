@@ -94,6 +94,8 @@ export class AgentMenu {
   #token = "";
   #warned = false;
   #rendering = 0;
+  /** Ungespeicherte Einstellungen: solange wird nicht neu gezeichnet. */
+  #dirty = false;
 
   constructor(importWorkflow: ImportWorkflow) {
     this.#import = importWorkflow;
@@ -123,11 +125,13 @@ export class AgentMenu {
       this.#warned = own !== null;
     }
     // Offener Dialog: nur neu zeichnen, wenn sich an den Anträgen etwas ändern kann und niemand gerade tippt.
-    if (this.#body && this.#body.isConnected && !this.#token && !this.#body.contains(document.activeElement)) void this.#render();
+    const typing = this.#body?.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
+    if (this.#body?.isConnected && !this.#token && !this.#dirty && !typing) void this.#render();
   }
 
   open() {
     this.#token = "";
+    this.#dirty = false;
     void showDialog<boolean>(t("agent.title"), (body, done) => {
       this.#body = body;
       this.#close = () => done(true);
@@ -407,6 +411,7 @@ export class AgentMenu {
     const out: HTMLElement[] = [];
     const put = async (patch: Partial<Settings>) => {
       if (await send("PUT", "/api/v1/admin/agent-access/settings", { ...s, ...patch })) {
+        this.#dirty = false;
         showToast(t("agent.saved"), { variant: "info" });
         await this.#render();
       }
@@ -448,6 +453,7 @@ export class AgentMenu {
           configActions: actions.value.split("\n").map((x) => x.trim()).filter(Boolean),
         }), "omp-btn-primary"),
     );
+    form.addEventListener("input", () => (this.#dirty = true));
     out.push(form);
     out.push(el("div", "font-weight:600;margin:8px 0 6px;", t("agent.allAccesses")));
     const active = all.filter((a) => a.status === "active");

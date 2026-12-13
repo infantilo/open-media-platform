@@ -3799,4 +3799,6 @@ export const en: Record<keyof typeof de, string> = {
   "agent.set.selfOnAir": "Own on-air requests may be self-approved",
   "agent.set.lead": "Warning before expiry (hours)",
   "agent.set.configActions": "Actions of own nodes treated as setting instead of on air (one per line: nodeType/name)",
+  "aud.aiRead": "AI read: {p0}",
+  "aud.aiRequest": "AI request: {p0}",
 };

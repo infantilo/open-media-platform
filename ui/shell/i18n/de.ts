@@ -3798,4 +3798,6 @@ export const de = {
   "agent.set.selfOnAir": "Eigene On-Air-Anträge selbst freigeben erlaubt",
   "agent.set.lead": "Vorwarnung vor Ablauf (Stunden)",
   "agent.set.configActions": "Aktionen eigener Nodes, die als Einstellung statt On Air gelten (eine je Zeile: nodeType/name)",
+  "aud.aiRead": "KI-Abfrage: {p0}",
+  "aud.aiRequest": "KI-Anfrage: {p0}",
 };

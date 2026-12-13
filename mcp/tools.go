@@ -87,7 +87,7 @@ func tools() []tool {
 	node := map[string]any{"nodeId": strProp("ID des Nodes (aus omp_list_nodes)")}
 	return []tool{
 		{name: "omp_list_nodes", desc: "Listet die Nodes der Anlage (ID, Bezeichnung, erreichbar, Sender, Receiver).", props: pageProps(nil), readOnly: true, run: list("/api/v1/nodes")},
-		{name: "omp_describe_node", desc: "Beschreibt einen Node: Parameter und Methoden (mit Typ, Bereich, Wirkung) und die aktuellen Werte.", props: node, required: []string{"nodeId"}, readOnly: true,
+		{name: "omp_describe_node", desc: "Beschreibt einen Node: Parameter und Methoden (mit Typ, Bereich, Wirkung) und, soweit der Node sie gesammelt anbietet, die aktuellen Werte (sonst omp_get_param).", props: node, required: []string{"nodeId"}, readOnly: true,
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				id, err := a.id("nodeId")
 				if err != nil {

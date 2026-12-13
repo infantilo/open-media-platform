@@ -280,7 +280,8 @@ export class AuditPanel {
   #sentence(e: AuditRow): { icon: string; text: string; raw: string } {
     const d = describe(e, this.#resolvers(), tryT);
     const icon = CATEGORIES.find((c) => c.id === d.category)?.icon ?? "•";
-    const text = d.key ? t(d.key, d.params) : t("aud.generic", { p0: d.raw });
+    // Zeilen eines KI-Zugangs: auch Abfragen werden protokolliert und heißen so, nicht „Änderung“.
+    const text = d.key ? t(d.key, d.params) : t(!e.via ? "aud.generic" : e.method === "GET" ? "aud.aiRead" : "aud.aiRequest", { p0: d.raw });
     return { icon, text, raw: d.raw };
   }
 
