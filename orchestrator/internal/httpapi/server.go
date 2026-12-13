@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/accessrules"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/agentaccess"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/assetlinks"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/auth"
@@ -482,10 +483,17 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/auth/users", g.requireVerbGlobal(authz.VerbAdmin, handleListUsers(authSvc, authzStore, options.groups)))
 	mux.HandleFunc("DELETE /api/v1/auth/users/{name}", g.requireVerbGlobal(authz.VerbAdmin, afterDelete(handleDeleteUser(authSvc, authzStore, options.groups), func(r *http.Request) {
 		cleanAccessRules(options.accessStore, accessrules.SubjectUser, r.PathValue("name"))
+		if options.agent != nil {
+			_ = options.agent.Store.RevokeAllOf(r.Context(), r.PathValue("name"))
+		}
 	})))
 	mux.HandleFunc("PUT /api/v1/auth/users/{name}/password", g.requireVerbGlobal(authz.VerbAdmin, handleResetPassword(authSvc)))
 	mux.HandleFunc("PUT /api/v1/auth/users/{name}/org", g.requireVerbGlobal(authz.VerbAdmin, handleUpdateUserOrg(authSvc)))
-	mux.HandleFunc("POST /api/v1/auth/users/{name}/revoke-sessions", g.requireVerbGlobal(authz.VerbAdmin, handleRevokeSessions(authSvc)))
+	mux.HandleFunc("POST /api/v1/auth/users/{name}/revoke-sessions", g.requireVerbGlobal(authz.VerbAdmin, afterDelete(handleRevokeSessions(authSvc), func(r *http.Request) {
+		if options.agent != nil {
+			_ = options.agent.Store.RevokeAllOf(r.Context(), r.PathValue("name"))
+		}
+	})))
 
 	mux.HandleFunc("GET /api/v1/nodes", g.requireAuth(handleNodes(nodes)))
 	mux.HandleFunc("GET /api/v1/workflows/{id}/interface", g.requireAuth(handleWorkflowInterface(workflowSvc)))
@@ -1029,8 +1037,22 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		options.modules.Mount(moduleRoutes{mux: mux, g: g}, options.moduleDeps)
 	}
 
+	// KI-Zugang (Kap. 119): nur mit eingeschaltetem Modul `agentaccess`. Verwaltung und Freigaben nur mit Cookie-Sitzung.
+	var aiGuard *agentGuard
+	if options.agent != nil {
+		a := options.agent
+		aiGuard = &agentGuard{verifier: a.Store, settings: a.Settings, pseudonyms: agentaccess.NewPseudonyms(), limiter: agentaccess.NewLimiter(), names: a.Names, denied: recentSet{window: time.Minute}}
+		mux.HandleFunc("GET /api/v1/agent-access", g.humanSession(handleListOwnAgentAccess(a)))
+		mux.HandleFunc("POST /api/v1/agent-access", g.humanSession(handleCreateAgentAccess(a, options.domainAudit)))
+		mux.HandleFunc("DELETE /api/v1/agent-access/{id}", g.humanSession(handleRevokeAgentAccess(a, options.domainAudit, false)))
+		mux.HandleFunc("GET /api/v1/admin/agent-access", g.humanAdmin(handleListAllAgentAccess(a)))
+		mux.HandleFunc("DELETE /api/v1/admin/agent-access/{id}", g.humanAdmin(handleRevokeAgentAccess(a, options.domainAudit, true)))
+		mux.HandleFunc("GET /api/v1/admin/agent-access/settings", g.humanAdmin(handleGetAgentSettings(a)))
+		mux.HandleFunc("PUT /api/v1/admin/agent-access/settings", g.humanAdmin(handlePutAgentSettings(a, options.domainAudit)))
+	}
+
 	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []int { return foreignWebPorts(launcherSvc) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
-	return countRequests(reqCounters, noStoreForAPI(localizeEnglish(errorCodeHeader(supportReadOnly(g, mux)))))
+	return countRequests(reqCounters, noStoreForAPI(localizeEnglish(errorCodeHeader(agentGate(g, aiGuard, mux, supportReadOnly(g, mux))))))
 }
 
 // spaFallback liefert für die Kiosk-Routen /console/... (ARCHITECTURE.md

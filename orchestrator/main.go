@@ -72,6 +72,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/maintenance"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/materialize"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
+	agentaccessmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/agentaccess"
 	audiorulesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/audiorules"
 	extsvcmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
 	filesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/files"
@@ -417,7 +418,7 @@ func main() {
 	}
 	// Module (Kapitel 36): eigene Migrationen nach dem Kernschema. Ein Modul mit fehlgeschlagener Migration wird als
 	// `failed` markiert und nicht gemountet; der Kern startet trotzdem.
-	modules := module.NewRegistry(module.DisabledFromEnv()...)
+	modules := module.NewRegistry(module.DisabledFromEnv()...).Enable(module.EnabledFromEnv()...)
 	playoutSvc := &playoutmod.Services{}
 	audioRulesSvc := &audiorulesmod.Services{}
 	reviewMod := reviewmod.New(nil)                  // der Asset-Store folgt weiter unten (assetStore), vor dem Mounten der Routen
@@ -427,6 +428,10 @@ func main() {
 	filesMod := filesmod.New()                       // Dateien: Explorer, Papierkorb, „Datei fehlt“ (Kapitel 86); Anbindungen folgen unten
 	mcrMod := mcrmod.New()                           // Hauptkontrollraum (Kapitel 106): Workflow-Dienst und Nodes folgen unten
 	registerModules(modules, playoutSvc, audioRulesSvc, reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, mcrMod)
+	if err := modules.Register(agentaccessmod.New()); err != nil {
+		slog.Error("register module", "error", err)
+		os.Exit(1)
+	}
 	if err := modules.Migrate(ctx, database); err != nil {
 		slog.Error("module migration failed (affected modules are not mounted)", "error", err)
 	}
@@ -1967,6 +1972,14 @@ func main() {
 	}
 	go flows.Run(ctx, 10*time.Second)
 
+	// KI-Zugang (Kap. 119): nur mit OMP_MODULES_ENABLE=agentaccess.
+	var agentOpts []httpapi.HandlerOption
+	if modules.Active(agentaccessmod.Name) {
+		agentStore, agent := newAgentAccess(database, authzStore, moduleSettings{nodeSettingsStore}, hostStore)
+		agentOpts = append(agentOpts, httpapi.WithAgentAccess(agent))
+		go watchAgentExpiry(ctx, clusterNode, agentStore, alertSink, domainAuditStore)
+	}
+
 	handler := httpapi.NewHandler(cfg, store, hub, graphSvc, layoutStore, snapshotSvc, launcherSvc, consoleResolver, nodeHTTPClient, authSvc, authzStore, audit.NewAsyncLogger(auditStore, 16384), auditStore, hostStore, hostMetricsTracker, hostHistory, workflowSvc, placementEngine, profileStore, placementThresholds, nodeSettingsStore, backupSvc, supervisorClient, clusterNode, ioPortStore, logStore, logPublisher, processStore, processEngine, assetStore, httpapi.WithAlarmAckStore(alarmacks.NewStore(database)), httpapi.WithScriptCommands(scriptCommandNames), httpapi.WithFFmpegTools(ffmpegToolsStore), httpapi.WithDomainAudit(domainAuditStore, domainAuditStore), httpapi.WithAssetLinks(assetLinkStore), httpapi.WithStorageBackends(storageBackendSvc), httpapi.WithOrganizations(orgStore), httpapi.WithGroups(groupStore), httpapi.WithAccessRules(accessRuleStore, accessEngine), httpapi.WithDirectory(dirMgr, dirMap), httpapi.WithSigningKeyRotator(rotateSigningKey), httpapi.WithSourceTags(sourcetags.NewStore(database)), httpapi.WithSourceNamer(mcrMod.SourceName), httpapi.WithMXLDomains(mxlDomainStore), httpapi.WithWorkflowRuns(workflowRunStore), httpapi.WithUpdates(updateSvc, supervisorClient, backupSvc), httpapi.WithUpdateDistributor(updateDist), httpapi.WithCatalogDistributor(catalogDist), httpapi.WithHostSoftware(hostSoftwareSvc), httpapi.WithClusterRollout(clusterRollout, clusterRolloutToken), httpapi.WithNodeVersions(nodeVersionStore), httpapi.WithSettings(nodeOptionStore, systemSettingsStore, startupSkipped), httpapi.WithAlertMail(alertMailStore), httpapi.WithAlertStatus(alertStatusFn), httpapi.WithLocations(locations.NewStore(database)), httpapi.WithMaintenance(maintenanceMgr), httpapi.WithProfile(profileName, profileFindings), httpapi.WithDBHealth(func(ctx context.Context) (housekeeping.Health, error) {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
@@ -1977,7 +1990,7 @@ func main() {
 			return errors.New("no command channel")
 		}
 		return sg.Rotate(id, 5*time.Second)
-	}), httpapi.WithModules(modules, moduleDeps))
+	}), httpapi.WithModules(modules, moduleDeps), httpapi.Options(agentOpts...))
 
 	startModules(ctx, modules, moduleDeps, clusterNode)
 

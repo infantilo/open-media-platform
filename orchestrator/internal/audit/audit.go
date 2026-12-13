@@ -37,6 +37,8 @@ type Entry struct {
 	Path       string    `json:"path"`
 	NodeID     string    `json:"nodeId,omitempty"`
 	Status     int       `json:"status"`
+	// Via: ID des KI-Zugangs, über den die Anfrage kam (Kap. 119); leer = Person selbst.
+	Via string `json:"via,omitempty"`
 }
 
 // EventPublisher verteilt ein "audit.appended"-Event an alle verbundenen
@@ -83,6 +85,11 @@ func (s *Store) Log(username, method, path, nodeID string, status int) {
 	}
 }
 
+// LogVia wie Log, mit dem Zugang, über den die Anfrage kam (synchron).
+func (s *Store) LogVia(username, method, path, nodeID string, status int, via string) {
+	s.logBatch([]logJob{{username: username, method: method, path: path, nodeID: nodeID, status: status, via: via}})
+}
+
 // logBatch schreibt mehrere Einträge mit einem einzigen INSERT und löst nur
 // ein "audit.appended"-Event aus (Durchsatz bei vielen Schreibzugriffen).
 func (s *Store) logBatch(jobs []logJob) {
@@ -90,19 +97,23 @@ func (s *Store) logBatch(jobs []logJob) {
 		return
 	}
 	var sb strings.Builder
-	args := make([]any, 0, len(jobs)*5)
-	sb.WriteString(`INSERT INTO audit_log (username, method, path, node_id, status) VALUES `)
+	args := make([]any, 0, len(jobs)*6)
+	sb.WriteString(`INSERT INTO audit_log (username, method, path, node_id, status, via) VALUES `)
 	for i, j := range jobs {
 		if i > 0 {
 			sb.WriteByte(',')
 		}
-		n := i * 5
-		fmt.Fprintf(&sb, "($%d,$%d,$%d,$%d,$%d)", n+1, n+2, n+3, n+4, n+5)
+		n := i * 6
+		fmt.Fprintf(&sb, "($%d,$%d,$%d,$%d,$%d,$%d)", n+1, n+2, n+3, n+4, n+5, n+6)
 		var nodeIDArg any
 		if j.nodeID != "" {
 			nodeIDArg = j.nodeID
 		}
-		args = append(args, j.username, j.method, j.path, nodeIDArg, j.status)
+		var viaArg any
+		if j.via != "" {
+			viaArg = j.via
+		}
+		args = append(args, j.username, j.method, j.path, nodeIDArg, j.status, viaArg)
 	}
 	if _, err := s.db.Exec(sb.String(), args...); err != nil {
 		slog.Warn("audit log batch write failed", "error", err, "entries", len(jobs))
@@ -147,7 +158,7 @@ type Filter struct {
 
 // ListFiltered ist List mit Filtern (s. Filter), gleiche Cursor-Semantik.
 func (s *Store) ListFiltered(f Filter) ([]Entry, error) {
-	q := `SELECT id, occurred_at, username, method, path, coalesce(node_id, ''), status FROM audit_log WHERE true`
+	q := `SELECT id, occurred_at, username, method, path, coalesce(node_id, ''), status, coalesce(via, '') FROM audit_log WHERE true`
 	var args []any
 	add := func(v any) string {
 		args = append(args, v)
@@ -178,7 +189,7 @@ func (s *Store) ListFiltered(f Filter) ([]Entry, error) {
 				continue
 			}
 			p := add("%" + escapeLike(t) + "%")
-			ors = append(ors, "username ILIKE "+p+" OR path ILIKE "+p+" OR coalesce(node_id, '') ILIKE "+p)
+			ors = append(ors, "username ILIKE "+p+" OR path ILIKE "+p+" OR coalesce(node_id, '') ILIKE "+p+" OR coalesce(via, '') ILIKE "+p)
 		}
 		if len(ors) > 0 {
 			q += " AND (" + strings.Join(ors, " OR ") + ")"
@@ -202,7 +213,7 @@ func (s *Store) ListFiltered(f Filter) ([]Entry, error) {
 	entries := []Entry{}
 	for rows.Next() {
 		var e Entry
-		if err := rows.Scan(&e.ID, &e.OccurredAt, &e.Username, &e.Method, &e.Path, &e.NodeID, &e.Status); err != nil {
+		if err := rows.Scan(&e.ID, &e.OccurredAt, &e.Username, &e.Method, &e.Path, &e.NodeID, &e.Status, &e.Via); err != nil {
 			return nil, err
 		}
 		entries = append(entries, e)

@@ -42,6 +42,34 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/agent-access",
+    "auth": "custom:g.humanAdmin",
+    "when": "options.agent != nil",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/agent-access/settings",
+    "auth": "custom:g.humanAdmin",
+    "when": "options.agent != nil",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/agent-access/settings",
+    "auth": "custom:g.humanAdmin",
+    "when": "options.agent != nil",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/agent-access/{id}",
+    "auth": "custom:g.humanAdmin",
+    "when": "options.agent != nil",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/audit-log",
     "auth": "verb:Admin",
     "domain": "core"
@@ -430,6 +458,27 @@
     "method": "POST",
     "path": "/api/v1/admin/updates/{id}/distribute",
     "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/agent-access",
+    "auth": "custom:g.humanSession",
+    "when": "options.agent != nil",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agent-access",
+    "auth": "custom:g.humanSession",
+    "when": "options.agent != nil",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/agent-access/{id}",
+    "auth": "custom:g.humanSession",
+    "when": "options.agent != nil",
     "domain": "core"
   },
   {

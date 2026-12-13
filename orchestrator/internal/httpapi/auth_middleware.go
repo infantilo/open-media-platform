@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/agentaccess"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/auth"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/consoles"
@@ -246,8 +247,12 @@ func (g *authGate) authenticate(r *http.Request) (p auth.Principal, bypass bool,
 		}
 		return auth.Principal{}, true, true
 	}
+	// KI-Zugang (Kap. 119): gilt nur, wenn die KI-Schranke die Anfrage geprüft und den Zugang in den Kontext gelegt hat.
+	if grant, viaAgent := agentGrantFrom(r.Context()); viaAgent {
+		return agentPrincipal(grant), false, true
+	}
 	token, present := bearerToken(r)
-	if !present {
+	if !present || strings.HasPrefix(token, agentaccess.TokenPrefix) {
 		return auth.Principal{}, false, false
 	}
 	// Support-Zugang (Kap. 72.9): eigenes Token-Schema; die Einschränkung auf lesende, freigegebene Pfade erzwingt supportReadOnly.

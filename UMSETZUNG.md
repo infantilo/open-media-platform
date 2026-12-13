@@ -7857,9 +7857,9 @@ Bedrohungsmodell §41.7 vorher fortschreiben.
 | Schritt | Stand |
 |---|---|
 | 119.1 | erledigt 2026-12-13 (Befund §41.4; Tests `support`, `httpapi`, `routetable`, `omp-srt-gateway`; nicht live geprüft) |
-| 119.2 | offen |
-| 119.3 | offen |
-| 119.4 | offen |
+| 119.2 | erledigt 2026-12-13 (`DefaultOff`, `OMP_MODULES_ENABLE`, Modul `agentaccess`) |
+| 119.3 | erledigt 2026-12-13 (`internal/agentaccess`, Migration 0066, Routen mit `humanSession`; Not-Aus und Einstellungen über `PUT /api/v1/admin/agent-access/settings` statt eigener kill-switch-Route) |
+| 119.4 | erledigt 2026-12-13 (`agent_gate.go`, Feldlisten `shapes.go`; Freigabeliste ohne `interface`/`plan`/`drift`/`logs/summary`; Negativtests `agent_gate_test.go`) |
 | 119.5 | offen |
 | 119.6 | offen |
 | 119.7 | offen |

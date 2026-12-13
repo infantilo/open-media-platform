@@ -8,6 +8,7 @@ const maxBatch = 200
 type logJob struct {
 	username, method, path, nodeID string
 	status                         int
+	via                            string
 }
 
 // AsyncLogger entkoppelt Store.Log vom Request-Pfad: Einträge laufen über eine
@@ -44,8 +45,17 @@ func NewAsyncLogger(store *Store, buffer int) *AsyncLogger {
 // Log erfüllt httpapi.AuditLogger.
 func (a *AsyncLogger) Log(username, method, path, nodeID string, status int) {
 	select {
-	case a.jobs <- logJob{username, method, path, nodeID, status}:
+	case a.jobs <- logJob{username: username, method: method, path: path, nodeID: nodeID, status: status}:
 	default:
 		slog.Warn("audit log queue full, entry dropped", "username", username, "method", method, "path", path)
+	}
+}
+
+// LogVia wie Log, mit dem Zugang, über den die Anfrage kam (KI-Zugang, Kap. 119).
+func (a *AsyncLogger) LogVia(username, method, path, nodeID string, status int, via string) {
+	select {
+	case a.jobs <- logJob{username: username, method: method, path: path, nodeID: nodeID, status: status, via: via}:
+	default:
+		slog.Warn("audit log queue full, entry dropped", "username", username, "method", method, "path", path, "via", via)
 	}
 }

@@ -33,6 +33,8 @@ type AlarmAckStore interface {
 type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
+	// agent: KI-Zugang (Kap. 119), nil = Modul nicht eingeschaltet.
+	agent               *AgentAccess
 	mxlDomains          MXLDomainStore
 	dirAdmin            DirectoryAdmin
 	dirMaps             DirectoryMapService

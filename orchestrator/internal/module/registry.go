@@ -46,18 +46,44 @@ type Registry struct {
 	order    []string
 	mods     map[string]*entry
 	disabled map[string]bool
+	enabled  map[string]bool
 }
 
 // NewRegistry legt eine Registry an; `disable` (Namen) schaltet Module ab — sie werden weder gemountet noch gestartet
 // noch migriert, ihre Routen antworten mit 404 und ihr Tab fehlt.
 func NewRegistry(disable ...string) *Registry {
-	r := &Registry{mods: map[string]*entry{}, disabled: map[string]bool{}}
+	r := &Registry{mods: map[string]*entry{}, disabled: map[string]bool{}, enabled: map[string]bool{}}
 	for _, n := range disable {
 		if n = strings.TrimSpace(n); n != "" {
 			r.disabled[n] = true
 		}
 	}
 	return r
+}
+
+// Enable schaltet Module ein, die standardmäßig aus sind (`DefaultOffer`). Vor `Register` aufrufen; `disable` gewinnt.
+func (r *Registry) Enable(names ...string) *Registry {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" {
+			r.enabled[n] = true
+		}
+	}
+	return r
+}
+
+// Active meldet, ob das Modul registriert und weder abgeschaltet noch fehlgeschlagen ist.
+func (r *Registry) Active(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e, ok := r.mods[name]
+	return ok && e.state != StateDisabled && e.state != StateFailed
+}
+
+// EnabledFromEnv liest `OMP_MODULES_ENABLE` (Komma-Liste).
+func EnabledFromEnv() []string {
+	return strings.Split(os.Getenv("OMP_MODULES_ENABLE"), ",")
 }
 
 // DisabledFromEnv liest `OMP_MODULES_DISABLE` (Komma-Liste).
@@ -83,6 +109,9 @@ func (r *Registry) Register(m Module) error {
 	}
 	st := StateRegistered
 	if r.disabled[name] {
+		st = StateDisabled
+	}
+	if o, ok := m.(DefaultOffer); ok && o.DefaultOff() && !r.enabled[name] {
 		st = StateDisabled
 	}
 	r.mods[name] = &entry{m: m, state: st}

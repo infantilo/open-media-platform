@@ -45,6 +45,11 @@ type Starter interface {
 	Start(ctx context.Context, d Deps) error
 }
 
+// DefaultOffer: das Modul lädt nur, wenn sein Name in `OMP_MODULES_ENABLE` steht (Kap. 119.2).
+type DefaultOffer interface {
+	DefaultOff() bool
+}
+
 // UITab beschreibt einen Eintrag der Shell, den das Modul beisteuert (Kapitel 36.3). Die Shell kennt das Modul nicht:
 // sie liest die Tabs aus `GET /api/v1/modules`, lädt das ESM-Bundle und legt beim Aktivieren des Tabs das Custom Element an.
 type UITab struct {
