@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/playlistdoc"
 )
 
 // Ausgänge ohne Rendern: Liste für das Playout („direkt sendbar“) und OpenTimelineIO.
@@ -76,7 +77,7 @@ func directPlayout(d Doc, rate review.Rate, sources map[string]Source) ([]Playou
 // (Format „omp-playlist“ Version 1, Felder wie in omp-playout-automation). Die Datei holt sich die Automation über den
 // Asset-Bezug; Clips ohne Asset können nicht geladen werden.
 func playlistDocument(events []PlayoutEvent, sources map[string]Source) (string, []string) {
-	items := []map[string]any{}
+	items := []playlistdoc.Item{}
 	var why []string
 	for i, e := range events {
 		s := sources[e.Ref]
@@ -84,17 +85,14 @@ func playlistDocument(events []PlayoutEvent, sources map[string]Source) (string,
 			why = append(why, "Material „"+e.Title+"“ ist kein Asset")
 			continue
 		}
-		items = append(items, map[string]any{"id": fmt.Sprintf("nc%d", i+1), "meta": map[string]any{
-			"label": e.Title, "media": map[string]any{"kind": "file", "path": filepath.Base(e.File)},
-			"duration_ms": e.EomMs - e.SomMs, "start_type": "sequence", "fixtime_hms": nil, "transition": "cut",
-			"transition_rate_frames": nil, "children": []any{},
-			"asset": map[string]any{"assetId": s.AssetID}, "somMs": e.SomMs, "eomMs": e.EomMs,
-		}})
+		som, eom := e.SomMs, e.EomMs
+		items = append(items, playlistdoc.Item{ID: fmt.Sprintf("nc%d", i+1), Label: e.Title, Path: filepath.Base(e.File),
+			DurationMs: e.EomMs - e.SomMs, AssetID: s.AssetID, SomMs: &som, EomMs: &eom})
 	}
 	if len(why) > 0 {
 		return "", why
 	}
-	b, err := json.Marshal(map[string]any{"format": "omp-playlist", "version": 1, "items": items})
+	b, err := json.Marshal(playlistdoc.Build(items))
 	if err != nil {
 		return "", []string{err.Error()}
 	}

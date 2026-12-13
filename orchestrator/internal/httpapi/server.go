@@ -1041,7 +1041,8 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	var aiGuard *agentGuard
 	if options.agent != nil {
 		a := options.agent
-		aiGuard = &agentGuard{verifier: a.Store, settings: a.Settings, pseudonyms: agentaccess.NewPseudonyms(), limiter: agentaccess.NewLimiter(), names: a.Names, denied: recentSet{window: time.Minute}}
+		a.Pseudonyms = agentaccess.NewPseudonyms()
+		aiGuard = &agentGuard{verifier: a.Store, settings: a.Settings, pseudonyms: a.Pseudonyms, limiter: agentaccess.NewLimiter(), names: a.Names, denied: recentSet{window: time.Minute}}
 		mux.HandleFunc("GET /api/v1/agent-access", g.humanSession(handleListOwnAgentAccess(a)))
 		mux.HandleFunc("POST /api/v1/agent-access", g.humanSession(handleCreateAgentAccess(a, options.domainAudit)))
 		mux.HandleFunc("DELETE /api/v1/agent-access/{id}", g.humanSession(handleRevokeAgentAccess(a, options.domainAudit, false)))
@@ -1049,6 +1050,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		mux.HandleFunc("DELETE /api/v1/admin/agent-access/{id}", g.humanAdmin(handleRevokeAgentAccess(a, options.domainAudit, true)))
 		mux.HandleFunc("GET /api/v1/admin/agent-access/settings", g.humanAdmin(handleGetAgentSettings(a)))
 		mux.HandleFunc("PUT /api/v1/admin/agent-access/settings", g.humanAdmin(handlePutAgentSettings(a, options.domainAudit)))
+		(&agentProposals{g: g, a: a, workflows: workflowSvc, audit: options.domainAudit}).register(mux)
 	}
 
 	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []int { return foreignWebPorts(launcherSvc) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))

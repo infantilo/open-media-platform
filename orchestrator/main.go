@@ -1976,6 +1976,10 @@ func main() {
 	var agentOpts []httpapi.HandlerOption
 	if modules.Active(agentaccessmod.Name) {
 		agentStore, agent := newAgentAccess(database, authzStore, moduleSettings{nodeSettingsStore}, hostStore)
+		agent.Asset = func(id string) (string, bool) {
+			a, err := assetStore.GetAsset(id)
+			return a.Title, err == nil
+		}
 		agentOpts = append(agentOpts, httpapi.WithAgentAccess(agent))
 		go watchAgentExpiry(ctx, clusterNode, agentStore, alertSink, domainAuditStore)
 	}

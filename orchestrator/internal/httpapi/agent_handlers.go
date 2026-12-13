@@ -21,6 +21,10 @@ type AgentAccessStore interface {
 	List(ctx context.Context, username string) ([]agentaccess.Grant, error)
 	Revoke(ctx context.Context, id, owner string) error
 	RevokeAllOf(ctx context.Context, username string) error
+	AddProposal(ctx context.Context, p agentaccess.Proposal) (agentaccess.Proposal, error)
+	Proposal(ctx context.Context, id string) (agentaccess.Proposal, error)
+	Proposals(ctx context.Context, username, accessID string) ([]agentaccess.Proposal, error)
+	DecideProposal(ctx context.Context, id, status, by, resultRef string) error
 }
 
 // AgentAccess sind die Abhängigkeiten des KI-Zugangs (nur gesetzt, wenn das Modul eingeschaltet ist).
@@ -29,6 +33,10 @@ type AgentAccess struct {
 	Settings *agentaccess.SettingsStore
 	// Names liefert bekannte Benutzer- und Rechnernamen für den Ausgabefilter.
 	Names func(ctx context.Context) (users, hosts []string)
+	// Asset liefert den Titel eines vorhandenen Assets (für Playlisten-Vorschläge; die Automation löst die Datei selbst auf).
+	Asset func(id string) (title string, ok bool)
+	// Pseudonyms wird beim Aufbau des Handlers gesetzt.
+	Pseudonyms *agentaccess.Pseudonyms
 }
 
 // WithAgentAccess schaltet den KI-Zugang ein.

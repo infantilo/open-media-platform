@@ -61,7 +61,7 @@ func newAgentEnv(t *testing.T) *agentEnv {
 	t.Helper()
 	database := dbtest.Open(t)
 	ctx := context.Background()
-	for _, q := range []string{`DELETE FROM agent_access`, `DELETE FROM audit_log`, `DELETE FROM feature_grants`, `DELETE FROM role_bindings`, `DELETE FROM users`} {
+	for _, q := range []string{`DELETE FROM agent_access`, `DELETE FROM agent_proposals`, `DELETE FROM audit_log`, `DELETE FROM feature_grants`, `DELETE FROM role_bindings`, `DELETE FROM users`} {
 		if _, err := database.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -147,8 +147,10 @@ func newAgentEnv(t *testing.T) *agentEnv {
 // auditDirect schreibt synchron (im Betrieb der gepufferte AsyncLogger), damit Tests sofort lesen können.
 type auditDirect struct{ s *audit.Store }
 
-func (a auditDirect) Log(u, m, p, n string, status int)            { a.s.Log(u, m, p, n, status) }
-func (a auditDirect) LogVia(u, m, p, n string, status int, v string) { a.s.LogVia(u, m, p, n, status, v) }
+func (a auditDirect) Log(u, m, p, n string, status int) { a.s.Log(u, m, p, n, status) }
+func (a auditDirect) LogVia(u, m, p, n string, status int, v string) {
+	a.s.LogVia(u, m, p, n, status, v)
+}
 
 func (e *agentEnv) do(method, path, body string, header map[string]string) *httptest.ResponseRecorder {
 	var rd io.Reader

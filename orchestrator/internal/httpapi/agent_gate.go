@@ -80,6 +80,10 @@ var agentRoutes = map[string]agentRoute{
 	"GET /api/v1/mcr/alarms/history":           {stage: 1, scope: agentGlobal, shape: agentaccess.McrAlarmsShape, query: []string{"days", "event", "kind", "line", "severity", "state"}},
 	"GET /api/v1/logs":                         {stage: 1, logs: true, scope: agentGlobal, shape: agentaccess.LogsShape, query: []string{"level", "nodeId", "hostId", "source", "code", "before", "limit", "since", "until"}},
 	"GET /api/v1/playout/channels/{id}/as-run": {stage: 1, logs: true, scope: agentGlobal, shape: agentaccess.AsRunShape, query: []string{"from", "to", "kind", "limit"}},
+	// Stufe 2: eigene Vorschläge (die Handler prüfen Person, Zugang und Objektgrenze selbst).
+	"GET /api/v1/agent-proposals":               {stage: 2, scope: agentOwn},
+	"POST /api/v1/agent-proposals":              {stage: 2, scope: agentOwn},
+	"POST /api/v1/agent-proposals/{id}/discard": {stage: 2, scope: agentOwn},
 }
 
 const (
@@ -233,7 +237,7 @@ func agentGate(g *authGate, guard *agentGuard, mux *http.ServeMux, next http.Han
 		next.ServeHTTP(rec, req)
 
 		w.Header().Set("Cache-Control", "no-store")
-		if rec.status >= 400 && route.shape != nil {
+		if rec.status >= 400 {
 			// Fehlertexte können fremde Inhalte tragen: nur der Status.
 			audit(rec.status)
 			agentError(w, rec.status, http.StatusText(rec.status))

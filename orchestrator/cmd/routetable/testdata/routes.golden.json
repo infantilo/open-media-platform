@@ -482,6 +482,36 @@
     "domain": "core"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/agent-proposals",
+    "auth": "custom:h.personOrAgent",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agent-proposals",
+    "auth": "custom:h.personOrAgent",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/agent-proposals/{id}",
+    "auth": "custom:h.g.humanSession",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agent-proposals/{id}/accept",
+    "auth": "custom:h.g.humanSession",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agent-proposals/{id}/discard",
+    "auth": "custom:h.personOrAgent",
+    "domain": "core"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/alarms/acks",
     "auth": "verb:Operate",

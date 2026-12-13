@@ -7864,7 +7864,7 @@ Bedrohungsmodell §41.7 vorher fortschreiben.
 | 119.6 | erledigt 2026-12-13 (`mcp/`, Tests `mcp_test.go`: beide Protokollgenerationen, kein lauschender Socket) |
 | 119.7 | erledigt 2026-12-13 (alle Werkzeuge inkl. Stufe 2/3; fremde Texte als `{"untrusted": …}`, Seiten mit `nextCursor`) |
 | 119.8 | offen |
-| 119.9 | offen |
+| 119.9 | erledigt 2026-12-13 (Migration 0067, `agent_proposals.go`, `internal/playlistdoc`; Playlisten-Vorschläge nur mit Assets und Haltepunkten, Ziel ist der Automation-Node) |
 | 119.10 | offen |
 | 119.11 | offen |
 | 119.12 | offen |
