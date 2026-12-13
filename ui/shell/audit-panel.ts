@@ -318,7 +318,7 @@ export class AuditPanel {
     row.appendChild(el("span", "width:18px;text-align:center;", s.icon));
     const mid = el("div", "flex:1;min-width:0;");
     const line = el("div", "overflow:hidden;text-overflow:ellipsis;");
-    line.append(el("b", "", e.username || "—"), document.createTextNode("  " + s.text));
+    line.append(el("b", "", e.username || "—"), document.createTextNode((e.via ? ` (via ${e.via})` : "") + "  " + s.text));
     mid.appendChild(line);
     row.appendChild(mid);
     if (!out.ok) {
@@ -365,7 +365,7 @@ export class AuditPanel {
     const lines = [["time", "user", "action", "result", "status", "method", "path"].join(",")];
     for (const e of this.#rows) {
       const s = this.#sentence(e);
-      lines.push([e.occurredAt, e.username, s.text, t(outcome(e.status).key as never), String(e.status), e.method, e.path].map(q).join(","));
+      lines.push([e.occurredAt, e.via ? `${e.username} (via ${e.via})` : e.username, s.text, t(outcome(e.status).key as never), String(e.status), e.method, e.path].map(q).join(","));
     }
     const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
     const a = el("a");

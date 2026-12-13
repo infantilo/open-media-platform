@@ -1060,9 +1060,15 @@ class WorkflowsView extends HTMLElement {
       showToast(tt("wf.e7dba3", { p0: err }));
       return;
     }
+    await this.importDocument(exported, file.name);
+  }
+
+  /** Import einer bereits gelesenen Datei bzw. eines KI-Vorschlags; liefert die ID des gespeicherten Workflows oder null. */
+  async importDocument(doc: unknown, fileName: string): Promise<string | null> {
+    const exported = doc as IoExport;
     if (!exported?.definition?.roles) {
       showToast(tt("wf.e7dba3", { p0: tt("wf.io.notAWorkflow") }));
-      return;
+      return null;
     }
     // Vorab prüfen lassen (Katalog, Definition, Hosts, Gruppen, Version, unbekannte Felder) und ob es den Workflow schon gibt
     let report: ImportReport | undefined;
@@ -1078,12 +1084,13 @@ class WorkflowsView extends HTMLElement {
     }
     const choice = await this.#askWhatGoesAlong(
       exported,
-      tt("wf.io.importTitle", { p0: exported.name ?? file.name }),
+      tt("wf.io.importTitle", { p0: exported.name ?? fileName }),
       tt("wf.5af5fb"),
       tt("wf.io.importIntro"),
       report,
     );
-    if (!choice) return;
+    if (!choice) return null;
+    let savedId: string | null = null;
     try {
       const query = choice.replaceId ? `?replace=${encodeURIComponent(choice.replaceId)}` : "";
       const res = await apiFetch(`/api/v1/workflows/import${query}`, {
@@ -1093,16 +1100,18 @@ class WorkflowsView extends HTMLElement {
       });
       if (!res.ok) {
         showToast(tt("wf.6cdb17", { p0: await res.text() }));
-        return;
+        return null;
       }
       const created = (await res.json()) as Workflow & { importNotes?: string[] };
+      savedId = created.id;
       showToast(tt(choice.replaceId ? "wf.io.replaced" : "wf.db21f2", { p0: created.name }));
       if (created.importNotes?.length) showToast(tt("wf.importNotes", { p0: created.importNotes.join("; ") }));
     } catch (err) {
       showToast(tt("wf.6cdb17", { p0: err }));
-      return;
+      return null;
     }
     await this.#poll();
+    return savedId;
   }
 
   async #deleteWorkflow(wf: Workflow) {

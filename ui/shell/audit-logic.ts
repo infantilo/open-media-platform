@@ -8,6 +8,8 @@ export interface AuditRow {
   id: number;
   occurredAt: string;
   username: string;
+  /** KI-Zugang, über den die Anfrage kam (Kapitel 119); leer bei Menschen. */
+  via?: string;
   method: string;
   path: string;
   nodeId?: string;

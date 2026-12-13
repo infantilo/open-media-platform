@@ -15,6 +15,7 @@ import type { FlowCanvas } from "../graph/flow-canvas.ts";
 import "./hosts-view.ts";
 import "./overview-view.ts";
 import "./workflows-view.ts";
+import { AgentMenu } from "./agent-panel.ts";
 import { WorkflowPicker } from "./workflow-picker.ts";
 import "./process-view.ts";
 import "./asset-view.ts";
@@ -457,7 +458,15 @@ class AppShell extends HTMLElement {
     devicesMenu.setAttribute("data-role", "devices-menu");
     const supportMenu = makeBarMenu(t("app.menu.support"), t("app.menu.support.title"), [mark, freezeBtn]);
     supportMenu.setAttribute("data-role", "support-menu");
-    right.append(supportMenu, devicesMenu);
+    // KI-Zugang (Kapitel 119): der Knopf erscheint nur, wenn das Modul eingeschaltet ist.
+    const agent = new AgentMenu((doc, title) => this.#importAgentWorkflow(doc, title));
+    agent.button.style.display = "none";
+    void getModules().then((mods) => {
+      if (!mods.some((m) => m.name === "agentaccess")) return;
+      agent.button.style.display = "";
+      agent.start();
+    }).catch(() => {});
+    right.append(agent.button, supportMenu, devicesMenu);
 
     bar.append(left, right);
 
@@ -477,6 +486,14 @@ class AppShell extends HTMLElement {
     this.replaceChildren(bar, banner, content, alertBar, deck.panel, midi.panel);
     this.#bannerEl = banner;
     this.#contentEl = content;
+  }
+
+  // Ein Workflow-Vorschlag läuft durch denselben Import wie eine Datei: Prüfung, Unterschiede, Speichern durch die Person.
+  async #importAgentWorkflow(doc: unknown, title: string): Promise<string | null> {
+    this.#userNavigated = true;
+    this.#switchTab("workflows");
+    const view = this.#contentEl.querySelector("omp-workflows-view") as (HTMLElement & { importDocument(d: unknown, name: string): Promise<string | null> }) | null;
+    return view ? await view.importDocument(doc, title) : null;
   }
 
   #buildTabButton(tab: TabDef): HTMLButtonElement {
