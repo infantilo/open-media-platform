@@ -32,6 +32,7 @@ import { AccessRulesPanel } from "./access-rules-panel.ts";
 import { MxlFlowsPanel } from "./mxl-flows-panel.ts";
 import { TimelinePanel } from "./timeline-panel.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
+import { AgentAdmin } from "./agent-admin.ts";
 import { adminGroups, type AdminModuleGroup, isServiceBundle } from "./modules-logic.ts";
 import { getLang } from "./i18n.ts";
 import "./locations-view.ts";
@@ -327,6 +328,7 @@ const ADMIN_SUB_TAB_GROUPS: { id: string; labelKey: I18nKey; tabs: { id: AdminTa
       { id: "bindings", labelKey: "admin.tab.bindings", clusterKey: "admin.cluster.access" },
       { id: "accessrules", labelKey: "admin.tab.accessrules", clusterKey: "admin.cluster.access" },
       { id: "clients", labelKey: "admin.tab.clients", clusterKey: "admin.cluster.access" },
+      { id: "agent", labelKey: "admin.tab.agent", clusterKey: "admin.cluster.access" },
       { id: "catalog", labelKey: "admin.tab.catalog", clusterKey: "admin.cluster.operations" },
       { id: "nodeversions", labelKey: "admin.tab.nodeversions", clusterKey: "admin.cluster.operations" },
       { id: "cluster", labelKey: "admin.tab.cluster", clusterKey: "admin.cluster.operations" },
@@ -549,6 +551,9 @@ class AdminView extends HTMLElement {
   #locationsView: HTMLElement | null = null;
   // Untertabs aus Modulen (GET /api/v1/modules), nach Gruppe; je Tab-ID das gecachte Element bzw. die Fehlermeldung.
   #moduleGroups: AdminModuleGroup[] = [];
+  // Reiter „KI-Zugang“ nur, wenn das Modul eingeschaltet ist (UMSETZUNG.md Kapitel 119).
+  #agentEnabled = false;
+  #agentAdmin = new AgentAdmin();
   #moduleEls = new Map<string, HTMLElement>();
   #moduleErrors = new Map<string, string>();
 
@@ -2693,6 +2698,10 @@ class AdminView extends HTMLElement {
         this.appendChild(this.#clientsPanel.el);
         this.#clientsPanel.start();
         break;
+      case "agent":
+        this.appendChild(this.#agentAdmin.el);
+        this.#agentAdmin.start();
+        break;
       case "support":
         this.appendChild(this.#supportPanel.el);
         this.#supportPanel.start();
@@ -2722,7 +2731,9 @@ class AdminView extends HTMLElement {
   // eine Fehlermeldung.
   async #loadModuleTabs() {
     try {
-      const groups = adminGroups(await getModules(true), getLang());
+      const modules = await getModules(true);
+      this.#agentEnabled = modules.some((m) => m.name === "agentaccess");
+      const groups = adminGroups(modules, getLang());
       for (const g of groups) {
         for (const tab of g.tabs) {
           const err = await ensureBundle(tab.bundle);
@@ -2786,7 +2797,7 @@ class AdminView extends HTMLElement {
     const groups: { id: string; label: string; tabs: { id: AdminTabId; label: string; cluster?: string }[] }[] = ADMIN_SUB_TAB_GROUPS.map((g) => ({
       id: g.id,
       label: t(g.labelKey),
-      tabs: g.tabs.map((x) => ({ id: x.id, label: t(x.labelKey), cluster: x.clusterKey ? t(x.clusterKey) : undefined })),
+      tabs: g.tabs.filter((x) => x.id !== "agent" || this.#agentEnabled).map((x) => ({ id: x.id, label: t(x.labelKey), cluster: x.clusterKey ? t(x.clusterKey) : undefined })),
     }));
     for (const mg of this.#moduleGroups) {
       const existing = groups.find((g) => g.id === mg.id);

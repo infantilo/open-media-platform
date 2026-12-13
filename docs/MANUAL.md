@@ -1417,5 +1417,7 @@ specification is **not** implemented; clients that require it will not connect.
 
 **Check:** `bin/mcp-check bin/omp-mcp` (with the variables above) lists the tools and calls the reading ones.
 
-**Operation:** kill switch and release of free-text groups under **AI → Administration**. Revoked, expired and
+**Operation:** kill switch, release of free-text groups and the choice of actions that count as configuration under
+**Administration → AI access** (kill switch also in the **AI** dialog). With `OMP_UI_ORIGIN_LISTEN` node UIs run on the
+second port; every workstation must be able to reach it. Revoked, expired and
 session-revoked accesses are refused within seconds. Limits: ARCHITECTURE.md §41.8.

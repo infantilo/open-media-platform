@@ -5614,6 +5614,11 @@ Streamable HTTP), Vorschläge, Anträge mit Freigabe, Oberfläche „KI“ in de
   RFC 8707) ist nicht umgesetzt, weil OMP keinen Autorisierungsserver hat. Clients, die sie verlangen, verbinden sich
   nicht. Das Client-Geheimnis wird nicht an OMP weitergereicht, und OMP nimmt es nicht an.
   **Entschieden 13.12.2026:** vorerst ohne OAuth, Absicherung folgt später.
+- **Node-Oberflächen (T12):** Mit zweitem Ursprung laufen seit 13.12.2026 **alle** Oberflächen isoliert, auch die von
+  Nodes, die nicht OMP gestartet hat (`OMP_UI_ISOLATION_TYPES`, Standard `*`). Ausnahmen sind die mitgelieferten
+  `omp-intercom`, `omp-channel-desk` und `omp-xy-panel`: sie brauchen die Shell und gelten wie diese als vertrauenswürdig.
+  Solange das Modul `agentaccess` an ist, führt die Shell eine Oberfläche nicht ersatzweise selbst aus, wenn der iframe
+  nicht lädt. Vorher liefen zehn Oberflächen und alle fremd gestarteten in der Shell.
 - `omp-mcp` liegt im Offline-Paket, **nicht** im Update-Paket (ein neues Ziel würde von bereits ausgelieferten
   Supervisor-Versionen abgelehnt).
 

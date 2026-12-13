@@ -82,11 +82,15 @@ function isolationAvailable(): Promise<boolean> {
 
 async function mountIsolated(container: HTMLElement, apiBase: string): Promise<HTMLElement | null> {
   if (!(await isolationAvailable())) return null;
+  // Nodes ohne eigene Oberfläche brauchen keinen iframe (und keine Fehlermeldung, wenn er nichts laden kann).
+  if (!(await hasUIBundle(apiBase))) return null;
   let url = "";
+  let strict = false;
   try {
     const res = await fetch(`${apiBase}/ui-grant`, { method: "POST" });
     if (!res.ok) return null;
-    const g = (await res.json()) as { isolated?: boolean; url?: string };
+    const g = (await res.json()) as { isolated?: boolean; url?: string; strict?: boolean };
+    strict = g.strict === true;
     if (!g.isolated || !g.url) return null;
     url = g.url;
   } catch {
@@ -99,6 +103,15 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
   frame.style.cssText = "display:block;width:100%;height:320px;border:0;background:transparent;";
   frame.src = url;
   container.replaceChildren(frame);
+  // Solange KI-Anträge möglich sind, läuft Node-Code nie ersatzweise in der Shell: dann erscheint ein Hinweis.
+  const blocked = () => {
+    const note = document.createElement("div");
+    note.setAttribute("data-role", "isolated-node-ui-failed");
+    note.style.cssText = "padding:12px;color:var(--omp-error);font-size:var(--omp-font-size-sm);";
+    note.textContent = t("ui.isolation.failed", { p0: new URL(url).origin });
+    container.replaceChildren(note);
+    return note;
+  };
   return new Promise<HTMLElement | null>((resolve) => {
     let settled = false;
     const onMessage = (ev: MessageEvent) => {
@@ -121,7 +134,7 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
         settled = true;
         removeEventListener("message", onMessage);
         frame.remove();
-        resolve(null); // zurück auf den klassischen Weg
+        resolve(strict ? blocked() : null); // sonst zurück auf den klassischen Weg
       }
     };
     addEventListener("message", onMessage);
@@ -130,7 +143,7 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
         settled = true;
         removeEventListener("message", onMessage);
         frame.remove();
-        resolve(null);
+        resolve(strict ? blocked() : null);
       }
     }, 15000);
   });

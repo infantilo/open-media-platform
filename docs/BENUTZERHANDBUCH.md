@@ -3523,6 +3523,10 @@ sich der Zustand inzwischen geändert, wird er nicht ausgeführt. On-Air-Anträg
 standardmäßig eine zweite Person freigeben. Take, Cut, Auto, Play und ähnliche zeitkritische Schaltungen kann eine KI
 nicht beantragen.
 
+**Verwaltung:** Unter **Administration → KI-Zugang** (nur Administration) stehen Not-Aus, Einstellungen, alle aktiven
+Zugänge und die Auswahl der Aktionen, die als Einstellung statt On Air gelten: Node-Typ wählen (es muss eine Instanz
+laufen), Parameter und Methoden anhaken, **Speichern**.
+
 **Datenschutz:** Was die KI liest, geht an das Sprachmodell — bei einem Modell in der Cloud verlässt es die Anlage.
 OMP gibt nur ausgewählte Felder heraus; Passwörter, Adressen, Benutzernamen und Freitexte werden entfernt oder durch
 Platzhalter ersetzt. Vertrauliches in einer Node- oder Workflow-Bezeichnung erkennt der Filter nicht. Verbinde den

@@ -1043,6 +1043,9 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		a := options.agent
 		a.Pseudonyms = agentaccess.NewPseudonyms()
 		a.Isolated = options.uiIsolation != nil
+		if a.Isolated {
+			options.uiIsolation.Strict = true
+		}
 		aiGuard = &agentGuard{verifier: a.Store, settings: a.Settings, pseudonyms: a.Pseudonyms, limiter: agentaccess.NewLimiter(), names: a.Names, denied: recentSet{window: time.Minute}}
 		mux.HandleFunc("GET /api/v1/agent-access", g.humanSession(handleListOwnAgentAccess(a)))
 		mux.HandleFunc("POST /api/v1/agent-access", g.humanSession(handleCreateAgentAccess(a, options.domainAudit)))

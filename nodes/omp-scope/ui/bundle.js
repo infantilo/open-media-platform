@@ -991,8 +991,8 @@ class OmpScopePanel extends HTMLElement {
       markerBtn.disabled = m.avMarkerState === "läuft";
 
       // Lipsync
-      const transport = num(m.avOffsetMs);
-      show(transportLine, transport !== undefined, () => T("scp.transportDiff", { p0: signed(transport, 0, "ms") }));
+      const avOffset = num(m.avOffsetMs);
+      show(transportLine, avOffset !== undefined, () => T("scp.transportDiff", { p0: signed(avOffset, 0, "ms") }));
       // Lipsync-Wert und R-37-Urteil nur aus der Messung am Inhalt.
       const offset = num(m.avMarkerOffsetMs);
       syncBig.textContent = offset === undefined ? "–" : signed(offset, 1, "ms");

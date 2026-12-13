@@ -3479,6 +3479,10 @@ method, **before → new** and whether it affects **ON AIR**. The reason is writ
 changed meanwhile it is not executed. On-air requests from your own access need a second person by default. Take, cut,
 auto, play and similar time-critical switching cannot be requested by an AI.
 
+**Administration:** **Administration → AI access** (administrators only) holds the emergency stop, the settings, all
+active accesses and the choice of actions that count as configuration instead of on air: choose a node type (an instance
+must be running), tick parameters and methods, **Save**.
+
 **Data protection:** whatever the AI reads goes to the language model — with a cloud model it leaves your site. OMP
 only returns selected fields; passwords, addresses, user names and free text are removed or replaced by placeholders.
 The filter cannot recognise confidential information inside a node or workflow label. Do not connect the AI client to

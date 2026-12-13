@@ -1438,6 +1438,8 @@ MCP-Spezifikation ist **nicht** umgesetzt; Clients, die sie verlangen, verbinden
 
 **Prüfen:** `bin/mcp-check bin/omp-mcp` (mit den Variablen oben) listet die Werkzeuge und ruft die lesenden auf.
 
-**Betrieb:** Not-Aus und Freigabe von Freitextgruppen unter **KI → Verwaltung** (Administration). Widerrufene,
+**Betrieb:** Not-Aus, Freigabe von Freitextgruppen und die Auswahl der Aktionen, die als Einstellung gelten, unter
+**Administration → KI-Zugang** (Not-Aus auch im Dialog **KI**). Mit `OMP_UI_ORIGIN_LISTEN` laufen Node-Oberflächen auf dem
+zweiten Port; er muss für jeden Bedienplatz erreichbar sein. Widerrufene,
 abgelaufene und durch Sitzungs-Ende der Person ungültige Zugänge werden binnen Sekunden abgewiesen. Grenzen:
 ARCHITECTURE.md §41.8.

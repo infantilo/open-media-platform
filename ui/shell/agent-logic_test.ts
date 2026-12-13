@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { type AgentAccess, type AgentAction, describeAction, expiringSoon, playlistRows, visibleText, waitingCount } from "./agent-logic.ts";
+import { actionRows, toggleAction } from "./agent-logic.ts";
 
 const action = (over: Partial<AgentAction>): AgentAction => ({
   id: "act-1", username: "a", accessId: "x", nodeId: "n", nodeLabel: "L", kind: "param", name: "gain", unit: "dB",
@@ -29,4 +30,14 @@ Deno.test("Zähler und Ablaufwarnung", () => {
 Deno.test("Playlisten-Vorschau", () => {
   assertEquals(playlistRows({ items: [{ meta: { label: "Halt", media: { kind: "hold" } } }] }), ["1. Halt — 0:00 (hold)"]);
   assertEquals(playlistRows(null), []);
+});
+
+Deno.test("Auswahl: nur beantragbare Aktionen, Einstufung des Nodes ist fest", () => {
+  const rows = actionRows({
+    parameters: [{ name: "gain", type: "number", unit: "dB" }, { name: "status", type: "string", readonly: true }, { name: "label", type: "string", effect: "none" }],
+    methods: [{ name: "reset" }, { name: "take" }],
+  }, "omp-x", ["omp-x/reset"]);
+  assertEquals(rows.map((r) => [r.name, r.checked, r.locked]), [["gain", false, false], ["label", true, true], ["reset", true, false]]);
+  assertEquals(toggleAction(["omp-x/reset"], "omp-x/gain", true), ["omp-x/gain", "omp-x/reset"]);
+  assertEquals(toggleAction(["omp-x/reset"], "omp-x/reset", false), []);
 });

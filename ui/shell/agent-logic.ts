@@ -128,3 +128,43 @@ export function clientConfig(origin: string): string {
     2,
   );
 }
+
+/** Methoden, die eine KI nie beantragen kann (Gegenstück: deniedMethods in internal/agentaccess/actions.go; TestDeniedMethodsMatchUI hält beide gleich). */
+export const DENIED_METHODS = new Set([
+  "playAt", "play", "take", "cut", "auto", "fade", "next", "nextLive", "continue", "step", "splice.in", "splice.out", "splice.cancel",
+  "fireCart", "cart.fire", "cart.next", "sendTrigger", "action", "setParam",
+]);
+
+export interface ActionDescriptor {
+  parameters?: { name: string; type: string; unit?: string; readonly?: boolean; effect?: string }[];
+  methods?: { name: string; effect?: string }[];
+}
+
+export interface ActionRow {
+  key: string;
+  name: string;
+  kind: "param" | "method";
+  type?: string;
+  unit?: string;
+  checked: boolean;
+  /** Der Node stuft die Aktion selbst schon harmlos ein; hier nicht abwählbar. */
+  locked: boolean;
+}
+
+/** Zeilen der Auswahl „gilt als Einstellung“: nur, was überhaupt beantragbar ist. */
+export function actionRows(desc: ActionDescriptor, nodeType: string, selected: string[]): ActionRow[] {
+  const row = (name: string, kind: ActionRow["kind"], effect: string | undefined, type?: string, unit?: string): ActionRow => {
+    const key = `${nodeType}/${name}`;
+    const locked = effect === "none" || effect === "config";
+    return { key, name, kind, type, unit, checked: locked || selected.includes(key), locked };
+  };
+  return [
+    ...(desc.parameters ?? []).filter((p) => !p.readonly).map((p) => row(p.name, "param", p.effect, p.type, p.unit)),
+    ...(desc.methods ?? []).filter((m) => !DENIED_METHODS.has(m.name)).map((m) => row(m.name, "method", m.effect)),
+  ];
+}
+
+export function toggleAction(selected: string[], key: string, on: boolean): string[] {
+  const rest = selected.filter((k) => k !== key);
+  return on ? [...rest, key].sort() : rest;
+}

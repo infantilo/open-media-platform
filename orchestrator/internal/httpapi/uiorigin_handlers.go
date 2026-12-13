@@ -19,15 +19,25 @@ type UIIsolation struct {
 	URLBase string
 	// Types: Node-Typen, deren Oberfläche isoliert läuft ("*" = alle).
 	Types []string
+	// Strict: KI-Anträge sind möglich (Modul agentaccess) — dann fällt die Shell nicht auf den klassischen Weg zurück, wenn der
+	// iframe nicht lädt, denn Node-Code in der Shell könnte mit der Sitzung des Menschen freigeben.
+	Strict bool
 }
 
+// shellTypes: mitgelieferte Oberflächen, die die Shell brauchen (Stream Deck, eingebettete fremde Panels, Panel-Rechte) und bei
+// "*" deshalb dort laufen. Ausdrücklich genannt werden sie trotzdem isoliert.
+var shellTypes = map[string]bool{"omp-intercom": true, "omp-channel-desk": true, "omp-xy-panel": true}
+
+// isolates: nodeType ist leer bei Nodes, die nicht von OMP gestartet wurden — sie sind nur mit "*" isoliert.
 func (u *UIIsolation) isolates(nodeType string) bool {
+	all := false
 	for _, t := range u.Types {
-		if t == "*" || t == nodeType {
+		if t == nodeType && nodeType != "" {
 			return true
 		}
+		all = all || t == "*"
 	}
-	return false
+	return all && !shellTypes[nodeType]
 }
 
 // WithUIIsolation aktiviert POST /api/v1/nodes/{id}/ui-grant und GET /api/v1/ui-origin.
@@ -81,7 +91,7 @@ func handleUIGrant(u *UIIsolation, nodes NodeLister, launcherSvc LauncherService
 				nodeType = inst.Type
 			}
 		}
-		if nodeType == "" || !u.isolates(nodeType) {
+		if !u.isolates(nodeType) {
 			writeJSON(w, http.StatusOK, map[string]any{"isolated": false})
 			return
 		}
@@ -96,7 +106,7 @@ func handleUIGrant(u *UIIsolation, nodes NodeLister, launcherSvc LauncherService
 			http.Error(w, "cannot grant", http.StatusBadRequest)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"isolated": true, "url": uiOriginBase(u, r) + "/enter/" + url.PathEscape(id) + "?g=" + grant})
+		writeJSON(w, http.StatusOK, map[string]any{"isolated": true, "strict": u.Strict, "url": uiOriginBase(u, r) + "/enter/" + url.PathEscape(id) + "?g=" + grant})
 	}
 }
 

@@ -1,10 +1,9 @@
 // KI-Zugang (UMSETZUNG.md Kapitel 119): Knopf „KI“ in der Kopfzeile und Dialog mit wartenden Anträgen (Freigabe durch einen
-// Menschen), Vorschlägen, eigenen Zugängen und — für die Administration — Not-Aus und Einstellungen. Alle Texte aus der Anlage
+// Menschen), Vorschlägen und eigenen Zugängen; die Verwaltung liegt in agent-admin.ts. Alle Texte aus der Anlage
 // und von der KI werden als Text gesetzt, nie als HTML.
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { showToast } from "../kit/omp-toast.ts";
-import { apiFetch } from "./connection.ts";
 import { checkRow, showDialog } from "./dialog-kit.ts";
 import { type I18nKey, t } from "./i18n.ts";
 import {
@@ -20,26 +19,12 @@ import {
   visibleText,
   waitingCount,
 } from "./agent-logic.ts";
+import { accessCard, button, CARD, DIM, el, getJSON, send, when } from "./agent-ui.ts";
 
 const POLL_MS = 5000;
-const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
-const CARD = "border:1px solid var(--omp-border);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--omp-surface-raised);";
 
 /** Öffnet einen Workflow-Vorschlag im vorhandenen Import-Ablauf; liefert die ID des gespeicherten Workflows oder null. */
 export type ImportWorkflow = (doc: unknown, title: string) => Promise<string | null>;
-
-interface Settings {
-  killSwitch: boolean;
-  hideLabels: boolean;
-  releasedText: string[];
-  selfApproveConfig: boolean;
-  selfApproveOnAir: boolean;
-  notifyLeadHours: number;
-  ratePerSecond: number;
-  burst: number;
-  concurrent: number;
-  configActions: string[];
-}
 
 interface Own {
   accesses: AgentAccess[];
@@ -47,44 +32,6 @@ interface Own {
   notifyLeadHours: number;
   stage3Available: boolean;
 }
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (css) e.style.cssText = css;
-  if (text) e.textContent = text;
-  return e;
-}
-
-function button(label: string, onClick: () => unknown, cls = "omp-btn"): HTMLButtonElement {
-  const b = el("button", "", label);
-  b.type = "button";
-  b.className = cls;
-  b.addEventListener("click", () => void onClick());
-  return b;
-}
-
-async function getJSON<T>(url: string): Promise<T | null> {
-  try {
-    const res = await apiFetch(url);
-    return res.ok ? (await res.json()) as T : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Sendet eine Änderung; meldet Fehler als Hinweis und liefert die Antwort nur bei Erfolg. */
-async function send(method: string, url: string, body?: unknown): Promise<Response | null> {
-  try {
-    const res = await apiFetch(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-    if (res.ok) return res;
-    showToast(t("agent.failed", { p0: (await res.text()).trim() || String(res.status) }));
-  } catch (err) {
-    showToast(t("agent.failed", { p0: String(err) }));
-  }
-  return null;
-}
-
-const when = (iso?: string) => (iso ? new Date(iso).toLocaleString() : "—");
 
 export class AgentMenu {
   readonly button: HTMLButtonElement;
@@ -94,8 +41,6 @@ export class AgentMenu {
   #token = "";
   #warned = false;
   #rendering = 0;
-  /** Ungespeicherte Einstellungen: solange wird nicht neu gezeichnet. */
-  #dirty = false;
 
   constructor(importWorkflow: ImportWorkflow) {
     this.#import = importWorkflow;
@@ -126,12 +71,11 @@ export class AgentMenu {
     }
     // Offener Dialog: nur neu zeichnen, wenn sich an den Anträgen etwas ändern kann und niemand gerade tippt.
     const typing = this.#body?.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
-    if (this.#body?.isConnected && !this.#token && !this.#dirty && !typing) void this.#render();
+    if (this.#body?.isConnected && !this.#token && !typing) void this.#render();
   }
 
   open() {
     this.#token = "";
-    this.#dirty = false;
     void showDialog<boolean>(t("agent.title"), (body, done) => {
       this.#body = body;
       this.#close = () => done(true);
@@ -149,9 +93,9 @@ export class AgentMenu {
       getJSON<AgentAction[]>("/api/v1/agent-actions"),
       getJSON<AgentProposal[]>("/api/v1/agent-proposals"),
       getJSON<Own>("/api/v1/agent-access"),
-      getJSON<Settings>("/api/v1/admin/agent-access/settings"),
+      // Nur die Administration darf das lesen: dann gibt es hier zusätzlich den Not-Aus.
+      getJSON<{ killSwitch: boolean }>("/api/v1/admin/agent-access/settings"),
     ]);
-    const all = settings ? await getJSON<AgentAccess[]>("/api/v1/admin/agent-access") : null;
     const body = this.#body;
     if (!body || seq !== this.#rendering) return;
     if (!own) {
@@ -164,7 +108,7 @@ export class AgentMenu {
     parts.push(this.#section("agent.actions", this.#actions(actions ?? [])));
     parts.push(this.#section("agent.proposals", this.#proposals(proposals ?? [])));
     parts.push(this.#section("agent.mine", this.#accesses(own)));
-    if (settings) parts.push(this.#section("agent.admin", this.#admin(settings, all ?? [])));
+    if (settings) parts.push(this.#section("agent.admin", this.#admin(settings)));
     body.replaceChildren(...parts);
     body.scrollTop = scroll;
   }
@@ -289,32 +233,12 @@ export class AgentMenu {
     const out: HTMLElement[] = [];
     if (this.#token) out.push(this.#tokenCard());
     const soon = new Set(expiringSoon(own.accesses, own.notifyLeadHours, now).map((a) => a.id));
-    for (const a of own.accesses.filter((x) => x.status === "active")) out.push(this.#accessCard(a, soon.has(a.id), `/api/v1/agent-access/${a.id}`));
+    for (const a of own.accesses.filter((x) => x.status === "active")) out.push(accessCard(a, soon.has(a.id), `/api/v1/agent-access/${a.id}`, () => this.#render()));
     if (!own.accesses.some((a) => a.status === "active")) out.push(el("div", DIM, t("agent.mine.none")));
     const row = el("div", "margin-top:6px;");
     row.append(button(t("agent.create"), () => this.#create(own.stage3Available)));
     out.push(row);
     return out;
-  }
-
-  #accessCard(a: AgentAccess, soon: boolean, revokeUrl: string): HTMLElement {
-    const card = el("div", CARD + (soon ? "border-color:var(--omp-warn,#d9a441);" : ""));
-    card.setAttribute("data-role", "agent-access");
-    const limit = [...(a.scope.workflows ?? []), ...(a.scope.nodes ?? [])].length;
-    const head = el("div", "display:flex;justify-content:space-between;gap:8px;align-items:center;");
-    head.append(
-      el("b", "overflow-wrap:anywhere;", `${visibleText(a.note || a.id)} — ${t(`agent.stage.${a.stage}` as I18nKey)}`),
-      button(t("agent.revoke"), async () => {
-        if (!(await confirmDialog(t("agent.revokeAsk"), { confirmLabel: t("agent.revoke") }))) return;
-        if (await send("DELETE", revokeUrl)) await this.#render();
-      }),
-    );
-    card.append(
-      head,
-      el("div", DIM, `${a.id} · ${a.username} · ${a.expiresAt ? t("agent.until", { p0: when(a.expiresAt) }) : t("agent.unlimited")}${soon ? " ⚠" : ""}`),
-      el("div", DIM, `${t("agent.used", { p0: a.useCount, p1: when(a.lastUsedAt) })}${a.lastUsedIp ? ` · ${a.lastUsedIp}` : ""}${a.cidr ? ` · ${a.cidr}` : ""}${limit ? ` · ${t("agent.limited", { p0: limit })}` : ""}`),
-    );
-    return card;
   }
 
   #tokenCard(): HTMLElement {
@@ -407,58 +331,15 @@ export class AgentMenu {
     }
   }
 
-  #admin(s: Settings, all: AgentAccess[]): HTMLElement[] {
-    const out: HTMLElement[] = [];
-    const put = async (patch: Partial<Settings>) => {
-      if (await send("PUT", "/api/v1/admin/agent-access/settings", { ...s, ...patch })) {
-        this.#dirty = false;
-        showToast(t("agent.saved"), { variant: "info" });
-        await this.#render();
-      }
-    };
-    out.push(button(t(s.killSwitch ? "agent.kill.off" : "agent.kill.on"), async () => {
-      if (!s.killSwitch && !(await confirmDialog(t("agent.kill.ask"), { confirmLabel: t("agent.kill.on") }))) return;
-      await put({ killSwitch: !s.killSwitch });
-    }, s.killSwitch ? "omp-btn-primary" : "omp-btn"));
-    const form = el("div", CARD + "margin-top:8px;");
-    const boxes = {
-      hideLabels: checkRow(t("agent.set.hideLabels"), s.hideLabels, false),
-      titles: checkRow(t("agent.set.titles"), s.releasedText.includes("titles"), false),
-      logs: checkRow(t("agent.set.logs"), s.releasedText.includes("logs"), false),
-      values: checkRow(t("agent.set.values"), s.releasedText.includes("values"), false),
-      selfConfig: checkRow(t("agent.set.selfConfig"), s.selfApproveConfig, false),
-      selfOnAir: checkRow(t("agent.set.selfOnAir"), s.selfApproveOnAir, false),
-    };
-    const lead = el("input", "width:90px;");
-    lead.type = "number";
-    lead.min = "1";
-    lead.value = String(s.notifyLeadHours);
-    const actions = el("textarea", "width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;");
-    actions.rows = 3;
-    actions.value = s.configActions.join("\n");
-    actions.placeholder = "omp-source/pattern";
-    form.append(
-      ...Object.values(boxes).map((b) => b.row),
-      el("div", DIM, t("agent.set.lead")),
-      lead,
-      el("div", DIM + "margin-top:8px;", t("agent.set.configActions")),
-      actions,
-      button(t("agent.save"), () =>
-        put({
-          hideLabels: boxes.hideLabels.box.checked,
-          releasedText: (["titles", "logs", "values"] as const).filter((k) => boxes[k].box.checked),
-          selfApproveConfig: boxes.selfConfig.box.checked,
-          selfApproveOnAir: boxes.selfOnAir.box.checked,
-          notifyLeadHours: Number(lead.value) || 24,
-          configActions: actions.value.split("\n").map((x) => x.trim()).filter(Boolean),
-        }), "omp-btn-primary"),
-    );
-    form.addEventListener("input", () => (this.#dirty = true));
-    out.push(form);
-    out.push(el("div", "font-weight:600;margin:8px 0 6px;", t("agent.allAccesses")));
-    const active = all.filter((a) => a.status === "active");
-    out.push(...active.map((a) => this.#accessCard(a, false, `/api/v1/admin/agent-access/${a.id}`)));
-    if (!active.length) out.push(el("div", DIM, t("agent.mine.none")));
-    return out;
+  /** Im Dialog bleibt nur der schnelle Not-Aus; alles Weitere steht in der Administration. */
+  #admin(s: { killSwitch: boolean }): HTMLElement[] {
+    return [
+      button(t(s.killSwitch ? "agent.kill.off" : "agent.kill.on"), async () => {
+        if (!s.killSwitch && !(await confirmDialog(t("agent.kill.ask"), { confirmLabel: t("agent.kill.on") }))) return;
+        const current = await getJSON<Record<string, unknown>>("/api/v1/admin/agent-access/settings");
+        if (current && await send("PUT", "/api/v1/admin/agent-access/settings", { ...current, killSwitch: !s.killSwitch })) await this.#render();
+      }, s.killSwitch ? "omp-btn-primary" : "omp-btn"),
+      el("div", DIM + "margin-top:6px;", t("agent.admin.where")),
+    ];
   }
 }
