@@ -84,6 +84,9 @@ var agentRoutes = map[string]agentRoute{
 	"GET /api/v1/agent-proposals":               {stage: 2, scope: agentOwn},
 	"POST /api/v1/agent-proposals":              {stage: 2, scope: agentOwn},
 	"POST /api/v1/agent-proposals/{id}/discard": {stage: 2, scope: agentOwn},
+	// Stufe 3: nur beantragen und den Stand lesen. Freigeben und Ablehnen stehen bewusst nicht hier.
+	"GET /api/v1/agent-actions":  {stage: 3, scope: agentOwn},
+	"POST /api/v1/agent-actions": {stage: 3, scope: agentOwn},
 }
 
 const (

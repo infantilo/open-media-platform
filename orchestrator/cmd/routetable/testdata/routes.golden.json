@@ -483,6 +483,30 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/agent-actions",
+    "auth": "custom:people.personOrAgent",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agent-actions",
+    "auth": "custom:people.personOrAgent",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agent-actions/{id}/approve",
+    "auth": "custom:h.g.humanSession",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/agent-actions/{id}/reject",
+    "auth": "custom:h.g.humanSession",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/agent-proposals",
     "auth": "custom:h.personOrAgent",
     "domain": "core"

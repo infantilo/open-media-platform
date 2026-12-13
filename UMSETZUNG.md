@@ -7866,8 +7866,8 @@ Bedrohungsmodell §41.7 vorher fortschreiben.
 | 119.8 | offen |
 | 119.9 | erledigt 2026-12-13 (Migration 0067, `agent_proposals.go`, `internal/playlistdoc`; Playlisten-Vorschläge nur mit Assets und Haltepunkten, Ziel ist der Automation-Node) |
 | 119.10 | offen |
-| 119.11 | offen |
-| 119.12 | offen |
+| 119.11 | erledigt 2026-12-13 (Schema-Feld `effect`; SDK gibt es noch nicht aus, stattdessen Einstellung `configActions`; Sperrliste in `actions.go`) |
+| 119.12 | erledigt 2026-12-13 (Migration 0068, `agent_actions.go`; Negativtests `agent_actions_test.go`) |
 | 119.13 | offen |
 | 119.14 | offen |
 | 119.15 | offen (nach 119.14) |

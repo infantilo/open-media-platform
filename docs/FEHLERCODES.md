@@ -600,6 +600,16 @@ Meldungen lassen sich auch selbst mit einem Code versehen: eine Meldung mit `[OM
 1. Soll etwas geändert werden, muss das ein Administrator mit eigenem Konto tun.
 2. Ist der Zugang abgelaufen oder widerrufen: Administration → Support → neuen Support-Zugang erzeugen und den Link erneut senden.
 
+### OMP-6004
+
+**KI-Anträge nur mit getrenntem Ursprung für Node-Oberflächen** — Hinweis
+
+**Ursache:** Stufe 3 des KI-Zugangs ist nur sicher, wenn Node-Oberflächen nicht im selben Ursprung wie die OMP-Oberfläche laufen; sonst könnte eine Node-Seite eine Freigabe auslösen.
+
+**Was tun?**
+
+1. OMP_UI_ORIGIN_LISTEN setzen (siehe Handbuch, „KI-Zugang“) und den Orchestrator neu starten.
+
 ## 7xxx — Update
 
 ### OMP-7002

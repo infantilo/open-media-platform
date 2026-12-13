@@ -31109,3 +31109,12 @@ eigener Zustand und wird nie als gesund dargestellt.
 `security.yml`). Lizenzen: `THIRD-PARTY-NOTICES.md`. `govulncheck` für `mcp/` (13.12.2026, Toolchain 1.26.11): keine Befunde in Abhängigkeiten; drei Befunde in `net/http` der Standardbibliothek
 (GO-2026-7049/-7051/-7052, behoben in 1.26.12), die den Orchestrator genauso treffen. Beide Protokollgenerationen
 per Test belegt (`mcp/mcp_test.go`): `initialize` (2025-11-25) und `server/discover` mit `_meta` (2026-07-28) gegen denselben stdio-Server.
+
+## Nachtrag 2026-12-13: Deskriptor-Feld `effect` und KI-Aktionsklassen (Kap. 119.11/119.12)
+
+`docs/descriptor-v0.schema.json` kennt optional `effect` (`none|config|onair`) für Parameter und Methoden; fehlt es, gilt `onair`.
+Das Rust-SDK gibt das Feld noch nicht aus (ein neues Pflichtfeld in `ParamSpec`/`MethodSpec` hätte jede Node-Deklaration geändert).
+Stattdessen stuft die Administration einzelne Aktionen eigener Nodes über die Einstellung `configActions` (`nodeType/name`) auf
+`config` herab; bei Fremd-Nodes bleibt es immer `onair`. Zeitkritische Schaltungen (`take`, `cut`, `auto`, `play`, `playAt`,
+`splice.*` u. a.) sind nie beantragbar (`internal/agentaccess/actions.go`). Für eine spätere IS-12/14-Abbildung wäre `effect`
+eine Eigenschaft der Klassenbeschreibung; nichts davon ist implementiert.

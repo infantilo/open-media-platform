@@ -242,6 +242,10 @@ var catalog = []Entry{
 		Title: Text{"Support-Zugang: nur lesen oder nicht mehr gültig", "Support access: read-only or no longer valid"},
 		Cause: Text{"Ein Support-Zugang darf nur ansehen, nicht ändern — oder er ist abgelaufen, widerrufen oder falsch.", "A support access may only look, not change — or it has expired, been revoked or is wrong."},
 		Fix:   Steps{[]string{"Soll etwas geändert werden, muss das ein Administrator mit eigenem Konto tun.", "Ist der Zugang abgelaufen oder widerrufen: Administration → Support → neuen Support-Zugang erzeugen und den Link erneut senden."}, []string{"If something has to be changed, an administrator must do it with their own account.", "If the access expired or was revoked: Administration → Support → create a new support access and send the link again."}}},
+	{Code: "OMP-6004", Severity: SevWarn, Match: `AI actions need the separate UI origin`,
+		Title: Text{"KI-Anträge nur mit getrenntem Ursprung für Node-Oberflächen", "AI actions need a separate origin for node UIs"},
+		Cause: Text{"Stufe 3 des KI-Zugangs ist nur sicher, wenn Node-Oberflächen nicht im selben Ursprung wie die OMP-Oberfläche laufen; sonst könnte eine Node-Seite eine Freigabe auslösen.", "Stage 3 of the AI access is only safe when node UIs do not run in the same origin as the OMP UI; otherwise a node page could trigger an approval."},
+		Fix:   Steps{[]string{"OMP_UI_ORIGIN_LISTEN setzen (siehe Handbuch, „KI-Zugang“) und den Orchestrator neu starten."}, []string{"Set OMP_UI_ORIGIN_LISTEN (see the manual, “AI access”) and restart the orchestrator."}}},
 
 	// ---- 7xxx Update ------------------------------------------------------------------------------------------------
 

@@ -25,6 +25,13 @@ type AgentAccessStore interface {
 	Proposal(ctx context.Context, id string) (agentaccess.Proposal, error)
 	Proposals(ctx context.Context, username, accessID string) ([]agentaccess.Proposal, error)
 	DecideProposal(ctx context.Context, id, status, by, resultRef string) error
+	AddAction(ctx context.Context, a agentaccess.Action) (agentaccess.Action, error)
+	Action(ctx context.Context, id string) (agentaccess.Action, error)
+	Actions(ctx context.Context, username, accessID string) ([]agentaccess.Action, error)
+	ClaimAction(ctx context.Context, id, status, by string) error
+	FinishAction(ctx context.Context, id, status, result string) error
+	Active(ctx context.Context, accessID string) bool
+	HasFeature(username, feature string) (bool, error)
 }
 
 // AgentAccess sind die Abhängigkeiten des KI-Zugangs (nur gesetzt, wenn das Modul eingeschaltet ist).
@@ -37,6 +44,8 @@ type AgentAccess struct {
 	Asset func(id string) (title string, ok bool)
 	// Pseudonyms wird beim Aufbau des Handlers gesetzt.
 	Pseudonyms *agentaccess.Pseudonyms
+	// Isolated: Node-Oberflächen laufen in einem eigenen Ursprung (Voraussetzung für Stufe 3); beim Aufbau gesetzt.
+	Isolated bool
 }
 
 // WithAgentAccess schaltet den KI-Zugang ein.
@@ -132,6 +141,7 @@ func handleListOwnAgentAccess(a *AgentAccess) http.HandlerFunc {
 		s := a.Settings.Get()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"accesses": agentAccessViews(list), "killSwitch": s.KillSwitch, "notifyLeadHours": s.NotifyLeadHours, "releasedText": s.ReleasedText,
+			"stage3Available": a.Isolated, "maxStage": 3,
 		})
 	}
 }

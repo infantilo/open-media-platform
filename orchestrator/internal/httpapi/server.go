@@ -1042,6 +1042,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	if options.agent != nil {
 		a := options.agent
 		a.Pseudonyms = agentaccess.NewPseudonyms()
+		a.Isolated = options.uiIsolation != nil
 		aiGuard = &agentGuard{verifier: a.Store, settings: a.Settings, pseudonyms: a.Pseudonyms, limiter: agentaccess.NewLimiter(), names: a.Names, denied: recentSet{window: time.Minute}}
 		mux.HandleFunc("GET /api/v1/agent-access", g.humanSession(handleListOwnAgentAccess(a)))
 		mux.HandleFunc("POST /api/v1/agent-access", g.humanSession(handleCreateAgentAccess(a, options.domainAudit)))
@@ -1051,6 +1052,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		mux.HandleFunc("GET /api/v1/admin/agent-access/settings", g.humanAdmin(handleGetAgentSettings(a)))
 		mux.HandleFunc("PUT /api/v1/admin/agent-access/settings", g.humanAdmin(handlePutAgentSettings(a, options.domainAudit)))
 		(&agentProposals{g: g, a: a, workflows: workflowSvc, audit: options.domainAudit}).register(mux)
+		(&agentActions{g: g, a: a, launcher: launcherSvc, isolated: options.uiIsolation != nil, audit: options.domainAudit}).register(mux)
 	}
 
 	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []int { return foreignWebPorts(launcherSvc) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))

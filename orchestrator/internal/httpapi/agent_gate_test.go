@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -55,18 +56,20 @@ type agentEnv struct {
 	session  string // Sitzungs-Token der Person
 	other    string // zweite Person
 	nodes    fakeNodeLister
+	db       *sql.DB
+	restarts atomic.Int64
 }
 
 func newAgentEnv(t *testing.T) *agentEnv {
 	t.Helper()
 	database := dbtest.Open(t)
 	ctx := context.Background()
-	for _, q := range []string{`DELETE FROM agent_access`, `DELETE FROM agent_proposals`, `DELETE FROM audit_log`, `DELETE FROM feature_grants`, `DELETE FROM role_bindings`, `DELETE FROM users`} {
+	for _, q := range []string{`DELETE FROM agent_access`, `DELETE FROM agent_proposals`, `DELETE FROM agent_actions`, `DELETE FROM audit_log`, `DELETE FROM feature_grants`, `DELETE FROM role_bindings`, `DELETE FROM users`} {
 		if _, err := database.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	e := &agentEnv{t: t}
+	e := &agentEnv{t: t, db: database}
 	e.value.Store(float64(3))
 
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -108,6 +111,8 @@ func newAgentEnv(t *testing.T) *agentEnv {
 		{ID: "inst-a", Type: "omp-source", Label: "A", ExtraEnv: map[string]string{"FOO_PASSWORD": "CANARY-PW"}, CrashMessage: "exit: rtsp://kunde:CANARY-PW@canary-rechner/1 CANARY-TITEL", Crashed: true},
 		{ID: "inst-b", Type: "omp-source", Label: "B von kunde@canary.example"},
 	}}
+	var lsvc LauncherService = fakeLauncherService{instances: launcherSvc.instances}
+	lsvc = restartingLauncher{LauncherService: lsvc, e: e}
 
 	e.authSvc = auth.NewService(auth.NewStore(database), []byte("test-secret-test-secret-test-secret"))
 	e.authz = authz.NewStore(database)
@@ -135,9 +140,10 @@ func newAgentEnv(t *testing.T) *agentEnv {
 	}
 	e.session = tok
 
-	e.h = NewHandler(config.Config{UIDir: t.TempDir()}, e.nodes, fakeEventSubscriber{ch: make(chan sse.Event)}, &fakeGraphService{}, fakeLayoutStore{}, fakeSnapshotService{}, launcherSvc,
+	e.h = NewHandler(config.Config{UIDir: t.TempDir()}, e.nodes, fakeEventSubscriber{ch: make(chan sse.Event)}, &fakeGraphService{}, fakeLayoutStore{}, fakeSnapshotService{}, lsvc,
 		fakeConsoleResolver{}, node.Client(), e.authSvc, e.authz, auditDirect{e.auditDB}, e.auditDB, fakeHostRegistry{}, fakeHostMetrics{}, fakeHostHistory{}, fakeWorkflowService{},
 		fakePlacementAdvisor{}, fakeProfileReader{}, placement.Thresholds{}, fakeNodeSettingsStore{}, fakeBackupSvc{}, fakeSupervisorClient{}, fakeClusterService{}, nil, nil, nil, nil, nil, nil,
+		WithUIIsolation(&UIIsolation{}),
 		WithAgentAccess(AgentAccess{Store: e.store, Settings: e.settings, Names: func(context.Context) ([]string, []string) {
 			return []string{e.person, e.other}, []string{"canary-rechner"}
 		}}))

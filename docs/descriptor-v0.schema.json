@@ -64,7 +64,8 @@
             }
           ]
         },
-        "readonly": { "type": "boolean" }
+        "readonly": { "type": "boolean" },
+        "effect": { "$ref": "#/$defs/effect" }
       },
       "additionalProperties": false
     },
@@ -77,9 +78,15 @@
         "args": {
           "type": "array",
           "items": { "$ref": "#/$defs/methodArg" }
-        }
+        },
+        "effect": { "$ref": "#/$defs/effect" }
       },
       "additionalProperties": false
+    },
+    "effect": {
+      "description": "Optional: Wirkung beim Ändern bzw. Aufrufen (KI-Zugang, ARCHITECTURE.md §41.6). Fehlt = onair. Eine Herabstufung gilt nur bei mitgelieferten eigenen Nodes.",
+      "type": "string",
+      "enum": ["none", "config", "onair"]
     },
     "methodArg": {
       "type": "object",

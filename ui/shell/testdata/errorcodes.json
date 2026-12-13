@@ -638,6 +638,17 @@
   "doc": "FEHLERCODES.md#omp-6003"
  },
  {
+  "code": "OMP-6004",
+  "severity": "warn",
+  "title": "KI-Anträge nur mit getrenntem Ursprung für Node-Oberflächen",
+  "cause": "Stufe 3 des KI-Zugangs ist nur sicher, wenn Node-Oberflächen nicht im selben Ursprung wie die OMP-Oberfläche laufen; sonst könnte eine Node-Seite eine Freigabe auslösen.",
+  "steps": [
+   "OMP_UI_ORIGIN_LISTEN setzen (siehe Handbuch, „KI-Zugang“) und den Orchestrator neu starten."
+  ],
+  "match": "AI actions need the separate UI origin",
+  "doc": "FEHLERCODES.md#omp-6004"
+ },
+ {
   "code": "OMP-7001",
   "severity": "error",
   "title": "Update-Paket abgelehnt",

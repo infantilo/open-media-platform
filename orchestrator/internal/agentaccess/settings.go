@@ -38,11 +38,13 @@ type Settings struct {
 	RatePerSecond int `json:"ratePerSecond"`
 	Burst         int `json:"burst"`
 	Concurrent    int `json:"concurrent"`
+	// ConfigActions stuft einzelne Aktionen eigener Nodes von „onair“ auf „config“ herab („nodeType/name“).
+	ConfigActions []string `json:"configActions"`
 }
 
 // DefaultSettings ist der sichere Ausgangszustand.
 func DefaultSettings() Settings {
-	return Settings{ReleasedText: []string{}, SelfApproveConfig: true, NotifyLeadHours: 24, RatePerSecond: 10, Burst: 20, Concurrent: 4}
+	return Settings{ReleasedText: []string{}, SelfApproveConfig: true, NotifyLeadHours: 24, RatePerSecond: 10, Burst: 20, Concurrent: 4, ConfigActions: []string{}}
 }
 
 // Released meldet, ob eine Freitext-Gruppe freigegeben ist.
@@ -78,6 +80,16 @@ func (s Settings) normalized() Settings {
 	}
 	sort.Strings(out)
 	s.ReleasedText = out
+	actions := []string{}
+	for _, a := range s.ConfigActions {
+		a = strings.TrimSpace(a)
+		if t, n, ok := strings.Cut(a, "/"); ok && t != "" && n != "" && !seen[a] && len(actions) < 200 {
+			seen[a] = true
+			actions = append(actions, a)
+		}
+	}
+	sort.Strings(actions)
+	s.ConfigActions = actions
 	return s
 }
 
