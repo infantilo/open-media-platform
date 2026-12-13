@@ -10,6 +10,7 @@ Technische Bestandsaufnahme, **keine Rechtsberatung**. Sie ersetzt weder die Pr�
 |---|---|---|
 | Rust (`nodes/`, ~Cargo-Workspace) | `cargo deny --offline check licenses` gegen die Erlaubnisliste in `nodes/deny.toml` (MIT, Apache-2.0, BSD, ISC, 0BSD, Zlib, Unlicense, Unicode-3.0, CDLA-Permissive-2.0) | **ok**, keine Ausnahmen. `r-efi` ist `MIT OR Apache-2.0 OR LGPL-2.1-or-later` (MIT gewählt, wirkt nur auf UEFI-Ziele). `webpki-roots` steht unter CDLA-Permissive-2.0 (Datenlizenz, Hinweis bei Weitergabe). |
 | Go (orchestrator, host-agent, supervisor, nodes/mock, omp-vfa, omp-vfa-vision; tatsächlich gebundene Module) | Lizenzdatei je Modul im Modul-Cache ausgewertet (Skript einmalig, nicht eingecheckt) | 53 Module: MIT 23, Apache-2.0 11, BSD-3 9, BSD-2 1, **MPL-2.0 4** (`hashicorp/raft`, `raft-boltdb/v2`, `go-immutable-radix`, `golang-lru`), Rest eigene Teilmodule. Kein GPL/AGPL. |
+| Go (`mcp/`, Programm `omp-mcp`, Stand 2026-12-13) | Lizenzdatei je Modul im Modul-Cache | MCP-Go-SDK v1.9.1 (MIT → Apache-2.0, Übergang), `jsonschema-go`, `segmentio/*` (MIT), `uritemplate`, `golang.org/x/*` (BSD-3). Kein Copyleft. |
 | UI (Deno/TypeScript) | Importe geprüft | Keine Laufzeit-Fremdbibliotheken; nur Testabhängigkeiten `jsr:@std/*` (MIT). Schriften/Bilder nicht geprüft. |
 | Vendored (`third_party/`) | nicht im Repo, wird beim Bau geholt | MXL (Apache-2.0), libfabric (BSD-2 oder GPL-2): Lizenztexte aus dem Quellbaum mitgeben |
 

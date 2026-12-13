@@ -31102,3 +31102,9 @@ eigener Zustand und wird nie als gesund dargestellt.
 - **Geprüft:** CI auf x86_64 und ARM64 (libmxl gebaut, Rust-Tests); lokal Quelle → Mischer → Multiviewer mit Bild und Ton, Mischer auch
   mit `OMP_MXL_SYNCGROUP=1`. Fabrics zwischen zwei Hosts ist **nicht** geprüft.
 - **Zurück auf ein Release:** sobald v1.1.1 erscheint, wieder auf den Tag pinnen.
+
+## Nachtrag 2026-12-13: MCP-Go-SDK geprüft und eingebunden (Kap. 119.6)
+
+`github.com/modelcontextprotocol/go-sdk` v1.9.1, nur im eigenen Modul `mcp/` (Orchestrator ohne neue Abhängigkeit, CI-Prüfung in
+`security.yml`). Lizenzen: `THIRD-PARTY-NOTICES.md`. `govulncheck` für `mcp/` ohne Befund (Toolchain 1.26.11). Beide Protokollgenerationen
+per Test belegt (`mcp/mcp_test.go`): `initialize` (2025-11-25) und `server/discover` mit `_meta` (2026-07-28) gegen denselben stdio-Server.

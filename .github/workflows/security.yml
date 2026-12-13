@@ -26,11 +26,17 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           rc=0
-          for m in orchestrator nodes/mock tools/contract-check tools/nmos-conformance-check tools/update-bundle host-agent supervisor update nodeoptions jobwire podmanrun; do
+          for m in orchestrator nodes/mock tools/contract-check tools/nmos-conformance-check tools/update-bundle host-agent supervisor update nodeoptions jobwire podmanrun mcp; do
             echo "== $m"
             (cd "$m" && govulncheck ./...) || rc=1
           done
           exit $rc
+
+      # Lieferkette (Kap. 119, T15): das MCP-SDK darf nie in den Abhängigkeitsbaum des Orchestrators geraten.
+      - name: Orchestrator ohne MCP-SDK
+        run: |
+          cd orchestrator
+          if go list -m all | grep -q modelcontextprotocol; then echo "Orchestrator haengt vom MCP-SDK ab"; exit 1; fi
 
   cargo-audit:
     runs-on: ubuntu-latest

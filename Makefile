@@ -15,7 +15,7 @@ endif
 image-pins-check:
 	./deploy/dev/update-image-pins.sh --check
 
-GO_MODULES := orchestrator nodes/mock nodes/omp-vfa nodes/omp-vfa-vision tools/contract-check tools/segue-check tools/nmos-conformance-check tools/update-bundle host-agent supervisor update nodeoptions jobwire podmanrun
+GO_MODULES := orchestrator nodes/mock nodes/omp-vfa nodes/omp-vfa-vision tools/contract-check tools/segue-check tools/nmos-conformance-check tools/update-bundle host-agent supervisor update nodeoptions jobwire podmanrun mcp
 
 build: ui
 	$(foreach m,$(GO_MODULES),cd $(m) && go build ./... && cd $(CURDIR) &&) true
@@ -142,6 +142,12 @@ SBOM_OUT ?= dist/omp.sbom.cdx.json
 sbom:
 	mkdir -p $(dir $(SBOM_OUT))
 	cd tools/update-bundle && go run . sbom -root ../.. -version "$(UPDATE_VERSION)" -commit "$$(git rev-parse --short HEAD 2>/dev/null)" -out ../../$(SBOM_OUT)
+
+# KI-Zugang (UMSETZUNG.md Kap. 119): der MCP-Server für KI-Clients und sein Prüfclient.
+.PHONY: mcp
+mcp:
+	mkdir -p bin
+	cd mcp && CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$$(git -C .. describe --tags --always 2>/dev/null || echo dev)" -o ../bin/omp-mcp . && CGO_ENABLED=0 go build -trimpath -o ../bin/mcp-check ./cmd/mcp-check
 
 # Prüft den Node-Contract (ARCHITECTURE.md §5) gegen einen laufenden
 # Node (UMSETZUNG.md C9). NODE_URL erforderlich, z. B.:

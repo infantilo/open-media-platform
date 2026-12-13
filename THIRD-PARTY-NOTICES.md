@@ -73,3 +73,12 @@ reviewed by counsel.
 
 NATS, NMOS registry, etcd, PostgreSQL/Patroni, Caddy, step-ca, SeaweedFS (S3), GStreamer, FFmpeg, Podman and the other system
 packages are pulled from their upstream sources (or shipped unmodified in the offline package) under their own licenses.
+
+## MCP Go SDK (only in `omp-mcp`, the AI access server)
+
+| | |
+|---|---|
+| Project | [github.com/modelcontextprotocol/go-sdk](https://github.com/modelcontextprotocol/go-sdk) v1.9.1 |
+| License | Transition from MIT to Apache-2.0: new contributions Apache-2.0, older contributions without relicensing consent MIT (see the project's `LICENSE`) |
+| Use | Linked into the separate program `omp-mcp` (module `mcp/`) only; the orchestrator does not depend on it |
+| Transitive | `google/jsonschema-go`, `segmentio/encoding`, `segmentio/asm` (MIT); `yosida95/uritemplate`, `golang.org/x/{oauth2,sync,sys,time}` (BSD-3-Clause) |
