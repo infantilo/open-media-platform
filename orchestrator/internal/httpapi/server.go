@@ -565,11 +565,13 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// generisch über handleNodeProxy geroutet (kein Node-Typ-Wissen im
 	// Orchestrator), Tokens selbst kennt/prüft nur der Node. Anlegen/
 	// Widerrufen ist "operate" (erteilt/entzieht tatsächlichen
-	// Verbindungszugriff), Auflisten/QR-Rendern ist lesend.
-	mux.HandleFunc("GET /api/v1/nodes/{id}/invites", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/invites", nodeLogs)))
+	// Verbindungszugriff), Auflisten/QR-Rendern ändert nichts, verlangt aber ebenfalls operate (s. u.).
+	// Die Antworten enthalten die Einladungs-Token (damit lässt sich Bild einspeisen bzw. mithören): nur
+	// wer den Node bedienen darf (Kap. 119.1).
+	mux.HandleFunc("GET /api/v1/nodes/{id}/invites", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/invites", nodeLogs)))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/invites", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/invites", nodeLogs)))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/invites", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/invites", nodeLogs)))
-	mux.HandleFunc("GET /api/v1/nodes/{id}/invites/qr", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/invites/qr", nodeLogs)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/invites/qr", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/invites/qr", nodeLogs)))
 	// HTTPS-Adresse des Nodes (OMP_HTTPS=1, omp-node-sdk https.rs) — Handy-Kamera-Seite braucht HTTPS.
 	mux.HandleFunc("GET /api/v1/nodes/{id}/https-info", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/https-info", nodeLogs)))
 	if access != nil {

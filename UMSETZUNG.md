@@ -7856,7 +7856,7 @@ Bedrohungsmodell §41.7 vorher fortschreiben.
 
 | Schritt | Stand |
 |---|---|
-| 119.1 | offen |
+| 119.1 | erledigt 2026-12-13 (Befund §41.4; Tests `support`, `httpapi`, `routetable`, `omp-srt-gateway`; nicht live geprüft) |
 | 119.2 | offen |
 | 119.3 | offen |
 | 119.4 | offen |

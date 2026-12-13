@@ -2615,7 +2615,8 @@ ein beliebiges Bild aus dem Flow Editor als **Retourbild** zurück aufs Handy.
 2. In der Bedienoberfläche des Nodes eine **Einladung** erzeugen: Das ergibt
    einen Link und einen QR-Code. Ohne gültige Einladung nimmt der Node
    keine Verbindung an; Einladungen lassen sich einzeln widerrufen
-   (laufende Verbindung optional gleich trennen).
+   (laufende Verbindung optional gleich trennen). Einladungen (Link, QR-Code, Liste)
+   sieht nur, wer den Node bedienen darf.
 3. Optional im Feld **Retourbild-Node** einen Monitor-Node wählen: Dann
    enthält derselbe Link/QR-Code auch das Retourbild, und die Quelle wird per
    Drag & Drop im Flow Editor am Monitor-Node ausgewählt.

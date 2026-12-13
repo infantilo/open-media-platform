@@ -96,7 +96,7 @@ impl ParamStore for GatewayStore {
                 "{}:{}",
                 self.st2110_host, self.st2110_port
             ))),
-            "srtUri" => Some(serde_json::json!(self.srt_uri)),
+            "srtUri" => Some(serde_json::json!(redact_uri(&self.srt_uri))),
             "video" => Some(serde_json::json!(self.video)),
             // Kein Rückkanal, der eine echte Zählerliste liefern würde
             // (die SRT-Statistik fließt hier direkt in die Domain-
@@ -387,6 +387,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     Ok(())
 }
 
+/// Adresse für die Anzeige: ohne `user:pass@` und ohne `passphrase=`; die übrigen Angaben (z. B. `mode`)
+/// bleiben lesbar. Parameter sieht jeder Angemeldete.
+fn redact_uri(uri: &str) -> String {
+    let (base, query) = uri.split_once('?').map_or((uri, None), |(b, q)| (b, Some(q)));
+    let mut out = match base.split_once("://") {
+        Some((scheme, rest)) => {
+            let rest = match rest.rfind('@') {
+                Some(at) => &rest[at + 1..],
+                None => rest,
+            };
+            format!("{scheme}://{rest}")
+        }
+        None => base.to_string(),
+    };
+    let kept: Vec<&str> = query
+        .into_iter()
+        .flat_map(|q| q.split('&'))
+        .filter(|p| !p.split('=').next().unwrap_or("").eq_ignore_ascii_case("passphrase"))
+        .collect();
+    if !kept.is_empty() {
+        out.push('?');
+        out.push_str(&kept.join("&"));
+    }
+    out
+}
+
 #[cfg(test)]
 mod bcp008_tests {
     use super::*;
@@ -406,6 +432,13 @@ mod bcp008_tests {
                 Direction::Downlink => omp_node_sdk::MonitorKind::Receiver,
             })),
         }
+    }
+
+    #[test]
+    fn redact_uri_removes_passphrase_and_credentials() {
+        assert_eq!(redact_uri("srt://h:7000?mode=caller&passphrase=geheim12345"), "srt://h:7000?mode=caller");
+        assert_eq!(redact_uri("srt://u:geheim@h:7000?Passphrase=x"), "srt://h:7000");
+        assert_eq!(redact_uri("srt://:7000?mode=listener"), "srt://:7000?mode=listener");
     }
 
     #[test]

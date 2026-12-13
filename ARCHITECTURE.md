@@ -5422,6 +5422,19 @@ Rückfallwege nachbauen und jede künftige Revision nachziehen). Gegenmaßnahmen
 9. **Kein Opt-in für Module**, **keine Entwurfszustände** für Workflows/Playlisten (nur Prozessdefinitionen kennen
    `draft`), **kein Klassenmerkmal** „wirkt auf Sendung“ im Deskriptor, **kein Antrags-/Freigabeobjekt**.
 
+**Befund zu Nr. 4 (Schritt 119.1, 13.12.2026)** — geprüft: Parameterlisten der eigenen Nodes (nach Namen),
+Instanzliste, Einladungen, Workflow-Definitionen (`env` nur aus fester Freigabeliste), Host-Liste, Admin-Einstellungen
+(nur Admin). Nicht geprüft: Fremd-Nodes und Live-Antworten einer laufenden Anlage.
+
+| Route | Feld | Sah bisher | Maßnahme |
+|---|---|---|---|
+| `GET /api/v1/nodes/{id}/invites`, `…/invites/qr` | Einladungs-Token (Einspeisen/Mithören) | jede angemeldete Person | jetzt `operate` am Node |
+| `GET /api/v1/nodes/{id}/params/srtUri`, `…/state` (SRT-Gateway) | `passphrase=`, `user:pass@` in der Adresse | jede angemeldete Person | der Node gibt die Adresse ohne beides aus |
+| `GET /api/v1/instances` | `crashMessage` (stderr-Ende), `extraEnv` | jede angemeldete Person | Schwärzung in der Antwort (`extraEnv` enthält derzeit nur Systemwerte) |
+| Schwärzer (`support`) | `passphrase` wurde nicht erkannt | Support-Paket | ergänzt |
+
+Offen: Der Deskriptor hat kein Merkmal „geheim“; für Fremd-Nodes schützt erst die Feldliste (§41.10).
+
 ### 41.5 Aufbau
 
 ```

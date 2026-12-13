@@ -19,13 +19,13 @@ type File struct {
 const redacted = "[entfernt]"
 
 // Schlüsselnamen, deren Werte nie ins Paket gehören.
-var secretKey = regexp.MustCompile(`(?i)(password|passwort|passwd|secret|token|apikey|api_key|private|credential|authorization|cookie|signingkey|launchsecret|accesskey|sessionid|dsn|connectionstring|postgresurl)`)
+var secretKey = regexp.MustCompile(`(?i)(password|passwort|passwd|passphrase|secret|token|apikey|api_key|private|credential|authorization|cookie|signingkey|launchsecret|accesskey|sessionid|dsn|connectionstring|postgresurl)`)
 
 var (
-	reKeyValue = regexp.MustCompile(`(?i)\b([A-Za-z0-9_.-]*(?:password|passwd|secret|token|api_?key|private_?key|credential|access_?key)[A-Za-z0-9_.-]*)(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&"']+)`)
+	reKeyValue = regexp.MustCompile(`(?i)\b([A-Za-z0-9_.-]*(?:password|passwd|passphrase|secret|token|api_?key|private_?key|credential|access_?key)[A-Za-z0-9_.-]*)(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&"']+)`)
 	reBearer   = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`)
 	reURLCred  = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://[^\s/:@]+):([^\s/@]+)@`)
-	reFlag     = regexp.MustCompile(`(?i)(\s--?[a-z0-9_-]*(?:password|passwd|secret|token|api-?key|private-?key|credential|access-?key)[a-z0-9_-]*)(\s+|=)(\S+)`)
+	reFlag     = regexp.MustCompile(`(?i)(\s--?[a-z0-9_-]*(?:password|passwd|passphrase|secret|token|api-?key|private-?key|credential|access-?key)[a-z0-9_-]*)(\s+|=)(\S+)`)
 	rePEM      = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`)
 )
 
@@ -37,6 +37,24 @@ func RedactText(s string) string {
 	s = reFlag.ReplaceAllString(s, "${1}${2}"+redacted)
 	s = reKeyValue.ReplaceAllString(s, "${1}${2}"+redacted)
 	return s
+}
+
+// RedactEnv liefert eine geschwärzte Kopie einer Umgebung: Werte unter geheimnisverdächtigen Namen ganz,
+// alle anderen wie freien Text (Zugangsdaten in Adressen usw.). env selbst bleibt unverändert.
+func RedactEnv(env map[string]string) map[string]string {
+	if env == nil {
+		return nil
+	}
+	out := make(map[string]string, len(env))
+	for k, v := range env {
+		switch {
+		case v != "" && secretKey.MatchString(k):
+			out[k] = redacted
+		default:
+			out[k] = RedactText(v)
+		}
+	}
+	return out
 }
 
 // RedactJSON ersetzt Werte unter geheimnisverdächtigen Schlüsseln und bereinigt alle Zeichenketten.

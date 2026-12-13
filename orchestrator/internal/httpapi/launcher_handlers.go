@@ -16,6 +16,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/instancemigrate"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/mxldomains"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/support"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
 
@@ -177,8 +178,20 @@ func handleListInstances(svc LauncherService, hostMetrics HostMetricsReader) htt
 	return func(w http.ResponseWriter, r *http.Request) {
 		list := instancesWithOutdated(svc)
 		mergeInstanceMetrics(list, hostMetrics)
-		writeJSON(w, http.StatusOK, list)
+		writeJSON(w, http.StatusOK, redactInstances(list))
 	}
+}
+
+// redactInstances schwärzt Start-Umgebung und Absturzmeldung (stderr-Ende) für die API-Antwort (Kap. 119.1):
+// beide sieht jeder Angemeldete. Gibt eine Kopie zurück — der Stand im Launcher wird für Neustarts gebraucht.
+func redactInstances(list []launcher.Instance) []launcher.Instance {
+	out := make([]launcher.Instance, len(list))
+	for i, in := range list {
+		in.ExtraEnv = support.RedactEnv(in.ExtraEnv)
+		in.CrashMessage = support.RedactText(in.CrashMessage)
+		out[i] = in
+	}
+	return out
 }
 
 // InstancesWithMetrics liefert die Instanzen samt CPU/RAM (lokal vom Launcher, entfernt aus der Host-Telemetrie) — für Flugschreiber und

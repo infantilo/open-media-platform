@@ -1933,7 +1933,7 @@
   {
     "method": "GET",
     "path": "/api/v1/nodes/{id}/invites",
-    "auth": "auth",
+    "auth": "node-verb:Operate",
     "domain": "core"
   },
   {
@@ -1945,7 +1945,7 @@
   {
     "method": "GET",
     "path": "/api/v1/nodes/{id}/invites/qr",
-    "auth": "auth",
+    "auth": "node-verb:Operate",
     "domain": "core"
   },
   {

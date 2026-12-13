@@ -2580,7 +2580,8 @@ any picture from the Flow Editor back to the phone as a **return picture**.
 2. In the node's operating interface create an **invitation**: this yields
    a link and a QR code. Without a valid invitation the node accepts
    no connection; invitations can be revoked individually
-   (optionally disconnecting a running connection right away).
+   (optionally disconnecting a running connection right away). Invitations (link, QR code, list)
+   are only visible to users who may operate the node.
 3. Optionally choose a monitor node in the field **Return picture node**: then
    the same link/QR code also contains the return picture, and the source is
    chosen by drag & drop in the Flow Editor on the monitor node.
