@@ -3845,7 +3845,110 @@ var de = {
   "fj.caller.newscut-proxy": "News Cut: Schnitt-Proxy",
   "fj.caller.preview": "Filtervorschau",
   "fj.caller.manual": "Testjob",
-  "fj.frame": "Bild"
+  "fj.frame": "Bild",
+  "agent.button": "KI",
+  "agent.button.title": "KI-Zugang: Antr\xE4ge freigeben, Vorschl\xE4ge, Zug\xE4nge",
+  "agent.title": "KI-Zugang",
+  "agent.unavailable": "KI-Zugang ist nicht verf\xFCgbar.",
+  "agent.killed": "Not-Aus: alle KI-Zug\xE4nge sind gesperrt.",
+  "agent.expiring": "Ein KI-Zugang l\xE4uft bald ab (Kopfzeile: KI).",
+  "agent.failed": "Nicht m\xF6glich: {p0}",
+  "agent.actions": "Wartende Antr\xE4ge",
+  "agent.actions.none": "Keine wartenden Antr\xE4ge.",
+  "agent.proposals": "Vorschl\xE4ge",
+  "agent.proposals.none": "Keine offenen Vorschl\xE4ge.",
+  "agent.mine": "Meine Zug\xE4nge",
+  "agent.mine.none": "Kein aktiver Zugang.",
+  "agent.admin": "Verwaltung",
+  "agent.allAccesses": "Alle aktiven Zug\xE4nge",
+  "agent.class.onair": "ON AIR \u2014 wirkt sofort auf die Sendung",
+  "agent.class.config": "Einstellung",
+  "agent.left": "noch {p0}",
+  "agent.unreadable": "Antrag ist nicht lesbar \u2014 nicht freigeben.",
+  "agent.node": "Node",
+  "agent.param": "Parameter",
+  "agent.method": "Methode",
+  "agent.before": "bisher",
+  "agent.after": "neu",
+  "agent.args": "Argumente",
+  "agent.requester": "Antrag von",
+  "agent.reason": "Begr\xFCndung \u2014 ungepr\xFCft, von der KI",
+  "agent.approve": "Freigeben",
+  "agent.reject": "Ablehnen",
+  "agent.cannotApprove": "Freigeben darf hier eine andere berechtigte Person.",
+  "agent.executed": "Ausgef\xFChrt.",
+  "agent.status.ausgefuehrt": "ausgef\xFChrt",
+  "agent.status.abgelehnt": "abgelehnt",
+  "agent.status.fehlgeschlagen": "fehlgeschlagen",
+  "agent.status.abgelaufen": "abgelaufen",
+  "agent.kind.workflow": "Workflow",
+  "agent.kind.playlist": "Playlist",
+  "agent.from": "Von KI-Zugang {p0} der Person {p1}, {p2}",
+  "agent.discard": "Verwerfen",
+  "agent.openWorkflow": "Pr\xFCfen und speichern \u2026",
+  "agent.openPlaylist": "An Playlist anh\xE4ngen",
+  "agent.invalidAsk": "Dieser Vorschlag hat Fehler. Trotzdem \xF6ffnen?",
+  "agent.openAnyway": "Trotzdem \xF6ffnen",
+  "agent.appendAsk": "An die Playlist des Nodes {p0} anh\xE4ngen?",
+  "agent.appended": "An die Playlist angeh\xE4ngt.",
+  "agent.create": "Zugang anlegen",
+  "agent.note": "Bezeichnung",
+  "agent.stageLabel": "Was darf die KI?",
+  "agent.stage.1": "1 \u2014 nur lesen",
+  "agent.stage.2": "2 \u2014 lesen und vorschlagen",
+  "agent.stage.3": "3 \u2014 zus\xE4tzlich Aktionen beantragen",
+  "agent.stage3.needsOrigin": "Stufe 3 braucht den getrennten Ursprung f\xFCr Node-Oberfl\xE4chen (OMP_UI_ORIGIN_LISTEN).",
+  "agent.duration": "G\xFCltig f\xFCr",
+  "agent.d.1h": "1 Stunde",
+  "agent.d.8h": "8 Stunden",
+  "agent.d.1d": "1 Tag",
+  "agent.d.7d": "7 Tage",
+  "agent.d.30d": "30 Tage",
+  "agent.d.1y": "1 Jahr",
+  "agent.unlimited": "unbegrenzt",
+  "agent.unlimitedAsk": "Der Zugang l\xE4uft nie ab und gilt, bis er widerrufen wird. Wirklich anlegen?",
+  "agent.cidr": "Nur aus diesem Netz (optional)",
+  "agent.limitWorkflows": "Nur diese Workflows (nichts gew\xE4hlt = keine Grenze)",
+  "agent.limitNodes": "Nur diese Nodes",
+  "agent.revoke": "Widerrufen",
+  "agent.revokeAsk": "Diesen Zugang sofort widerrufen?",
+  "agent.until": "g\xFCltig bis {p0}",
+  "agent.used": "{p0} Anfragen, zuletzt {p1}",
+  "agent.limited": "auf {p0} Objekte begrenzt",
+  "agent.token.title": "Token \u2014 wird nur jetzt angezeigt",
+  "agent.token.hint": "In eine Datei mit Rechten 600 speichern und nicht weitergeben.",
+  "agent.token.config": "Eintrag f\xFCr den MCP-Client:",
+  "agent.token.done": "Gespeichert, ausblenden",
+  "agent.copy": "Kopieren",
+  "agent.copied": "Kopiert.",
+  "agent.save": "Speichern",
+  "agent.saved": "Gespeichert.",
+  "agent.kill.on": "Not-Aus: alle KI-Zug\xE4nge sperren",
+  "agent.kill.off": "Not-Aus aufheben",
+  "agent.kill.ask": "Alle KI-Zug\xE4nge sofort sperren?",
+  "agent.set.hideLabels": "Auch Bezeichnungen von Nodes und Workflows ausblenden",
+  "agent.set.titles": "Titel und Metadaten freigeben",
+  "agent.set.logs": "Protokolltexte freigeben",
+  "agent.set.values": "Textwerte in Parametern freigeben",
+  "agent.set.selfConfig": "Eigene Antr\xE4ge (Einstellung) selbst freigeben erlaubt",
+  "agent.set.selfOnAir": "Eigene On-Air-Antr\xE4ge selbst freigeben erlaubt",
+  "agent.set.lead": "Vorwarnung vor Ablauf (Stunden)",
+  "agent.set.configActions": "Aktionen eigener Nodes, die als Einstellung gelten",
+  "ui.isolation.failed": "Die Oberfl\xE4che dieses Nodes l\xE4dt nicht \xFCber {p0}. Solange KI-Antr\xE4ge m\xF6glich sind, wird sie nicht ersatzweise hier ausgef\xFChrt: Port f\xFCr diesen Browser freigeben.",
+  "admin.tab.agent": "KI-Zugang",
+  "agent.admin.where": "Einstellungen und alle Zug\xE4nge: Administration \u2192 KI-Zugang.",
+  "agent.edit.help": "Angehakte Aktionen gelten als Einstellung: sie werden nicht als ON AIR angezeigt, und du darfst eigene Antr\xE4ge daf\xFCr selbst freigeben, wenn das oben erlaubt ist. Gilt nur f\xFCr mitgelieferte Nodes.",
+  "agent.edit.type": "Node-Typ w\xE4hlen \u2026",
+  "agent.edit.filter": "Filtern \u2026",
+  "agent.edit.pick": "W\xE4hle oben einen Node-Typ.",
+  "agent.edit.noRunning": "Keine laufende Instanz eines mitgelieferten Nodes. Starte eine, um ihre Aktionen auszuw\xE4hlen.",
+  "agent.edit.byNode": "vom Node so eingestuft",
+  "agent.edit.nothing": "Keine passende Aktion.",
+  "agent.edit.chosen": "Ausgew\xE4hlt (Klick entfernt):",
+  "agent.edit.none": "Nichts ausgew\xE4hlt \u2014 alle Aktionen gelten als ON AIR.",
+  "agent.edit.remove": "Aus der Auswahl entfernen",
+  "aud.aiRead": "KI-Abfrage: {p0}",
+  "aud.aiRequest": "KI-Anfrage: {p0}"
 };
 
 // ui/shell/i18n/en.ts
@@ -7539,7 +7642,110 @@ var en = {
   "fj.caller.newscut-proxy": "News Cut: editing proxy",
   "fj.caller.preview": "Filter preview",
   "fj.caller.manual": "Test job",
-  "fj.frame": "Frame"
+  "fj.frame": "Frame",
+  "agent.button": "AI",
+  "agent.button.title": "AI access: approve requests, proposals, access tokens",
+  "agent.title": "AI access",
+  "agent.unavailable": "AI access is not available.",
+  "agent.killed": "Kill switch: all AI access is blocked.",
+  "agent.expiring": "An AI access expires soon (header: AI).",
+  "agent.failed": "Not possible: {p0}",
+  "agent.actions": "Waiting requests",
+  "agent.actions.none": "No waiting requests.",
+  "agent.proposals": "Proposals",
+  "agent.proposals.none": "No open proposals.",
+  "agent.mine": "My access tokens",
+  "agent.mine.none": "No active access.",
+  "agent.admin": "Administration",
+  "agent.allAccesses": "All active accesses",
+  "agent.class.onair": "ON AIR \u2014 affects the programme immediately",
+  "agent.class.config": "Setting",
+  "agent.left": "{p0} left",
+  "agent.unreadable": "Request is unreadable \u2014 do not approve.",
+  "agent.node": "Node",
+  "agent.param": "Parameter",
+  "agent.method": "Method",
+  "agent.before": "before",
+  "agent.after": "new",
+  "agent.args": "Arguments",
+  "agent.requester": "Requested by",
+  "agent.reason": "Reason \u2014 unverified, written by the AI",
+  "agent.approve": "Approve",
+  "agent.reject": "Reject",
+  "agent.cannotApprove": "Another authorised person has to approve this.",
+  "agent.executed": "Executed.",
+  "agent.status.ausgefuehrt": "executed",
+  "agent.status.abgelehnt": "rejected",
+  "agent.status.fehlgeschlagen": "failed",
+  "agent.status.abgelaufen": "expired",
+  "agent.kind.workflow": "Workflow",
+  "agent.kind.playlist": "Playlist",
+  "agent.from": "From AI access {p0} of {p1}, {p2}",
+  "agent.discard": "Discard",
+  "agent.openWorkflow": "Review and save \u2026",
+  "agent.openPlaylist": "Append to playlist",
+  "agent.invalidAsk": "This proposal has errors. Open anyway?",
+  "agent.openAnyway": "Open anyway",
+  "agent.appendAsk": "Append to the playlist of node {p0}?",
+  "agent.appended": "Appended to the playlist.",
+  "agent.create": "Create access",
+  "agent.note": "Label",
+  "agent.stageLabel": "What may the AI do?",
+  "agent.stage.1": "1 \u2014 read only",
+  "agent.stage.2": "2 \u2014 read and propose",
+  "agent.stage.3": "3 \u2014 also request actions",
+  "agent.stage3.needsOrigin": "Stage 3 needs the separate origin for node UIs (OMP_UI_ORIGIN_LISTEN).",
+  "agent.duration": "Valid for",
+  "agent.d.1h": "1 hour",
+  "agent.d.8h": "8 hours",
+  "agent.d.1d": "1 day",
+  "agent.d.7d": "7 days",
+  "agent.d.30d": "30 days",
+  "agent.d.1y": "1 year",
+  "agent.unlimited": "unlimited",
+  "agent.unlimitedAsk": "This access never expires and stays valid until revoked. Create it?",
+  "agent.cidr": "Only from this network (optional)",
+  "agent.limitWorkflows": "Only these workflows (nothing selected = no limit)",
+  "agent.limitNodes": "Only these nodes",
+  "agent.revoke": "Revoke",
+  "agent.revokeAsk": "Revoke this access now?",
+  "agent.until": "valid until {p0}",
+  "agent.used": "{p0} requests, last {p1}",
+  "agent.limited": "limited to {p0} objects",
+  "agent.token.title": "Token \u2014 shown only now",
+  "agent.token.hint": "Save it to a file with mode 600 and do not share it.",
+  "agent.token.config": "Entry for the MCP client:",
+  "agent.token.done": "Saved, hide",
+  "agent.copy": "Copy",
+  "agent.copied": "Copied.",
+  "agent.save": "Save",
+  "agent.saved": "Saved.",
+  "agent.kill.on": "Kill switch: block all AI access",
+  "agent.kill.off": "Lift kill switch",
+  "agent.kill.ask": "Block all AI access now?",
+  "agent.set.hideLabels": "Also hide node and workflow labels",
+  "agent.set.titles": "Release titles and metadata",
+  "agent.set.logs": "Release log texts",
+  "agent.set.values": "Release text values in parameters",
+  "agent.set.selfConfig": "Own requests (setting) may be self-approved",
+  "agent.set.selfOnAir": "Own on-air requests may be self-approved",
+  "agent.set.lead": "Warning before expiry (hours)",
+  "agent.set.configActions": "Actions of bundled nodes that count as configuration",
+  "ui.isolation.failed": "This node UI does not load from {p0}. While AI requests are possible it is not run here instead: make the port reachable for this browser.",
+  "admin.tab.agent": "AI access",
+  "agent.admin.where": "Settings and all accesses: Administration \u2192 AI access.",
+  "agent.edit.help": "Ticked actions count as configuration: they are not shown as ON AIR, and you may approve your own requests for them if allowed above. Applies to bundled nodes only.",
+  "agent.edit.type": "Choose a node type \u2026",
+  "agent.edit.filter": "Filter \u2026",
+  "agent.edit.pick": "Choose a node type above.",
+  "agent.edit.noRunning": "No running instance of a bundled node. Start one to choose its actions.",
+  "agent.edit.byNode": "classified by the node",
+  "agent.edit.nothing": "No matching action.",
+  "agent.edit.chosen": "Selected (click removes):",
+  "agent.edit.none": "Nothing selected \u2014 every action counts as ON AIR.",
+  "agent.edit.remove": "Remove from the selection",
+  "aud.aiRead": "AI read: {p0}",
+  "aud.aiRequest": "AI request: {p0}"
 };
 
 // ui/shell/i18n.ts
@@ -7814,13 +8020,16 @@ function isolationAvailable() {
 }
 async function mountIsolated(container, apiBase) {
   if (!await isolationAvailable()) return null;
+  if (!await hasUIBundle(apiBase)) return null;
   let url = "";
+  let strict = false;
   try {
     const res = await fetch(`${apiBase}/ui-grant`, {
       method: "POST"
     });
     if (!res.ok) return null;
     const g = await res.json();
+    strict = g.strict === true;
     if (!g.isolated || !g.url) return null;
     url = g.url;
   } catch {
@@ -7833,6 +8042,16 @@ async function mountIsolated(container, apiBase) {
   frame.style.cssText = "display:block;width:100%;height:320px;border:0;background:transparent;";
   frame.src = url;
   container.replaceChildren(frame);
+  const blocked = () => {
+    const note = document.createElement("div");
+    note.setAttribute("data-role", "isolated-node-ui-failed");
+    note.style.cssText = "padding:12px;color:var(--omp-error);font-size:var(--omp-font-size-sm);";
+    note.textContent = t("ui.isolation.failed", {
+      p0: new URL(url).origin
+    });
+    container.replaceChildren(note);
+    return note;
+  };
   return new Promise((resolve) => {
     let settled = false;
     const onMessage = (ev) => {
@@ -7853,7 +8072,7 @@ async function mountIsolated(container, apiBase) {
         settled = true;
         removeEventListener("message", onMessage);
         frame.remove();
-        resolve(null);
+        resolve(strict ? blocked() : null);
       }
     };
     addEventListener("message", onMessage);
@@ -7862,7 +8081,7 @@ async function mountIsolated(container, apiBase) {
         settled = true;
         removeEventListener("message", onMessage);
         frame.remove();
-        resolve(null);
+        resolve(strict ? blocked() : null);
       }
     }, 15e3);
   });
@@ -7893,6 +8112,16 @@ async function mountUIBundleEl(container, apiBase) {
     return el;
   } catch {
     return null;
+  }
+}
+async function hasUIBundle(apiBase) {
+  try {
+    const res = await fetch(`${apiBase}/ui/manifest.json`);
+    if (!res.ok) return false;
+    const manifest = await res.json();
+    return !!manifest.tag;
+  } catch {
+    return false;
   }
 }
 
