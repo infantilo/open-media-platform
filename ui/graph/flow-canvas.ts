@@ -39,6 +39,7 @@ import {
 } from "./geometry.ts";
 import { portsCompatible } from "./compatibility.ts";
 import { sortPorts } from "./port-order.ts";
+import { tileIcon } from "./tile-icons.ts";
 import { searchNodes } from "./node-search-logic.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import {
@@ -4876,15 +4877,8 @@ export class FlowCanvas extends HTMLElement {
     g.appendChild(title);
 
     if (hasMigrateButton) {
-      const migBtn = document.createElementNS(SVG_NS, "text");
-      migBtn.setAttribute("x", String(NODE_WIDTH - (hasStopButton ? 26 : 8)));
-      migBtn.setAttribute("y", String(HEADER_HEIGHT / 2 + 4));
-      migBtn.setAttribute("text-anchor", "end");
-      migBtn.setAttribute("fill", "var(--omp-text-dim)");
-      migBtn.setAttribute("font-size", "12");
-      migBtn.style.cursor = "pointer";
+      const migBtn = tileIcon("migrate", NODE_WIDTH - (hasStopButton ? 26 : 8), HEADER_HEIGHT / 2, "var(--omp-text-dim)");
       migBtn.setAttribute("data-role", "migrate-instance");
-      migBtn.textContent = "⇄";
       const migTitle = document.createElementNS(SVG_NS, "title");
       migTitle.textContent = this.#zoneMode === "domain" ? tt("flow.domainView.moveButton") : tt("flow.migrateButton");
       migBtn.appendChild(migTitle);
@@ -4898,14 +4892,8 @@ export class FlowCanvas extends HTMLElement {
 
     // Tag-Editor (🏷): EXPLICIT-Tags der Ports dieser Kachel bearbeiten.
     if (hasTagButton) {
-      const tagBtn = document.createElementNS(SVG_NS, "text");
-      tagBtn.setAttribute("x", String(NODE_WIDTH - (hasStopButton ? 26 : 8) - (hasMigrateButton ? 18 : 0)));
-      tagBtn.setAttribute("y", String(HEADER_HEIGHT / 2 + 4));
-      tagBtn.setAttribute("text-anchor", "end");
-      tagBtn.setAttribute("font-size", "12");
-      tagBtn.style.cursor = "pointer";
+      const tagBtn = tileIcon("tag", NODE_WIDTH - (hasStopButton ? 26 : 8) - (hasMigrateButton ? 18 : 0), HEADER_HEIGHT / 2, "var(--omp-text-dim)");
       tagBtn.setAttribute("data-role", "edit-port-tags");
-      tagBtn.textContent = "🏷";
       const tagTitle = document.createElementNS(SVG_NS, "title");
       tagTitle.textContent = tt("portTags.button");
       tagBtn.appendChild(tagTitle);
@@ -4923,14 +4911,8 @@ export class FlowCanvas extends HTMLElement {
 
     // Diagnose (🩺): was ist mit diesem Node los — Befunde mit „Was tun?“, Pipeline, Ereignisse, Meldungen. Rechtsklick auf die Kachel öffnet sie ebenfalls.
     if (hasDiagButton) {
-      const diagBtn = document.createElementNS(SVG_NS, "text");
-      diagBtn.setAttribute("x", String(NODE_WIDTH - (hasStopButton ? 26 : 8) - (hasMigrateButton ? 18 : 0) - (hasTagButton ? 18 : 0)));
-      diagBtn.setAttribute("y", String(HEADER_HEIGHT / 2 + 4));
-      diagBtn.setAttribute("text-anchor", "end");
-      diagBtn.setAttribute("font-size", "12");
-      diagBtn.style.cursor = "pointer";
+      const diagBtn = tileIcon("diagnosis", NODE_WIDTH - (hasStopButton ? 26 : 8) - (hasMigrateButton ? 18 : 0) - (hasTagButton ? 18 : 0), HEADER_HEIGHT / 2, "var(--omp-text-dim)");
       diagBtn.setAttribute("data-role", "node-diagnosis");
-      diagBtn.textContent = "🩺";
       const diagTitle = document.createElementNS(SVG_NS, "title");
       diagTitle.textContent = tt("nd.button");
       diagBtn.appendChild(diagTitle);
@@ -4941,15 +4923,8 @@ export class FlowCanvas extends HTMLElement {
       });
       g.appendChild(diagBtn);
       if (alarmText) {
-        const alarm = document.createElementNS(SVG_NS, "text");
-        alarm.setAttribute("x", String(NODE_WIDTH - (hasStopButton ? 26 : 8) - (hasMigrateButton ? 18 : 0) - (hasTagButton ? 18 : 0) - 18));
-        alarm.setAttribute("y", String(HEADER_HEIGHT / 2 + 5));
-        alarm.setAttribute("text-anchor", "end");
-        alarm.setAttribute("font-size", "14");
-        alarm.setAttribute("fill", "#ff5252");
-        alarm.style.cursor = "pointer";
+        const alarm = tileIcon("alarm", NODE_WIDTH - (hasStopButton ? 26 : 8) - (hasMigrateButton ? 18 : 0) - (hasTagButton ? 18 : 0) - 18, HEADER_HEIGHT / 2, "#ff5252");
         alarm.setAttribute("data-role", "node-alarm");
-        alarm.textContent = "⚠";
         const alarmTitle = document.createElementNS(SVG_NS, "title");
         alarmTitle.textContent = alarmText;
         alarm.appendChild(alarmTitle);
@@ -4972,15 +4947,8 @@ export class FlowCanvas extends HTMLElement {
     // C8) haben keinen Stop-Weg vom Orchestrator aus.
     if (!isGroup && tile.instanceId) {
       const instanceId = tile.instanceId;
-      const stopBtn = document.createElementNS(SVG_NS, "text");
-      stopBtn.setAttribute("x", String(NODE_WIDTH - 8));
-      stopBtn.setAttribute("y", String(HEADER_HEIGHT / 2 + 4));
-      stopBtn.setAttribute("text-anchor", "end");
-      stopBtn.setAttribute("fill", "var(--omp-error)");
-      stopBtn.setAttribute("font-size", "12");
-      stopBtn.style.cursor = "pointer";
+      const stopBtn = tileIcon("stop", NODE_WIDTH - 8, HEADER_HEIGHT / 2, "var(--omp-error)");
       stopBtn.setAttribute("data-role", "stop-instance");
-      stopBtn.textContent = "⏹";
       const stopTitle = document.createElementNS(SVG_NS, "title");
       stopTitle.textContent = tt("flow.0fb497");
       stopBtn.appendChild(stopTitle);
@@ -4997,15 +4965,8 @@ export class FlowCanvas extends HTMLElement {
       // Gleiche Optik wie der Instanz-Stop-Button oben, ruft aber den
       // Workflow-Stop auf (stoppt alle Rollen gebündelt).
       const workflowId = this.#groupTree.groups[tile.id]!.workflowId!;
-      const stopBtn = document.createElementNS(SVG_NS, "text");
-      stopBtn.setAttribute("x", String(NODE_WIDTH - 8));
-      stopBtn.setAttribute("y", String(HEADER_HEIGHT / 2 + 4));
-      stopBtn.setAttribute("text-anchor", "end");
-      stopBtn.setAttribute("fill", "var(--omp-error)");
-      stopBtn.setAttribute("font-size", "12");
-      stopBtn.style.cursor = "pointer";
+      const stopBtn = tileIcon("stop", NODE_WIDTH - 8, HEADER_HEIGHT / 2, "var(--omp-error)");
       stopBtn.setAttribute("data-role", "stop-workflow");
-      stopBtn.textContent = "⏹";
       const stopTitle = document.createElementNS(SVG_NS, "title");
       stopTitle.textContent = tt("flow.3c5208");
       stopBtn.appendChild(stopTitle);
