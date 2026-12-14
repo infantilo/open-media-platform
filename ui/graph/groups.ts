@@ -3,6 +3,8 @@
 // per `deno test` prüfbar. Kennt weder Fetch noch Rendering — nur das
 // Datenmodell und seine Transformationen.
 
+import { sortPorts } from "./port-order.ts";
+
 /** Ein Knoten im Gruppenbaum. `nodeIds`/`groupIds` sind die *direkten*
  * Kinder (nicht rekursiv). `parentId` ist `null` für Top-Level-Gruppen. */
 export interface GroupNode {
@@ -220,5 +222,5 @@ export function promotedPorts(
       return outgoing.some((e) => !isMemberPort(e.toReceiver));
     });
 
-  return { inputs, outputs };
+  return { inputs: sortPorts(inputs), outputs: sortPorts(outputs) };
 }

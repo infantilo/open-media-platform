@@ -38,6 +38,7 @@ import {
   zoomAt,
 } from "./geometry.ts";
 import { portsCompatible } from "./compatibility.ts";
+import { sortPorts } from "./port-order.ts";
 import { searchNodes } from "./node-search-logic.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import {
@@ -1224,6 +1225,10 @@ export class FlowCanvas extends HTMLElement {
   async #fetchAndRender() {
     const response = await apiFetch("/api/v1/graph");
     this.#graph = await response.json();
+    for (const node of this.#graph.nodes) {
+      node.inputs = sortPorts(node.inputs);
+      node.outputs = sortPorts(node.outputs);
+    }
     void this.#syncMultiviewerScopes();
     // Node beendet, während sein Parameter-Tab offen ist: Tab schließen, sonst pollt das Panel-Bundle (Mischer-Monitor
     // 25×/s, Graph-Abruf alle 2 s) ins Leere und hängt die Seite auf.
