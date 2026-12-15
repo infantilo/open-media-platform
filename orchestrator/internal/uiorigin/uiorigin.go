@@ -257,15 +257,15 @@ func (m *Manager) proxy(cfg Config, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	token := ""
-	if id := ownNodePath(r.URL.Path); id != "" {
-		t, ok := m.fromCookie(r, id)
-		if !ok {
-			http.Error(w, "no session for this node", http.StatusForbidden)
-			return
+	own := ownNodePath(r.URL.Path)
+	if own != "" {
+		if t, ok := m.fromCookie(r, own); ok {
+			token = t
 		}
-		token = t
-	} else {
-		// Pfade außerhalb des eigenen Nodes: nur, was die Regeln des Node-Typs (Sitzung) oder die gemeinsamen GET-Pfade erlauben.
+	}
+	if token == "" {
+		// Pfade außerhalb des eigenen Nodes — auch Pfade anderer Nodes (z. B. deren Vorschaubild): nur, was die Regeln des
+		// Node-Typs (Sitzung) oder die gemeinsamen GET-Pfade erlauben.
 		for _, c := range r.Cookies() {
 			if !strings.HasPrefix(c.Name, cookiePref) {
 				continue
@@ -288,7 +288,11 @@ func (m *Manager) proxy(cfg Config, w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if token == "" {
-			http.Error(w, "path not available to node interfaces", http.StatusForbidden)
+			if own != "" {
+				http.Error(w, "no session for this node", http.StatusForbidden)
+			} else {
+				http.Error(w, "path not available to node interfaces", http.StatusForbidden)
+			}
 			return
 		}
 	}

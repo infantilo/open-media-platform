@@ -37,17 +37,24 @@ func anyRule(rules []Rule, method, path string) bool {
 
 // DefaultRules: was die Oberfläche des jeweiligen Node-Typs außerhalb ihres Nodes aufruft (aus dem Bundle-Quelltext ermittelt, im Browser geprüft).
 var DefaultRules = map[string][]Rule{
-	"omp-switcher": {
+	"omp-switcher": append([]Rule{
 		{"GET", "/api/v1/graph"}, {"GET", "/api/v1/workflows"}, {"GET", "/api/v1/layouts/*"},
-	},
-	"omp-video-mixer-me": {
+	}, previewRules...),
+	"omp-video-mixer-me": append([]Rule{
 		{"GET", "/api/v1/graph"}, {"GET", "/api/v1/workflows"}, {"GET", "/api/v1/snapshots"}, {"POST", "/api/v1/snapshots"},
 		{"POST", "/api/v1/snapshots/*/apply"}, {"POST", "/api/v1/workflows/*/roles/*/restart"},
-	},
+		// Gesundheit der Quellen (BCP-008) und Grafikvorlagen der OGraf-Nodes
+		{"GET", "/api/v1/nodes"}, {"GET", "/api/v1/instances"}, {"GET", "/api/v1/nodes/*/params/templates"},
+		{"GET", "/api/v1/nodes/*/params/monitor.overallStatus"}, {"GET", "/api/v1/nodes/*/params/monitor.overallStatusMessage"},
+		{"GET", "/api/v1/nodes/*/params/monitor.transmissionStatus"}, {"GET", "/api/v1/nodes/*/params/monitor.connectionStatus"},
+		{"GET", "/api/v1/nodes/*/params/monitor.essenceStatus"}, {"GET", "/api/v1/nodes/*/params/monitor.streamStatus"},
+		{"GET", "/api/v1/nodes/*/params/monitor.linkStatus"},
+	}, previewRules...),
 	"omp-audio-mixer":        {{"GET", "/api/v1/audio-rules"}, {"GET", "/api/v1/nodes"}},
 	"omp-audio-monitor":      sourceSelectorRules,
 	"omp-subtitle-asr":       sourceSelectorRules,
-	"omp-multiviewer-custom": sourceSelectorRules,
+	"omp-multiviewer-custom": append(append([]Rule{}, sourceSelectorRules...), previewRules...),
+	"omp-multiviewer":        previewRules,
 	"omp-playout-automation": {
 		{"GET", "/api/v1/nodes"}, {"GET", "/api/v1/sources"}, {"GET", "/api/v1/assets"},
 		{"GET", "/api/v1/playout/channels"}, {"POST", "/api/v1/playout/channels"}, {"PUT", "/api/v1/playout/channels/*"},
@@ -67,3 +74,6 @@ var webrtcRules = []Rule{{"GET", "/api/v1/nodes"}, {"GET", "/api/v1/instances"},
 
 // sourceSelectorRules: das Kit-Element <omp-source-selector> baut seinen Quellkatalog aus Graph und Workflows (ui/kit/source-catalog.ts).
 var sourceSelectorRules = []Rule{{"GET", "/api/v1/graph"}, {"GET", "/api/v1/workflows"}}
+
+// previewRules: Live-Vorschaubilder anderer Nodes (Quelltasten, Wand) — nur lesend, nur der Bildparameter und sein WebSocket (ui/kit/pictures.ts).
+var previewRules = []Rule{{"GET", "/api/v1/nodes/*/stream/previewUrl"}, {"GET", "/api/v1/nodes/*/stream/previewUrl/ws"}}

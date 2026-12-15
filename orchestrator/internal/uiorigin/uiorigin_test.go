@@ -247,3 +247,25 @@ func TestPcmWorkletMatchesBundle(t *testing.T) {
 		t.Fatal("pcm-worklet.js weicht vom WORKLET_SOURCE im Bundle ab")
 	}
 }
+
+// Vorschaubilder anderer Nodes: nur mit passender Regel des Node-Typs, nur lesend, nur der Bildparameter.
+func TestProxyAllowsOtherNodePreviewOnlyByRule(t *testing.T) {
+	m, h, _ := rig(t)
+	g, _ := m.NewGrant("n1", "the-user-jwt", previewRules)
+	c := enter(t, h, "n1", g)
+	for _, path := range []string{"/api/v1/nodes/n2/stream/previewUrl", "/api/v1/nodes/n2/stream/previewUrl/ws"} {
+		if code := call(h, "GET", path, c, nil); code != 200 {
+			t.Errorf("%s: %d, want 200", path, code)
+		}
+	}
+	for name, tc := range map[string][2]string{
+		"anderer Parameter":     {"GET", "/api/v1/nodes/n2/params/x"},
+		"Methode eines anderen": {"POST", "/api/v1/nodes/n2/methods/x"},
+		"Vorschau schreibend":   {"POST", "/api/v1/nodes/n2/stream/previewUrl"},
+		"anderer Strom":         {"GET", "/api/v1/nodes/n2/stream/audioStreamUrl"},
+	} {
+		if code := call(h, tc[0], tc[1], c, nil); code != http.StatusForbidden {
+			t.Errorf("%s: %d, want 403", name, code)
+		}
+	}
+}
