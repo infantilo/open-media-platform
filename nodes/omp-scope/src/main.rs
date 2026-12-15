@@ -262,6 +262,10 @@ impl ParamStore for ScopeStore {
             readonly_number("testSignalRepeatedFrames", None),
             readonly_number("testSignalMissingFrames", None),
             readonly_number("testSignalBlackLevel", None),
+            readonly_number("testSignalLevel2", None),
+            readonly_number("testSignalLevel3", None),
+            readonly_number("testSignalLevel4", None),
+            readonly_number("testSignalLevel5", None),
             readonly_number("testSignalWhiteLevel", None),
             readonly_number("testSignalLevelErrorMax", None),
             // A/V-Versatz am Inhalt (Methode avMarker.measure)
@@ -392,6 +396,10 @@ impl ParamStore for ScopeStore {
             "testSignalRepeatedFrames" => Some(strip_count(self.video_measurements.quality(), |c| c.repeated)),
             "testSignalMissingFrames" => Some(strip_count(self.video_measurements.quality(), |c| c.missing)),
             "testSignalBlackLevel" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| l[0]))),
+            "testSignalLevel2" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| l[1]))),
+            "testSignalLevel3" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| l[2]))),
+            "testSignalLevel4" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| l[3]))),
+            "testSignalLevel5" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| l[4]))),
             "testSignalWhiteLevel" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| l[5]))),
             "testSignalLevelErrorMax" => Some(opt_f64_json(self.video_measurements.quality().levels().map(|l| {
                 l.iter().zip(omp_mediaio::tsstrip::LEVELS).map(|(got, want)| (got - f64::from(want)).abs()).fold(0.0, f64::max)
