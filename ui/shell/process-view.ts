@@ -614,6 +614,19 @@ class ProcessView extends HTMLElement {
     showToast(tt("proc.62626a", { p0: changeReason ? ` (${changeReason})` : "" }), { variant: "info" });
   }
 
+  async #deleteVersion(versionId: string, nr: number, status: string) {
+    const msg = tt(status === "published" ? "proc.ver.deleteConfirmPub" : "proc.ver.deleteConfirm", { p0: nr });
+    if (!(await confirmDialog(msg, { confirmLabel: tt("proc.ver.delete") }))) return;
+    const res = await apiFetch(`/api/v1/process-versions/${versionId}`, { method: "DELETE" });
+    if (!res.ok) {
+      showToast(tt("proc.ver.deleteFailed", { p0: await res.text() }), { variant: "error" });
+      return;
+    }
+    if (this.#selectedDefId) await this.#loadVersionsAndExecutions(this.#selectedDefId);
+    this.#render();
+    showToast(tt("proc.ver.deleted", { p0: nr }), { variant: "info" });
+  }
+
   async #versionAction(versionId: string, action: "publish" | "deprecate" | "archive") {
     const res = await apiFetch(`/api/v1/process-versions/${versionId}/${action}`, { method: "POST" });
     if (!res.ok) {
@@ -1058,6 +1071,13 @@ class ProcessView extends HTMLElement {
         archiveBtn.addEventListener("click", () => void this.#versionAction(v.id, "archive"));
         actionsTd.appendChild(archiveBtn);
       }
+      const delBtn = document.createElement("button");
+      delBtn.className = "omp-btn-danger";
+      delBtn.textContent = tt("proc.ver.delete");
+      delBtn.title = tt("proc.ver.deleteHelp");
+      delBtn.setAttribute("data-role", "version-delete");
+      delBtn.addEventListener("click", () => void this.#deleteVersion(v.id, v.versionNumber, v.status));
+      actionsTd.appendChild(delBtn);
       tr.appendChild(actionsTd);
       tbody.appendChild(tr);
     }

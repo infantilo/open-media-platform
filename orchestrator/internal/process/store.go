@@ -229,6 +229,56 @@ func (s *Store) DeleteDefinition(id string) error {
 	return tx.Commit()
 }
 
+// DeleteVersion löscht eine Version samt ihrer Ausführungs-Historie (Step-Ausführungen, Human Tasks und Asset-Links hängen per
+// ON DELETE CASCADE an den Ausführungen). Abgelehnt (ErrInUse), solange eine Ausführung dieser Version noch nicht abgeschlossen
+// ist oder eine Ausführung einer ANDEREN Version sie als Eltern-Ausführung referenziert.
+func (s *Store) DeleteVersion(id string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var exists bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM process_versions WHERE id = $1)`, id).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	var active int
+	if err := tx.QueryRow(`
+		SELECT count(*) FROM process_executions
+		WHERE process_version_id = $1 AND status IN ('pending', 'running', 'waiting', 'paused', 'compensating')
+	`, id).Scan(&active); err != nil {
+		return err
+	}
+	if active > 0 {
+		return fmt.Errorf("%w: %d Ausführung(en) dieser Version laufen noch — erst abbrechen", ErrInUse, active)
+	}
+	var foreign int
+	if err := tx.QueryRow(`
+		SELECT count(*) FROM process_executions c
+		JOIN process_executions p ON c.parent_execution_id = p.id
+		WHERE p.process_version_id = $1 AND c.process_version_id <> $1
+	`, id).Scan(&foreign); err != nil {
+		return err
+	}
+	if foreign > 0 {
+		return fmt.Errorf("%w: %d Ausführung(en) anderer Versionen referenzieren diese Version", ErrInUse, foreign)
+	}
+	if _, err := tx.Exec(`UPDATE process_executions SET parent_execution_id = NULL WHERE process_version_id = $1`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM process_executions WHERE process_version_id = $1`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM process_versions WHERE id = $1`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // ---- ProcessVersion -----------------------------------------------
 
 func scanVersion(row interface{ Scan(...any) error }) (ProcessVersion, error) {

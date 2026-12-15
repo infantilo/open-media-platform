@@ -319,6 +319,23 @@ func handleArchiveProcessVersion(svc ProcessStoreService, domainAudit DomainAudi
 	}
 }
 
+// handleDeleteProcessVersion liefert DELETE /api/v1/process-versions/{id}: löscht die Version samt Ausführungs-Historie;
+// 409, solange Ausführungen dieser Version noch laufen.
+func handleDeleteProcessVersion(svc ProcessStoreService, domainAudit DomainAuditLogger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v, ok := processVersionOrgGuard(w, r, svc, r.PathValue("id"))
+		if !ok {
+			return
+		}
+		if err := svc.DeleteVersion(v.ID); err != nil {
+			writeProcessError(w, err)
+			return
+		}
+		logDomainAudit(domainAudit, actorFromRequest(r), "process_version", v.ID, "deleted", map[string]any{"processDefinitionId": v.ProcessDefinitionID, "versionNumber": v.VersionNumber, "status": v.Status})
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // ---- ProcessExecution ---------------------------------------------------------------------------
 
 // handleListProcessExecutions liefert GET /api/v1/process-executions —

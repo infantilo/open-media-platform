@@ -2491,6 +2491,12 @@
     "domain": "core"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/process-versions/{id}",
+    "auth": "custom:g.requireVerbOnProcess",
+    "domain": "core"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/process-versions/{id}",
     "auth": "auth",

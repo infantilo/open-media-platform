@@ -241,6 +241,7 @@ type ProcessStoreService interface {
 	PublishVersion(id string) (process.ProcessVersion, error)
 	DeprecateVersion(id string) (process.ProcessVersion, error)
 	ArchiveVersion(id string) (process.ProcessVersion, error)
+	DeleteVersion(id string) error
 
 	GetExecution(id string) (process.ProcessExecution, error)
 	ListExecutions(f process.ExecutionFilter) ([]process.ProcessExecution, error)
@@ -867,6 +868,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/process-versions/{id}", g.requireAuth(handleGetProcessVersion(processStore)))
 	mux.HandleFunc("POST /api/v1/process-versions/{id}/publish", g.requireVerbOnProcess(authz.VerbAdmin, processDefFromVersionPath(processStore), handlePublishProcessVersion(processStore, options.domainAudit)))
 	mux.HandleFunc("POST /api/v1/process-versions/{id}/deprecate", g.requireVerbOnProcess(authz.VerbAdmin, processDefFromVersionPath(processStore), handleDeprecateProcessVersion(processStore, options.domainAudit)))
+	mux.HandleFunc("DELETE /api/v1/process-versions/{id}", g.requireVerbOnProcess(authz.VerbAdmin, processDefFromVersionPath(processStore), handleDeleteProcessVersion(processStore, options.domainAudit)))
 	mux.HandleFunc("POST /api/v1/process-versions/{id}/archive", g.requireVerbOnProcess(authz.VerbAdmin, processDefFromVersionPath(processStore), handleArchiveProcessVersion(processStore, options.domainAudit)))
 
 	mux.HandleFunc("GET /api/v1/process-executions", g.requireAuth(handleListProcessExecutions(processStore)))
