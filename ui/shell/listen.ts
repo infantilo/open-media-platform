@@ -175,9 +175,14 @@ export class ListenService extends EventTarget {
   async #ensureContext() {
     if (this.#ctx) return;
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: "interactive" });
-    const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: "application/javascript" }));
-    await ctx.audioWorklet.addModule(url);
-    URL.revokeObjectURL(url);
+    // Die CSP der Shell (script-src 'self') verbietet blob:-Module (worker-src gilt für Worklets nicht): Datei vom selben Ursprung (ui/pcm-worklet.js).
+    try {
+      await ctx.audioWorklet.addModule("/pcm-worklet.js");
+    } catch {
+      const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: "application/javascript" }));
+      await ctx.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+    }
     const worklet = new AudioWorkletNode(ctx, "pcm-player-processor", { outputChannelCount: [CHANNELS] });
     const gain = ctx.createGain();
     const splitter = ctx.createChannelSplitter(CHANNELS);
