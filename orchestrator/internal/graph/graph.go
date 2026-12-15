@@ -384,10 +384,20 @@ func (s *Service) HandleNodeEvent(ctx context.Context, eventType string, node re
 				continue
 			}
 			if active.SenderID != nil && active.MasterEnable {
-				s.setEdge(Edge{ID: r.ID, FromSender: *active.SenderID, ToReceiver: r.ID, State: "active"})
+				s.setEdge(Edge{ID: r.ID, FromSender: *active.SenderID, ToReceiver: r.ID, State: edgeState(s.nodes.List(), *active.SenderID)})
 			}
 		}
 	}
+}
+
+// edgeState: "active", wenn die Registry den Sender kennt; sonst "stale". Ein Empfänger kann nach einem Neustart aus
+// seinem eigenen gespeicherten Stand noch auf einen Sender zeigen, den es nicht mehr gibt (neue IS-04-ID); eine solche
+// Kante liefert kein Bild und darf nicht als aktiv gelten. Die Oberfläche zeichnet alles außer "active" grau.
+func edgeState(views []registry.NodeView, senderID string) string {
+	if _, ok := findNodeByPort(views, senderID); ok {
+		return "active"
+	}
+	return "stale"
 }
 
 // noteSenderFlows merkt sich den Flow jedes Senders der Node und liefert die Sender, deren Flow sich seit dem letzten Stand geändert hat.
@@ -627,7 +637,7 @@ func (s *Service) buildEdgesMap(ctx context.Context, views []registry.NodeView) 
 					ID:         r.ID,
 					FromSender: *active.SenderID,
 					ToReceiver: r.ID,
-					State:      "active",
+					State:      edgeState(views, *active.SenderID),
 				}
 			}
 		}

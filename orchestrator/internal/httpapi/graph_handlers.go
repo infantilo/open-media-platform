@@ -40,6 +40,13 @@ func handlePostGraphEdge(svc GraphService, ls LauncherService) http.HandlerFunc 
 
 		ctx := tracing.FromRequest(r)
 		w.Header().Set(tracing.HeaderTraceID, tracing.TraceID(ctx))
+		// Ein Sender, den die Registry nicht kennt (z. B. veraltete ID nach einem Neustart), darf keine Kante ergeben:
+		// sonst meldet die Schnittstelle Erfolg, und der Empfänger bleibt ohne Bild. Die Wiederherstellung (Workflow,
+		// Schnappschuss, Umzug) ruft graph.Connect direkt auf und bleibt davon unberührt.
+		if !graphHasSender(svc.Graph(ctx), body.From) {
+			http.Error(w, "graph: unknown sender", http.StatusNotFound)
+			return
+		}
 		// Getrennte MXL-Domains (Kap. 103): Flows sind nur innerhalb einer Domain lesbar — eine Kante über die
 		// Grenze würde still ohne Bild bleiben, daher klar ablehnen.
 		if err := sameMXLDomain(svc.Graph(ctx), ls, body.From, body.To); err != nil {
@@ -80,4 +87,16 @@ func writeGraphError(w http.ResponseWriter, err error) {
 	default:
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	}
+}
+
+// graphHasSender meldet, ob ein Knoten des Graphen einen Ausgang mit dieser ID hat.
+func graphHasSender(g graph.Graph, id string) bool {
+	for _, n := range g.Nodes {
+		for _, p := range n.Outputs {
+			if p.ID == id {
+				return true
+			}
+		}
+	}
+	return false
 }

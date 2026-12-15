@@ -16,7 +16,7 @@ import (
 // §25.3) without changing the existing plain-text error body format.
 
 func TestHandlePostGraphEdgeSetsTraceHeaderOnSuccess(t *testing.T) {
-	svc := &fakeGraphService{}
+	svc := &fakeGraphService{g: graph.Graph{Nodes: []graph.Node{{ID: "n1", Outputs: []graph.Port{{ID: "send-1"}}}}}}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/graph/edges", bytes.NewBufferString(`{"from":"send-1","to":"recv-1"}`))
 	rec := httptest.NewRecorder()
 	handlePostGraphEdge(svc, nil)(rec, req)
@@ -30,7 +30,7 @@ func TestHandlePostGraphEdgeSetsTraceHeaderOnSuccess(t *testing.T) {
 }
 
 func TestHandlePostGraphEdgeSetsTraceHeaderOnFailure(t *testing.T) {
-	svc := &fakeGraphService{connectErr: graph.ErrUnknownReceiver}
+	svc := &fakeGraphService{g: graph.Graph{Nodes: []graph.Node{{ID: "n1", Outputs: []graph.Port{{ID: "send-1"}}}}}, connectErr: graph.ErrUnknownReceiver}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/graph/edges", bytes.NewBufferString(`{"from":"send-1","to":"recv-1"}`))
 	rec := httptest.NewRecorder()
 	handlePostGraphEdge(svc, nil)(rec, req)
@@ -59,7 +59,7 @@ func TestHandleDeleteGraphEdgeSetsTraceHeader(t *testing.T) {
 }
 
 func TestHandlePostGraphEdgeReusesIncomingTraceHeader(t *testing.T) {
-	svc := &fakeGraphService{}
+	svc := &fakeGraphService{g: graph.Graph{Nodes: []graph.Node{{ID: "n1", Outputs: []graph.Port{{ID: "send-1"}}}}}}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/graph/edges", bytes.NewBufferString(`{"from":"send-1","to":"recv-1"}`))
 	req.Header.Set(tracing.HeaderTraceID, "caller-supplied-trace")
 	rec := httptest.NewRecorder()
@@ -67,5 +67,21 @@ func TestHandlePostGraphEdgeReusesIncomingTraceHeader(t *testing.T) {
 
 	if got := rec.Header().Get(tracing.HeaderTraceID); got != "caller-supplied-trace" {
 		t.Errorf("trace header = %q, want the caller-supplied %q to be reused, not overwritten", got, "caller-supplied-trace")
+	}
+}
+
+// Eine Kante von einem Sender, den die Registry nicht kennt (veraltete ID nach einem Neustart), wird abgelehnt und
+// erreicht graph.Connect gar nicht.
+func TestHandlePostGraphEdgeRejectsUnknownSender(t *testing.T) {
+	svc := &fakeGraphService{g: graph.Graph{Nodes: []graph.Node{{ID: "n1", Outputs: []graph.Port{{ID: "other"}}}}}}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/graph/edges", bytes.NewBufferString(`{"from":"send-1","to":"recv-1"}`))
+	rec := httptest.NewRecorder()
+	handlePostGraphEdge(svc, nil)(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+	if svc.connectedFrom != "" {
+		t.Errorf("Connect was called with %q, want no call", svc.connectedFrom)
 	}
 }

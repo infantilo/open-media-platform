@@ -721,3 +721,15 @@ func TestPatchConnectRetriesWithSenderDomain(t *testing.T) {
 		t.Fatalf("Versuche: %v", fake.got)
 	}
 }
+
+// Eine Kante zu einem Sender, den die Registry nicht (mehr) kennt, gilt nicht als aktiv: der Empfänger meldet sie aus
+// seinem eigenen gespeicherten Stand, sie liefert aber kein Bild.
+func TestEdgeStateMarksUnknownSenderStale(t *testing.T) {
+	views := []registry.NodeView{{ID: "n1", Senders: []registry.SenderView{{ID: "send-1"}}}}
+	if got := edgeState(views, "send-1"); got != "active" {
+		t.Errorf("known sender: state = %q, want active", got)
+	}
+	if got := edgeState(views, "old-sender"); got != "stale" {
+		t.Errorf("unknown sender: state = %q, want stale", got)
+	}
+}

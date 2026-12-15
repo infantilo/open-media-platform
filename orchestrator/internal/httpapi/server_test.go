@@ -1305,7 +1305,7 @@ func TestHandleGraph(t *testing.T) {
 }
 
 func TestHandlePostGraphEdge(t *testing.T) {
-	svc := &fakeGraphService{}
+	svc := &fakeGraphService{g: graph.Graph{Nodes: []graph.Node{{ID: "n1", Outputs: []graph.Port{{ID: "send-1"}}}}}}
 	h := NewHandler(config.Config{UIDir: t.TempDir(), BootstrapOpen: true}, fakeNodeLister{}, fakeEventSubscriber{ch: make(chan sse.Event)}, svc, fakeLayoutStore{}, fakeSnapshotService{}, fakeLauncherService{}, fakeConsoleResolver{}, nil, fakeAuthSvc{}, fakeAuthzSvc{}, &fakeAuditSvc{}, &fakeAuditSvc{}, fakeHostRegistry{}, fakeHostMetrics{}, fakeHostHistory{}, fakeWorkflowService{}, fakePlacementAdvisor{}, fakeProfileReader{}, placement.Thresholds{}, fakeNodeSettingsStore{}, fakeBackupSvc{}, fakeSupervisorClient{}, fakeClusterService{}, nil, nil, nil, nil, nil, nil)
 
 	rec := httptest.NewRecorder()
@@ -1321,7 +1321,7 @@ func TestHandlePostGraphEdge(t *testing.T) {
 }
 
 func TestHandlePostGraphEdgeUnknownReceiverReturns404(t *testing.T) {
-	svc := &fakeGraphService{connectErr: graph.ErrUnknownReceiver}
+	svc := &fakeGraphService{g: graph.Graph{Nodes: []graph.Node{{ID: "n1", Outputs: []graph.Port{{ID: "send-1"}}}}}, connectErr: graph.ErrUnknownReceiver}
 	h := NewHandler(config.Config{UIDir: t.TempDir(), BootstrapOpen: true}, fakeNodeLister{}, fakeEventSubscriber{ch: make(chan sse.Event)}, svc, fakeLayoutStore{}, fakeSnapshotService{}, fakeLauncherService{}, fakeConsoleResolver{}, nil, fakeAuthSvc{}, fakeAuthzSvc{}, &fakeAuditSvc{}, &fakeAuditSvc{}, fakeHostRegistry{}, fakeHostMetrics{}, fakeHostHistory{}, fakeWorkflowService{}, fakePlacementAdvisor{}, fakeProfileReader{}, placement.Thresholds{}, fakeNodeSettingsStore{}, fakeBackupSvc{}, fakeSupervisorClient{}, fakeClusterService{}, nil, nil, nil, nil, nil, nil)
 
 	rec := httptest.NewRecorder()
