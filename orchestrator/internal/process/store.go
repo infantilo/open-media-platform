@@ -426,6 +426,8 @@ type CreateExecutionParams struct {
 	TraceID             string
 	CreatedBy           string
 	Input               json.RawMessage
+	// AllowDraft: Testlauf — auch eine noch nicht veröffentlichte (Entwurfs-)Version darf laufen. Wird nicht gespeichert.
+	AllowDraft bool
 }
 
 // CreateExecution legt eine neue ProcessExecution im Status "pending" an.
@@ -797,11 +799,15 @@ func scanHumanTask(row interface{ Scan(...any) error }) (HumanTask, error) {
 	var t HumanTask
 	var stepExecutionID sql.NullString
 	var deadline, completedAt sql.NullTime
+	var choice []byte
 	err := row.Scan(&t.ID, &t.ProcessExecutionID, &stepExecutionID, &t.Title, &t.Description,
 		&t.Assignee, &t.Role, &t.Priority, &t.Status, &t.Decision, &t.Comment, &t.RowVersion,
-		&deadline, &t.CreatedAt, &completedAt)
+		&deadline, &t.CreatedAt, &completedAt, &t.ChooseFunction, &choice)
 	if err != nil {
 		return HumanTask{}, err
+	}
+	if len(choice) > 0 {
+		t.Choice = json.RawMessage(choice)
 	}
 	t.StepExecutionID = stepExecutionID.String
 	if deadline.Valid {
@@ -815,7 +821,7 @@ func scanHumanTask(row interface{ Scan(...any) error }) (HumanTask, error) {
 	return t, nil
 }
 
-const humanTaskSelectColumns = `id, process_execution_id, step_execution_id, title, description, assignee, role, priority, status, decision, comment, row_version, deadline, created_at, completed_at`
+const humanTaskSelectColumns = `id, process_execution_id, step_execution_id, title, description, assignee, role, priority, status, decision, comment, row_version, deadline, created_at, completed_at, choose_function, choice`
 
 // CreateHumanTaskParams bündelt die Eingaben für CreateHumanTask
 // (gleicher Grund wie CreateExecutionParams: mehrere optionale
@@ -829,6 +835,7 @@ type CreateHumanTaskParams struct {
 	Role               string
 	Priority           string
 	Deadline           *time.Time
+	ChooseFunction     bool
 }
 
 // CreateHumanTask legt einen neuen HumanTask im Status "pending" an.
@@ -848,12 +855,12 @@ func (s *Store) CreateHumanTask(p CreateHumanTaskParams) (HumanTask, error) {
 		ID: id, ProcessExecutionID: p.ProcessExecutionID, StepExecutionID: p.StepExecutionID,
 		Title: p.Title, Description: p.Description, Assignee: p.Assignee, Role: p.Role,
 		Priority: priority, Status: HumanTaskStatusPending, RowVersion: 1,
-		Deadline: p.Deadline, CreatedAt: time.Now().UTC(),
+		Deadline: p.Deadline, CreatedAt: time.Now().UTC(), ChooseFunction: p.ChooseFunction,
 	}
 	_, err = s.db.Exec(`
-		INSERT INTO human_tasks (id, process_execution_id, step_execution_id, title, description, assignee, role, priority, status, decision, comment, row_version, deadline, created_at)
-		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, '', '', 1, $10, $11)
-	`, t.ID, t.ProcessExecutionID, t.StepExecutionID, t.Title, t.Description, t.Assignee, t.Role, t.Priority, t.Status, t.Deadline, t.CreatedAt)
+		INSERT INTO human_tasks (id, process_execution_id, step_execution_id, title, description, assignee, role, priority, status, decision, comment, row_version, deadline, created_at, choose_function)
+		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, '', '', 1, $10, $11, $12)
+	`, t.ID, t.ProcessExecutionID, t.StepExecutionID, t.Title, t.Description, t.Assignee, t.Role, t.Priority, t.Status, t.Deadline, t.CreatedAt, t.ChooseFunction)
 	if err != nil {
 		return HumanTask{}, err
 	}
@@ -914,6 +921,22 @@ func (s *Store) queryHumanTasks(where, arg, orderBy string) ([]HumanTask, error)
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// SetHumanTaskChoice legt die gewählte Node-Funktion am (noch offenen) Task ab; nur für Tasks mit ChooseFunction.
+func (s *Store) SetHumanTaskChoice(id string, choice json.RawMessage) error {
+	t, err := s.GetHumanTask(id)
+	if err != nil {
+		return err
+	}
+	if !t.ChooseFunction {
+		return fmt.Errorf("%w: this human task does not take a function choice", ErrValidation)
+	}
+	if HumanTaskTransitions.IsTerminal(t.Status) {
+		return fmt.Errorf("%w: human task is already completed", ErrValidation)
+	}
+	_, err = s.db.Exec(`UPDATE human_tasks SET choice = $2 WHERE id = $1`, id, []byte(choice))
+	return err
 }
 
 // AssignHumanTask setzt Assignee, ohne den Status zu ändern (A6:

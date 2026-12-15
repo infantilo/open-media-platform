@@ -122,6 +122,8 @@ type humanTaskConfig struct {
 	Assignee    string `json:"assignee,omitempty"`
 	Role        string `json:"role,omitempty"`
 	Priority    string `json:"priority,omitempty"`
+	// ChooseFunction: die Person wählt beim Erledigen eine Node-Funktion (Node, Methode/Parameter, Werte).
+	ChooseFunction bool `json:"chooseFunction,omitempty"`
 }
 
 // humanTaskStore ist die Teilmenge von *Store, die der HumanTask-
@@ -172,6 +174,7 @@ func newHumanTaskExecutor(store humanTaskStore) StepExecutor {
 				Assignee:           cfg.Assignee,
 				Role:               cfg.Role,
 				Priority:           cfg.Priority,
+				ChooseFunction:     cfg.ChooseFunction,
 			})
 			if err != nil {
 				return nil, fmt.Errorf("process: step %q: create human task: %w", step.ID, err)
@@ -573,6 +576,8 @@ type mediaFunctionConfig struct {
 	// Param/Value: statt einer Methode einen Parameter der Node setzen (PATCH /params/<Param>); Value darf "${…}" enthalten.
 	Param string          `json:"param,omitempty"`
 	Value json.RawMessage `json:"value,omitempty"`
+	// FromStep: Funktion nicht fest, sondern die Wahl des Human Tasks dieses Schritts (outputs[FromStep].choice).
+	FromStep string `json:"fromStep,omitempty"`
 }
 
 // newMediaFunctionExecutor liefert den Executor für MediaFunction-
@@ -594,7 +599,17 @@ type mediaFunctionConfig struct {
 func newMediaFunctionExecutor(resolver NodeResolver, invoker methodInvoker) StepExecutor {
 	return StepExecutorFunc(func(ctx context.Context, ec ExecutionCtx, step Step) (json.RawMessage, error) {
 		var cfg mediaFunctionConfig
-		if err := json.Unmarshal(step.Config, &cfg); err != nil || cfg.InstanceID == "" || (cfg.Method == "" && cfg.Param == "") {
+		if err := json.Unmarshal(step.Config, &cfg); err != nil {
+			return nil, fmt.Errorf("process: step %q: invalid media function config", step.ID)
+		}
+		if cfg.FromStep != "" {
+			chosen, err := choiceFromStep(ec, cfg.FromStep)
+			if err != nil {
+				return nil, fmt.Errorf("process: step %q: %w", step.ID, err)
+			}
+			cfg = chosen
+		}
+		if cfg.InstanceID == "" || (cfg.Method == "" && cfg.Param == "") {
 			return nil, fmt.Errorf("process: step %q: invalid media function config (instanceId and method or param required)", step.ID)
 		}
 		baseURL, ok := resolver.ResolveAPIBaseURL(cfg.InstanceID)
@@ -629,6 +644,23 @@ func newMediaFunctionExecutor(resolver NodeResolver, invoker methodInvoker) Step
 		}
 		return out, nil
 	})
+}
+
+// choiceFromStep liest die Funktionswahl, die die Person am Human Task des Schritts getroffen hat.
+func choiceFromStep(ec ExecutionCtx, stepID string) (mediaFunctionConfig, error) {
+	var task struct {
+		Choice json.RawMessage `json:"choice"`
+	}
+	raw, ok := ec.Outputs[stepID]
+	if !ok || json.Unmarshal(raw, &task) != nil || len(task.Choice) == 0 || string(task.Choice) == "null" {
+		return mediaFunctionConfig{}, fmt.Errorf("no function was chosen in step %q", stepID)
+	}
+	var cfg mediaFunctionConfig
+	if err := json.Unmarshal(task.Choice, &cfg); err != nil {
+		return mediaFunctionConfig{}, fmt.Errorf("invalid function choice in step %q: %w", stepID, err)
+	}
+	cfg.FromStep = ""
+	return cfg, nil
 }
 
 // mediaFunctionEval: Evaluator ist zustandslos (expr.go), ein

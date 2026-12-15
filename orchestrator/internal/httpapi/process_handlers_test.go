@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -67,6 +68,9 @@ func (f *fakeHumanTaskStore) ListHumanTasksByAssignee(assignee string) ([]proces
 }
 func (f *fakeHumanTaskStore) GetHumanTask(id string) (process.HumanTask, error) {
 	return f.task, f.getErr
+}
+func (f *fakeHumanTaskStore) SetHumanTaskChoice(id string, choice json.RawMessage) error {
+	return nil
 }
 func (f *fakeHumanTaskStore) AssignHumanTask(id, assignee string) (process.HumanTask, error) {
 	f.assignCalled = true

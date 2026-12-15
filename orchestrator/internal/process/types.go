@@ -359,19 +359,22 @@ type ProcessStepExecution struct {
 
 // HumanTask (A6) — Felder exakt wie in der Aufgabenstellung aufgezählt.
 type HumanTask struct {
-	ID                 string     `json:"id"`
-	ProcessExecutionID string     `json:"processExecutionId"`
-	StepExecutionID    string     `json:"stepExecutionId,omitempty"`
-	Title              string     `json:"title"`
-	Description        string     `json:"description,omitempty"`
-	Assignee           string     `json:"assignee,omitempty"`
-	Role               string     `json:"role,omitempty"`
-	Priority           string     `json:"priority,omitempty"`
-	Status             string     `json:"status"`
-	Decision           string     `json:"decision,omitempty"`
-	Comment            string     `json:"comment,omitempty"`
-	RowVersion         int        `json:"rowVersion"`
-	Deadline           *time.Time `json:"deadline,omitempty"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	CompletedAt        *time.Time `json:"completedAt,omitempty"`
+	ID                 string `json:"id"`
+	ProcessExecutionID string `json:"processExecutionId"`
+	StepExecutionID    string `json:"stepExecutionId,omitempty"`
+	Title              string `json:"title"`
+	Description        string `json:"description,omitempty"`
+	Assignee           string `json:"assignee,omitempty"`
+	Role               string `json:"role,omitempty"`
+	Priority           string `json:"priority,omitempty"`
+	Status             string `json:"status"`
+	Decision           string `json:"decision,omitempty"`
+	Comment            string `json:"comment,omitempty"`
+	// ChooseFunction: die erledigende Person wählt eine Node-Funktion (Choice); ein Node-Funktion-Schritt mit fromStep führt sie aus.
+	ChooseFunction bool            `json:"chooseFunction,omitempty"`
+	Choice         json.RawMessage `json:"choice,omitempty"`
+	RowVersion     int             `json:"rowVersion"`
+	Deadline       *time.Time      `json:"deadline,omitempty"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	CompletedAt    *time.Time      `json:"completedAt,omitempty"`
 }

@@ -382,6 +382,7 @@ func handleStartProcessExecution(engine ProcessEngineService, svc ProcessStoreSe
 			ParentExecutionID   string          `json:"parentExecutionId"`
 			TraceID             string          `json:"traceId"`
 			Input               json.RawMessage `json:"input"`
+			AllowDraft          bool            `json:"allowDraft"` // Testlauf einer Entwurfsversion
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
@@ -403,6 +404,7 @@ func handleStartProcessExecution(engine ProcessEngineService, svc ProcessStoreSe
 			TraceID:             body.TraceID,
 			CreatedBy:           createdBy,
 			Input:               body.Input,
+			AllowDraft:          body.AllowDraft,
 		})
 		if err != nil {
 			writeProcessError(w, err)
@@ -618,6 +620,8 @@ func handleCompleteHumanTask(engine ProcessEngineService, svc ProcessStoreServic
 			Status             string `json:"status"`
 			Decision           string `json:"decision"`
 			Comment            string `json:"comment"`
+			// Choice: gewählte Node-Funktion ({instanceId, method|param, args|value}); nur bei Tasks mit chooseFunction
+			Choice json.RawMessage `json:"choice"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
@@ -634,6 +638,21 @@ func handleCompleteHumanTask(engine ProcessEngineService, svc ProcessStoreServic
 		if !callerMayActOnHumanTask(r, authzStore, current.Assignee) {
 			http.Error(w, "not assigned to this human task", http.StatusForbidden)
 			return
+		}
+		if len(body.Choice) > 0 && string(body.Choice) != "null" {
+			var c struct {
+				InstanceID string `json:"instanceId"`
+				Method     string `json:"method"`
+				Param      string `json:"param"`
+			}
+			if json.Unmarshal(body.Choice, &c) != nil || c.InstanceID == "" || (c.Method == "" && c.Param == "") {
+				http.Error(w, "choice needs instanceId and method or param", http.StatusBadRequest)
+				return
+			}
+			if err := svc.SetHumanTaskChoice(r.PathValue("id"), body.Choice); err != nil {
+				writeProcessError(w, err)
+				return
+			}
 		}
 		task, err := engine.CompleteHumanTask(r.PathValue("id"), body.ExpectedRowVersion, body.Status, body.Decision, body.Comment)
 		if err != nil {

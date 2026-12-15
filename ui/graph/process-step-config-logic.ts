@@ -1595,7 +1595,7 @@ export function missingConfig(step: DraftStep): string | null {
     case "script":
       return c.command ? null : tt("pscl.4423d3");
     case "media_function":
-      return c.instanceId && (c.method || c.param) ? null : tt("pscl.a400c0");
+      return c.fromStep || (c.instanceId && (c.method || c.param)) ? null : tt("pscl.a400c0");
     case "notification":
       return c.subject ? null : tt("pscl.d92700");
     case "subtitles":

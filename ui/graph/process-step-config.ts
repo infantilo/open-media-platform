@@ -573,12 +573,21 @@ function buildHumanTask(cfg: Record<string, unknown>, isApproval: boolean): Form
     String(cfg.priority ?? "normal"),
     "priority",
   );
+  // Funktionswahl: die Person wählt beim Erledigen Node + Funktion/Parameter; ein Node-Funktion-Schritt „aus Aufgabe“ führt sie aus
+  const choose = h("input") as HTMLInputElement;
+  choose.type = "checkbox";
+  choose.name = "chooseFunction";
+  choose.checked = cfg.chooseFunction === true;
+  const chooseRow = h("label", "display:flex;gap:6px;align-items:center;margin-top:8px;");
+  chooseRow.append(choose, h("span", "", tt("psc.hf.choose")));
   el.append(
     field(tt("psc.68dd6f"), title, tt("psc.01531f")),
     field(tt("psc.49f6db"), desc),
     field(tt("psc.c1ebd6"), assignee),
     field(tt("psc.e897f3"), role),
     field(tt("psc.c30f58"), prio),
+    chooseRow,
+    ...(isApproval ? [] : [h("div", HELP_CSS, tt("psc.hf.chooseHelp"))]),
   );
   if (isApproval) {
     el.appendChild(h(
@@ -596,6 +605,7 @@ function buildHumanTask(cfg: Record<string, unknown>, isApproval: boolean): Form
       setOrDelete(out, "assignee", assignee.value.trim());
       setOrDelete(out, "role", role.value.trim());
       setOrDelete(out, "priority", prio.value === "normal" ? undefined : prio.value);
+      setOrDelete(out, "chooseFunction", choose.checked ? true : undefined);
       return { ok: true, config: Object.keys(out).length ? out : undefined };
     },
   };
@@ -2445,7 +2455,12 @@ interface ParamSpec {
 }
 const PARAM_PREFIX = "param:";
 
-function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]): FormPart {
+/** Auswahl Node → Funktion/Parameter → Werte als eigenständiges Formular (Schritt-Editor und Human-Task-Erledigung). */
+export function createFunctionPicker(cfg: Record<string, unknown>, vars: VariableOption[]): FormPart {
+  return buildMediaFunction(cfg, vars, []);
+}
+
+function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[], tasks: { id: string; name: string }[]): FormPart {
   const el = h("div", "");
   const inst = select([{ value: "", label: tt("psx.loadServices") }], "", "instanceId");
   const meth = select([{ value: "", label: tt("psc.d8e721") }], "", "method");
@@ -2565,14 +2580,35 @@ function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]
   inst.addEventListener("change", () => void loadMethods());
   meth.addEventListener("change", renderArgs);
 
-  el.append(
+  // Quelle der Funktion: fest hier gewählt oder von einem vorherigen Human Task („Funktion wählen“)
+  const fixed = h("div", "");
+  fixed.append(
     field(tt("psc.b1a5f2"), inst, tt("psc.cf6708"), true),
     field(tt("psc.b104f8"), meth, undefined, true),
     argsBox,
   );
+  const fromSel = select(
+    [{ value: "", label: tt("psc.hf.fixed") }, ...tasks.map((x) => ({ value: x.id, label: tt("psc.hf.fromTask", { p0: x.name || x.id }) }))],
+    typeof cfg.fromStep === "string" && tasks.some((x) => x.id === cfg.fromStep) ? cfg.fromStep : "",
+    "fromStep",
+  );
+  if (typeof cfg.fromStep === "string" && cfg.fromStep && !tasks.some((x) => x.id === cfg.fromStep)) {
+    fromSel.appendChild(new Option(tt("psc.hf.fromTask", { p0: cfg.fromStep }), cfg.fromStep));
+    fromSel.value = cfg.fromStep;
+  }
+  const syncFrom = () => (fixed.style.display = fromSel.value ? "none" : "");
+  fromSel.addEventListener("change", syncFrom);
+  syncFrom();
+  if (tasks.length || cfg.fromStep) el.append(field(tt("psc.hf.source"), fromSel, tt("psc.hf.sourceHelp")));
+  el.append(fixed);
   return {
     el,
     read: () => {
+      if (fromSel.value) {
+        const o = { ...cfg, fromStep: fromSel.value } as Record<string, unknown>;
+        for (const k of ["instanceId", "method", "args", "param", "value"]) delete o[k];
+        return { ok: true, config: o };
+      }
       if (!inst.value || !meth.value) return { ok: false, error: tt("psc.ce7b6e") };
       if (meth.value.startsWith(PARAM_PREFIX)) {
         const name = meth.value.slice(PARAM_PREFIX.length);
@@ -2588,11 +2624,13 @@ function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]
           } else if (pr?.type === "boolean") value = raw === "true";
         }
         const o = { ...cfg, instanceId: inst.value, param: name, value };
+        delete (o as Record<string, unknown>).fromStep;
         delete (o as Record<string, unknown>).method;
         delete (o as Record<string, unknown>).args;
         return { ok: true, config: o };
       }
       const out = { ...cfg, instanceId: inst.value, method: meth.value };
+      delete (out as Record<string, unknown>).fromStep;
       delete (out as Record<string, unknown>).param;
       delete (out as Record<string, unknown>).value;
       const args: Record<string, unknown> = {};
@@ -2757,7 +2795,7 @@ function buildForm(step: DraftStep, ctx: StepConfigContext, vars: VariableOption
     case "script":
       return buildScript(cfg, vars, ctx.scriptCommands);
     case "media_function":
-      return buildMediaFunction(cfg, vars);
+      return buildMediaFunction(cfg, vars, ctx.def.steps.filter((x) => x.type === "human_task" && (x.config as Record<string, unknown> | undefined)?.chooseFunction === true).map((x) => ({ id: x.id, name: x.name ?? "" })));
     case "subworkflow":
       return buildSubworkflow(cfg);
     case "notification":

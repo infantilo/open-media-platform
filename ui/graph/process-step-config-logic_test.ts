@@ -120,6 +120,7 @@ Deno.test("missingConfig mirrors the executors' required fields", () => {
   assertEquals(missingConfig({ id: "s", type: "service_call", config: { url: "http://x" } }), null);
   assertEquals(missingConfig({ id: "m", type: "media_function", config: { instanceId: "i" } }), "Node/Funktion fehlt");
   assertEquals(missingConfig({ id: "m", type: "media_function", config: { instanceId: "i", param: "pattern", value: "snow" } }), null);
+  assertEquals(missingConfig({ id: "m", type: "media_function", config: { fromStep: "ask" } }), null);
   assertEquals(missingConfig({ id: "p", type: "parallel" }), null);
 });
 

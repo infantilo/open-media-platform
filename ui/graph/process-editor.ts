@@ -380,6 +380,13 @@ export class ProcessEditor extends HTMLElement {
     saveBtn.addEventListener("click", () => this.dispatchEvent(new CustomEvent("process-editor-save")));
     this.#toolbar.appendChild(saveBtn);
 
+    const testBtn = document.createElement("button");
+    testBtn.textContent = tt("pe.test.btn");
+    testBtn.title = tt("pe.test.help");
+    testBtn.setAttribute("data-role", "process-editor-test");
+    testBtn.addEventListener("click", () => this.dispatchEvent(new CustomEvent("process-editor-test")));
+    this.#toolbar.appendChild(testBtn);
+
     const closeBtn = document.createElement("button");
     closeBtn.textContent = tt("pe.4b9727");
     closeBtn.addEventListener("click", () => this.dispatchEvent(new CustomEvent("process-editor-cancel")));

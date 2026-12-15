@@ -249,6 +249,7 @@ type ProcessStoreService interface {
 	ListHumanTasksByExecution(processExecutionID string) ([]process.HumanTask, error)
 	ListHumanTasksByAssignee(assignee string) ([]process.HumanTask, error)
 	GetHumanTask(id string) (process.HumanTask, error)
+	SetHumanTaskChoice(id string, choice json.RawMessage) error
 	AssignHumanTask(id, assignee string) (process.HumanTask, error)
 }
 

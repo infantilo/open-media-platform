@@ -428,3 +428,31 @@ func TestEngineMediaFunctionSetsParameterOverRealHTTP(t *testing.T) {
 		t.Errorf("got %s %s %s", gotMethod, gotPath, gotBody)
 	}
 }
+
+func TestMediaFunctionTakesChoiceFromHumanTaskStep(t *testing.T) {
+	var gotMethod, gotPath string
+	var gotBody []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		gotBody, _ = io.ReadAll(r.Body)
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(srv.Close)
+	ex := newMediaFunctionExecutor(&fakeNodeResolver{baseURLs: map[string]string{"inst-1": srv.URL}}, newHTTPMethodInvoker(nil))
+	ec := ExecutionCtx{
+		Execution: ProcessExecution{},
+		StepExec:  ProcessStepExecution{Attempt: 1},
+		Outputs:   map[string]json.RawMessage{"ask": json.RawMessage(`{"status":"claimed","choice":{"instanceId":"inst-1","method":"record.start","args":{"target":"x"}}}`)},
+	}
+	if _, err := ex.Execute(context.Background(), ec, Step{ID: "do", Type: StepTypeMediaFunction, Config: json.RawMessage(`{"fromStep":"ask"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if gotMethod != http.MethodPost || gotPath != "/methods/record.start" || string(gotBody) != `{"target":"x"}` {
+		t.Errorf("got %s %s %s", gotMethod, gotPath, gotBody)
+	}
+	// ohne Wahl: ehrlicher Fehler
+	ec.Outputs = map[string]json.RawMessage{"ask": json.RawMessage(`{"status":"claimed"}`)}
+	if _, err := ex.Execute(context.Background(), ec, Step{ID: "do", Type: StepTypeMediaFunction, Config: json.RawMessage(`{"fromStep":"ask"}`)}); err == nil {
+		t.Fatal("want error without choice")
+	}
+}

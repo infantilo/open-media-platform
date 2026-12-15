@@ -20,6 +20,7 @@ import { whoami } from "./auth.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import "../graph/process-editor.ts";
+import { createFunctionPicker } from "../graph/process-step-config.ts";
 import type { DraftDefinition } from "../graph/process-editor-logic.ts";
 import type { ProcessEditor } from "../graph/process-editor.ts";
 
@@ -94,6 +95,8 @@ interface HumanTask {
   rowVersion: number;
   createdAt: string;
   completedAt?: string;
+  /** Die erledigende Person wählt eine Node-Funktion (Node, Methode/Parameter, Werte). */
+  chooseFunction?: boolean;
 }
 
 // AssetLink — Wire-Format identisch zu internal/assetlinks.Link
@@ -413,6 +416,83 @@ class ProcessView extends HTMLElement {
     editor.addEventListener("process-editor-save", () => {
       void this.#createVersion(defId, editor.getDefinition(), editor.getChangeReason(), close);
     });
+    editor.addEventListener("process-editor-test", () => void this.#testRun(defId, editor));
+  }
+
+  // Testlauf aus dem Editor: aktuelle Fassung als Entwurfsversion speichern und mit der eingegebenen Eingabe (JSON) sofort
+  // starten — ohne sie zu veröffentlichen. Der Editor bleibt offen; den Lauf zeigt die Ausführungsliste des Prozesses.
+  async #testRun(defId: string, editor: ProcessEditor) {
+    const input = await this.#askTestInput();
+    if (input === null) return;
+    let parsed: unknown = undefined;
+    if (input.trim()) {
+      try {
+        parsed = JSON.parse(input);
+      } catch (err) {
+        showToast(tt("proc.433ea0", { p0: err instanceof Error ? err.message : String(err) }), { variant: "error" });
+        return;
+      }
+    }
+    const vres = await apiFetch(`/api/v1/process-definitions/${defId}/versions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(editor.getDefinition()),
+    });
+    if (!vres.ok) {
+      showToast(tt("proc.9c01ed", { p0: await vres.text() }), { variant: "error" });
+      return;
+    }
+    const version = (await vres.json()) as { id: string; versionNumber?: number };
+    const res = await apiFetch("/api/v1/process-executions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ processDefinitionId: defId, processVersionId: version.id, input: parsed, allowDraft: true }),
+    });
+    if (!res.ok) {
+      showToast(tt("proc.f6d6b4", { p0: await res.text() }), { variant: "error" });
+      return;
+    }
+    await this.#loadVersionsAndExecutions(defId);
+    this.#render();
+    showToast(tt("proc.test.started", { p0: version.versionNumber ?? "" }), { variant: "info" });
+  }
+
+  #askTestInput(): Promise<string | null> {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.className = "omp-modal-overlay";
+      overlay.style.zIndex = "3000";
+      const modal = document.createElement("div");
+      modal.className = "omp-modal";
+      modal.setAttribute("data-role", "process-test-dialog");
+      const h1 = document.createElement("div");
+      h1.className = "omp-h1";
+      h1.textContent = tt("proc.test.title");
+      const hint = document.createElement("div");
+      hint.style.cssText = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);margin:4px 0;";
+      hint.textContent = tt("proc.test.hint");
+      const area = document.createElement("textarea");
+      area.rows = 6;
+      area.style.cssText = "width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:var(--omp-font-size-xs);resize:vertical;margin-bottom:var(--omp-space-3);";
+      const actions = document.createElement("div");
+      actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+      const done = (v: string | null) => {
+        overlay.remove();
+        resolve(v);
+      };
+      const cancel = document.createElement("button");
+      cancel.textContent = tt("proc.4b9727");
+      cancel.addEventListener("click", () => done(null));
+      const go = document.createElement("button");
+      go.className = "omp-btn-primary";
+      go.textContent = tt("proc.test.go");
+      go.addEventListener("click", () => done(area.value));
+      actions.append(cancel, go);
+      modal.append(h1, hint, area, actions);
+      overlay.appendChild(modal);
+      document.body.appendChild(overlay);
+      area.focus();
+    });
   }
 
   async #createVersion(defId: string, definition: DraftDefinition, changeReason: string, onSuccess: () => void) {
@@ -564,11 +644,11 @@ class ProcessView extends HTMLElement {
     await this.#completeTask(task.id, task.rowVersion, "claimed", "", "");
   }
 
-  async #completeTask(taskId: string, expectedRowVersion: number, status: string, decision: string, comment: string) {
+  async #completeTask(taskId: string, expectedRowVersion: number, status: string, decision: string, comment: string, choice?: unknown) {
     const res = await apiFetch(`/api/v1/human-tasks/${taskId}/complete`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ expectedRowVersion, status, decision, comment }),
+      body: JSON.stringify({ expectedRowVersion, status, decision, comment, ...(choice ? { choice } : {}) }),
     });
     if (!res.ok) {
       showToast(tt("proc.fc886f", { p0: await res.text() }), { variant: "error" });
@@ -1169,6 +1249,18 @@ class ProcessView extends HTMLElement {
       claimBtn.textContent = tt("proc.2084fb");
       claimBtn.addEventListener("click", () => void this.#claimTask(task));
       actions.appendChild(claimBtn);
+    } else if (task.status === "claimed" && task.assignee === this.#username && task.chooseFunction) {
+      const pick = document.createElement("button");
+      pick.className = "omp-btn-primary";
+      pick.textContent = tt("proc.hf.btn");
+      pick.setAttribute("data-role", "task-choose-function");
+      pick.addEventListener("click", () => void this.#chooseFunction(task));
+      actions.appendChild(pick);
+      const rejectBtn = document.createElement("button");
+      rejectBtn.className = "omp-btn-danger";
+      rejectBtn.textContent = tt("proc.5e17b3");
+      rejectBtn.addEventListener("click", () => this.#promptDecision(task, "rejected"));
+      actions.appendChild(rejectBtn);
     } else if (task.status === "claimed" && task.assignee === this.#username) {
       const approveBtn = document.createElement("button");
       approveBtn.className = "omp-btn-primary";
@@ -1187,6 +1279,50 @@ class ProcessView extends HTMLElement {
     }
     row.appendChild(actions);
     return row;
+  }
+
+  // Funktionswahl am Human Task: Node, Funktion/Parameter und Werte wählen; mit „Erledigen“ geht die Wahl zusammen mit der
+  // Entscheidung an den Server, ein Node-Funktion-Schritt „aus Aufgabe“ führt sie danach aus.
+  async #chooseFunction(task: HumanTask) {
+    const overlay = document.createElement("div");
+    overlay.className = "omp-modal-overlay";
+    overlay.style.zIndex = "3000";
+    const modal = document.createElement("div");
+    modal.className = "omp-modal";
+    modal.setAttribute("data-role", "task-function-dialog");
+    const h1 = document.createElement("div");
+    h1.className = "omp-h1";
+    h1.textContent = task.title;
+    modal.appendChild(h1);
+    if (task.description) {
+      const d = document.createElement("div");
+      d.style.cssText = "color:var(--omp-text-dim);margin:4px 0;";
+      d.textContent = task.description;
+      modal.appendChild(d);
+    }
+    const picker = createFunctionPicker({}, []);
+    modal.appendChild(picker.el);
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:var(--omp-space-3);";
+    const cancel = document.createElement("button");
+    cancel.textContent = tt("proc.4b9727");
+    cancel.addEventListener("click", () => overlay.remove());
+    const ok = document.createElement("button");
+    ok.className = "omp-btn-primary";
+    ok.textContent = tt("proc.hf.title");
+    ok.addEventListener("click", () => {
+      const r = picker.read();
+      if (!r.ok) {
+        showToast(r.error || tt("proc.hf.missing"), { variant: "error" });
+        return;
+      }
+      overlay.remove();
+      void this.#completeTask(task.id, task.rowVersion, "approved", "approved", "", r.config);
+    });
+    actions.append(cancel, ok);
+    modal.appendChild(actions);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
   }
 
   // Ein einzeiliger Kommentar-Dialog (promptDialog) — die Entscheidung selbst (approved/rejected/changes_requested)

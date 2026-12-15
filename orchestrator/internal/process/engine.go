@@ -172,7 +172,7 @@ func (e *Engine) Start(params CreateExecutionParams) (ProcessExecution, error) {
 	if err != nil {
 		return ProcessExecution{}, err
 	}
-	if version.Status != VersionStatusPublished {
+	if version.Status != VersionStatusPublished && !(params.AllowDraft && version.Status == VersionStatusDraft) {
 		return ProcessExecution{}, fmt.Errorf("%w: version %s is not published (status=%s)", ErrVersionNotPublished, version.ID, version.Status)
 	}
 	exec, err := e.store.CreateExecution(params)
