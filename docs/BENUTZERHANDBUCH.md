@@ -2066,7 +2066,7 @@ einem Nutzer mehrere Workflows zugewiesen, wählt er zunächst aus einer
 Kachel-Liste den gewünschten Workflow — jede Kachel nennt den
 Workflow-Namen und die Anzahl der darin zugewiesenen Rollen:
 
-![Workflow wählen: zwei zugewiesene Workflows als Kacheln](screenshots/regieplatz-auswahl.png)
+![Workflow wählen: drei laufende, zugewiesene Workflows als Kacheln](screenshots/regieplatz-auswahl.png)
 
 **Arbeitsplatz:** Hat ein Operator (ohne Konfigurationsrecht) Funktionsrechte der Module *Stream Ingest* oder *File Eingangskontrolle*, ist seine Startseite der **Arbeitsplatz**: oben die
 Workflows zum Wechseln bzw. der Countdown bis zum nächsten Start, darunter die **Werkzeuge** (Kacheln „Stream Ingest“ und „File Eingangskontrolle“ — jede nur mit passendem Recht;

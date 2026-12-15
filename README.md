@@ -49,7 +49,12 @@ nodes and web UIs, developed independently of OpenMediaPlatform. Three of them (
 1.2.3, SRT Gateway 1.5.1) run here as unmodified container images: they start from the node catalog and register in the
 same NMOS registry. Test Player and OpenMediaPlatform's own source were each connected to the Colour Corrector over
 IS-05 / MXL (BCP-007-03), with the corrector reading the flow live (checked on one host, 10 December 2026; the SRT
-Gateway has not been checked with a media connection in that run). The adapter lives on the OpenMediaPlatform side:
+Gateway has not been checked with a media connection in that run). On 15 December the corrector's output was then
+measured against its input with the platform's own test signals and the vendor's sampling tool: bypass was bit-identical
+on all eight colour-bar values, the neutral setting was identical except for the legal-range clip, saturation 0 gave
+Cb = Cr = 512, and gain 100/75/50/25 followed the expected levels within half a step on all six steps of the level
+staircase. Not covered: colour wheels, pedestal, brightness, moving picture and any A/V delay of the corrector itself.
+The adapter lives on the OpenMediaPlatform side:
 [how it works](docs/funktionen/MXL-STACK-FUNKTIONEN.md) (German) ·
 [add your own function](docs/funktionen/ADD-YOUR-OWN-FUNCTION.md).
 
@@ -193,7 +198,7 @@ playlist. Shown with synthetic demo material._
 
 ![Operator start page: choose one of the assigned workflows](docs/screenshots/en/operator-landing.png)
 
-_An operator starts by choosing one of the workflows assigned to them._
+_An operator starts by choosing one of the running workflows assigned to them._
 
 ![Operator console with sound desk and vision mixer side by side](docs/screenshots/en/operator-console.png)
 
@@ -610,7 +615,7 @@ above) — each an independent process that self-registers via NMOS,
 with its own UI and self-described parameters (full list with
 functions: [`docs/HANDBUCH.md`](docs/HANDBUCH.md) §9):
 
-- **omp-source** — test sources (color bars etc. plus test tone)
+- **omp-source** — test sources (color bars etc.) with a test tone whose waveform, frequency and level can be changed at runtime, plus switchable test signals (timestamp strip, A/V marker, six-step level staircase)
 - **omp-hls-source** — HLS input (HTTP Live Streaming, RFC 8216): fetches a
   stream by `http(s)` address, decodes it and writes video and audio as MXL
   flows. Scales to the flow format, reconnects by itself after network errors,

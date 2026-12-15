@@ -2035,7 +2035,7 @@ several workflows are assigned to a user, they first choose the desired workflow
 tile list — each tile names the
 workflow name and the number of roles assigned in it:
 
-![Choose workflow: two assigned workflows as tiles](screenshots/regieplatz-auswahl.png)
+![Choose workflow: three running, assigned workflows as tiles](screenshots/en/operator-landing.png)
 
 **Workstation:** if an operator (without configure right) has function rights for the modules *Stream ingest* or *File intake control*, their start page is the **workstation**: at the top the
 workflows to switch between or the countdown to the next start, below it the **tools** (tiles "Stream ingest" and "File intake control" — each only with the matching right;
