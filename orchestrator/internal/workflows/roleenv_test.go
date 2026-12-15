@@ -25,3 +25,9 @@ func TestRoleEnvIsMergedAndValidatedAgainstTheAllowlist(t *testing.T) {
 		t.Error("validate muss unbekannte Env-Schlüssel ablehnen")
 	}
 }
+
+func TestRoleEnvAllowsOgrafFollowLead(t *testing.T) {
+	if err := validateRoleEnv(Role{Name: "Graphics", Env: map[string]string{"OMP_OGRAF_FOLLOW_LEAD_MS": "150"}}); err != nil {
+		t.Fatalf("Vorlauf der Grafik-Kopplung muss erlaubt sein: %v", err)
+	}
+}

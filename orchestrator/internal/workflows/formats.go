@@ -127,6 +127,8 @@ var allowedRoleEnv = map[string][]string{
 	"OMP_BUFFER_MAX_MIB":  nil,
 	"OMP_AUDIO_CHANNELS":  nil,
 	"OMP_HOLD_MODE":       {"last", "black"},
+	// Grafik-Node (Layout-Kopplung „Fenster folgt PIP-Slot“): Vorlauf der Seite in ms (Kalibrierung gegen die Render-Latenz, 0–1500).
+	"OMP_OGRAF_FOLLOW_LEAD_MS": nil,
 	// Radio-Moderationsplatz (Kapitel 89): Ziele der Steuer-Nodes (Namen anderer Rollen) und Kontaktzahl des GPIO-Nodes.
 	"OMP_RADIO_TARGET_LABEL": nil,
 	"OMP_STUDIO_MIXER_LABEL": nil,
