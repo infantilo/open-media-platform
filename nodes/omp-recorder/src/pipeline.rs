@@ -601,9 +601,24 @@ fn build(
         }
     }
 
-    pipeline
-        .set_state(gst::State::Playing)
-        .map_err(|e| format!("set state playing: {e}"))?;
+    if let Err(e) = pipeline.set_state(gst::State::Playing) {
+        // Ursache steht auf dem Bus (welches Element, welcher Grund) — ohne sie ist „failed to change its state“ nicht auswertbar
+        let detail = pipeline
+            .bus()
+            .and_then(|b| b.pop_filtered(&[gst::MessageType::Error]))
+            .and_then(|m| match m.view() {
+                gst::MessageView::Error(err) => Some(format!(
+                    " — {}: {}{}",
+                    m.src().map(|s| s.path_string().to_string()).unwrap_or_default(),
+                    err.error(),
+                    err.debug().map(|d| format!(" ({d})")).unwrap_or_default()
+                )),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let _ = pipeline.set_state(gst::State::Null);
+        return Err(format!("set state playing: {e}{detail}"));
+    }
 
     let marker_tap = MarkerTap::attach(video_input.as_ref().map(|i| &i.tail), audio_inputs.first().map(|i| &i.tail));
     Ok(ActiveRecording {
