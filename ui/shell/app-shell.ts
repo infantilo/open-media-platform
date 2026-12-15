@@ -27,6 +27,7 @@ import "./signal-path-view.ts";
 import "./scheduler-view.ts";
 import "./admin-view.ts";
 import "./netflows-view.ts";
+import { paintConnectionPill, renderConnectionBanner, setConnectionLock, stopConnectionBanner } from "./connection-status.ts";
 import { apiFetch, type ConnectionChangeDetail, type ConnectionState, connectionMonitor } from "./connection.ts";
 import { whoami } from "./auth.ts";
 import { showToast } from "../kit/omp-toast.ts";
@@ -96,18 +97,6 @@ const OVERVIEW_TAB: TabDef = { id: "overview", labelKey: "app.tab.overview", ele
 const NETFLOWS_TAB: TabDef = { id: "netflows", labelKey: "app.tab.netflows", element: "omp-netflows-view" };
 
 const ADMIN_TAB: TabDef = { id: "admin", labelKey: "app.tab.admin", element: "omp-admin-view" };
-
-const PILL_LABEL: Record<ConnectionState, I18nKey> = {
-  connected: "app.conn.connected",
-  degraded: "app.conn.degraded",
-  disconnected: "app.conn.disconnected",
-};
-
-const PILL_COLOR: Record<ConnectionState, string> = {
-  connected: "var(--omp-preset)",
-  degraded: "var(--omp-cue)",
-  disconnected: "var(--omp-error)",
-};
 
 const TAB_BUTTON_BASE =
   "border:1px solid transparent;border-radius:var(--omp-radius);" +
@@ -191,7 +180,6 @@ class AppShell extends HTMLElement {
   #pillEl!: HTMLElement;
   #bannerEl!: HTMLElement;
   #contentEl!: HTMLElement;
-  #countdownHandle: ReturnType<typeof setInterval> | undefined;
   #onStateChange = (ev: Event) => {
     this.#applyConnectionState((ev as CustomEvent<ConnectionChangeDetail>).detail);
   };
@@ -339,7 +327,7 @@ class AppShell extends HTMLElement {
     connectionMonitor.removeEventListener("sse-message", this.#onSseMessage);
     this.#contentEl.removeEventListener("open-workflow-in-editor", this.#onOpenWorkflowInEditor);
     this.#contentEl.removeEventListener("omp-view-trace", this.#onViewTrace);
-    clearInterval(this.#countdownHandle);
+    stopConnectionBanner(this.#bannerEl);
   }
 
   async #loadWorkflowOptions() {
@@ -568,56 +556,11 @@ class AppShell extends HTMLElement {
     const reconnected = state === "connected" && this.#lastState === "disconnected";
     this.#lastState = state;
 
-    this.#pillEl.textContent = t(PILL_LABEL[state]);
-    this.#pillEl.style.color = PILL_COLOR[state];
-
-    this.#setInteractiveLock(state === "disconnected");
-    this.#renderBanner(state, nextRetryAt);
+    paintConnectionPill(this.#pillEl, state);
+    setConnectionLock(this.#contentEl, state === "disconnected");
+    renderConnectionBanner(this.#bannerEl, state, nextRetryAt);
 
     if (reconnected) this.#switchTab(this.#activeTab);
-  }
-
-  #setInteractiveLock(locked: boolean) {
-    if (locked) {
-      this.#contentEl.setAttribute("aria-disabled", "true");
-      this.#contentEl.style.pointerEvents = "none";
-      this.#contentEl.style.opacity = "0.5";
-    } else {
-      this.#contentEl.removeAttribute("aria-disabled");
-      this.#contentEl.style.pointerEvents = "";
-      this.#contentEl.style.opacity = "";
-    }
-  }
-
-  #renderBanner(state: ConnectionState, nextRetryAt: number | null) {
-    clearInterval(this.#countdownHandle);
-    this.#countdownHandle = undefined;
-
-    if (state !== "disconnected") {
-      this.#bannerEl.style.display = "none";
-      return;
-    }
-
-    this.#bannerEl.style.cssText =
-      "display:flex;align-items:center;justify-content:center;gap:var(--omp-space-3);flex:0 0 auto;" +
-      "padding:6px var(--omp-space-3);box-sizing:border-box;background:rgba(239,83,80,0.15);" +
-      "border-bottom:1px solid var(--omp-error);color:var(--omp-error);font-family:var(--omp-font);" +
-      "font-size:var(--omp-font-size-sm);animation:omp-pulse 2s ease-in-out infinite;";
-
-    const label = document.createElement("span");
-    const retryBtn = document.createElement("button");
-    retryBtn.type = "button";
-    retryBtn.textContent = t("app.conn.retryNow");
-    retryBtn.style.cssText = "font-size:var(--omp-font-size-xs);padding:2px var(--omp-space-2);";
-    retryBtn.addEventListener("click", () => connectionMonitor.reconnectNow());
-    this.#bannerEl.replaceChildren(label, retryBtn);
-
-    const tick = () => {
-      const secs = nextRetryAt ? Math.max(0, Math.ceil((nextRetryAt - Date.now()) / 1000)) : 0;
-      label.textContent = t("app.conn.lost", { secs });
-    };
-    tick();
-    this.#countdownHandle = setInterval(tick, 1000);
   }
 }
 

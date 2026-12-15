@@ -34,6 +34,7 @@ var DEGRADED_RECOVERY_PROBE_INTERVAL_MS = 3e3;
 var ConnectionMonitor = class extends EventTarget {
   #state = "connected";
   #es = null;
+  #forwardMessages = false;
   #reconnectDelayMs = SSE_RECONNECT_INITIAL_DELAY_MS;
   #reconnectTimer;
   #nextRetryAt = null;
@@ -47,7 +48,10 @@ var ConnectionMonitor = class extends EventTarget {
   // Idempotent: zweiter/dritter Aufruf (App-Bar UND flow-canvas rufen
   // beide start() in ihrem connectedCallback) öffnet keine zweite
   // EventSource-Verbindung.
-  start() {
+  // forwardMessages=false (Operator-Seiten): nur "sse-raw" statt "sse-message" — Zuhörer auf "sse-message" blieben dort schon
+  // bisher stumm, ein Start des Monitors löste sonst eine Anfrage-Flut aus (Live-Fund Kapitel 109).
+  start({ forwardMessages = true } = {}) {
+    if (forwardMessages) this.#forwardMessages = true;
     if (this.#es) return;
     this.#connect();
   }
@@ -72,7 +76,10 @@ var ConnectionMonitor = class extends EventTarget {
       this.#setState("connected");
     };
     es.onmessage = (ev) => {
-      this.dispatchEvent(new CustomEvent("sse-message", {
+      this.dispatchEvent(new CustomEvent("sse-raw", {
+        detail: ev.data
+      }));
+      if (this.#forwardMessages) this.dispatchEvent(new CustomEvent("sse-message", {
         detail: ev.data
       }));
     };

@@ -39,7 +39,8 @@ import { installListenService } from "./listen.ts";
 import { createDeckToggle } from "./streamdeck/panel.ts";
 import { createMidiToggle } from "./midi/panel.ts";
 import { clientId } from "./client-id.ts";
-import { connectionMonitor } from "./connection.ts";
+import { apiFetch, type ConnectionChangeDetail, connectionMonitor } from "./connection.ts";
+import { operatorConnectionPill, watchOperatorConnection } from "./connection-status.ts";
 // Reiner Seiteneffekt-Import (registriert nur customElements.define) —
 // gleicher Grund wie beim console-view.ts-Fall oben. app-shell.ts
 // importiert seinerseits flow-canvas.ts/hosts-view.ts/workflows-view.ts
@@ -117,8 +118,10 @@ async function fetchHostLabelsByInstanceId(): Promise<Map<string, string>> {
   return byInstance;
 }
 
-async function fetchConsoles(): Promise<ConsolesResponse> {
-  const res = await fetch("/api/v1/me/consoles");
+async function fetchConsoles(keepOnError = false): Promise<ConsolesResponse> {
+  const res = await apiFetch("/api/v1/me/consoles");
+  // Beim Auffrischen einer offenen Konsole lieber den letzten Stand behalten als sie mit einer leeren Liste zu überschreiben.
+  if (!res.ok && keepOnError) throw new Error(`HTTP ${res.status}`);
   // Kein erreichbarer Orchestrator/Fehler: auf die vor C13 einzig
   // existierende Ansicht zurückfallen, statt eine leere Seite zu zeigen.
   if (!res.ok) return { hasEngineeringAccess: true, hasOperateBindings: false, consoles: [] };
@@ -191,33 +194,6 @@ function createConsoleHost(entries: ConsoleEntry[], workflowId: string): Console
   return document.createElement("omp-console-view") as ConsoleView;
 }
 
-// Eigene Ereignis-Verbindung, die nur bei den genannten Typen etwas tut (Wiederaufbau nach 3 s bei Abbruch, kein Backoff nötig:
-// das 30-s-Polling bleibt als Netz darunter). Token wie connection.ts (EventSource kann keine Header setzen).
-function watchFilteredEvents(types: Set<string>, onHit: () => void) {
-  const open = () => {
-    let token: string | null = null;
-    try {
-      token = localStorage.getItem("omp-auth-token");
-    } catch {
-      token = null;
-    }
-    const cid = `cid=${encodeURIComponent(clientId())}`;
-    const es = new EventSource(token ? `/api/v1/events?access_token=${encodeURIComponent(token)}&${cid}` : `/api/v1/events?${cid}`);
-    es.onmessage = (ev) => {
-      try {
-        if (types.has(JSON.parse(ev.data).type)) onHit();
-      } catch {
-        // kein JSON: ignorieren
-      }
-    };
-    es.onerror = () => {
-      es.close();
-      setTimeout(open, 3000);
-    };
-  };
-  open();
-}
-
 function watchConsoleEntries(
   view: ConsoleHost,
   selectEntries: (consoles: ConsoleEntry[]) => ConsoleEntry[],
@@ -238,15 +214,18 @@ function watchConsoleEntries(
     try {
       do {
         again = false;
-        const { consoles } = await fetchConsoles();
+        const { consoles } = await fetchConsoles(true);
         await view.setEntries(selectEntries(consoles), preselectNodeRoleId);
       } while (again && startedAt === mine);
+    } catch {
+      // Orchestrator nicht erreichbar: das zeigt die Verbindungsanzeige; nächster Versuch per Ereignis oder Poll.
     } finally {
       if (startedAt === mine) startedAt = 0;
     }
   };
 
-  connectionMonitor.addEventListener("sse-message", (ev: Event) => {
+  // "sse-raw" statt "sse-message": s. connection.ts#start.
+  connectionMonitor.addEventListener("sse-raw", (ev: Event) => {
     let parsed: { type: string };
     try {
       parsed = JSON.parse((ev as CustomEvent<string>).detail);
@@ -255,10 +234,16 @@ function watchConsoleEntries(
     }
     if (CONSOLE_REFRESH_EVENT_TYPES.has(parsed.type)) void refresh();
   });
-  // Die Kiosk-Konsole startet den ConnectionMonitor nicht (das tut nur die App-Shell der Engineering-Ansicht) — ihn dort zu starten ließ
-  // die Panels bei jedem Ereignis neu abfragen (Anfrage-Flut, ERR_INSUFFICIENT_RESOURCES, Live-Fund Kapitel 109). Stattdessen eine
-  // eigene, auf die Konsolen-Ereignisse gefilterte Verbindung: sie löst nur den Abruf der Konsolen-Liste aus.
-  watchFilteredEvents(CONSOLE_REFRESH_EVENT_TYPES, () => void refresh());
+  // Nach einem Verbindungsabbruch sofort neu auflösen statt erst beim nächsten Ereignis oder Poll.
+  let lost = false;
+  connectionMonitor.addEventListener("statechange", (ev: Event) => {
+    const { state } = (ev as CustomEvent<ConnectionChangeDetail>).detail;
+    if (state === "disconnected") lost = true;
+    else if (lost) {
+      lost = false;
+      void refresh();
+    }
+  });
   // Kein disconnectedCallback-Äquivalent nötig: die Kiosk-Route ist kein
   // SPA-Router-Ziel (jeder Routenwechsel ist ein echter Seitenwechsel,
   // s. Datei-Kommentar oben zu spaFallback) — Listener/Intervall leben
@@ -286,6 +271,7 @@ function mountUserWidget(root: HTMLElement, username: string, homeHref: string |
         "border-radius:var(--omp-radius);background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;",
     );
     deck.button.setAttribute("data-role", "deck-toggle");
+    widget.appendChild(operatorConnectionPill());
     widget.insertBefore(deck.button, widget.firstChild);
     document.body.appendChild(deck.panel);
     const midi = createMidiToggle(deck.button.style.cssText);
@@ -407,6 +393,8 @@ async function renderShell(root: HTMLElement, username: string | null): Promise<
     }
   }
 
+  // Die Engineering-Ansicht bringt ihre eigene Verbindungsanzeige mit.
+  if (!root.querySelector("omp-app-shell")) watchOperatorConnection(root);
   if (username) mountUserWidget(root, username, homeHref, workstation, tiles);
   return { homeHref, workstation, tiles };
 }
