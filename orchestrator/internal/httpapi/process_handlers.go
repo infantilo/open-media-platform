@@ -609,6 +609,13 @@ func handleAssignHumanTask(svc ProcessStoreService, authzStore AuthzChecker, dom
 			http.Error(w, "not assigned to this human task", http.StatusForbidden)
 			return
 		}
+		// ohne globales „operate“ (Zugriff nur über den Bezug zur Aufgabe) darf man sie nur sich selbst zuweisen
+		if actor := actorFromRequest(r); body.Assignee != actor && current.Assignee != actor {
+			if ok, err := authzStore.Check(actor, authz.AnyNode, authz.VerbOperate); err != nil || !ok {
+				http.Error(w, "you may only assign this task to yourself", http.StatusForbidden)
+				return
+			}
+		}
 		task, err := svc.AssignHumanTask(r.PathValue("id"), body.Assignee)
 		if err != nil {
 			writeProcessError(w, err)

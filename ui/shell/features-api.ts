@@ -58,3 +58,21 @@ export async function getDirectory(force = false): Promise<Directory | null> {
   dirCache = { at: Date.now(), dir };
   return dir;
 }
+
+export interface MyProcess {
+  id: string;
+  name: string;
+  description?: string;
+  versionId: string;
+}
+
+/** Prozesse, die die Person vom Dashboard aus starten darf. */
+export async function getMyProcesses(): Promise<MyProcess[]> {
+  try {
+    const res = await apiFetch("/api/v1/me/processes");
+    if (!res.ok) return [];
+    return ((await res.json()) as { processes?: MyProcess[] }).processes ?? [];
+  } catch {
+    return [];
+  }
+}

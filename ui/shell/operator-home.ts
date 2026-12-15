@@ -6,7 +6,8 @@ import { visibleInterval } from "../kit/visible-interval.ts";
 import { dateLocale, getLang, t } from "./i18n.ts";
 import { whoami } from "./auth.ts";
 import "./upcoming.ts";
-import { getDirectory, getMyFeatures, getMyTasks } from "./features-api.ts";
+import { getDirectory, getMyFeatures, getMyProcesses, getMyTasks } from "./features-api.ts";
+import "./process-desk.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
 import { isServiceBundle, workTiles, type WorkTile } from "./modules-logic.ts";
 import { type Directory, groupName, hasAnyFeature } from "../kit/features.ts";
@@ -23,15 +24,23 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
   return e;
 }
 
+/** Eingebaute Kachel „Prozesse“: dieselbe Darstellung wie die Modul-Kacheln, die Unterseite ist `omp-process-desk` (Teil der Shell). */
+export const PROCESS_TILE = (): WorkTile => ({ id: "process:home", module: "process", label: t("op.home.processes"), element: "omp-process-desk", bundle: "" });
+
 /** Kacheln des Arbeitsplatzes für die angemeldete Person (leer ohne Funktionsrechte). */
 export async function loadWorkTiles(): Promise<WorkTile[]> {
   const [mods, feats] = await Promise.all([getModules(), getMyFeatures(true)]);
   // Wer alles darf (globales „configure“ bzw. Bootstrap-Modus ohne Nutzer), hat die Ansichten als Tabs — kein Arbeitsplatz.
   if (feats?.all) return [];
-  return workTiles(mods, getLang(), (needs) => hasAnyFeature(feats, needs));
+  const tiles = workTiles(mods, getLang(), (needs) => hasAnyFeature(feats, needs));
+  // Kachel „Prozesse“ (Unterseite mit Startkarten und Aufgaben): nur, wenn der Person Prozesse angeboten werden oder Aufgaben gehören
+  const [procs, mine] = await Promise.all([getMyProcesses(), getMyTasks()]);
+  if (procs.length > 0 || (mine?.tasks ?? []).some((x) => x.module === "process")) tiles.push(PROCESS_TILE());
+  return tiles;
 }
 
-const KIND_KEYS: Record<string, "op.task.kind.qc" | "op.task.kind.recording" | "op.task.kind.approval"> = {
+const KIND_KEYS: Record<string, "op.task.kind.qc" | "op.task.kind.recording" | "op.task.kind.approval" | "op.task.kind.process"> = {
+  process: "op.task.kind.process",
   qc: "op.task.kind.qc",
   recording: "op.task.kind.recording",
   approval: "op.task.kind.approval",
@@ -56,7 +65,7 @@ export function tileForTask(tiles: WorkTile[], task: Task): WorkTile | undefined
 }
 
 /** Symbol je Modul (Kachel); unbekannte Module bekommen einen neutralen Rhombus. */
-const MODULE_ICON: Record<string, string> = { newscut: "✂", qc: "✔", ingest: "⤓", recording: "⏺", record: "⏺", review: "▶", playout: "▤", radio: "♫", files: "🗂", graphics: "✦" };
+const MODULE_ICON: Record<string, string> = { process: "⚙", newscut: "✂", qc: "✔", ingest: "⤓", recording: "⏺", record: "⏺", review: "▶", playout: "▤", radio: "♫", files: "🗂", graphics: "✦" };
 function iconFor(module: string): string {
   const k = Object.keys(MODULE_ICON).find((m) => module.toLowerCase().includes(m));
   return k ? MODULE_ICON[k]! : "◆";
@@ -158,7 +167,6 @@ export class OperatorHome extends HTMLElement {
   }
 
   async #load() {
-    if (this.#tiles.length === 0) return;
     const [r, dir] = await Promise.all([getMyTasks(), getDirectory()]);
     this.#dir = dir;
     if (r) {
@@ -186,9 +194,8 @@ export class OperatorHome extends HTMLElement {
     clock.append(el("b"), el("span"));
     hero.append(clock);
     wrap.append(hero, this.#workflowSection());
-    if (this.#tiles.length > 0) {
-      wrap.append(this.#toolSection(), this.#taskSection());
-    }
+    if (this.#tiles.length > 0) wrap.append(this.#toolSection());
+    if (this.#tiles.length > 0) wrap.append(this.#taskSection());
     const style = el("style", "", HOME_CSS);
     this.replaceChildren(style, wrap);
     this.#tickClock();
@@ -282,13 +289,14 @@ export class OperatorHome extends HTMLElement {
   }
 
   #taskSection(): HTMLElement {
-    const sum = summarize(this.#tasks);
+    const list = this.#tasks.filter((x) => x.module !== "process");
+    const sum = summarize(list);
     const s = this.#section(t("op.home.tasks"), this.#loaded ? t("op.home.taskSummary", { total: sum.total, mine: sum.mine, problems: sum.problems }) : "");
     s.dataset.role = "tasks";
     for (const [mod, msg] of Object.entries(this.#errors)) {
       s.append(el("div", "color:var(--omp-error);font-size:12px;text-align:center;", t("op.home.taskError", { module: mod, message: msg })));
     }
-    if (this.#loaded && this.#tasks.length === 0) {
+    if (this.#loaded && list.length === 0) {
       const empty = el("div", "", "✓  " + t("op.home.noTasks"));
       empty.className = "oh-panel oh-empty";
       s.append(empty);
@@ -302,7 +310,7 @@ export class OperatorHome extends HTMLElement {
     tb.append(head);
     const now = Date.now();
     const words = { in: t("op.due.in"), ago: t("op.due.ago") };
-    for (const task of this.#tasks) {
+    for (const task of list) {
       const tile = tileForTask(this.#tiles, task);
       const tr = el("tr", "border-top:1px solid var(--omp-border);" + (tile ? "cursor:pointer;" : ""));
       tr.dataset.role = "task";
@@ -366,7 +374,7 @@ export async function renderTileView(root: HTMLElement, tile: WorkTile, ref: str
   const body = el("div", "flex:1;min-height:0;position:relative;");
   page.append(bar, body);
   root.replaceChildren(page);
-  const err = await ensureBundle(tile.bundle);
+  const err = tile.bundle ? await ensureBundle(tile.bundle) : null;
   if (err) {
     const again = el("button", "margin:0 16px;", t("app.module.retry"));
     again.dataset.role = "module-retry";

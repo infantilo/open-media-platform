@@ -95,11 +95,24 @@ const defaultOrgID = "default"
 
 func scanDefinition(row interface{ Scan(...any) error }) (ProcessDefinition, error) {
 	var pd ProcessDefinition
-	err := row.Scan(&pd.ID, &pd.Name, &pd.Description, &pd.Category, &pd.CreatedBy, &pd.CreatedAt, &pd.UpdatedAt, &pd.OwnerOrgID)
+	var oa []byte
+	err := row.Scan(&pd.ID, &pd.Name, &pd.Description, &pd.Category, &pd.CreatedBy, &pd.CreatedAt, &pd.UpdatedAt, &pd.OwnerOrgID, &oa)
+	pd.OperatorAccess = decodeOperatorAccess(oa)
 	return pd, err
 }
 
-const definitionSelectColumns = `id, name, description, category, created_by, created_at, updated_at, owner_org_id`
+func decodeOperatorAccess(raw []byte) *OperatorAccess {
+	if len(raw) == 0 {
+		return nil
+	}
+	var a OperatorAccess
+	if json.Unmarshal(raw, &a) != nil {
+		return nil
+	}
+	return &a
+}
+
+const definitionSelectColumns = `id, name, description, category, created_by, created_at, updated_at, owner_org_id, operator_access`
 
 // GetDefinition liest eine einzelne ProcessDefinition.
 func (s *Store) GetDefinition(id string) (ProcessDefinition, error) {
@@ -122,7 +135,7 @@ func (s *Store) GetDefinition(id string) (ProcessDefinition, error) {
 func (s *Store) ListDefinitions() ([]ProcessDefinition, error) {
 	rows, err := s.db.Query(`
 		SELECT d.id, d.name, d.description, d.category, d.created_by, d.created_at, d.updated_at, d.owner_org_id,
-			COALESCE(v.status, '')
+			COALESCE(v.status, ''), d.operator_access
 		FROM process_definitions d
 		LEFT JOIN LATERAL (
 			SELECT status FROM process_versions
@@ -139,10 +152,46 @@ func (s *Store) ListDefinitions() ([]ProcessDefinition, error) {
 	out := []ProcessDefinition{}
 	for rows.Next() {
 		var pd ProcessDefinition
-		if err := rows.Scan(&pd.ID, &pd.Name, &pd.Description, &pd.Category, &pd.CreatedBy, &pd.CreatedAt, &pd.UpdatedAt, &pd.OwnerOrgID, &pd.LatestVersionStatus); err != nil {
+		var oa []byte
+		if err := rows.Scan(&pd.ID, &pd.Name, &pd.Description, &pd.Category, &pd.CreatedBy, &pd.CreatedAt, &pd.UpdatedAt, &pd.OwnerOrgID, &pd.LatestVersionStatus, &oa); err != nil {
 			return nil, err
 		}
+		pd.OperatorAccess = decodeOperatorAccess(oa)
 		out = append(out, pd)
+	}
+	return out, rows.Err()
+}
+
+// SetOperatorAccess legt fest, ob und für wen der Prozess auf dem Dashboard zum Start angeboten wird.
+func (s *Store) SetOperatorAccess(id string, a OperatorAccess) (ProcessDefinition, error) {
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return ProcessDefinition{}, err
+	}
+	res, err := s.db.Exec(`UPDATE process_definitions SET operator_access = $2, updated_at = now() WHERE id = $1`, id, raw)
+	if err != nil {
+		return ProcessDefinition{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ProcessDefinition{}, ErrNotFound
+	}
+	return s.GetDefinition(id)
+}
+
+// ListOpenHumanTasks: alle noch offenen Aufgaben (pending/claimed) — Grundlage der Aufgabenliste auf dem Dashboard.
+func (s *Store) ListOpenHumanTasks() ([]HumanTask, error) {
+	rows, err := s.db.Query(`SELECT ` + humanTaskSelectColumns + ` FROM human_tasks WHERE status IN ('pending', 'claimed') ORDER BY created_at ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []HumanTask{}
+	for rows.Next() {
+		t, err := scanHumanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
 	}
 	return out, rows.Err()
 }

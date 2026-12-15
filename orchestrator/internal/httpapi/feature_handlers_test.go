@@ -148,7 +148,7 @@ func TestMeTasksAndMeFeatures(t *testing.T) {
 	az := &featureAuthz{groups: []string{"g"}, patterns: []string{"review.*"}}
 	req := httptest.NewRequest(http.MethodGet, "/", nil).WithContext(contextWithPrincipal(context.Background(), auth.Principal{Username: "alice"}))
 	rec := httptest.NewRecorder()
-	handleMeTasks(reg, az)(rec, req)
+	handleMeTasks(reg, az, nil, nil)(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"module":"t"`) || !strings.Contains(rec.Body.String(), "für alice") {
 		t.Fatalf("tasks: %d %s", rec.Code, rec.Body)
 	}

@@ -1515,13 +1515,13 @@
   {
     "method": "POST",
     "path": "/api/v1/human-tasks/{id}/assign",
-    "auth": "verb:Operate",
+    "auth": "custom:g.requireTaskActor",
     "domain": "core"
   },
   {
     "method": "POST",
     "path": "/api/v1/human-tasks/{id}/complete",
-    "auth": "verb:Operate",
+    "auth": "custom:g.requireTaskActor",
     "domain": "core"
   },
   {
@@ -1949,6 +1949,18 @@
   {
     "method": "GET",
     "path": "/api/v1/me/features",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/processes",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/processes/{id}/start",
     "auth": "auth",
     "domain": "core"
   },
@@ -2413,6 +2425,12 @@
   {
     "method": "PUT",
     "path": "/api/v1/process-definitions/{id}",
+    "auth": "custom:g.requireVerbOnProcess",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/process-definitions/{id}/operator-access",
     "auth": "custom:g.requireVerbOnProcess",
     "domain": "core"
   },

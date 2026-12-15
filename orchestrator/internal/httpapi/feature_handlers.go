@@ -190,12 +190,8 @@ func handleDeleteFeatureGrant(authzStore AuthzChecker, domainAudit DomainAuditLo
 }
 
 // handleMeTasks: GET /api/v1/me/tasks — Aufgaben des Nutzers aus allen Modulen (zugewiesen, Gruppenaufgaben, eigene Aufnahmen).
-func handleMeTasks(reg *module.Registry, authzStore AuthzChecker) http.HandlerFunc {
+func handleMeTasks(reg *module.Registry, authzStore AuthzChecker, procSvc ProcessStoreService, groupSvc GroupService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if reg == nil {
-			writeJSON(w, http.StatusOK, map[string]any{"tasks": []module.Task{}})
-			return
-		}
 		who := module.Identity{Has: func(string) bool { return true }}
 		if p, ok := principalFromContext(r); ok {
 			who.User = p.Username
@@ -224,7 +220,20 @@ func handleMeTasks(reg *module.Registry, authzStore AuthzChecker) http.HandlerFu
 				}
 			}
 		}
-		tasks, errs := reg.Tasks(r.Context(), who)
+		tasks, errs := []module.Task{}, map[string]string(nil)
+		if reg != nil {
+			tasks, errs = reg.Tasks(r.Context(), who)
+		}
+		// Aufgaben der Prozesse (Human Tasks) dazu
+		names := map[string]string{}
+		if groupSvc != nil {
+			if gs, err := groupSvc.List(); err == nil {
+				for _, g := range gs {
+					names[g.ID] = g.Name
+				}
+			}
+		}
+		tasks = append(tasks, processTasksFor(procSvc, r, who.User, who.Groups, names)...)
 		writeJSON(w, http.StatusOK, map[string]any{"tasks": tasks, "errors": errs})
 	}
 }

@@ -34,6 +34,10 @@ func (f *fakeHumanTaskStore) UpdateDefinitionMeta(id, name, description, categor
 }
 func (f *fakeHumanTaskStore) DeleteDefinition(id string) error { return nil }
 func (f *fakeHumanTaskStore) DeleteVersion(id string) error    { return nil }
+func (f *fakeHumanTaskStore) SetOperatorAccess(id string, a process.OperatorAccess) (process.ProcessDefinition, error) {
+	return process.ProcessDefinition{}, nil
+}
+func (f *fakeHumanTaskStore) ListOpenHumanTasks() ([]process.HumanTask, error) { return nil, nil }
 func (f *fakeHumanTaskStore) CreateVersion(processDefinitionID string, definition process.Definition, createdBy string) (process.ProcessVersion, error) {
 	return process.ProcessVersion{}, nil
 }

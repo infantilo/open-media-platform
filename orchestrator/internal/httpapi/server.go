@@ -242,6 +242,8 @@ type ProcessStoreService interface {
 	DeprecateVersion(id string) (process.ProcessVersion, error)
 	ArchiveVersion(id string) (process.ProcessVersion, error)
 	DeleteVersion(id string) error
+	SetOperatorAccess(id string, a process.OperatorAccess) (process.ProcessDefinition, error)
+	ListOpenHumanTasks() ([]process.HumanTask, error)
 
 	GetExecution(id string) (process.ProcessExecution, error)
 	ListExecutions(f process.ExecutionFilter) ([]process.ProcessExecution, error)
@@ -628,7 +630,10 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/features", g.requireAuth(handleListFeatures(options.modules)))
 	mux.HandleFunc("GET /api/v1/me/features", g.requireAuth(handleMeFeatures(authzStore)))
 	mux.HandleFunc("GET /api/v1/directory", g.requireAuth(handleDirectory(authSvc, options.groups, authzStore)))
-	mux.HandleFunc("GET /api/v1/me/tasks", g.requireAuth(handleMeTasks(options.modules, authzStore)))
+	mux.HandleFunc("GET /api/v1/me/tasks", g.requireAuth(handleMeTasks(options.modules, authzStore, processStore, options.groups)))
+	mux.HandleFunc("GET /api/v1/me/processes", g.requireAuth(handleMeProcesses(processStore, authzStore)))
+	mux.HandleFunc("POST /api/v1/me/processes/{id}/start", g.requireAuth(handleMeStartProcess(processEngine, processStore, authzStore, options.domainAudit)))
+	mux.HandleFunc("PUT /api/v1/process-definitions/{id}/operator-access", g.requireVerbOnProcess(authz.VerbConfigure, processDefFromPath, handleSetOperatorAccess(processStore, options.domainAudit)))
 	mux.HandleFunc("GET /api/v1/admin/feature-grants", g.requireVerbGlobal(authz.VerbAdmin, handleListFeatureGrants(authzStore)))
 	mux.HandleFunc("POST /api/v1/admin/feature-grants", g.requireVerbGlobal(authz.VerbAdmin, handleCreateFeatureGrant(authzStore, options.domainAudit)))
 	mux.HandleFunc("DELETE /api/v1/admin/feature-grants/{id}", g.requireVerbGlobal(authz.VerbAdmin, handleDeleteFeatureGrant(authzStore, options.domainAudit)))
@@ -882,8 +887,8 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 
 	mux.HandleFunc("GET /api/v1/human-tasks", g.requireAuth(handleListHumanTasksByAssignee(processStore)))
 	mux.HandleFunc("GET /api/v1/human-tasks/{id}", g.requireAuth(handleGetHumanTask(processStore)))
-	mux.HandleFunc("POST /api/v1/human-tasks/{id}/assign", g.requireVerbGlobal(authz.VerbOperate, handleAssignHumanTask(processStore, authzStore, options.domainAudit)))
-	mux.HandleFunc("POST /api/v1/human-tasks/{id}/complete", g.requireVerbGlobal(authz.VerbOperate, handleCompleteHumanTask(processEngine, processStore, authzStore, options.domainAudit)))
+	mux.HandleFunc("POST /api/v1/human-tasks/{id}/assign", g.requireTaskActor(processStore, authzStore, options.groups, handleAssignHumanTask(processStore, authzStore, options.domainAudit)))
+	mux.HandleFunc("POST /api/v1/human-tasks/{id}/complete", g.requireTaskActor(processStore, authzStore, options.groups, handleCompleteHumanTask(processEngine, processStore, authzStore, options.domainAudit)))
 
 	// Asset/Content-Domäne (Kapitel 21 Phase 5 Teil 3, ARCHITECTURE.md
 	// Domain-Trennung Asset/Process). Anlegen (Asset/Version/

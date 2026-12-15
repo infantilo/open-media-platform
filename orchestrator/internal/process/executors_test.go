@@ -510,3 +510,18 @@ func TestHumanTaskExecutorAppliesChosenValuesItself(t *testing.T) {
 		t.Errorf("err=%v got=%v", err, got)
 	}
 }
+
+func TestOperatorAccessAllows(t *testing.T) {
+	var none *OperatorAccess
+	if none.Allows("a", nil) || (&OperatorAccess{}).Allows("a", nil) {
+		t.Error("ohne Freigabe darf niemand starten")
+	}
+	all := &OperatorAccess{Enabled: true}
+	if !all.Allows("a", nil) {
+		t.Error("freigegeben ohne Liste: alle")
+	}
+	lim := &OperatorAccess{Enabled: true, Users: []string{"u1"}, Groups: []string{"g1"}}
+	if !lim.Allows("u1", nil) || !lim.Allows("x", []string{"g1"}) || lim.Allows("x", []string{"g2"}) {
+		t.Error("Listen werden falsch ausgewertet")
+	}
+}

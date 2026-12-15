@@ -297,6 +297,38 @@ type ProcessDefinition struct {
 	// Status). GetDefinition liefert es bewusst NICHT mit (unnötiger
 	// JOIN für den heißen Einzelabruf-Pfad, z. B. in engine.go).
 	LatestVersionStatus string `json:"latestVersionStatus,omitempty"`
+	// OperatorAccess: der Prozess wird Operatoren auf dem Dashboard zum Start angeboten (nil = nicht angeboten).
+	OperatorAccess *OperatorAccess `json:"operatorAccess,omitempty"`
+}
+
+// OperatorAccess regelt, wer einen Prozess vom Dashboard aus starten darf. Leere Listen = alle angemeldeten Personen.
+type OperatorAccess struct {
+	Enabled bool     `json:"enabled"`
+	Users   []string `json:"users,omitempty"`
+	Groups  []string `json:"groups,omitempty"` // Gruppen-IDs
+}
+
+// Allows: darf diese Person (mit diesen Gruppen-IDs) den Prozess vom Dashboard starten?
+func (a *OperatorAccess) Allows(user string, groups []string) bool {
+	if a == nil || !a.Enabled {
+		return false
+	}
+	if len(a.Users) == 0 && len(a.Groups) == 0 {
+		return true
+	}
+	for _, u := range a.Users {
+		if u == user {
+			return true
+		}
+	}
+	for _, g := range a.Groups {
+		for _, mine := range groups {
+			if g == mine {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ProcessVersion ist ein konkreter, ab Publish unveränderlicher

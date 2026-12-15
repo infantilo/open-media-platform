@@ -20,7 +20,9 @@ import { whoami } from "./auth.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import "../graph/process-editor.ts";
-import { type ControlTarget, createControlsForm, createFunctionPicker } from "../graph/process-step-config.ts";
+import { getDirectory } from "./features-api.ts";
+import { type ControlTarget } from "../graph/process-step-config.ts";
+import { type CompleteFn, type ProcessTask, watchExecutionTasks, workOnTask } from "./process-task-dialog.ts";
 import type { DraftDefinition } from "../graph/process-editor-logic.ts";
 import type { ProcessEditor } from "../graph/process-editor.ts";
 
@@ -40,6 +42,8 @@ interface ProcessDefinition {
   // von GET /api/v1/process-definitions befüllt (internal/process.
   // Store.ListDefinitions-Doku).
   latestVersionStatus?: string;
+  /** Auf dem Dashboard der Operatoren zum Start angeboten (leere Listen = alle). */
+  operatorAccess?: { enabled: boolean; users?: string[]; groups?: string[] };
 }
 
 interface ProcessVersion {
@@ -457,107 +461,7 @@ class ProcessView extends HTMLElement {
     await this.#loadVersionsAndExecutions(defId);
     this.#render();
     showToast(tt("proc.test.started", { p0: version.versionNumber ?? "" }), { variant: "info" });
-    void this.#watchTestRun(((await res.json()) as { id: string }).id);
-  }
-
-  // Testlauf beobachten: erscheint eine Aufgabe (Human Task), wird sie übernommen und sofort als Dialog gezeigt — bei
-  // „Funktion wählen“ mit der Auswahl, sonst mit Freigeben/Ablehnen. Endet, sobald der Lauf fertig ist (höchstens 10 min).
-  async #watchTestRun(execId: string) {
-    const shown = new Set<string>();
-    const deadline = Date.now() + 10 * 60_000;
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 1000));
-      let exec: { status?: string } | null = null;
-      let tasks: HumanTask[] = [];
-      try {
-        const [er, tr] = await Promise.all([apiFetch(`/api/v1/process-executions/${execId}`), apiFetch(`/api/v1/process-executions/${execId}/human-tasks`)]);
-        exec = er.ok ? await er.json() : null;
-        tasks = tr.ok ? ((await tr.json()) as HumanTask[]) : [];
-      } catch {
-        continue;
-      }
-      for (const t of tasks) {
-        if (shown.has(t.id) || (t.status !== "pending" && t.status !== "claimed")) continue;
-        if (t.assignee && t.assignee !== this.#username) continue; // gehört jemand anderem
-        shown.add(t.id);
-        let task: HumanTask | null = t;
-        if (t.status === "pending" || t.assignee !== this.#username) task = await this.#claimQuiet(t);
-        if (!task) continue;
-        if (task.chooseFunction) await this.#chooseFunction(task);
-        else await this.#decideDialog(task);
-      }
-      if (exec && ["completed", "failed", "cancelled"].includes(exec.status ?? "")) {
-        if (this.#selectedDefId) await this.#loadVersionsAndExecutions(this.#selectedDefId);
-        this.#render();
-        if (!tasks.some((t) => t.status === "pending" || t.status === "claimed")) return;
-      }
-    }
-  }
-
-  // Übernehmen ohne Neuzeichnen; liefert den übernommenen Task (für die nächste Entscheidung mit gültiger rowVersion).
-  async #claimQuiet(task: HumanTask): Promise<HumanTask | null> {
-    let cur = task;
-    if (cur.assignee !== this.#username) {
-      const a = await apiFetch(`/api/v1/human-tasks/${cur.id}/assign`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignee: this.#username }) });
-      if (!a.ok) return null;
-      cur = (await a.json()) as HumanTask;
-    }
-    const c = await apiFetch(`/api/v1/human-tasks/${cur.id}/complete`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ expectedRowVersion: cur.rowVersion, status: "claimed", decision: "claimed", comment: "" }),
-    });
-    if (!c.ok) return null;
-    return (await c.json()) as HumanTask;
-  }
-
-  // Entscheidungsdialog einer gewöhnlichen Aufgabe: Titel, Beschreibung, Kommentar, Freigeben / Ablehnen / Änderungen.
-  #decideDialog(task: HumanTask): Promise<void> {
-    return new Promise((resolve) => {
-      const overlay = document.createElement("div");
-      overlay.className = "omp-modal-overlay";
-      overlay.style.zIndex = "3000";
-      const modal = document.createElement("div");
-      modal.className = "omp-modal";
-      modal.setAttribute("data-role", "task-decide-dialog");
-      const h1 = document.createElement("div");
-      h1.className = "omp-h1";
-      h1.textContent = task.title;
-      modal.appendChild(h1);
-      if (task.description) {
-        const d = document.createElement("div");
-        d.style.cssText = "color:var(--omp-text-dim);margin:4px 0;";
-        d.textContent = task.description;
-        modal.appendChild(d);
-      }
-      const area = document.createElement("textarea");
-      area.rows = 2;
-      area.placeholder = tt("proc.8435ef");
-      area.style.cssText = "width:100%;box-sizing:border-box;margin:var(--omp-space-2) 0;";
-      modal.appendChild(area);
-      const actions = document.createElement("div");
-      actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
-      const done = () => {
-        overlay.remove();
-        resolve();
-      };
-      const later = document.createElement("button");
-      later.textContent = tt("proc.4b9727");
-      later.addEventListener("click", done);
-      actions.appendChild(later);
-      for (const [status, label, cls] of [["changes_requested", "proc.c4ca49", ""], ["rejected", "proc.5e17b3", "omp-btn-danger"], ["approved", "proc.bc0a4d", "omp-btn-primary"]] as const) {
-        const b = document.createElement("button");
-        if (cls) b.className = cls;
-        b.textContent = tt(label);
-        b.addEventListener("click", () => {
-          void this.#completeTask(task.id, task.rowVersion, status, status, area.value.trim()).then(done);
-        });
-        actions.appendChild(b);
-      }
-      modal.appendChild(actions);
-      overlay.appendChild(modal);
-      document.body.appendChild(overlay);
-    });
+    void watchExecutionTasks(((await res.json()) as { id: string }).id, this.#username, this.#completeFn, () => void this.#refreshAfterTask());
   }
 
   #askTestInput(): Promise<string | null> {
@@ -758,6 +662,18 @@ class ProcessView extends HTMLElement {
       task = updated;
     }
     await this.#completeTask(task.id, task.rowVersion, "claimed", "", "");
+  }
+
+  // Für die gemeinsamen Aufgaben-Dialoge: Entscheidung absenden (mit Neuladen der Ansicht)
+  #completeFn: CompleteFn = async (task, status, decision, comment, choice) => {
+    await this.#completeTask(task.id, task.rowVersion, status, decision, comment, choice);
+    return true;
+  };
+
+  async #refreshAfterTask() {
+    await this.#loadMyTasks();
+    if (this.#selectedDefId) await this.#loadVersionsAndExecutions(this.#selectedDefId);
+    this.#render();
   }
 
   async #completeTask(taskId: string, expectedRowVersion: number, status: string, decision: string, comment: string, choice?: unknown) {
@@ -984,6 +900,7 @@ class ProcessView extends HTMLElement {
       wrap.appendChild(header);
     }
 
+    if (def) wrap.appendChild(this.#renderOperatorSection(def));
     wrap.appendChild(this.#renderVersionsSection());
     wrap.appendChild(this.#renderExecutionsSection());
 
@@ -993,6 +910,69 @@ class ProcessView extends HTMLElement {
     }
 
     return wrap;
+  }
+
+  // „Für Operatoren“: der Prozess wird auf dem Dashboard der erlaubten Personen zum Start angeboten (leere Listen = alle).
+  #renderOperatorSection(def: ProcessDefinition): HTMLElement {
+    const card = document.createElement("div");
+    card.className = "omp-card";
+    card.setAttribute("data-role", "operator-access");
+    const oa = def.operatorAccess ?? { enabled: false };
+    const users = new Set(oa.users ?? []);
+    const groups = new Set(oa.groups ?? []);
+    const title = document.createElement("div");
+    title.style.cssText = "font-weight:600;margin-bottom:var(--omp-space-2);";
+    title.textContent = tt("proc.op.title");
+    const row = document.createElement("label");
+    row.style.cssText = "display:flex;gap:6px;align-items:center;";
+    const enabled = document.createElement("input");
+    enabled.type = "checkbox";
+    enabled.checked = !!oa.enabled;
+    row.append(enabled, document.createTextNode(tt("proc.op.enable")));
+    const help = document.createElement("div");
+    help.style.cssText = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);margin:4px 0;";
+    help.textContent = tt("proc.op.help");
+    const who = document.createElement("div");
+    who.style.cssText = "display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0;";
+    const box = (label: string, set: Set<string>, key: string) => {
+      const l = document.createElement("label");
+      l.style.cssText = "display:flex;gap:4px;align-items:center;";
+      const c = document.createElement("input");
+      c.type = "checkbox";
+      c.checked = set.has(key);
+      c.addEventListener("change", () => (c.checked ? set.add(key) : set.delete(key)));
+      l.append(c, document.createTextNode(label));
+      who.appendChild(l);
+    };
+    void getDirectory().then((dir) => {
+      for (const g of dir?.groups ?? []) box(`${tt("proc.op.group")} ${g.name}`, groups, g.id);
+      for (const u of dir?.users ?? []) box(u.username, users, u.username);
+      for (const k of [...groups]) if (!(dir?.groups ?? []).some((g) => g.id === k)) box(`${tt("proc.op.group")} ${k}`, groups, k);
+    });
+    const sync = () => {
+      who.style.display = help.style.display = enabled.checked ? "" : "none";
+    };
+    enabled.addEventListener("change", sync);
+    sync();
+    const save = document.createElement("button");
+    save.className = "omp-btn-primary";
+    save.textContent = tt("proc.op.save");
+    save.addEventListener("click", async () => {
+      const res = await apiFetch(`/api/v1/process-definitions/${def.id}/operator-access`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: enabled.checked, users: [...users], groups: [...groups] }),
+      });
+      if (!res.ok) {
+        showToast(tt("proc.op.failed", { p0: await res.text() }), { variant: "error" });
+        return;
+      }
+      await this.#loadDefinitions();
+      this.#render();
+      showToast(tt("proc.op.saved"), { variant: "info" });
+    });
+    card.append(title, row, help, who, save);
+    return card;
   }
 
   #renderVersionsSection(): HTMLElement {
@@ -1377,7 +1357,7 @@ class ProcessView extends HTMLElement {
       pick.className = "omp-btn-primary";
       pick.textContent = tt("proc.hf.btn");
       pick.setAttribute("data-role", "task-choose-function");
-      pick.addEventListener("click", () => void this.#chooseFunction(task));
+      pick.addEventListener("click", () => void workOnTask(task as ProcessTask, this.#username, this.#completeFn).then(() => this.#refreshAfterTask()));
       actions.appendChild(pick);
       const rejectBtn = document.createElement("button");
       rejectBtn.className = "omp-btn-danger";
@@ -1402,55 +1382,6 @@ class ProcessView extends HTMLElement {
     }
     row.appendChild(actions);
     return row;
-  }
-
-  // Funktionswahl am Human Task: Node, Funktion/Parameter und Werte wählen; mit „Erledigen“ geht die Wahl zusammen mit der
-  // Entscheidung an den Server, ein Node-Funktion-Schritt „aus Aufgabe“ führt sie danach aus.
-  #chooseFunction(task: HumanTask): Promise<void> {
-    return new Promise((resolve) => {
-    const overlay = document.createElement("div");
-    overlay.className = "omp-modal-overlay";
-    overlay.style.zIndex = "3000";
-    const modal = document.createElement("div");
-    modal.className = "omp-modal";
-    modal.setAttribute("data-role", "task-function-dialog");
-    const h1 = document.createElement("div");
-    h1.className = "omp-h1";
-    h1.textContent = task.title;
-    modal.appendChild(h1);
-    if (task.description) {
-      const d = document.createElement("div");
-      d.style.cssText = "color:var(--omp-text-dim);margin:4px 0;";
-      d.textContent = task.description;
-      modal.appendChild(d);
-    }
-    const picker = task.controls?.length ? createControlsForm(task.controls, []) : createFunctionPicker({}, []);
-    modal.appendChild(picker.el);
-    const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:var(--omp-space-3);";
-    const cancel = document.createElement("button");
-    cancel.textContent = tt("proc.4b9727");
-    cancel.addEventListener("click", () => {
-      overlay.remove();
-      resolve();
-    });
-    const ok = document.createElement("button");
-    ok.className = "omp-btn-primary";
-    ok.textContent = tt("proc.hf.title");
-    ok.addEventListener("click", () => {
-      const r = picker.read();
-      if (!r.ok) {
-        showToast(r.error || tt("proc.hf.missing"), { variant: "error" });
-        return;
-      }
-      overlay.remove();
-      void this.#completeTask(task.id, task.rowVersion, "approved", "approved", "", r.config).then(() => resolve());
-    });
-    actions.append(cancel, ok);
-    modal.appendChild(actions);
-    overlay.appendChild(modal);
-    document.body.appendChild(overlay);
-    });
   }
 
   // Ein einzeiliger Kommentar-Dialog (promptDialog) — die Entscheidung selbst (approved/rejected/changes_requested)
