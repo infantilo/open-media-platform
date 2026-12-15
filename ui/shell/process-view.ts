@@ -457,6 +457,107 @@ class ProcessView extends HTMLElement {
     await this.#loadVersionsAndExecutions(defId);
     this.#render();
     showToast(tt("proc.test.started", { p0: version.versionNumber ?? "" }), { variant: "info" });
+    void this.#watchTestRun(((await res.json()) as { id: string }).id);
+  }
+
+  // Testlauf beobachten: erscheint eine Aufgabe (Human Task), wird sie übernommen und sofort als Dialog gezeigt — bei
+  // „Funktion wählen“ mit der Auswahl, sonst mit Freigeben/Ablehnen. Endet, sobald der Lauf fertig ist (höchstens 10 min).
+  async #watchTestRun(execId: string) {
+    const shown = new Set<string>();
+    const deadline = Date.now() + 10 * 60_000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1000));
+      let exec: { status?: string } | null = null;
+      let tasks: HumanTask[] = [];
+      try {
+        const [er, tr] = await Promise.all([apiFetch(`/api/v1/process-executions/${execId}`), apiFetch(`/api/v1/process-executions/${execId}/human-tasks`)]);
+        exec = er.ok ? await er.json() : null;
+        tasks = tr.ok ? ((await tr.json()) as HumanTask[]) : [];
+      } catch {
+        continue;
+      }
+      for (const t of tasks) {
+        if (shown.has(t.id) || (t.status !== "pending" && t.status !== "claimed")) continue;
+        if (t.assignee && t.assignee !== this.#username) continue; // gehört jemand anderem
+        shown.add(t.id);
+        let task: HumanTask | null = t;
+        if (t.status === "pending" || t.assignee !== this.#username) task = await this.#claimQuiet(t);
+        if (!task) continue;
+        if (task.chooseFunction) await this.#chooseFunction(task);
+        else await this.#decideDialog(task);
+      }
+      if (exec && ["completed", "failed", "cancelled"].includes(exec.status ?? "")) {
+        if (this.#selectedDefId) await this.#loadVersionsAndExecutions(this.#selectedDefId);
+        this.#render();
+        if (!tasks.some((t) => t.status === "pending" || t.status === "claimed")) return;
+      }
+    }
+  }
+
+  // Übernehmen ohne Neuzeichnen; liefert den übernommenen Task (für die nächste Entscheidung mit gültiger rowVersion).
+  async #claimQuiet(task: HumanTask): Promise<HumanTask | null> {
+    let cur = task;
+    if (cur.assignee !== this.#username) {
+      const a = await apiFetch(`/api/v1/human-tasks/${cur.id}/assign`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignee: this.#username }) });
+      if (!a.ok) return null;
+      cur = (await a.json()) as HumanTask;
+    }
+    const c = await apiFetch(`/api/v1/human-tasks/${cur.id}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expectedRowVersion: cur.rowVersion, status: "claimed", decision: "claimed", comment: "" }),
+    });
+    if (!c.ok) return null;
+    return (await c.json()) as HumanTask;
+  }
+
+  // Entscheidungsdialog einer gewöhnlichen Aufgabe: Titel, Beschreibung, Kommentar, Freigeben / Ablehnen / Änderungen.
+  #decideDialog(task: HumanTask): Promise<void> {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.className = "omp-modal-overlay";
+      overlay.style.zIndex = "3000";
+      const modal = document.createElement("div");
+      modal.className = "omp-modal";
+      modal.setAttribute("data-role", "task-decide-dialog");
+      const h1 = document.createElement("div");
+      h1.className = "omp-h1";
+      h1.textContent = task.title;
+      modal.appendChild(h1);
+      if (task.description) {
+        const d = document.createElement("div");
+        d.style.cssText = "color:var(--omp-text-dim);margin:4px 0;";
+        d.textContent = task.description;
+        modal.appendChild(d);
+      }
+      const area = document.createElement("textarea");
+      area.rows = 2;
+      area.placeholder = tt("proc.8435ef");
+      area.style.cssText = "width:100%;box-sizing:border-box;margin:var(--omp-space-2) 0;";
+      modal.appendChild(area);
+      const actions = document.createElement("div");
+      actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+      const done = () => {
+        overlay.remove();
+        resolve();
+      };
+      const later = document.createElement("button");
+      later.textContent = tt("proc.4b9727");
+      later.addEventListener("click", done);
+      actions.appendChild(later);
+      for (const [status, label, cls] of [["changes_requested", "proc.c4ca49", ""], ["rejected", "proc.5e17b3", "omp-btn-danger"], ["approved", "proc.bc0a4d", "omp-btn-primary"]] as const) {
+        const b = document.createElement("button");
+        if (cls) b.className = cls;
+        b.textContent = tt(label);
+        b.addEventListener("click", () => {
+          void this.#completeTask(task.id, task.rowVersion, status, status, area.value.trim()).then(done);
+        });
+        actions.appendChild(b);
+      }
+      modal.appendChild(actions);
+      overlay.appendChild(modal);
+      document.body.appendChild(overlay);
+    });
   }
 
   #askTestInput(): Promise<string | null> {
@@ -1285,7 +1386,8 @@ class ProcessView extends HTMLElement {
 
   // Funktionswahl am Human Task: Node, Funktion/Parameter und Werte wählen; mit „Erledigen“ geht die Wahl zusammen mit der
   // Entscheidung an den Server, ein Node-Funktion-Schritt „aus Aufgabe“ führt sie danach aus.
-  async #chooseFunction(task: HumanTask) {
+  #chooseFunction(task: HumanTask): Promise<void> {
+    return new Promise((resolve) => {
     const overlay = document.createElement("div");
     overlay.className = "omp-modal-overlay";
     overlay.style.zIndex = "3000";
@@ -1308,7 +1410,10 @@ class ProcessView extends HTMLElement {
     actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:var(--omp-space-3);";
     const cancel = document.createElement("button");
     cancel.textContent = tt("proc.4b9727");
-    cancel.addEventListener("click", () => overlay.remove());
+    cancel.addEventListener("click", () => {
+      overlay.remove();
+      resolve();
+    });
     const ok = document.createElement("button");
     ok.className = "omp-btn-primary";
     ok.textContent = tt("proc.hf.title");
@@ -1319,12 +1424,13 @@ class ProcessView extends HTMLElement {
         return;
       }
       overlay.remove();
-      void this.#completeTask(task.id, task.rowVersion, "approved", "approved", "", r.config);
+      void this.#completeTask(task.id, task.rowVersion, "approved", "approved", "", r.config).then(() => resolve());
     });
     actions.append(cancel, ok);
     modal.appendChild(actions);
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
+    });
   }
 
   // Ein einzeiliger Kommentar-Dialog (promptDialog) — die Entscheidung selbst (approved/rejected/changes_requested)
