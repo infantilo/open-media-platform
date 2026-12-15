@@ -185,7 +185,7 @@ test:
 check:
 	$(foreach m,$(GO_MODULES),cd $(m) && go vet ./... && OMP_POSTGRES_URL="$(DEV_POSTGRES_URL)" go test ./... && cd $(CURDIR) &&) true
 	deno check ui/**/*.ts
-	deno test ui/
+	deno test --allow-read=ui ui/
 	cd nodes && cargo test --workspace && cargo deny check && cargo audit
 
 # CI-Variante von `check`: identische Go/Deno-Schritte, aber OHNE den
@@ -205,7 +205,7 @@ check:
 check-ci:
 	$(foreach m,$(GO_MODULES),cd $(m) && go vet ./... && go test -race ./... && cd $(CURDIR) &&) true
 	deno check ui/**/*.ts
-	deno test ui/
+	deno test --allow-read=ui ui/
 
 # Dev-Fallback statt systemd-Quadlets: die auf dieser Maschine verfügbare
 # Podman-Version (Debian bookworm, 4.3.1) unterstützt Quadlets erst ab 4.4+
