@@ -3079,7 +3079,7 @@ export const en: Record<keyof typeof de, string> = {
   "psc.hf.addNode": "Add node",
   "psc.hf.removeNode": "Remove node",
   "psc.hf.noParams": "This node has no writable parameters.",
-  "psc.hf.noValues": "Please enter at least one value",
+  "psc.hf.noValues": "Nothing was changed — please change at least one value",
   "proc.ver.delete": "Delete",
   "proc.ver.deleteHelp": "Delete the version together with its executions",
   "proc.ver.deleteConfirm": "Delete version v{p0} with all its executions? This cannot be undone.",

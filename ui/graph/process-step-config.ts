@@ -2490,6 +2490,18 @@ async function fetchWritableParams(nodeId: string): Promise<ParamSpec[]> {
   }
 }
 
+// aktueller Wert eines Parameters als Text ("" = nicht lesbar), damit das Formular den Ist-Zustand zeigt
+async function fetchParamValue(nodeId: string, name: string): Promise<string> {
+  try {
+    const res = await apiFetch(`/api/v1/nodes/${nodeId}/params/${encodeURIComponent(name)}`);
+    if (!res.ok) return "";
+    const v = ((await res.json()) as { value?: unknown }).value;
+    return v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+  } catch {
+    return "";
+  }
+}
+
 // Wert-Eingabe je Parametertyp: Auswahl (enum/boolean) oder Eingabefeld (Zahl/Text), Variablen mit ${…} bleiben möglich.
 function paramValueControl(pr: ParamSpec, prev: string, vars: VariableOption[], name: string): { el: HTMLElement; read(): string } {
   const vals = pr.type === "enum" ? (pr.range?.values ?? []).map(String) : pr.type === "boolean" ? ["true", "false"] : null;
@@ -2580,7 +2592,7 @@ function buildControlsEditor(initial: ControlTarget[]): { el: HTMLElement; read(
 /** Wertformular beim Erledigen: je erlaubtem Parameter ein Feld; Ergebnis {actions:[{instanceId, param, value}]}. */
 export function createControlsForm(controls: ControlTarget[], vars: VariableOption[]): FormPart {
   const el = h("div", "");
-  const items: { instanceId: string; pr: ParamSpec; read(): string }[] = [];
+  const items: { instanceId: string; pr: ParamSpec; initial: string; read(): string }[] = [];
   void (async () => {
     const nodes = await fetchNodesWithInstance();
     for (const c of controls) {
@@ -2590,10 +2602,11 @@ export function createControlsForm(controls: ControlTarget[], vars: VariableOpti
       const params = n ? await fetchWritableParams(n.id) : [];
       for (const name of c.params) {
         const pr = params.find((x) => x.name === name) ?? { name, type: "string" };
-        const ctl = paramValueControl(pr, "", vars, `ctl-${c.instanceId}-${name}`);
+        const cur = n ? await fetchParamValue(n.id, name) : "";
+        const ctl = paramValueControl(pr, cur, vars, `ctl-${c.instanceId}-${name}`);
         const range = pr.range && (pr.range.min !== undefined || pr.range.max !== undefined) ? ` ${pr.range.min ?? ""}…${pr.range.max ?? ""}` : "";
         box.appendChild(field(name, ctl.el, `${pr.type}${pr.unit ? ", " + pr.unit : ""}${range}`));
-        items.push({ instanceId: c.instanceId, pr, read: ctl.read });
+        items.push({ instanceId: c.instanceId, pr, initial: cur, read: ctl.read });
       }
       el.appendChild(box);
     }
@@ -2604,7 +2617,7 @@ export function createControlsForm(controls: ControlTarget[], vars: VariableOpti
       const actions: Record<string, unknown>[] = [];
       for (const it of items) {
         const raw = it.read();
-        if (raw === "") continue; // nicht angefasst: Parameter bleibt wie er ist
+        if (raw === "" || raw === it.initial) continue; // nicht geändert: Parameter bleibt wie er ist
         const v = paramValue(it.pr, raw);
         if (!v.ok) return { ok: false, error: v.error };
         actions.push({ instanceId: it.instanceId, param: it.pr.name, value: v.value });

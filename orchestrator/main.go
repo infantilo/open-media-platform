@@ -1440,6 +1440,7 @@ func main() {
 	processEngine.Register(process.StepTypeServiceCall, process.NewServiceCallExecutor(nodeHTTPClient))
 	processEngine.Register(process.StepTypeSubtitles, process.NewSubtitleExecutor(newSubtitleSteps(assetStore, reviewMod.SubtitleNodes)))
 	processEngine.Register(process.StepTypeMediaFunction, process.NewMediaFunctionExecutor(process.NewRegistryNodeResolver(store), nodeHTTPClient))
+	processEngine.Register(process.StepTypeHumanTask, process.NewHumanTaskExecutor(processStore, process.NewRegistryNodeResolver(store), nodeHTTPClient))
 	// Script (Aufgaben-Zusatzwunsch "Datei-Workflows nach Möglichkeit auf
 	// ffmpeg aufbauen"): die Allow-Liste wird per exec.LookPath ERMITTELT,
 	// nicht geraten (kein Raten, s. CLAUDE.md/UMSETZUNG.md §0) — ein auf

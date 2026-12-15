@@ -474,3 +474,39 @@ func TestMediaFunctionRunsSeveralChosenActions(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+type fixedTaskStore struct{ task HumanTask }
+
+func (f fixedTaskStore) GetHumanTaskByStepExecution(string) (HumanTask, error) { return f.task, nil }
+func (f fixedTaskStore) CreateHumanTask(CreateHumanTaskParams) (HumanTask, error) {
+	return f.task, nil
+}
+
+func TestHumanTaskExecutorAppliesChosenValuesItself(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+r.URL.Path+" "+string(b))
+		w.Write([]byte(`{"value":1}`))
+	}))
+	t.Cleanup(srv.Close)
+	task := HumanTask{ID: "t", Status: HumanTaskStatusApproved, ChooseFunction: true,
+		Controls: json.RawMessage(`[{"instanceId":"a","params":["pattern"]}]`),
+		Choice:   json.RawMessage(`{"actions":[{"instanceId":"a","param":"pattern","value":"ball"}]}`)}
+	ex := NewHumanTaskExecutor(fixedTaskStore{task}, &fakeNodeResolver{baseURLs: map[string]string{"a": srv.URL}}, nil)
+	ec := ExecutionCtx{StepExec: ProcessStepExecution{ID: "se", Attempt: 1}}
+	out, err := ex.Execute(context.Background(), ec, Step{ID: "ask", Type: StepTypeHumanTask})
+	if err != nil || len(out) == 0 {
+		t.Fatalf("err=%v out=%s", err, out)
+	}
+	if len(got) != 1 || got[0] != `PATCH /params/pattern {"value":"ball"}` {
+		t.Errorf("got %v", got)
+	}
+	// ohne Wahl (abgelehnt): nichts wird gesetzt
+	got = nil
+	task.Status, task.Choice = HumanTaskStatusRejected, nil
+	ex = NewHumanTaskExecutor(fixedTaskStore{task}, &fakeNodeResolver{baseURLs: map[string]string{"a": srv.URL}}, nil)
+	if _, err := ex.Execute(context.Background(), ec, Step{ID: "ask", Type: StepTypeHumanTask}); err != nil || len(got) != 0 {
+		t.Errorf("err=%v got=%v", err, got)
+	}
+}

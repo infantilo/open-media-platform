@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -1027,4 +1028,38 @@ func headersContainVars(h map[string]string) bool {
 		}
 	}
 	return false
+}
+
+// NewHumanTaskExecutor ist der Human-Task-Executor mit Anwendung der Steuerziele: Hat die Person beim Erledigen Werte für die
+// festgelegten Parameter eingetragen ({actions}), setzt der Schritt sie selbst auf den Nodes — ohne nachfolgenden Schritt
+// „Node-Funktion“. Ohne Steuerziele/Wahl verhält er sich wie der einfache Human-Task-Executor.
+func NewHumanTaskExecutor(store humanTaskStore, resolver NodeResolver, httpClient *http.Client) StepExecutor {
+	base := newHumanTaskExecutor(store)
+	apply := NewMediaFunctionExecutor(resolver, httpClient)
+	return StepExecutorFunc(func(ctx context.Context, ec ExecutionCtx, step Step) (json.RawMessage, error) {
+		out, err := base.Execute(ctx, ec, step)
+		if err != nil {
+			return out, err
+		}
+		var t HumanTask
+		if json.Unmarshal(out, &t) != nil || !t.ChooseFunction || len(t.Controls) == 0 || len(t.Choice) == 0 || t.Status != HumanTaskStatusApproved {
+			return out, nil
+		}
+		var multi struct {
+			Actions []json.RawMessage `json:"actions"`
+		}
+		if json.Unmarshal(t.Choice, &multi) != nil || len(multi.Actions) == 0 {
+			return out, nil
+		}
+		outputs := make(map[string]json.RawMessage, len(ec.Outputs)+1)
+		for k, v := range ec.Outputs {
+			outputs[k] = v
+		}
+		outputs[step.ID] = out
+		ec.Outputs = outputs
+		if _, err := apply.Execute(ctx, ec, Step{ID: step.ID, Type: StepTypeMediaFunction, Config: json.RawMessage(`{"fromStep":` + strconv.Quote(step.ID) + `}`)}); err != nil {
+			return nil, fmt.Errorf("process: step %q: apply chosen values: %w", step.ID, err)
+		}
+		return out, nil
+	})
 }

@@ -3078,7 +3078,7 @@ export const de = {
   "psc.hf.addNode": "Node hinzufügen",
   "psc.hf.removeNode": "Node entfernen",
   "psc.hf.noParams": "Diese Node hat keine schreibbaren Parameter.",
-  "psc.hf.noValues": "Bitte mindestens einen Wert eintragen",
+  "psc.hf.noValues": "Es wurde nichts geändert — bitte mindestens einen Wert ändern",
   "proc.ver.delete": "Löschen",
   "proc.ver.deleteHelp": "Version samt ihrer Ausführungen löschen",
   "proc.ver.deleteConfirm": "Version v{p0} samt allen Ausführungen löschen? Das lässt sich nicht rückgängig machen.",
