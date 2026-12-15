@@ -178,7 +178,26 @@ export function openScheduleForm(o: FormOptions): void {
     f.sourceLabel = srcSel.selectedOptions[0]?.dataset.label ?? "";
     runCheck();
   });
-  grid.append(field(tt("ing.f.source"), srcSel));
+  // Vorschau der gewählten Quelle (previewUrl des Nodes); ohne Bild bleibt das Feld verborgen
+  const prevBox = el("div", "display:none;margin-top:6px;");
+  const prevImg = el("img", "width:240px;max-width:100%;aspect-ratio:16/9;background:#000;object-fit:contain;border:1px solid var(--omp-border);") as HTMLImageElement;
+  prevImg.alt = tt("ing.f.source.preview");
+  prevImg.addEventListener("load", () => (prevBox.style.display = ""));
+  prevImg.addEventListener("error", () => (prevBox.style.display = "none"));
+  prevBox.append(prevImg);
+  const pictures = () => (globalThis as unknown as { ompPictures?: { attach(img: HTMLImageElement, nodeId: string, o?: { fps?: number }): void; detach(img: HTMLImageElement): void } }).ompPictures;
+  const updatePreview = () => {
+    const src = o.sources.find((x) => x.instanceId === srcSel.value.split("|")[0]);
+    pictures()?.detach(prevImg);
+    prevImg.removeAttribute("src");
+    prevBox.style.display = "none";
+    if (src?.nodeId && src.online) pictures()?.attach(prevImg, src.nodeId, { fps: 2 });
+  };
+  srcSel.addEventListener("change", updatePreview);
+  queueMicrotask(updatePreview);
+  const srcWrap = el("div");
+  srcWrap.append(srcSel, prevBox);
+  grid.append(field(tt("ing.f.source"), srcWrap));
   grid.append(field(tt("ing.f.profile"), select("profileId", Object.entries(o.profiles).map(([id, p]) => [id, p.label || id]))));
   // Zeit
   const tz = input("tz", "text", "Europe/Berlin");

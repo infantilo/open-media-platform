@@ -90,7 +90,12 @@ func LocalPath(r asset.Representation) (string, error) {
 	}
 	p := strings.TrimPrefix(r.Storage.URI, "file://")
 	if !filepath.IsAbs(p) {
-		return "", msgErr(nil, P("src.notabs", p))
+		// ältere Aufnahmen mit relativem Pfad (relatives MediaDir): gegen das Arbeitsverzeichnis des Orchestrators auflösen
+		a, e := filepath.Abs(p)
+		if e != nil || p == "" {
+			return "", msgErr(nil, P("src.notabs", p))
+		}
+		p = a
 	}
 	st, err := os.Stat(p)
 	if err != nil {

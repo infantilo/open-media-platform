@@ -620,6 +620,11 @@ const TABLE: Record<string, [string, string]> = {
     "Name",
     "Name"
   ],
+  "ing.col.countdown": ["Zähler", "Countdown"],
+  "ing.cd.start": ["Start in", "Starts in"],
+  "ing.cd.end": ["Ende in", "Ends in"],
+  "ing.when.local": ["Lokalzeit", "Local time"],
+  "ing.when.utc": ["UTC", "UTC"],
   "ing.col.when": [
     "Beginn",
     "Start"
@@ -958,6 +963,7 @@ const TABLE: Record<string, [string, string]> = {
     "Quelle",
     "Source"
   ],
+  "ing.f.source.preview": ["Vorschau der Quelle", "Source preview"],
   "ing.f.source.pick": [
     "— Quelle wählen —",
     "— choose a source —"

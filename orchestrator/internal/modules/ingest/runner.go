@@ -445,7 +445,12 @@ func (s *Service) registerAsset(ctx context.Context, j Job, partial bool) (strin
 		return "", err
 	}
 	size := fileSize(j.FilePath)
-	rep := asset.Representation{AssetVersionID: v.ID, Type: "recorded", Storage: asset.StorageLocation{Provider: "filesystem", URI: j.FilePath}, Container: strings.TrimPrefix(filepath.Ext(j.FilePath), ".")}
+	// Pfad absolut ablegen: QC/Review verlangen absolute Pfade, MediaDir ist oft relativ (Standard "data")
+	absPath := j.FilePath
+	if a, e := filepath.Abs(j.FilePath); e == nil {
+		absPath = a
+	}
+	rep := asset.Representation{AssetVersionID: v.ID, Type: "recorded", Storage: asset.StorageLocation{Provider: "filesystem", URI: absPath}, Container: strings.TrimPrefix(filepath.Ext(j.FilePath), ".")}
 	if size > 0 {
 		rep.SizeBytes = &size
 	}

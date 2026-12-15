@@ -6,7 +6,7 @@ import { type Directory, type FeatureSet, groupName, hasFeature, isMine } from "
 import { openScheduleForm } from "./schedule-form.ts";
 import { planSummary } from "./audio-plan-logic.ts";
 import {
-  actionKey, canAbort, canCancel, type DragMode, dragModes, dragResult, fmtDuration, fmtInZone, groupLanes, type HostView, isRunning, isTerminal, type Job, layoutBars, RESOURCE_UNITS, resourceLevel, stateColor, ticks,
+  actionKey, canAbort, canCancel, type DragMode, dragModes, dragResult, fmtCountdown, fmtDuration, fmtInZone, fmtUtc, groupLanes, type HostView, isRunning, isTerminal, type Job, jobCountdown, layoutBars, RESOURCE_UNITS, resourceLevel, stateColor, ticks,
   usageSeries, type Verdict,
 } from "./ingest-logic.ts";
 
@@ -57,6 +57,7 @@ class IngestView extends HTMLElement {
   #windowH = 24;
   #stateFilter = "";
   #timer = 0;
+  #cdTimer = 0;
   #pendingRender = false;
   #dragging = false;
   #focusHooked = false;
@@ -82,6 +83,7 @@ class IngestView extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this.#timer);
+    clearInterval(this.#cdTimer);
   }
 
   async #init() {
@@ -117,6 +119,19 @@ class IngestView extends HTMLElement {
     clearInterval(this.#timer);
     void this.#refresh();
     this.#timer = visibleInterval(() => void this.#refresh(), 5000) as unknown as number;
+    clearInterval(this.#cdTimer);
+    this.#cdTimer = visibleInterval(() => this.#tickCountdowns(), 1000) as unknown as number;
+  }
+
+  /** Zähler bis Start/Ende; wird sekündlich aufgefrischt (#tickCountdowns). */
+  #paintCountdown(td: HTMLElement) {
+    const c = jobCountdown(td.dataset.state ?? "", td.dataset.start ?? "", td.dataset.end ?? "", Date.now());
+    td.textContent = c ? `${tt(c.kind === "start" ? "ing.cd.start" : "ing.cd.end")} ${fmtCountdown(c.ms)}` : "—";
+    td.style.color = c?.kind === "end" ? "var(--omp-accent, inherit)" : "";
+  }
+
+  #tickCountdowns() {
+    this.#root.querySelectorAll<HTMLElement>("[data-countdown]").forEach((td) => this.#paintCountdown(td));
   }
 
   async #refresh() {
@@ -476,7 +491,7 @@ class IngestView extends HTMLElement {
     const jobs = this.#cap!.jobs.filter(match);
     const tb = el("table", "width:100%;border-collapse:collapse;font-size:12px;");
     const hr = el("tr", "text-align:left;color:var(--omp-text-dim);font-size:10px;text-transform:uppercase;letter-spacing:.05em;");
-    for (const k of ["ing.col.name", "ing.col.when", "ing.col.dur", "ing.col.source", "ing.col.owner", "ing.col.state", "ing.col.host", "ing.col.dev", ""]) hr.append(el("th", "padding:3px 6px;font-weight:500;", k ? tt(k) : ""));
+    for (const k of ["ing.col.name", "ing.col.when", "ing.col.countdown", "ing.col.dur", "ing.col.source", "ing.col.owner", "ing.col.state", "ing.col.host", "ing.col.dev", ""]) hr.append(el("th", "padding:3px 6px;font-weight:500;", k ? tt(k) : ""));
     tb.append(hr);
     for (const j of jobs.slice(0, 200)) {
       const tr = el("tr", "border-top:1px solid var(--omp-border);cursor:pointer;");
@@ -486,9 +501,19 @@ class IngestView extends HTMLElement {
       const dot = el("span", `display:inline-block;width:8px;height:8px;border-radius:50%;background:${stateColor(j.state)};margin-right:6px;`);
       const st = el("td", "padding:4px 6px;white-space:nowrap;");
       st.append(dot, document.createTextNode(tt("ing.state." + j.state)));
+      // Beginn: Lokalzeit des Browsers, darunter die UTC-Zeit des Servers
+      const whenCell = el("td", "padding:4px 6px;white-space:nowrap;");
+      whenCell.append(el("div", "", new Date(j.plannedStart).toLocaleString(dateLocale(), { dateStyle: "short", timeStyle: "short" })), el("div", "font-size:10px;color:var(--omp-text-dim);", fmtUtc(j.plannedStart)));
+      const cdCell = el("td", "padding:4px 6px;white-space:nowrap;font-variant-numeric:tabular-nums;");
+      cdCell.dataset.countdown = "1";
+      cdCell.dataset.state = j.state;
+      cdCell.dataset.start = j.plannedStart;
+      cdCell.dataset.end = j.plannedEnd;
+      this.#paintCountdown(cdCell);
       const cells: (string | HTMLElement)[] = [
         j.name + (j.shifted ? " ⏱" : "") + (j.ambiguous ? " ⏱" : ""),
-        fmtInZone(j.plannedStart, j.tz, dateLocale()),
+        whenCell,
+        cdCell,
         fmtDuration(dur),
         j.source.label || j.source.instanceId || "—",
         this.#ownerLabel(j.owner, j.ownerGroup) || "—",
@@ -607,6 +632,9 @@ class IngestView extends HTMLElement {
     const row = (k: string, v: string) => kv.append(el("span", "color:var(--omp-text-dim);", k), el("span", "", v));
     row(tt("ing.col.state"), tt("ing.state." + j.state));
     row(tt("ing.col.when"), `${fmtInZone(j.plannedStart, j.tz, dateLocale())} – ${fmtInZone(j.plannedEnd, j.tz, dateLocale(), false)} (${j.tz})`);
+    const loc = (iso: string, withDate: boolean) => new Date(iso).toLocaleString(dateLocale(), withDate ? { dateStyle: "short", timeStyle: "short" } : { timeStyle: "short" });
+    row(tt("ing.when.local"), `${loc(j.plannedStart, true)} – ${loc(j.plannedEnd, false)}`);
+    row(tt("ing.when.utc"), `${fmtUtc(j.plannedStart)} – ${fmtUtc(j.plannedEnd, false)}`);
     row(tt("ing.col.source"), j.source.label || j.source.instanceId || "—");
     row(tt("ing.col.host"), j.hostId || "—");
     row(tt("ing.col.owner"), this.#ownerLabel(j.owner, j.ownerGroup) || "—");

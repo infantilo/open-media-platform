@@ -13,6 +13,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
 
 export interface SourceInfo {
   instanceId: string;
+  /** IS-04-Node-ID, für die Vorschau (previewUrl). */
+  nodeId?: string;
   nodeLabel: string;
   online: boolean;
   senders: { id: string; label: string; format: string; channelCount?: number }[];

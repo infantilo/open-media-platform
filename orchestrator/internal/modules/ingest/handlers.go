@@ -439,6 +439,7 @@ func (a *api) sources() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		type src struct {
 			InstanceID string `json:"instanceId"`
+			NodeID     string `json:"nodeId"` // IS-04-Node-ID: Bild der Vorschau (previewUrl) in der Quellenwahl
 			NodeLabel  string `json:"nodeLabel"`
 			Online     bool   `json:"online"`
 			Senders    []struct {
@@ -455,7 +456,7 @@ func (a *api) sources() http.HandlerFunc {
 				if n.InstanceID == "" || len(n.Senders) == 0 {
 					continue
 				}
-				s := src{InstanceID: n.InstanceID, NodeLabel: n.Label, Online: n.Online}
+				s := src{InstanceID: n.InstanceID, NodeID: n.ID, NodeLabel: n.Label, Online: n.Online}
 				for _, sn := range n.Senders {
 					s.Senders = append(s.Senders, struct {
 						ID           string `json:"id"`

@@ -421,7 +421,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     r.push(ReceiverSpec {
                         id: Some(id.clone()),
                         transport: Some(TRANSPORT_MXL.to_string()),
-                        media_types: Some(vec!["audio/L24".to_string()]),
+                        media_types: Some(vec!["audio/float32".to_string(), "audio/L24".to_string()]),
                         // „Audio“ bleibt der Name des ersten (Kompatibilität), weitere heißen „Audio 2“ …
                         label: Some(if i == 0 { "Audio".to_string() } else { format!("Audio {}", i + 1) }),
                         ..Default::default()

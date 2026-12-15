@@ -226,6 +226,42 @@ export function fmtInZone(iso: string, tz: string, locale: string, withDate = tr
   }
 }
 
+/** UTC-Zeit „2026-12-15 11:06 UTC“ (die Zeitangaben des Servers; Gegenstück zur Lokalzeit in der Auftragsliste). */
+export function fmtUtc(iso: string, withDate = true): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${withDate ? `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ` : ""}${p(d.getUTCHours())}:${p(d.getUTCMinutes())} UTC`;
+}
+
+/** Restzeit als h:mm:ss (Tage ab 24 h: „2 d 03:04:05“). */
+export function fmtCountdown(ms: number): string {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(t / 86400);
+  const h = Math.floor((t % 86400) / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d ? d + " d " : ""}${d ? p(h) : h}:${p(m)}:${p(s)}`;
+}
+
+/** Zähler eines Auftrags: bis zum Start (geplant/wartend/startend vor Beginn) bzw. bis zum Ende (laufend oder nach Beginn wartend). */
+export function jobCountdown(state: string, plannedStart: string, plannedEnd: string, nowMs: number): { kind: "start" | "end"; ms: number } | null {
+  const a = Date.parse(plannedStart);
+  const b = Date.parse(plannedEnd);
+  if (isNaN(a) || isNaN(b)) return null;
+  switch (state) {
+    case "scheduled":
+    case "waiting_for_resources":
+    case "starting":
+      return nowMs < a ? { kind: "start", ms: a - nowMs } : nowMs < b ? { kind: "end", ms: b - nowMs } : null;
+    case "recording":
+      return nowMs < b ? { kind: "end", ms: b - nowMs } : null;
+    default:
+      return null;
+  }
+}
+
 export function fmtDuration(totalS: number): string {
   const h = Math.floor(totalS / 3600);
   const m = Math.floor((totalS % 3600) / 60);

@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  canAbort, canCancel, emptyForm, fmtDuration, formToPayload, groupLanes, type HostView, type Job, layoutBars, parseDuration, planPayload, resourceLevel, ticks, usageSeries, validateForm,
+  canAbort, canCancel, emptyForm, fmtCountdown, fmtDuration, fmtUtc, jobCountdown, formToPayload, groupLanes, type HostView, type Job, layoutBars, parseDuration, planPayload, resourceLevel, ticks, usageSeries, validateForm,
   zonedToUtc,
 } from "./ingest-logic.ts";
 
@@ -184,4 +184,18 @@ Deno.test("dragResult: Start nie vor jetzt, bereits Verspätetes nur nicht noch 
   assertEquals(dragResult(late, "move", -3600000, now).start, Date.parse(late.plannedStart));
   // Ende eines geplanten Auftrags ist von der Grenze nicht betroffen
   assertEquals(dragResult(job, "end", 3600000, now).end, Date.parse("2026-11-12T19:00:00Z"));
+});
+
+Deno.test("Zähler und UTC-Anzeige", () => {
+  assertEquals(fmtUtc("2026-12-15T11:06:00Z"), "2026-12-15 11:06 UTC");
+  assertEquals(fmtUtc("2026-12-15T11:06:00Z", false), "11:06 UTC");
+  assertEquals(fmtCountdown(3_725_000), "1:02:05");
+  assertEquals(fmtCountdown(-5), "0:00:00");
+  assertEquals(fmtCountdown(2 * 86400_000 + 3 * 3600_000 + 4 * 60_000 + 5000), "2 d 03:04:05");
+  const a = "2026-12-15T11:00:00Z", b = "2026-12-15T12:00:00Z", t = Date.parse(a);
+  assertEquals(jobCountdown("scheduled", a, b, t - 60_000), { kind: "start", ms: 60_000 });
+  assertEquals(jobCountdown("waiting_for_resources", a, b, t + 1000), { kind: "end", ms: 3_599_000 });
+  assertEquals(jobCountdown("recording", a, b, t + 1000), { kind: "end", ms: 3_599_000 });
+  assertEquals(jobCountdown("completed", a, b, t + 1000), null);
+  assertEquals(jobCountdown("recording", a, b, t + 4_000_000), null);
 });
