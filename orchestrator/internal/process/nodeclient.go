@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
 )
@@ -91,4 +92,36 @@ func (c *httpMethodInvoker) Invoke(ctx context.Context, baseURL, method string, 
 		return nil, fmt.Errorf("process: unexpected status %d from POST %s/methods/%s: %s", resp.StatusCode, baseURL, method, body)
 	}
 	return body, nil
+}
+
+// paramSetter setzt einen Parameter einer Node (PATCH <baseURL>/params/<name>, Body {"value": …}) — derselbe Standard-
+// Node-Contract-Pfad wie in nodes/omp-node-sdk/src/server.rs. Eigene Schnittstelle neben methodInvoker, damit Testdoppel
+// des Methodenaufrufs unverändert bleiben.
+type paramSetter interface {
+	SetParam(ctx context.Context, baseURL, name string, value json.RawMessage) (json.RawMessage, error)
+}
+
+func (c *httpMethodInvoker) SetParam(ctx context.Context, baseURL, name string, value json.RawMessage) (json.RawMessage, error) {
+	body, err := json.Marshal(map[string]json.RawMessage{"value": value})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, baseURL+"/params/"+url.PathEscape(name), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var out json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		out = json.RawMessage(`{}`)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("process: unexpected status %d from PATCH %s/params/%s: %s", resp.StatusCode, baseURL, name, out)
+	}
+	return out, nil
 }

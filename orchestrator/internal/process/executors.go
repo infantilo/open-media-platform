@@ -570,6 +570,9 @@ type mediaFunctionConfig struct {
 	InstanceID string          `json:"instanceId"`
 	Method     string          `json:"method"`
 	Args       json.RawMessage `json:"args,omitempty"`
+	// Param/Value: statt einer Methode einen Parameter der Node setzen (PATCH /params/<Param>); Value darf "${…}" enthalten.
+	Param string          `json:"param,omitempty"`
+	Value json.RawMessage `json:"value,omitempty"`
 }
 
 // newMediaFunctionExecutor liefert den Executor für MediaFunction-
@@ -591,12 +594,30 @@ type mediaFunctionConfig struct {
 func newMediaFunctionExecutor(resolver NodeResolver, invoker methodInvoker) StepExecutor {
 	return StepExecutorFunc(func(ctx context.Context, ec ExecutionCtx, step Step) (json.RawMessage, error) {
 		var cfg mediaFunctionConfig
-		if err := json.Unmarshal(step.Config, &cfg); err != nil || cfg.InstanceID == "" || cfg.Method == "" {
-			return nil, fmt.Errorf("process: step %q: invalid media function config (instanceId and method required)", step.ID)
+		if err := json.Unmarshal(step.Config, &cfg); err != nil || cfg.InstanceID == "" || (cfg.Method == "" && cfg.Param == "") {
+			return nil, fmt.Errorf("process: step %q: invalid media function config (instanceId and method or param required)", step.ID)
 		}
 		baseURL, ok := resolver.ResolveAPIBaseURL(cfg.InstanceID)
 		if !ok {
 			return nil, fmt.Errorf("process: step %q: media function instance %q not found or offline", step.ID, cfg.InstanceID)
+		}
+		if cfg.Param != "" {
+			setter, ok := invoker.(paramSetter)
+			if !ok {
+				return nil, fmt.Errorf("process: step %q: setting parameters is not supported by this invoker", step.ID)
+			}
+			val, err := interpolateJSONArgs(mediaFunctionEval, exprVars(ec), cfg.Value)
+			if err != nil {
+				return nil, fmt.Errorf("process: step %q: resolve value: %w", step.ID, err)
+			}
+			if len(val) == 0 {
+				val = json.RawMessage(`null`)
+			}
+			out, err := setter.SetParam(ctx, baseURL, cfg.Param, val)
+			if err != nil {
+				return nil, fmt.Errorf("process: step %q: %w", step.ID, err)
+			}
+			return out, nil
 		}
 		args, err := interpolateJSONArgs(mediaFunctionEval, exprVars(ec), cfg.Args)
 		if err != nil {

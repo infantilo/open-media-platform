@@ -2435,6 +2435,15 @@ interface MethodSpec {
   name: string;
   args: { name: string; type: string }[];
 }
+// Parameter einer Node (descriptor.parameters); schreibbare lassen sich per Schritt setzen.
+interface ParamSpec {
+  name: string;
+  type: string;
+  unit?: string | null;
+  range?: { values?: unknown[]; min?: number; max?: number } | null;
+  readonly?: boolean;
+}
+const PARAM_PREFIX = "param:";
 
 function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]): FormPart {
   const el = h("div", "");
@@ -2444,11 +2453,40 @@ function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]
   const argsIn: Record<string, { read(): string; type: string }> = {};
   const origArgs = (cfg.args && typeof cfg.args === "object" && !Array.isArray(cfg.args)) ? cfg.args as Record<string, unknown> : {};
   let methods: MethodSpec[] = [];
+  let params: ParamSpec[] = [];
+  let paramRead: (() => string) | null = null;
   let nodes: NodeInfo[] = [];
+  const origValue = cfg.value === undefined || cfg.value === null ? "" : String(cfg.value);
+
+  // Parameter setzen: Wert je nach Typ als Auswahl (enum, boolean) oder Eingabe (Zahl, Text)
+  const renderParam = (pr: ParamSpec) => {
+    let control: HTMLElement;
+    const prev = typeof cfg.value === "string" ? cfg.value : cfg.value === undefined ? "" : String(cfg.value);
+    const vals = pr.type === "enum" ? (pr.range?.values ?? []).map(String) : pr.type === "boolean" ? ["true", "false"] : null;
+    if (vals) {
+      const sel = select(vals.map((v) => ({ value: v, label: pr.type === "boolean" ? tt(v === "true" ? "psc.yes" : "psc.no") : v })), vals.includes(prev) ? prev : vals[0], "param-value");
+      const b = bindable(sel, () => sel.value, vals.includes(prev) ? "" : prev, vars);
+      control = b.el;
+      paramRead = b.read;
+    } else {
+      const t = templateInput(prev, pr.type === "number" ? tt("psc.e9716b") : tt("psc.9dffbf"), vars, "param-value");
+      control = t.el;
+      paramRead = () => t.input.value.trim();
+    }
+    const range = pr.range && (pr.range.min !== undefined || pr.range.max !== undefined) ? ` ${pr.range.min ?? ""}…${pr.range.max ?? ""}` : "";
+    argsBox.appendChild(field(tt("psc.param.value"), control, `${pr.name} (${pr.type}${pr.unit ? ", " + pr.unit : ""}${range})`, true));
+  };
 
   const renderArgs = () => {
     argsBox.replaceChildren();
     for (const k of Object.keys(argsIn)) delete argsIn[k];
+    paramRead = null;
+    if (meth.value.startsWith(PARAM_PREFIX)) {
+      const name = meth.value.slice(PARAM_PREFIX.length);
+      const pr = params.find((x) => x.name === name) ?? { name, type: "string" };
+      renderParam(pr);
+      return;
+    }
     const m = methods.find((x) => x.name === meth.value);
     if (!m) return;
     if (m.args.length === 0) {
@@ -2475,27 +2513,37 @@ function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]
     }
   };
 
+  // gespeicherte Auswahl: Methode oder „param:<Name>“
+  const savedChoice = () => (cfg.param ? PARAM_PREFIX + String(cfg.param) : String(cfg.method ?? ""));
   const loadMethods = async () => {
     methods = [];
+    params = [];
     meth.replaceChildren();
     const node = nodes.find((n) => n.instance_id === inst.value);
     if (!node) {
       meth.appendChild(new Option(tt("psc.d8e721"), ""));
-      if (cfg.method) meth.appendChild(new Option(tt("psc.5d2bfb", { p0: cfg.method }), String(cfg.method)));
-      meth.value = String(cfg.method ?? "");
+      if (cfg.param) meth.appendChild(new Option(tt("psc.param.opt", { p0: cfg.param }), savedChoice()));
+      else if (cfg.method) meth.appendChild(new Option(tt("psc.5d2bfb", { p0: cfg.method }), String(cfg.method)));
+      meth.value = savedChoice();
       renderArgs();
       return;
     }
     try {
       const res = await apiFetch(`/api/v1/nodes/${node.id}/descriptor`);
-      if (res.ok) methods = ((await res.json()) as { methods?: MethodSpec[] }).methods ?? [];
+      if (res.ok) {
+        const d = (await res.json()) as { methods?: MethodSpec[]; parameters?: ParamSpec[] };
+        methods = d.methods ?? [];
+        params = (d.parameters ?? []).filter((x) => !x.readonly);
+      }
     } catch {
       // s. u.
     }
-    meth.appendChild(new Option(methods.length ? tt("psc.5eea30") : tt("psc.6bf2f0"), ""));
+    meth.appendChild(new Option(methods.length || params.length ? tt("psc.5eea30") : tt("psc.6bf2f0"), ""));
     for (const m of methods) meth.appendChild(new Option(m.name, m.name));
-    if (cfg.method && !methods.some((m) => m.name === cfg.method)) meth.appendChild(new Option(tt("psc.edb0ba", { p0: cfg.method }), String(cfg.method)));
-    meth.value = String(cfg.method ?? "");
+    for (const pr of params) meth.appendChild(new Option(tt("psc.param.opt", { p0: pr.name }), PARAM_PREFIX + pr.name));
+    if (cfg.param && !params.some((x) => x.name === cfg.param)) meth.appendChild(new Option(tt("psc.param.opt", { p0: cfg.param }), savedChoice()));
+    else if (cfg.method && !methods.some((m) => m.name === cfg.method)) meth.appendChild(new Option(tt("psc.edb0ba", { p0: cfg.method }), String(cfg.method)));
+    meth.value = savedChoice();
     renderArgs();
   };
 
@@ -2526,7 +2574,27 @@ function buildMediaFunction(cfg: Record<string, unknown>, vars: VariableOption[]
     el,
     read: () => {
       if (!inst.value || !meth.value) return { ok: false, error: tt("psc.ce7b6e") };
+      if (meth.value.startsWith(PARAM_PREFIX)) {
+        const name = meth.value.slice(PARAM_PREFIX.length);
+        const pr = params.find((x) => x.name === name);
+        const raw = paramRead ? paramRead() : origValue;
+        if (raw === "") return { ok: false, error: tt("psc.param.novalue", { p0: name }) };
+        let value: unknown = raw;
+        if (!raw.includes("${")) {
+          if (pr?.type === "number") {
+            const n = Number(raw.replace(",", "."));
+            if (!Number.isFinite(n)) return { ok: false, error: tt("psc.bb7773", { p0: name }) };
+            value = n;
+          } else if (pr?.type === "boolean") value = raw === "true";
+        }
+        const o = { ...cfg, instanceId: inst.value, param: name, value };
+        delete (o as Record<string, unknown>).method;
+        delete (o as Record<string, unknown>).args;
+        return { ok: true, config: o };
+      }
       const out = { ...cfg, instanceId: inst.value, method: meth.value };
+      delete (out as Record<string, unknown>).param;
+      delete (out as Record<string, unknown>).value;
       const args: Record<string, unknown> = {};
       for (const [k, { read, type }] of Object.entries(argsIn)) {
         const v = read();

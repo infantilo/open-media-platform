@@ -399,3 +399,32 @@ func TestInterpolateJSONArgsKeepsTypes(t *testing.T) {
 		t.Fatalf("args without placeholders must pass through unchanged, got %s", same)
 	}
 }
+
+func TestEngineMediaFunctionSetsParameterOverRealHTTP(t *testing.T) {
+	var gotMethod, gotPath string
+	var gotBody []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		gotBody, _ = io.ReadAll(r.Body)
+		w.Write([]byte(`{"value":"snow"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	resolver := &fakeNodeResolver{baseURLs: map[string]string{"inst-src": srv.URL}}
+	engine, store := testEngine(t)
+	engine.Register(StepTypeMediaFunction, newMediaFunctionExecutor(resolver, newHTTPMethodInvoker(nil)))
+
+	cfg := mustMarshal(t, mediaFunctionConfig{InstanceID: "inst-src", Param: "pattern", Value: json.RawMessage(`"snow"`)})
+	_, v := publishedVersion(t, store, Definition{StartStepID: "start", Steps: []Step{{ID: "start", Type: StepTypeMediaFunction, Config: cfg}}})
+	exec, err := engine.Start(CreateExecutionParams{ProcessDefinitionID: v.ProcessDefinitionID, ProcessVersionID: v.ID, CreatedBy: "tester"})
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	final := awaitExecutionStatus(t, store, exec.ID, 2*time.Second, StatusCompleted, StatusFailed)
+	if final.Status != StatusCompleted {
+		t.Fatalf("execution status = %s, want completed (error=%q)", final.Status, final.Error)
+	}
+	if gotMethod != http.MethodPatch || gotPath != "/params/pattern" || string(gotBody) != `{"value":"snow"}` {
+		t.Errorf("got %s %s %s", gotMethod, gotPath, gotBody)
+	}
+}
