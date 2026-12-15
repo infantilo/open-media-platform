@@ -2044,6 +2044,8 @@ state, responsible person and deadline; overdue and failed items are at the top 
 a red "⚠ n tasks" shows as long as something needs attention — in every view, also in the console; "🏠 Workstation" leads back. Even an operator
 without any workflow (with only such rights) lands here instead of in the Flow Editor.
 
+![Workstation of an operator: no workflow running, tools (file intake control, stream ingest, News Cut, processes) and the task list](screenshots/en/operator-workstation.png)
+
 As soon as an operator is entitled to **more than one** role in a workflow,
 the console shows all assigned node interfaces at the same time as
 freely movable and scalable tiles (with exactly one role, its

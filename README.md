@@ -200,6 +200,10 @@ playlist. Shown with synthetic demo material._
 
 _An operator starts by choosing one of the running workflows assigned to them._
 
+![Operator workstation: no workflow running, tools and task list](docs/screenshots/en/operator-workstation.png)
+
+_Without a running workflow the operator's start page is the workstation: the tools their rights allow (file intake control, stream ingest, News Cut, processes) and their open tasks._
+
 ![Operator console with sound desk and vision mixer side by side](docs/screenshots/en/operator-console.png)
 
 _The operator console: the node UIs they may operate, live, side by side — no
