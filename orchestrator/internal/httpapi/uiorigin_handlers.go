@@ -24,9 +24,9 @@ type UIIsolation struct {
 	Strict bool
 }
 
-// shellTypes: mitgelieferte Oberflächen, die die Shell brauchen (Stream Deck, eingebettete fremde Panels, Panel-Rechte) und bei
+// shellTypes: mitgelieferte Oberflächen, die die Shell brauchen (Stream Deck, eingebettete fremde Panels, Panel-Rechte, Hördienst der Shell mit Poti/Quellen-/Downmix-Tasten: omp-audio-monitor) und bei
 // "*" deshalb dort laufen. Ausdrücklich genannt werden sie trotzdem isoliert.
-var shellTypes = map[string]bool{"omp-intercom": true, "omp-channel-desk": true, "omp-xy-panel": true}
+var shellTypes = map[string]bool{"omp-intercom": true, "omp-channel-desk": true, "omp-xy-panel": true, "omp-audio-monitor": true}
 
 // isolates: nodeType ist leer bei Nodes, die nicht von OMP gestartet wurden — sie sind nur mit "*" isoliert.
 func (u *UIIsolation) isolates(nodeType string) bool {
