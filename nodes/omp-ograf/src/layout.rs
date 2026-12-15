@@ -31,6 +31,26 @@ static LEAD_DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// Zusatz für Abfragetakt (40 ms) und Übertragung: um so viel später beginnt die Fahrt des Mischers als der Seitenvorlauf.
 const START_MARGIN_MS: i64 = 150;
 
+/// Zusatz-Vorlauf der Seite bei schrumpfenden Fahrten (Zurückfahren), ms. Standard `OMP_OGRAF_FOLLOW_RETURN_EXTRA_MS`, sonst 200
+/// (Messung unbelastet: Hinfahrt ≈ 150 ms, Rückfahrt ≈ 350 ms). Zur Laufzeit per `layout.setLead` (`returnMs`).
+static RETURN_EXTRA_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(i64::MIN);
+
+pub fn return_extra_ms() -> i64 {
+    use std::sync::atomic::Ordering::Relaxed;
+    let v = RETURN_EXTRA_MS.load(Relaxed);
+    if v != i64::MIN {
+        return v;
+    }
+    let v = std::env::var("OMP_OGRAF_FOLLOW_RETURN_EXTRA_MS").ok().and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(200).clamp(0, 500);
+    RETURN_EXTRA_MS.store(v, Relaxed);
+    v
+}
+
+pub fn set_return_extra_ms(ms: i64) {
+    RETURN_EXTRA_MS.store(ms.clamp(0, 500), std::sync::atomic::Ordering::Relaxed);
+    LEAD_DIRTY.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn follow_lead_ms() -> i64 {
     use std::sync::atomic::Ordering::Relaxed;
     let v = FOLLOW_LEAD_MS.load(Relaxed);
@@ -163,6 +183,7 @@ pub fn follow_data(zone: &str, v: &SlotView) -> serde_json::Map<String, Value> {
     });
     m.insert(format!("{zone}Anim"), json!(anim));
     m.insert("leadMs".to_string(), json!(follow_lead_ms()));
+    m.insert("returnLeadMs".to_string(), json!(return_extra_ms()));
     m
 }
 
@@ -391,7 +412,7 @@ fn worker(weak: std::sync::Weak<Shared>, registry: RegistryClient, zones: ZoneSt
         let fast = work.iter().any(|(_, b, _, _, _)| !b.is_follow());
         // Fahrten des Mischers beginnen um Vorlauf + Reserve später, damit die Seite sie von Anfang an mitfahren kann.
         if LEAD_DIRTY.swap(false, std::sync::atomic::Ordering::Relaxed) {
-            let delay = follow_lead_ms() + START_MARGIN_MS;
+            let delay = follow_lead_ms() + return_extra_ms() + START_MARGIN_MS;
             for link in links.values() {
                 let _ = link.peer.invoke_with("pip.setAnimDelay", json!({"ms": delay}));
             }
@@ -448,7 +469,7 @@ fn run_one(
         // Zeitgrenze: ein hängender Mischer-Aufruf würde die Kopplung sonst dauerhaft anhalten; bei Fehler wird der Link neu aufgebaut.
         let peer = PeerClient::new(node.href).with_timeout(Duration::from_secs(2));
         if b.is_follow() {
-            let _ = peer.invoke_with("pip.setAnimDelay", json!({"ms": follow_lead_ms() + START_MARGIN_MS}));
+            let _ = peer.invoke_with("pip.setAnimDelay", json!({"ms": follow_lead_ms() + return_extra_ms() + START_MARGIN_MS}));
         }
         links.insert(b.mixer.clone(), MixerLink { peer, canvas: BTreeMap::new(), slots: None });
     }

@@ -566,6 +566,9 @@ impl ParamStore for OgrafStore {
             "layout.setLead" => {
                 let ms = args.get("ms").and_then(Value::as_f64).filter(|v| v.is_finite()).ok_or(InvokeError::Unknown)?;
                 layout::set_follow_lead_ms(ms as i64);
+                if let Some(r) = args.get("returnMs").and_then(Value::as_f64).filter(|v| v.is_finite()) {
+                    layout::set_return_extra_ms(r as i64);
+                }
                 Ok(())
             }
             "layout.unbind" => {

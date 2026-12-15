@@ -76,6 +76,7 @@ export default class PipWall extends HTMLElement {
     }
     if (typeof d.focusCover === "boolean") this._cover = d.focusCover;
     if (typeof d.leadMs === "number") this._leadMs = d.leadMs;
+    if (typeof d.returnLeadMs === "number") this._returnLeadMs = d.returnLeadMs;
     if (typeof d.moveMs === "number") this._moveMs = Math.max(0, d.moveMs);
     const now0 = performance.now();
     this._boxes.forEach((b, i) => {
@@ -111,7 +112,10 @@ export default class PipWall extends HTMLElement {
     let moving = false;
     for (const b of this._boxes) {
       if (b.anim) {
-        const lead = this._leadMs || 0;
+        // Schrumpfende Fahrt (Zurückfahren): das Video liegt dort gegenüber dem Fenster weiter vorn als beim Vergrößern
+        // (Messung 2026-12-15) — zusätzlicher Vorlauf, sonst scheint am Rand das Programmbild durch.
+        const area = (r) => r[2] * r[3];
+        const lead = (this._leadMs || 0) + (area(b.anim.to) < area(b.anim.from) ? this._returnLeadMs || 0 : 0);
         const u = b.anim.ms <= 0 ? 1 : Math.max(0, Math.min(1, (Date.now() + lead - b.anim.t0) / b.anim.ms));
         const e = u * u * (3 - 2 * u);
         b.cur = b.anim.from.map((f, j) => f + (b.anim.to[j] - f) * e);
