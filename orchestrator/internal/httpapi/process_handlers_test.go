@@ -277,3 +277,27 @@ func TestCompleteHumanTask_UnassignedTaskAnyOperatorMayAct(t *testing.T) {
 		t.Error("CompleteHumanTask was not called")
 	}
 }
+
+func TestValidateHumanTaskChoice(t *testing.T) {
+	ctrl := json.RawMessage(`[{"instanceId":"a","params":["pattern","fps"]}]`)
+	ok := json.RawMessage(`{"actions":[{"instanceId":"a","param":"pattern","value":"snow"},{"instanceId":"a","param":"fps","value":25}]}`)
+	if m := validateHumanTaskChoice(ctrl, ok); m != "" {
+		t.Errorf("erlaubt, aber abgelehnt: %s", m)
+	}
+	for name, c := range map[string]string{
+		"andere Node":       `{"actions":[{"instanceId":"b","param":"pattern","value":1}]}`,
+		"anderer Parameter": `{"actions":[{"instanceId":"a","param":"secret","value":1}]}`,
+		"Methode":           `{"actions":[{"instanceId":"a","method":"record.start"}]}`,
+		"Einzelwahl":        `{"instanceId":"a","param":"pattern","value":1}`,
+	} {
+		if validateHumanTaskChoice(ctrl, json.RawMessage(c)) == "" {
+			t.Errorf("%s: sollte abgelehnt werden", name)
+		}
+	}
+	if validateHumanTaskChoice(nil, json.RawMessage(`{"instanceId":"a","method":"x"}`)) != "" {
+		t.Error("freie Wahl ohne Steuerziele muss gehen")
+	}
+	if validateHumanTaskChoice(nil, json.RawMessage(`{}`)) == "" {
+		t.Error("leere Wahl muss abgelehnt werden")
+	}
+}

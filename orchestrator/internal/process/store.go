@@ -799,15 +799,18 @@ func scanHumanTask(row interface{ Scan(...any) error }) (HumanTask, error) {
 	var t HumanTask
 	var stepExecutionID sql.NullString
 	var deadline, completedAt sql.NullTime
-	var choice []byte
+	var choice, controls []byte
 	err := row.Scan(&t.ID, &t.ProcessExecutionID, &stepExecutionID, &t.Title, &t.Description,
 		&t.Assignee, &t.Role, &t.Priority, &t.Status, &t.Decision, &t.Comment, &t.RowVersion,
-		&deadline, &t.CreatedAt, &completedAt, &t.ChooseFunction, &choice)
+		&deadline, &t.CreatedAt, &completedAt, &t.ChooseFunction, &choice, &controls)
 	if err != nil {
 		return HumanTask{}, err
 	}
 	if len(choice) > 0 {
 		t.Choice = json.RawMessage(choice)
+	}
+	if len(controls) > 0 {
+		t.Controls = json.RawMessage(controls)
 	}
 	t.StepExecutionID = stepExecutionID.String
 	if deadline.Valid {
@@ -821,7 +824,7 @@ func scanHumanTask(row interface{ Scan(...any) error }) (HumanTask, error) {
 	return t, nil
 }
 
-const humanTaskSelectColumns = `id, process_execution_id, step_execution_id, title, description, assignee, role, priority, status, decision, comment, row_version, deadline, created_at, completed_at, choose_function, choice`
+const humanTaskSelectColumns = `id, process_execution_id, step_execution_id, title, description, assignee, role, priority, status, decision, comment, row_version, deadline, created_at, completed_at, choose_function, choice, controls`
 
 // CreateHumanTaskParams bündelt die Eingaben für CreateHumanTask
 // (gleicher Grund wie CreateExecutionParams: mehrere optionale
@@ -836,6 +839,7 @@ type CreateHumanTaskParams struct {
 	Priority           string
 	Deadline           *time.Time
 	ChooseFunction     bool
+	Controls           json.RawMessage
 }
 
 // CreateHumanTask legt einen neuen HumanTask im Status "pending" an.
@@ -855,12 +859,12 @@ func (s *Store) CreateHumanTask(p CreateHumanTaskParams) (HumanTask, error) {
 		ID: id, ProcessExecutionID: p.ProcessExecutionID, StepExecutionID: p.StepExecutionID,
 		Title: p.Title, Description: p.Description, Assignee: p.Assignee, Role: p.Role,
 		Priority: priority, Status: HumanTaskStatusPending, RowVersion: 1,
-		Deadline: p.Deadline, CreatedAt: time.Now().UTC(), ChooseFunction: p.ChooseFunction,
+		Deadline: p.Deadline, CreatedAt: time.Now().UTC(), ChooseFunction: p.ChooseFunction, Controls: p.Controls,
 	}
 	_, err = s.db.Exec(`
-		INSERT INTO human_tasks (id, process_execution_id, step_execution_id, title, description, assignee, role, priority, status, decision, comment, row_version, deadline, created_at, choose_function)
-		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, '', '', 1, $10, $11, $12)
-	`, t.ID, t.ProcessExecutionID, t.StepExecutionID, t.Title, t.Description, t.Assignee, t.Role, t.Priority, t.Status, t.Deadline, t.CreatedAt, t.ChooseFunction)
+		INSERT INTO human_tasks (id, process_execution_id, step_execution_id, title, description, assignee, role, priority, status, decision, comment, row_version, deadline, created_at, choose_function, controls)
+		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, '', '', 1, $10, $11, $12, $13)
+	`, t.ID, t.ProcessExecutionID, t.StepExecutionID, t.Title, t.Description, t.Assignee, t.Role, t.Priority, t.Status, t.Deadline, t.CreatedAt, t.ChooseFunction, nullJSON(t.Controls))
 	if err != nil {
 		return HumanTask{}, err
 	}
@@ -989,4 +993,12 @@ func (s *Store) UpdateHumanTaskStatus(id string, expectedRowVersion int, newStat
 		return HumanTask{}, ErrConcurrentModification
 	}
 	return s.GetHumanTask(id)
+}
+
+// nullJSON: leeres JSON als SQL-NULL speichern.
+func nullJSON(raw json.RawMessage) any {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	return []byte(raw)
 }

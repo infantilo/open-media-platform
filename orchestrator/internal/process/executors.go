@@ -124,6 +124,8 @@ type humanTaskConfig struct {
 	Priority    string `json:"priority,omitempty"`
 	// ChooseFunction: die Person wählt beim Erledigen eine Node-Funktion (Node, Methode/Parameter, Werte).
 	ChooseFunction bool `json:"chooseFunction,omitempty"`
+	// Controls: steuerbare Ziele [{instanceId, params:[…]}]; leer = die Person wählt frei eine Funktion.
+	Controls json.RawMessage `json:"controls,omitempty"`
 }
 
 // humanTaskStore ist die Teilmenge von *Store, die der HumanTask-
@@ -175,6 +177,7 @@ func newHumanTaskExecutor(store humanTaskStore) StepExecutor {
 				Role:               cfg.Role,
 				Priority:           cfg.Priority,
 				ChooseFunction:     cfg.ChooseFunction,
+				Controls:           cfg.Controls,
 			})
 			if err != nil {
 				return nil, fmt.Errorf("process: step %q: create human task: %w", step.ID, err)
@@ -597,18 +600,7 @@ type mediaFunctionConfig struct {
 // falls Step.Retry gesetzt ist) statt eines stillen No-op — ein Node
 // kann durchaus zwischen zwei Retry-Versuchen wieder online kommen.
 func newMediaFunctionExecutor(resolver NodeResolver, invoker methodInvoker) StepExecutor {
-	return StepExecutorFunc(func(ctx context.Context, ec ExecutionCtx, step Step) (json.RawMessage, error) {
-		var cfg mediaFunctionConfig
-		if err := json.Unmarshal(step.Config, &cfg); err != nil {
-			return nil, fmt.Errorf("process: step %q: invalid media function config", step.ID)
-		}
-		if cfg.FromStep != "" {
-			chosen, err := choiceFromStep(ec, cfg.FromStep)
-			if err != nil {
-				return nil, fmt.Errorf("process: step %q: %w", step.ID, err)
-			}
-			cfg = chosen
-		}
+	runOne := func(ctx context.Context, ec ExecutionCtx, step Step, cfg mediaFunctionConfig) (json.RawMessage, error) {
 		if cfg.InstanceID == "" || (cfg.Method == "" && cfg.Param == "") {
 			return nil, fmt.Errorf("process: step %q: invalid media function config (instanceId and method or param required)", step.ID)
 		}
@@ -643,24 +635,57 @@ func newMediaFunctionExecutor(resolver NodeResolver, invoker methodInvoker) Step
 			return nil, fmt.Errorf("process: step %q: %w", step.ID, err)
 		}
 		return out, nil
+	}
+	return StepExecutorFunc(func(ctx context.Context, ec ExecutionCtx, step Step) (json.RawMessage, error) {
+		var cfg mediaFunctionConfig
+		if err := json.Unmarshal(step.Config, &cfg); err != nil {
+			return nil, fmt.Errorf("process: step %q: invalid media function config", step.ID)
+		}
+		if cfg.FromStep == "" {
+			return runOne(ctx, ec, step, cfg)
+		}
+		chosen, err := choicesFromStep(ec, cfg.FromStep)
+		if err != nil {
+			return nil, fmt.Errorf("process: step %q: %w", step.ID, err)
+		}
+		if len(chosen) == 1 {
+			return runOne(ctx, ec, step, chosen[0])
+		}
+		// mehrere Aktionen der Reihe nach; beim ersten Fehler Abbruch (die Meldung nennt den Schritt)
+		results := make([]json.RawMessage, 0, len(chosen))
+		for _, c := range chosen {
+			out, err := runOne(ctx, ec, step, c)
+			if err != nil {
+				return nil, err
+			}
+			results = append(results, out)
+		}
+		return json.Marshal(map[string]any{"ok": true, "results": results})
 	})
 }
 
-// choiceFromStep liest die Funktionswahl, die die Person am Human Task des Schritts getroffen hat.
-func choiceFromStep(ec ExecutionCtx, stepID string) (mediaFunctionConfig, error) {
+// choicesFromStep liest die Funktionswahl, die die Person am Human Task des Schritts getroffen hat: entweder eine einzelne
+// Funktion ({instanceId, method|param, …}) oder mehrere Aktionen ({actions:[…]}, bei festgelegten Steuerzielen).
+func choicesFromStep(ec ExecutionCtx, stepID string) ([]mediaFunctionConfig, error) {
 	var task struct {
 		Choice json.RawMessage `json:"choice"`
 	}
 	raw, ok := ec.Outputs[stepID]
 	if !ok || json.Unmarshal(raw, &task) != nil || len(task.Choice) == 0 || string(task.Choice) == "null" {
-		return mediaFunctionConfig{}, fmt.Errorf("no function was chosen in step %q", stepID)
+		return nil, fmt.Errorf("no function was chosen in step %q", stepID)
+	}
+	var multi struct {
+		Actions []mediaFunctionConfig `json:"actions"`
+	}
+	if json.Unmarshal(task.Choice, &multi) == nil && len(multi.Actions) > 0 {
+		return multi.Actions, nil
 	}
 	var cfg mediaFunctionConfig
 	if err := json.Unmarshal(task.Choice, &cfg); err != nil {
-		return mediaFunctionConfig{}, fmt.Errorf("invalid function choice in step %q: %w", stepID, err)
+		return nil, fmt.Errorf("invalid function choice in step %q: %w", stepID, err)
 	}
 	cfg.FromStep = ""
-	return cfg, nil
+	return []mediaFunctionConfig{cfg}, nil
 }
 
 // mediaFunctionEval: Evaluator ist zustandslos (expr.go), ein

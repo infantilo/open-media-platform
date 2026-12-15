@@ -20,7 +20,7 @@ import { whoami } from "./auth.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import "../graph/process-editor.ts";
-import { createFunctionPicker } from "../graph/process-step-config.ts";
+import { type ControlTarget, createControlsForm, createFunctionPicker } from "../graph/process-step-config.ts";
 import type { DraftDefinition } from "../graph/process-editor-logic.ts";
 import type { ProcessEditor } from "../graph/process-editor.ts";
 
@@ -97,6 +97,8 @@ interface HumanTask {
   completedAt?: string;
   /** Die erledigende Person wählt eine Node-Funktion (Node, Methode/Parameter, Werte). */
   chooseFunction?: boolean;
+  /** Festgelegte Steuerziele (Node + Parameter); leer = freie Funktionswahl. */
+  controls?: ControlTarget[];
 }
 
 // AssetLink — Wire-Format identisch zu internal/assetlinks.Link
@@ -1300,7 +1302,7 @@ class ProcessView extends HTMLElement {
       d.textContent = task.description;
       modal.appendChild(d);
     }
-    const picker = createFunctionPicker({}, []);
+    const picker = task.controls?.length ? createControlsForm(task.controls, []) : createFunctionPicker({}, []);
     modal.appendChild(picker.el);
     const actions = document.createElement("div");
     actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:var(--omp-space-3);";

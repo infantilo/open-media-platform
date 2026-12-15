@@ -580,6 +580,13 @@ function buildHumanTask(cfg: Record<string, unknown>, isApproval: boolean): Form
   choose.checked = cfg.chooseFunction === true;
   const chooseRow = h("label", "display:flex;gap:6px;align-items:center;margin-top:8px;");
   chooseRow.append(choose, h("span", "", tt("psc.hf.choose")));
+  const initialControls = Array.isArray(cfg.controls) ? (cfg.controls as ControlTarget[]) : [];
+  const controlsEd = buildControlsEditor(initialControls);
+  const controlsBox = h("div", "");
+  controlsBox.append(h("div", HELP_CSS + "font-weight:600;margin-top:6px;", tt("psc.hf.controls")), h("div", HELP_CSS, tt("psc.hf.controlsHelp")), controlsEd.el);
+  const syncChoose = () => (controlsBox.style.display = choose.checked && !isApproval ? "" : "none");
+  choose.addEventListener("change", syncChoose);
+  syncChoose();
   el.append(
     field(tt("psc.68dd6f"), title, tt("psc.01531f")),
     field(tt("psc.49f6db"), desc),
@@ -587,7 +594,7 @@ function buildHumanTask(cfg: Record<string, unknown>, isApproval: boolean): Form
     field(tt("psc.e897f3"), role),
     field(tt("psc.c30f58"), prio),
     chooseRow,
-    ...(isApproval ? [] : [h("div", HELP_CSS, tt("psc.hf.chooseHelp"))]),
+    ...(isApproval ? [] : [h("div", HELP_CSS, tt("psc.hf.chooseHelp")), controlsBox]),
   );
   if (isApproval) {
     el.appendChild(h(
@@ -606,6 +613,8 @@ function buildHumanTask(cfg: Record<string, unknown>, isApproval: boolean): Form
       setOrDelete(out, "role", role.value.trim());
       setOrDelete(out, "priority", prio.value === "normal" ? undefined : prio.value);
       setOrDelete(out, "chooseFunction", choose.checked ? true : undefined);
+      const targets = choose.checked ? controlsEd.read() : [];
+      setOrDelete(out, "controls", targets.length ? targets : undefined);
       return { ok: true, config: Object.keys(out).length ? out : undefined };
     },
   };
@@ -2454,6 +2463,156 @@ interface ParamSpec {
   readonly?: boolean;
 }
 const PARAM_PREFIX = "param:";
+
+// ---- Steuerziele eines Human Tasks (Node + mehrere Parameter) ----------------------------------------------------------
+
+export interface ControlTarget {
+  instanceId: string;
+  params: string[];
+}
+
+async function fetchNodesWithInstance(): Promise<NodeInfo[]> {
+  try {
+    const res = await apiFetch("/api/v1/nodes");
+    return res.ok ? ((await res.json()) as NodeInfo[]).filter((n) => n.instance_id) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function fetchWritableParams(nodeId: string): Promise<ParamSpec[]> {
+  try {
+    const res = await apiFetch(`/api/v1/nodes/${nodeId}/descriptor`);
+    if (!res.ok) return [];
+    return (((await res.json()) as { parameters?: ParamSpec[] }).parameters ?? []).filter((x) => !x.readonly);
+  } catch {
+    return [];
+  }
+}
+
+// Wert-Eingabe je Parametertyp: Auswahl (enum/boolean) oder Eingabefeld (Zahl/Text), Variablen mit ${…} bleiben möglich.
+function paramValueControl(pr: ParamSpec, prev: string, vars: VariableOption[], name: string): { el: HTMLElement; read(): string } {
+  const vals = pr.type === "enum" ? (pr.range?.values ?? []).map(String) : pr.type === "boolean" ? ["true", "false"] : null;
+  if (vals) {
+    const sel = select(vals.map((v) => ({ value: v, label: pr.type === "boolean" ? tt(v === "true" ? "psc.yes" : "psc.no") : v })), vals.includes(prev) ? prev : vals[0], name);
+    return bindable(sel, () => sel.value, vals.includes(prev) ? "" : prev, vars);
+  }
+  const t = templateInput(prev, pr.type === "number" ? tt("psc.e9716b") : tt("psc.9dffbf"), vars, name);
+  return { el: t.el, read: () => t.input.value.trim() };
+}
+
+function paramValue(pr: ParamSpec | undefined, raw: string): { ok: true; value: unknown } | { ok: false; error: string } {
+  if (raw.includes("${")) return { ok: true, value: raw };
+  if (pr?.type === "number") {
+    const n = Number(raw.replace(",", "."));
+    return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, error: tt("psc.bb7773", { p0: pr.name }) };
+  }
+  if (pr?.type === "boolean") return { ok: true, value: raw === "true" };
+  return { ok: true, value: raw };
+}
+
+/** Editor der Steuerziele: je Node die Parameter, die die Person beim Erledigen setzen darf (mehrere Nodes, mehrere Parameter). */
+function buildControlsEditor(initial: ControlTarget[]): { el: HTMLElement; read(): ControlTarget[] } {
+  const el = h("div", "margin-top:6px;");
+  const rows = h("div", "");
+  let nodes: NodeInfo[] = [];
+  const reads: (() => ControlTarget | null)[] = [];
+  const addRow = (t: ControlTarget) => {
+    const row = h("div", "border:1px solid var(--omp-border);border-radius:4px;padding:6px;margin-bottom:6px;");
+    row.setAttribute("data-role", "control-target");
+    const inst = select([{ value: "", label: tt("psc.4bc1ca") }, ...nodes.map((n) => ({ value: n.instance_id!, label: `${n.label || n.instance_id}${n.online ? "" : tt("psc.e54b72")}` }))], t.instanceId, "control-node");
+    if (t.instanceId && !nodes.some((n) => n.instance_id === t.instanceId)) {
+      inst.appendChild(new Option(tt("psc.bd2472", { p0: t.instanceId }), t.instanceId));
+      inst.value = t.instanceId;
+    }
+    const boxes = h("div", "display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;");
+    const checks = new Map<string, HTMLInputElement>();
+    const chosen = new Set(t.params);
+    const loadParams = async () => {
+      boxes.replaceChildren();
+      checks.clear();
+      const n = nodes.find((x) => x.instance_id === inst.value);
+      const params = n ? await fetchWritableParams(n.id) : [];
+      const names = new Set(params.map((p) => p.name));
+      for (const c of chosen) if (!names.has(c)) params.push({ name: c, type: "string" });
+      if (!params.length && inst.value) boxes.appendChild(h("span", HELP_CSS, tt("psc.hf.noParams")));
+      for (const p of params) {
+        const lab = h("label", "display:flex;gap:4px;align-items:center;");
+        const cb = h("input") as HTMLInputElement;
+        cb.type = "checkbox";
+        cb.checked = chosen.has(p.name);
+        cb.addEventListener("change", () => (cb.checked ? chosen.add(p.name) : chosen.delete(p.name)));
+        lab.append(cb, h("span", "", `${p.name} (${p.type})`));
+        boxes.appendChild(lab);
+        checks.set(p.name, cb);
+      }
+    };
+    inst.addEventListener("change", () => {
+      chosen.clear();
+      void loadParams();
+    });
+    const del = h("button", "margin-left:6px;", "✕");
+    del.type = "button";
+    del.title = tt("psc.hf.removeNode");
+    const top = h("div", "display:flex;gap:4px;align-items:center;");
+    top.append(inst, del);
+    row.append(top, boxes);
+    rows.appendChild(row);
+    const read = () => (inst.value ? { instanceId: inst.value, params: [...chosen] } : null);
+    reads.push(read);
+    del.addEventListener("click", () => {
+      row.remove();
+      reads.splice(reads.indexOf(read), 1);
+    });
+    void loadParams();
+  };
+  const add = h("button", "", tt("psc.hf.addNode"));
+  add.type = "button";
+  add.addEventListener("click", () => addRow({ instanceId: "", params: [] }));
+  el.append(rows, add);
+  void fetchNodesWithInstance().then((n) => {
+    nodes = n;
+    for (const t of initial) addRow(t);
+  });
+  return { el, read: () => reads.map((r) => r()).filter((x): x is ControlTarget => !!x && x.params.length > 0) };
+}
+
+/** Wertformular beim Erledigen: je erlaubtem Parameter ein Feld; Ergebnis {actions:[{instanceId, param, value}]}. */
+export function createControlsForm(controls: ControlTarget[], vars: VariableOption[]): FormPart {
+  const el = h("div", "");
+  const items: { instanceId: string; pr: ParamSpec; read(): string }[] = [];
+  void (async () => {
+    const nodes = await fetchNodesWithInstance();
+    for (const c of controls) {
+      const n = nodes.find((x) => x.instance_id === c.instanceId);
+      const box = h("div", "margin-top:10px;");
+      box.appendChild(h("div", "font-weight:600;", n ? `${n.label || n.instance_id}${n.online ? "" : tt("psc.e54b72")}` : tt("psc.bd2472", { p0: c.instanceId })));
+      const params = n ? await fetchWritableParams(n.id) : [];
+      for (const name of c.params) {
+        const pr = params.find((x) => x.name === name) ?? { name, type: "string" };
+        const ctl = paramValueControl(pr, "", vars, `ctl-${c.instanceId}-${name}`);
+        const range = pr.range && (pr.range.min !== undefined || pr.range.max !== undefined) ? ` ${pr.range.min ?? ""}…${pr.range.max ?? ""}` : "";
+        box.appendChild(field(name, ctl.el, `${pr.type}${pr.unit ? ", " + pr.unit : ""}${range}`));
+        items.push({ instanceId: c.instanceId, pr, read: ctl.read });
+      }
+      el.appendChild(box);
+    }
+  })();
+  return {
+    el,
+    read: () => {
+      const actions: Record<string, unknown>[] = [];
+      for (const it of items) {
+        const raw = it.read();
+        if (raw === "") continue; // nicht angefasst: Parameter bleibt wie er ist
+        const v = paramValue(it.pr, raw);
+        if (!v.ok) return { ok: false, error: v.error };
+        actions.push({ instanceId: it.instanceId, param: it.pr.name, value: v.value });
+      }
+      return actions.length ? { ok: true, config: { actions } } : { ok: false, error: tt("psc.hf.noValues") };
+    },
+  };
+}
 
 /** Auswahl Node → Funktion/Parameter → Werte als eigenständiges Formular (Schritt-Editor und Human-Task-Erledigung). */
 export function createFunctionPicker(cfg: Record<string, unknown>, vars: VariableOption[]): FormPart {

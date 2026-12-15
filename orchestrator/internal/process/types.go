@@ -373,8 +373,10 @@ type HumanTask struct {
 	// ChooseFunction: die erledigende Person wählt eine Node-Funktion (Choice); ein Node-Funktion-Schritt mit fromStep führt sie aus.
 	ChooseFunction bool            `json:"chooseFunction,omitempty"`
 	Choice         json.RawMessage `json:"choice,omitempty"`
-	RowVersion     int             `json:"rowVersion"`
-	Deadline       *time.Time      `json:"deadline,omitempty"`
-	CreatedAt      time.Time       `json:"createdAt"`
-	CompletedAt    *time.Time      `json:"completedAt,omitempty"`
+	// Controls: steuerbare Ziele [{instanceId, params:[…]}] — leer = freie Wahl einer Funktion
+	Controls    json.RawMessage `json:"controls,omitempty"`
+	RowVersion  int             `json:"rowVersion"`
+	Deadline    *time.Time      `json:"deadline,omitempty"`
+	CreatedAt   time.Time       `json:"createdAt"`
+	CompletedAt *time.Time      `json:"completedAt,omitempty"`
 }

@@ -456,3 +456,21 @@ func TestMediaFunctionTakesChoiceFromHumanTaskStep(t *testing.T) {
 		t.Fatal("want error without choice")
 	}
 }
+
+func TestMediaFunctionRunsSeveralChosenActions(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+r.URL.Path+" "+string(b))
+		w.Write([]byte(`{"value":1}`))
+	}))
+	t.Cleanup(srv.Close)
+	ex := newMediaFunctionExecutor(&fakeNodeResolver{baseURLs: map[string]string{"a": srv.URL}}, newHTTPMethodInvoker(nil))
+	ec := ExecutionCtx{StepExec: ProcessStepExecution{Attempt: 1}, Outputs: map[string]json.RawMessage{"ask": json.RawMessage(`{"choice":{"actions":[{"instanceId":"a","param":"pattern","value":"snow"},{"instanceId":"a","param":"fps","value":25}]}}`)}}
+	if _, err := ex.Execute(context.Background(), ec, Step{ID: "do", Type: StepTypeMediaFunction, Config: json.RawMessage(`{"fromStep":"ask"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != `PATCH /params/pattern {"value":"snow"}` || got[1] != `PATCH /params/fps {"value":25}` {
+		t.Errorf("got %v", got)
+	}
+}

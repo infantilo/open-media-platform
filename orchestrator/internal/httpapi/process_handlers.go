@@ -640,13 +640,8 @@ func handleCompleteHumanTask(engine ProcessEngineService, svc ProcessStoreServic
 			return
 		}
 		if len(body.Choice) > 0 && string(body.Choice) != "null" {
-			var c struct {
-				InstanceID string `json:"instanceId"`
-				Method     string `json:"method"`
-				Param      string `json:"param"`
-			}
-			if json.Unmarshal(body.Choice, &c) != nil || c.InstanceID == "" || (c.Method == "" && c.Param == "") {
-				http.Error(w, "choice needs instanceId and method or param", http.StatusBadRequest)
+			if msg := validateHumanTaskChoice(current.Controls, body.Choice); msg != "" {
+				http.Error(w, msg, http.StatusBadRequest)
 				return
 			}
 			if err := svc.SetHumanTaskChoice(r.PathValue("id"), body.Choice); err != nil {
@@ -708,4 +703,55 @@ func handleProcessCapabilities(engine ProcessEngineService, scriptCommands []str
 			"scriptCommands": cmds,
 		})
 	}
+}
+
+// validateHumanTaskChoice prüft die Funktionswahl gegen die festgelegten Steuerziele des Tasks ([{instanceId, params}]).
+// Ohne Steuerziele: genau eine Funktion {instanceId, method|param}. Mit Steuerzielen: {actions:[{instanceId, param, value}]},
+// jede Aktion nur auf einem erlaubten Parameter einer erlaubten Node — die Person darf nichts anderes steuern.
+// Leere Rückgabe = in Ordnung.
+func validateHumanTaskChoice(controls, choice json.RawMessage) string {
+	type action struct {
+		InstanceID string `json:"instanceId"`
+		Method     string `json:"method"`
+		Param      string `json:"param"`
+	}
+	var allowed []struct {
+		InstanceID string   `json:"instanceId"`
+		Params     []string `json:"params"`
+	}
+	if len(controls) > 0 {
+		_ = json.Unmarshal(controls, &allowed)
+	}
+	if len(allowed) == 0 {
+		var c action
+		if json.Unmarshal(choice, &c) != nil || c.InstanceID == "" || (c.Method == "" && c.Param == "") {
+			return "choice needs instanceId and method or param"
+		}
+		return ""
+	}
+	var multi struct {
+		Actions []action `json:"actions"`
+	}
+	if json.Unmarshal(choice, &multi) != nil || len(multi.Actions) == 0 {
+		return "choice needs actions"
+	}
+	for _, a := range multi.Actions {
+		ok := false
+		if a.Method == "" && a.Param != "" {
+			for _, c := range allowed {
+				if c.InstanceID != a.InstanceID {
+					continue
+				}
+				for _, p := range c.Params {
+					if p == a.Param {
+						ok = true
+					}
+				}
+			}
+		}
+		if !ok {
+			return "action not allowed for this task: " + a.InstanceID + " " + a.Param
+		}
+	}
+	return ""
 }
