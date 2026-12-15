@@ -10,6 +10,7 @@ import { TallyBoard, tallyLabel } from "./tally-logic.ts";
 import { t as tt, tLoose } from "../shell/i18n.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
 import { originBadge, originDetails } from "../kit/catalog-origin.ts";
+import { workflowLook } from "./workflow-status-logic.ts";
 import { DEFAULT_DOMAIN, domainColor, type DomainInfo, domainZones, hasNamedDomains, domainTabText, hostChipLabel, hostSummary, instanceDomain, instanceSandboxed, instanceTargetDomain, workflowDomainZone } from "./domain-view-logic.ts";
 import { ghostEntriesForZone, type GhostEntry, type PlanInput, type StartPlan, zoneForStoppedWorkflow } from "../shell/workflow-plan-logic.ts";
 import {
@@ -334,16 +335,6 @@ type WorkflowDefinition = {
   roles: { name: string; nodeType: string; standbyFor?: string; hostId?: string; domain?: string }[];
   connections: { fromRole: string; toRole: string }[];
 } & Record<string, unknown>;
-
-const WORKFLOW_FRAME_COLORS: Record<string, string> = {
-  stopped: "#999",
-  starting: "#e0a020",
-  started: "#4caf50",
-  paused: "#5b9bd5",
-  pausing: "#e0a020",
-  stopping: "#e0a020",
-  failed: "#e57373",
-};
 
 interface TileSpec {
   id: string;
@@ -3494,7 +3485,9 @@ export class FlowCanvas extends HTMLElement {
       const pos = this.#positions[id];
       if (!pos) continue;
       const missing = wf.missingRoles ?? [];
-      const color = missing.length ? WORKFLOW_FRAME_COLORS.failed : WORKFLOW_FRAME_COLORS[wf.status] ?? "#5b9bd5";
+      const look = workflowLook(wf.status, missing);
+      const color = look.color;
+      const stateKey = look.level === "busy" ? wf.status : look.labelKey;
 
       const height = workflowTileHeight(wf);
       const g = document.createElementNS(SVG_NS, "g");
@@ -3507,24 +3500,75 @@ export class FlowCanvas extends HTMLElement {
       body.setAttribute("width", String(NODE_WIDTH));
       body.setAttribute("height", String(height));
       body.setAttribute("rx", "8");
-      body.setAttribute("fill", "#17263d");
-      body.style.filter = "drop-shadow(0 4px 10px rgba(0,0,0,0.45))";
+      body.setAttribute("fill", look.bodyFill);
+      body.style.filter = look.glow
+        ? `drop-shadow(0 0 7px ${color}) drop-shadow(0 4px 10px rgba(0,0,0,0.45))`
+        : "drop-shadow(0 4px 10px rgba(0,0,0,0.45))";
       body.setAttribute("stroke", color);
-      body.setAttribute("stroke-width", "1.5");
+      body.setAttribute("stroke-width", String(look.strokeWidth));
       g.appendChild(body);
 
       const header = document.createElementNS(SVG_NS, "rect");
       header.setAttribute("width", String(NODE_WIDTH));
       header.setAttribute("height", String(HEADER_HEIGHT));
       header.setAttribute("rx", "8");
-      header.setAttribute("fill", "#223a5a");
+      header.setAttribute("fill", look.headerFill);
       header.setAttribute("pointer-events", "none");
       g.appendChild(header);
 
+      // Statusmarke rechts in der Kopfzeile: Punkt (blinkt bei Übergang/Störung/Fehler) + Zustandswort in Rahmenfarbe.
+      const stateLabels: Record<string, string> = {
+        running: tt("wf.state.running"), starting: tt("wf.state.starting"), stopping: tt("wf.state.stopping"), pausing: tt("wf.state.pausing"),
+        disturbed: tt("wf.state.disturbed"), failed: tt("wf.state.failed"), paused: tt("wf.state.paused"), stopped: tt("wf.state.stopped"),
+      };
+      const stateLabel = stateLabels[stateKey] ?? stateLabels.stopped;
+      const pillW = 78;
+      const pill = document.createElementNS(SVG_NS, "g");
+      pill.setAttribute("data-role", "workflow-state");
+      pill.setAttribute("data-level", look.level);
+      pill.setAttribute("pointer-events", "none");
+      const pillBg = document.createElementNS(SVG_NS, "rect");
+      pillBg.setAttribute("x", String(NODE_WIDTH - 8 - pillW));
+      pillBg.setAttribute("y", String((HEADER_HEIGHT - 18) / 2));
+      pillBg.setAttribute("width", String(pillW));
+      pillBg.setAttribute("height", "18");
+      pillBg.setAttribute("rx", "9");
+      pillBg.setAttribute("fill", "#0d1117");
+      pillBg.setAttribute("stroke", color);
+      pillBg.setAttribute("stroke-width", "1.5");
+      const dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("cx", String(NODE_WIDTH - 8 - pillW + 10));
+      dot.setAttribute("cy", String(HEADER_HEIGHT / 2));
+      dot.setAttribute("r", "4");
+      dot.setAttribute("fill", color);
+      if (look.blink) {
+        const blink = document.createElementNS(SVG_NS, "animate");
+        blink.setAttribute("attributeName", "opacity");
+        blink.setAttribute("values", "1;0.2;1");
+        blink.setAttribute("dur", "1.2s");
+        blink.setAttribute("repeatCount", "indefinite");
+        dot.appendChild(blink);
+      }
+      const pillText = document.createElementNS(SVG_NS, "text");
+      pillText.setAttribute("x", String(NODE_WIDTH - 8 - pillW + 19));
+      pillText.setAttribute("y", String(HEADER_HEIGHT / 2 + 3.5));
+      pillText.setAttribute("fill", color);
+      pillText.setAttribute("font-size", "10");
+      pillText.setAttribute("font-weight", "700");
+      pillText.setAttribute("letter-spacing", "0.4");
+      pillText.textContent = stateLabel;
+      pill.append(pillBg, dot, pillText);
+
       const fullLabel = `▣ ${wf.name}`;
-      const title = this.#createTitle(fullLabel, (NODE_WIDTH - 16) / TITLE_CHAR_WIDTH);
+      const title = this.#createTitle(fullLabel, (NODE_WIDTH - 28 - pillW) / (TITLE_CHAR_WIDTH * 1.15));
       title.setAttribute("pointer-events", "none");
       g.appendChild(title);
+      g.appendChild(pill);
+      if (missing.length) {
+        const tip = document.createElementNS(SVG_NS, "title");
+        tip.textContent = `${stateLabel}: ${tt("wf.disturbedTip", { p0: missing.join(", ") })}`;
+        g.appendChild(tip);
+      }
 
       const subtitle = document.createElementNS(SVG_NS, "text");
       subtitle.setAttribute("x", "8");
@@ -3537,7 +3581,7 @@ export class FlowCanvas extends HTMLElement {
       // Kachel-Rand hinaus — gleiches Kürzungsmuster wie beim Titel oben
       // (truncateTileTitle), nur mit größerem Budget (kleinere Schrift,
       // 11px statt 12px).
-      const fullSubtitle = tt("flow.224cb4", { p0: missing.length ? tt("wf.disturbed") : wf.status });
+      const fullSubtitle = missing.length ? tt("wf.disturbedTip", { p0: missing.join(", ") }) : tt("flow.224cb4", { p0: stateLabel });
       subtitle.textContent = truncateTileTitle(fullSubtitle, 26);
       if (fullSubtitle.length > 26) {
         const subtitleTooltip = document.createElementNS(SVG_NS, "title");
