@@ -2449,9 +2449,31 @@ die Seite den Streifen erst nach der Aufnahme einzeichnet.
   (positiv = Ton eilt dem Bild voraus). Er braucht Marker im Signal (`testSignalAvMarker` oder die Prüftafel unten). Nur
   dieser Wert wird nach EBU R 37 bewertet.
 - Mit Zeitstempel im Bild zählt das Scope **doppelte und fehlende Bilder**.
-- `testSignalLevels` an der Quelle legt eine **Pegeltreppe** ins Bild; das Scope zeigt Schwarz, Weiß und die größte
-  Abweichung in 8-Bit-Stufen. Beides sind eigene Messungen, keine Normprüfung.
+- `testSignalLevels` an der Quelle legt eine **Pegeltreppe** (6 Stufen: 16, 60, 104, 148, 192, 235) ins Bild; das Scope
+  zeigt alle sechs Stufen (`testSignalBlackLevel`, `testSignalLevel2` bis `testSignalLevel5`, `testSignalWhiteLevel`) und
+  die größte Abweichung in 8-Bit-Stufen. Beides sind eigene Messungen, keine Normprüfung.
 - **Messprotokoll speichern** lädt alle aktuellen Messwerte mit Zeitpunkt als JSON-Datei herunter.
+
+**Grenzen und Messerfahrungen (Stand 15.12.2026, eigene Messungen, keine Normprüfung).**
+
+- **Marker und Zeitstempel nie zusammen einschalten.** `testSignalAvMarker` und `testSignalTimestamp` im selben Bild
+  stören sich: der Versatz am Inhalt streute dann um bis zu 160 ms, ohne Zeitstempel war er über 6 bis 10 Messungen
+  identisch. Für den A/V-Versatz nur den Marker, für Latenz und fehlende Bilder nur den Zeitstempel verwenden.
+- **Auflösung und Wiederholbarkeit:** Der Versatz am Inhalt kommt in Schritten von 10 ms; von Lauf zu Lauf lagen die Werte
+  bis etwa 20 ms auseinander. Bekannte Verschiebungen (Tonverzögerung im Tonmischer) wurden auf etwa 10 ms genau
+  wiedergegeben.
+- **Die Testquelle hat nach jedem Start einen eigenen Versatz** (zwei Quellen lagen direkt am Scope einmal 2 ms, einmal 26 ms
+  auseinander). Als Referenz daher immer zuerst direkt messen (Scope unmittelbar an der Quelle) und die Kette dagegen
+  vergleichen; absolute Werte nicht als Urteil nach R 37 verwenden.
+- **Hinter dem Bildmischer** (Mischerformat 1280×720, Quellen 640×480) wurden Zeitstempel und Pegeltreppe nicht erkannt;
+  der Versatz am Inhalt lässt sich dort messen.
+- **Mischerkette:** Der Bildmischer verzögerte das Bild in der Messung um 120 ms (3 Bilder bei 25 Hz), der Tonmischer
+  den Ton um etwa 60 bis 70 ms, ohne dass der Ton den Rest ausgleicht. Der Versatz der Kette war nach dem Start der
+  Mischer **nicht stabil** (er wanderte über Minuten um bis zu 20 ms je Wiederholung; frisch gestartet lagen die Werte
+  weit außerhalb des späteren). Vor einem Ausgleich daher die Kette im eingeschwungenen Zustand messen. Die Verzögerung
+  eines Tonkanals (`channel.<id>.setDelay`) wirkt im 10-ms-Raster fast 1:1.
+- Eine Messung über zwei Rechner (SRT) lieferte 1369 Bilder, keines doppelt, eines fehlend; die Latenz enthielt den
+  Uhrenversatz der beiden Rechner (hier etwa 640 ms), solange sie nicht synchronisiert sind.
 
 **Kamera einschließlich Sensor und Mikrofon prüfen (Prüftafel).** Öffnen Sie auf einem **zweiten** Gerät mit Bildschirm
 und Lautsprecher die Adresse der Handy-Sendeseite mit `testsignal.html` am Ende und tippen Sie auf *Start*. Der

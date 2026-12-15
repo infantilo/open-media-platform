@@ -2416,9 +2416,30 @@ after capture.
   median (positive = sound leads picture). It needs markers in the signal (`testSignalAvMarker` or the test chart
   below). Only this value is rated against EBU R 37.
 - With a timestamp in the picture the Scope counts **repeated and missing frames**.
-- `testSignalLevels` on the source puts a **level staircase** into the picture; the Scope shows black, white and the
-  largest deviation in 8-bit steps. These are our own measurements, not a standards compliance check.
+- `testSignalLevels` on the source puts a **level staircase** (6 steps: 16, 60, 104, 148, 192, 235) into the picture; the
+  Scope shows all six steps (`testSignalBlackLevel`, `testSignalLevel2` to `testSignalLevel5`, `testSignalWhiteLevel`)
+  and the largest deviation in 8-bit steps. These are our own measurements, not a standards compliance check.
 - **Save measurement report** downloads all current readings with a time stamp as a JSON file.
+
+**Limits and measuring experience (as of 2026-12-15, our own measurements, not a standards check).**
+
+- **Never switch marker and timestamp on together.** `testSignalAvMarker` and `testSignalTimestamp` in the same picture
+  disturb each other: the offset from content then scattered by up to 160 ms; without the timestamp it was identical over
+  6 to 10 measurements. Use only the marker for the A/V offset, only the timestamp for latency and missing frames.
+- **Resolution and repeatability:** the offset from content comes in steps of 10 ms; between runs the values differed by
+  up to about 20 ms. Known shifts (audio delay in the audio mixer) were reproduced to about 10 ms.
+- **The test source has its own offset after every start** (measured directly at the Scope, two sources were 2 ms apart
+  once and 26 ms apart another time). Always measure directly first (Scope right at the source) and compare the chain
+  against that; do not use absolute values as an EBU R 37 verdict.
+- **Behind the video mixer** (mixer format 1280×720, sources 640×480) the timestamp and level staircase were not
+  recognised; the offset from content can still be measured there.
+- **Mixer chain:** the video mixer delayed the picture by 120 ms in the measurement (3 frames at 25 Hz), the audio mixer
+  delayed the sound by about 60 to 70 ms, with no compensation for the rest. The chain's offset was **not stable** after
+  the mixers started (it moved by up to 20 ms per repetition over minutes; right after the start the values were far from
+  the later ones). Measure the chain in its settled state before compensating. The delay of an audio channel
+  (`channel.<id>.setDelay`) acts almost 1:1 in 10 ms steps.
+- A measurement across two machines (SRT) gave 1369 frames, none repeated, one missing; the latency contained the clock
+  offset of the two machines (about 640 ms here) as long as they are not synchronised.
 
 **Testing a camera including sensor and microphone (test chart).** On a **second** device with screen and speaker open
 the address of the phone page with `testsignal.html` at the end and tap *Start*. The screen flashes and beeps at every

@@ -72,6 +72,18 @@ eigene Ausgangs-Flow der Funktion; er erscheint in der MXL-Flow-Ansicht als Rest
 Bereits importierte Einträge (Katalog) bleiben bei `true`, bis sie neu importiert werden: Eintrag löschen und
 `deploy/mxl-stack/catalog.json` erneut importieren (das Löschen entfernt auch das lokale Image; danach `podman pull`).
 
+## Messung des Farbkorrektors (15.12.2026)
+
+Mit unseren Prüfsignalen am Ausgang des Korrektors gemessen (eigene Messung, keine Normprüfung):
+
+- **Bypass:** Ausgang an allen 8 Farbbalken bitgleich zum Eingang.
+- **Neutral (Gain 100, Sättigung 100):** gleich, nur die weiße Fläche wird mit `clip: legal` auf 940/960 begrenzt.
+- **Sättigung 0:** Helligkeit unverändert, Cb = Cr = 512.
+- **Gain 100/75/50/25:** alle 6 Stufen der Pegeltreppe folgen 16 + (Stufe − 16) · Gain auf weniger als eine halbe Stufe.
+
+Nicht geprüft: Farbräder, Pedestal, Helligkeit, RGB-Clip, Bewegtbild und der A/V-Versatz durch den Korrektor.
+Gelesen wurde einmal mit dem Messwerkzeug im Image des Korrektors (`mxl-cc-sample`) und unabhängig mit unserem Scope.
+
 ## Entscheidungen, die wir später ändern können
 
 Siehe `docs/decisions.md` (2026-12-09). Kurz: Die Shell erlaubt das Einbetten nur für die Web-Ports der laufenden Fremdfunktionen (nach Neustart einmal
