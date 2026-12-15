@@ -69,7 +69,7 @@
           "NMOS_LABEL": "{{label}}",
           "MXL_OUTPUT_DOMAIN_DIR": "{{mxlDomain}}",
           "MXL_DOMAIN_SCAN_PATH": "{{mxlDomain}}",
-          "MXL_CLEANUP_ON_EXIT": "true",
+          "MXL_CLEANUP_ON_EXIT": "false",
           "SHUTDOWN_TIMEOUT_S": "10",
           "WEB_PORT": "{{port}}",
           "NMOS_PORT": "{{extraPort}}",

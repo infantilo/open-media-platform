@@ -63,6 +63,15 @@ Eingeschaltet wird das je Katalogeintrag mit `"foreignState": true`: Test Player
 mit einer Kanalliste beendet die Funktion mit Exit 139 (Speicherzugriffsfehler); sein Export ist in der Spezifikation vorgesehen, ein Import nicht.
 Ohne das Feld hat der Node keine `/state`-Route, wie bisher.
 
+## Aufräumen beim Beenden: `MXL_CLEANUP_ON_EXIT=false`
+
+Die Funktionen bekommen unsere gemeinsame MXL-Domain. Mit `MXL_CLEANUP_ON_EXIT=true` räumen sie beim Beenden das **ganze**
+Domain-Verzeichnis leer, auch die Flows und die `domain_def.json` aller anderen Nodes (beobachtet: Korrektor entfernt → Quelle
+schreibt ins Leere, Empfänger bleiben auf „waiting“). Die Katalogeinträge setzen deshalb `false`. Übrig bleibt höchstens der
+eigene Ausgangs-Flow der Funktion; er erscheint in der MXL-Flow-Ansicht als Rest und lässt sich dort entfernen.
+Bereits importierte Einträge (Katalog) bleiben bei `true`, bis sie neu importiert werden: Eintrag löschen und
+`deploy/mxl-stack/catalog.json` erneut importieren (das Löschen entfernt auch das lokale Image; danach `podman pull`).
+
 ## Entscheidungen, die wir später ändern können
 
 Siehe `docs/decisions.md` (2026-12-09). Kurz: Die Shell erlaubt das Einbetten nur für die Web-Ports der laufenden Fremdfunktionen (nach Neustart einmal
