@@ -89,6 +89,28 @@ impl ParamStore for SourceStore {
                 ParamSpec { name: "testSignalTimestamp".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: false },
                 ParamSpec { name: "testSignalLevels".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: false },
                 ParamSpec { name: "testSignalAvMarker".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: false },
+                // Prüfton: Wellenform, Grundfrequenz (Mehrkanal: Kanal k = Grundfrequenz · k) und Pegel, zur Laufzeit änderbar.
+                ParamSpec {
+                    name: "toneWave".to_string(),
+                    kind: ParamType::Enum,
+                    unit: None,
+                    range: Some(Range::Enum { values: pipeline::TONE_WAVES.iter().map(|w| w.to_string()).collect() }),
+                    readonly: false,
+                },
+                ParamSpec {
+                    name: "toneFreq".to_string(),
+                    kind: ParamType::Number,
+                    unit: Some("Hz".to_string()),
+                    range: Some(Range::Number { min: pipeline::TONE_FREQ_MIN, max: pipeline::TONE_FREQ_MAX }),
+                    readonly: false,
+                },
+                ParamSpec {
+                    name: "toneVolume".to_string(),
+                    kind: ParamType::Number,
+                    unit: None,
+                    range: Some(Range::Number { min: 0.0, max: 1.0 }),
+                    readonly: false,
+                },
                 ParamSpec {
                     name: "fps".to_string(),
                     kind: ParamType::Number,
@@ -127,6 +149,9 @@ impl ParamStore for SourceStore {
             "testSignalLevels" => Some(serde_json::json!(self.pipeline.signals.levels.load(Ordering::Relaxed))),
             "testSignalAvMarker" => Some(serde_json::json!(self.pipeline.signals.av_marker.load(Ordering::Relaxed))),
             "previewUrl" => Some(serde_json::json!(self.preview_url)),
+            "toneWave" => Some(serde_json::json!(self.pipeline.tone().wave)),
+            "toneFreq" => Some(serde_json::json!(self.pipeline.tone().freq)),
+            "toneVolume" => Some(serde_json::json!(self.pipeline.tone().volume)),
             "pattern" => Some(serde_json::json!(
                 *self.pattern.lock().expect("lock poisoned")
             )),
@@ -147,6 +172,27 @@ impl ParamStore for SourceStore {
                 self.pipeline.set_av_marker(on);
             }
             return Ok(());
+        }
+        match name {
+            "toneWave" => {
+                return match value.as_str() {
+                    Some(w) if self.pipeline.set_tone_wave(w) => Ok(()),
+                    _ => Err(SetError::Unknown),
+                };
+            }
+            "toneFreq" => {
+                return match value.as_f64() {
+                    Some(v) if self.pipeline.set_tone_freq(v) => Ok(()),
+                    _ => Err(SetError::Unknown),
+                };
+            }
+            "toneVolume" => {
+                return match value.as_f64() {
+                    Some(v) if self.pipeline.set_tone_volume(v) => Ok(()),
+                    _ => Err(SetError::Unknown),
+                };
+            }
+            _ => {}
         }
         if name != "pattern" {
             return Err(SetError::Unknown);
@@ -260,7 +306,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             av_marker: AtomicBool::new(env_or("OMP_SOURCE_VIDEO_MARKER", "") == "1"),
             levels: AtomicBool::new(false),
         }),
-        audio_wave: Some(env_or("OMP_SOURCE_AUDIO_WAVE", "sine")).filter(|w| matches!(w.as_str(), "sine" | "ticks" | "silence")).unwrap_or_else(|| "sine".to_string()),
+        audio_wave: Some(env_or("OMP_SOURCE_AUDIO_WAVE", "sine")).filter(|w| pipeline::TONE_WAVES.contains(&w.as_str())).unwrap_or_else(|| "sine".to_string()),
     };
     let pipeline_shutdown = shutdown.clone();
     let pipeline_heartbeat = Arc::new(AtomicU64::new(0));

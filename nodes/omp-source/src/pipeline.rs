@@ -16,7 +16,7 @@
 //! Audiomischer echte externe Testquellen statt nur des internen
 //! Testtons zur Auswahl hat.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -68,6 +68,19 @@ pub fn channels() -> u32 {
 /// die C11/C12s dynamisch angelegte Kanäle/Items verwenden, damit ein
 /// Source-Testton im Mix erkennbar bleibt.
 const TONE_FREQ_HZ: f64 = 330.0;
+const TONE_VOLUME: f64 = 0.3;
+pub const TONE_FREQ_MIN: f64 = 20.0;
+pub const TONE_FREQ_MAX: f64 = 20_000.0;
+/// Wellenformen des Tons (Namen von `audiotestsrc`), zur Laufzeit wählbar.
+pub const TONE_WAVES: &[&str] = &["sine", "square", "saw", "triangle", "white-noise", "pink-noise", "ticks", "silence"];
+
+/// Aktueller Zustand des Prüftons.
+#[derive(Clone, Debug)]
+pub struct ToneState {
+    pub wave: String,
+    pub freq: f64,
+    pub volume: f64,
+}
 
 pub struct Config {
     pub domain: String,
@@ -336,7 +349,7 @@ impl Pipeline {
         let audiotestsrc = gst::ElementFactory::make("audiotestsrc")
             .property("is-live", true)
             .property("freq", TONE_FREQ_HZ)
-            .property("volume", 0.3f64)
+            .property("volume", TONE_VOLUME)
             .build()
             .map_err(|e| PipelineError(format!("audiotestsrc: {e}")))?;
         // `OMP_SOURCE_AUDIO_WAVE=ticks` (Diagnose): periodische Ticks im
@@ -370,7 +383,7 @@ impl Pipeline {
                 let src = gst::ElementFactory::make("audiotestsrc")
                     .property("is-live", true)
                     .property("freq", 220.0f64 * (k + 1) as f64)
-                    .property("volume", 0.3f64)
+                    .property("volume", TONE_VOLUME)
                     .build()
                     .map_err(|e| PipelineError(format!("audiotestsrc: {e}")))?;
                 src.set_property_from_str("wave", if marker_on { "ticks" } else { &wave });
@@ -486,7 +499,8 @@ pub struct PipelineHandle {
     videotestsrc: gst::Element,
     tone_sources: Vec<gst::Element>,
     pub signals: Arc<TestSignals>,
-    audio_wave: String,
+    /// Wellenform, Grundfrequenz und Pegel des Tons; zur Laufzeit änderbar (`toneWave`, `toneFreq`, `toneVolume`).
+    tone: Arc<Mutex<ToneState>>,
     video_flowed: Arc<AtomicBool>,
     video_total: Arc<AtomicU64>,
 }
@@ -504,9 +518,54 @@ impl PipelineHandle {
     /// Schaltet den A/V-Marker (Bild folgt über das Flag, Ton über die Wellenform).
     pub fn set_av_marker(&self, on: bool) {
         self.signals.av_marker.store(on, Ordering::Relaxed);
+        self.apply_wave();
+    }
+
+    /// Wellenform, die gerade ins Gerät geht: der A/V-Marker erzwingt Ticks, sonst gilt `toneWave`.
+    fn apply_wave(&self) {
+        let wave = self.tone.lock().expect("lock poisoned").wave.clone();
+        let on = self.signals.av_marker.load(Ordering::Relaxed);
         for src in &self.tone_sources {
-            src.set_property_from_str("wave", if on { "ticks" } else { &self.audio_wave });
+            src.set_property_from_str("wave", if on { "ticks" } else { &wave });
         }
+    }
+
+    pub fn tone(&self) -> ToneState {
+        self.tone.lock().expect("lock poisoned").clone()
+    }
+
+    pub fn set_tone_wave(&self, wave: &str) -> bool {
+        if !TONE_WAVES.contains(&wave) {
+            return false;
+        }
+        self.tone.lock().expect("lock poisoned").wave = wave.to_string();
+        self.apply_wave();
+        true
+    }
+
+    /// Grundfrequenz in Hz. Stereo: beide Kanäle gleich; Mehrkanal: Kanal k = Grundfrequenz · k.
+    pub fn set_tone_freq(&self, hz: f64) -> bool {
+        if !(TONE_FREQ_MIN..=TONE_FREQ_MAX).contains(&hz) {
+            return false;
+        }
+        self.tone.lock().expect("lock poisoned").freq = hz;
+        let n = self.tone_sources.len();
+        for (k, src) in self.tone_sources.iter().enumerate() {
+            let f = if n == 1 { hz } else { hz * (k + 1) as f64 };
+            src.set_property("freq", f.min(TONE_FREQ_MAX));
+        }
+        true
+    }
+
+    pub fn set_tone_volume(&self, volume: f64) -> bool {
+        if !(0.0..=1.0).contains(&volume) {
+            return false;
+        }
+        self.tone.lock().expect("lock poisoned").volume = volume;
+        for src in &self.tone_sources {
+            src.set_property("volume", volume);
+        }
+        true
     }
 
     /// Ob mindestens ein echter Video-Buffer durch die Pipeline geflossen
@@ -537,7 +596,11 @@ pub fn run(
         videotestsrc: pipeline.videotestsrc.clone(),
         tone_sources: pipeline.tone_sources.clone(),
         signals: config.signals.clone(),
-        audio_wave: config.audio_wave.clone(),
+        tone: Arc::new(Mutex::new(ToneState {
+            wave: config.audio_wave.clone(),
+            freq: if pipeline.tone_sources.len() == 1 { TONE_FREQ_HZ } else { 220.0 },
+            volume: TONE_VOLUME,
+        })),
         video_flowed: pipeline.video_flowed.clone(),
         video_total: pipeline.video_total.clone(),
     }));

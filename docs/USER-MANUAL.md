@@ -2405,6 +2405,10 @@ An event shorter than the hold time triggers no alarm; the all-clear comes only 
   phone or remote camera when "measure latency" is ticked there.
 - **testSignalAvMarker** puts one white frame and a simultaneous tone pulse into every second (sound unchanged again
   once switched off). The Normalizer node uses it to measure the A/V offset from the content (`avsync.measure`).
+- **Test tone** (at runtime, also without test signals): `toneWave` (sine, square, saw, triangle, white or pink noise,
+  ticks, silence), `toneFreq` (20 to 20000 Hz) and `toneVolume` (0 to 1, default 0.3). This lets you tell two sources
+  apart by ear or by meter. With more than two channels `toneFreq` applies to channel 1 and channel k gets k times the
+  frequency (default 220 Hz). While the A/V marker is on it forces ticks; afterwards `toneWave` applies again.
 
 The system clock is used: if source and Scope run on different machines, their clocks must be synchronised. The phone
 path includes encoding, network and decoding, **not** camera sensor and microphone, because the page draws the strip

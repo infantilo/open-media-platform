@@ -2438,6 +2438,10 @@ Ein Ereignis kürzer als die Haltezeit löst keinen Alarm aus; die Entwarnung ko
   einer Handy- oder Remote-Kamera, wenn dort „Latenz messen“ angehakt ist.
 - **testSignalAvMarker** setzt je Sekunde ein weißes Bild und gleichzeitig einen Tonimpuls (Ton sonst unverändert nach
   dem Ausschalten). Damit misst der Normalizer-Node den A/V-Versatz am Inhalt (`avsync.measure`).
+- **Prüfton** (zur Laufzeit, auch ohne Prüfsignale): `toneWave` (Sinus, Rechteck, Sägezahn, Dreieck, weißes oder rosa
+  Rauschen, Ticks, Stille), `toneFreq` (20 bis 20000 Hz) und `toneVolume` (0 bis 1, Vorgabe 0,3). So lassen sich zwei
+  Quellen am Ton unterscheiden. Bei mehr als zwei Kanälen gilt `toneFreq` für Kanal 1, Kanal k bekommt k-mal die
+  Frequenz (Vorgabe 220 Hz). Der A/V-Marker schaltet den Ton, solange er an ist, auf Ticks; danach gilt wieder `toneWave`.
 
 Gemessen wird mit der Systemuhr: Liegen Quelle und Messgerät auf verschiedenen Rechnern, müssen deren Uhren
 synchronisiert sein. Der Handy-Weg enthält Verpackung, Netz und Dekodierung, **nicht** Kamerasensor und Mikrofon, weil
