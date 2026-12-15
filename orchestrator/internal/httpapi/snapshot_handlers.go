@@ -46,6 +46,22 @@ func handleCreateSnapshot(svc SnapshotService) http.HandlerFunc {
 	}
 }
 
+// handleDeleteSnapshot liefert DELETE /api/v1/snapshots/<id> (Szene oder Node-Preset löschen).
+func handleDeleteSnapshot(svc SnapshotService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		err := svc.Delete(r.PathValue("id"))
+		if errors.Is(err, snapshots.ErrNotFound) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // handleApplySnapshot liefert POST /api/v1/snapshots/<id>/apply.
 func handleApplySnapshot(svc SnapshotService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

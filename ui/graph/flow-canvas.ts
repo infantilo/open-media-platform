@@ -6822,12 +6822,22 @@ export class FlowCanvas extends HTMLElement {
         // Node-Presets (§4.6 Punkt 4) gehören ins UI-Bundle ihres Nodes,
         // nicht in diese workflow-weite Szenen-Leiste.
         for (const snap of snaps.filter((s) => !s.nodeIds || s.nodeIds.length === 0)) {
+          const name = snap.label || snap.id.slice(0, 8);
+          const group = document.createElement("span");
+          group.style.cssText = "display:inline-flex;flex-shrink:0;gap:2px;";
           const chip = document.createElement("button");
-          chip.textContent = snap.label || snap.id.slice(0, 8);
+          chip.textContent = name;
           chip.title = tt("flow.1644b5");
-          chip.style.cssText = "cursor:pointer;white-space:nowrap;flex-shrink:0;";
+          chip.style.cssText = "cursor:pointer;white-space:nowrap;";
           chip.addEventListener("click", () => this.#applySnapshot(snap.id));
-          list.appendChild(chip);
+          const del = document.createElement("button");
+          del.textContent = "×";
+          del.title = tt("flow.sceneDelete");
+          del.setAttribute("aria-label", tt("flow.sceneDelete"));
+          del.style.cssText = "cursor:pointer;padding:0 6px;";
+          del.addEventListener("click", () => this.#deleteSnapshot(snap.id, name));
+          group.append(chip, del);
+          list.appendChild(group);
         }
         list.scrollLeft = list.scrollWidth;
       }
@@ -6836,6 +6846,21 @@ export class FlowCanvas extends HTMLElement {
     }
     // Ohne Szenen bleibt sonst eine leere Leiste am unteren Rand stehen.
     this.#snapshotBar.style.display = list.childElementCount === 0 ? "none" : "flex";
+  }
+
+  async #deleteSnapshot(id: string, name: string) {
+    if (!(await confirmDialog(tt("flow.sceneDeleteConfirm", { p0: name }), { confirmLabel: tt("flow.sceneDelete") }))) return;
+    try {
+      const res = await apiFetch(`/api/v1/snapshots/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok && res.status !== 404) {
+        this.#showToast(tt("flow.sceneDeleteFailed", { p0: res.status }));
+        return;
+      }
+    } catch (err) {
+      this.#showToast(tt("flow.sceneDeleteFailed", { p0: String(err) }));
+      return;
+    }
+    await this.#renderSnapshotBar();
   }
 
   async #applySnapshot(id: string) {

@@ -55,6 +55,18 @@ func (s *Store) Get(id string) (Snapshot, error) {
 	return snap, nil
 }
 
+// Delete entfernt einen Snapshot; ErrNotFound, wenn es ihn nicht gibt.
+func (s *Store) Delete(id string) error {
+	res, err := s.db.Exec(`DELETE FROM snapshots WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // List liefert alle gespeicherten Snapshots, älteste zuerst.
 func (s *Store) List() ([]Snapshot, error) {
 	rows, err := s.db.Query(`SELECT data FROM snapshots ORDER BY created_at ASC`)

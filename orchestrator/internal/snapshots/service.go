@@ -32,6 +32,7 @@ type snapshotStore interface {
 	Put(snap Snapshot) error
 	Get(id string) (Snapshot, error)
 	List() ([]Snapshot, error)
+	Delete(id string) error
 }
 
 // Service erfasst und stellt Szenen wieder her (UMSETZUNG.md B7).
@@ -136,6 +137,11 @@ func (s *Service) Create(ctx context.Context, label string, nodeIDs []string) (S
 // List liefert alle gespeicherten Snapshots.
 func (s *Service) List() ([]Snapshot, error) {
 	return s.store.List()
+}
+
+// Delete löscht eine Szene bzw. ein Node-Preset endgültig.
+func (s *Service) Delete(id string) error {
+	return s.store.Delete(id)
 }
 
 // Apply stellt einen Snapshot wieder her: zuerst alle Parameterwerte,

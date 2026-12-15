@@ -77,3 +77,19 @@ func TestListOrdersByCreatedAt(t *testing.T) {
 		t.Fatalf("List() = %+v, want [earlier, later]", list)
 	}
 }
+
+func TestDeleteRemovesSnapshotAndReportsUnknown(t *testing.T) {
+	s := NewStore(testDB(t))
+	if err := s.Put(Snapshot{ID: "d1", Label: "weg"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete("d1"); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	if _, err := s.Get("d1"); err != ErrNotFound {
+		t.Fatalf("Get() nach Delete = %v, want ErrNotFound", err)
+	}
+	if err := s.Delete("d1"); err != ErrNotFound {
+		t.Fatalf("zweites Delete() = %v, want ErrNotFound", err)
+	}
+}

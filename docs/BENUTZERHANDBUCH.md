@@ -158,8 +158,9 @@ mit der Instanz verloren.
 alle vorhandenen Kacheln. Kachel-Positionen werden pro Nutzer
 gespeichert. Früher gab es unten links einen Knopf „Snapshot speichern";
 er ist entfallen. Bereits vorhandene Szenen erscheinen weiterhin als
-Knöpfe unten links und lassen sich per Klick anwenden — ohne gespeicherte
-Szenen bleibt die Leiste ausgeblendet.
+Knöpfe unten links und lassen sich per Klick anwenden. Das „×“ neben einer
+Szene löscht sie nach Rückfrage endgültig (Recht „Konfigurieren“). Ohne
+gespeicherte Szenen bleibt die Leiste ausgeblendet.
 
 ### 2.4 Gruppieren
 

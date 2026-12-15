@@ -327,3 +327,11 @@ var errPatchFailed = &patchError{"patch failed"}
 type patchError struct{ msg string }
 
 func (e *patchError) Error() string { return e.msg }
+
+func (f *fakeStore) Delete(id string) error {
+	if _, ok := f.snaps[id]; !ok {
+		return ErrNotFound
+	}
+	delete(f.snaps, id)
+	return nil
+}

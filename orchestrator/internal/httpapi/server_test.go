@@ -211,6 +211,7 @@ type fakeSnapshotService struct {
 	createErr   error
 	applyResult snapshots.ApplyResult
 	applyErr    error
+	deleteErr   error
 }
 
 func (f fakeSnapshotService) Create(ctx context.Context, label string, nodeIDs []string) (snapshots.Snapshot, error) {
@@ -223,6 +224,10 @@ func (f fakeSnapshotService) List() ([]snapshots.Snapshot, error) {
 
 func (f fakeSnapshotService) Apply(ctx context.Context, id string) (snapshots.ApplyResult, error) {
 	return f.applyResult, f.applyErr
+}
+
+func (f fakeSnapshotService) Delete(id string) error {
+	return f.deleteErr
 }
 
 // fakeLauncherService ist ein Test-Double für LauncherService, damit
@@ -1966,5 +1971,20 @@ func TestHandlePostInstanceClaimsExplicitCardPorts(t *testing.T) {
 	// Ohne hostId ist die Portwahl nicht eindeutig.
 	if rec := post(`{"type":"omp-capture-card","requiredIoPort":{"cardType":"aja","ports":["aja-1-in"]}}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("ohne hostId: status = %d", rec.Code)
+	}
+}
+
+func TestDeleteSnapshotStatusCodes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want int
+	}{"ok": {nil, http.StatusNoContent}, "unbekannt": {snapshots.ErrNotFound, http.StatusNotFound}, "fehler": {errors.New("db"), http.StatusInternalServerError}} {
+		rec := httptest.NewRecorder()
+		mux := http.NewServeMux()
+		mux.HandleFunc("DELETE /api/v1/snapshots/{id}", handleDeleteSnapshot(fakeSnapshotService{deleteErr: tc.err}))
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/v1/snapshots/s1", nil))
+		if rec.Code != tc.want {
+			t.Errorf("%s: Status %d, erwartet %d", name, rec.Code, tc.want)
+		}
 	}
 }
