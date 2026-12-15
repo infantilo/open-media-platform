@@ -236,8 +236,14 @@ class OmpAudioMonitorPanel extends HTMLElement {
 
       if (!audioContext) {
         audioContext = new AudioContext({ sampleRate: SAMPLE_RATE });
-        const blob = new Blob([WORKLET_SOURCE], { type: "application/javascript" });
-        await audioContext.audioWorklet.addModule(URL.createObjectURL(blob));
+        // Isolierte Oberfläche (CSP script-src 'self'): blob:-Module sind verboten, der zweite Ursprung liefert
+        // dieselbe Quelle als Datei (orchestrator/internal/uiorigin/pcm-worklet.js). Sonst (klassisch): blob.
+        try {
+          await audioContext.audioWorklet.addModule("/pcm-worklet.js");
+        } catch {
+          const blob = new Blob([WORKLET_SOURCE], { type: "application/javascript" });
+          await audioContext.audioWorklet.addModule(URL.createObjectURL(blob));
+        }
         workletNode = new AudioWorkletNode(audioContext, "pcm-player-processor", {
           outputChannelCount: [CHANNELS],
         });

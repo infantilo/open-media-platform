@@ -10,6 +10,7 @@ package uiorigin
 
 import (
 	"crypto/rand"
+	_ "embed"
 	"encoding/hex"
 	"net/http"
 	"net/url"
@@ -127,6 +128,12 @@ type Config struct {
 
 const hostPage = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/design-tokens.css"><style>html,body{margin:0;background:transparent;color:var(--omp-text,#e8eaed);font-family:var(--omp-font,system-ui,sans-serif)}</style><script type="module" src="/ui-host.js"></script></head><body><div id="mount"></div></body></html>`
 
+// pcmWorklet: AudioWorklet des Audio-Monitors als Datei — die CSP (script-src 'self') verbietet das blob:-Modul.
+// Muss dem WORKLET_SOURCE in nodes/omp-audio-monitor/ui/bundle.js entsprechen (uiorigin_test.go prüft das).
+//
+//go:embed pcm-worklet.js
+var pcmWorklet []byte
+
 func csp(r *http.Request) string {
 	host := r.Host
 	if h, _, err := splitHostPort(r.Host); err == nil {
@@ -194,6 +201,11 @@ func (m *Manager) Handler(cfg Config) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		_, _ = w.Write(cfg.KitJS)
+	})
+	mux.HandleFunc("GET /pcm-worklet.js", func(w http.ResponseWriter, r *http.Request) {
+		headers(w, r)
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(pcmWorklet)
 	})
 	mux.HandleFunc("GET /design-tokens.css", func(w http.ResponseWriter, r *http.Request) {
 		headers(w, r)

@@ -3,6 +3,7 @@ package uiorigin
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -227,5 +228,22 @@ func TestKitServedWhenConfigured(t *testing.T) {
 	m.Handler(Config{Main: http.NotFoundHandler()}).ServeHTTP(rec, httptest.NewRequest("GET", "/kit.js", nil))
 	if rec.Code != 404 {
 		t.Fatalf("ohne Kit: %d", rec.Code)
+	}
+}
+
+// Die Datei pcm-worklet.js und das WORKLET_SOURCE des Audio-Monitor-Bundles müssen übereinstimmen.
+func TestPcmWorkletMatchesBundle(t *testing.T) {
+	b, err := os.ReadFile("../../../nodes/omp-audio-monitor/ui/bundle.js")
+	if err != nil {
+		t.Skip("Bundle nicht gefunden")
+	}
+	i := strings.Index(string(b), "const WORKLET_SOURCE = `\n")
+	if i < 0 {
+		t.Fatal("WORKLET_SOURCE fehlt")
+	}
+	rest := string(b)[i+len("const WORKLET_SOURCE = `\n"):]
+	src := rest[:strings.Index(rest, "`;")]
+	if src != string(pcmWorklet) {
+		t.Fatal("pcm-worklet.js weicht vom WORKLET_SOURCE im Bundle ab")
 	}
 }
