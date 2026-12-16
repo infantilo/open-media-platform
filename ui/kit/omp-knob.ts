@@ -66,8 +66,8 @@ TEMPLATE.innerHTML = `
       width: 2px;
       height: 12px;
       background: linear-gradient(to bottom, #fff, var(--omp-text-dim, #9aa0a6));
-      border-radius: 1px;
-      box-shadow: 0 0 2px rgba(255, 255, 255, 0.5);
+      border-radius: 0;
+      box-shadow: none;
       transform-origin: 50% 14px;
     }
     .label {

@@ -44,7 +44,7 @@ function chart(s: AnSeries, from: number, to: number): SVGElement {
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", String(W));
   svg.setAttribute("height", String(H));
-  svg.style.cssText = "background:var(--omp-surface);border-radius:4px;";
+  svg.style.cssText = "background:var(--omp-surface);border-radius:0;";
   const lo = s.metric === "ready" || s.unit === "%" ? 0 : Math.min(s.min, 0);
   const hi = s.metric === "ready" ? 1 : s.unit === "%" ? 100 : s.max;
   const p = document.createElementNS(ns, "path");
@@ -74,7 +74,7 @@ export function renderAnalysis(r: AnReport): HTMLElement {
   root.append(head);
 
   for (const f of r.findings ?? []) {
-    const c = el("div", `margin-top:6px;padding:6px 10px;border-left:3px solid ${COLORS[f.level]};background:var(--omp-surface);border-radius:4px;`);
+    const c = el("div", `margin-top:6px;padding:6px 10px;border-left:3px solid ${COLORS[f.level]};background:var(--omp-surface);border-radius:0;`);
     c.append(el("div", "font-weight:600;", f.title));
     if (f.detail) c.append(el("div", DIM, f.detail));
     if (f.fix) c.append(el("div", "font-size:var(--omp-font-size-sm);margin-top:2px;", `${t("an.next")} ${f.fix}`));

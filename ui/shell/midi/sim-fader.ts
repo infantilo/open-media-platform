@@ -7,9 +7,9 @@ import { dbToFader, FADER_MAX, faderToDb } from "./fader-law.ts";
 export const SIM_FADER_CSS = `
 .fader{position:relative;width:34px;height:128px;user-select:none;-webkit-user-select:none;touch-action:none;outline:none}
 .fader:focus-visible{outline:1px solid var(--omp-accent,#4a90d9)}
-.ftrack{position:absolute;left:50%;top:6px;bottom:6px;width:4px;margin-left:-2px;background:#020202;border:1px solid #333;border-radius:3px}
+.ftrack{position:absolute;left:50%;top:6px;bottom:6px;width:4px;margin-left:-2px;background:#020202;border:1px solid #333;border-radius:0}
 .fzero{position:absolute;left:3px;right:3px;height:1px;background:#777}
-.fthumb{position:absolute;left:50%;width:26px;height:14px;margin-left:-13px;border-radius:3px;border:1px solid #000;
+.fthumb{position:absolute;left:50%;width:26px;height:14px;margin-left:-13px;border-radius:0;border:1px solid #000;
   background:repeating-linear-gradient(#bdbdbd 0 2px,#7c7c7c 2px 3px),linear-gradient(90deg,#6a6a6a,#d8d8d8 40%,#9c9c9c 60%,#5a5a5a);
   box-shadow:0 2px 4px #000c,0 1px 0 #fff6 inset}
 .fader.drag .fthumb{filter:brightness(1.15)}

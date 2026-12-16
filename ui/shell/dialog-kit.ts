@@ -55,7 +55,7 @@ export function listBlock(title: string, rows: string[], emptyText: string): HTM
   box.appendChild(h);
   const list = document.createElement("div");
   list.style.cssText =
-    "max-height:130px;overflow:auto;border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:4px 8px;font-size:12px;background:var(--omp-bg);";
+    "max-height:130px;overflow:auto;border:1px solid var(--omp-border);border-radius:0;padding:4px 8px;font-size:12px;background:var(--omp-bg);";
   if (rows.length === 0) {
     list.style.color = "var(--omp-text-dim)";
     list.textContent = emptyText;

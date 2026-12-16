@@ -122,7 +122,7 @@ export async function openPortTagEditor(anchor: { x: number; y: number }, target
     const c = document.createElement("span");
     c.style.cssText =
       "display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border:1px solid var(--omp-border);" +
-      "border-radius:10px;background:var(--omp-bg);";
+      "border-radius:0;background:var(--omp-bg);";
     c.textContent = `${prefix} ${text}`.trim();
     if (onRemove) {
       const x = document.createElement("button");

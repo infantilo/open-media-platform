@@ -55,29 +55,29 @@ const STYLE = `
     --bg: #1b1b1d; --bg2: #232326; --bg3: #2c2c30; --bd: #3a3a40; --mut: #8a8a92; --acc: #4a90d9; --ok: #3fae4b; --err: #e05050; }
   * { box-sizing: border-box; }
   button, input, select, textarea { font: inherit; color: inherit; }
-  input, select, textarea { background: var(--bg); border: 1px solid var(--bd); border-radius: 3px; padding: 4px 6px; }
-  button { cursor: pointer; background: var(--bg3); border: 1px solid var(--bd); border-radius: 4px; padding: 4px 9px; -webkit-user-select: none; user-select: none; }
+  input, select, textarea { background: var(--bg); border: 1px solid var(--bd); border-radius: 0; padding: 4px 6px; }
+  button { cursor: pointer; background: var(--bg3); border: 1px solid var(--bd); border-radius: 0; padding: 4px 9px; -webkit-user-select: none; user-select: none; }
   button:hover { border-color: var(--acc); }
   .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 8px; }
   .bar label { display: flex; flex-direction: column; gap: 2px; color: var(--mut); }
-  .chip { display: inline-block; padding: 2px 10px; border-radius: 10px; background: var(--ok); color: #fff; font-weight: 600; white-space: nowrap; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 0; background: var(--ok); color: #fff; font-weight: 600; white-space: nowrap; }
   .chip.down { background: var(--err); } .chip.idle { background: var(--bg3); color: var(--mut); }
-  .banner { display: none; position: absolute; top: 4px; left: 4px; right: 4px; z-index: 20; padding: 5px 8px; border-radius: 4px; background: var(--err); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none; }
+  .banner { display: none; position: absolute; top: 4px; left: 4px; right: 4px; z-index: 20; padding: 5px 8px; border-radius: 0; background: var(--err); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none; }
   .banner.show { display: block; }
-  details.sec { border: 1px solid var(--bd); border-radius: 6px; margin-bottom: 8px; background: var(--bg2); }
+  details.sec { border: 1px solid var(--bd); border-radius: 0; margin-bottom: 8px; background: var(--bg2); }
   details.sec > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
   details.sec > .body { padding: 8px 10px 10px; border-top: 1px solid var(--bd); overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; } th { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); text-align: left; padding: 2px 4px; } td { padding: 2px 4px; }
   textarea { width: 100%; min-height: 140px; font-family: monospace; font-size: 11px; }
   .hint, .muted { color: var(--mut); } .ev { font-variant-numeric: tabular-nums; padding: 1px 0; font-family: monospace; }
-  .lcd { font-family: monospace; background: #1b2a1b; color: #9f9; padding: 2px 5px; border-radius: 3px; white-space: pre; margin: 2px 0; }
+  .lcd { font-family: monospace; background: #1b2a1b; color: #9f9; padding: 2px 5px; border-radius: 0; white-space: pre; margin: 2px 0; }
   .strips { display: flex; gap: 6px; margin: 6px 0; align-items: flex-end; }
   .sfd { display: flex; flex-direction: column; align-items: center; width: 46px; }
   .fader { position: relative; width: 34px; height: 128px; user-select: none; -webkit-user-select: none; touch-action: none; outline: none; }
   .fader:focus-visible { outline: 1px solid var(--acc); }
-  .ftrack { position: absolute; left: 50%; top: 6px; bottom: 6px; width: 4px; margin-left: -2px; background: #020202; border: 1px solid #333; border-radius: 3px; }
+  .ftrack { position: absolute; left: 50%; top: 6px; bottom: 6px; width: 4px; margin-left: -2px; background: #020202; border: 1px solid #333; border-radius: 0; }
   .fzero { position: absolute; left: 3px; right: 3px; height: 1px; background: #777; }
-  .fthumb { position: absolute; left: 50%; width: 26px; height: 14px; margin-left: -13px; border-radius: 3px; border: 1px solid #000;
+  .fthumb { position: absolute; left: 50%; width: 26px; height: 14px; margin-left: -13px; border-radius: 0; border: 1px solid #000;
     background: repeating-linear-gradient(#bdbdbd 0 2px, #7c7c7c 2px 3px), linear-gradient(90deg, #6a6a6a, #d8d8d8 40%, #9c9c9c 60%, #5a5a5a); box-shadow: 0 2px 4px #000c, 0 1px 0 #fff6 inset; }
   .fader.drag .fthumb { filter: brightness(1.15); } .fader.fine .fthumb { outline: 2px dashed #e8a33a; }
   .fread { font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--acc); white-space: nowrap; margin-top: 2px; }

@@ -38,7 +38,7 @@ export function codeBadge(e: ErrorCode): HTMLElement {
   b.textContent = e.code;
   b.title = `${e.title} — ${t("ec.badge")}`;
   b.setAttribute("data-role", "error-code");
-  b.style.cssText = `font-size:10.5px;font-weight:600;letter-spacing:.03em;padding:1px 6px;border-radius:9px;border:1px solid ${SEV_COLOR[e.severity]};color:${SEV_COLOR[e.severity]};white-space:nowrap;`;
+  b.style.cssText = `font-size:10.5px;font-weight:600;letter-spacing:.03em;padding:1px 6px;border-radius:0;border:1px solid ${SEV_COLOR[e.severity]};color:${SEV_COLOR[e.severity]};white-space:nowrap;`;
   return b;
 }
 

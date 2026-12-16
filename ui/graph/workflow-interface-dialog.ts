@@ -39,7 +39,7 @@ export function openInterfaceDialog(opts: InterfaceDialogOptions): Promise<Workf
     overlay.setAttribute("data-role", "workflow-interface-dialog");
     const box = el(
       "div",
-      "background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-info);border-radius:6px;padding:14px 16px;" +
+      "background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-info);border-radius:0;padding:14px 16px;" +
         "width:min(720px,94vw);max-height:86vh;overflow:auto;font-size:13px;",
     );
     overlay.append(box);
@@ -72,7 +72,7 @@ export function openInterfaceDialog(opts: InterfaceDialogOptions): Promise<Workf
         el("div", "font-size:11px;margin-bottom:6px;" + DIM, t(side === "outputs" ? "wfi.outputsHint" : "wfi.inputsHint")),
       );
       for (const port of work?.[side] ?? []) {
-        const card = el("div", "border:1px solid var(--omp-border,#444);border-radius:4px;padding:6px 8px;margin:6px 0;");
+        const card = el("div", "border:1px solid var(--omp-border,#444);border-radius:0;padding:6px 8px;margin:6px 0;");
         card.setAttribute("data-role", "wfi-port");
         card.setAttribute("data-port-name", port.name);
 

@@ -741,7 +741,7 @@ export class RoleDesigner extends HTMLElement {
         t("rd.da4ea0", { p0: entry.label }) +
         t("rd.8e078a");
       item.style.cssText =
-        "padding:4px 6px;margin-bottom:4px;border:1px solid #444;border-radius:3px;cursor:grab;" +
+        "padding:4px 6px;margin-bottom:4px;border:1px solid #444;border-radius:0;cursor:grab;" +
         "background:#2a2a2a;color:#ddd;font-size:11px;user-select:none;";
       item.addEventListener("dragstart", (ev) => {
         ev.dataTransfer?.setData("text/plain", entry.type);
@@ -891,7 +891,7 @@ export class RoleDesigner extends HTMLElement {
     input.value = oldName;
     input.style.cssText =
       "width:100%;height:100%;box-sizing:border-box;font-size:12px;font-family:inherit;" +
-      "background:#1e1e1e;color:#f0f0f0;border:1px solid #5b9bd5;border-radius:2px;padding:0 3px;";
+      "background:#1e1e1e;color:#f0f0f0;border:1px solid #5b9bd5;border-radius:0;padding:0 3px;";
 
     let settled = false;
     const commit = () => {
@@ -936,7 +936,7 @@ export class RoleDesigner extends HTMLElement {
     const body = document.createElementNS(SVG_NS, "rect");
     body.setAttribute("width", String(NODE_WIDTH));
     body.setAttribute("height", String(TILE_HEIGHT));
-    body.setAttribute("rx", "4");
+    body.setAttribute("rx", "0");
     body.setAttribute("fill", "#2a2a2a");
     body.setAttribute("stroke", "#5b9bd5");
     body.setAttribute("stroke-width", "2");

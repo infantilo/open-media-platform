@@ -187,7 +187,7 @@ export class DiagnosePanel {
   // ---- Filterleiste ----------------------------------------------------------
 
   #seg<T extends string>(items: { value: T; label: string }[], current: T, on: (v: T) => void): HTMLElement {
-    const wrap = el("div", "display:inline-flex;border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;flex-wrap:wrap;");
+    const wrap = el("div", "display:inline-flex;border:1px solid var(--omp-border);border-radius:0;overflow:hidden;flex-wrap:wrap;");
     for (const it of items) {
       const b = el("button", `font-size:11px;cursor:pointer;border:none;border-radius:0;padding:4px 9px;${it.value === current ? SEG_ON : SEG_OFF}`, it.label);
       b.addEventListener("click", () => on(it.value));
@@ -197,7 +197,7 @@ export class DiagnosePanel {
   }
 
   #chip(text: string, onClear: () => void): HTMLElement {
-    const c = el("span", "display:inline-flex;gap:6px;align-items:center;font-size:11px;padding:2px 4px 2px 10px;border-radius:12px;border:1px solid var(--omp-preset);");
+    const c = el("span", "display:inline-flex;gap:6px;align-items:center;font-size:11px;padding:2px 4px 2px 10px;border-radius:0;border:1px solid var(--omp-preset);");
     const x = el("button", "border:none;background:transparent;color:var(--omp-text-dim);cursor:pointer;padding:0 4px;", "✕");
     x.addEventListener("click", onClear);
     c.append(document.createTextNode(text), x);
@@ -276,7 +276,7 @@ export class DiagnosePanel {
       const on = this.#levels.has(l);
       const b = el(
         "button",
-        "font-size:11px;cursor:pointer;border-radius:12px;padding:3px 10px;border:1px solid var(--omp-border);" +
+        "font-size:11px;cursor:pointer;border-radius:0;padding:3px 10px;border:1px solid var(--omp-border);" +
           (on ? SEG_ON + `border-color:${LEVEL_COLOR[l]};` : SEG_OFF),
         t(`dg.level.${l}` as never),
       );
@@ -306,7 +306,7 @@ export class DiagnosePanel {
   }
 
   #empty(): HTMLElement {
-    const e = el("div", "padding:16px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);color:var(--omp-text-dim);");
+    const e = el("div", "padding:16px;border:1px solid var(--omp-border);border-radius:0;color:var(--omp-text-dim);");
     e.textContent = this.#loading ? t("dg.loading") : t("dg.empty");
     return e;
   }
@@ -327,7 +327,7 @@ export class DiagnosePanel {
     const wrap = el("div", "display:flex;flex-direction:column;gap:8px;");
     for (const g of this.#groups) {
       const { title, code } = this.#groupTitle(g);
-      const card = el("div", `border:1px solid var(--omp-border);border-left:4px solid ${LEVEL_COLOR[g.level] ?? "var(--omp-border)"};border-radius:var(--omp-radius);padding:8px 12px;`);
+      const card = el("div", `border:1px solid var(--omp-border);border-left:4px solid ${LEVEL_COLOR[g.level] ?? "var(--omp-border)"};border-radius:0;padding:8px 12px;`);
       const top = el("div", "display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;");
       if (code) top.appendChild(codeBadge(code));
       top.appendChild(el("span", "font-weight:600;", title));
@@ -362,7 +362,7 @@ export class DiagnosePanel {
 
   #renderRows(): HTMLElement {
     if (this.#rows.length === 0) return this.#empty();
-    const list = el("div", "border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;");
+    const list = el("div", "border:1px solid var(--omp-border);border-radius:0;overflow:hidden;");
     for (const e of this.#rows) {
       const k = String(e.id);
       const wrap = el("div", "border-top:1px solid var(--omp-border);");

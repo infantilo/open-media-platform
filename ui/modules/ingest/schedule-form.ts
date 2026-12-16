@@ -75,7 +75,7 @@ export function openScheduleForm(o: FormOptions): void {
   h1.className = "omp-h1";
   m.append(h1);
 
-  const check = el("div", "margin:8px 0;padding:8px 10px;border:1px solid var(--omp-border);border-radius:6px;font-size:12px;min-height:34px;");
+  const check = el("div", "margin:8px 0;padding:8px 10px;border:1px solid var(--omp-border);border-radius:0;font-size:12px;min-height:34px;");
   check.dataset.role = "plan-check";
   const errBox = el("div", "color:var(--omp-error);font-size:12px;white-space:pre-line;margin-top:6px;");
   let timer = 0;

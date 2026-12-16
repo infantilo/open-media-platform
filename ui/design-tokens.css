@@ -43,28 +43,22 @@
   --omp-font-size-lg: 15px;
 
   /* Radius/Spacing (4er-Raster) */
-  --omp-radius: 6px;
+  --omp-radius: 0px;
   --omp-space-1: 4px;
   --omp-space-2: 8px;
   --omp-space-3: 12px;
   --omp-space-4: 16px;
 
-  /* Zustands-Schatten ("beleuchteter Knopf"-Effekt für K3/K4) */
-  --omp-glow-onair: 0 0 6px 1px rgba(229, 57, 53, 0.6);
-  --omp-glow-preset: 0 0 6px 1px rgba(67, 160, 71, 0.6);
-  --omp-glow-cue: 0 0 6px 1px rgba(251, 140, 0, 0.6);
+  /* Kein Leuchtschein: Zustände zeigt allein die Vollfarbe (sendepultartig, sachlich). */
+  --omp-glow-onair: 0 0 0 0 transparent;
+  --omp-glow-preset: 0 0 0 0 transparent;
+  --omp-glow-cue: 0 0 0 0 transparent;
 
-  /* Metall-Gradient-Stufen (K3/K4-Feinschliff, Referenzvergleich
-     2026-07-15 "Bildmeister"-Layout, §12.3 "deckt sich mit dem in §3.3
-     bereits festgelegten Look"): heller/kontrastreicher als die
-     Flächen-Tokens oben — Tasten/Regler sollen als "Hardware" gegen den
-     dunklen Grund abgesetzt wirken, nicht nur dunkler-auf-dunkel. Reine
-     Zusatz-Tokens, ändern nichts an --omp-surface*/--omp-bg (Studio-Dark
-     bleibt unverändert das einzige Theme, Kapitel-10-Entscheidung 2). */
-  --omp-metal-highlight: #565d66;
-  --omp-metal-light: #3d434b;
-  --omp-metal-mid: #2b2f34;
-  --omp-metal-dark: #1a1c1f;
+  /* Tasten- und Reglerflächen: matt. Die Stufen sind bewusst (fast) gleich, damit Verläufe, die sie verwenden, flach wirken. */
+  --omp-metal-highlight: #2b3242;
+  --omp-metal-light: #262d3c;
+  --omp-metal-mid: #262d3c;
+  --omp-metal-dark: #05070b;
 
   /* App-Bar */
   --omp-appbar-height: 48px;
@@ -105,7 +99,7 @@ button {
   color: var(--omp-text);
   background: var(--omp-surface-raised);
   border: 1px solid var(--omp-border);
-  border-radius: var(--omp-radius);
+  border-radius: 0;
   padding: var(--omp-space-1) var(--omp-space-2);
   cursor: pointer;
   transition: background 0.1s ease, border-color 0.1s ease, opacity 0.1s ease;
@@ -129,7 +123,7 @@ textarea {
   color: var(--omp-text);
   background: var(--omp-surface);
   border: 1px solid var(--omp-border);
-  border-radius: var(--omp-radius);
+  border-radius: 0;
   padding: var(--omp-space-1) var(--omp-space-2);
 }
 select:focus,
@@ -186,7 +180,7 @@ textarea::placeholder {
 .omp-card {
   background: var(--omp-surface);
   border: 1px solid var(--omp-border);
-  border-radius: var(--omp-radius);
+  border-radius: 0;
   padding: var(--omp-space-4);
 }
 
@@ -197,7 +191,7 @@ textarea::placeholder {
 .omp-card-compact {
   background: var(--omp-surface-raised);
   border: 1px solid var(--omp-border);
-  border-radius: var(--omp-radius);
+  border-radius: 0;
   padding: var(--omp-space-2);
 }
 
@@ -219,7 +213,7 @@ textarea::placeholder {
   color: var(--omp-text-dim);
   background: var(--omp-surface-raised);
   border: 1px solid var(--omp-border);
-  border-radius: 999px;
+  border-radius: 0;
   padding: 2px var(--omp-space-2);
 }
 .omp-badge-running {
@@ -277,7 +271,7 @@ textarea::placeholder {
   background: var(--omp-surface);
   color: var(--omp-text);
   border: 1px solid var(--omp-border);
-  border-radius: var(--omp-radius);
+  border-radius: 0;
   padding: var(--omp-space-4);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   max-width: 560px;
@@ -339,7 +333,7 @@ textarea::placeholder {
   background: var(--omp-surface);
   color: var(--omp-text);
   border: 1px solid var(--omp-border);
-  border-radius: var(--omp-radius);
+  border-radius: 0;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   font-family: var(--omp-font);
   font-size: var(--omp-font-size-sm);
@@ -414,7 +408,7 @@ textarea::placeholder {
 .omp-login-rule {
   width: 120px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: 0;
   margin: 32px 0 14px;
   background: var(--omp-accent-gradient);
 }
@@ -435,7 +429,7 @@ textarea::placeholder {
   font-weight: 600;
   letter-spacing: 0.06em;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: 0;
   color: #cfe9ff;
   background: rgba(25, 211, 243, 0.07);
   border: 1px solid rgba(25, 211, 243, 0.28);
@@ -449,7 +443,7 @@ textarea::placeholder {
   gap: 14px;
   padding: 36px 32px 32px;
   box-sizing: border-box;
-  border-radius: 16px;
+  border-radius: 0;
   background: linear-gradient(180deg, rgba(23, 32, 51, 0.72), rgba(11, 16, 29, 0.8));
   border: 1px solid rgba(110, 150, 255, 0.22);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55), 0 0 60px rgba(47, 140, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -485,13 +479,13 @@ textarea::placeholder {
   font-weight: 400;
   background: rgba(6, 9, 18, 0.7);
   border-color: rgba(110, 150, 255, 0.2);
-  border-radius: 8px;
+  border-radius: 0;
 }
 .omp-login-card button[type="submit"] {
   margin-top: 8px;
   padding: 12px 16px;
   font-size: 14px;
-  border-radius: 8px;
+  border-radius: 0;
 }
 .omp-login-error {
   min-height: 16px;

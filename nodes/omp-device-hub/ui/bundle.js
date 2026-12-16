@@ -40,12 +40,12 @@ class OmpDeviceHubPanel extends HTMLElement {
       :host { display: block; font-family: sans-serif; color: #eee; font-size: 12px; }
       .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
       h4 { margin: 0; font-size: 13px; flex: 1; }
-      button { background: #222; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 4px 8px; cursor: pointer; }
+      button { background: #222; color: #eee; border: 1px solid #555; border-radius: 0; padding: 4px 8px; cursor: pointer; }
       .hint { opacity: .65; margin-bottom: 8px; }
-      .dev { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; padding: 8px; margin-bottom: 6px; background: #1b1b1b; border: 1px solid #333; border-radius: 4px; }
+      .dev { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; padding: 8px; margin-bottom: 6px; background: #1b1b1b; border: 1px solid #333; border-radius: 0; }
       .dev[data-offered="1"] { border-color: #3a7; }
       .name { font-weight: bold; } .sub { opacity: .65; grid-column: 2; }
-      .badge { padding: 2px 8px; border-radius: 10px; background: #333; font-size: 11px; }
+      .badge { padding: 2px 8px; border-radius: 0; background: #333; font-size: 11px; }
       .badge.flowing { background: #1f6a3a; } .badge.error { background: #8a2a2a; } .badge.starting, .badge.absent, .badge.waiting { background: #6a5a1f; }
       .kind { font-size: 11px; opacity: .8; margin-right: 6px; }
       label.sw { display: flex; gap: 6px; align-items: center; cursor: pointer; }

@@ -332,7 +332,7 @@ function openVariablePopover(anchor: HTMLElement, options: VariableOption[], onP
         list.appendChild(h("div", HELP_CSS + "margin-top:6px;text-transform:uppercase;letter-spacing:0.04em;", o.group));
         lastGroup = o.group;
       }
-      const item = h("div", "padding:3px 6px;cursor:pointer;border-radius:3px;");
+      const item = h("div", "padding:3px 6px;cursor:pointer;border-radius:0;");
       item.setAttribute("data-variable-path", o.path);
       item.innerHTML = "";
       item.append(h("span", "", o.label), h("span", HELP_CSS + "margin-left:6px;font-family:ui-monospace,monospace;", o.path));
@@ -673,7 +673,7 @@ function buildBranch(cfg: Record<string, unknown>, vars: VariableOption[]): Form
   const rows: { label: HTMLInputElement; rule: { read(): string } }[] = [];
   const list = h("div", "");
   const addCase = (c: { expression?: string; label?: string } = {}) => {
-    const box = h("div", "border:1px solid var(--omp-border);border-radius:4px;padding:6px;margin-top:6px;");
+    const box = h("div", "border:1px solid var(--omp-border);border-radius:0;padding:6px;margin-top:6px;");
     const label = textInput(c.label ?? "", tt("psc.65e89f"), "case-label");
     const rule = ruleEditor(c.expression ?? "", vars, `case${rows.length}`);
     const entry = { label, rule };
@@ -1011,7 +1011,7 @@ function renderGenericFields(container: HTMLElement, fields: GenericScriptField[
       const list = h("div", "");
       const renumber = () => rows.forEach((r, i) => (r.heading.textContent = spec.itemLabel(i)));
       const addRow = () => {
-        const rowEl = h("div", "border:1px solid var(--omp-border);border-radius:4px;padding:6px;margin-top:6px;");
+        const rowEl = h("div", "border:1px solid var(--omp-border);border-radius:0;padding:6px;margin-top:6px;");
         const heading = h("div", "font-weight:600;");
         const rowFieldsWrap = h("div", "");
         const readers = renderGenericFields(rowFieldsWrap, spec.itemFields, vars);
@@ -1265,7 +1265,7 @@ function buildScriptWizardConvert(vars: VariableOption[]): ScriptWizardForm {
     for (const c of filtered) row.codecSel.appendChild(new Option(`${c.name} — ${c.description}`, c.name));
   };
   const addOutputTrack = () => {
-    const box = h("div", "border:1px solid var(--omp-border);border-radius:4px;padding:6px;margin-top:6px;");
+    const box = h("div", "border:1px solid var(--omp-border);border-radius:0;padding:6px;margin-top:6px;");
     const heading = h("div", "font-weight:600;", tt("psc.b2cbf0", { p0: outputTrackRows.length + 1 }));
     const source = templateInput("", tt("psc.a56112"), vars);
     const quickLabels = h("div", "display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;");
@@ -1450,7 +1450,7 @@ function buildScriptWizardConcat(vars: VariableOption[]): ScriptWizardForm {
     renumber();
   };
   const addClip = () => {
-    const box = h("div", "border:1px solid var(--omp-border);border-radius:4px;padding:6px;margin-top:6px;");
+    const box = h("div", "border:1px solid var(--omp-border);border-radius:0;padding:6px;margin-top:6px;");
     const heading = h("div", "font-weight:600;", tt("psc.6b4c3c", { p0: rows.length + 1 }));
     const path = templateInput("", tt("psc.2668ce"), vars);
     const trimStartT = templateInput("", tt("psc.b153d1"), vars);
@@ -1592,7 +1592,7 @@ function buildScriptWizardOverlay(vars: VariableOption[]): ScriptWizardForm {
   const video = codecPicker("video", vars, false);
   const audio = codecPicker("audio", vars, false);
 
-  const timeline = h("div", "position:relative;height:22px;background:var(--omp-surface-raised);border-radius:3px;margin:6px 0;overflow:hidden;");
+  const timeline = h("div", "position:relative;height:22px;background:var(--omp-surface-raised);border-radius:0;margin:6px 0;overflow:hidden;");
 
   interface EventRow {
     box: HTMLElement;
@@ -1622,7 +1622,7 @@ function buildScriptWizardOverlay(vars: VariableOption[]): ScriptWizardForm {
   };
   duration.addEventListener("input", redrawTimeline);
   const addEvent = () => {
-    const box = h("div", "border:1px solid var(--omp-border);border-radius:4px;padding:6px;margin-top:6px;");
+    const box = h("div", "border:1px solid var(--omp-border);border-radius:0;padding:6px;margin-top:6px;");
     const heading = h("div", "font-weight:600;", tt("psc.4ff54c", { p0: rows.length + 1 }));
     const kindSel = select([{ value: "text", label: tt("psc.6e4c80") }, { value: "image", label: tt("psc.fe1905") }], "text");
     const text = textInput("", "z. B. © Mein Sender 2026");
@@ -1639,7 +1639,7 @@ function buildScriptWizardOverlay(vars: VariableOption[]): ScriptWizardForm {
     const textField = field(tt("psc.9dffbf"), text, tt("psc.ed95ac"));
     const imageField = field(tt("psc.aa69ac"), imagePath.el, undefined, true);
     imageField.style.display = "none";
-    const bar = h("div", "position:absolute;top:2px;bottom:2px;background:var(--omp-info);border-radius:2px;min-width:2px;");
+    const bar = h("div", "position:absolute;top:2px;bottom:2px;background:var(--omp-info);border-radius:0;min-width:2px;");
     bar.title = "";
     timeline.appendChild(bar);
     const syncKind = () => {
@@ -1870,7 +1870,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
       "div",
       `position:fixed;left:${rect.left}px;top:${rect.bottom + 2}px;width:${Math.max(rect.width, 260)}px;` +
         "max-height:220px;overflow:auto;background:var(--omp-surface-raised);border:1px solid var(--omp-border);" +
-        "border-radius:4px;z-index:3000;box-shadow:0 4px 12px rgba(0,0,0,0.35);",
+        "border-radius:0;z-index:3000;box-shadow:0 4px 12px rgba(0,0,0,0.35);",
     );
     for (const m of matches) {
       const c = m.entry.value;
@@ -1947,7 +1947,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   // Ein zusammengehöriges Flag/Wert-Paar als Karte: Flag (fest/Freitext), darunter das zum Flag passende Wertfeld
   // (Dropdown / Ja-Nein / Regler / Text mit Variablen-Knopf), darunter Beschreibung, Bereich und Standardwert.
   const addPair = (flag: string, value: string, help = ""): { flag: HTMLInputElement; value: HTMLInputElement | null } => {
-    const card = h("div", "border:1px solid var(--omp-border);border-radius:6px;padding:4px 8px 6px;margin-top:6px;background:var(--omp-surface);");
+    const card = h("div", "border:1px solid var(--omp-border);border-radius:0;padding:4px 8px 6px;margin-top:6px;background:var(--omp-surface);");
     card.setAttribute("data-role", "arg-pair");
     argsList.append(card);
     const f = addArg(flag, card, tt("psc.pair.flag"));
@@ -2016,7 +2016,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   // ab, ohne beim Öffnen hunderte AVOption-Detailabfragen auf einmal
   // auszulösen (nur Listen sind vorab bekannt, Details erst on-demand
   // je angeklicktem Treffer — dasselbe Cache-Prinzip wie ffmpeg-client.ts).
-    const explorerPanel = h("div", "margin-top:4px;border:1px solid var(--omp-border);border-radius:4px;padding:6px;display:none;");
+    const explorerPanel = h("div", "margin-top:4px;border:1px solid var(--omp-border);border-radius:0;padding:6px;display:none;");
   const explorerSearch = textInput("", "z. B. crf, libx264, scale, loglevel …");
   const explorerIndexStatus = h("div", HELP_CSS + "margin-top:2px;");
   const explorerResults = h("div", "max-height:260px;overflow:auto;margin-top:4px;");
@@ -2288,7 +2288,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   const dynamicArea = h("div", "");
   let activeForm: ScriptWizardForm | null = null;
   const sectionHead = (n: number, text: string) => h("div", "font-weight:600;margin-top:14px;padding-top:8px;border-top:1px solid var(--omp-border);", `${n} · ${text}`);
-  const PREVIEW_CSS = "background:var(--omp-surface-raised);padding:8px;border-radius:4px;font:var(--omp-font-size-xs) ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;margin-top:4px;";
+  const PREVIEW_CSS = "background:var(--omp-surface-raised);padding:8px;border-radius:0;font:var(--omp-font-size-xs) ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;margin-top:4px;";
   const noValue = (f: string) => lookupGlobalFlag(f)?.type === "boolean";
   const preview = h("pre", PREVIEW_CSS);
   preview.setAttribute("data-role", "command-preview");
@@ -2344,7 +2344,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   }
 
   // ---- Moduswechsel: gleichwertige Umschaltung oben (Assistent | Experte) ----------------------------
-  const switchBar = h("div", "display:inline-flex;border:1px solid var(--omp-border);border-radius:6px;overflow:hidden;margin-top:6px;");
+  const switchBar = h("div", "display:inline-flex;border:1px solid var(--omp-border);border-radius:0;overflow:hidden;margin-top:6px;");
   const wizBtn = h("button", "padding:4px 14px;border:0;border-radius:0;", tt("psc.mode.wizard"));
   const expBtn = h("button", "padding:4px 14px;border:0;border-radius:0;", tt("psc.mode.expert"));
   wizBtn.type = expBtn.type = "button";
@@ -2531,7 +2531,7 @@ function buildControlsEditor(initial: ControlTarget[]): { el: HTMLElement; read(
   let nodes: NodeInfo[] = [];
   const reads: (() => ControlTarget | null)[] = [];
   const addRow = (t: ControlTarget) => {
-    const row = h("div", "border:1px solid var(--omp-border);border-radius:4px;padding:6px;margin-bottom:6px;");
+    const row = h("div", "border:1px solid var(--omp-border);border-radius:0;padding:6px;margin-bottom:6px;");
     row.setAttribute("data-role", "control-target");
     const inst = select([{ value: "", label: tt("psc.4bc1ca") }, ...nodes.map((n) => ({ value: n.instance_id!, label: `${n.label || n.instance_id}${n.online ? "" : tt("psc.e54b72")}` }))], t.instanceId, "control-node");
     if (t.instanceId && !nodes.some((n) => n.instance_id === t.instanceId)) {

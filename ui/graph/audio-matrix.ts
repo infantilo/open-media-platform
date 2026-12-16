@@ -179,7 +179,7 @@ export function openAudioMatrixEditor(
     // übersichtlich.
     sources.forEach((src, i) => {
       if (i === 0) return;
-      const card = h("div", "border:1px solid var(--omp-border);border-radius:4px;margin-bottom:6px;overflow:hidden;");
+      const card = h("div", "border:1px solid var(--omp-border);border-radius:0;margin-bottom:6px;overflow:hidden;");
       const collapsed = collapsedAux.has(i);
       const header = h("div", "display:flex;align-items:center;gap:6px;padding:4px 6px;background:var(--omp-surface-raised);cursor:pointer;");
       header.title = collapsed ? t("am.18dca7") : t("am.5f67b0");

@@ -2510,7 +2510,7 @@ export class FlowCanvas extends HTMLElement {
     input.value = oldName;
     input.style.cssText =
       "width:100%;height:100%;box-sizing:border-box;font-size:12px;font-family:inherit;" +
-      "background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-info);border-radius:2px;padding:0 3px;";
+      "background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-info);border-radius:0;padding:0 3px;";
 
     let settled = false;
     const commit = () => {
@@ -2562,7 +2562,7 @@ export class FlowCanvas extends HTMLElement {
     const body = document.createElementNS(SVG_NS, "rect");
     body.setAttribute("width", String(NODE_WIDTH));
     body.setAttribute("height", String(height));
-    body.setAttribute("rx", "4");
+    body.setAttribute("rx", "0");
     body.setAttribute("fill", armed ? "#2d3a4d" : "#2d2d2d");
     body.setAttribute("stroke", armed ? "#ffcc00" : "#5b9bd5");
     body.setAttribute("stroke-width", armed ? "3" : "2");
@@ -3519,7 +3519,7 @@ export class FlowCanvas extends HTMLElement {
       const body = document.createElementNS(SVG_NS, "rect");
       body.setAttribute("width", String(NODE_WIDTH));
       body.setAttribute("height", String(height));
-      body.setAttribute("rx", "8");
+      body.setAttribute("rx", "0");
       body.setAttribute("fill", look.bodyFill);
       body.style.filter = look.glow
         ? `drop-shadow(0 0 7px ${color}) drop-shadow(0 4px 10px rgba(0,0,0,0.45))`
@@ -3531,7 +3531,7 @@ export class FlowCanvas extends HTMLElement {
       const header = document.createElementNS(SVG_NS, "rect");
       header.setAttribute("width", String(NODE_WIDTH));
       header.setAttribute("height", String(HEADER_HEIGHT));
-      header.setAttribute("rx", "8");
+      header.setAttribute("rx", "0");
       header.setAttribute("fill", look.headerFill);
       header.setAttribute("pointer-events", "none");
       g.appendChild(header);
@@ -3552,7 +3552,7 @@ export class FlowCanvas extends HTMLElement {
       pillBg.setAttribute("y", String((HEADER_HEIGHT - 18) / 2));
       pillBg.setAttribute("width", String(pillW));
       pillBg.setAttribute("height", "18");
-      pillBg.setAttribute("rx", "9");
+      pillBg.setAttribute("rx", "0");
       pillBg.setAttribute("fill", "#0d1117");
       pillBg.setAttribute("stroke", color);
       pillBg.setAttribute("stroke-width", "1.5");
@@ -4487,7 +4487,7 @@ export class FlowCanvas extends HTMLElement {
       rect.setAttribute("y", "0");
       rect.setAttribute("width", String(laneWidth));
       rect.setAttribute("height", String(bottom));
-      rect.setAttribute("rx", "10");
+      rect.setAttribute("rx", "0");
       rect.setAttribute("fill", "rgba(23,32,51,0.45)");
       const maint = isRealHost ? zone.maintenance : undefined;
       rect.setAttribute("stroke", !hostOnline ? "#c0392b" : maint ? "#e0a030" : "var(--omp-border)");
@@ -4500,7 +4500,7 @@ export class FlowCanvas extends HTMLElement {
       header.setAttribute("y", "0");
       header.setAttribute("width", String(laneWidth));
       header.setAttribute("height", String(HOST_ZONE_HEADER_HEIGHT));
-      header.setAttribute("rx", "10");
+      header.setAttribute("rx", "0");
       header.setAttribute("fill", !hostOnline ? "#3a1c22" : maint ? "#3a3220" : "rgba(34,48,73,0.7)");
       g.appendChild(header);
 
@@ -4559,7 +4559,7 @@ export class FlowCanvas extends HTMLElement {
         bar.setAttribute("y", "0");
         bar.setAttribute("width", String(Math.max(0, laneWidth - 20)));
         bar.setAttribute("height", "3");
-        bar.setAttribute("rx", "1.5");
+        bar.setAttribute("rx", "0");
         bar.setAttribute("fill", color);
         g.appendChild(bar);
         label.setAttribute("fill", color);
@@ -4662,7 +4662,7 @@ export class FlowCanvas extends HTMLElement {
         frame.setAttribute("y", String(y0));
         frame.setAttribute("width", String(laneWidth - 16));
         frame.setAttribute("height", String(blockH - 8));
-        frame.setAttribute("rx", "4");
+        frame.setAttribute("rx", "0");
         frame.setAttribute("fill", "none");
         frame.setAttribute("stroke", "#7c8798");
         frame.setAttribute("stroke-dasharray", "4 3");
@@ -4697,7 +4697,7 @@ export class FlowCanvas extends HTMLElement {
         bandFrame.setAttribute("y", String(bandY));
         bandFrame.setAttribute("width", String(laneWidth - 16));
         bandFrame.setAttribute("height", String(workflowBandHeight(this.#workflowsForZone(zone.id)) - 4));
-        bandFrame.setAttribute("rx", "4");
+        bandFrame.setAttribute("rx", "0");
         bandFrame.setAttribute("fill", "#262b33");
         bandFrame.setAttribute("stroke", "#4a5568");
         bandFrame.setAttribute("data-role", "workflow-band");
@@ -4808,7 +4808,7 @@ export class FlowCanvas extends HTMLElement {
     const body = document.createElementNS(SVG_NS, "rect");
     body.setAttribute("width", String(NODE_WIDTH));
     body.setAttribute("height", String(height));
-    body.setAttribute("rx", "8");
+    body.setAttribute("rx", "0");
     body.setAttribute("fill", onTally ? "#5c1618" : isGroup ? "#17263d" : "var(--omp-surface)");
     body.style.filter = "drop-shadow(0 4px 10px rgba(0,0,0,0.45))";
     body.setAttribute(
@@ -4864,7 +4864,7 @@ export class FlowCanvas extends HTMLElement {
         tr.setAttribute("y", "-14");
         tr.setAttribute("width", String(w));
         tr.setAttribute("height", "15");
-        tr.setAttribute("rx", "4");
+        tr.setAttribute("rx", "0");
         tr.setAttribute("fill", fill);
         if (stroke) {
           tr.setAttribute("stroke", stroke);
@@ -5166,7 +5166,7 @@ export class FlowCanvas extends HTMLElement {
     img.dataset.previewNodeId = nodeId;
     img.src = previewSnapshotUrl(nodeId);
     img.alt = tt("flow.a50d91");
-    img.style.cssText = `display:none;width:${PREVIEW_WIDTH}px;height:${PREVIEW_HEIGHT}px;object-fit:cover;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:2px;`;
+    img.style.cssText = `display:none;width:${PREVIEW_WIDTH}px;height:${PREVIEW_HEIGHT}px;object-fit:cover;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:0;`;
 
     // Nutzerfund 2026-08-21: ohne Sender (kein verbundener Edge) liefert
     // `/preview` 503 statt eines JPEGs — dann zeigte der Browser sein
@@ -5177,7 +5177,7 @@ export class FlowCanvas extends HTMLElement {
     // Elemente bei jedem Poll erneut.
     const notConnected = document.createElement("div");
     notConnected.textContent = tt("flow.08fd3e");
-    notConnected.style.cssText = `display:flex;align-items:center;justify-content:center;width:${PREVIEW_WIDTH}px;height:${PREVIEW_HEIGHT}px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:2px;color:var(--omp-text-dim,#888);font-size:11px;`;
+    notConnected.style.cssText = `display:flex;align-items:center;justify-content:center;width:${PREVIEW_WIDTH}px;height:${PREVIEW_HEIGHT}px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:0;color:var(--omp-text-dim,#888);font-size:11px;`;
     img.addEventListener("load", () => {
       img.style.display = "block";
       notConnected.style.display = "none";
@@ -6275,7 +6275,7 @@ export class FlowCanvas extends HTMLElement {
     operatorLink.rel = "noopener";
     operatorLink.style.cssText =
       "font-size:11px;color:var(--omp-text-dim);text-decoration:none;" +
-      "border:1px solid var(--omp-border);border-radius:4px;padding:3px 6px;white-space:nowrap;";
+      "border:1px solid var(--omp-border);border-radius:0;padding:3px 6px;white-space:nowrap;";
     bar.appendChild(operatorLink);
 
     const closeBtn = document.createElement("button");
@@ -6447,7 +6447,7 @@ export class FlowCanvas extends HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.setAttribute("data-role", "role-format-row");
     wrapper.style.cssText =
-      "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:4px;";
+      "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:0;";
 
     const label = document.createElement("label");
     label.textContent = tt("flow.6f8bd9");
@@ -6528,7 +6528,7 @@ export class FlowCanvas extends HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.setAttribute("data-role", "bcp008-section");
     wrapper.style.cssText =
-      "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:4px;";
+      "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:0;";
 
     const heading = document.createElement("div");
     heading.style.cssText = "display:flex;align-items:center;gap:6px;margin-bottom:6px;font-weight:600;";
@@ -6648,7 +6648,7 @@ export class FlowCanvas extends HTMLElement {
   async #buildPtpSection(nodeId: string): Promise<HTMLElement> {
     const wrapper = document.createElement("div");
     wrapper.setAttribute("data-role", "ptp-section");
-    wrapper.style.cssText = "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:4px;font-size:11px;font-variant-numeric:tabular-nums;";
+    wrapper.style.cssText = "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:0;font-size:11px;font-variant-numeric:tabular-nums;";
     const heading = document.createElement("div");
     heading.style.cssText = "font-weight:600;font-size:13px;margin-bottom:6px;";
     heading.textContent = tt("ptp.title");
@@ -6673,7 +6673,7 @@ export class FlowCanvas extends HTMLElement {
   #buildRedundancySection(nodeId: string, essences: RedundancyEssence[]): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.setAttribute("data-role", "redundancy-section");
-    wrapper.style.cssText = "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:4px;font-size:11px;font-variant-numeric:tabular-nums;";
+    wrapper.style.cssText = "margin:8px 0 14px 0;padding:8px;border:1px solid var(--omp-border,#444);border-radius:0;font-size:11px;font-variant-numeric:tabular-nums;";
     const heading = document.createElement("div");
     heading.style.cssText = "font-weight:600;font-size:13px;margin-bottom:6px;";
     heading.textContent = tt("red.title");
@@ -7338,7 +7338,7 @@ export class FlowCanvas extends HTMLElement {
     // selben `.omp-card-compact` stecken.
     row.style.cssText =
       `margin-top:var(--omp-space-2);padding:var(--omp-space-2) var(--omp-space-2) var(--omp-space-2) 6px;` +
-      `border-top:1px solid var(--omp-border);font-size:var(--omp-font-size-xs);border-radius:0 var(--omp-radius) var(--omp-radius) 0;` +
+      `border-top:1px solid var(--omp-border);font-size:var(--omp-font-size-xs);border-radius:0;` +
       `border-left:3px solid ${inst.crashed ? "var(--omp-error)" : "var(--omp-preset)"};` +
       `background:${inst.crashed ? "rgba(239,83,80,0.12)" : "rgba(67,160,71,0.08)"};`;
 
@@ -7519,7 +7519,7 @@ export class FlowCanvas extends HTMLElement {
       "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);" +
       "display:flex;align-items:center;gap:var(--omp-space-3);" +
       "background:var(--omp-error);color:#fff;padding:var(--omp-space-2) var(--omp-space-4);" +
-      "border-radius:var(--omp-radius);font-family:var(--omp-font);font-size:var(--omp-font-size-md);" +
+      "border-radius:0;font-family:var(--omp-font);font-size:var(--omp-font-size-md);" +
       "z-index:1000;opacity:0.95;";
     const text = document.createElement("span");
     text.textContent = message;
@@ -7530,7 +7530,7 @@ export class FlowCanvas extends HTMLElement {
       btn.textContent = action.label;
       btn.style.cssText =
         "background:rgba(255,255,255,0.15);color:#fff;border:1px solid rgba(255,255,255,0.4);" +
-        "border-radius:var(--omp-radius);padding:2px 10px;font-size:var(--omp-font-size-sm);" +
+        "border-radius:0;padding:2px 10px;font-size:var(--omp-font-size-sm);" +
         "font-family:var(--omp-font);cursor:pointer;white-space:nowrap;";
       btn.addEventListener("click", () => {
         action.onClick();

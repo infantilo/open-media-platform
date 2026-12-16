@@ -37,12 +37,12 @@ export class WorkflowPicker {
     this.#btn.setAttribute("data-role", "workflow-filter-select");
     this.#btn.style.cssText =
       "max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);" +
-      "border-radius:var(--omp-radius);background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:inherit;";
+      "border-radius:0;background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:inherit;";
     this.#btn.addEventListener("click", () => (this.#pop.style.display === "none" ? this.#open() : this.#close()));
     this.#pop = document.createElement("div");
     this.#pop.style.cssText =
       "display:none;position:absolute;left:0;top:100%;margin-top:4px;z-index:3000;width:280px;background:var(--omp-surface-raised,#1b2233);" +
-      "border:1px solid var(--omp-border);border-radius:var(--omp-radius);box-shadow:0 6px 24px rgba(0,0,0,.5);padding:6px;box-sizing:border-box;";
+      "border:1px solid var(--omp-border);border-radius:0;box-shadow:0 6px 24px rgba(0,0,0,.5);padding:6px;box-sizing:border-box;";
     this.#input = document.createElement("input");
     this.#input.type = "search";
     this.#input.setAttribute("data-role", "workflow-filter-search");
@@ -135,7 +135,7 @@ export class WorkflowPicker {
       row.dataset.id = o.id;
       row.textContent = o.label;
       row.style.cssText =
-        `padding:4px 8px;cursor:pointer;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;` +
+        `padding:4px 8px;cursor:pointer;border-radius:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;` +
         (i === this.#active ? "background:var(--omp-accent,#2f8cff);color:#fff;" : o.id === this.#value ? "font-weight:600;" : "");
       row.addEventListener("pointerenter", () => {
         this.#active = i;

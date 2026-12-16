@@ -87,13 +87,13 @@ export function mountNodePreview(apiBase: string): MountedPreview {
   img.alt = t("nprev.a50d91");
   img.style.cssText =
     "display:none;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--omp-bg,#101214);" +
-    "border:1px solid var(--omp-border,#444);border-radius:4px;";
+    "border:1px solid var(--omp-border,#444);border-radius:0;";
 
   const notConnected = document.createElement("div");
   notConnected.textContent = t("nprev.08fd3e");
   notConnected.style.cssText =
     "display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:16/9;" +
-    "background:var(--omp-bg,#101214);border:1px solid var(--omp-border,#444);border-radius:4px;" +
+    "background:var(--omp-bg,#101214);border:1px solid var(--omp-border,#444);border-radius:0;" +
     "color:var(--omp-text-dim,#888);font-size:12px;";
 
   img.addEventListener("load", () => {

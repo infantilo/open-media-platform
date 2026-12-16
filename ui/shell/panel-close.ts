@@ -8,7 +8,7 @@ export function addPanelClose(panel: HTMLElement, closeLabel: string): void {
   x.title = closeLabel;
   x.setAttribute("aria-label", closeLabel);
   x.setAttribute("data-role", "panel-close");
-  x.style.cssText = "cursor:pointer;padding:0 8px;line-height:1.4;border:1px solid var(--omp-border);border-radius:var(--omp-radius);background:var(--omp-surface-raised);color:var(--omp-text);";
+  x.style.cssText = "cursor:pointer;padding:0 8px;line-height:1.4;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-surface-raised);color:var(--omp-text);";
   x.addEventListener("click", () => (panel.style.display = "none"));
   bar.appendChild(x);
   panel.prepend(bar);

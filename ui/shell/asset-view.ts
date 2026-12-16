@@ -914,7 +914,7 @@ class AssetView extends HTMLElement {
   // vollständiger Sub-Tab-Bar-Rebuild wie in admin-view.ts).
   #buildModeToggle(): HTMLElement {
     const wrap = document.createElement("div");
-    wrap.style.cssText = "display:flex;border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;";
+    wrap.style.cssText = "display:flex;border:1px solid var(--omp-border);border-radius:0;overflow:hidden;";
     this.#assetsModeBtn = document.createElement("button");
     this.#assetsModeBtn.type = "button";
     this.#assetsModeBtn.textContent = tt("asset.9aedea");

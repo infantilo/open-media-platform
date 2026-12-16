@@ -134,11 +134,11 @@ export class ConsoleBoard extends HTMLElement {
     arrangeBtn.textContent = t("board.arrangeAll");
     arrangeBtn.title = t("board.arrangeAllTitle");
     arrangeBtn.style.cssText =
-      "pointer-events:auto;padding:4px 10px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);" +
+      "pointer-events:auto;padding:4px 10px;border:1px solid var(--omp-border);border-radius:0;" +
       "background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:var(--omp-font-size-sm);box-shadow:0 1px 4px rgba(0,0,0,0.4);";
     arrangeBtn.addEventListener("click", () => this.#retileAll());
     const btnCss =
-      "pointer-events:auto;padding:4px 10px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);" +
+      "pointer-events:auto;padding:4px 10px;border:1px solid var(--omp-border);border-radius:0;" +
       "background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:var(--omp-font-size-sm);box-shadow:0 1px 4px rgba(0,0,0,0.4);margin-left:6px;";
     this.#presetSelect = document.createElement("select");
     this.#presetSelect.style.cssText = btnCss;
@@ -229,7 +229,7 @@ export class ConsoleBoard extends HTMLElement {
       chip.title = t("board.restore");
       chip.style.cssText =
         "flex-shrink:0;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 12px;" +
-        "border:1px solid var(--omp-border);border-radius:var(--omp-radius);background:var(--omp-surface);" +
+        "border:1px solid var(--omp-border);border-radius:0;background:var(--omp-surface);" +
         "color:var(--omp-text);cursor:pointer;font-size:var(--omp-font-size-sm);";
       chip.addEventListener("click", () => this.#toggleMinimize(e.nodeRoleId));
       this.#taskbar.appendChild(chip);
@@ -407,7 +407,7 @@ export class ConsoleBoard extends HTMLElement {
     wrapper.dataset.nodeRoleId = entry.nodeRoleId;
     wrapper.style.cssText =
       "position:absolute;display:flex;flex-direction:column;background:var(--omp-surface);" +
-      "border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.4);";
+      "border:1px solid var(--omp-border);border-radius:0;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.4);";
     this.#applyLayout(wrapper, this.#layouts[entry.nodeRoleId]);
 
     const header = document.createElement("div");
@@ -431,7 +431,7 @@ export class ConsoleBoard extends HTMLElement {
       hostBadge.title = t("board.hostTitle", { host: entry.hostLabel });
       hostBadge.style.cssText =
         "font-size:10px;font-weight:normal;color:var(--omp-text-dim);background:var(--omp-surface);padding:1px 6px;" +
-        "border-radius:8px;overflow:hidden;text-overflow:ellipsis;";
+        "border-radius:0;overflow:hidden;text-overflow:ellipsis;";
       header.appendChild(hostBadge);
     }
     header.addEventListener("pointerdown", (ev) => this.#onDragStart(ev, entry.nodeRoleId));
@@ -442,7 +442,7 @@ export class ConsoleBoard extends HTMLElement {
 
     const windowButtonStyle =
       "flex-shrink:0;width:26px;height:22px;line-height:18px;padding:0;border:1px solid var(--omp-border);" +
-      "border-radius:4px;background:var(--omp-surface);color:var(--omp-text);cursor:pointer;font-size:12px;" +
+      "border-radius:0;background:var(--omp-surface);color:var(--omp-text);cursor:pointer;font-size:12px;" +
       "display:inline-flex;align-items:center;justify-content:center;";
     ensureWindowButtonCss();
     const previewBtn = document.createElement("button");

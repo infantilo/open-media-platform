@@ -207,7 +207,7 @@ class IngestView extends HTMLElement {
     const failed = cap.jobs.filter((j) => j.state === "failed");
     const late = cap.jobs.filter((j) => j.state === "waiting_for_resources");
     for (const p of cap.problems) {
-      const b = el("div", "border:1px solid var(--omp-error);border-left-width:4px;border-radius:6px;padding:8px 12px;background:rgba(239,83,80,.06);");
+      const b = el("div", "border:1px solid var(--omp-error);border-left-width:4px;border-radius:0;padding:8px 12px;background:rgba(239,83,80,.06);");
       b.dataset.role = "problem";
       const head = el("div", "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;");
       head.append(el("span", "font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--omp-error);", tt("ing.predicted")), el("b", "", p.job.name),
@@ -218,12 +218,12 @@ class IngestView extends HTMLElement {
       box.append(b);
     }
     for (const j of late) {
-      const b = el("div", "border:1px solid var(--omp-cue);border-left-width:4px;border-radius:6px;padding:8px 12px;");
+      const b = el("div", "border:1px solid var(--omp-cue);border-left-width:4px;border-radius:0;padding:8px 12px;");
       b.append(el("span", "font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--omp-cue);margin-right:8px;", tt("ing.actual")), el("b", "", j.name), el("span", "margin-left:8px;", j.error ?? tt("ing.waiting")));
       box.append(b);
     }
     for (const j of failed.slice(0, 5)) {
-      const b = el("div", "border:1px solid var(--omp-error);border-left-width:4px;border-radius:6px;padding:8px 12px;");
+      const b = el("div", "border:1px solid var(--omp-error);border-left-width:4px;border-radius:0;padding:8px 12px;");
       b.dataset.role = "failed";
       b.append(el("span", "font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--omp-error);margin-right:8px;", tt("ing.failed")), el("b", "", j.name),
         el("span", "margin-left:8px;color:var(--omp-text-dim);", `${tt("ing.stage." + (j.failedStage || "unknown"))}: ${j.error ?? ""}`));
@@ -279,7 +279,7 @@ class IngestView extends HTMLElement {
     const legend = el("div", "display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;margin:0 0 6px 150px;");
     for (const st of ["scheduled", "recording", "starting", "blocked", "failed", "completed", "cancelled"]) {
       const li = el("span", "display:inline-flex;align-items:center;gap:4px;color:var(--omp-text-dim);");
-      li.append(el("span", `display:inline-block;width:10px;height:10px;border-radius:2px;background:${stateColor(st)};`), document.createTextNode(tt("ing.state." + st)));
+      li.append(el("span", `display:inline-block;width:10px;height:10px;border-radius:0;background:${stateColor(st)};`), document.createTextNode(tt("ing.state." + st)));
       legend.append(li);
     }
     sec.append(legend);
@@ -364,7 +364,7 @@ class IngestView extends HTMLElement {
     const editable = dragModes(job.state).length > 0 && this.#can("ingest.job.control") && this.#mayAct(job.owner, job.ownerGroup);
     const modes = editable ? dragModes(job.state) : [];
     const d = el("div", `position:absolute;top:${3 + lane * 24}px;height:20px;left:${left}%;width:${width}%;background:${stateColor(job.state)};opacity:${isTerminal(job.state) ? 0.45 : 0.9};` +
-      `border-radius:${clipL ? 0 : 3}px ${clipR ? 0 : 3}px ${clipR ? 0 : 3}px ${clipL ? 0 : 3}px;font-size:11px;line-height:20px;overflow:hidden;white-space:nowrap;color:#fff;cursor:${modes.includes("move") ? "grab" : "pointer"};` +
+      `border-radius:0}px ${clipR ? 0 : 3}px ${clipR ? 0 : 3}px ${clipL ? 0 : 3}px;font-size:11px;line-height:20px;overflow:hidden;white-space:nowrap;color:#fff;cursor:${modes.includes("move") ? "grab" : "pointer"};` +
       `box-sizing:border-box;user-select:none;touch-action:none;${job.state === "blocked" ? "outline:1px dashed #fff;" : ""}`);
     d.dataset.job = job.id;
     d.dataset.state = job.state;
@@ -382,7 +382,7 @@ class IngestView extends HTMLElement {
     if (modes.includes("end")) d.append(this.#handle("right", d, job, "end", from, to, track, () => (moved = true)));
     if (modes.includes("move")) d.addEventListener("pointerdown", (ev) => { if (ev.target === d || ev.target === label) this.#drag(ev, d, job, "move", from, to, track, () => (moved = true)); });
     if (canAbort(job.state) && editable) {
-      const stop = el("span", "position:absolute;right:8px;top:0;padding:0 5px;cursor:pointer;background:rgba(0,0,0,.35);border-radius:3px;", "■");
+      const stop = el("span", "position:absolute;right:8px;top:0;padding:0 5px;cursor:pointer;background:rgba(0,0,0,.35);border-radius:0;", "■");
       stop.dataset.role = "stop-now";
       stop.title = tt("ing.stopnow");
       stop.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -470,7 +470,7 @@ class IngestView extends HTMLElement {
     sec.dataset.role = "capacity";
     sec.append(el("div", "font-weight:600;margin-bottom:2px;", tt("ing.capacity")), el("div", "font-size:11px;color:var(--omp-text-dim);margin-bottom:6px;", tt("ing.capacity.hint")));
     for (const h of cap.hosts) {
-      const box = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:6px 10px;margin-bottom:8px;");
+      const box = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:6px 10px;margin-bottom:8px;");
       const head = el("div", "display:flex;gap:10px;align-items:center;margin-bottom:4px;");
       head.append(el("b", "", h.label), el("span", `font-size:11px;color:${h.online ? "var(--omp-preset)" : "var(--omp-error)"};`, h.online ? tt("ing.host.online") : tt("ing.host.offline")));
       box.append(head);
@@ -488,7 +488,7 @@ class IngestView extends HTMLElement {
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
         svg.setAttribute("preserveAspectRatio", "none");
-        svg.style.cssText = "flex:1;height:18px;background:var(--omp-surface);border-radius:2px;";
+        svg.style.cssText = "flex:1;height:18px;background:var(--omp-surface);border-radius:0;";
         const col = level === "hard" ? "#ef5350" : level === "soft" ? "#fb8c00" : "#2f8cff";
         for (const p of points) {
           if (p.use <= 0) continue;

@@ -348,7 +348,7 @@ const ADMIN_SUB_TAB_GROUPS: { id: string; labelKey: I18nKey; tabs: { id: AdminTa
 // Reihenfolge der ersten Ebene; weitere Modul-Gruppen folgen danach.
 const ADMIN_GROUP_ORDER = ["platform", "playout", "production"];
 const SUB_TAB_BUTTON_BASE =
-  "border:1px solid transparent;border-radius:var(--omp-radius);" +
+  "border:1px solid transparent;border-radius:0;" +
   "padding:6px 12px;font-size:var(--omp-font-size-sm);font-family:var(--omp-font);cursor:pointer;";
 
 interface RolloutItem {
@@ -2079,7 +2079,7 @@ class AdminView extends HTMLElement {
 
     if (upd.outdatedInstances > 0) {
       const warn = document.createElement("div");
-      warn.style.cssText = "margin-bottom:12px;padding:6px 10px;border:1px solid var(--omp-warn, #b8860b);border-radius:var(--omp-radius);";
+      warn.style.cssText = "margin-bottom:12px;padding:6px 10px;border:1px solid var(--omp-warn, #b8860b);border-radius:0;";
       warn.textContent =
         tt("adm.e9553d", { p0: upd.outdatedInstances }) +
         tt("adm.9301a7");
@@ -2629,7 +2629,7 @@ class AdminView extends HTMLElement {
       const err = document.createElement("div");
       err.style.cssText =
         "color:var(--omp-error);background:rgba(239,83,80,0.1);border:1px solid var(--omp-error);" +
-        "border-radius:var(--omp-radius);padding:var(--omp-space-2);margin-bottom:var(--omp-space-3);white-space:pre-wrap;";
+        "border-radius:0;padding:var(--omp-space-2);margin-bottom:var(--omp-space-3);white-space:pre-wrap;";
       err.textContent = this.#error;
       this.appendChild(err);
     }
@@ -2860,7 +2860,7 @@ class AdminView extends HTMLElement {
           if (tab.cluster) {
             block.style.cssText =
               "display:flex;flex-direction:column;gap:var(--omp-space-1);padding:6px 10px 8px;" +
-              "border:1px solid var(--omp-border);border-left:3px solid var(--omp-accent-cyan);border-radius:var(--omp-radius);";
+              "border:1px solid var(--omp-border);border-left:3px solid var(--omp-accent-cyan);border-radius:0;";
             const label = document.createElement("div");
             label.setAttribute("data-role", "admin-cluster-label");
             label.textContent = tab.cluster;
@@ -2954,7 +2954,7 @@ class AdminView extends HTMLElement {
   #renderUserForm(): HTMLElement {
     const form = document.createElement("div");
     form.style.cssText =
-      "border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:8px;" +
+      "border:1px solid var(--omp-border);border-radius:0;padding:8px;" +
       "margin-bottom:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;";
 
     const userInput = document.createElement("input");
@@ -3029,7 +3029,7 @@ class AdminView extends HTMLElement {
       const tag = document.createElement("span");
       tag.textContent = "AD";
       tag.title = tt("adm.dir.userTag");
-      tag.style.cssText = "margin-left:6px;font-size:var(--omp-font-size-xs);color:var(--omp-text-dim);border:1px solid var(--omp-border);border-radius:3px;padding:0 4px;";
+      tag.style.cssText = "margin-left:6px;font-size:var(--omp-font-size-xs);color:var(--omp-text-dim);border:1px solid var(--omp-border);border-radius:0;padding:0 4px;";
       nameTd.appendChild(tag);
     }
     tr.appendChild(nameTd);
@@ -3229,7 +3229,7 @@ class AdminView extends HTMLElement {
   #renderOrgForm(): HTMLElement {
     const form = document.createElement("div");
     form.style.cssText =
-      "border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:8px;" +
+      "border:1px solid var(--omp-border);border-radius:0;padding:8px;" +
       "margin-bottom:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;";
 
     const nameInput = document.createElement("input");
@@ -3292,7 +3292,7 @@ class AdminView extends HTMLElement {
     if (this.#storageFeatureDisabled) {
       const info = document.createElement("div");
       info.style.cssText =
-        "border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:var(--omp-space-3);" +
+        "border:1px solid var(--omp-border);border-radius:0;padding:var(--omp-space-3);" +
         "color:var(--omp-text-dim);font-size:var(--omp-font-size-sm);";
       info.innerHTML = `
         <div style="font-weight:600;color:var(--omp-text);margin-bottom:4px;">${tt("adm.074a2f")}</div>
@@ -3390,7 +3390,7 @@ class AdminView extends HTMLElement {
   #renderStorageForm(): HTMLElement {
     const form = document.createElement("div");
     form.style.cssText =
-      "border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:var(--omp-space-3);" +
+      "border:1px solid var(--omp-border);border-radius:0;padding:var(--omp-space-3);" +
       "margin-bottom:var(--omp-space-2);max-width:640px;";
 
     if (!document.getElementById("omp-storage-provider-suggestions")) {
@@ -3568,7 +3568,7 @@ class AdminView extends HTMLElement {
   #renderGroupCreateForm(): HTMLElement {
     const form = document.createElement("div");
     form.style.cssText =
-      "border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:8px;" +
+      "border:1px solid var(--omp-border);border-radius:0;padding:8px;" +
       "margin-bottom:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;";
 
     const nameInput = document.createElement("input");
@@ -4001,7 +4001,7 @@ class AdminView extends HTMLElement {
   #renderAdmissionResults(results: AdmissionResult[]): HTMLElement {
     const box = document.createElement("div");
     box.style.cssText =
-      "border:1px solid var(--omp-error);border-radius:var(--omp-radius);padding:var(--omp-space-2);margin-top:var(--omp-space-3);";
+      "border:1px solid var(--omp-error);border-radius:0;padding:var(--omp-space-2);margin-top:var(--omp-space-3);";
     const title = document.createElement("div");
     title.style.cssText = "font-weight:600;color:var(--omp-error);margin-bottom:var(--omp-space-2);";
     title.textContent = tt("adm.7003e3");
@@ -4278,7 +4278,7 @@ class AdminView extends HTMLElement {
     const box = document.createElement("div");
     box.setAttribute("data-role", "cluster-quorum");
     box.style.cssText =
-      "margin-bottom:var(--omp-space-3);padding:var(--omp-space-3);border:1px solid var(--omp-error);border-radius:var(--omp-radius);background:rgba(239,83,80,0.1);";
+      "margin-bottom:var(--omp-space-3);padding:var(--omp-space-3);border:1px solid var(--omp-error);border-radius:0;background:rgba(239,83,80,0.1);";
     const head = document.createElement("div");
     head.style.cssText = "font-weight:700;margin-bottom:var(--omp-space-1);";
     head.textContent = c.soloPending ? tt("adm.cl.pendingTitle") : tt("adm.cl.lostTitle");
@@ -4404,7 +4404,7 @@ class AdminView extends HTMLElement {
   #renderClusterJoinForm(): HTMLElement {
     const form = document.createElement("div");
     form.style.cssText =
-      "border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:var(--omp-space-3);" +
+      "border:1px solid var(--omp-border);border-radius:0;padding:var(--omp-space-3);" +
       "margin-bottom:var(--omp-space-3);";
 
     const hint = document.createElement("div");
@@ -4432,7 +4432,7 @@ class AdminView extends HTMLElement {
 
     const preview = document.createElement("pre");
     preview.style.cssText =
-      "background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:var(--omp-radius);" +
+      "background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:0;" +
       "padding:var(--omp-space-2);font-family:var(--omp-font-mono);font-size:var(--omp-font-size-xs);" +
       "white-space:pre-wrap;word-break:break-all;margin:0 0 var(--omp-space-2) 0;";
     preview.textContent = this.#buildClusterJoinSnippet();

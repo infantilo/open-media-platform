@@ -199,7 +199,7 @@ export class FilesView extends HTMLElement {
       else {
         const pct = freePercent(r.free, r.total);
         if (pct !== null) {
-          const track = el("div", "height:6px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:3px;margin-top:4px;overflow:hidden;");
+          const track = el("div", "height:6px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:0;margin-top:4px;overflow:hidden;");
           track.append(el("div", `height:100%;width:${(100 - pct).toFixed(0)}%;background:${pct < 10 ? "var(--omp-danger,#d44)" : "var(--omp-accent-cyan)"};`));
           card.append(track, el("div", DIM, t("filesv.root.free", { p0: fmtBytes(r.free), p1: fmtBytes(r.total) })));
         }

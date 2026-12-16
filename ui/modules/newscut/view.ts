@@ -92,7 +92,7 @@ function btn(text: string, role: string, onClick: () => void): HTMLButtonElement
   return b;
 }
 const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
-const BOX = "border:1px solid var(--omp-border);border-radius:4px;padding:8px;box-sizing:border-box;min-width:0;";
+const BOX = "border:1px solid var(--omp-border);border-radius:0;padding:8px;box-sizing:border-box;min-width:0;";
 const ROW = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;";
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -325,7 +325,7 @@ class NewsCutView extends HTMLElement {
   #showTrimFrame(ref: string, frame: number, label: string, x: number, y: number) {
     const rate = this.#sources.get(ref)?.rate ?? this.#data!.project.rate;
     if (!this.#trimBox) {
-      const box = el("div", "position:fixed;z-index:50;width:320px;pointer-events:none;background:#000;border:1px solid var(--omp-border);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.6);");
+      const box = el("div", "position:fixed;z-index:50;width:320px;pointer-events:none;background:#000;border:1px solid var(--omp-border);border-radius:0;box-shadow:0 8px 24px rgba(0,0,0,.6);");
       box.setAttribute("data-role", "nc-trim-frame");
       this.#trimPlayer.video.setAttribute("data-role", "nc-trim-video");
       this.#trimPlayer.video.muted = true;
@@ -551,7 +551,7 @@ class NewsCutView extends HTMLElement {
     live.title = t("nc.liveHint");
     this.#liveButton = live;
     record.style.minWidth = "220px";
-    const meter = el("div", "display:inline-block;width:140px;height:10px;background:rgba(128,128,128,0.25);border-radius:2px;overflow:hidden;vertical-align:middle;");
+    const meter = el("div", "display:inline-block;width:140px;height:10px;background:rgba(128,128,128,0.25);border-radius:0;overflow:hidden;vertical-align:middle;");
     meter.setAttribute("data-role", "nc-vo-meter");
     meter.title = t("nc.meterHint");
     meter.append(this.#meterBar);
@@ -866,7 +866,7 @@ class NewsCutView extends HTMLElement {
         const box = el(
           "div",
           `position:absolute;top:1px;bottom:1px;left:${c.at * scale}px;width:${Math.max(2, clipLen(c) * scale)}px;overflow:hidden;white-space:nowrap;` +
-            `font-size:var(--omp-font-size-xs);padding:0 8px;box-sizing:border-box;cursor:grab;border-radius:3px;color:#fff;` +
+            `font-size:var(--omp-font-size-xs);padding:0 8px;box-sizing:border-box;cursor:grab;border-radius:0;color:#fff;` +
             `background:${track === "v" ? "#3a5a7d" : track === "a1" ? "#4a7d4a" : "#7d5a3a"};border:2px solid ${c.id === this.#selected ? "#fff" : "transparent"};`,
           title,
         );
@@ -906,7 +906,7 @@ class NewsCutView extends HTMLElement {
     const bar = el("div", `position:relative;height:16px;width:${width}px;flex-shrink:0;background:rgba(128,128,128,0.28);cursor:col-resize;touch-action:none;user-select:none;`);
     bar.setAttribute("data-role", "nc-ruler");
     bar.title = t("nc.rulerHint");
-    const handle = el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale - 4}px;width:10px;background:var(--omp-error);pointer-events:none;border-radius:2px;`);
+    const handle = el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale - 4}px;width:10px;background:var(--omp-error);pointer-events:none;border-radius:0;`);
     handle.dataset.cursorOffset = "-4";
     bar.append(handle);
     bar.addEventListener("pointerdown", (down) => {
@@ -1345,7 +1345,7 @@ class NewsCutView extends HTMLElement {
       if (j.state === "running" || j.state === "queued") {
         // Fortschrittsbalken fester Höhe (kein Layout-Sprung beim Wechsel wartet → läuft)
         row.dataset.role = "nc-job-progress";
-        const bar = el("div", "height:4px;background:var(--omp-surface-raised);border-radius:2px;overflow:hidden;margin:2px 0 4px;");
+        const bar = el("div", "height:4px;background:var(--omp-surface-raised);border-radius:0;overflow:hidden;margin:2px 0 4px;");
         bar.setAttribute("role", "progressbar");
         bar.setAttribute("aria-valuenow", String(j.progress ?? 0));
         bar.append(el("div", `height:100%;width:${j.state === "running" ? j.progress ?? 0 : 0}%;background:var(--omp-info);transition:width .4s;`));

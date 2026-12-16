@@ -42,12 +42,12 @@ class OmpSubtitleAsrPanel extends HTMLElement {
       .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
       .row > label { min-width: 120px; color: #aaa; }
       omp-source-selector { display: block; width: 100%; margin-bottom: 6px; }
-      select, input[type=text] { background: #222; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 3px 6px; font-size: 12px; }
-      button { background: #333; color: #eee; border: 1px solid #555; border-radius: 3px; cursor: pointer; font-size: 12px; padding: 4px 10px; }
-      .chip { padding: 1px 8px; border-radius: 9px; background: #333; }
+      select, input[type=text] { background: #222; color: #eee; border: 1px solid #555; border-radius: 0; padding: 3px 6px; font-size: 12px; }
+      button { background: #333; color: #eee; border: 1px solid #555; border-radius: 0; cursor: pointer; font-size: 12px; padding: 4px 10px; }
+      .chip { padding: 1px 8px; border-radius: 0; background: #333; }
       .chip.ok { background: #1f5a2c; } .chip.busy { background: #6b5a14; } .chip.err { background: #7a2323; }
-      .last { background: #111; border: 1px solid #333; border-radius: 4px; padding: 6px 8px; min-height: 2.4em; white-space: pre-wrap; font-size: 14px; }
-      .cues { max-height: 160px; overflow: auto; background: #151515; border: 1px solid #2a2a2a; border-radius: 4px; padding: 4px 8px; color: #bbb; }
+      .last { background: #111; border: 1px solid #333; border-radius: 0; padding: 6px 8px; min-height: 2.4em; white-space: pre-wrap; font-size: 14px; }
+      .cues { max-height: 160px; overflow: auto; background: #151515; border: 1px solid #2a2a2a; border-radius: 0; padding: 4px 8px; color: #bbb; }
       .cues div { padding: 1px 0; white-space: pre-wrap; } .cues b { color: #777; font-weight: normal; margin-right: 6px; }
       p { color: #888; margin: 4px 0; }
     `;

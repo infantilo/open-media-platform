@@ -40,17 +40,17 @@ const STYLE = `
 .sel { position: absolute; border: 1px solid #00c8ff; box-sizing: border-box; }
 .hd { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; background: #fff; border: 1px solid #00c8ff; box-sizing: border-box; pointer-events: auto; }
 .guide { position: absolute; background: #ff3b81; }
-.tl { border: 1px solid var(--omp-border, #2e3338); border-radius: 4px; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.tl { border: 1px solid var(--omp-border, #2e3338); border-radius: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
 .tl .hd2 { display: flex; gap: 6px; align-items: center; }
 .tl .row { display: grid; grid-template-columns: 110px 1fr; gap: 6px; align-items: center; }
 .tl .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.tl .nm.on { color: #fff; background: var(--omp-info, #4285f4); border-radius: 3px; padding: 0 3px; }
-.tl .track { position: relative; height: 16px; background: var(--omp-bg-2, #1c1f22); border-radius: 3px; }
-.tl .bar { position: absolute; top: 2px; height: 12px; border-radius: 3px; background: #4285f4; cursor: grab; box-sizing: border-box; min-width: 4px; }
+.tl .nm.on { color: #fff; background: var(--omp-info, #4285f4); border-radius: 0; padding: 0 3px; }
+.tl .track { position: relative; height: 16px; background: var(--omp-bg-2, #1c1f22); border-radius: 0; }
+.tl .bar { position: absolute; top: 2px; height: 12px; border-radius: 0; background: #4285f4; cursor: grab; box-sizing: border-box; min-width: 4px; }
 .tl .bar.out { background: #d97706; }
-.tl .bar .gr { position: absolute; right: 0; top: 0; width: 6px; height: 100%; cursor: ew-resize; background: rgba(255,255,255,.45); border-radius: 0 3px 3px 0; }
+.tl .bar .gr { position: absolute; right: 0; top: 0; width: 6px; height: 100%; cursor: ew-resize; background: rgba(255,255,255,.45); border-radius: 0; }
 .tl .ruler { position: relative; height: 12px; color: var(--omp-text-dim, #9aa0a6); font-size: 10px; }
-.layers { display: flex; flex-direction: column; border: 1px solid var(--omp-border, #2e3338); border-radius: 4px; max-height: 360px; overflow: auto; }
+.layers { display: flex; flex-direction: column; border: 1px solid var(--omp-border, #2e3338); border-radius: 0; max-height: 360px; overflow: auto; }
 .ly { display: flex; align-items: center; gap: 4px; padding: 3px 6px; cursor: pointer; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
 .ly.on { background: var(--omp-info, #4285f4); color: #fff; }
 .ly .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -58,10 +58,10 @@ const STYLE = `
 .pp h4 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 11px; color: var(--omp-text-dim, #9aa0a6); text-transform: uppercase; letter-spacing: .05em; }
 .pp label { color: var(--omp-text-dim, #9aa0a6); }
 .pp .two { display: flex; gap: 4px; }
-button.s { cursor: pointer; font: inherit; padding: 3px 8px; border-radius: 4px; border: 1px solid var(--omp-border, #3a3f45); background: var(--omp-surface-raised, #2f3339); color: inherit; }
+button.s { cursor: pointer; font: inherit; padding: 3px 8px; border-radius: 0; border: 1px solid var(--omp-border, #3a3f45); background: var(--omp-surface-raised, #2f3339); color: inherit; }
 button.s:disabled { opacity: .4; cursor: default; }
 button.s.on { background: var(--omp-info, #4285f4); border-color: var(--omp-info, #4285f4); color: #fff; }
-input, select, textarea { font: inherit; padding: 2px 5px; border-radius: 4px; background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed); border: 1px solid var(--omp-border, #2e3338); min-width: 0; width: 100%; box-sizing: border-box; }
+input, select, textarea { font: inherit; padding: 2px 5px; border-radius: 0; background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed); border: 1px solid var(--omp-border, #2e3338); min-width: 0; width: 100%; box-sizing: border-box; }
 input[type=color] { padding: 0 2px; height: 22px; width: 40px; flex: none; }
 textarea { min-height: 54px; resize: vertical; }
 `;
@@ -375,7 +375,7 @@ export class CanvasEditor {
     const save = (next: typeof acts) => this.#commit(setActions(this.scene, next));
     acts.forEach((a, ai) => {
       const card = document.createElement("div");
-      card.style.cssText = "border:1px solid var(--omp-border,#2e3338);border-radius:4px;padding:4px;display:flex;flex-direction:column;gap:3px";
+      card.style.cssText = "border:1px solid var(--omp-border,#2e3338);border-radius:0;padding:4px;display:flex;flex-direction:column;gap:3px";
       const top = document.createElement("div");
       top.style.cssText = "display:flex;gap:4px";
       const nm = document.createElement("input");

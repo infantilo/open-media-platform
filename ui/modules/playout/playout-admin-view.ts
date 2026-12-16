@@ -350,7 +350,7 @@ class PlayoutAdminView extends HTMLElement {
       return;
     }
     for (const g of groupByCorrelation(this.#log)) {
-      const card = el("div", "margin-bottom:8px;padding:6px 10px;border:1px solid rgba(255,255,255,0.08);border-radius:var(--omp-radius);font-size:12px;");
+      const card = el("div", "margin-bottom:8px;padding:6px 10px;border:1px solid rgba(255,255,255,0.08);border-radius:0;font-size:12px;");
       card.append(el("div", "font-weight:600;", tt("pav.53fc17", { p0: g.event, p1: this.#name(g.origin), p2: new Date(g.at).toLocaleString(dateLocale()) })));
       for (const r of g.items) {
         const line = el("div", `color:${TONE[statusTone(r.status)]};padding-left:12px;`,

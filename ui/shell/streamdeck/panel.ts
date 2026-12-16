@@ -14,7 +14,7 @@ export function createDeckToggle(buttonStyle: string): { button: HTMLButtonEleme
   const panel = document.createElement("div");
   panel.style.cssText =
     "display:none;position:fixed;right:12px;bottom:56px;width:fit-content;max-width:96vw;max-height:80vh;overflow:auto;" +
-    "z-index:1000001;background:var(--omp-surface);border:1px solid var(--omp-border);border-radius:var(--omp-radius);box-shadow:0 4px 16px rgba(0,0,0,0.6);";
+    "z-index:1000001;background:var(--omp-surface);border:1px solid var(--omp-border);border-radius:0;box-shadow:0 4px 16px rgba(0,0,0,0.6);";
   addPanelClose(panel, t("app.close"));
   button.addEventListener("click", () => {
     if (panel.style.display === "none") {

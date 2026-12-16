@@ -99,7 +99,7 @@ const NETFLOWS_TAB: TabDef = { id: "netflows", labelKey: "app.tab.netflows", ele
 const ADMIN_TAB: TabDef = { id: "admin", labelKey: "app.tab.admin", element: "omp-admin-view" };
 
 const TAB_BUTTON_BASE =
-  "border:1px solid transparent;border-radius:var(--omp-radius);" +
+  "border:1px solid transparent;border-radius:0;" +
   "padding:6px 10px;font-size:var(--omp-font-size-sm);font-family:var(--omp-font);cursor:pointer;white-space:nowrap;flex:0 0 auto;";
 
 // S6 (docs/berichte/REVIEW-2026-07-17-SKALIERUNG-24-7.md: "Workflow-Auswahl in
@@ -127,12 +127,12 @@ function makeBarMenu(label: string, title: string, items: HTMLButtonElement[]): 
   btn.textContent = `${label} ▾`;
   btn.title = title;
   btn.style.cssText =
-    "white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);" +
+    "white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);border-radius:0;" +
     "background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:inherit;";
   const pop = document.createElement("div");
   pop.style.cssText =
     "display:none;position:absolute;right:0;top:100%;margin-top:4px;z-index:3000;min-width:160px;flex-direction:column;gap:4px;" +
-    "background:var(--omp-surface-raised,#1b2233);border:1px solid var(--omp-border);border-radius:var(--omp-radius);" +
+    "background:var(--omp-surface-raised,#1b2233);border:1px solid var(--omp-border);border-radius:0;" +
     "box-shadow:0 6px 24px rgba(0,0,0,.5);padding:6px;box-sizing:border-box;";
   for (const it of items) {
     it.style.width = "100%";
@@ -355,7 +355,7 @@ class AppShell extends HTMLElement {
     bar.setAttribute("data-role", "app-bar");
     bar.style.cssText =
       "display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;" +
-      "height:var(--omp-appbar-height);background:linear-gradient(180deg,#0d1424,#0a101d);" +
+      "height:var(--omp-appbar-height);background:#0b1220;" +
       "border-bottom:1px solid var(--omp-border);box-shadow:0 1px 0 rgba(25,211,243,0.08), 0 4px 18px rgba(0,0,0,0.35);padding:0 var(--omp-space-3);box-sizing:border-box;" +
       "font-family:var(--omp-font);color:var(--omp-text);";
 
@@ -399,7 +399,7 @@ class AppShell extends HTMLElement {
     // Stream Deck (Kap. 40): Verbindung/Simulator gehört der App, nicht einer Ansicht — das Gerät bleibt
     // beim Tab-Wechsel verbunden (Konsole ⇄ Flow-Editor), die Tabs des Brokers wechseln mit der Ansicht.
     const deck = createDeckToggle(
-      "white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);" +
+      "white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);border-radius:0;" +
         "background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:var(--omp-font-size-xs);",
     );
     deck.button.setAttribute("data-role", "deck-toggle");
@@ -413,7 +413,7 @@ class AppShell extends HTMLElement {
     mark.textContent = t("tl.mark");
     mark.title = t("tl.mark.title");
     mark.style.cssText =
-      "white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);" +
+      "white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);border-radius:0;" +
       "background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:var(--omp-font-size-xs);";
     mark.addEventListener("click", async () => {
       const note = await askNote("marker");

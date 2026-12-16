@@ -36,7 +36,7 @@ export class ComparePanel {
   async #build(): Promise<void> {
     const r = await call<{ items: ListItem[] }>("GET", "/items?limit=200");
     const others = (r.data.items ?? []).filter((i) => i.assetId !== this.#id);
-    const box = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:8px;");
+    const box = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:10px;display:flex;flex-direction:column;gap:8px;");
     box.append(el("div", "color:var(--omp-text-dim);font-size:12px;", tt("rv.cmp.hint")));
     const row = (label: string, ctl: HTMLElement, hint = "") => {
       const r2 = el("label", "display:flex;gap:8px;align-items:center;");
@@ -104,7 +104,7 @@ export class ComparePanel {
   }
 
   #renderResult(rep: CompareReport): void {
-    const box = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:6px;");
+    const box = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:10px;display:flex;flex-direction:column;gap:6px;");
     box.dataset.role = "compare-result";
     const color = rep.overall === "pass" ? statusColor("pass") : rep.overall === "fail" ? statusColor("fail") : statusColor("warn");
     box.append(el("div", `font-weight:700;color:${color};`, tt(`rv.cmp.overall.${rep.overall}`)));

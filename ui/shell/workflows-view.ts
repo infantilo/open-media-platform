@@ -251,12 +251,12 @@ const WF_CSS = `
 .wf-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--omp-space-2); margin-bottom:var(--omp-space-3); }
 .wf-toolbar .wf-title { display:flex; align-items:baseline; gap:10px; margin-right:auto; }
 .wf-toolbar .wf-count { font-size:var(--omp-font-size-sm); color:var(--omp-text-dim); }
-.wf-toolbar label.wf-import { font-size:12px; cursor:pointer; border:1px solid var(--omp-border); border-radius:var(--omp-radius); padding:5px 10px; background:var(--omp-surface-raised); }
+.wf-toolbar label.wf-import { font-size:12px; cursor:pointer; border:1px solid var(--omp-border); border-radius:0; padding:5px 10px; background:var(--omp-surface-raised); }
 .wf-toolbar label.wf-import:hover { border-color:var(--omp-info); }
 .wf-options { display:flex; flex-wrap:wrap; align-items:center; gap:var(--omp-space-2); margin-bottom:var(--omp-space-3); }
 .wf-options .wf-bind { font-size:11px; color:var(--omp-text-dim); cursor:pointer; display:inline-flex; align-items:center; gap:4px; margin-left:auto; }
 .wf-pills { display:inline-flex; gap:6px; flex-wrap:wrap; }
-.wf-pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:3px 10px; border-radius:999px; cursor:pointer;
+.wf-pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:3px 10px; border-radius:0; cursor:pointer;
   background:var(--omp-surface-raised); border:1px solid var(--omp-border); color:var(--omp-text-dim); }
 .wf-pill b { font-weight:700; color:var(--omp-text); }
 .wf-pill .wf-dot { width:8px; height:8px; border-radius:50%; background:var(--wf-c, var(--omp-text-dim)); }
@@ -264,18 +264,18 @@ const WF_CSS = `
 .wf-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:var(--omp-space-3); align-items:stretch; }
 .wf-card { --wf-c:var(--omp-text-dim); position:relative; display:flex; flex-direction:column; gap:10px; padding:14px 16px 12px; min-height:300px;
   background:linear-gradient(180deg, color-mix(in srgb, var(--wf-c) 9%, var(--omp-surface)) 0, var(--omp-surface) 120px);
-  border:1px solid var(--omp-border); border-top:3px solid var(--wf-c); border-radius:calc(var(--omp-radius) + 4px);
+  border:1px solid var(--omp-border); border-top:3px solid var(--wf-c); border-radius:0;
   box-shadow:0 1px 2px rgba(0,0,0,.25); transition:box-shadow .15s, transform .15s, border-color .15s; }
 .wf-card:hover { box-shadow:0 8px 26px rgba(0,0,0,.35); transform:translateY(-1px); border-color:color-mix(in srgb, var(--wf-c) 45%, var(--omp-border)); }
 .wf-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; min-height:44px; }
 .wf-head .wf-name { font-size:15px; font-weight:650; line-height:1.25; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; word-break:break-word; }
 .wf-state { flex:none; display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
-  padding:3px 10px; border-radius:999px; color:var(--wf-c); border:1px solid color-mix(in srgb, var(--wf-c) 55%, transparent); background:color-mix(in srgb, var(--wf-c) 12%, transparent); }
+  padding:3px 10px; border-radius:0; color:var(--wf-c); border:1px solid color-mix(in srgb, var(--wf-c) 55%, transparent); background:color-mix(in srgb, var(--wf-c) 12%, transparent); }
 .wf-state i { width:8px; height:8px; border-radius:50%; background:var(--wf-c); }
 .wf-state.wf-live i { animation:wf-pulse 1.4s ease-in-out infinite; }
 @keyframes wf-pulse { 0%,100% { box-shadow:0 0 0 0 color-mix(in srgb, var(--wf-c) 70%, transparent); } 50% { box-shadow:0 0 0 5px transparent; } }
 .wf-facts { display:flex; flex-wrap:wrap; gap:6px; min-height:24px; align-content:flex-start; }
-.wf-chip { font-size:11px; padding:2px 9px; border-radius:999px; background:var(--omp-surface-raised); border:1px solid var(--omp-border); color:var(--omp-text-dim); white-space:nowrap; }
+.wf-chip { font-size:11px; padding:2px 9px; border-radius:0; background:var(--omp-surface-raised); border:1px solid var(--omp-border); color:var(--omp-text-dim); white-space:nowrap; }
 .wf-chip.wf-strong { color:var(--omp-text); }
 .wf-desc { font-size:12px; color:var(--omp-text-dim); line-height:1.4; min-height:34px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 .wf-body { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:8px; }
@@ -285,11 +285,11 @@ const WF_CSS = `
 .wf-plan[open] > summary::before { transform:rotate(90deg); }
 .wf-plan[open] > summary { color:var(--omp-text); }
 .wf-plan .wf-plan-inner { max-height:230px; overflow:auto; padding-top:4px; }
-.wf-err { color:var(--omp-error); font-size:11px; white-space:pre-wrap; border-left:3px solid var(--omp-error); padding:3px 8px; background:rgba(239,83,80,.08); border-radius:0 4px 4px 0; max-height:80px; overflow:auto; }
+.wf-err { color:var(--omp-error); font-size:11px; white-space:pre-wrap; border-left:3px solid var(--omp-error); padding:3px 8px; background:rgba(239,83,80,.08); border-radius:0; max-height:80px; overflow:auto; }
 .wf-foot { margin-top:auto; display:flex; flex-direction:column; gap:8px; padding-top:10px; border-top:1px solid var(--omp-border); }
 .wf-run { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
 .wf-run button { height:38px; font-weight:650; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
-.wf-run .wf-start:not(:disabled) { background:linear-gradient(180deg, #43a047, #2e7d32); border-color:#2e7d32; color:#fff; box-shadow:0 4px 14px rgba(67,160,71,.3); }
+.wf-run .wf-start:not(:disabled) { background:#388e3c; border-color:#2e7d32; color:#fff; box-shadow:0 4px 14px rgba(67,160,71,.3); }
 .wf-run .wf-stop:not(:disabled) { background:transparent; border-color:var(--omp-error); color:var(--omp-error); }
 .wf-run .wf-stop:not(:disabled):hover { background:rgba(239,83,80,.14); }
 .wf-run .wf-pause:not(:disabled) { border-color:var(--omp-info); color:var(--omp-info); }
@@ -512,7 +512,7 @@ class WorkflowsView extends HTMLElement {
     const box = document.createElement("div");
     box.setAttribute("data-role", "workflow-state-holds");
     box.style.cssText =
-      "font-size:11px;padding:6px 8px;border-radius:4px;border:1px solid var(--omp-cue,#fb8c00);background:rgba(251,140,0,.08);display:flex;flex-direction:column;gap:6px;";
+      "font-size:11px;padding:6px 8px;border-radius:0;border:1px solid var(--omp-cue,#fb8c00);background:rgba(251,140,0,.08);display:flex;flex-direction:column;gap:6px;";
     for (const role of roles) {
       const line = document.createElement("div");
       line.setAttribute("data-role", "workflow-state-hold");
@@ -558,7 +558,7 @@ class WorkflowsView extends HTMLElement {
       const warn = document.createElement("div");
       warn.setAttribute("data-role", "workflow-plan-warnings");
       warn.style.cssText =
-        "font-size:11px;padding:4px 8px;border-radius:4px;border:1px solid var(--omp-cue,#fb8c00);background:rgba(251,140,0,.08);";
+        "font-size:11px;padding:4px 8px;border-radius:0;border:1px solid var(--omp-cue,#fb8c00);background:rgba(251,140,0,.08);";
       for (const w of plan.warnings) {
         const line = document.createElement("div");
         line.textContent = `⚠ ${w}`;
@@ -840,7 +840,7 @@ class WorkflowsView extends HTMLElement {
         const color: Record<string, string> = { error: "var(--omp-error)", warn: "var(--omp-cue)", info: "var(--omp-text-dim)" };
         if (report.issues.length > 0) {
           const box = document.createElement("div");
-          box.style.cssText = "margin-bottom:var(--omp-space-3);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:6px 8px;font-size:12px;max-height:150px;overflow:auto;";
+          box.style.cssText = "margin-bottom:var(--omp-space-3);border:1px solid var(--omp-border);border-radius:0;padding:6px 8px;font-size:12px;max-height:150px;overflow:auto;";
           for (const i of report.issues) {
             const line = document.createElement("div");
             line.style.cssText = `color:${color[i.level] ?? "inherit"};padding:1px 0;overflow-wrap:anywhere;`;
@@ -857,7 +857,7 @@ class WorkflowsView extends HTMLElement {
         if (report.exists) {
           const ex = report.exists;
           const box = document.createElement("div");
-          box.style.cssText = "margin-bottom:var(--omp-space-3);border:1px solid var(--omp-cue);border-radius:var(--omp-radius);padding:8px 10px;font-size:12px;background:rgba(251,140,0,.06);";
+          box.style.cssText = "margin-bottom:var(--omp-space-3);border:1px solid var(--omp-cue);border-radius:0;padding:8px 10px;font-size:12px;background:rgba(251,140,0,.06);";
           const head = document.createElement("div");
           head.style.cssText = "font-weight:600;margin-bottom:6px;";
           head.textContent = tt("wf.io.exists", { p0: ex.name, p1: ex.status });
@@ -1654,7 +1654,7 @@ class WorkflowsView extends HTMLElement {
     // Leer-Rollen-Guard).
     const rolesSummary = document.createElement("div");
     rolesSummary.style.cssText =
-      "border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:8px 10px;margin-bottom:8px;" +
+      "border:1px solid var(--omp-border);border-radius:0;padding:8px 10px;margin-bottom:8px;" +
       "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
     const roleCount = this.#formRoles.filter((r) => r.name && r.nodeType).length;
     const connCount = this.#formConnections.filter((c) => c.fromRole && c.toRole).length;

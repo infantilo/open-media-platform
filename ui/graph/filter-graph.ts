@@ -316,7 +316,7 @@ export function openFilterGraphEditor(
   search.setAttribute("data-role", "filter-search");
   const list = h("div", "");
   const filterItem = (f: FFFilterEntry) => {
-    const item = h("div", "padding:3px 4px;cursor:pointer;border-radius:3px;");
+    const item = h("div", "padding:3px 4px;cursor:pointer;border-radius:0;");
     item.setAttribute("data-filter", f.name);
     item.title = `${f.name} (${f.io})\n${f.description}`;
     const dots = h("span", "float:right;display:flex;gap:2px;margin-top:3px;");
@@ -631,8 +631,8 @@ export function openFilterGraphEditor(
     g.style.cursor = "move";
     const headerColor = node.kind === "input" ? "#4a7d4a" : node.kind === "output" ? "#7d4a4a" : "#3a5a7d";
     g.append(
-      svgEl("rect", { width: NODE_WIDTH, height, rx: 6, fill: "#2a2a2a", stroke: node.id === selected ? "#e0c05b" : "#555", "stroke-width": node.id === selected ? 2 : 1 }),
-      svgEl("rect", { width: NODE_WIDTH, height: HEADER_HEIGHT, rx: 6, fill: headerColor }),
+      svgEl("rect", { width: NODE_WIDTH, height, rx: 0, fill: "#2a2a2a", stroke: node.id === selected ? "#e0c05b" : "#555", "stroke-width": node.id === selected ? 2 : 1 }),
+      svgEl("rect", { width: NODE_WIDTH, height: HEADER_HEIGHT, rx: 0, fill: headerColor }),
     );
     const text = (x: number, y: number, content: string, fill = "#fff", size = 12) => {
       const el = svgEl("text", { x, y, fill, "font-size": size });

@@ -18,13 +18,13 @@ h2{margin:0 0 6px;font-size:15px} h3{margin:12px 0 4px;font-size:13px}
 .hint{font-size:12px;opacity:.75;margin:0 0 8px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
 label{display:flex;gap:6px;align-items:center;font-size:13px}
-select,input,textarea,button{font:inherit;color:inherit;background:var(--omp-surface-raised,#222);border:1px solid var(--omp-border,#444);border-radius:var(--omp-radius,4px);padding:3px 6px}
+select,input,textarea,button{font:inherit;color:inherit;background:var(--omp-surface-raised,#222);border:1px solid var(--omp-border,#444);border-radius:0;padding:3px 6px}
 textarea{width:100%;min-height:150px;box-sizing:border-box;font-family:monospace;font-size:12px}
 .err{color:var(--omp-error,#e55);min-height:1.2em;font-size:13px}
 .ok{color:var(--omp-success,#4c4);font-size:13px}
 .sim{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
-.unit{background:#111;border-radius:8px;padding:8px}
-.lcd{font-family:monospace;font-size:11px;background:#1b2a1b;color:#9f9;padding:3px 5px;border-radius:3px;white-space:pre;overflow:hidden}
+.unit{background:#111;border-radius:0;padding:8px}
+.lcd{font-family:monospace;font-size:11px;background:#1b2a1b;color:#9f9;padding:3px 5px;border-radius:0;white-space:pre;overflow:hidden}
 .strips{display:flex;gap:4px;margin-top:6px}
 .strip{display:flex;flex-direction:column;align-items:center;gap:3px;width:44px}
 .strip.master{justify-content:flex-end}
@@ -379,7 +379,7 @@ export function createMidiToggle(buttonStyle: string): { button: HTMLButtonEleme
   const panel = document.createElement("div");
   panel.style.cssText =
     "display:none;position:fixed;right:12px;bottom:56px;width:fit-content;max-width:96vw;max-height:80vh;overflow:auto;" +
-    "z-index:1000001;background:var(--omp-surface);border:1px solid var(--omp-border);border-radius:var(--omp-radius);box-shadow:0 4px 16px rgba(0,0,0,0.6);";
+    "z-index:1000001;background:var(--omp-surface);border:1px solid var(--omp-border);border-radius:0;box-shadow:0 4px 16px rgba(0,0,0,0.6);";
   addPanelClose(panel, t("app.close"));
   button.addEventListener("click", () => {
     if (panel.style.display === "none") {

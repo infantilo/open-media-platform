@@ -21,7 +21,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
 }
 
 const DIM = "color:var(--omp-text-dim);";
-const BOX = "border:1px solid var(--omp-border);border-radius:8px;padding:12px 14px;margin-bottom:16px;";
+const BOX = "border:1px solid var(--omp-border);border-radius:0;padding:12px 14px;margin-bottom:16px;";
 
 function field(label: string, input: HTMLElement, width = ""): HTMLElement {
   const w = el("label", `display:flex;flex-direction:column;gap:2px;${width ? `width:${width};` : ""}`);
@@ -184,7 +184,7 @@ class AudioRulesView extends HTMLElement {
         tt("arv.3beb81")));
     if (this.#channelId) {
       const own = this.#source === "channel";
-      this.append(el("div", `margin:0 0 10px;padding:6px 10px;border-radius:3px;max-width:900px;${own ? "background:#0e4a63;color:#27e0f0;" : "background:#4a3a0e;color:#ffd27a;"}`,
+      this.append(el("div", `margin:0 0 10px;padding:6px 10px;border-radius:0;max-width:900px;${own ? "background:#0e4a63;color:#27e0f0;" : "background:#4a3a0e;color:#ffd27a;"}`,
         own ? tt("arv.chOwn") : tt("arv.chInherit")));
     }
     if (this.#error) this.append(el("div", "color:var(--omp-danger,#d33);margin-bottom:8px;white-space:pre-wrap;", this.#error));
@@ -419,7 +419,7 @@ class AudioRulesView extends HTMLElement {
         tr.append(el("td", `${DIM}padding:1px 8px;`, tt("arv.d8b559", { p0: n })));
         chans.forEach((_, c) => {
           const on = spec.tracks?.[c] === n;
-          const cellBtn = el("button", `width:26px;height:20px;padding:0;border-radius:4px;border:1px solid var(--omp-border);${on ? "background:var(--omp-accent-cyan,#19d3f3);" : "background:transparent;"}`, on ? "●" : "");
+          const cellBtn = el("button", `width:26px;height:20px;padding:0;border-radius:0;border:1px solid var(--omp-border);${on ? "background:var(--omp-accent-cyan,#19d3f3);" : "background:transparent;"}`, on ? "●" : "");
           cellBtn.title = on ? tt("arv.7aef65") : tt("arv.67c872", { p0: n, p1: chans[c] });
           cellBtn.addEventListener("click", () => {
             m.groups[gid] = toggleTrack(spec, c, n, chans.length);

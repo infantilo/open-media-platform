@@ -727,7 +727,7 @@ class SchedulerView extends HTMLElement {
       const item = document.createElement("span");
       item.style.cssText = "display:inline-flex;align-items:center;gap:3px;";
       const sw = document.createElement("span");
-      sw.style.cssText = `display:inline-block;width:10px;height:10px;border-radius:2px;background:${this.#levelColor(lvl, lvl === "ok" ? 60 : null, 85)};`;
+      sw.style.cssText = `display:inline-block;width:10px;height:10px;border-radius:0;background:${this.#levelColor(lvl, lvl === "ok" ? 60 : null, 85)};`;
       item.append(sw, txt);
       legend.appendChild(item);
     }
@@ -1087,7 +1087,7 @@ class SchedulerView extends HTMLElement {
       el.dataset.role = "run-bar";
       el.style.cssText =
         `position:absolute;top:${laneTop}px;height:5px;left:${pos.left}%;width:${pos.width}%;` +
-        `background:${color};border-radius:2px;z-index:1;`;
+        `background:${color};border-radius:0;z-index:1;`;
       el.title = lines.join("\n");
       track.appendChild(el);
       if (early) {
@@ -1099,7 +1099,7 @@ class SchedulerView extends HTMLElement {
           gap.style.cssText =
             `position:absolute;top:${laneTop}px;height:5px;left:${miss.left}%;width:${miss.width}%;` +
             "background-image:repeating-linear-gradient(45deg, var(--omp-warning, #e0a030) 0 2px, transparent 2px 5px);" +
-            "opacity:0.6;border-radius:2px;z-index:1;";
+            "opacity:0.6;border-radius:0;z-index:1;";
           gap.title = el.title;
           track.appendChild(gap);
         }
@@ -1226,7 +1226,7 @@ class SchedulerView extends HTMLElement {
       `position:absolute;top:${(ROW_HEIGHT_PX - BAR_HEIGHT_PX) / 2}px;height:${BAR_HEIGHT_PX}px;` +
       `left:${(left / totalMinutes) * 100}%;width:${((right - left) / totalMinutes) * 100}%;` +
       `background:${isPartial ? "rgba(224,160,32,0.55)" : "rgba(91,155,213,0.7)"};` +
-      `border:1px solid ${isPartial ? "var(--omp-cue)" : "var(--omp-info)"};border-radius:3px;cursor:${draggable ? "grab" : "pointer"};` +
+      `border:1px solid ${isPartial ? "var(--omp-cue)" : "var(--omp-info)"};border-radius:0;cursor:${draggable ? "grab" : "pointer"};` +
       (contLeft ? "border-left-style:dashed;border-top-left-radius:0;border-bottom-left-radius:0;" : "") +
       (contRight ? "border-right-style:dashed;border-top-right-radius:0;border-bottom-right-radius:0;" : "") +
       "box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;";
@@ -1268,7 +1268,7 @@ class SchedulerView extends HTMLElement {
     delBtn.textContent = "×";
     delBtn.style.cssText =
       "position:absolute;right:1px;top:-1px;font-size:11px;color:var(--omp-text);cursor:pointer;opacity:0.6;" +
-      "background:rgba(0,0,0,0.4);border-radius:2px;padding:0 3px;line-height:1.3;transition:opacity 0.1s;";
+      "background:rgba(0,0,0,0.4);border-radius:0;padding:0 3px;line-height:1.3;transition:opacity 0.1s;";
     delBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
     delBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -1289,7 +1289,7 @@ class SchedulerView extends HTMLElement {
         stopBtn.title = tt("sched.stopNow");
         stopBtn.style.cssText =
           "position:absolute;left:1px;top:-1px;font-size:11px;color:var(--omp-error,#ef5350);cursor:pointer;" +
-          "background:rgba(0,0,0,0.5);border-radius:2px;padding:0 3px;line-height:1.3;";
+          "background:rgba(0,0,0,0.5);border-radius:0;padding:0 3px;line-height:1.3;";
         stopBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
         stopBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
@@ -1780,7 +1780,7 @@ class SchedulerView extends HTMLElement {
     const ghost = document.createElement("div");
     ghost.style.cssText =
       `position:absolute;top:${(ROW_HEIGHT_PX - BAR_HEIGHT_PX) / 2}px;height:${BAR_HEIGHT_PX}px;` +
-      "background:rgba(91,155,213,0.35);border:1px dashed var(--omp-info);border-radius:3px;pointer-events:none;box-sizing:border-box;" +
+      "background:rgba(91,155,213,0.35);border:1px dashed var(--omp-info);border-radius:0;pointer-events:none;box-sizing:border-box;" +
       "display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--omp-text);white-space:nowrap;";
     track.appendChild(ghost);
     track.setPointerCapture(ev.pointerId);
@@ -1920,7 +1920,7 @@ class SchedulerView extends HTMLElement {
         const hasAny = schedules.some((s) => occurrenceMinutes(s, date) !== null);
         const cell = document.createElement("div");
         cell.style.cssText =
-          `flex:1;height:14px;margin:0 1px;border-radius:2px;cursor:pointer;` +
+          `flex:1;height:14px;margin:0 1px;border-radius:0;cursor:pointer;` +
           `background:${hasAny ? "var(--omp-info)" : "rgba(255,255,255,0.05)"};`;
         cell.addEventListener("click", () => {
           this.#anchorDate = date;

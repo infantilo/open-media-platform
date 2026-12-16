@@ -415,7 +415,7 @@ export class ProcessEditor extends HTMLElement {
       item.textContent = `+ ${stepTypeLabel(type)}`;
       item.title = enabled ? (info?.help ?? "") : tt("pe.0aed56", { p0: info?.help ?? "" });
       item.style.cssText =
-        "padding:4px 6px;margin-bottom:4px;border:1px solid #444;border-radius:3px;" +
+        "padding:4px 6px;margin-bottom:4px;border:1px solid #444;border-radius:0;" +
         "background:#2a2a2a;font-size:11px;user-select:none;" +
         (enabled ? "cursor:grab;color:#ddd;" : "cursor:not-allowed;color:#777;border-style:dashed;");
       if (enabled) {
@@ -584,7 +584,7 @@ export class ProcessEditor extends HTMLElement {
     const body = document.createElementNS(SVG_NS, "rect");
     body.setAttribute("width", String(NODE_WIDTH));
     body.setAttribute("height", String(TILE_HEIGHT));
-    body.setAttribute("rx", "4");
+    body.setAttribute("rx", "0");
     body.setAttribute("fill", "#2a2a2a");
     body.setAttribute("stroke", isStart ? "#e0c05b" : "#5b9bd5");
     body.setAttribute("stroke-width", isStart ? "3" : "2");
@@ -725,7 +725,7 @@ export class ProcessEditor extends HTMLElement {
     input.value = oldId;
     input.style.cssText =
       "width:100%;height:100%;box-sizing:border-box;font-size:11px;font-family:inherit;" +
-      "background:#1e1e1e;color:#f0f0f0;border:1px solid #5b9bd5;border-radius:2px;padding:0 3px;";
+      "background:#1e1e1e;color:#f0f0f0;border:1px solid #5b9bd5;border-radius:0;padding:0 3px;";
 
     let settled = false;
     const commit = () => {

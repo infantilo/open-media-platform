@@ -91,7 +91,7 @@ export function openSettingsForm(o: SettingsOptions): void {
   };
   const grid = (cols = 2): HTMLElement => el("div", `display:grid;grid-template-columns:repeat(${cols},1fr);gap:8px 14px;`);
   const section = (title: string, hint: string, open = false): { box: HTMLDetailsElement; content: HTMLElement } => {
-    const box = el("details", "border:1px solid var(--omp-border);border-radius:6px;padding:6px 10px;") as HTMLDetailsElement;
+    const box = el("details", "border:1px solid var(--omp-border);border-radius:0;padding:6px 10px;") as HTMLDetailsElement;
     box.open = open;
     const s = el("summary", "cursor:pointer;font-weight:600;", title);
     const content = el("div", "display:flex;flex-direction:column;gap:8px;margin-top:8px;");
@@ -187,7 +187,7 @@ export function openSettingsForm(o: SettingsOptions): void {
   const renderHostBudgets = () => {
     hostBox.replaceChildren();
     for (const [key, b] of Object.entries(c.hostBudgets)) {
-      const card = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;");
+      const card = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px;display:flex;flex-direction:column;gap:6px;");
       const known = o.hosts.find((h) => h.id === key);
       const head = el("div", "display:flex;justify-content:space-between;align-items:center;");
       head.append(el("b", "", tt("ing.cfg.budget.host", { p0: known ? known.label : key })));
@@ -225,7 +225,7 @@ export function openSettingsForm(o: SettingsOptions): void {
   const prof = section(tt("ing.cfg.profiles"), tt("ing.cfg.profiles.hint"), true);
   const profBox = el("div", "display:flex;flex-direction:column;gap:8px;");
   const profileCard = (p: Profile): HTMLElement => {
-    const card = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:8px;");
+    const card = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px;display:flex;flex-direction:column;gap:8px;");
     card.dataset.profile = p.id;
     const head = el("div", "display:flex;justify-content:space-between;align-items:center;");
     head.append(el("b", "", p.label || p.id), el("code", "font-size:11px;color:var(--omp-text-dim);", p.id));

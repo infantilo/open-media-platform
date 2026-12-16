@@ -516,7 +516,7 @@ class HostWizard extends HTMLElement {
 
     const pre = document.createElement("pre");
     pre.style.cssText =
-      "background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:var(--omp-radius);" +
+      "background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:0;" +
       "padding:var(--omp-space-2);font-family:var(--omp-font-mono);font-size:var(--omp-font-size-xs);" +
       "white-space:pre-wrap;word-break:break-all;max-height:220px;overflow-y:auto;margin:0 0 var(--omp-space-3) 0;";
     pre.textContent = this.#buildSnippet();

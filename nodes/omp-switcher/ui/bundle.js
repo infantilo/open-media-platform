@@ -142,7 +142,7 @@ class OmpSwitcherPanel extends HTMLElement {
       omp-button.source.with-thumb { width: 120px; height: auto; padding: 0 !important; }
       omp-button.source.with-thumb::part(button) { flex-direction: column; padding: 4px !important; gap: 4px; }
       .thumb {
-        width: 100%; aspect-ratio: 16/9; border-radius: 3px; overflow: hidden;
+        width: 100%; aspect-ratio: 16/9; border-radius: 0; overflow: hidden;
         background: #000; position: relative; flex-shrink: 0;
       }
       .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

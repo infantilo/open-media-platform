@@ -204,27 +204,27 @@ var STYLE = `
     --bg: #1b1b1d; --bg2: #232326; --bg3: #2c2c30; --bd: #3a3a40; --mut: #8a8a92; --acc: #4a90d9; --ok: #3fae4b; --err: #e05050; --warn: #d9a02b; }
   * { box-sizing: border-box; }
   button, input, select { font: inherit; color: inherit; }
-  button { cursor: pointer; background: var(--bg3); border: 1px solid var(--bd); border-radius: 4px; padding: 5px 10px; }
+  button { cursor: pointer; background: var(--bg3); border: 1px solid var(--bd); border-radius: 0; padding: 5px 10px; }
   button:hover:not(:disabled) { border-color: var(--acc); } button:disabled { opacity: .45; cursor: default; }
   button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
-  input, select { background: var(--bg); border: 1px solid var(--bd); border-radius: 3px; padding: 3px 5px; }
+  input, select { background: var(--bg); border: 1px solid var(--bd); border-radius: 0; padding: 3px 5px; }
   input.num { width: 76px; } input.sm { width: 54px; }
   .mut { color: var(--mut); }
-  .box { border: 1px solid var(--bd); border-radius: 6px; background: var(--bg2); padding: 8px 10px; margin-bottom: 8px; }
+  .box { border: 1px solid var(--bd); border-radius: 0; background: var(--bg2); padding: 8px 10px; margin-bottom: 8px; }
   .box h4 { margin: 0 0 6px; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); font-weight: 600; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-bottom: 8px; }
-  .card { border: 1px solid var(--bd); border-left: 4px solid var(--c, var(--mut)); border-radius: 6px; background: var(--bg2); padding: 8px 10px; min-height: 126px; }
+  .card { border: 1px solid var(--bd); border-left: 4px solid var(--c, var(--mut)); border-radius: 0; background: var(--bg2); padding: 8px 10px; min-height: 126px; }
   .card .t { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; }
   .card .st { color: var(--c); font-weight: 600; }
   .card .fmt { display: grid; grid-template-columns: 52px 1fr; row-gap: 2px; margin-bottom: 4px; }
   .card .ln { height: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .card .ln.warn { color: var(--warn); } .card .ln.err { color: var(--err); }
-  .stage { display: inline-block; background: var(--bg3); border: 1px solid var(--bd); border-radius: 10px; padding: 0 7px; margin-right: 4px; font-size: 11px; }
+  .stage { display: inline-block; background: var(--bg3); border: 1px solid var(--bd); border-radius: 0; padding: 0 7px; margin-right: 4px; font-size: 11px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 6px; }
   .row label { display: inline-flex; gap: 5px; align-items: center; }
-  .msg { height: 20px; line-height: 20px; margin-bottom: 6px; padding: 0 8px; border-radius: 4px; background: var(--bg2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .msg { height: 20px; line-height: 20px; margin-bottom: 6px; padding: 0 8px; border-radius: 0; background: var(--bg2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .msg.err { background: var(--err); color: #fff; } .msg.ok { color: var(--ok); } .msg.dirty { color: var(--warn); }
-  .mapwrap { overflow: auto; max-height: 40vh; border: 1px solid var(--bd); border-radius: 4px; background: var(--bg); margin: 6px 0; }
+  .mapwrap { overflow: auto; max-height: 40vh; border: 1px solid var(--bd); border-radius: 0; background: var(--bg); margin: 6px 0; }
   table.map { border-collapse: separate; border-spacing: 0; }
   table.map th, table.map td { border-right: 1px solid var(--bd); border-bottom: 1px solid var(--bd); padding: 0; text-align: center; }
   table.map th { background: var(--bg2); font-weight: 400; font-size: 10px; color: var(--mut); min-width: 44px; }

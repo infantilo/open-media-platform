@@ -66,12 +66,12 @@ class OmpMxfPlayerDirectPanel extends HTMLElement {
     style.textContent = `
       :host { display: block; font-family: sans-serif; color: #eee; font-size: 12px; }
       .status-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-      .status-row .status { padding: 3px 8px; border-radius: 3px; background: #333; }
+      .status-row .status { padding: 3px 8px; border-radius: 0; background: #333; }
       .status-row .status.playing { background: #2e7d32; }
       .status-row .file { color: #aaa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
       .transport-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
       .transport-row button {
-        cursor: pointer; padding: 6px 16px; border-radius: 4px; border: 1px solid #555;
+        cursor: pointer; padding: 6px 16px; border-radius: 0; border: 1px solid #555;
         background: #222; color: #eee; font-weight: bold;
       }
       .transport-row button.play { border-color: #4caf50; background: #1b3a1e; }
@@ -85,12 +85,12 @@ class OmpMxfPlayerDirectPanel extends HTMLElement {
       .load-row select { max-width: 260px; }
       .load-row button {
         cursor: pointer; padding: 6px 10px; border: 1px solid #4caf50;
-        background: #2e7d32; color: #eee; border-radius: 4px;
+        background: #2e7d32; color: #eee; border-radius: 0;
       }
       .preset-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
       .preset-row select { max-width: 260px; }
       .preset-row button {
-        cursor: pointer; padding: 5px 10px; border-radius: 3px; border: 1px solid #555; background: #222; color: #eee;
+        cursor: pointer; padding: 5px 10px; border-radius: 0; border: 1px solid #555; background: #222; color: #eee;
       }
       label { color: #999; }
       details.reference { margin-top: 14px; border-top: 1px solid #333; padding-top: 8px; }
@@ -104,7 +104,7 @@ class OmpMxfPlayerDirectPanel extends HTMLElement {
       .reference-controls select { max-width: 260px; }
       .empty-routes { color: #666; font-style: italic; font-size: 11px; }
       .groups-info { font-size: 12px; color: #cfd3d8; }
-      .reference button { cursor: pointer; padding: 3px 9px; border-radius: 3px; border: 1px solid #555; background: #222; color: #eee; }
+      .reference button { cursor: pointer; padding: 3px 9px; border-radius: 0; border: 1px solid #555; background: #222; color: #eee; }
     `;
 
     const statusRow = document.createElement("div");

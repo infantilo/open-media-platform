@@ -300,7 +300,7 @@ class SettingsView extends HTMLElement {
 
     const pending = t.instances.filter((i) => i.restartNeeded);
     if (pending.length > 0) {
-      sec.append(el("div", "margin-bottom:10px;padding:6px 10px;border:1px solid var(--omp-warn,#b8860b);border-radius:var(--omp-radius);",
+      sec.append(el("div", "margin-bottom:10px;padding:6px 10px;border:1px solid var(--omp-warn,#b8860b);border-radius:0;",
         tr("sett.7f769f", { p0: pending.map((p) => p.label).join(", ") })));
     }
     const inst = t.instances.find((i) => i.id === this.#selectedInstance);

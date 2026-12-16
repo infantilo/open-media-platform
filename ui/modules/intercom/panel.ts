@@ -187,7 +187,7 @@ class OmpIntercomPanel extends HTMLElement {
     f.src = p.url;
     f.title = p.name;
     f.setAttribute("allow", "microphone; autoplay");
-    f.style.cssText = "width:100%;max-width:980px;height:calc(100% - 40px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:8px;background:var(--omp-bg,#080c16);";
+    f.style.cssText = "width:100%;max-width:980px;height:calc(100% - 40px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);";
     this.append(bar, f);
     void this.#status();
   }

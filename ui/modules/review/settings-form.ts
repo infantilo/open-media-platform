@@ -87,7 +87,7 @@ export function openReviewSettingsForm(o: ReviewSettingsOptions): void {
   const renderMeta = () => {
     metaBox.replaceChildren();
     (c.metadataFields as Cfg[]).forEach((f, i) => {
-      const card = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;");
+      const card = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px;display:flex;flex-direction:column;gap:6px;");
       card.dataset.metaField = f.id;
       const g = grid(3);
       const typeSel = select(f, "type", FIELD_TYPES.map((v) => [v, tt("rv.cfg.ft." + v)] as [string, string]));

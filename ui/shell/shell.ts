@@ -268,7 +268,7 @@ function mountUserWidget(root: HTMLElement, username: string, homeHref: string |
   if (!root.querySelector("omp-app-shell")) {
     const deck = createDeckToggle(
       "font-size:var(--omp-font-size-xs);padding:2px var(--omp-space-2);border:1px solid var(--omp-border);" +
-        "border-radius:var(--omp-radius);background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;",
+        "border-radius:0;background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;",
     );
     deck.button.setAttribute("data-role", "deck-toggle");
     widget.appendChild(operatorConnectionPill());
@@ -489,7 +489,7 @@ async function boot() {
   if (bootstrapBlocked) {
     const box = document.createElement("div");
     box.setAttribute("data-role", "bootstrap-blocked");
-    box.style.cssText = "max-width:640px;margin:10vh auto;padding:24px;font:15px/1.5 system-ui,sans-serif;border:1px solid #888;border-radius:8px;";
+    box.style.cssText = "max-width:640px;margin:10vh auto;padding:24px;font:15px/1.5 system-ui,sans-serif;border:1px solid #888;border-radius:0;";
     const h = document.createElement("h2");
     h.textContent = t("boot.blocked.title");
     const ul = document.createElement("ul");

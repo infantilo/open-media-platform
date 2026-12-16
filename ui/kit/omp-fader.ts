@@ -29,7 +29,7 @@ TEMPLATE.innerHTML = `
       width: 6px;
       background: var(--omp-bg, #101214);
       border: 1px solid var(--omp-border, #2e3338);
-      border-radius: 3px;
+      border-radius: 0;
       margin: 4px 0 4px 10px;
       /* Eingelassene Bahn (recessed channel), wie bei einem echten
          Fader-Schlitz — kein Bild-Asset, reiner inset-Schatten. */
@@ -60,7 +60,7 @@ TEMPLATE.innerHTML = `
       right: 0;
       bottom: 0;
       background: var(--omp-info, #4285f4);
-      border-radius: 3px;
+      border-radius: 0;
       opacity: 0.35;
     }
     .thumb {
@@ -68,18 +68,10 @@ TEMPLATE.innerHTML = `
       left: 50%;
       width: 28px;
       height: 15px;
-      /* Metall-Kappe mit Mittelnaht, wie ein echter Fader-Griff — hell
-         oben/dunkel unten, dünne dunkle Rille in der Mitte. */
-      background: linear-gradient(
-        to bottom,
-        var(--omp-metal-highlight, #565d66) 0%,
-        var(--omp-metal-light, #3d434b) 44%,
-        #050607 50%,
-        var(--omp-metal-mid, #2b2f34) 56%,
-        var(--omp-metal-dark, #1a1c1f) 100%
-      );
+      /* Helle Kappe mit Mittelstrich: muss auf der dunklen Bahn auf einen Blick zu finden sein. */
+      background: linear-gradient(to bottom, #c4c9d1 0%, #c4c9d1 44%, #050607 44%, #050607 56%, #c4c9d1 56%);
       border: 1px solid var(--omp-metal-dark, #1a1c1f);
-      border-radius: 2px;
+      border-radius: 0;
       transform: translate(-50%, 50%);
       cursor: grab;
       box-shadow:

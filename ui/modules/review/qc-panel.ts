@@ -114,9 +114,9 @@ export class QcPanel {
 
     // ---- Auftragsstatus (laufend / nicht ausführbar) ----
     if (job && (job.state === "queued" || job.state === "running")) {
-      const b = el("div", "border:1px solid var(--omp-info);border-radius:6px;padding:8px 12px;");
+      const b = el("div", "border:1px solid var(--omp-info);border-radius:0;padding:8px 12px;");
       b.append(el("b", "", job.state === "queued" ? tt("rv.qc.queued") : tt("rv.qc.running", { p0: job.phase || "…", p1: job.progress })));
-      const bar = el("div", "height:6px;background:var(--omp-surface-raised);border-radius:3px;margin-top:6px;overflow:hidden;");
+      const bar = el("div", "height:6px;background:var(--omp-surface-raised);border-radius:0;margin-top:6px;overflow:hidden;");
       bar.append(el("div", `height:100%;width:${job.state === "running" ? job.progress : 0}%;background:var(--omp-info);`));
       b.append(bar);
       if (c.canOperate) {
@@ -134,13 +134,13 @@ export class QcPanel {
       }
       this.el.append(b);
     } else if (job && job.state === "cancelled" && (!this.#report || this.#report.id !== job.reportId)) {
-      const b = el("div", "border:1px solid var(--omp-cue);border-radius:6px;padding:8px 12px;");
+      const b = el("div", "border:1px solid var(--omp-cue);border-radius:0;padding:8px 12px;");
       b.dataset.role = "qc-cancelled";
       b.append(el("b", "color:var(--omp-cue);", tt("rv.qc.cancelled")));
       b.append(el("div", "margin-top:4px;color:var(--omp-text-dim);font-size:12px;", tt("rv.qc.cancelled.hint")));
       this.el.append(b);
     } else if (job && job.state === "execution_failed" && (!this.#report || this.#report.id !== job.reportId)) {
-      const b = el("div", "border:1px solid var(--omp-error);border-radius:6px;padding:8px 12px;background:rgba(239,83,80,.08);");
+      const b = el("div", "border:1px solid var(--omp-error);border-radius:0;padding:8px 12px;background:rgba(239,83,80,.08);");
       b.dataset.role = "qc-exec-failed";
       b.append(el("b", "color:var(--omp-error);", tt("rv.qc.execfailed")));
       b.append(el("div", "margin-top:4px;", msgText(job.errorMsg, job.error || "", tt)));
@@ -163,7 +163,7 @@ export class QcPanel {
     }
     this.el.append(head);
     if (r && r.sourceRev !== c.item.sourceRev) {
-      this.el.append(el("div", "border:1px solid var(--omp-cue);border-radius:6px;padding:6px 10px;color:var(--omp-cue);", tt("rv.qc.stale")));
+      this.el.append(el("div", "border:1px solid var(--omp-cue);border-radius:0;padding:6px 10px;color:var(--omp-cue);", tt("rv.qc.stale")));
     }
     if (r?.overall === "incomplete") this.el.append(el("div", "color:var(--omp-cue);font-size:12px;", tt("rv.qc.incomplete.hint")));
 
@@ -274,7 +274,7 @@ export class QcPanel {
     list.append(el("div", "font-size:11px;color:var(--omp-text-dim);", tt("rv.qc.shown", { p0: shown.length, p1: r.findings.length })));
     for (const x of shown) {
       const id = x.id ?? Math.random();
-      const row = el("div", "border:1px solid var(--omp-border);border-radius:4px;");
+      const row = el("div", "border:1px solid var(--omp-border);border-radius:0;");
       row.dataset.check = x.checkId;
       row.dataset.status = x.status;
       const head = el("div", "display:flex;gap:8px;align-items:center;padding:4px 8px;cursor:pointer;");
@@ -326,7 +326,7 @@ export class QcPanel {
   }
 
   #streams(s: NonNullable<Report["streams"]>): HTMLElement {
-    const box = el("details", "border:1px solid var(--omp-border);border-radius:6px;padding:6px 10px;");
+    const box = el("details", "border:1px solid var(--omp-border);border-radius:0;padding:6px 10px;");
     box.dataset.role = "qc-streams";
     box.append(el("summary", "cursor:pointer;font-weight:600;", tt("rv.qc.streams")));
     const fmt = s.format ?? {};

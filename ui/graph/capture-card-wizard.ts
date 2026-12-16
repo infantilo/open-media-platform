@@ -106,7 +106,7 @@ export function createCardWizard(
     if (hostId) root.append(manualForm());
     if (groups.length === 0) return;
     for (const g of groups) {
-      const box = el("div", "border:1px solid var(--omp-border,#3a3f45);border-radius:var(--omp-radius,6px);padding:8px 10px;margin:6px 0;");
+      const box = el("div", "border:1px solid var(--omp-border,#3a3f45);border-radius:0;padding:8px 10px;margin:6px 0;");
       const head = el("div", "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;");
       head.append(el("span", "font-weight:600;", `${g.name || t("cc.unnamed")} · ${VENDOR_NAMES[g.vendor] ?? g.vendor}`));
       const all = el("button", "cursor:pointer;font:inherit;padding:1px 8px;", t("cc.selectAll"));

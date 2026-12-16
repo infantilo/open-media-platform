@@ -77,7 +77,7 @@ const STYLE = `
 * { box-sizing: border-box; }
 .wrap { display: grid; grid-template-columns: 220px 1fr; gap: 10px; min-height: 420px; }
 .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.list { display: flex; flex-direction: column; gap: 2px; overflow: auto; max-height: 60vh; border: 1px solid var(--omp-border, #2e3338); border-radius: 4px; }
+.list { display: flex; flex-direction: column; gap: 2px; overflow: auto; max-height: 60vh; border: 1px solid var(--omp-border, #2e3338); border-radius: 0; }
 .item { display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: pointer; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; }
 .item:hover { background: var(--omp-bg-2, #1c1f22); }
 .item.sel { background: var(--omp-info, #4285f4); color: #fff; }
@@ -85,14 +85,14 @@ const STYLE = `
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #3fb950; flex: none; }
 .dot.bad { background: #f85149; }
 .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-button.b, label.b { cursor: pointer; font: inherit; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--omp-border, #3a3f45); background: var(--omp-surface-raised, #2f3339); color: inherit; }
+button.b, label.b { cursor: pointer; font: inherit; padding: 4px 10px; border-radius: 0; border: 1px solid var(--omp-border, #3a3f45); background: var(--omp-surface-raised, #2f3339); color: inherit; }
 button.b:hover { filter: brightness(1.15); }
 button.b.primary { background: var(--omp-info, #4285f4); border-color: var(--omp-info, #4285f4); color: #fff; }
 button.b:disabled { opacity: .45; cursor: default; }
 .main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .head h3 { margin: 0; font-size: 14px; }
-.pill { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: #1f6f3a; }
+.pill { font-size: 11px; padding: 1px 8px; border-radius: 0; background: #1f6f3a; }
 .pill.bad { background: #8b2a26; }
 .dirty { color: #e3b341; font-size: 11px; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--omp-border, #2e3338); }
@@ -100,14 +100,14 @@ button.b:disabled { opacity: .45; cursor: default; }
 .tab.on { color: var(--omp-text, #e8eaed); border-bottom-color: var(--omp-info, #4285f4); }
 .form { display: grid; grid-template-columns: 200px 1fr; gap: 6px 10px; align-items: center; max-width: 720px; }
 .form label.k { color: var(--omp-text-dim, #9aa0a6); }
-input[type=text], input[type=number], textarea, select { width: 100%; font: inherit; padding: 3px 6px; border-radius: 4px; background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed); border: 1px solid var(--omp-border, #2e3338); }
+input[type=text], input[type=number], textarea, select { width: 100%; font: inherit; padding: 3px 6px; border-radius: 0; background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed); border: 1px solid var(--omp-border, #2e3338); }
 textarea { font-family: var(--omp-mono, monospace); min-height: 300px; resize: vertical; white-space: pre; tab-size: 2; }
 .row2 { display: flex; gap: 6px; }
 .msgs { margin: 0; padding-left: 18px; }
 .msgs.err { color: #ff7b72; }
 .msgs.warn { color: #e3b341; }
 .fields { display: flex; flex-direction: column; gap: 6px; }
-.field { display: grid; grid-template-columns: 130px 150px 110px 1fr 70px auto; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--omp-border, #2e3338); border-radius: 4px; }
+.field { display: grid; grid-template-columns: 130px 150px 110px 1fr 70px auto; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--omp-border, #2e3338); border-radius: 0; }
 .field .ch { grid-column: 1 / -1; }
 .status { min-height: 16px; color: var(--omp-text-dim, #9aa0a6); }
 .status.bad { color: #ff7b72; }
@@ -722,7 +722,7 @@ class OmpOgrafLibrary extends HTMLElement {
       if (["png", "jpg", "jpeg", "webp", "gif"].includes(ext)) {
         const img = this.#el("img");
         img.src = `data:image/${ext === "jpg" ? "jpeg" : ext};base64,${content.replace(/^base64:/, "")}`;
-        img.style.cssText = "max-width:420px;max-height:260px;background:#444;border-radius:4px;align-self:flex-start";
+        img.style.cssText = "max-width:420px;max-height:260px;background:#444;border-radius:0;align-self:flex-start";
         info.append(img);
       }
       box.append(bar, info);

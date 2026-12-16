@@ -27,7 +27,7 @@ class OmpMultiviewerPanel extends HTMLElement {
       }
       .fps-control label { font-size: 11px; color: #aaa; }
       .fps-control select {
-        background: #333; color: #eee; border: 1px solid #555; border-radius: 3px;
+        background: #333; color: #eee; border: 1px solid #555; border-radius: 0;
         font-size: 11px; padding: 2px 4px;
       }
       p { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #888; }

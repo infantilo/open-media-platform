@@ -21,7 +21,7 @@ TEMPLATE.innerHTML = `
       position: relative;
       width: 100%;
       height: 100%;
-      border-radius: 2px;
+      border-radius: 0;
       overflow: hidden;
       border: 1px solid var(--omp-border, #2e3338);
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6) inset;

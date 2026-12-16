@@ -6,7 +6,7 @@ import { type I18nKey, t } from "./i18n.ts";
 import { type AgentAccess, visibleText } from "./agent-logic.ts";
 
 export const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
-export const CARD = "border:1px solid var(--omp-border);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--omp-surface-raised);";
+export const CARD = "border:1px solid var(--omp-border);border-radius:0;padding:10px 12px;margin-bottom:8px;background:var(--omp-surface-raised);";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);

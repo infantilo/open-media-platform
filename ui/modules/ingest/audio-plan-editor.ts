@@ -43,7 +43,7 @@ export interface EditorOptions {
 }
 
 export class AudioPlanEditor {
-  readonly el = el("div", "grid-column:1/-1;border:1px solid var(--omp-border);border-radius:6px;padding:8px 10px;");
+  readonly el = el("div", "grid-column:1/-1;border:1px solid var(--omp-border);border-radius:0;padding:8px 10px;");
   #plan: AudioPlanForm | null;
   #o: EditorOptions;
 

@@ -60,15 +60,15 @@ class OmpPlayoutBufferPanel extends HTMLElement {
     style.textContent = `
       :host { display: block; font-family: sans-serif; color: #eee; font-size: 12px; }
       .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
-      .badge { padding: 3px 10px; border-radius: 3px; font-weight: bold; background: #333; }
+      .badge { padding: 3px 10px; border-radius: 0; font-weight: bold; background: #333; }
       .badge.run { background: #1f6b34; } .badge.fill { background: #8a6a12; } .badge.hold { background: #a33; }
       .hint { opacity: .65; } h4 { margin: 12px 0 6px; font-size: 13px; }
-      .bar { position: relative; height: 14px; background: #2a2a2a; border: 1px solid #555; border-radius: 3px; overflow: hidden; min-width: 220px; flex: 1; }
+      .bar { position: relative; height: 14px; background: #2a2a2a; border: 1px solid #555; border-radius: 0; overflow: hidden; min-width: 220px; flex: 1; }
       .bar > i { position: absolute; left: 0; top: 0; bottom: 0; background: #3a7bd5; }
       .bar.mem > i { background: #7a5ad5; } .bar.warn > i { background: #d58a3a; } .bar.crit > i { background: #d53a3a; }
       .bar > span { position: absolute; left: 6px; top: 0; font-size: 11px; line-height: 14px; text-shadow: 0 0 3px #000; }
       label { display: flex; flex-direction: column; gap: 2px; }
-      input, select, button { background: #222; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 4px 6px; font-size: 12px; }
+      input, select, button { background: #222; color: #eee; border: 1px solid #555; border-radius: 0; padding: 4px 6px; font-size: 12px; }
       button { cursor: pointer; }
       table { border-collapse: collapse; } td { padding: 2px 10px 2px 0; } td.v { font-variant-numeric: tabular-nums; text-align: right; }
     `;

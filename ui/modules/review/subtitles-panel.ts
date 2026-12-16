@@ -71,7 +71,7 @@ export class SubtitlesPanel {
 
   #renderForm(): void {
     const f = this.#form;
-    const box = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:8px;");
+    const box = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:10px;display:flex;flex-direction:column;gap:8px;");
     const row = (label: string, ctl: HTMLElement, hint = "") => {
       const r = el("label", "display:flex;gap:8px;align-items:center;");
       r.append(el("span", "min-width:170px;", label), ctl);
@@ -139,7 +139,7 @@ export class SubtitlesPanel {
       return;
     }
     for (const j of jobs) {
-      const card = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:4px;");
+      const card = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px;display:flex;flex-direction:column;gap:4px;");
       card.dataset.role = "sub-job";
       card.dataset.state = j.state;
       const head = el("div", "display:flex;gap:10px;align-items:center;");

@@ -112,7 +112,7 @@ export class HostSoftware extends HTMLElement {
   #host(h: SwHost, rep: SwReport): HTMLElement {
     const det = document.createElement("details");
     det.dataset.hostId = h.hostId || "local";
-    det.style.cssText = "border:1px solid var(--omp-border,#333);border-radius:var(--omp-radius);padding:var(--omp-space-2);margin-bottom:var(--omp-space-2);";
+    det.style.cssText = "border:1px solid var(--omp-border,#333);border-radius:0;padding:var(--omp-space-2);margin-bottom:var(--omp-space-2);";
     const key = h.hostId || "local";
     det.open = this.#open.has(key);
     det.addEventListener("toggle", () => {

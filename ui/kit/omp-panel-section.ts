@@ -12,7 +12,7 @@ TEMPLATE.innerHTML = `
       display: block;
       background: var(--omp-surface, #1a1d21);
       border: 1px solid var(--omp-border, #2e3338);
-      border-radius: var(--omp-radius, 6px);
+      border-radius: 0;
       padding: var(--omp-space-3, 12px);
     }
     .header {

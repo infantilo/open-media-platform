@@ -329,7 +329,7 @@ export class ReviewDetail {
   #conflictRev: number | null = null;
 
   #showConflict(kind: "source" | "revision"): void {
-    const b = el("div", "border:1px solid var(--omp-cue);border-radius:6px;padding:8px 12px;background:rgba(251,140,0,.08);display:flex;flex-wrap:wrap;gap:8px;align-items:center;");
+    const b = el("div", "border:1px solid var(--omp-cue);border-radius:0;padding:8px 12px;background:rgba(251,140,0,.08);display:flex;flex-wrap:wrap;gap:8px;align-items:center;");
     b.dataset.role = "conflict-banner";
     b.append(el("b", "color:var(--omp-cue);", tt(kind === "source" ? "rv.conflict.source" : "rv.conflict.revision")));
     const reload = el("button", "", tt("rv.conflict.reload"));
@@ -374,7 +374,7 @@ export class ReviewDetail {
 
   #renderBanner(): void {
     if (this.#remoteChanged && !this.#banner.querySelector("[data-role=conflict-banner]")) {
-      const b = el("div", "border:1px solid var(--omp-cue);border-radius:6px;padding:6px 12px;color:var(--omp-cue);", tt("rv.conflict.remote"));
+      const b = el("div", "border:1px solid var(--omp-cue);border-radius:0;padding:6px 12px;color:var(--omp-cue);", tt("rv.conflict.remote"));
       b.dataset.role = "remote-banner";
       this.#banner.replaceChildren(b);
     } else if (!this.#remoteChanged && !this.#banner.querySelector("[data-role=conflict-banner]")) {
@@ -406,7 +406,7 @@ export class ReviewDetail {
       const late = open && isOverdue(it.dueAt, Date.now());
       const chip = el(
         "span",
-        `font-size:12px;border:1px solid ${late ? "var(--omp-error)" : "var(--omp-border)"};color:${late ? "var(--omp-error)" : "var(--omp-text-dim)"};border-radius:10px;padding:1px 8px;`,
+        `font-size:12px;border:1px solid ${late ? "var(--omp-error)" : "var(--omp-border)"};color:${late ? "var(--omp-error)" : "var(--omp-text-dim)"};border-radius:0;padding:1px 8px;`,
         [assigned ? tt("rv.assignedTo", { p0: assigned }) : "", it.dueAt ? tt("rv.due", { p0: new Date(it.dueAt).toLocaleString(dateLocale()) }) : ""].filter(Boolean).join(" · "),
       );
       chip.dataset.role = "assignment";
@@ -479,7 +479,7 @@ export class ReviewDetail {
     // Tabs
     const tabs = el("div", "display:flex;gap:2px;width:100%;margin-top:6px;");
     for (const [id, label] of [["qc", tt("rv.tab.qc")], ["review", tt("rv.tab.review")], ["compare", tt("rv.tab.compare")], ["subtitles", tt("rv.tab.subtitles")], ["history", tt("rv.tab.history")]] as const) {
-      const b = el("button", `padding:4px 14px;border-radius:6px 6px 0 0;${this.#tab === id ? "background:var(--omp-surface-raised);font-weight:600;" : ""}`, label);
+      const b = el("button", `padding:4px 14px;border-radius:0;${this.#tab === id ? "background:var(--omp-surface-raised);font-weight:600;" : ""}`, label);
       b.dataset.tab = id;
       b.addEventListener("click", () => {
         this.#tab = id;
@@ -590,7 +590,7 @@ export class ReviewDetail {
         this.#player.focus();
         void this.#loadFindings();
       } else if (p && p.state === "failed") {
-        const b = el("div", "border:1px solid var(--omp-error);border-radius:6px;padding:10px;");
+        const b = el("div", "border:1px solid var(--omp-error);border-radius:0;padding:10px;");
         b.append(el("b", "color:var(--omp-error);", tt("rv.proxy.failed")), el("div", "margin:4px 0;", p.error ?? ""));
         const retry = el("button", "", tt("rv.proxy.retry"));
         retry.addEventListener("click", async () => {
@@ -602,9 +602,9 @@ export class ReviewDetail {
         left.append(b);
       } else {
         // Fortschrittsbalken der Proxy-Erzeugung: wartet noch (unbestimmt) oder zeigt den Anteil der erzeugten Bilder
-        const box = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:14px;");
+        const box = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:14px;");
         box.dataset.role = "proxy-progress";
-        const track = el("div", "height:10px;margin-top:8px;border-radius:5px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);overflow:hidden;position:relative;");
+        const track = el("div", "height:10px;margin-top:8px;border-radius:0;background:var(--omp-surface-raised);border:1px solid var(--omp-border);overflow:hidden;position:relative;");
         const fill = el("div", "height:100%;width:0;background:var(--omp-info,#4285f4);transition:width .4s linear;");
         track.append(fill);
         const status = el("div", "margin-top:4px;font-size:11px;color:var(--omp-text-dim);");
@@ -674,13 +674,13 @@ export class ReviewDetail {
       call<{ conforms: ConformDto[] }>("GET", `/items/${this.#id}/conforms`),
     ]);
     const confs = c.data.conforms ?? [];
-    const cbox = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px 10px;");
+    const cbox = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px 10px;");
     cbox.append(el("div", "font-weight:600;margin-bottom:4px;", tt("rv.hist.revisions")));
     for (const x of confs) {
       cbox.append(el("div", "font-size:12px;", `r${x.revision} · ${tt("rv.conform." + x.state)} · ${x.segments.length} ${tt("rv.seg.count")}${x.decidedBy ? ` · ${x.decidedBy}` : ""}${x.decisionNote ? ` — ${x.decisionNote}` : ""}`));
     }
     if (!confs.length) cbox.append(el("div", "color:var(--omp-text-dim);", "—"));
-    const hbox = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px 10px;");
+    const hbox = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px 10px;");
     hbox.dataset.role = "history";
     hbox.append(el("div", "font-weight:600;margin-bottom:4px;", tt("rv.hist.title")));
     for (const x of [...(h.data.history ?? [])].reverse()) {

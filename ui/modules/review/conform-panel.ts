@@ -219,7 +219,7 @@ export class ConformPanel {
     };
 
     // ---- Nutzbarer Bereich ----
-    const us = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px 10px;");
+    const us = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px 10px;");
     us.append(el("div", "font-weight:600;margin-bottom:4px;", tt("rv.usable.title")));
     const ur = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center;");
     if (this.#d.usable) {
@@ -253,7 +253,7 @@ export class ConformPanel {
     this.el.append(us);
 
     // ---- Segmente ----
-    const sec = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px 10px;");
+    const sec = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px 10px;");
     const head = el("div", "display:flex;align-items:center;gap:8px;margin-bottom:6px;");
     head.append(el("div", "font-weight:600;flex:1;", tt("rv.seg.title", { p0: this.#d.segments.length })));
     head.append(btn("＋ " + tt("rv.seg.add"), tt("rv.seg.add.hint"), () => {
@@ -272,7 +272,7 @@ export class ConformPanel {
     this.#renderProblems();
 
     // ---- Asset-Metadaten ----
-    const meta = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:8px;");
+    const meta = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px 10px;display:flex;flex-direction:column;gap:8px;");
     meta.append(el("div", "font-weight:600;", tt("rv.meta.title")));
     meta.append(el("div", "font-size:11px;color:var(--omp-text-dim);", tt("rv.meta.hint")));
     for (const f of h.fields.filter((x) => !x.segment)) meta.append(metaInput(f, this.#d.assetMetadata, () => this.#touch(false), ro));
@@ -283,7 +283,7 @@ export class ConformPanel {
     const h = this.#h;
     const tl = h.timeline;
     const ro = h.readOnly;
-    const box = el("div", "border:1px solid var(--omp-border);border-radius:5px;padding:6px 8px;background:var(--omp-surface);");
+    const box = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:6px 8px;background:var(--omp-surface);");
     box.dataset.role = "segment";
     box.dataset.segIndex = String(i);
     const r1 = el("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center;");

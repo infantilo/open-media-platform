@@ -264,9 +264,9 @@ export class Wall {
     ev.stopPropagation();
     document.querySelectorAll(".mcr-menu").forEach((m) => m.remove());
     const r = anchor.getBoundingClientRect();
-    const menu = h("div", { class: "mcr-menu", style: `position:fixed;z-index:2400;top:${Math.min(r.bottom + 4, innerHeight - 150)}px;left:${Math.max(8, Math.min(r.left, innerWidth - 220))}px;width:210px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:8px;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.5)` });
+    const menu = h("div", { class: "mcr-menu", style: `position:fixed;z-index:2400;top:${Math.min(r.bottom + 4, innerHeight - 150)}px;left:${Math.max(8, Math.min(r.left, innerWidth - 220))}px;width:210px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.5)` });
     const item = (label: string, fn: () => void, disabled = false) => {
-      const b = h("button", { type: "button", style: "display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:5px;color:var(--omp-text);font:inherit;cursor:pointer" }, label) as HTMLButtonElement;
+      const b = h("button", { type: "button", style: "display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:0;color:var(--omp-text);font:inherit;cursor:pointer" }, label) as HTMLButtonElement;
       b.disabled = disabled;
       if (disabled) b.style.opacity = ".45";
       b.addEventListener("click", () => {
@@ -343,7 +343,7 @@ export class Wall {
     const closed = modal(t("mcr.wall.meterTitle", { name: l.name }), body, { save: t("mcr.wall.close"), wide: true, onSave: () => true });
     let img: HTMLImageElement | undefined;
     if (!(await mountUIBundleEl(host, `/api/v1/nodes/${nodeId}`)) && host.isConnected) {
-      img = h("img", { alt: "", style: "width:100%;background:#000;border-radius:8px;display:block;min-height:240px" }) as HTMLImageElement;
+      img = h("img", { alt: "", style: "width:100%;background:#000;border-radius:0;display:block;min-height:240px" }) as HTMLImageElement;
       host.replaceChildren(h("div", { class: "mcr-hint" }, t("mcr.wall.meterOnlyPicture")), img);
       pictures().attach(img, nodeId, { fps: PICTURE_FPS });
     }

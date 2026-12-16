@@ -124,11 +124,11 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
       label { display: block; margin-bottom: 8px; }
       input[type="text"], select {
         width: 100%; box-sizing: border-box; padding: 4px 6px; margin-top: 2px;
-        background: #222; color: #eee; border: 1px solid #555; border-radius: 4px; font: inherit;
+        background: #222; color: #eee; border: 1px solid #555; border-radius: 0; font: inherit;
       }
       button {
         cursor: pointer; padding: 5px 10px; border: 1px solid #555;
-        background: #222; color: #eee; border-radius: 4px; font-size: 12px;
+        background: #222; color: #eee; border-radius: 0; font-size: 12px;
       }
       button:hover { background: #333; }
       button.danger:hover { background: #5c1a1a; border-color: #a33; }
@@ -141,7 +141,7 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
         display: flex; align-items: center; gap: 8px; padding: 6px 0;
         border-top: 1px solid #333;
       }
-      .qr { width: 56px; height: 56px; background: #fff; border-radius: 3px; flex: none; }
+      .qr { width: 56px; height: 56px; background: #fff; border-radius: 0; flex: none; }
       .qr img { width: 100%; height: 100%; display: block; }
       .meta { flex: 1; min-width: 0; }
       .meta .label { font-weight: 600; }

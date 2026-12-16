@@ -109,7 +109,7 @@ export class ConsoleView extends HTMLElement {
       // zwischen unabhängigen View-Dateien in diesem Projekt).
       const isActive = entry.nodeRoleId === this.#activeNodeRoleId;
       tab.style.cssText =
-        "border:1px solid transparent;border-radius:var(--omp-radius);" +
+        "border:1px solid transparent;border-radius:0;" +
         "padding:6px 12px;font-size:var(--omp-font-size-sm);font-family:var(--omp-font);cursor:pointer;" +
         (isActive
           ? "background:var(--omp-surface-raised);color:var(--omp-text);border-color:var(--omp-border);"

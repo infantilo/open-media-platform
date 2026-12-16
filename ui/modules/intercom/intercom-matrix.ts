@@ -60,11 +60,11 @@ export function matrixView(host: MatrixHost): HTMLElement {
   const totalWidth = () => CHECK_W + NAME_W + TOOLS_W + channels.length * COL_W;
 
   const toolbar = el("div", "display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;");
-  const bulk = el("div", "display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;padding:6px 8px;border:1px solid var(--omp-accent-cyan,#19d3f3);border-radius:6px;");
+  const bulk = el("div", "display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;padding:6px 8px;border:1px solid var(--omp-accent-cyan,#19d3f3);border-radius:0;");
   bulk.dataset.role = "bulk";
   const info = el("div", `font-size:12px;margin-bottom:6px;${DIM}`);
   info.dataset.role = "matrix-info";
-  const scroller = el("div", "background:var(--omp-surface,#111);overflow:auto;max-height:min(68vh,720px);border:1px solid var(--omp-border);border-radius:6px;position:relative;");
+  const scroller = el("div", "background:var(--omp-surface,#111);overflow:auto;max-height:min(68vh,720px);border:1px solid var(--omp-border);border-radius:0;position:relative;");
   scroller.dataset.role = "matrix-scroll";
   const sizer = el("div", "position:relative;");
   const headRow = el("div", "position:sticky;top:0;z-index:4;background:var(--omp-surface,#111);border-bottom:1px solid var(--omp-border);display:grid;align-items:stretch;");

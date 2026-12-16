@@ -472,7 +472,7 @@ function openModal(titleText, opts) {
         position: relative; box-sizing: border-box;
         background: var(--omp-surface, #1a1d21);
         border: 1px solid var(--omp-border, #2e3338);
-        border-radius: var(--omp-radius, 6px);
+        border-radius: 0;
         padding: var(--omp-space-4, 16px);
         width: min(92vw, 420px); max-height: 86vh; overflow-y: auto;
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
@@ -481,7 +481,7 @@ function openModal(titleText, opts) {
       .omp-vmix-modal .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       .omp-vmix-modal .close {
         all: unset; cursor: pointer; width: 28px; height: 28px; line-height: 28px; text-align: center;
-        border-radius: var(--omp-radius, 6px); color: var(--omp-text-dim, #9aa0a6); font-size: 14px;
+        border-radius: 0; color: var(--omp-text-dim, #9aa0a6); font-size: 14px;
       }
       .omp-vmix-modal .close:hover { background: var(--omp-surface-raised, #22262b); color: var(--omp-text, #e8eaed); }
       .omp-vmix-modal .close:focus-visible { outline: 2px solid var(--omp-info, #4285f4); }
@@ -501,7 +501,7 @@ function openModal(titleText, opts) {
         color: var(--omp-text, #e8eaed);
         background: linear-gradient(to bottom, var(--omp-metal-light, #3d434b) 0%, var(--omp-metal-mid, #2b2f34) 100%);
         border: 1px solid var(--omp-metal-dark, #1a1c1f);
-        border-radius: var(--omp-radius, 6px);
+        border-radius: 0;
         padding: 0 10px;
       }
       .omp-vmix-modal select {
@@ -522,7 +522,7 @@ function openModal(titleText, opts) {
       .omp-vmix-modal .chip {
         display: flex; align-items: center; gap: 8px; height: 40px;
         padding: 0 4px 0 10px; background: var(--omp-surface-raised, #22262b);
-        border: 1px solid var(--omp-border, #2e3338); border-radius: var(--omp-radius, 6px);
+        border: 1px solid var(--omp-border, #2e3338); border-radius: 0;
       }
       .omp-vmix-modal .chip .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .omp-vmix-modal .chip omp-button { width: 32px !important; height: 32px !important; font-size: 13px; padding: 0; }
@@ -538,7 +538,7 @@ function openModal(titleText, opts) {
          obwohl die Drag-Logik selbst schon funktionierte). */
       .omp-vmix-modal .pip-editor-canvas-outer {
         background: var(--omp-bg, #101214); border: 2px solid var(--omp-info, #4285f4);
-        border-radius: var(--omp-radius, 6px); padding: 4px; align-self: center;
+        border-radius: 0; padding: 4px; align-self: center;
       }
       .omp-vmix-modal .pip-editor-canvas {
         position: relative; outline: 1px solid var(--omp-info, #4285f4);
@@ -564,7 +564,7 @@ function openModal(titleText, opts) {
       .omp-vmix-modal .pip-point { display: flex; align-items: center; gap: 4px; }
       .omp-vmix-modal .pip-point input[type="checkbox"] { margin: 0; }
       .omp-vmix-modal .pip-point button, .omp-vmix-modal .row button {
-        all: unset; cursor: pointer; padding: 6px 10px; border-radius: var(--omp-radius, 6px);
+        all: unset; cursor: pointer; padding: 6px 10px; border-radius: 0;
         border: 1px solid var(--omp-border, #2e3338); background: var(--omp-surface-raised, #22262b);
         font-size: 11px;
       }
@@ -574,7 +574,7 @@ function openModal(titleText, opts) {
       .omp-vmix-modal .pip-ms input {
         width: 70px; height: 30px; box-sizing: border-box; padding: 0 6px; font-size: 12px;
         color: var(--omp-text, #e8eaed); background: var(--omp-surface-raised, #22262b);
-        border: 1px solid var(--omp-border, #2e3338); border-radius: var(--omp-radius, 6px);
+        border: 1px solid var(--omp-border, #2e3338); border-radius: 0;
       }
       .omp-vmix-modal .pip-edge-label { font-size: 11px; color: var(--omp-text-dim, #9aa0a6); }
       .omp-vmix-modal .pip-tabs { gap: 4px; flex-wrap: wrap; }
@@ -761,7 +761,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
       .bus-buttons omp-button.with-thumb { width: 88px; height: auto; padding: 0 !important; }
       .bus-buttons omp-button.with-thumb::part(button) { flex-direction: column; padding: 3px !important; gap: 3px; }
       .bus-thumb {
-        width: 100%; aspect-ratio: 16/9; border-radius: 3px; overflow: hidden;
+        width: 100%; aspect-ratio: 16/9; border-radius: 0; overflow: hidden;
         background: #000; position: relative; flex-shrink: 0;
       }
       .bus-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -827,7 +827,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
          + ein kleiner Stift zum Bearbeiten, plus "+" für ein neues. */
       .pip-row { display: contents; }
       .pgm-monitor { margin-top: 6px; max-width: 480px; }
-      .pgm-monitor-inner { position: relative; width: 100%; background: #000; border: 1px solid var(--omp-border, #2e3338); border-radius: 4px; overflow: hidden; user-select: none; }
+      .pgm-monitor-inner { position: relative; width: 100%; background: #000; border: 1px solid var(--omp-border, #2e3338); border-radius: 0; overflow: hidden; user-select: none; }
       .pgm-monitor-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
       .pgm-monitor-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       .pgm-monitor-overlay .mon-slot { fill: transparent; stroke: rgba(255,255,255,0.35); stroke-width: 3; stroke-dasharray: 10 8; vector-effect: non-scaling-stroke; }
@@ -872,7 +872,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
         display: inline-flex; align-items: center; gap: 3px; height: 40px;
         padding: 0 4px 0 10px; font-size: 11px;
         background: var(--omp-surface-raised, #22262b);
-        border: 1px solid var(--omp-border, #2e3338); border-radius: var(--omp-radius, 6px);
+        border: 1px solid var(--omp-border, #2e3338); border-radius: 0;
       }
       .pin-chip .label { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .pin-chip omp-button { width: 32px !important; height: 32px !important; font-size: 13px; padding: 0; }
@@ -2544,7 +2544,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
       input.max = "8";
       input.value = String(levelCount);
       input.style.cssText =
-        "width:52px;height:34px;font-size:12px;text-align:center;border-radius:var(--omp-radius, 6px);" +
+        "width:52px;height:34px;font-size:12px;text-align:center;border-radius:0;" +
         "background:linear-gradient(to bottom, var(--omp-metal-light, #3d434b) 0%, var(--omp-metal-mid, #2b2f34) 100%);" +
         "color:var(--omp-text, #e8eaed);border:1px solid var(--omp-metal-dark, #1a1c1f);" +
         "box-shadow:0 1px 0 rgba(255,255,255,0.1) inset, 0 1px 2px rgba(0,0,0,0.4);box-sizing:border-box;";

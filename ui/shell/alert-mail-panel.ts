@@ -304,7 +304,7 @@ class AlertMailPanel extends HTMLElement {
     });
     bar.append(save, test, testKind, testSev, testWf, testProc, testAct, testStatus, actList, prev, reset);
     if (this.#preview) {
-      const box = el("div", "margin-top:12px;border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:8px 10px;");
+      const box = el("div", "margin-top:12px;border:1px solid rgba(255,255,255,0.12);border-radius:0;padding:8px 10px;");
       box.append(el("div", "font-weight:600;margin-bottom:6px;", t("amail.statusPreview")));
       box.append(el("pre", "font-size:12px;white-space:pre-wrap;margin:0 0 8px;", this.#preview.text));
       if (this.#preview.png) {
@@ -330,7 +330,7 @@ class AlertMailPanel extends HTMLElement {
       if (!on && i >= 0) list.splice(i, 1);
     };
     routes.forEach((r, idx) => {
-      const card = el("div", "border:1px solid rgba(255,255,255,0.12);border-radius:4px;padding:8px 10px;margin-bottom:8px;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;");
+      const card = el("div", "border:1px solid rgba(255,255,255,0.12);border-radius:0;padding:8px 10px;margin-bottom:8px;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;");
       const on = el("input");
       on.type = "checkbox";
       on.checked = r.enabled;

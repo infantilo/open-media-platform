@@ -37,7 +37,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
   return e;
 }
 
-const CARD = "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:8px;padding:12px 14px;margin-bottom:10px;";
+const CARD = "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:12px 14px;margin-bottom:10px;";
 const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
 
 export class SupportPanel {
@@ -308,7 +308,7 @@ export class SupportPanel {
 
   // Der Link steht nur hier und nur jetzt: das Token wird nirgends gespeichert.
   #showNewLink(link: string, expiresAt: string) {
-    const box = el("div", "margin-top:10px;padding:10px;border:1px solid var(--omp-accent,#19d3f3);border-radius:8px;");
+    const box = el("div", "margin-top:10px;padding:10px;border:1px solid var(--omp-accent,#19d3f3);border-radius:0;");
     box.setAttribute("data-role", "support-access-link");
     box.append(el("div", "font-weight:600;", t("sup.access.created")));
     const input = el("input", "width:100%;box-sizing:border-box;margin:6px 0;font-family:monospace;");
@@ -452,7 +452,7 @@ export class SupportPanel {
       const dl = el("a", "", t("fr.download"));
       dl.className = "omp-btn";
       // Ein Link mit Knopf-Aussehen: ohne eigene Farben wäre er dunkelblau auf dunklem Grund.
-      dl.style.cssText = "text-decoration:none;color:var(--omp-text);padding:4px 10px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);background:var(--omp-surface-raised);cursor:pointer;";
+      dl.style.cssText = "text-decoration:none;color:var(--omp-text);padding:4px 10px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-surface-raised);cursor:pointer;";
       dl.href = freezeUrl(m.id);
       dl.setAttribute("download", "");
       row.append(dl);
@@ -486,7 +486,7 @@ export class SupportPanel {
     svg.setAttribute("height", String(H));
     svg.setAttribute("role", "img");
     svg.setAttribute("data-testid", "trend-chart");
-    svg.style.cssText = "display:block;max-width:100%;background:rgba(255,255,255,.03);border-radius:4px;";
+    svg.style.cssText = "display:block;max-width:100%;background:rgba(255,255,255,.03);border-radius:0;";
     if (sp.baselineY !== null) {
       const base = document.createElementNS(ns, "line");
       for (const [k, v] of Object.entries({ x1: "3", x2: String(W - 3), y1: String(sp.baselineY), y2: String(sp.baselineY), stroke: "#9aa0a6", "stroke-dasharray": "4 3", "stroke-width": "1" })) base.setAttribute(k, v);

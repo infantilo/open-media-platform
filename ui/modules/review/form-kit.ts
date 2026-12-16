@@ -99,7 +99,7 @@ export const check = (txt: string, obj: Cfg, key: string, help = ""): HTMLElemen
 };
 export const grid = (cols = 2): HTMLElement => el("div", `display:grid;grid-template-columns:repeat(${cols},1fr);gap:8px 14px;`);
 export const section = (title: string, hint: string, open = false): { box: HTMLDetailsElement; content: HTMLElement } => {
-  const box = el("details", "border:1px solid var(--omp-border);border-radius:6px;padding:6px 10px;") as HTMLDetailsElement;
+  const box = el("details", "border:1px solid var(--omp-border);border-radius:0;padding:6px 10px;") as HTMLDetailsElement;
   box.open = open;
   box.append(el("summary", "cursor:pointer;font-weight:600;", title));
   const content = el("div", "display:flex;flex-direction:column;gap:8px;margin-top:8px;");

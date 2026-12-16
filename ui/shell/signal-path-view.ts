@@ -451,7 +451,7 @@ class SignalPathView extends HTMLElement {
     const color = { error: COLOR.error, warn: COLOR.warn, ok: COLOR.ok, none: "var(--omp-text-dim)" };
     const body = rows.length === 0
       ? `<div class="omp-empty">${t("sp.overview.empty")}</div>`
-      : rows.map((r) => `<div data-testid="sp-target" style="display:flex;gap:10px;align-items:flex-start;border:1px solid var(--omp-border);border-left:4px solid ${color[r.level]};border-radius:var(--omp-radius);background:var(--omp-surface-raised);padding:var(--omp-space-2);margin-bottom:var(--omp-space-1);">
+      : rows.map((r) => `<div data-testid="sp-target" style="display:flex;gap:10px;align-items:flex-start;border:1px solid var(--omp-border);border-left:4px solid ${color[r.level]};border-radius:0;background:var(--omp-surface-raised);padding:var(--omp-space-2);margin-bottom:var(--omp-space-1);">
           <div style="flex:1;min-width:0;">
             <div style="font-weight:600;">${esc(r.node.label)}</div>
             <div style="color:${color[r.level]};">${esc(r.text)}</div>
@@ -501,7 +501,7 @@ class SignalPathView extends HTMLElement {
       const c = this.#ctx(n.id);
       const inLabel = k > 0 ? path[k - 1].receiver.label : "";
       const outLabel = k < path.length ? path[k].sender.label : "";
-      parts.push(`<div data-testid="sp-node" style="border:2px solid ${border(2 * k)};border-radius:var(--omp-radius);background:var(--omp-surface-raised);padding:var(--omp-space-2);min-width:150px;max-width:220px;">
+      parts.push(`<div data-testid="sp-node" style="border:2px solid ${border(2 * k)};border-radius:0;background:var(--omp-surface-raised);padding:var(--omp-space-2);min-width:150px;max-width:220px;">
         <div style="font-weight:600;">${esc(n.label)}</div>
         <div style="color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);">${c.hostLabel ? esc(t("sp.host", { host: c.hostLabel })) : t("sp.hostUnknown")} · ${n.health === "ok" ? t("sp.online") : t("sp.offline")}</div>
         ${netDemandText(c) ? `<div style="font-size:var(--omp-font-size-xs);">${esc(t("sp.net", { demand: netDemandText(c) }))}</div>` : ""}

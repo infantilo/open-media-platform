@@ -18,18 +18,18 @@ const CSS = `
 :host{display:block;padding:16px;font-family:var(--omp-font,sans-serif);color:var(--omp-text,#ddd)}
 h2{margin:0 0 12px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
-.grid{display:grid;gap:8px;width:max-content;padding:12px;background:#111;border-radius:10px}
-.key{position:relative;background:#000;border:1px solid #333;border-radius:6px;cursor:pointer;overflow:hidden;padding:0}
+.grid{display:grid;gap:8px;width:max-content;padding:12px;background:#111;border-radius:0}
+.key{position:relative;background:#000;border:1px solid #333;border-radius:0;cursor:pointer;overflow:hidden;padding:0}
 .key canvas{display:block;width:100%;height:100%}
 .key:active{outline:2px solid #6af}
-.strip{position:relative;margin-top:8px;background:#000;border:1px solid #333;border-radius:6px;overflow:hidden;touch-action:none}
+.strip{position:relative;margin-top:8px;background:#000;border:1px solid #333;border-radius:0;overflow:hidden;touch-action:none}
 .strip canvas{display:block;width:100%;height:100%}
 .dials{display:flex;gap:12px;margin-top:8px}
 .dial{width:64px;height:64px;border-radius:50%;border:3px solid #556;background:#222;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none}
 #fit{width:100%;overflow:hidden}
 #stage{width:max-content;transform-origin:0 0}
 .err{color:var(--omp-error,#e55);margin:8px 0;min-height:1.2em}
-pre{background:#111;padding:8px;height:110px;margin:0;overflow:auto;border-radius:6px;box-sizing:border-box;font-size:11px}
+pre{background:#111;padding:8px;height:110px;margin:0;overflow:auto;border-radius:0;box-sizing:border-box;font-size:11px}
 h3{margin:12px 0 4px;font-size:13px}
 `;
 

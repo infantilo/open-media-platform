@@ -82,7 +82,7 @@ const HOME_CSS = `
 .oh-root .oh-hero h1{margin:0;font-size:clamp(30px,5vw,46px);font-weight:700;letter-spacing:-.01em;line-height:1.1;
   background:var(--omp-accent-gradient);-webkit-background-clip:text;background-clip:text;color:transparent;}
 .oh-root .oh-hello{font-size:var(--omp-font-size-lg,15px);color:var(--omp-text-dim);}
-.oh-root .oh-clock{margin-top:10px;display:inline-flex;gap:14px;align-items:baseline;padding:6px 18px;border-radius:999px;
+.oh-root .oh-clock{margin-top:10px;display:inline-flex;gap:14px;align-items:baseline;padding:6px 18px;border-radius:0;
   border:1px solid var(--omp-border);background:rgba(15,21,34,.6);backdrop-filter:blur(6px);}
 .oh-root .oh-clock b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.04em;}
 .oh-root .oh-clock span{font-size:var(--omp-font-size-sm,12px);color:var(--omp-text-dim);}
@@ -94,7 +94,7 @@ const HOME_CSS = `
 .oh-root .oh-section>h2 small{font-weight:400;letter-spacing:.02em;text-transform:none;font-size:var(--omp-font-size-xs,11px);}
 .oh-root .oh-grid{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,260px));justify-content:center;gap:18px;}
 .oh-root .oh-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 20px 18px;
-  border:1px solid var(--omp-border);border-radius:16px;text-align:center;color:var(--omp-text);text-decoration:none;
+  border:1px solid var(--omp-border);border-radius:0;text-align:center;color:var(--omp-text);text-decoration:none;
   background:linear-gradient(160deg,var(--omp-surface-raised),var(--omp-surface));
   transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;}
 .oh-root .oh-card:hover,.oh-root .oh-card:focus-visible{transform:translateY(-4px);border-color:var(--omp-accent-cyan);outline:none;
@@ -106,18 +106,18 @@ const HOME_CSS = `
 .oh-root .oh-cta{margin-top:6px;font-size:12px;color:var(--omp-accent-cyan);opacity:0;transform:translateY(3px);transition:opacity .18s,transform .18s;}
 .oh-root .oh-card:hover .oh-cta,.oh-root .oh-card:focus-visible .oh-cta{opacity:1;transform:none;}
 .oh-root .oh-live{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--omp-preset,#43a047);margin-right:6px;
-  box-shadow:0 0 8px 2px rgba(67,160,71,.6);animation:oh-pulse 2s ease-in-out infinite;}
+  box-shadow:none;animation:oh-pulse 2s ease-in-out infinite;}
 @keyframes oh-pulse{0%,100%{opacity:1}50%{opacity:.35}}
-.oh-root .oh-panel{width:100%;box-sizing:border-box;padding:6px 18px 12px;border:1px solid var(--omp-border);border-radius:16px;
+.oh-root .oh-panel{width:100%;box-sizing:border-box;padding:6px 18px 12px;border:1px solid var(--omp-border);border-radius:0;
   background:linear-gradient(160deg,var(--omp-surface),rgba(15,21,34,.55));overflow-x:auto;}
 .oh-root .oh-empty{color:var(--omp-text-dim);text-align:center;padding:18px 0;}
 .oh-root .oh-wf-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 28px;border:1px dashed var(--omp-border);
-  border-radius:16px;color:var(--omp-text-dim);text-align:center;}
+  border-radius:0;color:var(--omp-text-dim);text-align:center;}
 .oh-root .oh-center{width:100%;max-width:1100px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;}
 .oh-root .oh-text{max-width:460px;color:var(--omp-text-dim);font-size:14px;line-height:1.55;margin:0;}
-.oh-root .oh-btn{padding:9px 26px;border-radius:999px;border:1px solid var(--omp-border);background:var(--omp-surface-raised);color:var(--omp-text);
+.oh-root .oh-btn{padding:9px 26px;border-radius:0;border:1px solid var(--omp-border);background:var(--omp-surface-raised);color:var(--omp-text);
   font:inherit;cursor:pointer;text-decoration:none;transition:border-color .18s,box-shadow .18s;}
-.oh-root .oh-btn:hover{border-color:var(--omp-accent-cyan);box-shadow:0 0 18px rgba(25,211,243,.2);}
+.oh-root .oh-btn:hover{border-color:var(--omp-accent-cyan);box-shadow:none;}
 .oh-root .oh-bigico{width:84px;height:84px;font-size:36px;}
 @media (prefers-reduced-motion:reduce){.oh-root .oh-card,.oh-root .oh-cta{transition:none}.oh-root .oh-live{animation:none}}
 `;
@@ -367,7 +367,7 @@ if (!customElements.get("omp-operator-home")) customElements.define("omp-operato
 export async function renderTileView(root: HTMLElement, tile: WorkTile, ref: string | null): Promise<void> {
   const page = el("div", "display:flex;flex-direction:column;width:100%;height:100%;background:var(--omp-bg);color:var(--omp-text);font-family:var(--omp-font);");
   const bar = el("div", "display:flex;gap:12px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--omp-border);flex-shrink:0;");
-  const back = el("a", "color:var(--omp-text);text-decoration:none;border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:3px 10px;font-size:var(--omp-font-size-sm);", "← " + t("op.home.back"));
+  const back = el("a", "color:var(--omp-text);text-decoration:none;border:1px solid var(--omp-border);border-radius:0;padding:3px 10px;font-size:var(--omp-font-size-sm);", "← " + t("op.home.back"));
   back.href = "/";
   back.dataset.role = "back-home";
   bar.append(back, el("b", "", tile.label));
@@ -391,7 +391,7 @@ export async function renderTileView(root: HTMLElement, tile: WorkTile, ref: str
 /** Zeigt im Benutzer-Widget eine Warnung, solange Aufgaben Probleme haben (überfällig, fehlgeschlagen, QC-Fehler). */
 export function attachTaskBadge(widget: HTMLElement, tiles: WorkTile[]): void {
   if (tiles.length === 0) return;
-  const badge = el("a", "display:none;font-size:var(--omp-font-size-xs);padding:2px var(--omp-space-2);text-decoration:none;border-radius:var(--omp-radius);border:1px solid var(--omp-error);color:var(--omp-error);font-weight:600;");
+  const badge = el("a", "display:none;font-size:var(--omp-font-size-xs);padding:2px var(--omp-space-2);text-decoration:none;border-radius:0;border:1px solid var(--omp-error);color:var(--omp-error);font-weight:600;");
   badge.href = "/";
   badge.dataset.role = "task-badge";
   widget.insertBefore(badge, widget.children[1] ?? null);

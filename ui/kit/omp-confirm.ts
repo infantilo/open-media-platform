@@ -47,7 +47,7 @@ TEMPLATE.innerHTML = `
       background: var(--omp-surface, #24272b);
       color: var(--omp-text, #e8eaed);
       border: 1px solid var(--omp-border, #3a3f45);
-      border-radius: var(--omp-radius, 6px);
+      border-radius: 0;
       padding: var(--omp-space-4, 16px);
       max-width: 360px;
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
@@ -68,7 +68,7 @@ TEMPLATE.innerHTML = `
       font-family: inherit;
       font-size: inherit;
       padding: 6px 14px;
-      border-radius: var(--omp-radius, 6px);
+      border-radius: 0;
       border: 1px solid var(--omp-border, #3a3f45);
       background: var(--omp-surface-raised, #2f3339);
       color: inherit;

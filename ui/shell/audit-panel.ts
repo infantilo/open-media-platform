@@ -157,7 +157,7 @@ export class AuditPanel {
   // ---- Filterleiste ---------------------------------------------------------
 
   #seg<T extends string>(items: { value: T; label: string }[], current: T, on: (v: T) => void): HTMLElement {
-    const wrap = el("div", "display:inline-flex;border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;flex-wrap:wrap;");
+    const wrap = el("div", "display:inline-flex;border:1px solid var(--omp-border);border-radius:0;overflow:hidden;flex-wrap:wrap;");
     for (const it of items) {
       const b = el("button", `font-size:11px;cursor:pointer;border:none;border-radius:0;padding:4px 9px;${it.value === current ? SEG_ON : SEG_OFF}`, it.label);
       b.addEventListener("click", () => on(it.value));
@@ -230,7 +230,7 @@ export class AuditPanel {
       const on = this.#cats.has(cat.id);
       const chip = el(
         "button",
-        "font-size:11px;cursor:pointer;border-radius:12px;padding:3px 10px;border:1px solid var(--omp-border);" + (on ? SEG_ON + "border-color:var(--omp-preset);" : SEG_OFF),
+        "font-size:11px;cursor:pointer;border-radius:0;padding:3px 10px;border:1px solid var(--omp-border);" + (on ? SEG_ON + "border-color:var(--omp-preset);" : SEG_OFF),
         `${cat.icon} ${t(`aud.cat.${cat.id}` as never)}`,
       );
       chip.addEventListener("click", () => {
@@ -289,7 +289,7 @@ export class AuditPanel {
     this.#count.textContent = this.#loading && this.#rows.length === 0 ? t("aud.loading") : t("aud.count", { p0: this.#rows.length });
     const list = this.#list;
     list.replaceChildren();
-    list.style.cssText = "border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;";
+    list.style.cssText = "border:1px solid var(--omp-border);border-radius:0;overflow:hidden;";
     if (this.#rows.length === 0) {
       const empty = el("div", "padding:14px;color:var(--omp-text-dim);");
       empty.textContent = this.#loading ? t("aud.loading") : t("aud.empty");
@@ -323,7 +323,7 @@ export class AuditPanel {
     mid.appendChild(line);
     row.appendChild(mid);
     if (!out.ok) {
-      row.appendChild(el("span", "font-size:11px;padding:1px 8px;border-radius:10px;border:1px solid var(--omp-error);color:var(--omp-error);white-space:nowrap;", t(out.key as never)));
+      row.appendChild(el("span", "font-size:11px;padding:1px 8px;border-radius:0;border:1px solid var(--omp-error);color:var(--omp-error);white-space:nowrap;", t(out.key as never)));
     }
     wrap.appendChild(row);
     const open = this.#open.has(e.id);

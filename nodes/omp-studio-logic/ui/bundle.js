@@ -51,21 +51,21 @@ const STYLE = `
   button, select, input { font: inherit; color: inherit; }
   /* Lange Berührung (Handy) darf kein Kontextmenü, keine Textmarkierung und keine Lupe öffnen — die Cough-Taste wird gehalten */
   button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-  input, select { background: var(--bg); border: 1px solid var(--bd); border-radius: 3px; padding: 4px 6px; }
-  button { cursor: pointer; background: var(--bg3); border: 1px solid var(--bd); border-radius: 4px; padding: 5px 10px; }
+  input, select { background: var(--bg); border: 1px solid var(--bd); border-radius: 0; padding: 4px 6px; }
+  button { cursor: pointer; background: var(--bg3); border: 1px solid var(--bd); border-radius: 0; padding: 5px 10px; }
   button:hover:not(:disabled) { border-color: var(--acc); } button:disabled { opacity: .45; cursor: default; }
   button.primary { background: #2a5a8f; border-color: var(--acc); } button.danger { background: #6a2a2a; border-color: var(--err); }
   .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 8px; } .bar label { display: flex; flex-direction: column; gap: 2px; color: var(--mut); }
   /* Meldungen liegen über dem Inhalt statt ihn zu verschieben (sonst springen Tasten, wenn eine Meldung kommt oder geht) */
   :host { position: relative; }
-  .banner { display: none; position: absolute; top: 4px; left: 4px; right: 4px; z-index: 20; padding: 5px 8px; border-radius: 4px; background: var(--err); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none; } .banner.show { display: block; } .banner.note { background: #2a5a8f; }
-  details.sec { border: 1px solid var(--bd); border-radius: 6px; margin-bottom: 8px; background: var(--bg2); } details.sec > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
+  .banner { display: none; position: absolute; top: 4px; left: 4px; right: 4px; z-index: 20; padding: 5px 8px; border-radius: 0; background: var(--err); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none; } .banner.show { display: block; } .banner.note { background: #2a5a8f; }
+  details.sec { border: 1px solid var(--bd); border-radius: 0; margin-bottom: 8px; background: var(--bg2); } details.sec > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
   details.sec > .body { padding: 8px 10px 10px; border-top: 1px solid var(--bd); overflow-x: auto; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
-  .grp { border: 1px solid var(--bd); border-radius: 6px; padding: 10px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; } .grp.air { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }
+  .grp { border: 1px solid var(--bd); border-radius: 0; padding: 10px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; } .grp.air { border-color: var(--err); box-shadow: 0 0 0 1px var(--err); }
   .grp .nm { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-height: 22px; } .grp .nm .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; } .grp .info { min-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lamp { width: 14px; height: 14px; border-radius: 50%; background: var(--bg3); border: 1px solid var(--bd); } .lamp.on { background: var(--err); border-color: var(--err); box-shadow: 0 0 8px var(--err); }
-  .chip { padding: 1px 8px; border-radius: 10px; background: var(--bg3); font-size: 11px; white-space: nowrap; flex: none; min-width: 104px; text-align: center; } .chip.st-air { background: var(--err); color: #fff; } .chip.st-cough { background: var(--warn); color: #000; }
+  .lamp { width: 14px; height: 14px; border-radius: 50%; background: var(--bg3); border: 1px solid var(--bd); } .lamp.on { background: var(--err); border-color: var(--err); box-shadow: none; }
+  .chip { padding: 1px 8px; border-radius: 0; background: var(--bg3); font-size: 11px; white-space: nowrap; flex: none; min-width: 104px; text-align: center; } .chip.st-air { background: var(--err); color: #fff; } .chip.st-cough { background: var(--warn); color: #000; }
   .cough { touch-action: none; min-height: 56px; font-size: 14px; font-weight: 700; user-select: none; touch-action: none; } .cough.hold { background: var(--warn); color: #000; border-color: var(--warn); }
   table { border-collapse: collapse; width: 100%; } th { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); text-align: left; padding: 2px 4px; } td { padding: 2px 3px; } td input { width: 100%; min-width: 70px; }
   .muted, .hint { color: var(--mut); } .dirty { color: var(--warn); margin-left: 8px; display: inline-block; min-width: 150px; } .ev { font-variant-numeric: tabular-nums; font-family: monospace; padding: 1px 0; }

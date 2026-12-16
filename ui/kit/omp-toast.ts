@@ -35,7 +35,7 @@ TEMPLATE.innerHTML = `
       background: var(--omp-error, #e53935);
       color: #fff;
       padding: var(--omp-space-2, 8px) var(--omp-space-4, 16px);
-      border-radius: var(--omp-radius, 6px);
+      border-radius: 0;
       font-family: var(--omp-font, system-ui, sans-serif);
       font-size: var(--omp-font-size-md, 14px);
       opacity: 0.95;

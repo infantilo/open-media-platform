@@ -23,10 +23,10 @@ function small(text: string, onClick: () => void, title = "", disabled = false):
 }
 
 export function layoutEditor(layout: Layout, cfg: Config, changed: () => void, rebuild: () => void): HTMLElement {
-  const root = el("div", "border:1px dashed var(--omp-border);border-radius:6px;padding:8px;margin-top:6px;");
+  const root = el("div", "border:1px dashed var(--omp-border);border-radius:0;padding:8px;margin-top:6px;");
   root.dataset.role = "layout-editor";
   layout.pages.forEach((pg, pi) => {
-    const page = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px;margin-bottom:8px;");
+    const page = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px;margin-bottom:8px;");
     page.dataset.page = String(pi);
     const head = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;");
     const name = el("input", "padding:3px 6px;width:150px;");
@@ -50,7 +50,7 @@ export function layoutEditor(layout: Layout, cfg: Config, changed: () => void, r
     preview.dataset.role = "preview";
     for (const k of pg.keys) {
       const strip = k.type === "channel" && k.style !== "key";
-      const chip = el("span", `border:1px solid var(--omp-border);border-radius:4px;padding:1px 6px;font-size:11px;${strip ? "width:100%;background:var(--omp-surface);" : ""}`, keyCaption(k, cfg, typeLabel));
+      const chip = el("span", `border:1px solid var(--omp-border);border-radius:0;padding:1px 6px;font-size:11px;${strip ? "width:100%;background:var(--omp-surface);" : ""}`, keyCaption(k, cfg, typeLabel));
       preview.append(chip);
     }
     if (pg.keys.length === 0) preview.append(el("span", "font-size:12px;" + DIM, tt("icom.layout.emptyPage")));

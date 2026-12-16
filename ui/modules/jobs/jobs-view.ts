@@ -43,17 +43,17 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style = "", text = ""
   if (text) e.textContent = text;
   return e;
 }
-const CARD = "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:12px;margin-bottom:12px;";
+const CARD = "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:12px;margin-bottom:12px;";
 const H = "font-size:var(--omp-font-size-md);margin:0 0 8px;font-weight:600;";
 const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-sm);";
-const INPUT = "background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:4px 6px;font:inherit;";
+const INPUT = "background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-border);border-radius:0;padding:4px 6px;font:inherit;";
 const TH = "text-align:left;padding:4px 8px;font-weight:600;border-bottom:1px solid var(--omp-border);white-space:nowrap;";
 const TD = "padding:4px 8px;border-bottom:1px solid var(--omp-border);vertical-align:top;";
 const STATE_COLOR: Record<string, string> = { running: "var(--omp-accent-cyan)", queued: "var(--omp-text-dim)", done: "var(--omp-ok, #3a3)", failed: "var(--omp-danger, #d44)", cancelled: "var(--omp-text-dim)" };
 
 function bar(value: number, limit: number, label: string): HTMLElement {
   const wrap = el("div", "min-width:90px;");
-  const track = el("div", "height:8px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:4px;position:relative;overflow:hidden;");
+  const track = el("div", "height:8px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:0;position:relative;overflow:hidden;");
   const lvl = loadLevel(value, limit);
   const color = lvl === "full" ? "var(--omp-danger, #d44)" : lvl === "warn" ? "var(--omp-warn, #db3)" : "var(--omp-accent-cyan)";
   track.append(el("div", `height:100%;width:${Math.max(0, Math.min(100, value))}%;background:${color};`));

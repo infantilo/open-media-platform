@@ -79,7 +79,7 @@ class OmpViewerPanel extends HTMLElement {
       .sub:empty { display: none; }
       .tc {
         position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.65); color: #fff; font: 600 13px monospace;
-        padding: 1px 6px; border-radius: 3px; pointer-events: none;
+        padding: 1px 6px; border-radius: 0; pointer-events: none;
       }
       .umd {
         position: absolute; left: 0; right: 0; bottom: 0; text-align: center;
@@ -96,22 +96,22 @@ class OmpViewerPanel extends HTMLElement {
       }
       .fps-control label { font-size: 11px; color: #aaa; }
       .fps-control select {
-        background: #333; color: #eee; border: 1px solid #555; border-radius: 3px;
+        background: #333; color: #eee; border: 1px solid #555; border-radius: 0;
         font-size: 11px; padding: 2px 4px;
       }
       .settings-btn {
-        margin-top: 6px; background: #333; color: #eee; border: 1px solid #555; border-radius: 3px;
+        margin-top: 6px; background: #333; color: #eee; border: 1px solid #555; border-radius: 0;
         cursor: pointer; font-size: 11px; padding: 3px 8px;
       }
       .settings-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
       .settings-overlay[hidden] { display: none; }
-      .settings-dialog { background: #1e1e1e; border: 1px solid #555; border-radius: 6px; padding: 12px; width: min(92vw, 420px); max-height: 86vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+      .settings-dialog { background: #1e1e1e; border: 1px solid #555; border-radius: 0; padding: 12px; width: min(92vw, 420px); max-height: 86vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
       .settings-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
       .settings-close { background: none; border: none; color: #eee; cursor: pointer; font-size: 14px; }
       /* Audio-Pegel als HTML-Overlay über dem Bild (nicht ins Video gerendert): senkrechte Balken am rechten Rand */
       .meters-overlay {
         position: absolute; right: 6px; top: 6px; bottom: 26px; display: flex; flex-direction: row; gap: 3px;
-        align-items: stretch; pointer-events: none; padding: 3px; border-radius: 3px; background: rgba(0,0,0,.35);
+        align-items: stretch; pointer-events: none; padding: 3px; border-radius: 0; background: rgba(0,0,0,.35);
       }
       .meters-overlay:empty { display: none; }
       .meters-overlay .meter-col { display: flex; }
@@ -123,12 +123,12 @@ class OmpViewerPanel extends HTMLElement {
       }
       .input-row .label { font-size: 11px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .input-row button {
-        background: #333; color: #eee; border: 1px solid #555; border-radius: 3px;
+        background: #333; color: #eee; border: 1px solid #555; border-radius: 0;
         cursor: pointer; font-size: 11px; padding: 2px 6px;
       }
       .add-btn {
         margin-top: 4px; background: #2d4a2d; color: #eee; border: 1px solid #4a7a4a;
-        border-radius: 3px; cursor: pointer; font-size: 11px; padding: 4px 8px;
+        border-radius: 0; cursor: pointer; font-size: 11px; padding: 4px 8px;
       }
     `;
 

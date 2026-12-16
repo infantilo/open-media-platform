@@ -88,15 +88,15 @@ function drawPipeline(p: NdPipeline): HTMLElement {
     const at = pos.get(b.name)!;
     const lv = boxLevel(b, p.state);
     const g = svgEl("g", { transform: `translate(${at.x},${at.y})` });
-    g.append(svgEl("rect", { width: W, height: H, rx: 6, fill: "#2a2f35", stroke: COLOR[lv], "stroke-width": lv === "ok" ? 1 : 2.5 }));
+    g.append(svgEl("rect", { width: W, height: H, rx: 0, fill: "#2a2f35", stroke: COLOR[lv], "stroke-width": lv === "ok" ? 1 : 2.5 }));
     const name = svgEl("text", { x: 8, y: 17, fill: "#e8eaed", "font-size": 12, "font-weight": 600 });
     name.textContent = b.name.length > 20 ? b.name.slice(0, 19) + "…" : b.name;
     const sub = svgEl("text", { x: 8, y: 32, fill: "#9aa0a6", "font-size": 10.5 });
     sub.textContent = `${b.factory}${b.children ? ` · ${t("nd.pipeline.inside", { n: b.children })}` : ""} · ${b.state}`;
     g.append(name, sub);
     if (b.fill !== null) {
-      g.append(svgEl("rect", { x: 8, y: H - 8, width: W - 16, height: 4, fill: "#454b53", rx: 2 }));
-      g.append(svgEl("rect", { x: 8, y: H - 8, width: Math.max(2, (W - 16) * b.fill), height: 4, fill: b.fill >= 1 ? COLOR.warn : "#19d3f3", rx: 2 }));
+      g.append(svgEl("rect", { x: 8, y: H - 8, width: W - 16, height: 4, fill: "#454b53", rx: 0 }));
+      g.append(svgEl("rect", { x: 8, y: H - 8, width: Math.max(2, (W - 16) * b.fill), height: 4, fill: b.fill >= 1 ? COLOR.warn : "#19d3f3", rx: 0 }));
     }
     const title = svgEl("title");
     title.textContent = `${b.name} (${b.factory}) — ${b.state}${b.fill !== null ? ` — ${t("nd.pipeline.fill", { p: Math.round(b.fill * 100) })}` : ""}`;
@@ -116,7 +116,7 @@ export function openNodeDiagnosis(nodeId: string, label: string): void {
   const root = el("div", "position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;font-family:var(--omp-font,system-ui,sans-serif);font-size:var(--omp-font-size-sm,12px);");
   root.setAttribute("data-role", "node-diagnosis");
   const backdrop = el("div", "position:absolute;inset:0;background:rgba(0,0,0,.5);");
-  const dlg = el("div", "position:relative;display:flex;flex-direction:column;max-height:90vh;width:min(96vw,860px);background:var(--omp-surface,#24272b);color:var(--omp-text,#e8eaed);border:1px solid var(--omp-border,#3a3f45);border-radius:var(--omp-radius,6px);box-shadow:0 4px 16px rgba(0,0,0,.4);");
+  const dlg = el("div", "position:relative;display:flex;flex-direction:column;max-height:90vh;width:min(96vw,860px);background:var(--omp-surface,#24272b);color:var(--omp-text,#e8eaed);border:1px solid var(--omp-border,#3a3f45);border-radius:0;box-shadow:0 4px 16px rgba(0,0,0,.4);");
   dlg.setAttribute("role", "dialog");
   dlg.setAttribute("aria-modal", "true");
 
@@ -193,7 +193,7 @@ export function openNodeDiagnosis(nodeId: string, label: string): void {
     const f = section(t("nd.findings"));
     if (problems.length === 0) f.body.append(el("div", DIM, t("nd.findings.none")));
     for (const c of problems) {
-      const card = el("div", `border:1px solid var(--omp-border,#3a3f45);border-left:4px solid ${COLOR[c.level]};border-radius:6px;padding:8px 10px;margin-bottom:6px;background:var(--omp-surface-raised,#2f3339);`);
+      const card = el("div", `border:1px solid var(--omp-border,#3a3f45);border-left:4px solid ${COLOR[c.level]};border-radius:0;padding:8px 10px;margin-bottom:6px;background:var(--omp-surface-raised,#2f3339);`);
       const code = lookup(codes, c.code);
       const titleRow = el("div", "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;");
       if (code) titleRow.append(codeBadge(code));
@@ -236,7 +236,7 @@ export function openNodeDiagnosis(nodeId: string, label: string): void {
       const s = section(t("nd.facts"));
       const grid = el("div", "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;");
       for (const [k, v] of facts) {
-        const cell = el("div", "border:1px solid var(--omp-border,#3a3f45);border-radius:6px;padding:6px 8px;");
+        const cell = el("div", "border:1px solid var(--omp-border,#3a3f45);border-radius:0;padding:6px 8px;");
         cell.append(el("div", DIM + "font-size:11px;", k), el("div", "font-weight:600;", v));
         grid.append(cell);
       }

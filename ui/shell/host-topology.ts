@@ -111,7 +111,7 @@ export class HostTopology extends HTMLElement {
       const title = svg("title", {}, t("topo.linkTitle", { p0: this.#label(topo.boxes, l.from), p1: this.#label(topo.boxes, l.to), p2: l.count, p3: l.kinds.join(", ") || "–" }));
       g.append(title, svg("path", { d: p.d, fill: "none", stroke: "var(--omp-text-dim)", "stroke-width": strokeFor(l.count), "stroke-opacity": 0.75, "marker-end": "url(#omp-topo-arrow)" }));
       const lbl = svg("g");
-      lbl.append(svg("rect", { x: p.lx - 14, y: p.ly - 9, width: 28, height: 16, rx: 8, fill: "var(--omp-surface-raised)", stroke: "var(--omp-border)" }), svg("text", { x: p.lx, y: p.ly + 3, "text-anchor": "middle", fill: "var(--omp-text)" }, String(l.count)));
+      lbl.append(svg("rect", { x: p.lx - 14, y: p.ly - 9, width: 28, height: 16, rx: 0, fill: "var(--omp-surface-raised)", stroke: "var(--omp-border)" }), svg("text", { x: p.lx, y: p.ly + 3, "text-anchor": "middle", fill: "var(--omp-text)" }, String(l.count)));
       g.append(lbl);
       root.append(g);
     }
@@ -139,7 +139,7 @@ export class HostTopology extends HTMLElement {
     const g = svg("g", { transform: `translate(${x},${y})`, "data-host": b.id });
     g.style.cursor = "pointer";
     const sel = this.#selected === (b.id === "local" ? "" : b.id) || this.#selected === b.id;
-    g.append(svg("rect", { width: w, height: h, rx: 8, fill: "var(--omp-surface-raised)", stroke: sel ? "var(--omp-accent-cyan)" : "var(--omp-border)", "stroke-width": sel ? 2 : 1, opacity: b.online || b.id === "extern" ? 1 : 0.6 }));
+    g.append(svg("rect", { width: w, height: h, rx: 0, fill: "var(--omp-surface-raised)", stroke: sel ? "var(--omp-accent-cyan)" : "var(--omp-border)", "stroke-width": sel ? 2 : 1, opacity: b.online || b.id === "extern" ? 1 : 0.6 }));
     g.append(svg("circle", { cx: 14, cy: 16, r: 5, fill: b.maintenance ? "var(--omp-cue, #db3)" : b.online || b.id === "extern" ? "var(--omp-ok, #3a3)" : "var(--omp-error, #d44)" }));
     const title = svg("text", { x: 26, y: 20, fill: "var(--omp-text)", "font-weight": 700, "font-size": 13 }, this.#title(b));
     g.append(title);
@@ -151,8 +151,8 @@ export class HostTopology extends HTMLElement {
     for (const [name, val, limit] of bars) {
       if (val === undefined || (!b.online && b.id !== "extern")) continue;
       g.append(svg("text", { x: 10, y: by + 7, fill: "var(--omp-text-dim)", "font-size": 10 }, name));
-      g.append(svg("rect", { x: 40, y: by, width: w - 90, height: 7, rx: 3, fill: "var(--omp-bg)", stroke: "var(--omp-border)" }));
-      g.append(svg("rect", { x: 40, y: by, width: Math.max(0, Math.min(100, val)) / 100 * (w - 90), height: 7, rx: 3, fill: LEVEL_COLOR[levelOf(val, limit ?? 100)] }));
+      g.append(svg("rect", { x: 40, y: by, width: w - 90, height: 7, rx: 0, fill: "var(--omp-bg)", stroke: "var(--omp-border)" }));
+      g.append(svg("rect", { x: 40, y: by, width: Math.max(0, Math.min(100, val)) / 100 * (w - 90), height: 7, rx: 0, fill: LEVEL_COLOR[levelOf(val, limit ?? 100)] }));
       if (limit !== undefined) g.append(svg("rect", { x: 40 + limit / 100 * (w - 90) - 1, y: by - 2, width: 2, height: 11, fill: "var(--omp-text)", opacity: 0.8 }, ""));
       g.append(svg("text", { x: w - 44, y: by + 7, fill: "var(--omp-text-dim)", "font-size": 10 }, `${Math.round(val)} %`));
       by += 13;

@@ -48,24 +48,24 @@ const STYLE = `
   * { box-sizing: border-box; }
   button, input { font: inherit; color: inherit; }
   button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-  input { background: var(--bg); border: 1px solid var(--bd); border-radius: 3px; padding: 4px 6px; }
-  button { cursor: pointer; background: var(--bg3); border: 1px solid var(--bd); border-radius: 4px; padding: 4px 9px; }
+  input { background: var(--bg); border: 1px solid var(--bd); border-radius: 0; padding: 4px 6px; }
+  button { cursor: pointer; background: var(--bg3); border: 1px solid var(--bd); border-radius: 0; padding: 4px 9px; }
   button:hover:not(:disabled) { border-color: var(--acc); }
   .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 8px; }
   .bar label { display: flex; flex-direction: column; gap: 2px; color: var(--mut); }
-  .chip { display: inline-block; padding: 2px 10px; border-radius: 10px; background: var(--ok); color: #fff; font-weight: 600; min-width: 190px; white-space: nowrap; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 0; background: var(--ok); color: #fff; font-weight: 600; min-width: 190px; white-space: nowrap; }
   .chip.down { background: var(--err); }
   :host { position: relative; }
-  .banner { display: none; position: absolute; top: 4px; left: 4px; right: 4px; z-index: 20; padding: 5px 8px; border-radius: 4px; background: var(--err); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none; }
+  .banner { display: none; position: absolute; top: 4px; left: 4px; right: 4px; z-index: 20; padding: 5px 8px; border-radius: 0; background: var(--err); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none; }
   .banner.show { display: block; }
-  details.sec { border: 1px solid var(--bd); border-radius: 6px; margin-bottom: 8px; background: var(--bg2); }
+  details.sec { border: 1px solid var(--bd); border-radius: 0; margin-bottom: 8px; background: var(--bg2); }
   details.sec > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
   details.sec > .body { padding: 8px 10px 10px; border-top: 1px solid var(--bd); overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; }
   th { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); text-align: left; padding: 2px 4px; }
   td { padding: 2px 4px; } td input[type=text] { width: 100%; min-width: 100px; }
   td.lv { width: 90px; white-space: nowrap; } .led { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--bg3); border: 1px solid var(--bd); vertical-align: middle; margin-right: 6px; }
-  .led.on { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .led.on { background: var(--ok); border-color: var(--ok); box-shadow: none; }
   .hint, .muted { color: var(--mut); } .ev { font-variant-numeric: tabular-nums; padding: 1px 0; font-family: monospace; }
 `;
 

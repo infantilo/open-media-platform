@@ -59,12 +59,12 @@ class QcProfilesView extends HTMLElement {
     const words = { tracks: tt("rv.qp.tracks"), none: tt("rv.qp.noexpect"), captions: tt("rv.qp.captions") };
     for (const p of d.profiles) {
       const isDefault = p.id === d.default;
-      const card = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px 12px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;");
+      const card = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px 12px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;");
       card.dataset.qcProfile = p.id;
       const title = el("div", "display:flex;align-items:center;gap:8px;flex-wrap:wrap;");
       title.append(el("b", "", p.name || p.id), el("code", "font-size:11px;color:var(--omp-text-dim);", `${p.id}@${p.version}`));
       if (isDefault) {
-        const b = el("span", "font-size:10px;padding:1px 6px;border-radius:8px;background:var(--omp-info,#4285f4);color:#fff;", tt("rv.qp.default"));
+        const b = el("span", "font-size:10px;padding:1px 6px;border-radius:0;background:var(--omp-info,#4285f4);color:#fff;", tt("rv.qp.default"));
         b.dataset.role = "qc-profile-default";
         title.append(b);
       }

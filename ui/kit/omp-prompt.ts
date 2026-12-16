@@ -10,15 +10,15 @@ TEMPLATE.innerHTML = `
       font-family: var(--omp-font, system-ui, sans-serif); font-size: var(--omp-font-size-sm, 12px); }
     .backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); }
     .dialog { position: relative; background: var(--omp-surface, #24272b); color: var(--omp-text, #e8eaed);
-      border: 1px solid var(--omp-border, #3a3f45); border-radius: var(--omp-radius, 6px);
+      border: 1px solid var(--omp-border, #3a3f45); border-radius: 0;
       padding: var(--omp-space-4, 16px); width: min(92vw, 380px); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
     .message { margin-bottom: var(--omp-space-3, 12px); white-space: pre-wrap; }
     input { box-sizing: border-box; width: 100%; margin-bottom: var(--omp-space-3, 12px); padding: 6px 8px;
       font: inherit; color: inherit; background: var(--omp-surface-raised, #2f3339);
-      border: 1px solid var(--omp-border, #3a3f45); border-radius: var(--omp-radius, 6px); }
+      border: 1px solid var(--omp-border, #3a3f45); border-radius: 0; }
     .actions { display: flex; justify-content: flex-end; gap: var(--omp-space-2, 8px); }
     button { all: unset; box-sizing: border-box; cursor: pointer; font-family: inherit; font-size: inherit; padding: 6px 14px;
-      border-radius: var(--omp-radius, 6px); border: 1px solid var(--omp-border, #3a3f45);
+      border-radius: 0; border: 1px solid var(--omp-border, #3a3f45);
       background: var(--omp-surface-raised, #2f3339); color: inherit; text-align: center; }
     button.ok { background: var(--omp-info, #4285f4); border-color: var(--omp-info, #4285f4); color: #fff; }
   </style>

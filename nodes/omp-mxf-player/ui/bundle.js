@@ -128,10 +128,10 @@ class OmpMxfPlayerPanel extends HTMLElement {
     style.textContent = `
       :host { display: block; font-family: sans-serif; color: #eee; font-size: 12px; }
       .status-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-      .status-row .mode { padding: 3px 8px; border-radius: 3px; background: #333; }
+      .status-row .mode { padding: 3px 8px; border-radius: 0; background: #333; }
       .status-row .mode.onair { background: #2e7d32; }
       button.take {
-        cursor: pointer; padding: 8px 18px; border: 1px solid #a33; border-radius: 4px;
+        cursor: pointer; padding: 8px 18px; border: 1px solid #a33; border-radius: 0;
         background: #7a1f1f; color: #fff; font-weight: bold; font-size: 14px;
       }
       button.take:disabled { opacity: 0.4; cursor: default; }
@@ -142,7 +142,7 @@ class OmpMxfPlayerPanel extends HTMLElement {
       .scrub-row .time { font-variant-numeric: tabular-nums; color: #aaa; min-width: 90px; }
       .jog-shuttle { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
       .jog-shuttle button {
-        cursor: pointer; padding: 4px 8px; border-radius: 3px; border: 1px solid #555;
+        cursor: pointer; padding: 4px 8px; border-radius: 0; border: 1px solid #555;
         background: #222; color: #eee; font-variant-numeric: tabular-nums;
       }
       .jog-shuttle button.rate-active { background: #1565c0; border-color: #42a5f5; }
@@ -153,17 +153,17 @@ class OmpMxfPlayerPanel extends HTMLElement {
       .add-row select { max-width: 220px; }
       .add-row button {
         cursor: pointer; padding: 6px 10px; border: 1px solid #4caf50;
-        background: #2e7d32; color: #eee; border-radius: 4px;
+        background: #2e7d32; color: #eee; border-radius: 0;
       }
       .item {
-        border: 1px solid #444; border-radius: 4px; padding: 6px 8px;
+        border: 1px solid #444; border-radius: 0; padding: 6px 8px;
         margin-bottom: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
       }
       .item.onair { border-color: #4caf50; background: #16281a; }
       .item.cued { border-color: #b8860b; background: #2a2210; }
       .item .label { flex: 1; min-width: 160px; }
       .item select { max-width: 210px; font-size: 11px; }
-      .item button { cursor: pointer; padding: 4px 8px; border-radius: 3px; border: 1px solid #555; background: #222; color: #eee; }
+      .item button { cursor: pointer; padding: 4px 8px; border-radius: 0; border: 1px solid #555; background: #222; color: #eee; }
       .item button.cue-active { background: #b8860b; border-color: #d4a017; }
       p.empty { font-size: 12px; color: #888; }
       label { color: #999; }

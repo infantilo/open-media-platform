@@ -22,7 +22,7 @@ export function layoutDialog(opts: Options): Promise<string | null> {
     box.setAttribute("role", "dialog");
     box.style.cssText =
       "background:var(--omp-surface,#24272b);color:var(--omp-text,#e8eaed);border:1px solid var(--omp-border,#3a3f45);" +
-      "border-radius:var(--omp-radius,6px);padding:16px;min-width:280px;max-width:360px;box-shadow:0 4px 16px rgba(0,0,0,0.4);" +
+      "border-radius:0;padding:16px;min-width:280px;max-width:360px;box-shadow:0 4px 16px rgba(0,0,0,0.4);" +
       "display:flex;flex-direction:column;gap:12px;";
     const title = document.createElement("div");
     title.textContent = opts.title;
@@ -30,7 +30,7 @@ export function layoutDialog(opts: Options): Promise<string | null> {
 
     const fieldCss =
       "box-sizing:border-box;width:100%;padding:6px 8px;font:inherit;color:inherit;" +
-      "background:var(--omp-surface-raised,#2f3339);border:1px solid var(--omp-border,#3a3f45);border-radius:var(--omp-radius,6px);";
+      "background:var(--omp-surface-raised,#2f3339);border:1px solid var(--omp-border,#3a3f45);border-radius:0;";
     let read: () => string;
     let focusEl: HTMLElement;
     if (opts.choices) {
@@ -62,7 +62,7 @@ export function layoutDialog(opts: Options): Promise<string | null> {
     const actions = document.createElement("div");
     actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
     const btnCss =
-      "cursor:pointer;font:inherit;padding:6px 14px;border-radius:var(--omp-radius,6px);" +
+      "cursor:pointer;font:inherit;padding:6px 14px;border-radius:0;" +
       "border:1px solid var(--omp-border,#3a3f45);background:var(--omp-surface-raised,#2f3339);color:inherit;";
     const cancel = document.createElement("button");
     cancel.type = "button";

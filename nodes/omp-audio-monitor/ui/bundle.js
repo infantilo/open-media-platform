@@ -156,15 +156,15 @@ class OmpAudioMonitorPanel extends HTMLElement {
       :host { display: block; font: 11px/1.2 ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; color: #d8dde2;
         background: #111; padding: 6px; user-select: none; }
       .head { display: flex; align-items: center; gap: 6px; padding: 4px 6px; margin-bottom: 6px;
-        background: linear-gradient(#262626, #171717); border: 1px solid #000; border-radius: 2px; }
+        background: #1e1e1e; border: 1px solid #000; border-radius: 0; }
       .head omp-source-selector { flex: 1 1 auto; min-width: 0; }
       p { font-size: 10px; color: #7d848c; margin: 0 0 4px; min-height: 0; }
       p:empty { display: none; }
       button { font-family: inherit; font-weight: 700; font-size: 10px; line-height: 1.2; letter-spacing: .04em; text-transform: uppercase; color: #d8dde2;
-        background: linear-gradient(#3a3a3a, #262626); border: 1px solid #060606; border-radius: 2px; cursor: pointer; padding: 5px 10px;
+        background: #303030; border: 1px solid #060606; border-radius: 0; cursor: pointer; padding: 5px 10px;
         white-space: nowrap; box-shadow: 0 1px 0 rgba(255,255,255,.12) inset, 0 1px 2px rgba(0,0,0,.5); }
-      button:hover { background: linear-gradient(#444, #2d2d2d); }
-      button.on { background: linear-gradient(#32b6c6, #168593); color: #001a1f; border-color: #46e6f6; }
+      button:hover { background: #383838; }
+      button.on { background: #249dac; color: #001a1f; border-color: #46e6f6; }
     `;
 
     // Hierarchischer Picker (ui/kit/omp-source-selector.ts), Wert = Sender-ID wie zuvor.

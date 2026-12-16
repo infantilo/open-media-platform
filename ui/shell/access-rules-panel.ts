@@ -153,7 +153,7 @@ export class AccessRulesPanel {
     for (const kind of ["source", "sink"] as const) {
       for (const action of ["see", "route"] as const) {
         const m = modeOf(this.#rules, kind, action);
-        const chip = el("span", `font-size:11px;padding:3px 10px;border-radius:999px;border:1px solid ${color[m]};color:${color[m]};`);
+        const chip = el("span", `font-size:11px;padding:3px 10px;border-radius:0;border:1px solid ${color[m]};color:${color[m]};`);
         chip.textContent = `${t(kind === "source" ? "acc.kind.source" : "acc.kind.sink")} · ${t(action === "see" ? "acc.act.see" : "acc.act.route")}: ${modeText[m]}`;
         box.append(chip);
       }
@@ -173,7 +173,7 @@ export class AccessRulesPanel {
     if (rules.length === 0) {
       return el("div", "color:var(--omp-text-dim);padding:12px 0;", this.#rules.length === 0 ? t("acc.none") : t("acc.noneFiltered"));
     }
-    const table = el("div", "display:grid;grid-template-columns:minmax(120px,1.1fr) 110px 100px 110px minmax(160px,1.6fr) minmax(80px,1fr) 96px;gap:0;font-size:12px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;");
+    const table = el("div", "display:grid;grid-template-columns:minmax(120px,1.1fr) 110px 100px 110px minmax(160px,1.6fr) minmax(80px,1fr) 96px;gap:0;font-size:12px;border:1px solid var(--omp-border);border-radius:0;overflow:hidden;");
     for (const h of ["acc.col.who", "acc.col.kind", "acc.col.action", "acc.col.effect", "acc.col.target", "acc.col.note", ""]) {
       table.append(el("div", "padding:6px 8px;font-weight:600;background:var(--omp-surface-raised);border-bottom:1px solid var(--omp-border);", h ? t(h as "acc.col.who") : ""));
     }
@@ -235,7 +235,7 @@ export class AccessRulesPanel {
         const rt = rows.filter((r) => r.routable).length;
         const det = el("details", "margin-bottom:6px;");
         det.append(el("summary", "cursor:pointer;font-size:12px;font-weight:600;", `${t(titleKey)}: ${t("acc.preview.counts", { p0: vis, p1: rt, p2: rows.length })}`));
-        const list = el("div", "max-height:240px;overflow:auto;font-size:12px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);margin-top:4px;");
+        const list = el("div", "max-height:240px;overflow:auto;font-size:12px;border:1px solid var(--omp-border);border-radius:0;margin-top:4px;");
         for (const r of rows) {
           const line = el("div", "display:grid;grid-template-columns:1.4fr 70px 70px 2fr;gap:8px;padding:3px 8px;");
           const status = (ok: boolean) => el("span", `color:${ok ? "var(--omp-preset)" : "var(--omp-error)"};`, ok ? "✓" : "✕");

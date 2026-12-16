@@ -199,7 +199,7 @@ export function renderTransfers(rows: TransferRow[], opts: { canCancel: boolean;
   if (rows.length === 0) { wrap.append(el("div", DIM, t("filesv.tr.none"))); return wrap; }
   for (const r of rows) {
     const active = r.status === "running" || r.status === "queued";
-    const card = el("div", "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:10px 12px;margin-bottom:8px;");
+    const card = el("div", "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:10px 12px;margin-bottom:8px;");
     card.setAttribute("data-transfer-id", r.id);
     const head = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;");
     const color = r.status === "done" ? "var(--omp-ok,#3a3)" : r.status === "failed" || r.status === "interrupted" ? "var(--omp-danger,#d44)" : r.status === "running" ? "var(--omp-accent-cyan)" : "var(--omp-text-dim)";
@@ -209,7 +209,7 @@ export function renderTransfers(rows: TransferRow[], opts: { canCancel: boolean;
     if (active && opts.canCancel) head.append(btn(t("filesv.tr.cancel"), () => opts.onCancel(r.id), { danger: true, role: "files-transfer-cancel" }));
     card.append(head);
     const pct = percent(r.doneBytes, r.totalBytes);
-    const track = el("div", "height:8px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:4px;margin:8px 0 4px;overflow:hidden;");
+    const track = el("div", "height:8px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:0;margin:8px 0 4px;overflow:hidden;");
     track.append(el("div", `height:100%;width:${r.status === "done" ? 100 : pct.toFixed(1)}%;background:${color};transition:width .4s;`));
     card.append(track);
     const eta = r.status === "running" ? etaSeconds(r.doneBytes, r.totalBytes, r.bytesPerSec ?? 0) : null;

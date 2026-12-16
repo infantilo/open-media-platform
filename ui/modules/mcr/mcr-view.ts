@@ -732,9 +732,9 @@ class McrView extends HTMLElement {
   async #lineMenu(ev: Obj, l: Obj, anchor: HTMLElement) {
     document.querySelectorAll(".mcr-menu").forEach((m) => m.remove());
     const r = anchor.getBoundingClientRect();
-    const menu = h("div", { class: "mcr-menu", style: `position:fixed;z-index:2400;top:${r.bottom + 4}px;left:${Math.max(8, r.right - 170)}px;width:170px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:8px;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.5)` });
+    const menu = h("div", { class: "mcr-menu", style: `position:fixed;z-index:2400;top:${r.bottom + 4}px;left:${Math.max(8, r.right - 170)}px;width:170px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.5)` });
     const item = (label: string, fn: () => void, danger = false) => {
-      const b = h("button", { type: "button", style: `display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:5px;color:${danger ? "var(--omp-error)" : "var(--omp-text)"};font:inherit;cursor:pointer` }, label);
+      const b = h("button", { type: "button", style: `display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:0;color:${danger ? "var(--omp-error)" : "var(--omp-text)"};font:inherit;cursor:pointer` }, label);
       b.addEventListener("mouseenter", () => (b.style.background = "rgba(255,255,255,.06)"));
       b.addEventListener("mouseleave", () => (b.style.background = "none"));
       b.addEventListener("click", () => {

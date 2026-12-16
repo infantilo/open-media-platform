@@ -45,7 +45,7 @@ export class AgentMenu {
 
   constructor(importWorkflow: ImportWorkflow) {
     this.#import = importWorkflow;
-    this.button = el("button", "white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:var(--omp-font-size-xs);min-width:64px;font-variant-numeric:tabular-nums;", t("agent.button"));
+    this.button = el("button", "white-space:nowrap;padding:2px 8px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-surface-raised);color:var(--omp-text);cursor:pointer;font-size:var(--omp-font-size-xs);min-width:64px;font-variant-numeric:tabular-nums;", t("agent.button"));
     this.button.type = "button";
     this.button.title = t("agent.button.title");
     this.button.setAttribute("data-role", "agent-button");
@@ -297,7 +297,7 @@ export class AgentMenu {
       field(t("agent.duration"), hours);
       field(t("agent.cidr"), cidr);
       const picks = (title: string, list: { id: string; name: string }[]) => {
-        const box = el("div", "max-height:130px;overflow:auto;border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:6px;margin-bottom:10px;");
+        const box = el("div", "max-height:130px;overflow:auto;border:1px solid var(--omp-border);border-radius:0;padding:6px;margin-bottom:10px;");
         const boxes = list.map((x) => {
           const r = checkRow(visibleText(x.name), false, false);
           box.append(r.row);

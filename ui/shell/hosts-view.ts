@@ -376,7 +376,7 @@ class HostsView extends HTMLElement {
       const overlay = document.createElement("div");
       overlay.style.cssText = "position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);font-family:var(--omp-font,system-ui,sans-serif);font-size:var(--omp-font-size-sm,12px);";
       const box = document.createElement("div");
-      box.style.cssText = "background:var(--omp-surface,#24272b);color:var(--omp-text,#e8eaed);border:1px solid var(--omp-border,#3a3f45);border-radius:var(--omp-radius,6px);padding:16px;max-width:380px;box-shadow:0 4px 16px rgba(0,0,0,0.4);";
+      box.style.cssText = "background:var(--omp-surface,#24272b);color:var(--omp-text,#e8eaed);border:1px solid var(--omp-border,#3a3f45);border-radius:0;padding:16px;max-width:380px;box-shadow:0 4px 16px rgba(0,0,0,0.4);";
       const title = document.createElement("div");
       title.style.cssText = "font-weight:600;margin-bottom:8px;";
       title.textContent = t("hosts.maintMoveDialogTitle", { p0: label });
@@ -705,11 +705,11 @@ class HostsView extends HTMLElement {
         const netPart = a.netPercent !== undefined ? tt("y.netPart", { p0: a.netPercent.toFixed(0) }) : "";
         const gpuPart = a.gpuPercent !== undefined ? ` / GPU ${a.gpuPercent.toFixed(0)}%` : "";
         if (a.predicted) {
-          return `<div style="padding:var(--omp-space-2);margin-bottom:var(--omp-space-1);background:rgba(255,183,77,0.15);border:1px solid var(--omp-cue);border-radius:var(--omp-radius);">
+          return `<div style="padding:var(--omp-space-2);margin-bottom:var(--omp-space-1);background:rgba(255,183,77,0.15);border:1px solid var(--omp-cue);border-radius:0;">
           <strong>${t("hosts.predictedBadge")}</strong> ${escapeHtml(t("hosts.predicted", { p0: `${a.hostLabel} (${reasonLabel(a.reason)})`, p1: a.minutesToLimit ?? 0, p2: a.cpuPercent.toFixed(0), p3: a.memPercent.toFixed(0), p4: a.instanceIds.length, p5: a.suggestedHostId ? (a.suggestedHostLabel ?? a.suggestedHostId) : "–" }))}
         </div>`;
         }
-        return `<div style="padding:var(--omp-space-2);margin-bottom:var(--omp-space-1);background:rgba(239,83,80,0.15);border:1px solid var(--omp-error);border-radius:var(--omp-radius);">
+        return `<div style="padding:var(--omp-space-2);margin-bottom:var(--omp-space-1);background:rgba(239,83,80,0.15);border:1px solid var(--omp-error);border-radius:0;">
           <strong>${escapeHtml(a.hostLabel)}</strong> ${t("hosts.857412", { p0: reasonLabel(a.reason), p1: a.cpuPercent.toFixed(0), p2: a.memPercent.toFixed(0), p3: netPart, p4: gpuPart, p5: a.instanceIds.length, p6: target })}
         </div>`;
       })
@@ -723,7 +723,7 @@ class HostsView extends HTMLElement {
     const pendingBanner = pending
       .map((p) => {
         const remaining = secondsUntil(p.deadlineAt);
-        return `<div style="padding:var(--omp-space-2);margin-bottom:var(--omp-space-1);background:rgba(255,183,77,0.15);border:1px solid var(--omp-cue);border-radius:var(--omp-radius);display:flex;align-items:center;gap:var(--omp-space-2);flex-wrap:wrap;">
+        return `<div style="padding:var(--omp-space-2);margin-bottom:var(--omp-space-1);background:rgba(255,183,77,0.15);border:1px solid var(--omp-cue);border-radius:0;display:flex;align-items:center;gap:var(--omp-space-2);flex-wrap:wrap;">
           <span>${t("hosts.e50108")} <strong>${escapeHtml(p.role)}</strong> ${t("hosts.7fdb90")} <strong>${remaining}s</strong> ${t("hosts.bcf38d")} <strong>${escapeHtml(p.targetHostLabel || p.targetHostId)}</strong> ${t("hosts.0f1de4")}</span>
           <button data-migration-action="confirm" data-workflow-id="${escapeHtml(p.workflowId)}" data-role="${escapeHtml(p.role)}" style="font-size:11px;padding:2px 8px;cursor:pointer;">${t("hosts.578226")}</button>
           <button data-migration-action="cancel" data-workflow-id="${escapeHtml(p.workflowId)}" data-role="${escapeHtml(p.role)}" style="font-size:11px;padding:2px 8px;cursor:pointer;">${t("hosts.4b9727")}</button>

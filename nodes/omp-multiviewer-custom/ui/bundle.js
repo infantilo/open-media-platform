@@ -599,7 +599,7 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       .spacer { flex:1; }
       .settings-overlay { position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; }
       .settings-overlay[hidden] { display:none; }
-      .settings-dialog { background: var(--omp-surface, #1a1d21); border:1px solid var(--omp-border, #2e3338); border-radius: var(--omp-radius, 6px); padding: var(--omp-space-3, 12px); width:min(92vw, 640px); max-height:86vh; overflow:auto; display:flex; flex-direction:column; gap: var(--omp-space-3, 12px); }
+      .settings-dialog { background: var(--omp-surface, #1a1d21); border:1px solid var(--omp-border, #2e3338); border-radius: 0; padding: var(--omp-space-3, 12px); width:min(92vw, 640px); max-height:86vh; overflow:auto; display:flex; flex-direction:column; gap: var(--omp-space-3, 12px); }
       .settings-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; text-transform:uppercase; letter-spacing:.04em; font-size: var(--omp-font-size-sm, 12px); }
       .settings-close { cursor:pointer; }
       .layouts-toolbar { padding-top: var(--omp-space-2, 8px); border-top: 1px solid var(--omp-border, #2e3338); }
@@ -607,7 +607,7 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       omp-source-selector { display:block; width:100%; }
       .layout-save-as-name { width:150px; }
       .toolbar-sep { width:1px; align-self:stretch; background: var(--omp-border, #2e3338); }
-      .layout-import-label { display:inline-flex; align-items:center; gap:4px; font-size: var(--omp-font-size-sm, 12px); color: var(--omp-text, #e8eaed); background: var(--omp-surface-raised, #22262b); border:1px solid var(--omp-border, #2e3338); border-radius: var(--omp-radius, 6px); padding: var(--omp-space-1, 4px) var(--omp-space-2, 8px); cursor:pointer; }
+      .layout-import-label { display:inline-flex; align-items:center; gap:4px; font-size: var(--omp-font-size-sm, 12px); color: var(--omp-text, #e8eaed); background: var(--omp-surface-raised, #22262b); border:1px solid var(--omp-border, #2e3338); border-radius: 0; padding: var(--omp-space-1, 4px) var(--omp-space-2, 8px); cursor:pointer; }
       .layout-import-label:hover { background: var(--omp-surface, #1a1d21); }
       .layout-import-file { display:none; }
       .status { font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); min-width:120px; }
@@ -624,7 +624,7 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
          (Außenrahmen UND das Leinwand-Rechteck selbst), damit die
          Leinwandgrenze auch bei angrenzenden Kacheln eindeutig erkennbar
          bleibt. */
-      .canvas-outer { background: var(--omp-bg, #101214); border:2px solid var(--omp-info, #4285f4); border-radius: var(--omp-radius, 6px); padding:4px; box-shadow: 0 0 0 1px rgba(66,133,244,0.35), 0 0 12px rgba(66,133,244,0.25); }
+      .canvas-outer { background: var(--omp-bg, #101214); border:2px solid var(--omp-info, #4285f4); border-radius: 0; padding:4px; box-shadow: 0 0 0 1px rgba(66,133,244,0.35), 0 0 12px rgba(66,133,244,0.25); }
       .canvas { position:relative; outline:1px solid var(--omp-info, #4285f4); background:
         repeating-conic-gradient(#1c1f23 0% 25%, #16181b 0% 50%) 0 0 / 20px 20px;
         overflow:hidden; }
@@ -633,7 +633,7 @@ class OmpMultiviewerCustomPanel extends HTMLElement {
       .pip .label { position:relative; align-self:flex-start; max-width:100%; box-sizing:border-box; font-size:13px; line-height:1.3; color:#fff; background:rgba(0,0,0,0.65); padding:1px 5px; pointer-events:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .pip .umd { margin-top:auto; font-size:13px; line-height:1.3; font-weight:600; color:#fff; background:rgba(0,0,0,0.65); padding:2px 5px; text-align:center; pointer-events:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .pip .no-source { flex:1; display:flex; align-items:center; justify-content:center; font-size:12px; color: var(--omp-text-disabled, #5f6368); pointer-events:none; }
-      .pip .remove { position:absolute; top:1px; right:1px; width:14px; height:14px; line-height:12px; text-align:center; font-size:11px; background: var(--omp-error, #ef5350); color:#fff; border-radius:2px; cursor:pointer; }
+      .pip .remove { position:absolute; top:1px; right:1px; width:14px; height:14px; line-height:12px; text-align:center; font-size:11px; background: var(--omp-error, #ef5350); color:#fff; border-radius:0; cursor:pointer; }
       .pip .resize { position:absolute; right:0; bottom:0; width:${RESIZE_HANDLE_PX}px; height:${RESIZE_HANDLE_PX}px; cursor:nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--omp-text-dim, #9aa0a6) 50%); }
       .inspector { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap: var(--omp-space-2, 8px); align-items:end; }
       .inspector .empty-hint, .inspector > :not(.field):not(.row) { grid-column:1 / -1; }

@@ -21,7 +21,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
 }
 
 const DIM = "color:var(--omp-text-dim);";
-const BOX = "border:1px solid var(--omp-border);border-radius:8px;padding:12px 14px;margin-bottom:16px;";
+const BOX = "border:1px solid var(--omp-border);border-radius:0;padding:12px 14px;margin-bottom:16px;";
 const H = "font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--omp-text-dim);margin:0 0 8px;";
 
 function field(label: string, input: HTMLElement, width = ""): HTMLElement {
@@ -358,7 +358,7 @@ class IntercomAdmin extends HTMLElement {
       list.replaceChildren();
       for (const p of shown) {
         const on = p.id === this.#selParty;
-        const row = el("button", `display:flex;gap:8px;align-items:center;text-align:left;padding:5px 10px;border-radius:6px;border:1px solid ${on ? "var(--omp-accent-cyan,#19d3f3)" : "transparent"};background:${on ? "color-mix(in srgb,var(--omp-accent-cyan,#19d3f3) 14%,transparent)" : "none"};cursor:pointer;flex:none;`);
+        const row = el("button", `display:flex;gap:8px;align-items:center;text-align:left;padding:5px 10px;border-radius:0;border:1px solid ${on ? "var(--omp-accent-cyan,#19d3f3)" : "transparent"};background:${on ? "color-mix(in srgb,var(--omp-accent-cyan,#19d3f3) 14%,transparent)" : "none"};cursor:pointer;flex:none;`);
         const dot = el("span", "width:9px;height:9px;border-radius:50%;background:var(--omp-border);flex:none;");
         dot.dataset.partyDot = String(p.id);
         row.append(dot, el("span", "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", p.name || `#${p.id}`), el("span", "font-size:11px;" + DIM, tt(`icom.party.kind.${p.kind ?? "human"}` as never)));
@@ -437,7 +437,7 @@ class IntercomAdmin extends HTMLElement {
   }
 
   #partyCard(p: Party): HTMLElement {
-    const card = el("div", "border:1px solid var(--omp-border);border-radius:8px;padding:12px 14px;");
+    const card = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:12px 14px;");
     card.dataset.party = String(p.id);
     const head = el("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;");
     const dot = el("span", "width:10px;height:10px;border-radius:50%;background:var(--omp-border);align-self:center;");
@@ -610,7 +610,7 @@ class IntercomAdmin extends HTMLElement {
     const list = this.#draft.templates ?? [];
     if (list.length === 0) box.append(el("div", DIM + "padding:6px 0;", tt("icom.noTemplates")));
     for (const t of list) {
-      const card = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:10px;margin-bottom:10px;");
+      const card = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:10px;margin-bottom:10px;");
       card.dataset.template = String(t.id);
       const head = el("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;");
       const users = this.#draft.parties.filter((p) => p.template === t.id && !p.layout).map((p) => p.name || `#${p.id}`);

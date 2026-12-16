@@ -693,10 +693,10 @@ function small(text, onClick, title = "", disabled = false) {
   return b;
 }
 function layoutEditor(layout, cfg, changed, rebuild) {
-  const root = el("div", "border:1px dashed var(--omp-border);border-radius:6px;padding:8px;margin-top:6px;");
+  const root = el("div", "border:1px dashed var(--omp-border);border-radius:0;padding:8px;margin-top:6px;");
   root.dataset.role = "layout-editor";
   layout.pages.forEach((pg, pi) => {
-    const page = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px;margin-bottom:8px;");
+    const page = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px;margin-bottom:8px;");
     page.dataset.page = String(pi);
     const head = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;");
     const name = el("input", "padding:3px 6px;width:150px;");
@@ -725,7 +725,7 @@ function layoutEditor(layout, cfg, changed, rebuild) {
     preview.dataset.role = "preview";
     for (const k of pg.keys) {
       const strip = k.type === "channel" && k.style !== "key";
-      const chip = el("span", `border:1px solid var(--omp-border);border-radius:4px;padding:1px 6px;font-size:11px;${strip ? "width:100%;background:var(--omp-surface);" : ""}`, keyCaption(k, cfg, typeLabel));
+      const chip = el("span", `border:1px solid var(--omp-border);border-radius:0;padding:1px 6px;font-size:11px;${strip ? "width:100%;background:var(--omp-surface);" : ""}`, keyCaption(k, cfg, typeLabel));
       preview.append(chip);
     }
     if (pg.keys.length === 0) preview.append(el("span", "font-size:12px;" + DIM, t("icom.layout.emptyPage")));
@@ -999,11 +999,11 @@ function matrixView(host2) {
   const colTemplate = () => `${CHECK_W}px ${NAME_W}px ${TOOLS_W}px repeat(${channels.length},${COL_W}px)`;
   const totalWidth = () => CHECK_W + NAME_W + TOOLS_W + channels.length * COL_W;
   const toolbar = el2("div", "display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;");
-  const bulk = el2("div", "display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;padding:6px 8px;border:1px solid var(--omp-accent-cyan,#19d3f3);border-radius:6px;");
+  const bulk = el2("div", "display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;padding:6px 8px;border:1px solid var(--omp-accent-cyan,#19d3f3);border-radius:0;");
   bulk.dataset.role = "bulk";
   const info = el2("div", `font-size:12px;margin-bottom:6px;${DIM2}`);
   info.dataset.role = "matrix-info";
-  const scroller = el2("div", "background:var(--omp-surface,#111);overflow:auto;max-height:min(68vh,720px);border:1px solid var(--omp-border);border-radius:6px;position:relative;");
+  const scroller = el2("div", "background:var(--omp-surface,#111);overflow:auto;max-height:min(68vh,720px);border:1px solid var(--omp-border);border-radius:0;position:relative;");
   scroller.dataset.role = "matrix-scroll";
   const sizer = el2("div", "position:relative;");
   const headRow = el2("div", "position:sticky;top:0;z-index:4;background:var(--omp-surface,#111);border-bottom:1px solid var(--omp-border);display:grid;align-items:stretch;");
@@ -1402,7 +1402,7 @@ function el3(tag, css = "", text = "") {
   return e;
 }
 var DIM3 = "color:var(--omp-text-dim);";
-var BOX = "border:1px solid var(--omp-border);border-radius:8px;padding:12px 14px;margin-bottom:16px;";
+var BOX = "border:1px solid var(--omp-border);border-radius:0;padding:12px 14px;margin-bottom:16px;";
 var H = "font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--omp-text-dim);margin:0 0 8px;";
 function field(label, input, width = "") {
   const w = el3("label", `display:flex;flex-direction:column;gap:2px;${width ? `width:${width};` : ""}`);
@@ -1778,7 +1778,7 @@ var IntercomAdmin = class extends HTMLElement {
       list.replaceChildren();
       for (const p of shown) {
         const on = p.id === this.#selParty;
-        const row = el3("button", `display:flex;gap:8px;align-items:center;text-align:left;padding:5px 10px;border-radius:6px;border:1px solid ${on ? "var(--omp-accent-cyan,#19d3f3)" : "transparent"};background:${on ? "color-mix(in srgb,var(--omp-accent-cyan,#19d3f3) 14%,transparent)" : "none"};cursor:pointer;flex:none;`);
+        const row = el3("button", `display:flex;gap:8px;align-items:center;text-align:left;padding:5px 10px;border-radius:0;border:1px solid ${on ? "var(--omp-accent-cyan,#19d3f3)" : "transparent"};background:${on ? "color-mix(in srgb,var(--omp-accent-cyan,#19d3f3) 14%,transparent)" : "none"};cursor:pointer;flex:none;`);
         const dot = el3("span", "width:9px;height:9px;border-radius:50%;background:var(--omp-border);flex:none;");
         dot.dataset.partyDot = String(p.id);
         row.append(dot, el3("span", "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", p.name || `#${p.id}`), el3("span", "font-size:11px;" + DIM3, t(`icom.party.kind.${p.kind ?? "human"}`)));
@@ -1858,7 +1858,7 @@ var IntercomAdmin = class extends HTMLElement {
     return box;
   }
   #partyCard(p) {
-    const card = el3("div", "border:1px solid var(--omp-border);border-radius:8px;padding:12px 14px;");
+    const card = el3("div", "border:1px solid var(--omp-border);border-radius:0;padding:12px 14px;");
     card.dataset.party = String(p.id);
     const head = el3("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;");
     const dot = el3("span", "width:10px;height:10px;border-radius:50%;background:var(--omp-border);align-self:center;");
@@ -2058,7 +2058,7 @@ var IntercomAdmin = class extends HTMLElement {
     const list = this.#draft.templates ?? [];
     if (list.length === 0) box.append(el3("div", DIM3 + "padding:6px 0;", t("icom.noTemplates")));
     for (const t2 of list) {
-      const card = el3("div", "border:1px solid var(--omp-border);border-radius:6px;padding:10px;margin-bottom:10px;");
+      const card = el3("div", "border:1px solid var(--omp-border);border-radius:0;padding:10px;margin-bottom:10px;");
       card.dataset.template = String(t2.id);
       const head = el3("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;");
       const users = this.#draft.parties.filter((p) => p.template === t2.id && !p.layout).map((p) => p.name || `#${p.id}`);
@@ -2248,7 +2248,7 @@ var IntercomTile = class extends HTMLElement {
     open.rel = "noopener";
     bar.append(open, el4("span", "font-size:11px;color:var(--omp-text-dim);", t("icom.tile.certHint")));
     this.append(bar);
-    const frame = el4("iframe", "width:100%;max-width:980px;height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:8px;background:var(--omp-bg);");
+    const frame = el4("iframe", "width:100%;max-width:980px;height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);");
     frame.setAttribute("allow", "microphone; autoplay");
     frame.src = p.url;
     frame.title = p.name;

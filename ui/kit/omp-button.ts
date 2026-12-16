@@ -31,47 +31,23 @@ TEMPLATE.innerHTML = `
       font-size: var(--omp-font-size-sm, 12px);
       font-weight: 600;
       color: var(--omp-text, #e8eaed);
-      /* Gegossene Metall-Taste statt dunkler-auf-dunkel: helle Kante oben,
-         Naht in der Mitte, dunkle Kante unten — "echtes Pult"-Anmutung
-         (§3.3), Referenzvergleich §12.3. */
-      background: linear-gradient(
-        to bottom,
-        var(--omp-metal-highlight, #565d66) 0%,
-        var(--omp-metal-light, #3d434b) 46%,
-        var(--omp-metal-mid, #2b2f34) 54%,
-        var(--omp-metal-dark, #1a1c1f) 100%
-      );
+      /* Flache Pulttaste: matt, eckig, ohne Glanz; Zustände zeigt allein die Vollfarbe. */
+      background: var(--omp-metal-mid, #2b2f34);
       border: 1px solid var(--omp-metal-dark, #1a1c1f);
-      border-radius: var(--omp-radius, 6px);
+      border-radius: 0;
       padding: 8px 14px;
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.18) inset,
-        0 -1px 0 rgba(0, 0, 0, 0.35) inset,
-        0 2px 3px rgba(0, 0, 0, 0.45);
-      transition: box-shadow 0.1s ease, transform 0.05s ease, background 0.1s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
       width: 100%;
       height: 100%;
       overflow: hidden;
     }
-    /* Glanzlicht-Sheen im oberen Drittel (rein CSS, kein Bild-Asset) —
-       macht aus dem Flächen-Gradient eine gewölbt wirkende Kappe. */
-    button::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 45%;
-      background: linear-gradient(to bottom, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0));
-      pointer-events: none;
-    }
     button:hover {
       border-color: var(--omp-text-dim, #9aa0a6);
+      filter: brightness(1.15);
     }
     button:active,
     :host([pressed]) button {
-      transform: translateY(1px);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5) inset;
+      box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.55);
     }
     button:disabled {
       cursor: default;
@@ -84,25 +60,25 @@ TEMPLATE.innerHTML = `
       text-transform: uppercase;
     }
     :host([active][color="onair"]) button {
-      background: linear-gradient(to bottom, #d64540, var(--omp-onair, #e53935));
+      background: var(--omp-onair, #e53935);
       border-color: var(--omp-onair, #e53935);
       color: #fff;
-      box-shadow: var(--omp-glow-onair, 0 0 6px 1px rgba(229, 57, 53, 0.6));
+      box-shadow: none;
     }
     :host([active][color="preset"]) button {
-      background: linear-gradient(to bottom, #4fb054, var(--omp-preset, #43a047));
+      background: var(--omp-preset, #43a047);
       border-color: var(--omp-preset, #43a047);
       color: #fff;
-      box-shadow: var(--omp-glow-preset, 0 0 6px 1px rgba(67, 160, 71, 0.6));
+      box-shadow: none;
     }
     :host([active][color="cue"]) button {
-      background: linear-gradient(to bottom, #ff9d2e, var(--omp-cue, #fb8c00));
+      background: var(--omp-cue, #fb8c00);
       border-color: var(--omp-cue, #fb8c00);
       color: #1a1200;
-      box-shadow: var(--omp-glow-cue, 0 0 6px 1px rgba(251, 140, 0, 0.6));
+      box-shadow: none;
     }
     :host([active]:not([color])) button {
-      background: linear-gradient(to bottom, #5a9fef, var(--omp-info, #4285f4));
+      background: var(--omp-info, #2f8cff);
       border-color: var(--omp-info, #4285f4);
       color: #fff;
     }

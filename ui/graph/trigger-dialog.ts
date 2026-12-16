@@ -77,7 +77,7 @@ export function openTriggerDialog(o: TriggerDialogOptions) {
   };
 
   function card(t: TriggerDef, idx: number): HTMLElement {
-    const box = el("div", "border:1px solid var(--omp-border);border-radius:6px;padding:8px;margin-top:8px;");
+    const box = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px;margin-top:8px;");
     box.dataset.role = "trigger-card";
     const head = el("div", "display:flex;gap:6px;align-items:flex-start;");
     const picker = eventPicker(t, () => {
@@ -99,7 +99,7 @@ export function openTriggerDialog(o: TriggerDialogOptions) {
     filt.value = t.filter ?? "";
     filt.autocomplete = "off";
     filt.spellcheck = false;
-    const pop = el("div", "display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--omp-surface-raised,#1b2233);border:1px solid var(--omp-border);border-radius:4px;max-height:220px;overflow-y:auto;box-shadow:0 6px 20px rgba(0,0,0,.5);");
+    const pop = el("div", "display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--omp-surface-raised,#1b2233);border:1px solid var(--omp-border);border-radius:0;max-height:220px;overflow-y:auto;box-shadow:0 6px 20px rgba(0,0,0,.5);");
     pop.dataset.role = "filter-suggest";
     const verdict = el("div", DIM + "margin-top:3px;min-height:16px;");
     verdict.dataset.role = "filter-verdict";
@@ -210,7 +210,7 @@ export function openTriggerDialog(o: TriggerDialogOptions) {
       if (k?.sample !== undefined) {
         const d = el("details", "margin-top:6px;");
         d.append(el("summary", DIM + "cursor:pointer;", tt("pe.trigSample")));
-        d.append(el("pre", "margin:4px 0 0;max-height:140px;overflow:auto;font-size:var(--omp-font-size-xs);background:var(--omp-surface,#0b1020);padding:6px;border-radius:4px;", JSON.stringify(k.sample, null, 2)));
+        d.append(el("pre", "margin:4px 0 0;max-height:140px;overflow:auto;font-size:var(--omp-font-size-xs);background:var(--omp-surface,#0b1020);padding:6px;border-radius:0;", JSON.stringify(k.sample, null, 2)));
         info.append(d);
       }
     }
@@ -270,7 +270,7 @@ export function openTriggerDialog(o: TriggerDialogOptions) {
     const root = el("div", "position:relative;flex:1;min-width:0;");
     const btn = el("button", "width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;");
     btn.dataset.role = "event-picker";
-    const pop = el("div", "display:none;position:absolute;left:0;right:0;top:100%;margin-top:2px;z-index:6;background:var(--omp-surface-raised,#1b2233);border:1px solid var(--omp-border);border-radius:6px;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.55);");
+    const pop = el("div", "display:none;position:absolute;left:0;right:0;top:100%;margin-top:2px;z-index:6;background:var(--omp-surface-raised,#1b2233);border:1px solid var(--omp-border);border-radius:0;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.55);");
     const q = el("input", "width:100%;box-sizing:border-box;margin-bottom:4px;");
     q.type = "search";
     q.name = "trigger-search";
@@ -313,7 +313,7 @@ export function openTriggerDialog(o: TriggerDialogOptions) {
           lastGroup = g;
           listEl.append(el("div", DIM + "padding:6px 6px 2px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;", g === "__custom" ? tt("pe.083fea") : o.groupLabel(g)));
         }
-        const row = el("div", "display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:3px 8px;cursor:pointer;border-radius:3px;" + (i === active ? "background:var(--omp-accent,#2f8cff);color:#fff;" : s.subject === t.subject ? "font-weight:600;" : ""));
+        const row = el("div", "display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:3px 8px;cursor:pointer;border-radius:0;" + (i === active ? "background:var(--omp-accent,#2f8cff);color:#fff;" : s.subject === t.subject ? "font-weight:600;" : ""));
         row.dataset.subject = s.subject;
         const left = el("span", "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;");
         left.append(document.createTextNode(k ? k.label : tt("pe.trigUse", { p0: s.subject })));

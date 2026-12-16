@@ -328,7 +328,7 @@ class OmpScopePanel extends HTMLElement {
       .lufs-grid .caption { color: #999; }
 
       /* Lipsync-Block */
-      .sync { background: #16181d; border: 1px solid #2a2f37; border-radius: 6px; padding: 10px; }
+      .sync { background: #16181d; border: 1px solid #2a2f37; border-radius: 0; padding: 10px; }
       .sync .big {
         font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums;
         line-height: 1.05; text-align: center;
@@ -336,17 +336,17 @@ class OmpScopePanel extends HTMLElement {
       .sync .sub { text-align: center; font-size: 11px; color: #9aa; margin-top: 2px; }
       .sync .scale {
         position: relative; height: 16px; margin: 12px 2px 4px 2px;
-        background: #3a1d1f; border-radius: 3px; overflow: hidden;
+        background: #3a1d1f; border-radius: 0; overflow: hidden;
       }
       .sync .inspec { position: absolute; top: 0; bottom: 0; background: #1d3a24; }
       .sync .zero { position: absolute; top: 0; bottom: 0; width: 1px; background: #666; }
       .sync .marker {
-        position: absolute; top: -3px; width: 3px; height: 22px; border-radius: 2px;
+        position: absolute; top: -3px; width: 3px; height: 22px; border-radius: 0;
         background: #eee; box-shadow: 0 0 4px #000; transition: left .25s ease-out;
       }
       .sync .ticks { display: flex; justify-content: space-between; font-size: 9px; color: #777; }
       .badge {
-        display: inline-block; padding: 2px 7px; border-radius: 10px;
+        display: inline-block; padding: 2px 7px; border-radius: 0;
         font-size: 10px; font-weight: 600;
       }
       .badge.ok { background: #16301d; color: #4ec36f; border: 1px solid #2c5a38; }
@@ -358,7 +358,7 @@ class OmpScopePanel extends HTMLElement {
       /* QC-Alarme */
       .chips { display: flex; flex-wrap: wrap; gap: 6px; }
       .chip {
-        flex: 1 1 110px; padding: 6px 8px; border-radius: 5px; font-size: 11px;
+        flex: 1 1 110px; padding: 6px 8px; border-radius: 0; font-size: 11px;
         border: 1px solid #343941; background: #23262c; color: #9aa;
       }
       .chip.alarm { border-color: #6b2c2f; background: #3a1d1f; color: #ff7b72; }
@@ -373,7 +373,7 @@ class OmpScopePanel extends HTMLElement {
       table.anc td.name { text-align: left; color: #ddd; }
       table.anc .std { color: #777; font-size: 9px; display: block; }
       table.anc .bad { color: #ff7b72; }
-      .anc-detail, .scte-event { background: #16181d; border: 1px solid #2a2f37; border-radius: 5px; padding: 6px 8px; margin: 4px 0; font-size: 11px; }
+      .anc-detail, .scte-event { background: #16181d; border: 1px solid #2a2f37; border-radius: 0; padding: 6px 8px; margin: 4px 0; font-size: 11px; }
       .anc-detail .t, .scte-event .t { font-weight: 600; color: #cdd; }
       .anc-detail .kv, .scte-event .kv { display: grid; grid-template-columns: max-content 1fr; gap: 1px 10px; margin: 3px 0 3px 8px; }
       .anc-detail .kv span:nth-child(odd), .scte-event .kv span:nth-child(odd) { color: #8a9; }
@@ -384,8 +384,8 @@ class OmpScopePanel extends HTMLElement {
       .anc-errors { font-size: 11px; color: #e3b341; margin: 2px 0; }
       .anc-errors span.n { color: #999; }
       .scte-in { display: flex; gap: 4px; margin-top: 6px; }
-      .scte-in input { flex: 1; min-width: 0; background: #0f1115; color: #eee; border: 1px solid #343941; border-radius: 4px; padding: 3px 6px; font-size: 11px; }
-      .scte-in button { background: #23262c; color: #ddd; border: 1px solid #343941; border-radius: 4px; padding: 3px 10px; font-size: 11px; cursor: pointer; }
+      .scte-in input { flex: 1; min-width: 0; background: #0f1115; color: #eee; border: 1px solid #343941; border-radius: 0; padding: 3px 6px; font-size: 11px; }
+      .scte-in button { background: #23262c; color: #ddd; border: 1px solid #343941; border-radius: 0; padding: 3px 10px; font-size: 11px; cursor: pointer; }
 
       /* Tabs */
       .tabs {
@@ -403,14 +403,14 @@ class OmpScopePanel extends HTMLElement {
       .tab .dot.warn { background: #e3b341; }
       .tab .dot.ok { background: #3fb950; }
       .pane[hidden] { display: none; }
-      .hintbox { font-size: 11px; color: #9aa; background: #16181d; border: 1px dashed #343941; border-radius: 5px; padding: 8px 10px; margin: 6px 0; }
-      .srcrow { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid #2a2f37; border-radius: 5px; margin: 3px 0; background: #16181d; font-size: 12px; }
+      .hintbox { font-size: 11px; color: #9aa; background: #16181d; border: 1px dashed #343941; border-radius: 0; padding: 8px 10px; margin: 6px 0; }
+      .srcrow { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid #2a2f37; border-radius: 0; margin: 3px 0; background: #16181d; font-size: 12px; }
       .srcrow .led { width: 9px; height: 9px; border-radius: 50%; background: #555; flex: none; }
-      .srcrow.on .led { background: #3fb950; box-shadow: 0 0 5px #3fb95099; }
+      .srcrow.on .led { background: #3fb950; box-shadow: none; }
       .srcrow .k { color: #9aa; width: 78px; flex: none; }
       .srcrow .v { color: #ddd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-      .card { border: 1px solid #343941; background: #23262c; border-radius: 5px; padding: 7px 9px; font-size: 11px; cursor: pointer; }
+      .card { border: 1px solid #343941; background: #23262c; border-radius: 0; padding: 7px 9px; font-size: 11px; cursor: pointer; }
       .card .t { color: #9aa; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
       .card .v { font-size: 14px; font-weight: 600; color: #ddd; margin-top: 2px; }
       .card.ok { border-color: #2c5a38; background: #16301d; }
@@ -420,7 +420,7 @@ class OmpScopePanel extends HTMLElement {
       .card.warn { border-color: #6b5420; background: #33280f; }
       .card.warn .v { color: #e3b341; }
       .filters { display: flex; gap: 4px; margin: 4px 0 6px; }
-      .filters button { background: #23262c; color: #aab; border: 1px solid #343941; border-radius: 12px; padding: 2px 10px; font-size: 11px; cursor: pointer; }
+      .filters button { background: #23262c; color: #aab; border: 1px solid #343941; border-radius: 0; padding: 2px 10px; font-size: 11px; cursor: pointer; }
       .filters button.on { background: #1d3050; color: #fff; border-color: #3b6ea8; }
       details.scte-event > summary { cursor: pointer; list-style: none; }
       details.scte-event > summary::-webkit-details-marker { display: none; }

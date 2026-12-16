@@ -14,8 +14,8 @@ export interface Cfg {
 }
 
 export const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-sm);";
-export const CARD = "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:12px;margin-bottom:12px;";
-export const INPUT = "background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:4px 6px;font:inherit;";
+export const CARD = "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:12px;margin-bottom:12px;";
+export const INPUT = "background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-border);border-radius:0;padding:4px 6px;font:inherit;";
 export const TH = "text-align:left;padding:4px 8px;font-weight:600;border-bottom:1px solid var(--omp-border);white-space:nowrap;";
 export const TD = "padding:4px 8px;border-bottom:1px solid var(--omp-border);vertical-align:top;";
 export const STATE_COLOR: Record<string, string> = { present: "var(--omp-ok, #3a3)", missing: "var(--omp-danger, #d44)", unreachable: "var(--omp-warn, #db3)", unknown: "var(--omp-text-dim)", unchecked: "var(--omp-text-dim)" };
@@ -35,7 +35,7 @@ export function btn(label: string, on: () => void, opts: { disabled?: boolean; d
   return b;
 }
 export function pill(text: string, color: string): HTMLElement {
-  return el("span", `display:inline-block;padding:0 6px;border-radius:8px;border:1px solid ${color};color:${color};font-size:var(--omp-font-size-xs);white-space:nowrap;`, text);
+  return el("span", `display:inline-block;padding:0 6px;border-radius:0;border:1px solid ${color};color:${color};font-size:var(--omp-font-size-xs);white-space:nowrap;`, text);
 }
 export const roleLabel = (r?: string): string => (r ? t(`filesv.role.${r}`) === `filesv.role.${r}` ? r : t(`filesv.role.${r}`) : "");
 export const stateLabel = (s?: string): string => (s ? (t(`filesv.state.${s}`) === `filesv.state.${s}` ? s : t(`filesv.state.${s}`)) : "");
@@ -55,7 +55,7 @@ export const post = (url: string, body: unknown) => apiFetch(url, { method: "POS
 /** Einfacher Dialog (Überlagerung); build füllt das Feld, close schließt. */
 export function openModal(title: string, build: (box: HTMLElement, close: () => void) => void): void {
   const overlay = el("div", "position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center;");
-  const box = el("div", "background:var(--omp-surface-raised);color:var(--omp-text);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:16px;width:min(860px,94vw);max-height:88vh;overflow:auto;");
+  const box = el("div", "background:var(--omp-surface-raised);color:var(--omp-text);border:1px solid var(--omp-border);border-radius:0;padding:16px;width:min(860px,94vw);max-height:88vh;overflow:auto;");
   box.append(el("h3", "margin:0 0 10px;font-size:var(--omp-font-size-md);", title));
   const close = () => overlay.remove();
   build(box, close);

@@ -51,10 +51,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style = "", text = ""
   return e;
 }
 
-const CARD = css("background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:12px;margin-bottom:12px;");
+const CARD = css("background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:12px;margin-bottom:12px;");
 const H = css("font-size:var(--omp-font-size-md);margin:0 0 8px;font-weight:600;");
 const DIM = css("color:var(--omp-text-dim);font-size:var(--omp-font-size-sm);");
-const INPUT = css("background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:4px 6px;font:inherit;");
+const INPUT = css("background:var(--omp-bg);color:var(--omp-text);border:1px solid var(--omp-border);border-radius:0;padding:4px 6px;font:inherit;");
 
 export class CloudView extends HTMLElement {
   #timer?: number;
@@ -154,7 +154,7 @@ export class CloudView extends HTMLElement {
     const head = el("div", CARD);
     head.append(el("h3", H, t("cloudv.title")));
     if (this.#demo) {
-      const b = el("div", "padding:8px 10px;margin-bottom:8px;border:1px solid var(--omp-cue);border-radius:var(--omp-radius);background:rgba(255,183,77,0.12);font-weight:600;", t("cloudv.demoBanner"));
+      const b = el("div", "padding:8px 10px;margin-bottom:8px;border:1px solid var(--omp-cue);border-radius:0;background:rgba(255,183,77,0.12);font-weight:600;", t("cloudv.demoBanner"));
       b.dataset.role = "demo-banner";
       head.append(b);
     }
@@ -172,7 +172,7 @@ export class CloudView extends HTMLElement {
         line.append(el("span", "min-width:70px;" + DIM, label));
         const bar = budgetBar(p.spent, p.projected, p.cap);
         if (bar) {
-          const track = el("div", "flex:1;max-width:320px;height:10px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:5px;position:relative;overflow:hidden;");
+          const track = el("div", "flex:1;max-width:320px;height:10px;background:var(--omp-bg);border:1px solid var(--omp-border);border-radius:0;position:relative;overflow:hidden;");
           const proj = el("div", `position:absolute;inset:0 auto 0 0;width:${bar.projectedPct}%;background:${bar.over ? "var(--omp-error)" : "var(--omp-cue)"};opacity:.45;`);
           const spent = el("div", `position:absolute;inset:0 auto 0 0;width:${bar.spentPct}%;background:${bar.over ? "var(--omp-error)" : "var(--omp-preset)"};`);
           track.append(proj, spent);

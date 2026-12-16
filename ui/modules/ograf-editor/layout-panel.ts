@@ -73,12 +73,12 @@ async function get<T>(path: string): Promise<T | null> {
 const STYLE = `
 :host { display: block; font-size: 11px; }
 * { box-sizing: border-box; }
-.zone { border: 1px solid var(--omp-border, #2e3338); border-radius: 4px; padding: 6px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; }
+.zone { border: 1px solid var(--omp-border, #2e3338); border-radius: 0; padding: 6px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px; }
 .zone h4 { margin: 0; font-size: 12px; }
 .row { display: grid; grid-template-columns: 80px 1fr; gap: 4px; align-items: center; }
 .row label { color: var(--omp-text-dim, #9aa0a6); }
-select, input { width: 100%; font: inherit; padding: 2px 4px; border-radius: 4px; background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed); border: 1px solid var(--omp-border, #2e3338); }
-button { cursor: pointer; font: inherit; padding: 3px 10px; border-radius: 4px; border: 1px solid var(--omp-border, #3a3f45); background: var(--omp-surface-raised, #2f3339); color: inherit; }
+select, input { width: 100%; font: inherit; padding: 2px 4px; border-radius: 0; background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed); border: 1px solid var(--omp-border, #2e3338); }
+button { cursor: pointer; font: inherit; padding: 3px 10px; border-radius: 0; border: 1px solid var(--omp-border, #3a3f45); background: var(--omp-surface-raised, #2f3339); color: inherit; }
 button.primary { background: var(--omp-info, #4285f4); border-color: var(--omp-info, #4285f4); color: #fff; }
 .ok { color: #3fb950; } .bad { color: #ff7b72; } .dim { color: var(--omp-text-dim, #9aa0a6); }
 `;

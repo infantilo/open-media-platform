@@ -60,10 +60,10 @@ class OmpRecorderPanel extends HTMLElement {
     style.textContent = `
       :host { display: block; font-family: sans-serif; color: #eee; font-size: 12px; }
       .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
-      input, select, textarea, button { background: #222; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 4px 6px; font-size: 12px; }
+      input, select, textarea, button { background: #222; color: #eee; border: 1px solid #555; border-radius: 0; padding: 4px 6px; font-size: 12px; }
       button { cursor: pointer; } button.rec { background: #7a1f1f; border-color: #a33; font-weight: bold; }
       button:disabled { opacity: .5; cursor: default; }
-      .status { padding: 3px 8px; border-radius: 3px; background: #333; } .status.recording { background: #a33; }
+      .status { padding: 3px 8px; border-radius: 0; background: #333; } .status.recording { background: #a33; }
       .hint { opacity: .65; } h4 { margin: 12px 0 6px; font-size: 13px; }
       table { border-collapse: collapse; } td, th { padding: 2px 6px; text-align: left; }
       textarea { width: 100%; box-sizing: border-box; height: 90px; font-family: monospace; }

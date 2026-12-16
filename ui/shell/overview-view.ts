@@ -110,7 +110,7 @@ class OverviewView extends HTMLElement {
     this.#head.append(el("div", DIM, t("tl.loading")));
     const grid = el("div", "display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:var(--omp-space-3);");
     const card = (id: string, title: string, tab: string, adminTab?: string) => {
-      const box = el("section", "display:flex;flex-direction:column;height:240px;box-sizing:border-box;padding:12px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);background:var(--omp-surface);");
+      const box = el("section", "display:flex;flex-direction:column;height:240px;box-sizing:border-box;padding:12px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-surface);");
       box.setAttribute("data-card", id);
       const head = el("div", "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;");
       head.append(el("strong", "", title));
@@ -246,7 +246,7 @@ class OverviewView extends HTMLElement {
       }
       const level = storageLevel(r.free, r.total);
       rows.push(line(level, r.name, t("ov.freeOf", { free: gib(r.free), total: gib(r.total) })));
-      const bar = el("div", "height:5px;margin:0 0 6px 17px;border-radius:3px;background:var(--omp-border);overflow:hidden;");
+      const bar = el("div", "height:5px;margin:0 0 6px 17px;border-radius:0;background:var(--omp-border);overflow:hidden;");
       bar.append(el("div", `height:100%;width:${r.total ? Math.round((1 - r.free / r.total) * 100) : 0}%;background:${levelColor(level)};`));
       rows.push(bar);
     }

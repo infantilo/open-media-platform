@@ -258,7 +258,7 @@ export function buildUserWidget(username: string, homeHref?: string, workstation
     "position:fixed;bottom:var(--omp-space-2);right:var(--omp-space-2);z-index:1000;" +
     "font-family:var(--omp-font);font-size:var(--omp-font-size-xs);color:var(--omp-text-dim);" +
     "background:var(--omp-surface);padding:var(--omp-space-1) var(--omp-space-2);" +
-    "border-radius:var(--omp-radius);border:1px solid var(--omp-border);" +
+    "border-radius:0;border:1px solid var(--omp-border);" +
     "display:flex;gap:var(--omp-space-2);align-items:center;box-shadow:0 2px 8px rgba(0,0,0,0.3);" +
     "transition:bottom 0.15s ease;";
   const label = document.createElement("span");
@@ -273,7 +273,7 @@ export function buildUserWidget(username: string, homeHref?: string, workstation
     homeLink.dataset.role = "home-link";
     homeLink.style.cssText =
       "font-size:var(--omp-font-size-xs);padding:2px var(--omp-space-2);text-decoration:none;" +
-      "color:var(--omp-text);border:1px solid var(--omp-border);border-radius:var(--omp-radius);";
+      "color:var(--omp-text);border:1px solid var(--omp-border);border-radius:0;";
     widget.appendChild(homeLink);
   }
 

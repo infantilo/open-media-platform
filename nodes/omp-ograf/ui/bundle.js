@@ -96,13 +96,13 @@ class OmpOgrafPanel extends HTMLElement {
       }
       .search {
         width: 100%; box-sizing: border-box; height: 26px; font-size: 11px;
-        border-radius: 4px; margin-bottom: 6px; padding: 0 6px;
+        border-radius: 0; margin-bottom: 6px; padding: 0 6px;
         background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed);
         border: 1px solid var(--omp-border, #2e3338);
       }
       select.tpl-select {
         width: 100%; box-sizing: border-box; height: 26px; font-size: 11px;
-        border-radius: 4px; margin-bottom: 8px;
+        border-radius: 0; margin-bottom: 8px;
         background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed);
         border: 1px solid var(--omp-border, #2e3338);
       }
@@ -113,12 +113,12 @@ class OmpOgrafPanel extends HTMLElement {
         color: var(--omp-text-dim, #9aa0a6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
       .field-row input[type="text"], .field-row input[type="number"], .field-row select, .field-row textarea {
-        flex: 1; min-width: 0; box-sizing: border-box; font-size: 11px; border-radius: 4px;
+        flex: 1; min-width: 0; box-sizing: border-box; font-size: 11px; border-radius: 0;
         background: var(--omp-bg-2, #1c1f22); color: var(--omp-text, #e8eaed);
         border: 1px solid var(--omp-border, #2e3338); padding: 3px 5px;
       }
       .field-row input[type="color"] {
-        flex: 1; height: 22px; padding: 0 2px; border-radius: 4px; border: 1px solid var(--omp-border, #2e3338);
+        flex: 1; height: 22px; padding: 0 2px; border-radius: 0; border: 1px solid var(--omp-border, #2e3338);
         background: var(--omp-bg-2, #1c1f22);
       }
       .field-row textarea { font-family: var(--omp-mono, monospace); resize: vertical; }
@@ -135,7 +135,7 @@ class OmpOgrafPanel extends HTMLElement {
         font-size: var(--omp-font-size-sm, 12px); white-space: nowrap;
       }
       .ctl-target .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-      .ctl-target .badge { flex-shrink: 0; font-size: var(--omp-font-size-xs, 11px); padding: 1px 6px; border-radius: 8px;
+      .ctl-target .badge { flex-shrink: 0; font-size: var(--omp-font-size-xs, 11px); padding: 1px 6px; border-radius: 0;
         border: 1px solid var(--omp-border, #2e3338); color: var(--omp-text-dim, #9aa0a6); }
       .status { min-width: 0; height: 18px; overflow: hidden; }
       .status span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -144,7 +144,7 @@ class OmpOgrafPanel extends HTMLElement {
       .onair { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
       .onair-title { font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); margin-bottom: 2px; }
       .layer-row {
-        display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer;
+        display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 0; cursor: pointer;
         background: var(--omp-bg-2, #1c1f22); border: 1px solid var(--omp-border, #2e3338);
       }
       .layer-row.selected { border-color: var(--omp-onair, #34a853); }
@@ -153,7 +153,7 @@ class OmpOgrafPanel extends HTMLElement {
       .layer-row .step { font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); }
       .layer-row button {
         border: 1px solid var(--omp-border, #2e3338); background: transparent; color: var(--omp-text, #e8eaed);
-        border-radius: 4px; cursor: pointer; font-size: 11px; padding: 1px 6px;
+        border-radius: 0; cursor: pointer; font-size: 11px; padding: 1px 6px;
       }
       .status { display: flex; align-items: center; gap: 6px; font-size: var(--omp-font-size-xs, 11px); color: var(--omp-text-dim, #9aa0a6); }
       .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--omp-border, #2e3338); flex-shrink: 0; }
@@ -230,7 +230,7 @@ class OmpOgrafPanel extends HTMLElement {
     const libToggle = document.createElement("button");
     libToggle.type = "button";
     libToggle.textContent = T("lib.open");
-    libToggle.style.cssText = "cursor:pointer;font-size:11px;padding:3px 10px;border-radius:4px;border:1px solid var(--omp-border,#3a3f45);background:var(--omp-surface-raised,#2f3339);color:inherit;margin-bottom:6px;";
+    libToggle.style.cssText = "cursor:pointer;font-size:11px;padding:3px 10px;border-radius:0;border:1px solid var(--omp-border,#3a3f45);background:var(--omp-surface-raised,#2f3339);color:inherit;margin-bottom:6px;";
     const libHost = document.createElement("div");
     libHost.style.display = "none";
     const liveParts = [controlSection, pickSection, editSection];
@@ -285,7 +285,7 @@ class OmpOgrafPanel extends HTMLElement {
     const smallBtn = (label, title, onclick) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = label; b.title = title || ""; b.addEventListener("click", onclick);
-      b.style.cssText = "cursor:pointer;font-size:11px;padding:1px 6px;border-radius:3px;border:1px solid var(--omp-border,#2e3338);background:var(--omp-bg-2,#1c1f22);color:var(--omp-text,#e8eaed);";
+      b.style.cssText = "cursor:pointer;font-size:11px;padding:1px 6px;border-radius:0;border:1px solid var(--omp-border,#2e3338);background:var(--omp-bg-2,#1c1f22);color:var(--omp-text,#e8eaed);";
       return b;
     };
     function makeEditor(schema, initial) {

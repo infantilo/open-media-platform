@@ -44,7 +44,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
 }
 
 const DIM = "color:var(--omp-text-dim);";
-const INPUT = "box-sizing:border-box;width:100%;padding:5px 8px;font:inherit;color:inherit;background:var(--omp-surface-raised,#2f3339);border:1px solid var(--omp-border,#3a3f45);border-radius:var(--omp-radius,6px);";
+const INPUT = "box-sizing:border-box;width:100%;padding:5px 8px;font:inherit;color:inherit;background:var(--omp-surface-raised,#2f3339);border:1px solid var(--omp-border,#3a3f45);border-radius:0;";
 
 function labelled(label: string, control: HTMLElement, hint = ""): HTMLElement {
   const w = el("label", "display:flex;flex-direction:column;gap:3px;margin-bottom:10px;");
@@ -93,7 +93,7 @@ export function openStartDialog(opts: StartDialogOptions): Promise<boolean> {
     const root = el("div", "position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;font-family:var(--omp-font,system-ui,sans-serif);font-size:var(--omp-font-size-sm,12px);");
     root.setAttribute("data-role", "start-dialog");
     const backdrop = el("div", "position:absolute;inset:0;background:rgba(0,0,0,.5);");
-    const dlg = el("div", "position:relative;display:flex;flex-direction:column;max-height:88vh;width:min(94vw,520px);background:var(--omp-surface,#24272b);color:var(--omp-text,#e8eaed);border:1px solid var(--omp-border,#3a3f45);border-radius:var(--omp-radius,6px);box-shadow:0 4px 16px rgba(0,0,0,.4);");
+    const dlg = el("div", "position:relative;display:flex;flex-direction:column;max-height:88vh;width:min(94vw,520px);background:var(--omp-surface,#24272b);color:var(--omp-text,#e8eaed);border:1px solid var(--omp-border,#3a3f45);border-radius:0;box-shadow:0 4px 16px rgba(0,0,0,.4);");
     dlg.setAttribute("role", "dialog");
     dlg.setAttribute("aria-modal", "true");
 
@@ -300,7 +300,7 @@ export function openStartDialog(opts: StartDialogOptions): Promise<boolean> {
     let codes: ErrorCode[] = [];
     void loadErrorCodes().then((c) => (codes = c));
     const actions = el("div", "display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--omp-border,#3a3f45);");
-    const btnCss = "cursor:pointer;font:inherit;padding:6px 14px;border-radius:var(--omp-radius,6px);border:1px solid var(--omp-border,#3a3f45);background:var(--omp-surface-raised,#2f3339);color:inherit;";
+    const btnCss = "cursor:pointer;font:inherit;padding:6px 14px;border-radius:0;border:1px solid var(--omp-border,#3a3f45);background:var(--omp-surface-raised,#2f3339);color:inherit;";
     let busy = false;
     const cancel = el("button", btnCss, t("kit.cancel"));
     cancel.type = "button";

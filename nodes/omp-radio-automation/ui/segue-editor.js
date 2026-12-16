@@ -402,13 +402,13 @@ var SegueEditor = class extends HTMLElement {
     });
     sr.innerHTML = `<style>
       :host{display:block;font:13px system-ui,sans-serif;color:var(--omp-fg,#e8eaed);}
-      .wrap{background:var(--omp-surface,#1b1f24);border:1px solid var(--omp-border,#333a42);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:8px;}
-      canvas{width:100%;height:${RULER_H + 2 * LANE_H + 6}px;display:block;background:#12151a;border-radius:4px;touch-action:none;}
+      .wrap{background:var(--omp-surface,#1b1f24);border:1px solid var(--omp-border,#333a42);border-radius:0;padding:10px;display:flex;flex-direction:column;gap:8px;}
+      canvas{width:100%;height:${RULER_H + 2 * LANE_H + 6}px;display:block;background:#12151a;border-radius:0;touch-action:none;}
       .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 12px;}
       label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--omp-muted,#9aa4af);}
-      input,select{padding:4px 6px;background:#0f1216;color:inherit;border:1px solid var(--omp-border,#333a42);border-radius:4px;min-height:30px;}
+      input,select{padding:4px 6px;background:#0f1216;color:inherit;border:1px solid var(--omp-border,#333a42);border-radius:0;min-height:30px;}
       .row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;}
-      button{padding:6px 14px;min-height:34px;border-radius:4px;border:1px solid var(--omp-border,#333a42);background:#262c33;color:inherit;cursor:pointer;}
+      button{padding:6px 14px;min-height:34px;border-radius:0;border:1px solid var(--omp-border,#333a42);background:#262c33;color:inherit;cursor:pointer;}
       button.primary{background:#0a6e86;border-color:#19d3f3;}
       .status{font-size:12px;color:var(--omp-muted,#9aa4af);min-height:16px;} .err{color:#ff6b6b;}
     </style><div class="wrap"><div class="row"><strong id="t"></strong><span class="status" id="hint"></span></div></div>`;

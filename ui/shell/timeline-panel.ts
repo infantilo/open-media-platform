@@ -32,7 +32,7 @@ const BIN_COUNT = 72;
 const BEFORE_MS = 5 * 60_000;
 const COLOR = { error: "var(--omp-error)", warn: "#e0a020", info: "var(--omp-accent, #19d3f3)" };
 const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
-const CARD = "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:8px;padding:10px 12px;margin-bottom:10px;";
+const CARD = "background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:10px 12px;margin-bottom:10px;";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -217,7 +217,7 @@ export class TimelinePanel {
       const lvl = worstLevel(x);
       if (lvl) {
         const h = 6 + (44 * Math.sqrt(x.error + x.warn + x.info)) / Math.sqrt(max);
-        col.append(el("div", `width:100%;height:${h.toFixed(0)}px;background:${COLOR[lvl]};border-radius:2px 2px 0 0;opacity:.9;`));
+        col.append(el("div", `width:100%;height:${h.toFixed(0)}px;background:${COLOR[lvl]};border-radius:0;opacity:.9;`));
       } else col.append(el("div", "width:100%;height:2px;background:var(--omp-border);"));
       bars.append(col);
     }
@@ -306,7 +306,7 @@ export class TimelinePanel {
     const box = this.#list;
     box.replaceChildren();
     if (this.#failed || !this.#until) return;
-    box.style.cssText = "border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;";
+    box.style.cssText = "border:1px solid var(--omp-border);border-radius:0;overflow:hidden;";
     const visible = this.#items.filter((i) => this.#cats.has(categoryOf(i)));
     if (visible.length === 0) {
       box.append(el("div", "padding:14px;" + DIM, this.#loading ? t("tl.loading") : t("tl.empty")));

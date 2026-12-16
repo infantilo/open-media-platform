@@ -116,9 +116,9 @@ export class PermissionsEditor {
 
     const cols = el("div", "display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;");
     this.#list.style.cssText =
-      "flex:0 0 300px;max-width:100%;max-height:70vh;overflow:auto;border:1px solid var(--omp-border);border-radius:var(--omp-radius);";
+      "flex:0 0 300px;max-width:100%;max-height:70vh;overflow:auto;border:1px solid var(--omp-border);border-radius:0;";
     this.#detail.style.cssText =
-      "flex:1 1 420px;min-width:300px;border:1px solid var(--omp-border);border-radius:var(--omp-radius);padding:10px 12px;";
+      "flex:1 1 420px;min-width:300px;border:1px solid var(--omp-border);border-radius:0;padding:10px 12px;";
     cols.append(this.#list, this.#detail);
     this.el.appendChild(cols);
     this.#renderAll();
@@ -181,7 +181,7 @@ export class PermissionsEditor {
   }
 
   #seg<T extends string>(items: { value: T; label: string; title?: string }[], current: T, on: (v: T) => void): HTMLElement {
-    const wrap = el("div", "display:inline-flex;border:1px solid var(--omp-border);border-radius:var(--omp-radius);overflow:hidden;flex-wrap:wrap;");
+    const wrap = el("div", "display:inline-flex;border:1px solid var(--omp-border);border-radius:0;overflow:hidden;flex-wrap:wrap;");
     for (const it of items) {
       const b = el("button", `font-size:11px;cursor:pointer;border:none;border-radius:0;padding:4px 9px;${it.value === current ? SEG_ON : SEG_OFF}`, it.label);
       if (it.title) b.title = it.title;
@@ -226,7 +226,7 @@ export class PermissionsEditor {
     if (sub) mid.appendChild(el("div", "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;", sub));
     row.appendChild(mid);
     if (tag) {
-      const tg = el("span", "font-size:10px;padding:1px 5px;border-radius:8px;border:1px solid var(--omp-preset);color:var(--omp-preset);", tag);
+      const tg = el("span", "font-size:10px;padding:1px 5px;border-radius:0;border:1px solid var(--omp-preset);color:var(--omp-preset);", tag);
       row.appendChild(tg);
     }
     const badge = el("span", "font-size:11px;color:var(--omp-text-dim);min-width:18px;text-align:right;", count > 0 ? String(count) : "");
@@ -545,7 +545,7 @@ export class PermissionsEditor {
     input.placeholder = placeholder;
     input.value = this.#picked ? this.#picked.title : "";
     const dd = el("div", "position:absolute;left:0;right:0;top:100%;z-index:20;max-height:260px;overflow:auto;display:none;" +
-      "background:var(--omp-surface);border:1px solid var(--omp-border);border-radius:var(--omp-radius);box-shadow:0 4px 14px rgba(0,0,0,.35);");
+      "background:var(--omp-surface);border:1px solid var(--omp-border);border-radius:0;box-shadow:0 4px 14px rgba(0,0,0,.35);");
     wrap.append(input, dd);
 
     const addBtn = el("button", "cursor:pointer;", t("perm.add.btn"));

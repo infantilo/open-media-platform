@@ -85,23 +85,23 @@ export class ReviewPlayer {
     this.el.tabIndex = 0;
     this.el.dataset.role = "review-player";
 
-    const stage = el("div", "position:relative;background:#000;border-radius:6px;overflow:hidden;");
+    const stage = el("div", "position:relative;background:#000;border-radius:0;overflow:hidden;");
     this.video = el("video", "width:100%;max-height:46vh;display:block;background:#000;") as ViewEl;
     this.video.preload = "auto";
     this.video.playsInline = true;
     this.video.muted = true;
     this.video.controls = false;
     this.video.src = o.src;
-    const badge = el("div", "position:absolute;top:6px;left:6px;padding:2px 8px;border-radius:4px;background:rgba(251,140,0,.9);color:#000;font-size:11px;font-weight:700;letter-spacing:.06em;", tt("rv.player.proxy"));
+    const badge = el("div", "position:absolute;top:6px;left:6px;padding:2px 8px;border-radius:0;background:rgba(251,140,0,.9);color:#000;font-size:11px;font-weight:700;letter-spacing:.06em;", tt("rv.player.proxy"));
     badge.title = tt("rv.player.proxy.hint", { p0: o.proxyLabel });
-    this.#tcBig = el("div", "position:absolute;left:8px;bottom:6px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.65);font:600 18px var(--omp-font-mono);color:#fff;");
+    this.#tcBig = el("div", "position:absolute;left:8px;bottom:6px;padding:2px 8px;border-radius:0;background:rgba(0,0,0,.65);font:600 18px var(--omp-font-mono);color:#fff;");
     this.#tcBig.dataset.role = "timecode";
-    this.#info = el("div", "position:absolute;right:8px;bottom:6px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.65);font:12px var(--omp-font-mono);color:#cfd8e8;");
+    this.#info = el("div", "position:absolute;right:8px;bottom:6px;padding:2px 8px;border-radius:0;background:rgba(0,0,0,.65);font:12px var(--omp-font-mono);color:#cfd8e8;");
     this.#msg = el("div", "position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);color:#fff;text-align:center;padding:16px;");
     stage.append(this.video, badge, this.#tcBig, this.#info, this.#msg);
 
     // Zeitleiste
-    this.#bar = el("div", "position:relative;height:38px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:4px;cursor:ew-resize;touch-action:none;user-select:none;");
+    this.#bar = el("div", "position:relative;height:38px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;cursor:ew-resize;touch-action:none;user-select:none;");
     this.#playhead = el("div", "position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none;");
     if (o.audio?.peaksUrl) {
       this.#wave = new Waveform(o.audio.tracks, o.audio.peaksUrl);
@@ -143,7 +143,7 @@ export class ReviewPlayer {
 
     // Jog (Frame-genau) und Shuttle (Geschwindigkeit) — getrennte Bedienarten
     const jog = el("div", "display:flex;align-items:center;gap:6px;");
-    const jogStrip = el("div", "width:170px;height:26px;border:1px solid var(--omp-border);border-radius:13px;background:repeating-linear-gradient(90deg,var(--omp-surface-raised) 0 6px,var(--omp-border) 6px 7px);cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--omp-text-dim);user-select:none;", "JOG");
+    const jogStrip = el("div", "width:170px;height:26px;border:1px solid var(--omp-border);border-radius:0;background:repeating-linear-gradient(90deg,var(--omp-surface-raised) 0 6px,var(--omp-border) 6px 7px);cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--omp-text-dim);user-select:none;", "JOG");
     jogStrip.title = tt("rv.player.jog.hint");
     jogStrip.dataset.role = "jog";
     this.#attachJog(jogStrip);
@@ -534,10 +534,10 @@ export class ReviewPlayer {
   #buildZoomRow(btn: (label: string, title: string, fn: () => void) => HTMLButtonElement): HTMLElement {
     const row = el("div", "display:flex;flex-wrap:wrap;gap:4px;align-items:center;");
     row.dataset.role = "zoom-row";
-    this.#overview = el("div", "position:relative;flex:1;min-width:120px;height:10px;border:1px solid var(--omp-border);border-radius:3px;background:var(--omp-surface-raised);cursor:ew-resize;touch-action:none;");
+    this.#overview = el("div", "position:relative;flex:1;min-width:120px;height:10px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-surface-raised);cursor:ew-resize;touch-action:none;");
     this.#overview.dataset.role = "zoom-overview";
     this.#overview.title = tt("rv.zoom.overview");
-    this.#overviewWin = el("div", "position:absolute;top:0;bottom:0;background:rgba(66,133,244,.55);border-radius:2px;pointer-events:none;");
+    this.#overviewWin = el("div", "position:absolute;top:0;bottom:0;background:rgba(66,133,244,.55);border-radius:0;pointer-events:none;");
     this.#overviewWin.style.left = "0%";
     this.#overviewWin.style.width = "100%";
     this.el.dataset.zoomStart = String(this.#view.start);
@@ -773,7 +773,7 @@ export class ReviewPlayer {
     this.#o.getSegments().forEach((s, i) => {
       const pl = zm.placeRange(v, s.in, s.out);
       if (!pl) return;
-      const d = el("div", `position:absolute;top:18px;height:14px;left:${pl.left * 100}%;width:${Math.max(0.3, pl.width * 100)}%;background:${SEG_COLORS[i % SEG_COLORS.length]};opacity:.75;border-radius:2px;pointer-events:none;`);
+      const d = el("div", `position:absolute;top:18px;height:14px;left:${pl.left * 100}%;width:${Math.max(0.3, pl.width * 100)}%;background:${SEG_COLORS[i % SEG_COLORS.length]};opacity:.75;border-radius:0;pointer-events:none;`);
       d.title = `${s.label || tt("rv.seg.n", { p0: i + 1 })}: ${timecodeOf(tl, s.in)} – ${timecodeOf(tl, s.out)}`;
       this.#bar.append(d);
     });
