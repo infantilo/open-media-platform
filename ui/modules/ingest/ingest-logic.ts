@@ -134,17 +134,36 @@ export function groupLanes(jobs: Job[]): Map<string, Job[]> {
   return m;
 }
 
-/** Stundenmarken im Fenster (volle Stunden oder bei langen Fenstern Tage). */
-export function ticks(from: number, to: number): { t: number; label: "hour" | "day"; major: boolean }[] {
-  const out: { t: number; label: "hour" | "day"; major: boolean }[] = [];
-  const hours = (to - from) / 3600000;
-  const step = hours <= 12 ? 1 : hours <= 36 ? 3 : hours <= 72 ? 6 : 24;
+/** Höchster Zoom der Zeitleiste: es bleibt mindestens eine Stunde sichtbar. */
+export function clampZoom(zoom: number, hours: number): number {
+  return Math.min(Math.max(1, zoom), Math.max(1, hours));
+}
+
+/**
+ * Neue Scrollposition nach einem Zoomwechsel, sodass der Zeitpunkt unter `x` (Pixel ab Beginn des sichtbaren
+ * Spurbereichs) dort bleibt. `view` ist die sichtbare Spurbreite in Pixeln.
+ */
+export function zoomScroll(scrollLeft: number, x: number, view: number, from: number, to: number): number {
+  const at = (scrollLeft + x) / (view * from);
+  return Math.max(0, Math.min(at * view * to - x, view * (to - 1)));
+}
+
+/** Zeitmarken im Fenster; `zoom` verfeinert den Abstand bis auf 5 Minuten. */
+export function ticks(from: number, to: number, zoom = 1): { t: number; label: "minute" | "hour" | "day"; major: boolean }[] {
+  const out: { t: number; label: "minute" | "hour" | "day"; major: boolean }[] = [];
+  const hours = (to - from) / 3600000 / zoom;
+  const step = hours <= 1.5 ? 5 : hours <= 3 ? 15 : hours <= 6 ? 30 : hours <= 12 ? 60 : hours <= 36 ? 180 : hours <= 72 ? 360 : 1440;
   const d = new Date(from);
   d.setMinutes(0, 0, 0);
-  if (d.getTime() < from) d.setHours(d.getHours() + 1);
-  for (let t = d.getTime(); t < to; t += 3600000) {
-    const h = new Date(t).getHours();
-    if (step === 24 ? h === 0 : h % step === 0) out.push({ t, label: step === 24 ? "day" : "hour", major: h === 0 });
+  const every = Math.min(step, 60) * 60000;
+  for (let t = d.getTime(); t < to; t += every) {
+    if (t < from) continue;
+    const date = new Date(t);
+    const h = date.getHours();
+    const m = date.getMinutes();
+    if (step >= 60 ? h % (step / 60) !== 0 && step !== 1440 : m % step !== 0) continue;
+    if (step === 1440 && h !== 0) continue;
+    out.push({ t, label: step === 1440 ? "day" : step < 60 ? "minute" : "hour", major: h === 0 && m === 0 });
   }
   return out;
 }

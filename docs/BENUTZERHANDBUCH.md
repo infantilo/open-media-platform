@@ -1174,7 +1174,7 @@ Der Tab **Stream Ingest** plant Aufnahmen von Live-Quellen (MXL-Sender): einmali
 
 ![Stream Ingest: Zeitleiste je Host, Kapazität je Ressourcenart, Aufträge und Zeitpläne](screenshots/stream-ingest.png)
 
-- **＋ Zeitplan / ＋ Einzelaufnahme:** Name, Quelle (Node mit Sendern), Aufnahmeprofil, **Zeitzone** und Beginn als Ortszeit, Dauer (h:mm), Wiederholung (täglich/wöchentlich mit Wochentagen/monatlich, bis/Anzahl),
+- **＋ Zeitplan / ＋ Einzelaufnahme:** Name, Quelle (Auswahl wie im Videomischer: nach Workflow und Node gruppiert, mit Suchfeld; je Node alle Ströme, bei mehr als zwei Sendern auch einzelne), Aufnahmeprofil, **Zeitzone** und Beginn als Ortszeit, Dauer (h:mm), Wiederholung (täglich/wöchentlich mit Wochentagen/monatlich, bis/Anzahl),
   Priorität 0–9, „Wenn die Quelle fehlt“ (warten / begrenzt warten / sofort fehlschlagen — die Aufnahme endet immer zur geplanten Zeit), Versuche bei Abbruch, bevorzugter Host, Zielordner und Dateiname.
   Unter dem Formular zeigt die **Live-Prüfung** bei jeder Eingabe, ob die Aufnahme zugelassen würde — samt Gründen und frühestem möglichem Start, ohne etwas zu speichern.
 
@@ -1185,7 +1185,7 @@ Der Tab **Stream Ingest** plant Aufnahmen von Live-Quellen (MXL-Sender): einmali
 - **Probleme** (oben): *VORHERGESAGT* = ein Engpass, der noch nicht eingetreten ist (mit Ursache, Zeitraum, beteiligten Aufträgen und empfohlener Maßnahme); *AKTUELL* = wartet gerade auf Quelle/Host;
   *FEHLGESCHLAGEN* = tatsächlich gescheitert (Stufe und Grund; „Aufnahme gesichert“, wenn eine Datei erhalten blieb). Gründe: Quellenkonflikt, harter Ressourcenmangel, vorübergehend belegt, Funktion fehlt,
   Speicher/Durchsatz reicht nicht, Kapazitätswarnung, unsichere Schätzung.
-- **Zeitleiste:** je Host eine Spur, Aufträge nach Zustand gefärbt, überlappende gestapelt; nicht zugelassene in der gestreiften Spur „Nicht zugelassen“. Klick öffnet Verlauf und Gründe; ⏱ in der Liste kennzeichnet eine
+- **Zeitleiste:** **−** / **＋** oder **Strg + Mausrad** zoomen (bis eine Stunde die ganze Breite füllt, Marken bis 5 Minuten), seitlich blättern mit dem Balken darunter, **Jetzt** springt zum aktuellen Zeitpunkt; die Rechnernamen bleiben dabei stehen. Je Host eine Spur, Aufträge nach Zustand gefärbt, überlappende gestapelt; nicht zugelassene in der gestreiften Spur „Nicht zugelassen“. Klick öffnet Verlauf und Gründe; ⏱ in der Liste kennzeichnet eine
   Zeitumstellung (Uhrzeit existiert nicht → Start danach; Uhrzeit doppelt → die erste zählt).
 - **Kapazität je Ressourcenart:** Rekorder, Konverter, CPU, Speicher, Schreibdurchsatz, Speicherplatz, Netz, MXL-Speicher — jede mit eigener Grenze (bewusst keine Gesamtprozentzahl). Balken = bereits reservierte Nutzung im Zeitraum,
   gestrichelt = Warnschwelle, rechts Spitze/Grenze.

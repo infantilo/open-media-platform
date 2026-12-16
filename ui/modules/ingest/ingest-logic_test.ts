@@ -199,3 +199,15 @@ Deno.test("Zähler und UTC-Anzeige", () => {
   assertEquals(jobCountdown("completed", a, b, t + 1000), null);
   assertEquals(jobCountdown("recording", a, b, t + 4_000_000), null);
 });
+
+Deno.test("Zoom: feinere Marken, Grenzen und der Zeitpunkt unter dem Zeiger bleibt stehen", async () => {
+  const { clampZoom, ticks, zoomScroll } = await import("./ingest-logic.ts");
+  const from = new Date(2026, 9, 20, 0, 0).getTime();
+  const to = from + 24 * 3600000;
+  const mins = (z: number) => (ticks(from, to, z)[1].t - ticks(from, to, z)[0].t) / 60000;
+  if ([1, 2, 4, 8, 24].map(mins).join() !== "180,60,30,15,5") throw new Error([1, 2, 4, 8, 24].map(mins).join());
+  if (clampZoom(64, 25) !== 25 || clampZoom(0.5, 25) !== 1) throw new Error("Grenzen");
+  // Zeiger in der Mitte (500 von 1000 px) bei Zoom 1 → nach ×4 steht derselbe Zeitpunkt wieder bei 500 px.
+  if (zoomScroll(0, 500, 1000, 1, 4) !== 1500) throw new Error(String(zoomScroll(0, 500, 1000, 1, 4)));
+  if (zoomScroll(1500, 500, 1000, 4, 1) !== 0) throw new Error("zurück");
+});

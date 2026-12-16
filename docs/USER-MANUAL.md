@@ -1152,7 +1152,7 @@ The **Stream ingest** tab plans recordings of live sources (MXL senders): once o
 
 - *Append to playlist* – only for directly playable cuts: appends the clips with start/end marks to the playlist of a
   running playout automation (the existing list stays). The intake release rule applies here too.
-- **＋ Schedule / ＋ Single recording:** name, source (node with senders), recording profile, **time zone** and start as local time, duration (h:mm), repetition (daily/weekly with weekdays/monthly, until/count),
+- **＋ Schedule / ＋ Single recording:** name, source (picker as in the video mixer: grouped by workflow and node, with a search field; per node all streams, with more than two senders also single ones), recording profile, **time zone** and start as local time, duration (h:mm), repetition (daily/weekly with weekdays/monthly, until/count),
   priority 0–9, "If the source is missing" (wait / wait for a limited time / fail immediately — the recording always ends at the planned time), attempts on abort, preferred host, target folder and file name.
   Below the form the **live check** shows with every input whether the recording would be admitted — with reasons and earliest possible start, without saving anything.
 
@@ -1163,7 +1163,7 @@ The **Stream ingest** tab plans recordings of live sources (MXL senders): once o
 - **Problems** (top): *PREDICTED* = a bottleneck that has not occurred yet (with cause, period, jobs involved and recommended action); *CURRENT* = currently waiting for source/host;
   *FAILED* = actually failed (stage and reason; "Recording secured" if a file was preserved). Reasons: source conflict, hard resource shortage, temporarily busy, function missing,
   storage/throughput insufficient, capacity warning, uncertain estimate.
-- **Timeline:** one track per host, jobs colored by state, overlapping ones stacked; those not admitted in the striped track "Not admitted". A click opens history and reasons; ⏱ in the list marks a
+- **Timeline:** **−** / **＋** or **Ctrl + mouse wheel** zoom (down to one hour filling the width, marks down to 5 minutes), scroll sideways with the bar below, **Now** jumps to the current time; the host names stay in place. One track per host, jobs colored by state, overlapping ones stacked; those not admitted in the striped track "Not admitted". A click opens history and reasons; ⏱ in the list marks a
   time change (clock time does not exist → start after it; clock time twice → the first counts).
 - **Capacity per resource type:** recorders, converters, CPU, memory, write throughput, disk space, network, MXL memory — each with its own limit (deliberately no overall percentage). Bar = already reserved use in the period,
   dashed = warning threshold, on the right peak/limit.

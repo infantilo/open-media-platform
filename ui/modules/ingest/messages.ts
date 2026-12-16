@@ -682,6 +682,22 @@ const TABLE: Record<string, [string, string]> = {
     "After the change the recording is no longer admitted: {p0}"
   ],
   "ing.stopnow": ["Jetzt beenden", "End now"],
+  "ing.zoom.in": [
+    "Zeitleiste vergrößern (Strg + Mausrad)",
+    "Zoom in (Ctrl + mouse wheel)"
+  ],
+  "ing.zoom.out": [
+    "Zeitleiste verkleinern (Strg + Mausrad)",
+    "Zoom out (Ctrl + mouse wheel)"
+  ],
+  "ing.zoom.now": [
+    "Jetzt",
+    "Now"
+  ],
+  "ing.zoom.now.title": [
+    "Zum aktuellen Zeitpunkt blättern",
+    "Scroll to the current time"
+  ],
   "ing.timeline.hint": [
     "Balken ziehen: verschieben · Ränder ziehen: Start/Ende ändern · laufende Aufnahme: rechten Rand ziehen zum Verlängern, ■ zum sofortigen Beenden. Jede Änderung wird vorher abgefragt.",
     "Drag a bar to move it · drag its edges to change start/end · running recording: drag the right edge to extend, ■ to end it right now. Every change is confirmed first."

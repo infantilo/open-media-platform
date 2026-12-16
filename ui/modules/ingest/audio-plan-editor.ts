@@ -11,6 +11,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
   return e;
 }
 
+import { sourceSelector } from "./source-pick.ts";
+
 export interface SourceInfo {
   instanceId: string;
   /** IS-04-Node-ID, für die Vorschau (previewUrl). */
@@ -107,23 +109,14 @@ export class AudioPlanEditor {
       const row = el("div", "display:flex;gap:6px;align-items:center;");
       row.dataset.role = "ap-input";
       row.append(el("span", "min-width:90px;font-size:12px;", tt("ing.ap.source", { n: i + 2 })));
-      const sel = el("select", "flex:1;") as HTMLSelectElement;
-      for (const s of this.#o.sources.filter((x) => x.senders.some((sn) => sn.format.includes("audio")))) {
-        const o = el("option", "", `${s.nodeLabel}${s.online ? "" : " (" + tt("ing.host.offline") + ")"}`);
-        o.value = `${s.instanceId}|`;
-        o.dataset.label = s.nodeLabel;
-        sel.append(o);
-      }
-      if (![...sel.options].some((o) => o.value === inp.key)) {
-        const keep = el("option", "", inp.label || inp.key);
-        keep.value = inp.key;
-        sel.append(keep);
-      }
-      sel.value = inp.key;
-      sel.addEventListener("change", () => {
-        const label = sel.selectedOptions[0]?.dataset.label ?? "";
-        this.#set({ ...plan, inputs: plan.inputs.map((x, k) => (k === i ? { key: sel.value, label } : x)) });
-      });
+      const sel = sourceSelector(
+        this.#o.sources.filter((x) => x.senders.some((sn) => sn.format.includes("audio"))),
+        { empty: tt("ing.f.source.pick"), offline: tt("ing.host.offline"), allStreams: tt("ing.f.source.all") },
+        { key: inp.key, label: inp.label },
+        false,
+        (key, label) => this.#set({ ...plan, inputs: plan.inputs.map((x, k) => (k === i ? { key, label } : x)) }),
+      );
+      sel.style.cssText = "flex:1;min-width:0;";
       const cnt = counts[i + 1];
       row.append(sel, el("span", "font-size:11px;color:var(--omp-text-dim);min-width:70px;", cnt ? tt("ing.ap.chn", { n: cnt }) : tt("ing.ap.chn.unknown")));
       const rm = el("button", "padding:1px 8px;", "✕");

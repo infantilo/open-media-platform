@@ -6,7 +6,7 @@ import { type Directory, type FeatureSet, groupName, hasFeature, isMine } from "
 import { openScheduleForm } from "./schedule-form.ts";
 import { planSummary } from "./audio-plan-logic.ts";
 import {
-  actionKey, canAbort, canCancel, type DragMode, dragModes, dragResult, fmtCountdown, fmtDuration, fmtInZone, fmtUtc, groupLanes, type HostView, isRunning, isTerminal, type Job, jobCountdown, layoutBars, RESOURCE_UNITS, resourceLevel, stateColor, ticks,
+  actionKey, canAbort, canCancel, clampZoom, type DragMode, dragModes, dragResult, fmtCountdown, fmtDuration, fmtInZone, fmtUtc, groupLanes, type HostView, isRunning, isTerminal, type Job, jobCountdown, layoutBars, RESOURCE_UNITS, resourceLevel, stateColor, ticks, zoomScroll,
   usageSeries, type Verdict,
 } from "./ingest-logic.ts";
 
@@ -55,6 +55,9 @@ class IngestView extends HTMLElement {
   #feats: FeatureSet | null = null;
   #dir: Directory | null = null;
   #windowH = 24;
+  // Zoom der Zeitleiste und Scrollposition überleben das regelmäßige Neuzeichnen.
+  #zoom = 1;
+  #scrollLeft = 0;
   #stateFilter = "";
   #timer = 0;
   #cdTimer = 0;
@@ -190,7 +193,9 @@ class IngestView extends HTMLElement {
       root.append(el("div", "color:var(--omp-text-dim);", tt("ing.loading")));
       return;
     }
-    root.append(this.#problems(), this.#timeline(), this.#capacity(), this.#jobsTable(), this.#schedulesTable());
+    const timeline = this.#timeline();
+    root.append(this.#problems(), timeline, this.#capacity(), this.#jobsTable(), this.#schedulesTable());
+    this.#restoreScroll(timeline);
   }
 
   // ---- Engpässe / Probleme -----------------------------------------------------------------------------------------
@@ -250,7 +255,26 @@ class IngestView extends HTMLElement {
     const to = Date.parse(cap.to);
     const sec = el("div", "margin-bottom:14px;");
     sec.dataset.role = "timeline";
-    sec.append(el("div", "font-weight:600;margin-bottom:2px;", tt("ing.timeline")));
+    const hours = (to - from) / 3600000;
+    this.#zoom = clampZoom(this.#zoom, hours);
+    const zoom = this.#zoom;
+    const head = el("div", "display:flex;align-items:center;gap:6px;margin-bottom:2px;");
+    head.append(el("div", "font-weight:600;margin-right:8px;", tt("ing.timeline")));
+    const zoomBtn = (role: string, text: string, title: string, disabled: boolean, run: () => void) => {
+      const b = el("button", "padding:0 8px;min-width:28px;", text);
+      b.dataset.role = role;
+      b.title = title;
+      b.disabled = disabled;
+      b.addEventListener("click", run);
+      return b;
+    };
+    head.append(
+      zoomBtn("zoom-out", "−", tt("ing.zoom.out"), zoom <= 1, () => this.#setZoom(zoom / 2)),
+      el("span", "font-size:11px;min-width:34px;text-align:center;font-variant-numeric:tabular-nums;", `×${Math.round(zoom)}`),
+      zoomBtn("zoom-in", "+", tt("ing.zoom.in"), zoom >= hours, () => this.#setZoom(zoom * 2)),
+      zoomBtn("zoom-now", tt("ing.zoom.now"), tt("ing.zoom.now.title"), zoom <= 1, () => this.#scrollToNow()),
+    );
+    sec.append(head);
     sec.append(el("div", "font-size:11px;color:var(--omp-text-dim);margin-bottom:6px;", tt("ing.timeline.hint")));
     const legend = el("div", "display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;margin:0 0 6px 150px;");
     for (const st of ["scheduled", "recording", "starting", "blocked", "failed", "completed", "cancelled"]) {
@@ -259,13 +283,31 @@ class IngestView extends HTMLElement {
       legend.append(li);
     }
     sec.append(legend);
-    const axis = el("div", "position:relative;height:18px;margin-left:150px;border-bottom:1px solid var(--omp-border);");
-    for (const t of ticks(from, to)) {
+    // Scrollbereich: beim Zoomen wird die Zeitachse breiter, die Namensspalte bleibt links stehen.
+    const scroll = el("div", "overflow-x:auto;overflow-y:hidden;scrollbar-color:var(--omp-border) transparent;");
+    scroll.dataset.role = "timeline-scroll";
+    const inner = el("div", `width:calc(150px + (100% - 150px) * ${zoom});`);
+    const nameCss = "width:150px;flex:none;position:sticky;left:0;z-index:2;background:var(--omp-bg);";
+    const axisRow = el("div", "display:flex;");
+    const axis = el("div", "position:relative;flex:1;height:18px;border-bottom:1px solid var(--omp-border);");
+    for (const t of ticks(from, to, zoom)) {
       const x = ((t.t - from) / (to - from)) * 100;
-      axis.append(el("span", `position:absolute;left:${x}%;transform:translateX(-50%);font-size:10px;color:${t.major ? "var(--omp-text)" : "var(--omp-text-dim)"};`,
-        t.label === "day" || t.major ? new Date(t.t).toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "numeric" }) : String(new Date(t.t).getHours()).padStart(2, "0")));
+      const date = new Date(t.t);
+      const hh = String(date.getHours()).padStart(2, "0");
+      axis.append(el("span", `position:absolute;left:${x}%;transform:translateX(${x < 3 ? 0 : -50}%);white-space:nowrap;font-size:10px;color:${t.major ? "var(--omp-text)" : "var(--omp-text-dim)"};`,
+        t.label === "day" || t.major ? date.toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "numeric" }) : t.label === "minute" ? `${hh}:${String(date.getMinutes()).padStart(2, "0")}` : hh));
     }
-    sec.append(axis);
+    axisRow.append(el("div", nameCss), axis);
+    inner.append(axisRow);
+    scroll.append(inner);
+    sec.append(scroll);
+    scroll.addEventListener("scroll", () => (this.#scrollLeft = scroll.scrollLeft));
+    // Strg/⌘ + Mausrad (auch die Zwei-Finger-Geste am Touchpad) zoomt um den Zeitpunkt unter dem Zeiger.
+    scroll.addEventListener("wheel", (ev) => {
+      if (!ev.ctrlKey && !ev.metaKey) return;
+      ev.preventDefault();
+      if (!this.#dragging && ev.deltaY) this.#setZoom(zoom * (ev.deltaY < 0 ? 2 : 0.5), ev.clientX - scroll.getBoundingClientRect().left - 150);
+    }, { passive: false });
     const lanes = groupLanes(cap.jobs);
     const keys = [...cap.hosts.map((h) => h.id), "__none", "__blocked"].filter((k, i, a) => a.indexOf(k) === i);
     for (const k of keys) {
@@ -274,17 +316,47 @@ class IngestView extends HTMLElement {
       const label = k === "__blocked" ? tt("ing.lane.blocked") : k === "__none" ? tt("ing.lane.none") : cap.hosts.find((h) => h.id === k)?.label ?? k;
       const { bars, lanes: n } = layoutBars(jobs, from, to);
       const row = el("div", "display:flex;align-items:stretch;border-bottom:1px dashed var(--omp-border);");
-      row.append(el("div", `width:150px;flex:none;font-size:12px;padding:4px 6px 0 0;${k === "__blocked" ? "color:var(--omp-error);" : ""}`, label));
+      row.append(el("div", `${nameCss}box-sizing:border-box;font-size:12px;padding:4px 6px 0 0;${k === "__blocked" ? "color:var(--omp-error);" : ""}`, label));
       const track = el("div", `position:relative;flex:1;height:${n * 24 + 6}px;background:${k === "__blocked" ? "repeating-linear-gradient(45deg,rgba(239,83,80,.07) 0 8px,transparent 8px 16px)" : "transparent"};`);
-      for (const t of ticks(from, to)) track.append(el("div", `position:absolute;top:0;bottom:0;left:${((t.t - from) / (to - from)) * 100}%;border-left:1px solid ${t.major ? "var(--omp-border)" : "rgba(255,255,255,.04)"};`));
+      for (const t of ticks(from, to, zoom)) track.append(el("div", `position:absolute;top:0;bottom:0;left:${((t.t - from) / (to - from)) * 100}%;border-left:1px solid ${t.major ? "var(--omp-border)" : "rgba(255,255,255,.04)"};`));
       for (const b of bars) track.append(this.#bar(b.job, b.left, b.width, b.lane, b.clippedLeft, b.clippedRight, from, to, track));
       const now = Date.now();
       if (now >= from && now <= to) track.append(el("div", `position:absolute;top:0;bottom:0;left:${((now - from) / (to - from)) * 100}%;border-left:2px solid var(--omp-onair);pointer-events:none;`));
       row.append(track);
-      sec.append(row);
+      inner.append(row);
     }
     if (!cap.jobs.length) sec.append(el("div", "color:var(--omp-text-dim);padding:10px 0;", tt("ing.none")));
     return sec;
+  }
+
+  /** Zoomt um den Punkt `x` (Pixel im sichtbaren Spurbereich; ohne Angabe die Mitte). */
+  #setZoom(zoom: number, x?: number) {
+    const sec = this.#root.querySelector<HTMLElement>('[data-role="timeline"]');
+    const scroll = sec?.querySelector<HTMLElement>('[data-role="timeline-scroll"]');
+    if (!sec || !scroll || !this.#cap) return;
+    const next = clampZoom(zoom, (Date.parse(this.#cap.to) - Date.parse(this.#cap.from)) / 3600000);
+    if (next === this.#zoom) return;
+    const view = scroll.clientWidth - 150;
+    this.#scrollLeft = zoomScroll(scroll.scrollLeft, Math.max(0, x ?? view / 2), view, this.#zoom, next);
+    this.#zoom = next;
+    const fresh = this.#timeline();
+    sec.replaceWith(fresh);
+    this.#restoreScroll(fresh);
+  }
+
+  #restoreScroll(sec: HTMLElement) {
+    const scroll = sec.querySelector<HTMLElement>('[data-role="timeline-scroll"]');
+    if (scroll) scroll.scrollLeft = this.#scrollLeft;
+  }
+
+  /** Stellt „jetzt“ in die Mitte des sichtbaren Bereichs. */
+  #scrollToNow() {
+    const scroll = this.#root.querySelector<HTMLElement>('[data-role="timeline-scroll"]');
+    if (!scroll || !this.#cap) return;
+    const from = Date.parse(this.#cap.from);
+    const at = (Date.now() - from) / (Date.parse(this.#cap.to) - from);
+    const view = scroll.clientWidth - 150;
+    scroll.scrollLeft = at * view * this.#zoom - view / 2;
   }
 
   /** Ein Balken der Zeitleiste mit Griffen (Ziehen), Zeitangabe und — bei laufender Aufnahme — „Jetzt beenden“. */

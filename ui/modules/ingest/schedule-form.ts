@@ -4,6 +4,7 @@ import { dateLocale, showToast, t as tt } from "../host.ts";
 import type { Directory } from "../../kit/features.ts";
 import { AudioPlanEditor, type SourceInfo } from "./audio-plan-editor.ts";
 import { type AudioPlanForm, planFromServer, planToPayload } from "./audio-plan-logic.ts";
+import { sourceSelector } from "./source-pick.ts";
 import { emptyForm, type FormProblem, type FormState, formToPayload, fmtDuration, fmtInZone, planPayload, validateForm, type Verdict, WEEKDAYS, zonedToUtc } from "./ingest-logic.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
@@ -147,37 +148,19 @@ export function openScheduleForm(o: FormOptions): void {
 
   const grid = el("div", "display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;");
   grid.append(field(tt("ing.f.name"), input("name"), true));
-  // Quelle: je Node, bei mehreren Sendern zusätzlich je Sender
-  const srcSel = el("select") as HTMLSelectElement;
+  // Quelle: nach Workflow gruppiert und durchsuchbar (wie im Videomischer); je Node, bei mehreren Sendern zusätzlich je Sender
+  const srcSel = sourceSelector(
+    o.sources,
+    { empty: tt("ing.f.source.pick"), offline: tt("ing.host.offline"), allStreams: tt("ing.f.source.all") },
+    { key: f.sourceKey, label: f.sourceLabel },
+    true,
+    (key, label) => {
+      f.sourceKey = key;
+      f.sourceLabel = label;
+      runCheck();
+    },
+  );
   srcSel.dataset.field = "source";
-  const blank = el("option", "", tt("ing.f.source.pick"));
-  blank.value = "";
-  srcSel.append(blank);
-  for (const s of o.sources) {
-    const base = el("option", "", `${s.nodeLabel}${s.online ? "" : " (" + tt("ing.host.offline") + ")"} — ${tt("ing.f.source.all")}`);
-    base.value = `${s.instanceId}|`;
-    base.dataset.label = s.nodeLabel;
-    srcSel.append(base);
-    if (s.senders.length > 2) {
-      for (const sn of s.senders) {
-        const op = el("option", "", `   ${s.nodeLabel} · ${sn.label}`);
-        op.value = `${s.instanceId}|${sn.label}`;
-        op.dataset.label = `${s.nodeLabel} · ${sn.label}`;
-        srcSel.append(op);
-      }
-    }
-  }
-  if (f.sourceKey && ![...srcSel.options].some((x) => x.value === f.sourceKey)) {
-    const keep = el("option", "", f.sourceLabel || f.sourceKey);
-    keep.value = f.sourceKey;
-    srcSel.append(keep);
-  }
-  srcSel.value = f.sourceKey;
-  srcSel.addEventListener("change", () => {
-    f.sourceKey = srcSel.value;
-    f.sourceLabel = srcSel.selectedOptions[0]?.dataset.label ?? "";
-    runCheck();
-  });
   // Vorschau der gewählten Quelle (previewUrl des Nodes); ohne Bild bleibt das Feld verborgen
   const prevBox = el("div", "display:none;margin-top:6px;");
   const prevImg = el("img", "width:240px;max-width:100%;aspect-ratio:16/9;background:#000;object-fit:contain;border:1px solid var(--omp-border);") as HTMLImageElement;
