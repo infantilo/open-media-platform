@@ -9,6 +9,8 @@
 #   ./install.sh --media --avvideofilter-archive DATEI   plugin for blend frame-rate conversion from a file (no internet)
 #   ./install.sh --media --no-avvideofilter              do not install the plugin (nodes use videorate)
 #   ./install.sh --systemd     start OMP automatically at boot (systemd service "omp", main machine)
+#   OMP_VIP_PASSWORD=… ./install.sh --vip ADDR/PREFIX --vip-peers IP,IP [--vip-priority N]
+#                              virtual IP for an orchestrator cluster (keepalived), run on every orchestrator machine
 #   ./install.sh --streamdeck-udev   install the udev rule for the Stream Deck (WebHID in the browser) — belongs on the
 #                              operator workstation the device is plugged into (docs/BENUTZERHANDBUCH.md §10g)
 #   ./install.sh --rtp-buffers       allow large UDP receive buffers for ST 2110 / AES67 (writes /etc/sysctl.d)
@@ -28,12 +30,15 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MEDIA=0; START=0; DRY=0; YES=0; SYSTEMD=0; STREAMDECK=0; RTPBUF=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; AVF=1; AVF_ARCHIVE=""
+MEDIA=0; START=0; DRY=0; YES=0; SYSTEMD=0; STREAMDECK=0; RTPBUF=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; AVF=1; AVF_ARCHIVE=""; VIP=""; VIP_PEERS=""; VIP_PRIO=100
 while [ $# -gt 0 ]; do
   a="$1"; shift
   case "$a" in
     --systemd) SYSTEMD=1 ;;
     --streamdeck-udev) STREAMDECK=1 ;;
+    --vip) VIP="${1:-}"; shift || true ;;
+    --vip-peers) VIP_PEERS="${1:-}"; shift || true ;;
+    --vip-priority) VIP_PRIO="${1:-}"; shift || true ;;
     --rtp-buffers) RTPBUF=1 ;;
     --host-agent-service) AGENT_SVC=1 ;;
     --orchestrator) ORCH_IP="${1:-}"; shift || true ;;
@@ -45,7 +50,7 @@ while [ $# -gt 0 ]; do
     --start) START=1 ;;
     --dry-run) DRY=1 ;;
     --yes|-y) YES=1 ;;
-    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -164,6 +169,15 @@ fi
 # ./bin/omp-host-agent). go build must run INSIDE the host-agent/ directory.
 say "Building the host agent (bin/omp-host-agent)"
 run "mkdir -p \"$ROOT_DIR/bin\" && (cd \"$ROOT_DIR/host-agent\" && go build -o ../bin/omp-host-agent .)"
+
+# ---- Virtual IP for an orchestrator cluster (optional) ------------------------------
+if [ -n "$VIP" ]; then
+  say "virtual IP $VIP (keepalived)"
+  vargs=(--vip "$VIP" --peers "$VIP_PEERS" --priority "$VIP_PRIO")
+  [ "$YES" = 0 ] || vargs+=(--yes)
+  [ "$DRY" = 0 ] || vargs+=(--dry-run)
+  "$ROOT_DIR/deploy/keepalived/setup-vip.sh" "${vargs[@]}"
+fi
 
 # ---- systemd services (optional) ------------------------------------------------------
 unit_install() { # template, target name

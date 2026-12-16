@@ -1,0 +1,4 @@
+#!/bin/sh
+# Gesundheitsprüfung für die virtuelle IP (keepalived vrrp_script): Exit 0, wenn der lokale Orchestrator auf /healthz antwortet.
+# Aufruf: omp-vip-check [PORT]
+exec curl -fsS -o /dev/null --noproxy '*' --max-time 2 "http://127.0.0.1:${1:-8000}/healthz"

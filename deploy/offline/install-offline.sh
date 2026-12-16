@@ -13,6 +13,8 @@
 #   --host-agent-service --orchestrator IP [--label NAME] [--token TOKEN]
 #                          connect this machine as an additional host (service "omp-host-agent", like install.sh)
 #   --systemd              start OMP automatically at boot (systemd service "omp", needs sudo)
+#   --vip ADDR/PREFIX      virtual IP for an orchestrator cluster (keepalived); needs --vip-peers and OMP_VIP_PASSWORD
+#   --vip-peers IP,IP      addresses of all orchestrator machines;  --vip-priority N (default 100)
 #   --start                start right afterwards (make start)
 #   --force                treat the distribution/architecture/glibc check as a warning only
 #   --yes                  no confirmation prompts
@@ -24,13 +26,16 @@
 set -euo pipefail
 
 BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET="$HOME/OpenMediaPlatform"; SYSPKG=1; IMAGES=1; SYSTEMD=0; START=0; FORCE=0; YES=0; DRY=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""
+TARGET="$HOME/OpenMediaPlatform"; SYSPKG=1; IMAGES=1; SYSTEMD=0; START=0; FORCE=0; YES=0; DRY=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; VIP=""; VIP_PEERS=""; VIP_PRIO=100
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) TARGET="${2:?--target needs a directory}"; shift 2 ;;
     --no-system-packages) SYSPKG=0; shift ;;
     --no-images) IMAGES=0; shift ;;
     --systemd) SYSTEMD=1; shift ;;
+    --vip) VIP="${2:-}"; shift 2 || true ;;
+    --vip-peers) VIP_PEERS="${2:-}"; shift 2 || true ;;
+    --vip-priority) VIP_PRIO="${2:-}"; shift 2 || true ;;
     --host-agent-service) AGENT_SVC=1; shift ;;
     --orchestrator) ORCH_IP="${2:-}"; shift 2 || true ;;
     --label) AGENT_LABEL="${2:-}"; shift 2 || true ;;
@@ -39,7 +44,7 @@ while [ $# -gt 0 ]; do
     --force) FORCE=1; shift ;;
     --yes|-y) YES=1; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -219,6 +224,14 @@ OMP_HOST_AGENT_BOOTSTRAP_TOKEN=$AGENT_TOKEN"
   run "sed -e 's#@USER@#$(id -un)#g' -e 's#@ROOT@#$TARGET#g' -e 's#@UID@#$(id -u)#g' -e 's#@HOME@#$HOME#g' \"$TARGET/deploy/systemd/omp-host-agent.service\" | sudo tee /etc/systemd/system/omp-host-agent.service >/dev/null"
   run "sudo systemctl daemon-reload && sudo systemctl enable --now omp-host-agent"
   echo "    First start: pass a one-time bootstrap token (UI → Hosts → Add host) with --token. Log: journalctl -u omp-host-agent"
+fi
+
+if [ -n "$VIP" ]; then
+  say "virtual IP $VIP (keepalived)"
+  vargs=(--vip "$VIP" --peers "$VIP_PEERS" --priority "$VIP_PRIO")
+  [ "$YES" = 0 ] || vargs+=(--yes)
+  [ "$DRY" = 0 ] || vargs+=(--dry-run)
+  "$TARGET/deploy/keepalived/setup-vip.sh" "${vargs[@]}" || die "setting up the virtual IP failed"
 fi
 
 say "Verification (make preflight)"

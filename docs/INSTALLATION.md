@@ -137,6 +137,7 @@ Zwischen den beteiligten Rechnern (nicht ins Internet!) freigeben:
 | Hauptrechner → weitere Hosts | TCP **32768–60999** (Linux-Standardbereich für zufällige Ports; einschränkbar mit `sysctl net.ipv4.ip_local_port_range`) | Orchestrator spricht die Nodes auf dem Host an |
 | NATS-Knoten untereinander | TCP 6222–6224 | nur bei NATS-Knoten auf getrennten Rechnern |
 | Orchestrator-Cluster | TCP 8300 | Raft zwischen Orchestratoren |
+| Orchestrator-Cluster mit virtueller IP | **IP-Protokoll 112** (VRRP) | keepalived zwischen den Orchestratoren |
 | Postgres-Cluster auf getrennten Rechnern | TCP 5432/5442/5452, 8008/8018/8028, 2379–2400 | nur bei verteiltem Datenbank-Cluster (siehe `deploy/patroni`, ARCHITECTURE.md §19.3) |
 
 ### Medien zwischen Rechnern und zu Geräten (je nach genutzten Bausteinen)
@@ -222,6 +223,9 @@ im Netz.
 - Instanzen (Source, Viewer …), die vor einem Neustart liefen, werden nach dem Start automatisch wiederhergestellt.
 - Zweiter Orchestrator (Raft-Cluster, 2 Knoten = kein Quorum bei Ausfall!): Vorlagen `deploy/systemd/omp-orchestrator-peer.service`
   und `omp-pg-proxy@.socket` (Postgres nur für den Peer freigeben); Adressen sind standortspezifisch und von Hand anzupassen.
+- Virtuelle IP für den Cluster (Browser und Host-Agents finden nach einem Ausfall den anderen Orchestrator):
+  `OMP_VIP_PASSWORD=… ./install.sh --vip 192.168.0.100/24 --vip-peers 192.168.0.60,192.168.0.61` auf jedem
+  Orchestrator-Rechner; Einzelheiten und Grenzen: Benutzerhandbuch, Abschnitt „Cluster“.
 
 ## 6. Häufige Probleme
 

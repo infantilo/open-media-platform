@@ -2000,6 +2000,30 @@ untereinander):
   dorthin weitergeleitet) — welcher Orchestrator gerade befragt wird,
   spielt für die Bedienung keine Rolle.
 
+  **Eine Adresse für den Browser (virtuelle IP).** Der Browser bleibt bei der eingegebenen Adresse. Fällt genau dieser
+  Orchestrator aus, erreicht er die anderen nicht von selbst. Dafür gibt es eine virtuelle IP (keepalived, VRRP): eine
+  freie Adresse im selben Subnetz, die immer auf einem Rechner mit antwortendem Orchestrator liegt. Auf **jedem**
+  Orchestrator-Rechner einmal ausführen, mit demselben Passwort (1–8 Zeichen) und derselben Liste **aller** Orchestratoren:
+
+  ```sh
+  OMP_VIP_PASSWORD=geheim1 deploy/keepalived/setup-vip.sh --vip 192.168.0.100/24 --peers 192.168.0.60,192.168.0.61
+  ```
+
+  (`--dry-run` zeigt nur die Konfiguration, `--remove` nimmt sie zurück; `install.sh` und `install-offline.sh` kennen
+  dafür `--vip` und `--vip-peers`.) Danach im Browser und bei den Host-Agents (`OMP_ORCHESTRATOR_URL`) die virtuelle IP
+  verwenden. **Bei den Orchestratoren selbst bleibt `OMP_ORCHESTRATOR_URL` die eigene Adresse.**
+
+  - Geprüft wird alle 2 s `/healthz`. Nach drei Fehlversuchen oder beim Ausfall des Rechners wandert die Adresse
+    (im Test mit zwei Containern: etwa 7 s bzw. 4 s). Die Seite lädt dann neu vom anderen Orchestrator.
+  - Kommt der ausgefallene Rechner zurück, bleibt die Adresse, wo sie ist (kein zweiter Unterbruch).
+  - **Nur die Adresse ist damit gesichert.** Datenbank, NATS und NMOS-Registry müssen den Ausfall des Rechners selbst
+    überstehen; liegen sie nur auf dem Hauptrechner (wie in der Vorlage `omp-orchestrator-peer.service`), hilft die
+    virtuelle IP bei dessen Totalausfall nicht.
+  - `/healthz` meldet nur, dass der Orchestrator antwortet, nicht ob er die Datenbank oder die Cluster-Mehrheit erreicht.
+  - Alle Orchestratoren müssen im selben Subnetz sein. Eine Firewall muss VRRP (IP-Protokoll 112) zwischen ihnen
+    durchlassen (das Skript richtet das bei aktivem firewalld nach Rückfrage ein). Das VRRP-Passwort geht unverschlüsselt
+    über das Netz; es schützt vor Verwechslungen, nicht vor Angreifern.
+
 ## 8. Hosts (Remote-Betrieb)
 
 Der Reiter **Hosts** zeigt entfernte Maschinen, auf denen ein

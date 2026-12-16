@@ -31118,3 +31118,13 @@ Stattdessen stuft die Administration einzelne Aktionen eigener Nodes über die E
 `config` herab; bei Fremd-Nodes bleibt es immer `onair`. Zeitkritische Schaltungen (`take`, `cut`, `auto`, `play`, `playAt`,
 `splice.*` u. a.) sind nie beantragbar (`internal/agentaccess/actions.go`). Für eine spätere IS-12/14-Abbildung wäre `effect`
 eine Eigenschaft der Klassenbeschreibung; nichts davon ist implementiert.
+
+## Nachtrag 2026-12-16: virtuelle IP für den Orchestrator-Cluster (keepalived)
+
+Offener Punkt aus ARCHITECTURE §19 (VIP vor den Instanzen), Nutzerauftrag 16.12.2026. Gewählt: keepalived/VRRP statt
+Load-Balancer (kein zusätzlicher Ausfallpunkt, Paket in Rocky AppStream und Debian) und statt DNS (Umschaltverhalten
+der Browser). `deploy/keepalived/setup-vip.sh`: Unicast, alle BACKUP + `nopreempt`, Prüfung `/healthz` alle 2 s,
+`fall 3`. Bewusst kein Test auf Datenbank/Quorum in der Prüfung: bei gemeinsamem Datenbankausfall würde sonst die
+Adresse überall verschwinden. Belegt am 16.12.2026 mit zwei Rocky-10-Containern (Original-keepalived, Stellvertreter
+für `/healthz`): Prozess beendet, Prozess hängt, Rechner weg, keine Rückübernahme. **Nicht belegt:** echte Rechner,
+firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Cluster dahinter.

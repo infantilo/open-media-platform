@@ -7872,3 +7872,13 @@ Bedrohungsmodell §41.7 vorher fortschreiben.
 | 119.14 | erledigt 2026-12-13 (Abnahmeliste ARCHITECTURE.md §41.11 mit offenen Punkten) |
 | 119.15 | erledigt 2026-12-13 **ohne OAuth** (Nutzerentscheidung: später absichern; `mcp/http.go`: eigenes Client-Geheimnis, Origin-Prüfung, TLS außerhalb von localhost; Abweichung §41.11) |
 
+
+---
+
+## Kapitel 120: Virtuelle IP für den Orchestrator-Cluster (Nutzerauftrag 2026-12-16)
+
+`deploy/keepalived/` (Prüfskript + `setup-vip.sh`), `--vip`/`--vip-peers` in `install.sh` und `install-offline.sh`,
+`keepalived` in den Offline-Paketlisten, Handbücher de/en. Begründung und Grenzen: `docs/decisions.md` 2026-12-16.
+
+**Verifikation:** Umschalten mit zwei Rocky-10-Containern (16.12.2026, bestanden). **Offen:** Lauf auf zwei echten
+Rechnern mit firewalld und SELinux; Offline-Paket mit keepalived neu bauen und dort installieren.

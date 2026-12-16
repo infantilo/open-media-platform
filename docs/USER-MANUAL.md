@@ -1970,6 +1970,30 @@ one below the other):
   automatically) — which orchestrator is being asked at the moment
   does not matter for operation.
 
+  **One address for the browser (virtual IP).** The browser stays on the address you typed. If exactly that
+  orchestrator fails, it does not find the others by itself. A virtual IP (keepalived, VRRP) solves this: a free
+  address in the same subnet that always sits on a machine whose orchestrator answers. Run once on **every**
+  orchestrator machine, with the same password (1–8 characters) and the same list of **all** orchestrators:
+
+  ```sh
+  OMP_VIP_PASSWORD=secret1 deploy/keepalived/setup-vip.sh --vip 192.168.0.100/24 --peers 192.168.0.60,192.168.0.61
+  ```
+
+  (`--dry-run` only prints the configuration, `--remove` takes it back; `install.sh` and `install-offline.sh` accept
+  `--vip` and `--vip-peers`.) Then use the virtual IP in the browser and for the host agents (`OMP_ORCHESTRATOR_URL`).
+  **On the orchestrators themselves `OMP_ORCHESTRATOR_URL` stays their own address.**
+
+  - `/healthz` is checked every 2 s. After three failures, or when the machine is gone, the address moves (measured with
+    two containers: about 7 s and 4 s). Reload the page to get it from the other orchestrator.
+  - A returning machine does not take the address back (no second interruption).
+  - **Only the address is protected.** Database, NATS and NMOS registry must survive the loss of that machine on their
+    own; if they run only on the main machine (as in the `omp-orchestrator-peer.service` template), the virtual IP does
+    not help when that machine fails completely.
+  - `/healthz` only says that the orchestrator answers, not whether it reaches the database or the cluster majority.
+  - All orchestrators must be in the same subnet. A firewall must pass VRRP (IP protocol 112) between them (the script
+    offers to add the rule when firewalld is active). The VRRP password travels in clear text; it prevents mix-ups, not
+    attacks.
+
 ## 8. Hosts (remote operation)
 
 The **Hosts** tab shows remote machines on which a
