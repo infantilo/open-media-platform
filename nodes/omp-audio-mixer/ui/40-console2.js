@@ -34,7 +34,7 @@ const CSS2 = `
 .c2{--bg:#111;--panel:#1a1a1a;--panel2:#202020;--line:#2c2c2c;--line2:#3a3a3a;--txt:#d8dde2;--dim:#7d848c;
   --cyan:#27e0f0;--blue:#1fa4e6;--green:#25d366;--pink:#ff4f9a;--orange:#ff9f1c;--amber:#ffb000;--red:#ff4040;--violet:#b57bff;
   --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
-  display:flex;flex-direction:column;background:var(--bg);color:var(--txt);font:11px/1.2 var(--mono);height:max(var(--c2-min,622px),var(--c2-h,calc(100vh - 6px)));min-height:0;overflow:hidden;border:1px solid #000;position:relative;user-select:none}
+  display:flex;flex-direction:column;background:var(--bg);color:var(--txt);font:11px/1.2 var(--mono);height:max(var(--c2-min,470px),var(--c2-h,calc(100vh - 6px)));min-height:0;overflow:hidden;border:1px solid #000;position:relative;user-select:none}
 :host{display:block;overflow:auto;max-height:100vh}
 .c2[data-compact="1"]{--c2-min:346px}
 .c2 :where(button){font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -57,7 +57,7 @@ const CSS2 = `
 .c2-lim{display:flex;align-items:center;gap:4px;padding:0 6px;border:1px solid var(--line);border-radius:0;background:#0d0d0d}
 .c2-clock{font:600 14px/1 var(--mono);color:#e8e8e8;padding:0 8px;align-self:center;min-width:76px;text-align:right}
 /* Detail */
-.c2-detail{display:grid;grid-template-columns:140px minmax(250px,1.4fr) minmax(300px,2.4fr) minmax(190px,1fr) minmax(170px,.9fr);overflow-x:auto;gap:4px;padding:4px 6px;background:#0c0c0c;border-bottom:1px solid #000;flex:0 0 auto;height:clamp(222px,37vh,292px);min-height:0}
+.c2-detail{display:grid;grid-template-columns:140px minmax(250px,1.4fr) minmax(300px,2.4fr) minmax(190px,1fr) minmax(170px,.9fr);overflow-x:auto;gap:4px;padding:4px 6px;background:#0c0c0c;border-bottom:1px solid #000;flex:0 1 auto;height:clamp(222px,37vh,292px);min-height:0;grid-template-rows:minmax(0,1fr)}
 .c2-det-empty{grid-column:1/-1;display:flex;align-items:center;justify-content:center;color:var(--dim)}
 .c2-sec{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:0;padding:6px 6px 6px 22px;min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
 .c2-sec>.vl{position:absolute;left:1px;top:0;bottom:0;width:18px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);font-weight:700;letter-spacing:.14em;color:#9aa3ad;font-size:10px;border-right:1px solid var(--line)}
@@ -116,7 +116,8 @@ const CSS2 = `
 .c2-rt-row input[type=range]:disabled{opacity:.35}
 .c2-rt-pp{grid-column:1/-1}
 /* Kanalzüge */
-.c2-board{display:flex;flex:1 1 auto;min-height:0;gap:0;background:#0c0c0c;padding:0 4px 4px}
+/* Wenig Höhe: zuerst gibt die Kanaldetail-Leiste nach (rollt in sich), die Züge mit den Fadern bleiben ganz sichtbar. */
+.c2-board{display:flex;flex:1 0 360px;min-height:360px;gap:0;background:#0c0c0c;padding:0 4px 4px}
 .c2-strips{display:flex;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;gap:2px;padding:3px 2px 0}
 .c2-sep{width:8px;flex:0 0 auto;background:repeating-linear-gradient(#222 0 3px,transparent 3px 6px)}
 .c2-buses{display:flex;flex:0 0 auto;gap:2px;overflow-x:auto;max-width:34%;scrollbar-width:thin;padding:3px 2px 0}
@@ -170,6 +171,7 @@ const CSS2 = `
 /* Drawer mit klassischem Center Control */
 /* Kompakt: keine Detailansicht, schmale Züge ohne Pan/Peak/Status (Details über „Mehr…“) */
 .c2[data-compact="1"] .c2-detail{display:none}
+.c2[data-compact="1"] .c2-board{flex-basis:300px;min-height:300px}
 .c2[data-compact="1"] .st{flex:1 1 52px;min-width:46px;max-width:76px;gap:2px}
 .c2[data-compact="1"] .st-knobwrap,.c2[data-compact="1"] .st-pk,.c2[data-compact="1"] .st-flags{display:none}
 .c2[data-compact="1"] .st-tab{height:20px;font-size:10px}
