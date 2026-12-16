@@ -472,6 +472,8 @@ struct AudioMixerStore {
     /// Per `takeAt` bereits geplante AFV-Schaltungen (Quell-Node, Zustand, Zeitpunkt): das später
     /// eintreffende Tally-Ereignis desselben Takes darf die Rampe nicht noch einmal anstoßen.
     afv_scheduled: Mutex<HashMap<(String, bool), std::time::Instant>>,
+    /// Zuletzt wirksamer Tally-Zustand je Video-Node — damit AFV beim Wiedereinschalten sofort dem Bild folgt.
+    afv_on: Mutex<HashMap<String, bool>>,
     pipeline: PipelineHandle,
     /// `http://<host>:<port>/levels` (K4-Teil-1) — gleiches Muster wie
     /// `omp-viewer`s `previewUrl` (C6): der tatsächlich gebundene Port
@@ -1514,6 +1516,34 @@ impl AudioMixerStore {
         }
     }
 
+    /// AFV eines Kanals neu anwenden, nachdem es aus-/eingeschaltet oder umgestellt wurde: aus = Kanal offen mit
+    /// seinem Fader, ein = sofort dem letzten bekannten Tally folgen (sonst bliebe ein geschlossener Kanal zu).
+    fn afv_apply(&self, id: &str) {
+        let nodes = self.source_nodes();
+        let Some(ch) = self.channels.lock().expect("lock poisoned").iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
+        let follows = ch.follow_mode != "off" && !ch.override_enabled;
+        let target = if ch.follow_target.is_empty() {
+            nodes.get(&ch.source).map_or("", String::as_str)
+        } else {
+            ch.follow_target.as_str()
+        };
+        let tally = self.afv_on.lock().expect("lock poisoned").get(target).copied();
+        let ramp_ms = if ch.follow_mode == "cut" { 0 } else { FOLLOW_CROSSFADE_MS };
+        let open = !follows || !ch.follow_use_mute || tally.unwrap_or(true);
+        self.pipeline.set_afv_at(ch.id.clone(), open, ramp_ms, 0);
+        if ch.follow_use_mute {
+            return;
+        }
+        // Eigene AFV-Pegel statt Tor: aus = Fader, ein = Pegel zum Tally (unbekannt: Pegel bleibt).
+        if !follows {
+            self.pipeline.set_gain(ch.id.clone(), ch.gain_db);
+        } else if let Some(on) = tally {
+            self.pipeline.set_gain(ch.id.clone(), if on { ch.follow_on_level_db } else { ch.follow_off_level_db });
+        }
+    }
+
     /// Wirksamer Send inkl. Tag-Zuordnung (Kap. 31.2): Ein Kanal, dessen Erwartung `role.<Gruppe>`
     /// verlangt, speist den Gruppen-Bus dieser Gruppe standardmäßig (Post-Fader, 0 dB), solange der
     /// Operator nichts Ausdrückliches eingestellt hat.
@@ -2304,7 +2334,13 @@ impl AudioMixerStore {
                 let mut ducks = self.ducks.lock().expect("lock poisoned");
                 ducks.iter_mut().find(|d| d.id == id).ok_or(InvokeError::Unknown)?.invoke(method, args)
             }
-            _ => self.invoke_channel_method(name, args),
+            _ => {
+                self.invoke_channel_method(name, args)?;
+                if let Some((id, "setOverride" | "setFollow")) = name.strip_prefix("channel.").and_then(|r| r.split_once('.')) {
+                    self.afv_apply(id);
+                }
+                Ok(())
+            }
         }
     }
 
@@ -3168,6 +3204,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         available_sources: available_sources.clone(),
         next_seq: Arc::new(AtomicU64::new(1)),
         afv_scheduled: Mutex::new(HashMap::new()),
+        afv_on: Mutex::new(HashMap::new()),
         pipeline: pipeline_handle.clone(),
         levels_url,
         master_limiter: Mutex::new(dsp::CompParams::default()),
@@ -3506,6 +3543,7 @@ async fn audio_follow_video_loop(
             // Automations-Ereignisse. Läuft zusätzlich zum bestehenden
             // Audio-Follow-Video (Mute/Crossfade je Kanal) und ersetzt es nicht.
             store.on_video_tally(&node_id, on);
+            store.afv_on.lock().expect("lock poisoned").insert(node_id.clone(), on);
             store.afv_follow(&node_id, on);
             let source_nodes = store.source_nodes();
             let matches: Vec<(String, String, bool, f64, f64, u64)> = {

@@ -130,6 +130,10 @@ struct MixerStore {
     /// Zuletzt gesehenes Label je angehefteter Sender-ID (alle Ebenen) — wird mitgesichert, damit die Pins auch nach einem
     /// Neustart des ganzen Workflows (alle Quellen mit neuen IDs) ihren Quellen folgen (`repin_by_label`).
     pin_labels: Arc<Mutex<HashMap<String, String>>>,
+    /// Vom Bediener vergebene Quellennamen (`source.rename`), Schlüssel ist das Original-Label der Quelle (übersteht
+    /// Neustarts mit neuer Sender-ID). Nur Anzeige (`alias` in `crosspoint.inputs`); `label` bleibt unverändert, weil
+    /// Automationen daran Quellen erkennen.
+    source_names: Mutex<HashMap<String, String>>,
     /// `crosspoint.transRate` (Bug 4, vormals ausgegraut — s.
     /// `ui/bundle.js`-Moduldoku "K3-Teil-2"): Rampendauer für
     /// `crosspoint.autoTrans`, in Frames @25fps (6/12/25/50, s.
@@ -280,6 +284,13 @@ impl ParamStore for MixerStore {
                     }],
                 }))
                 .chain([
+                    MethodSpec {
+                        name: "source.rename".to_string(),
+                        args: vec![
+                            MethodArg { name: "senderId".to_string(), kind: ParamType::String },
+                            MethodArg { name: "name".to_string(), kind: ParamType::String },
+                        ],
+                    },
                     MethodSpec {
                         name: "freeze.delete".to_string(),
                         args: vec![MethodArg { name: "id".to_string(), kind: ParamType::String }],
@@ -774,6 +785,7 @@ fn level_get(store: &MixerStore, name: &str) -> Option<Value> {
                         serde_json::json!({
                             "senderId": i.sender_id,
                             "label": i.label,
+                            "alias": store.source_names.lock().expect("lock poisoned").get(&i.label),
                             "format": i.format.map(|f| f.describe()),
                             "mismatch": mismatch,
                             "mixerFormat": omp_node_sdk::is04::VideoFormat {
@@ -886,6 +898,19 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
             .map(|v| v as u64)
             .ok_or(InvokeError::Unknown)?;
         store.pipeline.set_output_delay(0, frames);
+        return Ok(());
+    }
+    if name == "source.rename" {
+        let id = args.get("senderId").and_then(Value::as_str).ok_or(InvokeError::Unknown)?;
+        let new_name = args.get("name").and_then(Value::as_str).ok_or(InvokeError::Unknown)?.trim();
+        let label = store.inputs.lock().expect("lock poisoned").iter().find(|i| i.sender_id == id).map(|i| i.label.clone()).ok_or(InvokeError::Unknown)?;
+        let mut names = store.source_names.lock().expect("lock poisoned");
+        // Leerer Name = zurück zum Original.
+        if new_name.is_empty() {
+            names.remove(&label);
+        } else {
+            names.insert(label, new_name.chars().take(40).collect());
+        }
         return Ok(());
     }
     if name == "freeze.delete" {
@@ -1372,6 +1397,7 @@ impl MixerStore {
             "pipSlots": slots_doc,
             "pinnedSenderIds": self.pinned[level].lock().expect("lock poisoned").clone(),
             "pinnedLabels": pinned_labels,
+            "sourceNames": &*self.source_names.lock().expect("lock poisoned"),
             "transRateFrames": *self.trans_rate[level].lock().expect("lock poisoned"),
             "transType": self.trans_kind[level].lock().expect("lock poisoned").name(),
             "swapOnTransition": *self.swap_on_transition[level].lock().expect("lock poisoned"),
@@ -1477,6 +1503,10 @@ impl MixerStore {
                 self.pip[level].lock().expect("lock poisoned").slots[0].source = Some(source.clone());
                 self.pipeline.set_pip_source(level, 0, Some(source));
             }
+        }
+        if let Some(names) = doc.get("sourceNames").and_then(Value::as_object) {
+            *self.source_names.lock().expect("lock poisoned") =
+                names.iter().filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string()))).collect();
         }
         if let Some(labels) = doc.get("pinnedLabels").and_then(Value::as_object) {
             let mut known = self.pin_labels.lock().expect("lock poisoned");
@@ -1671,6 +1701,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         pgm_preview_urls: pgm_urls,
         pinned: pinned.clone(),
         pin_labels: pin_labels.clone(),
+        source_names: Mutex::new(HashMap::new()),
         trans_rate: trans_rate.clone(),
         swap_on_transition: swap_on_transition.clone(),
         trans_kind: trans_kind.clone(),

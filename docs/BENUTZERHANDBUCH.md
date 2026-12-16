@@ -2221,6 +2221,20 @@ bedienberechtigt:
   bleibt die Grafik bis zum Ende der Ausfahrt (Verzögerung + Ausfahrtzeit) auf
   Sendung, ihre Rahmen fahren mit hinaus, danach wird sie ausgeblendet. Einen
   Bereich „Presets" mit Momentaufnahmen gibt es im Bildmischer nicht mehr.
+
+  **Quellennamen und Vorschau:** Im Dialog „Quellen & DSK" gibt **✎** einer
+  angehefteten Quelle einen eigenen Namen (bis 40 Zeichen); er steht auf den
+  Tasten, in PiP-Auswahl und Stream Deck. **↺** stellt den Originalnamen wieder
+  her. Die Namen hängen am Namen der Quelle, überstehen also deren Neustart, und
+  werden mit dem Mischerzustand (Workflow Stopp/Start, Momentaufnahme)
+  gesichert. Automationen erkennen Quellen weiter am Originalnamen. Freezes
+  werden in diesem Dialog mit Vorschaubild gezeigt.
+
+  **Monitore und PIP-Editor:** Die Monitore stehen über den Quellentasten. Links
+  daneben lässt sich mit „PST-Monitor“ das Bild der gewählten PST-Quelle
+  einblenden (Rahmen grün, PGM rot). Er zeigt die Quelle selbst, ohne DSK und
+  PIP. Der Dialog für PIP-Szenen ist zweispaltig: links die Zeichenfläche, rechts
+  Name, Slot, Quelle, Fahrtpunkte, DSK und Grafik.
 - **Grafik** — Vorlage auswählen (Suchfeld + Dropdown), Formularfelder
   befüllen, „▶ Ein"/„■ Aus" schaltet die Grafik auf Sendung (im
   Screenshot bereits aktiv: „On Air: Hello Lower Third").
@@ -2531,17 +2545,15 @@ verzerrten Bildes.
 ## 10a. Audiomischer-Konsole
 
 Die Konsole des Audiomischers zeigt Kanäle als **Kanalzüge** (Name, Pegel,
-ON AIR / MUTED / OFF AIR, Mute, Solo, Select, Status-Badges) und die Details
-des gewählten Kanals im **Center Control** (Tabs IN, EQ, COMP, GATE, DELAY,
-PAN, AUX, AUTOMIX, DUCK, AUTOMATION). Alles, was nicht an einen Kanal gebunden ist, liegt
-global im Dialog **⚙ Szenen & Automation** der Kopfleiste.
+Pan, Mute, Fader, Solo) und oben die wichtigsten Details des gewählten Kanals;
+alle weiteren liegen unter **Mehr…** (Tabs IN, EQ, COMP, GATE, DELAY, PAN, AUX,
+AUTOMIX, DUCK, AUTOMATION). Alles, was nicht an einen Kanal gebunden ist, liegt
+im Dialog **Global** der Kopfleiste.
 
-### Konsole 2 (neue Oberfläche)
+### Aufbau der Oberfläche
 
-Neben der klassischen Ansicht gibt es die dichte **Konsole 2**. Umschalten mit
-**„Konsole 2 ▸“** in der Kopfzeile bzw. **„Klassisch“** zurück (die Wahl merkt sich
-der Browser; `?skin=v2` in der URL erzwingt sie). Das Umschalten ändert nie
-Pegel oder Routing.
+Die Oberfläche ist wie ein Hardware-Pult aufgebaut: Kopfzeile, Details des
+gewählten Kanals, darunter die Kanalzüge.
 
 ![Audiomischer Konsole 2: Detailansicht des gewählten Kanals über den Kanalzügen](screenshots/audiomischer-konsole2.png)
 
@@ -2558,7 +2570,15 @@ Pegel oder Routing.
 
   ![Konsole 2 im Kompaktmodus](screenshots/audiomischer-konsole2-kompakt.png)
 
-- **Mehr…** (oder Doppelklick auf die Namensfahne) öffnet das klassische Center
+- **Gewählter Kanal:** dicker cyanfarbener Rahmen, weiße Namensfahne.
+- **Kurven** (Kopfzeile, merkt sich der Browser) zeigt in jedem Kanalzug eine
+  Mini-Ansicht von EQ-Frequenzgang und Dynamik-Kennlinie (Gate + Kompressor,
+  grau = ausgeschaltet). Antippen wählt den Kanal.
+- **AFV-Taste** im Zug (nur bei Kanälen mit „Ton folgt Bild“): orange = aktiv.
+  Ausgeschaltet bleibt der Kanal offen mit seinem Fader, die Zuordnung bleibt
+  erhalten; beim Einschalten folgt er sofort wieder dem Bild.
+
+- **Mehr…** (oder Doppelklick auf die Namensfahne) öffnet das Center
   Control mit den selteneren Einstellungen (Delay, Pan, AutoMix, Ducking,
   Automation, Quelle, Reihenfolge).
 
@@ -2568,18 +2588,12 @@ flache, eckige Tasten ohne Glanz und Leuchtschein; Bedienung und Kommandos bleib
 
 ![Bildmischer in der Konsole-2-Optik](screenshots/videomixer-konsole2.png)
 
-- **Ansicht** (Auto, Desktop, Compact, Dicht, Grid, Touch), **Operate** (Übersicht,
-  Fader ausgeblendet) und **Mix** (Fader + Center Control), **Fader** ein/aus,
-  Spalten, Metergröße. Das sind reine Darstellungs-Einstellungen: sie ändern nie
-  Pegel oder Routing; ein ausgeblendeter Fader behält seinen Wert.
-- **ON AIR** heißt: wirklich hörbar im Programm (nicht stumm, auf Programm
-  geroutet, nicht weggeregelt) — nicht bloß „nicht stumm“.
-- **AUTO −x dB** = Absenkung durch AutoMix, **DUCK −x dB** = durch Ducking,
-  **MANUAL** = Automation wirkt nicht auf diesen Kanal. Der eigene Fader bleibt
-  davon getrennt und wird nie von der Automation überschrieben.
-- **Fader**: ziehen (Touch: horizontal/vertikal je nach Layout, Wisch quer scrollt
-  die Liste), seitlich wegziehen oder Shift = Feinmodus, Doppeltipp = 0 dB,
-  Tastatur Pfeile/Bild/Pos1.
+- **On-Air-Punkt** an der Kanalnummer: wirklich hörbar im Programm (nicht stumm,
+  auf Programm geroutet, nicht weggeregelt) — nicht bloß „nicht stumm“.
+- **Statuszeile**: **AUTO −x** = Absenkung in dB durch AutoMix, **DUCK** =
+  Ducking greift, **MAN** = Automation wirkt nicht auf diesen Kanal. Der eigene
+  Fader bleibt davon getrennt und wird nie von der Automation überschrieben.
+- **Fader**: ziehen, Doppelklick = 0 dB, Tastatur Pfeile/Bild/Pos1.
 - **Tastatur**: Pfeile wechseln den Kanal, M = Mute, S = Solo, Esc schließt.
 - **Gruppen-Busse**: Unter AUX → „Busse verwalten“ legt **+ Gruppen-Bus** einen
   eigenen Ausgangsbus an: Gruppenname (z. B. `pt`, `ad`) und Layout
@@ -2608,44 +2622,37 @@ flache, eckige Tasten ohne Glanz und Leuchtschein; Bedienung und Kommandos bleib
 - **AUX**: Aux- und N-1-Busse (max. 10) anlegen; N-1 enthält alle Kanäle außer
   dem ausgeschlossenen — dessen Signal ist technisch nicht enthalten. Sends
   Pre- oder Post-Fader.
-- **⚙ Szenen & Automation** (Kopfleiste, unabhängig vom gewählten Kanal): Reiter **Szenen**
+- **Global** (Kopfleiste, unabhängig vom gewählten Kanal): Reiter **Szenen**
   (speichern, abrufen, umbenennen ✎, aktualisieren, löschen, Auslöser „Videoquelle → Szene“, Presets des
   ganzen Mixers), **Ducking** (alle Regeln), **Video → Audio** (freie Zuordnungen) und **Ton folgt Bild**.
   Im Center Control bleibt bei DUCK nur der Kanalbezug (duckbar, Live-Wert, „als Auslöser“).
-- **Bereiche der Konsole (Kap. 32)**: Die Oberfläche ist in zwei klar getrennte Bereiche gegliedert —
-  **EINGÄNGE** (Kanäle, bei Bedarf je Mischgruppe oder „Nach Quelle“ gruppiert; Knöpfe „Nach Quelle“,
-  „Ausgabegruppen“, „+ Kanal“ in der Kopfzeile des Bereichs) und darunter **AUSGÄNGE** mit einem
-  Streifen je Ausgang (zwischen beiden liegt, sobald Mischgruppen existieren, der Bereich **GRUPPEN** in Violett
-  mit Gruppen-Fader, Mute und AutoMix-Hinweis je Mischgruppe): **Programm** (Pegelanzeige, Limiter oben rechts), **Gruppen-Busse** (orange,
-  z. B. „5.1 · Gruppe“), **Aux** (blau) und **N-1** (violett), jeweils mit Pegelanzeige, Ausgangs-Fader,
-  Mute und Entfernen. Klick auf den Namen öffnet die Routing-Matrix, Doppelklick benennt um.
-- **Routing am Kanalzug (wie am Hardware-Pult)**: Jeder Kanalzug trägt unter den Statusanzeigen eine
-  Schalterreihe: **PGM** (Programm) und je ein Schalter pro Ausgang (Gruppen-Bus orange, Aux blau,
-  N-1 violett). Ein Klick schaltet den Weg an/aus, **Mehrfachwahl** ist möglich — z. B. PGM aus und nur
-  „5.1-TEST“ an, oder beides. Automatisch per Tag zugeordnete Wege sind gesperrt (Tooltip). Ein neuer
-  Kanal läuft zunächst auf PGM; neue Ausgänge erscheinen sofort als Schalter in allen Kanalzügen.
-- **Reihenfolge der Kanalzüge ändern**: Am Griff **⠿** im Kopf des Kanalzugs ziehen und auf einen anderen
-  Kanalzug fallen lassen, oder den Kanal wählen und **Alt+◀ / Alt+▶** drücken; im Kanal-Editor (Reiter IN,
-  Bereich „Reihenfolge“) gibt es dieselbe Funktion als Knöpfe. Die Reihenfolge gilt für alle Bediener und
-  steckt in Presets und Szenen-Sicherungen.
-- **Neuen Ausgang anlegen**: Am Ende des Bereichs AUSGÄNGE steht die Karte **+ Neuer Ausgang**: Namen
-  eingeben, Vorlage wählen (Stereo, 5.1, 7.1, Mono, Eigene Kanalzahl), **Anlegen**. Der Gruppen-Tag
+- **Kopfzeile**: Szenen, **+ Kanal**, **Ausgabegruppen** (legt je Ausgabegruppe
+  der Audio-Regeln einen Kanal mit Zuordnung an), **Ausgänge**, **AFV**,
+  **Global**, **Kurven**, **Kompakt**, **Mehr…** und der Limiter (Ein/Aus,
+  Schwelle, Verhältnis, Aufholverstärkung).
+- **Ausgänge**: Gruppen-Busse, Aux und N-1 stehen als eigene Züge rechts neben den
+  Kanälen (Fader, Mute, Pegel), ganz rechts der Master.
+- **Routing**: Die Wege des gewählten Kanals (Programm, Gruppen, Aux/N-1) stehen
+  in den Details; automatisch per Tag zugeordnete Wege sind gesperrt.
+- **Reihenfolge der Kanalzüge ändern**: Kanal wählen und **Alt+◀ / Alt+▶**
+  drücken, oder unter **Mehr…** (Reiter IN, Bereich „Reihenfolge“). Die
+  Reihenfolge gilt für alle Bediener und steckt in Presets und Szenen-Sicherungen.
+- **Neuen Ausgang anlegen**: Kopfzeile **Ausgänge**, Namen eingeben, Vorlage
+  wählen (Stereo, 5.1, 7.1, Mono, Eigene Kanalzahl), anlegen. Der Gruppen-Tag
   (`role.<name>`) wird aus dem Namen gebildet.
-- **Routing-Matrix**: Der Knopf **Routing-Matrix** (Kopfzeile AUSGÄNGE) zeigt jeden Kanal gegen „Programm“ und
-  alle Ausgänge; ein Klick schaltet den Send an/aus, ein Kanal kann beliebig viele Ausgänge speisen.
-  Automatisch (per Tag) zugeordnete Zellen sind gesperrt, das ✕ in der Spaltenüberschrift entfernt einen
-  Ausgang.
+- **Routing-Matrix**: Der Dialog **Ausgänge** zeigt jeden Kanal gegen „Programm“
+  und alle Ausgänge; ein Klick schaltet den Send an/aus, ein Kanal kann beliebig
+  viele Ausgänge speisen. Automatisch (per Tag) zugeordnete Zellen sind gesperrt,
+  in der Spaltenüberschrift benennt ✎ einen Ausgang um und ✕ entfernt ihn.
 - **Surround-Panner (Kap. 32)**: Geht ein Kanal auf einen 5.1- oder 7.1-Ausgang, erscheint neben der
   aktiven Zelle ein **⌖**-Knopf. Er öffnet den Joystick (vorn oben, hinten unten; Doppelklick oder Pos1 =
   vorn Mitte; Pfeiltasten feinfühlig, Umschalt = grob) sowie **Center-Anteil** und **LFE-Pegel**
   (Standard aus). Links/Rechts ist eine Balance des Stereobilds, vorn/hinten verteilt mit konstanter
   Leistung (bei 7.1 auf Rear und Side). Ohne Eingriff bleibt die frühere Abbildung (L→Front links,
   R→Front rechts). Der Panner wirkt nur auf Sends zu Surround-Bussen und wird mit Szenen/Presets gesichert.
-- **AFV-Anzeige und Gruppierung (Kap. 31.6)**: Folgt ein Kanal dem Bild, zeigt sein Kanalzug die
-  Plakette **AFV ●** (Quelle im Programm, Tor offen) bzw. **AFV ○** (gestrichelt, Tor zu). Die
-  Schaltfläche **Nach Quelle** in der Werkzeugleiste gruppiert die Kanäle je Quelle (Sender-Name als
-  Gruppenkopf) statt je Mischgruppe; die Wahl wird im Browser gemerkt.
-- **Ton folgt Bild – einfach (Kap. 46.5)**: Der Knopf **Ton folgt Bild** über den Kanälen öffnet
+- **AFV-Anzeige (Kap. 31.6)**: Folgt ein Kanal dem Bild, zeigt sein Zug
+  **AFV●** (Quelle im Programm, Tor offen) bzw. **AFV○** (Tor zu).
+- **Ton folgt Bild – einfach (Kap. 46.5)**: Der Knopf **AFV** in der Kopfzeile öffnet
   eine Karte je Videoquelle: „Wenn **Kamera A** im Bild ist, sind offen: …“. Die Kanäle der Quelle
   sind als Schaltflächen aufgeführt (✓ = gehört dazu); ein Klick fügt hinzu oder nimmt weg. **Hart**
   oder **Weich** (Crossfade) gilt für die ganze Karte, der Punkt vor „Wenn“ leuchtet, solange die
@@ -3082,7 +3089,7 @@ startet **leer und frei konfigurierbar** (z. B. nur Stereo, ohne Playout-Automat
 `role.<Gruppe>`); bestehende Kanäle bleiben unberührt. Es wird nichts automatisch angelegt.
 
 **Szenen und Automatik (Tonmischer):** Mix einstellen → in der Kopfleiste **● Szene speichern** → im Dialog
-**⚙ Szenen & Automation** pro Szene im Feld **automatisch bei** eine Videoquelle wählen: Sobald diese im Programm ist, wird die
+**Global → Szenen** pro Szene im Feld **automatisch bei** eine Videoquelle wählen: Sobald diese im Programm ist, wird die
 Szene aktiv (**— nur manuell —** schaltet das ab). Freie Mehrfach-Zuordnungen stehen im Reiter „Video → Audio“.
 
 **Hinweise**

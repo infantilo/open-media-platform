@@ -8155,6 +8155,20 @@ function isolationAvailable() {
   isolationEnabled ??= fetch("/api/v1/ui-origin").then((r) => r.ok).catch(() => false);
   return isolationEnabled;
 }
+function availableHeight(frame) {
+  let limit = innerHeight;
+  let el = frame.parentElement;
+  while (el && el !== document.body && el !== document.documentElement) {
+    const cs = getComputedStyle(el);
+    if (/(auto|scroll|hidden|clip)/.test(cs.overflowY) && el.clientHeight > 0) {
+      limit = Math.min(limit, el.getBoundingClientRect().top + el.clientHeight - (parseFloat(cs.paddingBottom) || 0));
+      break;
+    }
+    const root = el.getRootNode();
+    el = el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  return Math.min(Math.floor(limit - frame.getBoundingClientRect().top), innerHeight);
+}
 async function mountIsolated(container, apiBase) {
   if (!await isolationAvailable()) return null;
   if (!await hasUIBundle(apiBase)) return null;
@@ -8189,6 +8203,22 @@ async function mountIsolated(container, apiBase) {
     container.replaceChildren(note);
     return note;
   };
+  const origin = new URL(url, location.href).origin;
+  let sent = -1;
+  const sendAvail = (force = false) => {
+    const h = availableHeight(frame);
+    if (h <= 0 || !force && h === sent) return;
+    sent = h;
+    frame.contentWindow?.postMessage({
+      omp: "ui",
+      type: "avail",
+      height: h
+    }, origin);
+  };
+  const availTimer = setInterval(() => {
+    if (frame.isConnected) sendAvail();
+    else clearInterval(availTimer);
+  }, 1e3);
   return new Promise((resolve) => {
     let settled = false;
     const onMessage = (ev) => {
@@ -8200,10 +8230,11 @@ async function mountIsolated(container, apiBase) {
       const m = ev.data;
       if (m?.omp !== "ui") return;
       if (m.type === "size" && typeof m.height === "number") {
-        const cap = Math.max(300, innerHeight - 140);
+        const cap = Math.max(300, innerHeight - 140, sent);
         frame.style.height = `${Math.max(120, Math.min(m.height, cap))}px`;
       } else if (m.type === "ready" && !settled) {
         settled = true;
+        sendAvail(true);
         resolve(frame);
       } else if (m.type === "error" && !settled) {
         settled = true;

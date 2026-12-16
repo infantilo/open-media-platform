@@ -36,100 +36,6 @@ function outputKind(a) {
   return a.kind === "n1" ? "N-1 (Mix-Minus)" : "Aux";
 }
 
-/** Ausgangs-Streifen: Pegelanzeige, Master-Fader, Mute — eine Spalte je Ausgang (Kap. 32.4). */
-class OutputStrip {
-  constructor(app, aux) {
-    this.app = app;
-    this.id = aux.id;
-    this.root = h("div", { class: "ch out", "data-kind": aux.kind, role: "group" });
-    this.nameBtn = h("button", { class: "name", type: "button", title: T("am4.08b51b") });
-    this.nameBtn.addEventListener("click", () => app.openOutputs());
-    this.nameBtn.addEventListener("dblclick", () => {
-      const a = app.state.auxBuses.find((x) => x.id === this.id);
-      const n = a && window.prompt(T("am4.9897c7"), a.label);
-      if (n && n.trim()) app.cmd(`aux.${this.id}.setLabel`, { label: n.trim() }).then(() => app.poll());
-    });
-    this.kind = h("span", { class: "b outkind" });
-    // Reihenfolge ändern: Griff ziehen (wie bei den Kanalzügen).
-    this.grip = h("span", { class: "grip", draggable: "true", title: T("am1.e3f9d6"), "aria-hidden": "true", text: "⠿" });
-    this.grip.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/x-omp-aux", this.id); e.dataTransfer.effectAllowed = "move"; this.root.dataset.dragging = "1"; });
-    this.grip.addEventListener("dragend", () => { delete this.root.dataset.dragging; });
-    this.root.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("text/x-omp-aux")) { e.preventDefault(); this.root.dataset.dropTarget = "1"; } });
-    this.root.addEventListener("dragleave", () => { delete this.root.dataset.dropTarget; });
-    this.root.addEventListener("drop", (e) => {
-      delete this.root.dataset.dropTarget;
-      const from = e.dataTransfer.getData("text/x-omp-aux");
-      if (from && from !== this.id) { e.preventDefault(); app.moveAuxBefore(from, this.id); }
-    });
-    this.head = h("div", { class: "chead" }, this.grip, this.nameBtn);
-    this.badges = h("div", { class: "badges" }, this.kind);
-    this.meter = new Meter();
-    this.meterWrap = h("div", { class: "meterwrap" }, this.meter.root);
-    this.fader = new Fader({
-      label: T("am4.472c1d"),
-      onInput: (db) => { const a = app.state.auxBuses.find((x) => x.id === this.id); if (a) a.masterDb = db; app.touchedAt = performance.now(); app.sendNow(`aux.${this.id}.setMaster`, { db }, "am" + this.id); },
-      onCommit: () => app.setGainCommit(),
-    });
-    this.muteBtn = h("button", { class: "tog mute", type: "button", "aria-pressed": "false", title: T("am4.95a9b6") }, h("span", { class: "s", text: "M" }), h("span", { class: "l", text: "MUTE" }));
-    this.muteBtn.addEventListener("click", () => { const a = app.state.auxBuses.find((x) => x.id === this.id); if (a) app.cmd(`aux.${this.id}.setMaster`, { muted: !a.mute }).then(() => app.poll()); });
-    this.rmBtn = h("button", { class: "tog danger", type: "button", title: T("am4.c28190"), "aria-label": T("am4.c28190") }, h("span", { class: "s", text: "✕" }), h("span", { class: "l", text: "ENTF." }));
-    this.rmBtn.addEventListener("click", async () => { const a = app.state.auxBuses.find((x) => x.id === this.id); if (a && (await app.confirm(T("am4.5cee90", { p0: a.label })))) { await app.cmd("removeAux", { auxId: this.id }); app.poll(); } });
-    this.btns = h("div", { class: "btns" }, this.muteBtn, this.rmBtn);
-    this.root.append(this.head, this.badges, this.meterWrap, this.fader.root, this.btns);
-  }
-  update(a) {
-    this.nameBtn.textContent = a.label;
-    this.root.setAttribute("aria-label", T("am4.75f7d9", { p0: a.label }));
-    this.kind.textContent = outputKind(a);
-    this.kind.title = a.kind === "group" ? T("am4.42738b", { p0: a.group }) : "";
-    this.fader.setValue(a.masterDb);
-    this.muteBtn.setAttribute("aria-pressed", String(!!a.mute));
-    this.root.dataset.muted = a.mute ? "1" : "0";
-  }
-}
-
-/** Mischgruppen-Streifen (Gruppen-Fader + Mute der AutoMix-/Mischgruppen), Kap. 32.4. */
-class GroupStrip {
-  constructor(app, g) {
-    this.app = app;
-    this.id = g.id;
-    this.root = h("div", { class: "ch out grp", "data-kind": "mixgroup", role: "group" });
-    this.nameBtn = h("button", { class: "name", type: "button", title: T("am4.196eef") });
-    this.nameBtn.addEventListener("click", () => { const f = app.state.channels.find((c) => c.group === this.id); if (f) { app.ui.centerTab = "auto"; app.center.setTab("auto"); app.select(f.id, { open: true }); } });
-    this.kind = h("span", { class: "b outkind" });
-    this.fader = new Fader({
-      label: T("am4.c98b09"),
-      onInput: (db) => { const x = app.state.groups.find((y) => y.id === this.id); if (x) x.gainDb = db; app.touchedAt = performance.now(); app.sendNow(`group.${this.id}.setGain`, { db }, "gg" + this.id); },
-      onCommit: () => app.setGainCommit(),
-    });
-    this.muteBtn = h("button", { class: "tog mute", type: "button", "aria-pressed": "false", title: T("am4.69467e") }, h("span", { class: "s", text: "M" }), h("span", { class: "l", text: "MUTE" }));
-    this.muteBtn.addEventListener("click", () => { const x = app.state.groups.find((y) => y.id === this.id); if (x) app.cmd(`group.${this.id}.setMute`, { muted: !x.mute }).then(() => app.poll()); });
-    this.root.append(h("div", { class: "chead" }, this.nameBtn), h("div", { class: "badges" }, this.kind), h("div", { class: "meterwrap grpfill" }), this.fader.root, h("div", { class: "btns" }, this.muteBtn));
-  }
-  update(g, members) {
-    this.nameBtn.textContent = g.label;
-    this.kind.textContent = T("am4.cfac66", { p0: members, p1: g.autoMixEnabled ? " · AutoMix" : "" });
-    this.fader.setValue(g.gainDb);
-    this.muteBtn.setAttribute("aria-pressed", String(!!g.mute));
-    this.root.dataset.muted = g.mute ? "1" : "0";
-    this.root.setAttribute("aria-label", T("am4.98a213", { p0: g.label }));
-  }
-}
-
-/** Inline-Karte „+ Neuer Ausgang“ am Ende der Ausgangs-Sektion. */
-function buildNewOutputCard(app) {
-  const name = h("input", { class: "text-input", type: "text", placeholder: T("am4.a75ba5"), "aria-label": T("am4.0e5a49"), maxlength: "30" });
-  const tpl = h("select", { class: "sel-input", "aria-label": T("am4.07411f") }, ...OUTPUT_TEMPLATES.map(([v, t]) => h("option", { value: v, text: t })));
-  const cnt = h("input", { class: "text-input", type: "number", min: "1", max: "16", value: "4", "aria-label": T("am4.c3b623"), style: "width:4.5em" });
-  cnt.hidden = true;
-  tpl.addEventListener("change", () => { cnt.hidden = tpl.value !== "custom"; });
-  const msg = h("p", { class: "hint" });
-  const go = async () => { const r = await createOutput(app, name.value, tpl.value, cnt.value); msg.textContent = r.msg; if (r.ok) name.value = ""; };
-  name.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-  const root = h("div", { class: "newout" }, h("strong", { text: T("am4.952529") }), name, tpl, cnt, h("button", { class: "tog", type: "button", text: T("am4.6212ff"), onclick: go }), msg);
-  return { root, name };
-}
-
 class OutputsDialog {
   constructor(app) {
     this.app = app;
@@ -233,7 +139,8 @@ class OutputsDialog {
       ...buses.map((a) => {
         const kind = outputKind(a);
         const rm = h("button", { class: "tog danger mini", type: "button", "aria-label": T("am4.7a8d57", { p0: a.label }), text: "✕", onclick: async () => { if (await app.confirm(T("am4.5cee90", { p0: a.label }))) { await app.cmd("removeAux", { auxId: a.id }); await app.poll(); this.render(); } } });
-        return h("th", { title: a.kind === "group" ? T("am4.42738b", { p0: a.group }) : "" }, h("div", { text: a.label }), h("div", { class: "hint", text: kind }), rm);
+        const ren = h("button", { class: "tog mini", type: "button", "aria-label": `${T("am4.9897c7")}: ${a.label}`, title: T("am4.9897c7"), text: "✎", onclick: async () => { const n = await app.prompt(T("am4.9897c7"), a.label); if (n && n.trim()) { await app.cmd(`aux.${a.id}.setLabel`, { label: n.trim() }); await app.poll(); this.render(); } } });
+        return h("th", { title: a.kind === "group" ? T("am4.42738b", { p0: a.group }) : "" }, h("div", { text: a.label }), h("div", { class: "hint", text: kind }), ren, rm);
       }));
     const rows = st.channels.map((ch) => h("tr", {}, h("td", { class: "rname", text: ch.label }), h("td", {}, this.cell(ch, null)), ...buses.map((a) => h("td", {}, this.cellWithPan(ch, a)))));
     this.matrix.replaceChildren(st.channels.length ? h("table", {}, h("thead", {}, head), h("tbody", {}, ...rows)) : h("p", { class: "hint", text: T("am4.85c7c1") }));

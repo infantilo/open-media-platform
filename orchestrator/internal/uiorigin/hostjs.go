@@ -22,6 +22,13 @@ const HostJS = `// Berührungsschutz (wie ui/shell/touch-guard.ts): kein Kontext
 const node = location.pathname.split("/").pop();
 const base = "/api/v1/nodes/" + node;
 const post = (m) => parent.postMessage(Object.assign({ omp: "ui", node }, m), "*");
+// Freie Höhe in der Shell (window.innerHeight ist hier nur die iframe-Höhe, die dem Inhalt folgt).
+addEventListener("message", (e) => {
+  const m = e.data;
+  if (e.source !== parent || !m || m.omp !== "ui" || m.type !== "avail" || typeof m.height !== "number") return;
+  document.documentElement.style.setProperty("--omp-avail-height", m.height + "px");
+  dispatchEvent(new Event("resize"));
+});
 (async () => {
   try {
     const res = await fetch(base + "/ui/manifest.json");

@@ -1,17 +1,17 @@
 // Node-UI-Bundle des Audiomischers (Kapitel 26, docs/entwuerfe/AUDIOMIXER-PLAN.md).
 // Quelldateien (werden in src/uibundle.rs zu EINEM Bundle zusammengefügt):
-//   00-core.js     Helfer, Fader, Slider, Meter
-//   10-channel.js  ChannelView (eine Logik, Darstellungsvarianten per data-variant)
-//   20-center.js   Center Control (Tabs für Detailparameter des gewählten Kanals)
-//   30-panel.js    Custom Element, Layout/Responsive, Daten (mixState + SSE), Prefs
+//   00-core.js     Helfer, Slider, Meter
+//   20-center.js   Center Control („Mehr…“: Detailparameter des gewählten Kanals)
+//   30-panel.js    Datenschicht (mixState + SSE, Kommandos, Dialoge, Prefs), Basis-CSS
+//   40-console2.js Oberfläche (Pult) und Custom Element
 //
 // Trennung wie im Zielbild:
 //   Mixer-State  = ein Dokument vom Node (`mixState`, ein Poll) + SSE für Live-Werte
 //   Commands     = ausschließlich Node-Methoden (`/methods/<name>`); die UI fasst
 //                  keinen Audiopfad an und verändert Audio nur durch explizite
 //                  Benutzeraktionen
-//   UI-Zustand   = Darstellung (Preset, Fader sichtbar, Spalten, Gruppen auf/zu,
-//                  Auswahl, Center-Tab) — nur localStorage, NIE Audio-State
+//   UI-Zustand   = Darstellung (Kompakt, Kurven, Auswahl, Center-Tab) — nur
+//                  localStorage, NIE Audio-State
 
 "use strict";
 
@@ -86,163 +86,6 @@ function biquadMagDb(kind, f0, q, gainDb, f, fs = 48000) {
 }
 
 // ───────────────────────────── Bedienelemente ─────────────────────────────
-
-/**
- * Fader mit Pointer-Events. Eigene große Trefferfläche (nicht nur die sichtbare
- * Spur), `touch-action: none` NUR hier — vertikales Scrollen der Kanalliste
- * bleibt überall sonst möglich. Fine-Modus: seitlich weg vom Fader ziehen oder
- * Shift halten (x0,2). Doppeltipp/Doppelklick = 0 dB. Tastatur: Pfeile ±0,5 dB
- * (Shift ±0,1, PageUp/Down ±3), Home = 0 dB.
- */
-class Fader {
-  #lastTap = 0;
-  constructor({ onInput, onCommit, orientation = "vertical", label = T("am0.e2ab41") }) {
-    this.onInput = onInput;
-    this.onCommit = onCommit;
-    this.orientation = orientation;
-    this.value = 0;
-    this.dragging = false;
-    this.root = h("div", { class: "fader", role: "slider", tabindex: "0", "aria-label": label, "aria-valuemin": "-60", "aria-valuemax": "12", "aria-orientation": orientation });
-    this.track = h("div", { class: "ftrack" });
-    this.zero = h("i", { class: "fzero" });
-    this.thumb = h("div", { class: "fthumb" });
-    this.read = h("span", { class: "fread" });
-    this.track.append(this.zero, this.thumb);
-    this.root.append(this.track, this.read);
-    this.root.addEventListener("pointerdown", (e) => this.#down(e));
-    this.root.addEventListener("pointermove", (e) => this.#move(e));
-    this.root.addEventListener("pointerup", (e) => this.#up(e));
-    this.root.addEventListener("pointercancel", (e) => this.#up(e));
-    this.root.addEventListener("keydown", (e) => this.#key(e));
-  }
-  setOrientation(o) {
-    if (o === this.orientation) return;
-    this.orientation = o;
-    this.root.setAttribute("aria-orientation", o);
-    this.render();
-  }
-  setValue(db) {
-    if (this.dragging) return;
-    this.value = db;
-    this.render();
-  }
-  render() {
-    const p = dbToPos(this.value);
-    const vert = this.orientation === "vertical";
-    this.thumb.style.cssText = vert ? `bottom:calc(${p * 100}% - var(--thumb, 14px)/2);left:0` : `left:calc(${p * 100}% - var(--thumb, 14px)/2);top:0`;
-    this.zero.style.cssText = vert ? `bottom:${dbToPos(0) * 100}%` : `left:${dbToPos(0) * 100}%`;
-    this.read.textContent = this.value <= -59.5 ? "−∞" : fmtSigned(this.value) + " dB";
-    this.root.setAttribute("aria-valuenow", this.value.toFixed(1));
-    this.root.setAttribute("aria-valuetext", this.read.textContent);
-  }
-  #pos(e) {
-    const r = this.track.getBoundingClientRect();
-    const vert = this.orientation === "vertical";
-    return clamp(vert ? 1 - (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width, 0, 1);
-  }
-  #down(e) {
-    if (e.button != null && e.button !== 0) return;
-    const now = performance.now();
-    if (now - this.#lastTap < 320) {
-      // Doppeltipp/-klick: 0 dB
-      this.#lastTap = 0;
-      this.pend = null;
-      this.#set(0, true);
-      e.preventDefault();
-      return;
-    }
-    this.#lastTap = now;
-    this.root.setPointerCapture(e.pointerId);
-    const start = this.#pos(e);
-    if (e.pointerType === "touch") {
-      // Touch: noch nichts verändern — erst eine Bewegung ENTLANG der Fader-Achse
-      // startet das (relative) Ziehen; eine Bewegung quer dazu ist ein Scroll der
-      // Kanalliste und darf den Fader nicht berühren. Ein kurzer Tipp springt hin.
-      this.pend = { x: e.clientX, y: e.clientY, t: now, pos: start };
-      return;
-    }
-    this.dragging = true;
-    this.fine = false;
-    this.root.classList.add("drag");
-    // Maus: direkt auf die berührte Stelle springen, außer die Berührung beginnt auf dem Thumb.
-    const tr = this.thumb.getBoundingClientRect();
-    const onThumb = e.clientX >= tr.left - 8 && e.clientX <= tr.right + 8 && e.clientY >= tr.top - 8 && e.clientY <= tr.bottom + 8;
-    this.anchorPos = onThumb ? dbToPos(this.value) : start;
-    this.anchorPointer = start;
-    if (!onThumb) this.#apply(start);
-    e.preventDefault();
-  }
-  #move(e) {
-    if (this.pend && !this.dragging) {
-      const dx = e.clientX - this.pend.x, dy = e.clientY - this.pend.y;
-      const vert = this.orientation === "vertical";
-      const along = Math.abs(vert ? dy : dx), cross = Math.abs(vert ? dx : dy);
-      if (along > 8 && along > cross) {
-        this.dragging = true;
-        this.fine = false;
-        this.root.classList.add("drag");
-        this.anchorPos = dbToPos(this.value);
-        this.anchorPointer = this.#pos(e);
-        this.pend = null;
-      } else return;
-    }
-    if (!this.dragging) return;
-    const r = this.root.getBoundingClientRect();
-    const vert = this.orientation === "vertical";
-    const off = vert ? Math.abs(e.clientX - (r.left + r.width / 2)) : Math.abs(e.clientY - (r.top + r.height / 2));
-    const fine = e.shiftKey || off > 70;
-    if (fine !== this.fine) {
-      this.fine = fine;
-      this.anchorPos = dbToPos(this.value);
-      this.anchorPointer = this.#pos(e);
-      this.root.classList.toggle("fine", fine);
-    }
-    const delta = this.#pos(e) - this.anchorPointer;
-    this.#apply(this.anchorPos + delta * (fine ? 0.2 : 1));
-  }
-  #up(e) {
-    if (this.pend) {
-      // Tipp ohne Bewegung: an die berührte Stelle springen.
-      const p = this.pend;
-      this.pend = null;
-      try { this.root.releasePointerCapture(e.pointerId); } catch {}
-      if (e.type === "pointerup" && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 8 && performance.now() - p.t < 400) {
-        this.#apply(p.pos);
-        this.onCommit?.(this.value);
-      }
-      return;
-    }
-    if (!this.dragging) return;
-    this.dragging = false;
-    this.root.classList.remove("drag", "fine");
-    try { this.root.releasePointerCapture(e.pointerId); } catch {}
-    this.onCommit?.(this.value);
-  }
-  #apply(pos) {
-    let db = posToDb(pos);
-    if (Math.abs(db) < 0.4) db = 0; // Rastpunkt bei 0 dB
-    this.#set(Math.round(db * 10) / 10, false);
-  }
-  #set(db, commit) {
-    this.value = clamp(db, -60, 12);
-    this.render();
-    this.onInput?.(this.value);
-    if (commit) this.onCommit?.(this.value);
-  }
-  #key(e) {
-    const step = e.shiftKey ? 0.1 : 0.5;
-    let d = null;
-    if (e.key === "ArrowUp" || e.key === "ArrowRight") d = step;
-    else if (e.key === "ArrowDown" || e.key === "ArrowLeft") d = -step;
-    else if (e.key === "PageUp") d = 3;
-    else if (e.key === "PageDown") d = -3;
-    else if (e.key === "Home") { this.#set(0, true); e.preventDefault(); e.stopPropagation(); return; }
-    if (d == null) return;
-    this.#set(this.value + d, true);
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}
 
 /** Horizontaler Regler für die Center-Control-Parameter (lin/log, große Trefferfläche). */
 class Slider {

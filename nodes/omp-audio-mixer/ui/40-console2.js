@@ -1,31 +1,19 @@
 // ───────────────────────────── Konsole 2 (neue Oberfläche) ─────────────────────────────
 //
-// Zweite, dichte Pult-Oberfläche im Stil eines Hardware-Mischers: oben Kopfzeile, darunter die
+// Die Oberfläche des Audiomischers im Stil eines Hardware-Pults: oben Kopfzeile, darunter die
 // Detailansicht des gewählten Kanals (Input · Dynamik · EQ-Graph · Aux/Routing), unten die Reihe der
 // Kanalzüge mit vertikalen Fadern (`<input type="range">`), Mute/Solo und Pegelanzeigen.
 //
-// Die Datenschicht (mixState-Poll, SSE-Pegel, Kommandos, Dialoge) wird von `MixerApp` geerbt — nur
-// Aufbau und Darstellung sind neu. Die klassische Oberfläche bleibt unverändert und ist per Umschalter
-// (localStorage `omp-mixer-skin`) jederzeit erreichbar.
+// Datenschicht (mixState-Poll, SSE-Pegel, Kommandos, Dialoge) liegt in `MixerApp` (30-panel.js).
 
 const T2 = (() => {
   const D = {
-    de: { classic: "Klassisch", clr: "CLR SOLO", more: "Mehr…", compact: "Kompakt", tipCompact: "Kompakte Ansicht: nur Kanalzüge, Details über „Mehr…“", outs: "Ausgänge", afv: "AFV", glob: "Global", addCh: "+ Kanal", scene: "● Szene", noScene: "Keine Szenen", filters: "FILTER", input: "INPUT", dyn: "DYNAMIK", routing: "ROUTING", aux: "AUX / N-1", noCh: "Kein Kanal gewählt", master: "MASTER", trim: "TRIM", noMain: "Programm", phase: "Ø", lock: "gesperrt", pre: "PRE", post: "POST", none: "— keine —", tipClassic: "Zur klassischen Oberfläche wechseln", tipMore: "Weitere Kanaleinstellungen (Delay, Pan, AutoMix, Ducking, Automation)", eqHint: "Punkte ziehen: waagerecht Frequenz, senkrecht Gain · Mausrad: Güte (Q)", gr: "GR" },
-    en: { classic: "Classic", clr: "CLR SOLO", more: "More…", compact: "Compact", tipCompact: "Compact view: channel strips only, details via “More…”", outs: "Outputs", afv: "AFV", glob: "Global", addCh: "+ Channel", scene: "● Scene", noScene: "No scenes", filters: "FILTERS", input: "INPUT", dyn: "DYNAMICS", routing: "ROUTING", aux: "AUX / N-1", noCh: "No channel selected", master: "MASTER", trim: "TRIM", noMain: "Programme", phase: "Ø", lock: "locked", pre: "PRE", post: "POST", none: "— none —", tipClassic: "Switch to the classic surface", tipMore: "More channel settings (delay, pan, automix, ducking, automation)", eqHint: "Drag points: horizontal = frequency, vertical = gain · wheel: Q", gr: "GR" },
+    de: { clr: "CLR SOLO", more: "Mehr…", compact: "Kompakt", tipCompact: "Kompakte Ansicht: nur Kanalzüge, Details über „Mehr…“", outs: "Ausgänge", afv: "AFV", glob: "Global", addCh: "+ Kanal", scene: "● Szene", noScene: "Keine Szenen", filters: "FILTER", input: "INPUT", dyn: "DYNAMIK", routing: "ROUTING", aux: "AUX / N-1", noCh: "Kein Kanal gewählt", master: "MASTER", trim: "TRIM", noMain: "Programm", phase: "Ø", lock: "gesperrt", pre: "PRE", post: "POST", none: "— keine —", curves: "Kurven", tipCurves: "EQ- und Dynamikkurve im Kanalzug ein-/ausblenden", tipAfvOn: "Ton folgt Bild ist aktiv – antippen zum Ausschalten", tipAfvOff: "Ton folgt Bild ist aus – antippen zum Einschalten", tipMore: "Weitere Kanaleinstellungen (Delay, Pan, AutoMix, Ducking, Automation)", eqHint: "Punkte ziehen: waagerecht Frequenz, senkrecht Gain · Mausrad: Güte (Q)", gr: "GR" },
+    en: { clr: "CLR SOLO", more: "More…", compact: "Compact", tipCompact: "Compact view: channel strips only, details via “More…”", outs: "Outputs", afv: "AFV", glob: "Global", addCh: "+ Channel", scene: "● Scene", noScene: "No scenes", filters: "FILTERS", input: "INPUT", dyn: "DYNAMICS", routing: "ROUTING", aux: "AUX / N-1", noCh: "No channel selected", master: "MASTER", trim: "TRIM", noMain: "Programme", phase: "Ø", lock: "locked", pre: "PRE", post: "POST", none: "— none —", curves: "Curves", tipCurves: "Show/hide EQ and dynamics curves in the channel strips", tipAfvOn: "Audio follows video is active – tap to switch off", tipAfvOff: "Audio follows video is off – tap to switch on", tipMore: "More channel settings (delay, pan, automix, ducking, automation)", eqHint: "Drag points: horizontal = frequency, vertical = gain · wheel: Q", gr: "GR" },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
   return (k) => D[lang][k] ?? D.de[k] ?? k;
 })();
-
-const SKIN_KEY = "omp-mixer-skin";
-const getSkin = () => {
-  try {
-    const q = new URLSearchParams(location.search).get("skin");
-    if (q === "v2" || q === "classic") return q;
-    return localStorage.getItem(SKIN_KEY) === "classic" ? "classic" : "v2";
-  } catch { return "v2"; }
-};
-const setSkin = (s) => { try { localStorage.setItem(SKIN_KEY, s); } catch {} };
 
 const C2_PALETTE = ["#c9a46a", "#3fb36b", "#1fa4e6", "#27e0f0", "#ff4f9a", "#b57bff", "#f5a524", "#8fd14f"];
 const C2_FADER_MARKS = [[12, "+12"], [6, "+6"], [0, "0"], [-6, "−6"], [-10, "−10"], [-20, "−20"], [-30, "−30"], [-40, "−40"], [-50, "−50"], [-60, "−∞"]];
@@ -35,7 +23,7 @@ const CSS2 = `
   --cyan:#27e0f0;--blue:#1fa4e6;--green:#25d366;--pink:#ff4f9a;--orange:#ff9f1c;--amber:#ffb000;--red:#ff4040;--violet:#b57bff;
   --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
   display:flex;flex-direction:column;background:var(--bg);color:var(--txt);font:11px/1.2 var(--mono);height:max(var(--c2-min,470px),var(--c2-h,calc(100vh - 6px)));min-height:0;overflow:hidden;border:1px solid #000;position:relative;user-select:none}
-:host{display:block;overflow:auto;max-height:100vh}
+:host{display:block;overflow:auto;max-height:var(--omp-avail-height,100vh)}
 .c2[data-compact="1"]{--c2-min:346px}
 .c2 :where(button){font:inherit;color:inherit;cursor:pointer;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .c2 .pst-sel{background:#1c1c1c;color:#e0e0e0;border:1px solid #444;border-radius:0;font:11px var(--mono)}.c2 .pst-btn{background:#373737;color:#dcdcdc;border:1px solid #000;border-radius:0}.c2 .pst-btn:hover{background:#4a4a4a}
@@ -123,9 +111,16 @@ const CSS2 = `
 .c2-buses{display:flex;flex:0 0 auto;gap:2px;overflow-x:auto;max-width:34%;scrollbar-width:thin;padding:3px 2px 0}
 .c2-master{display:flex;flex:0 0 auto;padding:3px 0 0 2px}
 .st{--col:#1fa4e6;position:relative;flex:1 1 74px;min-width:68px;max-width:112px;display:flex;flex-direction:column;gap:3px;background:linear-gradient(#262626,#191919 18%,#141414);border:1px solid #060606;border-top:0;border-radius:0;padding:0 3px 3px;min-height:0}
-.st[data-sel="1"]{box-shadow:0 0 0 1px #cfd6dc inset}
+.st[data-sel="1"]{background:#173845}
+.st[data-sel="1"]::after{content:"";position:absolute;inset:0 -1px -1px;border:3px solid var(--cyan);pointer-events:none;z-index:3}
 .st-tab{display:block;margin:0 -3px;height:24px;border:0;background:var(--col);color:#04131c;font:700 12px/1 system-ui,sans-serif;text-align:center;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:1px solid #000;text-shadow:0 1px 0 #fff4}
-.st[data-sel="1"] .st-tab{filter:brightness(1.18)}
+.st[data-sel="1"] .st-tab{background:#fff;color:#000;box-shadow:0 -4px 0 var(--col) inset}
+.st-afv{height:20px;flex:0 0 auto;border:1px solid #000;border-radius:0;background:#373737;color:#9aa3ad;font:700 10px var(--mono);letter-spacing:.04em}
+.st-afv[aria-pressed=true]{background:#e1870e;color:#2a1500}
+.st-mini{display:none;flex:0 0 auto;width:100%;height:34px;background:#0a0a0a;border:1px solid #333;cursor:pointer}
+.c2[data-curves="1"] .st-mini{display:block}
+.c2[data-curves="1"]{--c2-min:545px}
+.c2[data-curves="1"] .c2-board{flex-basis:435px;min-height:435px}
 .st .kn{width:100%}
 .st-knobwrap{height:50px;display:flex;align-items:center;justify-content:center}
 .st-mute{height:22px;border:1px solid #000;border-radius:0;background:#373737;color:#dcdcdc;font:700 11px var(--mono);letter-spacing:.04em;box-shadow:0 1px 0 #666 inset}
@@ -183,6 +178,9 @@ const CSS2 = `
 .c2[data-compact="1"] .st[data-kind=bus],.c2[data-compact="1"] .st[data-kind=grp]{flex:0 0 58px}
 .c2[data-compact="1"] .st[data-kind=master]{flex:0 0 70px;min-width:70px}
 .c2[data-compact="1"] .c2-top{min-height:34px}
+.c2[data-compact="1"] .st-mini{height:26px}
+.c2[data-compact="1"][data-curves="1"]{--c2-min:420px}
+.c2[data-compact="1"][data-curves="1"] .c2-board{flex-basis:360px;min-height:360px}
 .c2-drawer{position:absolute;top:44px;right:0;bottom:0;width:min(460px,96%);background:var(--panel);border-left:2px solid var(--cyan);z-index:30;overflow:auto;box-shadow:-10px 0 30px #000c}
 .c2-drawer .c2-dh{display:flex;align-items:center;padding:4px 8px;gap:8px;border-bottom:1px solid var(--line)}
 .c2-drawer .c2-dh b{flex:1}
@@ -281,6 +279,51 @@ class Knob {
 const fmtDb = (v) => (v <= -59.5 ? "−∞" : fmtSigned(v));
 const fmtHz = (v) => (v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + "k" : String(Math.round(v)));
 
+// ───────────── Kurven ─────────────
+
+/** Frequenzgang des Kanal-EQ (Hochpass + Bänder) in dB. */
+function eqResponseDb(P, f) {
+  let db = 0;
+  if (P.eqHpEnabled) db += biquadMagDb("hp", P.eqHpFreq, Math.SQRT1_2, 0, f);
+  for (const b of EQ_BANDS) if (Math.abs(P[b.gain]) > 0.01) db += biquadMagDb(b.kind, P[b.freq], P[b.freq] / Math.max(P[b.width], 1), P[b.gain], f);
+  return db;
+}
+
+/** Statische Dynamik-Kennlinie Gate + Kompressor wie im DSP (`dsp.rs`): Ausgangspegel zum Eingangspegel. */
+function dynOutDb(P, x) {
+  let y = x;
+  if (P.compEnabled) {
+    const t = P.compThreshold, r = Math.max(P.compRatio, 1), w = Math.max(P.compKnee || 0, 0), over = x - t;
+    if (2 * over >= -w) y = 2 * Math.abs(over) <= w ? x + (1 / r - 1) * (over + w / 2) ** 2 / (2 * Math.max(w, 1e-9)) : t + over / r;
+    y += P.compMakeup || 0;
+  }
+  if (P.gateEnabled && x < P.gateThreshold) {
+    const range = Math.min(P.gateRange, 0);
+    y += P.gateRatio >= 20 ? range : clamp((x - P.gateThreshold) * (Math.max(P.gateRatio, 1) - 1), range, 0);
+  }
+  return y;
+}
+
+/** Kleine Kurve im Kanalzug: `fn(t)` liefert für t 0…1 die Höhe 0…1; zeichnet nur bei sichtbarer Fläche. */
+function drawMini(canvas, color, fn, ref) {
+  const w = canvas.clientWidth, hgt = canvas.clientHeight;
+  if (!w || !hgt) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(hgt * dpr);
+  const c = canvas.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const line = (f, style, width) => {
+    c.strokeStyle = style;
+    c.lineWidth = width;
+    c.beginPath();
+    for (let i = 0; i <= w; i += 2) { const y = hgt - clamp(f(i / w), 0.02, 0.98) * hgt; i ? c.lineTo(i, y) : c.moveTo(i, y); }
+    c.stroke();
+  };
+  line(ref, "#3a3a3a", 1);
+  line(fn, color, 1.5);
+}
+
 // ───────────── Kanalzug ─────────────
 
 /** Ein Zug: Namensfahne, Pan-Knopf, Mute, Gain-/Peak-Anzeige, Fader (range) + Pegel + Skala, Nummer, Solo. */
@@ -326,7 +369,16 @@ class StripV2 {
     if (cfg.noSolo) this.solo.style.visibility = "hidden";
     if (cfg.noMute) this.mute.style.visibility = "hidden";
     if (cfg.noKnob) this.knobWrap.style.display = "none";
-    this.root.append(this.tab, this.knobWrap, this.mute, this.gBox, this.pk, this.flags, this.fz, h("div", { class: "st-bot" }, this.num, this.solo));
+    const extra = [];
+    if (cfg.kind === "ch") {
+      this.miniEq = h("canvas", { class: "st-mini", "aria-label": "EQ", onclick: () => cfg.onSelect?.() });
+      this.miniDyn = h("canvas", { class: "st-mini", "aria-label": T2("dyn"), onclick: () => cfg.onSelect?.() });
+      // Immer mit festem Platz, damit Züge mit und ohne AFV gleich hohe Fader haben.
+      this.afv = h("button", { class: "st-afv", type: "button", "aria-pressed": "false", text: "AFV", onclick: () => cfg.onAfv?.() });
+      this.afv.style.visibility = "hidden";
+      extra.push(this.miniEq, this.miniDyn, this.afv);
+    }
+    this.root.append(this.tab, ...extra, this.knobWrap, this.mute, this.gBox, this.pk, this.flags, this.fz, h("div", { class: "st-bot" }, this.num, this.solo));
     this.setLabel(cfg.label);
   }
   setLabel(t) {
@@ -369,7 +421,8 @@ class ConsoleApp extends MixerApp {
     this.fitHeight = () => {
       if (!this.root.isConnected) return;
       const hostEl = this.root.getRootNode().host || this.root;
-      let limit = window.innerHeight;
+      // Im isolierten iframe nennt die Shell die freie Höhe; window.innerHeight folgt dort dem eigenen Inhalt.
+      let limit = parseFloat(document.documentElement.style.getPropertyValue("--omp-avail-height")) || window.innerHeight;
       let el = hostEl.parentElement || (hostEl.getRootNode() && hostEl.getRootNode().host) || null;
       this.fitBox = null;
       while (el && el !== document.body && el !== document.documentElement) {
@@ -405,19 +458,28 @@ class ConsoleApp extends MixerApp {
     this.limBtn = h("button", { class: "c2-btn warn", type: "button", "aria-pressed": "false", text: "LIM", onclick: () => this.setLimiter({ enabled: !this.state.masterLimiter.enabled }) });
     this.limThr = new Knob({ dial: false, label: "Limiter-Schwelle", min: -60, max: 0, step: 0.5, def: -6, fmt: (v) => fmtSigned(v) + " dB", set: (v) => this.setLimiter({ thresholdDb: v }) });
     this.limThr.root.style.width = "64px";
+    const limNum = (label, key, min, max, step, def, fmt) => {
+      const k = new Knob({ dial: false, label, min, max, step, def, fmt, set: (v) => this.setLimiter({ [key]: v }) });
+      k.root.style.width = "52px";
+      k.root.title = label;
+      return k;
+    };
+    this.limRatio = limNum(T("am5.8334a1"), "ratio", 1, 20, 0.5, 10, (v) => v.toFixed(1) + ":1");
+    this.limMakeup = limNum(T("am5.2ae04b"), "makeupDb", 0, 24, 0.5, 0, (v) => fmtSigned(v) + " dB");
     this.limGr = h("span", { class: "hint", text: "GR 0.0" });
-    this.limBox = h("div", { class: "c2-lim" }, this.limBtn, this.limThr.root, this.limGr);
+    this.limBox = h("div", { class: "c2-lim" }, this.limBtn, this.limThr.root, this.limRatio.root, this.limMakeup.root, this.limGr);
     this.clock = h("span", { class: "c2-clock" });
     const tb = (text, title, fn, extra) => h("button", { class: "c2-btn", type: "button", text, title, onclick: fn, ...(extra || {}) });
     this.moreBtn = tb(T2("more"), T2("tipMore"), () => this.toggleDrawer(), { "aria-pressed": "false" });
     this.compactBtn = tb(T2("compact"), T2("tipCompact"), () => { this.ui.compact = !this.ui.compact; this.saveUi(); this.applyCompact(); }, { "aria-pressed": "false" });
+    this.curvesBtn = tb(T2("curves"), T2("tipCurves"), () => { this.ui.curves = !this.ui.curves; this.saveUi(); this.applyCompact(); }, { "aria-pressed": "false" });
     this.top = h("header", { class: "c2-top" }, this.plate, this.clrBtn, this.sceneBar, this.sceneSaveBtn, h("span", { class: "c2-sp" }),
       tb(T2("addCh"), "", () => this.cmd("addChannel", { label: "" }).then(() => this.poll())),
+      tb(T("am5.eb7c90"), T("am5.902db1"), () => this.syncGroupChannels()),
       tb(T2("outs"), "", () => this.openOutputs()),
       tb(T2("afv"), "", () => this.openFollow()),
       tb(T2("glob"), "", () => this.openGlobal()),
-      this.compactBtn, this.moreBtn, this.limBox, this.clock,
-      tb(T2("classic"), T2("tipClassic"), () => swapSkin(this, "classic")));
+      this.curvesBtn, this.compactBtn, this.moreBtn, this.limBox, this.clock);
 
     // Detail
     this.detail = h("section", { class: "c2-detail", "aria-label": "Kanaldetail" });
@@ -453,8 +515,11 @@ class ConsoleApp extends MixerApp {
   applyCompact() {
     const on = !!this.ui.compact;
     this.root.dataset.compact = on ? "1" : "0";
+    this.root.dataset.curves = this.ui.curves ? "1" : "0";
     this.layoutNow();
     this.compactBtn.setAttribute("aria-pressed", String(on));
+    this.curvesBtn.setAttribute("aria-pressed", String(!!this.ui.curves));
+    for (const ch of this.state?.channels || []) this.updateCurves(ch);
     for (const fn of this.binds) try { fn(); } catch {}
   }
 
@@ -488,7 +553,7 @@ class ConsoleApp extends MixerApp {
     return b;
   }
   knob(cfg, get, set) {
-    const k = new Knob({ ...cfg, set: (v) => { const ch = this.cur(); if (ch) set(ch, v); } });
+    const k = new Knob({ ...cfg, set: (v) => { const ch = this.cur(); if (ch) { set(ch, v); this.updateCurves(ch); } } });
     this.bind(() => { const ch = this.cur(); if (ch) k.setValue(get(ch)); });
     return k;
   }
@@ -595,14 +660,8 @@ class ConsoleApp extends MixerApp {
       for (const d of [-12, -6, 0, 6, 12]) { c.strokeStyle = d === 0 ? "#3d3d3d" : "#232323"; c.beginPath(); c.moveTo(0, Math.round(Y(d)) + 0.5); c.lineTo(w, Math.round(Y(d)) + 0.5); c.stroke(); c.fillStyle = "#5d646b"; c.fillText(String(d), 2, Y(d) - 2); }
       const P = ch.proc;
       const on = !P.eqBypass;
-      const resp = (f) => {
-        let db = 0;
-        if (P.eqHpEnabled) db += biquadMagDb("hp", P.eqHpFreq, Math.SQRT1_2, 0, f);
-        for (const b of EQ_BANDS) if (Math.abs(P[b.gain]) > 0.01) db += biquadMagDb(b.kind, P[b.freq], P[b.freq] / Math.max(P[b.width], 1), P[b.gain], f);
-        return db;
-      };
       const curve = new Path2D();
-      for (let i = 0; i <= 200; i++) { const f = 20 * Math.pow(1000, i / 200); const y = Y(clamp(resp(f), -18, 18)); i ? curve.lineTo(X(f), y) : curve.moveTo(X(f), y); }
+      for (let i = 0; i <= 200; i++) { const f = 20 * Math.pow(1000, i / 200); const y = Y(clamp(eqResponseDb(P, f), -18, 18)); i ? curve.lineTo(X(f), y) : curve.moveTo(X(f), y); }
       c.strokeStyle = on ? "#ffb000" : "#666";
       c.lineWidth = 2;
       c.stroke(curve);
@@ -740,6 +799,7 @@ class ConsoleApp extends MixerApp {
     this.nameEl.textContent = ch ? ch.label : "—";
     if (!ch) return;
     for (const fn of this.binds) fn();
+    this.updateCurves(ch);
   }
 
   // ───── Überschriebene Darstellungs-Hooks ─────
@@ -757,6 +817,8 @@ class ConsoleApp extends MixerApp {
     const l = this.state.masterLimiter;
     this.limBtn.setAttribute("aria-pressed", String(!!l.enabled));
     this.limThr.setValue(l.thresholdDb);
+    this.limRatio.setValue(l.ratio);
+    this.limMakeup.setValue(l.makeupDb);
   }
   renderGroups() {}
   renderOutputs() {
@@ -857,7 +919,27 @@ class ConsoleApp extends MixerApp {
       onGainCommit: () => this.setGainCommit(),
       onMute: () => this.toggleMute(id),
       onSolo: () => this.togglePfl(id),
+      onAfv: () => this.toggleAfv(id),
     });
+  }
+  /** AFV vorübergehend aus/ein: Zuordnung bleibt erhalten (`setOverride`). */
+  toggleAfv(id) {
+    const ch = this.state.channels.find((c) => c.id === id);
+    if (!ch) return;
+    ch.follow.override = !ch.follow.override;
+    this.touchedAt = performance.now();
+    this.sendCh(id, "setOverride", { enabled: ch.follow.override });
+    this.updateChannel(ch);
+  }
+  updateCurves(ch) {
+    const v = this.views.get(ch.id);
+    if (!v?.miniEq || !this.ui.curves) return;
+    const P = ch.proc;
+    const key = JSON.stringify([P, v.miniEq.clientWidth, v.miniEq.clientHeight]);
+    if (v.last.curves === key || !v.miniEq.clientWidth) return;
+    v.last.curves = key;
+    drawMini(v.miniEq, P.eqBypass ? "#666" : "#ffb000", (t) => 0.5 + eqResponseDb(P, 20 * Math.pow(1000, t)) / 36, () => 0.5);
+    drawMini(v.miniDyn, P.gateEnabled || P.compEnabled ? "#27e0f0" : "#666", (t) => (dynOutDb(P, -60 + 60 * t) + 60) / 60, (t) => t);
   }
   renderChannels() {
     const st = this.state;
@@ -889,8 +971,15 @@ class ConsoleApp extends MixerApp {
     if (ch.manual) fl.push("MAN");
     else if (ctx.autoMixActive) fl.push("AUTO" + (live ? " " + fmtSigned(live.autoDb || 0, 0) : ""));
     if (live && live.duckDb < -0.3) fl.push("DUCK");
-    if (ch.follow && ch.follow.mode && ch.follow.mode !== "off") fl.push(live && live.afv === false ? "AFV○" : "AFV●");
+    const follows = !!(ch.follow && ch.follow.mode && ch.follow.mode !== "off");
+    if (follows && !ch.follow.override) fl.push(live && live.afv === false ? "AFV○" : "AFV●");
     v.set("flags", fl.join(" "), (t) => { v.flags.textContent = t; });
+    v.set("afv", follows ? (ch.follow.override ? "off" : "on") : "", (s) => {
+      v.afv.style.visibility = s ? "visible" : "hidden";
+      v.afv.setAttribute("aria-pressed", String(s === "on"));
+      v.afv.title = T2(s === "on" ? "tipAfvOn" : "tipAfvOff");
+    });
+    this.updateCurves(ch);
   }
   select(id, opts = {}) {
     this.ui.selected = id;
@@ -938,18 +1027,9 @@ class ConsoleApp extends MixerApp {
   }
 }
 
-/** Oberfläche im selben Element wechseln (nur Darstellung; Audio-State bleibt unberührt). */
-function swapSkin(app, skin) {
-  setSkin(skin);
-  const host = app.host, id = app.nodeId;
-  app.destroy();
-  app.shadow.replaceChildren();
-  host.app = skin === "v2" ? new ConsoleApp(host, id) : new MixerApp(host, id);
-}
-
 class OmpAudioMixerPanel extends HTMLElement {
   connectedCallback() {
-    this.app = getSkin() === "v2" ? new ConsoleApp(this, this.getAttribute("node-id")) : new MixerApp(this, this.getAttribute("node-id"));
+    this.app = new ConsoleApp(this, this.getAttribute("node-id"));
   }
   disconnectedCallback() {
     this.app?.destroy();

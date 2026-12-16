@@ -59,6 +59,8 @@ const T = (() => {
       "freezes": "Freezes (Standbilder)",
       "noFreezes": "Noch keine Freezes — mit ❄ FREEZE das PGM-Bild aufnehmen.",
       "rename": "Umbenennen",
+      "sourceName": "Name der Quelle",
+      "resetName": "Originalnamen verwenden",
       "freezeName": "Name des Freezes",
       "confirmDeleteFreeze": "Freeze „{name}“ löschen?",
       "pstOfLevel": "PST Ebene {n}",
@@ -141,6 +143,8 @@ const T = (() => {
       "twoDHint": "Ecken ziehen = Trapez/Perspektive",
       "noTwoD": "Dieser Slot kann nur gerade Rechtecke (Drehung/Trapez nur in 2D-Slots)",
       "monitor": "PGM-Monitor",
+      "pstMonitor": "PST-Monitor",
+      "pstMonitorTitle": "Bild der gewählten PST-Quelle anzeigen (ohne DSK und PIP)",
       "groupMonitor": "Monitor",
       "monitorTitle": "PGM-Bild anzeigen: Klick auf ein PIP fährt es in den Fokus, erneuter Klick zurück",
       "monitorEmpty": "kein Bild",
@@ -171,6 +175,8 @@ const T = (() => {
       "freezes": "Freezes (stills)",
       "noFreezes": "No freezes yet — use ❄ FREEZE to capture the program picture.",
       "rename": "Rename",
+      "sourceName": "Source name",
+      "resetName": "Use the original name",
       "freezeName": "Freeze name",
       "confirmDeleteFreeze": "Delete freeze \"{name}\"?",
       "pstOfLevel": "PST level {n}",
@@ -253,6 +259,8 @@ const T = (() => {
       "twoDHint": "Drag corners = trapezoid/perspective",
       "noTwoD": "This slot only does straight rectangles (rotation/trapezoid need a 2D slot)",
       "monitor": "PGM monitor",
+      "pstMonitor": "PST monitor",
+      "pstMonitorTitle": "Show the picture of the selected PST source (without DSK and PiP)",
       "groupMonitor": "Monitor",
       "monitorTitle": "Show the PGM picture: click a PiP to bring it into focus, click again to send it back",
       "monitorEmpty": "no picture",
@@ -452,10 +460,15 @@ function newPresetId() {
 // omp-confirm.ts`, aber ohne eigenen `ui/kit`-Export). Schließen per
 // Hintergrund-Klick, Escape oder dem ✕-Button oben rechts; `opts.onClose`
 // läuft in jedem Fall genau einmal.
+/** Freie Höhe, die die Shell dem isolierten iframe nennt (0 = nicht im iframe). */
+function availHeight() {
+  return parseFloat(document.documentElement.style.getPropertyValue("--omp-avail-height")) || 0;
+}
+
 function openModal(titleText, opts) {
   opts = opts || {};
   const overlay = document.createElement("div");
-  overlay.className = "omp-vmix-modal";
+  overlay.className = "omp-vmix-modal" + (opts.wide ? " wide" : "");
   overlay.innerHTML = `
     <style>
       .omp-vmix-modal {
@@ -478,6 +491,10 @@ function openModal(titleText, opts) {
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
         display: flex; flex-direction: column; gap: var(--omp-space-3, 12px);
       }
+      .omp-vmix-modal.wide .dialog { width: min(96vw, 1180px); max-height: 94vh; }
+      .omp-vmix-modal .pip-editor-grid { display: grid; grid-template-columns: auto minmax(300px, 1fr); gap: 16px; align-items: start; }
+      .omp-vmix-modal .pip-editor-grid > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+      @media (max-width: 760px) { .omp-vmix-modal .pip-editor-grid { grid-template-columns: minmax(0, 1fr); } }
       .omp-vmix-modal .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       .omp-vmix-modal .close {
         all: unset; cursor: pointer; width: 28px; height: 28px; line-height: 28px; text-align: center;
@@ -525,6 +542,7 @@ function openModal(titleText, opts) {
         border: 1px solid var(--omp-border, #2e3338); border-radius: 0;
       }
       .omp-vmix-modal .chip .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .omp-vmix-modal .chip-thumb { flex: none; height: 34px; aspect-ratio: 16/9; object-fit: cover; background: #000; }
       .omp-vmix-modal .chip omp-button { width: 32px !important; height: 32px !important; font-size: 13px; padding: 0; }
       .omp-vmix-modal p.empty { font-size: var(--omp-font-size-xs, 11px); font-style: italic; color: var(--omp-text-dim, #9aa0a6); margin: 0; }
 
@@ -603,8 +621,13 @@ function openModal(titleText, opts) {
   const close = () => {
     document.removeEventListener("keydown", onKeyDown);
     overlay.remove();
+    document.body.style.minHeight = minHeightBefore;
     if (opts.onClose) opts.onClose();
   };
+  // Im isolierten iframe ist das Fenster nur so hoch wie das Panel: für die Dauer des Dialogs auf die freie Höhe wachsen.
+  const minHeightBefore = document.body.style.minHeight;
+  const avail = availHeight();
+  if (avail) document.body.style.minHeight = `${avail}px`;
   document.addEventListener("keydown", onKeyDown);
   overlay.querySelector(".backdrop").addEventListener("click", close);
   overlay.querySelector(".close").addEventListener("click", close);
@@ -649,10 +672,10 @@ const SKIN_C2_CSS = `
   :host([data-skin="c2"]) .bank-row:only-child .bank-gutter { display: none; }
   :host([data-skin="c2"]) .bank-gutter { background: #222428; color: #cfd6dc; width: 16px; }
   :host([data-skin="c2"]) .bus-label {
-    width: 38px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center;
+    width: 38px; min-height: 34px; padding: 0; display: flex; align-items: center; justify-content: center;
     font-weight: 800; color: #fff; background: #d32a2a; border: 1px solid #000; box-sizing: border-box;
   }
-  :host([data-skin="c2"]) .bus-row:nth-child(2) .bus-label { background: #1e8a46; }
+  :host([data-skin="c2"]) .bus-label.pst { background: #1e8a46; }
   /* Feste Tastenbreite wie am Pult (vorher nur min-width: lange Quellennamen machten die Tasten sehr breit); der Name
      bricht auf zwei Zeilen um, der volle Name steht im Tooltip. Karten mit Vorschaubild behalten ihre eigene Breite. */
   :host([data-skin="c2"]) .bus-buttons { gap: 2px; }
@@ -744,9 +767,9 @@ class OmpVideoMixerMePanel extends HTMLElement {
 
       .console { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 8px; }
       .buses { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-      .bus-row { display: flex; align-items: flex-start; gap: 4px; }
+      .bus-row { display: flex; align-items: stretch; gap: 4px; }
       .bus-label {
-        width: 26px; flex-shrink: 0; padding-top: 7px; font-size: var(--omp-font-size-xs, 11px);
+        width: 26px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: var(--omp-font-size-xs, 11px);
         color: var(--omp-text-dim, #9aa0a6); text-transform: uppercase; font-weight: 700;
         letter-spacing: 0.04em;
       }
@@ -826,14 +849,20 @@ class OmpVideoMixerMePanel extends HTMLElement {
          den vormals einzelnen PIP-Button) — je Preset ein "Mixer"-Knopf
          + ein kleiner Stift zum Bearbeiten, plus "+" für ein neues. */
       .pip-row { display: contents; }
-      .pgm-monitor { margin-top: 6px; max-width: 480px; }
-      .pgm-monitor-inner { position: relative; width: 100%; background: #000; border: 1px solid var(--omp-border, #2e3338); border-radius: 0; overflow: hidden; user-select: none; }
+      .monitor-row { display: flex; justify-content: center; gap: 6px; }
+      .pgm-monitor, .pst-monitor { flex: 1 1 0; min-width: 0; max-width: 480px; position: relative; }
+      .monitor-tag { padding: 1px 8px; font-size: 10px; line-height: 14px; font-weight: 800; color: #fff; background: #d32a2a; }
+      .pst-monitor .monitor-tag { background: #1e8a46; }
+      .pgm-monitor .pgm-monitor-inner { border: 2px solid #d32a2a; }
+      .pst-monitor .pgm-monitor-inner { border: 2px solid #1e8a46; }
+      .monitor-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--omp-text-dim, #9aa0a6); }
+      .pgm-monitor-inner { position: relative; box-sizing: border-box; width: 100%; background: #000; border: 1px solid var(--omp-border, #2e3338); border-radius: 0; overflow: hidden; user-select: none; }
       .pgm-monitor-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+      .tool-items omp-button.mon-btn { height: 30px; font-size: 10px; }
       .pgm-monitor-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       .pgm-monitor-overlay .mon-slot { fill: transparent; stroke: rgba(255,255,255,0.35); stroke-width: 3; stroke-dasharray: 10 8; vector-effect: non-scaling-stroke; }
       .pgm-monitor-overlay .mon-slot.hover { stroke: #ffd54f; stroke-dasharray: none; fill: rgba(255,213,79,0.12); }
       .pgm-monitor-overlay .mon-slot.focused { stroke: #ab47bc; }
-      .pgm-monitor-hint { font-size: 10px; color: var(--omp-text-dim, #9aa0a6); margin-top: 2px; }
       .pip-chip { display: inline-flex; align-items: flex-start; gap: 2px; }
       .pip-chip omp-button.pip-edit { width: 22px !important; height: 22px !important; font-size: 11px; padding: 0; }
 
@@ -1289,7 +1318,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
       const pstRow = document.createElement("div");
       pstRow.className = "bus-row";
       const pstLabel = document.createElement("span");
-      pstLabel.className = "bus-label";
+      pstLabel.className = "bus-label pst";
       pstLabel.textContent = "PST";
       const pstButtons = document.createElement("div");
       pstButtons.className = "bus-buttons";
@@ -1353,12 +1382,63 @@ class OmpVideoMixerMePanel extends HTMLElement {
       monImg.draggable = false;
       const monSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       monSvg.setAttribute("class", "pgm-monitor-overlay");
-      const monHint = document.createElement("div");
-      monHint.className = "pgm-monitor-hint";
-      monHint.textContent = T("focusHint");
+      const monTag = (text) => { const el = document.createElement("div"); el.className = "monitor-tag"; el.textContent = text; return el; };
+      monInner.title = T("focusHint");
       monInner.append(monImg, monSvg);
-      monWrap.append(monInner, monHint);
+      monWrap.append(monTag("PGM"), monInner);
       monWrap.style.display = "none";
+
+      // PST-Monitor: Bild der gewählten PST-Quelle (links neben PGM), unabhängig schaltbar.
+      const PST_MON_KEY = `omp-vmix-pstmonitor-level${level}`;
+      let pstMonitorOn = localStorage.getItem(PST_MON_KEY) === "1";
+      let pstId = "";
+      let pstSourceNode = "";
+      const pstMonBtn = document.createElement("omp-button");
+      pstMonBtn.className = "mon-btn";
+      pstMonBtn.textContent = T("pstMonitor");
+      pstMonBtn.title = T("pstMonitorTitle");
+      monGroup.querySelector(".tool-items").prepend(pstMonBtn);
+      const pstWrap = document.createElement("div");
+      pstWrap.className = "pst-monitor";
+      const pstInner = document.createElement("div");
+      pstInner.className = "pgm-monitor-inner";
+      const pstImg = document.createElement("img");
+      pstImg.className = "pgm-monitor-img";
+      pstImg.alt = "";
+      const pstText = document.createElement("div");
+      pstText.className = "monitor-text";
+      pstImg.addEventListener("load", () => { pstImg.style.display = ""; pstText.style.display = "none"; });
+      pstImg.addEventListener("error", () => { pstImg.style.display = "none"; pstText.style.display = ""; });
+      pstInner.append(pstText, pstImg);
+      pstWrap.append(monTag("PST"), pstInner);
+      pstWrap.style.display = "none";
+      let pstKey = null;
+      const renderPstMonitor = () => {
+        pstMonBtn.active = pstMonitorOn;
+        pstWrap.style.display = pstMonitorOn ? "" : "none";
+        pstInner.style.aspectRatio = `${WIDTH} / ${HEIGHT}`;
+        const ownLevel = this._ownLevel?.get(pstId);
+        const freeze = isFreezeId(pstId) ? freezeThumb(pstId) : "";
+        const key = !pstMonitorOn ? "off" : JSON.stringify([pstId, ownLevel || 0, pstSourceNode, !!freeze]);
+        if (key !== pstKey) {
+          pstKey = key;
+          globalThis.ompPictures.detach(pstImg);
+          pstImg.removeAttribute("src");
+          pstImg.style.display = "none";
+          pstText.style.display = "";
+          pstText.textContent = pstId ? T("monitorEmpty") : "BLK";
+        }
+        if (!pstMonitorOn) return;
+        if (freeze) pstImg.src = freeze;
+        // Ausgang einer anderen Ebene dieses Mischers: dessen Programmbild.
+        else if (ownLevel) globalThis.ompPictures.attach(pstImg, nodeId, { param: levelCount > 1 ? `level${ownLevel}.pgmPreviewUrl` : "pgmPreviewUrl", pollMs: 40 });
+        else if (pstId && pstSourceNode) globalThis.ompPictures.attach(pstImg, pstSourceNode, { fps: 25 });
+      };
+      pstMonBtn.addEventListener("click", () => {
+        pstMonitorOn = !pstMonitorOn;
+        localStorage.setItem(PST_MON_KEY, pstMonitorOn ? "1" : "0");
+        renderPstMonitor();
+      });
       let monHover = -1;
       const monSlots = () => (latestPipSlots || []).filter((s) => s.enabled);
       // Oberster getroffener Slot in Mischer-Pixeln (höchstes z, bei Gleichstand der höhere Slot; Fokus liegt immer oben)
@@ -1402,7 +1482,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
         setTimeout(() => this._refresh?.(), 800);
       });
       const renderMonitor = () => {
-        monGroup.style.display = latestPgmPreview ? "" : "none";
+        monBtn.style.display = latestPgmPreview ? "" : "none";
         monBtn.active = monitorOn;
         monWrap.style.display = monitorOn && latestPgmPreview ? "" : "none";
         monInner.style.aspectRatio = `${WIDTH} / ${HEIGHT}`;
@@ -1421,7 +1501,10 @@ class OmpVideoMixerMePanel extends HTMLElement {
         renderMonitor();
       });
       toolbarRow.append(sourcesGroup, dskGroup, pipGroup, monGroup);
-      buses.append(pgmRow, pstRow, toolbarRow, monWrap);
+      const monRow = document.createElement("div");
+      monRow.className = "monitor-row";
+      monRow.append(pstWrap, monWrap);
+      buses.append(monRow, pgmRow, pstRow, toolbarRow);
 
       const transition = document.createElement("div");
       transition.className = "transition";
@@ -1615,6 +1698,14 @@ class OmpVideoMixerMePanel extends HTMLElement {
         pinnedList.className = "list";
         pinnedSection.append(pinnedLabel, pinnedList);
 
+        const freezeImg = (fz) => {
+          const img = document.createElement("img");
+          img.className = "chip-thumb";
+          img.alt = "";
+          img.draggable = false;
+          img.src = fz.thumb;
+          return img;
+        };
         const renderPinnedList = () => {
           pinnedList.innerHTML = "";
           if (latestPinned.length === 0) {
@@ -1630,7 +1721,29 @@ class OmpVideoMixerMePanel extends HTMLElement {
             const label = document.createElement("span");
             label.className = "label";
             label.textContent = input ? shortLabel(input.label) : "unbekannt";
-            label.title = input ? input.label : senderId;
+            label.title = input ? input.sourceLabel || input.label : senderId;
+            const fz = latestFreezes.find((f) => f.senderId === senderId);
+            if (fz) label.textContent = fz.name;
+            const renameBtn = document.createElement("omp-button");
+            renameBtn.textContent = "✎";
+            renameBtn.title = T("rename");
+            renameBtn.disabled = !input && !fz;
+            renameBtn.addEventListener("click", async () => {
+              const name = await promptDialog(T(fz ? "freezeName" : "sourceName"), label.textContent, T("apply"), T("cancel"));
+              if (!name) return;
+              if (fz) await callGlobal("freeze.rename", { id: fz.id, name });
+              else await callGlobal("source.rename", { senderId, name });
+              renderPinnedList();
+              renderFreezeList();
+            });
+            const resetBtn = document.createElement("omp-button");
+            resetBtn.textContent = "↺";
+            resetBtn.title = T("resetName");
+            resetBtn.style.display = input?.alias ? "" : "none";
+            resetBtn.addEventListener("click", async () => {
+              await callGlobal("source.rename", { senderId, name: "" });
+              renderPinnedList();
+            });
             const removeBtn = document.createElement("omp-button");
             removeBtn.textContent = "×";
             removeBtn.title = T("removeSource");
@@ -1677,7 +1790,8 @@ class OmpVideoMixerMePanel extends HTMLElement {
               renderPinnedList();
               call("crosspoint.movePin", { senderId: from, toIndex: target });
             });
-            chip.append(label, upBtn, downBtn, removeBtn);
+            if (fz?.thumb) chip.append(freezeImg(fz));
+            chip.append(label, renameBtn, resetBtn, upBtn, downBtn, removeBtn);
             pinnedList.append(chip);
           }
           const addRow = document.createElement("div");
@@ -1749,6 +1863,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
               await callGlobal("freeze.delete", { id: fz.id });
               renderFreezeList();
             });
+            if (fz.thumb) chip.append(freezeImg(fz));
             chip.append(label, renameBtn, delBtn);
             freezeList.append(chip);
           }
@@ -1788,7 +1903,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
         let editing = "hold";
         const entry = () => draft.entries[cur];
 
-        const { bodyEl, close } = openModal(scene ? T("editTitle") : T("newTitle"), { onClose: () => cleanup() });
+        const { bodyEl, close } = openModal(scene ? T("editTitle") : T("newTitle"), { wide: true, onClose: () => cleanup() });
 
         const nameField = document.createElement("div");
         nameField.className = "field";
@@ -1984,11 +2099,13 @@ class OmpVideoMixerMePanel extends HTMLElement {
         canvasOuter.className = "pip-editor-canvas-outer";
         const marginX = Math.round(WIDTH * PIP_STAGE_MARGIN);
         const marginY = Math.round(HEIGHT * PIP_STAGE_MARGIN);
-        const scale = PIP_EDITOR_WIDTH / (WIDTH + 2 * marginX);
+        // So groß wie das Fenster es neben der rechten Spalte zulässt (Höhe folgt dem Bildformat).
+        const editorWidth = Math.round(clamp(Math.min(window.innerWidth * 0.96 - 420, (((availHeight() || window.innerHeight) * 0.94 - 280) * WIDTH) / HEIGHT), PIP_EDITOR_WIDTH, 760));
+        const scale = editorWidth / (WIDTH + 2 * marginX);
         const stageHeight = Math.round((HEIGHT + 2 * marginY) * scale);
         const canvas = document.createElement("div");
         canvas.className = "pip-editor-canvas";
-        canvas.style.width = `${PIP_EDITOR_WIDTH}px`;
+        canvas.style.width = `${editorWidth}px`;
         canvas.style.height = `${stageHeight}px`;
         const frame = document.createElement("div");
         frame.className = "pip-editor-frame";
@@ -1999,7 +2116,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
         const svgNs = "http://www.w3.org/2000/svg";
         const svg = document.createElementNS(svgNs, "svg");
         svg.setAttribute("class", "pip-editor-svg");
-        svg.setAttribute("width", String(PIP_EDITOR_WIDTH));
+        svg.setAttribute("width", String(editorWidth));
         svg.setAttribute("height", String(stageHeight));
         const pathLine = document.createElementNS(svgNs, "polyline");
         pathLine.setAttribute("class", "pip-editor-pathline");
@@ -2227,7 +2344,15 @@ class OmpVideoMixerMePanel extends HTMLElement {
         saveBtn.addEventListener("click", async () => { await savePreset(); await call("pip.applyPreset", { id: draft.id }); close(); });
         actions.append(spacer, cancelBtn, saveOnlyBtn, saveBtn);
 
-        bodyEl.append(nameField, tabsRow, sourceField, pointsField, timingRow, twoDRow, editorField, extrasField, actions);
+        const grid = document.createElement("div");
+        grid.className = "pip-editor-grid";
+        const stageCol = document.createElement("div");
+        stageCol.style.width = `${editorWidth + 12}px`;
+        stageCol.append(editorField, timingRow, twoDRow);
+        const sideCol = document.createElement("div");
+        sideCol.append(nameField, tabsRow, sourceField, pointsField, extrasField);
+        grid.append(stageCol, sideCol);
+        bodyEl.append(grid, actions);
         syncAll();
         const cleanup = () => {
           window.removeEventListener("pointermove", onMove);
@@ -2354,7 +2479,11 @@ class OmpVideoMixerMePanel extends HTMLElement {
         } catch { /* Liste bleibt, wie sie war */ }
         // Kap. 88: Eingänge, die als Workflow-Eingang (z. B. „FQ1“) gespeist werden, tragen dessen Namen statt des Sender-Labels.
         const aliases = await loadInputAliases();
-        const inputs = ((await inputsRes.json()).value || []).map((i) => (aliases.has(i.senderId) ? { ...i, label: aliases.get(i.senderId) } : i));
+        // Eigener Name (`alias`, Quellen-Dialog) hat Vorrang vor dem Workflow-Eingang und dem Sender-Label.
+        const inputs = ((await inputsRes.json()).value || []).map((i) => {
+          const name = i.alias || aliases.get(i.senderId);
+          return name ? { ...i, label: name, sourceLabel: i.label } : i;
+        });
         const program = (await programRes.json()).value || "";
         const preset = (await presetRes.json()).value || "";
         keyerEnabled = keyerRes.ok ? (await keyerRes.json()).value === true : false;
@@ -2388,6 +2517,9 @@ class OmpVideoMixerMePanel extends HTMLElement {
         // AUTO-Kosmetik-Animation läuft (sonst reißt der 2-s-Poll den
         // sichtbaren Wert weg).
         if (!tBarDragging && !tBarAnimation) tBar.value = transitionPosition;
+        pstId = preset;
+        pstSourceNode = senderNodeId?.get(preset) || "";
+        renderPstMonitor();
         latestInputs = inputs;
         latestPinned = pinned;
         latestKeyerInputs = keyerInputs;
@@ -2607,6 +2739,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
     // `graphContext()`-Doku oben) statt N-facher Redundanz.
     const refreshAll = async () => {
       const { workflowOwnSenderIds, ownSenderIdByLevel, senderNodeId } = await graphContext();
+      this._ownLevel = new Map([...ownSenderIdByLevel.entries()].map(([lvl, id]) => [id, lvl]));
       // Mastereben = Ebene 1 (1-basiert, `level===0` intern) — deren
       // eigener Sender bleibt ausgeschlossen, alle anderen Ebenen-
       // Ausgänge werden feste PGM/PST-Tasten (s. Moduldoku oben).

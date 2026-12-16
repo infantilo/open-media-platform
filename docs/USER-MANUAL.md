@@ -2190,6 +2190,20 @@ In this example the operator is entitled to operate all six roles via a workflow
   the graphic stays on air until the end of the move-out (delay + move-out time), its frames move out
   with it, then it is faded out. A
   "Presets" area with snapshots no longer exists in the video mixer.
+
+  **Source names and thumbnails:** in the dialog "Sources & DSK", **✎** gives a
+  pinned source a name of your own (up to 40 characters); it appears on the keys,
+  in the PiP choice and on the Stream Deck. **↺** restores the original name. The
+  names are tied to the source's own name, so they survive its restart, and are
+  saved with the mixer state (workflow stop/start, snapshot). Automations keep
+  identifying sources by the original name. Freezes are shown with a thumbnail
+  in this dialog.
+
+  **Monitors and PiP editor:** The monitors sit above the source keys. "PST
+  monitor" adds a picture of the selected PST source to the left (green frame,
+  PGM red). It shows the source itself, without DSK and PiP. The PiP scene dialog
+  has two columns: the stage on the left; name, slot, source, move points, DSK and
+  graphic on the right.
 - **Graphics** — choose a template (search field + dropdown), fill in the form fields,
   "▶ On"/"■ Off" puts the graphic on air (in the
   screenshot already active: "On Air: Hello Lower Third").
@@ -2497,18 +2511,16 @@ picture.
 
 ## 10a. Audio mixer console
 
-The console of the audio mixer shows channels as **channel strips** (name, level,
-ON AIR / MUTED / OFF AIR, mute, solo, select, status badges) and the details
-of the chosen channel in the **Center Control** (tabs IN, EQ, COMP, GATE, DELAY,
-PAN, AUX, AUTOMIX, DUCK, AUTOMATION). Everything not bound to a channel is
-global in the dialog **⚙ Scenes & automation** of the header bar.
+The console of the audio mixer shows channels as **channel strips** (name,
+level, pan, mute, fader, solo) and at the top the most important details of the
+chosen channel; all others are under **More…** (tabs IN, EQ, COMP, GATE, DELAY,
+PAN, AUX, AUTOMIX, DUCK, AUTOMATION). Everything not bound to a channel is in
+the dialog **Global** of the header bar.
 
-### Console 2 (new interface)
+### Layout of the interface
 
-Besides the classic view there is the dense **Console 2**. Switch with
-**"Console 2 ▸"** in the header or **"Classic"** back (the browser remembers the choice;
-`?skin=v2` in the URL forces it). Switching never changes
-levels or routing.
+The interface is laid out like a hardware console: header bar, details of the
+chosen channel, channel strips below.
 
 ![Audio mixer Console 2: detail view of the chosen channel above the channel strips](screenshots/audiomischer-konsole2.png)
 
@@ -2525,7 +2537,15 @@ levels or routing.
 
   ![Console 2 in compact mode](screenshots/audiomischer-konsole2-kompakt.png)
 
-- **More…** (or double click on the name flag) opens the classic Center
+- **Selected channel:** thick cyan frame, white name flag.
+- **Curves** (header, remembered by the browser) shows a mini view of the EQ
+  response and the dynamics curve (gate + compressor, grey = off) in every
+  channel strip. Tapping it selects the channel.
+- **AFV button** in the strip (only channels with audio-follows-video): orange =
+  active. Switched off, the channel stays open at its fader and the assignment is
+  kept; switched on again it follows the picture immediately.
+
+- **More…** (or double click on the name flag) opens the Center
   Control with the rarer settings (delay, pan, AutoMix, ducking,
   automation, source, order).
 
@@ -2535,18 +2555,12 @@ flat square keys without gloss or glow; operation and commands stay the same.
 
 ![Video mixer in the Console 2 look](screenshots/videomixer-konsole2.png)
 
-- **View** (Auto, Desktop, Compact, Dense, Grid, Touch), **Operate** (overview,
-  faders hidden) and **Mix** (faders + Center Control), **Faders** on/off,
-  columns, meter size. These are pure display settings: they never change
-  levels or routing; a hidden fader keeps its value.
-- **ON AIR** means: really audible in the program (not muted, routed
-  to program, not faded away) — not merely "not muted".
-- **AUTO −x dB** = reduction by AutoMix, **DUCK −x dB** = by ducking,
-  **MANUAL** = automation does not act on this channel. The own fader stays
-  separate from this and is never overwritten by automation.
-- **Fader**: drag (touch: horizontal/vertical depending on layout, a cross swipe scrolls
-  the list), pull away sideways or Shift = fine mode, double tap = 0 dB,
-  keyboard arrows/Page/Home.
+- **On-air dot** at the channel number: really audible in the program (not muted,
+  routed to program, not turned down) — not merely "not muted".
+- **Status line**: **AUTO −x** = reduction in dB by AutoMix, **DUCK** = ducking
+  is acting, **MAN** = automation does not act on this channel. The own fader
+  stays separate and is never overwritten by automation.
+- **Fader**: drag, double click = 0 dB, keyboard arrows/page/home.
 - **Keyboard**: arrows switch the channel, M = mute, S = solo, Esc closes.
 - **Group buses**: under AUX → "Manage buses" **+ Group bus** creates an
   output bus of its own: group name (e.g. `pt`, `ad`) and layout
@@ -2575,44 +2589,37 @@ flat square keys without gloss or glow; operation and commands stay the same.
 - **AUX**: create aux and N-1 buses (max. 10); N-1 contains all channels except
   the excluded one — its signal is technically not contained. Sends
   pre- or post-fader.
-- **⚙ Scenes & automation** (header bar, independent of the chosen channel): tabs **Scenes**
+- **Global** (header bar, independent of the chosen channel): tabs **Scenes**
   (save, recall, rename ✎, update, delete, trigger "video source → scene", presets of the
   whole mixer), **Ducking** (all rules), **Video → Audio** (free assignments) and **Audio follows video**.
   In the Center Control, DUCK keeps only the channel reference (duckable, live value, "as trigger").
-- **Areas of the console (ch. 32)**: the interface is divided into two clearly separate areas —
-  **INPUTS** (channels, grouped per mix group or "By source" as needed; buttons "By source",
-  "Output groups", "+ Channel" in the header of the area) and below it **OUTPUTS** with a
-  strip per output (between the two lies, as soon as mix groups exist, the area **GROUPS** in violet
-  with group fader, mute and AutoMix notice per mix group): **Program** (level display, limiter at the top right), **Group buses** (orange,
-  e.g. "5.1 · Group"), **Aux** (blue) and **N-1** (violet), each with level display, output fader,
-  mute and remove. A click on the name opens the routing matrix, a double click renames.
-- **Routing on the channel strip (as on a hardware console)**: every channel strip carries below the status displays a
-  row of switches: **PGM** (program) and one switch per output (group bus orange, aux blue,
-  N-1 violet). A click switches the path on/off, **multiple selection** is possible — e.g. PGM off and only
-  "5.1-TEST" on, or both. Paths assigned automatically by tag are locked (tooltip). A new
-  channel initially runs on PGM; new outputs immediately appear as switches in all channel strips.
-- **Changing the order of the channel strips**: drag at the handle **⠿** in the head of the channel strip and drop onto another
-  channel strip, or choose the channel and press **Alt+◀ / Alt+▶**; in the channel editor (tab IN,
-  section "Order") the same function exists as buttons. The order applies to all operators and
-  is contained in presets and scene backups.
-- **Creating a new output**: at the end of the area OUTPUTS there is the card **+ New output**: enter a
-  name, choose a template (stereo, 5.1, 7.1, mono, custom channel count), **Create**. The group tag
+- **Header bar**: scenes, **+ Channel**, **Output groups** (creates one channel
+  with its assignment per output group of the audio rules), **Outputs**, **AFV**,
+  **Global**, **Curves**, **Compact**, **More…** and the limiter (on/off,
+  threshold, ratio, make-up gain).
+- **Outputs**: group buses, aux and N-1 are strips of their own to the right of the
+  channels (fader, mute, level), the master at the far right.
+- **Routing**: the paths of the chosen channel (program, groups, aux/N-1) are in
+  the details; paths assigned automatically by tag are locked.
+- **Changing the order of the channel strips**: choose the channel and press
+  **Alt+◀ / Alt+▶**, or use **More…** (tab IN, section "Order"). The order applies
+  to all operators and is part of presets and scene backups.
+- **Creating a new output**: header **Outputs**, enter a name, choose a template
+  (stereo, 5.1, 7.1, mono, own channel count), create. The group tag
   (`role.<name>`) is formed from the name.
-- **Routing matrix**: the button **Routing matrix** (header OUTPUTS) shows every channel against "Program" and
-  all outputs; a click switches the send on/off, a channel can feed any number of outputs.
-  Cells assigned automatically (by tag) are locked, the ✕ in the column heading removes an
-  output.
+- **Routing matrix**: the dialog **Outputs** shows every channel against "Program"
+  and all outputs; a click switches the send on/off, a channel can feed any number
+  of outputs. Cells assigned automatically (by tag) are locked, in the column header
+  ✎ renames an output and ✕ removes it.
 - **Surround panner (ch. 32)**: if a channel goes to a 5.1 or 7.1 output, a **⌖** button appears next to the
   active cell. It opens the joystick (front top, rear bottom; double click or Home =
   front center; arrow keys fine, Shift = coarse) as well as **center share** and **LFE level**
   (default off). Left/right is a balance of the stereo image, front/back distributes with constant
   power (for 7.1 onto rear and side). Without intervention the earlier mapping stays (L→front left,
   R→front right). The panner acts only on sends to surround buses and is saved with scenes/presets.
-- **AFV display and grouping (ch. 31.6)**: if a channel follows the picture, its channel strip shows the
-  badge **AFV ●** (source in program, gate open) or **AFV ○** (dashed, gate closed). The
-  button **By source** in the toolbar groups the channels per source (sender name as
-  group header) instead of per mix group; the choice is remembered in the browser.
-- **Audio follows video – simple (ch. 46.5)**: the button **Audio follows video** above the channels opens
+- **AFV display (ch. 31.6)**: if a channel follows the picture, its strip shows
+  **AFV●** (source in program, gate open) or **AFV○** (gate closed).
+- **Audio follows video – simple (ch. 46.5)**: the button **AFV** in the header above the channels opens
   a card per video source: "When **Camera A** is in the picture, open are: …". The channels of the source
   are listed as buttons (✓ = belongs to it); a click adds or removes. **Hard**
   or **Soft** (crossfade) applies to the whole card, the dot before "When" lights as long as the
@@ -3042,7 +3049,7 @@ starts **empty and freely configurable** (e.g. only stereo, without playout auto
 `role.<group>`); existing channels remain untouched. Nothing is created automatically.
 
 **Scenes and automation (audio mixer):** set the mix → in the header bar **● Save scene** → in the dialog
-**⚙ Scenes & automation** choose per scene in the field **automatically on** a video source: as soon as it is in program, the
+**Global → Scenes** choose per scene in the field **automatically on** a video source: as soon as it is in program, the
 scene becomes active (**— manual only —** switches that off). Free multiple assignments are in the tab "Video → Audio".
 
 **Notes**

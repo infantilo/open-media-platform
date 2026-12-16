@@ -80,6 +80,22 @@ function isolationAvailable(): Promise<boolean> {
   return isolationEnabled;
 }
 
+// Freie Höhe ab der Oberkante des iframes bis zum Ende des rollenden Behälters (Kachel) bzw. des Fensters.
+function availableHeight(frame: HTMLElement): number {
+  let limit = innerHeight;
+  let el: Element | null = frame.parentElement;
+  while (el && el !== document.body && el !== document.documentElement) {
+    const cs = getComputedStyle(el);
+    if (/(auto|scroll|hidden|clip)/.test(cs.overflowY) && el.clientHeight > 0) {
+      limit = Math.min(limit, el.getBoundingClientRect().top + el.clientHeight - (parseFloat(cs.paddingBottom) || 0));
+      break;
+    }
+    const root: Node = el.getRootNode();
+    el = el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  return Math.min(Math.floor(limit - frame.getBoundingClientRect().top), innerHeight);
+}
+
 async function mountIsolated(container: HTMLElement, apiBase: string): Promise<HTMLElement | null> {
   if (!(await isolationAvailable())) return null;
   // Nodes ohne eigene Oberfläche brauchen keinen iframe (und keine Fehlermeldung, wenn er nichts laden kann).
@@ -112,6 +128,19 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
     container.replaceChildren(note);
     return note;
   };
+  // Im iframe kennt die Oberfläche nur dessen Höhe, und die richtet sich nach ihr selbst: den tatsächlich freien Platz muss die Shell mitteilen.
+  const origin = new URL(url, location.href).origin;
+  let sent = -1;
+  const sendAvail = (force = false) => {
+    const h = availableHeight(frame);
+    if (h <= 0 || (!force && h === sent)) return;
+    sent = h;
+    frame.contentWindow?.postMessage({ omp: "ui", type: "avail", height: h }, origin);
+  };
+  const availTimer = setInterval(() => {
+    if (frame.isConnected) sendAvail();
+    else clearInterval(availTimer);
+  }, 1000);
   return new Promise<HTMLElement | null>((resolve) => {
     let settled = false;
     const onMessage = (ev: MessageEvent) => {
@@ -125,10 +154,11 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
       if (m.type === "size" && typeof m.height === "number") {
         // Höchstens so hoch wie das Fenster: der iframe scrollt dann selbst, und Dialoge (omp-confirm …) erscheinen mittig im sichtbaren Teil
         // statt irgendwo in einem mehrere tausend Pixel hohen Rahmen außerhalb des Bildschirms.
-        const cap = Math.max(300, innerHeight - 140);
+        const cap = Math.max(300, innerHeight - 140, sent);
         frame.style.height = `${Math.max(120, Math.min(m.height, cap))}px`;
       } else if (m.type === "ready" && !settled) {
         settled = true;
+        sendAvail(true);
         resolve(frame);
       } else if (m.type === "error" && !settled) {
         settled = true;
