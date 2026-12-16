@@ -2531,7 +2531,7 @@ levels or routing.
 
 The **video mixer** (Video Mixer M/E) shows **only this look any more** (the classic
 view and the switch have been removed): PGM red, PST green, CUT/AUTO colored,
-dark console look; operation and commands stay the same.
+flat square keys without gloss or glow; operation and commands stay the same.
 
 ![Video mixer in the Console 2 look](screenshots/videomixer-konsole2.png)
 

@@ -465,6 +465,8 @@ function openModal(titleText, opts) {
         font-size: var(--omp-font-size-sm, 12px);
         color: var(--omp-text, #e8eaed);
       }
+      .omp-vmix-modal { --omp-radius: 0px; color-scheme: dark; --omp-surface: #17181b; --omp-surface-raised: #222428; --omp-border: #33363b; --omp-bg: #0e0f11; --omp-onair: #d32a2a; --omp-preset: #1e8a46; --omp-cue: #e59100; --omp-info: #2c6fbe; }
+      ${SQUARE_BUTTONS(".omp-vmix-modal")}
       .omp-vmix-modal .backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); }
       .omp-vmix-modal .dialog {
         position: relative; box-sizing: border-box;
@@ -611,46 +613,70 @@ function openModal(titleText, opts) {
 }
 
 
-// ───── Konsole 2: dichte Pult-Optik (gleicher Stil wie die Audiomischer-Konsole 2) ─────
-// Reine Darstellung: Logik, DOM und Kommandos bleiben unverändert. Umschaltbar (Kopf des Panels),
+// ───── Konsole 2: Pult-Optik ─────
+// Reine Darstellung: Logik, DOM und Kommandos bleiben unverändert. Flach und eckig wie ein Sendepult: keine Rundungen,
+// kein Glanzlicht, kein Leuchtschein — Zustände zeigt allein die Vollfarbe (PGM rot, PST grün, Vorwahl blau/amber).
+const SQUARE_BUTTONS = (scope) => `
+  ${scope} omp-button::part(button) {
+    background: #2b2e33; border: 1px solid #000; border-radius: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+    color: #e3e6ea; text-shadow: none; transition: none;
+  }
+  ${scope} omp-button::part(button)::before { display: none; }
+  ${scope} omp-button::part(button):hover { background: #363a40; }
+  ${scope} omp-button::part(button):active { background: #1d1f23; box-shadow: inset 0 2px 3px rgba(0,0,0,0.6); }
+  ${scope} omp-button[active]:not([color])::part(button) { background: #2c6fbe; color: #fff; box-shadow: none; }
+  ${scope} omp-button[active][color="onair"]::part(button) { background: #d32a2a; color: #fff; box-shadow: none; }
+  ${scope} omp-button[active][color="preset"]::part(button) { background: #1e8a46; color: #fff; box-shadow: none; }
+  ${scope} omp-button[active][color="cue"]::part(button) { background: #e59100; color: #161000; box-shadow: none; }
+`;
 const SKIN_C2_CSS = `
   :host([data-skin="c2"]) {
-    --omp-bg: #111; --omp-surface: #1a1a1a; --omp-surface-raised: #222; --omp-border: #2c2c2c;
-    --omp-text: #d8dde2; --omp-text-dim: #7d848c; --omp-text-disabled: #555;
-    --omp-font: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
-    --omp-font-size-xs: 10px; --omp-font-size-sm: 11px; --omp-radius: 3px;
-    --omp-metal-highlight: #4a4a4a; --omp-metal-light: #383838; --omp-metal-mid: #262626; --omp-metal-dark: #131313;
-    --omp-onair: #ff4040; --omp-preset: #25d366; --omp-cue: #ff9f1c; --omp-info: #27e0f0;
-    --omp-glow-onair: 0 0 8px 1px rgba(255, 64, 64, 0.55); --omp-glow-preset: 0 0 8px 1px rgba(37, 211, 102, 0.5);
-    background: #111; padding: 6px; font-size: 11px; line-height: 1.2; user-select: none;
+    --omp-bg: #0e0f11; --omp-surface: #17181b; --omp-surface-raised: #222428; --omp-border: #33363b;
+    --omp-text: #e3e6ea; --omp-text-dim: #9097a0; --omp-text-disabled: #555;
+    --omp-font: "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, system-ui, sans-serif;
+    --omp-font-size-xs: 11px; --omp-font-size-sm: 12px; --omp-radius: 0px;
+    --omp-metal-highlight: #4a4a4a; --omp-metal-light: #383838; --omp-metal-mid: #262626; --omp-metal-dark: #000;
+    --omp-onair: #d32a2a; --omp-preset: #1e8a46; --omp-cue: #e59100; --omp-info: #2c6fbe;
+    background: #0e0f11; padding: 4px; font-size: 11px; line-height: 1.2; user-select: none; font-variant-numeric: tabular-nums;
   }
-  :host([data-skin="c2"]) omp-button::part(button) { text-transform: uppercase; letter-spacing: 0.04em; font-size: 10px; font-weight: 700; }
-  :host([data-skin="c2"]) omp-button[active]:not([color])::part(button) { color: #001a1f; border-color: #46e6f6; }
-  :host([data-skin="c2"]) omp-button[active][color="preset"]::part(button) { color: #02150a; }
-  :host([data-skin="c2"]) omp-button[active][color="cue"]::part(button) { color: #2a1500; }
-  :host([data-skin="c2"]) .bank-row { background: #161616; border: 1px solid #060606; border-radius: 2px; padding: 5px; }
-  :host([data-skin="c2"]) .bank-row + .bank-row { margin-top: 4px; border-top: 1px solid #060606; }
-  :host([data-skin="c2"]) .bank-gutter { background: #2a2a2a; color: #cfd6dc; border-radius: 2px; width: 16px; }
+  :host([data-skin="c2"]) omp-panel-section { padding: 8px; }
+  :host([data-skin="c2"]) omp-panel-section::part(line) { display: none; }
+  :host([data-skin="c2"]) omp-panel-section::part(label) { color: #9097a0; letter-spacing: 0.12em; }
+  :host([data-skin="c2"]) omp-button::part(button) { text-transform: uppercase; letter-spacing: 0.03em; font-size: 11px; font-weight: 700; }
+  ${SQUARE_BUTTONS(':host([data-skin="c2"])')}
+  :host([data-skin="c2"]) .bank-row { background: #121316; border: 1px solid #000; padding: 5px; }
+  :host([data-skin="c2"]) .bank-row + .bank-row { margin-top: 4px; border-top: 1px solid #000; }
+  :host([data-skin="c2"]) .bank-row:only-child .bank-gutter { display: none; }
+  :host([data-skin="c2"]) .bank-gutter { background: #222428; color: #cfd6dc; width: 16px; }
   :host([data-skin="c2"]) .bus-label {
-    width: 38px; height: 22px; padding: 0; margin-top: 4px; display: flex; align-items: center; justify-content: center;
-    border-radius: 2px; font-weight: 800; color: #1a0606; background: #ff4040; text-shadow: 0 1px 0 #fff4;
+    width: 38px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; color: #fff; background: #d32a2a; border: 1px solid #000; box-sizing: border-box;
   }
-  :host([data-skin="c2"]) .bus-row:nth-child(2) .bus-label { background: #25d366; color: #02150a; }
+  :host([data-skin="c2"]) .bus-row:nth-child(2) .bus-label { background: #1e8a46; }
   /* Feste Tastenbreite wie am Pult (vorher nur min-width: lange Quellennamen machten die Tasten sehr breit); der Name
      bricht auf zwei Zeilen um, der volle Name steht im Tooltip. Karten mit Vorschaubild behalten ihre eigene Breite. */
-  :host([data-skin="c2"]) .bus-buttons omp-button:not(.with-thumb) { height: 32px; width: 72px; min-width: 0; max-width: 72px; }
-  :host([data-skin="c2"]) .bus-buttons omp-button:not(.with-thumb)::part(button) { padding: 0 3px; font-size: 9px; line-height: 1.05; text-align: center; overflow: hidden; word-break: break-word; }
-  :host([data-skin="c2"]) .bus-thumb { border: 1px solid #000; background: #050505; }
+  :host([data-skin="c2"]) .bus-buttons { gap: 2px; }
+  :host([data-skin="c2"]) .bus-buttons omp-button:not(.with-thumb) { height: 34px; width: 76px; min-width: 0; max-width: 76px; }
+  :host([data-skin="c2"]) .bus-buttons omp-button:not(.with-thumb)::part(button) { padding: 0 3px; font-size: 10px; line-height: 1.05; text-align: center; overflow: hidden; word-break: break-word; }
+  :host([data-skin="c2"]) .bus-thumb { border: 1px solid #000; border-radius: 0; background: #050505; }
   :host([data-skin="c2"]) .bus-buttons .group-label, :host([data-skin="c2"]) .tool-label {
-    color: #9aa3ad; letter-spacing: 0.14em; border-left-color: #333; font-weight: 800;
+    color: #9097a0; letter-spacing: 0.12em; border-left-color: #33363b; font-weight: 700;
   }
-  :host([data-skin="c2"]) .toolbar-row { border-top: 1px solid #2c2c2c; margin-top: 2px; }
-  :host([data-skin="c2"]) .tool-group + .tool-group { border-left-color: #2c2c2c; }
-  :host([data-skin="c2"]) .transition { border-left: 1px solid #2c2c2c; background: linear-gradient(#202020, #161616); padding: 6px; border-radius: 2px; }
-  :host([data-skin="c2"]) .transition omp-button.cut::part(button) { background: linear-gradient(#ff5a5a, #c01f1f); border-color: #000; color: #fff; }
-  :host([data-skin="c2"]) .transition omp-button.auto::part(button) { background: linear-gradient(#ffb64d, #d77d00); border-color: #000; color: #241300; }
-  :host([data-skin="c2"]) .pin-chip { background: #202020; border-color: #333; }
-  :host([data-skin="c2"]) .thumbs-toggle { color: #9aa3ad; }
+  :host([data-skin="c2"]) .toolbar-row { border-top: 1px solid #33363b; margin-top: 2px; }
+  :host([data-skin="c2"]) .tool-group + .tool-group { border-left-color: #33363b; }
+  :host([data-skin="c2"]) .tool-group { align-items: flex-start; }
+  :host([data-skin="c2"]) .tool-items { gap: 2px; }
+  /* Werkzeugtasten so groß wie die Quellentasten */
+  :host([data-skin="c2"]) .tool-items omp-button.card:not(.with-thumb), :host([data-skin="c2"]) .tool-items omp-button.sources-btn { height: 34px; min-width: 76px; padding: 0 !important; }
+  :host([data-skin="c2"]) .transition { border-left: 1px solid #000; background: #17181b; padding: 6px; gap: 2px; }
+  :host([data-skin="c2"]) .transition omp-button.cut, :host([data-skin="c2"]) .transition omp-button.auto { height: 40px; }
+  :host([data-skin="c2"]) .transition omp-button.cut::part(button) { background: #c22525; color: #fff; font-size: 13px; }
+  :host([data-skin="c2"]) .transition omp-button.auto::part(button) { background: #d88700; color: #161000; font-size: 13px; }
+  :host([data-skin="c2"]) .transition omp-button.cut::part(button):active { background: #8f1a1a; }
+  :host([data-skin="c2"]) .transition omp-button.auto::part(button):active { background: #9c6200; }
+  :host([data-skin="c2"]) .pgm-monitor-inner { border-radius: 0; }
+  :host([data-skin="c2"]) .pin-chip { background: #202226; border-color: #33363b; }
+  :host([data-skin="c2"]) .thumbs-toggle { color: #9097a0; }
   .skin-bar { display: flex; align-items: center; gap: 10px; }
 `;
 class OmpVideoMixerMePanel extends HTMLElement {

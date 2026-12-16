@@ -2564,7 +2564,7 @@ Pegel oder Routing.
 
 Der **Bildmischer** (Video Mixer M/E) zeigt **nur noch diese Optik** (die klassische
 Ansicht und der Umschalter sind entfernt): PGM rot, PST grün, CUT/AUTO farbig,
-dunkle Pult-Optik; Bedienung und Kommandos bleiben gleich.
+flache, eckige Tasten ohne Glanz und Leuchtschein; Bedienung und Kommandos bleiben gleich.
 
 ![Bildmischer in der Konsole-2-Optik](screenshots/videomixer-konsole2.png)
 
