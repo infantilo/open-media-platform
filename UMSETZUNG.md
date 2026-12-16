@@ -7882,3 +7882,12 @@ Bedrohungsmodell §41.7 vorher fortschreiben.
 
 **Verifikation:** Umschalten mit zwei Rocky-10-Containern (16.12.2026, bestanden). **Offen:** Lauf auf zwei echten
 Rechnern mit firewalld und SELinux; Offline-Paket mit keepalived neu bauen und dort installieren.
+
+## Kapitel 103 (Teil 7): Domain-Brücke automatisch aus dem Flow Editor
+
+`POST /api/v1/graph/domain-bridges {from,to}` (Admin, weil eine Instanz startet): passende laufende Brücke nutzen oder
+`omp-mxl-bridge` im Quellformat starten, auf die Anmeldung warten, beide IS-05-Verbindungen schalten, bei Fehler die neu
+gestartete Brücke wieder stoppen. Der Flow Editor fragt beim Ziehen über eine Domain-Grenze nach.
+
+Behoben dabei: Zieldomain `default` wurde beim Start nicht an die Brücke weitergegeben (Absturz `OMP_MXL_TARGET_DOMAIN
+fehlt`). Offen: Die Brücke ist nicht Teil einer Workflow-Definition; nur derselbe Rechner; Live-Lauf mit echtem Signal.

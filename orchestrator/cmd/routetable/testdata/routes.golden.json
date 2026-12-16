@@ -1368,6 +1368,13 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/graph/domain-bridges",
+    "auth": "verb:Admin",
+    "when": "options.mxlDomains != nil",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/graph/edges",
     "auth": "custom:g.requireVerbOnReceiver",
     "domain": "core"
@@ -2967,14 +2974,14 @@
     "domain": "core"
   },
   {
-    "method": "POST",
-    "path": "/api/v1/snapshots/{id}/apply",
+    "method": "DELETE",
+    "path": "/api/v1/snapshots/{id}",
     "auth": "verb:Configure",
     "domain": "core"
   },
   {
-    "method": "DELETE",
-    "path": "/api/v1/snapshots/{id}",
+    "method": "POST",
+    "path": "/api/v1/snapshots/{id}/apply",
     "auth": "verb:Configure",
     "domain": "core"
   },

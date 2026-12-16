@@ -597,6 +597,11 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/graph", g.requireAuth(guard(func(h http.HandlerFunc) http.HandlerFunc { return access.filterGraph(h) }, handleGraph(graphSvc))))
 	mux.HandleFunc("GET /api/v1/graph/network", g.requireAuth(handleGraphNetwork(hostRegistry, hostMetrics, launcherSvc, placementThresholds)))
 	mux.HandleFunc("POST /api/v1/graph/edges", g.requireVerbOnReceiver(authz.VerbOperate, guard(func(h http.HandlerFunc) http.HandlerFunc { return access.guardEdgePost(h) }, handlePostGraphEdge(graphSvc, launcherSvc))))
+	// Verbinden über eine MXL-Domain-Grenze: startet bei Bedarf eine Brücke, daher Admin wie jeder Instanzstart.
+	if options.mxlDomains != nil {
+		bridges := &domainBridges{gs: graphSvc, ls: launcherSvc, ds: options.mxlDomains, nodes: nodes, maint: options.maintenance, audit: options.domainAudit}
+		mux.HandleFunc("POST /api/v1/graph/domain-bridges", g.requireVerbGlobal(authz.VerbAdmin, guard(func(h http.HandlerFunc) http.HandlerFunc { return access.guardEdgePost(h) }, handlePostDomainBridge(bridges))))
+	}
 	mux.HandleFunc("DELETE /api/v1/graph/edges/{id}", g.requireVerbOnReceiver(authz.VerbOperate, guard(func(h http.HandlerFunc) http.HandlerFunc { return access.guardEdgeDelete(h) }, handleDeleteGraphEdge(graphSvc))))
 	mux.HandleFunc("GET /api/v1/layouts/{name}", g.requireAuth(handleGetLayout(layoutStore)))
 	mux.HandleFunc("PUT /api/v1/layouts/{name}", g.requireVerbGlobal(authz.VerbConfigure, handlePutLayout(layoutStore)))

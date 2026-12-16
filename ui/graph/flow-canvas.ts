@@ -995,7 +995,8 @@ export class FlowCanvas extends HTMLElement {
       // dauerhaft in der "Orchestrator-Host (lokal)"-Lane statt ihrer
       // echten Host-Zone, bis zufällig eines der anderen Events feuerte
       // oder neu geladen wurde.
-      if (parsed.type === "node.added" && this.#hostViewEnabled) void this.#renderPalette();
+      // Auch mit mehreren MXL-Domains: die Domain-Grenze beim Verbinden wird aus den Instanzdaten erkannt.
+      if (parsed.type === "node.added" && (this.#hostViewEnabled || this.#domains.length > 1)) void this.#renderPalette();
       return;
     }
 
@@ -6097,7 +6098,45 @@ export class FlowCanvas extends HTMLElement {
     };
   }
 
+  /** MXL-Domains der beiden Enden, wenn sie verschieden sind (dann braucht die Verbindung eine Brücke). */
+  #domainCrossing(fromSender: string, toReceiver: string): { from: string; to: string } | null {
+    const instanceOf = (side: "inputs" | "outputs", port: string) => {
+      const node = this.#graph.nodes.find((n) => n[side].some((p) => p.id === port));
+      return node?.instanceId ? this.#paletteInstances.find((i) => i.id === node.instanceId) : undefined;
+    };
+    const source = instanceOf("outputs", fromSender);
+    const from = instanceTargetDomain(source) || instanceDomain(source);
+    const to = instanceDomain(instanceOf("inputs", toReceiver));
+    return from === to ? null : { from, to };
+  }
+
+  /** Verbindung über die Domain-Grenze: nach Rückfrage startet der Orchestrator die Brücke (oder nutzt eine passende). */
+  async #createBridgedEdge(fromSender: string, toReceiver: string, domains: { from: string; to: string }) {
+    const ok = await confirmDialog(tt("flow.bridge.confirm", { from: domains.from, to: domains.to }), { confirmLabel: tt("flow.bridge.ok") });
+    if (!ok) return;
+    this.#showToast(tt("flow.bridge.starting"));
+    try {
+      const response = await apiFetch("/api/v1/graph/domain-bridges", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from: fromSender, to: toReceiver }),
+      });
+      if (!response.ok) {
+        const text = await response.text();
+        this.#showToast(tt("flow.eeaf61", { p0: text || response.status }), this.#traceToastAction(response));
+      } else {
+        const res = (await response.json()) as { created: boolean };
+        this.#showToast(tt(res.created ? "flow.bridge.created" : "flow.bridge.reused"));
+      }
+      await this.#queueFetchAndRender();
+    } catch (err) {
+      this.#showToast(tt("flow.eeaf61", { p0: err }));
+    }
+  }
+
   async #createEdge(fromSender: string, toReceiver: string) {
+    const crossing = this.#domainCrossing(fromSender, toReceiver);
+    if (crossing) return await this.#createBridgedEdge(fromSender, toReceiver, crossing);
     try {
       const response = await apiFetch("/api/v1/graph/edges", {
         method: "POST",

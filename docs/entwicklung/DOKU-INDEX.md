@@ -121,6 +121,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7514 Kapitel 118 — Zusammenspiel mit fremden MXL-Medienfunktionen (BCP-007-03 v1.0, BCP-004-01)
 7529 Kapitel 119: KI-Zugang über MCP — Stufe 1 Lesen, Stufe 2 Entwerfen, Stufe 3 Ausführen mit Freigabe
 7878 Kapitel 120: Virtuelle IP für den Orchestrator-Cluster
+7886 Kapitel 103 (Teil 7): Domain-Brücke automatisch aus dem Flow Editor
 
 ## ARCHITECTURE.md
 

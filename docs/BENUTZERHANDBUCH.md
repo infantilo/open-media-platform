@@ -1513,8 +1513,8 @@ untereinander):
   keine Instanz sie nutzt und kein Schreiber aktiv ist; Reste werden mitentfernt.
   Beim Starten einer Instanz (Flow Editor → Start …) wählen Sie die **MXL-Domain**;
   ohne Auswahl bleibt alles in der Standarddomain. Flows sind nur innerhalb einer
-  Domain sichtbar: eine Verbindung zwischen verschiedenen Domains lehnt die Plattform
-  mit einer Meldung ab (dafür wäre eine Brücke nötig, die es noch nicht gibt). Gilt nur
+  Domain sichtbar: verbinden Sie im Flow Editor über eine Domain-Grenze, bietet er eine
+  Domain-Brücke an (s. u.); andere Wege lehnen die Verbindung mit einer Meldung ab. Gilt nur
   für Instanzen auf dem Orchestrator-Rechner und nicht für Container-Nodes; die
   Trennung erfolgt nach Pfad, nicht als Sicherheitsgrenze.
   Die Spalte **Zeit** zeigt, woher die Zeitstempel eines Flows stammen: *übernommen* (vom Eingang durchgereicht), *eigener Takt* (neu aus dem Bild- bzw. Sampletakt des Nodes) oder *Uhr* (Zeitpunkt des Schreibens). „–“ heißt unbekannt; nicht jeder Schreibweg hält die Angabe fest.
@@ -1612,6 +1612,16 @@ untereinander):
   (`OMP_BRIDGE_CONVERT=1`) wandelt die Brücke selbst, was viel CPU kostet.
 
   ![Start-Dialog der Domain-Brücke: Domain des Eingangs und Zieldomain](screenshots/start-dialog-bruecke.png)
+
+  **Brücke automatisch:** Ziehen Sie im Flow Editor eine Verbindung von einem Sender zu einem
+  Empfänger in einer anderen Domain, fragt der Editor nach. Nach **„Brücke und verbinden“**
+  wird eine passende laufende Brücke genutzt oder eine neue im Format der Quelle gestartet,
+  und beide Verbindungen (Quelle → Brücke, Brücke → Empfänger) werden geschaltet. Bild und
+  Ton derselben Quelle teilen sich eine Brücke, ebenso mehrere Empfänger in derselben
+  Zieldomain. Nötig ist die Administrator-Berechtigung (es wird eine Instanz gestartet);
+  Quelle und Empfänger müssen auf demselben Rechner laufen. Die so angelegte Brücke ist eine
+  gewöhnliche Instanz und nicht Teil einer Workflow-Definition. Für Verbindungen, die einen Workflow-Neustart überstehen sollen, legen Sie die
+  Brücke als Rolle im Workflow an. Eine nicht mehr benötigte Brücke stoppen Sie wie jede Instanz.
 
   **IS-05:** `mxl_domain_id` ist nach BCP-007-03 eine UUID. Jede Instanz trägt die ID ihrer
   Domain (stabile UUIDv5 aus dem Domainnamen, in der Domain-Liste als `id`), die

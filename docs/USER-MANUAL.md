@@ -1489,8 +1489,8 @@ one below the other):
   no instance uses it and no writer is active; leftovers are removed with it.
   When starting an instance (Flow Editor → Start …) you choose the **MXL domain**;
   without a choice everything stays in the default domain. Flows are visible only within one
-  domain: a connection between different domains is rejected by the platform
-  with a message (a bridge would be needed for that, which does not yet exist). Applies only
+  domain: when you connect across a domain boundary in the Flow Editor, it offers a domain
+  bridge (see below); other ways reject the connection with a message. Applies only
   to instances on the orchestrator machine and not to container nodes; the
   separation is by path, not a security boundary.
   The column **Time** shows where a flow's timestamps come from: *carried over* (passed through from the input), *own timing* (newly assigned from the node's picture or sample timing) or *clock* (moment of writing). "–" means unknown; not every write path records it.
@@ -1584,6 +1584,15 @@ one below the other):
   (`OMP_BRIDGE_CONVERT=1`) does the bridge convert itself, which costs a lot of CPU.
 
   ![Start dialog of the domain bridge: domain of the input and target domain](screenshots/start-dialog-bruecke.png)
+
+  **Automatic bridge:** if you drag a connection in the Flow Editor from a sender to a receiver
+  in another domain, the editor asks first. After **"Bridge and connect"** a matching running
+  bridge is used, or a new one is started in the format of the source, and both connections
+  (source → bridge, bridge → receiver) are made. Picture and sound of one source share a bridge,
+  as do several receivers in the same target domain. It needs the administrator permission (an
+  instance is started); source and receiver must run on the same machine. The bridge created
+  this way is an ordinary instance and not part of any workflow definition. For connections that must survive a workflow restart, add the bridge as
+  a role in the workflow. Stop a bridge you no longer need like any other instance.
 
   **IS-05:** `mxl_domain_id` is a UUID according to BCP-007-03. Every instance carries the ID of its
   domain (stable UUIDv5 from the domain name, in the domain list as `id`), the
