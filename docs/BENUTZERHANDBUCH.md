@@ -215,6 +215,10 @@ Symbol im Zonen-Kopf klappt eine einzelne Zone samt ihrer Kacheln ein
 (zeigt dann nur noch die Anzahl der enthaltenen Kacheln) — praktisch,
 um bei vielen Hosts die Übersicht zu behalten.
 
+**Gemerkte Ansicht:** Der Flow Editor öffnet so, wie Sie ihn verlassen haben: freie Ansicht,
+Host- oder Domain-Ansicht und die zuletzt geöffnete Gruppe. Das wird wie das Kachel-Layout auf
+dem Server gespeichert und gilt damit für alle, die dieselbe Installation bedienen.
+
 **Kanten-Warnstil:** MXL ist host-lokal (gemeinsamer Shared Memory) —
 eine Verbindung, deren Sender MXL-Transport nutzt und deren beide
 Kacheln in unterschiedlichen Zonen liegen, funktioniert medienseitig

@@ -273,6 +273,9 @@ interface LayoutBlob {
   // Ansicht zuletzt gewählt war.
   domainViewPositions?: Record<string, Point>;
   zoneMode?: "host" | "domain";
+  // Zonen ein oder aus, sobald der Nutzer selbst gewählt hat (fehlt: Auto-Default), und die zuletzt geöffnete Gruppe.
+  zoneView?: boolean;
+  scope?: string;
   // Nutzerfund 2026-08-14: manuell gesetzte Host-Zone-Breiten (s.
   // #hostZoneWidths-Doku) — fehlt bei älteren Layouts, dann gilt
   // HOST_ZONE_LANE_WIDTH für jede Zone.
@@ -721,6 +724,8 @@ export class FlowCanvas extends HTMLElement {
   // die freie Wahrheit.
   #hostViewEnabled = false;
   #hostViewUserSet = false;
+  // Gespeicherte Wahl „Zonen ein“, noch nicht angewandt: dafür müssen erst Instanzen und Hosts geladen sein.
+  #zoneRestorePending = false;
   #hostViewPositions: Record<string, Point> = {};
   // Kap. 103: Zonen nach Host (Standard) oder nach MXL-Domain. #hostViewPositions gehört immer zur AKTIVEN Ansicht, die
   // der anderen liegt in #inactiveLanePositions (Tausch in #setZoneMode).
@@ -843,6 +848,11 @@ export class FlowCanvas extends HTMLElement {
         this.#hostViewPositions = (this.#zoneMode === "domain" ? blob.domainViewPositions : blob.hostViewPositions) ?? {};
         this.#inactiveLanePositions = (this.#zoneMode === "domain" ? blob.hostViewPositions : blob.domainViewPositions) ?? {};
         this.#hostZoneWidths = blob.hostZoneWidths ?? {};
+        if (typeof blob.zoneView === "boolean") {
+          this.#hostViewUserSet = true;
+          this.#zoneRestorePending = blob.zoneView;
+        }
+        if (blob.scope && this.#groupTree.groups[blob.scope]) this.#scope = blob.scope;
         // Gespeicherte Layouts von vor diesem Fix (2026-07-12) haben kein
         // `viewport`-Feld — dann auf den Kachel-Bestand zentrieren statt
         // stur auf IDENTITY_VIEWPORT zurückzufallen (Nutzerfund: nach
@@ -942,6 +952,8 @@ export class FlowCanvas extends HTMLElement {
       hostViewPositions: this.#zoneMode === "host" ? hostViewPositionsToPersist : this.#inactiveLanePositions,
       domainViewPositions: this.#zoneMode === "domain" ? hostViewPositionsToPersist : this.#inactiveLanePositions,
       zoneMode: this.#zoneMode,
+      zoneView: this.#hostViewUserSet ? this.#zoneRestorePending || this.#hostViewEnabled : undefined,
+      scope: this.#scope ?? undefined,
       hostZoneWidths: this.#hostZoneWidths,
     };
     try {
@@ -1987,6 +1999,11 @@ export class FlowCanvas extends HTMLElement {
   // wenn sich die Host-Zahl danach nochmal ändert. Von #renderPalette()
   // nach jedem Host-Abruf aufgerufen (dort wird #paletteHosts befüllt).
   #updateHostViewAutoDefault() {
+    if (this.#zoneRestorePending) {
+      this.#zoneRestorePending = false;
+      this.#toggleHostView(true, false);
+      this.#ensureZonesVisible();
+    }
     if (this.#hostViewUserSet) return;
     const shouldEnable = this.#paletteHosts.length > 1;
     if (shouldEnable !== this.#hostViewEnabled) this.#toggleHostView(shouldEnable, false);
@@ -2008,6 +2025,7 @@ export class FlowCanvas extends HTMLElement {
   // die andere wechselt direkt (ohne Umweg über „aus“).
   #chooseZoneView(mode: "host" | "domain") {
     this.#hostViewUserSet = true;
+    this.#zoneRestorePending = false;
     if (this.#hostViewEnabled && this.#zoneMode === mode) {
       this.#toggleHostView(false);
       return;
@@ -4158,6 +4176,7 @@ export class FlowCanvas extends HTMLElement {
     this.#selectedEdgeId = null;
     this.#assignMissingPositions();
     this.#render();
+    this.#saveLayout();
   }
 
   #dissolveCurrentGroup() {

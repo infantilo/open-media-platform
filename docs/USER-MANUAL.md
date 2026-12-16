@@ -216,6 +216,10 @@ symbol in the zone header collapses a single zone along with its tiles
 (then showing only the number of contained tiles) — handy
 for keeping an overview with many hosts.
 
+**Remembered view:** the Flow Editor opens the way you left it: free view, host or domain view,
+and the group you had open. Like the tile layout it is stored on the server, so it applies to
+everyone working on the same installation.
+
 **Edge warning style:** MXL is host-local (shared memory) —
 a connection whose sender uses MXL transport and whose two
 tiles lie in different zones does not work on the media side and is therefore drawn dashed in warning color (in the
