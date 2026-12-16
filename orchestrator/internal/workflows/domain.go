@@ -141,7 +141,7 @@ func effectiveDomain(def Definition, role Role) string {
 func (s *Service) withRoleDomain(env map[string]string, def Definition, role Role) map[string]string {
 	d := effectiveDomain(def, role)
 	target := ""
-	if isBridgeType(role.NodeType) && role.TargetDomain != "" && role.TargetDomain != "default" {
+	if isBridgeType(role.NodeType) && role.TargetDomain != "" && !(role.TargetDomain == "default" && d == "") {
 		target = role.TargetDomain
 	}
 	if d == "" && target == "" {

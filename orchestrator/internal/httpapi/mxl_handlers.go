@@ -257,7 +257,11 @@ func handleDeleteMXLDomain(ds MXLDomainStore, ls LauncherService, audit DomainAu
 func domainStartEnv(ds MXLDomainStore, name, target string) (map[string]string, error) {
 	env := map[string]string{}
 	for key, n := range map[string]string{podmanrun.DomainNameKey: name, podmanrun.TargetDomainNameKey: target} {
-		if n == "" || n == mxldomains.DefaultName {
+		if n == "" || (n == mxldomains.DefaultName && key != podmanrun.TargetDomainNameKey) {
+			continue
+		}
+		if n == mxldomains.DefaultName { // Brücke in die Standarddomain: Ziel nennen, sonst startet sie nicht
+			env[key] = n
 			continue
 		}
 		if ds == nil {

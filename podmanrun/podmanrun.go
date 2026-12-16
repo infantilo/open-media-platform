@@ -110,7 +110,10 @@ func ApplyDomainEnv(merged map[string]string) {
 		merged["OMP_MXL_DOMAIN"] = dp
 		_ = os.MkdirAll(dp, 0o755)
 	}
-	if dp, ok := DomainPath(merged[TargetDomainNameKey]); ok {
+	// Zieldomain "default" = die Standarddomain dieses Rechners (kein Namenszusatz am Pfad).
+	if merged[TargetDomainNameKey] == "default" {
+		merged["OMP_MXL_TARGET_DOMAIN"] = MxlDomainPath()
+	} else if dp, ok := DomainPath(merged[TargetDomainNameKey]); ok {
 		merged["OMP_MXL_TARGET_DOMAIN"] = dp
 		_ = os.MkdirAll(dp, 0o755)
 	}
