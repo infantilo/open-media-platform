@@ -450,7 +450,7 @@ class AppShell extends HTMLElement {
     const agent = new AgentMenu((doc, title) => this.#importAgentWorkflow(doc, title));
     agent.button.style.display = "none";
     void getModules().then((mods) => {
-      if (!mods.some((m) => m.name === "agentaccess")) return;
+      if (!mods.some((m) => m.name === "agentaccess" && m.state === "mounted")) return;
       agent.button.style.display = "";
       agent.start();
     }).catch(() => {});

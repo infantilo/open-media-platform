@@ -1,6 +1,7 @@
 // Support (Admin → Support): "Ist mein System gesund?" als Ampel und das Support-Paket als ein Knopf.
 //   • Ampel      — Befunde in Klartext mit nächstem Schritt, aktualisiert sich alle 30 s, solange der Tab offen ist
 //   • Paket      — eine ZIP-Datei mit dem Zustand des Systems (ohne Medien, Passwörter und Tokens) für den Support
+import { copyText } from "../kit/insecure-context.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
@@ -318,13 +319,8 @@ export class SupportPanel {
     const copy = el("button", "", t("sup.access.copy"));
     copy.className = "omp-btn";
     copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(link);
-      } catch {
-        input.select();
-        document.execCommand("copy");
-      }
-      copy.textContent = t("sup.access.copied");
+      input.select(); // bleibt markiert, falls der Browser das Kopieren verweigert
+      if (await copyText(link)) copy.textContent = t("sup.access.copied");
     });
     box.append(input, copy, el("span", DIM + "margin-left:10px;", t("sup.access.expires", { time: new Date(expiresAt).toLocaleString() })));
     this.#newLink.replaceChildren(box);
@@ -406,8 +402,7 @@ export class SupportPanel {
       copy.addEventListener("click", async () => {
         const md = await apiFetch(`${path}${path.includes("?") ? "&" : "?"}lang=${lang}&format=md`, init);
         if (md.ok) {
-          await navigator.clipboard.writeText(await md.text());
-          showToast(t("an.copied"), { variant: "info" });
+          if (await copyText(await md.text())) showToast(t("an.copied"), { variant: "info" });
         }
       });
       bar.append(copy);

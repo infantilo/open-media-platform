@@ -364,6 +364,24 @@ var messages = {
 addMessages("de", messages.de);
 addMessages("en", messages.en);
 
+// ui/kit/insecure-context.ts
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const host2 = document.activeElement?.parentElement ?? document.body;
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0;";
+    host2.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}
+
 // ui/kit/visible-interval.ts
 function visibleInterval(fn, ms, hidden = () => globalThis.document?.hidden === true) {
   let last = Date.now();
@@ -2087,14 +2105,9 @@ var IntercomAdmin = class extends HTMLElement {
         p1: g.audio.mic_out
       })));
       row.append(btn(t("icom.guest.copy"), async () => {
-        try {
-          await navigator.clipboard.writeText(g.url ?? "");
-          showToast(t("icom.guest.copied"));
-        } catch {
-          showToast(t("icom.guest.copyFailed", {
-            p0: g.url ?? ""
-          }));
-        }
+        showToast(await copyText(g.url ?? "") ? t("icom.guest.copied") : t("icom.guest.copyFailed", {
+          p0: g.url ?? ""
+        }));
       }), btn(t("icom.guest.delete"), async () => {
         await apiFetch(`/api/v1/ext/intercom/guests/${g.id}`, {
           method: "DELETE"

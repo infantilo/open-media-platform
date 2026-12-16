@@ -14,6 +14,7 @@
 // s. sse.Hub). Über apiFetch() (connection.ts) statt rohem fetch — ein
 // Fehlschlag setzt den geteilten ConnectionMonitor auf "degraded" statt
 // still zu bleiben.
+import { randomId } from "../kit/insecure-context.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
 import { demandText, groupByHost, loadText, type StartPlan } from "./workflow-plan-logic.ts";
@@ -1767,7 +1768,7 @@ class WorkflowsView extends HTMLElement {
     addScheduleBtn.textContent = tt("wf.ec5db6");
     addScheduleBtn.style.cssText = "font-size:11px;cursor:pointer;margin-bottom:8px;";
     addScheduleBtn.addEventListener("click", () => {
-      this.#formSchedules.push({ id: crypto.randomUUID(), kind: "daily", action: "start" });
+      this.#formSchedules.push({ id: randomId(), kind: "daily", action: "start" });
       this.#render();
     });
     form.appendChild(addScheduleBtn);

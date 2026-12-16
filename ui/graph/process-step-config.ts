@@ -13,6 +13,7 @@
 //
 // Die gesamte Fachlogik (Variablen-Katalog, Regel-Baukasten, Dauern,
 // Pflichtfelder) liegt DOM-frei in process-step-config-logic.ts.
+import { copyText } from "../kit/insecure-context.ts";
 import { t as tt } from "../shell/i18n.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
 import { apiFetch } from "../shell/connection.ts";
@@ -2980,23 +2981,6 @@ function buildForm(step: DraftStep, ctx: StepConfigContext, vars: VariableOption
       return buildInfoOnly(tt("psc.3ee9be"), cfg);
     default:
       return buildInfoOnly(tt("psc.7cc481"), cfg);
-  }
-}
-
-// Zwischenablage; ohne sicheren Kontext (http im Netz) fehlt navigator.clipboard, dann über ein verstecktes Textfeld.
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.style.cssText = "position:fixed;opacity:0;";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
   }
 }
 

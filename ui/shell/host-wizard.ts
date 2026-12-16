@@ -35,6 +35,7 @@
 // sich gegenseitig verwirren — für einen von einem Admin geführten
 // Onboarding-Schritt keine praxisrelevante Lücke, nicht weiter
 // abgesichert.
+import { copyText } from "../kit/insecure-context.ts";
 import { t, t as tt } from "./i18n.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
 
@@ -332,18 +333,14 @@ class HostWizard extends HTMLElement {
 
   async #copySnippet() {
     const text = this.#buildSnippet();
-    try {
-      await navigator.clipboard.writeText(text);
-      this.#copyFeedback = true;
-      this.#render();
-      window.setTimeout(() => {
-        this.#copyFeedback = false;
-        if (this.#step === "provision") this.#render();
-      }, 1500);
-    } catch {
-      // Kein Clipboard-Zugriff (z. B. unsicherer Kontext) — das Snippet
-      // steht als <pre> ohnehin sichtbar zum manuellen Markieren da.
-    }
+    // Scheitert das Kopieren, steht das Snippet als <pre> ohnehin zum Markieren da.
+    if (!await copyText(text)) return;
+    this.#copyFeedback = true;
+    this.#render();
+    window.setTimeout(() => {
+      this.#copyFeedback = false;
+      if (this.#step === "provision") this.#render();
+    }, 1500);
   }
 
   #render() {

@@ -5,6 +5,7 @@
 // `deno test` geprüft) — dieses Modul bindet sie nur an DOM-/Fetch-/
 // EventSource-APIs.
 
+import { randomId } from "../kit/insecure-context.ts";
 import { essenceView, FIELDS as REDUNDANCY_FIELDS, redundantEssences, type Essence as RedundancyEssence, type EssenceView as RedundancyView } from "./redundancy-logic.ts";
 import { TallyBoard, tallyLabel } from "./tally-logic.ts";
 import { t as tt, tLoose } from "../shell/i18n.ts";
@@ -4177,7 +4178,7 @@ export class FlowCanvas extends HTMLElement {
     const memberGroupIds = items.groupIds.filter((id) => this.#selectedIds.has(id));
     if (memberNodeIds.length + memberGroupIds.length < 2) return;
 
-    const newGroupId = crypto.randomUUID();
+    const newGroupId = randomId();
     this.#groupTree = createGroup(this.#groupTree, newGroupId, label, this.#scope, memberNodeIds, memberGroupIds);
 
     const memberPositions = [...memberNodeIds, ...memberGroupIds]

@@ -1,6 +1,7 @@
 // KI-Zugang (UMSETZUNG.md Kapitel 119): Knopf „KI“ in der Kopfzeile und Dialog mit wartenden Anträgen (Freigabe durch einen
 // Menschen), Vorschlägen und eigenen Zugängen; die Verwaltung liegt in agent-admin.ts. Alle Texte aus der Anlage
 // und von der KI werden als Text gesetzt, nie als HTML.
+import { copyText } from "../kit/insecure-context.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { showToast } from "../kit/omp-toast.ts";
@@ -255,8 +256,7 @@ export class AgentMenu {
       el("div", DIM, t("agent.token.hint")),
       area(this.#token, 2),
       button(t("agent.copy"), async () => {
-        await navigator.clipboard?.writeText(this.#token);
-        showToast(t("agent.copied"), { variant: "info" });
+        if (await copyText(this.#token)) showToast(t("agent.copied"), { variant: "info" });
       }),
       el("div", DIM + "margin-top:6px;", t("agent.token.config")),
       area(clientConfig(location.origin), 12),

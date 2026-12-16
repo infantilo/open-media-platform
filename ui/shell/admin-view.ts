@@ -18,6 +18,7 @@
 // Audit-Log reagiert auf "audit.appended" (neu, audit.go) statt alle
 // paar Sekunden zu pollen. Poll bleibt nur als deutlich langsamerer
 // Reconnect-/Fallback-Pfad (AUDIT_POLL_FALLBACK_INTERVAL_MS).
+import { copyText } from "../kit/insecure-context.ts";
 import { originBadge, originDetails } from "../kit/catalog-origin.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { type I18nKey, t, t as tt } from "./i18n.ts";
@@ -4463,15 +4464,12 @@ class AdminView extends HTMLElement {
     copyBtn.textContent = tt("adm.c5ce55");
     copyBtn.style.cssText = "font-size:11px;cursor:pointer;";
     copyBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(this.#buildClusterJoinSnippet());
-        copyBtn.textContent = tt("adm.70dfc1");
-        window.setTimeout(() => {
-          copyBtn.textContent = tt("adm.c5ce55");
-        }, 1500);
-      } catch {
-        // Kein Clipboard-Zugriff — <pre> steht ohnehin zum manuellen Markieren da.
-      }
+      // Scheitert das Kopieren, steht das Skript als <pre> ohnehin zum Markieren da.
+      if (!await copyText(this.#buildClusterJoinSnippet())) return;
+      copyBtn.textContent = tt("adm.70dfc1");
+      window.setTimeout(() => {
+        copyBtn.textContent = tt("adm.c5ce55");
+      }, 1500);
     });
     const joinBtn = document.createElement("button");
     joinBtn.type = "button";

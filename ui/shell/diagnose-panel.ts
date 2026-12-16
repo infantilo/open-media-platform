@@ -5,6 +5,7 @@
 // Filter (Suche, Stufe, Zeitraum, Node) laufen auf dem Server. Ein Klick auf
 // "Einzelmeldungen" oder "Vorgang zeigen" springt mit dem passenden Filter in
 // die Meldungsliste; Filter-Chips zeigen, was gerade eingegrenzt ist.
+import { copyText } from "../kit/insecure-context.ts";
 import { t } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 import { classify, codeBadge, type ErrorCode, helpBlock, loadErrorCodes, lookup } from "./errorcodes.ts";
@@ -399,7 +400,7 @@ export class DiagnosePanel {
         const copy = el("button", "font-size:11px;cursor:pointer;", t("dg.copy"));
         copy.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          void navigator.clipboard?.writeText(`${e.occurredAt} ${e.level} ${e.message}`);
+          void copyText(`${e.occurredAt} ${e.level} ${e.message}`);
         });
         btns.appendChild(copy);
         det.appendChild(btns);

@@ -1,6 +1,7 @@
 // Administration → Produktion → Intercom (Kapitel 47): Kanäle, Teilnehmer (mit Kanal-Matrix), Gäste und Betriebsstatus.
 // Explizites Speichern (Entwurf lokal, ein PUT); Gäste und Zugangslinks laufen über eigene Endpunkte und wirken sofort.
 
+import { copyText } from "../../kit/insecure-context.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, dateLocale, directory, showToast, t as tt } from "../host.ts";
 import { layoutEditor } from "./intercom-layout-editor.ts";
@@ -642,12 +643,7 @@ class IntercomAdmin extends HTMLElement {
       row.append(el("strong", "", g.name), el("span", DIM + "font-size:12px;", tt("icom.guest.until", { p0: fmt.format(new Date(g.expires)) })));
       if (g.audio) row.append(el("span", DIM + "font-size:12px;", tt("icom.guest.audioPorts", { p0: g.audio.ret_in, p1: g.audio.mic_out })));
       row.append(btn(tt("icom.guest.copy"), async () => {
-        try {
-          await navigator.clipboard.writeText(g.url ?? "");
-          showToast(tt("icom.guest.copied"));
-        } catch {
-          showToast(tt("icom.guest.copyFailed", { p0: g.url ?? "" }));
-        }
+        showToast(await copyText(g.url ?? "") ? tt("icom.guest.copied") : tt("icom.guest.copyFailed", { p0: g.url ?? "" }));
       }), btn(tt("icom.guest.delete"), async () => {
         await apiFetch(`/api/v1/ext/intercom/guests/${g.id}`, { method: "DELETE" });
         await this.#load();

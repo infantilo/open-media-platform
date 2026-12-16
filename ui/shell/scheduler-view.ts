@@ -30,6 +30,7 @@
 //   (09:00–17:00, Kind aus einer kleinen Auswahl), kein Klick-Zieh-Neu-
 //   Anlegen direkt auf leerer Fläche — reduziert Aufwand deutlich, ohne
 //   Funktion zu verlieren (danach normal ziehbar).
+import { randomId } from "../kit/insecure-context.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
@@ -324,8 +325,8 @@ class SchedulerView extends HTMLElement {
 
   #addSchedulePair(wf: Workflow, kind: Schedule["kind"]) {
     const schedules = wf.definition.schedules ?? [];
-    const start: Schedule = { id: crypto.randomUUID(), kind, action: "start", timeOfDay: "09:00" };
-    const stop: Schedule = { id: crypto.randomUUID(), kind, action: "stop", timeOfDay: "17:00" };
+    const start: Schedule = { id: randomId(), kind, action: "start", timeOfDay: "09:00" };
+    const stop: Schedule = { id: randomId(), kind, action: "stop", timeOfDay: "17:00" };
     if (kind === "once") {
       const at = new Date(this.#anchorDate);
       const stopAt = new Date(this.#anchorDate);
@@ -1852,8 +1853,8 @@ class SchedulerView extends HTMLElement {
   }
 
   #buildPair(kind: Schedule["kind"], date: Date, startMin: number, stopMin: number): Schedule[] {
-    const start: Schedule = { id: crypto.randomUUID(), kind, action: "start" };
-    const stop: Schedule = { id: crypto.randomUUID(), kind, action: "stop" };
+    const start: Schedule = { id: randomId(), kind, action: "start" };
+    const stop: Schedule = { id: randomId(), kind, action: "stop" };
     if (kind === "once") {
       const a = new Date(date);
       a.setHours(0, startMin, 0, 0);
