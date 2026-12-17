@@ -57,6 +57,7 @@ func TestGrafikInAusgabe(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(tpl, "rot.ograf.json"), []byte(`{"name":"Rot"}`), 0o644)
 	_ = os.WriteFile(filepath.Join(tpl, "scene.json"), []byte(`{"format":"omp-ograf-scene/1","width":1920,"height":1080,"elements":[`+
 		`{"id":"r","kind":"rect","x":0,"y":0,"w":960,"h":1080,"rotation":0,"opacity":1,"fill":"#ff0000","anim":{"in":{"type":"fade","ms":200,"delay":0,"ease":"linear"}}}]}`), 0o644)
+	t.Setenv("OMP_CHROMIUM_NO_SANDBOX", "1") // Prüfumgebungen (CI) erlauben Chromium oft keine Benutzer-Sandbox
 	t.Setenv("OMP_OGRAF_TEMPLATES", filepath.Join(dir, "tpl"))
 
 	a := filepath.Join(dir, "a.mp4")
@@ -125,6 +126,7 @@ export default class G extends HTMLElement {
   async stopAction() { this.a = this.box.animate([{opacity:1},{opacity:0}], {duration:400, fill:"forwards"}); await this.a.finished; return {statusCode:200}; }
   async dispose() { return {statusCode:200}; }
 }`), 0o644)
+	t.Setenv("OMP_CHROMIUM_NO_SANDBOX", "1") // Prüfumgebungen (CI) erlauben Chromium oft keine Benutzer-Sandbox
 	t.Setenv("OMP_OGRAF_TEMPLATES", filepath.Join(dir, "tpl"))
 	a := filepath.Join(dir, "a.mp4")
 	numbered(t, a, 100, 20, "-c:v", "libx264", "-crf", "1", "-c:a", "aac")

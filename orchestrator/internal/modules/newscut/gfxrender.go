@@ -249,7 +249,7 @@ func renderGraphics(ctx context.Context, d Doc, rate review.Rate, width, height 
 
 	res, err := c.call(ctx, "Target.createTarget", map[string]any{"url": "about:blank"})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w %s (ohne Benutzer-Sandbox: OMP_CHROMIUM_NO_SANDBOX=1)", err, stderr.String())
 	}
 	var tgt struct {
 		TargetID string `json:"targetId"`
