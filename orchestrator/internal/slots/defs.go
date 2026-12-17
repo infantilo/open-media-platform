@@ -54,6 +54,13 @@ func Defs() []Def {
 			Profiles: map[string]ProfileDef{"lipsync": v1(true)}, Ports: videoAudioDataPorts(),
 		},
 		{
+			// Sendeverzögerung des Programmtons (Radio): andere Funktion als der A/V-Delay (Lippensynchronität). Kein MCR-Platz; Workflows und die
+			// Radio-Oberfläche nutzen den Node. Pflichtaktion `dump` (Betriebssicherheit im Sender).
+			Type: "audiodelay", Kind: KindNode, Label: both("Sendeverzögerung (Audio)", "Broadcast delay (audio)"), DefaultNode: "omp-audio-delay",
+			Profiles: map[string]ProfileDef{"broadcast-delay": v1(true)},
+			Ports: map[string]PortDef{"audio-in": {Dir: "receiver", Format: "audio"}, "emergency-in": {Dir: "receiver", Format: "audio"}, "audio-out": {Dir: "sender", Format: "audio"}},
+		},
+		{
 			Type: "splitter", Kind: KindNode, Label: both("Ton-Teiler", "Audio splitter"), DefaultNode: "omp-audio-split",
 			Profiles: map[string]ProfileDef{"audio-split": v1(true)},
 			Ports:    map[string]PortDef{"audio-in": {Dir: "receiver", Format: "audio"}, "audio-out": {Dir: "sender", Format: "audio", Multi: true}},

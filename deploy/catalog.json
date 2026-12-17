@@ -539,6 +539,7 @@
   },
   {
     "type": "omp-audio-delay",
+    "provides": [{"type": "audiodelay", "profiles": {"broadcast-delay": 1}}],
     "label": "Audio Delay (Radio)",
     "runner": "process",
     "command": ["../nodes/target/release/omp-audio-delay"],
