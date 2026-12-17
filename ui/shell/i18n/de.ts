@@ -120,6 +120,7 @@ export const de = {
   "op.home.taskError": "Aufgaben aus {module} nicht ladbar: {message}",
   "op.home.hello": "Willkommen, {name}",
   "op.home.open": "Öffnen",
+  "op.home.unavailable": "Zurzeit nicht verfügbar (kein Anbieter erreichbar)",
   "op.home.back": "Arbeitsplatz",
   "op.task.col.kind": "Art",
   "op.task.col.title": "Aufgabe",

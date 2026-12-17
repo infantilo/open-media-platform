@@ -71,7 +71,7 @@ Deno.test("Dienst-Bundles: erkannt, erneuter Versuch mit neuer Adresse", () => {
   assertEquals(retryUrl("/a.js?v=1", 1), "/a.js?v=1&r=1");
 });
 
-import { applySlots, resolveTile, type SlotInfo, type WorkTile } from "./modules-logic.ts";
+import { applySlots, resolveTile, missingSlotTiles, type SlotInfo, type WorkTile } from "./modules-logic.ts";
 
 const mk = (id: string, module: string, label = id): WorkTile => ({ id, module, label, element: "x", bundle: "/b.js" });
 const SLOTS: SlotInfo[] = [
@@ -107,4 +107,17 @@ Deno.test("resolveTile: slot:<typ> und alte Kachel-ID", () => {
   if (resolveTile(tiles, "slot:intercom")?.id !== "extsvc:intercom") throw new Error("slot:");
   if (resolveTile(tiles, "extsvc:intercom")?.id !== "extsvc:intercom") throw new Error("alt");
   if (resolveTile(tiles, "slot:nope") !== undefined) throw new Error("unbekannt");
+});
+
+Deno.test("missingSlotTiles: Platzhalter für Dienst-Plätze ohne Kachel, nur mit Recht", () => {
+  const slots: SlotInfo[] = [
+    { type: "intercom", kind: "service", label: { de: "Intercom" }, home: { section: "tools", order: 10 }, tileNeeds: ["intercom.use"] },
+    { type: "newscut", kind: "service", label: { de: "News Cut" }, home: { section: "tools", order: 30 }, tileNeeds: ["newscut.*"] },
+    { type: "normalizer", kind: "node" },
+  ];
+  const have: WorkTile[] = [{ id: "newscut:cut", module: "newscut", label: "News Cut", element: "x", bundle: "y", slot: "newscut" }];
+  const got = missingSlotTiles(have, slots, "de", (n) => n.includes("intercom.use"));
+  assertEquals(got.map((x) => x.slot), ["intercom"]);
+  assertEquals(got[0]!.unavailable, true);
+  assertEquals(missingSlotTiles(have, slots, "de", () => false), []);
 });

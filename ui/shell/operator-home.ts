@@ -9,7 +9,7 @@ import "./upcoming.ts";
 import { getDirectory, getMyFeatures, getMyProcesses, getMyTasks } from "./features-api.ts";
 import "./process-desk.ts";
 import { ensureBundle, getModules, getSlots } from "./modules-registry.ts";
-import { applySlots, isServiceBundle, workTiles, type WorkTile } from "./modules-logic.ts";
+import { applySlots, isServiceBundle, missingSlotTiles, workTiles, type WorkTile } from "./modules-logic.ts";
 import { type Directory, groupName, hasAnyFeature } from "../kit/features.ts";
 import { dueText, problemKey, sortTasks, stateKey, summarize, type Task, tasksOf } from "./task-logic.ts";
 import { tLoose } from "./i18n.ts";
@@ -32,7 +32,9 @@ export async function loadWorkTiles(): Promise<WorkTile[]> {
   const [mods, feats, slotList] = await Promise.all([getModules(), getMyFeatures(true), getSlots()]);
   // Wer alles darf (globales „configure“ bzw. Bootstrap-Modus ohne Nutzer), hat die Ansichten als Tabs — kein Arbeitsplatz.
   if (feats?.all) return [];
-  const tiles = applySlots(workTiles(mods, getLang(), (needs) => hasAnyFeature(feats, needs)), slotList, getLang());
+  const has = (needs: string[]) => hasAnyFeature(feats, needs);
+  const tiles = applySlots(workTiles(mods, getLang(), has), slotList, getLang());
+  tiles.push(...missingSlotTiles(tiles, slotList, getLang(), has));
   // Kachel „Prozesse“ (Unterseite mit Startkarten und Aufgaben): nur, wenn der Person Prozesse angeboten werden oder Aufgaben gehören
   const [procs, mine] = await Promise.all([getMyProcesses(), getMyTasks()]);
   if (procs.length > 0 || (mine?.tasks ?? []).some((x) => x.module === "process")) tiles.push(PROCESS_TILE());
@@ -264,9 +266,13 @@ export class OperatorHome extends HTMLElement {
     for (const tile of this.#tiles) {
       const mine = tasksOf(this.#tasks, tile.module);
       const sum = summarize(mine);
-      const a = el("a");
+      const a = el(tile.unavailable ? "div" : "a") as HTMLElement;
       a.className = "oh-card";
-      a.href = tileHref(tile.id);
+      if (tile.unavailable) {
+        a.dataset.unavailable = "1";
+        a.style.opacity = "0.55";
+        a.style.cursor = "default";
+      } else (a as HTMLAnchorElement).href = tileHref(tile.id);
       a.dataset.role = "tile";
       a.dataset.tile = tile.id;
       const ico = el("div", "", iconFor(tile.module, tile.icon));
@@ -274,6 +280,11 @@ export class OperatorHome extends HTMLElement {
       const nm = el("div", "", tile.label);
       nm.className = "oh-name";
       a.append(ico, nm);
+      if (tile.unavailable) {
+        a.append(el("div", "color:var(--omp-text-dim);font-size:12px;", t("op.home.unavailable")));
+        grid.append(a);
+        continue;
+      }
       const line = el("div");
       line.className = "oh-meta";
       if (!this.#loaded) line.append(el("span", "color:var(--omp-text-dim);", "…"));

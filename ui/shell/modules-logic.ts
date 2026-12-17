@@ -42,6 +42,8 @@ export interface WorkTile {
   slot?: string;
   /** Symbolname des Platzes (die Shell ordnet ihm ein Zeichen zu). */
   icon?: string;
+  /** Platzhalter: der Platz hat (gerade) keinen erreichbaren Anbieter; die Kachel ist nicht bedienbar. */
+  unavailable?: boolean;
 }
 
 /** Anbieter eines Platzes (GET /api/v1/slots). */
@@ -58,6 +60,7 @@ export interface SlotInfo {
   label?: Record<string, string>;
   icon?: string;
   home?: { section: string; order: number };
+  tileNeeds?: string[];
   providers?: SlotProviderInfo[];
   binding?: { provider: string; source: string };
 }
@@ -81,6 +84,19 @@ export function applySlots(tiles: WorkTile[], slots: SlotInfo[], lang: string): 
   const sorted = idx.map((i) => out[i]!).sort((a, b) => order(a) - order(b));
   idx.forEach((i, k) => (out[i] = sorted[k]!));
   return out;
+}
+
+/**
+ * Platzhalter für Dienst-Plätze, deren Kachel fehlt (kein Anbieter gewählt, Modul/Dienst nicht erreichbar), wenn die Person das Recht dazu hat:
+ * so bleibt sichtbar, dass die Funktion existiert, statt dass die Kachel verschwindet. Nicht bedienbar (`unavailable`).
+ */
+export function missingSlotTiles(tiles: WorkTile[], slots: SlotInfo[], lang: string, has: (needs: string[]) => boolean): WorkTile[] {
+  const out: WorkTile[] = [];
+  for (const s of slots) {
+    if (s.kind !== "service" || !s.home || !(s.tileNeeds ?? []).length || tiles.some((x) => x.slot === s.type) || !has(s.tileNeeds!)) continue;
+    out.push({ id: `slot:${s.type}`, module: s.type, label: pickLabel(s.label, lang, s.type), element: "", bundle: "", slot: s.type, icon: s.icon, unavailable: true });
+  }
+  return out.sort((a, b) => (slots.find((s) => s.type === a.slot)?.home?.order ?? 0) - (slots.find((s) => s.type === b.slot)?.home?.order ?? 0));
 }
 
 /** Findet die Kachel zur Adresse: `slot:<typ>` bedeutet die Kachel des Platzes, sonst die Kachel-ID (alte Adressen gelten weiter). */
