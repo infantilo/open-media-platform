@@ -153,8 +153,13 @@ export class DeckBroker {
   /** Tab aktivieren (null = Home). `fromDevice`: Bildschirm soll folgen. */
   focus(id: string | null, fromDevice = false) {
     if (id !== null && !this.#tabs.has(id)) return;
-    // Im Split: den fixierten Tab rechts zu wählen tauscht die Seiten (derselbe Tab nie doppelt).
-    if (this.#split && id !== null && id === this.#pinned && this.#active !== id) this.#pinned = this.#active;
+    // Im Split: den fixierten Tab am Gerät rechts zu wählen tauscht die Seiten (derselbe Tab nie doppelt).
+    // Holt der Bildschirm die fixierte Kachel nach vorn, bleibt alles stehen (links ist fixiert, rechts folgt nicht).
+    if (this.#split && id !== null && id === this.#pinned && this.#active !== id) {
+      if (!fromDevice) return;
+      this.#pinned = this.#active;
+      this.#persist();
+    }
     this.#active = id;
     if (id !== null) {
       const t = this.#tabs.get(id)!;

@@ -207,3 +207,18 @@ Deno.test("Split: kleine Decks haben keine Split-Taste; gemerkter fixierter Tab 
   assertEquals(big.b.composed!.keys[8]?.label, "A4");
   await big.done();
 });
+
+Deno.test("Split: Bildschirm-Klick auf die fixierte Kachel ändert nichts; Klick auf eine andere Kachel setzt nur die rechte Seite", async () => {
+  const { b, done } = await rig(memStore(), 0x006c);
+  b.attach("v", "Video", fakeEl(tagAdapter([], "V", 0)), "n1");
+  b.attach("a", "Audio", fakeEl(tagAdapter([], "A", 0)), "n2");
+  b.attach("m", "Viewer", fakeEl(tagAdapter([], "M", 0)), "n3");
+  b.focus("v");
+  b.setSplit(true); // links Video
+  b.focus("a"); // Bildschirm: Audio nach vorn → rechts
+  b.focus("v"); // Bildschirm: fixierte Kachel nach vorn → keine Änderung
+  assertEquals([b.pinned, b.active], ["v", "a"]);
+  b.focus("m");
+  assertEquals([b.pinned, b.active], ["v", "m"]);
+  await done();
+});
