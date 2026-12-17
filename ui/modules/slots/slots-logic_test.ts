@@ -8,8 +8,8 @@ const row = (over: Partial<SlotRow> = {}): SlotRow => ({
   ], binding: { provider: "b", source: "derived" }, ...over,
 });
 
-Deno.test("choosable: nur laufende Dienste eines Dienst-Platzes", () => {
-  if (choosable(row()).map((p) => p.name).join() !== "b") throw new Error("falsche Auswahl");
+Deno.test("choosable: laufende Dienste und eingebaute Module (nur wenn ein Dienst zur Wahl steht)", () => {
+  if (choosable(row()).map((p) => p.name).join() !== "m,b") throw new Error("falsche Auswahl");
   if (choosable(row({ kind: "node" })).length !== 0) throw new Error("Node-Plätze sind nicht wählbar");
 });
 

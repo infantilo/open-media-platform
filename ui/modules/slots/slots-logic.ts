@@ -7,9 +7,11 @@ export interface SlotRow {
   binding: { provider: string; source: string; inline?: boolean }; warnings?: string[];
 }
 
-/** Anbieter eines Dienst-Platzes, die man wählen kann: nur laufende Dienste (das Gateway lehnt andere ab). */
+/** Anbieter eines Dienst-Platzes, die man wählen kann: laufende Dienste, dazu die eingebauten Module, sobald es einen Dienst zur Wahl gibt. */
 export function choosable(row: SlotRow): SlotProv[] {
-  return row.kind === "service" ? row.providers.filter((p) => p.kind === "service" && p.running) : [];
+  if (row.kind !== "service") return [];
+  const svc = row.providers.filter((p) => p.kind === "service" && p.running);
+  return svc.length === 0 ? [] : [...row.providers.filter((p) => p.kind === "module" && p.running), ...svc];
 }
 
 /** Wahl der Auswahlliste: gespeicherte Wahl, sonst leer (= automatisch). */
