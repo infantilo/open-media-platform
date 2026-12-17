@@ -123,3 +123,4 @@ Kennungen von Sprechstellen (`partyId`, `stations`, `parties`) und Kanälen (`ch
 undurchsichtig: Ein Dienst darf Zahlen oder Text vergeben. Gespeicherte Daten mit Zahlen bleiben gültig. Eine rein dezimale
 Kennung (ohne führende Null) geht als JSON-Zahl über die Leitung, jede andere als Text; ein Dienst, der Zahlen vergibt, merkt
 keinen Unterschied. Die Plattform sortiert und vergleicht Kennungen nur als Text und rechnet nie mit ihnen.
+Das mitgelieferte Intercom vergibt Zahlen und lehnt Text-Kennungen ausdrücklich ab (kein stilles Umdeuten); Dienste mit Text-Kennungen sind damit austauschbar.

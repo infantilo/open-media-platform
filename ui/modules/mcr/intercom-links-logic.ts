@@ -1,7 +1,15 @@
 // Reine Logik der Intercom-Verknüpfungen eines Events (Kap. 114.3, Datenform s. orchestrator/internal/modules/mcr/links.go).
 
-export interface LinkMember { type: "role" | "user" | "group" | "party" | "sender"; role?: string; name?: string; partyId?: number; mode?: "both" | "talk" | "listen" }
-export interface LinkTarget { type: "existing" | "event" | "line"; channelId?: number; name?: string; lineId?: string; lineAudio?: boolean; lineReturn?: boolean }
+/** Kennung bei einem Dienst: Zahl oder Text (die Plattform wertet sie nicht aus). */
+export type Ref = number | string;
+
+/** Aus einem Formularwert: rein dezimal → Zahl (wie alte Daten), sonst Text; leer → undefined. */
+export function refOf(v: string): Ref | undefined {
+  return v === "" ? undefined : /^(0|[1-9][0-9]*)$/.test(v) ? Number(v) : v;
+}
+
+export interface LinkMember { type: "role" | "user" | "group" | "party" | "sender"; role?: string; name?: string; partyId?: Ref; mode?: "both" | "talk" | "listen" }
+export interface LinkTarget { type: "existing" | "event" | "line"; channelId?: Ref; name?: string; lineId?: string; lineAudio?: boolean; lineReturn?: boolean }
 export interface Link { id: string; channel: LinkTarget; members: LinkMember[] }
 export interface LinkSet { leadMinutes?: number; links: Link[] }
 

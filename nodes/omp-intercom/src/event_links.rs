@@ -278,6 +278,17 @@ impl Admin {
 mod tests {
     use super::*;
 
+    /// Dieses Intercom vergibt Zahlen als Kennungen; eine Text-Kennung wird sauber abgelehnt (nicht still umgedeutet).
+    #[test]
+    fn text_kennungen_werden_abgelehnt() {
+        let ok: Result<EventLinks, _> = serde_json::from_value(json!({"name": "E", "channels": [{"key": "a", "existing": 3, "members": [{"parties": [7], "talk": true}]}]}));
+        assert!(ok.is_ok());
+        let bad: Result<EventLinks, _> = serde_json::from_value(json!({"name": "E", "channels": [{"key": "a", "existing": "kanal-a", "members": []}]}));
+        assert!(bad.is_err());
+        let bad: Result<EventLinks, _> = serde_json::from_value(json!({"name": "E", "channels": [{"key": "a", "members": [{"parties": ["p-1"]}]}]}));
+        assert!(bad.is_err());
+    }
+
     fn admin() -> Admin {
         let mut a = Admin::open(None).expect("admin");
         a.cfg = serde_json::from_value(json!({

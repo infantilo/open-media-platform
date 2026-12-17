@@ -44,7 +44,7 @@ export function openInterfaceDialog(opts: InterfaceDialogOptions): Promise<Workf
     );
     overlay.append(box);
 
-    let stations: { id: number; name: string }[] = [];
+    let stations: { id: number | string; name: string }[] = [];
     void fetch("/api/v1/mcr/intercom/options").then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!d?.parties?.length) return;
       stations = d.parties;
@@ -140,13 +140,13 @@ export function openInterfaceDialog(opts: InterfaceDialogOptions): Promise<Workf
             const list = el("span", "display:flex;gap:8px;flex-wrap:wrap;align-items:center;");
             list.setAttribute("data-role", "wfi-stations");
             list.append(el("span", DIM, t("wfi.stations")));
-            const known = [...stations, ...(spec.stations ?? []).filter((id) => !stations.some((s) => s.id === id)).map((id) => ({ id, name: `#${id}` }))];
+            const known = [...stations, ...(spec.stations ?? []).filter((id) => !stations.some((s) => String(s.id) === String(id))).map((id) => ({ id, name: `#${id}` }))];
             for (const s of known) {
               const box = el("input", "");
               box.type = "checkbox";
-              box.checked = !!spec.stations?.includes(s.id);
+              box.checked = !!spec.stations?.some((x) => String(x) === String(s.id));
               box.addEventListener("change", () => {
-                const next = box.checked ? [...(spec.stations ?? []), s.id] : (spec.stations ?? []).filter((id) => id !== s.id);
+                const next = box.checked ? [...(spec.stations ?? []), s.id] : (spec.stations ?? []).filter((id) => String(id) !== String(s.id));
                 apply(setReturn(work!, port.name, { ...spec, stations: next }));
               });
               const label = el("label", "display:flex;gap:3px;align-items:center;");
