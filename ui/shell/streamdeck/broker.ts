@@ -66,6 +66,8 @@ export class DeckBroker {
   /** Gerät wählt einen Tab: Bildschirm soll folgen (Kachel nach vorn). */
   onFocusRequest: (id: string | null) => void = () => {};
   onError: (e: unknown) => void = (e) => console.warn("[streamdeck]", e);
+  /** Aktiver/fixierter Tab oder Split hat sich geändert (Kachel-Hervorhebung am Bildschirm). */
+  onViewChange: () => void = () => {};
 
   constructor(dev: DeckDevice, raster: Rasterizer = canvasRasterizer, store: SplitStore = localSplitStore) {
     this.#dev = dev;
@@ -208,6 +210,7 @@ export class DeckBroker {
     if (act) act.page = Math.min(act.page, c.contentPages - 1);
     if (pin) pin.page = Math.min(pin.page, c.leftPages - 1);
     this.#renderer.set(c.keys, c.dials);
+    this.onViewChange();
   }
 
   /** Sendet ausstehende Bilder sofort (Tests/Schließen). */

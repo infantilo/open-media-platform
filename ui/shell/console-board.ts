@@ -105,6 +105,16 @@ export class ConsoleBoard extends HTMLElement {
   // Node-UI-Bundles) — #bringToFront feuert auf jedes Pointerdown in der
   // Kachel, nicht nur beim Ziehen.
   #topRoleId: string | null = null;
+  #focusKey = "";
+  #offView: (() => void) | null = null;
+  // Klicks im isolierten iframe erreichen die Shell nicht (kein pointerdown): dort meldet nur der Fokuswechsel des Fensters, welche Kachel bedient wird.
+  #onWindowBlur = () => {
+    setTimeout(() => {
+      const ae = document.activeElement;
+      if (!(ae instanceof HTMLIFrameElement)) return;
+      for (const [id, tile] of this.#tiles) if (tile.content.contains(ae)) return this.#bringToFront(id);
+    }, 0);
+  };
   #taskbar!: HTMLDivElement;
   #presetSelect!: HTMLSelectElement;
   #username = "";
@@ -189,10 +199,33 @@ export class ConsoleBoard extends HTMLElement {
       if (this.#maximizedRoleId) this.#applyMaximizedSize(this.#maximizedRoleId);
     });
     this.#resizeObserver.observe(this);
+    addEventListener("blur", this.#onWindowBlur);
+    this.#offView = deckSession.onView(() => this.#updateFocus());
+  }
+
+  /** Hebt die bediente Kachel hervor (Rahmen + Titelleiste); mit geteiltem Deck links fixiert = Bernstein, rechts folgend = Blau. */
+  #updateFocus() {
+    const b = deckSession.broker;
+    const split = b?.split === true;
+    const pinned = split ? b?.pinned ?? null : null;
+    const key = `${this.#topRoleId}|${split}|${pinned}|${this.#tiles.size}`;
+    if (key === this.#focusKey) return;
+    this.#focusKey = key;
+    for (const [id, tile] of this.#tiles) {
+      let color = "";
+      if (split && id === pinned) color = "#c98a00";
+      else if (id === this.#topRoleId) color = split ? "#2a78c8" : "var(--omp-accent-cyan, #19d3f3)";
+      tile.wrapper.style.outline = color ? `2px solid ${color}` : "none";
+      tile.wrapper.style.outlineOffset = "-2px";
+      const head = tile.wrapper.firstElementChild as HTMLElement | null;
+      if (head) head.style.background = color ? `color-mix(in srgb, ${color} 30%, var(--omp-surface-raised))` : "var(--omp-surface-raised)";
+    }
   }
 
   disconnectedCallback() {
     this.#resizeObserver?.disconnect();
+    this.#offView?.();
+    removeEventListener("blur", this.#onWindowBlur);
     // Das Gerät gehört der App (bleibt beim Tab-Wechsel verbunden), die Kacheln dieser Ansicht nicht.
     for (const id of this.#tiles.keys()) deckSession.unregisterTab(id);
   }
@@ -613,6 +646,7 @@ export class ConsoleBoard extends HTMLElement {
     layout.zIndex = this.#nextZIndex++;
     tile.wrapper.style.zIndex = String(layout.zIndex);
     this.#topRoleId = roleId;
+    this.#updateFocus();
     deckSession.focusFromScreen(roleId);
     this.#saveLayouts();
   }

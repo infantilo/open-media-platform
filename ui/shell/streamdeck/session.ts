@@ -18,6 +18,7 @@ class DeckSession {
   #hotplug = false;
   #listeners = new Set<() => void>();
   #errListeners = new Set<(e: unknown) => void>();
+  #viewListeners = new Set<() => void>();
   /** Die Konsole hängt hier ein: Gerät hat Tab gewählt → Kachel nach vorn. */
   focusRequest: (id: string | null) => void = () => {};
 
@@ -35,6 +36,11 @@ class DeckSession {
   onError(cb: (e: unknown) => void) {
     this.#errListeners.add(cb);
     return () => this.#errListeners.delete(cb);
+  }
+  /** Aktiver/fixierter Tab oder Split geändert (für die Hervorhebung der Kacheln). */
+  onView(cb: () => void) {
+    this.#viewListeners.add(cb);
+    return () => this.#viewListeners.delete(cb);
   }
   #emit() {
     for (const l of this.#listeners) l();
@@ -58,9 +64,13 @@ class DeckSession {
     this.#broker?.stop();
     this.#broker = null;
     this.#dev = dev;
+    for (const l of this.#viewListeners) l();
     if (dev) {
       const b = new DeckBroker(dev);
       b.onFocusRequest = (id) => this.focusRequest(id);
+      b.onViewChange = () => {
+        for (const l of this.#viewListeners) l();
+      };
       b.onError = (e) => {
         console.warn("[streamdeck]", e);
         for (const l of this.#errListeners) l(e);
