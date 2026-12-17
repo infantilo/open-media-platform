@@ -107,7 +107,7 @@ go run ./cmd/serviceconformance -node http://<node>:<port> -token <Dienst-Token>
 ```
 
 prüft Manifest und Vertrag, die Form der Antworten, dass jede Route ohne Token gesperrt ist, dass unbekannte Routen 404 liefern
-und dass die Oberfläche ausgeliefert wird. Eine Implementierung gilt als vertragstreu, wenn alle Prüfungen bestehen. Dieselben
+und dass die Oberfläche ausgeliefert wird. Eine Implementierung gilt als vertragstreu, wenn alle Prüfungen bestehen. Die Prüfung meldet außerdem die erfüllten **Profile** des Platzes (aus den Rollen abgeleitet: `basis`, `deck`, `guest`, `event-return`, `event-links`, `notice`); das Pflichtprofil `basis` (`panels`, `status`) muss erfüllt sein. Als Gegenprobe gibt es die Attrappe `cmd/fakeintercom` (eigene Namen, Pfade und Rechte, kein Ton): ihr Test in der CI lässt die Prüfsuite gegen sie laufen. Dieselben
 Prüfungen laufen beim Entdecken im Gateway (ein Manifest, das den Vertrag verletzt, wird nicht übernommen).
 
 ## 7. Ein anderes Produkt einsetzen (Ablauf)
