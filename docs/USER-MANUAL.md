@@ -2088,7 +2088,7 @@ the console shows all assigned node interfaces at the same time as
 freely movable and scalable tiles (with exactly one role, its
 interface appears full-screen instead, without a tile frame):
 
-![Operator console "Regie 1": audio mixer, video mixer, graphics, two cameras (without an interface of their own) and program preview](screenshots/operator-konsole.png)
+![Operator console "MINI REGIEPLATZ": audio mixer, video mixer, graphics, two sources (without an interface of their own) and program preview](screenshots/operator-konsole.png)
 
 In this example the operator is entitled to operate all six roles via a workflow-wide binding
 ("Regie 1 (whole workflow)", section 7):

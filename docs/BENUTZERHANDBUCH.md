@@ -2118,7 +2118,7 @@ zeigt die Konsole alle zugewiesenen Node-Oberflächen gleichzeitig als
 frei verschieb- und skalierbare Kacheln (bei genau einer Rolle erscheint
 stattdessen deren Oberfläche vollflächig, ohne Kachel-Rahmen):
 
-![Operator-Konsole „Regie 1": Audiomischer, Bildmischer, Grafik, zwei Kameras (ohne eigene Oberfläche) und Programmvorschau](screenshots/operator-konsole.png)
+![Operator-Konsole „MINI REGIEPLATZ": Audiomischer, Bildmischer, Grafik, zwei Quellen (ohne eigene Oberfläche) und Programmvorschau](screenshots/operator-konsole.png)
 
 In diesem Beispiel ist der Operator per Workflow-weiter Bindung
 („Regie 1 (ganzer Workflow)", Abschnitt 7) auf allen sechs Rollen
