@@ -6,6 +6,7 @@ package mcr
 import (
 	"context"
 	"encoding/json"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"log/slog"
 	"strings"
 	"sync"
@@ -212,6 +213,11 @@ func (*Module) Tiles() []module.UITile {
 		Needs:   []string{"mcr.*"},
 		Element: "omp-mcr-view", Bundle: "/dist/modules/mcr.js",
 	}}
+}
+
+// Provides: dieses Modul füllt den Platz „mcr“ (Anbieter Nr. 0).
+func (*Module) Provides() []slots.Provision {
+	return []slots.Provision{{Slot: "mcr", Profiles: map[string]int{"basis": 1}}}
 }
 
 func (*Module) UI() []module.UITab {

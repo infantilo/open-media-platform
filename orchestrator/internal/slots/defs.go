@@ -1,0 +1,68 @@
+package slots
+
+// Defs ist die Tabelle der Plätze (feste Daten der Plattform). Neue Plätze kommen hier hinzu; der Sammler ändert sich dafür nicht.
+//
+// Home.Order folgt der Registrierungsreihenfolge der Module auf der Startseite; die genaue Stelle wird erst festgelegt, wenn die
+// Kachel aus den Plätzen gebaut wird (ungeprüft, keine Wirkung in dieser Stufe).
+func Defs() []Def {
+	both := func(de, en string) map[string]string { return map[string]string{"de": de, "en": en} }
+	v1 := func(required bool) ProfileDef { return ProfileDef{Version: 1, Required: required} }
+	return []Def{
+		{
+			Type: "intercom", Kind: KindService, Label: both("Intercom", "Intercom"), Icon: "headset",
+			Home:      &Home{Section: "tools", Order: 40},
+			TileNeeds: []string{"intercom.use", "intercom.admin"},
+			Profiles: map[string]ProfileDef{
+				"basis": v1(true), "deck": v1(false), "guest": v1(false), "event-return": v1(false), "event-links": v1(false), "notice": v1(false),
+			},
+			Roles: map[string][]string{
+				"basis":        {"panels", "status"},
+				"deck":         {"deck.state", "deck.command"},
+				"guest":        {"channels", "guest.create", "guest.revoke"},
+				"event-return": {"event.return.create", "event.return.delete"},
+				"event-links":  {"event.links.set", "event.links.delete"},
+				"notice":       {"panel.notice"},
+			},
+		},
+		{
+			Type: "newscut", Kind: KindService, Label: both("News Cut", "News Cut"), Icon: "scissors",
+			Home: &Home{Section: "tools", Order: 30}, TileNeeds: []string{"newscut.*"},
+			Profiles: map[string]ProfileDef{"basis": v1(true)},
+		},
+		{
+			Type: "mcr", Kind: KindService, Label: both("Hauptkontrollraum", "Master control room"), Icon: "control-room",
+			Home: &Home{Section: "tools", Order: 10}, TileNeeds: []string{"mcr.*"},
+			Profiles: map[string]ProfileDef{"basis": v1(true)},
+		},
+		{
+			Type: "normalizer", Kind: KindNode, Label: both("Normalizer", "Normalizer"), DefaultNode: "omp-normalizer",
+			Profiles: map[string]ProfileDef{"format": v1(true)}, Ports: videoAudioDataPorts(),
+		},
+		{
+			Type: "converter", Kind: KindNode, Label: both("Up-/Down-Converter", "Up/down converter"), Inline: true,
+			Profiles: map[string]ProfileDef{"format": v1(true)}, Ports: videoAudioDataPorts(),
+		},
+		{
+			Type: "avdelay", Kind: KindNode, Label: both("A/V-Delay", "A/V delay"), DefaultNode: "omp-avdelay", Inline: true,
+			Profiles: map[string]ProfileDef{"lipsync": v1(true)}, Ports: videoAudioDataPorts(),
+		},
+		{
+			Type: "splitter", Kind: KindNode, Label: both("Ton-Teiler", "Audio splitter"), DefaultNode: "omp-audio-split",
+			Profiles: map[string]ProfileDef{"audio-split": v1(true)},
+			Ports:    map[string]PortDef{"audio-in": {Dir: "receiver", Format: "audio"}, "audio-out": {Dir: "sender", Format: "audio", Multi: true}},
+		},
+		{
+			Type: "matrix", Kind: KindNode, Label: both("Ton-Matrix", "Audio matrix"), DefaultNode: "omp-audio-matrix",
+			Profiles: map[string]ProfileDef{"audio-matrix": v1(true)},
+			Ports:    map[string]PortDef{"audio-in": {Dir: "receiver", Format: "audio"}, "audio-out": {Dir: "sender", Format: "audio", Multi: true}},
+		},
+	}
+}
+
+func videoAudioDataPorts() map[string]PortDef {
+	return map[string]PortDef{
+		"video-in": {Dir: "receiver", Format: "video"}, "video-out": {Dir: "sender", Format: "video"},
+		"audio-in": {Dir: "receiver", Format: "audio"}, "audio-out": {Dir: "sender", Format: "audio"},
+		"data-in": {Dir: "receiver", Format: "data"}, "data-out": {Dir: "sender", Format: "data"},
+	}
+}

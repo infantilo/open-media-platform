@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 )
 
 // State eines Moduls in der Registry.
@@ -210,6 +212,20 @@ func (r *Registry) Info() []Info {
 			}
 		}
 		out = append(out, in)
+	}
+	return out
+}
+
+// SlotModules liefert für den Sammler der Plätze (Paket `slots`), welche Module welche Plätze füllen; nur Module mit `SlotProvider`.
+func (r *Registry) SlotModules() []slots.ModuleInfo {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []slots.ModuleInfo
+	for _, n := range r.order {
+		e := r.mods[n]
+		if sp, ok := e.m.(SlotProvider); ok {
+			out = append(out, slots.ModuleInfo{Name: n, Mounted: e.state == StateMounted, Provides: sp.Provides()})
+		}
 	}
 	return out
 }

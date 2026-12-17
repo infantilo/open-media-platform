@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"io"
 	"log/slog"
 	"net/http"
@@ -559,6 +560,24 @@ func (m *Module) liveServices() []live {
 		out = append(out, l)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].manifest.Name < out[j].manifest.Name })
+	return out
+}
+
+// SlotServices: die laufenden Dienste für den Sammler der Plätze (nur lesen): Name, Typ und die Rollen ihrer Routen.
+func (m *Module) SlotServices() []slots.ServiceInfo {
+	var out []slots.ServiceInfo
+	for _, l := range m.liveServices() {
+		if l.manifest.Kind == "" {
+			continue
+		}
+		var roles []string
+		for _, r := range l.manifest.Routes {
+			if r.Role != "" {
+				roles = append(roles, r.Role)
+			}
+		}
+		out = append(out, slots.ServiceInfo{Name: l.manifest.Name, Kind: l.manifest.Kind, Roles: roles})
+	}
 	return out
 }
 
