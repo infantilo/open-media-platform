@@ -11,12 +11,13 @@ export function eventSlotsEditor(initial: EventSlots | null | undefined, level: 
   const draw = () => {
     box.replaceChildren(note(t(level === "line" ? "mcr.lnslots.hint" : "mcr.evslots.hint")));
     for (const k of SLOT_KEYS) {
+      if (level === "line" && k === "multiviewer") continue; // die Wand gehört dem Event
       const names = [...(options[k] ?? [])];
       const cur = choice[k] ?? "";
       if (cur && !names.includes(cur)) names.push(cur);
       const sel = select([{ value: "", label: t(level === "line" ? "mcr.lnslots.global" : "mcr.evslots.global") }, ...names.map((n) => ({ value: n, label: n }))], cur);
       sel.addEventListener("change", () => (choice[k] = sel.value));
-      box.append(h("div", { class: "mcr-chain-head" }, h("span", { style: "min-width:260px" }, t(`mcr.slots.${k}` as "mcr.slots.normalizer")), sel));
+      box.append(h("div", { class: "mcr-chain-head" }, h("span", { style: "flex:0 0 300px" }, t(`mcr.slots.${k}` as "mcr.slots.normalizer")), sel));
     }
   };
   draw();

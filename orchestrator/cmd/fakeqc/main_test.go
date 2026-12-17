@@ -1,18 +1,17 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
 )
 
 // Die Attrappe erfüllt den Vertrag `qc` mit eigenen Pfaden und Namen.
@@ -38,40 +37,19 @@ func TestFakeQCErfuelltVertrag(t *testing.T) {
 	}
 }
 
-// roleCaller ruft die Rollen anhand des Manifests auf, wie es das Gateway tut (Pfad aus der Rolle, nie fest verdrahtet).
-type roleCaller struct {
-	base, token string
-	m           extsvc.Manifest
-}
+type secret string
 
-func (c roleCaller) Bindings() map[string]string { return map[string]string{"qc": serviceName} }
-func (c roleCaller) CallRole(ctx context.Context, kind, role string, params []string, body any, _ string) (int, []byte, error) {
-	for _, r := range c.m.Routes {
-		if r.Role != role {
-			continue
-		}
-		path := r.Path
-		for _, p := range params {
-			i, j := strings.Index(path, "{"), strings.Index(path, "}")
-			path = path[:i] + p + path[j+1:]
-		}
-		var rd io.Reader
-		if body != nil {
-			b, _ := json.Marshal(body)
-			rd = bytes.NewReader(b)
-		}
-		req, _ := http.NewRequestWithContext(ctx, r.Method, c.base+c.m.Base+path, rd)
-		req.Header.Set(tokenHeader, c.token)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return 0, nil, err
-		}
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, b, nil
+func (s secret) Secret(string) string { return string(s) }
+
+type memSet map[string][]byte
+
+func (m memSet) Get(k string) ([]byte, error) {
+	if v, ok := m[k]; ok {
+		return v, nil
 	}
-	return 0, nil, fmt.Errorf("Rolle %q fehlt", role)
+	return nil, module.ErrNotFound
 }
+func (m memSet) Put(k string, v []byte) error { m[k] = v; return nil }
 
 // Der Eingang prüft über die Attrappe: pass und fail kommen als Bericht an, ohne dass ein Pfad der Attrappe im Eingang steht.
 func TestEingangPruftUeberAttrappe(t *testing.T) {
@@ -80,7 +58,12 @@ func TestEingangPruftUeberAttrappe(t *testing.T) {
 	var m extsvc.Manifest
 	raw, _ := json.Marshal(manifest())
 	_ = json.Unmarshal(raw, &m)
-	svc := &review.Service{Remote: roleCaller{base: srv.URL, token: "tok", m: m}, Tools: &review.Tools{}}
+	// Das echte Gateway ruft die Rollen auf (Pfad aus dem Manifest, Dienst-Token), die Wahl kommt aus den Einstellungen.
+	gw := extsvc.NewWithService(m, registry.NodeView{APIBaseURL: srv.URL, InstanceID: "i1"}, secret("tok"), memSet{})
+	if err := gw.SetBinding("qc", serviceName); err != nil {
+		t.Fatal(err)
+	}
+	svc := &review.Service{Remote: gw, Tools: &review.Tools{}}
 	for file, want := range map[string]string{"/m/gut.mxf": review.OverallPass, "/m/fail.mxf": review.OverallFail} {
 		out, err := svc.QCEngineForTest().RunQC(context.Background(), file, review.QCProfile{ID: "standard", Version: 1}, nil)
 		if err != nil || out.Overall != want || len(out.Findings) != 1 {
