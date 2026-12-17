@@ -1105,6 +1105,8 @@ original file is never changed in the process.
 - **Settings** (administrators): form with the sections *Approval and checking* (mode, self-approval), *Segment rules*, *Quality control* (default profile, parallel checks; edit the profiles themselves under *Administration → Platform → QC profiles*, see below), *Review copy*, *Metadata form* (create fields, sort, type, mandatory, allowed values) and *Import*. Entries are checked before saving; the server checks in addition.
   The module can be switched off with `OMP_MODULES_DISABLE=review`; proxies are under `OMP_REVIEW_DIR` (default `data/review`).
 
+**Stream Deck (Review & Conform):** While a job is open in the review player, **Review** appears as a tab on the device: ◀ 1 / ▶ / 1 ▶, IN, OUT, ＋ Segment, ▶ Range, ■ (back to the cue point), ◀◀ 10 / 10 ▶▶, start/end, ◀◀ −2× / ▶▶ 2×, clear IN/OUT, plus A1… (on/off) and S1… (solo) per audio track. On a Stream Deck +, the first dial jogs frame by frame (press = play/pause), the second sets the speed (−4× … +4×).
+
 ## 5c-3. News Cut (rough cut across several files)
 
 Tab **News Cut**. A cut project has one picture track (V), natural sound (A1) and voice-over/atmos (A2). Originals are

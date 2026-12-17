@@ -70,7 +70,8 @@ func newProxies(ctx context.Context, dir string, t *tools, m Media) *proxies {
 }
 
 func proxyKey(ref string) string {
-	h := sha256.Sum256([]byte(ref))
+	// "|a2": Tonformat-Version (FLAC-Blockgröße 20 ms, Stücke tragen genau 2,000 s Ton); ältere Proxys werden dadurch neu erzeugt.
+	h := sha256.Sum256([]byte(ref + "|a2"))
 	return hex.EncodeToString(h[:12])
 }
 
@@ -196,7 +197,7 @@ func (p *proxies) build(ctx context.Context, key string, s Source) error {
 	}
 	if s.AudioStreams > 0 {
 		// FLAC statt AAC: ohne Vorlauf beginnt jedes Stück mit Bild 0 bei Zeit 0, der Player kann bildgenau anfahren.
-		args = append(args, "-map", "[a]", "-c:a", "flac", "-ar", "48000", "-strict", "-2")
+		args = append(args, "-map", "[a]", "-c:a", "flac", "-frame_size", "960", "-ar", "48000", "-strict", "-2")
 	}
 	frameSec := float64(s.Rate.Den) / float64(s.Rate.Num)
 	args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-crf", "28", "-g", "1", "-bf", "0",

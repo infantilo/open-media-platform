@@ -12,6 +12,11 @@ export const MAX_RATE = 4;
 export const MIN_RATE = 0.25;
 /** Länge des Scrub-Stücks pro Bildschritt (Sekunden). */
 export const GRAIN_SEC = 0.09;
+/** Vorlauf beim Start: der erste Abtastwert erklingt so viel später als der Aufruf. Die Medienzeit des Ankers enthält ihn (siehe `start`). */
+export const START_DELAY = 0.06;
+/** Nach (Neu-)Start so lange nur bei großer Abweichung nachsetzen: Das Video läuft erst an, jedes Nachsetzen unterbräche den Ton. */
+export const RESYNC_GRACE_MS = 1000;
+export const RESYNC_GRACE_TOL = 0.25;
 
 export interface TrackState {
   on: boolean;
@@ -82,6 +87,8 @@ export class ReviewAudio {
   #grainSeq = 0;
   #volume = 1;
   #lastT = 0;
+  #startAt = 0;
+  #pending: { t: number; rate: number; at: number } | null = null;
 
   constructor(src: AudioSource) {
     this.#src = src;
@@ -94,25 +101,36 @@ export class ReviewAudio {
 
   /** Aus einer Benutzeraktion aufrufen (Browser erlaubt Ton erst danach). */
   unlock(): void {
+    this.#ensure();
     try {
-      if (!this.#ctx) {
-        const Ctx = globalThis.AudioContext ?? (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!Ctx) return;
-        this.#ctx = new Ctx({ latencyHint: "interactive" });
-        this.#master = this.#ctx.createGain();
-        this.#master.gain.value = this.#volume;
-        this.#master.connect(this.#ctx.destination);
-        this.#trackGain = this.state.map(() => {
-          const g = this.#ctx!.createGain();
-          g.connect(this.#master!);
-          return g;
-        });
-        this.#applyGains();
-      }
-      if (this.#ctx.state === "suspended") void this.#ctx.resume();
+      if (this.#ctx && this.#ctx.state === "suspended") void this.#ctx.resume();
+    } catch { /* ignorieren */ }
+  }
+
+  /** Context anlegen (zunächst angehalten, das ist ohne Nutzeraktion erlaubt): Blöcke lassen sich schon vor dem ersten Abspielen laden und dekodieren. */
+  #ensure(): void {
+    if (this.#ctx) return;
+    try {
+      const Ctx = globalThis.AudioContext ?? (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      this.#ctx = new Ctx({ latencyHint: "interactive" });
+      this.#master = this.#ctx.createGain();
+      this.#master.gain.value = this.#volume;
+      this.#master.connect(this.#ctx.destination);
+      this.#trackGain = this.state.map(() => {
+        const g = this.#ctx!.createGain();
+        g.connect(this.#master!);
+        return g;
+      });
+      this.#applyGains();
     } catch {
       this.#ctx = null;
     }
+  }
+
+  /** Der Browser lässt noch keinen Ton zu (keine Nutzeraktion gewesen, z. B. Bedienung nur über das Stream Deck). */
+  get blocked(): boolean {
+    return this.#ctx !== null && this.#ctx.state !== "running";
   }
 
   get ready(): boolean {
@@ -192,6 +210,7 @@ export class ReviewAudio {
 
   /** Blöcke rund um t anfordern (vorwärts/rückwärts). */
   prefetch(t: number, dir: 1 | -1 = 1): void {
+    this.#ensure();
     if (!this.#ctx) return;
     const b0 = Math.floor(t / BLOCK_SEC);
     const last = Math.max(0, Math.ceil(this.#src.durationSec / BLOCK_SEC) - 1);
@@ -265,7 +284,22 @@ export class ReviewAudio {
   start(t: number, rate: number): void {
     this.#lastT = t;
     this.stop();
-    if (!this.ready || !rateAudible(rate)) return;
+    if (!rateAudible(rate)) return;
+    this.#ensure();
+    if (this.#ctx && this.#ctx.state !== "running") {
+      // Context läuft noch nicht (resume() ist unterwegs oder wartet auf eine Nutzeraktion): vormerken statt still abzubrechen.
+      // Sobald er läuft, startet der Ton an der bis dahin erreichten Position (sonst bliebe das erste Abspielen stumm).
+      const want = { t, rate, at: performance.now() };
+      this.#pending = want;
+      void this.#ctx.resume().then(() => {
+        if (this.#pending !== want) return;
+        this.#pending = null;
+        this.start(want.t + ((performance.now() - want.at) / 1000) * want.rate, want.rate);
+      }).catch(() => {});
+      return;
+    }
+    if (!this.ready) return;
+    this.#pending = null;
     const ctx = this.#ctx!;
     this.#fadeOutGrain();
     this.#grainSeq++;
@@ -280,13 +314,18 @@ export class ReviewAudio {
       return g;
     });
     this.#run = { gain, tracks, sources: [] };
-    this.#anchor = { ctx: ctx.currentTime + 0.06, m: t, r: rate };
-    this.#until = t;
+    // Erster Abtastwert erklingt in START_DELAY s; bis dahin ist das Video schon weitergelaufen. Der Anker trägt diese Zeit, sonst läge der Ton
+    // nach jedem Start und jedem Nachsetzen genau START_DELAY hinter dem Bild — bei Toleranz 0,06 s ein Nachsetzen nach dem anderen (Aussetzer).
+    const m = t + START_DELAY * rate;
+    this.#anchor = { ctx: ctx.currentTime + START_DELAY, m, r: rate };
+    this.#until = m;
+    this.#startAt = performance.now();
     this.#tick();
     this.#timer = setInterval(() => this.#tick(), 40) as unknown as number;
   }
 
   stop(): void {
+    this.#pending = null;
     clearInterval(this.#timer);
     this.#timer = 0;
     const run = this.#run;
@@ -321,7 +360,8 @@ export class ReviewAudio {
   resync(videoT: number, tol = 0.06): boolean {
     const p = this.position();
     if (p === null) return false;
-    if (Math.abs(p - videoT) > tol) {
+    const eff = performance.now() - this.#startAt < RESYNC_GRACE_MS ? Math.max(tol, RESYNC_GRACE_TOL) : tol;
+    if (Math.abs(p - videoT) > eff) {
       this.start(videoT, this.#anchor.r);
       return true;
     }

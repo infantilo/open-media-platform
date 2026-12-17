@@ -1117,6 +1117,8 @@ Originaldatei wird dabei nie verändert.
 - **Einstellungen** (Administratoren): Formular mit den Abschnitten *Freigabe und Prüfung* (Modus, Selbstfreigabe), *Segmentregeln*, *Qualitätskontrolle* (Standardprofil, parallele Prüfungen; die Profile selbst bearbeiten Sie unter *Administration → Plattform → QC-Profile*, s. unten), *Prüfkopie*, *Metadatenformular* (Felder anlegen, sortieren, Typ, Pflicht, erlaubte Werte) und *Import*. Eingaben werden vor dem Speichern geprüft; der Server prüft zusätzlich.
   Das Modul lässt sich mit `OMP_MODULES_DISABLE=review` abschalten; Proxys liegen unter `OMP_REVIEW_DIR` (Standard `data/review`).
 
+**Stream Deck (Review & Conform):** Solange ein Auftrag im Review-Player offen ist, erscheint **Review** als Reiter am Gerät: ◀ 1 / ▶ / 1 ▶, IN, OUT, ＋ Segment, ▶ Bereich, ■ (zurück zum Cue-Punkt), ◀◀ 10 / 10 ▶▶, Anfang/Ende, ◀◀ −2× / ▶▶ 2×, IN/OUT löschen sowie je Tonspur A1… (an/aus) und S1… (Solo). Am Stream Deck + sucht der erste Drehregler bildweise (Druck = Abspielen/Halt), der zweite schaltet das Tempo (−4× … +4×).
+
 ## 5c-3. News Cut (Rohschnitt über mehrere Dateien)
 
 Reiter **News Cut**. Ein Schnittprojekt hat eine Bildspur (V), O-Ton (A1) und Voice-over/Atmo (A2). Die Originale

@@ -219,6 +219,16 @@ export class ReviewPlayer {
   get marks(): { in: number | null; out: number | null } {
     return { in: this.#markIn, out: this.#markOut };
   }
+  /** Tonspuren (an/solo) für das Stream Deck. */
+  get audioState(): { on: boolean; solo: boolean }[] {
+    return this.#audio?.state.map((x) => ({ ...x })) ?? [];
+  }
+  toggleTrack(i: number, solo: boolean): void {
+    const a = this.#audio;
+    if (!a || i >= a.tracks) return;
+    a.setTrack(i, solo ? { solo: !a.state[i].solo } : { on: !a.state[i].on });
+    this.#renderAudioRow();
+  }
   get speed(): number {
     return this.#speed;
   }
@@ -265,7 +275,19 @@ export class ReviewPlayer {
     this.video.muted = speed !== 1;
     void this.video.play().catch(() => this.#showMsg(tt("rv.player.error")));
     this.#audio?.unlock();
-    this.#audio?.start(timeForFrame(this.#cur, this.#tl.rate), speed);
+    if (this.video.readyState >= 3 && !this.video.seeking) this.#audio?.start(timeForFrame(this.#cur, this.#tl.rate), speed);
+    else {
+      // Video läuft noch nicht an (lädt/sucht): Ton erst mit dem ersten wirklich laufenden Bild starten — sonst eilt er voraus und
+      // wird danach mehrfach nachgesetzt (Aussetzer am Anfang).
+      this.video.addEventListener("playing", () => {
+        if (this.#speed === speed && !this.video.paused) this.#audio?.start(this.video.currentTime, speed);
+      }, { once: true });
+    }
+    if (this.#audio) {
+      setTimeout(() => {
+        if (this.#speed !== 0 && this.#audio?.blocked) this.#flash(tt("rv.audio.blocked"));
+      }, 400);
+    }
     this.#render();
   }
 
@@ -386,6 +408,7 @@ export class ReviewPlayer {
     if (seekVideo) {
       const t = timeForFrame(f, this.#tl.rate);
       if (Math.abs(this.video.currentTime - t) > 1e-6) this.video.currentTime = t;
+      this.#audio?.prefetch(t); // Blöcke vor dem ersten Abspielen laden, damit der Ton nicht erst nach dem Download einsetzt
     }
     if (scrub && this.#audio && this.#speed === 0) this.#audio.grain((f * this.#tl.rate.den) / this.#tl.rate.num);
     this.#o.onFrame?.(f);

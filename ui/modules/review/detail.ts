@@ -10,6 +10,7 @@ import { type Job, QcPanel, type Report } from "./qc-panel.ts";
 import { ReviewPlayer } from "./player.ts";
 import { assignmentLabel, EDITABLE_STATES, isOverdue, isoToLocalInput, type Item, localInputToIso, type Policy, proxyProgress, qcBadge, type Segment, stateBadge, toServerSegments } from "./review-logic.ts";
 import { timecodeOf } from "./timecode.ts";
+import { type RvAct, type RvDeckState, shuttleStep } from "./deck-logic.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -207,6 +208,61 @@ export class ReviewDetail {
 
   get dirty(): boolean {
     return this.#dirty;
+  }
+
+  /** Stream Deck: Zustand des Players (null = noch kein Player). */
+  deckState(): RvDeckState | null {
+    const p = this.#player, tl = this.#d?.item.timeline;
+    if (!p || !tl) return null;
+    const m = p.marks;
+    const tc = (f: number | null) => (f === null ? "" : timecodeOf(tl, f));
+    return {
+      open: true,
+      playing: p.playing,
+      speed: p.speed,
+      frameTc: tc(p.frame),
+      inTc: tc(m.in),
+      outTc: tc(m.out === null ? null : m.out - 1),
+      range: m.in !== null && m.out !== null,
+      canEdit: this.#editable(),
+      tracks: p.audioState,
+    };
+  }
+
+  deckAct(a: RvAct): void {
+    const p = this.#player;
+    if (!p) return;
+    const n = (x: string) => Number(x.replace(/\D+/g, ""));
+    if (a.startsWith("track")) return p.toggleTrack(n(a), false);
+    if (a.startsWith("solo")) return p.toggleTrack(n(a), true);
+    switch (a) {
+      case "play": return p.togglePlay();
+      case "stop": return p.stop();
+      case "step-1": return p.step(-1);
+      case "step+1": return p.step(1);
+      case "step-10": return p.step(-10);
+      case "step+10": return p.step(10);
+      case "start": return p.seek(0);
+      case "end": return p.seek(Number.MAX_SAFE_INTEGER);
+      case "in": return p.markIn();
+      case "out": return p.markOut();
+      case "clear": return p.clearMarks();
+      case "segment": return p.addSegmentFromMarks();
+      case "range": return p.previewMarks();
+      case "rev": return p.setSpeed(-2);
+      case "fwd2": return p.setSpeed(2);
+    }
+  }
+
+  deckDial(kind: "jog" | "shuttle", delta: number): void {
+    const p = this.#player;
+    if (!p) return;
+    if (kind === "jog") p.step(delta > 0 ? 1 : -1);
+    else p.setSpeed(shuttleStep(p.speed, delta));
+  }
+
+  deckTogglePlay(): void {
+    this.#player?.togglePlay();
   }
 
   destroy(): void {

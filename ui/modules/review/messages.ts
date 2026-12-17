@@ -1097,6 +1097,22 @@ const TABLE: Record<string, [string, string]> = {
     "Lautstärke",
     "Volume"
   ],
+  "rv.deck.openJob": [
+    "Auftrag öffnen",
+    "Open a job"
+  ],
+  "rv.deck.jog": [
+    "Bild",
+    "Frame"
+  ],
+  "rv.deck.shuttle": [
+    "Shuttle",
+    "Shuttle"
+  ],
+  "rv.audio.blocked": [
+    "Der Browser lässt noch keinen Ton zu — einmal in den Player klicken (z. B. in die Wellenform), dann läuft er. Das gilt auch, wenn nur das Stream Deck bedient wird.",
+    "The browser does not allow sound yet — click once into the player (e.g. the waveform), then it plays. This also applies when only the Stream Deck is used."
+  ],
   "rv.audio.hint": [
     "Ton folgt Jog, Einzelbild und Shuttle (−4× … +4×); bei höherem Tempo stumm.",
     "Audio follows jog, single frame and shuttle (−4× … +4×); muted at higher speeds."

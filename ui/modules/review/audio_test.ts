@@ -93,8 +93,8 @@ Deno.test("Engine vorwärts: lückenlose, überlappungsfreie Stücke über die B
     const end = s[i - 1].when + s[i - 1].dur / s[i - 1].rate;
     if (Math.abs(end - s[i].when) > 1e-6) throw new Error(`Lücke/Überlappung bei ${i}: ${end} vs ${s[i].when}`);
   }
-  // erstes Stück: Medienzeit 8,0 → Offset 8 im Block 0, Start bei Anker 100,06
-  assertEquals(s[0].offset, 8);
+  // erstes Stück: der erste Abtastwert erklingt bei 100,06 und trägt dann schon die Medienzeit 8,06 (Video läuft in der Vorlaufzeit weiter)
+  assertEquals(Math.abs(s[0].offset - 8.06) < 1e-9, true);
   assertEquals(Math.abs(s[0].when - 100.06) < 1e-6, true);
   // Blockwechsel: ein Stück beginnt bei Offset 0 (Block 1)
   assertEquals(s.some((x) => x.offset === 0 && !x.reversed), true);
@@ -115,8 +115,8 @@ Deno.test("Engine rückwärts: umgekehrte Puffer, Offset von hinten gerechnet, S
   const s = m.started.sort((x, y) => x.when - y.when);
   if (!s.length) throw new Error("nichts eingeplant");
   assertEquals(s[0].reversed, true);
-  // erstes Stück endet bei Medienzeit 12 (Block 1, lokal 2 s): im umgekehrten Puffer (10 s) beginnt es bei 10−2 = 8
-  assertEquals(Math.abs(s[0].offset - 8) < 1e-9, true);
+  // erstes Stück endet bei Medienzeit 11,94 (12 − Vorlauf; Block 1, lokal 1,94 s): im umgekehrten Puffer (10 s) beginnt es bei 10−1,94 = 8,06
+  assertEquals(Math.abs(s[0].offset - 8.06) < 1e-9, true);
   assertEquals(Math.abs(s[0].when - 100.06) < 1e-6, true);
   a.destroy();
 });
@@ -176,4 +176,23 @@ Deno.test("Wellenform: Ausschnitt zeigt nur die gewählten Bilder (Zoom)", () =>
   assertEquals(Array.from(zoomed), [0, 0, 0, 0, 0, 255, 0, 0, 0, 0]);
   assertEquals(reduceColumns([a], [true], 10, 0, 100).every((v) => v === 0), true); // Knall außerhalb
   assertEquals(reduceColumns([a], [true], 4, 990, 5000).length, 4); // Ende wird beschnitten, kein Fehler
+});
+
+Deno.test("Start vor laufendem Context: wartet auf resume() und startet dann an der inzwischen erreichten Position", async () => {
+  const m = mockAudio();
+  (m.ctx as { state: string }).state = "suspended";
+  let release: () => void = () => {};
+  (m.ctx as { resume: () => Promise<void> }).resume = () => new Promise<void>((r) => (release = () => { (m.ctx as { state: string }).state = "running"; r(); }));
+  const a = new ReviewAudio({ tracks: 1, durationSec: 60, urlFor: (t, b) => `/a/${t}/${b}` });
+  a.unlock();
+  a.prefetch(2);
+  await new Promise((r) => setTimeout(r, 20));
+  a.start(2, 1);
+  await new Promise((r) => setTimeout(r, 30));
+  assertEquals(m.started.length, 0); // noch nicht erlaubt: kein stiller Abbruch, sondern vorgemerkt
+  release();
+  await new Promise((r) => setTimeout(r, 120));
+  assertEquals(a.running, true);
+  assertEquals(m.started.length > 0, true);
+  a.destroy();
 });

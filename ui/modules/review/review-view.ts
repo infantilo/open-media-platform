@@ -1,7 +1,9 @@
 // Tab „Eingang“ (Kapitel 43): Arbeitsliste neu eingegangener Medien-Assets → Detailansicht (QC-Bericht, Review & Conform, Verlauf).
 import { visibleInterval } from "../../kit/visible-interval.ts";
-import { dateLocale, directory, features, showToast, t as tt, whoami } from "../host.ts";
+import { dateLocale, deckTabRegister, deckTabUnregister, directory, features, showToast, t as tt, whoami } from "../host.ts";
 import { type Directory, groupName, hasFeature } from "../../kit/features.ts";
+import type { AdapterLayout, LayoutContext, StreamDeckAdapter } from "../../shell/streamdeck/adapter.ts";
+import { layoutReview, type RvLayout } from "./deck-logic.ts";
 import { call, errText } from "./api.ts";
 import { type Config, type Me, ReviewDetail } from "./detail.ts";
 import { assignmentLabel, formatBytes, isOverdue, type Item, qcBadge, stateBadge } from "./review-logic.ts";
@@ -43,7 +45,39 @@ class ReviewView extends HTMLElement {
   #loaded = false;
   #error = "";
 
+  #deckGrid: RvLayout | null = null;
+  /** Belegung fürs Stream Deck (vom Broker über adapterOf gefunden). */
+  #deck: StreamDeckAdapter | null = null;
+  #relayout = () => setTimeout(() => this.dispatchEvent(new CustomEvent("omp-streamdeck-relayout", { bubbles: true, composed: true })), 60);
+  get streamDeck(): StreamDeckAdapter {
+    return this.#deck ??= {
+      getLayout: (ctx: LayoutContext): AdapterLayout => {
+        const st = this.#detail?.deckState() ?? { open: false, playing: false, speed: 0, frameTc: "", inTc: "", outTc: "", range: false, canEdit: false, tracks: [] };
+        return (this.#deckGrid = layoutReview(st, ctx, tt));
+      },
+      onKey: (row, col, down) => {
+        const act = this.#deckGrid?.acts[row]?.[col];
+        if (down && act) {
+          this.#detail?.deckAct(act);
+          this.#relayout();
+        }
+      },
+      onDial: (i, delta) => {
+        const a = this.#deckGrid?.dialActs[i];
+        if (a) {
+          this.#detail?.deckDial(a, delta);
+          this.#relayout();
+        }
+      },
+      onDialPress: (i, down) => {
+        if (down && this.#deckGrid?.dialActs[i] === "jog") this.#detail?.deckTogglePlay();
+      },
+      refresh: () => void this.#relayout(),
+    };
+  }
+
   connectedCallback() {
+    deckTabRegister("review", "Review", this); // Stream Deck: Tab für diese Ansicht (Belegung: deck-logic.ts)
     // eigener Scrollbereich: nur die Ansicht scrollt, die Alarmleiste darunter bleibt stehen
     this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px;";
     if (this.#loaded) {
@@ -55,6 +89,7 @@ class ReviewView extends HTMLElement {
   }
 
   disconnectedCallback() {
+    deckTabUnregister("review");
     clearInterval(this.#timer);
   }
 

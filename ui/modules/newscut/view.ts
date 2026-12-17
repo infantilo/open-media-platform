@@ -4,6 +4,7 @@ import { apiFetch, authToken, confirmDialog, dateLocale, deckTabRegister, deckTa
 import type { AdapterLayout, LayoutContext, StreamDeckAdapter } from "../../shell/streamdeck/adapter.ts";
 import { layoutNewsCut, type NcAct, type NcDeckState, type NcLayout } from "./deck-logic.ts";
 import { clipVolume, laneAt } from "./live-logic.ts";
+import { GaplessAudio, unlockAudio } from "./gapless-audio.ts";
 import {
   change,
   type Clip,
@@ -196,16 +197,20 @@ class SegmentPlayer {
 class LiveLane {
   seg = new SegmentPlayer();
   audio = new Audio();
+  // Material-Ton: zwei Elemente im Wechsel, damit an den Stückgrenzen des Proxys keine Lücke entsteht
+  mat = new GaplessAudio((key, seg) => mediaUrl(`${key}/${seg}.mp4`));
   constructor() {
     this.audio.preload = "auto";
   }
   stop() {
     this.seg.video.pause();
     this.audio.pause();
+    this.mat.pause();
   }
   clear() {
     this.stop();
     this.seg.clear();
+    this.mat.clear();
     this.audio.removeAttribute("src");
   }
 }
@@ -1185,6 +1190,7 @@ class NewsCutView extends HTMLElement {
 
   // Startet an der Einfügemarke (am Ende: von vorn). muted: nur Bild (Voice-over-Aufnahme).
   async #startLive(muted: boolean) {
+    unlockAudio(); // noch im Klick: der Browser lässt Ton nur nach einer Nutzeraktion zu
     if (!this.#data || this.#live) return;
     const p = this.#data.project;
     const total = timelineLength(p.doc.clips);
@@ -1201,10 +1207,34 @@ class NewsCutView extends HTMLElement {
     if (this.#live || !this.isConnected || this.#data?.project !== p) return;
     const f0 = this.#cursor >= total ? 0 : this.#cursor;
     this.#cursorPlayer.video.muted = true;
-    this.#live = { raf: 0, t0: performance.now(), f0, f: f0, muted, cur: {}, synced: {}, a1: new LiveLane(), a2: new LiveLane() };
+    // Töne vorladen, bevor die Uhr läuft: sonst setzt der Ton in den ersten Sekunden mehrfach aus (Stück lädt noch, Nachsetzen unterbricht erneut).
+    const lanes = { a1: new LiveLane(), a2: new LiveLane() };
+    if (!muted) {
+      await Promise.all((["a1", "a2"] as const).map((tr) => {
+        const a = laneAt(p.doc.clips, tr, f0);
+        const px = a && !a.clip.ref.startsWith("vo:") ? this.#trimProxies.get(a.clip.ref) : undefined;
+        const r = a ? this.#sources.get(a.clip.ref)?.rate ?? p.rate : p.rate;
+        return px ? lanes[tr].mat.prime(px, r.num / r.den, a!.srcFrame) : Promise.resolve();
+      }));
+      if (this.#live || !this.isConnected || this.#data?.project !== p) return;
+    }
+    for (const ln of Object.values(lanes)) ln.mat.onBlocked = () => this.#audioBlocked();
+    this.#live = { raf: 0, t0: performance.now(), f0, f: f0, muted, cur: {}, synced: {}, a1: lanes.a1, a2: lanes.a2 };
     if (this.#liveButton) this.#liveButton.textContent = t("nc.liveStop");
     this.#deckChanged();
     this.#liveTick();
+  }
+
+  #blockedShown = false;
+  // Der Browser lässt Ton erst nach einer Nutzeraktion zu: einmal darauf hinweisen, danach reicht ein Klick in die Seite.
+  #audioBlocked() {
+    if (this.#blockedShown) return;
+    this.#blockedShown = true;
+    unlockAudio();
+    toastError(t("nc.audioBlocked"));
+    addEventListener("pointerdown", () => {
+      this.#blockedShown = false;
+    }, { once: true });
   }
 
   #stopLive() {
@@ -1260,6 +1290,7 @@ class NewsCutView extends HTMLElement {
       const want = srcFrame * rate.den / rate.num;
       if (changed) {
         lane.seg.video.pause();
+        lane.mat.pause();
         lane.audio.src = mediaUrl(`voice/${c.ref.slice(3)}.wav`);
         lane.audio.addEventListener("error", () => toastError(t("nc.voiceUnavailable")), { once: true });
         lane.audio.currentTime = want;
@@ -1270,9 +1301,11 @@ class NewsCutView extends HTMLElement {
     }
     const proxy = this.#trimProxies.get(c.ref);
     if (!proxy) return; // Proxy noch nicht fertig: diese Spur bleibt stumm bzw. schwarz
-    if (lane) {
+    if (lane) { // Tonspur: lückenlos über zwei Audio-Elemente (kein Bild nötig)
       lane.audio.pause();
-      seg.video.volume = volume;
+      lane.seg.video.pause();
+      lane.mat.follow(proxy, rate.num / rate.den, srcFrame, volume, performance.now());
+      return;
     }
     if (changed) {
       l.synced[track] = performance.now();
