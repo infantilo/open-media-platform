@@ -23,6 +23,8 @@ func Defs() []Def {
 				"event-links":  {"event.links.set", "event.links.delete"},
 				"notice":       {"panel.notice"},
 			},
+			// event-links@2 (Bedarf): setzen, abfragen, zurücknehmen.
+			RolesV2: map[string][]string{"event-links": {"event.demand.put", "event.demand.get", "event.demand.delete"}},
 		},
 		{
 			Type: "newscut", Kind: KindService, Label: both("News Cut", "News Cut"), Icon: "scissors",

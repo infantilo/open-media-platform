@@ -764,6 +764,20 @@ func (m *Module) serveUI(w http.ResponseWriter, r *http.Request) {
 // CallRole ruft eine Vertragsrolle eines Dienstes vom Typ `kind` auf (interner Aufruf, z. B. durch das MCR-Modul). Die Rechte der
 // handelnden Person prüft der Aufrufer; der Dienst bekommt alle seine Funktionsrechte (wie die Verwaltung). `params` ersetzen die
 // Platzhalter `{…}` der Route der Reihe nach. Gibt Statuscode und Antwortkörper zurück.
+// HasRole: meldet der gerade wirksame Dienst vom Typ `kind` die Rolle? (Profil-Abfrage des Aufrufers, z. B. event-links@2.)
+func (m *Module) HasRole(kind, role string) bool {
+	l, _, found := activeOf(m.liveServices(), kind, m.Bindings())
+	if !found {
+		return false
+	}
+	for _, r := range l.manifest.Routes {
+		if r.Role == role {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Module) CallRole(ctx context.Context, kind, role string, params []string, body any, actor string) (int, []byte, error) {
 	l, chosen, found := activeOf(m.liveServices(), kind, m.Bindings())
 	if !found {

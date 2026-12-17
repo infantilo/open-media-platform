@@ -29,6 +29,7 @@ Funktionsrechte mit Präfix `<name>.` **oder `intercom.`** (Typ-Rechte: `interco
 | `event.return.delete` | `DELETE /event-returns/{id}` | nein | alle Rückwege eines Events abbauen (`{id}` = Event-Kennung) |
 | `event.links.set` | `PUT /event-links/{id}` | nein | Sprechwege eines Events setzen (ganzer Satz, wiederholbar; `{id}` = Event-Kennung) |
 | `event.links.delete` | `DELETE /event-links/{id}` | nein | alles abbauen, was das Event gebracht hat |
+| `event.demand.put` / `.get` / `.delete` | `PUT`/`GET`/`DELETE /demands/{id}` | nein | Profil `event-links@2`: befristeten Bedarf setzen, abfragen, zurücknehmen (§9) |
 | `panel.notice` | `POST /panel-notices` | nein | Textanzeige an Sprechstellen (kein Ton), z. B. ein Alarmhinweis |
 
 Die Pfade wählt die Implementierung; maßgeblich sind Rolle, Methode und die Anzahl der Platzhalter (`{party}` = Teilnehmer-ID).
@@ -124,3 +125,32 @@ undurchsichtig: Ein Dienst darf Zahlen oder Text vergeben. Gespeicherte Daten mi
 Kennung (ohne führende Null) geht als JSON-Zahl über die Leitung, jede andere als Text; ein Dienst, der Zahlen vergibt, merkt
 keinen Unterschied. Die Plattform sortiert und vergleicht Kennungen nur als Text und rechnet nie mit ihnen.
 Das mitgelieferte Intercom vergibt Zahlen und lehnt Text-Kennungen ausdrücklich ab (kein stilles Umdeuten); Dienste mit Text-Kennungen sind damit austauschbar.
+
+## 9. Profil `event-links@2` (Bedarf statt Befehl)
+
+Der Aufrufer meldet, **wer in welcher Gruppe miteinander sprechen soll**; der Dienst entscheidet, wie er das umsetzt, und meldet,
+was er erfüllt hat. Das Profil gilt, wenn der Dienst alle drei Rollen `event.demand.put`, `.get` und `.delete` meldet (auch ohne
+die Rollen von Version 1). Der Aufrufer fragt das Profil ab und fällt auf `event.links.set` (Version 1) zurück, wenn es fehlt.
+
+`PUT /demands/{id}` (`{id}` = Schlüssel des Aufrufers, z. B. die Event-Kennung):
+
+```json
+{"profile":"intercom/event-links@2","owner":"mcr","label":"Derby","lease_s":60,
+ "groups":[{"key":"produktion","label":"Produktion","existing":3,
+   "members":[{"ref":"user:anna","talk":true,"listen":true},{"ref":"group:regie","listen":true},{"ref":"station:7","talk":true}],
+   "program_in":{"want":true},"mix_out":{"want":true},"hints":{"duck_db":12}}]}
+```
+
+* `ref`: Text mit Präfix `user:`, `group:` (Identitäten der Plattform) oder `station:` (Kennung des Dienstes, nicht übertragbar).
+  `role:` löst der Aufrufer selbst auf; ein Dienst darf es mit `unsupported_ref` ablehnen. Unbekanntes wird **je Teilnehmer**
+  abgelehnt (`rejected` mit `reason`), die Gruppe bleibt `partial`.
+* `existing` (optional): bestehender Kanal des Dienstes; ohne entsteht ein eigener Kanal mit `label`.
+* `program_in`/`mix_out`: Wunsch nach einem Programmeingang (Ton in die Gruppe) bzw. Mix-Ausgang (Mix der Gruppe heraus).
+* `hints`: Wünsche ohne Zusage; was der Dienst nicht umsetzt, steht in `hints_ignored`.
+* `lease_s` (Standard 60, höchstens 3600): ohne Erneuerung räumt der Dienst den Bedarf selbst ab. Der Aufrufer erneuert wiederholt.
+
+Antwort 200: `{"state":"applied|partial","groups":[{"key","state":"applied|partial|failed","provider_ref","program_in":{"port":N},
+"mix_out":{"port":N},"members":[{"ref","state":"rejected","reason"}],"hints_ignored":[…]}],"warnings":[…],"expires_in_s":N}`.
+Anschlüsse werden als **Nummer des Anschlusses** gemeldet (Tag `urn:x-omp:port-index`, Rollen `program-in` bzw. `mix-out`, §5);
+die Plattform findet den Anschluss über das Tag. `GET` liefert die letzte Antwort mit Restlaufzeit (404 ohne Bedarf), `DELETE` ist
+wiederholbar. Rechte wie `event.links.set`.

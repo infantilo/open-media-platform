@@ -341,7 +341,7 @@ func (rt *Runtime) reconcileLinks(ctx context.Context, s *Service, e Event, set 
 	})
 	raw, _ := json.Marshal(payload)
 	if string(raw) != run.payload || now.Sub(run.sent) >= linkRefresh {
-		code, body, err := rt.Intercom.Svc.CallRole(ctx, "intercom", "event.links.set", []string{e.ID}, payload, "mcr")
+		code, body, err := setLinks(ctx, rt.Intercom.Svc, e, payload)
 		if err != nil || code >= 300 {
 			run.payload = ""
 			rt.setLinkWarnings(ctx, s, e, run, append(warns, fmt.Sprintf("Sprechwege nicht gesetzt: Intercom nicht erreichbar oder lehnt ab (%v %d %s)", err, code, strings.TrimSpace(string(body)))))
@@ -434,7 +434,7 @@ func (rt *Runtime) wireLinks(ctx context.Context, s *Service, e Event, set LinkS
 
 // dropLinks baut ab, was das Event gebracht hat. Scheitert der Aufruf, bleibt der Eintrag und wird wiederholt.
 func (rt *Runtime) dropLinks(ctx context.Context, eventID string) {
-	code, body, err := rt.Intercom.Svc.CallRole(ctx, "intercom", "event.links.delete", []string{eventID}, nil, "mcr")
+	code, body, err := deleteLinks(ctx, rt.Intercom.Svc, eventID)
 	if err != nil || code >= 300 {
 		slog.Warn("mcr: Intercom-Verknüpfungen nicht abgebaut", "event", eventID, "code", code, "body", strings.TrimSpace(string(body)), "error", err)
 		return
@@ -543,4 +543,130 @@ func linkNames(e Event) []string {
 		}
 	}
 	return out
+}
+
+// setLinks schickt den Satz an den Intercom-Dienst: als Bedarf (`intercom/event-links@2`), wenn er das Profil meldet, sonst als
+// Befehl (`event.links.set`, Version 1). Die Antwort kommt in beiden Fällen in der Form von Version 1 zurück.
+func setLinks(ctx context.Context, svc IntercomAPI, e Event, payload wireLinks) (int, []byte, error) {
+	if !hasRole(svc, "event.demand.put") {
+		return svc.CallRole(ctx, "intercom", "event.links.set", []string{e.ID}, payload, "mcr")
+	}
+	code, body, err := svc.CallRole(ctx, "intercom", "event.demand.put", []string{e.ID}, demandOf(e, payload), "mcr")
+	if err != nil || code >= 300 {
+		return code, body, err
+	}
+	return code, demandReplyAsLinks(body), nil
+}
+
+// deleteLinks nimmt den Satz zurück (beide Rollen, soweit gemeldet; beide sind wiederholbar).
+func deleteLinks(ctx context.Context, svc IntercomAPI, eventID string) (int, []byte, error) {
+	role := "event.links.delete"
+	if hasRole(svc, "event.demand.delete") {
+		role = "event.demand.delete"
+	}
+	return svc.CallRole(ctx, "intercom", role, []string{eventID}, nil, "mcr")
+}
+
+// Bedarf (Profil event-links@2, docs/contracts/CONTRACT-INTERCOM.md §9).
+type demandMember struct {
+	Ref    string `json:"ref"`
+	Talk   bool   `json:"talk"`
+	Listen bool   `json:"listen"`
+}
+type demandWant struct {
+	Want bool `json:"want"`
+}
+type demandGroup struct {
+	Key       string         `json:"key"`
+	Label     string         `json:"label,omitempty"`
+	Existing  ref.Ref        `json:"existing,omitempty"`
+	Members   []demandMember `json:"members"`
+	ProgramIn demandWant     `json:"program_in"`
+	MixOut    demandWant     `json:"mix_out"`
+}
+type demandDoc struct {
+	Profile string        `json:"profile"`
+	Owner   string        `json:"owner"`
+	Label   string        `json:"label"`
+	LeaseS  int           `json:"lease_s"`
+	Groups  []demandGroup `json:"groups"`
+}
+
+// demandLeaseS: Lebensdauer des Bedarfs; der Abgleich erneuert ihn alle linkRefresh, hier das Mehrfache davon.
+const demandLeaseS = 60
+
+func demandOf(e Event, w wireLinks) demandDoc {
+	d := demandDoc{Profile: "intercom/event-links@2", Owner: "mcr", Label: e.Name, LeaseS: demandLeaseS, Groups: []demandGroup{}}
+	for _, c := range w.Channels {
+		g := demandGroup{Key: c.Key, Label: c.Name, Existing: c.Existing, Members: []demandMember{}, ProgramIn: demandWant{c.Program}, MixOut: demandWant{c.Output}}
+		for _, m := range c.Members {
+			add := func(prefix string, v string) {
+				g.Members = append(g.Members, demandMember{Ref: prefix + v, Talk: m.Talk, Listen: m.Listen})
+			}
+			for _, u := range m.Users {
+				add("user:", u)
+			}
+			for _, x := range m.Groups {
+				add("group:", x)
+			}
+			for _, p := range m.Parties {
+				add("station:", string(p))
+			}
+		}
+		d.Groups = append(d.Groups, g)
+	}
+	return d
+}
+
+// demandReplyAsLinks bildet die Antwort des Bedarfs auf die Form der Version 1 ab (Anschlüsse als Nummern, Warnungen).
+func demandReplyAsLinks(body []byte) []byte {
+	var in struct {
+		Groups []struct {
+			Key       string `json:"key"`
+			State     string `json:"state"`
+			ProgramIn *struct {
+				Port int `json:"port"`
+			} `json:"program_in"`
+			MixOut *struct {
+				Port int `json:"port"`
+			} `json:"mix_out"`
+			Members []struct {
+				Ref    string `json:"ref"`
+				Reason string `json:"reason"`
+			} `json:"members"`
+			Ignored []string `json:"hints_ignored"`
+		} `json:"groups"`
+		Warnings []string `json:"warnings"`
+	}
+	if json.Unmarshal(body, &in) != nil {
+		return body
+	}
+	out := wireReply{Warnings: in.Warnings}
+	for _, g := range in.Groups {
+		var c struct {
+			Key    string `json:"key"`
+			RetIn  int    `json:"ret_in"`
+			MixOut int    `json:"mix_out"`
+		}
+		c.Key = g.Key
+		if g.ProgramIn != nil {
+			c.RetIn = g.ProgramIn.Port
+		}
+		if g.MixOut != nil {
+			c.MixOut = g.MixOut.Port
+		}
+		out.Channels = append(out.Channels, struct {
+			Key    string `json:"key"`
+			RetIn  int    `json:"ret_in"`
+			MixOut int    `json:"mix_out"`
+		}(c))
+		if g.State == "failed" {
+			out.Warnings = append(out.Warnings, "Gruppe „"+g.Key+"“ nicht erfüllt")
+		}
+		for _, m := range g.Members {
+			out.Warnings = append(out.Warnings, "Teilnehmer „"+m.Ref+"“ abgelehnt ("+m.Reason+")")
+		}
+	}
+	b, _ := json.Marshal(out)
+	return b
 }

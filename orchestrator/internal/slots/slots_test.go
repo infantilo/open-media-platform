@@ -216,3 +216,24 @@ func TestGewaehlterAnbieterGiltAuchWennErNichtErsterIst(t *testing.T) {
 		t.Errorf("%+v %v", v.Binding, v.Warnings)
 	}
 }
+
+func TestProfilEventLinksVersion2(t *testing.T) {
+	d := Defs()[0]
+	v1 := []string{"panels", "status", "event.links.set", "event.links.delete"}
+	p, _ := deriveProfiles(d, v1)
+	if p["event-links"] != 1 {
+		t.Fatalf("Version 1: %v", p)
+	}
+	p, _ = deriveProfiles(d, append(v1, "event.demand.put", "event.demand.get", "event.demand.delete"))
+	if p["event-links"] != 2 {
+		t.Fatalf("Version 2: %v", p)
+	}
+	p, _ = deriveProfiles(d, []string{"panels", "status", "event.demand.put", "event.demand.get", "event.demand.delete"})
+	if p["event-links"] != 2 {
+		t.Fatalf("Version 2 ohne Version-1-Rollen: %v", p)
+	}
+	p, _ = deriveProfiles(d, append(v1, "event.demand.put"))
+	if p["event-links"] != 1 {
+		t.Fatalf("unvollständige Bedarfsrollen: %v", p)
+	}
+}

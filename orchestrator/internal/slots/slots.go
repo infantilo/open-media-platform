@@ -55,6 +55,8 @@ type Def struct {
 	// Roles: je Profil die Vertragsrollen (nur Dienst-Plätze mit Gateway-Vertrag); daraus leitet der Sammler die gemeldeten
 	// Profile eines Dienstes ab.
 	Roles map[string][]string `json:"-"`
+	// RolesV2: Rollen, mit denen ein Profil in Version 2 gilt (auch ohne die Rollen der Version 1).
+	RolesV2 map[string][]string `json:"-"`
 	// DefaultNode: Standard-Node-Typ eines Node-Platzes (leer = keiner).
 	DefaultNode string `json:"defaultNode,omitempty"`
 	// Inline: ohne eigenen Anbieter erledigt der Normalizer die Funktion selbst (Converter, A/V-Delay).
@@ -223,7 +225,10 @@ func deriveProfiles(d Def, roles []string) (map[string]int, []string) {
 				all = false
 			}
 		}
-		if all {
+		if v2 := d.RolesV2[n]; len(v2) > 0 && hasAll(have, v2) {
+			// Version 2 gilt auch ohne die Rollen der Version 1 (ein Anbieter darf nur den Bedarf kennen).
+			prof[n] = d.Profiles[n].Version + 1
+		} else if all {
 			prof[n] = d.Profiles[n].Version
 		} else if d.Profiles[n].Required {
 			warn = append(warn, "Pflichtprofil „"+n+"“ nicht erfüllt")
@@ -276,4 +281,13 @@ func bindActive(v *SlotView, d Def, mcr map[string]string, chosen string) {
 	if len(running) > 1 {
 		v.Warnings = append(v.Warnings, "mehrere Anbieter, keine Wahl: erster in alphabetischer Reihenfolge wirkt")
 	}
+}
+
+func hasAll(have map[string]bool, roles []string) bool {
+	for _, r := range roles {
+		if !have[r] {
+			return false
+		}
+	}
+	return true
 }

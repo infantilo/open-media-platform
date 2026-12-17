@@ -42,6 +42,10 @@ var Contracts = map[string]Contract{
 		// Sprechwege eines Events (Kapitel 114): ganzen Satz setzen (wiederholbar) bzw. abbauen.
 		"event.links.set":    {Method: "PUT", Params: 1},
 		"event.links.delete": {Method: "DELETE", Params: 1},
+		// Profil event-links@2 (Bedarf statt Befehl): befristeten Bedarf setzen, abfragen, zurücknehmen.
+		"event.demand.put":    {Method: "PUT", Params: 1},
+		"event.demand.get":    {Method: "GET", Params: 1},
+		"event.demand.delete": {Method: "DELETE", Params: 1},
 		// Textanzeige an Sprechstellen (Kapitel 106.13d, z. B. Alarmhinweis): kein Ton.
 		"panel.notice": {Method: "POST", Params: 0},
 	},
