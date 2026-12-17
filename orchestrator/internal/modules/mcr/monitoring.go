@@ -105,11 +105,12 @@ func sortStrings(s []string) {
 }
 
 // monDefinition: eine Rolle je Überwachungs-Workflow.
-func monDefinition(e Event, lineID string) workflows.Definition {
+func monDefinition(e Event, lineID string, cc ChainConfig) workflows.Definition {
+	sl := cc.Slots.normalized()
 	d := workflows.Definition{Category: "mcr", Tags: []string{"mcr", "mcr-mon"}, Description: monDesc(e.ID, lineID)}
 	if lineID == "" {
 		d.Title = "MCR Multiviewer · " + e.Name
-		d.Roles = []workflows.Role{{Name: monRoleMV, NodeType: NodeMultiviewer}}
+		d.Roles = []workflows.Role{{Name: monRoleMV, NodeType: sl.Multiviewer.NodeType}}
 		if mon, _ := ParseMon(e.Monitoring); HasPip(mon.Reactions) {
 			d.Roles = append(d.Roles, workflows.Role{Name: monRoleAlarm, NodeType: NodeSwitcher}) // Alarm-PiP (106.13e)
 		}
@@ -122,16 +123,28 @@ func monDefinition(e Event, lineID string) workflows.Definition {
 		}
 	}
 	d.Title = "MCR Überwachung · " + e.Name + " · " + name
-	d.Roles = []workflows.Role{{Name: monRoleScope, NodeType: NodeScope}}
+	for _, l := range e.Lines {
+		if l.ID == lineID {
+			sl = cc.ForLine(l).Slots.normalized() // Funktionswahl der Leitung
+		}
+	}
+	d.Roles = []workflows.Role{{Name: monRoleScope, NodeType: sl.Monitor.NodeType}}
 	return d
 }
 
 // MonitorEnv: Startumgebung der Überwachungs-Rollen (Scope ohne Waveform-/Vektorskop-Bild, spart CPU).
-func MonitorEnv(def workflows.Definition, role workflows.Role) map[string]string {
-	if !strings.HasPrefix(def.Description, MonPrefix) || def.Description == stationDesc || role.NodeType != NodeScope {
+func MonitorEnv(def workflows.Definition, role workflows.Role, other ...Slot) map[string]string {
+	if !strings.HasPrefix(def.Description, MonPrefix) || def.Description == stationDesc || role.Name != monRoleScope {
 		return nil
 	}
-	return map[string]string{"OMP_SCOPE_MODE": "monitor"}
+	if role.NodeType == NodeScope {
+		return map[string]string{"OMP_SCOPE_MODE": "monitor"}
+	}
+	// Fremder Messgeräte-Node: Start-Umgebung aus dem Platz (kein scope-eigener Schalter).
+	if len(other) > 0 && len(other[0].Env) > 0 {
+		return other[0].Env
+	}
+	return nil
 }
 
 // monWorkflows liefert die vorhandenen Überwachungs-Workflows eines Events nach Leitungs-ID ("" = Multiviewer).
@@ -214,7 +227,7 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 	}
 	// Reaktionsregeln mit/ohne Alarm-PiP geändert: den Multiviewer-Workflow umformen (Switcher kommt/geht), ohne ihn zu stoppen.
 	if w, ok := have[""]; ok {
-		if want := monDefinition(e, ""); topologyDiffers(w.Definition, want) {
+		if want := monDefinition(e, "", s.ChainConfig().ForEvent(e)); topologyDiffers(w.Definition, want) {
 			var err error
 			if w.Status == workflows.StatusStarted {
 				err = rt.Wf.Reshape(ctx, w.ID, w.Name, want)
@@ -227,7 +240,7 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 		}
 	}
 	for _, k := range plan.Create {
-		w, err := rt.Wf.Create(monName(e, k), monDefinition(e, k), nil, "")
+		w, err := rt.Wf.Create(monName(e, k), monDefinition(e, k, s.ChainConfig().ForEvent(e)), nil, "")
 		if err != nil {
 			slog.Warn("mcr: Überwachung anlegen", "event", e.ID, "line", k, "error", err)
 			continue

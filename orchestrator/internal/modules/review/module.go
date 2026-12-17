@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"io"
 	"log/slog"
 	"os"
@@ -49,6 +50,11 @@ type Module struct {
 func New(assets *asset.Store) *Module { return &Module{Assets: assets} }
 
 func (*Module) Name() string { return "review" }
+
+// Provides: dieses Modul füllt den Platz „qc“ (Dateiprüfung, Anbieter Nr. 0).
+func (*Module) Provides() []slots.Provision {
+	return []slots.Provision{{Slot: "qc", Profiles: map[string]int{"file": 1}}}
+}
 
 // cfgHolder liest das Einstellungsdokument mit kurzem Cache.
 type cfgHolder struct {

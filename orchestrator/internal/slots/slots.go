@@ -59,6 +59,8 @@ type Def struct {
 	RolesV2 map[string][]string `json:"-"`
 	// DefaultNode: Standard-Node-Typ eines Node-Platzes (leer = keiner).
 	DefaultNode string `json:"defaultNode,omitempty"`
+	// NoTile: Dienst-Platz ohne Kachel und Reiter (reine Hintergrundfunktion, z. B. QC).
+	NoTile bool `json:"noTile,omitempty"`
 	// Settings: Einstellungs-Kern des Platzes (Standardformular der Shell, Prüfung bei der Plattform).
 	Settings []Field `json:"settings,omitempty"`
 	// Inline: ohne eigenen Anbieter erledigt der Normalizer die Funktion selbst (Converter, A/V-Delay).

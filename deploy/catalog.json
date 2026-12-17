@@ -278,6 +278,7 @@
   },
   {
     "type": "omp-scope",
+    "provides": [{"type": "monitor", "profiles": {"qc-live": 1}}],
     "label": "Scope (Measurement)",
     "runner": "process",
     "command": ["../nodes/target/release/omp-scope"],
@@ -372,6 +373,7 @@
   },
   {
     "type": "omp-multiviewer-custom",
+    "provides": [{"type": "multiviewer", "profiles": {"multiviewer": 1}}],
     "label": "Multiviewer",
     "runner": "process",
     "command": ["../nodes/target/release/omp-multiviewer-custom"],

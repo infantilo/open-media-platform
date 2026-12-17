@@ -10,8 +10,8 @@ Der Platz `newscut` füllt die Kachel und den Reiter „News Cut“ der Oberflä
   (`omp-newscut-view`, Bundle `/dist/modules/newscut.js`).
 * **Rechte am Typ**: `newscut.view` (ansehen), `newscut.edit` (schneiden), `newscut.render` (ausgeben, exportieren). Die Kachel erscheint, wenn
   die Person eines davon hat (`newscut.*`). Wechselt der Anbieter, bleiben die Rechte gültig.
-* **Oberflächen-Isolation**: Bedienelemente laufen im Shell-Fenster der Plattform; ein Anbieter, der eine eigene Origin braucht, setzt im Katalog
-  das Merkmal `shellHost` nicht (eigene Origin) bzw. setzt es (Shell-Fenster). Keine festen Typnamen in der Shell.
+* **Oberflächen-Isolation**: Ob ein Bedienelement im Shell-Fenster der Plattform läuft oder eine eigene Origin bekommt, steht im Katalog
+  (Merkmal `shellHost`), nicht in festen Typnamen der Shell.
 
 ## 2. Programmierschnittstelle des Anbieters Nr. 0 (`/api/v1/newscut`)
 

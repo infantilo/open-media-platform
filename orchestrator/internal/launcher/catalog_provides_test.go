@@ -8,7 +8,7 @@ func TestLoadCatalogProvides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"omp-normalizer": "normalizer", "omp-avdelay": "avdelay", "omp-audio-split": "splitter", "omp-audio-matrix": "matrix", "omp-scaler": "converter", "omp-normalizer-copy": "normalizer", "omp-audio-delay": "audiodelay"}
+	want := map[string]string{"omp-normalizer": "normalizer", "omp-avdelay": "avdelay", "omp-audio-split": "splitter", "omp-audio-matrix": "matrix", "omp-scaler": "converter", "omp-normalizer-copy": "normalizer", "omp-audio-delay": "audiodelay", "omp-scope": "monitor", "omp-multiviewer-custom": "multiviewer"}
 	got := map[string]string{}
 	for _, e := range entries {
 		if len(e.Provides) > 0 {

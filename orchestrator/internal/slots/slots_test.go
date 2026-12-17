@@ -37,7 +37,7 @@ func TestDefsKonsistent(t *testing.T) {
 		}
 		switch d.Kind {
 		case KindService:
-			if len(d.TileNeeds) == 0 || d.Home == nil {
+			if !d.NoTile && (len(d.TileNeeds) == 0 || d.Home == nil) {
 				t.Errorf("%s: Dienst-Platz braucht TileNeeds und Home", d.Type)
 			}
 		case KindNode:

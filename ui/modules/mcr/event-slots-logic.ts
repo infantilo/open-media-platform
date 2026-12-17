@@ -1,8 +1,8 @@
 // Funktionswahl je Event (Dienstvertrag Plätze, orchestrator/internal/modules/mcr/chain.go `ForEvent`): nur gesetzte Funktionen
 // überstimmen die globale Einstellung `mcr.slots`.
 
-export type SlotKey = "normalizer" | "converter" | "avdelay" | "splitter" | "matrix";
-export const SLOT_KEYS: SlotKey[] = ["normalizer", "converter", "avdelay", "splitter", "matrix"];
+export type SlotKey = "normalizer" | "converter" | "avdelay" | "splitter" | "matrix" | "monitor" | "multiviewer";
+export const SLOT_KEYS: SlotKey[] = ["normalizer", "converter", "avdelay", "splitter", "matrix", "monitor", "multiviewer"];
 
 /** Welche Arten ein Node dieser Funktion trägt (der Server verlangt für Converter/A/V-Delay mindestens eine). */
 const KINDS: Record<SlotKey, { video?: boolean; audio?: boolean }> = {
@@ -11,6 +11,8 @@ const KINDS: Record<SlotKey, { video?: boolean; audio?: boolean }> = {
   avdelay: { video: true, audio: true },
   splitter: { audio: true },
   matrix: { audio: true },
+  monitor: { video: true, audio: true },
+  multiviewer: { video: true, audio: true },
 };
 
 export type EventSlots = Partial<Record<SlotKey, { nodeType: string; video?: boolean; audio?: boolean }>>;

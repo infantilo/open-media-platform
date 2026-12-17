@@ -48,7 +48,7 @@ func (m *Module) SlotSettings() map[string]string {
 	}
 	sl := m.svc.FunctionSlots()
 	out := map[string]string{}
-	for k, s := range map[string]Slot{"normalizer": sl.Normalizer, "converter": sl.Converter, "avdelay": sl.AVDelay, "splitter": sl.Splitter, "matrix": sl.Matrix} {
+	for k, s := range map[string]Slot{"normalizer": sl.Normalizer, "converter": sl.Converter, "avdelay": sl.AVDelay, "splitter": sl.Splitter, "matrix": sl.Matrix, "monitor": sl.Monitor, "multiviewer": sl.Multiviewer} {
 		if t := strings.TrimSpace(s.NodeType); t != "" {
 			out[k] = t
 		}
@@ -217,7 +217,11 @@ func (m *Module) onAvsyncMethod(c module.MethodCall) {
 // RoleEnvHook ergänzt beim Start jeder Rolle eines MCR-Workflows die Umgebung aus der **Datenbank** (Hausformat, Eingangseinstellungen,
 // Dateipfad der Passphrase). Er läuft im Workflow-Dienst (`RegisterRoleEnvHook`); für fremde Workflows liefert er nichts.
 func (m *Module) RoleEnvHook(def workflows.Definition, role workflows.Role) map[string]string {
-	if env := MonitorEnv(def, role); env != nil {
+	var monSlot Slot
+	if m.svc != nil {
+		monSlot = m.svc.FunctionSlots().Monitor
+	}
+	if env := MonitorEnv(def, role, monSlot); env != nil {
 		return env
 	}
 	if m.svc == nil || m.rt == nil || !strings.HasPrefix(def.Description, DescriptionPrefix) {

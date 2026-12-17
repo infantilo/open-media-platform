@@ -32,6 +32,11 @@ func Defs() []Def {
 			RolesV2: map[string][]string{"event-links": {"event.demand.put", "event.demand.get", "event.demand.delete"}},
 		},
 		{
+			// Dateiprüfung (QC) im Eingang: Anbieter Nr. 0 ist das Modul `review` (CONTRACT-QC.md §1). Keine Kachel.
+			Type: "qc", Kind: KindService, Label: both("Dateiprüfung (QC)", "File QC"), NoTile: true,
+			Profiles: map[string]ProfileDef{"file": v1(true)},
+		},
+		{
 			Type: "newscut", Kind: KindService, Label: both("News Cut", "News Cut"), Icon: "scissors",
 			Home: &Home{Section: "tools", Order: 30}, TileNeeds: []string{"newscut.*"},
 			Profiles: map[string]ProfileDef{"basis": v1(true)},
@@ -58,7 +63,17 @@ func Defs() []Def {
 			// Radio-Oberfläche nutzen den Node. Pflichtaktion `dump` (Betriebssicherheit im Sender).
 			Type: "audiodelay", Kind: KindNode, Label: both("Sendeverzögerung (Audio)", "Broadcast delay (audio)"), DefaultNode: "omp-audio-delay",
 			Profiles: map[string]ProfileDef{"broadcast-delay": v1(true)},
-			Ports: map[string]PortDef{"audio-in": {Dir: "receiver", Format: "audio"}, "emergency-in": {Dir: "receiver", Format: "audio"}, "audio-out": {Dir: "sender", Format: "audio"}},
+			Ports:    map[string]PortDef{"audio-in": {Dir: "receiver", Format: "audio"}, "emergency-in": {Dir: "receiver", Format: "audio"}, "audio-out": {Dir: "sender", Format: "audio"}},
+		},
+		{
+			// Signalprüfung je Leitung im MCR (Messgerät); Befunde laufen als Alarme in den globalen Alarmweg (CONTRACT-QC.md §2).
+			Type: "monitor", Kind: KindNode, Label: both("Überwachung (Signalprüfung)", "Monitoring (signal check)"), DefaultNode: "omp-scope",
+			Profiles: map[string]ProfileDef{"qc-live": v1(true)}, Ports: map[string]PortDef{"video-in": {Dir: "receiver", Format: "video"}, "audio-in": {Dir: "receiver", Format: "audio"}},
+		},
+		{
+			// Multiviewer-Wand je Event.
+			Type: "multiviewer", Kind: KindNode, Label: both("Multiviewer", "Multiviewer"), DefaultNode: "omp-multiviewer-custom",
+			Profiles: map[string]ProfileDef{"multiviewer": v1(true)}, Ports: map[string]PortDef{"video-in": {Dir: "receiver", Format: "video", Multi: true}},
 		},
 		{
 			Type: "splitter", Kind: KindNode, Label: both("Ton-Teiler", "Audio splitter"), DefaultNode: "omp-audio-split",
