@@ -26,6 +26,9 @@ type Service struct {
 	St     *Store
 	Assets *asset.Store
 	Tools  *Tools
+	// Engine führt die Dateiprüfung aus (Platz `qc`, CONTRACT-QC.md §1); nil = die eingebaute (`Tools`). Der Zustandsautomat des Eingangs
+	// bleibt hier, nur die Prüfung selbst ist austauschbar.
+	Engine QCEngine
 	// SubNodes liefert die erreichbaren Auto-Untertitel-Nodes (Untertitel aus Dateien); nil = nicht eingerichtet.
 	SubNodes func() []subtitlegen.Target
 	Cfg      func() Config
@@ -499,7 +502,7 @@ func (s *Service) runJob(ctx context.Context, job Job) {
 			}
 		}
 	}()
-	out, err := s.Tools.RunQC(jctx, path, prof, func(phase string, pct int) { s.St.JobProgress(ctx, job.ID, phase, pct) })
+	out, err := s.qcEngine().RunQC(jctx, path, prof, func(phase string, pct int) { s.St.JobProgress(ctx, job.ID, phase, pct) })
 	close(beat)
 	if errors.Is(context.Cause(jctx), errQCCancelled) {
 		// Auftrag + Eintrag hat CancelQC schon umgestellt; ein Teilergebnis wird verworfen.
@@ -1246,4 +1249,16 @@ func (s *Service) purgeAssets(tx *sql.Tx, ids []string) (func(), error) {
 			_ = os.RemoveAll(filepath.Join(s.DataDir, "proxies", id))
 		}
 	}, nil
+}
+
+// QCEngine ist die Prüfung einer Datei gegen ein Profil (Funktion `qc/file@1`).
+type QCEngine interface {
+	RunQC(ctx context.Context, file string, prof QCProfile, progress func(phase string, pct int)) (*QCOutput, error)
+}
+
+func (s *Service) qcEngine() QCEngine {
+	if s.Engine != nil {
+		return s.Engine
+	}
+	return s.Tools
 }

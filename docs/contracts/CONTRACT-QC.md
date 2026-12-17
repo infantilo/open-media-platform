@@ -19,6 +19,7 @@ dieser Ablauf gehört der Plattform und hängt nicht vom Anbieter ab. Der Anbiet
 * **Rechte** am Typ: `review.qc.run` (Prüfung starten). Berichte lesen und exportieren nach den Rechten des Eingangs.
 * **Last:** ffmpeg läuft über den Job-Verteiler (Aufrufer `qc`); ein Anbieter hinter dem Gateway braucht Dateizugang (Lese-URL), die
   Plattform übergibt keine Schreibrechte.
+* **Naht im Code:** `review.Service.Engine` (`QCEngine`) führt die Prüfung aus; leer = eingebaut. Ein Dienst-Anbieter wird hier eingehängt.
 * **Nicht Teil des Vertrags:** Berichtsablage und Zustandsautomat des Eingangs bleiben bei der Plattform. Ein Anbieter darf eigene
   `checkId`-Namen mitbringen; die Oberfläche zeigt unbekannte unter ihrem Schlüssel.
 
