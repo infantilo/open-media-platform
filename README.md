@@ -546,6 +546,35 @@ Full walkthroughs and context for every screen above are in
   finding for each one (what, why, what to do; texts currently German).
 - Intercom talk paths and return feeds that follow the event.
 
+**Swappable functions (slots and providers)**
+
+Every business function is a *slot* that the platform owns — tile, rights,
+ports and a small core of settings — and that any *provider* can fill: one of
+our own modules, a service behind the gateway, or a catalog node type.
+
+- Slots today: intercom, News Cut, MCR, file QC (service slots); normalizer,
+  converter, A/V delay, audio splitter, audio matrix, broadcast delay (audio),
+  line monitoring and multiviewer (node slots). The admin tab "Slots and
+  providers" shows who fills what, lets you choose, and renders the provider's
+  settings from a schema.
+- Callers state a *demand* instead of giving commands: the MCR tells the
+  intercom who should talk with which programme feed (profile
+  `event-links@2`, leased and renewed); the provider answers with its own
+  port numbers. IDs are opaque (`internal/ref`), not integers.
+- Node slots can be chosen per setting, per event and per line (the most
+  specific level wins); the catalog declares what a node type provides and
+  the platform checks format and colour handling before a choice is accepted.
+- Written contracts in `docs/contracts/` (intercom, normalizer, audio,
+  News Cut, QC) with a conformance tool and two stand-in implementations
+  (`cmd/fakeintercom`, `cmd/fakeqc`) that use their own names and paths.
+  A slot without a reachable provider stays on the start page as a greyed-out
+  tile instead of disappearing.
+- **Not verified:** no third-party provider exists yet, so interchangeability
+  is shown against our own stand-ins only; the new screens have not been
+  looked at in a browser; the file-QC service path was tested in Go tests, not
+  with a running service. The contracts are our own — no standard covers an
+  intercom control interface.
+
 **Business process engine & asset catalog**
 
 Deliberately a *second*, separate concept from the "workflow" objects
