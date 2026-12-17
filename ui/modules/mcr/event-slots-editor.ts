@@ -4,17 +4,17 @@ import { apiFetch, t } from "../host.ts";
 import { h, note, select } from "./mcr-dom.ts";
 import { buildEventSlots, choiceOf, type EventSlots, SLOT_KEYS, type SlotKey } from "./event-slots-logic.ts";
 
-export function eventSlotsEditor(initial: EventSlots | null | undefined): { el: HTMLElement; read: () => EventSlots } {
+export function eventSlotsEditor(initial: EventSlots | null | undefined, level: "event" | "line" = "event"): { el: HTMLElement; read: () => EventSlots } {
   const choice = choiceOf(initial);
   const options: Partial<Record<SlotKey, string[]>> = {};
   const box = h("div", { class: "mcr-form", "data-role": "mcr-event-slots" });
   const draw = () => {
-    box.replaceChildren(note(t("mcr.evslots.hint")));
+    box.replaceChildren(note(t(level === "line" ? "mcr.lnslots.hint" : "mcr.evslots.hint")));
     for (const k of SLOT_KEYS) {
       const names = [...(options[k] ?? [])];
       const cur = choice[k] ?? "";
       if (cur && !names.includes(cur)) names.push(cur);
-      const sel = select([{ value: "", label: t("mcr.evslots.global") }, ...names.map((n) => ({ value: n, label: n }))], cur);
+      const sel = select([{ value: "", label: t(level === "line" ? "mcr.lnslots.global" : "mcr.evslots.global") }, ...names.map((n) => ({ value: n, label: n }))], cur);
       sel.addEventListener("change", () => (choice[k] = sel.value));
       box.append(h("div", { class: "mcr-chain-head" }, h("span", { style: "min-width:260px" }, t(`mcr.slots.${k}` as "mcr.slots.normalizer")), sel));
     }

@@ -163,20 +163,21 @@ func scanEvent(r scanner) (Event, error) {
 }
 
 func (s *Store) loadChildren(ctx context.Context, e *Event) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring FROM mcr_lines WHERE event_id=$1 ORDER BY position, id`, e.ID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots FROM mcr_lines WHERE event_id=$1 ORDER BY position, id`, e.ID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var l Line
-		var tr, no, av, rc, ic, hf, ch, mo []byte
-		if err := rows.Scan(&l.ID, &l.Name, &l.Kind, &tr, &no, &av, &rc, &ic, &hf, &l.Position, &ch, &mo); err != nil {
+		var tr, no, av, rc, ic, hf, ch, mo, sl []byte
+		if err := rows.Scan(&l.ID, &l.Name, &l.Kind, &tr, &no, &av, &rc, &ic, &hf, &l.Position, &ch, &mo, &sl); err != nil {
 			return err
 		}
 		l.Transport, l.Normalize, l.Avsync, l.Record, l.Intercom, l.HouseFormat = rawOrNil(tr), rawOrNil(no), rawOrNil(av), rawOrNil(rc), rawOrNil(ic), rawOrNil(hf)
 		l.Chain = rawOrNil(ch)
 		l.Monitoring = rawOrNil(mo)
+		l.Slots = rawOrNil(sl)
 		e.Lines = append(e.Lines, l)
 	}
 	if err := rows.Err(); err != nil {
@@ -235,8 +236,8 @@ func (s *Store) ListEvents(ctx context.Context, state string) ([]Event, error) {
 
 func insertLines(ctx context.Context, tx *sql.Tx, eventID string, lines []Line) error {
 	for i, l := range lines {
-		_, err := tx.ExecContext(ctx, `INSERT INTO mcr_lines (event_id, id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-			eventID, l.ID, l.Name, l.Kind, obj(l.Transport), obj(l.Normalize), obj(l.Avsync), obj(l.Record), obj(l.Intercom), nullable(l.HouseFormat), i, nullableJSON(l.Chain), nullableJSON(l.Monitoring))
+		_, err := tx.ExecContext(ctx, `INSERT INTO mcr_lines (event_id, id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+			eventID, l.ID, l.Name, l.Kind, obj(l.Transport), obj(l.Normalize), obj(l.Avsync), obj(l.Record), obj(l.Intercom), nullable(l.HouseFormat), i, nullableJSON(l.Chain), nullableJSON(l.Monitoring), nullableJSON(cleanSlots(l.Slots)))
 		if err != nil {
 			return err
 		}

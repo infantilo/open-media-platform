@@ -468,8 +468,13 @@ func cleanSlots(raw json.RawMessage) json.RawMessage {
 
 // ForEvent: die Funktionswahl des Events über der globalen Einstellung. Je Funktion gilt die Wahl des Events ganz, wenn sie einen
 // Node-Typ nennt; sonst bleibt die globale. Eine ungültige Wahl wird hier ignoriert (die Prüfung beim Speichern lehnt sie ab).
-func (c ChainConfig) ForEvent(e Event) ChainConfig {
-	ov, err := ParseEventSlots(e.Slots)
+func (c ChainConfig) ForEvent(e Event) ChainConfig { return c.overlay(e.Slots) }
+
+// ForLine: die Funktionswahl der Leitung über Event und Einstellung (je Funktion gewinnt die genaueste Ebene).
+func (c ChainConfig) ForLine(l Line) ChainConfig { return c.overlay(l.Slots) }
+
+func (c ChainConfig) overlay(raw json.RawMessage) ChainConfig {
+	ov, err := ParseEventSlots(raw)
 	if err != nil || ov == nil {
 		return c
 	}

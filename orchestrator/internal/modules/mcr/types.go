@@ -73,7 +73,9 @@ type Line struct {
 	Chain json.RawMessage `json:"chain,omitempty"`
 	// Monitoring: Profil und Abweichungen der Signalprüfung dieser Leitung (überstimmt das Event).
 	Monitoring json.RawMessage `json:"monitoring,omitempty"`
-	Position   int             `json:"position"`
+	// Slots: Funktionswahl dieser Leitung (überstimmt die des Events und `mcr.slots`; fehlt = erbt).
+	Slots    json.RawMessage `json:"slots,omitempty"`
+	Position int             `json:"position"`
 }
 
 type Member struct {

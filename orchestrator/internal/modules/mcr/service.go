@@ -113,6 +113,9 @@ func (s *Service) validateEvent(e *Event) error {
 		if err := ValidateChain("Leitung „"+l.Name+"“", l.Chain, cc); err != nil {
 			return err
 		}
+		if _, err := ParseEventSlots(l.Slots); err != nil {
+			return err
+		}
 		if err := ValidateMon("Leitung „"+l.Name+"“", l.Monitoring, false); err != nil {
 			return err
 		}

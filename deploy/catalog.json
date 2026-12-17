@@ -514,6 +514,18 @@
     "expectedResources": "sehr gering (Abfrage der Geräteliste)"
   },
   {
+    "type": "omp-normalizer-copy",
+    "provides": [{"type": "normalizer", "profiles": {"format": 1}}],
+    "label": "Normalizer (copy only, reference provider)",
+    "runner": "process",
+    "command": ["../nodes/target/release/omp-normalizer"],
+    "env": {"OMP_NORMALIZE_MODE": "copyOnly"},
+    "description": "Zweiter Anbieter des Platzes Normalizer: derselbe Node im Modus „copyOnly“. Er kopiert Bild und Ton nur und wandelt nie; bei einer Abweichung vom Hausformat blockiert er mit Alarm. Er rechnet auch keine Farbe um (Profil colour fehlt). Dient als Gegenprobe, dass der Platz einen anderen Anbieter je Event oder Leitung trägt, und für Leitungen, die garantiert unverändert durchlaufen müssen.",
+    "i18n": { "en": {"description": "Second provider of the Normalizer slot: the same node in mode \"copyOnly\". It only copies picture and sound and never converts; on a deviation from the house format it blocks with an alarm. It does not convert colour either (profile colour missing). Serves as a counter-check that the slot carries a different provider per event or line, and for lines that must pass unchanged for certain.", "expectedResources": "very low (memory copy)"} },
+    "expectedResources": "sehr gering (Speicherkopie)",
+    "latency": { "video": { "minLatencyFrames": 0, "maxLatencyFrames": 0 } }
+  },
+  {
     "type": "omp-scaler",
     "provides": [{"type": "converter", "profiles": {"format": 1}, "media": ["video"]}],
     "label": "Scaler",

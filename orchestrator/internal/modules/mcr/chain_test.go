@@ -484,3 +484,29 @@ func TestStageTypesAusKatalogUndHandListe(t *testing.T) {
 		t.Fatalf("ohne Katalog nur der Standard: %+v", got)
 	}
 }
+
+func TestFunktionswahlJeLeitung(t *testing.T) {
+	global := ChainConfig{Slots: Slots{Normalizer: Slot{NodeType: "omp-normalizer"}}}
+	e := Event{ID: "ev", Name: "K", Slots: raw(`{"normalizer":{"nodeType":"norm-event"},"splitter":{"nodeType":"split-event","audio":true}}`),
+		Lines: []Line{
+			{ID: "l1", Name: "A", Kind: KindSRT, Transport: raw(`{"uri":"srt://:9000"}`)},
+			{ID: "l2", Name: "B", Kind: KindSRT, Transport: raw(`{"uri":"srt://:9001"}`), Slots: raw(`{"normalizer":{"nodeType":"norm-line"}}`)},
+		}}
+	def, _, _, err := Materialize(e, nil, "", global.ForEvent(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := map[string]string{}
+	for _, r := range def.Roles {
+		types[r.Name] = r.NodeType
+	}
+	if types["a-norm"] != "norm-event" || types["b-norm"] != "norm-line" {
+		t.Fatalf("Leitung vor Event vor Einstellung: %v", types)
+	}
+	if got := global.ForEvent(e).ForLine(e.Lines[1]).Slots; got.Splitter.NodeType != "split-event" || got.Normalizer.NodeType != "norm-line" {
+		t.Fatalf("je Funktion die genaueste Ebene: %+v", got)
+	}
+	if got := global.ForLine(Line{Slots: raw(`{"x":1}`)}); got.Slots.Normalizer.NodeType != "omp-normalizer" {
+		t.Fatalf("ungültige Wahl wird ignoriert: %+v", got.Slots)
+	}
+}
