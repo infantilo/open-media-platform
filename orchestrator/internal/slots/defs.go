@@ -35,6 +35,7 @@ func Defs() []Def {
 			// Dateiprüfung (QC) im Eingang: Anbieter Nr. 0 ist das Modul `review` (CONTRACT-QC.md §1). Keine Kachel.
 			Type: "qc", Kind: KindService, Label: both("Dateiprüfung (QC)", "File QC"), NoTile: true,
 			Profiles: map[string]ProfileDef{"file": v1(true)},
+			Roles:    map[string][]string{"file": {"qc.start", "qc.status", "qc.cancel"}},
 		},
 		{
 			Type: "newscut", Kind: KindService, Label: both("News Cut", "News Cut"), Icon: "scissors",

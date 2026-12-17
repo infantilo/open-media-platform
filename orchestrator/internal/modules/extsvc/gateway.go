@@ -70,6 +70,8 @@ type Module struct {
 	// bg: der Abgleich, den Mount im Hintergrund anstößt (Tests warten darauf, bevor sie die Dienste umstellen)
 	bg sync.WaitGroup
 	S  Services
+	// Builtin: Namen eingebauter Module, die den Platz `kind` füllen (gültige Wahl, auch wenn kein Dienst so heißt); nil = keine.
+	Builtin func(kind string) []string
 
 	mu       sync.Mutex
 	d        module.Deps

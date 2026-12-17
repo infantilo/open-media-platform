@@ -291,7 +291,13 @@ func bindActive(v *SlotView, d Def, mcr map[string]string, chosen string) {
 	if len(running) == 0 {
 		return
 	}
-	sort.SliceStable(running, func(i, j int) bool { return running[i].Name < running[j].Name })
+	// Eingebaute Module zuerst (Anbieter Nr. 0), dann Dienste alphabetisch.
+	sort.SliceStable(running, func(i, j int) bool {
+		if mi, mj := running[i].Kind == "module", running[j].Kind == "module"; mi != mj {
+			return mi
+		}
+		return running[i].Name < running[j].Name
+	})
 	v.Binding.Provider = running[0].Name
 	if len(running) > 1 {
 		v.Warnings = append(v.Warnings, "mehrere Anbieter, keine Wahl: erster in alphabetischer Reihenfolge wirkt")

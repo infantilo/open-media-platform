@@ -92,3 +92,26 @@ func TestServeSlotOhneDienst503(t *testing.T) {
 		t.Fatalf("Status %d", rec.Code)
 	}
 }
+
+func TestSetBindingErlaubtEingebautenAnbieter(t *testing.T) {
+	set := memSettings{}
+	m := twoIntercoms(set)
+	if err := m.SetBinding("qc", "review"); err == nil {
+		t.Fatal("ohne Eingebaute und ohne Dienst: Fehler")
+	}
+	m.Builtin = func(kind string) []string {
+		if kind == "qc" {
+			return []string{"review"}
+		}
+		return nil
+	}
+	if err := m.SetBinding("qc", "review"); err != nil {
+		t.Fatal(err)
+	}
+	if m.Bindings()["qc"] != "review" {
+		t.Fatalf("%v", m.Bindings())
+	}
+	if err := m.SetBinding("qc", "unbekannt"); err == nil {
+		t.Fatal("unbekannter Name: Fehler")
+	}
+}

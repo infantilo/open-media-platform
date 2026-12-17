@@ -31,6 +31,8 @@ type Module struct {
 	Tools   *Tools       // optional (Tests)
 	// QCRunner/ProxyRunner: optional — QC- bzw. Proxy-Läufe über den Job-Dispatcher (Host-Auswahl, Sendeschutz).
 	QCRunner, ProxyRunner Runner
+	// Remote: Gateway zu fremden Diensten (Platz `qc`); nil = nur die eingebaute Prüfung.
+	Remote RoleCaller
 	// SubtitleNodes: erreichbare Auto-Untertitel-Nodes für „SRT erzeugen“ (Sprecher- und Spracherkennung); nil = Funktion aus.
 	SubtitleNodes func() []subtitlegen.Target
 	// Alerter: optional — Eingangs-Ereignisse (QC nicht bestanden/nicht ausführbar, Datei abgelehnt) für die E-Mail-Alarmierung.
@@ -121,7 +123,7 @@ func (m *Module) service(d module.Deps) *Service {
 		}
 		return b, err
 	}
-	m.svc = &Service{St: NewStore(d.DB), Assets: m.Assets, Tools: tools, Cfg: m.cfg.Get, DataDir: dir, Audit: d.Audit, SubNodes: m.SubtitleNodes, Alerter: m.Alerter}
+	m.svc = &Service{St: NewStore(d.DB), Assets: m.Assets, Tools: tools, Cfg: m.cfg.Get, DataDir: dir, Audit: d.Audit, SubNodes: m.SubtitleNodes, Alerter: m.Alerter, Remote: m.Remote}
 	asset.RegisterPurgeHook("review", m.svc.purgeAssets)
 	return m.svc
 }

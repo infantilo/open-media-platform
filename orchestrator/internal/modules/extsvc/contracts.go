@@ -27,6 +27,12 @@ type Contract map[string]RoleSpec
 // bekanntem muss den Vertrag erfüllen.
 var Contracts = map[string]Contract{
 	// Intercom: Sprechstellen-Panels, Betriebsstatus und (optional) Fernbedienung einer Sprechstelle (Stream Deck).
+	// Dateiprüfung (Platz qc, Funktion file@1): Auftrag anlegen, Zustand/Ergebnis lesen, abbrechen.
+	"qc": {
+		"qc.start":  {Method: "POST", Params: 0, Required: true},
+		"qc.status": {Method: "GET", Params: 1, Required: true},
+		"qc.cancel": {Method: "DELETE", Params: 1, Required: true},
+	},
 	"intercom": {
 		"panels":       {Method: "GET", Params: 0, Required: true},
 		"status":       {Method: "GET", Params: 0, Required: true},
@@ -123,6 +129,15 @@ func CheckShape(kind, role string, body []byte) error {
 			if _, ok := obj[k]; !ok {
 				return fmt.Errorf("%s: Feld %q fehlt", where, k)
 			}
+		}
+		return nil
+	}
+	if kind == "qc" {
+		switch role {
+		case "qc.start":
+			return need(v, "Auftrag", "id")
+		case "qc.status":
+			return need(v, "Zustand", "state")
 		}
 		return nil
 	}

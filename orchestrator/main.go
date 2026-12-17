@@ -1328,6 +1328,18 @@ func main() {
 	}
 	filesMod.DefaultRoots = defaultFileRoots()
 	reviewMod.Assets = assetStore
+	reviewMod.Remote = extsvcMod
+	extsvcMod.Builtin = func(kind string) []string {
+		var out []string
+		for _, mi := range modules.SlotModules() {
+			for _, p := range mi.Provides {
+				if p.Slot == kind {
+					out = append(out, mi.Name)
+				}
+			}
+		}
+		return out
+	}
 	// „SRT erzeugen“ (Eingangskontrolle, Prozess-Schritt): die laufenden Auto-Untertitel-Nodes — Instanzen des Typs omp-subtitle-asr,
 	// deren Node im Verzeichnis online ist.
 	reviewMod.SubtitleNodes = subtitleNodes(launcherSvc, store)

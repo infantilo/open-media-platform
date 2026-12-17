@@ -285,3 +285,11 @@ func TestNodePlatzPruefungKatalogProfilFarbe(t *testing.T) {
 		t.Errorf("unbekannter Typ: %v", w)
 	}
 }
+
+func TestDefaultEingebauterAnbieterVorDienst(t *testing.T) {
+	v := SlotView{Providers: []Provider{{Kind: "service", Name: "aaa", Running: true}, {Kind: "module", Name: "review", Running: true}}}
+	bindActive(&v, Def{Type: "qc", Kind: KindService}, nil, "")
+	if v.Binding.Provider != "review" {
+		t.Fatalf("Anbieter Nr. 0 zuerst: %q", v.Binding.Provider)
+	}
+}

@@ -29,6 +29,8 @@ type Service struct {
 	// Engine führt die Dateiprüfung aus (Platz `qc`, CONTRACT-QC.md §1); nil = die eingebaute (`Tools`). Der Zustandsautomat des Eingangs
 	// bleibt hier, nur die Prüfung selbst ist austauschbar.
 	Engine QCEngine
+	// Remote: Gateway für einen gewählten Prüfdienst (Platz `qc`); nil = immer eingebaut.
+	Remote RoleCaller
 	// SubNodes liefert die erreichbaren Auto-Untertitel-Nodes (Untertitel aus Dateien); nil = nicht eingerichtet.
 	SubNodes func() []subtitlegen.Target
 	Cfg      func() Config
@@ -1259,6 +1261,11 @@ type QCEngine interface {
 func (s *Service) qcEngine() QCEngine {
 	if s.Engine != nil {
 		return s.Engine
+	}
+	if s.Remote != nil {
+		if b := s.Remote.Bindings()["qc"]; b != "" && b != BuiltinQC {
+			return &remoteQC{c: s.Remote, poll: 0}
+		}
 	}
 	return s.Tools
 }

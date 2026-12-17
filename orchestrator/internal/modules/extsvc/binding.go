@@ -46,6 +46,11 @@ func (m *Module) SetBinding(kind, provider string) error {
 				ok = true
 			}
 		}
+		if !ok && m.Builtin != nil {
+			for _, n := range m.Builtin(kind) {
+				ok = ok || n == provider
+			}
+		}
 		if !ok {
 			return fmt.Errorf("kein laufender Dienst %q vom Typ %q", provider, kind)
 		}

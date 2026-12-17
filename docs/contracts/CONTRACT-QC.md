@@ -19,7 +19,17 @@ dieser Ablauf gehört der Plattform und hängt nicht vom Anbieter ab. Der Anbiet
 * **Rechte** am Typ: `review.qc.run` (Prüfung starten). Berichte lesen und exportieren nach den Rechten des Eingangs.
 * **Last:** ffmpeg läuft über den Job-Verteiler (Aufrufer `qc`); ein Anbieter hinter dem Gateway braucht Dateizugang (Lese-URL), die
   Plattform übergibt keine Schreibrechte.
-* **Naht im Code:** `review.Service.Engine` (`QCEngine`) führt die Prüfung aus; leer = eingebaut. Ein Dienst-Anbieter wird hier eingehängt.
+* **Rollen eines Dienstes** (Diensttyp `qc`, alle drei Pflicht):
+  * `qc.start` — `POST`, Körper `{"file": "<absoluter Pfad oder URL>", "profile": {…QC-Profil…}}` → `202 {"id": "<Auftrag>"}`.
+  * `qc.status` — `GET` mit einem Pfad-Platzhalter (Auftrag) → `{"state": "queued|running|done|failed|cancelled", "phase", "percent", "error", "result"}`.
+    `result` (nur bei `done`) trägt `overall`, `findings[]`, optional `tools`, `streams`, `loudness`. Die **Zählung** (`counts`) bildet die
+    Plattform aus den Befunden; ein ungültiger Gesamtstatus oder Befundstatus lässt den Lauf scheitern (Bericht wird nicht gespeichert).
+  * `qc.cancel` — `DELETE` mit einem Pfad-Platzhalter. Die Plattform ruft es, wenn die Bedienung abbricht oder der Lauf endet.
+  Der Eingang fragt den Zustand etwa im Sekundentakt ab und gibt Phase und Prozent an die Oberfläche weiter.
+* **Wahl:** `PUT /api/v1/slots/qc/binding` mit `{"provider": "review"}` (eingebaut, Standard) oder dem Namen des Dienstes. Ohne Wahl gilt der
+  eingebaute Anbieter. Ist der gewählte Dienst nicht erreichbar, scheitert der Lauf mit Meldung (kein stilles Zurückfallen auf den eingebauten).
+* **Attrappe:** `cmd/fakeqc` (eigene Namen und Pfade); ihr Test lässt den Eingang über sie prüfen.
+* **Naht im Code:** `review.Service.Engine` (`QCEngine`) bzw. `Service.Remote` (Gateway).
 * **Nicht Teil des Vertrags:** Berichtsablage und Zustandsautomat des Eingangs bleiben bei der Plattform. Ein Anbieter darf eigene
   `checkId`-Namen mitbringen; die Oberfläche zeigt unbekannte unter ihrem Schlüssel.
 
