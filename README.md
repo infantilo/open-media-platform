@@ -239,6 +239,10 @@ T-bar switch together — the background and/or the key layers, which fade in or
 out with the same ramp — and **Pattern direct** starts Slide, Push and the other
 patterns with one click. Shown with four test sources._
 
+![Video mixer with preview pictures next to the graphics node: PST and PGM monitors, PIP scene, DSK with graphics fill, NEXT TRANSITION and pattern direct](docs/screenshots/bildmischer-grafik-vorschau.png)
+
+_In live operation: the mixer with preview pictures (PST and PGM monitor, with the "PIP wall" graphic framing the three PIP windows) beside the graphics node's control and layout coupling._
+
 ![The measurement node: waveform/vectorscope, A/V timing against the EBU R 37 window, held signal alarms, EBU R 128 loudness with true peak](docs/screenshots/scope-messgeraet.png)
 
 _The `omp-scope` measurement tap: lip-sync computed from the MXL grain

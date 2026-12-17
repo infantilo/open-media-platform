@@ -2573,6 +2573,8 @@ flat square keys without gloss or glow; operation and commands stay the same.
 
 ![Video mixer in the Console 2 look](screenshots/videomixer-konsole2.png)
 
+![Video mixer with preview pictures next to the graphics node: PST and PGM monitors, PIP scene, DSK with graphics, next transition and pattern direct](screenshots/bildmischer-grafik-vorschau.png)
+
 - **On-air dot** at the channel number: really audible in the program (not muted,
   routed to program, not turned down) — not merely "not muted".
 - **Status line**: **AUTO −x** = reduction in dB by AutoMix, **DUCK** = ducking

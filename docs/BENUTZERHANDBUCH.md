@@ -2607,6 +2607,8 @@ flache, eckige Tasten ohne Glanz und Leuchtschein; Bedienung und Kommandos bleib
 
 ![Bildmischer in der Konsole-2-Optik](screenshots/videomixer-konsole2.png)
 
+![Bildmischer mit Vorschaubildern neben dem Grafik-Node: PST- und PGM-Monitor, PIP-Szene, DSK mit Grafik, NÄCHSTER ÜBERGANG und Muster direkt](screenshots/bildmischer-grafik-vorschau.png)
+
 - **On-Air-Punkt** an der Kanalnummer: wirklich hörbar im Programm (nicht stumm,
   auf Programm geroutet, nicht weggeregelt) — nicht bloß „nicht stumm“.
 - **Statuszeile**: **AUTO −x** = Absenkung in dB durch AutoMix, **DUCK** =
