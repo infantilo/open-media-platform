@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -82,6 +83,22 @@ func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(b)
+	})
+	// Dateien einer Vorlage (Modul, Schriften, Bilder) für die Vorschau im Monitor
+	rt.Handle("GET "+base+"/graphics/templates/{id}/files/{path...}", view, func(w http.ResponseWriter, r *http.Request) {
+		id, rel := r.PathValue("id"), r.PathValue("path")
+		ct, okType := fileTypes[strings.ToLower(filepath.Ext(rel))]
+		if !templateID.MatchString(id) || strings.Contains(id, "..") || !safeRel(rel) || !okType {
+			writeJSON(w, 404, map[string]any{"error": "unbekannt"})
+			return
+		}
+		b, err := os.ReadFile(filepath.Join(templatesDir(), id, filepath.FromSlash(rel)))
+		if err != nil {
+			writeJSON(w, 404, map[string]any{"error": "unbekannt"})
+			return
+		}
+		w.Header().Set("Content-Type", ct)
 		_, _ = w.Write(b)
 	})
 	rt.Handle("GET "+base+"/projects", view, func(w http.ResponseWriter, r *http.Request) {

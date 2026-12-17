@@ -171,6 +171,12 @@ window.__load = async (scene, data, base) => {
   await handle.ready;
   return true;
 };
+window.__loadCode = async (url, data, nonRT) => {
+  if (handle) handle.destroy();
+  handle = renderCode(document.body, data, { moduleUrl: url, nonRealTime: nonRT, scale: () => window.innerWidth / 1920 });
+  await handle.ready;
+  return true;
+};
 window.__at = (schedule, t, data) => handle.seekTo(schedule, t, data).then(() => true);
 window.__ready = true;
 </script></body></html>`
@@ -185,12 +191,19 @@ func renderGraphics(ctx context.Context, d Doc, rate review.Rate, width, height 
 		return nil, err
 	}
 	scenes := make([][]byte, len(d.Graphics))
+	type codeRef struct {
+		url   string
+		nonRT bool
+	}
+	codes := make([]*codeRef, len(d.Graphics))
 	for i, g := range d.Graphics {
-		b, ok := readScene(root, g.Ref)
-		if !ok {
-			return nil, fmt.Errorf("%w: Grafik „%s“: Vorlage %q hat keine Szene (nur Vorlagen aus dem Leinwand-Editor lassen sich rendern)", ErrValidation, g.Label, g.Ref)
+		if b, ok := readScene(root, g.Ref); ok {
+			scenes[i] = b
+		} else if main, nonRT, ok := codeTemplate(root, g.Ref); ok {
+			codes[i] = &codeRef{url: "file://" + filepath.Join(root, g.Ref, filepath.FromSlash(main)), nonRT: nonRT}
+		} else {
+			return nil, fmt.Errorf("%w: Grafik „%s“: Vorlage %q ist unbekannt oder hat weder Szene noch Modul", ErrValidation, g.Label, g.Ref)
 		}
-		scenes[i] = b
 	}
 	bin, err := chromiumBinary()
 	if err != nil {
@@ -302,7 +315,10 @@ func renderGraphics(ctx context.Context, d Doc, rate review.Rate, width, height 
 		if err := os.MkdirAll(gdir, 0o755); err != nil {
 			return nil, err
 		}
-		inMs, outMs := animSpan(scenes[gi])
+		inMs, outMs := 2000.0, 1000.0 // Vorlagen mit Code: Dauer der Animationen unbekannt, großzügig annehmen
+		if codes[gi] == nil {
+			inMs, outMs = animSpan(scenes[gi])
+		}
 		sched := gfxSchedule(g, rate, outMs)
 		schedJSON, _ := json.Marshal(sched)
 		data := g.Data
@@ -310,7 +326,11 @@ func renderGraphics(ctx context.Context, d Doc, rate review.Rate, width, height 
 			data = json.RawMessage(`{}`)
 		}
 		base := "file://" + filepath.Join(root, g.Ref) + "/"
-		if _, err := eval(fmt.Sprintf("window.__load(%s,%s,%q)", scenes[gi], data, base)); err != nil {
+		load := fmt.Sprintf("window.__load(%s,%s,%q)", scenes[gi], data, base)
+		if c := codes[gi]; c != nil {
+			load = fmt.Sprintf("window.__loadCode(%q,%s,%t)", c.url, data, c.nonRT)
+		}
+		if _, err := eval(load); err != nil {
 			return nil, err
 		}
 		need := changingFrames(sched, g.Len, rate, inMs, outMs)

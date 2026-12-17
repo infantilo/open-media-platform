@@ -22,7 +22,9 @@ type Template struct {
 	Version   string          `json:"version,omitempty"`
 	StepCount int             `json:"stepCount"`
 	Schema    json.RawMessage `json:"schema,omitempty"`
-	HasScene  bool            `json:"hasScene"` // Designer-Vorlage: Szene lässt sich in der Oberfläche zeigen
+	HasScene  bool            `json:"hasScene"`       // Designer-Vorlage: Szene lässt sich in der Oberfläche zeigen
+	Main      string          `json:"main,omitempty"` // Modul einer Vorlage mit eigenem Code
+	NonRT     bool            `json:"nonRealTime,omitempty"`
 }
 
 func templatesDir() string {
@@ -57,6 +59,8 @@ func listTemplates(root string) []Template {
 			Version   string          `json:"version"`
 			StepCount int             `json:"stepCount"`
 			Schema    json.RawMessage `json:"schema"`
+			Main      string          `json:"main"`
+			NonRT     bool            `json:"supportsNonRealTime"`
 		}
 		if json.Unmarshal(raw, &m) != nil {
 			continue
@@ -67,6 +71,8 @@ func listTemplates(root string) []Template {
 		}
 		if st, err := os.Stat(filepath.Join(dir, "scene.json")); err == nil && !st.IsDir() {
 			t.HasScene = true
+		} else if m.Main != "" && safeRel(m.Main) {
+			t.Main, t.NonRT = m.Main, m.NonRT
 		}
 		out = append(out, t)
 	}
@@ -85,3 +91,33 @@ func readScene(root, id string) ([]byte, bool) {
 	}
 	return b, true
 }
+
+// safeRel: relativer Pfad ohne Ausbruch aus dem Vorlagenordner.
+func safeRel(p string) bool {
+	if p == "" || strings.HasPrefix(p, "/") || strings.Contains(p, "\\") || strings.Contains(p, "\x00") {
+		return false
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// codeTemplate: Modul-Pfad (relativ zur Vorlage) und Nicht-Echtzeit-Fähigkeit einer Vorlage mit eigenem Code.
+func codeTemplate(root, id string) (main string, nonRT bool, ok bool) {
+	if !templateID.MatchString(id) || strings.Contains(id, "..") {
+		return "", false, false
+	}
+	for _, t := range listTemplates(root) {
+		if t.ID == id && t.Main != "" {
+			return t.Main, t.NonRT, true
+		}
+	}
+	return "", false, false
+}
+
+var fileTypes = map[string]string{".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css",
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".webp": "image/webp", ".gif": "image/gif",
+	".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf"}

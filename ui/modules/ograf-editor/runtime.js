@@ -359,3 +359,105 @@ export function createSceneElement(scene, base) {
     }
   };
 }
+
+// ---- Vorlagen mit eigenem Code (ohne Szene) -----------------------------------------------------------------------------------
+// Lädt das Modul einer OGraf-Vorlage als Webkomponente und stellt sie auf eine Zeit. Vorlagen mit Nicht-Echtzeit-Unterstützung
+// bekommen `setActionsSchedule` + `goToTime`; alle anderen laufen in Echtzeit: die Aktionen werden zu ihren Zeitpunkten
+// ausgelöst, die dabei entstehenden Web-Animationen (CSS-Animationen/-Übergänge, `element.animate`) sofort angehalten und auf
+// die Zeit gesetzt. Eigene Zeitgeber der Vorlage (setTimeout, requestAnimationFrame) lassen sich so nicht lenken.
+const codeTags = new Map();
+const nextFrame = () => new Promise((res) => {
+  const t = setTimeout(res, 80);
+  requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); res(); }));
+});
+
+/** opts: { moduleUrl, nonRealTime, width, height, scale: () => number }. Rückgabe wie renderScene: { ready, seekTo, destroy }. */
+export function renderCode(host, data, opts) {
+  const W = opts.width || 1920, H = opts.height || 1080;
+  const stage = document.createElement("div");
+  stage.style.cssText = `position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:0 0;overflow:hidden;`;
+  host.append(stage);
+  const fit = () => { stage.style.transform = `scale(${opts.scale ? opts.scale() : 1})`; };
+  fit();
+  let el = null, applied = 0, lastT = -1, baseSig = "";
+  const anims = new Map(); // Animation → Zeit (ms) der Aktion, die sie gestartet hat
+  const nonRT = !!opts.nonRealTime;
+
+  async function tagFor() {
+    let tag = codeTags.get(opts.moduleUrl);
+    if (tag) return tag;
+    const mod = await import(opts.moduleUrl);
+    tag = `omp-gfx-code-${codeTags.size + 1}`;
+    customElements.define(tag, class extends mod.default {});
+    codeTags.set(opts.moduleUrl, tag);
+    return tag;
+  }
+  // document.getAnimations() sieht Animationen in Schatten-DOMs (Webkomponenten) nicht: alle Schattenwurzeln unterhalb der Bühne einsammeln
+  const allAnimations = () => {
+    const out = [...document.getAnimations()];
+    const walk = (root) => {
+      for (const n of root.querySelectorAll("*")) {
+        if (n.shadowRoot) {
+          if (n.shadowRoot.getAnimations) out.push(...n.shadowRoot.getAnimations());
+          walk(n.shadowRoot);
+        }
+      }
+    };
+    walk(stage);
+    return out;
+  };
+  const track = (t0) => {
+    for (const a of allAnimations()) {
+      if (!anims.has(a)) { anims.set(a, t0); a.pause(); }
+    }
+  };
+  async function fresh(d) {
+    if (el) { try { await el.dispose?.(); } catch { /* egal */ } el.remove(); }
+    anims.clear();
+    el = document.createElement(await tagFor());
+    stage.append(el);
+    const r = await el.load({ renderType: nonRT ? "non-realtime" : "realtime", data: d || {}, renderCharacteristics: { resolution: { width: W, height: H }, frameRate: 25, accessibleRender: false } });
+    if (r && r.statusCode >= 400) throw new Error(r.statusMessage || `load: ${r.statusCode}`);
+    applied = 0; lastT = -1;
+    await nextFrame();
+    track(0); // Dauer-Animationen des Hintergrunds
+  }
+  const ready = fresh(data);
+  return {
+    ready,
+    async seekTo(schedule, T, d) {
+      await ready;
+      fit();
+      const sig = JSON.stringify([d, schedule]);
+      if (nonRT) {
+        if (sig !== baseSig) { baseSig = sig; await el.setActionsSchedule?.({ schedule }); }
+        await el.goToTime?.({ timestamp: T });
+        await nextFrame();
+        return;
+      }
+      if (baseSig === "") baseSig = sig; // erster Aufruf: gerade erst geladen
+      else if (T < lastT || sig !== baseSig) { baseSig = sig; await fresh(d); }
+      lastT = T;
+      while (applied < schedule.length && schedule[applied].timestamp <= T) {
+        const a = schedule[applied++];
+        const fn = el[a.action.type];
+        if (typeof fn === "function") {
+          const p = fn.call(el, a.action.params || {});
+          if (p && p.catch) p.catch(() => {});
+        }
+        await Promise.resolve();
+        track(a.timestamp);
+        await nextFrame();
+        track(a.timestamp);
+      }
+      for (const [a, t0] of anims) {
+        try { a.currentTime = Math.max(0, T - t0); } catch { /* beendet */ }
+      }
+      await nextFrame();
+    },
+    destroy() {
+      try { el?.dispose?.(); } catch { /* egal */ }
+      stage.remove();
+    },
+  };
+}

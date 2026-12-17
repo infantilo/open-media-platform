@@ -9,6 +9,10 @@ export interface Template {
   stepCount: number;
   schema: Schema | null;
   hasScene?: boolean;
+  /** Vorlage mit eigenem Code: Modul (relativ zur Vorlage) und Nicht-Echtzeit-Unterstützung. */
+  main?: string;
+  nonRealTime?: boolean;
+  version?: string;
 }
 
 export interface Scene {
@@ -27,7 +31,7 @@ export async function listTemplates(): Promise<Template[]> {
     const r = await apiFetch("/api/v1/newscut/graphics/templates");
     if (!r.ok) return [];
     const v = ((await r.json()) as { templates?: Template[] }).templates;
-    return (Array.isArray(v) ? v : []).filter((x) => x && typeof x.id === "string").map((x) => ({ id: x.id, label: x.label ?? x.id, stepCount: x.stepCount ?? 1, schema: x.schema ?? null, hasScene: !!x.hasScene }));
+    return (Array.isArray(v) ? v : []).filter((x) => x && typeof x.id === "string").map((x) => ({ id: x.id, label: x.label ?? x.id, stepCount: x.stepCount ?? 1, schema: x.schema ?? null, hasScene: !!x.hasScene, main: x.main, nonRealTime: !!x.nonRealTime, version: x.version }));
   } catch {
     return [];
   }
@@ -49,3 +53,19 @@ export function loadScene(id: string): Promise<Scene | null> {
   }
   return p;
 }
+
+const infos = new Map<string, Promise<Template | null>>();
+
+/** Eintrag der Vorlage (für Vorlagen mit Code: Modul-Adresse). */
+export function templateInfo(id: string): Promise<Template | null> {
+  let p = infos.get(id);
+  if (!p) {
+    p = listTemplates().then((l) => l.find((x) => x.id === id) ?? null);
+    infos.set(id, p);
+  }
+  return p;
+}
+
+/** Adresse einer Datei der Vorlage (dieselbe Herkunft: Anmeldung gilt, relative Importe des Moduls funktionieren). */
+export const templateFileUrl = (id: string, path: string, version?: string): string =>
+  `/api/v1/newscut/graphics/templates/${encodeURIComponent(id)}/files/${path.split("/").map(encodeURIComponent).join("/")}${version ? `?v=${encodeURIComponent(version)}` : ""}`;

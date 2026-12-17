@@ -2,6 +2,7 @@ package newscut
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,3 +105,70 @@ func TestGrafikInAusgabe(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// Vorlage mit eigenem Code (Webkomponente, Echtzeit, Web-Animation): Werte kommen an, Animation wird auf die Zeitleiste gestellt.
+func TestGrafikMitCode(t *testing.T) {
+	tl := needFFmpeg(t)
+	if _, err := exec.LookPath("chromium"); err != nil && os.Getenv("OMP_CHROMIUM") == "" {
+		t.Skip("Chromium fehlt")
+	}
+	dir := t.TempDir()
+	tpl := filepath.Join(dir, "tpl", "gruen")
+	_ = os.MkdirAll(tpl, 0o755)
+	_ = os.WriteFile(filepath.Join(tpl, "gruen.ograf.json"), []byte(`{"name":"Grün","main":"g.js","supportsNonRealTime":false}`), 0o644)
+	_ = os.WriteFile(filepath.Join(tpl, "g.js"), []byte(`
+export default class G extends HTMLElement {
+  constructor() { super(); const r = this.attachShadow({mode:"open"}); this.box = document.createElement("div");
+    this.box.style.cssText = "position:fixed;left:0;top:0;width:960px;height:1080px;opacity:0"; r.append(this.box); }
+  async load(p) { if (p.renderType !== "realtime") return {statusCode:400}; this.box.style.background = p.data.c || "#f00"; return {statusCode:200}; }
+  async playAction() { this.a = this.box.animate([{opacity:0},{opacity:1}], {duration:400, fill:"forwards"}); await this.a.finished; return {statusCode:200}; }
+  async stopAction() { this.a = this.box.animate([{opacity:1},{opacity:0}], {duration:400, fill:"forwards"}); await this.a.finished; return {statusCode:200}; }
+  async dispose() { return {statusCode:200}; }
+}`), 0o644)
+	t.Setenv("OMP_OGRAF_TEMPLATES", filepath.Join(dir, "tpl"))
+	a := filepath.Join(dir, "a.mp4")
+	numbered(t, a, 100, 20, "-c:v", "libx264", "-crf", "1", "-c:a", "aac")
+	s, err := tl.probe(context.Background(), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Ref, s.Frames = "a", 100
+	d := Doc{Clips: []Clip{{ID: "1", Track: TrackV, Ref: "a", In: 0, Out: 70, At: 0}},
+		Graphics: []Gfx{{ID: "g", Ref: "gruen", Label: "Grün", At: 10, Len: 50, Data: json.RawMessage(`{"c":"#00ff00"}`)}}}
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(wd) }()
+	layers, err := renderGraphics(context.Background(), d, pal, 64, 36, "gfx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out.mp4")
+	args, err := buildRender(d, pal, 64, 36, renderProfiles["mp4"], map[string]Source{"a": s}, out, layers...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tl.run(context.Background(), "test", "", args); err != nil {
+		t.Fatal(err)
+	}
+	px := func(frame, x int) []byte {
+		return []byte(run(t, "ffmpeg", "-v", "error", "-i", out, "-vf", "select=eq(n\\,"+itoa(frame)+"),crop=2:2:"+itoa(x)+":18,format=rgb24", "-frames:v", "1", "-f", "rawvideo", "-"))
+	}
+	green := func(p []byte) bool { return len(p) >= 3 && int(p[1]) > int(p[0])+60 && int(p[1]) > int(p[2])+60 }
+	if green(px(8, 5)) {
+		t.Error("Grafik vor ihrem Beginn sichtbar")
+	}
+	if green(px(10, 5)) { // Bild 10 = Beginn der Animation: noch (fast) durchsichtig
+		t.Errorf("Animation beginnt nicht bei Null: %v %v %v", px(10, 5), px(11, 5), px(14, 5))
+	}
+	if !green(px(24, 5)) {
+		t.Errorf("Bild 24 links nicht grün (Wert aus den Daten fehlt?): %v", px(24, 5))
+	}
+	if green(px(24, 50)) {
+		t.Error("rechte Bildhälfte darf nicht grün sein")
+	}
+	if green(px(50, 5)) {
+		t.Error("nach dem Ausblenden noch sichtbar")
+	}
+}

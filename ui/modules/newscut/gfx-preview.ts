@@ -1,10 +1,10 @@
 // Vorschau der Grafikspur im Monitor: jede aktive Grafik wird mit der Laufzeit der Vorlagen (`ograf-editor/runtime.js`, dieselbe
 // Datei, die in den Vorlagen der Sendung steckt) gezeichnet und per `seekTo` (OGraf `setActionsSchedule` + `goToTime`) auf den
-// Zeitpunkt der Zeitleiste gestellt. Vorlagen mit eigenem Code (ohne Szene) zeigen nur eine Markierung.
+// Zeitpunkt der Zeitleiste gestellt. Vorlagen mit eigenem Code (ohne Szene) werden als Webkomponente geladen (`renderCode`); gelingt das nicht, erscheint eine Markierung.
 // deno-lint-ignore-file no-explicit-any
-import { renderScene } from "../ograf-editor/runtime.js";
+import { renderCode, renderScene } from "../ograf-editor/runtime.js";
 import { type Gfx, gfxAt, scheduleFor, sceneOutMs, timeMs } from "./gfx-logic.ts";
-import { loadScene } from "./gfx-source.ts";
+import { loadScene, templateFileUrl, templateInfo } from "./gfx-source.ts";
 
 interface Live {
   g: Gfx;
@@ -78,12 +78,25 @@ export class GfxOverlay {
         const scene = await loadScene(g.ref);
         let handle: any = null;
         let outMs = 0;
+        let info: Awaited<ReturnType<typeof templateInfo>> = null;
         if (scene) {
           const width = () => this.el.clientWidth || scene.width;
           handle = renderScene(host, scene, g.data ?? {}, { scale: () => width() / scene.width });
           await handle.ready;
           outMs = sceneOutMs(scene);
-        } else {
+        } else if ((info = await templateInfo(g.ref))?.main) {
+          // Vorlage mit eigenem Code: als Webkomponente laden, Animationen auf die Zeit stellen (Echtzeit-Vorlagen näherungsweise)
+          outMs = 1000;
+          const width = () => this.el.clientWidth || 1920;
+          handle = renderCode(host, g.data ?? {}, { moduleUrl: new URL(templateFileUrl(g.ref, info.main!, info.version), location.href).href, nonRealTime: !!info.nonRealTime, scale: () => width() / 1920 });
+          try {
+            await handle.ready;
+          } catch {
+            handle.destroy();
+            handle = null;
+          }
+        }
+        if (!handle) {
           const mark = document.createElement("div");
           mark.textContent = `▣ ${g.label ?? g.ref}`;
           mark.style.cssText = "position:absolute;left:6%;bottom:8%;padding:2px 8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;";
