@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ type Service struct {
 	Audit    module.DomainAudit
 	// Run: Anbindung an Workflow-Dienst und Nodes (106.10). nil = nur Datenbank (Zustandswechsel ohne Wirkung auf Nodes).
 	Run *Runtime
+	// Catalog: Stufen-Typen aus dem Katalog; ohne Hand-Liste (`mcr.stageTypes`) gelten sie zusätzlich zum Skalierer.
+	Catalog func() []StageType
 }
 
 func (s *Service) audit(actor, object, action string, d map[string]any) {
@@ -524,7 +527,15 @@ func (s *Service) StageTypes() []StageType {
 			}
 		}
 	}
-	return DefaultStageTypes()
+	out := DefaultStageTypes()
+	if s.Catalog != nil {
+		for _, c := range s.Catalog() {
+			if !slices.ContainsFunc(out, func(x StageType) bool { return x.NodeType == c.NodeType }) {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
 }
 
 // ChainConfig bündelt die globalen Vorgaben für Materialize und Prüfung.

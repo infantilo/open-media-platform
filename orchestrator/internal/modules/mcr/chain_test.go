@@ -471,3 +471,16 @@ func TestFunktionswahlJeEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestStageTypesAusKatalogUndHandListe(t *testing.T) {
+	s := &Service{Catalog: func() []StageType {
+		return []StageType{{NodeType: "omp-avdelay", Video: true, Audio: true}, {NodeType: "omp-scaler", Video: true}}
+	}}
+	got := s.StageTypes()
+	if len(got) != 2 || got[0].NodeType != "omp-scaler" || got[1].NodeType != "omp-avdelay" {
+		t.Fatalf("Skalierer + Katalog ohne Doppelte: %+v", got)
+	}
+	if got := (&Service{}).StageTypes(); len(got) != 1 {
+		t.Fatalf("ohne Katalog nur der Standard: %+v", got)
+	}
+}

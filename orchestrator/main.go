@@ -1396,6 +1396,7 @@ func main() {
 			slog.Warn("graph: connections not restored after boot", "missing", missing)
 		}
 	})
+	mcrMod.SetCatalogStages(func() []mcrmod.StageType { return catalogStages(launcherSvc) })
 	mcrMod.SetRuntime(&mcrmod.Runtime{Alerter: func(a alertsink.Alert) { alertSink.Send(a) }, Wf: workflowSvc, Nodes: mcrNodes{nodes: store, http: nodeHTTPClient}, SecretsDir: mcrSecretsDir,
 		Sources: mcrFabric{nodes: store, graph: graphSvc},
 		Monitor: mcrFabric{nodes: store, graph: graphSvc},

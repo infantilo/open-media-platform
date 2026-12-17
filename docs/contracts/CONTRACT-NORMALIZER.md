@@ -39,3 +39,10 @@ Platzhalter: Bild `{width} {height} {rate} {rateNum} {rateDen} {scan}`; Farbe `{
 
 Zahl-Parameter `delay.videoFrames` (ganze Bilder) und `delay.audioMs` (ms, ≥ 0). Mit getrenntem A/V-Delay schaltet der MCR den
 Versatz-Ausgleich des Normalizers aus (kein doppeltes Korrigieren). Obergrenze der Bilder: Slot-Feld `maxFrames` (Standard 25).
+
+## 6. Stufenliste und Wahl je Event
+
+* Stufen der Verarbeitungskette: ohne Hand-Liste (`mcr.stageTypes`) der Skalierer plus alle Katalogeinträge, die `converter` oder `avdelay`
+  mit `media` (`video`, `audio`, `data`) anbieten; mit Hand-Liste gilt nur sie.
+* Je Event überstimmt `slots` (gleiche Form wie `mcr.slots`, nur die gesetzten Funktionen) die globale Einstellung; fehlt das Feld beim
+  Ändern, bleibt die Wahl, `{}` löscht sie.

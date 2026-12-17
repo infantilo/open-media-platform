@@ -27,6 +27,8 @@ const (
 type Module struct {
 	svc *Service
 	rt  *Runtime
+	// catalogStages: Stufen-Typen aus dem Katalog (Node-Typen, die den Platz Converter oder A/V-Delay erfüllen).
+	catalogStages func() []StageType
 
 	namesMu sync.Mutex
 	names   map[string]string // "<Workflow>|<Rolle>" → Quellname
@@ -34,6 +36,9 @@ type Module struct {
 }
 
 func New() *Module { return &Module{} }
+
+// SetCatalogStages bindet die Stufen-Typen aus dem Katalog an (von `main.go`, vor dem Mounten).
+func (m *Module) SetCatalogStages(f func() []StageType) { m.catalogStages = f }
 
 // SlotSettings: die eingestellten Node-Typen der austauschbaren Funktionen (`mcr.slots`), nur gesetzte Einträge; nur lesen.
 // Vor dem Mounten (kein Dienst) leer.
@@ -82,7 +87,7 @@ func (*Module) Features() []module.FeatureDef {
 }
 
 func (m *Module) Mount(r module.Routes, d module.Deps) error {
-	m.svc = &Service{St: NewStore(d.DB), Settings: d.Settings, Audit: d.Audit, Run: m.rt}
+	m.svc = &Service{St: NewStore(d.DB), Settings: d.Settings, Audit: d.Audit, Run: m.rt, Catalog: m.catalogStages}
 	a := &api{svc: m.svc, access: d.Access}
 	r.Handle("GET /api/v1/mcr/templates", module.Authenticated(), a.listTemplates())
 	r.Handle("POST /api/v1/mcr/templates", module.Feature(FeatManage), a.createTemplate())

@@ -109,7 +109,7 @@
   },
   {
     "type": "omp-avdelay",
-    "provides": [{"type": "avdelay", "profiles": {"lipsync": 1}}],
+    "provides": [{"type": "avdelay", "profiles": {"lipsync": 1}, "media": ["video", "audio"]}],
     "label": "A/V Delay",
     "runner": "process",
     "command": ["../nodes/target/release/omp-avdelay"],
@@ -515,7 +515,7 @@
   },
   {
     "type": "omp-scaler",
-    "provides": [{"type": "converter", "profiles": {"format": 1}}],
+    "provides": [{"type": "converter", "profiles": {"format": 1}, "media": ["video"]}],
     "label": "Scaler",
     "runner": "process",
     "command": ["../nodes/target/release/omp-scaler"],

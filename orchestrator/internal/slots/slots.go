@@ -69,6 +69,8 @@ type Def struct {
 type Provision struct {
 	Slot     string         `json:"type"`
 	Profiles map[string]int `json:"profiles,omitempty"`
+	// Media: welche Arten der Node trägt (video, audio, data); nur für Stufen der Verarbeitungskette gebraucht.
+	Media []string `json:"media,omitempty"`
 }
 
 // ModuleInfo: ein eingebautes Modul.
