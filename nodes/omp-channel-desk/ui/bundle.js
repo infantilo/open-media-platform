@@ -8119,6 +8119,163 @@ function showToast(message, opts = {}) {
   setTimeout(() => toast.remove(), opts.durationMs ?? DEFAULT_DURATION_MS);
 }
 
+// ui/shell/streamdeck/adapter.ts
+var RELAYOUT_EVENT = "omp-streamdeck-relayout";
+
+// ui/shell/streamdeck/iframe-bridge.ts
+var TIMEOUT_MS = 5e3;
+function createDeckBridge(host, streamDeck) {
+  let seq = 0;
+  const pending = /* @__PURE__ */ new Map();
+  const request = (m) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error("deck bridge timeout"));
+    }, TIMEOUT_MS);
+    pending.set(id, {
+      resolve,
+      timer
+    });
+    host.post({
+      ...m,
+      id
+    });
+  });
+  let state = null;
+  const target = {
+    deckApi: {
+      state: () => state,
+      call: async (method, body) => {
+        const r = await request({
+          type: "call",
+          method,
+          body
+        });
+        if (r.ok !== true) throw new Error(String(r.error ?? "call failed"));
+        return r.value;
+      }
+    }
+  };
+  if (streamDeck) {
+    let layout = null;
+    let lastCtx = "";
+    let ctx = null;
+    let inflight = false;
+    const fetchLayout = async () => {
+      if (!ctx || inflight) return;
+      inflight = true;
+      try {
+        const r = await request({
+          type: "layout",
+          ctx
+        });
+        if (r.ok === true && r.value) {
+          const j = JSON.stringify(r.value);
+          if (j !== JSON.stringify(layout)) {
+            layout = r.value;
+            host.relayout();
+          }
+        }
+      } catch {
+      } finally {
+        inflight = false;
+      }
+    };
+    target.streamDeck = {
+      getLayout(c) {
+        const j = JSON.stringify(c);
+        ctx = c;
+        if (j !== lastCtx) {
+          lastCtx = j;
+          void fetchLayout();
+        }
+        return layout ?? {
+          keys: [
+            [
+              {
+                label: "\u2026",
+                dim: true
+              }
+            ]
+          ]
+        };
+      },
+      onKey(row, col, down) {
+        host.post({
+          type: "key",
+          row,
+          col,
+          down
+        });
+        setTimeout(() => void fetchLayout(), 150);
+      },
+      onDial(index, delta) {
+        host.post({
+          type: "dial",
+          index,
+          delta
+        });
+        setTimeout(() => void fetchLayout(), 150);
+      },
+      onDialPress(index, down) {
+        host.post({
+          type: "dialPress",
+          index,
+          down
+        });
+        setTimeout(() => void fetchLayout(), 150);
+      },
+      async refresh() {
+        try {
+          await request({
+            type: "refresh"
+          });
+        } catch {
+        }
+        await fetchLayout();
+      }
+    };
+  }
+  return {
+    target,
+    receive(m) {
+      if (typeof m.id === "number" && pending.has(m.id)) {
+        const p = pending.get(m.id);
+        pending.delete(m.id);
+        clearTimeout(p.timer);
+        p.resolve(m);
+      } else if (m.type === "relayout") {
+        state = m.state ?? null;
+        host.relayout();
+      }
+    }
+  };
+}
+function attachDeckBridge(frame, origin, streamDeck, tag) {
+  const b = createDeckBridge({
+    post: (m) => frame.contentWindow?.postMessage({
+      omp: "deck",
+      ...m
+    }, origin),
+    relayout: () => frame.dispatchEvent(new Event(RELAYOUT_EVENT, {
+      bubbles: true
+    }))
+  }, streamDeck);
+  Object.assign(frame, b.target);
+  frame.setAttribute("data-omp-tag", tag);
+  const onMessage = (ev) => {
+    if (!frame.isConnected) {
+      removeEventListener("message", onMessage);
+      return;
+    }
+    if (ev.source !== frame.contentWindow || ev.origin !== origin) return;
+    const m = ev.data;
+    if (m && m.omp === "deck") b.receive(m);
+  };
+  addEventListener("message", onMessage);
+}
+
 // ui/shell/ui-bundle.ts
 var TOKEN_KEY2 = "omp-auth-token";
 var PROBE_INTERVAL_MS = 3e3;
@@ -8243,6 +8400,7 @@ async function mountIsolated(container, apiBase) {
       } else if (m.type === "ready" && !settled) {
         settled = true;
         sendAvail(true);
+        attachDeckBridge(frame, origin, m.streamDeck === true, typeof m.tag === "string" ? m.tag : "");
         resolve(frame);
       } else if (m.type === "error" && !settled) {
         settled = true;
