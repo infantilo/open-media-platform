@@ -569,11 +569,13 @@ our own modules, a service behind the gateway, or a catalog node type.
   (`cmd/fakeintercom`, `cmd/fakeqc`) that use their own names and paths.
   A slot without a reachable provider stays on the start page as a greyed-out
   tile instead of disappearing.
-- **Not verified:** no third-party provider exists yet, so interchangeability
-  is shown against our own stand-ins only; the new screens have not been
-  looked at in a browser; the file-QC service path was tested in Go tests, not
-  with a running service. The contracts are our own — no standard covers an
-  intercom control interface.
+- **Checked / not checked:** the admin tab and the event and line forms were
+  looked at in a headless browser; the file-QC path runs in Go tests through
+  the real gateway against the stand-in. Not checked: any third-party
+  provider (none exists yet, so interchangeability is shown against our own
+  stand-ins only), the greyed-out start-page tile in a browser, and a file-QC
+  service started by the launcher. The contracts are our own — no standard
+  covers an intercom control interface.
 
 **Business process engine & asset catalog**
 
