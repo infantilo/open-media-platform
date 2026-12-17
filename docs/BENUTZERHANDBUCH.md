@@ -3214,6 +3214,8 @@ die Herstellersoftware des Geräts **geschlossen** (sie hält das Gerät exklusi
 (dort, wo das Gerät steckt und der Browser läuft — nicht zwingend der OMP-Server):
 `make streamdeck-udev` (oder `./install.sh --streamdeck-udev`), danach das Gerät einmal abziehen und wieder anstecken.
 
+**Gerät gedreht aufgestellt:** Steht das Gerät auf dem Kopf (z. B. beim Stream Deck + / + XL mit den Drehreglern oben), schalte im Stream-Deck-Panel **Gerät um 180° gedreht** ein. Der Browser merkt sich die Wahl; ein verbundenes Gerät wird dabei neu geöffnet. Bilder, Tastenreihenfolge, Dials und Touch-Streifen drehen sich mit, Tasten und Regler behalten ihre Funktion.
+
 **Verbinden:** in der Operator-Konsole auf **Stream Deck** klicken (Kachel-Ansicht: im Knopfstreifen oben rechts neben „Alle anordnen“;
 Einzelansicht mit einer Rolle: unten links) → **Echtes Gerät verbinden**, im Browser-Dialog das Gerät wählen. Nach dem ersten Freigeben
 verbindet sich das Gerät beim Wiederanstecken selbst. Fehler (Berechtigung abgelehnt, Browser ohne WebHID, Modell nicht unterstützt, Gerät

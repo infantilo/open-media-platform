@@ -5,12 +5,13 @@
 
 export const VENDOR_ID = 0x0fd9;
 
-export type Rotation = 0 | 90 | 180;
+export type Rotation = 0 | 90 | 180 | 270;
 
 /** Canvas-Matrix [a,b,c,d,e,f]: logisches Bild (w×h) → hochzuladendes, gedrehtes Bild (90°: h×w). */
 export function rotationMatrix(r: Rotation, w: number, h: number): [number, number, number, number, number, number] {
   if (r === 180) return [-1, 0, 0, -1, w, h];
   if (r === 90) return [0, -1, 1, 0, 0, w];
+  if (r === 270) return [0, 1, -1, 0, h, 0];
   return [1, 0, 0, 1, 0, 0];
 }
 
@@ -18,12 +19,18 @@ export function rotationMatrix(r: Rotation, w: number, h: number): [number, numb
 export function unrotationMatrix(r: Rotation, w: number, h: number): [number, number, number, number, number, number] {
   if (r === 180) return [-1, 0, 0, -1, w, h];
   if (r === 90) return [0, 1, -1, 0, w, 0];
+  if (r === 270) return [0, -1, 1, 0, 0, h];
   return [1, 0, 0, 1, 0, 0];
 }
 
 /** Abmessungen des hochzuladenden Bilds. */
 export function rotatedSize(r: Rotation, w: number, h: number): [number, number] {
-  return r === 90 ? [h, w] : [w, h];
+  return r === 90 || r === 270 ? [h, w] : [w, h];
+}
+
+/** Gerät um 180° gedreht aufgestellt (Issue #23: z. B. Dials oben): Bilder zusätzlich um 180° drehen. */
+export function flippedModel(m: DeckModel): DeckModel {
+  return { ...m, rotation: ((m.rotation + 180) % 360) as Rotation };
 }
 
 export interface DeckModel {
