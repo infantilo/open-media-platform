@@ -19,6 +19,7 @@
 // Token als Query-Param an die Bundle-URL anhängen.
 const TOKEN_KEY = "omp-auth-token";
 
+import { attachDeckBridge } from "./streamdeck/iframe-bridge.ts";
 import { t } from "./i18n.ts";
 
 const PROBE_INTERVAL_MS = 3000;
@@ -149,7 +150,7 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
         return;
       }
       if (ev.source !== frame.contentWindow) return;
-      const m = ev.data as { omp?: string; type?: string; height?: number };
+      const m = ev.data as { omp?: string; type?: string; height?: number; tag?: string; streamDeck?: boolean };
       if (m?.omp !== "ui") return;
       if (m.type === "size" && typeof m.height === "number") {
         // Höchstens so hoch wie das Fenster: der iframe scrollt dann selbst, und Dialoge (omp-confirm …) erscheinen mittig im sichtbaren Teil
@@ -159,6 +160,8 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
       } else if (m.type === "ready" && !settled) {
         settled = true;
         sendAvail(true);
+        // Stream Deck: Brücke ans iframe, damit die Tasten des Dienstes (Video-Mixer …) auch bei isolierter Oberfläche erscheinen.
+        attachDeckBridge(frame, origin, m.streamDeck === true, typeof m.tag === "string" ? m.tag : "");
         resolve(frame);
       } else if (m.type === "error" && !settled) {
         settled = true;

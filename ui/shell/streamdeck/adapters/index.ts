@@ -29,5 +29,7 @@ const FACTORIES: Record<string, Factory | undefined> = {
 };
 
 export function adapterFor(el: Element, nodeId: string): StreamDeckAdapter | null {
-  return adapterOf(el) ?? FACTORIES[el.localName]?.(el, nodeId) ?? null;
+  // Isoliertes iframe (Brücke): der Elementname steht im Attribut, nicht im iframe-Tag.
+  const tag = el.getAttribute?.("data-omp-tag") || el.localName;
+  return adapterOf(el) ?? FACTORIES[tag]?.(el, nodeId) ?? null;
 }
