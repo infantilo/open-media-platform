@@ -71,7 +71,8 @@ func (m Manifest) Validate() error {
 		if !featureRe.MatchString(f.ID) {
 			return fmt.Errorf("Funktionsrecht %q ungültig", f.ID)
 		}
-		if !strings.HasPrefix(f.ID, m.Name+".") {
+		// Rechte tragen den Dienstnamen oder (Plätze) den Diensttyp: `<typ>.use` gilt für jeden Anbieter des Typs.
+		if !strings.HasPrefix(f.ID, m.Name+".") && !(m.Kind != "" && strings.HasPrefix(f.ID, m.Kind+".")) {
 			return fmt.Errorf("Funktionsrecht %q muss mit %q beginnen", f.ID, m.Name+".")
 		}
 		declared[f.ID] = true

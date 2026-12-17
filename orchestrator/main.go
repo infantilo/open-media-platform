@@ -1328,6 +1328,18 @@ func main() {
 	}
 	filesMod.DefaultRoots = defaultFileRoots()
 	reviewMod.Assets = assetStore
+	reviewMod.Remote = extsvcMod
+	extsvcMod.Builtin = func(kind string) []string {
+		var out []string
+		for _, mi := range modules.SlotModules() {
+			for _, p := range mi.Provides {
+				if p.Slot == kind {
+					out = append(out, mi.Name)
+				}
+			}
+		}
+		return out
+	}
 	// „SRT erzeugen“ (Eingangskontrolle, Prozess-Schritt): die laufenden Auto-Untertitel-Nodes — Instanzen des Typs omp-subtitle-asr,
 	// deren Node im Verzeichnis online ist.
 	reviewMod.SubtitleNodes = subtitleNodes(launcherSvc, store)
@@ -1396,6 +1408,7 @@ func main() {
 			slog.Warn("graph: connections not restored after boot", "missing", missing)
 		}
 	})
+	mcrMod.SetCatalogStages(func() []mcrmod.StageType { return catalogStages(launcherSvc) })
 	mcrMod.SetRuntime(&mcrmod.Runtime{Alerter: func(a alertsink.Alert) { alertSink.Send(a) }, Wf: workflowSvc, Nodes: mcrNodes{nodes: store, http: nodeHTTPClient}, SecretsDir: mcrSecretsDir,
 		Sources: mcrFabric{nodes: store, graph: graphSvc},
 		Monitor: mcrFabric{nodes: store, graph: graphSvc},
@@ -1713,7 +1726,14 @@ func main() {
 			slog.Error("OMP_UI_ORIGIN_LISTEN ungültig (erwartet host:port oder :port)", "value", cfg.UIOriginListen)
 			os.Exit(1)
 		}
-		uiIso = &httpapi.UIIsolation{Manager: uiMgr, Port: port, URLBase: cfg.UIOriginURL, Types: cfg.UIIsolationTypes}
+		uiIso = &httpapi.UIIsolation{Manager: uiMgr, Port: port, URLBase: cfg.UIOriginURL, Types: cfg.UIIsolationTypes, ShellHost: func(t string) bool {
+			for _, e := range launcherSvc.Catalog() {
+				if e.Type == t {
+					return e.ShellHost
+				}
+			}
+			return false
+		}}
 	}
 	// Zeitleiste (Kap. 72.6): Quellen zusammenführen, Hub aufzeichnen, Start und alte Zeilen aufräumen.
 	timelineSrc := timeline.Sources{Store: timelineStore, Audit: auditStore, Domain: domainAuditStore, Logs: logStore}
@@ -1995,7 +2015,7 @@ func main() {
 			return errors.New("no command channel")
 		}
 		return sg.Rotate(id, 5*time.Second)
-	}), httpapi.WithModules(modules, moduleDeps), httpapi.Options(agentOpts...))
+	}), httpapi.WithModules(modules, moduleDeps), httpapi.WithSlots(slotSources(modules, extsvcMod, mcrMod, launcherSvc)), httpapi.Options(agentOpts...))
 
 	startModules(ctx, modules, moduleDeps, clusterNode)
 

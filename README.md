@@ -225,6 +225,24 @@ strips with vertical faders below. Eight test sources shown._
 
 _Compact mode: strips only; the detail view stays one click away ("More…")._
 
+![Audio mixer Console 2 with the curves switched on: a mini EQ response and a mini dynamics curve (gate and compressor) in every channel strip, the selected channel in detail on top](docs/screenshots/audiomischer-konsole2-kurven.png)
+
+_"Curves" in the header adds a small EQ response and a gate/compressor
+characteristic to every channel strip (grey = switched off); a tap selects the
+channel. Eight test channels with different EQ and dynamics settings shown._
+
+![Video mixer M/E: PGM and PST buses, sources, DSK, PIP scenes and the transition unit with CUT/AUTO, ramp, NEXT TRANSITION, T-bar and patterns](docs/screenshots/videomixer-konsole2.png)
+
+_The video mixer in the same flat console look. On the right the transition
+unit: **NEXT TRANSITION** (BKGD, KEY 1, DSK) chooses what CUT, AUTO and the
+T-bar switch together — the background and/or the key layers, which fade in or
+out with the same ramp — and **Pattern direct** starts Slide, Push and the other
+patterns with one click. Shown with four test sources._
+
+![Video mixer with preview pictures next to the graphics node: PST and PGM monitors, PIP scene, DSK with graphics fill, NEXT TRANSITION and pattern direct](docs/screenshots/bildmischer-grafik-vorschau.png)
+
+_In live operation: the mixer with preview pictures (PST and PGM monitor, with the "PIP wall" graphic framing the three PIP windows) beside the graphics node's control and layout coupling._
+
 ![The measurement node: waveform/vectorscope, A/V timing against the EBU R 37 window, held signal alarms, EBU R 128 loudness with true peak](docs/screenshots/scope-messgeraet.png)
 
 _The `omp-scope` measurement tap: lip-sync computed from the MXL grain
@@ -546,6 +564,37 @@ Full walkthroughs and context for every screen above are in
   finding for each one (what, why, what to do; texts currently German).
 - Intercom talk paths and return feeds that follow the event.
 
+**Swappable functions (slots and providers)**
+
+Every business function is a *slot* that the platform owns — tile, rights,
+ports and a small core of settings — and that any *provider* can fill: one of
+our own modules, a service behind the gateway, or a catalog node type.
+
+- Slots today: intercom, News Cut, MCR, file QC (service slots); normalizer,
+  converter, A/V delay, audio splitter, audio matrix, broadcast delay (audio),
+  line monitoring and multiviewer (node slots). The admin tab "Slots and
+  providers" shows who fills what, lets you choose, and renders the provider's
+  settings from a schema.
+- Callers state a *demand* instead of giving commands: the MCR tells the
+  intercom who should talk with which programme feed (profile
+  `event-links@2`, leased and renewed); the provider answers with its own
+  port numbers. IDs are opaque (`internal/ref`), not integers.
+- Node slots can be chosen per setting, per event and per line (the most
+  specific level wins); the catalog declares what a node type provides and
+  the platform checks format and colour handling before a choice is accepted.
+- Written contracts in `docs/contracts/` (intercom, normalizer, audio,
+  News Cut, QC) with a conformance tool and two stand-in implementations
+  (`cmd/fakeintercom`, `cmd/fakeqc`) that use their own names and paths.
+  A slot without a reachable provider stays on the start page as a greyed-out
+  tile instead of disappearing.
+- **Checked / not checked:** the admin tab and the event and line forms were
+  looked at in a headless browser; the file-QC path runs in Go tests through
+  the real gateway against the stand-in. Not checked: any third-party
+  provider (none exists yet, so interchangeability is shown against our own
+  stand-ins only), the greyed-out start-page tile in a browser, and a file-QC
+  service started by the launcher. The contracts are our own — no standard
+  covers an intercom control interface.
+
 **Business process engine & asset catalog**
 
 Deliberately a *second*, separate concept from the "workflow" objects
@@ -652,7 +701,9 @@ functions: [`docs/HANDBUCH.md`](docs/HANDBUCH.md) §9):
   levels via `OMP_ME_LEVELS`, default 1; each level with its own
   program/preset bus and output, shared source pool; cut, crossfade,
   several picture-in-picture slots per level with scenes, layer order,
-  rotation/trapezoid and click-to-focus in the PGM monitor, downstream keyer). Carries a frame-accurate
+  rotation/trapezoid and click-to-focus in the PGM monitor, downstream keyer;
+  a NEXT TRANSITION section picks background, KEY 1 and DSK to switch together,
+  and an option starts slide/push/paternoster patterns with one click). Carries a frame-accurate
   SMPTE ST 12-2 timecode output per level (the timecode of the input on
   programme, measured at 0 frames offset to the picture)
 - **omp-audio-mixer** — broadcast audio console: per-channel HPF + 4-band

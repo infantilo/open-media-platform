@@ -73,6 +73,12 @@ const T = (() => {
       "sources": "Quellen",
       "sourcesTitle": "Quellen anpinnen/entfernen, DSK-Quelle wählen",
       "pipAddTitle": "Neues PIP-Preset anlegen",
+      "nextCap": "NÄCHSTER ÜBERGANG",
+      "nextBkgd": "Hintergrund (PGM/PST) mit dem nächsten Übergang wechseln",
+      "nextKey1": "KEY 1 (PIP-Fenster 1) mit dem nächsten Übergang ein-/ausblenden",
+      "nextDsk": "DSK mit dem nächsten Übergang ein-/ausblenden",
+      "directLabel": "▶ MUSTER DIREKT",
+      "directTitle": "Ein Klick auf Mix, V-FD, Slide, Push oder Paternoster startet den Übergang sofort (wie AUTO)",
       "swapLabel": "⇄ PGM/PST",
       "swapTitle": "Nach CUT/AUTO/T-Bar tauschen PGM und PST: das bisherige Programm wird zum Preset (Hot-Take auf PGM lässt das Preset unverändert)",
       "kindMix": "Überblendung",
@@ -189,6 +195,12 @@ const T = (() => {
       "sources": "Sources",
       "sourcesTitle": "Pin/remove sources, choose DSK source",
       "pipAddTitle": "Create a new PIP preset",
+      "nextCap": "NEXT TRANSITION",
+      "nextBkgd": "Switch the background (PGM/PST) with the next transition",
+      "nextKey1": "Fade KEY 1 (PIP window 1) in or out with the next transition",
+      "nextDsk": "Fade the DSK in or out with the next transition",
+      "directLabel": "▶ PATTERN DIRECT",
+      "directTitle": "One click on Mix, V-FD, Slide, Push or Paternoster starts the transition at once (like AUTO)",
       "swapLabel": "⇄ PGM/PST",
       "swapTitle": "After CUT/AUTO/T-bar, PGM and PST swap: the previous programme becomes the preset (a hot take on PGM leaves the preset unchanged)",
       "kindMix": "Dissolve",
@@ -889,7 +901,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
           grid-template-columns: 44px repeat(2, minmax(0, 1fr)); border-left: 0; padding-left: 0;
           border-top: 1px solid var(--omp-border, #2e3338); padding-top: 4px;
         }
-        .transition omp-fader { grid-column: 1; grid-row: 1 / span 7; height: 150px; }
+        .transition omp-fader { grid-column: 1; grid-row: 1 / span 10; height: 150px; }
         .transition omp-button.cut, .transition omp-button.auto { grid-column: auto; }
         .mix-wipe, .wipe-caption, .rate-row, .transition .swap-btn { grid-column: 2 / -1; }
       }
@@ -1525,6 +1537,8 @@ class OmpVideoMixerMePanel extends HTMLElement {
       // Auswahl per `crosspoint.setTransType`, Readback per
       // `crosspoint.transType`.
       const kindButtons = new Map();
+      const DIRECT_KEY = `omp-vmix-direct-level${level}`;
+      let directOn = localStorage.getItem(DIRECT_KEY) === "1";
       const makeKindButton = (type, text, title) => {
         const btn = document.createElement("omp-button");
         btn.textContent = text;
@@ -1532,7 +1546,9 @@ class OmpVideoMixerMePanel extends HTMLElement {
         btn.setAttribute("color", "cue");
         btn.addEventListener("click", () => {
           setKindActive(type);
-          call("crosspoint.setTransType", { type });
+          const set = call("crosspoint.setTransType", { type });
+          // „Muster direkt“: Auswahl startet den Übergang sofort.
+          if (directOn) set.then(() => { call("crosspoint.autoTrans"); animateTBar(); });
         });
         kindButtons.set(type, btn);
         return btn;
@@ -1579,6 +1595,40 @@ class OmpVideoMixerMePanel extends HTMLElement {
         makeKindButton("paternosterU", "▲", `${T("paternosterWhat")} ${T("dirUp")}`),
       );
       setKindActive("mix");
+      // „Next Transition“: welche Ebenen CUT/AUTO/T-Bar gemeinsam mitnehmen (Bitmaske serverseitig, `crosspoint.nextTransition`).
+      const nextCap = document.createElement("div");
+      nextCap.className = "wipe-caption";
+      nextCap.textContent = T("nextCap");
+      const nextRow = document.createElement("div");
+      nextRow.className = "mix-wipe";
+      const nextBtns = {};
+      const sendNext = () => call("crosspoint.setNextTransition", { bkgd: nextBtns.bkgd.active, key1: nextBtns.key1.active, dsk: nextBtns.dsk.active });
+      for (const [key, text, title] of [["bkgd", "BKGD", T("nextBkgd")], ["key1", "KEY 1", T("nextKey1")], ["dsk", "DSK", T("nextDsk")]]) {
+        const b = document.createElement("omp-button");
+        b.textContent = text;
+        b.title = title;
+        b.setAttribute("color", "cue");
+        b.dataset.role = `next-${key}`;
+        b.addEventListener("click", () => {
+          b.active = !b.active;
+          void sendNext();
+        });
+        nextBtns[key] = b;
+        nextRow.append(b);
+      }
+      nextBtns.bkgd.active = true;
+      const directBtn = document.createElement("omp-button");
+      directBtn.className = "swap-btn";
+      directBtn.textContent = T("directLabel");
+      directBtn.title = T("directTitle");
+      directBtn.setAttribute("color", "cue");
+      directBtn.dataset.role = "direct";
+      directBtn.active = directOn;
+      directBtn.addEventListener("click", () => {
+        directOn = !directOn;
+        directBtn.active = directOn;
+        localStorage.setItem(DIRECT_KEY, directOn ? "1" : "0");
+      });
       // Option "PGM/PST nach Übergang tauschen" (Nutzerwunsch 2026-10-15),
       // serverseitig je Ebene (`crosspoint.swapOnTransition`).
       const swapBtn = document.createElement("omp-button");
@@ -1596,7 +1646,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
       freezeBtn.textContent = T("freezeLabel");
       freezeBtn.title = T("freezeTitle");
       freezeBtn.addEventListener("click", () => call("freeze.capture", {}));
-      transition.append(cutBtn, autoBtn, rateRow, tBar, mixWipe, ...slideRow, ...pushRow, paternosterCap, paternosterRow, swapBtn, freezeBtn);
+      transition.append(cutBtn, autoBtn, rateRow, nextCap, nextRow, tBar, mixWipe, ...slideRow, ...pushRow, paternosterCap, paternosterRow, directBtn, swapBtn, freezeBtn);
 
       console_.append(buses, transition);
       content.append(console_);
@@ -2448,7 +2498,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
         const [
           inputsRes, programRes, presetRes, keyerRes, keyerInputsRes, keyerSourceRes,
           pipEnabledRes, pipPresetsRes, pipActivePresetRes, pinnedRes, transRateRes, transitionPositionRes,
-          transTypeRes, swapRes, pipSlotsRes, pipCanvasRes, pgmPreviewRes,
+          transTypeRes, swapRes, nextRes, pipSlotsRes, pipCanvasRes, pgmPreviewRes,
         ] = await Promise.all([
           fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("crosspoint.inputs")}`),
           fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("crosspoint.programInput")}`),
@@ -2464,6 +2514,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
           fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("crosspoint.transitionPosition")}`),
           fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("crosspoint.transType")}`),
           fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("crosspoint.swapOnTransition")}`),
+          fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("crosspoint.nextTransition")}`),
           fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("pip.slots")}`),
           fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("pip.canvas")}`),
           fetch(`/api/v1/nodes/${nodeId}/params/${prefixed("pgmPreviewUrl")}`),
@@ -2503,6 +2554,12 @@ class OmpVideoMixerMePanel extends HTMLElement {
         const transRateFrames = transRateRes.ok ? (await transRateRes.json()).value || 0 : 0;
         const transitionPosition = transitionPositionRes.ok ? (await transitionPositionRes.json()).value || 0 : 0;
         if (swapRes.ok) swapBtn.active = (await swapRes.json()).value === true;
+        if (nextRes.ok) {
+          const mask = Number((await nextRes.json()).value) || 0;
+          nextBtns.bkgd.active = (mask & 1) !== 0;
+          nextBtns.key1.active = (mask & 2) !== 0;
+          nextBtns.dsk.active = (mask & 4) !== 0;
+        }
         if (transTypeRes.ok) {
           const type = (await transTypeRes.json()).value;
           latestTransType = type;

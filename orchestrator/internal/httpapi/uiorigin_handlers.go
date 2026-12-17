@@ -22,9 +22,12 @@ type UIIsolation struct {
 	// Strict: KI-Anträge sind möglich (Modul agentaccess) — dann fällt die Shell nicht auf den klassischen Weg zurück, wenn der
 	// iframe nicht lädt, denn Node-Code in der Shell könnte mit der Sitzung des Menschen freigeben.
 	Strict bool
+	// ShellHost: Katalog-Merkmal `shellHost` eines Node-Typs (nil = keines bekannt). Typen mit dem Merkmal brauchen die Shell und
+	// laufen bei "*" nicht isoliert — für jede Implementierung gleich, nicht nur für unsere (Plätze, Paket slots).
+	ShellHost func(nodeType string) bool
 }
 
-// shellTypes: mitgelieferte Oberflächen, die die Shell brauchen (Stream Deck, eingebettete fremde Panels, Panel-Rechte, Hördienst der Shell mit Poti/Quellen-/Downmix-Tasten: omp-audio-monitor) und bei
+// shellTypes: Rückfall für Kataloge ohne das Merkmal `shellHost` (mitgelieferte Einträge tragen es). Mitgelieferte Oberflächen, die die Shell brauchen (Stream Deck, eingebettete fremde Panels, Panel-Rechte, Hördienst der Shell mit Poti/Quellen-/Downmix-Tasten: omp-audio-monitor) und bei
 // "*" deshalb dort laufen. Ausdrücklich genannt werden sie trotzdem isoliert.
 var shellTypes = map[string]bool{"omp-intercom": true, "omp-channel-desk": true, "omp-xy-panel": true, "omp-audio-monitor": true}
 
@@ -37,7 +40,7 @@ func (u *UIIsolation) isolates(nodeType string) bool {
 		}
 		all = all || t == "*"
 	}
-	return all && !shellTypes[nodeType]
+	return all && !shellTypes[nodeType] && !(u.ShellHost != nil && u.ShellHost(nodeType))
 }
 
 // WithUIIsolation aktiviert POST /api/v1/nodes/{id}/ui-grant und GET /api/v1/ui-origin.

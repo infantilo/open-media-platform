@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/ref"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -40,20 +41,20 @@ const (
 )
 
 type LinkMember struct {
-	Type    string `json:"type"` // role | user | group | party | sender
-	Role    string `json:"role,omitempty"`
-	Name    string `json:"name,omitempty"`
-	PartyID int    `json:"partyId,omitempty"`
-	Mode    string `json:"mode,omitempty"` // both (Standard) | talk | listen
+	Type    string  `json:"type"` // role | user | group | party | sender
+	Role    string  `json:"role,omitempty"`
+	Name    string  `json:"name,omitempty"`
+	PartyID ref.Ref `json:"partyId,omitempty"`
+	Mode    string  `json:"mode,omitempty"` // both (Standard) | talk | listen
 }
 
 type LinkTarget struct {
-	Type       string `json:"type"`
-	ChannelID  int    `json:"channelId,omitempty"`
-	Name       string `json:"name,omitempty"`
-	LineID     string `json:"lineId,omitempty"`
-	LineAudio  bool   `json:"lineAudio,omitempty"`
-	LineReturn bool   `json:"lineReturn,omitempty"`
+	Type       string  `json:"type"`
+	ChannelID  ref.Ref `json:"channelId,omitempty"`
+	Name       string  `json:"name,omitempty"`
+	LineID     string  `json:"lineId,omitempty"`
+	LineAudio  bool    `json:"lineAudio,omitempty"`
+	LineReturn bool    `json:"lineReturn,omitempty"`
 }
 
 type Link struct {
@@ -100,7 +101,7 @@ func ValidateLinks(raw json.RawMessage, lines []Line) error {
 		ids[l.ID] = true
 		switch l.Channel.Type {
 		case LinkExisting:
-			if l.Channel.ChannelID <= 0 {
+			if l.Channel.ChannelID == "" {
 				return bad("%s: kein Kanal gewählt", at)
 			}
 		case LinkEvent:
@@ -127,7 +128,7 @@ func ValidateLinks(raw json.RawMessage, lines []Line) error {
 			case "user", "group":
 				ok = strings.TrimSpace(m.Name) != ""
 			case "party":
-				ok = m.PartyID > 0
+				ok = m.PartyID != ""
 			case "sender":
 				ok = true
 			}
@@ -141,16 +142,16 @@ func ValidateLinks(raw json.RawMessage, lines []Line) error {
 
 // wire-Formen der Vertragsrolle `event.links.set`.
 type wireMember struct {
-	Users   []string `json:"users,omitempty"`
-	Groups  []string `json:"groups,omitempty"`
-	Parties []int    `json:"parties,omitempty"`
-	Talk    bool     `json:"talk"`
-	Listen  bool     `json:"listen"`
+	Users   []string  `json:"users,omitempty"`
+	Groups  []string  `json:"groups,omitempty"`
+	Parties []ref.Ref `json:"parties,omitempty"`
+	Talk    bool      `json:"talk"`
+	Listen  bool      `json:"listen"`
 }
 
 type wireChannel struct {
 	Key      string       `json:"key"`
-	Existing int          `json:"existing,omitempty"`
+	Existing ref.Ref      `json:"existing,omitempty"`
 	Name     string       `json:"name,omitempty"`
 	Program  bool         `json:"program,omitempty"`
 	Output   bool         `json:"output,omitempty"`
@@ -173,7 +174,7 @@ type wireReply struct {
 
 // ResolveLinks löst den Satz zum Auftrag an den Dienst auf. Rein. `senders(lineID)` liefert die Sprechstellen der Workflows,
 // die diese Leitung gerade senden (lineID "" = irgendeine Leitung des Events).
-func ResolveLinks(e Event, set LinkSet, senders func(lineID string) []int) (wireLinks, []string) {
+func ResolveLinks(e Event, set LinkSet, senders func(lineID string) []ref.Ref) (wireLinks, []string) {
 	out := wireLinks{Name: e.Name, Channels: []wireChannel{}}
 	var warns []string
 	for _, l := range set.Links {
@@ -207,7 +208,7 @@ func ResolveLinks(e Event, set LinkSet, senders func(lineID string) []int) (wire
 			case "group":
 				w.Groups = []string{m.Name}
 			case "party":
-				w.Parties = []int{m.PartyID}
+				w.Parties = []ref.Ref{m.PartyID}
 			case "sender":
 				w.Parties = senders(lineID)
 			case "role":
@@ -245,7 +246,7 @@ type linkRun struct {
 	reply   wireReply
 	wired   map[string]string // "<Empfänger>" → "<Sender>"
 	warns   []string
-	senders map[string][]int // letzter bekannter Stand je Leitung (bei unvollständigem Tally gehalten)
+	senders map[string][]ref.Ref // letzter bekannter Stand je Leitung (bei unvollständigem Tally gehalten)
 }
 
 // linksActive: gelten die Verknüpfungen jetzt? Test und Sendung, mit Vorlauf auch schon vor dem geplanten Beginn.
@@ -267,7 +268,7 @@ func linksActive(e Event, set LinkSet, now time.Time) bool {
 }
 
 // senderParties: Sprechstellen der Workflows, die gerade eine der Leitungen senden.
-func (rt *Runtime) senderParties(s *Service, e Event, lineID string) ([]int, bool) {
+func (rt *Runtime) senderParties(s *Service, e Event, lineID string) ([]ref.Ref, bool) {
 	if rt.Monitor == nil || rt.Tally == nil || e.WorkflowID == "" {
 		return nil, true
 	}
@@ -303,8 +304,8 @@ func (rt *Runtime) senderParties(s *Service, e Event, lineID string) ([]int, boo
 }
 
 // stationsOf: die an den Ausgängen der sendenden Workflows eingetragenen Sprechstellen.
-func stationsOf(all []workflows.Workflow, sending map[string]bool) []int {
-	var out []int
+func stationsOf(all []workflows.Workflow, sending map[string]bool) []ref.Ref {
+	var out []ref.Ref
 	for _, w := range all {
 		if !sending[w.ID] || w.Definition.Interface == nil {
 			continue
@@ -327,11 +328,11 @@ func (rt *Runtime) reconcileLinks(ctx context.Context, s *Service, e Event, set 
 	}
 	run := rt.links[e.ID]
 	if run == nil {
-		run = &linkRun{wired: map[string]string{}, senders: map[string][]int{}}
+		run = &linkRun{wired: map[string]string{}, senders: map[string][]ref.Ref{}}
 		rt.links[e.ID] = run
 	}
 	rt.mu.Unlock()
-	payload, warns := ResolveLinks(e, set, func(lineID string) []int {
+	payload, warns := ResolveLinks(e, set, func(lineID string) []ref.Ref {
 		p, known := rt.senderParties(s, e, lineID)
 		if known {
 			run.senders[lineID] = p
@@ -340,7 +341,7 @@ func (rt *Runtime) reconcileLinks(ctx context.Context, s *Service, e Event, set 
 	})
 	raw, _ := json.Marshal(payload)
 	if string(raw) != run.payload || now.Sub(run.sent) >= linkRefresh {
-		code, body, err := rt.Intercom.Svc.CallRole(ctx, "intercom", "event.links.set", []string{e.ID}, payload, "mcr")
+		code, body, err := setLinks(ctx, rt.Intercom.Svc, e, payload)
 		if err != nil || code >= 300 {
 			run.payload = ""
 			rt.setLinkWarnings(ctx, s, e, run, append(warns, fmt.Sprintf("Sprechwege nicht gesetzt: Intercom nicht erreichbar oder lehnt ab (%v %d %s)", err, code, strings.TrimSpace(string(body)))))
@@ -433,7 +434,7 @@ func (rt *Runtime) wireLinks(ctx context.Context, s *Service, e Event, set LinkS
 
 // dropLinks baut ab, was das Event gebracht hat. Scheitert der Aufruf, bleibt der Eintrag und wird wiederholt.
 func (rt *Runtime) dropLinks(ctx context.Context, eventID string) {
-	code, body, err := rt.Intercom.Svc.CallRole(ctx, "intercom", "event.links.delete", []string{eventID}, nil, "mcr")
+	code, body, err := deleteLinks(ctx, rt.Intercom.Svc, eventID)
 	if err != nil || code >= 300 {
 		slog.Warn("mcr: Intercom-Verknüpfungen nicht abgebaut", "event", eventID, "code", code, "body", strings.TrimSpace(string(body)), "error", err)
 		return
@@ -530,7 +531,7 @@ func linkNames(e Event) []string {
 	for _, l := range set.Links {
 		switch l.Channel.Type {
 		case LinkExisting:
-			out = append(out, "#"+strconv.Itoa(l.Channel.ChannelID))
+			out = append(out, "#"+string(l.Channel.ChannelID))
 		case LinkEvent:
 			out = append(out, l.Channel.Name)
 		case LinkLine:
@@ -542,4 +543,130 @@ func linkNames(e Event) []string {
 		}
 	}
 	return out
+}
+
+// setLinks schickt den Satz an den Intercom-Dienst: als Bedarf (`intercom/event-links@2`), wenn er das Profil meldet, sonst als
+// Befehl (`event.links.set`, Version 1). Die Antwort kommt in beiden Fällen in der Form von Version 1 zurück.
+func setLinks(ctx context.Context, svc IntercomAPI, e Event, payload wireLinks) (int, []byte, error) {
+	if !hasRole(svc, "event.demand.put") {
+		return svc.CallRole(ctx, "intercom", "event.links.set", []string{e.ID}, payload, "mcr")
+	}
+	code, body, err := svc.CallRole(ctx, "intercom", "event.demand.put", []string{e.ID}, demandOf(e, payload), "mcr")
+	if err != nil || code >= 300 {
+		return code, body, err
+	}
+	return code, demandReplyAsLinks(body), nil
+}
+
+// deleteLinks nimmt den Satz zurück (beide Rollen, soweit gemeldet; beide sind wiederholbar).
+func deleteLinks(ctx context.Context, svc IntercomAPI, eventID string) (int, []byte, error) {
+	role := "event.links.delete"
+	if hasRole(svc, "event.demand.delete") {
+		role = "event.demand.delete"
+	}
+	return svc.CallRole(ctx, "intercom", role, []string{eventID}, nil, "mcr")
+}
+
+// Bedarf (Profil event-links@2, docs/contracts/CONTRACT-INTERCOM.md §9).
+type demandMember struct {
+	Ref    string `json:"ref"`
+	Talk   bool   `json:"talk"`
+	Listen bool   `json:"listen"`
+}
+type demandWant struct {
+	Want bool `json:"want"`
+}
+type demandGroup struct {
+	Key       string         `json:"key"`
+	Label     string         `json:"label,omitempty"`
+	Existing  ref.Ref        `json:"existing,omitempty"`
+	Members   []demandMember `json:"members"`
+	ProgramIn demandWant     `json:"program_in"`
+	MixOut    demandWant     `json:"mix_out"`
+}
+type demandDoc struct {
+	Profile string        `json:"profile"`
+	Owner   string        `json:"owner"`
+	Label   string        `json:"label"`
+	LeaseS  int           `json:"lease_s"`
+	Groups  []demandGroup `json:"groups"`
+}
+
+// demandLeaseS: Lebensdauer des Bedarfs; der Abgleich erneuert ihn alle linkRefresh, hier das Mehrfache davon.
+const demandLeaseS = 60
+
+func demandOf(e Event, w wireLinks) demandDoc {
+	d := demandDoc{Profile: "intercom/event-links@2", Owner: "mcr", Label: e.Name, LeaseS: demandLeaseS, Groups: []demandGroup{}}
+	for _, c := range w.Channels {
+		g := demandGroup{Key: c.Key, Label: c.Name, Existing: c.Existing, Members: []demandMember{}, ProgramIn: demandWant{c.Program}, MixOut: demandWant{c.Output}}
+		for _, m := range c.Members {
+			add := func(prefix string, v string) {
+				g.Members = append(g.Members, demandMember{Ref: prefix + v, Talk: m.Talk, Listen: m.Listen})
+			}
+			for _, u := range m.Users {
+				add("user:", u)
+			}
+			for _, x := range m.Groups {
+				add("group:", x)
+			}
+			for _, p := range m.Parties {
+				add("station:", string(p))
+			}
+		}
+		d.Groups = append(d.Groups, g)
+	}
+	return d
+}
+
+// demandReplyAsLinks bildet die Antwort des Bedarfs auf die Form der Version 1 ab (Anschlüsse als Nummern, Warnungen).
+func demandReplyAsLinks(body []byte) []byte {
+	var in struct {
+		Groups []struct {
+			Key       string `json:"key"`
+			State     string `json:"state"`
+			ProgramIn *struct {
+				Port int `json:"port"`
+			} `json:"program_in"`
+			MixOut *struct {
+				Port int `json:"port"`
+			} `json:"mix_out"`
+			Members []struct {
+				Ref    string `json:"ref"`
+				Reason string `json:"reason"`
+			} `json:"members"`
+			Ignored []string `json:"hints_ignored"`
+		} `json:"groups"`
+		Warnings []string `json:"warnings"`
+	}
+	if json.Unmarshal(body, &in) != nil {
+		return body
+	}
+	out := wireReply{Warnings: in.Warnings}
+	for _, g := range in.Groups {
+		var c struct {
+			Key    string `json:"key"`
+			RetIn  int    `json:"ret_in"`
+			MixOut int    `json:"mix_out"`
+		}
+		c.Key = g.Key
+		if g.ProgramIn != nil {
+			c.RetIn = g.ProgramIn.Port
+		}
+		if g.MixOut != nil {
+			c.MixOut = g.MixOut.Port
+		}
+		out.Channels = append(out.Channels, struct {
+			Key    string `json:"key"`
+			RetIn  int    `json:"ret_in"`
+			MixOut int    `json:"mix_out"`
+		}(c))
+		if g.State == "failed" {
+			out.Warnings = append(out.Warnings, "Gruppe „"+g.Key+"“ nicht erfüllt")
+		}
+		for _, m := range g.Members {
+			out.Warnings = append(out.Warnings, "Teilnehmer „"+m.Ref+"“ abgelehnt ("+m.Reason+")")
+		}
+	}
+	b, _ := json.Marshal(out)
+	return b
 }

@@ -12,7 +12,7 @@ Node bei der NMOS-Registry und bietet zusätzlich ein **Dienst-Manifest** (`GET 
 Dienst-Gateway des Orchestrators (`/api/v1/ext/<dienst>/…`) prüft Anmeldung und Funktionsrecht und leitet an den Node weiter.
 
 Pflicht im Manifest: `"kind": "intercom"`, Name (`[a-z0-9-]`, frei wählbar — er erscheint nirgends fest im Plattform-Code),
-Funktionsrechte mit Präfix `<name>.` und die Routen mit **Rollen** (§2).
+Funktionsrechte mit Präfix `<name>.` **oder `intercom.`** (Typ-Rechte: `intercom.use` gilt dann für jeden Anbieter des Typs; beim Wechsel des Anbieters müssen keine Rechtevergaben übertragen werden) und die Routen mit **Rollen** (§2).
 
 ## 2. Rollen
 
@@ -29,6 +29,8 @@ Funktionsrechte mit Präfix `<name>.` und die Routen mit **Rollen** (§2).
 | `event.return.delete` | `DELETE /event-returns/{id}` | nein | alle Rückwege eines Events abbauen (`{id}` = Event-Kennung) |
 | `event.links.set` | `PUT /event-links/{id}` | nein | Sprechwege eines Events setzen (ganzer Satz, wiederholbar; `{id}` = Event-Kennung) |
 | `event.links.delete` | `DELETE /event-links/{id}` | nein | alles abbauen, was das Event gebracht hat |
+| `settings.apply` | `PUT /settings` | nein | Einstellungs-Kern des Platzes übernehmen (§10); Profil `settings` |
+| `event.demand.put` / `.get` / `.delete` | `PUT`/`GET`/`DELETE /demands/{id}` | nein | Profil `event-links@2`: befristeten Bedarf setzen, abfragen, zurücknehmen (§9) |
 | `panel.notice` | `POST /panel-notices` | nein | Textanzeige an Sprechstellen (kein Ton), z. B. ein Alarmhinweis |
 
 Die Pfade wählt die Implementierung; maßgeblich sind Rolle, Methode und die Anzahl der Platzhalter (`{party}` = Teilnehmer-ID).
@@ -90,6 +92,11 @@ unter `<base>/ui/<datei>`, vom Gateway als `/api/v1/ext/<name>/_ui/<datei>` ausg
 
 * **On Air:** schreibbarer Node-Parameter `onAir` (boolean) über die generische Parameter-API; dazu optional der Tally-Bus.
 * **Programmton/Anbindung:** MXL/IS-05 wie jeder Medien-Node (Sender/Receiver in der Registry).
+  **Anschluss-Tags (IS-04):** Die Plattform findet Programmeingänge und Mix-Ausgänge **über Tags**, nicht über die Bezeichnung. Jeder
+  Receiver für Programmton trägt `urn:x-omp:port` = `program-in`, jeder Sender eines Mix-Ausgangs `mix-out`; `urn:x-omp:port-index` ist die
+  Nummer ab 1 (die Nummern `ret_in`/`mix_out` der Rollen `event.return.create` und `event.links.set` verweisen darauf). Ältere Implementierungen
+  ohne Tags werden noch über das Textende der Bezeichnung („Programm N“, „Intercom Mix N“) gefunden, mit einer Warnung im Orchestrator-Log;
+  dieser Rückfall entfällt in einer späteren Version.
 * **Metriken:** `metrics` im Manifest (Prometheus-Textformat) — empfohlen: `omp_intercom_parties`, `omp_intercom_late_ticks_total`.
 * **Daten:** der Dienst hält seine Konfiguration selbst; mit `backup`/`import` im Manifest sorgt das Gateway für Sicherungskopie
   und Wiederherstellung in der Datenbank des Orchestrators (optional).
@@ -102,7 +109,7 @@ go run ./cmd/serviceconformance -node http://<node>:<port> -token <Dienst-Token>
 ```
 
 prüft Manifest und Vertrag, die Form der Antworten, dass jede Route ohne Token gesperrt ist, dass unbekannte Routen 404 liefern
-und dass die Oberfläche ausgeliefert wird. Eine Implementierung gilt als vertragstreu, wenn alle Prüfungen bestehen. Dieselben
+und dass die Oberfläche ausgeliefert wird. Eine Implementierung gilt als vertragstreu, wenn alle Prüfungen bestehen. Die Prüfung meldet außerdem die erfüllten **Profile** des Platzes (aus den Rollen abgeleitet: `basis`, `deck`, `guest`, `event-return`, `event-links`, `notice`); das Pflichtprofil `basis` (`panels`, `status`) muss erfüllt sein. Als Gegenprobe gibt es die Attrappe `cmd/fakeintercom` (eigene Namen, Pfade und Rechte, kein Ton): ihr Test in der CI lässt die Prüfsuite gegen sie laufen. Dieselben
 Prüfungen laufen beim Entdecken im Gateway (ein Manifest, das den Vertrag verletzt, wird nicht übernommen).
 
 ## 7. Ein anderes Produkt einsetzen (Ablauf)
@@ -110,4 +117,55 @@ Prüfungen laufen beim Entdecken im Gateway (ein Manifest, das den Vertrag verle
 1. Adapter-Node (oder Produkt mit eigener Schnittstelle) implementiert Manifest und Rollen; Funktionsrechte `<name>.use`/`.admin`.
 2. `serviceconformance` besteht.
 3. Den Node im Katalog eintragen und unseren `omp-intercom` nicht starten (oder stoppen). Rechte, Tabs, Kacheln und Stream Deck
-   folgen dem neuen Dienst; bestehende Rechtevergaben auf `intercom.*` müssen auf die neuen IDs (`<name>.*`) übertragen werden.
+   folgen dem neuen Dienst; deklariert der neue Dienst Typ-Rechte (`intercom.*`), bleiben bestehende Rechtevergaben gültig; bei Namens-Rechten (`<name>.*`) müssen sie auf die neuen IDs übertragen werden.
+
+## 8. Kennungen (Teilnehmer, Kanäle)
+
+Kennungen von Sprechstellen (`partyId`, `stations`, `parties`) und Kanälen (`channelId`, `existing`) sind für die Plattform
+undurchsichtig: Ein Dienst darf Zahlen oder Text vergeben. Gespeicherte Daten mit Zahlen bleiben gültig. Eine rein dezimale
+Kennung (ohne führende Null) geht als JSON-Zahl über die Leitung, jede andere als Text; ein Dienst, der Zahlen vergibt, merkt
+keinen Unterschied. Die Plattform sortiert und vergleicht Kennungen nur als Text und rechnet nie mit ihnen.
+Das mitgelieferte Intercom vergibt Zahlen und lehnt Text-Kennungen ausdrücklich ab (kein stilles Umdeuten); Dienste mit Text-Kennungen sind damit austauschbar.
+
+## 9. Profil `event-links@2` (Bedarf statt Befehl)
+
+Der Aufrufer meldet, **wer in welcher Gruppe miteinander sprechen soll**; der Dienst entscheidet, wie er das umsetzt, und meldet,
+was er erfüllt hat. Das Profil gilt, wenn der Dienst alle drei Rollen `event.demand.put`, `.get` und `.delete` meldet (auch ohne
+die Rollen von Version 1). Der Aufrufer fragt das Profil ab und fällt auf `event.links.set` (Version 1) zurück, wenn es fehlt.
+
+`PUT /demands/{id}` (`{id}` = Schlüssel des Aufrufers, z. B. die Event-Kennung):
+
+```json
+{"profile":"intercom/event-links@2","owner":"mcr","label":"Derby","lease_s":60,
+ "groups":[{"key":"produktion","label":"Produktion","existing":3,
+   "members":[{"ref":"user:anna","talk":true,"listen":true},{"ref":"group:regie","listen":true},{"ref":"station:7","talk":true}],
+   "program_in":{"want":true},"mix_out":{"want":true},"hints":{"duck_db":12}}]}
+```
+
+* `ref`: Text mit Präfix `user:`, `group:` (Identitäten der Plattform) oder `station:` (Kennung des Dienstes, nicht übertragbar).
+  `role:` löst der Aufrufer selbst auf; ein Dienst darf es mit `unsupported_ref` ablehnen. Unbekanntes wird **je Teilnehmer**
+  abgelehnt (`rejected` mit `reason`), die Gruppe bleibt `partial`.
+* `existing` (optional): bestehender Kanal des Dienstes; ohne entsteht ein eigener Kanal mit `label`.
+* `program_in`/`mix_out`: Wunsch nach einem Programmeingang (Ton in die Gruppe) bzw. Mix-Ausgang (Mix der Gruppe heraus).
+* `hints`: Wünsche ohne Zusage; was der Dienst nicht umsetzt, steht in `hints_ignored`.
+* `lease_s` (Standard 60, höchstens 3600): ohne Erneuerung räumt der Dienst den Bedarf selbst ab. Der Aufrufer erneuert wiederholt.
+
+Antwort 200: `{"state":"applied|partial","groups":[{"key","state":"applied|partial|failed","provider_ref","program_in":{"port":N},
+"mix_out":{"port":N},"members":[{"ref","state":"rejected","reason"}],"hints_ignored":[…]}],"warnings":[…],"expires_in_s":N}`.
+Anschlüsse werden als **Nummer des Anschlusses** gemeldet (Tag `urn:x-omp:port-index`, Rollen `program-in` bzw. `mix-out`, §5);
+die Plattform findet den Anschluss über das Tag. `GET` liefert die letzte Antwort mit Restlaufzeit (404 ohne Bedarf), `DELETE` ist
+wiederholbar. Rechte wie `event.links.set`.
+
+## 10. Einstellungen (Kern und Anbieter-Schicht)
+
+Die Plattform definiert den **Kern** je Platz (Felder mit Typ, Grenzen, Vorgabe und Beschriftung de/en; eine Teilmenge von JSON
+Schema ohne zusätzliche Bibliothek) und zeigt ihn als Standardformular unter Administration → Plattform → Plätze und Anbieter.
+Kern Intercom: `guest_max_minutes` (ganze Zahl 5–10080, Vorgabe 10080: längste Gültigkeit eines Gast-Zugangs).
+
+* `GET /api/v1/slots/{type}/settings` liefert `fields`, gespeicherte (`stored`) und wirksame (`values`) Werte.
+* `PUT /api/v1/slots/{type}/settings` `{"values":{…}}` (Recht Administrator): Die Plattform prüft den Kern und lehnt unbekannte Felder und
+  Bereichsverletzungen **je Feld** ab (400 `{"error","fields":{"<feld>":"<grund>"}}`). Felder mit Präfix `x-` gehören dem Anbieter.
+* Meldet der wirksame Dienst die Rolle `settings.apply` (`PUT /settings`), bekommt er das **zusammengesetzte Dokument** (Vorgaben plus
+  gespeicherte Werte plus `x-`-Felder). Er antwortet 200 oder lehnt feldgenau ab (400 `{"fields":{…}}`); Abgelehntes wird nicht
+  gespeichert. Ohne die Rolle speichert die Plattform nur (`applied:false`).
+* Der Dienst behält die Einstellungen selbst (hier in seiner Konfigurationsdatei), sie überstehen also einen Neustart des Dienstes.

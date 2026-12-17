@@ -11,7 +11,7 @@ import { sendTestGrid } from "./testgrid.ts";
 import { deckSession } from "./session.ts";
 import { canvasRasterizer } from "./draw.ts";
 import { DeckRenderer, type KeyDef, type KeyState } from "./render-logic.ts";
-import { connectWithPrompt, type DeckDevice } from "./transport.ts";
+import { connectKnown, connectWithPrompt, type DeckDevice, getFlipPref, setFlipPref } from "./transport.ts";
 import type { DeckEvent } from "./protocol.ts";
 
 const CSS = `
@@ -54,6 +54,7 @@ export class StreamDeckSim extends HTMLElement {
         <button id="real">${t("sd.connectReal")}</button>
         <button id="grid">${t("sd.sendGrid")}</button>
         <button id="rt">${t("sd.renderTest")}</button>
+        <label title="${t("sd.flipTip")}"><input id="flip" type="checkbox"${getFlipPref() ? " checked" : ""}> ${t("sd.flip")}</label>
         <label>${t("sd.brightness")} <input id="br" type="range" min="0" max="100" value="70"></label>
         <button id="off">${t("sd.disconnect")}</button>
         <span id="status"></span>
@@ -74,6 +75,7 @@ export class StreamDeckSim extends HTMLElement {
     $("grid").onclick = () => this.#dev && void sendTestGrid(this.#dev);
     $("rt").onclick = () => this.#dev && void this.#renderTest(this.#dev);
     $("off").onclick = () => void this.#stop();
+    ($("flip") as HTMLInputElement).onchange = (e) => void this.#applyFlip((e.target as HTMLInputElement).checked);
     ($("br") as HTMLInputElement).oninput = (e) => void this.#dev?.setBrightness(+(e.target as HTMLInputElement).value);
     this.#setStatus(null);
     if (this.hasAttribute("broker")) {
@@ -127,6 +129,23 @@ export class StreamDeckSim extends HTMLElement {
     this.#attach(await DeckDevice.open(sim));
     this.#buildSimStage(sim);
     if (!this.hasAttribute("broker")) await sendTestGrid(this.#dev!);
+  }
+
+  /** Drehung geändert: Gerät neu öffnen, damit Bilder und Tastenreihenfolge neu aufgebaut werden. */
+  async #applyFlip(v: boolean) {
+    setFlipPref(v);
+    const wasSim = !!this.#sim;
+    const hadDev = !!this.#dev;
+    if (!hadDev) return;
+    if (wasSim) return void (await this.#startSim());
+    await this.#stop();
+    const r = await connectKnown();
+    if (r?.ok) {
+      this.#attach(r.device);
+      await r.device.setBrightness(70);
+    } else {
+      this.#err.textContent = t("sd.flipReconnect");
+    }
   }
 
   async #startReal() {

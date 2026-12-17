@@ -12,6 +12,8 @@ func (*Module) Migrations() []module.Migration {
 		{Version: 5, Name: "mcr-recordings", SQL: schemaV5},
 		{Version: 6, Name: "mcr-bindings", SQL: schemaV6},
 		{Version: 7, Name: "mcr-intercom-links", SQL: schemaV7},
+		{Version: 8, Name: "mcr-event-slots", SQL: schemaV8},
+		{Version: 9, Name: "mcr-line-slots", SQL: schemaV9},
 	}
 }
 
@@ -122,6 +124,12 @@ CREATE TABLE IF NOT EXISTS mcr_bindings (
     PRIMARY KEY (event_id, binding_id)
 );
 `
+
+// schemaV9: Funktionswahl je Leitung (überstimmt Event und Einstellung).
+const schemaV9 = `ALTER TABLE mcr_lines ADD COLUMN IF NOT EXISTS slots JSONB;`
+
+// schemaV8: Funktionswahl je Event (Normalizer, Converter, A/V-Delay, Ton-Teiler, Ton-Matrix überstimmen die Einstellung `mcr.slots`).
+const schemaV8 = `ALTER TABLE mcr_events ADD COLUMN IF NOT EXISTS slots JSONB;`
 
 // schemaV7 (114.2): Intercom-Verknüpfungen an Vorlage und Event.
 const schemaV7 = `

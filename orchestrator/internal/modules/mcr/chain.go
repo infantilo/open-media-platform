@@ -111,6 +111,9 @@ type Slots struct {
 	Splitter Slot `json:"splitter"`
 	// Matrix: Ton-Matrix je Leitung (Standard `omp-audio-matrix`, audiomatrix.go): freie Ausgänge, Kreuzschiene, Kanal-Labels.
 	Matrix Slot `json:"matrix"`
+	// Monitor: Signalprüfung je Leitung (Standard `omp-scope`, monitoring.go); Multiviewer: Wand je Event (Standard `omp-multiviewer-custom`).
+	Monitor     Slot `json:"monitor"`
+	Multiviewer Slot `json:"multiviewer"`
 }
 
 // DefaultSlots: ohne Einstellung wie bisher (alles im Normalizer).
@@ -129,13 +132,19 @@ func (sl Slots) normalized() Slots {
 	if strings.TrimSpace(sl.Matrix.NodeType) == "" {
 		sl.Matrix = DefaultSlots().Matrix
 	}
+	if strings.TrimSpace(sl.Monitor.NodeType) == "" {
+		sl.Monitor = Slot{NodeType: NodeScope, Video: true, Audio: true}
+	}
+	if strings.TrimSpace(sl.Multiviewer.NodeType) == "" {
+		sl.Multiviewer = Slot{NodeType: NodeMultiviewer, Video: true, Audio: true}
+	}
 	return sl
 }
 
 // Validate: Typnamen plausibel; ein getrennter Node muss mindestens eine Art tragen.
 func (sl Slots) Validate() error {
 	sl = sl.normalized()
-	for name, s := range map[string]Slot{"Normalizer": sl.Normalizer, "Converter": sl.Converter, "A/V-Delay": sl.AVDelay, "Ton-Teiler": sl.Splitter, "Ton-Matrix": sl.Matrix} {
+	for name, s := range map[string]Slot{"Normalizer": sl.Normalizer, "Converter": sl.Converter, "A/V-Delay": sl.AVDelay, "Ton-Teiler": sl.Splitter, "Ton-Matrix": sl.Matrix, "Überwachung": sl.Monitor, "Multiviewer": sl.Multiviewer} {
 		t := strings.TrimSpace(s.NodeType)
 		if t == "" {
 			continue
@@ -143,7 +152,7 @@ func (sl Slots) Validate() error {
 		if !nodeTypeRe.MatchString(t) {
 			return bad("Funktion %s: Node-Typ „%s“ ungültig", name, s.NodeType)
 		}
-		if name != "Normalizer" && name != "Ton-Teiler" && name != "Ton-Matrix" && !s.Video && !s.Audio {
+		if name != "Normalizer" && name != "Ton-Teiler" && name != "Ton-Matrix" && name != "Überwachung" && name != "Multiviewer" && !s.Video && !s.Audio {
 			return bad("Funktion %s: Node trägt weder Bild noch Ton", name)
 		}
 		if s.MaxFrames < 0 || s.MaxFrames > 250 {
@@ -391,7 +400,7 @@ var defaultStageEnv = map[string]map[string]string{
 }
 
 // houseEnv setzt eine Vorlage mit dem Hausformat ein. Bild-Platzhalter: {width} {height} {rate} (25/1) {rateNum} {rateDen} {scan};
-// Ton-Platzhalter: {channels} {sampleRate}. Ein Eintrag, dessen Platzhalter fehlen (Hausformat ohne Bild bzw. Ton), entfällt;
+// Farb-Platzhalter: {colorspace} {transfer} {transferPolicy} (leer = nicht gesetzt, der Eintrag entfällt); Ton-Platzhalter: {channels} {sampleRate}. Ein Eintrag, dessen Platzhalter fehlen (Hausformat ohne Bild bzw. Ton), entfällt;
 // der Node behält dann seinen eigenen Standard.
 func houseEnv(tpl map[string]string, h HouseFormat) map[string]string {
 	if len(tpl) == 0 {
@@ -402,6 +411,12 @@ func houseEnv(tpl map[string]string, h HouseFormat) map[string]string {
 		if num, den, err := parseRate(v.Rate); err == nil {
 			pairs = append(pairs, "{width}", strconv.Itoa(v.Width), "{height}", strconv.Itoa(v.Height), "{rate}", v.Rate,
 				"{rateNum}", strconv.Itoa(num), "{rateDen}", strconv.Itoa(den), "{scan}", v.Scan)
+		}
+		// Farbe nur, wenn das Hausformat sie setzt; sonst entfällt der Eintrag und der Node behält seinen Standard.
+		for _, kv := range [][2]string{{"{colorspace}", v.Colorspace}, {"{transfer}", v.Transfer}, {"{transferPolicy}", v.TransferPolicy}} {
+			if kv[1] != "" {
+				pairs = append(pairs, kv[0], kv[1])
+			}
 		}
 	}
 	if a := h.Audio; a != nil {
@@ -429,4 +444,62 @@ func (c ChainConfig) stageEnv(nodeType string, eff HouseFormat) map[string]strin
 		tpl = t.Env
 	}
 	return houseEnv(tpl, eff)
+}
+
+// ParseEventSlots liest die Funktionswahl eines Events (leer/null/{} = keine) und prüft sie wie die globale Einstellung.
+// Unbekannte Felder werden abgelehnt.
+func ParseEventSlots(raw json.RawMessage) (*Slots, error) {
+	if t := strings.TrimSpace(string(raw)); t == "" || t == "null" || t == "{}" {
+		return nil, nil
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	var sl Slots
+	if err := dec.Decode(&sl); err != nil {
+		return nil, bad("Funktionswahl des Events: %v", err)
+	}
+	if err := checkNoSecrets("slots", raw); err != nil {
+		return nil, err
+	}
+	if err := sl.Validate(); err != nil {
+		return nil, err
+	}
+	return &sl, nil
+}
+
+// cleanSlots: leere Wahl wird nicht gespeichert.
+func cleanSlots(raw json.RawMessage) json.RawMessage {
+	if t := strings.TrimSpace(string(raw)); t == "" || t == "null" || t == "{}" {
+		return nil
+	}
+	return raw
+}
+
+// ForEvent: die Funktionswahl des Events über der globalen Einstellung. Je Funktion gilt die Wahl des Events ganz, wenn sie einen
+// Node-Typ nennt; sonst bleibt die globale. Eine ungültige Wahl wird hier ignoriert (die Prüfung beim Speichern lehnt sie ab).
+func (c ChainConfig) ForEvent(e Event) ChainConfig { return c.overlay(e.Slots) }
+
+// ForLine: die Funktionswahl der Leitung über Event und Einstellung (je Funktion gewinnt die genaueste Ebene).
+func (c ChainConfig) ForLine(l Line) ChainConfig { return c.overlay(l.Slots) }
+
+func (c ChainConfig) overlay(raw json.RawMessage) ChainConfig {
+	ov, err := ParseEventSlots(raw)
+	if err != nil || ov == nil {
+		return c
+	}
+	sl := c.Slots
+	pick := func(dst *Slot, src Slot) {
+		if strings.TrimSpace(src.NodeType) != "" {
+			*dst = src
+		}
+	}
+	pick(&sl.Normalizer, ov.Normalizer)
+	pick(&sl.Converter, ov.Converter)
+	pick(&sl.AVDelay, ov.AVDelay)
+	pick(&sl.Splitter, ov.Splitter)
+	pick(&sl.Matrix, ov.Matrix)
+	pick(&sl.Monitor, ov.Monitor)
+	pick(&sl.Multiviewer, ov.Multiviewer)
+	c.Slots = sl
+	return c
 }

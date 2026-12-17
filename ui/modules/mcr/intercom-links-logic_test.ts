@@ -18,3 +18,8 @@ Deno.test("Verknüpfungen: Probleme und freie ID", () => {
   assertEquals(linkProblem({ links: [{ id: "a", channel: { type: "line", lineId: "l" }, members: [] }] }), "");
   assertEquals(newLinkId(["k1", "k2"]), "k3");
 });
+
+Deno.test("refOf: dezimal wird Zahl, sonst Text, leer nichts", async () => {
+  const { refOf } = await import("./intercom-links-logic.ts");
+  if (refOf("12") !== 12 || refOf("p-1") !== "p-1" || refOf("007") !== "007" || refOf("") !== undefined) throw new Error("refOf");
+});

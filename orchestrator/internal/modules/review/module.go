@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"io"
 	"log/slog"
 	"os"
@@ -30,6 +31,8 @@ type Module struct {
 	Tools   *Tools       // optional (Tests)
 	// QCRunner/ProxyRunner: optional — QC- bzw. Proxy-Läufe über den Job-Dispatcher (Host-Auswahl, Sendeschutz).
 	QCRunner, ProxyRunner Runner
+	// Remote: Gateway zu fremden Diensten (Platz `qc`); nil = nur die eingebaute Prüfung.
+	Remote RoleCaller
 	// SubtitleNodes: erreichbare Auto-Untertitel-Nodes für „SRT erzeugen“ (Sprecher- und Spracherkennung); nil = Funktion aus.
 	SubtitleNodes func() []subtitlegen.Target
 	// Alerter: optional — Eingangs-Ereignisse (QC nicht bestanden/nicht ausführbar, Datei abgelehnt) für die E-Mail-Alarmierung.
@@ -49,6 +52,11 @@ type Module struct {
 func New(assets *asset.Store) *Module { return &Module{Assets: assets} }
 
 func (*Module) Name() string { return "review" }
+
+// Provides: dieses Modul füllt den Platz „qc“ (Dateiprüfung, Anbieter Nr. 0).
+func (*Module) Provides() []slots.Provision {
+	return []slots.Provision{{Slot: "qc", Profiles: map[string]int{"file": 1}}}
+}
 
 // cfgHolder liest das Einstellungsdokument mit kurzem Cache.
 type cfgHolder struct {
@@ -115,7 +123,7 @@ func (m *Module) service(d module.Deps) *Service {
 		}
 		return b, err
 	}
-	m.svc = &Service{St: NewStore(d.DB), Assets: m.Assets, Tools: tools, Cfg: m.cfg.Get, DataDir: dir, Audit: d.Audit, SubNodes: m.SubtitleNodes, Alerter: m.Alerter}
+	m.svc = &Service{St: NewStore(d.DB), Assets: m.Assets, Tools: tools, Cfg: m.cfg.Get, DataDir: dir, Audit: d.Audit, SubNodes: m.SubtitleNodes, Alerter: m.Alerter, Remote: m.Remote}
 	asset.RegisterPurgeHook("review", m.svc.purgeAssets)
 	return m.svc
 }

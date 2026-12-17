@@ -6,6 +6,7 @@ package mcr
 import (
 	"context"
 	"encoding/json"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"log/slog"
 	"strings"
 	"sync"
@@ -26,6 +27,8 @@ const (
 type Module struct {
 	svc *Service
 	rt  *Runtime
+	// catalogStages: Stufen-Typen aus dem Katalog (Node-Typen, die den Platz Converter oder A/V-Delay erfüllen).
+	catalogStages func() []StageType
 
 	namesMu sync.Mutex
 	names   map[string]string // "<Workflow>|<Rolle>" → Quellname
@@ -33,6 +36,38 @@ type Module struct {
 }
 
 func New() *Module { return &Module{} }
+
+// SetCatalogStages bindet die Stufen-Typen aus dem Katalog an (von `main.go`, vor dem Mounten).
+func (m *Module) SetCatalogStages(f func() []StageType) { m.catalogStages = f }
+
+// SlotSettings: die eingestellten Node-Typen der austauschbaren Funktionen (`mcr.slots`), nur gesetzte Einträge; nur lesen.
+// Vor dem Mounten (kein Dienst) leer.
+func (m *Module) SlotSettings() map[string]string {
+	if m.svc == nil {
+		return nil
+	}
+	sl := m.svc.FunctionSlots()
+	out := map[string]string{}
+	for k, s := range map[string]Slot{"normalizer": sl.Normalizer, "converter": sl.Converter, "avdelay": sl.AVDelay, "splitter": sl.Splitter, "matrix": sl.Matrix, "monitor": sl.Monitor, "multiviewer": sl.Multiviewer} {
+		if t := strings.TrimSpace(s.NodeType); t != "" {
+			out[k] = t
+		}
+	}
+	return out
+}
+
+// SlotStrict: Platz-Typ → „streng“ (Normalizer wandelt nicht mehr selbst); nur gesetzte Einträge, nur lesen.
+func (m *Module) SlotStrict() map[string]bool {
+	out := map[string]bool{}
+	if m.svc == nil {
+		return out
+	}
+	sl := m.svc.FunctionSlots()
+	if sl.Converter.Strict {
+		out["converter"] = true
+	}
+	return out
+}
 
 // SetRuntime bindet Workflow-Dienst und Nodes an (von `main.go`, vor dem Mounten der Routen).
 func (m *Module) SetRuntime(rt *Runtime) { m.rt = rt }
@@ -52,7 +87,7 @@ func (*Module) Features() []module.FeatureDef {
 }
 
 func (m *Module) Mount(r module.Routes, d module.Deps) error {
-	m.svc = &Service{St: NewStore(d.DB), Settings: d.Settings, Audit: d.Audit, Run: m.rt}
+	m.svc = &Service{St: NewStore(d.DB), Settings: d.Settings, Audit: d.Audit, Run: m.rt, Catalog: m.catalogStages}
 	a := &api{svc: m.svc, access: d.Access}
 	r.Handle("GET /api/v1/mcr/templates", module.Authenticated(), a.listTemplates())
 	r.Handle("POST /api/v1/mcr/templates", module.Feature(FeatManage), a.createTemplate())
@@ -182,7 +217,11 @@ func (m *Module) onAvsyncMethod(c module.MethodCall) {
 // RoleEnvHook ergänzt beim Start jeder Rolle eines MCR-Workflows die Umgebung aus der **Datenbank** (Hausformat, Eingangseinstellungen,
 // Dateipfad der Passphrase). Er läuft im Workflow-Dienst (`RegisterRoleEnvHook`); für fremde Workflows liefert er nichts.
 func (m *Module) RoleEnvHook(def workflows.Definition, role workflows.Role) map[string]string {
-	if env := MonitorEnv(def, role); env != nil {
+	var monSlot Slot
+	if m.svc != nil {
+		monSlot = m.svc.FunctionSlots().Monitor
+	}
+	if env := MonitorEnv(def, role, monSlot); env != nil {
 		return env
 	}
 	if m.svc == nil || m.rt == nil || !strings.HasPrefix(def.Description, DescriptionPrefix) {
@@ -196,7 +235,7 @@ func (m *Module) RoleEnvHook(def workflows.Definition, role workflows.Role) map[
 		return nil
 	}
 	g, _ := m.svc.GlobalHouse()
-	_, _, envs, err := Materialize(e, g, m.rt.secrets(), m.svc.ChainConfig())
+	_, _, envs, err := Materialize(e, g, m.rt.secrets(), m.svc.ChainConfig().ForEvent(e))
 	if err != nil {
 		slog.Warn("mcr: Startumgebung", "event", e.ID, "error", err)
 		return nil
@@ -212,6 +251,11 @@ func (*Module) Tiles() []module.UITile {
 		Needs:   []string{"mcr.*"},
 		Element: "omp-mcr-view", Bundle: "/dist/modules/mcr.js",
 	}}
+}
+
+// Provides: dieses Modul füllt den Platz „mcr“ (Anbieter Nr. 0).
+func (*Module) Provides() []slots.Provision {
+	return []slots.Provision{{Slot: "mcr", Profiles: map[string]int{"basis": 1}}}
 }
 
 func (*Module) UI() []module.UITab {
@@ -247,7 +291,7 @@ func (m *Module) SourceName(workflowID, role string) (string, bool) {
 				if err != nil {
 					continue
 				}
-				for r, n := range SourceNames(full, m.svc.ChainConfig()) {
+				for r, n := range SourceNames(full, m.svc.ChainConfig().ForEvent(full)) {
 					names[full.WorkflowID+"|"+r] = n
 				}
 			}

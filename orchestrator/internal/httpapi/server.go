@@ -1046,6 +1046,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	}
 
 	mux.HandleFunc("GET /api/v1/modules", g.requireAuth(handleModules(options.modules)))
+	mux.HandleFunc("GET /api/v1/slots", g.requireAuth(handleSlots(options.slotSources)))
 	// Module (Kapitel 36): melden ihre Routen über die Registry an; abgeschaltete/fehlgeschlagene Module registrieren nichts
 	// (404). Ohne Registry (Tests) ändert sich nichts.
 	if options.modules != nil {

@@ -51,6 +51,17 @@ pub const INSTANCE_TAG: &str = "urn:x-omp:instance";
 /// bei manuell gestarteten Nodes.
 pub const WORKFLOW_TAG: &str = "urn:x-omp:workflow";
 
+/// Sender-/Receiver-Tag mit der Anschluss-Rolle (z. B. `program-in`, `mix-out`) und der laufenden Nummer ab 1 (`PORT_INDEX_TAG`).
+/// Fachdienste und Node-Plätze der Plattform finden ihre Anschlüsse darüber statt über den Beschriftungstext
+/// (`orchestrator/internal/registry` liest dieselben Namen als Zeichenketten).
+pub const PORT_TAG: &str = "urn:x-omp:port";
+pub const PORT_INDEX_TAG: &str = "urn:x-omp:port-index";
+
+/// Tags für einen Anschluss: Rolle und Nummer (ab 1).
+pub fn port_tags(role: &str, index: usize) -> HashMap<String, Vec<String>> {
+    HashMap::from([(PORT_TAG.to_string(), vec![role.to_string()]), (PORT_INDEX_TAG.to_string(), vec![index.to_string()])])
+}
+
 /// `pub(crate)` seit 2026-08-06: `node::NodeHandle::add_receiver`/
 /// `remove_receiver` müssen `Device::version` selbst auffrischen, bevor
 /// sie das mutierte Device erneut registrieren (IS-04-Registries
@@ -1133,5 +1144,17 @@ mod data_flow_tests {
         assert_eq!(v["DID_SDID"][0]["SDID"], "0x07");
         assert!(v.get("frame_width").is_none(), "keine Video-Felder");
         assert_eq!(Source::new_data("s", "ANC", "d").format, FORMAT_DATA);
+    }
+}
+
+#[cfg(test)]
+mod port_tag_tests {
+    use super::*;
+
+    #[test]
+    fn port_tags_tragen_rolle_und_nummer() {
+        let t = port_tags("mix-out", 3);
+        assert_eq!(t[PORT_TAG], vec!["mix-out".to_string()]);
+        assert_eq!(t[PORT_INDEX_TAG], vec!["3".to_string()]);
     }
 }

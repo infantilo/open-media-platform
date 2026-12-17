@@ -121,7 +121,7 @@ func (rt *Runtime) definitionFor(s *Service, e Event) (workflows.Definition, map
 	if err != nil {
 		return workflows.Definition{}, nil, err
 	}
-	d, r, _, err := Materialize(e, g, rt.secrets(), s.ChainConfig())
+	d, r, _, err := Materialize(e, g, rt.secrets(), s.ChainConfig().ForEvent(e))
 	return d, r, err
 }
 
@@ -300,7 +300,7 @@ func (rt *Runtime) Reconcile(ctx context.Context, s *Service, e Event) (int, err
 		}
 		lh, _ := ParseHouse(l.HouseFormat)
 		failed := false
-		for _, p := range NodeParams(l, Effective(g, ev, lh), s.FunctionSlots()) {
+		for _, p := range NodeParams(l, Effective(g, ev, lh), s.ChainConfig().ForEvent(e).ForLine(l).Slots) {
 			if err := rt.patch(ctx, base, p.Name, p.Value); err != nil {
 				failed = true
 				if firstErr == nil {

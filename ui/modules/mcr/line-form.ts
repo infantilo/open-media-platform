@@ -6,6 +6,8 @@ import { chainEditor } from "./chain-editor.ts";
 import { type MonCfg, monitorEditor } from "./monitor-editor.ts";
 import { type Stage, type StageType } from "./chain-logic.ts";
 import { patchEditor } from "./patch-editor.ts";
+import { eventSlotsEditor } from "./event-slots-editor.ts";
+import type { EventSlots } from "./event-slots-logic.ts";
 import { FORMAT_PRESETS, type HouseDraft, KINDS, type Kind, type LineDraft, validateHouse, validateLine } from "./mcr-logic.ts";
 
 const num = (v: string): number => Number(v.trim());
@@ -319,6 +321,7 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
 
   // Überwachung (Profil/Abweichungen der Leitung) und Aufzeichnung
   const mon = monitorEditor(d.monitoring as MonCfg | null | undefined, { withReactions: false });
+  const lineSlots = eventSlotsEditor((d as { slots?: EventSlots }).slots, "line");
   const recCfg = (d.record ?? {}) as { house?: boolean; profileId?: string; dir?: string };
   const recOn = h("input", { type: "checkbox" }) as HTMLInputElement;
   recOn.checked = !!recCfg.house;
@@ -381,6 +384,7 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.f.transport")), srcSeg, tpBox, ex.el),
     h("div", { class: "mcr-fieldset" }, sw(ownHouse, t("mcr.f.ownHouse")), hfBox),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.title")), chain.el),
+    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.lnslots.title")), lineSlots.el),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.split.title")), note(t("mcr.split.hint")), splitSeg, splitJsonRow, matrixRow, patch.el),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.mon.title")), mon.el),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.rec.title")), h("label", { class: "mcr-sw" }, recOn, t("mcr.rec.house")), recBox, note(t("mcr.rec.hint"))),
@@ -399,6 +403,9 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
         transport = { existing: picked };
       }
       const out: LineDraft = { ...d, name: name.value.trim(), kind, transport };
+      const pickedSlots = lineSlots.read();
+      if (Object.keys(pickedSlots).length) (out as { slots?: EventSlots }).slots = pickedSlots;
+      else delete (out as { slots?: EventSlots }).slots;
       const monitoring = mon.read();
       if (monitoring) out.monitoring = monitoring as Record<string, unknown>;
       else delete out.monitoring;

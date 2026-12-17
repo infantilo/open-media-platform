@@ -16,6 +16,7 @@ package workflows
 
 import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/ref"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
@@ -438,7 +439,7 @@ type InterfacePort struct {
 type ReturnSpec struct {
 	// Stations: Sprechstellen (Intercom-Teilnehmer-IDs), die zu diesem Workflow gehören — ein MCR-Event holt sie in seine
 	// Sprechwege, solange der Workflow die Leitung sendet (Kap. 114.5).
-	Stations []int `json:"stations,omitempty"`
+	Stations []ref.Ref `json:"stations,omitempty"`
 	// Clean: der Ausgang enthält die Leitung nicht (z. B. internationaler Ton).
 	Clean bool `json:"clean,omitempty"`
 	// Sonst N-1-Bus am Audiomischer: Rolle, Aux-Bus und der Kanal, der herausgenommen wird.

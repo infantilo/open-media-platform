@@ -2962,6 +2962,60 @@
     "domain": "core"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/slot/{type}/{rest...}",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/slot/{type}/{rest...}",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/slot/{type}/{rest...}",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/slot/{type}/{rest...}",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/slot/{type}/{rest...}",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/slots",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/slots/{type}/binding",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/slots/{type}/settings",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/slots/{type}/settings",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/snapshots",
     "auth": "auth",

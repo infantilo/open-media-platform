@@ -70,3 +70,54 @@ Deno.test("Dienst-Bundles: erkannt, erneuter Versuch mit neuer Adresse", () => {
   assertEquals(retryUrl("/a.js", 2), "/a.js?r=2");
   assertEquals(retryUrl("/a.js?v=1", 1), "/a.js?v=1&r=1");
 });
+
+import { applySlots, resolveTile, missingSlotTiles, type SlotInfo, type WorkTile } from "./modules-logic.ts";
+
+const mk = (id: string, module: string, label = id): WorkTile => ({ id, module, label, element: "x", bundle: "/b.js" });
+const SLOTS: SlotInfo[] = [
+  { type: "intercom", kind: "service", label: { de: "Intercom", en: "Intercom" }, icon: "headset", home: { section: "tools", order: 10 }, providers: [{ kind: "service", name: "intercom", running: true }], binding: { provider: "intercom", source: "derived" } },
+  { type: "mcr", kind: "service", label: { de: "Hauptkontrollraum", en: "Master control room" }, icon: "control-room", home: { section: "tools", order: 20 }, providers: [{ kind: "module", name: "mcr", running: true }], binding: { provider: "mcr", source: "derived" } },
+  { type: "newscut", kind: "service", label: { de: "News Cut", en: "News Cut" }, icon: "scissors", home: { section: "tools", order: 30 }, providers: [{ kind: "module", name: "newscut", running: true }], binding: { provider: "newscut", source: "derived" } },
+  { type: "normalizer", kind: "node", label: { de: "Normalizer" }, providers: [], binding: { provider: "omp-normalizer", source: "derived" } },
+];
+
+Deno.test("applySlots: Platz liefert Beschriftung und Symbol, Kachel-ID bleibt", () => {
+  const out = applySlots([mk("extsvc:intercom", "extsvc", "Intercom (Dienst)"), mk("mcr:control-room", "mcr")], SLOTS, "en");
+  if (out[0]!.slot !== "intercom" || out[0]!.icon !== "headset" || out[0]!.id !== "extsvc:intercom" || out[0]!.label !== "Intercom") throw new Error(JSON.stringify(out[0]));
+  if (out[1]!.slot !== "mcr" || out[1]!.label !== "Master control room") throw new Error(JSON.stringify(out[1]));
+});
+
+Deno.test("applySlots: Dienst-Kacheln folgen home.order, andere Kacheln behalten ihre Stelle", () => {
+  const tiles = [mk("newscut:cut", "newscut"), mk("review:qc", "review"), mk("extsvc:intercom", "extsvc"), mk("ingest:in", "ingest"), mk("mcr:control-room", "mcr")];
+  const ids = applySlots(tiles, SLOTS, "de").map((x) => x.id);
+  const want = ["extsvc:intercom", "review:qc", "mcr:control-room", "ingest:in", "newscut:cut"];
+  if (ids.join() !== want.join()) throw new Error(ids.join());
+});
+
+Deno.test("applySlots: nicht wirksamer Anbieter und fremde Module bleiben unverändert", () => {
+  const other: SlotInfo[] = [{ ...SLOTS[0]!, binding: { provider: "anderer", source: "derived" } }];
+  const t = mk("extsvc:intercom", "extsvc");
+  if (applySlots([t], other, "de")[0]!.slot !== undefined) throw new Error("nicht wirksam, darf nicht zugeordnet werden");
+  if (applySlots([mk("review:qc", "review")], SLOTS, "de")[0]!.slot !== undefined) throw new Error("fremdes Modul");
+  if (applySlots([t], [], "de")[0] !== t) throw new Error("ohne Plätze unverändert");
+});
+
+Deno.test("resolveTile: slot:<typ> und alte Kachel-ID", () => {
+  const tiles = applySlots([mk("extsvc:intercom", "extsvc"), mk("review:qc", "review")], SLOTS, "de");
+  if (resolveTile(tiles, "slot:intercom")?.id !== "extsvc:intercom") throw new Error("slot:");
+  if (resolveTile(tiles, "extsvc:intercom")?.id !== "extsvc:intercom") throw new Error("alt");
+  if (resolveTile(tiles, "slot:nope") !== undefined) throw new Error("unbekannt");
+});
+
+Deno.test("missingSlotTiles: Platzhalter für Dienst-Plätze ohne Kachel, nur mit Recht", () => {
+  const slots: SlotInfo[] = [
+    { type: "intercom", kind: "service", label: { de: "Intercom" }, home: { section: "tools", order: 10 }, tileNeeds: ["intercom.use"] },
+    { type: "newscut", kind: "service", label: { de: "News Cut" }, home: { section: "tools", order: 30 }, tileNeeds: ["newscut.*"] },
+    { type: "normalizer", kind: "node" },
+  ];
+  const have: WorkTile[] = [{ id: "newscut:cut", module: "newscut", label: "News Cut", element: "x", bundle: "y", slot: "newscut" }];
+  const got = missingSlotTiles(have, slots, "de", (n) => n.includes("intercom.use"));
+  assertEquals(got.map((x) => x.slot), ["intercom"]);
+  assertEquals(got[0]!.unavailable, true);
+  assertEquals(missingSlotTiles(have, slots, "de", () => false), []);
+});

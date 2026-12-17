@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"io"
 	"log/slog"
 	"net/http"
@@ -69,6 +70,8 @@ type Module struct {
 	// bg: der Abgleich, den Mount im Hintergrund anstößt (Tests warten darauf, bevor sie die Dienste umstellen)
 	bg sync.WaitGroup
 	S  Services
+	// Builtin: Namen eingebauter Module, die den Platz `kind` füllen (gültige Wahl, auch wenn kein Dienst so heißt); nil = keine.
+	Builtin func(kind string) []string
 
 	mu       sync.Mutex
 	d        module.Deps
@@ -119,6 +122,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("PUT /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
 	r.Handle("PATCH /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
 	r.Handle("DELETE /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
+	mountSlotRoutes(m, r)
 	m.bg.Add(1)
 	go func() {
 		defer m.bg.Done()
@@ -314,14 +318,28 @@ func (m *Module) manifests() []Manifest {
 
 func (m *Module) Features() []module.FeatureDef {
 	var out []module.FeatureDef
+	seen := map[string]bool{}
 	for _, mf := range m.manifests() {
-		out = append(out, mf.Features...)
+		for _, f := range mf.Features {
+			// Typ-Rechte (`<typ>.use`) können mehrere Anbieter desselben Typs deklarieren: im Rechte-Katalog nur einmal.
+			if seen[f.ID] {
+				continue
+			}
+			seen[f.ID] = true
+			out = append(out, f)
+		}
 	}
 	return out
 }
 
 func (m *Module) UI() []module.UITab {
-	var out []module.UITab
+	// Administration „Plätze und Anbieter“ (Anbieterwahl je Diensttyp); die Tabs der Dienste folgen darunter.
+	out := []module.UITab{{
+		ID: "slots", Placement: "admin:platform", After: "jobs",
+		Label: map[string]string{"de": "Plätze und Anbieter", "en": "Slots and providers"},
+		Group: map[string]string{"de": "Plattform", "en": "Platform"}, Cluster: "operations",
+		Element: "omp-slots-view", Bundle: "/dist/modules/slots.js",
+	}}
 	for _, mf := range m.manifests() {
 		for _, t := range mf.UI {
 			t.Bundle = mf.BundleURL(t.Bundle)
@@ -562,6 +580,24 @@ func (m *Module) liveServices() []live {
 	return out
 }
 
+// SlotServices: die laufenden Dienste für den Sammler der Plätze (nur lesen): Name, Typ und die Rollen ihrer Routen.
+func (m *Module) SlotServices() []slots.ServiceInfo {
+	var out []slots.ServiceInfo
+	for _, l := range m.liveServices() {
+		if l.manifest.Kind == "" {
+			continue
+		}
+		var roles []string
+		for _, r := range l.manifest.Routes {
+			if r.Role != "" {
+				roles = append(roles, r.Role)
+			}
+		}
+		out = append(out, slots.ServiceInfo{Name: l.manifest.Name, Kind: l.manifest.Kind, Roles: roles})
+	}
+	return out
+}
+
 // backupServices holt den Stand der laufenden Dienste in den Einstellungsspeicher (Datenbank → Datensicherung des
 // Orchestrators). Ein leerer Dienst überschreibt nie eine vorhandene Kopie.
 func (m *Module) backupServices(ctx context.Context) {
@@ -730,16 +766,26 @@ func (m *Module) serveUI(w http.ResponseWriter, r *http.Request) {
 // CallRole ruft eine Vertragsrolle eines Dienstes vom Typ `kind` auf (interner Aufruf, z. B. durch das MCR-Modul). Die Rechte der
 // handelnden Person prüft der Aufrufer; der Dienst bekommt alle seine Funktionsrechte (wie die Verwaltung). `params` ersetzen die
 // Platzhalter `{…}` der Route der Reihe nach. Gibt Statuscode und Antwortkörper zurück.
-func (m *Module) CallRole(ctx context.Context, kind, role string, params []string, body any, actor string) (int, []byte, error) {
-	var l live
-	found := false
-	for _, c := range m.liveServices() {
-		if c.manifest.Kind == kind {
-			l, found = c, true
-			break
+// HasRole: meldet der gerade wirksame Dienst vom Typ `kind` die Rolle? (Profil-Abfrage des Aufrufers, z. B. event-links@2.)
+func (m *Module) HasRole(kind, role string) bool {
+	l, _, found := activeOf(m.liveServices(), kind, m.Bindings())
+	if !found {
+		return false
+	}
+	for _, r := range l.manifest.Routes {
+		if r.Role == role {
+			return true
 		}
 	}
+	return false
+}
+
+func (m *Module) CallRole(ctx context.Context, kind, role string, params []string, body any, actor string) (int, []byte, error) {
+	l, chosen, found := activeOf(m.liveServices(), kind, m.Bindings())
 	if !found {
+		if chosen != "" {
+			return 0, nil, fmt.Errorf("gewählter Dienst %q vom Typ %q läuft nicht", chosen, kind)
+		}
 		return 0, nil, fmt.Errorf("kein laufender Dienst vom Typ %q", kind)
 	}
 	var route RouteDef

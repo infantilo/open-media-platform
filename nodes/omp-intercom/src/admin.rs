@@ -192,6 +192,9 @@ pub struct Config {
     /// Event-Verknüpfungen (114.1): getrennt von der Handkonfiguration, wirksam über [`Config::effective`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub event_links: Vec<crate::event_links::EventLinks>,
+    /// Einstellungs-Kern des Platzes (`settings.apply`): längste Gültigkeit eines Gast-Zugangs in Minuten (leer = 7 Tage).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guest_max_minutes: Option<i64>,
 }
 
 /// Ein Rückweg zu einer Leitung eines Events: IFB-Kanal (Programm + Regie mit Ducking), Programmeingang (Quelle, N-1 schon
@@ -509,6 +512,7 @@ impl Config {
         }
         self.event_returns = old.event_returns.clone();
         self.event_links = old.event_links.clone();
+        self.guest_max_minutes = old.guest_max_minutes;
         let tokens: BTreeMap<u32, &str> = old.parties.iter().map(|p| (p.id, p.token.as_str())).collect();
         for p in &mut self.parties {
             p.token = match tokens.get(&p.id) {
@@ -678,7 +682,46 @@ pub struct Admin {
     pub mxl_outputs: u32,
 }
 
+impl Config {
+    /// Längste Gültigkeit eines Gast-Zugangs (Minuten).
+    pub fn guest_max(&self) -> i64 {
+        self.guest_max_minutes.unwrap_or(7 * 24 * 60)
+    }
+}
+
 impl Admin {
+    /// `settings.apply`: Einstellungs-Kern übernehmen. Prüft feldgenau; Fehler: `(Feld, Grund)`.
+    pub fn apply_settings(&mut self, doc: &Value) -> Result<bool, Vec<(String, String)>> {
+        let mut bad = Vec::new();
+        let mut guest = self.cfg.guest_max_minutes;
+        if let Some(obj) = doc.as_object() {
+            for (k, v) in obj {
+                match k.as_str() {
+                    "guest_max_minutes" => match v.as_i64() {
+                        Some(n) if (5..=7 * 24 * 60).contains(&n) => guest = Some(n),
+                        _ => bad.push((k.clone(), "ganze Zahl von 5 bis 10080".to_string())),
+                    },
+                    x if x.starts_with("x-") => {}
+                    _ => bad.push((k.clone(), "unbekanntes Feld".to_string())),
+                }
+            }
+        } else {
+            bad.push(("".into(), "Dokument muss ein Objekt sein".into()));
+        }
+        if !bad.is_empty() {
+            return Err(bad);
+        }
+        let changed = guest != self.cfg.guest_max_minutes;
+        if changed {
+            let prev = self.cfg.clone();
+            self.cfg.guest_max_minutes = guest;
+            if let Err(e) = self.persist_or_restore(prev) {
+                return Err(vec![("".into(), format!("{e:?}")) ]);
+            }
+        }
+        Ok(changed)
+    }
+
     /// Lädt die Datei (fehlt sie oder ist sie leer: leere Konfiguration). Eine unlesbare Datei ist ein Fehler — sie wird
     /// nie stillschweigend durch eine leere ersetzt.
     pub fn open(path: Option<PathBuf>) -> Result<Self, String> {
@@ -766,8 +809,8 @@ impl Admin {
         if name.trim().is_empty() {
             return Err(AdminError::Invalid(vec!["Gast ohne Namen".into()]));
         }
-        if !(1..=7 * 24 * 60).contains(&ttl_minutes) {
-            return Err(AdminError::Invalid(vec!["Gültigkeit muss zwischen 1 Minute und 7 Tagen liegen".into()]));
+        if !(1..=self.cfg.guest_max()).contains(&ttl_minutes) {
+            return Err(AdminError::Invalid(vec![format!("Gültigkeit muss zwischen 1 und {} Minuten liegen", self.cfg.guest_max())]));
         }
         let mut next_id = GUEST_BASE;
         for g in &self.cfg.guests {
@@ -793,8 +836,8 @@ impl Admin {
         if name.trim().is_empty() {
             return Err(AdminError::Invalid(vec!["Gast ohne Namen".into()]));
         }
-        if !(1..=7 * 24 * 60).contains(&ttl_minutes) {
-            return Err(AdminError::Invalid(vec!["Gültigkeit muss zwischen 1 Minute und 7 Tagen liegen".into()]));
+        if !(1..=self.cfg.guest_max()).contains(&ttl_minutes) {
+            return Err(AdminError::Invalid(vec![format!("Gültigkeit muss zwischen 1 und {} Minuten liegen", self.cfg.guest_max())]));
         }
         let mut cand = self.cfg.clone();
         cand.drop_expired_guests(now);
@@ -871,8 +914,8 @@ impl Admin {
             let g = self.cfg.guests.iter().find(|g| g.id == r.guest_id).cloned();
             return Ok((r.clone(), g, AuditNote { id: key.to_string(), action: "event-return-exists", details: Value::Null }));
         }
-        if mode == "guest" && !(1..=7 * 24 * 60).contains(&ttl_minutes) {
-            return Err(AdminError::Invalid(vec!["Gültigkeit muss zwischen 1 Minute und 7 Tagen liegen".into()]));
+        if mode == "guest" && !(1..=self.cfg.guest_max()).contains(&ttl_minutes) {
+            return Err(AdminError::Invalid(vec![format!("Gültigkeit muss zwischen 1 und {} Minuten liegen", self.cfg.guest_max())]));
         }
         let mut cand = self.cfg.clone();
         cand.drop_expired_guests(now);
@@ -1351,5 +1394,25 @@ mod tests {
         assert!(a.create_event_return("anna", "k", "e", "N", "foo", 10, now).is_err());
         assert!(a.create_event_return("anna", "", "e", "N", "mix", 0, now).is_err());
         assert!(a.create_event_return("anna", "k", "e", "N", "guest", 0, now).is_err());
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn einstellungen_feldgenau_und_wirksam() {
+        let mut a = Admin::open(None).unwrap();
+        assert_eq!(a.cfg.guest_max(), 7 * 24 * 60);
+        let bad = a.apply_settings(&json!({"guest_max_minutes": 2, "zzz": 1})).unwrap_err();
+        let keys: Vec<_> = bad.iter().map(|b| b.0.as_str()).collect();
+        assert!(keys.contains(&"guest_max_minutes") && keys.contains(&"zzz"));
+        assert_eq!(a.cfg.guest_max(), 7 * 24 * 60, "Abgelehntes ändert nichts");
+        assert!(a.apply_settings(&json!({"guest_max_minutes": 60, "x-herst": {"a": 1}})).unwrap());
+        assert!(!a.apply_settings(&json!({"guest_max_minutes": 60})).unwrap());
+        assert!(a.create_guest("t", "G", vec![], 61, 0).is_err(), "über dem eingestellten Höchstwert");
+        assert!(a.create_guest("t", "G", vec![], 60, 0).is_ok());
     }
 }

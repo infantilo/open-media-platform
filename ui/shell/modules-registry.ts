@@ -2,7 +2,7 @@
 // einmal geladen, jedes Bundle höchstens einmal importiert (Hauptleiste und Administration teilen sich beides).
 import { apiFetch } from "./connection.ts";
 import { exposeHostApi } from "./host-api.ts";
-import { type ModuleInfo, retryUrl } from "./modules-logic.ts";
+import { type ModuleInfo, retryUrl, type SlotInfo } from "./modules-logic.ts";
 
 let manifest: Promise<ModuleInfo[]> | null = null;
 const bundles = new Map<string, Promise<string | null>>();
@@ -21,6 +21,23 @@ export function getModules(force = false): Promise<ModuleInfo[]> {
     })();
   }
   return manifest;
+}
+
+let slotsCache: Promise<SlotInfo[]> | null = null;
+
+/** Plätze von GET /api/v1/slots (leer, wenn nicht erreichbar). `force` lädt neu. */
+export function getSlots(force = false): Promise<SlotInfo[]> {
+  if (!slotsCache || force) {
+    slotsCache = (async () => {
+      try {
+        const res = await apiFetch("/api/v1/slots");
+        return res.ok ? (((await res.json()) as { slots?: SlotInfo[] }).slots ?? []) : [];
+      } catch {
+        return [];
+      }
+    })();
+  }
+  return slotsCache;
 }
 
 const failures = new Map<string, number>();

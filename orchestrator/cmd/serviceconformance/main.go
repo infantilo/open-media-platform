@@ -14,10 +14,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 )
 
 type runner struct {
@@ -89,6 +91,9 @@ func main() {
 	if mf.Kind != "" && extsvc.Contracts[mf.Kind] == nil {
 		fmt.Printf("INFO  Typ %q ist kein bekannter Vertrag — nur die allgemeinen Prüfungen laufen\n", mf.Kind)
 	}
+
+	// Profile des Platzes (aus den gemeldeten Rollen abgeleitet): Pflichtprofile müssen erfüllt sein, die übrigen werden gemeldet.
+	reportProfiles(r, mf)
 
 	// Alle Rechte des Dienstes für die Prüf-Identität.
 	var feats []string
@@ -256,4 +261,34 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println("\nalle Prüfungen bestanden")
+}
+
+// reportProfiles: leitet die erfüllten Profile des Platzes (Paket slots) aus den Rollen des Manifests ab. Fehlt ein Pflichtprofil,
+// ist das ein Fehler; sonst wird die Liste als INFO ausgegeben.
+func reportProfiles(r *runner, mf extsvc.Manifest) {
+	var roles []string
+	for _, rt := range mf.Routes {
+		if rt.Role != "" {
+			roles = append(roles, rt.Role)
+		}
+	}
+	res := slots.Collect(slots.Defs(), slots.Sources{Services: func() []slots.ServiceInfo {
+		return []slots.ServiceInfo{{Name: mf.Name, Kind: mf.Kind, Roles: roles}}
+	}})
+	for _, sv := range res.Slots {
+		if sv.Type != mf.Kind || len(sv.Providers) == 0 {
+			continue
+		}
+		var have []string
+		for n, v := range sv.Providers[0].Profiles {
+			have = append(have, fmt.Sprintf("%s@%d", n, v))
+		}
+		sort.Strings(have)
+		fmt.Printf("INFO  Profile des Platzes %q: %s\n", mf.Kind, strings.Join(have, ", "))
+		var err error
+		for _, w := range sv.Warnings {
+			err = fmt.Errorf("%s", w)
+		}
+		r.check("Pflichtprofile des Platzes erfüllt", err)
+	}
 }

@@ -2118,7 +2118,7 @@ zeigt die Konsole alle zugewiesenen Node-Oberflächen gleichzeitig als
 frei verschieb- und skalierbare Kacheln (bei genau einer Rolle erscheint
 stattdessen deren Oberfläche vollflächig, ohne Kachel-Rahmen):
 
-![Operator-Konsole „Regie 1": Audiomischer, Bildmischer, Grafik, zwei Kameras (ohne eigene Oberfläche) und Programmvorschau](screenshots/operator-konsole.png)
+![Operator-Konsole „MINI REGIEPLATZ": Audiomischer, Bildmischer, Grafik, zwei Quellen (ohne eigene Oberfläche) und Programmvorschau](screenshots/operator-konsole.png)
 
 In diesem Beispiel ist der Operator per Workflow-weiter Bindung
 („Regie 1 (ganzer Workflow)", Abschnitt 7) auf allen sechs Rollen
@@ -2153,6 +2153,22 @@ bedienberechtigt:
   eine weitere an, ✎ bearbeitet. Rechts die Übergangseinheit: CUT/AUTO,
   darunter die **Rampendauer** (6/12/25/50 Bilder), T-Bar,
   Übergangsart, ⇄ PGM/PST und ❄ FREEZE.
+  **Nächster Übergang (NEXT TRANSITION):** Unter der Rampendauer wählen die
+  drei Tasten **BKGD**, **KEY 1** und **DSK**, was CUT, AUTO und der T-Bar
+  gemeinsam umschalten. BKGD (Standard an) wechselt den Hintergrund von PGM
+  zu PST. **KEY 1** ist das PIP-Fenster 1, **DSK** der Keyer; eine gewählte
+  Key-Ebene *kippt* ihren Zustand mit dem Übergang: war sie aus, blendet sie
+  mit derselben Rampe ein, war sie an, blendet sie aus (CUT: sofort, T-Bar:
+  folgt dem Zug, zurück auf 0 lässt sie unverändert). Ist BKGD abgewählt,
+  ändern sich nur die gewählten Key-Ebenen, PGM und PST bleiben stehen. Die
+  Wahl gilt je Mischerebene und steckt in den Mischer-Sicherungen
+  (`crosspoint.nextTransition`, Methode `crosspoint.setNextTransition`).
+  **▶ MUSTER DIREKT:** Ist die Taste an (merkt sich der Browser je Ebene),
+  startet ein Klick auf Mix, V-FD, F→C, C→F, Slide, Push oder Paternoster
+  den Übergang sofort wie AUTO, statt nur die Art zu wählen.
+
+  ![Übergangseinheit des Bildmischers mit NEXT TRANSITION (BKGD, KEY 1, DSK) und „Muster direkt“](screenshots/videomixer-next-transition.png)
+
   **Quellen mit Problem:** meldet die Node einer Quelle über ihren
   Status (BCP-008) „Unhealthy", trägt ihre Taste ein ⛔ und einen roten
   Rand (PartiallyHealthy: ⚠, gelb); der Tooltip nennt den Grund (z. B.
@@ -2574,6 +2590,9 @@ gewählten Kanals, darunter die Kanalzüge.
 - **Kurven** (Kopfzeile, merkt sich der Browser) zeigt in jedem Kanalzug eine
   Mini-Ansicht von EQ-Frequenzgang und Dynamik-Kennlinie (Gate + Kompressor,
   grau = ausgeschaltet). Antippen wählt den Kanal.
+
+  ![Konsole 2 mit eingeschalteten Kurven: je Kanalzug Mini-EQ und Mini-Dynamikkennlinie](screenshots/audiomischer-konsole2-kurven.png)
+
 - **AFV-Taste** im Zug (nur bei Kanälen mit „Ton folgt Bild“): orange = aktiv.
   Ausgeschaltet bleibt der Kanal offen mit seinem Fader, die Zuordnung bleibt
   erhalten; beim Einschalten folgt er sofort wieder dem Bild.
@@ -2587,6 +2606,8 @@ Ansicht und der Umschalter sind entfernt): PGM rot, PST grün, CUT/AUTO farbig,
 flache, eckige Tasten ohne Glanz und Leuchtschein; Bedienung und Kommandos bleiben gleich.
 
 ![Bildmischer in der Konsole-2-Optik](screenshots/videomixer-konsole2.png)
+
+![Bildmischer mit Vorschaubildern neben dem Grafik-Node: PST- und PGM-Monitor, PIP-Szene, DSK mit Grafik, NÄCHSTER ÜBERGANG und Muster direkt](screenshots/bildmischer-grafik-vorschau.png)
 
 - **On-Air-Punkt** an der Kanalnummer: wirklich hörbar im Programm (nicht stumm,
   auf Programm geroutet, nicht weggeregelt) — nicht bloß „nicht stumm“.
@@ -3195,6 +3216,8 @@ die Herstellersoftware des Geräts **geschlossen** (sie hält das Gerät exklusi
 (dort, wo das Gerät steckt und der Browser läuft — nicht zwingend der OMP-Server):
 `make streamdeck-udev` (oder `./install.sh --streamdeck-udev`), danach das Gerät einmal abziehen und wieder anstecken.
 
+**Gerät gedreht aufgestellt:** Steht das Gerät auf dem Kopf (z. B. beim Stream Deck + / + XL mit den Drehreglern oben), schalte im Stream-Deck-Panel **Gerät um 180° gedreht** ein. Der Browser merkt sich die Wahl; ein verbundenes Gerät wird dabei neu geöffnet. Bilder, Tastenreihenfolge, Dials und Touch-Streifen drehen sich mit, Tasten und Regler behalten ihre Funktion.
+
 **Verbinden:** in der Operator-Konsole auf **Stream Deck** klicken (Kachel-Ansicht: im Knopfstreifen oben rechts neben „Alle anordnen“;
 Einzelansicht mit einer Rolle: unten links) → **Echtes Gerät verbinden**, im Browser-Dialog das Gerät wählen. Nach dem ersten Freigeben
 verbindet sich das Gerät beim Wiederanstecken selbst. Fehler (Berechtigung abgelehnt, Browser ohne WebHID, Modell nicht unterstützt, Gerät
@@ -3472,7 +3495,11 @@ Der **Normalizer** (Node „Normalizer (Hausformat)“) ist der erste Baustein d
 - **Grenze:** Halten nachgeschaltete Nodes den Ausgang offen, kann ein geändertes Hausformat den Ausgangs-Flow nicht ersetzen. Der Node zeigt dann `error` mit dem Hinweis, die Verbraucher kurz zu trennen und neu zu verbinden.
 
 
-**Austauschbare Funktionen (Normalizer, Converter, A/V-Delay).** Welcher Node-Typ diese Aufgaben im MCR übernimmt, ist eine Einstellung (Reiter *Hausformat*, Block „Austauschbare Funktionen“, nur Administratoren), nichts ist fest verdrahtet. So lässt sich später ein besserer Node eintragen, ohne etwas umzubauen. *Normalizer* ist der Hauptknoten je Leitung (Standard `omp-normalizer`). *Up-/Down-Converter* und *A/V-Delay* sind leer, solange der Normalizer die Aufgabe selbst erledigt; trägst du einen Node-Typ ein, setzt der MCR ihn bei jeder Leitung automatisch **vor** (Converter) bzw. **hinter** (A/V-Delay) den Normalizer. Der Haken *Bild*/*Ton*/*Daten* sagt, welche Art der Node trägt; Stufen ohne *Daten* (auch der mitgelieferte Skalierer und der A/V-Delay) lassen die Datenspur (ANC, Zeitcode, Untertitel) unverändert und unverzögert an sich vorbei laufen, sie geht dann mit dem Normalizer in den Ausgang der Leitung. Hat die Leitung eine Datenquelle, gehört die Datenspur zum Ausgang der Leitung. Weicht der Node von den Port-Namen „Receiver 1/2“ und „Sender 1/2“ ab, trägst du sie unter *Ports* ein. Beim **A/V-Delay** schaltet der MCR den eigenen Versatz-Ausgleich des Normalizers aus (kein doppeltes Korrigieren); beim Converter mit Haken *Strikt* wandelt der Normalizer nie selbst und blockiert mit Alarm, wenn noch eine Abweichung bleibt. Das Zielformat von Skalierer und `omp-avdelay` kommt aus dem Hausformat der Leitung (Start-Umgebung aus Vorlage; eigene Vorlage über das Feld `env` der Einstellung). Start-Parameter eines Nodes (z. B. Tonverzögerung des A/V-Delays `delay.audioMs`) gehen über das Feld `params` der Einstellung (`PUT /api/v1/mcr/settings`). Änderungen gelten ab dem nächsten Aufbau eines Events, laufende Events bleiben unberührt. Der mitgelieferte Node **A/V-Delay** (`omp-avdelay`) verzögert das Bild um ganze Bilder und den Ton auf das Sample genau; beides lässt sich im Betrieb ändern. Mit einem getrennten A/V-Delay wirken **Messen** und **Übernehmen** wie gewohnt: Der MCR rechnet den gemessenen (oder manuell vorgegebenen) Versatz in Bilder und Millisekunden um und stellt sie am Delay-Node ein, *Zurücksetzen* bringt den Node auf 0; die Anzeige der Leitung zeigt den Ausgleich des Delay-Nodes. Ein eigener Node an dieser Stelle muss die Zahl-Parameter `delay.videoFrames` (ganze Bilder) und `delay.audioMs` (ms) anbieten; seine Bildobergrenze trägt der Slot (`maxFrames`, Standard 25).
+**Austauschbare Funktionen (Normalizer, Converter, A/V-Delay).** Welcher Node-Typ diese Aufgaben im MCR übernimmt, ist eine Einstellung (Reiter *Hausformat*, Block „Austauschbare Funktionen“, nur Administratoren), nichts ist fest verdrahtet. So lässt sich später ein besserer Node eintragen, ohne etwas umzubauen. *Normalizer* ist der Hauptknoten je Leitung (Standard `omp-normalizer`). *Up-/Down-Converter* und *A/V-Delay* sind leer, solange der Normalizer die Aufgabe selbst erledigt; trägst du einen Node-Typ ein, setzt der MCR ihn bei jeder Leitung automatisch **vor** (Converter) bzw. **hinter** (A/V-Delay) den Normalizer. Der Haken *Bild*/*Ton*/*Daten* sagt, welche Art der Node trägt; Stufen ohne *Daten* (auch der mitgelieferte Skalierer und der A/V-Delay) lassen die Datenspur (ANC, Zeitcode, Untertitel) unverändert und unverzögert an sich vorbei laufen, sie geht dann mit dem Normalizer in den Ausgang der Leitung. Hat die Leitung eine Datenquelle, gehört die Datenspur zum Ausgang der Leitung. Weicht der Node von den Port-Namen „Receiver 1/2“ und „Sender 1/2“ ab, trägst du sie unter *Ports* ein. Beim **A/V-Delay** schaltet der MCR den eigenen Versatz-Ausgleich des Normalizers aus (kein doppeltes Korrigieren); beim Converter mit Haken *Strikt* wandelt der Normalizer nie selbst und blockiert mit Alarm, wenn noch eine Abweichung bleibt. Das Zielformat von Skalierer und `omp-avdelay` kommt aus dem Hausformat der Leitung (Start-Umgebung aus Vorlage; eigene Vorlage über das Feld `env` der Einstellung). Start-Parameter eines Nodes (z. B. Tonverzögerung des A/V-Delays `delay.audioMs`) gehen über das Feld `params` der Einstellung (`PUT /api/v1/mcr/settings`). Die Vorlage kennt auch die Farb-Platzhalter `{colorspace}`, `{transfer}` und `{transferPolicy}` (nur wenn das Hausformat sie setzt). Unter Administration → Plattform → *Plätze und Anbieter* warnt die Tabelle, wenn der gewählte Node-Typ im Katalog nicht als Anbieter des Platzes steht, ein Pflichtprofil fehlt oder die Farbe nicht genau einmal umgerechnet wird (Vertrag: `docs/contracts/CONTRACT-NORMALIZER.md`). Ohne eigene Liste *Zugelassene Node-Typen* gelten als Stufen der Verarbeitungskette der Skalierer und alle Katalog-Node-Typen, die den Platz Converter oder A/V-Delay erfüllen (`provides` mit `media` im Katalog); sobald du eine Liste einträgst, gilt nur sie. **Pro Leitung wählbar:** Im Leitungsformular steht *Funktionen dieser Leitung*; die genaueste Ebene gewinnt je Funktion (Leitung vor Event vor Einstellung). Der Katalog bringt mit `omp-normalizer-copy` einen zweiten Normalizer-Anbieter mit (nur kopieren, nie wandeln), z. B. für Leitungen, die garantiert unverändert durchlaufen müssen. **Pro Event wählbar:** Im Dialog „Event bearbeiten“ steht der Abschnitt *Funktionen dieses Events*. Je Funktion (Normalizer, Converter, A/V-Delay, Ton-Teiler, Ton-Matrix) wählst du einen Node-Typ aus dem Katalog; „Global“ behält die Einstellung oben. Gewählte Funktionen überstimmen die globale nur in diesem Event (`slots` am Event, per API `PUT /api/v1/mcr/events/{id}`; fehlt das Feld, bleibt die Wahl unverändert, `{}` löscht sie). Änderungen gelten ab dem nächsten Aufbau eines Events, laufende Events bleiben unberührt. Der mitgelieferte Node **A/V-Delay** (`omp-avdelay`) verzögert das Bild um ganze Bilder und den Ton auf das Sample genau; beides lässt sich im Betrieb ändern. Mit einem getrennten A/V-Delay wirken **Messen** und **Übernehmen** wie gewohnt: Der MCR rechnet den gemessenen (oder manuell vorgegebenen) Versatz in Bilder und Millisekunden um und stellt sie am Delay-Node ein, *Zurücksetzen* bringt den Node auf 0; die Anzeige der Leitung zeigt den Ausgleich des Delay-Nodes. Ein eigener Node an dieser Stelle muss die Zahl-Parameter `delay.videoFrames` (ganze Bilder) und `delay.audioMs` (ms) anbieten; seine Bildobergrenze trägt der Slot (`maxFrames`, Standard 25).
+
+**Plätze und Anbieter (Administration → Plattform → Plätze und Anbieter).** Fachfunktionen wie Intercom, News Cut oder der Hauptkontrollraum sind austauschbar: Jede ist ein *Platz*, den ein *Anbieter* füllt (eingebautes Modul, Dienst oder Node-Typ im Katalog). Die Tabelle zeigt je Platz die vorhandenen Anbieter, ihre erfüllten Profile und den wirksamen Anbieter. Gibt es bei einem Dienst-Platz mehrere laufende Anbieter, wählst du ihn in der Auswahlliste und speicherst mit „Wahl speichern“; ohne Wahl wirkt der erste laufende in alphabetischer Reihenfolge. Ein gewählter Dienst, der nicht läuft, wird nicht ersetzt — Aufrufe melden einen Fehler. Rechte hängen am Typ (z. B. `intercom.use`) und bleiben beim Wechsel des Anbieters gültig. Die Node-Plätze des Hauptkontrollraums stellst du wie oben beschrieben ein.
+
+**Einstellungen eines Platzes.** Hat ein Platz Einstellungen (beim Intercom: längste Gültigkeit eines Gast-Zugangs), zeigt die Tabelle darunter ein Formular. Mit „Einstellungen speichern“ prüft die Plattform die Werte und gibt sie an den wirksamen Anbieter weiter; abgelehnte Felder werden rot markiert und nichts wird gespeichert.
 
 
 **Mehrkanalton in einzelne Ausgänge teilen (Ton-Teiler).** Liefert eine Quelle Mehrkanalton, zum Beispiel 16 Spuren mit dem Stereo-Programm auf 1/2 und dem internationalen Ton auf 3/4, kannst du ihn je Leitung in einzelne Ausgänge teilen, damit der Audiomischer jeden Ausgang einzeln bekommt. Im Leitungsformular steht dafür der Block *Ton-Teiler*: **Je Tonspur** macht aus jeder in der Matrix oder im Formular gewählten Tonspur einen Ausgang (Name der Spur, sonst „Spur n“), **Je Paar** teilt den Haus-Ton in Paare (1/2, 3/4, …), **Eigene** nimmt eine Liste mit Name und Kanälen, zum Beispiel `[{"name":"Programm","channels":[1,2]},{"name":"IT","channels":[3,4]}]`; ein Kanal darf in mehreren Ausgängen stehen. Alle Kanalnummern sind **Hauskanäle** der Leitung (nach dem Normalizer); der Haus-Ton muss also genug Kanäle haben (Hausformat, Ton). Jeder Ausgang erscheint als eigener Ausgang des Events („Leitung · Name“) und wird im Flow Editor oder am Audiomischer wie jeder andere Sender verbunden. Der Teiler kopiert bitgleich und lässt Sample-Zeitbezug und nicht-PCM-Datenkanäle unverändert. Auch dieser Node ist austauschbar (Abschnitt „Austauschbare Funktionen“, Zeile *Ton-Teiler*); ein eigener Node braucht einen Audio-Empfänger und je Ausgang einen Audio-Sender, **bezeichnet mit dem Ausgangsnamen**, und liest die Ausgänge beim Start aus `OMP_SPLIT_OUTPUTS`. Als eigenständiger Node (Katalog „Ton-Teiler (Mehrkanal)“) lässt er sich auch außerhalb des MCR einsetzen.

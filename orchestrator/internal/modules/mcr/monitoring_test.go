@@ -137,11 +137,22 @@ func TestMonitoringFollowsLines(t *testing.T) {
 
 func TestMonitorEnvOnlyForScopeOfMonitoringWorkflow(t *testing.T) {
 	d := workflows.Definition{Description: MonPrefix + "ev"}
-	if MonitorEnv(d, workflows.Role{NodeType: NodeScope})["OMP_SCOPE_MODE"] != "monitor" {
+	if MonitorEnv(d, workflows.Role{Name: monRoleScope, NodeType: NodeScope})["OMP_SCOPE_MODE"] != "monitor" {
 		t.Fatal("Scope der Überwachung läuft im Überwachungsmodus")
 	}
-	if MonitorEnv(d, workflows.Role{NodeType: NodeMultiviewer}) != nil || MonitorEnv(workflows.Definition{Description: "x"}, workflows.Role{NodeType: NodeScope}) != nil {
+	if MonitorEnv(d, workflows.Role{Name: monRoleMV, NodeType: NodeMultiviewer}) != nil || MonitorEnv(workflows.Definition{Description: "x"}, workflows.Role{Name: monRoleScope, NodeType: NodeScope}) != nil {
 		t.Fatal("kein Eingriff bei anderen Rollen/Workflows")
+	}
+	// Fremder Messgeräte-Node: Umgebung kommt aus dem Platz, nicht aus dem Scope-Schalter.
+	if env := MonitorEnv(d, workflows.Role{Name: monRoleScope, NodeType: "fremd-monitor"}, Slot{Env: map[string]string{"X": "1"}}); env["X"] != "1" || env["OMP_SCOPE_MODE"] != "" {
+		t.Fatalf("fremder Monitor: %v", env)
+	}
+	// Die Wahl des Platzes bestimmt den Node-Typ der Überwachung (Leitung vor Event vor Einstellung), der Multiviewer folgt dem Event.
+	e := Event{ID: "ev", Name: "E", Lines: []Line{{ID: "l1", Name: "A", Slots: json.RawMessage(`{"monitor":{"nodeType":"fremd-monitor"}}`)}, {ID: "l2", Name: "B"}},
+		Slots: json.RawMessage(`{"multiviewer":{"nodeType":"fremd-mv"}}`)}
+	cc := ChainConfig{}.ForEvent(e)
+	if monDefinition(e, "l1", cc).Roles[0].NodeType != "fremd-monitor" || monDefinition(e, "l2", cc).Roles[0].NodeType != NodeScope || monDefinition(e, "", cc).Roles[0].NodeType != "fremd-mv" {
+		t.Fatal("Platzwahl für Überwachung/Multiviewer")
 	}
 }
 

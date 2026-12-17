@@ -27,6 +27,12 @@ type Contract map[string]RoleSpec
 // bekanntem muss den Vertrag erfüllen.
 var Contracts = map[string]Contract{
 	// Intercom: Sprechstellen-Panels, Betriebsstatus und (optional) Fernbedienung einer Sprechstelle (Stream Deck).
+	// Dateiprüfung (Platz qc, Funktion file@1): Auftrag anlegen, Zustand/Ergebnis lesen, abbrechen.
+	"qc": {
+		"qc.start":  {Method: "POST", Params: 0, Required: true},
+		"qc.status": {Method: "GET", Params: 1, Required: true},
+		"qc.cancel": {Method: "DELETE", Params: 1, Required: true},
+	},
 	"intercom": {
 		"panels":       {Method: "GET", Params: 0, Required: true},
 		"status":       {Method: "GET", Params: 0, Required: true},
@@ -42,8 +48,14 @@ var Contracts = map[string]Contract{
 		// Sprechwege eines Events (Kapitel 114): ganzen Satz setzen (wiederholbar) bzw. abbauen.
 		"event.links.set":    {Method: "PUT", Params: 1},
 		"event.links.delete": {Method: "DELETE", Params: 1},
+		// Profil event-links@2 (Bedarf statt Befehl): befristeten Bedarf setzen, abfragen, zurücknehmen.
+		"event.demand.put":    {Method: "PUT", Params: 1},
+		"event.demand.get":    {Method: "GET", Params: 1},
+		"event.demand.delete": {Method: "DELETE", Params: 1},
 		// Textanzeige an Sprechstellen (Kapitel 106.13d, z. B. Alarmhinweis): kein Ton.
 		"panel.notice": {Method: "POST", Params: 0},
+		// Einstellungen des Platzes (Kern, von der Plattform geprüft): zusammengesetztes Dokument übernehmen, feldgenau ablehnen.
+		"settings.apply": {Method: "PUT", Params: 0},
 	},
 }
 
@@ -117,6 +129,15 @@ func CheckShape(kind, role string, body []byte) error {
 			if _, ok := obj[k]; !ok {
 				return fmt.Errorf("%s: Feld %q fehlt", where, k)
 			}
+		}
+		return nil
+	}
+	if kind == "qc" {
+		switch role {
+		case "qc.start":
+			return need(v, "Auftrag", "id")
+		case "qc.status":
+			return need(v, "Zustand", "state")
 		}
 		return nil
 	}

@@ -566,6 +566,8 @@ pub struct PipelineHandle {
     /// Hot-Take auf dem PGM-Bus und geplante (`takeAt`) Wechsel lassen
     /// das Preset unverändert.
     swap_on_transition: Vec<Arc<AtomicBool>>,
+    /// „Next Transition“ je Ebene (Bitmaske `NEXT_*`): welche Ebenen CUT/AUTO/T-Bar gemeinsam umschalten.
+    next_layers: Vec<Arc<AtomicU8>>,
     /// Anzahl angekündigter, noch nicht abgeschlossener Quellenwechsel (`replace_inputs`).
     handover_pending: Arc<AtomicUsize>,
 }
@@ -689,6 +691,13 @@ impl PipelineHandle {
     pub fn set_trans_kind(&self, level: usize, kind: TransKind) {
         if let Some(k) = self.trans_kind.get(level) {
             k.store(kind.to_u8(), Ordering::Relaxed);
+        }
+    }
+
+    /// `crosspoint.setNextTransition`: Bitmaske der gemeinsam umgeschalteten Ebenen (`NEXT_BKGD`, `NEXT_KEY1`, `NEXT_DSK`).
+    pub fn set_next_layers(&self, level: usize, mask: u8) {
+        if let Some(f) = self.next_layers.get(level) {
+            f.store(mask & NEXT_ALL, Ordering::Relaxed);
         }
     }
 
@@ -3302,6 +3311,127 @@ fn swap_preset_after_transition(
     }
 }
 
+/// „Next Transition“ (Nutzerauftrag 2026-12-17): welche Ebenen eine Überblendung gemeinsam mitnehmen. BKGD = Hintergrund
+/// (PGM/PST), KEY 1 = PIP-Fenster 1 (obere Ebene), DSK = Keyer. Eine gewählte Key-Ebene **kippt** ihren Zustand mit der
+/// Überblendung (aus → blendet ein, an → blendet aus), wie die NEXT-TRANSITION-Tasten eines Hardware-Mischers.
+pub const NEXT_BKGD: u8 = 1;
+pub const NEXT_KEY1: u8 = 2;
+pub const NEXT_DSK: u8 = 4;
+pub const NEXT_ALL: u8 = NEXT_BKGD | NEXT_KEY1 | NEXT_DSK;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layer {
+    Key1,
+    Dsk,
+}
+
+/// Eine mitgeblendete Key-Ebene: Pad, Alpha von/nach und (PIP) das Durchlass-Flag der Slot-Kette.
+#[derive(Clone)]
+struct LayerRamp {
+    layer: Layer,
+    pad: gst::Pad,
+    from: f64,
+    to: f64,
+    live: Option<Arc<AtomicBool>>,
+}
+
+fn plan_layers(mask: u8, level: usize, lp: &LevelPipeline, keyer_enabled: &[bool], pips: &PipRuntime) -> Vec<LayerRamp> {
+    let mut v = Vec::new();
+    if mask & NEXT_KEY1 != 0
+        && pips.slot_ok(level, 0)
+        && let Some(slot) = lp.pips.first()
+    {
+        let on = pips.enabled[level][0];
+        v.push(LayerRamp { layer: Layer::Key1, pad: slot.comp_pad.clone(), from: if on { 1.0 } else { 0.0 }, to: if on { 0.0 } else { 1.0 }, live: Some(slot.live.clone()) });
+    }
+    if mask & NEXT_DSK != 0
+        && let Some(&on) = keyer_enabled.get(level)
+    {
+        v.push(LayerRamp { layer: Layer::Dsk, pad: lp.comp_keyer_pad.clone(), from: if on { 1.0 } else { 0.0 }, to: if on { 0.0 } else { 1.0 }, live: None });
+    }
+    v
+}
+
+/// Vor der Rampe: eine einblendende PIP-Kette muss Puffer durchlassen.
+fn begin_layers(ramps: &[LayerRamp]) {
+    for r in ramps {
+        if r.to > 0.5
+            && let Some(l) = &r.live
+        {
+            l.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+fn set_layers(ramps: &[LayerRamp], pos: f64) {
+    for r in ramps {
+        r.pad.set_property("alpha", r.from + (r.to - r.from) * pos.clamp(0.0, 1.0));
+    }
+}
+
+/// Nach der Rampe: Endalpha, ausgeblendete PIP-Kette wieder sperren.
+fn end_layers(ramps: &[LayerRamp]) {
+    for r in ramps {
+        r.pad.set_property("alpha", r.to);
+        if r.to <= 0.5
+            && let Some(l) = &r.live
+        {
+            l.store(false, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Zustand der Ebenen nachführen (Buchführung der Pipeline + Ereignis an die Oberfläche).
+fn commit_layers(ramps: &[LayerRamp], level: usize, keyer_enabled: &mut [bool], pips: &mut PipRuntime, tx: &UnboundedSender<Event>) {
+    for r in ramps {
+        let on = r.to > 0.5;
+        match r.layer {
+            Layer::Dsk => {
+                if let Some(e) = keyer_enabled.get_mut(level) {
+                    *e = on;
+                }
+                let _ = tx.send(Event::KeyerChanged { level, enabled: on });
+            }
+            Layer::Key1 => {
+                pips.anim_gen[level][0].fetch_add(1, Ordering::AcqRel);
+                pips.enabled[level][0] = on;
+                let _ = tx.send(Event::PipChanged { level, slot: 0, enabled: on });
+            }
+        }
+    }
+}
+
+/// Rampe der Key-Ebenen auf eigenem Thread. `finish`: nur-Ebenen-Überblendung — am Ende Sperre lösen und T-Bar auf 0.
+fn spawn_layers(ramps: Vec<LayerRamp>, duration_ms: u64, finish: Option<(Arc<AtomicBool>, UnboundedSender<Event>, usize)>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let steps = (duration_ms / STEP_MS).max(2);
+        let start = std::time::Instant::now();
+        set_layers(&ramps, 0.0);
+        for i in 1..=steps {
+            let target = Duration::from_millis(duration_ms * i / steps);
+            if let Some(wait) = target.checked_sub(start.elapsed()) {
+                std::thread::sleep(wait);
+            }
+            set_layers(&ramps, (start.elapsed().as_millis() as f64 / duration_ms as f64).min(1.0));
+        }
+        end_layers(&ramps);
+        if let Some((fading, tx, level)) = finish {
+            fading.store(false, Ordering::Release);
+            let _ = tx.send(Event::TransitionPositionChanged { level, position: 0.0 });
+        }
+    })
+}
+
+/// T-Bar zurück auf 0 gezogen: Ebenen auf den Ausgangszustand, Slot-Kette wie vorher.
+fn abort_layers(ramps: &[LayerRamp]) {
+    set_layers(ramps, 0.0);
+    for r in ramps {
+        if let Some(l) = &r.live {
+            l.store(r.from > 0.5, Ordering::Relaxed);
+        }
+    }
+}
+
 fn finish_transition(t: &TransPads) {
     reset_positions(t);
     t.fg.set_property("alpha", 1.0f64);
@@ -3393,6 +3523,11 @@ pub fn run(
     let trans_kind: Vec<Arc<AtomicU8>> = (0..level_count).map(|_| Arc::new(AtomicU8::new(TransKind::Mix.to_u8()))).collect();
     let trans_window: Vec<Arc<Mutex<Option<[i32; 4]>>>> = (0..level_count).map(|_| Arc::new(Mutex::new(None))).collect();
     let swap_on_transition: Vec<Arc<AtomicBool>> = (0..level_count).map(|_| Arc::new(AtomicBool::new(false))).collect();
+    let next_layers: Vec<Arc<AtomicU8>> = (0..level_count).map(|_| Arc::new(AtomicU8::new(NEXT_BKGD))).collect();
+    // Ebenen-Rampen eines laufenden manuellen T-Bar-Zugs je Ebene (leer = keiner).
+    let mut drag_layers: Vec<Vec<LayerRamp>> = vec![Vec::new(); level_count];
+    // Hat der laufende T-Bar-Zug den Hintergrund (BKGD) mit im Spiel?
+    let mut drag_bg: Vec<bool> = vec![true; level_count];
     // Generationszähler je Ebene für PIP-Fahrten: jede neue Box-/PIP-Änderung
     // erhöht ihn und bricht damit eine laufende Fahrt ab.
     let mut pips = PipRuntime::new(level_count, config.pip_slots.max(1), config.width, config.height);
@@ -3452,6 +3587,7 @@ pub fn run(
         trans_kind: trans_kind.clone(),
         trans_window: trans_window.clone(),
         swap_on_transition: swap_on_transition.clone(),
+        next_layers: next_layers.clone(),
         handover_pending: handover_pending.clone(),
     }));
 
@@ -3850,6 +3986,15 @@ pub fn run(
                     preset.get(level),
                     fading.get(level),
                 ) {
+                    let mask = next_layers.get(level).map_or(NEXT_BKGD, |m| m.load(Ordering::Relaxed));
+                    // „Next Transition“: gewählte Key-Ebenen springen mit dem CUT (kippen ihren Zustand).
+                    let ramps = plan_layers(mask & !NEXT_BKGD, level, p, &keyer_enabled, &pips);
+                    if !ramps.is_empty() {
+                        begin_layers(&ramps);
+                        end_layers(&ramps);
+                        commit_layers(&ramps, level, &mut keyer_enabled, &mut pips, &tx);
+                    }
+                    if mask & NEXT_BKGD != 0 {
                     let previous = prog.clone();
                     let swap_prev = previous.clone();
                     let applied = switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, pre);
@@ -3883,6 +4028,7 @@ pub fn run(
                     // eventuell mitten geparkten manuellen Zug.
                     let _ = tx.send(Event::TransitionPositionChanged { level, position: 0.0 });
                     swap_preset_after_transition(&swap_on_transition, level, swap_prev, &mut preset, &tx);
+                    }
                 }
             }
             Ok(Command::Take(level, sender_id)) => {
@@ -3932,9 +4078,27 @@ pub fn run(
                     fade_threads.get(level),
                     trans_rate_ms.get(level),
                 ) {
-                    if pre == prog {
-                        // Nichts zu überblenden (Preset == Programm).
+                    let mask = next_layers.get(level).map_or(NEXT_BKGD, |m| m.load(Ordering::Relaxed));
+                    let bg_run = mask & NEXT_BKGD != 0 && pre != prog;
+                    let ramps = plan_layers(mask & !NEXT_BKGD, level, p, &keyer_enabled, &pips);
+                    if !bg_run && ramps.is_empty() {
+                        // Nichts zu überblenden (Preset == Programm, keine Key-Ebene gewählt).
                         continue;
+                    }
+                    if !ramps.is_empty() {
+                        begin_layers(&ramps);
+                        commit_layers(&ramps, level, &mut keyer_enabled, &mut pips, &tx);
+                    }
+                    if !bg_run {
+                        // Nur Key-Ebenen: eigene Rampe, die auch die Sperre hält.
+                        fading_l.store(true, Ordering::Release);
+                        let handle = spawn_layers(ramps, rate.load(Ordering::Relaxed), Some((fading_l.clone(), tx.clone(), level)));
+                        *fade_thread_l.lock().expect("lock poisoned") = Some(handle);
+                        continue;
+                    }
+                    if !ramps.is_empty() {
+                        // Die Key-Ebenen laufen auf eigenem Thread im Gleichschritt mit dem Hintergrund.
+                        std::mem::drop(spawn_layers(ramps, rate.load(Ordering::Relaxed), None));
                     }
                     let previous = prog.clone();
                     let swap_prev = previous.clone();
@@ -4022,7 +4186,10 @@ pub fn run(
                     }
                     let dragging = fading_l.load(Ordering::Acquire);
                     if !dragging {
-                        if pos <= 0.0 || pre == prog {
+                        let mask = next_layers.get(level).map_or(NEXT_BKGD, |m| m.load(Ordering::Relaxed));
+                        let bg = mask & NEXT_BKGD != 0 && pre != prog;
+                        let ramps = plan_layers(mask & !NEXT_BKGD, level, p, &keyer_enabled, &pips);
+                        if pos <= 0.0 || (!bg && ramps.is_empty()) {
                             // Ruheposition oder nichts zum Überblenden
                             // (Preset == Programm, gleicher Guard wie
                             // AutoTrans) — kein Effekt.
@@ -4038,17 +4205,22 @@ pub fn run(
                         // ein Wechsel mitten im Zug wirkt erst beim nächsten Zug.
                         drag_kinds[level] =
                             trans_kind.get(level).map_or(TransKind::Mix, |k| TransKind::from_u8(k.load(Ordering::Relaxed)));
-                        let start_pads = TransPads {
-                            fg: p.comp_fg_pad.clone(),
-                            bg: p.comp_bg_pad.clone(),
-                            width: config.width as i32,
-                            height: config.height as i32,
-                            window: trans_window.get(level).and_then(|w| *w.lock().expect("lock poisoned")),
-                        };
-                        reset_positions(&start_pads);
-                        p.comp_bg_pad.set_property("alpha", 1.0f64);
-                        p.comp_fg_pad.set_property("alpha", 0.0f64);
-                        switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, pre);
+                        drag_bg[level] = bg;
+                        begin_layers(&ramps);
+                        drag_layers[level] = ramps;
+                        if bg {
+                            let start_pads = TransPads {
+                                fg: p.comp_fg_pad.clone(),
+                                bg: p.comp_bg_pad.clone(),
+                                width: config.width as i32,
+                                height: config.height as i32,
+                                window: trans_window.get(level).and_then(|w| *w.lock().expect("lock poisoned")),
+                            };
+                            reset_positions(&start_pads);
+                            p.comp_bg_pad.set_property("alpha", 1.0f64);
+                            p.comp_fg_pad.set_property("alpha", 0.0f64);
+                            switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, pre);
+                        }
                         fading_l.store(true, Ordering::Release);
                     }
                     let kind = drag_kinds[level];
@@ -4059,8 +4231,21 @@ pub fn run(
                         height: config.height as i32,
                         window: trans_window.get(level).and_then(|w| *w.lock().expect("lock poisoned")),
                     };
-                    apply_transition_frame(&trans_pads, kind, pos);
-                    if pos >= 1.0 {
+                    if drag_bg[level] {
+                        apply_transition_frame(&trans_pads, kind, pos);
+                    }
+                    set_layers(&drag_layers[level], pos);
+                    if pos >= 1.0 && !drag_bg[level] {
+                        // Nur Key-Ebenen: Zug abschließen, Zustand kippen, T-Bar zurück auf 0.
+                        let ramps = std::mem::take(&mut drag_layers[level]);
+                        end_layers(&ramps);
+                        commit_layers(&ramps, level, &mut keyer_enabled, &mut pips, &tx);
+                        fading_l.store(false, Ordering::Release);
+                        let _ = tx.send(Event::TransitionPositionChanged { level, position: 0.0 });
+                    } else if pos >= 1.0 {
+                        let ramps = std::mem::take(&mut drag_layers[level]);
+                        end_layers(&ramps);
+                        commit_layers(&ramps, level, &mut keyer_enabled, &mut pips, &tx);
                         finish_transition(&trans_pads);
                         // Abschluss-Kommit (`docs/END-GOAL-FEATURES.md`
                         // §3.4 Teil 2) — identisch zum Ende von
@@ -4080,7 +4265,11 @@ pub fn run(
                             // der Endanschlag erreicht wurde — Programm
                             // bleibt unverändert, Sperre wird wieder
                             // freigegeben.
-                            reset_positions(&trans_pads);
+                            if drag_bg[level] {
+                                reset_positions(&trans_pads);
+                            }
+                            abort_layers(&drag_layers[level]);
+                            drag_layers[level].clear();
                             fading_l.store(false, Ordering::Release);
                         }
                         let _ = tx.send(Event::TransitionPositionChanged { level, position: pos });

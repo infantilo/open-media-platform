@@ -1,10 +1,10 @@
 // Abschnitt „Intercom“ an Event und Vorlage (Kap. 114.3): welcher Sprechweg, wer, wie. Gespeichert wird erst mit „Übernehmen“.
 import { apiFetch, t } from "../host.ts";
 import { h, input, note, select } from "./mcr-dom.ts";
-import { cleanLinks, type Link, type LinkMember, linkProblem, type LinkSet, newLinkId } from "./intercom-links-logic.ts";
+import { cleanLinks, type Link, type LinkMember, linkProblem, type LinkSet, newLinkId, type Ref, refOf } from "./intercom-links-logic.ts";
 import { ROLES, roleKey } from "./members-editor.ts";
 
-interface Option { id: number; name: string }
+interface Option { id: Ref; name: string }
 
 export function intercomLinksEditor(initial: LinkSet | null | undefined, lines: { id?: string; name: string }[]): { el: HTMLElement; read: () => LinkSet } {
   const set: LinkSet = structuredClone(initial ?? { links: [] });
@@ -24,9 +24,9 @@ export function intercomLinksEditor(initial: LinkSet | null | undefined, lines: 
     draw();
   }).catch(() => {});
 
-  const choices = (list: Option[], current: number | undefined) => {
+  const choices = (list: Option[], current: Ref | undefined) => {
     const out = [{ value: "", label: "–" }, ...list.map((x) => ({ value: String(x.id), label: x.name }))];
-    if (current && !list.some((x) => x.id === current)) out.push({ value: String(current), label: `#${current} ⚠` });
+    if (current !== undefined && current !== "" && !list.some((x) => String(x.id) === String(current))) out.push({ value: String(current), label: `#${current} ⚠` });
     return out;
   };
   const remove = (fn: () => void) => {
@@ -51,7 +51,7 @@ export function intercomLinksEditor(initial: LinkSet | null | undefined, lines: 
       who = on(s, "change", () => (m.role = s.value));
     } else if (m.type === "party") {
       const s = select(choices(parties, m.partyId), String(m.partyId ?? ""));
-      who = on(s, "change", () => (m.partyId = Number(s.value) || undefined));
+      who = on(s, "change", () => (m.partyId = refOf(s.value)));
     } else if (m.type === "sender") {
       who = h("span", { class: "mcr-hint" }, t("mcr.ic.senderHint"));
     } else {
@@ -77,7 +77,7 @@ export function intercomLinksEditor(initial: LinkSet | null | undefined, lines: 
       head.push(on(n, "input", () => (c.name = n.value)));
     } else if (c.type === "existing") {
       const s = select(choices(channels, c.channelId), String(c.channelId ?? ""));
-      head.push(on(s, "change", () => (c.channelId = Number(s.value) || undefined)));
+      head.push(on(s, "change", () => (c.channelId = refOf(s.value))));
     } else {
       const s = select(withId.map((x) => ({ value: x.id, label: x.name })), c.lineId ?? "");
       head.push(on(s, "change", () => (c.lineId = s.value)));

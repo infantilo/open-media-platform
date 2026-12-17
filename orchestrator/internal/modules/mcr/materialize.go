@@ -266,9 +266,9 @@ func normalizerEnv(l Line, eff HouseFormat, sl Slots) (map[string]string, error)
 // Materialize baut die Workflow-Definition eines Events. `global` ist das Hausformat der Vorgabe; `secretsDir` das Verzeichnis der
 // Passphrase-Dateien (leer = keine). Rückgabe: Definition und Rollen je Leitungs-ID.
 func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...ChainConfig) (workflows.Definition, map[string]LineRoles, map[string]map[string]string, error) {
-	var cc ChainConfig
+	var ccBase ChainConfig
 	if len(chain) > 0 {
-		cc = chain[0]
+		ccBase = chain[0]
 	}
 	def := workflows.Definition{Title: e.Name, Category: "mcr", Tags: []string{"mcr"}, Description: DescriptionPrefix + e.ID}
 	envs := map[string]map[string]string{}
@@ -277,6 +277,7 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 	used := map[string]bool{}
 	ev, _ := ParseHouse(e.HouseFormat)
 	for i, l := range e.Lines {
+		cc := ccBase.ForLine(l) // Funktionswahl der Leitung über der des Events
 		base := lineBase(l, i, used)
 		lh, _ := ParseHouse(l.HouseFormat)
 		eff := Effective(global, ev, lh)

@@ -2,6 +2,7 @@ package newscut
 
 import (
 	"context"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -83,6 +84,11 @@ func (*Module) Tiles() []module.UITile {
 		Needs:   []string{"newscut.*"},
 		Element: "omp-newscut-view", Bundle: "/dist/modules/newscut.js",
 	}}
+}
+
+// Provides: dieses Modul füllt den Platz „newscut“ (Anbieter Nr. 0).
+func (*Module) Provides() []slots.Provision {
+	return []slots.Provision{{Slot: "newscut", Profiles: map[string]int{"basis": 1}}}
 }
 
 // UI: Tab „News Cut“ nach dem Eingang.

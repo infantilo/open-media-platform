@@ -8,6 +8,7 @@
 //! und Tests, ebenso `OMP_INTERCOM_CONFIG`.
 
 mod admin;
+mod demand;
 mod encpool;
 mod event_links;
 mod hub;
@@ -57,6 +58,9 @@ struct Store {
     offer_lock: Mutex<()>,
     /// IS-05-Steuerung der Programm-Eingänge (leer ohne MXL).
     inputs: Vec<Arc<ReceiverConnection<mxl_io::InputControl>>>,
+    /// Befristeter Bedarf (`event-links@2`): Schlüssel → (Ablauf in Sekunden, letzte Antwort). Nur im Speicher: nach einem Neustart
+    /// erneuert der Aufrufer binnen Sekunden; die gespeicherten Verknüpfungen bleiben bis dahin wie bei `event.links.set`.
+    leases: Mutex<std::collections::HashMap<String, (u64, Value)>>,
 }
 
 fn text(status: u16, body: impl Into<String>) -> RawResponse {
@@ -368,6 +372,70 @@ impl Store {
                     Err(e) => reply(Self::admin_err(e)),
                 }
             }
+            service::Op::ApplySettings => {
+                let doc = match body_json() {
+                    Ok(v) => v,
+                    Err(r) => return reply(r),
+                };
+                let mut adm = self.admin.lock().expect("lock poisoned");
+                match adm.apply_settings(&doc) {
+                    Ok(changed) => (json_resp(200, json!({"ok": true, "changed": changed})), Vec::new()),
+                    Err(bad) => {
+                        let fields: serde_json::Map<String, Value> = bad.into_iter().map(|(k, v)| (k, Value::String(v))).collect();
+                        reply(json_resp(400, json!({"error": "Einstellungen abgelehnt", "fields": fields})))
+                    }
+                }
+            }
+            service::Op::PutDemand(key) => {
+                let demand = match body_json().and_then(|v| serde_json::from_value::<demand::Demand>(v).map_err(|e| json_resp(400, json!({"error": format!("ungültiger Bedarf: {e}")})))) {
+                    Ok(v) => v,
+                    Err(r) => return reply(r),
+                };
+                let tr = match demand::translate(&key, &demand) {
+                    Ok(t) => t,
+                    Err(e) => return reply(json_resp(400, json!({"error": e}))),
+                };
+                let lease_s = demand::lease(&demand);
+                let mut adm = self.admin.lock().expect("lock poisoned");
+                match adm.set_event_links(&actor, &key, tr.links) {
+                    Ok((set, note)) => {
+                        let apply = if note.action == "event-links-unchanged" { Ok(()) } else { self.apply_admin(&adm) };
+                        match apply {
+                            Ok(()) => {
+                                let ans = demand::answer(&demand, &set, &tr.rejected, lease_s);
+                                self.leases.lock().expect("lock poisoned").insert(key, (admin::now_secs() as u64 + lease_s, ans.clone()));
+                                (json_resp(200, ans), if note.action == "event-links-unchanged" { Vec::new() } else { audit(note) })
+                            }
+                            Err(e) => reply(json_resp(500, json!({"error": e}))),
+                        }
+                    }
+                    Err(e) => reply(Self::admin_err(e)),
+                }
+            }
+            service::Op::GetDemand(key) => {
+                let leases = self.leases.lock().expect("lock poisoned");
+                match leases.get(&key) {
+                    Some((exp, ans)) => {
+                        let mut a = ans.clone();
+                        a["expires_in_s"] = json!(exp.saturating_sub(admin::now_secs() as u64));
+                        reply(json_resp(200, a))
+                    }
+                    None => reply(json_resp(404, json!({"error": "kein Bedarf"}))),
+                }
+            }
+            service::Op::DeleteDemand(key) => {
+                let mut adm = self.admin.lock().expect("lock poisoned");
+                match adm.delete_event_links(&key) {
+                    Ok((n, note)) => match self.apply_admin(&adm) {
+                        Ok(()) => {
+                            self.leases.lock().expect("lock poisoned").remove(&key);
+                            (json_resp(200, json!({"ok": true, "removed": n})), if n > 0 { audit(note) } else { Vec::new() })
+                        }
+                        Err(e) => reply(json_resp(500, json!({"error": e}))),
+                    },
+                    Err(e) => reply(Self::admin_err(e)),
+                }
+            }
             service::Op::DeleteEventLinks(event) => {
                 let mut adm = self.admin.lock().expect("lock poisoned");
                 match adm.delete_event_links(&event) {
@@ -612,6 +680,21 @@ fn spawn_housekeeping(store: Arc<Store>, _hub: Arc<hub::Hub>) {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(10));
             let mut adm = store.admin.lock().expect("lock poisoned");
+            // Abgelaufenen Bedarf (`event-links@2`) abbauen: ohne Erneuerung räumt der Dienst selbst ab.
+            let now = admin::now_secs() as u64;
+            let expired: Vec<String> = store.leases.lock().expect("lock poisoned").iter().filter(|(_, v)| v.0 <= now).map(|(k, _)| k.clone()).collect();
+            for key in expired {
+                match adm.delete_event_links(&key) {
+                    Ok(_) => match store.apply_admin(&adm) {
+                        Ok(()) => {
+                            store.leases.lock().expect("lock poisoned").remove(&key);
+                            eprintln!("omp-intercom: Bedarf „{key}“ abgelaufen, abgebaut");
+                        }
+                        Err(e) => eprintln!("omp-intercom: abgelaufenen Bedarf nicht abgebaut: {e}"),
+                    },
+                    Err(_) => {}
+                }
+            }
             if adm.prune_guests(admin::now_secs()) {
                 if let Err(e) = store.apply_admin(&adm) {
                     eprintln!("omp-intercom: abgelaufene Gäste nicht entfernt: {e}");
@@ -691,6 +774,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             receiver_specs.push(ReceiverSpec {
                 id: Some(id),
                 label: Some(format!("Programm {}", slot + 1)),
+                tags: omp_node_sdk::is04::port_tags("program-in", slot + 1),
                 transport: Some(TRANSPORT_MXL.to_string()),
                 media_types: Some(vec!["audio/float32".to_string()]),
                 ..Default::default()
@@ -699,6 +783,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         for (slot, flow_id) in out_flow_ids.iter().enumerate() {
             sender_specs.push(SenderSpec {
                 label: Some(format!("Intercom Mix {}", slot + 1)),
+                tags: omp_node_sdk::is04::port_tags("mix-out", slot + 1),
                 transport: Some(TRANSPORT_MXL.to_string()),
                 flow: Some(FlowSpec::Audio {
                     id: Some(flow_id.clone()),
@@ -718,7 +803,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let tally_nats = nats_url.clone();
     let tally_registry = registry_url.clone();
     let store_hub = hub.clone();
-    let store = Arc::new(Store { hub, latency_ms, config_file, admin: Mutex::new(admin), service_token, offer_lock: Mutex::new(()), inputs });
+    let store = Arc::new(Store { hub, latency_ms, config_file, admin: Mutex::new(admin), service_token, offer_lock: Mutex::new(()), inputs, leases: Mutex::new(Default::default()) });
     spawn_housekeeping(store.clone(), store_hub);
     let store: Arc<dyn ParamStore> = store;
     let handle = omp_node_sdk::start(

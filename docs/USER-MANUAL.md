@@ -2088,7 +2088,7 @@ the console shows all assigned node interfaces at the same time as
 freely movable and scalable tiles (with exactly one role, its
 interface appears full-screen instead, without a tile frame):
 
-![Operator console "Regie 1": audio mixer, video mixer, graphics, two cameras (without an interface of their own) and program preview](screenshots/operator-konsole.png)
+![Operator console "MINI REGIEPLATZ": audio mixer, video mixer, graphics, two sources (without an interface of their own) and program preview](screenshots/operator-konsole.png)
 
 In this example the operator is entitled to operate all six roles via a workflow-wide binding
 ("Regie 1 (whole workflow)", section 7):
@@ -2122,6 +2122,21 @@ In this example the operator is entitled to operate all six roles via a workflow
   a further one, ✎ edits. On the right the transition unit: CUT/AUTO,
   below it the **ramp duration** (6/12/25/50 frames), T-bar,
   transition type, ⇄ PGM/PST and ❄ FREEZE.
+  **Next transition (NEXT TRANSITION):** below the ramp duration the three keys
+  **BKGD**, **KEY 1** and **DSK** choose what CUT, AUTO and the T-bar switch
+  together. BKGD (default on) changes the background from PGM to PST. **KEY 1**
+  is PIP window 1, **DSK** the keyer; a selected key layer *toggles* its state with
+  the transition: if it was off it fades in with the same ramp, if it was on it
+  fades out (CUT: at once, T-bar: follows the stroke, pulling back to 0 leaves it
+  unchanged). With BKGD deselected only the selected key layers change; PGM and
+  PST stay as they are. The choice is per mixer level and is part of the mixer
+  snapshots (`crosspoint.nextTransition`, method `crosspoint.setNextTransition`).
+  **▶ PATTERN DIRECT:** with this key on (the browser remembers it per level) a
+  click on Mix, V-FD, F→C, C→F, Slide, Push or Paternoster starts the transition at
+  once like AUTO instead of only choosing the type.
+
+  ![Transition unit of the video mixer with NEXT TRANSITION (BKGD, KEY 1, DSK) and "pattern direct"](screenshots/videomixer-next-transition.png)
+
   **Sources with a problem:** if the node of a source reports "Unhealthy" via its
   status (BCP-008), its key carries a ⛔ and a red
   edge (PartiallyHealthy: ⚠, yellow); the tooltip names the reason (e.g.
@@ -2541,6 +2556,9 @@ chosen channel, channel strips below.
 - **Curves** (header, remembered by the browser) shows a mini view of the EQ
   response and the dynamics curve (gate + compressor, grey = off) in every
   channel strip. Tapping it selects the channel.
+
+  ![Console 2 with curves switched on: a mini EQ and a mini dynamics curve in every channel strip](screenshots/audiomischer-konsole2-kurven.png)
+
 - **AFV button** in the strip (only channels with audio-follows-video): orange =
   active. Switched off, the channel stays open at its fader and the assignment is
   kept; switched on again it follows the picture immediately.
@@ -2554,6 +2572,8 @@ view and the switch have been removed): PGM red, PST green, CUT/AUTO colored,
 flat square keys without gloss or glow; operation and commands stay the same.
 
 ![Video mixer in the Console 2 look](screenshots/videomixer-konsole2.png)
+
+![Video mixer with preview pictures next to the graphics node: PST and PGM monitors, PIP scene, DSK with graphics, next transition and pattern direct](screenshots/bildmischer-grafik-vorschau.png)
 
 - **On-air dot** at the channel number: really audible in the program (not muted,
   routed to program, not turned down) — not merely "not muted".
@@ -3155,6 +3175,8 @@ the manufacturer's software of the device **closed** (it holds the device exclus
 (where the device is plugged in and the browser runs — not necessarily the OMP server):
 `make streamdeck-udev` (or `./install.sh --streamdeck-udev`), then unplug the device once and plug it in again.
 
+**Device set up upside down:** if the device stands rotated by 180° (e.g. a Stream Deck + / + XL with the dials on top), switch on **Device rotated 180°** in the Stream Deck panel. The browser remembers the choice; a connected device is reopened. Images, key order, dials and the touch strip rotate along, keys and dials keep their function.
+
 **Connecting:** in the operator console click **Stream Deck** (tile view: in the button strip at the top right next to "Arrange all";
 single view with one role: bottom left) → **Connect real device**, choose the device in the browser dialog. After the first approval
 the device reconnects by itself when plugged in again. Errors (permission refused, browser without WebHID, model not supported, device
@@ -3432,7 +3454,11 @@ The **normalizer** (node "Normalizer (house format)") is the first building bloc
 - **Limit:** if downstream nodes hold the output open, a changed house format cannot replace the output flow. The node then shows `error` with the notice to disconnect and reconnect the consumers briefly.
 
 
-**Replaceable functions (normalizer, converter, A/V delay).** Which node type takes over these tasks in the MCR is a setting (tab *House format*, block "Replaceable functions", administrators only), nothing is hard-wired. This way a better node can be entered later without rebuilding anything. *Normalizer* is the main node per line (default `omp-normalizer`). *Up/down converter* and *A/V delay* are empty as long as the normalizer does the task itself; if you enter a node type, the MCR automatically inserts it at every line **before** (converter) or **after** (A/V delay) the normalizer. The tick *Video*/*Audio*/*Data* says which kind the node carries; stages without *Data* (also the supplied scaler and the A/V delay) let the data track (ANC, timecode, subtitles) pass by unchanged and undelayed, it then goes with the normalizer into the output of the line. If the line has a data source, the data track belongs to the output of the line. If the node deviates from the port names "Receiver 1/2" and "Sender 1/2", enter them under *Ports*. With the **A/V delay** the MCR switches off the normalizer's own offset compensation (no double correcting); with the converter and the tick *Strict* the normalizer never converts itself and blocks with an alarm if a deviation remains. The target format of the scaler and `omp-avdelay` comes from the house format of the line (start environment from a template; own template via the field `env` of the setting). Start parameters of a node (e.g. audio delay of the A/V delay `delay.audioMs`) go via the field `params` of the setting (`PUT /api/v1/mcr/settings`). Changes apply from the next build-up of an event, running events remain untouched. The supplied node **A/V delay** (`omp-avdelay`) delays the picture by whole frames and the audio sample-accurately; both can be changed during operation. With a separate A/V delay, **Measure** and **Apply** work as usual: the MCR converts the measured (or manually given) offset into frames and milliseconds and sets them at the delay node, *Reset* brings the node to 0; the display of the line shows the compensation of the delay node. A node of your own at this place must offer the number parameters `delay.videoFrames` (whole frames) and `delay.audioMs` (ms); its frame upper limit is carried by the slot (`maxFrames`, default 25).
+**Replaceable functions (normalizer, converter, A/V delay).** Which node type takes over these tasks in the MCR is a setting (tab *House format*, block "Replaceable functions", administrators only), nothing is hard-wired. This way a better node can be entered later without rebuilding anything. *Normalizer* is the main node per line (default `omp-normalizer`). *Up/down converter* and *A/V delay* are empty as long as the normalizer does the task itself; if you enter a node type, the MCR automatically inserts it at every line **before** (converter) or **after** (A/V delay) the normalizer. The tick *Video*/*Audio*/*Data* says which kind the node carries; stages without *Data* (also the supplied scaler and the A/V delay) let the data track (ANC, timecode, subtitles) pass by unchanged and undelayed, it then goes with the normalizer into the output of the line. If the line has a data source, the data track belongs to the output of the line. If the node deviates from the port names "Receiver 1/2" and "Sender 1/2", enter them under *Ports*. With the **A/V delay** the MCR switches off the normalizer's own offset compensation (no double correcting); with the converter and the tick *Strict* the normalizer never converts itself and blocks with an alarm if a deviation remains. The target format of the scaler and `omp-avdelay` comes from the house format of the line (start environment from a template; own template via the field `env` of the setting). Start parameters of a node (e.g. audio delay of the A/V delay `delay.audioMs`) go via the field `params` of the setting (`PUT /api/v1/mcr/settings`). The template also knows the colour placeholders `{colorspace}`, `{transfer}` and `{transferPolicy}` (only if the house format sets them). Under Administration → Platform → *Slots and providers* the table warns if the chosen node type is not listed as a provider of the slot in the catalog, a required profile is missing, or colour is not converted exactly once (contract: `docs/contracts/CONTRACT-NORMALIZER.md`). Without a list of your own under *Allowed node types*, the stages of the processing chain are the scaler and all catalog node types that fill the converter or A/V delay slot (`provides` with `media` in the catalog); as soon as you enter a list, only it applies. **Selectable per line:** the line form has *Functions of this line*; the most specific level wins per function (line before event before setting). The catalog brings a second normalizer provider, `omp-normalizer-copy` (copy only, never converts), e.g. for lines that must pass unchanged for certain. **Selectable per event:** the dialog "Edit event" has a section *Functions of this event*. For each function (normalizer, converter, A/V delay, audio splitter, audio matrix) choose a node type from the catalog; "Global" keeps the setting above. Chosen functions override the global one only in this event (`slots` on the event, via API `PUT /api/v1/mcr/events/{id}`; if the field is missing the choice stays unchanged, `{}` deletes it). Changes apply from the next build-up of an event, running events remain untouched. The supplied node **A/V delay** (`omp-avdelay`) delays the picture by whole frames and the audio sample-accurately; both can be changed during operation. With a separate A/V delay, **Measure** and **Apply** work as usual: the MCR converts the measured (or manually given) offset into frames and milliseconds and sets them at the delay node, *Reset* brings the node to 0; the display of the line shows the compensation of the delay node. A node of your own at this place must offer the number parameters `delay.videoFrames` (whole frames) and `delay.audioMs` (ms); its frame upper limit is carried by the slot (`maxFrames`, default 25).
+
+**Slots and providers (administration → platform → slots and providers).** Functions such as intercom, news cut or the master control room are replaceable: each is a *slot* filled by a *provider* (built-in module, service or node type in the catalog). The table shows per slot the existing providers, the profiles they meet and the effective provider. If a service slot has several running providers, pick one in the list and save with "Save choice"; without a choice the first running one in alphabetical order applies. A chosen service that is not running is not replaced — calls report an error. Rights belong to the type (e.g. `intercom.use`) and stay valid when the provider changes. The node slots of the master control room are set as described above.
+
+**Settings of a slot.** If a slot has settings (intercom: longest validity of a guest access), a form appears below the table. "Save settings" validates the values and passes them to the effective provider; rejected fields are marked in red and nothing is saved.
 
 
 **Splitting multichannel audio into individual outputs (audio splitter).** If a source delivers multichannel audio, for example 16 tracks with the stereo program on 1/2 and the international sound on 3/4, you can split it per line into individual outputs so that the audio mixer gets each output separately. In the line form there is the block *Audio splitter* for this: **Per audio track** makes an output from every audio track chosen in the matrix or in the form (name of the track, otherwise "Track n"), **Per pair** splits the house audio into pairs (1/2, 3/4, …), **Custom** takes a list with name and channels, for example `[{"name":"Program","channels":[1,2]},{"name":"IT","channels":[3,4]}]`; a channel may appear in several outputs. All channel numbers are **house channels** of the line (after the normalizer); the house audio must therefore have enough channels (house format, audio). Every output appears as an output of its own of the event ("Line · Name") and is connected in the Flow Editor or at the audio mixer like any other sender. The splitter copies bit-exactly and leaves sample time reference and non-PCM data channels unchanged. This node is also replaceable (section "Replaceable functions", row *Audio splitter*); a node of your own needs an audio receiver and per output an audio sender, **labeled with the output name**, and reads the outputs at start from `OMP_SPLIT_OUTPUTS`. As a standalone node (catalog "Audio splitter (multichannel)") it can also be used outside the MCR.

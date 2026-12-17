@@ -65,6 +65,30 @@ const GroupHintTag = "urn:x-nmos:tag:grouphint/v1.0"
 // ist IS-04-konform (`map<string,string[]>`), das Schema bleibt unberührt.
 const OMPTagsTag = "urn:x-omp:tags"
 
+// PortTag ist der OMP-eigene IS-04-Tag für die Anschluss-Rolle eines Senders/Receivers (z. B. `program-in`, `mix-out`; Wert = Rolle),
+// PortIndexTag die laufende Nummer ab 1, wenn ein Node mehrere gleichartige Anschlüsse hat. Fachdienste und Node-Plätze finden ihre
+// Anschlüsse darüber statt über den Beschriftungstext (Paket slots).
+const (
+	PortTag      = "urn:x-omp:port"
+	PortIndexTag = "urn:x-omp:port-index"
+)
+
+// portOf liest Rolle und Nummer (0 = keine) aus den Tags einer Ressource.
+func portOf(tags map[string][]string) (role string, index int) {
+	if v := tags[PortTag]; len(v) > 0 {
+		role = v[0]
+	}
+	if v := tags[PortIndexTag]; len(v) > 0 {
+		for _, c := range v[0] {
+			if c < '0' || c > '9' {
+				return role, 0
+			}
+			index = index*10 + int(c-'0')
+		}
+	}
+	return role, index
+}
+
 // groupHint liefert den ersten Grouphint-Tag-Wert unverändert ("" wenn
 // keiner vorhanden) — Parsing (Gruppe/Rolle) macht die UI
 // (ui/kit/source-selector-logic.ts), damit es genau eine Parse-Stelle gibt.
@@ -201,6 +225,9 @@ type SenderView struct {
 	// DiscoveredTags: Werte des IS-04-Sender-Tags OMPTagsTag (`urn:x-omp:tags`) —
 	// semantische Tags, die der Node selbst meldet (Herkunft DISCOVERED).
 	DiscoveredTags []string `json:"discovered_tags,omitempty"`
+	// PortRole/PortIndex: Anschluss-Rolle und Nummer aus den Tags PortTag/PortIndexTag (leer/0 = nicht gesetzt).
+	PortRole  string `json:"port_role,omitempty"`
+	PortIndex int    `json:"port_index,omitempty"`
 	// ChannelCount: Audio-Kanäle der Quelle des Flows (0 = unbekannt/kein Audio).
 	ChannelCount int `json:"channel_count,omitempty"`
 	// Width/Height/RateNum/RateDen (Bild) bzw. SampleRate (Ton) des Flows; 0 = unbekannt (Kap. 108).
@@ -230,6 +257,9 @@ type ReceiverView struct {
 	// Tags der Senke (z. B. `audio.commentator`), Grundlage der tag-basierten
 	// Schaltung im X/Y-Panel.
 	DiscoveredTags []string `json:"discovered_tags,omitempty"`
+	// PortRole/PortIndex: wie bei SenderView.
+	PortRole  string `json:"port_role,omitempty"`
+	PortIndex int    `json:"port_index,omitempty"`
 }
 
 // acceptedMediaTypes sammelt die Medientypen aller Constraint-Sets. Ein Set ohne (auswertbare) Medientyp-Einschränkung

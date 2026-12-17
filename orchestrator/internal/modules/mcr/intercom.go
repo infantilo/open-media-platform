@@ -122,6 +122,17 @@ type IntercomAPI interface {
 	CallRole(ctx context.Context, kind, role string, params []string, body any, actor string) (int, []byte, error)
 }
 
+// roleChecker: optional — fragt, ob der Dienst eine Rolle meldet (Profil-Abfrage). Ohne gilt nur das Profil Version 1.
+type roleChecker interface {
+	HasRole(kind, role string) bool
+}
+
+// hasRole: meldet der wirksame Intercom-Dienst die Rolle?
+func hasRole(svc IntercomAPI, role string) bool {
+	rc, ok := svc.(roleChecker)
+	return ok && rc.HasRole("intercom", role)
+}
+
 // Fabric verbindet Sender und Empfänger (Kern-Graph, IS-05) und findet sie über die Registry.
 type Fabric interface {
 	// AudioSender: Tonsender einer Instanz (Label-Hinweis optional, leer = erster Ton-Sender).
@@ -253,7 +264,7 @@ func (ic *Intercom) Teardown(ctx context.Context, e Event) error {
 	}
 	// Sprechwege (114): sofort abbauen; scheitert das, holt der Takt (`SyncLinks`) es nach und das Event läuft weiter.
 	if set, err := ParseLinks(e.IntercomLinks); err == nil && len(set.Links) > 0 {
-		if code, _, err := ic.Svc.CallRole(ctx, "intercom", "event.links.delete", []string{e.ID}, nil, "mcr"); err != nil || code >= 300 {
+		if code, _, err := deleteLinks(ctx, ic.Svc, e.ID); err != nil || code >= 300 {
 			slog.Warn("mcr: Intercom-Verknüpfungen noch nicht abgebaut", "event", e.ID, "code", code, "error", err)
 		}
 	}

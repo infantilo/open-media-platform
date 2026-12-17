@@ -234,9 +234,11 @@ func (c *Client) fillSuspiciouslyEmptyDevices(ctx context.Context, views []NodeV
 			views[t.ni].Senders = append(views[t.ni].Senders, newSenderView(s, format))
 		}
 		for _, rc := range r.receivers {
-			views[t.ni].Receivers = append(views[t.ni].Receivers, ReceiverView{
+			rv := ReceiverView{
 				ID: rc.ID, Label: rc.Label, DeviceID: rc.DeviceID, Format: rc.Format, Transport: rc.Transport, DiscoveredTags: rc.Tags[OMPTagsTag], AcceptedMediaTypes: rc.acceptedMediaTypes(),
-			})
+			}
+			rv.PortRole, rv.PortIndex = portOf(rc.Tags)
+			views[t.ni].Receivers = append(views[t.ni].Receivers, rv)
 		}
 		if r.sOK && r.rOK && len(r.senders) == 0 && len(r.receivers) == 0 {
 			c.emptyChecked[deviceID] = now
@@ -534,7 +536,7 @@ func buildSnapshot(nodes []is04Node, devices []is04Device, senders []is04Sender,
 			}
 
 			for _, r := range receiversByDevice[d.ID] {
-				view.Receivers = append(view.Receivers, ReceiverView{
+				rv := ReceiverView{
 					ID:                 r.ID,
 					Label:              r.Label,
 					DeviceID:           r.DeviceID,
@@ -542,7 +544,9 @@ func buildSnapshot(nodes []is04Node, devices []is04Device, senders []is04Sender,
 					Transport:          r.Transport,
 					AcceptedMediaTypes: r.acceptedMediaTypes(),
 					DiscoveredTags:     r.Tags[OMPTagsTag],
-				})
+				}
+				rv.PortRole, rv.PortIndex = portOf(r.Tags)
+				view.Receivers = append(view.Receivers, rv)
 			}
 		}
 
@@ -664,6 +668,7 @@ func instanceID(n is04Node) string {
 // Bulk-Pfad und die Device-gescopte Nachfrage).
 func newSenderView(s is04Sender, format string) SenderView {
 	v := SenderView{ID: s.ID, Label: s.Label, DeviceID: s.DeviceID, Format: format, Transport: s.Transport, GroupHint: s.groupHint(), DiscoveredTags: s.Tags[OMPTagsTag]}
+	v.PortRole, v.PortIndex = portOf(s.Tags)
 	if s.FlowID != nil {
 		v.FlowID = *s.FlowID
 	}

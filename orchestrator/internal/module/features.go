@@ -3,6 +3,8 @@ package module
 import (
 	"context"
 	"time"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 )
 
 // Funktionsrechte, Kacheln und Aufgaben der Module (Kapitel 44).
@@ -36,6 +38,11 @@ type UITile struct {
 // TileProvider: das Modul bringt Kacheln für die Operator-Konsole mit.
 type TileProvider interface {
 	Tiles() []UITile
+}
+
+// SlotProvider: das Modul füllt einen oder mehrere Plätze austauschbarer Fachfunktionen (Anbieter Nr. 0, siehe Paket `slots`).
+type SlotProvider interface {
+	Provides() []slots.Provision
 }
 
 // Identity ist der anfragende Mensch, wie ihn ein Modul für Aufgaben und Zuständigkeit braucht.

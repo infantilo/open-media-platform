@@ -39,7 +39,7 @@ func WithSupportAccess(s SupportAccessStore) HandlerOption {
 // Lesende Pfade, die ein Support-Zugang abrufen darf: alles, was zur Diagnose nötig ist, nichts mit Zugangsdaten, Nutzern oder Schreibwirkung.
 var (
 	supportExactPaths = map[string]bool{
-		"/api/v1/version": true, "/api/v1/info": true, "/api/v1/errorcodes": true, "/api/v1/modules": true, "/api/v1/features": true,
+		"/api/v1/version": true, "/api/v1/info": true, "/api/v1/errorcodes": true, "/api/v1/modules": true, "/api/v1/slots": true, "/api/v1/features": true,
 		"/api/v1/me/features": true, "/api/v1/me/consoles": true, "/api/v1/nodes": true, "/api/v1/graph": true, "/api/v1/graph/network": true,
 		"/api/v1/instances": true, "/api/v1/hosts": true, "/api/v1/hosts/local": true, "/api/v1/cluster/status": true, "/api/v1/kpi/media": true,
 		"/api/v1/logs": true, "/api/v1/logs/summary": true, "/api/v1/timeline": true, "/api/v1/admin/selftest": true, "/api/v1/admin/support-bundle": true,

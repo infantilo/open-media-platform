@@ -418,3 +418,95 @@ func TestSourceNameCoversDataOutput(t *testing.T) {
 		t.Fatalf("Quellname: %v", n)
 	}
 }
+
+func TestHouseEnvFarbPlatzhalter(t *testing.T) {
+	tpl := map[string]string{"OMP_CS": "{colorspace}", "OMP_TF": "{transfer}", "OMP_POL": "{transferPolicy}", "OMP_WIDTH": "{width}"}
+	h := HouseFormat{Video: &VideoHouse{Width: 1920, Height: 1080, Rate: "25/1", Scan: "progressive", Colorspace: "BT709", Transfer: "SDR", TransferPolicy: "block"}}
+	got := houseEnv(tpl, h)
+	if got["OMP_CS"] != "BT709" || got["OMP_TF"] != "SDR" || got["OMP_POL"] != "block" || got["OMP_WIDTH"] != "1920" {
+		t.Fatalf("%v", got)
+	}
+	h.Video.Colorspace, h.Video.Transfer, h.Video.TransferPolicy = "", "", ""
+	got = houseEnv(tpl, h)
+	if _, ok := got["OMP_CS"]; ok || got["OMP_WIDTH"] != "1920" {
+		t.Fatalf("ohne Farbe muss der Eintrag entfallen: %v", got)
+	}
+}
+
+func TestFunktionswahlJeEvent(t *testing.T) {
+	global := ChainConfig{Slots: Slots{Normalizer: Slot{NodeType: "omp-normalizer"}, Converter: Slot{NodeType: "conv-global", Video: true}}}
+	e := Event{ID: "ev", Name: "K", Lines: []Line{{ID: "l1", Name: "A", Kind: KindSRT, Transport: raw(`{"uri":"srt://:9000"}`)}},
+		Slots: raw(`{"normalizer":{"nodeType":"norm-event"}}`)}
+	if _, err := ParseEventSlots(e.Slots); err != nil {
+		t.Fatal(err)
+	}
+	cc := global.ForEvent(e)
+	if cc.Slots.Normalizer.NodeType != "norm-event" || cc.Slots.Converter.NodeType != "conv-global" {
+		t.Fatalf("Event überstimmt nur den Normalizer: %+v", cc.Slots)
+	}
+	def, _, _, err := Materialize(e, nil, "", cc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := map[string]string{}
+	for _, r := range def.Roles {
+		types[r.Name] = r.NodeType
+	}
+	if types["a-norm"] != "norm-event" || types["a-pre-conv"] != "conv-global" {
+		t.Fatalf("Rollen/Typen: %v", types)
+	}
+	// Ohne Wahl und mit leerer Wahl gilt die globale Einstellung.
+	for _, s := range []string{``, `null`, `{}`} {
+		if got := global.ForEvent(Event{Slots: raw(s)}); got.Slots.Normalizer.NodeType != "omp-normalizer" {
+			t.Errorf("%q: %+v", s, got.Slots)
+		}
+	}
+	if cleanSlots(raw(`{}`)) != nil || cleanSlots(raw(`{"a":1}`)) == nil {
+		t.Error("cleanSlots")
+	}
+	// Fehler: unbekanntes Feld, ungültiger Typname, Geheimnis.
+	for _, bad := range []string{`{"normalizr":{"nodeType":"x"}}`, `{"normalizer":{"nodeType":"x y"}}`, `{"normalizer":{"nodeType":"x","params":{"password":"p"}}}`} {
+		if _, err := ParseEventSlots(raw(bad)); err == nil {
+			t.Errorf("%s müsste abgelehnt werden", bad)
+		}
+	}
+}
+
+func TestStageTypesAusKatalogUndHandListe(t *testing.T) {
+	s := &Service{Catalog: func() []StageType {
+		return []StageType{{NodeType: "omp-avdelay", Video: true, Audio: true}, {NodeType: "omp-scaler", Video: true}}
+	}}
+	got := s.StageTypes()
+	if len(got) != 2 || got[0].NodeType != "omp-scaler" || got[1].NodeType != "omp-avdelay" {
+		t.Fatalf("Skalierer + Katalog ohne Doppelte: %+v", got)
+	}
+	if got := (&Service{}).StageTypes(); len(got) != 1 {
+		t.Fatalf("ohne Katalog nur der Standard: %+v", got)
+	}
+}
+
+func TestFunktionswahlJeLeitung(t *testing.T) {
+	global := ChainConfig{Slots: Slots{Normalizer: Slot{NodeType: "omp-normalizer"}}}
+	e := Event{ID: "ev", Name: "K", Slots: raw(`{"normalizer":{"nodeType":"norm-event"},"splitter":{"nodeType":"split-event","audio":true}}`),
+		Lines: []Line{
+			{ID: "l1", Name: "A", Kind: KindSRT, Transport: raw(`{"uri":"srt://:9000"}`)},
+			{ID: "l2", Name: "B", Kind: KindSRT, Transport: raw(`{"uri":"srt://:9001"}`), Slots: raw(`{"normalizer":{"nodeType":"norm-line"}}`)},
+		}}
+	def, _, _, err := Materialize(e, nil, "", global.ForEvent(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := map[string]string{}
+	for _, r := range def.Roles {
+		types[r.Name] = r.NodeType
+	}
+	if types["a-norm"] != "norm-event" || types["b-norm"] != "norm-line" {
+		t.Fatalf("Leitung vor Event vor Einstellung: %v", types)
+	}
+	if got := global.ForEvent(e).ForLine(e.Lines[1]).Slots; got.Splitter.NodeType != "split-event" || got.Normalizer.NodeType != "norm-line" {
+		t.Fatalf("je Funktion die genaueste Ebene: %+v", got)
+	}
+	if got := global.ForLine(Line{Slots: raw(`{"x":1}`)}); got.Slots.Normalizer.NodeType != "omp-normalizer" {
+		t.Fatalf("ungültige Wahl wird ignoriert: %+v", got.Slots)
+	}
+}

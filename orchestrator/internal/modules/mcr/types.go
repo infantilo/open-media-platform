@@ -73,7 +73,9 @@ type Line struct {
 	Chain json.RawMessage `json:"chain,omitempty"`
 	// Monitoring: Profil und Abweichungen der Signalprüfung dieser Leitung (überstimmt das Event).
 	Monitoring json.RawMessage `json:"monitoring,omitempty"`
-	Position   int             `json:"position"`
+	// Slots: Funktionswahl dieser Leitung (überstimmt die des Events und `mcr.slots`; fehlt = erbt).
+	Slots    json.RawMessage `json:"slots,omitempty"`
+	Position int             `json:"position"`
 }
 
 type Member struct {
@@ -112,8 +114,10 @@ type Event struct {
 	Monitoring json.RawMessage `json:"monitoring,omitempty"`
 	// IntercomLinks: Sprechwege, die das Event mitbringt (Kap. 114, s. links.go).
 	IntercomLinks json.RawMessage `json:"intercomLinks,omitempty"`
-	Lines         []Line          `json:"lines"`
-	Members       []Member        `json:"members"`
+	// Slots: Funktionswahl dieses Events (nur gesetzte Funktionen überstimmen `mcr.slots`; fehlt = globale Einstellung).
+	Slots   json.RawMessage `json:"slots,omitempty"`
+	Lines   []Line          `json:"lines"`
+	Members []Member        `json:"members"`
 	// Warnings: Hinweise des Abgleichs (z. B. „Rückweg ohne Quelle“); leer = keine.
 	Warnings  []string  `json:"warnings"`
 	CreatedBy string    `json:"createdBy,omitempty"`
