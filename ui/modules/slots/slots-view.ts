@@ -1,7 +1,7 @@
 // <omp-slots-view> — Administration „Plätze und Anbieter“: zeigt je Platz Anbieter, Profile und den wirksamen Anbieter; bei
 // Dienst-Plätzen wird der Anbieter gewählt und mit „Wahl speichern“ ausdrücklich gespeichert (kein Speichern je Klick).
 import { apiFetch, showToast, t } from "../host.ts";
-import { choosable, currentChoice, profileText, type SlotRow } from "./slots-logic.ts";
+import { choosable, currentChoice, fieldErrors, parseField, profileText, type SettingField, type SlotRow } from "./slots-logic.ts";
 
 const TH = "text-align:left;padding:6px 8px;font-weight:600;border-bottom:1px solid var(--omp-border);white-space:nowrap;";
 const TD = "padding:6px 8px;border-bottom:1px solid var(--omp-border);vertical-align:top;";
@@ -14,6 +14,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style = "", text = ""
   if (text) e.textContent = text;
   return e;
 }
+
+interface FormInput { f: SettingField; get: () => string | boolean; err: HTMLElement }
 
 class SlotsView extends HTMLElement {
   #root = el("div", "padding:16px;color:var(--omp-text);font-family:var(--omp-font);");
@@ -74,7 +76,84 @@ class SlotsView extends HTMLElement {
     }
     for (const w of r.warnings ?? []) act.append(el("div", "color:var(--omp-warn,#db3);font-size:var(--omp-font-size-sm);", w));
     tr.append(name, prov, prof, act);
-    return tr;
+    if (!r.settings?.length) return tr;
+    // Standardformular aus dem Einstellungs-Kern des Platzes; Werte werden erst mit „Einstellungen speichern“ übernommen.
+    const wrap = el("tbody");
+    const row2 = el("tr");
+    const cell = el("td", TD + "background:var(--omp-surface-raised);");
+    cell.colSpan = 4;
+    cell.append(el("div", "font-weight:600;margin-bottom:6px;", `${t("slotsv.settings")} — ${r.label?.[lang] ?? r.type}`));
+    void this.#settingsForm(r, lang, cell);
+    row2.append(cell);
+    wrap.append(tr, row2);
+    return wrap;
+  }
+
+  async #settingsForm(r: SlotRow, lang: string, cell: HTMLElement) {
+    let values: Record<string, unknown> = {};
+    try {
+      const res = await apiFetch(`/api/v1/slots/${encodeURIComponent(r.type)}/settings`);
+      if (res.ok) values = ((await res.json()) as { values: Record<string, unknown> }).values;
+    } catch { /* Formular bleibt mit Vorgaben */ }
+    const inputs = new Map<string, FormInput>();
+    for (const f of r.settings ?? []) {
+      const line = el("label", "display:flex;align-items:center;gap:8px;margin-bottom:6px;");
+      line.append(el("span", "min-width:260px;", f.label?.[lang] ?? f.label?.de ?? f.key));
+      let get: () => string | boolean;
+      if (f.type === "boolean") {
+        const c = el("input");
+        c.type = "checkbox";
+        c.checked = values[f.key] === true;
+        get = () => c.checked;
+        line.append(c);
+      } else if (f.enum?.length) {
+        const sel = el("select", INPUT);
+        for (const o of f.enum) sel.append(new Option(o, o));
+        sel.value = String(values[f.key] ?? f.enum[0]);
+        get = () => sel.value;
+        line.append(sel);
+      } else {
+        const i = el("input", INPUT + "width:140px;");
+        i.type = f.type === "string" ? "text" : "number";
+        if (f.minimum !== undefined) i.min = String(f.minimum);
+        if (f.maximum !== undefined) i.max = String(f.maximum);
+        i.value = values[f.key] === undefined ? "" : String(values[f.key]);
+        get = () => i.value;
+        line.append(i);
+      }
+      const err = el("span", "color:var(--omp-danger,#d44);font-size:var(--omp-font-size-sm);");
+      line.append(err);
+      inputs.set(f.key, { f, get, err });
+      cell.append(line);
+    }
+    const save = el("button", INPUT + "cursor:pointer;", t("slotsv.settings.save"));
+    save.addEventListener("click", () => void this.#saveSettings(r.type, inputs));
+    cell.append(save);
+  }
+
+  async #saveSettings(type: string, inputs: Map<string, FormInput>) {
+    const values: Record<string, unknown> = {};
+    for (const [k, x] of inputs) {
+      x.err.textContent = "";
+      const v = parseField(x.f, x.get());
+      if (v !== undefined) values[k] = v;
+    }
+    try {
+      const res = await apiFetch(`/api/v1/slots/${encodeURIComponent(type)}/settings`, {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ values }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        for (const [k, msg] of Object.entries(fieldErrors(body))) {
+          const x = inputs.get(k);
+          if (x) x.err.textContent = msg;
+        }
+        throw new Error((body as { error?: string }).error ?? String(res.status));
+      }
+      showToast(t((body as { applied?: boolean }).applied ? "slotsv.settings.savedApplied" : "slotsv.settings.saved"));
+    } catch (e) {
+      showToast(t("slotsv.settings.error", { msg: (e as Error).message }));
+    }
   }
 
   async #save(type: string, provider: string) {

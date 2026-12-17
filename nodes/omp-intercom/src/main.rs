@@ -372,6 +372,20 @@ impl Store {
                     Err(e) => reply(Self::admin_err(e)),
                 }
             }
+            service::Op::ApplySettings => {
+                let doc = match body_json() {
+                    Ok(v) => v,
+                    Err(r) => return reply(r),
+                };
+                let mut adm = self.admin.lock().expect("lock poisoned");
+                match adm.apply_settings(&doc) {
+                    Ok(changed) => (json_resp(200, json!({"ok": true, "changed": changed})), Vec::new()),
+                    Err(bad) => {
+                        let fields: serde_json::Map<String, Value> = bad.into_iter().map(|(k, v)| (k, Value::String(v))).collect();
+                        reply(json_resp(400, json!({"error": "Einstellungen abgelehnt", "fields": fields})))
+                    }
+                }
+            }
             service::Op::PutDemand(key) => {
                 let demand = match body_json().and_then(|v| serde_json::from_value::<demand::Demand>(v).map_err(|e| json_resp(400, json!({"error": format!("ungültiger Bedarf: {e}")})))) {
                     Ok(v) => v,

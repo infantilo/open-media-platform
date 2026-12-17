@@ -29,6 +29,7 @@ Funktionsrechte mit Präfix `<name>.` **oder `intercom.`** (Typ-Rechte: `interco
 | `event.return.delete` | `DELETE /event-returns/{id}` | nein | alle Rückwege eines Events abbauen (`{id}` = Event-Kennung) |
 | `event.links.set` | `PUT /event-links/{id}` | nein | Sprechwege eines Events setzen (ganzer Satz, wiederholbar; `{id}` = Event-Kennung) |
 | `event.links.delete` | `DELETE /event-links/{id}` | nein | alles abbauen, was das Event gebracht hat |
+| `settings.apply` | `PUT /settings` | nein | Einstellungs-Kern des Platzes übernehmen (§10); Profil `settings` |
 | `event.demand.put` / `.get` / `.delete` | `PUT`/`GET`/`DELETE /demands/{id}` | nein | Profil `event-links@2`: befristeten Bedarf setzen, abfragen, zurücknehmen (§9) |
 | `panel.notice` | `POST /panel-notices` | nein | Textanzeige an Sprechstellen (kein Ton), z. B. ein Alarmhinweis |
 
@@ -154,3 +155,17 @@ Antwort 200: `{"state":"applied|partial","groups":[{"key","state":"applied|parti
 Anschlüsse werden als **Nummer des Anschlusses** gemeldet (Tag `urn:x-omp:port-index`, Rollen `program-in` bzw. `mix-out`, §5);
 die Plattform findet den Anschluss über das Tag. `GET` liefert die letzte Antwort mit Restlaufzeit (404 ohne Bedarf), `DELETE` ist
 wiederholbar. Rechte wie `event.links.set`.
+
+## 10. Einstellungen (Kern und Anbieter-Schicht)
+
+Die Plattform definiert den **Kern** je Platz (Felder mit Typ, Grenzen, Vorgabe und Beschriftung de/en; eine Teilmenge von JSON
+Schema ohne zusätzliche Bibliothek) und zeigt ihn als Standardformular unter Administration → Plattform → Plätze und Anbieter.
+Kern Intercom: `guest_max_minutes` (ganze Zahl 5–10080, Vorgabe 10080: längste Gültigkeit eines Gast-Zugangs).
+
+* `GET /api/v1/slots/{type}/settings` liefert `fields`, gespeicherte (`stored`) und wirksame (`values`) Werte.
+* `PUT /api/v1/slots/{type}/settings` `{"values":{…}}` (Recht Administrator): Die Plattform prüft den Kern und lehnt unbekannte Felder und
+  Bereichsverletzungen **je Feld** ab (400 `{"error","fields":{"<feld>":"<grund>"}}`). Felder mit Präfix `x-` gehören dem Anbieter.
+* Meldet der wirksame Dienst die Rolle `settings.apply` (`PUT /settings`), bekommt er das **zusammengesetzte Dokument** (Vorgaben plus
+  gespeicherte Werte plus `x-`-Felder). Er antwortet 200 oder lehnt feldgenau ab (400 `{"fields":{…}}`); Abgelehntes wird nicht
+  gespeichert. Ohne die Rolle speichert die Plattform nur (`applied:false`).
+* Der Dienst behält die Einstellungen selbst (hier in seiner Konfigurationsdatei), sie überstehen also einen Neustart des Dienstes.

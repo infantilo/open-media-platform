@@ -1,8 +1,9 @@
 // Reine Logik der Administration „Plätze und Anbieter“ (testbar ohne DOM).
 
 export interface SlotProv { kind: string; name: string; running: boolean; builtin?: boolean; profiles?: Record<string, number> }
+export interface SettingField { key: string; type: "integer" | "number" | "boolean" | "string"; label?: Record<string, string>; minimum?: number; maximum?: number; enum?: string[]; default?: unknown }
 export interface SlotRow {
-  type: string; kind: string; label?: Record<string, string>; providers: SlotProv[];
+  type: string; settings?: SettingField[]; kind: string; label?: Record<string, string>; providers: SlotProv[];
   binding: { provider: string; source: string; inline?: boolean }; warnings?: string[];
 }
 
@@ -19,4 +20,19 @@ export function currentChoice(row: SlotRow): string {
 /** Profile als Text „basis@1, deck@1“ (stabil sortiert). */
 export function profileText(p: SlotProv): string {
   return Object.entries(p.profiles ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([n, v]) => `${n}@${v}`).join(", ");
+}
+
+/** Wert eines Formularfeldes (Text) → Wert nach Feldtyp; `undefined` = leer lassen (Vorgabe gilt). */
+export function parseField(f: SettingField, raw: string | boolean): unknown {
+  if (f.type === "boolean") return raw === true;
+  const s = String(raw).trim();
+  if (s === "") return undefined;
+  if (f.type === "integer" || f.type === "number") return Number(s);
+  return s;
+}
+
+/** Fehler je Feld aus der Antwort der Plattform (`fields`), sonst leer. */
+export function fieldErrors(body: unknown): Record<string, string> {
+  const f = (body as { fields?: Record<string, string> } | null)?.fields;
+  return f && typeof f === "object" ? f : {};
 }

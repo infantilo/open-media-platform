@@ -48,6 +48,8 @@ var Contracts = map[string]Contract{
 		"event.demand.delete": {Method: "DELETE", Params: 1},
 		// Textanzeige an Sprechstellen (Kapitel 106.13d, z. B. Alarmhinweis): kein Ton.
 		"panel.notice": {Method: "POST", Params: 0},
+		// Einstellungen des Platzes (Kern, von der Plattform geprüft): zusammengesetztes Dokument übernehmen, feldgenau ablehnen.
+		"settings.apply": {Method: "PUT", Params: 0},
 	},
 }
 

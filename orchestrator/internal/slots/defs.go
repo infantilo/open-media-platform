@@ -13,7 +13,7 @@ func Defs() []Def {
 			Home:      &Home{Section: "tools", Order: 10},
 			TileNeeds: []string{"intercom.use", "intercom.admin"},
 			Profiles: map[string]ProfileDef{
-				"basis": v1(true), "deck": v1(false), "guest": v1(false), "event-return": v1(false), "event-links": v1(false), "notice": v1(false),
+				"basis": v1(true), "deck": v1(false), "guest": v1(false), "event-return": v1(false), "event-links": v1(false), "notice": v1(false), "settings": v1(false),
 			},
 			Roles: map[string][]string{
 				"basis":        {"panels", "status"},
@@ -22,7 +22,12 @@ func Defs() []Def {
 				"event-return": {"event.return.create", "event.return.delete"},
 				"event-links":  {"event.links.set", "event.links.delete"},
 				"notice":       {"panel.notice"},
+				"settings":     {"settings.apply"},
 			},
+			Settings: []Field{{
+				Key: "guest_max_minutes", Type: "integer", Min: Num(5), Max: Num(10080), Default: 10080.0,
+				Label: both("Gast-Zugang höchstens (Minuten)", "Guest access at most (minutes)"),
+			}},
 			// event-links@2 (Bedarf): setzen, abfragen, zurücknehmen.
 			RolesV2: map[string][]string{"event-links": {"event.demand.put", "event.demand.get", "event.demand.delete"}},
 		},

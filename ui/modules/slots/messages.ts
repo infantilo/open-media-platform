@@ -20,6 +20,11 @@ export const messages: Record<"de" | "en", Record<string, string>> = {
     "slotsv.saved": "Anbieter gespeichert.",
     "slotsv.error": "Speichern fehlgeschlagen: {msg}",
     "slotsv.loadError": "Plätze konnten nicht geladen werden.",
+    "slotsv.settings": "Einstellungen",
+    "slotsv.settings.save": "Einstellungen speichern",
+    "slotsv.settings.saved": "Einstellungen gespeichert.",
+    "slotsv.settings.savedApplied": "Einstellungen gespeichert und vom Anbieter übernommen.",
+    "slotsv.settings.error": "Einstellungen abgelehnt: {msg}",
     "slotsv.nodeHint": "Node-Plätze werden im Hauptkontrollraum (Hausformat → Austauschbare Funktionen) eingestellt.",
   },
   en: {
@@ -42,6 +47,11 @@ export const messages: Record<"de" | "en", Record<string, string>> = {
     "slotsv.saved": "Provider saved.",
     "slotsv.error": "Saving failed: {msg}",
     "slotsv.loadError": "Slots could not be loaded.",
+    "slotsv.settings": "Settings",
+    "slotsv.settings.save": "Save settings",
+    "slotsv.settings.saved": "Settings saved.",
+    "slotsv.settings.savedApplied": "Settings saved and accepted by the provider.",
+    "slotsv.settings.error": "Settings rejected: {msg}",
     "slotsv.nodeHint": "Node slots are set in the master control room (house format → replaceable functions).",
   },
 };

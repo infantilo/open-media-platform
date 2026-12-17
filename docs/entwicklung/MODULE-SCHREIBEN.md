@@ -125,3 +125,9 @@ Feld `provides` in `deploy/catalog.json`. `GET /api/v1/slots` zeigt Plätze, Anb
 (lesend). Bei mehreren Diensten eines Typs wählt der Betreiber mit `PUT /api/v1/slots/{type}/binding` den wirksamen (Speicher: Einstellung `slots.bindings`); `CallRole` und `/api/v1/slot/{type}/…` folgen der Wahl, ein nicht laufender gewählter Dienst ist ein Fehler, kein Ausweichen. Einen neuen Platz fügt man in `slots.Defs()` ein, der Sammler
 bleibt unverändert.
 
+
+### Einstellungen des Platzes
+
+Platz-Einstellungen (Kern) stehen in `slots.Def.Settings` (`orchestrator/internal/slots/defs.go`); das Standardformular entsteht daraus ohne
+eigenen UI-Code. Ein Dienst meldet die Rolle `settings.apply` (`PUT /settings`) und lehnt feldgenau mit `400 {"fields":{…}}` ab.
+Eigene Felder tragen das Präfix `x-<name>` und werden vom Dienst geprüft. Ausführlich: `docs/contracts/CONTRACT-INTERCOM.md` §10.

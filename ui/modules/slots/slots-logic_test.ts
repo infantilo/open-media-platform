@@ -22,3 +22,12 @@ Deno.test("profileText: sortiert", () => {
   if (profileText(row().providers[0]!) !== "basis@1, deck@1") throw new Error(profileText(row().providers[0]!));
   if (profileText(row().providers[1]!) !== "") throw new Error("leer");
 });
+
+Deno.test("parseField: je Feldtyp", async () => {
+  const { parseField, fieldErrors } = await import("./slots-logic.ts");
+  if (parseField({ key: "n", type: "integer" }, "60") !== 60) throw new Error("integer");
+  if (parseField({ key: "n", type: "integer" }, " ") !== undefined) throw new Error("leer");
+  if (parseField({ key: "b", type: "boolean" }, true) !== true) throw new Error("bool");
+  if (parseField({ key: "s", type: "string" }, "a") !== "a") throw new Error("string");
+  if (fieldErrors({ fields: { n: "x" } }).n !== "x" || Object.keys(fieldErrors(null)).length !== 0) throw new Error("fieldErrors");
+});

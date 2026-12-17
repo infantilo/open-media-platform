@@ -125,6 +125,7 @@ func (m *Module) serveSlot(w http.ResponseWriter, r *http.Request) {
 
 func mountSlotRoutes(m *Module, r module.Routes) {
 	r.Handle("PUT /api/v1/slots/{type}/binding", module.Verb(authz.VerbAdmin), m.putBinding)
+	mountSlotSettingsRoutes(m, r)
 	// Ausgeschrieben statt in einer Schleife: die Routentabelle (cmd/routetable) liest die Muster als Zeichenketten.
 	r.Handle("GET /api/v1/slot/{type}/{rest...}", module.Authenticated(), m.serveSlot)
 	r.Handle("POST /api/v1/slot/{type}/{rest...}", module.Authenticated(), m.serveSlot)
