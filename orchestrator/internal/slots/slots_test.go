@@ -237,3 +237,51 @@ func TestProfilEventLinksVersion2(t *testing.T) {
 		t.Fatalf("unvollständige Bedarfsrollen: %v", p)
 	}
 }
+
+func TestNodePlatzPruefungKatalogProfilFarbe(t *testing.T) {
+	cat := []CatalogProvision{
+		{NodeType: "omp-normalizer", Provides: []Provision{{Slot: "normalizer", Profiles: map[string]int{"format": 1, "colour": 1}}}},
+		{NodeType: "conv-a", Provides: []Provision{{Slot: "converter", Profiles: map[string]int{"format": 1}}}},
+		{NodeType: "conv-b", Provides: []Provision{{Slot: "converter", Profiles: map[string]int{"format": 1, "colour": 1}}}},
+		{NodeType: "conv-c", Provides: []Provision{{Slot: "converter", Profiles: map[string]int{"colour": 1}}}},
+	}
+	view := func(node string, strict bool) []string {
+		r := Collect(Defs(), Sources{
+			Catalog:   func() []CatalogProvision { return cat },
+			McrSlots:  func() map[string]string { return map[string]string{"converter": node} },
+			McrStrict: func() map[string]bool { return map[string]bool{"converter": strict} },
+		})
+		for _, s := range r.Slots {
+			if s.Type == "converter" {
+				return s.Warnings
+			}
+		}
+		return nil
+	}
+	has := func(w []string, sub string) bool {
+		for _, x := range w {
+			if strings.Contains(x, sub) {
+				return true
+			}
+		}
+		return false
+	}
+	if w := view("conv-a", false); len(w) != 0 {
+		t.Errorf("conv-a nicht streng ohne Farbe: %v", w)
+	}
+	if w := view("conv-a", true); !has(w, "streng ohne Profil „colour“") {
+		t.Errorf("conv-a streng: %v", w)
+	}
+	if w := view("conv-b", false); !has(w, "doppelt") {
+		t.Errorf("conv-b nicht streng: %v", w)
+	}
+	if w := view("conv-b", true); len(w) != 0 {
+		t.Errorf("conv-b streng: %v", w)
+	}
+	if w := view("conv-c", true); !has(w, "Pflichtprofil „format“") {
+		t.Errorf("Pflichtprofil: %v", w)
+	}
+	if w := view("unbekannt", false); !has(w, "nicht als Anbieter") {
+		t.Errorf("unbekannter Typ: %v", w)
+	}
+}

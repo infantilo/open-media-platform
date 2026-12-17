@@ -23,7 +23,7 @@
   },
   {
     "type": "omp-normalizer",
-    "provides": [{"type": "normalizer", "profiles": {"format": 1}}],
+    "provides": [{"type": "normalizer", "profiles": {"format": 1, "colour": 1}}],
     "label": "Normalizer (House Format)",
     "runner": "process",
     "command": ["../nodes/target/release/omp-normalizer"],
@@ -515,6 +515,7 @@
   },
   {
     "type": "omp-scaler",
+    "provides": [{"type": "converter", "profiles": {"format": 1}}],
     "label": "Scaler",
     "runner": "process",
     "command": ["../nodes/target/release/omp-scaler"],

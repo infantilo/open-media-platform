@@ -391,7 +391,7 @@ var defaultStageEnv = map[string]map[string]string{
 }
 
 // houseEnv setzt eine Vorlage mit dem Hausformat ein. Bild-Platzhalter: {width} {height} {rate} (25/1) {rateNum} {rateDen} {scan};
-// Ton-Platzhalter: {channels} {sampleRate}. Ein Eintrag, dessen Platzhalter fehlen (Hausformat ohne Bild bzw. Ton), entfällt;
+// Farb-Platzhalter: {colorspace} {transfer} {transferPolicy} (leer = nicht gesetzt, der Eintrag entfällt); Ton-Platzhalter: {channels} {sampleRate}. Ein Eintrag, dessen Platzhalter fehlen (Hausformat ohne Bild bzw. Ton), entfällt;
 // der Node behält dann seinen eigenen Standard.
 func houseEnv(tpl map[string]string, h HouseFormat) map[string]string {
 	if len(tpl) == 0 {
@@ -402,6 +402,12 @@ func houseEnv(tpl map[string]string, h HouseFormat) map[string]string {
 		if num, den, err := parseRate(v.Rate); err == nil {
 			pairs = append(pairs, "{width}", strconv.Itoa(v.Width), "{height}", strconv.Itoa(v.Height), "{rate}", v.Rate,
 				"{rateNum}", strconv.Itoa(num), "{rateDen}", strconv.Itoa(den), "{scan}", v.Scan)
+		}
+		// Farbe nur, wenn das Hausformat sie setzt; sonst entfällt der Eintrag und der Node behält seinen Standard.
+		for _, kv := range [][2]string{{"{colorspace}", v.Colorspace}, {"{transfer}", v.Transfer}, {"{transferPolicy}", v.TransferPolicy}} {
+			if kv[1] != "" {
+				pairs = append(pairs, kv[0], kv[1])
+			}
 		}
 	}
 	if a := h.Audio; a != nil {

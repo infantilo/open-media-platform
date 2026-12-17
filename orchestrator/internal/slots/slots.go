@@ -98,6 +98,8 @@ type Sources struct {
 	Catalog  func() []CatalogProvision
 	// McrSlots: Platz-Typ → eingestellter Node-Typ (`mcr.slots`); fehlender oder leerer Eintrag = Standard bzw. inline.
 	McrSlots func() map[string]string
+	// McrStrict: Platz-Typ → „streng“ (der Normalizer wandelt dann nicht mehr selbst, `Slot.Strict`).
+	McrStrict func() map[string]bool
 	// Bindings: Platz-Typ → vom Betreiber gewählter Anbieter (nur Dienst-Plätze); leer = keine Wahl.
 	Bindings func() map[string]string
 }
@@ -149,6 +151,10 @@ func Collect(defs []Def, src Sources) Result {
 		cat = src.Catalog()
 	}
 	var mcr map[string]string
+	strict := map[string]bool{}
+	if src.McrStrict != nil {
+		strict = src.McrStrict()
+	}
 	if src.McrSlots != nil {
 		mcr = src.McrSlots()
 	}
@@ -189,6 +195,9 @@ func Collect(defs []Def, src Sources) Result {
 			return a.Name < b.Name
 		})
 		bindActive(&v, d, mcr, chosen[d.Type])
+		if d.Kind == KindNode {
+			checkNodeBinding(&v, d, strict[d.Type])
+		}
 		out.Slots = append(out.Slots, v)
 	}
 	return out
@@ -292,4 +301,42 @@ func hasAll(have map[string]bool, roles []string) bool {
 		}
 	}
 	return true
+}
+
+// checkNodeBinding prüft den gewählten Node-Typ eines Node-Platzes gegen den Katalog: ist er als Anbieter eingetragen, erfüllt er die
+// Pflichtprofile, und wird die Farbumrechnung nicht doppelt oder gar nicht erbracht?
+func checkNodeBinding(v *SlotView, d Def, strict bool) {
+	if v.Binding.Provider == "" {
+		return
+	}
+	var prov *Provider
+	for i := range v.Providers {
+		if v.Providers[i].Name == v.Binding.Provider {
+			prov = &v.Providers[i]
+		}
+	}
+	if prov == nil {
+		v.Warnings = append(v.Warnings, "Node-Typ „"+v.Binding.Provider+"“ ist im Katalog nicht als Anbieter dieses Platzes eingetragen")
+		return
+	}
+	names := make([]string, 0, len(d.Profiles))
+	for n, pd := range d.Profiles {
+		if pd.Required && prov.Profiles[n] == 0 {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		v.Warnings = append(v.Warnings, "Pflichtprofil „"+n+"“ nicht gemeldet von "+prov.Name)
+	}
+	// Farbe (Converter): ohne Profil `colour` rechnet der Converter nicht um. Streng → Abweichung blockiert mit Alarm; sonst bleibt der
+	// Normalizer zuständig. Mit Profil und ohne `strict` können Converter und Normalizer beide umrechnen.
+	if d.Type == "converter" {
+		switch {
+		case prov.Profiles["colour"] == 0 && strict:
+			v.Warnings = append(v.Warnings, "streng ohne Profil „colour“: Farbraum/Transfer wird nicht umgerechnet, eine Abweichung blockiert mit Alarm")
+		case prov.Profiles["colour"] > 0 && !strict:
+			v.Warnings = append(v.Warnings, "Profil „colour“ vorhanden, aber nicht streng: Farbe kann doppelt umgerechnet werden (Converter und Normalizer)")
+		}
+	}
 }

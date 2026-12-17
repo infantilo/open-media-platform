@@ -418,3 +418,17 @@ func TestSourceNameCoversDataOutput(t *testing.T) {
 		t.Fatalf("Quellname: %v", n)
 	}
 }
+
+func TestHouseEnvFarbPlatzhalter(t *testing.T) {
+	tpl := map[string]string{"OMP_CS": "{colorspace}", "OMP_TF": "{transfer}", "OMP_POL": "{transferPolicy}", "OMP_WIDTH": "{width}"}
+	h := HouseFormat{Video: &VideoHouse{Width: 1920, Height: 1080, Rate: "25/1", Scan: "progressive", Colorspace: "BT709", Transfer: "SDR", TransferPolicy: "block"}}
+	got := houseEnv(tpl, h)
+	if got["OMP_CS"] != "BT709" || got["OMP_TF"] != "SDR" || got["OMP_POL"] != "block" || got["OMP_WIDTH"] != "1920" {
+		t.Fatalf("%v", got)
+	}
+	h.Video.Colorspace, h.Video.Transfer, h.Video.TransferPolicy = "", "", ""
+	got = houseEnv(tpl, h)
+	if _, ok := got["OMP_CS"]; ok || got["OMP_WIDTH"] != "1920" {
+		t.Fatalf("ohne Farbe muss der Eintrag entfallen: %v", got)
+	}
+}

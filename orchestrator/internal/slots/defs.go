@@ -43,11 +43,11 @@ func Defs() []Def {
 		},
 		{
 			Type: "normalizer", Kind: KindNode, Label: both("Normalizer", "Normalizer"), DefaultNode: "omp-normalizer",
-			Profiles: map[string]ProfileDef{"format": v1(true)}, Ports: videoAudioDataPorts(),
+			Profiles: map[string]ProfileDef{"format": v1(true), "colour": v1(false)}, Ports: videoAudioDataPorts(),
 		},
 		{
 			Type: "converter", Kind: KindNode, Label: both("Up-/Down-Converter", "Up/down converter"), Inline: true,
-			Profiles: map[string]ProfileDef{"format": v1(true)}, Ports: videoAudioDataPorts(),
+			Profiles: map[string]ProfileDef{"format": v1(true), "colour": v1(false)}, Ports: videoAudioDataPorts(),
 		},
 		{
 			Type: "avdelay", Kind: KindNode, Label: both("A/V-Delay", "A/V delay"), DefaultNode: "omp-avdelay", Inline: true,

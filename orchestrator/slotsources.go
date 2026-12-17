@@ -12,10 +12,11 @@ import (
 // MCR-Einstellungen. Nur lesend.
 func slotSources(reg *module.Registry, ext *extsvcmod.Module, mcr *mcrmod.Module, l *launcher.Launcher) slots.Sources {
 	return slots.Sources{
-		Modules:  reg.SlotModules,
-		Services: ext.SlotServices,
-		McrSlots: mcr.SlotSettings,
-		Bindings: ext.Bindings,
+		Modules:   reg.SlotModules,
+		Services:  ext.SlotServices,
+		McrSlots:  mcr.SlotSettings,
+		McrStrict: mcr.SlotStrict,
+		Bindings:  ext.Bindings,
 		Catalog: func() []slots.CatalogProvision {
 			var out []slots.CatalogProvision
 			for _, e := range l.Catalog() {

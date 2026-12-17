@@ -51,6 +51,19 @@ func (m *Module) SlotSettings() map[string]string {
 	return out
 }
 
+// SlotStrict: Platz-Typ → „streng“ (Normalizer wandelt nicht mehr selbst); nur gesetzte Einträge, nur lesen.
+func (m *Module) SlotStrict() map[string]bool {
+	out := map[string]bool{}
+	if m.svc == nil {
+		return out
+	}
+	sl := m.svc.FunctionSlots()
+	if sl.Converter.Strict {
+		out["converter"] = true
+	}
+	return out
+}
+
 // SetRuntime bindet Workflow-Dienst und Nodes an (von `main.go`, vor dem Mounten der Routen).
 func (m *Module) SetRuntime(rt *Runtime) { m.rt = rt }
 
