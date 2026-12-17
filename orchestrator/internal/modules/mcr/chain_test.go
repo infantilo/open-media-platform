@@ -432,3 +432,42 @@ func TestHouseEnvFarbPlatzhalter(t *testing.T) {
 		t.Fatalf("ohne Farbe muss der Eintrag entfallen: %v", got)
 	}
 }
+
+func TestFunktionswahlJeEvent(t *testing.T) {
+	global := ChainConfig{Slots: Slots{Normalizer: Slot{NodeType: "omp-normalizer"}, Converter: Slot{NodeType: "conv-global", Video: true}}}
+	e := Event{ID: "ev", Name: "K", Lines: []Line{{ID: "l1", Name: "A", Kind: KindSRT, Transport: raw(`{"uri":"srt://:9000"}`)}},
+		Slots: raw(`{"normalizer":{"nodeType":"norm-event"}}`)}
+	if _, err := ParseEventSlots(e.Slots); err != nil {
+		t.Fatal(err)
+	}
+	cc := global.ForEvent(e)
+	if cc.Slots.Normalizer.NodeType != "norm-event" || cc.Slots.Converter.NodeType != "conv-global" {
+		t.Fatalf("Event überstimmt nur den Normalizer: %+v", cc.Slots)
+	}
+	def, _, _, err := Materialize(e, nil, "", cc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := map[string]string{}
+	for _, r := range def.Roles {
+		types[r.Name] = r.NodeType
+	}
+	if types["a-norm"] != "norm-event" || types["a-pre-conv"] != "conv-global" {
+		t.Fatalf("Rollen/Typen: %v", types)
+	}
+	// Ohne Wahl und mit leerer Wahl gilt die globale Einstellung.
+	for _, s := range []string{``, `null`, `{}`} {
+		if got := global.ForEvent(Event{Slots: raw(s)}); got.Slots.Normalizer.NodeType != "omp-normalizer" {
+			t.Errorf("%q: %+v", s, got.Slots)
+		}
+	}
+	if cleanSlots(raw(`{}`)) != nil || cleanSlots(raw(`{"a":1}`)) == nil {
+		t.Error("cleanSlots")
+	}
+	// Fehler: unbekanntes Feld, ungültiger Typname, Geheimnis.
+	for _, bad := range []string{`{"normalizr":{"nodeType":"x"}}`, `{"normalizer":{"nodeType":"x y"}}`, `{"normalizer":{"nodeType":"x","params":{"password":"p"}}}`} {
+		if _, err := ParseEventSlots(raw(bad)); err == nil {
+			t.Errorf("%s müsste abgelehnt werden", bad)
+		}
+	}
+}

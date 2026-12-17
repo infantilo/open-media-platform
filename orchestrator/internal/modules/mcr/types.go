@@ -112,8 +112,10 @@ type Event struct {
 	Monitoring json.RawMessage `json:"monitoring,omitempty"`
 	// IntercomLinks: Sprechwege, die das Event mitbringt (Kap. 114, s. links.go).
 	IntercomLinks json.RawMessage `json:"intercomLinks,omitempty"`
-	Lines         []Line          `json:"lines"`
-	Members       []Member        `json:"members"`
+	// Slots: Funktionswahl dieses Events (nur gesetzte Funktionen überstimmen `mcr.slots`; fehlt = globale Einstellung).
+	Slots   json.RawMessage `json:"slots,omitempty"`
+	Lines   []Line          `json:"lines"`
+	Members []Member        `json:"members"`
 	// Warnings: Hinweise des Abgleichs (z. B. „Rückweg ohne Quelle“); leer = keine.
 	Warnings  []string  `json:"warnings"`
 	CreatedBy string    `json:"createdBy,omitempty"`

@@ -16,6 +16,8 @@ import { type Report, reportFile, reportHtml } from "./report-logic.ts";
 import { type MonCfg, monitorEditor } from "./monitor-editor.ts";
 import { type Member, membersEditor } from "./members-editor.ts";
 import { intercomLinksEditor } from "./intercom-links-editor.ts";
+import { eventSlotsEditor } from "./event-slots-editor.ts";
+import type { EventSlots } from "./event-slots-logic.ts";
 import type { LinkSet } from "./intercom-links-logic.ts";
 import {
   avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, inputLamp, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime,
@@ -676,8 +678,10 @@ class McrView extends HTMLElement {
     const members = membersEditor((ev.members ?? []) as Member[]);
     const mon = monitorEditor(ev.monitoring as MonCfg | null | undefined, { withReactions: true, lines: (ev.lines ?? []).map((l: Obj) => ({ id: l.id, name: l.name })) });
     const ic = intercomLinksEditor(ev.intercomLinks as LinkSet | undefined, (ev.lines ?? []) as Obj[] as { id?: string; name: string }[]);
+    const evSlots = eventSlotsEditor(ev.slots as EventSlots | undefined);
     const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), h("div", { class: "mcr-form-grid" }, field(t("mcr.event.start"), start), field(t("mcr.event.end"), end)),
       h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.title")), chain.el),
+      h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.evslots.title")), evSlots.el),
       h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.mon.title")), mon.el),
       h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.ic.title")), ic.el),
       ...(mayMembers ? [h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.members.title")), members.el)] : []),
@@ -685,7 +689,7 @@ class McrView extends HTMLElement {
     const out = await modal<Obj>(t("mcr.event.edit"), body, {
       wide: true,
       onSave: async () => {
-        const upd: Obj = { name: name.value.trim(), plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: null, chain: chain.read(), monitoring: mon.read(), intercomLinks: ic.read() };
+        const upd: Obj = { name: name.value.trim(), plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: null, chain: chain.read(), monitoring: mon.read(), intercomLinks: ic.read(), slots: evSlots.read() };
         if (own.checked) {
           const hd = hf.read();
           const bad = validateHouse(hd);

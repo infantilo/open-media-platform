@@ -226,7 +226,7 @@ func (m *Module) RoleEnvHook(def workflows.Definition, role workflows.Role) map[
 		return nil
 	}
 	g, _ := m.svc.GlobalHouse()
-	_, _, envs, err := Materialize(e, g, m.rt.secrets(), m.svc.ChainConfig())
+	_, _, envs, err := Materialize(e, g, m.rt.secrets(), m.svc.ChainConfig().ForEvent(e))
 	if err != nil {
 		slog.Warn("mcr: Startumgebung", "event", e.ID, "error", err)
 		return nil
@@ -282,7 +282,7 @@ func (m *Module) SourceName(workflowID, role string) (string, bool) {
 				if err != nil {
 					continue
 				}
-				for r, n := range SourceNames(full, m.svc.ChainConfig()) {
+				for r, n := range SourceNames(full, m.svc.ChainConfig().ForEvent(full)) {
 					names[full.WorkflowID+"|"+r] = n
 				}
 			}

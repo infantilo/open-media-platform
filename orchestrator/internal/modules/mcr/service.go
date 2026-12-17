@@ -83,7 +83,10 @@ func (s *Service) validateEvent(e *Event) error {
 	if err := checkNoSecrets("houseFormat", e.HouseFormat); err != nil {
 		return err
 	}
-	cc := s.ChainConfig()
+	if _, err := ParseEventSlots(e.Slots); err != nil {
+		return err
+	}
+	cc := s.ChainConfig().ForEvent(*e)
 	if err := ValidateChain("Event", e.Chain, cc); err != nil {
 		return err
 	}
@@ -162,13 +165,15 @@ type NewEventInput struct {
 	Monitoring   json.RawMessage `json:"monitoring"`
 	// IntercomLinks: beim Ändern bedeutet „fehlt“ = unverändert, {"links":[]} = keine.
 	IntercomLinks json.RawMessage `json:"intercomLinks"`
-	Lines         []Line          `json:"lines"`
-	Members       []Member        `json:"members"`
+	// Slots: Funktionswahl des Events; beim Ändern bedeutet „fehlt“ = unverändert, {} = keine (globale Einstellung).
+	Slots   json.RawMessage `json:"slots"`
+	Lines   []Line          `json:"lines"`
+	Members []Member        `json:"members"`
 }
 
 func (s *Service) CreateEvent(ctx context.Context, in NewEventInput, actor string) (Event, error) {
 	e := Event{Name: in.Name, TemplateID: in.TemplateID, PlannedStart: in.PlannedStart, PlannedEnd: in.PlannedEnd, Owner: in.Owner, OwnerGroup: in.OwnerGroup,
-		HouseFormat: in.HouseFormat, Chain: in.Chain, Monitoring: in.Monitoring, Lines: in.Lines, Members: in.Members, IntercomLinks: in.IntercomLinks}
+		HouseFormat: in.HouseFormat, Chain: in.Chain, Monitoring: in.Monitoring, Lines: in.Lines, Members: in.Members, IntercomLinks: in.IntercomLinks, Slots: cleanSlots(in.Slots)}
 	if e.Owner == "" && e.OwnerGroup == "" {
 		e.Owner = actor
 	}
@@ -231,6 +236,9 @@ func (s *Service) UpdateEvent(ctx context.Context, id string, in NewEventInput, 
 	e.Monitoring = in.Monitoring
 	if len(in.IntercomLinks) > 0 {
 		e.IntercomLinks = in.IntercomLinks
+	}
+	if len(in.Slots) > 0 {
+		e.Slots = cleanSlots(in.Slots)
 	}
 	if replaceLines {
 		e.Lines = in.Lines
@@ -489,7 +497,7 @@ func (s *Service) Precheck(ctx context.Context, id string) (CapacityReport, erro
 		return CapacityReport{OK: true, Items: []CapacityItem{}, Hosts: []HostCap{}, Warnings: []string{"Vorprüfung nicht verfügbar."}}, nil
 	}
 	g, _ := s.GlobalHouse()
-	return Precheck(ctx, e, g, s.Run.Capacity, s.ChainConfig())
+	return Precheck(ctx, e, g, s.Run.Capacity, s.ChainConfig().ForEvent(e))
 }
 
 // ---- Einstellungen der Kette ----

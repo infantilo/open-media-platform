@@ -436,3 +436,54 @@ func (c ChainConfig) stageEnv(nodeType string, eff HouseFormat) map[string]strin
 	}
 	return houseEnv(tpl, eff)
 }
+
+// ParseEventSlots liest die Funktionswahl eines Events (leer/null/{} = keine) und prüft sie wie die globale Einstellung.
+// Unbekannte Felder werden abgelehnt.
+func ParseEventSlots(raw json.RawMessage) (*Slots, error) {
+	if t := strings.TrimSpace(string(raw)); t == "" || t == "null" || t == "{}" {
+		return nil, nil
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	var sl Slots
+	if err := dec.Decode(&sl); err != nil {
+		return nil, bad("Funktionswahl des Events: %v", err)
+	}
+	if err := checkNoSecrets("slots", raw); err != nil {
+		return nil, err
+	}
+	if err := sl.Validate(); err != nil {
+		return nil, err
+	}
+	return &sl, nil
+}
+
+// cleanSlots: leere Wahl wird nicht gespeichert.
+func cleanSlots(raw json.RawMessage) json.RawMessage {
+	if t := strings.TrimSpace(string(raw)); t == "" || t == "null" || t == "{}" {
+		return nil
+	}
+	return raw
+}
+
+// ForEvent: die Funktionswahl des Events über der globalen Einstellung. Je Funktion gilt die Wahl des Events ganz, wenn sie einen
+// Node-Typ nennt; sonst bleibt die globale. Eine ungültige Wahl wird hier ignoriert (die Prüfung beim Speichern lehnt sie ab).
+func (c ChainConfig) ForEvent(e Event) ChainConfig {
+	ov, err := ParseEventSlots(e.Slots)
+	if err != nil || ov == nil {
+		return c
+	}
+	sl := c.Slots
+	pick := func(dst *Slot, src Slot) {
+		if strings.TrimSpace(src.NodeType) != "" {
+			*dst = src
+		}
+	}
+	pick(&sl.Normalizer, ov.Normalizer)
+	pick(&sl.Converter, ov.Converter)
+	pick(&sl.AVDelay, ov.AVDelay)
+	pick(&sl.Splitter, ov.Splitter)
+	pick(&sl.Matrix, ov.Matrix)
+	c.Slots = sl
+	return c
+}
