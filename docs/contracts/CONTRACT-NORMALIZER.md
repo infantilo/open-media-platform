@@ -46,3 +46,4 @@ Versatz-Ausgleich des Normalizers aus (kein doppeltes Korrigieren). Obergrenze d
   mit `media` (`video`, `audio`, `data`) anbieten; mit Hand-Liste gilt nur sie.
 * Je Event überstimmt `slots` (gleiche Form wie `mcr.slots`, nur die gesetzten Funktionen) die globale Einstellung; fehlt das Feld beim
   Ändern, bleibt die Wahl, `{}` löscht sie.
+* Je Leitung überstimmt `slots` an der Leitung (gleiche Form) Event und Einstellung; je Funktion gewinnt die genaueste Ebene.
