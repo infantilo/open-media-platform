@@ -86,6 +86,47 @@ export function effectKeyframes(type) {
   }
 }
 
+/**
+ * Nicht-Echtzeit (OGraf `setActionsSchedule` + `goToTime`): was zum Zeitpunkt `T` ms zu sehen ist, rein rechnerisch.
+ * `schedule` = [{timestamp, action:{type, params}}] (play-/stop-/update-/customAction). Ohne Aktionen bleibt alles unsichtbar.
+ * Ergebnis: `data` (Daten nach allen Aktualisierungen bis T), `step` (−1 = weg), je Element `{id, dir, t0}` (letzter Übergang
+ * bis T: Einblenden „in“ / Ausblenden „out“ ab t0 ms; null = noch nie gezeigt) und die laufenden Effekte `{target, type, ms, delay, t0}`.
+ */
+export function planAt(scene, schedule, T, baseData = {}) {
+  const count = Math.max(1, scene.stepCount || 1);
+  const events = [...(schedule || [])].filter((x) => x && x.action && Number.isFinite(x.timestamp)).sort((a, b) => a.timestamp - b.timestamp);
+  const els = scene.elements || [];
+  const last = new Map(); // id → {dir, t0}
+  const shown = new Map(els.map((e) => [e.id, false]));
+  let step = -1;
+  let data = { ...baseData };
+  const effects = [];
+  for (const ev of events) {
+    if (ev.timestamp > T) break;
+    const { type, params } = ev.action;
+    const p = params || {};
+    if (type === "playAction") {
+      if (typeof p.goto === "number") step = Math.max(0, Math.min(count - 1, p.goto));
+      else step = step < 0 ? 0 : Math.max(0, Math.min(count - 1, step + (typeof p.delta === "number" ? p.delta : 1)));
+    } else if (type === "stopAction") step = -1;
+    else if (type === "updateAction") data = { ...data, ...(p.data || {}) };
+    else if (type === "customAction") {
+      const act = (scene.actions || []).find((x) => x.id === p.id);
+      for (const fx of (act && act.effects) || []) effects.push({ target: fx.target, type: fx.type, ms: Math.max(50, fx.ms || 600), delay: fx.delay || 0, t0: ev.timestamp });
+    }
+    for (const e of els) {
+      const vis = step >= 0 && inStep(e, step);
+      if (vis !== shown.get(e.id)) { shown.set(e.id, vis); last.set(e.id, { dir: vis ? "in" : "out", t0: ev.timestamp }); }
+    }
+  }
+  return {
+    data,
+    step,
+    elements: els.map((e) => ({ id: e.id, dir: last.has(e.id) ? last.get(e.id).dir : null, t0: last.has(e.id) ? last.get(e.id).t0 : 0 })),
+    effects: effects.filter((f) => T - f.t0 < f.delay + f.ms),
+  };
+}
+
 function applyBox(el, e) {
   const s = el.style;
   s.position = "absolute";
@@ -218,6 +259,44 @@ export function renderScene(root, scene, data, opts = {}) {
       it.anims.push(a);
     }
   };
+  /** Nicht-Echtzeit: Zustand zum Zeitpunkt `T` ms nach `schedule` anhalten und zeigen (Antwort, sobald das Bild steht). */
+  const seekTo = async (schedule, T, baseData) => {
+    const plan = planAt(scene, schedule, T, baseData);
+    for (const it of items) {
+      clear(it);
+      paint(it.inner, it.e, plan.data);
+      it.shown = false;
+      const st = plan.elements.find((x) => x.id === it.e.id);
+      const vis = st && st.dir === "in" ? "visible" : "hidden";
+      if (it.e.kind === "zone") it.wrap.style.visibility = vis;
+      it.inner.style.visibility = vis;
+      if (!st || !st.dir) continue;
+      const spec = it.e.anim && it.e.anim[st.dir];
+      const kf = spec ? keyframesFor(spec.type, st.dir) : null;
+      if (!kf) continue;
+      it.inner.style.visibility = "visible"; // Ausblenden: bis zum Ende sichtbar, Endzustand verbirgt per Keyframe
+      const a = it.inner.animate(kf, { duration: spec.ms ?? 400, delay: spec.delay ?? 0, easing: spec.ease || "ease-out", fill: "both" });
+      a.pause();
+      a.currentTime = Math.max(0, T - st.t0);
+      it.anims.push(a);
+      if (st.dir === "out" && T - st.t0 >= (spec.delay ?? 0) + (spec.ms ?? 400)) it.inner.style.visibility = "hidden";
+    }
+    fitAll();
+    for (const fx of plan.effects) {
+      const it = items.find((i) => i.e.id === fx.target);
+      const kf = effectKeyframes(fx.type);
+      if (!it || !kf) continue;
+      const a = it.inner.animate(kf, { duration: fx.ms, delay: fx.delay, easing: "ease-in-out" });
+      a.pause();
+      a.currentTime = T - fx.t0;
+      it.anims.push(a);
+    }
+    await new Promise((r) => {
+      const t = setTimeout(r, 80);
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); }));
+    });
+    return plan;
+  };
   const unscrub = () => { for (const it of items) { clear(it); it.inner.style.visibility = "visible"; } };
   return {
     stage,
@@ -225,6 +304,7 @@ export function renderScene(root, scene, data, opts = {}) {
     action,
     scrub,
     unscrub,
+    seekTo,
     goto,
     play: (step = 0) => goto(step),
     stop: () => Promise.all(items.filter((it) => it.shown).map((it) => { it.shown = false; return run(it, "out"); })),
@@ -245,8 +325,17 @@ export function createSceneElement(scene, base) {
     }
     async load(p) {
       this._data = (p && p.data) || {};
+      this._base = this._data;
       this._h = renderScene(this.shadowRoot, scene, this._data, { resolveAsset: (f) => new URL(f, base).href });
       await this._h.ready;
+      return { statusCode: 200 };
+    }
+    async setActionsSchedule(p) {
+      this._sched = (p && Array.isArray(p.schedule)) ? p.schedule : [];
+      return { statusCode: 200 };
+    }
+    async goToTime(p) {
+      await this._h.seekTo(this._sched || [], Number(p && p.timestamp) || 0, this._base);
       return { statusCode: 200 };
     }
     async dispose() { if (this._h) this._h.destroy(); return { statusCode: 200 }; }

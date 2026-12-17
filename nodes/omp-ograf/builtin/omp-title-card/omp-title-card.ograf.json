@@ -1,7 +1,7 @@
 {
   "$schema": "https://ograf.ebu.io/v1/specification/json-schemas/graphics/schema.json",
   "id": "omp-title-card",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "OMP_Titelkarte (Vollbild)",
   "description": "Vollbild-Titel mit Untertitel auf farbigem Grund, z. B. Sendungsbeginn, Pausenkarte, Bumper. Blendet weich ein/aus.",
   "author": {
@@ -9,7 +9,7 @@
   },
   "main": "omp-title-card.js",
   "supportsRealTime": true,
-  "supportsNonRealTime": false,
+  "supportsNonRealTime": true,
   "stepCount": 1,
   "schema": {
     "type": "object",

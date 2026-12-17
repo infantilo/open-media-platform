@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"sort"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playlistdoc"
@@ -37,6 +38,9 @@ func directPlayout(d Doc, rate review.Rate, sources map[string]Source) ([]Playou
 	}
 	if len(d.Track(TrackA2)) > 0 {
 		reason("Voice-over/Atmo auf Spur A2")
+	}
+	if len(d.Graphics) > 0 {
+		reason("Grafiken auf der Zeitleiste")
 	}
 	ton := map[string]Clip{}
 	a1 := d.Track(TrackA1)
@@ -128,6 +132,33 @@ func buildOTIO(title string, d Doc, rate review.Rate, sources map[string]Source)
 			pos = c.End()
 		}
 		tracks = append(tracks, map[string]any{"OTIO_SCHEMA": "Track.1", "name": t.name, "kind": t.kind, "children": children})
+	}
+	if len(d.Graphics) > 0 {
+		// Grafikspur: Gap/Clip ohne Medium; die Vorlage steht in metadata.omp.graphic und lässt sich anderswo neu erzeugen.
+		gs := append([]Gfx(nil), d.Graphics...)
+		sort.SliceStable(gs, func(i, j int) bool { return gs[i].At < gs[j].At })
+		children := []any{}
+		pos := int64(0)
+		for _, g := range gs {
+			if g.At < pos {
+				continue // überlagerte Grafiken passen nicht auf eine Spur; sie stehen unten in den Metadaten der Zeitleiste
+			}
+			if g.At > pos {
+				children = append(children, map[string]any{"OTIO_SCHEMA": "Gap.1", "name": "", "source_range": tr(0, g.At-pos)})
+			}
+			var data any
+			_ = json.Unmarshal(g.Data, &data)
+			name := g.Label
+			if name == "" {
+				name = g.Ref
+			}
+			children = append(children, map[string]any{"OTIO_SCHEMA": "Clip.2", "name": name, "source_range": tr(0, g.Len),
+				"media_references":           map[string]any{"DEFAULT_MEDIA": map[string]any{"OTIO_SCHEMA": "MissingReference.1", "name": name}},
+				"active_media_reference_key": "DEFAULT_MEDIA",
+				"metadata":                   map[string]any{"omp": map[string]any{"graphic": map[string]any{"ref": g.Ref, "version": g.Version, "data": data, "steps": g.Steps}}}})
+			pos = g.End()
+		}
+		tracks = append(tracks, map[string]any{"OTIO_SCHEMA": "Track.1", "name": "G1", "kind": "Video", "children": children})
 	}
 	return map[string]any{"OTIO_SCHEMA": "Timeline.1", "name": title, "tracks": map[string]any{"OTIO_SCHEMA": "Stack.1", "name": "tracks", "children": tracks}}
 }

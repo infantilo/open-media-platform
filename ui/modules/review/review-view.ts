@@ -79,7 +79,7 @@ class ReviewView extends HTMLElement {
   connectedCallback() {
     deckTabRegister("review", "Review", this); // Stream Deck: Tab für diese Ansicht (Belegung: deck-logic.ts)
     // eigener Scrollbereich: nur die Ansicht scrollt, die Alarmleiste darunter bleibt stehen
-    this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px;";
+    this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px 56px;";
     if (this.#loaded) {
       this.#start();
       return;

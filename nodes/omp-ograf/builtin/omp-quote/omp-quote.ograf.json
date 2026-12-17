@@ -1,7 +1,7 @@
 {
   "$schema": "https://ograf.ebu.io/v1/specification/json-schemas/graphics/schema.json",
   "id": "omp-quote",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "OMP_Zitat",
   "description": "Zitat mit Urheber im unteren Drittel auf halbtransparentem Grund.",
   "author": {
@@ -9,7 +9,7 @@
   },
   "main": "omp-quote.js",
   "supportsRealTime": true,
-  "supportsNonRealTime": false,
+  "supportsNonRealTime": true,
   "stepCount": 1,
   "schema": {
     "type": "object",

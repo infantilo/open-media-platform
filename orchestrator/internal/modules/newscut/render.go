@@ -37,7 +37,7 @@ func seconds(frames int64, r review.Rate) string {
 }
 
 // buildRender baut die ffmpeg-Argumente für die Zeitleiste. Lücken sind schwarz bzw. still; Ausgabe ist progressiv.
-func buildRender(d Doc, rate review.Rate, width, height int, prof RenderProfile, sources map[string]Source, out string) ([]string, error) {
+func buildRender(d Doc, rate review.Rate, width, height int, prof RenderProfile, sources map[string]Source, out string, layers ...gfxLayer) ([]string, error) {
 	total := d.Length()
 	if total == 0 {
 		return nil, fmt.Errorf("%w: die Zeitleiste ist leer", ErrValidation)
@@ -92,7 +92,28 @@ func buildRender(d Doc, rate review.Rate, width, height int, prof RenderProfile,
 	if total > pos {
 		black(total - pos)
 	}
-	graph = append(graph, fmt.Sprintf("%sconcat=n=%d:v=1:a=0[vout]", strings.Join(video, ""), len(video)))
+	vlabel := "[vout]"
+	if len(layers) > 0 {
+		vlabel = "[vbase]"
+	}
+	graph = append(graph, fmt.Sprintf("%sconcat=n=%d:v=1:a=0%s", strings.Join(video, ""), len(video), vlabel))
+	// Grafikspur: Bildfolgen mit Alpha (concat-Listen) ab ihrem Beginn über das Bild legen; vor/nach der Grafik bleibt das Bild unberührt.
+	for i, l := range layers {
+		args = append(args, "-f", "concat", "-safe", "0", "-i", l.List)
+		in := n
+		n++
+		g := fmt.Sprintf("[gl%d]", i)
+		graph = append(graph, fmt.Sprintf("[%d:v]format=rgba,fps=%s,scale=%d:%d,setpts=PTS-STARTPTS+%s/TB%s", in, fps, width, height, seconds(l.At, rate), g))
+		next := "[vout]"
+		if i < len(layers)-1 {
+			next = fmt.Sprintf("[vo%d]", i)
+		}
+		src := vlabel
+		if i > 0 {
+			src = fmt.Sprintf("[vo%d]", i-1)
+		}
+		graph = append(graph, fmt.Sprintf("%s%soverlay=eof_action=pass:format=auto,format=%s%s", src, g, prof.PixFmt, next))
+	}
 
 	graph = append(graph, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=end_sample=%d[abase]", samples(total, rate)))
 	mix := []string{"[abase]"}

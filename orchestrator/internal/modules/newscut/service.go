@@ -127,12 +127,22 @@ func (s *service) render(ctx context.Context, r Render) (path, assetID string, e
 	}
 	part := path + ".part"
 	defer os.Remove(part)
-	args, err := buildRender(r.Doc, p.Rate, p.Width, p.Height, prof, src, "file:"+part)
+	rctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
+	defer cancel()
+	w, h := p.Width, p.Height
+	if prof.Width > 0 {
+		w, h = prof.Width, prof.Height
+	}
+	gdir := filepath.Join(s.dir, "gfx", r.ID)
+	layers, err := renderGraphics(rctx, r.Doc, p.Rate, w, h, gdir)
+	defer os.RemoveAll(gdir)
 	if err != nil {
 		return "", "", err
 	}
-	rctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
-	defer cancel()
+	args, err := buildRender(r.Doc, p.Rate, p.Width, p.Height, prof, src, "file:"+part, layers...)
+	if err != nil {
+		return "", "", err
+	}
 	totalS := float64(r.Doc.Length()) * float64(p.Rate.Den) / float64(p.Rate.Num)
 	class := jobrun.ClassBatch // fertige Fassungen: Klasse batch (weicht Live-Last aus)
 	if r.Profile == "preview" {

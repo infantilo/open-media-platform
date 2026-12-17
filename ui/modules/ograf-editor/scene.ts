@@ -520,7 +520,8 @@ export function applyScene(files: Files, id: string, scene: Scene, runtime: stri
     try {
       const m = JSON.parse(out[mname]);
       const steps = Math.max(1, scene.stepCount ?? 1);
-      const next: Record<string, unknown> = { ...m, main: `${id}.js`, stepCount: steps };
+      // Die Laufzeit kann `goToTime`/`setActionsSchedule` (OGraf Nicht-Echtzeit) → Vorlagen aus der Leinwand melden es
+      const next: Record<string, unknown> = { ...m, main: `${id}.js`, stepCount: steps, supportsNonRealTime: true };
       const acts = (scene.actions ?? []).map((a) => ({ id: a.id, name: a.name }));
       if (acts.length) next.customActions = acts;
       else delete next.customActions;

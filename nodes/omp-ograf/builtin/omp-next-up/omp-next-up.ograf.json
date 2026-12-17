@@ -1,7 +1,7 @@
 {
   "$schema": "https://ograf.ebu.io/v1/specification/json-schemas/graphics/schema.json",
   "id": "omp-next-up",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "OMP_Gleich / Danach",
   "description": "Hinweis auf die nächste Sendung: Label (z. B. DANACH), Titel und Uhrzeit, unten rechts.",
   "author": {
@@ -9,7 +9,7 @@
   },
   "main": "omp-next-up.js",
   "supportsRealTime": true,
-  "supportsNonRealTime": false,
+  "supportsNonRealTime": true,
   "stepCount": 1,
   "schema": {
     "type": "object",

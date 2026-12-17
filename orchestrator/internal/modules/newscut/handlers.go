@@ -72,6 +72,18 @@ func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 		}
 		writeJSON(w, 200, map[string]any{"sources": list})
 	})
+	rt.Handle("GET "+base+"/graphics/templates", view, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"templates": listTemplates(templatesDir())})
+	})
+	rt.Handle("GET "+base+"/graphics/templates/{id}/scene", view, func(w http.ResponseWriter, r *http.Request) {
+		b, ok := readScene(templatesDir(), r.PathValue("id"))
+		if !ok {
+			writeJSON(w, 404, map[string]any{"error": "keine Szene"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(b)
+	})
 	rt.Handle("GET "+base+"/projects", view, func(w http.ResponseWriter, r *http.Request) {
 		list, err := s.st.list(r.Context())
 		if err != nil {

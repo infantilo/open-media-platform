@@ -1,0 +1,74 @@
+// Grafikspur des News Cut (Platz „graphics“, Entwurf docs/contracts/CONTRACT-GRAPHICS.md): reine Logik, DOM-frei.
+// Eine Grafik = Vorlage + Feldwerte + Beginn/Länge in Projekt-Bildern; mehrstufige Vorlagen haben „Fortsetzen“-Marken (Bilder ab Beginn).
+
+export interface Gfx {
+  id: string;
+  ref: string;
+  version?: string;
+  label?: string;
+  at: number;
+  len: number;
+  data?: Record<string, unknown>;
+  steps?: number[];
+}
+
+export const gfxEnd = (g: Gfx): number => g.at + g.len;
+
+/** Grafiken, die im Bild `frame` sichtbar sind (untere zuerst: spätere Einträge liegen oben). */
+export function gfxAt(gs: Gfx[], frame: number): Gfx[] {
+  return gs.filter((g) => frame >= g.at && frame < gfxEnd(g));
+}
+
+export interface Action {
+  timestamp: number;
+  action: { type: "playAction" | "stopAction"; params: Record<string, unknown> };
+}
+
+/**
+ * Zeitplan nach OGraf (`setActionsSchedule`): Einblenden bei 0, je Marke einen Schritt weiter, Ausblenden so, dass die
+ * Ausblendung am letzten Bild endet (`outMs` = Dauer der Ausblendung der Vorlage).
+ */
+export function scheduleFor(g: Gfx, fps: number, outMs: number): Action[] {
+  const ms = (f: number) => Math.round((f * 1000) / fps);
+  const total = ms(g.len);
+  const out: Action[] = [{ timestamp: 0, action: { type: "playAction", params: {} } }];
+  for (const s of g.steps ?? []) if (s > 0 && s < g.len) out.push({ timestamp: ms(s), action: { type: "playAction", params: {} } });
+  out.push({ timestamp: Math.max(ms(g.steps?.length ? g.steps[g.steps.length - 1] : 0), total - Math.max(0, outMs)), action: { type: "stopAction", params: {} } });
+  return out;
+}
+
+/** Zeit der Vorlage (ms) im Projektbild `frame`. */
+export const timeMs = (g: Gfx, frame: number, fps: number): number => Math.max(0, Math.round(((frame - g.at) * 1000) / fps));
+
+/** Längste Ausblende-Dauer (ms) einer Designer-Szene (Verzögerung + Dauer je Element). */
+export function sceneOutMs(scene: { elements?: { anim?: { out?: { ms?: number; delay?: number } } }[] } | null | undefined): number {
+  let m = 0;
+  for (const e of scene?.elements ?? []) {
+    const o = e.anim?.out;
+    if (o) m = Math.max(m, (o.delay ?? 0) + (o.ms ?? 400));
+  }
+  return m;
+}
+
+/** „Fortsetzen“-Marken aus Texteingabe („40, 80“): aufsteigend, innerhalb der Länge, ganzzahlig. */
+export function parseSteps(text: string, len: number): number[] {
+  const out: number[] = [];
+  for (const part of text.split(/[,;\s]+/)) {
+    const n = Math.round(Number(part));
+    if (part !== "" && Number.isFinite(n) && n > 0 && n < len && (out.length === 0 || n > out[out.length - 1])) out.push(n);
+  }
+  return out;
+}
+
+/** Ändert die Grafik `id`; Länge mindestens 1, Beginn mindestens 0, Marken außerhalb der Länge entfallen. */
+export function changeGfx(gs: Gfx[], id: string, patch: Partial<Gfx>): Gfx[] {
+  return gs.map((g) => {
+    if (g.id !== id) return g;
+    const n = { ...g, ...patch };
+    n.at = Math.max(0, Math.round(n.at));
+    n.len = Math.max(1, Math.round(n.len));
+    n.steps = (n.steps ?? []).filter((s) => s > 0 && s < n.len);
+    if (!n.steps.length) delete n.steps;
+    return n;
+  });
+}

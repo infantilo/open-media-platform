@@ -1,0 +1,98 @@
+// Vorschau der Grafikspur im Monitor: jede aktive Grafik wird mit der Laufzeit der Vorlagen (`ograf-editor/runtime.js`, dieselbe
+// Datei, die in den Vorlagen der Sendung steckt) gezeichnet und per `seekTo` (OGraf `setActionsSchedule` + `goToTime`) auf den
+// Zeitpunkt der Zeitleiste gestellt. Vorlagen mit eigenem Code (ohne Szene) zeigen nur eine Markierung.
+// deno-lint-ignore-file no-explicit-any
+import { renderScene } from "../ograf-editor/runtime.js";
+import { type Gfx, gfxAt, scheduleFor, sceneOutMs, timeMs } from "./gfx-logic.ts";
+import { loadScene } from "./gfx-source.ts";
+
+interface Live {
+  g: Gfx;
+  host: HTMLElement;
+  handle: any;
+  outMs: number;
+  sig: string;
+}
+
+export class GfxOverlay {
+  readonly el = document.createElement("div");
+  #live = new Map<string, Live>();
+  #busy = false;
+  #next: { gs: Gfx[]; frame: number; fps: number } | null = null;
+
+  constructor() {
+    this.el.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden;";
+    this.el.setAttribute("data-role", "nc-gfx-overlay");
+  }
+
+  clear() {
+    for (const l of this.#live.values()) {
+      l.handle?.destroy();
+      l.host.remove();
+    }
+    this.#live.clear();
+  }
+
+  /** Stellt die Grafiken auf Bild `frame`. Überholte Aufrufe werden zusammengefasst (nur der letzte zählt). */
+  show(gs: Gfx[], frame: number, fps: number): void {
+    this.#next = { gs, frame, fps };
+    if (!this.#busy) void this.#run();
+  }
+
+  async #run() {
+    this.#busy = true;
+    try {
+      while (this.#next) {
+        const { gs, frame, fps } = this.#next;
+        this.#next = null;
+        await this.#apply(gs, frame, fps);
+      }
+    } finally {
+      this.#busy = false;
+    }
+  }
+
+  async #apply(gs: Gfx[], frame: number, fps: number) {
+    const active = gfxAt(gs, frame);
+    const ids = new Set(active.map((g) => g.id));
+    for (const [id, l] of this.#live) {
+      if (!ids.has(id)) {
+        l.handle?.destroy();
+        l.host.remove();
+        this.#live.delete(id);
+      }
+    }
+    for (const g of active) {
+      let l = this.#live.get(g.id);
+      const sig = JSON.stringify([g.ref, g.data, g.steps, g.len]);
+      if (l && l.sig !== sig) {
+        l.handle?.destroy();
+        l.host.remove();
+        this.#live.delete(g.id);
+        l = undefined;
+      }
+      if (!l) {
+        const host = document.createElement("div");
+        host.style.cssText = "position:absolute;inset:0;";
+        this.el.append(host);
+        const scene = await loadScene(g.ref);
+        let handle: any = null;
+        let outMs = 0;
+        if (scene) {
+          const width = () => this.el.clientWidth || scene.width;
+          handle = renderScene(host, scene, g.data ?? {}, { scale: () => width() / scene.width });
+          await handle.ready;
+          outMs = sceneOutMs(scene);
+        } else {
+          const mark = document.createElement("div");
+          mark.textContent = `▣ ${g.label ?? g.ref}`;
+          mark.style.cssText = "position:absolute;left:6%;bottom:8%;padding:2px 8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;";
+          host.append(mark);
+        }
+        l = { g, host, handle, outMs, sig };
+        this.#live.set(g.id, l);
+      }
+      if (l.handle) await l.handle.seekTo(scheduleFor(g, fps, l.outMs), timeMs(g, frame, fps), g.data ?? {});
+    }
+  }
+}

@@ -5,6 +5,10 @@ import type { AdapterLayout, LayoutContext, StreamDeckAdapter } from "../../shel
 import { layoutNewsCut, type NcAct, type NcDeckState, type NcLayout } from "./deck-logic.ts";
 import { clipVolume, laneAt } from "./live-logic.ts";
 import { GaplessAudio, unlockAudio } from "./gapless-audio.ts";
+import { buildFields, defaultsOf, type FieldEditor } from "../../kit/gfx-fields.ts";
+import { changeGfx, type Gfx, gfxEnd, parseSteps } from "./gfx-logic.ts";
+import { GfxOverlay } from "./gfx-preview.ts";
+import { listTemplates, type Template } from "./gfx-source.ts";
 import {
   change,
   type Clip,
@@ -41,7 +45,7 @@ interface Project {
   rate: Rate;
   width: number;
   height: number;
-  doc: { clips: Clip[] };
+  doc: { clips: Clip[]; graphics?: Gfx[] };
   revision: number;
   updatedBy: string;
   updatedAt: string;
@@ -290,6 +294,10 @@ class NewsCutView extends HTMLElement {
   // Bild an der Einfügemarke (rote Linie): fester Monitor neben der Zeitleiste.
   #cursorPlayer = new SegmentPlayer();
   #cursorWanted: { ref: string; frame: number; rate: Rate } | null = null;
+  #gfx = new GfxOverlay();
+  #templates: Template[] = [];
+  #selectedGfx = "";
+  #gfxForm: FieldEditor | null = null;
   #cursorLabel = el("div", DIM + "min-height:2.6em;font-family:ui-monospace,monospace;");
 
   // Teile des Editors, die einzeln neu gezeichnet werden
@@ -299,7 +307,7 @@ class NewsCutView extends HTMLElement {
   #marks = el("div", "font-family:ui-monospace,monospace;font-size:var(--omp-font-size-sm);min-height:1.4em;");
   #scrub = el("input", "width:100%;margin:4px 0;box-sizing:border-box;min-width:0;");
   #timeline = el("div", "overflow-x:auto;");
-  #inspector = el("div", BOX + "width:260px;flex-shrink:0;");
+  #inspector = el("div", BOX + "width:100%;");
   #preview = el("video", "width:100%;aspect-ratio:16/9;background:#000;display:block;");
   #previewFollow = false;
   #previewRaf = 0;
@@ -309,12 +317,13 @@ class NewsCutView extends HTMLElement {
   connectedCallback() {
     if (!this.#previewFollow) this.#followPreview();
     deckTabRegister("newscut", "News Cut", this); // Stream Deck: Tab für diese Ansicht (Belegung: deck-logic.ts)
-    this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px;";
+    this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px 56px;";
     this.tabIndex = -1;
     if (this.#data) void this.#pollJobs();
     else void this.#showList();
   }
   disconnectedCallback() {
+    this.#closeGfxDialog();
     this.#stopLive();
     this.#preview.pause();
     deckTabUnregister("newscut");
@@ -452,6 +461,13 @@ class NewsCutView extends HTMLElement {
     this.#undo = [];
     this.#redo = [];
     this.#lastClips = structuredClone(r.data.project.doc.clips);
+    this.#selectedGfx = "";
+    this.#gfx.clear();
+    void listTemplates().then((tp) => {
+      this.#templates = tp;
+      this.#gfxFill();
+      if (this.#data) this.#renderTimeline();
+    });
     this.#current = null;
     this.#cursor = timelineLength(r.data.project.doc.clips);
     this.#previewShown = "";
@@ -564,6 +580,8 @@ class NewsCutView extends HTMLElement {
     tools.append(
       el("span", "font-weight:600;", t("nc.timeline")),
       live,
+      this.#gfxAddControl(),
+      this.#rmBtn,
       btn(t("nc.toEnd"), "nc-cursor-end", () => {
         this.#cursor = timelineLength(p.doc.clips);
         this.#renderTimeline();
@@ -581,9 +599,12 @@ class NewsCutView extends HTMLElement {
     this.#cursorPlayer.video.muted = true;
     this.#cursorWanted = null;
     this.#cursorPlayer.clear();
-    const side = el("div", "display:flex;flex-direction:column;gap:8px;width:260px;flex-shrink:0;");
+    // Der Monitor der Zeitleiste ist das Bild, das beim Abspielen mitläuft (mit Grafiken) — er ist so groß wie die Ausgabe oben
+    const side = el("div", "display:flex;flex-direction:column;gap:8px;width:clamp(420px,38vw,680px);flex-shrink:0;");
     const monitor = el("div", BOX);
-    monitor.append(this.#cursorPlayer.video, this.#cursorLabel);
+    const monScreen = el("div", "position:relative;");
+    monScreen.append(this.#cursorPlayer.video, this.#gfx.el);
+    monitor.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.monitor")), monScreen, this.#cursorLabel);
     side.append(monitor, this.#inspector);
     bottom.append(line, side);
     this.replaceChildren(head, top, bottom);
@@ -855,7 +876,7 @@ class NewsCutView extends HTMLElement {
 
   #renderTimeline() {
     const p = this.#data!.project;
-    const total = Math.max(timelineLength(p.doc.clips), this.#cursor, Math.round(p.rate.num / p.rate.den) * 30);
+    const total = Math.max(timelineLength(p.doc.clips), this.#cursor, Math.round(p.rate.num / p.rate.den) * 30, ...(p.doc.graphics ?? []).map(gfxEnd));
     const scale = this.#drag?.scale ?? Math.max(600, this.#timeline.clientWidth - 110) / total;
     this.#scale = scale;
     const clips = this.#drag?.clips ?? p.doc.clips;
@@ -904,6 +925,7 @@ class NewsCutView extends HTMLElement {
       row.append(label, lane);
       return row;
     });
+    rows.push(this.#gfxRow(width, scale));
     const info = el("div", DIM, `${t("nc.cursor")} ${timecode(this.#cursor, p.rate.num, p.rate.den)} · Σ ${timecode(timelineLength(p.doc.clips), p.rate.num, p.rate.den)}`);
     info.append(el("span", "margin-left:12px;", t("nc.dragHint")));
     // Lineal: Einfügemarke setzen und ziehen, auch wenn darunter Clips liegen.
@@ -931,8 +953,12 @@ class NewsCutView extends HTMLElement {
     });
     ruler.append(el("span", "width:100px;flex-shrink:0;"), bar);
     this.#timeline.replaceChildren(ruler, ...rows, info);
+    this.#rmBtn.disabled = !(this.#selected || this.#selectedGfx);
     this.#deckChanged();
-    if (!this.#drag && !this.#live) this.#showCursorFrame(); // live: der Monitor zeigt die laufende Bildspur
+    if (!this.#drag && !this.#live) {
+      this.#showCursorFrame(); // live: der Monitor zeigt die laufende Bildspur
+      this.#gfx.show(p.doc.graphics ?? [], this.#cursor, p.rate.num / p.rate.den);
+    }
   }
 
   // Vorschaubilder an In und Out eines Video-Clips (feste Größe, unter Titel und Griffen; bei schmalen Clips nur In).
@@ -1041,6 +1067,7 @@ class NewsCutView extends HTMLElement {
         ? move(original, c.id, c.at + delta, grabFrame + delta, e.shiftKey, () => ids[n++] ??= uid())
         : trim(original, c.id, kind, delta, !e.shiftKey, this.#sources.get(c.ref)?.frames);
       this.#selected = c.id;
+      this.#selectedGfx = "";
       if (next) this.#drag = { scale, clips: next };
       else this.#drag ??= { scale, clips: original };
       this.#renderTimeline();
@@ -1058,6 +1085,7 @@ class NewsCutView extends HTMLElement {
       if (this.#data?.project !== p) return;
       if (!moved) {
         this.#selected = c.id;
+        this.#selectedGfx = "";
         this.#renderTimeline();
         return this.#renderInspector();
       }
@@ -1078,6 +1106,11 @@ class NewsCutView extends HTMLElement {
 
   #removeSelected(ripple: boolean) {
     const p = this.#data!.project;
+    if (this.#selectedGfx) {
+      p.doc.graphics = (p.doc.graphics ?? []).filter((g) => g.id !== this.#selectedGfx);
+      this.#selectedGfx = "";
+      return this.#touch();
+    }
     if (!p.doc.clips.some((x) => x.id === this.#selected)) return;
     p.doc.clips = remove(p.doc.clips, this.#selected, ripple);
     this.#selected = "";
@@ -1100,6 +1133,9 @@ class NewsCutView extends HTMLElement {
 
   #renderInspector() {
     const p = this.#data!.project;
+    const gsel = (p.doc.graphics ?? []).find((x) => x.id === this.#selectedGfx);
+    if (this.#gfxDialog && this.#gfxDialog.dataset.gfx !== (gsel?.id ?? "")) this.#closeGfxDialog();
+    if (gsel) return this.#renderGfxInspector(gsel);
     const c = p.doc.clips.find((x) => x.id === this.#selected);
     this.#inspector.replaceChildren(el("div", "font-weight:600;margin-bottom:4px;", t("nc.clip")));
     if (!c) return void this.#inspector.append(el("div", DIM, t("nc.noClip")));
@@ -1141,6 +1177,254 @@ class NewsCutView extends HTMLElement {
       }));
     }
     act.append(btn(t("nc.remove"), "nc-remove", () => drop(false)), btn(t("nc.removeRipple"), "nc-remove-ripple", () => drop(true)));
+    this.#inspector.append(act);
+  }
+
+  // ---- Grafikspur (Platz „graphics“, Entwurf CONTRACT-GRAPHICS.md) ----------------
+
+  #gfxRow(width: number, scale: number): HTMLDivElement {
+    const p = this.#data!.project;
+    const row = el("div", "display:flex;align-items:center;gap:4px;margin-bottom:3px;");
+    const label = el("span", DIM + "width:100px;flex-shrink:0;", t("nc.trackG1"));
+    const lane = el("div", `position:relative;height:30px;width:${width}px;flex-shrink:0;background:rgba(128,128,128,0.12);cursor:text;`);
+    lane.setAttribute("data-role", "nc-lane-g1");
+    lane.addEventListener("click", (e) => this.#setCursor((e.clientX - lane.getBoundingClientRect().left) / scale, scale));
+    for (const g of p.doc.graphics ?? []) {
+      const name = g.label || this.#templates.find((x) => x.id === g.ref)?.label || g.ref;
+      const box = el(
+        "div",
+        `position:absolute;top:1px;bottom:1px;left:${g.at * scale}px;width:${Math.max(4, g.len * scale)}px;overflow:hidden;white-space:nowrap;` +
+          `font-size:var(--omp-font-size-xs);padding:0 8px;box-sizing:border-box;cursor:grab;color:#fff;background:#7d3a6a;` +
+          `border:2px solid ${g.id === this.#selectedGfx ? "#fff" : "transparent"};touch-action:none;user-select:none;`,
+        name,
+      );
+      box.title = name;
+      box.setAttribute("data-role", "nc-gfx");
+      for (const m of g.steps ?? []) box.append(el("span", `position:absolute;top:0;bottom:0;left:${m * scale}px;width:1px;background:rgba(255,255,255,.8);`));
+      // Kanten ziehen: links = Beginn (Ende bleibt), rechts = Länge
+      for (const side of ["in", "out"] as const) {
+        const grip = el("div", `position:absolute;top:0;bottom:0;${side === "in" ? "left" : "right"}:0;width:7px;max-width:40%;cursor:ew-resize;background:rgba(255,255,255,0.35);`);
+        grip.setAttribute("data-role", `nc-gfx-trim-${side}`);
+        grip.title = t("nc.dragHint");
+        grip.addEventListener("pointerdown", (down) => {
+          if (down.button !== 0) return;
+          down.preventDefault();
+          down.stopPropagation();
+          this.#selectedGfx = g.id;
+          this.#selected = "";
+          const start = down.clientX, at0 = g.at, len0 = g.len, end0 = g.at + g.len;
+          let moved = false;
+          const move = (e: PointerEvent) => {
+            moved = true;
+            const d = Math.round((e.clientX - start) / scale);
+            const patch = side === "out" ? { len: len0 + d } : { at: Math.min(at0 + d, end0 - 1), len: end0 - Math.min(Math.max(0, at0 + d), end0 - 1) };
+            p.doc.graphics = changeGfx(p.doc.graphics ?? [], g.id, patch);
+            const n = (p.doc.graphics ?? []).find((x) => x.id === g.id)!;
+            box.style.left = `${n.at * scale}px`;
+            box.style.width = `${Math.max(4, n.len * scale)}px`;
+          };
+          const end = () => {
+            removeEventListener("pointermove", move);
+            removeEventListener("pointerup", end);
+            removeEventListener("pointercancel", end);
+            if (moved) this.#touch();
+            else {
+              this.#renderTimeline();
+              this.#renderInspector();
+            }
+          };
+          addEventListener("pointermove", move);
+          addEventListener("pointerup", end);
+          addEventListener("pointercancel", end);
+        });
+        box.append(grip);
+      }
+      box.addEventListener("click", (e) => e.stopPropagation());
+      box.addEventListener("pointerdown", (down) => {
+        if (down.button !== 0) return;
+        down.preventDefault();
+        down.stopPropagation();
+        // Doppelklick selbst erkennen: der erste Klick baut die Zeitleiste neu auf, das Element für `dblclick` wäre schon ersetzt
+        const now = performance.now();
+        const twice = this.#gfxDown.id === g.id && now - this.#gfxDown.t < 450;
+        this.#gfxDown = { id: g.id, t: now };
+        this.#selectedGfx = g.id;
+        this.#selected = "";
+        if (twice) {
+          this.#renderInspector();
+          this.#openGfxDialog(g.id);
+          return;
+        }
+        const start = down.clientX, at0 = g.at;
+        let moved = false;
+        const move = (e: PointerEvent) => {
+          if (!moved && Math.abs(e.clientX - start) < 3) return;
+          moved = true;
+          const d = Math.round((e.clientX - start) / scale);
+          p.doc.graphics = changeGfx(p.doc.graphics ?? [], g.id, { at: at0 + d });
+          box.style.left = `${Math.max(0, at0 + d) * scale}px`;
+        };
+        const end = () => {
+          removeEventListener("pointermove", move);
+          removeEventListener("pointerup", end);
+          removeEventListener("pointercancel", end);
+          if (moved) this.#touch();
+          else {
+            this.#renderTimeline();
+            this.#renderInspector();
+          }
+        };
+        addEventListener("pointermove", move);
+        addEventListener("pointerup", end);
+        addEventListener("pointercancel", end);
+      });
+      lane.append(box);
+    }
+    const line = el("div", `position:absolute;top:0;bottom:0;left:${this.#cursor * scale}px;width:2px;background:var(--omp-error);pointer-events:none;`);
+    line.dataset.cursorOffset = "0";
+    lane.append(line);
+    row.append(label, lane);
+    return row;
+  }
+
+  #gfxAddControl(): HTMLElement {
+    const box = el("span", ROW);
+    const sel = el("select", "max-width:180px;");
+    sel.setAttribute("data-role", "nc-gfx-template");
+    const fill = () => {
+      sel.replaceChildren(...(this.#templates.length ? this.#templates : [{ id: "", label: t("nc.gfxNone") }]).map((x) => {
+        const o = el("option", "", x.label);
+        o.value = x.id;
+        return o;
+      }));
+    };
+    fill();
+    const add = btn(t("nc.gfxAdd"), "nc-gfx-add", async () => {
+      if (!sel.value) {
+        // Liste war leer (Grafik-Node erst jetzt gestartet?): neu laden, sonst erklären, woran es liegt
+        this.#templates = await listTemplates();
+        fill();
+        if (!sel.value) return void showToast(t("nc.gfxNoNode"));
+      }
+      this.#addGfx(sel.value);
+    });
+    sel.addEventListener("focus", () => void listTemplates().then((tp) => {
+      if (tp.length !== this.#templates.length) {
+        this.#templates = tp;
+        fill();
+      }
+    }));
+    this.#gfxFill = fill;
+    box.append(sel, add);
+    return box;
+  }
+  #gfxFill: () => void = () => {};
+  // Entfernen-Knopf der Zeitleiste: löscht den gewählten Clip bzw. die gewählte Grafik (wie Entf-Taste)
+  #rmBtn = (() => {
+    const b = btn(t("nc.remove"), "nc-remove-timeline", () => this.#removeSelected(false));
+    b.disabled = true;
+    b.title = t("nc.removeHint");
+    return b;
+  })();
+
+  #addGfx(templateId: string) {
+    const p = this.#data!.project;
+    const tp = this.#templates.find((x) => x.id === templateId);
+    if (!tp) return;
+    const fps = p.rate.num / p.rate.den;
+    const g: Gfx = { id: uid(), ref: tp.id, label: tp.label, at: this.#cursor, len: Math.round(fps * 5), data: defaultsOf(tp.schema) };
+    p.doc.graphics = [...(p.doc.graphics ?? []), g];
+    this.#selectedGfx = g.id;
+    this.#selected = "";
+    this.#touch();
+    if (tp.schema?.properties && Object.keys(tp.schema.properties).length) this.#openGfxDialog(g.id); // gleich die Felder ausfüllen
+  }
+
+  // Eigenschaften-Dialog: frei stehendes, nicht-modales Fenster rechts oben (Monitor und Zeitleiste bleiben bedienbar, Eingaben wirken
+  // sofort im Monitor). Esc oder ✕ schließt; Auswahl einer anderen Grafik oder eines Clips schließt ebenfalls.
+  #gfxDown = { id: "", t: 0 };
+  #gfxDialog: HTMLDialogElement | null = null;
+  #closeGfxDialog() {
+    this.#gfxDialog?.close();
+    this.#gfxDialog?.remove();
+    this.#gfxDialog = null;
+    this.#gfxForm = null;
+  }
+  #openGfxDialog(id: string) {
+    const p = this.#data!.project;
+    const g = (p.doc.graphics ?? []).find((x) => x.id === id);
+    const tp = g && this.#templates.find((x) => x.id === g.ref);
+    if (!g || !tp) return;
+    this.#closeGfxDialog();
+    const dlg = document.createElement("dialog");
+    dlg.setAttribute("data-role", "nc-gfx-dialog");
+    dlg.dataset.gfx = id;
+    dlg.style.cssText = "position:fixed;inset:56px 16px auto auto;margin:0;width:560px;max-width:calc(100vw - 32px);min-height:min(420px,calc(100vh - 100px));max-height:calc(100vh - 80px);display:flex;flex-direction:column;" +
+      "padding:0;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg-2,#1c1f22);color:var(--omp-text,#e8eaed);box-shadow:none;";
+    const head = el("div", "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--omp-border);font-weight:600;");
+    const close = btn("✕", "nc-gfx-dialog-close", () => this.#closeGfxDialog());
+    close.title = t("nc.close");
+    head.append(el("span", "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", `${t("nc.gfx")}: ${tp.label}`), close);
+    const body = el("div", "overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;flex:1;");
+    this.#gfxForm = buildFields(tp.schema, g.data ?? {}, () => {
+      // Eingaben sofort in der Vorschau zeigen; Zeitleiste und Inspektor bleiben stehen (Tippen nicht unterbrechen)
+      p.doc.graphics = changeGfx(p.doc.graphics ?? [], g.id, { data: this.#gfxForm!.get() as Record<string, unknown> });
+      this.#dirty = true;
+      this.#state.textContent = t("nc.dirty");
+      this.#gfx.show(p.doc.graphics, this.#cursor, p.rate.num / p.rate.den);
+      this.#showOutStale();
+    }, { add: t("nc.gfxAddItem"), remove: t("nc.remove") });
+    body.append(this.#gfxForm.el);
+    dlg.append(head, body);
+    dlg.addEventListener("close", () => {
+      if (this.#gfxDialog === dlg) this.#gfxDialog = null;
+    });
+    dlg.addEventListener("keydown", (e) => e.stopPropagation()); // Pfeil-/Lösch-Tasten gehören den Feldern, nicht der Zeitleiste
+    this.append(dlg);
+    dlg.show();
+    this.#gfxDialog = dlg;
+    dlg.querySelector<HTMLElement>("input,select,textarea")?.focus();
+  }
+
+  #renderGfxInspector(g: Gfx) {
+    const p = this.#data!.project;
+    const tp = this.#templates.find((x) => x.id === g.ref);
+    this.#inspector.replaceChildren(el("div", "font-weight:600;margin-bottom:4px;", t("nc.gfx")), el("div", DIM, tp?.label ?? g.ref));
+    const patch = (x: Partial<Gfx>) => {
+      p.doc.graphics = changeGfx(p.doc.graphics ?? [], g.id, x);
+      this.#touch();
+    };
+    const num = (key: "at" | "len", label: string) => {
+      const row = el("label", "display:flex;justify-content:space-between;gap:6px;margin-top:4px;align-items:center;");
+      const i = el("input", "width:90px;");
+      i.type = "number";
+      i.setAttribute("data-role", `nc-gfx-${key}`);
+      i.value = String(g[key]);
+      i.addEventListener("change", () => Number.isFinite(Number(i.value)) && patch({ [key]: Number(i.value) }));
+      row.append(el("span", "", label), i);
+      this.#inspector.append(row);
+    };
+    num("at", t("nc.at"));
+    num("len", t("nc.gfxLen"));
+    if ((tp?.stepCount ?? 1) > 1 || g.steps?.length) {
+      const row = el("label", "display:flex;justify-content:space-between;gap:6px;margin-top:4px;align-items:center;");
+      const i = el("input", "width:110px;");
+      i.setAttribute("data-role", "nc-gfx-steps");
+      i.title = t("nc.gfxStepsHint");
+      i.value = (g.steps ?? []).join(", ");
+      i.addEventListener("change", () => patch({ steps: parseSteps(i.value, g.len) }));
+      row.append(el("span", "", t("nc.gfxSteps")), i);
+      this.#inspector.append(row);
+    }
+    const hasFields = !!tp?.schema?.properties && Object.keys(tp.schema.properties).length > 0;
+    if (hasFields) {
+      const edit = btn(t("nc.gfxEdit"), "nc-gfx-edit", () => this.#openGfxDialog(g.id));
+      edit.className = "omp-btn-primary";
+      edit.style.marginTop = "8px";
+      this.#inspector.append(edit);
+    } else if (!tp) this.#inspector.append(el("div", DIM + "margin-top:6px;", t("nc.gfxNoNode")));
+    const act = el("div", ROW + "margin-top:8px;");
+    act.append(btn(t("nc.remove"), "nc-gfx-remove", () => this.#removeSelected(false)));
     this.#inspector.append(act);
   }
 
@@ -1269,6 +1553,7 @@ class NewsCutView extends HTMLElement {
       const vol = a && !l.muted ? clipVolume(p.doc.clips, a.clip, fi, p.rate) : 0;
       this.#liveFollow(tr, a?.clip ?? null, a?.srcFrame ?? 0, l[tr].seg, l[tr], vol);
     }
+    this.#gfx.show(p.doc.graphics ?? [], fi, fps);
     // Einfügemarke mitführen, ohne die Zeitleiste neu aufzubauen
     for (const m of this.#timeline.querySelectorAll<HTMLElement>("[data-cursor-offset]")) m.style.left = `${f * this.#scale + Number(m.dataset.cursorOffset)}px`;
     this.#cursorLabel.textContent = `▶ ${timecode(fi, p.rate.num, p.rate.den)}`;

@@ -1,6 +1,7 @@
 package newscut
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -43,9 +44,30 @@ type Clip struct {
 func (c Clip) Len() int64 { return c.Out - c.In }
 func (c Clip) End() int64 { return c.At + c.Len() }
 
+// Gfx ist eine Grafik auf der Grafikspur: Vorlage (Platz „graphics“), ihre Felder und die Länge auf der Zeitleiste.
+// Steps sind die „Fortsetzen“-Marken (Bild-Abstand ab At) mehrstufiger Vorlagen. Grafiken dürfen sich überlagern (obere zuletzt).
+type Gfx struct {
+	ID      string          `json:"id"`
+	Ref     string          `json:"ref"`               // Vorlagenkennung des Anbieters
+	Version string          `json:"version,omitempty"` // Version der Vorlage beim Anlegen (Wiedererzeugung)
+	Label   string          `json:"label,omitempty"`
+	At      int64           `json:"at"`
+	Len     int64           `json:"len"`
+	Data    json.RawMessage `json:"data,omitempty"` // Objekt mit den Feldwerten
+	Steps   []int64         `json:"steps,omitempty"`
+}
+
+func (g Gfx) End() int64 { return g.At + g.Len }
+
+const (
+	maxGraphics = 100
+	maxGfxData  = 64 << 10
+)
+
 // Doc ist der Inhalt eines Schnittprojekts.
 type Doc struct {
-	Clips []Clip `json:"clips"`
+	Clips    []Clip `json:"clips"`
+	Graphics []Gfx  `json:"graphics,omitempty"`
 }
 
 // Length: Ende des letzten Clips.
@@ -130,6 +152,7 @@ func Validate(d Doc, rate review.Rate, sources map[string]Source) []string {
 			p = append(p, fmt.Sprintf("%s: Out %d liegt hinter dem verfügbaren Material (%d Bilder)", n, c.Out, s.Frames))
 		}
 	}
+	p = append(p, validateGraphics(d.Graphics)...)
 	for _, t := range []string{TrackV, TrackA1, TrackA2} {
 		cl := d.Track(t)
 		for i := 1; i < len(cl); i++ {
@@ -142,3 +165,42 @@ func Validate(d Doc, rate review.Rate, sources map[string]Source) []string {
 }
 
 func sameRate(a, b review.Rate) bool { return a.Num*b.Den == b.Num*a.Den }
+
+func validateGraphics(gs []Gfx) []string {
+	var p []string
+	if len(gs) > maxGraphics {
+		return []string{fmt.Sprintf("zu viele Grafiken (höchstens %d)", maxGraphics)}
+	}
+	ids := map[string]bool{}
+	for i, g := range gs {
+		n := fmt.Sprintf("Grafik %d", i+1)
+		if g.ID == "" || ids[g.ID] {
+			p = append(p, n+": Kennung fehlt oder ist doppelt")
+		}
+		ids[g.ID] = true
+		if g.Ref == "" || len(g.Ref) > 200 || len(g.Label) > 200 || len(g.Version) > 50 {
+			p = append(p, n+": Vorlage fehlt oder ist zu lang benannt")
+		}
+		if g.At < 0 || g.Len <= 0 || g.At > maxFrames || g.End() > maxFrames {
+			p = append(p, n+": ungültiger Bereich")
+			continue
+		}
+		if len(g.Data) > maxGfxData {
+			p = append(p, n+": Felderdaten zu groß")
+		} else if len(g.Data) > 0 {
+			var o map[string]any
+			if json.Unmarshal(g.Data, &o) != nil || o == nil {
+				p = append(p, n+": Felderdaten sind kein Objekt")
+			}
+		}
+		prev := int64(0)
+		for _, st := range g.Steps {
+			if st <= prev || st >= g.Len {
+				p = append(p, n+": „Fortsetzen“-Marken müssen aufsteigend innerhalb der Grafik liegen")
+				break
+			}
+			prev = st
+		}
+	}
+	return p
+}

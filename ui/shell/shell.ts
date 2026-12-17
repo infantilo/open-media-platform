@@ -279,7 +279,34 @@ function mountUserWidget(root: HTMLElement, username: string, homeHref: string |
     widget.insertBefore(midi.button, deck.button.nextSibling);
     document.body.appendChild(midi.panel);
   }
+  // Engineering-Ansicht: das Widget klappt zu einem kleinen Namensfeld zusammen, sonst verdeckt es Knöpfe unten rechts in den Ansichten
+  // (z. B. Entfernen/Rendern im Schnitt). Operator-Ansichten behalten es offen (Stream-Deck-, MIDI-Knopf, Aufgaben-Badge).
+  if (root.querySelector("omp-app-shell")) collapseUserWidget(widget, username);
   document.body.appendChild(widget);
+}
+
+function collapseUserWidget(widget: HTMLElement, username: string) {
+  const inner = document.createElement("div");
+  inner.style.cssText = "display:none;gap:var(--omp-space-2);align-items:center;";
+  inner.append(...Array.from(widget.childNodes));
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.setAttribute("data-role", "user-widget-toggle");
+  chip.style.cssText = "font-size:var(--omp-font-size-xs);padding:2px var(--omp-space-2);border:0;background:transparent;color:inherit;cursor:pointer;";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const set = (open: boolean) => {
+    inner.style.display = open ? "flex" : "none";
+    chip.textContent = open ? "›" : `${username} ‹`;
+    chip.setAttribute("aria-expanded", String(open));
+  };
+  chip.addEventListener("click", () => set(inner.style.display === "none"));
+  widget.addEventListener("pointerleave", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => set(false), 4000); // von selbst wieder einklappen
+  });
+  widget.addEventListener("pointerenter", () => clearTimeout(timer));
+  widget.append(inner, chip);
+  set(false);
 }
 
 async function renderShell(root: HTMLElement, username: string | null): Promise<ShellContext> {

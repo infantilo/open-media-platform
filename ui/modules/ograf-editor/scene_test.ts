@@ -129,7 +129,7 @@ Deno.test("Designer-Paket: Manifest gültig, main, Szene, Platzhalter ↔ Schema
   assertEquals(isDesigner(files), true);
   assertEquals(Object.keys(files).sort(), ["mein-titel.js", "mein-titel.ograf.json", "scene.json"]);
   const m = parseManifest(files)!;
-  assertEquals([m.id, m.main, m.supportsRealTime, m.supportsNonRealTime], ["mein-titel", "mein-titel.js", true, false]);
+  assertEquals([m.id, m.main, m.supportsRealTime, m.supportsNonRealTime], ["mein-titel", "mein-titel.js", true, true]);
   const scene = parseScene(files["scene.json"])!;
   const keys = Object.keys((m.schema as { properties: object }).properties);
   for (const p of placeholders(scene)) assertEquals(keys.includes(p), true, `Platzhalter ${p} fehlt im Schema`);
@@ -280,4 +280,33 @@ Deno.test("checkScene meldet Fehler und Hinweise", () => {
   assertEquals([e.includes("kein Bild"), e.includes("weg.png"), e.includes("Zone „w“"), e.includes("Ziel „weg“"), e.includes("f.ttf")], [true, true, true, true, false]);
   assertEquals([w.includes("leerer Text"), w.includes("außerhalb"), w.includes("Deckkraft 0"), w.includes("nach dem letzten Schritt"), w.includes("{{neu}}"), w.includes("keine Effekte")], [true, true, true, true, true, true]);
   assertEquals(checkScene(newScene(), [], []), { errors: [], warnings: [] });
+});
+
+import { planAt } from "./runtime.js";
+
+Deno.test("planAt: Einblenden, Fortsetzen, Ausblenden und Datenänderung zum Zeitpunkt", () => {
+  // deno-lint-ignore no-explicit-any
+  const scene: any = {
+    stepCount: 2,
+    elements: [{ id: "a" }, { id: "b", from: 1 }],
+    actions: [{ id: "pulse", effects: [{ target: "a", type: "pulse", ms: 400 }] }],
+  };
+  // deno-lint-ignore no-explicit-any
+  const sched: any[] = [
+    { timestamp: 100, action: { type: "playAction", params: {} } },
+    { timestamp: 1000, action: { type: "playAction", params: {} } }, // weiter zu Schritt 1
+    { timestamp: 1500, action: { type: "updateAction", params: { data: { x: 1 } } } },
+    { timestamp: 2000, action: { type: "customAction", params: { id: "pulse" } } },
+    { timestamp: 3000, action: { type: "stopAction", params: {} } },
+  ];
+  const at = (T: number) => planAt(scene, sched, T, { x: 0 });
+  assertEquals(at(50).elements.map((e: { dir: string | null }) => e.dir), [null, null]);
+  assertEquals(at(500).elements.map((e: { dir: string | null }) => e.dir), ["in", null]); // b erst ab Schritt 1
+  assertEquals(at(1200).elements.map((e: { dir: string | null; t0: number }) => [e.dir, e.t0]), [["in", 100], ["in", 1000]]);
+  assertEquals(at(1200).data, { x: 0 });
+  assertEquals(at(1600).data, { x: 1 });
+  assertEquals(at(2100).effects.length, 1);
+  assertEquals(at(2600).effects.length, 0);
+  assertEquals(at(3500).elements.map((e: { dir: string | null; t0: number }) => [e.dir, e.t0]), [["out", 3000], ["out", 3000]]);
+  assertEquals(at(3500).step, -1);
 });

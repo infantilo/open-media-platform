@@ -328,3 +328,68 @@ func TestPlaylistDocumentFixture(t *testing.T) {
 		t.Fatal("ohne Asset darf nichts geladen werden")
 	}
 }
+
+func TestGrafikspurValidierung(t *testing.T) {
+	ok := Gfx{ID: "g1", Ref: "omp-lower-third", At: 10, Len: 100, Data: []byte(`{"name":"A"}`), Steps: []int64{40, 80}}
+	if p := validateGraphics([]Gfx{ok}); len(p) != 0 {
+		t.Fatalf("gültige Grafik abgelehnt: %v", p)
+	}
+	bad := []Gfx{
+		{ID: "", Ref: "x", At: 0, Len: 5},                           // Kennung
+		{ID: "a", Ref: "", At: 0, Len: 5},                           // Vorlage
+		{ID: "b", Ref: "x", At: 0, Len: 0},                          // Länge
+		{ID: "c", Ref: "x", At: 0, Len: 50, Data: []byte(`[1]`)},    // kein Objekt
+		{ID: "d", Ref: "x", At: 0, Len: 50, Steps: []int64{30, 20}}, // Reihenfolge
+		{ID: "e", Ref: "x", At: 0, Len: 50, Steps: []int64{50}},     // außerhalb
+		{ID: "e", Ref: "x", At: 0, Len: 5},                          // doppelte Kennung
+	}
+	for i, g := range bad {
+		if p := validateGraphics([]Gfx{g, {ID: "zz", Ref: "x", At: 0, Len: 1}}); len(p) == 0 && i != 6 {
+			t.Errorf("Fall %d nicht abgelehnt", i)
+		}
+	}
+	if p := validateGraphics([]Gfx{bad[5], bad[6]}); len(p) == 0 {
+		t.Error("doppelte Kennung nicht erkannt")
+	}
+}
+
+func TestOTIOGrafikspur(t *testing.T) {
+	d := Doc{Clips: []Clip{}, Graphics: []Gfx{{ID: "g", Ref: "omp-lower-third", Version: "1.0.0", At: 25, Len: 50, Data: []byte(`{"name":"A"}`)}}}
+	o := buildOTIO("t", d, review.Rate{Num: 25, Den: 1}, nil)
+	b, _ := json.Marshal(o)
+	for _, want := range []string{`"name":"G1"`, `"graphic"`, `"omp-lower-third"`, `MissingReference.1`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("OTIO ohne %s: %s", want, b)
+		}
+	}
+}
+
+func TestGrafikVorlagenLesen(t *testing.T) {
+	root := t.TempDir()
+	mk := func(id, manifest string, scene bool) {
+		_ = os.MkdirAll(filepath.Join(root, id), 0o755)
+		_ = os.WriteFile(filepath.Join(root, id, id+".ograf.json"), []byte(manifest), 0o644)
+		if scene {
+			_ = os.WriteFile(filepath.Join(root, id, "scene.json"), []byte(`{"width":1920}`), 0o644)
+		}
+	}
+	mk("lt", `{"name":"Bauchbinde","version":"1.1.0","stepCount":2,"schema":{"type":"object"}}`, true)
+	mk("code", `{"name":"Eigener Code"}`, false)
+	mk("kaputt", `{nicht json`, false)
+	_ = os.MkdirAll(filepath.Join(root, "leer"), 0o755)
+	got := listTemplates(root)
+	if len(got) != 2 || got[0].ID != "lt" || !got[0].HasScene || got[0].StepCount != 2 || got[1].HasScene || got[1].StepCount != 1 {
+		t.Fatalf("Liste: %+v", got)
+	}
+	if _, ok := readScene(root, "lt"); !ok {
+		t.Error("Szene nicht gelesen")
+	}
+	for _, id := range []string{"code", "../x", "..", "a/b", "nope"} {
+		if _, ok := readScene(root, id); ok {
+			t.Errorf("Szene %q sollte nicht lesbar sein", id)
+		}
+	}
+	if len(listTemplates(filepath.Join(root, "gibtsnicht"))) != 0 {
+		t.Error("fehlendes Verzeichnis: leere Liste erwartet")
+	}
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "https://ograf.ebu.io/v1/specification/json-schemas/graphics/schema.json",
   "id": "omp-location-strap",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "OMP_Ortsmarke (LIVE · Ort)",
   "description": "Kleine Marke oben links: LIVE-Kennung, Ort und optional Uhrzeit/Zusatz.",
   "author": {
@@ -9,7 +9,7 @@
   },
   "main": "omp-location-strap.js",
   "supportsRealTime": true,
-  "supportsNonRealTime": false,
+  "supportsNonRealTime": true,
   "stepCount": 1,
   "schema": {
     "type": "object",
