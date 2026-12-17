@@ -2153,6 +2153,22 @@ bedienberechtigt:
   eine weitere an, ✎ bearbeitet. Rechts die Übergangseinheit: CUT/AUTO,
   darunter die **Rampendauer** (6/12/25/50 Bilder), T-Bar,
   Übergangsart, ⇄ PGM/PST und ❄ FREEZE.
+  **Nächster Übergang (NEXT TRANSITION):** Unter der Rampendauer wählen die
+  drei Tasten **BKGD**, **KEY 1** und **DSK**, was CUT, AUTO und der T-Bar
+  gemeinsam umschalten. BKGD (Standard an) wechselt den Hintergrund von PGM
+  zu PST. **KEY 1** ist das PIP-Fenster 1, **DSK** der Keyer; eine gewählte
+  Key-Ebene *kippt* ihren Zustand mit dem Übergang: war sie aus, blendet sie
+  mit derselben Rampe ein, war sie an, blendet sie aus (CUT: sofort, T-Bar:
+  folgt dem Zug, zurück auf 0 lässt sie unverändert). Ist BKGD abgewählt,
+  ändern sich nur die gewählten Key-Ebenen, PGM und PST bleiben stehen. Die
+  Wahl gilt je Mischerebene und steckt in den Mischer-Sicherungen
+  (`crosspoint.nextTransition`, Methode `crosspoint.setNextTransition`).
+  **▶ MUSTER DIREKT:** Ist die Taste an (merkt sich der Browser je Ebene),
+  startet ein Klick auf Mix, V-FD, F→C, C→F, Slide, Push oder Paternoster
+  den Übergang sofort wie AUTO, statt nur die Art zu wählen.
+
+  ![Übergangseinheit des Bildmischers mit NEXT TRANSITION (BKGD, KEY 1, DSK) und „Muster direkt“](screenshots/videomixer-next-transition.png)
+
   **Quellen mit Problem:** meldet die Node einer Quelle über ihren
   Status (BCP-008) „Unhealthy", trägt ihre Taste ein ⛔ und einen roten
   Rand (PartiallyHealthy: ⚠, gelb); der Tooltip nennt den Grund (z. B.
@@ -2574,6 +2590,9 @@ gewählten Kanals, darunter die Kanalzüge.
 - **Kurven** (Kopfzeile, merkt sich der Browser) zeigt in jedem Kanalzug eine
   Mini-Ansicht von EQ-Frequenzgang und Dynamik-Kennlinie (Gate + Kompressor,
   grau = ausgeschaltet). Antippen wählt den Kanal.
+
+  ![Konsole 2 mit eingeschalteten Kurven: je Kanalzug Mini-EQ und Mini-Dynamikkennlinie](screenshots/audiomischer-konsole2-kurven.png)
+
 - **AFV-Taste** im Zug (nur bei Kanälen mit „Ton folgt Bild“): orange = aktiv.
   Ausgeschaltet bleibt der Kanal offen mit seinem Fader, die Zuordnung bleibt
   erhalten; beim Einschalten folgt er sofort wieder dem Bild.

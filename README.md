@@ -225,6 +225,20 @@ strips with vertical faders below. Eight test sources shown._
 
 _Compact mode: strips only; the detail view stays one click away ("More…")._
 
+![Audio mixer Console 2 with the curves switched on: a mini EQ response and a mini dynamics curve (gate and compressor) in every channel strip, the selected channel in detail on top](docs/screenshots/audiomischer-konsole2-kurven.png)
+
+_"Curves" in the header adds a small EQ response and a gate/compressor
+characteristic to every channel strip (grey = switched off); a tap selects the
+channel. Eight test channels with different EQ and dynamics settings shown._
+
+![Video mixer M/E: PGM and PST buses, sources, DSK, PIP scenes and the transition unit with CUT/AUTO, ramp, NEXT TRANSITION, T-bar and patterns](docs/screenshots/videomixer-konsole2.png)
+
+_The video mixer in the same flat console look. On the right the transition
+unit: **NEXT TRANSITION** (BKGD, KEY 1, DSK) chooses what CUT, AUTO and the
+T-bar switch together — the background and/or the key layers, which fade in or
+out with the same ramp — and **Pattern direct** starts Slide, Push and the other
+patterns with one click. Shown with four test sources._
+
 ![The measurement node: waveform/vectorscope, A/V timing against the EBU R 37 window, held signal alarms, EBU R 128 loudness with true peak](docs/screenshots/scope-messgeraet.png)
 
 _The `omp-scope` measurement tap: lip-sync computed from the MXL grain
@@ -683,7 +697,9 @@ functions: [`docs/HANDBUCH.md`](docs/HANDBUCH.md) §9):
   levels via `OMP_ME_LEVELS`, default 1; each level with its own
   program/preset bus and output, shared source pool; cut, crossfade,
   several picture-in-picture slots per level with scenes, layer order,
-  rotation/trapezoid and click-to-focus in the PGM monitor, downstream keyer). Carries a frame-accurate
+  rotation/trapezoid and click-to-focus in the PGM monitor, downstream keyer;
+  a NEXT TRANSITION section picks background, KEY 1 and DSK to switch together,
+  and an option starts slide/push/paternoster patterns with one click). Carries a frame-accurate
   SMPTE ST 12-2 timecode output per level (the timecode of the input on
   programme, measured at 0 frames offset to the picture)
 - **omp-audio-mixer** — broadcast audio console: per-channel HPF + 4-band

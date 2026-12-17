@@ -2122,6 +2122,21 @@ In this example the operator is entitled to operate all six roles via a workflow
   a further one, ✎ edits. On the right the transition unit: CUT/AUTO,
   below it the **ramp duration** (6/12/25/50 frames), T-bar,
   transition type, ⇄ PGM/PST and ❄ FREEZE.
+  **Next transition (NEXT TRANSITION):** below the ramp duration the three keys
+  **BKGD**, **KEY 1** and **DSK** choose what CUT, AUTO and the T-bar switch
+  together. BKGD (default on) changes the background from PGM to PST. **KEY 1**
+  is PIP window 1, **DSK** the keyer; a selected key layer *toggles* its state with
+  the transition: if it was off it fades in with the same ramp, if it was on it
+  fades out (CUT: at once, T-bar: follows the stroke, pulling back to 0 leaves it
+  unchanged). With BKGD deselected only the selected key layers change; PGM and
+  PST stay as they are. The choice is per mixer level and is part of the mixer
+  snapshots (`crosspoint.nextTransition`, method `crosspoint.setNextTransition`).
+  **▶ PATTERN DIRECT:** with this key on (the browser remembers it per level) a
+  click on Mix, V-FD, F→C, C→F, Slide, Push or Paternoster starts the transition at
+  once like AUTO instead of only choosing the type.
+
+  ![Transition unit of the video mixer with NEXT TRANSITION (BKGD, KEY 1, DSK) and "pattern direct"](screenshots/videomixer-next-transition.png)
+
   **Sources with a problem:** if the node of a source reports "Unhealthy" via its
   status (BCP-008), its key carries a ⛔ and a red
   edge (PartiallyHealthy: ⚠, yellow); the tooltip names the reason (e.g.
@@ -2541,6 +2556,9 @@ chosen channel, channel strips below.
 - **Curves** (header, remembered by the browser) shows a mini view of the EQ
   response and the dynamics curve (gate + compressor, grey = off) in every
   channel strip. Tapping it selects the channel.
+
+  ![Console 2 with curves switched on: a mini EQ and a mini dynamics curve in every channel strip](screenshots/audiomischer-konsole2-kurven.png)
+
 - **AFV button** in the strip (only channels with audio-follows-video): orange =
   active. Switched off, the channel stays open at its fader and the assignment is
   kept; switched on again it follows the picture immediately.

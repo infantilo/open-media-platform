@@ -144,6 +144,8 @@ struct MixerStore {
     /// `crosspoint.swapOnTransition`: PGM/PST nach CUT/AUTO/T-Bar tauschen
     /// (Buchführung fürs `get()`, Wirkung in `pipeline.rs`).
     swap_on_transition: PerLevel<bool>,
+    /// `crosspoint.nextTransition`: Bitmaske der gemeinsam mit CUT/AUTO/T-Bar umgeschalteten Ebenen (1 BKGD, 2 KEY 1, 4 DSK).
+    next_transition: PerLevel<u8>,
     /// `crosspoint.transType` (`TransKind::name`), Buchführung fürs `get()`.
     trans_kind: PerLevel<TransKind>,
     /// Manueller T-Bar (`docs/END-GOAL-FEATURES.md` §3.4 Teil 2,
@@ -467,6 +469,13 @@ fn level_param_specs(level_count: usize, level: usize) -> Vec<ParamSpec> {
             readonly: true,
         },
         ParamSpec {
+            name: n("crosspoint.nextTransition"),
+            kind: ParamType::Number,
+            unit: None,
+            range: None,
+            readonly: true,
+        },
+        ParamSpec {
             name: n("crosspoint.swapOnTransition"),
             kind: ParamType::Boolean,
             unit: None,
@@ -678,6 +687,14 @@ fn level_method_specs(level_count: usize, level: usize) -> Vec<MethodSpec> {
             args: vec![MethodArg { name: "type".to_string(), kind: ParamType::String }],
         },
         MethodSpec {
+            name: n("crosspoint.setNextTransition"),
+            args: vec![
+                MethodArg { name: "bkgd".to_string(), kind: ParamType::Boolean },
+                MethodArg { name: "key1".to_string(), kind: ParamType::Boolean },
+                MethodArg { name: "dsk".to_string(), kind: ParamType::Boolean },
+            ],
+        },
+        MethodSpec {
             name: n("crosspoint.setSwapOnTransition"),
             args: vec![MethodArg { name: "enabled".to_string(), kind: ParamType::Boolean }],
         },
@@ -845,6 +862,7 @@ fn level_get(store: &MixerStore, name: &str) -> Option<Value> {
         "crosspoint.transRate" => Some(serde_json::json!(
             *store.trans_rate[level].lock().expect("lock poisoned")
         )),
+        "crosspoint.nextTransition" => Some(serde_json::json!(*store.next_transition[level].lock().expect("lock poisoned"))),
         "crosspoint.swapOnTransition" => Some(serde_json::json!(
             *store.swap_on_transition[level].lock().expect("lock poisoned")
         )),
@@ -967,6 +985,13 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
                 .ok_or(InvokeError::Unknown)?;
             *store.trans_kind[level].lock().expect("lock poisoned") = kind;
             store.pipeline.set_trans_kind(level, kind);
+            Ok(())
+        }
+        "crosspoint.setNextTransition" => {
+            let flag = |k: &str| args.get(k).and_then(Value::as_bool).ok_or(InvokeError::Unknown);
+            let mask = (flag("bkgd")? as u8) * pipeline::NEXT_BKGD + (flag("key1")? as u8) * pipeline::NEXT_KEY1 + (flag("dsk")? as u8) * pipeline::NEXT_DSK;
+            *store.next_transition[level].lock().expect("lock poisoned") = mask;
+            store.pipeline.set_next_layers(level, mask);
             Ok(())
         }
         "crosspoint.setSwapOnTransition" => {
@@ -1401,6 +1426,7 @@ impl MixerStore {
             "transRateFrames": *self.trans_rate[level].lock().expect("lock poisoned"),
             "transType": self.trans_kind[level].lock().expect("lock poisoned").name(),
             "swapOnTransition": *self.swap_on_transition[level].lock().expect("lock poisoned"),
+            "nextTransition": *self.next_transition[level].lock().expect("lock poisoned"),
             // PIP-Presets (Nutzerauftrag 2026-09-04): ein Mixer-Snapshot
             // nimmt die selbst angelegten Presets mit, sonst würde ein
             // Restore die "Mixer"-Buttons der UI wieder verschwinden
@@ -1527,6 +1553,11 @@ impl MixerStore {
             let frames = frames as i32;
             *self.trans_rate[level].lock().expect("lock poisoned") = frames;
             self.pipeline.set_trans_rate(level, frames as u32);
+        }
+        if let Some(mask) = doc.get("nextTransition").and_then(Value::as_u64) {
+            let mask = (mask as u8) & pipeline::NEXT_ALL;
+            *self.next_transition[level].lock().expect("lock poisoned") = mask;
+            self.pipeline.set_next_layers(level, mask);
         }
         if let Some(on) = doc.get("swapOnTransition").and_then(Value::as_bool) {
             *self.swap_on_transition[level].lock().expect("lock poisoned") = on;
@@ -1655,6 +1686,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let trans_rate: PerLevel<i32> =
         (0..level_count).map(|_| Arc::new(Mutex::new(DEFAULT_TRANS_RATE_FRAMES as i32))).collect();
     let swap_on_transition: PerLevel<bool> = (0..level_count).map(|_| Arc::new(Mutex::new(false))).collect();
+    let next_transition: PerLevel<u8> = (0..level_count).map(|_| Arc::new(Mutex::new(pipeline::NEXT_BKGD))).collect();
     let transition_position: PerLevel<f64> = (0..level_count).map(|_| Arc::new(Mutex::new(0.0))).collect();
     let trans_kind: PerLevel<TransKind> = (0..level_count).map(|_| Arc::new(Mutex::new(TransKind::Mix))).collect();
     let pip_presets: PerLevel<Vec<PipPreset>> = (0..level_count).map(|_| Arc::new(Mutex::new(Vec::new()))).collect();
@@ -1704,6 +1736,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         source_names: Mutex::new(HashMap::new()),
         trans_rate: trans_rate.clone(),
         swap_on_transition: swap_on_transition.clone(),
+        next_transition: next_transition.clone(),
         trans_kind: trans_kind.clone(),
         transition_position: transition_position.clone(),
         pip_presets: pip_presets.clone(),
