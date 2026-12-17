@@ -18,28 +18,31 @@ Deno.test("Kopfzeile: Home + Tabs, aktiver Tab hervorgehoben", () => {
 Deno.test("mehr Tabs als Tasten: Blättertaste, Seiten, richtiger Ausschnitt", () => {
   assertEquals(tabSlots(8, 7), 7);
   assertEquals(tabSlots(8, 8), 6);
+  assertEquals(tabSlots(8, 6, 1), 6); // große Decks: letzte Taste = Split
+  assertEquals(tabSlots(8, 7, 1), 5);
   const c0 = composeLayout(XL, tabs(10), null, 0, null, 0);
   assertEquals(c0.tabPages, 2);
-  assertEquals(c0.presses[6], { kind: "tab", id: "t5" });
-  assertEquals(c0.presses[7], { kind: "tabPage" });
-  assertEquals(c0.keys[7]?.label, "1/2");
+  assertEquals(c0.presses[5], { kind: "tab", id: "t4" });
+  assertEquals(c0.presses[6], { kind: "tabPage" });
+  assertEquals(c0.presses[7], { kind: "split" });
+  assertEquals(c0.keys[6]?.label, "1/2");
   const c1 = composeLayout(XL, tabs(10), null, 1, null, 0);
-  assertEquals(c1.presses[1], { kind: "tab", id: "t6" });
-  assertEquals(c1.presses[4], { kind: "tab", id: "t9" });
-  assertEquals(c1.presses[5], { kind: "none" });
+  assertEquals(c1.presses[1], { kind: "tab", id: "t5" });
+  assertEquals(c1.presses[5], { kind: "tab", id: "t9" });
+  assertEquals(c1.presses[6], { kind: "tabPage" });
   // Seitenzahl wird begrenzt
-  assertEquals(composeLayout(XL, tabs(10), null, 9, null, 0).presses[1], { kind: "tab", id: "t6" });
+  assertEquals(composeLayout(XL, tabs(10), null, 9, null, 0).presses[1], { kind: "tab", id: "t5" });
 });
 
 Deno.test("Home: Tabs stehen nur in der Kopfzeile, darunter nur der Überlauf", () => {
   const c = composeLayout(XL, tabs(3), null, 0, null, 0);
   assertEquals(c.keys[0]?.state, "preset");
   assertEquals(c.presses.slice(8).every((p) => p.kind === "none"), true); // nichts doppelt
-  // 10 Tabs, Kopfzeile Seite 1 zeigt t0–t5 → unten t6–t9
+  // 10 Tabs, Kopfzeile Seite 1 zeigt t0–t4 → unten t5–t9
   const o = composeLayout(XL, tabs(10), null, 0, null, 0);
-  assertEquals(o.presses[8], { kind: "tab", id: "t6" });
-  assertEquals(o.presses[11], { kind: "tab", id: "t9" });
-  assertEquals(o.presses[12], { kind: "none" });
+  assertEquals(o.presses[8], { kind: "tab", id: "t5" });
+  assertEquals(o.presses[12], { kind: "tab", id: "t9" });
+  assertEquals(o.presses[13], { kind: "none" });
 });
 
 Deno.test("Inhalt: Zellen ab Zeile 1, Seitentaste überschreibt letzte Taste", () => {

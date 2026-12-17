@@ -3175,6 +3175,14 @@ the manufacturer's software of the device **closed** (it holds the device exclus
 (where the device is plugged in and the browser runs — not necessarily the OMP server):
 `make streamdeck-udev` (or `./install.sh --streamdeck-udev`), then unplug the device once and plug it in again.
 
+**Split deck (XL and + XL only):** with several node UIs open as tabs you can split the deck and operate two services at the same time. The **Split** key (◫) is the last key of the header row; smaller devices (+, 15-key) do not have it.
+
+- **Left (amber) = pinned:** this service stays put whichever tab you select. **Right (blue) = follows** the active tab/window. XL: 4 + 4 columns, + XL: 4 + 5 columns; the dials are divided (+ XL: 1–3 left, 4–6 right, with a colour bar on the strip).
+- **Switch on:** press **Split** — the currently active tab is pinned on the left, the right side follows the next tab you select. **Switch off:** press **Split** again; the right (active) tab stays at full width.
+- **Choosing tabs:** short press in the header row = show on the right; **long press (about ½ s)** = pin on the left. Selecting the pinned tab with a short press swaps the sides. Header tabs carry the side colour (pinned amber, following blue).
+- **Colours:** every key of a side has a frame and a light tint in the side colour, also empty and dimmed keys; state colours (on-air red, preset green, cue orange) are unchanged. If a side has several pages, the **⇄** key at the bottom of that half pages through them.
+- The browser remembers split and the pinned tab (as long as that tab is still open).
+
 **Device set up upside down:** if the device stands rotated by 180° (e.g. a Stream Deck + / + XL with the dials on top), switch on **Device rotated 180°** in the Stream Deck panel. The browser remembers the choice; a connected device is reopened. Images, key order, dials and the touch strip rotate along, keys and dials keep their function.
 
 **Connecting:** in the operator console click **Stream Deck** (tile view: in the button strip at the top right next to "Arrange all";

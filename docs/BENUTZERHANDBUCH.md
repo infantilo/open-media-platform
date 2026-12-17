@@ -3218,6 +3218,14 @@ die Herstellersoftware des Geräts **geschlossen** (sie hält das Gerät exklusi
 
 **Gerät gedreht aufgestellt:** Steht das Gerät auf dem Kopf (z. B. beim Stream Deck + / + XL mit den Drehreglern oben), schalte im Stream-Deck-Panel **Gerät um 180° gedreht** ein. Der Browser merkt sich die Wahl; ein verbundenes Gerät wird dabei neu geöffnet. Bilder, Tastenreihenfolge, Dials und Touch-Streifen drehen sich mit, Tasten und Regler behalten ihre Funktion.
 
+**Geteiltes Deck (Split, nur XL und + XL):** Hast du mehrere Node-Oberflächen als Tabs offen, kannst du das Deck teilen und so zwei Dienste gleichzeitig bedienen. Die Taste **Split** (◫) ist die letzte Taste der Kopfzeile; bei kleineren Geräten (+, 15 Tasten) gibt es sie nicht.
+
+- **Links (Bernstein) = fixiert:** Dieser Dienst bleibt stehen, egal welchen Tab du wählst. **Rechts (Blau) = folgt** dem aktiven Tab/Fenster. Am XL sind es 4 + 4 Spalten, am + XL 4 + 5 Spalten; die Dials werden geteilt (+ XL: 1–3 links, 4–6 rechts, mit Farbleiste im Streifen).
+- **Einschalten:** **Split** drücken — der gerade aktive Tab wird links fixiert, rechts folgt der nächste Tab, den du wählst. **Ausschalten:** **Split** erneut; es bleibt der rechte (aktive) Tab in voller Breite.
+- **Tab wechseln:** in der Kopfzeile kurz drücken = rechts anzeigen; **lange halten (ca. ½ s)** = links fixieren. Den fixierten Tab kurz zu wählen tauscht die Seiten. Die Tabs der Kopfzeile tragen die Seitenfarbe (fixiert Bernstein, folgend Blau).
+- **Farben:** Jede Taste der Seite hat einen Rahmen und eine leichte Tönung in der Seitenfarbe, auch leere und gedimmte; Zustandsfarben (on-air rot, Preset grün, Cue orange) bleiben unverändert. Hat eine Seite mehrere Seiten, blättert die **⇄**-Taste unten in der jeweiligen Hälfte.
+- Der Browser merkt sich Split und den fixierten Tab (solange der Tab geöffnet ist).
+
 **Verbinden:** in der Operator-Konsole auf **Stream Deck** klicken (Kachel-Ansicht: im Knopfstreifen oben rechts neben „Alle anordnen“;
 Einzelansicht mit einer Rolle: unten links) → **Echtes Gerät verbinden**, im Browser-Dialog das Gerät wählen. Nach dem ersten Freigeben
 verbindet sich das Gerät beim Wiederanstecken selbst. Fehler (Berechtigung abgelehnt, Browser ohne WebHID, Modell nicht unterstützt, Gerät

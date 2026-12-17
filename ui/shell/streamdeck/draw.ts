@@ -132,6 +132,9 @@ function palette(): Palette {
   };
 }
 
+/** Seitenfarben des geteilten Decks: links fixiert (Bernstein), rechts folgend (Blau). Eckig, matt. */
+export const SIDE_COLOR = { left: "#c98a00", right: "#2a78c8" } as const;
+
 export function drawKey(def: KeyDef | null, m: DeckModel): OffscreenCanvas {
   const s = m.keySize;
   const c = new OffscreenCanvas(s, s);
@@ -150,6 +153,10 @@ export function drawKey(def: KeyDef | null, m: DeckModel): OffscreenCanvas {
   const lit = def.state === "onair" || def.state === "preset" || def.state === "cue" || def.state === "error";
   g.fillStyle = lit && accent ? accent : resolveColor("--omp-surface-raised");
   g.fillRect(2, 2, s - 4, s - 4);
+  if (def.side && !lit) { // Seitenfarbe als dunkle Tönung
+    g.fillStyle = SIDE_COLOR[def.side] + "33";
+    g.fillRect(2, 2, s - 4, s - 4);
+  }
   if (!lit && accent) { // Zustandsbalken oben
     g.fillStyle = accent;
     g.fillRect(2, 2, s - 4, Math.max(4, Math.round(s * 0.06)));
@@ -184,6 +191,12 @@ export function drawKey(def: KeyDef | null, m: DeckModel): OffscreenCanvas {
     g.fillStyle = "rgba(0,0,0,0.6)";
     g.fillRect(0, 0, s, s);
   }
+  if (def.side) { // Rahmen in der Seitenfarbe, auch bei leeren/gedimmten Tasten
+    const b = Math.max(3, Math.round(s * 0.06));
+    g.strokeStyle = SIDE_COLOR[def.side];
+    g.lineWidth = b;
+    g.strokeRect(b / 2, b / 2, s - b, s - b);
+  }
   return c;
 }
 
@@ -214,6 +227,10 @@ export function drawDial(def: DialDef | null, w: number, h: number, rotation: Ro
   if (def.dim) {
     g.fillStyle = "rgba(0,0,0,0.6)";
     g.fillRect(0, 0, w, h);
+  }
+  if (def.side) {
+    g.fillStyle = SIDE_COLOR[def.side];
+    g.fillRect(0, 0, w, Math.max(4, Math.round(h * 0.06)));
   }
   return c;
 }

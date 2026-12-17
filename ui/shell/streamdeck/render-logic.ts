@@ -16,6 +16,8 @@ export interface KeyDef {
   color?: string;
   /** Gedimmt (offline/inaktiv). */
   dim?: boolean;
+  /** Seite im geteilten Deck (links fixiert, rechts folgend): Farbrahmen. */
+  side?: "left" | "right";
   /** Statt Beschriftung: Ausschnitt einer Kurve (EQ/Dynamik) über mehrere Tasten. */
   plot?: PlotSlice;
 }
@@ -26,6 +28,8 @@ export interface DialDef {
   /** Füllstand 0..1 (Balken); fehlt → keiner. */
   fill?: number;
   dim?: boolean;
+  /** Seite im geteilten Deck: Farbleiste oben. */
+  side?: "left" | "right";
   /** Kurve als Hintergrund dieses Dial-Felds (Streifen). */
   plot?: PlotSlice;
 }

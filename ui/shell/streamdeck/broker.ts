@@ -6,7 +6,7 @@
 import { RELAYOUT_EVENT, type StreamDeckAdapter } from "./adapter.ts";
 import { adapterFor } from "./adapters/index.ts";
 import { AutoRasterAdapter, proxyIO } from "./autoraster.ts";
-import { composeLayout, type Composed, DialCoalescer, type TabInfo } from "./broker-logic.ts";
+import { composeLayout, type Composed, DialCoalescer, splitCapable, splitGeometry, type TabInfo } from "./broker-logic.ts";
 import { canvasRasterizer } from "./draw.ts";
 import type { DeckEvent } from "./protocol.ts";
 import { DeckRenderer, type Rasterizer } from "./render-logic.ts";
@@ -22,6 +22,29 @@ interface Tab {
 }
 
 const REFRESH_MS = 1500;
+/** Tab-Taste länger halten (im Split) = Tab links fixieren. */
+const LONG_PRESS_MS = 500;
+
+/** Merkt Split-Zustand über das Neuladen hinweg (Browser-Einstellung wie die Drehung). */
+export interface SplitStore {
+  load(): { on: boolean; pinned: string | null };
+  save(v: { on: boolean; pinned: string | null }): void;
+}
+const SPLIT_KEY = "omp-streamdeck-split";
+export const localSplitStore: SplitStore = {
+  load() {
+    try {
+      const v = JSON.parse(localStorage.getItem(SPLIT_KEY) ?? "null");
+      if (v && typeof v === "object") return { on: v.on === true, pinned: typeof v.pinned === "string" ? v.pinned : null };
+    } catch { /* ohne localStorage nur für diese Sitzung */ }
+    return { on: false, pinned: null };
+  },
+  save(v) {
+    try {
+      localStorage.setItem(SPLIT_KEY, JSON.stringify(v));
+    } catch { /* ignorieren */ }
+  },
+};
 const DIAL_FLUSH_MS = 50;
 
 export class DeckBroker {
@@ -30,6 +53,12 @@ export class DeckBroker {
   #tabs = new Map<string, Tab>();
   #active: string | null = null;
   #tabPage = 0;
+  #split = false;
+  /** Fixierter Tab der linken Seite (nur im Split). */
+  #pinned: string | null = null;
+  #savedPinned: string | null = null;
+  #tabDown: { id: string; at: number } | null = null;
+  #store: SplitStore;
   #composed: Composed | null = null;
   #dials = new DialCoalescer();
   #timers: ReturnType<typeof setInterval>[] = [];
@@ -38,8 +67,14 @@ export class DeckBroker {
   onFocusRequest: (id: string | null) => void = () => {};
   onError: (e: unknown) => void = (e) => console.warn("[streamdeck]", e);
 
-  constructor(dev: DeckDevice, raster: Rasterizer = canvasRasterizer) {
+  constructor(dev: DeckDevice, raster: Rasterizer = canvasRasterizer, store: SplitStore = localSplitStore) {
     this.#dev = dev;
+    this.#store = store;
+    if (splitCapable(dev.model)) {
+      const v = store.load();
+      this.#split = v.on;
+      this.#savedPinned = v.pinned;
+    }
     this.#renderer = new DeckRenderer(dev, raster, { onError: (e) => this.onError(e) });
     this.#unsub = dev.onEvent((e) => this.#onEvent(e));
     this.#timers.push(globalThis.setInterval(() => this.#flushDials(), DIAL_FLUSH_MS));
@@ -57,12 +92,50 @@ export class DeckBroker {
   get model() {
     return this.#dev.model;
   }
+  get split(): boolean {
+    return this.#split;
+  }
+  get pinned(): string | null {
+    return this.#pinned;
+  }
+
+  /** Split ein/aus (nur große Decks). Ein: aktiver Tab wird links fixiert. */
+  setSplit(on: boolean) {
+    if (!splitCapable(this.#dev.model)) on = false;
+    this.#split = on;
+    if (on) {
+      if (this.#pinned === null || !this.#tabs.has(this.#pinned)) this.#pinned = this.#active;
+    } else this.#pinned = null;
+    this.#persist();
+    this.relayout();
+  }
+
+  /** Tab links fixieren (null = nichts fixiert). */
+  pin(id: string | null) {
+    if (!this.#split) return;
+    if (id !== null) {
+      const t = this.#tabs.get(id);
+      if (!t) return;
+      t.adapter ??= this.#resolveAdapter(t);
+    }
+    this.#pinned = id;
+    this.#persist();
+    this.relayout();
+  }
+
+  #persist() {
+    this.#store.save({ on: this.#split, pinned: this.#pinned ?? this.#savedPinned });
+  }
 
   attach(id: string, label: string, el: HTMLElement, nodeId: string) {
     this.detach(id);
     const tab: Tab = { info: { id, label }, el, nodeId, adapter: null, page: 0, onRelayout: () => this.relayout() };
     el.addEventListener(RELAYOUT_EVENT, tab.onRelayout);
     this.#tabs.set(id, tab);
+    if (this.#split && this.#pinned === null && this.#savedPinned === id) {
+      this.#pinned = id;
+      tab.adapter = this.#resolveAdapter(tab);
+    }
     this.relayout();
   }
 
@@ -73,12 +146,15 @@ export class DeckBroker {
     t.adapter?.dispose?.();
     this.#tabs.delete(id);
     if (this.#active === id) this.#active = null;
+    if (this.#pinned === id) this.#pinned = null;
     this.relayout();
   }
 
   /** Tab aktivieren (null = Home). `fromDevice`: Bildschirm soll folgen. */
   focus(id: string | null, fromDevice = false) {
     if (id !== null && !this.#tabs.has(id)) return;
+    // Im Split: den fixierten Tab rechts zu wählen tauscht die Seiten (derselbe Tab nie doppelt).
+    if (this.#split && id !== null && id === this.#pinned && this.#active !== id) this.#pinned = this.#active;
     this.#active = id;
     if (id !== null) {
       const t = this.#tabs.get(id)!;
@@ -108,12 +184,24 @@ export class DeckBroker {
     const m = this.#dev.model;
     const tabs = [...this.#tabs.values()].map((t) => t.info);
     const act = this.#active ? this.#tabs.get(this.#active) : undefined;
-    const content = act?.adapter
-      ? act.adapter.getLayout({ cols: m.cols, rows: m.rows - 1, dials: m.dials, page: act.page })
+    const sp = this.#split && splitCapable(m);
+    const g = splitGeometry(m);
+    const pin = sp && this.#pinned ? this.#tabs.get(this.#pinned) : undefined;
+    const content = act?.adapter && !(sp && act.info.id === this.#pinned)
+      ? act.adapter.getLayout(sp
+        ? { cols: g.rightCols, rows: m.rows - 1, dials: g.rightDials, page: act.page }
+        : { cols: m.cols, rows: m.rows - 1, dials: m.dials, page: act.page })
       : null;
-    this.#composed = composeLayout(m, tabs, this.#active, this.#tabPage, content, act?.page ?? 0);
+    const left = pin?.adapter
+      ? pin.adapter.getLayout({ cols: g.leftCols, rows: m.rows - 1, dials: g.leftDials, page: pin.page })
+      : null;
+    this.#composed = composeLayout(
+      m, tabs, this.#active, this.#tabPage, content, act?.page ?? 0,
+      sp ? { on: true, pinned: this.#pinned, left: { layout: left, page: pin?.page ?? 0 }, right: { layout: content, page: act?.page ?? 0 } } : undefined,
+    );
     const c = this.#composed;
     if (act) act.page = Math.min(act.page, c.contentPages - 1);
+    if (pin) pin.page = Math.min(pin.page, c.leftPages - 1);
     this.#renderer.set(c.keys, c.dials);
   }
 
@@ -125,27 +213,46 @@ export class DeckBroker {
   #onEvent(e: DeckEvent) {
     const c = this.#composed;
     const act = this.#active ? this.#tabs.get(this.#active) : undefined;
+    const pin = this.#split && this.#pinned ? this.#tabs.get(this.#pinned) : undefined;
+    const sideTab = (side?: "left" | "right") => (side === "left" ? pin : act);
     if (e.kind === "key") {
       const p = c?.presses[e.index];
       if (!p) return;
       if (p.kind === "content") {
-        act?.adapter?.onKey(p.row, p.col, e.down);
+        sideTab(p.side)?.adapter?.onKey(p.row, p.col, e.down);
+        return;
+      }
+      if (this.#split && p.kind === "tab") {
+        // Im Split: kurz = rechts (folgt), lang halten = links fixieren.
+        if (e.down) this.#tabDown = { id: p.id, at: Date.now() };
+        else if (this.#tabDown?.id === p.id) {
+          const long = Date.now() - this.#tabDown.at >= LONG_PRESS_MS;
+          this.#tabDown = null;
+          if (long) this.pin(p.id);
+          else this.focus(p.id, true);
+        }
         return;
       }
       if (!e.down) return;
       if (p.kind === "home") this.focus(null, true);
       else if (p.kind === "tab") this.focus(p.id, true);
+      else if (p.kind === "split") this.setSplit(!this.#split);
       else if (p.kind === "tabPage") {
         this.#tabPage = (this.#tabPage + 1) % (c?.tabPages ?? 1);
         this.relayout();
-      } else if (p.kind === "contentPage" && act) {
-        act.page = (act.page + 1) % (c?.contentPages ?? 1);
-        this.relayout();
+      } else if (p.kind === "contentPage") {
+        const t = sideTab(p.side);
+        const n = p.side === "left" ? c?.leftPages ?? 1 : c?.contentPages ?? 1;
+        if (t) {
+          t.page = (t.page + 1) % n;
+          this.relayout();
+        }
       }
     } else if (e.kind === "dialTurn") {
       this.#dials.add(e.index, e.delta);
     } else if (e.kind === "dialPress") {
-      act?.adapter?.onDialPress?.(e.index, e.down);
+      const [t, i] = this.#dialTarget(e.index);
+      t?.adapter?.onDialPress?.(i, e.down);
     } else if (e.kind === "flick" && act && (c?.contentPages ?? 1) > 1) {
       const n = c!.contentPages;
       act.page = (act.page + (e.x2 < e.x ? 1 : n - 1)) % n;
@@ -153,9 +260,20 @@ export class DeckBroker {
     }
   }
 
-  #flushDials() {
+  /** Dial → (Tab, Index im Tab): im Split gehören die ersten Dials dem fixierten Tab. */
+  #dialTarget(index: number): [Tab | undefined, number] {
     const act = this.#active ? this.#tabs.get(this.#active) : undefined;
-    for (const [i, d] of this.#dials.take()) act?.adapter?.onDial?.(i, d);
+    if (!this.#split || !splitCapable(this.#dev.model)) return [act, index];
+    const nl = splitGeometry(this.#dev.model).leftDials;
+    if (index < nl) return [this.#pinned ? this.#tabs.get(this.#pinned) : undefined, index];
+    return [act && act.info.id !== this.#pinned ? act : undefined, index - nl];
+  }
+
+  #flushDials() {
+    for (const [i, d] of this.#dials.take()) {
+      const [t, j] = this.#dialTarget(i);
+      t?.adapter?.onDial?.(j, d);
+    }
   }
 
   #refreshing = false;
@@ -169,6 +287,7 @@ export class DeckBroker {
       // Höchstens 8 s warten, damit eine hängende Anfrage den Takt nicht dauerhaft blockiert.
       await Promise.race([
         Promise.resolve(act?.adapter?.refresh?.()),
+        Promise.resolve(this.#split && this.#pinned && this.#pinned !== this.#active ? this.#tabs.get(this.#pinned)?.adapter?.refresh?.() : undefined),
         new Promise<void>((res) => setTimeout(res, 8000)),
       ]);
     } catch (e) {

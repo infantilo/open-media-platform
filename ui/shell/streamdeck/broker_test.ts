@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert";
 import { modelForPid } from "./models.ts";
-import { DeckBroker } from "./broker.ts";
+import { DeckBroker, type SplitStore } from "./broker.ts";
 import { DeckDevice } from "./transport.ts";
 import { SimHid } from "./sim-device.ts";
 import { type StreamDeckAdapter, RELAYOUT_EVENT } from "./adapter.ts";
@@ -25,14 +25,18 @@ function fakeEl(adapter: StreamDeckAdapter): HTMLElement {
   el.streamDeck = adapter;
   return el;
 }
+const memStore = (init = { on: false, pinned: null as string | null }): SplitStore & { v: { on: boolean; pinned: string | null } } => {
+  const st = { v: init, load: () => st.v, save: (x: { on: boolean; pinned: string | null }) => (st.v = x) };
+  return st;
+};
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function rig() {
-  const hid = new SimHid(modelForPid(0x006c)!);
+async function rig(store: SplitStore = memStore(), pid = 0x006c) {
+  const hid = new SimHid(modelForPid(pid)!);
   const dev = await DeckDevice.open(hid);
   const imgs: string[] = [];
   hid.onImage = (i) => i.kind === "key" && imgs.push(`${i.index}:${new TextDecoder().decode(i.jpeg)}`);
-  const b = new DeckBroker(dev, raster);
+  const b = new DeckBroker(dev, raster, store);
   return { hid, b, imgs, done: async () => { b.stop(); await dev.close(); } };
 }
 
@@ -94,12 +98,12 @@ Deno.test("Broker: Relayout-Ereignis des Elements baut neu auf; Inhaltsseite bl�
 Deno.test("Broker: Tab-Seiten blättern bei mehr Tabs als Tasten; detach des aktiven Tabs → Home", async () => {
   const { hid, b, done } = await rig();
   for (let i = 0; i < 10; i++) b.attach(`r${i}`, `T${i}`, fakeEl(fakeAdapter([])), `n${i}`);
-  assertEquals(b.composed!.presses[7], { kind: "tabPage" });
-  hid.pressKey(7, true); hid.pressKey(7, false);
-  assertEquals(b.composed!.presses[1], { kind: "tab", id: "r6" });
+  assertEquals(b.composed!.presses[6], { kind: "tabPage" });
+  hid.pressKey(6, true); hid.pressKey(6, false);
+  assertEquals(b.composed!.presses[1], { kind: "tab", id: "r5" });
   hid.pressKey(1, true); hid.pressKey(1, false);
-  assertEquals(b.active, "r6");
-  b.detach("r6");
+  assertEquals(b.active, "r5");
+  b.detach("r5");
   assertEquals(b.active, null);
   await done();
 });
@@ -117,4 +121,89 @@ Deno.test("Broker „+“: Dial-Drehungen werden zusammengefasst und nur an den 
   hid.flick(700, 50, 100, 50);
   b.stop();
   await dev.close();
+});
+
+function tagAdapter(log: string[], tag: string, nd = 6): StreamDeckAdapter {
+  return {
+    getLayout: (ctx) => ({
+      keys: [[{ label: `${tag}${ctx.cols}` }]],
+      dials: Array.from({ length: Math.min(nd, ctx.dials) }, (_, i) => ({ label: tag, value: String(i) })),
+    }),
+    onKey: (r, c, d) => log.push(`${tag} key ${r},${c},${d}`),
+    onDial: (i, d) => log.push(`${tag} dial ${i},${d}`),
+  };
+}
+const press = (hid: SimHid, i: number) => { hid.pressKey(i, true); hid.pressKey(i, false); };
+
+Deno.test("Split: Taste in der Kopfzeile fixiert den aktiven Tab links, rechts folgt der aktive Tab; Tasten und Dials getrennt", async () => {
+  const store = memStore();
+  const { hid, b, done } = await rig(store, 0x00c6);
+  const la: string[] = [], lv: string[] = [];
+  b.attach("a", "Audio", fakeEl(tagAdapter(la, "A")), "n1");
+  b.attach("v", "Video", fakeEl(tagAdapter(lv, "V")), "n2");
+  b.focus("a");
+  assertEquals(b.composed!.presses[8], { kind: "split" }); // letzte Kopfzeilen-Taste
+  press(hid, 8);
+  assertEquals([b.split, b.pinned], [true, "a"]);
+  // gleicher Tab rechts: dort zunächst leer
+  assertEquals(b.composed!.presses[9], { kind: "content", row: 0, col: 0, side: "left" });
+  assertEquals(b.composed!.presses[13], { kind: "none" });
+  assertEquals(b.composed!.keys[9]?.side, "left");
+  assertEquals(b.composed!.keys[13]?.side, "right");
+  // anderen Tab wählen: rechts folgt
+  press(hid, 2);
+  assertEquals(b.active, "v");
+  assertEquals(b.composed!.presses[13], { kind: "content", row: 0, col: 0, side: "right" });
+  assertEquals(b.composed!.keys[9]?.label, "A4"); // links 4 Spalten
+  assertEquals(b.composed!.keys[13]?.label, "V5"); // rechts 5 Spalten
+  assertEquals(b.composed!.keys[2]?.side, "right");
+  assertEquals(b.composed!.keys[1]?.side, "left");
+  // Tasten
+  press(hid, 9);
+  press(hid, 13);
+  assertEquals(la.filter((x) => x.includes("key")), ["A key 0,0,true", "A key 0,0,false"]);
+  assertEquals(lv.filter((x) => x.includes("key")), ["V key 0,0,true", "V key 0,0,false"]);
+  // Dials: 0–2 links, 3–5 rechts
+  assertEquals(b.composed!.dials.map((d) => d?.side), ["left", "left", "left", "right", "right", "right"]);
+  hid.turnDial(1, 2); hid.turnDial(4, -1);
+  await sleep(120);
+  assertEquals(la.filter((x) => x.includes("dial")), ["A dial 1,2"]);
+  assertEquals(lv.filter((x) => x.includes("dial")), ["V dial 1,-1"]);
+  // Merken
+  assertEquals(store.v, { on: true, pinned: "a" });
+  // Split aus: nur noch der aktive Tab, volle Breite
+  press(hid, 8);
+  assertEquals([b.split, b.pinned], [false, null]);
+  assertEquals(b.composed!.keys[9]?.label, "V9");
+  await done();
+});
+
+Deno.test("Split: Tab lang halten fixiert links; fixierten Tab rechts wählen tauscht die Seiten", async () => {
+  const { hid, b, done } = await rig(memStore(), 0x006c);
+  b.attach("a", "A", fakeEl(tagAdapter([], "A", 0)), "n1");
+  b.attach("v", "V", fakeEl(tagAdapter([], "V", 0)), "n2");
+  b.attach("c", "C", fakeEl(tagAdapter([], "C", 0)), "n3");
+  b.focus("a");
+  b.setSplit(true);
+  press(hid, 2); // V rechts
+  hid.pressKey(3, true);
+  await sleep(600);
+  hid.pressKey(3, false); // lang: C links
+  assertEquals([b.pinned, b.active], ["c", "v"]);
+  press(hid, 3); // C kurz = rechts → tauscht: V wandert nach links
+  assertEquals([b.pinned, b.active], ["v", "c"]);
+  await done();
+});
+
+Deno.test("Split: kleine Decks haben keine Split-Taste; gemerkter fixierter Tab wird beim Anmelden wiederhergestellt", async () => {
+  const small = await rig(memStore({ on: true, pinned: "a" }), 0x0084);
+  assertEquals(small.b.split, false);
+  assertEquals(small.b.composed!.presses.some((p) => p.kind === "split"), false);
+  await small.done();
+  const big = await rig(memStore({ on: true, pinned: "a" }), 0x006c);
+  big.b.attach("a", "A", fakeEl(tagAdapter([], "A", 0)), "n1");
+  big.b.attach("v", "V", fakeEl(tagAdapter([], "V", 0)), "n2");
+  assertEquals([big.b.split, big.b.pinned], [true, "a"]);
+  assertEquals(big.b.composed!.keys[8]?.label, "A4");
+  await big.done();
 });

@@ -15,8 +15,12 @@ export type Press =
   | { kind: "home" }
   | { kind: "tab"; id: string }
   | { kind: "tabPage" }
-  | { kind: "content"; row: number; col: number }
-  | { kind: "contentPage" };
+  | { kind: "split" }
+  | { kind: "content"; row: number; col: number; side?: Side }
+  | { kind: "contentPage"; side?: Side };
+
+/** Seite eines geteilten Decks: links = fixierter Tab, rechts = folgt dem aktiven Tab. */
+export type Side = "left" | "right";
 
 export interface Composed {
   keys: (KeyDef | null)[]; // flach, Zeile für Zeile
@@ -24,11 +28,36 @@ export interface Composed {
   dials: (DialDef | null)[];
   tabPages: number;
   contentPages: number;
+  /** Seitenzahl der fixierten (linken) Seite im Split. */
+  leftPages: number;
+}
+
+/** Geteiltes Deck: nur große Modelle (XL, + XL); kleinere haben dafür keinen Platz. */
+export function splitCapable(m: DeckModel): boolean {
+  return m.cols >= 8;
+}
+
+/** Aufteilung des Inhaltsbereichs: links die kleinere (oder gleich große) Hälfte. */
+export function splitGeometry(m: DeckModel): { leftCols: number; rightCols: number; leftDials: number; rightDials: number } {
+  const leftCols = Math.floor(m.cols / 2);
+  const leftDials = Math.floor(m.dials / 2);
+  return { leftCols, rightCols: m.cols - leftCols, leftDials, rightDials: m.dials - leftDials };
+}
+
+export interface SplitSide {
+  layout: AdapterLayout | null;
+  page: number;
+}
+export interface SplitState {
+  on: boolean;
+  pinned: string | null;
+  left: SplitSide;
+  right: SplitSide;
 }
 
 /** Tabs pro Kopfzeilen-Seite: Home belegt Spalte 0; bei Überlauf eine Taste „weiter“. */
-export function tabSlots(cols: number, tabCount: number): number {
-  const all = cols - 1;
+export function tabSlots(cols: number, tabCount: number, reserved = 0): number {
+  const all = cols - 1 - reserved;
   return tabCount > all ? Math.max(1, all - 1) : all;
 }
 
@@ -39,6 +68,7 @@ export function composeLayout(
   tabPage: number,
   content: AdapterLayout | null,
   contentPage: number,
+  split?: SplitState,
 ): Composed {
   const { cols, rows } = model;
   const keys: (KeyDef | null)[] = Array(cols * rows).fill(null);
@@ -47,22 +77,64 @@ export function composeLayout(
   keys[0] = { icon: "⌂", label: "Home", state: active === null ? "preset" : "off" };
   presses[0] = { kind: "home" };
 
-  const slots = tabSlots(cols, tabs.length);
+  const cap = splitCapable(model);
+  const reserved = cap ? 1 : 0; // letzte Kopfzeilen-Taste: Split
+  const slots = tabSlots(cols, tabs.length, reserved);
+  const sp = cap && split?.on ? split : undefined;
   const tabPages = Math.max(1, Math.ceil(tabs.length / slots));
   const tp = Math.min(Math.max(0, tabPage), tabPages - 1);
   tabs.slice(tp * slots, tp * slots + slots).forEach((tab, i) => {
-    keys[1 + i] = { label: tab.label, state: tab.id === active ? "preset" : "off" };
+    keys[1 + i] = sp
+      ? { label: tab.label, state: "off", side: tab.id === sp.pinned ? "left" : tab.id === active ? "right" : undefined }
+      : { label: tab.label, state: tab.id === active ? "preset" : "off" };
     presses[1 + i] = { kind: "tab", id: tab.id };
   });
-  if (tabs.length > cols - 1 && cols >= 3) {
-    keys[cols - 1] = { icon: "⇄", label: `${tp + 1}/${tabPages}` };
-    presses[cols - 1] = { kind: "tabPage" };
+  if (tabs.length > cols - 1 - reserved && cols >= 3) {
+    keys[cols - 1 - reserved] = { icon: "⇄", label: `${tp + 1}/${tabPages}` };
+    presses[cols - 1 - reserved] = { kind: "tabPage" };
+  }
+  if (cap) {
+    keys[cols - 1] = { icon: "◫", label: "Split", state: sp ? "preset" : "off" };
+    presses[cols - 1] = { kind: "split" };
   }
 
   const contentRows = rows - 1;
   let contentPages = 1;
   let dials: (DialDef | null)[] = [];
-  if (active === null) {
+  let leftPages = 1;
+  if (sp) {
+    const g = splitGeometry(model);
+    dials = Array(model.dials).fill(null);
+    const place = (side: Side, side_: SplitSide | null, c0: number, w: number, d0: number, nd: number) => {
+      for (let r = 0; r < contentRows; r++) for (let c = 0; c < w; c++) keys[(r + 1) * cols + c0 + c] = { side };
+      for (let i = 0; i < nd; i++) dials[d0 + i] = { label: "", value: "", side };
+      const lay = side_?.layout;
+      if (!lay) return 1;
+      for (let r = 0; r < contentRows; r++) {
+        for (let c = 0; c < w; c++) {
+          const k = lay.keys[r]?.[c];
+          if (k) {
+            keys[(r + 1) * cols + c0 + c] = { ...k, side };
+            presses[(r + 1) * cols + c0 + c] = { kind: "content", row: r, col: c, side };
+          }
+        }
+      }
+      const pages = Math.max(1, lay.pages ?? 1);
+      if (pages > 1) {
+        const idx = (rows - 1) * cols + c0 + w - 1;
+        keys[idx] = { icon: "⇄", label: `${Math.min(side_!.page, pages - 1) + 1}/${pages}`, side };
+        presses[idx] = { kind: "contentPage", side };
+      }
+      for (let i = 0; i < nd; i++) {
+        const d = lay.dials?.[i];
+        if (d) dials[d0 + i] = { ...d, side };
+      }
+      return pages;
+    };
+    leftPages = place("left", split!.left, 0, g.leftCols, 0, g.leftDials);
+    contentPages = place("right", split!.right, g.leftCols, g.rightCols, g.leftDials, g.rightDials);
+    if (!split!.left.layout) keys[cols] = { label: "Tab lang halten", dim: true, side: "left" };
+  } else if (active === null) {
     // Home: nur Tabs, die in der Kopfzeile (aktuelle Seite) keinen Platz haben — sonst doppelt.
     const shown = new Set(tabs.slice(tp * slots, tp * slots + slots).map((x) => x.id));
     tabs.filter((x) => !shown.has(x.id)).slice(0, cols * contentRows).forEach((tab, i) => {
@@ -91,7 +163,7 @@ export function composeLayout(
     // aktiver Tab ohne Inhalt (lädt noch)
     keys[cols] = { label: "…", dim: true };
   }
-  return { keys, presses, dials, tabPages, contentPages };
+  return { keys, presses, dials, tabPages, contentPages, leftPages };
 }
 
 /** Fasst Dial-Drehungen zusammen: Summe je Dial, wird periodisch abgeholt. */
