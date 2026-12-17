@@ -183,6 +183,7 @@ class SegmentPlayer {
     const { index, local } = segmentFor(this.frame, p.segFrames);
     this.#time = (local + 0.5) / this.#fps(); // Bildmitte
     if (index !== this.#index) {
+      if (this.#index >= 0) this.#holdLastFrame();
       this.#index = index;
       this.video.src = mediaUrl(`${p.key}/${index}.mp4`);
       this.video.addEventListener("loadedmetadata", () => (this.video.currentTime = this.#time), { once: true });
@@ -191,6 +192,19 @@ class SegmentPlayer {
     }
     this.onFrame();
   }
+  // Beim Stückwechsel zeigt das Video kurz Schwarz, bis das neue Stück ein Bild hat: das letzte Bild als Platzhalter (poster) halten.
+  #holdLastFrame() {
+    const v = this.video;
+    if (v.readyState < 2 || !v.videoWidth) return;
+    try {
+      this.#canvas ??= document.createElement("canvas");
+      this.#canvas.width = v.videoWidth;
+      this.#canvas.height = v.videoHeight;
+      this.#canvas.getContext("2d")!.drawImage(v, 0, 0);
+      v.poster = this.#canvas.toDataURL("image/jpeg", 0.8);
+    } catch { /* Platzhalter ist nur Schönheit */ }
+  }
+  #canvas: HTMLCanvasElement | null = null;
   toggle() {
     if (this.video.paused) void this.video.play();
     else this.video.pause();
