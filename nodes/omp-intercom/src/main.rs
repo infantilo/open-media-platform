@@ -691,6 +691,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             receiver_specs.push(ReceiverSpec {
                 id: Some(id),
                 label: Some(format!("Programm {}", slot + 1)),
+                tags: omp_node_sdk::is04::port_tags("program-in", slot + 1),
                 transport: Some(TRANSPORT_MXL.to_string()),
                 media_types: Some(vec!["audio/float32".to_string()]),
                 ..Default::default()
@@ -699,6 +700,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         for (slot, flow_id) in out_flow_ids.iter().enumerate() {
             sender_specs.push(SenderSpec {
                 label: Some(format!("Intercom Mix {}", slot + 1)),
+                tags: omp_node_sdk::is04::port_tags("mix-out", slot + 1),
                 transport: Some(TRANSPORT_MXL.to_string()),
                 flow: Some(FlowSpec::Audio {
                     id: Some(flow_id.clone()),

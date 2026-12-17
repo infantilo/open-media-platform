@@ -90,6 +90,11 @@ unter `<base>/ui/<datei>`, vom Gateway als `/api/v1/ext/<name>/_ui/<datei>` ausg
 
 * **On Air:** schreibbarer Node-Parameter `onAir` (boolean) über die generische Parameter-API; dazu optional der Tally-Bus.
 * **Programmton/Anbindung:** MXL/IS-05 wie jeder Medien-Node (Sender/Receiver in der Registry).
+  **Anschluss-Tags (IS-04):** Die Plattform findet Programmeingänge und Mix-Ausgänge **über Tags**, nicht über die Bezeichnung. Jeder
+  Receiver für Programmton trägt `urn:x-omp:port` = `program-in`, jeder Sender eines Mix-Ausgangs `mix-out`; `urn:x-omp:port-index` ist die
+  Nummer ab 1 (die Nummern `ret_in`/`mix_out` der Rollen `event.return.create` und `event.links.set` verweisen darauf). Ältere Implementierungen
+  ohne Tags werden noch über das Textende der Bezeichnung („Programm N“, „Intercom Mix N“) gefunden, mit einer Warnung im Orchestrator-Log;
+  dieser Rückfall entfällt in einer späteren Version.
 * **Metriken:** `metrics` im Manifest (Prometheus-Textformat) — empfohlen: `omp_intercom_parties`, `omp_intercom_late_ticks_total`.
 * **Daten:** der Dienst hält seine Konfiguration selbst; mit `backup`/`import` im Manifest sorgt das Gateway für Sicherungskopie
   und Wiederherstellung in der Datenbank des Orchestrators (optional).

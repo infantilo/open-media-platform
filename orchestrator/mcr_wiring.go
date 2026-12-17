@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	mcrmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/mcr"
@@ -133,14 +135,41 @@ func (f mcrFabric) receiver(instanceID, format string) (string, bool) {
 	return "", false
 }
 
-func (f mcrFabric) IntercomReceiver(slot int) (string, bool) {
-	want := fmt.Sprintf("Programm %d", slot)
-	for _, n := range f.nodes.List() {
+// Anschlüsse des Intercoms (Programmeingang, Mix-Ausgang) werden über die Anschluss-Tags `urn:x-omp:port`/`-index` gefunden
+// (registry.PortTag). Rückfall für Nodes ohne Tags: das Textende der Bezeichnung („Programm N“, „Intercom Mix N“) mit Warnung (einmal
+// je Rolle); der Rückfall entfällt in einer späteren Version.
+const (
+	portProgramIn = "program-in"
+	portMixOut    = "mix-out"
+)
+
+var portFallbackWarned sync.Map
+
+func warnPortFallback(role string) {
+	if _, seen := portFallbackWarned.LoadOrStore(role, true); !seen {
+		slog.Warn("Intercom-Anschluss über die Bezeichnung gefunden statt über den Tag urn:x-omp:port — der Rückfall entfällt in einer späteren Version", "role", role)
+	}
+}
+
+// findReceiver: Receiver mit Rolle und Nummer; ohne Treffer per Tag der Rückfall über das Textende der Bezeichnung.
+func findReceiver(nodes []registry.NodeView, role string, idx int, labelSuffix string) (string, bool) {
+	for _, n := range nodes {
 		if !n.Online {
 			continue
 		}
 		for _, r := range n.Receivers {
-			if strings.HasSuffix(r.Label, want) {
+			if r.PortRole == role && r.PortIndex == idx {
+				return r.ID, true
+			}
+		}
+	}
+	for _, n := range nodes {
+		if !n.Online {
+			continue
+		}
+		for _, r := range n.Receivers {
+			if r.PortRole == "" && strings.HasSuffix(r.Label, labelSuffix) {
+				warnPortFallback(role)
 				return r.ID, true
 			}
 		}
@@ -148,19 +177,38 @@ func (f mcrFabric) IntercomReceiver(slot int) (string, bool) {
 	return "", false
 }
 
-func (f mcrFabric) IntercomSender(slot int) (string, bool) {
-	want := fmt.Sprintf("Intercom Mix %d", slot)
-	for _, n := range f.nodes.List() {
+// findSender: wie findReceiver für Sender.
+func findSender(nodes []registry.NodeView, role string, idx int, labelSuffix string) (string, bool) {
+	for _, n := range nodes {
 		if !n.Online {
 			continue
 		}
 		for _, s := range n.Senders {
-			if strings.HasSuffix(s.Label, want) {
+			if s.PortRole == role && s.PortIndex == idx {
+				return s.ID, true
+			}
+		}
+	}
+	for _, n := range nodes {
+		if !n.Online {
+			continue
+		}
+		for _, s := range n.Senders {
+			if s.PortRole == "" && strings.HasSuffix(s.Label, labelSuffix) {
+				warnPortFallback(role)
 				return s.ID, true
 			}
 		}
 	}
 	return "", false
+}
+
+func (f mcrFabric) IntercomReceiver(slot int) (string, bool) {
+	return findReceiver(f.nodes.List(), portProgramIn, slot, fmt.Sprintf("Programm %d", slot))
+}
+
+func (f mcrFabric) IntercomSender(slot int) (string, bool) {
+	return findSender(f.nodes.List(), portMixOut, slot, fmt.Sprintf("Intercom Mix %d", slot))
 }
 
 func (f mcrFabric) Connect(ctx context.Context, fromSender, toReceiver string) error {
