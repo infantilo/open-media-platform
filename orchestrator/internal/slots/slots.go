@@ -94,6 +94,8 @@ type Sources struct {
 	Catalog  func() []CatalogProvision
 	// McrSlots: Platz-Typ → eingestellter Node-Typ (`mcr.slots`); fehlender oder leerer Eintrag = Standard bzw. inline.
 	McrSlots func() map[string]string
+	// Bindings: Platz-Typ → vom Betreiber gewählter Anbieter (nur Dienst-Plätze); leer = keine Wahl.
+	Bindings func() map[string]string
 }
 
 // Provider: ein Anbieter eines Platzes.
@@ -146,6 +148,10 @@ func Collect(defs []Def, src Sources) Result {
 	if src.McrSlots != nil {
 		mcr = src.McrSlots()
 	}
+	var chosen map[string]string
+	if src.Bindings != nil {
+		chosen = src.Bindings()
+	}
 	out := Result{Slots: make([]SlotView, 0, len(defs))}
 	for _, d := range defs {
 		v := SlotView{Def: d, Providers: []Provider{}}
@@ -178,7 +184,7 @@ func Collect(defs []Def, src Sources) Result {
 			}
 			return a.Name < b.Name
 		})
-		bindActive(&v, d, mcr)
+		bindActive(&v, d, mcr, chosen[d.Type])
 		out.Slots = append(out.Slots, v)
 	}
 	return out
@@ -227,7 +233,7 @@ func deriveProfiles(d Def, roles []string) (map[string]int, []string) {
 }
 
 // bindActive leitet den wirksamen Anbieter ab (nur Anzeige, nichts wird gespeichert).
-func bindActive(v *SlotView, d Def, mcr map[string]string) {
+func bindActive(v *SlotView, d Def, mcr map[string]string, chosen string) {
 	v.Binding = Binding{Source: "derived"}
 	if d.Kind == KindNode {
 		if t, set := mcr[d.Type]; set && t != "" {
@@ -239,6 +245,20 @@ func bindActive(v *SlotView, d Def, mcr map[string]string) {
 			return
 		}
 		v.Binding.Provider = d.DefaultNode
+		return
+	}
+	// Gewählter Anbieter: gilt, solange er unter den Anbietern ist; läuft er nicht, bleibt die Wahl stehen (Warnung), es springt keiner ein.
+	if chosen != "" {
+		for _, p := range v.Providers {
+			if p.Name == chosen {
+				v.Binding = Binding{Provider: chosen, Source: "configured"}
+				if !p.Running {
+					v.Warnings = append(v.Warnings, "gewählter Anbieter läuft nicht: "+chosen)
+				}
+				return
+			}
+		}
+		v.Warnings = append(v.Warnings, "gewählter Anbieter nicht vorhanden: "+chosen)
 		return
 	}
 	// Dienst-Plätze: wie das Gateway heute — eingebaute Module zuerst (sie sind einzig), sonst erster laufender Dienst alphabetisch.

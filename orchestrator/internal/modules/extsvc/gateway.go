@@ -120,6 +120,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("PUT /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
 	r.Handle("PATCH /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
 	r.Handle("DELETE /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
+	mountSlotRoutes(m, r)
 	m.bg.Add(1)
 	go func() {
 		defer m.bg.Done()
@@ -750,15 +751,11 @@ func (m *Module) serveUI(w http.ResponseWriter, r *http.Request) {
 // handelnden Person prüft der Aufrufer; der Dienst bekommt alle seine Funktionsrechte (wie die Verwaltung). `params` ersetzen die
 // Platzhalter `{…}` der Route der Reihe nach. Gibt Statuscode und Antwortkörper zurück.
 func (m *Module) CallRole(ctx context.Context, kind, role string, params []string, body any, actor string) (int, []byte, error) {
-	var l live
-	found := false
-	for _, c := range m.liveServices() {
-		if c.manifest.Kind == kind {
-			l, found = c, true
-			break
-		}
-	}
+	l, chosen, found := activeOf(m.liveServices(), kind, m.Bindings())
 	if !found {
+		if chosen != "" {
+			return 0, nil, fmt.Errorf("gewählter Dienst %q vom Typ %q läuft nicht", chosen, kind)
+		}
 		return 0, nil, fmt.Errorf("kein laufender Dienst vom Typ %q", kind)
 	}
 	var route RouteDef

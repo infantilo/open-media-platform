@@ -122,6 +122,6 @@ Anschluss-Rollen legt die Plattform fest (`orchestrator/internal/slots/defs.go`)
 (a) ein eingebautes Modul, das `module.SlotProvider` (`Provides() []slots.Provision`) implementiert, (b) ein Dienst hinter dem Gateway
 mit `kind` im Manifest (seine Profile werden aus den gemeldeten Rollen abgeleitet) und (c) ein Katalog-Node-Typ mit optionalem
 Feld `provides` in `deploy/catalog.json`. `GET /api/v1/slots` zeigt Plätze, Anbieter und den abgeleiteten wirksamen Anbieter
-(nur lesend; Auswahl und Speicherung folgen in späteren Schritten). Einen neuen Platz fügt man in `slots.Defs()` ein, der Sammler
+(lesend). Bei mehreren Diensten eines Typs wählt der Betreiber mit `PUT /api/v1/slots/{type}/binding` den wirksamen (Speicher: Einstellung `slots.bindings`); `CallRole` und `/api/v1/slot/{type}/…` folgen der Wahl, ein nicht laufender gewählter Dienst ist ein Fehler, kein Ausweichen. Einen neuen Platz fügt man in `slots.Defs()` ein, der Sammler
 bleibt unverändert.
 

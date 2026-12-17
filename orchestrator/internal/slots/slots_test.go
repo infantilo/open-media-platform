@@ -196,3 +196,23 @@ func TestDefsOhneProduktnamenInDienstPlaetzen(t *testing.T) {
 		}
 	}
 }
+
+func TestGewaehlterAnbieterGiltAuchWennErNichtErsterIst(t *testing.T) {
+	svc := func() []ServiceInfo {
+		return []ServiceInfo{{Name: "alpha", Kind: "intercom", Roles: []string{"panels", "status"}}, {Name: "zeta", Kind: "intercom", Roles: []string{"panels", "status"}}}
+	}
+	v := find(t, Collect(Defs(), Sources{Services: svc, Bindings: func() map[string]string { return map[string]string{"intercom": "zeta"} }}), "intercom")
+	if v.Binding.Provider != "zeta" || v.Binding.Source != "configured" {
+		t.Errorf("%+v", v.Binding)
+	}
+	for _, w := range v.Warnings {
+		if strings.Contains(w, "mehrere Anbieter") {
+			t.Errorf("bei gesetzter Wahl keine Mehrdeutigkeits-Warnung: %v", v.Warnings)
+		}
+	}
+	// Gewählter Dienst nicht vorhanden: keiner springt ein, Warnung.
+	v = find(t, Collect(Defs(), Sources{Services: svc, Bindings: func() map[string]string { return map[string]string{"intercom": "weg"} }}), "intercom")
+	if v.Binding.Provider != "" || len(v.Warnings) == 0 {
+		t.Errorf("%+v %v", v.Binding, v.Warnings)
+	}
+}
