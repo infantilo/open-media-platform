@@ -3,6 +3,7 @@ package mcr
 import (
 	"context"
 	"encoding/json"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/ref"
 	"reflect"
 	"slices"
 	"strings"
@@ -27,13 +28,13 @@ func TestResolveLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, _ := ParseLinks(e.IntercomLinks)
-	out, warns := ResolveLinks(e, set, func(string) []int { return []int{9} })
+	out, warns := ResolveLinks(e, set, func(string) []ref.Ref { return []ref.Ref{"9"} })
 	want := []wireChannel{
 		{Key: "a", Name: "Finale Produktion", Members: []wireMember{
 			{Users: []string{"olga"}, Talk: true, Listen: true},
 			{Users: []string{"tina"}, Groups: []string{"ton"}, Listen: true},
-			{Parties: []int{9}, Talk: true, Listen: true}}},
-		{Key: "b", Existing: 3, Members: []wireMember{{Parties: []int{7}, Talk: true}}},
+			{Parties: []ref.Ref{"9"}, Talk: true, Listen: true}}},
+		{Key: "b", Existing: "3", Members: []wireMember{{Parties: []ref.Ref{"7"}, Talk: true}}},
 		{Key: "c", Name: "Finale Stadion", Program: true, Members: []wireMember{}},
 	}
 	if len(warns) != 0 || !reflect.DeepEqual(out.Channels, want) {
@@ -114,11 +115,25 @@ func TestLinkWarningWithoutIntercom(t *testing.T) {
 }
 
 func TestStationsOfSendingWorkflows(t *testing.T) {
-	wf := func(id string, st ...int) workflows.Workflow {
+	wf := func(id string, st ...ref.Ref) workflows.Workflow {
 		return workflows.Workflow{ID: id, Definition: workflows.Definition{Interface: &workflows.Interface{Outputs: []workflows.InterfacePort{{Return: &workflows.ReturnSpec{Stations: st}}}}}}
 	}
-	got := stationsOf([]workflows.Workflow{wf("a", 4, 2), wf("b", 9)}, map[string]bool{"a": true})
-	if !reflect.DeepEqual(got, []int{2, 4}) {
+	got := stationsOf([]workflows.Workflow{wf("a", "4", "2"), wf("b", "9")}, map[string]bool{"a": true})
+	if !reflect.DeepEqual(got, []ref.Ref{"2", "4"}) {
 		t.Fatal(got)
+	}
+}
+
+// Alte Daten (Zahlen) und neue (Text) lesen sich gleich; Text-Kennungen laufen unverändert durch bis in den Auftrag.
+func TestLinksTextKennungen(t *testing.T) {
+	raw := json.RawMessage(`{"links":[{"id":"x","channel":{"type":"existing","channelId":"kanal-a"},"members":[{"type":"party","partyId":"p-1"}]}]}`)
+	if err := ValidateLinks(raw, nil); err != nil {
+		t.Fatal(err)
+	}
+	set, _ := ParseLinks(raw)
+	out, _ := ResolveLinks(Event{ID: "e", Name: "E"}, set, func(string) []ref.Ref { return nil })
+	b, _ := json.Marshal(out)
+	if !strings.Contains(string(b), `"existing":"kanal-a"`) || !strings.Contains(string(b), `"parties":["p-1"]`) {
+		t.Fatal(string(b))
 	}
 }

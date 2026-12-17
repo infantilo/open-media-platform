@@ -116,3 +116,10 @@ Prüfungen laufen beim Entdecken im Gateway (ein Manifest, das den Vertrag verle
 2. `serviceconformance` besteht.
 3. Den Node im Katalog eintragen und unseren `omp-intercom` nicht starten (oder stoppen). Rechte, Tabs, Kacheln und Stream Deck
    folgen dem neuen Dienst; deklariert der neue Dienst Typ-Rechte (`intercom.*`), bleiben bestehende Rechtevergaben gültig; bei Namens-Rechten (`<name>.*`) müssen sie auf die neuen IDs übertragen werden.
+
+## 8. Kennungen (Teilnehmer, Kanäle)
+
+Kennungen von Sprechstellen (`partyId`, `stations`, `parties`) und Kanälen (`channelId`, `existing`) sind für die Plattform
+undurchsichtig: Ein Dienst darf Zahlen oder Text vergeben. Gespeicherte Daten mit Zahlen bleiben gültig. Eine rein dezimale
+Kennung (ohne führende Null) geht als JSON-Zahl über die Leitung, jede andere als Text; ein Dienst, der Zahlen vergibt, merkt
+keinen Unterschied. Die Plattform sortiert und vergleicht Kennungen nur als Text und rechnet nie mit ihnen.
