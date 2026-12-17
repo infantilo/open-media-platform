@@ -181,6 +181,47 @@ func TestRenderIsFrameAccurate(t *testing.T) {
 	}
 }
 
+// Die Ausgabe hat die Bildrate des Projekts: nach concat kennt ffmpeg 7 sie nicht mehr und nimmt ohne -r für MXF 25 B/s an (ffmpeg 8 nicht betroffen).
+func TestRenderKeepsProjectRate(t *testing.T) {
+	tl := needFFmpeg(t)
+	dir := t.TempDir()
+	for _, rate := range []review.Rate{{Num: 50, Den: 1}, {Num: 30000, Den: 1001}} {
+		r := strconv.FormatInt(int64(rate.Num), 10) + "/" + strconv.FormatInt(int64(rate.Den), 10)
+		a := filepath.Join(dir, "a.mp4")
+		run(t, "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x36:r="+r+",format=yuv420p,geq=lum='20+N*4':cb=128:cr=128",
+			"-frames:v", "50", "-c:v", "libx264", "-crf", "1", a)
+		s, err := tl.probe(context.Background(), a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Ref, s.Frames = "a", 50
+		d := Doc{Clips: []Clip{{ID: "1", Track: TrackV, Ref: "a", In: 5, Out: 45, At: 0}}}
+		for _, prof := range []string{"preview", "mp4", "mxf"} {
+			out := filepath.Join(dir, prof+"."+renderProfiles[prof].Ext)
+			args, err := buildRender(d, rate, 1280, 720, renderProfiles[prof], map[string]Source{"a": s}, out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tl.run(context.Background(), "test", "", args); err != nil {
+				t.Fatal(r, prof, err)
+			}
+			if got := strings.Trim(strings.TrimSpace(string(run(t, "ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", out))), ","); got != r {
+				t.Errorf("%s %s: Bildrate %s", r, prof, got)
+			}
+			got := lumas(t, out)
+			if len(got) != 40 {
+				t.Errorf("%s %s: %d Bilder, erwartet 40", r, prof, len(got))
+				continue
+			}
+			for i, v := range got {
+				if want := 20 + (5+i)*4; !near(v, want) {
+					t.Errorf("%s %s Bild %d: Helligkeit %d, erwartet %d", r, prof, i, v, want)
+				}
+			}
+		}
+	}
+}
+
 type fakeMedia struct {
 	mu      sync.Mutex
 	path    string
