@@ -3173,6 +3173,8 @@ the manufacturer's software of the device **closed** (it holds the device exclus
 (where the device is plugged in and the browser runs — not necessarily the OMP server):
 `make streamdeck-udev` (or `./install.sh --streamdeck-udev`), then unplug the device once and plug it in again.
 
+**Device set up upside down:** if the device stands rotated by 180° (e.g. a Stream Deck + / + XL with the dials on top), switch on **Device rotated 180°** in the Stream Deck panel. The browser remembers the choice; a connected device is reopened. Images, key order, dials and the touch strip rotate along, keys and dials keep their function.
+
 **Connecting:** in the operator console click **Stream Deck** (tile view: in the button strip at the top right next to "Arrange all";
 single view with one role: bottom left) → **Connect real device**, choose the device in the browser dialog. After the first approval
 the device reconnects by itself when plugged in again. Errors (permission refused, browser without WebHID, model not supported, device
