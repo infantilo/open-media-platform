@@ -331,7 +331,13 @@ func (m *Module) Features() []module.FeatureDef {
 }
 
 func (m *Module) UI() []module.UITab {
-	var out []module.UITab
+	// Administration „Plätze und Anbieter“ (Anbieterwahl je Diensttyp); die Tabs der Dienste folgen darunter.
+	out := []module.UITab{{
+		ID: "slots", Placement: "admin:platform", After: "jobs",
+		Label: map[string]string{"de": "Plätze und Anbieter", "en": "Slots and providers"},
+		Group: map[string]string{"de": "Plattform", "en": "Platform"}, Cluster: "operations",
+		Element: "omp-slots-view", Bundle: "/dist/modules/slots.js",
+	}}
 	for _, mf := range m.manifests() {
 		for _, t := range mf.UI {
 			t.Bundle = mf.BundleURL(t.Bundle)

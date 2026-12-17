@@ -295,7 +295,7 @@ func TestNoRunningNodeKeepsFeaturesButAnswers503(t *testing.T) {
 	r := newRig(t, acc, false)
 	r.mod.S.Nodes = fakeNodes{}
 	r.mod.refresh(context.Background())
-	if len(r.mod.Features()) != 2 || len(r.mod.UI()) != 1 || len(r.mod.Tiles()) != 1 {
+	if len(r.mod.Features()) != 2 || len(r.mod.UI()) != 2 || len(r.mod.Tiles()) != 1 {
 		t.Errorf("Rechte/Tab/Kachel bleiben ohne laufenden Dienst bekannt: %d %d %d", len(r.mod.Features()), len(r.mod.UI()), len(r.mod.Tiles()))
 	}
 	if code, body := r.do(t, "GET", "/api/v1/ext/demo/things", ""); code != 503 {
@@ -414,7 +414,8 @@ func TestRelativeBundlesAreServedByTheServiceAndPlatformBundlesStay(t *testing.T
 	acc := fakeAccess{features: map[string]bool{"demo.use": true}, user: "bob"}
 	r := newRig(t, acc, false)
 	ui, tiles := r.mod.UI(), r.mod.Tiles()
-	if len(ui) != 1 || ui[0].Bundle != "/api/v1/ext/demo/_ui/admin.js" {
+	// ui[0] ist der Tab „Plätze und Anbieter“ des Gateways selbst, danach die Tabs der Dienste.
+	if len(ui) != 2 || ui[0].ID != "slots" || ui[1].Bundle != "/api/v1/ext/demo/_ui/admin.js" {
 		t.Errorf("Dienst-Bundle: %+v", ui)
 	}
 	if len(tiles) != 1 || tiles[0].Bundle != "/dist/modules/demo.js" {
