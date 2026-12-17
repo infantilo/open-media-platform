@@ -35,6 +35,22 @@ type Module struct {
 
 func New() *Module { return &Module{} }
 
+// SlotSettings: die eingestellten Node-Typen der austauschbaren Funktionen (`mcr.slots`), nur gesetzte Einträge; nur lesen.
+// Vor dem Mounten (kein Dienst) leer.
+func (m *Module) SlotSettings() map[string]string {
+	if m.svc == nil {
+		return nil
+	}
+	sl := m.svc.FunctionSlots()
+	out := map[string]string{}
+	for k, s := range map[string]Slot{"normalizer": sl.Normalizer, "converter": sl.Converter, "avdelay": sl.AVDelay, "splitter": sl.Splitter, "matrix": sl.Matrix} {
+		if t := strings.TrimSpace(s.NodeType); t != "" {
+			out[k] = t
+		}
+	}
+	return out
+}
+
 // SetRuntime bindet Workflow-Dienst und Nodes an (von `main.go`, vor dem Mounten der Routen).
 func (m *Module) SetRuntime(rt *Runtime) { m.rt = rt }
 

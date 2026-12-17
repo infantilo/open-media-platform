@@ -115,3 +115,13 @@ Tabelle der Typen steht in `orchestrator/internal/modules/extsvc/contracts.go`, 
 kennen keinen Produktnamen. Eigene Oberfläche: Bundle-Name ohne `/` = Datei, die der Dienst unter `<base>/ui/<datei>` ausliefert.
 Prüfen: `go run ./cmd/serviceconformance -node … -token …`.
 
+## 8. Plätze und Anbieter
+
+Austauschbare Fachfunktionen sind **Plätze** (Typ, z. B. `intercom`, `normalizer`): Beschriftung, Rechte der Kachel, Profile und
+Anschluss-Rollen legt die Plattform fest (`orchestrator/internal/slots/defs.go`), ein **Anbieter** füllt den Platz. Anbieter sind
+(a) ein eingebautes Modul, das `module.SlotProvider` (`Provides() []slots.Provision`) implementiert, (b) ein Dienst hinter dem Gateway
+mit `kind` im Manifest (seine Profile werden aus den gemeldeten Rollen abgeleitet) und (c) ein Katalog-Node-Typ mit optionalem
+Feld `provides` in `deploy/catalog.json`. `GET /api/v1/slots` zeigt Plätze, Anbieter und den abgeleiteten wirksamen Anbieter
+(nur lesend; Auswahl und Speicherung folgen in späteren Schritten). Einen neuen Platz fügt man in `slots.Defs()` ein, der Sammler
+bleibt unverändert.
+

@@ -1099,7 +1099,7 @@ The orchestrator can rent cloud hosts through a **provider adapter** (`OMP_CLOUD
 
 Domain functions are **modules** of the orchestrator, not core functions: **playout** (channels, triggers, as-run, preflight),
 **audio output** (audio rules), **cloud** (§9.8) and **file intake control/review** (file QC, review player, conform, metadata — `docs/entwuerfe/ENTWURF-FILE-QC.md`) and **stream ingest** (scheduled live recording with resource planning — `docs/entwuerfe/ENTWURF-INGEST.md`). Each module brings its routes, background jobs if any, metrics and its
-UI with it; `GET /api/v1/modules` shows the state and UI (the shell builds its tabs from it). With the environment variable
+UI with it; `GET /api/v1/modules` shows the state and UI (the shell builds its tabs from it); `GET /api/v1/slots` (read-only, signed-in users) lists the slots of replaceable functions with their providers (built-in modules, services behind the gateway, catalog node types with `provides`) and the effective provider derived from them; nothing is stored. With the environment variable
 `OMP_MODULES_DISABLE=cloud,audio-rules` (comma list of the names `cloud`, `playout`, `audio-rules`, `review`, `ingest`) a module can be switched off:
 its routes then answer 404 and the tab is missing — the core (nodes, graph, hosts, workflows, rights) runs unchanged. A module
 whose start or migration fails is shown as `failed` in the manifest, the others keep running. Your own modules: `docs/entwicklung/MODULE-SCHREIBEN.md`.

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/version"
 )
 
@@ -89,6 +90,9 @@ type CatalogEntry struct {
 	// I18n: optionale Übersetzungen der Anzeigetexte je Sprachcode ("en");
 	// ohne Eintrag gelten die (deutschen) Grundtexte.
 	I18n map[string]CatalogText `json:"i18n,omitempty"`
+	// Provides: welche Plätze austauschbarer Fachfunktionen dieser Node-Typ füllen kann (Paket slots); optional, rein
+	// beschreibend — der Launcher wertet es nicht aus.
+	Provides []slots.Provision `json:"provides,omitempty"`
 	// Version identifiziert diese Variante eines importierten Typs
 	// (§17 Teil 5, docs/END-GOAL-FEATURES.md §17.4) — leer für alle
 	// statischen `deploy/catalog.json`-Einträge (das Projekt versioniert

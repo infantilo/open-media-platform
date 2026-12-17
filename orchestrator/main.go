@@ -1995,7 +1995,7 @@ func main() {
 			return errors.New("no command channel")
 		}
 		return sg.Rotate(id, 5*time.Second)
-	}), httpapi.WithModules(modules, moduleDeps), httpapi.Options(agentOpts...))
+	}), httpapi.WithModules(modules, moduleDeps), httpapi.WithSlots(slotSources(modules, extsvcMod, mcrMod, launcherSvc)), httpapi.Options(agentOpts...))
 
 	startModules(ctx, modules, moduleDeps, clusterNode)
 

@@ -10,6 +10,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/timeline"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/trends"
 	"log/slog"
@@ -33,6 +34,8 @@ type AlarmAckStore interface {
 type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
+	// slotSources: Quellen der Plätze (GET /api/v1/slots).
+	slotSources slots.Sources
 	// agent: KI-Zugang (Kap. 119), nil = Modul nicht eingeschaltet.
 	agent               *AgentAccess
 	mxlDomains          MXLDomainStore

@@ -2963,6 +2963,12 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/slots",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/snapshots",
     "auth": "auth",
     "domain": "core"

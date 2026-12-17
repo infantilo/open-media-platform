@@ -23,6 +23,7 @@
   },
   {
     "type": "omp-normalizer",
+    "provides": [{"type": "normalizer", "profiles": {"format": 1}}],
     "label": "Normalizer (House Format)",
     "runner": "process",
     "command": ["../nodes/target/release/omp-normalizer"],
@@ -79,6 +80,7 @@
   },
   {
     "type": "omp-audio-split",
+    "provides": [{"type": "splitter", "profiles": {"audio-split": 1}}],
     "label": "Audio Splitter (Multichannel)",
     "runner": "process",
     "command": ["../nodes/target/release/omp-audio-split"],
@@ -89,6 +91,7 @@
   },
   {
     "type": "omp-audio-matrix",
+    "provides": [{"type": "matrix", "profiles": {"audio-matrix": 1}}],
     "label": "Audio Matrix",
     "runner": "process",
     "command": [
@@ -106,6 +109,7 @@
   },
   {
     "type": "omp-avdelay",
+    "provides": [{"type": "avdelay", "profiles": {"lipsync": 1}}],
     "label": "A/V Delay",
     "runner": "process",
     "command": ["../nodes/target/release/omp-avdelay"],
