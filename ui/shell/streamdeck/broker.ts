@@ -30,8 +30,6 @@ export class DeckBroker {
   #tabs = new Map<string, Tab>();
   #active: string | null = null;
   #tabPage = 0;
-  /** Tab, dem die Drehregler gehören: bleibt beim Wechsel auf einen Tab ohne eigene Regler erhalten (Ton + Bild gleichzeitig). */
-  #dialTab: string | null = null;
   #composed: Composed | null = null;
   #dials = new DialCoalescer();
   #timers: ReturnType<typeof setInterval>[] = [];
@@ -75,7 +73,6 @@ export class DeckBroker {
     t.adapter?.dispose?.();
     this.#tabs.delete(id);
     if (this.#active === id) this.#active = null;
-    if (this.#dialTab === id) this.#dialTab = null;
     this.relayout();
   }
 
@@ -116,16 +113,6 @@ export class DeckBroker {
       : null;
     this.#composed = composeLayout(m, tabs, this.#active, this.#tabPage, content, act?.page ?? 0);
     const c = this.#composed;
-    if (act && c.dials.length > 0) this.#dialTab = act.info.id;
-    else if (this.#dialTab !== null && this.#dialTab !== this.#active) {
-      // Aktiver Tab hat keine Regler: Regler des zuletzt benutzten Reglertabs behalten.
-      const dt = this.#tabs.get(this.#dialTab);
-      if (dt?.adapter) {
-        const dl = dt.adapter.getLayout({ cols: m.cols, rows: m.rows - 1, dials: m.dials, page: dt.page });
-        c.dials = dl.dials ?? [];
-        if (c.dials.length === 0) this.#dialTab = null;
-      } else this.#dialTab = null;
-    }
     if (act) act.page = Math.min(act.page, c.contentPages - 1);
     this.#renderer.set(c.keys, c.dials);
   }
@@ -158,7 +145,7 @@ export class DeckBroker {
     } else if (e.kind === "dialTurn") {
       this.#dials.add(e.index, e.delta);
     } else if (e.kind === "dialPress") {
-      this.#dialOwner()?.adapter?.onDialPress?.(e.index, e.down);
+      act?.adapter?.onDialPress?.(e.index, e.down);
     } else if (e.kind === "flick" && act && (c?.contentPages ?? 1) > 1) {
       const n = c!.contentPages;
       act.page = (act.page + (e.x2 < e.x ? 1 : n - 1)) % n;
@@ -167,12 +154,8 @@ export class DeckBroker {
   }
 
   #flushDials() {
-    const owner = this.#dialOwner();
-    for (const [i, d] of this.#dials.take()) owner?.adapter?.onDial?.(i, d);
-  }
-
-  #dialOwner(): Tab | undefined {
-    return this.#dialTab ? this.#tabs.get(this.#dialTab) : this.#active ? this.#tabs.get(this.#active) : undefined;
+    const act = this.#active ? this.#tabs.get(this.#active) : undefined;
+    for (const [i, d] of this.#dials.take()) act?.adapter?.onDial?.(i, d);
   }
 
   #refreshing = false;
@@ -186,7 +169,6 @@ export class DeckBroker {
       // Höchstens 8 s warten, damit eine hängende Anfrage den Takt nicht dauerhaft blockiert.
       await Promise.race([
         Promise.resolve(act?.adapter?.refresh?.()),
-        Promise.resolve(this.#dialTab && this.#dialTab !== this.#active ? this.#tabs.get(this.#dialTab)?.adapter?.refresh?.() : undefined),
         new Promise<void>((res) => setTimeout(res, 8000)),
       ]);
     } catch (e) {

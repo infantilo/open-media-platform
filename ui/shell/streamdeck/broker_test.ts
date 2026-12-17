@@ -27,8 +27,8 @@ function fakeEl(adapter: StreamDeckAdapter): HTMLElement {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function rig(pid = 0x006c) {
-  const hid = new SimHid(modelForPid(pid)!);
+async function rig() {
+  const hid = new SimHid(modelForPid(0x006c)!);
   const dev = await DeckDevice.open(hid);
   const imgs: string[] = [];
   hid.onImage = (i) => i.kind === "key" && imgs.push(`${i.index}:${new TextDecoder().decode(i.jpeg)}`);
@@ -117,26 +117,4 @@ Deno.test("Broker „+“: Dial-Drehungen werden zusammengefasst und nur an den 
   hid.flick(700, 50, 100, 50);
   b.stop();
   await dev.close();
-});
-
-Deno.test("Broker: Regler bleiben beim Wechsel auf einen Tab ohne Regler beim Tontab (Ton + Bild gleichzeitig)", async () => {
-  const { hid, b, done } = await rig(0x0084);
-  const la: string[] = [], lv: string[] = [];
-  const audio = fakeAdapter(la);
-  const video: StreamDeckAdapter = {
-    getLayout: () => ({ keys: [[{ label: "CUT" }]] }),
-    onKey: (r, c, d) => lv.push(`key ${r},${c},${d}`),
-    onDial: (i, d) => lv.push(`dial ${i},${d}`),
-  };
-  b.attach("a", "Audio", fakeEl(audio), "n1");
-  b.attach("v", "Video", fakeEl(video), "n2");
-  b.focus("a");
-  b.focus("v");
-  assertEquals(b.active, "v");
-  assertEquals(b.composed!.dials.length, 1); // Regler des Tontabs
-  hid.turnDial(0, 3);
-  await sleep(120);
-  assertEquals(la.includes("dial 0,3"), true);
-  assertEquals(lv.some((x) => x.startsWith("dial")), false);
-  await done();
 });
