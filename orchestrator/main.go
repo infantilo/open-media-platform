@@ -1713,7 +1713,14 @@ func main() {
 			slog.Error("OMP_UI_ORIGIN_LISTEN ungültig (erwartet host:port oder :port)", "value", cfg.UIOriginListen)
 			os.Exit(1)
 		}
-		uiIso = &httpapi.UIIsolation{Manager: uiMgr, Port: port, URLBase: cfg.UIOriginURL, Types: cfg.UIIsolationTypes}
+		uiIso = &httpapi.UIIsolation{Manager: uiMgr, Port: port, URLBase: cfg.UIOriginURL, Types: cfg.UIIsolationTypes, ShellHost: func(t string) bool {
+			for _, e := range launcherSvc.Catalog() {
+				if e.Type == t {
+					return e.ShellHost
+				}
+			}
+			return false
+		}}
 	}
 	// Zeitleiste (Kap. 72.6): Quellen zusammenführen, Hub aufzeichnen, Start und alte Zeilen aufräumen.
 	timelineSrc := timeline.Sources{Store: timelineStore, Audit: auditStore, Domain: domainAuditStore, Logs: logStore}

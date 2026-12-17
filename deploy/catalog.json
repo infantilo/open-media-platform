@@ -310,6 +310,7 @@
   },
   {
     "type": "omp-audio-monitor",
+    "shellHost": true,
     "label": "Audio Monitor",
     "runner": "process",
     "command": ["../nodes/target/release/omp-audio-monitor"],
@@ -471,6 +472,7 @@
   },
   {
     "type": "omp-xy-panel",
+    "shellHost": true,
     "label": "X/Y Panel (Crosspoint Matrix)",
     "runner": "process",
     "command": ["../nodes/target/release/omp-xy-panel"],
@@ -481,6 +483,7 @@
   },
   {
     "type": "omp-channel-desk",
+    "shellHost": true,
     "label": "Multichannel Desk (Playout)",
     "runner": "process",
     "command": ["../nodes/target/release/omp-channel-desk"],
@@ -630,6 +633,7 @@
   },
   {
     "type": "omp-intercom",
+    "shellHost": true,
     "label": "Intercom",
     "runner": "process",
     "command": [

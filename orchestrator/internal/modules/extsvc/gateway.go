@@ -316,8 +316,16 @@ func (m *Module) manifests() []Manifest {
 
 func (m *Module) Features() []module.FeatureDef {
 	var out []module.FeatureDef
+	seen := map[string]bool{}
 	for _, mf := range m.manifests() {
-		out = append(out, mf.Features...)
+		for _, f := range mf.Features {
+			// Typ-Rechte (`<typ>.use`) können mehrere Anbieter desselben Typs deklarieren: im Rechte-Katalog nur einmal.
+			if seen[f.ID] {
+				continue
+			}
+			seen[f.ID] = true
+			out = append(out, f)
+		}
 	}
 	return out
 }

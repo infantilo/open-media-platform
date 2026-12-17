@@ -12,7 +12,7 @@ Node bei der NMOS-Registry und bietet zusätzlich ein **Dienst-Manifest** (`GET 
 Dienst-Gateway des Orchestrators (`/api/v1/ext/<dienst>/…`) prüft Anmeldung und Funktionsrecht und leitet an den Node weiter.
 
 Pflicht im Manifest: `"kind": "intercom"`, Name (`[a-z0-9-]`, frei wählbar — er erscheint nirgends fest im Plattform-Code),
-Funktionsrechte mit Präfix `<name>.` und die Routen mit **Rollen** (§2).
+Funktionsrechte mit Präfix `<name>.` **oder `intercom.`** (Typ-Rechte: `intercom.use` gilt dann für jeden Anbieter des Typs; beim Wechsel des Anbieters müssen keine Rechtevergaben übertragen werden) und die Routen mit **Rollen** (§2).
 
 ## 2. Rollen
 
@@ -115,4 +115,4 @@ Prüfungen laufen beim Entdecken im Gateway (ein Manifest, das den Vertrag verle
 1. Adapter-Node (oder Produkt mit eigener Schnittstelle) implementiert Manifest und Rollen; Funktionsrechte `<name>.use`/`.admin`.
 2. `serviceconformance` besteht.
 3. Den Node im Katalog eintragen und unseren `omp-intercom` nicht starten (oder stoppen). Rechte, Tabs, Kacheln und Stream Deck
-   folgen dem neuen Dienst; bestehende Rechtevergaben auf `intercom.*` müssen auf die neuen IDs (`<name>.*`) übertragen werden.
+   folgen dem neuen Dienst; deklariert der neue Dienst Typ-Rechte (`intercom.*`), bleiben bestehende Rechtevergaben gültig; bei Namens-Rechten (`<name>.*`) müssen sie auf die neuen IDs übertragen werden.

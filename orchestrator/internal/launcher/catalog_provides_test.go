@@ -24,3 +24,21 @@ func TestLoadCatalogProvides(t *testing.T) {
 		t.Errorf("unerwartete Einträge mit provides: %v", got)
 	}
 }
+
+func TestLoadCatalogShellHost(t *testing.T) {
+	entries, err := LoadCatalog("../../../deploy/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, e := range entries {
+		if e.ShellHost {
+			got[e.Type] = true
+		}
+	}
+	for _, typ := range []string{"omp-intercom", "omp-channel-desk", "omp-xy-panel", "omp-audio-monitor"} {
+		if !got[typ] {
+			t.Errorf("%s ohne shellHost", typ)
+		}
+	}
+}

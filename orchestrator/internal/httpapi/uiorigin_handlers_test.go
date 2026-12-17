@@ -14,3 +14,18 @@ func TestUIIsolationTypes(t *testing.T) {
 		t.Error("ausdrückliche Liste falsch ausgewertet")
 	}
 }
+
+// Das Katalog-Merkmal `shellHost` gilt für jeden Node-Typ, nicht nur für mitgelieferte: ein fremdes Panel mit dem Merkmal läuft bei
+// „alle isolieren“ ebenfalls in der Shell.
+func TestUIIsolationShellHostAusKatalog(t *testing.T) {
+	u := &UIIsolation{Types: []string{"*"}, ShellHost: func(t string) bool { return t == "fremde-sprechanlage" }}
+	if u.isolates("fremde-sprechanlage") {
+		t.Error("Typ mit shellHost darf bei * nicht isoliert werden")
+	}
+	if !u.isolates("omp-scope") {
+		t.Error("andere Typen bleiben isoliert")
+	}
+	if u.isolates("omp-intercom") {
+		t.Error("Rückfall-Tabelle für mitgelieferte Typen gilt weiter")
+	}
+}

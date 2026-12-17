@@ -93,6 +93,9 @@ type CatalogEntry struct {
 	// Provides: welche Plätze austauschbarer Fachfunktionen dieser Node-Typ füllen kann (Paket slots); optional, rein
 	// beschreibend — der Launcher wertet es nicht aus.
 	Provides []slots.Provision `json:"provides,omitempty"`
+	// ShellHost: die Oberfläche des Node-Typs braucht die Shell (Stream Deck, eingebettete Panels, Rechte) und läuft deshalb auch bei
+	// „alle isolieren“ nicht auf dem zweiten Ursprung.
+	ShellHost bool `json:"shellHost,omitempty"`
 	// Version identifiziert diese Variante eines importierten Typs
 	// (§17 Teil 5, docs/END-GOAL-FEATURES.md §17.4) — leer für alle
 	// statischen `deploy/catalog.json`-Einträge (das Projekt versioniert
