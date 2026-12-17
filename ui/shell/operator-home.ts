@@ -8,8 +8,8 @@ import { whoami } from "./auth.ts";
 import "./upcoming.ts";
 import { getDirectory, getMyFeatures, getMyProcesses, getMyTasks } from "./features-api.ts";
 import "./process-desk.ts";
-import { ensureBundle, getModules } from "./modules-registry.ts";
-import { isServiceBundle, workTiles, type WorkTile } from "./modules-logic.ts";
+import { ensureBundle, getModules, getSlots } from "./modules-registry.ts";
+import { applySlots, isServiceBundle, workTiles, type WorkTile } from "./modules-logic.ts";
 import { type Directory, groupName, hasAnyFeature } from "../kit/features.ts";
 import { dueText, problemKey, sortTasks, stateKey, summarize, type Task, tasksOf } from "./task-logic.ts";
 import { tLoose } from "./i18n.ts";
@@ -29,10 +29,10 @@ export const PROCESS_TILE = (): WorkTile => ({ id: "process:home", module: "proc
 
 /** Kacheln des Arbeitsplatzes für die angemeldete Person (leer ohne Funktionsrechte). */
 export async function loadWorkTiles(): Promise<WorkTile[]> {
-  const [mods, feats] = await Promise.all([getModules(), getMyFeatures(true)]);
+  const [mods, feats, slotList] = await Promise.all([getModules(), getMyFeatures(true), getSlots()]);
   // Wer alles darf (globales „configure“ bzw. Bootstrap-Modus ohne Nutzer), hat die Ansichten als Tabs — kein Arbeitsplatz.
   if (feats?.all) return [];
-  const tiles = workTiles(mods, getLang(), (needs) => hasAnyFeature(feats, needs));
+  const tiles = applySlots(workTiles(mods, getLang(), (needs) => hasAnyFeature(feats, needs)), slotList, getLang());
   // Kachel „Prozesse“ (Unterseite mit Startkarten und Aufgaben): nur, wenn der Person Prozesse angeboten werden oder Aufgaben gehören
   const [procs, mine] = await Promise.all([getMyProcesses(), getMyTasks()]);
   if (procs.length > 0 || (mine?.tasks ?? []).some((x) => x.module === "process")) tiles.push(PROCESS_TILE());
@@ -65,8 +65,11 @@ export function tileForTask(tiles: WorkTile[], task: Task): WorkTile | undefined
 }
 
 /** Symbol je Modul (Kachel); unbekannte Module bekommen einen neutralen Rhombus. */
+const SLOT_ICON: Record<string, string> = { scissors: "✂" };
+// Rückfall, solange ein Modul keinem Platz zugeordnet ist (Plätze nicht erreichbar oder Anbieter nicht der wirksame).
 const MODULE_ICON: Record<string, string> = { process: "⚙", newscut: "✂", qc: "✔", ingest: "⤓", recording: "⏺", record: "⏺", review: "▶", playout: "▤", radio: "♫", files: "🗂", graphics: "✦" };
-function iconFor(module: string): string {
+function iconFor(module: string, slotIcon?: string): string {
+  if (slotIcon && SLOT_ICON[slotIcon]) return SLOT_ICON[slotIcon]!;
   const k = Object.keys(MODULE_ICON).find((m) => module.toLowerCase().includes(m));
   return k ? MODULE_ICON[k]! : "◆";
 }
@@ -266,7 +269,7 @@ export class OperatorHome extends HTMLElement {
       a.href = tileHref(tile.id);
       a.dataset.role = "tile";
       a.dataset.tile = tile.id;
-      const ico = el("div", "", iconFor(tile.module));
+      const ico = el("div", "", iconFor(tile.module, tile.icon));
       ico.className = "oh-ico";
       const nm = el("div", "", tile.label);
       nm.className = "oh-name";

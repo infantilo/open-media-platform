@@ -38,6 +38,55 @@ export interface WorkTile {
   label: string;
   element: string;
   bundle: string;
+  /** Platz (Typ), den die Kachel bedient, z. B. `intercom`; nur wenn der Platz bekannt und der Anbieter der wirksame ist. */
+  slot?: string;
+  /** Symbolname des Platzes (die Shell ordnet ihm ein Zeichen zu). */
+  icon?: string;
+}
+
+/** Anbieter eines Platzes (GET /api/v1/slots). */
+export interface SlotProviderInfo {
+  kind: string;
+  name: string;
+  running: boolean;
+}
+
+/** Ein Platz austauschbarer Fachfunktionen (GET /api/v1/slots). */
+export interface SlotInfo {
+  type: string;
+  kind: string;
+  label?: Record<string, string>;
+  icon?: string;
+  home?: { section: string; order: number };
+  providers?: SlotProviderInfo[];
+  binding?: { provider: string; source: string };
+}
+
+/**
+ * Ordnet Kacheln ihren Plätzen zu: Beschriftung und Symbol kommen vom Platz, nicht vom Anbieter. Eine Kachel gehört zu einem Platz,
+ * wenn ihr Anbieter ein Modul gleichen Namens (`tile.module`) oder ein Dienst ist (Kachel-ID `extsvc:<Dienst>`) **und** dieser Anbieter der
+ * wirksame ist. Die Dienst-Kacheln werden untereinander nach `home.order` geordnet; alle anderen Kacheln behalten ihre Stelle.
+ */
+export function applySlots(tiles: WorkTile[], slots: SlotInfo[], lang: string): WorkTile[] {
+  const out = tiles.map((tl) => {
+    for (const s of slots) {
+      if (s.kind !== "service" || !s.binding?.provider) continue;
+      const hit = (s.providers ?? []).some((p) => p.name === s.binding!.provider && ((p.kind === "module" && p.name === tl.module) || (p.kind === "service" && tl.module === "extsvc" && tl.id === `extsvc:${p.name}`)));
+      if (hit) return { ...tl, slot: s.type, icon: s.icon, label: pickLabel(s.label, lang, tl.label) };
+    }
+    return tl;
+  });
+  const idx = out.map((tl, i) => (tl.slot ? i : -1)).filter((i) => i >= 0);
+  const order = (tl: WorkTile) => slots.find((s) => s.type === tl.slot)?.home?.order ?? 0;
+  const sorted = idx.map((i) => out[i]!).sort((a, b) => order(a) - order(b));
+  idx.forEach((i, k) => (out[i] = sorted[k]!));
+  return out;
+}
+
+/** Findet die Kachel zur Adresse: `slot:<typ>` bedeutet die Kachel des Platzes, sonst die Kachel-ID (alte Adressen gelten weiter). */
+export function resolveTile(tiles: WorkTile[], id: string): WorkTile | undefined {
+  if (id.startsWith("slot:")) return tiles.find((x) => x.slot === id.slice(5));
+  return tiles.find((x) => x.id === id);
 }
 
 /**

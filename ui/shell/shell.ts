@@ -34,7 +34,7 @@ import type { ConsoleBoard } from "./console-board.ts";
 import { whoami, showLoginOverlay, buildUserWidget, redeemSupportLink } from "./auth.ts";
 import { attachTaskBadge, landingButton, landingCard, landingGrid, loadWorkTiles, renderLanding, renderTileView } from "./operator-home.ts";
 import type { OperatorHome } from "./operator-home.ts";
-import type { WorkTile } from "./modules-logic.ts";
+import { resolveTile, type WorkTile } from "./modules-logic.ts";
 import { installListenService } from "./listen.ts";
 import { createDeckToggle } from "./streamdeck/panel.ts";
 import { createMidiToggle } from "./midi/panel.ts";
@@ -314,7 +314,7 @@ async function renderShell(root: HTMLElement, username: string | null): Promise<
   }
   const workstation = tiles.length > 0;
   const tileId = new URLSearchParams(location.search).get("tile");
-  const activeTile = tileId ? tiles.find((x) => x.id === tileId) : undefined;
+  const activeTile = tileId ? resolveTile(tiles, tileId) : undefined;
 
   if (tilesFailed && !kioskMatch && !workflowMatch) {
     renderTilesUnavailable(root);
