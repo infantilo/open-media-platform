@@ -3175,6 +3175,8 @@ the manufacturer's software of the device **closed** (it holds the device exclus
 (where the device is plugged in and the browser runs — not necessarily the OMP server):
 `make streamdeck-udev` (or `./install.sh --streamdeck-udev`), then unplug the device once and plug it in again.
 
+**Audio and video at the same time:** the dials stay with the tab that last used them (e.g. the audio mixer = gain per channel). If you switch to a tab without dials of its own (e.g. the video mixer) in the header row, the keys belong to the video mixer while the dials and strip displays stay with the audio mixer. A tab with its own dials takes them over again.
+
 **Device set up upside down:** if the device stands rotated by 180° (e.g. a Stream Deck + / + XL with the dials on top), switch on **Device rotated 180°** in the Stream Deck panel. The browser remembers the choice; a connected device is reopened. Images, key order, dials and the touch strip rotate along, keys and dials keep their function.
 
 **Connecting:** in the operator console click **Stream Deck** (tile view: in the button strip at the top right next to "Arrange all";
