@@ -169,6 +169,17 @@ func Validate(d Doc, rate review.Rate, sources map[string]Source) []string {
 
 func sameRate(a, b review.Rate) bool { return a.Num*b.Den == b.Num*a.Den }
 
+// withTemplate: die Grafiken mit gewählter Vorlage (Reihenfolge bleibt). Platzhalter zeichnen nichts und werden beim Rendern übergangen.
+func withTemplate(gs []Gfx) []Gfx {
+	var out []Gfx
+	for _, g := range gs {
+		if g.Ref != "" {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 func validateGraphics(gs []Gfx) []string {
 	var p []string
 	if len(gs) > maxGraphics {
@@ -181,8 +192,9 @@ func validateGraphics(gs []Gfx) []string {
 			p = append(p, n+": Kennung fehlt oder ist doppelt")
 		}
 		ids[g.ID] = true
-		if g.Ref == "" || len(g.Ref) > 200 || len(g.Label) > 200 || len(g.Version) > 50 {
-			p = append(p, n+": Vorlage fehlt oder ist zu lang benannt")
+		// leere Vorlage = Platzhalter (mit „＋ Grafik“ angelegt, Vorlage wird im Grafikfenster gewählt): speicherbar, nicht renderbar
+		if len(g.Ref) > 200 || len(g.Label) > 200 || len(g.Version) > 50 {
+			p = append(p, n+": Vorlage zu lang benannt")
 		}
 		if g.At < 0 || g.Len <= 0 || g.At > maxFrames || g.End() > maxFrames {
 			p = append(p, n+": ungültiger Bereich")

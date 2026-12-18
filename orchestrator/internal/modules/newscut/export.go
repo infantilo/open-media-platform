@@ -39,7 +39,7 @@ func directPlayout(d Doc, rate review.Rate, sources map[string]Source) ([]Playou
 	if len(d.Track(TrackA2)) > 0 {
 		reason("Voice-over/Atmo auf Spur A2")
 	}
-	if len(d.Graphics) > 0 {
+	if len(withTemplate(d.Graphics)) > 0 {
 		reason("Grafiken auf der Zeitleiste")
 	}
 	ton := map[string]Clip{}
@@ -133,9 +133,9 @@ func buildOTIO(title string, d Doc, rate review.Rate, sources map[string]Source)
 		}
 		tracks = append(tracks, map[string]any{"OTIO_SCHEMA": "Track.1", "name": t.name, "kind": t.kind, "children": children})
 	}
-	if len(d.Graphics) > 0 {
+	if gs := withTemplate(d.Graphics); len(gs) > 0 {
 		// Grafikspur: Gap/Clip ohne Medium; die Vorlage steht in metadata.omp.graphic und lässt sich anderswo neu erzeugen.
-		gs := append([]Gfx(nil), d.Graphics...)
+		// (Platzhalter ohne Vorlage fehlen hier.)
 		sort.SliceStable(gs, func(i, j int) bool { return gs[i].At < gs[j].At })
 		children := []any{}
 		pos := int64(0)

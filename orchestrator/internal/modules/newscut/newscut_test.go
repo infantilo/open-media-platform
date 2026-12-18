@@ -377,7 +377,7 @@ func TestGrafikspurValidierung(t *testing.T) {
 	}
 	bad := []Gfx{
 		{ID: "", Ref: "x", At: 0, Len: 5},                           // Kennung
-		{ID: "a", Ref: "", At: 0, Len: 5},                           // Vorlage
+		{ID: "a", Ref: strings.Repeat("x", 201), At: 0, Len: 5},     // Vorlage zu lang
 		{ID: "b", Ref: "x", At: 0, Len: 0},                          // Länge
 		{ID: "c", Ref: "x", At: 0, Len: 50, Data: []byte(`[1]`)},    // kein Objekt
 		{ID: "d", Ref: "x", At: 0, Len: 50, Steps: []int64{30, 20}}, // Reihenfolge
@@ -391,6 +391,14 @@ func TestGrafikspurValidierung(t *testing.T) {
 	}
 	if p := validateGraphics([]Gfx{bad[5], bad[6]}); len(p) == 0 {
 		t.Error("doppelte Kennung nicht erkannt")
+	}
+	// Platzhalter (noch keine Vorlage): speicherbar; beim Rendern übergangen, Reihenfolge der übrigen bleibt
+	ph := []Gfx{{ID: "p", At: 0, Len: 50}, ok, {ID: "q", At: 5, Len: 50}, {ID: "r", Ref: "x", At: 5, Len: 50}}
+	if p := validateGraphics(ph); len(p) != 0 {
+		t.Errorf("Platzhalter beim Speichern abgelehnt: %v", p)
+	}
+	if r := withTemplate(ph); len(r) != 2 || r[0].ID != "g1" || r[1].ID != "r" {
+		t.Errorf("Platzhalter nicht übergangen: %+v", r)
 	}
 }
 

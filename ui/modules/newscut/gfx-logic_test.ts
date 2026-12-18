@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { addStep, changeGfx, fmtDur, gfxAt, parseSteps, scheduleFor, sceneOutMs, timeMs } from "./gfx-logic.ts";
+import { addStep, changeGfx, fmtDur, gfxAt, gfxRows, parseSteps, scheduleFor, sceneOutMs, timeMs } from "./gfx-logic.ts";
 
 const g = { id: "a", ref: "x", at: 50, len: 100 };
 
@@ -38,6 +38,16 @@ Deno.test("Aus-Marke: Zeitplan, Prüfung, Fortsetzen-Marke setzen", () => {
   assertEquals(addStep({ ...g, steps: [40], out: 80 }, 20), { steps: [20, 40], out: 80 });
   assertEquals(addStep({ ...g, steps: [40], out: 80 }, 90), { steps: [40, 90], out: undefined });
   assertEquals(addStep(g, 0), {});
+});
+
+Deno.test("gfxRows: Überlagerte untereinander, Folgende wieder oben", () => {
+  const r = gfxRows([
+    { id: "a", ref: "x", at: 100, len: 50 },
+    { id: "b", ref: "", at: 100, len: 50 }, // gleicher Platz (Platzhalter)
+    { id: "c", ref: "x", at: 120, len: 10 },
+    { id: "d", ref: "x", at: 150, len: 10 }, // nach a: wieder Zeile 0
+  ]);
+  assertEquals([r.get("a"), r.get("b"), r.get("c"), r.get("d")], [0, 1, 2, 0]);
 });
 
 Deno.test("fmtDur", () => {

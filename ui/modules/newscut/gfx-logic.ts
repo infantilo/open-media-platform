@@ -16,6 +16,22 @@ export interface Gfx {
 
 export const gfxEnd = (g: Gfx): number => g.at + g.len;
 
+/**
+ * Zeile je Grafik auf der Grafikspur: überlagerte Grafiken liegen untereinander (erste freie Zeile nach Beginn), damit keine
+ * die andere verdeckt. Platzhalter ohne Vorlage zählen mit.
+ */
+export function gfxRows(gs: Gfx[]): Map<string, number> {
+  const ends: number[] = [];
+  const out = new Map<string, number>();
+  for (const g of [...gs].sort((a, b) => a.at - b.at)) {
+    let r = ends.findIndex((e) => e <= g.at);
+    if (r < 0) r = ends.length;
+    ends[r] = gfxEnd(g);
+    out.set(g.id, r);
+  }
+  return out;
+}
+
 /** Grafiken, die im Bild `frame` sichtbar sind (untere zuerst: spätere Einträge liegen oben). */
 export function gfxAt(gs: Gfx[], frame: number): Gfx[] {
   return gs.filter((g) => frame >= g.at && frame < gfxEnd(g));

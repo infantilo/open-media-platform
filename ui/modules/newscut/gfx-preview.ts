@@ -55,7 +55,7 @@ export class GfxOverlay {
   }
 
   async #apply(gs: Gfx[], frame: number, fps: number) {
-    const active = gfxAt(gs, frame);
+    const active = gfxAt(gs, frame).filter((g) => g.ref); // Platzhalter ohne Vorlage zeichnen nichts
     const ids = new Set(active.map((g) => g.id));
     for (const [id, l] of this.#live) {
       if (!ids.has(id)) {

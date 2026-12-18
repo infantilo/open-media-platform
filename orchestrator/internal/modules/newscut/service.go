@@ -30,6 +30,7 @@ type service struct {
 
 // graphicLayers rendert die Grafiken des Dokuments, jede beim Anbieter ihrer Vorlage; Reihenfolge wie im Dokument (Stapelung).
 func (s *service) graphicLayers(ctx context.Context, d Doc, p Project, w, h int, dir string) ([]gfxLayer, error) {
+	d.Graphics = withTemplate(d.Graphics) // Platzhalter ohne Vorlage zeichnen nichts
 	if len(d.Graphics) == 0 {
 		return nil, nil
 	}

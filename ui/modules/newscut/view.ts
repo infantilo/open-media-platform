@@ -6,10 +6,9 @@ import { layoutNewsCut, type NcAct, type NcDeckState, type NcLayout } from "./de
 import { clipVolume, laneAt } from "./live-logic.ts";
 import { GaplessAudio, unlockAudio } from "./gapless-audio.ts";
 import { buildFields, defaultsOf, type FieldEditor } from "../../kit/gfx-fields.ts";
-import { addStep, changeGfx, fmtDur, type Gfx, gfxEnd, parseSteps } from "./gfx-logic.ts";
+import { addStep, changeGfx, fmtDur, type Gfx, gfxEnd, gfxRows, parseSteps } from "./gfx-logic.ts";
 import { GfxOverlay } from "./gfx-preview.ts";
 import { fetchPreview, listTemplates, rendererAvailable, setProvider, type Template } from "./gfx-source.ts";
-import "../ograf-editor/library.ts"; // <omp-ograf-library>: derselbe Vorlagen-Editor wie im Grafik-Node
 import {
   change,
   type Clip,
@@ -338,7 +337,7 @@ class NewsCutView extends HTMLElement {
     else void this.#showList();
   }
   disconnectedCallback() {
-    this.#closeGfxDialog();
+    this.#closeGfxDialog("keep"); // Tab-Wechsel: nichts verwerfen, das Projekt bleibt „ungespeichert“
     this.#stopLive();
     this.#preview.pause();
     deckTabUnregister("newscut");
@@ -789,6 +788,8 @@ class NewsCutView extends HTMLElement {
     p.doc = r.data.project.doc;
     this.#data = { ...r.data, project: p };
     this.#dirty = false;
+    // gespeichert, während das Grafikfenster offen ist: „Abbrechen“ führt jetzt nur noch auf diesen Stand zurück
+    if (this.#gfxDraft) this.#gfxDraft = { ...this.#gfxDraft, graphics: structuredClone(p.doc.graphics ?? []), dirty: false };
     this.#renderAll();
     this.#showOutStale();
   }
@@ -940,7 +941,7 @@ class NewsCutView extends HTMLElement {
       row.append(label, lane);
       return row;
     });
-    rows.push(this.#gfxRow(width, scale));
+    rows.unshift(this.#gfxRow(width, scale)); // Grafikspur oben: sie liegt im Bild über allem anderen
     const info = el("div", DIM, `${t("nc.cursor")} ${timecode(this.#cursor, p.rate.num, p.rate.den)} · Σ ${timecode(timelineLength(p.doc.clips), p.rate.num, p.rate.den)}`);
     info.append(el("span", "margin-left:12px;", t("nc.dragHint")));
     // Lineal: Einfügemarke setzen und ziehen, auch wenn darunter Clips liegen.
@@ -1201,18 +1202,25 @@ class NewsCutView extends HTMLElement {
     const p = this.#data!.project;
     const row = el("div", "display:flex;align-items:center;gap:4px;margin-bottom:3px;");
     const label = el("span", DIM + "width:100px;flex-shrink:0;", t("nc.trackG1"));
-    const lane = el("div", `position:relative;height:30px;width:${width}px;flex-shrink:0;background:rgba(128,128,128,0.12);cursor:text;`);
+    // Überlagerte Grafiken (erlaubt, die spätere liegt oben) bekommen eigene Zeilen, damit jede sichtbar und anklickbar bleibt.
+    const rowOf = gfxRows(p.doc.graphics ?? []);
+    const rows = Math.max(1, ...[...rowOf.values()].map((r) => r + 1));
+    const lane = el("div", `position:relative;height:${rows * 30}px;width:${width}px;flex-shrink:0;background:rgba(128,128,128,0.12);cursor:text;`);
     lane.setAttribute("data-role", "nc-lane-g1");
     lane.addEventListener("click", (e) => this.#setCursor((e.clientX - lane.getBoundingClientRect().left) / scale, scale));
     for (const g of p.doc.graphics ?? []) {
-      const name = g.label || this.#templates.find((x) => x.id === g.ref)?.label || g.ref;
+      const top = (rowOf.get(g.id) ?? 0) * 30;
+      const empty = !g.ref; // Platzhalter: Vorlage noch nicht gewählt
+      const name = empty ? t("nc.gfxPlaceholder") : g.label || this.#templates.find((x) => x.id === g.ref)?.label || g.ref;
+      const sel = g.id === this.#selectedGfx;
       const box = el(
         "div",
-        `position:absolute;top:1px;bottom:1px;left:${g.at * scale}px;width:${Math.max(4, g.len * scale)}px;overflow:hidden;white-space:nowrap;` +
-          `font-size:var(--omp-font-size-xs);padding:0 8px;box-sizing:border-box;cursor:grab;color:#fff;background:#7d3a6a;` +
-          `border:2px solid ${g.id === this.#selectedGfx ? "#fff" : "transparent"};touch-action:none;user-select:none;`,
+        `position:absolute;top:${top + 1}px;height:28px;line-height:24px;left:${g.at * scale}px;width:${Math.max(4, g.len * scale)}px;overflow:hidden;white-space:nowrap;` +
+          `font-size:var(--omp-font-size-xs);padding:0 8px;box-sizing:border-box;cursor:grab;color:#fff;background:${empty ? "rgba(125,58,106,.35)" : "#7d3a6a"};` +
+          `border:2px ${empty ? "dashed" : "solid"} ${sel ? "#fff" : empty ? "rgba(255,255,255,.5)" : "transparent"};touch-action:none;user-select:none;`,
         name,
       );
+      if (empty) box.setAttribute("data-placeholder", "1");
       box.title = name;
       box.setAttribute("data-role", "nc-gfx");
       for (const m of g.steps ?? []) box.append(el("span", `position:absolute;top:0;bottom:0;left:${m * scale}px;width:1px;background:rgba(255,255,255,.8);`));
@@ -1272,7 +1280,7 @@ class NewsCutView extends HTMLElement {
         this.#selected = "";
         if (twice) {
           this.#renderInspector();
-          this.#openGfxDialog(g.id);
+          if (this.#gfxDialog?.dataset.gfx !== g.id) this.#openGfxDialog(g.id);
           return;
         }
         const start = down.clientX, at0 = g.at;
@@ -1290,8 +1298,10 @@ class NewsCutView extends HTMLElement {
           removeEventListener("pointercancel", end);
           if (moved) this.#touch();
           else {
+            // Klick ohne Ziehen: auswählen und das Grafikfenster öffnen (Vorlage wählen, Felder, Vorschau)
             this.#renderTimeline();
             this.#renderInspector();
+            if (this.#gfxDialog?.dataset.gfx !== g.id) this.#openGfxDialog(g.id);
           }
         };
         addEventListener("pointermove", move);
@@ -1307,74 +1317,60 @@ class NewsCutView extends HTMLElement {
     return row;
   }
 
+  // „＋ Grafik“ legt an der Einfügemarke einen Platzhalter auf G1 an und öffnet das Grafikfenster; dort wird die Vorlage gewählt.
   #gfxAddControl(): HTMLElement {
     const box = el("span", ROW);
-    const sel = el("select", "max-width:180px;");
+    const add = btn(t("nc.gfxAdd"), "nc-gfx-add", () => this.#addGfx());
+    add.title = t("nc.gfxAddHint");
+    box.append(add);
+    return box;
+  }
+
+  /** Auswahl der Vorlage (oben im Grafikfenster): gruppiert nach Anbieter, erster Eintrag „— Grafik wählen —“. */
+  #templateSelect(current: string): HTMLSelectElement {
+    const sel = el("select", "min-width:0;flex:1;max-width:320px;font-weight:normal;");
     sel.setAttribute("data-role", "nc-gfx-template");
-    const fill = () => {
-      sel.replaceChildren(...(this.#templates.length ? this.#templates : [{ id: "", label: t("nc.gfxNone") }]).map((x) => {
-        const o = el("option", "", "needsRenderer" in x && x.needsRenderer ? `${x.label} ⚠` : x.label); // ⚠ braucht den (nicht eingerichteten) Renderdienst
+    const head = el("option", "", this.#templates.length ? t("nc.gfxPickPlaceholder") : t("nc.gfxNone"));
+    head.value = "";
+    sel.append(head);
+    for (const prov of ["builtin", "renderer"] as const) {
+      const list = this.#templates.filter((x) => (x.provider ?? "builtin") === prov);
+      if (!list.length) continue;
+      const g = el("optgroup");
+      g.label = prov === "renderer" ? t("nc.gfxGroupRenderer") : t("nc.gfxGroupBuiltin");
+      g.append(...list.map((x) => {
+        const o = el("option", "", x.needsRenderer ? `${x.label} ⚠` : x.label);
         o.value = x.id;
         return o;
       }));
-    };
-    fill();
-    const add = btn(t("nc.gfxAdd"), "nc-gfx-add", async () => {
-      if (!sel.value) {
-        // Liste war leer (Grafik-Node erst jetzt gestartet?): neu laden, sonst erklären, woran es liegt
-        this.#templates = await listTemplates();
-        fill();
-        if (!sel.value) return void showToast(t("nc.gfxNoNode"));
-      }
-      this.#addGfx(sel.value);
-    });
-    sel.addEventListener("focus", () => void listTemplates().then((tp) => {
-      if (tp.length !== this.#templates.length) {
-        this.#templates = tp;
-        fill();
-      }
-    }));
-    this.#gfxFill = fill;
-    box.append(sel, add, btn(t("nc.tplEdit"), "nc-tpl-edit", () => void this.#openTemplateEditor()));
-    return box;
+      sel.append(g);
+    }
+    if (current && !this.#templates.some((x) => x.id === current)) {
+      const o = el("option", "", current); // Vorlage nicht (mehr) in der Bibliothek: trotzdem anzeigen
+      o.value = current;
+      sel.append(o);
+    }
+    sel.value = current;
+    return sel;
   }
-  // Vorlagen-Editor (derselbe wie im Panel des Grafik-Nodes) als großes Fenster; er arbeitet über einen laufenden Grafik-Node
-  // auf der einen Bibliothek. Beim Schließen wird die Vorlagenliste neu gelesen.
-  #tplEditor: HTMLDialogElement | null = null;
-  async #openTemplateEditor() {
-    if (this.#tplEditor) return;
-    const [instances, nodes] = await Promise.all([apiFetch("/api/v1/instances"), apiFetch("/api/v1/nodes")]);
-    if (!instances.ok || !nodes.ok) return void showToast(t("nc.playoutDenied"));
-    const ids = new Set(((await instances.json()) as { id: string; type: string }[]).filter((x) => x.type === "omp-ograf").map((x) => x.id));
-    const node = ((await nodes.json()) as { id: string; online: boolean; instance_id?: string }[]).find((n) => n.online && n.instance_id && ids.has(n.instance_id));
-    if (!node) return void showToast(t("nc.gfxEditNoNode"));
-    const dlg = document.createElement("dialog");
-    dlg.setAttribute("data-role", "nc-tpl-editor");
-    dlg.style.cssText = "position:fixed;z-index:1500;inset:24px;margin:0;width:calc(100vw - 48px);height:calc(100vh - 48px);max-width:none;max-height:none;display:flex;flex-direction:column;" +
-      "padding:0;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg,#14171a);color:var(--omp-text,#e8eaed);box-shadow:none;";
-    const head = el("div", "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--omp-border);font-weight:600;");
-    const close = btn("✕", "nc-tpl-editor-close", () => dlg.close());
-    close.title = t("nc.close");
-    head.append(el("span", "", t("nc.tplEdit")), close);
-    const ed = document.createElement("omp-ograf-library");
-    ed.setAttribute("node-id", node.id);
-    ed.style.cssText = "flex:1;min-height:0;overflow:auto;display:block;";
-    dlg.append(head, ed);
-    dlg.addEventListener("keydown", (e) => e.stopPropagation()); // Tasten gehören dem Editor, nicht der Zeitleiste
-    dlg.addEventListener("close", () => {
-      dlg.remove();
-      this.#tplEditor = null;
-      void listTemplates().then((tp) => {
-        this.#templates = tp;
-        this.#gfxFill();
-        if (this.#data) this.#renderTimeline();
-      });
-    });
-    this.append(dlg);
-    dlg.show(); // nicht modal: Rückfragen des Editors (omp-confirm, z-index 3000) müssen darüber erscheinen
-    this.#tplEditor = dlg;
+
+  /** Setzt die Vorlage einer Grafik: Felder auf die Vorgaben der neuen Vorlage, gleichnamige Werte bleiben; Marken bleiben, wenn sie passen. */
+  #setTemplate(id: string, templateId: string) {
+    const p = this.#data!.project;
+    const g = (p.doc.graphics ?? []).find((x) => x.id === id);
+    const tp = this.#templates.find((x) => x.id === templateId);
+    if (!g || !tp) return;
+    const data: Record<string, unknown> = defaultsOf(tp.schema) as Record<string, unknown>;
+    for (const k of Object.keys(data)) if (g.data && k in g.data) data[k] = g.data[k];
+    p.doc.graphics = changeGfx(p.doc.graphics ?? [], id, { ref: tp.id, label: tp.label, version: tp.version, data, steps: (tp.stepCount ?? 1) > 1 ? g.steps : [] });
+    this.#touch();
+    this.#openGfxDialog(id); // Fenster neu aufbauen: Felder und Vorschau der neuen Vorlage
   }
-  #gfxFill: () => void = () => {};
+  /** Nach neu gelesener Vorlagenliste: ein offenes Grafikfenster mit der neuen Auswahl neu aufbauen. */
+  #gfxFill: () => void = () => {
+    const id = this.#gfxDialog?.dataset.gfx;
+    if (id && this.#data) this.#openGfxDialog(id);
+  };
   // Entfernen-Knopf der Zeitleiste: löscht den gewählten Clip bzw. die gewählte Grafik (wie Entf-Taste)
   #rmBtn = (() => {
     const b = btn(t("nc.remove"), "nc-remove-timeline", () => this.#removeSelected(false));
@@ -1383,30 +1379,61 @@ class NewsCutView extends HTMLElement {
     return b;
   })();
 
-  #addGfx(templateId: string) {
+  // Platzhalter (noch ohne Vorlage, 5 s) an der Einfügemarke; das Grafikfenster öffnet sich gleich zum Wählen der Vorlage.
+  #addGfx() {
     const p = this.#data!.project;
-    const tp = this.#templates.find((x) => x.id === templateId);
-    if (!tp) return;
     const fps = p.rate.num / p.rate.den;
-    const g: Gfx = { id: uid(), ref: tp.id, label: tp.label, at: this.#cursor, len: Math.round(fps * 5), data: defaultsOf(tp.schema) };
+    const g: Gfx = { id: uid(), ref: "", at: this.#cursor, len: Math.round(fps * 5) };
+    this.#closeGfxDialog("cancel");
+    // Entwurf von vor dem Anlegen: „Abbrechen“ im Grafikfenster nimmt die neue Grafik wieder weg
+    this.#gfxDraft = { id: g.id, graphics: structuredClone(p.doc.graphics ?? []), dirty: this.#dirty };
     p.doc.graphics = [...(p.doc.graphics ?? []), g];
     this.#selectedGfx = g.id;
     this.#selected = "";
     this.#touch();
-    // gleich die Felder ausfüllen; Grafiken des Renderdienstes zeigen sich nur im Grafikfenster
-    if ((tp.schema?.properties && Object.keys(tp.schema.properties).length) || tp.provider === "renderer") this.#openGfxDialog(g.id);
+    this.#openGfxDialog(g.id);
+    if (!this.#templates.length) {
+      // Liste noch leer (z. B. Vorlagen eben erst importiert): neu laden und das Fenster mit der Auswahl neu aufbauen
+      void listTemplates().then((tp) => {
+        this.#templates = tp;
+        if (this.#gfxDialog?.dataset.gfx === g.id) this.#openGfxDialog(g.id);
+      });
+    }
   }
 
-  // Eigenschaften-Dialog: frei stehendes, nicht-modales Fenster rechts oben (Monitor und Zeitleiste bleiben bedienbar, Eingaben wirken
-  // sofort im Monitor). Esc oder ✕ schließt; Auswahl einer anderen Grafik oder eines Clips schließt ebenfalls.
+  // Grafikfenster: frei stehendes, nicht-modales Fenster rechts oben (Monitor und Zeitleiste bleiben bedienbar, Eingaben wirken
+  // sofort in Monitor/Vorschau). Es arbeitet auf einem Entwurf: „Speichern“ übernimmt und speichert das Projekt, „Speichern und
+  // Vorschau rendern“ startet danach die Vorschau im Hintergrund; ✕, „Abbrechen“, Esc oder Auswahl eines anderen Elements verwerfen
+  // alle Änderungen seit dem Öffnen (eine eben mit „＋ Grafik“ angelegte Grafik verschwindet dann wieder).
   #gfxDown = { id: "", t: 0 };
   #gfxDialog: HTMLDialogElement | null = null;
-  #closeGfxDialog() {
+  /** Stand vor dem Öffnen des Grafikfensters (Grafikspur und „ungespeichert“), zum Verwerfen. */
+  #gfxDraft: { id: string; graphics: Gfx[]; dirty: boolean } | null = null;
+  #closeGfxDialog(how: "cancel" | "keep" | "rebuild" = "cancel") {
     this.#gfxDialog?.close();
     this.#gfxDialog?.remove();
     this.#gfxDialog = null;
     this.#gfxForm = null;
     this.#gfxDialogSync = null;
+    if (how === "rebuild") return;
+    const d = this.#gfxDraft;
+    this.#gfxDraft = null;
+    const p = this.#data?.project;
+    // verwerfen, solange die Grafik noch da ist (entfernt = nichts wiederherzustellen)
+    if (how !== "cancel" || !d || !p || !(p.doc.graphics ?? []).some((g) => g.id === d.id)) return;
+    if (JSON.stringify(p.doc.graphics ?? []) === JSON.stringify(d.graphics)) return;
+    p.doc.graphics = d.graphics;
+    this.#dirty = d.dirty;
+    if (this.#selectedGfx === d.id && !d.graphics.some((g) => g.id === d.id)) this.#selectedGfx = "";
+    this.#renderAll();
+    this.#gfx.show(p.doc.graphics, this.#cursor, p.rate.num / p.rate.den);
+    this.#showOutStale();
+  }
+  /** Übernimmt die Änderungen des Grafikfensters und speichert das Projekt; mit render danach Vorschau rendern (im Hintergrund). */
+  async #saveGfxDialog(render: boolean) {
+    this.#closeGfxDialog("keep");
+    if (this.#dirty) await this.#save();
+    if (render && !this.#dirty) await this.#render("preview");
   }
   /** Gleicht das Grafikfenster mit dem Dokument ab (Länge, Marken, Vorschau), nachdem Zeitleiste oder Inspektor etwas geändert haben. */
   #gfxDialogSync: (() => void) | null = null;
@@ -1570,19 +1597,56 @@ class NewsCutView extends HTMLElement {
   #openGfxDialog(id: string) {
     const p = this.#data!.project;
     const g = (p.doc.graphics ?? []).find((x) => x.id === id);
-    const tp = g && this.#templates.find((x) => x.id === g.ref);
-    if (!g || !tp) return;
-    this.#closeGfxDialog();
+    if (!g) return;
+    const tp = this.#templates.find((x) => x.id === g.ref);
+    // gleiche Grafik: Fenster nur neu aufbauen (andere Vorlage, neue Liste), der Entwurf bleibt; sonst den alten verwerfen
+    this.#closeGfxDialog(this.#gfxDraft?.id === id ? "rebuild" : "cancel");
+    if (this.#gfxDraft?.id !== id) this.#gfxDraft = { id, graphics: structuredClone(p.doc.graphics ?? []), dirty: this.#dirty };
     const dlg = document.createElement("dialog");
     dlg.setAttribute("data-role", "nc-gfx-dialog");
     dlg.dataset.gfx = id;
     dlg.style.cssText = "position:fixed;inset:56px 16px auto auto;margin:0;width:560px;max-width:calc(100vw - 32px);min-height:min(420px,calc(100vh - 100px));max-height:calc(100vh - 80px);display:flex;flex-direction:column;" +
       "padding:0;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg-2,#1c1f22);color:var(--omp-text,#e8eaed);box-shadow:none;";
     const head = el("div", "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--omp-border);font-weight:600;");
-    const close = btn("✕", "nc-gfx-dialog-close", () => this.#closeGfxDialog());
-    close.title = t("nc.close");
-    head.append(el("span", "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", `${t("nc.gfx")}: ${tp.label}`), close);
+    const close = btn("✕", "nc-gfx-dialog-close", () => this.#closeGfxDialog("cancel"));
+    close.title = t("nc.gfxCancelHint");
+    // oben: Auswahl der Vorlage (bei einem Platzhalter der erste Schritt)
+    const pick = this.#templateSelect(g.ref);
+    pick.addEventListener("change", () => pick.value && this.#setTemplate(id, pick.value));
+    const title = el("span", "display:flex;align-items:center;gap:8px;min-width:0;flex:1;");
+    title.append(el("span", "flex-shrink:0;", `${t("nc.gfx")}:`), pick);
+    head.append(title, close);
     const body = el("div", "overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;flex:1;");
+    // unten: Abbrechen (verwirft alles seit dem Öffnen) · Speichern · Speichern und Vorschau rendern
+    const foot = el("div", "display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--omp-border);");
+    const cancel = btn(t("nc.gfxCancel"), "nc-gfx-cancel", () => this.#closeGfxDialog("cancel"));
+    cancel.title = t("nc.gfxCancelHint");
+    const save = btn(t("nc.save"), "nc-gfx-save", () => void this.#saveGfxDialog(false));
+    save.className = "omp-btn-primary";
+    const saveRender = btn(t("nc.gfxSaveRender"), "nc-gfx-save-render", () => void this.#saveGfxDialog(true));
+    saveRender.title = t("nc.gfxSaveRenderHint");
+    foot.append(cancel, save, saveRender);
+    dlg.append(head, body, foot);
+    dlg.addEventListener("keydown", (e) => {
+      e.stopPropagation(); // Tasten gehören dem Fenster, nicht der Zeitleiste
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.#closeGfxDialog("cancel");
+      }
+    });
+    if (!tp) {
+      const hint = el("div", DIM + "font-size:inherit;", g.ref ? t("nc.gfxMissing", { p0: g.ref }) : t("nc.gfxChooseHint"));
+      hint.setAttribute("data-role", "nc-gfx-choose-hint");
+      body.append(hint);
+      this.append(dlg);
+      dlg.show();
+      this.#gfxDialog = dlg;
+      dlg.addEventListener("close", () => {
+        if (this.#gfxDialog === dlg) this.#gfxDialog = null;
+      });
+      pick.focus();
+      return;
+    }
     const pv = tp.provider === "renderer" ? this.#rendererPreview(id, tp) : null;
     if (pv) body.append(pv.el);
     this.#gfxForm = buildFields(tp.schema, g.data ?? {}, () => {
@@ -1595,15 +1659,14 @@ class NewsCutView extends HTMLElement {
       pv?.sync(true);
     }, { add: t("nc.gfxAddItem"), remove: t("nc.remove") });
     body.append(this.#gfxForm.el);
-    dlg.append(head, body);
     this.#gfxDialogSync = pv ? () => pv.sync() : null;
     dlg.addEventListener("close", () => {
       pv?.dispose();
       if (this.#gfxDialog === dlg) this.#gfxDialog = null;
     });
+    // C/O und Pfeile fürs Scrubben (Weitergabe an die Zeitleiste ist oben schon gesperrt)
     dlg.addEventListener("keydown", (e) => {
-      if (pv?.key(e)) e.preventDefault();
-      e.stopPropagation(); // Pfeil-/Lösch-Tasten gehören den Feldern, nicht der Zeitleiste
+      if (e.target !== pick && pv?.key(e)) e.preventDefault();
     });
     this.append(dlg);
     dlg.show();
@@ -1617,7 +1680,7 @@ class NewsCutView extends HTMLElement {
   #renderGfxInspector(g: Gfx) {
     const p = this.#data!.project;
     const tp = this.#templates.find((x) => x.id === g.ref);
-    this.#inspector.replaceChildren(el("div", "font-weight:600;margin-bottom:4px;", t("nc.gfx")), el("div", DIM, tp?.label ?? g.ref));
+    this.#inspector.replaceChildren(el("div", "font-weight:600;margin-bottom:4px;", t("nc.gfx")), el("div", DIM, g.ref ? tp?.label ?? g.ref : t("nc.gfxPlaceholder")));
     const patch = (x: Partial<Gfx>) => {
       p.doc.graphics = changeGfx(p.doc.graphics ?? [], g.id, x);
       this.#touch();
@@ -1685,20 +1748,20 @@ class NewsCutView extends HTMLElement {
         if (!r.list) return toastError(r.error ?? "");
         this.#templates = r.list;
         this.#gfx.clear();
-        this.#closeGfxDialog();
         this.#renderAll();
+        const open = this.#gfxDialog?.dataset.gfx;
+        if (open) this.#openGfxDialog(open); // neu aufbauen (andere Vorschau), Entwurf bleibt
       });
       row.append(el("span", "", t("nc.gfxProvider")), s);
       this.#inspector.append(row);
       if (tp.needsRenderer) this.#inspector.append(el("div", "color:var(--omp-warning,#f2c14e);font-size:var(--omp-font-size-xs);margin-top:4px;", t("nc.gfxNeedsRenderer")));
     }
-    const hasFields = !!tp?.schema?.properties && Object.keys(tp.schema.properties).length > 0;
-    if (hasFields || tp?.provider === "renderer") {
-      const edit = btn(t("nc.gfxEdit"), "nc-gfx-edit", () => this.#openGfxDialog(g.id));
-      edit.className = "omp-btn-primary";
-      edit.style.marginTop = "8px";
-      this.#inspector.append(edit);
-    } else if (!tp) this.#inspector.append(el("div", DIM + "margin-top:6px;", t("nc.gfxNoNode")));
+    // Grafikfenster: Vorlage wählen bzw. Felder/Vorschau
+    const edit = btn(tp ? t("nc.gfxEdit") : t("nc.gfxChoose"), "nc-gfx-edit", () => this.#openGfxDialog(g.id));
+    edit.className = "omp-btn-primary";
+    edit.style.marginTop = "8px";
+    this.#inspector.append(edit);
+    if (!this.#templates.length) this.#inspector.append(el("div", DIM + "margin-top:6px;", t("nc.gfxNoNode")));
     const act = el("div", ROW + "margin-top:8px;");
     act.append(btn(t("nc.remove"), "nc-gfx-remove", () => this.#removeSelected(false)));
     this.#inspector.append(act);
