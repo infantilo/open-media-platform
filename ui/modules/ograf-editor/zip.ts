@@ -7,8 +7,8 @@ import type { Files } from "./logic.ts";
 const TEXT_EXT = ["js", "mjs", "json", "css", "svg", "html", "txt"];
 const BINARY_EXT = ["png", "jpg", "jpeg", "webp", "gif", "woff", "woff2", "ttf"];
 export const BINARY_PREFIX = "base64:";
-const MAX_ENTRIES = 200;
-const MAX_UNPACKED = 16 * 1024 * 1024;
+const MAX_ENTRIES = 2000;
+const MAX_UNPACKED = 96 * 1024 * 1024;
 
 const extOf = (n: string): string => (n.includes(".") ? n.slice(n.lastIndexOf(".") + 1).toLowerCase() : "");
 export const isBinaryName = (n: string): boolean => BINARY_EXT.includes(extOf(n));
@@ -94,8 +94,8 @@ export interface ZipRead {
   skipped: string[];
 }
 
-/** Liest ein ZIP-Archiv. Wirft bei beschädigten oder nicht unterstützten Archiven. */
-export async function readZip(data: Uint8Array): Promise<ZipRead> {
+/** Liest alle Einträge eines ZIP-Archivs (Name mit Pfad → Bytes). Wirft bei beschädigten oder nicht unterstützten Archiven. */
+async function readEntries(data: Uint8Array): Promise<{ name: string; data: Uint8Array }[]> {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   let eocd = -1;
   for (let i = data.length - 22; i >= Math.max(0, data.length - 22 - 65535); i--) {
@@ -138,6 +138,12 @@ export async function readZip(data: Uint8Array): Promise<ZipRead> {
     if (out.length !== usize || crc32(out) !== crc) throw new Error(`Prüfsumme von „${name}“ stimmt nicht`);
     raw.push({ name, data: out });
   }
+  return raw;
+}
+
+/** Liest ein ZIP-Archiv mit einem flachen Paket. Wirft bei beschädigten oder nicht unterstützten Archiven. */
+export async function readZip(data: Uint8Array): Promise<ZipRead> {
+  const raw = await readEntries(data);
   // Gemeinsamen Oberordner entfernen (nur wenn alle Dateien darunter liegen).
   const clean = raw.filter((r) => !r.name.startsWith("__MACOSX/"));
   const tops = new Set(clean.map((r) => (r.name.includes("/") ? r.name.split("/")[0] : "")));
@@ -160,4 +166,86 @@ export function bytesToFiles(entries: Record<string, Uint8Array>): Files {
     out[n] = isBinaryName(n) ? BINARY_PREFIX + bytesToBase64(b) : new TextDecoder().decode(b);
   }
   return out;
+}
+
+export interface ZipPackage {
+  /** Ordner des Manifests im Archiv ("" = Wurzel). */
+  dir: string;
+  files: Record<string, Uint8Array>;
+}
+
+const REL_OK = /^[A-Za-z0-9._-]+$/;
+const MAX_DEPTH = 6;
+const validRel = (rel: string): boolean => {
+  const parts = rel.split("/");
+  return rel.length <= 160 && parts.length <= MAX_DEPTH && parts.every((p) => REL_OK.test(p) && !p.startsWith(".")) && (isTextName(rel) || isBinaryName(rel));
+};
+
+/** Ordner, auf die ein Hauptmodul per Pfad in seinem Text verweist (`./resources/Info_left/x.html` → `resources/Info_left`). */
+function referencedDirs(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/[A-Za-z0-9._\-]+(?:\/[A-Za-z0-9._\-]+)+\.[A-Za-z0-9]+/g)) {
+    const parts = m[0].replace(/^(\.\/)+/, "").split("/");
+    parts.pop();
+    if (parts.length && parts[0] !== "..") out.add(parts.join("/"));
+  }
+  return [...out];
+}
+
+/**
+ * Liest ein ZIP-Archiv mit einem oder mehreren OGraf-Paketen (auch in Unterordnern, mit Unterordnern wie `resources/`).
+ * Jedes `*.ograf.json` ist ein Paket; seine Dateien sind alle Dateien unterhalb seines Ordners, die nicht zu einem tiefer
+ * liegenden Paket gehören. Liegen mehrere Manifeste im selben Ordner (z. B. SPX-Pack), bekommt jedes Paket nur sein
+ * Hauptmodul, gemeinsame Dateien der Ordnerebene und die Unterordner, auf die sein Hauptmodul verweist.
+ * Nicht übernommene Dateien (versteckt, unbekannter Typ, verschachtelte ZIPs) stehen in `skipped`.
+ */
+export async function readZipPackages(data: Uint8Array): Promise<{ packages: ZipPackage[]; skipped: string[] }> {
+  const raw = (await readEntries(data)).filter((r) => !r.name.startsWith("__MACOSX/"));
+  const dirOf = (n: string) => (n.includes("/") ? n.slice(0, n.lastIndexOf("/") + 1) : "");
+  const manifests = raw.filter((r) => r.name.endsWith(".ograf.json"));
+  const dirs = new Set(manifests.map((r) => dirOf(r.name)));
+  const owner = (n: string): string | null => {
+    let best: string | null = null;
+    for (const d of dirs) if (n.startsWith(d) && (best === null || d.length > best.length)) best = d;
+    return best;
+  };
+  const dec = new TextDecoder();
+  const used = new Set<string>();
+  const packages: ZipPackage[] = [];
+  for (const mf of manifests) {
+    const dir = dirOf(mf.name);
+    const siblings = manifests.filter((x) => dirOf(x.name) === dir);
+    let main = "";
+    try {
+      const j = JSON.parse(dec.decode(mf.data)) as { main?: unknown };
+      if (typeof j.main === "string") main = j.main.replace(/^(\.\/)+/, "");
+    } catch { /* kaputtes Manifest: wird beim Speichern gemeldet */ }
+    const otherMains = new Set<string>();
+    for (const sb of siblings) {
+      if (sb === mf) continue;
+      try {
+        const j = JSON.parse(dec.decode(sb.data)) as { main?: unknown };
+        if (typeof j.main === "string") otherMains.add(j.main.replace(/^(\.\/)+/, ""));
+      } catch { /* s. o. */ }
+    }
+    const mainRaw = raw.find((r) => r.name === dir + main);
+    const refs = siblings.length > 1 && mainRaw ? referencedDirs(dec.decode(mainRaw.data)) : [];
+    const files: Record<string, Uint8Array> = {};
+    for (const r of raw) {
+      if (!r.name.startsWith(dir) || owner(r.name) !== dir) continue;
+      const rel = r.name.slice(dir.length);
+      if (rel.endsWith(".ograf.json") && !rel.includes("/") && r !== mf) continue;
+      if (siblings.length > 1) {
+        if (!rel.includes("/")) {
+          if (otherMains.has(rel) && rel !== main) continue;
+        } else if (!refs.some((d) => rel.startsWith(d + "/"))) continue;
+      }
+      if (!validRel(rel)) continue;
+      files[rel] = r.data;
+      used.add(r.name);
+    }
+    packages.push({ dir, files });
+  }
+  const skipped = raw.filter((r) => !used.has(r.name) && !r.name.endsWith("/")).map((r) => r.name);
+  return { packages, skipped };
 }

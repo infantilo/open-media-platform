@@ -1692,6 +1692,9 @@ var messages = {
     upload: "Hochladen\u2026",
     binaryInfo: "Bin\xE4rdatei, {kb} KB",
     importSkipped: "Importiert. Nicht \xFCbernommen: {list}",
+    importedMany: "{n} Vorlagen importiert.",
+    importEval: "Importiert. Enth\xE4lt eval/new Function (z. B. Lottie-Ausdr\xFCcke), das die Sicherheitsrichtlinie blockt \u2013 l\xE4uft evtl. nicht: {list}",
+    importSpx: "Importiert. SPX-Vorlagen laufen mit eigenen Zeitgebern (Scrubben nur ungef\xE4hr), Daten eines SPX-Servers fehlen: {list}",
     noMatch: "Keine Treffer.",
     save: "Speichern",
     revert: "Verwerfen",
@@ -1865,6 +1868,9 @@ var messages = {
     upload: "Upload\u2026",
     binaryInfo: "Binary file, {kb} KB",
     importSkipped: "Imported. Not taken over: {list}",
+    importedMany: "{n} templates imported.",
+    importEval: "Imported. Contains eval/new Function (e.g. Lottie expressions), which the security policy blocks \u2013 may not run: {list}",
+    importSpx: "Imported. SPX templates run on their own timers (scrubbing is approximate); data from an SPX server is missing: {list}",
     noMatch: "No matches.",
     save: "Save",
     revert: "Discard",
@@ -3568,8 +3574,8 @@ var BINARY_EXT = [
   "ttf"
 ];
 var BINARY_PREFIX = "base64:";
-var MAX_ENTRIES = 200;
-var MAX_UNPACKED = 16 * 1024 * 1024;
+var MAX_ENTRIES = 2e3;
+var MAX_UNPACKED = 96 * 1024 * 1024;
 var extOf = (n) => n.includes(".") ? n.slice(n.lastIndexOf(".") + 1).toLowerCase() : "";
 var isBinaryName = (n) => BINARY_EXT.includes(extOf(n));
 var isTextName = (n) => TEXT_EXT.includes(extOf(n));
@@ -3650,7 +3656,7 @@ async function inflate(raw) {
   const buf = await new Response(ds.readable).arrayBuffer();
   return new Uint8Array(buf);
 }
-async function readZip(data) {
+async function readEntries(data) {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   let eocd = -1;
   for (let i = data.length - 22; i >= Math.max(0, data.length - 22 - 65535); i--) {
@@ -3696,23 +3702,7 @@ async function readZip(data) {
       data: out
     });
   }
-  const clean = raw.filter((r) => !r.name.startsWith("__MACOSX/"));
-  const tops = new Set(clean.map((r) => r.name.includes("/") ? r.name.split("/")[0] : ""));
-  const strip = tops.size === 1 && !tops.has("") ? `${[
-    ...tops
-  ][0]}/` : "";
-  const files = {};
-  const skipped = [];
-  for (const r of clean) {
-    const name = strip ? r.name.slice(strip.length) : r.name;
-    const ok = name !== "" && !name.includes("/") && !name.startsWith(".") && /^[A-Za-z0-9._-]+$/.test(name) && (isTextName(name) || isBinaryName(name));
-    if (ok) files[name] = r.data;
-    else skipped.push(r.name);
-  }
-  return {
-    files,
-    skipped
-  };
+  return raw;
 }
 function bytesToFiles(entries) {
   const out = {};
@@ -3720,6 +3710,81 @@ function bytesToFiles(entries) {
     out[n] = isBinaryName(n) ? BINARY_PREFIX + bytesToBase64(b) : new TextDecoder().decode(b);
   }
   return out;
+}
+var REL_OK = /^[A-Za-z0-9._-]+$/;
+var MAX_DEPTH = 6;
+var validRel = (rel) => {
+  const parts = rel.split("/");
+  return rel.length <= 160 && parts.length <= MAX_DEPTH && parts.every((p) => REL_OK.test(p) && !p.startsWith(".")) && (isTextName(rel) || isBinaryName(rel));
+};
+function referencedDirs(text) {
+  const out = /* @__PURE__ */ new Set();
+  for (const m of text.matchAll(/[A-Za-z0-9._\-]+(?:\/[A-Za-z0-9._\-]+)+\.[A-Za-z0-9]+/g)) {
+    const parts = m[0].replace(/^(\.\/)+/, "").split("/");
+    parts.pop();
+    if (parts.length && parts[0] !== "..") out.add(parts.join("/"));
+  }
+  return [
+    ...out
+  ];
+}
+async function readZipPackages(data) {
+  const raw = (await readEntries(data)).filter((r) => !r.name.startsWith("__MACOSX/"));
+  const dirOf = (n) => n.includes("/") ? n.slice(0, n.lastIndexOf("/") + 1) : "";
+  const manifests = raw.filter((r) => r.name.endsWith(".ograf.json"));
+  const dirs = new Set(manifests.map((r) => dirOf(r.name)));
+  const owner = (n) => {
+    let best = null;
+    for (const d of dirs) if (n.startsWith(d) && (best === null || d.length > best.length)) best = d;
+    return best;
+  };
+  const dec = new TextDecoder();
+  const used = /* @__PURE__ */ new Set();
+  const packages = [];
+  for (const mf of manifests) {
+    const dir = dirOf(mf.name);
+    const siblings = manifests.filter((x) => dirOf(x.name) === dir);
+    let main = "";
+    try {
+      const j = JSON.parse(dec.decode(mf.data));
+      if (typeof j.main === "string") main = j.main.replace(/^(\.\/)+/, "");
+    } catch {
+    }
+    const otherMains = /* @__PURE__ */ new Set();
+    for (const sb of siblings) {
+      if (sb === mf) continue;
+      try {
+        const j = JSON.parse(dec.decode(sb.data));
+        if (typeof j.main === "string") otherMains.add(j.main.replace(/^(\.\/)+/, ""));
+      } catch {
+      }
+    }
+    const mainRaw = raw.find((r) => r.name === dir + main);
+    const refs = siblings.length > 1 && mainRaw ? referencedDirs(dec.decode(mainRaw.data)) : [];
+    const files = {};
+    for (const r of raw) {
+      if (!r.name.startsWith(dir) || owner(r.name) !== dir) continue;
+      const rel = r.name.slice(dir.length);
+      if (rel.endsWith(".ograf.json") && !rel.includes("/") && r !== mf) continue;
+      if (siblings.length > 1) {
+        if (!rel.includes("/")) {
+          if (otherMains.has(rel) && rel !== main) continue;
+        } else if (!refs.some((d) => rel.startsWith(d + "/"))) continue;
+      }
+      if (!validRel(rel)) continue;
+      files[rel] = r.data;
+      used.add(r.name);
+    }
+    packages.push({
+      dir,
+      files
+    });
+  }
+  const skipped = raw.filter((r) => !used.has(r.name) && !r.name.endsWith("/")).map((r) => r.name);
+  return {
+    packages,
+    skipped
+  };
 }
 
 // ui/modules/ograf-editor/library.ts
@@ -4061,44 +4126,15 @@ var OmpOgrafLibrary = class extends HTMLElement {
     await this.#loadList();
     await this.#open(id);
   }
-  async #import(file) {
-    let id = "";
-    let files = {};
-    let skipped = [];
-    if (file.name.toLowerCase().endsWith(".zip")) {
-      try {
-        const z = await readZip(new Uint8Array(await file.arrayBuffer()));
-        files = bytesToFiles(z.files);
-        skipped = z.skipped;
-      } catch (e) {
-        return this.#say(tr3("importFailed", {
-          why: e.message
-        }), true);
-      }
-      const m = parseManifest(files);
-      if (!m) return this.#say(tr3("importFailed", {
-        why: "Manifest (*.ograf.json) fehlt oder ist kein JSON"
-      }), true);
-      id = typeof m.id === "string" && slugify(m.id) === m.id ? m.id : slugify(String(m.name ?? file.name.replace(/\.zip$/i, "")));
-      if (!id) return this.#say(tr3("importFailed", {
-        why: "id"
-      }), true);
-      const had = typeof m.id === "string" ? m.id : id;
-      if (had !== id || manifestFileName(files) !== `${id}.ograf.json`) files = renamePackage(files, manifestFileName(files).replace(/\.ograf\.json$/, ""), id);
-    } else {
-      const r = importPackage(await file.text());
-      if ("error" in r) return this.#say(tr3("importFailed", {
-        why: r.error
-      }), true);
-      ({ id, files } = r);
-    }
+  /** Speichert ein gelesenes Paket; `batch`: bei vorhandener ID ohne Rückfrage unter freier ID anlegen. Liefert die ID oder "". */
+  async #saveImported(id, files, batch) {
     const taken = this.#list.map((e) => e.id);
     if (taken.includes(id)) {
       const newId = nextFreeId(id, taken);
-      if (!await confirmDialog(tr3("importExists", {
+      if (!batch && !await confirmDialog(tr3("importExists", {
         id,
         newId
-      }))) return;
+      }))) return "";
       files = renamePackage(files, id, newId);
       id = newId;
     }
@@ -4106,14 +4142,109 @@ var OmpOgrafLibrary = class extends HTMLElement {
       id,
       files
     });
-    if (err) return this.#say(tr3("importFailed", {
-      why: err
-    }), true);
-    await this.#loadList();
-    await this.#open(id);
+    if (err) {
+      this.#say(tr3("importFailed", {
+        why: `${id}: ${err}`
+      }), true);
+      return "";
+    }
+    this.#list = [
+      ...this.#list,
+      {
+        id,
+        label: id
+      }
+    ];
+    if (Object.entries(files).some(([n, c]) => /\.m?js$/.test(n) && !c.startsWith("base64:") && /\beval\s*\(|new\s+Function\s*\(/.test(c))) this.#evalIds.push(id);
+    if (Object.keys(files).some((n) => /^resources\/.+\.html$/.test(n)) && /SPX|spx/.test(files[manifestFileName(files) ?? ""] ?? "")) this.#spxIds.push(id);
+    return id;
+  }
+  /** Paket aus Dateien eines Archivs: ID aus dem Manifest, Manifest-Dateiname und `main` angleichen. */
+  #normalizePackage(files, fallbackName) {
+    const m = parseManifest(files);
+    if (!m) return "Manifest (*.ograf.json) fehlt oder ist kein JSON";
+    const id = typeof m.id === "string" && slugify(m.id) === m.id ? m.id : slugify(String(m.name ?? fallbackName));
+    if (!id) return "id";
+    const had = typeof m.id === "string" ? m.id : id;
+    if (had !== id || manifestFileName(files) !== `${id}.ograf.json`) files = renamePackage(files, manifestFileName(files).replace(/\.ograf\.json$/, ""), id);
+    return {
+      id,
+      files
+    };
+  }
+  async #import(file) {
+    const done = [];
+    let skipped = [];
+    if (file.name.toLowerCase().endsWith(".zip")) {
+      let pk;
+      try {
+        pk = await readZipPackages(new Uint8Array(await file.arrayBuffer()));
+      } catch (e) {
+        this.#say(tr3("importFailed", {
+          why: e.message
+        }), true);
+        return done;
+      }
+      if (!pk.packages.length) {
+        this.#say(tr3("importFailed", {
+          why: "Manifest (*.ograf.json) fehlt oder ist kein JSON"
+        }), true);
+        return done;
+      }
+      skipped = pk.skipped;
+      const batch = pk.packages.length > 1;
+      for (const p of pk.packages) {
+        const r = this.#normalizePackage(bytesToFiles(p.files), file.name.replace(/\.zip$/i, ""));
+        if (typeof r === "string") {
+          this.#say(tr3("importFailed", {
+            why: r
+          }), true);
+          continue;
+        }
+        const id = await this.#saveImported(r.id, r.files, batch);
+        if (id) done.push(id);
+      }
+    } else {
+      const r = importPackage(await file.text());
+      if ("error" in r) {
+        this.#say(tr3("importFailed", {
+          why: r.error
+        }), true);
+        return done;
+      }
+      const id = await this.#saveImported(r.id, r.files, false);
+      if (id) done.push(id);
+    }
     if (skipped.length) this.#say(tr3("importSkipped", {
-      list: skipped.join(", ")
+      list: skipped.slice(0, 12).join(", ") + (skipped.length > 12 ? ` \u2026 (+${skipped.length - 12})` : "")
     }), false);
+    return done;
+  }
+  #evalIds = [];
+  #spxIds = [];
+  async #importAll(list) {
+    this.#evalIds = [];
+    this.#spxIds = [];
+    let last = "";
+    let n = 0;
+    for (const f of list) {
+      const ids = await this.#import(f);
+      n += ids.length;
+      if (ids.length) last = ids[ids.length - 1];
+    }
+    await this.#loadList();
+    if (last) await this.#open(last);
+    const msgs = [];
+    if (n > 1) msgs.push(tr3("importedMany", {
+      n: String(n)
+    }));
+    if (this.#evalIds.length) msgs.push(tr3("importEval", {
+      list: this.#evalIds.join(", ")
+    }));
+    if (this.#spxIds.length) msgs.push(tr3("importSpx", {
+      list: this.#spxIds.join(", ")
+    }));
+    if (msgs.length) this.#say(msgs.join(" \xB7 "), this.#evalIds.length > 0);
   }
   // ── Darstellung ──
   #el(tag, cls, text) {
@@ -4149,11 +4280,14 @@ var OmpOgrafLibrary = class extends HTMLElement {
     const input = this.#el("input");
     input.type = "file";
     input.accept = ".zip,.json,application/zip,application/json";
+    input.multiple = true;
     input.style.display = "none";
     input.addEventListener("change", () => {
-      const f = input.files?.[0];
+      const fl = [
+        ...input.files ?? []
+      ];
       input.value = "";
-      if (f) void this.#import(f);
+      if (fl.length) void this.#importAll(fl);
     });
     imp.append(input);
     bar.append(this.#btn(tr3("newTpl"), () => void this.#newTemplate(), "primary"), this.#btn(tr3("newDesigner"), () => void this.#newTemplate(true), "primary"), imp);

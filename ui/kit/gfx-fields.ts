@@ -133,7 +133,7 @@ export function buildFields(schema: Schema | null | undefined, initial: unknown,
       lab.textContent = p.title ?? k;
       lab.title = p.description ?? k;
       lab.style.cssText = "font-size:var(--omp-font-size-xs);color:var(--omp-text-dim);";
-      const ed = p.gddType === "color-rrggbb" ? colorField(p, init[k], onChange) : buildFields(p, init[k], onChange, labels);
+      const ed = isColorProp(p, init[k]) ? colorField(p, init[k], onChange) : buildFields(p, init[k], onChange, labels);
       row.append(lab, ed.el);
       box.append(row);
       parts.push([k, ed]);
@@ -148,6 +148,14 @@ export function buildFields(schema: Schema | null | undefined, initial: unknown,
   t.addEventListener("input", onChange);
   wrap.append(t);
   return { el: wrap, get: () => t.value, set: (v) => void (t.value = v === undefined || v === null ? "" : String(v)) };
+}
+
+/** Farbwähler nur, wenn der Wert wirklich eine Farbe ist: Das Manifest „Minimal“ der EBU-Beispiele kennzeichnet ein Textfeld
+ * („Hello World!“) fälschlich als `color-rrggbb`; mit Farbwähler würde `#000000` statt des Textes gespeichert. */
+export function isColorProp(p: Schema, initial: unknown): boolean {
+  if (p.gddType !== "color-rrggbb") return false;
+  const v = initial ?? p.default;
+  return v === undefined || v === null || v === "" || (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v));
 }
 
 function colorField(sc: Schema, initial: unknown, onChange: () => void): FieldEditor {

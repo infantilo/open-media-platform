@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { base64ToBytes, bytesToBase64, bytesToFiles, crc32, filesToBytes, makeZip, readZip } from "./zip.ts";
+import { base64ToBytes, bytesToBase64, bytesToFiles, crc32, filesToBytes, makeZip, readZip, readZipPackages } from "./zip.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -53,4 +53,31 @@ Deno.test("ZIP: Unsinn und beschädigte Archive werden abgewiesen", async () => 
   const bad = new Uint8Array(zip);
   bad[35] ^= 0xff; // Nutzdaten verändern
   await assertRejects(() => readZip(bad), Error, "Prüfsumme");
+});
+
+Deno.test("ZIP-Pakete: mehrere Pakete in Ordnern, Unterordner bleiben erhalten", async () => {
+  const zip = makeZip({
+    "graphics/A/manifest.ograf.json": enc('{"main":"graphic.mjs"}'), "graphics/A/graphic.mjs": enc("1"), "graphics/A/resources/index.html": enc("h"),
+    "graphics/A/resources/f/x.woff2": enc("f"), "graphics/A/.gitignore": enc("x"),
+    "graphics/B/b.ograf.json": enc('{"main":"b.mjs"}'), "graphics/B/b.mjs": enc("2"), "graphics/B/inner/c.ograf.json": enc('{"main":"c.mjs"}'), "graphics/B/inner/c.mjs": enc("3"),
+    "graphics/A.zip": enc("zip"),
+  });
+  const r = await readZipPackages(zip);
+  assertEquals(r.packages.length, 3);
+  const by = Object.fromEntries(r.packages.map((p) => [p.dir, Object.keys(p.files).sort()]));
+  assertEquals(by["graphics/A/"], ["graphic.mjs", "manifest.ograf.json", "resources/f/x.woff2", "resources/index.html"]);
+  assertEquals(by["graphics/B/"], ["b.mjs", "b.ograf.json"]);
+  assertEquals(by["graphics/B/inner/"], ["c.mjs", "c.ograf.json"]);
+  assertEquals(r.skipped.sort(), ["graphics/A.zip", "graphics/A/.gitignore"]);
+});
+
+Deno.test("ZIP-Pakete: mehrere Manifeste im selben Ordner teilen nur Verwiesenes", async () => {
+  const zip = makeZip({
+    "p/I.ograf.json": enc('{"main":"I.mjs"}'), "p/I.mjs": enc('src="./resources/Info/I.html"'), "p/N.ograf.json": enc('{"main":"N.mjs"}'),
+    "p/N.mjs": enc('src="./resources/Name/N.html"'), "p/resources/Info/I.html": enc("i"), "p/resources/Name/N.html": enc("n"),
+  });
+  const r = await readZipPackages(zip);
+  const by = Object.fromEntries(r.packages.map((p) => [p.files["I.mjs"] ? "I" : "N", Object.keys(p.files).sort()]));
+  assertEquals(by.I, ["I.mjs", "I.ograf.json", "resources/Info/I.html"]);
+  assertEquals(by.N, ["N.mjs", "N.ograf.json", "resources/Name/N.html"]);
 });

@@ -7,7 +7,7 @@ import { CanvasEditor } from "./canvas.ts";
 import "./layout-panel.ts";
 import { applyScene, ensureParams, isDesigner, newDesignerPackage, parseScene, type Scene } from "./scene.ts";
 import { messages } from "./messages.ts";
-import { bytesToFiles, filesToBytes, isBinaryName, makeZip, readZip } from "./zip.ts";
+import { bytesToFiles, filesToBytes, isBinaryName, makeZip, readZipPackages } from "./zip.ts";
 import {
   applyForm, defaultsOf, type Field, FIELD_KINDS, type FieldKind, fieldsFromSchema, type Files, formFromManifest,
   importPackage, manifestFileName, type ManifestForm, nextFreeId, parseManifest, renamePackage, schemaFromFields, slugify,
@@ -303,41 +303,94 @@ class OmpOgrafLibrary extends HTMLElement {
     await this.#loadList();
     await this.#open(id);
   }
-  async #import(file: File) {
-    let id = "";
-    let files: Files = {};
-    let skipped: string[] = [];
-    if (file.name.toLowerCase().endsWith(".zip")) {
-      try {
-        const z = await readZip(new Uint8Array(await file.arrayBuffer()));
-        files = bytesToFiles(z.files);
-        skipped = z.skipped;
-      } catch (e) {
-        return this.#say(tr("importFailed", { why: (e as Error).message }), true);
-      }
-      const m = parseManifest(files);
-      if (!m) return this.#say(tr("importFailed", { why: "Manifest (*.ograf.json) fehlt oder ist kein JSON" }), true);
-      id = typeof m.id === "string" && slugify(m.id) === m.id ? m.id : slugify(String(m.name ?? file.name.replace(/\.zip$/i, "")));
-      if (!id) return this.#say(tr("importFailed", { why: "id" }), true);
-      const had = typeof m.id === "string" ? m.id : id;
-      if (had !== id || manifestFileName(files) !== `${id}.ograf.json`) files = renamePackage(files, manifestFileName(files)!.replace(/\.ograf\.json$/, ""), id);
-    } else {
-      const r = importPackage(await file.text());
-      if ("error" in r) return this.#say(tr("importFailed", { why: r.error }), true);
-      ({ id, files } = r);
-    }
+  /** Speichert ein gelesenes Paket; `batch`: bei vorhandener ID ohne Rückfrage unter freier ID anlegen. Liefert die ID oder "". */
+  async #saveImported(id: string, files: Files, batch: boolean): Promise<string> {
     const taken = this.#list.map((e) => e.id);
     if (taken.includes(id)) {
       const newId = nextFreeId(id, taken);
-      if (!(await confirmDialog(tr("importExists", { id, newId })))) return;
+      if (!batch && !(await confirmDialog(tr("importExists", { id, newId })))) return "";
       files = renamePackage(files, id, newId);
       id = newId;
     }
     const err = await this.#call("library.save", { id, files });
-    if (err) return this.#say(tr("importFailed", { why: err }), true);
+    if (err) {
+      this.#say(tr("importFailed", { why: `${id}: ${err}` }), true);
+      return "";
+    }
+    this.#list = [...this.#list, { id, label: id } as ListEntry];
+    // eval/new Function blockt die Sicherheitsrichtlinie (CSP) der Vorschau — solche Vorlagen laufen hier nicht
+    if (Object.entries(files).some(([n, c]) => /\.m?js$/.test(n) && !c.startsWith("base64:") && /\beval\s*\(|new\s+Function\s*\(/.test(c))) this.#evalIds.push(id);
+    // SPX-Vorlagen: eigene Zeitgeber, Daten kommen vom SPX-Server
+    if (Object.keys(files).some((n) => /^resources\/.+\.html$/.test(n)) && /SPX|spx/.test(files[manifestFileName(files) ?? ""] ?? "")) this.#spxIds.push(id);
+    return id;
+  }
+  /** Paket aus Dateien eines Archivs: ID aus dem Manifest, Manifest-Dateiname und `main` angleichen. */
+  #normalizePackage(files: Files, fallbackName: string): { id: string; files: Files } | string {
+    const m = parseManifest(files);
+    if (!m) return "Manifest (*.ograf.json) fehlt oder ist kein JSON";
+    const id = typeof m.id === "string" && slugify(m.id) === m.id ? m.id : slugify(String(m.name ?? fallbackName));
+    if (!id) return "id";
+    const had = typeof m.id === "string" ? m.id : id;
+    if (had !== id || manifestFileName(files) !== `${id}.ograf.json`) files = renamePackage(files, manifestFileName(files)!.replace(/\.ograf\.json$/, ""), id);
+    return { id, files };
+  }
+  async #import(file: File): Promise<string[]> {
+    const done: string[] = [];
+    let skipped: string[] = [];
+    if (file.name.toLowerCase().endsWith(".zip")) {
+      let pk: Awaited<ReturnType<typeof readZipPackages>>;
+      try {
+        pk = await readZipPackages(new Uint8Array(await file.arrayBuffer()));
+      } catch (e) {
+        this.#say(tr("importFailed", { why: (e as Error).message }), true);
+        return done;
+      }
+      if (!pk.packages.length) {
+        this.#say(tr("importFailed", { why: "Manifest (*.ograf.json) fehlt oder ist kein JSON" }), true);
+        return done;
+      }
+      skipped = pk.skipped;
+      const batch = pk.packages.length > 1;
+      for (const p of pk.packages) {
+        const r = this.#normalizePackage(bytesToFiles(p.files), file.name.replace(/\.zip$/i, ""));
+        if (typeof r === "string") {
+          this.#say(tr("importFailed", { why: r }), true);
+          continue;
+        }
+        const id = await this.#saveImported(r.id, r.files, batch);
+        if (id) done.push(id);
+      }
+    } else {
+      const r = importPackage(await file.text());
+      if ("error" in r) {
+        this.#say(tr("importFailed", { why: r.error }), true);
+        return done;
+      }
+      const id = await this.#saveImported(r.id, r.files, false);
+      if (id) done.push(id);
+    }
+    if (skipped.length) this.#say(tr("importSkipped", { list: skipped.slice(0, 12).join(", ") + (skipped.length > 12 ? ` … (+${skipped.length - 12})` : "") }), false);
+    return done;
+  }
+  #evalIds: string[] = [];
+  #spxIds: string[] = [];
+  async #importAll(list: File[]) {
+    this.#evalIds = [];
+    this.#spxIds = [];
+    let last = "";
+    let n = 0;
+    for (const f of list) {
+      const ids = await this.#import(f);
+      n += ids.length;
+      if (ids.length) last = ids[ids.length - 1];
+    }
     await this.#loadList();
-    await this.#open(id);
-    if (skipped.length) this.#say(tr("importSkipped", { list: skipped.join(", ") }), false);
+    if (last) await this.#open(last);
+    const msgs: string[] = [];
+    if (n > 1) msgs.push(tr("importedMany", { n: String(n) }));
+    if (this.#evalIds.length) msgs.push(tr("importEval", { list: this.#evalIds.join(", ") }));
+    if (this.#spxIds.length) msgs.push(tr("importSpx", { list: this.#spxIds.join(", ") }));
+    if (msgs.length) this.#say(msgs.join(" · "), this.#evalIds.length > 0);
   }
 
   // ── Darstellung ──
@@ -374,11 +427,12 @@ class OmpOgrafLibrary extends HTMLElement {
     const input = this.#el("input");
     input.type = "file";
     input.accept = ".zip,.json,application/zip,application/json";
+    input.multiple = true;
     input.style.display = "none";
     input.addEventListener("change", () => {
-      const f = input.files?.[0];
+      const fl = [...(input.files ?? [])];
       input.value = "";
-      if (f) void this.#import(f);
+      if (fl.length) void this.#importAll(fl);
     });
     imp.append(input);
     bar.append(this.#btn(tr("newTpl"), () => void this.#newTemplate(), "primary"), this.#btn(tr("newDesigner"), () => void this.#newTemplate(true), "primary"), imp);

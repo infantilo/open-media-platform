@@ -4,7 +4,7 @@
 //! `name`, `main`, `supportsRealTime`, `supportsNonRealTime`; weitere Felder nur aus der Liste in `ALLOWED_KEYS` oder mit
 //! Präfix `v_`. Importierte ältere Vorlagen tragen Zusatzfelder (`designWidth`, `designHeight`): das ist eine Warnung, kein Fehler.
 //!
-//! Ein Paket ist ein flaches Verzeichnis (Manifest `<id>.ograf.json`, Hauptmodul, optional Text- und Binärdateien).
+//! Ein Paket ist ein Verzeichnis (Manifest `<id>.ograf.json` oben, Hauptmodul, optional Text- und Binärdateien, auch in Unterordnern).
 //! Binärdateien (Bilder, Schriften) laufen als Text `base64:<Daten>` durch die JSON-Schnittstelle (`BINARY_EXT`). Geschrieben wird atomar (Zwischenverzeichnis, dann Umbenennen).
 
 use std::collections::BTreeMap;
@@ -13,10 +13,11 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 pub const SCHEMA_URL: &str = "https://ograf.ebu.io/v1/specification/json-schemas/graphics/schema.json";
-const MAX_FILES: usize = 60;
-const MAX_FILE_BYTES: usize = 512 * 1024;
-const MAX_BINARY_BYTES: usize = 2 * 1024 * 1024;
-const MAX_TOTAL_BYTES: usize = 8 * 1024 * 1024;
+const MAX_FILES: usize = 400;
+const MAX_FILE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_BINARY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_TOTAL_BYTES: usize = 24 * 1024 * 1024;
+const MAX_DEPTH: usize = 6;
 const TEXT_EXT: [&str; 7] = ["js", "mjs", "json", "css", "svg", "html", "txt"];
 /// Binärdateien (Bilder, Schriften) laufen als Text `base64:<Daten>` durch die JSON-Schnittstelle.
 const BINARY_EXT: [&str; 8] = ["png", "jpg", "jpeg", "webp", "gif", "woff", "woff2", "ttf"];
@@ -68,11 +69,17 @@ pub fn valid_id(id: &str) -> bool {
         && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
+/// Dateiname innerhalb eines Pakets: relativer Pfad mit `/` (Unterordner wie `resources/` oder `lib/` sind erlaubt, so wie
+/// OGraf-Pakete sie mitbringen), jedes Segment aus Buchstaben/Ziffern/`._-`, kein Segment beginnt mit `.`.
 fn valid_file_name(n: &str) -> bool {
-    !n.is_empty()
-        && n.len() <= 80
-        && !n.starts_with('.')
-        && n.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+    if n.is_empty() || n.len() > 160 {
+        return false;
+    }
+    let parts: Vec<&str> = n.split('/').collect();
+    if parts.len() > MAX_DEPTH {
+        return false;
+    }
+    parts.iter().all(|p| !p.is_empty() && !p.starts_with('.') && p.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')))
         && (TEXT_EXT.contains(&ext_of(n).as_str()) || is_binary(n))
 }
 
@@ -84,7 +91,7 @@ pub struct Report {
 }
 
 fn manifest_name(files: &Files) -> Option<&String> {
-    files.keys().find(|n| n.ends_with(".ograf.json"))
+    files.keys().find(|n| !n.contains('/') && n.ends_with(".ograf.json"))
 }
 
 /// Prüft ein Paket gegen die Regeln dieser Datei (ohne Dateisystem).
@@ -100,7 +107,7 @@ pub fn check(id: &str, files: &Files) -> Report {
     for (n, c) in files {
         if !valid_file_name(n) {
             r.errors.push(format!(
-                "Dateiname „{n}“ ungültig (flach, Buchstaben/Ziffern/._-, Endung {} oder {})",
+                "Dateiname „{n}“ ungültig (Buchstaben/Ziffern/._-, höchstens {MAX_DEPTH} Ebenen, Endung {} oder {})",
                 TEXT_EXT.join("/"),
                 BINARY_EXT.join("/")
             ));
@@ -119,7 +126,7 @@ pub fn check(id: &str, files: &Files) -> Report {
     if total > MAX_TOTAL_BYTES {
         r.errors.push(format!("Paket zu groß (max. {} MB)", MAX_TOTAL_BYTES / 1024 / 1024));
     }
-    let manifests: Vec<&String> = files.keys().filter(|n| n.ends_with(".ograf.json")).collect();
+    let manifests: Vec<&String> = files.keys().filter(|n| !n.contains('/') && n.ends_with(".ograf.json")).collect();
     if manifests.len() != 1 {
         r.errors.push(format!("genau ein Manifest (*.ograf.json) nötig, gefunden: {}", manifests.len()));
         return r;
@@ -366,10 +373,22 @@ fn pkg_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
 
 fn read_dir_files(dir: &Path) -> Files {
     let mut out = Files::new();
+    collect_files(dir, "", 0, &mut out);
+    out
+}
+
+fn collect_files(dir: &Path, prefix: &str, depth: usize, out: &mut Files) {
+    if depth >= MAX_DEPTH {
+        return;
+    }
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = e.path();
-        let name = e.file_name().to_string_lossy().into_owned();
-        if p.is_file() && valid_file_name(&name) {
+        let name = format!("{prefix}{}", e.file_name().to_string_lossy());
+        if p.is_dir() {
+            if !e.file_name().to_string_lossy().starts_with('.') {
+                collect_files(&p, &format!("{name}/"), depth + 1, out);
+            }
+        } else if p.is_file() && valid_file_name(&name) {
             if is_binary(&name) {
                 if let Ok(bytes) = std::fs::read(&p) {
                     out.insert(name, encode_binary(&bytes));
@@ -379,7 +398,6 @@ fn read_dir_files(dir: &Path) -> Files {
             }
         }
     }
-    out
 }
 
 /// Übersicht aller Pakete (auch fehlerhafter) für die Bibliotheksliste.
@@ -429,6 +447,12 @@ pub fn save(root: &Path, id: &str, files: &Files) -> Result<Report, String> {
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| format!("anlegen: {e}"))?;
     for (n, c) in files {
+        if let Some(parent) = Path::new(n).parent().filter(|p| !p.as_os_str().is_empty())
+            && let Err(e) = std::fs::create_dir_all(tmp.join(parent))
+        {
+            let _ = std::fs::remove_dir_all(&tmp);
+            return Err(format!("anlegen „{n}“: {e}"));
+        }
         let written = if is_binary(n) { decode_binary(c).and_then(|b| std::fs::write(tmp.join(n), b).map_err(|e| e.to_string())) } else { std::fs::write(tmp.join(n), c).map_err(|e| e.to_string()) };
         if let Err(e) = written {
             let _ = std::fs::remove_dir_all(&tmp);
@@ -666,6 +690,29 @@ mod tests {
         m["customActions"] = json!("kaputt");
         f.insert("a.ograf.json".into(), m.to_string());
         assert!(check("a", &f).errors.iter().any(|e| e.contains("Liste")));
+    }
+
+    #[test]
+    fn subfolders_roundtrip_and_bad_paths_are_rejected() {
+        let root = tmp("sub");
+        let mut f = skeleton("s", "S");
+        f.insert("resources/css/a.css".into(), "a{}".into());
+        f.insert("resources/fonts/x.ttf".into(), encode_binary(&[0, 1, 2]));
+        assert!(save(&root, "s", &f).is_ok());
+        assert_eq!(std::fs::read_to_string(root.join("s/resources/css/a.css")).unwrap(), "a{}");
+        let got = read(&root, "s").unwrap();
+        assert_eq!(got["files"]["resources/css/a.css"], "a{}");
+        assert_eq!(got["files"]["resources/fonts/x.ttf"], encode_binary(&[0, 1, 2]));
+        for bad in ["../x.css", "/x.css", "a//x.css", ".h/x.css", "a/./x.css", "a/../x.css"] {
+            let mut b = skeleton("s", "S");
+            b.insert(bad.into(), "x".into());
+            assert!(!check("s", &b).errors.is_empty(), "{bad}");
+        }
+        // ein Manifest in einem Unterordner zählt nicht
+        let mut m = skeleton("s", "S");
+        m.insert("sub/y.ograf.json".into(), "{}".into());
+        assert!(check("s", &m).errors.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

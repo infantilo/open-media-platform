@@ -468,14 +468,23 @@ export class FilesView extends HTMLElement {
   #upload(r: Root) {
     const input = el("input") as HTMLInputElement;
     input.type = "file";
+    input.multiple = true; // mehrere Dateien auf einmal wählen
     input.addEventListener("change", async () => {
-      const f = input.files?.[0];
-      if (!f) return;
-      showToast(t("filesv.upload.running"));
-      const q = new URLSearchParams({ root: r.id, path: joinPath(this.#path, f.name) });
-      const res = await apiFetch(`/api/v1/files/upload?${q}`, { method: "POST", body: f });
-      if (res.ok) showToast(t("filesv.upload.done", { p0: f.name }));
-      else showToast(t("filesv.upload.failed", { p0: ((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.status }));
+      const list = [...(input.files ?? [])];
+      if (!list.length) return;
+      let ok = 0;
+      for (const [i, f] of list.entries()) {
+        showToast(list.length > 1 ? t("filesv.upload.runningN", { p0: i + 1, p1: list.length, p2: f.name }) : t("filesv.upload.running"));
+        const q = new URLSearchParams({ root: r.id, path: joinPath(this.#path, f.name) });
+        const res = await apiFetch(`/api/v1/files/upload?${q}`, { method: "POST", body: f });
+        if (res.ok) {
+          ok++;
+          if (list.length === 1) showToast(t("filesv.upload.done", { p0: f.name }));
+        } else {
+          showToast(t("filesv.upload.failed", { p0: ((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.status }));
+        }
+      }
+      if (list.length > 1) showToast(t("filesv.upload.doneN", { p0: ok, p1: list.length }));
       await this.#reload();
     });
     input.click();
