@@ -20,7 +20,13 @@ Einzeln (z. B. um einen eigenen Prüfling im selben Namespace zu starten):
 
 - Belegt (2026-12-18, Loopback): Die PtpClock synchronisiert auf den Simulator; ein Zeitsprung von 5 ms kommt innerhalb einer
   Sekunde im Slave an; ein Grandmaster-Wechsel mit −2 ms Sprung wird nachgezogen.
-- Beobachtung: Schweigt der Master 6 s lang, bleibt `is_synced()` der PtpClock wahr (die Uhr läuft im Holdover weiter). Ein
-  Alarm „Master weg“ darf sich deshalb nicht allein auf `is_synced()` stützen.
+- Beobachtung: Schweigt der Master (oder wechselt er die Domain), bleibt `is_synced()` der PtpClock wahr (die Uhr läuft im
+  Holdover weiter). Die Überwachung in den Gateways (`ptpmon.rs`) stützt sich deshalb zusätzlich auf die Frische der Messungen:
+  nach 10 s ohne Messung gilt der Master als weg (`ptp.state` = „PTP-Master meldet sich nicht mehr“), nach weiteren 5 s kommt
+  der Alarm. Mit dem Simulator bestätigt (Schweigen 18 s, falsche Domain 20 s, jeweils Wiederkehr erkannt).
+- Gateway-Lauf im Namespace: `OMP_PTP_DOMAIN=0 OMP_MXL_DOMAIN=<tmp> omp-2110-gateway` (die Registrierung am Orchestrator schlägt
+  dort fehl, die Node-API unter `localhost:9400` antwortet trotzdem; `libmxl` über `deploy/dev/mxl.env` im Pfad).
+  Geprüft: Zeitsprung (`ptp.discontinuityNs`), Grandmaster-Wechsel (`ptp.gmid`, Zustand „hat gewechselt“), Master-Schweigen.
+- Nicht geprüft: die Alarme selbst im Orchestrator (nur Einheitentest), RTP-Zeitstempel gegen PTP.
 - **Nicht** belegt: Genauigkeit. Die Zeitstempel entstehen per Software beim Senden (Abweichung ±100…200 µs auf Loopback), es
   gibt keine Hardware-Zeitstempel. Aussagen zu den Grenzen von ST 2059 sind damit nicht möglich.
