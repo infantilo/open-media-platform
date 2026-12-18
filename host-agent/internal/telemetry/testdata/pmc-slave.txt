@@ -1,0 +1,29 @@
+sending: GET PARENT_DATA_SET
+sending: GET PORT_DATA_SET
+sending: GET CURRENT_DATA_SET
+	c23075.fffe.ebb8eb-0 seq 0 RESPONSE MANAGEMENT PARENT_DATA_SET 
+		parentPortIdentity                    76aede.fffe.8b19da-1
+		parentStats                           0
+		observedParentOffsetScaledLogVariance 0xffff
+		observedParentClockPhaseChangeRate    0x7fffffff
+		grandmasterPriority1                  100
+		gm.ClockClass                         248
+		gm.ClockAccuracy                      0xfe
+		gm.OffsetScaledLogVariance            0xffff
+		grandmasterPriority2                  128
+		grandmasterIdentity                   76aede.fffe.8b19da
+	c23075.fffe.ebb8eb-1 seq 1 RESPONSE MANAGEMENT PORT_DATA_SET 
+		portIdentity            c23075.fffe.ebb8eb-1
+		portState               SLAVE
+		logMinDelayReqInterval  0
+		peerMeanPathDelay       0
+		logAnnounceInterval     1
+		announceReceiptTimeout  3
+		logSyncInterval         0
+		delayMechanism          1
+		logMinPdelayReqInterval 0
+		versionNumber           2
+	c23075.fffe.ebb8eb-0 seq 2 RESPONSE MANAGEMENT CURRENT_DATA_SET 
+		stepsRemoved     1
+		offsetFromMaster -227.0
+		meanPathDelay    3520.0

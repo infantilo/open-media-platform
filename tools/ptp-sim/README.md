@@ -36,3 +36,13 @@ Einzeln (z. B. um einen eigenen Prüfling im selben Namespace zu starten):
 - Nicht geprüft: die Alarme selbst im Orchestrator (nur Einheitentest), der Eingang (`ingest.labelSource=rtp`), die Genauigkeit.
 - **Nicht** belegt: Genauigkeit. Die Zeitstempel entstehen per Software beim Senden (Abweichung ±100…200 µs auf Loopback), es
   gibt keine Hardware-Zeitstempel. Aussagen zu den Grenzen von ST 2059 sind damit nicht möglich.
+
+## Stufe 2: zwei Rechner (Namespaces) mit echtem ptp4l
+
+`two-hosts/two-hosts.sh <bin-Verzeichnis> <Ausgabe>` startet zwei Netz-Namespaces über `veth` (ohne root, `unshare -rn`), in beiden
+`ptp4l` (linuxptp 3.1.1, Software-Zeitstempel; A `priority1 100`, B `200`) und nimmt danach `pmc`-Ausgaben beider Seiten auf.
+Ergebnis (2026-12-18): BMCA wählt A als Grandmaster, B geht über UNCALIBRATED (~30 s) nach SLAVE, Offset wenige hundert ns bis µs,
+Pfadlaufzeit ~3 µs (Software-Zeitstempel, also keine Aussage über Hardware). Die echten `pmc`-Ausgaben liegen als Testdaten in
+`host-agent/internal/telemetry/testdata/` und werden vom Parser des Host-Agenten (`TestParsePMCRealOutput`) gelesen: Master und
+SLAVE gelten als synchron, UNCALIBRATED nicht. Nicht geprüft: der Host-Agent selbst gegen den Dienst, die Spalte „Takt“ im
+Orchestrator, Master-Ausfall mit Umschalten (Failover).

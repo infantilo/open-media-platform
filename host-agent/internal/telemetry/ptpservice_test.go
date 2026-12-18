@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"os"
 	"testing"
 )
 
@@ -45,5 +46,29 @@ func TestTakePTPServiceWithoutDaemon(t *testing.T) {
 	s := TakePTPService(context.Background(), PTPServiceConfig{Socket: t.TempDir() + "/none"})
 	if s.Error != "no-answer" && s.Error != "no-pmc" {
 		t.Fatalf("%+v", s)
+	}
+}
+
+// Echte pmc-Ausgaben von linuxptp 3.1.1 (ptp4l, Software-Zeitstempel, zwei Netz-Namespaces über veth, 2026-12-18):
+// Master, Slave beim Einrasten (UNCALIBRATED) und eingerasteter Slave.
+func TestParsePMCRealOutput(t *testing.T) {
+	read := func(n string) PTPServiceSample {
+		b, err := os.ReadFile("testdata/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsePMC(0, string(b))
+	}
+	m := read("pmc-master.txt")
+	if m.Error != "" || !m.Synced || m.GMID == "" || m.PortStates[0] != "MASTER" {
+		t.Errorf("master: %+v", m)
+	}
+	u := read("pmc-uncalibrated.txt")
+	if u.Synced || u.PortStates[0] != "UNCALIBRATED" || u.GMID == "" {
+		t.Errorf("uncalibrated: %+v", u)
+	}
+	s := read("pmc-slave.txt")
+	if !s.Synced || s.PortStates[0] != "SLAVE" || s.GMID != m.GMID || s.OffsetNs == nil || s.MeanPathDelayNs == nil || *s.MeanPathDelayNs != 3520 {
+		t.Errorf("slave: %+v", s)
 	}
 }
