@@ -11,8 +11,13 @@ unshare -rn sh -c '
   printf "[global]\ntime_stamping software\nnetwork_transport UDPv4\ndomainNumber 0\nuds_address '$O'/%s.sock\n" a > $O/a.cfg
   printf "[global]\ntime_stamping software\nnetwork_transport UDPv4\ndomainNumber 0\nuds_address '$O'/%s.sock\n" b > $O/b.cfg
   $X/ptp4l -i va -f $O/a.cfg -m --priority1 100 > $O/a.log 2>&1 &
+  PA=$!
   nsenter -t $S -n $X/ptp4l -i vb -f $O/b.cfg -m --priority1 200 > $O/b.log 2>&1 &
   sleep 50
   for n in a b; do $X/pmc -u -b 0 -d 0 -s $O/$n.sock -i $O/pmc.$n "GET PARENT_DATA_SET" "GET PORT_DATA_SET" "GET CURRENT_DATA_SET" > $O/pmc-$n.txt 2>&1; done
+  if [ -n "$FAILOVER" ]; then   # Master A fällt aus: B soll nach dem Announce-Timeout selbst Grandmaster werden
+    kill $PA; sleep 25
+    $X/pmc -u -b 0 -d 0 -s $O/b.sock -i $O/pmc.b "GET PARENT_DATA_SET" "GET PORT_DATA_SET" "GET CURRENT_DATA_SET" > $O/pmc-b-after.txt 2>&1
+  fi
   kill $S; kill 0
 ' sh $X $O

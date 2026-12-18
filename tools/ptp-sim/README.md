@@ -45,4 +45,8 @@ Ergebnis (2026-12-18): BMCA wählt A als Grandmaster, B geht über UNCALIBRATED 
 Pfadlaufzeit ~3 µs (Software-Zeitstempel, also keine Aussage über Hardware). Die echten `pmc`-Ausgaben liegen als Testdaten in
 `host-agent/internal/telemetry/testdata/` und werden vom Parser des Host-Agenten (`TestParsePMCRealOutput`) gelesen: Master und
 SLAVE gelten als synchron, UNCALIBRATED nicht. Nicht geprüft: der Host-Agent selbst gegen den Dienst, die Spalte „Takt“ im
-Orchestrator, Master-Ausfall mit Umschalten (Failover).
+Orchestrator.
+
+Failover (`FAILOVER=1 two-hosts.sh …`, 2026-12-18): Wird Master A beendet, übernimmt B nach dem Announce-Timeout (unter 25 s) selbst
+die Grandmaster-Rolle (Port MASTER, `stepsRemoved 0`, **neue** Grandmaster-ID). Für die Gateways heißt das: Die Uhr springt auf
+die ID von B, der Alarm „Grandmaster gewechselt“ ist die richtige Meldung. Aufnahme: `testdata/pmc-failover-master.txt`.
