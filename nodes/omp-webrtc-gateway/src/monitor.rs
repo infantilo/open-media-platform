@@ -41,9 +41,16 @@ pub struct Config {
 /// Elemente einer WHEP-Sitzung samt angeforderten `tee`-Pads (zum
 /// sauberen Abbau).
 struct Session {
+    id: u64,
+    /// Einladungs-Token, mit dem die Sitzung geöffnet wurde (Widerruf beendet genau diese Sitzungen).
+    token: String,
     webrtcbin: gst::Element,
     elements: Vec<gst::Element>,
     tee_pads: Vec<(gst::Element, gst::Pad)>,
+    /// Verbindungszustand dieser Sitzung (`new`, `connecting`, `connected`, `failed` …).
+    state: Arc<Mutex<String>>,
+    /// x264enc dieser Sitzung (für die Keyframe-Anforderung bei `connected`).
+    enc: Arc<Mutex<Option<gst::Element>>>,
 }
 
 pub struct Monitor {
@@ -57,13 +64,25 @@ pub struct Monitor {
     audio_input: Mutex<Option<MxlAudioInput>>,
     video_flowed: Arc<AtomicBool>,
     audio_flowed: Arc<AtomicBool>,
-    session: Mutex<Option<Session>>,
-    /// x264enc der aktuellen WHEP-Sitzung (für Keyframe-Anforderung bei `connected`).
-    video_enc: Arc<Mutex<Option<gst::Element>>>,
-    connection_state: Arc<Mutex<String>>,
+    /// Alle offenen WHEP-Sitzungen (mehrere Zuschauer gleichzeitig; je Zuschauer ein eigener Encoder-Zweig).
+    sessions: Mutex<Vec<Session>>,
+    next_session: AtomicU64,
+    /// Höchstzahl gleichzeitiger Zuschauer (`OMP_WEBRTC_GATEWAY_MAX_VIEWERS`, Standard 4): jeder Zuschauer kostet einen x264-Encoder.
+    max_viewers: usize,
     config: Config,
     pub heartbeat: Arc<AtomicU64>,
     shutdown: Arc<AtomicBool>,
+}
+
+/// Gesamtzustand aus den Zuständen aller Zuschauer-Sitzungen.
+fn aggregate_state(states: &[String]) -> String {
+    if states.is_empty() {
+        "none".to_string()
+    } else if states.iter().any(|s| s == "connected") {
+        "connected".to_string()
+    } else {
+        states.last().cloned().unwrap_or_else(|| "none".to_string())
+    }
 }
 
 fn make(name: &str) -> Result<gst::Element, String> {
@@ -191,9 +210,9 @@ impl Monitor {
             audio_input: Mutex::new(None),
             video_flowed,
             audio_flowed,
-            session: Mutex::new(None),
-            video_enc: Arc::new(Mutex::new(None)),
-            connection_state: Arc::new(Mutex::new("none".to_string())),
+            sessions: Mutex::new(Vec::new()),
+            next_session: AtomicU64::new(1),
+            max_viewers: std::env::var("OMP_WEBRTC_GATEWAY_MAX_VIEWERS").ok().and_then(|v| v.parse().ok()).filter(|n| *n >= 1).unwrap_or(4),
             config,
             heartbeat,
             shutdown,
@@ -215,8 +234,16 @@ impl Monitor {
         self.audio_flowed.load(Ordering::Relaxed)
     }
 
+    /// Zustand über alle Zuschauer: `connected`, sobald einer verbunden ist, sonst der Zustand der jüngsten Sitzung, ohne Sitzung `none`.
     pub fn connection_state(&self) -> String {
-        self.connection_state.lock().expect("lock poisoned").clone()
+        let sessions = self.sessions.lock().expect("lock poisoned");
+        let states: Vec<String> = sessions.iter().map(|s| s.state.lock().expect("lock poisoned").clone()).collect();
+        aggregate_state(&states)
+    }
+
+    /// Anzahl offener WHEP-Sitzungen.
+    pub fn viewer_count(&self) -> usize {
+        self.sessions.lock().expect("lock poisoned").len()
     }
 
     pub fn bitrate_kbps(&self) -> u32 {
@@ -312,10 +339,7 @@ impl Monitor {
 
     // ---- WHEP-Sitzung -------------------------------------------------
 
-    pub fn teardown(&self) {
-        let Some(session) = self.session.lock().expect("lock poisoned").take() else {
-            return;
-        };
+    fn close(&self, session: Session) {
         let _ = session.webrtcbin.set_state(gst::State::Null);
         for el in &session.elements {
             let _ = el.set_state(gst::State::Null);
@@ -327,12 +351,58 @@ impl Monitor {
             let _ = self.pipeline.remove(el);
         }
         let _ = self.pipeline.remove(&session.webrtcbin);
-        *self.connection_state.lock().expect("lock poisoned") = "none".to_string();
+    }
+
+    /// Beendet alle Sitzungen (Abbau des Nodes, `DELETE /whep` ohne Sitzungsnummer).
+    pub fn teardown(&self) {
+        let all: Vec<Session> = self.sessions.lock().expect("lock poisoned").drain(..).collect();
+        for s in all {
+            self.close(s);
+        }
+    }
+
+    /// Beendet eine Sitzung (`DELETE /whep/<id>`). `false`, wenn es sie nicht gibt.
+    pub fn teardown_id(&self, id: u64) -> bool {
+        let mut guard = self.sessions.lock().expect("lock poisoned");
+        let Some(pos) = guard.iter().position(|s| s.id == id) else { return false };
+        let s = guard.remove(pos);
+        drop(guard);
+        self.close(s);
+        true
+    }
+
+    /// Beendet alle Sitzungen eines Einladungs-Tokens (Widerruf der Einladung).
+    pub fn teardown_token(&self, token: &str) {
+        let mut guard = self.sessions.lock().expect("lock poisoned");
+        let (gone, keep): (Vec<Session>, Vec<Session>) = guard.drain(..).partition(|s| s.token == token);
+        *guard = keep;
+        drop(guard);
+        for s in gone {
+            self.close(s);
+        }
+    }
+
+    /// Entfernt Sitzungen, deren Verbindung endgültig ausgefallen ist (Seite neu geladen, Tab geschlossen).
+    fn sweep_dead(&self) {
+        let dead: Vec<Session> = {
+            let mut guard = self.sessions.lock().expect("lock poisoned");
+            let (dead, live): (Vec<Session>, Vec<Session>) =
+                guard.drain(..).partition(|s| matches!(s.state.lock().expect("lock poisoned").as_str(), "failed" | "closed"));
+            *guard = live;
+            dead
+        };
+        for s in dead {
+            self.close(s);
+        }
     }
 
     /// WHEP: SDP-Offer des Browsers (recvonly) → SDP-Answer (sendonly).
-    pub fn whep_offer(&self, offer_sdp: &str) -> Result<String, String> {
-        self.teardown();
+    /// Mehrere Zuschauer gleichzeitig; Rückgabe: Sitzungsnummer (für `Location`/`DELETE`) und SDP-Answer.
+    pub fn whep_offer(&self, offer_sdp: &str, token: &str) -> Result<(u64, String), String> {
+        self.sweep_dead();
+        if self.viewer_count() >= self.max_viewers {
+            return Err(format!("busy: höchstens {} Zuschauer gleichzeitig", self.max_viewers));
+        }
         let offer = gst_sdp::SDPMessage::parse_buffer(offer_sdp.as_bytes())
             .map_err(|_| "invalid SDP offer".to_string())?;
         let media_kinds: Vec<String> = (0..offer.medias_len())
@@ -356,9 +426,12 @@ impl Monitor {
         webrtcbin
             .sync_state_with_parent()
             .map_err(|e| format!("webrtcbin sync: {e}"))?;
+        let sid = self.next_session.fetch_add(1, Ordering::Relaxed);
+        let state = Arc::new(Mutex::new("new".to_string()));
+        let enc_slot: Arc<Mutex<Option<gst::Element>>> = Arc::new(Mutex::new(None));
         {
-            let state = self.connection_state.clone();
-            let enc_slot = self.video_enc.clone();
+            let state = state.clone();
+            let enc_slot = enc_slot.clone();
             webrtcbin.connect_notify(Some("connection-state"), move |el, _| {
                 let s = el.property::<gst_webrtc::WebRTCPeerConnectionState>("connection-state");
                 *state.lock().expect("lock poisoned") = format!("{s:?}").to_lowercase();
@@ -379,23 +452,28 @@ impl Monitor {
                 }
             });
         }
-        *self.session.lock().expect("lock poisoned") = Some(Session {
+        self.sessions.lock().expect("lock poisoned").push(Session {
+            id: sid,
+            token: token.to_string(),
             webrtcbin: webrtcbin.clone(),
             elements: Vec::new(),
             tee_pads: Vec::new(),
+            state,
+            enc: enc_slot,
         });
 
         let result = self
-            .negotiate(&webrtcbin, offer, offer_sdp, &media_kinds)
-            .map(|sdp| crate::ice::rewrite_candidates(&sdp));
+            .negotiate(sid, &webrtcbin, offer, offer_sdp, &media_kinds)
+            .map(|sdp| (sid, crate::ice::rewrite_candidates(&sdp)));
         if result.is_err() {
-            self.teardown();
+            self.teardown_id(sid);
         }
         result
     }
 
     fn negotiate(
         &self,
+        sid: u64,
         webrtcbin: &gst::Element,
         offer: gst_sdp::SDPMessage,
         offer_text: &str,
@@ -438,8 +516,8 @@ impl Monitor {
         let audio_pt = payload_type(offer_text, "opus");
         for (mline, kind) in kinds.iter().enumerate() {
             match kind.as_str() {
-                "video" => self.attach_video_branch(webrtcbin, video_pt.unwrap_or(102), mline)?,
-                "audio" => self.attach_audio_branch(webrtcbin, audio_pt.unwrap_or(111), mline)?,
+                "video" => self.attach_video_branch(sid, webrtcbin, video_pt.unwrap_or(102), mline)?,
+                "audio" => self.attach_audio_branch(sid, webrtcbin, audio_pt.unwrap_or(111), mline)?,
                 _ => {}
             }
         }
@@ -500,6 +578,7 @@ impl Monitor {
     /// Zustand; merkt sie sich für den Abbau.
     fn add_chain(
         &self,
+        sid: u64,
         chain: &[gst::Element],
         tee: &gst::Element,
         payloader_to: &gst::Element,
@@ -559,8 +638,8 @@ impl Monitor {
                 .map_err(|e| format!("sync chain: {e}"))?;
         }
         tee_pad.remove_probe(block_id);
-        let mut guard = self.session.lock().expect("lock poisoned");
-        let session = guard.as_mut().ok_or("session vanished")?;
+        let mut guard = self.sessions.lock().expect("lock poisoned");
+        let session = guard.iter_mut().find(|x| x.id == sid).ok_or("session vanished")?;
         session.elements.extend(chain.iter().cloned());
         session.tee_pads.push((tee.clone(), tee_pad));
         Ok(())
@@ -568,6 +647,7 @@ impl Monitor {
 
     fn attach_video_branch(
         &self,
+        sid: u64,
         webrtcbin: &gst::Element,
         pt: u32,
         mline: usize,
@@ -658,13 +738,16 @@ impl Monitor {
             .field("payload", pt as i32)
             .build();
         if let Some(enc) = chain.iter().find(|e| e.name().starts_with("x264enc")) {
-            *self.video_enc.lock().expect("lock poisoned") = Some(enc.clone());
+            if let Some(slot) = self.sessions.lock().expect("lock poisoned").iter().find(|x| x.id == sid).map(|x| x.enc.clone()) {
+                *slot.lock().expect("lock poisoned") = Some(enc.clone());
+            }
         }
-        self.add_chain(&chain, &self.video_tee, webrtcbin, &rtp_caps, mline)
+        self.add_chain(sid, &chain, &self.video_tee, webrtcbin, &rtp_caps, mline)
     }
 
     fn attach_audio_branch(
         &self,
+        sid: u64,
         webrtcbin: &gst::Element,
         pt: u32,
         mline: usize,
@@ -704,7 +787,7 @@ impl Monitor {
             .field("clock-rate", 48000i32)
             .field("payload", pt as i32)
             .build();
-        self.add_chain(&chain, &self.audio_tee, webrtcbin, &rtp_caps, mline)
+        self.add_chain(sid, &chain, &self.audio_tee, webrtcbin, &rtp_caps, mline)
     }
 }
 
@@ -755,5 +838,22 @@ mod tests {
         assert_eq!(payload_type(sdp, "opus"), Some(111));
         assert_eq!(payload_type(sdp, "H264"), Some(102));
         assert_eq!(payload_type(sdp, "VP8"), None);
+    }
+}
+
+#[cfg(test)]
+mod multi_viewer_tests {
+    use super::aggregate_state;
+
+    fn st(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn aggregate_state_follows_any_connected_viewer() {
+        assert_eq!(aggregate_state(&[]), "none");
+        assert_eq!(aggregate_state(&st(&["connecting"])), "connecting");
+        assert_eq!(aggregate_state(&st(&["failed", "connected", "new"])), "connected");
+        assert_eq!(aggregate_state(&st(&["failed", "connecting"])), "connecting");
     }
 }

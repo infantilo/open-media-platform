@@ -643,9 +643,8 @@ struct MonitorStore {
     connected_video: Arc<Mutex<String>>,
     connected_audio: Arc<Mutex<String>>,
     invites: Arc<invite::InviteStore>,
-    // S. `CameraStore::active_token`-Doku (Bugliste 2026-09-25 #1) — hier
-    // für die WHEP-Monitor-Sitzung (Retourbild) statt WHIP-Kamera.
-    active_token: Mutex<Option<String>>,
+    /// Ort der letzten 201-Antwort (`/whep/<id>`) für den `Location`-Header (`extra_route_ext` liest ihn direkt danach).
+    last_location: Mutex<Option<String>>,
     /// AMWA BCP-008-01 (Receiver-Status), s. `spawn_monitor_direction_tick`.
     bcp: Arc<omp_node_sdk::Monitor>,
 }
@@ -691,6 +690,7 @@ impl ParamStore for MonitorStore {
                 ro("whepEndpoint", ParamType::String),
                 ro("connectionState", ParamType::String),
                 ro("sessionActive", ParamType::Boolean),
+                ro("viewers", ParamType::Number),
                 ro("videoFlowId", ParamType::String),
                 ro("audioFlowId", ParamType::String),
                 ro("videoFlowing", ParamType::Boolean),
@@ -710,6 +710,7 @@ impl ParamStore for MonitorStore {
             "sessionActive" => Some(serde_json::json!(
                 self.monitor.connection_state() == "connected"
             )),
+            "viewers" => Some(serde_json::json!(self.monitor.viewer_count())),
             "videoFlowId" => Some(serde_json::json!(
                 *self.connected_video.lock().expect("lock poisoned")
             )),
@@ -726,7 +727,7 @@ impl ParamStore for MonitorStore {
 
     fn set(&self, name: &str, _value: Value) -> Result<(), SetError> {
         match name {
-            "direction" | "whepEndpoint" | "connectionState" | "sessionActive" | "videoFlowId"
+            "direction" | "whepEndpoint" | "connectionState" | "sessionActive" | "viewers" | "videoFlowId"
             | "audioFlowId" | "videoFlowing" | "audioFlowing" | "bitrateKbps" | "syncGate" => {
                 Err(SetError::ReadOnly)
             }
@@ -746,7 +747,13 @@ impl ParamStore for MonitorStore {
     }
 
     fn extra_route_ext(&self, req: &RouteRequest<'_>) -> Option<(RawResponse, Vec<(String, String)>)> {
-        ws_route(req, "/whep", |m, p, b| self.extra_route(m, p, b))
+        let (resp, mut extra) = ws_route(req, "/whep", |m, p, b| self.extra_route(m, p, b))?;
+        if !extra.is_empty()
+            && let Some(loc) = self.last_location.lock().expect("lock poisoned").take()
+        {
+            extra = vec![("Location".to_string(), loc)];
+        }
+        Some((resp, extra))
     }
 
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
@@ -772,42 +779,42 @@ impl ParamStore for MonitorStore {
                     .to_string()
                     .into_bytes(),
             }),
-            (_, "/whep") if !self.invites.is_valid(invite::token_from_query(path)) => {
+            (_, p) if (p == "/whep" || p.starts_with("/whep/")) && !self.invites.is_valid(invite::token_from_query(path)) => {
                 // Einladungspflicht (Nutzerwunsch 2026-09-23, "security!")
                 // — s. invite.rs-Moduldoku.
                 Some(text(401, "missing or invalid invite token".to_string()))
             }
             ("POST", "/whep") => Some(match std::str::from_utf8(body) {
                 Err(_) => text(400, "offer is not UTF-8".to_string()),
-                Ok(offer) => match self.monitor.whep_offer(offer) {
-                    Ok(answer) => {
-                        // Bugliste 2026-09-25 #1, s. `CameraStore`-Pendant.
-                        *self.active_token.lock().expect("lock poisoned") =
-                            Some(invite::token_from_query(path).to_string());
+                Ok(offer) => match self.monitor.whep_offer(offer, invite::token_from_query(path)) {
+                    Ok((id, answer)) => {
+                        *self.last_location.lock().expect("lock poisoned") = Some(format!("/whep/{id}"));
                         RawResponse {
                             status: 201,
                             content_type: "application/sdp",
                             body: answer.into_bytes(),
                         }
                     }
+                    Err(e) if e.starts_with("busy") => text(503, e),
                     Err(e) => {
                         eprintln!("omp-webrtc-gateway: WHEP offer failed: {e}");
                         text(500, e)
                     }
                 },
             }),
+            // Eine Sitzung beenden (Location der 201-Antwort).
+            ("DELETE", p) if p.starts_with("/whep/") => Some(match p["/whep/".len()..].parse::<u64>() {
+                Ok(id) if self.monitor.teardown_id(id) => text(200, "ok".to_string()),
+                _ => text(404, "unknown session".to_string()),
+            }),
+            // Ohne Sitzungsnummer (ältere Zuschauerseite): alle Sitzungen dieser Einladung.
             ("DELETE", "/whep") => {
-                self.monitor.teardown();
-                *self.active_token.lock().expect("lock poisoned") = None;
+                self.monitor.teardown_token(invite::token_from_query(path));
                 Some(text(200, "ok".to_string()))
             }
             _ => invite::route(&self.invites, method, path, body, |token, also_disconnect| {
                 if also_disconnect {
-                    let mut active = self.active_token.lock().expect("lock poisoned");
-                    if active.as_deref() == Some(token) {
-                        self.monitor.teardown();
-                        *active = None;
-                    }
+                    self.monitor.teardown_token(token);
                 }
             })
             .or_else(|| uibundle::route(method, bare_path)),
@@ -851,6 +858,7 @@ impl ParamStore for MonitorStore {
     fn public_route(&self, method: &str, path: &str) -> bool {
         let bare = path.split('?').next().unwrap_or(path);
         matches!((method, bare), ("GET", "/" | "/monitor.html" | "/clock" | "/health") | (_, "/whep"))
+            || bare.starts_with("/whep/")
     }
 
     fn extra_options(&self, path: &str) -> Option<Vec<&'static str>> {
@@ -858,6 +866,9 @@ impl ParamStore for MonitorStore {
         let path = path.split('?').next().unwrap_or(path);
         if path == "/whep" {
             return Some(vec!["POST", "DELETE"]);
+        }
+        if path.starts_with("/whep/") {
+            return Some(vec!["DELETE"]);
         }
         self.video_connection
             .cors_methods(path)
@@ -941,7 +952,7 @@ async fn run_monitor(common: Common) -> Result<(), Box<dyn std::error::Error + S
         connected_video,
         connected_audio,
         invites: invite_store("monitor"),
-        active_token: Mutex::new(None),
+        last_location: Mutex::new(None),
     });
 
     let handle = omp_node_sdk::start(

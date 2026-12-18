@@ -29,7 +29,7 @@ sendet Mikrofon und optional Kamera (WHIP) und nutzt den Intercom. Die Gegenseit
 | `Location`-Header, `Expose-Headers`, `Allow-Headers: Authorization` | gebaut (im SDK) | 1 (gebaut) |
 | `GET /health` | gebaut, ohne Anmeldung | 1 (gebaut) |
 | PGM nur als Bild | Offer-gesteuert (je m-Line), zu prüfen | 1b |
-| Mehrere WHEP-Zuschauer gleichzeitig | **nein:** `whep_offer` beendet zuerst die laufende Sitzung | 2 |
+| Mehrere WHEP-Zuschauer gleichzeitig | gebaut: Sitzungen mit Nummer (`Location: /whep/<id>`, `DELETE /whep/<id>`), höchstens `OMP_WEBRTC_GATEWAY_MAX_VIEWERS` (Standard 4), `503` darüber; **je Zuschauer ein eigener x264-Encoder** (nur Unit-Tests, kein Live-Lauf). Offen: einmal kodieren, an alle verteilen | 2 (gebaut, ohne gemeinsamen Encoder) |
 | WHIP je Kommentatorplatz | nein: eine Kamera je Node, ein Endpunkt | 3 |
 | Nur-Audio-WHIP (kein Video) | nein: das Offer muss H.264 und Opus enthalten | 3 |
 | Programm minus Kommentator je Sprecher | nein | 4 |
