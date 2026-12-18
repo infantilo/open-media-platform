@@ -25,6 +25,8 @@ interface Tab {
 export interface DeckNav {
   tabs: TabInfo[];
   active: string | null;
+  /** Offene Alarme: eigene Dauertaste rechts in der Kopfzeile (Druck öffnet die Alarmansicht). */
+  alarm?: { crit: number; warn: number };
   select(id: string): void;
 }
 
@@ -120,7 +122,7 @@ export class DeckBroker {
   /** App-Reiter in die Kopfzeile (null = aus). Split ist dann aus. */
   setNav(nav: DeckNav | null) {
     this.#nav = nav;
-    this.#tabPage = 0;
+    // Seite beibehalten (Reiterwechsel darf nicht auf Seite 1 springen); composeLayout begrenzt sie auf die vorhandenen Seiten.
     this.relayout();
   }
 
@@ -246,7 +248,7 @@ export class DeckBroker {
     this.#composed = composeLayout(
       m, tabs, this.#active, this.#tabPage, content, act?.page ?? 0,
       sp ? { on: true, pinned: this.#pinned, left: { layout: left, page: pin?.page ?? 0 }, right: { layout: content, page: act?.page ?? 0 } } : undefined,
-      this.#nav ? { tabs: this.#nav.tabs, active: this.#nav.active } : undefined,
+      this.#nav ? { tabs: this.#nav.tabs, active: this.#nav.active, alarm: this.#nav.alarm } : undefined,
     );
     const c = this.#composed;
     if (act) act.page = Math.min(act.page, c.contentPages - 1);
@@ -270,6 +272,13 @@ export class DeckBroker {
       if (!p) return;
       if (p.kind === "content") {
         sideTab(p.side)?.adapter?.onKey(p.row, p.col, e.down);
+        return;
+      }
+      if (p.kind === "alarm") {
+        if (e.down) {
+          this.#nav?.select("alarms");
+          this.followNav("alarms");
+        }
         return;
       }
       if (p.kind === "nav") {

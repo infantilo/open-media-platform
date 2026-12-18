@@ -249,3 +249,24 @@ Deno.test("Broker: App-Reiter in der Kopfzeile schalten um; Deck folgt mit dem T
   assertEquals(b.active, "mcr");
   await done();
 });
+
+Deno.test("Broker: Seite der Kopfzeile bleibt beim Reiterwechsel; Alarm-Dauertaste rechts öffnet Alarme", async () => {
+  const { hid, b, done } = await rig();
+  const picked: string[] = [];
+  const tabs = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, label: `N${i}` }));
+  b.setNav({ tabs, active: "n0", alarm: { crit: 1, warn: 0 }, select: (id) => void picked.push(id) });
+  await b.flushNow();
+  assertEquals(b.composed!.presses[7], { kind: "alarm" });
+  assertEquals(b.composed!.keys[7]?.state, "error");
+  // Blättern auf Seite 2 (Taste 6), dort einen Reiter wählen: Seite bleibt
+  hid.pressKey(6, true); hid.pressKey(6, false);
+  await b.flushNow();
+  const firstOnPage2 = b.composed!.presses[1] as { id: string };
+  hid.pressKey(1, true); hid.pressKey(1, false);
+  b.setNav({ tabs, active: firstOnPage2.id, alarm: { crit: 1, warn: 0 }, select: (id) => void picked.push(id) });
+  await b.flushNow();
+  assertEquals((b.composed!.presses[1] as { id: string }).id, firstOnPage2.id);
+  hid.pressKey(7, true); hid.pressKey(7, false);
+  assertEquals(picked.at(-1), "alarms");
+  await done();
+});

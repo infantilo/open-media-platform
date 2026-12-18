@@ -9,6 +9,9 @@ import type { Resolvers } from "./audit-logic.ts";
 import { levelColor, type SelftestReport, splitChecks } from "./support-logic.ts";
 import { type FlowView, ptpProblemsFirst } from "./netflows-logic.ts";
 import type { PtpHost } from "./ptp-logic.ts";
+import { deckSession } from "./streamdeck/session.ts";
+import { layoutOverview, type OverviewData } from "./streamdeck/adapters/status-logic.ts";
+import { relayout, statusAdapter } from "./streamdeck/adapters/status-adapter.ts";
 import { gib, hostOnline, incidents, latestBackup, type Level, overallLevel, storageLevel } from "./overview-logic.ts";
 
 const REFRESH_MS = 20_000;
@@ -71,7 +74,15 @@ class OverviewView extends HTMLElement {
   #head!: HTMLElement;
   #cards = new Map<string, HTMLElement>();
 
+  #deck: OverviewData = { alarms: null, hosts: null, workflows: null, instances: null, nodesBad: null, storage: [], flows: null, selftest: null, mcrLive: null };
+
+  /** Stream Deck: Bereichskacheln und einzelne Probleme; Druck öffnet die zuständige Ansicht. */
+  streamDeck = statusAdapter((ctx) => layoutOverview(this.#deck, ctx), (a) => {
+    if (a.t === "open") this.#open(a.tab, a.adminTab);
+  });
+
   connectedCallback() {
+    deckSession.registerTab("overview", "Übersicht", this, "overview");
     this.style.cssText =
       "display:block;width:100%;height:100%;overflow-y:auto;box-sizing:border-box;padding:var(--omp-space-3);" +
       "font-family:var(--omp-font);font-size:var(--omp-font-size-sm);color:var(--omp-text);";
@@ -84,6 +95,7 @@ class OverviewView extends HTMLElement {
   }
 
   disconnectedCallback() {
+    deckSession.unregisterTab("overview");
     window.clearInterval(this.#timer);
     window.clearTimeout(this.#debounce);
     connectionMonitor.removeEventListener("sse-message", this.#onSse);
@@ -170,6 +182,14 @@ class OverviewView extends HTMLElement {
         get<{ workflowName?: string; name?: string; at: string }[]>("/api/v1/me/upcoming"),
       ]);
       this.#alarms = alarms;
+      const d = this.#deck;
+      d.alarms = alarms;
+      d.hosts = hosts || local ? [...(local ? [local] : []), ...(hosts ?? [])].map((h) => ({ label: h.label, online: !!h.metrics && hostOnline(h.metrics.receivedAt, now) })) : null;
+      d.workflows = wfs ? wfs.map((w) => ({ name: w.name, status: w.status, disturbed: !!w.missingRoles?.length })) : null;
+      d.instances = insts ? insts.map((i) => ({ label: i.label, crashed: i.crashed })) : null;
+      d.nodesBad = graph ? graph.nodes.filter((n) => n.health && n.health !== "ok").map((n) => ({ label: n.label, health: n.health ?? "" })) : null;
+      d.mcrLive = mcr ? mcr.events.filter((e) => e.state === "live").length : null;
+      this.#deckStorage();
       this.#renderHead();
       this.#renderNow();
       this.#renderIncidents(tl, now, wfs ?? [], graph?.nodes ?? []);
@@ -180,9 +200,17 @@ class OverviewView extends HTMLElement {
       this.#renderMedia(insts, graph?.nodes ?? null);
       this.#renderMcr(mcr?.events ?? null);
       this.#renderSelftest();
+      relayout(this);
     } finally {
       this.#busy = false;
     }
+  }
+
+  #deckStorage() {
+    const st = (this.#roots ?? []).map((r) => ({ name: r.name, level: (r.reachable ? storageLevel(r.free, r.total) : "err") as Level }));
+    for (const c of this.#selftest?.checks ?? []) if (c.id === "shm" || c.id.startsWith("disk:")) st.push({ name: c.title, level: c.level });
+    this.#deck.storage = st;
+    this.#deck.selftest = this.#selftest?.level ?? null;
   }
 
   #alarms: AlarmState[] | null = null;
@@ -310,6 +338,8 @@ class OverviewView extends HTMLElement {
   }
 
   #renderFlows(view: FlowView | null, ptp: PtpHost[]) {
+    this.#deck.flows = view ? { bad: view.counts.bad, degraded: view.counts.degraded } : null;
+    relayout(this);
     if (!view) return this.#fill("flows", [el("div", DIM, t("ov.unavailable"))]);
     const c = view.counts;
     const rows = [
@@ -328,6 +358,8 @@ class OverviewView extends HTMLElement {
   // Auch nach verspätetem Selbsttest: Kopf, Speicher und Systemkarte neu.
   #renderSelftest() {
     if (!this.isConnected) return;
+    this.#deckStorage();
+    relayout(this);
     this.#renderHead();
     this.#renderStorage();
     const rows: HTMLElement[] = [];

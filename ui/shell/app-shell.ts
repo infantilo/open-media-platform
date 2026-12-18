@@ -36,6 +36,7 @@ import { askNote } from "./note-prompt.ts";
 import { getLang, type I18nKey, t, t as tt } from "./i18n.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
 import { insertIndex, mainTabs } from "./modules-logic.ts";
+import { fetchAlarms } from "./alarms.ts";
 import { deckSession } from "./streamdeck/session.ts";
 
 // Kern-Tabs haben feste IDs; Modul-Tabs `mod:<modul>:<tab>` (Kapitel 36.3).
@@ -166,11 +167,24 @@ class AppShell extends HTMLElement {
   #activeTab: TabId = "flow";
   #userNavigated = false;
   #isAdmin = false;
+  #deckAlarmTimer: number | undefined;
+
+  async #pollDeckAlarms() {
+    try {
+      const open = (await fetchAlarms()).filter((a) => !a.ack);
+      const crit = open.filter((a) => a.severity === "critical").length;
+      deckSession.setAlarmCount(crit, open.length - crit);
+    } catch { /* Verbindung weg: letzter Stand bleibt */ }
+  }
 
   // Stream Deck: Der Admin sieht seine App-Reiter (Übersicht, Flow-Editor, Workflows, …) in der Kopfzeile des Decks und schaltet
   // damit den Bildschirm um. Wird nach jeder Änderung der Reiterliste (Admin-Reiter, Modul-Reiter) neu veröffentlicht.
   #publishDeckNav() {
     if (!this.#isAdmin) return;
+    if (this.#deckAlarmTimer === undefined) {
+      this.#deckAlarmTimer = window.setInterval(() => void this.#pollDeckAlarms(), 5000);
+      setTimeout(() => void this.#pollDeckAlarms(), 300);
+    }
     deckSession.setNav({
       tabs: this.#tabs.map((x) => ({ id: x.id, label: x.label ?? t(x.labelKey as I18nKey) })),
       active: this.#activeTab,
@@ -348,6 +362,7 @@ class AppShell extends HTMLElement {
     this.#contentEl.removeEventListener("omp-view-trace", this.#onViewTrace);
     stopConnectionBanner(this.#bannerEl);
     if (this.#isAdmin) deckSession.setNav(null);
+    window.clearInterval(this.#deckAlarmTimer);
   }
 
   async #loadWorkflowOptions() {

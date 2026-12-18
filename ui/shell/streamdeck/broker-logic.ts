@@ -15,6 +15,7 @@ export type Press =
   | { kind: "home" }
   | { kind: "tab"; id: string }
   | { kind: "nav"; id: string }
+  | { kind: "alarm" }
   | { kind: "tabPage" }
   | { kind: "split" }
   | { kind: "content"; row: number; col: number; side?: Side }
@@ -71,7 +72,7 @@ export function composeLayout(
   contentPage: number,
   split?: SplitState,
   /** Navigation der App-Reiter (Admin): belegt die Kopfzeile statt der Deck-Tabs; diese erscheinen dann auf Home. Kein Split. */
-  nav?: { tabs: TabInfo[]; active: string | null },
+  nav?: { tabs: TabInfo[]; active: string | null; alarm?: { crit: number; warn: number } },
 ): Composed {
   const { cols, rows } = model;
   const keys: (KeyDef | null)[] = Array(cols * rows).fill(null);
@@ -81,7 +82,7 @@ export function composeLayout(
   presses[0] = { kind: "home" };
 
   const cap = !nav && splitCapable(model);
-  const reserved = cap ? 1 : 0; // letzte Kopfzeilen-Taste: Split
+  const reserved = cap || nav?.alarm ? 1 : 0; // letzte Kopfzeilen-Taste: Split bzw. (Navigation) dauernde Alarmanzeige
   // Mit Navigation steht in der Kopfzeile die Liste der App-Reiter, sonst die der Deck-Tabs.
   const head = nav ? nav.tabs : tabs;
   const headActive = nav ? nav.active : active;
@@ -95,6 +96,11 @@ export function composeLayout(
       : { label: tab.label, state: tab.id === headActive ? "preset" : "off" };
     presses[1 + i] = { kind: nav ? "nav" : "tab", id: tab.id };
   });
+  if (nav?.alarm) {
+    const { crit, warn } = nav.alarm;
+    keys[cols - 1] = { label: "ALARME", sub: crit ? `${crit} krit` : warn ? `${warn} warn` : "ok", state: crit ? "error" : warn ? "cue" : "onair" };
+    presses[cols - 1] = { kind: "alarm" };
+  }
   if (head.length > cols - 1 - reserved && cols >= 3) {
     keys[cols - 1 - reserved] = { icon: "⇄", label: `${tp + 1}/${tabPages}` };
     presses[cols - 1 - reserved] = { kind: "tabPage" };

@@ -49,8 +49,15 @@ class DeckSession {
 
   /** App-Reiter für die Kopfzeile des Decks (nur Admin; null = aus). */
   setNav(nav: DeckNav | null) {
+    if (nav && !nav.alarm && this.#nav?.alarm) nav = { ...nav, alarm: this.#nav.alarm };
     this.#nav = nav;
     this.#broker?.setNav(nav);
+  }
+  /** Offene Alarme für die Dauertaste in der Kopfzeile. */
+  setAlarmCount(crit: number, warn: number) {
+    if (!this.#nav || (this.#nav.alarm?.crit === crit && this.#nav.alarm?.warn === warn)) return;
+    this.#nav = { ...this.#nav, alarm: { crit, warn } };
+    this.#broker?.setNav(this.#nav);
   }
   /** Der Bildschirm hat einen App-Reiter gewählt: Kopfzeile hebt ihn hervor, das Deck folgt mit dem zugehörigen Tab. */
   navChanged(active: string) {

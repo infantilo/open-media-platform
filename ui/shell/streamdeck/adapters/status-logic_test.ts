@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { layoutAlarms, layoutHealth } from "./status-logic.ts";
+import { layoutAlarms, layoutHealth, layoutOverview } from "./status-logic.ts";
 import type { AlarmState } from "../../alarms.ts";
 
 const ctx = (cols = 8, rows = 3, page = 0) => ({ cols, rows, dials: 0, page });
@@ -47,4 +47,29 @@ Deno.test("Health: Kranke zuerst, Zusammenfassung, Druck setzt Zähler zurück",
   assertEquals(r.layout.keys[0][4]?.state, "onair");
   assertEquals(r.actions[0][2], { t: "reset", nodeId: "n2" });
   assertEquals(r.actions[0][1], { t: "resetAll" });
+});
+
+Deno.test("Übersicht: Kopf = schlechtester Zustand, Kacheln öffnen Ansichten, Probleme folgen", () => {
+  const r = layoutOverview({
+    alarms: [{ severity: "critical", title: "Host weg", source: "hosts" }, { severity: "warning", title: "CPU", source: "h2", ack: {} }],
+    hosts: [{ label: "h1", online: false }, { label: "h2", online: true }],
+    workflows: [{ name: "Show", status: "started" }],
+    instances: [{ label: "mixer", crashed: true }],
+    nodesBad: [], storage: [{ name: "/data", level: "warn" }], flows: { bad: 0, degraded: 1 }, selftest: "ok", mcrLive: 1,
+  }, ctx(8, 4));
+  assertEquals(r.layout.keys[0][0]?.label, "STÖRUNG");
+  assertEquals(r.layout.keys[0][0]?.sub, "1 Alarme");
+  assertEquals(r.actions[0][1], { t: "open", tab: "alarms", adminTab: undefined });
+  assertEquals(r.layout.keys[0][2]?.label, "HOSTS");
+  assertEquals(r.layout.keys[0][2]?.state, "error");
+  assertEquals(r.actions[0][3]?.t, "open");
+  // Probleme nach den 8 Kacheln: Alarm, Host offline, Instanz, Speicher
+  const flat = r.layout.keys.flat().map((k) => k?.label);
+  assertEquals(flat.includes("Host weg") && flat.includes("h1") && flat.includes("mixer") && flat.includes("/data"), true);
+});
+
+Deno.test("Übersicht: unbekannte Daten täuschen kein Grün vor", () => {
+  const r = layoutOverview({ alarms: null, hosts: null, workflows: null, instances: null, nodesBad: null, storage: [], flows: null, selftest: null, mcrLive: null }, ctx(8, 4));
+  assertEquals(r.layout.keys[0][0]?.sub, "unbekannt");
+  assertEquals(r.layout.keys[0][2]?.dim, true);
 });
