@@ -660,7 +660,8 @@ mod tests {
     #[test]
     #[ignore = "liest das echte Vorlagenverzeichnis (data/ograf-templates), nur zur Sichtung"]
     fn survey_real_templates() {
-        let root = std::path::Path::new("../../data/ograf-templates");
+        let dir = std::env::var("OMP_SURVEY_DIR").unwrap_or_else(|_| "../../data/ograf-templates".into());
+        let root = std::path::Path::new(&dir);
         let list = list(root);
         let items = list.as_array().unwrap();
         let (mut bad, mut warn) = (0, 0);
