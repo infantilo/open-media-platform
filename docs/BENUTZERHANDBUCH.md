@@ -96,6 +96,8 @@ laden.
 
 ![Flow Editor mit laufenden Instanzen](screenshots/flow-editor.png)
 
+**Legende der Verbindungen:** Unten links auf der Arbeitsfläche erklärt ein kleines, einklappbares Feld die Linienfarben: Cyan = aktiv (Medium fließt), Grau-Blau = angelegt, aber nicht aktiv, Weiß = ausgewählt, Violett gestrichelt = Domain-Brücke, Rot gestrichelt = MXL über eine Hostgrenze (Warnung). Der Zustand (auf/zu) wird im Browser gemerkt.
+
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:
 
 - **Source → Viewer** — eine Testquelle (Farbbalken + Testton), per

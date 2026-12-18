@@ -1216,7 +1216,7 @@ export class FlowCanvas extends HTMLElement {
       paletteResizeHandle.addEventListener("pointercancel", end);
     });
 
-    this.replaceChildren(svg, breadcrumb, panel, palette, paletteResizeHandle, snapshotBar, hostMigrateMenu);
+    this.replaceChildren(svg, breadcrumb, panel, palette, paletteResizeHandle, snapshotBar, hostMigrateMenu, this.#buildEdgeLegend());
     this.#svg = svg;
     this.#viewportGroup = viewportGroup;
     this.#breadcrumbBar = breadcrumb;
@@ -5362,6 +5362,58 @@ export class FlowCanvas extends HTMLElement {
     parent.appendChild(text);
     parent.appendChild(circle);
     return circle;
+  }
+
+  // Legende der Verbindungsfarben (unten links, einklappbar; Zustand je Browser gemerkt). Die Farben stehen in #renderEdge.
+  #buildEdgeLegend(): HTMLElement {
+    const KEY = "omp.flow.edgeLegend";
+    let open = true;
+    try {
+      open = localStorage.getItem(KEY) !== "0";
+    } catch { /* ohne Speicher: offen */ }
+    const box = document.createElement("div");
+    box.setAttribute("data-role", "edge-legend");
+    box.style.cssText =
+      "position:absolute;left:calc(var(--omp-palette-w) + 10px);bottom:44px;z-index:9;box-sizing:border-box;" +
+      "background:var(--omp-surface);color:var(--omp-text);border:1px solid var(--omp-border);" +
+      "font-family:var(--omp-font);font-size:var(--omp-font-size-xs);padding:4px 8px;";
+    const head = document.createElement("button");
+    head.style.cssText = "all:unset;cursor:pointer;font-weight:600;display:block;";
+    const rows = document.createElement("div");
+    const entries: [string, string, string][] = [
+      ["var(--omp-accent-cyan)", "", tt("flow.legend.active")],
+      ["#4a5a78", "", tt("flow.legend.idle")],
+      ["#ffffff", "", tt("flow.legend.selected")],
+      ["#b794f6", "6 4", tt("flow.legend.bridge")],
+      ["var(--omp-error)", "6 4", tt("flow.legend.zone")],
+    ];
+    for (const [color, dash, text] of entries) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;gap:8px;min-height:18px;white-space:nowrap;";
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("width", "28");
+      svg.setAttribute("height", "6");
+      const ln = document.createElementNS(SVG_NS, "line");
+      for (const [k, v] of Object.entries({ x1: "1", y1: "3", x2: "27", y2: "3", stroke: color, "stroke-width": "2", "stroke-linecap": "round" })) ln.setAttribute(k, v);
+      if (dash) ln.setAttribute("stroke-dasharray", dash);
+      svg.appendChild(ln);
+      row.append(svg, document.createTextNode(text));
+      rows.appendChild(row);
+    }
+    const apply = () => {
+      head.textContent = `${open ? "▾" : "▸"} ${tt("flow.legend.title")}`;
+      rows.style.display = open ? "block" : "none";
+    };
+    head.addEventListener("click", () => {
+      open = !open;
+      try {
+        localStorage.setItem(KEY, open ? "1" : "0");
+      } catch { /* nur Komfort */ }
+      apply();
+    });
+    apply();
+    box.append(head, rows);
+    return box;
   }
 
   #renderEdge(edge: GraphEdge): SVGPathElement | null {

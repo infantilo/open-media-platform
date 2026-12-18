@@ -101,6 +101,8 @@ search field above the list filters by name/type without reloading the page.
 
 ![Flow Editor with running instances](screenshots/flow-editor.png)
 
+**Connection legend:** A small collapsible box at the bottom left of the canvas explains the line colours: cyan = active (media flowing), grey-blue = created but not active, white = selected, dashed violet = domain bridge, dashed red = MXL across a host boundary (warning). Open/closed is remembered in the browser.
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected
