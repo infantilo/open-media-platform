@@ -126,6 +126,7 @@ const T = (() => {
         "scp.anc.status": "{p0} Bilder · {p1} Pakete · {p2} Pakete/s",
         "scp.anc.empty": "leere Bilder",
         "scp.anc.gaps": "Lücken", "scp.anc.tc": "Zeitcode", "scp.anc.tcjumps": "Sprünge", "scp.anc.tcinvalid": "ungültig",
+        "scp.anc.tcdrift": "Drift zum Medientakt", "scp.anc.tcoff": "Abstand zur Uhrzeit", "scp.anc.tcframes": "Bilder", "scp.anc.vidmatch": "Bild zum Daten-Grain", "scp.anc.vidnone": "ohne Bild", "scp.anc.tcdriftevents": "Ereignisse",
         "scp.anc.typ": "Typ",
         "scp.anc.count": "Anzahl",
         "scp.anc.rate": "/s",
@@ -270,6 +271,7 @@ const T = (() => {
         "scp.anc.status": "{p0} frames · {p1} packets · {p2} packets/s",
         "scp.anc.empty": "empty frames",
         "scp.anc.gaps": "gaps", "scp.anc.tc": "Timecode", "scp.anc.tcjumps": "jumps", "scp.anc.tcinvalid": "invalid",
+        "scp.anc.tcdrift": "Drift vs. media clock", "scp.anc.tcoff": "Offset to time of day", "scp.anc.tcframes": "frames", "scp.anc.vidmatch": "Picture for data grain", "scp.anc.vidnone": "without picture", "scp.anc.tcdriftevents": "events",
         "scp.anc.typ": "Type",
         "scp.anc.count": "Count",
         "scp.anc.rate": "/s",
@@ -902,6 +904,19 @@ class OmpScopePanel extends HTMLElement {
           w.style.fontSize = "12px";
           ancTc.appendChild(w);
         }
+        // Zeitcode gegen den Medientakt und gegen das Video-Bild (gleicher Ursprungszeitstempel)
+        const vd = r.video;
+        const sub = el("div", "", "");
+        sub.style.cssText = "font:12px sans-serif;letter-spacing:0;margin-top:2px";
+        const drift = Number(tc.driftFrames || 0);
+        sub.appendChild(el("span", drift ? "warn" : "", `${T("scp.anc.tcdrift")} ${drift > 0 ? "+" : ""}${drift} ${T("scp.anc.tcframes")}` +
+          (tc.driftEvents ? ` (${T("scp.anc.tcdriftevents")} ${int(tc.driftEvents)})` : "") +
+          (tc.offsetFrames == null ? "" : ` · ${T("scp.anc.tcoff")} ${tc.offsetFrames} ${T("scp.anc.tcframes")}`)));
+        if (vd && (vd.matched || vd.unmatched)) {
+          sub.appendChild(el("span", vd.unmatched ? "warn" : "", ` · ${T("scp.anc.vidmatch")}: ${int(vd.matched)} ✓` +
+            (vd.unmatched ? ` · ${int(vd.unmatched)} ${T("scp.anc.vidnone")}` : "") + (vd.offsetMs == null ? "" : ` · ${fmt(vd.offsetMs, 2)} ms`)));
+        }
+        ancTc.appendChild(sub);
       } else ancTc.style.display = "none";
       // Typ-Tabelle
       ancTable.replaceChildren();

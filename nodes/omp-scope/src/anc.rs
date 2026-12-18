@@ -242,6 +242,73 @@ struct Event {
     decoded: Decoded,
 }
 
+
+/// Ursprungs-Zeitstempel (TAI, ns) der zuletzt gelesenen Videobilder. Der Videopfad trägt sie ein, die ANC-Analyse fragt sie ab:
+/// Zeitcode und Daten-Grain gehören zu dem Bild, das denselben Zeitstempel trägt (ST 2110-40: gleicher RTP-Zeitstempel wie das Bild).
+pub struct VideoClock(Mutex<VecDeque<u64>>);
+
+const VIDEO_CLOCK_LEN: usize = 24;
+
+impl VideoClock {
+    pub fn push(&self, tai_ns: u64) {
+        let mut q = self.0.lock().expect("lock poisoned");
+        if q.back() == Some(&tai_ns) {
+            return;
+        }
+        if q.len() >= VIDEO_CLOCK_LEN {
+            q.pop_front();
+        }
+        q.push_back(tai_ns);
+    }
+
+    pub fn clear(&self) {
+        self.0.lock().expect("lock poisoned").clear();
+    }
+
+    /// `None`, solange der Zeitstempel außerhalb des gemerkten Bereichs liegt (noch nicht angekommen oder schon vergessen);
+    /// sonst Abstand zum nächsten Bild in ns (Daten minus Bild).
+    pub fn nearest(&self, tai_ns: u64) -> Option<i64> {
+        let q = self.0.lock().expect("lock poisoned");
+        let (first, last) = (*q.front()?, *q.back()?);
+        if tai_ns < first || tai_ns > last {
+            return None;
+        }
+        q.iter().map(|v| tai_ns as i64 - *v as i64).min_by_key(|d| d.abs())
+    }
+}
+
+pub fn video_clock() -> &'static VideoClock {
+    static CLOCK: std::sync::OnceLock<VideoClock> = std::sync::OnceLock::new();
+    CLOCK.get_or_init(|| VideoClock(Mutex::new(VecDeque::new())))
+}
+
+/// Zeitcode-Bildnummer innerhalb des Tages (Drop-Frame berücksichtigt: je Minute fehlen zwei Nummern, außer jede zehnte).
+fn tc_label(t: &omp_mediaio::anc::Timecode, base: i64) -> i64 {
+    let minutes = t.hours as i64 * 60 + t.minutes as i64;
+    let mut n = (minutes * 60 + t.seconds as i64) * base + t.frames as i64;
+    if t.drop_frame && base == 30 {
+        n -= 2 * (minutes - minutes / 10);
+    }
+    n
+}
+
+fn tc_day_len(base: i64, drop: bool) -> i64 {
+    86400 * base - if drop && base == 30 { 2 * (1440 - 144) } else { 0 }
+}
+
+/// Abstand zweier Zeitcodes in einzelnen Bildern, um Mitternacht herum auf ±halben Tag gefaltet.
+fn tc_diff_frames(a: &omp_mediaio::anc::Timecode, b: &omp_mediaio::anc::Timecode, base: i64, mult: i64, day: i64) -> i64 {
+    let unit = |t: &omp_mediaio::anc::Timecode| tc_label(t, base) * mult + if t.field { 1 } else { 0 };
+    let d = (unit(a) - unit(b)).rem_euclid(day);
+    if d > day / 2 { d - day } else { d }
+}
+
+/// Zeitcode-Rate: über 30 Bilder/s zählt der Zeitcode Bildpaare (ST 12-2).
+fn tc_base(num: i64, den: i64) -> i64 {
+    let nominal = (num as f64 / den.max(1) as f64).round().max(1.0) as i64;
+    if nominal > 30 { nominal / 2 } else { nominal }
+}
+
 struct State {
     started: Instant,
     frames: u64,
@@ -269,6 +336,19 @@ struct State {
     tc_last: Option<omp_mediaio::anc::Timecode>,
     tc_jumps: u64,
     tc_invalid: u64,
+    /// Bezug zum Medientakt: Rate und Kontext des Datenstroms (für die Ursprungszeit je Grain).
+    rate: Option<(i64, i64)>,
+    ctx: Option<Arc<MxlContext>>,
+    /// Zeitcode minus Tageszeit des Grain-Ursprungs (in Zeitcode-Bildern), erster Wert nach Verbindung/Sprung = Bezug.
+    tc_baseline: Option<i64>,
+    tc_offset_frames: Option<i64>,
+    tc_drift_frames: i64,
+    tc_drift_events: u64,
+    tc_drift_active: bool,
+    /// Zuordnung der Daten-Grains zum Video-Bild mit gleichem Ursprungszeitstempel.
+    vid_matched: u64,
+    vid_unmatched: u64,
+    vid_last_offset_ns: Option<i64>,
 }
 
 /// Folgt `b` auf `a` ohne Lücke? Gleicher Wert (Halbbilder bei hohen Raten) und der nächste Bildzähler zählen; ein Übertrag in die
@@ -311,6 +391,16 @@ impl State {
             tc_last: None,
             tc_jumps: 0,
             tc_invalid: 0,
+            rate: None,
+            ctx: None,
+            tc_baseline: None,
+            tc_offset_frames: None,
+            tc_drift_frames: 0,
+            tc_drift_events: 0,
+            tc_drift_active: false,
+            vid_matched: 0,
+            vid_unmatched: 0,
+            vid_last_offset_ns: None,
         }
     }
 
@@ -441,14 +531,63 @@ impl State {
                 if !a.valid {
                     self.tc_invalid += 1;
                 }
+                // Steht der Zeitcode (Pause/Halt der Medienposition), gibt es keinen festen Abstand zur Uhr: Bezug neu beginnen.
+                let held = self.tc_last.as_ref().is_some_and(|p| p.display() == a.timecode.display() && p.field == a.timecode.field);
+                if held {
+                    self.tc_baseline = None;
+                }
                 if let Some(prev) = &self.tc_last
                     && !tc_follows(prev, &a.timecode)
                 {
                     self.tc_jumps += 1;
                     let msg = format!("Zeitcode springt: {} → {}", prev.display(), a.timecode.display());
                     self.error(msg);
+                    self.tc_baseline = None;
                 }
+                self.correlate(index, &a.timecode);
                 self.tc_last = Some(a.timecode);
+            }
+        }
+    }
+
+
+    /// Zeitcode und Daten-Grain gegen den Medientakt prüfen: (1) Der Zeitcode darf dem Ursprungszeitpunkt des Grains
+    /// (MXL-Zeit, TAI) nicht davonlaufen — ein fester Abstand ist in Ordnung (Startwert, UTC/TAI), eine Änderung um ein Bild
+    /// oder mehr nicht. (2) Zu jedem Daten-Grain muss ein Videobild mit demselben Ursprungszeitstempel existieren.
+    fn correlate(&mut self, index: u64, tc: &omp_mediaio::anc::Timecode) {
+        let (Some((num, den)), Some(ctx)) = (self.rate, self.ctx.clone()) else { return };
+        let Some(tai) = ctx.index_to_ns(index, num as u32, den as u32) else { return };
+        let base = tc_base(num, den);
+        // Über 30 Bilder/s zählt der Zeitcode Paare: die Halbbildmarke macht daraus die einzelne Bildnummer.
+        let mult = if (num as f64 / den.max(1) as f64).round() > 30.0 { 2 } else { 1 };
+        let day = tc_day_len(base, tc.drop_frame) * mult;
+        let expected = omp_mediaio::anc::Timecode::from_time_of_day(tai / 1_000_000_000, (tai % 1_000_000_000) as u32, num as u32, den as u32, tc.drop_frame);
+        let diff = tc_diff_frames(tc, &expected, base, mult, day);
+        self.tc_offset_frames = Some(diff);
+        let baseline = *self.tc_baseline.get_or_insert(diff);
+        let mut drift = diff - baseline;
+        if drift.abs() > day / 2 {
+            drift -= drift.signum() * day;
+        }
+        self.tc_drift_frames = drift;
+        // Drop-Frame-Zeitcode aus der Tageszeit springt zu Minutenbeginn um bis zu zwei Nummern: dort nicht anschlagen.
+        if drift.abs() >= if tc.drop_frame { 3 } else { 1 } {
+            if !self.tc_drift_active {
+                self.tc_drift_active = true;
+                self.tc_drift_events += 1;
+                self.error("Zeitcode läuft dem Medientakt davon".to_string());
+            }
+        } else {
+            self.tc_drift_active = false;
+        }
+        if let Some(d) = video_clock().nearest(tai) {
+            self.vid_last_offset_ns = Some(d);
+            let period = (1e9 * den as f64 / num as f64) as i64;
+            if d.abs() * 4 <= period {
+                self.vid_matched += 1;
+            } else {
+                self.vid_unmatched += 1;
+                self.error("Daten-Grain ohne Videobild gleichen Zeitstempels".to_string());
             }
         }
     }
@@ -485,7 +624,12 @@ impl AncAnalyzer {
 
     pub fn connect(&self, context: Arc<MxlContext>, flow_id: &str) -> Result<(), String> {
         self.disconnect();
-        *self.state.lock().expect("lock poisoned") = State::new();
+        let mut fresh = State::new();
+        if let Ok(def) = context.flow_def(flow_id) {
+            fresh.rate = Some(omp_mediaio::mxl::grain_rate_of(&def));
+            fresh.ctx = Some(context.clone());
+        }
+        *self.state.lock().expect("lock poisoned") = fresh;
         let state = self.state.clone();
         let input = MxlDataInput::new_indexed(context, flow_id, move |index, grain| {
             state.lock().expect("lock poisoned").on_grain(index, grain);
@@ -570,6 +714,11 @@ impl AncAnalyzer {
                 "value": s.tc_last.as_ref().map(|t| t.display()),
                 "dropFrame": s.tc_last.as_ref().is_some_and(|t| t.drop_frame),
                 "jumps": s.tc_jumps, "invalid": s.tc_invalid,
+                "offsetFrames": s.tc_offset_frames, "driftFrames": s.tc_drift_frames, "driftEvents": s.tc_drift_events,
+            }),
+            "video": json!({
+                "matched": s.vid_matched, "unmatched": s.vid_unmatched,
+                "offsetMs": s.vid_last_offset_ns.map(|n| (n as f64 / 1e4).round() / 100.0),
             }),
             "scte": {
                 "messages104": s.scte104_messages, "dropped104": s.scte104_dropped, "errors104": s.scte104_errors,
@@ -599,6 +748,33 @@ pub fn spawn_scte35_udp(addr: &str, analyzer: Arc<AncAnalyzer>, shutdown: Arc<st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timecode_label_and_video_clock() {
+        use omp_mediaio::anc::Timecode;
+        let t = |h, m, s, f, d| Timecode { hours: h, minutes: m, seconds: s, frames: f, drop_frame: d, field: false };
+        assert_eq!(tc_label(&t(0, 0, 1, 0, false), 25), 25);
+        assert_eq!(tc_label(&t(1, 0, 0, 0, false), 25), 90_000);
+        // Drop-Frame: 00:01:00;02 ist die 1800. Bildnummer (0-basiert) = Minute 1 beginnt bei 1800 Bildern abzüglich 2 Nummern
+        assert_eq!(tc_label(&t(0, 1, 0, 2, true), 30), 1800);
+        assert_eq!(tc_label(&t(0, 10, 0, 0, true), 30), 17_982);
+        assert_eq!(tc_day_len(30, true), 2_589_408);
+        assert_eq!((tc_base(50, 1), tc_base(30000, 1001), tc_base(25, 1)), (25, 30, 25));
+        let day = tc_day_len(25, false);
+        assert_eq!(tc_diff_frames(&t(1, 0, 0, 0, false), &t(0, 59, 59, 24, false), 25, 1, day), 1);
+        assert_eq!(tc_diff_frames(&t(0, 0, 0, 1, false), &t(23, 59, 59, 24, false), 25, 1, day), 2, "über Mitternacht");
+        assert_eq!(tc_diff_frames(&t(0, 0, 0, 0, false), &t(0, 0, 0, 3, false), 25, 1, day), -3);
+        let c = VideoClock(Mutex::new(VecDeque::new()));
+        assert_eq!(c.nearest(100), None);
+        for v in [1_000, 41_000, 81_000] {
+            c.push(v);
+        }
+        c.push(81_000);
+        assert_eq!(c.nearest(41_500), Some(500));
+        assert_eq!(c.nearest(80_000), Some(-1_000));
+        assert_eq!(c.nearest(90_000), None, "noch nicht angekommen");
+        assert_eq!(c.nearest(500), None, "vor dem gemerkten Bereich");
+    }
 
     #[test]
     fn timecode_continuity_rules() {

@@ -354,6 +354,7 @@ fn build(
             && let Some(meta) = buffer.meta::<gst::ReferenceTimestampMeta>()
             && meta.reference().structure(0).is_some_and(|s| s.name() == omp_mediaio::mxl::TAI_REFERENCE_CAPS_NAME)
         {
+            crate::anc::video_clock().push(meta.timestamp().nseconds());
             timing_probe
                 .lock()
                 .expect("lock poisoned")
