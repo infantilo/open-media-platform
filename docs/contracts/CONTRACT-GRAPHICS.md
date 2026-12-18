@@ -48,7 +48,9 @@ Positionen sind ganzzahlige Frames der Projektrate, `schedule` ist `"auto"` (Aus
 | Dateien | `GET /api/renders/{id}/frames.tar`, `…/files/{path}` |
 
 Der Dienst deckt die Formate 1080p25/p50, 1080i50, 2160p25/p50 sowie Hoch-/Quadratformat ab. Der Zugang läuft mit Bearer-Token; die
-Plattform legt das Token als Geheimnis im Dienstprofil ab (nie im Browser). Netzzugang für Grafiken bleibt gesperrt, solange eine Vorlage keinen
+Plattform legt das Token als Geheimnis im Dienstprofil ab (nie im Browser): Einstellungen des Platzes `graphics` unter „Plätze und Anbieter“
+(`renderer_url`, `renderer_token`, `default_provider`). Felder mit `secret` werden mit `OMP_STORAGE_SECRET_KEY` verschlüsselt getrennt
+gespeichert, nur geschrieben und nie ausgeliefert (`GET …/settings` meldet nur `secretsSet`; leer = behalten, `null` = löschen). Netzzugang für Grafiken bleibt gesperrt, solange eine Vorlage keinen
 braucht.
 
 ## 5. Vorrendern von Echtzeit-Grafiken

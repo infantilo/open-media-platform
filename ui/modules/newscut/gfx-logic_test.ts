@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { changeGfx, gfxAt, parseSteps, scheduleFor, sceneOutMs, timeMs } from "./gfx-logic.ts";
+import { addStep, changeGfx, fmtDur, gfxAt, parseSteps, scheduleFor, sceneOutMs, timeMs } from "./gfx-logic.ts";
 
 const g = { id: "a", ref: "x", at: 50, len: 100 };
 
@@ -27,4 +27,22 @@ Deno.test("parseSteps und changeGfx", () => {
   assertEquals(parseSteps("40, 80 ; 80 20 500", 100), [40, 80]);
   const r = changeGfx([{ ...g, steps: [40, 80] }], "a", { len: 60, at: -3 });
   assertEquals([r[0].at, r[0].len, r[0].steps], [0, 60, [40]]);
+});
+
+Deno.test("Aus-Marke: Zeitplan, Prüfung, Fortsetzen-Marke setzen", () => {
+  assertEquals(scheduleFor({ ...g, out: 60 }, 25, 400).at(-1)?.timestamp, 2400);
+  assertEquals(changeGfx([{ ...g, steps: [40], out: 80 }], "a", {})[0].out, 80);
+  assertEquals(changeGfx([{ ...g, steps: [40], out: 80 }], "a", { len: 70 })[0].out, undefined);
+  assertEquals(changeGfx([{ ...g, steps: [40], out: 30 }], "a", {})[0].out, undefined);
+  assertEquals(changeGfx([{ ...g, out: 50 }], "a", { out: undefined })[0].out, undefined);
+  assertEquals(addStep({ ...g, steps: [40], out: 80 }, 20), { steps: [20, 40], out: 80 });
+  assertEquals(addStep({ ...g, steps: [40], out: 80 }, 90), { steps: [40, 90], out: undefined });
+  assertEquals(addStep(g, 0), {});
+});
+
+Deno.test("fmtDur", () => {
+  assertEquals(fmtDur(125, 25), "00:05");
+  assertEquals(fmtDur(112, 25), "00:04+12");
+  assertEquals(fmtDur(50 * 75, 50), "01:15");
+  assertEquals(fmtDur(25 * 3661, 25), "1:01:01");
 });

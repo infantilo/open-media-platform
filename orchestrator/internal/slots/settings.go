@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/url"
 	"sort"
 )
 
@@ -21,6 +22,11 @@ type Field struct {
 	Max     *float64          `json:"maximum,omitempty"`
 	Enum    []string          `json:"enum,omitempty"`
 	Default any               `json:"default,omitempty"`
+	// Format "uri": absolute http(s)-Adresse ohne Zugangsdaten (leer erlaubt = nicht eingerichtet).
+	Format string `json:"format,omitempty"`
+	// Secret: Geheimnis (z. B. Token). Wird verschlüsselt getrennt gespeichert, nur geschrieben und nie ausgeliefert; die Plattform
+	// meldet nur, ob es gesetzt ist. Nur für Type "string".
+	Secret bool `json:"secret,omitempty"`
 }
 
 // Num hilft beim Schreiben der Definitionen.
@@ -94,6 +100,12 @@ func checkField(f Field, v any) string {
 				}
 			}
 			return fmt.Sprintf("muss eines von %v sein", f.Enum)
+		}
+		if f.Format == "uri" && s != "" {
+			u, err := url.Parse(s)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+				return "muss eine http(s)-Adresse ohne Zugangsdaten sein"
+			}
 		}
 	case "integer", "number":
 		var n float64

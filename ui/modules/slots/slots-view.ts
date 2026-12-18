@@ -1,7 +1,7 @@
 // <omp-slots-view> — Administration „Plätze und Anbieter“: zeigt je Platz Anbieter, Profile und den wirksamen Anbieter; bei
 // Dienst-Plätzen wird der Anbieter gewählt und mit „Wahl speichern“ ausdrücklich gespeichert (kein Speichern je Klick).
 import { apiFetch, showToast, t } from "../host.ts";
-import { choosable, currentChoice, fieldErrors, parseField, profileText, type SettingField, type SlotRow } from "./slots-logic.ts";
+import { choosable, currentChoice, fieldErrors, parseField, profileText, secretValue, type SettingField, type SlotRow } from "./slots-logic.ts";
 
 const TH = "text-align:left;padding:6px 8px;font-weight:600;border-bottom:1px solid var(--omp-border);white-space:nowrap;";
 const TD = "padding:6px 8px;border-bottom:1px solid var(--omp-border);vertical-align:top;";
@@ -15,7 +15,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style = "", text = ""
   return e;
 }
 
-interface FormInput { f: SettingField; get: () => string | boolean; err: HTMLElement }
+// value: eigener Wert (Geheimnisse); after: nach dem Speichern mit der Antwort der Plattform.
+interface FormInput { f: SettingField; get: () => string | boolean; err: HTMLElement; value?: () => unknown; after?: (body: unknown) => void }
 
 class SlotsView extends HTMLElement {
   #root = el("div", "padding:16px;color:var(--omp-text);font-family:var(--omp-font);");
@@ -91,16 +92,43 @@ class SlotsView extends HTMLElement {
 
   async #settingsForm(r: SlotRow, lang: string, cell: HTMLElement) {
     let values: Record<string, unknown> = {};
+    let secretsSet: Record<string, boolean> = {};
     try {
       const res = await apiFetch(`/api/v1/slots/${encodeURIComponent(r.type)}/settings`);
-      if (res.ok) values = ((await res.json()) as { values: Record<string, unknown> }).values;
+      if (res.ok) {
+        const b = (await res.json()) as { values: Record<string, unknown>; secretsSet?: Record<string, boolean> };
+        values = b.values;
+        secretsSet = b.secretsSet ?? {};
+      }
     } catch { /* Formular bleibt mit Vorgaben */ }
     const inputs = new Map<string, FormInput>();
     for (const f of r.settings ?? []) {
       const line = el("label", "display:flex;align-items:center;gap:8px;margin-bottom:6px;");
       line.append(el("span", "min-width:260px;", f.label?.[lang] ?? f.label?.de ?? f.key));
       let get: () => string | boolean;
-      if (f.type === "boolean") {
+      let value: (() => unknown) | undefined;
+      let after: ((body: unknown) => void) | undefined;
+      if (f.secret) {
+        // Nur schreiben: der gespeicherte Wert kommt nie zurück; angezeigt wird, ob er gesetzt ist.
+        const i = el("input", INPUT + "width:320px;");
+        i.type = "password";
+        i.autocomplete = "new-password";
+        const clear = el("input");
+        clear.type = "checkbox";
+        const clearLabel = el("label", DIM + "display:flex;align-items:center;gap:4px;");
+        clearLabel.append(clear, document.createTextNode(t("slotsv.secret.clear")));
+        const show = (set: boolean) => {
+          i.value = "";
+          clear.checked = false;
+          i.placeholder = set ? t("slotsv.secret.set") : t("slotsv.secret.unset");
+          clearLabel.style.display = set ? "flex" : "none";
+        };
+        show(secretsSet[f.key] === true);
+        get = () => i.value;
+        value = () => secretValue(i.value, clear.checked);
+        after = (body) => show((body as { secretsSet?: Record<string, boolean> }).secretsSet?.[f.key] === true);
+        line.append(i, clearLabel);
+      } else if (f.type === "boolean") {
         const c = el("input");
         c.type = "checkbox";
         c.checked = values[f.key] === true;
@@ -113,8 +141,8 @@ class SlotsView extends HTMLElement {
         get = () => sel.value;
         line.append(sel);
       } else {
-        const i = el("input", INPUT + "width:140px;");
-        i.type = f.type === "string" ? "text" : "number";
+        const i = el("input", INPUT + (f.type === "string" ? "width:320px;" : "width:140px;"));
+        i.type = f.format === "uri" ? "url" : f.type === "string" ? "text" : "number";
         if (f.minimum !== undefined) i.min = String(f.minimum);
         if (f.maximum !== undefined) i.max = String(f.maximum);
         i.value = values[f.key] === undefined ? "" : String(values[f.key]);
@@ -123,7 +151,7 @@ class SlotsView extends HTMLElement {
       }
       const err = el("span", "color:var(--omp-danger,#d44);font-size:var(--omp-font-size-sm);");
       line.append(err);
-      inputs.set(f.key, { f, get, err });
+      inputs.set(f.key, { f, get, err, value, after });
       cell.append(line);
     }
     const save = el("button", INPUT + "cursor:pointer;", t("slotsv.settings.save"));
@@ -135,7 +163,7 @@ class SlotsView extends HTMLElement {
     const values: Record<string, unknown> = {};
     for (const [k, x] of inputs) {
       x.err.textContent = "";
-      const v = parseField(x.f, x.get());
+      const v = x.value ? x.value() : parseField(x.f, x.get());
       if (v !== undefined) values[k] = v;
     }
     try {
@@ -150,6 +178,7 @@ class SlotsView extends HTMLElement {
         }
         throw new Error((body as { error?: string }).error ?? String(res.status));
       }
+      for (const x of inputs.values()) x.after?.(body);
       showToast(t((body as { applied?: boolean }).applied ? "slotsv.settings.savedApplied" : "slotsv.settings.saved"));
     } catch (e) {
       showToast(t("slotsv.settings.error", { msg: (e as Error).message }));

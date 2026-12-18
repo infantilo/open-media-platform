@@ -10,6 +10,8 @@ export interface Gfx {
   len: number;
   data?: Record<string, unknown>;
   steps?: number[];
+  /** Aus-Marke: Beginn der Ausblendung (Bilder ab Beginn); fehlt = automatisch (Ausblendung endet am letzten Bild). */
+  out?: number;
 }
 
 export const gfxEnd = (g: Gfx): number => g.at + g.len;
@@ -33,8 +35,27 @@ export function scheduleFor(g: Gfx, fps: number, outMs: number): Action[] {
   const total = ms(g.len);
   const out: Action[] = [{ timestamp: 0, action: { type: "playAction", params: {} } }];
   for (const s of g.steps ?? []) if (s > 0 && s < g.len) out.push({ timestamp: ms(s), action: { type: "playAction", params: {} } });
-  out.push({ timestamp: Math.max(ms(g.steps?.length ? g.steps[g.steps.length - 1] : 0), total - Math.max(0, outMs)), action: { type: "stopAction", params: {} } });
+  const stop = g.out && g.out > 0 && g.out < g.len ? ms(g.out) : total - Math.max(0, outMs);
+  out.push({ timestamp: Math.max(ms(g.steps?.length ? g.steps[g.steps.length - 1] : 0), stop), action: { type: "stopAction", params: {} } });
   return out;
+}
+
+/** Dauer in Bildern als „mm:ss“ (bzw. „h:mm:ss“), angefangene Sekunden abgeschnitten, dazu die Restbilder: „00:05“, „00:04+12“. */
+export function fmtDur(frames: number, fps: number): string {
+  const f = Math.max(0, Math.round(frames));
+  const whole = Math.max(1, Math.round(fps));
+  const s = Math.floor(f / whole), rest = f % whole;
+  const two = (n: number) => String(n).padStart(2, "0");
+  const base = s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
+  return rest ? `${base}+${rest}` : base;
+}
+
+/** Setzt eine „Fortsetzen“-Marke bei `frame` (ersetzt eine vorhandene in der Nähe nicht, doppelte entfallen); Aus-Marke davor entfällt. */
+export function addStep(g: Gfx, frame: number): Partial<Gfx> {
+  const f = Math.round(frame);
+  if (f <= 0 || f >= g.len) return {};
+  const steps = [...new Set([...(g.steps ?? []), f])].sort((a, b) => a - b);
+  return { steps, out: g.out && g.out > steps[steps.length - 1] ? g.out : undefined };
 }
 
 /** Zeit der Vorlage (ms) im Projektbild `frame`. */
@@ -69,6 +90,10 @@ export function changeGfx(gs: Gfx[], id: string, patch: Partial<Gfx>): Gfx[] {
     n.len = Math.max(1, Math.round(n.len));
     n.steps = (n.steps ?? []).filter((s) => s > 0 && s < n.len);
     if (!n.steps.length) delete n.steps;
+    // Aus-Marke nur hinter den Marken und innerhalb der Länge (wie der Server prüft)
+    const last = n.steps?.length ? n.steps[n.steps.length - 1] : 0;
+    if (n.out !== undefined) n.out = Math.round(n.out);
+    if (!n.out || n.out <= last || n.out >= n.len) delete n.out;
     return n;
   });
 }

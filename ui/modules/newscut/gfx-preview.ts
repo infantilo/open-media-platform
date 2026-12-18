@@ -19,6 +19,8 @@ export class GfxOverlay {
   #live = new Map<string, Live>();
   #busy = false;
   #next: { gs: Gfx[]; frame: number; fps: number } | null = null;
+  /** Zusatz der Markierung für Grafiken des Renderdienstes (übersetzt von der Ansicht gesetzt). */
+  rendererNote = "Renderer";
 
   constructor() {
     this.el.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden;";
@@ -64,7 +66,7 @@ export class GfxOverlay {
     }
     for (const g of active) {
       let l = this.#live.get(g.id);
-      const sig = JSON.stringify([g.ref, g.data, g.steps, g.len]);
+      const sig = JSON.stringify([g.ref, g.data, g.steps, g.len, g.out]);
       if (l && l.sig !== sig) {
         l.handle?.destroy();
         l.host.remove();
@@ -75,16 +77,20 @@ export class GfxOverlay {
         const host = document.createElement("div");
         host.style.cssText = "position:absolute;inset:0;";
         this.el.append(host);
-        const scene = await loadScene(g.ref);
+        let info = await templateInfo(g.ref);
+        // Grafiken des Renderdienstes zeigt der Monitor nicht (keine Standbilder hier): Vorschau im Grafikfenster
+        const external = info?.provider === "renderer";
+        const scene = external ? null : await loadScene(g.ref);
         let handle: any = null;
         let outMs = 0;
-        let info: Awaited<ReturnType<typeof templateInfo>> = null;
-        if (scene) {
+        if (external) {
+          info = null;
+        } else if (scene) {
           const width = () => this.el.clientWidth || scene.width;
           handle = renderScene(host, scene, g.data ?? {}, { scale: () => width() / scene.width });
           await handle.ready;
           outMs = sceneOutMs(scene);
-        } else if ((info = await templateInfo(g.ref))?.main) {
+        } else if (info?.main) {
           // Vorlage mit eigenem Code: als Webkomponente laden, Animationen auf die Zeit stellen (Echtzeit-Vorlagen näherungsweise)
           outMs = 1000;
           const width = () => this.el.clientWidth || 1920;
@@ -98,7 +104,7 @@ export class GfxOverlay {
         }
         if (!handle) {
           const mark = document.createElement("div");
-          mark.textContent = `▣ ${g.label ?? g.ref}`;
+          mark.textContent = `▣ ${g.label ?? g.ref}${external ? ` · ${this.rendererNote}` : ""}`;
           mark.style.cssText = "position:absolute;left:6%;bottom:8%;padding:2px 8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;";
           host.append(mark);
         }

@@ -45,7 +45,9 @@ func (c Clip) Len() int64 { return c.Out - c.In }
 func (c Clip) End() int64 { return c.At + c.Len() }
 
 // Gfx ist eine Grafik auf der Grafikspur: Vorlage (Platz „graphics“), ihre Felder und die Länge auf der Zeitleiste.
-// Steps sind die „Fortsetzen“-Marken (Bild-Abstand ab At) mehrstufiger Vorlagen. Grafiken dürfen sich überlagern (obere zuletzt).
+// Steps sind die „Fortsetzen“-Marken (Bild-Abstand ab At) mehrstufiger Vorlagen, Out die Aus-Marke (Beginn der Ausblendung,
+// Bild-Abstand ab At; 0 = automatisch, die Ausblendung endet am letzten Bild). Grafiken dürfen sich überlagern (obere zuletzt).
+// Welcher Anbieter die Vorlage zeichnet, gilt je Vorlage (providers.go).
 type Gfx struct {
 	ID      string          `json:"id"`
 	Ref     string          `json:"ref"`               // Vorlagenkennung des Anbieters
@@ -55,6 +57,7 @@ type Gfx struct {
 	Len     int64           `json:"len"`
 	Data    json.RawMessage `json:"data,omitempty"` // Objekt mit den Feldwerten
 	Steps   []int64         `json:"steps,omitempty"`
+	Out     int64           `json:"out,omitempty"`
 }
 
 func (g Gfx) End() int64 { return g.At + g.Len }
@@ -200,6 +203,9 @@ func validateGraphics(gs []Gfx) []string {
 				break
 			}
 			prev = st
+		}
+		if g.Out != 0 && (g.Out <= prev || g.Out >= g.Len) {
+			p = append(p, n+": die Aus-Marke muss hinter den „Fortsetzen“-Marken und innerhalb der Grafik liegen")
 		}
 	}
 	return p

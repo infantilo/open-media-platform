@@ -13,7 +13,19 @@ export interface Template {
   main?: string;
   nonRealTime?: boolean;
   version?: string;
+  /** Wer zeichnet: „builtin“ (Monitor zeigt die Grafik selbst) oder „renderer“ (externer Renderdienst, Grafikfenster mit Vorschau). */
+  provider?: Provider;
+  providerAuto?: Provider;
+  /** Festgelegter Anbieter; fehlt = automatisch. */
+  providerSet?: Provider;
+  /** Bräuchte den Renderdienst, der nicht eingerichtet ist. */
+  needsRenderer?: boolean;
 }
+
+export type Provider = "builtin" | "renderer";
+
+/** Ist der Renderdienst eingerichtet? (Stand der letzten Vorlagenliste) */
+export let rendererAvailable = false;
 
 export interface Scene {
   width: number;
@@ -30,11 +42,58 @@ export async function listTemplates(): Promise<Template[]> {
   try {
     const r = await apiFetch("/api/v1/newscut/graphics/templates");
     if (!r.ok) return [];
-    const v = ((await r.json()) as { templates?: Template[] }).templates;
-    return (Array.isArray(v) ? v : []).filter((x) => x && typeof x.id === "string").map((x) => ({ id: x.id, label: x.label ?? x.id, stepCount: x.stepCount ?? 1, schema: x.schema ?? null, hasScene: !!x.hasScene, main: x.main, nonRealTime: !!x.nonRealTime, version: x.version }));
+    return parseList(await r.json());
   } catch {
     return [];
   }
+}
+
+function parseList(body: unknown): Template[] {
+  const b = body as { templates?: Template[]; renderer?: boolean };
+  rendererAvailable = !!b?.renderer;
+  const v = b?.templates;
+  return (Array.isArray(v) ? v : []).filter((x) => x && typeof x.id === "string").map((x) => ({
+    id: x.id,
+    label: x.label ?? x.id,
+    stepCount: x.stepCount ?? 1,
+    schema: x.schema ?? null,
+    hasScene: !!x.hasScene,
+    main: x.main,
+    nonRealTime: !!x.nonRealTime,
+    version: x.version,
+    provider: x.provider === "renderer" ? "renderer" : "builtin",
+    providerAuto: x.providerAuto,
+    providerSet: x.providerSet,
+    needsRenderer: !!x.needsRenderer,
+  }));
+}
+
+/** Legt den Anbieter einer Vorlage fest (leer = automatisch); Rückgabe die neue Liste, null bei Fehler (Text in `error`). */
+export async function setProvider(id: string, provider: Provider | ""): Promise<{ list: Template[] | null; error?: string }> {
+  try {
+    const r = await apiFetch(`/api/v1/newscut/graphics/templates/${encodeURIComponent(id)}/provider`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider }),
+    });
+    if (!r.ok) return { list: null, error: ((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}` };
+    infos.clear();
+    return { list: parseList(await r.json()) };
+  } catch (e) {
+    return { list: null, error: String(e) };
+  }
+}
+
+/** Standbild (PNG mit Alpha) einer Grafik des Renderdienstes im Bild `frame` ab ihrem Beginn, mit ihren Marken. */
+export async function fetchPreview(projectId: string, g: unknown, frame: number, signal?: AbortSignal): Promise<Blob> {
+  const r = await apiFetch(`/api/v1/newscut/projects/${encodeURIComponent(projectId)}/graphics/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ graphic: g, frame }),
+    signal,
+  });
+  if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`);
+  return await r.blob();
 }
 
 /** Szene einer Designer-Vorlage (`scene.json`); null bei Vorlagen mit eigenem Code, die sich nur im Sender zeigen lassen. */

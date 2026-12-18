@@ -25,6 +25,12 @@ type Template struct {
 	HasScene  bool            `json:"hasScene"`       // Designer-Vorlage: Szene lässt sich in der Oberfläche zeigen
 	Main      string          `json:"main,omitempty"` // Modul einer Vorlage mit eigenem Code
 	NonRT     bool            `json:"nonRealTime,omitempty"`
+	// Anbieter (providers.go): wer zeichnet (builtin | renderer), was die Erkennung ergäbe, was festgelegt ist (leer = automatisch);
+	// needsRenderer: bräuchte den Renderdienst, der nicht eingerichtet ist.
+	Provider      string `json:"provider,omitempty"`
+	ProviderAuto  string `json:"providerAuto,omitempty"`
+	ProviderSet   string `json:"providerSet,omitempty"`
+	NeedsRenderer bool   `json:"needsRenderer,omitempty"`
 }
 
 func templatesDir() string {

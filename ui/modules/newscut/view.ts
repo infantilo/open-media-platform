@@ -6,9 +6,9 @@ import { layoutNewsCut, type NcAct, type NcDeckState, type NcLayout } from "./de
 import { clipVolume, laneAt } from "./live-logic.ts";
 import { GaplessAudio, unlockAudio } from "./gapless-audio.ts";
 import { buildFields, defaultsOf, type FieldEditor } from "../../kit/gfx-fields.ts";
-import { changeGfx, type Gfx, gfxEnd, parseSteps } from "./gfx-logic.ts";
+import { addStep, changeGfx, fmtDur, type Gfx, gfxEnd, parseSteps } from "./gfx-logic.ts";
 import { GfxOverlay } from "./gfx-preview.ts";
-import { listTemplates, type Template } from "./gfx-source.ts";
+import { fetchPreview, listTemplates, rendererAvailable, setProvider, type Template } from "./gfx-source.ts";
 import "../ograf-editor/library.ts"; // <omp-ograf-library>: derselbe Vorlagen-Editor wie im Grafik-Node
 import {
   change,
@@ -309,7 +309,7 @@ class NewsCutView extends HTMLElement {
   // Bild an der Einfügemarke (rote Linie): fester Monitor neben der Zeitleiste.
   #cursorPlayer = new SegmentPlayer();
   #cursorWanted: { ref: string; frame: number; rate: Rate } | null = null;
-  #gfx = new GfxOverlay();
+  #gfx = Object.assign(new GfxOverlay(), { rendererNote: t("nc.gfxRendererMark") });
   #templates: Template[] = [];
   #selectedGfx = "";
   #gfxForm: FieldEditor | null = null;
@@ -1216,6 +1216,11 @@ class NewsCutView extends HTMLElement {
       box.title = name;
       box.setAttribute("data-role", "nc-gfx");
       for (const m of g.steps ?? []) box.append(el("span", `position:absolute;top:0;bottom:0;left:${m * scale}px;width:1px;background:rgba(255,255,255,.8);`));
+      if (g.out) {
+        const o = el("span", `position:absolute;top:0;bottom:0;left:${g.out * scale}px;width:2px;background:#f2c14e;`);
+        o.setAttribute("data-role", "nc-gfx-outmark");
+        box.append(o);
+      }
       // Kanten ziehen: links = Beginn (Ende bleibt), rechts = Länge
       for (const side of ["in", "out"] as const) {
         const grip = el("div", `position:absolute;top:0;bottom:0;${side === "in" ? "left" : "right"}:0;width:7px;max-width:40%;cursor:ew-resize;background:rgba(255,255,255,0.35);`);
@@ -1308,7 +1313,7 @@ class NewsCutView extends HTMLElement {
     sel.setAttribute("data-role", "nc-gfx-template");
     const fill = () => {
       sel.replaceChildren(...(this.#templates.length ? this.#templates : [{ id: "", label: t("nc.gfxNone") }]).map((x) => {
-        const o = el("option", "", x.label);
+        const o = el("option", "", "needsRenderer" in x && x.needsRenderer ? `${x.label} ⚠` : x.label); // ⚠ braucht den (nicht eingerichteten) Renderdienst
         o.value = x.id;
         return o;
       }));
@@ -1330,7 +1335,7 @@ class NewsCutView extends HTMLElement {
       }
     }));
     this.#gfxFill = fill;
-    box.append(sel, add, btn(t("nc.gfxEdit"), "nc-gfx-edit", () => void this.#openTemplateEditor()));
+    box.append(sel, add, btn(t("nc.tplEdit"), "nc-tpl-edit", () => void this.#openTemplateEditor()));
     return box;
   }
   // Vorlagen-Editor (derselbe wie im Panel des Grafik-Nodes) als großes Fenster; er arbeitet über einen laufenden Grafik-Node
@@ -1350,7 +1355,7 @@ class NewsCutView extends HTMLElement {
     const head = el("div", "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--omp-border);font-weight:600;");
     const close = btn("✕", "nc-tpl-editor-close", () => dlg.close());
     close.title = t("nc.close");
-    head.append(el("span", "", t("nc.gfxEdit")), close);
+    head.append(el("span", "", t("nc.tplEdit")), close);
     const ed = document.createElement("omp-ograf-library");
     ed.setAttribute("node-id", node.id);
     ed.style.cssText = "flex:1;min-height:0;overflow:auto;display:block;";
@@ -1388,7 +1393,8 @@ class NewsCutView extends HTMLElement {
     this.#selectedGfx = g.id;
     this.#selected = "";
     this.#touch();
-    if (tp.schema?.properties && Object.keys(tp.schema.properties).length) this.#openGfxDialog(g.id); // gleich die Felder ausfüllen
+    // gleich die Felder ausfüllen; Grafiken des Renderdienstes zeigen sich nur im Grafikfenster
+    if ((tp.schema?.properties && Object.keys(tp.schema.properties).length) || tp.provider === "renderer") this.#openGfxDialog(g.id);
   }
 
   // Eigenschaften-Dialog: frei stehendes, nicht-modales Fenster rechts oben (Monitor und Zeitleiste bleiben bedienbar, Eingaben wirken
@@ -1400,6 +1406,166 @@ class NewsCutView extends HTMLElement {
     this.#gfxDialog?.remove();
     this.#gfxDialog = null;
     this.#gfxForm = null;
+    this.#gfxDialogSync = null;
+  }
+  /** Gleicht das Grafikfenster mit dem Dokument ab (Länge, Marken, Vorschau), nachdem Zeitleiste oder Inspektor etwas geändert haben. */
+  #gfxDialogSync: (() => void) | null = null;
+
+  // Vorschau einer Grafik des Renderdienstes im Grafikfenster: Standbild genau des Bildes, das gerendert wird, Scrubben über die
+  // Bilder der Grafik, „Fortsetzen“- (C) und Aus-Marke (O) am gezeigten Bild setzen. Der Monitor zeigt diese Grafiken nicht.
+  #rendererPreview(id: string, tp: Template) {
+    const p = this.#data!.project;
+    const fps = p.rate.num / p.rate.den;
+    const cur = () => (this.#data?.project.doc.graphics ?? []).find((x) => x.id === id);
+    const g0 = cur()!;
+    // Startbild: die Einfügemarke, wenn sie in der Grafik steht; sonst (oder ganz am Anfang, wo noch nichts eingeblendet ist) nach 1 s
+    let frame = this.#cursor > g0.at && this.#cursor < gfxEnd(g0) ? this.#cursor - g0.at : Math.min(g0.len - 1, Math.round(fps));
+    const patch = (x: Partial<Gfx>) => {
+      p.doc.graphics = changeGfx(p.doc.graphics ?? [], id, x);
+      this.#touch();
+    };
+
+    const box = el("div", "display:flex;flex-direction:column;gap:6px;");
+    box.setAttribute("data-role", "nc-gfx-preview");
+    const screen = el("div", "position:relative;height:290px;display:flex;justify-content:center;align-items:center;background:#000;");
+    const frameBox = el("div", `position:relative;height:100%;max-width:100%;aspect-ratio:${p.width}/${p.height};` +
+      "background:repeating-conic-gradient(#3a3d40 0% 25%,#2a2d30 0% 50%) 0 0/16px 16px;");
+    const img = el("img", "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;");
+    img.alt = "";
+    img.setAttribute("data-role", "nc-gfx-preview-img");
+    const status = el("div", "position:absolute;left:6px;top:6px;padding:2px 6px;background:rgba(0,0,0,.65);color:#fff;font-size:var(--omp-font-size-xs);max-width:calc(100% - 24px);");
+    status.setAttribute("data-role", "nc-gfx-preview-status");
+    frameBox.append(img, status);
+    screen.append(frameBox);
+
+    const slider = el("input", "width:100%;min-width:0;margin:0;padding:0;box-sizing:border-box;");
+    slider.type = "range";
+    slider.min = "0";
+    slider.step = "1";
+    slider.setAttribute("data-role", "nc-gfx-scrub");
+    slider.title = t("nc.gfxScrubHint");
+    const marks = el("div", "position:relative;height:14px;margin:0 8px;font-size:10px;line-height:14px;");
+    const readout = el("span", "font-variant-numeric:tabular-nums;");
+    readout.setAttribute("data-role", "nc-gfx-frame");
+
+    const setC = btn(t("nc.gfxSetContinue"), "nc-gfx-set-c", () => {
+      const g = cur();
+      if (g) patch(addStep(g, frame));
+    });
+    setC.title = t("nc.gfxSetContinueHint");
+    const setO = btn(t("nc.gfxSetOut"), "nc-gfx-set-o", () => {
+      const g = cur();
+      if (!g) return;
+      const last = g.steps?.length ? g.steps[g.steps.length - 1] : 0;
+      if (frame <= last || frame <= 0) return void showToast(t("nc.gfxOutHint"));
+      patch({ out: frame });
+    });
+    setO.title = t("nc.gfxSetOutHint");
+    const clear = btn(t("nc.gfxClearMarks"), "nc-gfx-clear-marks", () => patch({ steps: [], out: undefined }));
+    const tools = el("div", ROW + "justify-content:space-between;flex-wrap:wrap;");
+    const btns = el("span", ROW);
+    btns.append(...((tp.stepCount ?? 1) > 1 ? [setC] : []), setO, clear);
+    tools.append(readout, btns);
+
+    // Länge in Bildern, daneben mm:ss
+    const lenRow = el("label", ROW);
+    const len = el("input", "width:80px;");
+    len.type = "number";
+    len.min = "1";
+    len.setAttribute("data-role", "nc-gfx-dialog-len");
+    const lenText = el("span", DIM);
+    len.addEventListener("change", () => Number(len.value) >= 1 && patch({ len: Number(len.value) }));
+    lenRow.append(el("span", "", t("nc.gfxLen")), len, lenText);
+    box.append(screen, slider, marks, tools, lenRow);
+
+    // Standbilder: immer nur eine Anfrage unterwegs; danach gleich die neueste Stellung (beim Ziehen folgt das Bild so schnell,
+    // wie der Dienst rendert). Gleiche Stellung wird nicht erneut angefragt.
+    let busy = false, have = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sig = (g: Gfx) => JSON.stringify([g.ref, g.data, g.steps, g.out, g.len, frame]);
+    const load = async () => {
+      const g = cur();
+      if (busy || !g || !box.isConnected || sig(g) === have) return;
+      busy = true;
+      const s = sig(g);
+      status.textContent = t("nc.gfxPreviewWait");
+      status.style.color = "#fff";
+      status.style.display = "";
+      try {
+        const b = await fetchPreview(p.id, g, frame);
+        const old = img.src;
+        img.src = URL.createObjectURL(b);
+        if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+        status.style.display = "none";
+      } catch (e) {
+        status.textContent = e instanceof Error ? e.message : String(e);
+        status.style.color = "var(--omp-error)";
+      } finally {
+        have = s;
+        busy = false;
+      }
+      void load();
+    };
+    const request = (delay = 0) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void load(), delay);
+    };
+
+    const show = () => {
+      const g = cur();
+      if (!g) return;
+      frame = Math.min(Math.max(0, frame), g.len - 1);
+      slider.max = String(g.len - 1);
+      slider.value = String(frame);
+      readout.textContent = t("nc.gfxFrame", { p0: String(frame), p1: String(g.len), p2: fmtDur(frame, fps) });
+      if (document.activeElement !== len) len.value = String(g.len);
+      lenText.textContent = `(${fmtDur(g.len, fps)})`;
+      const pos = (f: number) => `${(f / Math.max(1, g.len - 1)) * 100}%`;
+      const mark = (f: number, text: string, color: string, role: string) => {
+        const m = el("span", `position:absolute;top:0;left:${pos(f)};transform:translateX(-50%);padding:0 3px;cursor:pointer;color:#000;background:${color};`, text);
+        m.setAttribute("data-role", role);
+        m.title = `${text} · ${f} (${fmtDur(f, fps)})`;
+        m.addEventListener("click", () => {
+          frame = f;
+          show();
+          request();
+        });
+        return m;
+      };
+      marks.replaceChildren(...(g.steps ?? []).map((s) => mark(s, "C", "#fff", "nc-gfx-mark-c")), ...(g.out ? [mark(g.out, "O", "#f2c14e", "nc-gfx-mark-o")] : []));
+    };
+    slider.addEventListener("input", () => {
+      frame = Number(slider.value);
+      show();
+      request();
+    });
+    const key = (e: KeyboardEvent): boolean => {
+      const tg = e.target as HTMLElement;
+      if (tg !== slider && tg.closest("input,textarea,select,[contenteditable=true]")) return false; // Tippen in Feldern
+      const k = e.key.toLowerCase();
+      if (k === "c" && (tp.stepCount ?? 1) > 1) setC.click();
+      else if (k === "o") setO.click();
+      else if ((k === "arrowleft" || k === "arrowright") && tg !== slider) {
+        frame += (k === "arrowleft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
+        show();
+        request();
+      } else return false;
+      return true;
+    };
+    show();
+    return {
+      el: box,
+      key,
+      /** nach Änderungen am Dokument (Felder: verzögert, damit nicht jeder Tastendruck rendert) */
+      sync: (typing = false) => {
+        show();
+        request(typing ? 300 : 0);
+      },
+      dispose: () => {
+        clearTimeout(timer);
+        if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+      },
+    };
   }
   #openGfxDialog(id: string) {
     const p = this.#data!.project;
@@ -1417,6 +1583,8 @@ class NewsCutView extends HTMLElement {
     close.title = t("nc.close");
     head.append(el("span", "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", `${t("nc.gfx")}: ${tp.label}`), close);
     const body = el("div", "overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;flex:1;");
+    const pv = tp.provider === "renderer" ? this.#rendererPreview(id, tp) : null;
+    if (pv) body.append(pv.el);
     this.#gfxForm = buildFields(tp.schema, g.data ?? {}, () => {
       // Eingaben sofort in der Vorschau zeigen; Zeitleiste und Inspektor bleiben stehen (Tippen nicht unterbrechen)
       p.doc.graphics = changeGfx(p.doc.graphics ?? [], g.id, { data: this.#gfxForm!.get() as Record<string, unknown> });
@@ -1424,17 +1592,26 @@ class NewsCutView extends HTMLElement {
       this.#state.textContent = t("nc.dirty");
       this.#gfx.show(p.doc.graphics, this.#cursor, p.rate.num / p.rate.den);
       this.#showOutStale();
+      pv?.sync(true);
     }, { add: t("nc.gfxAddItem"), remove: t("nc.remove") });
     body.append(this.#gfxForm.el);
     dlg.append(head, body);
+    this.#gfxDialogSync = pv ? () => pv.sync() : null;
     dlg.addEventListener("close", () => {
+      pv?.dispose();
       if (this.#gfxDialog === dlg) this.#gfxDialog = null;
     });
-    dlg.addEventListener("keydown", (e) => e.stopPropagation()); // Pfeil-/Lösch-Tasten gehören den Feldern, nicht der Zeitleiste
+    dlg.addEventListener("keydown", (e) => {
+      if (pv?.key(e)) e.preventDefault();
+      e.stopPropagation(); // Pfeil-/Lösch-Tasten gehören den Feldern, nicht der Zeitleiste
+    });
     this.append(dlg);
     dlg.show();
     this.#gfxDialog = dlg;
-    dlg.querySelector<HTMLElement>("input,select,textarea")?.focus();
+    if (pv) {
+      pv.sync();
+      dlg.querySelector<HTMLElement>("[data-role=nc-gfx-scrub]")?.focus();
+    } else dlg.querySelector<HTMLElement>("input,select,textarea")?.focus();
   }
 
   #renderGfxInspector(g: Gfx) {
@@ -1457,6 +1634,10 @@ class NewsCutView extends HTMLElement {
     };
     num("at", t("nc.at"));
     num("len", t("nc.gfxLen"));
+    const fps = p.rate.num / p.rate.den;
+    const dur = el("div", DIM + "text-align:right;", t("nc.gfxDur", { p0: String(g.len), p1: fmtDur(g.len, fps) }));
+    dur.setAttribute("data-role", "nc-gfx-dur");
+    this.#inspector.append(dur);
     if ((tp?.stepCount ?? 1) > 1 || g.steps?.length) {
       const row = el("label", "display:flex;justify-content:space-between;gap:6px;margin-top:4px;align-items:center;");
       const i = el("input", "width:110px;");
@@ -1467,8 +1648,52 @@ class NewsCutView extends HTMLElement {
       row.append(el("span", "", t("nc.gfxSteps")), i);
       this.#inspector.append(row);
     }
+    {
+      // Aus-Marke: Beginn der Ausblendung; leer = automatisch
+      const row = el("label", "display:flex;justify-content:space-between;gap:6px;margin-top:4px;align-items:center;");
+      const i = el("input", "width:90px;");
+      i.type = "number";
+      i.min = "1";
+      i.placeholder = "auto";
+      i.setAttribute("data-role", "nc-gfx-out");
+      i.title = t("nc.gfxOutHint");
+      i.value = g.out ? String(g.out) : "";
+      i.addEventListener("change", () => {
+        const v = i.value.trim() === "" ? undefined : Number(i.value);
+        if (v !== undefined && !Number.isFinite(v)) return;
+        patch({ out: v });
+        if (v !== undefined && !(p.doc.graphics ?? []).find((x) => x.id === g.id)?.out) showToast(t("nc.gfxOutHint"));
+      });
+      row.append(el("span", "", t("nc.gfxOut")), i);
+      this.#inspector.append(row);
+    }
+    if (tp && (rendererAvailable || tp.needsRenderer)) {
+      // Anbieter je Vorlage (gilt für die Vorlage, nicht nur diese Grafik)
+      const row = el("label", "display:flex;justify-content:space-between;gap:6px;margin-top:4px;align-items:center;");
+      const s = el("select", "max-width:150px;");
+      s.setAttribute("data-role", "nc-gfx-provider");
+      const name = (v?: string) => v === "renderer" ? t("nc.gfxProviderRenderer") : t("nc.gfxProviderBuiltin");
+      for (const [v, label] of [["", t("nc.gfxProviderAuto", { p0: name(tp.providerAuto) })], ["builtin", name("builtin")], ["renderer", name("renderer")]]) {
+        const o = el("option", "", label);
+        o.value = v;
+        s.append(o);
+      }
+      s.value = tp.providerSet ?? "";
+      s.disabled = !rendererAvailable;
+      s.addEventListener("change", async () => {
+        const r = await setProvider(tp.id, s.value as "" | "builtin" | "renderer");
+        if (!r.list) return toastError(r.error ?? "");
+        this.#templates = r.list;
+        this.#gfx.clear();
+        this.#closeGfxDialog();
+        this.#renderAll();
+      });
+      row.append(el("span", "", t("nc.gfxProvider")), s);
+      this.#inspector.append(row);
+      if (tp.needsRenderer) this.#inspector.append(el("div", "color:var(--omp-warning,#f2c14e);font-size:var(--omp-font-size-xs);margin-top:4px;", t("nc.gfxNeedsRenderer")));
+    }
     const hasFields = !!tp?.schema?.properties && Object.keys(tp.schema.properties).length > 0;
-    if (hasFields) {
+    if (hasFields || tp?.provider === "renderer") {
       const edit = btn(t("nc.gfxEdit"), "nc-gfx-edit", () => this.#openGfxDialog(g.id));
       edit.className = "omp-btn-primary";
       edit.style.marginTop = "8px";
@@ -1477,6 +1702,7 @@ class NewsCutView extends HTMLElement {
     const act = el("div", ROW + "margin-top:8px;");
     act.append(btn(t("nc.remove"), "nc-gfx-remove", () => this.#removeSelected(false)));
     this.#inspector.append(act);
+    if (this.#gfxDialog?.dataset.gfx === g.id) this.#gfxDialogSync?.();
   }
 
   // ---- Voice-over ------------------------------------------------------------

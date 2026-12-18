@@ -55,3 +55,71 @@ func TestSlotSettingsPruefenSpeichernUndLesen(t *testing.T) {
 		t.Fatal("ohne values:", w.Code)
 	}
 }
+
+func TestSlotGeheimnisNurSchreibenVerschluesselt(t *testing.T) {
+	set := memSettings{}
+	m := &Module{}
+	m.d.Settings = set
+	get := func() map[string]any {
+		r := httptest.NewRequest("GET", "/api/v1/slots/graphics/settings", nil)
+		r.SetPathValue("type", "graphics")
+		g := httptest.NewRecorder()
+		m.getSlotSettings(g, r)
+		var out map[string]any
+		_ = json.Unmarshal(g.Body.Bytes(), &out)
+		if strings.Contains(g.Body.String(), "s3cret-token") {
+			t.Fatal("Geheimnis ausgeliefert:", g.Body)
+		}
+		return out
+	}
+	// Ohne Schlüssel: Geheimnis wird abgelehnt, nichts gespeichert.
+	if w := putSettings(m, "graphics", `{"values":{"renderer_url":"http://r:8090","renderer_token":"s3cret-token"}}`); w.Code != 400 || len(set) != 0 {
+		t.Fatalf("ohne Schlüssel: %d %s", w.Code, w.Body)
+	}
+	if err := m.SetSecretKey("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="); err != nil {
+		t.Fatal(err)
+	}
+	// Ungültige Adresse und falscher Typ: je Feld abgelehnt.
+	w := putSettings(m, "graphics", `{"values":{"renderer_url":"http://u:p@r","renderer_token":5}}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "renderer_url") || !strings.Contains(w.Body.String(), "renderer_token") || len(set) != 0 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	w = putSettings(m, "graphics", `{"values":{"renderer_url":"http://r:8090","renderer_token":"s3cret-token"}}`)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "s3cret-token") {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	for k, v := range set {
+		if strings.Contains(string(v), "s3cret-token") {
+			t.Fatalf("Klartext unter %s gespeichert", k)
+		}
+	}
+	if s := get(); s["secretsSet"].(map[string]any)["renderer_token"] != true || s["values"].(map[string]any)["renderer_token"] != nil {
+		t.Fatalf("%v", s)
+	}
+	values, sec, err := m.SlotConfig("graphics")
+	if err != nil || sec["renderer_token"] != "s3cret-token" || values["renderer_url"] != "http://r:8090" || values["default_provider"] != "builtin" {
+		t.Fatalf("%v %v %v", values, sec, err)
+	}
+	// Leer = behalten, null = löschen.
+	if w := putSettings(m, "graphics", `{"values":{"renderer_url":"http://r:8091","renderer_token":""}}`); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	if _, sec, _ := m.SlotConfig("graphics"); sec["renderer_token"] != "s3cret-token" {
+		t.Fatal("leer muss behalten")
+	}
+	if w := putSettings(m, "graphics", `{"values":{"renderer_url":"","renderer_token":null}}`); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	if _, sec, _ := m.SlotConfig("graphics"); len(sec) != 0 {
+		t.Fatal("null muss löschen", sec)
+	}
+	if get()["secretsSet"].(map[string]any)["renderer_token"] != false {
+		t.Fatal("secretsSet nach Löschen")
+	}
+	// Anderer Schlüssel: nicht lesbar, Fehler statt Unsinn.
+	_ = putSettings(m, "graphics", `{"values":{"renderer_token":"x"}}`)
+	_ = m.SetSecretKey("HxweHRwbGhkYFxYVFBMSERAPDg0MCwoJCAcGBQQDAgE=")
+	if _, _, err := m.SlotConfig("graphics"); err == nil {
+		t.Fatal("falscher Schlüssel muss Fehler geben")
+	}
+}

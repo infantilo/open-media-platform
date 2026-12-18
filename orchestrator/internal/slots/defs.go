@@ -43,6 +43,20 @@ func Defs() []Def {
 			Profiles: map[string]ProfileDef{"basis": v1(true)},
 		},
 		{
+			// Grafiken aus Vorlagen für den Schnitt (CONTRACT-GRAPHICS.md). Anbieter Nr. 0 ist das Modul `newscut` (Chromium im Orchestrator);
+			// Anbieter Nr. 1, der externe Render-Dienst, wird hier eingerichtet: Adresse und Token (Geheimnis, nie im Browser). Keine Kachel.
+			Type: "graphics", Kind: KindService, Label: both("Grafik-Renderer", "Graphics renderer"), NoTile: true,
+			Profiles: map[string]ProfileDef{"basis": v1(true)},
+			Settings: []Field{
+				{Key: "renderer_url", Type: "string", Format: "uri", Default: "",
+					Label: both("Adresse des Render-Dienstes (leer = aus)", "Render service address (empty = off)")},
+				{Key: "renderer_token", Type: "string", Secret: true,
+					Label: both("Token des Render-Dienstes", "Render service token")},
+				{Key: "default_provider", Type: "string", Enum: []string{"builtin", "renderer"}, Default: "builtin",
+					Label: both("Vorlagen mit Code zeichnet", "Templates with code are drawn by")},
+			},
+		},
+		{
 			Type: "mcr", Kind: KindService, Label: both("Hauptkontrollraum", "Master control room"), Icon: "control-room",
 			Home: &Home{Section: "tools", Order: 20}, TileNeeds: []string{"mcr.*"},
 			Profiles: map[string]ProfileDef{"basis": v1(true)},

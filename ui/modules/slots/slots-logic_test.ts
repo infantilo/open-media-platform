@@ -1,4 +1,4 @@
-import { choosable, currentChoice, profileText, type SlotRow } from "./slots-logic.ts";
+import { choosable, currentChoice, profileText, secretValue, type SlotRow } from "./slots-logic.ts";
 
 const row = (over: Partial<SlotRow> = {}): SlotRow => ({
   type: "intercom", kind: "service", providers: [
@@ -30,4 +30,10 @@ Deno.test("parseField: je Feldtyp", async () => {
   if (parseField({ key: "b", type: "boolean" }, true) !== true) throw new Error("bool");
   if (parseField({ key: "s", type: "string" }, "a") !== "a") throw new Error("string");
   if (fieldErrors({ fields: { n: "x" } }).n !== "x" || Object.keys(fieldErrors(null)).length !== 0) throw new Error("fieldErrors");
+});
+
+Deno.test("secretValue: löschen = null, leer = behalten, sonst der Text", () => {
+  if (secretValue("abc", true) !== null) throw new Error("löschen");
+  if (secretValue("  ", false) !== undefined) throw new Error("leer behält");
+  if (secretValue(" tok ", false) !== "tok") throw new Error("Text");
 });
