@@ -9,6 +9,7 @@ import { buildFields, defaultsOf, type FieldEditor } from "../../kit/gfx-fields.
 import { changeGfx, type Gfx, gfxEnd, parseSteps } from "./gfx-logic.ts";
 import { GfxOverlay } from "./gfx-preview.ts";
 import { listTemplates, type Template } from "./gfx-source.ts";
+import "../ograf-editor/library.ts"; // <omp-ograf-library>: derselbe Vorlagen-Editor wie im Grafik-Node
 import {
   change,
   type Clip,
@@ -1329,8 +1330,44 @@ class NewsCutView extends HTMLElement {
       }
     }));
     this.#gfxFill = fill;
-    box.append(sel, add);
+    box.append(sel, add, btn(t("nc.gfxEdit"), "nc-gfx-edit", () => void this.#openTemplateEditor()));
     return box;
+  }
+  // Vorlagen-Editor (derselbe wie im Panel des Grafik-Nodes) als großes Fenster; er arbeitet über einen laufenden Grafik-Node
+  // auf der einen Bibliothek. Beim Schließen wird die Vorlagenliste neu gelesen.
+  #tplEditor: HTMLDialogElement | null = null;
+  async #openTemplateEditor() {
+    if (this.#tplEditor) return;
+    const [instances, nodes] = await Promise.all([apiFetch("/api/v1/instances"), apiFetch("/api/v1/nodes")]);
+    if (!instances.ok || !nodes.ok) return void showToast(t("nc.playoutDenied"));
+    const ids = new Set(((await instances.json()) as { id: string; type: string }[]).filter((x) => x.type === "omp-ograf").map((x) => x.id));
+    const node = ((await nodes.json()) as { id: string; online: boolean; instance_id?: string }[]).find((n) => n.online && n.instance_id && ids.has(n.instance_id));
+    if (!node) return void showToast(t("nc.gfxEditNoNode"));
+    const dlg = document.createElement("dialog");
+    dlg.setAttribute("data-role", "nc-tpl-editor");
+    dlg.style.cssText = "position:fixed;z-index:1500;inset:24px;margin:0;width:calc(100vw - 48px);height:calc(100vh - 48px);max-width:none;max-height:none;display:flex;flex-direction:column;" +
+      "padding:0;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg,#14171a);color:var(--omp-text,#e8eaed);box-shadow:none;";
+    const head = el("div", "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--omp-border);font-weight:600;");
+    const close = btn("✕", "nc-tpl-editor-close", () => dlg.close());
+    close.title = t("nc.close");
+    head.append(el("span", "", t("nc.gfxEdit")), close);
+    const ed = document.createElement("omp-ograf-library");
+    ed.setAttribute("node-id", node.id);
+    ed.style.cssText = "flex:1;min-height:0;overflow:auto;display:block;";
+    dlg.append(head, ed);
+    dlg.addEventListener("keydown", (e) => e.stopPropagation()); // Tasten gehören dem Editor, nicht der Zeitleiste
+    dlg.addEventListener("close", () => {
+      dlg.remove();
+      this.#tplEditor = null;
+      void listTemplates().then((tp) => {
+        this.#templates = tp;
+        this.#gfxFill();
+        if (this.#data) this.#renderTimeline();
+      });
+    });
+    this.append(dlg);
+    dlg.show(); // nicht modal: Rückfragen des Editors (omp-confirm, z-index 3000) müssen darüber erscheinen
+    this.#tplEditor = dlg;
   }
   #gfxFill: () => void = () => {};
   // Entfernen-Knopf der Zeitleiste: löscht den gewählten Clip bzw. die gewählte Grafik (wie Entf-Taste)
