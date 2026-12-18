@@ -27,6 +27,12 @@ Einzeln (z. B. um einen eigenen Prüfling im selben Namespace zu starten):
 - Gateway-Lauf im Namespace: `OMP_PTP_DOMAIN=0 OMP_MXL_DOMAIN=<tmp> omp-2110-gateway` (die Registrierung am Orchestrator schlägt
   dort fehl, die Node-API unter `localhost:9400` antwortet trotzdem; `libmxl` über `deploy/dev/mxl.env` im Pfad).
   Geprüft: Zeitsprung (`ptp.discontinuityNs`), Grandmaster-Wechsel (`ptp.gmid`, Zustand „hat gewechselt“), Master-Schweigen.
-- Nicht geprüft: die Alarme selbst im Orchestrator (nur Einheitentest), RTP-Zeitstempel gegen PTP.
+- RTP-Zeitstempel (`rtp-ts-test.sh`, 2026-12-18): `omp-source` → `omp-2110-gateway` (Ausgang) → RTP-Mitschnitt im Namespace, Master =
+  Simulator, eine kleine Ersatz-Registry (`fake_registry.py`) statt des Orchestrators. Die Differenz „RTP-Zeitstempel − PTP-Zeit“
+  bleibt stabil bei etwa −1…−4 ms (Pipeline-Laufzeit). Ein Master-Sprung von 20 ms verschiebt sie innerhalb von 2 s auf etwa
+  +18 ms (kurzes Überschwingen auf ~27 ms beim Nachführen): Die Zeitstempel sind wirklich an die PTP-Zeit gebunden (ST 2059-1).
+  Aufruf: `. deploy/dev/mxl.env; tools/ptp-sim/rtp-ts-test.sh "26:step=20ms" 24` (Auflösung klein halten: `W=480 H=270`; bei
+  1080p überlastet die Loopback-Strecke den Rechner und die Zeitstempel laufen der Uhr hinterher).
+- Nicht geprüft: die Alarme selbst im Orchestrator (nur Einheitentest), der Eingang (`ingest.labelSource=rtp`), die Genauigkeit.
 - **Nicht** belegt: Genauigkeit. Die Zeitstempel entstehen per Software beim Senden (Abweichung ±100…200 µs auf Loopback), es
   gibt keine Hardware-Zeitstempel. Aussagen zu den Grenzen von ST 2059 sind damit nicht möglich.
