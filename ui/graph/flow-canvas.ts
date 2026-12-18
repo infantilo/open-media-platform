@@ -5378,7 +5378,8 @@ export class FlowCanvas extends HTMLElement {
       "background:var(--omp-surface);color:var(--omp-text);border:1px solid var(--omp-border);" +
       "font-family:var(--omp-font);font-size:var(--omp-font-size-xs);padding:4px 8px;";
     const head = document.createElement("button");
-    head.style.cssText = "all:unset;cursor:pointer;font-weight:600;display:block;";
+    head.style.cssText = "all:unset;cursor:pointer;font-weight:600;display:flex;justify-content:space-between;gap:12px;width:100%;";
+    head.title = tt("flow.legend.toggle");
     const rows = document.createElement("div");
     const entries: [string, string, string][] = [
       ["var(--omp-accent-cyan)", "", tt("flow.legend.active")],
@@ -5401,7 +5402,11 @@ export class FlowCanvas extends HTMLElement {
       rows.appendChild(row);
     }
     const apply = () => {
-      head.textContent = `${open ? "▾" : "▸"} ${tt("flow.legend.title")}`;
+      const label = document.createElement("span");
+      label.textContent = tt("flow.legend.title");
+      const sign = document.createElement("span");
+      sign.textContent = open ? "–" : "+";
+      head.replaceChildren(label, sign);
       rows.style.display = open ? "block" : "none";
     };
     head.addEventListener("click", () => {
