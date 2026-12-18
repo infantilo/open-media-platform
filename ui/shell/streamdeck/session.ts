@@ -2,7 +2,7 @@
 // optionaler Broker, sobald ein Gerät verbunden ist. Das Gerät hält die
 // Shell, ein Tab (ENTWURF §2). Wiederverbinden über navigator.hid.
 
-import { DeckBroker } from "./broker.ts";
+import { DeckBroker, type DeckNav } from "./broker.ts";
 import { connectKnown, type DeckDevice } from "./transport.ts";
 
 interface Reg {
@@ -14,6 +14,7 @@ interface Reg {
 class DeckSession {
   #reg = new Map<string, Reg>();
   #broker: DeckBroker | null = null;
+  #nav: DeckNav | null = null;
   #dev: DeckDevice | null = null;
   #hotplug = false;
   #listeners = new Set<() => void>();
@@ -46,6 +47,19 @@ class DeckSession {
     for (const l of this.#listeners) l();
   }
 
+  /** App-Reiter für die Kopfzeile des Decks (nur Admin; null = aus). */
+  setNav(nav: DeckNav | null) {
+    this.#nav = nav;
+    this.#broker?.setNav(nav);
+  }
+  /** Der Bildschirm hat einen App-Reiter gewählt: Kopfzeile hebt ihn hervor, das Deck folgt mit dem zugehörigen Tab. */
+  navChanged(active: string) {
+    if (!this.#nav) return;
+    this.#nav = { ...this.#nav, active };
+    this.#broker?.setNav(this.#nav);
+    this.#broker?.followNav(active);
+  }
+
   registerTab(id: string, label: string, el: HTMLElement, nodeId: string) {
     const short = label.replace(/^omp-/, ""); // Tasten sind klein
     this.#reg.set(id, { label: short, el, nodeId });
@@ -76,6 +90,7 @@ class DeckSession {
         for (const l of this.#errListeners) l(e);
       };
       for (const [id, r] of this.#reg) b.attach(id, r.label, r.el, r.nodeId);
+      if (this.#nav) b.setNav(this.#nav);
       this.#broker = b;
       this.#installHotplug();
     }

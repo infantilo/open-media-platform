@@ -120,3 +120,30 @@ Deno.test("Enum weiterschalten, unbekannter Wert → erster", () => {
   assertEquals(nextEnum(["a", "b", "c"], "c"), "a");
   assertEquals(nextEnum(["a", "b"], undefined), "a");
 });
+
+Deno.test("Navigation: Kopfzeile zeigt App-Reiter, Deck-Tabs stehen auf Home, kein Split", () => {
+  const nav = { tabs: [{ id: "overview", label: "Übersicht" }, { id: "alarms", label: "Alarme" }, { id: "health", label: "Health" }], active: "alarms" };
+  const c = composeLayout(XL, tabs(2), null, 0, null, 0, undefined, nav);
+  assertEquals(c.presses.slice(0, 5), [{ kind: "home" }, { kind: "nav", id: "overview" }, { kind: "nav", id: "alarms" }, { kind: "nav", id: "health" }, { kind: "none" }]);
+  assertEquals(c.keys[2]?.state, "preset"); // aktiver App-Reiter
+  assertEquals(c.keys[0]?.state, "preset"); // Home aktiv (kein Deck-Tab gewählt)
+  assertEquals(c.presses[7], { kind: "none" }); // keine Split-Taste
+  assertEquals(c.presses[8], { kind: "tab", id: "t0" }); // Deck-Tabs auf Home
+  assertEquals(c.presses[9], { kind: "tab", id: "t1" });
+});
+
+Deno.test("Navigation: aktiver Deck-Tab zeigt seinen Inhalt unter der Reiterzeile", () => {
+  const nav = { tabs: [{ id: "alarms", label: "Alarme" }], active: "alarms" };
+  const c = composeLayout(XL, tabs(1), "t0", 0, { keys: [[{ label: "X" }]] }, 0, undefined, nav);
+  assertEquals(c.keys[8]?.label, "X");
+  assertEquals(c.presses[8], { kind: "content", row: 0, col: 0 });
+});
+
+Deno.test("Navigation: viele App-Reiter blättern in der Kopfzeile", () => {
+  const nav = { tabs: Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, label: `N${i}` })), active: null };
+  const c = composeLayout(XL, [], null, 0, null, 0, undefined, nav);
+  assertEquals(c.tabPages, 2);
+  assertEquals(c.presses[7], { kind: "tabPage" });
+  const c2 = composeLayout(XL, [], null, 1, null, 0, undefined, nav);
+  assertEquals(c2.presses[1], { kind: "nav", id: "n6" });
+});

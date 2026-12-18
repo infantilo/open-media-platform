@@ -14,6 +14,7 @@ export type Press =
   | { kind: "none" }
   | { kind: "home" }
   | { kind: "tab"; id: string }
+  | { kind: "nav"; id: string }
   | { kind: "tabPage" }
   | { kind: "split" }
   | { kind: "content"; row: number; col: number; side?: Side }
@@ -69,6 +70,8 @@ export function composeLayout(
   content: AdapterLayout | null,
   contentPage: number,
   split?: SplitState,
+  /** Navigation der App-Reiter (Admin): belegt die Kopfzeile statt der Deck-Tabs; diese erscheinen dann auf Home. Kein Split. */
+  nav?: { tabs: TabInfo[]; active: string | null },
 ): Composed {
   const { cols, rows } = model;
   const keys: (KeyDef | null)[] = Array(cols * rows).fill(null);
@@ -77,19 +80,22 @@ export function composeLayout(
   keys[0] = { icon: "⌂", label: "Home", state: active === null ? "preset" : "off" };
   presses[0] = { kind: "home" };
 
-  const cap = splitCapable(model);
+  const cap = !nav && splitCapable(model);
   const reserved = cap ? 1 : 0; // letzte Kopfzeilen-Taste: Split
-  const slots = tabSlots(cols, tabs.length, reserved);
+  // Mit Navigation steht in der Kopfzeile die Liste der App-Reiter, sonst die der Deck-Tabs.
+  const head = nav ? nav.tabs : tabs;
+  const headActive = nav ? nav.active : active;
+  const slots = tabSlots(cols, head.length, reserved);
   const sp = cap && split?.on ? split : undefined;
-  const tabPages = Math.max(1, Math.ceil(tabs.length / slots));
+  const tabPages = Math.max(1, Math.ceil(head.length / slots));
   const tp = Math.min(Math.max(0, tabPage), tabPages - 1);
-  tabs.slice(tp * slots, tp * slots + slots).forEach((tab, i) => {
+  head.slice(tp * slots, tp * slots + slots).forEach((tab, i) => {
     keys[1 + i] = sp
       ? { label: tab.label, state: "off", side: tab.id === sp.pinned ? "left" : tab.id === active ? "right" : undefined }
-      : { label: tab.label, state: tab.id === active ? "preset" : "off" };
-    presses[1 + i] = { kind: "tab", id: tab.id };
+      : { label: tab.label, state: tab.id === headActive ? "preset" : "off" };
+    presses[1 + i] = { kind: nav ? "nav" : "tab", id: tab.id };
   });
-  if (tabs.length > cols - 1 - reserved && cols >= 3) {
+  if (head.length > cols - 1 - reserved && cols >= 3) {
     keys[cols - 1 - reserved] = { icon: "⇄", label: `${tp + 1}/${tabPages}` };
     presses[cols - 1 - reserved] = { kind: "tabPage" };
   }
@@ -136,7 +142,7 @@ export function composeLayout(
     if (!split!.left.layout) keys[cols] = { label: "Tab lang halten", dim: true, side: "left" };
   } else if (active === null) {
     // Home: nur Tabs, die in der Kopfzeile (aktuelle Seite) keinen Platz haben — sonst doppelt.
-    const shown = new Set(tabs.slice(tp * slots, tp * slots + slots).map((x) => x.id));
+    const shown = new Set(nav ? [] : tabs.slice(tp * slots, tp * slots + slots).map((x) => x.id));
     tabs.filter((x) => !shown.has(x.id)).slice(0, cols * contentRows).forEach((tab, i) => {
       const idx = cols + i;
       keys[idx] = { label: tab.label, state: "off" };

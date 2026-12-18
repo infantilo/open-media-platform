@@ -28,6 +28,9 @@
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t } from "./i18n.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
+import { deckSession } from "./streamdeck/session.ts";
+import { layoutHealth } from "./streamdeck/adapters/status-logic.ts";
+import { relayout, statusAdapter } from "./streamdeck/adapters/status-adapter.ts";
 import type { Descriptor } from "../graph/controls.ts";
 import {
   bcp008ParamNames,
@@ -127,7 +130,14 @@ class HealthView extends HTMLElement {
   #hosts: HostInfo[] = [];
   #destroyed = false;
 
+  /** Stream Deck: Knoten als Tasten (Farbe = Gesamtzustand, Druck = Zähler zurücksetzen). */
+  streamDeck = statusAdapter((ctx) => layoutHealth(this.#lastNodes, ctx), async (a) => {
+    if (a.t === "reset") await this.#resetCounters(a.nodeId);
+    else if (a.t === "resetAll") for (const n of this.#lastNodes) await this.#resetCounters(n.nodeId);
+  });
+
   connectedCallback() {
+    deckSession.registerTab("health", "Health", this, "health");
     this.#destroyed = false;
     this.style.cssText =
       "display:block;background:var(--omp-surface);font-family:var(--omp-font);" +
@@ -147,6 +157,7 @@ class HealthView extends HTMLElement {
   }
 
   disconnectedCallback() {
+    deckSession.unregisterTab("health");
     this.#destroyed = true;
     if (this.#structurePollHandle !== undefined) window.clearInterval(this.#structurePollHandle);
     if (this.#valuesPollHandle !== undefined) window.clearInterval(this.#valuesPollHandle);
@@ -344,6 +355,7 @@ class HealthView extends HTMLElement {
 
   #render(nodes: NodeHealth[], phase: "loading" | "empty" | "ready") {
     this.#lastNodes = nodes;
+    relayout(this);
     this.#lastPhase = phase;
     const counts = new Map(OVERALL_BUCKETS.map((b) => [b.key, 0]));
     for (const n of nodes) {

@@ -31,6 +31,9 @@ import { t, t as tt } from "./i18n.ts";
 import { connectionMonitor } from "./connection.ts";
 import { clearAlarmAck, fetchAlarms, isAlarmRefreshEvent, setAlarmAck, SEVERITY_COLOR, SEVERITY_LABEL } from "./alarms.ts";
 import type { AlarmState, AckMode } from "./alarms.ts";
+import { deckSession } from "./streamdeck/session.ts";
+import { layoutAlarms } from "./streamdeck/adapters/status-logic.ts";
+import { relayout, statusAdapter } from "./streamdeck/adapters/status-adapter.ts";
 
 const POLL_FALLBACK_INTERVAL_MS = 30000;
 
@@ -42,7 +45,15 @@ class AlarmView extends HTMLElement {
   #notice = "";
   #renderPending = false;
 
+  /** Stream Deck: Alarme als Tasten (Druck = quittieren). */
+  streamDeck = statusAdapter((ctx) => layoutAlarms(this.#states, ctx), async (a) => {
+    if (a.t === "ack") await setAlarmAck({ key: a.key, fingerprint: a.fingerprint }, "ack", "Stream Deck", 0);
+    else if (a.t === "ackAll") for (const x of this.#states.filter((y) => !y.ack)) await setAlarmAck(x, "ack", "Stream Deck", 0);
+    await this.#poll();
+  });
+
   connectedCallback() {
+    deckSession.registerTab("alarms", "Alarme", this, "alarms");
     this.style.cssText =
       "display:block;background:var(--omp-surface);font-family:var(--omp-font);" +
       "font-size:var(--omp-font-size-sm);color:var(--omp-text);padding:var(--omp-space-3);" +
@@ -57,6 +68,7 @@ class AlarmView extends HTMLElement {
   }
 
   disconnectedCallback() {
+    deckSession.unregisterTab("alarms");
     if (this.#pollHandle !== undefined) window.clearInterval(this.#pollHandle);
     connectionMonitor.removeEventListener("sse-message", this.#onSseMessage);
     this.removeEventListener("click", this.#onClick);
@@ -111,6 +123,7 @@ class AlarmView extends HTMLElement {
     try {
       this.#states = await fetchAlarms();
       this.#render();
+      relayout(this);
     } catch {
       // Orchestrator kurzzeitig nicht erreichbar — nächster Poll holt es auf.
     }

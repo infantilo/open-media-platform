@@ -1144,6 +1144,8 @@ never changed. Rights: *view*, *edit*, *render*; whoever may edit can see intake
 IN, OUT (with timecode), INSERT, OVERWRITE, B-ROLL, AMBIENCE, ◀◀ 10 / 10 ▶▶, TO END, SAVE, PREVIEW, MXF, MP4 (render progress in %). Small devices
 page with the last key. On the Stream Deck + the first dial jogs the source frame by frame (press = play/stop), the second moves the insert point.
 
+**Stream Deck as navigation (administrators only):** With a Stream Deck connected, its **header row** shows the app tabs (Overview, Flow editor, Workflows, Alarms, Health …, with a page key when there are many). A key switches the screen and highlights the active tab; clicking on screen makes the deck follow. The previous deck tabs (node panels, News Cut, Review, MCR) then sit on **Home** (⌂); there is no split in this mode. **Alarms** and **Health** have their own layout: summary and a bulk key at the top left, then one key per entry. For alarms the colour shows severity (red critical, yellow warning); a press acknowledges (comment "Stream Deck"), "ALLE" acknowledges all open ones, acknowledged ones follow dimmed. For health the colour shows the node's overall state; a press resets its counters, "ZÄHLER" all of them.
+
 **Output** (always the saved version; progress in % below the preview): *preview* (playing or seeking it moves the
 timeline insert point along; after any edit a notice over the output says it shows the old version, with *Render
 preview again* once saved, and the insert point stops following it until then); *MXF/MP4* rendered from the originals, progressive, as a new asset

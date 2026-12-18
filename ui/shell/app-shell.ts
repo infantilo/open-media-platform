@@ -36,6 +36,7 @@ import { askNote } from "./note-prompt.ts";
 import { getLang, type I18nKey, t, t as tt } from "./i18n.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
 import { insertIndex, mainTabs } from "./modules-logic.ts";
+import { deckSession } from "./streamdeck/session.ts";
 
 // Kern-Tabs haben feste IDs; Modul-Tabs `mod:<modul>:<tab>` (Kapitel 36.3).
 type TabId = string;
@@ -164,6 +165,21 @@ function makeBarMenu(label: string, title: string, items: HTMLButtonElement[]): 
 class AppShell extends HTMLElement {
   #activeTab: TabId = "flow";
   #userNavigated = false;
+  #isAdmin = false;
+
+  // Stream Deck: Der Admin sieht seine App-Reiter (Übersicht, Flow-Editor, Workflows, …) in der Kopfzeile des Decks und schaltet
+  // damit den Bildschirm um. Wird nach jeder Änderung der Reiterliste (Admin-Reiter, Modul-Reiter) neu veröffentlicht.
+  #publishDeckNav() {
+    if (!this.#isAdmin) return;
+    deckSession.setNav({
+      tabs: this.#tabs.map((x) => ({ id: x.id, label: x.label ?? t(x.labelKey as I18nKey) })),
+      active: this.#activeTab,
+      select: (id) => {
+        this.#userNavigated = true;
+        this.#switchTab(id as TabId);
+      },
+    });
+  }
   #onOpenTab = (ev: Event) => {
     const { tab, adminTab, select } = (ev as CustomEvent<{ tab: string; adminTab?: string; select?: unknown }>).detail;
     // Modul-Reiter heißen `mod:<modul>:<tab>`; „mod:<modul>“ meint den ersten des Moduls.
@@ -283,6 +299,7 @@ class AppShell extends HTMLElement {
       if (!isAdmin || this.#tabs.some((t) => t.id === "admin")) return;
       this.#tabs.push(NETFLOWS_TAB, ADMIN_TAB);
       this.#tabs.unshift(OVERVIEW_TAB);
+      this.#isAdmin = true;
       const overview = this.#buildTabButton(OVERVIEW_TAB);
       this.#tabsWrap.prepend(overview);
       this.#styleTabButton(overview);
@@ -294,6 +311,7 @@ class AppShell extends HTMLElement {
       const btn = this.#buildTabButton(ADMIN_TAB);
       this.#tabsWrap.appendChild(btn);
       this.#styleTabButton(btn);
+      this.#publishDeckNav();
     } catch {
       // Kein Administration-Tab ohne bestätigtes isAdmin — sicherer
       // Default, kein Rätselraten bei einem unerreichbaren Orchestrator.
@@ -317,6 +335,7 @@ class AppShell extends HTMLElement {
         this.#tabsWrap.insertBefore(btn, this.#tabsWrap.children[at] ?? null);
         this.#styleTabButton(btn);
       }
+      this.#publishDeckNav();
     } catch {
       // Manifest nicht erreichbar: keine Modul-Tabs; der Kern bleibt voll nutzbar.
     }
@@ -328,6 +347,7 @@ class AppShell extends HTMLElement {
     this.#contentEl.removeEventListener("open-workflow-in-editor", this.#onOpenWorkflowInEditor);
     this.#contentEl.removeEventListener("omp-view-trace", this.#onViewTrace);
     stopConnectionBanner(this.#bannerEl);
+    if (this.#isAdmin) deckSession.setNav(null);
   }
 
   async #loadWorkflowOptions() {
@@ -515,6 +535,7 @@ class AppShell extends HTMLElement {
 
   #switchTab(id: TabId) {
     this.#activeTab = id;
+    if (this.#isAdmin) queueMicrotask(() => deckSession.navChanged(id));
     for (const el of this.#tabsWrap.children) {
       this.#styleTabButton(el as HTMLButtonElement);
     }

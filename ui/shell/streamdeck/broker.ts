@@ -21,6 +21,18 @@ interface Tab {
   onRelayout: () => void;
 }
 
+/** Navigation der App-Reiter für die Kopfzeile (nur Admin): `select` schaltet den Bildschirm um. */
+export interface DeckNav {
+  tabs: TabInfo[];
+  active: string | null;
+  select(id: string): void;
+}
+
+/** Deck-Tab zu einem App-Reiter: Modul-Reiter `mod:<modul>:<tab>` melden sich als `<modul>`, Kern-Reiter mit ihrer eigenen ID. */
+export function deckTabOfNav(id: string): string {
+  return id.startsWith("mod:") ? id.split(":")[1] ?? id : id;
+}
+
 const REFRESH_MS = 1500;
 /** Tab-Taste länger halten (im Split) = Tab links fixieren. */
 const LONG_PRESS_MS = 500;
@@ -59,6 +71,10 @@ export class DeckBroker {
   #savedPinned: string | null = null;
   #tabDown: { id: string; at: number } | null = null;
   #store: SplitStore;
+  /** Navigation der App-Reiter (Admin), s. `setNav`. */
+  #nav: DeckNav | null = null;
+  /** Deck-Tab, der nach einer Reiter-Wahl aktiv werden soll, sobald seine Ansicht sich anmeldet. */
+  #pendingDeck: string | null = null;
   #composed: Composed | null = null;
   #dials = new DialCoalescer();
   #timers: ReturnType<typeof setInterval>[] = [];
@@ -101,6 +117,26 @@ export class DeckBroker {
     return this.#pinned;
   }
 
+  /** App-Reiter in die Kopfzeile (null = aus). Split ist dann aus. */
+  setNav(nav: DeckNav | null) {
+    this.#nav = nav;
+    this.#tabPage = 0;
+    this.relayout();
+  }
+
+  /** Der Bildschirm hat einen App-Reiter gewählt (oder das Gerät): Deck folgt mit dem zugehörigen Tab, sonst Home. */
+  followNav(id: string) {
+    const deck = deckTabOfNav(id);
+    if (this.#tabs.has(deck)) {
+      this.#pendingDeck = null;
+      this.focus(deck);
+    } else {
+      // Die Ansicht meldet sich erst nach dem Umschalten an; bis dahin Home.
+      this.#pendingDeck = deck;
+      this.focus(null);
+    }
+  }
+
   /** Split ein/aus (nur große Decks). Ein: aktiver Tab wird links fixiert. */
   setSplit(on: boolean) {
     if (!splitCapable(this.#dev.model)) on = false;
@@ -134,6 +170,11 @@ export class DeckBroker {
     const tab: Tab = { info: { id, label }, el, nodeId, adapter: null, page: 0, onRelayout: () => this.relayout() };
     el.addEventListener(RELAYOUT_EVENT, tab.onRelayout);
     this.#tabs.set(id, tab);
+    if (this.#pendingDeck === id) {
+      this.#pendingDeck = null;
+      this.#active = id;
+      tab.adapter = this.#resolveAdapter(tab);
+    }
     if (this.#split && this.#pinned === null && this.#savedPinned === id) {
       this.#pinned = id;
       tab.adapter = this.#resolveAdapter(tab);
@@ -191,7 +232,7 @@ export class DeckBroker {
     const m = this.#dev.model;
     const tabs = [...this.#tabs.values()].map((t) => t.info);
     const act = this.#active ? this.#tabs.get(this.#active) : undefined;
-    const sp = this.#split && splitCapable(m);
+    const sp = this.#split && splitCapable(m) && !this.#nav;
     const g = splitGeometry(m);
     const pin = sp && this.#pinned ? this.#tabs.get(this.#pinned) : undefined;
     const content = act?.adapter && !(sp && act.info.id === this.#pinned)
@@ -205,6 +246,7 @@ export class DeckBroker {
     this.#composed = composeLayout(
       m, tabs, this.#active, this.#tabPage, content, act?.page ?? 0,
       sp ? { on: true, pinned: this.#pinned, left: { layout: left, page: pin?.page ?? 0 }, right: { layout: content, page: act?.page ?? 0 } } : undefined,
+      this.#nav ? { tabs: this.#nav.tabs, active: this.#nav.active } : undefined,
     );
     const c = this.#composed;
     if (act) act.page = Math.min(act.page, c.contentPages - 1);
@@ -221,7 +263,7 @@ export class DeckBroker {
   #onEvent(e: DeckEvent) {
     const c = this.#composed;
     const act = this.#active ? this.#tabs.get(this.#active) : undefined;
-    const pin = this.#split && this.#pinned ? this.#tabs.get(this.#pinned) : undefined;
+    const pin = this.#split && !this.#nav && this.#pinned ? this.#tabs.get(this.#pinned) : undefined;
     const sideTab = (side?: "left" | "right") => (side === "left" ? pin : act);
     if (e.kind === "key") {
       const p = c?.presses[e.index];
@@ -230,7 +272,14 @@ export class DeckBroker {
         sideTab(p.side)?.adapter?.onKey(p.row, p.col, e.down);
         return;
       }
-      if (this.#split && p.kind === "tab") {
+      if (p.kind === "nav") {
+        if (e.down) {
+          this.#nav?.select(p.id);
+          this.followNav(p.id);
+        }
+        return;
+      }
+      if (this.#split && !this.#nav && p.kind === "tab") {
         // Im Split: kurz = rechts (folgt), lang halten = links fixieren.
         if (e.down) this.#tabDown = { id: p.id, at: Date.now() };
         else if (this.#tabDown?.id === p.id) {
@@ -271,7 +320,7 @@ export class DeckBroker {
   /** Dial → (Tab, Index im Tab): im Split gehören die ersten Dials dem fixierten Tab. */
   #dialTarget(index: number): [Tab | undefined, number] {
     const act = this.#active ? this.#tabs.get(this.#active) : undefined;
-    if (!this.#split || !splitCapable(this.#dev.model)) return [act, index];
+    if (!this.#split || this.#nav || !splitCapable(this.#dev.model)) return [act, index];
     const nl = splitGeometry(this.#dev.model).leftDials;
     if (index < nl) return [this.#pinned ? this.#tabs.get(this.#pinned) : undefined, index];
     return [act && act.info.id !== this.#pinned ? act : undefined, index - nl];
@@ -295,7 +344,7 @@ export class DeckBroker {
       // Höchstens 8 s warten, damit eine hängende Anfrage den Takt nicht dauerhaft blockiert.
       await Promise.race([
         Promise.resolve(act?.adapter?.refresh?.()),
-        Promise.resolve(this.#split && this.#pinned && this.#pinned !== this.#active ? this.#tabs.get(this.#pinned)?.adapter?.refresh?.() : undefined),
+        Promise.resolve(this.#split && !this.#nav && this.#pinned && this.#pinned !== this.#active ? this.#tabs.get(this.#pinned)?.adapter?.refresh?.() : undefined),
         new Promise<void>((res) => setTimeout(res, 8000)),
       ]);
     } catch (e) {

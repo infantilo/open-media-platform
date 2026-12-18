@@ -1160,6 +1160,8 @@ Material des Eingangs und laufender Aufnahmen.
 Kleine Geräte blättern mit der letzten Taste. Am Stream Deck + sucht der erste Drehregler bildweise in der Quelle (Drücken = Wiedergabe/Halt), der zweite
 verschiebt die Einfügemarke.
 
+**Stream Deck als Navigation (nur Administratoren):** Ist ein Stream Deck verbunden, zeigt dessen **Kopfzeile** die App-Reiter (Übersicht, Flow-Editor, Workflows, Alarme, Health …, bei vielen mit Blättertaste). Eine Taste schaltet den Bildschirm um und hebt den aktiven Reiter hervor; klickst du am Bildschirm, zieht das Deck nach. Die bisherigen Deck-Tabs (Node-Panels, News Cut, Review, MCR) stehen dann auf **Home** (⌂); Split gibt es in diesem Modus nicht. **Alarme** und **Health** haben eine eigene Belegung: Links oben stehen Zusammenfassung und eine Sammeltaste, danach folgt je Eintrag eine Taste. Bei den Alarmen färbt die Schwere (rot kritisch, gelb Warnung); ein Druck quittiert (mit dem Kommentar „Stream Deck“), „ALLE“ quittiert alle offenen, quittierte stehen gedimmt dahinter. Bei Health färbt der Gesamtzustand des Nodes; ein Druck setzt dessen Zähler zurück, „ZÄHLER“ alle.
+
 **Ausgabe** (immer vom gespeicherten Stand; Fortschritt in % unter der Vorschau):
 - *An Playlist anhängen* – nur bei direkt sendbaren Schnitten: hängt die Clips mit Start-/Endmarken an die Playlist
   einer laufenden Playout-Automation an (die bestehende Liste bleibt). Freigabepflicht des Eingangs gilt auch hier.

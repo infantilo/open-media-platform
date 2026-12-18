@@ -222,3 +222,30 @@ Deno.test("Split: Bildschirm-Klick auf die fixierte Kachel ändert nichts; Klick
   assertEquals([b.pinned, b.active], ["v", "m"]);
   await done();
 });
+
+Deno.test("Broker: App-Reiter in der Kopfzeile schalten um; Deck folgt mit dem Tab der Ansicht, sonst Home", async () => {
+  const { hid, b, done } = await rig();
+  const picked: string[] = [];
+  const nav = { tabs: [{ id: "overview", label: "Übersicht" }, { id: "alarms", label: "Alarme" }], active: "overview", select: (id: string) => void picked.push(id) };
+  b.attach("alarms", "Alarme", fakeEl(fakeAdapter([])), "alarms");
+  b.setNav(nav);
+  await b.flushNow();
+  assertEquals(b.composed!.presses.slice(0, 4).map((p) => p.kind), ["home", "nav", "nav", "none"]);
+  // „Alarme“ (Taste 2): Bildschirm wird geschaltet, das Deck zeigt den Tab „alarms“
+  hid.pressKey(2, true); hid.pressKey(2, false);
+  assertEquals(picked, ["alarms"]);
+  assertEquals(b.active, "alarms");
+  // „Übersicht“ (Taste 1): keine Deck-Ansicht dazu → Home
+  hid.pressKey(1, true); hid.pressKey(1, false);
+  assertEquals([picked[1], b.active], ["overview", null]);
+  // Die Ansicht meldet sich erst nach dem Umschalten an → wird dann aktiv
+  b.followNav("health");
+  assertEquals(b.active, null);
+  b.attach("health", "Health", fakeEl(fakeAdapter([])), "health");
+  assertEquals(b.active, "health");
+  // Modul-Reiter `mod:mcr:x` → Deck-Tab `mcr`
+  b.attach("mcr", "MCR", fakeEl(fakeAdapter([])), "mcr");
+  b.followNav("mod:mcr:main");
+  assertEquals(b.active, "mcr");
+  await done();
+});
