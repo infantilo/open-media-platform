@@ -536,6 +536,9 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// Endpunkt antworten schlicht mit 404 aus dem Node selbst. Lesend,
 	// daher requireAuth wie params-GET.
 	mux.HandleFunc("GET /api/v1/nodes/{id}/measurements", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/measurements", nodeLogs)))
+	// Lautheitsverlauf und CSV des Messgeraets (omp-scope): lesend, wie /measurements; Nodes ohne Endpunkt antworten 404.
+	mux.HandleFunc("GET /api/v1/nodes/{id}/loudness/history", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/loudness/history", nodeLogs)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/loudness.csv", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/loudness.csv", nodeLogs)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/manifest.json", g.requireAuth(foreignUIOr(handleNodeProxy(nodes, nodeClient, "/ui/manifest.json", nodeLogs), "manifest", nodes, launcherSvc)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/foreign-ui", g.requireAuth(handleForeignUI(nodes, launcherSvc)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/segue-editor.js", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/ui/segue-editor.js", nodeLogs)))

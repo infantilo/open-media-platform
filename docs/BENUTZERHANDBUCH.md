@@ -2464,6 +2464,8 @@ Von oben nach unten:
   ITU-R BS.1770 und eine Ampel, ob das Programm die R-128-Vorgaben
   einhält (−23 ±0,5 LUFS, True Peak höchstens −1 dBTP).
 
+- **Zielprofil, Messfenster und Verlauf (Tab *Audio*)** — Das **Zielprofil** wählt Ziel, Toleranz und True-Peak-Grenze: *EBU R 128* (−23 ±0,5 LUFS, ≤ −1 dBTP), *EBU R 128 (Live)* (±1,0 LU), *ATSC A/85* (−24 ±2 LUFS, ≤ −2 dBTP) und *ARIB TR-B32* (−24 ±1 LUFS, ≤ −1 dBTP). Die Werte sind die Zielwerte der jeweiligen Norm; vor einer Abnahme gegen die gültige Fassung prüfen, die Plattform behauptet keine Konformität. *Messfenster neu starten* beginnt Integrated, Range und True Peak von vorn und löscht den Verlauf; *Pause* friert die Messung ein (ein Programmstück endet, ohne dass die Pausenmusik den Mittelwert verschiebt), *Weiter* setzt fort. **Während der Pause ruhen auch die Alarme für Lautheit, Stille und Übersteuerung.** Eine neue Verbindung beginnt ein neues Fenster; das Profil bleibt. Die Kurve zeigt Momentary (blau), Short-term (orange) und Integrated (grün) über die Messzeit (je Sekunde ein Punkt, höchstens eine Stunde) mit dem Zielband; *Verlauf als CSV* lädt die Werte (`time_s;momentary_lufs;shortterm_lufs;integrated_lufs`). Parameter: `loudnessProfile`, `loudnessWindowState`, `loudnessElapsedSeconds`; Methoden `loudness.reset`, `loudness.pause`, `loudness.resume`. Die Kanalgewichtung (Mehrkanal) übernimmt die Messbibliothek `ebur128` mit ihrer Standardbelegung; sie ist hier nicht gegen Referenzmaterial geprüft.
+
 ![Messgerät: MXL-Transportmessung und die Flow-Deklaration des Schreibers](screenshots/scope-mxl-timing.png)
 
 - **MXL-Transport** — je Flow die gemessene Latenz (aktuell, Mittel,

@@ -260,6 +260,7 @@ pub const R128_TOLERANCE_LU: f64 = 0.5;
 pub const R128_TRUE_PEAK_LIMIT_DBTP: f64 = -1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub enum R128Verdict {
     Unknown,
     InSpec,
@@ -281,6 +282,7 @@ impl R128Verdict {
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn r128_verdict(integrated_lufs: Option<f64>, true_peak_dbtp: Option<f64>) -> R128Verdict {
     let Some(integrated) = integrated_lufs.filter(|v| v.is_finite()) else {
         return R128Verdict::Unknown;

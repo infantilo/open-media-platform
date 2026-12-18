@@ -77,6 +77,8 @@ pub struct Measurements {
     timing: Arc<Mutex<FlowTiming>>,
     qc: Arc<Mutex<AudioQc>>,
     flow: Arc<Mutex<AudioFlowMeta>>,
+    /// Profil, Messfenster und Verlauf der Lautheit (s. `loudness.rs`).
+    pub loud: Arc<Mutex<crate::loudness::LoudState>>,
 }
 
 impl Measurements {
@@ -96,6 +98,7 @@ impl Measurements {
         self.timing.lock().expect("lock poisoned").reset();
         self.qc.lock().expect("lock poisoned").reset();
         *self.flow.lock().expect("lock poisoned") = AudioFlowMeta::default();
+        self.loud.lock().expect("lock poisoned").on_connect();
     }
 }
 
@@ -272,6 +275,7 @@ fn build(
     let ebur_app_sink: gst_app::AppSink = ebur_sink.dynamic_cast().map_err(|_| "ebur128 appsink cast failed".to_string())?;
     let mut meter: Option<EbuR128> = None;
     let audio_qc = measurements.qc.clone();
+    let loud = measurements.loud.clone();
     let qc_context = context.clone();
     ebur_app_sink.set_callbacks(
         gst_app::AppSinkCallbacks::builder()
@@ -316,6 +320,18 @@ fn build(
                     samples.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
                 }
                 if let Some(m) = meter.as_mut() {
+                    {
+                        // Messfenster: Zurücksetzen auf Anforderung, bei Pause keine Lautheitsmessung.
+                        let mut st = loud.lock().expect("lock poisoned");
+                        if st.reset_requested {
+                            m.reset();
+                            st.clear_window();
+                            st.reset_requested = false;
+                        }
+                        if st.paused {
+                            return Ok(gst::FlowSuccess::Ok);
+                        }
+                    }
                     let _ = m.add_frames_f32(&samples);
                     // Über alle Kanäle maximieren: R 128s True-Peak-
                     // Grenze gilt pro Kanal, verletzt ist sie also,
@@ -349,6 +365,8 @@ fn build(
                     snap.range_lu = m.loudness_range().ok();
                     snap.true_peak_dbtp = session_peak.map(qc::linear_to_dbfs);
                     snap.block_peak_dbfs = block_peak_dbfs;
+                    let secs = samples.len() as f64 / (channels_val.max(1) as f64 * rate_val.max(1) as f64);
+                    loud.lock().expect("lock poisoned").advance(secs, snap.momentary_lufs, snap.short_term_lufs, snap.integrated_lufs);
                 }
                 Ok(gst::FlowSuccess::Ok)
             })

@@ -2431,6 +2431,8 @@ From top to bottom:
   ITU-R BS.1770 and a traffic light showing whether the program meets the R 128 requirements
   (−23 ±0.5 LUFS, true peak at most −1 dBTP).
 
+- **Target profile, measurement window and history (tab *Audio*)** — The **target profile** selects target, tolerance and true-peak limit: *EBU R 128* (−23 ±0.5 LUFS, ≤ −1 dBTP), *EBU R 128 (Live)* (±1.0 LU), *ATSC A/85* (−24 ±2 LUFS, ≤ −2 dBTP) and *ARIB TR-B32* (−24 ±1 LUFS, ≤ −1 dBTP). The values are each standard's targets; check them against the current edition before an acceptance test, the platform claims no conformance. *Restart measurement window* starts Integrated, Range and True Peak afresh and clears the history; *Pause* freezes the measurement (a programme segment ends without the break music shifting the average), *Resume* continues. **While paused, the loudness, silence and clipping alarms rest as well.** A new connection starts a new window; the profile stays. The curve shows momentary (blue), short-term (orange) and integrated (green) over measured time (one point per second, at most one hour) with the target band; *History as CSV* downloads the values (`time_s;momentary_lufs;shortterm_lufs;integrated_lufs`). Parameters: `loudnessProfile`, `loudnessWindowState`, `loudnessElapsedSeconds`; methods `loudness.reset`, `loudness.pause`, `loudness.resume`. Multichannel weighting is done by the `ebur128` library with its default layout; it has not been checked against reference material here.
+
 ![Scope: MXL transport measurement and the flow declaration of the writer](screenshots/scope-mxl-timing.png)
 
 - **MXL transport** — per flow the measured latency (current, mean,

@@ -32,6 +32,7 @@
 mod anc;
 mod audio_pipeline;
 mod flowmeta;
+mod loudness;
 mod gamut;
 mod monitor;
 mod qc;
@@ -249,6 +250,20 @@ impl ParamStore for ScopeStore {
             readonly_number("loudnessTruePeakDbtp", Some("dBTP")),
             readonly_number("audioBlockPeakDbfs", Some("dBFS")),
             readonly_string("loudnessR128Verdict"),
+            // Zielprofil, Messfenster (Start/Pause/Zurücksetzen) und Verlauf der Lautheit (loudness.rs)
+            ParamSpec {
+                name: "loudnessProfile".to_string(),
+                kind: ParamType::Enum,
+                unit: None,
+                range: Some(omp_node_sdk::Range::Enum { values: loudness::PROFILES.iter().map(|p| p.id.to_string()).collect() }),
+                readonly: false,
+            },
+            readonly_string("loudnessProfileName"),
+            readonly_number("loudnessTargetLufs", Some("LUFS")),
+            readonly_number("loudnessToleranceLu", Some("LU")),
+            readonly_number("loudnessTruePeakLimitDbtp", Some("dBTP")),
+            readonly_string("loudnessWindowState"),
+            readonly_number("loudnessElapsedSeconds", Some("s")),
             // --- A/V-Timing (Lipsync) ---
             readonly_number("avOffsetMs", Some("ms")),
             readonly_number("avOffsetFrames", Some("Bilder")),
@@ -331,7 +346,12 @@ impl ParamStore for ScopeStore {
         Descriptor {
             latency: None,
             parameters,
-            methods: vec![MethodSpec { name: "avMarker.measure".to_string(), args: vec![MethodArg { name: "seconds".to_string(), kind: ParamType::Number }] }],
+            methods: vec![
+                MethodSpec { name: "avMarker.measure".to_string(), args: vec![MethodArg { name: "seconds".to_string(), kind: ParamType::Number }] },
+                MethodSpec { name: "loudness.reset".to_string(), args: vec![] },
+                MethodSpec { name: "loudness.pause".to_string(), args: vec![] },
+                MethodSpec { name: "loudness.resume".to_string(), args: vec![] },
+            ],
         }
     }
 
@@ -369,9 +389,17 @@ impl ParamStore for ScopeStore {
             "loudnessRangeLu" => Some(opt_f64_json(self.audio_handle.loudness().range_lu)),
             "loudnessTruePeakDbtp" => Some(opt_f64_json(self.audio_handle.loudness().true_peak_dbtp)),
             "audioBlockPeakDbfs" => Some(opt_f64_json(self.audio_handle.loudness().block_peak_dbfs)),
+            "loudnessProfile" => Some(serde_json::json!(self.audio_measurements.loud.lock().expect("lock poisoned").profile)),
+            "loudnessProfileName" => Some(serde_json::json!(loudness::profile(self.audio_measurements.loud.lock().expect("lock poisoned").profile).name)),
+            "loudnessTargetLufs" => Some(serde_json::json!(loudness::profile(self.audio_measurements.loud.lock().expect("lock poisoned").profile).target_lufs)),
+            "loudnessToleranceLu" => Some(serde_json::json!(loudness::profile(self.audio_measurements.loud.lock().expect("lock poisoned").profile).tolerance_lu)),
+            "loudnessTruePeakLimitDbtp" => Some(serde_json::json!(loudness::profile(self.audio_measurements.loud.lock().expect("lock poisoned").profile).true_peak_dbtp)),
+            "loudnessWindowState" => Some(serde_json::json!(if self.audio_measurements.loud.lock().expect("lock poisoned").paused { "pausiert" } else { "läuft" })),
+            "loudnessElapsedSeconds" => Some(serde_json::json!(self.audio_measurements.loud.lock().expect("lock poisoned").elapsed_s)),
             "loudnessR128Verdict" => {
                 let loudness = self.audio_handle.loudness();
-                Some(serde_json::json!(qc::r128_verdict(loudness.integrated_lufs, loudness.true_peak_dbtp).as_str()))
+                let p = loudness::profile(self.audio_measurements.loud.lock().expect("lock poisoned").profile);
+                Some(serde_json::json!(loudness::verdict(p, loudness.integrated_lufs, loudness.true_peak_dbtp)))
             }
 
             // --- A/V-Timing (Lipsync) ---
@@ -462,6 +490,12 @@ impl ParamStore for ScopeStore {
         if name.starts_with("qc.") {
             return monitor_set(name, &value);
         }
+        if name == "loudnessProfile" {
+            let id = value.as_str().ok_or(SetError::Unknown)?;
+            let p = loudness::PROFILES.iter().find(|p| p.id == id).ok_or(SetError::Unknown)?;
+            self.audio_measurements.loud.lock().expect("lock poisoned").profile = p.id;
+            return Ok(());
+        }
         if name != "scte35Input" {
             return Err(SetError::ReadOnly);
         }
@@ -476,6 +510,19 @@ impl ParamStore for ScopeStore {
     }
 
     fn invoke(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
+        if let Some(action) = name.strip_prefix("loudness.") {
+            let mut st = self.audio_measurements.loud.lock().expect("lock poisoned");
+            match action {
+                "reset" => {
+                    st.reset_requested = true;
+                    st.paused = false;
+                }
+                "pause" => st.paused = true,
+                "resume" => st.paused = false,
+                _ => return Err(InvokeError::Unknown),
+            }
+            return Ok(());
+        }
         if name != "avMarker.measure" {
             return Err(InvokeError::Unknown);
         }
@@ -547,6 +594,14 @@ impl ParamStore for ScopeStore {
                 content_type: "application/json",
                 body: serde_json::to_vec(&Value::Object(values)).unwrap_or_else(|_| b"{}".to_vec()),
             });
+        }
+        if method == "GET" && path.split('?').next() == Some("/loudness/history") {
+            let body = serde_json::to_vec(&self.audio_measurements.loud.lock().expect("lock poisoned").json()).unwrap_or_default();
+            return Some(RawResponse { status: 200, content_type: "application/json", body });
+        }
+        if method == "GET" && path.split('?').next() == Some("/loudness.csv") {
+            let body = self.audio_measurements.loud.lock().expect("lock poisoned").csv().into_bytes();
+            return Some(RawResponse { status: 200, content_type: "text/csv; charset=utf-8", body });
         }
         if method == "GET" && path.split('?').next() == Some("/anc") {
             return Some(RawResponse {

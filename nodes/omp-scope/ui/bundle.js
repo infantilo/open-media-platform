@@ -69,6 +69,17 @@ const T = (() => {
         "scp.ee42eb": "Signalüberwachung",
         "scp.e71d24": "Audio-Pegel",
         "scp.00f47c": "Lautheit (EBU R 128)",
+        "scp.loud.profile": "Zielprofil",
+        "scp.loud.pause": "Pause",
+        "scp.loud.resume": "Weiter",
+        "scp.loud.reset": "Messfenster neu starten",
+        "scp.loud.csv": "Verlauf als CSV",
+        "scp.loud.window": "Messfenster",
+        "scp.loud.running": "läuft",
+        "scp.loud.paused": "pausiert",
+        "scp.loud.target": "Ziel",
+        "scp.loud.hist": "Verlauf (letzte Messminuten)",
+        "scp.loud.pausedNote": "Pause: Lautheit und die Lautheits-/Pegelalarme ruhen, bis es weitergeht.",
         "scp.d00749": "· gemessen am Tap · negativ = Schreiber stempelt in die Zukunft",
         "scp.42889b": "· wie der Schreiber ihn deklariert",
         "scp.4a876b": "Gemessene Werte",
@@ -202,6 +213,17 @@ const T = (() => {
         "scp.ee42eb": "Signal monitoring",
         "scp.e71d24": "Audio level",
         "scp.00f47c": "Loudness (EBU R 128)",
+        "scp.loud.profile": "Target profile",
+        "scp.loud.pause": "Pause",
+        "scp.loud.resume": "Resume",
+        "scp.loud.reset": "Restart measurement window",
+        "scp.loud.csv": "History as CSV",
+        "scp.loud.window": "Window",
+        "scp.loud.running": "running",
+        "scp.loud.paused": "paused",
+        "scp.loud.target": "Target",
+        "scp.loud.hist": "History (recent measured minutes)",
+        "scp.loud.pausedNote": "Paused: loudness and the loudness/level alarms rest until you resume.",
         "scp.d00749": "· measured at the tap · negative = writer stamps into the future",
         "scp.42889b": "· as declared by the writer",
         "scp.4a876b": "Measured values",
@@ -272,7 +294,16 @@ const T = (() => {
   };
 })();
 // Urteile kommen deutsch aus dem Rust-Backend (qc.rs/timing.rs) — hier nur die Anzeige übersetzen.
-const vt = (v) => { const k = "v:" + v; const r = T(k); return r === k ? v : r; };
+const vt = (v) => {
+  const k = "v:" + v; const r = T(k);
+  if (r !== k) return r;
+  if (document.documentElement.lang !== "en") return v;
+  let m;
+  if ((m = /^Lautheit außerhalb (.+) ±(.+) LUFS$/.exec(v))) return `Loudness outside ${m[1]} ±${m[2]} LUFS`.replace(/,/g, ".");
+  if ((m = /^True Peak über (.+) dBTP$/.exec(v))) return `True peak above ${m[1]} dBTP`.replace(/,/g, ".");
+  if ((m = /^(.+) erfüllt$/.exec(v))) return `${m[1]} met`;
+  return v;
+};
 const LOCALE = document.documentElement.lang === "en" ? "en-GB" : "de-DE";
 
 // Node-UI-Bundle von omp-scope: kombiniertes Waveform/Vektorskop-Bild
@@ -653,6 +684,83 @@ class OmpScopePanel extends HTMLElement {
     r128Badge.className = "badge idle";
     r128Badge.textContent = vt("unbekannt");
     r128Wrap.appendChild(r128Badge);
+    // Zielprofil, Messfenster und Verlauf
+    const loudCtl = document.createElement("div");
+    loudCtl.className = "center";
+    loudCtl.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:6px;";
+    const profSel = document.createElement("select");
+    profSel.title = T("scp.loud.profile");
+    for (const [id, name] of [["r128", "EBU R 128"], ["r128-live", "EBU R 128 (Live)"], ["a85", "ATSC A/85"], ["arib", "ARIB TR-B32"]]) {
+      const o = document.createElement("option");
+      o.value = id; o.textContent = name; profSel.appendChild(o);
+    }
+    profSel.addEventListener("change", () => {
+      fetch(`/api/v1/nodes/${nodeId}/params/loudnessProfile`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: profSel.value }) }).catch(() => {});
+    });
+    const loudMethod = (name) => fetch(`/api/v1/nodes/${nodeId}/methods/loudness.${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+    const pauseBtn = document.createElement("button");
+    pauseBtn.type = "button";
+    pauseBtn.textContent = T("scp.loud.pause");
+    let loudPaused = false;
+    pauseBtn.addEventListener("click", () => { loudMethod(loudPaused ? "resume" : "pause"); });
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.textContent = T("scp.loud.reset");
+    resetBtn.addEventListener("click", () => { loudMethod("reset"); });
+    const csvBtn = document.createElement("button");
+    csvBtn.type = "button";
+    csvBtn.textContent = T("scp.loud.csv");
+    csvBtn.addEventListener("click", async () => {
+      const res = await fetch(`/api/v1/nodes/${nodeId}/loudness.csv`);
+      if (!res.ok) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([await res.text()], { type: "text/csv" }));
+      a.download = `loudness-${new Date().toISOString().replace(/[:.]/g, "-")}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    loudCtl.append(profSel, pauseBtn, resetBtn, csvBtn);
+    const loudInfo = document.createElement("div");
+    loudInfo.className = "center";
+    loudInfo.style.cssText = "font-size:11px;color:#9aa;margin-top:4px;";
+    const loudCanvas = document.createElement("canvas");
+    loudCanvas.width = 560; loudCanvas.height = 120;
+    loudCanvas.style.cssText = "width:100%;max-width:560px;height:120px;background:#14171c;border:1px solid #2b2f36;margin-top:6px;display:block;margin-left:auto;margin-right:auto;";
+    const drawLoud = (hist, target, tol) => {
+      const c = loudCanvas.getContext("2d");
+      const W = loudCanvas.width, H = loudCanvas.height, lo = -50, hi = -5;
+      const y = (v) => H - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * H;
+      c.clearRect(0, 0, W, H);
+      c.fillStyle = "#1c3a2a";
+      c.fillRect(0, y(target + tol), W, y(target - tol) - y(target + tol));
+      c.strokeStyle = "#2b2f36"; c.fillStyle = "#789"; c.font = "9px sans-serif";
+      for (const v of [-10, -20, -30, -40]) { c.beginPath(); c.moveTo(0, y(v)); c.lineTo(W, y(v)); c.stroke(); c.fillText(String(v), 2, y(v) - 2); }
+      const pts = hist.points || [];
+      if (pts.length < 2) return;
+      const t0 = pts[0][0], t1 = Math.max(pts[pts.length - 1][0], t0 + 60);
+      const x = (t) => ((t - t0) / (t1 - t0)) * W;
+      for (const [idx, col] of [[1, "#4a90e2"], [2, "#e0a030"], [3, "#4caf50"]]) {
+        c.strokeStyle = col; c.lineWidth = idx === 3 ? 2 : 1; c.beginPath();
+        let on = false;
+        for (const p of pts) { if (p[idx] == null) { on = false; continue; } if (on) c.lineTo(x(p[0]), y(p[idx])); else { c.moveTo(x(p[0]), y(p[idx])); on = true; } }
+        c.stroke();
+      }
+    };
+    let loudTick = 0;
+    const refreshLoud = async (m) => {
+      const n = (loudTick++) % 2;
+      loudPaused = m.loudnessWindowState === "pausiert";
+      pauseBtn.textContent = loudPaused ? T("scp.loud.resume") : T("scp.loud.pause");
+      if (m.loudnessProfile && profSel.value !== m.loudnessProfile && document.activeElement !== profSel) profSel.value = m.loudnessProfile;
+      const el = num(m.loudnessElapsedSeconds) ?? 0;
+      const hh = String(Math.floor(el / 3600)).padStart(2, "0"), mm = String(Math.floor(el / 60) % 60).padStart(2, "0"), ss = String(Math.floor(el % 60)).padStart(2, "0");
+      loudInfo.textContent = `${T("scp.loud.window")}: ${loudPaused ? T("scp.loud.paused") : T("scp.loud.running")} · ${hh}:${mm}:${ss} · ${T("scp.loud.target")} ${fmt(m.loudnessTargetLufs, 0)} ±${fmt(m.loudnessToleranceLu, 1)} LUFS, TP ≤ ${fmt(m.loudnessTruePeakLimitDbtp, 0)} dBTP${loudPaused ? " · " + T("scp.loud.pausedNote") : ""}`;
+      if (n !== 0) return;
+      try {
+        const res = await fetch(`/api/v1/nodes/${nodeId}/loudness/history`);
+        if (res.ok) drawLoud(await res.json(), num(m.loudnessTargetLufs) ?? -23, num(m.loudnessToleranceLu) ?? 0.5);
+      } catch { /* nächster Durchlauf */ }
+    };
 
     // --- Tabellen (Transport / Flow-Deklaration / gemessene Werte) ---
     const twoColTable = (headers) => {
@@ -895,7 +1003,7 @@ class OmpScopePanel extends HTMLElement {
     const panes = {
       ov: [section(T("scp.ov.sources")), srcVideo.row, srcAudio.row, srcAnc.row, section(T("scp.ov.alarms")), chips, section(T("scp.ov.checks")), cards],
       video: [hintVideo, img, status],
-      audio: [hintAudio, section(T("scp.e71d24")), meterRow, section(T("scp.00f47c")), lufsGrid, r128Wrap],
+      audio: [hintAudio, section(T("scp.e71d24")), meterRow, section(T("scp.00f47c")), lufsGrid, r128Wrap, loudCtl, loudInfo, loudCanvas],
       timing: [hintTiming, section("A/V-Timing (Lipsync)", T("scp.f488c4")), syncBox, section("MXL-Transport", T("scp.d00749")), transport.table],
       flow: [section("MXL-Flow", T("scp.42889b")), decl.table, section(T("scp.4a876b")), measured.table],
       anc: [hintAnc, ancTc, ancStatus, ancTable, ancDetail, section(T("scp.anc.errors")), ancErrors],
@@ -1055,7 +1163,8 @@ class OmpScopePanel extends HTMLElement {
       truePeakEl.textContent = peakText(m.loudnessTruePeakDbtp);
       blockPeakEl.textContent = peakText(m.audioBlockPeakDbfs);
       const r128 = m.loudnessR128Verdict || "unbekannt";
-      setBadge(r128Badge, vt(r128), r128 === "R 128 erfüllt" ? "ok" : r128 === "unbekannt" ? "idle" : "bad");
+      setBadge(r128Badge, vt(r128), r128.endsWith("erfüllt") ? "ok" : r128 === "unbekannt" ? "idle" : "bad");
+      refreshLoud(m);
 
       // Transport
       const t = transport.rows;
@@ -1132,7 +1241,7 @@ class OmpScopePanel extends HTMLElement {
       const vBad = m.videoBlackDetected === true || m.videoFreezeDetected === true || m.videoGamutAlarm === true;
       const aBad = m.audioSilenceDetected === true;
       const syncBad = (m.avSyncVerdict || "").startsWith("außerhalb");
-      const r128Bad = !["unbekannt", "R 128 erfüllt"].includes(m.loudnessR128Verdict || "unbekannt");
+      const r128Bad = !((m.loudnessR128Verdict || "unbekannt") === "unbekannt" || (m.loudnessR128Verdict || "").endsWith("erfüllt"));
       setDot("video", vBad ? "bad" : "");
       setDot("audio", aBad ? "bad" : r128Bad ? "warn" : "");
       setDot("timing", syncBad ? "bad" : "");
@@ -1145,7 +1254,7 @@ class OmpScopePanel extends HTMLElement {
       const sv = m.avSyncVerdict || "unbekannt";
       setCard(cardSync, vt(sv), sv.startsWith("innerhalb") ? "ok" : sv.startsWith("außerhalb") ? "bad" : "idle");
       const lv = m.loudnessR128Verdict || "unbekannt";
-      setCard(cardLoud, vt(lv), lv === "R 128 erfüllt" ? "ok" : lv === "unbekannt" ? "idle" : "bad");
+      setCard(cardLoud, vt(lv), lv.endsWith("erfüllt") ? "ok" : lv === "unbekannt" ? "idle" : "bad");
       if (lastAnc) {
         setCard(cardAnc, hasN ? `${lastAnc.types.length} · ${fmt(lastAnc.packetsPerSec, 1)}/s${ancErr ? " ⚠" : ""}` : "–", !hasN ? "idle" : ancErr ? "warn" : "ok");
         const n = lastAnc.scte.messages104 + lastAnc.scte.sections35;
