@@ -236,6 +236,26 @@ pub fn token_from_query(path: &str) -> &str {
     query_param(path, "token")
 }
 
+/// Hängt ein `Authorization: Bearer <token>` aus den Anfrage-Headern (Namen klein) als `?token=` an den Pfad, wenn der Pfad
+/// selbst keinen Token trägt. So nehmen WHIP-/WHEP-Clients, die den Token im Header schicken (RFC 9725: keine Zugangsdaten
+/// in der URL), denselben Prüfweg wie die Seiten mit `?token=`. Nur URL-sichere Zeichen werden übernommen.
+pub fn path_with_bearer(path: &str, headers: &[(String, String)]) -> String {
+    if !token_from_query(path).is_empty() {
+        return path.to_string();
+    }
+    let bearer = headers.iter().find(|(k, _)| k == "authorization").and_then(|(_, v)| {
+        let v = v.trim();
+        (v.len() > 7 && v[..7].eq_ignore_ascii_case("bearer ")).then(|| v[7..].trim())
+    });
+    match bearer {
+        Some(t) if !t.is_empty() && t.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.')) => {
+            let sep = if path.contains('?') { '&' } else { '?' };
+            format!("{path}{sep}token={t}")
+        }
+        _ => path.to_string(),
+    }
+}
+
 fn query_param<'a>(path: &'a str, name: &str) -> &'a str {
     let Some((_, query)) = path.split_once('?') else {
         return "";
@@ -438,6 +458,17 @@ mod tests {
         let store = InviteStore::new();
         store.create(String::new());
         assert!(!store.is_valid(""));
+    }
+
+    #[test]
+    fn bearer_header_becomes_query_token() {
+        let h = |v: &str| vec![("authorization".to_string(), v.to_string())];
+        assert_eq!(path_with_bearer("/whip", &h("Bearer abc-123")), "/whip?token=abc-123");
+        assert_eq!(path_with_bearer("/whip?x=1", &h("bearer abc")), "/whip?x=1&token=abc");
+        assert_eq!(path_with_bearer("/whip?token=q", &h("Bearer abc")), "/whip?token=q");
+        assert_eq!(path_with_bearer("/whip", &h("Bearer a b&c")), "/whip");
+        assert_eq!(path_with_bearer("/whip", &h("Basic abc")), "/whip");
+        assert_eq!(path_with_bearer("/whip", &[]), "/whip");
     }
 
     #[test]

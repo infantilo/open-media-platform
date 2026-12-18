@@ -35,7 +35,7 @@ use omp_node_sdk::is04::{RegistryClient, TRANSPORT_MXL};
 use omp_node_sdk::node::FlowSpec;
 use omp_node_sdk::{
     Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse,
-    ReceiverSpec, SenderSpec, SetError,
+    ReceiverSpec, RouteRequest, SenderSpec, SetError,
 };
 use serde_json::Value;
 
@@ -202,6 +202,10 @@ impl ParamStore for CameraStore {
         if self.monitor.invoke("monitor", name) { Ok(()) } else { Err(InvokeError::Unknown) }
     }
 
+    fn extra_route_ext(&self, req: &RouteRequest<'_>) -> Option<(RawResponse, Vec<(String, String)>)> {
+        ws_route(req, "/whip", |m, p, b| self.extra_route(m, p, b))
+    }
+
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
         let text = |status: u16, body: String| RawResponse {
             status,
@@ -292,7 +296,7 @@ impl ParamStore for CameraStore {
     /// nicht durch das Node-API-Token (Audit 2026-10-23 B1).
     fn public_route(&self, method: &str, path: &str) -> bool {
         let bare = path.split('?').next().unwrap_or(path);
-        matches!((method, bare), ("GET", "/" | "/camera.html" | "/whip-test.html" | "/testsignal.html" | "/clock") | (_, "/whip" | "/tally"))
+        matches!((method, bare), ("GET", "/" | "/camera.html" | "/whip-test.html" | "/testsignal.html" | "/clock" | "/health") | (_, "/whip" | "/tally"))
     }
 
     fn extra_options(&self, path: &str) -> Option<Vec<&'static str>> {
@@ -301,6 +305,25 @@ impl ParamStore for CameraStore {
         // ebenfalls ausblenden.
         (path.split('?').next().unwrap_or(path) == "/whip").then(|| vec!["POST", "DELETE"])
     }
+}
+
+/// Gemeinsame Hülle um `extra_route` für `/whip` und `/whep` (Vertrag für WHIP/WHEP-Clients wie Kommentatoren-Seiten):
+/// - `Authorization: Bearer <Token>` gilt wie `?token=` (keine Zugangsdaten in der URL nötig),
+/// - die 201-Antwort trägt `Location` (RFC 9725; es gibt eine Sitzung je Endpunkt, das Ziel für `DELETE` ist der Endpunkt),
+/// - `GET /health` meldet `{"ok":true}` ohne Anmeldung.
+fn ws_route(
+    req: &RouteRequest<'_>,
+    endpoint: &str,
+    inner: impl Fn(&str, &str, &[u8]) -> Option<RawResponse>,
+) -> Option<(RawResponse, Vec<(String, String)>)> {
+    let bare = req.path.split('?').next().unwrap_or(req.path);
+    if req.method == "GET" && bare == "/health" {
+        return Some((RawResponse { status: 200, content_type: "application/json", body: br#"{"ok":true}"#.to_vec() }, Vec::new()));
+    }
+    let path = invite::path_with_bearer(req.path, req.headers);
+    let r = inner(req.method, &path, req.body)?;
+    let extra = if req.method == "POST" && bare == endpoint && r.status == 201 { vec![("Location".to_string(), endpoint.to_string())] } else { Vec::new() };
+    Some((r, extra))
 }
 
 /// Für beide Richtungen gleiche Node-Basiskonfiguration.
@@ -722,6 +745,10 @@ impl ParamStore for MonitorStore {
         if self.bcp.invoke("monitor", name) { Ok(()) } else { Err(InvokeError::Unknown) }
     }
 
+    fn extra_route_ext(&self, req: &RouteRequest<'_>) -> Option<(RawResponse, Vec<(String, String)>)> {
+        ws_route(req, "/whep", |m, p, b| self.extra_route(m, p, b))
+    }
+
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
         let text = |status: u16, body: String| RawResponse {
             status,
@@ -823,7 +850,7 @@ impl ParamStore for MonitorStore {
     /// Zuschauerseite und /whep: Einladungs-Token statt Node-API-Token (s. CameraStore::public_route).
     fn public_route(&self, method: &str, path: &str) -> bool {
         let bare = path.split('?').next().unwrap_or(path);
-        matches!((method, bare), ("GET", "/" | "/monitor.html" | "/clock") | (_, "/whep"))
+        matches!((method, bare), ("GET", "/" | "/monitor.html" | "/clock" | "/health") | (_, "/whep"))
     }
 
     fn extra_options(&self, path: &str) -> Option<Vec<&'static str>> {
@@ -967,4 +994,43 @@ async fn run_monitor(common: Common) -> Result<(), Box<dyn std::error::Error + S
         _ = events => eprintln!("omp-webrtc-gateway: pipeline event channel closed"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod ws_route_tests {
+    use super::*;
+
+    fn req<'a>(method: &'a str, path: &'a str, headers: &'a [(String, String)]) -> RouteRequest<'a> {
+        RouteRequest { method, path, headers, body: b"" }
+    }
+
+    #[test]
+    fn health_is_answered_without_inner_route() {
+        let (r, h) = ws_route(&req("GET", "/health", &[]), "/whip", |_, _, _| panic!("darf nicht aufgerufen werden")).unwrap();
+        assert_eq!((r.status, r.body.as_slice()), (200, br#"{"ok":true}"#.as_slice()));
+        assert!(h.is_empty());
+    }
+
+    #[test]
+    fn bearer_reaches_inner_as_query_token_and_201_gets_location() {
+        let headers = vec![("authorization".to_string(), "Bearer tok-1".to_string())];
+        let seen = std::cell::RefCell::new(String::new());
+        let (r, h) = ws_route(&req("POST", "/whip", &headers), "/whip", |_, p, _| {
+            *seen.borrow_mut() = p.to_string();
+            Some(RawResponse { status: 201, content_type: "application/sdp", body: Vec::new() })
+        })
+        .unwrap();
+        assert_eq!(seen.borrow().as_str(), "/whip?token=tok-1");
+        assert_eq!(r.status, 201);
+        assert_eq!(h, vec![("Location".to_string(), "/whip".to_string())]);
+    }
+
+    #[test]
+    fn no_location_on_errors_or_other_routes() {
+        let (_, h) = ws_route(&req("POST", "/whip", &[]), "/whip", |_, _, _| Some(RawResponse { status: 401, content_type: "text/plain", body: Vec::new() })).unwrap();
+        assert!(h.is_empty());
+        let (_, h) = ws_route(&req("GET", "/clock", &[]), "/whip", |_, _, _| Some(RawResponse { status: 201, content_type: "text/plain", body: Vec::new() })).unwrap();
+        assert!(h.is_empty());
+        assert!(ws_route(&req("GET", "/nope", &[]), "/whip", |_, _, _| None).is_none());
+    }
 }

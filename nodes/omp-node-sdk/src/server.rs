@@ -239,7 +239,9 @@ fn handle(mut request: Request, store: &Arc<dyn ParamStore>) {
         request.headers().iter().map(|h| (h.field.as_str().as_str().to_ascii_lowercase(), h.value.as_str().to_string())).collect();
     let response = route_with_headers(&method, &url, &headers, &body, store).with_header(
         Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).expect("static header"),
-    );
+    )
+    // WHIP/WHEP-Clients lesen `Location` der 201-Antwort (RFC 9725) — Browser geben den Header nur frei, wenn er hier steht.
+    .with_header(Header::from_bytes(&b"Access-Control-Expose-Headers"[..], &b"Location"[..]).expect("static header"));
     let _ = request.respond(response);
 }
 
@@ -373,7 +375,7 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
                 .expect("valid header value"),
             )
             .with_header(
-                Header::from_bytes(&b"Access-Control-Allow-Headers"[..], &b"Content-Type"[..])
+                Header::from_bytes(&b"Access-Control-Allow-Headers"[..], &b"Content-Type, Authorization"[..])
                     .expect("static header"),
             )
             .boxed();
