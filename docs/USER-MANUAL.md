@@ -101,6 +101,8 @@ search field above the list filters by name/type without reloading the page.
 
 ![Flow Editor with running instances](screenshots/flow-editor.png)
 
+**Hardware in the host header:** In the host view a grey line under each host name shows its equipment, e.g. "8 cores · GPU · 2× capture" (cores, GPU – "2× GPU" if several –, reported capture and output cards). The tooltip lists the card types. A missing item means the host did not report it.
+
 **Connection legend:** A small collapsible box at the bottom left of the canvas explains the line colours: cyan = active (media flowing), grey-blue = created but not active, white = selected, dashed violet = domain bridge, dashed red = MXL across a host boundary (warning). Open/closed is remembered in the browser.
 
 In this example the following are visible on the work area:

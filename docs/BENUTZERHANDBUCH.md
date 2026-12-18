@@ -96,6 +96,8 @@ laden.
 
 ![Flow Editor mit laufenden Instanzen](screenshots/flow-editor.png)
 
+**Hardware im Host-Kopf:** In der Host-Ansicht steht unter dem Namen jedes Hosts eine graue Zeile mit seiner Ausstattung, z. B. „8 Kerne · GPU · 2× Capture“ (Kerne, GPU – bei mehreren „2× GPU“ –, gemeldete Capture- und Ausgabekarten). Der Tooltip nennt die Kartentypen. Fehlt eine Angabe, hat der Host das nicht gemeldet.
+
 **Legende der Verbindungen:** Unten links auf der Arbeitsfläche erklärt ein kleines, einklappbares Feld die Linienfarben: Cyan = aktiv (Medium fließt), Grau-Blau = angelegt, aber nicht aktiv, Weiß = ausgewählt, Violett gestrichelt = Domain-Brücke, Rot gestrichelt = MXL über eine Hostgrenze (Warnung). Der Zustand (auf/zu) wird im Browser gemerkt.
 
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:

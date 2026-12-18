@@ -435,6 +435,7 @@ interface HostMetrics {
   memUsedBytes: number;
   memTotalBytes: number;
   receivedAt: string;
+  gpu?: { count?: number };
 }
 
 // HostEntry — Wire-Format identisch zu httpapi.hostResponse
@@ -445,6 +446,9 @@ interface HostEntry {
   id: string;
   label: string;
   metrics?: HostMetrics;
+  capabilities?: { numCPU?: number };
+  /** Von der Hardware gemeldete I/O-Karten (Capture/Ausgabe); Quelle: GET /api/v1/hosts. */
+  ioPorts?: { cardType: string; direction: string }[];
   // Wartungsmodus (Kapitel 41, spiegelt maintenance.Status) — gesetzt,
   // solange der Host im Wartungsmodus ist; Zonen-Kopf zeigt es an.
   maintenance?: {
@@ -1822,6 +1826,30 @@ export class FlowCanvas extends HTMLElement {
       zones.push({ id: "mixed", label: tt("flow.28a45c") });
     }
     return zones;
+  }
+
+  /** Kurzzeile „8 Kerne · GPU · 2× Capture“ aus Host-Fähigkeiten, GPU-Telemetrie und gemeldeten I/O-Karten. */
+  #hostHardwareText(hostId: string): { text: string; title: string } | null {
+    const h = this.#paletteHosts.find((x) => x.id === hostId);
+    if (!h) return null;
+    const parts: string[] = [];
+    const tips: string[] = [];
+    if (h.capabilities?.numCPU) {
+      parts.push(tt("flow.hw.cores", { p0: h.capabilities.numCPU }));
+      tips.push(`CPU: ${tt("flow.hw.cores", { p0: h.capabilities.numCPU })}`);
+    }
+    if (h.metrics?.gpu) {
+      const n = h.metrics.gpu.count || 1;
+      parts.push(n > 1 ? `${n}× GPU` : "GPU");
+      tips.push(`GPU: ${n}`);
+    }
+    const cards = (h.ioPorts ?? []).filter((p) => p.direction === "in").length;
+    const outs = (h.ioPorts ?? []).length - cards;
+    if (cards) parts.push(`${cards}× ${tt("flow.hw.capture")}`);
+    if (outs) parts.push(`${outs}× ${tt("flow.hw.output")}`);
+    const types = [...new Set((h.ioPorts ?? []).map((p) => p.cardType))];
+    if (types.length) tips.push(`${tt("flow.hw.cards")}: ${types.join(", ")}`);
+    return parts.length ? { text: parts.join(" · "), title: tips.join("\n") } : null;
   }
 
   // Breite EINER Lane — HOST_ZONE_LANE_WIDTH, falls der Nutzer sie nicht
@@ -4612,6 +4640,23 @@ export class FlowCanvas extends HTMLElement {
         metricsText.textContent =
           `CPU ${zone.metrics.cpuPercent.toFixed(0)}% · RAM ${gb(zone.metrics.memUsedBytes)}/${gb(zone.metrics.memTotalBytes)} GB`;
         g.appendChild(metricsText);
+      }
+
+      // Hardware des Hosts (Nutzerwunsch 2026-12-18): CPU-Kerne, GPU, Capture-/Ausgabekarten in einer Zeile unter dem Namen.
+      if (isRealHost && !collapsed && !maint) {
+        const hw = this.#hostHardwareText(zone.id);
+        if (hw) {
+          const hwText = document.createElementNS(SVG_NS, "text");
+          hwText.setAttribute("x", String(labelX));
+          hwText.setAttribute("y", "44");
+          hwText.setAttribute("fill", "#7f8a9a");
+          hwText.setAttribute("font-size", "9");
+          hwText.textContent = hw.text;
+          const hwTitle = document.createElementNS(SVG_NS, "title");
+          hwTitle.textContent = hw.title;
+          hwText.appendChild(hwTitle);
+          g.appendChild(hwText);
+        }
       }
 
       // Wartungsmodus (Nutzerwunsch 2026-10-14): Zustand im Zonen-Kopf, wie
