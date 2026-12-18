@@ -50,7 +50,10 @@
 # statt die Fixes nur lokal unversioniert im Checkout zu belassen.
 set -euo pipefail
 
-# Wartungszweig release/v1.1 (noch kein Release): gepinnt ist allein der Commit.
+# Wartungszweig release/v1.1: gepinnt ist allein der Commit. Stand 2026-12-18: v1.1.0 (Tag, 2026-09-09) liegt 93 Commits HINTER diesem Pin
+# (der Pin enthält alle Fixes seit dem Tag; ein Wechsel auf den Tag wäre ein Rückschritt). Auf dem Zweig sind 5 neuere Commits (Kopf
+# 50283a64, nur Fabrics/Build, u. a. Byte-Order-Fix der Fabric-Adressen); unsere Patches in mxl-patches/ passen darauf. Entscheidung:
+# Pin erst zum Release v1.1.1 heben, früher nur bei Nutzung der Fabrics-Gateways über Hosts (Neubau libmxl + neues Offline-Paket nötig).
 MXL_VERSION="release/v1.1"
 # Tags lassen sich verschieben: der Commit ist der eigentliche Pin (HAERTUNG-PLAN.md 98.2). Stimmt er nach dem Holen nicht, bricht das Skript ab.
 MXL_COMMIT="d7319476a44d30875c8f104a14fc80568b346403"
