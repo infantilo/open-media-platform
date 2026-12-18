@@ -416,6 +416,7 @@ class OmpScopePanel extends HTMLElement {
       .anc-errors span.n { color: #999; }
       .scte-in { display: flex; gap: 4px; margin-top: 6px; }
       .scte-in input { flex: 1; min-width: 0; background: #0f1115; color: #eee; border: 1px solid #343941; border-radius: 0; padding: 3px 6px; font-size: 11px; }
+      .center button, .center select { background: #23262c; color: #ddd; border: 1px solid #343941; border-radius: 0; padding: 3px 10px; font-size: 11px; cursor: pointer; }
       .scte-in button { background: #23262c; color: #ddd; border: 1px solid #343941; border-radius: 0; padding: 3px 10px; font-size: 11px; cursor: pointer; }
 
       /* Tabs */
@@ -746,6 +747,7 @@ class OmpScopePanel extends HTMLElement {
         c.stroke();
       }
     };
+    const mn = (v) => (num(v) === undefined ? "–" : String(Math.round(v * 10) / 10).replace("-", "−"));
     let loudTick = 0;
     const refreshLoud = async (m) => {
       const n = (loudTick++) % 2;
@@ -754,7 +756,7 @@ class OmpScopePanel extends HTMLElement {
       if (m.loudnessProfile && profSel.value !== m.loudnessProfile && document.activeElement !== profSel) profSel.value = m.loudnessProfile;
       const el = num(m.loudnessElapsedSeconds) ?? 0;
       const hh = String(Math.floor(el / 3600)).padStart(2, "0"), mm = String(Math.floor(el / 60) % 60).padStart(2, "0"), ss = String(Math.floor(el % 60)).padStart(2, "0");
-      loudInfo.textContent = `${T("scp.loud.window")}: ${loudPaused ? T("scp.loud.paused") : T("scp.loud.running")} · ${hh}:${mm}:${ss} · ${T("scp.loud.target")} ${fmt(m.loudnessTargetLufs, 0)} ±${fmt(m.loudnessToleranceLu, 1)} LUFS, TP ≤ ${fmt(m.loudnessTruePeakLimitDbtp, 0)} dBTP${loudPaused ? " · " + T("scp.loud.pausedNote") : ""}`;
+      loudInfo.textContent = `${T("scp.loud.window")}: ${loudPaused ? T("scp.loud.paused") : T("scp.loud.running")} · ${hh}:${mm}:${ss} · ${T("scp.loud.target")} ${mn(m.loudnessTargetLufs)} ±${mn(m.loudnessToleranceLu).replace("−", "")} LUFS, TP ≤ ${mn(m.loudnessTruePeakLimitDbtp)} dBTP${loudPaused ? " · " + T("scp.loud.pausedNote") : ""}`;
       if (n !== 0) return;
       try {
         const res = await fetch(`/api/v1/nodes/${nodeId}/loudness/history`);
