@@ -166,6 +166,7 @@ const T = (() => {
       "promptName": "Name des Presets:",
       "newPresetName": "Neues Preset",
       "thumbnails": "Vorschaubilder",
+      "workflowAuto": "Workflow-Quellen automatisch",
   },
     en: {
       "close": "Close (Esc)",
@@ -288,6 +289,7 @@ const T = (() => {
       "promptName": "Preset name:",
       "newPresetName": "New preset",
       "thumbnails": "Thumbnails",
+      "workflowAuto": "Workflow sources automatically",
   },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
@@ -718,6 +720,8 @@ class OmpVideoMixerMePanel extends HTMLElement {
   async connectedCallback() {
     const nodeId = this.getAttribute("node-id");
     const shadow = this.attachShadow({ mode: "open" });
+    // Eigener Tab nur mit den Monitoren (`?view=monitors`): PST und PGM immer an, ohne die gemerkte Wahl zu ändern.
+    const monitorsOnly = [globalThis.location?.search, globalThis.location?.hash].some((q) => new URLSearchParams((q || "").slice(1)).get("view") === "monitors");
 
     // Bugliste 2026-09-25 #6 ("optional einstellbar ... Vorschaubild ...
     // der Operator drückt auf das Bild, das er auf PGM sehen will"):
@@ -729,6 +733,10 @@ class OmpVideoMixerMePanel extends HTMLElement {
     const THUMBS_KEY = "omp-vmix-thumbs";
     const THUMB_FPS = 10; // Kacheln sind klein: mehr bringt nur Last
     let thumbsEnabled = localStorage.getItem(THUMBS_KEY) === "1";
+    // Quellen des eigenen Workflows ohne Anheften zeigen (neue Kameras/Gäste erscheinen sofort); abschaltbar für eine
+    // streng kuratierte Kreuzschiene.
+    const WF_AUTO_KEY = "omp-vmix-workflow-sources";
+    let workflowAuto = localStorage.getItem(WF_AUTO_KEY) !== "0";
     // Freezes sind Standbilder des Mischers selbst (keine Quelle im Netz): ihr Vorschaubild kommt als data-URI aus freeze.list.
     const isFreezeId = (senderId) => typeof senderId === "string" && senderId.startsWith("freeze:");
     const freezeThumbs = new Map(); // Sender-ID -> data-URI, gefüllt aus freeze.list
@@ -1378,7 +1386,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
       // PGM-Monitor (Kapitel 87): kleines PGM-Bild; Klick auf ein PIP schaltet dessen Fokus (Fahrt auf die
       // Fokusposition bzw. zurück). Die Trefferprüfung rechnet der Node (`pip.clickAt`), hier wird nur umgerechnet.
       const MON_KEY = `omp-vmix-monitor-level${level}`; // unabhängig von der Node-ID (Workflow-Neustart)
-      let monitorOn = localStorage.getItem(MON_KEY) === "1";
+      let monitorOn = monitorsOnly || localStorage.getItem(MON_KEY) === "1";
       const monBtn = document.createElement("omp-button");
       monBtn.className = "mon-btn";
       monBtn.textContent = T("monitor");
@@ -1402,7 +1410,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
 
       // PST-Monitor: Bild der gewählten PST-Quelle (links neben PGM), unabhängig schaltbar.
       const PST_MON_KEY = `omp-vmix-pstmonitor-level${level}`;
-      let pstMonitorOn = localStorage.getItem(PST_MON_KEY) === "1";
+      let pstMonitorOn = monitorsOnly || localStorage.getItem(PST_MON_KEY) === "1";
       let pstId = "";
       let pstSourceNode = "";
       const pstMonBtn = document.createElement("omp-button");
@@ -2601,6 +2609,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
         if (program) alwaysVisible.add(program);
         if (preset) alwaysVisible.add(preset);
         if (level === 0) for (const id of otherLevelSenderIds) alwaysVisible.add(id);
+        if (workflowAuto) for (const id of workflowOwnSenderIds) alwaysVisible.add(id);
         // Reihenfolge der Tasten = Reihenfolge der angehefteten Quellen (Quellen-Dialog, ▲▼/Ziehen);
         // nicht angeheftete Sonderfälle (aktuelles PGM/PST, Ebenen-Ausgänge) folgen dahinter.
         const pinRank = (id) => { const k = pinned.indexOf(id); return k < 0 ? Number.MAX_SAFE_INTEGER : k; };
@@ -2681,7 +2690,18 @@ class OmpVideoMixerMePanel extends HTMLElement {
     this.setAttribute("data-skin", "c2");
     const skinBar = document.createElement("div");
     skinBar.className = "skin-bar";
-    skinBar.append(thumbsToggle);
+    const wfAutoToggle = document.createElement("label");
+    wfAutoToggle.className = "thumbs-toggle";
+    const wfAutoCheckbox = document.createElement("input");
+    wfAutoCheckbox.type = "checkbox";
+    wfAutoCheckbox.checked = workflowAuto;
+    wfAutoToggle.append(wfAutoCheckbox, document.createTextNode(T("workflowAuto")));
+    wfAutoCheckbox.addEventListener("change", () => {
+      workflowAuto = wfAutoCheckbox.checked;
+      localStorage.setItem(WF_AUTO_KEY, workflowAuto ? "1" : "0");
+      this._refresh?.();
+    });
+    skinBar.append(thumbsToggle, wfAutoToggle);
 
     const consoleSection = document.createElement("omp-panel-section");
     consoleSection.setAttribute("label", "Video Mixer M/E");
@@ -2791,6 +2811,13 @@ class OmpVideoMixerMePanel extends HTMLElement {
       consoleSection,
       ...(levelsSection ? [levelsSection] : []),
     );
+    if (monitorsOnly) {
+      // Die Banken aktualisieren ihre Elemente weiter; gezeigt werden nur die Monitorzeilen, in voller Breite.
+      const rows = [...shadow.querySelectorAll(".monitor-row")];
+      const wide = document.createElement("style");
+      wide.textContent = ".monitor-row { margin: 6px 0; } .monitor-row > .pst-monitor, .monitor-row > .pgm-monitor { max-width: none; }";
+      shadow.replaceChildren(style, wide, ...rows);
+    }
 
     // Ein gemeinsamer Graph/Workflows-Fetch je Poll für alle Banken (s.
     // `graphContext()`-Doku oben) statt N-facher Redundanz.

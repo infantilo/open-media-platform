@@ -23,9 +23,24 @@ const node = location.pathname.split("/").pop();
 const base = "/api/v1/nodes/" + node;
 const post = (m) => parent.postMessage(Object.assign({ omp: "ui", node }, m), "*");
 // Freie Höhe in der Shell (window.innerHeight ist hier nur die iframe-Höhe, die dem Inhalt folgt).
+let avail = 0;
+// Anpassen an das Fenster der Konsole (Kachel): Bilder werden schmaler, bis sie ganz hineinpassen, Bedienpulte verkleinert.
+const fit = (m) => {
+  const el = document.getElementById("mount");
+  el.style.zoom = ""; el.style.width = ""; el.style.margin = "";
+  if (!m.on || !avail) return;
+  const w = el.clientWidth / Math.max(el.scrollWidth, 1);
+  const h = m.byHeight ? avail / Math.max(el.scrollHeight, 1) : 1;
+  if (m.picture) {
+    if (h < 0.99) { el.style.width = Math.max(m.floor, h) * 100 + "%"; el.style.margin = "0 auto"; }
+  } else if (Math.min(w, h) < 0.99) el.style.zoom = Math.max(m.floor, Math.min(w, h)).toFixed(2);
+};
 addEventListener("message", (e) => {
   const m = e.data;
-  if (e.source !== parent || !m || m.omp !== "ui" || m.type !== "avail" || typeof m.height !== "number") return;
+  if (e.source !== parent || !m || m.omp !== "ui") return;
+  if (m.type === "fit") return fit(m);
+  if (m.type !== "avail" || typeof m.height !== "number") return;
+  avail = m.height;
   document.documentElement.style.setProperty("--omp-avail-height", m.height + "px");
   dispatchEvent(new Event("resize"));
 });

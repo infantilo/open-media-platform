@@ -24,6 +24,25 @@ pub(crate) fn enabled() -> bool {
     )
 }
 
+/// Adresse, unter der der TLS-Listener nach außen beworben wird (und für die das Zertifikat gilt). Lokal gestartete
+/// Nodes haben `OMP_HOST=127.0.0.1`; ein Handy oder ein anderer Rechner erreicht diese Adresse nie (Gast-Einladung),
+/// deshalb zählt dann die ausgehende LAN-Adresse. Ohne Netzroute bleibt es bei `host`.
+pub(crate) fn public_host(host: &str) -> String {
+    let loopback = host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    if !loopback {
+        return host.to_string();
+    }
+    lan_ip().unwrap_or_else(|| host.to_string())
+}
+
+/// UDP-`connect` sendet nichts, legt aber die Quelladresse der Standardroute fest (192.0.2.1: Dokumentationsnetz, RFC 5737).
+fn lan_ip() -> Option<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then(|| ip.to_string())
+}
+
 pub(crate) fn set_bound(host: &str, port: u16) {
     let _ = HTTPS_HOST.set(host.to_string());
     HTTPS_PORT.store(port, Ordering::Relaxed);
@@ -92,4 +111,15 @@ pub(crate) fn load_or_create_cert(host: &str) -> Result<(Vec<u8>, Vec<u8>), Stri
     let c = std::fs::read(&crt).map_err(|e| format!("read {}: {e}", crt.display()))?;
     let k = std::fs::read(&key).map_err(|e| format!("read {}: {e}", key.display()))?;
     Ok((c, k))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn public_host_keeps_explicit_addresses() {
+        assert_eq!(super::public_host("10.1.2.3"), "10.1.2.3");
+        assert_eq!(super::public_host("studio.example"), "studio.example");
+        let replaced = super::public_host("127.0.0.1");
+        assert!(replaced == "127.0.0.1" || !replaced.starts_with("127."));
+    }
 }

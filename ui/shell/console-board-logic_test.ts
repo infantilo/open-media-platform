@@ -11,6 +11,7 @@ import {
   reconcileLayouts,
   TILE_GAP,
 } from "./console-board-logic.ts";
+import { computeStudioLayout, snapMove, snapResize, tileKind } from "./console-board-logic.ts";
 
 const a = { nodeRoleId: "role-a", uiBundleUrl: "/api/v1/nodes/node-a-1" };
 const b = { nodeRoleId: "role-b", uiBundleUrl: "/api/v1/nodes/node-b-1" };
@@ -160,4 +161,28 @@ Deno.test("applyPreset übernimmt den Maximiert-Zustand, behält aber den aktuel
   const out = applyPreset(cur, { r: { x: 1, y: 1, width: 400, height: 400, maximized: true, zIndex: 1 } });
   assertEquals(out.r.maximized, true);
   assertEquals(out.r.zIndex, 7);
+});
+
+Deno.test("Regieplatz-Anordnung: Bild oben, Pulte unten, Werkzeuge rechts, nichts überlappt", () => {
+  const kinds = [tileKind("omp-video-mixer-me-panel"), tileKind("omp-multiviewer-panel"), tileKind("omp-audio-mixer-panel"), tileKind("omp-intercom-panel"), tileKind(undefined)];
+  const r = computeStudioLayout(kinds, 1600, 900);
+  if (r[4] !== null) throw new Error("ohne Oberfläche keine Fläche");
+  const [vm, mv, am, tool] = r as { x: number; y: number; width: number; height: number }[];
+  if (!(mv.y === 0 && vm.y > 0 && am.y === vm.y && tool.x + tool.width === 1600)) throw new Error(JSON.stringify(r));
+  const all = [vm, mv, am, tool];
+  for (const a of all) {
+    if (a.x < 0 || a.y < 0 || a.x + a.width > 1600 || a.y + a.height > 900) throw new Error("außerhalb: " + JSON.stringify(a));
+    for (const b of all) {
+      if (a !== b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height) throw new Error("Überlappung");
+    }
+  }
+});
+
+Deno.test("Einrasten: nahe Kanten rasten ein, ferne nicht", () => {
+  const other = [{ x: 0, y: 0, width: 400, height: 300 }];
+  const moved = snapMove({ x: 408, y: 5, width: 300, height: 200 }, other, 1600, 900);
+  if (moved.x !== 402 || moved.y !== 0) throw new Error(JSON.stringify(moved));
+  if (snapMove({ x: 700, y: 500, width: 300, height: 200 }, other, 1600, 900).x !== 700) throw new Error("zu weit eingerastet");
+  const sized = snapResize({ x: 402, y: 0, width: 1190, height: 295 }, other, 1600, 900);
+  if (sized.width !== 1198 || sized.height !== 300) throw new Error(JSON.stringify(sized));
 });

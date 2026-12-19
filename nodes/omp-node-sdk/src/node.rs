@@ -846,10 +846,11 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     let (actual_port, _server_handle) = server::spawn(&bind_addr, store.clone())?;
     // Optional: zusätzlicher TLS-Listener (OMP_HTTPS=1), z. B. für die Handy-Kamera-Seite.
     if crate::https::enabled() {
+        let https_host = crate::https::public_host(&config.host);
         // `OMP_HTTPS_PORT` = fester TLS-Port (für Portweiterleitung, z. B. Crostini→ChromeOS);
         // ist er belegt (zweite Instanz), fällt der Node auf einen freien Port zurück.
         let fixed_port: u16 = std::env::var("OMP_HTTPS_PORT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
-        let cert_key = crate::https::load_or_create_cert(&config.host);
+        let cert_key = crate::https::load_or_create_cert(&https_host);
         let retry_cert = cert_key.as_ref().ok().cloned();
         match cert_key.and_then(|(c, k)| {
             if fixed_port != 0 {
@@ -861,14 +862,14 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
             server::spawn_tls("0.0.0.0:0", actual_port, c, k).map_err(|e| e.to_string())
         }) {
             Ok((https_port, _h)) => {
-                crate::https::set_bound(&config.host, https_port);
-                eprintln!("omp-node-sdk: HTTPS auf Port {https_port} (https://{}:{https_port})", config.host);
+                crate::https::set_bound(&https_host, https_port);
+                eprintln!("omp-node-sdk: HTTPS auf Port {https_port} (https://{https_host}:{https_port})");
                 // Make-before-break (Umzug auf einen Host, auf dem die alte Instanz den festen Port noch hält):
                 // den festen Port später übernehmen, sobald er frei wird — Links, QR-Codes und offene Seiten
                 // zeigen auf ihn. Der Ausweich-Port bleibt offen, damit bereits geöffnete Seiten weiterlaufen.
                 if fixed_port != 0 && https_port != fixed_port {
                     if let Some((c, k)) = retry_cert {
-                        let host = config.host.clone();
+                        let host = https_host.clone();
                         let _ = std::thread::Builder::new().name("https-port-reclaim".into()).spawn(move || {
                             for _ in 0..300 {
                                 std::thread::sleep(std::time::Duration::from_secs(2));

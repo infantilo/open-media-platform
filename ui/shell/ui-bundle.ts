@@ -118,7 +118,9 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
   frame.setAttribute("data-role", "isolated-node-ui");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.style.cssText = "display:block;width:100%;height:320px;border:0;background:transparent;";
-  frame.src = url;
+  // Das Fragment übersteht die Umleitung nach dem Einlösen der Freigabe; die Oberfläche liest daraus ihre Ansicht.
+  const view = new URLSearchParams(location.search).get("view");
+  frame.src = view ? `${url}#view=${encodeURIComponent(view)}` : url;
   container.replaceChildren(frame);
   // Solange KI-Anträge möglich sind, läuft Node-Code nie ersatzweise in der Shell: dann erscheint ein Hinweis.
   const blocked = () => {

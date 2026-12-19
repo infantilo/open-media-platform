@@ -2308,6 +2308,28 @@ derselbe Browser läuft (maximiert startet dagegen nie automatisch wieder
 — das ist eine vorübergehende Fokus-Aktion, keine dauerhafte
 Layout-Entscheidung).
 
+**Fenster im eigenen Tab (⧉):** Jede Kachel lässt sich über ⧉ in der
+Titelleiste als eigener Browser-Tab öffnen, z. B. für einen zweiten
+Bildschirm. Beim Bildmischer öffnet **„PVW/PGM“** einen Tab, der nur den
+PST- und den PGM-Monitor zeigt. Oben links führt **„← Arbeitsplatz“** bzw.
+„← Workflow wechseln“ zurück, sofern es ein Ziel gibt.
+
+**Neue Quellen im Workflow:** Ein im geöffneten, laufenden Workflow
+gestarteter Dienst gehört zu diesem Workflow; der Automatic Multiviewer
+zeigt seine Bilder von selbst. Der Audiomischer legt für jede neue Quelle
+mit Bild und Ton einen **stummgeschalteten** Kanal an (Schalter
+„Auto-Kanäle“ in der Kopfzeile). Ein entfernter Kanal kommt nicht wieder.
+Reine Tonquellen legt man weiter mit „+ Kanal“ an. Der Bildmischer zeigt die
+Videoquellen des eigenen Workflows ohne Anheften („Workflow-Quellen
+automatisch“; abgeschaltet gilt wieder nur die angeheftete Auswahl).
+
+**Regieplatz-Anordnung:** Beim ersten Aufruf und mit „⊞ Alle anordnen“
+füllen die Fenster den Bildschirm: Bilder oben, Bild- und Tonmischer unten,
+Werkzeuge in einer Spalte rechts; Dienste ohne Oberfläche liegen in der
+Taskleiste. **„Anpassen“** (Standard an) verkleinert zu große Inhalte, bis
+sie ins Fenster passen. **„Einrasten“** (Standard aus) lässt Fenster beim
+Verschieben und Größenändern aneinander und am Rand einrasten.
+
 **Vorschau (👁):** Nodes mit Vorschaubild (z. B. Quelle) zeigen es in der
 Kachel nur auf Wunsch — der Schalter 👁 in der Titelleiste blendet die
 Live-Vorschau ein oder aus (Standard: aus, wird je Kachel gespeichert).

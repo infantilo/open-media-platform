@@ -2340,6 +2340,25 @@ The status is shown next to the host: "being emptied (n/m)", "empty" or "n not m
 
 The audio mixer crossfades during a source move (120 ms, linear): the new source first runs along at a hold sink; then it is led together with the old one into a small crossfade mixer at the channel input and the old one is faded out (processing, fader, PFL, sends remain untouched). The crossfade mixer then stays in the channel (15 ms latency, timestamps are preserved). Multichannel sources (e.g. 5.1) are re-hung the same way as long as old and new source have the same channel count; otherwise and for internal test tones the channel is rebuilt the classic way (short gap instead of permanent silence). Limit: further receiver nodes do not yet have a soft source change. The host "Orchestrator (local)" has no maintenance mode.
 
+### 9.0 Own browser tab, new sources
+
+- **⧉** in a tile's title bar opens that window in its own browser tab. On
+  the video mixer, **PVW/PGM** opens a tab with only the PST and PGM
+  monitors.
+- On first use and with **Arrange all** the windows fill the screen: pictures
+  on top, video and audio mixer below, tools in a right-hand column; services
+  without a UI sit in the taskbar. **Fit** (on by default) shrinks oversized
+  content, **Snap** (off by default) makes windows snap to each other and to
+  the edges.
+- **← Workstation** (or **← Switch workflow**) at the top left leads back.
+- A service started inside an opened, running workflow belongs to it, so the
+  Automatic Multiviewer shows its picture by itself. The audio mixer adds a
+  **muted** channel for every new source that has picture and sound (switch
+  **Auto channels** in the header). A removed channel does not come back.
+  Audio-only sources are still added with **+ Channel**. The video mixer shows
+  the video sources of its own workflow without pinning (**Workflow sources
+  automatically**; switched off, only the pinned ones show).
+
 ### 9.1 Switching workflow (Home button)
 
 If an operator is assigned to several workflows, the

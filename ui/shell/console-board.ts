@@ -26,7 +26,11 @@ import { deckSession } from "./streamdeck/session.ts";
 import type { ConsoleEntry } from "./console-view.ts";
 import {
   applyPreset,
-  computeTileGridLayout,
+  computeStudioLayout,
+  tileKind,
+  snapMove,
+  snapResize,
+  type Rect,
   type LayoutPreset,
   diffEntries,
   reconcileLayouts,
@@ -40,6 +44,8 @@ const FALLBACK_CONTAINER_WIDTH = 1200;
 const FALLBACK_CONTAINER_HEIGHT = 800;
 // Höhe des Knopfstreifens oben (Alle anordnen / Stream Deck): Kacheln beginnen darunter und werden nicht überdeckt.
 const TOOLBAR_HEIGHT = 36;
+// Freiraum unter der Anordnung für die Taskleiste minimierter Fenster und das Benutzerfeld.
+const TASKBAR_RESERVE = 40;
 
 interface Tile {
   wrapper: HTMLDivElement;
@@ -50,6 +56,7 @@ interface Tile {
   previewBtn: HTMLButtonElement;
   // Node liefert ein previewUrl-Bild (Schalter nur dann sichtbar); Vorschau selbst nur auf Wunsch.
   canPreview: boolean;
+  uiTag?: string;
   previewHandle?: MountedPreview;
   // Laufender Zustand; wird zusätzlich als `TileLayout.maximized` mit dem Layout gespeichert (Nutzerfund 2026-11-12:
   // ein maximiertes, gespeichertes Fenster blieb beim Aufruf klein) und von #restoreMaximized wieder hergestellt.
@@ -81,6 +88,15 @@ function ensureWindowButtonCss() {
   document.head.append(s);
 }
 
+async function manifestTag(apiBase: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(`${apiBase}/ui/manifest.json`);
+    return res.ok ? ((await res.json()) as { tag?: string }).tag : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class ConsoleBoard extends HTMLElement {
   #workflowId: string | null = null;
   #entries: ConsoleEntry[] = [];
@@ -98,6 +114,8 @@ export class ConsoleBoard extends HTMLElement {
   // Höchstens eine Kachel gleichzeitig maximiert (klassisches
   // Fenster-Verhalten) — zweiter Klick auf "maximieren" woanders stellt
   // zuerst die vorherige Kachel wieder her.
+  #snap = false;
+  #fit = true;
   #maximizedRoleId: string | null = null;
   #resizeObserver?: ResizeObserver;
   // Vermeidet ein localStorage-Schreiben bei jedem Klick INNERHALB der
@@ -169,7 +187,35 @@ export class ConsoleBoard extends HTMLElement {
     delBtn.title = t("board.layoutDelete");
     delBtn.style.cssText = btnCss;
     delBtn.addEventListener("click", () => this.#deleteNamedPreset());
-    toolbar.append(this.#presetSelect, saveBtn, delBtn, arrangeBtn);
+    const toggle = (key: string, fallback: boolean, label: string, title: string, role: string, apply: (on: boolean) => void) => {
+      const stored = localStorage.getItem(key);
+      let on = stored === null ? fallback : stored === "1";
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.title = title;
+      b.dataset.role = role;
+      b.style.cssText = btnCss;
+      const paint = () => {
+        b.setAttribute("aria-pressed", String(on));
+        b.style.background = on ? "var(--omp-accent-cyan)" : "var(--omp-surface-raised)";
+        b.style.color = on ? "var(--omp-bg)" : "var(--omp-text)";
+        apply(on);
+      };
+      b.addEventListener("click", () => {
+        on = !on;
+        localStorage.setItem(key, on ? "1" : "0");
+        paint();
+      });
+      paint();
+      return b;
+    };
+    const snapBtn = toggle("omp-console-board-snap", false, t("board.snap"), t("board.snapTitle"), "board-snap", (on) => (this.#snap = on));
+    const fitBtn = toggle("omp-console-board-fit", true, t("board.fit"), t("board.fitTitle"), "board-fit", (on) => {
+      this.#fit = on;
+      for (const roleId of this.#tiles.keys()) this.#fitTile(roleId);
+    });
+    toolbar.append(snapBtn, fitBtn, this.#presetSelect, saveBtn, delBtn, arrangeBtn);
     arrangeBtn.style.marginLeft = "6px";
     // Layouts gelten je Nutzer + Workflow (Browser-lokal, s. Moduldoku).
     whoami().then((w) => {
@@ -422,12 +468,15 @@ export class ConsoleBoard extends HTMLElement {
     this.#emptyMessage.style.display = entries.length === 0 ? "block" : "none";
 
     if (diff.toMount.length > 0) {
+      // Erster Aufruf ohne gespeicherte Anordnung: gleich den Regieplatz aufbauen statt kleiner Standardkacheln.
+      const firstUse = this.#tiles.size === 0 && Object.keys(this.#stored).length === 0;
       this.#seedFromStored(diff.toMount);
       this.#layouts = reconcileLayouts(entries, this.#layouts, this.clientWidth || FALLBACK_CONTAINER_WIDTH);
       this.#saveLayouts();
       await Promise.all(diff.toMount.map((entry) => this.#mountTile(entry)));
       this.#restoreMaximized();
       this.#renderTaskbar();
+      if (firstUse) this.#retileAll();
     }
 
     if (diff.toRemount.length > 0) {
@@ -446,8 +495,8 @@ export class ConsoleBoard extends HTMLElement {
     const header = document.createElement("div");
     header.title = t("board.dragMove");
     header.style.cssText =
-      "cursor:move;padding:6px 10px;background:var(--omp-surface-raised);border-bottom:1px solid var(--omp-border);" +
-      "display:flex;align-items:baseline;gap:6px;user-select:none;flex-shrink:0;" +
+      "cursor:move;padding:1px 6px;background:var(--omp-surface-raised);border-bottom:1px solid var(--omp-border);" +
+      "display:flex;align-items:center;gap:4px;user-select:none;flex-shrink:0;" +
       "white-space:nowrap;overflow:hidden;";
     const label = document.createElement("span");
     label.textContent = entry.nodeLabel;
@@ -474,7 +523,7 @@ export class ConsoleBoard extends HTMLElement {
     header.appendChild(spacer);
 
     const windowButtonStyle =
-      "flex-shrink:0;width:26px;height:22px;line-height:18px;padding:0;border:1px solid var(--omp-border);" +
+      "flex-shrink:0;width:22px;height:18px;line-height:14px;padding:0;border:1px solid var(--omp-border);" +
       "border-radius:0;background:var(--omp-surface);color:var(--omp-text);cursor:pointer;font-size:12px;" +
       "display:inline-flex;align-items:center;justify-content:center;";
     ensureWindowButtonCss();
@@ -494,6 +543,26 @@ export class ConsoleBoard extends HTMLElement {
     });
     header.appendChild(previewBtn);
 
+    // Jedes Fenster lässt sich als eigener Browser-Tab öffnen (zweiter Bildschirm); beim Mischer zusätzlich nur die Monitore.
+    const openTab = (query: string) =>
+      globalThis.open(`/console/${encodeURIComponent(entry.workflowId)}/${encodeURIComponent(entry.nodeRoleId)}${query}`, "_blank", "noopener");
+    const tabButton = (text: string, title: string, query: string) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.title = title;
+      b.style.cssText = windowButtonStyle;
+      b.className = "omp-win-btn";
+      b.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      b.addEventListener("click", () => openTab(query));
+      header.appendChild(b);
+      return b;
+    };
+    const monitorsBtn = tabButton("PVW/PGM", t("board.monitorsTitle"), "?view=monitors");
+    monitorsBtn.style.cssText = windowButtonStyle + "display:none;width:auto;padding:0 6px;font-size:10px;";
+    monitorsBtn.dataset.role = "open-monitors";
+    tabButton("⧉", t("board.newTab"), "").dataset.role = "open-tab";
+
     const minimizeBtn = document.createElement("button");
     minimizeBtn.type = "button";
     minimizeBtn.style.cssText = windowButtonStyle;
@@ -512,7 +581,7 @@ export class ConsoleBoard extends HTMLElement {
 
     const content = document.createElement("div");
     content.style.cssText =
-      "flex:1;min-height:0;overflow:auto;padding:8px;color:var(--omp-text);display:flex;flex-direction:column;gap:8px;";
+      "flex:1;min-height:0;overflow:auto;padding:2px;color:var(--omp-text);display:flex;flex-direction:column;gap:4px;";
 
     const resizeHandle = document.createElement("div");
     resizeHandle.title = t("board.dragResize");
@@ -535,6 +604,7 @@ export class ConsoleBoard extends HTMLElement {
     this.#updateWindowButtons(entry.nodeRoleId);
 
     await this.#loadTileContent(content, entry);
+    if (this.#tiles.get(entry.nodeRoleId)?.uiTag === "omp-video-mixer-me-panel") monitorsBtn.style.display = "inline-flex";
   }
 
   async #remountTileContent(entry: ConsoleEntry) {
@@ -584,9 +654,24 @@ export class ConsoleBoard extends HTMLElement {
 
     const bundleContainer = document.createElement("div");
     bundleContainer.style.cssText = "flex:1;min-height:0;";
+    bundleContainer.dataset.role = "tile-bundle";
     content.appendChild(bundleContainer);
 
     const mountedEl = await mountUIBundleEl(bundleContainer, entry.uiBundleUrl);
+    if (tile) {
+      // Bei isolierter Oberfläche (iframe) zählt der Rollenname des Manifests.
+      tile.uiTag = mountedEl
+        ? (mountedEl.localName === "iframe" ? (await manifestTag(entry.uiBundleUrl)) : mountedEl.localName)
+        : undefined;
+      // Inhalte entstehen nach und nach: kurz nach dem Einhängen und bei Größenänderung anpassen.
+      for (const ms of [800, 2500]) setTimeout(() => this.#fitTile(entry.nodeRoleId), ms);
+      let last = 0;
+      new ResizeObserver(([e]) => {
+        const w = Math.round(e.contentRect.width);
+        if (w !== last) this.#fitTile(entry.nodeRoleId);
+        last = w;
+      }).observe(tile.content);
+    }
     // Stream Deck (Kap. 40.4): geöffnete Node-UI = Tab am Gerät.
     if (mountedEl) deckSession.registerTab(entry.nodeRoleId, entry.nodeLabel, mountedEl, entry.uiBundleUrl.split("/").pop() ?? "");
     else deckSession.unregisterTab(entry.nodeRoleId);
@@ -734,17 +819,61 @@ export class ConsoleBoard extends HTMLElement {
   #retileAll() {
     if (this.#maximizedRoleId) this.#toggleMaximize(this.#maximizedRoleId);
     const roleIds = this.#entries.map((e) => e.nodeRoleId);
-    const grid = computeTileGridLayout(roleIds.length, this.clientWidth || FALLBACK_CONTAINER_WIDTH, (this.clientHeight || FALLBACK_CONTAINER_HEIGHT) - TOOLBAR_HEIGHT);
+    const kinds = roleIds.map((id) => {
+      const tile = this.#tiles.get(id);
+      const tag = tile?.uiTag;
+      // Ohne Bedienoberfläche, aber mit Bild (z. B. eine Quelle): ab in die Taskleiste, die Vorschau bleibt abrufbar.
+      return tileKind(tag);
+    });
+    const width = this.clientWidth || FALLBACK_CONTAINER_WIDTH;
+    // Unten Platz für die Taskleiste und das Benutzerfeld lassen.
+    const height = (this.clientHeight || FALLBACK_CONTAINER_HEIGHT) - TOOLBAR_HEIGHT - TASKBAR_RESERVE;
+    const rects = computeStudioLayout(kinds, width, height);
     roleIds.forEach((roleId, i) => {
       const layout = this.#layouts[roleId];
       const tile = this.#tiles.get(roleId);
       if (!layout || !tile) return;
-      Object.assign(layout, grid[i], { minimized: false, zIndex: layout.zIndex });
+      const rect = rects[i];
+      Object.assign(layout, rect ?? {}, { minimized: !rect });
       this.#applyLayout(tile.wrapper, layout);
       this.#updateWindowButtons(roleId);
     });
     this.#saveLayouts();
     this.#renderTaskbar();
+  }
+
+  // Zu große Bedienoberflächen verkleinern statt Rollbalken zu zeigen. Bilder passen ganz ins Fenster, Pulte höchstens
+  // auf 70 % (sonst unlesbar bzw. nicht mehr treffsicher), übrige Fenster nur nach der Breite.
+  #fitTile(roleId: string) {
+    const tile = this.#tiles.get(roleId);
+    const body = tile?.content.querySelector<HTMLElement>("[data-role=tile-bundle]");
+    if (!tile || !body) return;
+    const kind = tileKind(tile.uiTag);
+    const picture = kind === "picture";
+    const byHeight = kind !== "tool" && kind !== "none";
+    const floor = picture ? 0.3 : kind === "tool" ? 0.6 : 0.7;
+    // Isolierte Oberflächen kann nur ihr eigener Frame verkleinern (uiorigin/hostjs.go).
+    const frame = body.querySelector("iframe");
+    if (frame) {
+      if (frame.src) frame.contentWindow?.postMessage({ omp: "ui", type: "fit", on: this.#fit, picture, byHeight, floor }, new URL(frame.src).origin);
+      return;
+    }
+    const el = body.firstElementChild as HTMLElement | null;
+    if (!el) return;
+    el.style.zoom = "";
+    el.style.width = "";
+    if (!this.#fit || !body.clientWidth) return;
+    const w = body.clientWidth / Math.max(el.scrollWidth, 1);
+    const h = byHeight ? body.clientHeight / Math.max(el.scrollHeight, 1) : 1;
+    if (picture) {
+      if (h < 0.99) el.style.width = `${Math.max(floor, h) * 100}%`;
+    } else if (Math.min(w, h) < 0.99) {
+      el.style.zoom = Math.max(floor, Math.min(w, h)).toFixed(2);
+    }
+  }
+
+  #otherRects(roleId: string): Rect[] {
+    return Object.entries(this.#layouts).filter(([id, l]) => id !== roleId && !l.minimized && this.#tiles.has(id)).map(([, l]) => l);
   }
 
   // Pointer-Capture auf dem Element selbst (Titelleiste bzw. Resize-Griff)
@@ -772,8 +901,11 @@ export class ConsoleBoard extends HTMLElement {
         x: Math.max(0, startLayout.x + (mv.clientX - startX)),
         y: Math.max(0, startLayout.y + (mv.clientY - startY)),
       };
-      this.#layouts[roleId] = next;
-      this.#applyLayout(tile.wrapper, next);
+      const placed = this.#snap
+        ? { ...next, ...snapMove(next, this.#otherRects(roleId), this.clientWidth, this.clientHeight - TOOLBAR_HEIGHT) }
+        : next;
+      this.#layouts[roleId] = placed;
+      this.#applyLayout(tile.wrapper, placed);
     };
     const onUp = () => {
       header.removeEventListener("pointermove", onMove);
@@ -801,8 +933,11 @@ export class ConsoleBoard extends HTMLElement {
         width: Math.max(MIN_TILE_WIDTH, startLayout.width + (mv.clientX - startX)),
         height: Math.max(MIN_TILE_HEIGHT, startLayout.height + (mv.clientY - startY)),
       };
-      this.#layouts[roleId] = next;
-      this.#applyLayout(tile.wrapper, next);
+      const placed = this.#snap
+        ? { ...next, ...snapResize(next, this.#otherRects(roleId), this.clientWidth, this.clientHeight - TOOLBAR_HEIGHT) }
+        : next;
+      this.#layouts[roleId] = placed;
+      this.#applyLayout(tile.wrapper, placed);
     };
     const onUp = () => {
       handle.removeEventListener("pointermove", onMove);

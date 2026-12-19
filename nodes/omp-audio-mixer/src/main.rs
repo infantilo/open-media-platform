@@ -25,7 +25,7 @@ mod routing;
 mod rules;
 mod uibundle;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -469,6 +469,10 @@ struct AudioMixerStore {
     channels: Arc<Mutex<Vec<ChannelState>>>,
     available_sources: Arc<Mutex<Vec<DiscoveredAudioSource>>>,
     next_seq: Arc<AtomicU64>,
+    /// „Kanäle automatisch anlegen“: neue Bildquellen mit Ton im eigenen Workflow bekommen selbst einen (stummen) Kanal.
+    auto_channels: AtomicBool,
+    /// Sender, für die schon entschieden wurde (Kanal angelegt oder vorhanden) — ein entfernter Kanal kommt nicht wieder.
+    auto_seen: Mutex<BTreeSet<String>>,
     /// Per `takeAt` bereits geplante AFV-Schaltungen (Quell-Node, Zustand, Zeitpunkt): das später
     /// eintreffende Tally-Ereignis desselben Takes darf die Rampe nicht noch einmal anstoßen.
     afv_scheduled: Mutex<HashMap<(String, bool), std::time::Instant>>,
@@ -666,6 +670,10 @@ impl ParamStore for AudioMixerStore {
             },
         ];
         let mut methods = vec![
+            MethodSpec {
+                name: "setAutoChannels".to_string(),
+                args: vec![MethodArg { name: "enabled".to_string(), kind: ParamType::Boolean }],
+            },
             MethodSpec {
                 name: "addChannel".to_string(),
                 args: vec![MethodArg {
@@ -1618,6 +1626,8 @@ impl AudioMixerStore {
             self.ducks.lock().expect("lock poisoned").iter().map(DuckState::to_json).collect();
         serde_json::json!({
             "channels": channel_docs,
+            "autoChannels": self.auto_channels.load(Ordering::Relaxed),
+            "autoSeen": *self.auto_seen.lock().expect("lock poisoned"),
             "groups": group_docs,
             "duckRules": duck_docs,
             "scenes": self.scenes.lock().expect("lock poisoned").iter()
@@ -1644,6 +1654,13 @@ impl AudioMixerStore {
     /// einzelne offline Quelle soll kein Preset-Apply blockieren.
     fn restore_state(&self, doc: &Value) -> Result<(), ()> {
         let channel_docs = doc.get("channels").and_then(Value::as_array).ok_or(())?;
+        // Alt-Dokumente ohne diese Schlüssel: Automatik an, nichts vorgemerkt.
+        self.auto_channels.store(doc.get("autoChannels").and_then(Value::as_bool).unwrap_or(true), Ordering::Relaxed);
+        *self.auto_seen.lock().expect("lock poisoned") = doc
+            .get("autoSeen")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
 
         let existing_ids: Vec<String> = {
             let channels = self.channels.lock().expect("lock poisoned");
@@ -1875,6 +1892,11 @@ impl AudioMixerStore {
                 let ch = channels.remove(from);
                 let at = to.min(channels.len());
                 channels.insert(at, ch);
+                Ok(())
+            }
+            "setAutoChannels" => {
+                let enabled = args.get("enabled").and_then(Value::as_bool).ok_or(InvokeError::Unknown)?;
+                self.auto_channels.store(enabled, Ordering::Relaxed);
                 Ok(())
             }
             "removeChannel" => {
@@ -2729,6 +2751,8 @@ impl AudioMixerStore {
         let ml = *self.master_limiter.lock().expect("lock poisoned");
         let ctx = self.audio_ctx.lock().expect("lock poisoned").clone();
         serde_json::json!({
+            "autoChannels": self.auto_channels.load(Ordering::Relaxed),
+            "autoChannelsAvailable": own_workflow().is_some(),
             "channels": channels,
             "groups": self.groups.lock().expect("lock poisoned").iter().map(GroupState::to_json).collect::<Vec<_>>(),
             "duckRules": self.ducks.lock().expect("lock poisoned").iter().map(DuckState::to_json).collect::<Vec<_>>(),
@@ -3203,6 +3227,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         channels: channels.clone(),
         available_sources: available_sources.clone(),
         next_seq: Arc::new(AtomicU64::new(1)),
+        auto_channels: AtomicBool::new(true),
+        auto_seen: Mutex::new(BTreeSet::new()),
         afv_scheduled: Mutex::new(HashMap::new()),
         afv_on: Mutex::new(HashMap::new()),
         pipeline: pipeline_handle.clone(),
@@ -3326,6 +3352,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     handle.register_worker("media-automation", worker_heartbeat);
 
     let follow_video = audio_follow_video_loop(nats_url, channels, pipeline_handle, store_concrete.clone());
+    let auto_channels = auto_channel_loop(discovery_registry_url.clone(), store_concrete.clone());
     let discovery = discovery_loop(
         discovery_registry_url,
         own_sender_ids_for_discovery,
@@ -3412,6 +3439,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         }
         _ = follow_video => {
             eprintln!("omp-audio-mixer: audio-follow-video loop ended");
+        }
+        _ = auto_channels => {
+            eprintln!("omp-audio-mixer: Kanal-Automatik beendet");
         }
         _ = discovery => {
             eprintln!("omp-audio-mixer: discovery loop ended");
@@ -3789,6 +3819,122 @@ fn run_source_handover(
     }
 }
 
+/// Workflow, zu dem diese Instanz gehört (vom Orchestrator gesetzt); ohne ihn gibt es keine Kanal-Automatik.
+fn own_workflow() -> Option<String> {
+    std::env::var("OMP_WORKFLOW_ID").ok().filter(|w| !w.is_empty())
+}
+
+/// Ein Quell-Node: Name und seine MXL-Sender als (Sender-ID, Label, Flow-ID, ist Video).
+struct SourceNode {
+    label: String,
+    senders: Vec<(String, String, String, bool)>,
+}
+
+/// Je Node mit Bild UND Ton genau ein Ton-Sender (der erste nach Label): Kameras, Gäste, Zuspieler, Stream-Eingänge.
+/// Reine Tonquellen (Intercom-Mixe, Ausgänge anderer Mischer) legt der Bediener weiterhin selbst an.
+fn auto_candidates(nodes: &[SourceNode]) -> Vec<(String, String, String)> {
+    nodes
+        .iter()
+        .filter(|n| n.senders.iter().any(|s| s.3))
+        .filter_map(|n| {
+            let audio = n.senders.iter().filter(|s| !s.3).min_by(|a, b| a.1.cmp(&b.1))?;
+            Some((audio.0.clone(), n.label.clone(), audio.2.clone()))
+        })
+        .collect()
+}
+
+fn workflow_source_nodes(registry: &RegistryClient, workflow: &str) -> Result<Vec<SourceNode>, String> {
+    let members: HashMap<String, String> = registry
+        .list_nodes()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|n| n.tags.get(is04::WORKFLOW_TAG).is_some_and(|v| v.iter().any(|w| w == workflow)))
+        .map(|n| (n.id, n.label))
+        .collect();
+    let mut by_node: HashMap<String, SourceNode> = HashMap::new();
+    let mut device_node: HashMap<String, Option<String>> = HashMap::new();
+    for s in registry.list_senders().map_err(|e| e.to_string())? {
+        if s.transport != TRANSPORT_MXL {
+            continue;
+        }
+        let Some(node_id) = device_node
+            .entry(s.device_id.clone())
+            .or_insert_with(|| registry.get_device(&s.device_id).ok().map(|d| d.node_id))
+            .clone()
+        else {
+            continue;
+        };
+        let Some(node_label) = members.get(&node_id) else { continue };
+        let Some(flow_id) = s.flow_id else { continue };
+        let video = match registry.get_flow_format(&flow_id) {
+            Ok(f) if f == is04::FORMAT_VIDEO => true,
+            Ok(f) if f == is04::FORMAT_AUDIO => false,
+            _ => continue,
+        };
+        by_node
+            .entry(node_id)
+            .or_insert_with(|| SourceNode { label: node_label.clone(), senders: Vec::new() })
+            .senders
+            .push((s.id, s.label, flow_id, video));
+    }
+    let mut nodes: Vec<SourceNode> = by_node.into_values().collect();
+    nodes.sort_by(|a, b| a.label.cmp(&b.label));
+    Ok(nodes)
+}
+
+impl AudioMixerStore {
+    /// Legt für jede noch nicht gesehene Quelle einen stummgeschalteten Kanal an: nichts geht ohne Bediener auf Sendung.
+    fn add_auto_channels(&self, candidates: Vec<(String, String, String)>) {
+        let mut added = false;
+        for (sender_id, label, flow_id) in candidates {
+            if !self.auto_seen.lock().expect("lock poisoned").insert(sender_id.clone()) {
+                continue;
+            }
+            let mut channels = self.channels.lock().expect("lock poisoned");
+            if channels.iter().any(|c| c.source == sender_id) {
+                continue;
+            }
+            let seq = self.next_seq.fetch_add(1, Ordering::Relaxed);
+            let id = format!("ch{seq}");
+            let freq = channel_freq(seq);
+            let mut ch = ChannelState::new(id.clone(), label, freq);
+            ch.mute = true;
+            ch.source = sender_id;
+            self.pipeline.add_channel(id.clone(), pipeline::ChannelSource::Internal { freq });
+            self.pipeline.set_mute(id.clone(), true);
+            self.pipeline.set_channel_source(id, pipeline::ChannelSource::External { flow_id });
+            channels.push(ch);
+            added = true;
+        }
+        if added {
+            self.sync_engine();
+            self.apply_sends();
+        }
+    }
+}
+
+async fn auto_channel_loop(registry_url: String, store: Arc<AudioMixerStore>) {
+    let Some(workflow) = own_workflow() else {
+        return std::future::pending().await;
+    };
+    let registry = RegistryClient::new(registry_url);
+    // Erst nach der Wiederherstellung des gespeicherten Zustands, sonst entstünden dessen Kanäle doppelt.
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    let mut interval = tokio::time::interval(Duration::from_secs(3));
+    loop {
+        interval.tick().await;
+        if !store.auto_channels.load(Ordering::Relaxed) {
+            continue;
+        }
+        let (reg, wf) = (registry.clone(), workflow.clone());
+        match tokio::task::spawn_blocking(move || workflow_source_nodes(&reg, &wf)).await {
+            Ok(Ok(nodes)) => store.add_auto_channels(auto_candidates(&nodes)),
+            Ok(Err(e)) => eprintln!("omp-audio-mixer: Kanal-Automatik: {e}"),
+            Err(e) => eprintln!("omp-audio-mixer: Kanal-Automatik abgebrochen: {e}"),
+        }
+    }
+}
+
 async fn discovery_loop(
     registry_url: String,
     own_sender_ids: Vec<String>,
@@ -3876,6 +4022,17 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn auto_candidates_take_one_audio_sender_of_picture_sources() {
+        let s = |id: &str, label: &str, video: bool| (id.to_string(), label.to_string(), format!("f-{id}"), video);
+        let nodes = [
+            SourceNode { label: "Guest".into(), senders: vec![s("v", "Sender 1", true), s("b", "Sender 3", false), s("a", "Sender 2", false)] },
+            SourceNode { label: "Intercom".into(), senders: vec![s("m", "Mix 1", false)] },
+            SourceNode { label: "Mixer".into(), senders: vec![s("p", "PGM 1", true)] },
+        ];
+        assert_eq!(auto_candidates(&nodes), vec![("a".to_string(), "Guest".to_string(), "f-a".to_string())]);
+    }
 
     fn aux(kind: &str, exclude: &str, active: bool) -> AuxState {
         AuxState {

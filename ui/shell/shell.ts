@@ -423,7 +423,30 @@ async function renderShell(root: HTMLElement, username: string | null): Promise<
   // Die Engineering-Ansicht bringt ihre eigene Verbindungsanzeige mit.
   if (!root.querySelector("omp-app-shell")) watchOperatorConnection(root);
   if (username) mountUserWidget(root, username, homeHref, workstation, tiles);
+  mountHomeBar(root, homeHref, workstation);
   return { homeHref, workstation, tiles };
+}
+
+// Zurück-Knopf oben links in den Bedienansichten: der im Benutzer-Feld unten rechts wird leicht übersehen.
+function mountHomeBar(root: HTMLElement, homeHref: string | undefined, workstation: boolean) {
+  const view = root.firstElementChild as HTMLElement | null;
+  if (!homeHref || !view || !/^omp-console-(view|board)$/.test(view.localName)) return;
+  const bar = document.createElement("div");
+  bar.style.cssText =
+    "display:flex;flex-shrink:0;padding:4px var(--omp-space-2);background:var(--omp-surface);border-bottom:1px solid var(--omp-border);";
+  const link = document.createElement("a");
+  link.href = homeHref;
+  link.dataset.role = "home-bar";
+  link.textContent = `← ${t(workstation ? "op.home.back" : "auth.switchWorkflow").replace("🏠 ", "")}`;
+  link.style.cssText =
+    "font-family:var(--omp-font);font-size:var(--omp-font-size-sm);color:var(--omp-text);text-decoration:none;" +
+    "padding:4px 12px;border:1px solid var(--omp-border);background:var(--omp-surface-raised);";
+  bar.appendChild(link);
+  root.style.display = "flex";
+  root.style.flexDirection = "column";
+  view.style.flex = "1 1 0";
+  view.style.minHeight = "0";
+  root.prepend(bar);
 }
 
 // Bugfix 2026-07-27: eigener Leerzustand für einen reinen Operator mit

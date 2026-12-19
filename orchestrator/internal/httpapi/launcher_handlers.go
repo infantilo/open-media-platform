@@ -267,6 +267,9 @@ func handlePostInstance(svc LauncherService, authzStore AuthzChecker, ioPortStor
 			Domain string `json:"domain,omitempty"`
 			// TargetDomain: nur für omp-mxl-bridge — Domain der geschriebenen Flows (Ausgang).
 			TargetDomain string `json:"targetDomain,omitempty"`
+			// WorkflowID: Start aus einem geöffneten Workflow heraus. Der Node trägt dann dessen Tag, sonst blendet ihn z. B.
+			// der Multiviewer desselben Workflows aus (die Zugehörigkeit selbst entsteht über runtime-roles).
+			WorkflowID string `json:"workflowId,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
@@ -371,6 +374,13 @@ func handlePostInstance(svc LauncherService, authzStore AuthzChecker, ioPortStor
 			for k, v := range domainEnv {
 				extraEnv[k] = v
 			}
+		}
+
+		if body.WorkflowID != "" {
+			if extraEnv == nil {
+				extraEnv = map[string]string{}
+			}
+			extraEnv["OMP_WORKFLOW_ID"] = body.WorkflowID
 		}
 
 		var inst launcher.Instance

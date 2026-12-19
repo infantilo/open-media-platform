@@ -154,3 +154,99 @@ export function diffEntries<T extends ConsoleEntryLike>(previous: T[], next: T[]
 
   return { toMount, toRemount, toUnmount };
 }
+
+// ---- Regieplatz-Anordnung und Einrasten ----
+
+/** Funktion eines Fensters für die Anordnung: Bild oben, Bedienpulte unten, Werkzeuge in der Seitenspalte. */
+export type TileKind = "picture" | "switcher" | "audio" | "tool" | "none";
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function tileKind(tag: string | undefined): TileKind {
+  if (!tag) return "none";
+  if (tag.includes("audio-mixer") || tag.includes("lowlat-mixer")) return "audio";
+  if (tag.includes("video-mixer") || tag.includes("switcher")) return "switcher";
+  if (tag.includes("multiviewer") || tag.includes("viewer") || tag.includes("scope")) return "picture";
+  return "tool";
+}
+
+/**
+ * Füllt die Fläche lückenlos: oben die Bilder, unten Bild- und Tonmischer, Werkzeuge rechts in einer schmalen Spalte.
+ * Fehlt eine Gruppe, bekommen die übrigen ihren Platz. Ergebnis in der Reihenfolge von `kinds`; "none" bleibt null.
+ */
+export function computeStudioLayout(kinds: TileKind[], width: number, height: number, gap = 2): (Rect | null)[] {
+  const result: (Rect | null)[] = kinds.map(() => null);
+  const of = (k: TileKind) => kinds.flatMap((v, i) => (v === k ? [i] : []));
+  const pictures = of("picture");
+  const desks = [...of("switcher"), ...of("audio")];
+  const tools = of("tool");
+
+  const row = (ids: number[], x: number, y: number, w: number, h: number, weights: number[]) => {
+    const total = weights.reduce((a, b) => a + b, 0);
+    let left = x;
+    ids.forEach((id, n) => {
+      const last = n === ids.length - 1;
+      const cell = last ? x + w - left : Math.floor(((w - gap * (ids.length - 1)) * weights[n]) / total);
+      result[id] = { x: left, y, width: cell, height: h };
+      left += cell + gap;
+    });
+  };
+
+  const main = pictures.length + desks.length > 0;
+  const side = !main ? 0 : tools.length > 0 ? Math.min(360, Math.max(MIN_TILE_WIDTH, Math.floor(width * 0.2))) : 0;
+  const mainWidth = width - (side ? side + gap : 0);
+  if (pictures.length > 0 && desks.length > 0) {
+    const top = Math.floor(height * 0.44);
+    row(pictures, 0, 0, mainWidth, top, pictures.map(() => 1));
+    row(desks, 0, top + gap, mainWidth, height - top - gap, desks.map(() => 1));
+  } else {
+    const only = pictures.length > 0 ? pictures : desks;
+    if (only.length > 0) row(only, 0, 0, mainWidth, height, only.map(() => 1));
+  }
+  if (tools.length > 0) {
+    if (side) {
+      const cell = Math.floor((height - gap * (tools.length - 1)) / tools.length);
+      tools.forEach((id, n) => {
+        const y = n * (cell + gap);
+        result[id] = { x: width - side, y, width: side, height: n === tools.length - 1 ? height - y : cell };
+      });
+    } else {
+      computeTileGridLayout(tools.length, width, height).forEach((r, n) => (result[tools[n]] = r));
+    }
+  }
+  return result;
+}
+
+/** Nächste Kante innerhalb der Toleranz, sonst der Wert selbst. */
+function snapValue(value: number, edges: number[], tolerance: number): number {
+  let best = value;
+  let dist = tolerance + 1;
+  for (const e of edges) {
+    const d = Math.abs(e - value);
+    if (d < dist) [best, dist] = [e, d];
+  }
+  return best;
+}
+
+/** Verschieben: linke/rechte und obere/untere Kante rasten an Nachbarfenstern und am Rand ein. */
+export function snapMove(rect: Rect, others: Rect[], width: number, height: number, tolerance = 12, gap = 2): Rect {
+  const xs = [0, width - rect.width, ...others.flatMap((o) => [o.x, o.x + o.width + gap, o.x - rect.width - gap, o.x + o.width - rect.width])];
+  const ys = [0, height - rect.height, ...others.flatMap((o) => [o.y, o.y + o.height + gap, o.y - rect.height - gap, o.y + o.height - rect.height])];
+  return { ...rect, x: Math.max(0, snapValue(rect.x, xs, tolerance)), y: Math.max(0, snapValue(rect.y, ys, tolerance)) };
+}
+
+/** Größe ändern: rechte und untere Kante rasten ein. */
+export function snapResize(rect: Rect, others: Rect[], width: number, height: number, tolerance = 12, gap = 2): Rect {
+  const rights = [width, ...others.flatMap((o) => [o.x - gap, o.x + o.width])];
+  const bottoms = [height, ...others.flatMap((o) => [o.y - gap, o.y + o.height])];
+  return {
+    ...rect,
+    width: snapValue(rect.x + rect.width, rights, tolerance) - rect.x,
+    height: snapValue(rect.y + rect.height, bottoms, tolerance) - rect.y,
+  };
+}

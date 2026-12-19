@@ -7498,11 +7498,12 @@ export class FlowCanvas extends HTMLElement {
   /** Startet eine Instanz aus dem Startdialog. Liefert eine Fehlermeldung (Dialog bleibt offen) oder null bei Erfolg. */
   async #startInstance(startBody: StartBody): Promise<string | null> {
     const type = startBody.type;
+    const workflowId = this.#workflowEditId ?? undefined;
     try {
       const res = await apiFetch("/api/v1/instances", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(startBody),
+        body: JSON.stringify({ ...startBody, workflowId }),
       });
       if (!res.ok) {
         const text = await res.text();

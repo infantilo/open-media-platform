@@ -267,6 +267,12 @@ var de = {
   "op.state.failed": "fehlgeschlagen",
   "op.state.cancelled": "abgebrochen",
   "op.home.title": "Arbeitsplatz",
+  "board.snap": "Einrasten",
+  "board.snapTitle": "Fenster rasten beim Verschieben und Gr\xF6\xDFen\xE4ndern aneinander und am Rand ein",
+  "board.fit": "Anpassen",
+  "board.fitTitle": "Breite Bedienoberfl\xE4chen verkleinern, bis sie ins Fenster passen",
+  "board.newTab": "In neuem Browser-Tab \xF6ffnen",
+  "board.monitorsTitle": "PVW- und PGM-Monitor in neuem Browser-Tab \xF6ffnen",
   "op.home.workflows": "Workflows",
   "op.home.noWorkflow": "Zurzeit l\xE4uft kein Workflow, den Sie bedienen k\xF6nnen.",
   "op.home.tools": "Werkzeuge",
@@ -4144,6 +4150,12 @@ var en = {
   "op.state.failed": "failed",
   "op.state.cancelled": "cancelled",
   "op.home.title": "Workstation",
+  "board.snap": "Snap",
+  "board.snapTitle": "Windows snap to each other and to the edges while you move or resize them",
+  "board.fit": "Fit",
+  "board.fitTitle": "Shrink wide controls so they fit their window",
+  "board.newTab": "Open in a new browser tab",
+  "board.monitorsTitle": "Open PVW and PGM monitors in a new browser tab",
   "op.home.workflows": "Workflows",
   "op.home.noWorkflow": "No workflow you can operate is running right now.",
   "op.home.tools": "Tools",
@@ -8378,7 +8390,8 @@ async function mountIsolated(container, apiBase) {
   frame.setAttribute("data-role", "isolated-node-ui");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.style.cssText = "display:block;width:100%;height:320px;border:0;background:transparent;";
-  frame.src = url;
+  const view = new URLSearchParams(location.search).get("view");
+  frame.src = view ? `${url}#view=${encodeURIComponent(view)}` : url;
   container.replaceChildren(frame);
   const blocked = () => {
     const note = document.createElement("div");

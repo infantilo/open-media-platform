@@ -475,6 +475,7 @@ class ConsoleApp extends MixerApp {
     this.curvesBtn = tb(T2("curves"), T2("tipCurves"), () => { this.ui.curves = !this.ui.curves; this.saveUi(); this.applyCompact(); }, { "aria-pressed": "false" });
     this.top = h("header", { class: "c2-top" }, this.plate, this.clrBtn, this.sceneBar, this.sceneSaveBtn, h("span", { class: "c2-sp" }),
       tb(T2("addCh"), "", () => this.cmd("addChannel", { label: "" }).then(() => this.poll())),
+      (this.autoBtn = tb(T("x.autoCh"), T("x.autoChTip"), () => this.cmd("setAutoChannels", { enabled: !this.state.autoChannels }).then(() => this.poll()), { "aria-pressed": "false", hidden: "" })),
       tb(T("am5.eb7c90"), T("am5.902db1"), () => this.syncGroupChannels()),
       tb(T2("outs"), "", () => this.openOutputs()),
       tb(T2("afv"), "", () => this.openFollow()),
@@ -877,6 +878,10 @@ class ConsoleApp extends MixerApp {
     }
   }
   renderScenes() {
+    if (this.autoBtn) {
+      this.autoBtn.hidden = !this.state.autoChannelsAvailable;
+      this.autoBtn.setAttribute("aria-pressed", String(!!this.state.autoChannels));
+    }
     const key = JSON.stringify([this.state.scenes, this.state.audioContext.activeScene]);
     if (key === this.sceneKey) return;
     this.sceneKey = key;
