@@ -1,7 +1,10 @@
 # OGraf-Grafik (omp-ograf) als importierbares Microservice-Image: Node, Web-Renderer (GStreamer wpesrc / WPE-WebKit) und MXL-Laufzeit.
 # Vorlagen: was beim Bauen in `templates/` liegt (prepare.sh kopiert OMP_OGRAF_TEMPLATES, Standard data/ograf-templates); die eingebaute
 # Untertitel-Vorlage legt der Node selbst an.
-FROM docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+# Basis Debian trixie statt bookworm: build.sh kopiert das auf dem Host gebaute Binary hinein. Auf neueren Hosts (z. B. Ubuntu 26.04,
+# dort gibt es kein WPE mehr, der native Node startet nicht) verlangt es GLIBC_2.39, bookworm hat 2.36. Trixie hat glibc 2.41 und
+# liefert gstreamer1.0-wpe weiter (GStreamer 1.26); auf bookworm gebaute Binaries laufen darin ebenso.
+FROM docker.io/library/debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates libunwind8 libdw1 \
