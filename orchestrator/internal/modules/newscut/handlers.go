@@ -74,7 +74,75 @@ func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 		writeJSON(w, 200, map[string]any{"sources": list})
 	})
 	rt.Handle("GET "+base+"/graphics/templates", view, func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"templates": listTemplates(templatesDir())})
+		writeJSON(w, 200, map[string]any{"templates": s.templates(), "renderer": s.gfx.enabled()})
+	})
+	// Anbieter einer Vorlage festlegen (leer = automatisch)
+	rt.Handle("PUT "+base+"/graphics/templates/{id}/provider", edit, func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Provider string `json:"provider"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		id := r.PathValue("id")
+		found := false
+		for _, t := range listTemplates(templatesDir()) {
+			found = found || t.ID == id
+		}
+		if !found {
+			fail(w, ErrNotFound)
+			return
+		}
+		if err := s.providers.set(id, in.Provider); err != nil {
+			fail(w, err)
+			return
+		}
+		s.log(actor(r), "", "graphics_provider_set", map[string]any{"template": id, "provider": in.Provider})
+		writeJSON(w, 200, map[string]any{"templates": s.templates(), "renderer": s.gfx.enabled()})
+	})
+	// Standbild einer Grafik des Renderdienstes im Bild frame (ab Beginn der Grafik), mit ihren Marken: Grafikfenster, Scrubben.
+	rt.Handle("POST "+base+"/projects/{id}/graphics/preview", view, func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Graphic Gfx   `json:"graphic"`
+			Frame   int64 `json:"frame"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		p, err := s.st.get(r.Context(), r.PathValue("id"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		g := in.Graphic
+		if g.ID == "" {
+			g.ID = "preview"
+		}
+		if probs := validateGraphics([]Gfx{g}); len(probs) > 0 {
+			writeJSON(w, 422, map[string]any{"error": strings.Join(probs, "; ")})
+			return
+		}
+		if s.providerOf(s.templates(), g.Ref) != providerRenderer {
+			writeJSON(w, 422, map[string]any{"error": "Vorlage wird nicht vom Renderdienst gezeichnet"})
+			return
+		}
+		format, err := extFormat(p.Rate, p.Width, p.Height)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		png, err := s.gfx.preview(r.Context(), g, format, p.Rate, in.Frame)
+		if err != nil {
+			if errors.Is(err, errGraphicsService) && !errors.Is(err, ErrValidation) {
+				writeJSON(w, 502, map[string]any{"error": err.Error()})
+				return
+			}
+			fail(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		_, _ = w.Write(png)
 	})
 	rt.Handle("GET "+base+"/graphics/templates/{id}/scene", view, func(w http.ResponseWriter, r *http.Request) {
 		b, ok := readScene(templatesDir(), r.PathValue("id"))

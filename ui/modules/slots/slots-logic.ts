@@ -1,7 +1,7 @@
 // Reine Logik der Administration „Plätze und Anbieter“ (testbar ohne DOM).
 
 export interface SlotProv { kind: string; name: string; running: boolean; builtin?: boolean; profiles?: Record<string, number> }
-export interface SettingField { key: string; type: "integer" | "number" | "boolean" | "string"; label?: Record<string, string>; minimum?: number; maximum?: number; enum?: string[]; default?: unknown }
+export interface SettingField { key: string; type: "integer" | "number" | "boolean" | "string"; label?: Record<string, string>; minimum?: number; maximum?: number; enum?: string[]; default?: unknown; format?: string; secret?: boolean }
 export interface SlotRow {
   type: string; settings?: SettingField[]; kind: string; label?: Record<string, string>; providers: SlotProv[];
   binding: { provider: string; source: string; inline?: boolean }; warnings?: string[];
@@ -31,6 +31,13 @@ export function parseField(f: SettingField, raw: string | boolean): unknown {
   if (s === "") return undefined;
   if (f.type === "integer" || f.type === "number") return Number(s);
   return s;
+}
+
+/** Geheimnis-Feld (nur schreiben): Löschen → `null`, eingetippt → der Text, leer → `undefined` (das gespeicherte bleibt). */
+export function secretValue(typed: string, clear: boolean): string | null | undefined {
+  if (clear) return null;
+  const s = typed.trim();
+  return s === "" ? undefined : s;
 }
 
 /** Fehler je Feld aus der Antwort der Plattform (`fields`), sonst leer. */

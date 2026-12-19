@@ -25,6 +25,8 @@ type Module struct {
 	Media   Media  // nur Tests
 	// Jobs: Job-Dispatcher (Hostwahl, Sperren je Aufrufer, Anzeige unter „ffmpeg-Jobs“); nil = ffmpeg direkt starten.
 	Jobs *jobrun.Dispatcher
+	// SlotConfig: Einrichtung eines Platzes (Werte, Geheimnisse) — für den Grafik-Renderdienst im Platz `graphics`; nil = Dienst aus.
+	SlotConfig func(kind string) (map[string]any, map[string]string, error)
 
 	mu  sync.Mutex
 	svc *service
@@ -62,8 +64,10 @@ func (m *Module) service(d module.Deps) *service {
 	}
 	m.ctx, m.end = context.WithCancel(context.Background())
 	m.svc = &service{st: &store{db: d.DB}, dir: dir, tools: t, media: media, assets: m.Assets, audit: d.Audit,
-		voice: &voiceStore{dir: filepath.Join(dir, "voice"), tools: t},
-		proxy: newProxies(m.ctx, filepath.Join(dir, "proxies"), t, media)}
+		gfx:       newGfxServiceFrom(slotGfxConf(m.SlotConfig), filepath.Join(dir, "gfxcache")),
+		providers: &providerStore{path: filepath.Join(dir, "graphics-providers.json")},
+		voice:     &voiceStore{dir: filepath.Join(dir, "voice"), tools: t},
+		proxy:     newProxies(m.ctx, filepath.Join(dir, "proxies"), t, media)}
 	return m.svc
 }
 
@@ -86,9 +90,10 @@ func (*Module) Tiles() []module.UITile {
 	}}
 }
 
-// Provides: dieses Modul füllt den Platz „newscut“ (Anbieter Nr. 0).
+// Provides: dieses Modul füllt den Platz „newscut“ und als Anbieter Nr. 0 den Platz „graphics“ (Chromium im Orchestrator; der externe
+// Render-Dienst wird in den Einstellungen dieses Platzes eingerichtet).
 func (*Module) Provides() []slots.Provision {
-	return []slots.Provision{{Slot: "newscut", Profiles: map[string]int{"basis": 1}}}
+	return []slots.Provision{{Slot: "newscut", Profiles: map[string]int{"basis": 1}}, {Slot: "graphics", Profiles: map[string]int{"basis": 1}}}
 }
 
 // UI: Tab „News Cut“ nach dem Eingang.
@@ -119,6 +124,7 @@ func (m *Module) Start(ctx context.Context, d module.Deps) error {
 				return
 			case <-clean.C:
 				svc.proxy.Cleanup()
+				svc.gfx.prune()
 			case <-t.C:
 				if _, err := svc.runNextRender(ctx); err != nil && ctx.Err() == nil {
 					slog.Warn("newscut: Render-Arbeiter", "error", err)

@@ -86,6 +86,7 @@ type Module struct {
 		text string
 	}
 	loadedCache bool
+	secretKey   []byte // OMP_STORAGE_SECRET_KEY, für Geheimnisse der Plätze (settings.go)
 }
 
 func New(s Services) *Module {

@@ -23,6 +23,51 @@ type service struct {
 	proxy  *proxies
 	assets *asset.Store
 	audit  module.DomainAudit
+
+	gfx       *gfxService    // Renderdienst (Anbieter Nr. 1); nil/leer = aus
+	providers *providerStore // Festlegungen des Anbieters je Vorlage
+}
+
+// graphicLayers rendert die Grafiken des Dokuments, jede beim Anbieter ihrer Vorlage; Reihenfolge wie im Dokument (Stapelung).
+func (s *service) graphicLayers(ctx context.Context, d Doc, p Project, w, h int, dir string) ([]gfxLayer, error) {
+	if len(d.Graphics) == 0 {
+		return nil, nil
+	}
+	list := s.templates()
+	var own Doc
+	var ownIdx, extIdx []int
+	for i, g := range d.Graphics {
+		if s.providerOf(list, g.Ref) == providerRenderer {
+			extIdx = append(extIdx, i)
+		} else {
+			ownIdx = append(ownIdx, i)
+			own.Graphics = append(own.Graphics, g)
+		}
+	}
+	layers := make([]gfxLayer, len(d.Graphics))
+	if len(own.Graphics) > 0 {
+		l, err := renderGraphics(ctx, own, p.Rate, w, h, dir)
+		if err != nil {
+			return nil, err
+		}
+		for k, i := range ownIdx {
+			layers[i] = l[k]
+		}
+	}
+	if len(extIdx) > 0 {
+		format, err := extFormat(p.Rate, p.Width, p.Height)
+		if err != nil {
+			return nil, err
+		}
+		for _, i := range extIdx {
+			l, err := s.gfx.layer(ctx, d.Graphics[i], format, p.Rate)
+			if err != nil {
+				return nil, fmt.Errorf("Grafik „%s“: %w", d.Graphics[i].Label, err)
+			}
+			layers[i] = l
+		}
+	}
+	return layers, nil
 }
 
 func (s *service) resolve(ctx context.Context, ref string) (Source, error) {
@@ -69,7 +114,7 @@ func (s *service) requestRender(ctx context.Context, projectID, profile, actor s
 		return Render{}, nil, err
 	}
 	src := s.sources(ctx, p.Doc)
-	problems := Validate(p.Doc, p.Rate, src)
+	problems := append(Validate(p.Doc, p.Rate, src), s.extProblems(p.Doc, p)...)
 	if p.Doc.Length() == 0 {
 		problems = append(problems, "Die Zeitleiste ist leer")
 	}
@@ -134,7 +179,7 @@ func (s *service) render(ctx context.Context, r Render) (path, assetID string, e
 		w, h = prof.Width, prof.Height
 	}
 	gdir := filepath.Join(s.dir, "gfx", r.ID)
-	layers, err := renderGraphics(rctx, r.Doc, p.Rate, w, h, gdir)
+	layers, err := s.graphicLayers(rctx, r.Doc, p, w, h, gdir)
 	defer os.RemoveAll(gdir)
 	if err != nil {
 		return "", "", err

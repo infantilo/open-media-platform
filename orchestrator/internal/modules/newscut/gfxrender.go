@@ -63,7 +63,8 @@ type gfxAction struct {
 	Action    map[string]any `json:"action"`
 }
 
-// gfxSchedule: Einblenden bei 0, je Marke einen Schritt weiter, Ausblenden so, dass es am letzten Bild endet (wie gfx-logic.ts).
+// gfxSchedule: Einblenden bei 0, je Marke einen Schritt weiter, Ausblenden an der Aus-Marke oder so, dass es am letzten Bild
+// endet (wie gfx-logic.ts).
 func gfxSchedule(g Gfx, rate review.Rate, outMs float64) []gfxAction {
 	ms := func(f int64) int64 { return (f*1000*rate.Den + rate.Num/2) / rate.Num }
 	play := map[string]any{"type": "playAction", "params": map[string]any{}}
@@ -76,6 +77,9 @@ func gfxSchedule(g Gfx, rate review.Rate, outMs float64) []gfxAction {
 		}
 	}
 	stop := ms(g.Len) - int64(outMs)
+	if g.Out > 0 && g.Out < g.Len {
+		stop = ms(g.Out)
+	}
 	if stop < last {
 		stop = last
 	}

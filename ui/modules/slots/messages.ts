@@ -25,6 +25,9 @@ export const messages: Record<"de" | "en", Record<string, string>> = {
     "slotsv.settings.saved": "Einstellungen gespeichert.",
     "slotsv.settings.savedApplied": "Einstellungen gespeichert und vom Anbieter übernommen.",
     "slotsv.settings.error": "Einstellungen abgelehnt: {msg}",
+    "slotsv.secret.set": "gesetzt — leer lassen zum Behalten",
+    "slotsv.secret.unset": "nicht gesetzt",
+    "slotsv.secret.clear": "löschen",
     "slotsv.nodeHint": "Node-Plätze werden im Hauptkontrollraum (Hausformat → Austauschbare Funktionen) eingestellt.",
   },
   en: {
@@ -52,6 +55,9 @@ export const messages: Record<"de" | "en", Record<string, string>> = {
     "slotsv.settings.saved": "Settings saved.",
     "slotsv.settings.savedApplied": "Settings saved and accepted by the provider.",
     "slotsv.settings.error": "Settings rejected: {msg}",
+    "slotsv.secret.set": "set — leave empty to keep",
+    "slotsv.secret.unset": "not set",
+    "slotsv.secret.clear": "clear",
     "slotsv.nodeHint": "Node slots are set in the master control room (house format → replaceable functions).",
   },
 };
