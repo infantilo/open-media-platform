@@ -286,26 +286,26 @@ function mountUserWidget(root: HTMLElement, username: string, homeHref: string |
   dockUserWidget(root, widget);
 }
 
-// Bedienansichten: das feste Feld unten rechts lag über den Fenstern (deren Größen-Griff war dann nicht mehr erreichbar).
-// Es sitzt dort deshalb in der oberen Zeile: in der Knopfzeile des Kachel-Boards, sonst in einer eigenen Leiste.
+// Bedienansichten: als fester Kasten unten rechts lag das Feld über den Fenstern (deren Größen-Griff war dann nicht mehr
+// erreichbar). Es ist dort deshalb in allen Ansichten eine Fußzeile mit eigenem Platz unter dem Inhalt.
 function dockUserWidget(root: HTMLElement, widget: HTMLElement) {
-  const view = root.querySelector<HTMLElement>("omp-console-board, omp-console-view");
+  if (root.querySelector("omp-app-shell")) return;
+  const view = root.querySelector<HTMLElement>(":scope > :not([data-role=console-bar])");
   if (!view) return;
-  const toolbar = view.querySelector<HTMLElement>("[data-role=board-toolbar]");
+  root.style.display = "flex";
+  root.style.flexDirection = "column";
+  root.style.height = "100dvh";
+  view.style.flex = "1 1 0";
+  view.style.minHeight = "0";
+  // Konsolen verwalten ihr Rollen selbst; übrige Seiten (Arbeitsplatz, Auswahl) rollen über der Fußzeile.
+  if (!/^omp-console-(view|board)$/.test(view.localName)) view.style.overflow = "auto";
   widget.style.position = "static";
   widget.style.boxShadow = "none";
-  widget.style.pointerEvents = "auto";
-  widget.style.marginRight = "auto";
-  widget.style.padding = "1px var(--omp-space-2)";
-  if (toolbar) {
-    toolbar.prepend(widget);
-    return;
-  }
-  let bar = root.querySelector<HTMLElement>("[data-role=console-bar]");
-  if (!bar) bar = createConsoleBar(root, view);
-  widget.style.marginRight = "0";
-  widget.style.marginLeft = "auto";
-  bar.appendChild(widget);
+  widget.style.flexShrink = "0";
+  widget.style.justifyContent = "flex-end";
+  widget.style.borderWidth = "1px 0 0 0";
+  widget.style.padding = "2px var(--omp-space-2)";
+  root.appendChild(widget);
 }
 
 function createConsoleBar(root: HTMLElement, view: HTMLElement): HTMLElement {
