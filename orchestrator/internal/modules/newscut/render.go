@@ -153,6 +153,8 @@ func buildRender(d Doc, rate review.Rate, width, height int, prof RenderProfile,
 		maps = []string{"-map", "[vout]", "-map", "[al]", "-map", "[ar]"}
 	}
 	args = append(append(args, "-filter_complex", strings.Join(graph, ";")), maps...)
+	// Bildrate ausdrücklich: hinter concat ist sie ffmpeg 7 unbekannt, MXF fiele sonst auf 25 B/s zurück.
+	args = append(args, "-r", fmt.Sprintf("%d/%d", rate.Num, rate.Den))
 	args = append(args, prof.Codec...)
 	return append(args, out), nil
 }
