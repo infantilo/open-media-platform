@@ -115,6 +115,9 @@ export class ConsoleBoard extends HTMLElement {
   // Fenster-Verhalten) — zweiter Klick auf "maximieren" woanders stellt
   // zuerst die vorherige Kachel wieder her.
   #snap = false;
+  // Anordnung stammt unverändert von „Alle anordnen“: dann folgt sie der Größe des Boards (Fußzeile, Browserfenster).
+  #auto = false;
+  #autoHeight = 0;
   #scrollRoom?: HTMLDivElement;
   #fit = true;
   #maximizedRoleId: string | null = null;
@@ -245,6 +248,7 @@ export class ConsoleBoard extends HTMLElement {
     this.#resizeObserver = new ResizeObserver(() => {
       this.#positionTaskbar();
       if (this.#maximizedRoleId) this.#applyMaximizedSize(this.#maximizedRoleId);
+      else if (this.#auto && this.clientHeight !== this.#autoHeight) this.#retileAll();
     });
     this.#resizeObserver.observe(this);
     addEventListener("blur", this.#onWindowBlur);
@@ -292,11 +296,6 @@ export class ConsoleBoard extends HTMLElement {
   #positionTaskbar() {
     if (!this.#taskbar) return;
     this.#taskbar.style.top = `${this.scrollTop + this.clientHeight - 34}px`;
-    // Rechts Platz für das feste Benutzer-Widget (Abmelden) lassen.
-    const w = document.querySelector<HTMLElement>("[data-omp-user-widget]");
-    const r = this.getBoundingClientRect();
-    const overlap = w ? Math.max(0, r.right - w.getBoundingClientRect().left + 8) : 0;
-    this.#taskbar.style.right = `${overlap}px`;
   }
 
   // Unter dem untersten Fenster bleibt Platz zum Scrollen, damit dessen Größen-Griff nie unter der Taskleiste hängen bleibt.
@@ -333,7 +332,7 @@ export class ConsoleBoard extends HTMLElement {
     this.#taskbar.style.display = this.#taskbar.childElementCount > 0 ? "flex" : "none";
     this.#positionTaskbar();
     this.#updateScrollRoom();
-    // Widget wird ggf. erst nach dem Board eingehängt.
+    // Die Fußzeile wird ggf. erst nach dem Board eingehängt und verkürzt es.
     setTimeout(() => this.#positionTaskbar(), 300);
   }
 
@@ -412,6 +411,7 @@ export class ConsoleBoard extends HTMLElement {
   }
 
   #applyNamedPreset(name: string) {
+    this.#auto = false;
     const preset = this.#loadPresets()[name];
     if (!preset) return;
     if (this.#maximizedRoleId) this.#toggleMaximize(this.#maximizedRoleId);
@@ -780,6 +780,7 @@ export class ConsoleBoard extends HTMLElement {
   }
 
   #toggleMinimize(roleId: string) {
+    this.#auto = false;
     const layout = this.#layouts[roleId];
     const tile = this.#tiles.get(roleId);
     if (!layout || !tile) return;
@@ -793,6 +794,7 @@ export class ConsoleBoard extends HTMLElement {
   }
 
   #toggleMaximize(roleId: string) {
+    this.#auto = false;
     const layout = this.#layouts[roleId];
     const tile = this.#tiles.get(roleId);
     if (!layout || !tile) return;
@@ -867,6 +869,8 @@ export class ConsoleBoard extends HTMLElement {
     });
     this.#saveLayouts();
     this.#renderTaskbar();
+    this.#auto = true;
+    this.#autoHeight = this.clientHeight;
   }
 
   // Zu große Bedienoberflächen verkleinern statt Rollbalken zu zeigen. Bilder passen ganz ins Fenster, Pulte höchstens
@@ -912,6 +916,7 @@ export class ConsoleBoard extends HTMLElement {
   // Flow-Editor-Layout, ein `localStorage.setItem` bei jedem Pixel wäre
   // unnötiger Overhead).
   #onDragStart(ev: PointerEvent, roleId: string) {
+    this.#auto = false;
     ev.stopPropagation();
     const header = ev.currentTarget as HTMLElement;
     const tile = this.#tiles.get(roleId);
@@ -945,6 +950,7 @@ export class ConsoleBoard extends HTMLElement {
   }
 
   #onResizeStart(ev: PointerEvent, roleId: string) {
+    this.#auto = false;
     ev.stopPropagation();
     const handle = ev.currentTarget as HTMLElement;
     const tile = this.#tiles.get(roleId);
