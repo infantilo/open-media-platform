@@ -491,10 +491,19 @@ export class ConsoleBoard extends HTMLElement {
       this.#seedFromStored(diff.toMount);
       this.#layouts = reconcileLayouts(entries, this.#layouts, this.clientWidth || FALLBACK_CONTAINER_WIDTH);
       this.#saveLayouts();
-      await Promise.all(diff.toMount.map((entry) => this.#mountTile(entry)));
+      const mounts = diff.toMount.map((entry) => this.#mountTile(entry));
+      if (firstUse) {
+        // Nicht auf die Bundles warten: wer vorher neu lädt, behielte sonst die Standardkacheln als „seine“ Anordnung.
+        const tags = await Promise.all(diff.toMount.map((entry) => manifestTag(entry.uiBundleUrl)));
+        diff.toMount.forEach((entry, i) => {
+          const tile = this.#tiles.get(entry.nodeRoleId);
+          if (tile) tile.uiTag = tags[i];
+        });
+        this.#retileAll();
+      }
+      await Promise.all(mounts);
       this.#restoreMaximized();
       this.#renderTaskbar();
-      if (firstUse) this.#retileAll();
     }
 
     if (diff.toRemount.length > 0) {
