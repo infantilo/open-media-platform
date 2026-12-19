@@ -24,7 +24,7 @@ func mxlDomainPath() string { return podmanrun.MxlDomainPath() }
 
 func podmanEntryOf(e CatalogEntry) podmanrun.Entry {
 	return podmanrun.Entry{Type: e.Type, Image: e.Image, Command: e.Command, Env: e.Env, MxlAccess: e.MxlAccess,
-		MediaRead: e.MediaRead, HostNetwork: e.HostNetwork, ExtraPort: e.ExtraPort, DataDir: e.DataDir,
+		MediaRead: e.MediaRead, TemplateLibrary: e.TemplateLibrary, HostNetwork: e.HostNetwork, ExtraPort: e.ExtraPort, DataDir: e.DataDir,
 		MxlMountPath: e.MxlMountPath, KeepID: e.KeepID}
 }
 

@@ -1412,7 +1412,7 @@ The **Sign language avatar** node converts subtitles into German Sign Language (
 
 **Alarm symbol in the Flow Editor.** On the tile of an instance a ⚠ appears if it has crashed, has already been restarted or is offline; a click opens the diagnostics.
 
-**Nodes as container packages.** Auto subtitles, graphics (OGraf) and intercom can be packaged as a container image with all accessories (`deploy/container/build.sh <type>`, import `import.sh`, removal `uninstall.sh`). Removing deletes the image and — for the last version — the data volume of the node. The intercom container uses the host network so that WebRTC stays reachable. The standard installation still starts graphics and intercom as normal programs. The container packages are in the catalog alongside as "OGraf graphics (container)" and "Intercom (container)" (types `omp-ograf-pkg`, `omp-intercom-pkg`; import with `OMP_IMPORT_TYPE=omp-ograf-pkg sh deploy/container/import.sh omp-ograf`, removal with `uninstall.sh omp-ograf-pkg`).
+**Nodes as container packages.** Auto subtitles, graphics (OGraf) and intercom can be packaged as a container image with all accessories (`deploy/container/build.sh <type>`, import `import.sh`, removal `uninstall.sh`). Removing deletes the image and — for the last version — the data volume of the node. The intercom container uses the host network so that WebRTC stays reachable. The standard installation still starts graphics and intercom as normal programs. The container packages are in the catalog alongside as "OGraf graphics (container)" and "Intercom (container)" (types `omp-ograf-pkg`, `omp-intercom-pkg`; import with `OMP_IMPORT_TYPE=omp-ograf-pkg sh deploy/container/import.sh omp-ograf`, removal with `uninstall.sh omp-ograf-pkg`). If `OMP_OGRAF_TEMPLATES` is set for the orchestrator as an absolute path, "OGraf graphics (container)" mounts this template library (catalog field `templateLibrary`), so News Cut and the container see the same templates. Without it the templates stay in the container's data volume. Distributions without WPE (e.g. Ubuntu 26.04) use this package for graphics.
 
 ## 5g-3. Timecode (SMPTE ST 12-2) and offset measurement
 
@@ -2129,7 +2129,7 @@ In this example the operator is entitled to operate all six roles via a workflow
   parameter `crosspoint.swapOnTransition`) swaps PGM and PST after CUT, AUTO and
   a completed T-bar pull: the previous program
   becomes the preset. A hot take on the PGM bus and time-scheduled changes
-  (`takeAt`) leave the preset unchanged.
+  (`takeAt`) leave the preset unchanged. Swapping is **on** for new mixers (saved states keep their setting). If the flow of the selected source is not readable yet, its key shows **⊘** and CUT, AUTO and the T-bar leave the program as it is instead of switching to black (automation can switch anyway with `force`).
   **Layout of a level:** on the left the buses PGM and PST (BLK first, then
   the pinned sources); below it a bar in three groups —
   **Sources** (dialog "Sources & DSK" for pinning/managing), **DSK**

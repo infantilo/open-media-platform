@@ -1528,7 +1528,7 @@ class NewsCutView extends HTMLElement {
     if (this.#tplEditor) return;
     const [instances, nodes] = await Promise.all([apiFetch("/api/v1/instances"), apiFetch("/api/v1/nodes")]);
     if (!instances.ok || !nodes.ok) return void showToast(t("nc.playoutDenied"));
-    const ids = new Set(((await instances.json()) as { id: string; type: string }[]).filter((x) => x.type === "omp-ograf").map((x) => x.id));
+    const ids = new Set(((await instances.json()) as { id: string; type: string }[]).filter((x) => x.type === "omp-ograf" || x.type === "omp-ograf-pkg").map((x) => x.id));
     const node = ((await nodes.json()) as { id: string; online: boolean; instance_id?: string }[]).find((n) => n.online && n.instance_id && ids.has(n.instance_id));
     if (!node) return void showToast(t("nc.gfxEditNoNode"));
     const dlg = document.createElement("dialog");

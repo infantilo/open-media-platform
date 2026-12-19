@@ -1434,7 +1434,7 @@ Der Node **Gebärdensprach-Avatar** setzt Untertitel in Deutsche Gebärdensprach
 
 **Alarm-Symbol im Flow-Editor.** Auf der Kachel einer Instanz erscheint ein ⚠, wenn sie abgestürzt ist, schon neu gestartet wurde oder offline ist; ein Klick öffnet die Diagnose.
 
-**Nodes als Container-Pakete.** Auto-Untertitel, Grafik (OGraf) und Intercom lassen sich als Container-Image mit allem Zubehör paketieren (`deploy/container/build.sh <Typ>`, Import `import.sh`, Entfernen `uninstall.sh`). Das Entfernen löscht Image und – bei der letzten Version – das Datenvolumen des Nodes. Der Intercom-Container nutzt das Host-Netz, damit WebRTC erreichbar bleibt. Die Standard-Installation startet Grafik und Intercom weiterhin als normale Programme. Die Container-Pakete stehen daneben im Katalog als „OGraf Grafik (Container)“ und „Intercom (Container)“ (Typen `omp-ograf-pkg`, `omp-intercom-pkg`; Import mit `OMP_IMPORT_TYPE=omp-ograf-pkg sh deploy/container/import.sh omp-ograf`, Entfernen mit `uninstall.sh omp-ograf-pkg`).
+**Nodes als Container-Pakete.** Auto-Untertitel, Grafik (OGraf) und Intercom lassen sich als Container-Image mit allem Zubehör paketieren (`deploy/container/build.sh <Typ>`, Import `import.sh`, Entfernen `uninstall.sh`). Das Entfernen löscht Image und – bei der letzten Version – das Datenvolumen des Nodes. Der Intercom-Container nutzt das Host-Netz, damit WebRTC erreichbar bleibt. Die Standard-Installation startet Grafik und Intercom weiterhin als normale Programme. Die Container-Pakete stehen daneben im Katalog als „OGraf Grafik (Container)“ und „Intercom (Container)“ (Typen `omp-ograf-pkg`, `omp-intercom-pkg`; Import mit `OMP_IMPORT_TYPE=omp-ograf-pkg sh deploy/container/import.sh omp-ograf`, Entfernen mit `uninstall.sh omp-ograf-pkg`). Ist `OMP_OGRAF_TEMPLATES` beim Orchestrator als absoluter Pfad gesetzt, hängt „OGraf Grafik (Container)“ diese Vorlagenbibliothek ein (Katalogfeld `templateLibrary`); News Cut und Container sehen dann dieselben Vorlagen. Ohne die Angabe bleiben die Vorlagen im Datenvolumen des Containers. Distributionen ohne WPE (z. B. Ubuntu 26.04) nutzen für Grafik dieses Paket.
 
 ## 5g-3. Zeitcode (SMPTE ST 12-2) und Versatzmessung
 
@@ -2160,7 +2160,7 @@ bedienberechtigt:
   Parameter `crosspoint.swapOnTransition`) tauscht nach CUT, AUTO und
   abgeschlossenem T-Bar-Zug PGM und PST: das bisherige Programm wird
   zum Preset. Ein Hot-Take auf dem PGM-Bus und zeitgeplante Wechsel
-  (`takeAt`) lassen das Preset unverändert.
+  (`takeAt`) lassen das Preset unverändert. Der Tausch ist bei neuen Mischern **eingeschaltet** (gespeicherte Stände behalten ihre Einstellung). Ist der Flow der gewählten Quelle noch nicht lesbar, trägt ihre Taste **⊘** und CUT, AUTO und T-Bar lassen das Programm stehen, statt auf Schwarz zu schalten (Automation kann mit `force` trotzdem schalten).
   **Aufbau einer Ebene:** links die Busse PGM und PST (BLK zuerst, dann
   die angehefteten Quellen); darunter eine Leiste in drei Gruppen —
   **Quellen** (Dialog „Quellen & DSK" zum Anheften/Verwalten), **DSK**

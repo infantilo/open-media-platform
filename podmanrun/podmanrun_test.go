@@ -198,3 +198,13 @@ func TestDomainDefinitionID(t *testing.T) {
 		t.Fatalf("vorhandene Datei nicht gelesen: %q", got)
 	}
 }
+
+func TestTemplateLibraryMount(t *testing.T) {
+	t.Setenv("OMP_OGRAF_TEMPLATES", "/srv/vorlagen")
+	for _, on := range []bool{true, false} {
+		args := strings.Join(BuildArgs(Entry{Type: "x", Image: "img", TemplateLibrary: on}, Params{}, 1, 0), " ")
+		if strings.Contains(args, "/srv/vorlagen:/data/templates:z") != on {
+			t.Fatalf("on=%v: %s", on, args)
+		}
+	}
+}

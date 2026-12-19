@@ -158,6 +158,9 @@ type CatalogEntry struct {
 	// schreibgeschützt und mit gleichem Pfad ein — für Nodes, die Dateien lesen müssen, die der Orchestrator ihnen als Pfad nennt (Datei-Untertitel).
 	// Ohne gesetzte Umgebung wird nichts eingehängt. Vertrauens-Erweiterung wie MxlAccess: nur auf ausdrücklichen Eintrag.
 	MediaRead bool `json:"mediaRead,omitempty"`
+	// TemplateLibrary (nur runner:"podman") hängt die Grafik-Vorlagenbibliothek (OMP_OGRAF_TEMPLATES, absoluter Pfad) beschreibbar ein.
+	// Ohne gesetzte Umgebung nutzt der Container wie bisher die Vorlagen in seinem Datenvolumen. Opt-in wie MediaRead.
+	TemplateLibrary bool `json:"templateLibrary,omitempty"`
 	// HostNetwork (nur runner:"podman") startet den Container im Netz des Hosts (`--network=host`) statt im Bridge-Netz — für Nodes,
 	// die viele oder wechselnde UDP-Ports brauchen (WebRTC-Medienpfad der Intercom-Sprechstellen). Dann entfallen Port-Veröffentlichung
 	// und Adress-Umschreibung. Vertrauens-Erweiterung wie MxlAccess: nur auf ausdrücklichen Eintrag (admin-only Import).

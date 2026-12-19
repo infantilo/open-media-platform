@@ -49,6 +49,7 @@ const T = (() => {
       "close": "Schließen (Esc)",
       "closeAria": "Schließen",
       "noPicture": "kein Bild",
+      "noSignal": "Kein Bild von dieser Quelle: CUT/AUTO/T-Bar bleiben auf dem laufenden Programm.",
       "mismatch": "Abweichendes Format: {format} — Mixer: {own}",
       "takeAnyway": "Trotzdem schalten",
       "groupSources": "Quellen",
@@ -172,6 +173,7 @@ const T = (() => {
       "close": "Close (Esc)",
       "closeAria": "Close",
       "noPicture": "no picture",
+      "noSignal": "No picture from this source: CUT/AUTO/T-bar stay on the current program.",
       "mismatch": "Different format: {format} — mixer: {own}",
       "takeAnyway": "Take anyway",
       "groupSources": "Sources",
@@ -1148,16 +1150,18 @@ class OmpVideoMixerMePanel extends HTMLElement {
         // Formatabweichung (Nutzerwunsch 2026-09-30): Quelle hat andere
         // Auflösung/Bildrate als der Mixer — Warnsymbol + Tooltip.
         const health = sourceNodeId ? sourceHealth.get(sourceNodeId) : null;
-        const shownLabel = health ? `${health.severity === "error" ? "⛔" : "⚠"} ${entry.label}` : entry.mismatch ? `⚠ ${entry.label}` : entry.label;
+        const shownLabel = entry.noSignal ? `⊘ ${entry.label}` : health ? `${health.severity === "error" ? "⛔" : "⚠"} ${entry.label}` : entry.mismatch ? `⚠ ${entry.label}` : entry.label;
         const btn = reusable
           ? updateBusButton(reused, shownLabel, entry.senderId, sourceNodeId)
           : makeBusButton(call, shownLabel, entry.senderId, isProgram, sourceNodeId);
         const tips = [];
+        if (entry.noSignal) tips.push(T("noSignal"));
         if (health) tips.push(T("sourceProblem", { text: health.text }));
         if (entry.mismatch) tips.push(T("mismatch", { format: entry.format || "?", own: entry.mixerFormat || "?" }));
         if (tips.length) btn.title = tips.join("\n");
         else btn.removeAttribute("title");
         btn.style.boxShadow = health ? `inset 0 0 0 2px ${health.severity === "error" ? "#e74c3c" : "#e0a030"}` : "";
+        btn.style.opacity = entry.noSignal ? "0.45" : "";
         if (reused) existingButtons.delete(entry.senderId);
         btn.dataset.senderId = entry.senderId;
         btn.active = entry.senderId === activeId;
@@ -2340,7 +2344,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
           try {
             const [instRes, nodesRes] = await Promise.all([fetch("/api/v1/instances"), fetch("/api/v1/nodes")]);
             if (!instRes.ok || !nodesRes.ok) return;
-            const labels = new Set((await instRes.json()).filter((i) => i.type === "omp-ograf").map((i) => i.label));
+            const labels = new Set((await instRes.json()).filter((i) => i.type === "omp-ograf" || i.type === "omp-ograf-pkg").map((i) => i.label));
             const nodes = (await nodesRes.json()).filter((n) => labels.has(n.label));
             for (const n of nodes) {
               const tr = await fetch(`/api/v1/nodes/${n.id}/params/templates`);
@@ -2615,7 +2619,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
         const pinRank = (id) => { const k = pinned.indexOf(id); return k < 0 ? Number.MAX_SAFE_INTEGER : k; };
         const visibleInputs = inputs.filter((i) => alwaysVisible.has(i.senderId)).sort((a, b) => pinRank(a.senderId) - pinRank(b.senderId));
         touchSourceHealth(visibleInputs.map((i) => senderNodeId?.get(i.senderId)));
-        const entries = [{ label: "BLK", senderId: "" }, ...visibleInputs.map((i) => ({ label: shortLabel(i.label), senderId: i.senderId, format: i.format, mixerFormat: i.mixerFormat, mismatch: !!i.mismatch }))];
+        const entries = [{ label: "BLK", senderId: "" }, ...visibleInputs.map((i) => ({ label: shortLabel(i.label), senderId: i.senderId, format: i.format, mixerFormat: i.mixerFormat, mismatch: !!i.mismatch, noSignal: !!i.noSignal }))];
         // Nur dieses eine Hinweis-Element gezielt ersetzen (statt eines
         // vollen `innerHTML = ""`), damit `renderBusRow`s wiederverwendete
         // Knöpfe/Bilder unangetastet bleiben.

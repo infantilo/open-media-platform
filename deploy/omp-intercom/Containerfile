@@ -1,7 +1,7 @@
 # Intercom (omp-intercom) als importierbares Microservice-Image: Node, WebRTC-Medienpfad (GStreamer webrtcbin, Opus) und MXL-Laufzeit.
-# Gleiche Debian-Bookworm-glibc wie der Host-Build. Läuft im Netz des Hosts (Katalog: hostNetwork), weil die Sprechstellen
+# Basis Debian trixie: läuft mit Programmen, die auf bookworm, trixie oder Ubuntu 24.04 gebaut wurden (glibc ≤ 2.41). Läuft im Netz des Hosts (Katalog: hostNetwork), weil die Sprechstellen
 # den Medienpfad per UDP direkt zum Node aufbauen.
-FROM docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+FROM docker.io/library/debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates openssl libunwind8 libdw1 \

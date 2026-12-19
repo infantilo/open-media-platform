@@ -7,5 +7,6 @@
   "i18n": { "en": {"label": "OGraf Graphics", "description": "Renders an EBU OGraf graphics template (lower third, ticker etc.) as a fill+key MXL output for the video mixer DSK. The web renderer and the graphics templates are part of the package and run inside the node container; removing the node type removes everything.", "expectedResources": "moderate (web rendering per active template); image about 0.8 GB"} },
   "expectedResources": "moderat (Web-Rendering pro aktivem Template); Image ca. 0,8 GB",
   "mxlAccess": true,
+  "templateLibrary": true,
   "dataDir": "/data"
 }

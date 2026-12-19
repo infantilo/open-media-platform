@@ -785,6 +785,7 @@ fn level_get(store: &MixerStore, name: &str) -> Option<Value> {
             // (Mastereben kann so z. B. Ebene 2 als Quelle wählen).
             let own_id = &store.sender_ids[level];
             let inputs = store.inputs.lock().expect("lock poisoned");
+            let without_picture = store.pipeline.without_picture();
             Some(serde_json::json!(
                 inputs
                     .iter()
@@ -805,6 +806,7 @@ fn level_get(store: &MixerStore, name: &str) -> Option<Value> {
                             "alias": store.source_names.lock().expect("lock poisoned").get(&i.label),
                             "format": i.format.map(|f| f.describe()),
                             "mismatch": mismatch,
+                            "noSignal": without_picture.contains(&i.sender_id),
                             "mixerFormat": omp_node_sdk::is04::VideoFormat {
                                 width: store.width,
                                 height: store.height,
@@ -884,6 +886,10 @@ fn level_get(store: &MixerStore, name: &str) -> Option<Value> {
 }
 
 /// Optionaler gemeinsamer Schaltzeitpunkt (`takeAt`, Kap. 31.4): absoluter TAI-Zeitpunkt in ns.
+fn force_arg(args: &serde_json::Map<String, Value>) -> bool {
+    args.get("force").and_then(Value::as_bool) == Some(true)
+}
+
 fn take_at_arg(args: &serde_json::Map<String, Value>) -> Option<u64> {
     args.get("takeAt").and_then(Value::as_u64).filter(|v| *v > 0)
 }
@@ -957,7 +963,7 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
             Ok(())
         }
         "crosspoint.cut" => {
-            store.pipeline.cut_at(level, take_at_arg(args));
+            store.pipeline.cut_at(level, take_at_arg(args), force_arg(args));
             Ok(())
         }
         "crosspoint.take" => {
@@ -970,7 +976,7 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
             Ok(())
         }
         "crosspoint.autoTrans" => {
-            store.pipeline.auto_trans_at(level, take_at_arg(args));
+            store.pipeline.auto_trans_at(level, take_at_arg(args), force_arg(args));
             Ok(())
         }
         // Bug 4: Rate-Wahl-Tasten (6f/12f/25f/50f) — wirkt erst auf den
@@ -1685,7 +1691,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let pin_labels: Arc<Mutex<HashMap<String, String>>> = Arc::new(Mutex::new(HashMap::new()));
     let trans_rate: PerLevel<i32> =
         (0..level_count).map(|_| Arc::new(Mutex::new(DEFAULT_TRANS_RATE_FRAMES as i32))).collect();
-    let swap_on_transition: PerLevel<bool> = (0..level_count).map(|_| Arc::new(Mutex::new(false))).collect();
+    let swap_on_transition: PerLevel<bool> = (0..level_count).map(|_| Arc::new(Mutex::new(true))).collect();
     let next_transition: PerLevel<u8> = (0..level_count).map(|_| Arc::new(Mutex::new(pipeline::NEXT_BKGD))).collect();
     let transition_position: PerLevel<f64> = (0..level_count).map(|_| Arc::new(Mutex::new(0.0))).collect();
     let trans_kind: PerLevel<TransKind> = (0..level_count).map(|_| Arc::new(Mutex::new(TransKind::Mix))).collect();

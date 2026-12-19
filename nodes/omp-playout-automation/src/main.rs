@@ -3210,7 +3210,7 @@ fn take_on_targets(
     match transition {
         Transition::Cut => {
             mixer
-                .invoke("crosspoint.cut", at_args(serde_json::json!({})))
+                .invoke("crosspoint.cut", at_args(serde_json::json!({"force": true})))
                 .map_err(|e| format!("Mixer-crosspoint.cut fehlgeschlagen: {e}"))?;
         }
         Transition::Mix | Transition::VFade | Transition::FadeCut | Transition::CutFade => {
@@ -3231,7 +3231,7 @@ fn take_on_targets(
                     .map_err(|e| format!("Mixer-crosspoint.setTransRate fehlgeschlagen: {e}"))?;
             }
             mixer
-                .invoke("crosspoint.autoTrans", at_args(serde_json::json!({})))
+                .invoke("crosspoint.autoTrans", at_args(serde_json::json!({"force": true})))
                 .map_err(|e| format!("Mixer-crosspoint.autoTrans fehlgeschlagen: {e}"))?;
         }
     }

@@ -10,6 +10,10 @@ BIN="nodes/target/release/$NODE"
 MXL="third_party/mxl/build/Linux-GCC-Release/lib"
 for f in "$BIN" "$MXL/libmxl.so.1.1" "deploy/$NODE/Containerfile"; do [ -e "$f" ] || { echo "fehlt: $f" >&2; exit 1; }; done
 
+# Das Programm stammt vom Host: verlangt es eine neuere glibc, als die Image-Basis hat, startet der Container nicht — hier abbrechen.
+NEED=$(grep -ao 'GLIBC_2\.[0-9]*' "$BIN" | sed 's/GLIBC_2\.//' | sort -n | tail -1)
+HAVE=36; grep -q 'debian:trixie' "deploy/$NODE/Containerfile" && HAVE=41
+[ "${NEED:-0}" -le "$HAVE" ] || { echo "$BIN braucht GLIBC_2.$NEED, das Image hat 2.$HAVE — Programm auf einem älteren System bauen." >&2; exit 1; }
 CTX="deploy/$NODE/ctx"; rm -rf "$CTX"; mkdir -p "$CTX/node" "$CTX/mxl" "$CTX/licenses"
 cp "$BIN" "$CTX/node/"
 cp -a "$MXL"/libmxl.so* "$CTX/mxl/"

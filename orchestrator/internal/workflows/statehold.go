@@ -163,7 +163,7 @@ func (s *Service) RestoreHeldState(ctx context.Context, workflowID, role string)
 // autoRestoreNodeTypes: Node-Typen, deren gesicherter Stand reine Konfiguration ist (Ebenen, Layout-Bindungen) und nach
 // einem Absturz-Neustart ohne Bedienerentscheidung zurückgespielt wird. Ohne das verlor z. B. OGraf nach einem Absturz
 // die PIP-Kopplung (`follow`), bis jemand den Workflow stoppte und startete.
-var autoRestoreNodeTypes = map[string]bool{"omp-ograf": true}
+var autoRestoreNodeTypes = map[string]bool{"omp-ograf": true, "omp-ograf-pkg": true}
 
 // autoRestoreWindow: Schleifenschutz. Stürzt die Rolle binnen dieser Zeit nach dem automatischen Einspielen erneut ab,
 // kann der Stand der Grund sein — er bleibt dann gehalten (Bedienerentscheidung, wie bei allen übrigen Rollen).

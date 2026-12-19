@@ -53,7 +53,7 @@ func AutomationTargetEnv(def workflows.Definition, role workflows.Role) map[stri
 			set("OMP_PLAYOUT_TARGET_MIXER_LABEL", r.Name)
 		case "omp-audio-mixer":
 			set("OMP_PLAYOUT_TARGET_AUDIO_MIXER_LABEL", r.Name)
-		case "omp-ograf":
+		case "omp-ograf", "omp-ograf-pkg":
 			set("OMP_PLAYOUT_TARGET_GRAPHICS_LABEL", r.Name)
 		}
 	}

@@ -44,6 +44,9 @@ type Entry struct {
 	// KeepID: `--userns=keep-id` — der Container-Benutzer trägt die UID des aufrufenden Benutzers, damit er in die
 	// Host-Domain schreiben darf (rootless Podman bildet sonst auf Unter-UIDs ab).
 	KeepID bool
+	// TemplateLibrary hängt die Grafik-Vorlagenbibliothek des Betreibers (OMP_OGRAF_TEMPLATES, absoluter Pfad) nach
+	// /data/templates ein, damit News Cut, externer Renderer und Grafik-Container dieselben Vorlagen sehen.
+	TemplateLibrary bool
 }
 
 // Params sind die Laufzeitwerte eines Starts.
@@ -375,6 +378,11 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 		for _, d := range MediaMountPaths() {
 			args = append(args, "-v", d+":"+d+":ro")
 		}
+	}
+	if dir := os.Getenv("OMP_OGRAF_TEMPLATES"); e.TemplateLibrary && filepath.IsAbs(dir) {
+		// ":z" wie bei der MXL-Domain: gemeinsames Container-Label, damit Host und Container das Verzeichnis nutzen.
+		args = append(args, "-v", filepath.Clean(dir)+":/data/templates:z")
+		merged["OMP_OGRAF_TEMPLATES"] = "/data/templates"
 	}
 	// Platzhalter in Werten (Fremd-Funktionen mit eigener Konfiguration, die unseren OMP_*-Vertrag nicht kennen).
 	tpl := templateValues(merged, port, extraPort, mxlTarget, domainName)

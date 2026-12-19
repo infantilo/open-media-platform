@@ -493,9 +493,10 @@ enum Command {
     /// gehalten und übernimmt Programm/Preset des alten, sobald er Bilder liefert; erst danach verschwindet der alte.
     ReplaceInputs(Vec<(String, String)>),
     SelectPreset(usize, Option<String>),
-    Cut(usize),
+    /// `force` = auch auf eine Quelle ohne Bild schalten (Automation: ihr Flow entsteht oft erst beim Laden).
+    Cut(usize, bool),
     Take(usize, Option<String>),
-    AutoTrans(usize),
+    AutoTrans(usize, bool),
     /// Manueller T-Bar (`docs/END-GOAL-FEATURES.md` §3.4 Teil 2): `f64` ist
     /// die Zielposition 0..1, s. `PipelineHandle::set_transition_position`-
     /// Doku für die Endpunkt-Semantik (Abbruch bei <=0, Commit bei >=1).
@@ -542,6 +543,8 @@ pub struct PipelineHandle {
     flowed: Arc<Mutex<Vec<Option<Arc<AtomicBool>>>>>,
     /// Letztes PGM-Bild je Ebene (für den PGM-Monitor, `monitor.rs`); wird nach jedem Neuaufbau ersetzt.
     frames: Arc<Mutex<Vec<Arc<Mutex<Option<gst::Sample>>>>>>,
+    /// Eingänge ohne lesbaren Flow.
+    missing: Arc<Mutex<Vec<String>>>,
     /// output_delay (D8 Teil 3, ARCHITECTURE.md §15.1 Punkt 3/4): anders
     /// als `flowed` bewusst KEIN `Mutex<Option<...>>>`, das bei jedem
     /// Rebuild neu belegt wird — dieselben `Arc`s werden bei jedem
@@ -642,16 +645,16 @@ impl PipelineHandle {
         }
     }
 
-    pub fn cut_at(&self, level: usize, at_tai_ns: Option<u64>) {
-        self.send_at(at_tai_ns, Command::Cut(level));
+    pub fn cut_at(&self, level: usize, at_tai_ns: Option<u64>, force: bool) {
+        self.send_at(at_tai_ns, Command::Cut(level, force));
     }
 
     pub fn take_at(&self, level: usize, sender_id: Option<String>, at_tai_ns: Option<u64>) {
         self.send_at(at_tai_ns, Command::Take(level, sender_id));
     }
 
-    pub fn auto_trans_at(&self, level: usize, at_tai_ns: Option<u64>) {
-        self.send_at(at_tai_ns, Command::AutoTrans(level));
+    pub fn auto_trans_at(&self, level: usize, at_tai_ns: Option<u64>, force: bool) {
+        self.send_at(at_tai_ns, Command::AutoTrans(level, force));
     }
 
     /// PGM-Hot-Cut (K3-Teil-2, `docs/END-GOAL-FEATURES.md` §3.5 offene
@@ -702,6 +705,10 @@ impl PipelineHandle {
     }
 
     /// `crosspoint.setSwapOnTransition`: PGM/PST nach CUT/AUTO/T-Bar tauschen.
+    pub fn without_picture(&self) -> Vec<String> {
+        self.missing.lock().expect("lock poisoned").clone()
+    }
+
     pub fn set_swap_on_transition(&self, level: usize, on: bool) {
         if let Some(f) = self.swap_on_transition.get(level) {
             f.store(on, Ordering::Relaxed);
@@ -2062,7 +2069,7 @@ fn attach_flip_probe(comp: &gst::Element, level: usize, frame_ns: u64) {
                             let _ = job.tx.send(Command::FlipDone(job.level, target));
                         }
                         None => {
-                            let _ = job.tx.send(Command::AutoTrans(job.level));
+                            let _ = job.tx.send(Command::AutoTrans(job.level, true));
                         }
                     }
                 }
@@ -2259,7 +2266,8 @@ fn missing_input_ids(inputs: &[DiscoveredInput], pads: &HashMap<String, gst::Pad
 /// `run()`s Monitor-Doku) direkt aus `missing_input_ids()`s Ergebnis —
 /// an beiden Stellen aufgerufen, an denen die Hauptschleife das ohnehin
 /// schon berechnet.
-fn report_missing_inputs(monitor: &omp_node_sdk::Monitor, missing: &[String]) {
+fn report_missing_inputs(monitor: &omp_node_sdk::Monitor, missing: &[String], shown: &Mutex<Vec<String>>) {
+    *shown.lock().expect("lock poisoned") = missing.to_vec();
     let delay = monitor.status_reporting_delay();
     let level = if missing.is_empty() { omp_node_sdk::HealthLevel::Healthy } else { omp_node_sdk::HealthLevel::Unhealthy };
     monitor.activity.observe(
@@ -3291,6 +3299,11 @@ fn apply_transition_frame(t: &TransPads, kind: TransKind, pos: f64) {
     }
 }
 
+/// Preset gewählt, aber sein Flow ist nicht lesbar: eine Überblendung dorthin ergäbe Schwarz.
+fn without_picture(preset: &Option<String>, missing: &[String]) -> bool {
+    preset.as_ref().is_some_and(|id| missing.contains(id))
+}
+
 /// Endzustand nach einer abgeschlossenen Überblendung: neues Bild
 /// vollflächig oben an Position 0, ausgehendes Bild ausgeblendet.
 /// Option "PGM/PST nach Übergang tauschen" (`PipelineHandle::
@@ -3522,7 +3535,7 @@ pub fn run(
 
     let trans_kind: Vec<Arc<AtomicU8>> = (0..level_count).map(|_| Arc::new(AtomicU8::new(TransKind::Mix.to_u8()))).collect();
     let trans_window: Vec<Arc<Mutex<Option<[i32; 4]>>>> = (0..level_count).map(|_| Arc::new(Mutex::new(None))).collect();
-    let swap_on_transition: Vec<Arc<AtomicBool>> = (0..level_count).map(|_| Arc::new(AtomicBool::new(false))).collect();
+    let swap_on_transition: Vec<Arc<AtomicBool>> = (0..level_count).map(|_| Arc::new(AtomicBool::new(true))).collect();
     let next_layers: Vec<Arc<AtomicU8>> = (0..level_count).map(|_| Arc::new(AtomicU8::new(NEXT_BKGD))).collect();
     // Ebenen-Rampen eines laufenden manuellen T-Bar-Zugs je Ebene (leer = keiner).
     let mut drag_layers: Vec<Vec<LayerRamp>> = vec![Vec::new(); level_count];
@@ -3570,6 +3583,8 @@ pub fn run(
     // `SourceBranch`es, ein Eingang fehlt also für ALLE Ebenen gleichzeitig
     // oder für keine).
     let mut missing_inputs: Vec<String> = Vec::new();
+    // Dieselbe Liste für die Bedienoberfläche (`crosspoint.inputs` → `noSignal`).
+    let missing_shown: Arc<Mutex<Vec<String>>> = Arc::default();
     let mut keyer_enabled: Vec<bool> = vec![false; level_count];
     let fading: Vec<Arc<AtomicBool>> = (0..level_count).map(|_| Arc::new(AtomicBool::new(false))).collect();
     let fade_threads: Vec<Arc<Mutex<Option<std::thread::JoinHandle<()>>>>> =
@@ -3588,6 +3603,7 @@ pub fn run(
         trans_window: trans_window.clone(),
         swap_on_transition: swap_on_transition.clone(),
         next_layers: next_layers.clone(),
+        missing: missing_shown.clone(),
         handover_pending: handover_pending.clone(),
     }));
 
@@ -3749,8 +3765,8 @@ pub fn run(
                 // bei laufender Überblendung: wie ein sofortiger Befehl.
                 let plan = match &*inner {
                     Command::Take(level, sender) => Some((*level, Some(sender.clone()))),
-                    Command::Cut(level) => preset.get(*level).map(|p| (*level, Some(p.clone()))),
-                    Command::AutoTrans(level) => Some((*level, None)),
+                    Command::Cut(level, _) => preset.get(*level).map(|p| (*level, Some(p.clone()))),
+                    Command::AutoTrans(level, _) => Some((*level, None)),
                     _ => None,
                 };
                 let armed = plan.and_then(|(level, cut_to)| {
@@ -3829,7 +3845,7 @@ pub fn run(
                             let _ = tx.send(Event::Error(w));
                         }
                         current_inputs = inputs;
-                        report_missing_inputs(&monitor, &missing_inputs);
+                        report_missing_inputs(&monitor, &missing_inputs, &missing_shown);
                         continue;
                     }
                     current_inputs = inputs;
@@ -3847,7 +3863,7 @@ pub fn run(
                                 .first()
                                 .map(|l| missing_input_ids(&current_inputs, &l.source_pads_fg))
                                 .unwrap_or_default();
-                            report_missing_inputs(&monitor, &missing_inputs);
+                            report_missing_inputs(&monitor, &missing_inputs, &missing_shown);
                             update_flowed(&flowed_slot, &frames_slot, &p);
                             active = Some(p);
                         }
@@ -3972,7 +3988,7 @@ pub fn run(
                     let _ = tx.send(Event::PresetChanged { level, preset: p.clone() });
                 }
             }
-            Ok(Command::Cut(level)) => {
+            Ok(Command::Cut(level, force)) => {
                 if auto_trans_running(&fade_threads, level) {
                     // Eine ECHT laufende Animation sofort abschließen
                     // statt überlagern (einfache Sperre) — ein bloß
@@ -3986,7 +4002,10 @@ pub fn run(
                     preset.get(level),
                     fading.get(level),
                 ) {
-                    let mask = next_layers.get(level).map_or(NEXT_BKGD, |m| m.load(Ordering::Relaxed));
+                    let mut mask = next_layers.get(level).map_or(NEXT_BKGD, |m| m.load(Ordering::Relaxed));
+                    if !force && without_picture(pre, &missing_inputs) {
+                        mask &= !NEXT_BKGD; // Programm bleibt auf der laufenden Quelle statt auf Schwarz
+                    }
                     // „Next Transition“: gewählte Key-Ebenen springen mit dem CUT (kippen ihren Zustand).
                     let ramps = plan_layers(mask & !NEXT_BKGD, level, p, &keyer_enabled, &pips);
                     if !ramps.is_empty() {
@@ -4066,7 +4085,7 @@ pub fn run(
                     let _ = tx.send(Event::TransitionPositionChanged { level, position: 0.0 });
                 }
             }
-            Ok(Command::AutoTrans(level)) => {
+            Ok(Command::AutoTrans(level, force)) => {
                 if auto_trans_running(&fade_threads, level) {
                     continue;
                 }
@@ -4078,7 +4097,10 @@ pub fn run(
                     fade_threads.get(level),
                     trans_rate_ms.get(level),
                 ) {
-                    let mask = next_layers.get(level).map_or(NEXT_BKGD, |m| m.load(Ordering::Relaxed));
+                    let mut mask = next_layers.get(level).map_or(NEXT_BKGD, |m| m.load(Ordering::Relaxed));
+                    if !force && without_picture(pre, &missing_inputs) {
+                        mask &= !NEXT_BKGD;
+                    }
                     let bg_run = mask & NEXT_BKGD != 0 && pre != prog;
                     let ramps = plan_layers(mask & !NEXT_BKGD, level, p, &keyer_enabled, &pips);
                     if !bg_run && ramps.is_empty() {
@@ -4187,7 +4209,7 @@ pub fn run(
                     let dragging = fading_l.load(Ordering::Acquire);
                     if !dragging {
                         let mask = next_layers.get(level).map_or(NEXT_BKGD, |m| m.load(Ordering::Relaxed));
-                        let bg = mask & NEXT_BKGD != 0 && pre != prog;
+                        let bg = mask & NEXT_BKGD != 0 && pre != prog && !without_picture(pre, &missing_inputs);
                         let ramps = plan_layers(mask & !NEXT_BKGD, level, p, &keyer_enabled, &pips);
                         if pos <= 0.0 || (!bg && ramps.is_empty()) {
                             // Ruheposition oder nichts zum Überblenden
@@ -4391,7 +4413,7 @@ pub fn run(
                 // ununterbrochen): dafür muss der Rohwert regelmäßig neu gemeldet werden, nicht nur beim
                 // Rebuild — sonst blieb nach einem erfolgreichen Retry die „nicht lesbar“-Meldung dauerhaft
                 // stehen (Start-Race-Befund 2026-10-07: Eingänge liefen längst, Status blieb Unhealthy).
-                report_missing_inputs(&monitor, &missing_inputs);
+                report_missing_inputs(&monitor, &missing_inputs, &missing_shown);
                 // Missing-Input-Retry (s. Doku bei `OLD_WRITER_DRAIN`/
                 // Nachtrag Bug 2): ohne diesen Zweig bliebe ein beim
                 // letzten Build übersprungener Eingang bis zur nächsten
@@ -4449,7 +4471,7 @@ pub fn run(
                         }
                     }
                     missing_inputs = still_missing;
-                    report_missing_inputs(&monitor, &missing_inputs);
+                    report_missing_inputs(&monitor, &missing_inputs, &missing_shown);
                 }
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
