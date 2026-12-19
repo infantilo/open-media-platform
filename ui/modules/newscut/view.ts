@@ -76,6 +76,7 @@ interface Proxy {
   error?: string;
 }
 
+import { type FocusArea, type KeyAction, keyAction, nextCut, nextRate } from "./keys-logic.ts";
 const FORMATS: [string, number, number, number, number][] = [
   ["1080p25", 25, 1, 1920, 1080],
   ["1080p50", 50, 1, 1920, 1080],
@@ -275,9 +276,9 @@ class NewsCutView extends HTMLElement {
   #undo: Clip[][] = [];
   #redo: Clip[][] = [];
   #lastClips: Clip[] = [];
-  // Wohin die Leertaste wirkt: zuletzt in die Zeitleiste geklickt → Zeitleiste abspielen, sonst Quelle
-  #focusTimeline = false;
-  #focusOutput = false;
+  // Bereich, auf den die Tastatur wirkt (zuletzt angeklickt, im Kopf des Bereichs markiert)
+  #focus: FocusArea = "source";
+  #focusBoxes: Partial<Record<FocusArea, HTMLElement>> = {};
   #playButton: HTMLButtonElement | null = null;
   #playingBoxes: { source?: HTMLElement; output?: HTMLElement; live?: HTMLElement } = {};
   #cursor = 0;
@@ -333,6 +334,7 @@ class NewsCutView extends HTMLElement {
   #direct = el("div", DIM + "min-height:1.4em;");
 
   connectedCallback() {
+    document.addEventListener("keydown", this.#onKey, true);
     if (!this.#previewFollow) this.#followPreview();
     deckTabRegister("newscut", "News Cut", this); // Stream Deck: Tab für diese Ansicht (Belegung: deck-logic.ts)
     this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px 56px;";
@@ -341,6 +343,7 @@ class NewsCutView extends HTMLElement {
     else void this.#showList();
   }
   disconnectedCallback() {
+    document.removeEventListener("keydown", this.#onKey, true);
     this.#closeGfxDialog("keep"); // Tab-Wechsel: nichts verwerfen, das Projekt bleibt „ungespeichert“
     this.#stopLive();
     this.#preview.pause();
@@ -559,11 +562,6 @@ class NewsCutView extends HTMLElement {
       btn(t("nc.addAtmo"), "nc-atmo", () => this.#add("over", ["a2"])),
     );
     const source = el("div", BOX + "flex:1;min-width:320px;");
-    source.onpointerdown = () => (this.#focusTimeline = this.#focusOutput = false);
-    this.#timeline.onpointerdown = () => {
-      this.#focusTimeline = true;
-      this.#focusOutput = false;
-    };
     source.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.source")), this.#player.video, this.#scrub, this.#marks, this.#sourceInfo, transport, actions);
 
     // Vorschau und Ausgabe
@@ -584,10 +582,6 @@ class NewsCutView extends HTMLElement {
     screen.append(this.#preview, this.#outStale);
     out.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.output")), screen, outputs, this.#jobs, this.#direct);
 
-    out.onpointerdown = () => {
-      this.#focusOutput = true;
-      this.#focusTimeline = false;
-    };
 
     const top = el("div", "display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;");
     top.append(material, source, out);
@@ -644,34 +638,121 @@ class NewsCutView extends HTMLElement {
     this.#playingBoxes = { source, output: out, live: monitor };
     this.#showPlaying();
 
-    this.onkeydown = (e) => {
-      if ((e.target as HTMLElement).matches("input,textarea,select")) return;
-      if (e.key === "i") this.#mark("in");
-      else if (e.key === "o") this.#mark("out");
-      else if (e.key === " ") {
-        e.preventDefault(); // sonst rollt die Seite
-        // Läuft etwas, hält die Leertaste es an; sonst startet sie den zuletzt angeklickten Bereich.
+    this.#focusBoxes = { source, output: out, timeline: line };
+    for (const [area, box, title] of [["source", source, source.firstElementChild], ["output", out, out.firstElementChild], ["timeline", line, tools.firstElementChild]] as const) {
+      box.addEventListener("pointerdown", () => this.#setFocusArea(area), { capture: true });
+      // Fester Platz (nur sichtbar/unsichtbar), damit beim Fokuswechsel nichts springt.
+      const badge = el("span", "margin-left:8px;padding:0 6px;font-size:var(--omp-font-size-xs);background:var(--omp-accent-cyan);color:var(--omp-bg);", `⌨ ${t("nc.focus")}`);
+      badge.dataset.role = "nc-focus";
+      badge.title = t("nc.keysHint");
+      title!.append(badge);
+    }
+    monitor.addEventListener("pointerdown", () => this.#setFocusArea("timeline"), { capture: true });
+    this.#setFocusArea(this.#focus);
+  }
+
+  // ---- Fokus und Tastatur ------------------------------------------------------
+
+  #setFocusArea(area: FocusArea) {
+    this.#focus = area;
+    for (const [name, box] of Object.entries(this.#focusBoxes)) {
+      const on = name === area;
+      box.style.borderColor = on ? "var(--omp-accent-cyan)" : "var(--omp-border)";
+      box.style.boxShadow = on ? "inset 0 0 0 1px var(--omp-accent-cyan)" : "";
+      box.toggleAttribute("data-focus", on);
+      const badge = box.querySelector<HTMLElement>("[data-role=nc-focus]");
+      if (badge) badge.style.visibility = on ? "visible" : "hidden";
+    }
+  }
+
+  // Auf dem Dokument statt auf dem Element: nach dem Neuzeichnen der Zeitleiste liegt der Browser-Fokus oft auf <body>.
+  #onKey = (e: KeyboardEvent) => {
+    const target = e.composedPath()[0] as HTMLElement;
+    const inside = target === document.body || this.contains(target);
+    if (!inside || !this.#data || !this.contains(this.#timeline) || !this.getClientRects().length || e.defaultPrevented) return;
+    // Texteingaben behalten ihre Tasten; Schieberegler und Häkchen nicht (sonst wäre die Tastatur nach dem Spulen tot).
+    if (target.matches?.("textarea,select,[contenteditable]") || (target.matches?.("input") && !/^(range|checkbox|radio|button)$/.test((target as HTMLInputElement).type))) return;
+    const action = keyAction(e);
+    if (!action) return;
+    e.preventDefault(); // sonst rollt die Seite bzw. der fokussierte Knopf löst zusätzlich aus
+    e.stopPropagation(); // und das <video> mit Bedienelementen schaltet nicht ein zweites Mal
+    this.#runKey(action);
+  };
+
+  #runKey(a: KeyAction) {
+    const p = this.#data!.project;
+    const fps = p.rate.num / p.rate.den;
+    const focus = this.#focus;
+    const media = focus === "output" ? this.#preview : this.#player.video;
+    switch (a.kind) {
+      case "playPause":
+        // Läuft etwas, hält die Taste es an; sonst startet sie den Bereich mit Fokus.
         if (this.#stopPlaying()) return;
-        if (this.#focusOutput && this.#preview.src) void this.#preview.play().catch(() => {});
-        else if (this.#focusTimeline) void this.#startLive(false);
-        else this.#player.toggle();
-      } else if ((e.key === "Delete" || e.key === "Backspace") && this.#selected) {
-        e.preventDefault();
-        this.#removeSelected(e.shiftKey); // Umschalt: Lücke schließen
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        this.#undoRedo(e.shiftKey);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        this.#undoRedo(true);
+        return this.#playFocused(1);
+      case "play": {
+        const running = focus === "timeline" ? !!this.#live : !media.paused;
+        if (focus === "timeline") return running ? undefined : void this.#startLive(false);
+        return this.#playFocused(running ? nextRate(media.playbackRate) : 1);
       }
-      else if (e.key === "ArrowLeft") this.#step(e.shiftKey ? -10 : -1);
-      else if (e.key === "ArrowRight") this.#step(e.shiftKey ? 10 : 1);
-      else if (e.key === "Enter") this.#live ? this.#stopLive() : void this.#startLive(false); // Zeitleiste live abspielen
-      else if (e.key === "Escape" && this.#stopPlaying()) { /* angehalten */ }
-      else return;
-      e.preventDefault();
-    };
+      case "stop":
+        return void this.#stopPlaying();
+      case "live":
+        return this.#live ? this.#stopLive() : void this.#startLive(false);
+      case "markIn":
+        return this.#mark("in");
+      case "markOut":
+        return this.#mark("out");
+      case "step":
+        return this.#moveBy(a.frames);
+      case "second":
+        return this.#moveBy(a.dir * Math.round(fps));
+      case "cut": {
+        if (focus !== "timeline") return this.#moveBy(a.dir * Math.round(fps));
+        this.#stopLive();
+        return this.#setCursor(nextCut(p.doc.clips.flatMap((c) => [c.at, clipEnd(c)]), this.#cursor, a.dir), 1e9);
+      }
+      case "jump": {
+        this.#stopPlaying();
+        const toEnd = a.to === "end";
+        if (focus === "timeline") return this.#setCursor(toEnd ? timelineLength(p.doc.clips) : 0, 1e9);
+        if (focus === "output") {
+          if (this.#preview.src) this.#preview.currentTime = toEnd ? this.#preview.duration || 0 : 0;
+          return;
+        }
+        return this.#player.seek(toEnd ? Number.MAX_SAFE_INTEGER : 0);
+      }
+      case "delete":
+      case "deleteRipple":
+        return this.#selected ? this.#removeSelected(a.kind === "deleteRipple") : undefined;
+      case "undo":
+      case "redo":
+        return this.#undoRedo(a.kind === "redo");
+      case "save":
+        return this.#dirty ? void this.#save() : undefined;
+    }
+  }
+
+  #playFocused(rate: number) {
+    if (this.#focus === "timeline") return void this.#startLive(false);
+    const media = this.#focus === "output" ? this.#preview : this.#player.video;
+    if (this.#focus === "output" && !this.#preview.src) return;
+    media.defaultPlaybackRate = rate; // bleibt beim Stückwechsel des Quellplayers erhalten
+    media.playbackRate = rate;
+    void media.play().catch(() => {});
+  }
+
+  #moveBy(frames: number) {
+    const p = this.#data!.project;
+    if (this.#focus === "timeline") {
+      this.#stopLive();
+      return this.#setCursor(this.#cursor + frames, 1e9);
+    }
+    if (this.#focus === "output") {
+      this.#preview.pause();
+      if (this.#preview.src) this.#preview.currentTime = Math.max(0, this.#preview.currentTime + frames * p.rate.den / p.rate.num);
+      return;
+    }
+    this.#step(frames);
   }
 
   // ---- Wiedergabe: es läuft immer nur ein Player ------------------------------
@@ -692,6 +773,7 @@ class NewsCutView extends HTMLElement {
   #stopPlaying(): boolean {
     const running = !!this.#live || !this.#player.video.paused || !this.#preview.paused;
     this.#stopLive();
+    for (const v of [this.#player.video, this.#preview]) v.defaultPlaybackRate = v.playbackRate = 1;
     this.#player.video.pause();
     this.#preview.pause();
     return running;
