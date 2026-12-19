@@ -1,3 +1,121 @@
+// ui/kit/guarded-frame.ts
+var WAIT_MS = 6e3;
+var TEXT = {
+  de: {
+    title: "Die Seite des Dienstes l\xE4dt nicht",
+    csp: "Der Browser blockiert das Einbetten dieser Adresse (Sicherheitsregel der Oberfl\xE4che). Bitte dem Administrator die Adresse nennen.",
+    cert: "Wahrscheinlich ist das selbst signierte Zertifikat noch nicht best\xE4tigt: \u201EIn neuem Tab \xF6ffnen\u201C, Warnung best\xE4tigen, dann \u201EErneut versuchen\u201C.",
+    reach: "Sonst ist die Adresse von diesem Ger\xE4t aus nicht erreichbar (Firewall, anderes Netz) oder der Dienst l\xE4uft nicht.",
+    mixed: "Diese Seite l\xE4uft \xFCber HTTPS, der Dienst nur \xFCber HTTP: der Browser l\xE4sst das nicht zu.",
+    open: "In neuem Tab \xF6ffnen",
+    retry: "Erneut versuchen",
+    show: "Trotzdem anzeigen"
+  },
+  en: {
+    title: "The service page does not load",
+    csp: "The browser blocks embedding this address (security policy of the UI). Please report the address to your administrator.",
+    cert: "Most likely the self-signed certificate is not accepted yet: \u201COpen in new tab\u201D, confirm the warning, then \u201CRetry\u201D.",
+    reach: "Otherwise the address is not reachable from this device (firewall, other network) or the service is not running.",
+    mixed: "This page uses HTTPS but the service only HTTP: the browser does not allow that.",
+    open: "Open in new tab",
+    retry: "Retry",
+    show: "Show anyway"
+  }
+};
+function frameProblems(url, pageProtocol, cspBlocked) {
+  if (cspBlocked) return [
+    "csp"
+  ];
+  if (url.startsWith("https:")) return [
+    "cert",
+    "reach"
+  ];
+  return pageProtocol === "https:" ? [
+    "mixed"
+  ] : [
+    "reach"
+  ];
+}
+function guardedFrame(url, opts) {
+  const L2 = TEXT[(document.documentElement.lang || "de").startsWith("en") ? "en" : "de"];
+  const box = document.createElement("div");
+  box.style.cssText = "position:relative;";
+  const frame = document.createElement("iframe");
+  frame.title = opts.title;
+  if (opts.allow) frame.setAttribute("allow", opts.allow);
+  frame.style.cssText = opts.css;
+  let ready = false;
+  let cspBlocked = false;
+  let overlay;
+  let timer;
+  const origin = new URL(url, location.href).origin;
+  const dispose = () => {
+    removeEventListener("message", onMessage);
+    document.removeEventListener("securitypolicyviolation", onViolation);
+    clearTimeout(timer);
+  };
+  const onMessage = (ev) => {
+    if (!box.isConnected) return dispose();
+    if (ev.source !== frame.contentWindow || ev.data?.omp !== "frame") return;
+    ready = true;
+    overlay?.remove();
+  };
+  const onViolation = (ev) => {
+    if (!ev.violatedDirective.startsWith("frame-src") || !ev.blockedURI.startsWith(origin)) return;
+    cspBlocked = true;
+    show();
+  };
+  const show = () => {
+    if (ready || !box.isConnected) return;
+    overlay?.remove();
+    overlay = document.createElement("div");
+    overlay.setAttribute("role", "alert");
+    overlay.dataset.role = "frame-problem";
+    overlay.style.cssText = "position:absolute;inset:0;overflow:auto;padding:14px;background:var(--omp-surface,#0f1522);color:var(--omp-text,#eaf0fa);border:1px solid var(--omp-error,#e57373);font:13px/1.4 var(--omp-font,system-ui,sans-serif);";
+    const h = document.createElement("strong");
+    h.textContent = L2.title;
+    const where = document.createElement("div");
+    where.style.cssText = "margin:4px 0;opacity:.7;font-family:ui-monospace,monospace;";
+    where.textContent = origin;
+    const list = document.createElement("ul");
+    list.style.cssText = "margin:8px 0;padding-left:18px;";
+    for (const p of frameProblems(url, location.protocol, cspBlocked)) {
+      const li = document.createElement("li");
+      li.textContent = L2[p];
+      list.append(li);
+    }
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = L2.open;
+    a.style.cssText = "color:var(--omp-accent-cyan,#19d3f3);margin-right:14px;";
+    const button = (text, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.style.cssText = "margin-right:8px;padding:4px 10px;border:1px solid var(--omp-border,#223049);border-radius:0;background:transparent;color:inherit;cursor:pointer;";
+      b.addEventListener("click", fn);
+      return b;
+    };
+    overlay.append(h, where, list, a, button(L2.retry, load), button(L2.show, () => overlay?.remove()));
+    box.append(overlay);
+  };
+  function load() {
+    ready = false;
+    cspBlocked = false;
+    overlay?.remove();
+    clearTimeout(timer);
+    frame.src = url;
+    timer = setTimeout(show, WAIT_MS);
+  }
+  addEventListener("message", onMessage);
+  document.addEventListener("securitypolicyviolation", onViolation);
+  box.append(frame);
+  load();
+  return box;
+}
+
 // ui/kit/visible-interval.ts
 function visibleInterval(fn, ms, hidden = () => globalThis.document?.hidden === true) {
   let last = Date.now();
@@ -461,11 +579,11 @@ var OmpIntercomPanel = class extends HTMLElement {
     hint.style.cssText = "opacity:.6;font-size:11px;";
     hint.textContent = D.cert;
     bar.append(a, st, hint);
-    const f = document.createElement("iframe");
-    f.src = p.url;
-    f.title = p.name;
-    f.setAttribute("allow", "microphone; autoplay");
-    f.style.cssText = "width:100%;max-width:980px;height:calc(100% - 40px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);";
+    const f = guardedFrame(p.url, {
+      title: p.name,
+      allow: "microphone; autoplay",
+      css: "width:100%;max-width:980px;height:calc(100vh - 60px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);"
+    });
     this.append(bar, f);
     void this.#status();
   }

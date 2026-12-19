@@ -2035,6 +2035,7 @@ func main() {
 		kit, _ := os.ReadFile(filepath.Join(cfg.UIDir, "dist", "node-ui-kit.js"))
 		uiSrv := &http.Server{Addr: cfg.UIOriginListen, Handler: httpapi.LimitRequests(uiMgr.Handler(uiorigin.Config{
 			Main: handler, ExtraPaths: cfg.UIIsolationExtra, HostJS: []byte(uiorigin.HostJS), DesignTokens: tokens, KitJS: kit,
+			NodeHosts: func() []string { return httpapi.NodeHosts(store.List()) },
 		}))}
 		httpapi.ConfigureServer(uiSrv)
 		go func() {

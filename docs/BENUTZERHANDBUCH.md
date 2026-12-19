@@ -3081,6 +3081,8 @@ Die Oberfläche kommt vom laufenden Intercom-Node. Läuft keine Instanz, meldet 
 
 **Hinweise:** Auslastung: Kodiert wird je *verschiedenem* Hörsignal, nicht je Hörer (alle Zuhörer einer Partyline teilen einen Encoder), Stille wird nicht gesendet. Gemessen auf einem 1,8-GHz-Laptop unter Last: etwa 7 % eines Kerns je angemeldetem Teilnehmer; ein Server ist deutlich schneller. Die Verzögerung im Haus hängt vor allem von Browser und Audiogerät ab (Kopfhörer am Gerät, kein Lautsprecher). Gespräche werden **nicht aufgezeichnet**. Kennzahlen unter `GET /metrics` (`omp_intercom_*`); bei überlastetem Rechner meldet der Dienst einen Alarm.
 
+**Sprechstelle lädt nicht:** Bleibt die eingebettete Sprechstelle aus, erscheint nach wenigen Sekunden an ihrer Stelle eine Erklärung mit den möglichen Ursachen (Zertifikat noch nicht bestätigt, Adresse nicht erreichbar, vom Browser blockiert) und den Knöpfen **In neuem Tab öffnen**, **Erneut versuchen** und **Trotzdem anzeigen**.
+
 ## 10c-6. PTZ-Kamera steuern (Schwenken, Neigen, Zoomen, Voreinstellungen)
 
 Der Node **PTZ-Kamera** (`omp-ptz`) führt eine Kamera mit Fernsteuerung über das Netz (VISCA über IP, UDP-Port 52381). Je Kamera eine Instanz starten; die Kamera-Adresse steht im Feld **Ziel** (Adresse oder Name, optional `:Port`) und wird mit **Übernehmen** gesetzt. Das Feld **Kamera** zeigt oben, ob die Kamera antwortet; ohne Antwort (rot) sind alle Bedienelemente wirkungslos außer **STOPP**. Der Hinweis **Simulator** (gelb) bedeutet: es ist keine echte Kamera angeschlossen.

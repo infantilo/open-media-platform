@@ -115,6 +115,8 @@ html.embed .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8
 <audio id="out" autoplay playsinline></audio>
 <script>
 (() => {
+  // Eingebettet (Konsole, Arbeitsplatz): melden, dass die Seite geladen ist (ui/kit/guarded-frame.ts).
+  if (parent !== window) parent.postMessage({ omp: 'frame', type: 'ready' }, '*');
   // ?lang=de|en (z. B. von der Handy-Kamera-Seite eingebettet) hat Vorrang vor der Browsersprache.
   const L = (new URLSearchParams(location.search).get('lang') || navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en';
   const T = {

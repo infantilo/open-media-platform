@@ -1,6 +1,7 @@
 // Kachel „Intercom“ der Operator-Konsole (Kapitel 47): öffnet die eigene Sprechstelle. Das Panel selbst liefert der
 // Intercom-Node (eigener Port, HTTPS wegen des Mikrofons) und wird hier eingebettet.
 
+import { guardedFrame } from "../../kit/guarded-frame.ts";
 import { apiFetch, t as tt } from "../host.ts";
 
 interface PanelEntry {
@@ -77,10 +78,11 @@ class IntercomTile extends HTMLElement {
     open.rel = "noopener";
     bar.append(open, el("span", "font-size:11px;color:var(--omp-text-dim);", tt("icom.tile.certHint")));
     this.append(bar);
-    const frame = el("iframe", "width:100%;max-width:980px;height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);");
-    frame.setAttribute("allow", "microphone; autoplay");
-    frame.src = p.url;
-    frame.title = p.name;
+    const frame = guardedFrame(p.url, {
+      title: p.name,
+      allow: "microphone; autoplay",
+      css: "width:100%;max-width:980px;height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);",
+    });
     this.append(frame);
   }
 }

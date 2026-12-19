@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/uiorigin"
 )
 
 // Sitzungs-Cookie (Audit 2026-10-23 H1): Node-Oberflächen laufen als JavaScript im Ursprung der Shell, und das Token lag in localStorage — ein
@@ -60,35 +62,35 @@ const shellCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsaf
 
 // withShellSecurityHeaders setzt CSP und Begleitkopfzeilen auf die ausgelieferte Shell (nicht auf die API: Antworten von Nodes können eigene Seiten tragen).
 // foreignPorts: Web-Ports der laufenden Fremdfunktionen (Katalogfeld foreign). Genau diese Ports desselben Rechners darf die Shell einbetten.
-func withShellSecurityHeaders(uiPort string, foreignPorts func() []int, next http.Handler) http.Handler {
+func withShellSecurityHeaders(uiPort string, foreignPorts func() []int, nodeHosts func() []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		csp := shellCSP
+		host := r.Host
+		if u, err := url.Parse("//" + r.Host); err == nil {
+			host = u.Hostname()
+		}
+		// Alle Quellen stehen in EINER frame-src-Direktive (eine zweite würde der Browser ignorieren).
+		frames := ""
 		if uiPort != "" {
-			// Isolierte Node-Oberflächen (internal/uiorigin) dürfen als iframe auf dem zweiten Ursprung eingebettet werden — nur dort.
+			// Isolierte Node-Oberflächen (internal/uiorigin) dürfen als iframe auf dem zweiten Ursprung eingebettet werden.
 			if strings.HasPrefix(uiPort, "origin:") {
-				csp += "; frame-src 'self' " + strings.TrimPrefix(uiPort, "origin:")
+				frames += " " + strings.TrimPrefix(uiPort, "origin:")
 			} else {
-				host := r.Host
-				if u, err := url.Parse("//" + r.Host); err == nil {
-					host = u.Hostname()
-				}
-				csp += "; frame-src 'self' http://" + host + ":" + uiPort + " https://" + host + ":" + uiPort
+				frames += " http://" + host + ":" + uiPort + " https://" + host + ":" + uiPort
 			}
 		}
 		if foreignPorts != nil {
-			if ports := foreignPorts(); len(ports) > 0 {
-				host := r.Host
-				if u, err := url.Parse("//" + r.Host); err == nil {
-					host = u.Hostname()
-				}
-				if !strings.Contains(csp, "frame-src") {
-					csp += "; frame-src 'self'"
-				}
-				for _, p := range ports {
-					csp += " http://" + host + ":" + strconv.Itoa(p)
-				}
+			for _, p := range foreignPorts() {
+				frames += " http://" + host + ":" + strconv.Itoa(p)
 			}
+		}
+		if nodeHosts != nil {
+			// Seiten der Dienste selbst (Intercom-Sprechstelle) auf deren eigenen Ports.
+			frames += uiorigin.FrameSources(host, nodeHosts())
+		}
+		csp := shellCSP
+		if frames != "" {
+			csp += "; frame-src 'self'" + frames
 		}
 		h.Set("Content-Security-Policy", csp)
 		h.Set("X-Content-Type-Options", "nosniff")

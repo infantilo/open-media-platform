@@ -4,6 +4,7 @@
 // Produktnamen. Eigenständiges Bundle (kein Zugriff auf die Shell außer dem Anmelde-Token) — es kommt vom Node selbst
 // (`/ui/bundle.js`).
 
+import { guardedFrame } from "../../kit/guarded-frame.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
 import { type DeckIO, intercomAdapter } from "./deck/adapter.ts";
 import type { Cmd, DeckState } from "./deck/logic.ts";
@@ -183,11 +184,11 @@ class OmpIntercomPanel extends HTMLElement {
     hint.style.cssText = "opacity:.6;font-size:11px;";
     hint.textContent = D.cert;
     bar.append(a, st, hint);
-    const f = document.createElement("iframe");
-    f.src = p.url;
-    f.title = p.name;
-    f.setAttribute("allow", "microphone; autoplay");
-    f.style.cssText = "width:100%;max-width:980px;height:calc(100% - 40px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);";
+    const f = guardedFrame(p.url, {
+      title: p.name,
+      allow: "microphone; autoplay",
+      css: "width:100%;max-width:980px;height:calc(100vh - 60px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);",
+    });
     this.append(bar, f);
     void this.#status();
   }

@@ -3038,6 +3038,8 @@ The interface is delivered by the running intercom node. Without an instance the
 
 **Notes:** load: encoding is done per *distinct* listening signal, not per listener (all listeners of a party line share one encoder), silence is not sent. Measured on a 1.8 GHz laptop under load: about 7 % of a core per logged-in participant; a server is much faster. The in-house delay depends mainly on browser and audio device (headphones on the device, no loudspeaker). Conversations are **not recorded**. Metrics at `GET /metrics` (`omp_intercom_*`); if the machine is overloaded the service reports an alarm.
 
+**Station does not load:** If the embedded station does not appear, after a few seconds an explanation takes its place with the likely causes (certificate not accepted yet, address not reachable, blocked by the browser) and the buttons **Open in new tab**, **Retry** and **Show anyway**.
+
 ## 10c-6. Controlling a PTZ camera (pan, tilt, zoom, presets)
 
 The node **PTZ camera** (`omp-ptz`) drives a camera with remote control over the network (VISCA over IP, UDP port 52381). Start one instance per camera; the camera address is in the field **Target** (address or name, optionally `:port`) and is set with **Apply**. The field **Camera** shows at the top whether the camera answers; without an answer (red) all controls are ineffective except **STOP**. The notice **Simulator** (yellow) means: no real camera is connected.

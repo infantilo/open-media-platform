@@ -97,6 +97,15 @@ function availableHeight(frame: HTMLElement): number {
   return Math.min(Math.floor(limit - frame.getBoundingClientRect().top), innerHeight);
 }
 
+async function manifestOf(apiBase: string): Promise<{ tag?: string } | undefined> {
+  try {
+    const res = await fetch(`${apiBase}/ui/manifest.json`);
+    return res.ok ? (await res.json()) as { tag?: string } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function mountIsolated(container: HTMLElement, apiBase: string): Promise<HTMLElement | null> {
   if (!(await isolationAvailable())) return null;
   // Nodes ohne eigene Oberfläche brauchen keinen iframe (und keine Fehlermeldung, wenn er nichts laden kann).
@@ -114,6 +123,8 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
     return null;
   }
   const frame = document.createElement("iframe");
+  // Die Sprechstelle steckt als weitere Seite darin: ohne diese Weitergabe bekäme sie kein Mikrofon.
+  if ((await manifestOf(apiBase))?.tag === "omp-intercom-panel") frame.setAttribute("allow", "microphone *; autoplay *");
   frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals");
   frame.setAttribute("data-role", "isolated-node-ui");
   frame.setAttribute("referrerpolicy", "no-referrer");

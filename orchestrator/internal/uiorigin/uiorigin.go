@@ -124,6 +124,8 @@ type Config struct {
 	HostJS, DesignTokens []byte
 	// KitJS: Kit-Elemente (omp-confirm/-prompt/-toast) für die Hülle, s. ui/shell/node-ui-kit.ts; leer = nicht ausgeliefert.
 	KitJS []byte
+	// NodeHosts: Rechnernamen der registrierten Nodes (für frame-src); darf nil sein.
+	NodeHosts func() []string
 }
 
 const hostPage = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/design-tokens.css"><style>html,body{margin:0;background:transparent;color:var(--omp-text,#e8eaed);font-family:var(--omp-font,system-ui,sans-serif)}</style><script type="module" src="/ui-host.js"></script></head><body><div id="mount"></div></body></html>`
@@ -134,14 +136,35 @@ const hostPage = `<!doctype html><html lang="de"><head><meta charset="utf-8"><me
 //go:embed pcm-worklet.js
 var pcmWorklet []byte
 
-func csp(r *http.Request) string {
+// hostPattern: nur Rechnernamen/Adressen dürfen in die CSP — die Werte stammen aus der Registry (sonst ließen sich Regeln einschleusen).
+var hostPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
+
+// FrameSources: Dienste liefern eingebettete Seiten auf eigenen Ports (Intercom-Sprechstelle). Erlaubt sind nur derselbe
+// Rechner (`host`) und die Rechner registrierter Nodes; ohne das blockiert die CSP sie und der Browser zeigt eine leere Fläche.
+// Ergebnis: Quellenliste für die Direktive frame-src (ohne 'self').
+func FrameSources(host string, nodeHosts []string) string {
+	out, seen := "", map[string]bool{}
+	for _, h := range append([]string{host}, nodeHosts...) {
+		if seen[h] || !hostPattern.MatchString(h) {
+			continue
+		}
+		seen[h] = true
+		if strings.Contains(h, ":") {
+			h = "[" + h + "]"
+		}
+		out += " http://" + h + ":* https://" + h + ":*"
+	}
+	return out
+}
+
+func csp(r *http.Request, nodeHosts []string) string {
 	host := r.Host
 	if h, _, err := splitHostPort(r.Host); err == nil {
 		host = h
 	}
 	// Einbetten dürfen nur Seiten desselben Rechners (die Shell auf dem anderen Port).
 	return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; " +
-		"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors http://" + host + ":* https://" + host + ":*"
+		"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors http://" + host + ":* https://" + host + ":*" + "; frame-src 'self'" + FrameSources(host, nodeHosts)
 }
 
 func splitHostPort(hp string) (string, string, error) {
@@ -160,7 +183,11 @@ func secure(r *http.Request) bool {
 func (m *Manager) Handler(cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	headers := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", csp(r))
+		var hosts []string
+		if cfg.NodeHosts != nil {
+			hosts = cfg.NodeHosts()
+		}
+		w.Header().Set("Content-Security-Policy", csp(r, hosts))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")

@@ -1077,7 +1077,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		(&agentActions{g: g, a: a, launcher: launcherSvc, isolated: options.uiIsolation != nil, audit: options.domainAudit}).register(mux)
 	}
 
-	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []int { return foreignWebPorts(launcherSvc) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
+	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []int { return foreignWebPorts(launcherSvc) }, func() []string { return NodeHosts(nodes.List()) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
 	return countRequests(reqCounters, noStoreForAPI(localizeEnglish(errorCodeHeader(agentGate(g, aiGuard, mux, supportReadOnly(g, mux))))))
 }
 
@@ -1381,4 +1381,15 @@ func nodeBinaryPaths(l interface {
 		}
 		return out, pids
 	}
+}
+
+// NodeHosts: Rechnernamen der registrierten Nodes (für die frame-src-Regel der Oberflächen).
+func NodeHosts(views []registry.NodeView) []string {
+	var out []string
+	for _, v := range views {
+		if u, err := url.Parse(v.APIBaseURL); err == nil && u.Hostname() != "" {
+			out = append(out, u.Hostname())
+		}
+	}
+	return out
 }

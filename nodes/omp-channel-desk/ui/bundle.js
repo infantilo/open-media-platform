@@ -8368,6 +8368,14 @@ function availableHeight(frame) {
   }
   return Math.min(Math.floor(limit - frame.getBoundingClientRect().top), innerHeight);
 }
+async function manifestOf(apiBase) {
+  try {
+    const res = await fetch(`${apiBase}/ui/manifest.json`);
+    return res.ok ? await res.json() : void 0;
+  } catch {
+    return void 0;
+  }
+}
 async function mountIsolated(container, apiBase) {
   if (!await isolationAvailable()) return null;
   if (!await hasUIBundle(apiBase)) return null;
@@ -8386,6 +8394,7 @@ async function mountIsolated(container, apiBase) {
     return null;
   }
   const frame = document.createElement("iframe");
+  if ((await manifestOf(apiBase))?.tag === "omp-intercom-panel") frame.setAttribute("allow", "microphone *; autoplay *");
   frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals");
   frame.setAttribute("data-role", "isolated-node-ui");
   frame.setAttribute("referrerpolicy", "no-referrer");
