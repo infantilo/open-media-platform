@@ -283,6 +283,43 @@ function mountUserWidget(root: HTMLElement, username: string, homeHref: string |
   // (z. B. Entfernen/Rendern im Schnitt). Operator-Ansichten behalten es offen (Stream-Deck-, MIDI-Knopf, Aufgaben-Badge).
   if (root.querySelector("omp-app-shell")) collapseUserWidget(widget, username);
   document.body.appendChild(widget);
+  dockUserWidget(root, widget);
+}
+
+// Bedienansichten: das feste Feld unten rechts lag über den Fenstern (deren Größen-Griff war dann nicht mehr erreichbar).
+// Es sitzt dort deshalb in der oberen Zeile: in der Knopfzeile des Kachel-Boards, sonst in einer eigenen Leiste.
+function dockUserWidget(root: HTMLElement, widget: HTMLElement) {
+  const view = root.querySelector<HTMLElement>("omp-console-board, omp-console-view");
+  if (!view) return;
+  const toolbar = view.querySelector<HTMLElement>("[data-role=board-toolbar]");
+  widget.style.position = "static";
+  widget.style.boxShadow = "none";
+  widget.style.pointerEvents = "auto";
+  widget.style.marginRight = "auto";
+  widget.style.padding = "1px var(--omp-space-2)";
+  if (toolbar) {
+    toolbar.prepend(widget);
+    return;
+  }
+  let bar = root.querySelector<HTMLElement>("[data-role=console-bar]");
+  if (!bar) bar = createConsoleBar(root, view);
+  widget.style.marginRight = "0";
+  widget.style.marginLeft = "auto";
+  bar.appendChild(widget);
+}
+
+function createConsoleBar(root: HTMLElement, view: HTMLElement): HTMLElement {
+  const bar = document.createElement("div");
+  bar.dataset.role = "console-bar";
+  bar.style.cssText =
+    "display:flex;align-items:center;flex-shrink:0;padding:4px var(--omp-space-2);background:var(--omp-surface);" +
+    "border-bottom:1px solid var(--omp-border);";
+  root.style.display = "flex";
+  root.style.flexDirection = "column";
+  view.style.flex = "1 1 0";
+  view.style.minHeight = "0";
+  root.prepend(bar);
+  return bar;
 }
 
 function collapseUserWidget(widget: HTMLElement, username: string) {
@@ -422,8 +459,8 @@ async function renderShell(root: HTMLElement, username: string | null): Promise<
 
   // Die Engineering-Ansicht bringt ihre eigene Verbindungsanzeige mit.
   if (!root.querySelector("omp-app-shell")) watchOperatorConnection(root);
-  if (username) mountUserWidget(root, username, homeHref, workstation, tiles);
   mountHomeBar(root, homeHref, workstation);
+  if (username) mountUserWidget(root, username, homeHref, workstation, tiles);
   return { homeHref, workstation, tiles };
 }
 
@@ -431,9 +468,6 @@ async function renderShell(root: HTMLElement, username: string | null): Promise<
 function mountHomeBar(root: HTMLElement, homeHref: string | undefined, workstation: boolean) {
   const view = root.firstElementChild as HTMLElement | null;
   if (!homeHref || !view || !/^omp-console-(view|board)$/.test(view.localName)) return;
-  const bar = document.createElement("div");
-  bar.style.cssText =
-    "display:flex;flex-shrink:0;padding:4px var(--omp-space-2);background:var(--omp-surface);border-bottom:1px solid var(--omp-border);";
   const link = document.createElement("a");
   link.href = homeHref;
   link.dataset.role = "home-bar";
@@ -441,12 +475,7 @@ function mountHomeBar(root: HTMLElement, homeHref: string | undefined, workstati
   link.style.cssText =
     "font-family:var(--omp-font);font-size:var(--omp-font-size-sm);color:var(--omp-text);text-decoration:none;" +
     "padding:4px 12px;border:1px solid var(--omp-border);background:var(--omp-surface-raised);";
-  bar.appendChild(link);
-  root.style.display = "flex";
-  root.style.flexDirection = "column";
-  view.style.flex = "1 1 0";
-  view.style.minHeight = "0";
-  root.prepend(bar);
+  createConsoleBar(root, view).appendChild(link);
 }
 
 // Bugfix 2026-07-27: eigener Leerzustand für einen reinen Operator mit

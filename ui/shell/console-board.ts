@@ -44,8 +44,8 @@ const FALLBACK_CONTAINER_WIDTH = 1200;
 const FALLBACK_CONTAINER_HEIGHT = 800;
 // Höhe des Knopfstreifens oben (Alle anordnen / Stream Deck): Kacheln beginnen darunter und werden nicht überdeckt.
 const TOOLBAR_HEIGHT = 36;
-// Freiraum unter der Anordnung für die Taskleiste minimierter Fenster und das Benutzerfeld.
-const TASKBAR_RESERVE = 40;
+// Freiraum unter der Anordnung für die Taskleiste minimierter Fenster.
+const TASKBAR_RESERVE = 36;
 
 interface Tile {
   wrapper: HTMLDivElement;
@@ -115,6 +115,7 @@ export class ConsoleBoard extends HTMLElement {
   // Fenster-Verhalten) — zweiter Klick auf "maximieren" woanders stellt
   // zuerst die vorherige Kachel wieder her.
   #snap = false;
+  #scrollRoom?: HTMLDivElement;
   #fit = true;
   #maximizedRoleId: string | null = null;
   #resizeObserver?: ResizeObserver;
@@ -156,6 +157,7 @@ export class ConsoleBoard extends HTMLElement {
     this.appendChild(document.createElement("omp-upcoming-start"));
 
     const toolbar = document.createElement("div");
+    toolbar.dataset.role = "board-toolbar";
     toolbar.style.cssText = `position:sticky;top:0;display:flex;justify-content:flex-end;align-items:center;box-sizing:border-box;height:${TOOLBAR_HEIGHT}px;padding:0 6px;z-index:1000000;pointer-events:none;`;
     const arrangeBtn = document.createElement("button");
     arrangeBtn.type = "button";
@@ -297,6 +299,21 @@ export class ConsoleBoard extends HTMLElement {
     this.#taskbar.style.right = `${overlap}px`;
   }
 
+  // Unter dem untersten Fenster bleibt Platz zum Scrollen, damit dessen Größen-Griff nie unter der Taskleiste hängen bleibt.
+  #updateScrollRoom() {
+    if (!this.#scrollRoom) {
+      this.#scrollRoom = document.createElement("div");
+      this.#scrollRoom.style.cssText = "position:absolute;left:0;width:1px;height:1px;pointer-events:none;";
+      this.appendChild(this.#scrollRoom);
+    }
+    const bottoms = Object.entries(this.#layouts)
+      .filter(([id, l]) => !l.minimized && this.#tiles.has(id))
+      .map(([, l]) => l.y + l.height);
+    const minimized = this.#taskbar.childElementCount > 0;
+    this.#scrollRoom.style.display = minimized ? "block" : "none";
+    this.#scrollRoom.style.top = `${Math.max(0, ...bottoms) + TOOLBAR_HEIGHT + TASKBAR_RESERVE - 1}px`;
+  }
+
   #renderTaskbar() {
     if (!this.#taskbar) return;
     this.#taskbar.replaceChildren();
@@ -315,6 +332,7 @@ export class ConsoleBoard extends HTMLElement {
     }
     this.#taskbar.style.display = this.#taskbar.childElementCount > 0 ? "flex" : "none";
     this.#positionTaskbar();
+    this.#updateScrollRoom();
     // Widget wird ggf. erst nach dem Board eingehängt.
     setTimeout(() => this.#positionTaskbar(), 300);
   }
@@ -911,6 +929,7 @@ export class ConsoleBoard extends HTMLElement {
       header.removeEventListener("pointermove", onMove);
       header.removeEventListener("pointerup", onUp);
       this.#saveLayouts();
+      this.#updateScrollRoom();
     };
     header.addEventListener("pointermove", onMove);
     header.addEventListener("pointerup", onUp);
@@ -943,6 +962,7 @@ export class ConsoleBoard extends HTMLElement {
       handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", onUp);
       this.#saveLayouts();
+      this.#updateScrollRoom();
     };
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", onUp);
