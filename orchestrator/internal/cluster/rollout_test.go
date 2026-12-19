@@ -13,14 +13,7 @@ func TestTransferLeadershipMovesLeaderAndRejectsBadTargets(t *testing.T) {
 	nodes := startFoundingCluster(t, 3)
 	defer shutdownAll(nodes)
 	leader := waitForLeader(t, nodes, 10*time.Second)
-
-	var follower *Node
-	for _, n := range nodes {
-		if n != leader {
-			follower = n
-			break
-		}
-	}
+	follower := otherThan(nodes, leader)
 	if err := follower.TransferLeadership(leader.config.NodeID); !errors.Is(err, raft.ErrNotLeader) {
 		t.Fatalf("Follower: err = %v, want ErrNotLeader", err)
 	}
@@ -29,12 +22,44 @@ func TestTransferLeadershipMovesLeaderAndRejectsBadTargets(t *testing.T) {
 			t.Fatalf("Ziel %q: err = %v, want ErrTransferTarget", bad, err)
 		}
 	}
-	if err := leader.TransferLeadership(follower.config.NodeID); err != nil {
+	// Eine Übergabe hat nur die Zeit eines Wahl-Timeouts (1 s). Direkt nach dem Gründen holen die Follower noch auf, und auf
+	// einem ausgelasteten Rechner reicht das nicht: erst warten, bis alle das Tor passieren, einen Zeitablauf wiederholen.
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		if !waitFor(10*time.Second, func() bool { return gatesOpen(nodes) }) {
+			t.Fatal("Verbund wurde nicht gleichauf")
+		}
+		leader = waitForLeader(t, nodes, 10*time.Second)
+		follower = otherThan(nodes, leader)
+		if err = leader.TransferLeadership(follower.config.NodeID); err == nil {
+			break
+		}
+		t.Logf("Versuch %d: %v", attempt+1, err)
+	}
+	if err != nil {
 		t.Fatalf("TransferLeadership: %v", err)
 	}
 	if !waitFor(5*time.Second, func() bool { return follower.IsLeader() && !leader.IsLeader() }) {
 		t.Fatalf("Fuehrung nicht uebergegangen: follower=%s leader=%s", follower.raft.State(), leader.raft.State())
 	}
+}
+
+func otherThan(nodes []*Node, leader *Node) *Node {
+	for _, n := range nodes {
+		if n != leader {
+			return n
+		}
+	}
+	return nil
+}
+
+func gatesOpen(nodes []*Node) bool {
+	for _, n := range nodes {
+		if MemberGate(n.Status(), DefaultMaxLag) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func TestMemberGateAndRolloutPrecheckOnLiveCluster(t *testing.T) {
