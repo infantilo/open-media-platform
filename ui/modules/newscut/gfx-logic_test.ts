@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { addStep, changeGfx, fmtDur, gfxAt, gfxRows, parseSteps, scheduleFor, sceneOutMs, timeMs } from "./gfx-logic.ts";
+import { addStep, changeGfx, fmtDur, gfxAt, gfxRows, parseSteps, scheduleFor, sceneOutMs, timeMs, restoreGfx, type Gfx } from "./gfx-logic.ts";
 
 const g = { id: "a", ref: "x", at: 50, len: 100 };
 
@@ -55,4 +55,14 @@ Deno.test("fmtDur", () => {
   assertEquals(fmtDur(112, 25), "00:04+12");
   assertEquals(fmtDur(50 * 75, 50), "01:15");
   assertEquals(fmtDur(25 * 3661, 25), "1:01:01");
+});
+
+Deno.test("Abbrechen stellt nur die Grafik des Fensters wieder her", () => {
+  const a: Gfx = { id: "a", ref: "x", at: 0, len: 10 };
+  const b: Gfx = { id: "b", ref: "x", at: 20, len: 10 };
+  const moved = { ...b, at: 40 };
+  const edited = [{ ...a, label: "neu" }, moved];
+  assertEquals(restoreGfx(edited, "a", a), [a, moved]);
+  assertEquals(restoreGfx(edited, "a", null), [moved]);
+  assertEquals(restoreGfx([moved], "a", a), [moved]);
 });

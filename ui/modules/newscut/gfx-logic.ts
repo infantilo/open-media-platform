@@ -17,6 +17,14 @@ export interface Gfx {
 export const gfxEnd = (g: Gfx): number => g.at + g.len;
 
 /**
+ * „Abbrechen“ im Grafikfenster: nur die Grafik des Fensters auf den Stand beim Öffnen zurück (null = eben neu angelegt, also
+ * entfernen). Alle anderen Grafiken bleiben, wie sie jetzt sind; wurde die Grafik inzwischen entfernt, bleibt sie entfernt.
+ */
+export function restoreGfx(gs: Gfx[], id: string, before: Gfx | null): Gfx[] {
+  return gs.flatMap((g) => g.id !== id ? [g] : before ? [before] : []);
+}
+
+/**
  * Zeile je Grafik auf der Grafikspur: überlagerte Grafiken liegen untereinander (erste freie Zeile nach Beginn), damit keine
  * die andere verdeckt. Platzhalter ohne Vorlage zählen mit.
  */

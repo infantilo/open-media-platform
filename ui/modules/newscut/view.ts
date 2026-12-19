@@ -6,9 +6,10 @@ import { layoutNewsCut, type NcAct, type NcDeckState, type NcLayout } from "./de
 import { clipVolume, laneAt } from "./live-logic.ts";
 import { GaplessAudio, unlockAudio } from "./gapless-audio.ts";
 import { buildFields, defaultsOf, type FieldEditor } from "../../kit/gfx-fields.ts";
-import { addStep, changeGfx, fmtDur, type Gfx, gfxEnd, gfxRows, parseSteps } from "./gfx-logic.ts";
+import { addStep, changeGfx, fmtDur, type Gfx, gfxEnd, gfxRows, parseSteps, restoreGfx } from "./gfx-logic.ts";
 import { GfxOverlay } from "./gfx-preview.ts";
 import { fetchPreview, listTemplates, rendererAvailable, setProvider, type Template } from "./gfx-source.ts";
+import "../ograf-editor/library.ts"; // <omp-ograf-library>: derselbe Vorlagen-Editor wie im Grafik-Node
 import {
   change,
   type Clip,
@@ -154,7 +155,7 @@ class SegmentPlayer {
       const next = (this.#index + 1) * this.#proxy.segFrames;
       if (next < this.#proxy.frames) {
         this.seek(next);
-        void this.video.play();
+        void this.video.play().catch(() => {}); // sofort wieder angehalten: kein Fehler
       }
     });
   }
@@ -206,7 +207,7 @@ class SegmentPlayer {
   }
   #canvas: HTMLCanvasElement | null = null;
   toggle() {
-    if (this.video.paused) void this.video.play();
+    if (this.video.paused) void this.video.play().catch(() => {});
     else this.video.pause();
   }
 }
@@ -276,6 +277,9 @@ class NewsCutView extends HTMLElement {
   #lastClips: Clip[] = [];
   // Wohin die Leertaste wirkt: zuletzt in die Zeitleiste geklickt → Zeitleiste abspielen, sonst Quelle
   #focusTimeline = false;
+  #focusOutput = false;
+  #playButton: HTMLButtonElement | null = null;
+  #playingBoxes: { source?: HTMLElement; output?: HTMLElement; live?: HTMLElement } = {};
   #cursor = 0;
   #current: Source | null = null;
   #markIn = 0;
@@ -532,11 +536,17 @@ class NewsCutView extends HTMLElement {
       this.#player.seek(Number(this.#scrub.value));
     });
     this.#player.onFrame = () => this.#renderMarks();
-    for (const ev of ["play", "pause"]) this.#player.video.addEventListener(ev, () => this.#deckChanged());
+    this.#player.video.addEventListener("play", () => this.#onlyPlay("source"));
+    for (const ev of ["play", "pause"]) {
+      this.#player.video.addEventListener(ev, () => {
+        this.#showPlaying();
+        this.#deckChanged();
+      });
+    }
     const transport = el("div", ROW);
     transport.append(
       btn("−1", "nc-step-back", () => this.#step(-1)),
-      btn(t("nc.play"), "nc-play", () => this.#player.toggle()),
+      this.#playButton = btn(t("nc.play"), "nc-play", () => this.#player.toggle()),
       btn("+1", "nc-step", () => this.#step(1)),
       btn(t("nc.markIn"), "nc-mark-in", () => this.#mark("in")),
       btn(t("nc.markOut"), "nc-mark-out", () => this.#mark("out")),
@@ -549,8 +559,11 @@ class NewsCutView extends HTMLElement {
       btn(t("nc.addAtmo"), "nc-atmo", () => this.#add("over", ["a2"])),
     );
     const source = el("div", BOX + "flex:1;min-width:320px;");
-    source.onpointerdown = () => (this.#focusTimeline = false);
-    this.#timeline.onpointerdown = () => (this.#focusTimeline = true);
+    source.onpointerdown = () => (this.#focusTimeline = this.#focusOutput = false);
+    this.#timeline.onpointerdown = () => {
+      this.#focusTimeline = true;
+      this.#focusOutput = false;
+    };
     source.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.source")), this.#player.video, this.#scrub, this.#marks, this.#sourceInfo, transport, actions);
 
     // Vorschau und Ausgabe
@@ -570,6 +583,11 @@ class NewsCutView extends HTMLElement {
     this.#outStale.setAttribute("data-role", "nc-out-stale");
     screen.append(this.#preview, this.#outStale);
     out.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.output")), screen, outputs, this.#jobs, this.#direct);
+
+    out.onpointerdown = () => {
+      this.#focusOutput = true;
+      this.#focusTimeline = false;
+    };
 
     const top = el("div", "display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;");
     top.append(material, source, out);
@@ -618,10 +636,13 @@ class NewsCutView extends HTMLElement {
     const monitor = el("div", BOX);
     const monScreen = el("div", "position:relative;");
     monScreen.append(this.#cursorPlayer.video, this.#gfx.el);
+    monScreen.addEventListener("click", () => this.#stopLive()); // Klick ins laufende Bild stoppt
     monitor.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.monitor")), monScreen, this.#cursorLabel);
     side.append(monitor, this.#inspector);
     bottom.append(line, side);
     this.replaceChildren(head, top, bottom);
+    this.#playingBoxes = { source, output: out, live: monitor };
+    this.#showPlaying();
 
     this.onkeydown = (e) => {
       if ((e.target as HTMLElement).matches("input,textarea,select")) return;
@@ -629,7 +650,10 @@ class NewsCutView extends HTMLElement {
       else if (e.key === "o") this.#mark("out");
       else if (e.key === " ") {
         e.preventDefault(); // sonst rollt die Seite
-        if (this.#focusTimeline) this.#live ? this.#stopLive() : void this.#startLive(false);
+        // Läuft etwas, hält die Leertaste es an; sonst startet sie den zuletzt angeklickten Bereich.
+        if (this.#stopPlaying()) return;
+        if (this.#focusOutput && this.#preview.src) void this.#preview.play().catch(() => {});
+        else if (this.#focusTimeline) void this.#startLive(false);
         else this.#player.toggle();
       } else if ((e.key === "Delete" || e.key === "Backspace") && this.#selected) {
         e.preventDefault();
@@ -644,10 +668,46 @@ class NewsCutView extends HTMLElement {
       else if (e.key === "ArrowLeft") this.#step(e.shiftKey ? -10 : -1);
       else if (e.key === "ArrowRight") this.#step(e.shiftKey ? 10 : 1);
       else if (e.key === "Enter") this.#live ? this.#stopLive() : void this.#startLive(false); // Zeitleiste live abspielen
-      else if (e.key === "Escape" && this.#live) this.#stopLive();
+      else if (e.key === "Escape" && this.#stopPlaying()) { /* angehalten */ }
       else return;
       e.preventDefault();
     };
+  }
+
+  // ---- Wiedergabe: es läuft immer nur ein Player ------------------------------
+
+  // Wer startet, hält die anderen an. Während der Voice-over-Aufnahme läuft die Zeitleiste stumm weiter: Quelle und Ausgabe
+  // lassen sich dann nicht starten (sie würden die Aufnahme abbrechen oder ins Mikrofon klingen).
+  #onlyPlay(who: "source" | "output" | "live") {
+    if (who !== "live" && this.#recorder) {
+      (who === "source" ? this.#player.video : this.#preview).pause();
+      return;
+    }
+    if (who !== "source") this.#player.video.pause();
+    if (who !== "output") this.#preview.pause();
+    if (who !== "live") this.#stopLive();
+  }
+
+  // Hält an, was läuft; false = es lief nichts.
+  #stopPlaying(): boolean {
+    const running = !!this.#live || !this.#player.video.paused || !this.#preview.paused;
+    this.#stopLive();
+    this.#player.video.pause();
+    this.#preview.pause();
+    return running;
+  }
+
+  // Der laufende Player ist am Rahmen seines Feldes zu erkennen.
+  #showPlaying() {
+    const on = { source: !this.#player.video.paused, output: !this.#preview.paused, live: !!this.#live };
+    for (const k of ["source", "output", "live"] as const) {
+      const box = this.#playingBoxes[k];
+      if (!box) continue;
+      box.style.outline = on[k] ? "2px solid var(--omp-accent-cyan)" : "";
+      box.style.outlineOffset = "-2px";
+      box.toggleAttribute("data-playing", on[k]);
+    }
+    if (this.#playButton) this.#playButton.textContent = on.source ? "❚❚" : "▶";
   }
 
   // ---- Stream Deck ----------------------------------------------------------
@@ -789,7 +849,10 @@ class NewsCutView extends HTMLElement {
     this.#data = { ...r.data, project: p };
     this.#dirty = false;
     // gespeichert, während das Grafikfenster offen ist: „Abbrechen“ führt jetzt nur noch auf diesen Stand zurück
-    if (this.#gfxDraft) this.#gfxDraft = { ...this.#gfxDraft, graphics: structuredClone(p.doc.graphics ?? []), dirty: false };
+    if (this.#gfxDraft) {
+      const id = this.#gfxDraft.id;
+      this.#gfxDraft = { id, before: structuredClone((p.doc.graphics ?? []).find((x) => x.id === id) ?? null), doc: JSON.stringify(p.doc), dirty: false };
+    }
     this.#renderAll();
     this.#showOutStale();
   }
@@ -1026,13 +1089,15 @@ class NewsCutView extends HTMLElement {
         for (const m of this.#timeline.querySelectorAll<HTMLElement>("[data-cursor-offset]")) m.style.left = `${exact * this.#scale + Number(m.dataset.cursorOffset)}px`;
         this.#cursor = f;
         const p = this.#data!.project;
-        this.#cursorLabel.textContent = `▶ ${timecode(f, p.rate.num, p.rate.den)}`;
+        this.#cursorLabel.textContent = `${t("nc.output")} ▶ ${timecode(f, p.rate.num, p.rate.den)}`;
       }
       this.#previewRaf = v.paused ? 0 : requestAnimationFrame(tick);
     };
     v.addEventListener("play", () => {
       cancelAnimationFrame(this.#previewRaf);
-      if (v.muted && this.#recorder) return; // nicht während der Voice-over-Aufnahme
+      this.#onlyPlay("output");
+      this.#showPlaying();
+      if (this.#recorder) return; // nicht während der Voice-over-Aufnahme
       this.#previewRaf = requestAnimationFrame(tick);
     });
     const settle = () => {
@@ -1045,7 +1110,10 @@ class NewsCutView extends HTMLElement {
       this.#deckChanged();
       this.#renderTimeline(); // zeichnet Marke und Bild an der Einfügemarke
     };
-    v.addEventListener("pause", settle);
+    v.addEventListener("pause", () => {
+      this.#showPlaying();
+      settle();
+    });
     v.addEventListener("seeked", () => {
       if (!v.paused) return; // beim Abspielen übernimmt tick
       const f = frameNow();
@@ -1150,7 +1218,7 @@ class NewsCutView extends HTMLElement {
   #renderInspector() {
     const p = this.#data!.project;
     const gsel = (p.doc.graphics ?? []).find((x) => x.id === this.#selectedGfx);
-    if (this.#gfxDialog && this.#gfxDialog.dataset.gfx !== (gsel?.id ?? "")) this.#closeGfxDialog();
+    if (this.#gfxDialog && this.#gfxDialog.dataset.gfx !== (gsel?.id ?? "")) this.#closeGfxDialog("keep");
     if (gsel) return this.#renderGfxInspector(gsel);
     const c = p.doc.clips.find((x) => x.id === this.#selected);
     this.#inspector.replaceChildren(el("div", "font-weight:600;margin-bottom:4px;", t("nc.clip")));
@@ -1322,7 +1390,7 @@ class NewsCutView extends HTMLElement {
     const box = el("span", ROW);
     const add = btn(t("nc.gfxAdd"), "nc-gfx-add", () => this.#addGfx());
     add.title = t("nc.gfxAddHint");
-    box.append(add);
+    box.append(add, btn(t("nc.tplEdit"), "nc-tpl-edit", () => void this.#openTemplateEditor()));
     return box;
   }
 
@@ -1371,6 +1439,42 @@ class NewsCutView extends HTMLElement {
     const id = this.#gfxDialog?.dataset.gfx;
     if (id && this.#data) this.#openGfxDialog(id);
   };
+  // Vorlagen-Editor (derselbe wie im Panel des Grafik-Nodes) als großes Fenster; er arbeitet über einen laufenden Grafik-Node
+  // auf der einen Bibliothek. Beim Schließen wird die Vorlagenliste neu gelesen.
+  #tplEditor: HTMLDialogElement | null = null;
+  async #openTemplateEditor() {
+    if (this.#tplEditor) return;
+    const [instances, nodes] = await Promise.all([apiFetch("/api/v1/instances"), apiFetch("/api/v1/nodes")]);
+    if (!instances.ok || !nodes.ok) return void showToast(t("nc.playoutDenied"));
+    const ids = new Set(((await instances.json()) as { id: string; type: string }[]).filter((x) => x.type === "omp-ograf").map((x) => x.id));
+    const node = ((await nodes.json()) as { id: string; online: boolean; instance_id?: string }[]).find((n) => n.online && n.instance_id && ids.has(n.instance_id));
+    if (!node) return void showToast(t("nc.gfxEditNoNode"));
+    const dlg = document.createElement("dialog");
+    dlg.setAttribute("data-role", "nc-tpl-editor");
+    dlg.style.cssText = "position:fixed;z-index:1500;inset:24px;margin:0;width:calc(100vw - 48px);height:calc(100vh - 48px);max-width:none;max-height:none;display:flex;flex-direction:column;" +
+      "padding:0;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg,#14171a);color:var(--omp-text,#e8eaed);box-shadow:none;";
+    const head = el("div", "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--omp-border);font-weight:600;");
+    const close = btn("✕", "nc-tpl-editor-close", () => dlg.close());
+    close.title = t("nc.close");
+    head.append(el("span", "", t("nc.tplEdit")), close);
+    const ed = document.createElement("omp-ograf-library");
+    ed.setAttribute("node-id", node.id);
+    ed.style.cssText = "flex:1;min-height:0;overflow:auto;display:block;";
+    dlg.append(head, ed);
+    dlg.addEventListener("keydown", (e) => e.stopPropagation()); // Tasten gehören dem Editor, nicht der Zeitleiste
+    dlg.addEventListener("close", () => {
+      dlg.remove();
+      this.#tplEditor = null;
+      void listTemplates().then((tp) => {
+        this.#templates = tp;
+        this.#gfxFill();
+        if (this.#data) this.#renderTimeline();
+      });
+    });
+    this.append(dlg);
+    dlg.show(); // nicht modal: Rückfragen des Editors (omp-confirm, z-index 3000) müssen darüber erscheinen
+    this.#tplEditor = dlg;
+  }
   // Entfernen-Knopf der Zeitleiste: löscht den gewählten Clip bzw. die gewählte Grafik (wie Entf-Taste)
   #rmBtn = (() => {
     const b = btn(t("nc.remove"), "nc-remove-timeline", () => this.#removeSelected(false));
@@ -1384,9 +1488,9 @@ class NewsCutView extends HTMLElement {
     const p = this.#data!.project;
     const fps = p.rate.num / p.rate.den;
     const g: Gfx = { id: uid(), ref: "", at: this.#cursor, len: Math.round(fps * 5) };
-    this.#closeGfxDialog("cancel");
-    // Entwurf von vor dem Anlegen: „Abbrechen“ im Grafikfenster nimmt die neue Grafik wieder weg
-    this.#gfxDraft = { id: g.id, graphics: structuredClone(p.doc.graphics ?? []), dirty: this.#dirty };
+    this.#closeGfxDialog("keep");
+    // Stand vor dem Anlegen: „Abbrechen“ im Grafikfenster nimmt die neue Grafik wieder weg
+    this.#gfxDraft = { id: g.id, before: null, doc: JSON.stringify(p.doc), dirty: this.#dirty };
     p.doc.graphics = [...(p.doc.graphics ?? []), g];
     this.#selectedGfx = g.id;
     this.#selected = "";
@@ -1402,13 +1506,13 @@ class NewsCutView extends HTMLElement {
   }
 
   // Grafikfenster: frei stehendes, nicht-modales Fenster rechts oben (Monitor und Zeitleiste bleiben bedienbar, Eingaben wirken
-  // sofort in Monitor/Vorschau). Es arbeitet auf einem Entwurf: „Speichern“ übernimmt und speichert das Projekt, „Speichern und
-  // Vorschau rendern“ startet danach die Vorschau im Hintergrund; ✕, „Abbrechen“, Esc oder Auswahl eines anderen Elements verwerfen
-  // alle Änderungen seit dem Öffnen (eine eben mit „＋ Grafik“ angelegte Grafik verschwindet dann wieder).
+  // sofort in Monitor/Vorschau). „Speichern“ speichert das Projekt, „Speichern und Vorschau rendern“ startet danach die Vorschau im
+  // Hintergrund. ✕, „Abbrechen“ oder Esc verwerfen die Änderungen an dieser Grafik seit dem Öffnen (eine eben mit „＋ Grafik“
+  // angelegte Grafik verschwindet dann wieder). Die Auswahl eines anderen Elements schließt das Fenster und behält die Änderungen.
   #gfxDown = { id: "", t: 0 };
   #gfxDialog: HTMLDialogElement | null = null;
-  /** Stand vor dem Öffnen des Grafikfensters (Grafikspur und „ungespeichert“), zum Verwerfen. */
-  #gfxDraft: { id: string; graphics: Gfx[]; dirty: boolean } | null = null;
+  /** Stand beim Öffnen des Grafikfensters zum Verwerfen: die Grafik selbst, dazu Dokument und „ungespeichert“. */
+  #gfxDraft: { id: string; before: Gfx | null; doc: string; dirty: boolean } | null = null;
   #closeGfxDialog(how: "cancel" | "keep" | "rebuild" = "cancel") {
     this.#gfxDialog?.close();
     this.#gfxDialog?.remove();
@@ -1421,10 +1525,12 @@ class NewsCutView extends HTMLElement {
     const p = this.#data?.project;
     // verwerfen, solange die Grafik noch da ist (entfernt = nichts wiederherzustellen)
     if (how !== "cancel" || !d || !p || !(p.doc.graphics ?? []).some((g) => g.id === d.id)) return;
-    if (JSON.stringify(p.doc.graphics ?? []) === JSON.stringify(d.graphics)) return;
-    p.doc.graphics = d.graphics;
-    this.#dirty = d.dirty;
-    if (this.#selectedGfx === d.id && !d.graphics.some((g) => g.id === d.id)) this.#selectedGfx = "";
+    const restored = restoreGfx(p.doc.graphics ?? [], d.id, d.before);
+    if (JSON.stringify(p.doc.graphics ?? []) === JSON.stringify(restored)) return;
+    p.doc.graphics = restored;
+    // wurde sonst nichts geändert, gilt wieder der Stand von vorher („gespeichert“)
+    this.#dirty = JSON.stringify(p.doc) === d.doc ? d.dirty : true;
+    if (this.#selectedGfx === d.id && !d.before) this.#selectedGfx = "";
     this.#renderAll();
     this.#gfx.show(p.doc.graphics, this.#cursor, p.rate.num / p.rate.den);
     this.#showOutStale();
@@ -1600,8 +1706,8 @@ class NewsCutView extends HTMLElement {
     if (!g) return;
     const tp = this.#templates.find((x) => x.id === g.ref);
     // gleiche Grafik: Fenster nur neu aufbauen (andere Vorlage, neue Liste), der Entwurf bleibt; sonst den alten verwerfen
-    this.#closeGfxDialog(this.#gfxDraft?.id === id ? "rebuild" : "cancel");
-    if (this.#gfxDraft?.id !== id) this.#gfxDraft = { id, graphics: structuredClone(p.doc.graphics ?? []), dirty: this.#dirty };
+    this.#closeGfxDialog(this.#gfxDraft?.id === id ? "rebuild" : "keep");
+    if (this.#gfxDraft?.id !== id) this.#gfxDraft = { id, before: structuredClone(g), doc: JSON.stringify(p.doc), dirty: this.#dirty };
     const dlg = document.createElement("dialog");
     dlg.setAttribute("data-role", "nc-gfx-dialog");
     dlg.dataset.gfx = id;
@@ -1843,8 +1949,10 @@ class NewsCutView extends HTMLElement {
       if (this.#live || !this.isConnected || this.#data?.project !== p) return;
     }
     for (const ln of Object.values(lanes)) ln.mat.onBlocked = () => this.#audioBlocked();
+    this.#onlyPlay("live");
     this.#live = { raf: 0, t0: performance.now(), f0, f: f0, muted, cur: {}, synced: {}, a1: lanes.a1, a2: lanes.a2 };
     if (this.#liveButton) this.#liveButton.textContent = t("nc.liveStop");
+    this.#showPlaying();
     this.#deckChanged();
     this.#liveTick();
   }
@@ -1870,6 +1978,7 @@ class NewsCutView extends HTMLElement {
     l.a1.clear();
     l.a2.clear();
     if (this.#liveButton) this.#liveButton.textContent = t("nc.livePlay");
+    this.#showPlaying();
     this.#deckChanged();
     this.#cursor = Math.round(l.f);
     this.#cursorWanted = null;

@@ -505,13 +505,24 @@ func (g *gfxService) wait(ctx context.Context, id string) error {
 			return fmt.Errorf("%w: %s", errGraphicsService, st.Error)
 		}
 		if time.Now().After(deadline) {
+			g.cancel(ctx, id)
 			return fmt.Errorf("%w: Zeitlimit überschritten", errGraphicsService)
 		}
 		select {
 		case <-ctx.Done():
+			g.cancel(ctx, id)
 			return ctx.Err()
 		case <-t.C:
 		}
+	}
+}
+
+// cancel bricht den Auftrag beim Dienst ab, damit er nicht für niemanden weiterrendert; ein Fehler dabei ändert nichts.
+func (g *gfxService) cancel(ctx context.Context, id string) {
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
+	if res, err := g.request(ctx, http.MethodPost, "/api/renders/"+id+"/cancel", nil); err == nil {
+		res.Body.Close()
 	}
 }
 

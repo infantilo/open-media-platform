@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Anbieter je Vorlage (Platz „graphics“, Entwurf CONTRACT-GRAPHICS.md): „builtin“ (Nr. 0, Chromium im Orchestrator, Vorschau im
@@ -69,6 +70,27 @@ func (p *providerStore) set(id, provider string) error {
 	return os.Rename(p.path+".part", p.path)
 }
 
+// Die Erkennung liest die Vorlagendateien; beim Scrubben fragt jedes Vorschaubild die Anbieter ab, deshalb kurz zwischengespeichert.
+const shellCheckMaxAge = 30 * time.Second
+
+type shellCheck struct {
+	at     time.Time
+	result bool
+}
+
+var shellChecks sync.Map // Vorlagenverzeichnis -> shellCheck
+
+func shellIncompatibleCached(dir string) bool {
+	if v, ok := shellChecks.Load(dir); ok {
+		if c := v.(shellCheck); time.Since(c.at) < shellCheckMaxAge {
+			return c.result
+		}
+	}
+	r := shellIncompatible(dir)
+	shellChecks.Store(dir, shellCheck{time.Now(), r})
+	return r
+}
+
 // shellIncompatible: Vorlage mit Code, die in der Shell nicht laufen kann (HTML-Seite im iframe, eval). Sucht höchstens
 // 2 MiB je Datei und 200 Dateien ab.
 func shellIncompatible(dir string) bool {
@@ -112,7 +134,7 @@ func autoProvider(root string, t Template, def string) string {
 	switch {
 	case t.HasScene:
 		return providerBuiltin
-	case shellIncompatible(filepath.Join(root, t.ID)):
+	case shellIncompatibleCached(filepath.Join(root, t.ID)):
 		return providerRenderer
 	case t.Main != "":
 		if def == providerRenderer {
