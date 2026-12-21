@@ -3,6 +3,7 @@
 //! Notclip (Datei in Schleife); fällt das Hauptsignal aus (kein Signal, Stille), schlägt der Node Alarm (`omp.alert.<node>`) und schaltet die
 //! erste gesunde Quelle der einstellbaren Reihenfolge; Rückkehr automatisch oder manuell, Umschaltung auch von Hand.
 
+mod divergence;
 mod failover;
 mod io;
 mod uibundle;
@@ -185,6 +186,15 @@ fn av_loop(mut eng: Engine, video: Arc<VideoIo>, shutdown: Arc<AtomicBool>, hear
             let frame = own.or_else(|| last_frame.clone()).unwrap_or_else(|| video.black.clone());
             video.push_frame(&frame, tv);
             video.frames_out.fetch_add(1, Ordering::Relaxed);
+            match video.divergence_poll() {
+                Some(divergence::State::Diverged) => {
+                    let _ = eng.events.send(Event::Alarm { kind: "divergence", text: "Redundanz: Hauptsignal und Notquelle 1 zeigen nicht mehr dasselbe Bild (Divergenz)".to_string() });
+                }
+                Some(divergence::State::Ok) => {
+                    let _ = eng.events.send(Event::Alarm { kind: "divergenceCleared", text: "Redundanz: Hauptsignal und Notquelle 1 stimmen wieder überein".to_string() });
+                }
+                _ => {}
+            }
             last_frame = Some(frame);
             kv += 1;
             if now > tv + period_ns * 5 {
@@ -294,7 +304,7 @@ impl ParamStore for Store {
                 rw("stillFile", ParamType::String, None),
                 ro("videoMode", ParamType::Boolean),
                 ro("videoOut", ParamType::String),
-                ro("videoOut", ParamType::String),
+                ro("divergence", ParamType::String),
                 ro("mode", ParamType::String),
                 ro("manualSource", ParamType::String),
                 ro("active", ParamType::String),
@@ -338,6 +348,7 @@ impl ParamStore for Store {
             "stillFile" => json!(self.sh.still_path.lock().expect("lock poisoned").clone()),
             "videoMode" => json!(self.video.is_some()),
             "videoOut" => json!(self.video.as_ref().map(|v| json!({"frames": v.frames_out.load(Ordering::Relaxed), "repeats": v.repeats_out.load(Ordering::Relaxed)}).to_string()).unwrap_or_default()),
+            "divergence" => json!(self.video.as_ref().map(|v| v.divergence_json()).unwrap_or_default()),
             "mode" => json!(if matches!(c.mode, Mode::Auto) { "auto" } else { "manual" }),
             "manualSource" => json!(if let Mode::Manual(s) = &c.mode { s.clone() } else { String::new() }),
             "active" => json!(c.active),

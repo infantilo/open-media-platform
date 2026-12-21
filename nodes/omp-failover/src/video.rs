@@ -75,6 +75,8 @@ pub struct VSlot {
     same_run: AtomicU32,
     prev_hash: AtomicU64,
     black: AtomicBool,
+    /// PTS → Ursprungs-Bildindex der zuletzt gelesenen Bilder (Divergenz-Monitor); nur MXL-Eingänge füllen es.
+    origins: Mutex<std::collections::VecDeque<(u64, u64)>>,
     /// MXL-Flow bzw. Dateipfad, leer = nicht verbunden.
     source: Mutex<String>,
     active: Mutex<Option<ActiveV>>,
@@ -94,6 +96,8 @@ pub struct VideoIo {
     /// Ausgegebene Bilder und davon wiederholte (kein neues Bild der aktiven Quelle).
     pub frames_out: AtomicU64,
     pub repeats_out: AtomicU64,
+    /// Divergenz-Monitor (Stufe D3): Hauptsignal gegen Notquelle 1.
+    pub divergence: Mutex<crate::divergence::Monitor>,
 }
 
 impl Drop for VideoIo {
@@ -157,7 +161,7 @@ impl VideoIo {
         pipeline.set_state(gst::State::Playing).map_err(|e| format!("Ausgang Bild: {e}"))?;
         let slots = (0..N).map(|_| VSlot::default()).collect();
         let black = Frame(Arc::new(black_v210(&cfg)));
-        Ok(Arc::new(Self { t0_ns: ctx.now_ns(), start_running: running_time(&pipeline), ctx, cfg, slots, out_pipeline: pipeline, out_src: src, out_flowed: flowed, _writer: writer, black, frames_out: AtomicU64::new(0), repeats_out: AtomicU64::new(0) }))
+        Ok(Arc::new(Self { t0_ns: ctx.now_ns(), start_running: running_time(&pipeline), ctx, cfg, slots, out_pipeline: pipeline, out_src: src, out_flowed: flowed, _writer: writer, black, frames_out: AtomicU64::new(0), repeats_out: AtomicU64::new(0), divergence: Mutex::new(Default::default()) }))
     }
 
     pub fn out_flowed(&self) -> bool {
@@ -253,6 +257,13 @@ impl VideoIo {
                                 s.same_run.store(0, Ordering::Relaxed);
                             }
                             s.black.store(bright <= BLACK_MAX_BRIGHT_PIXELS, Ordering::Relaxed);
+                            if slot < 2
+                                && let Some(pts) = buffer.pts()
+                                && let Some(origin) = s.origins.lock().expect("lock poisoned").iter().rev().find(|(p, _)| *p == pts.nseconds()).map(|(_, o)| *o)
+                                && let Some(fp) = crate::divergence::fingerprint(data, AN_W as usize, AN_H as usize)
+                            {
+                                me.divergence.lock().expect("lock poisoned").push(slot, origin, fp);
+                            }
                         }
                     }
                     Ok(gst::FlowSuccess::Ok)
@@ -274,6 +285,8 @@ impl VideoIo {
             s.same_run.store(0, Ordering::Relaxed);
             *s.latest.lock().expect("lock poisoned") = None;
             *s.active.lock().expect("lock poisoned") = None;
+            s.origins.lock().expect("lock poisoned").clear();
+            self.divergence.lock().expect("lock poisoned").reset();
         }
         eprintln!("omp-failover: Bild-Eingang {slot} -> Flow \"{flow_id}\"");
         if flow_id.is_empty() {
@@ -323,6 +336,25 @@ impl VideoIo {
     fn build_input(self: &Arc<Self>, slot: usize, flow_id: &str) -> Result<ActiveV, String> {
         let pipeline = gst::Pipeline::new();
         let input = MxlVideoInput::new_unsynced(&pipeline, self.ctx.clone(), flow_id)?;
+        if slot < 2
+            && let Some(pad) = input.tail.static_pad("src")
+        {
+            // Ursprungs-Index je Bild merken (Divergenz-Monitor): der Analysezweig findet ihn über den PTS wieder
+            let (me, ctx, cfg) = (self.clone(), self.ctx.clone(), self.cfg);
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                if let Some(buf) = info.buffer()
+                    && let Some(pts) = buf.pts()
+                    && let Some(origin) = omp_mediaio::mxl::buffer_origin_index(&ctx, buf, cfg.fps_num as i64, cfg.fps_den as i64)
+                {
+                    let mut q = me.slots[slot].origins.lock().expect("lock poisoned");
+                    q.push_back((pts.nseconds(), origin));
+                    while q.len() > 16 {
+                        q.pop_front();
+                    }
+                }
+                gst::PadProbeReturn::Ok
+            });
+        }
         self.attach_branches(&pipeline, slot, &input.tail, false)?;
         input.activate()?;
         pipeline.set_state(gst::State::Playing).map_err(|e| format!("playing: {e}"))?;
@@ -413,5 +445,26 @@ impl VideoIo {
 
     pub fn context(&self) -> Arc<MxlContext> {
         self.ctx.clone()
+    }
+
+    /// Divergenz-Monitor auswerten (je Bildtakt); `Some` bei einem Wechsel des Zustands.
+    pub fn divergence_poll(&self) -> Option<crate::divergence::State> {
+        self.divergence.lock().expect("lock poisoned").evaluate()
+    }
+
+    /// Zustand des Divergenz-Monitors als JSON-Text (Parameter `divergence`).
+    pub fn divergence_json(&self) -> String {
+        let m = self.divergence.lock().expect("lock poisoned");
+        serde_json::json!({
+            "state": m.state().name(),
+            "compared": m.compared,
+            "diverged": m.diverged,
+            "windowDiverged": m.window_diverged(),
+            "window": crate::divergence::WINDOW,
+            "lastDiff": (m.last_diff * 10.0).round() / 10.0,
+            "maxDiff": (m.max_diff * 10.0).round() / 10.0,
+            "threshold": crate::divergence::DIFF_THRESHOLD,
+        })
+        .to_string()
     }
 }

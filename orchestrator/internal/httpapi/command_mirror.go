@@ -25,7 +25,7 @@ type CommandMirror interface {
 // commandMirrorTap leitet einen erfolgreich beantworteten ändernden Aufruf (Methode, Parameter, Zustand) zusätzlich an den
 // Live-Standby des Nodes weiter. Der Primär antwortet zuerst und unverändert; der Standby bekommt denselben Pfad und
 // Body kurz danach (Zehntelmillisekunden bis wenige Millisekunden — „wirksam im selben Bild“ ist damit wahrscheinlich, aber
-// nicht garantiert; ein Zeitstempel je Befehl wäre Stufe D).
+// nicht garantiert; deshalb tragen Schnitt/Take/Übergang ein gemeinsames `takeAt`, s. command_timestamp.go).
 func commandMirrorTap(next http.HandlerFunc, mirror CommandMirror, client *http.Client) http.HandlerFunc {
 	if mirror == nil {
 		return next
@@ -44,6 +44,14 @@ func commandMirrorTap(next http.HandlerFunc, mirror CommandMirror, client *http.
 		if r.Body != nil {
 			raw, _ = io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 			r.Body = io.NopCloser(bytes.NewReader(raw))
+		}
+		// Stufe D1: zeitkritische Befehle bekommen für Primär und Standby denselben Wirkzeitpunkt.
+		if r.Method == http.MethodPost && isTimedMethod(strings.TrimPrefix(r.URL.Path, "/api/v1/nodes/"+nodeID)) {
+			if stamped, ok := stampTakeAt(raw, taiNow(), mirrorLead(), mirrorFramePeriodNs()); ok {
+				raw = stamped
+				r.Body = io.NopCloser(bytes.NewReader(raw))
+				r.ContentLength = int64(len(raw))
+			}
 		}
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next(rec, r)

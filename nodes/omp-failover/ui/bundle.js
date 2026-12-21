@@ -4,6 +4,7 @@ const T = (() => {
   const D = {
     de: {
       st_normal: "NORMAL", st_havarie: "HAVARIE — Notsignal aktiv", st_allDown: "ALLE QUELLEN GESTÖRT", on: "auf Sendung", since: "seit {t}", modeAuto: "AUTOMATIK", modeManual: "MANUELL",
+      divOk: "Hauptsignal und Notquelle 1 stimmen überein", divBad: "ABWEICHUNG: Hauptsignal und Notquelle 1 zeigen nicht dasselbe Bild", divNone: "Bildvergleich: noch keine gemeinsamen Bilder", divInfo: "{n} von {w} zuletzt verglichenen Bildern weichen ab (größte Abweichung {m})",
       sources: "Quellen", colPrio: "Prio", colName: "Quelle", colLevel: "Pegel", colState: "Zustand", colAct: "Aufschalten", take: "Aufschalten", live: "● Aktiv", auto: "Automatik einschalten",
       "s.gesund": "gesund", "s.gestoert": "gestört", "s.pruefe": "prüfe …", "s.nichtverbunden": "nicht verbunden", cause: "{c}",
       settings: "Einstellungen", noSignal: "Signal fehlt (s)", silenceDb: "Stille-Schwelle (dBFS)", silenceMs: "Stille (s)", healthy: "gesund nach (s)", returnT: "Rückkehr nach (s)", minHold: "Mindestverweildauer (s)", autoReturn: "Automatische Rückkehr zum Hauptsignal",
@@ -14,6 +15,7 @@ const T = (() => {
     },
     en: {
       st_normal: "NORMAL", st_havarie: "EMERGENCY — fallback active", st_allDown: "ALL SOURCES FAILED", on: "on air", since: "for {t}", modeAuto: "AUTO", modeManual: "MANUAL",
+      divOk: "Main signal and emergency source 1 match", divBad: "DIVERGENCE: main signal and emergency source 1 show different pictures", divNone: "Picture comparison: no common frames yet", divInfo: "{n} of the last {w} compared frames differ (largest difference {m})",
       sources: "Sources", colPrio: "Prio", colName: "Source", colLevel: "Level", colState: "State", colAct: "Take", take: "Take", live: "● Active", auto: "Switch to automatic",
       "s.gesund": "healthy", "s.gestoert": "failed", "s.pruefe": "checking …", "s.nichtverbunden": "not connected", cause: "{c}",
       settings: "Settings", noSignal: "No signal (s)", silenceDb: "Silence threshold (dBFS)", silenceMs: "Silence (s)", healthy: "healthy after (s)", returnT: "Return after (s)", minHold: "Minimum hold (s)", autoReturn: "Return to main signal automatically",
@@ -118,6 +120,7 @@ class OmpFailoverPanel extends HTMLElement {
 
     // ---- Zustand ----
     const bigEl = h("div", { class: "big" }), subEl = h("div", { class: "sub" }), modeChip = h("span", { class: "chip" });
+    const divEl = h("div", { class: "sub", style: "display:none;margin:-4px 0 8px" });
     const statusEl = h("div", { class: "status normal" }, h("div", {}, bigEl, subEl), modeChip);
     const autoBtn = h("button", { class: "primary", onclick: async () => { if (await call("auto")) poll(); } }, T("auto"));
 
@@ -197,12 +200,12 @@ class OmpFailoverPanel extends HTMLElement {
     const sourcesSec = h("details", { class: "sec", open: "" }, h("summary", {}, T("sources")), h("div", { class: "body" },
       h("table", {}, h("thead", {}, h("tr", {}, ...["colPrio", "colName", "colLevel", "colState", "colAct"].map((k) => h("th", {}, T(k))))), tbody), h("div", { class: "bar", style: "margin-top:8px" }, autoBtn)));
     shadow.addEventListener("contextmenu", (e) => { if (e.target && e.target.closest && e.target.closest("button")) e.preventDefault(); });
-    shadow.append(h("style", {}, STYLE), banner, statusEl, sourcesSec, settingsSec, eventsSec);
+    shadow.append(h("style", {}, STYLE), banner, statusEl, divEl, sourcesSec, settingsSec, eventsSec);
     renderEvents();
 
     const poll = async () => {
       try {
-        const [stt, mode, active, since, src, ev, no, sd, sm, he, re, mh, ar, ord, clip, vm, fr, bl, stl] = await Promise.all(["status", "mode", "active", "activeSinceMs", "sources", "events", "noSignalMs", "silenceDb", "silenceMs", "healthyMs", "returnMs", "minHoldMs", "autoReturn", "order", "clipFile", "videoMode", "freezeMs", "blackMs", "stillFile"].map(getParam));
+        const [stt, mode, active, since, src, ev, no, sd, sm, he, re, mh, ar, ord, clip, vm, fr, bl, stl, dv] = await Promise.all(["status", "mode", "active", "activeSinceMs", "sources", "events", "noSignalMs", "silenceDb", "silenceMs", "healthyMs", "returnMs", "minHoldMs", "autoReturn", "order", "clipFile", "videoMode", "freezeMs", "blackMs", "stillFile", "divergence"].map(getParam));
         videoMode = !!vm; videoBar.style.display = stillBar.style.display = videoMode ? "" : "none";
         st = { status: stt || "normal", mode: mode || "auto", active: active || "main", activeSinceMs: since || 0 };
         if (src) sources = JSON.parse(src);
@@ -213,6 +216,14 @@ class OmpFailoverPanel extends HTMLElement {
         subEl.textContent = `${NAMES[st.active] || st.active} — ${T("on")} ${T("since", { t: fmtDur(st.activeSinceMs) })}`;
         modeChip.textContent = st.mode === "auto" ? T("modeAuto") : T("modeManual"); modeChip.className = `chip ${st.mode}`;
         autoBtn.disabled = st.mode === "auto";
+        try {
+          const d = dv ? JSON.parse(dv) : null;
+          divEl.style.display = d && videoMode ? "" : "none";
+          if (d) {
+            divEl.style.color = d.state === "diverged" ? "var(--err)" : "";
+            divEl.textContent = d.state === "unavailable" ? T("divNone") : (d.state === "diverged" ? T("divBad") : T("divOk")) + " — " + T("divInfo", { n: d.windowDiverged, w: d.window, m: d.maxDiff });
+          }
+        } catch { divEl.style.display = "none"; }
         renderSources(); renderEvents();
       } catch { /* nächster Takt */ }
     };

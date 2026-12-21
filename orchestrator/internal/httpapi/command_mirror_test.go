@@ -20,6 +20,7 @@ func (f *fakeMirror) MirrorTarget(string) (string, bool) { return f.url, f.url !
 func (f *fakeMirror) MirrorFailed(string)                { f.mu.Lock(); f.failed++; f.mu.Unlock() }
 
 func TestCommandMirrorTapForwardsSuccessfulCommand(t *testing.T) {
+	t.Setenv(mirrorLeadEnv, "0") // dieser Test prüft die unveränderte Weitergabe; Zeitstempel: TestCommandMirrorTapStampsSameTakeAt
 	var gotPath, gotBody string
 	done := make(chan struct{})
 	standby := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -87,4 +88,35 @@ func TestCommandMirrorTapReportsUnreachableStandby(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("MirrorFailed not reported")
+}
+
+// Stufe D1: Primär und Standby erhalten dasselbe takeAt.
+func TestCommandMirrorTapStampsSameTakeAt(t *testing.T) {
+	t.Setenv(mirrorLeadEnv, "250")
+	old := taiNow
+	taiNow = func() uint64 { return 1_000_000_000_123 }
+	defer func() { taiNow = old }()
+	var primaryBody string
+	standbyBody := make(chan string, 1)
+	standby := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		standbyBody <- string(b)
+	}))
+	defer standby.Close()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/nodes/{id}/methods/{name}", commandMirrorTap(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		primaryBody = string(b)
+	}, &fakeMirror{url: standby.URL}, nil))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	http.Post(srv.URL+"/api/v1/nodes/n1/methods/crosspoint.take", "application/json", strings.NewReader(`{"senderId":"s1"}`))
+	select {
+	case got := <-standbyBody:
+		if got != primaryBody || !strings.Contains(got, "takeAt") {
+			t.Errorf("primary %q, standby %q: want identical bodies with takeAt", primaryBody, got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("standby never received the command")
+	}
 }
