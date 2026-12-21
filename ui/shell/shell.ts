@@ -295,6 +295,10 @@ function dockUserWidget(root: HTMLElement, widget: HTMLElement) {
   root.style.display = "flex";
   root.style.flexDirection = "column";
   root.style.height = "100dvh";
+  // Inhalt, der höher ist als sein Platz (z. B. eingebettete Seiten mit eigener 100vh-Höhe), darf die Fußzeile nicht
+  // aus dem Fenster schieben: die Seite selbst rollt nie, nur die Ansicht darin.
+  root.style.overflow = "hidden";
+  document.documentElement.style.overflow = "hidden";
   view.style.flex = "1 1 0";
   view.style.minHeight = "0";
   // Konsolen verwalten ihr Rollen selbst; übrige Seiten (Arbeitsplatz, Auswahl) rollen über der Fußzeile.

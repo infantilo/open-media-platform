@@ -256,7 +256,7 @@ class AppShell extends HTMLElement {
   };
 
   connectedCallback() {
-    this.style.cssText = "display:flex;flex-direction:column;height:100%;width:100%;box-sizing:border-box;";
+    this.style.cssText = "display:flex;flex-direction:column;height:100%;width:100%;box-sizing:border-box;overflow:hidden;";
     this.#buildSkeleton();
     this.#switchTab("flow");
     this.#loadAdminTab();
@@ -502,7 +502,7 @@ class AppShell extends HTMLElement {
 
     const content = document.createElement("div");
     content.setAttribute("data-role", "app-content");
-    content.style.cssText = "flex:1 1 auto;min-height:0;position:relative;background:var(--omp-bg);";
+    content.style.cssText = "flex:1 1 auto;min-height:0;position:relative;overflow:auto;background:var(--omp-bg);";
 
     // Globale Alarmleiste (Footer, Nutzerauftrag 2026-09-21) — auf jedem
     // Tab sichtbar, blendet sich ohne Alarme selbst aus.
