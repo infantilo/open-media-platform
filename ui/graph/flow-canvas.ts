@@ -1573,6 +1573,9 @@ export class FlowCanvas extends HTMLElement {
 
   #allWorkflowMemberNodeIds(): Set<string> {
     const ids = new Set<string>();
+    // Im geöffneten Workflow sind seine Nodes echte Kacheln mit eigenen Positionen: sie dürfen weder aus #positions
+    // aufgeräumt noch neu vergeben werden (sonst springen sie nach „Auto anordnen“ beim nächsten Abruf nach unten aus dem Bild).
+    if (this.#workflowEditId) return ids;
     const expanded = this.#expandedWorkflowIds();
     for (const wf of this.#workflows) {
       if (expanded.has(wf.id)) continue;
