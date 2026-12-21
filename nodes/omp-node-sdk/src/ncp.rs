@@ -142,7 +142,8 @@ impl MethodDef {
         let params: Vec<Value> = self
             .params
             .iter()
-            .map(|(n, t, nl)| json!({"description": null, "name": n, "typeName": t, "isNullable": nl, "isSequence": false, "constraints": null}))
+            // Leerer Typ = `any` (Set/Add…-Werte): ohne Typnamen und nullable (MS-05-02, NcObject).
+            .map(|(n, t, nl)| json!({"description": null, "name": n, "typeName": if t.is_empty() { Value::Null } else { json!(t) }, "isNullable": *nl || t.is_empty(), "isSequence": false, "constraints": null}))
             .collect();
         json!({"description": null, "id": id_json(self.id), "name": self.name, "resultDatatype": self.result, "parameters": params, "isDeprecated": false})
     }
@@ -558,7 +559,7 @@ fn enum_t(name: &str, items: &[(&str, u16)]) -> Value {
 fn struct_t(name: &str, parent: Option<&str>, fields: &[(&str, &str, bool, bool)]) -> Value {
     let f: Vec<Value> = fields
         .iter()
-        .map(|(n, t, nl, sq)| json!({"description": null, "name": n, "typeName": t, "isNullable": nl, "isSequence": sq, "constraints": null}))
+        .map(|(n, t, nl, sq)| json!({"description": null, "name": n, "typeName": if t.is_empty() { Value::Null } else { json!(t) }, "isNullable": nl, "isSequence": sq, "constraints": null}))
         .collect();
     json!({"description": null, "name": name, "type": 2, "constraints": null, "fields": f, "parentType": parent})
 }
@@ -617,6 +618,14 @@ fn datatypes(desc: &Descriptor) -> Vec<Value> {
         struct_t("NcParameterConstraints", None, &[("defaultValue", "", true, false)]),
         struct_t("NcParameterConstraintsNumber", Some("NcParameterConstraints"), &[("maximum", "", true, false), ("minimum", "", true, false), ("step", "", true, false)]),
         struct_t("NcParameterConstraintsString", Some("NcParameterConstraints"), &[("maxCharacters", "NcUint32", true, false), ("pattern", "NcRegex", true, false)]),
+        struct_t("NcDatatypeDescriptorPrimitive", Some("NcDatatypeDescriptor"), &[]),
+        struct_t("NcDatatypeDescriptorTypeDef", Some("NcDatatypeDescriptor"), &[("parentType", "NcName", false, false), ("isSequence", "NcBoolean", false, false)]),
+        struct_t("NcDatatypeDescriptorEnum", Some("NcDatatypeDescriptor"), &[("items", "NcEnumItemDescriptor", false, true)]),
+        struct_t("NcDatatypeDescriptorStruct", Some("NcDatatypeDescriptor"), &[("fields", "NcFieldDescriptor", false, true), ("parentType", "NcName", true, false)]),
+        struct_t("NcPropertyConstraintsNumber", Some("NcPropertyConstraints"), &[("maximum", "", true, false), ("minimum", "", true, false), ("step", "", true, false)]),
+        struct_t("NcPropertyConstraintsString", Some("NcPropertyConstraints"), &[("maxCharacters", "NcUint32", true, false), ("pattern", "NcRegex", true, false)]),
+        struct_t("NcTouchpointResourceNmosChannelMapping", Some("NcTouchpointResourceNmos"), &[("ioId", "NcString", false, false)]),
+        struct_t("NcTouchpointNmosChannelMapping", Some("NcTouchpoint"), &[("resource", "NcTouchpointResourceNmosChannelMapping", false, false)]),
         struct_t("NcPropertyConstraints", None, &[("propertyId", "NcPropertyId", false, false), ("defaultValue", "", true, false)]),
         struct_t("NcTouchpoint", None, &[("contextNamespace", "NcString", false, false)]),
         struct_t("NcTouchpointResource", None, &[("resourceType", "NcString", false, false)]),
@@ -1125,11 +1134,11 @@ impl<'a> Model<'a> {
 
     // --- Bulk-Eigenschaften (IS-14 / NcBulkPropertiesManager) --------------------------------------------------------
 
-    /// Schreibbare Eigenschaften eines Objekts: das, was ein Sichern/Wiederherstellen umfasst. (OMP-Entscheidung: reine
-    /// Messwerte und Beschreibungen gehören nicht in eine Sicherung.)
+    /// Alle Eigenschaften eines Objekts mit Wert: eine Sicherung umfasst sie vollständig (IS-14, „full backup“); beim
+    /// Wiederherstellen werden schreibgeschützte übersprungen und gemeldet.
     fn config_props(&self, oid: u32) -> Vec<(Id, Value, &PropDef)> {
         let values = self.values(oid).unwrap_or_default();
-        self.props(oid).into_iter().filter(|p| !p.ro).filter_map(|p| values.iter().find(|(i, _)| *i == p.id).map(|(_, v)| (p.id, v.clone(), p))).collect()
+        self.props(oid).into_iter().filter_map(|p| values.iter().find(|(i, _)| *i == p.id).map(|(_, v)| (p.id, v.clone(), p))).collect()
     }
 
     fn path_of(&self, oid: u32) -> Vec<String> {
@@ -1156,6 +1165,7 @@ impl<'a> Model<'a> {
         }
         let holders: Vec<Value> = oids
             .into_iter()
+            .filter(|oid| descriptors || *oid != OID_CLASS_MANAGER)
             .map(|oid| {
                 let values: Vec<Value> = self
                     .config_props(oid)
@@ -1169,7 +1179,7 @@ impl<'a> Model<'a> {
     }
 
     /// Prüft (und setzt mit `apply`) einen Datensatz. Rückgabe: Liste `NcObjectPropertiesSetValidation`.
-    pub fn bulk_set(&self, path: &[String], recurse: bool, restore_mode: u64, data_set: &Value, apply: bool) -> Result<Value, Fail> {
+    pub fn bulk_set(&self, path: &[String], recurse: bool, _restore_mode: u64, data_set: &Value, apply: bool) -> Result<Value, Fail> {
         let scope = self.oids_under(path, recurse);
         if scope.is_empty() {
             return Err((st::PARAMETER_ERROR, format!("Rollenpfad {} unbekannt", path.join("."))));
@@ -1182,13 +1192,14 @@ impl<'a> Model<'a> {
             let notice = |id: Id, name: &str, ty: u16, msg: String| json!({"id": id_json(id), "name": name, "noticeType": ty, "noticeMessage": msg});
             let oid = self.oid_by_path(&hpath).filter(|o| scope.contains(o));
             let Some(oid) = oid else {
-                results.push(json!({"path": hpath, "status": 404, "notices": [], "statusMessage": "Rollenpfad nicht gefunden oder außerhalb des Bereichs"}));
+                // Außerhalb des Wiederherstellungsbereichs (Ziel + Unterpfade ∩ Datensatz): nicht Teil der Antwort.
+                if self.oid_by_path(&hpath).is_none() {
+                    results.push(json!({"path": hpath, "status": 404, "notices": [], "statusMessage": "Rollenpfad nicht gefunden"}));
+                }
                 continue;
             };
-            if restore_mode == 1 {
-                results.push(json!({"path": hpath, "status": 400, "notices": [], "statusMessage": "Rebuild nicht unterstützt: Das Modell dieses Nodes ist nicht umbaubar (isRebuildable=false)"}));
-                continue;
-            }
+            // Rebuild: Dieses Modell ist nicht umbaubar (isRebuildable=false). Schreibbare Eigenschaften werden gesetzt,
+            // alles andere wird als Hinweis gemeldet (IS-14, Backup & restore).
             let defs = self.props(oid);
             let mut todo: Vec<(Id, Value)> = vec![];
             for pv in h.get("values").and_then(Value::as_array).cloned().unwrap_or_default() {
@@ -1200,12 +1211,19 @@ impl<'a> Model<'a> {
                     notices.push(notice(id, "", 400, "Eigenschaft unbekannt".into()));
                     continue;
                 };
+                let value = pv.get("value").cloned().unwrap_or(Value::Null);
                 if def.ro {
-                    // Gesicherte, aber nicht schreibbare Eigenschaft: überspringen, ohne den Rest zu verhindern.
-                    notices.push(notice(id, &def.name, 300, "schreibgeschützt, übersprungen".into()));
+                    // Gesicherte, aber nicht schreibbare Eigenschaft: nur melden, wenn sie abweicht.
+                    let current = self.values(oid).unwrap_or_default().into_iter().find(|(i, _)| *i == id).map(|(_, v)| v);
+                    if current.as_ref() != Some(&value) {
+                        notices.push(notice(id, &def.name, 300, "schreibgeschützt, übersprungen".into()));
+                    }
                     continue;
                 }
-                let value = pv.get("value").cloned().unwrap_or(Value::Null);
+                if let Err(m) = check_type(def, &value) {
+                    notices.push(notice(id, &def.name, 400, m));
+                    continue;
+                }
                 if oid == OID_WORKER
                     && id.0 == 3
                     && let Some(spec) = self.worker_params().get(id.1 as usize - 1)
@@ -1381,6 +1399,22 @@ fn parse_method_id(s: &str) -> Option<Id> {
     Some((l.parse().ok()?, i.parse().ok()?))
 }
 
+/// Grobe Typprüfung für Werte aus einem Datensatz (Grundtypen und Aufzählungen); Strukturen prüft die Eigenschaft selbst.
+fn check_type(def: &PropDef, value: &Value) -> Result<(), String> {
+    if value.is_null() {
+        return if def.nullable { Ok(()) } else { Err(format!("{}: null nicht erlaubt", def.name)) };
+    }
+    let one = |v: &Value| match def.ty.as_str() {
+        "NcString" | "NcName" | "NcUri" | "NcRegex" | "NcUuid" => v.is_string(),
+        "NcBoolean" => v.is_boolean(),
+        t if t.starts_with("NcInt") || t.starts_with("NcUint") || t.starts_with("OmpEnum_") => v.is_i64() || v.is_u64(),
+        t if t.starts_with("NcFloat") => v.is_number(),
+        _ => true,
+    };
+    let ok = if def.seq { value.as_array().is_some_and(|a| a.iter().all(one)) } else { one(value) };
+    if ok { Ok(()) } else { Err(format!("{}: Wert hat nicht den Typ {}", def.name, def.ty)) }
+}
+
 fn query_flag(query: &str, key: &str) -> bool {
     !query.split('&').any(|kv| kv.split_once('=').is_some_and(|(k, v)| k == key && v == "false"))
 }
@@ -1388,11 +1422,14 @@ fn query_flag(query: &str, key: &str) -> bool {
 /// Bearbeitet eine Anfrage an die Configuration API (`/x-nmos/configuration/…`); `None` für fremde Pfade.
 pub fn is14_route(method: &str, url: &str, body: &[u8], store: &dyn ParamStore) -> Option<(u16, Value)> {
     let (path, query) = url.split_once('?').unwrap_or((url, ""));
+    if method == "GET" && path.trim_end_matches('/') == "/x-nmos" && enabled() {
+        return Some((200, json!(["configuration/"])));
+    }
     let rest = path.strip_prefix("/x-nmos/configuration")?;
     if !enabled() {
-        return Some((404, json!({"code": 404, "error": "IS-14 ist abgeschaltet (OMP_NCP=0)", "debug": null})));
+        return Some((404, json!({"status": 404, "errorMessage": "IS-14 ist abgeschaltet (OMP_NCP=0)"})));
     }
-    let bad = |code: u16, m: &str| Some((code, json!({"code": code, "error": m, "debug": null})));
+    let bad = |code: u16, m: &str| Some((code, json!({"status": code, "errorMessage": m, "code": code, "error": m, "debug": null})));
     let rest = rest.trim_matches('/');
     let segs: Vec<&str> = if rest.is_empty() { vec![] } else { rest.split('/').collect() };
     if method == "OPTIONS" {
@@ -1402,7 +1439,7 @@ pub fn is14_route(method: &str, url: &str, body: &[u8], store: &dyn ParamStore) 
     match segs.as_slice() {
         [] => Some((200, json!(["v1.0/"]))),
         ["v1.0"] if method == "GET" => Some((200, json!(["rolePaths/"]))),
-        ["v1.0", "rolePaths"] if method == "GET" => Some((200, json!(model.oids().iter().map(|o| model.path_of(*o).join(".")).collect::<Vec<_>>()))),
+        ["v1.0", "rolePaths"] if method == "GET" => Some((200, json!(model.oids().iter().map(|o| format!("{}/", model.path_of(*o).join("."))).collect::<Vec<_>>()))),
         ["v1.0", "rolePaths", rp, tail @ ..] => {
             let rolepath: Vec<String> = rp.split('.').map(str::to_string).collect();
             let Some(oid) = model.oid_by_path(&rolepath) else { return bad(404, "Rollenpfad unbekannt") };
@@ -1426,19 +1463,23 @@ pub fn is14_route(method: &str, url: &str, body: &[u8], store: &dyn ParamStore) 
                     })
                 }
                 ("GET", ["descriptor"]) => find_class(&model.classes, &cid).map(|c| (200, ok_value(class_descriptor(&model.classes, c, true)))),
-                ("GET", ["methods"]) => Some((200, json!(class_methods(&model.classes, &cid).iter().map(|m| format!("{}m{}", m.id.0, m.id.1)).collect::<Vec<_>>()))),
+                ("GET", ["methods"]) => Some((200, json!(class_methods(&model.classes, &cid).iter().map(|m| format!("{}m{}/", m.id.0, m.id.1)).collect::<Vec<_>>()))),
                 ("PATCH", ["methods", mid]) => {
                     let Some(mid) = parse_method_id(mid) else { return bad(400, "methodId ungültig") };
                     let Ok(b) = body_json() else { return bad(400, "ungültiges JSON") };
                     let Some(a) = b.get("arguments") else { return bad(400, "arguments fehlt") };
                     Some(result_to_http(model.exec(oid, mid, a)))
                 }
-                ("GET", ["properties"]) => Some((200, json!(model.props(oid).iter().map(|p| format!("{}p{}", p.id.0, p.id.1)).collect::<Vec<_>>()))),
-                ("GET", ["properties", pid]) => parse_prop_id(pid).filter(|id| model.props(oid).iter().any(|p| p.id == *id)).map(|_| (200, json!(["descriptor/", "value/"]))).or(Some((404, json!({"code": 404, "error": "Eigenschaft unbekannt", "debug": null})))),
+                ("GET", ["properties"]) => Some((200, json!(model.props(oid).iter().map(|p| format!("{}p{}/", p.id.0, p.id.1)).collect::<Vec<_>>()))),
+                ("GET", ["properties", pid]) => parse_prop_id(pid).filter(|id| model.props(oid).iter().any(|p| p.id == *id)).map(|_| (200, json!(["descriptor/", "value/"]))).or(Some((404, json!({"status": 404, "errorMessage": "Eigenschaft unbekannt"})))),
                 ("GET", ["properties", pid, "descriptor"]) => {
                     let id = parse_prop_id(pid)?;
                     match model.props(oid).into_iter().find(|p| p.id == id) {
-                        Some(p) => Some((200, ok_value(p.descriptor()))),
+                        // Antwortform laut Beispiel der Spezifikation: der Datentyp der Eigenschaft (NcDatatypeDescriptor)
+                        Some(p) => match datatype_by_name(&datatypes(&model.desc), &p.ty, true) {
+                            Some(d) => Some((200, ok_value(d))),
+                            None => bad(404, "Datentyp unbekannt"),
+                        },
                         None => bad(404, "Eigenschaft unbekannt"),
                     }
                 }
@@ -1677,7 +1718,7 @@ mod tests {
         assert_eq!(go("GET", "/x-nmos/configuration/v1.0/", Value::Null), (200, json!(["rolePaths/"])));
         let (c, v) = go("GET", "/x-nmos/configuration/v1.0/rolePaths", Value::Null);
         assert_eq!(c, 200);
-        assert!(v.as_array().unwrap().contains(&json!("root.node")));
+        assert!(v.as_array().unwrap().contains(&json!("root.node/")) && v.as_array().unwrap().contains(&json!("root/")));
         assert_eq!(go("GET", "/x-nmos/configuration/v1.0/rolePaths/root.node", Value::Null).1, json!(["bulkProperties/", "descriptor/", "methods/", "properties/"]));
         let (c, v) = go("GET", "/x-nmos/configuration/v1.0/rolePaths/root.node/properties/3p1/value", Value::Null);
         assert_eq!((c, v["value"].clone()), (200, json!(0.0)));
@@ -1704,9 +1745,10 @@ mod tests {
         assert_eq!(c, 200);
         let holders = backup["value"]["values"].as_array().unwrap();
         assert!(holders.iter().any(|h| h["path"] == json!(["root", "node"])));
-        // Nur Schreibbares ist in der Sicherung: kein monitor.count (3p4)
+        // Vollsicherung: auch schreibgeschützte Eigenschaften (monitor.count = 3p4); ohne Beschreibungen kein ClassManager
         let node = holders.iter().find(|h| h["path"] == json!(["root", "node"])).unwrap();
-        assert!(node["values"].as_array().unwrap().iter().all(|v| v["id"] != json!({"level": 3, "index": 4})));
+        assert!(node["values"].as_array().unwrap().iter().any(|v| v["id"] == json!({"level": 3, "index": 4})));
+        assert!(holders.iter().all(|h| h["path"] != json!(["root", "ClassManager"])));
         *st.gain.lock().unwrap() = 5.0;
         *st.label.lock().unwrap() = "Verändert".into();
         // Prüfen ändert nichts
@@ -1720,9 +1762,13 @@ mod tests {
         assert_eq!(c, 200, "{v}");
         assert_eq!(*st.gain.lock().unwrap(), -12.0);
         assert_eq!(*st.label.lock().unwrap(), "Original");
-        // Rebuild ist nicht möglich; ungültiger Wert wird gemeldet und nicht angewandt
+        // Rebuild wird angenommen (nichts ist umbaubar): schreibbare Eigenschaften gehen, der Rest wird gemeldet
         let (_, v) = go("PATCH", "/x-nmos/configuration/v1.0/rolePaths/root/bulkProperties", json!({"arguments": {"dataSet": backup["value"], "recurse": true, "restoreMode": 1}}));
-        assert!(v["value"].as_array().unwrap().iter().all(|r| r["status"] == 400));
+        assert!(v["value"].as_array().unwrap().iter().all(|r| r["status"] == 200), "{v}");
+        // Falscher Typ wird gemeldet, nicht angewandt
+        let wrong = json!({"validationFingerprint": null, "values": [{"path": ["root", "node"], "dependencyPaths": [], "allowedMembersClasses": [], "isRebuildable": false, "values": [{"id": {"level": 3, "index": 3}, "value": {"x": 1}}]}]});
+        let (_, v) = go("PATCH", "/x-nmos/configuration/v1.0/rolePaths/root/bulkProperties", json!({"arguments": {"dataSet": wrong, "recurse": true, "restoreMode": 0}}));
+        assert_eq!(v["value"][0]["status"], 400, "{v}");
         let bad = json!({"validationFingerprint": null, "values": [{"path": ["root", "node"], "dependencyPaths": [], "allowedMembersClasses": [], "isRebuildable": false, "values": [{"id": {"level": 3, "index": 1}, "value": 1000}]}]});
         let (_, v) = go("PUT", "/x-nmos/configuration/v1.0/rolePaths/root/bulkProperties", json!({"arguments": {"dataSet": bad, "recurse": true, "restoreMode": 0}}));
         assert_eq!(v["value"][0]["status"], 400);
@@ -1809,7 +1855,8 @@ mod tests {
         // IS-14: der Monitor steht in der Sicherung mit seinen schreibbaren Eigenschaften
         let (c, v) = is14_route("GET", "/x-nmos/configuration/v1.0/rolePaths/root.monitor/bulkProperties?includeDescriptors=false", &[], store.as_ref()).unwrap();
         assert_eq!(c, 200);
-        assert_eq!(v["value"]["values"][0]["values"].as_array().unwrap().len(), 4, "userLabel, enabled, Verzögerung, Auto-Reset");
+        assert_eq!(v["value"]["values"][0]["values"].as_array().unwrap().iter().filter(|p| p["descriptor"].is_null()).count(), v["value"]["values"][0]["values"].as_array().unwrap().len());
+        assert!(v["value"]["values"][0]["values"].as_array().unwrap().len() >= 4, "userLabel, enabled, Verzögerung, Auto-Reset und die schreibgeschützten");
     }
 
     #[test]

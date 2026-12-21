@@ -381,6 +381,14 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
             .boxed();
     }
 
+    if *method == Method::Options && url.starts_with("/x-nmos/configuration") {
+        return Response::from_data(Vec::new())
+            .with_status_code(200)
+            .with_header(Header::from_bytes(&b"Access-Control-Allow-Methods"[..], &b"GET, PUT, PATCH, OPTIONS"[..]).expect("static header"))
+            .with_header(Header::from_bytes(&b"Access-Control-Allow-Headers"[..], &b"Content-Type, Authorization"[..]).expect("static header"))
+            .boxed();
+    }
+
     // IS-14 Configuration API (`ncp.rs`): `/x-nmos/configuration/v1.0/…`, dasselbe Modell wie IS-12.
     if let Some((status, body)) = crate::ncp::is14_route(method.as_str(), url, body, store.as_ref()) {
         return json_response(status, &body);

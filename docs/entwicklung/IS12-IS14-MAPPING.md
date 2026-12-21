@@ -148,3 +148,11 @@ Rolle = bereinigtes Präfix (`monitor`, `audioMonitor`), OID ab 6, Klasse `NcRec
   stehen aus (kein Zugriff im Entwicklungsrechner).
 - **Rebuild** in IS-14 (Modell nicht umbaubar).
 - `NcWorker.enabled` und `userLabel` wirken nicht auf den Node.
+
+## Konformitätslauf (21.12.2026)
+
+AMWA `nmos-testing` (Branch main, Suiten IS-12-01 und IS-14-01, `MS05_INVASIVE_TESTING=True`) gegen `hello_node` im Debug-Build, IS-04-Node-API über einen kleinen Stand-in aus der Registry:
+IS-12-01: 134 bestanden, 0 Fehler, 14 „Could Not Test“ (keine Touchpoints/Constraints/Sequenzen im Modell, `NcTouchpointNmosChannelMapping` nicht implementiert).
+IS-14-01: 153 bestanden, 0 Fehler, 14 „Could Not Test“, 7 deaktiviert (IS-10-Autorisierung; ENABLE_AUTH aus).
+Nicht geprüft: BCP-008-Suiten, IS-10, Betrieb mit Node-Token (der Test sendet keinen Header; er lief ohne `OMP_NODE_API_TOKEN`).
+Dabei behoben: Rollenpfade/Eigenschafts-/Methodenlisten mit „/“, Fehlerantworten als NcMethodResultError, Vollsicherung inkl. schreibgeschützter Eigenschaften, ClassManager nur mit `includeDescriptors=true`, Rebuild wird angenommen (Hinweise statt Fehler), Typprüfung bei Wiederherstellung, Property-Descriptor-Endpunkt liefert den Datentyp, CORS-Preflight, `/x-nmos/`.
