@@ -1,0 +1,1 @@
+{"format":"omp-playlist","items":[{"id":"nc1","meta":{"asset":{"assetId":"x"},"children":[],"duration_ms":2000,"eomMs":3000,"fixtime_hms":null,"label":"A","media":{"kind":"file","path":"a.mxf"},"somMs":1000,"start_type":"sequence","transition":"cut","transition_rate_frames":null}}],"version":1}

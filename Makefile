@@ -37,6 +37,8 @@ ui:
 	# die gebauten Bundles liegen als eingecheckte Kopien im Node (`include_str!`), damit `cargo build` ohne deno läuft.
 	cp ui/dist/modules/intercom.js nodes/omp-intercom/ui/admin.js
 	deno bundle ui/modules/intercom/panel.ts -o nodes/omp-intercom/ui/bundle.js
+	# News Cut (Fachdienste N5): Oberfläche liefert der Dienst selbst aus (`go:embed`), gebaute Kopie im Node.
+	cp ui/dist/modules/newscut.js nodes/omp-newscut/ui/newscut.js
 	# Segue-Editor (RB7.3): gebaute Kopie im Radio-Automation-Node (`include_str!`), vom Panel per Import geladen.
 	deno bundle ui/modules/segue-editor/element.ts -o nodes/omp-radio-automation/ui/segue-editor.js
 	# Mehrkanal-Platz (Kapitel 96): gebaute Kopie im Node (`include_str!`).
@@ -58,7 +60,7 @@ ui:
 # Katalog-Kommando verdrahtet). Der Rest des Workspace entsteht im Debug-Profil.
 # Erwartung realistisch halten: die Frame-Verarbeitung läuft in GStreamers
 # C-Code, Release betrifft nur die Rust-Schicht (docs/decisions.md Nachtrag 163).
-GO_NODES := omp-vfa omp-vfa-vision
+GO_NODES := omp-vfa omp-vfa-vision omp-newscut
 EXTRA_RELEASE_NODES := omp-subtitle-asr
 CATALOG_NODES := $(shell sed -n 's|.*nodes/target/release/\([a-z0-9-]*\)".*|\1|p' deploy/catalog.json)
 RELEASE_NODES := $(sort $(filter-out $(GO_NODES),$(CATALOG_NODES)) $(EXTRA_RELEASE_NODES))
@@ -82,6 +84,7 @@ nodes:
 	mkdir -p nodes/target/release
 	cd nodes/omp-vfa && go build -o ../target/release/omp-vfa .
 	cd nodes/omp-vfa-vision && go build -o ../target/release/omp-vfa-vision .
+	cd nodes/omp-newscut && go build -o ../target/release/omp-newscut .
 
 # Prüft, ob dieser Rechner alles hat, was OpenMediaPlatform braucht
 # (Werkzeuge, Podman, Container-Images, Ports, GStreamer/MXL für die Medien-

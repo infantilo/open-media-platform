@@ -182,3 +182,24 @@ func TestResultTicketOnlyForAServiceOnBehalfOfAPerson(t *testing.T) {
 		t.Errorf("%d svc=%q user=%q", c, ft.svc, ft.user)
 	}
 }
+
+// Der Standard-Ausgabeordner ist relativ (data/material-out); die Prüfung muss auch dann gegen absolute Pfade der Dienste greifen.
+func TestCheckResultPathWithRelativeRoot(t *testing.T) {
+	wd, _ := os.Getwd()
+	base := t.TempDir()
+	if err := os.Chdir(base); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	_ = os.MkdirAll("out", 0o755)
+	f := filepath.Join(base, "out", "a.mp4")
+	_ = os.WriteFile(f, []byte("x"), 0o600)
+	if _, err := CheckResultPath("out", f); err != nil {
+		t.Errorf("Datei im relativen Ausgabeordner abgelehnt: %v", err)
+	}
+	other := filepath.Join(base, "andere.mp4")
+	_ = os.WriteFile(other, []byte("x"), 0o600)
+	if _, err := CheckResultPath("out", other); err == nil {
+		t.Error("Datei außerhalb angenommen")
+	}
+}

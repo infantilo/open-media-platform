@@ -453,6 +453,16 @@
     "expectedResources": "sehr gering (eine Abfrage je Durchlauf)"
   },
   {
+    "type": "omp-newscut",
+    "label": "News Cut",
+    "runner": "process",
+    "command": ["../nodes/target/release/omp-newscut"],
+    "env": {},
+    "description": "Rohschnitt für Nachrichtenbeiträge: Material aus dem Eingang und laufende Aufnahmen schneiden (auch während der Aufnahme), Voice-over sprechen, Grafiken aus Vorlagen einsetzen, als MP4 oder MXF ausgeben (das Ergebnis geht mit Herkunftsliste in den Eingang zu QC und Freigabe) oder an das Playout übergeben. Der Node ist ein Fachdienst: Bedient wird in der Hauptleiste unter „News Cut“ bzw. über die Kachel der Operator-Konsole, Rechte unter newscut.*. Er arbeitet immer im Namen der angemeldeten Person und hat selbst keine Rechte. Braucht ffmpeg; für Grafiken Chromium.",
+    "i18n": { "en": {"label": "News Cut", "description": "Rough cut for news items: cut material from the ingest and running recordings (also while recording), record voice-over, add graphics from templates, render to MP4 or MXF (the result enters ingest with its list of sources for QC and approval) or hand over to playout. The node is a business service: it is used in the main bar under \"News Cut\" or via the tile of the operator console; rights are newscut.*. It always acts on behalf of the signed-in person and has no rights of its own. Needs ffmpeg; Chromium for graphics.", "expectedResources": "moderate while rendering (ffmpeg), otherwise very low"} },
+    "expectedResources": "mäßig beim Rendern (ffmpeg), sonst sehr gering"
+  },
+  {
     "type": "omp-vfa",
     "label": "Video Follows Audio",
     "runner": "process",

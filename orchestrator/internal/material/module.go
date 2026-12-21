@@ -89,6 +89,12 @@ type Access struct {
 	Host string `json:"host,omitempty"`
 	// Growing: die Datei wächst noch (laufende Aufnahme); die Länge in `Frames` ist dann 0.
 	Growing bool `json:"growing"`
+	// Rev: Stand der Quelldatei; ändert sich, wenn die Datei ersetzt wurde (ein Dienst erkennt damit veraltete Zwischenstücke).
+	Rev string `json:"rev,omitempty"`
+	// MonoPair: die ersten beiden Tonspuren sind Mono und gelten als linker/rechter Kanal.
+	MonoPair bool `json:"monoPair,omitempty"`
+	// AssetID: das Asset hinter der Quelle (leer bei laufender Aufnahme); darüber lädt das Playout die Datei.
+	AssetID string `json:"assetId,omitempty"`
 }
 
 // Detail ist die Antwort auf `GET /api/v1/material/sources/{ref}`.
@@ -119,7 +125,7 @@ func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 			return
 		}
 		host, _ := os.Hostname()
-		writeJSON(w, http.StatusOK, Detail{Source: src, Access: Access{Path: src.Path, Host: host, Growing: src.Growing}})
+		writeJSON(w, http.StatusOK, Detail{Source: src, Access: Access{Path: src.Path, Host: host, Growing: src.Growing, Rev: src.Rev, MonoPair: src.MonoPair, AssetID: src.AssetID}})
 	})
 	rt.Handle("POST "+base+"/results", module.Feature(FeatureWrite), m.createResult(d))
 	rt.Handle("POST "+base+"/result-tickets", module.Feature(FeatureWrite), m.resultTicket)
@@ -139,7 +145,8 @@ func (m *Module) resultTicket(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "der Dienst hat diese Vollmacht nicht beantragt"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ticket": tok, "expiresInSeconds": int(extsvc.TicketTTL / time.Second)})
+	dir, _ := filepath.Abs(m.resultDir())
+	writeJSON(w, http.StatusOK, map[string]any{"ticket": tok, "expiresInSeconds": int(extsvc.TicketTTL / time.Second), "resultDir": dir})
 }
 
 type resultBody struct {

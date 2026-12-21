@@ -1,6 +1,7 @@
 // Anbieter Nr. 0 des Platzes „graphics“ (Entwurf docs/contracts/CONTRACT-GRAPHICS.md): Der Orchestrator liest die Vorlagenbibliothek
-// des Grafik-Nodes aus dem Verzeichnis (`/api/v1/newscut/graphics/templates`); es muss kein Grafik-Node laufen. Eine Bibliothek, nur lesend.
+// des Grafik-Nodes aus dem Verzeichnis (`/graphics/templates` des Dienstes); es muss kein Grafik-Node laufen. Eine Bibliothek, nur lesend.
 import { apiFetch } from "../host.ts";
+import { API, templateUrl } from "./ext.ts";
 import type { Schema } from "../../kit/gfx-fields.ts";
 
 export interface Template {
@@ -40,7 +41,7 @@ const scenes = new Map<string, Promise<Scene | null>>();
 /** Vorlagen der Bibliothek. */
 export async function listTemplates(): Promise<Template[]> {
   try {
-    const r = await apiFetch("/api/v1/newscut/graphics/templates");
+    const r = await apiFetch(`${API}/graphics/templates`);
     if (!r.ok) return [];
     return parseList(await r.json());
   } catch {
@@ -71,7 +72,7 @@ function parseList(body: unknown): Template[] {
 /** Legt den Anbieter einer Vorlage fest (leer = automatisch); Rückgabe die neue Liste, null bei Fehler (Text in `error`). */
 export async function setProvider(id: string, provider: Provider | ""): Promise<{ list: Template[] | null; error?: string }> {
   try {
-    const r = await apiFetch(`/api/v1/newscut/graphics/templates/${encodeURIComponent(id)}/provider`, {
+    const r = await apiFetch(`${API}/graphics/templates/${encodeURIComponent(id)}/provider`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ provider }),
@@ -86,7 +87,7 @@ export async function setProvider(id: string, provider: Provider | ""): Promise<
 
 /** Standbild (PNG mit Alpha) einer Grafik des Renderdienstes im Bild `frame` ab ihrem Beginn, mit ihren Marken. */
 export async function fetchPreview(projectId: string, g: unknown, frame: number, signal?: AbortSignal): Promise<Blob> {
-  const r = await apiFetch(`/api/v1/newscut/projects/${encodeURIComponent(projectId)}/graphics/preview`, {
+  const r = await apiFetch(`${API}/projects/${encodeURIComponent(projectId)}/graphics/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ graphic: g, frame }),
@@ -102,7 +103,7 @@ export function loadScene(id: string): Promise<Scene | null> {
   if (!p) {
     p = (async () => {
       try {
-        const r = await apiFetch(`/api/v1/newscut/graphics/templates/${encodeURIComponent(id)}/scene`);
+        const r = await apiFetch(`${API}/graphics/templates/${encodeURIComponent(id)}/scene`);
         return r.ok ? ((await r.json()) as Scene) : null;
       } catch {
         return null;
@@ -127,4 +128,4 @@ export function templateInfo(id: string): Promise<Template | null> {
 
 /** Adresse einer Datei der Vorlage (dieselbe Herkunft: Anmeldung gilt, relative Importe des Moduls funktionieren). */
 export const templateFileUrl = (id: string, path: string, version?: string): string =>
-  `/api/v1/newscut/graphics/templates/${encodeURIComponent(id)}/files/${path.split("/").map(encodeURIComponent).join("/")}${version ? `?v=${encodeURIComponent(version)}` : ""}`;
+  templateUrl(`${encodeURIComponent(id)}/files/${path.split("/").map(encodeURIComponent).join("/")}`) + (version ? `?v=${encodeURIComponent(version)}` : "");

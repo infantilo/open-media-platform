@@ -107,7 +107,11 @@ func CheckResultPath(root, path string) (string, error) {
 	if root == "" || path == "" || !filepath.IsAbs(path) {
 		return "", fmt.Errorf("%w: absoluter Pfad erforderlich", ErrOutsideResultDir)
 	}
-	r, err := filepath.EvalSymlinks(root)
+	absRoot, err := filepath.Abs(root) // der Standard ist relativ (data/material-out)
+	if err != nil {
+		return "", err
+	}
+	r, err := filepath.EvalSymlinks(absRoot)
 	if err != nil {
 		return "", fmt.Errorf("Ausgabeverzeichnis nicht lesbar: %w", err)
 	}

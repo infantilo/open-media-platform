@@ -311,7 +311,7 @@ class AppShell extends HTMLElement {
       if (me.support) this.#showSupportBanner(me.supportExpiresAt, me.supportNote);
       const { isAdmin } = me;
       if (!isAdmin || this.#tabs.some((t) => t.id === "admin")) return;
-      this.#tabs.push(NETFLOWS_TAB, ADMIN_TAB);
+      this.#tabs.push(ADMIN_TAB);
       this.#tabs.unshift(OVERVIEW_TAB);
       this.#isAdmin = true;
       const overview = this.#buildTabButton(OVERVIEW_TAB);
@@ -319,8 +319,11 @@ class AppShell extends HTMLElement {
       this.#styleTabButton(overview);
       // Nur solange noch niemand selbst gewechselt hat, auf die Übersicht springen.
       if (!this.#userNavigated) this.#switchTab("overview");
+      // „Medienflüsse“ steht direkt hinter „Signalweg“ (beide zeigen den Weg der Signale) — nicht am Ende vor der Administration.
+      const flowsAt = insertIndex(this.#tabs.map((x) => x.id), "signal-path");
+      this.#tabs.splice(flowsAt, 0, NETFLOWS_TAB);
       const flowsBtn = this.#buildTabButton(NETFLOWS_TAB);
-      this.#tabsWrap.appendChild(flowsBtn);
+      this.#tabsWrap.insertBefore(flowsBtn, this.#tabsWrap.children[flowsAt] ?? null);
       this.#styleTabButton(flowsBtn);
       const btn = this.#buildTabButton(ADMIN_TAB);
       this.#tabsWrap.appendChild(btn);

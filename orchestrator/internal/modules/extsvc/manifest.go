@@ -90,7 +90,7 @@ func (m Manifest) Validate() error {
 		if !methods[r.Method] {
 			return fmt.Errorf("Route %s %s: Methode unbekannt", r.Method, r.Path)
 		}
-		if !strings.HasPrefix(r.Path, "/") || strings.Contains(r.Path, "..") || strings.Contains(r.Path, "?") {
+		if !strings.HasPrefix(r.Path, "/") || strings.Contains(strings.Replace(r.Path, "...}", "}", 1), "..") || strings.Contains(r.Path, "?") {
 			return fmt.Errorf("Route %s %s: Pfad ungültig", r.Method, r.Path)
 		}
 		if len(r.Features) == 0 {
@@ -154,6 +154,18 @@ func (m Manifest) BundleURL(b string) string {
 func matchPath(pattern, path string) bool {
 	ps := strings.Split(strings.Trim(pattern, "/"), "/")
 	xs := strings.Split(strings.Trim(path, "/"), "/")
+	// Letztes Segment `{name...}`: steht für ein oder mehrere weitere Segmente (Dateipfade unterhalb einer Route).
+	if last := ps[len(ps)-1]; strings.HasPrefix(last, "{") && strings.HasSuffix(last, "...}") {
+		if len(xs) < len(ps) || strings.Contains(path, "..") {
+			return false
+		}
+		for _, x := range xs[len(ps)-1:] {
+			if x == "" {
+				return false
+			}
+		}
+		ps, xs = ps[:len(ps)-1], xs[:len(ps)-1]
+	}
 	if len(ps) != len(xs) {
 		return false
 	}

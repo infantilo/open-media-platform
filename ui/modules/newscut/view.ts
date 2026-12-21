@@ -1,6 +1,6 @@
 // Tab „News Cut“: Projektliste → Editor (Material, Quellplayer mit Marken, Vorschau, Zeitleiste). Die Schnittlogik liegt
 // in logic.ts; gespeichert wird nur ausdrücklich.
-import { apiFetch, authToken, confirmDialog, dateLocale, deckTabRegister, deckTabUnregister, showToast, t } from "../host.ts";
+import { apiFetch, confirmDialog, dateLocale, deckTabRegister, deckTabUnregister, showToast, t } from "../host.ts";
 import type { AdapterLayout, LayoutContext, StreamDeckAdapter } from "../../shell/streamdeck/adapter.ts";
 import { layoutNewsCut, type NcAct, type NcDeckState, type NcLayout } from "./deck-logic.ts";
 import { clipVolume, laneAt } from "./live-logic.ts";
@@ -8,6 +8,7 @@ import { GaplessAudio, unlockAudio } from "./gapless-audio.ts";
 import { buildFields, defaultsOf, type FieldEditor } from "../../kit/gfx-fields.ts";
 import { addStep, changeGfx, fmtDur, type Gfx, gfxEnd, gfxRows, parseSteps, restoreGfx } from "./gfx-logic.ts";
 import { GfxOverlay } from "./gfx-preview.ts";
+import { API, ensureSigned, mediaUrl } from "./ext.ts";
 import { fetchPreview, listTemplates, rendererAvailable, setProvider, type Template } from "./gfx-source.ts";
 import "../ograf-editor/library.ts"; // <omp-ograf-library>: derselbe Vorlagen-Editor wie im Grafik-Node
 import {
@@ -106,7 +107,7 @@ const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 async function call<T>(method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T; error: string }> {
   try {
     const blob = body instanceof Blob;
-    const res = await apiFetch(`/api/v1/newscut${path}`, {
+    const res = await apiFetch(`${API}${path}`, {
       method,
       headers: body === undefined || blob ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : blob ? body : JSON.stringify(body),
@@ -117,10 +118,6 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<{ 
     return { ok: false, status: 0, data: {} as T, error: String(e) };
   }
 }
-const mediaUrl = (path: string) => {
-  const tok = authToken();
-  return `/api/v1/newscut/media/${path}${tok ? `?access_token=${encodeURIComponent(tok)}` : ""}`;
-};
 const toastError = (text: string) => showToast(t("nc.error", { p0: text }));
 
 function download(name: string, data: unknown) {
@@ -333,8 +330,13 @@ class NewsCutView extends HTMLElement {
   #jobs = el("div", DIM + "min-height:3em;");
   #direct = el("div", DIM + "min-height:1.4em;");
 
+  #signTimer = 0;
   connectedCallback() {
     document.addEventListener("keydown", this.#onKey, true);
+    // signierte Adressen für Medien und Vorlagendateien; Erneuerung vor Ablauf
+    const sign = () => void ensureSigned().catch(() => undefined);
+    sign();
+    this.#signTimer = window.setInterval(sign, 20 * 60_000);
     if (!this.#previewFollow) this.#followPreview();
     deckTabRegister("newscut", "News Cut", this); // Stream Deck: Tab für diese Ansicht (Belegung: deck-logic.ts)
     this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px 56px;";
@@ -343,6 +345,7 @@ class NewsCutView extends HTMLElement {
     else void this.#showList();
   }
   disconnectedCallback() {
+    clearInterval(this.#signTimer);
     document.removeEventListener("keydown", this.#onKey, true);
     this.#closeGfxDialog("keep"); // Tab-Wechsel: nichts verwerfen, das Projekt bleibt „ungespeichert“
     this.#stopLive();
