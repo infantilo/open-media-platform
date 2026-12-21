@@ -157,17 +157,21 @@ input[type=search], select { font: inherit; color: inherit; background: var(--om
 .mxtools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .mxtools input[type=search] { width: 180px; max-width: 100%; }
 .mxf { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; padding: 2px 6px; border-left: 3px solid var(--omp-accent-cyan, #19d3f3); }
+.mxf .chips { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.mxf { align-items: flex-start; }
 .mxf.d { border-left-color: var(--omp-accent-violet, #a45cff); }
 .mxtools .tip { color: var(--omp-text-dim, #93a1ba); font-size: var(--omp-font-size-sm, 12px); flex: 1 1 240px; }
 .mxwrap { overflow: auto; max-height: 68vh; border: 1px solid var(--omp-border, #223049); border-radius: 0; background: var(--omp-bg, #080c16); }
 table.mx { border-collapse: separate; border-spacing: 0; font-size: var(--omp-font-size-sm, 12px); }
 table.mx th { background: var(--omp-surface-raised, #172033); font-weight: 600; padding: 0; white-space: nowrap; }
 table.mx th.corner { position: sticky; left: 0; top: 0; z-index: 4; padding: 4px 6px; font-weight: 400; color: var(--omp-text-dim, #93a1ba); text-align: left; }
-table.mx th.sgrp { position: sticky; top: 0; z-index: 3; height: 24px; padding: 0 6px; text-align: left; overflow: hidden; max-width: 0; text-overflow: ellipsis; cursor: pointer; border-left: 2px solid var(--omp-border, #223049); color: var(--omp-accent-cyan, #19d3f3); }
-table.mx th.scol { position: sticky; top: 24px; z-index: 3; height: 120px; width: 22px; min-width: 22px; vertical-align: bottom; border-left: 1px solid var(--omp-border, #223049); }
-table.mx th.scol span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); padding: 6px 0; margin: 0 auto; max-height: 118px; overflow: hidden; text-overflow: ellipsis; }
-table.mx th.dgrp { position: sticky; left: 0; z-index: 2; width: 110px; min-width: 110px; max-width: 110px; padding: 2px 6px; text-align: left; vertical-align: top; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-top: 2px solid var(--omp-border, #223049); color: var(--omp-accent-violet, #a45cff); }
-table.mx th.drow { position: sticky; left: 110px; z-index: 2; min-width: 130px; max-width: 220px; height: 22px; padding: 0 6px; text-align: left; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--omp-border, #223049); }
+table.mx th.sgrp { position: sticky; top: 0; z-index: 3; height: var(--sgh, 24px); padding: 0 6px; text-align: left; overflow: hidden; max-width: 0; text-overflow: ellipsis; cursor: pointer; border-left: 2px solid var(--omp-border, #223049); color: var(--omp-accent-cyan, #19d3f3); }
+table.mx th.sgrp.vert { padding: 4px 0; max-width: none; text-align: center; vertical-align: bottom; }
+table.mx th.sgrp.vert span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); margin: 0 auto; max-height: 196px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.mx th.scol { position: sticky; top: var(--sgh, 24px); z-index: 3; height: 150px; width: 22px; min-width: 22px; vertical-align: bottom; border-left: 1px solid var(--omp-border, #223049); }
+table.mx th.scol span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); padding: 6px 0; margin: 0 auto; max-height: 148px; overflow: hidden; text-overflow: ellipsis; }
+table.mx th.dgrp { position: sticky; left: 0; z-index: 2; width: 160px; min-width: 160px; max-width: 160px; padding: 2px 6px; text-align: left; vertical-align: top; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; cursor: pointer; border-top: 2px solid var(--omp-border, #223049); color: var(--omp-accent-violet, #a45cff); }
+table.mx th.drow { position: sticky; left: 160px; z-index: 2; min-width: 140px; max-width: 260px; height: 22px; padding: 1px 6px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-align: left;  border-top: 1px solid var(--omp-border, #223049); }
 table.mx th.video { box-shadow: inset 3px 0 0 var(--omp-info, #2f8cff); }
 table.mx th.audio { box-shadow: inset 3px 0 0 var(--omp-preset, #43a047); }
 table.mx th.data { box-shadow: inset 3px 0 0 var(--omp-cue, #fb8c00); }
@@ -740,8 +744,8 @@ class OmpXyPanel extends HTMLElement {
       const cols = [];
       for (const u of cu) { if (u.closed) cols.push({ u, pts: u.pts, agg: true }); else for (const p of u.pts) cols.push({ u, pts: [p], agg: false }); }
       const gh = xyEl("tr", {}, xyEl("th", { class: "corner", rowspan: 2, colspan: 2, text: t("mxCorner") }),
-        ...cu.map((u) => xyEl("th", { class: "sgrp", colspan: u.closed ? 1 : u.pts.length, title: u.label, onclick: () => { if (u.pts.length > 1) { if (m.closedSrc.has(u.id)) m.closedSrc.delete(u.id); else m.closedSrc.add(u.id); render(); } } },
-          (u.pts.length > 1 ? (u.closed ? "▸ " : "▾ ") : "") + u.label)));
+        ...cu.map((u) => xyEl("th", { class: "sgrp" + ((u.closed ? 1 : u.pts.length) <= 4 ? " vert" : ""), colspan: u.closed ? 1 : u.pts.length, title: u.label, onclick: () => { if (u.pts.length > 1) { if (m.closedSrc.has(u.id)) m.closedSrc.delete(u.id); else m.closedSrc.add(u.id); render(); } } },
+          xyEl("span", { text: (u.pts.length > 1 ? (u.closed ? "▸ " : "▾ ") : "") + u.label }))));
       const ph = xyEl("tr", {}, ...cols.map((c) => c.agg
         ? xyEl("th", { class: "scol", title: c.u.label }, xyEl("span", { text: `${c.u.label} (${c.pts.length})` }))
         : xyEl("th", { class: `scol ${c.pts[0].mediaType} ${c.pts[0].online ? "" : "off"}`, title: pointName(c.pts[0]) + (c.pts[0].tags.length ? "\n" + c.pts[0].tags.join(", ") : ""), "data-c": c.pts[0].id },
@@ -769,6 +773,7 @@ class OmpXyPanel extends HTMLElement {
         });
       }
       const table = xyEl("table", { class: "mx" }, xyEl("thead", {}, gh, ph), xyEl("tbody", {}, rows));
+      if (cu.some((u) => (u.closed ? 1 : u.pts.length) <= 4)) table.style.setProperty("--sgh", "206px");
       const wrap = xyEl("div", { class: "mxwrap" }, table);
       let hl = [];
       const clearHl = () => { hl.forEach((e) => e.classList.remove("hl")); hl = []; };
