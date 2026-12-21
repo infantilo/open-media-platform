@@ -36,4 +36,47 @@ Alle Positionen sind ganzzahlige Frames, Bereiche `[in, out)`; Originale bleiben
 * **Medien**: Dateien kommen über den Dateizugriff der Plattform (Rechte der Person), nicht über feste Pfade.
 * **Wechsel des Anbieters** (nur Dienst-Anbieter hinter dem Gateway, vgl. `CONTRACT-INTERCOM.md` §10 für Einstellungen): Projekte des
   alten Anbieters werden nicht umgezogen; das Austauschformat ist OpenTimelineIO (`/projects/{id}/otio`).
-* Ein fremder Schnittdienst (Material-API, Medien über das Gateway, Handeln im Namen der Person) ist nicht Teil dieses Vertrags.
+
+## 4. Plattform-Schnittstelle für einen fremden Schnittdienst
+
+Ein anderer Schnittdienst läuft als Node mit Manifest hinter dem Dienst-Gateway (Typ `newscut`, vgl. `CONTRACT-INTERCOM.md`). Was die
+Plattform ihm bietet — dieselben Wege nutzt der eingebaute News Cut intern:
+
+**4.1 Material lesen** (Recht `material.read`)
+
+| Methode, Pfad | Zweck |
+|---|---|
+| `GET /api/v1/material/sources?q=` | schnittfähiges Material: fertige Dateien des Eingangs und laufende Aufnahmen (`ref`, Titel, Länge in Bildern, Bildrate, Anfangs-Zeitcode, Tonspuren, Auflösung, `growing`) |
+| `GET /api/v1/material/sources/{ref}` | eine Quelle mit Zugang (`access.path` und `access.host`: Pfad auf dem Rechner des Orchestrators für Dienste mit demselben Dateizugriff; `access.growing` bei laufender Aufnahme, dann ist die Länge 0) |
+
+`ref` ist undurchsichtig: `asset:<id>`, `rec:<Aufnahmeauftrag>`; weitere Arten kann die Plattform hinzufügen. Nicht schnittfähige Quellen
+antworten `409`, unbekannte `422`.
+
+**4.2 Medien über das Gateway** (Manifest-Felder, `docs/entwicklung/MODULE-SCHREIBEN.md`)
+
+* **Teilabrufe:** `Range`, `If-Range`, `If-None-Match`, `If-Modified-Since` gehen zum Dienst; `Content-Range`, `Accept-Ranges`, `ETag`,
+  `Last-Modified`, `Content-Length`, `Content-Disposition` kommen zurück (`206`).
+* **Große Uploads:** `routes[].maxBody` (Bytes, höchstens 2 GiB) schaltet eine POST/PUT/PATCH-Route auf Durchreichen statt Puffern (Standard
+  1 MiB, gepuffert). Zu große Anfragen antworten `413`. Bei GET-Routen schaltet `maxBody: -1` die Antwort ohne Gesamtzeitgrenze.
+* **Signierte Adressen** für `<video>`/`<img>`, die keinen Header senden können: `POST /api/v1/ext/{dienst}/_media-url`
+  `{"path":"/media/x/1","ttlSeconds":300}` → `{"url","expiresAt"}`. Die Person braucht das Recht der GET-Route. Die Adresse
+  `/api/v1/ext/{dienst}/_m/{token}/{name}` gilt ohne Anmeldung, nur für **diese eine** Route, höchstens eine Stunde (Standard 5 Minuten);
+  Teilabrufe laufen durch. Das Token trägt Person und deren Rechte zum Zeitpunkt des Ausstellens, nicht mehr.
+
+**4.3 Handeln im Namen der Person (Vollmacht)**
+
+* Der Dienst beantragt im Manifest `delegate`: die Plattform-Routen, die er im Namen der Person aufrufen will. Zulässig ist nur, was die
+  Plattform freigibt: `GET /api/v1/material/**`, `GET /api/v1/assets/{id}`, `POST /api/v1/assets`, `POST /api/v1/review/register`,
+  `POST /api/v1/material/results`, `GET|POST|DELETE /api/v1/jobs…`. Ein Manifest mit anderen Routen wird abgelehnt.
+* Mit jeder Anfrage des Gateways kommt `X-OMP-Delegation: s1.deleg.…` (zwei Minuten gültig, nur für diesen Dienst). Der Dienst sendet es
+  als `Authorization: Bearer …` an die Plattform. Die Plattform behandelt den Aufruf **als die Person**: deren Rechte entscheiden. Der
+  Dienst kann also nie mehr, als die Person darf, und nie mehr, als er beantragt hat. Jeder schreibende Aufruf steht im Audit mit Person
+  und Dienst (`via:<dienst>`).
+* Ein Job (`POST /api/v1/jobs`) trägt als Aufrufer den Dienstnamen (Anzeige unter „ffmpeg-Jobs“, Sperren je Aufrufer).
+
+**4.4 Ergebnis ausgeben** (Recht `material.write`)
+
+`POST /api/v1/material/results` `{"title","path","rate":{"num","den"},"sources":[{"ref","title","track","in","out","at"}],"externalRef"}`
+legt ein Asset mit **Herkunftsliste** an (Version, Darstellung, Metadaten, Status „registriert“); der Eingang nimmt es von dort in QC
+und Freigabe. Die Datei muss eine reguläre Datei **im Ausgabeverzeichnis für Ergebnisse** sein (`OMP_MATERIAL_OUT_DIR`, Standard
+`data/material-out`; Symlinks werden aufgelöst, alles außerhalb antwortet `422`). Der Erzeuger in den Metadaten ist der Dienst.

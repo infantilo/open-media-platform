@@ -93,7 +93,10 @@ Absturz-Isolation), ist sie ein **Dienst in einem Node**; das Modul `extsvc` ist
 1. **Manifest:** `GET /service.json` am Node (ohne Anmeldung): `name`, `base` (Pfadpräfix, z. B. `/service`), `features`
    (IDs müssen mit `<name>.` beginnen), `routes` (`method`, `path` mit `{platzhalter}`, `features` — eines genügt; ohne Recht
    ist die Route ungültig), optional `ui` (Admin-Tabs, wie `UITab`), `tiles`, `metrics`, `import`, `backup`. Ein ungültiges
-   Manifest wird abgelehnt.
+   Manifest wird abgelehnt. Für Medien und Vollmacht (Kap. 121, `docs/contracts/CONTRACT-NEWSCUT.md` §4): je Route `maxBody`
+   (Upload-Streaming; bei GET `-1` = Antwort ohne Zeitgrenze) und `delegate` (Plattform-Routen, die der Dienst im Namen der Person
+   aufrufen will, nur aus der Freigabeliste der Plattform). Teilabrufe (`Range`) laufen immer durch; für `<video>`/`<img>` stellt
+   `POST /api/v1/ext/<name>/_media-url` eine befristete Adresse aus.
 2. **Aufruf:** Browser → `/api/v1/ext/<name>/<pfad>` → Gateway prüft Anmeldung und Funktionsrecht → Node `<base><pfad>` mit den
    Headern `X-OMP-Service-Token`, `X-OMP-User`, `X-OMP-Groups`, `X-OMP-Features` (die Rechte der Person aus den Rechten des
    Dienstes), `X-OMP-Request-Host`, `X-OMP-Node-Base`. **Der Node vertraut ihnen nur bei richtigem Token** (`OMP_SERVICE_TOKEN`,

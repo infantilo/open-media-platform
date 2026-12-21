@@ -7896,3 +7896,18 @@ gestartete Brücke wieder stoppen. Der Flow Editor fragt beim Ziehen über eine 
 
 Behoben dabei: Zieldomain `default` wurde beim Start nicht an die Brücke weitergegeben (Absturz `OMP_MXL_TARGET_DOMAIN
 fehlt`). Offen: Die Brücke ist nicht Teil einer Workflow-Definition; nur derselbe Rechner; Live-Lauf mit echtem Signal.
+
+## Kapitel 121: Fremder Schnittdienst — Plattform-Schnittstelle N1–N4 (Nutzerauftrag 2026-12-21, **gebaut, Go-Tests grün; kein Live-Lauf mit fremdem Dienst**)
+
+Planung: `.reviews/2026-12-16-intercom-newscut-austauschbar.md` §6 (Abschnitt N1), Vertrag: `docs/contracts/CONTRACT-NEWSCUT.md` §4. Unser News Cut bleibt
+im Orchestrator (N5–N7 nicht gebaut).
+
+| Schritt | Umgesetzt |
+|---|---|
+| N1 Material-API | Paket `internal/material`: `Source`, `Media`, `Platform` (Eingang + Aufnahmen), `ProbeFile` aus `newscut` herausgelöst; der News Cut nutzt es über Kurznamen. `GET /api/v1/material/sources[/{ref}]` (Recht `material.read`), Pfad nur im `access`-Teil |
+| N2 Gateway für Medien | `extsvc`: Range/If-*-Kopfzeilen hin, `Content-Range`/`ETag`/… zurück; `RouteDef.MaxBody` (Upload-Streaming bis 2 GiB, Client ohne Gesamtzeitgrenze); signierte Medien-URLs (`POST …/_media-url`, `GET …/_m/{token}/{name}` ohne Anmeldung, Token Art `media`, gilt für eine GET-Route, 5 min bis 1 h); `auth/scoped.go`: Tokens `s1.<art>.<nutzlast>.<signatur>` mit dem Schlüsselring der Anmeldetokens (jeder Orchestrator des Clusters prüft sie), nie als Anmeldetoken gültig |
+| N3 Vollmacht | Manifest `delegate`, Freigabeliste der Plattform (`extsvc.Delegable`), Kopfzeile `X-OMP-Delegation` (Art `deleg`, 2 min); `authGate.authenticate` erkennt `s1.deleg.` → Principal der Person (`PrincipalFor`, frisch aus dem Speicher, gelöschtes Konto = ungültig), `Principal.Via`/`module.Via(r)`; Audit `via:<dienst>`. **Rechte-Matrix-Test** (`httpapi/delegation_test.go`): Person ohne Recht → 403 trotz Vollmacht; nicht beantragte Route, nicht freigegebene Route, fremder Dienst, gelöschte Person, Token anderer Art, abgelaufenes Token → 401 |
+| N4 Ausgabe | `POST /api/v1/material/results` (Recht `material.write`) über `material.RegisterResult` — **derselbe Weg wie der News Cut** (dessen `register` ruft sie auf, Metadaten unverändert plus `producer`); Dateien nur im Ausgabeverzeichnis (`OMP_MATERIAL_OUT_DIR`, Symlinks aufgelöst); Jobs tragen bei Vollmacht den Dienstnamen als Aufrufer. Ende-zu-Ende-Test (`httpapi/ext_delegation_e2e_test.go`): Person → Gateway → Testdienst → Plattform mit Vollmacht → Asset mit Herkunft, Erzeuger = Dienst, Ersteller = Person |
+
+**Grenzen / offen:** (1) Medien-URL gilt mit den Rechten vom Ausstellen, eine spätere Rechte-Entziehung wirkt erst nach Ablauf (höchstens eine Stunde, Standard 5 min); Vollmacht ebenso (2 min). (2) Die Playlist-Übergabe ans Playout ist **nicht** in der Freigabeliste — es gibt keine API, die ein fremder Dienst dafür nutzen könnte; erst mit einem konkreten Dienst festlegen. (3) Der Standardzugang des News Cut für `<video>` (`queryTokenAllowedPath`, Token in der Adresse) bleibt, bis N5–N7 entscheiden; er sollte mittelfristig auf signierte Adressen umgestellt werden. (4) Kein Lauf mit echtem fremdem Dienst und echter Postgres-Registrierung (nur Go-Tests mit Attrappen); Orchestrator ist mit dem Code noch nicht neu gestartet. (5) Ein Dienst auf einem anderen Rechner braucht für `access.path` denselben Dateizugriff oder die Medien über das Gateway.
+
