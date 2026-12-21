@@ -3913,7 +3913,12 @@ export class FlowCanvas extends HTMLElement {
   // Kachel-Menge kommt NICHT über #itemsAtScope() (das kennt nur echte
   // B5-Gruppen/#scope, keine Workflow-Rollen), also eigener Zweig
   // #autoArrangeWorkflowEdit() statt des freien Root-/Gruppen-Layouts.
-  #autoArrange() {
+  // Ob eine Kachel ein Vorschaubild hat, kommt erst nach dem Zeichnen (previewUrl wird asynchron gelesen) und macht sie höher.
+  // Wurde mit den alten Höhen angeordnet, überlappen die Kacheln danach und rutschen aus dem Bild: nach dem Anordnen einmal
+  // wiederholen, sobald alle Abfragen beantwortet sind (höchstens 15 s lang).
+  #reArrangeUntil = 0;
+  #autoArrange(again = false) {
+    if (!again) this.#reArrangeUntil = Date.now() + 15_000;
     if (this.#workflowEditId) {
       this.#autoArrangeWorkflowEdit();
       return;
@@ -5329,6 +5334,11 @@ export class FlowCanvas extends HTMLElement {
       })
       .finally(() => {
         this.#previewFetchInFlight.delete(nodeId);
+        if (this.#reArrangeUntil > 0 && this.#previewFetchInFlight.size === 0) {
+          const pending = Date.now() < this.#reArrangeUntil;
+          this.#reArrangeUntil = 0;
+          if (pending) this.#autoArrange(true);
+        }
       });
   }
 
