@@ -1305,7 +1305,9 @@ export class FlowCanvas extends HTMLElement {
     // bereits aktiv ist) bekämen sonst erst beim nächsten manuellen
     // Ein-/Ausschalten eine Lane-Position statt der generischen
     // #assignMissingPositions()-Rasterposition oben.
-    if (this.#hostViewEnabled) {
+    // Nicht im geöffneten Workflow: dort stehen die Workflow-Nodes als freie Kacheln, die Lane-Anordnung des Roots würde sie
+    // bei jedem Abruf auf Lane-Plätze weit unten setzen (Kacheln verschwanden nach etwa einer Sekunde aus dem Bild).
+    if (this.#hostViewEnabled && !this.#workflowEditId) {
       changed = this.#arrangeIntoLanes(this.#rootZoneTiles()) || changed;
     }
     if (this.#viewportNeedsFit) {
@@ -2227,6 +2229,24 @@ export class FlowCanvas extends HTMLElement {
     this.#workflowEditDraft = this.#isIdleWorkflow(wf) ? structuredClone(wf.definition) : null;
     this.#assignMissingPositions();
     this.#render();
+    // Die Kacheln des Workflows stehen auf gemerkten Plätzen, die zum Ausschnitt des Root-Plans gehören und oft außerhalb
+    // des Bildes liegen: beim Betreten auf sie einpassen (auch die Schaltfläche „Alle einpassen“ geht von dieser Menge aus).
+    this.#fitToWorkflowTiles(wf);
+  }
+
+  #fitToWorkflowTiles(wf: WorkflowSummary) {
+    let ids: string[];
+    if (this.#isIdleWorkflow(wf)) {
+      ids = (this.#workflowEditDraft?.roles ?? []).map((r) => pausedPlaceholderId(wf.id, r.name));
+    } else {
+      const members = new Set(Object.values(wf.runtime ?? {}).map((rt) => rt.nodeId).filter((id): id is string => !!id));
+      ids = [...members].filter((id) => !!this.#positions[id]);
+    }
+    ids = ids.filter((id) => !!this.#positions[id]);
+    if (ids.length === 0) return;
+    this.#viewport = this.#fitViewportToIds(ids);
+    this.#applyViewportTransform();
+    this.#saveLayout();
   }
 
   async #exitWorkflowEditScope() {
