@@ -31139,3 +31139,18 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
   (channel-mask) und `mxlsrc` ohne Kanalpositionen, v210a-Überlaufschutz. Die Audio-Caps ggf. später als eigener Patch.
 - **Patches:** 0001–0003 unverändert, `git apply --check` auf dem neuen Stand ok.
 - **Pin:** `MXL_COMMIT` in `deploy/dev/install-mxl.sh` (CI liest ihn dort). Sobald v1.1.1 erscheint, auf den Tag pinnen.
+
+## 2026-12-21: Interop-Test mit einem fremden MXL/NMOS-Node (Referenzbeispiel eines Drittanbieters)
+
+- **Aufbau:** Ein frei verfügbares Producer-/Consumer-Beispiel (Apache-2.0, NMOS-Node-Bibliothek mit MXL-Transport) lief außerhalb des Repos
+  (`~/interop-demo`) gegen unsere Registry und unsere MXL-Domain. Das Beispiel sucht die Registry per DNS-SD; für den Test bekam es lokal
+  einen festen Registry-Eintrag (Umgebungsvariable, Patch nur in der Demo, nicht im Repo). Die Bibliothek unterstützt das von sich aus.
+- **Producer → uns:** Node, Device und zwei Sender (Video v210 1080p25, Audio float32 48 kHz) erschienen in der Registry mit Transport
+  `urn:x-nmos:transport:mxl`. Mit unserer Domain-ID gestartet, schrieb er seine Flows in `/dev/shm/omp-mxl`; `domain_def.json` blieb
+  unverändert. `POST /api/v1/graph/edges` auf den Intercom-Receiver „Programm 1“ wurde angenommen (Kante `active`). Dass der Intercom das
+  Audio tatsächlich liest, ist **nicht gemessen**; die Registry zeigte den Receiver weiter als inaktiv (mögliche Lücke bei der Rückmeldung).
+- **Uns → Consumer:** Unsere Quellen (Video v210, Audio float32) wurden über dieselbe Route mit den Receivern des fremden Consumers
+  verbunden. Er las 275 Grains Video und über 560 000 Audio-Samples, jeweils mit Nutzdaten ≠ 0.
+- **Grenzen:** Gleicher Host, gemeinsame MXL-Domain. Getrennte Domains/Hosts (Brücke, Fabrics) sind damit nicht belegt. Direkte IS-05-Aufrufe
+  an unsere Nodes verlangen das Node-Token; der Weg führt über den Orchestrator.
+- **Aufräumen:** Kanten gelöst, Test-Nodes beendet, Workflow wieder gestoppt.
