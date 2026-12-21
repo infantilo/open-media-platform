@@ -156,3 +156,11 @@ IS-12-01: 134 bestanden, 0 Fehler, 14 „Could Not Test“ (keine Touchpoints/Co
 IS-14-01: 153 bestanden, 0 Fehler, 14 „Could Not Test“, 7 deaktiviert (IS-10-Autorisierung; ENABLE_AUTH aus).
 Nicht geprüft: BCP-008-Suiten, IS-10, Betrieb mit Node-Token (der Test sendet keinen Header; er lief ohne `OMP_NODE_API_TOKEN`).
 Dabei behoben: Rollenpfade/Eigenschafts-/Methodenlisten mit „/“, Fehlerantworten als NcMethodResultError, Vollsicherung inkl. schreibgeschützter Eigenschaften, ClassManager nur mit `includeDescriptors=true`, Rebuild wird angenommen (Hinweise statt Fehler), Typprüfung bei Wiederherstellung, Property-Descriptor-Endpunkt liefert den Datentyp, CORS-Preflight, `/x-nmos/`.
+
+### BCP-008-Suiten (21.12.2026)
+
+`BCP-008-01-01` (Empfänger) und `BCP-008-02-01` (Sender) gegen `omp-srt-gateway` und das Beispiel `hello_monitor` (Monitor + je ein Sender/Empfänger):
+Die Modell-, Klassen- und Datentyp-Prüfungen bestehen (86–89 bestanden, keine Fehler in den Klassen-/Eigenschaftstests). Die Verhaltenstests (Status-Verzögerung, Statuswechsel bei Aktivierung, Zähler, Auto-Reset) laufen **nicht**:
+- Die Suiten verlangen einen RTP-Sender/-Empfänger mit IS-05 (`transporttype` = `urn:x-nmos:transport:rtp`, Aktivierung per `staged`). OMP-Nodes bedienen MXL (`urn:x-nmos:transport:mxl`); der SRT-Gateway meldet gar keine IS-04-Sender/-Empfänger, sein Monitor hat deshalb keinen Touchpoint. Ergebnis: „Unable to find any testable Monitors“.
+- Beim Empfänger-Lauf scheitern 9 Tests am Beispielknoten selbst: `hello_monitor` hat keinen IS-05-Empfängerzugang (404 auf `single/receivers/<id>/staged`). Das ist kein Fund am Monitor.
+Die Verhaltenstests setzen also einen Node mit RTP-Ressource voraus (ST 2110 bzw. SRT-Gateway mit IS-04-Ressourcen); das ist offen.
