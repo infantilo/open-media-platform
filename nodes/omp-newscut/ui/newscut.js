@@ -6581,6 +6581,17 @@ function btn(text, role, onClick) {
 var DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
 var BOX = "border:1px solid var(--omp-border);border-radius:0;padding:8px;box-sizing:border-box;min-width:0;";
 var ROW = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;";
+var COL = "display:flex;flex-direction:column;min-height:0;";
+function fitScreen(...children) {
+  const slot = el("div", "flex:1;min-height:50px;container-type:size;display:flex;align-items:center;justify-content:center;");
+  const screen = el("div", "position:relative;width:min(100cqw, calc(100cqh * 16 / 9));aspect-ratio:16/9;");
+  screen.append(...children);
+  slot.append(screen);
+  return {
+    slot,
+    screen
+  };
+}
 var uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 async function call(method, path, body) {
   try {
@@ -6815,12 +6826,12 @@ var NewsCutView = class extends HTMLElement {
   #cursorLabel = el("div", DIM + "min-height:2.6em;font-family:ui-monospace,monospace;");
   // Teile des Editors, die einzeln neu gezeichnet werden
   #state = el("span", DIM + "min-width:110px;");
-  #sourceList = el("div", "overflow-y:auto;max-height:320px;");
+  #sourceList = el("div", "overflow-y:auto;flex:1;min-height:0;");
   #sourceInfo = el("div", DIM + "min-height:2.6em;");
   #marks = el("div", "font-family:ui-monospace,monospace;font-size:var(--omp-font-size-sm);min-height:1.4em;");
   #scrub = el("input", "width:100%;margin:4px 0;box-sizing:border-box;min-width:0;");
   #timeline = el("div", "overflow-x:auto;");
-  #inspector = el("div", BOX + "width:100%;");
+  #inspector = el("div", BOX + "width:100%;flex:0 1 110px;min-height:50px;overflow:auto;");
   #preview = el("video", "width:100%;aspect-ratio:16/9;background:#000;display:block;");
   #previewFollow = false;
   #previewRaf = 0;
@@ -6834,7 +6845,7 @@ var NewsCutView = class extends HTMLElement {
     this.#signTimer = window.setInterval(sign2, 20 * 6e4);
     if (!this.#previewFollow) this.#followPreview();
     deckTabRegister("newscut", "News Cut", this);
-    this.style.cssText = "display:block;box-sizing:border-box;width:100%;height:100%;overflow-y:auto;padding:12px 16px 56px;";
+    this.style.cssText = "display:flex;flex-direction:column;gap:8px;box-sizing:border-box;width:100%;height:100%;overflow:auto;padding:12px 16px 56px;";
     this.tabIndex = -1;
     if (this.#data) void this.#pollJobs();
     else void this.#showList();
@@ -7008,7 +7019,7 @@ var NewsCutView = class extends HTMLElement {
   }
   #buildEditor() {
     const p = this.#data.project;
-    const head = el("div", ROW + "margin-bottom:8px;");
+    const head = el("div", ROW + "flex-shrink:0;");
     const title = el("input", "min-width:280px;font-weight:600;");
     title.value = p.title;
     title.setAttribute("data-role", "nc-title");
@@ -7025,7 +7036,7 @@ var NewsCutView = class extends HTMLElement {
     const search = el("input", "width:100%;box-sizing:border-box;margin-bottom:4px;");
     search.placeholder = t("nc.search");
     search.addEventListener("input", () => void this.#loadSources(search.value));
-    const material = el("div", BOX + "width:260px;flex-shrink:0;");
+    const material = el("div", BOX + COL + "width:clamp(180px,14vw,260px);flex-shrink:0;");
     material.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.sources")), search, this.#sourceList);
     this.#scrub.type = "range";
     this.#scrub.min = "0";
@@ -7060,18 +7071,17 @@ var NewsCutView = class extends HTMLElement {
     ])), btn(t("nc.addAtmo"), "nc-atmo", () => this.#add("over", [
       "a2"
     ])));
-    const source = el("div", BOX + "flex:1;min-width:320px;");
-    source.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.source")), this.#player.video, this.#scrub, this.#marks, this.#sourceInfo, transport, actions);
+    const source = el("div", BOX + COL + "flex:1;min-width:280px;");
+    source.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.source")), fitScreen(this.#player.video).slot, this.#scrub, this.#marks, this.#sourceInfo, transport, actions);
     this.#preview.controls = true;
     this.#preview.setAttribute("data-role", "nc-preview-video");
     const outputs = el("div", ROW);
     outputs.append(btn(t("nc.preview"), "nc-preview", () => void this.#render("preview")), btn(t("nc.renderMxf"), "nc-render-mxf", () => void this.#render("mxf")), btn(t("nc.renderMp4"), "nc-render-mp4", () => void this.#render("mp4")), btn(t("nc.otio"), "nc-otio", () => void this.#export("otio", "otio")), btn(t("nc.playout"), "nc-playout", () => void this.#export("playout", "playout.json")), btn(t("nc.toPlayout"), "nc-to-playout", () => void this.#toPlayout()));
-    const out = el("div", BOX + "flex:1;min-width:320px;");
-    const screen = el("div", "position:relative;");
+    const out = el("div", BOX + COL + "flex:1;min-width:280px;");
     this.#outStale.setAttribute("data-role", "nc-out-stale");
-    screen.append(this.#preview, this.#outStale);
-    out.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.output")), screen, outputs, this.#jobs, this.#direct);
-    const top = el("div", "display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;");
+    const outScreen = fitScreen(this.#preview, this.#outStale);
+    out.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.output")), outScreen.slot, outputs, this.#jobs, this.#direct);
+    const top = el("div", "display:flex;gap:8px;align-items:stretch;flex:5 1 0;min-height:280px;");
     top.append(material, source, out);
     const tools = el("div", ROW + "margin-bottom:4px;");
     const latency = el("input", "width:70px;");
@@ -7093,19 +7103,19 @@ var NewsCutView = class extends HTMLElement {
       this.#cursor = timelineLength(p.doc.clips);
       this.#renderTimeline();
     }), record, meter, this.#meterText, el("span", DIM, t("nc.latency")), latency);
-    const line = el("div", BOX + "flex:1;");
+    const line = el("div", BOX + "flex:1;min-width:0;min-height:0;overflow:auto;");
     line.append(tools, this.#timeline);
-    const bottom = el("div", "display:flex;gap:8px;margin-top:8px;align-items:stretch;");
+    const bottom = el("div", "display:flex;gap:8px;align-items:stretch;flex:4 1 0;min-height:270px;");
     this.#cursorPlayer.video.setAttribute("data-role", "nc-cursor-video");
     this.#cursorPlayer.video.muted = true;
     this.#cursorWanted = null;
     this.#cursorPlayer.clear();
-    const side = el("div", "display:flex;flex-direction:column;gap:8px;width:clamp(420px,38vw,680px);flex-shrink:0;");
-    const monitor = el("div", BOX);
-    const monScreen = el("div", "position:relative;");
-    monScreen.append(this.#cursorPlayer.video, this.#gfx.el);
+    const side = el("div", "display:flex;flex-direction:column;gap:8px;min-height:0;width:clamp(300px,28vw,560px);flex-shrink:0;");
+    const monitor = el("div", BOX + COL + "flex:1 1 0;min-height:130px;overflow:hidden;");
+    const mon = fitScreen(this.#cursorPlayer.video, this.#gfx.el);
+    const monScreen = mon.screen;
     monScreen.addEventListener("click", () => this.#stopLive());
-    monitor.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.monitor")), monScreen, this.#cursorLabel);
+    monitor.append(el("div", "font-weight:600;margin-bottom:4px;", t("nc.monitor")), mon.slot, this.#cursorLabel);
     side.append(monitor, this.#inspector);
     bottom.append(line, side);
     this.replaceChildren(head, top, bottom);
