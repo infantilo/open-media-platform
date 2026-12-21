@@ -257,3 +257,8 @@ func handleSupportLogin(store SupportAccessStore, audit DomainAuditLogger, locko
 		writeJSON(w, http.StatusOK, map[string]any{"username": "support:" + grant.ID, "expiresAt": grant.ExpiresAt, "note": grant.Note, "createdBy": grant.CreatedBy})
 	}
 }
+
+// WithDelegation aktiviert Vollmachten von Fachdiensten (Token `s1.deleg.…` als Bearer, s. extsvc/delegation.go).
+func WithDelegation(d DelegationResolver) HandlerOption {
+	return func(o *handlerOptions) { o.delegation = d }
+}

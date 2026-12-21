@@ -586,6 +586,9 @@ func (m *Module) forward(w http.ResponseWriter, r *http.Request, l live, route R
 	hdr.Set(HRequestHost, r.Host)
 	hdr.Set(HGroups, strings.Join(id.Groups, ","))
 	hdr.Set(HFeatures, strings.Join(id.Features, ","))
+	if tok := m.issueDelegation(l.manifest, id.Actor); tok != "" {
+		hdr.Set(HDelegation, tok)
+	}
 	target := rest
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery

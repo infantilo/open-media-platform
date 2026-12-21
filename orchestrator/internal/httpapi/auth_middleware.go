@@ -114,6 +114,21 @@ type authGate struct {
 	bootstrapToken string
 	// support prüft Support-Zugänge (nur lesend, befristet); nil = ohne Support-Zugang.
 	support SupportVerifier
+	// delegation prüft Vollmachten von Fachdiensten (Kap. „Austauschbare Fachdienste“, N3); nil = keine Vollmachten.
+	delegation DelegationResolver
+}
+
+// DelegationResolver prüft ein Vollmacht-Token für einen bestimmten Aufruf (implementiert von *extsvc.Module).
+type DelegationResolver interface {
+	ResolveDelegation(token, method, path string) (user, service string, err error)
+}
+
+// delegationPrefix: Anfang eines Vollmacht-Tokens (`extsvc.DelegationPrefix`, vom Test geprüft).
+const delegationPrefix = "s1.deleg."
+
+// principalLookup: optionale Fähigkeit des AuthService, den Principal eines Kontos zu liefern (auth.Service.PrincipalFor).
+type principalLookup interface {
+	PrincipalFor(ctx context.Context, username string) (auth.Principal, error)
 }
 
 // bootstrapAllowed: darf diese Anfrage im Bootstrap-Modus (noch kein Nutzer angelegt) ohne Anmeldung arbeiten?
@@ -254,6 +269,29 @@ func (g *authGate) authenticate(r *http.Request) (p auth.Principal, bypass bool,
 	token, present := bearerToken(r)
 	if !present || strings.HasPrefix(token, agentaccess.TokenPrefix) {
 		return auth.Principal{}, false, false
+	}
+	// Vollmacht eines Fachdienstes: die Anfrage gilt als die Person, aber nur für Aufrufe, die Plattform und Dienst freigeben.
+	if strings.HasPrefix(token, delegationPrefix) {
+		if g.delegation == nil {
+			return auth.Principal{}, false, false
+		}
+		lookup, ok := g.auth.(principalLookup)
+		if !ok {
+			return auth.Principal{}, false, false
+		}
+		user, svc, err := g.delegation.ResolveDelegation(token, r.Method, r.URL.Path)
+		if err != nil {
+			return auth.Principal{}, false, false
+		}
+		p, err := lookup.PrincipalFor(r.Context(), user)
+		if err != nil {
+			return auth.Principal{}, false, false
+		}
+		// Audit: wer handelte, und durch welchen Dienst (nur Schreibzugriffe; die Rechteprüfung der Route folgt danach)
+		if r.Method != http.MethodGet && g.audit != nil {
+			g.audit.Log(p.Username, r.Method, r.URL.Path, "via:"+svc, 0)
+		}
+		return p, false, true
 	}
 	// Support-Zugang (Kap. 72.9): eigenes Token-Schema; die Einschränkung auf lesende, freigegebene Pfade erzwingt supportReadOnly.
 	if strings.HasPrefix(token, supportaccess.TokenPrefix) {

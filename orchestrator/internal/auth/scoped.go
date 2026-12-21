@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -77,4 +78,17 @@ func (s *Service) IssueScoped(kind string, payload any, ttl time.Duration) (stri
 
 func (s *Service) VerifyScoped(kind, token string, out any) error {
 	return s.signer.VerifyScoped(kind, token, out, time.Now())
+}
+
+// PrincipalFor liefert den Principal des Nutzerkontos `username` (frisch aus dem Speicher) — für Vollmachten, bei denen ein Dienst
+// im Namen der Person handelt. Gelöschte Konten ergeben einen Fehler.
+func (s *Service) PrincipalFor(ctx context.Context, username string) (Principal, error) {
+	u, ok, err := s.cachedByUsername(ctx, username)
+	if err != nil {
+		return Principal{}, err
+	}
+	if !ok {
+		return Principal{}, ErrTokenRevoked
+	}
+	return Principal{UserID: u.ID, Username: u.Username, Epoch: u.SessionsEpoch, OrgID: u.OrgID}, nil
 }

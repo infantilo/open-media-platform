@@ -72,6 +72,7 @@ type handlerOptions struct {
 	hostSysinfo         HostSysinfoFunc
 	timeline            *timeline.Sources
 	supportAccess       SupportAccessStore
+	delegation          DelegationResolver
 	freezer             *freeze.Freezer
 	freezeStore         *freeze.Store
 	trends              *trends.Analyzer

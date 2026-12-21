@@ -31,6 +31,9 @@ type Manifest struct {
 	// Backup: Pfad (relativ zu Base), unter dem der Dienst seinen Stand als Sicherungskopie liefert. Das Gateway legt sie in
 	// der Datenbank ab (Datensicherung des Orchestrators) und spielt sie über `Import.Path` ein, wenn der Dienst leer startet.
 	Backup string `json:"backup,omitempty"`
+	// Delegate: Plattform-Routen, die der Dienst im Namen der Person aufrufen will (Vollmacht, s. delegation.go). Nur Routen aus
+	// der Freigabeliste der Plattform sind zulässig; ohne Eintrag bekommt der Dienst keine Vollmacht.
+	Delegate []DelegateRule `json:"delegate,omitempty"`
 }
 
 // RouteDef ist eine erlaubte Route: Methode, Pfad relativ zum Dienst (`{name}` = ein Segment) und die Funktionsrechte, von
@@ -120,6 +123,9 @@ func (m Manifest) Validate() error {
 	}
 	if m.Import != nil && (m.Import.SettingsKey == "" || !strings.HasPrefix(m.Import.Path, "/")) {
 		return fmt.Errorf("Import unvollständig")
+	}
+	if err := validateDelegate(m.Delegate); err != nil {
+		return err
 	}
 	if m.Backup != "" && !strings.HasPrefix(m.Backup, "/") {
 		return fmt.Errorf("Sicherungspfad %q ungültig", m.Backup)
