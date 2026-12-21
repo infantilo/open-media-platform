@@ -2,12 +2,12 @@ package newscut
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"sort"
 	"strings"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/material"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 )
 
@@ -108,7 +108,7 @@ func (d Doc) Refs() []string {
 }
 
 // ErrValidation kennzeichnet fachlich ungültige Eingaben.
-var ErrValidation = errors.New("ungültig")
+var ErrValidation = material.ErrInvalid
 
 // Validate prüft ein Dokument gegen die Quellen. sources enthält jede auflösbare Quelle; fehlt eine, ist das ein Fehler.
 func Validate(d Doc, rate review.Rate, sources map[string]Source) []string {

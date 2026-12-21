@@ -11,6 +11,7 @@ import (
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/material"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
@@ -60,7 +61,7 @@ func (m *Module) service(d module.Deps) *service {
 	}
 	media := m.Media
 	if media == nil {
-		media = &platformMedia{review: m.Review, ingest: m.Ingest, tools: t}
+		media = material.NewPlatform(m.Review, m.Ingest, t.probe)
 	}
 	m.ctx, m.end = context.WithCancel(context.Background())
 	m.svc = &service{st: &store{db: d.DB}, dir: dir, tools: t, media: media, assets: m.Assets, audit: d.Audit,
