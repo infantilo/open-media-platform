@@ -2062,6 +2062,7 @@ fn attach_flip_probe(comp: &gst::Element, level: usize, frame_ns: u64) {
                 if flips.get(&level).is_some_and(|j| tai + frame_ns + frame_ns / 2 + 500_000 >= j.at_tai_ns)
                     && let Some(job) = flips.remove(&level)
                 {
+                    flip_log(level, job.at_tai_ns, tai, frame_ns);
                     match job.cut_to {
                         Some(target) => {
                             job.comp_bg.set_property("alpha", 1.0f64);
@@ -2077,6 +2078,34 @@ fn attach_flip_probe(comp: &gst::Element, level: usize, frame_ns: u64) {
         }
         gst::PadProbeReturn::Ok
     });
+}
+
+/// Protokoll der geplanten Wechsel (`takeAt`, Kap. 109 D1): je Wechsel Ebene, der verlangte Zeitpunkt, die TAI-Zeit des Bildes, auf dem der
+/// Wechsel am Compositor liegt, und dessen Rasterindex (auf das Bildraster gerundet, wie beim Beschriften der Bilder). Zwei Mischer, die
+/// denselben `takeAt` im selben Bild ausführen, haben denselben Rasterindex — das macht den Gleichschritt von Primär und Standby messbar.
+static TAKE_AT_LOG: std::sync::LazyLock<Mutex<std::collections::VecDeque<(usize, u64, u64, u64)>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::VecDeque::new()));
+
+fn flip_log(level: usize, at: u64, frame_tai: u64, frame_ns: u64) {
+    if frame_ns == 0 {
+        return;
+    }
+    let mut log = TAKE_AT_LOG.lock().expect("lock poisoned");
+    if log.len() >= 64 {
+        log.pop_front();
+    }
+    log.push_back((level, at, frame_tai, (frame_tai + frame_ns / 2) / frame_ns));
+}
+
+/// Die letzten geplanten Wechsel als JSON-Liste (Parameter `takeAtLog`).
+pub fn take_at_log_json() -> String {
+    let log = TAKE_AT_LOG.lock().expect("lock poisoned");
+    serde_json::Value::Array(
+        log.iter()
+            .map(|(level, at, tai, idx)| serde_json::json!({"level": level, "at": at, "frameTai": tai, "frameIndex": idx}))
+            .collect(),
+    )
+    .to_string()
 }
 
 /// Kopiert das letzte PGM-Bild der Ebene als RGBA-Standbild (Mischer-Auflösung, ohne Zeilen-Padding).
