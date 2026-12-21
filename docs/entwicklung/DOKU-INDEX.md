@@ -123,6 +123,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7883 Kapitel 120: Virtuelle IP für den Orchestrator-Cluster
 7891 Kapitel 103 (Teil 7): Domain-Brücke automatisch aus dem Flow Editor
 7900 Kapitel 121: Fachdienste — Plattform-Schnittstelle N1–N4, News Cut als Dienst N5–N7
+7925 Kapitel 122: IS-12 / IS-14 im Node-SDK und Grouphint für Empfänger
 
 ## ARCHITECTURE.md
 

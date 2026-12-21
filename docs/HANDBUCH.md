@@ -1443,3 +1443,28 @@ MCP-Spezifikation ist **nicht** umgesetzt; Clients, die sie verlangen, verbinden
 zweiten Port; er muss für jeden Bedienplatz erreichbar sein. Widerrufene,
 abgelaufene und durch Sitzungs-Ende der Person ungültige Zugänge werden binnen Sekunden abgewiesen. Grenzen:
 ARCHITECTURE.md §41.8.
+
+## 13. Fremde NMOS-Controller: IS-12 und IS-14
+
+Jeder Node, der das Node-SDK nutzt, bietet seine Parameter und Methoden zusätzlich als NMOS-Gerätemodell an (AMWA IS-12 v1.0.1,
+MS-05-02 v1.0.0, IS-14 v1.0.0). Die eigene Oberfläche, der Orchestrator und das Stream Deck ändern sich dadurch nicht. Ein fremder
+NMOS-Controller findet beides im IS-04-**Device** unter `controls`:
+
+| Eintrag (`type`) | Adresse | Zweck |
+|---|---|---|
+| `urn:x-nmos:control:ncp/v1.0` | `ws://<Rechner>:<Port>/x-nmos/ncp/v1.0` | Steuern und Beobachten (WebSocket, Abos, Benachrichtigungen) |
+| `urn:x-nmos:control:configuration/v1.0` | `http://<Rechner>:<Node-Port>/x-nmos/configuration/v1.0/` | Sichern und Wiederherstellen, Lesen/Schreiben einzelner Werte |
+
+- **Anmeldung:** Läuft die Anlage mit Node-Token (Standard im Betrieb), verlangen beide den Header `X-OMP-Node-Token`; bei IS-12 geht auch
+  `?token=…` im Pfad. Die in IS-12/IS-14 vorgesehene Anmeldung über IS-10 gibt es noch nicht. Auch das **Lesen** der Configuration API ist
+  geschützt, weil sie alle Parameterwerte liefert.
+- **Port:** Der IS-12-Port wird frei vergeben; mit `OMP_NCP_PORT` lässt er sich festlegen (Firewall zwischen Rechnern). `OMP_NCP=0`
+  schaltet IS-12 und IS-14 ab.
+- **Sicherung:** `GET …/rolePaths/root/bulkProperties` liefert alle schreibbaren Werte, `PUT` mit `restoreMode` 0 spielt sie zurück,
+  `PATCH` prüft nur. Messwerte stehen nicht in der Sicherung. `Rebuild` wird abgelehnt.
+- **Was ein Controller findet:** Objekt `node` (Rolle `node`) mit einer Eigenschaft je Parameter. Aufzählungen laufen als Zahl (Index in der
+  Werteliste, die der Controller über `GetDatatype` erfährt); Einheiten gibt MS-05-02 nicht her.
+- **Noch nicht:** BCP-008-Klassen (`NcReceiverMonitor`/`NcSenderMonitor`) – die Zustandsanzeigen stehen als normale Eigenschaften da –,
+  Touchpoints, IS-10 und ein Lauf mit dem AMWA-Testwerkzeug.
+
+Einzelheiten und Abweichungen von den Normen: `docs/entwicklung/IS12-IS14-MAPPING.md`.

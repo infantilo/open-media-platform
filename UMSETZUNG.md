@@ -7921,3 +7921,23 @@ ein eigener Dienst-Node (siehe unten).
 | N7 Aufräumen | Modul `internal/modules/newscut` entfernt (Kern hängt nicht mehr daran, `go list -deps` leer), Sonderfall `?token=` für `/api/v1/newscut/media/` entfernt, Platz `newscut` hat genau einen Anbieter (Dienst). Datenbanktabellen `newscut_*` bleiben bestehen (Rückfall/Nachprüfung) |
 
 **Einschränkungen gegenüber dem eingebauten Modul:** (1) ffmpeg-Aufträge des Dienstes erscheinen nicht unter „ffmpeg-Jobs“ und unterliegen keiner Host-Sperrmatrix (laufen lokal, `nice 10`). (2) Der Grafik-Renderdienst wird per Umgebung `OMP_NEWSCUT_GFX_URL`/`_TOKEN`/`_DEFAULT` eingerichtet; die Einstellungen des Platzes `graphics` gelten für den Dienst nicht. (3) Ende einer wachsenden Aufnahme wird an der Datei erkannt (20 s ohne Wachstum). (4) Fertige Ausgaben des Altbestands wurden nicht übernommen (es gab keine); Proxys entstehen neu. (5) Die UI-Hauptleiste führt „Medienflüsse“ jetzt direkt hinter „Signalweg“. **Live geprüft:** Dienst startet über den Launcher, Manifest + Tab, Projektliste, Editor mit Sprecher-/Grafikspur, Proxy-Stücke und Vorschau über signierte Adressen im Browser, MP4-Ausgabe mit Eintrag im Eingang (Herkunft `newscut`, 2 Quellen). Nicht geprüft: MXF-/Playout-Übergabe im Browser, Aufnahme-Quellen im Wachsen, Mikrofon-Aufnahme.
+
+## Kapitel 122: IS-12 / IS-14 im Node-SDK und Grouphint für Empfänger (Nutzerauftrag 2026-12-21, **gebaut, live mit Beispiel-Node und fremdem Python-Client geprüft; kein Lauf mit dem AMWA-Testwerkzeug oder einem fremden Controller**)
+
+**Ziel:** Das native Format (Descriptor) zusätzlich als NMOS-Gerätemodell anbieten, damit fremde Controller OMP-Nodes steuern können.
+Das native Format bleibt Quelle der Wahrheit. Normen, Abbildung, Abweichungen und Offenes: `docs/entwicklung/IS12-IS14-MAPPING.md`.
+
+| Schritt | Stand | Inhalt |
+|---|---|---|
+| 122.1 Normtexte lesen, Mapping-Dokument | erledigt | IS-12 v1.0.1, MS-05-02 v1.0.0, IS-14 v1.0.0, Feature Set „Device configuration“, BCP-002-01; Versionen aus den Tags belegt |
+| 122.2 WebSocket-Server (`wsserver.rs`) | erledigt | RFC 6455: Handshake (Beispielwert aus der Norm als Test), Rahmen, Ping/Pong, Close; Token-Prüfung; Obergrenze 32 Verbindungen |
+| 122.3 IS-12 (`ncp.rs`) | erledigt | Objektbaum root/DeviceManager/ClassManager/BulkPropertiesManager/node, Get/Set/Methoden, Block-Suche, Klassen- und Datentyp-Ermittlung (über 60 Datentypen), Abos, Benachrichtigungen im 200-ms-Takt, Fehlermeldungen |
+| 122.4 IS-14 | erledigt | Configuration API auf dem Node-Port, Sicherung/Prüfen/Wiederherstellen (`Modify`), Anmeldung im IS-04-Device (`controls[]`), Token auch für GET |
+| 122.5 Grouphint | erledigt | Empfänger bekommen Gruppe + Rolle; Rollen eindeutig (auch bei `add_sender`/`add_receiver`); README-Aussage berichtigt |
+| 122.6 BCP-008-Klassen (`NcReceiverMonitor`/`NcSenderMonitor`) | **offen** | Je Sender/Empfänger ein Objekt mit Touchpoint und Zählermethoden statt der flachen `monitor.*`-Parameter |
+| 122.7 IS-10/BCP-003-Autorisierung | **offen** | Heute das Node-Token |
+| 122.8 Konformitätslauf (AMWA NMOS Testing Tool) und fremder Controller | **offen** | Nicht auf dem Entwicklungsrechner möglich |
+
+**Prüfung:** `cargo test -p omp-node-sdk` (137 Tests, davon 18 neu), `cargo check --workspace`, Go-Code nicht geändert; live: `hello_node` mit
+`OMP_NCP_PORT`, Python-Client (eigener Handshake, `Get`/`Set`/Methode, Abo mit Benachrichtigung bei Änderung über IS-12 und über das native
+HTTP, Bereichsprüfung 417, IS-14-Sicherung).

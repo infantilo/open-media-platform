@@ -5,7 +5,7 @@
 > **Standards-first:** built directly on AMWA NMOS — IS-04 v1.3 for
 > discovery/registration, **IS-05 v1.1 and the current v1.2.0 release
 > served side by side** (wire-compatible, same handlers) for connection
-> management, self-describing nodes (own descriptor, modelled on the idea of IS-12/IS-14), BCP-008-01/02
+> management, self-describing nodes (own descriptor, also served as an NMOS Control Framework model over IS-12 v1.0.1 and IS-14 v1.0.0), BCP-008-01/02
 > for real receiver/sender health status (link, sync, connection/
 > transmission, stream/essence) on the network-facing nodes, and
 > **BCP-007-03** for standardized IS-05 connection management of MXL
@@ -94,7 +94,7 @@ need to know or care what they do.
 
 Domain functions such as playout (channels, triggers, as-run), audio output rules and cloud capacity are **modules** of the orchestrator rather than core features: each registers its routes, background jobs, metrics and UI tab through a small interface, can be switched off with `OMP_MODULES_DISABLE`, and the core does not import any of them (`docs/entwicklung/MODULE-SCHREIBEN.md`).
 
-An essential part of the architecture is self-description: each service describes its own parameters and capabilities (our own descriptor, modelled on the idea of the NMOS Control Framework IS-12/IS-14, which is not implemented). Therefore, the orchestrator doesn't need to know whether it's a video mixer, audio mixer, or a future node type. New components can be integrated without requiring any modifications to the orchestrator. This self-description capability is precisely what makes the platform scalable in the long term.
+An essential part of the architecture is self-description: each service describes its own parameters and capabilities (our own descriptor; every SDK node additionally serves it as an MS-05-02 device model over IS-12 and IS-14, see `docs/entwicklung/IS12-IS14-MAPPING.md`). Therefore, the orchestrator doesn't need to know whether it's a video mixer, audio mixer, or a future node type. New components can be integrated without requiring any modifications to the orchestrator. This self-description capability is precisely what makes the platform scalable in the long term.
 
 Although the project is still in its early stages, the current version is already fully functional on my Chromebook. For me, this is important proof that modern broadcast architectures can initially be developed and validated with manageable resources. The installer has also been verified on a fresh **Proxmox** server (clean Debian 13 VM, installed and started with `install.sh`), i.e. beyond the development machine.
 
@@ -400,7 +400,7 @@ Full walkthroughs and context for every screen above are in
   engine, etc. are independent, self-describing processes, not modules
   inside a monolith.
 - AMWA NMOS IS-04 v1.3/IS-05 for discovery and routing; own node descriptors
-  (not IS-12/IS-14) for self-described parameters and methods — the orchestrator never has
+  for self-described parameters and methods (also exposed over IS-12/IS-14; not yet BCP-008 monitor classes or IS-10 authorization) — the orchestrator never has
   built-in knowledge of a specific node type. IS-05 serves both the
   v1.1.x line and the current **v1.2.0** release side by side (wire-
   compatible, same handlers) so existing v1.1 controllers keep working
@@ -1044,13 +1044,13 @@ Being upfront about the current edges, not just the highlights:
 - **No NDI gateway, no proprietary audio-over-IP product.** AES67 (which many
   proprietary audio-over-IP devices also speak) is supported via `omp-aes67-gateway`; native NDI
   and proprietary control protocols are not implemented.
-- **NMOS grouphint only meaningful for `omp-source` video/audio pairs.**
-  `omp-source` tags its video and audio senders with one shared group
-  name (`<group>:high` / `<group>:audio`), so foreign controllers can
-  recognize them as a pair. Other nodes' flow definitions still use each
-  flow's own ID as the group name, so their video and audio never share
-  a group. Inside OMP, the X/Y panel's "all ports" button routes a whole
-  node's video and audio together (by shared tags, otherwise 1:1).
+- **NMOS grouphint (BCP-002-01) needs an instance name.** Every node started by the launcher tags its
+  senders **and receivers** with `<instance name>:<role>`, so video, audio and data of one node form one
+  natural group for foreign controllers; roles are unique per resource type within the group. A node
+  started by hand without `OMP_LABEL` has no instance name and falls back to the flow ID as group name
+  (video and audio then do not share a group). The values are immutable per the tag register: renaming an
+  instance changes the group at the node's next start. Nodes with their own roles (`high`/`low`/`audio`)
+  keep them.
 - **No independent security audit.** Auth, mTLS, signed host commands
   and audit logging exist and are exercised by the test suite. An
   *internal* review on 2026-10-23 (`AUDIT_2026_10_23.md`) found the
@@ -1172,7 +1172,7 @@ fixed" actually looked in practice.
 **Open** (see "What OpenMediaPlatform does not do" above for the full,
 qualified list): RDMA hardware integration (`verbs`/EFA providers,
 pending hardware procurement), an NDI gateway, proprietary audio-over-IP
-(devices in AES67 mode already run via `omp-aes67-gateway`), the NMOS grouphint gap for video/audio pairs, and — within the ffmpeg
+(devices in AES67 mode already run via `omp-aes67-gateway`), and — within the ffmpeg
 assistant — keyframe-exact lossless concatenation with per-clip
 trimming (today's lossless mode covers whole, untrimmed clips; trimming
 still means re-encoding).

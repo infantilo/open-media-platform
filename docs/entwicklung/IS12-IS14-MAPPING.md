@@ -1,0 +1,134 @@
+# IS-12 / IS-14: Abbildung des nativen Formats (Kapitel 122)
+
+Stand 2026-12-21. Umsetzung: `nodes/omp-node-sdk/src/ncp.rs` (Modell, IS-12-Nachrichten, IS-14-REST) und
+`nodes/omp-node-sdk/src/wsserver.rs` (WebSocket, RFC 6455). Jeder Node, der das SDK nutzt, spricht beides, ohne eigenen Code.
+
+## Normen und Versionen (Originaltext gelesen, specs.amwa.tv, 2026-12-21)
+
+| Norm | Version | Verwendet für |
+|---|---|---|
+| AMWA IS-12 NMOS Control Protocol | v1.0.1 (Tag 25.07.2025) | WebSocket-Nachrichten, Abos, Benachrichtigungen |
+| AMWA MS-05-02 NMOS Control Framework | v1.0.0 (Tag 12.09.2023) | Objektmodell, Klassen, Datentypen, Status |
+| AMWA MS-05-01 NMOS Control Architecture | (nur Regeln für Klassen-Ids, Rollen) | Klassen-Id mit Autorenschlüssel |
+| NMOS Control Feature Sets, „Device configuration“ | latest (ohne Versionsangabe) | `NcBulkPropertiesManager` |
+| AMWA IS-14 NMOS Device Configuration | v1.0.0 (Tag 26.08.2025) | REST-Sicherung/-Wiederherstellung |
+| AMWA BCP-002-01 Natural Grouping + Tag-Register `grouphint` | latest (ohne Versionsangabe) | Grouphint für Sender **und** Empfänger |
+
+IS-14 ersetzt IS-12 nicht: IS-14 kennt keine Abos und keine Benachrichtigungen, es ist die HTTP-Schnittstelle zum Sichern,
+Wiederherstellen und Lesen/Schreiben desselben Modells.
+
+## Grundsatz
+
+Das native Format (`descriptor.rs`: `parameters[]`, `methods[]`; HTTP `/descriptor.json`, `/params/…`, `/methods/…`) bleibt die
+**einzige Quelle der Wahrheit**. Das MS-05-02-Modell wird bei jeder Anfrage aus Descriptor und `ParamStore` erzeugt. Es gibt
+keinen zweiten Speicher, der auseinanderlaufen könnte; Orchestrator, Oberfläche, Stream Deck und MCP ändern nichts.
+
+## Objektbaum
+
+| OID | Rolle | Klasse | Klassen-Id |
+|---|---|---|---|
+| 1 | `root` | `NcBlock` | `[1,1]` |
+| 2 | `DeviceManager` | `NcDeviceManager` | `[1,3,1]` |
+| 3 | `ClassManager` | `NcClassManager` | `[1,3,2]` |
+| 4 | `BulkPropertiesManager` | `NcBulkPropertiesManager` | `[1,3,3]` |
+| 5 | `node` | `OmpNodeWorker` (von `NcWorker`) | `[1,2,0,1]` |
+
+OIDs und Rollen sind fest und ändern sich nie (MS-05-02: Rollen eines Blocks ändern sich nicht). `[1,2,0,1]`: die Null ist der
+Autorenschlüssel „ohne Organisations-ID“ (MS-05-02, Klassen-Ids); eine eigene Organisations-ID würde negiert eingetragen.
+
+## Abbildung der Descriptor-Elemente
+
+| Natives Format | MS-05-02 |
+|---|---|
+| `parameters[i]` (i ab 0) | Eigenschaft `3p(i+1)` von `OmpNodeWorker` |
+| `methods[i]` | Methode `3m(i+1)` |
+| `type: number`, `range {min,max}` | `NcFloat64` + `NcParameterConstraintsNumber {minimum, maximum}` |
+| `type: boolean` / `string` | `NcBoolean` / `NcString` |
+| `type: enum`, `range {values}` | erzeugter Enum-Datentyp `OmpEnum_<Name>`; auf dem Draht die **Zahl** (Index in `values`) |
+| `readonly: true` | `isReadOnly: true`; `Set` liefert 405 `Readonly` |
+| `unit` | **keine Entsprechung** (MS-05-02 hat kein Einheitenfeld); bleibt nur im nativen Descriptor |
+| Methodenargument | `NcParameterDescriptor`; Aufruf per `arguments`-Objekt nach Namen |
+| Methodenergebnis | `NcMethodResult` (nur Status; das native Format kennt keinen Rückgabewert) |
+| Namen mit `.`, `-` usw. (`monitor.connectionStatus`) | `NcName` erlaubt nur Buchstaben, Ziffern, `_`: Sonderzeichen werden zu `_`, Kollisionen bekommen `_2` |
+
+Eigenschafts-Ids hängen von der **Reihenfolge im Descriptor** ab. Ein Controller muss die Beschreibung (`GetControlClass`)
+lesen und nicht Ids fest einbauen; ändert ein Node zur Laufzeit seine Parameterliste, verschieben sich die Ids.
+
+Dazu kommen die Standardeigenschaften: `NcObject` 1p1–1p8 (`userLabel` 1p6 ist überall schreibbar, nur im Speicher),
+`NcWorker.enabled` 2p1 (schreibbar, **ohne Wirkung** auf den Node), `NcDeviceManager` 3p1–3p10 (Gerätename aus `OMP_LABEL`,
+Seriennummer aus `OMP_INSTANCE_ID`, `ncVersion` `v1.0.0`).
+
+## IS-12
+
+- **Anschluss:** `ws://<host>:<port>/x-nmos/ncp/v1.0`. Port frei gewählt, fest per `OMP_NCP_PORT`. Im IS-04-**Device** unter
+  `controls[]` mit Typ `urn:x-nmos:control:ncp/v1.0` (IS-12: das Device trägt den Eintrag, nicht der Node).
+- **Nachrichten:** `Command` (0) mit `commands[]` (`handle` 1–65535, `oid`, `methodId {level,index}`, `arguments`),
+  `CommandResponse` (1) mit `responses[]`, `Notification` (2), `Subscription` (3), `SubscriptionResponse` (4), `Error` (5).
+- **Methoden:** `Get`/`Set` (1m1/1m2), `GetSequenceItem`/`GetSequenceLength` (1m3/1m7; Folgen sind alle schreibgeschützt, die
+  Schreib-Varianten antworten 405), `NcBlock` 2m1–2m4 (Suche nach Pfad, Rolle, Klasse), `NcClassManager` 3m1/3m2,
+  `NcBulkPropertiesManager` 3m1–3m3, dazu die Methoden des Nodes.
+- **Abos:** Eine `Subscription` **ersetzt** die bisherige Liste (die Spezifikation sagt dazu nichts Genaueres; OMP wählt Ersetzen).
+  Ungültige OIDs werden still verworfen. Änderungen erkennt der Server durch Vergleich im 200-ms-Takt, auch solche, die nicht
+  über IS-12 kamen (z. B. Oberfläche oder native HTTP-Aufrufe); Befehle melden ihre Änderung sofort mit.
+- **Zuordnung der Statuscodes:** unbekannte OID 404, unbekannte Eigenschaft 502, unbekannte Methode 501, schreibgeschützt 405,
+  ungültiger Wert/außerhalb des Bereichs 417, Methode des Nodes schlägt fehl 500, Index außerhalb 414, fehlendes Argument 400.
+
+## IS-14
+
+- **Anschluss:** `http://<node>/x-nmos/configuration/v1.0/` auf dem normalen Node-Port; im Device als
+  `urn:x-nmos:control:configuration/v1.0`.
+- **Routen:** alle Pfade des RAML (`rolePaths`, `bulkProperties` GET/PATCH/PUT, `descriptor`, `methods`, `properties`
+  samt `descriptor` und `value` GET/PUT, OPTIONS). Rollenpfade tragen `.` als Trenner, beginnen bei `root`
+  (`root.node`, `root.DeviceManager` …).
+- **Sicherung (`GET …/bulkProperties`):** enthält pro Objekt nur **schreibbare** Eigenschaften (OMP-Entscheidung: Messwerte
+  gehören nicht in eine Sicherung). `recurse` und `includeDescriptors` gelten als `true`, wenn sie fehlen.
+- **Wiederherstellen:** `PATCH` prüft, ohne etwas zu ändern; `PUT` wendet an. Modus `Modify` (0) wird unterstützt; `Rebuild` (1)
+  nicht, weil das Modell des Nodes nicht umbaubar ist (`isRebuildable: false`), Antwort Status 400 je Objekt. Ein Objekt mit
+  ungültigem Wert wird **gar nicht** angewandt, die anderen schon.
+- **Antwortkörper:** Die Schemas in IS-14 v1.0.0 nennen für die Antworten nur den Datentyp (z. B. `NcMethodResultBulkPropertiesHolder`),
+  keine Feldlisten. Die Feldnamen sind aus dem Feature Set „Device configuration“ übernommen. **Nicht gegen den AMWA-Testwerkzeug-Lauf
+  geprüft.**
+- **HTTP-Status:** 200 bei `status 200`, 404 bei unbekanntem Pfad/Objekt, 400 bei ungültiger Anfrage/Wert/Schreibschutz, sonst 500.
+
+## Zugang und Absicherung (Abweichung von der Norm)
+
+IS-12 und IS-14 verweisen für die Anmeldung auf IS-10/BCP-003 (Tokens eines Autorisierungsservers). **OMP spricht das nicht.**
+Stattdessen gilt das Node-Token wie für die übrige Node-API (`OMP_NODE_API_TOKEN`, `nodeauth.rs`):
+
+- IS-12: Header `X-OMP-Node-Token` beim Upgrade oder `?token=…` im Pfad (Browser können keine Header setzen).
+- IS-14: Header `X-OMP-Node-Token`. Die Configuration API bleibt **auch für GET** hinter dem Token, obwohl sonst `GET /x-nmos/…` offen
+  ist, weil sie alle Parameterwerte liefert.
+- Ohne gesetztes Token (Entwicklung, Tests) ist alles offen.
+
+Folge: Ein fremder NMOS-Controller ohne dieses Token wird abgewiesen, sobald der Betrieb mit Token läuft. Das ist die sichere Vorgabe;
+IS-10 wäre ein eigenes Kapitel.
+
+## Abschalten und Ports
+
+`OMP_NCP=0` schaltet IS-12 und IS-14 ab. Der IS-12-Port ist ein zusätzlicher TCP-Port je Node (frei gewählt, im Bereich der
+Node-Ports; in Firewalls zwischen Hosts mit freigeben, `make ports` Abschnitt 3 nennt den Bereich).
+
+## Grouphint (BCP-002-01), im selben Zug geschlossen
+
+Die Spezifikation gilt für Sender **und** Empfänger („Natural groups apply only to NMOS senders and receivers“); Rollen müssen je
+Ressourcentyp innerhalb der Gruppe verschieden sein; maßgeblich ist nur der erste Eintrag der Liste.
+
+- Sender: Gruppe = Instanzname gab es schon (Commits 992f3ebb, 0005505f, f5a154d2). **Neu:** Rollen werden jetzt gegen die bereits
+  vergebenen Rollen geprüft (vorher konnten zwei gleich benannte Sender dieselbe Rolle bekommen, und nachträglich per `add_sender`
+  angelegte Sender zählten nach der Gesamtzahl statt nach Art).
+- Empfänger: **neu**, bekommen ohne eigenen Grouphint die Gruppe ihrer Instanz und eine eindeutige Rolle (`Video`, `Audio`, `Data`
+  oder das Label ohne Node-Namen, bei Kollision `… #2`).
+- Nicht verändert: Nodes mit eigenen Rollen (`high`/`low`/`audio`), Werkzeug-Beispiele (`omp-mediaio/examples`).
+- Grenze: Die Werte sind laut Tag-Register **unveränderlich**. Benennt man eine Instanz um, ändert sich die Gruppe erst beim nächsten
+  Start des Nodes.
+
+## Nicht gebaut / offen
+
+- **BCP-008-Klassen:** Die flachen `monitor.*`-Parameter erscheinen als normale Eigenschaften von `OmpNodeWorker`, **nicht** als
+  `NcReceiverMonitor`/`NcSenderMonitor` (Klassen-Ids `[1,2,2,1]`/`[1,2,2,2]`). Ein BCP-008-Controller findet sie deshalb nicht.
+  Eigenes Kapitel, weil je Sender/Empfänger ein eigenes Objekt mit Touchpoint und den Zählermethoden entstehen müsste.
+- **NcTouchpoint** (Verknüpfung mit IS-04-Ressourcen) ist nicht befüllt.
+- **IS-10/BCP-003** Autorisierung; **Konformitätslauf** mit dem AMWA NMOS Testing Tool und ein Test gegen einen fremden Controller
+  stehen aus (kein Zugriff im Entwicklungsrechner).
+- **Rebuild** in IS-14 (Modell nicht umbaubar).
+- `NcWorker.enabled` und `userLabel` wirken nicht auf den Node.

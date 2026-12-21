@@ -31161,3 +31161,30 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
   Recorder, Viewer (alle vier Eingänge), Multiviewer-Custom (Untertitel), 2110-Gateway (Video/Audio/ANC), Audio-Monitor (IS-05-Pfad;
   die Quellwahl per Oberfläche nutzt weiter die NMOS-ID). Live belegt am Intercom: Eingang 1 `flowing: true` mit dem fremden Flow.
   Noch nicht neu gebaut/gestartet: die übrigen genannten Nodes (nur Compile + Unit-Test).
+
+## 2026-12-21: IS-12 und IS-14 im Node-SDK (Kap. 122), Grouphint für Empfänger
+
+- **Entscheidung (Nutzer):** das native Format auf IS-12/IS-14 bringen, IS-12 zuerst, IS-14 und die Grouphint-Lücken im selben Zug.
+  Umsetzung: `omp-node-sdk/src/ncp.rs` + `wsserver.rs`; Abbildung, Normversionen und Abweichungen in
+  `docs/entwicklung/IS12-IS14-MAPPING.md`.
+- **Das native Format bleibt Quelle der Wahrheit.** Das MS-05-02-Modell entsteht bei jeder Anfrage aus Descriptor und `ParamStore`; kein
+  zweiter Zustand, keine Änderung an Orchestrator, Oberfläche, Stream Deck, MCP.
+- **Normen:** IS-12 v1.0.1, MS-05-02 v1.0.0, IS-14 v1.0.0, Feature Set „Device configuration“ (`NcBulkPropertiesManager`, Klasse 1.3.3),
+  BCP-002-01 (Originaltexte auf specs.amwa.tv gelesen). Das Mapping-Dokument oben (§0 Regel 10) nennt je Punkt, wo OMP abweicht.
+- **Abweichungen:** (1) Zugang über das Node-Token statt IS-10; (2) Abos ersetzen die Liste; (3) Sicherung enthält nur schreibbare
+  Eigenschaften; (4) `Rebuild` nicht unterstützt; (5) `unit` hat keine Entsprechung; (6) BCP-008-Klassen noch nicht als
+  `NcReceiverMonitor`/`NcSenderMonitor` (die flachen `monitor.*`-Parameter bleiben normale Eigenschaften).
+- **Abhängigkeit:** `ring` 0.17 direkt eingetragen, nur für den SHA-1 des WebSocket-Handshakes (RFC 6455). Steckte schon im Baum über rustls
+  (gleiche Version, keine Mehrung im Lockfile außer dem direkten Eintrag). Den WebSocket-Teil schrieb ich selbst (rund 250 Zeilen), um
+  keinen zweiten Async-/Framing-Stack neben `tiny_http` zu holen.
+- **Sicherheit:** IS-14 liefert alle Parameterwerte, deshalb bleibt auch `GET /x-nmos/configuration/…` hinter dem Token (`nodeauth::always_open`
+  nimmt es aus der offenen Regel `GET /x-nmos/…` aus, mit Test).
+- **Fund beim Bau:** Ein Selbstdeadlock im Zustandsspeicher (`values()` hielt die Sperre, `member_descriptor()` sperrte erneut) ließ den Test
+  des Wurzelblocks hängen; behoben, Test deckt es ab. Hinweis für später: std-Mutex ist nicht wiedereintrittsfähig.
+- **Grouphint (BCP-002-01):** gilt für Sender **und** Empfänger. Empfänger bekommen jetzt Gruppe + eindeutige Rolle; Rollen werden gegen bereits
+  vergebene geprüft (vorher Kollision bei gleichen Labels, und `add_sender` zählte nach Gesamtzahl statt nach Art). Die README-Aussage, Grouphint
+  gelte nur für `omp-source`, war schon vor dieser Änderung überholt (Gruppe = Instanzname seit 992f3ebb).
+- **Prüfung:** 18 neue Tests (Handshake nach RFC-6455-Beispiel, Rahmen, Befehle, Abos, Sicherung/Wiederherstellung, Token); live mit dem
+  Beispiel-Node und einem unabhängigen Python-Client (Handshake, Klassenermittlung, Set mit Bereichsprüfung, Benachrichtigung bei Änderung
+  über IS-12 **und** über das native HTTP, Methodenaufruf, IS-14-Sicherung). **Nicht** geprüft: AMWA NMOS Testing Tool, ein fremder Controller,
+  echter Mehr-Rechner-Betrieb mit Token.

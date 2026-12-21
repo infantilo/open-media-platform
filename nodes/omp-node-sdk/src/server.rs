@@ -381,6 +381,11 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
             .boxed();
     }
 
+    // IS-14 Configuration API (`ncp.rs`): `/x-nmos/configuration/v1.0/…`, dasselbe Modell wie IS-12.
+    if let Some((status, body)) = crate::ncp::is14_route(method.as_str(), url, body, store.as_ref()) {
+        return json_response(status, &body);
+    }
+
     if let Some((extra, more)) = store.extra_route_ext(&RouteRequest { method: method.as_str(), path: url, headers, body }) {
         let mut resp = Response::from_data(extra.body).with_status_code(extra.status).with_header(
             Header::from_bytes(&b"Content-Type"[..], extra.content_type.as_bytes()).expect("valid content-type header value"),
@@ -518,6 +523,8 @@ mod tests {
         assert_eq!(denied(Method::Options, "/params/x", &[]), None);
         assert_eq!(denied(Method::Get, "/https-info", &[]), None);
         assert_eq!(denied(Method::Get, "/x-nmos/node/v1.3/self", &[]), None);
+        assert_eq!(denied(Method::Get, "/x-nmos/configuration/v1.0/rolePaths/root/bulkProperties", &[]), Some(401));
+        assert_eq!(denied(Method::Get, "/x-nmos/configuration/v1.0/rolePaths/root/bulkProperties", &tok("secret")), None);
         assert_eq!(denied(Method::Patch, "/x-nmos/connection/v1.1/single/receivers/r/staged", &[]), Some(401));
     }
 

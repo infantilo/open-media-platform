@@ -72,8 +72,10 @@ pub fn always_open(method: &str, path: &str) -> bool {
     // Punkt-Segmente (auch kodiert) machen aus dem offenen Präfix nie einen offenen Pfad. Der Server löst sie heute nicht
     // auf; die Prüfung hält das auch dann, wenn ein Handler oder ein vorgeschalteter Proxy es täte.
     let dotted = bare.split('/').any(|seg| matches!(seg.to_ascii_lowercase().replace("%2e", ".").as_str(), "." | "..")) || bare.to_ascii_lowercase().contains("%2f");
+    // IS-14 (Configuration API) zeigt alle Parameterwerte: bleibt trotz `/x-nmos/…` hinter dem Token.
+    let config_api = bare.starts_with("/x-nmos/configuration");
     method.eq_ignore_ascii_case("OPTIONS")
-        || (method.eq_ignore_ascii_case("GET") && !dotted && (bare == "/https-info" || bare == "/x-nmos" || bare.starts_with("/x-nmos/")))
+        || (method.eq_ignore_ascii_case("GET") && !dotted && !config_api && (bare == "/https-info" || bare == "/x-nmos" || bare.starts_with("/x-nmos/")))
 }
 
 /// Hängt das Token (falls gesetzt) an eine ausgehende `ureq`-Anfrage an Nodes: das Peer-Token, wenn es eines gibt.

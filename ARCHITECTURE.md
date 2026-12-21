@@ -5315,8 +5315,8 @@ Sicherheit ist Teil des ersten Schritts, nicht Nachrüstung.
 
 - MCP ist ein weiterer **Client** der HTTP-API (wie die Oberfläche oder ein Stream Deck), kein Gerätesteuerprotokoll
   und kein Ersatz für NMOS. IS-04/IS-05 und die Node-Deskriptoren bleiben die Grundlage; MCP liest sie nur über die API.
-  IS-12/IS-14 sind geplant, aber **nicht implementiert** (Mapping-Notiz im Deskriptor-Schema) — der Plan setzt sie
-  nicht voraus.
+  IS-12 und IS-14 sind seit Kapitel 122 im Node-SDK umgesetzt (`docs/entwicklung/IS12-IS14-MAPPING.md`); der Plan setzt
+  sie nicht voraus, MCP geht weiter über die HTTP-API.
 - **Nie über MCP:** Medienpfad (MXL, ST 2110), Takt/PTP, Tally, framegenaue Schaltungen (Take, Cut, `playAt`), alles
   mit Zeitbezug unter einer Sekunde. MCP-Aufrufe haben Sprachmodell-Latenz und sind nicht deterministisch.
 - **Kein eigenes „MCP-ähnliches“ Protokoll:** Es wird die veröffentlichte MCP-Spezifikation umgesetzt (§41.2).

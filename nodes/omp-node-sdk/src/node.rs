@@ -232,6 +232,8 @@ struct RegisteredReceivers {
     /// Per [`NodeHandle::add_sender`] nach `start()` hinzugefügte Sender
     /// samt zugehöriger Source/Flow (2026-09-30).
     extra_senders: Vec<ExtraSender>,
+    /// Grouphint-Rollen der beim Start angelegten Sender (für eindeutige Rollen nachträglicher Sender).
+    sender_roles: Vec<String>,
 }
 
 struct ExtraSender {
@@ -421,6 +423,7 @@ fn build_sender_parts(
     spec: &SenderSpec,
     device_id: &str,
     node_label: &str,
+    taken_roles: &[String],
 ) -> (Sender, Option<Source>, Option<FlowResource>) {
     let mut source_out: Option<Source> = None;
     let mut flow_out: Option<FlowResource> = None;
@@ -504,7 +507,10 @@ fn build_sender_parts(
                 // (`high`/`low`/`audio`) bleiben unberührt.
                 if !sender.tags.contains_key(crate::group::GROUPHINT_TAG) {
                     if let Some(group) = crate::group::from_env() {
-                        let role = crate::group::auto_role(flow_spec.kind(), spec.label.as_deref(), kind_ordinal, node_label);
+                        let role = crate::group::unique_role(
+                            crate::group::auto_role(flow_spec.kind(), spec.label.as_deref(), kind_ordinal, node_label),
+                            taken_roles,
+                        );
                         sender.tags.insert(crate::group::GROUPHINT_TAG.to_string(), vec![format!("{group}:{role}")]);
                     }
                 }
@@ -523,6 +529,7 @@ fn build_receiver(
     spec: &ReceiverSpec,
     device_id: &str,
     node_label: &str,
+    taken_roles: &[String],
 ) -> Receiver {
     let label = spec
         .label
@@ -556,6 +563,19 @@ fn build_receiver(
     if receiver.transport == is04::TRANSPORT_MXL {
         declare_mxl_receiver(&mut receiver);
     }
+    // Natural Group (BCP-002-01) gilt auch für Empfänger: ohne eigenen Grouphint gehört der
+    // Empfänger zur Gruppe seiner Instanz, die Rolle ist unter den Empfängern eindeutig.
+    if !receiver.tags.contains_key(crate::group::GROUPHINT_TAG) {
+        if let Some(group) = crate::group::from_env() {
+            let kind = match receiver.format.as_str() {
+                f if f == is04::FORMAT_AUDIO => "Audio",
+                f if f == is04::FORMAT_DATA => "Data",
+                _ => "Video",
+            };
+            let role = crate::group::unique_role(crate::group::auto_role(kind, spec.label.as_deref(), 0, node_label), taken_roles);
+            receiver.tags.insert(crate::group::GROUPHINT_TAG.to_string(), vec![format!("{group}:{role}")]);
+        }
+    }
     receiver
 }
 
@@ -581,7 +601,8 @@ impl NodeHandle {
         let (sender, source, flow, device_snapshot) = {
             let mut shared = self.shared_receivers.lock().expect("lock poisoned");
             let index = shared.device.senders.len();
-            let (sender, source, flow) = build_sender_parts(&id, index, index, &spec, &shared.device.id, &self.label);
+            let taken: Vec<String> = shared.sender_roles.iter().cloned().chain(shared.extra_senders.iter().filter_map(|e| crate::group::role_of(&e.sender.tags))).collect();
+            let (sender, source, flow) = build_sender_parts(&id, index, 0, &spec, &shared.device.id, &self.label, &taken);
             crate::connection::register_default_sender(&id, spec.transport.as_deref());
             crate::connection::note_sender_flow(&id, sender.flow_id.as_deref());
             shared.device.senders.push(id.clone());
@@ -658,7 +679,8 @@ impl NodeHandle {
         let (receiver, device_snapshot) = {
             let mut shared = self.shared_receivers.lock().expect("lock poisoned");
             let label_index = shared.receivers.len();
-            let receiver = build_receiver(&id, label_index, &spec, &shared.device.id, &self.label);
+            let taken: Vec<String> = shared.receivers.iter().filter_map(|r| crate::group::role_of(&r.tags)).collect();
+            let receiver = build_receiver(&id, label_index, &spec, &shared.device.id, &self.label, &taken);
             shared.receivers.push(receiver.clone());
             shared.device.receivers.push(id.clone());
             shared.device.version = is04::now_version();
@@ -799,7 +821,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         })
         .collect();
 
-    let device_res = Device::new(
+    let mut device_res = Device::new(
         &device_id,
         &format!("{} Device", config.label),
         &node_id,
@@ -808,6 +830,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     );
     let mut sources: Vec<Source> = vec![];
     let mut flows: Vec<FlowResource> = vec![];
+    let mut taken_sender_roles: Vec<String> = vec![];
     let senders: Vec<Sender> = sender_ids
         .iter()
         .zip(&config.senders)
@@ -815,7 +838,8 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         .map(|(i, (id, spec))| {
             // Reihenfolge innerhalb der Art (erstes Video heißt „Video“, nicht „Video #1“).
             let ordinal = spec.flow.as_ref().map_or(0, |f| config.senders[..i].iter().filter(|s| s.flow.as_ref().is_some_and(|g| g.kind() == f.kind())).count());
-            let (sender, source, flow) = build_sender_parts(id, i, ordinal, spec, &device_id, &config.label);
+            let (sender, source, flow) = build_sender_parts(id, i, ordinal, spec, &device_id, &config.label, &taken_sender_roles);
+            taken_sender_roles.extend(crate::group::role_of(&sender.tags));
             sources.extend(source);
             flows.extend(flow);
             sender
@@ -828,11 +852,16 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     for sender in &senders {
         crate::connection::note_sender_flow(&sender.id, sender.flow_id.as_deref());
     }
+    let mut taken_receiver_roles: Vec<String> = vec![];
     let receivers: Vec<Receiver> = receiver_ids
         .iter()
         .zip(&config.receivers)
         .enumerate()
-        .map(|(i, (id, spec))| build_receiver(id, i, spec, &device_id, &config.label))
+        .map(|(i, (id, spec))| {
+            let r = build_receiver(id, i, spec, &device_id, &config.label, &taken_receiver_roles);
+            taken_receiver_roles.extend(crate::group::role_of(&r.tags));
+            r
+        })
         .collect();
 
     let registry = RegistryClient::new(config.registry_url.clone());
@@ -844,6 +873,19 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     // dem tatsächlichen Binden, mit dem wirklich belegten Port.
     let bind_addr = format!("0.0.0.0:{}", config.port);
     let (actual_port, _server_handle) = server::spawn(&bind_addr, store.clone())?;
+    // IS-12 (WebSocket, eigener Port) und IS-14 (REST auf dem Node-Port) — beide am IS-04-Device angekündigt (`ncp.rs`).
+    // `OMP_NCP=0` schaltet beides ab; `OMP_NCP_PORT` legt den IS-12-Port fest (sonst frei).
+    if crate::ncp::enabled() {
+        let fixed: u16 = std::env::var("OMP_NCP_PORT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        match crate::ncp::spawn_ws(&format!("0.0.0.0:{fixed}"), store.clone()) {
+            Ok(ncp_port) => {
+                eprintln!("omp-node-sdk: IS-12 auf Port {ncp_port} (ws://{}:{ncp_port}{})", config.host, crate::ncp::WS_PATH);
+                device_res.controls.push(serde_json::json!({"type": crate::ncp::CONTROL_TYPE_NCP, "href": format!("ws://{}:{ncp_port}{}", config.host, crate::ncp::WS_PATH)}));
+            }
+            Err(e) => eprintln!("omp-node-sdk: IS-12 nicht verfügbar: {e}"),
+        }
+        device_res.controls.push(serde_json::json!({"type": crate::ncp::CONTROL_TYPE_CONFIG, "href": format!("http://{}:{actual_port}{}/", config.host, crate::ncp::CONFIG_BASE)}));
+    }
     // Optional: zusätzlicher TLS-Listener (OMP_HTTPS=1), z. B. für die Handy-Kamera-Seite.
     if crate::https::enabled() {
         let https_host = crate::https::public_host(&config.host);
@@ -927,6 +969,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         device: device_res.clone(),
         receivers: receivers.clone(),
         extra_senders: Vec::new(),
+        sender_roles: senders.iter().filter_map(|s| crate::group::role_of(&s.tags)).collect(),
     }));
 
     let liveness = Arc::new(crate::liveness::LivenessMonitor::new());

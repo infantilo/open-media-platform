@@ -9,6 +9,7 @@
 
 mod https;
 mod tlsproxy;
+mod wsserver;
 pub mod bcp008;
 pub mod buildinfo;
 pub mod channelmapping;
@@ -24,6 +25,7 @@ pub mod is04;
 pub mod kpi;
 pub mod liveness;
 pub mod node;
+pub mod ncp;
 pub mod nodeauth;
 pub mod panicguard;
 pub mod peer;

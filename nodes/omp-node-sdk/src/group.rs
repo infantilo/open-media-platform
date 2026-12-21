@@ -45,6 +45,23 @@ pub fn auto_role(kind: &str, label: Option<&str>, ordinal: usize, node_label: &s
     }
 }
 
+/// Rolle so wählen, dass sie in der Gruppe noch nicht vergeben ist (BCP-002-01:
+/// „role MUST be unique among resources of the same type inside the same group“).
+/// Ist `base` belegt, wird `base #2`, `base #3` … versucht.
+pub fn unique_role(base: String, taken: &[String]) -> String {
+    if !taken.contains(&base) {
+        return base;
+    }
+    (2..).map(|n| format!("{base} #{n}")).find(|c| !taken.contains(c)).unwrap_or(base)
+}
+
+/// Rolle aus dem ersten Grouphint-Wert (`"<Gruppe>:<Rolle>[:<Geltungsbereich>]"`).
+/// Nach der Spezifikation zählt nur der erste Eintrag des Arrays als natürliche Gruppe.
+pub fn role_of(tags: &std::collections::HashMap<String, Vec<String>>) -> Option<String> {
+    let first = tags.get(GROUPHINT_TAG)?.first()?;
+    first.split(':').nth(1).filter(|r| !r.is_empty()).map(str::to_string)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +81,22 @@ mod tests {
         assert_eq!(auto_role("Audio", Some("Mixer 1"), 0, "Mixer 1"), "Audio");
         assert_eq!(auto_role("Audio", None, 0, "X"), "Audio");
         assert_eq!(auto_role("Audio", None, 1, "X"), "Audio #2");
+    }
+
+    #[test]
+    fn rollen_eindeutig() {
+        assert_eq!(unique_role("Video".into(), &[]), "Video");
+        assert_eq!(unique_role("Video".into(), &["Video".into()]), "Video #2");
+        assert_eq!(unique_role("Video".into(), &["Video".into(), "Video #2".into()]), "Video #3");
+    }
+
+    #[test]
+    fn rolle_aus_tag() {
+        let mut t = std::collections::HashMap::new();
+        assert_eq!(role_of(&t), None);
+        t.insert(GROUPHINT_TAG.to_string(), vec!["Regie 1:PGM:node".to_string(), "x:y".to_string()]);
+        assert_eq!(role_of(&t).as_deref(), Some("PGM"));
+        t.insert(GROUPHINT_TAG.to_string(), vec!["".to_string()]);
+        assert_eq!(role_of(&t), None);
     }
 }

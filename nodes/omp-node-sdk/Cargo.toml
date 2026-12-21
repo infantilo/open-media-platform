@@ -22,6 +22,9 @@ getrandom = "0.4.3"
 # docs/decisions.md Nachtrag 153) — bereits transitive Abhängigkeit von
 # tokio selbst auf Unix (siehe Cargo.lock), hier nur explizit gemacht.
 libc = "0.2"
+# Nur für den SHA-1 des WebSocket-Handshakes (`wsserver.rs`, RFC 6455 verlangt SHA-1) — bereits im Baum über rustls/async-nats,
+# gleiche Version wie dort (0.17), keine neue Fremd-Codebasis.
+ring = { version = "0.17", default-features = false }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
 # Kein `ssl-rustls` mehr: tiny_http 0.12 hängt dort an rustls 0.20 / ring 0.16 (nicht mehr gepflegt). Das TLS des optionalen

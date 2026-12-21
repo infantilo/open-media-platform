@@ -1421,3 +1421,27 @@ specification is **not** implemented; clients that require it will not connect.
 **Administration → AI access** (kill switch also in the **AI** dialog). With `OMP_UI_ORIGIN_LISTEN` node UIs run on the
 second port; every workstation must be able to reach it. Revoked, expired and
 session-revoked accesses are refused within seconds. Limits: ARCHITECTURE.md §41.8.
+
+## 13. Third-party NMOS controllers: IS-12 and IS-14
+
+Every node that uses the node SDK also offers its parameters and methods as an NMOS device model (AMWA IS-12 v1.0.1, MS-05-02 v1.0.0,
+IS-14 v1.0.0). Our own UI, the orchestrator and the Stream Deck are unchanged. A third-party NMOS controller finds both under `controls`
+of the IS-04 **device**:
+
+| Entry (`type`) | Address | Purpose |
+|---|---|---|
+| `urn:x-nmos:control:ncp/v1.0` | `ws://<host>:<port>/x-nmos/ncp/v1.0` | Control and observe (WebSocket, subscriptions, notifications) |
+| `urn:x-nmos:control:configuration/v1.0` | `http://<host>:<node port>/x-nmos/configuration/v1.0/` | Backup and restore, read/write single values |
+
+- **Authentication:** With a node token (the default in operation) both require the header `X-OMP-Node-Token`; IS-12 also accepts
+  `?token=…` in the path. The IS-10 authorization that IS-12/IS-14 refer to is not implemented. Even **reading** the configuration API is
+  protected because it returns all parameter values.
+- **Port:** the IS-12 port is assigned freely; `OMP_NCP_PORT` fixes it (firewalls between hosts). `OMP_NCP=0` switches IS-12 and IS-14 off.
+- **Backup:** `GET …/rolePaths/root/bulkProperties` returns all writable values, `PUT` with `restoreMode` 0 restores them, `PATCH` only
+  validates. Measured values are not part of a backup. `Rebuild` is rejected.
+- **What a controller finds:** object `node` (role `node`) with one property per parameter. Enumerations travel as numbers (index into the
+  value list, which the controller learns through `GetDatatype`); MS-05-02 has no unit field.
+- **Not yet:** BCP-008 classes (`NcReceiverMonitor`/`NcSenderMonitor`; the status values appear as ordinary properties), touchpoints,
+  IS-10, and a run with the AMWA testing tool.
+
+Details and deviations from the standards: `docs/entwicklung/IS12-IS14-MAPPING.md` (German).
