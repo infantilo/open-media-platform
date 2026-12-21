@@ -204,9 +204,10 @@ _An operator starts by choosing one of the running workflows assigned to them._
 
 _Without a running workflow the operator's start page is the workstation: the tools their rights allow (file intake control, stream ingest, News Cut, processes) and their open tasks._
 
-![Operator console with sound desk and vision mixer side by side](docs/screenshots/en/operator-console.png)
+![Operator console: program viewer, vision mixer, sound desk and further node UIs as slim tiles that snap to a grid and fill the screen](docs/screenshots/en/operator-console.png)
 
-_The operator console: the node UIs they may operate, live, side by side — no
+_The operator console: the node UIs they may operate, live, as slim tiles that snap
+to each other and adapt to the window size ("Arrange all" fills the screen) — no
 flow editor, no catalog, nothing to misconfigure._
 
 ![Multi-channel desk with two playout channels in one overview](docs/screenshots/en/multichannel.png)
