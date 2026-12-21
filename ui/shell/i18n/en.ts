@@ -1051,6 +1051,8 @@ export const en: Record<keyof typeof de, string> = {
   "flow.domainView.hostsTitle": "Hosts",
   "flow.hostChip.local": "Orchestrator",
   "flow.hostChip.tip": "Runs on host: {name}",
+  "flow.zoneCompact": "Close gaps",
+  "flow.zoneCompactTitle": "Close the vertical gaps between the tiles of each column and keep their order. \"Arrange all\" re-orders by signal flow.",
   "flow.domainView.on": "Domain view: on",
   "flow.domainView.off": "Domain view: off",
   "flow.domainView.hint": "Groups the flow editor by MXL domain: flows are only visible within one domain.",

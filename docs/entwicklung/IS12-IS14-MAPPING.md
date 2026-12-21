@@ -122,12 +122,28 @@ Ressourcentyp innerhalb der Gruppe verschieden sein; maßgeblich ist nur der ers
 - Grenze: Die Werte sind laut Tag-Register **unveränderlich**. Benennt man eine Instanz um, ändert sich die Gruppe erst beim nächsten
   Start des Nodes.
 
+## BCP-008 (Feature Set „Monitoring“)
+
+Ein Monitor des SDK (`bcp008.rs`, Parameter `<Präfix>.overallStatus` usw.) wird erkannt und erscheint als **eigenes Objekt** unter `root`:
+Rolle = bereinigtes Präfix (`monitor`, `audioMonitor`), OID ab 6, Klasse `NcReceiverMonitor` `[1,2,2,1]` oder `NcSenderMonitor`
+`[1,2,2,2]` (abgeleitet von `NcStatusMonitor` `[1,2,2]`). Seine Parameter fehlen dann beim Arbeiter `node`.
+
+- Eigenschaften nach dem Register: 3p1–3p3 (`overallStatus`, `overallStatusMessage`, `statusReportingDelay`), 4p1–4p14.
+  Schreibbar sind nur `statusReportingDelay` und `autoResetCountersAndMessages`.
+- **Umrechnungen:** `statusReportingDelay` ist in MS-05-02/Register in **Sekunden**, nativ in Millisekunden. `NcLinkStatus` zählt ab 1
+  (AllUp = 1), die native Liste ab 0. Alle anderen Aufzählungen decken sich (Inactive/NotUsed = 0).
+- Methoden: Zähler holen (`GetLostPacketCounters`, `GetLatePacketCounters`, bzw. `GetTransmissionErrorCounters`) und
+  `ResetCountersAndMessages`. Die Zähler kommen aus den nativen Parametern `<Präfix>.lostPacketCounters` usw., falls der Node sie anbietet,
+  sonst leer.
+- **Touchpoint** (`NcTouchpointNmos`, Namensraum `x-nmos`): zeigt auf den IS-04-Empfänger bzw. -Sender. Hat der Node genau einen davon, wird er
+  automatisch genommen. Bei mehreren (z. B. 2110-Gateway) bleibt der Touchpoint leer, bis der Node `ncp::set_touchpoint(präfix, art, id)`
+  aufruft — **das ist in den Nodes noch nicht eingebaut**.
+- Die Aufzählungswerte folgen dem Feature-Set-Register; das Beispiel in IS-12 („Undefined/Connected/Disconnected/ConnectionError“) weicht
+  davon ab und wurde nicht übernommen.
+- Die Entprellung (`statusReportingDelay`) bleibt im SDK-Monitor; IS-12 meldet die entprellten Werte.
+
 ## Nicht gebaut / offen
 
-- **BCP-008-Klassen:** Die flachen `monitor.*`-Parameter erscheinen als normale Eigenschaften von `OmpNodeWorker`, **nicht** als
-  `NcReceiverMonitor`/`NcSenderMonitor` (Klassen-Ids `[1,2,2,1]`/`[1,2,2,2]`). Ein BCP-008-Controller findet sie deshalb nicht.
-  Eigenes Kapitel, weil je Sender/Empfänger ein eigenes Objekt mit Touchpoint und den Zählermethoden entstehen müsste.
-- **NcTouchpoint** (Verknüpfung mit IS-04-Ressourcen) ist nicht befüllt.
 - **IS-10/BCP-003** Autorisierung; **Konformitätslauf** mit dem AMWA NMOS Testing Tool und ein Test gegen einen fremden Controller
   stehen aus (kein Zugriff im Entwicklungsrechner).
 - **Rebuild** in IS-14 (Modell nicht umbaubar).

@@ -1464,7 +1464,8 @@ NMOS-Controller findet beides im IS-04-**Device** unter `controls`:
   `PATCH` prüft nur. Messwerte stehen nicht in der Sicherung. `Rebuild` wird abgelehnt.
 - **Was ein Controller findet:** Objekt `node` (Rolle `node`) mit einer Eigenschaft je Parameter. Aufzählungen laufen als Zahl (Index in der
   Werteliste, die der Controller über `GetDatatype` erfährt); Einheiten gibt MS-05-02 nicht her.
-- **Noch nicht:** BCP-008-Klassen (`NcReceiverMonitor`/`NcSenderMonitor`) – die Zustandsanzeigen stehen als normale Eigenschaften da –,
-  Touchpoints, IS-10 und ein Lauf mit dem AMWA-Testwerkzeug.
+- **Zustandsüberwachung (BCP-008):** Jeder Monitor eines Nodes steht als eigenes Objekt (`NcReceiverMonitor`/`NcSenderMonitor`) unter `root`.
+  Der Touchpoint zum IS-04-Sender/-Empfänger ist gesetzt, wenn der Node genau einen davon hat.
+- **Noch nicht:** IS-10 und ein Lauf mit dem AMWA-Testwerkzeug; Touchpoints bei Nodes mit mehreren Sendern/Empfängern.
 
 Einzelheiten und Abweichungen von den Normen: `docs/entwicklung/IS12-IS14-MAPPING.md`.

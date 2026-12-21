@@ -1050,6 +1050,8 @@ export const de = {
   "flow.domainView.hostsTitle": "Hosts",
   "flow.hostChip.local": "Orchestrator",
   "flow.hostChip.tip": "Läuft auf Host: {name}",
+  "flow.zoneCompact": "Lücken schließen",
+  "flow.zoneCompactTitle": "Senkrechte Lücken zwischen den Kacheln jeder Spalte schließen; die Reihenfolge bleibt. „Alle anordnen“ ordnet nach Signalfluss neu.",
   "flow.domainView.on": "Domain-Ansicht: An",
   "flow.domainView.off": "Domain-Ansicht: Aus",
   "flow.domainView.hint": "Gruppiert den Flow-Editor nach MXL-Domain: Flows sind nur innerhalb einer Domain sichtbar.",

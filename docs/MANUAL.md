@@ -1441,7 +1441,8 @@ of the IS-04 **device**:
   validates. Measured values are not part of a backup. `Rebuild` is rejected.
 - **What a controller finds:** object `node` (role `node`) with one property per parameter. Enumerations travel as numbers (index into the
   value list, which the controller learns through `GetDatatype`); MS-05-02 has no unit field.
-- **Not yet:** BCP-008 classes (`NcReceiverMonitor`/`NcSenderMonitor`; the status values appear as ordinary properties), touchpoints,
-  IS-10, and a run with the AMWA testing tool.
+- **Health monitoring (BCP-008):** each monitor of a node appears as its own object (`NcReceiverMonitor`/`NcSenderMonitor`) under `root`.
+  The touchpoint to the IS-04 sender/receiver is set when the node has exactly one of them.
+- **Not yet:** IS-10 and a run with the AMWA testing tool; touchpoints on nodes with several senders/receivers.
 
 Details and deviations from the standards: `docs/entwicklung/IS12-IS14-MAPPING.md` (German).

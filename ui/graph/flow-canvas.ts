@@ -3858,6 +3858,17 @@ export class FlowCanvas extends HTMLElement {
       }
     }
 
+    // Zonenansicht: senkrechte Lücken zwischen den Kacheln schließen (Reihenfolge bleibt); „Alle anordnen“ ordnet nach Signalfluss neu.
+    if (this.#scope === null && this.#hostViewEnabled && !this.#workflowEditId) {
+      const compactBtn = document.createElement("button");
+      compactBtn.setAttribute("data-role", "zone-compact");
+      compactBtn.textContent = tt("flow.zoneCompact");
+      compactBtn.title = tt("flow.zoneCompactTitle");
+      compactBtn.style.cssText = "font-size:var(--omp-font-size-xs);";
+      compactBtn.addEventListener("click", () => this.#autoArrangeZones(true));
+      this.#breadcrumbBar.appendChild(compactBtn);
+    }
+
     if (this.#scope !== null) {
       const dissolveBtn = document.createElement("button");
       dissolveBtn.textContent = tt("flow.5c618d");
@@ -3949,8 +3960,8 @@ export class FlowCanvas extends HTMLElement {
     // Zonenansicht (Host/Domain): je Zone für sich anordnen — der freie Flussplan über die ganze Fläche kennt weder die
     // Lanes noch die Workflow-Bänder und ließ Kacheln übereinander und auf Zonenrändern landen.
     if (this.#hostViewEnabled && this.#scope === null) {
-      if (this.#zoneMode === "domain") this.#autoArrangeZones();
-      return; // Host-Ansicht: die Lanes bestimmen die Anordnung
+      this.#autoArrangeZones(); // Host- wie Domain-Ansicht: je Lane nach Signalfluss, ohne Lücken
+      return;
     }
     const ids = this.#itemsAtScope();
     const tileIds = [...ids.nodeIds, ...ids.groupIds];
@@ -3972,7 +3983,9 @@ export class FlowCanvas extends HTMLElement {
   // nach Signalfluss geordnet (Quellen oben, in der Domain-Ansicht zusätzlich nach Host gruppiert), mit Platz für die
   // Reiter über jeder Kachel und unterhalb des Workflow-Bandes der Zone. Eine Lane ist eine Spalte breit — nebeneinander
   // wäre dort nie Platz, deshalb kein Mehrspalten-Layout wie im freien Plan.
-  #autoArrangeZones() {
+  // `keepOrder`: nur die senkrechten Lücken schließen — die Reihenfolge innerhalb jeder Lane bleibt, wie der Nutzer sie
+  // gelegt hat (Knopf „Lücken schließen“), statt sie nach Signalfluss neu zu bestimmen.
+  #autoArrangeZones(keepOrder = false) {
     const tiles = this.#rootZoneTiles();
     const offsets = this.#laneOffsets(tiles);
     const rowGap = HOST_ZONE_TILE_GAP;
@@ -3988,6 +4001,7 @@ export class FlowCanvas extends HTMLElement {
         this.#edgesAmongTiles(ids),
       );
       const ordered = [...inZone].sort((a, b) =>
+        (keepOrder ? (this.#positions[a.id]?.y ?? 0) - (this.#positions[b.id]?.y ?? 0) : 0) ||
         flow[a.id].x - flow[b.id].x ||
         (this.#zoneMode === "domain" ? this.#hostLabelForTileId(a.id).localeCompare(this.#hostLabelForTileId(b.id)) : 0) ||
         flow[a.id].y - flow[b.id].y ||
@@ -4006,6 +4020,7 @@ export class FlowCanvas extends HTMLElement {
     this.#arrangeIntoLanes(tiles);
     this.#render();
     this.#fitAllToViewport();
+    this.#saveLayout();
   }
 
   // Zwei Fälle, je nachdem ob der bearbeitete Workflow gerade läuft oder

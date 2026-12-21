@@ -7934,7 +7934,7 @@ Das native Format bleibt Quelle der Wahrheit. Normen, Abbildung, Abweichungen un
 | 122.3 IS-12 (`ncp.rs`) | erledigt | Objektbaum root/DeviceManager/ClassManager/BulkPropertiesManager/node, Get/Set/Methoden, Block-Suche, Klassen- und Datentyp-Ermittlung (über 60 Datentypen), Abos, Benachrichtigungen im 200-ms-Takt, Fehlermeldungen |
 | 122.4 IS-14 | erledigt | Configuration API auf dem Node-Port, Sicherung/Prüfen/Wiederherstellen (`Modify`), Anmeldung im IS-04-Device (`controls[]`), Token auch für GET |
 | 122.5 Grouphint | erledigt | Empfänger bekommen Gruppe + Rolle; Rollen eindeutig (auch bei `add_sender`/`add_receiver`); README-Aussage berichtigt |
-| 122.6 BCP-008-Klassen (`NcReceiverMonitor`/`NcSenderMonitor`) | **offen** | Je Sender/Empfänger ein Objekt mit Touchpoint und Zählermethoden statt der flachen `monitor.*`-Parameter |
+| 122.6 BCP-008-Klassen (`NcReceiverMonitor`/`NcSenderMonitor`) | erledigt (Touchpoint nur bei genau einem Sender/Empfänger) | Monitor-Objekte unter `root`, Umrechnung Sekunden/Millisekunden und `NcLinkStatus` ab 1; Nodes mit mehreren Sendern/Empfängern müssen `ncp::set_touchpoint` aufrufen (offen) |
 | 122.7 IS-10/BCP-003-Autorisierung | **offen** | Heute das Node-Token |
 | 122.8 Konformitätslauf (AMWA NMOS Testing Tool) und fremder Controller | **offen** | Nicht auf dem Entwicklungsrechner möglich |
 

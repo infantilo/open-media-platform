@@ -605,6 +605,7 @@ impl NodeHandle {
             let (sender, source, flow) = build_sender_parts(&id, index, 0, &spec, &shared.device.id, &self.label, &taken);
             crate::connection::register_default_sender(&id, spec.transport.as_deref());
             crate::connection::note_sender_flow(&id, sender.flow_id.as_deref());
+            crate::ncp::add_resource(true, &id);
             shared.device.senders.push(id.clone());
             shared.device.version = is04::now_version();
             shared.extra_senders.push(ExtraSender { sender: sender.clone(), source: source.clone(), flow: flow.clone() });
@@ -681,6 +682,7 @@ impl NodeHandle {
             let label_index = shared.receivers.len();
             let taken: Vec<String> = shared.receivers.iter().filter_map(|r| crate::group::role_of(&r.tags)).collect();
             let receiver = build_receiver(&id, label_index, &spec, &shared.device.id, &self.label, &taken);
+            crate::ncp::add_resource(false, &receiver.id);
             shared.receivers.push(receiver.clone());
             shared.device.receivers.push(id.clone());
             shared.device.version = is04::now_version();
@@ -708,6 +710,7 @@ impl NodeHandle {
     pub async fn remove_receiver(&self, receiver_id: &str) -> Result<(), BoxError> {
         let device_snapshot = {
             let mut shared = self.shared_receivers.lock().expect("lock poisoned");
+            crate::ncp::remove_resource(receiver_id);
             shared.receivers.retain(|r| r.id != receiver_id);
             shared.device.receivers.retain(|id| id != receiver_id);
             shared.device.version = is04::now_version();
@@ -852,6 +855,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     for sender in &senders {
         crate::connection::note_sender_flow(&sender.id, sender.flow_id.as_deref());
     }
+    crate::ncp::set_resources(senders.iter().map(|s| s.id.clone()).collect(), receiver_ids.clone());
     let mut taken_receiver_roles: Vec<String> = vec![];
     let receivers: Vec<Receiver> = receiver_ids
         .iter()

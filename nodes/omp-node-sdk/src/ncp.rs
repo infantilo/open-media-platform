@@ -93,7 +93,7 @@ fn fail_to_result((status, msg): Fail) -> Value {
 #[derive(Default)]
 struct State {
     user_labels: BTreeMap<u32, String>,
-    worker_enabled: Option<bool>,
+    enabled: BTreeMap<u32, bool>,
     inventory_code: Option<String>,
     device_name: Option<String>,
     device_role: Option<String>,
@@ -236,6 +236,46 @@ fn worker_methods(desc: &Descriptor) -> Vec<MethodDef> {
         .collect()
 }
 
+/// Eigenschaften der BCP-008-Monitorklassen (Feature Set „Monitoring“): (Id, Name, Typ, schreibgeschützt, nullable).
+/// Stufe 3 = `NcStatusMonitor`, Stufe 4 = `NcReceiverMonitor`/`NcSenderMonitor`.
+fn monitor_props(sender: bool) -> Vec<(Id, &'static str, &'static str, bool, bool)> {
+    let (act, act_ty, content, content_ty) = if sender {
+        ("transmissionStatus", "NcTransmissionStatus", "essenceStatus", "NcEssenceStatus")
+    } else {
+        ("connectionStatus", "NcConnectionStatus", "streamStatus", "NcStreamStatus")
+    };
+    let names: Vec<(&'static str, &'static str, bool, bool)> = vec![
+        ("linkStatus", "NcLinkStatus", true, false),
+        ("linkStatusMessage", "NcString", true, true),
+        ("linkStatusTransitionCounter", "NcUint64", true, false),
+        (act, act_ty, true, false),
+        (leak(format!("{act}Message")), "NcString", true, true),
+        (leak(format!("{act}TransitionCounter")), "NcUint64", true, false),
+        ("externalSynchronizationStatus", "NcSynchronizationStatus", true, false),
+        ("externalSynchronizationStatusMessage", "NcString", true, true),
+        ("externalSynchronizationStatusTransitionCounter", "NcUint64", true, false),
+        ("synchronizationSourceId", "NcString", true, true),
+        (content, content_ty, true, false),
+        (leak(format!("{content}Message")), "NcString", true, true),
+        (leak(format!("{content}TransitionCounter")), "NcUint64", true, false),
+        ("autoResetCountersAndMessages", "NcBoolean", false, false),
+    ];
+    let mut v = vec![
+        ((3, 1), "overallStatus", "NcOverallStatus", true, false),
+        ((3, 2), "overallStatusMessage", "NcString", true, true),
+        ((3, 3), "statusReportingDelay", "NcUint32", false, false),
+    ];
+    v.extend(names.into_iter().enumerate().map(|(i, (n, t, ro, nl))| ((4, (i + 1) as u16), n, t, ro, nl)));
+    v
+}
+
+/// Namen aus einer festen Menge (je Art nur zweimal erzeugt) als `'static`.
+fn leak(s: String) -> &'static str {
+    static NAMES: OnceLock<Mutex<BTreeMap<String, &'static str>>> = OnceLock::new();
+    let mut m = NAMES.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    m.entry(s.clone()).or_insert_with(|| Box::leak(s.into_boxed_str()))
+}
+
 fn classes(desc: &Descriptor) -> Vec<ClassDef> {
     let object = ClassDef {
         id: vec![1],
@@ -320,7 +360,31 @@ fn classes(desc: &Descriptor) -> Vec<ClassDef> {
         events: vec![],
     };
     let omp = ClassDef { id: vec![1, 2, 0, 1], name: "OmpNodeWorker".into(), fixed_role: None, props: worker_props(desc), methods: worker_methods(desc), events: vec![] };
-    vec![object, block, worker, manager, device_manager, class_manager, bulk, omp]
+    let to_defs = |sender: bool, level: u16| -> Vec<PropDef> {
+        monitor_props(sender).into_iter().filter(|(id, ..)| id.0 == level).map(|(id, n, t, ro, nl)| pd(id.0, id.1, n, t, ro, nl, false)).collect()
+    };
+    let status_monitor = ClassDef { id: vec![1, 2, 2], name: "NcStatusMonitor".into(), fixed_role: None, props: to_defs(false, 3), methods: vec![], events: vec![] };
+    let receiver_monitor = ClassDef {
+        id: vec![1, 2, 2, 1],
+        name: "NcReceiverMonitor".into(),
+        fixed_role: None,
+        props: to_defs(false, 4),
+        methods: vec![
+            md(4, 1, "GetLostPacketCounters", "NcMethodResultCounters", &[]),
+            md(4, 2, "GetLatePacketCounters", "NcMethodResultCounters", &[]),
+            md(4, 3, "ResetCountersAndMessages", "NcMethodResult", &[]),
+        ],
+        events: vec![],
+    };
+    let sender_monitor = ClassDef {
+        id: vec![1, 2, 2, 2],
+        name: "NcSenderMonitor".into(),
+        fixed_role: None,
+        props: to_defs(true, 4),
+        methods: vec![md(4, 1, "GetTransmissionErrorCounters", "NcMethodResultCounters", &[]), md(4, 2, "ResetCountersAndMessages", "NcMethodResult", &[])],
+        events: vec![],
+    };
+    vec![object, block, worker, manager, device_manager, class_manager, bulk, omp, status_monitor, receiver_monitor, sender_monitor]
 }
 
 fn find_class<'a>(all: &'a [ClassDef], id: &[i32]) -> Option<&'a ClassDef> {
@@ -382,29 +446,97 @@ fn class_methods<'a>(all: &'a [ClassDef], id: &[i32]) -> Vec<&'a MethodDef> {
     chain.into_iter().flat_map(|c| c.methods.iter()).collect()
 }
 
-fn class_id_of(oid: u32) -> Option<Vec<i32>> {
-    Some(match oid {
-        OID_ROOT => vec![1, 1],
-        OID_DEVICE_MANAGER => vec![1, 3, 1],
-        OID_CLASS_MANAGER => vec![1, 3, 2],
-        OID_BULK_MANAGER => vec![1, 3, 3],
-        OID_WORKER => vec![1, 2, 0, 1],
-        _ => return None,
-    })
+/// Ein BCP-008-Monitor (`NcReceiverMonitor`/`NcSenderMonitor`), erkannt an den Parametern `<Präfix>.overallStatus` usw.
+/// (`bcp008.rs`). OIDs ab 6, in der Reihenfolge des Descriptors.
+#[derive(Clone)]
+struct Mon {
+    oid: u32,
+    prefix: String,
+    role: String,
+    sender: bool,
 }
 
-fn role_of(oid: u32) -> &'static str {
-    match oid {
-        OID_ROOT => "root",
-        OID_DEVICE_MANAGER => "DeviceManager",
-        OID_CLASS_MANAGER => "ClassManager",
-        OID_BULK_MANAGER => "BulkPropertiesManager",
-        _ => "node",
+fn find_monitors(desc: &Descriptor) -> Vec<Mon> {
+    let reserved = ["root", "DeviceManager", "ClassManager", "BulkPropertiesManager", "node"];
+    let mut out: Vec<Mon> = vec![];
+    for p in &desc.parameters {
+        let Some(prefix) = p.name.strip_suffix(".overallStatus") else { continue };
+        let has = |n: &str| desc.parameters.iter().any(|q| q.name == format!("{prefix}.{n}"));
+        let sender = has("essenceStatus");
+        if !sender && !has("streamStatus") {
+            continue;
+        }
+        let base = sanitize(prefix);
+        let mut role = base.clone();
+        let mut n = 1;
+        while reserved.contains(&role.as_str()) || out.iter().any(|m| m.role == role) {
+            n += 1;
+            role = format!("{base}_{n}");
+        }
+        out.push(Mon { oid: 6 + out.len() as u32, prefix: prefix.to_string(), role, sender });
+    }
+    out
+}
+
+/// Namen der Monitor-Parameter, die nicht als Eigenschaft des Arbeiters erscheinen (sie gehören dem Monitor-Objekt).
+fn is_monitor_name(mons: &[Mon], name: &str) -> bool {
+    mons.iter().any(|m| name.strip_prefix(m.prefix.as_str()).is_some_and(|r| r.starts_with('.')))
+}
+
+// --- Touchpoints (IS-04-Ressourcen, die ein Monitor beschreibt) ---------------------------------------------------------
+
+#[derive(Default)]
+struct Resources {
+    senders: Vec<String>,
+    receivers: Vec<String>,
+    explicit: BTreeMap<String, (String, String)>,
+}
+
+fn resources() -> std::sync::MutexGuard<'static, Resources> {
+    static R: OnceLock<Mutex<Resources>> = OnceLock::new();
+    R.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Meldet die IS-04-Sender und -Empfänger dieses Nodes (für die Touchpoints der Monitor-Objekte). Hat ein Node genau einen
+/// Sender (bei Sender-Monitoren) bzw. Empfänger, gehört der Monitor dazu; sonst bleibt der Touchpoint leer, bis der Node
+/// [`set_touchpoint`] aufruft.
+pub fn set_resources(senders: Vec<String>, receivers: Vec<String>) {
+    let mut r = resources();
+    r.senders = senders;
+    r.receivers = receivers;
+}
+
+pub fn add_resource(sender: bool, id: &str) {
+    let mut r = resources();
+    let list = if sender { &mut r.senders } else { &mut r.receivers };
+    if !list.iter().any(|i| i == id) {
+        list.push(id.to_string());
     }
 }
 
-fn oid_of_role(role: &str) -> Option<u32> {
-    ALL_OIDS.iter().copied().find(|o| role_of(*o) == role)
+pub fn remove_resource(id: &str) {
+    let mut r = resources();
+    r.senders.retain(|i| i != id);
+    r.receivers.retain(|i| i != id);
+}
+
+/// Ordnet den Monitor mit dem Parameter-Präfix `prefix` (z. B. `"monitor"`) einer IS-04-Ressource zu
+/// (`resource_type` `"sender"` oder `"receiver"`).
+pub fn set_touchpoint(prefix: &str, resource_type: &str, id: &str) {
+    resources().explicit.insert(prefix.to_string(), (resource_type.to_string(), id.to_string()));
+}
+
+fn touchpoints_of(m: &Mon) -> Value {
+    let r = resources();
+    let want = if m.sender { "sender" } else { "receiver" };
+    let found = r.explicit.get(&m.prefix).cloned().or_else(|| {
+        let list = if m.sender { &r.senders } else { &r.receivers };
+        (list.len() == 1).then(|| (want.to_string(), list[0].clone()))
+    });
+    match found {
+        Some((ty, id)) => json!([{"contextNamespace": "x-nmos", "resource": {"resourceType": ty, "id": id}}]),
+        None => Value::Null,
+    }
 }
 
 // --- Datentypen -----------------------------------------------------------------------------------------------------
@@ -454,6 +586,13 @@ fn datatypes(desc: &Descriptor) -> Vec<Value> {
         enum_t("NcDeviceGenericState", &[("Unknown", 0), ("NormalOperation", 1), ("Initializing", 2), ("Updating", 3), ("LicensingError", 4), ("InternalError", 5)]),
         enum_t("NcResetCause", &[("Unknown", 0), ("PowerOn", 1), ("InternalError", 2), ("Upgrade", 3), ("ControllerRequest", 4), ("ManualReset", 5)]),
         enum_t("NcPropertyChangeType", &[("ValueChanged", 0), ("SequenceItemAdded", 1), ("SequenceItemChanged", 2), ("SequenceItemRemoved", 3)]),
+        enum_t("NcOverallStatus", &[("Inactive", 0), ("Healthy", 1), ("PartiallyHealthy", 2), ("Unhealthy", 3)]),
+        enum_t("NcLinkStatus", &[("AllUp", 1), ("SomeDown", 2), ("AllDown", 3)]),
+        enum_t("NcConnectionStatus", &[("Inactive", 0), ("Healthy", 1), ("PartiallyHealthy", 2), ("Unhealthy", 3)]),
+        enum_t("NcTransmissionStatus", &[("Inactive", 0), ("Healthy", 1), ("PartiallyHealthy", 2), ("Unhealthy", 3)]),
+        enum_t("NcStreamStatus", &[("Inactive", 0), ("Healthy", 1), ("PartiallyHealthy", 2), ("Unhealthy", 3)]),
+        enum_t("NcEssenceStatus", &[("Inactive", 0), ("Healthy", 1), ("PartiallyHealthy", 2), ("Unhealthy", 3)]),
+        enum_t("NcSynchronizationStatus", &[("NotUsed", 0), ("Healthy", 1), ("PartiallyHealthy", 2), ("Unhealthy", 3)]),
         enum_t("NcRestoreMode", &[("Modify", 0), ("Rebuild", 1)]),
         enum_t("NcRestoreValidationStatus", &[("Ok", 200), ("Failed", 400), ("NotFound", 404), ("DeviceError", 500)]),
         enum_t("NcPropertyRestoreNoticeType", &[("Warning", 300), ("Error", 400)]),
@@ -480,6 +619,11 @@ fn datatypes(desc: &Descriptor) -> Vec<Value> {
         struct_t("NcParameterConstraintsString", Some("NcParameterConstraints"), &[("maxCharacters", "NcUint32", true, false), ("pattern", "NcRegex", true, false)]),
         struct_t("NcPropertyConstraints", None, &[("propertyId", "NcPropertyId", false, false), ("defaultValue", "", true, false)]),
         struct_t("NcTouchpoint", None, &[("contextNamespace", "NcString", false, false)]),
+        struct_t("NcTouchpointResource", None, &[("resourceType", "NcString", false, false)]),
+        struct_t("NcTouchpointResourceNmos", Some("NcTouchpointResource"), &[("id", "NcUuid", false, false)]),
+        struct_t("NcTouchpointNmos", Some("NcTouchpoint"), &[("resource", "NcTouchpointResourceNmos", false, false)]),
+        struct_t("NcCounter", None, &[("name", "NcString", false, false), ("value", "NcUint64", false, false), ("description", "NcString", true, false)]),
+        struct_t("NcMethodResultCounters", Some("NcMethodResult"), &[("value", "NcCounter", false, true)]),
         struct_t("NcManufacturer", None, &[("name", "NcString", false, false), ("organizationId", "NcOrganizationId", true, false), ("website", "NcUri", true, false)]),
         struct_t("NcProduct", None, &[("name", "NcString", false, false), ("key", "NcString", false, false), ("revisionLevel", "NcString", false, false), ("brandName", "NcString", true, false), ("uuid", "NcUuid", true, false), ("description", "NcString", true, false)]),
         struct_t("NcDeviceOperationalState", None, &[("generic", "NcDeviceGenericState", false, false), ("deviceSpecificDetails", "NcString", true, false)]),
@@ -581,13 +725,14 @@ fn from_wire(spec: &ParamSpec, wire: &Value) -> Result<Value, String> {
 /// Gerätemodell zu einem Node: wird je Anfrage aus dem Descriptor erzeugt.
 pub struct Model<'a> {
     store: &'a dyn ParamStore,
+    /// Descriptor des Arbeiters `node` (ohne die Parameter der Monitor-Objekte).
     desc: Descriptor,
+    /// Vollständiger Descriptor des Nodes.
+    full: Descriptor,
+    mons: Vec<Mon>,
     classes: Vec<ClassDef>,
 }
 
-fn member_descriptor(oid: u32) -> Value {
-    json!({"description": null, "role": role_of(oid), "oid": oid, "constantOid": true, "classId": class_id_of(oid), "userLabel": state().user_labels.get(&oid), "owner": OID_ROOT})
-}
 
 fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
@@ -595,9 +740,91 @@ fn env_nonempty(key: &str) -> Option<String> {
 
 impl<'a> Model<'a> {
     pub fn new(store: &'a dyn ParamStore) -> Self {
-        let desc = store.descriptor();
+        let full = store.descriptor();
+        let mons = find_monitors(&full);
+        let mut desc = full.clone();
+        desc.parameters.retain(|p| !is_monitor_name(&mons, &p.name));
+        desc.methods.retain(|m| !is_monitor_name(&mons, &m.name));
         let classes = classes(&desc);
-        Self { store, desc, classes }
+        Self { store, desc, full, mons, classes }
+    }
+
+    fn mon(&self, oid: u32) -> Option<&Mon> {
+        self.mons.iter().find(|m| m.oid == oid)
+    }
+
+    fn oids(&self) -> Vec<u32> {
+        ALL_OIDS.iter().copied().chain(self.mons.iter().map(|m| m.oid)).collect()
+    }
+
+    fn class_id_of(&self, oid: u32) -> Option<Vec<i32>> {
+        if let Some(m) = self.mon(oid) {
+            return Some(if m.sender { vec![1, 2, 2, 2] } else { vec![1, 2, 2, 1] });
+        }
+        Some(match oid {
+            OID_ROOT => vec![1, 1],
+            OID_DEVICE_MANAGER => vec![1, 3, 1],
+            OID_CLASS_MANAGER => vec![1, 3, 2],
+            OID_BULK_MANAGER => vec![1, 3, 3],
+            OID_WORKER => vec![1, 2, 0, 1],
+            _ => return None,
+        })
+    }
+
+    fn role_of(&self, oid: u32) -> String {
+        if let Some(m) = self.mon(oid) {
+            return m.role.clone();
+        }
+        match oid {
+            OID_ROOT => "root",
+            OID_DEVICE_MANAGER => "DeviceManager",
+            OID_CLASS_MANAGER => "ClassManager",
+            OID_BULK_MANAGER => "BulkPropertiesManager",
+            _ => "node",
+        }
+        .to_string()
+    }
+
+    fn oid_of_role(&self, role: &str) -> Option<u32> {
+        self.oids().into_iter().find(|o| self.role_of(*o) == role)
+    }
+
+    fn member_descriptor(&self, oid: u32) -> Value {
+        let label = state().user_labels.get(&oid).cloned();
+        json!({"description": null, "role": self.role_of(oid), "oid": oid, "constantOid": true, "classId": self.class_id_of(oid), "userLabel": label, "owner": OID_ROOT})
+    }
+
+    /// Monitor-Objekt: Wert einer Eigenschaft aus den nativen `<Präfix>.…`-Parametern.
+    fn monitor_values(&self, m: &Mon) -> Vec<(Id, Value)> {
+        let native = |suffix: &str| -> Value {
+            let name = format!("{}.{suffix}", m.prefix);
+            let v = self.store.get(&name).unwrap_or(Value::Null);
+            match self.full.parameters.iter().find(|p| p.name == name) {
+                Some(spec) => to_wire(spec, &v),
+                None => v,
+            }
+        };
+        let mut out = vec![];
+        for (id, name, _ty, _ro, _nl) in monitor_props(m.sender) {
+            let v = match name {
+                // Native Liste beginnt bei `AllUp` = 0; NcLinkStatus zählt ab 1.
+                "linkStatus" => native(name).as_u64().map_or(Value::Null, |i| json!(i + 1)),
+                // BCP-008: Sekunden (NcUint32); nativ Millisekunden.
+                "statusReportingDelay" => native(name).as_f64().map_or(Value::Null, |ms| json!((ms / 1000.0).round() as u64)),
+                _ => native(name),
+            };
+            out.push((id, v));
+        }
+        out
+    }
+
+    fn counters(&self, m: &Mon, native: &str) -> Value {
+        let v = self.store.get(&format!("{}.{native}", m.prefix)).unwrap_or_else(|| json!([]));
+        let items: Vec<Value> = v
+            .as_array()
+            .map(|a| a.iter().map(|c| json!({"name": c["name"], "description": c.get("description").cloned().unwrap_or(Value::Null), "value": c["value"].as_u64().unwrap_or(0)})).collect())
+            .unwrap_or_default();
+        ok_value(Value::Array(items))
     }
 
     fn worker_params(&self) -> Vec<&ParamSpec> {
@@ -606,16 +833,16 @@ impl<'a> Model<'a> {
 
     /// Alle Werte eines Objekts (Eigenschafts-Id → Wert).
     fn values(&self, oid: u32) -> Option<Vec<(Id, Value)>> {
-        let cid = class_id_of(oid)?;
+        let cid = self.class_id_of(oid)?;
         let st = state();
         let mut v: Vec<(Id, Value)> = vec![
             ((1, 1), json!(cid)),
             ((1, 2), json!(oid)),
             ((1, 3), json!(true)),
             ((1, 4), if oid == OID_ROOT { Value::Null } else { json!(OID_ROOT) }),
-            ((1, 5), json!(role_of(oid))),
+            ((1, 5), json!(self.role_of(oid))),
             ((1, 6), st.user_labels.get(&oid).map_or(Value::Null, |s| json!(s))),
-            ((1, 7), Value::Null),
+            ((1, 7), self.mon(oid).map_or(Value::Null, touchpoints_of)),
             ((1, 8), Value::Null),
         ];
         match oid {
@@ -623,7 +850,7 @@ impl<'a> Model<'a> {
                 // `member_descriptor` sperrt den Zustand selbst (std-Mutex, nicht wiedereintrittsfähig).
                 drop(st);
                 v.push(((2, 1), json!(true)));
-                v.push(((2, 2), Value::Array(ALL_OIDS.iter().filter(|o| **o != OID_ROOT).map(|o| member_descriptor(*o)).collect())));
+                v.push(((2, 2), Value::Array(self.members(oid))));
             }
             OID_DEVICE_MANAGER => {
                 let label = env_nonempty("OMP_LABEL").unwrap_or_else(|| "omp-node".into());
@@ -646,8 +873,14 @@ impl<'a> Model<'a> {
                 return Some(v);
             }
             OID_BULK_MANAGER => {}
+            o if self.mon(o).is_some() => {
+                v.push(((2, 1), json!(st.enabled.get(&oid).copied().unwrap_or(true))));
+                drop(st);
+                v.extend(self.monitor_values(&self.mons.iter().find(|m| m.oid == o).cloned().expect("Monitor")));
+                return Some(v);
+            }
             _ => {
-                v.push(((2, 1), json!(st.worker_enabled.unwrap_or(true))));
+                v.push(((2, 1), json!(st.enabled.get(&oid).copied().unwrap_or(true))));
                 drop(st);
                 for (i, spec) in self.worker_params().into_iter().enumerate() {
                     let native = self.store.get(&spec.name).unwrap_or(Value::Null);
@@ -660,7 +893,7 @@ impl<'a> Model<'a> {
     }
 
     fn props(&self, oid: u32) -> Vec<&PropDef> {
-        class_id_of(oid).map(|c| class_props(&self.classes, &c)).unwrap_or_default()
+        self.class_id_of(oid).map(|c| class_props(&self.classes, &c)).unwrap_or_default()
     }
 
     fn get(&self, oid: u32, id: Id) -> Result<Value, Fail> {
@@ -669,7 +902,7 @@ impl<'a> Model<'a> {
     }
 
     fn set(&self, oid: u32, id: Id, value: &Value) -> Result<(), Fail> {
-        class_id_of(oid).ok_or((st::BAD_OID, format!("OID {oid} unbekannt")))?;
+        self.class_id_of(oid).ok_or((st::BAD_OID, format!("OID {oid} unbekannt")))?;
         let def = self.props(oid).into_iter().find(|p| p.id == id).ok_or((st::PROPERTY_NOT_IMPLEMENTED, format!("Eigenschaft {}p{} unbekannt", id.0, id.1)))?;
         let text = |v: &Value| -> Result<Option<String>, Fail> {
             match v {
@@ -688,9 +921,19 @@ impl<'a> Model<'a> {
             return Ok(());
         }
         match (oid, id) {
-            (OID_WORKER, (2, 1)) => {
-                state().worker_enabled = Some(value.as_bool().ok_or((st::PARAMETER_ERROR, "Wahrheitswert erwartet".into()))?);
+            (o, (2, 1)) if o == OID_WORKER || self.mon(o).is_some() => {
+                state().enabled.insert(o, value.as_bool().ok_or((st::PARAMETER_ERROR, "Wahrheitswert erwartet".into()))?);
                 return Ok(());
+            }
+            (o, (3, 3)) if self.mon(o).is_some() => {
+                let secs = value.as_u64().ok_or((st::PARAMETER_ERROR, "ganze Sekunden erwartet".into()))?;
+                let prefix = self.mon(o).expect("Monitor").prefix.clone();
+                return self.store.set(&format!("{prefix}.statusReportingDelay"), json!(secs * 1000)).map_err(|_| (st::PARAMETER_ERROR, "Wert abgelehnt".into()));
+            }
+            (o, (4, 14)) if self.mon(o).is_some() => {
+                let b = value.as_bool().ok_or((st::PARAMETER_ERROR, "Wahrheitswert erwartet".into()))?;
+                let prefix = self.mon(o).expect("Monitor").prefix.clone();
+                return self.store.set(&format!("{prefix}.autoResetCountersAndMessages"), json!(b)).map_err(|_| (st::PARAMETER_ERROR, "Wert abgelehnt".into()));
             }
             (OID_DEVICE_MANAGER, (3, 5)) => {
                 state().inventory_code = text(value)?;
@@ -725,7 +968,7 @@ impl<'a> Model<'a> {
     // --- Block-Suche -------------------------------------------------------------------------------------------------
 
     fn members(&self, oid: u32) -> Vec<Value> {
-        if oid == OID_ROOT { ALL_OIDS.iter().filter(|o| **o != OID_ROOT).map(|o| member_descriptor(*o)).collect() } else { vec![] }
+        if oid == OID_ROOT { self.oids().into_iter().filter(|o| *o != OID_ROOT).map(|o| self.member_descriptor(o)).collect() } else { vec![] }
     }
 
     fn block_method(&self, oid: u32, index: u16, args: &Value) -> Value {
@@ -779,7 +1022,7 @@ impl<'a> Model<'a> {
 
     /// Führt eine Methode aus; Ergebnis ist das `result`-Objekt der CommandResponse (IS-12) bzw. der Antwortkörper (IS-14).
     pub fn exec(&self, oid: u32, method: Id, args: &Value) -> Value {
-        let Some(cid) = class_id_of(oid) else { return err(st::BAD_OID, format!("OID {oid} unbekannt")) };
+        let Some(cid) = self.class_id_of(oid) else { return err(st::BAD_OID, format!("OID {oid} unbekannt")) };
         if !class_methods(&self.classes, &cid).iter().any(|m| m.id == method) {
             return err(st::METHOD_NOT_IMPLEMENTED, format!("Methode {}m{} nicht implementiert", method.0, method.1));
         }
@@ -838,6 +1081,20 @@ impl<'a> Model<'a> {
             }
             (3, i) if oid == OID_BULK_MANAGER => self.bulk_method(i, args),
             (3, i) if oid == OID_WORKER => self.invoke_worker(i, args),
+            (4, i) if self.mon(oid).is_some() => {
+                let m = self.mon(oid).expect("Monitor").clone();
+                match (m.sender, i) {
+                    (false, 1) => self.counters(&m, "lostPacketCounters"),
+                    (false, 2) => self.counters(&m, "latePacketCounters"),
+                    (true, 1) => self.counters(&m, "transmissionErrorCounters"),
+                    (false, 3) | (true, 2) => match self.store.invoke(&format!("{}.resetCountersAndMessages", m.prefix), &Map::new()) {
+                        Ok(()) => ok(),
+                        Err(InvokeError::Message(e)) => err(st::DEVICE_ERROR, e),
+                        Err(InvokeError::Unknown) => err(st::METHOD_NOT_IMPLEMENTED, "nicht vorhanden"),
+                    },
+                    _ => err(st::METHOD_NOT_IMPLEMENTED, "Methode unbekannt"),
+                }
+            }
             _ => err(st::METHOD_NOT_IMPLEMENTED, "Methode nicht implementiert"),
         }
     }
@@ -875,25 +1132,25 @@ impl<'a> Model<'a> {
         self.props(oid).into_iter().filter(|p| !p.ro).filter_map(|p| values.iter().find(|(i, _)| *i == p.id).map(|(_, v)| (p.id, v.clone(), p))).collect()
     }
 
-    fn path_of(oid: u32) -> Vec<&'static str> {
-        if oid == OID_ROOT { vec!["root"] } else { vec!["root", role_of(oid)] }
+    fn path_of(&self, oid: u32) -> Vec<String> {
+        if oid == OID_ROOT { vec!["root".into()] } else { vec!["root".into(), self.role_of(oid)] }
     }
 
-    fn oid_by_path(path: &[String]) -> Option<u32> {
+    fn oid_by_path(&self, path: &[String]) -> Option<u32> {
         match path {
             [r] if r == "root" => Some(OID_ROOT),
-            [r, role] if r == "root" => oid_of_role(role).filter(|o| *o != OID_ROOT),
+            [r, role] if r == "root" => self.oid_of_role(role).filter(|o| *o != OID_ROOT),
             _ => None,
         }
     }
 
-    fn oids_under(path: &[String], recurse: bool) -> Vec<u32> {
-        let Some(base) = Self::oid_by_path(path) else { return vec![] };
-        if recurse && base == OID_ROOT { ALL_OIDS.to_vec() } else { vec![base] }
+    fn oids_under(&self, path: &[String], recurse: bool) -> Vec<u32> {
+        let Some(base) = self.oid_by_path(path) else { return vec![] };
+        if recurse && base == OID_ROOT { self.oids() } else { vec![base] }
     }
 
     pub fn bulk_get(&self, path: &[String], recurse: bool, descriptors: bool) -> Result<Value, Fail> {
-        let oids = Self::oids_under(path, recurse);
+        let oids = self.oids_under(path, recurse);
         if oids.is_empty() {
             return Err((st::PARAMETER_ERROR, format!("Rollenpfad {} unbekannt", path.join("."))));
         }
@@ -905,7 +1162,7 @@ impl<'a> Model<'a> {
                     .into_iter()
                     .map(|(id, v, def)| json!({"id": id_json(id), "descriptor": if descriptors { def.descriptor() } else { Value::Null }, "value": v}))
                     .collect();
-                json!({"path": Self::path_of(oid), "dependencyPaths": [], "allowedMembersClasses": [], "values": values, "isRebuildable": false})
+                json!({"path": self.path_of(oid), "dependencyPaths": [], "allowedMembersClasses": [], "values": values, "isRebuildable": false})
             })
             .collect();
         Ok(json!({"validationFingerprint": null, "values": holders}))
@@ -913,7 +1170,7 @@ impl<'a> Model<'a> {
 
     /// Prüft (und setzt mit `apply`) einen Datensatz. Rückgabe: Liste `NcObjectPropertiesSetValidation`.
     pub fn bulk_set(&self, path: &[String], recurse: bool, restore_mode: u64, data_set: &Value, apply: bool) -> Result<Value, Fail> {
-        let scope = Self::oids_under(path, recurse);
+        let scope = self.oids_under(path, recurse);
         if scope.is_empty() {
             return Err((st::PARAMETER_ERROR, format!("Rollenpfad {} unbekannt", path.join("."))));
         }
@@ -923,7 +1180,7 @@ impl<'a> Model<'a> {
             let hpath: Vec<String> = h.get("path").and_then(Value::as_array).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
             let mut notices: Vec<Value> = vec![];
             let notice = |id: Id, name: &str, ty: u16, msg: String| json!({"id": id_json(id), "name": name, "noticeType": ty, "noticeMessage": msg});
-            let oid = Self::oid_by_path(&hpath).filter(|o| scope.contains(o));
+            let oid = self.oid_by_path(&hpath).filter(|o| scope.contains(o));
             let Some(oid) = oid else {
                 results.push(json!({"path": hpath, "status": 404, "notices": [], "statusMessage": "Rollenpfad nicht gefunden oder außerhalb des Bereichs"}));
                 continue;
@@ -1044,8 +1301,9 @@ impl Session {
             }
             msg::SUBSCRIPTION => {
                 let Some(list) = v.get("subscriptions").and_then(Value::as_array) else { return vec![error_message(st::BAD_COMMAND, "subscriptions fehlt")] };
-                let valid: Vec<u32> = list.iter().filter_map(Value::as_u64).filter_map(|o| u32::try_from(o).ok()).filter(|o| ALL_OIDS.contains(o)).collect();
                 let model = Model::new(self.store.as_ref());
+                let known = model.oids();
+                let valid: Vec<u32> = list.iter().filter_map(Value::as_u64).filter_map(|o| u32::try_from(o).ok()).filter(|o| known.contains(o)).collect();
                 // Die Liste ersetzt die bisherige. Grundstand sofort merken, damit nur echte Änderungen gemeldet werden.
                 self.last = valid.iter().filter_map(|o| model.values(*o).map(|vals| (*o, vals))).collect();
                 self.subscribed = valid.clone();
@@ -1144,11 +1402,11 @@ pub fn is14_route(method: &str, url: &str, body: &[u8], store: &dyn ParamStore) 
     match segs.as_slice() {
         [] => Some((200, json!(["v1.0/"]))),
         ["v1.0"] if method == "GET" => Some((200, json!(["rolePaths/"]))),
-        ["v1.0", "rolePaths"] if method == "GET" => Some((200, json!(ALL_OIDS.iter().map(|o| Model::path_of(*o).join(".")).collect::<Vec<_>>()))),
+        ["v1.0", "rolePaths"] if method == "GET" => Some((200, json!(model.oids().iter().map(|o| model.path_of(*o).join(".")).collect::<Vec<_>>()))),
         ["v1.0", "rolePaths", rp, tail @ ..] => {
             let rolepath: Vec<String> = rp.split('.').map(str::to_string).collect();
-            let Some(oid) = Model::oid_by_path(&rolepath) else { return bad(404, "Rollenpfad unbekannt") };
-            let cid = class_id_of(oid)?;
+            let Some(oid) = model.oid_by_path(&rolepath) else { return bad(404, "Rollenpfad unbekannt") };
+            let cid = model.class_id_of(oid)?;
             let body_json = || serde_json::from_slice::<Value>(body).map_err(|_| ());
             match (method, tail) {
                 ("GET", []) => Some((200, json!(["bulkProperties/", "descriptor/", "methods/", "properties/"]))),
@@ -1481,6 +1739,89 @@ mod tests {
     fn is14_unknown_paths_are_404() {
         assert_eq!(call("GET", "/x-nmos/configuration/v2.0/", Value::Null).0, 404);
         assert_eq!(call("GET", "/x-nmos/configuration/v1.0/rolePaths/root.node/properties/9p9/descriptor", Value::Null).0, 404);
+    }
+
+    struct MonStore {
+        monitor: crate::bcp008::Monitor,
+        sender: bool,
+    }
+
+    impl ParamStore for MonStore {
+        fn descriptor(&self) -> Descriptor {
+            let mut parameters = self.monitor.param_specs("monitor");
+            parameters.push(ParamSpec { name: "gain".into(), kind: ParamType::Number, unit: None, range: None, readonly: false });
+            Descriptor { parameters, methods: self.monitor.method_specs("monitor"), latency: None }
+        }
+        fn get(&self, name: &str) -> Option<Value> {
+            if name == "gain" {
+                return Some(json!(1.0));
+            }
+            self.monitor.get("monitor", name, Some("clock-1"), || vec![("lost".into(), "verlorene Pakete".into(), 7)])
+        }
+        fn set(&self, name: &str, value: Value) -> Result<(), SetError> {
+            self.monitor.set("monitor", name, &value).map(|_| ()).ok_or(SetError::ReadOnly)
+        }
+        fn invoke(&self, name: &str, _a: &Map<String, Value>) -> Result<(), InvokeError> {
+            if self.monitor.invoke("monitor", name) { Ok(()) } else { Err(InvokeError::Unknown) }
+        }
+    }
+
+    #[test]
+    fn bcp008_monitor_becomes_nc_receiver_monitor() {
+        let store = Arc::new(MonStore { monitor: crate::bcp008::Monitor::new(crate::bcp008::MonitorKind::Receiver), sender: false });
+        let _ = store.sender;
+        set_touchpoint("monitor", "receiver", "11111111-2222-3333-4444-555555555555");
+        let mut s = Session::new(store.clone());
+        let members = result(&mut s, cmd(1, 2, 1, json!({"recurse": false})));
+        let mon = members["value"].as_array().unwrap().iter().find(|m| m["role"] == "monitor").expect("Monitor-Objekt").clone();
+        assert_eq!(mon["classId"], json!([1, 2, 2, 1]));
+        let oid = mon["oid"].as_u64().unwrap() as u32;
+        // Die Monitor-Parameter stehen nicht mehr beim Arbeiter, `gain` schon.
+        let c = result(&mut s, cmd(3, 3, 1, json!({"classId": [1, 2, 0, 1], "includeInherited": false})));
+        let names: Vec<&str> = c["value"]["properties"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["gain"]);
+        let get = |s: &mut Session, l: u16, i: u16| result(s, cmd(oid, 1, 1, json!({"id": {"level": l, "index": i}})));
+        assert_eq!(get(&mut s, 3, 1)["value"], 1, "overallStatus Healthy");
+        assert_eq!(get(&mut s, 4, 1)["value"], 1, "linkStatus AllUp = 1");
+        assert_eq!(get(&mut s, 4, 10)["value"], "clock-1");
+        assert_eq!(get(&mut s, 3, 3)["value"], 3, "statusReportingDelay in Sekunden");
+        assert_eq!(get(&mut s, 1, 7)["value"][0]["resource"], json!({"resourceType": "receiver", "id": "11111111-2222-3333-4444-555555555555"}));
+        // schreibbar: Verzögerung (Sekunden) und Auto-Reset; Rest schreibgeschützt
+        assert_eq!(result(&mut s, cmd(oid, 1, 2, json!({"id": {"level": 3, "index": 3}, "value": 5})))["status"], 200);
+        assert_eq!(store.monitor.status_reporting_delay(), std::time::Duration::from_secs(5));
+        assert_eq!(result(&mut s, cmd(oid, 1, 2, json!({"id": {"level": 4, "index": 14}, "value": false})))["status"], 200);
+        assert!(!store.monitor.auto_reset_counters_and_messages());
+        assert_eq!(result(&mut s, cmd(oid, 1, 2, json!({"id": {"level": 3, "index": 1}, "value": 1})))["status"], 405);
+        // Methoden: Zähler und Zurücksetzen
+        let r = result(&mut s, cmd(oid, 4, 1, json!({})));
+        assert_eq!(r["value"], json!([{"name": "lost", "description": "verlorene Pakete", "value": 7}]));
+        assert_eq!(result(&mut s, cmd(oid, 4, 3, json!({})))["status"], 200);
+        // Klassenbeschreibung samt Vorfahren und Datentypen
+        let c = result(&mut s, cmd(3, 3, 1, json!({"classId": [1, 2, 2, 1], "includeInherited": true})));
+        assert_eq!(c["value"]["name"], "NcReceiverMonitor");
+        assert!(c["value"]["properties"].as_array().unwrap().iter().any(|p| p["name"] == "overallStatus"));
+        let d = result(&mut s, cmd(3, 3, 2, json!({"name": "NcLinkStatus", "includeInherited": false})));
+        assert_eq!(d["value"]["items"][0]["value"], 1);
+        // Meldung bei Änderung des Monitors
+        let out = s.on_text(&json!({"messageType": 3, "subscriptions": [oid]}).to_string());
+        assert!(out[0].contains("subscriptions"));
+        store.monitor.reset_counters_and_messages();
+        // IS-14: der Monitor steht in der Sicherung mit seinen schreibbaren Eigenschaften
+        let (c, v) = is14_route("GET", "/x-nmos/configuration/v1.0/rolePaths/root.monitor/bulkProperties?includeDescriptors=false", &[], store.as_ref()).unwrap();
+        assert_eq!(c, 200);
+        assert_eq!(v["value"]["values"][0]["values"].as_array().unwrap().len(), 4, "userLabel, enabled, Verzögerung, Auto-Reset");
+    }
+
+    #[test]
+    fn bcp008_sender_monitor_class() {
+        let store = Arc::new(MonStore { monitor: crate::bcp008::Monitor::new(crate::bcp008::MonitorKind::Sender), sender: true });
+        let mut s = Session::new(store);
+        let members = result(&mut s, cmd(1, 2, 1, json!({"recurse": false})));
+        let mon = members["value"].as_array().unwrap().iter().find(|m| m["role"] == "monitor").unwrap().clone();
+        assert_eq!(mon["classId"], json!([1, 2, 2, 2]));
+        let oid = mon["oid"].as_u64().unwrap() as u32;
+        assert_eq!(result(&mut s, cmd(oid, 4, 2, json!({})))["status"], 200);
+        assert_eq!(result(&mut s, cmd(oid, 4, 3, json!({})))["status"], 501);
     }
 
     #[test]

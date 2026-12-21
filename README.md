@@ -400,7 +400,7 @@ Full walkthroughs and context for every screen above are in
   engine, etc. are independent, self-describing processes, not modules
   inside a monolith.
 - AMWA NMOS IS-04 v1.3/IS-05 for discovery and routing; own node descriptors
-  for self-described parameters and methods (also exposed over IS-12/IS-14; not yet BCP-008 monitor classes or IS-10 authorization) — the orchestrator never has
+  for self-described parameters and methods (also exposed over IS-12/IS-14 including the BCP-008 monitor classes; not yet IS-10 authorization) — the orchestrator never has
   built-in knowledge of a specific node type. IS-05 serves both the
   v1.1.x line and the current **v1.2.0** release side by side (wire-
   compatible, same handlers) so existing v1.1 controllers keep working

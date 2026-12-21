@@ -1575,8 +1575,9 @@ one below the other):
   machine the node runs; the zone header shows on how many hosts the domain tiles
   run (tooltip: which). The zones are tinted in the color of the domain, the tiles
   stand centered in the lane. **Auto-arrange** is available in the domain view
-  (zone by zone, sorted by signal flow and host, without overlap; in the host view
-  the host lanes continue to determine the arrangement). An edge across a zone boundary is possible only
+  (zone by zone, sorted by signal flow and host, without overlap) and, since 2026-12-21, in the host
+  view as well. The **"Close gaps"** button (zone views only) pushes the tiles of each column together
+  vertically without changing their order — useful when stopped nodes have left gaps. An edge across a zone boundary is possible only
   via a domain bridge and is drawn purple.
 
   ![Flow Editor, domain view: zones per domain, domain and host tabs, bridge "studio → test"](screenshots/domain-ansicht.png)

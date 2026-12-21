@@ -31172,8 +31172,8 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
 - **Normen:** IS-12 v1.0.1, MS-05-02 v1.0.0, IS-14 v1.0.0, Feature Set „Device configuration“ (`NcBulkPropertiesManager`, Klasse 1.3.3),
   BCP-002-01 (Originaltexte auf specs.amwa.tv gelesen). Das Mapping-Dokument oben (§0 Regel 10) nennt je Punkt, wo OMP abweicht.
 - **Abweichungen:** (1) Zugang über das Node-Token statt IS-10; (2) Abos ersetzen die Liste; (3) Sicherung enthält nur schreibbare
-  Eigenschaften; (4) `Rebuild` nicht unterstützt; (5) `unit` hat keine Entsprechung; (6) BCP-008-Klassen noch nicht als
-  `NcReceiverMonitor`/`NcSenderMonitor` (die flachen `monitor.*`-Parameter bleiben normale Eigenschaften).
+  Eigenschaften; (4) `Rebuild` nicht unterstützt; (5) `unit` hat keine Entsprechung; (6) BCP-008: Monitore erscheinen als `NcReceiverMonitor`/`NcSenderMonitor` (Nachtrag
+  gleicher Tag; Sekunden/Millisekunden und `NcLinkStatus` ab 1 umgerechnet, Touchpoint nur bei genau einem Sender/Empfänger).
 - **Abhängigkeit:** `ring` 0.17 direkt eingetragen, nur für den SHA-1 des WebSocket-Handshakes (RFC 6455). Steckte schon im Baum über rustls
   (gleiche Version, keine Mehrung im Lockfile außer dem direkten Eintrag). Den WebSocket-Teil schrieb ich selbst (rund 250 Zeilen), um
   keinen zweiten Async-/Framing-Stack neben `tiny_http` zu holen.
@@ -31188,3 +31188,11 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
   Beispiel-Node und einem unabhängigen Python-Client (Handshake, Klassenermittlung, Set mit Bereichsprüfung, Benachrichtigung bei Änderung
   über IS-12 **und** über das native HTTP, Methodenaufruf, IS-14-Sicherung). **Nicht** geprüft: AMWA NMOS Testing Tool, ein fremder Controller,
   echter Mehr-Rechner-Betrieb mit Token.
+
+## 2026-12-21 (Nachtrag): Flow Editor, Zonenansicht — Lücken schließen, Anordnen auch in der Host-Ansicht
+
+- **Anlass (Nutzer):** In der Host-Ansicht bleiben senkrechte Lücken zwischen den Kacheln, wenn Nodes enden (gemerkte Positionen bleiben stehen);
+  „Alle anordnen“ tat in der Host-Ansicht nichts (die Lanes bestimmten die Anordnung).
+- **Änderung:** Neuer Knopf „Lücken schließen“ (nur Zonenansicht) stapelt jede Spalte dicht in der bisherigen Reihenfolge. „Alle anordnen“
+  ordnet jetzt auch in der Host-Ansicht je Spalte nach Signalfluss (bisher nur Domain-Ansicht). Beide speichern das Layout.
+- **Geprüft:** `deno check`, i18n-/UI-Tests (421 grün), Bundle gebaut. **Nicht im Browser angeklickt.**

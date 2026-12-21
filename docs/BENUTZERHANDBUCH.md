@@ -1605,8 +1605,9 @@ untereinander):
   Rechner der Node läuft; im Zonenkopf steht, auf wie vielen Hosts die Domain-Kacheln
   laufen (Tooltip: welche). Die Zonen sind in der Farbe der Domain getönt, die Kacheln
   stehen mittig in der Lane. **Auto-Anordnen** ist in der Domain-Ansicht verfügbar
-  (zonenweise, nach Signalfluss und Host sortiert, ohne Überlappung; in der Host-Ansicht
-  bestimmen weiter die Host-Lanes die Anordnung). Eine Kante über die Zonengrenze ist nur
+  (zonenweise, nach Signalfluss und Host sortiert, ohne Überlappung) und seit 2026-12-21 auch in der
+  Host-Ansicht. Der Knopf **„Lücken schließen“** (nur in der Zonenansicht) schiebt die Kacheln jeder Spalte
+  senkrecht zusammen, ohne ihre Reihenfolge zu ändern — nützlich, wenn beendete Nodes Lücken hinterlassen haben. Eine Kante über die Zonengrenze ist nur
   über eine Domain-Brücke möglich und wird lila dargestellt.
 
   ![Flow Editor, Domain-Ansicht: Zonen je Domain, Domain- und Host-Reiter, Brücke „studio → test“](screenshots/domain-ansicht.png)
