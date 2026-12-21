@@ -151,3 +151,34 @@ func TestResultRouteNeedsTheWriteFeature(t *testing.T) {
 		t.Errorf("auth = %+v", a)
 	}
 }
+
+type fakeTickets struct{ svc, user string }
+
+func (f *fakeTickets) IssueResultTicket(svc, user string) (string, error) {
+	f.svc, f.user = svc, user
+	return "s1.deleg.karte", nil
+}
+
+func TestResultTicketOnlyForAServiceOnBehalfOfAPerson(t *testing.T) {
+	ft := &fakeTickets{}
+	mux := http.NewServeMux()
+	if err := (&Module{Media: fakeMedia{}, Assets: &fakeAssets{}, ResultDir: t.TempDir(), Tickets: ft}).Mount(viaRoutes{mux}, module.Deps{}); err != nil {
+		t.Fatal(err)
+	}
+	do := func(user, via string) int {
+		r := httptest.NewRequest("POST", "/api/v1/material/result-tickets", nil)
+		ctx := module.WithUser(context.Background(), user)
+		if via != "" {
+			ctx = module.WithVia(ctx, via)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r.WithContext(ctx))
+		return w.Code
+	}
+	if c := do("anna", ""); c != http.StatusNotImplemented {
+		t.Errorf("a person without a service: %d, want 501", c)
+	}
+	if c := do("anna", "cutter"); c != http.StatusOK || ft.svc != "cutter" || ft.user != "anna" {
+		t.Errorf("%d svc=%q user=%q", c, ft.svc, ft.user)
+	}
+}

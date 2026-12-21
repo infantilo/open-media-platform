@@ -1147,7 +1147,7 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/ext/{svc}/_m/{token}/{name}",
+    "path": "/api/v1/ext/{svc}/_m/{token}/{name...}",
     "auth": "none",
     "domain": "core"
   },

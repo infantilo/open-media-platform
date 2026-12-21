@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 
@@ -28,6 +30,10 @@ type Module struct {
 	Media Media
 	// Assets: Speicher für Ergebnisse; nil = aus der Datenbank von Mount.
 	Assets AssetWriter
+	// Tickets: stellt Ergebniskarten aus (der Dienst-Zugang, `extsvc.Module`); nil = Route antwortet 501.
+	Tickets interface {
+		IssueResultTicket(service, user string) (string, error)
+	}
 	// ResultDir: Verzeichnis, in dem Dienste Ergebnisdateien ablegen (`OMP_MATERIAL_OUT_DIR`, sonst data/material-out).
 	ResultDir string
 }
@@ -116,7 +122,24 @@ func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 		writeJSON(w, http.StatusOK, Detail{Source: src, Access: Access{Path: src.Path, Host: host, Growing: src.Growing}})
 	})
 	rt.Handle("POST "+base+"/results", module.Feature(FeatureWrite), m.createResult(d))
+	rt.Handle("POST "+base+"/result-tickets", module.Feature(FeatureWrite), m.resultTicket)
 	return nil
+}
+
+// resultTicket: `POST /api/v1/material/result-tickets` — nur im Auftrag einer Person (Vollmacht): der aufrufende Dienst bekommt eine
+// Ergebniskarte (12 Stunden, nur für `POST /api/v1/material/results`), damit er ein Ergebnis auch nach langer Arbeit anmelden kann.
+func (m *Module) resultTicket(w http.ResponseWriter, r *http.Request) {
+	svc, user := module.Via(r), module.Actor(r)
+	if m.Tickets == nil || svc == "" || user == "" {
+		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "nur für einen Dienst im Auftrag einer Person"})
+		return
+	}
+	tok, err := m.Tickets.IssueResultTicket(svc, user)
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "der Dienst hat diese Vollmacht nicht beantragt"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ticket": tok, "expiresInSeconds": int(extsvc.TicketTTL / time.Second)})
 }
 
 type resultBody struct {

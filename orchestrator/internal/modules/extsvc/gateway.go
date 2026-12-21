@@ -121,7 +121,7 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("GET /api/v1/ext", module.Authenticated(), m.discover)
 	r.Handle("GET /api/v1/ext/{svc}/_ui/{file...}", module.Anonymous(), m.serveUI)
 	r.Handle("POST /api/v1/ext/{svc}/_media-url", module.Authenticated(), m.mediaURL)
-	r.Handle("GET /api/v1/ext/{svc}/_m/{token}/{name}", module.Anonymous(), m.serveMedia)
+	r.Handle("GET /api/v1/ext/{svc}/_m/{token}/{name...}", module.Anonymous(), m.serveMedia)
 	r.Handle("GET /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
 	r.Handle("POST /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
 	r.Handle("PUT /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)

@@ -40,7 +40,7 @@ import (
 // Playout (36.8), Eingang/Review (Kapitel 43) sind Module; `extsvc` ist das Dienst-Gateway (Kapitel 48), über das Fachdienste in eigenen
 // Nodes (z. B. Intercom) Rechte, Oberfläche, Metriken und Audit in die Plattform einbringen.
 func registerModules(reg *module.Registry, playoutSvc *playoutmod.Services, audioRulesSvc *audiorulesmod.Services, reviewMod *reviewmod.Module, ingestMod *ingestmod.Module, extsvcMod *extsvcmod.Module, jobsMod *jobsmod.Module, filesMod *filesmod.Module, mcrMod *mcrmod.Module) {
-	for _, m := range []module.Module{cloudmod.New(), playoutmod.New(playoutSvc), audiorulesmod.New(audioRulesSvc), reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, radiomod.New(), mcrMod, materialmod.New(reviewMod, ingestMod), newscutWithJobs(reviewMod, ingestMod, jobsMod, extsvcMod)} {
+	for _, m := range []module.Module{cloudmod.New(), playoutmod.New(playoutSvc), audiorulesmod.New(audioRulesSvc), reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, radiomod.New(), mcrMod, materialModule(reviewMod, ingestMod, extsvcMod), newscutWithJobs(reviewMod, ingestMod, jobsMod, extsvcMod)} {
 		if err := reg.Register(m); err != nil {
 			slog.Error("module registration failed", "module", m.Name(), "error", err)
 		}
@@ -339,5 +339,12 @@ func newscutWithJobs(r *reviewmod.Module, i *ingestmod.Module, j *jobsmod.Module
 	if x != nil {
 		m.SlotConfig = x.SlotConfig
 	}
+	return m
+}
+
+// materialModule: Materialschnittstelle samt Ergebniskarten des Dienst-Zugangs.
+func materialModule(r *reviewmod.Module, i *ingestmod.Module, ext *extsvcmod.Module) *materialmod.Module {
+	m := materialmod.New(r, i)
+	m.Tickets = ext
 	return m
 }

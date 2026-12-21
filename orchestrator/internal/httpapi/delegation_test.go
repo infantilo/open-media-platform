@@ -143,3 +143,49 @@ func TestDelegationTokenWithoutResolverIsRejected(t *testing.T) {
 	}
 	_ = registry.NodeView{}
 }
+
+// Ergebniskarte: langlebig, aber nur für den einen vereinbarten Aufruf.
+func TestResultTicketOpensExactlyOneCall(t *testing.T) {
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(extsvc.Manifest{
+			Name: "cutter", Version: 1, Base: "/service",
+			Features: []module.FeatureDef{{ID: "cutter.edit", Label: map[string]string{"de": "x"}}},
+			Routes:   []extsvc.RouteDef{{Method: "GET", Path: "/ping", Features: []string{"cutter.edit"}}},
+			Delegate: []extsvc.DelegateRule{{Method: "POST", Path: "/api/v1/material/results"}, {Method: "POST", Path: "/api/v1/material/result-tickets"}},
+		})
+	}))
+	defer node.Close()
+	signer := auth.NewSigner([]byte("k"))
+	mod := extsvc.New(extsvc.Services{Nodes: extNodes{{ID: "n1", Online: true, APIBaseURL: node.URL, InstanceID: "i1"}}, Secrets: extSecrets{}, Tokens: delegTokens{signer}})
+	mod.Mount(moduleRoutes{mux: http.NewServeMux(), g: featureGate(&featureAuthz{}, 1)}, module.Deps{})
+	mod.RefreshForTest(context.Background())
+
+	tick, err := mod.IssueResultTicket("cutter", "anna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := mod.ResolveDelegation(tick, "POST", "/api/v1/material/results"); err != nil {
+		t.Errorf("the one agreed call: %v", err)
+	}
+	for _, c := range [][2]string{{"POST", "/api/v1/material/result-tickets"}, {"GET", "/api/v1/material/sources"}, {"POST", "/api/v1/jobs"}, {"POST", "/api/v1/assets"}} {
+		if _, _, err := mod.ResolveDelegation(tick, c[0], c[1]); err == nil {
+			t.Errorf("a ticket must not open %s %s", c[0], c[1])
+		}
+	}
+	if _, err := mod.IssueResultTicket("unbekannt", "anna"); err == nil {
+		t.Error("ticket for an unknown service")
+	}
+	// ein Dienst, der den Aufruf nicht beantragt hat, bekommt keine Karte
+	node2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(extsvc.Manifest{Name: "plain", Version: 1, Base: "/service",
+			Features: []module.FeatureDef{{ID: "plain.x", Label: map[string]string{"de": "x"}}},
+			Routes:   []extsvc.RouteDef{{Method: "GET", Path: "/p", Features: []string{"plain.x"}}}})
+	}))
+	defer node2.Close()
+	mod2 := extsvc.New(extsvc.Services{Nodes: extNodes{{ID: "n2", Online: true, APIBaseURL: node2.URL, InstanceID: "i2"}}, Secrets: extSecrets{}, Tokens: delegTokens{signer}})
+	mod2.Mount(moduleRoutes{mux: http.NewServeMux(), g: featureGate(&featureAuthz{}, 1)}, module.Deps{})
+	mod2.RefreshForTest(context.Background())
+	if _, err := mod2.IssueResultTicket("plain", "anna"); err == nil {
+		t.Error("a service that did not ask for it got a ticket")
+	}
+}

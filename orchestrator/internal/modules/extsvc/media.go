@@ -24,13 +24,17 @@ const (
 
 type mediaClaim struct {
 	Svc  string `json:"s"`
-	Path string `json:"p"` // Pfad mit Abfrage, relativ zum Dienst
+	Path string `json:"p"` // Pfad mit Abfrage, relativ zum Dienst; bei Prefix: Pfadanfang, der mit „/“ endet
+	// Prefix: die Adresse gilt für **alle** GET-Routen unter Path (eine Vorschau mit vielen Stücken braucht sonst je Stück eine Adresse).
+	Prefix bool `json:"x,omitempty"`
 	identity
 }
 
 type mediaURLRequest struct {
 	Path       string `json:"path"`
 	TTLSeconds int    `json:"ttlSeconds,omitempty"`
+	// Prefix: `path` endet auf „/“ und die Adresse öffnet jede GET-Route des Manifests darunter (jede einzeln mit ihrem Funktionsrecht).
+	Prefix bool `json:"prefix,omitempty"`
 }
 
 // mediaURL: `POST /api/v1/ext/{svc}/_media-url` `{"path":"/media/x/1","ttlSeconds":300}` → `{"url","expiresAt"}`. Die Person braucht das
@@ -52,14 +56,41 @@ func (m *Module) mediaURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pathOnly, _, _ := strings.Cut(in.Path, "?")
-	route, ok := mf.Route(http.MethodGet, pathOnly)
-	if !ok {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "unbekannte Route"})
-		return
-	}
-	if !m.can(r, route.Features) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Funktionsrecht fehlt"})
-		return
+	var route RouteDef
+	if in.Prefix {
+		if !strings.HasSuffix(pathOnly, "/") || strings.Contains(in.Path, "?") {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bei prefix muss path auf / enden und darf keine Abfrage haben"})
+			return
+		}
+		// mindestens eine GET-Route muss unter dem Anfang liegen und für die Person erlaubt sein; beim Abruf zählt jede Route einzeln
+		found, allowed := false, false
+		for _, rt := range mf.Routes {
+			if rt.Method == http.MethodGet && strings.HasPrefix(rt.Path, pathOnly) {
+				found = true
+				if m.can(r, rt.Features) {
+					allowed = true
+				}
+			}
+		}
+		if !found {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "unter diesem Pfad liegt keine Route"})
+			return
+		}
+		if !allowed {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Funktionsrecht fehlt"})
+			return
+		}
+	} else {
+		var ok bool
+		route, ok = mf.Route(http.MethodGet, pathOnly)
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "unbekannte Route"})
+			return
+		}
+		if !m.can(r, route.Features) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Funktionsrecht fehlt"})
+			return
+		}
 	}
 	ttl := defaultMediaTTL
 	if in.TTLSeconds > 0 {
@@ -67,7 +98,7 @@ func (m *Module) mediaURL(w http.ResponseWriter, r *http.Request) {
 	}
 	// Der Dienst bekommt später die Rechte, die die Person jetzt hat — nur die der Route zählen für die Prüfung beim Abruf.
 	id := m.identityOf(r, mf)
-	tok, err := m.S.Tokens.IssueScoped(kindMediaURL, mediaClaim{Svc: name, Path: in.Path, identity: id}, ttl)
+	tok, err := m.S.Tokens.IssueScoped(kindMediaURL, mediaClaim{Svc: name, Path: in.Path, Prefix: in.Prefix, identity: id}, ttl)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Adresse nicht ausstellbar"})
 		return
@@ -76,8 +107,12 @@ func (m *Module) mediaURL(w http.ResponseWriter, r *http.Request) {
 	if last == "" {
 		last = "media"
 	}
+	url := "/api/v1/ext/" + name + "/_m/" + tok + "/" + last
+	if in.Prefix {
+		url = "/api/v1/ext/" + name + "/_m/" + tok + "/" // der Aufrufer hängt den Rest des Pfades an
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"url":       "/api/v1/ext/" + name + "/_m/" + tok + "/" + last,
+		"url":       url,
 		"expiresAt": m.now().Add(ttl).UTC().Format(time.RFC3339),
 	})
 }
@@ -102,6 +137,14 @@ func (m *Module) serveMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pathOnly, query, _ := strings.Cut(c.Path, "?")
+	if c.Prefix {
+		rest := r.PathValue("name")
+		if rest == "" || strings.Contains(rest, "..") || strings.Contains(rest, "//") || strings.HasPrefix(rest, "/") || strings.Contains(rest, "?") {
+			http.Error(w, "Adresse ungültig", http.StatusBadRequest)
+			return
+		}
+		pathOnly, query = c.Path+rest, ""
+	}
 	route, ok := mf.Route(http.MethodGet, pathOnly)
 	if !ok || !anyOf(route.Features, c.Features) {
 		http.Error(w, "Adresse ungültig oder abgelaufen", http.StatusForbidden)

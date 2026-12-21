@@ -240,3 +240,46 @@ func TestManifestMaxBodyValidation(t *testing.T) {
 	}
 	_ = registry.NodeView{}
 }
+
+// Adresse mit Pfadanfang (Prefix): ein Token öffnet alle GET-Routen darunter — jede mit ihrem Funktionsrecht, nie darüber hinaus.
+func TestMediaPrefixURLOpensRoutesUnderThePrefixOnly(t *testing.T) {
+	r := newMediaRig(t, "cutter.view")
+	issue := func(body string) (int, string) {
+		resp, err := http.Post(r.gw.URL+"/api/v1/ext/cutter/_media-url", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out struct{ URL string }
+		b, _ := io.ReadAll(resp.Body)
+		_ = json.Unmarshal(b, &out)
+		return resp.StatusCode, out.URL
+	}
+	if c, _ := issue(`{"path":"/media","prefix":true}`); c != http.StatusBadRequest {
+		t.Errorf("prefix without trailing slash: %d, want 400", c)
+	}
+	if c, _ := issue(`{"path":"/nichts/","prefix":true}`); c != http.StatusNotFound {
+		t.Errorf("prefix without any GET route below: %d, want 404", c)
+	}
+	code, url := issue(`{"path":"/media/","prefix":true}`)
+	if code != http.StatusOK || !strings.HasSuffix(url, "/") {
+		t.Fatalf("%d %q", code, url)
+	}
+	if resp, b := r.get(t, url+"abc/1", map[string]string{"Range": "bytes=0-4"}); resp.StatusCode != http.StatusPartialContent || string(b) != "01234" {
+		t.Errorf("under the prefix: %d %q", resp.StatusCode, b)
+	}
+	for _, bad := range []string{"a/../b", "abc"} { // letzteres: nur ein Segment — keine Route
+		if resp, _ := r.get(t, url+bad, nil); resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent {
+			t.Errorf("%q must not pass (%d)", bad, resp.StatusCode)
+		}
+	}
+	if resp, _ := r.get(t, strings.Replace(url, "/_m/", "/_m/x", 1)+"abc/1", nil); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("forged token: %d, want 403", resp.StatusCode)
+	}
+	// ein Dienst-Recht fehlt: ohne `cutter.view` gibt es keine Adresse
+	r2 := newMediaRig(t)
+	resp, _ := http.Post(r2.gw.URL+"/api/v1/ext/cutter/_media-url", "application/json", strings.NewReader(`{"path":"/media/","prefix":true}`))
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("without the route's right: %d, want 403", resp.StatusCode)
+	}
+}

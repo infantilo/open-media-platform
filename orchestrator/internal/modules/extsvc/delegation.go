@@ -19,6 +19,12 @@ const (
 
 	kindDelegation = "deleg"
 	delegationTTL  = 2 * time.Minute
+
+	// TicketTTL: Laufzeit einer Vollmachtskarte. Eine Ausgabe (Rendern) dauert länger als zwei Minuten; die Karte erlaubt **genau einen**
+	// Aufruf, den Dienst und Person vorher vereinbart haben (`ResultTicketCall`), und sonst nichts.
+	TicketTTL = 12 * time.Hour
+	// ResultTicketCall: der einzige Aufruf, den eine Ergebniskarte erlaubt.
+	ResultTicketCall = "POST /api/v1/material/results"
 )
 
 // DelegateRule ist eine Plattform-Route, die der Dienst im Namen der Person aufrufen darf. Muster wie bei Routen des Manifests
@@ -36,6 +42,7 @@ var delegable = []DelegateRule{
 	{"POST", "/api/v1/assets"},
 	{"POST", "/api/v1/review/register"},
 	{"POST", "/api/v1/material/results"},
+	{"POST", "/api/v1/material/result-tickets"},
 	{"GET", "/api/v1/jobs/{id}"},
 	{"POST", "/api/v1/jobs"},
 	{"DELETE", "/api/v1/jobs/{id}"},
@@ -62,6 +69,28 @@ func matchDelegate(pattern, path string) bool {
 type delegationClaim struct {
 	Svc  string `json:"s"`
 	User string `json:"u"`
+	// Only: bei einer Vollmachtskarte der einzige erlaubte Aufruf („METHODE /pfad“); leer bei der gewöhnlichen Vollmacht.
+	Only string `json:"o,omitempty"`
+}
+
+// IssueResultTicket stellt für `service` im Namen von `user` eine Ergebniskarte aus: ein langlebiges Token, das nur
+// `POST /api/v1/material/results` öffnet. So kann ein Dienst ein Ergebnis noch anmelden, wenn seine Arbeit (Rendern) die zwei Minuten
+// der Vollmacht überdauert — ohne dass er dafür mehr bekommt. Der Dienst muss den Aufruf im Manifest beantragt haben.
+func (m *Module) IssueResultTicket(service, user string) (string, error) {
+	mf, ok := m.manifestOf(service)
+	if m.S.Tokens == nil || !ok || user == "" {
+		return "", ErrNotDelegated
+	}
+	asked := false
+	for _, r := range mf.Delegate {
+		if r.Method+" "+r.Path == ResultTicketCall {
+			asked = true
+		}
+	}
+	if !asked {
+		return "", ErrNotDelegated
+	}
+	return m.S.Tokens.IssueScoped(kindDelegation, delegationClaim{Svc: service, User: user, Only: ResultTicketCall}, TicketTTL)
 }
 
 // issueDelegation: Token für `user`, nur wenn der Dienst Vollmachten beantragt hat.
@@ -90,7 +119,7 @@ func (m *Module) ResolveDelegation(token, method, path string) (user, service st
 		return "", "", ErrNotDelegated
 	}
 	mf, ok := m.manifestOf(c.Svc)
-	if !ok || !Delegable(method, path) {
+	if !ok || !Delegable(method, path) || (c.Only != "" && c.Only != method+" "+path) {
 		return "", "", ErrNotDelegated
 	}
 	for _, r := range mf.Delegate {
