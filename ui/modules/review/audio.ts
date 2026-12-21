@@ -77,13 +77,15 @@ export class ReviewAudio {
   #ctx: AudioContext | null = null;
   #master: GainNode | null = null;
   #trackGain: GainNode[] = [];
+  #meters: AnalyserNode[] = [];
+  #meterBuf = new Float32Array(512);
   #cache = new Map<string, Entry>();
   #clock = 0;
   #run: { gain: GainNode; tracks: GainNode[]; sources: AudioBufferSourceNode[] } | null = null;
   #anchor = { ctx: 0, m: 0, r: 1 };
   #until = 0;
   #timer = 0;
-  #grain: { gain: GainNode; src: AudioBufferSourceNode[] } | null = null;
+  #grain: { gains: GainNode[]; src: AudioBufferSourceNode[] } | null = null;
   #grainSeq = 0;
   #volume = 1;
   #lastT = 0;
@@ -122,6 +124,21 @@ export class ReviewAudio {
         g.connect(this.#master!);
         return g;
       });
+      // Pegelabgriff je Spur (hinter Spurwahl/Solo, also nur das Hörbare); Ausgang über Stumm-Gain, damit der Browser den Knoten verarbeitet
+      try {
+        const sink = this.#ctx.createGain();
+        sink.gain.value = 0;
+        sink.connect(this.#ctx.destination);
+        this.#meters = this.state.map(() => {
+          const a = this.#ctx!.createAnalyser();
+          a.fftSize = 512;
+          a.connect(sink);
+          return a;
+        });
+        this.#trackGain.forEach((g, i) => g.connect(this.#meters[i]));
+      } catch {
+        this.#meters = []; // Pegelanzeige ist verzichtbar
+      }
       this.#applyGains();
     } catch {
       this.#ctx = null;
@@ -236,13 +253,18 @@ export class ReviewAudio {
     const play = () => {
       if (seq !== this.#grainSeq) return; // inzwischen neuere Anfrage
       this.#fadeOutGrain();
-      const gain = ctx.createGain();
       const t0 = ctx.currentTime + 0.005;
       const total = end - t;
-      gain.gain.setValueAtTime(0, t0);
-      gain.gain.linearRampToValueAtTime(1, t0 + 0.004);
-      gain.gain.setValueAtTime(1, t0 + Math.max(0.005, total - 0.01));
-      gain.gain.linearRampToValueAtTime(0, t0 + total);
+      // Je Spur eine eigene Ein-/Ausblendung, die nur in deren Spur-Pegel läuft (sonst mischt jede Spur in alle anderen und die Pegelanzeige zeigt überall dasselbe)
+      const gains: GainNode[] = this.state.map((_, i) => {
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0, t0);
+        g.gain.linearRampToValueAtTime(1, t0 + 0.004);
+        g.gain.setValueAtTime(1, t0 + Math.max(0.005, total - 0.01));
+        g.gain.linearRampToValueAtTime(0, t0 + total);
+        g.connect(this.#trackGain[i]);
+        return g;
+      });
       const srcs: AudioBufferSourceNode[] = [];
       let when = t0;
       for (const p of pieces) {
@@ -250,14 +272,13 @@ export class ReviewAudio {
           if (!n.e.buf) continue;
           const s = ctx.createBufferSource();
           s.buffer = n.e.buf;
-          s.connect(gain);
-          gain.connect(this.#trackGain[n.i]);
+          s.connect(gains[n.i]);
           s.start(when, p.a - p.block * BLOCK_SEC, p.b - p.a);
           srcs.push(s);
         }
         when += p.b - p.a;
       }
-      this.#grain = { gain, src: srcs };
+      this.#grain = { gains, src: srcs };
     };
     if (need.every((n) => n.e.buf)) play();
     else void Promise.all(need.map((n) => n.e.promise)).then(play);
@@ -267,9 +288,11 @@ export class ReviewAudio {
     const g = this.#grain;
     if (!g || !this.#ctx) return;
     const now = this.#ctx.currentTime;
-    g.gain.gain.cancelScheduledValues(now);
-    g.gain.gain.setValueAtTime(g.gain.gain.value, now);
-    g.gain.gain.linearRampToValueAtTime(0, now + 0.004);
+    for (const gn of g.gains) {
+      gn.gain.cancelScheduledValues(now);
+      gn.gain.setValueAtTime(gn.gain.value, now);
+      gn.gain.linearRampToValueAtTime(0, now + 0.004);
+    }
     for (const s of g.src) {
       try {
         s.stop(now + 0.006);
@@ -311,6 +334,7 @@ export class ReviewAudio {
       const g = ctx.createGain();
       g.gain.value = aud[i] ? 1 : 0;
       g.connect(gain);
+      if (this.#meters[i]) g.connect(this.#meters[i]);
       return g;
     });
     this.#run = { gain, tracks, sources: [] };
@@ -413,6 +437,16 @@ export class ReviewAudio {
       if (run.sources.length > 400) run.sources.splice(0, run.sources.length - 200);
     }
     if (fwd ? nowM >= total : nowM <= 0) this.stop();
+  }
+
+  /** Spitzenpegel je Spur in dBFS (−Infinity = still); leer, solange kein Ton-Context besteht. */
+  levels(): number[] {
+    return this.#meters.map((a) => {
+      a.getFloatTimeDomainData(this.#meterBuf);
+      let pk = 0;
+      for (const v of this.#meterBuf) pk = Math.max(pk, Math.abs(v));
+      return pk > 0 ? 20 * Math.log10(pk) : -Infinity;
+    });
   }
 
   destroy(): void {

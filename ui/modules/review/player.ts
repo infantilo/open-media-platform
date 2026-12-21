@@ -61,6 +61,7 @@ export class ReviewPlayer {
   #info: HTMLElement;
   #speedOut: HTMLElement;
   #bar: HTMLElement;
+  #findStrip: HTMLElement;
   #playhead: HTMLElement;
   #msg: HTMLElement;
   #tcInput: HTMLInputElement;
@@ -92,15 +93,20 @@ export class ReviewPlayer {
     this.video.muted = true;
     this.video.controls = false;
     this.video.src = o.src;
-    const badge = el("div", "position:absolute;top:6px;left:6px;padding:2px 8px;border-radius:0;background:rgba(251,140,0,.9);color:#000;font-size:11px;font-weight:700;letter-spacing:.06em;", tt("rv.player.proxy"));
+    const badge = el("div", "padding:2px 8px;border-radius:0;background:rgba(251,140,0,.9);color:#000;font-size:11px;font-weight:700;letter-spacing:.06em;", tt("rv.player.proxy"));
     badge.title = tt("rv.player.proxy.hint", { p0: o.proxyLabel });
-    this.#tcBig = el("div", "position:absolute;left:8px;bottom:6px;padding:2px 8px;border-radius:0;background:rgba(0,0,0,.65);font:600 18px var(--omp-font-mono);color:#fff;");
+    this.#tcBig = el("div", "font:600 18px var(--omp-font-mono);color:var(--omp-text);");
     this.#tcBig.dataset.role = "timecode";
-    this.#info = el("div", "position:absolute;right:8px;bottom:6px;padding:2px 8px;border-radius:0;background:rgba(0,0,0,.65);font:12px var(--omp-font-mono);color:#cfd8e8;");
+    this.#info = el("div", "margin-left:auto;font:12px var(--omp-font-mono);color:var(--omp-text-dim);");
     this.#msg = el("div", "position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);color:#fff;text-align:center;padding:16px;");
-    stage.append(this.video, badge, this.#tcBig, this.#info, this.#msg);
+    stage.append(this.video, this.#msg);
+    // Timecode/Bildinfo/Proxy-Marke liegen UNTER dem Bild, nie darüber
+    const infoBar = el("div", "display:flex;align-items:center;gap:10px;");
+    infoBar.append(this.#tcBig, badge, this.#info);
 
     // Zeitleiste
+    this.#findStrip = el("div", "position:relative;height:8px;margin:0 1px;");
+    this.#findStrip.dataset.role = "finding-strip";
     this.#bar = el("div", "position:relative;height:38px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;cursor:ew-resize;touch-action:none;user-select:none;");
     this.#playhead = el("div", "position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none;");
     if (o.audio?.peaksUrl) {
@@ -181,7 +187,7 @@ export class ReviewPlayer {
       btn("▶ " + tt("rv.player.previewrange"), tt("rv.player.previewrange.hint"), () => this.previewMarks()),
     );
     const audioRow = this.#buildAudioRow(o.audio);
-    this.el.append(stage, this.#bar, this.#buildZoomRow(btn), row, jog, ...(audioRow ? [audioRow] : []), marks);
+    this.el.append(stage, infoBar, this.#findStrip, this.#bar, this.#buildZoomRow(btn), row, jog, ...(audioRow ? [audioRow] : []), marks);
     // Browser geben Ton erst nach einer Benutzeraktion frei
     const unlock = () => this.#audio?.unlock();
     this.el.addEventListener("pointerdown", unlock, true);
@@ -737,6 +743,32 @@ export class ReviewPlayer {
     vol.title = tt("rv.audio.volume");
     vol.addEventListener("input", () => this.#audio!.setVolume(Number(vol.value)));
     row.append(vol, el("span", "font-size:11px;color:var(--omp-text-dim);margin-left:8px;", tt("rv.audio.hint")));
+    // Kleine Pegelanzeige je Spur (Spitzenwert dBFS, −60…0)
+    const meters = el("div", "display:flex;gap:3px;align-items:flex-end;height:22px;margin-left:12px;");
+    meters.dataset.role = "audio-meters";
+    meters.title = tt("rv.audio.meter.hint");
+    const fills: HTMLElement[] = [];
+    for (let i = 0; i < src.tracks; i++) {
+      const cell = el("div", "position:relative;width:6px;height:22px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);");
+      const fill = el("div", "position:absolute;left:0;right:0;bottom:0;height:0;background:#43a047;");
+      cell.append(fill);
+      fills.push(fill);
+      meters.append(cell);
+    }
+    row.append(meters);
+    const held = fills.map(() => -60);
+    const loop = () => {
+      if (this.#destroyed) return;
+      const lv = this.#audio?.levels() ?? [];
+      fills.forEach((f, i) => {
+        const db = Math.max(-60, lv[i] ?? -60);
+        held[i] = db > held[i] ? db : Math.max(db, held[i] - 0.6); // schneller Anstieg, langsamer Abfall
+        f.style.height = `${Math.round(((held[i] + 60) / 60) * 100)}%`;
+        f.style.background = held[i] > -3 ? "#e53935" : held[i] > -12 ? "#fbc02d" : "#43a047";
+      });
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
     this.#renderAudioRow();
     return row;
   }
@@ -791,7 +823,8 @@ export class ReviewPlayer {
     const inView = this.#cur >= v.start && this.#cur < v.end;
     this.#playhead.style.display = inView ? "" : "none";
     this.#playhead.style.left = `calc(${pct(this.#cur)} - 1px)`;
-    // alles außer Spielkopf neu aufbauen
+    // alles außer Spielkopf neu aufbauen (QC-Marken liegen im eigenen Streifen über der Zeitleiste, nicht über der Wellenform)
+    this.#findStrip.replaceChildren();
     [...this.#bar.children].forEach((c) => c !== this.#playhead && c !== this.#wave?.canvas && c.remove());
     this.#o.getSegments().forEach((s, i) => {
       const pl = zm.placeRange(v, s.in, s.out);
@@ -811,7 +844,7 @@ export class ReviewPlayer {
     for (const f of this.#o.findings()) {
       if (f.startFrame === undefined || (f.status !== "fail" && f.status !== "warning")) continue;
       if (f.startFrame < v.start || f.startFrame >= v.end) continue;
-      const m = el("div", `position:absolute;top:0;height:16px;left:${pct(f.startFrame)};width:5px;margin-left:-2px;background:${SEV_COLOR[f.severity] ?? "#ef5350"};cursor:pointer;`);
+      const m = el("div", `position:absolute;top:0;bottom:0;left:${pct(f.startFrame)};width:5px;margin-left:-2px;background:${SEV_COLOR[f.severity] ?? "#ef5350"};cursor:pointer;`);
       m.dataset.findingFrame = String(f.startFrame);
       m.title = findingText(f, tt);
       m.addEventListener("click", (e) => {
@@ -819,7 +852,7 @@ export class ReviewPlayer {
         this.pause();
         this.seek(f.startFrame!);
       });
-      this.#bar.append(m);
+      this.#findStrip.append(m);
     }
     this.#marksOut.textContent = `${this.#markIn === null ? "—" : timecodeOf(tl, this.#markIn)}  →  ${this.#markOut === null ? "—" : timecodeOf(tl, this.#markOut)}` +
       (this.#markIn !== null && this.#markOut !== null ? `  (${this.#markOut - this.#markIn} ${tt("rv.frames")})` : "");
