@@ -63,4 +63,6 @@ type Principal struct {
 	Service bool
 	// Support: befristeter, nur lesender Support-Zugang (internal/supportaccess); Username "support:<id>", kein Nutzerkonto.
 	Support bool
+	// Via: Fachdienst, der im Namen dieser Person handelt (Vollmacht); leer bei der Person selbst.
+	Via string
 }

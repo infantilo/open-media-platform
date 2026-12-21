@@ -35,6 +35,7 @@ var delegable = []DelegateRule{
 	{"GET", "/api/v1/assets/{id}"},
 	{"POST", "/api/v1/assets"},
 	{"POST", "/api/v1/review/register"},
+	{"POST", "/api/v1/material/results"},
 	{"GET", "/api/v1/jobs/{id}"},
 	{"POST", "/api/v1/jobs"},
 	{"DELETE", "/api/v1/jobs/{id}"},

@@ -87,7 +87,11 @@ type principalContextKey struct{}
 
 // withPrincipal legt den Nutzer im Kontext ab — für die eigenen Handler und (als Nutzername) für Module.
 func contextWithPrincipal(ctx context.Context, p auth.Principal) context.Context {
-	return module.WithUser(context.WithValue(ctx, principalContextKey{}, p), p.Username)
+	ctx = module.WithUser(context.WithValue(ctx, principalContextKey{}, p), p.Username)
+	if p.Via != "" {
+		ctx = module.WithVia(ctx, p.Via)
+	}
+	return ctx
 }
 
 // principalFromContext liefert den authentifizierten Nutzer, den eine
@@ -291,6 +295,7 @@ func (g *authGate) authenticate(r *http.Request) (p auth.Principal, bypass bool,
 		if r.Method != http.MethodGet && g.audit != nil {
 			g.audit.Log(p.Username, r.Method, r.URL.Path, "via:"+svc, 0)
 		}
+		p.Via = svc
 		return p, false, true
 	}
 	// Support-Zugang (Kap. 72.9): eigenes Token-Schema; die Einschränkung auf lesende, freigegebene Pfade erzwingt supportReadOnly.

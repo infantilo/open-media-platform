@@ -139,6 +139,19 @@ func User(r *http.Request) (string, bool) {
 	return u, ok
 }
 
+type viaKey struct{}
+
+// WithVia legt den Dienst im Kontext ab, der im Namen der Person handelt (Vollmacht, setzt der Kern).
+func WithVia(ctx context.Context, service string) context.Context {
+	return context.WithValue(ctx, viaKey{}, service)
+}
+
+// Via: der Dienst, der diese Anfrage im Namen der Person stellt; leer bei einer Anfrage der Person selbst.
+func Via(r *http.Request) string {
+	s, _ := r.Context().Value(viaKey{}).(string)
+	return s
+}
+
 // Actor ist der Nutzername für Audit-Einträge ("" ohne angemeldeten Nutzer).
 func Actor(r *http.Request) string {
 	u, _ := User(r)

@@ -75,12 +75,16 @@ type submitBody struct {
 	EstimateS int      `json:"estimateS"`
 }
 
-func (b submitBody) spec() jobrun.Spec {
+// spec: Aufrufer ist der Dienst, der im Namen der Person einreicht (Vollmacht), sonst „manual“.
+func (b submitBody) spec(caller string) jobrun.Spec {
+	if caller == "" {
+		caller = "manual"
+	}
 	cl := jobrun.Class(b.Class)
 	if b.Class == "" {
 		cl = jobrun.ClassInteractive
 	}
-	return jobrun.Spec{Caller: "manual", Tool: b.Tool, Args: b.Args, Target: b.Target, Class: cl, Label: b.Label,
+	return jobrun.Spec{Caller: caller, Tool: b.Tool, Args: b.Args, Target: b.Target, Class: cl, Label: b.Label,
 		Inputs: b.Inputs, Outputs: b.Outputs, Atomic: b.Atomic, TimeoutS: b.TimeoutS, EstimateS: b.EstimateS}
 }
 
@@ -90,7 +94,7 @@ func (m *Module) submit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "ungültiger Body: "+err.Error())
 		return
 	}
-	id, err := m.disp.Submit(b.spec())
+	id, err := m.disp.Submit(b.spec(module.Via(r)))
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
@@ -107,7 +111,7 @@ func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "ungültiger Body: "+err.Error())
 		return
 	}
-	dec, err := m.disp.Preview(b.spec())
+	dec, err := m.disp.Preview(b.spec(module.Via(r)))
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return

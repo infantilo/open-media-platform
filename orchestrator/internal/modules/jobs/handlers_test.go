@@ -115,3 +115,14 @@ func TestKalibrierungsEndpunkt(t *testing.T) {
 		t.Fatalf("Host-Reserve prüfen: %d", rec.Code)
 	}
 }
+
+// Aufrufer eines eingereichten Jobs: der Dienst, der im Namen der Person handelt, sonst „manual“ (Fachdienste N4).
+func TestSubmitSpecCallerIsTheDelegatingService(t *testing.T) {
+	b := submitBody{Tool: "ffmpeg"}
+	if got := b.spec("").Caller; got != "manual" {
+		t.Errorf("caller without delegation = %q", got)
+	}
+	if got := b.spec("cutter").Caller; got != "cutter" {
+		t.Errorf("caller with delegation = %q", got)
+	}
+}

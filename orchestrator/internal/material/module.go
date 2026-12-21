@@ -7,7 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 
@@ -23,18 +26,38 @@ type Module struct {
 	Probe Prober
 	// Media: Quellen; nil = Eingang + Aufnahmen. Nur für Tests gesetzt.
 	Media Media
+	// Assets: Speicher für Ergebnisse; nil = aus der Datenbank von Mount.
+	Assets AssetWriter
+	// ResultDir: Verzeichnis, in dem Dienste Ergebnisdateien ablegen (`OMP_MATERIAL_OUT_DIR`, sonst data/material-out).
+	ResultDir string
 }
 
 func New(r *review.Module, i *ingest.Module) *Module { return &Module{Review: r, Ingest: i} }
 
 func (*Module) Name() string { return "material" }
 
-// FeatureRead: Material für Schnittdienste lesen.
-const FeatureRead = "material.read"
+// Funktionsrechte: Material für Schnittdienste lesen / Ergebnisse von Schnittdiensten anlegen.
+const (
+	FeatureRead  = "material.read"
+	FeatureWrite = "material.write"
+)
 
 func (*Module) Features() []module.FeatureDef {
 	label := func(de, en string) map[string]string { return map[string]string{"de": de, "en": en} }
-	return []module.FeatureDef{{ID: FeatureRead, Label: label("Material für Schnittdienste lesen", "Read material for editing services")}}
+	return []module.FeatureDef{
+		{ID: FeatureRead, Label: label("Material für Schnittdienste lesen", "Read material for editing services")},
+		{ID: FeatureWrite, Label: label("Ergebnisse von Schnittdiensten anlegen", "Create results of editing services")},
+	}
+}
+
+func (m *Module) resultDir() string {
+	if m.ResultDir != "" {
+		return m.ResultDir
+	}
+	if d := os.Getenv("OMP_MATERIAL_OUT_DIR"); d != "" {
+		return d
+	}
+	return filepath.Join("data", "material-out")
 }
 
 func (m *Module) media() Media {
@@ -68,7 +91,7 @@ type Detail struct {
 	Access Access `json:"access"`
 }
 
-func (m *Module) Mount(rt module.Routes, _ module.Deps) error {
+func (m *Module) Mount(rt module.Routes, d module.Deps) error {
 	media := m.media()
 	read := module.Feature(FeatureRead)
 	const base = "/api/v1/material"
@@ -92,7 +115,65 @@ func (m *Module) Mount(rt module.Routes, _ module.Deps) error {
 		host, _ := os.Hostname()
 		writeJSON(w, http.StatusOK, Detail{Source: src, Access: Access{Path: src.Path, Host: host, Growing: src.Growing}})
 	})
+	rt.Handle("POST "+base+"/results", module.Feature(FeatureWrite), m.createResult(d))
 	return nil
+}
+
+type resultBody struct {
+	Title   string         `json:"title"`
+	Path    string         `json:"path"`
+	Rate    review.Rate    `json:"rate"`
+	Sources []ResultSource `json:"sources"`
+	// ExternalRef: Kennung des Ergebnisses im Schnittdienst (Projekt/Revision), frei.
+	ExternalRef string `json:"externalRef"`
+}
+
+// createResult: `POST /api/v1/material/results` — legt ein Ergebnis als Asset mit Herkunftsliste an; die Datei liegt im
+// Ausgabeverzeichnis für Ergebnisse. Der Erzeuger ist der Dienst, in dessen Auftrag gehandelt wird (Vollmacht), sonst „api“.
+func (m *Module) createResult(d module.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var b resultBody
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&b); err != nil || strings.TrimSpace(b.Title) == "" || len(b.Title) > 300 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "title und path erforderlich"})
+			return
+		}
+		if len(b.Sources) > 5000 || len(b.ExternalRef) > 200 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "zu viele Quellen oder externalRef zu lang"})
+			return
+		}
+		path, err := CheckResultPath(m.resultDir(), b.Path)
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
+			return
+		}
+		w2 := m.Assets
+		if w2 == nil && d.DB != nil {
+			w2 = asset.NewStore(d.DB)
+		}
+		if w2 == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Asset-Speicher nicht verfügbar"})
+			return
+		}
+		producer := module.Via(r)
+		if producer == "" {
+			producer = "api"
+		}
+		actor := module.Actor(r)
+		extra := map[string]any{}
+		if b.ExternalRef != "" {
+			extra["producerRef"] = b.ExternalRef
+		}
+		id, err := RegisterResult(w2, ResultInput{Title: b.Title, Producer: producer, Actor: actor, Path: path, Rate: b.Rate, Sources: b.Sources, Extra: extra})
+		if err != nil {
+			slog.Warn("material: Ergebnis nicht registriert", "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Ergebnis nicht registriert"})
+			return
+		}
+		if d.Audit != nil {
+			d.Audit.Log(actor, "asset", id, "result_registered", map[string]any{"producer": producer, "title": b.Title, "sources": len(b.Sources)})
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"assetId": id})
+	}
 }
 
 func fail(w http.ResponseWriter, err error) {

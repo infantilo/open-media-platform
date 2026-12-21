@@ -10,6 +10,7 @@ import (
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/material"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 )
@@ -222,45 +223,16 @@ func (s *service) prunePreviews(ctx context.Context, projectID, keep string) {
 	}
 }
 
-// register legt das Ergebnis als neues Asset mit Herkunftsliste an; der Eingang nimmt es von dort in QC und Freigabe.
+// register legt das Ergebnis als neues Asset mit Herkunftsliste an; der Eingang nimmt es von dort in QC und Freigabe. Gleicher Weg wie
+// für fremde Schnittdienste (`material.RegisterResult`).
 func (s *service) register(p Project, r Render, src map[string]Source, path string) (string, error) {
 	if s.assets == nil {
 		return "", nil
 	}
-	a, err := s.assets.CreateAsset("video", p.Title, "News Cut", r.CreatedBy, "")
-	if err != nil {
-		return "", err
-	}
-	v, err := s.assets.CreateVersion(a.ID, "", "News Cut", r.CreatedBy)
-	if err != nil {
-		return "", err
-	}
-	rep := asset.Representation{AssetVersionID: v.ID, Type: "rendered", Storage: asset.StorageLocation{Provider: "filesystem", URI: path},
-		Container: strings.TrimPrefix(filepath.Ext(path), ".")}
-	if st, e := os.Stat(path); e == nil {
-		size := st.Size()
-		rep.SizeBytes = &size
-	}
-	if _, err := s.assets.CreateRepresentation(rep); err != nil {
-		return "", err
-	}
-	var from []map[string]any
+	var from []material.ResultSource
 	for _, c := range r.Doc.Clips {
-		from = append(from, map[string]any{"ref": c.Ref, "title": src[c.Ref].Title, "track": c.Track, "in": c.In, "out": c.Out, "at": c.At})
+		from = append(from, material.ResultSource{Ref: c.Ref, Title: src[c.Ref].Title, Track: c.Track, In: c.In, Out: c.Out, At: c.At})
 	}
-	cur, err := s.assets.GetAsset(a.ID)
-	if err != nil {
-		return "", err
-	}
-	if _, err := s.assets.UpdateAssetMetadata(a.ID, cur.RowVersion, asset.Metadata{System: map[string]any{
-		"newscutProject": p.ID, "newscutRevision": r.Revision, "rate": review.Rate(p.Rate), "sources": from}}, r.CreatedBy); err != nil {
-		return "", err
-	}
-	if _, err := s.assets.PublishVersion(v.ID); err != nil {
-		return "", err
-	}
-	if cur, err = s.assets.GetAsset(a.ID); err == nil {
-		_, err = s.assets.UpdateAssetStatus(a.ID, cur.RowVersion, asset.StatusRegistered, r.CreatedBy)
-	}
-	return a.ID, err
+	return material.RegisterResult(s.assets, material.ResultInput{Title: p.Title, Producer: "News Cut", Actor: r.CreatedBy, Path: path, Rate: review.Rate(p.Rate),
+		Sources: from, Extra: map[string]any{"newscutProject": p.ID, "newscutRevision": r.Revision}})
 }
