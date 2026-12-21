@@ -37,6 +37,7 @@ func Features() []FeatureInfo {
 		{ID: "newscut.view", De: "News Cut ansehen", En: "View news cut"},
 		{ID: "newscut.edit", De: "Schneiden", En: "Edit cuts"},
 		{ID: "newscut.render", De: "Ausgeben (rendern, Export)", En: "Render and export"},
+		{ID: "newscut.admin", De: "Daten übernehmen (Umzug)", En: "Import data (migration)"},
 	}
 }
 

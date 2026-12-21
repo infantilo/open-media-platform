@@ -400,6 +400,16 @@ func Mount(rt Routes, s *service) error {
 		doc, missing := playlistDocument(events, src)
 		writeJSON(w, 200, map[string]any{"title": p.Title, "events": events, "document": doc, "documentProblems": missing})
 	})
+	// Datenübernahme aus dem früheren eingebauten News Cut (tar von `cmd/newscutexport`); wiederholbar, überschreibt nie.
+	rt.Handle("POST "+base+"/import", feature("newscut.admin").withBody(2<<30), func(w http.ResponseWriter, r *http.Request) {
+		res, err := s.importTar(r.Body)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		s.log(actor(r), "", "import", map[string]any{"projects": res.Projects, "renders": res.Renders, "voice": res.Voice, "skipped": res.Skipped})
+		writeJSON(w, 200, res)
+	})
 	rt.Handle("GET "+base+"/projects/{id}/otio", render, func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.st.get(r.Context(), r.PathValue("id"))
 		if err != nil {
