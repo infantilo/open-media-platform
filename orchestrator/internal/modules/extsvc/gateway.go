@@ -58,6 +58,8 @@ type Services struct {
 	Secrets Secrets
 	HTTP    *http.Client
 	Now     func() time.Time
+	// Tokens stellt eng begrenzte, kurzlebige Tokens aus (signierte Medien-URLs, Vollmacht); nil = diese Funktionen antworten 501.
+	Tokens Tokens
 }
 
 type live struct {
@@ -118,6 +120,8 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	m.loadCache()
 	r.Handle("GET /api/v1/ext", module.Authenticated(), m.discover)
 	r.Handle("GET /api/v1/ext/{svc}/_ui/{file...}", module.Anonymous(), m.serveUI)
+	r.Handle("POST /api/v1/ext/{svc}/_media-url", module.Authenticated(), m.mediaURL)
+	r.Handle("GET /api/v1/ext/{svc}/_m/{token}/{name}", module.Anonymous(), m.serveMedia)
 	r.Handle("GET /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
 	r.Handle("POST /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
 	r.Handle("PUT /api/v1/ext/{svc}/{rest...}", module.Authenticated(), m.serve)
@@ -402,6 +406,16 @@ func (m *Module) WriteMetrics(w io.Writer) {
 // ---------- Weiterleitung ----------
 
 func (m *Module) callNode(ctx context.Context, l live, method, path string, body []byte, hdr http.Header) (*http.Response, error) {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	return m.callNodeStream(ctx, m.client(), l, method, path, rd, int64(len(body)), hdr)
+}
+
+// callNodeStream: wie callNode, aber der Körper wird durchgereicht (Uploads) und der Client ist frei wählbar (Medien: ohne
+// Gesamtzeitgrenze, der Abbruch kommt vom Kontext der Anfrage). `length` < 0 = unbekannt (chunked).
+func (m *Module) callNodeStream(ctx context.Context, client *http.Client, l live, method, path string, body io.Reader, length int64, hdr http.Header) (*http.Response, error) {
 	secret := ""
 	if m.S.Secrets != nil {
 		secret = m.S.Secrets.Secret(l.node.InstanceID)
@@ -410,13 +424,12 @@ func (m *Module) callNode(ctx context.Context, l live, method, path string, body
 		return nil, errNoSecret
 	}
 	target := strings.TrimRight(l.node.APIBaseURL, "/") + l.manifest.Base + path
-	var rd io.Reader
-	if body != nil {
-		rd = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, target, rd)
+	req, err := http.NewRequestWithContext(ctx, method, target, body)
 	if err != nil {
 		return nil, err
+	}
+	if body != nil {
+		req.ContentLength = length
 	}
 	for k, vs := range hdr {
 		for _, v := range vs {
@@ -425,7 +438,15 @@ func (m *Module) callNode(ctx context.Context, l live, method, path string, body
 	}
 	req.Header.Set(HToken, secret)
 	req.Header.Set(HNodeBase, l.node.APIBaseURL)
-	return m.client().Do(req)
+	return client.Do(req)
+}
+
+// streamClient: der Client des Gateways ohne Gesamtzeitgrenze (große Dateien); Verbindungsaufbau und Antwortkopf bleiben über den
+// Transport des Clients begrenzt.
+func (m *Module) streamClient() *http.Client {
+	c := *m.client()
+	c.Timeout = 0
+	return &c
 }
 
 var errNoSecret = fmt.Errorf("Dienst-Geheimnis unbekannt (der Node wurde nicht vom Orchestrator gestartet)")
@@ -462,15 +483,8 @@ func (m *Module) can(r *http.Request, features []string) bool {
 
 func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 	name, rest := r.PathValue("svc"), "/"+r.PathValue("rest")
-	var mf Manifest
-	m.mu.Lock()
-	cached, known := m.cached[name]
-	m.mu.Unlock()
-	if l, ok := m.pick(name); ok {
-		mf = l.manifest
-	} else if known {
-		mf = cached
-	} else {
+	mf, ok := m.manifestOf(name)
+	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "unbekannter Dienst"})
 		return
 	}
@@ -488,52 +502,120 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": fmt.Sprintf("Dienst %q läuft nicht", name)})
 		return
 	}
-	var body []byte
-	if r.Body != nil && r.Method != http.MethodGet {
-		var err error
-		if body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody)); err != nil {
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "Anfrage zu groß"})
-			return
+	m.forward(w, r, l, route, rest, m.identityOf(r, l.manifest))
+}
+
+// manifestOf: das Manifest des Dienstes — das des laufenden Nodes, sonst das zuletzt bekannte.
+func (m *Module) manifestOf(name string) (Manifest, bool) {
+	m.mu.Lock()
+	cached, known := m.cached[name]
+	m.mu.Unlock()
+	if l, ok := m.pick(name); ok {
+		return l.manifest, true
+	}
+	return cached, known
+}
+
+// identity ist, in wessen Namen der Dienst eine Anfrage bekommt.
+type identity struct {
+	Actor    string   `json:"a"`
+	Groups   []string `json:"g,omitempty"`
+	Features []string `json:"f,omitempty"`
+}
+
+func (m *Module) identityOf(r *http.Request, mf Manifest) identity {
+	m.mu.Lock()
+	acc := m.d.Access
+	m.mu.Unlock()
+	id := identity{Actor: module.Actor(r)}
+	if acc != nil {
+		id.Groups = acc.Identity(r).Groups
+	}
+	for _, f := range mf.Features {
+		if m.can(r, []string{f.ID}) {
+			id.Features = append(id.Features, f.ID)
 		}
+	}
+	return id
+}
+
+// Header einer Anfrage, die zum Dienst durchgereicht werden (Teilabrufe und bedingte Abrufe großer Dateien), und der Antwort,
+// die zum Client zurückgehen.
+var (
+	passRequestHeaders  = []string{"Range", "If-Range", "If-None-Match", "If-Modified-Since"}
+	passResponseHeaders = []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Content-Disposition"}
+)
+
+// forward leitet die Anfrage an den Dienst: Körper bis `maxBody` gepuffert, bei Routen mit `MaxBody` gestreamt (Uploads); die Antwort
+// wird durchgereicht, Teilabrufe (Range) eingeschlossen.
+func (m *Module) forward(w http.ResponseWriter, r *http.Request, l live, route RouteDef, rest string, id identity) {
+	name := l.manifest.Name
+	client := m.client()
+	var body []byte
+	var stream io.Reader
+	length := int64(-1)
+	if r.Body != nil && r.Method != http.MethodGet {
+		if route.MaxBody > 0 {
+			limit := min(route.MaxBody, MaxStreamBody)
+			if r.ContentLength > limit {
+				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "Anfrage zu groß"})
+				return
+			}
+			stream, length, client = http.MaxBytesReader(w, r.Body, limit), r.ContentLength, m.streamClient()
+		} else {
+			var err error
+			if body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody)); err != nil {
+				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "Anfrage zu groß"})
+				return
+			}
+		}
+	}
+	if r.Method == http.MethodGet && (r.Header.Get("Range") != "" || route.MaxBody < 0) {
+		client = m.streamClient()
 	}
 	hdr := http.Header{}
 	if ct := r.Header.Get("Content-Type"); ct != "" {
 		hdr.Set("Content-Type", ct)
 	}
-	actor := module.Actor(r)
-	hdr.Set(HUser, actor)
-	hdr.Set(HRequestHost, r.Host)
-	m.mu.Lock()
-	acc := m.d.Access
-	m.mu.Unlock()
-	var groups []string
-	if acc != nil {
-		groups = acc.Identity(r).Groups
-	}
-	hdr.Set(HGroups, strings.Join(groups, ","))
-	var have []string
-	for _, f := range mf.Features {
-		if m.can(r, []string{f.ID}) {
-			have = append(have, f.ID)
+	for _, h := range passRequestHeaders {
+		if v := r.Header.Get(h); v != "" {
+			hdr.Set(h, v)
 		}
 	}
-	hdr.Set(HFeatures, strings.Join(have, ","))
+	hdr.Set(HUser, id.Actor)
+	hdr.Set(HRequestHost, r.Host)
+	hdr.Set(HGroups, strings.Join(id.Groups, ","))
+	hdr.Set(HFeatures, strings.Join(id.Features, ","))
 	target := rest
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
 	}
-	resp, err := m.callNode(r.Context(), l, r.Method, target, body, hdr)
+	var resp *http.Response
+	var err error
+	if stream != nil {
+		resp, err = m.callNodeStream(r.Context(), client, l, r.Method, target, stream, length, hdr)
+	} else if body != nil || r.Method == http.MethodGet {
+		var rd io.Reader
+		if body != nil {
+			rd = bytes.NewReader(body)
+		}
+		resp, err = m.callNodeStream(r.Context(), client, l, r.Method, target, rd, int64(len(body)), hdr)
+	} else {
+		resp, err = m.callNodeStream(r.Context(), client, l, r.Method, target, nil, 0, hdr)
+	}
 	if err != nil {
 		slog.Warn("extsvc: Dienst nicht erreichbar", "service", name, "node", l.node.ID, "error", err)
 		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "Dienst nicht erreichbar: " + err.Error()})
 		return
 	}
 	defer resp.Body.Close()
-	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		w.Header().Set("Content-Type", ct)
+	for _, h := range passResponseHeaders {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	m.audit(name, actor, resp)
+	m.audit(name, id.Actor, resp)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
 }

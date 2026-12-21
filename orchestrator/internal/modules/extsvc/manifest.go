@@ -41,7 +41,13 @@ type RouteDef struct {
 	Features []string `json:"features"`
 	// Role: Rolle im Vertrag des Diensttyps (z. B. "panels"); Clients finden die Route über Typ und Rolle.
 	Role string `json:"role,omitempty"`
+	// MaxBody: größter Anfragekörper in Bytes bei POST/PUT/PATCH. 0 = 1 MiB (gepuffert, Standard); größer = der Körper wird zum
+	// Dienst durchgereicht (Uploads wie Sprecheraufnahmen), höchstens MaxStreamBody. Bei GET: -1 = Antwort ohne Zeitgrenze streamen.
+	MaxBody int64 `json:"maxBody,omitempty"`
 }
+
+// MaxStreamBody ist die Obergrenze für `RouteDef.MaxBody` (2 GiB).
+const MaxStreamBody int64 = 2 << 30
 
 // ImportDef: `SettingsKey` im Einstellungsspeicher wird einmal per POST an `Path` des Dienstes gegeben, sobald der Dienst
 // `Importable` meldet (seine Konfiguration ist leer).
@@ -86,6 +92,9 @@ func (m Manifest) Validate() error {
 		}
 		if len(r.Features) == 0 {
 			return fmt.Errorf("Route %s %s: ohne Funktionsrecht", r.Method, r.Path)
+		}
+		if r.MaxBody > MaxStreamBody || (r.MaxBody < 0 && r.Method != "GET") || (r.MaxBody > 0 && r.Method == "GET") {
+			return fmt.Errorf("Route %s %s: maxBody %d ungültig", r.Method, r.Path, r.MaxBody)
 		}
 		for _, f := range r.Features {
 			if !declared[f] {

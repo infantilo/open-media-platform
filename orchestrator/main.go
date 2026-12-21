@@ -1435,7 +1435,7 @@ func main() {
 		Intercom: &mcrmod.Intercom{Svc: extsvcMod, Fabric: mcrFabric{nodes: store, graph: graphSvc}}})
 	go runWhileLeader(ctx, clusterNode, func(ctx context.Context) { mcrMod.WatchAlarms(ctx, hub) }) // Alarmhistorie (106.13d)
 	go mcrMod.WatchTally(ctx, hub)                                                                  // auf JEDER Instanz: ein neuer Leader kennt den Tally-Stand sofort
-	extsvcMod.S = extsvcmod.Services{Nodes: store, Secrets: serviceSecrets{l: launcherSvc, token: serviceToken}, HTTP: &http.Client{Transport: nodeauth.Wrap(nodeTransport), Timeout: 10 * time.Second}}
+	extsvcMod.S = extsvcmod.Services{Nodes: store, Secrets: serviceSecrets{l: launcherSvc, token: serviceToken}, HTTP: &http.Client{Transport: nodeauth.Wrap(nodeTransport), Timeout: 10 * time.Second}, Tokens: authSvc}
 	processStore := process.NewStore(database)
 	// EventPublisher = nc direkt (erfüllt process.EventPublisher: Publish
 	// (subject string, payload []byte) error) — "workflow -> event"
