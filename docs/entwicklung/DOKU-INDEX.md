@@ -122,7 +122,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7534 Kapitel 119: KI-Zugang über MCP — Stufe 1 Lesen, Stufe 2 Entwerfen, Stufe 3 Ausführen mit Freigabe
 7883 Kapitel 120: Virtuelle IP für den Orchestrator-Cluster
 7891 Kapitel 103 (Teil 7): Domain-Brücke automatisch aus dem Flow Editor
-7900 Kapitel 121: Fremder Schnittdienst — Plattform-Schnittstelle N1–N4
+7900 Kapitel 121: Fachdienste — Plattform-Schnittstelle N1–N4, News Cut als Dienst N5–N7
 
 ## ARCHITECTURE.md
 

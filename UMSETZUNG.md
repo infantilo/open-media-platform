@@ -7897,10 +7897,10 @@ gestartete Brücke wieder stoppen. Der Flow Editor fragt beim Ziehen über eine 
 Behoben dabei: Zieldomain `default` wurde beim Start nicht an die Brücke weitergegeben (Absturz `OMP_MXL_TARGET_DOMAIN
 fehlt`). Offen: Die Brücke ist nicht Teil einer Workflow-Definition; nur derselbe Rechner; Live-Lauf mit echtem Signal.
 
-## Kapitel 121: Fremder Schnittdienst — Plattform-Schnittstelle N1–N4 (Nutzerauftrag 2026-12-21, **gebaut, Go-Tests grün; kein Live-Lauf mit fremdem Dienst**)
+## Kapitel 121: Fachdienste — Plattform-Schnittstelle N1–N4, News Cut als Dienst N5–N7 (Nutzerauftrag 2026-12-21, **gebaut, live mit eigenem Dienst geprüft; kein Lauf mit fremdem Dienst**)
 
-Planung: `.reviews/2026-12-16-intercom-newscut-austauschbar.md` §6 (Abschnitt N1), Vertrag: `docs/contracts/CONTRACT-NEWSCUT.md` §4. Unser News Cut bleibt
-im Orchestrator (N5–N7 nicht gebaut).
+Planung: `.reviews/2026-12-16-intercom-newscut-austauschbar.md` §6 (Abschnitt N1), Vertrag: `docs/contracts/CONTRACT-NEWSCUT.md` §4. Unser News Cut ist seit N5–N7
+ein eigener Dienst-Node (siehe unten).
 
 | Schritt | Umgesetzt |
 |---|---|
@@ -7909,5 +7909,15 @@ im Orchestrator (N5–N7 nicht gebaut).
 | N3 Vollmacht | Manifest `delegate`, Freigabeliste der Plattform (`extsvc.Delegable`), Kopfzeile `X-OMP-Delegation` (Art `deleg`, 2 min); `authGate.authenticate` erkennt `s1.deleg.` → Principal der Person (`PrincipalFor`, frisch aus dem Speicher, gelöschtes Konto = ungültig), `Principal.Via`/`module.Via(r)`; Audit `via:<dienst>`. **Rechte-Matrix-Test** (`httpapi/delegation_test.go`): Person ohne Recht → 403 trotz Vollmacht; nicht beantragte Route, nicht freigegebene Route, fremder Dienst, gelöschte Person, Token anderer Art, abgelaufenes Token → 401 |
 | N4 Ausgabe | `POST /api/v1/material/results` (Recht `material.write`) über `material.RegisterResult` — **derselbe Weg wie der News Cut** (dessen `register` ruft sie auf, Metadaten unverändert plus `producer`); Dateien nur im Ausgabeverzeichnis (`OMP_MATERIAL_OUT_DIR`, Symlinks aufgelöst); Jobs tragen bei Vollmacht den Dienstnamen als Aufrufer. Ende-zu-Ende-Test (`httpapi/ext_delegation_e2e_test.go`): Person → Gateway → Testdienst → Plattform mit Vollmacht → Asset mit Herkunft, Erzeuger = Dienst, Ersteller = Person |
 
-**Grenzen / offen:** (1) Medien-URL gilt mit den Rechten vom Ausstellen, eine spätere Rechte-Entziehung wirkt erst nach Ablauf (höchstens eine Stunde, Standard 5 min); Vollmacht ebenso (2 min). (2) Die Playlist-Übergabe ans Playout ist **nicht** in der Freigabeliste — es gibt keine API, die ein fremder Dienst dafür nutzen könnte; erst mit einem konkreten Dienst festlegen. (3) Der Standardzugang des News Cut für `<video>` (`queryTokenAllowedPath`, Token in der Adresse) bleibt, bis N5–N7 entscheiden; er sollte mittelfristig auf signierte Adressen umgestellt werden. (4) Kein Lauf mit echtem fremdem Dienst und echter Postgres-Registrierung (nur Go-Tests mit Attrappen); Orchestrator ist mit dem Code noch nicht neu gestartet. (5) Ein Dienst auf einem anderen Rechner braucht für `access.path` denselben Dateizugriff oder die Medien über das Gateway.
+**Grenzen / offen:** (1) Medien-URL gilt mit den Rechten vom Ausstellen, eine spätere Rechte-Entziehung wirkt erst nach Ablauf (höchstens eine Stunde, Standard 5 min); Vollmacht ebenso (2 min). (2) Die Playlist-Übergabe ans Playout ist **nicht** in der Freigabeliste — es gibt keine API, die ein fremder Dienst dafür nutzen könnte; erst mit einem konkreten Dienst festlegen. (3) erledigt in N5–N7: `queryTokenAllowedPath` kennt News Cut nicht mehr, Medien laufen über signierte Adressen. (4) Kein Lauf mit echtem fremdem Dienst und echter Postgres-Registrierung (nur Go-Tests mit Attrappen); Orchestrator ist mit dem Code noch nicht neu gestartet. (5) Ein Dienst auf einem anderen Rechner braucht für `access.path` denselben Dateizugriff oder die Medien über das Gateway.
 
+
+### N5–N7: News Cut als Dienst (2026-12-21)
+
+| Schritt | Umgesetzt |
+|---|---|
+| N5 Dienst | Node `nodes/omp-newscut` (Go, eigenes Modul, Katalogtyp `omp-newscut`, Makefile `GO_NODES`): Schnitt-Logik aus dem Modul übernommen, Speicher als Dateien (`data/newscut-service`), Plattform nur über Material-API, Vollmacht und Ergebniskarte. Manifest (`/service.json`) mit Tab + Kachel, Bundle `newscut.js` im Node (`go:embed`, Gateway `…/_ui/newscut.js`). Neu auf der Plattform: Medien-Adressen mit Pfadanfang, Ergebniskarte, Tail-Wildcard `{x...}`, `material.Access` mit `rev`/`monoPair`/`assetId`; Fix: relativer Ausgabeordner bei `CheckResultPath` |
+| N6 Datenübernahme | `orchestrator/cmd/newscutexport` (liest Postgres + `data/newscut`, schreibt tar), `POST /api/v1/ext/newscut/import` (Recht `newscut.admin`; wiederholbar, überschreibt nie, nur feste Ordner/Kennungen). Live: 1 Projekt + 3 Sprecheraufnahmen übernommen, zweiter Lauf 0 neu; Altdaten bleiben liegen. Sicherung: `.backups/n6-2026-12-21/` |
+| N7 Aufräumen | Modul `internal/modules/newscut` entfernt (Kern hängt nicht mehr daran, `go list -deps` leer), Sonderfall `?token=` für `/api/v1/newscut/media/` entfernt, Platz `newscut` hat genau einen Anbieter (Dienst). Datenbanktabellen `newscut_*` bleiben bestehen (Rückfall/Nachprüfung) |
+
+**Einschränkungen gegenüber dem eingebauten Modul:** (1) ffmpeg-Aufträge des Dienstes erscheinen nicht unter „ffmpeg-Jobs“ und unterliegen keiner Host-Sperrmatrix (laufen lokal, `nice 10`). (2) Der Grafik-Renderdienst wird per Umgebung `OMP_NEWSCUT_GFX_URL`/`_TOKEN`/`_DEFAULT` eingerichtet; die Einstellungen des Platzes `graphics` gelten für den Dienst nicht. (3) Ende einer wachsenden Aufnahme wird an der Datei erkannt (20 s ohne Wachstum). (4) Fertige Ausgaben des Altbestands wurden nicht übernommen (es gab keine); Proxys entstehen neu. (5) Die UI-Hauptleiste führt „Medienflüsse“ jetzt direkt hinter „Signalweg“. **Live geprüft:** Dienst startet über den Launcher, Manifest + Tab, Projektliste, Editor mit Sprecher-/Grafikspur, Proxy-Stücke und Vorschau über signierte Adressen im Browser, MP4-Ausgabe mit Eintrag im Eingang (Herkunft `newscut`, 2 Quellen). Nicht geprüft: MXF-/Playout-Übergabe im Browser, Aufnahme-Quellen im Wachsen, Mikrofon-Aufnahme.

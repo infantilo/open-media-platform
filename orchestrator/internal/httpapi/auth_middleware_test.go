@@ -163,8 +163,7 @@ func TestBearerTokenQueryParamAllowlist(t *testing.T) {
 		want bool
 	}{
 		{"/api/v1/events", true},
-		{"/api/v1/newscut/media/abc/0.mp4", true},
-		{"/api/v1/newscut/projects", false},
+		{"/api/v1/newscut/media/abc/0.mp4", false}, // News Cut ist ein Dienst: Medien über signierte Adressen, nie über ?token=
 		{"/api/v1/nodes/inst-1/ui/bundle.js", true},
 		{"/api/v1/nodes/inst-1/stream/previewUrl", true},
 		{"/api/v1/nodes/inst-1/stream/levelsUrl", true},

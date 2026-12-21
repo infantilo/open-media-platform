@@ -101,6 +101,7 @@ Absturz-Isolation), ist sie ein **Dienst in einem Node**; das Modul `extsvc` ist
    Headern `X-OMP-Service-Token`, `X-OMP-User`, `X-OMP-Groups`, `X-OMP-Features` (die Rechte der Person aus den Rechten des
    Dienstes), `X-OMP-Request-Host`, `X-OMP-Node-Base`. **Der Node vertraut ihnen nur bei richtigem Token** (`OMP_SERVICE_TOKEN`,
    vom Launcher gesetzt) und gibt sonst 401/403.
+   Routen dürfen am Ende einen Rest-Pfad fangen: `GET /media/{name...}` passt auf `/media/a/b/c` (nur als letztes Segment).
 3. **Audit:** Antwort-Header `X-OMP-Audit` = URL-kodiertes JSON `{"object","action","details"}`; das Gateway schreibt den Eintrag
    mit dem Nutzernamen (nur bei Erfolg).
 4. **Daten:** der Dienst hält seine Daten selbst (Datei). Mit `backup` holt das Gateway regelmäßig eine Kopie in die Datenbank

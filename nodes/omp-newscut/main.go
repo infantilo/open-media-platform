@@ -82,7 +82,8 @@ func main() {
 		_ = json.NewEncoder(w).Encode(mf)
 	})
 	mux.Handle(base+"/", http.StripPrefix(base, guard(rt.Mux)))
-	mux.HandleFunc("GET /ui/{file}", serveUI)
+	// Oberfläche: das Gateway holt sie unter <base>/ui/<datei> (mit Dienst-Geheimnis)
+	mux.Handle("GET "+base+"/ui/{file}", guard(http.HandlerFunc(serveUI)))
 	handler := requireNodeToken(mux)
 
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%s", getEnv("OMP_PORT", "0")))

@@ -43,8 +43,8 @@ func Defs() []Def {
 			Profiles: map[string]ProfileDef{"basis": v1(true)},
 		},
 		{
-			// Grafiken aus Vorlagen für den Schnitt (CONTRACT-GRAPHICS.md). Anbieter Nr. 0 ist das Modul `newscut` (Chromium im Orchestrator);
-			// Anbieter Nr. 1, der externe Render-Dienst, wird hier eingerichtet: Adresse und Token (Geheimnis, nie im Browser). Keine Kachel.
+			// Grafiken aus Vorlagen für den Schnitt (CONTRACT-GRAPHICS.md). Der Dienst `newscut` zeichnet selbst (Chromium im Dienst, Einstellung per Umgebung OMP_NEWSCUT_GFX_*);
+			// der externe Render-Dienst wird hier eingerichtet: Adresse und Token (Geheimnis, nie im Browser). Keine Kachel.
 			Type: "graphics", Kind: KindService, Label: both("Grafik-Renderer", "Graphics renderer"), NoTile: true,
 			Profiles: map[string]ProfileDef{"basis": v1(true)},
 			Settings: []Field{

@@ -13,7 +13,9 @@ Der Platz `newscut` füllt die Kachel und den Reiter „News Cut“ der Oberflä
 * **Oberflächen-Isolation**: Ob ein Bedienelement im Shell-Fenster der Plattform läuft oder eine eigene Origin bekommt, steht im Katalog
   (Merkmal `shellHost`), nicht in festen Typnamen der Shell.
 
-## 2. Programmierschnittstelle des Anbieters Nr. 0 (`/api/v1/newscut`)
+## 2. Programmierschnittstelle des Anbieters Nr. 0 (Dienst `newscut`, Adresse `/api/v1/ext/newscut`)
+
+Anbieter Nr. 0 ist seit Kap. 121 N5–N7 der eigene Node `omp-newscut` (Go, Dateispeicher, Oberfläche als Bundle im Node) und nicht mehr Teil des Orchestrators; er nutzt nur die Schnittstellen aus §4. Ergänzungen gegenüber §4: signierte Medien-Adressen mit Pfadanfang (`{"path":"/media/","prefix":true}`), Ergebniskarte (`POST /api/v1/material/result-tickets`, 12 h, genau ein Aufruf von `POST /api/v1/material/results`) für Ausgaben, die erst nach Ablauf der Vollmacht fertig werden, und Tail-Wildcard `{name...}` in Manifest-Routen. Eigene Zusatzroute: `POST /import` (Recht `newscut.admin`, Datenübernahme aus dem früheren eingebauten Modul, wiederholbar, überschreibt nie).
 
 Alle Positionen sind ganzzahlige Frames, Bereiche `[in, out)`; Originale bleiben unverändert.
 
@@ -22,10 +24,10 @@ Alle Positionen sind ganzzahlige Frames, Bereiche `[in, out)`; Originale bleiben
 | `GET /sources` | view | Quellen (Dateien, laufende Aufnahmen) |
 | `GET /projects`, `GET /projects/{id}` | view | Schnitt-Projekte lesen |
 | `POST /projects`, `PUT /projects/{id}`, `DELETE /projects/{id}` | edit | anlegen, ändern, löschen |
-| `POST /proxy` | view | Proxy einer Quelle anfordern (ffmpeg-Job, Aufrufer `newscut-proxy`) |
+| `POST /proxy` | view | Proxy einer Quelle anfordern (ffmpeg lokal im Dienst, `nice 10`) |
 | `GET /media/{key}/thumb/{frame}`, `GET /media/{key}/{n}` | view | Vorschaubilder, Proxy-Teile |
 | `POST /projects/{id}/voice` | edit | Sprecher-Aufnahme (Voice-over) |
-| `POST /projects/{id}/preview`, `POST /projects/{id}/render/{profile}` | edit / render | Vorschau bzw. Ausgabe rendern (ffmpeg-Job, Aufrufer `newscut`) |
+| `POST /projects/{id}/preview`, `POST /projects/{id}/render/{profile}` | edit / render | Vorschau bzw. Ausgabe rendern (ffmpeg lokal im Dienst) |
 | `GET /media/render/{rid}`, `GET /media/voice/{vid}` | view | Ergebnisse abholen |
 | `GET /projects/{id}/playout`, `GET /projects/{id}/otio` | render | Ausgabe an das Playout bzw. OpenTimelineIO-Export |
 

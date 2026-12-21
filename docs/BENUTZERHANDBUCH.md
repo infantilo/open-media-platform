@@ -1129,6 +1129,8 @@ Reiter **News Cut**. Ein Schnittprojekt hat eine Bildspur (V), O-Ton (A1) und Vo
 bleiben unverändert. Rechte: *News Cut ansehen*, *Schneiden*, *Ausgeben*; wer schneiden darf, sieht damit das
 Material des Eingangs und laufender Aufnahmen.
 
+News Cut läuft als eigener Dienst (Node *News Cut* unter Instanzen; er muss laufen, damit der Reiter erscheint). Er arbeitet immer im Namen der angemeldeten Person und hat selbst keine Rechte. Seine ffmpeg-Läufe erscheinen nicht unter „ffmpeg-Jobs“. Daten eines früheren eingebauten News Cut übernimmt der Administrator einmalig mit `go run ./cmd/newscutexport` und `POST /api/v1/ext/newscut/import` (Recht *Daten übernehmen*).
+
 1. Projekt anlegen (Titel, Format). Material mit abweichender Bildrate wird abgelehnt.
 2. Links Material wählen. Laufende Aufnahmen sind mit „● Aufnahme läuft“ markiert und wachsen im Player mit; ein
    Stück von rund 2 s ist schneidbar, sobald es fertig ist.
