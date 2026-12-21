@@ -62,9 +62,10 @@ fn connect_to_sender(
     connected_flow_id: &Mutex<String>,
     connected_label: &Mutex<String>,
     sender_id: &str,
+    mxl_flow_id: Option<String>,
 ) {
     match registry.get_sender(sender_id) {
-        Ok(sender) => match sender.flow_id {
+        Ok(sender) => match mxl_flow_id.or(sender.flow_id) {
             Some(flow_id) => {
                 *connected_flow_id.lock().expect("lock poisoned") = flow_id.clone();
                 *connected_label.lock().expect("lock poisoned") = sender.label;
@@ -101,6 +102,7 @@ impl ReceiverControl for MonitorControl {
                 &self.connected_flow_id,
                 &self.connected_label,
                 sender_id,
+                resource.mxl_flow_id(),
             ),
             _ => disconnect(&self.pipeline, &self.connected_flow_id, &self.connected_label),
         }

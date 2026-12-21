@@ -783,6 +783,20 @@ pub struct ReceiverResource {
     pub transport_params: Vec<Value>,
 }
 
+impl ReceiverResource {
+    /// MXL-Flow-ID aus den IS-05-Transportparametern (BCP-007-03 `mxl_flow_id`). Maßgeblich für das Öffnen des Flows: die
+    /// NMOS-Flow-ID des Senders (IS-04) muss bei fremden Nodes nicht mit der MXL-Flow-ID übereinstimmen. `None`, wenn nichts
+    /// Brauchbares drinsteht (leer, `null`, `auto`); dann bleibt nur die NMOS-Flow-ID des Senders als Ersatz.
+    pub fn mxl_flow_id(&self) -> Option<String> {
+        self.transport_params
+            .iter()
+            .filter_map(|p| p.get("mxl_flow_id").and_then(Value::as_str))
+            .map(str::trim)
+            .find(|id| !id.is_empty() && *id != "auto")
+            .map(str::to_string)
+    }
+}
+
 /// Reagiert auf Zustandsänderungen einer IS-05-Receiver-Connection (z. B.
 /// `omp-viewer`s Quellwahl, `UMSETZUNG.md` C6: `sender_id` auflösen und die
 /// Pipeline neu aufbauen). Node-spezifisch, eine Implementierung pro
@@ -968,6 +982,26 @@ impl<C: ReceiverControl> ReceiverConnection<C> {
 
 #[cfg(test)]
 mod tests {
+    fn resource_with(params: Vec<Value>) -> ReceiverResource {
+        ReceiverResource {
+            sender_id: Some("s".into()),
+            master_enable: true,
+            activation: Activation { mode: None, requested_time: None },
+            transport_file: ReceiverTransportFile { data: None, media_type: None },
+            transport_params: params,
+        }
+    }
+
+    #[test]
+    fn mxl_flow_id_comes_from_transport_params_not_nmos_flow() {
+        let r = resource_with(vec![serde_json::json!({"mxl_domain_id": "d", "mxl_flow_id": " 83cd710c-d42e-5bf1-aec4-ffb92cefebea "})]);
+        assert_eq!(r.mxl_flow_id().as_deref(), Some("83cd710c-d42e-5bf1-aec4-ffb92cefebea"));
+        for leer in [serde_json::json!({"mxl_flow_id": null}), serde_json::json!({"mxl_flow_id": ""}), serde_json::json!({"mxl_flow_id": "auto"}), serde_json::json!({})] {
+            assert_eq!(resource_with(vec![leer]).mxl_flow_id(), None, "nichts Brauchbares → Ersatz durch die NMOS-ID");
+        }
+        assert_eq!(resource_with(vec![]).mxl_flow_id(), None);
+    }
+
     use super::*;
     use crate::is04::TRANSPORT_RTP;
 

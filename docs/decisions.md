@@ -31154,3 +31154,10 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
 - **Grenzen:** Gleicher Host, gemeinsame MXL-Domain. Getrennte Domains/Hosts (Brücke, Fabrics) sind damit nicht belegt. Direkte IS-05-Aufrufe
   an unsere Nodes verlangen das Node-Token; der Weg führt über den Orchestrator.
 - **Aufräumen:** Kanten gelöst, Test-Nodes beendet, Workflow wieder gestoppt.
+- **Fund und Fix (gleicher Tag):** Unsere Empfänger lösten den Sender über die Registry auf und öffneten den Flow unter der **NMOS-Flow-ID**
+  des Senders. Bei unseren Nodes ist sie mit der MXL-Flow-ID identisch, bei einem fremden Node nicht: der Intercom zeigte `flowing: false`,
+  weil er einen Flow suchte, den es in der Domain nicht gab. Jetzt gilt die `mxl_flow_id` aus den IS-05-Transportparametern
+  (`ReceiverResource::mxl_flow_id()` im SDK, `auto`/leer zählt nicht); nur ohne sie bleibt die NMOS-ID als Ersatz. Umgestellt: Intercom,
+  Recorder, Viewer (alle vier Eingänge), Multiviewer-Custom (Untertitel), 2110-Gateway (Video/Audio/ANC), Audio-Monitor (IS-05-Pfad;
+  die Quellwahl per Oberfläche nutzt weiter die NMOS-ID). Live belegt am Intercom: Eingang 1 `flowing: true` mit dem fremden Flow.
+  Noch nicht neu gebaut/gestartet: die übrigen genannten Nodes (nur Compile + Unit-Test).

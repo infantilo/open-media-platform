@@ -44,7 +44,7 @@ impl ReceiverControl for ViewerControl {
     fn apply(&self, resource: &ReceiverResource) {
         match (&resource.sender_id, resource.master_enable) {
             (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
-                Ok(sender) => match sender.flow_id {
+                Ok(sender) => match resource.mxl_flow_id().or(sender.flow_id) {
                     Some(flow_id) => {
                         *self.connected_flow_id.lock().expect("lock poisoned") = flow_id.clone();
                         *self.connected_label.lock().expect("lock poisoned") = sender.label.clone();
@@ -80,7 +80,7 @@ impl ReceiverControl for AudioInputControl {
     fn apply(&self, resource: &ReceiverResource) {
         match (&resource.sender_id, resource.master_enable) {
             (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
-                Ok(sender) => match sender.flow_id {
+                Ok(sender) => match resource.mxl_flow_id().or(sender.flow_id) {
                     Some(flow_id) => self.meter.add_input(self.input_id.clone(), flow_id),
                     None => eprintln!("omp-viewer: sender {sender_id} has no flow_id"),
                 },
@@ -103,7 +103,7 @@ impl ReceiverControl for SubtitleControl {
     fn apply(&self, resource: &ReceiverResource) {
         match (&resource.sender_id, resource.master_enable) {
             (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
-                Ok(sender) => match sender.flow_id {
+                Ok(sender) => match resource.mxl_flow_id().or(sender.flow_id) {
                     Some(flow_id) => {
                         if let Err(e) = self.input.connect(self.context.clone(), &flow_id) {
                             eprintln!("omp-viewer: Untertitel-Eingang {flow_id}: {e}");
@@ -129,7 +129,7 @@ impl ReceiverControl for TimecodeControl {
     fn apply(&self, resource: &ReceiverResource) {
         match (&resource.sender_id, resource.master_enable) {
             (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
-                Ok(sender) => match sender.flow_id {
+                Ok(sender) => match resource.mxl_flow_id().or(sender.flow_id) {
                     Some(flow_id) => {
                         if let Err(e) = self.input.connect(self.context.clone(), &flow_id) {
                             eprintln!("omp-viewer: Zeitcode-Eingang {flow_id}: {e}");

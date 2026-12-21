@@ -40,7 +40,7 @@ impl ReceiverControl for RecorderReceiverControl {
     fn apply(&self, resource: &ReceiverResource) {
         match (&resource.sender_id, resource.master_enable) {
             (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
-                Ok(sender) => match sender.flow_id {
+                Ok(sender) => match resource.mxl_flow_id().or(sender.flow_id) {
                     Some(flow_id) => {
                         if self.is_video {
                             self.pipeline.connect_video(flow_id);

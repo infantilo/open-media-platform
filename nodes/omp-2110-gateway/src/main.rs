@@ -362,7 +362,7 @@ impl ReceiverControl for OutputControl {
         self.tally.set("video", resource.sender_id.as_deref().filter(|_| resource.master_enable));
         match (&resource.sender_id, resource.master_enable) {
             (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
-                Ok(sender) => match sender.flow_id {
+                Ok(sender) => match resource.mxl_flow_id().or(sender.flow_id) {
                     Some(flow_id) => {
                         *self.connected_flow_id.lock().expect("lock poisoned") = flow_id.clone();
                         self.pipeline.connect(flow_id);
@@ -402,7 +402,7 @@ impl ReceiverControl for AudioOutputControl {
         self.tally.set("audio", resource.sender_id.as_deref().filter(|_| resource.master_enable));
         match (&resource.sender_id, resource.master_enable) {
             (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
-                Ok(sender) => match sender.flow_id {
+                Ok(sender) => match resource.mxl_flow_id().or(sender.flow_id) {
                     Some(flow_id) => {
                         *self.connected_flow_id.lock().expect("lock poisoned") = flow_id.clone();
                         self.pipeline.connect(flow_id);
@@ -434,7 +434,7 @@ impl ReceiverControl for AncOutputControl {
     fn apply(&self, resource: &ReceiverResource) {
         let flow_id = match (&resource.sender_id, resource.master_enable) {
             (Some(sender_id), true) => match self.registry.get_sender(sender_id) {
-                Ok(sender) => sender.flow_id,
+                Ok(sender) => resource.mxl_flow_id().or(sender.flow_id),
                 Err(e) => {
                     eprintln!("omp-2110-gateway: resolve anc sender {sender_id} failed: {e}");
                     return;
