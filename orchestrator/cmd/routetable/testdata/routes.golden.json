@@ -1147,6 +1147,18 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/ext/{svc}/_m/{token}/{name}",
+    "auth": "none",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/ext/{svc}/_media-url",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/ext/{svc}/_ui/{file...}",
     "auth": "none",
     "domain": "core"
