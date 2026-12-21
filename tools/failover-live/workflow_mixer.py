@@ -110,6 +110,16 @@ try:
     cpu = {n: round((t1[n] - t0[n]) / 10.0, 1) for n in names}  # Ticks/s bei 100 Hz = Prozent eines Kerns
     print(f"CPU  (% eines Kerns, 10 s, Standby {'KALT' if args.cold else 'LIVE'}): {cpu}")
 
+    # Stufe D3: Divergenz-Monitor des Umschalters (Hauptsignal gegen Notquelle 1) nach einigen Sekunden Betrieb
+    time.sleep(5)
+    print("D3   Divergenz:", param(sel, "divergence"))
+    # Stufe D1: zwei Schnitte kurz nacheinander; beide Mischer müssen danach denselben Zustand haben
+    for _ in range(2):
+        api("POST", f"/api/v1/nodes/{p_node['id']}/methods/crosspoint.cut", {})
+        time.sleep(1)
+    sp, ss = state(p_node), state(s_node)
+    print("D1   Zustand Primär == Standby nach zwei Schnitten:", json.dumps(sp, sort_keys=True) == json.dumps(ss, sort_keys=True))
+
     if args.kill and not args.cold:
         sp_before = json.dumps(state(p_node), sort_keys=True)
         out_before = json.loads(param(sel, "videoOut"))
