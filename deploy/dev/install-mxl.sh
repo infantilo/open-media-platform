@@ -50,13 +50,13 @@
 # statt die Fixes nur lokal unversioniert im Checkout zu belassen.
 set -euo pipefail
 
-# Wartungszweig release/v1.1: gepinnt ist allein der Commit. Stand 2026-12-18: v1.1.0 (Tag, 2026-09-09) liegt 93 Commits HINTER diesem Pin
-# (der Pin enthält alle Fixes seit dem Tag; ein Wechsel auf den Tag wäre ein Rückschritt). Auf dem Zweig sind 5 neuere Commits (Kopf
-# 50283a64, nur Fabrics/Build, u. a. Byte-Order-Fix der Fabric-Adressen); unsere Patches in mxl-patches/ passen darauf. Entscheidung:
-# Pin erst zum Release v1.1.1 heben, früher nur bei Nutzung der Fabrics-Gateways über Hosts (Neubau libmxl + neues Offline-Paket nötig).
+# Wartungszweig release/v1.1: gepinnt ist allein der Commit. v1.1.0 (Tag, 2026-09-09) ist Vorfahr des Pins und liegt 98 Commits dahinter
+# (der Pin enthält alle Fixes seit dem Tag; ein Wechsel auf den Tag wäre ein Rückschritt). Stand 2026-12-21: Pin = Kopf des Zweigs
+# 50283a64 (17.12.; u. a. Byte-Order-Fix der Fabric-Adressen, RDM-Target-Abbau vor der Frist); ein Tag v1.1.1 gibt es noch nicht.
+# Unsere Patches in mxl-patches/ passen darauf. Sobald v1.1.1 erscheint, auf den Tag pinnen (Neubau libmxl + neues Offline-Paket nötig).
 MXL_VERSION="release/v1.1"
 # Tags lassen sich verschieben: der Commit ist der eigentliche Pin (HAERTUNG-PLAN.md 98.2). Stimmt er nach dem Holen nicht, bricht das Skript ab.
-MXL_COMMIT="d7319476a44d30875c8f104a14fc80568b346403"
+MXL_COMMIT="50283a64b356711dc66b93980fcb19a83f193cc5"
 # vcpkg bestimmt die Versionen der C++-Abhängigkeiten von MXL (dessen vcpkg.json hat nur Untergrenzen, keine Baseline) — ohne Pin zöge
 # jede frische Installation den jeweils neuesten Stand. Frischer Checkout wird auf diesen Commit gesetzt; ein vorhandener Checkout wird
 # nicht verschoben, nur gemeldet (ein anderer Stand ändert die gebaute Bibliothek).

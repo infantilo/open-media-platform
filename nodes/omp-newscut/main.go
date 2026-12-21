@@ -103,7 +103,7 @@ func main() {
 	if iid := os.Getenv("OMP_INSTANCE_ID"); iid != "" {
 		node.Tags["urn:x-omp:instance"] = []string{iid}
 	}
-	device := is04.NewDevice(deviceID, label+" Device", nodeID, nil, nil)
+	device := is04.NewDevice(deviceID, label+" Device", nodeID, []string{}, []string{})
 	reg := is04.NewClient(registryURL)
 	registerAll := func(ctx context.Context) error {
 		if err := reg.Register(ctx, "node", node); err != nil {

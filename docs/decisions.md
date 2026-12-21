@@ -31128,3 +31128,14 @@ der Browser). `deploy/keepalived/setup-vip.sh`: Unicast, alle BACKUP + `nopreemp
 Adresse überall verschwinden. Belegt am 16.12.2026 mit zwei Rocky-10-Containern (Original-keepalived, Stellvertreter
 für `/healthz`): Prozess beendet, Prozess hängt, Rechner weg, keine Rückübernahme. **Nicht belegt:** echte Rechner,
 firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Cluster dahinter.
+
+## 2026-12-21: MXL-Pin auf den Kopf von `release/v1.1` (Commit 50283a64)
+
+- **Anlass:** Der Byte-Order-Fix der Fabric-Adressen (`9b5f454` auf main) liegt nur auf dem Zweig, nicht im bisherigen Pin `d7319476`. Ein Tag
+  v1.1.1 gibt es nicht; der Tag v1.1.0 ist Vorfahr des Pins und wäre ein Rückschritt (98 Commits).
+- **Neu gegenüber `d7319476` (5 Commits):** Byte-Order-Fix Fabric-Adressen, Abbau des RDM-Targets endet vor der Frist, sobald alle
+  Schreibzugriffe durch sind, `max_sge` per libibverbs, zwei reine Build-Änderungen.
+- **Bewusst nicht übernommen (nur auf main, nicht zurückportiert):** Umbau Grain-Nutzdaten/Ring, Event-Flow-Indizes, `mxlsink`-Audio-Caps
+  (channel-mask) und `mxlsrc` ohne Kanalpositionen, v210a-Überlaufschutz. Die Audio-Caps ggf. später als eigener Patch.
+- **Patches:** 0001–0003 unverändert, `git apply --check` auf dem neuen Stand ok.
+- **Pin:** `MXL_COMMIT` in `deploy/dev/install-mxl.sh` (CI liest ihn dort). Sobald v1.1.1 erscheint, auf den Tag pinnen.
