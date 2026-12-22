@@ -234,14 +234,15 @@ shotSlide("File intake: check before air", "Proof points",
   const rows = [
     [H("Standard"), H("What it is used for"), H("How it was checked")],
     ["NMOS IS-04 / IS-05", "Discovery, connection management", "Official AMWA test tool in CI; IS-05: 62 of 62 checks"],
-    ["NMOS IS-12 / IS-14", "Self-described control", "Every node describes itself; no node-type code in the orchestrator"],
+    ["NMOS IS-12 / IS-14", "Control and configuration by third-party controllers", "AMWA test tool suites IS-12-01 and IS-14-01 pass (by hand, example node)"],
+    ["NMOS IS-10", "Authorization for third-party controllers (optional)", "Nodes: AMWA suites with authorization on; own server: own tests only"],
     ["BCP-007-03", "MXL as an NMOS transport", "Own schema checks (specification too new for an official suite)"],
     ["MXL v1.1.0", "Zero-copy media exchange on one host", "Run against MXL's own reference tools, down to pixels"],
     ["ST 2110-20/30, AES67", "Video and audio over IP", "SDP per specification, live against real RTP; no external conformance test"],
     ["EBU R 128, R 37, R 103", "Loudness, lip-sync, signal gamut", "Live measurement with alarms; shared test vectors"],
-    ["EBU R 143", "Cybersecurity of vendor products", "Own assessment: 8 met, 17 partly, 2 open of 28; not a certification"],
+    ["EBU R 143", "Cybersecurity of vendor products", "Own assessment: 8 met, 18 partly, 1 open of 28; not a certification"],
   ].map((r, i) => i === 0 ? r : r.map((t, k) => cell(t, k === 0)));
-  s.addTable(rows, { x: 0.6, y: 1.5, w: 12.13, colW: [2.9, 3.7, 5.53], fontFace: "Calibri", border: { type: "solid", color: SURF, pt: 1 }, fill: { color: BG }, valign: "middle", margin: [0.06, 0.1, 0.06, 0.1], rowH: [0.45, 0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.62] });
+  s.addTable(rows, { x: 0.6, y: 1.5, w: 12.13, colW: [2.9, 3.7, 5.53], fontFace: "Calibri", border: { type: "solid", color: SURF, pt: 1 }, fill: { color: BG }, valign: "middle", margin: [0.06, 0.1, 0.06, 0.1], rowH: [0.45, 0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 0.55] });
 }
 
 // ---------------------------------------------------------------- scope
