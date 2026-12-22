@@ -1,6 +1,6 @@
 # OpenMediaPlatform
 
-[![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--04%20v1.3-1f6feb)](https://specs.amwa.tv/is-04/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--05%20v1.1%20%2B%20v1.2.0-1f6feb)](https://specs.amwa.tv/is-05/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--08-1f6feb)](https://specs.amwa.tv/is-08/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-BCP--003--01-1f6feb)](https://specs.amwa.tv/bcp-003-01/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-BCP--008-1f6feb)](https://specs.amwa.tv/bcp-008-01/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-BCP--007--03%20(MXL)-1f6feb)](https://specs.amwa.tv/bcp-007-03/) [![CI](https://img.shields.io/badge/AMWA%20conformance-verified%20in%20CI-2ea043)](.github/workflows/ci.yml) [![SMPTE](https://img.shields.io/badge/SMPTE-ST%202110--20%2F30-6e40c9)](https://www.smpte.org/standards) [![AES67](https://img.shields.io/badge/AES67-interoperable-6e40c9)](https://en.wikipedia.org/wiki/AES67) [![EBU](https://img.shields.io/badge/EBU-R37%20%2B%20R128%2FBS.1770-6e40c9)](https://tech.ebu.ch/loudness)
+[![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--04%20v1.3-1f6feb)](https://specs.amwa.tv/is-04/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--05%20v1.1%20%2B%20v1.2.0-1f6feb)](https://specs.amwa.tv/is-05/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--08-1f6feb)](https://specs.amwa.tv/is-08/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--10-1f6feb)](https://specs.amwa.tv/is-10/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--12-1f6feb)](https://specs.amwa.tv/is-12/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-IS--14-1f6feb)](https://specs.amwa.tv/is-14/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-MS--05--02-1f6feb)](https://specs.amwa.tv/ms-05-02/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-BCP--003--01-1f6feb)](https://specs.amwa.tv/bcp-003-01/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-BCP--008-1f6feb)](https://specs.amwa.tv/bcp-008-01/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-BCP--002--01-1f6feb)](https://specs.amwa.tv/bcp-002-01/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-BCP--003--02-1f6feb)](https://specs.amwa.tv/bcp-003-02/) [![AMWA NMOS](https://img.shields.io/badge/AMWA%20NMOS-BCP--007--03%20(MXL)-1f6feb)](https://specs.amwa.tv/bcp-007-03/) [![CI](https://img.shields.io/badge/AMWA%20conformance-verified%20in%20CI-2ea043)](.github/workflows/ci.yml) [![SMPTE](https://img.shields.io/badge/SMPTE-ST%202110--20%2F30-6e40c9)](https://www.smpte.org/standards) [![AES67](https://img.shields.io/badge/AES67-interoperable-6e40c9)](https://en.wikipedia.org/wiki/AES67) [![EBU](https://img.shields.io/badge/EBU-R37%20%2B%20R128%2FBS.1770-6e40c9)](https://tech.ebu.ch/loudness)
 
 > **Standards-first:** built directly on AMWA NMOS — IS-04 v1.3 for
 > discovery/registration, **IS-05 v1.1 and the current v1.2.0 release
@@ -25,10 +25,14 @@
 | AMWA NMOS IS-04 v1.3 | Discovery & registration | Official AMWA NMOS Testing Tool, in CI on every push |
 | AMWA NMOS IS-05 v1.1 + v1.2.0 | Connection management, both API versions served side by side | Official AMWA NMOS Testing Tool — 62/62 checks, zero accepted exceptions |
 | AMWA NMOS IS-08 | Audio channel mapping | Real `audiomixmatrix` routing over the standard API, round-trip live-verified |
+| AMWA NMOS IS-10 v1.0 / BCP-003-02 | Authorization for third-party controllers: own authorization server (client credentials, authorization code with PKCE, client registration), nodes check the tokens; **off by default** | Nodes: AMWA NMOS Testing Tool IS-12-01 and IS-14-01 with authorization on, no failures. Authorization server: own tests and an end-to-end run; **not checked with the AMWA IS-10 suite** (it predates the v1.0 text) and not yet with a third-party client |
+| AMWA NMOS IS-12 v1.0.1 + MS-05-02 v1.0.0 | Device control and monitoring by third-party controllers: every SDK node serves its parameters and methods as an NMOS control model over WebSocket | AMWA NMOS Testing Tool IS-12-01: 134 passed, 0 failures (run by hand, against the example node; not in CI) |
+| AMWA NMOS IS-14 v1.0.0 | Device configuration: read, back up and restore node settings over HTTP (`Rebuild` not supported) | AMWA NMOS Testing Tool IS-14-01: no failures (run by hand, against the example node; not in CI) |
+| AMWA BCP-002-01 | Natural grouping of senders and receivers (`grouphint`) | Unit tests |
 | AMWA BCP-003-01 | Secure transport for the NMOS control plane | Registry over TLS, opt-in, same model as orchestrator↔node mTLS |
 | AMWA BCP-007-03 | MXL as a standardized NMOS transport, not a proprietary one | Own schema-conformance tool against the real published JSON schemas (spec too new for an official AMWA suite yet) |
 | Model Context Protocol, revisions 2026-07-28 and 2025-11-25 | Optional access for AI assistants (`omp-mcp`) | Go tests with the official Go SDK client and a live run with our own test client; **not yet run with a third-party AI client**; OAuth authorization not implemented |
-| AMWA BCP-008-01/02 | Receiver/sender health status | Real signals (GStreamer jitterbuffer stats, PTP lock, DeckLink cable lock, SRT stats), live-verified |
+| AMWA BCP-008-01/02 | Receiver/sender health status | Real signals (GStreamer jitterbuffer stats, PTP lock, DeckLink cable lock, SRT stats), live-verified; AMWA BCP-008-01-01 and BCP-008-02-01 pass without failures against an RTP example node (shows the SDK monitor, not a real RTP stream; nodes with MXL resources cannot be tested by these suites) |
 | MXL v1.1.0 + `release/v1.1` maintenance fixes (Media eXchange Layer) | Zero-copy local media exchange | Read/write path run against MXL's own independent reference tools, both directions, down to actual pixels |
 | TAMS API 8.2 (Time-addressable Media Store) + AppNotes 0002, 0005, 0008, 0010, 0019, 0024 | Record live MXL flows into a time-addressed store (MPEG-TS or fragmented MP4 with init segments), replay and time-shift, clip export, retention; client only, no store of its own | Tested against a test server that enforces the spec rules and against the specification's own mock server (requests and responses checked against its JSON schemas); end to end with real sources and `ffprobe`; playback into a real MXL domain. **Not yet run against a production store**; strict CMAF brands not checked |
 | EBU R 37 / ITU-R BT.1359 (A/V timing), SRT / RIST (TR-06-1) | Main control room: contribution lines in, A/V offset measured and compensated, converted to the house format only where needed, monitored per event | Unit and live tests with software sources; no real mobile-bonding link or PTP network in the dev environment |
@@ -400,7 +404,7 @@ Full walkthroughs and context for every screen above are in
   engine, etc. are independent, self-describing processes, not modules
   inside a monolith.
 - AMWA NMOS IS-04 v1.3/IS-05 for discovery and routing; own node descriptors
-  for self-described parameters and methods (also exposed over IS-12/IS-14 including the BCP-008 monitor classes; not yet IS-10 authorization) — the orchestrator never has
+  for self-described parameters and methods (also exposed over IS-12/IS-14 including the BCP-008 monitor classes; optionally protected by IS-10 authorization) — the orchestrator never has
   built-in knowledge of a specific node type. IS-05 serves both the
   v1.1.x line and the current **v1.2.0** release side by side (wire-
   compatible, same handlers) so existing v1.1 controllers keep working
@@ -1120,6 +1124,8 @@ import path for third-party Podman-container microservices.
 for what's verified and how; in short, IS-04/IS-05 (both v1.1.x and
 v1.2.0) run 62/62 in CI with zero accepted exceptions, IS-08 audio
 channel mapping is live on every node with an independent audio path,
+IS-12/IS-14 (MS-05-02) are served by every SDK node, IS-10 authorization
+can be switched on,
 BCP-008-01/02 receiver/sender health status is live on every node with
 a real network/hardware boundary, the NMOS Registry can run over
 BCP-003-01 transport TLS, MXL flows use the standardized BCP-007-03
