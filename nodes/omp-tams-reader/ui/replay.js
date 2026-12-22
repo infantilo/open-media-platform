@@ -6,18 +6,18 @@ const T = (() => {
     de: {
       cameras: "Kameras", name: "Name", video: "Video-Aufnahme", audio: "Ton-Aufnahme", none: "—", addCam: "Kamera hinzufügen", saveCams: "Kameras speichern", remove: "Entfernen",
       markIn: "In (I)", markOut: "Out (O)", inSet: "In gesetzt vor {s} s", last: "Letzte {n} s", events: "Ereignisse", noEvents: "Noch keine Ereignisse.",
-      ago: "vor {s}", len: "Länge", play: "Abspielen", playSel: "Auswahl nacheinander", selected: "{n} gewählt", stop: "Stopp", freeze: "Standbild (Leertaste)", resume: "Weiter (Leertaste)", step: "Einzelbild (→)",
+      ago: "vor {s}", len: "Länge", play: "Abspielen", playSel: "Auswahl nacheinander", selected: "{n} gewählt", stop: "Stopp", freeze: "Standbild (Leertaste)", resume: "Weiter (Leertaste)", back: "◀ Bild (←)", fwd: "Bild ▶ (→)", jog: "Jog", jogHint: "Ziehen oder Mausrad: bildweise vor und zurück",
       tempo: "Tempo {n} %", camera: "Kamera", state: "Zustand", idle: "Bereit", playing: "Läuft", following: "Läuft", error: "Fehler", del: "Löschen", really: "Wirklich löschen?",
       inM: "In −1 s", inP: "In +1 s", outM: "Out −1 s", outP: "Out +1 s", needCams: "Zuerst Kameras einrichten (Aufnahmen aus dem Speicher).", fail: "Fehlgeschlagen: {d}",
-      hint: "Ton läuft nur bei 100 %. Aufnahmen müssen laufen (TAMS Recording je Kamera); ein Ereignis ist ein Zeitbereich und gilt für alle Kameras.",
+      hint: "Negatives Tempo läuft rückwärts. Tasten: J rückwärts, K Standbild, L vorwärts; ← → ein Bild, mit Umschalt zehn. Ton läuft nur bei 100 %. Aufnahmen müssen laufen (TAMS Recording je Kamera); ein Ereignis ist ein Zeitbereich und gilt für alle Kameras.",
     },
     en: {
       cameras: "Cameras", name: "Name", video: "Video recording", audio: "Audio recording", none: "—", addCam: "Add camera", saveCams: "Save cameras", remove: "Remove",
       markIn: "In (I)", markOut: "Out (O)", inSet: "In set {s} s ago", last: "Last {n} s", events: "Events", noEvents: "No events yet.",
-      ago: "{s} ago", len: "Length", play: "Play", playSel: "Play selection in sequence", selected: "{n} selected", stop: "Stop", freeze: "Freeze (space)", resume: "Resume (space)", step: "Single frame (→)",
+      ago: "{s} ago", len: "Length", play: "Play", playSel: "Play selection in sequence", selected: "{n} selected", stop: "Stop", freeze: "Freeze (space)", resume: "Resume (space)", back: "◀ Frame (←)", fwd: "Frame ▶ (→)", jog: "Jog", jogHint: "Drag or use the mouse wheel: frame by frame",
       tempo: "Speed {n} %", camera: "Camera", state: "State", idle: "Ready", playing: "Playing", following: "Playing", error: "Error", del: "Delete", really: "Really delete?",
       inM: "In −1 s", inP: "In +1 s", outM: "Out −1 s", outP: "Out +1 s", needCams: "Set up cameras first (recordings from the store).", fail: "Failed: {d}",
-      hint: "Audio plays at 100 % only. Recordings must be running (one TAMS Recording per camera); an event is a time range and applies to all cameras.",
+      hint: "Negative speed plays backwards. Keys: J reverse, K freeze, L forward; ← → one frame, with shift ten. Audio plays at 100 % only. Recordings must be running (one TAMS Recording per camera); an event is a time range and applies to all cameras.",
     },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
@@ -60,6 +60,9 @@ const STYLE = `
   .chip { display: inline-block; min-width: 80px; padding: 4px 10px; background: var(--bg3); text-align: center; font-weight: 600; }
   .chip.playing { background: var(--ok); color: #fff; } .chip.error { background: var(--err); color: #fff; }
   .mut { color: var(--mut); } .err { color: var(--err); min-height: 16px; }
+  .jog { flex: 1; min-width: 200px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: ew-resize; touch-action: none; user-select: none;
+    border: 1px solid var(--bd); background-color: var(--bg2); background-image: repeating-linear-gradient(90deg, var(--bd) 0 1px, transparent 1px 8px); }
+  .jog span { background: var(--bg2); padding: 2px 10px; font-weight: 600; pointer-events: none; }
   .slider { display: flex; align-items: center; gap: 8px; min-width: 300px; } .slider input { flex: 1; } .slider span { width: 90px; }
   table { border-collapse: collapse; width: 100%; }
   th { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); text-align: left; padding: 2px 4px; }
@@ -71,7 +74,7 @@ const STYLE = `
   details > div { padding: 8px 10px; border-top: 1px solid var(--bd); }
 `;
 
-const PRESETS = [100, 50, 33, 25];
+const PRESETS = [-100, -50, -25, 25, 33, 50, 100];
 
 class OmpReplayPanel extends HTMLElement {
   connectedCallback() {
@@ -92,7 +95,7 @@ class OmpReplayPanel extends HTMLElement {
       error.textContent = T("fail", { d: d || r.status }); return false;
     };
     const setSpeed = async (v) => {
-      speed = v; if (v > 0) wanted = v; drawTransport();
+      speed = v; if (v !== 0) wanted = v; drawTransport();
       await fetch(`${base}/params/replay.speed`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: v }) });
     };
     const play = (ids) => { playing = ids; return call("replay.play", { events: ids.join(","), camera, speed: wanted }); };
@@ -105,11 +108,39 @@ class OmpReplayPanel extends HTMLElement {
     const lastBtns = [5, 10, 20, 30].map((n) => h("button", { onclick: () => call("replay.last", { seconds: n }) }, T("last", { n })));
     const camBar = h("div", { class: "bar big" });
     const presetBtns = PRESETS.map((p) => h("button", { onclick: () => setSpeed(p) }, `${p} %`));
-    const slider = h("input", { type: "range", min: 0, max: 200, step: 5 });
+    const slider = h("input", { type: "range", min: -200, max: 200, step: 5 });
     const sliderText = h("span", {});
     slider.addEventListener("input", () => setSpeed(Number(slider.value)));
     const freezeBtn = h("button", { onclick: () => setSpeed(speed === 0 ? wanted : 0) });
-    const stepBtn = h("button", { onclick: () => call("replay.step") }, T("step"));
+    // Jog: Bilder sammeln und gebündelt senden, damit Ziehen nicht für jedes Bild auf die Antwort wartet
+    let pending = 0, sending = false;
+    const jog = async (frames) => {
+      pending += frames;
+      if (sending) return;
+      sending = true;
+      while (pending) {
+        const n = pending; pending = 0;
+        speed = 0; drawTransport();
+        if (!(await call("replay.jog", { frames: n }))) pending = 0;
+      }
+      sending = false;
+    };
+    const backBtn = h("button", { onclick: () => jog(-1) }, T("back"));
+    const fwdBtn = h("button", { onclick: () => jog(1) }, T("fwd"));
+    const wheel = h("div", { class: "jog", title: T("jogHint") }, h("span", {}, T("jog")));
+    const PX_PER_FRAME = 8;
+    let drag = null, offset = 0;
+    wheel.addEventListener("pointerdown", (ev) => { drag = ev.clientX; wheel.setPointerCapture(ev.pointerId); });
+    wheel.addEventListener("pointermove", (ev) => {
+      if (drag === null) return;
+      const frames = Math.trunc((ev.clientX - drag) / PX_PER_FRAME);
+      if (!frames) return;
+      drag += frames * PX_PER_FRAME;
+      offset += frames * PX_PER_FRAME; wheel.style.backgroundPositionX = `${offset}px`;
+      jog(frames);
+    });
+    for (const t of ["pointerup", "pointercancel"]) wheel.addEventListener(t, () => { drag = null; });
+    wheel.addEventListener("wheel", (ev) => { ev.preventDefault(); const d = Math.sign(ev.deltaY || ev.deltaX); offset += d * PX_PER_FRAME; wheel.style.backgroundPositionX = `${offset}px`; jog(d); }, { passive: false });
     const stopBtn = h("button", { onclick: () => { playing = []; call("tams.stop"); } }, T("stop"));
     const selBtn = h("button", { onclick: () => play(desk.events.filter((e) => selected.has(e.id)).map((e) => e.id)) }, T("playSel"));
     const selInfo = h("span", { class: "mut" });
@@ -140,7 +171,7 @@ class OmpReplayPanel extends HTMLElement {
     const drawCameras = () => {
       if (camera >= desk.cameras.length) camera = 0;
       camBar.replaceChildren(h("span", { class: "mut" }, T("camera")), ...desk.cameras.map((c, i) =>
-        h("button", { class: i === camera ? "on" : "", onclick: () => { camera = i; drawCameras(); } }, `${i + 1} ${c.name}`)));
+        h("button", { class: i === camera ? "on" : "", onclick: () => { camera = i; keepFocus(drawCameras); } }, `${i + 1} ${c.name}`)));
       if (!desk.cameras.length) camBar.replaceChildren(h("span", { class: "mut" }, T("needCams")));
     };
     const drawTransport = () => {
@@ -149,10 +180,16 @@ class OmpReplayPanel extends HTMLElement {
       sliderText.textContent = T("tempo", { n: speed });
       freezeBtn.textContent = speed === 0 ? T("resume") : T("freeze");
       freezeBtn.classList.toggle("on", speed === 0);
-      stepBtn.disabled = speed !== 0 || state !== "playing";
+      backBtn.disabled = fwdBtn.disabled = !desk.events.length || !desk.cameras.length;
       stopBtn.disabled = state !== "playing";
       chip.textContent = T(state);
       chip.className = `chip ${state}`;
+    };
+    // Neu Zeichnen entfernt das fokussierte Element; ohne Fokus im Pult wären die Tasten danach tot
+    const keepFocus = (draw) => {
+      const had = shadow.activeElement;
+      draw();
+      if (had && !had.isConnected) this.focus({ preventScroll: true });
     };
     const agoCells = [];
     const drawEvents = () => {
@@ -185,7 +222,8 @@ class OmpReplayPanel extends HTMLElement {
     shadow.replaceChildren(h("style", {}, STYLE),
       h("div", { class: "bar big" }, chip, inBtn, outBtn, ...lastBtns, inInfo),
       camBar,
-      h("div", { class: "bar big" }, ...presetBtns, h("div", { class: "slider" }, slider, sliderText), freezeBtn, stepBtn, stopBtn),
+      h("div", { class: "bar big" }, ...presetBtns, h("div", { class: "slider" }, slider, sliderText)),
+      h("div", { class: "bar big" }, freezeBtn, backBtn, wheel, fwdBtn, stopBtn),
       error,
       h("h3", {}, T("events")),
       h("div", { class: "bar" }, selBtn, selInfo),
@@ -196,11 +234,16 @@ class OmpReplayPanel extends HTMLElement {
     this.addEventListener("keydown", (ev) => {
       const target = ev.composedPath()[0];
       if (target && (target.tagName === "INPUT" && target.type !== "range" && target.type !== "checkbox" || target.tagName === "SELECT")) return;
+      if (target?.type === "range" && ev.key.startsWith("Arrow")) return;
       const k = ev.key;
       if (k === "i" || k === "I") call("replay.markIn");
       else if (k === "o" || k === "O") call("replay.markOut");
       else if (k === " ") setSpeed(speed === 0 ? wanted : 0);
-      else if (k === "ArrowRight" && speed === 0) call("replay.step");
+      else if (k === "ArrowRight") jog(ev.shiftKey ? 10 : 1);
+      else if (k === "ArrowLeft") jog(ev.shiftKey ? -10 : -1);
+      else if (k === "j" || k === "J") setSpeed(-100);
+      else if (k === "k" || k === "K") setSpeed(0);
+      else if (k === "l" || k === "L") setSpeed(100);
       else if (/^[1-9]$/.test(k) && Number(k) <= desk.cameras.length) { camera = Number(k) - 1; drawCameras(); }
       else return;
       ev.preventDefault();
@@ -216,14 +259,14 @@ class OmpReplayPanel extends HTMLElement {
         if (f) flows = JSON.parse(f);
         state = st || "idle";
         if (state !== "playing") playing = [];
-        if (sp !== undefined && shadow.activeElement !== slider) { speed = sp; if (sp > 0) wanted = sp; }
+        if (sp !== undefined && shadow.activeElement !== slider) { speed = sp; if (sp !== 0) wanted = sp; }
         // auch ohne Wiedergabe melden, wenn es keine Aufnahmen gibt (z. B. Speicheradresse fehlt)
         if (err && (state === "error" || !flows.length)) error.textContent = err;
         const camSig = JSON.stringify([desk.cameras, flows]);
-        if (camSig !== camSignature && !cams) { camSignature = camSig; drawCameras(); if (shadow.activeElement?.tagName !== "SELECT") drawCamEditor(); }
+        if (camSig !== camSignature && !cams) { camSignature = camSig; keepFocus(() => { drawCameras(); if (shadow.activeElement?.tagName !== "SELECT") drawCamEditor(); }); }
         const signature = JSON.stringify([desk.events, playing, state, desk.cameras.length]);
         const editing = shadow.activeElement?.tagName === "INPUT" && shadow.activeElement.type === "text";
-        if (signature !== lastSignature && !editing) { lastSignature = signature; drawEvents(); }
+        if (signature !== lastSignature && !editing) { lastSignature = signature; keepFocus(drawEvents); }
         for (const [e, el] of agoCells) el.textContent = T("ago", { s: span(desk.now - e.end) });
         inInfo.textContent = desk.open_in ? T("inSet", { s: ((desk.now - desk.open_in) / 1e9).toFixed(0) }) : "";
         inBtn.classList.toggle("armed", !!desk.open_in);

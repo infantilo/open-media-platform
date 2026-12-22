@@ -7952,6 +7952,8 @@ HTTP, Bereichsprüfung 417, IS-14-Sicherung).
 | 123.2 `omp-tally-gateway` | erledigt | TSL UMD Protocol, Herstellerdokument vom 19.09.2009: V3.1, V4.0, V5.0; nur Programm-Tally. Dort widerspricht die Helligkeits-Tabelle zu V3.1 der zu V4.0; umgesetzt nach V4.0 (s. `tsl.rs`) |
 | 123.3 Replay | erledigt | Betriebsart von `omp-tams-reader` (TAMS API 8.2): `replay.rs`, `desk.rs`, `hold.rs` (Dauerausgang), Katalogtyp `omp-replay` |
 
+| 123.4 Rückwärtslauf und Jog (Nutzerauftrag 2026-12-22) | erledigt | Bildspur des Replays wahlfrei über `frames.rs` (dekodierte Segmente, Vorausladen auch über Clipgrenzen), Tempo −200…200 %, `replay.jog`. Dabei behoben: der Dauerausgang stand nach einer Wiedergabe still (alte Zeit am gehaltenen Bild) und wählte Bilder nach Ankunft statt nach Ausgabezeit (doppelte/fehlende Bilder). Live belegt: 100 Bilder rückwärts, je −40 ms (Zeitstreifen der Quelle) |
+
 **Prüfung:** Tests in `omp-tally-gateway`, `omp-stream-out`, `omp-tams-reader` (dabei Ende-zu-Ende: Clip-Folge, 100/50/200 %, Standbild, Einzelbild).
 Live: RTMP an `ffmpeg -listen`, HLS und DASH mit `ffprobe`; Tally-Bytes per UDP mit echtem Switcher; Aufnahme im Testspeicher
 (`omp-tams/examples/fake_store.rs`) → Replay → HLS; die drei Bedienfelder mit echter Maus im Headless-Browser über den Orchestrator; Start aller drei

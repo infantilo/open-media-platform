@@ -17,6 +17,8 @@ use omp_mediaio::timebase::{tai_now_ns, tai_to_running};
 use omp_tams::client::{Client, SegmentQuery};
 use omp_tams::mpegts::first_pts;
 use omp_tams::time::{Bound, TimeRange, Timestamp};
+use omp_tams::types::Segment;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
@@ -97,33 +99,108 @@ fn range_from(cursor_ns: i128, end_ns: Option<i128>) -> TimeRange {
     )
 }
 
+/// Segmente eines Flows, die nach `from_ns` enden (bis `end_ns`), in Zeitreihenfolge.
+pub(crate) fn list_range(client: &Client, flow: &str, from_ns: i128, end_ns: Option<i128>) -> Result<Vec<(i128, i128, Segment)>, String> {
+    let q = SegmentQuery { timerange: Some(range_from(from_ns, end_ns)), ..Default::default() };
+    let mut segs = client.list_segments(flow, &q, 10_000).map_err(|e| format!("Segmente abfragen ({flow}): {e}"))?;
+    let mut parsed: Vec<(i128, i128, Segment)> = segs
+        .drain(..)
+        .filter_map(|s| match TimeRange::parse(&s.timerange).ok().as_ref().and_then(plan::bounds_ns) {
+            Some((Some(a), Some(b))) if b > from_ns => Some((a, b, s)),
+            _ => None,
+        })
+        .collect();
+    parsed.sort_by_key(|(a, _, _)| *a);
+    Ok(parsed)
+}
+
+/// Lädt ein Segment (bei fragmentiertem MP4 mit Init-Segment davor) und bestimmt die Flow-Zeit seines ersten Pakets.
+/// `None` = nicht ladbar (Grund steht in den Zählern), es entsteht eine Lücke.
+pub(crate) fn load_segment(client: &Client, seg: &Segment, inits: &mut HashMap<String, Vec<u8>>, ctl: &Control, stats: &Stats) -> Option<(i128, Vec<u8>)> {
+    let Some(url) = seg.get_urls.first().map(|g| g.url.clone()) else {
+        stats.error(format!("Segment {} ohne Adresse", seg.timerange));
+        return None;
+    };
+    let mut data = None;
+    for attempt in 0..3 {
+        match client.download_object(&url, MAX_OBJECT_BYTES) {
+            Ok(d) => {
+                data = Some(d);
+                break;
+            }
+            Err(e) => {
+                stats.error(format!("Object laden ({}): {e}", seg.timerange));
+                if attempt < 2 {
+                    sleep_unless_stopped(ctl, Duration::from_millis(300));
+                }
+            }
+        }
+    }
+    let data = data?;
+    // Fragmentiertes MP4: Init-Segment dazuholen (je Object-ID nur einmal) und vor das Segment setzen
+    let mut data = data;
+    let first_ns: i128 = if omp_tams::mp4::looks_like_mp4(&data) {
+        let Some(init_id) = seg.init_object_id.clone().or_else(|| seg.init_object.as_ref().and_then(|o| o["object_id"].as_str()).map(str::to_string)) else {
+            stats.error(format!("Segment {} ist fragmentiertes MP4, nennt aber kein Init-Segment", seg.timerange));
+            return None;
+        };
+        if !inits.contains_key(&init_id) {
+            let url = seg.init_object.as_ref().and_then(|o| o["get_urls"][0]["url"].as_str()).map(str::to_string);
+            let Some(url) = url else {
+                stats.error(format!("Init-Segment {init_id} ohne Adresse (Antwort ohne init_object?)"));
+                return None;
+            };
+            match client.download_object(&url, 16 << 20) {
+                Ok(b) => {
+                    inits.insert(init_id.clone(), b);
+                }
+                Err(e) => {
+                    stats.error(format!("Init-Segment laden ({init_id}): {e}"));
+                    return None;
+                }
+            }
+        }
+        let init = &inits[&init_id];
+        let Some(ns) = omp_tams::mp4::first_pts_ns(init, &data) else {
+            stats.error(format!("Segment {}: keine lesbare Zeit (tfdt/Zeitskala)", seg.timerange));
+            return None;
+        };
+        let mut whole = init.clone();
+        whole.extend_from_slice(&data);
+        data = whole;
+        ns
+    } else {
+        let Some(pts) = first_pts(&data) else {
+            stats.error(format!("Object {} ohne lesbaren PTS", seg.timerange));
+            return None;
+        };
+        omp_tams::mpegts::ticks_to_ns(pts)
+    };
+    let Some(base_ns) = plan::segment_base_ns_from(seg.ts_offset.as_deref(), first_ns) else {
+        stats.error(format!("Segment {}: ts_offset unlesbar", seg.timerange));
+        return None;
+    };
+    Some((base_ns, data))
+}
+
 /// Holt die Segmente eines Flows in Zeitreihenfolge. Läuft, bis der Bereich abgearbeitet ist (oder `stop`); bei offenem
 /// Ende fragt er dauernd nach neuen Segmenten (Abfrage; ein Webhook ist nicht eingebaut). Fehler beim Abruf werden
 /// gezählt und wiederholt, ein nicht ladbares Object wird übersprungen (es entsteht eine Lücke, die gefüllt wird).
 pub fn fetch_loop(client: &Client, flow: &str, clip: usize, course: Course, tx: &SyncSender<Fetched>, ctl: &Control, stats: &Stats) {
     let mut cursor = course.start_ns;
-    let mut inits: std::collections::HashMap<String, Vec<u8>> = std::collections::HashMap::new();
+    let mut inits = HashMap::new();
     while !ctl.stop.load(Ordering::Relaxed) {
         if course.end_ns.is_some_and(|e| cursor >= e) {
             return;
         }
-        let q = SegmentQuery { timerange: Some(range_from(cursor, course.end_ns)), ..Default::default() };
-        let mut segs = match client.list_segments(flow, &q, 10_000) {
-            Ok(s) => s,
+        let parsed = match list_range(client, flow, cursor, course.end_ns) {
+            Ok(p) => p,
             Err(e) => {
-                stats.error(format!("Segmente abfragen ({flow}): {e}"));
+                stats.error(e);
                 sleep_unless_stopped(ctl, Duration::from_secs(1));
                 continue;
             }
         };
-        let mut parsed: Vec<(i128, i128, omp_tams::types::Segment)> = segs
-            .drain(..)
-            .filter_map(|s| match TimeRange::parse(&s.timerange).ok().as_ref().and_then(plan::bounds_ns) {
-                Some((Some(a), Some(b))) if b > cursor => Some((a, b, s)),
-                _ => None,
-            })
-            .collect();
-        parsed.sort_by_key(|(a, _, _)| *a);
         let mut progressed = false;
         for (start, end, seg) in parsed {
             if ctl.stop.load(Ordering::Relaxed) {
@@ -131,69 +208,7 @@ pub fn fetch_loop(client: &Client, flow: &str, clip: usize, course: Course, tx: 
             }
             progressed = true;
             cursor = end;
-            let Some(url) = seg.get_urls.first().map(|g| g.url.clone()) else {
-                stats.error(format!("Segment {} ohne Adresse", seg.timerange));
-                continue;
-            };
-            let mut data = None;
-            for attempt in 0..3 {
-                match client.download_object(&url, MAX_OBJECT_BYTES) {
-                    Ok(d) => {
-                        data = Some(d);
-                        break;
-                    }
-                    Err(e) => {
-                        stats.error(format!("Object laden ({}): {e}", seg.timerange));
-                        if attempt < 2 {
-                            sleep_unless_stopped(ctl, Duration::from_millis(300));
-                        }
-                    }
-                }
-            }
-            let Some(data) = data else { continue };
-            // Fragmentiertes MP4: Init-Segment dazuholen (je Object-ID nur einmal) und vor das Segment setzen
-            let mut data = data;
-            let first_ns: i128 = if omp_tams::mp4::looks_like_mp4(&data) {
-                let Some(init_id) = seg.init_object_id.clone().or_else(|| seg.init_object.as_ref().and_then(|o| o["object_id"].as_str()).map(str::to_string)) else {
-                    stats.error(format!("Segment {} ist fragmentiertes MP4, nennt aber kein Init-Segment", seg.timerange));
-                    continue;
-                };
-                if !inits.contains_key(&init_id) {
-                    let url = seg.init_object.as_ref().and_then(|o| o["get_urls"][0]["url"].as_str()).map(str::to_string);
-                    let Some(url) = url else {
-                        stats.error(format!("Init-Segment {init_id} ohne Adresse (Antwort ohne init_object?)"));
-                        continue;
-                    };
-                    match client.download_object(&url, 16 << 20) {
-                        Ok(b) => {
-                            inits.insert(init_id.clone(), b);
-                        }
-                        Err(e) => {
-                            stats.error(format!("Init-Segment laden ({init_id}): {e}"));
-                            continue;
-                        }
-                    }
-                }
-                let init = &inits[&init_id];
-                let Some(ns) = omp_tams::mp4::first_pts_ns(init, &data) else {
-                    stats.error(format!("Segment {}: keine lesbare Zeit (tfdt/Zeitskala)", seg.timerange));
-                    continue;
-                };
-                let mut whole = init.clone();
-                whole.extend_from_slice(&data);
-                data = whole;
-                ns
-            } else {
-                let Some(pts) = first_pts(&data) else {
-                    stats.error(format!("Object {} ohne lesbaren PTS", seg.timerange));
-                    continue;
-                };
-                omp_tams::mpegts::ticks_to_ns(pts)
-            };
-            let Some(base_ns) = plan::segment_base_ns_from(seg.ts_offset.as_deref(), first_ns) else {
-                stats.error(format!("Segment {}: ts_offset unlesbar", seg.timerange));
-                continue;
-            };
+            let Some((base_ns, data)) = load_segment(client, &seg, &mut inits, ctl, stats) else { continue };
             stats.segments_fetched.fetch_add(1, Ordering::Relaxed);
             let mut item = Some(Fetched { clip, start_ns: start, end_ns: end, base_ns, data });
             while let Some(it) = item.take() {

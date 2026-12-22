@@ -75,7 +75,7 @@ pub enum Request {
     /// Zeitverschoben mitlaufen: Ausgabe liegt `delay_ns` hinter der Aufnahme.
     Follow { video: Option<String>, audio: Option<String>, delay_ns: i128 },
     /// Replay: Clips nacheinander, Geschwindigkeit zur Laufzeit änderbar (`Handle::speed`).
-    Replay { clips: Vec<Clip>, percent: u32 },
+    Replay { clips: Vec<Clip>, percent: i32, resume: Option<(usize, i128)> },
 }
 
 enum Command {
@@ -174,8 +174,10 @@ fn feed_sink(pipeline: &gst::Pipeline, from: &gst::Element, feed: Arc<Feed>, vid
 
 fn build(ctx: &Arc<MxlContext>, cfg: &Config, speed: &Arc<Speed>, hold: Option<&Hold>, req: Request) -> Result<Active, String> {
     let mut clips: Vec<Clip> = Vec::new();
+    let mut resume: Option<(usize, i128)> = None;
     let (video, audio, course, shift_ns, follow) = match req {
-        Request::Replay { clips: list, percent } => {
+        Request::Replay { clips: list, percent, resume: at } => {
+            resume = at;
             if list.iter().any(|c| c.video.is_none()) || list.is_empty() {
                 return Err("Replay braucht mindestens einen Clip mit Video-Flow".into());
             }
@@ -242,7 +244,9 @@ fn build(ctx: &Arc<MxlContext>, cfg: &Config, speed: &Arc<Speed>, hold: Option<&
     for (is_video, flow, src) in plans {
         let (tx, rx) = sync_channel(2);
         let (c, ctl2, st2, fl) = (cfg.client.clone(), ctl.clone(), stats.clone(), flow);
-        if clips.is_empty() {
+        // die Bildspur des Replays liest wahlfrei über den Bildspeicher, nicht über einen Holer
+        if is_video && !clips.is_empty() {
+        } else if clips.is_empty() {
             threads.push(std::thread::spawn(move || lane::fetch_loop(&c, &fl, 0, course, &tx, &ctl2, &st2)));
         } else {
             let list = clips.clone();
@@ -253,7 +257,8 @@ fn build(ctx: &Arc<MxlContext>, cfg: &Config, speed: &Arc<Speed>, hold: Option<&
         let (map, speed, list, is_replay) = (map.clone(), speed.clone(), clips.clone(), !clips.is_empty());
         threads.push(std::thread::spawn(move || {
             if is_replay && is_video {
-                replay::play_video(&sink, &list, rx, plan::period_ns(c.fps_num, c.fps_den), c.gap, &speed, &map)
+                drop(rx);
+                replay::play_video(&sink, c.client.clone(), &list, plan::period_ns(c.fps_num, c.fps_den), c.gap, &speed, &map, resume)
             } else if is_replay {
                 replay::play_audio(&sink, &list, rx, c.sample_rate, c.channels, &map)
             } else if is_video {
@@ -378,7 +383,7 @@ pub fn run(config: Config, tx: TokioUnboundedSender<Event>, shutdown: Arc<Atomic
                     Some(a) => {
                         teardown(a);
                         if let Some(h) = &hold {
-                            h.feed.flush_audio();
+                            h.feed.flush();
                         }
                         *status.lock().expect("lock poisoned") = PlayStatus::Idle;
                         Ok(())

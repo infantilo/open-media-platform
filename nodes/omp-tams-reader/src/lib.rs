@@ -9,6 +9,7 @@
 pub mod decode;
 pub mod desk;
 pub mod export;
+pub mod frames;
 pub mod hold;
 pub mod lane;
 pub mod plan;

@@ -1,7 +1,8 @@
 //! Dauerausgang des Replay-Betriebs: die MXL-Flows bestehen, solange der Node läuft. Ein Takt gibt das **zuletzt
 //! gelieferte Bild** (vorher Schwarz) und den anstehenden Ton (sonst Stille) aus. Die Wiedergaben liefern in diesen
 //! Puffer, statt selbst MXL-Ausgänge auf- und abzubauen — ein angeschlossener Mischer verliert das Signal nie.
-//! Preis: höchstens ein Bild bzw. ein Tonblock zusätzliche Verzögerung.
+//! Die Bilder werden nach ihrer Ausgabezeit zugeordnet (nicht „das neueste“), sonst schwebten zwei Takte gegeneinander
+//! und es gäbe doppelte und fehlende Bilder. Preis: rund 0,1 s zusätzliche Verzögerung.
 
 use crate::lane;
 use crate::plan;
@@ -17,21 +18,45 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 /// Vorlauf, mit dem der Takt der Uhr voraus schreibt.
-const LEAD_NS: u64 = 100_000_000;
+const LEAD_NS: u64 = 60_000_000;
+/// So viele noch nicht gezeigte Bilder werden höchstens gehalten.
+const PICTURES_MAX: usize = 16;
 /// Höchstens so viel Ton wird gepuffert; Älteres fällt weg (kein wachsender Versatz).
 const AUDIO_MAX_S: usize = 1;
 const BLOCK_SAMPLES: usize = 480;
 
 /// Was die laufende Wiedergabe zuletzt geliefert hat.
+type Picture = (gst::Buffer, gst::Caps);
+
+#[derive(Default)]
+struct Pictures {
+    /// (Ausgabezeit der Wiedergabe, Bild)
+    queue: VecDeque<(u64, Picture)>,
+    shown: Option<Picture>,
+}
+
 #[derive(Default)]
 pub struct Feed {
-    picture: Mutex<Option<(gst::Buffer, gst::Caps)>>,
+    pictures: Mutex<Pictures>,
     audio: Mutex<VecDeque<u8>>,
 }
 
 impl Feed {
+    /// Ein Bild der Wiedergabe; seine Ausgabezeit steht als TAI im Puffer.
     pub fn picture(&self, buffer: gst::Buffer, caps: gst::Caps) {
-        *self.picture.lock().expect("lock poisoned") = Some((buffer, caps));
+        let tai = buffer.meta::<gst::ReferenceTimestampMeta>().map_or(0, |m| m.timestamp().nseconds());
+        let mut p = self.pictures.lock().expect("lock poisoned");
+        p.queue.push_back((tai, (buffer, caps)));
+        let over = p.queue.len().saturating_sub(PICTURES_MAX);
+        p.queue.drain(..over);
+    }
+    /// Das jüngste Bild, dessen Ausgabezeit bis `cutoff` liegt; sonst das zuletzt gezeigte.
+    fn picture_for(&self, cutoff: u64) -> Option<Picture> {
+        let mut p = self.pictures.lock().expect("lock poisoned");
+        while p.queue.front().is_some_and(|(tai, _)| *tai <= cutoff) {
+            p.shown = p.queue.pop_front().map(|(_, picture)| picture);
+        }
+        p.shown.clone()
     }
     pub fn audio(&self, bytes: &[u8], max: usize) {
         let mut q = self.audio.lock().expect("lock poisoned");
@@ -40,7 +65,8 @@ impl Feed {
         q.drain(..over);
     }
     /// Ton einer abgebrochenen Wiedergabe verwerfen.
-    pub fn flush_audio(&self) {
+    pub fn flush(&self) {
+        self.pictures.lock().expect("lock poisoned").queue.clear();
         self.audio.lock().expect("lock poisoned").clear();
     }
     /// Genau `len` Byte: Anstehendes, mit Stille aufgefüllt.
@@ -83,8 +109,22 @@ fn source(pipeline: &gst::Pipeline) -> Result<(gst_app::AppSrc, gst::Element), S
     Ok((src, ident))
 }
 
+/// Setzt Zeit und Ausgabe-TAI. Ein gehaltenes Bild trägt noch die TAI der Wiedergabe: die muss weg, sonst schriebe
+/// der MXL-Ausgang es immer wieder an dieselbe Stelle und der Flow stünde still.
+fn stamp(b: &mut gst::BufferRef, running: u64, step_ns: u64, tai: u64) {
+    b.set_pts(gst::ClockTime::from_nseconds(running));
+    b.set_dts(gst::ClockTime::NONE);
+    b.set_duration(gst::ClockTime::from_nseconds(step_ns));
+    while let Some(old) = b.meta_mut::<gst::ReferenceTimestampMeta>() {
+        if old.remove().is_err() {
+            break;
+        }
+    }
+    gst::ReferenceTimestampMeta::add(b, &tai_reference_caps(), gst::ClockTime::from_nseconds(tai), gst::ClockTime::NONE);
+}
+
 /// Gibt Puffer im festen Raster aus, bis `stop`.
-fn pace(pipeline: &gst::Pipeline, src: &gst_app::AppSrc, step_ns: u64, stop: &AtomicBool, mut next: impl FnMut() -> (gst::Buffer, gst::Caps)) {
+fn pace(pipeline: &gst::Pipeline, src: &gst_app::AppSrc, step_ns: u64, stop: &AtomicBool, mut next: impl FnMut(u64) -> (gst::Buffer, gst::Caps)) {
     let mut at = tai_now_ns() + LEAD_NS;
     let mut current: Option<gst::Caps> = None;
     while !stop.load(Ordering::Relaxed) {
@@ -97,14 +137,8 @@ fn pace(pipeline: &gst::Pipeline, src: &gst_app::AppSrc, step_ns: u64, stop: &At
             std::thread::sleep(std::time::Duration::from_millis(10));
             continue;
         };
-        let (mut buffer, caps) = next();
-        {
-            let b = buffer.make_mut();
-            b.set_pts(gst::ClockTime::from_nseconds(running));
-            b.set_dts(gst::ClockTime::NONE);
-            b.set_duration(gst::ClockTime::from_nseconds(step_ns));
-            gst::ReferenceTimestampMeta::add(b, &tai_reference_caps(), gst::ClockTime::from_nseconds(at), gst::ClockTime::NONE);
-        }
+        let (mut buffer, caps) = next(at);
+        stamp(buffer.make_mut(), running, step_ns, at);
         if current.as_ref() != Some(&caps) {
             src.set_caps(Some(&caps));
             current = Some(caps);
@@ -125,6 +159,8 @@ impl Hold {
     pub fn start(ctx: &Arc<MxlContext>, f: &Format) -> Result<Hold, String> {
         let pipeline = gst::Pipeline::new();
         let (vsrc, vident) = source(&pipeline)?;
+        // Platz für den ganzen Vorlauf, sonst bestimmte die volle Warteschlange den Zeitpunkt der Bildwahl
+        vsrc.set_max_bytes(u64::from(f.width) * u64::from(f.height) * 3 / 2 * 6);
         let (asrc, aident) = source(&pipeline)?;
         let video = MxlVideoOutput::new(&pipeline, &vident, ctx.clone(), &f.video_flow_id, &f.label, f.width, f.height, f.fps_num, f.fps_den, Arc::new(AtomicU64::new(0)))?;
         video.set_active(true);
@@ -153,11 +189,12 @@ impl Hold {
         let mut threads = Vec::new();
         let (p, fd, st, period) = (pipeline.clone(), feed.clone(), stop.clone(), plan::period_ns(f.fps_num, f.fps_den) as u64);
         threads.push(std::thread::spawn(move || {
-            pace(&p, &vsrc, period, &st, || fd.picture.lock().expect("lock poisoned").clone().unwrap_or_else(|| (black.clone(), black_caps.clone())));
+            // ein Bild Abstand hinter dem Vorlauf: die Wiedergabe liefert ihr Bild zu dessen Ausgabezeit
+            pace(&p, &vsrc, period, &st, |at| fd.picture_for(at.saturating_sub(LEAD_NS + period)).unwrap_or_else(|| (black.clone(), black_caps.clone())));
         }));
         let (p, fd, st, step) = (pipeline.clone(), feed.clone(), stop.clone(), BLOCK_SAMPLES as u64 * 1_000_000_000 / f.sample_rate.max(1) as u64);
         threads.push(std::thread::spawn(move || {
-            pace(&p, &asrc, step, &st, || (gst::Buffer::from_mut_slice(fd.take_audio(BLOCK_SAMPLES * bytes_per_frame)), audio_caps.clone()));
+            pace(&p, &asrc, step, &st, |_| (gst::Buffer::from_mut_slice(fd.take_audio(BLOCK_SAMPLES * bytes_per_frame)), audio_caps.clone()));
         }));
         let audio_max = AUDIO_MAX_S * f.sample_rate as usize * bytes_per_frame;
         Ok(Hold { feed, audio_max, pipeline, stop, threads, _video: video, _audio: audio })
@@ -179,13 +216,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_held_picture_gets_exactly_the_new_output_time() {
+        gst::init().unwrap();
+        let mut held = gst::Buffer::with_size(4).unwrap();
+        stamp(held.make_mut(), 1, 40, 1000);
+        let mut again = held.clone();
+        stamp(again.make_mut(), 2, 40, 2000);
+        let times: Vec<u64> = again.iter_meta::<gst::ReferenceTimestampMeta>().map(|m| m.timestamp().nseconds()).collect();
+        assert_eq!(times, vec![2000]);
+    }
+
+    #[test]
+    fn pictures_follow_their_output_time_not_the_arrival() {
+        gst::init().unwrap();
+        let f = Feed::default();
+        let caps = gst::Caps::builder("video/x-raw").build();
+        let at = |tai: u64, byte: u8| {
+            let mut b = gst::Buffer::from_slice([byte]);
+            stamp(b.make_mut(), 0, 40, tai);
+            f.picture(b, caps.clone());
+        };
+        let shown = |cutoff| f.picture_for(cutoff).map(|(b, _)| b.map_readable().unwrap()[0]);
+        assert_eq!(shown(100), None);
+        at(100, 1);
+        at(140, 2);
+        assert_eq!(shown(99), None);
+        assert_eq!(shown(100), Some(1), "zwei Bilder liegen vor, gezeigt wird das fällige");
+        assert_eq!(shown(139), Some(1));
+        assert_eq!(shown(140), Some(2));
+        assert_eq!(shown(500), Some(2), "das letzte Bild bleibt stehen");
+    }
+
+    #[test]
     fn audio_is_padded_with_silence_and_bounded() {
         let f = Feed::default();
         assert_eq!(f.take_audio(4), vec![0; 4]);
         f.audio(&[1, 2, 3, 4, 5, 6], 4);
         assert_eq!(f.take_audio(6), vec![3, 4, 5, 6, 0, 0], "Älteres fällt weg, Rest ist Stille");
         f.audio(&[9], 4);
-        f.flush_audio();
+        f.flush();
         assert_eq!(f.take_audio(1), vec![0]);
     }
 }

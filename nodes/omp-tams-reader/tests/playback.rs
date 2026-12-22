@@ -417,11 +417,14 @@ fn play_clips(client: Arc<Client>, clips: Vec<Clip>, speed: Arc<Speed>, control:
         let sink = Sink { pipeline: pipeline.clone(), src, shift_ns: 0, course: Course { start_ns: clips[0].start_ns, end_ns: None }, ctl: ctl.clone(), stats: stats.clone() };
         let (tx, rx) = sync_channel(2);
         let (c, list, ctl2, st2) = (client.clone(), clips.clone(), ctl.clone(), stats.clone());
-        let fetch = std::thread::spawn(move || replay::fetch_clips(&c, &list, video, &tx, &ctl2, &st2));
+        // Die Bildspur liest selbst (wahlfrei), nur der Ton hat einen Holer
+        let fetch = std::thread::spawn(move || if !video { replay::fetch_clips(&c, &list, video, &tx, &ctl2, &st2) });
+        let client2 = client.clone();
         let (list, map2, speed2) = (clips.clone(), map.clone(), speed.clone());
         let play = std::thread::spawn(move || {
             if video {
-                replay::play_video(&sink, &list, rx, FRAME, GapMode::Hold, &speed2, &map2)
+                drop(rx);
+                replay::play_video(&sink, client2, &list, FRAME, GapMode::Hold, &speed2, &map2, None)
             } else {
                 replay::play_audio(&sink, &list, rx, 48000, 2, &map2)
             }
@@ -497,11 +500,41 @@ fn replay_clips_in_sequence_with_slow_motion_freeze_and_step() {
         std::thread::sleep(Duration::from_millis(2500));
         let held = stats.frames_out.load(Ordering::Relaxed);
         assert!(held > 30, "im Standbild muss weiter ausgegeben werden: {held}");
-        s.step();
+        s.jog(1);
         std::thread::sleep(Duration::from_millis(300));
         s.set(100);
     });
     assert!(v.len() > 25 + 30, "Standbild + Clip: {}", v.len());
     assert_cadence(&v, FRAME, "Standbild");
+
+    // Rückwärts: beide Clips ab dem Ende, lückenlos, ohne Ton
+    let (v, a) = play_clips(c.clone(), clips.clone(), speed(-100), |_, _| {});
+    assert_eq!(v.len(), 50, "rückwärts");
+    assert_cadence(&v, FRAME, "Replay -100 %");
+    assert!(a.is_empty(), "rückwärts ist stumm: {}", a.len());
+    let (v, _) = play_clips(c.clone(), clips.clone(), speed(-50), |_, _| {});
+    assert_eq!(v.len(), 100, "rückwärts in Zeitlupe");
+
+    // Aufnahmezeit, die am Ausgang steht: rückwärts über eine Segmentgrenze (Segmente zu 2 s) und Jog in beide Richtungen
+    let (v, _) = play_clips(c.clone(), vec![clip(3 * S / 2, S)], speed(0), |s, _| {
+        std::thread::sleep(Duration::from_millis(1500));
+        let at = || s.last_position().unwrap().1;
+        let first = at();
+        let wait = || std::thread::sleep(Duration::from_millis(1200));
+        s.jog(20);
+        wait();
+        assert_eq!((at() - first + FRAME / 2) / FRAME, 20, "Jog vor");
+        s.jog(-15);
+        wait();
+        assert_eq!((at() - first + FRAME / 2) / FRAME, 5, "Jog zurück");
+        s.jog(-1000);
+        wait();
+        assert!((at() - first).abs() < FRAME / 2, "Jog endet am Clipanfang");
+        s.jog(1000);
+        wait();
+        assert!(at() < vlo + 5 * S / 2 && at() >= vlo + 5 * S / 2 - FRAME, "Jog endet am Clipende: {}", at() - vlo);
+        s.set(-200);
+    });
+    assert!(!v.is_empty());
     std::fs::remove_dir_all(&dir).ok();
 }

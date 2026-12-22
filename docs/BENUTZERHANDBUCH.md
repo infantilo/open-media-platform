@@ -3492,10 +3492,11 @@ Der Node **Replay** spielt Ausschnitte aus Aufnahmen im Medienspeicher (TAMS) ab
 1. **Kameras einrichten:** im Bedienfeld unten **Kameras** öffnen, **Kamera hinzufügen**, Name sowie Video- und Ton-Aufnahme wählen, **Kameras speichern**.
 2. **Ausgänge verbinden:** **Video** und **Audio** des Replay-Nodes wie jede Quelle zum Mischer schalten. Sie bestehen dauerhaft: vor dem ersten Abspielen Schwarz, danach bleibt das letzte Bild stehen.
 3. **Ereignis markieren:** **In** und **Out** drücken (Tasten `I`, `O`) oder **Letzte 5/10/20/30 s**. Ein Ereignis ist ein Zeitbereich und gilt für alle Kameras.
-4. **Abspielen:** Kamera wählen (Tasten `1`–`9`), Tempo wählen (100/50/33/25 % oder Regler 0–200 %), **▶ Abspielen**. **Standbild** (Leertaste), **Einzelbild** (`→`), **Stopp**.
+4. **Abspielen:** Kamera wählen (Tasten `1`–`9`), Tempo wählen, **▶ Abspielen**. Vorwärts 25/33/50/100 %, rückwärts −25/−50/−100 %, Regler −200 bis 200 %. **Standbild** (Leertaste), **Stopp**. Tasten: `J` rückwärts, `K` Standbild, `L` vorwärts. Bei negativem Tempo beginnt die Wiedergabe am **Ende** des Ereignisses.
+   **Jog (bildweise):** am **Jog**-Streifen ziehen oder das Mausrad darüber drehen, **◀ Bild** / **Bild ▶** oder `←` `→` (mit Umschalt zehn Bilder). Jog hält die Wiedergabe an; nach ihrem Ende öffnet er die letzte Stelle wieder. Er bleibt innerhalb der gewählten Ereignisse.
 5. **Nacharbeiten:** Ereignisse umbenennen, In/Out um 1 s verschieben, löschen (zweiter Klick bestätigt). Mehrere ankreuzen und **Auswahl nacheinander** abspielen.
 
-**Grenzen:** Ton läuft nur bei 100 %. Zeitlupe wiederholt Bilder (keine Zwischenbildberechnung), Zeitraffer lässt Bilder aus. Kein Sprungrad (Jog/Shuttle) und kein Rückwärtslauf. Der Dauerausgang verzögert um höchstens ein Bild. Die Aufnahme liegt je nach Segmentlänge einige Sekunden hinter live; ganz frische Sekunden sind noch nicht abspielbar. Ein Ereignis ist nur abspielbar, solange die Aufnahme im Speicher aufbewahrt wird. Geprüft am Testspeicher, **nicht an einem echten Speicher**.
+**Grenzen:** Ton läuft nur bei 100 % vorwärts. Zeitlupe wiederholt Bilder (keine Zwischenbildberechnung), Zeitraffer lässt Bilder aus. Jog gibt es im Bedienfeld, nicht als eigenes Hardware-Rad. Der Dauerausgang verzögert um rund 0,1 s. Für Rückwärtslauf und Jog liegen bis zu drei dekodierte Segmente im Arbeitsspeicher (1080p25, 2-s-Segmente: etwa 0,5 GB); in 1080p nicht gemessen. Die Aufnahme liegt je nach Segmentlänge einige Sekunden hinter live; ganz frische Sekunden sind noch nicht abspielbar. Ein Ereignis ist nur abspielbar, solange die Aufnahme im Speicher aufbewahrt wird. Geprüft am Testspeicher, **nicht an einem echten Speicher**.
 
 ## 10l. Streaming-Ausgang (RTMP, HLS, DASH)
 

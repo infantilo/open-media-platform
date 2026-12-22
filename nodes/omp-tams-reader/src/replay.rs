@@ -1,25 +1,29 @@
-//! Replay-Wiedergabe: mehrere Clips nahtlos nacheinander, Geschwindigkeit 0…200 % zur Laufzeit, Einzelbild.
+//! Replay-Wiedergabe: mehrere Clips nahtlos nacheinander, Geschwindigkeit −200…200 % zur Laufzeit (negativ =
+//! rückwärts), bildweiser Vor- und Rücklauf (Jog) im Standbild.
 //!
 //! Der Ausgang läuft in festem Bildraster weiter; die **Quellposition** rückt je Ausgabebild um `Raster × Tempo` vor.
 //! Bei 50 % erscheint so jedes Quellbild zweimal, bei 0 % steht das Bild (Ausgabe läuft weiter), bei 200 % entfällt
 //! jedes zweite. Es wird nicht zwischen Bildern interpoliert. Ton gibt es nur bei genau 100 %: ein Clip, dessen Tempo
 //! einmal abweicht, bleibt bis zu seinem Ende stumm.
 
-use crate::decode::{decode_audio, decode_video};
+use crate::decode::decode_audio;
+use crate::frames::{Frames, Lookup};
 use crate::lane::{self, Control, Course, Emit, Fetched, GapMode, Sink, Stats};
-use crate::plan;
 use gstreamer as gst;
 use omp_mediaio::timebase::tai_now_ns;
 use omp_tams::client::Client;
 use std::collections::HashMap;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::time::Duration;
 
-pub const MAX_PERCENT: u32 = 200;
+pub const MAX_PERCENT: i32 = 200;
 /// Vorlauf des ersten Bildes bzw. nach einem Stocken (ns).
-const LEAD_NS: u64 = 500_000_000;
+const LEAD_NS: u64 = 100_000_000;
+/// So weit läuft die Ausgabe der Uhr höchstens voraus (= Reaktionszeit auf Bedienung).
+const VIDEO_AHEAD_NS: u64 = 80_000_000;
+const AUDIO_AHEAD_NS: u64 = 150_000_000;
 
 /// Ein Stück der Aufnahme einer Kamera.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,27 +36,36 @@ pub struct Clip {
 
 #[derive(Default)]
 pub struct Speed {
-    percent: AtomicU32,
-    steps: AtomicU32,
+    percent: AtomicI32,
+    jog: AtomicI32,
+    last: Mutex<Option<(usize, i128)>>,
 }
 
 impl Speed {
-    pub fn start(&self, percent: u32) {
+    pub fn start(&self, percent: i32) {
         self.set(percent);
-        self.steps.store(0, Ordering::Relaxed);
+        self.jog.store(0, Ordering::Relaxed);
     }
-    pub fn set(&self, percent: u32) {
-        self.percent.store(percent.min(MAX_PERCENT), Ordering::Relaxed);
+    /// Negativ = rückwärts.
+    pub fn set(&self, percent: i32) {
+        self.percent.store(percent.clamp(-MAX_PERCENT, MAX_PERCENT), Ordering::Relaxed);
     }
-    pub fn percent(&self) -> u32 {
+    pub fn percent(&self) -> i32 {
         self.percent.load(Ordering::Relaxed)
     }
-    /// Im Standbild um ein Bild weiter.
-    pub fn step(&self) {
-        self.steps.fetch_add(1, Ordering::Relaxed);
+    /// Im Standbild um `frames` Bilder vor (positiv) oder zurück.
+    pub fn jog(&self, frames: i32) {
+        self.jog.fetch_add(frames, Ordering::Relaxed);
     }
-    fn take_step(&self) -> bool {
-        self.steps.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_ok()
+    fn take_jog(&self) -> i32 {
+        self.jog.swap(0, Ordering::Relaxed)
+    }
+    fn remember(&self, clip: usize, position: i128) {
+        *self.last.lock().expect("lock poisoned") = Some((clip, position));
+    }
+    /// Zuletzt gezeigte Stelle (Clip, Aufnahmezeit).
+    pub fn last_position(&self) -> Option<(usize, i128)> {
+        *self.last.lock().expect("lock poisoned")
     }
 }
 
@@ -65,7 +78,7 @@ pub struct ClipMap {
 
 impl ClipMap {
     fn begin(&self, clip: usize, shift: Option<i128>) {
-        self.shift.lock().expect("lock poisoned").insert(clip, shift);
+        self.shift.lock().expect("lock poisoned").entry(clip).or_insert(shift);
         self.video_clip.store(clip, Ordering::Relaxed);
     }
     fn mute(&self, clip: usize) {
@@ -102,80 +115,110 @@ fn next_out(planned: Option<u64>, now: u64) -> u64 {
     }
 }
 
-pub fn play_video(sink: &Sink, clips: &[Clip], rx: Receiver<Fetched>, period_ns: i128, gap: GapMode, speed: &Speed, map: &ClipMap) {
+/// Bildspur: wahlfrei über den Bildspeicher ([`crate::frames`]), dadurch vorwärts, rückwärts und bildweise. `resume`
+/// (Clip, Aufnahmezeit) setzt an einer früheren Stelle an (Jog nach dem Ende einer Wiedergabe).
+#[allow(clippy::too_many_arguments)]
+pub fn play_video(sink: &Sink, client: Arc<Client>, clips: &[Clip], period_ns: i128, gap: GapMode, speed: &Speed, map: &ClipMap, resume: Option<(usize, i128)>) {
+    let mut source = Frames::new(client, clips.to_vec(), period_ns, sink.ctl.clone(), sink.stats.clone());
+    let tol = period_ns / 4;
+    let entry = |clip: usize, backwards: bool| if backwards { clips[clip].end_ns - period_ns / 2 } else { clips[clip].start_ns };
+    let backwards = speed.percent() < 0;
+    let first = if backwards { clips.len() - 1 } else { 0 };
+    let resume = resume.filter(|(c, _)| *c < clips.len());
+    let (mut clip, mut position) = resume.unwrap_or_else(|| (first, entry(first, backwards)));
+    let mut entered = false;
     let mut caps_set: Option<gst::Caps> = None;
     let mut out: Option<u64> = None;
-    let mut clip = usize::MAX;
-    let mut position = 0i128;
     let mut black: Option<gst::Buffer> = None;
-    let mut stopped = false;
-    while !stopped && !sink.ctl.stop.load(Ordering::Relaxed) {
-        let seg = match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(s) => s,
-            Err(RecvTimeoutError::Timeout) => continue,
-            Err(RecvTimeoutError::Disconnected) => break,
-        };
-        let (number, start, end) = (seg.clip, seg.start_ns, seg.end_ns);
-        let result = decode_video(seg.data, |sample, rel| {
-            let t = plan::frame_time_ns(seg.base_ns, rel);
-            let tt = t + period_ns / 4;
-            if !plan::within(tt, Some(start), Some(end)) || !within_clip(clips, number, tt) {
-                return true;
-            }
-            let (Some(buf), Some(caps)) = (sample.buffer_owned(), sample.caps_owned()) else { return true };
-            if clip != number {
-                clip = number;
-                position = t;
-                let at = next_out(out, tai_now_ns());
-                out = Some(at);
-                map.begin(number, (speed.percent() == 100).then(|| at as i128 - t));
-            }
-            while position < t + period_ns * 3 / 4 {
-                if sink.ctl.stop.load(Ordering::Relaxed) {
-                    stopped = true;
-                    return false;
-                }
-                let percent = speed.percent();
-                if percent != 100 {
-                    map.mute(number);
-                }
-                if percent == 0 && speed.take_step() {
-                    position += period_ns;
-                    if position >= t + period_ns * 3 / 4 {
-                        break;
-                    }
-                }
-                // Lücke in der Aufnahme: letztes bzw. schwarzes Bild, bis die Position aufgeholt hat
-                let hole = gap == GapMode::Black && t - position > period_ns * 3 / 2;
-                let picture = if hole {
-                    if black.is_none() {
-                        black = lane::black_i420(&caps);
-                    }
-                    black.clone().unwrap_or_else(|| buf.clone())
-                } else {
-                    buf.clone()
-                };
-                let at = next_out(out, tai_now_ns());
-                match sink.emit(&mut caps_set, picture, &caps, at as i128, period_ns) {
-                    Emit::Stopped => {
-                        stopped = true;
-                        return false;
-                    }
-                    Emit::Pushed => {
-                        sink.stats.frames_out.fetch_add(1, Ordering::Relaxed);
-                    }
-                    Emit::Late => {}
-                }
-                out = Some(at + period_ns as u64);
-                position += period_ns * percent as i128 / 100;
-            }
-            true
-        });
-        if let Err(e) = result
-            && !sink.ctl.stop.load(Ordering::Relaxed)
-        {
-            sink.stats.error(format!("Video dekodieren: {e}"));
+    while !sink.ctl.stop.load(Ordering::Relaxed) {
+        // knapp vor der Uhr bleiben, damit Tempowechsel und Jog sofort sichtbar werden
+        if out.is_some_and(|t| t > tai_now_ns() + VIDEO_AHEAD_NS) {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
         }
+        let percent = speed.percent();
+        if percent == 0 && entered {
+            position += i128::from(speed.take_jog()) * period_ns;
+        }
+        let (start, end) = (clips[clip].start_ns, clips[clip].end_ns);
+        if position + tol >= end {
+            if clip + 1 < clips.len() {
+                clip += 1;
+                position = entry(clip, false);
+                entered = false;
+            } else if percent > 0 {
+                break;
+            } else {
+                position = end - period_ns / 2;
+            }
+            continue;
+        }
+        if position + tol < start {
+            if clip > 0 {
+                clip -= 1;
+                position = entry(clip, true);
+                entered = false;
+            } else if percent < 0 {
+                break;
+            } else {
+                position = start;
+            }
+            continue;
+        }
+        let picture = match source.at(clip, position, percent < 0) {
+            Lookup::Picture(p) => p,
+            Lookup::Wait => {
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            // Die Aufnahme endet vor dem Ende des Clips
+            Lookup::Past(last_end) => {
+                if percent > 0 {
+                    position = end;
+                } else if last_end - period_ns / 2 + tol >= start {
+                    position = last_end - period_ns / 2;
+                } else {
+                    position = start - period_ns; // nichts von diesem Clip vorhanden
+                }
+                continue;
+            }
+        };
+        let at = next_out(out, tai_now_ns());
+        if !entered {
+            entered = true;
+            position = picture.time;
+            map.begin(clip, (percent == 100).then(|| at as i128 - position));
+            if percent < 0 {
+                // rückwärts in Zeitlupe soll auch das erste (oberste) Bild so lange stehen wie alle anderen
+                position += (period_ns * i128::from(100 + percent.max(-100)) / 100).min(period_ns / 2);
+            }
+        }
+        // im Standbild steht die Position genau auf dem gezeigten Bild (Jog zählt von dort)
+        if percent == 0 && !picture.hole {
+            position = picture.time;
+        }
+        if percent != 100 {
+            map.mute(clip);
+        }
+        speed.remember(clip, position);
+        // Lücke in der Aufnahme: letztes bzw. schwarzes Bild
+        let frame = if picture.hole && gap == GapMode::Black {
+            if black.is_none() {
+                black = lane::black_i420(&picture.caps);
+            }
+            black.clone().unwrap_or(picture.buffer)
+        } else {
+            picture.buffer
+        };
+        match sink.emit(&mut caps_set, frame, &picture.caps, at as i128, period_ns) {
+            Emit::Stopped => break,
+            Emit::Pushed => {
+                sink.stats.frames_out.fetch_add(1, Ordering::Relaxed);
+            }
+            Emit::Late => {}
+        }
+        out = Some(at + period_ns as u64);
+        position += period_ns * i128::from(percent) / 100;
     }
     // gibt die Tonspur frei, falls sie noch auf spätere Clips wartet
     map.video_clip.store(usize::MAX, Ordering::Relaxed);
@@ -211,6 +254,17 @@ pub fn play_audio(sink: &Sink, clips: &[Clip], rx: Receiver<Fetched>, rate: u32,
                 std::thread::sleep(Duration::from_millis(10));
             };
             let Some(shift) = shift else { return true };
+            // erst kurz vor der Ausgabe übergeben: nach Standbild/Tempowechsel soll kein Ton nachlaufen
+            while (t + shift) > (tai_now_ns() + AUDIO_AHEAD_NS) as i128 {
+                if sink.ctl.stop.load(Ordering::Relaxed) {
+                    stopped = true;
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if map.get(number) != Some(Some(shift)) {
+                return true;
+            }
             let n = buf.size() as u64 / (4 * channels.max(1) as u64);
             match sink.emit(&mut caps_set, buf, &caps, t + shift, ns_of(n)) {
                 Emit::Stopped => {
@@ -238,14 +292,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn speed_is_limited_and_steps_are_consumed_once() {
+    fn speed_is_limited_in_both_directions_and_jog_adds_up() {
         let s = Speed::default();
         s.start(500);
         assert_eq!(s.percent(), MAX_PERCENT);
-        assert!(!s.take_step());
-        s.step();
-        assert!(s.take_step());
-        assert!(!s.take_step());
+        s.set(-500);
+        assert_eq!(s.percent(), -MAX_PERCENT);
+        s.jog(3);
+        s.jog(-5);
+        assert_eq!(s.take_jog(), -2);
+        assert_eq!(s.take_jog(), 0);
     }
 
     #[test]

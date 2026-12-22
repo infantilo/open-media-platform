@@ -3446,10 +3446,11 @@ The **Replay** node plays clips from recordings in the media store (TAMS), inclu
 1. **Set up cameras:** open **Cameras** at the bottom of the panel, add a camera, choose name, video and audio recording, save.
 2. **Connect outputs:** route the replay node's **Video** and **Audio** to the mixer like any source. They exist permanently: black before the first playback, afterwards the last picture stays.
 3. **Mark an event:** press **In** and **Out** (keys `I`, `O`) or **Last 5/10/20/30 s**. An event is a time range and applies to all cameras.
-4. **Play:** choose camera (keys `1`–`9`) and speed (100/50/33/25 % or slider 0–200 %), then play. **Freeze** (space), **single frame** (`→`), **stop**.
+4. **Play:** choose camera (keys `1`–`9`) and speed, then play. Forward 25/33/50/100 %, reverse −25/−50/−100 %, slider −200 to 200 %. **Freeze** (space), **stop**. Keys: `J` reverse, `K` freeze, `L` forward. With a negative speed playback starts at the **end** of the event.
+   **Jog (frame by frame):** drag the **Jog** strip or use the mouse wheel over it, **◀ Frame** / **Frame ▶** or `←` `→` (ten frames with shift). Jog freezes playback; after it has ended, jog reopens the last position. It stays within the selected events.
 5. **Edit:** rename events, move in/out by 1 s, delete (a second click confirms). Tick several and play them in sequence.
 
-**Limits:** audio at 100 % only. Slow motion repeats frames (no interpolation), fast motion skips frames. No jog/shuttle and no reverse. The permanent output adds at most one frame of delay. The recording trails live by a few seconds depending on segment length. An event stays playable only while the store keeps the recording. Tested against a test store, **not against a real one**.
+**Limits:** audio at 100 % forward only. Slow motion repeats frames (no interpolation), fast motion skips frames. Jog is part of the panel, not a hardware wheel. The permanent output adds about 0.1 s of delay. For reverse and jog up to three decoded segments are kept in memory (1080p25, 2 s segments: about 0.5 GB); not measured at 1080p. The recording trails live by a few seconds depending on segment length. An event stays playable only while the store keeps the recording. Tested against a test store, **not against a real one**.
 
 ## 10l. Streaming output (RTMP, HLS, DASH)
 

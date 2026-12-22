@@ -41,11 +41,16 @@ struct ReaderStore {
     replay: Option<Replay>,
 }
 
+/// Ereignisnummern und Kamera einer Wiedergabe.
+type LastPlay = Option<(Vec<u32>, usize)>;
+
 #[derive(Clone, Default)]
 struct Replay {
     desk: Arc<Mutex<Desk>>,
     /// JSON-Liste der im Speicher vorhandenen Flows (für die Kamerawahl)
     flows: Arc<Mutex<String>>,
+    /// Zuletzt gestartete Ereignisse und Kamera (für Jog nach dem Ende).
+    last: Arc<Mutex<LastPlay>>,
 }
 
 /// Flows für die Kamerawahl: nur, was das Pult braucht.
@@ -88,26 +93,42 @@ impl ReaderStore {
                 *d = next;
                 Ok(())
             }),
-            "replay.step" => {
-                self.handle.speed().step();
-                Ok(())
-            }
+            "replay.step" => self.jog(r, 1),
+            "replay.jog" => self.jog(r, args.get("frames").and_then(Value::as_f64).unwrap_or(0.0).clamp(-10_000.0, 10_000.0) as i32),
             "replay.play" => (|| {
                 if let Some(p) = &self.config_problem {
                     return Err(msg(format!("kein TAMS-Speicher eingerichtet: {p}")));
                 }
                 let ids: Vec<u32> = text("events").split(',').filter(|s| !s.trim().is_empty()).map(|s| s.trim().parse()).collect::<Result<_, _>>().map_err(|_| msg("events: Nummern, durch Komma getrennt".into()))?;
                 let camera = opt_num(args, "camera").max(0.0) as usize;
-                let percent = args.get("speed").and_then(Value::as_f64).unwrap_or(100.0).clamp(0.0, 200.0) as u32;
+                let percent = args.get("speed").and_then(Value::as_f64).unwrap_or(100.0).clamp(-200.0, 200.0) as i32;
                 let clips = desk().clips(&ids, camera).map_err(msg)?;
                 // ein neuer Abruf löst die laufende Wiedergabe ab
                 if self.handle.status() == PlayStatus::Playing || self.handle.status() == PlayStatus::Following {
                     self.handle.stop().map_err(msg)?;
                 }
-                self.handle.start(Request::Replay { clips, percent }).map_err(msg)
+                self.handle.start(Request::Replay { clips, percent, resume: None }).map_err(msg)?;
+                *r.last.lock().expect("lock poisoned") = Some((ids, camera));
+                Ok(())
             })(),
             _ => return None,
         })
+    }
+
+    /// Bildweise vor/zurück. Läuft gerade etwas, hält es an; sonst wird die letzte Wiedergabe an der zuletzt
+    /// gezeigten Stelle als Standbild wieder geöffnet.
+    fn jog(&self, r: &Replay, frames: i32) -> Result<(), InvokeError> {
+        let speed = self.handle.speed();
+        if self.handle.status() == PlayStatus::Playing {
+            speed.set(0);
+        } else {
+            let last = r.last.lock().expect("lock poisoned").clone();
+            let (ids, camera) = last.ok_or_else(|| InvokeError::Message("noch nichts abgespielt".into()))?;
+            let clips = r.desk.lock().expect("lock poisoned").clips(&ids, camera).map_err(InvokeError::Message)?;
+            self.handle.start(Request::Replay { clips, percent: 0, resume: speed.last_position() }).map_err(InvokeError::Message)?;
+        }
+        speed.jog(frames);
+        Ok(())
     }
 
     fn desk_json(r: &Replay) -> String {
@@ -222,6 +243,7 @@ impl ParamStore for ReaderStore {
                 method("replay.last", &[("seconds", Number)]),
                 method("replay.play", &[("events", Text), ("camera", Number), ("speed", Number)]),
                 method("replay.step", &[]),
+                method("replay.jog", &[("frames", Number)]),
                 method("replay.rename", &[("id", Number), ("name", Text)]),
                 method("replay.trim", &[("id", Number), ("inSeconds", Number), ("outSeconds", Number)]),
                 method("replay.delete", &[("id", Number)]),
@@ -257,8 +279,8 @@ impl ParamStore for ReaderStore {
 
     fn set(&self, name: &str, value: Value) -> Result<(), SetError> {
         if name == "replay.speed" && self.replay.is_some() {
-            let percent = value.as_f64().filter(|v| (0.0..=200.0).contains(v)).ok_or(SetError::Unknown)?;
-            self.handle.speed().set(percent as u32);
+            let percent = value.as_f64().filter(|v| (-200.0..=200.0).contains(v)).ok_or(SetError::Unknown)?;
+            self.handle.speed().set(percent as i32);
             return Ok(());
         }
         Err(SetError::ReadOnly)
