@@ -767,10 +767,11 @@ on the right their versions, executions and open tasks.
 - **"If something goes wrong"** (in the same form): repeat
   automatically (count, pause, increasing interval), maximum run time and
   a step that undoes the effect on a later error.
-- **"⚡ Trigger"** (toolbar): start the process automatically,
-  e.g. when an asset is created or changes to "Ready". The
-  data of the event is then available as the start input.
-  Triggers only take effect once the version is published.
+- **"⚡ Triggers"** (toolbar): start the process automatically —
+  **on a schedule** (see 5a.2) or **on an event**, e.g. when an asset is
+  created or becomes "Ready". The data of the event or the scheduled
+  time is then available as start input. Triggers only take effect once
+  the version is published.
 - **"Advanced: settings as JSON"** at the end of each form is
   intended only for special cases.
 - **Save** creates the version as a draft.
@@ -970,6 +971,47 @@ A click on a hit likewise inserts it as a new argument.
 **Filter editor with several files:** *Input files* on the left lists the files in the order of the `-i` arguments
 (path or variable); pick file and track on each input block. *Check with ffmpeg* tests the chain with test signals
 (syntax, options, connections – not the real file formats); it also runs on apply.
+
+### 5a.2 Starting on a schedule
+
+In the **"⚡ Triggers"** dialog under **"On a schedule"** → **"+ Schedule"**. Several schedules are possible.
+
+| Kind | Setting |
+|---|---|
+| Daily | time of day |
+| Weekly | time of day and weekdays |
+| Every … | interval in minutes (1–1440), counted from midnight |
+| Once | date and time |
+
+- The **orchestrator's clock** applies. The "Next start" line is computed with this computer's clock.
+- Schedules apply to the **newest published version**; a time before publishing does not count.
+- A missed time (orchestrator down, restart) is **not made up**.
+- If the previous scheduled run is still running, the time is skipped — unless "Start even if …" is ticked.
+- **To switch it off:** deprecate the version or publish a new version without the schedule.
+- Steps can use `input.date` (YYYY-MM-DD), `input.time` (HH-MM) and `input.scheduledAt`. For manual starts, too, there are
+  `workflow.date` and `workflow.time` (start of the run) — e.g. for the target folder `archive/${workflow.date}`.
+
+### 5a.3 Step "File transfer"
+
+Copies or moves files between the storage locations of the **Files** tab (also across hosts) and waits until everything has arrived
+and has been confirmed by checksum. Building block **"File transfer"** under "Actions".
+
+- **Action:** copy or move (the source goes to the trash only after the copy has been verified).
+- **What to transfer:** either *specific files or folders* (one per line, can be picked with "Browse …") or *all matching files in
+  folders* with a **name pattern** (`*.mxf, *.mov`; case does not matter, no subfolders). With a pattern, files younger than the
+  **minimum age** (default 30 s) wait for the next run because they may still be being written. If nothing matches, the step
+  succeeds with 0 files. At most 500 files per run, oldest first.
+- **Target folder** is created if needed; variables are allowed.
+- **Existing file at the target:** give a new name, skip or overwrite.
+- **Output** for later steps: files transferred/skipped, bytes, target paths, full path of the first target file.
+- **Locks** (on air, recording, QC, assets) apply as for a manual transfer and are never overridden. With a pattern, locked files
+  are left in place (listed as "ausgelassen" in the transfer); with specific files the step fails.
+- **Rights:** publishing (and test-running a draft) requires the right to transfer files, for moves also to delete and restore files.
+- The run also appears under **Files → Transfers**. Cancelling the process execution cancels the transfer. A restart of the
+  orchestrator interrupts a running transfer; the step then fails (with "If something goes wrong → retry" it starts again).
+
+Example "move the inbox to the archive every night": schedule *daily 02:00*, one step *move*, pattern `*.mxf`, target folder
+`archive/${workflow.date}`.
 
 ## 5b. Assets
 

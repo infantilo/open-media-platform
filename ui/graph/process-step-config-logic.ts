@@ -43,6 +43,7 @@ export const STEP_TYPE_INFO: Record<string, StepTypeInfo> = {
   human_task: { label: tt("pscl.4ca08f"), group: "human", help: tt("pscl.774c40") },
   approval: { label: tt("pscl.c947f6"), group: "human", help: tt("pscl.5f3043") },
   subtitles: { label: tt("pscl.sub.label"), group: "action", help: tt("pscl.sub.help") },
+  file_transfer: { label: tt("pscl.ft.label"), group: "action", help: tt("pscl.ft.help") },
   task: { label: tt("pscl.e4fa94"), group: "action", help: tt("pscl.8faa35") },
   loop: { label: tt("pscl.6c5de6"), group: "flow", help: tt("pscl.2b4ae5") },
   event_trigger: { label: tt("pscl.3727f6"), group: "flow", help: tt("pscl.dcc732") },
@@ -127,6 +128,14 @@ export function outputFieldsFor(step: DraftStep): OutputField[] {
     case "media_function":
     case "subworkflow":
       return [{ path: "", label: tt("pscl.2f0304") }];
+    case "file_transfer":
+      return [
+        { path: "files", label: tt("pscl.ft.o.files") },
+        { path: "skipped", label: tt("pscl.ft.o.skipped") },
+        { path: "bytes", label: tt("pscl.ft.o.bytes") },
+        { path: "firstPath", label: tt("pscl.ft.o.firstPath") },
+        { path: "paths", label: tt("pscl.ft.o.paths") },
+      ];
     case "subtitles":
       return [
         { path: "srt", label: tt("pscl.sub.o.srt") },
@@ -137,6 +146,15 @@ export function outputFieldsFor(step: DraftStep): OutputField[] {
     default:
       return [];
   }
+}
+
+/** Start-Eingabe eines Zeitplan-Laufs (schedule.go). */
+export function scheduleInputFields(): OutputField[] {
+  return [
+    { path: "scheduledAt", label: tt("pscl.sched.at") },
+    { path: "date", label: tt("pscl.sched.date") },
+    { path: "time", label: tt("pscl.sched.time") },
+  ];
 }
 
 // ---- Auslöser (Event-Trigger, A8) -------------------------------------------------------------
@@ -317,6 +335,8 @@ export function variableOptions(def: DraftDefinition, stepId: string, triggerFie
     { path: "workflow.executionId", label: tt("pscl.b74155"), group: tt("pscl.5657ea") },
     { path: "workflow.correlationId", label: tt("pscl.44923c"), group: tt("pscl.5657ea") },
     { path: "workflow.retryCount", label: tt("pscl.a65a49"), group: tt("pscl.5657ea") },
+    { path: "workflow.date", label: tt("pscl.wfdate"), group: tt("pscl.5657ea") },
+    { path: "workflow.time", label: tt("pscl.wftime"), group: tt("pscl.5657ea") },
   );
   return out;
 }
@@ -1598,6 +1618,8 @@ export function missingConfig(step: DraftStep): string | null {
       return c.fromStep || (c.instanceId && (c.method || c.param)) ? null : tt("pscl.a400c0");
     case "notification":
       return c.subject ? null : tt("pscl.d92700");
+    case "file_transfer":
+      return c.srcRoot && c.dstRoot && ((Array.isArray(c.paths) && c.paths.length > 0) || c.pattern) ? null : tt("pscl.ft.missing");
     case "subtitles":
       return c.file || c.assetId ? null : tt("pscl.sub.missing");
     case "condition":

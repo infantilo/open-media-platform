@@ -1454,6 +1454,9 @@ func main() {
 	processEngine.Register(process.StepTypeMaterialize, materialize.Executor{Manager: matManager})
 	preflightSvc := materialize.Preflight{Manager: matManager, Starter: &materialize.Starter{Store: processStore, Engine: processEngine}}
 	processEngine.Register(process.StepTypeServiceCall, process.NewServiceCallExecutor(nodeHTTPClient))
+	if modules.Active("files") {
+		processEngine.Register(process.StepTypeFileTransfer, process.NewFileTransferExecutor(fileTransferSteps{files: filesMod}))
+	}
 	processEngine.Register(process.StepTypeSubtitles, process.NewSubtitleExecutor(newSubtitleSteps(assetStore, reviewMod.SubtitleNodes)))
 	processEngine.Register(process.StepTypeMediaFunction, process.NewMediaFunctionExecutor(process.NewRegistryNodeResolver(store), nodeHTTPClient))
 	processEngine.Register(process.StepTypeHumanTask, process.NewHumanTaskExecutor(processStore, process.NewRegistryNodeResolver(store), nodeHTTPClient))
@@ -1502,6 +1505,8 @@ func main() {
 		<-leaderCtx.Done()
 		processEngine.Shutdown()
 	})
+	// Zeitpläne der Prozesse (Kap. 124) — braucht kein JetStream, nur der Leader startet.
+	go runWhileLeader(ctx, clusterNode, process.NewScheduleRunner(processStore, processEngine).Run)
 	// Outbox-Relay/TriggerListener bleiben aus, wenn kein JetStream
 	// erreichbar ist (processJS == nil, s. o.) — Asset-State-Changes und
 	// Prozess-Ausführung selbst funktionieren unverändert weiter, nur

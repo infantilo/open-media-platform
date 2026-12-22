@@ -66,6 +66,11 @@ type TransferRequest struct {
 	Confirm   bool     `json:"confirm"`  // weiche Hinweise bestätigt
 	Force     bool     `json:"force"`    // harte Sperre umgehen (Recht files.force, Begründung Pflicht)
 	Reason    string   `json:"reason"`
+	// RefKey kennzeichnet den Auftraggeber (Prozess-Schritt), damit er seine Übertragung nach einem Neustart wiederfindet.
+	// Nicht über HTTP setzbar.
+	RefKey string `json:"-"`
+	// Omitted: vorab ausgelassene Dateien (Muster-Auswahl eines Prozesses), nur fürs Protokoll der Übertragung.
+	Omitted []TransferItem `json:"-"`
 }
 
 // TransferItem ist eine Zeile der Vorschau/des Ergebnisses: eine Datei (oder ein leerer Ordner).
@@ -469,8 +474,8 @@ func (m *Module) ExecTransfer(ctx context.Context, req TransferRequest, actor st
 		CreatedBy: actor, CreatedAt: now,
 	}
 	pj, _ := json.Marshal(req.Paths)
-	if _, err := m.db().ExecContext(ctx, `INSERT INTO file_transfers (id, mode, src_root_id, dst_root_id, src_paths, dst_dir, conflict, status, total_bytes, files_total, created_by, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, t.ID, t.Mode, t.SrcRootID, t.DstRootID, string(pj), t.DstDir, t.Conflict, t.Status, t.TotalBytes, t.FilesTotal, actor, now); err != nil {
+	if _, err := m.db().ExecContext(ctx, `INSERT INTO file_transfers (id, mode, src_root_id, dst_root_id, src_paths, dst_dir, conflict, status, total_bytes, files_total, created_by, created_at, ref_key)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, t.ID, t.Mode, t.SrcRootID, t.DstRootID, string(pj), t.DstDir, t.Conflict, t.Status, t.TotalBytes, t.FilesTotal, actor, now, req.RefKey); err != nil {
 		return Transfer{}, plan, err
 	}
 	rctx, cancel := context.WithCancel(context.Background())
@@ -569,6 +574,9 @@ func (m *Module) runTransfer(ctx context.Context, run *transferRun, plan Transfe
 	close(stop)
 
 	run.mu.Lock()
+	if len(req.Omitted) > 0 {
+		t.Items = append(append([]TransferItem{}, req.Omitted...), t.Items...) // vorn: die Liste wird beim Speichern gekürzt
+	}
 	fin := time.Now().UTC()
 	t.FinishedAt = &fin
 	switch {

@@ -71,6 +71,7 @@ import {
   stepTypeLabel,
   triggerKindForSubject,
   type TriggerKind,
+  scheduleInputFields,
   triggerKinds,
 } from "./process-step-config-logic.ts";
 function triggerGroupLabel(g: string): string {
@@ -79,6 +80,7 @@ function triggerGroupLabel(g: string): string {
   return v === k ? g : v;
 }
 import { openTriggerDialog, type TriggerDef } from "./trigger-dialog.ts";
+import type { ScheduleDef } from "./trigger-dialog-logic.ts";
 import { decisionLabel, openStepConfigModal } from "./process-step-config.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -239,6 +241,7 @@ export class ProcessEditor extends HTMLElement {
       const k = triggerKindForSubject(kinds, t.subject ?? "");
       if (k) out.push(...k.inputFields);
     }
+    if ((this.#def.schedules ?? []).length) out.push(...scheduleInputFields());
     return out;
   }
 
@@ -345,7 +348,7 @@ export class ProcessEditor extends HTMLElement {
     this.#toolbar.appendChild(stats);
 
     const trigBtn = document.createElement("button");
-    const nTrig = (this.#def.triggers ?? []).length;
+    const nTrig = (this.#def.triggers ?? []).length + (this.#def.schedules ?? []).length;
     trigBtn.textContent = nTrig ? tt("pe.b1ca0c", { p0: nTrig }) : tt("pe.5528e3");
     trigBtn.title = tt("pe.c979b7");
     trigBtn.setAttribute("data-role", "process-editor-triggers");
@@ -782,12 +785,13 @@ export class ProcessEditor extends HTMLElement {
   #openTriggersModal() {
     openTriggerDialog({
       triggers: ((this.#def.triggers ?? []) as TriggerDef[]),
+      schedules: ((this.#def.schedules ?? []) as ScheduleDef[]),
       getKinds: () => this.#triggerKinds(),
       refresh: () => this.#loadEventCatalog(),
       groupLabel: triggerGroupLabel,
       onError: (m) => showToast(m, { variant: "error" }),
-      onApply: (triggers) => {
-        this.#def = { ...this.#def, triggers: triggers.length ? triggers : undefined };
+      onApply: (triggers, schedules) => {
+        this.#def = { ...this.#def, triggers: triggers.length ? triggers : undefined, schedules: schedules.length ? schedules : undefined };
         this.#renderToolbar();
       },
       host: this,

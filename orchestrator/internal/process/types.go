@@ -104,6 +104,8 @@ type Definition struct {
 	Steps       []Step         `json:"steps"`
 	StartStepID string         `json:"startStepId"`
 	Triggers    []EventTrigger `json:"triggers,omitempty"`
+	// Schedules: Zeitpläne, zu denen die veröffentlichte Version gestartet wird (Kap. 124, s. schedule.go).
+	Schedules []Schedule `json:"schedules,omitempty"`
 }
 
 // ProcessVersion-Status (A7).

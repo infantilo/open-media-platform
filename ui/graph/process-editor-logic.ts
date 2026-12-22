@@ -42,6 +42,8 @@ export interface DraftDefinition {
   // damit "Version als Basis bearbeiten" einen bestehenden Trigger
   // nicht stillschweigend verliert.
   triggers?: unknown[];
+  // Zeitpläne (Kap. 124)
+  schedules?: unknown[];
 }
 
 // Die kanonische Liste aller 17 Step-Typen aus der Aufgabenstellung
@@ -70,6 +72,7 @@ export const STEP_TYPES = [
   "subworkflow",
   "compensation",
   "subtitles",
+  "file_transfer",
 ] as const;
 
 export type StepType = (typeof STEP_TYPES)[number];

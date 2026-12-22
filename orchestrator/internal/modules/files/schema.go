@@ -68,3 +68,9 @@ CREATE TABLE IF NOT EXISTS file_transfers (
 );
 CREATE INDEX IF NOT EXISTS file_transfers_created_idx ON file_transfers (created_at DESC);
 `
+
+// schemaV4: Übertragungen eines Prozess-Schritts wiederfinden (Kap. 124).
+const schemaV4 = `
+ALTER TABLE file_transfers ADD COLUMN IF NOT EXISTS ref_key TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS file_transfers_ref_idx ON file_transfers (ref_key) WHERE ref_key <> '';
+`

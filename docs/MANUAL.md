@@ -1120,6 +1120,16 @@ whose start or migration fails is shown as `failed` in the manifest, the others 
 - **Workflow import with checking:** `POST /api/v1/workflows/import/preview` (catalog, definition, hosts, groups, version of the file, unknown fields, existing workflow including differences) and `POST /api/v1/workflows/import?replace=<id>`; export files carry `meta.orchestratorVersion`, role bindings `subjectType`/`subjectName`.
 - **AVC-Intra Class 100 (1080/50p, 16 audio tracks):** recorder profile `record.profile` or `OMP_RECORDER_PROFILE` (`avci50|100|200`, `.mxf` only); MXF player and channel player follow the frame rate of the workflow (`OMP_FRAMERATE_NUM/DEN`); QC profile `avc-intra-100-1080p50`; audio-rules schema `mxf-16`. Compute needs and open points: user manual 5d-2.
 
+### 9.9b Processes: schedules and file transfer (chapter 124)
+
+- **Schedules** are part of the process version (`definition.schedules`, `internal/process/schedule.go`). The runner runs on the
+  leader only (tick 10 s, window 90 s). The correlation id `schedule:<version>:<no>:<unix time>` prevents double starts; such
+  executions carry `createdBy = system:schedule`. No JetStream needed.
+- **Step `file_transfer`** (`filetransfer.go`, wiring in `orchestrator/filetransfersteps.go`) uses the files module; without the
+  module the building block is unavailable. Step and transfer are linked through `file_transfers.ref_key`
+  (`<execution>:<step>:<attempt>`), files module migration version 4.
+- **Rights:** checked when publishing and when test-running a draft (`httpapi/process_transfer_access.go`); a run never forces.
+
 ### 9.10 Stream Deck (WebHID, browser control surface)
 
 Purely client-side (`ui/shell/streamdeck/`), no server part. Models (manufacturer HID description, `docs/entwuerfe/ENTWURF-STREAMDECK.md` §1): XL and XL 2022

@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import type { TriggerKind } from "./process-step-config-logic.ts";
-import { applySuggestion, relTime, searchKinds, suggest, valueAt } from "./trigger-dialog-logic.ts";
+import { applySuggestion, relTime, searchKinds, suggest, valueAt, cleanSchedule, nextRun, type ScheduleDef, scheduleError, toLocalInput } from "./trigger-dialog-logic.ts";
 
 const K = (label: string, subject: string, group = "alarm"): TriggerKind => ({ id: subject, label, subject, inputFields: [], group });
 
@@ -40,4 +40,17 @@ Deno.test("valueAt / relTime", () => {
   assertEquals(relTime("2026-11-11T11:57:00Z", now, "de"), "vor 3 min");
   assertEquals(relTime("2026-11-11T11:57:00Z", now, "en"), "3 min ago");
   assertEquals(relTime(undefined, now, "de"), "");
+});
+
+Deno.test("Zeitpläne: Prüfung, Bereinigen und nächster Termin", () => {
+  const now = new Date(2026, 11, 22, 10, 44, 30); // Dienstag
+  const next = (s: ScheduleDef) => toLocalInput(nextRun(s, now)?.toISOString());
+  assertEquals(next({ kind: "interval", everyMinutes: 15 }), "2026-12-22T10:45");
+  assertEquals(next({ kind: "daily", timeOfDay: "02:00" }), "2026-12-23T02:00");
+  assertEquals(next({ kind: "weekly", timeOfDay: "08:00", weekdays: [2] }), "2026-12-29T08:00");
+  assertEquals(nextRun({ kind: "once", at: "2020-01-01T00:00:00Z" }, now), null);
+  assertEquals(scheduleError({ kind: "daily", timeOfDay: "24:00" }), "time");
+  assertEquals(scheduleError({ kind: "weekly", timeOfDay: "08:00", weekdays: [] }), "weekdays");
+  assertEquals(scheduleError({ kind: "interval", everyMinutes: 0 }), "interval");
+  assertEquals(cleanSchedule({ kind: "daily", timeOfDay: "02:00", weekdays: [1], everyMinutes: 3, at: "x" }), { kind: "daily", timeOfDay: "02:00" });
 });

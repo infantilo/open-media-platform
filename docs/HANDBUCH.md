@@ -1140,6 +1140,17 @@ dessen Start oder Migration scheitert, steht als `failed` im Manifest, die übri
 - **Workflow-Import mit Prüfung:** `POST /api/v1/workflows/import/preview` (Katalog, Definition, Hosts, Gruppen, Version der Datei, unbekannte Felder, vorhandener Workflow samt Unterschieden) und `POST /api/v1/workflows/import?replace=<id>`; Exportdateien tragen `meta.orchestratorVersion`, Rollenbindungen `subjectType`/`subjectName`.
 - **AVC-Intra Class 100 (1080/50p, 16 Tonspuren):** Recorder-Profil `record.profile` bzw. `OMP_RECORDER_PROFILE` (`avci50|100|200`, nur `.mxf`); MXF-Player und Kanal-Player folgen der Bildrate des Workflows (`OMP_FRAMERATE_NUM/DEN`); QC-Profil `avc-intra-100-1080p50`; Audio-Regeln-Schema `mxf-16`. Rechenbedarf und offene Punkte: Benutzerhandbuch 5d-2.
 
+### 9.9b Prozesse: Zeitpläne und Dateiübertragung (Kapitel 124)
+
+- **Zeitpläne** stehen in der Prozess-Version (`definition.schedules`, `internal/process/schedule.go`). Der Läufer läuft nur auf dem
+  Leader (Takt 10 s, Fenster 90 s). Doppelstarts verhindert die Korrelations-ID `schedule:<Version>:<Nr>:<Unixzeit>`; Ausführungen
+  tragen `createdBy = system:schedule`. Kein JetStream nötig.
+- **Schritt `file_transfer`** (`filetransfer.go`, Anbindung `orchestrator/filetransfersteps.go`) nutzt das Datei-Modul; ohne das
+  Modul ist der Baustein nicht verfügbar. Zuordnung Schritt ↔ Übertragung über `file_transfers.ref_key`
+  (`<Ausführung>:<Schritt>:<Versuch>`), Migration des Datei-Moduls Version 4.
+- **Rechte:** Prüfung beim Veröffentlichen und beim Entwurfs-Testlauf (`httpapi/process_transfer_access.go`); der Lauf selbst
+  erzwingt nie.
+
 ### 9.10 Stream Deck (WebHID, Browser-Bedienpult)
 
 Rein clientseitig (`ui/shell/streamdeck/`), kein Server-Anteil. Modelle (Hersteller-HID-Beschreibung, `docs/entwuerfe/ENTWURF-STREAMDECK.md` §1): XL und XL 2022

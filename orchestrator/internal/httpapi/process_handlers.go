@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/process"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/statemachine"
 )
@@ -270,9 +271,10 @@ func handleGetProcessVersion(svc ProcessStoreService) http.HandlerFunc {
 // handlePublishProcessVersion liefert POST
 // /api/v1/process-versions/{id}/publish (A7: draft -> published, macht
 // die Version über POST /api/v1/process-executions startbar).
-func handlePublishProcessVersion(svc ProcessStoreService, domainAudit DomainAuditLogger) http.HandlerFunc {
+func handlePublishProcessVersion(svc ProcessStoreService, access module.Access, domainAudit DomainAuditLogger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := processVersionOrgGuard(w, r, svc, r.PathValue("id")); !ok {
+		draft, ok := processVersionOrgGuard(w, r, svc, r.PathValue("id"))
+		if !ok || !requireStepRights(w, r, access, draft.Definition) {
 			return
 		}
 		v, err := svc.PublishVersion(r.PathValue("id"))
@@ -389,7 +391,7 @@ func handleListProcessExecutions(svc ProcessStoreService) http.HandlerFunc {
 // "correlationId": "...", "causationId": "...", "parentExecutionId":
 // "...", "traceId": "...", "input": {...}}. correlationId leer = wird
 // auf die neue Execution-ID gesetzt (s. Store.CreateExecution-Doku).
-func handleStartProcessExecution(engine ProcessEngineService, svc ProcessStoreService, domainAudit DomainAuditLogger) http.HandlerFunc {
+func handleStartProcessExecution(engine ProcessEngineService, svc ProcessStoreService, access module.Access, domainAudit DomainAuditLogger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			ProcessDefinitionID string          `json:"processDefinitionId"`
@@ -407,6 +409,16 @@ func handleStartProcessExecution(engine ProcessEngineService, svc ProcessStoreSe
 		}
 		if !processDefinitionOrgGuard(w, r, svc, body.ProcessDefinitionID) {
 			return
+		}
+		if body.AllowDraft { // ein Entwurfs-Testlauf führt ungeprüfte Schritte aus
+			draft, err := svc.GetVersion(body.ProcessVersionID)
+			if err != nil {
+				writeProcessError(w, err)
+				return
+			}
+			if !requireStepRights(w, r, access, draft.Definition) {
+				return
+			}
 		}
 		createdBy := ""
 		if p, ok := principalFromContext(r); ok {

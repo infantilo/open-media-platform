@@ -88,5 +88,10 @@ func (d Definition) Validate() error {
 		}
 	}
 
+	for _, s := range d.Schedules {
+		if err := s.Validate(); err != nil {
+			return err
+		}
+	}
 	return nil
 }

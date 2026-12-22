@@ -99,3 +99,67 @@ export function relTime(iso: string | undefined, now: number, lang: string): str
   const [n, u] = s < 90 ? [s, "s"] : s < 5400 ? [Math.round(s / 60), "min"] : s < 129600 ? [Math.round(s / 3600), "h"] : [Math.round(s / 86400), lang === "de" ? "d" : "d"];
   return lang === "de" ? `vor ${n} ${u}` : `${n} ${u} ago`;
 }
+
+// ---- Zeitpläne (Kap. 124, spiegelt orchestrator/internal/process/schedule.go) -----------------------------------------------
+
+export interface ScheduleDef {
+  kind: "once" | "daily" | "weekly" | "interval";
+  at?: string; // RFC 3339
+  timeOfDay?: string; // "HH:MM"
+  weekdays?: number[]; // 0 = Sonntag
+  everyMinutes?: number;
+  allowOverlap?: boolean;
+}
+
+/** Fehlerschlüssel oder null. */
+export function scheduleError(s: ScheduleDef): "at" | "time" | "weekdays" | "interval" | null {
+  if (s.kind === "once") return s.at && !Number.isNaN(Date.parse(s.at)) ? null : "at";
+  if (s.kind === "interval") {
+    const n = s.everyMinutes ?? 0;
+    return Number.isInteger(n) && n >= 1 && n <= 1440 ? null : "interval";
+  }
+  if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(s.timeOfDay ?? "")) return "time";
+  return s.kind === "weekly" && !s.weekdays?.length ? "weekdays" : null;
+}
+
+/** Nur die Felder, die zur Art gehören — damit beim Umschalten nichts Altes gespeichert wird. */
+export function cleanSchedule(s: ScheduleDef): ScheduleDef {
+  const out: ScheduleDef = { kind: s.kind };
+  if (s.kind === "once") out.at = s.at;
+  if (s.kind === "daily" || s.kind === "weekly") out.timeOfDay = s.timeOfDay;
+  if (s.kind === "weekly") out.weekdays = [...(s.weekdays ?? [])].sort((a, b) => a - b);
+  if (s.kind === "interval") out.everyMinutes = s.everyMinutes;
+  if (s.allowOverlap) out.allowOverlap = true;
+  return out;
+}
+
+/** Nächster Termin nach now (Ortszeit dieses Rechners), null = keiner mehr. */
+export function nextRun(s: ScheduleDef, now: Date): Date | null {
+  if (scheduleError(s)) return null;
+  if (s.kind === "once") {
+    const at = new Date(s.at!);
+    return at > now ? at : null;
+  }
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (s.kind === "interval") {
+    const step = s.everyMinutes! * 60000;
+    const next = new Date(midnight.getTime() + (Math.floor((now.getTime() - midnight.getTime()) / step) + 1) * step);
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    return next < tomorrow ? next : tomorrow;
+  }
+  const [hh, mm] = s.timeOfDay!.split(":").map(Number);
+  for (let d = 0; d <= 7; d++) {
+    const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, hh, mm);
+    if (t <= now || (s.kind === "weekly" && !s.weekdays!.includes(t.getDay()))) continue;
+    return t;
+  }
+  return null;
+}
+
+/** Wert für <input type="datetime-local"> aus RFC 3339 (Ortszeit). */
+export function toLocalInput(at: string | undefined): string {
+  const d = at ? new Date(at) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}

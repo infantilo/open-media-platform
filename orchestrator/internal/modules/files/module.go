@@ -98,7 +98,7 @@ func (m *Module) invalidate() {
 
 // Migrations implementiert module.Migrator.
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "file_roots_representation_health", SQL: schema}, {Version: 2, Name: "file_roots_shared", SQL: schemaV2}, {Version: 3, Name: "file_transfers", SQL: schemaV3}}
+	return []module.Migration{{Version: 1, Name: "file_roots_representation_health", SQL: schema}, {Version: 2, Name: "file_roots_shared", SQL: schemaV2}, {Version: 3, Name: "file_transfers", SQL: schemaV3}, {Version: 4, Name: "file_transfers_ref", SQL: schemaV4}}
 }
 
 func (m *Module) audit(actor, objectType, id, action string, details map[string]any) {

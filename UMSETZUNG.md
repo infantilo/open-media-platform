@@ -7958,3 +7958,22 @@ HTTP, Bereichsprüfung 417, IS-14-Sicherung).
 Live: RTMP an `ffmpeg -listen`, HLS und DASH mit `ffprobe`; Tally-Bytes per UDP mit echtem Switcher; Aufnahme im Testspeicher
 (`omp-tams/examples/fake_store.rs`) → Replay → HLS; die drei Bedienfelder mit echter Maus im Headless-Browser über den Orchestrator; Start aller drei
 Typen aus dem Katalog. **Offen:** echte Plattform, echte Anzeige, TSL über TCP live, echter Speicher, längerer Lauf, 1080p-Last.
+
+## Kapitel 124: Prozesse — Zeitplan als Auslöser und Schritt „Dateiübertragung“ (Nutzerauftrag 2026-12-22, **gebaut, live geprüft auf einem Rechner; kein Lauf zwischen zwei Hosts**)
+
+**Ziel:** Prozesse zeitgesteuert starten und Dateien als Prozessschritt kopieren/verschieben.
+
+| Schritt | Stand | Inhalt |
+|---|---|---|
+| 124.1 Zeitpläne | erledigt | einmalig, täglich, wöchentlich, alle N Minuten; `internal/process/schedule.go` (nur Leader, Termine verfallen, nur neueste veröffentlichte Version, keine Überschneidung); Auslöser-Dialog |
+| 124.2 Dateiübertragung | erledigt | Schritt `file_transfer` über das Datei-Modul (Sperren gelten, nie „Erzwingen“), Namensmuster mit Mindestalter, Abbruch mit der Ausführung, Rechteprüfung beim Veröffentlichen |
+
+**Entscheidungen:** Zeitpläne verhalten sich wie die der Workflows (Zeit des Orchestrators, kein Nachholen). Ein nach Neustart
+unterbrochener Transfer lässt den Schritt scheitern statt ihn still fortzusetzen — Fortsetzen mit „umbenennen“ würde Doppel
+erzeugen. Standard-Normen für beides gibt es nicht (internes Ablaufmodell).
+
+**Prüfung:** Go-Tests (Terminrechnung, ein Start je Termin, Konfiguration, Abbruch, Rechte), deno-Tests (Terminrechnung der
+Oberfläche). Live: Zeitplan „jede Minute“ verschob drei Dateien nach `archiv/<Datum>`, Folgeläufe meldeten 0; Abbruch einer
+laufenden 1,5-GB-Kopie ohne Rest am Ziel; Dialog und Formular im Headless-Browser bedient und gespeichert. **Offen:** Transfer
+zwischen zwei Hosts aus einem Prozess, Muster-Lauf mit gesperrter Datei, Neustart während eines Transfers. Zeitplan-Läufe stehen
+nicht im Reiter „Scheduler“.

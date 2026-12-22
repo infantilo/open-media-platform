@@ -51,7 +51,7 @@ interface ProcessVersion {
   processDefinitionId: string;
   versionNumber: number;
   status: "draft" | "published" | "deprecated" | "archived";
-  definition: { steps: unknown[]; startStepId: string; triggers?: unknown[] };
+  definition: { steps: unknown[]; startStepId: string; triggers?: unknown[]; schedules?: unknown[] };
   createdBy: string;
   createdAt: string;
   publishedAt?: string;

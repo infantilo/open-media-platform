@@ -196,7 +196,29 @@ func (e *Engine) Cancel(executionID string) (ProcessExecution, error) {
 		return ProcessExecution{}, err
 	}
 	e.interrupt(executionID)
+	e.abortSteps(executionID)
 	return updated, nil
+}
+
+// StepAborter ist optional: ein Executor, dessen Arbeit außerhalb der Engine weiterläuft (Dateiübertragung), bricht sie damit ab.
+type StepAborter interface {
+	Abort(executionID, stepID string)
+}
+
+func (e *Engine) abortSteps(executionID string) {
+	steps, err := e.store.ListStepExecutions(executionID)
+	if err != nil {
+		slog.Warn("process: engine: cancel: list step executions failed", "execution", executionID, "error", err)
+		return
+	}
+	for _, se := range steps {
+		if se.Status != StatusRunning && se.Status != StatusWaiting {
+			continue
+		}
+		if a, ok := e.executors[se.StepType].(StepAborter); ok {
+			a.Abort(executionID, se.StepID)
+		}
+	}
 }
 
 // Pause pausiert eine Execution — der treibende Zyklus beendet sich

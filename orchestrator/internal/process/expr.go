@@ -126,6 +126,12 @@ func exprVars(ec ExecutionCtx) map[string]any {
 		// "noch nie wiederholt" verdeckt hätte).
 		"retryCount": ec.StepExec.Attempt - 1,
 	}
+	// Startzeitpunkt des Laufs (Zeit des Orchestrators) — für datierte Ordner und Namen, auch bei Handstart.
+	if !ec.Execution.StartedAt.IsZero() {
+		started := ec.Execution.StartedAt.Local()
+		workflow["date"] = started.Format("2006-01-02")
+		workflow["time"] = started.Format("15-04")
+	}
 
 	return map[string]any{
 		"input":    input,

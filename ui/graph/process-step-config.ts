@@ -2897,6 +2897,172 @@ function buildNotification(cfg: Record<string, unknown>): FormPart {
   };
 }
 
+// Dateiübertragung (Kap. 124): Orte und Ordner werden aus dem Datei-Modul gewählt, Ordnernamen dürfen Variablen enthalten.
+function buildFileTransfer(cfg: Record<string, unknown>, vars: VariableOption[]): FormPart {
+  const el = h("div", "");
+  const paths = Array.isArray(cfg.paths) ? (cfg.paths as string[]) : [];
+  const mode = select([{ value: "copy", label: tt("psc.ft.copy") }, { value: "move", label: tt("psc.ft.move") }], String(cfg.mode ?? "copy"), "mode");
+  const what = select(
+    [{ value: "paths", label: tt("psc.ft.what.paths") }, { value: "pattern", label: tt("psc.ft.what.pattern") }],
+    cfg.pattern ? "pattern" : "paths",
+    "what",
+  );
+  const rootSelect = (name: string, value: string) => select([{ value: "", label: tt("psc.ft.choose") }, ...(value ? [{ value, label: value }] : [])], value, name);
+  const src = rootSelect("srcRoot", String(cfg.srcRoot ?? ""));
+  const dst = rootSelect("dstRoot", String(cfg.dstRoot ?? ""));
+  const rootsNote = h("div", HELP_CSS + "margin-top:4px;");
+  void apiFetch("/api/v1/files/roots").then(async (r) => {
+    if (!r.ok) throw new Error(await r.text());
+    const roots = (await r.json()) as { roots?: { id: string; name: string; readOnly?: boolean }[] } | { id: string; name: string; readOnly?: boolean }[];
+    const list = Array.isArray(roots) ? roots : roots.roots ?? [];
+    for (const sel of [src, dst]) {
+      const keep = sel.value;
+      sel.replaceChildren();
+      for (const o of [{ id: "", name: tt("psc.ft.choose"), readOnly: false }, ...list]) {
+        if (sel === dst && o.readOnly) continue;
+        const op = h("option", "", o.name);
+        op.value = o.id;
+        sel.append(op);
+      }
+      if (keep && !list.some((x) => x.id === keep)) {
+        const op = h("option", "", tt("psc.ft.unknownRoot", { p0: keep }));
+        op.value = keep;
+        sel.append(op);
+      }
+      sel.value = keep;
+    }
+    if (!list.length) rootsNote.textContent = tt("psc.ft.noRoots");
+  }).catch(() => (rootsNote.textContent = tt("psc.ft.rootsError")));
+
+  const area = h("textarea", "width:100%;box-sizing:border-box;min-height:58px;font-family:ui-monospace,monospace;");
+  area.name = "paths";
+  area.value = paths.join("\n");
+  const pattern = textInput(String(cfg.pattern ?? ""), "*.mxf, *.mov", "pattern");
+  const minAge = textInput(String(cfg.minAgeSeconds ?? "30"), "30", "minAgeSeconds");
+  const dstDir = templateInput(String(cfg.dstDir ?? ""), "archiv/${workflow.date}", vars, "dstDir");
+  const conflict = select(
+    ["rename", "skip", "overwrite"].map((v) => ({ value: v, label: tt(`psc.ft.conflict.${v}` as Parameters<typeof tt>[0]) })),
+    String(cfg.conflict ?? "rename"),
+    "conflict",
+  );
+
+  // Ordner/Dateien des gewählten Ortes anklicken statt Pfade zu tippen.
+  const browser = (root: HTMLSelectElement, withFiles: () => boolean, pick: (rel: string) => void) => {
+    const wrap = h("div", "margin-top:4px;");
+    const open = h("button", "", tt("psc.ft.browse"));
+    open.type = "button";
+    open.dataset.role = "browse-" + root.name;
+    const panel = h("div", "display:none;border:1px solid var(--omp-border);padding:6px;margin-top:4px;max-height:180px;overflow:auto;");
+    let dir = "";
+    let seq = 0;
+    const load = async () => {
+      const my = ++seq;
+      panel.replaceChildren(h("div", HELP_CSS, "…"));
+      if (!root.value) return void panel.replaceChildren(h("div", HELP_CSS, tt("psc.ft.pickRootFirst")));
+      const res = await apiFetch(`/api/v1/files/list?${new URLSearchParams({ root: root.value, path: dir, limit: "300" })}`);
+      if (my !== seq) return;
+      if (!res.ok) return void panel.replaceChildren(h("div", HELP_CSS, await res.text()));
+      const entries = ((await res.json()) as { entries?: { name: string; isDir?: boolean }[] }).entries ?? [];
+      const head = h("div", "display:flex;gap:6px;align-items:center;margin-bottom:4px;");
+      head.append(h("span", "font-family:ui-monospace,monospace;flex:1;", "/" + dir));
+      const small = (text: string, run: () => void) => {
+        const b = h("button", "", text);
+        b.type = "button";
+        b.addEventListener("click", run);
+        return b;
+      };
+      if (dir) {
+        head.append(small("↑", () => {
+          dir = dir.split("/").slice(0, -1).join("/");
+          void load();
+        }));
+      }
+      head.append(small(tt("psc.ft.useFolder"), () => pick(dir)));
+      panel.replaceChildren(head);
+      for (const e of entries) {
+        if (!e.isDir && !withFiles()) continue;
+        const rel = dir ? `${dir}/${e.name}` : e.name;
+        const row = h("div", "cursor:pointer;padding:2px 4px;", (e.isDir ? "📁 " : "📄 ") + e.name);
+        row.dataset.entry = e.name;
+        row.addEventListener("click", () => {
+          if (!e.isDir) return pick(rel);
+          dir = rel;
+          void load();
+        });
+        panel.append(row);
+      }
+    };
+    open.addEventListener("click", () => {
+      const show = panel.style.display === "none";
+      panel.style.display = show ? "block" : "none";
+      if (show) void load();
+    });
+    root.addEventListener("change", () => {
+      dir = "";
+      if (panel.style.display !== "none") void load();
+    });
+    wrap.append(open, panel);
+    return wrap;
+  };
+
+  const srcBrowser = browser(src, () => what.value === "paths", (rel) => {
+    const lines = area.value.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (rel && !lines.includes(rel)) lines.push(rel);
+    area.value = lines.join("\n");
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const dstBrowser = browser(dst, () => false, (rel) => {
+    dstDir.input.value = rel;
+    dstDir.input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  const pathsBox = h("div", "");
+  pathsBox.append(area, variableButton(vars, "template", () => area), srcBrowser);
+  const pathsField = field(tt("psc.ft.paths"), pathsBox);
+  const pathsHelp = h("div", HELP_CSS);
+  pathsField.append(pathsHelp);
+  const patternField = field(tt("psc.ft.pattern"), pattern, tt("psc.ft.pattern.help"));
+  const ageField = field(tt("psc.ft.minAge"), minAge, tt("psc.ft.minAge.help"));
+  const sync = () => {
+    const byPattern = what.value === "pattern";
+    patternField.style.display = ageField.style.display = byPattern ? "flex" : "none";
+    pathsHelp.textContent = byPattern ? tt("psc.ft.paths.folderHelp") : tt("psc.ft.paths.help");
+  };
+  what.addEventListener("change", sync);
+  sync();
+
+  el.append(
+    field(tt("psc.ft.mode"), mode, tt("psc.ft.mode.help")),
+    field(tt("psc.ft.src"), src, undefined, true),
+    rootsNote,
+    field(tt("psc.ft.what"), what),
+    pathsField,
+    patternField,
+    ageField,
+    field(tt("psc.ft.dst"), dst, undefined, true),
+    field(tt("psc.ft.dstDir"), dstDir.el, tt("psc.ft.dstDir.help")),
+    dstBrowser,
+    field(tt("psc.ft.conflict"), conflict),
+    h("div", HELP_CSS + "margin-top:8px;", tt("psc.ft.note")),
+  );
+  return {
+    el,
+    read: () => {
+      const byPattern = what.value === "pattern";
+      const list = area.value.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (!src.value || !dst.value) return { ok: false, error: tt("psc.ft.err.roots") };
+      if (byPattern && !pattern.value.trim()) return { ok: false, error: tt("psc.ft.err.pattern") };
+      if (!byPattern && !list.length) return { ok: false, error: tt("psc.ft.err.paths") };
+      const out: Record<string, unknown> = { ...cfg, mode: mode.value, srcRoot: src.value, dstRoot: dst.value, conflict: conflict.value };
+      setOrDelete(out, "paths", list);
+      setOrDelete(out, "pattern", byPattern ? pattern.value.trim() : undefined);
+      setOrDelete(out, "minAgeSeconds", byPattern ? minAge.value.trim() || undefined : undefined);
+      setOrDelete(out, "dstDir", dstDir.input.value.trim() || undefined);
+      return { ok: true, config: out };
+    },
+  };
+}
+
 function buildSubtitles(cfg: Record<string, unknown>): FormPart {
   const el = h("div", "");
   const file = textInput(String(cfg.file ?? ""), "/pfad/zur/datei.mxf", "file");
@@ -2975,6 +3141,8 @@ function buildForm(step: DraftStep, ctx: StepConfigContext, vars: VariableOption
       return buildNotification(cfg);
     case "subtitles":
       return buildSubtitles(cfg);
+    case "file_transfer":
+      return buildFileTransfer(cfg, vars);
     case "parallel":
       return buildInfoOnly(tt("psc.1a58bf"), cfg);
     case "join":

@@ -4,7 +4,9 @@
 import { getLang, t as tt } from "../shell/i18n.ts";
 import { apiFetch } from "../shell/connection.ts";
 import type { TriggerKind } from "./process-step-config-logic.ts";
-import { applySuggestion, previewValue, relTime, searchKinds, suggest, type SuggestResult, valueAt } from "./trigger-dialog-logic.ts";
+import {
+  applySuggestion, cleanSchedule, nextRun, previewValue, relTime, type ScheduleDef, scheduleError, searchKinds, suggest, type SuggestResult, toLocalInput, valueAt,
+} from "./trigger-dialog-logic.ts";
 
 export interface TriggerDef {
   subject?: string;
@@ -13,11 +15,12 @@ export interface TriggerDef {
 
 export interface TriggerDialogOptions {
   triggers: TriggerDef[];
+  schedules: ScheduleDef[];
   getKinds: () => TriggerKind[];
   /** Lädt den Katalog neu (aktualisiert die Daten hinter getKinds). */
   refresh: () => Promise<void>;
   groupLabel: (g: string) => string;
-  onApply: (t: TriggerDef[]) => void;
+  onApply: (t: TriggerDef[], s: ScheduleDef[]) => void;
   onError: (msg: string) => void;
   host: HTMLElement;
 }
@@ -52,6 +55,109 @@ function placePopup(pop: HTMLElement, anchor: HTMLElement, listEl: HTMLElement |
 }
 const DIM = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);";
 
+// Zeitpläne (Kap. 124): Karten wie die Ereignis-Auslöser; Uhrzeiten gelten in der Zeit des Orchestrators.
+function scheduleSection(initial: ScheduleDef[]): { root: HTMLElement; items: ScheduleDef[] } {
+  const items: ScheduleDef[] = initial.map((s) => ({ ...s, weekdays: s.weekdays ? [...s.weekdays] : undefined }));
+  const root = el("div");
+  root.dataset.role = "schedules";
+  const list = el("div");
+  const days = [1, 2, 3, 4, 5, 6, 0];
+
+  const card = (s: ScheduleDef, idx: number): HTMLElement => {
+    const box = el("div", "border:1px solid var(--omp-border);border-radius:0;padding:8px;margin-top:8px;");
+    box.dataset.role = "schedule-card";
+    const row = el("div", "display:flex;gap:8px;align-items:center;flex-wrap:wrap;");
+    const kind = el("select");
+    kind.name = "schedule-kind";
+    for (const k of ["daily", "weekly", "interval", "once"] as const) {
+      const op = el("option", "", tt(`pe.sched.kind.${k}` as Parameters<typeof tt>[0]));
+      op.value = k;
+      kind.append(op);
+    }
+    kind.value = s.kind;
+    kind.addEventListener("change", () => {
+      s.kind = kind.value as ScheduleDef["kind"];
+      if ((s.kind === "daily" || s.kind === "weekly") && !s.timeOfDay) s.timeOfDay = "02:00";
+      if (s.kind === "weekly" && !s.weekdays?.length) s.weekdays = [1];
+      if (s.kind === "interval" && !s.everyMinutes) s.everyMinutes = 15;
+      render();
+    });
+    row.append(kind);
+    const next = el("div", DIM + "margin-top:4px;");
+    next.dataset.role = "schedule-next";
+    const paintNext = () => {
+      const bad = scheduleError(s);
+      const at = nextRun(s, new Date());
+      next.textContent = bad ? tt(`pe.sched.err.${bad}` as Parameters<typeof tt>[0]) : at ? tt("pe.sched.next", { p0: at.toLocaleString(getLang() === "de" ? "de-DE" : "en-GB") }) : tt("pe.sched.never");
+    };
+    const input = (type: string, name: string, value: string, onInput: (v: string) => void) => {
+      const i = el("input");
+      i.type = type;
+      i.name = name;
+      i.value = value;
+      i.addEventListener("input", () => {
+        onInput(i.value);
+        paintNext();
+      });
+      return i;
+    };
+    if (s.kind === "once") row.append(input("datetime-local", "schedule-at", toLocalInput(s.at), (v) => (s.at = v ? new Date(v).toISOString() : undefined)));
+    if (s.kind === "daily" || s.kind === "weekly") row.append(input("time", "schedule-time", s.timeOfDay ?? "", (v) => (s.timeOfDay = v)));
+    if (s.kind === "interval") {
+      const n = input("number", "schedule-every", String(s.everyMinutes ?? ""), (v) => (s.everyMinutes = Number(v)));
+      n.min = "1";
+      n.max = "1440";
+      n.style.width = "6em";
+      row.append(n, el("span", "", tt("pe.sched.minutes")));
+    }
+    if (s.kind === "weekly") {
+      for (const d of days) {
+        const l = el("label", "display:flex;gap:3px;align-items:center;cursor:pointer;");
+        const c = el("input");
+        c.type = "checkbox";
+        c.checked = !!s.weekdays?.includes(d);
+        c.addEventListener("change", () => {
+          s.weekdays = c.checked ? [...(s.weekdays ?? []), d] : (s.weekdays ?? []).filter((x) => x !== d);
+          paintNext();
+        });
+        l.append(c, document.createTextNode(tt(`pe.sched.day.${d}` as Parameters<typeof tt>[0])));
+        row.append(l);
+      }
+    }
+    const rm = el("button", "margin-left:auto;", "✕");
+    rm.title = tt("pe.sched.remove");
+    rm.addEventListener("click", () => {
+      items.splice(idx, 1);
+      render();
+    });
+    row.append(rm);
+    const overlap = el("label", DIM + "display:flex;gap:6px;align-items:center;margin-top:6px;cursor:pointer;");
+    const ov = el("input");
+    ov.type = "checkbox";
+    ov.name = "schedule-overlap";
+    ov.checked = !!s.allowOverlap;
+    ov.addEventListener("change", () => (s.allowOverlap = ov.checked || undefined));
+    overlap.append(ov, document.createTextNode(tt("pe.sched.overlap")));
+    paintNext();
+    box.append(row, next, overlap);
+    return box;
+  };
+
+  const render = () => {
+    list.replaceChildren(...items.map(card));
+    if (!items.length) list.append(el("div", DIM + "padding:8px 0;", tt("pe.sched.none")));
+  };
+  const add = el("button", "margin-top:8px;", tt("pe.sched.add"));
+  add.dataset.role = "schedule-add";
+  add.addEventListener("click", () => {
+    items.push({ kind: "daily", timeOfDay: "02:00" });
+    render();
+  });
+  root.append(el("div", DIM + "margin-top:4px;", tt("pe.sched.help")), list, add);
+  render();
+  return { root, items };
+}
+
 export function openTriggerDialog(o: TriggerDialogOptions) {
   const triggers = o.triggers.map((t) => ({ ...t }));
   const overlay = el("div");
@@ -63,6 +169,9 @@ export function openTriggerDialog(o: TriggerDialogOptions) {
   modal.append(el("div", "", tt("pe.c8a8be")));
   modal.firstElementChild!.className = "omp-h1";
   modal.append(el("div", DIM + "margin:4px 0 8px;", tt("pe.d4054d")));
+  const section = (text: string) => el("div", "font-weight:600;margin-top:14px;padding-top:8px;border-top:1px solid var(--omp-border);", text);
+  const sched = scheduleSection(o.schedules);
+  modal.append(section(tt("pe.sched.title")), sched.root, section(tt("pe.sched.events")));
   const list = el("div");
   modal.append(list);
   const updaters: (() => void)[] = [];
@@ -393,7 +502,9 @@ export function openTriggerDialog(o: TriggerDialogOptions) {
   ok.setAttribute("data-role", "triggers-apply");
   ok.addEventListener("click", () => {
     if (triggers.some((t) => !t.subject)) return o.onError(tt("pe.9b9089"));
-    o.onApply(triggers.map((t) => ({ subject: t.subject, ...(t.filter ? { filter: t.filter } : {}) })));
+    const bad = sched.items.map(scheduleError).find(Boolean);
+    if (bad) return o.onError(tt(`pe.sched.err.${bad}` as Parameters<typeof tt>[0]));
+    o.onApply(triggers.map((t) => ({ subject: t.subject, ...(t.filter ? { filter: t.filter } : {}) })), sched.items.map(cleanSchedule));
     stop();
   });
   actions.append(cancel, ok);

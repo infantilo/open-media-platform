@@ -776,10 +776,11 @@ rechts deren Versionen, Ausführungen und offene Aufgaben.
 - **„Wenn etwas schiefgeht“** (im selben Formular): automatisch
   wiederholen (Anzahl, Pause, zunehmender Abstand), maximale Laufzeit und
   ein Schritt, der die Wirkung bei einem späteren Fehler rückgängig macht.
-- **„⚡ Auslöser“** (Werkzeugleiste): den Prozess automatisch starten,
-  z. B. wenn ein Asset angelegt wird oder auf „Bereit“ wechselt. Die
-  Daten des Ereignisses stehen dann als Start-Eingabe zur Verfügung.
-  Auslöser wirken erst ab dem Veröffentlichen der Version.
+- **„⚡ Auslöser“** (Werkzeugleiste): den Prozess automatisch starten —
+  **zeitgesteuert** (s. 5a.2) oder **bei einem Ereignis**, z. B. wenn ein
+  Asset angelegt wird oder auf „Bereit“ wechselt. Die Daten des
+  Ereignisses bzw. des Termins stehen dann als Start-Eingabe zur
+  Verfügung. Auslöser wirken erst ab dem Veröffentlichen der Version.
 - **„Erweitert: Einstellungen als JSON“** am Ende jedes Formulars ist
   nur noch für Sonderfälle gedacht.
 - **Speichern** legt die Version als Entwurf an.
@@ -982,6 +983,49 @@ Klick auf einen Treffer fügt ihn ebenso als neues Argument ein.
 **Filter-Editor mit mehreren Dateien:** Links unter *Eingabedateien* stehen die Dateien in der Reihenfolge der
 `-i`-Argumente (Pfad oder Variable); am Eingang-Baustein wählt man Datei und Spur. *Mit ffmpeg prüfen* testet die
 Kette mit Testsignalen (Syntax, Optionen, Anschlüsse – nicht die echten Dateiformate); auch beim Übernehmen.
+
+### 5a.2 Zeitgesteuert starten
+
+Im Dialog **„⚡ Auslöser“** unter **„Zeitgesteuert“** → **„+ Zeitplan“**. Mehrere Zeitpläne sind möglich.
+
+| Art | Angabe |
+|---|---|
+| Täglich | Uhrzeit |
+| Wöchentlich | Uhrzeit und Wochentage |
+| Alle … | Abstand in Minuten (1–1440), gezählt ab Mitternacht |
+| Einmalig | Datum und Uhrzeit |
+
+- Es gilt die **Uhrzeit des Orchestrators**. Die Zeile „Nächster Start“ rechnet mit der Uhr dieses Rechners.
+- Zeitpläne gelten für die **neueste veröffentlichte Version**; ein Termin vor dem Veröffentlichen zählt nicht.
+- Ein verpasster Termin (Orchestrator aus, Neustart) wird **nicht nachgeholt**.
+- Läuft der vorige Zeitplan-Lauf noch, wird der Termin ausgelassen — außer „Auch starten, wenn …“ ist angehakt.
+- **Abstellen:** die Version mit **„Deprecaten“** außer Kraft setzen oder eine neue Version ohne Zeitplan veröffentlichen.
+- Die Schritte können `input.date` (JJJJ-MM-TT), `input.time` (HH-MM) und `input.scheduledAt` verwenden. Auch bei Start von Hand
+  gibt es `workflow.date` und `workflow.time` (Startzeitpunkt des Laufs) — z. B. für den Zielordner `archiv/${workflow.date}`.
+
+### 5a.3 Schritt „Dateiübertragung“
+
+Kopiert oder verschiebt Dateien zwischen den Speicherorten aus dem Reiter **Dateien** (auch zwischen Hosts) und wartet, bis alles
+angekommen und per Prüfsumme bestätigt ist. Baustein **„Dateiübertragung“** unter „Aktionen“.
+
+- **Art:** Kopieren oder Verschieben (die Quelle wandert erst nach geprüfter Kopie in den Papierkorb).
+- **Was übertragen:** entweder *bestimmte Dateien oder Ordner* (eine Zeile je Eintrag, per „Durchsuchen …“ anklickbar) oder *alle
+  passenden Dateien in Ordnern* mit **Namensmuster** (`*.mxf, *.mov`; Groß/klein egal, ohne Unterordner). Beim Muster bleiben
+  Dateien, die jünger als das **Mindestalter** sind (Vorgabe 30 s), bis zum nächsten Lauf liegen, weil sie vielleicht noch
+  geschrieben werden. Passt nichts, ist der Schritt erfolgreich mit 0 Dateien. Je Lauf höchstens 500 Dateien, die ältesten zuerst.
+- **Zielordner** wird bei Bedarf angelegt; Variablen sind möglich.
+- **Vorhandene Datei am Ziel:** neuen Namen vergeben, überspringen oder überschreiben.
+- **Ergebnis** für Folgeschritte: Anzahl übertragen/übersprungen, Bytes, Zielpfade, voller Pfad der ersten Zieldatei.
+- **Sperren** (Sendung, Aufnahme, QC, Assets) gelten wie bei der Übertragung von Hand und werden nie umgangen. Mit Muster bleiben
+  gesperrte Dateien liegen (sie stehen in der Übertragung als „ausgelassen“), bei bestimmten Dateien schlägt der Schritt fehl.
+- **Rechte:** Veröffentlichen (und ein Testlauf eines Entwurfs) verlangt „Dateien übertragen“, beim Verschieben zusätzlich
+  „Dateien löschen und wiederherstellen“.
+- Der Lauf erscheint auch in **Dateien → Übertragungen**. Wird die Prozess-Ausführung abgebrochen, bricht die Übertragung ab.
+  Ein Neustart des Orchestrators unterbricht eine laufende Übertragung; der Schritt schlägt dann fehl (mit „Wenn etwas
+  schiefgeht → wiederholen“ startet er neu).
+
+Beispiel „nachts Eingang ins Archiv“: Zeitplan *täglich 02:00*, ein Schritt *Verschieben*, Muster `*.mxf`, Zielordner
+`archiv/${workflow.date}`.
 
 ## 5b. Assets
 
