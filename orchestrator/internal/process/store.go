@@ -879,10 +879,11 @@ func (s *Store) RetryStepExecution(id string, expectedRowVersion int) (ProcessSt
 // zusätzliche Absicherung (kein Aufruf gegen eine Zeile, die
 // zwischenzeitlich z. B. abgebrochen wurde).
 func (s *Store) RecordAttemptAndContinue(id string, expectedRowVersion int, lastError string) (ProcessStepExecution, error) {
+	// Auch aus "waiting" heraus: ein Schritt, der auf etwas Externes gewartet hat, kann danach scheitern und wiederholt werden.
 	res, err := s.db.Exec(`
-		UPDATE process_step_executions SET attempt = attempt + 1, error = $3, row_version = row_version + 1, updated_at = now()
-		WHERE id = $1 AND row_version = $2 AND status = $4
-	`, id, expectedRowVersion, lastError, StatusRunning)
+		UPDATE process_step_executions SET attempt = attempt + 1, status = $4, error = $3, row_version = row_version + 1, updated_at = now()
+		WHERE id = $1 AND row_version = $2 AND status IN ($4, $5)
+	`, id, expectedRowVersion, lastError, StatusRunning, StatusWaiting)
 	if err != nil {
 		return ProcessStepExecution{}, err
 	}

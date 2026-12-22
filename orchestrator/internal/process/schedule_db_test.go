@@ -122,3 +122,34 @@ func TestFileTransferStepNeverTurnsEmptySourceIntoEverything(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleRunnerSkipsWhileTheLastScheduledRunIsActive(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		engine, store := testEngine(t)
+		engine.Register(StepTypeWait, StepExecutorFunc(func(context.Context, ExecutionCtx, Step) (json.RawMessage, error) {
+			return nil, ErrStepWaiting // bleibt aktiv
+		}))
+		_, v := publishedVersion(t, store, Definition{StartStepID: "a", Steps: []Step{{ID: "a", Type: StepTypeWait}},
+			Schedules: []Schedule{{Kind: ScheduleInterval, EveryMinutes: 1, AllowOverlap: allow}}})
+		r := NewScheduleRunner(store, engine)
+		now := time.Now().Add(2 * time.Minute).Truncate(time.Minute).Add(5 * time.Second)
+		r.now = func() time.Time { return now }
+		r.Tick()
+		now = now.Add(time.Minute)
+		r.Tick()
+		execs, err := store.ListExecutions(ExecutionFilter{ProcessDefinitionID: v.ProcessDefinitionID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 1
+		if allow {
+			want = 2
+		}
+		if len(execs) != want {
+			t.Errorf("allowOverlap=%v: %d executions, want %d", allow, len(execs), want)
+		}
+		for _, e := range execs {
+			_, _ = engine.Cancel(e.ID)
+		}
+	}
+}

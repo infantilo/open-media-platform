@@ -7959,7 +7959,7 @@ Live: RTMP an `ffmpeg -listen`, HLS und DASH mit `ffprobe`; Tally-Bytes per UDP 
 (`omp-tams/examples/fake_store.rs`) → Replay → HLS; die drei Bedienfelder mit echter Maus im Headless-Browser über den Orchestrator; Start aller drei
 Typen aus dem Katalog. **Offen:** echte Plattform, echte Anzeige, TSL über TCP live, echter Speicher, längerer Lauf, 1080p-Last.
 
-## Kapitel 124: Prozesse — Zeitplan als Auslöser und Schritt „Dateiübertragung“ (Nutzerauftrag 2026-12-22, **gebaut, live geprüft auf einem Rechner; kein Lauf zwischen zwei Hosts**)
+## Kapitel 124: Prozesse — Zeitplan als Auslöser und Schritt „Dateiübertragung“ (Nutzerauftrag 2026-12-22, **gebaut, live geprüft, auch zwischen zwei Host-Agenten auf einem Rechner; kein Lauf über ein echtes Netz**)
 
 **Ziel:** Prozesse zeitgesteuert starten und Dateien als Prozessschritt kopieren/verschieben.
 
@@ -7974,6 +7974,10 @@ erzeugen. Standard-Normen für beides gibt es nicht (internes Ablaufmodell).
 
 **Prüfung:** Go-Tests (Terminrechnung, ein Start je Termin, Konfiguration, Abbruch, Rechte), deno-Tests (Terminrechnung der
 Oberfläche). Live: Zeitplan „jede Minute“ verschob drei Dateien nach `archiv/<Datum>`, Folgeläufe meldeten 0; Abbruch einer
-laufenden 1,5-GB-Kopie ohne Rest am Ziel; Dialog und Formular im Headless-Browser bedient und gespeichert. **Offen:** Transfer
-zwischen zwei Hosts aus einem Prozess, Muster-Lauf mit gesperrter Datei, Neustart während eines Transfers. Zeitplan-Läufe stehen
-nicht im Reiter „Scheduler“.
+laufenden 1,5-GB-Kopie ohne Rest am Ziel; Dialog und Formular im Headless-Browser bedient und gespeichert. Nachprüfung am selben Tag
+mit zwei Host-Agenten auf einem Rechner (`make hosts`): Verschieben per Muster von Host A nach Host B (Prüfsummen gleich, Datei mit
+Asset-Verweis ausgelassen und genannt), ausdrücklich gewählte gesperrte Datei lässt den Schritt scheitern, Neustart des
+Orchestrators während einer 1,5-GB-Übertragung (ohne Wiederholung: Schritt scheitert, kein Rest am Ziel; mit Wiederholung:
+Versuch 2, Datei byte-gleich). **Dabei behoben (bestand schon vorher):** ein wartender Schritt, der danach scheiterte, wurde nie
+wiederholt, die Ausführung blieb für immer „wartet“ (`Store.RecordAttemptAndContinue`). **Offen:** Transfer über ein echtes Netz
+zwischen zwei Rechnern. Zeitplan-Läufe stehen nicht im Reiter „Scheduler“.
