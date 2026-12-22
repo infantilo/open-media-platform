@@ -1474,6 +1474,9 @@ both client **and** person may (`configuration`/`ncp`: the "configure" right). M
 `<issuer>/.well-known/oauth-authorization-server`.
 
 **Limits:**
+- Our authorization server is **not checked with the AMWA suite (IS1001) because that suite is outdated**: it still requires the
+  password grant and old paths (`/certs`, `/register_client`) instead of the IS-10 v1.0 text. It is checked with our own tests and
+  an end-to-end run against a real node.
 - No DNS-SD announcement (`_nmos-auth._tcp`); give the controller the address by hand.
 - The NMOS registry (nmos-cpp) is not protected by this.
 - An issued token cannot be withdrawn; it expires after at most one hour. Deleting the client stops new tokens.

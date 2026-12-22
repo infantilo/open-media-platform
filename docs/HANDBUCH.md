@@ -1498,6 +1498,9 @@ ihrem OMP-Konto an. Schreiben geht nur, wenn Client **und** Person es dürfen (`
 Metadaten: `<Aussteller>/.well-known/oauth-authorization-server`.
 
 **Grenzen:**
+- Der eigene Autorisierungsserver ist **nicht mit der AMWA-Suite (IS1001) geprüft, weil diese veraltet ist**: sie verlangt
+  noch den Passwort-Grant und alte Pfade (`/certs`, `/register_client`), nicht den Text von IS-10 v1.0. Geprüft ist er mit
+  eigenen Tests und einem Durchlauf gegen einen echten Node.
 - Keine Bekanntmachung per DNS-SD (`_nmos-auth._tcp`); der Controller bekommt die Adresse von Hand.
 - Die NMOS-Registry (nmos-cpp) ist damit nicht geschützt.
 - Ein ausgegebenes Token lässt sich nicht zurückrufen; es läuft nach höchstens einer Stunde ab. Löschen des Clients
