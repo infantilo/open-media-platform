@@ -1,6 +1,8 @@
 import { assertEquals, assertAlmostEquals } from "jsr:@std/assert@1";
 import {
   arrangeByFlow,
+  arrangeOptimal,
+  bandLayout,
   defaultPosition,
   findFreePosition,
   HEADER_HEIGHT,
@@ -200,4 +202,44 @@ Deno.test("wrapTitle: Überlauf kürzt die zweite Zeile, die Instanz-ID bleibt e
   assertEquals(r.lines.length, 2);
   assertEquals(r.lines[1].endsWith("(1a2b3c4d)"), true);
   assertEquals(r.lines.every((l) => l.length <= 20), true);
+});
+
+const box = (id: string) => ({ id, width: 200, height: 80 });
+
+Deno.test("arrangeOptimal: unverbundene Kacheln als Raster in gegebener Reihenfolge, nichts überlappt", () => {
+  const nodes = Array.from({ length: 12 }, (_, i) => box(`w${i}`));
+  const pos = arrangeOptimal(nodes, [], 16 / 9);
+  const xs = new Set(Object.values(pos).map((p) => p.x));
+  const ys = new Set(Object.values(pos).map((p) => p.y));
+  assertEquals(xs.size > 1 && ys.size > 1, true);
+  assertEquals(new Set(Object.values(pos).map((p) => `${p.x}/${p.y}`)).size, 12);
+  assertEquals(pos.w0.y <= pos.w11.y, true);
+  assertEquals(pos.w0.x < pos.w1.x && pos.w0.y === pos.w1.y, true);
+});
+
+Deno.test("arrangeOptimal: verbundene nach Signalfluss oben, Rest darunter und mindestens so breit", () => {
+  const nodes = [box("a"), box("b"), box("c"), box("x"), box("y"), box("z")];
+  const pos = arrangeOptimal(nodes, [{ from: "a", to: "b" }, { from: "b", to: "c" }], 0.1);
+  assertEquals(pos.a.x < pos.b.x && pos.b.x < pos.c.x, true);
+  for (const id of ["x", "y", "z"]) assertEquals(pos[id].y > pos.a.y + 80, true);
+  assertEquals(pos.x.y === pos.z.y, true);
+});
+
+Deno.test("arrangeOptimal: ohne Kacheln leer", () => {
+  assertEquals(arrangeOptimal([], [], 1), {});
+});
+
+Deno.test("bandLayout: eine Spalte, wenn nur eine passt", () => {
+  const b = bandLayout([80, 100], 280, 200, 20, 10);
+  assertEquals(b.columns, 1);
+  assertEquals(b.offsets, [{ x: 0, y: 0 }, { x: 0, y: 90 }]);
+  assertEquals(b.height, 190);
+});
+
+Deno.test("bandLayout: breite Zone bricht in Spalten um, Zeilenhöhe nach der höchsten Kachel", () => {
+  const b = bandLayout([80, 120, 80, 80], 660, 200, 20, 10);
+  assertEquals(b.columns, 3);
+  assertEquals(b.offsets[2], { x: 440, y: 0 });
+  assertEquals(b.offsets[3], { x: 0, y: 130 });
+  assertEquals([b.width, b.height], [640, 210]);
 });

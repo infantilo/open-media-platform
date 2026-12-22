@@ -1365,35 +1365,35 @@
     "method": "GET",
     "path": "/api/v1/freezes",
     "auth": "verb:Admin",
-    "when": "options.freezer != nil && options.freezeStore != nil",
+    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "domain": "core"
   },
   {
     "method": "POST",
     "path": "/api/v1/freezes",
     "auth": "verb:Operate",
-    "when": "options.freezer != nil && options.freezeStore != nil",
+    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "domain": "core"
   },
   {
     "method": "DELETE",
     "path": "/api/v1/freezes/{id}",
     "auth": "verb:Admin",
-    "when": "options.freezer != nil && options.freezeStore != nil",
+    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "domain": "core"
   },
   {
     "method": "GET",
     "path": "/api/v1/freezes/{id}/analysis",
     "auth": "verb:Admin",
-    "when": "options.freezer != nil && options.freezeStore != nil",
+    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "domain": "core"
   },
   {
     "method": "GET",
     "path": "/api/v1/freezes/{id}/download",
     "auth": "verb:Admin",
-    "when": "options.freezer != nil && options.freezeStore != nil",
+    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "domain": "core"
   },
   {
@@ -3230,6 +3230,24 @@
     "method": "GET",
     "path": "/api/v1/version",
     "auth": "none",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workflow-categories",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflow-categories",
+    "auth": "verb:Configure",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/workflow-folders",
+    "auth": "verb:Configure",
     "domain": "core"
   },
   {

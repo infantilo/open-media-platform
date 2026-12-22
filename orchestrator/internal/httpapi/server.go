@@ -179,6 +179,9 @@ type WorkflowService interface {
 	// ConnectInput schaltet Quellen auf einen Workflow-Eingang (Kap. 88).
 	ConnectInput(ctx context.Context, id, input string, senderIDs []string, feed *workflows.InterfaceFeed) ([]workflows.ConnectedMember, error)
 	Update(id, name string, def workflows.Definition) (workflows.Workflow, error)
+	SetFolders(assignments map[string]string) error
+	Categories() ([]string, error)
+	ChangeCategories(ch workflows.CategoryChange, scope []string) error
 	Delete(id string) error
 	Start(ctx context.Context, id string) error
 	Stop(ctx context.Context, id string, confirm bool) error
@@ -819,6 +822,9 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/workflows/{id}", g.requireAuth(handleGetWorkflow(workflowSvc, launcherSvc)))
 	mux.HandleFunc("POST /api/v1/workflows", g.requireVerbGlobal(authz.VerbConfigure, handleCreateWorkflow(workflowSvc)))
 	mux.HandleFunc("PUT /api/v1/workflows/{id}", g.requireVerbGlobal(authz.VerbConfigure, handleUpdateWorkflow(workflowSvc)))
+	mux.HandleFunc("PUT /api/v1/workflow-folders", g.requireVerbGlobal(authz.VerbConfigure, handleSetWorkflowFolders(workflowSvc)))
+	mux.HandleFunc("GET /api/v1/workflow-categories", g.requireAuth(handleListWorkflowCategories(workflowSvc)))
+	mux.HandleFunc("PUT /api/v1/workflow-categories", g.requireVerbGlobal(authz.VerbConfigure, handleChangeWorkflowCategories(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/rename-roles", g.requireVerbGlobal(authz.VerbConfigure, handleRenameWorkflowRoles(workflowSvc)))
 	mux.HandleFunc("DELETE /api/v1/workflows/{id}", g.requireVerbGlobal(authz.VerbConfigure, handleDeleteWorkflow(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/start", g.requireVerbGlobal(authz.VerbAdmin, handleStartWorkflow(workflowSvc)))

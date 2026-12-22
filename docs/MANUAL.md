@@ -1060,6 +1060,8 @@ needed). For a direct catalog start (`POST /api/v1/instances`) a label can addit
 passed explicitly in the request body:
 `{"type": "omp-source", "label": "Camera 1"}`.
 
+**Folders and categories.** Folders: `PUT /api/v1/workflow-folders` `{"assignments":{"<id>":"<folder>"}}` ("" = none). Categories: `GET /api/v1/workflow-categories`, `PUT` with `categories` (new list), `renames` (old → new, "" = delete) and/or `assignments` (workflow id → category). Both require "configure", work in any workflow state and do not affect the run. The folder lives in the column `workflows.folder` (not part of the export), the list in `workflow_categories`.
+
 **Renaming roles of existing workflows.** Role names are references: they appear in the port labels of the nodes ("`<role>` Sender 1"), in environment values that let one node find another by name (e.g. `OMP_RADIO_TARGET_LABEL`), in connections, in the workflow interface, in the backed-up node state (placeholders and also names such as `"mixer":"<role>"`) and in the playout channels (bound to workflow + role name). Do not rename roles by saving the definition — that discards the backed-up state and leaves these references behind. Use `POST /api/v1/workflows/{id}/rename-roles` with `{"roles":{"old":"new"}}` for a **stopped** workflow: it rewrites definition, connections (including the port prefix), interface and environment values, migrates the backed-up state (keys, placeholders and name references) and lets modules follow (the playout channels).
 
 ### 9.7 Redundancy & latency budget (workflow settings)

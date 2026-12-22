@@ -102,6 +102,24 @@ func (f *fakeStore) Delete(id string) error {
 	return nil
 }
 
+func (f *fakeStore) Categories() ([]string, error) { return nil, nil }
+
+func (f *fakeStore) SaveCategories([]string, map[string]string) error { return nil }
+
+func (f *fakeStore) SetFolders(a map[string]string) error {
+	for id, folder := range a {
+		wf, err := f.Get(id)
+		if err != nil {
+			return err
+		}
+		wf.Folder = folder
+		if err := f.Put(wf); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (f *fakeStore) UpdateSchedules(id string, schedules []Schedule) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -218,6 +218,9 @@ type workflowStore interface {
 	List() ([]Workflow, error)
 	Delete(id string) error
 	UpdateSchedules(id string, schedules []Schedule) error
+	SetFolders(assignments map[string]string) error
+	Categories() ([]string, error)
+	SaveCategories(list []string, perWorkflow map[string]string) error
 	UpdateRuntime(wf Workflow) error
 	// SetRoleState/GetRoleState (Bugfix 2026-07-26, Migration 0011).
 	SetRoleState(id, role string, state json.RawMessage) error

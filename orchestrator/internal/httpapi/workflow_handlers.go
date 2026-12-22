@@ -137,6 +137,75 @@ func handleUpdateWorkflow(svc WorkflowService) http.HandlerFunc {
 	}
 }
 
+// handleSetWorkflowFolders liefert PUT /api/v1/workflow-folders {"assignments": {"<workflowId>": "<Ordner>"}} —
+// "" nimmt den Workflow aus seinem Ordner. Alles oder nichts.
+func handleSetWorkflowFolders(svc WorkflowService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Assignments map[string]string `json:"assignments"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || len(body.Assignments) == 0 {
+			http.Error(w, "assignments fehlt", http.StatusBadRequest)
+			return
+		}
+		for id := range body.Assignments {
+			if !workflowOrgGuard(w, r, svc, id) {
+				return
+			}
+		}
+		if err := svc.SetFolders(body.Assignments); err != nil {
+			writeWorkflowError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
+}
+
+// handleListWorkflowCategories liefert GET /api/v1/workflow-categories {"categories": [...]}.
+func handleListWorkflowCategories(svc WorkflowService) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		list, err := svc.Categories()
+		if err != nil {
+			writeWorkflowError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"categories": list})
+	}
+}
+
+// handleChangeWorkflowCategories liefert PUT /api/v1/workflow-categories (s. workflows.CategoryChange). Umbenennen und
+// Löschen wirken nur auf Workflows der eigenen Organisation.
+func handleChangeWorkflowCategories(svc WorkflowService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body workflows.CategoryChange
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			http.Error(w, "invalid JSON body", http.StatusBadRequest)
+			return
+		}
+		for id := range body.Assignments {
+			if !workflowOrgGuard(w, r, svc, id) {
+				return
+			}
+		}
+		all, err := svc.List()
+		if err != nil {
+			writeWorkflowError(w, err)
+			return
+		}
+		scope := []string{}
+		for _, wf := range all {
+			if orgMatches(r, wf.OwnerOrgID) {
+				scope = append(scope, wf.ID)
+			}
+		}
+		if err := svc.ChangeCategories(body, scope); err != nil {
+			writeWorkflowError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
+}
+
 // handleDeleteWorkflow liefert DELETE /api/v1/workflows/{id} — nur im
 // Zustand "stopped" (s. workflows.Service.Delete).
 func handleDeleteWorkflow(svc WorkflowService) http.HandlerFunc {

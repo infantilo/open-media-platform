@@ -7981,3 +7981,21 @@ Orchestrators während einer 1,5-GB-Übertragung (ohne Wiederholung: Schritt sch
 Versuch 2, Datei byte-gleich). **Dabei behoben (bestand schon vorher):** ein wartender Schritt, der danach scheiterte, wurde nie
 wiederholt, die Ausführung blieb für immer „wartet“ (`Store.RecordAttemptAndContinue`). **Offen:** Transfer über ein echtes Netz
 zwischen zwei Rechnern. Zeitplan-Läufe stehen nicht im Reiter „Scheduler“.
+
+## Kapitel 125: Flow-Editor — Ordner für Workflows, Kategorien, „Optimal anordnen“ (Nutzerauftrag 2026-12-22, **gebaut, im Headless-Browser geprüft**)
+
+**Anlass:** Mit vielen Workflows wurde der Root sehr lang (eine Spalte). **Umfang:**
+
+- **Ordner** (eine Ebene): Spalte `workflows.folder` (Migration 0073, bewusst nicht im JSON-Blob, den Start/Stop aus altem Stand
+  zurückschreiben), `PUT /api/v1/workflow-folders`. Im Editor eine Kachel mit zusammengefasstem Zustand (`ui/graph/folder-logic.ts`),
+  intern wie eine Workflow-Kachel geführt, damit die Zonenansicht sie mitnimmt; geöffneter Ordner mit eigenen Positionen;
+  Ziehen auf den Ordner; Schalter „Laufende immer im Root zeigen“.
+- **Kategorien** wahlweise als Ordner; Liste pflegbar (Migration 0074, `GET/PUT /api/v1/workflow-categories`, Umbenennen/Löschen nur in
+  der eigenen Organisation). `UpdateRuntime` bewahrt die Kategorie wie die Zeitpläne.
+- **Optimal anordnen** ersetzt „Auto-Anordnen“ und „Lücken schließen“: freier Plan `arrangeOptimal` (Signalfluss, Rest als Raster),
+  Zonenansicht je Spalte; der Bereich „Workflows“ einer Zone ist mehrspaltig, sobald die Lane breit genug ist (`bandLayout`).
+
+**Geprüft:** Go- und Deno-Tests; im Headless-Browser Anordnen (frei und Host-Ansicht), Dialoge, Ziehen auf den Ordner, Öffnen,
+Umbenennen, Auflösen, laufender Workflow im Ordner samt Schalter, Kategorien anlegen/zuordnen/umbenennen/löschen, Domain-Ansicht
+mit Ordner, Workflow aus einem Ordner heraus bearbeiten und zurück. **Nicht geprüft:** Mehr-Organisationen-Betrieb.
+

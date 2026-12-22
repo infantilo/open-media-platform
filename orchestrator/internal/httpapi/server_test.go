@@ -612,6 +612,12 @@ func (f fakeWorkflowService) PlanStart(id string) (workflows.StartPlan, error) {
 	return workflows.StartPlan{WorkflowID: id}, nil
 }
 
+func (f fakeWorkflowService) Categories() ([]string, error) { return nil, nil }
+
+func (f fakeWorkflowService) ChangeCategories(workflows.CategoryChange, []string) error { return nil }
+
+func (f fakeWorkflowService) SetFolders(map[string]string) error { return nil }
+
 func (f fakeWorkflowService) Update(id, name string, def workflows.Definition) (workflows.Workflow, error) {
 	return f.updated, f.updateErr
 }

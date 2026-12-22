@@ -161,6 +161,28 @@ with the instance.
 
 ### 2.3 Layout
 
+**"Arrange optimally"** tidies the current level and fits it into view: connected tiles are placed by signal flow
+(sources left), unconnected ones below as a grid (folders, disturbed, running, stopped first). In the host and domain
+view each column is ordered by signal flow without gaps; a zone with many workflows is widened so that its
+"Workflows" area becomes several columns wide. Widening a zone by hand gives the same columns. "Arrange optimally"
+replaces the earlier buttons "Auto-arrange" and "Close gaps" — a manually chosen order is determined anew.
+
+**Folders for workflows.** To keep the root readable with many workflows:
+
+- **"Folders …"** lists all workflows; enter a folder name per row (new name = new folder, empty field = no folder)
+  and save. In the free plan and in the zone views a workflow can also be dragged onto a folder tile.
+- A folder is a tile (▤) with the combined state, e.g. "Workflows: 8 · 2 running · 1 disturbed", so a problem is
+  visible from outside. Double-click opens it; there you find "Rename", "Dissolve folder" (the workflows are kept)
+  and "Leave folder". There is one folder level; a folder without workflows disappears.
+- **"Always show running in root"** also places running and disturbed workflows next to their folder.
+- **Folders from categories:** the selector **"Folders: own / categories"** uses the workflow categories as folders
+  instead. "Assign …" and dragging onto a folder then change the category, "Rename" renames it everywhere,
+  "Dissolve folder" removes it from all workflows in the folder.
+
+**Managing categories** ("Categories …", in the flow editor and the workflow view, permission "configure"): add,
+rename or delete categories. Renaming and deleting apply to all workflows of your organization; two equal names are
+merged (e.g. "demo" and "Demo"). A workflow is never deleted.
+
 "Fit all" (top right) centers and scales the view to
 all existing tiles. Tile positions are saved per user. Earlier there was a button "Save snapshot" at the bottom left;
 it has been dropped. Existing scenes still appear as
@@ -1606,7 +1628,7 @@ one below the other):
   **In the Flow Editor:** as soon as named domains exist, the switch **"Domain view"** appears next to "Host view":
   the editor then groups the tiles in
   zones per domain (default domain first, colored stripe and name in the domain color,
-  tile count in the header); "Auto-arrange" and "Fit all" act as in the
+  tile count in the header); "Arrange optimally" and "Fit all" act as in the
   host view. A click on the active view switches the zones off, a click on
   the other switches directly. Independent of the view, every tile in a
   named domain carries a colored **domain tab** above its header. In the domain view
@@ -1616,10 +1638,7 @@ one below the other):
   a **host tab** ("@ Regie-Host-A", "@ Orchestrator") additionally shows on which
   machine the node runs; the zone header shows on how many hosts the domain tiles
   run (tooltip: which). The zones are tinted in the color of the domain, the tiles
-  stand centered in the lane. **Auto-arrange** is available in the domain view
-  (zone by zone, sorted by signal flow and host, without overlap) and, since 2026-12-21, in the host
-  view as well. The **"Close gaps"** button (zone views only) pushes the tiles of each column together
-  vertically without changing their order — useful when stopped nodes have left gaps. An edge across a zone boundary is possible only
+  stand centered in the lane ("Arrange optimally", see 2.3). An edge across a zone boundary is possible only
   via a domain bridge and is drawn purple.
 
   ![Flow Editor, domain view: zones per domain, domain and host tabs, bridge "studio → test"](screenshots/domain-ansicht.png)

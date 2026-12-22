@@ -158,6 +158,30 @@ mit der Instanz verloren.
 
 ### 2.3 Layout
 
+**„Optimal anordnen"** räumt die aktuelle Ebene auf und passt sie ein: Verbundene Kacheln stehen nach Signalfluss
+(Quellen links), unverbundene darunter als Raster (Ordner, gestörte, laufende, gestoppte zuerst). In der Host- und
+Domain-Ansicht wird jede Spalte nach Signalfluss und ohne Lücken geordnet; eine Zone mit vielen Workflows wird dafür
+verbreitert, ihr Bereich „Workflows" wird mehrspaltig. Wer eine Zone von Hand breiter zieht, bekommt dieselbe
+Mehrspaltigkeit. „Optimal anordnen" ersetzt die früheren Knöpfe „Auto-Anordnen" und „Lücken schließen" — eine von
+Hand gelegte Reihenfolge wird dabei neu bestimmt.
+
+**Ordner für Workflows.** Damit der Root bei vielen Workflows übersichtlich bleibt:
+
+- **„Ordner …"** öffnet eine Liste aller Workflows; je Zeile den Ordnernamen eintragen (neuer Name = neuer Ordner,
+  leeres Feld = kein Ordner) und speichern. Im freien Plan und in der Zonenansicht lässt sich ein Workflow auch
+  direkt auf eine Ordner-Kachel ziehen.
+- Ein Ordner ist eine Kachel (▤) mit dem zusammengefassten Zustand, z. B. „Workflows: 8 · 2 laufend · 1 gestört";
+  eine Störung ist damit von außen sichtbar. Doppelklick öffnet ihn; dort gibt es „Umbenennen", „Ordner auflösen"
+  (die Workflows bleiben) und „Ordner verlassen". Es gibt eine Ordnerebene; ohne Workflows verschwindet ein Ordner.
+- **„Laufende immer im Root zeigen"** stellt laufende und gestörte Workflows zusätzlich neben ihren Ordner.
+- **Ordner aus Kategorien:** Im Auswahlfeld **„Ordner: eigene / Kategorien"** lassen sich stattdessen die
+  Kategorien der Workflows als Ordner verwenden. „Zuordnen …" und das Ziehen auf einen Ordner ändern dann die
+  Kategorie, „Umbenennen" benennt sie überall um, „Ordner auflösen" nimmt sie bei allen Workflows des Ordners weg.
+
+**Kategorien pflegen** („Kategorien …", im Flow Editor und in der Workflow-Ansicht, Recht „Konfigurieren"):
+Kategorien hinzufügen, umbenennen oder löschen. Umbenennen und Löschen wirken auf alle Workflows der eigenen
+Organisation; zwei gleiche Namen werden zusammengeführt (z. B. „demo" und „Demo"). Gelöscht wird nie ein Workflow.
+
 „Alle einpassen" (oben rechts) zentriert und skaliert die Ansicht auf
 alle vorhandenen Kacheln. Kachel-Positionen werden pro Nutzer
 gespeichert. Früher gab es unten links einen Knopf „Snapshot speichern";
@@ -1638,7 +1662,7 @@ untereinander):
   **Im Flow Editor:** Sobald es benannte Domains gibt, erscheint neben „Host-Ansicht“
   der Umschalter **„Domain-Ansicht“**: der Editor gruppiert die Kacheln dann in
   Zonen je Domain (Standarddomain zuerst, farbiger Streifen und Name in der Domain-Farbe,
-  Kachelzahl im Kopf); „Auto-Anordnen“ und „Alle einpassen“ wirken wie in der
+  Kachelzahl im Kopf); „Optimal anordnen“ und „Alle einpassen“ wirken wie in der
   Host-Ansicht. Ein Klick auf die aktive Ansicht schaltet die Zonen aus, ein Klick auf
   die andere wechselt direkt. Unabhängig von der Ansicht trägt jede Kachel in einer
   benannten Domain einen farbigen **Domain-Reiter** über dem Kopf. In der Domain-Ansicht
@@ -1648,10 +1672,7 @@ untereinander):
   zeigt zusätzlich ein **Host-Reiter** („@ Regie-Host-A“, „@ Orchestrator“), auf welchem
   Rechner der Node läuft; im Zonenkopf steht, auf wie vielen Hosts die Domain-Kacheln
   laufen (Tooltip: welche). Die Zonen sind in der Farbe der Domain getönt, die Kacheln
-  stehen mittig in der Lane. **Auto-Anordnen** ist in der Domain-Ansicht verfügbar
-  (zonenweise, nach Signalfluss und Host sortiert, ohne Überlappung) und seit 2026-12-21 auch in der
-  Host-Ansicht. Der Knopf **„Lücken schließen“** (nur in der Zonenansicht) schiebt die Kacheln jeder Spalte
-  senkrecht zusammen, ohne ihre Reihenfolge zu ändern — nützlich, wenn beendete Nodes Lücken hinterlassen haben. Eine Kante über die Zonengrenze ist nur
+  stehen mittig in der Lane („Optimal anordnen“, s. 2.3). Eine Kante über die Zonengrenze ist nur
   über eine Domain-Brücke möglich und wird lila dargestellt.
 
   ![Flow Editor, Domain-Ansicht: Zonen je Domain, Domain- und Host-Reiter, Brücke „studio → test“](screenshots/domain-ansicht.png)

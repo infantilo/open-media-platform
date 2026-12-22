@@ -164,7 +164,8 @@ func ownerOrgIDOrDefault(id string) string {
 // Get liest einen einzelnen Workflow.
 func (s *Store) Get(id string) (Workflow, error) {
 	var data []byte
-	err := s.db.QueryRow(`SELECT data FROM workflows WHERE id = $1`, id).Scan(&data)
+	var folder string
+	err := s.db.QueryRow(`SELECT data, folder FROM workflows WHERE id = $1`, id).Scan(&data, &folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Workflow{}, ErrNotFound
 	}
@@ -175,13 +176,14 @@ func (s *Store) Get(id string) (Workflow, error) {
 	if err := json.Unmarshal(data, &wf); err != nil {
 		return Workflow{}, err
 	}
+	wf.Folder = folder
 	wf.fillDerived()
 	return wf, nil
 }
 
 // List liefert alle gespeicherten Workflows, älteste zuerst.
 func (s *Store) List() ([]Workflow, error) {
-	rows, err := s.db.Query(`SELECT data FROM workflows ORDER BY id ASC`)
+	rows, err := s.db.Query(`SELECT data, folder FROM workflows ORDER BY id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -190,13 +192,15 @@ func (s *Store) List() ([]Workflow, error) {
 	out := []Workflow{}
 	for rows.Next() {
 		var data []byte
-		if err := rows.Scan(&data); err != nil {
+		var folder string
+		if err := rows.Scan(&data, &folder); err != nil {
 			return nil, err
 		}
 		var wf Workflow
 		if err := json.Unmarshal(data, &wf); err != nil {
 			continue
 		}
+		wf.Folder = folder
 		wf.fillDerived()
 		out = append(out, wf)
 	}
@@ -212,6 +216,74 @@ func (s *Store) Delete(id string) error {
 	defer s.invalidateRoleIndex()
 	_, err := s.db.Exec(`DELETE FROM workflows WHERE id = $1`, id)
 	return err
+}
+
+// SetFolders schreibt die Ordner-Spalte mehrerer Workflows in einer Transaktion (s. Service.SetFolders).
+func (s *Store) SetFolders(assignments map[string]string) error {
+	defer s.invalidateRoleIndex()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for id, folder := range assignments {
+		res, err := tx.Exec(`UPDATE workflows SET folder = $2 WHERE id = $1`, id, folder)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit()
+}
+
+// Categories liefert die Kategorienliste in Anzeigereihenfolge.
+func (s *Store) Categories() ([]string, error) {
+	rows, err := s.db.Query(`SELECT name FROM workflow_categories ORDER BY position, name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
+// SaveCategories ersetzt die Liste (nil = unverändert) und setzt die Kategorie der genannten Workflows, alles oder nichts.
+func (s *Store) SaveCategories(list []string, perWorkflow map[string]string) error {
+	defer s.invalidateRoleIndex()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if list != nil {
+		if _, err := tx.Exec(`DELETE FROM workflow_categories`); err != nil {
+			return err
+		}
+		for i, name := range list {
+			if _, err := tx.Exec(`INSERT INTO workflow_categories (name, position) VALUES ($1, $2)`, name, i+1); err != nil {
+				return err
+			}
+		}
+	}
+	for id, category := range perWorkflow {
+		res, err := tx.Exec(`UPDATE workflows SET data = jsonb_set(data, '{definition,category}', to_jsonb($2::text)) WHERE id = $1`, id, category)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit()
 }
 
 // UpdateRuntime speichert wf wie Put(), bewahrt aber den aktuell in der
@@ -237,7 +309,9 @@ func (s *Store) UpdateRuntime(wf Workflow) error {
 		UPDATE workflows SET
 			status = $2,
 			updated_at = $3,
-			data = jsonb_set($4::jsonb, '{definition,schedules}', COALESCE(data #> '{definition,schedules}', '[]'::jsonb))
+			data = jsonb_set(
+				jsonb_set($4::jsonb, '{definition,schedules}', COALESCE(data #> '{definition,schedules}', '[]'::jsonb)),
+				'{definition,category}', COALESCE(data #> '{definition,category}', '""'::jsonb))
 		WHERE id = $1
 	`, wf.ID, wf.Status, wf.UpdatedAt, data)
 	return err

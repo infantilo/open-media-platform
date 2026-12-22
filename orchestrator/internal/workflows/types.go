@@ -568,6 +568,8 @@ type Workflow struct {
 	// bei Status/UpdatedAt (Migration 0004: Spalten existieren, wo
 	// gefiltert/sortiert wird).
 	OwnerOrgID string `json:"ownerOrgId,omitempty"`
+	// Folder: Ordner, unter dem der Workflow in der Oberfläche steht ("" = keiner). Eigene Spalte, nur SetFolders schreibt sie.
+	Folder string `json:"folder,omitempty"`
 	// ImportNotes: Hinweise des Imports (z. B. nicht übernommene Alarmregeln); nur in der Antwort, nicht gespeichert.
 	ImportNotes []string `json:"importNotes,omitempty"`
 	// MissingRoles: Rollen eines gestarteten Workflows ohne laufende Instanz (gelöscht oder abgestürzt) — die Oberfläche

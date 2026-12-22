@@ -126,6 +126,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7925 Kapitel 122: IS-12 / IS-14 im Node-SDK und Grouphint für Empfänger
 7945 Kapitel 123: Streaming-Ausgang, Tally nach außen (TSL UMD), Replay auf TAMS
 7962 Kapitel 124: Prozesse — Zeitplan als Auslöser und Schritt „Dateiübertragung“
+7985 Kapitel 125: Flow-Editor — Ordner für Workflows, Kategorien, „Optimal anordnen“
 
 ## ARCHITECTURE.md
 

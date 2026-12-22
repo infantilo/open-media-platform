@@ -18,6 +18,8 @@ import {
   type ArrangeEdge,
   type ArrangeNode,
   arrangeByFlow,
+  arrangeOptimal,
+  bandLayout,
   defaultPosition,
   findFreePosition,
   HEADER_HEIGHT,
@@ -43,6 +45,10 @@ import { portsCompatible } from "./compatibility.ts";
 import { sortPorts } from "./port-order.ts";
 import { tileIcon } from "./tile-icons.ts";
 import { searchNodes } from "./node-search-logic.ts";
+import { arrangeRank, folderNames, folderSummary, type FolderCounts, visibleInFolder } from "./folder-logic.ts";
+import { openFolderDialog } from "./folder-dialog.ts";
+import { categoryLabel, fetchCategories, openCategoryDialog, saveCategories } from "../shell/workflow-categories.ts";
+import { allCategories } from "../shell/workflow-categories-logic.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import {
   addMember,
@@ -125,9 +131,13 @@ function ghostBlockHeight(entries: number): number {
 const WORKFLOW_BAND_CAPTION = 20;
 const WORKFLOW_BAND_ROW_GAP = 10;
 const WORKFLOW_BAND_PAD = 10;
-function workflowBandHeight(workflows: WorkflowSummary[]): number {
-  const tiles = workflows.reduce((sum, wf) => sum + workflowTileHeight(wf) + WORKFLOW_BAND_ROW_GAP, 0);
-  return workflows.length > 0 ? WORKFLOW_BAND_CAPTION + tiles + WORKFLOW_BAND_PAD : 0;
+const WORKFLOW_BAND_COLUMN_GAP = 20;
+// Kachelraster des Unterbereichs: so viele Spalten, wie die Lane breit ist.
+function workflowBand(workflows: WorkflowSummary[], laneWidth: number) {
+  return bandLayout(workflows.map(workflowTileHeight), laneWidth - 2 * WORKFLOW_BAND_PAD, NODE_WIDTH, WORKFLOW_BAND_COLUMN_GAP, WORKFLOW_BAND_ROW_GAP);
+}
+function workflowBandHeight(workflows: WorkflowSummary[], laneWidth: number): number {
+  return workflows.length > 0 ? WORKFLOW_BAND_CAPTION + workflowBand(workflows, laneWidth).height + WORKFLOW_BAND_ROW_GAP + WORKFLOW_BAND_PAD : 0;
 }
 const HOST_ZONE_TILE_GAP = 36; // inkl. Platz für die Reiter (Domain, Host) über der nächsten Kachel
 const HOST_ZONE_MARGIN = 24;
@@ -252,6 +262,9 @@ interface Graph {
 }
 
 interface LayoutBlob {
+  folderPositions?: Record<string, Record<string, Point>>;
+  showRunningInRoot?: boolean;
+  folderSource?: FolderSource;
   positions: Record<string, Point>;
   groups: GroupTree;
   // Optional (ältere gespeicherte Layouts haben das Feld nicht):
@@ -328,6 +341,11 @@ interface WorkflowSummary {
   // durchreichen (Object-Spread) statt ein neues Objekt zu bauen.
   ownDomain?: string; // eigene MXL-Domain eines abgeschotteten Workflows
   definition: WorkflowDefinition;
+  folder?: string;
+  /** Nur bei Ordner-Kacheln (s. folderEntry): kein echter Workflow. */
+  folderCounts?: FolderCounts;
+  /** Nur bei Ordner-Kacheln: Anzeigename (Kategorien sind übersetzt). */
+  folderTitle?: string;
 }
 
 // s. WorkflowSummary.definition-Doku — auch der Typ des lokalen
@@ -338,6 +356,7 @@ type WorkflowDefinition = {
   // orchestrator/internal/workflows/types.go Role.StandbyFor.
   roles: { name: string; nodeType: string; standbyFor?: string; hostId?: string; domain?: string }[];
   connections: { fromRole: string; toRole: string }[];
+  category?: string;
 } & Record<string, unknown>;
 
 interface TileSpec {
@@ -571,6 +590,16 @@ export class FlowCanvas extends HTMLElement {
   // (#groupTree bleibt B5s rein visuelles Konzept, s. Abgrenzung in
   // docs/END-GOAL-FEATURES.md §12.1).
   #workflows: WorkflowSummary[] = [];
+  // Ordner für Workflows. Ein geöffneter Ordner hat eigene Kachelpositionen; Root-Plan, Ausschnitt und Zonenansicht liegen
+  // solange in #folderStash.
+  #openFolder: string | null = null;
+  #folderStash: { positions: Record<string, Point>; viewport: Viewport; hostViewEnabled: boolean } | null = null;
+  #folderPositions: Record<string, Record<string, Point>> = {};
+  #showRunningInRoot = false;
+  // Ordner aus eigenen Ordnernamen oder aus den Kategorien der Workflows.
+  #folderSource: FolderSource = "folder";
+  #categories: string[] = [];
+  #folderToReopen: string | null = null;
   // Kap. 88: aufgelöste Schnittstellen laufender Workflows (Sender-/Empfänger-IDs, Zuordnungen) für die Verbindungslinien.
   #workflowInterfaces = new Map<string, ResolvedInterfaceView>();
   // Plan-Vorschau nicht gestarteter Workflows (voraussichtliche Hosts je Rolle) für die Host-Ansicht.
@@ -852,6 +881,9 @@ export class FlowCanvas extends HTMLElement {
         this.#hostViewPositions = (this.#zoneMode === "domain" ? blob.domainViewPositions : blob.hostViewPositions) ?? {};
         this.#inactiveLanePositions = (this.#zoneMode === "domain" ? blob.hostViewPositions : blob.domainViewPositions) ?? {};
         this.#hostZoneWidths = blob.hostZoneWidths ?? {};
+        this.#folderPositions = blob.folderPositions ?? {};
+        this.#showRunningInRoot = blob.showRunningInRoot === true;
+        this.#folderSource = blob.folderSource === "category" ? "category" : "folder";
         if (typeof blob.zoneView === "boolean") {
           this.#hostViewUserSet = true;
           this.#zoneRestorePending = blob.zoneView;
@@ -922,6 +954,16 @@ export class FlowCanvas extends HTMLElement {
   }
 
   async #saveLayout() {
+    // Im geöffneten Ordner gilt fürs Speichern der Root-Stand; der Ordner-Stand kommt in folderPositions.
+    const stash = this.#folderStash;
+    let folderLive: { positions: Record<string, Point>; viewport: Viewport; hostViewEnabled: boolean } | null = null;
+    if (stash && this.#openFolder !== null) {
+      this.#folderPositions[this.#folderKey(this.#openFolder)] = this.#positions;
+      folderLive = { positions: this.#positions, viewport: this.#viewport, hostViewEnabled: this.#hostViewEnabled };
+      this.#positions = stash.positions;
+      this.#viewport = stash.viewport;
+      this.#hostViewEnabled = stash.hostViewEnabled;
+    }
     let positionsToPersist = this.#positions;
     let hostViewPositionsToPersist = this.#hostViewPositions;
     if (this.#hostViewEnabled) {
@@ -959,12 +1001,22 @@ export class FlowCanvas extends HTMLElement {
       zoneView: this.#hostViewUserSet ? this.#zoneRestorePending || this.#hostViewEnabled : undefined,
       scope: this.#scope ?? undefined,
       hostZoneWidths: this.#hostZoneWidths,
+      folderPositions: this.#folderPositions,
+      showRunningInRoot: this.#showRunningInRoot,
+      folderSource: this.#folderSource,
     };
+    const body = JSON.stringify(blob);
+    if (folderLive) {
+      stash!.positions = this.#positions;
+      this.#positions = folderLive.positions;
+      this.#viewport = folderLive.viewport;
+      this.#hostViewEnabled = folderLive.hostViewEnabled;
+    }
     try {
       const response = await apiFetch(`/api/v1/layouts/${LAYOUT_NAME}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(blob),
+        body,
       });
       if (!response.ok) {
         this.#showToast(tt("flow.616b70", { p0: response.status }));
@@ -1260,6 +1312,8 @@ export class FlowCanvas extends HTMLElement {
     } catch {
       this.#workflows = [];
     }
+    if (this.#folderSource === "category") this.#categories = await fetchCategories();
+    if (this.#openFolder !== null && !this.#workflows.some((wf) => this.#groupOf(wf) === this.#openFolder)) this.#leaveFolder(false);
     // Kap. 88: Schnittstellen laufender Workflows auflösen (für die Linien zu den Pads), best effort.
     try {
       const withIfc = this.#workflows.filter((wf) =>
@@ -1471,7 +1525,7 @@ export class FlowCanvas extends HTMLElement {
       // Gruppen statt einzelne Knoten).
       ...items.groupIds.filter((groupId) => !(this.#scope === null && this.#groupTree.groups[groupId]?.workflowId)),
       ...this.#workflowEditRolePlaceholderIds(),
-      ...this.#allWorkflowTileIds(),
+      ...this.#visibleWorkflowTileIds(),
     ]);
     if (changed && save) this.#saveLayout();
     return changed;
@@ -1545,11 +1599,16 @@ export class FlowCanvas extends HTMLElement {
   // eine Gruppe", auch während er läuft — also eine Position pro
   // Workflow statt (wie vorher, nur für laufende) einer pro Runtime-Node.
   #workflowTileHeightById(tileId: string): number {
-    return workflowTileHeight(this.#workflows.find((w) => w.id === workflowIdFromTileId(tileId)));
+    return workflowTileHeight(this.#workflowsInScope().find((w) => w.id === workflowIdFromTileId(tileId)));
   }
 
+  // Alle Workflow- und Ordner-Kacheln, auch gerade verdeckte: ihre Positionen dürfen nicht aufgeräumt werden.
   #allWorkflowTileIds(): string[] {
-    return this.#workflows.map((wf) => workflowTileId(wf.id));
+    return [
+      ...this.#workflows.map((wf) => wf.id),
+      ...folderNames(this.#workflows).map((n) => folderEntryId("folder", n)),
+      ...folderNames(this.#workflows, (wf) => wf.definition.category).map((n) => folderEntryId("category", n)),
+    ].map(workflowTileId);
   }
 
   // Alle Node-IDs, die zur Runtime IRGENDEINES Workflows gehören — am
@@ -1589,6 +1648,7 @@ export class FlowCanvas extends HTMLElement {
   }
 
   #itemsAtScope(): { nodeIds: string[]; groupIds: string[] } {
+    if (this.#openFolder !== null) return { nodeIds: [], groupIds: [] };
     return topLevelItems(
       this.#groupTree,
       this.#scope,
@@ -1717,7 +1777,7 @@ export class FlowCanvas extends HTMLElement {
   // "Geplant"-Einträge einer Host-Zone: nicht gestartete Workflows, die sich über mehrere Zonen verteilen.
   #zoneTopInset(zoneId: string): number {
     if (this.#collapsedZoneIds.has(zoneId)) return 0;
-    return this.#ghostBlockInset(zoneId) + workflowBandHeight(this.#workflowsForZone(zoneId));
+    return this.#ghostBlockInset(zoneId) + workflowBandHeight(this.#workflowsForZone(zoneId), this.#laneWidth(zoneId));
   }
   #ghostBlockInset(zoneId: string): number {
     const n = this.#ghostsForZone(zoneId).length;
@@ -1727,11 +1787,11 @@ export class FlowCanvas extends HTMLElement {
   #workflowsForZone(zoneId: string): WorkflowSummary[] {
     return this.#workflowsInScope()
       .filter((wf) => this.#zoneIdForWorkflow(wf) === zoneId)
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      .sort((a, b) => Number(!a.folderCounts) - Number(!b.folderCounts) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   }
   #ghostsForZone(zoneId: string): GhostEntry[] {
     if (this.#zoneMode === "domain") return []; // "Geplant"-Einträge gibt es nur je Host
-    return ghostEntriesForZone(zoneId, this.#workflowsInScope().map((wf) => this.#planInput(wf)));
+    return ghostEntriesForZone(zoneId, this.#workflowsInScope().filter((wf) => !wf.folderCounts).map((wf) => this.#planInput(wf)));
   }
 
   // Anzeigename des Hosts einer Kachel (Domain-Ansicht: Host je Node sichtbar). "" = unbekannt/kein Launcher-Node.
@@ -1789,7 +1849,7 @@ export class FlowCanvas extends HTMLElement {
   #zoneIdForTileId(tileId: string): string {
     const workflowId = workflowIdFromTileId(tileId);
     if (workflowId !== null) {
-      const wf = this.#workflows.find((w) => w.id === workflowId);
+      const wf = this.#workflowsInScope().find((w) => w.id === workflowId);
       return wf ? this.#zoneIdForWorkflow(wf) : "unassigned";
     }
     return this.#groupTree.groups[tileId] ? this.#zoneIdForGroup(tileId) : this.#zoneIdForNodeId(tileId);
@@ -1961,12 +2021,12 @@ export class FlowCanvas extends HTMLElement {
       // Workflow-Kacheln haben ihren festen Platz im Unterbereich „Workflows“ (ohne gemerkte Position): Geplant-Block, dann
       // Überschrift, dann eine Kachel je Zeile. Die Node-Kacheln beginnen darunter (Reservierung über `ghostInset`).
       const bandTop = HOST_ZONE_HEADER_HEIGHT + this.#ghostBlockInset(zone.id) + WORKFLOW_BAND_CAPTION;
-      const bandX = x + Math.max(WORKFLOW_BAND_PAD, Math.floor((laneWidth - NODE_WIDTH) / 2));
-      let bandY = bandTop;
-      for (const wf of this.#workflowsForZone(zone.id)) {
-        finalPos.set(workflowTileId(wf.id), { x: bandX, y: bandY });
-        bandY += workflowTileHeight(wf) + WORKFLOW_BAND_ROW_GAP;
-      }
+      const bandWorkflows = this.#workflowsForZone(zone.id);
+      const band = workflowBand(bandWorkflows, laneWidth);
+      const bandX = x + Math.max(WORKFLOW_BAND_PAD, Math.floor((laneWidth - band.width) / 2));
+      bandWorkflows.forEach((wf, i) => {
+        finalPos.set(workflowTileId(wf.id), { x: bandX + band.offsets[i].x, y: bandTop + band.offsets[i].y });
+      });
       // Kacheln stehen mittig in der Lane (wie die Workflow-Kacheln), nicht bündig auf dem Zonenrand; gemerkte Positionen
       // von früher, die am Rand klebten, rücken hierher.
       const tileX = x + Math.max(WORKFLOW_BAND_PAD, Math.floor((laneWidth - NODE_WIDTH) / 2));
@@ -2176,6 +2236,7 @@ export class FlowCanvas extends HTMLElement {
   }
 
   setWorkflowFilter(workflowId: string | null) {
+    if (workflowId !== null) this.#leaveFolder(false);
     this.#workflowFilter = workflowId;
     this.#render();
   }
@@ -2197,6 +2258,10 @@ export class FlowCanvas extends HTMLElement {
   async enterWorkflowEditScope(workflowId: string) {
     if (this.#workflowEditId === workflowId) return; // bereits offen
     if (this.#workflowEditId !== null && !(await this.#confirmDiscardDraft())) return;
+    if (this.#openFolder !== null) {
+      this.#folderToReopen = this.#openFolder;
+      this.#leaveFolder(false);
+    }
     await this.#queueFetchAndRender();
     const wf = this.#workflows.find((w) => w.id === workflowId);
     if (!wf) {
@@ -2258,7 +2323,10 @@ export class FlowCanvas extends HTMLElement {
     this.#workflowScopePendingInfo = new Map();
     this.#workflowScopeReservedRoles = new Set();
     this.#connectFromRole = null;
-    this.#render();
+    const reopen = this.#folderToReopen;
+    this.#folderToReopen = null;
+    if (reopen !== null && this.#workflows.some((wf) => this.#groupOf(wf) === reopen)) this.#enterFolder(reopen);
+    else this.#render();
   }
 
   // Reiner JSON-Vergleich Entwurf vs. zuletzt vom Server geladener
@@ -3197,11 +3265,31 @@ export class FlowCanvas extends HTMLElement {
   // obwohl #buildTilesForWorkflowFilter() bereits nur dessen eigene
   // Node-Kacheln zeigt (widersprüchliches Bild sonst).
   #workflowsInScope(): WorkflowSummary[] {
-    if (!this.#workflowFilter) {
-      const expanded = this.#expandedWorkflowIds();
-      return expanded.size === 0 ? this.#workflows : this.#workflows.filter((wf) => !expanded.has(wf.id));
-    }
-    return this.#workflows.filter((wf) => wf.id === this.#workflowFilter);
+    if (this.#workflowFilter) return this.#workflows.filter((wf) => wf.id === this.#workflowFilter);
+    const expanded = this.#expandedWorkflowIds();
+    const all = expanded.size === 0 ? this.#workflows : this.#workflows.filter((wf) => !expanded.has(wf.id));
+    const view = visibleInFolder(all, this.#openFolder, this.#showRunningInRoot, (wf) => this.#groupOf(wf));
+    return [
+      ...view.folders.map((f) => folderEntry(this.#folderSource, f.name, this.#folderTitle(f.name), f.members)),
+      ...view.workflows,
+    ];
+  }
+
+  #groupOf(wf: WorkflowSummary): string | undefined {
+    return this.#folderSource === "category" ? wf.definition.category : wf.folder;
+  }
+
+  #folderTitle(name: string): string {
+    return this.#folderSource === "category" ? categoryLabel(name) : name;
+  }
+
+  // Gemerkte Positionen je Ordner; Kategorien getrennt, damit gleiche Namen sich nicht vermischen.
+  #folderKey(name: string): string {
+    return this.#folderSource === "category" ? `category:${name}` : name;
+  }
+
+  #visibleWorkflowTileIds(): string[] {
+    return this.#workflowsInScope().map((wf) => workflowTileId(wf.id));
   }
 
   // Bug 2 Nachfund (2026-07-26): "stopped" und "paused" haben beide keine
@@ -3222,7 +3310,7 @@ export class FlowCanvas extends HTMLElement {
     const ports = (side === "input" ? ifc?.inputs : ifc?.outputs) ?? [];
     const idx = ports.findIndex((p) => p.name === name);
     const pos = this.#positions[workflowTileId(workflowId)];
-    if (idx < 0 || !pos) return null;
+    if (idx < 0 || !pos || !this.#workflowsInScope().some((w) => w.id === workflowId)) return null;
     if (this.#hostViewEnabled && this.#scope === null && wf && this.#collapsedZoneIds.has(this.#zoneIdForWorkflow(wf))) return null;
     return {
       x: pos.x + (side === "input" ? 0 : NODE_WIDTH),
@@ -3630,7 +3718,7 @@ export class FlowCanvas extends HTMLElement {
       pillText.textContent = stateLabel;
       pill.append(pillBg, dot, pillText);
 
-      const fullLabel = `▣ ${wf.name}`;
+      const fullLabel = wf.folderCounts ? `▤ ${wf.folderTitle}` : `▣ ${wf.name}`;
       const title = this.#createTitle(fullLabel, (NODE_WIDTH - 28 - pillW) / (TITLE_CHAR_WIDTH * 1.15));
       title.setAttribute("pointer-events", "none");
       g.appendChild(title);
@@ -3674,10 +3762,28 @@ export class FlowCanvas extends HTMLElement {
       // Bewegung) #openParameterPanel(id) auf — die bricht für eine ID
       // ohne Graph-Node-Treffer bereits selbst früh ab (s. dortige Doku),
       // also ungefährlich für diese synthetische ID.
+      if (wf.folderCounts) {
+        const c = wf.folderCounts;
+        g.setAttribute("data-role", "folder-tile");
+        g.setAttribute("data-folder", wf.name);
+        subtitle.textContent = [
+          tt("folder.count", { p0: c.total }),
+          ...(c.running ? [tt("folder.running", { p0: c.running })] : []),
+          ...(c.disturbed ? [tt("folder.disturbed", { p0: c.disturbed })] : []),
+        ].join(" · ");
+        // Reiter oben links: auf den ersten Blick von einer Workflow-Kachel zu unterscheiden.
+        const tab = document.createElementNS(SVG_NS, "rect");
+        tab.setAttribute("width", String(NODE_WIDTH * 0.4));
+        tab.setAttribute("height", "5");
+        tab.setAttribute("pointer-events", "none");
+        tab.setAttribute("fill", color);
+        g.appendChild(tab);
+      }
       g.addEventListener("pointerdown", (ev) => this.#onTilePointerDown(ev, id));
       g.addEventListener("dblclick", (ev) => {
         ev.stopPropagation();
-        this.enterWorkflowEditScope(wf.id);
+        if (wf.folderCounts) this.#enterFolder(wf.name);
+        else this.enterWorkflowEditScope(wf.id);
       });
 
       tiles.push(g);
@@ -3751,9 +3857,9 @@ export class FlowCanvas extends HTMLElement {
       this.#breadcrumbBar.appendChild(ifcBtn);
 
       const arrangeBtn = document.createElement("button");
-      arrangeBtn.textContent = tt("flow.de024d");
+      arrangeBtn.textContent = tt("flow.arrangeOptimal");
       arrangeBtn.style.cssText = "font-size:var(--omp-font-size-xs);";
-      arrangeBtn.title = tt("flow.486700");
+      arrangeBtn.title = tt("flow.arrangeOptimalTitle");
       arrangeBtn.addEventListener("click", () => this.#autoArrange());
       this.#breadcrumbBar.appendChild(arrangeBtn);
 
@@ -3782,6 +3888,14 @@ export class FlowCanvas extends HTMLElement {
 
     const path = breadcrumbPath(this.#groupTree, this.#scope);
     this.#breadcrumbBar.appendChild(this.#breadcrumbLink("Root", null));
+    if (this.#openFolder !== null) {
+      const sep = document.createElement("span");
+      sep.textContent = "›";
+      const label = document.createElement("span");
+      label.setAttribute("data-role", "folder-crumb");
+      label.textContent = `▤ ${this.#folderTitle(this.#openFolder)}`;
+      this.#breadcrumbBar.append(sep, label);
+    }
     for (const group of path) {
       const sep = document.createElement("span");
       sep.textContent = "›";
@@ -3804,30 +3918,20 @@ export class FlowCanvas extends HTMLElement {
     fitBtn.addEventListener("click", () => this.#fitAllToViewport());
     this.#breadcrumbBar.appendChild(fitBtn);
 
-    // Bug 3 (Nutzerfund 2026-08-14): Kacheln nach Signalfluss anordnen
-    // (Quellen links -> Senken rechts, s. arrangeByFlow in geometry.ts).
-    // Nur fürs freie Layout sinnvoll — in der Host-Ansicht am Root
-    // bestimmt #arrangeIntoLanes die Positionen ohnehin neu bei jedem
-    // Fetch-Zyklus (Nutzerentscheidung 2026-08-14: Host-Lanes bleiben
-    // unangetastet), der Button ist dort deaktiviert statt versteckt,
-    // damit klar bleibt, dass die Funktion existiert.
     const arrangeBtn = document.createElement("button");
-    arrangeBtn.textContent = tt("flow.de024d");
+    arrangeBtn.setAttribute("data-role", "arrange-optimal");
+    arrangeBtn.textContent = tt("flow.arrangeOptimal");
+    arrangeBtn.title = tt("flow.arrangeOptimalTitle");
     arrangeBtn.style.cssText = "font-size:var(--omp-font-size-xs);";
-    // Host-Ansicht: Lanes bleiben unangetastet (Entscheidung 2026-08-14). Domain-Ansicht (Kap. 103): zonenweise Anordnung.
-    const hostViewBlocksArrange = this.#hostViewEnabled && this.#scope === null && this.#zoneMode === "host";
-    arrangeBtn.disabled = hostViewBlocksArrange;
-    arrangeBtn.title = hostViewBlocksArrange
-      ? tt("flow.9f38fa")
-      : tt("flow.486700");
     arrangeBtn.addEventListener("click", () => this.#autoArrange());
     this.#breadcrumbBar.appendChild(arrangeBtn);
+    if (this.#scope === null && !this.#workflowFilter) this.#appendFolderTools();
 
     // Kapitel 13 (docs/END-GOAL-FEATURES.md §13.3: "Umschaltbar:
     // Toolbar-Toggle 'Host-Ansicht'") — nur am Root sinnvoll, s.
     // #buildHostZoneLayer-Doku (Zonen bilden immer die GESAMTE
     // Root-Ebene ab, nicht den Inhalt einer B5-Gruppe).
-    if (this.#scope === null) {
+    if (this.#scope === null && this.#openFolder === null) {
       const hostViewBtn = document.createElement("button");
       hostViewBtn.setAttribute("data-role", "host-view-toggle");
       const hostActive = this.#hostViewEnabled && this.#zoneMode === "host";
@@ -3856,17 +3960,6 @@ export class FlowCanvas extends HTMLElement {
         });
         this.#breadcrumbBar.appendChild(domainBtn);
       }
-    }
-
-    // Zonenansicht: senkrechte Lücken zwischen den Kacheln schließen (Reihenfolge bleibt); „Alle anordnen“ ordnet nach Signalfluss neu.
-    if (this.#scope === null && this.#hostViewEnabled && !this.#workflowEditId) {
-      const compactBtn = document.createElement("button");
-      compactBtn.setAttribute("data-role", "zone-compact");
-      compactBtn.textContent = tt("flow.zoneCompact");
-      compactBtn.title = tt("flow.zoneCompactTitle");
-      compactBtn.style.cssText = "font-size:var(--omp-font-size-xs);";
-      compactBtn.addEventListener("click", () => this.#autoArrangeZones(true));
-      this.#breadcrumbBar.appendChild(compactBtn);
     }
 
     if (this.#scope !== null) {
@@ -3934,7 +4027,7 @@ export class FlowCanvas extends HTMLElement {
     const ids = this.#itemsAtScope();
     // Am Root stehen die kollabierten Workflow-Kacheln mit auf der Fläche — sie gehören zum Einpassen (ohne laufende Nodes
     // bestehen sie allein den ganzen Inhalt).
-    const workflowIds = this.#scope === null && !this.#workflowEditId ? this.#allWorkflowTileIds().filter((id) => !!this.#positions[id]) : [];
+    const workflowIds = this.#scope === null && !this.#workflowEditId ? this.#visibleWorkflowTileIds().filter((id) => !!this.#positions[id]) : [];
     this.#viewport = this.#fitViewportToIds([...ids.nodeIds, ...ids.groupIds, ...workflowIds]);
     this.#applyViewportTransform();
     this.#saveLayout();
@@ -3966,27 +4059,37 @@ export class FlowCanvas extends HTMLElement {
     const ids = this.#itemsAtScope();
     const tileIds = [...ids.nodeIds, ...ids.groupIds];
     // Am Root stehen die kollabierten Workflow-Kacheln mit auf der Fläche: ohne sie in der Rechnung liegen Nodes darauf.
-    const workflowIds = this.#scope === null ? this.#allWorkflowTileIds().filter((id) => !!this.#positions[id]) : [];
+    // Reihenfolge im Raster: Ordner, gestörte, laufende, gestoppte Workflows, dann Nodes.
+    const rank = (wf: WorkflowSummary) => arrangeRank(wf, !!wf.folderCounts);
+    const workflows = this.#scope === null
+      ? this.#workflowsInScope().sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+      : [];
+    const workflowIds = workflows.map((wf) => workflowTileId(wf.id));
     if (tileIds.length === 0 && workflowIds.length === 0) return;
     const nodes: ArrangeNode[] = [
+      ...workflowIds.map((id) => ({ id, width: NODE_WIDTH, height: this.#workflowTileHeightById(id) })),
       ...tileIds.map((id) => ({
         id,
         width: NODE_WIDTH,
         height: this.#tileHeightById.get(id) ?? nodeHeight(0, 0),
       })),
-      ...workflowIds.map((id) => ({ id, width: NODE_WIDTH, height: this.#workflowTileHeightById(id) })),
     ];
-    this.#applyAutoArrange([...tileIds, ...workflowIds], nodes, this.#edgesAmongTiles(new Set(tileIds)));
+    const edges = [...this.#edgesAmongTiles(new Set(tileIds)), ...this.#interfaceTileEdges()];
+    this.#applyAutoArrange([...workflowIds, ...tileIds], nodes, edges);
   }
 
   // Auto-Anordnen in der Zonenansicht: jede Zone für sich. Die Kacheln einer Zone stehen mittig in der Lane untereinander,
   // nach Signalfluss geordnet (Quellen oben, in der Domain-Ansicht zusätzlich nach Host gruppiert), mit Platz für die
   // Reiter über jeder Kachel und unterhalb des Workflow-Bandes der Zone. Eine Lane ist eine Spalte breit — nebeneinander
   // wäre dort nie Platz, deshalb kein Mehrspalten-Layout wie im freien Plan.
-  // `keepOrder`: nur die senkrechten Lücken schließen — die Reihenfolge innerhalb jeder Lane bleibt, wie der Nutzer sie
-  // gelegt hat (Knopf „Lücken schließen“), statt sie nach Signalfluss neu zu bestimmen.
-  #autoArrangeZones(keepOrder = false) {
+  #autoArrangeZones() {
     const tiles = this.#rootZoneTiles();
+    // Zonen mit vielen Workflows so weit verbreitern, dass ihr Unterbereich mehrspaltig wird (nie schmaler als gewählt).
+    for (const zone of this.#hostZones(tiles)) {
+      const columns = Math.min(4, Math.round(Math.sqrt(this.#workflowsForZone(zone.id).length)));
+      const needed = columns * NODE_WIDTH + (columns - 1) * WORKFLOW_BAND_COLUMN_GAP + 2 * WORKFLOW_BAND_PAD;
+      if (columns > 1 && needed > this.#laneWidth(zone.id)) this.#hostZoneWidths = { ...this.#hostZoneWidths, [zone.id]: needed };
+    }
     const offsets = this.#laneOffsets(tiles);
     const rowGap = HOST_ZONE_TILE_GAP;
     for (const zone of this.#hostZones(tiles)) {
@@ -4001,7 +4104,6 @@ export class FlowCanvas extends HTMLElement {
         this.#edgesAmongTiles(ids),
       );
       const ordered = [...inZone].sort((a, b) =>
-        (keepOrder ? (this.#positions[a.id]?.y ?? 0) - (this.#positions[b.id]?.y ?? 0) : 0) ||
         flow[a.id].x - flow[b.id].x ||
         (this.#zoneMode === "domain" ? this.#hostLabelForTileId(a.id).localeCompare(this.#hostLabelForTileId(b.id)) : 0) ||
         flow[a.id].y - flow[b.id].y ||
@@ -4090,7 +4192,8 @@ export class FlowCanvas extends HTMLElement {
   // berechnen, Positionen übernehmen, Viewport drauf einpassen,
   // rendern, speichern.
   #applyAutoArrange(tileIds: string[], nodes: ArrangeNode[], edges: ArrangeEdge[]) {
-    const arranged = arrangeByFlow(nodes, edges);
+    const rect = this.#svg.getBoundingClientRect();
+    const arranged = arrangeOptimal(nodes, edges, rect.height > 0 ? rect.width / rect.height : 16 / 9);
     for (const [id, pos] of Object.entries(arranged)) {
       this.#positions[id] = pos;
     }
@@ -4218,6 +4321,7 @@ export class FlowCanvas extends HTMLElement {
   // Zeigt einen Node: in seine Gruppe wechseln, auswählen, Ansicht darauf zentrieren (Zoom bleibt).
   #revealNode(nodeId: string, groupId: string | null) {
     if (this.#workflowEditId) this.#exitWorkflowEditScope();
+    this.#leaveFolder(false);
     if (this.#scope !== groupId) this.#enterScope(groupId);
     else this.#assignMissingPositions();
     const pos = this.#positions[nodeId];
@@ -4241,7 +4345,216 @@ export class FlowCanvas extends HTMLElement {
     this.#saveLayout();
   }
 
+  // Verbindungen über Workflow-Schnittstellen als Kanten zwischen den Kacheln (fürs Anordnen).
+  #interfaceTileEdges(): ArrangeEdge[] {
+    const tileOfPort = new Map<string, string>();
+    for (const [wfId, ifc] of this.#workflowInterfaces) {
+      for (const port of [...ifc.outputs, ...ifc.inputs]) {
+        for (const m of port.members) if (m.portId) tileOfPort.set(m.portId, workflowTileId(wfId));
+      }
+    }
+    return this.#graph.edges.flatMap((e) => {
+      const from = tileOfPort.get(e.fromSender) ?? this.#portLocation.get(e.fromSender)?.tileId;
+      const to = tileOfPort.get(e.toReceiver) ?? this.#portLocation.get(e.toReceiver)?.tileId;
+      return from && to ? [{ from, to }] : [];
+    });
+  }
+
+  #enterFolder(name: string) {
+    if (this.#openFolder !== null || this.#scope !== null) return;
+    this.#folderStash = { positions: this.#positions, viewport: this.#viewport, hostViewEnabled: this.#hostViewEnabled };
+    this.#openFolder = name;
+    this.#positions = { ...this.#folderPositions[this.#folderKey(name)] };
+    this.#hostViewEnabled = false;
+    this.#selectedIds = new Set();
+    this.#selectedEdgeId = null;
+    if (Object.keys(this.#positions).length === 0) {
+      this.#autoArrange();
+      return;
+    }
+    this.#assignMissingPositions(false);
+    this.#render();
+    this.#fitAllToViewport();
+  }
+
+  #leaveFolder(render = true) {
+    const stash = this.#folderStash;
+    if (!stash || this.#openFolder === null) return;
+    this.#folderPositions[this.#folderKey(this.#openFolder)] = this.#positions;
+    this.#openFolder = null;
+    this.#folderStash = null;
+    this.#positions = stash.positions;
+    this.#viewport = stash.viewport;
+    this.#hostViewEnabled = stash.hostViewEnabled;
+    this.#applyViewportTransform();
+    this.#assignMissingPositions(false);
+    if (this.#hostViewEnabled) this.#arrangeIntoLanes(this.#rootZoneTiles());
+    this.#saveLayout();
+    if (render) this.#render();
+  }
+
+  #appendFolderTools() {
+    const button = (role: string, label: string, onClick: () => void) => {
+      const b = document.createElement("button");
+      b.setAttribute("data-role", role);
+      b.textContent = label;
+      b.style.cssText = "font-size:var(--omp-font-size-xs);";
+      b.addEventListener("click", onClick);
+      this.#breadcrumbBar.appendChild(b);
+    };
+    const byCategory = this.#folderSource === "category";
+    if (this.#openFolder === null) {
+      const select = document.createElement("select");
+      select.setAttribute("data-role", "folder-source");
+      select.title = tt("folder.sourceTitle");
+      select.style.cssText = "font-size:var(--omp-font-size-xs);";
+      select.append(new Option(tt("folder.sourceFolder"), "folder"), new Option(tt("folder.sourceCategory"), "category"));
+      select.value = this.#folderSource;
+      select.addEventListener("change", () => void this.#setFolderSource(select.value === "category" ? "category" : "folder"));
+      this.#breadcrumbBar.appendChild(select);
+    }
+    button("folder-manage", tt(byCategory ? "category.assign" : "folder.manage"), () => void this.#manageFolders());
+    if (byCategory) button("category-manage", tt("category.manage"), () => void this.#manageCategories());
+    if (this.#openFolder !== null) {
+      button("folder-rename", tt("folder.rename"), () => void this.#renameFolder());
+      button("folder-dissolve", tt("folder.dissolve"), () => void this.#dissolveFolder());
+      button("folder-leave", tt("folder.leave"), () => this.#leaveFolder());
+    } else if (folderNames(this.#workflows, (wf) => this.#groupOf(wf)).length > 0) {
+      const label = document.createElement("label");
+      label.style.cssText = "display:inline-flex;align-items:center;gap:4px;font-size:var(--omp-font-size-xs);";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.setAttribute("data-role", "folder-show-running");
+      box.checked = this.#showRunningInRoot;
+      box.addEventListener("change", () => {
+        this.#showRunningInRoot = box.checked;
+        this.#assignMissingPositions(false);
+        if (this.#hostViewEnabled) this.#arrangeIntoLanes(this.#rootZoneTiles());
+        this.#render();
+        this.#saveLayout();
+      });
+      label.append(box, tt("folder.showRunning"));
+      this.#breadcrumbBar.appendChild(label);
+    }
+  }
+
+  async #setFolderSource(source: FolderSource) {
+    this.#folderSource = source;
+    if (source === "category") this.#categories = await fetchCategories();
+    this.#assignMissingPositions(false);
+    if (this.#hostViewEnabled) this.#arrangeIntoLanes(this.#rootZoneTiles());
+    this.#render();
+    this.#saveLayout();
+  }
+
+  #allCategories(): string[] {
+    return allCategories(this.#categories, this.#workflows.map((wf) => wf.definition.category));
+  }
+
+  async #manageFolders() {
+    const byCategory = this.#folderSource === "category";
+    const changes = await openFolderDialog(
+      this.#workflows.map((wf) => ({ id: wf.id, name: wf.name, folder: this.#folderTitle(this.#groupOf(wf) ?? "") })),
+      (byCategory ? this.#allCategories() : folderNames(this.#workflows)).map((n) => this.#folderTitle(n)),
+      byCategory,
+    );
+    if (!changes) return;
+    // Eingetippte Anzeigenamen mitgelieferter Kategorien zurück auf ihren Wert.
+    const value = new Map(byCategory ? this.#allCategories().map((c) => [categoryLabel(c), c]) : []);
+    await this.#assignFolders(Object.fromEntries(Object.entries(changes).map(([id, name]) => [id, value.get(name) ?? name])));
+  }
+
+  async #manageCategories() {
+    const plan = await openCategoryDialog(this.#allCategories(), (c) => this.#workflows.filter((wf) => wf.definition.category === c).length);
+    if (!plan) return;
+    const open = this.#openFolder;
+    this.#leaveFolder(false);
+    if (await this.#changeCategories(plan)) {
+      const next = open === null ? "" : plan.renames[open] ?? open;
+      if (next && this.#workflows.some((wf) => wf.definition.category === next)) this.#enterFolder(next);
+      else this.#render();
+    }
+  }
+
+  async #renameFolder() {
+    const old = this.#openFolder;
+    if (old === null) return;
+    const title = this.#folderTitle(old);
+    const name = (await promptDialog(tt("folder.renamePrompt"), { initial: title, okLabel: tt("kit.ok") }))?.trim();
+    if (!name || name === title) return;
+    const merged = this.#workflows.some((wf) => this.#groupOf(wf) === name);
+    const oldKey = this.#folderKey(old);
+    this.#leaveFolder(false);
+    if (this.#folderSource === "category") {
+      const categories = [...new Set(this.#allCategories().map((c) => (c === old ? name : c)))];
+      if (!(await this.#changeCategories({ categories, renames: { [old]: name } }))) return;
+    } else {
+      const members = this.#workflows.filter((wf) => wf.folder === old);
+      if (!(await this.#assignFolders(Object.fromEntries(members.map((wf) => [wf.id, name]))))) return;
+    }
+    if (!merged && this.#folderPositions[oldKey]) this.#folderPositions[this.#folderKey(name)] = this.#folderPositions[oldKey];
+    delete this.#folderPositions[oldKey];
+    this.#enterFolder(name);
+  }
+
+  async #dissolveFolder() {
+    const name = this.#openFolder;
+    if (name === null) return;
+    const message = tt(this.#folderSource === "category" ? "category.dissolveConfirm" : "folder.dissolveConfirm", { p0: this.#folderTitle(name) });
+    if (!(await confirmDialog(message, { confirmLabel: tt("folder.dissolve") }))) return;
+    const members = this.#workflows.filter((wf) => this.#groupOf(wf) === name);
+    const key = this.#folderKey(name);
+    this.#leaveFolder(false);
+    if (await this.#assignFolders(Object.fromEntries(members.map((wf) => [wf.id, ""])))) delete this.#folderPositions[key];
+  }
+
+  async #changeCategories(change: Parameters<typeof saveCategories>[0]): Promise<boolean> {
+    try {
+      await saveCategories(change);
+    } catch (err) {
+      this.#showToast(tt("folder.saveFailed", { p0: err instanceof Error ? err.message : String(err) }));
+      return false;
+    }
+    await this.#queueFetchAndRender();
+    return true;
+  }
+
+  #dropOnFolder(tileId: string) {
+    const workflowId = workflowIdFromTileId(tileId);
+    if (workflowId === null || workflowId.startsWith(FOLDER_PREFIX) || this.#openFolder !== null) return;
+    const pos = this.#positions[tileId];
+    if (!pos) return;
+    const centre = { x: pos.x + NODE_WIDTH / 2, y: pos.y + this.#workflowTileHeightById(tileId) / 2 };
+    const target = this.#workflowsInScope().find((entry) => {
+      const at = this.#positions[workflowTileId(entry.id)];
+      return !!entry.folderCounts && !!at && centre.x >= at.x && centre.x <= at.x + NODE_WIDTH &&
+        centre.y >= at.y && centre.y <= at.y + workflowTileHeight(entry);
+    });
+    if (target) void this.#assignFolders({ [workflowId]: target.name });
+  }
+
+  async #assignFolders(assignments: Record<string, string>): Promise<boolean> {
+    if (Object.keys(assignments).length === 0) return true;
+    // Auf der neuen Ebene bekommen die verschobenen Workflows einen freien Platz.
+    for (const id of Object.keys(assignments)) delete (this.#folderStash?.positions ?? this.#positions)[workflowTileId(id)];
+    if (this.#folderSource === "category") return await this.#changeCategories({ assignments });
+    try {
+      const res = await apiFetch("/api/v1/workflow-folders", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assignments }),
+      });
+      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    } catch (err) {
+      this.#showToast(tt("folder.saveFailed", { p0: err instanceof Error ? err.message : String(err) }));
+      return false;
+    }
+    await this.#queueFetchAndRender();
+    return true;
+  }
+
   #enterScope(groupId: string | null) {
+    this.#leaveFolder(false);
     this.#scope = groupId;
     this.#selectedIds = new Set();
     this.#selectedEdgeId = null;
@@ -4784,7 +5097,7 @@ export class FlowCanvas extends HTMLElement {
         bandFrame.setAttribute("x", "8");
         bandFrame.setAttribute("y", String(bandY));
         bandFrame.setAttribute("width", String(laneWidth - 16));
-        bandFrame.setAttribute("height", String(workflowBandHeight(this.#workflowsForZone(zone.id)) - 4));
+        bandFrame.setAttribute("height", String(workflowBandHeight(this.#workflowsForZone(zone.id), this.#laneWidth(zone.id)) - 4));
         bandFrame.setAttribute("rx", "0");
         bandFrame.setAttribute("fill", "#262b33");
         bandFrame.setAttribute("stroke", "#4a5568");
@@ -5798,6 +6111,11 @@ export class FlowCanvas extends HTMLElement {
   #onPointerUp(ev: PointerEvent) {
     if (this.#drag?.kind === "node") {
       if (this.#drag.moved) {
+        this.#dropOnFolder(this.#drag.nodeId);
+        if (this.#hostViewEnabled && this.#scope === null && workflowIdFromTileId(this.#drag.nodeId) !== null) {
+          this.#arrangeIntoLanes(this.#rootZoneTiles());
+          this.#renderDeferred = true;
+        }
         this.#saveLayout();
       } else {
         // Ein reiner Klick (keine Bewegung) auf eine Rollen-Kachel des
@@ -5862,7 +6180,11 @@ export class FlowCanvas extends HTMLElement {
   // #buildHostZoneLayer gelesen), wie sie es schon vor Bug 1 tat.
   #clampToOwnZone(tileId: string, pos: Point): Point {
     // Workflow-Kacheln sitzen fest im Unterbereich „Workflows“ ihrer Zone.
-    if (workflowIdFromTileId(tileId) !== null && this.#positions[tileId]) return this.#positions[tileId];
+    // Gibt es Ordner, lassen sie sich ziehen (auf den Ordner ablegen); sonst rücken sie beim Loslassen zurück.
+    const workflowId = workflowIdFromTileId(tileId);
+    if (workflowId !== null && this.#positions[tileId]) {
+      return !workflowId.startsWith(FOLDER_PREFIX) && this.#workflowsInScope().some((wf) => wf.folderCounts) ? pos : this.#positions[tileId];
+    }
     const rootTiles = this.#rootZoneTiles();
     const zoneId = this.#zoneIdForTileId(tileId);
     const range = this.#zoneXRange(rootTiles, zoneId);
@@ -7753,6 +8075,28 @@ function workflowEditRoleName(workflowId: string, id: string): string | null {
 // ("workflow-tile:"), damit er nicht mit einer Rollen-Platzhalter-ID
 // (pausedPlaceholderId) kollidieren kann, falls ein Workflow zufällig
 // eine Rolle namens z. B. dem eigenen Namen hätte.
+// Ordner-Kacheln laufen als Workflow-Kacheln mit: Kennung mit Präfix, Zustand aus den Workflows des Ordners.
+const FOLDER_PREFIX = "folder:";
+type FolderSource = "folder" | "category";
+
+function folderEntryId(source: FolderSource, name: string): string {
+  return FOLDER_PREFIX + (source === "category" ? "category:" : "") + name;
+}
+
+function folderEntry(source: FolderSource, name: string, title: string, members: WorkflowSummary[]): WorkflowSummary {
+  const summary = folderSummary(members);
+  return {
+    id: folderEntryId(source, name),
+    name,
+    folderTitle: title,
+    status: summary.status,
+    missingRoles: summary.missingRoles,
+    folderCounts: summary.counts,
+    runtime: Object.fromEntries(members.flatMap((wf) => Object.entries(wf.runtime ?? {}).map(([role, rt]) => [`${wf.id}/${role}`, rt]))),
+    definition: { roles: members.flatMap((wf) => wf.definition?.roles ?? []), connections: [] },
+  };
+}
+
 function workflowTileId(workflowId: string): string {
   return `workflow-tile:${workflowId}`;
 }

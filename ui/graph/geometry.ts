@@ -246,6 +246,62 @@ export function arrangeByFlow(nodes: ArrangeNode[], edges: ArrangeEdge[]): Recor
   return positions;
 }
 
+/**
+ * „Optimal anordnen“ im freien Plan: verbundene Kacheln nach Signalfluss (s. arrangeByFlow), alle unverbundenen darunter als
+ * Raster statt als eine lange Spalte. Die Spaltenzahl richtet sich nach dem Seitenverhältnis der Fläche (`aspect` =
+ * Breite/Höhe), mindestens so breit wie der Signalfluss-Block. Das Raster folgt der Reihenfolge von `nodes`.
+ */
+export function arrangeOptimal(nodes: ArrangeNode[], edges: ArrangeEdge[], aspect: number): Record<string, Point> {
+  const ids = new Set(nodes.map((n) => n.id));
+  const linked = new Set<string>();
+  for (const e of edges) {
+    if (e.from === e.to || !ids.has(e.from) || !ids.has(e.to)) continue;
+    linked.add(e.from);
+    linked.add(e.to);
+  }
+  const flow = nodes.filter((n) => linked.has(n.id));
+  const positions = arrangeByFlow(flow, edges);
+  const loose = nodes.filter((n) => !linked.has(n.id));
+  if (loose.length === 0) return positions;
+
+  const cellW = Math.max(...loose.map((n) => n.width)) + ARRANGE_ROW_GAP;
+  const cellH = loose.reduce((sum, n) => sum + n.height, 0) / loose.length + ARRANGE_ROW_GAP;
+  const flowRight = Math.max(0, ...flow.map((n) => positions[n.id].x + n.width));
+  const flowBottom = Math.max(0, ...flow.map((n) => positions[n.id].y + n.height));
+  const ideal = Math.round(Math.sqrt((loose.length * (aspect > 0 ? aspect : 1) * cellH) / cellW));
+  const underFlow = Math.floor((flowRight - ARRANGE_MARGIN + ARRANGE_ROW_GAP) / cellW);
+  const columns = Math.min(loose.length, Math.max(1, ideal, underFlow));
+
+  let y = flow.length > 0 ? flowBottom + ARRANGE_ROW_GAP * 2 : ARRANGE_MARGIN;
+  for (let start = 0; start < loose.length; start += columns) {
+    const row = loose.slice(start, start + columns);
+    row.forEach((n, i) => (positions[n.id] = { x: ARRANGE_MARGIN + i * cellW, y }));
+    y += Math.max(...row.map((n) => n.height)) + ARRANGE_ROW_GAP;
+  }
+  return positions;
+}
+
+/**
+ * Kacheln eines Zonen-Bereichs zeilenweise in so viele Spalten legen, wie in `width` passen (mindestens eine). Liefert je
+ * Kachel den Versatz zur linken oberen Ecke, die Gesamthöhe (ohne Abstand am Ende) und die Breite des genutzten Blocks.
+ */
+export function bandLayout(
+  heights: number[],
+  width: number,
+  tileWidth: number,
+  gapX: number,
+  gapY: number,
+): { offsets: Point[]; width: number; height: number; columns: number } {
+  const columns = Math.max(1, Math.min(heights.length, Math.floor((width + gapX) / (tileWidth + gapX))));
+  const offsets: Point[] = [];
+  let y = 0;
+  for (let start = 0; start < heights.length; start += columns) {
+    const row = heights.slice(start, start + columns);
+    row.forEach((_, i) => offsets.push({ x: i * (tileWidth + gapX), y }));
+    y += Math.max(...row) + gapY;
+  }
+  return { offsets, width: columns * tileWidth + (columns - 1) * gapX, height: Math.max(0, y - gapY), columns };
+}
 
 /**
  * Bricht einen Kachel-Titel auf höchstens `maxLines` Zeilen mit je höchstens `perLine` Zeichen um (an Leerzeichen; zu lange

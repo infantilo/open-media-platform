@@ -1080,6 +1080,8 @@ nötig). Für einen direkten Katalog-Start (`POST /api/v1/instances`) lässt
 sich ein Label zusätzlich explizit im Request-Body mitgeben:
 `{"type": "omp-source", "label": "Kamera 1"}`.
 
+**Ordner und Kategorien.** Ordner: `PUT /api/v1/workflow-folders` `{"assignments":{"<id>":"<Ordner>"}}` ("" = keiner). Kategorien: `GET /api/v1/workflow-categories`, `PUT` mit `categories` (neue Liste), `renames` (alt → neu, "" = löschen) und/oder `assignments` (Workflow-ID → Kategorie). Beides verlangt „Konfigurieren“, gilt in jedem Zustand des Workflows und ändert nichts am Lauf. Der Ordner steht in der Spalte `workflows.folder` (nicht im Export), die Liste in `workflow_categories`.
+
 **Rollen bestehender Workflows umbenennen.** Rollennamen sind Verweise: sie stehen in den Port-Bezeichnungen der Nodes („`<Rolle>` Sender 1“), in Umgebungswerten, mit denen ein Node einen anderen beim Namen findet (z. B. `OMP_RADIO_TARGET_LABEL`), in Verbindungen, in der Workflow-Schnittstelle, im gesicherten Node-Zustand (Platzhalter und auch Namen wie `"mixer":"<Rolle>"`) und in den Playout-Channels (an Workflow + Rollenname gebunden). Rollen nicht durch Speichern der Definition umbenennen — das verwirft den gesicherten Zustand und lässt diese Verweise zurück. Stattdessen `POST /api/v1/workflows/{id}/rename-roles` mit `{"roles":{"alt":"neu"}}` für einen **gestoppten** Workflow: schreibt Definition, Verbindungen (samt Port-Präfix), Schnittstelle und Umgebungswerte um, migriert den gesicherten Zustand (Schlüssel, Platzhalter und Namensverweise) und zieht Module nach (die Playout-Channels).
 
 ### 9.7 Redundanz & Latenzbudget (Workflow-Einstellungen)

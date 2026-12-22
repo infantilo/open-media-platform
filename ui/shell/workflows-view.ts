@@ -21,6 +21,8 @@ import { demandText, groupByHost, loadText, type StartPlan } from "./workflow-pl
 import { apiFetch, connectionMonitor } from "./connection.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
+import { categoryLabel, fetchCategories, openCategoryDialog, saveCategories } from "./workflow-categories.ts";
+import { allCategories } from "./workflow-categories-logic.ts";
 import { buttonRow, checkRow, listBlock, showDialog } from "./dialog-kit.ts";
 import {
   applyExportChoices,
@@ -146,21 +148,6 @@ interface Workflow {
   error?: string;
   runtime?: Record<string, { instanceId: string; nodeId?: string; hostId?: string }>;
 }
-
-// Erweitert den §13.5-Node-Kategorien-Enum um "regieplatz" (§22.3
-// Punkt 7) — gleiche Werte wie im Backend, dort bewusst nicht
-// serverseitig validiert (freies Textfeld, robust gegen ältere/fremde
-// Einträge); die Auswahl hier ist reiner UI-Komfort.
-const CATEGORY_LABELS: Record<string, string> = {
-  regieplatz: tt("wf.dd4edc"),
-  input: tt("wf.324118"),
-  output: tt("wf.29c2c0"),
-  audio: tt("wf.b22f04"),
-  video: tt("wf.34e2d1"),
-  graphics: tt("wf.e64b29"),
-  data: tt("wf.81c1cc"),
-  control: tt("wf.9090e4"),
-};
 
 // Fallback/Reconnect-Intervall (S2) — der Normalfall ist SSE-getrieben
 // (#onSseMessage), dieser Poll fängt nur eine unterbrochene SSE-
@@ -314,6 +301,7 @@ class WorkflowsView extends HTMLElement {
   #catalog: CatalogEntry[] = [];
   #hosts: HostEntry[] = [];
   #workflows: Workflow[] = [];
+  #categories: string[] = [];
   // Plan-Vorschau je Workflow (Hosts, Bedarf, Engpass-Warnungen), s. workflow-plan-logic.ts.
   #plans = new Map<string, StartPlan>();
   // Rollen je Workflow, deren gesicherter Stand nach einem Absturz-Neustart gehalten wird (GET …/state-holds).
@@ -433,12 +421,29 @@ class WorkflowsView extends HTMLElement {
       const res = await apiFetch("/api/v1/workflows");
       if (!res.ok) return;
       this.#workflows = await res.json();
+      this.#categories = await fetchCategories();
       await this.#loadPlans();
       await this.#loadEnergy();
       this.#render();
     } catch {
       // Orchestrator kurzzeitig nicht erreichbar — nächster Poll holt es auf.
     }
+  }
+
+  #allCategories(): string[] {
+    return allCategories(this.#categories, this.#workflows.map((w) => w.definition.category));
+  }
+
+  async #manageCategories() {
+    const plan = await openCategoryDialog(this.#allCategories(), (c) => this.#workflows.filter((w) => w.definition.category === c).length);
+    if (!plan) return;
+    try {
+      await saveCategories(plan);
+      if (this.#filterCategory in plan.renames) this.#filterCategory = plan.renames[this.#filterCategory];
+    } catch (err) {
+      showToast(tt("folder.saveFailed", { p0: err instanceof Error ? err.message : String(err) }));
+    }
+    await this.#poll();
   }
 
   async #loadEnergy() {
@@ -1331,10 +1336,10 @@ class WorkflowsView extends HTMLElement {
       anyCategoryOpt.value = "";
       anyCategoryOpt.textContent = tt("wf.111336");
       categorySelect.appendChild(anyCategoryOpt);
-      for (const [value, label] of Object.entries(CATEGORY_LABELS)) {
+      for (const value of this.#allCategories()) {
         const opt = document.createElement("option");
         opt.value = value;
-        opt.textContent = label;
+        opt.textContent = categoryLabel(value);
         if (value === this.#filterCategory) opt.selected = true;
         categorySelect.appendChild(opt);
       }
@@ -1343,6 +1348,11 @@ class WorkflowsView extends HTMLElement {
         this.#render();
       });
       bar.appendChild(categorySelect);
+      const manage = document.createElement("button");
+      manage.textContent = tt("category.manage");
+      manage.setAttribute("data-role", "category-manage");
+      manage.addEventListener("click", () => void this.#manageCategories());
+      bar.appendChild(manage);
     }
 
     return bar;
@@ -1407,7 +1417,7 @@ class WorkflowsView extends HTMLElement {
       const hostCount = groupByHost(plan).length;
       if (hostCount > 0) addChip(tt("wf.ui.hosts", { p0: hostCount }), true);
     }
-    if (wf.definition.category) addChip(CATEGORY_LABELS[wf.definition.category] ?? wf.definition.category);
+    if (wf.definition.category) addChip(categoryLabel(wf.definition.category));
     if (settings?.programFormat) addChip(settings.programFormat);
     if (settings?.domain) addChip(`⬡ ${settings.domain}`);
     const energy = wf.status === "started" ? this.#energy.get(wf.id) : undefined;
@@ -1619,10 +1629,10 @@ class WorkflowsView extends HTMLElement {
     emptyCategoryOpt.value = "";
     emptyCategoryOpt.textContent = tt("wf.f8c1f7");
     categorySelect.appendChild(emptyCategoryOpt);
-    for (const [value, label] of Object.entries(CATEGORY_LABELS)) {
+    for (const value of allCategories(this.#allCategories(), [this.#formCategory])) {
       const opt = document.createElement("option");
       opt.value = value;
-      opt.textContent = label;
+      opt.textContent = categoryLabel(value);
       if (value === this.#formCategory) opt.selected = true;
       categorySelect.appendChild(opt);
     }
