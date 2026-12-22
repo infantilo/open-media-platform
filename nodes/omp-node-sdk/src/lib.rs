@@ -10,6 +10,7 @@
 mod https;
 mod tlsproxy;
 mod wsserver;
+pub mod authz;
 pub mod bcp008;
 pub mod buildinfo;
 pub mod channelmapping;

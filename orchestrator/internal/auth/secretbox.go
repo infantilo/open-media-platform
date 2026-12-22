@@ -81,3 +81,13 @@ func (b *SecretBox) open(name, stored string) (plain string, sealed bool, err er
 	}
 	return string(out), true, nil
 }
+
+// Seal und Open verschlüsseln einen gespeicherten Wert für andere Pakete (z. B. den IS-10-Signaturschlüssel). Ohne Schlüssel
+// (b == nil) bleibt der Wert Klartext.
+func (b *SecretBox) Seal(name, plain string) (string, error) { return b.seal(name, plain) }
+
+// Open ist das Gegenstück zu Seal.
+func (b *SecretBox) Open(name, stored string) (string, error) {
+	plain, _, err := b.open(name, stored)
+	return plain, err
+}

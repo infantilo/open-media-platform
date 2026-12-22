@@ -225,8 +225,10 @@ Tag 1, nicht nachrüsten (Retrofit in Broadcast-Netzen ist teuer).
 
 **Status (2026-09-13, UMSETZUNG.md D16):** AMWA BCP-003 zerfällt in zwei
 unabhängige Teile, die zuvor unterschiedlich weit abgedeckt waren:
-BCP-003-02 (OAuth2-Autorisierung) ist über IS-10/§12 bereits seit D3
-umgesetzt; BCP-003-01 (Transport-TLS für NMOS-APIs selbst — Registry
+BCP-003-02 (Autorisierung mit IS-10) ist seit Kapitel 122.7
+(2026-12-22) umgesetzt, abschaltbar und in der Vorgabe aus
+(`docs/HANDBUCH.md` §14) — die Nutzer-Anmeldung aus D3/§12 ist kein
+IS-10, anders als hier früher stand; BCP-003-01 (Transport-TLS für NMOS-APIs selbst — Registry
 eingeschlossen) war es nicht — die NMOS-Registry (nmos-cpp) lief bis
 D16 durchgehend als Klartext-HTTP, auch mit `OMP_MTLS_ENABLED=true`
 (D3 deckte explizit nur Orchestrator↔Node ab, nicht Orchestrator↔

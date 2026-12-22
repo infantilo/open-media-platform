@@ -197,6 +197,30 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/admin/is10",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/is10/clients/{id}",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/is10/initial-tokens",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/is10/rotate-key",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/media-versions",
     "auth": "verb:Admin",
     "domain": "core"
@@ -1341,35 +1365,35 @@
     "method": "GET",
     "path": "/api/v1/freezes",
     "auth": "verb:Admin",
-    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
+    "when": "options.freezer != nil && options.freezeStore != nil",
     "domain": "core"
   },
   {
     "method": "POST",
     "path": "/api/v1/freezes",
     "auth": "verb:Operate",
-    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
+    "when": "options.freezer != nil && options.freezeStore != nil",
     "domain": "core"
   },
   {
     "method": "DELETE",
     "path": "/api/v1/freezes/{id}",
     "auth": "verb:Admin",
-    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
+    "when": "options.freezer != nil && options.freezeStore != nil",
     "domain": "core"
   },
   {
     "method": "GET",
     "path": "/api/v1/freezes/{id}/analysis",
     "auth": "verb:Admin",
-    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
+    "when": "options.freezer != nil && options.freezeStore != nil",
     "domain": "core"
   },
   {
     "method": "GET",
     "path": "/api/v1/freezes/{id}/download",
     "auth": "verb:Admin",
-    "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
+    "when": "options.freezer != nil && options.freezeStore != nil",
     "domain": "core"
   },
   {

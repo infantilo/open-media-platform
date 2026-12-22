@@ -238,10 +238,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Ohne Medienpfad bleibt ein aktiver RTP-Empfänger ohne Strom: nach der Entprellzeit „ungesund“.
     let mut ticker = tokio::time::interval(std::time::Duration::from_millis(500));
     loop {
-        ticker.tick().await;
+        // Der SDK-Signalhandler wandelt SIGTERM in SIGINT um; ohne dieses Warten bliebe der Prozess stehen.
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => break,
+            _ = ticker.tick() => {}
+        }
         if rtp && monitor.overall() != omp_node_sdk::HealthLevel::Neutral {
             let delay = monitor.status_reporting_delay();
             monitor.content.observe(omp_node_sdk::HealthLevel::Unhealthy, delay, Some("no stream"));
         }
     }
+    Ok(())
 }

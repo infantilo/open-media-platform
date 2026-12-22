@@ -5,6 +5,7 @@
 import { t as tr, t as tt } from "./i18n.ts";
 import "./alert-mail-panel.ts";
 import "./directory-settings-panel.ts";
+import "./is10-panel.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { apiFetch } from "./connection.ts";
 import {
@@ -61,6 +62,7 @@ class SettingsView extends HTMLElement {
   #query = "";
   #searchInput?: HTMLInputElement;
   #dirPanel?: HTMLElement;
+  #is10Panel?: HTMLElement;
   #mailPanel?: HTMLElement; // dieselbe Instanz behalten, damit Eingaben beim Neuzeichnen bleiben
 
   connectedCallback() {
@@ -177,7 +179,7 @@ class SettingsView extends HTMLElement {
 
     this.append(this.#renderSearch(), this.#renderTabs());
     this.append(
-      this.#tab === "nodes" ? this.#renderNodes() : this.#tab === "system" ? this.#renderSystem() : this.#tab === "directory" ? (this.#dirPanel ??= document.createElement("omp-directory-settings")) : (this.#mailPanel ??= document.createElement("omp-alert-mail-panel")),
+      this.#tab === "nodes" ? this.#renderNodes() : this.#tab === "system" ? this.#renderSystem() : this.#tab === "is10" ? (this.#is10Panel ??= document.createElement("omp-is10-panel")) : this.#tab === "directory" ? (this.#dirPanel ??= document.createElement("omp-directory-settings")) : (this.#mailPanel ??= document.createElement("omp-alert-mail-panel")),
     );
     if (hadFocus && this.#searchInput) {
       this.#searchInput.focus();
@@ -205,7 +207,7 @@ class SettingsView extends HTMLElement {
   #counts(): Record<SettingsTab, number> {
     let nodes = 0;
     for (const t of this.#types) nodes += t.options.filter((o) => this.#optionMatches(o)).length;
-    return { nodes, system: (this.#system?.items ?? []).filter((i) => this.#itemMatches(i)).length, mail: this.#mailMatches() ? 1 : 0, directory: this.#dirMatches() ? 1 : 0 };
+    return { nodes, system: (this.#system?.items ?? []).filter((i) => this.#itemMatches(i)).length, mail: this.#mailMatches() ? 1 : 0, directory: this.#dirMatches() ? 1 : 0, is10: matchesQuery(this.#query, "IS-10", "nmos authorization oauth token client bcp-003") ? 1 : 0 };
   }
 
   #setQuery(q: string) {

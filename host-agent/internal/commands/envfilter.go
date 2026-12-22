@@ -38,7 +38,7 @@ var envAllowPrefix = []string{
 // envDeniedExact/-Suffix/-Prefix: auch innerhalb von OMP_* nie an Nodes.
 var envDeniedExact = map[string]bool{
 	"OMP_POSTGRES_URL": true, "OMP_HOST_AGENT_BOOTSTRAP_TOKEN": true,
-	"OMP_ALERT_WEBHOOK_TOKEN": true,
+	"OMP_ALERT_WEBHOOK_TOKEN": true, "OMP_IS10_TLS_KEY": true,
 }
 
 var envDeniedSuffix = []string{

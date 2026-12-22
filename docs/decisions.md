@@ -31196,3 +31196,13 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
 - **Änderung:** Neuer Knopf „Lücken schließen“ (nur Zonenansicht) stapelt jede Spalte dicht in der bisherigen Reihenfolge. „Alle anordnen“
   ordnet jetzt auch in der Host-Ansicht je Spalte nach Signalfluss (bisher nur Domain-Ansicht). Beide speichern das Layout.
 - **Geprüft:** `deno check`, i18n-/UI-Tests (421 grün), Bundle gebaut. **Nicht im Browser angeklickt.**
+
+## 2026-12-22: IS-10-Autorisierung (Kapitel 122.7)
+
+- **Entscheidung:** Der Autorisierungsserver sitzt im Orchestrator (eigener TLS-Port, gleiche Konten), die Prüfung im Node-SDK. Kein
+  zusätzliches Produkt, kein neuer Container. Aus in der Vorgabe: die eigene Plattform braucht ihn nicht (Node-Token), er ist der Weg
+  für fremde Controller.
+- **Norm vor AMWA-Suite:** IS1001 verlangt noch Passwort-Grant und `/certs`; gebaut nach dem Text von IS-10 v1.0 und den Schemas.
+- **Grenzen:** s. HANDBUCH §14. Access-Tokens sind nicht rückrufbar (kurze Lebensdauer), Vorgabe-`aud` ist `*`.
+- **Berichtigung:** ARCHITECTURE.md §4.6 behauptete IS-10 seit D3; D3 sind eigene HS256-Sitzungstokens.
+- **Vorfall beim Testen:** `make down` entfernte die Dev-Datenbank; aus der Sicherung vom 21.12. 09:54 wiederhergestellt.

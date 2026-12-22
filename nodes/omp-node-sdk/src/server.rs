@@ -420,11 +420,48 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
 /// `Some(401)`, wenn `want` ein Token verlangt und die Anfrage weder es trägt noch offen ist noch ein freigegebener
 /// Node-zu-Node-Aufruf mit dem Peer-Token `peer` ist.
 fn gate(want: Option<&str>, peer: Option<&str>, method: &Method, url: &str, headers: &[(String, String)], store: &Arc<dyn ParamStore>) -> Option<ResponseBox> {
+    // IS-10 eingeschaltet: die NMOS-APIs verlangen ein Token, auch lesend (nur `/` und `/x-nmos` bleiben offen).
+    if let Some(verifier) = crate::authz::verifier() {
+        let path = url.split('?').next().unwrap_or(url);
+        if path.starts_with("/x-nmos/") && path != "/x-nmos/" && *method != Method::Options {
+            let own = want.is_some() && crate::nodeauth::authorized(want, headers);
+            let by_peer = peer.is_some() && crate::nodeauth::peer_allowed(method.as_str(), url) && crate::nodeauth::authorized(peer, headers);
+            if own || by_peer || store.public_route(method.as_str(), url) {
+                return None;
+            }
+            return verifier.check(authorization(headers), method.as_str(), &normalized(path)).err().map(|e| auth_response(&e));
+        }
+    }
     let by_peer = peer.is_some() && crate::nodeauth::peer_allowed(method.as_str(), url) && crate::nodeauth::authorized(peer, headers);
     if by_peer || crate::nodeauth::authorized(want, headers) || crate::nodeauth::always_open(method.as_str(), url) || store.public_route(method.as_str(), url) {
         return None;
     }
     Some(error_response(401, "node api token required"))
+}
+
+fn authorization(headers: &[(String, String)]) -> Option<&str> {
+    headers.iter().find(|(k, _)| k == "authorization").map(|(_, v)| v.as_str())
+}
+
+/// Pfad nach RFC 3986 §5.2.4 (IS-10 verlangt das vor der Prüfung): `single/../bulk` passt nicht auf `single/*`.
+fn normalized(path: &str) -> String {
+    let mut out: Vec<&str> = vec![];
+    for seg in path.split('/').skip(1) {
+        match seg.to_ascii_lowercase().replace("%2e", ".").as_str() {
+            "." => {}
+            ".." => {
+                out.pop();
+            }
+            _ => out.push(seg),
+        }
+    }
+    format!("/{}", out.join("/"))
+}
+
+fn auth_response(e: &crate::authz::AuthError) -> ResponseBox {
+    let (name, value) = e.header();
+    let body = serde_json::json!({"code": e.status(), "error": "authorization failed", "debug": null});
+    json_response(e.status(), &body).with_header(Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("static header"))
 }
 
 fn json_response(status: u16, body: &impl Serialize) -> ResponseBox {

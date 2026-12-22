@@ -90,18 +90,17 @@ Seriennummer aus `OMP_INSTANCE_ID`, `ncVersion` `v1.0.0`).
   geprüft.**
 - **HTTP-Status:** 200 bei `status 200`, 404 bei unbekanntem Pfad/Objekt, 400 bei ungültiger Anfrage/Wert/Schreibschutz, sonst 500.
 
-## Zugang und Absicherung (Abweichung von der Norm)
+## Zugang und Absicherung
 
-IS-12 und IS-14 verweisen für die Anmeldung auf IS-10/BCP-003 (Tokens eines Autorisierungsservers). **OMP spricht das nicht.**
-Stattdessen gilt das Node-Token wie für die übrige Node-API (`OMP_NODE_API_TOKEN`, `nodeauth.rs`):
+Ohne IS-10 (Vorgabe) gilt das Node-Token wie für die übrige Node-API (`OMP_NODE_API_TOKEN`, `nodeauth.rs`):
 
 - IS-12: Header `X-OMP-Node-Token` beim Upgrade oder `?token=…` im Pfad (Browser können keine Header setzen).
-- IS-14: Header `X-OMP-Node-Token`. Die Configuration API bleibt **auch für GET** hinter dem Token, obwohl sonst `GET /x-nmos/…` offen
-  ist, weil sie alle Parameterwerte liefert.
-- Ohne gesetztes Token (Entwicklung, Tests) ist alles offen.
+- IS-14: Header `X-OMP-Node-Token`. Die Configuration API bleibt **auch für GET** hinter dem Token, weil sie alle Parameterwerte
+  liefert. Ohne gesetztes Token (Entwicklung, Tests) ist alles offen.
 
-Folge: Ein fremder NMOS-Controller ohne dieses Token wird abgewiesen, sobald der Betrieb mit Token läuft. Das ist die sichere Vorgabe;
-IS-10 wäre ein eigenes Kapitel.
+Mit IS-10 (IS-10 v1.0.x, BCP-003-02 v1.0; HANDBUCH §14) prüfen die Nodes zusätzlich `Authorization: Bearer` (JWT, RS512),
+bei IS-12 auch `?access_token=…`; die Rechte aus `x-nmos-ncp` bestimmen Lesen/Schreiben, nach Ablauf des Tokens endet die
+Steuerung der Verbindung. Das Node-Token bleibt der Weg der eigenen Plattform.
 
 ## Abschalten und Ports
 
@@ -145,7 +144,8 @@ Rolle = bereinigtes Präfix (`monitor`, `audioMonitor`), OID ab 6, Klasse `NcRec
 
 ## Nicht gebaut / offen
 
-- **IS-10/BCP-003** Autorisierung und ein Test gegen einen fremden Controller stehen aus (Konformitätslauf s. unten).
+- Ein Test gegen einen fremden Controller steht aus (Konformitätslauf s. unten).
+- IS-10: keine DNS-SD-Bekanntmachung des Autorisierungsservers; Registry und Go-Nodes ungeschützt.
 - **Rebuild** in IS-14 (Modell nicht umbaubar).
 - `NcWorker.enabled` und `userLabel` wirken nicht auf den Node.
 
@@ -169,3 +169,14 @@ Die Verhaltenstests setzen also einen Node mit RTP-Ressource voraus.
 Ergebnis: **BCP-008-01-01 95 bestanden, 0 Fehler** (7 nur manuell prüfbar, 3 nicht anwendbar), **BCP-008-02-01 95 bestanden, 0 Fehler** (6 manuell,
 3 nicht anwendbar). Belegt sind damit Monitor und Abbildung im SDK (Entprellung, Statuswechsel, Zähler, Auto-Reset); es kommt kein echter
 RTP-Strom an, und die Nodes mit MXL-Ressourcen sind mit diesen Suiten weiterhin nicht prüfbar.
+
+### Lauf mit Autorisierung (22.12.2026)
+
+`ENABLE_AUTH=True` mit dem Mock-Autorisierungsserver des Werkzeugs, `hello_node`: **IS-12-01 134 bestanden, 0 Fehler** (14 „Could Not
+Test“), **IS-14-01 159 bestanden, 0 Fehler**, 1 Warnung: ein Token eines unbekannten Ausstellers führt nicht zum Nachladen seines
+Schlüssels (Absicht, nur eingetragene Aussteller). Dabei behoben: falscher `aud` ergibt 403, Device-`controls[]` tragen
+`authorization: true`, der erste WebSocket-Handshake wartet auf die Schlüssel.
+
+Der **eigene Autorisierungsserver** ist nicht mit der AMWA-Suite IS1001 geprüft (sie verlangt noch Passwort-Grant und alte Pfade),
+sondern mit eigenen Tests (`orchestrator/internal/is10`) und einem Durchlauf Orchestrator (TLS, Postgres) → Registrierung → Token
+beider Grant-Arten → Aufrufe an einem echten Node → Schlüsselwechsel → Löschen.

@@ -453,6 +453,10 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		mux.HandleFunc("DELETE /api/v1/admin/support-access/{id}", g.requireVerbGlobal(authz.VerbAdmin, handleRevokeSupportAccess(options.supportAccess, options.domainAudit)))
 	}
 	mux.HandleFunc("GET /api/v1/errorcodes", g.requireAuth(handleErrorCodes))
+	mux.HandleFunc("GET /api/v1/admin/is10", g.requireVerbGlobal(authz.VerbAdmin, handleIS10Status(options.is10)))
+	mux.HandleFunc("POST /api/v1/admin/is10/initial-tokens", g.requireVerbGlobal(authz.VerbAdmin, handleIS10InitialToken(options.is10)))
+	mux.HandleFunc("DELETE /api/v1/admin/is10/clients/{id}", g.requireVerbGlobal(authz.VerbAdmin, handleIS10DeleteClient(options.is10)))
+	mux.HandleFunc("POST /api/v1/admin/is10/rotate-key", g.requireVerbGlobal(authz.VerbAdmin, handleIS10RotateKey(options.is10)))
 	mux.HandleFunc("GET /api/v1/info", handleInfo)
 	// Bewusst unauthentifiziert wie /healthz (Prometheus-Scraper senden
 	// üblicherweise keinen Bearer-Token; Netzwerk-Isolation ist hier die

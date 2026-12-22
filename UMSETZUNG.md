@@ -7935,8 +7935,8 @@ Das native Format bleibt Quelle der Wahrheit. Normen, Abbildung, Abweichungen un
 | 122.4 IS-14 | erledigt | Configuration API auf dem Node-Port, Sicherung/Prüfen/Wiederherstellen (`Modify`), Anmeldung im IS-04-Device (`controls[]`), Token auch für GET |
 | 122.5 Grouphint | erledigt | Empfänger bekommen Gruppe + Rolle; Rollen eindeutig (auch bei `add_sender`/`add_receiver`); README-Aussage berichtigt |
 | 122.6 BCP-008-Klassen (`NcReceiverMonitor`/`NcSenderMonitor`) | erledigt (Touchpoint automatisch bei genau einem Sender/Empfänger; Viewer und Recorder setzen ihn auf den Video-Empfänger) | Monitor-Objekte unter `root`, Umrechnung Sekunden/Millisekunden und `NcLinkStatus` ab 1; ohne passende IS-04-Ressource (Video-Mischer, Netzwerk-Seite der Gateways, SRT) bleibt der Touchpoint leer |
-| 122.7 IS-10/BCP-003-Autorisierung | **offen** | Heute das Node-Token |
-| 122.8 Konformitätslauf (AMWA NMOS Testing Tool) und fremder Controller | **teilweise** | IS-12-01, IS-14-01, BCP-008-01-01 und BCP-008-02-01 ohne Fehler (BCP-008 mit dem RTP-Beispiel `hello_monitor`); fremder Controller offen |
+| 122.7 IS-10/BCP-003-02-Autorisierung | erledigt (22.12.2026) | Autorisierungsserver im Orchestrator (`internal/is10`, Migration 0072: client_credentials, authorization_code mit PKCE, refresh_token, RFC 7591, Schlüsselwechsel), Prüfung im Node-SDK (`authz.rs`), Verwaltung unter Einstellungen; aus, solange `OMP_IS10_LISTEN` leer ist. Grenzen: HANDBUCH §14 |
+| 122.8 Konformitätslauf (AMWA NMOS Testing Tool) und fremder Controller | **teilweise** | IS-12-01, IS-14-01 (beide auch mit IS-10), BCP-008-01-01 und BCP-008-02-01 ohne Fehler (BCP-008 mit dem RTP-Beispiel `hello_monitor`); fremder Controller offen |
 
 **Prüfung:** `cargo test -p omp-node-sdk` (137 Tests, davon 18 neu), `cargo check --workspace`, Go-Code nicht geändert; live: `hello_node` mit
 `OMP_NCP_PORT`, Python-Client (eigener Handshake, `Get`/`Set`/Methode, Abo mit Benachrichtigung bei Änderung über IS-12 und über das native

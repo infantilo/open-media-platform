@@ -36,6 +36,8 @@ type HandlerOption func(*handlerOptions)
 type handlerOptions struct {
 	// slotSources: Quellen der Plätze (GET /api/v1/slots).
 	slotSources slots.Sources
+	// is10: Autorisierungsserver nach AMWA IS-10, nil = nicht eingeschaltet.
+	is10 IS10Admin
 	// agent: KI-Zugang (Kap. 119), nil = Modul nicht eingeschaltet.
 	agent               *AgentAccess
 	mxlDomains          MXLDomainStore

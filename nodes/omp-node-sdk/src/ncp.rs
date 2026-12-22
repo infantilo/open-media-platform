@@ -44,6 +44,7 @@ pub const CONFIG_BASE: &str = "/x-nmos/configuration/v1.0";
 pub mod st {
     pub const OK: u16 = 200;
     pub const BAD_COMMAND: u16 = 400;
+    pub const UNAUTHORIZED: u16 = 401;
     pub const BAD_OID: u16 = 404;
     pub const READONLY: u16 = 405;
     pub const INVALID_REQUEST: u16 = 406;
@@ -1285,11 +1286,36 @@ pub struct Session {
     store: Arc<dyn ParamStore>,
     subscribed: Vec<u32>,
     last: BTreeMap<u32, Vec<(Id, Value)>>,
+    access: Access,
+}
+
+/// Was eine IS-12-Verbindung darf. Ohne IS-10 bzw. mit Node-Token alles.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Access {
+    pub read_only: bool,
+    /// Ablauf des Tokens (Unix-Sekunden).
+    pub expires: Option<u64>,
+}
+
+impl Access {
+    fn expired(self) -> bool {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        self.expires.is_some_and(|e| e <= now)
+    }
+}
+
+/// Lesende Methoden: Get/GetSequence*, Block-Suche, Klassen-/Datentypauskunft, Sicherung lesen und prüfen, Zähler holen.
+fn is_read_method(oid: u32, id: Id) -> bool {
+    matches!((oid, id), (_, (1, 1 | 3 | 7)) | (1, (2, _)) | (3 | 4, (3, 1 | 2)) | (6.., (4, 1 | 2)))
 }
 
 impl Session {
     pub fn new(store: Arc<dyn ParamStore>) -> Self {
-        Self { store, subscribed: vec![], last: BTreeMap::new() }
+        Self { store, subscribed: vec![], last: BTreeMap::new(), access: Access::default() }
+    }
+
+    pub fn set_access(&mut self, access: Access) {
+        self.access = access;
     }
 
     /// Verarbeitet eine eingehende Text-Nachricht, liefert die Antworten.
@@ -1309,7 +1335,12 @@ impl Session {
                         return vec![error_message(st::BAD_COMMAND, "handle, oid und methodId erforderlich")];
                     };
                     let args = c.get("arguments").cloned().unwrap_or_else(|| json!({}));
-                    let result = model.exec(oid as u32, mid, &args);
+                    let denied = self.access.expired() || (self.access.read_only && !is_read_method(oid as u32, mid));
+                    let result = if denied {
+                        json!({"status": st::UNAUTHORIZED, "errorMessage": "token expired or without write access"})
+                    } else {
+                        model.exec(oid as u32, mid, &args)
+                    };
                     responses.push(json!({"handle": handle, "result": result}));
                 }
                 let mut out = vec![json!({"messageType": msg::COMMAND_RESPONSE, "responses": responses}).to_string()];
@@ -1333,7 +1364,7 @@ impl Session {
 
     /// Meldet Änderungen abonnierter Objekte als `PropertyChanged` (Ereignis 1e1).
     pub fn on_tick(&mut self) -> Vec<String> {
-        if self.subscribed.is_empty() {
+        if self.subscribed.is_empty() || self.access.expired() {
             return vec![];
         }
         let model = Model::new(self.store.as_ref());
@@ -1353,19 +1384,39 @@ impl Session {
     }
 }
 
+/// Prüft den Verbindungsaufbau und merkt sich in der Sitzung, was er darf: Node-Token (Header oder `?token=`), sonst bei
+/// eingeschaltetem IS-10 ein Bearer-Token (Header oder `?access_token=`, BCP-003-02) mit Recht auf `ncp`.
+fn session_access(session: &Arc<Mutex<Session>>) -> impl Fn(&crate::wsserver::Request) -> bool + use<> {
+    let session = session.clone();
+    move |req| {
+        let want = crate::nodeauth::token();
+        let query = |name: &str| req.path.split_once('?').and_then(|(_, q)| q.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('=')));
+        // WebSocket-Clients im Browser können keine Header setzen: zusätzlich `?token=`.
+        let node_token = want.is_some_and(|w| {
+            crate::nodeauth::authorized(want, &req.headers) || query("token").is_some_and(|t| crate::nodeauth::ct_eq(t.as_bytes(), w.as_bytes()))
+        });
+        let Some(verifier) = crate::authz::verifier() else { return want.is_none() || node_token };
+        if node_token {
+            return true;
+        }
+        let header = req.headers.iter().find(|(k, _)| k == "authorization").and_then(|(_, v)| crate::authz::bearer(v));
+        let Some(token) = header.or_else(|| query("access_token")) else { return false };
+        let Ok(claims) = verifier.verify_waiting(token) else { return false };
+        let Some(write) = claims.ncp() else { return false };
+        session.lock().unwrap_or_else(|e| e.into_inner()).set_access(Access { read_only: !write, expires: Some(claims.expires()) });
+        true
+    }
+}
+
 /// Startet den IS-12-Listener (`addr`, Port 0 = frei). Liefert den gebundenen Port.
 pub fn spawn_ws(addr: &str, store: Arc<dyn ParamStore>) -> std::io::Result<u16> {
     crate::wsserver::spawn(addr, move |stream| {
         let session = Arc::new(Mutex::new(Session::new(store.clone())));
         let (a, b) = (session.clone(), session);
+        let granted = session_access(&a);
         crate::wsserver::serve_connection(
             stream,
-            &|req| {
-                let want = crate::nodeauth::token();
-                // WebSocket-Clients im Browser können keine Header setzen: zusätzlich `?token=`.
-                let query_ok = want.is_some_and(|w| req.path.split_once('?').is_some_and(|(_, q)| q.split('&').any(|kv| kv.strip_prefix("token=").is_some_and(|t| crate::nodeauth::ct_eq(t.as_bytes(), w.as_bytes())))));
-                query_ok || crate::nodeauth::authorized(want, &req.headers)
-            },
+            &|req| granted(req),
             move |t| a.lock().unwrap_or_else(|e| e.into_inner()).on_text(t),
             move || b.lock().unwrap_or_else(|e| e.into_inner()).on_tick(),
         );

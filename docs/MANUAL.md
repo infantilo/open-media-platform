@@ -1434,7 +1434,7 @@ of the IS-04 **device**:
 | `urn:x-nmos:control:configuration/v1.0` | `http://<host>:<node port>/x-nmos/configuration/v1.0/` | Backup and restore, read/write single values |
 
 - **Authentication:** With a node token (the default in operation) both require the header `X-OMP-Node-Token`; IS-12 also accepts
-  `?token=…` in the path. The IS-10 authorization that IS-12/IS-14 refer to is not implemented. Even **reading** the configuration API is
+  `?token=…` in the path. With NMOS authorization enabled (§14) an IS-10 token is accepted as well. Even **reading** the configuration API is
   protected because it returns all parameter values.
 - **Port:** the IS-12 port is assigned freely; `OMP_NCP_PORT` fixes it (firewalls between hosts). `OMP_NCP=0` switches IS-12 and IS-14 off.
 - **Backup:** `GET …/rolePaths/root/bulkProperties` returns all writable values, `PUT` with `restoreMode` 0 restores them, `PATCH` only
@@ -1443,6 +1443,40 @@ of the IS-04 **device**:
   value list, which the controller learns through `GetDatatype`); MS-05-02 has no unit field.
 - **Health monitoring (BCP-008):** each monitor of a node appears as its own object (`NcReceiverMonitor`/`NcSenderMonitor`) under `root`.
   The touchpoint to the IS-04 sender/receiver is set when the node has exactly one of them.
-- **Not yet:** IS-10 and a run with the AMWA testing tool; touchpoints on nodes with several senders/receivers.
+- **Checked:** the AMWA testing tool suites IS-12-01 and IS-14-01 pass without failures (with and without IS-10). A run with a
+  third-party controller is still open.
 
 Details and deviations from the standards: `docs/entwicklung/IS12-IS14-MAPPING.md` (German).
+
+## 14. NMOS authorization (AMWA IS-10)
+
+**Off** unless configured; node interfaces then only require the node token. When enabled, the `/x-nmos/…` interfaces of the nodes
+(Node API, Connection, Channel Mapping, IS-12, IS-14) require a token, for reading too. `/` and `/x-nmos` stay open. The
+orchestrator keeps using its node token.
+
+**Enable** (orchestrator environment, then restart orchestrator and instances):
+
+| Variable | Meaning |
+|---|---|
+| `OMP_IS10_LISTEN` | address of the authorization server, e.g. `:8443`; empty = off |
+| `OMP_IS10_ISSUER` | its public base URL, e.g. `https://omp.example:8443` |
+| `OMP_IS10_TLS_CERT`, `OMP_IS10_TLS_KEY` | certificate and key (mandatory) |
+| `OMP_IS10_AUDIENCE` | valid audiences in tokens, comma list, `*` allowed; default `*` |
+
+Locally started nodes inherit the issuer. On **other hosts** set `OMP_AUTH_ISSUERS=<issuer>` in the host agent environment and,
+with a private certificate authority, `OMP_AUTH_CA_FILE=<file on that host>` (needed locally too). `OMP_AUTH_AUDIENCE` lists the
+names a node is addressed by (default: `OMP_HOST` and the host name).
+
+**Admit a third-party controller:** Administration → Settings → **NMOS authorization (IS-10)**: choose scopes and write access,
+create a registration token (single use, 24 h). The controller registers itself with it (RFC 7591). Without a user it gets tokens
+with `client_credentials`; with a user via `authorization_code` with PKCE, signing in with their OMP account. Writing requires that
+both client **and** person may (`configuration`/`ncp`: the "configure" right). Metadata:
+`<issuer>/.well-known/oauth-authorization-server`.
+
+**Limits:**
+- No DNS-SD announcement (`_nmos-auth._tcp`); give the controller the address by hand.
+- The NMOS registry (nmos-cpp) is not protected by this.
+- An issued token cannot be withdrawn; it expires after at most one hour. Deleting the client stops new tokens.
+- Nodes trust the configured issuers only.
+- Go nodes (OGraf, intercom, fake node) do not check IS-10 tokens.
+- Nodes started externally without a node token reject the orchestrator too once IS-10 is on.

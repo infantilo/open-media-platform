@@ -744,7 +744,8 @@ impl NodeHandle {
     /// Control-API üblicherweise genau einmal pro Prozesslauf an, aber
     /// ein versehentlicher zweiter Aufruf soll die Registry-Ressource
     /// nicht mit doppelten Einträgen kaputt machen).
-    pub async fn add_device_control(&self, control: Value) -> Result<(), BoxError> {
+    pub async fn add_device_control(&self, mut control: Value) -> Result<(), BoxError> {
+        mark_authorization(&mut control);
         let control_type = control.get("type").cloned();
         let device_snapshot = {
             let mut shared = self.shared_receivers.lock().expect("lock poisoned");
@@ -855,6 +856,8 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     for sender in &senders {
         crate::connection::note_sender_flow(&sender.id, sender.flow_id.as_deref());
     }
+    // IS-10: Schlüssel schon beim Start holen, nicht erst mit der ersten Anfrage.
+    let _ = crate::authz::verifier();
     crate::ncp::set_resources(senders.iter().map(|s| s.id.clone()).collect(), receiver_ids.clone());
     let mut taken_receiver_roles: Vec<String> = vec![];
     let receivers: Vec<Receiver> = receiver_ids
@@ -890,6 +893,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         }
         device_res.controls.push(serde_json::json!({"type": crate::ncp::CONTROL_TYPE_CONFIG, "href": format!("http://{}:{actual_port}{}/", config.host, crate::ncp::CONFIG_BASE)}));
     }
+    device_res.controls.iter_mut().for_each(mark_authorization);
     // Optional: zusätzlicher TLS-Listener (OMP_HTTPS=1), z. B. für die Handy-Kamera-Seite.
     if crate::https::enabled() {
         let https_host = crate::https::public_host(&config.host);
@@ -1088,6 +1092,15 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
 
 /// Wie `start()`, hält den aufrufenden Task danach aber unbegrenzt am
 /// Laufen — für Nodes ohne eigene Nutzlast (z. B. `hello_node`), die
+/// IS-10: `authorization: true` an jedem `controls[]`-Eintrag, wenn der Node Tokens verlangt (IS-04, BCP-003-02).
+fn mark_authorization(control: &mut Value) {
+    if crate::authz::verifier().is_some()
+        && let Some(o) = control.as_object_mut()
+    {
+        o.insert("authorization".into(), Value::Bool(true));
+    }
+}
+
 /// selbst nichts anderes zu tun haben, als registriert zu bleiben.
 pub async fn run(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<(), BoxError> {
     let _handle = start(config, store).await?;
