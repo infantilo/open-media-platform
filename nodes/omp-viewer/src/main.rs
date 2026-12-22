@@ -688,6 +688,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let subtitle_label = format!("{label} Untertitel");
     let timecode_label = format!("{label} Zeitcode");
+    // IS-12-Monitor (BCP-008) beurteilt das Bild: Touchpoint ist der Video-Empfänger, nicht Untertitel/Zeitcode.
+    omp_node_sdk::ncp::set_touchpoint("monitor", "receiver", &receiver_id);
     let handle = omp_node_sdk::start(
         NodeConfig {
             label,

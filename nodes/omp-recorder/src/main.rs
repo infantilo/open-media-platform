@@ -401,6 +401,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         }),
     });
 
+    // IS-12-Monitor (BCP-008): bei mehreren Empfängern (Video + Ton) zeigt der Touchpoint auf den Video-Empfänger.
+    omp_node_sdk::ncp::set_touchpoint("monitor", "receiver", &video_receiver_id);
     let handle = omp_node_sdk::start(
         NodeConfig {
             label,

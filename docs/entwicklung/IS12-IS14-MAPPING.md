@@ -136,16 +136,16 @@ Rolle = bereinigtes Präfix (`monitor`, `audioMonitor`), OID ab 6, Klasse `NcRec
   `ResetCountersAndMessages`. Die Zähler kommen aus den nativen Parametern `<Präfix>.lostPacketCounters` usw., falls der Node sie anbietet,
   sonst leer.
 - **Touchpoint** (`NcTouchpointNmos`, Namensraum `x-nmos`): zeigt auf den IS-04-Empfänger bzw. -Sender. Hat der Node genau einen davon, wird er
-  automatisch genommen. Bei mehreren (z. B. 2110-Gateway) bleibt der Touchpoint leer, bis der Node `ncp::set_touchpoint(präfix, art, id)`
-  aufruft — **das ist in den Nodes noch nicht eingebaut**.
+  automatisch genommen. Bei mehreren setzt der Node ihn mit `ncp::set_touchpoint(präfix, art, id)`:
+  Viewer und Recorder zeigen auf den Video-Empfänger (22.12.2026, live über IS-14 geprüft). Gibt es keine passende IS-04-Ressource
+  (Video-Mischer ohne IS-04-Empfänger, Netzwerk-Seite der Gateways, SRT-Gateway), bleibt er leer.
 - Die Aufzählungswerte folgen dem Feature-Set-Register; das Beispiel in IS-12 („Undefined/Connected/Disconnected/ConnectionError“) weicht
   davon ab und wurde nicht übernommen.
 - Die Entprellung (`statusReportingDelay`) bleibt im SDK-Monitor; IS-12 meldet die entprellten Werte.
 
 ## Nicht gebaut / offen
 
-- **IS-10/BCP-003** Autorisierung; **Konformitätslauf** mit dem AMWA NMOS Testing Tool und ein Test gegen einen fremden Controller
-  stehen aus (kein Zugriff im Entwicklungsrechner).
+- **IS-10/BCP-003** Autorisierung und ein Test gegen einen fremden Controller stehen aus (Konformitätslauf s. unten).
 - **Rebuild** in IS-14 (Modell nicht umbaubar).
 - `NcWorker.enabled` und `userLabel` wirken nicht auf den Node.
 
