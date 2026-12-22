@@ -82,6 +82,11 @@ func RenameRolesInDefinition(def Definition, m map[string]string) (Definition, e
 		c.ToReceiver = port(to, c.ToReceiver)
 		c.FromRole, c.ToRole = role(from), role(to)
 	}
+	for i := range out.Groups {
+		for j := range out.Groups[i].Roles {
+			out.Groups[i].Roles[j] = role(out.Groups[i].Roles[j])
+		}
+	}
 	if out.Interface != nil {
 		for _, side := range [][]InterfacePort{out.Interface.Outputs, out.Interface.Inputs} {
 			for pi := range side {

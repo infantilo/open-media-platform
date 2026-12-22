@@ -449,7 +449,7 @@ func (s *Service) Create(name string, def Definition, adopt map[string]RoleRunti
 	if err := validate(def); err != nil {
 		return Workflow{}, err
 	}
-	def = withStandbyRedundancy(def)
+	def = pruneRoleGroups(withStandbyRedundancy(def))
 	if len(adopt) > 0 {
 		roleNames := make(map[string]bool, len(def.Roles))
 		for _, role := range def.Roles {
@@ -790,7 +790,7 @@ func (s *Service) Update(id, name string, def Definition) (Workflow, error) {
 	if err := validate(def); err != nil {
 		return Workflow{}, err
 	}
-	def = withStandbyRedundancy(def)
+	def = pruneRoleGroups(withStandbyRedundancy(def))
 	wf, err := s.store.Get(id)
 	if err != nil {
 		return Workflow{}, err
@@ -2465,6 +2465,9 @@ func validate(def Definition) error {
 		}
 	}
 	if err := validateDomainNames(def); err != nil {
+		return err
+	}
+	if err := validateRoleGroups(pruneRoleGroups(def)); err != nil {
 		return err
 	}
 	nodeTypeByRole := map[string]string{}

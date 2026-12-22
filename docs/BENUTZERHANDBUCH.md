@@ -213,6 +213,19 @@ links); „Gruppe auflösen" dort macht die Gruppierung wieder rückgängig.
 „Als Workflow speichern" innerhalb einer Gruppe legt aus ihr direkt ein
 startbares Workflow-Objekt an (Abschnitt 4).
 
+**Gruppen innerhalb eines Workflows.** Auch im geöffneten Workflow lassen sich Kacheln zusammenfassen, beliebig
+ineinander (bis 16 Ebenen):
+
+- **Umschalt + Aufziehen** wählt mindestens zwei Rollen oder Gruppen, dann **„Gruppieren"** oder Taste **G**.
+- **Doppelklick** öffnet die Gruppe; der Pfad oben führt zurück. Dort gibt es **„Umbenennen"** und **„Gruppe
+  auflösen"** (Rollen und Untergruppen rücken eine Ebene nach oben).
+- Die Gruppen stehen in der Workflow-Definition und damit in jedem Export. Erst **„Speichern"** bzw. **„Im
+  Workflow speichern"** übernimmt eine Änderung. Auf Start, Verbindungen und Einstellungen wirken sie nicht.
+- Verbindungen, die aus einer geöffneten Gruppe hinausführen, sind dort nicht gezeichnet; man sieht sie eine
+  Ebene höher an der Gruppen-Kachel.
+- Ein neu gestarteter Node in einem laufenden Workflow lässt sich nach dem Speichern gruppieren.
+- „Als Workflow speichern" nimmt die Untergruppen der Gruppe mit.
+
 ### 2.5 Host-Ansicht (Zonen für Mehr-Host-Betrieb)
 
 Sobald mehr als ein Host registriert ist (Abschnitt 8), zeigt der Flow

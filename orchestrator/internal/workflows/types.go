@@ -386,6 +386,8 @@ type Definition struct {
 	// Interface (Kapitel 88): die nach außen sichtbare Schnittstelle des Workflows — benannte Ausgänge und
 	// Eingänge, hinter denen Sender/Empfänger einzelner Rollen stehen. nil = keine (Verhalten wie vor Kap. 88).
 	Interface *Interface `json:"interface,omitempty"`
+	// Groups: Gruppen von Rollen im Flow-Editor, verschachtelbar (s. groups.go).
+	Groups []RoleGroup `json:"groups,omitempty"`
 	// Title/Description/Tags/Category (Kapitel 12 Teil 6,
 	// docs/END-GOAL-FEATURES.md §12.3g, ARCHITECTURE.md §22.3 Punkte
 	// 4+7): additive, rein darstellungsbezogene Felder für den

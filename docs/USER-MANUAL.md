@@ -212,6 +212,18 @@ left); "Dissolve group" there undoes the grouping.
 "Save as workflow" inside a group creates a startable
 workflow object directly from it (section 4).
 
+**Groups inside a workflow.** Tiles can also be combined inside an opened workflow, nested as deep as needed
+(up to 16 levels):
+
+- **Shift + drag** selects at least two roles or groups, then **"Group"** or the **G** key.
+- **Double-click** opens a group; the path at the top leads back. There you find **"Rename"** and **"Dissolve
+  group"** (roles and subgroups move up one level).
+- Groups are stored in the workflow definition and therefore in every export. A change takes effect only with
+  **"Save"** or **"Save in workflow"**. They do not affect start, connections or settings.
+- Connections leaving an opened group are not drawn there; one level up they appear on the group tile.
+- A node newly started in a running workflow can be grouped after saving.
+- "Save as workflow" carries the subgroups of the group along.
+
 ### 2.5 Host view (zones for multi-host operation)
 
 As soon as more than one host is registered (section 8), the Flow

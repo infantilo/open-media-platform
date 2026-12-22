@@ -45,6 +45,7 @@ import { portsCompatible } from "./compatibility.ts";
 import { sortPorts } from "./port-order.ts";
 import { tileIcon } from "./tile-icons.ts";
 import { searchNodes } from "./node-search-logic.ts";
+import { fromTree, pruneGroups, renameRoleInGroups, type RoleGroup, tileForRole, toTree } from "./workflow-groups-logic.ts";
 import { arrangeRank, folderNames, folderSummary, type FolderCounts, visibleInFolder } from "./folder-logic.ts";
 import { openFolderDialog } from "./folder-dialog.ts";
 import { categoryLabel, fetchCategories, openCategoryDialog, saveCategories } from "../shell/workflow-categories.ts";
@@ -357,6 +358,7 @@ type WorkflowDefinition = {
   roles: { name: string; nodeType: string; standbyFor?: string; hostId?: string; domain?: string }[];
   connections: { fromRole: string; toRole: string }[];
   category?: string;
+  groups?: RoleGroup[];
 } & Record<string, unknown>;
 
 interface TileSpec {
@@ -602,6 +604,11 @@ export class FlowCanvas extends HTMLElement {
   #folderToReopen: string | null = null;
   // Ausschnitt vor dem Öffnen eines Workflows: dort passt der Editor auf dessen Kacheln ein, beim Verlassen gilt wieder dieser.
   #viewportBeforeEdit: Viewport | null = null;
+  // Gruppen im geöffneten Workflow: geöffnete Gruppe, ungespeicherte Änderung am laufenden Workflow (beim gestoppten steht
+  // sie im Entwurf) und die Gruppe, in der ein hier gestarteter, noch nicht gespeicherter Node erschien.
+  #wfScope: string | null = null;
+  #liveGroups: RoleGroup[] | null = null;
+  #extraNodeScope = new Map<string, string | null>();
   // Kap. 88: aufgelöste Schnittstellen laufender Workflows (Sender-/Empfänger-IDs, Zuordnungen) für die Verbindungslinien.
   #workflowInterfaces = new Map<string, ResolvedInterfaceView>();
   // Plan-Vorschau nicht gestarteter Workflows (voraussichtliche Hosts je Rolle) für die Host-Ansicht.
@@ -1403,6 +1410,7 @@ export class FlowCanvas extends HTMLElement {
       ...Object.keys(this.#groupTree.groups),
       ...this.#workflowEditRolePlaceholderIds(),
       ...this.#allWorkflowTileIds(),
+      ...this.#allWorkflowGroupTileIds(),
     ]);
     let changed = false;
     for (const id of Object.keys(this.#positions)) {
@@ -2282,6 +2290,7 @@ export class FlowCanvas extends HTMLElement {
     }
     this.#viewportBeforeEdit ??= { ...this.#viewport };
     this.#workflowEditId = workflowId;
+    this.#resetWorkflowGroups();
     this.#connectFromRole = null;
     this.#selectedIds = new Set();
     // Nutzerfund 2026-09-07: "neuer Node landet unzugeordnet im Root",
@@ -2304,14 +2313,8 @@ export class FlowCanvas extends HTMLElement {
   }
 
   #fitToWorkflowTiles(wf: WorkflowSummary) {
-    let ids: string[];
-    if (this.#isIdleWorkflow(wf)) {
-      ids = (this.#workflowEditDraft?.roles ?? []).map((r) => pausedPlaceholderId(wf.id, r.name));
-    } else {
-      const members = new Set(Object.values(wf.runtime ?? {}).map((rt) => rt.nodeId).filter((id): id is string => !!id));
-      ids = [...members].filter((id) => !!this.#positions[id]);
-    }
-    ids = ids.filter((id) => !!this.#positions[id]);
+    // Gezeichnet ist die oberste Ebene des Workflows (Rollen/Nodes und Gruppen).
+    const ids = this.#workflowEditId === wf.id ? this.#workflowLevelTileIds().filter((id) => !!this.#positions[id]) : [];
     if (ids.length === 0) return;
     this.#viewport = this.#fitViewportToIds(ids);
     this.#applyViewportTransform();
@@ -2327,6 +2330,8 @@ export class FlowCanvas extends HTMLElement {
     this.#workflowScopePendingInfo = new Map();
     this.#workflowScopeReservedRoles = new Set();
     this.#connectFromRole = null;
+    this.#resetWorkflowGroups();
+    this.#selectedIds = new Set();
     const reopen = this.#folderToReopen;
     this.#folderToReopen = null;
     this.#restoreViewportAfterEdit();
@@ -2380,6 +2385,7 @@ export class FlowCanvas extends HTMLElement {
       for (const nodeId of roleNameByNodeId.keys()) if (!this.#graph.nodes.some((n) => n.id === nodeId)) return true;
       const key = (c: { fromRole: string; fromSender?: string; toRole: string; toReceiver?: string }) =>
         [c.fromRole, c.fromSender ?? "", c.toRole, c.toReceiver ?? ""].join("\u0000");
+      if (this.#liveGroups && JSON.stringify(this.#liveGroups) !== JSON.stringify(wf.definition?.groups ?? [])) return true;
       const live = new Set(this.#liveConnections(roleNameByNodeId).map(key));
       const saved = new Set((wf.definition?.connections ?? []).map(key));
       if (live.size !== saved.size) return true;
@@ -2483,8 +2489,18 @@ export class FlowCanvas extends HTMLElement {
       wf.definition.roles.filter((r) => !!r.standbyFor).map((r) => r.name),
     );
 
+    // Nur die Ebene der geöffneten Gruppe: Rollen-Nodes dort, neue Nodes dort, wo sie erschienen, je Untergruppe eine Kachel.
+    const tree = this.#workflowGroupTree();
+    const level = topLevelItems(tree, this.#wfScope, [...roleNameByNodeId.values()]);
+    const levelRoles = new Set(level.nodeIds);
+    const shown = (nodeId: string) => {
+      const role = roleNameByNodeId.get(nodeId);
+      return role ? levelRoles.has(role) : (this.#extraNodeScope.get(nodeId) ?? null) === this.#wfScope;
+    };
+    for (const id of this.#workflowScopeExtraNodeIds) if (!this.#extraNodeScope.has(id)) this.#extraNodeScope.set(id, this.#wfScope);
+
     const tiles: TileSpec[] = this.#graph.nodes
-      .filter((n) => memberIds.has(n.id))
+      .filter((n) => memberIds.has(n.id) && shown(n.id))
       .map((n) => ({
         id: n.id,
         label: n.label,
@@ -2495,6 +2511,24 @@ export class FlowCanvas extends HTMLElement {
         instanceId: n.instanceId,
         isStandby: standbyRoleNames.has(roleNameByNodeId.get(n.id) ?? ""),
       }));
+    if (level.groupIds.length > 0) {
+      // Ports der Gruppen-Kacheln: dieselbe Durchreichung wie bei Root-Gruppen, mit den Rollennamen als Mitgliedern.
+      const ports = this.#allPortRefs().flatMap((p) => {
+        const role = roleNameByNodeId.get(p.nodeId);
+        return role ? [{ ...p, nodeId: role }] : [];
+      });
+      for (const groupId of level.groupIds) {
+        const { inputs, outputs } = promotedPorts(tree, groupId, ports, this.#graph.edges);
+        tiles.push({
+          id: workflowGroupTileId(wf.id, groupId),
+          label: tree.groups[groupId].label,
+          inputs: inputs.map((p) => ({ id: p.portId, label: p.label, format: p.format })),
+          outputs: outputs.map((p) => ({ id: p.portId, label: p.label, format: p.format })),
+          kind: "group",
+          health: "",
+        });
+      }
+    }
 
     this.#portLocation.clear();
     this.#tileHeightById.clear();
@@ -2564,9 +2598,21 @@ export class FlowCanvas extends HTMLElement {
     this.#tileHeightById.clear();
 
     const height = MIN_BODY_HEIGHT + HEADER_HEIGHT;
+    const tree = this.#workflowGroupTree();
+    const level = topLevelItems(tree, this.#wfScope, draft.roles.map((r) => r.name));
+    const groupTiles = level.groupIds.map((gid) => workflowGroupTileId(wf.id, gid));
+    if (this.#assignMissingPositionsForIds(groupTiles)) this.#saveLayout();
+    // Kachel, für die eine Rolle in dieser Ebene steht (null = außerhalb der geöffneten Gruppe).
+    const tileOf = (role: string): string | null => {
+      const t = tileForRole(tree, this.#wfScope, role);
+      return t === null ? null : t === "" ? pausedPlaceholderId(wf.id, role) : workflowGroupTileId(wf.id, t);
+    };
     for (const conn of draft.connections) {
-      const fromPos = this.#positions[pausedPlaceholderId(wf.id, conn.fromRole)];
-      const toPos = this.#positions[pausedPlaceholderId(wf.id, conn.toRole)];
+      const fromTile = tileOf(conn.fromRole);
+      const toTile = tileOf(conn.toRole);
+      if (!fromTile || !toTile || fromTile === toTile) continue;
+      const fromPos = this.#positions[fromTile];
+      const toPos = this.#positions[toTile];
       if (!fromPos || !toPos) continue;
 
       const line = document.createElementNS(SVG_NS, "line");
@@ -2592,8 +2638,23 @@ export class FlowCanvas extends HTMLElement {
       this.#viewportGroup.appendChild(line);
     }
 
+    const levelRoles = new Set(level.nodeIds);
     for (const role of draft.roles) {
-      this.#viewportGroup.appendChild(this.#renderEditableRoleTile(wf.id, role));
+      if (levelRoles.has(role.name)) this.#viewportGroup.appendChild(this.#renderEditableRoleTile(wf.id, role));
+    }
+    for (const gid of level.groupIds) {
+      const id = workflowGroupTileId(wf.id, gid);
+      this.#tileHeightById.set(id, nodeHeight(0, 0));
+      const g = this.#renderTile({ id, label: tree.groups[gid].label, inputs: [], outputs: [], kind: "group", health: "" });
+      const count = document.createElementNS(SVG_NS, "text");
+      count.setAttribute("x", "8");
+      count.setAttribute("y", String(HEADER_HEIGHT + 16));
+      count.setAttribute("fill", "var(--omp-text-dim)");
+      count.setAttribute("font-size", "11");
+      count.setAttribute("pointer-events", "none");
+      count.textContent = tt("wfgroup.roles", { p0: flattenMembers(tree, gid).length });
+      g.appendChild(count);
+      this.#viewportGroup.appendChild(g);
     }
 
     // Nutzerfund 2026-09-07 ("neuer Node im geöffneten Workflow landet
@@ -2609,6 +2670,8 @@ export class FlowCanvas extends HTMLElement {
     for (const nodeId of this.#workflowScopeExtraNodeIds) {
       const node = this.#graph.nodes.find((n) => n.id === nodeId);
       if (!node) continue;
+      if (!this.#extraNodeScope.has(nodeId)) this.#extraNodeScope.set(nodeId, this.#wfScope);
+      if (this.#extraNodeScope.get(nodeId) !== this.#wfScope) continue;
       const tile: TileSpec = {
         id: node.id,
         label: node.label,
@@ -2703,8 +2766,9 @@ export class FlowCanvas extends HTMLElement {
     body.setAttribute("height", String(height));
     body.setAttribute("rx", "0");
     body.setAttribute("fill", armed ? "#2d3a4d" : "#2d2d2d");
-    body.setAttribute("stroke", armed ? "#ffcc00" : "#5b9bd5");
-    body.setAttribute("stroke-width", armed ? "3" : "2");
+    const selected = this.#selectedIds.has(id);
+    body.setAttribute("stroke", armed || selected ? "#ffcc00" : "#5b9bd5");
+    body.setAttribute("stroke-width", armed || selected ? "3" : "2");
     body.setAttribute("stroke-dasharray", "6 3");
     body.style.cursor = "pointer";
     const bodyTitle = document.createElementNS(SVG_NS, "title");
@@ -2851,6 +2915,10 @@ export class FlowCanvas extends HTMLElement {
       roles: draft.roles.filter((r) => r.name !== roleName),
       connections: draft.connections.filter((c) => c.fromRole !== roleName && c.toRole !== roleName),
       interface: renameRoleIn(draft.interface as WorkflowInterface | undefined, roleName, null),
+      ...withGroups(pruneGroups(
+        renameRoleInGroups(draft.groups ?? [], roleName, null),
+        new Set(draft.roles.map((r) => r.name).filter((n) => n !== roleName)),
+      )),
     }));
   }
 
@@ -2880,6 +2948,7 @@ export class FlowCanvas extends HTMLElement {
       roles: result.roles,
       connections: result.connections,
       interface: renameRoleIn(draft.interface as WorkflowInterface | undefined, oldName, newName.trim()),
+      ...withGroups(renameRoleInGroups(draft.groups ?? [], oldName, newName.trim())),
     }));
   }
 
@@ -3059,6 +3128,14 @@ export class FlowCanvas extends HTMLElement {
       if (prev) roles[i] = { ...prev, ...roles[i] };
     }
 
+    // Neue Rollen gehören in die Gruppe, in der ihr Node erschienen ist; entfernte fallen heraus.
+    let groups = this.#workflowGroups();
+    for (const [nodeId, roleName] of roleNameByNodeId) {
+      const target = existingRoleNameByNodeId.has(nodeId) ? null : this.#extraNodeScope.get(nodeId);
+      if (target) groups = groups.map((g) => (g.id === target ? { ...g, roles: [...(g.roles ?? []), roleName] } : g));
+    }
+    groups = pruneGroups(groups, new Set(roles.map((r) => r.name)));
+
     try {
       const res = await apiFetch(`/api/v1/workflows/${encodeURIComponent(workflowId)}`, {
         method: "PUT",
@@ -3069,6 +3146,7 @@ export class FlowCanvas extends HTMLElement {
             ...wf.definition,
             roles,
             connections,
+            groups: groups.length > 0 ? groups : undefined,
             // Mitglieder der Schnittstelle entfernter Rollen fallen mit weg (sonst lehnt der Orchestrator die Definition ab).
             interface: stoppedRoles.reduce(
               (ifc, role) => renameRoleIn(ifc, role, null),
@@ -3087,6 +3165,8 @@ export class FlowCanvas extends HTMLElement {
     this.#workflowScopePendingInfo = new Map();
     this.#workflowScopeReservedRoles = new Set();
       this.#showToast(tt("flow.3fa58b"));
+      this.#liveGroups = null;
+      this.#extraNodeScope = new Map();
       await this.#queueFetchAndRender();
     } catch (err) {
       this.#showToast(tt("misc.wfSaveFailed", { p0: err }));
@@ -3893,11 +3973,40 @@ export class FlowCanvas extends HTMLElement {
       sep.textContent = "›";
       this.#breadcrumbBar.appendChild(sep);
       const isLive = !!wf && !this.#isIdleWorkflow(wf);
-      const label = document.createElement("span");
-      label.textContent = isLive
+      const labelText = isLive
         ? tt("flow.010533", { p0: wf?.name ?? this.#workflowEditId })
         : tt("flow.f3e350", { p0: wf?.name ?? this.#workflowEditId });
-      this.#breadcrumbBar.appendChild(label);
+      const groupPath = breadcrumbPath(this.#workflowGroupTree(), this.#wfScope);
+      const crumb = (text: string, groupId: string | null) => {
+        const link = document.createElement("a");
+        link.textContent = text;
+        link.href = "#";
+        link.style.color = "var(--omp-accent-cyan)";
+        link.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          this.#enterWorkflowGroup(groupId);
+        });
+        return link;
+      };
+      if (groupPath.length === 0) {
+        const label = document.createElement("span");
+        label.textContent = labelText;
+        this.#breadcrumbBar.appendChild(label);
+      } else {
+        this.#breadcrumbBar.appendChild(crumb(labelText, null));
+        groupPath.forEach((g, i) => {
+          const arrow = document.createElement("span");
+          arrow.textContent = "›";
+          if (i === groupPath.length - 1) {
+            const here = document.createElement("span");
+            here.setAttribute("data-role", "wfgroup-crumb");
+            here.textContent = `▣ ${g.label}`;
+            this.#breadcrumbBar.append(arrow, here);
+          } else {
+            this.#breadcrumbBar.append(arrow, crumb(`▣ ${g.label}`, g.id));
+          }
+        });
+      }
 
       // Nutzerwunsch (2026-07-26): expliziter Speichern-Button statt
       // PUT bei jeder einzelnen Mutation (s. #saveWorkflowEditDraft-
@@ -3928,6 +4037,21 @@ export class FlowCanvas extends HTMLElement {
       arrangeBtn.title = tt("flow.arrangeOptimalTitle");
       arrangeBtn.addEventListener("click", () => this.#autoArrange());
       this.#breadcrumbBar.appendChild(arrangeBtn);
+
+      const groupButton = (role: string, text: string, onClick: () => void) => {
+        const b = document.createElement("button");
+        b.setAttribute("data-role", role);
+        b.textContent = text;
+        b.style.cssText = "font-size:var(--omp-font-size-xs);";
+        b.addEventListener("click", onClick);
+        this.#breadcrumbBar.appendChild(b);
+        return b;
+      };
+      groupButton("wfgroup-create", tt("wfgroup.create"), () => void this.#groupWorkflowSelection()).title = tt("wfgroup.createTitle");
+      if (this.#wfScope !== null) {
+        groupButton("wfgroup-rename", tt("folder.rename"), () => void this.#renameWorkflowGroup());
+        groupButton("wfgroup-dissolve", tt("flow.5c618d"), () => this.#dissolveWorkflowGroup());
+      }
 
       const dirty = this.#isDraftDirty();
       const saveBtn = document.createElement("button");
@@ -4206,35 +4330,25 @@ export class FlowCanvas extends HTMLElement {
     const wf = workflowId ? this.#workflows.find((w) => w.id === workflowId) : undefined;
     if (!workflowId || !wf) return;
 
-    if (this.#isIdleWorkflow(wf)) {
-      const draft = this.#workflowEditDraft;
-      if (!draft || draft.roles.length === 0) return;
-      const height = MIN_BODY_HEIGHT + HEADER_HEIGHT;
-      const nodes: ArrangeNode[] = draft.roles.map((role) => ({
-        id: pausedPlaceholderId(workflowId, role.name),
-        width: NODE_WIDTH,
-        height,
-      }));
-      const edges: ArrangeEdge[] = draft.connections.map((conn) => ({
-        from: pausedPlaceholderId(workflowId, conn.fromRole),
-        to: pausedPlaceholderId(workflowId, conn.toRole),
-      }));
-      this.#applyAutoArrange(nodes.map((n) => n.id), nodes, edges);
-      return;
-    }
-
-    const memberIds = new Set(
-      Object.values(wf.runtime ?? {}).map((rt) => rt.nodeId).filter((id): id is string => !!id),
-    );
-    for (const id of this.#workflowScopeExtraNodeIds) memberIds.add(id);
-    if (memberIds.size === 0) return;
-    const tileIds = [...memberIds];
+    // Angeordnet wird die gezeichnete Ebene.
+    const tileIds = this.#workflowLevelTileIds();
+    if (tileIds.length === 0) return;
     const nodes: ArrangeNode[] = tileIds.map((id) => ({
       id,
       width: NODE_WIDTH,
-      height: this.#tileHeightById.get(id) ?? nodeHeight(0, 0),
+      height: this.#tileHeightById.get(id) ?? MIN_BODY_HEIGHT + HEADER_HEIGHT,
     }));
-    this.#applyAutoArrange(tileIds, nodes, this.#edgesAmongTiles(memberIds));
+    if (!this.#isIdleWorkflow(wf)) {
+      this.#applyAutoArrange(tileIds, nodes, this.#edgesAmongTiles(new Set(tileIds)));
+      return;
+    }
+    const tree = this.#workflowGroupTree();
+    const tileOf = (role: string): string => {
+      const t = tileForRole(tree, this.#wfScope, role);
+      return t === null ? "" : t === "" ? pausedPlaceholderId(workflowId, role) : workflowGroupTileId(workflowId, t);
+    };
+    const edges: ArrangeEdge[] = (this.#workflowEditDraft?.connections ?? []).map((c) => ({ from: tileOf(c.fromRole), to: tileOf(c.toRole) }));
+    this.#applyAutoArrange(tileIds, nodes, edges);
   }
 
   // Übersetzt #graph.edges (fromSender/toReceiver-Port-IDs) in
@@ -4619,6 +4733,132 @@ export class FlowCanvas extends HTMLElement {
     return true;
   }
 
+  #resetWorkflowGroups() {
+    this.#wfScope = null;
+    this.#liveGroups = null;
+    this.#extraNodeScope = new Map();
+  }
+
+  #workflowGroups(): RoleGroup[] {
+    const wf = this.#workflows.find((w) => w.id === this.#workflowEditId);
+    if (this.#workflowEditDraft) return this.#workflowEditDraft.groups ?? [];
+    return this.#liveGroups ?? wf?.definition.groups ?? [];
+  }
+
+  // Die geöffnete Gruppe kann anderswo entfernt worden sein: dann gilt die oberste Ebene.
+  #workflowGroupTree(): GroupTree {
+    const tree = toTree(this.#workflowGroups());
+    if (this.#wfScope !== null && !tree.groups[this.#wfScope]) this.#wfScope = null;
+    return tree;
+  }
+
+  #setWorkflowGroups(groups: RoleGroup[]) {
+    if (this.#workflowEditDraft) {
+      const { groups: _old, ...rest } = this.#workflowEditDraft;
+      this.#workflowEditDraft = { ...rest, ...withGroups(groups) } as WorkflowDefinition;
+    } else {
+      this.#liveGroups = groups;
+    }
+  }
+
+  // Gezeichnete Kacheln der Workflow-Ebene (Rollen, Nodes, Gruppen).
+  #workflowLevelTileIds(): string[] {
+    const found = this.#viewportGroup.querySelectorAll('[data-role="node"], [data-role="group-tile"], [data-role="workflow-edit-role"]');
+    const workflowId = this.#workflowEditId ?? "";
+    return [...found].map((el) => el.getAttribute("data-id") ?? pausedPlaceholderId(workflowId, el.getAttribute("data-role-name") ?? ""));
+  }
+
+  #allWorkflowGroupTileIds(): string[] {
+    const ids = this.#workflows.flatMap((wf) => (wf.definition.groups ?? []).map((g) => workflowGroupTileId(wf.id, g.id)));
+    const editing = this.#workflowEditId;
+    return editing ? [...ids, ...this.#workflowGroups().map((g) => workflowGroupTileId(editing, g.id))] : ids;
+  }
+
+  #enterWorkflowGroup(groupId: string | null) {
+    this.#wfScope = groupId;
+    this.#selectedIds = new Set();
+    this.#selectedEdgeId = null;
+    this.#render();
+    const ids = this.#workflowLevelTileIds().filter((id) => !!this.#positions[id]);
+    if (ids.length === 0) return;
+    this.#viewport = this.#fitViewportToIds(ids);
+    this.#applyViewportTransform();
+    this.#saveLayout();
+  }
+
+  async #groupWorkflowSelection() {
+    const workflowId = this.#workflowEditId;
+    const wf = this.#workflows.find((w) => w.id === workflowId);
+    if (!workflowId || !wf) return;
+    // Auswahl → Rollen und Untergruppen dieser Ebene; ein noch nicht gespeicherter Node hat keine Rolle.
+    const roleByTile = new Map<string, string>(
+      this.#workflowEditDraft
+        ? this.#workflowEditDraft.roles.map((r) => [pausedPlaceholderId(workflowId, r.name), r.name])
+        : Object.entries(wf.runtime ?? {}).flatMap(([name, rt]) => (rt.nodeId ? [[rt.nodeId, name] as [string, string]] : [])),
+    );
+    const roles = [...this.#selectedIds].flatMap((id) => roleByTile.get(id) ?? []);
+    const groupIds = [...this.#selectedIds].flatMap((id) => workflowGroupIdFromTileId(id) ?? []);
+    if (roles.length + groupIds.length < 2) {
+      this.#showToast(tt(roles.length + groupIds.length < this.#selectedIds.size ? "wfgroup.unsaved" : "wfgroup.selectTwo"));
+      return;
+    }
+    const label = (await promptDialog(tt("flow.566f18"), { initial: tt("flow.14466a"), okLabel: tt("kit.ok") }))?.trim();
+    if (!label) return;
+
+    const groupId = randomId();
+    const tree = createGroup(this.#workflowGroupTree(), groupId, label.slice(0, 60), this.#wfScope, roles, groupIds);
+    const points = [...this.#selectedIds].map((id) => this.#positions[id]).filter((p): p is Point => !!p);
+    if (points.length > 0) {
+      this.#positions[workflowGroupTileId(workflowId, groupId)] = {
+        x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+        y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+      };
+    }
+    this.#setWorkflowGroups(fromTree(tree));
+    this.#selectedIds = new Set();
+    this.#render();
+    this.#saveLayout();
+  }
+
+  async #renameWorkflowGroup() {
+    const id = this.#wfScope;
+    const group = id === null ? undefined : this.#workflowGroups().find((g) => g.id === id);
+    if (!group) return;
+    const name = (await promptDialog(tt("flow.566f18"), { initial: group.name, okLabel: tt("kit.ok") }))?.trim();
+    if (!name || name === group.name) return;
+    this.#setWorkflowGroups(this.#workflowGroups().map((g) => (g.id === group.id ? { ...g, name: name.slice(0, 60) } : g)));
+    this.#render();
+  }
+
+  #dissolveWorkflowGroup() {
+    const id = this.#wfScope;
+    if (id === null) return;
+    const tree = this.#workflowGroupTree();
+    const parent = tree.groups[id]?.parentId ?? null;
+    this.#setWorkflowGroups(fromTree(dissolveGroup(tree, id)));
+    this.#enterWorkflowGroup(parent);
+  }
+
+  // Untergruppen einer Root-Gruppe als Workflow-Gruppen ("Als Workflow speichern").
+  #subGroupsAsRoleGroups(rootId: string, roleNameByNodeId: Map<string, string>): RoleGroup[] {
+    const out: RoleGroup[] = [];
+    const walk = (parentId: string) => {
+      for (const childId of this.#groupTree.groups[parentId]?.groupIds ?? []) {
+        const child = this.#groupTree.groups[childId];
+        if (!child) continue;
+        out.push({
+          id: child.id,
+          name: child.label,
+          ...(parentId === rootId ? {} : { parent: parentId }),
+          roles: child.nodeIds.flatMap((n) => roleNameByNodeId.get(n) ?? []),
+        });
+        walk(childId);
+      }
+    };
+    walk(rootId);
+    return out;
+  }
+
   #enterScope(groupId: string | null) {
     this.#leaveFolder(false);
     this.#scope = groupId;
@@ -4640,6 +4880,7 @@ export class FlowCanvas extends HTMLElement {
   }
 
   async #groupSelection() {
+    if (this.#workflowEditId) return await this.#groupWorkflowSelection();
     const label = await promptDialog(tt("flow.566f18"), { initial: tt("flow.14466a"), okLabel: tt("kit.ok") });
     if (!label) return;
 
@@ -4783,7 +5024,11 @@ export class FlowCanvas extends HTMLElement {
       const res = await apiFetch("/api/v1/workflows", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: group.label, definition: { roles, connections }, adoptRuntime }),
+        body: JSON.stringify({
+          name: group.label,
+          definition: { roles, connections, ...withGroups(this.#subGroupsAsRoleGroups(this.#scope, roleNameByNodeId)) },
+          adoptRuntime,
+        }),
       });
       if (!res.ok) {
         this.#showToast(tt("flow.dc80a2", { p0: await res.text() }));
@@ -5550,7 +5795,9 @@ export class FlowCanvas extends HTMLElement {
     if (isGroup) {
       g.addEventListener("dblclick", (ev) => {
         ev.stopPropagation();
-        this.#enterScope(tile.id);
+        const inWorkflow = workflowGroupIdFromTileId(tile.id);
+        if (inWorkflow !== null) this.#enterWorkflowGroup(inWorkflow);
+        else this.#enterScope(tile.id);
       });
     }
     // Umzug auf einen anderen Host: ⇄-Knopf im Kachelkopf statt Drag, s.
@@ -5948,7 +6195,12 @@ export class FlowCanvas extends HTMLElement {
   #isCrossZoneMxlEdge(edge: GraphEdge, fromTileId: string, toTileId: string): boolean {
     if (!this.#hostViewEnabled || this.#scope !== null) return false;
     if (this.#portTransport.get(edge.fromSender) !== TRANSPORT_MXL) return false;
-    return this.#zoneIdForTileId(fromTileId) !== this.#zoneIdForTileId(toTileId);
+    // Gruppen im geöffneten Workflow haben keine eigene Zone: maßgeblich ist der Node hinter dem Port.
+    const nodeOf = (tileId: string, portId: string) =>
+      workflowGroupIdFromTileId(tileId) === null
+        ? tileId
+        : this.#graph.nodes.find((n) => [...n.inputs, ...n.outputs].some((p) => p.id === portId))?.id ?? tileId;
+    return this.#zoneIdForTileId(nodeOf(fromTileId, edge.fromSender)) !== this.#zoneIdForTileId(nodeOf(toTileId, edge.toReceiver));
   }
 
   #portWorldPosition(loc: PortLocation): Point {
@@ -6516,7 +6768,9 @@ export class FlowCanvas extends HTMLElement {
     const maxY = Math.max(worldStart.y, worldEnd.y);
 
     const items = this.#itemsAtScope();
-    const selected = [...items.nodeIds, ...items.groupIds].filter((id) => {
+    // Im Workflow sind die gezeichneten Kacheln wählbar (Rollen und Gruppen), nicht die des Root-Plans.
+    const candidates = this.#workflowEditId ? this.#workflowLevelTileIds() : [...items.nodeIds, ...items.groupIds];
+    const selected = candidates.filter((id) => {
       const pos = this.#positions[id];
       if (!pos) return false;
       return pos.x >= minX && pos.x <= maxX && pos.y >= minY && pos.y <= maxY;
@@ -8163,6 +8417,20 @@ function folderEntry(source: FolderSource, name: string, title: string, members:
     runtime: Object.fromEntries(members.flatMap((wf) => Object.entries(wf.runtime ?? {}).map(([role, rt]) => [`${wf.id}/${role}`, rt]))),
     definition: { roles: members.flatMap((wf) => wf.definition?.roles ?? []), connections: [] },
   };
+}
+
+// Gruppen-Kachel innerhalb eines geöffneten Workflows.
+function workflowGroupTileId(workflowId: string, groupId: string): string {
+  return `wfgroup:${workflowId}:${groupId}`;
+}
+
+function workflowGroupIdFromTileId(id: string): string | null {
+  return id.startsWith("wfgroup:") ? id.slice(id.indexOf(":", "wfgroup:".length) + 1) : null;
+}
+
+// Keine leere Liste in der Definition: der Server lässt das Feld dann weg (sonst gälte der Entwurf als geändert).
+function withGroups(groups: RoleGroup[]): { groups?: RoleGroup[] } {
+  return { groups: groups.length > 0 ? groups : undefined };
 }
 
 function workflowTileId(workflowId: string): string {

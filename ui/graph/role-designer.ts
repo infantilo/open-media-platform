@@ -50,6 +50,7 @@ import {
   standbyCandidates,
 } from "./role-designer-logic.ts";
 import { apiFetch } from "../shell/connection.ts";
+import { type RoleGroup, renameRoleInGroups } from "./workflow-groups-logic.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { CARD_TYPES } from "./capture-card-logic.ts";
@@ -181,6 +182,7 @@ interface WorkflowDto {
     roles: DraftRole[];
     connections: DraftConnection[];
     settings?: { isolated?: boolean };
+    groups?: RoleGroup[];
   };
 }
 
@@ -534,6 +536,11 @@ export class RoleDesigner extends HTMLElement {
       }
       this.#render();
       return;
+    }
+    // Gruppen des Flow-Editors (nur durchgereicht) folgen der Umbenennung.
+    if (this.#loadedDefinition?.groups) {
+      const groups = renameRoleInGroups(this.#loadedDefinition.groups, oldName, newName.trim());
+      this.#loadedDefinition = { ...this.#loadedDefinition, groups };
     }
     this.#pushUndo();
     this.#roles = result.roles;

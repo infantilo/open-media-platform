@@ -7999,3 +7999,9 @@ zwischen zwei Rechnern. Zeitplan-Läufe stehen nicht im Reiter „Scheduler“.
 Umbenennen, Auflösen, laufender Workflow im Ordner samt Schalter, Kategorien anlegen/zuordnen/umbenennen/löschen, Domain-Ansicht
 mit Ordner, Workflow aus einem Ordner heraus bearbeiten und zurück. **Nicht geprüft:** Mehr-Organisationen-Betrieb.
 
+**Nachtrag Gruppen in Workflows (Nutzerauftrag 2026-12-22):** `definition.groups` (`{id,name,parent,roles}`, verschachtelbar; `groups.go`:
+Kreis-/Mehrfachmitgliedschaft abgelehnt, entfernte Rollen und leere Gruppen fallen beim Speichern weg, Umbenennen von Rollen zieht mit).
+Im Bearbeiten-Modus anlegen, öffnen, umbenennen, auflösen, gestoppt wie laufend; „Als Workflow speichern“ übernimmt Untergruppen.
+Dabei behoben: Das Formular im Reiter „Workflows“ verwarf beim Speichern Felder, die es nicht kennt (Schnittstelle, Rollen-Umgebung).
+**Geprüft:** Go- und Deno-Tests; im Headless-Browser verschachtelt anlegen (Taste und Knopf), speichern, neu laden, umbenennen,
+auflösen, laufend gruppieren; Export und Import. **Nicht geprüft:** das geänderte Formular im Browser.

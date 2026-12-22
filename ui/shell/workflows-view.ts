@@ -23,6 +23,7 @@ import { showToast } from "../kit/omp-toast.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { categoryLabel, fetchCategories, openCategoryDialog, saveCategories } from "./workflow-categories.ts";
 import { allCategories } from "./workflow-categories-logic.ts";
+import { renameRoleIn, type WorkflowInterface } from "../graph/workflow-interface-logic.ts";
 import { buttonRow, checkRow, listBlock, showDialog } from "./dialog-kit.ts";
 import {
   applyExportChoices,
@@ -143,6 +144,7 @@ interface Workflow {
     description?: string;
     tags?: string[];
     category?: string;
+    interface?: WorkflowInterface;
   };
   status: string;
   error?: string;
@@ -649,10 +651,16 @@ class WorkflowsView extends HTMLElement {
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean);
+    const original = this.#workflows.find((w) => w.id === this.#editingId)?.definition;
+    const removedRoles = (original?.roles ?? []).map((r) => r.name).filter((n) => !roles.some((r) => r.name === n));
     const body = {
       name: this.#formName,
       definition: {
+        // Was das Formular nicht kennt (Schnittstelle, Gruppen, Rollen-Umgebung …), bleibt erhalten.
+        ...original,
+        interface: removedRoles.reduce((ifc, role) => renameRoleIn(ifc, role, null), original?.interface),
         roles: roles.map((r) => ({
+          ...r,
           name: r.name,
           nodeType: r.nodeType,
           hostId: r.hostId || undefined,
