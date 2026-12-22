@@ -163,4 +163,9 @@ Dabei behoben: Rollenpfade/Eigenschafts-/Methodenlisten mit „/“, Fehlerantwo
 Die Modell-, Klassen- und Datentyp-Prüfungen bestehen (86–89 bestanden, keine Fehler in den Klassen-/Eigenschaftstests). Die Verhaltenstests (Status-Verzögerung, Statuswechsel bei Aktivierung, Zähler, Auto-Reset) laufen **nicht**:
 - Die Suiten verlangen einen RTP-Sender/-Empfänger mit IS-05 (`transporttype` = `urn:x-nmos:transport:rtp`, Aktivierung per `staged`). OMP-Nodes bedienen MXL (`urn:x-nmos:transport:mxl`); der SRT-Gateway meldet gar keine IS-04-Sender/-Empfänger, sein Monitor hat deshalb keinen Touchpoint. Ergebnis: „Unable to find any testable Monitors“.
 - Beim Empfänger-Lauf scheitern 9 Tests am Beispielknoten selbst: `hello_monitor` hat keinen IS-05-Empfängerzugang (404 auf `single/receivers/<id>/staged`). Das ist kein Fund am Monitor.
-Die Verhaltenstests setzen also einen Node mit RTP-Ressource voraus (ST 2110 bzw. SRT-Gateway mit IS-04-Ressourcen); das ist offen.
+Die Verhaltenstests setzen also einen Node mit RTP-Ressource voraus.
+
+**Nachtrag 22.12.2026:** `hello_monitor` hat dafür jetzt mit `HELLO_RTP=1` einen RTP-Empfänger bzw. (`HELLO_MONITOR=sender`) RTP-Sender mit IS-05.
+Ergebnis: **BCP-008-01-01 95 bestanden, 0 Fehler** (7 nur manuell prüfbar, 3 nicht anwendbar), **BCP-008-02-01 95 bestanden, 0 Fehler** (6 manuell,
+3 nicht anwendbar). Belegt sind damit Monitor und Abbildung im SDK (Entprellung, Statuswechsel, Zähler, Auto-Reset); es kommt kein echter
+RTP-Strom an, und die Nodes mit MXL-Ressourcen sind mit diesen Suiten weiterhin nicht prüfbar.
