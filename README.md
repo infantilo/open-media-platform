@@ -40,7 +40,7 @@
 | AES67 | Audio interop over IP, incl. devices that offer an AES67 mode | SAP discovery, live-verified |
 | PTP (IEEE 1588) | Network timebase for the 2110 paths | Opt-in domain, verified live-synchronized across two network namespaces |
 | SMPTE ST 377-4 / ST 377-41 (MXF MCA) | Multichannel audio labeling in MXF (channel / soundfield-group / group labels, controlled vocabulary) | Own parser and injector (`omp-mxf-mca`); `omp-mxf-player` reads labels into the audio rules, `omp-recorder` writes them into `.mxf` recordings; round-trip checked against ffmpeg/GStreamer demuxers (no MCA reference file available yet) |
-| EBU R 37 | A/V lip-sync tolerance window | `omp-scope` measures real signals and scores them against it live |
+| EBU R 37 | A/V lip-sync tolerance window | `omp-scope` scores the offset measured on the picture and sound content (A/V marker test signal) against it |
 | EBU R 128 / ITU-R BS.1770 | Loudness & true peak | `omp-scope` computes both and gives a live compliance verdict |
 | EBU R 103 v3.0 | Video signal tolerance (RGB/Y gamut, 1 % area rule, prescribed pre-filter) | `omp-scope` live alarm and a file-QC check; one set of test vectors in Rust and Go; file QC run on real generated files (approximation: measured on a downscaled image) |
 | EBU Tech 3293 v1.10 (EBUCore) | Metadata exchange for assets, including your own dynamic fields | Export validated against the official `ebucore.xsd` 1.10.1; round trip keeps dynamic fields; import preview |
@@ -250,9 +250,9 @@ _In live operation: the mixer with preview pictures (PST and PGM monitor, with t
 
 ![The measurement node: waveform/vectorscope, A/V timing against the EBU R 37 window, held signal alarms, EBU R 128 loudness with true peak](docs/screenshots/scope-messgeraet.png)
 
-_The `omp-scope` measurement tap: lip-sync computed from the MXL grain
-origin timestamps of the two flows (not from arrival times), scored
-against the EBU R 37 window; held black/freeze/silence alarms; EBU R 128
+_The `omp-scope` measurement tap: A/V timing and transport values from the MXL
+grain origin timestamps (the lip-sync verdict against EBU R 37 comes from the
+A/V marker measurement on the content); held black/freeze/silence alarms; EBU R 128
 loudness with ITU-R BS.1770 true peak. Further down the same panel:
 per-flow transport latency, delay variation, cadence and dropped-grain
 counters, next to what the writer actually declares about the flow._
@@ -849,10 +849,11 @@ functions: [`docs/HANDBUCH.md`](docs/HANDBUCH.md) §9):
 - **omp-scope** — a passive measurement tap (taps a video and/or an
   audio flow, sends nothing itself): waveform/vectorscope, EBU R 128
   loudness with ITU-R BS.1770 true peak, held black/freeze/silence
-  alarms, and **A/V timing derived from the MXL grain origin
+  alarms, **transport timing derived from the MXL grain origin
   timestamps** — per-flow transport latency, delay variation, measured
-  vs. nominal cadence, dropped-grain and reader-restart counters, and
-  the resulting lip-sync offset judged against EBU R 37 (see below)
+  vs. nominal cadence, dropped-grain and reader-restart counters — and
+  the **lip-sync offset measured on the content** (A/V marker), judged
+  against EBU R 37 (see below)
 - **omp-2110-gateway** / **omp-aes67-gateway** — native ST 2110 video /
   AES67 audio gateways for inter-site contribution with foreign
   equipment; `omp-2110-gateway` also carries an independent ST 2110-30
@@ -1010,12 +1011,16 @@ against the node contract).
   grain (`timestamp/x-mxl-tai`). `omp-scope` reads it and turns it into
   real numbers: transport latency (`mxlGetTime()` minus grain origin,
   both from the same clock), its peak-to-peak variation, measured
-  against nominal cadence, dropped grains — and, across a video and an
-  audio flow, the **lip-sync offset**, because the difference of the two
-  latencies cancels the unknown clock offset and doesn't require the two
-  flows to be sampled at the same instant. It is judged against EBU
-  R 37 (sound may lead picture by at most 40 ms and lag by at most
-  60 ms — deliberately asymmetric, because the standard is).
+  against nominal cadence, dropped grains. Across a video and an audio
+  flow it also shows the difference of the two latencies, as *transport
+  offset* and deliberately without a verdict: it says that one flow is
+  ready later, not that picture and sound are out of sync. **Lip sync**
+  is measured on the content instead: a test source puts one white frame
+  and one tone pulse into every second, the scope (`avMarker.measure`)
+  measures the offset between the two and judges it against EBU R 37
+  (sound may lead picture by at most 40 ms and lag by at most 60 ms —
+  deliberately asymmetric, because the standard is). This needs the test
+  signal; on programme material there is no lip-sync verdict.
 
   This paid for itself on the first run. Pointed at a plain test
   source, it measured that this project's own MXL writers drifted
@@ -1164,7 +1169,7 @@ connection straight to its trace, highlighting every tile it touched.
 **Measurement** — `omp-scope` is a timing instrument, not just a
 picture/level scope: per-flow MXL transport latency, delay variation,
 cadence/dropped-grain counters from the grain origin timestamps,
-lip-sync scored against EBU R 37, held black/freeze/silence alarms,
+lip-sync measured on an A/V marker and scored against EBU R 37, held black/freeze/silence alarms,
 EBU R 128 loudness with ITU-R BS.1770 true peak. Building it paid for
 itself immediately — see "What's in the box" above for the real
 clock-drift defect it found (and that has since been root-caused and
