@@ -600,6 +600,8 @@ export class FlowCanvas extends HTMLElement {
   #folderSource: FolderSource = "folder";
   #categories: string[] = [];
   #folderToReopen: string | null = null;
+  // Ausschnitt vor dem Öffnen eines Workflows: dort passt der Editor auf dessen Kacheln ein, beim Verlassen gilt wieder dieser.
+  #viewportBeforeEdit: Viewport | null = null;
   // Kap. 88: aufgelöste Schnittstellen laufender Workflows (Sender-/Empfänger-IDs, Zuordnungen) für die Verbindungslinien.
   #workflowInterfaces = new Map<string, ResolvedInterfaceView>();
   // Plan-Vorschau nicht gestarteter Workflows (voraussichtliche Hosts je Rolle) für die Host-Ansicht.
@@ -994,7 +996,8 @@ export class FlowCanvas extends HTMLElement {
     const blob: LayoutBlob = {
       positions: positionsToPersist,
       groups: this.#groupTree,
-      viewport: this.#viewport,
+      // Gespeichert wird der Ausschnitt des Plans, nicht der des gerade geöffneten Workflows (Neuladen zeigte sonst Leere).
+      viewport: (this.#workflowEditId && this.#viewportBeforeEdit) || this.#viewport,
       hostViewPositions: this.#zoneMode === "host" ? hostViewPositionsToPersist : this.#inactiveLanePositions,
       domainViewPositions: this.#zoneMode === "domain" ? hostViewPositionsToPersist : this.#inactiveLanePositions,
       zoneMode: this.#zoneMode,
@@ -2277,6 +2280,7 @@ export class FlowCanvas extends HTMLElement {
       this.#showToast(tt("flow.ea2b0e", { p0: wf.name, p1: wf.status }));
       return;
     }
+    this.#viewportBeforeEdit ??= { ...this.#viewport };
     this.#workflowEditId = workflowId;
     this.#connectFromRole = null;
     this.#selectedIds = new Set();
@@ -2325,8 +2329,24 @@ export class FlowCanvas extends HTMLElement {
     this.#connectFromRole = null;
     const reopen = this.#folderToReopen;
     this.#folderToReopen = null;
+    this.#restoreViewportAfterEdit();
     if (reopen !== null && this.#workflows.some((wf) => this.#groupOf(wf) === reopen)) this.#enterFolder(reopen);
-    else this.#render();
+  }
+
+  // Zurück auf den Ausschnitt vor dem Bearbeiten; liegt dort keine Kachel (mehr) im Bild, wird eingepasst.
+  #restoreViewportAfterEdit() {
+    if (this.#viewportBeforeEdit) this.#viewport = this.#viewportBeforeEdit;
+    this.#viewportBeforeEdit = null;
+    this.#applyViewportTransform();
+    this.#render();
+    const frame = this.#svg.getBoundingClientRect();
+    const visible = [...this.#viewportGroup.querySelectorAll('[data-role="workflow-tile"], [data-role="folder-tile"], [data-role="node"], [data-role="group-tile"]')]
+      .some((el) => {
+        const r = el.getBoundingClientRect();
+        return r.right > frame.left && r.left < frame.right && r.bottom > frame.top && r.top < frame.bottom;
+      });
+    if (visible) this.#saveLayout();
+    else this.#fitAllToViewport();
   }
 
   // Reiner JSON-Vergleich Entwurf vs. zuletzt vom Server geladener
@@ -2440,7 +2460,7 @@ export class FlowCanvas extends HTMLElement {
     const wf = this.#workflows.find((w) => w.id === workflowId);
     if (!wf) {
       this.#workflowEditId = null;
-      this.#render();
+      this.#restoreViewportAfterEdit();
       return;
     }
     this.#reconcileWorkflowScopePendingInstances();
@@ -2527,7 +2547,7 @@ export class FlowCanvas extends HTMLElement {
     if (!wf || !draft) {
       this.#workflowEditId = null;
       this.#workflowEditDraft = null;
-      this.#render();
+      this.#restoreViewportAfterEdit();
       return;
     }
     // s. #startInstance/#workflowScopeExtraNodeIds-Doku ("Bug 2" oben,
@@ -4365,8 +4385,8 @@ export class FlowCanvas extends HTMLElement {
   }
 
   // Zeigt einen Node: in seine Gruppe wechseln, auswählen, Ansicht darauf zentrieren (Zoom bleibt).
-  #revealNode(nodeId: string, groupId: string | null) {
-    if (this.#workflowEditId) this.#exitWorkflowEditScope();
+  async #revealNode(nodeId: string, groupId: string | null) {
+    if (this.#workflowEditId) await this.#exitWorkflowEditScope();
     this.#leaveFolder(false);
     if (this.#scope !== groupId) this.#enterScope(groupId);
     else this.#assignMissingPositions();
