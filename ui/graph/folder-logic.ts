@@ -16,6 +16,8 @@ export interface FolderCounts {
   running: number;
   /** Gestört oder fehlgeschlagen. */
   disturbed: number;
+  /** Zustand je Workflow, dringlichste zuerst (Kästchen auf der Ordner-Kachel). */
+  levels: WorkflowLevel[];
 }
 
 export interface FolderSummary {
@@ -32,6 +34,8 @@ const ownFolder = (w: FolderMember) => w.folder;
 export function folderNames<T extends FolderMember>(workflows: readonly T[], key: FolderKey<T> = ownFolder): string[] {
   return [...new Set(workflows.flatMap((w) => key(w) || []))].sort((a, b) => a.localeCompare(b));
 }
+
+const RANK: Record<WorkflowLevel, number> = { failed: 1, disturbed: 1, running: 2, busy: 2, paused: 3, stopped: 4 };
 
 const level = (w: FolderMember): WorkflowLevel => workflowLevel(w.status, w.missingRoles ?? []);
 
@@ -58,6 +62,7 @@ export function folderSummary(members: readonly FolderMember[]): FolderSummary {
       total: members.length,
       running: levels.filter((l) => l === "running" || l === "disturbed").length,
       disturbed: levels.filter((l) => l === "disturbed" || l === "failed").length,
+      levels: [...levels].sort((a, b) => RANK[a] - RANK[b]),
     },
   };
 }
@@ -79,8 +84,6 @@ export function visibleInFolder<T extends FolderMember>(
     folders: folderNames(workflows, key).map((name) => ({ name, members: workflows.filter((w) => key(w) === name) })),
   };
 }
-
-const RANK: Record<WorkflowLevel, number> = { failed: 1, disturbed: 1, running: 2, busy: 2, paused: 3, stopped: 4 };
 
 /** Sortierschlüssel fürs Raster: Ordner (0), dann gestört, laufend, pausiert, gestoppt. */
 export function arrangeRank(entry: { status: string; missingRoles?: readonly string[] }, isFolder: boolean): number {

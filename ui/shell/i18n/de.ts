@@ -1047,6 +1047,7 @@ export const de = {
   "folder.count": "Workflows: {p0}",
   "folder.running": "{p0} laufend",
   "folder.disturbed": "{p0} gestört",
+  "folder.idle": "alle gestoppt",
   "folder.none": "kein Ordner",
   "folder.save": "Speichern",
   "folder.dialogTitle": "Ordner für Workflows",

@@ -3643,6 +3643,10 @@ export class FlowCanvas extends HTMLElement {
       const id = workflowTileId(wf.id);
       const pos = this.#positions[id];
       if (!pos) continue;
+      if (wf.folderCounts) {
+        tiles.push(this.#renderFolderTile(wf, wf.folderCounts, id, pos));
+        continue;
+      }
       const missing = wf.missingRoles ?? [];
       const look = workflowLook(wf.status, missing);
       const color = look.color;
@@ -3718,7 +3722,7 @@ export class FlowCanvas extends HTMLElement {
       pillText.textContent = stateLabel;
       pill.append(pillBg, dot, pillText);
 
-      const fullLabel = wf.folderCounts ? `▤ ${wf.folderTitle}` : `▣ ${wf.name}`;
+      const fullLabel = `▣ ${wf.name}`;
       const title = this.#createTitle(fullLabel, (NODE_WIDTH - 28 - pillW) / (TITLE_CHAR_WIDTH * 1.15));
       title.setAttribute("pointer-events", "none");
       g.appendChild(title);
@@ -3762,33 +3766,75 @@ export class FlowCanvas extends HTMLElement {
       // Bewegung) #openParameterPanel(id) auf — die bricht für eine ID
       // ohne Graph-Node-Treffer bereits selbst früh ab (s. dortige Doku),
       // also ungefährlich für diese synthetische ID.
-      if (wf.folderCounts) {
-        const c = wf.folderCounts;
-        g.setAttribute("data-role", "folder-tile");
-        g.setAttribute("data-folder", wf.name);
-        subtitle.textContent = [
-          tt("folder.count", { p0: c.total }),
-          ...(c.running ? [tt("folder.running", { p0: c.running })] : []),
-          ...(c.disturbed ? [tt("folder.disturbed", { p0: c.disturbed })] : []),
-        ].join(" · ");
-        // Reiter oben links: auf den ersten Blick von einer Workflow-Kachel zu unterscheiden.
-        const tab = document.createElementNS(SVG_NS, "rect");
-        tab.setAttribute("width", String(NODE_WIDTH * 0.4));
-        tab.setAttribute("height", "5");
-        tab.setAttribute("pointer-events", "none");
-        tab.setAttribute("fill", color);
-        g.appendChild(tab);
-      }
       g.addEventListener("pointerdown", (ev) => this.#onTilePointerDown(ev, id));
       g.addEventListener("dblclick", (ev) => {
         ev.stopPropagation();
-        if (wf.folderCounts) this.#enterFolder(wf.name);
-        else this.enterWorkflowEditScope(wf.id);
+        this.enterWorkflowEditScope(wf.id);
       });
 
       tiles.push(g);
     }
     return tiles;
+  }
+
+  // Ordner-Kachel: bewusst eine andere Form als eine Workflow-Kachel (Mappe mit Reiter und Blatt dahinter, eigene Farbe, keine
+  // Statusmarke). Der Zustand steht im Rahmen, in je einem Kästchen pro Workflow und als Text.
+  #renderFolderTile(wf: WorkflowSummary, counts: FolderCounts, id: string, pos: Point): SVGGElement {
+    const height = workflowTileHeight(wf);
+    const look = workflowLook(wf.status, wf.missingRoles ?? []);
+    const quiet = look.level === "stopped";
+    const make = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] => {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      return el;
+    };
+    const g = make("g", { "data-role": "folder-tile", "data-folder": wf.name, transform: `translate(${pos.x},${pos.y})` });
+    const tabWidth = NODE_WIDTH * 0.42;
+    const outline = `M0 0 H${tabWidth} L${tabWidth + 10} 10 H${NODE_WIDTH} V${height} H0 Z`;
+    const stroke = quiet ? FOLDER_COLOR : look.color;
+    g.append(
+      make("path", { d: outline, transform: "translate(6,5)", fill: "#1a1730", stroke: FOLDER_COLOR, "stroke-width": 1, opacity: 0.7 }),
+      make("path", { d: outline, fill: "#2b2550", stroke, "stroke-width": quiet ? 1.5 : look.strokeWidth }),
+      make("rect", { width: tabWidth, height: 5, fill: FOLDER_COLOR, "pointer-events": "none" }),
+    );
+    const text = (content: string, attrs: Record<string, string | number>) => {
+      const t = make("text", { "pointer-events": "none", fill: "var(--omp-text)", ...attrs });
+      t.textContent = content;
+      g.appendChild(t);
+      return t;
+    };
+    const label = wf.folderTitle ?? wf.name;
+    text(truncateTileTitle(label, 20), { x: 10, y: 30, "font-size": 15, "font-weight": 700 });
+    g.appendChild(make("rect", { x: NODE_WIDTH - 40, y: 16, width: 32, height: 20, fill: FOLDER_COLOR, "pointer-events": "none" }));
+    text(String(counts.total), { x: NODE_WIDTH - 24, y: 30, "font-size": 12, "font-weight": 700, "text-anchor": "middle", fill: "#14122a" });
+
+    const shown = Math.min(counts.levels.length, FOLDER_MAX_MARKS);
+    counts.levels.slice(0, shown).forEach((level, i) => {
+      const colour = workflowLook(level === "running" ? "started" : level === "busy" ? "starting" : level === "disturbed" ? "started" : level,
+        level === "disturbed" ? ["x"] : []).color;
+      const mark = make("rect", { x: 10 + i * 13, y: 42, width: 9, height: 9, fill: colour, "pointer-events": "none" });
+      if (level === "disturbed" || level === "failed") {
+        mark.appendChild(make("animate", { attributeName: "opacity", values: "1;0.2;1", dur: "1.2s", repeatCount: "indefinite" }));
+      }
+      g.appendChild(mark);
+    });
+    if (counts.levels.length > shown) text(`+${counts.levels.length - shown}`, { x: 12 + shown * 13, y: 50, "font-size": 10 });
+
+    const state = [
+      ...(counts.running ? [tt("folder.running", { p0: counts.running })] : []),
+      ...(counts.disturbed ? [tt("folder.disturbed", { p0: counts.disturbed })] : []),
+    ].join(" · ");
+    text(state || tt("folder.idle"), { x: 10, y: 68, "font-size": 11, fill: quiet ? "var(--omp-text-dim)" : look.color });
+
+    const tip = make("title", {});
+    tip.textContent = [label, tt("folder.count", { p0: counts.total }), state, ...(wf.missingRoles ?? [])].filter(Boolean).join(" · ");
+    g.appendChild(tip);
+    g.addEventListener("pointerdown", (ev) => this.#onTilePointerDown(ev, id));
+    g.addEventListener("dblclick", (ev) => {
+      ev.stopPropagation();
+      this.#enterFolder(wf.name);
+    });
+    return g;
   }
 
   // Die Kopfleiste wird bei jedem Neuzeichnen (Poll, SSE) neu aufgebaut. Das Suchfeld darin darf dabei weder den Fokus noch die
@@ -8077,6 +8123,8 @@ function workflowEditRoleName(workflowId: string, id: string): string | null {
 // eine Rolle namens z. B. dem eigenen Namen hätte.
 // Ordner-Kacheln laufen als Workflow-Kacheln mit: Kennung mit Präfix, Zustand aus den Workflows des Ordners.
 const FOLDER_PREFIX = "folder:";
+const FOLDER_COLOR = "#9d8cff";
+const FOLDER_MAX_MARKS = 12;
 type FolderSource = "folder" | "category";
 
 function folderEntryId(source: FolderSource, name: string): string {

@@ -13,7 +13,7 @@ Deno.test("folderSummary: Störung schlägt Lauf und ist in den Zahlen sichtbar"
   const s = folderSummary([...all.slice(1)]);
   assertEquals(s.status, "started");
   assertEquals(s.missingRoles, ["d"]);
-  assertEquals(s.counts, { total: 3, running: 2, disturbed: 1 });
+  assertEquals(s.counts, { total: 3, running: 2, disturbed: 1, levels: ["disturbed", "running", "stopped"] });
   assertEquals(folderSummary([wf("e", "failed", "X"), wf("f", "started", "X")]).status, "failed");
   assertEquals(folderSummary([wf("g", "stopped", "X")]).status, "stopped");
 });

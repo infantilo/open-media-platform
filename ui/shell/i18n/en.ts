@@ -1048,6 +1048,7 @@ export const en: Record<keyof typeof de, string> = {
   "folder.count": "Workflows: {p0}",
   "folder.running": "{p0} running",
   "folder.disturbed": "{p0} disturbed",
+  "folder.idle": "all stopped",
   "folder.none": "no folder",
   "folder.save": "Save",
   "folder.dialogTitle": "Workflow folders",

@@ -170,8 +170,9 @@ Hand gelegte Reihenfolge wird dabei neu bestimmt.
 - **„Ordner …"** öffnet eine Liste aller Workflows; je Zeile den Ordnernamen eintragen (neuer Name = neuer Ordner,
   leeres Feld = kein Ordner) und speichern. Im freien Plan und in der Zonenansicht lässt sich ein Workflow auch
   direkt auf eine Ordner-Kachel ziehen.
-- Ein Ordner ist eine Kachel (▤) mit dem zusammengefassten Zustand, z. B. „Workflows: 8 · 2 laufend · 1 gestört";
-  eine Störung ist damit von außen sichtbar. Doppelklick öffnet ihn; dort gibt es „Umbenennen", „Ordner auflösen"
+- Ein Ordner sieht wie eine violette Aktenmappe mit Reiter aus: rechts oben die Anzahl, je Workflow ein Kästchen
+  in seiner Zustandsfarbe (gestörte blinken), darunter z. B. „2 laufend · 1 gestört"; läuft oder stört etwas, nimmt
+  auch der Rahmen diese Farbe an. Doppelklick öffnet ihn; dort gibt es „Umbenennen", „Ordner auflösen"
   (die Workflows bleiben) und „Ordner verlassen". Es gibt eine Ordnerebene; ohne Workflows verschwindet ein Ordner.
 - **„Laufende immer im Root zeigen"** stellt laufende und gestörte Workflows zusätzlich neben ihren Ordner.
 - **Ordner aus Kategorien:** Im Auswahlfeld **„Ordner: eigene / Kategorien"** lassen sich stattdessen die

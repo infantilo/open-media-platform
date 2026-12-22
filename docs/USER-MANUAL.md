@@ -171,8 +171,9 @@ replaces the earlier buttons "Auto-arrange" and "Close gaps" — a manually chos
 
 - **"Folders …"** lists all workflows; enter a folder name per row (new name = new folder, empty field = no folder)
   and save. In the free plan and in the zone views a workflow can also be dragged onto a folder tile.
-- A folder is a tile (▤) with the combined state, e.g. "Workflows: 8 · 2 running · 1 disturbed", so a problem is
-  visible from outside. Double-click opens it; there you find "Rename", "Dissolve folder" (the workflows are kept)
+- A folder looks like a violet file folder with a tab: the number of workflows top right, one small square per
+  workflow in its state colour (disturbed ones blink), below e.g. "2 running · 1 disturbed"; if anything runs or is
+  disturbed the frame takes that colour too. Double-click opens it; there you find "Rename", "Dissolve folder" (the workflows are kept)
   and "Leave folder". There is one folder level; a folder without workflows disappears.
 - **"Always show running in root"** also places running and disturbed workflows next to their folder.
 - **Folders from categories:** the selector **"Folders: own / categories"** uses the workflow categories as folders
