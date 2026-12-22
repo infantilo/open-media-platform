@@ -720,5 +720,38 @@
       }
     },
     "expectedResources": "hängt von der Vorlage ab (Testbild 640×360: etwa ein Drittel Kern)"
+  },
+  {
+    "type": "omp-tally-gateway",
+    "label": "Tally Gateway (TSL-UMD)",
+    "runner": "process",
+    "command": ["../nodes/target/release/omp-tally-gateway"],
+    "env": {},
+    "mediaKind": "any",
+    "description": "Gibt das Tally (auf Sendung) als TSL-UMD-Protokoll V3.1, V4.0 oder V5.0 an fremde Monitore und Multiviewer weiter. Zuordnung Quelle (Node-Name) → Anzeigenadresse und Beschriftung, bis zu 16 Ziele (UDP, bei V5.0 auch TCP), Lampen und Helligkeit wählbar. Sendet bei jeder Änderung und zur Auffrischung jede Sekunde. Nur Programm-Tally (rot), kein Vorschau-Tally. Mit Bedienfeld.",
+    "i18n": {"en": {"label": "Tally Gateway (TSL-UMD)", "description": "Forwards on-air tally to third-party monitors and multiviewers using the TSL UMD protocol V3.1, V4.0 or V5.0. Maps sources (node name) to display addresses and labels, up to 16 destinations (UDP, V5.0 also TCP), selectable lamps and brightness. Sends on every change and refreshes every second. Programme tally (red) only, no preview tally. With control panel.", "expectedResources": "negligible"}},
+    "expectedResources": "vernachlässigbar"
+  },
+  {
+    "type": "omp-stream-out",
+    "label": "Streaming-Ausgang",
+    "runner": "process",
+    "command": ["../nodes/target/release/omp-stream-out"],
+    "env": {},
+    "mediaKind": "any",
+    "description": "Gibt ein Video- und Ton-Signal als Netzstream aus: RTMP/RTMPS (an eine Plattform oder einen Server), HLS (RFC 8216) oder MPEG-DASH (beide liefert der Node selbst per HTTP aus). H.264 und AAC, Bitraten, Bildhöhe und Segmentlänge wählbar, Start/Stopp und automatischer Neuaufbau. Stream-Schlüssel nur aus einer Datei (OMP_STREAM_KEY_FILE, Rechte 0600). DASH braucht ffmpeg. Die HLS-/DASH-Adresse hat keine Anmeldung. Mit Bedienfeld.",
+    "i18n": {"en": {"label": "Streaming output", "description": "Publishes a video and audio signal as a network stream: RTMP/RTMPS (to a platform or server), HLS (RFC 8216) or MPEG-DASH (both served by the node itself over HTTP). H.264 and AAC, selectable bit rates, picture height and segment length, start/stop and automatic reconnect. The stream key comes only from a file (OMP_STREAM_KEY_FILE, mode 0600). DASH needs ffmpeg. The HLS/DASH address has no login. With control panel.", "expectedResources": "high (software H.264 encoding)"}},
+    "expectedResources": "hoch (kodiert H.264 in Software)"
+  },
+  {
+    "type": "omp-replay",
+    "label": "Replay",
+    "runner": "process",
+    "command": ["../nodes/target/release/omp-tams-reader"],
+    "env": {"OMP_TAMS_MODE": "replay"},
+    "mediaKind": "any",
+    "description": "Replay aus den laufenden Aufnahmen eines zeitadressierten Medienspeichers (TAMS, API 8.2): mehrere Kameras, In-/Out-Marken oder „letzte N Sekunden“, Ereignisliste mit Nachtrimmen, Wiedergabe mit 0 bis 200 % Tempo (Zeitlupe, Standbild, Einzelbild), mehrere Ereignisse nacheinander. Die Ausgänge bestehen dauerhaft (Schwarz bzw. letztes Bild). Ton nur bei 100 %; Zeitlupe wiederholt Bilder (keine Zwischenbildberechnung). Je Kamera muss eine Aufnahme (TAMS Recording) laufen. Mit Bedienfeld und Tastatur.",
+    "i18n": {"en": {"label": "Replay", "description": "Replay from running recordings in a time-addressable media store (TAMS, API 8.2): several cameras, in/out marks or \"last N seconds\", event list with trimming, playback at 0 to 200 % speed (slow motion, freeze, single frame), several events in sequence. The outputs exist permanently (black or last picture). Audio at 100 % only; slow motion repeats frames (no interpolation). Each camera needs a running recording (TAMS Recording). With control panel and keyboard.", "expectedResources": "moderate during playback (decoding)"}},
+    "expectedResources": "moderat während der Wiedergabe (Dekodieren)"
   }
 ]

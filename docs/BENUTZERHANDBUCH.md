@@ -3485,6 +3485,37 @@ Ein **TAMS-Speicher** (Time-addressable Media Store, API 8.2) legt Aufnahmen nac
 
 Einzelheiten und Grenzen: `docs/contracts/CONTRACT-TAMS.md`.
 
+## 10k. Replay (Wiederholungen aus laufenden Aufnahmen)
+
+Der Node **Replay** spielt Ausschnitte aus Aufnahmen im Medienspeicher (TAMS) ab, auch in Zeitlupe. Voraussetzung: je Kamera läuft eine **TAMS-Aufnahme** (Abschnitt 10j), und der Replay-Node hat dieselbe Speicher-Adresse (`OMP_TAMS_URL`, Anmeldung wie dort).
+
+1. **Kameras einrichten:** im Bedienfeld unten **Kameras** öffnen, **Kamera hinzufügen**, Name sowie Video- und Ton-Aufnahme wählen, **Kameras speichern**.
+2. **Ausgänge verbinden:** **Video** und **Audio** des Replay-Nodes wie jede Quelle zum Mischer schalten. Sie bestehen dauerhaft: vor dem ersten Abspielen Schwarz, danach bleibt das letzte Bild stehen.
+3. **Ereignis markieren:** **In** und **Out** drücken (Tasten `I`, `O`) oder **Letzte 5/10/20/30 s**. Ein Ereignis ist ein Zeitbereich und gilt für alle Kameras.
+4. **Abspielen:** Kamera wählen (Tasten `1`–`9`), Tempo wählen (100/50/33/25 % oder Regler 0–200 %), **▶ Abspielen**. **Standbild** (Leertaste), **Einzelbild** (`→`), **Stopp**.
+5. **Nacharbeiten:** Ereignisse umbenennen, In/Out um 1 s verschieben, löschen (zweiter Klick bestätigt). Mehrere ankreuzen und **Auswahl nacheinander** abspielen.
+
+**Grenzen:** Ton läuft nur bei 100 %. Zeitlupe wiederholt Bilder (keine Zwischenbildberechnung), Zeitraffer lässt Bilder aus. Kein Sprungrad (Jog/Shuttle) und kein Rückwärtslauf. Der Dauerausgang verzögert um höchstens ein Bild. Die Aufnahme liegt je nach Segmentlänge einige Sekunden hinter live; ganz frische Sekunden sind noch nicht abspielbar. Ein Ereignis ist nur abspielbar, solange die Aufnahme im Speicher aufbewahrt wird. Geprüft am Testspeicher, **nicht an einem echten Speicher**.
+
+## 10l. Streaming-Ausgang (RTMP, HLS, DASH)
+
+Der Node **Streaming-Ausgang** gibt ein Signal als Netzstream aus. Video und Ton im Flow Editor verbinden, im Bedienfeld **Art**, Bitraten und Höhe wählen, **Übernehmen**, **Senden starten**. Jede Änderung startet den Ausgang neu.
+
+- **RTMP/RTMPS:** Zieladresse eintragen (ohne Schlüssel und ohne Zugangsdaten). Der Stream-Schlüssel kommt **nur** aus der Datei `OMP_STREAM_KEY_FILE` (Rechte 0600) und wird nie angezeigt.
+- **HLS / DASH:** Der Node liefert selbst aus; die **Wiedergabeadresse** steht im Bedienfeld. Sie hat **keine Anmeldung** – für die Verteilung nach außen gehört ein Webserver oder CDN davor. DASH braucht `ffmpeg` auf dem Rechner.
+- Bricht das Ziel weg oder kommen 10 s keine Daten, baut der Node die Verbindung neu auf (Zähler „Neustarts“).
+- **Grenzen:** H.264 in Software (etwa ein Prozessorkern bei 1080p25), ein Ziel und eine Qualitätsstufe je Node, keine Untertitel, keine Verschlüsselung der HLS-/DASH-Segmente.
+
+## 10m. Tally an fremde Monitore und Multiviewer (TSL-UMD)
+
+Der Node **Tally Gateway (TSL-UMD)** meldet „auf Sendung“ an Anzeigen anderer Hersteller.
+
+1. **Anzeigen:** je Zeile die **Adresse** (laut Anzeige), die **Quelle** (Name des OMP-Nodes) und optional eine Beschriftung. **Alle Quellen ohne Adresse ergänzen** füllt die Liste.
+2. **Ziele:** Host, Port, Protokollversion (V3.1, V4.0, V5.0), Transport (UDP; TCP nur V5.0), bei V5.0 Bildschirmnummer, Helligkeit, Lampen. Bis zu 16 Ziele.
+3. **Speichern** (vorher gilt nichts). Die Spalte **Live** zeigt den gesendeten Zustand, **Zustand** die Pakete bzw. den Fehler.
+
+**Grenzen:** nur Programm-Tally (rot), kein Vorschau-Tally (grün). Die Zuordnung hängt am Node-Namen: nach Umbenennen anpassen. Fällt der Mischer aus, erlischt die Anzeige nach etwa einer Minute. Keine Rückmeldung der Anzeigen. Noch an keiner echten Anzeige geprüft.
+
 ## 10p. Ablauf einer Übertragung im MCR: planen → testen → live → abbauen
 
 1. **Planen.** Im Tab MCR → Events ein Event aus einer Vorlage anlegen (Beginn, Verantwortliche, Mitglieder mit Rolle). Leitungen hinzufügen: je Leitung die Art (SRT, RIST, ST 2110, HLS oder ein vorhandener Node), Adresse, bei Bedarf Rückweg. Passphrasen werden nie eingetippt, sondern nur als Schlüsselname hinterlegt. Zustand: **Geplant**; nichts läuft, nichts kostet Rechenzeit.

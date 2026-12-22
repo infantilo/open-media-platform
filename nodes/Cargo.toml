@@ -27,6 +27,8 @@ members = [
     "omp-playout-core",
     "omp-radio-automation",
     "omp-gpio",
+    "omp-tally-gateway",
+    "omp-stream-out",
     "omp-ptz",
     "omp-tams",
     "omp-tams-writer",

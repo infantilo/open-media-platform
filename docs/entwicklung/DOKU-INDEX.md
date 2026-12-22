@@ -124,6 +124,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7891 Kapitel 103 (Teil 7): Domain-Brücke automatisch aus dem Flow Editor
 7900 Kapitel 121: Fachdienste — Plattform-Schnittstelle N1–N4, News Cut als Dienst N5–N7
 7925 Kapitel 122: IS-12 / IS-14 im Node-SDK und Grouphint für Empfänger
+7945 Kapitel 123: Streaming-Ausgang, Tally nach außen (TSL UMD), Replay auf TAMS
 
 ## ARCHITECTURE.md
 
@@ -168,3 +169,4 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 4867 39. Medien-Netzüberwachung (Kap. 115, Entwurf 2026-12-03, noch kein Code)
 5224 40. News Cut: Rohschnitt über mehrere Dateien (Kap. 116, 2026-12-04; Stand siehe 40.6)
 5310 41. KI-Zugang über MCP (Kap. 119, Entwurf 2026-12-13, noch kein Code)
+5656 42. Ausgänge nach außen und Replay (Kap. 123, 2026-12-22)

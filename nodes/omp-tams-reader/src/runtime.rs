@@ -2,8 +2,10 @@
 //! entsteht je Wiedergabe neu (frische Pipeline-Uhr, kein Nachlaufen von `videorate` über die Pause hinweg) und wird nach
 //! dem Ende oder `stop` abgebaut. Die MXL-Flows der Ausgänge bleiben dem Node (feste IDs, IS-04-Sender).
 
+use crate::hold::{self, Feed, Hold};
 use crate::lane::{self, Control, Course, GapMode, Sink, Stats};
 use crate::plan;
+use crate::replay::{self, Clip, ClipMap, Speed};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
@@ -40,6 +42,8 @@ pub struct Config {
     pub gap: GapMode,
     /// Vorlauf zwischen „jetzt“ und dem Erscheinen des Bereichsanfangs (Holen + Dekodieren).
     pub lead_ms: u64,
+    /// Replay-Betrieb: Ausgänge bleiben dauerhaft bestehen (s. [`crate::hold`]).
+    pub persistent: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +74,8 @@ pub enum Request {
     Play { video: Option<String>, audio: Option<String>, start_ns: i128, end_ns: Option<i128> },
     /// Zeitverschoben mitlaufen: Ausgabe liegt `delay_ns` hinter der Aufnahme.
     Follow { video: Option<String>, audio: Option<String>, delay_ns: i128 },
+    /// Replay: Clips nacheinander, Geschwindigkeit zur Laufzeit änderbar (`Handle::speed`).
+    Replay { clips: Vec<Clip>, percent: u32 },
 }
 
 enum Command {
@@ -82,9 +88,14 @@ pub struct Handle {
     commands: Sender<Command>,
     status: Arc<Mutex<PlayStatus>>,
     stats: Arc<Mutex<Arc<Stats>>>,
+    speed: Arc<Speed>,
 }
 
 impl Handle {
+    /// Geschwindigkeit und Einzelbild der Replay-Wiedergabe.
+    pub fn speed(&self) -> &Speed {
+        &self.speed
+    }
     pub fn start(&self, req: Request) -> Result<(), String> {
         let (tx, rx) = std::sync::mpsc::channel();
         self.commands.send(Command::Start(req, tx)).map_err(|_| "Wiedergabe-Thread beendet".to_string())?;
@@ -136,8 +147,43 @@ fn live_src(max_bytes: u64) -> gst_app::AppSrc {
     src
 }
 
-fn build(ctx: &Arc<MxlContext>, cfg: &Config, req: Request) -> Result<Active, String> {
+/// Ende einer Wiedergabe-Spur im Replay-Betrieb: taktet wie ein Ausgang und liefert in den Dauerausgang.
+fn feed_sink(pipeline: &gst::Pipeline, from: &gst::Element, feed: Arc<Feed>, video: bool, audio_max: usize) -> Result<(), String> {
+    let sink = gst_app::AppSink::builder().sync(false).build();
+    // Nicht auf den ersten Puffer warten: in Zeitlupe und im Standbild bleibt die Tonspur stumm, sonst käme die ganze
+    // Pipeline (auch das Bild) nie in Gang.
+    sink.set_property("async", false);
+    sink.set_callbacks(
+        gst_app::AppSinkCallbacks::builder()
+            .new_sample(move |s| {
+                let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                if video {
+                    if let (Some(b), Some(c)) = (sample.buffer_owned(), sample.caps_owned()) {
+                        feed.picture(b, c);
+                    }
+                } else if let Some(map) = sample.buffer().and_then(|b| b.map_readable().ok()) {
+                    feed.audio(&map, audio_max);
+                }
+                Ok(gst::FlowSuccess::Ok)
+            })
+            .build(),
+    );
+    pipeline.add(&sink).map_err(|e| format!("Elemente: {e}"))?;
+    from.link(&sink).map_err(|e| format!("verbinden: {e}"))
+}
+
+fn build(ctx: &Arc<MxlContext>, cfg: &Config, speed: &Arc<Speed>, hold: Option<&Hold>, req: Request) -> Result<Active, String> {
+    let mut clips: Vec<Clip> = Vec::new();
     let (video, audio, course, shift_ns, follow) = match req {
+        Request::Replay { clips: list, percent } => {
+            if list.iter().any(|c| c.video.is_none()) || list.is_empty() {
+                return Err("Replay braucht mindestens einen Clip mit Video-Flow".into());
+            }
+            speed.start(percent);
+            clips = list;
+            // Die Flows je Clip stehen in `clips`; hier zählt nur, welche Ausgänge gebraucht werden
+            (clips[0].video.clone(), clips.iter().find_map(|c| c.audio.clone()), Course { start_ns: clips[0].start_ns, end_ns: None }, 0, false)
+        }
         Request::Play { video, audio, start_ns, end_ns } => {
             let lead = cfg.lead_ms as i128 * 1_000_000;
             (video, audio, Course { start_ns, end_ns }, plan::play_shift(start_ns, tai_now_ns(), lead), false)
@@ -160,9 +206,14 @@ fn build(ctx: &Arc<MxlContext>, cfg: &Config, req: Request) -> Result<Active, St
         ident.set_property("sync", true);
         pipeline.add_many([src.upcast_ref::<gst::Element>(), &ident]).map_err(|e| format!("Elemente: {e}"))?;
         src.link(&ident).map_err(|e| format!("verbinden: {e}"))?;
-        let out = MxlVideoOutput::new(&pipeline, &ident, ctx.clone(), &cfg.video_flow_id, &cfg.label, cfg.width, cfg.height, cfg.fps_num, cfg.fps_den, Arc::new(AtomicU64::new(0)))?;
-        out.set_active(true);
-        vout = Some(out);
+        match hold {
+            Some(h) => feed_sink(&pipeline, &ident, h.feed.clone(), true, 0)?,
+            None => {
+                let out = MxlVideoOutput::new(&pipeline, &ident, ctx.clone(), &cfg.video_flow_id, &cfg.label, cfg.width, cfg.height, cfg.fps_num, cfg.fps_den, Arc::new(AtomicU64::new(0)))?;
+                out.set_active(true);
+                vout = Some(out);
+            }
+        }
         srcs.push(src.clone());
         plans.push((true, flow, src));
     }
@@ -172,24 +223,40 @@ fn build(ctx: &Arc<MxlContext>, cfg: &Config, req: Request) -> Result<Active, St
         ident.set_property("sync", true);
         pipeline.add_many([src.upcast_ref::<gst::Element>(), &ident]).map_err(|e| format!("Elemente: {e}"))?;
         src.link(&ident).map_err(|e| format!("verbinden: {e}"))?;
-        let out = MxlAudioOutput::new(&pipeline, &ident, ctx.clone(), &cfg.audio_flow_id, &cfg.label, cfg.sample_rate, cfg.channels)?;
-        out.set_active(true);
-        aout = Some(out);
+        match hold {
+            Some(h) => feed_sink(&pipeline, &ident, h.feed.clone(), false, h.audio_max)?,
+            None => {
+                let out = MxlAudioOutput::new(&pipeline, &ident, ctx.clone(), &cfg.audio_flow_id, &cfg.label, cfg.sample_rate, cfg.channels)?;
+                out.set_active(true);
+                aout = Some(out);
+            }
+        }
         srcs.push(src.clone());
         plans.push((false, flow, src));
     }
     pipeline.set_state(gst::State::Playing).map_err(|e| format!("Pipeline starten: {e}"))?;
 
     let lanes = plans.len();
+    let map = Arc::new(ClipMap::default());
     let mut threads = Vec::new();
     for (is_video, flow, src) in plans {
         let (tx, rx) = sync_channel(2);
         let (c, ctl2, st2, fl) = (cfg.client.clone(), ctl.clone(), stats.clone(), flow);
-        threads.push(std::thread::spawn(move || lane::fetch_loop(&c, &fl, course, &tx, &ctl2, &st2)));
+        if clips.is_empty() {
+            threads.push(std::thread::spawn(move || lane::fetch_loop(&c, &fl, 0, course, &tx, &ctl2, &st2)));
+        } else {
+            let list = clips.clone();
+            threads.push(std::thread::spawn(move || replay::fetch_clips(&c, &list, is_video, &tx, &ctl2, &st2)));
+        }
         let sink = Sink { pipeline: pipeline.clone(), src, shift_ns, course, ctl: ctl.clone(), stats: stats.clone() };
         let c = cfg.clone();
+        let (map, speed, list, is_replay) = (map.clone(), speed.clone(), clips.clone(), !clips.is_empty());
         threads.push(std::thread::spawn(move || {
-            if is_video {
+            if is_replay && is_video {
+                replay::play_video(&sink, &list, rx, plan::period_ns(c.fps_num, c.fps_den), c.gap, &speed, &map)
+            } else if is_replay {
+                replay::play_audio(&sink, &list, rx, c.sample_rate, c.channels, &map)
+            } else if is_video {
                 lane::play_video(&sink, rx, plan::period_ns(c.fps_num, c.fps_den), c.gap)
             } else {
                 lane::play_audio(&sink, rx, c.sample_rate, c.channels)
@@ -224,7 +291,30 @@ pub fn run(config: Config, tx: TokioUnboundedSender<Event>, shutdown: Arc<Atomic
     let (commands_tx, commands_rx): (Sender<Command>, Receiver<Command>) = std::sync::mpsc::channel();
     let status = Arc::new(Mutex::new(PlayStatus::Idle));
     let stats = Arc::new(Mutex::new(Arc::new(Stats::default())));
-    let _ = ready.send(Ok(Handle { commands: commands_tx, status: status.clone(), stats: stats.clone() }));
+    let speed = Arc::new(Speed::default());
+    let hold = if config.persistent {
+        let format = hold::Format {
+            video_flow_id: config.video_flow_id.clone(),
+            audio_flow_id: config.audio_flow_id.clone(),
+            label: config.label.clone(),
+            width: config.width,
+            height: config.height,
+            fps_num: config.fps_num,
+            fps_den: config.fps_den,
+            sample_rate: config.sample_rate,
+            channels: config.channels,
+        };
+        match Hold::start(&ctx, &format) {
+            Ok(h) => Some(h),
+            Err(e) => {
+                let _ = ready.send(Err(e));
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    let _ = ready.send(Ok(Handle { commands: commands_tx, status: status.clone(), stats: stats.clone(), speed: speed.clone() }));
 
     let mut active: Option<Active> = None;
     let mut reported_errors = 0u64;
@@ -271,7 +361,7 @@ pub fn run(config: Config, tx: TokioUnboundedSender<Event>, shutdown: Arc<Atomic
                 } else {
                     *stats.lock().expect("lock poisoned") = Arc::new(Stats::default());
                     reported_errors = 0;
-                    build(&ctx, &config, req).map(|a| {
+                    build(&ctx, &config, &speed, hold.as_ref(), req).map(|a| {
                         *stats.lock().expect("lock poisoned") = a.stats.clone();
                         *status.lock().expect("lock poisoned") = if a.follow { PlayStatus::Following } else { PlayStatus::Playing };
                         active = Some(a);
@@ -287,6 +377,9 @@ pub fn run(config: Config, tx: TokioUnboundedSender<Event>, shutdown: Arc<Atomic
                 let r = match active.take() {
                     Some(a) => {
                         teardown(a);
+                        if let Some(h) = &hold {
+                            h.feed.flush_audio();
+                        }
                         *status.lock().expect("lock poisoned") = PlayStatus::Idle;
                         Ok(())
                     }

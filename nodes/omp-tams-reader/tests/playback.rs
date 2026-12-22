@@ -17,6 +17,7 @@ use omp_tams::testserver::Fake;
 use omp_tams::time::{Bound, TimeRange, Timestamp};
 use omp_tams_reader::lane::{self, Control, Course, GapMode, Sink, Stats};
 use omp_tams_reader::plan;
+use omp_tams_reader::replay::{self, Clip, ClipMap, Speed};
 use omp_tams_writer::segmenter::{self, Event, add_audio_branch, add_audio_branch_mp4, add_video_branch, add_video_branch_mp4};
 use omp_tams_writer::spool::Spool;
 use omp_tams_writer::uploader::{FlowDef, FlowRegistry, Step, Uploader, audio_flow_body, to_mp4_body, video_flow_body};
@@ -129,7 +130,7 @@ fn play(client: Arc<Client>, flow: &str, video: bool, course: Course, shift: i12
     let sink = Sink { pipeline: pipeline.clone(), src, shift_ns: shift, course, ctl: ctl.clone(), stats: stats.clone() };
     let (tx, rx) = sync_channel(2);
     let (c, ctl2, st2, fl) = (client, ctl.clone(), stats.clone(), flow.to_string());
-    let fetch = std::thread::spawn(move || lane::fetch_loop(&c, &fl, course, &tx, &ctl2, &st2));
+    let fetch = std::thread::spawn(move || lane::fetch_loop(&c, &fl, 0, course, &tx, &ctl2, &st2));
     let play = std::thread::spawn(move || if video { lane::play_video(&sink, rx, FRAME, gap) } else { lane::play_audio(&sink, rx, 48000, 2) });
     let deadline = Instant::now() + Duration::from_secs(45);
     loop {
@@ -377,5 +378,130 @@ fn replay_a_fragmented_mp4_recording_with_init_segments() {
     let d0 = a.recs[0].tai as i128 - v.recs[0].tai as i128;
     assert!(d0.abs() <= 60_000_000, "Video/Ton-Versatz am Anfang: {d0} ns");
     assert_eq!(a.stats.errors.load(Ordering::Relaxed) + v.stats.errors.load(Ordering::Relaxed), 0);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Beide Spuren einer Replay-Folge über die echte Leser-Kette, `control` darf während der Wiedergabe eingreifen.
+fn play_clips(client: Arc<Client>, clips: Vec<Clip>, speed: Arc<Speed>, control: impl FnOnce(&Speed, &Arc<Stats>)) -> (Vec<Rec>, Vec<Rec>) {
+    gst::init().unwrap();
+    let map = Arc::new(ClipMap::default());
+    let ctl = Arc::new(Control { stop: AtomicBool::new(false) });
+    let mut lanes = Vec::new();
+    let stats = Arc::new(Stats::default());
+    for video in [true, false] {
+        let pipeline = gst::Pipeline::new();
+        let src = gst_app::AppSrc::builder().build();
+        src.set_format(gst::Format::Time);
+        src.set_is_live(true);
+        src.set_block(true);
+        src.set_do_timestamp(false);
+        src.set_max_bytes(1 << 20);
+        let ident = gst::ElementFactory::make("identity").property("sync", true).build().unwrap();
+        let appsink = gst_app::AppSink::builder().sync(false).build();
+        pipeline.add_many([src.upcast_ref::<gst::Element>(), &ident, appsink.upcast_ref()]).unwrap();
+        gst::Element::link_many([src.upcast_ref::<gst::Element>(), &ident, appsink.upcast_ref()]).unwrap();
+        let recs = Arc::new(Mutex::new(Vec::<Rec>::new()));
+        let r2 = recs.clone();
+        appsink.set_callbacks(
+            gst_app::AppSinkCallbacks::builder()
+                .new_sample(move |s| {
+                    let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                    let b = sample.buffer().ok_or(gst::FlowError::Error)?;
+                    let m = b.meta::<gst::ReferenceTimestampMeta>().ok_or(gst::FlowError::Error)?;
+                    r2.lock().unwrap().push(Rec { tai: m.timestamp().nseconds(), arrived: tai_now_ns() });
+                    Ok(gst::FlowSuccess::Ok)
+                })
+                .build(),
+        );
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let sink = Sink { pipeline: pipeline.clone(), src, shift_ns: 0, course: Course { start_ns: clips[0].start_ns, end_ns: None }, ctl: ctl.clone(), stats: stats.clone() };
+        let (tx, rx) = sync_channel(2);
+        let (c, list, ctl2, st2) = (client.clone(), clips.clone(), ctl.clone(), stats.clone());
+        let fetch = std::thread::spawn(move || replay::fetch_clips(&c, &list, video, &tx, &ctl2, &st2));
+        let (list, map2, speed2) = (clips.clone(), map.clone(), speed.clone());
+        let play = std::thread::spawn(move || {
+            if video {
+                replay::play_video(&sink, &list, rx, FRAME, GapMode::Hold, &speed2, &map2)
+            } else {
+                replay::play_audio(&sink, &list, rx, 48000, 2, &map2)
+            }
+        });
+        lanes.push((pipeline, recs, fetch, play));
+    }
+    control(&speed, &stats);
+    let deadline = Instant::now() + Duration::from_secs(40);
+    while stats.lanes_done.load(Ordering::Relaxed) < 2 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    while tai_now_ns() < stats.last_tai.load(Ordering::Relaxed) + 300_000_000 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    ctl.stop.store(true, Ordering::Relaxed);
+    assert_eq!(stats.errors.load(Ordering::Relaxed), 0, "{:?}", stats.last_error.lock().unwrap());
+    let mut out = lanes.into_iter().map(|(pipeline, recs, fetch, play)| {
+        pipeline.set_state(gst::State::Null).unwrap();
+        let _ = play.join();
+        let _ = fetch.join();
+        std::mem::take(&mut *recs.lock().unwrap())
+    });
+    (out.next().unwrap(), out.next().unwrap())
+}
+
+#[test]
+fn replay_clips_in_sequence_with_slow_motion_freeze_and_step() {
+    let dir = std::env::temp_dir().join(format!("omp-tams-replay-it-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let spool = Arc::new(Spool::open(&dir, 64 << 20).unwrap());
+    let fake = Fake::start();
+    record(spool.clone(), 8);
+    let flows = vec![
+        FlowDef { flow_id: VFLOW.into(), body: video_flow_body(VFLOW, "cccccccc-3333-4333-8333-cccccccccccc", "V", 320, 180, 25, 1, Some("progressive"), 2, 500), container: "video/mp2t".into() },
+        FlowDef { flow_id: AFLOW.into(), body: audio_flow_body(AFLOW, "dddddddd-4444-4444-8444-dddddddddddd", "A", 48000, 2, 2, 96), container: "video/mp2t".into() },
+    ];
+    let mut up = Uploader::new(mk_client(&fake), spool.clone(), FlowRegistry::new(spool.clone(), flows), Box::new(tai_now_ns));
+    for _ in 0..200 {
+        if matches!(up.step(), Step::Idle) {
+            break;
+        }
+    }
+    let c = client(&fake);
+    assert_eq!(c.list_flows(10).unwrap().len(), 2);
+    let (vlo, _) = range_ns(&c, VFLOW);
+    let clip = |from: i128, len: i128| Clip { video: Some(VFLOW.into()), audio: Some(AFLOW.into()), start_ns: vlo + from, end_ns: vlo + from + len };
+    // zwei Clips à 1 s, der zweite liegt in der Aufnahme VOR dem ersten
+    let clips = vec![clip(4 * S, S), clip(S, S)];
+    let speed = |percent| {
+        let s = Arc::new(Speed::default());
+        s.start(percent);
+        s
+    };
+
+    // 100 %: 2 × 25 Bilder lückenlos hintereinander, mit Ton beider Clips
+    let (v, a) = play_clips(c.clone(), clips.clone(), speed(100), |_, _| {});
+    assert_eq!(v.len(), 50, "Bilder");
+    assert_cadence(&v, FRAME, "Replay 100 %");
+    assert!((85..=100).contains(&a.len()), "Tonblöcke {}", a.len());
+
+    // 50 %: jedes Bild zweimal, kein Ton
+    let (v, a) = play_clips(c.clone(), clips.clone(), speed(50), |_, _| {});
+    assert_eq!(v.len(), 100, "Zeitlupe");
+    assert_cadence(&v, FRAME, "Replay 50 %");
+    assert!(a.is_empty(), "Zeitlupe ist stumm: {}", a.len());
+
+    // 200 %: jedes zweite Bild
+    let (v, _) = play_clips(c.clone(), clips.clone(), speed(200), |_, _| {});
+    assert!((24..=27).contains(&v.len()), "Zeitraffer {}", v.len());
+
+    // Standbild: Ausgabe läuft weiter, die Quelle steht; danach Einzelbild und weiter
+    let (v, _) = play_clips(c.clone(), vec![clip(S, S)], speed(0), |s, stats| {
+        std::thread::sleep(Duration::from_millis(2500));
+        let held = stats.frames_out.load(Ordering::Relaxed);
+        assert!(held > 30, "im Standbild muss weiter ausgegeben werden: {held}");
+        s.step();
+        std::thread::sleep(Duration::from_millis(300));
+        s.set(100);
+    });
+    assert!(v.len() > 25 + 30, "Standbild + Clip: {}", v.len());
+    assert_cadence(&v, FRAME, "Standbild");
     std::fs::remove_dir_all(&dir).ok();
 }

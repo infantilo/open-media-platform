@@ -5652,3 +5652,10 @@ Wegwerf-Datenbank):
 
 Nicht geprüft außerdem: ein echter KI-Client (nur der SDK-Prüfclient `mcp-check`), Playlisten-Vorschlag an einer echten
 Automation.
+
+## 42. Ausgänge nach außen und Replay (Kap. 123, 2026-12-22)
+
+- **Netzstreams** sind ein eigener Gateway-Node (`omp-stream-out`), nicht Teil des Mischers: Kodierlast und Netzfehler bleiben vom Programm getrennt.
+- **Tally nach außen** setzt auf dem vorhandenen Ereignis `omp.tally.<node>` auf; `omp-tally-gateway` ist reiner Übersetzer (TSL UMD V3.1/V4.0/V5.0).
+- **Replay** nutzt TAMS statt eines eigenen Ringpuffers: ein Ereignis ist nur ein TAI-Zeitbereich und gilt für jede Kamera, deren Aufnahme die Zeit enthält.
+  Die Replay-Ausgänge bestehen dauerhaft (`hold.rs`), Wiedergaben speisen sie nur, damit angeschlossene Mischer die Quelle nicht verlieren.

@@ -3439,6 +3439,37 @@ A **TAMS store** (time-addressable media store, API 8.2) stores recordings by **
 
 Details and limits: `docs/contracts/CONTRACT-TAMS.md`.
 
+## 10k. Replay (from running recordings)
+
+The **Replay** node plays clips from recordings in the media store (TAMS), including slow motion. Prerequisite: one **TAMS recording** per camera is running (section 10j), and the replay node uses the same store address (`OMP_TAMS_URL`, same authentication).
+
+1. **Set up cameras:** open **Cameras** at the bottom of the panel, add a camera, choose name, video and audio recording, save.
+2. **Connect outputs:** route the replay node's **Video** and **Audio** to the mixer like any source. They exist permanently: black before the first playback, afterwards the last picture stays.
+3. **Mark an event:** press **In** and **Out** (keys `I`, `O`) or **Last 5/10/20/30 s**. An event is a time range and applies to all cameras.
+4. **Play:** choose camera (keys `1`–`9`) and speed (100/50/33/25 % or slider 0–200 %), then play. **Freeze** (space), **single frame** (`→`), **stop**.
+5. **Edit:** rename events, move in/out by 1 s, delete (a second click confirms). Tick several and play them in sequence.
+
+**Limits:** audio at 100 % only. Slow motion repeats frames (no interpolation), fast motion skips frames. No jog/shuttle and no reverse. The permanent output adds at most one frame of delay. The recording trails live by a few seconds depending on segment length. An event stays playable only while the store keeps the recording. Tested against a test store, **not against a real one**.
+
+## 10l. Streaming output (RTMP, HLS, DASH)
+
+The **Streaming output** node publishes a signal as a network stream. Connect video and audio in the flow editor, choose type, bit rates and height in the panel, apply, start sending. Every change restarts the output.
+
+- **RTMP/RTMPS:** enter the target address (without key or credentials). The stream key comes **only** from the file `OMP_STREAM_KEY_FILE` (mode 0600) and is never shown.
+- **HLS / DASH:** the node serves the files itself; the playback address is shown in the panel. It has **no login** – put a web server or CDN in front for external distribution. DASH needs `ffmpeg`.
+- If the target drops or no data arrives for 10 s, the node reconnects (restart counter).
+- **Limits:** software H.264 (about one CPU core at 1080p25), one target and one quality per node, no subtitles, no encryption of HLS/DASH segments.
+
+## 10m. Tally to third-party monitors and multiviewers (TSL UMD)
+
+The **Tally Gateway (TSL-UMD)** node reports "on air" to displays of other vendors.
+
+1. **Displays:** per row the **address** (as set on the display), the **source** (OMP node name) and an optional label. A button adds all sources without an address.
+2. **Destinations:** host, port, protocol version (V3.1, V4.0, V5.0), transport (UDP; TCP V5.0 only), for V5.0 the screen number, brightness, lamps. Up to 16 destinations.
+3. **Save** (nothing applies before). **Live** shows the state being sent, **State** the packet count or error.
+
+**Limits:** programme tally (red) only, no preview tally (green). The mapping follows the node name: adjust it after renaming. If the mixer disappears, the lamp goes off after about a minute. No feedback from the displays. Not yet tested against a real display.
+
 ## 10p. Course of a transmission in the MCR: plan → test → live → tear down
 
 1. **Plan.** In the tab MCR → Events create an event from a template (start, responsible persons, members with role). Add lines: per line the kind (SRT, RIST, ST 2110, HLS or an existing node), address, return path if needed. Passphrases are never typed in, only stored as a key name. State: **Planned**; nothing runs, nothing costs computing time.

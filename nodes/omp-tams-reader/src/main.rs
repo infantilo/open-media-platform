@@ -19,6 +19,7 @@ use omp_node_sdk::{Descriptor, InvokeError, MethodArg, MethodSpec, NodeConfig, P
 use omp_tams::auth::{Auth, redact_url, secret_from_env};
 use omp_tams::client::{Client, ClientConfig};
 use omp_tams::time::Timestamp;
+use omp_tams_reader::desk::Desk;
 use omp_tams_reader::lane::GapMode;
 use omp_tams_reader::runtime::{self, Handle, PlayStatus, Request};
 use serde_json::Value;
@@ -36,6 +37,85 @@ struct ReaderStore {
     export: Arc<Mutex<ExportState>>,
     export_dir: std::path::PathBuf,
     ffmpeg: String,
+    /// Nur im Replay-Betrieb (`OMP_TAMS_MODE=replay`).
+    replay: Option<Replay>,
+}
+
+#[derive(Clone, Default)]
+struct Replay {
+    desk: Arc<Mutex<Desk>>,
+    /// JSON-Liste der im Speicher vorhandenen Flows (für die Kamerawahl)
+    flows: Arc<Mutex<String>>,
+}
+
+/// Flows für die Kamerawahl: nur, was das Pult braucht.
+fn flow_choices(flows: &[Value]) -> String {
+    let choice = |f: &Value| {
+        let kind = match f["format"].as_str()? {
+            "urn:x-nmos:format:video" => "video",
+            "urn:x-nmos:format:audio" => "audio",
+            _ => return None,
+        };
+        Some(serde_json::json!({"id": f["id"].as_str()?, "label": f["label"].as_str().unwrap_or(""), "kind": kind}))
+    };
+    Value::Array(flows.iter().filter_map(choice).collect()).to_string()
+}
+
+fn event_id(args: &serde_json::Map<String, Value>) -> Result<u32, InvokeError> {
+    args.get("id").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()).ok_or_else(|| InvokeError::Message("id fehlt".into()))
+}
+
+impl ReaderStore {
+    fn replay_invoke(&self, r: &Replay, name: &str, args: &serde_json::Map<String, Value>) -> Option<Result<(), InvokeError>> {
+        let now = omp_mediaio::timebase::tai_now_ns() as i64;
+        let desk = || r.desk.lock().expect("lock poisoned");
+        let msg = InvokeError::Message;
+        let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("");
+        Some(match name {
+            "replay.markIn" => {
+                desk().mark_in(now);
+                Ok(())
+            }
+            "replay.markOut" => desk().mark_out(now).map(|_| ()).map_err(msg),
+            "replay.last" => desk().last(now, opt_num(args, "seconds")).map(|_| ()).map_err(msg),
+            "replay.rename" => event_id(args).and_then(|id| desk().rename(id, text("name")).map_err(msg)),
+            "replay.trim" => event_id(args).and_then(|id| desk().trim(id, opt_num(args, "inSeconds"), opt_num(args, "outSeconds")).map_err(msg)),
+            "replay.delete" => event_id(args).and_then(|id| desk().delete(id).map_err(msg)),
+            "replay.cameras" => serde_json::from_str(text("cameras")).map_err(|e| msg(format!("cameras: {e}"))).and_then(|cameras| {
+                let mut d = desk();
+                let next = Desk { cameras, ..d.clone() };
+                next.validate().map_err(msg)?;
+                *d = next;
+                Ok(())
+            }),
+            "replay.step" => {
+                self.handle.speed().step();
+                Ok(())
+            }
+            "replay.play" => (|| {
+                if let Some(p) = &self.config_problem {
+                    return Err(msg(format!("kein TAMS-Speicher eingerichtet: {p}")));
+                }
+                let ids: Vec<u32> = text("events").split(',').filter(|s| !s.trim().is_empty()).map(|s| s.trim().parse()).collect::<Result<_, _>>().map_err(|_| msg("events: Nummern, durch Komma getrennt".into()))?;
+                let camera = opt_num(args, "camera").max(0.0) as usize;
+                let percent = args.get("speed").and_then(Value::as_f64).unwrap_or(100.0).clamp(0.0, 200.0) as u32;
+                let clips = desk().clips(&ids, camera).map_err(msg)?;
+                // ein neuer Abruf löst die laufende Wiedergabe ab
+                if self.handle.status() == PlayStatus::Playing || self.handle.status() == PlayStatus::Following {
+                    self.handle.stop().map_err(msg)?;
+                }
+                self.handle.start(Request::Replay { clips, percent }).map_err(msg)
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn desk_json(r: &Replay) -> String {
+        let desk = r.desk.lock().expect("lock poisoned").clone();
+        let mut v = serde_json::to_value(desk).unwrap_or_default();
+        v["now"] = serde_json::json!(omp_mediaio::timebase::tai_now_ns() as i64);
+        v.to_string()
+    }
 }
 
 #[derive(Default, Clone)]
@@ -132,6 +212,22 @@ impl ParamStore for ReaderStore {
             method("tams.export", &[("videoFlow", ParamType::String), ("audioFlow", ParamType::String), ("start", ParamType::String), ("end", ParamType::String), ("name", ParamType::String), ("exact", ParamType::Boolean)]),
             method("tams.stop", &[]),
         ];
+        let (mut parameters, mut methods) = (parameters, methods);
+        if self.replay.is_some() {
+            parameters.extend([text("replay.desk"), text("replay.flows"), ParamSpec { name: "replay.speed".to_string(), kind: ParamType::Number, unit: Some("%".to_string()), range: None, readonly: false }]);
+            use ParamType::{Number, String as Text};
+            methods.extend([
+                method("replay.markIn", &[]),
+                method("replay.markOut", &[]),
+                method("replay.last", &[("seconds", Number)]),
+                method("replay.play", &[("events", Text), ("camera", Number), ("speed", Number)]),
+                method("replay.step", &[]),
+                method("replay.rename", &[("id", Number), ("name", Text)]),
+                method("replay.trim", &[("id", Number), ("inSeconds", Number), ("outSeconds", Number)]),
+                method("replay.delete", &[("id", Number)]),
+                method("replay.cameras", &[("cameras", Text)]),
+            ]);
+        }
         Descriptor { latency: None, parameters, methods }
     }
 
@@ -140,6 +236,9 @@ impl ParamStore for ReaderStore {
         let n = |a: &AtomicU64| Some(serde_json::json!(a.load(Ordering::Relaxed)));
         match name {
             "tams.status" => Some(serde_json::json!(self.handle.status().as_str())),
+            "replay.desk" => self.replay.as_ref().map(|r| serde_json::json!(Self::desk_json(r))),
+            "replay.flows" => self.replay.as_ref().map(|r| serde_json::json!(r.flows.lock().expect("lock poisoned").clone())),
+            "replay.speed" => self.replay.as_ref().map(|_| serde_json::json!(self.handle.speed().percent())),
             "tams.service" => Some(serde_json::json!(self.service_display)),
             "flowId" => Some(serde_json::json!(self.flow_id)),
             "audioFlowId" => Some(serde_json::json!(self.audio_flow_id)),
@@ -156,12 +255,35 @@ impl ParamStore for ReaderStore {
         }
     }
 
-    fn set(&self, _name: &str, _value: Value) -> Result<(), SetError> {
+    fn set(&self, name: &str, value: Value) -> Result<(), SetError> {
+        if name == "replay.speed" && self.replay.is_some() {
+            let percent = value.as_f64().filter(|v| (0.0..=200.0).contains(v)).ok_or(SetError::Unknown)?;
+            self.handle.speed().set(percent as u32);
+            return Ok(());
+        }
         Err(SetError::ReadOnly)
     }
 
-    fn extra_route(&self, method: &str, path: &str, _body: &[u8]) -> Option<RawResponse> {
-        uibundle::route(method, path)
+    fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
+        if let Some(r) = uibundle::route(method, path, self.replay.is_some()) {
+            return Some(r);
+        }
+        let r = self.replay.as_ref()?;
+        let reply = |status: u16, v: Value| RawResponse { status, content_type: "application/json", body: v.to_string().into_bytes() };
+        match (method, path) {
+            ("GET", "/state") => Some(reply(200, serde_json::json!({"state": {"desk": *r.desk.lock().expect("lock poisoned")}}))),
+            ("POST", "/state") => {
+                let parsed = serde_json::from_slice::<Value>(body).map_err(|e| e.to_string()).and_then(|v| serde_json::from_value::<Desk>(v["state"]["desk"].clone()).map_err(|e| e.to_string())).and_then(|d| d.validate().map(|()| d));
+                Some(match parsed {
+                    Ok(d) => {
+                        *r.desk.lock().expect("lock poisoned") = d;
+                        reply(200, serde_json::json!({"ok": true}))
+                    }
+                    Err(e) => reply(400, serde_json::json!({"error": e})),
+                })
+            }
+            _ => None,
+        }
     }
 
     fn invoke(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
@@ -169,6 +291,11 @@ impl ParamStore for ReaderStore {
             Some(p) => Err(InvokeError::Message(format!("kein TAMS-Speicher eingerichtet: {p}"))),
             None => Ok(()),
         };
+        if let Some(r) = &self.replay
+            && let Some(result) = self.replay_invoke(r, name, args)
+        {
+            return result;
+        }
         match name {
             "tams.play" => {
                 need_store()?;
@@ -270,7 +397,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<runtime::Event>();
     let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
     let client = Arc::new(client);
+    let replay_mode = env_or("OMP_TAMS_MODE", "") == "replay";
     let cfg = runtime::Config {
+        persistent: replay_mode,
         domain,
         client: client.clone(),
         label: label.clone(),
@@ -298,7 +427,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Err(_) => return Err("Wiedergabe-Thread vor Bereitschaft beendet".into()),
     };
 
-    let store: Arc<dyn ParamStore> = Arc::new(ReaderStore { client, export: Arc::new(Mutex::new(ExportState { status: "idle".into(), result: String::new() })), export_dir: env_or("OMP_TAMS_EXPORT_DIR", "data/tams-export").into(), ffmpeg: env_or("OMP_FFMPEG", "ffmpeg"), handle: handle.clone(), config_problem, service_display, flow_id: flow_id.clone(), audio_flow_id: audio_flow_id.clone() });
+    let replay = replay_mode.then(Replay::default);
+    let store_client = client.clone();
+    let store: Arc<dyn ParamStore> = Arc::new(ReaderStore { client, export: Arc::new(Mutex::new(ExportState { status: "idle".into(), result: String::new() })), export_dir: env_or("OMP_TAMS_EXPORT_DIR", "data/tams-export").into(), ffmpeg: env_or("OMP_FFMPEG", "ffmpeg"), replay: replay.clone(), handle: handle.clone(), config_problem, service_display, flow_id: flow_id.clone(), audio_flow_id: audio_flow_id.clone() });
+    if let Some(r) = &replay {
+        let (flows, client) = (r.flows.clone(), store_client.clone());
+        std::thread::spawn(move || {
+            loop {
+                match client.list_flows(1000) {
+                    Ok(list) => *flows.lock().expect("lock poisoned") = flow_choices(&list),
+                    Err(e) => eprintln!("omp-tams-reader: Flows abfragen: {e}"),
+                }
+                std::thread::sleep(std::time::Duration::from_secs(5));
+            }
+        });
+    }
     let group = omp_node_sdk::group::name_or(&flow_id);
     let media_handle = handle.clone();
     let node = omp_node_sdk::start(

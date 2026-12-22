@@ -7,7 +7,10 @@
 //! * [`runtime`] — Lebenszyklus: Ausgangs-Pipeline mit MXL-Ausgängen, Befehle `play`/`follow`/`stop`.
 
 pub mod decode;
+pub mod desk;
 pub mod export;
+pub mod hold;
 pub mod lane;
 pub mod plan;
+pub mod replay;
 pub mod runtime;

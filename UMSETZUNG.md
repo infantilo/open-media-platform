@@ -7941,3 +7941,18 @@ Das native Format bleibt Quelle der Wahrheit. Normen, Abbildung, Abweichungen un
 **Prüfung:** `cargo test -p omp-node-sdk` (137 Tests, davon 18 neu), `cargo check --workspace`, Go-Code nicht geändert; live: `hello_node` mit
 `OMP_NCP_PORT`, Python-Client (eigener Handshake, `Get`/`Set`/Methode, Abo mit Benachrichtigung bei Änderung über IS-12 und über das native
 HTTP, Bereichsprüfung 417, IS-14-Sicherung).
+
+## Kapitel 123: Streaming-Ausgang, Tally nach außen (TSL UMD), Replay auf TAMS (Nutzerauftrag 2026-12-22, **gebaut, lokal geprüft; keine Prüfung mit echter Plattform, echter Anzeige oder echtem Speicher**)
+
+**Ziel:** drei fehlende Medienfunktionen aus der Lückenliste.
+
+| Schritt | Stand | Inhalt |
+|---|---|---|
+| 123.1 `omp-stream-out` | erledigt | RTMP(S), HLS (RFC 8216), DASH (ISO/IEC 23009-1, über ffmpeg als Verpacker); Schlüssel nur aus Datei; Neuaufbau bei Fehler und 10 s ohne Daten |
+| 123.2 `omp-tally-gateway` | erledigt | TSL UMD Protocol, Herstellerdokument vom 19.09.2009: V3.1, V4.0, V5.0; nur Programm-Tally. Dort widerspricht die Helligkeits-Tabelle zu V3.1 der zu V4.0; umgesetzt nach V4.0 (s. `tsl.rs`) |
+| 123.3 Replay | erledigt | Betriebsart von `omp-tams-reader` (TAMS API 8.2): `replay.rs`, `desk.rs`, `hold.rs` (Dauerausgang), Katalogtyp `omp-replay` |
+
+**Prüfung:** Tests in `omp-tally-gateway`, `omp-stream-out`, `omp-tams-reader` (dabei Ende-zu-Ende: Clip-Folge, 100/50/200 %, Standbild, Einzelbild).
+Live: RTMP an `ffmpeg -listen`, HLS und DASH mit `ffprobe`; Tally-Bytes per UDP mit echtem Switcher; Aufnahme im Testspeicher
+(`omp-tams/examples/fake_store.rs`) → Replay → HLS; die drei Bedienfelder mit echter Maus im Headless-Browser über den Orchestrator; Start aller drei
+Typen aus dem Katalog. **Offen:** echte Plattform, echte Anzeige, TSL über TCP live, echter Speicher, längerer Lauf, 1080p-Last.

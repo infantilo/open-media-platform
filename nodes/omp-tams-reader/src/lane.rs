@@ -74,6 +74,8 @@ impl Stats {
 
 /// Ein geholtes Segment, bereit zum Dekodieren.
 pub struct Fetched {
+    /// Nummer des Clips in einer Replay-Folge (sonst 0).
+    pub clip: usize,
     pub start_ns: i128,
     pub end_ns: i128,
     /// Flow-Zeit des ersten Pakets (`ts_offset` + erster PTS).
@@ -98,7 +100,7 @@ fn range_from(cursor_ns: i128, end_ns: Option<i128>) -> TimeRange {
 /// Holt die Segmente eines Flows in Zeitreihenfolge. Läuft, bis der Bereich abgearbeitet ist (oder `stop`); bei offenem
 /// Ende fragt er dauernd nach neuen Segmenten (Abfrage; ein Webhook ist nicht eingebaut). Fehler beim Abruf werden
 /// gezählt und wiederholt, ein nicht ladbares Object wird übersprungen (es entsteht eine Lücke, die gefüllt wird).
-pub fn fetch_loop(client: &Client, flow: &str, course: Course, tx: &SyncSender<Fetched>, ctl: &Control, stats: &Stats) {
+pub fn fetch_loop(client: &Client, flow: &str, clip: usize, course: Course, tx: &SyncSender<Fetched>, ctl: &Control, stats: &Stats) {
     let mut cursor = course.start_ns;
     let mut inits: std::collections::HashMap<String, Vec<u8>> = std::collections::HashMap::new();
     while !ctl.stop.load(Ordering::Relaxed) {
@@ -193,7 +195,7 @@ pub fn fetch_loop(client: &Client, flow: &str, course: Course, tx: &SyncSender<F
                 continue;
             };
             stats.segments_fetched.fetch_add(1, Ordering::Relaxed);
-            let mut item = Some(Fetched { start_ns: start, end_ns: end, base_ns, data });
+            let mut item = Some(Fetched { clip, start_ns: start, end_ns: end, base_ns, data });
             while let Some(it) = item.take() {
                 if ctl.stop.load(Ordering::Relaxed) {
                     return;
@@ -228,7 +230,7 @@ pub struct Sink {
     pub stats: Arc<Stats>,
 }
 
-enum Emit {
+pub(crate) enum Emit {
     Pushed,
     Late,
     Stopped,
@@ -243,7 +245,7 @@ fn running_for(pipeline: &gst::Pipeline, tai: u64) -> Option<u64> {
 
 impl Sink {
     /// Legt `buf` auf die Ausgabezeit zu `flow_ns` und gibt es in die Pipeline.
-    fn emit(&self, caps_set: &mut Option<gst::Caps>, mut buf: gst::Buffer, caps: &gst::Caps, flow_ns: i128, duration_ns: i128) -> Emit {
+    pub(crate) fn emit(&self, caps_set: &mut Option<gst::Caps>, mut buf: gst::Buffer, caps: &gst::Caps, flow_ns: i128, duration_ns: i128) -> Emit {
         let Some(tai) = plan::to_tai(flow_ns, self.shift_ns) else {
             self.stats.late_dropped.fetch_add(1, Ordering::Relaxed);
             return Emit::Late;
@@ -278,7 +280,7 @@ impl Sink {
 }
 
 /// Schwarzes I420-Bild (Y = 16, U = V = 128) in der Größe der Caps.
-fn black_i420(caps: &gst::Caps) -> Option<gst::Buffer> {
+pub(crate) fn black_i420(caps: &gst::Caps) -> Option<gst::Buffer> {
     let info = gst_video::VideoInfo::from_caps(caps).ok()?;
     if info.format() != gst_video::VideoFormat::I420 {
         return None;

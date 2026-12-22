@@ -211,8 +211,17 @@ impl Client {
         if tag.is_empty() || !tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.') {
             return Err(Error::Config(format!("ungültiger Tag-Name {tag:?}")));
         }
+        self.flow_pages(format!("{}/flows?tag_exists.{tag}=true", self.base), max_flows)
+    }
+
+    /// `GET /flows`: alle Flows (folgt den Seiten, höchstens `max_flows`).
+    pub fn list_flows(&self, max_flows: usize) -> Result<Vec<serde_json::Value>, Error> {
+        self.flow_pages(format!("{}/flows", self.base), max_flows)
+    }
+
+    fn flow_pages(&self, first: String, max_flows: usize) -> Result<Vec<serde_json::Value>, Error> {
         let mut all: Vec<serde_json::Value> = Vec::new();
-        let mut url = format!("{}/flows?tag_exists.{tag}=true", self.base);
+        let mut url = first;
         let mut seen: Vec<String> = Vec::new();
         loop {
             let r = self.call("GET", &url, None, true, self.cfg.max_api_response)?;

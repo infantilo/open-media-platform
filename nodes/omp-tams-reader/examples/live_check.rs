@@ -83,7 +83,7 @@ fn main() {
     let (vid, aid) = ("11111111-1111-4111-8111-111111111111".to_string(), "22222222-2222-4222-8222-222222222222".to_string());
     let cfg = Config {
         domain: domain.clone(), client: Arc::new(mk(&fake)), label: "tams-reader-check".into(), video_flow_id: vid.clone(), audio_flow_id: aid.clone(),
-        width: 320, height: 180, fps_num: 25, fps_den: 1, sample_rate: 48000, channels: 2, gap: GapMode::Hold, lead_ms: 2000,
+        width: 320, height: 180, fps_num: 25, fps_den: 1, sample_rate: 48000, channels: 2, gap: GapMode::Hold, lead_ms: 2000, persistent: false,
     };
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let (rtx, rrx) = tokio::sync::oneshot::channel();
