@@ -99,7 +99,8 @@ export function createGroup(
     groups[scopeGroupId] = {
       ...parent,
       nodeIds: parent.nodeIds.filter((id) => !memberNodeIds.includes(id)),
-      groupIds: parent.groupIds.filter((id) => !memberGroupIds.includes(id)),
+      // Die neue Gruppe ist Kind der offenen: ohne den Eintrag verschwände sie samt Mitgliedern aus jeder Ansicht.
+      groupIds: [...parent.groupIds.filter((id) => !memberGroupIds.includes(id)), newGroupId],
     };
   }
 

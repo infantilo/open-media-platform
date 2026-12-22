@@ -91,6 +91,19 @@ Deno.test("createGroup can nest an existing group inside a new one", () => {
   assertEquals(tree.groups["inner"].parentId, "outer");
 });
 
+Deno.test("createGroup inside an open group keeps the new group as its child", () => {
+  let tree = createGroup(emptyTree(), "outer", "Outer", null, ["a", "b", "c"], []);
+  tree = createGroup(tree, "inner", "Inner", "outer", ["a", "b"], []);
+
+  assertEquals(topLevelItems(tree, "outer", ["a", "b", "c"]), { nodeIds: ["c"], groupIds: ["inner"] });
+  assertEquals(flattenMembers(tree, "outer").sort(), ["a", "b", "c"]);
+  assertEquals(breadcrumbPath(tree, "inner").map((g) => g.id), ["outer", "inner"]);
+
+  tree = dissolveGroup(tree, "inner");
+  assertEquals(tree.groups["outer"].groupIds, []);
+  assertEquals(tree.groups["outer"].nodeIds.sort(), ["a", "b", "c"]);
+});
+
 Deno.test("flattenMembers recurses through nested groups", () => {
   let tree = emptyTree();
   tree = createGroup(tree, "inner", "Inner", null, ["a", "b"], []);
