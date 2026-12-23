@@ -27,6 +27,7 @@
 // derselbe Workflow lässt sich abwechselnd grafisch (Topologie) und
 // per Formular (Metadaten) bearbeiten, keine doppelte Formular-UI für
 // bereits vollständig vorhandene Felder.
+import { setRule } from "../kit/validate.ts";
 import { t, t as tt } from "../shell/i18n.ts";
 import {
   defaultPosition,
@@ -1320,6 +1321,7 @@ export class RoleDesigner extends HTMLElement {
         input.style.cssText =
           "flex:1;min-width:0;font-size:10px;background:#1e1e1e;color:#ddd;border:1px solid #444;box-sizing:border-box;";
         input.value = role.env?.[key] ?? "";
+        if (key === "OMP_GST_PARAMS") setRule(input, "object");
         input.addEventListener("change", () => {
           this.#pushUndo();
           const env = { ...(role.env ?? {}) };

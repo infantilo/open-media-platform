@@ -330,7 +330,7 @@ addMessages("de", messages.de);
 addMessages("en", messages.en);
 
 // ui/modules/newscut/deck-logic.ts
-function jobKey(label, j, dirty, t2) {
+function jobKey(label, j, dirty, t3) {
   if (j?.state === "running") return {
     label,
     sub: `${j.progress ?? 0} %`,
@@ -338,12 +338,12 @@ function jobKey(label, j, dirty, t2) {
   };
   if (j?.state === "queued") return {
     label,
-    sub: t2("nc.queued"),
+    sub: t3("nc.queued"),
     state: "cue"
   };
   if (j?.state === "failed") return {
     label,
-    sub: t2("nc.failed"),
+    sub: t3("nc.failed"),
     state: "error",
     dim: dirty
   };
@@ -352,7 +352,7 @@ function jobKey(label, j, dirty, t2) {
     dim: dirty
   };
 }
-function deckKeys(s, t2) {
+function deckKeys(s, t3) {
   const src = !s.source;
   return [
     {
@@ -399,7 +399,7 @@ function deckKeys(s, t2) {
     {
       act: "insert",
       key: {
-        label: t2("nc.deck.insert"),
+        label: t3("nc.deck.insert"),
         sub: s.cursorTc,
         state: s.range ? "cue" : "off",
         dim: !s.range
@@ -408,7 +408,7 @@ function deckKeys(s, t2) {
     {
       act: "over",
       key: {
-        label: t2("nc.deck.over"),
+        label: t3("nc.deck.over"),
         sub: s.cursorTc,
         dim: !s.range
       }
@@ -423,7 +423,7 @@ function deckKeys(s, t2) {
     {
       act: "atmo",
       key: {
-        label: t2("nc.deck.atmo"),
+        label: t3("nc.deck.atmo"),
         dim: !s.range
       }
     },
@@ -444,15 +444,15 @@ function deckKeys(s, t2) {
     {
       act: "end",
       key: {
-        label: t2("nc.deck.end"),
+        label: t3("nc.deck.end"),
         sub: s.cursorTc
       }
     },
     {
       act: "save",
       key: {
-        label: t2("nc.deck.save"),
-        sub: s.dirty ? t2("nc.dirty") : t2("nc.saved"),
+        label: t3("nc.deck.save"),
+        sub: s.dirty ? t3("nc.dirty") : t3("nc.saved"),
         state: s.dirty ? "error" : "off",
         dim: !s.dirty
       }
@@ -460,27 +460,27 @@ function deckKeys(s, t2) {
     // Ausgeben nur mit gespeichertem Stand (wie die Knöpfe): gedimmt, solange ungespeichert
     {
       act: "preview",
-      key: jobKey(t2("nc.deck.preview"), s.jobs.preview, s.dirty, t2)
+      key: jobKey(t3("nc.deck.preview"), s.jobs.preview, s.dirty, t3)
     },
     {
       act: "mxf",
-      key: jobKey("MXF", s.jobs.mxf, s.dirty, t2)
+      key: jobKey("MXF", s.jobs.mxf, s.dirty, t3)
     },
     {
       act: "mp4",
-      key: jobKey("MP4", s.jobs.mp4, s.dirty, t2)
+      key: jobKey("MP4", s.jobs.mp4, s.dirty, t3)
     },
     {
       act: "live",
       key: {
         label: s.live ? "\u25A0" : "\u25B6",
-        sub: t2("nc.deck.timeline"),
+        sub: t3("nc.deck.timeline"),
         state: s.live ? "onair" : "off"
       }
     }
   ];
 }
-function layoutNewsCut(s, ctx2, t2) {
+function layoutNewsCut(s, ctx2, t3) {
   const rows = Math.max(0, ctx2.rows), cols = Math.max(0, ctx2.cols);
   const keys = Array.from({
     length: rows
@@ -498,7 +498,7 @@ function layoutNewsCut(s, ctx2, t2) {
   };
   if (!s.open) {
     keys[0][0] = {
-      label: t2("nc.deck.openProject"),
+      label: t3("nc.deck.openProject"),
       dim: true
     };
     return {
@@ -508,7 +508,7 @@ function layoutNewsCut(s, ctx2, t2) {
       dialActs
     };
   }
-  const all = deckKeys(s, t2);
+  const all = deckKeys(s, t3);
   const cells = rows * cols;
   const perPage = all.length > cells ? Math.max(1, cells - 1) : cells;
   const pages = Math.max(1, Math.ceil(all.length / perPage));
@@ -520,7 +520,7 @@ function layoutNewsCut(s, ctx2, t2) {
   const all2 = [
     [
       {
-        label: t2("nc.deck.jog"),
+        label: t3("nc.deck.jog"),
         value: s.frameTc || "\u2013",
         dim: !s.source
       },
@@ -528,7 +528,7 @@ function layoutNewsCut(s, ctx2, t2) {
     ],
     [
       {
-        label: t2("nc.deck.cursor"),
+        label: t3("nc.deck.cursor"),
         value: s.cursorTc
       },
       "cursor"
@@ -567,14 +567,14 @@ function laneAt(clips, track, f) {
   } : null;
 }
 function duckFactor(clips, f, rate) {
-  const t2 = f * rate.den / rate.num;
+  const t3 = f * rate.den / rate.num;
   const g = Math.pow(10, DUCK_DB / 20);
   let k = 1;
   for (const c of clips) {
     if (c.track !== "a2" || !c.ref.startsWith("vo:")) continue;
     const a = c.at * rate.den / rate.num, b = end(c) * rate.den / rate.num;
     const clip01 = (x) => Math.max(0, Math.min(1, x));
-    const w = clip01((t2 - (a - DUCK_RAMP_S)) / DUCK_RAMP_S) * clip01((b + DUCK_RAMP_S - t2) / DUCK_RAMP_S);
+    const w = clip01((t3 - (a - DUCK_RAMP_S)) / DUCK_RAMP_S) * clip01((b + DUCK_RAMP_S - t3) / DUCK_RAMP_S);
     k *= 1 - (1 - g) * w;
   }
   return k;
@@ -743,6 +743,36 @@ var GaplessAudio = class {
   }
 };
 
+// ui/shell/i18n.ts
+var STORAGE_KEY = "omp-lang";
+function isLang(v) {
+  return v === "de" || v === "en";
+}
+function detect() {
+  if (typeof document === "undefined") return "de";
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (isLang(saved)) return saved;
+  } catch {
+  }
+  try {
+    return navigator.language?.toLowerCase().startsWith("de") ? "de" : "en";
+  } catch {
+    return "de";
+  }
+}
+var current = detect();
+try {
+  document.documentElement.lang = current;
+} catch {
+}
+
+// ui/kit/validate.ts
+var RULE = "data-omp-rule";
+function setRule(field, rule) {
+  field.setAttribute(RULE, rule);
+}
+
 // ui/kit/gfx-fields.ts
 function defaultsOf(schema) {
   const out = {};
@@ -802,6 +832,7 @@ function buildFields(schema, initial, onChange, labels) {
     const n = document.createElement("input");
     n.type = "number";
     n.step = type === "integer" ? "1" : "any";
+    if (type === "integer") setRule(n, "int");
     if (typeof sc.minimum === "number") n.min = String(sc.minimum);
     if (typeof sc.maximum === "number") n.max = String(sc.maximum);
     n.value = val === void 0 || val === null ? "" : String(val);
@@ -882,16 +913,16 @@ function buildFields(schema, initial, onChange, labels) {
       set: (v) => parts.forEach(([k, ed]) => ed.set(v && typeof v === "object" ? v[k] : void 0))
     };
   }
-  const t2 = document.createElement("input");
-  t2.type = "text";
-  t2.value = val === void 0 || val === null ? "" : String(val);
-  t2.style.cssText = INPUT;
-  t2.addEventListener("input", onChange);
-  wrap.append(t2);
+  const t3 = document.createElement("input");
+  t3.type = "text";
+  t3.value = val === void 0 || val === null ? "" : String(val);
+  t3.style.cssText = INPUT;
+  t3.addEventListener("input", onChange);
+  wrap.append(t3);
   return {
     el: wrap,
-    get: () => t2.value,
-    set: (v) => void (t2.value = v === void 0 || v === null ? "" : String(v))
+    get: () => t3.value,
+    set: (v) => void (t3.value = v === void 0 || v === null ? "" : String(v))
   };
 }
 function isColorProp(p, initial) {
@@ -1034,10 +1065,10 @@ function bindText(text, data) {
   });
 }
 function keyframesFor(type, dir, dist = 80) {
-  const slide = (t2) => [
+  const slide = (t3) => [
     {
       opacity: 0,
-      transform: t2
+      transform: t3
     },
     {
       opacity: 1,
@@ -1399,7 +1430,7 @@ function renderScene(root, scene, data, opts = {}) {
     }
     return Promise.all(jobs);
   };
-  const scrub = (dir, t2) => {
+  const scrub = (dir, t3) => {
     for (const it of items) {
       clear(it);
       const spec = it.e.anim && it.e.anim[dir];
@@ -1413,7 +1444,7 @@ function renderScene(root, scene, data, opts = {}) {
         fill: "both"
       });
       a.pause();
-      a.currentTime = t2;
+      a.currentTime = t3;
       it.anims.push(a);
     }
   };
@@ -1458,9 +1489,9 @@ function renderScene(root, scene, data, opts = {}) {
       it.anims.push(a);
     }
     await new Promise((r) => {
-      const t2 = setTimeout(r, 80);
+      const t3 = setTimeout(r, 80);
       if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(() => {
-        clearTimeout(t2);
+        clearTimeout(t3);
         r();
       }));
     });
@@ -1500,9 +1531,9 @@ function renderScene(root, scene, data, opts = {}) {
 }
 var codeTags = /* @__PURE__ */ new Map();
 var nextFrame = () => new Promise((res) => {
-  const t2 = setTimeout(res, 80);
+  const t3 = setTimeout(res, 80);
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    clearTimeout(t2);
+    clearTimeout(t3);
     res();
   }));
 });
@@ -2802,11 +2833,11 @@ function snapBox(b, s, skipIds, threshold) {
   }
   const pick = (own, targets) => {
     let best = null;
-    for (const o of own) for (const t2 of targets) {
-      const d = t2 - o;
+    for (const o of own) for (const t3 of targets) {
+      const d = t3 - o;
       if (Math.abs(d) <= threshold && (!best || Math.abs(d) < Math.abs(best.d))) best = {
         d,
-        at: t2
+        at: t3
       };
     }
     return best;
@@ -2943,7 +2974,7 @@ function newDesignerPackage(id, name, runtime) {
     }
   };
   scene.elements.push(t1);
-  const t2 = {
+  const t22 = {
     ...newElement("text", withElements(scene, scene.elements)),
     name: "Untertitel",
     id: "t2",
@@ -2956,7 +2987,7 @@ function newDesignerPackage(id, name, runtime) {
     weight: 400,
     color: "#c8d0dc"
   };
-  t2.anim = {
+  t22.anim = {
     in: {
       type: "fromLeft",
       ms: 400,
@@ -2970,7 +3001,7 @@ function newDesignerPackage(id, name, runtime) {
       ease: "ease-in"
     }
   };
-  scene.elements.push(t2);
+  scene.elements.push(t22);
   const manifest = {
     $schema: SCHEMA_URL,
     id,
@@ -3051,8 +3082,8 @@ var History = class {
   limit;
   #past;
   #future;
-  constructor(current, limit = 100) {
-    this.current = current;
+  constructor(current2, limit = 100) {
+    this.current = current2;
     this.limit = limit;
     this.#past = [];
     this.#future = [];
@@ -3680,16 +3711,16 @@ var CanvasEditor = class {
     }
   }
   #drawTools() {
-    const t2 = this.#tools;
-    t2.innerHTML = "";
+    const t3 = this.#tools;
+    t3.innerHTML = "";
     if (this.#preview) {
       const n2 = this.scene.stepCount ?? 1;
-      t2.append(this.#btn("\u25A0", () => void this.#togglePreview(), tr("previewStop"), "on"), this.#btn("\u23ED", () => void this.#pvNext(), tr("previewNext"), "", n2 < 2 || this.#pvStep >= n2 - 1), document.createTextNode(` ${this.#pvStep + 1}/${n2}`));
+      t3.append(this.#btn("\u25A0", () => void this.#togglePreview(), tr("previewStop"), "on"), this.#btn("\u23ED", () => void this.#pvNext(), tr("previewNext"), "", n2 < 2 || this.#pvStep >= n2 - 1), document.createTextNode(` ${this.#pvStep + 1}/${n2}`));
       return;
     }
-    for (const k of KINDS) t2.append(this.#btn(`\uFF0B ${tr(KIND_LABEL[k])}`, () => this.#add(k)));
+    for (const k of KINDS) t3.append(this.#btn(`\uFF0B ${tr(KIND_LABEL[k])}`, () => this.#add(k)));
     const sel = this.#selIds.length > 0;
-    t2.append(this.#btn("\u21B6", () => this.#undo(), tr("undo"), "", !this.#hist.canUndo), this.#btn("\u21B7", () => this.#redo(), tr("redo"), "", !this.#hist.canRedo), this.#btn("\u29C9", () => this.#dup(), tr("duplicate"), "", !sel), this.#btn("\u2715", () => this.#del(), tr("delete"), "", !sel), this.#btn("\u25B6", () => void this.#togglePreview(), tr("previewHint")), this.#btn("\u2317", () => {
+    t3.append(this.#btn("\u21B6", () => this.#undo(), tr("undo"), "", !this.#hist.canUndo), this.#btn("\u21B7", () => this.#redo(), tr("redo"), "", !this.#hist.canRedo), this.#btn("\u29C9", () => this.#dup(), tr("duplicate"), "", !sel), this.#btn("\u2715", () => this.#del(), tr("delete"), "", !sel), this.#btn("\u25B6", () => void this.#togglePreview(), tr("previewHint")), this.#btn("\u2317", () => {
       this.#snap = !this.#snap;
       this.#drawTools();
     }, tr("snap"), this.#snap ? "on" : ""));
@@ -3712,7 +3743,7 @@ var CanvasEditor = class {
         this.#redraw();
       }, tr("viewStep"), i === this.#viewStep ? "on" : ""));
     }
-    t2.append(row);
+    t3.append(row);
   }
   #drawLayers() {
     const box = this.#layers;
@@ -3856,10 +3887,10 @@ var CanvasEditor = class {
           target: tgt.value
         }));
         const typ = document.createElement("select");
-        for (const t2 of EFFECT_TYPES) {
+        for (const t3 of EFFECT_TYPES) {
           const o = document.createElement("option");
-          o.value = t2;
-          o.textContent = tr(`fx_${t2}`);
+          o.value = t3;
+          o.textContent = tr(`fx_${t3}`);
           typ.append(o);
         }
         typ.value = fx.type;
@@ -3953,9 +3984,9 @@ var CanvasEditor = class {
     }
     const pp = document.createElement("div");
     pp.className = "pp";
-    const head = (t2) => {
+    const head = (t3) => {
       const h = document.createElement("h4");
-      h.textContent = t2;
+      h.textContent = t3;
       pp.append(h);
     };
     const row = (label, ...els) => {
@@ -4004,11 +4035,11 @@ var CanvasEditor = class {
       c.type = "color";
       c.value = /^#[0-9a-fA-F]{6}$/.test(v ?? "") ? v : "#000000";
       c.addEventListener("change", () => on(c.value));
-      const t2 = text(v ?? "", on);
-      t2.placeholder = "#rrggbb / {{farbe}}";
+      const t3 = text(v ?? "", on);
+      t3.placeholder = "#rrggbb / {{farbe}}";
       return [
         c,
-        t2
+        t3
       ];
     };
     head(tr(KIND_LABEL[e.kind]));
@@ -4226,9 +4257,9 @@ var CanvasEditor = class {
             }
           }
         });
-        row(tr("animType"), select(a.type, ANIM_TYPES.map((t2) => [
-          t2,
-          tr(`anim_${t2}`)
+        row(tr("animType"), select(a.type, ANIM_TYPES.map((t3) => [
+          t3,
+          tr(`anim_${t3}`)
         ]), (s) => set({
           type: s
         })));
@@ -4389,10 +4420,10 @@ var CanvasEditor = class {
     const rp = document.createElement("div");
     const rt = document.createElement("div");
     rt.className = "ruler";
-    for (let t2 = 0; t2 <= end2; t2 += end2 / 4) {
+    for (let t3 = 0; t3 <= end2; t3 += end2 / 4) {
       const m = document.createElement("span");
-      m.style.cssText = `position:absolute;left:${t2 / end2 * 100}%;transform:translateX(${t2 === end2 ? "-100%" : "0"})`;
-      m.textContent = `${Math.round(t2)}`;
+      m.style.cssText = `position:absolute;left:${t3 / end2 * 100}%;transform:translateX(${t3 === end2 ? "-100%" : "0"})`;
+      m.textContent = `${Math.round(t3)}`;
       rt.append(m);
     }
     ruler.append(rp, rt);
@@ -4693,9 +4724,9 @@ var tr2 = (k, p) => {
 };
 function auth() {
   try {
-    const t2 = localStorage.getItem("omp-auth-token");
-    return t2 ? {
-      Authorization: `Bearer ${t2}`
+    const t3 = localStorage.getItem("omp-auth-token");
+    return t3 ? {
+      Authorization: `Bearer ${t3}`
     } : {};
   } catch {
     return {};
@@ -4798,9 +4829,9 @@ var OmpOgrafLayout = class extends HTMLElement {
       const zones = (await get(`nodes/${this.#nodeId}/params/zones`))?.value ?? {};
       const bindings = (await get(`nodes/${this.#nodeId}/params/layout`))?.value ?? [];
       this.#layers = (await get(`nodes/${this.#nodeId}/params/layers`))?.value ?? [];
-      this.#declared = new Map(((await get(`nodes/${this.#nodeId}/params/templates`))?.value ?? []).map((t2) => [
-        t2.id,
-        t2.zones ?? []
+      this.#declared = new Map(((await get(`nodes/${this.#nodeId}/params/templates`))?.value ?? []).map((t3) => [
+        t3.id,
+        t3.zones ?? []
       ]));
       if (!this.#mixers.length) await this.#loadMixers();
       const sig = JSON.stringify([
@@ -4848,12 +4879,12 @@ var OmpOgrafLayout = class extends HTMLElement {
       template: tplOf(layer)
     });
     for (const b of bindings) {
-      const t2 = b.templateId ?? "";
-      if (t2 && t2 !== tplOf(b.layerId)) continue;
-      keys.set(`${b.layerId}/${t2}/${b.zone}`, {
+      const t3 = b.templateId ?? "";
+      if (t3 && t3 !== tplOf(b.layerId)) continue;
+      keys.set(`${b.layerId}/${t3}/${b.zone}`, {
         layer: b.layerId,
         zone: b.zone,
-        template: t2
+        template: t3
       });
     }
     if (!keys.size) {
@@ -5780,14 +5811,14 @@ var OmpOgrafLibrary = class extends HTMLElement {
       tr3("tabCanvas")
     ]);
     for (const [id, label] of tabList) {
-      const t2 = this.#el("button", `tab${this.#tab === id ? " on" : ""}`, label);
-      t2.type = "button";
-      t2.addEventListener("click", () => {
+      const t3 = this.#el("button", `tab${this.#tab === id ? " on" : ""}`, label);
+      t3.type = "button";
+      t3.addEventListener("click", () => {
         if (this.#tab === "source") this.#syncFields();
         this.#tab = id;
         this.#render();
       });
-      tabs.append(t2);
+      tabs.append(t3);
     }
     main.append(tabs);
     if (!m && this.#tab !== "source") main.append(this.#el("div", "status bad", tr3("manifestBroken")));
@@ -6296,8 +6327,8 @@ function remove(clips, clipId, ripple) {
   } : x);
 }
 function overlaps(clips) {
-  return TRACKS.some((t2) => {
-    const own = clips.filter((c) => c.track === t2).sort((a, b) => a.at - b.at);
+  return TRACKS.some((t3) => {
+    const own = clips.filter((c) => c.track === t3).sort((a, b) => a.at - b.at);
     return own.some((c, i) => i > 0 && c.at < clipEnd(own[i - 1]));
   });
 }
@@ -7861,6 +7892,7 @@ var NewsCutView = class extends HTMLElement {
       const i = el("input", "width:90px;");
       i.type = "number";
       i.setAttribute("data-role", `nc-field-${key}`);
+      i.required = true;
       i.value = String(c[key] ?? 0);
       i.addEventListener("change", () => {
         const v = Number(i.value);
@@ -8030,7 +8062,7 @@ var NewsCutView = class extends HTMLElement {
     return box;
   }
   /** Auswahl der Vorlage (oben im Grafikfenster): gruppiert nach Anbieter, erster Eintrag „— Grafik wählen —“. */
-  #templateSelect(current) {
+  #templateSelect(current2) {
     const sel = el("select", "min-width:0;flex:1;max-width:320px;font-weight:normal;");
     sel.setAttribute("data-role", "nc-gfx-template");
     const head = el("option", "", this.#templates.length ? t("nc.gfxPickPlaceholder") : t("nc.gfxNone"));
@@ -8051,12 +8083,12 @@ var NewsCutView = class extends HTMLElement {
       }));
       sel.append(g);
     }
-    if (current && !this.#templates.some((x) => x.id === current)) {
-      const o = el("option", "", current);
-      o.value = current;
+    if (current2 && !this.#templates.some((x) => x.id === current2)) {
+      const o = el("option", "", current2);
+      o.value = current2;
       sel.append(o);
     }
-    sel.value = current;
+    sel.value = current2;
     return sel;
   }
   /** Setzt die Vorlage einer Grafik: Felder auf die Vorgaben der neuen Vorlage, gleichnamige Werte bleiben; Marken bleiben, wenn sie passen. */
@@ -8466,6 +8498,8 @@ var NewsCutView = class extends HTMLElement {
       const i = el("input", "width:90px;");
       i.type = "number";
       i.setAttribute("data-role", `nc-gfx-${key}`);
+      i.required = true;
+      i.min = "0";
       i.value = String(g[key]);
       i.addEventListener("change", () => Number.isFinite(Number(i.value)) && patch({
         [key]: Number(i.value)

@@ -131,6 +131,12 @@ deutsch:** Meldungen und Beschreibungen, die ein Node selbst erzeugt,
 Workflow-Namen/-Beschreibungen und Audio-Gruppennamen aus Ihren Daten.
 Die beiden Handbücher gibt es auf Deutsch und Englisch (`BENUTZERHANDBUCH.md`/`USER-MANUAL.md`, `HANDBUCH.md`/`MANUAL.md`).
 
+### 1.2 Falsche Eingaben
+
+Passt ein Wert nicht zum Feld (Adresse, Uhrzeit, Datum, Zahl, JSON, ffmpeg-Argument …), bekommt das Feld einen roten Rahmen
+mit Begründung und der Wert wird nicht übernommen. „Speichern“ reagiert erst, wenn alle Felder stimmen. Lehnt ein Node einen
+Wert ab, bleibt die Eingabe stehen, damit man sie korrigieren kann.
+
 ## 1a. Übersicht (Startseite für Administratoren)
 
 Wer Administratorrechte hat, landet nach der Anmeldung auf dem Reiter **Übersicht**. Oben steht der Gesamtzustand

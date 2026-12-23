@@ -1,6 +1,7 @@
 // Wartung → Einstellungen → Active Directory (Nutzerauftrag 2026-11-11): Verbindung zum Windows-Verzeichnis.
 // Explizites Speichern, wirkt sofort ohne Neustart; das Dienstkonto-Kennwort wird nie angezeigt.
 
+import { setRule, validateAll } from "../kit/validate.ts";
 import { t } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 
@@ -162,8 +163,9 @@ class DirectorySettingsPanel extends HTMLElement {
     };
     row(t("adm.dir.f.enabled"), check(() => st.enabled, (v) => (st.enabled = v), t("adm.dir.f.enabledLabel")),
       st.source === "env" ? t("adm.dir.f.fromEnv") : undefined);
-    row(t("adm.dir.f.urls"), area(() => st.urls.join("\n"), (v) => (st.urls = v.split("\n").map((x) => x.trim()).filter(Boolean)), 2, "ldaps://dc1.firma.de:636"),
-      t("adm.dir.f.urlsHelp"));
+    const urls = area(() => st.urls.join("\n"), (v) => (st.urls = v.split("\n").map((x) => x.trim()).filter(Boolean)), 2, "ldaps://dc1.firma.de:636");
+    setRule(urls, "urls:ldap,ldaps");
+    row(t("adm.dir.f.urls"), urls, t("adm.dir.f.urlsHelp"));
     row(t("adm.dir.f.startTls"), check(() => st.startTls, (v) => (st.startTls = v), t("adm.dir.f.startTlsLabel")));
     row(t("adm.dir.f.allowPlain"), check(() => st.allowPlain, (v) => (st.allowPlain = v), t("adm.dir.f.allowPlainLabel")),
       st.allowPlain ? t("adm.dir.f.allowPlainWarn") : undefined);
@@ -201,6 +203,7 @@ class DirectorySettingsPanel extends HTMLElement {
     btns.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;";
     const save = document.createElement("button");
     save.textContent = t("adm.b97d23");
+    save.setAttribute("data-omp-submit", "");
     save.style.cssText = "cursor:pointer;";
     save.addEventListener("click", () => void this.#save());
     const test = document.createElement("button");

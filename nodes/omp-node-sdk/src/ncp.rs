@@ -969,6 +969,7 @@ impl<'a> Model<'a> {
                 Ok(()) => Ok(()),
                 Err(SetError::ReadOnly) => Err((st::READONLY, format!("{} ist schreibgeschützt", spec.name))),
                 Err(SetError::Invalid) => Err((st::PARAMETER_ERROR, format!("Wert für {} abgelehnt", spec.name))),
+                Err(SetError::Rejected(reason)) => Err((st::PARAMETER_ERROR, reason)),
                 Err(SetError::Unknown) => Err((st::PROPERTY_NOT_IMPLEMENTED, format!("{} unbekannt", spec.name))),
             };
         }

@@ -100,7 +100,7 @@ export class FilesSettings extends HTMLElement {
         const res = await apiFetch(`/api/v1/files/roots/${r.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...this.#rootBody(r), role: role.value, readOnly: ro.checked, trashDays: opt(td.value), lockBeforeH: opt(lb.value), lockAfterH: opt(la.value), emergencyFreeGb: opt(eg.value) }) });
         showToast(res.ok ? t("filesv.set.rootSaved") : ((await res.json().catch(() => ({}))) as { error?: string }).error ?? String(res.status));
         await this.#loadRoots(); this.#render();
-      }), ...(r.shared ? [btn(t("filesv.set.editHosts"), () => void this.#editHosts(r))] : []), btn(t("filesv.set.remove"), async () => {
+      }, { role: "files-root-save" }), ...(r.shared ? [btn(t("filesv.set.editHosts"), () => void this.#editHosts(r))] : []), btn(t("filesv.set.remove"), async () => {
         if (!(await confirmDialog(t("filesv.set.removeConfirm", { p0: r.name })))) return;
         await apiFetch(`/api/v1/files/roots/${r.id}`, { method: "DELETE" });
         await this.#loadRoots(); this.#render();
@@ -199,7 +199,7 @@ export class FilesSettings extends HTMLElement {
         showToast(res.ok ? t("filesv.set.rootSaved") : ((await res.json().catch(() => ({}))) as { error?: string }).error ?? String(res.status));
         close();
         await this.#loadRoots(); this.#render();
-      }));
+      }, { role: "files-hosts-save" }));
       box.append(foot);
     });
   }

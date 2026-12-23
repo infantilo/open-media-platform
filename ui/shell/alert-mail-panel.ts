@@ -1,6 +1,7 @@
 // Admin → Einstellungen → E-Mail-Alarmierung (Kap. 83): SMTP-Zugang für Alarm-Mails.
 // Explizites Speichern; das Kennwort wird nie angezeigt (nur "gespeichert"-Hinweis).
 
+import { setRule, validateAll } from "../kit/validate.ts";
 import { getLang, t, tLoose } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
@@ -168,6 +169,7 @@ class AlertMailPanel extends HTMLElement {
     enabled.checked = c.enabled;
     grid.append(el("label", "", t("amail.enabled")), enabled);
     const hostIn = text(c.host);
+    setRule(hostIn, "host");
     add("host", t("amail.host"), hostIn);
     // Ohne gespeicherte Einstellung ist die Aktivierung aus; wer einen Server einträgt, will sie meist an.
     let touched = this.#stored;
@@ -175,7 +177,9 @@ class AlertMailPanel extends HTMLElement {
     hostIn.addEventListener("input", () => {
       if (!touched) enabled.checked = hostIn.value.trim() !== "";
     });
-    add("port", t("amail.port"), text(c.port ? String(c.port) : "", "number"));
+    const port = text(c.port ? String(c.port) : "", "number");
+    setRule(port, "port");
+    add("port", t("amail.port"), port);
     const sec = el("select");
     for (const s of ["starttls", "tls", "none"]) {
       const o = el("option", "", t(`amail.sec.${s}` as "amail.sec.tls"));
@@ -189,8 +193,12 @@ class AlertMailPanel extends HTMLElement {
     pw.autocomplete = "new-password";
     pw.placeholder = c.hasPassword ? t("amail.passwordSet") : "";
     add("password", t("amail.password"), pw);
-    add("from", t("amail.from"), text(c.from));
-    add("to", t("amail.to"), text(c.to));
+    const from = text(c.from);
+    setRule(from, "emails");
+    add("from", t("amail.from"), from);
+    const toAll = text(c.to);
+    setRule(toAll, "emails");
+    add("to", t("amail.to"), toAll);
     this.append(grid);
     const routesBox = el("div", "margin-top:16px;max-width:900px;");
     this.append(routesBox);
@@ -447,6 +455,7 @@ class AlertMailPanel extends HTMLElement {
       card.append(el("span", "font-size:12px;", t("amail.route.to")));
       const to = el("input", "padding:3px 6px;width:100%;box-sizing:border-box;");
       to.value = r.to;
+      setRule(to, "emails");
       to.addEventListener("input", () => r.to = to.value);
       card.append(to);
 

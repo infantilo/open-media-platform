@@ -18,6 +18,7 @@
 // Audit-Log reagiert auf "audit.appended" (neu, audit.go) statt alle
 // paar Sekunden zu pollen. Poll bleibt nur als deutlich langsamerer
 // Reconnect-/Fallback-Pfad (AUDIT_POLL_FALLBACK_INTERVAL_MS).
+import { setRule, validateAll } from "../kit/validate.ts";
 import { copyText } from "../kit/insecure-context.ts";
 import { originBadge, originDetails } from "../kit/catalog-origin.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
@@ -3424,13 +3425,14 @@ class AdminView extends HTMLElement {
       wrap.append(l, input);
       return wrap;
     };
-    const textInput = (value: string, placeholder: string, onInput: (v: string) => void, opts: { type?: string; list?: string } = {}) => {
+    const textInput = (value: string, placeholder: string, onInput: (v: string) => void, opts: { type?: string; list?: string; rule?: string } = {}) => {
       const i = document.createElement("input");
       i.type = opts.type ?? "text";
       i.placeholder = placeholder;
       i.value = value;
       i.autocomplete = "off";
       if (opts.list) i.setAttribute("list", opts.list);
+      if (opts.rule) setRule(i, opts.rule);
       i.style.cssText = "width:100%;box-sizing:border-box;";
       i.addEventListener("input", () => onInput(i.value));
       return i;
@@ -3450,7 +3452,7 @@ class AdminView extends HTMLElement {
     grid.append(
       field(tt("adm.2688a5"), textInput(f.name, tt("adm.5fc938"), (v) => { f.name = v; invalidateTest(); })),
       field(tt("adm.b13884"), textInput(f.provider, "minio / s3", (v) => { f.provider = v; invalidateTest(); }, { list: "omp-storage-provider-suggestions" })),
-      field(tt("adm.c35977"), textInput(f.endpoint, "z. B. 127.0.0.1:9000", (v) => { f.endpoint = v; invalidateTest(); })),
+      field(tt("adm.c35977"), textInput(f.endpoint, "z. B. 127.0.0.1:9000", (v) => { f.endpoint = v; invalidateTest(); }, { rule: "endpoint" })),
       field(tt("adm.af0262"), textInput(f.bucket, tt("adm.f2129f"), (v) => { f.bucket = v; invalidateTest(); })),
       field(tt("adm.3871a2"), textInput(f.accessKey, "", (v) => { f.accessKey = v; invalidateTest(); })),
       field(tt("adm.5eb6bb") + (this.#editingStorageBackend ? tt("adm.f85e9e") : " *"),
@@ -4428,14 +4430,17 @@ class AdminView extends HTMLElement {
     const nodeIdInput = document.createElement("input");
     nodeIdInput.placeholder = tt("adm.045fdc");
     nodeIdInput.value = this.#newClusterNodeId;
+    setRule(nodeIdInput, "ident");
     nodeIdInput.style.cssText = "flex:1;min-width:120px;";
     const raftInput = document.createElement("input");
     raftInput.placeholder = tt("adm.ca9750");
     raftInput.value = this.#newClusterRaftAddr;
+    setRule(raftInput, "hostport");
     raftInput.style.cssText = "flex:1;min-width:160px;";
     const httpInput = document.createElement("input");
     httpInput.placeholder = "HTTP-Adresse (optional), z. B. http://host-2:8000";
     httpInput.value = this.#newClusterHttpAddr;
+    setRule(httpInput, "url:http,https");
     httpInput.style.cssText = "flex:1;min-width:200px;";
 
     const preview = document.createElement("pre");

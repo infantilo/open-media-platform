@@ -131,11 +131,7 @@ pub fn validate_uri(uri: &str) -> Result<(), String> {
             "HLS-Adresse muss mit http:// oder https:// beginnen (war: {uri:?})"
         ));
     }
-    let rest = &uri[uri.find("://").unwrap_or(0) + 3..];
-    if rest.is_empty() || rest.starts_with('/') {
-        return Err("HLS-Adresse ohne Servername".to_string());
-    }
-    Ok(())
+    omp_node_sdk::validate::url(uri, &["http", "https"]).map_err(|e| format!("HLS-Adresse: {e}"))
 }
 
 impl Pipeline {

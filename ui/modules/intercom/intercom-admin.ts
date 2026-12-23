@@ -172,6 +172,7 @@ class IntercomAdmin extends HTMLElement {
     bar.dataset.role = "bar";
     const dirty = this.#dirty();
     const save = btn(tt("icom.save"), () => void this.#save());
+    save.setAttribute("data-omp-submit", "");
     save.disabled = !dirty;
     const discard = btn(tt("icom.discard"), () => {
       this.#draft = clone(this.#saved);

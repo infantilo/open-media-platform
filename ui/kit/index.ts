@@ -5,6 +5,7 @@
 // nachgeladene Node-UI-Bundle (`ui/shell/ui-bundle.ts`) kann die Tags
 // danach in seinem eigenen Shadow-DOM verwenden, ohne selbst zu
 // importieren (§4.5: kein Framework-Zwang, Nutzung bleibt optional).
+import "./validate-install.ts";
 import "./omp-button.ts";
 import "./omp-fader.ts";
 import "./omp-knob.ts";

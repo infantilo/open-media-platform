@@ -1,4 +1,5 @@
 // Administration → Funktionsverzeichnis (Kap. 111): Medienfunktionen Dritter finden, prüfen, importieren und aktualisieren.
+import { fieldError, markInvalid, setRule } from "../kit/validate.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { apiFetch } from "./connection.ts";
@@ -199,9 +200,14 @@ export class FunctionDirectoryPanel {
       const field = el("input", "width:100%;box-sizing:border-box;margin:var(--omp-space-2) 0;");
       field.type = "text";
       field.placeholder = "https://…/index.json";
+      setRule(field, "url:http,https");
       field.setAttribute("aria-label", t("fdir.address"));
       const internal = checkRow(t("fdir.internal"), false, false);
-      const ok = () => field.value.trim() && done({ location: field.value.trim(), internal: internal.box.checked });
+      const ok = () => {
+        const error = fieldError(field);
+        if (error) return markInvalid(field, error);
+        if (field.value.trim()) done({ location: field.value.trim(), internal: internal.box.checked });
+      };
       field.addEventListener("keydown", (ev) => ev.key === "Enter" && ok());
       body.append(el("div", DIM, t("fdir.addUrlHint")), field, internal.row, buttonRow(t("fdir.add"), ok, () => done(null)));
     });

@@ -11,6 +11,7 @@
 // Render-Modell: Filterleiste und Modals sind persistent, der 15s-Poll
 // rendert nur Liste und Detailbereich neu — sonst verlöre ein Nutzer
 // mitten im Tippen (Suche, Metadaten-Formular) Fokus und Eingaben.
+import { setRule } from "../kit/validate.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
@@ -2101,6 +2102,7 @@ class AssetView extends HTMLElement {
       for (const [k, label, , ph] of numeric) {
         num[k] = this.#input(k, { placeholder: ph });
         num[k].inputMode = "decimal";
+        setRule(num[k], k === "frameRate" ? "rate" : "int:0");
         grid.appendChild(this.#field(label, num[k]));
       }
       const checksum = this.#input("checksum", { placeholder: "sha256:…" });
@@ -2181,6 +2183,7 @@ class AssetView extends HTMLElement {
           v.placeholder = row.json ? tt("asset.48bce5") : tt("asset.5a597b");
           v.value = row.value;
           v.setAttribute("data-meta-value", cat);
+          if (row.json) setRule(v, "json");
           if (row.json) {
             v.style.fontFamily = "ui-monospace,monospace";
             v.title = tt("asset.fc9b0f");

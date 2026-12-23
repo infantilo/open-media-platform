@@ -1,5 +1,6 @@
 // Formular für eine Leitung (Art, Adresse, abweichendes Hausformat, Rückweg). Wird für Events und Vorlagen benutzt; „Übernehmen“
 // gibt die geprüfte Leitung zurück, nichts wird vorher gespeichert.
+import { setRule } from "../../kit/validate.ts";
 import { apiFetch, t } from "../host.ts";
 import { field, h, input, modal, note, segmented, select } from "./mcr-dom.ts";
 import { chainEditor } from "./chain-editor.ts";
@@ -24,28 +25,28 @@ function transportFields(kind: Kind, tr: Record<string, unknown>): { el: HTMLEle
   };
   const modes = [{ value: "caller", label: t("mcr.mode.caller") }, { value: "listener", label: t("mcr.mode.listener") }, { value: "rendezvous", label: t("mcr.mode.rendezvous") }];
   if (kind === "srt") {
-    add("uri", t("mcr.f.address"), input(s("uri") || "srt://:9000"), t("mcr.f.srtHint"), true);
+    add("uri", t("mcr.f.address"), input(s("uri") || "srt://:9000", { "data-omp-rule": "srt" }), t("mcr.f.srtHint"), true);
     add("mode", t("mcr.f.mode"), select(modes, s("mode") || "listener"));
-    add("latencyMs", t("mcr.f.latency"), input(s("latencyMs") || "200"));
+    add("latencyMs", t("mcr.f.latency"), input(s("latencyMs") || "200", { "data-omp-rule": "int:0,30000" }));
     add("streamId", t("mcr.f.streamId"), input(s("streamId")));
-    add("audioPids", t("mcr.f.audioPids"), input(s("audioPids")), t("mcr.f.audioPidsHint"));
-    add("passphraseKey", t("mcr.f.passphraseKey"), input(s("passphraseKey")), t("mcr.f.passphraseKeyHint"), true);
+    add("audioPids", t("mcr.f.audioPids"), input(s("audioPids"), { "data-omp-rule": "pids" }), t("mcr.f.audioPidsHint"));
+    add("passphraseKey", t("mcr.f.passphraseKey"), input(s("passphraseKey"), { "data-omp-rule": "ident" }), t("mcr.f.passphraseKeyHint"), true);
   } else if (kind === "rist") {
-    add("uri", t("mcr.f.address"), input(s("uri") || "rist://0.0.0.0:5004"), t("mcr.f.ristHint"), true);
-    add("latencyMs", t("mcr.f.latency"), input(s("latencyMs") || "200"));
-    add("audioPids", t("mcr.f.audioPids"), input(s("audioPids")), t("mcr.f.audioPidsHint"));
+    add("uri", t("mcr.f.address"), input(s("uri") || "rist://0.0.0.0:5004", { "data-omp-rule": "rist" }), t("mcr.f.ristHint"), true);
+    add("latencyMs", t("mcr.f.latency"), input(s("latencyMs") || "200", { "data-omp-rule": "int:0,30000" }));
+    add("audioPids", t("mcr.f.audioPids"), input(s("audioPids"), { "data-omp-rule": "pids" }), t("mcr.f.audioPidsHint"));
   } else if (kind === "st2110") {
-    add("videoPort", t("mcr.f.videoPort"), input(s("videoPort") || "6000"));
-    add("audioPort", t("mcr.f.audioPort"), input(s("audioPort") || "6002"));
-    add("group", t("mcr.f.group"), input(s("group")), t("mcr.f.groupHint"));
-    add("audioGroup", t("mcr.f.audioGroup"), input(s("audioGroup")));
-    add("width", t("mcr.f.width"), input(s("width") || "1920"));
-    add("height", t("mcr.f.height"), input(s("height") || "1080"));
-    add("fpsNum", t("mcr.f.fpsNum"), input(s("fpsNum") || "25"));
-    add("audioChannels", t("mcr.f.audioChannels"), input(s("audioChannels") || "2"));
+    add("videoPort", t("mcr.f.videoPort"), input(s("videoPort") || "6000", { "data-omp-rule": "port" }));
+    add("audioPort", t("mcr.f.audioPort"), input(s("audioPort") || "6002", { "data-omp-rule": "port" }));
+    add("group", t("mcr.f.group"), input(s("group"), { "data-omp-rule": "multicast" }), t("mcr.f.groupHint"));
+    add("audioGroup", t("mcr.f.audioGroup"), input(s("audioGroup"), { "data-omp-rule": "multicast" }));
+    add("width", t("mcr.f.width"), input(s("width") || "1920", { "data-omp-rule": "int:16,7680" }));
+    add("height", t("mcr.f.height"), input(s("height") || "1080", { "data-omp-rule": "int:16,4320" }));
+    add("fpsNum", t("mcr.f.fpsNum"), input(s("fpsNum") || "25", { "data-omp-rule": "int:1,240" }));
+    add("audioChannels", t("mcr.f.audioChannels"), input(s("audioChannels") || "2", { "data-omp-rule": "int:1,64" }));
   } else if (kind === "hls") {
-    add("url", t("mcr.f.url"), input(s("url")), t("mcr.f.urlHint"), true);
-    add("maxBitrateKbps", t("mcr.f.maxBitrate"), input(s("maxBitrateKbps")));
+    add("url", t("mcr.f.url"), input(s("url"), { "data-omp-rule": "url:http,https" }), t("mcr.f.urlHint"), true);
+    add("maxBitrateKbps", t("mcr.f.maxBitrate"), input(s("maxBitrateKbps"), { "data-omp-rule": "int:1" }));
   } else {
     add("sourceNodeType", t("mcr.f.sourceType"), input(s("sourceNodeType")), t("mcr.f.sourceTypeHint"), true);
   }
@@ -67,15 +68,15 @@ function houseFields(h0: HouseDraft | null | undefined): { el: HTMLElement; read
   const v = h0?.video;
   const a = h0?.audio;
   const preset = select([{ value: "", label: "—" }, ...FORMAT_PRESETS.map((p) => ({ value: p.id, label: p.id }))], "");
-  const w = input(v?.width ?? "", { inputmode: "numeric" });
-  const hh = input(v?.height ?? "", { inputmode: "numeric" });
-  const rate = input(v?.rate ?? "", { placeholder: "25/1" });
+  const w = input(v?.width ?? "", { inputmode: "numeric", "data-omp-rule": "int:16,7680" });
+  const hh = input(v?.height ?? "", { inputmode: "numeric", "data-omp-rule": "int:16,4320" });
+  const rate = input(v?.rate ?? "", { placeholder: "25/1", "data-omp-rule": "rate" });
   const scan = select([{ value: "progressive", label: t("mcr.scan.progressive") }, { value: "interlaced_tff", label: t("mcr.scan.tff") }, { value: "interlaced_bff", label: t("mcr.scan.bff") }], v?.scan ?? "progressive");
   const cs = select([{ value: "", label: t("mcr.f.keep") }, { value: "BT601", label: "BT.601" }, { value: "BT709", label: "BT.709" }, { value: "BT2020", label: "BT.2020" }], v?.colorspace ?? "");
   const tf = select([{ value: "", label: t("mcr.f.keep") }, { value: "SDR", label: "SDR" }, { value: "HLG", label: "HLG" }, { value: "PQ", label: "PQ" }], v?.transfer ?? "");
   const tp = select([{ value: "", label: t("mcr.f.default") }, { value: "warn", label: t("mcr.tp.warn") }, { value: "block", label: t("mcr.tp.block") }, { value: "map", label: t("mcr.tp.map") }], v?.transferPolicy ?? "");
-  const sr = input(a?.sampleRate ?? "", { inputmode: "numeric", placeholder: "48000" });
-  const ch = input(a?.channels ?? "", { inputmode: "numeric", placeholder: "16" });
+  const sr = input(a?.sampleRate ?? "", { inputmode: "numeric", placeholder: "48000", "data-omp-rule": "int:8000,192000" });
+  const ch = input(a?.channels ?? "", { inputmode: "numeric", placeholder: "16", "data-omp-rule": "int:1,64" });
   preset.addEventListener("change", () => {
     const p = FORMAT_PRESETS.find((x) => x.id === preset.value);
     if (!p) return;
@@ -300,9 +301,10 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   let splitMode = hasPatch ? "patch" : am && Object.keys(am).length ? "matrix" : sp?.outputs?.length ? "custom" : sp?.mode === "tracks" || sp?.mode === "pairs" ? sp.mode : "off";
   const matrixJson = h("textarea", { rows: "7", spellcheck: "false", style: "width:100%;font-family:monospace;font-size:12px" }) as HTMLTextAreaElement;
   matrixJson.value = am && Object.keys(am).length ? JSON.stringify(am, null, 1) : "";
+  setRule(matrixJson, "object");
   matrixJson.placeholder = '{"mode":"pairs"}';
   const matrixRow = field(t("mcr.split.matrixJson"), matrixJson, t("mcr.split.matrixJsonHint"));
-  const splitJson = input(sp?.outputs?.length ? JSON.stringify(sp.outputs) : "", { placeholder: '[{"name":"Programm","channels":[1,2]},{"name":"IT","channels":[3,4]}]' });
+  const splitJson = input(sp?.outputs?.length ? JSON.stringify(sp.outputs) : "", { placeholder: '[{"name":"Programm","channels":[1,2]},{"name":"IT","channels":[3,4]}]', "data-omp-rule": "array" });
   const splitJsonRow = field(t("mcr.split.json"), splitJson, t("mcr.split.jsonHint"));
   const syncSplit = () => {
     splitJsonRow.style.display = splitMode === "custom" ? "" : "none";
@@ -326,7 +328,7 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   const recOn = h("input", { type: "checkbox" }) as HTMLInputElement;
   recOn.checked = !!recCfg.house;
   const recProfile = input(recCfg.profileId ?? "", { placeholder: "tams" });
-  const recDir = input(recCfg.dir ?? "", { placeholder: "mcr/event" });
+  const recDir = input(recCfg.dir ?? "", { placeholder: "mcr/event", "data-omp-rule": "path" });
   const recBox = h("div", { class: "mcr-form-grid" }, field(t("mcr.rec.profile"), recProfile), field(t("mcr.rec.dir"), recDir));
   const syncRec = () => (recBox.style.display = recOn.checked ? "" : "none");
   recOn.addEventListener("change", syncRec);
@@ -343,9 +345,9 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   const retAux = input(rc?.source?.auxId ?? "");
   const retComment = input(rc?.source?.commentChannel ?? "");
   const retSender = input(rc?.source?.sender ?? "");
-  const retUri = input(rc?.transport?.uri ?? "", { placeholder: "srt://host:port" });
+  const retUri = input(rc?.transport?.uri ?? "", { placeholder: "srt://host:port", "data-omp-rule": "srt" });
   const retPolicy = select([{ value: "hold", label: t("mcr.ret.hold") }, { value: "newest", label: t("mcr.ret.newest") }, { value: "priority", label: t("mcr.ret.priority") }], rc?.source?.policy ?? "hold");
-  const retHold = input(String(rc?.source?.holdSec ?? 10));
+  const retHold = input(String(rc?.source?.holdSec ?? 10), { "data-omp-rule": "number:0" });
   const retFallback = select([{ value: "", label: t("mcr.ret.noFallback") }, ...others.map((o) => ({ value: o.id, label: o.name }))], rc?.source?.fallback ?? "");
   // Rangfolge und Handschaltung: Workflows beim Namen, gespeichert wird die ID.
   const retOrder = select([], "");

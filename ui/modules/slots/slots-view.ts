@@ -1,5 +1,6 @@
 // <omp-slots-view> — Administration „Plätze und Anbieter“: zeigt je Platz Anbieter, Profile und den wirksamen Anbieter; bei
 // Dienst-Plätzen wird der Anbieter gewählt und mit „Wahl speichern“ ausdrücklich gespeichert (kein Speichern je Klick).
+import { setRule } from "../../kit/validate.ts";
 import { apiFetch, showToast, t } from "../host.ts";
 import { choosable, currentChoice, fieldErrors, parseField, profileText, secretValue, type SettingField, type SlotRow } from "./slots-logic.ts";
 
@@ -70,6 +71,7 @@ class SlotsView extends HTMLElement {
       for (const p of opts) sel.append(new Option(p.name, p.name));
       sel.value = currentChoice(r);
       const save = el("button", INPUT + "margin-left:8px;cursor:pointer;", t("slotsv.save"));
+      save.setAttribute("data-omp-submit", "");
       save.addEventListener("click", () => void this.#save(r.type, sel.value));
       act.append(sel, save);
     } else {
@@ -145,6 +147,7 @@ class SlotsView extends HTMLElement {
         i.type = f.format === "uri" ? "url" : f.type === "string" ? "text" : "number";
         if (f.minimum !== undefined) i.min = String(f.minimum);
         if (f.maximum !== undefined) i.max = String(f.maximum);
+        if (f.type === "integer") setRule(i, "int");
         i.value = values[f.key] === undefined ? "" : String(values[f.key]);
         get = () => i.value;
         line.append(i);
@@ -155,6 +158,7 @@ class SlotsView extends HTMLElement {
       cell.append(line);
     }
     const save = el("button", INPUT + "cursor:pointer;", t("slotsv.settings.save"));
+    save.setAttribute("data-omp-submit", "");
     save.addEventListener("click", () => void this.#saveSettings(r.type, inputs));
     cell.append(save);
   }

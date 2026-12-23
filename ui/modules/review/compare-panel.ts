@@ -1,5 +1,6 @@
 // Reiter „Aufnahme-Vergleich“ im Eingang (Kapitel 74.5): die Aufnahme eines Events (zweiter Eingangs-Eintrag) gegen das Original
 // vergleichen — Dauer, Bildrate, Auflösung, Codec, Audio und Bildqualität (SSIM auf einer Stichprobe).
+import { setRule } from "../../kit/validate.ts";
 import { t as tt } from "../host.ts";
 import { call, errText } from "./api.ts";
 import { type CompareForm, type CompareReport, compareOptions, sortChecks, STATUS_ICON, statusColor } from "./compare-logic.ts";
@@ -54,6 +55,7 @@ export class ComparePanel {
       i.type = "text";
       i.placeholder = ph;
       i.dataset.field = key;
+      setRule(i, key === "ssimMin" ? "number:0,1" : key === "offsetSec" ? "number" : "number:0");
       i.addEventListener("input", () => (this.#form[key] = i.value));
       return i;
     };

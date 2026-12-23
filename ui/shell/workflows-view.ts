@@ -14,6 +14,7 @@
 // s. sse.Hub). Über apiFetch() (connection.ts) statt rohem fetch — ein
 // Fehlschlag setzt den geteilten ConnectionMonitor auf "degraded" statt
 // still zu bleiben.
+import { setRule } from "../kit/validate.ts";
 import { randomId } from "../kit/insecure-context.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
@@ -1763,6 +1764,7 @@ class WorkflowsView extends HTMLElement {
     const latencyInput = document.createElement("input");
     latencyInput.type = "number";
     latencyInput.min = "0";
+    setRule(latencyInput, "int:0");
     latencyInput.placeholder = "z. B. 5";
     latencyInput.value = this.#formTargetLatencyFrames;
     latencyInput.style.cssText = "width:45%;";
@@ -1817,6 +1819,7 @@ class WorkflowsView extends HTMLElement {
     const limitInput = document.createElement("input");
     limitInput.type = "number";
     limitInput.min = "0";
+    setRule(limitInput, "int:0");
     limitInput.placeholder = tt("wf.iso.limit");
     limitInput.title = tt("wf.iso.limitHint");
     limitInput.value = this.#formDomainLimit;

@@ -66,6 +66,7 @@ pub fn validate_url(u: &str) -> Result<String, String> {
     if rest.split('/').next().is_some_and(|h| h.contains('@')) {
         return Err("Zugangsdaten nicht in die Adresse schreiben (Stream-Key kommt aus OMP_STREAM_KEY_FILE)".into());
     }
+    omp_node_sdk::validate::url(u, &["rtmp", "rtmps"])?;
     Ok(u.to_string())
 }
 

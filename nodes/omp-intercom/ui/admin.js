@@ -1561,6 +1561,7 @@ var IntercomAdmin = class extends HTMLElement {
     bar.dataset.role = "bar";
     const dirty = this.#dirty();
     const save = btn(t("icom.save"), () => void this.#save());
+    save.setAttribute("data-omp-submit", "");
     save.disabled = !dirty;
     const discard = btn(t("icom.discard"), () => {
       this.#draft = clone(this.#saved);

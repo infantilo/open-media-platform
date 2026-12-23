@@ -15,7 +15,7 @@ use omp_node_sdk::connection::{
 use omp_node_sdk::is04::{RegistryClient, TRANSPORT_MXL};
 use omp_node_sdk::node::FlowSpec;
 use omp_node_sdk::{
-    Descriptor, InvokeError, LatencyInfo, LatencyRange, MethodArg, MethodSpec, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse, ReceiverSpec,
+    Descriptor, InvokeError, LatencyInfo, LatencyRange, MethodArg, MethodSpec, NodeConfig, ParamSpec, ParamStore, ParamType, Range, RawResponse, ReceiverSpec,
     SenderSpec, SetError,
 };
 use omp_normalizer::audiomap::AudioMap;
@@ -90,6 +90,10 @@ struct NormStore {
     pipeline: pipeline::PipelineHandle,
 }
 
+fn enum_spec(name: &str, values: &[&str]) -> ParamSpec {
+    ParamSpec { range: Some(Range::Enum { values: values.iter().map(|v| v.to_string()).collect() }), ..spec(name, ParamType::Enum, false) }
+}
+
 fn spec(name: &str, kind: ParamType, readonly: bool) -> ParamSpec {
     ParamSpec { name: name.to_string(), kind, unit: None, range: None, readonly }
 }
@@ -124,10 +128,10 @@ impl ParamStore for NormStore {
                 supports_delay_compensation: false,
             }),
             parameters: vec![
-                spec("normalize.mode", ParamType::String, false),
+                enum_spec("normalize.mode", &["auto", "copyOnly"]),
                 spec("normalize.houseFormat", ParamType::String, false),
                 spec("normalize.audioMap", ParamType::String, false),
-                spec("normalize.transferPolicy", ParamType::String, false),
+                enum_spec("normalize.transferPolicy", &["house", "warn", "block", "map"]),
                 spec("normalize.mapBackend", ParamType::String, false),
                 spec("normalize.state", ParamType::String, true),
                 spec("normalize.videoState", ParamType::String, true),
@@ -228,8 +232,7 @@ impl ParamStore for NormStore {
         match name {
             "normalize.mode" => {
                 let m = value.as_str().and_then(pipeline::Mode::parse).ok_or_else(|| {
-                    eprintln!("omp-normalizer: normalize.mode muss auto oder copyOnly sein");
-                    SetError::Unknown
+                    SetError::Rejected("normalize.mode muss auto oder copyOnly sein".into())
                 })?;
                 *sh.mode.lock().expect("lock poisoned") = m;
                 self.pipeline.reconfigure();
@@ -240,10 +243,7 @@ impl ParamStore for NormStore {
                     Value::String(s) => s.clone(),
                     other => other.to_string(),
                 };
-                let h = HouseFormat::from_json(&text).map_err(|e| {
-                    eprintln!("omp-normalizer: {e}");
-                    SetError::Unknown
-                })?;
+                let h = HouseFormat::from_json(&text).map_err(|e| SetError::Rejected(e.to_string()))?;
                 *sh.house.lock().expect("lock poisoned") = h;
                 self.pipeline.reconfigure();
                 Ok(())
@@ -253,10 +253,7 @@ impl ParamStore for NormStore {
                     Value::String(s) => s.clone(),
                     other => other.to_string(),
                 };
-                let map = AudioMap::from_json(&text).map_err(|e| {
-                    eprintln!("omp-normalizer: {e}");
-                    SetError::Unknown
-                })?;
+                let map = AudioMap::from_json(&text).map_err(|e| SetError::Rejected(e.to_string()))?;
                 *sh.audio_map.lock().expect("lock poisoned") = map;
                 self.pipeline.reconfigure();
                 Ok(())

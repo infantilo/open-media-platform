@@ -1,6 +1,7 @@
 // KI-Zugang (UMSETZUNG.md Kapitel 119): Knopf „KI“ in der Kopfzeile und Dialog mit wartenden Anträgen (Freigabe durch einen
 // Menschen), Vorschlägen und eigenen Zugängen; die Verwaltung liegt in agent-admin.ts. Alle Texte aus der Anlage
 // und von der KI werden als Text gesetzt, nie als HTML.
+import { setRule, validateAll } from "../kit/validate.ts";
 import { copyText } from "../kit/insecure-context.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
@@ -291,6 +292,7 @@ export class AgentMenu {
       const cidr = el("input", "width:100%;box-sizing:border-box;");
       cidr.type = "text";
       cidr.placeholder = "192.168.1.0/24";
+      setRule(cidr, "cidr");
       field(t("agent.note"), note);
       field(t("agent.stageLabel"), stage);
       if (!stage3) body.append(el("div", DIM + "margin:-6px 0 10px;", t("agent.stage3.needsOrigin")));

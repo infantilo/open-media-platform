@@ -2,6 +2,7 @@
 // je Instanz sowie die Betriebswerte des Orchestrators — alles ohne Shell/Umgebungsvariablen.
 // Explizites Speichern je Zeile (kein Schreiben bei jedem Tastendruck).
 
+import { setRule, validateAll } from "../kit/validate.ts";
 import { t as tr, t as tt } from "./i18n.ts";
 import "./alert-mail-panel.ts";
 import "./directory-settings-panel.ts";
@@ -356,6 +357,9 @@ class SettingsView extends HTMLElement {
         if (o.max !== undefined) inp.max = String(o.max);
         if (o.type === "float") inp.step = "any";
       }
+      const rules: Partial<Record<OptionDef["type"], string>> = { host: "host", port: "port", url: "url", path: "path", int: "int" };
+      const rule = rules[o.type];
+      if (rule) setRule(inp, rule);
       inp.value = current;
   inp.placeholder = inst ? effectiveValue(o, undefined).value || tr("sett.eb6d8a") : o.default || o.placeholder || tr("sett.eb6d8a");
       input = inp;
@@ -382,7 +386,9 @@ class SettingsView extends HTMLElement {
       this.#drafts.set(dk, input.value);
       save.disabled = !isDirty(input.value, saved) || this.#busy;
     });
-    save.addEventListener("click", () => void this.#saveNode(t, o, input.value.trim(), instanceId));
+    save.addEventListener("click", () => {
+      if (validateAll(field)) void this.#saveNode(t, o, input.value.trim(), instanceId);
+    });
     reset.addEventListener("click", () => void this.#saveNode(t, o, "", instanceId));
     actions.append(save, reset);
     if (o.type === "path") {
@@ -506,7 +512,9 @@ class SettingsView extends HTMLElement {
       this.#drafts.set(dk, inp.value);
       save.disabled = !isDirty(inp.value, saved) || this.#busy;
     });
-    save.addEventListener("click", () => void this.#saveSystem(it, inp.value.trim()));
+    save.addEventListener("click", () => {
+      if (validateAll(field)) void this.#saveSystem(it, inp.value.trim());
+    });
     reset.addEventListener("click", () => void this.#saveSystem(it, ""));
     actions.append(save, reset);
     row.append(label, field, actions);

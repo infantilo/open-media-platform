@@ -164,6 +164,27 @@ func Validate(o Option, raw string) (value, warning string, err error) {
 	return ValidateWith(o, raw, true)
 }
 
+// validAuthority: url.Parse nimmt auch `srt://:194.1.2.3:10340` an. Hier müssen Servername und Port stimmen; ein leerer
+// Name ist nur zusammen mit einem Port erlaubt (Listener `srt://:9000`).
+func validAuthority(u *url.URL) bool {
+	name, port := u.Hostname(), u.Port()
+	if port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return false
+		}
+	}
+	switch {
+	case name == "":
+		return port != ""
+	case strings.HasPrefix(u.Host, "["):
+		return net.ParseIP(strings.SplitN(name, "%", 2)[0]) != nil
+	case strings.Trim(name, "0123456789.") == "":
+		return net.ParseIP(name) != nil
+	default:
+		return !strings.Contains(name, ":") && hostPattern.MatchString(name)
+	}
+}
+
 // ValidateWith wie Validate; checkFS=false prüft Pfade nur syntaktisch (für Werte, die auf
 // einem ANDEREN Host gelten — dessen Dateisystem kennt der Aufrufer nicht).
 func ValidateWith(o Option, raw string, checkFS bool) (value, warning string, err error) {
@@ -219,7 +240,7 @@ func ValidateWith(o Option, raw string, checkFS bool) (value, warning string, er
 		return v, "", nil
 	case TypeURL:
 		u, perr := url.Parse(v)
-		if perr != nil || u.Scheme == "" || (u.Host == "" && u.Opaque == "") {
+		if perr != nil || u.Scheme == "" || (u.Host == "" && u.Opaque == "") || (u.Host != "" && !validAuthority(u)) {
 			return "", "", fmt.Errorf("%w: %s: „%s“ ist keine gültige URL (Schema://Host…)", ErrInvalid, o.Label, v)
 		}
 		return v, "", nil

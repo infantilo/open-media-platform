@@ -4,6 +4,7 @@
 // Bewusst ehrlich in der Darstellung: alle Beträge sind SCHÄTZUNGEN aus Preisliste × Laufzeit (nicht die Abrechnung des
 // Anbieters). Regel-Formulare werden explizit gespeichert ("Speichern", nicht je Klick) und beim Neuzeichnen durch den
 // Poll nicht überschrieben, solange sie sich im Bearbeiten befinden.
+import { setRule } from "../../kit/validate.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, showToast, t, whoami } from "../host.ts";
 import { budgetBar, demoCloud, describeReason, fmtMoney, policyFromForm, policyToForm, reservationPayload, type Mode, type Policy, type PolicyForm } from "./cloud-logic.ts";
@@ -311,6 +312,7 @@ export class CloudView extends HTMLElement {
       }
     });
     const save = el("button", "", t("cloudv.reserve"));
+    save.setAttribute("data-omp-submit", "");
     save.addEventListener("click", async () => {
       const p = reservationPayload(pool.value, count.value, from.value, to.value);
       if (!p.ok) return void showToast(t(p.error as "cloudv.err.count"));
@@ -336,6 +338,7 @@ export class CloudView extends HTMLElement {
       inp.type = type;
       inp.value = String(form[key]);
       inp.dataset.field = key;
+      if (type === "text") setRule(inp, /Percent$/.test(key) ? "number:0,100" : "number:0");
       inp.addEventListener("input", () => ((form as unknown as Record<string, string>)[key] = inp.value));
       wrap.append(inp);
       grid.append(wrap);
@@ -361,6 +364,7 @@ export class CloudView extends HTMLElement {
     box.append(grid);
     const msg = el("div", "color:var(--omp-error);margin-top:4px;");
     const save = el("button", "margin-top:6px;", t("cloudv.save"));
+    save.setAttribute("data-omp-submit", "");
     save.addEventListener("click", async () => {
       const r = policyFromForm(pool.name, form);
       if (!r.ok) {

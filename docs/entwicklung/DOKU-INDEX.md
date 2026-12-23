@@ -127,6 +127,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7953 Kapitel 123: Streaming-Ausgang, Tally nach außen (TSL UMD), Replay auf TAMS
 7970 Kapitel 124: Prozesse — Zeitplan als Auslöser und Schritt „Dateiübertragung“
 7993 Kapitel 125: Flow-Editor — Ordner für Workflows, Kategorien, „Optimal anordnen“
+8017 Kapitel 126: Eingaben prüfen (Issue #37, Nutzerauftrag 2026-12-23,
 
 ## ARCHITECTURE.md
 

@@ -6,6 +6,7 @@
 // Schaltflächen (Zeile hinzufügen/löschen) zeichnen neu. Der Server prüft das Dokument erneut und
 // liefert Fehler zeilenweise zurück.
 
+import { setRule } from "../../kit/validate.ts";
 import { apiFetch, confirmDialog, t as tt } from "../host.ts";
 import {
   type Action, actionKind, type AudioRulesDoc, channelNames, cleanDoc, hasBitExact, joinTags, knownTags, LAYOUTS, type Mapping, monoTracks, moveItem,
@@ -29,10 +30,11 @@ function field(label: string, input: HTMLElement, width = ""): HTMLElement {
   return w;
 }
 
-function textInput(value: string, onInput: (v: string) => void, opts: { width?: string; placeholder?: string; list?: string; mono?: boolean } = {}): HTMLInputElement {
+function textInput(value: string, onInput: (v: string) => void, opts: { width?: string; placeholder?: string; list?: string; mono?: boolean; rule?: string } = {}): HTMLInputElement {
   const i = el("input", `padding:3px 6px;${opts.width ? `width:${opts.width};` : ""}${opts.mono ? "font-family:monospace;" : ""}`);
   i.value = value;
   if (opts.placeholder) i.placeholder = opts.placeholder;
+  if (opts.rule) setRule(i, opts.rule);
   if (opts.list) i.setAttribute("list", opts.list);
   i.addEventListener("input", () => onInput(i.value));
   return i;
@@ -294,8 +296,8 @@ class AudioRulesView extends HTMLElement {
     head.append(
       field("ID", textInput(s.id, (v) => { s.id = v; this.#touch(); }, { width: "150px", mono: true })),
       field(tt("arv.7ea53d"), textInput(s.match.format ?? "", (v) => { s.match.format = v; this.#touch(); }, { width: "90px", placeholder: "mxf" })),
-      field(tt("arv.f8e47d"), textInput(s.match.tracks ? String(s.match.tracks) : "", (v) => { s.match.tracks = Number(v) || undefined; this.#touch(); }, { width: "70px", placeholder: "8" })),
-      field(tt("arv.1c2839"), textInput(s.match.path ?? "", (v) => { s.match.path = v; this.#touch(); }, { width: "190px", placeholder: "/media/archiv/*.mxf" })),
+      field(tt("arv.f8e47d"), textInput(s.match.tracks ? String(s.match.tracks) : "", (v) => { s.match.tracks = Number(v) || undefined; this.#touch(); }, { width: "70px", placeholder: "8", rule: "int:1" })),
+      field(tt("arv.1c2839"), textInput(s.match.path ?? "", (v) => { s.match.path = v; this.#touch(); }, { width: "190px", placeholder: "/media/archiv/*.mxf", rule: "path" })),
     );
     const gen = el("div", "display:flex;gap:6px;align-items:end;");
     const nIn = textInput("8", () => {}, { width: "50px" });
@@ -321,7 +323,7 @@ class AudioRulesView extends HTMLElement {
     s.tracks.forEach((tr, i) => {
       const r = el("tr", "border-top:1px solid rgba(255,255,255,.06);");
       const cell = (child: HTMLElement) => { const c = el("td", "padding:2px 12px 2px 0;"); c.append(child); return c; };
-      const n = textInput(String(tr.n), (v) => { tr.n = Number(v) || 0; this.#touch(); }, { width: "50px" });
+      const n = textInput(String(tr.n), (v) => { tr.n = Number(v) || 0; this.#touch(); }, { width: "50px", rule: "int:1" });
       r.append(cell(n),
         cell(select(LAYOUTS.filter(([v]) => v !== "custom"), tr.layout || "mono", (v) => { tr.layout = v; this.#touch(); }, "90px")),
         cell(textInput(joinTags(tr.tags), (v) => { tr.tags = parseTags(v); this.#touch(); }, { width: "330px", list: "omp-audio-tags", placeholder: tt("arv.d4cbc0") })),
@@ -453,7 +455,7 @@ class AudioRulesView extends HTMLElement {
     if (this.#sim.kind === "schema") {
       row.append(field(tt("arv.7146a6"), select(doc.trackSchemas.map((s, i): [string, string] => [String(i), s.id]), String(this.#sim.schemaIdx), (v) => { this.#sim.schemaIdx = Number(v); }, "180px")));
     }
-    if (this.#sim.kind === "mono-n") row.append(field(tt("arv.a313d8"), textInput(String(this.#sim.count), (v) => { this.#sim.count = Number(v) || 1; }, { width: "60px" })));
+    if (this.#sim.kind === "mono-n") row.append(field(tt("arv.a313d8"), textInput(String(this.#sim.count), (v) => { this.#sim.count = Number(v) || 1; }, { width: "60px", rule: "int:1,64" })));
     row.append(field(tt("arv.f605ec"), select([["", tt("arv.a29835")], ...doc.mappings.map((m): [string, string] => [m.id, m.label || m.id])], this.#sim.mapping, (v) => { this.#sim.mapping = v; }, "260px")));
     row.append(button(tt("arv.8d5015"), () => void this.#simulate(), "omp-btn-primary"));
     sec.append(row);
@@ -497,9 +499,9 @@ class AudioRulesView extends HTMLElement {
   #processingFields(spec: SourceSpec): HTMLElement[] {
     const num = (v: string) => (v.trim() === "" ? undefined : Number(v.replace(",", ".")));
     return [
-      field(tt("arv.d47ceb"), textInput(String(chainParam(spec, "gain", "db") ?? ""), (v) => { setChainParam(spec, "gain", "db", num(v)); this.#touch(); }, { width: "70px", placeholder: "0" })),
-      field(tt("arv.b8ec21"), textInput(String(chainParam(spec, "loudness", "target") ?? ""), (v) => { setChainParam(spec, "loudness", "target", num(v)); this.#touch(); }, { width: "90px", placeholder: tt("arv.e2d832") })),
-      field(tt("arv.712a42"), textInput(String(chainParam(spec, "delay", "ms") ?? ""), (v) => { setChainParam(spec, "delay", "ms", num(v)); this.#touch(); }, { width: "90px", placeholder: "0" })),
+      field(tt("arv.d47ceb"), textInput(String(chainParam(spec, "gain", "db") ?? ""), (v) => { setChainParam(spec, "gain", "db", num(v)); this.#touch(); }, { width: "70px", placeholder: "0", rule: "number" })),
+      field(tt("arv.b8ec21"), textInput(String(chainParam(spec, "loudness", "target") ?? ""), (v) => { setChainParam(spec, "loudness", "target", num(v)); this.#touch(); }, { width: "90px", placeholder: tt("arv.e2d832"), rule: "number" })),
+      field(tt("arv.712a42"), textInput(String(chainParam(spec, "delay", "ms") ?? ""), (v) => { setChainParam(spec, "delay", "ms", num(v)); this.#touch(); }, { width: "90px", placeholder: "0", rule: "number:0" })),
     ];
   }
 

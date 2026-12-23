@@ -2,6 +2,7 @@
 // rechts die Einstellungen des gewählten Bausteins, unten der entstehende Text (auch zum Einlesen). Funktionaler
 // Dialog wie `process-step-config.ts::openStepConfigModal`. Übersetzen: filter-graph-logic.ts; Anschlusstypen,
 // Gruppen, Vorlagen und Einlesen: filter-graph-extras-logic.ts; Pan/Zoom/Anschlüsse: geometry.ts.
+import { setRule } from "../kit/validate.ts";
 import { t } from "../shell/i18n.ts";
 import {
   arrangeByFlow,
@@ -97,12 +98,15 @@ function mergeAliases(defs: FFOption[], used: Record<string, string>): { opt: FF
 }
 
 // Eingabefeld passend zur Option: Auswahlliste, Regler (Grenzen bekannt) oder Text.
+const bounds0 = (opt: FFOption) => optionRangeBounds(opt) !== null;
+
 function optionControl(opt: FFOption, value: string, set: (v: string) => void): HTMLElement {
   const placeholder = opt.default ? t("fg.440a36", { p0: opt.default }) : "";
   const text = (): HTMLInputElement => {
     const input = h("input", "width:100%;box-sizing:border-box;");
     input.value = value;
     input.placeholder = placeholder;
+    if (bounds0(opt)) setRule(input, "number");
     input.addEventListener("input", () => set(input.value));
     return input;
   };
@@ -228,6 +232,7 @@ export function openFilterGraphEditor(
   const textArea = h("textarea", "flex:1;resize:none;font:var(--omp-font-size-xs) ui-monospace,monospace;");
   textArea.setAttribute("data-role", "filter-graph-text");
   textArea.spellcheck = false;
+  setRule(textArea, "ffmpeg");
   textArea.placeholder = "[0:v]scale=1280:-2[out]";
   const side = h("div", "width:300px;flex-shrink:0;display:flex;flex-direction:column;gap:4px;");
   const status = h("div", DIM + "flex:1;overflow:auto;");
@@ -853,6 +858,7 @@ export function openFilterGraphEditor(
       const field = h("input", "width:100%;box-sizing:border-box;");
       field.setAttribute("data-role", `filter-preview-file-${index}`);
       field.placeholder = "/pfad/zur/datei.mp4";
+      setRule(field, "path");
       const given = files[index] ?? "";
       field.value = fileValues.get(index) ?? (given.startsWith("/") && !given.includes("${") ? given : remembered()[index] ?? "");
       field.addEventListener("input", () => fileValues.set(index, field.value));

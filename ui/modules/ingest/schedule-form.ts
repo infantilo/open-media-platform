@@ -1,5 +1,6 @@
 // Formular „Zeitplan / Einzelaufnahme“ mit Live-Prüfung: Während der Eingabe läuft ein Trockenlauf der Zulassung (POST /plan) — Engpässe,
 // Quellkonflikte und der früheste mögliche Start sind sichtbar, **bevor** gespeichert wird.
+import { setRule } from "../../kit/validate.ts";
 import { dateLocale, showToast, t as tt } from "../host.ts";
 import type { Directory } from "../../kit/features.ts";
 import { AudioPlanEditor, type SourceInfo } from "./audio-plan-editor.ts";
@@ -122,6 +123,8 @@ export function openScheduleForm(o: FormOptions): void {
     i.value = String(f[key] ?? "");
     i.placeholder = ph;
     i.dataset.field = key;
+    const rule = { duration: "hmm", priority: "int", interval: "int:1", count: "int:1", lateMaxDelayMin: "int:0", retryMax: "int:0", dir: "path", template: "filename" }[key as string];
+    if (rule) setRule(i, rule);
     i.addEventListener("input", () => {
       (f[key] as string) = i.value;
       runCheck();

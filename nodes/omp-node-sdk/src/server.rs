@@ -20,12 +20,14 @@ use tiny_http::{Header, Method, Request, Response, ResponseBox, Server};
 use crate::descriptor::Descriptor;
 
 /// Grund, warum `ParamStore::set` fehlschlug.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SetError {
     Unknown,
     ReadOnly,
     /// Parameter bekannt und schreibbar, der Wert wird aber abgelehnt (falscher Typ, außerhalb des Bereichs).
     Invalid,
+    /// Wie `Invalid`, mit Begründung im Klartext — die Oberfläche zeigt sie am Eingabefeld (UMSETZUNG Kap. 126).
+    Rejected(String),
 }
 
 /// Grund, warum `ParamStore::invoke` fehlschlug. `Unknown` bleibt der
@@ -297,6 +299,12 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
             return match store.set(name, value.clone()) {
                 Ok(()) => json_response(200, &serde_json::json!({"value": value})),
                 Err(SetError::Invalid) => error_response(400, "invalid value"),
+                Err(SetError::Rejected(reason)) => error_response(400, &reason),
+                // Viele Nodes melden einen abgelehnten Wert als `Unknown`; kennt der Deskriptor den Parameter als
+                // schreibbar, ist es der Wert, nicht der Name.
+                Err(SetError::Unknown) if store.descriptor().parameters.iter().any(|p| p.name == name && !p.readonly) => {
+                    error_response(400, "invalid value")
+                }
                 Err(_) => error_response(404, "unknown or readonly parameter"),
             };
         }

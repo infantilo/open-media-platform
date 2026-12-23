@@ -1,3 +1,4 @@
+import { setRule } from "./validate.ts";
 // Formular für die Felder einer Grafik-Vorlage, gebaut aus deren JSON-Schema (OGraf-Manifest `schema`): Text, Zahl, Ja/Nein,
 // Auswahl, Farbe (`gddType: "color-rrggbb"`), Listen und Objekte. Der Vorlagen-Node hat dafür einen eigenen Editor
 // (`nodes/omp-ograf/ui/bundle.js`, `makeEditor`) in seiner isolierten Oberfläche; dies ist die gemeinsame Fassung für Module der Shell
@@ -84,6 +85,7 @@ export function buildFields(schema: Schema | null | undefined, initial: unknown,
     const n = document.createElement("input");
     n.type = "number";
     n.step = type === "integer" ? "1" : "any";
+    if (type === "integer") setRule(n, "int");
     if (typeof sc.minimum === "number") n.min = String(sc.minimum);
     if (typeof sc.maximum === "number") n.max = String(sc.maximum);
     n.value = val === undefined || val === null ? "" : String(val);

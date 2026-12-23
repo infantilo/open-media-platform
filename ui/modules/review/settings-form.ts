@@ -1,5 +1,6 @@
 // Einstellungen des Eingangs als Formular (statt JSON): Freigabe, Segmentregeln, QC (Profile mit Schwellen), Proxy, Metadatenformular, Import.
 // Das Formular arbeitet auf einer Kopie; unbekannte Felder bleiben erhalten. Der Server prüft zusätzlich.
+import { setRule } from "../../kit/validate.ts";
 import { confirmDialog, t as tt } from "../host.ts";
 import { check, el, field, grid, listInput, num, section, select, sub, text } from "./form-kit.ts";
 import { APPROVAL_MODES, type Cfg, FIELD_TYPES, idFrom, moveItem, validateReviewConfig } from "./settings-logic.ts";
@@ -140,13 +141,16 @@ export function openReviewSettingsForm(o: ReviewSettingsOptions): void {
   // ---- Import ----
   const imp = section(tt("rv.cfg.import"), tt("rv.cfg.import.hint"));
   const gi = grid();
-  gi.append(field(tt("rv.cfg.import.dir"), text(c, "importDir", "data/media"), tt("rv.cfg.import.dir.help"), true));
+  const importDir = text(c, "importDir", "data/media");
+  setRule(importDir, "path");
+  gi.append(field(tt("rv.cfg.import.dir"), importDir, tt("rv.cfg.import.dir.help"), true));
   imp.content.append(gi);
 
   // ---- Fuß ----
   const row = el("div", "display:flex;gap:8px;justify-content:flex-end;margin-top:4px;");
   const cancel = el("button", "", embedded ? tt("rv.discard") : tt("rv.cancel"));
   const save = el("button", "", tt("rv.save"));
+  save.setAttribute("data-omp-submit", "");
   save.className = "omp-btn-primary";
   save.dataset.role = "settings-save";
   cancel.addEventListener("click", () => (embedded ? o.onDiscard?.() : overlay.remove()));

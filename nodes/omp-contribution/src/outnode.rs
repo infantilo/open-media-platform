@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use omp_node_sdk::connection::{ReceiverConnection, ReceiverControl, ReceiverResource, bulk_cors_methods, bulk_discovery, bulk_patch, list_ids, root_discovery};
 use omp_node_sdk::is04::{RegistryClient, TRANSPORT_MXL};
-use omp_node_sdk::{Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse, ReceiverSpec, SetError};
+use omp_node_sdk::{Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, Range, RawResponse, ReceiverSpec, SetError};
 use serde_json::Value;
 
 use crate::config::{SrtMode, parse_pids, redact, validate_line_uri};
@@ -55,6 +55,16 @@ struct OutStore {
     audio_conn: Arc<ReceiverConnection<OutControl>>,
 }
 
+/// SRT-Betriebsart als Auswahlliste statt freiem Text.
+fn mode_spec(name: &str) -> ParamSpec {
+    let values = [SrtMode::Caller, SrtMode::Listener, SrtMode::Rendezvous].map(|m| m.as_str().to_string()).to_vec();
+    ParamSpec { range: Some(Range::Enum { values }), ..spec(name, ParamType::Enum, false) }
+}
+
+fn num_spec(name: &str, min: f64, max: f64) -> ParamSpec {
+    ParamSpec { range: Some(Range::Number { min, max }), ..spec(name, ParamType::Number, false) }
+}
+
 fn spec(name: &str, kind: ParamType, readonly: bool) -> ParamSpec {
     ParamSpec { name: name.to_string(), kind, unit: None, range: None, readonly }
 }
@@ -65,12 +75,12 @@ impl ParamStore for OutStore {
             latency: None,
             parameters: vec![
                 spec("contrib.uri", ParamType::String, false),
-                spec("contrib.mode", ParamType::String, false),
-                spec("contrib.latencyMs", ParamType::Number, false),
+                mode_spec("contrib.mode"),
+                num_spec("contrib.latencyMs", 0.0, 30000.0),
                 spec("contrib.streamId", ParamType::String, false),
-                spec("contrib.audioBitrateKbps", ParamType::Number, false),
+                num_spec("contrib.audioBitrateKbps", 16.0, 640.0),
                 spec("contrib.videoEnabled", ParamType::Boolean, false),
-                spec("contrib.videoBitrateKbps", ParamType::Number, false),
+                num_spec("contrib.videoBitrateKbps", 100.0, 50000.0),
                 spec("contrib.direction", ParamType::String, true),
                 spec("contrib.transport", ParamType::String, true),
                 spec("contrib.state", ParamType::String, true),
@@ -120,7 +130,7 @@ impl ParamStore for OutStore {
         let s = &self.shared;
         let bad = |e: String| {
             eprintln!("omp-contribution(out): {e}");
-            SetError::Unknown
+            SetError::Rejected(e)
         };
         {
             let mut st = s.settings.lock().expect("lock poisoned");

@@ -13,6 +13,7 @@
 //
 // Die gesamte Fachlogik (Variablen-Katalog, Regel-Baukasten, Dauern,
 // Pflichtfelder) liegt DOM-frei in process-step-config-logic.ts.
+import { setRule, validateAll } from "../kit/validate.ts";
 import { copyText } from "../kit/insecure-context.ts";
 import { t as tt } from "../shell/i18n.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
@@ -422,6 +423,7 @@ function durationInput(seconds: number | undefined, name = ""): { el: HTMLElemen
   const { value, unit } = splitSeconds(seconds);
   const row = h("div", "display:flex;gap:4px;");
   const num = textInput(value, "", name);
+  setRule(num, "number:0");
   num.inputMode = "decimal";
   num.style.width = "120px";
   const u = select((Object.keys(UNIT_LABEL) as TimeUnit[]).map((k) => ({ value: k, label: UNIT_LABEL[k] })), unit);
@@ -724,6 +726,7 @@ function buildServiceCall(cfg: Record<string, unknown>, vars: VariableOption[]):
   const el = h("div", "");
   const method = select(["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => ({ value: m, label: m })), String(cfg.method ?? "GET"), "method");
   const url = templateInput(String(cfg.url ?? ""), "https://system.example/api/items/${input.assetId}", vars, "url");
+  setRule(url.input, "url:http,https");
   const headerPairs = flatStringObject(cfg.headers) ?? [];
   const headers = keyValueEditor(headerPairs, { keyPlaceholder: tt("psc.f00a7d"), valuePlaceholder: tt("psc.5a597b"), vars, name: "headers" });
   const bodyPairs = flatStringObject(cfg.body);
@@ -1457,6 +1460,8 @@ function buildScriptWizardConcat(vars: VariableOption[]): ScriptWizardForm {
     const trimEndT = templateInput("", tt("psc.c7c6db"), vars);
     const trimStart = trimStartT.input;
     const trimEnd = trimEndT.input;
+    setRule(trimStart, "number:0");
+    setRule(trimEnd, "number:0");
     const btnRow = h("div", "display:flex;gap:4px;margin-top:4px;");
     const up = h("button", "", "↑");
     const down = h("button", "", "↓");
@@ -1588,6 +1593,7 @@ function buildScriptWizardOverlay(vars: VariableOption[]): ScriptWizardForm {
   const input = templateInput("${input.path}", "${input.path}", vars);
   const output = templateInput("${input.outputPath}", "${input.outputPath}", vars);
   const duration = textInput("60", tt("psc.07a093"));
+  setRule(duration, "number:0");
   duration.inputMode = "decimal";
   const video = codecPicker("video", vars, false);
   const audio = codecPicker("audio", vars, false);
@@ -1632,10 +1638,14 @@ function buildScriptWizardOverlay(vars: VariableOption[]): ScriptWizardForm {
     const start = startT.input;
     const end = endT.input;
     start.inputMode = end.inputMode = "decimal";
+    setRule(start, "number:0");
+    setRule(end, "number:0");
     const xT = templateInput("", tt("psc.28d341"), vars);
     const yT = templateInput("", tt("psc.c8421f"), vars);
     const x = xT.input;
     const y = yT.input;
+    setRule(x, "ffmpeg");
+    setRule(y, "ffmpeg");
     const textField = field(tt("psc.9dffbf"), text, tt("psc.ed95ac"));
     const imageField = field(tt("psc.aa69ac"), imagePath.el, undefined, true);
     imageField.style.display = "none";
@@ -1917,6 +1927,7 @@ function buildScript(cfg: Record<string, unknown>, vars: VariableOption[], comma
   const addArg = (v = "", container: HTMLElement = argsList, placeholder = tt("psc.574722")) => {
     const line = h("div", "display:grid;grid-template-columns:1fr auto auto;gap:4px;margin-top:4px;");
     const i = textInput(v, placeholder, "arg");
+    setRule(i, "ffmpeg");
     i.style.fontFamily = "ui-monospace,monospace";
     argInputs.push(i);
     const status = h("div", "grid-column:1;font-size:var(--omp-font-size-xs);color:var(--omp-error);display:none;");
@@ -2939,6 +2950,7 @@ function buildFileTransfer(cfg: Record<string, unknown>, vars: VariableOption[])
   area.value = paths.join("\n");
   const pattern = textInput(String(cfg.pattern ?? ""), "*.mxf, *.mov", "pattern");
   const minAge = textInput(String(cfg.minAgeSeconds ?? "30"), "30", "minAgeSeconds");
+  setRule(minAge, "int:0");
   const dstDir = templateInput(String(cfg.dstDir ?? ""), "archiv/${workflow.date}", vars, "dstDir");
   const conflict = select(
     ["rename", "skip", "overwrite"].map((v) => ({ value: v, label: tt(`psc.ft.conflict.${v}` as Parameters<typeof tt>[0]) })),
@@ -3068,7 +3080,9 @@ function buildSubtitles(cfg: Record<string, unknown>): FormPart {
   const file = textInput(String(cfg.file ?? ""), "/pfad/zur/datei.mxf", "file");
   const asset = textInput(String(cfg.assetId ?? ""), "", "assetId");
   const track = textInput(String(cfg.track ?? "0"), "0", "track");
+  setRule(track, "int:0");
   const lang = textInput(String(cfg.language ?? ""), "de", "language");
+  setRule(lang, "ident");
   const sp = select(
     [{ value: "0", label: tt("psc.sub.sp.auto") }, { value: "1", label: tt("psc.sub.sp.one") }, ...["2", "3", "4", "5", "6"].map((n) => ({ value: n, label: n }))],
     String(cfg.speakers ?? "1"),
@@ -3312,6 +3326,7 @@ export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, o
   retryOn.checked = !!step.retry && step.retry.maxAttempts > 1;
   const retryBox = h("div", "display:grid;grid-template-columns:1fr 1fr;gap:8px;");
   const attempts = textInput(String(step.retry?.maxAttempts ?? 3), "", "retry-attempts");
+  setRule(attempts, "int:1");
   attempts.inputMode = "numeric";
   const initialParsed = parseGoDuration(step.retry?.initialDelay);
   // Neue Wiederholung: 5 s vorbelegt; bestehende ohne eigene Pause bleibt
@@ -3349,6 +3364,7 @@ export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, o
   const advArea = h("textarea", "width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:var(--omp-font-size-xs);resize:vertical;");
   advArea.rows = 8;
   advArea.name = "advanced-json";
+  setRule(advArea, "json");
   adv.append(advNote, advArea);
 
   const tabs = tabView(
@@ -3381,6 +3397,10 @@ export function openStepConfigModal(host: HTMLElement, ctx: StepConfigContext, o
   save.className = "omp-btn-primary";
   save.setAttribute("data-role", "step-config-apply");
   save.addEventListener("click", () => {
+    if (!validateAll(modal)) {
+      showToast(tt("val.fix"), { variant: "error" });
+      return;
+    }
     let config: unknown;
     if (jsonActive) {
       if (advArea.value.trim()) {

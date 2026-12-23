@@ -40,13 +40,10 @@ pub fn validate_srt_uri(uri: &str) -> Result<String, String> {
     }
     let (hostport, _query) = rest.split_once('?').unwrap_or((rest, ""));
     // Listener darf ohne Host (":9000") angegeben werden.
-    let (host, port) = hostport.rsplit_once(':').ok_or("Adresse ohne Port")?;
-    if port.parse::<u16>().is_err() {
-        return Err(format!("ungültiger Port „{port}“"));
-    }
-    if host.contains('/') || host.contains('@') {
+    if hostport.contains('/') || hostport.contains('@') {
         return Err("Adresse enthält Pfad oder Zugangsdaten".into());
     }
+    omp_node_sdk::validate::host_port(hostport, true)?;
     let orig_rest = &u["srt://".len()..];
     Ok(format!("srt://{}", orig_rest.split('?').next().unwrap_or("")))
 }
@@ -79,7 +76,10 @@ pub fn parse_rist_uri(uri: &str) -> Result<Vec<(String, u16)>, String> {
         }
         let (host, port) = part.rsplit_once(':').ok_or("RIST-Adresse ohne Port")?;
         let port: u16 = port.parse().map_err(|_| format!("ungültiger Port „{port}“"))?;
-        if port % 2 != 0 {
+        if !host.is_empty() {
+            omp_node_sdk::validate::host(host)?;
+        }
+        if port == 0 || port % 2 != 0 {
             return Err(format!("RIST-RTP-Port {port} muss gerade sein (RTCP = Port + 1)"));
         }
         out.push((if host.is_empty() { "0.0.0.0".to_string() } else { host.to_string() }, port));

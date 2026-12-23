@@ -150,3 +150,17 @@ func TestOptionLocalized(t *testing.T) {
 		t.Fatal("unbekannte Sprache muss den Grundtext liefern")
 	}
 }
+
+func TestValidateURLAuthority(t *testing.T) {
+	o := Option{Label: "x", Type: TypeURL}
+	for _, ok := range []string{"srt://194.1.2.3:10340", "srt://:9000", "http://host-2:8000/a", "http://[::1]:80", "rtmp://live.example.org/app"} {
+		if _, _, err := Validate(o, ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"srt://:194.1.2.3:10340", "http://194.1.2:80", "http://h:99999", "http://a b", "http://:"} {
+		if _, _, err := Validate(o, bad); err == nil {
+			t.Errorf("%s: angenommen", bad)
+		}
+	}
+}

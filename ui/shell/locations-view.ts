@@ -2,6 +2,7 @@
 // die ein Host lokal eingehängt hat (NFS/SMB/Platte). Zeigt Erreichbarkeit, Platz und Verwendung;
 // die Orte erscheinen in den Node-Einstellungen als Auswahl für Pfad-Optionen.
 
+import { setRule, validateAll } from "../kit/validate.ts";
 import { t as tt } from "./i18n.ts";
 import { apiFetch } from "./connection.ts";
 import { describeCheck, type LocationItem } from "./locations-logic.ts";
@@ -142,6 +143,7 @@ class LocationsView extends HTMLElement {
     host.addEventListener("change", () => (this.#form.hostId = host.value));
     const path = el("input", "padding:3px 6px;width:260px;font-family:monospace;");
     path.placeholder = "/mnt/medien";
+    setRule(path, "abspath");
     path.value = this.#form.path;
     path.addEventListener("input", () => (this.#form.path = path.value));
     const note = el("input", "padding:3px 6px;width:200px;");

@@ -1323,6 +1323,7 @@ class NewsCutView extends HTMLElement {
       const i = el("input", "width:90px;");
       i.type = "number";
       i.setAttribute("data-role", `nc-field-${key}`);
+      i.required = true;
       i.value = String(c[key] ?? 0);
       i.addEventListener("change", () => {
         const v = Number(i.value);
@@ -1890,6 +1891,8 @@ class NewsCutView extends HTMLElement {
       const i = el("input", "width:90px;");
       i.type = "number";
       i.setAttribute("data-role", `nc-gfx-${key}`);
+      i.required = true;
+      i.min = "0";
       i.value = String(g[key]);
       i.addEventListener("change", () => Number.isFinite(Number(i.value)) && patch({ [key]: Number(i.value) }));
       row.append(el("span", "", label), i);

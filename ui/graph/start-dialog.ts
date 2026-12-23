@@ -2,6 +2,7 @@
 // Ersetzt die Eingabefelder in der Katalogkarte und die reine Sicherheitsabfrage. Der Dialog führt den Start selbst aus (`submit`) und
 // bleibt bei einem Fehler offen, mit der Meldung des Orchestrators, damit nichts neu eingegeben werden muss.
 
+import { setRule } from "../kit/validate.ts";
 import { apiFetch } from "../shell/connection.ts";
 import { classify, type ErrorCode, helpBlock, loadErrorCodes } from "../shell/errorcodes.ts";
 import { t } from "../shell/i18n.ts";
@@ -279,6 +280,8 @@ export function openStartDialog(opts: StartDialogOptions): Promise<boolean> {
             i.type = inputKind(o) === "number" ? "number" : "text";
             if (o.min !== undefined) i.min = String(o.min);
             if (o.max !== undefined) i.max = String(o.max);
+            const rule = { host: "host", port: "port", url: "url", path: "path", int: "int", string: "", enum: "", float: "" }[o.type];
+            if (rule) setRule(i, rule);
             i.autocomplete = "off";
             i.placeholder = meaning.text ? t("flow.sd.emptyIs", { p0: meaning.text }) : o.placeholder || t("flow.sd.emptyDefault");
             control = i;

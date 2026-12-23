@@ -1,5 +1,6 @@
 // Einstellungen der Aufnahme als Formular (statt JSON): Allgemeines, Standard-Richtlinien, Zulassungsregeln, Hostbudgets, Profile.
 // Das Formular arbeitet auf einer Kopie der Konfiguration; unbekannte Felder bleiben erhalten. Der Server prüft zusätzlich.
+import { setRule } from "../../kit/validate.ts";
 import { confirmDialog, showToast, t as tt } from "../host.ts";
 import {
   cloneConfig, DEMAND_KINDS, FORMAT_PRESETS, FUNCTIONS, type HostBudget, type IngestConfig, joinArgs, LATE_MODES, newProfileId, numOrUndef, type Profile, RESOURCE_KINDS, splitArgs,
@@ -13,6 +14,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
   if (text) e.textContent = text;
   return e;
 }
+
+const ffmpegArgs = (i: HTMLInputElement): HTMLInputElement => (setRule(i, "ffmpeg"), i);
 
 export interface SettingsOptions {
   config: IngestConfig;
@@ -278,7 +281,7 @@ export function openSettingsForm(o: SettingsOptions): void {
       const cg = grid();
       cg.append(
         field(tt("ing.cfg.c.ext"), text(() => cv.ext, (v) => (cv.ext = v), ".mp4")),
-        field(tt("ing.cfg.c.args"), text(() => joinArgs(cv.args), (v) => (cv.args = splitArgs(v)), "-c:v libx264 -crf 23 -c:a aac"), tt("ing.cfg.c.args.help"), true),
+        field(tt("ing.cfg.c.args"), ffmpegArgs(text(() => joinArgs(cv.args), (v) => (cv.args = splitArgs(v)), "-c:v libx264 -crf 23 -c:a aac")), tt("ing.cfg.c.args.help"), true),
       );
       convBox.append(cg);
     };
@@ -313,6 +316,7 @@ export function openSettingsForm(o: SettingsOptions): void {
   const row = el("div", "display:flex;gap:8px;justify-content:flex-end;margin-top:4px;");
   const cancel = el("button", "", embedded ? tt("ing.discard") : tt("ing.close"));
   const save = el("button", "", tt("ing.save"));
+  save.setAttribute("data-omp-submit", "");
   save.className = "omp-btn-primary";
   cancel.addEventListener("click", () => (embedded ? o.onDiscard?.() : overlay.remove()));
   save.addEventListener("click", async () => {

@@ -12,6 +12,7 @@
 // ui/graph-Basis, kein Blockly) — ein rohes JSON-<textarea> war Teil 1s
 // bewusst dokumentierte Übergangslösung, s. dortiger docs/decisions.md-
 // Nachtrag 266, jetzt ersetzt.
+import { setRule, validateAll } from "../kit/validate.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
@@ -480,6 +481,7 @@ class ProcessView extends HTMLElement {
       hint.textContent = tt("proc.test.hint");
       const area = document.createElement("textarea");
       area.rows = 6;
+      setRule(area, "json");
       area.style.cssText = "width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:var(--omp-font-size-xs);resize:vertical;margin-bottom:var(--omp-space-3);";
       const actions = document.createElement("div");
       actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
@@ -493,7 +495,9 @@ class ProcessView extends HTMLElement {
       const go = document.createElement("button");
       go.className = "omp-btn-primary";
       go.textContent = tt("proc.test.go");
-      go.addEventListener("click", () => done(area.value));
+      go.addEventListener("click", () => {
+        if (validateAll(modal)) done(area.value);
+      });
       actions.append(cancel, go);
       modal.append(h1, hint, area, actions);
       overlay.appendChild(modal);
@@ -1470,6 +1474,7 @@ class ProcessView extends HTMLElement {
 
     const jsonArea = document.createElement("textarea");
     jsonArea.rows = 8;
+    setRule(jsonArea, "json");
     jsonArea.style.cssText =
       "width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:var(--omp-font-size-xs);" +
       "resize:vertical;margin-bottom:var(--omp-space-3);";
@@ -1486,7 +1491,9 @@ class ProcessView extends HTMLElement {
     const startBtn = document.createElement("button");
     startBtn.className = "omp-btn-primary";
     startBtn.textContent = tt("proc.f50fc9");
-    startBtn.addEventListener("click", () => void this.#startExecution(defId, this.#startVersionId, jsonArea.value));
+    startBtn.addEventListener("click", () => {
+      if (validateAll(modal)) void this.#startExecution(defId, this.#startVersionId, jsonArea.value);
+    });
     actions.append(cancelBtn, startBtn);
     modal.appendChild(actions);
 

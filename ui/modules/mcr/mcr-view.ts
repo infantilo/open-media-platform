@@ -982,7 +982,7 @@ class McrView extends HTMLElement {
       const ports = withKinds ? h("div", { class: "mcr-chain-head", style: "display:grid;grid-template-columns:200px repeat(6,minmax(0,1fr));gap:6px;align-items:center" }, h("span", { class: "mcr-hint" }, t("mcr.slots.ports")), port("videoIn", "Receiver 1"), port("videoOut", "Sender 1"), port("audioIn", "Receiver 2"), port("audioOut", "Sender 2"), port("dataIn", "Daten"), port("dataOut", "Daten")) : null;
       // Erweitert: Start-Umgebung-Vorlage (env), Start-Parameter (params) als JSON-Objekt, Bildobergrenze des Delay-Nodes.
       const json = (k: "env" | "params", ph: string) => {
-        const i = input(s[k] && Object.keys(s[k]!).length ? JSON.stringify(s[k]) : "", { placeholder: ph });
+        const i = input(s[k] && Object.keys(s[k]!).length ? JSON.stringify(s[k]) : "", { placeholder: ph, "data-omp-rule": "object" });
         i.disabled = !this.#isAdmin;
         i.title = t(`mcr.slots.${k}Hint`);
         i.addEventListener("input", () => {

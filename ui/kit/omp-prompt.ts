@@ -1,4 +1,5 @@
 import { t } from "../shell/i18n.ts";
+import { fieldError, markInvalid, setRule } from "./validate.ts";
 // <omp-prompt> + promptDialog() — Ersatz für window.prompt(): modales Overlay mit einer Texteingabe im Stil von
 // <omp-confirm>. Löst mit dem Text (OK / Enter) oder null (Abbrechen / Escape / Klick auf den Hintergrund) auf;
 // danach entfernt sich das Element selbst. Bundles ohne Shell-Import nutzen das Element per `resolve`-Event
@@ -47,9 +48,9 @@ export class OmpPrompt extends HTMLElement {
     this.#okBtn = shadow.querySelector("button.ok")!;
     shadow.querySelector(".backdrop")!.addEventListener("click", () => this.#resolve(null));
     this.#cancelBtn.addEventListener("click", () => this.#resolve(null));
-    this.#okBtn.addEventListener("click", () => this.#resolve(this.#input.value));
+    this.#okBtn.addEventListener("click", () => this.#accept());
     this.#input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") this.#resolve(this.#input.value);
+      if (ev.key === "Enter") this.#accept();
     });
   }
 
@@ -57,6 +58,8 @@ export class OmpPrompt extends HTMLElement {
     this.#cancelBtn.textContent = this.getAttribute("cancel-label") || t("kit.cancel");
     this.#okBtn.textContent = this.getAttribute("ok-label") || t("kit.ok");
     this.#input.value = this.getAttribute("value") ?? "";
+    const rule = this.getAttribute("rule");
+    if (rule) setRule(this.#input, rule);
     this.#input.focus();
     this.#input.select();
     document.addEventListener("keydown", this.#onKeyDown);
@@ -64,6 +67,12 @@ export class OmpPrompt extends HTMLElement {
 
   disconnectedCallback() {
     document.removeEventListener("keydown", this.#onKeyDown);
+  }
+
+  #accept() {
+    const error = fieldError(this.#input);
+    if (error) markInvalid(this.#input, error);
+    else this.#resolve(this.#input.value);
   }
 
   #onKeyDown = (ev: KeyboardEvent) => {
@@ -84,6 +93,8 @@ export interface PromptDialogOptions {
   initial?: string;
   okLabel?: string;
   cancelLabel?: string;
+  /** Prüfregel aus `validate.ts`, z. B. `number` oder `url:srt`. */
+  rule?: string;
 }
 
 export function promptDialog(message: string, opts: PromptDialogOptions = {}): Promise<string | null> {
@@ -91,6 +102,7 @@ export function promptDialog(message: string, opts: PromptDialogOptions = {}): P
     const el = document.createElement("omp-prompt");
     el.textContent = message;
     if (opts.initial) el.setAttribute("value", opts.initial);
+    if (opts.rule) el.setAttribute("rule", opts.rule);
     if (opts.okLabel) el.setAttribute("ok-label", opts.okLabel);
     if (opts.cancelLabel) el.setAttribute("cancel-label", opts.cancelLabel);
     el.addEventListener(

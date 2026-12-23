@@ -10,6 +10,7 @@ import { essenceView, FIELDS as REDUNDANCY_FIELDS, redundantEssences, type Essen
 import { TallyBoard, tallyLabel } from "./tally-logic.ts";
 import { t as tt, tLoose } from "../shell/i18n.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
+import { clearInvalid, markRejected } from "../kit/validate.ts";
 import { originBadge, originDetails } from "../kit/catalog-origin.ts";
 import { workflowLook } from "./workflow-status-logic.ts";
 import { DEFAULT_DOMAIN, domainColor, type DomainInfo, domainZones, hasNamedDomains, domainTabText, hostChipLabel, hostSummary, instanceDomain, instanceSandboxed, instanceTargetDomain, workflowDomainZone } from "./domain-view-logic.ts";
@@ -7631,6 +7632,11 @@ export class FlowCanvas extends HTMLElement {
         numberField.type = "number";
         numberField.value = String(value ?? 0);
         numberField.style.width = "56px";
+        if (range) {
+          numberField.min = String(range.min);
+          numberField.max = String(range.max);
+        }
+        numberField.required = true;
 
         const commit = (raw: string) => {
           slider.value = raw;
@@ -7701,8 +7707,21 @@ export class FlowCanvas extends HTMLElement {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ value: newValue }),
       });
-      if (res.ok) return;
+      const field = wrapper.querySelector<HTMLInputElement>('input:not([type="range"]), select');
+      if (res.ok) {
+        if (field) clearInvalid(field);
+        return;
+      }
       const text = await res.text();
+      // Abgelehnter Wert (400): die Eingabe bleibt stehen, rot und mit Grund, damit man sie korrigieren kann.
+      if (res.status === 400 && field && (param.type === "string" || param.type === "number")) {
+        let reason = text;
+        try {
+          reason = (JSON.parse(text) as { error?: string }).error || text;
+        } catch { /* Klartext */ }
+        markRejected(field, reason === "invalid value" ? tt("val.rejected") : reason);
+        return;
+      }
       this.#showToast(tt("flow.418e13", { p0: param.name, p1: text || res.status }));
     } catch (err) {
       this.#showToast(tt("flow.418e13", { p0: param.name, p1: err }));
@@ -7717,7 +7736,8 @@ export class FlowCanvas extends HTMLElement {
     if (method.args.length > 0) {
       body = {};
       for (const arg of method.args) {
-        const raw = await promptDialog(tt("flow.a5a7f7", { p0: arg.name, p1: arg.type }), { okLabel: tt("kit.ok") });
+        const rule = arg.type === "number" ? "number" : arg.type === "boolean" ? "bool" : undefined;
+        const raw = await promptDialog(tt("flow.a5a7f7", { p0: arg.name, p1: arg.type }), { okLabel: tt("kit.ok"), rule });
         if (raw === null) return; // Abbruch
         body[arg.name] = arg.type === "number" ? Number(raw) : arg.type === "boolean" ? raw === "true" : raw;
       }

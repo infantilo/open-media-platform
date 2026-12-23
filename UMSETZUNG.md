@@ -8013,3 +8013,23 @@ Im Bearbeiten-Modus anlegen, öffnen, umbenennen, auflösen, gestoppt wie laufen
 Dabei behoben: Das Formular im Reiter „Workflows“ verwarf beim Speichern Felder, die es nicht kennt (Schnittstelle, Rollen-Umgebung).
 **Geprüft:** Go- und Deno-Tests; im Headless-Browser verschachtelt anlegen (Taste und Knopf), speichern, neu laden, umbenennen,
 auflösen, laufend gruppieren; Export und Import. **Nicht geprüft:** das geänderte Formular im Browser.
+
+## Kapitel 126: Eingaben prüfen (Issue #37, Nutzerauftrag 2026-12-23, **gebaut; Parameterfeld und Baustein im Browser geprüft**)
+
+Kein Eingabefeld soll falsche Werte still annehmen: entweder lässt sich der Wert nicht übernehmen, oder er ist rot markiert
+und begründet.
+
+**Oberfläche** (`ui/kit/validate.ts`, installiert über `ui/kit/index.ts` in Shell und Node-Oberflächen): je Dokument und
+Shadow-Root Capture-Listener. Ungültiges erreicht die `change`-Handler nicht; Hauptknöpfe (`omp-btn-primary`,
+`mcr-btn-primary`, `primary`, `data-omp-submit`, `data-role$=save`) lösen erst bei stimmigem Bereich aus.
+**Neues Feld:** Zahlen/Datum/Zeit mit passendem `type`, `min`, `max`; Textfelder mit Form bekommen `setRule(feld, "…")`
+(Regeln stehen am Kopf von `check`). `${…}`-Variablen in Prozessschritten bleiben erlaubt.
+
+**Server:** `SetError::Rejected(Grund)` im Node-SDK (HTTP 400 mit Klartext, IS-12 `ParameterError`); abgelehnte Werte
+schreibbarer Parameter antworten auch ohne Grund mit 400 statt 404. Gemeinsame Adressprüfung `omp_node_sdk::validate`
+(Contribution, Stream-Ausgabe, HLS-Quelle); Startoptionen vom Typ URL prüfen Servername und Port (`nodeoptions`).
+
+**Geprüft:** Rust-, Go- und Deno-Tests; Baustein in Chromium; Fall aus dem Issue live (API und Flow-Editor).
+**Nicht geprüft:** die übrigen Ansichten einzeln im Browser. **Offen:** eigenständige Handy-Seiten
+(`omp-webrtc-gateway`), Intercom-Sprechstelle; Gründe im Klartext liefern bisher nur Contribution, Stream-Ausgabe und
+Normalizer, andere Nodes melden „Wert vom Node abgelehnt“. Laufende Release-Binaries brauchen `make release`.

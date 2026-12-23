@@ -145,6 +145,7 @@ class QcProfilesView extends HTMLElement {
     const row = el("div", "display:flex;gap:8px;justify-content:flex-end;margin-top:8px;");
     const cancel = el("button", BTN, tt("rv.cancel"));
     const save = el("button", BTN, tt("rv.save"));
+    save.setAttribute("data-omp-submit", "");
     save.className = "omp-btn-primary";
     save.dataset.role = "qc-profile-save";
     cancel.addEventListener("click", () => overlay.remove());

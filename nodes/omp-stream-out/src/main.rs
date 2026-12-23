@@ -122,7 +122,7 @@ impl ParamStore for Store {
         }
         self.apply(name, &value).map_err(|e| {
             eprintln!("omp-stream-out: {e}");
-            SetError::Unknown
+            SetError::Rejected(e)
         })
     }
 

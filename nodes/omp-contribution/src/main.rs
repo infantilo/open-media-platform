@@ -9,13 +9,23 @@ use omp_contribution::config::{SrtMode, parse_pids, redact, validate_line_uri, v
 use omp_contribution::pipeline::{self, Settings, Shared};
 use omp_node_sdk::is04::TRANSPORT_MXL;
 use omp_node_sdk::node::FlowSpec;
-use omp_node_sdk::{Descriptor, InvokeError, LatencyInfo, LatencyRange, NodeConfig, ParamSpec, ParamStore, ParamType, SenderSpec, SetError};
+use omp_node_sdk::{Descriptor, InvokeError, LatencyInfo, LatencyRange, NodeConfig, ParamSpec, ParamStore, ParamType, Range, SenderSpec, SetError};
 use serde_json::Value;
 
 struct ContribStore {
     shared: Shared,
     flow_id: String,
     audio_flow_id: String,
+}
+
+/// SRT-Betriebsart als Auswahlliste statt freiem Text.
+fn mode_spec(name: &str) -> ParamSpec {
+    let values = [SrtMode::Caller, SrtMode::Listener, SrtMode::Rendezvous].map(|m| m.as_str().to_string()).to_vec();
+    ParamSpec { range: Some(Range::Enum { values }), ..spec(name, ParamType::Enum, false) }
+}
+
+fn num_spec(name: &str, min: f64, max: f64) -> ParamSpec {
+    ParamSpec { range: Some(Range::Number { min, max }), ..spec(name, ParamType::Number, false) }
 }
 
 fn spec(name: &str, kind: ParamType, readonly: bool) -> ParamSpec {
@@ -28,12 +38,12 @@ impl ParamStore for ContribStore {
             latency: Some(LatencyInfo { video: Some(LatencyRange { min_latency_frames: 0, max_latency_frames: 0 }), audio: None, data: None, supports_delay_compensation: false }),
             parameters: vec![
                 spec("contrib.uri", ParamType::String, false),
-                spec("contrib.mode", ParamType::String, false),
-                spec("contrib.latencyMs", ParamType::Number, false),
+                mode_spec("contrib.mode"),
+                num_spec("contrib.latencyMs", 0.0, 30000.0),
                 spec("contrib.streamId", ParamType::String, false),
                 spec("contrib.audioPids", ParamType::String, false),
                 spec("contrib.relayUri", ParamType::String, false),
-                spec("contrib.relayMode", ParamType::String, false),
+                mode_spec("contrib.relayMode"),
                 spec("contrib.transport", ParamType::String, true),
                 spec("contrib.state", ParamType::String, true),
                 spec("contrib.rttMs", ParamType::Number, true),
@@ -83,7 +93,7 @@ impl ParamStore for ContribStore {
         let s = &self.shared;
         let bad = |e: String| {
             eprintln!("omp-contribution: {e}");
-            SetError::Unknown
+            SetError::Rejected(e)
         };
         {
             let mut st = s.settings.lock().expect("lock poisoned");
