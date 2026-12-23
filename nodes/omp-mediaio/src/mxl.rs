@@ -326,7 +326,7 @@ impl MxlContext {
     }
 }
 
-fn video_flow_def(
+pub fn video_flow_def(
     flow_id: &str,
     label: &str,
     width: u32,
@@ -440,6 +440,31 @@ fn video_caps(
 /// Rückruf nach jedem geschriebenen Videobild: (Grain-Index, PTS des Bildes).
 pub type FrameHook = Box<dyn Fn(u64, Option<gst::ClockTime>) + Send>;
 
+/// Ergänzt Farbmetrik und Farblage, die ohne Angabe für Format und Größe gelten (HD: BT.709, SD: BT.601). Fehlen sie, hält der
+/// `compositor` ein gleichartiges Bild für abweichend und wandelt es in jedem Takt um — oder ein Bild in fremder Farbmetrik
+/// geht ungewandelt durch.
+pub fn name_colors(caps: &mut gst::Caps) -> Result<(), String> {
+    let info = gstreamer_video::VideoInfo::from_caps(caps).map_err(|e| format!("Caps: {e}"))?;
+    let caps = caps.make_mut();
+    caps.set("colorimetry", info.colorimetry().to_string());
+    // Ohne Farbebenen (GRAY8) gibt es keine Farblage; `to_str()` liefe dort auf einen Nullzeiger.
+    if !info.chroma_site().is_empty() {
+        caps.set("chroma-site", info.chroma_site().to_str());
+    }
+    Ok(())
+}
+
+/// Weg vom Eingangsformat nach v210 im [`MxlVideoOutput`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hop {
+    /// Ein `videoconvert`.
+    None,
+    /// RGBA → Y42B → v210.
+    Y42b,
+    /// AYUV bis zum Schreib-Thread, der direkt in das Grain wandelt.
+    Ayuv,
+}
+
 pub struct MxlVideoOutput {
     videorate: gst::Element,
     frame_hook: Arc<Mutex<Option<FrameHook>>>,
@@ -490,7 +515,7 @@ impl MxlVideoOutput {
             framerate_denominator,
             output_delay,
             false,
-            false,
+            Hop::None,
             RateMode::Videorate,
             false,
         )
@@ -521,7 +546,7 @@ impl MxlVideoOutput {
     ) -> Result<Self, String> {
         Self::new_impl(
             pipeline, upstream, context, flow_id, label, width, height, framerate_numerator, framerate_denominator,
-            output_delay, false, false, RateMode::Videorate, true,
+            output_delay, false, Hop::None, RateMode::Videorate, true,
         )
     }
 
@@ -557,7 +582,7 @@ impl MxlVideoOutput {
             framerate_denominator,
             output_delay,
             false,
-            true,
+            Hop::Y42b,
             RateMode::Videorate,
             false,
         )
@@ -599,7 +624,7 @@ impl MxlVideoOutput {
             framerate_denominator,
             output_delay,
             true,
-            false,
+            Hop::None,
             RateMode::Videorate,
             false,
         )
@@ -636,9 +661,30 @@ impl MxlVideoOutput {
             framerate_denominator,
             output_delay,
             false,
-            false,
+            Hop::None,
             rate_mode,
             false,
+        )
+    }
+
+    /// Für einen Aufrufer, dessen `upstream` AYUV liefert (Compositor des Videomischers): der Schreib-Thread wandelt direkt in
+    /// das Grain ([`crate::v210::from_ayuv`]), statt über `Y42B` und `v210` in Zwischenpuffer und dann zu kopieren. Bitgleich.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_from_ayuv(
+        pipeline: &gst::Pipeline,
+        upstream: &gst::Element,
+        context: Arc<MxlContext>,
+        flow_id: &str,
+        label: &str,
+        width: u32,
+        height: u32,
+        framerate_numerator: u32,
+        framerate_denominator: u32,
+        output_delay: Arc<AtomicU64>,
+    ) -> Result<Self, String> {
+        Self::new_impl(
+            pipeline, upstream, context, flow_id, label, width, height, framerate_numerator, framerate_denominator,
+            output_delay, false, Hop::Ayuv, RateMode::Videorate, false,
         )
     }
 
@@ -667,7 +713,7 @@ impl MxlVideoOutput {
         // gemeinsamer Blast-Radius über einen einzelnen Bool-Parameter an
         // 13 Aufrufstellen, s. dortige Doku).
         paced: bool,
-        rgba_hop: bool,
+        hop: Hop,
         rate_mode: RateMode,
         // `true`: Halbbilder, Top Field First (`interlaced_tff`) — ein Grain ist das ganze Bild mit verschränkten Zeilen.
         interlaced_tff: bool,
@@ -688,11 +734,15 @@ impl MxlVideoOutput {
             .property("max-duplication-time", 1_000_000_000u64)
             .build()
             .map_err(|e| format!("videorate: {e}"))?;
+        let ayuv = hop == Hop::Ayuv;
+        let mut sink_caps = video_caps(width, height, framerate_numerator, framerate_denominator);
+        if ayuv {
+            sink_caps.make_mut().set("format", "AYUV");
+            // Der Flow trägt keine Angabe: es gilt die übliche Farbmetrik der Größe, `videoscale` wandelt Abweichendes um.
+            name_colors(&mut sink_caps)?;
+        }
         let caps = gst::ElementFactory::make("capsfilter")
-            .property(
-                "caps",
-                video_caps(width, height, framerate_numerator, framerate_denominator),
-            )
+            .property("caps", sink_caps)
             .build()
             .map_err(|e| format!("capsfilter(v210): {e}"))?;
         // Kein fester `.name(...)` (anders als früher): `omp-ograf`
@@ -785,7 +835,7 @@ impl MxlVideoOutput {
         // Optionaler Y42B-Zwischenschritt (`new_from_rgba`): eigenes
         // `videoconvert` + `capsfilter(Y42B)` zwischen `videoscale` und dem
         // eigentlichen `videoconvert` (das dann Y42B → v210 macht).
-        let hop: Option<(gst::Element, gst::Element)> = if rgba_hop {
+        let hop: Option<(gst::Element, gst::Element)> = if hop == Hop::Y42b {
             let to_y42b = gst::ElementFactory::make("videoconvert")
                 .build()
                 .map_err(|e| format!("videoconvert (y42b hop): {e}"))?;
@@ -922,7 +972,7 @@ impl MxlVideoOutput {
         let frame_hook: Arc<Mutex<Option<FrameHook>>> = Arc::new(Mutex::new(None));
         let frame_hook_thread = frame_hook.clone();
         let time_note = TimeNote::new(&context.domain, flow_id);
-        thread::spawn(move || {
+        named_thread("mxl-video-out", move || {
             write_loop(
                 time_note,
                 &frame_hook_thread,
@@ -934,6 +984,7 @@ impl MxlVideoOutput {
                 &flowed_thread,
                 &heartbeat_thread,
                 &output_delay,
+                ayuv.then_some(width as usize),
             );
         });
 
@@ -1215,6 +1266,8 @@ fn write_loop(
     flowed: &Arc<AtomicBool>,
     heartbeat: &Arc<AtomicU64>,
     output_delay: &Arc<AtomicU64>,
+    // `Some(Breite)`: die Bilder kommen als AYUV und werden hier in das Grain gewandelt.
+    ayuv_width: Option<usize>,
 ) {
     let reference_caps = tai_reference_caps();
     let mut last_written: Option<u64> = None;
@@ -1230,11 +1283,16 @@ fn write_loop(
     // `setOutputDelay`: Bilder warten hier mit unverändertem Etikett auf ihre Bereitstellung.
     let mut delayed: crate::timebase::DelayLine<(u64, Option<gst::ClockTime>, Vec<u8>)> = Default::default();
     let period = std::time::Duration::from_nanos(1_000_000_000u64 * grain_rate.denominator.max(1) as u64 / grain_rate.numerator.max(1) as u64);
-    let mut publish = |index: u64, pts: Option<gst::ClockTime>, data: &[u8]| match grain_writer.open_grain(index) {
+    let publish = |index: u64, pts: Option<gst::ClockTime>, data: &[u8]| match grain_writer.open_grain(index) {
         Ok(mut access) => {
             let payload = access.payload_mut();
-            let n = payload.len().min(data.len());
-            payload[..n].copy_from_slice(&data[..n]);
+            match ayuv_width {
+                Some(width) => crate::v210::from_ayuv(data, payload, width),
+                None => {
+                    let n = payload.len().min(data.len());
+                    payload[..n].copy_from_slice(&data[..n]);
+                }
+            }
             let total_slices = access.total_slices();
             match access.commit(total_slices) {
                 Ok(()) => {
@@ -1991,6 +2049,48 @@ impl Drop for MxlAudioOutput {
     }
 }
 
+/// Format, in dem [`MxlVideoInput`] seine Bilder an die Pipeline gibt. Alles außer `V210` wandelt der Lese-Thread direkt aus dem
+/// gemeinsamen Speicher um (s. [`crate::v210`]): ein Durchgang statt Kopie plus `videoconvert`, bitgleiches Ergebnis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadFormat {
+    /// Unverändert (Kopie des Grains).
+    V210,
+    Ayuv,
+    Y42b,
+    /// Nur die Helligkeit als GRAY8, von 16…235 auf 0…255 aufgeweitet: die Key-Ebene eines Fill+Key-Paars als Alpha.
+    KeyGray8,
+}
+
+impl ReadFormat {
+    fn gst_name(self) -> &'static str {
+        match self {
+            Self::V210 => "v210",
+            Self::Ayuv => "AYUV",
+            Self::Y42b => "Y42B",
+            Self::KeyGray8 => "GRAY8",
+        }
+    }
+
+    fn frame_size(self, w: usize, h: usize) -> usize {
+        match self {
+            Self::V210 => crate::v210::frame_size(w, h),
+            Self::Ayuv => w * h * 4,
+            Self::Y42b => crate::v210::y42b_layout(w, h).2,
+            Self::KeyGray8 => w.next_multiple_of(4) * h,
+        }
+    }
+
+    fn convert(self, grain: &[u8], dst: &mut [u8], w: usize, h: usize) {
+        match self {
+            // Unverändert: `read_frame` kopiert ohne Umweg über den Puffervorrat.
+            Self::V210 => {}
+            Self::Ayuv => crate::v210::to_ayuv(grain, dst, w),
+            Self::Y42b => crate::v210::to_y42b(grain, dst, w, h),
+            Self::KeyGray8 => crate::v210::to_key_gray8(grain, dst, w),
+        }
+    }
+}
+
 /// MXL-Video-Eingang: Thread liest Grains und schiebt sie in ein `appsrc
 /// do-timestamp=true` (dieselbe Rolle wie PIPELINE CONTROLLERs
 /// `intervideosrc … do-timestamp=true` — verwirft die ursprüngliche
@@ -2043,9 +2143,16 @@ pub struct MxlVideoInput {
     /// Der Lese-Thread überspringt überzählige Grains VOR der Kopie nach
     /// GStreamer (~3,5 MB je 720p-v210-Bild) — für Vorschau-Verbraucher.
     pub max_fps: Arc<std::sync::atomic::AtomicI32>,
+    hold: Arc<AtomicBool>,
 }
 
 impl MxlVideoInput {
+    /// `true` hält den Bildfluss an: der Leser läuft im Takt mit, kopiert und wandelt aber nichts. Danach hat der Strom eine
+    /// Zeitlücke — der Aufrufer begrenzt `max-duplication-time` an `tail` (`videorate`), sonst füllt es sie mit Wiederholungen.
+    pub fn hold_handle(&self) -> Arc<AtomicBool> {
+        self.hold.clone()
+    }
+
     /// Für reine Anzeigezweige (Viewer-Vorschau): `videorate` gibt jedes Bild sofort weiter. Ohne `drop-only` hält es ein Bild
     /// fest, bis das nächste kommt (eine Periode Zusatzlatenz, bei 5 Bildern/s 200 ms; gemessen 2026-12-02). Nicht für Zweige,
     /// die ein lückenloses Taktraster brauchen (Mischer, Ausgänge).
@@ -2126,6 +2233,28 @@ impl MxlVideoInput {
         flow_id: &str,
         group: Option<Arc<mxl::SyncGroup>>,
     ) -> Result<Self, String> {
+        Self::new_unsynced_converted(pipeline, context, flow_id, group, |_, _| ReadFormat::V210)
+    }
+
+    /// Wie [`Self::new_unsynced`], das Ausgabeformat wählt `format(Breite, Höhe)` nach der Größe des Flows.
+    pub fn new_unsynced_as(
+        pipeline: &gst::Pipeline,
+        context: Arc<MxlContext>,
+        flow_id: &str,
+        format: impl FnOnce(u32, u32) -> ReadFormat,
+    ) -> Result<Self, String> {
+        let group = context.sync_group.clone();
+        Self::new_unsynced_converted(pipeline, context, flow_id, group, format)
+    }
+
+    /// Wie [`Self::new_unsynced_in_group`], das Ausgabeformat wählt `format(Breite, Höhe)` nach der Größe des Flows.
+    pub fn new_unsynced_converted(
+        pipeline: &gst::Pipeline,
+        context: Arc<MxlContext>,
+        flow_id: &str,
+        group: Option<Arc<mxl::SyncGroup>>,
+        format: impl FnOnce(u32, u32) -> ReadFormat,
+    ) -> Result<Self, String> {
         let flow_def_json = context
             .instance
             .get_flow_def(flow_id)
@@ -2146,6 +2275,12 @@ impl MxlVideoInput {
         let framerate_denominator = flow_def["grain_rate"]["denominator"]
             .as_i64()
             .ok_or("flow_def: grain_rate.denominator fehlt")?;
+        let format = format(width, height);
+        let mut caps = video_caps(width, height, framerate_numerator as u32, framerate_denominator as u32);
+        if format != ReadFormat::V210 {
+            caps.make_mut().set("format", format.gst_name());
+            name_colors(&mut caps)?;
+        }
 
         let appsrc = gst::ElementFactory::make("appsrc")
             .property("format", gst::Format::Time)
@@ -2153,15 +2288,7 @@ impl MxlVideoInput {
             // Zeitbasis (Nachtrag 271): PTS kommt aus dem Grain-Index
             // (read_loop), nicht aus dem Ankunftsmoment.
             .property("do-timestamp", !index_timebase_enabled())
-            .property(
-                "caps",
-                video_caps(
-                    width,
-                    height,
-                    framerate_numerator as u32,
-                    framerate_denominator as u32,
-                ),
-            )
+            .property("caps", caps)
             // Live gefundener OOM-Bug (Kapitel 15 Teil 3 Rest 2, `docs/
             // decisions.md` Nachtrag 58): ohne `leaky-type`/`max-buffers`
             // ist `appsrc`s interne Warteschlange trotz `max-bytes`
@@ -2325,7 +2452,9 @@ impl MxlVideoInput {
         let gate_thread = gate.clone();
         let max_fps = Arc::new(std::sync::atomic::AtomicI32::new(0));
         let max_fps_thread = max_fps.clone();
-        thread::spawn(move || {
+        let hold = Arc::new(AtomicBool::new(false));
+        let hold_thread = hold.clone();
+        named_thread("mxl-video-in", move || {
             read_loop(
                 &context,
                 group,
@@ -2338,6 +2467,8 @@ impl MxlVideoInput {
                 &flowed_thread,
                 &heartbeat_thread,
                 &max_fps_thread,
+                &hold_thread,
+                (format, width as usize, height as usize),
             );
         });
 
@@ -2353,6 +2484,7 @@ impl MxlVideoInput {
             heartbeat,
             gate,
             max_fps,
+            hold,
         })
     }
 
@@ -2388,6 +2520,52 @@ impl MxlVideoInput {
             }
         }
         Ok(())
+    }
+}
+
+/// Wiederverwendete Bildpuffer eines umwandelnden Lesers: je Bild neu angelegt kämen große Puffer (UHD) jedes Mal frisch vom
+/// System (Seitenfehler für jede Seite).
+struct FramePool(Option<gst::BufferPool>);
+
+impl FramePool {
+    fn new(size: usize) -> Self {
+        let pool = gst::BufferPool::new();
+        let mut config = pool.config();
+        config.set_params(None, size as u32, 0, 0);
+        let ok = pool.set_config(config).and_then(|()| pool.set_active(true));
+        if let Err(e) = &ok {
+            eprintln!("omp-mediaio(mxl): Bildpuffer-Vorrat ({size} Byte): {e}");
+        }
+        FramePool(ok.is_ok().then_some(pool))
+    }
+
+    fn buffer(&mut self, fill: impl FnOnce(&mut [u8])) -> Option<gst::Buffer> {
+        let mut buffer = self.0.as_ref()?.acquire_buffer(None).ok()?;
+        fill(buffer.get_mut()?.map_writable().ok()?.as_mut_slice());
+        Some(buffer)
+    }
+}
+
+impl Drop for FramePool {
+    fn drop(&mut self) {
+        if let Some(pool) = &self.0 {
+            let _ = pool.set_active(false);
+        }
+    }
+}
+
+/// Ein Grain als Bildpuffer im gewünschten Format; ohne Umwandlung wie bisher eine einfache Kopie.
+fn read_frame(frames: &mut Option<FramePool>, format: ReadFormat, grain: &[u8], width: usize, height: usize) -> Option<gst::Buffer> {
+    match frames {
+        Some(pool) => pool.buffer(|dst| format.convert(grain, dst, width, height)),
+        None => Some(gst::Buffer::from_slice(grain.to_vec())),
+    }
+}
+
+/// Thread mit Namen (höchstens 15 Zeichen sichtbar): in `top -H` und im Profil ist erkennbar, wem die Last gehört.
+fn named_thread(name: &str, run: impl FnOnce() + Send + 'static) {
+    if let Err(e) = thread::Builder::new().name(name.into()).spawn(run) {
+        eprintln!("omp-mediaio(mxl): Thread {name}: {e}");
     }
 }
 
@@ -2487,7 +2665,10 @@ fn read_loop(
     flowed: &Arc<AtomicBool>,
     heartbeat: &Arc<AtomicU64>,
     max_fps: &Arc<std::sync::atomic::AtomicI32>,
+    hold: &Arc<AtomicBool>,
+    (format, width, height): (ReadFormat, usize, usize),
 ) {
+    let mut frames = (format != ReadFormat::V210).then(|| FramePool::new(format.frame_size(width, height)));
     let mut last_slot: i64 = -1;
     // Letztes vom Vorschau-Takt (`max_fps`) übersprungenes Grain: bleibt der Fluss danach stehen (Schreiber pausiert, z. B.
     // Grafik AUS), wäre sonst ein älteres Bild das letzte, das der Leser ausgibt — das leere Schlussbild ginge verloren.
@@ -2598,7 +2779,16 @@ fn read_loop(
                     last_slot = slot;
                 }
                 held = None;
-                let mut buffer = gst::Buffer::from_slice(grain.payload.to_vec());
+                if hold.load(Ordering::Relaxed) {
+                    // Kein Bild gebraucht: die Zeitbasis lief mit, nur Kopie/Umwandlung und Ausgabe entfallen.
+                    flowed.store(true, Ordering::Relaxed);
+                    index += 1;
+                    continue;
+                }
+                let Some(mut buffer) = read_frame(&mut frames, format, grain.payload, width, height) else {
+                    index += 1;
+                    continue;
+                };
                 if let (Some(pts), Some(b)) = (pts, buffer.get_mut()) {
                     b.set_pts(gst::ClockTime::from_nseconds(pts));
                     b.set_duration(gst::ClockTime::from_nseconds(period_ns));
@@ -2685,7 +2875,9 @@ fn read_loop(
                         && !grain_invalid(g.flags)
                     {
                         last_pts = None;
-                        let _ = app_src.push_buffer(gst::Buffer::from_slice(g.payload.to_vec()));
+                        if let Some(b) = read_frame(&mut frames, format, g.payload, width, height) {
+                            let _ = app_src.push_buffer(b);
+                        }
                     }
                 }
                 // Noch nicht geschrieben — gleichen Index nach kurzem
@@ -3339,6 +3531,19 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
+
+    #[test]
+    fn farbangaben_je_format_und_groesse() {
+        gst::init().unwrap();
+        for (format, height, want) in [("AYUV", 720, "bt709"), ("Y42B", 576, "bt601"), ("GRAY8", 720, ""), ("GRAY8", 576, "")] {
+            let mut caps = video_caps(height * 16 / 9, height, 25, 1);
+            caps.make_mut().set("format", format);
+            name_colors(&mut caps).unwrap();
+            let s = caps.structure(0).unwrap();
+            assert!(want.is_empty() || s.get::<&str>("colorimetry") == Ok(want), "{s}");
+            assert_eq!(s.has_field("chroma-site"), !want.is_empty(), "{s}");
+        }
+    }
 
     const TEST_FLOW_ID: &str = "6f2a9c1e-6b7d-4a3a-9c1e-6b7d4a3a9c1e";
 

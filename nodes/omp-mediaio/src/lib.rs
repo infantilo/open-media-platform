@@ -57,6 +57,7 @@ pub mod diag;
 pub mod rtplabel;
 pub mod rtptime;
 pub mod timebase;
+pub mod v210;
 #[cfg(any(feature = "preview", feature = "audio-stream", feature = "pcm-stream", feature = "levels"))]
 pub mod streamauth;
 
