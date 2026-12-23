@@ -369,7 +369,7 @@ mod tests {
                 let p = ((x as f32 + 0.5 - 160.0 - m.dx) / m.zoom, (y as f32 + 0.5 - 90.0 - m.dy) / m.zoom);
                 g.px[y * w + x] = noise(p.0 + 1000.0, p.1 + 1000.0) as u8;
                 if x.abs_diff(person) < 40 && y > 40 {
-                    g.px[y * w + x] = ((x - person + 40) * 3) as u8;
+                    g.px[y * w + x] = ((x + 40 - person) * 3) as u8;
                     g.bg[y * w + x] = false;
                 }
             }
