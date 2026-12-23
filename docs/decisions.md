@@ -31242,3 +31242,17 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
 - **Keine Signaturen der Einträge, kein Siegel „geprüft“:** Vertrauen entsteht über die gewählte Quelle; ein Siegel bräuchte einen Prüfprozess und Verantwortliche.
 - **Geprüft:** Go- und Deno-Tests; Abruf der drei Beispiel-Images gegen ihre Registry; Import, Offline-Import und Entfernen mit echtem Podman und einem
   kleinen Testimage; Ansicht und Import-Dialog in Chromium mit nachgebildetem Server. **Nicht geprüft:** laufender Stack, zweiter Host, arm64, die Workflows auf GitHub.
+
+## 2026-12-23: Bild- und Tonmischer: CPU-Last und Aussetzer
+
+- **Bildmischer:** Umwandlung v210 ↔ AYUV in den Leser- und Schreiber-Threads statt über eigene Elemente; unbenutzte Eingänge werden im Leser
+  angehalten. Vorschau und Keyer bleiben angeschlossen, sonst fehlten beim Schnitt Bilder bzw. stieg die Latenz um 200 ms.
+- **Fill und Key** werden über den Zeitstempel gepaart (`keymerge`), nicht über die Reihenfolge; `alphacombine` entfällt.
+- **Schwarz nach dem Start:** Ein `compositor` mit `ignore-inactive-pads` beendet sich selbst, wenn vor dem ersten Bild eine Wartezeit abläuft. Die
+  Eigenschaft wird erst nach den ersten Programmbildern gesetzt. Der Wächter vom 2026-11-26 bleibt.
+- **Denormalzahlen:** Audio- und Studio-Mischer bereinigen Filterzustände je Block, statt den Prozessor umzustellen (FTZ/DAZ gälte für fremden Code im selben Thread).
+- **Leselatenz im Audiomischer:** mindestens 30 ms, dafür ohne Nachregeln, solange die 40 ms Wartezeit der Mischer reichen. Vorher startete jeder Kanal
+  mit seiner eigenen Latenz und sprang unter Last; Kanäle derselben Quelle konnten um ganze Blöcke versetzt liegen.
+- **Studio-Mischer:** Der Leser schläft bis zum erwarteten Eintreffen (kleinster beobachteter Abstand); weiterhin kein blockierendes Lesen.
+- **Geprüft:** Einheiten- und Lasttests (`load_test`, ignoriert) mit echten MXL-Quellen vorher/nachher, 720p und 1080p, bis 16 Tonkanäle. **Nicht geprüft:** laufender
+  Stack, GPU-Weg, UHD, ALSA- und AES67-Geräte, Echtzeit-Priorität.

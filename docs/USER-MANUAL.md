@@ -2782,6 +2782,10 @@ chosen channel; all others are under **More…** (tabs IN, EQ, COMP, GATE, DELAY
 PAN, AUX, AUTOMIX, DUCK, AUTOMATION). Everything not bound to a channel is in
 the dialog **Global** of the header bar.
 
+If the sound clicks on a heavily loaded machine, audio blocks arrive too late:
+reduce the load or raise the waiting time of the mixer (instance option
+`OMP_AUDIO_MIX_LATENCY_MS`, default 40).
+
 ### Layout of the interface
 
 The interface is laid out like a hardware console: header bar, details of the

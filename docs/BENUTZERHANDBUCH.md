@@ -2828,6 +2828,10 @@ alle weiteren liegen unter **Mehr…** (Tabs IN, EQ, COMP, GATE, DELAY, PAN, AUX
 AUTOMIX, DUCK, AUTOMATION). Alles, was nicht an einen Kanal gebunden ist, liegt
 im Dialog **Global** der Kopfleiste.
 
+Knackst der Ton auf einem stark belasteten Rechner, kommen Tonblöcke zu spät an:
+Last senken oder die Wartezeit des Mischers erhöhen (Instanz-Option
+`OMP_AUDIO_MIX_LATENCY_MS`, Vorgabe 40).
+
 ### Aufbau der Oberfläche
 
 Die Oberfläche ist wie ein Hardware-Pult aufgebaut: Kopfzeile, Details des
