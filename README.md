@@ -34,8 +34,8 @@ been tested so far.
 
 **The nodes here need no GPU, on purpose.** They run on the CPU, so they are easy to scale out and can run on ordinary
 servers and cloud instances. That is a choice about these reference nodes, not a limit of the platform: a microservice
-that uses a GPU can be connected like any other function. Today the launcher does not yet hand a GPU to the containers it
-starts, so such a function runs as a native process or is started outside the orchestrator and registers over NMOS.
+that uses a GPU can be connected like any other function. A catalog entry can ask for a GPU (`"gpu": "nvidia"` or
+`"dri"`), on the orchestrator machine and on remote hosts; NVIDIA has not been tried on real hardware.
 
 Most engineering effort therefore goes into the orchestrator: discovery and routing, placement and multi-host operation,
 high availability (Raft cluster, clustered NATS, Patroni/etcd Postgres), auth and audit, and the tooling around it (Flow

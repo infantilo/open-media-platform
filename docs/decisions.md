@@ -31206,3 +31206,9 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
 - **Grenzen:** s. HANDBUCH §14. Access-Tokens sind nicht rückrufbar (kurze Lebensdauer), Vorgabe-`aud` ist `*`.
 - **Berichtigung:** ARCHITECTURE.md §4.6 behauptete IS-10 seit D3; D3 sind eigene HS256-Sitzungstokens.
 - **Vorfall beim Testen:** `make down` entfernte die Dev-Datenbank; aus der Sicherung vom 21.12. 09:54 wiederhergestellt.
+
+## 2026-12-23: Fremdfunktionen auf Hosts, GPU im Katalog
+
+- **Hosts:** Der Host-Agent wertet `mxlMountPath`, `keepId`, `foreign` und `gpu` aus und meldet bei Fremdfunktionen Adresse und Port der Weboberfläche zurück. Der Orchestrator speichert sie (`webHost`) und nutzt sie für Widgets, CSP und Zustandssicherung. Die Adresse wird auf Name/IP geprüft, weil sie in URLs und in die CSP geht.
+- **GPU:** nur die zwei Werte `nvidia` (CDI `nvidia.com/gpu=all`) und `dri`, keine freien Gerätepfade. Bei `dri` werden die Render-Knoten einzeln übergeben, weil `--device /dev/dri` mit Podman 4.3.1 rootless scheiterte. `keepId` und `gpu` sind Opt-ins nach `OMP_MICROSERVICE_ALLOW`.
+- **Geprüft:** Go-Tests; Start des mxl-stack Colour Correctors über den Agent-Code mit echtem Podman (Widgets über die gemeldete Adresse, NMOS-Registrierung); `dri`-Argumente mit echtem Podman. **Nicht geprüft:** zweiter Rechner im Verbund, Weg über den laufenden Orchestrator, NVIDIA.

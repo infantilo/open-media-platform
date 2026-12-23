@@ -3,6 +3,7 @@ package launcher
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/podmanrun"
 	"os"
 	"path/filepath"
 	"strings"
@@ -190,6 +191,8 @@ type CatalogEntry struct {
 	MxlMountPath string `json:"mxlMountPath,omitempty"`
 	// KeepID (nur runner:"podman"): `--userns=keep-id`, damit der Container in die Host-Domain schreiben darf (rootless Podman).
 	KeepID bool `json:"keepId,omitempty"`
+	// GPU (nur runner:"podman"): "nvidia" oder "dri", s. podmanrun.Entry.GPU.
+	GPU string `json:"gpu,omitempty"`
 	// Foreign (nur runner:"podman"): Fremdfunktion mit eigener NMOS-Node und eigener Oberfläche, die unseren Node-Contract
 	// (descriptor.json, Parameter) nicht spricht. Der Import überspringt dann die Contract-Aufnahmeprüfung; geprüft wird nur,
 	// dass das Image lokal vorhanden ist. Die Einstellungen nimmt die Funktion über ihre eigene Oberfläche entgegen.
@@ -292,6 +295,9 @@ func LoadCatalog(path string) ([]CatalogEntry, error) {
 		}
 		switch entries[i].Runner {
 		case runnerPodman:
+			if !podmanrun.ValidGPU(entries[i].GPU) {
+				return nil, fmt.Errorf("launcher: catalog entry %q: gpu must be \"nvidia\" or \"dri\"", entries[i].Type)
+			}
 			if entries[i].Image == "" {
 				return nil, fmt.Errorf("launcher: catalog entry %q (runner podman) has no image", entries[i].Type)
 			}

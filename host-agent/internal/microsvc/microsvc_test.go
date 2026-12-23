@@ -3,6 +3,7 @@ package microsvc
 import (
 	"crypto/ed25519"
 	"encoding/json"
+	"github.com/infantilo/openmediaplatform/host-agent/internal/catalog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -171,5 +172,18 @@ func TestTwoVersionsParallel(t *testing.T) {
 	}
 	if e, ok := s.Find("svc", "2"); !ok || e.Version != "2" {
 		t.Fatal("alte Version muss weiter findbar sein")
+	}
+}
+
+// GPU und keep-id sind Vertrauens-Erweiterungen: ein enger gefasster Host lehnt sie ab.
+func TestOptInsKeepIDAndGPU(t *testing.T) {
+	e := catalog.Entry{KeepID: true, GPU: "nvidia"}
+	open := &Store{allow: ParseAllow("")}
+	if err := open.checkOptIns(e); err != nil {
+		t.Fatal(err)
+	}
+	narrow := &Store{allow: ParseAllow("mxlAccess")}
+	if err := narrow.checkOptIns(e); err == nil || !strings.Contains(err.Error(), "gpu, keepId") {
+		t.Fatalf("erwartet Ablehnung, bekam %v", err)
 	}
 }

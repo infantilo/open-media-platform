@@ -843,7 +843,7 @@ verified on this dev machine.
 
 **Positioning:** the core of the project is the orchestrator. The nodes below are reference implementations and replaceable; functions are meant to come from the community or from commercial vendors as well (your own node following the node contract, §9.5, or a third-party NMOS/MXL container through a catalog entry). No commercial vendor's service has been tested yet.
 
-**GPU:** our own nodes deliberately need no GPU; they run on the CPU, which makes them easy to scale and to run on ordinary servers and cloud instances. A microservice that uses a GPU can still be connected. The launcher does not yet pass a GPU into the containers it starts, so such a service runs as a native process or is started outside and registers over NMOS.
+**GPU:** our own nodes deliberately need no GPU; they run on the CPU, which makes them easy to scale and to run on ordinary servers and cloud instances. A microservice that uses a GPU can still be connected. A catalog entry can request a GPU with `"gpu": "nvidia"` or `"dri"`, locally and on hosts (fields: `docs/funktionen/ADD-YOUR-OWN-FUNCTION.md`); NVIDIA is untested for lack of hardware.
 
 Every microservice is a standalone process (a member of the `nodes/` workspace)
 that registers itself with the orchestrator via NMOS IS-04 and describes its
@@ -1029,7 +1029,7 @@ type in its own catalog (`<state directory>/microservices/`).
 
 - **The host decides** about trust extensions of the entry. Without
   configuration it allows all (`mxlAccess`, `mediaRead`, `hostNetwork`, `extraPort`,
-  `dataDir`; user decision 2026-11-04) — the import stays admin-only, the bundle
+  `dataDir`, `keepId`, `gpu`; user decision 2026-11-04) — the import stays admin-only, the bundle
   signed, the contract check mandatory. To narrow it: `OMP_MICROSERVICE_ALLOW` on the host agent
   (comma list, e.g. `extraPort,dataDir`; `none` = no extension). If an entry demands
   more than allowed, the installation is rejected (error text in the UI), never silently weakened.

@@ -208,3 +208,31 @@ func TestTemplateLibraryMount(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildArgsGPU(t *testing.T) {
+	old := driDir
+	driDir = t.TempDir()
+	defer func() { driDir = old }()
+	node := driDir + "/renderD128"
+	join := func(gpu string) string {
+		return strings.Join(BuildArgs(Entry{Image: "img", GPU: gpu}, Params{ID: "i1"}, 4000, 0), " ")
+	}
+	if a := join(GPUNvidia); !strings.Contains(a, "--device nvidia.com/gpu=all") {
+		t.Fatal(a)
+	}
+	if a := join(GPUDri); !strings.Contains(a, "--device "+driDir+" --group-add keep-groups") {
+		t.Fatal("ohne Render-Knoten muss der Start scheitern, nicht ohne GPU laufen: " + a)
+	}
+	os.WriteFile(node, nil, 0o600)
+	if a := join(GPUDri); !strings.Contains(a, "--device "+node+" --group-add keep-groups") {
+		t.Fatal(a)
+	}
+	for _, v := range []string{"", "/dev/sda"} {
+		if a := join(v); strings.Contains(a, "--device") {
+			t.Fatalf("%q darf nichts durchreichen: %s", v, a)
+		}
+	}
+	if ValidGPU("/dev/sda") || !ValidGPU("") || !ValidGPU("nvidia") {
+		t.Fatal("ValidGPU")
+	}
+}

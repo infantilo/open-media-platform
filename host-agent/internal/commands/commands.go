@@ -208,6 +208,9 @@ type Response struct {
 	OK    bool   `json:"ok"`
 	PID   int    `json:"pid,omitempty"`
 	Error string `json:"error,omitempty"`
+	// Port/Address: Weboberfläche einer gestarteten Fremdfunktion (Katalogfeld foreign).
+	Port    int    `json:"port,omitempty"`
+	Address string `json:"address,omitempty"`
 	// Detail: Zusatzinformation bei Erfolg (z. B. Update-Ergebnis).
 	Detail string `json:"detail,omitempty"`
 }

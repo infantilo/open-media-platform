@@ -32,7 +32,16 @@ func (e *Executor) findEntry(nodeType, version string) (catalog.Entry, bool) {
 
 func podmanEntry(en catalog.Entry) podmanrun.Entry {
 	return podmanrun.Entry{Type: en.Type, Image: en.Image, Command: en.Command, Env: en.Env, MxlAccess: en.MxlAccess,
-		MediaRead: en.MediaRead, HostNetwork: en.HostNetwork, ExtraPort: en.ExtraPort, DataDir: en.DataDir}
+		MediaRead: en.MediaRead, HostNetwork: en.HostNetwork, ExtraPort: en.ExtraPort, DataDir: en.DataDir,
+		MxlMountPath: en.MxlMountPath, KeepID: en.KeepID, GPU: en.GPU}
+}
+
+// webAddress: Adresse, unter der dieser Host von außen erreichbar ist (OMP_HOST, sonst die erste Nicht-Loopback-IPv4).
+func webAddress() string {
+	if h := strings.TrimSpace(os.Getenv("OMP_HOST")); h != "" && h != "127.0.0.1" && h != "localhost" {
+		return h
+	}
+	return podmanrun.HostIP()
 }
 
 func (e *Executor) startPodman(req Request, entry catalog.Entry, extra map[string]string, ignored []string) Response {
@@ -40,7 +49,7 @@ func (e *Executor) startPodman(req Request, entry catalog.Entry, extra map[strin
 	if label == "" {
 		label = entry.Type
 	}
-	containerID, _, err := podmanrun.Run(podmanEntry(entry), podmanrun.Params{
+	containerID, port, err := podmanrun.Run(podmanEntry(entry), podmanrun.Params{
 		ID: req.InstanceID, Label: label, LaunchSecret: req.LaunchSecret, ExtraEnv: extra,
 		RegistryURL: e.registryURL, OrchestratorURL: e.orchestratorURL, NatsURL: e.natsURL,
 		AdvertiseHost: os.Getenv("OMP_HOST"), NodeAPIToken: req.NodeAPIToken, NodePeerToken: req.NodePeerToken, ServiceToken: req.ServiceToken,
@@ -79,7 +88,12 @@ func (e *Executor) startPodman(req Request, entry catalog.Entry, extra map[strin
 	if len(ignored) > 0 {
 		detail = "ignored options (not declared in this host's node-options.json): " + strings.Join(ignored, ", ")
 	}
-	return Response{OK: true, PID: podmanrun.PID(containerID), Detail: detail}
+	resp := Response{OK: true, PID: podmanrun.PID(containerID), Detail: detail}
+	if entry.Foreign {
+		// Die Fremdfunktion bringt ihre eigene Oberfläche mit: der Orchestrator braucht Adresse und Port auf diesem Host.
+		resp.Port, resp.Address = port, webAddress()
+	}
+	return resp
 }
 
 func (e *Executor) stopPodman(instanceID string, ri *runningInstance) Response {

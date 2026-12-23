@@ -662,20 +662,20 @@ func main() {
 	}
 	launcherSvc := launcher.New(catalog, cfg.RegistryURL, cfg.NodeNatsURL, launcher.NewStore(database), hub, launcherNATS, launcher.NewCatalogStore(database))
 	// Fremdfunktionen (Katalogfeld foreign): Zustandsweg /state über config/export und config/import (internal/foreignstate).
-	if fs, err := foreignstate.New(func() []int {
-		var ports []int
+	if fs, err := foreignstate.New(func() []string {
+		var targets []string
 		for _, in := range launcherSvc.List() {
 			if in.WebPort > 0 && launcherSvc.StateSync(in) {
-				ports = append(ports, in.WebPort)
+				targets = append(targets, in.WebTarget())
 			}
 		}
-		return ports
+		return targets
 	}); err != nil {
 		slog.Warn("foreignstate: nicht gestartet", "error", err)
 	} else {
 		registryClient.SetAPIBaseResolver(func(instanceID string) string {
 			if in, ok := launcherSvc.Get(instanceID); ok && in.WebPort > 0 && launcherSvc.StateSync(in) {
-				return fs.BaseURL(in.WebPort)
+				return fs.BaseURL(in.WebTarget())
 			}
 			return ""
 		})

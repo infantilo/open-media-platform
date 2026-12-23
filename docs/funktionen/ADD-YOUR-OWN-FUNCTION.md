@@ -83,6 +83,7 @@ Building your own node instead (with or without AI)? See [NODE-TUTORIAL.md](../e
 | `hostNetwork` | container runs on the host network |
 | `extraPort` | reserves the NMOS port (`{{extraPort}}`) |
 | `keepId` | lets rootless Podman write to the domain |
+| `gpu` | optional: `"nvidia"` (all NVIDIA cards via CDI, needs the NVIDIA Container Toolkit on the machine) or `"dri"` (Intel/AMD, render nodes under `/dev/dri`). Placement does not take into account whether a host has a GPU. NVIDIA is untested for lack of hardware |
 | `dataDir` | persistent data directory for settings |
 | `foreignState` | `true`: save/restore state through `config/export`/`import` (only if the function's import is stable) |
 | `NMOS_TAGS` | the tag `urn:x-omp:instance` ties the NMOS node to the instance that was started |

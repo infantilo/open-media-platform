@@ -87,6 +87,7 @@ Du willst stattdessen einen eigenen Node bauen (mit oder ohne KI)? Siehe [NODE-T
 | `hostNetwork` | Container im Host-Netz |
 | `extraPort` | reserviert den NMOS-Port (`{{extraPort}}`) |
 | `keepId` | rootless Podman darf in die Domain schreiben |
+| `gpu` | optional: `"nvidia"` (alle NVIDIA-Karten über CDI, braucht das NVIDIA Container Toolkit auf dem Rechner) oder `"dri"` (Intel/AMD, Render-Knoten unter `/dev/dri`). Die Platzierung berücksichtigt nicht, ob ein Host eine GPU hat. NVIDIA ist mangels Hardware nicht geprüft |
 | `dataDir` | dauerhaftes Datenverzeichnis für Einstellungen |
 | `foreignState` | `true`: Zustand sichern/wiederherstellen über `config/export`/`import` (nur setzen, wenn der Import der Funktion stabil läuft) |
 | `NMOS_TAGS` | Tag `urn:x-omp:instance` verbindet die NMOS-Node mit der gestarteten Instanz |

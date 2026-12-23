@@ -1617,3 +1617,30 @@ func TestCatalogOwnPackageAndOriginBackfill(t *testing.T) {
 		t.Errorf("second import = %v, want ErrCatalogTypeExists", err)
 	}
 }
+
+// Fremdfunktion auf einem Host: Port und Adresse kommen vom Agent; unbrauchbare Angaben landen nicht in URLs oder der CSP.
+func TestApplyRemoteWeb(t *testing.T) {
+	l := &Launcher{staticCatalog: []CatalogEntry{{Type: "ext", Foreign: true}, {Type: "own"}}}
+	for _, tc := range []struct {
+		typ, addr string
+		port      int
+		target    string
+	}{
+		{"ext", "10.0.0.7", 40001, "10.0.0.7:40001"},
+		{"ext", "studio2.lan", 40001, "studio2.lan:40001"},
+		{"ext", "boese; script-src *", 40001, ""},
+		{"ext", "a/b", 40001, ""},
+		{"ext", "10.0.0.7", 0, ""},
+		{"ext", "", 40001, ""},
+		{"own", "10.0.0.7", 40001, ""},
+	} {
+		in := Instance{Type: tc.typ, HostID: "h1"}
+		l.applyRemoteWeb(&in, remoteResponse{OK: true, Port: tc.port, Address: tc.addr})
+		if got := in.WebTarget(); got != tc.target {
+			t.Errorf("%s %q %d: %q, erwartet %q", tc.typ, tc.addr, tc.port, got, tc.target)
+		}
+	}
+	if got := (Instance{WebPort: 40002}).WebTarget(); got != "127.0.0.1:40002" {
+		t.Errorf("lokal: %q", got)
+	}
+}

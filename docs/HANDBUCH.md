@@ -852,7 +852,7 @@ Dev-Maschine verifizierte Konfiguration.
 
 **Einordnung:** Kern des Projekts ist der Orchestrator. Die folgenden Nodes sind Referenzimplementierungen und austauschbar; vorgesehen ist, dass Funktionen auch von der Community oder von kommerziellen Herstellern kommen (eigener Node nach dem Node-Contract, §9.5, oder fremder NMOS/MXL-Container über einen Katalogeintrag). Mit einem Dienst eines kommerziellen Herstellers ist das noch nicht geprüft.
 
-**GPU:** Die eigenen Nodes brauchen bewusst keine GPU; sie rechnen auf der CPU und lassen sich so einfach skalieren und auf gewöhnlichen Servern und Cloud-Instanzen betreiben. Ein Microservice mit GPU lässt sich trotzdem einbinden. Der Launcher reicht noch keine GPU an selbst gestartete Container durch: ein solcher Dienst läuft deshalb als nativer Prozess oder wird außerhalb gestartet und meldet sich per NMOS an.
+**GPU:** Die eigenen Nodes brauchen bewusst keine GPU; sie rechnen auf der CPU und lassen sich so einfach skalieren und auf gewöhnlichen Servern und Cloud-Instanzen betreiben. Ein Microservice mit GPU lässt sich trotzdem einbinden. Ein Katalogeintrag kann mit `"gpu": "nvidia"` oder `"dri"` eine GPU anfordern, lokal und auf Hosts (Felder: `docs/funktionen/EIGENE-FUNKTION-EINBINDEN.md`); NVIDIA ist mangels Hardware nicht geprüft.
 
 Jeder Microservice ist ein eigenständiger Prozess (`nodes/`-Workspace-
 Mitglied), der sich selbst per NMOS IS-04 beim Orchestrator anmeldet und
@@ -1048,7 +1048,7 @@ Typ in seinem eigenen Katalog (`<Zustandsverzeichnis>/microservices/`).
 
 - **Der Host entscheidet** über Vertrauens-Erweiterungen des Eintrags. Ohne
   Konfiguration erlaubt er alle (`mxlAccess`, `mediaRead`, `hostNetwork`, `extraPort`,
-  `dataDir`; Nutzerentscheidung 2026-11-04) — der Import bleibt admin-only, das Bundle
+  `dataDir`, `keepId`, `gpu`; Nutzerentscheidung 2026-11-04) — der Import bleibt admin-only, das Bundle
   signiert, der Contract-Check Pflicht. Enger fassen: `OMP_MICROSERVICE_ALLOW` am Host-Agent
   (Kommaliste, z. B. `extraPort,dataDir`; `none` = keine Erweiterung). Verlangt ein Eintrag
   mehr als erlaubt, wird die Installation abgelehnt (Fehlertext im UI), nie stillschweigend abgeschwächt.

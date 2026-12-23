@@ -28,9 +28,11 @@ import (
 	"github.com/infantilo/openmediaplatform/podmanrun"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -149,7 +151,9 @@ type NATSRequester interface {
 // PID wiedererkannte) Node-Instanz.
 type Instance struct {
 	// WebPort: Port der eigenen Weboberfläche einer Fremdfunktion (Katalogfeld foreign); 0 sonst. Die UI baut daraus den Link.
-	WebPort int    `json:"webPort,omitempty"`
+	WebPort int `json:"webPort,omitempty"`
+	// WebHost: Adresse des Hosts, auf dem diese Oberfläche läuft; leer = der Orchestrator-Rechner.
+	WebHost string `json:"webHost,omitempty"`
 	ID      string `json:"id"`
 	Type    string `json:"type"`
 	Label   string `json:"label"`
@@ -727,7 +731,7 @@ func (l *Launcher) ImportCatalogEntry(entry CatalogEntry) error {
 	if l.catalog == nil {
 		return ErrCatalogImportUnavailable
 	}
-	if entry.Type == "" || entry.Runner != runnerPodman || entry.Image == "" {
+	if entry.Type == "" || entry.Runner != runnerPodman || entry.Image == "" || !podmanrun.ValidGPU(entry.GPU) {
 		return ErrCatalogInvalidEntry
 	}
 	entry.Vendor, entry.License = strings.TrimSpace(entry.Vendor), strings.TrimSpace(entry.License)
@@ -1703,6 +1707,35 @@ func (l *Launcher) StateSync(in Instance) bool {
 	return false
 }
 
+// webHostRe: die vom Host-Agent gemeldete Adresse landet in URLs und in der CSP der Shell, deshalb nur Name oder IP.
+var webHostRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$`)
+
+// applyRemoteWeb übernimmt Port und Adresse der Weboberfläche einer auf einem Host gestarteten Fremdfunktion.
+func (l *Launcher) applyRemoteWeb(inst *Instance, resp remoteResponse) {
+	e, ok := l.findEntry(inst.Type, inst.Version)
+	if !ok || !e.Foreign {
+		return
+	}
+	if resp.Port <= 0 || resp.Port > 65535 || !webHostRe.MatchString(resp.Address) {
+		slog.Warn("launcher: host agent reported no usable web address for a third-party function (old agent?)", "id", inst.ID, "host_id", inst.HostID)
+		inst.WebPort, inst.WebHost = 0, ""
+		return
+	}
+	inst.WebPort, inst.WebHost = resp.Port, resp.Address
+}
+
+// WebTarget liefert "host:port" der Weboberfläche einer Fremdinstanz ("" = keine).
+func (in Instance) WebTarget() string {
+	if in.WebPort <= 0 {
+		return ""
+	}
+	host := in.WebHost
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, strconv.Itoa(in.WebPort))
+}
+
 // foreignWebPort: bei Fremdfunktionen ist der vorab gewählte Port der ihrer Weboberfläche ({{port}}).
 func foreignWebPort(e CatalogEntry, port int) int {
 	if e.Foreign {
@@ -2230,6 +2263,9 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 
 	started = true
 	inst := Instance{OptionsApplied: l.appliedFor(id), ID: id, Type: nodeType, Version: version, Label: label, PID: resp.PID, HostID: hostID, ExtraEnv: extraEnv, LaunchSecret: launchSecret}
+	if !unanswered {
+		l.applyRemoteWeb(&inst, resp)
+	}
 	l.mu.Lock()
 	l.instances[id] = inst
 	if err := l.persistInstanceLocked(id); err != nil {
@@ -2281,6 +2317,9 @@ type remoteResponse struct {
 	OK    bool   `json:"ok"`
 	PID   int    `json:"pid,omitempty"`
 	Error string `json:"error,omitempty"`
+	// Port/Address: Weboberfläche eines gestarteten Containers, s. applyRemoteWeb.
+	Port    int    `json:"port,omitempty"`
+	Address string `json:"address,omitempty"`
 	// Detail: Zusatzinfo (z. B. ignorierte Optionen, Pfadprüfung als JSON).
 	Detail string `json:"detail,omitempty"`
 }
@@ -3278,6 +3317,7 @@ func (l *Launcher) restoreRemoteOne(inst Instance) {
 		if err == nil && resp.OK {
 			inst.PID = resp.PID
 			inst.LaunchSecret = secret
+			l.applyRemoteWeb(&inst, resp)
 			inst.Crashed, inst.CrashMessage = false, ""
 			l.mu.Lock()
 			l.instances[inst.ID] = inst

@@ -2,7 +2,7 @@
 //
 // Snapshots, Workflow-Stop/Start und Instanz-Umzug sichern und stellen den Zustand eines Nodes über `<API-Adresse>/state` wieder her. Fremdfunktionen
 // haben diese Route nicht, bieten aber `GET /api/v1/config/export` und `POST /api/v1/config/import` an (Bedienzustand ohne Ports, Registry, Seed).
-// Der kleine Dienst hier hört nur auf 127.0.0.1, übersetzt zwischen beiden und kennt nur Ports laufender Fremdinstanzen (kein Weg zu anderen Adressen).
+// Der kleine Dienst hier hört nur auf 127.0.0.1, übersetzt zwischen beiden und kennt nur Adressen laufender Fremdinstanzen (kein Weg zu anderen Adressen).
 // Die Registry-Sicht setzt für Fremd-Nodes seine Adresse als API-Adresse (registry.Client.SetAPIBaseResolver).
 package foreignstate
 
@@ -13,7 +13,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -23,15 +22,15 @@ const maxState = 8 << 20
 
 // Service übersetzt /state in config/export bzw. config/import.
 type Service struct {
-	// Ports liefert die Web-Ports der laufenden Fremdinstanzen.
-	Ports  func() []int
-	client *http.Client
-	base   string
+	// Targets liefert "host:port" der laufenden Fremdinstanzen (lokal 127.0.0.1).
+	Targets func() []string
+	client  *http.Client
+	base    string
 }
 
 // New startet den Dienst auf 127.0.0.1 (freier Port) und liefert ihn samt Basisadresse.
-func New(ports func() []int) (*Service, error) {
-	s := &Service{Ports: ports, client: &http.Client{Timeout: 10 * time.Second}}
+func New(targets func() []string) (*Service, error) {
+	s := &Service{Targets: targets, client: &http.Client{Timeout: 10 * time.Second}}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("foreignstate: listen: %w", err)
@@ -42,31 +41,30 @@ func New(ports func() []int) (*Service, error) {
 	return s, nil
 }
 
-// BaseURL für den Fremd-Node mit Web-Port webPort (die Registry-Sicht hängt `/state` an).
-func (s *Service) BaseURL(webPort int) string { return s.base + "/" + strconv.Itoa(webPort) }
+// BaseURL für den Fremd-Node unter target ("host:port"; die Registry-Sicht hängt `/state` an).
+func (s *Service) BaseURL(target string) string { return s.base + "/" + target }
 
-func (s *Service) known(port int) bool {
-	for _, p := range s.Ports() {
-		if p == port {
+func (s *Service) known(target string) bool {
+	for _, t := range s.Targets() {
+		if t == target {
 			return true
 		}
 	}
 	return false
 }
 
-// ServeHTTP: `/<webPort>/state`; GET → {"state": <Export>}, POST {"state": <Export>} → Import.
+// ServeHTTP: `/<host:port>/state`; GET → {"state": <Export>}, POST {"state": <Export>} → Import.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if len(parts) != 2 || parts[1] != "state" {
 		http.NotFound(w, r)
 		return
 	}
-	port, err := strconv.Atoi(parts[0])
-	if err != nil || !s.known(port) {
+	if !s.known(parts[0]) {
 		http.NotFound(w, r)
 		return
 	}
-	target := fmt.Sprintf("http://127.0.0.1:%d/api/v1/config/", port)
+	target := "http://" + parts[0] + "/api/v1/config/"
 	switch r.Method {
 	case http.MethodGet:
 		resp, err := s.client.Get(target + "export")

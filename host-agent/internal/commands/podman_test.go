@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -166,4 +167,36 @@ func TestInstallBundleRejectsForeignPathAndMissingKey(t *testing.T) {
 	if r := e2.Handle(Request{Action: "catalog-list"}); r.OK {
 		t.Fatal("ohne Store muss abgelehnt werden")
 	}
+}
+
+// Fremdfunktion auf einem Host: eigener Mount-Pfad, keep-id, GPU — und der Orchestrator bekommt Adresse und Port der Oberfläche.
+func TestPodmanStartForeignReportsWebAddress(t *testing.T) {
+	dir := fakePodmanBin(t, "")
+	t.Setenv("OMP_HOST", "studio2.lan")
+	entry := catalog.Entry{Type: "ext", Runner: catalog.RunnerPodman, Image: "example.org/ext:1", MxlAccess: true,
+		MxlMountPath: "/Volumes/mxl", KeepID: true, Foreign: true, GPU: "dri", HostNetwork: true,
+		Env: map[string]string{"WEB_PORT": "{{port}}"}}
+	e := NewExecutor([]catalog.Entry{entry}, "http://127.0.0.1:8010", "", "", "h1", &fakePublisher{})
+	resp := e.Handle(Request{Action: "start", Type: "ext", InstanceID: "i1"})
+	if !resp.OK || resp.Address != "studio2.lan" || resp.Port <= 0 {
+		t.Fatalf("start: %+v", resp)
+	}
+	log, _ := os.ReadFile(filepath.Join(dir, "log"))
+	for _, want := range []string{"--userns=keep-id", ":/Volumes/mxl:z", "--group-add keep-groups", "WEB_PORT=" + strconv.Itoa(resp.Port)} {
+		if !strings.Contains(string(log), want) {
+			t.Errorf("podman-Aufruf ohne %q:\n%s", want, log)
+		}
+	}
+	e.Handle(Request{Action: "stop", InstanceID: "i1"})
+}
+
+// Ohne foreign bleiben Adresse und Port leer.
+func TestPodmanStartOwnReportsNoWebAddress(t *testing.T) {
+	fakePodmanBin(t, "")
+	e := NewExecutor([]catalog.Entry{podEntry}, "", "", "", "h1", &fakePublisher{})
+	resp := e.Handle(Request{Action: "start", Type: "svc", InstanceID: "i2"})
+	if !resp.OK || resp.Port != 0 || resp.Address != "" {
+		t.Fatalf("start: %+v", resp)
+	}
+	e.Handle(Request{Action: "stop", InstanceID: "i2"})
 }

@@ -2,8 +2,9 @@ package httpapi
 
 import (
 	"encoding/json"
-	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -12,31 +13,30 @@ import (
 // Nodes Manifest und Bundle selbst: ein Custom Element, das die Widgets als eingebettete Fenster zeigt. So landen sie wie jedes
 // Node-UI in Flow Editor und Bedienplatz.
 
-// foreignWebPort liefert den Web-Port der Fremdfunktion hinter dem Node (0: kein Fremd-Node).
-func foreignWebPort(nodes NodeLister, ls LauncherService, nodeID string) int {
+// foreignInstance liefert die Instanz der Fremdfunktion hinter dem Node (false: kein Fremd-Node).
+func foreignInstance(nodes NodeLister, ls LauncherService, nodeID string) (launcher.Instance, bool) {
 	ng, ok := nodes.(nodeGetter)
 	if !ok || ls == nil {
-		return 0
+		return launcher.Instance{}, false
 	}
 	n, found := ng.Get(nodeID)
 	if !found || n.InstanceID == "" {
-		return 0
+		return launcher.Instance{}, false
 	}
-	if inst, ok := ls.Get(n.InstanceID); ok {
-		return inst.WebPort
-	}
-	return 0
+	inst, ok := ls.Get(n.InstanceID)
+	return inst, ok && inst.WebPort > 0
 }
 
-// foreignWebPorts: Web-Ports der laufenden Fremdfunktionen (für frame-src der Shell-CSP).
-func foreignWebPorts(ls LauncherService) []int {
+// foreignWebOrigins: "host:port" der laufenden Fremdfunktionen für frame-src der Shell-CSP; leerer Host = Orchestrator-Rechner,
+// dort gilt der Name, unter dem der Browser die Shell aufruft.
+func foreignWebOrigins(ls LauncherService) []string {
 	if ls == nil {
 		return nil
 	}
-	var out []int
+	var out []string
 	for _, i := range ls.List() {
 		if i.WebPort > 0 {
-			out = append(out, i.WebPort)
+			out = append(out, i.WebHost+":"+strconv.Itoa(i.WebPort))
 		}
 	}
 	return out
@@ -45,7 +45,7 @@ func foreignWebPorts(ls LauncherService) []int {
 // foreignUIOr beantwortet ui/manifest.json und ui/bundle.js für Fremd-Nodes selbst, sonst next.
 func foreignUIOr(next http.HandlerFunc, kind string, nodes NodeLister, ls LauncherService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if foreignWebPort(nodes, ls, r.PathValue("id")) == 0 {
+		if _, ok := foreignInstance(nodes, ls, r.PathValue("id")); !ok {
 			next(w, r)
 			return
 		}
@@ -59,20 +59,20 @@ func foreignUIOr(next http.HandlerFunc, kind string, nodes NodeLister, ls Launch
 	}
 }
 
-// handleForeignUI liefert {"webPort": n} für den Fremd-Node (404, wenn es keiner ist).
+// handleForeignUI liefert {"webPort": n, "webHost": h} für den Fremd-Node (404, wenn es keiner ist).
 func handleForeignUI(nodes NodeLister, ls LauncherService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p := foreignWebPort(nodes, ls, r.PathValue("id"))
-		if p == 0 {
+		inst, ok := foreignInstance(nodes, ls, r.PathValue("id"))
+		if !ok {
 			http.Error(w, "not a foreign function", http.StatusNotFound)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		// Die Widget-Liste holt der Orchestrator selbst (gleicher Rechner, Host-Netz): der Browser braucht dafür weder CORS-Erlaubnis
+		// Die Widget-Liste holt der Orchestrator selbst: der Browser braucht dafür weder CORS-Erlaubnis
 		// noch den richtigen Ursprung. Eingebettet wird erst danach (frame-ancestors der Funktion).
-		out := map[string]any{"webPort": p, "widgets": []any{}}
+		out := map[string]any{"webPort": inst.WebPort, "webHost": inst.WebHost, "widgets": []any{}}
 		c := &http.Client{Timeout: 3 * time.Second}
-		if resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/widgets", p)); err == nil {
+		if resp, err := c.Get("http://" + inst.WebTarget() + "/widgets"); err == nil {
 			defer resp.Body.Close()
 			var ws []any
 			if resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&ws) == nil {
@@ -106,17 +106,19 @@ class OmpForeignWidgets extends HTMLElement {
     const id = this.getAttribute("node-id");
     let port = 0;
     let widgets = [];
+    let host = "";
     try {
       const r = await fetch("/api/v1/nodes/" + encodeURIComponent(id) + "/foreign-ui");
       if (!r.ok) throw new Error(String(r.status));
       const j = await r.json();
       port = j.webPort;
+      host = j.webHost || location.hostname;
       widgets = j.widgets || [];
     } catch (e) {
       this.note(tx("down") + e);
       return;
     }
-    const base = location.protocol + "//" + location.hostname + ":" + port;
+    const base = location.protocol + "//" + host + ":" + port;
     if (!widgets.length) {
       this.note(tx("nowidgets"));
       this.appendLink(base);

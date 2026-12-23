@@ -47,7 +47,27 @@ type Entry struct {
 	// TemplateLibrary hängt die Grafik-Vorlagenbibliothek des Betreibers (OMP_OGRAF_TEMPLATES, absoluter Pfad) nach
 	// /data/templates ein, damit News Cut, externer Renderer und Grafik-Container dieselben Vorlagen sehen.
 	TemplateLibrary bool
+	// GPU reicht eine Grafikkarte in den Container durch: "nvidia" (CDI, braucht das NVIDIA Container Toolkit) oder "dri"
+	// (/dev/dri, Intel/AMD). Leer = keine. Bewusst nur diese beiden Werte, keine freien Gerätepfade.
+	GPU string
 }
+
+// Erlaubte Werte des Katalogfelds gpu.
+const (
+	GPUNvidia = "nvidia"
+	GPUDri    = "dri"
+)
+
+// driDir: Verzeichnis der DRM-Geräte (Variable für Tests).
+var driDir = "/dev/dri"
+
+func renderNodes() []string {
+	n, _ := filepath.Glob(filepath.Join(driDir, "renderD*"))
+	return n
+}
+
+// ValidGPU meldet, ob v ein erlaubter Wert für Entry.GPU ist.
+func ValidGPU(v string) bool { return v == "" || v == GPUNvidia || v == GPUDri }
 
 // Params sind die Laufzeitwerte eines Starts.
 type Params struct {
@@ -337,6 +357,22 @@ func BuildArgs(e Entry, p Params, port, extraPort int) []string {
 	args := []string{"run", "-d", "--rm", "--name", "omp-" + p.ID}
 	if e.KeepID {
 		args = append(args, "--userns=keep-id")
+	}
+	switch e.GPU {
+	case GPUNvidia:
+		args = append(args, "--device", "nvidia.com/gpu=all")
+	case GPUDri:
+		// keep-groups: ohne die Zusatzgruppen (render/video) darf ein rootless Container /dev/dri nicht öffnen.
+		// Jeden Render-Knoten einzeln: `--device /dev/dri` (Verzeichnis) scheiterte mit Podman 4.3.1 rootless
+		// ("no devices found"). Ohne Knoten bleibt das Verzeichnis stehen, damit der Start mit Fehler endet statt ohne GPU.
+		nodes := renderNodes()
+		if len(nodes) == 0 {
+			nodes = []string{driDir}
+		}
+		for _, n := range nodes {
+			args = append(args, "--device", n)
+		}
+		args = append(args, "--group-add", "keep-groups")
 	}
 	mxlTarget := ""
 	domainName := merged[DomainNameKey]

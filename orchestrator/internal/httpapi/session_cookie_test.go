@@ -146,14 +146,14 @@ func TestShellCSPAllowsFramesOnlyFromTheUIOrigin(t *testing.T) {
 }
 
 func TestShellCSPAllowsOnlyForeignWidgetPorts(t *testing.T) {
-	h := func(ports []int) string {
+	h := func(origins []string) string {
 		rec := httptest.NewRecorder()
-		withShellSecurityHeaders("", func() []int { return ports }, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})).
+		withShellSecurityHeaders("", func() []string { return origins }, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})).
 			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://penguin:8000/", nil))
 		return rec.Header().Get("Content-Security-Policy")
 	}
-	csp := h([]int{40001, 40002})
-	if !strings.Contains(csp, "frame-src 'self' http://penguin:40001 http://penguin:40002") || strings.Contains(csp, ":*") {
+	csp := h([]string{":40001", "10.0.0.7:40002"})
+	if !strings.Contains(csp, "frame-src 'self' http://penguin:40001 http://10.0.0.7:40002") || strings.Contains(csp, ":*") {
 		t.Fatal(csp)
 	}
 	if csp := h(nil); strings.Contains(csp, "frame-src") {

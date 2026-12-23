@@ -93,7 +93,7 @@ Alle vier lassen sich später durch einen Durchleitungsweg über den Orchestrato
 ## Grenzen
 
 - Das Instanz-Tag `urn:x-omp:instance` setzt der Katalogeintrag über `NMOS_TAGS` (Platzhalter `{{instance}}`); Instanzen aus älteren Importen ohne dieses Tag erscheinen als manuell gestartet, bis der Eintrag neu importiert und die Instanz neu gestartet wird.
-- Auf entfernten Hosts werden die Felder `mxlMountPath`, `keepId` und `foreign` noch nicht ausgewertet.
+- **Auf entfernten Hosts** (seit 23.12.2026) gelten `mxlMountPath`, `keepId`, `foreign` und `gpu` wie lokal. Voraussetzungen: Host-Agent dieses Stands; früher auf dem Host installierte Bundles neu installieren (der alte Stand kennt die Felder nicht); wer `OMP_MICROSERVICE_ALLOW` gesetzt hat, ergänzt `keepId` bzw. `gpu`. Die Oberfläche der Funktion lädt der Browser direkt vom Host, er muss ihn also erreichen (über einen SSH-Tunnel zum Orchestrator allein nicht); Adresse ist `OMP_HOST` des Agents, sonst dessen erste Netzwerkadresse. `OMP_WIDGET_ORIGINS` gilt je Rechner. Antwortet der Agent beim Start nicht rechtzeitig, fehlt der Link zur Oberfläche bis zum nächsten Neustart der Instanz. Geprüft ist der Start über den Agent-Code mit echtem Podman auf einem Rechner, **nicht** ein zweiter Rechner im Verbund.
 - Die Funktionen sind Proofs of Concept laut ihrer eigenen Dokumentation; im Zweifel gilt deren README.
 
 ## Verbindungen und gespeicherter Zustand

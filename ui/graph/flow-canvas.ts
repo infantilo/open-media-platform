@@ -7080,17 +7080,19 @@ export class FlowCanvas extends HTMLElement {
   }
 
   /** Web-Port der eigenen Oberfläche, wenn der Node eine Fremdfunktion ist (Instanz mit gleichem Namen), sonst 0. */
-  async #foreignWebPort(nodeId: string): Promise<number> {
+  async #foreignWeb(nodeId: string): Promise<{ port: number; host: string }> {
+    const none = { port: 0, host: "" };
     try {
       const node = this.#graph.nodes.find((n) => n.id === nodeId);
       const res = await apiFetch("/api/v1/instances");
-      if (!res.ok || !node) return 0;
-      const list = (await res.json()) as { id: string; label: string; webPort?: number }[];
+      if (!res.ok || !node) return none;
+      const list = (await res.json()) as { id: string; label: string; webPort?: number; webHost?: string }[];
       // Zuordnung über das Instanz-Tag (NMOS_TAGS im Katalogeintrag); ältere Instanzen ohne Tag: über den Namen.
       const byId = node.instanceId ? list.find((i) => i.webPort && i.id === node.instanceId) : undefined;
-      return (byId ?? list.find((i) => i.webPort && i.label === node.label))?.webPort ?? 0;
+      const inst = byId ?? list.find((i) => i.webPort && i.label === node.label);
+      return inst?.webPort ? { port: inst.webPort, host: inst.webHost || location.hostname } : none;
     } catch {
-      return 0;
+      return none;
     }
   }
 
@@ -7104,12 +7106,12 @@ export class FlowCanvas extends HTMLElement {
       this.#panelContent.replaceChildren();
       this.#panelContent.appendChild(this.#panelButtonBar(nodeId));
       const p = document.createElement("p");
-      const foreignPort = await this.#foreignWebPort(nodeId);
-      if (foreignPort) {
+      const foreign = await this.#foreignWeb(nodeId);
+      if (foreign.port) {
         // Fremdfunktion ohne Node-Contract: keine Parameter hier, aber eine eigene Weboberfläche.
         p.textContent = tt("flow.foreign1");
         const a = document.createElement("a");
-        a.href = `${location.protocol}//${location.hostname}:${foreignPort}/`;
+        a.href = `${location.protocol}//${foreign.host}:${foreign.port}/`;
         a.target = "_blank";
         a.rel = "noopener";
         a.textContent = tt("flow.foreign2");

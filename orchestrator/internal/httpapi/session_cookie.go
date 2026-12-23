@@ -3,7 +3,6 @@ package httpapi
 import (
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -61,8 +60,8 @@ const shellCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsaf
 	"connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // withShellSecurityHeaders setzt CSP und Begleitkopfzeilen auf die ausgelieferte Shell (nicht auf die API: Antworten von Nodes können eigene Seiten tragen).
-// foreignPorts: Web-Ports der laufenden Fremdfunktionen (Katalogfeld foreign). Genau diese Ports desselben Rechners darf die Shell einbetten.
-func withShellSecurityHeaders(uiPort string, foreignPorts func() []int, nodeHosts func() []string, next http.Handler) http.Handler {
+// foreignOrigins: "host:port" der laufenden Fremdfunktionen (Katalogfeld foreign), leerer Host = dieser Rechner. Genau diese darf die Shell einbetten.
+func withShellSecurityHeaders(uiPort string, foreignOrigins func() []string, nodeHosts func() []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		host := r.Host
@@ -79,9 +78,12 @@ func withShellSecurityHeaders(uiPort string, foreignPorts func() []int, nodeHost
 				frames += " http://" + host + ":" + uiPort + " https://" + host + ":" + uiPort
 			}
 		}
-		if foreignPorts != nil {
-			for _, p := range foreignPorts() {
-				frames += " http://" + host + ":" + strconv.Itoa(p)
+		if foreignOrigins != nil {
+			for _, o := range foreignOrigins() {
+				if strings.HasPrefix(o, ":") {
+					o = host + o
+				}
+				frames += " http://" + o
 			}
 		}
 		if nodeHosts != nil {

@@ -22,13 +22,8 @@ func TestStateMapsToConfigExportImport(t *testing.T) {
 		}
 	}))
 	defer fn.Close()
-	port := fn.Listener.Addr().(interface{ String() string }).String()
-	port = port[strings.LastIndex(port, ":")+1:]
-	var p int
-	for _, c := range port {
-		p = p*10 + int(c-'0')
-	}
-	s := &Service{Ports: func() []int { return []int{p} }, client: http.DefaultClient}
+	port := fn.Listener.Addr().String() // "127.0.0.1:<port>", auf einem entfernten Host entsprechend dessen Adresse
+	s := &Service{Targets: func() []string { return []string{port} }, client: http.DefaultClient}
 	front := httptest.NewServer(s)
 	defer front.Close()
 
@@ -45,7 +40,7 @@ func TestStateMapsToConfigExportImport(t *testing.T) {
 		t.Fatalf("POST: %d %q", resp.StatusCode, imported)
 	}
 	// unbekannter Port, falscher Pfad, falsche Form: nie weiterleiten
-	for _, u := range []string{"/1/state", "/" + port + "/other", "/abc/state"} {
+	for _, u := range []string{"/127.0.0.1:1/state", "/" + port + "/other", "/abc/state"} {
 		if r, _ := http.Get(front.URL + u); r.StatusCode != 404 {
 			t.Errorf("%s: %d", u, r.StatusCode)
 		}

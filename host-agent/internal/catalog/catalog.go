@@ -26,6 +26,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/podmanrun"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,6 +59,11 @@ type Entry struct {
 	HostNetwork bool   `json:"hostNetwork,omitempty"`
 	ExtraPort   bool   `json:"extraPort,omitempty"`
 	DataDir     string `json:"dataDir,omitempty"`
+	// Spiegel der gleichnamigen Felder von launcher.CatalogEntry (Fremdfunktionen, GPU).
+	MxlMountPath string `json:"mxlMountPath,omitempty"`
+	KeepID       bool   `json:"keepId,omitempty"`
+	Foreign      bool   `json:"foreign,omitempty"`
+	GPU          string `json:"gpu,omitempty"`
 	// Realtime: CPU-Pinning/Priorität (Handbuch Kap. 10), s. commands/realtime.go.
 	Realtime *Realtime `json:"realtime,omitempty"`
 }
@@ -100,6 +106,9 @@ func Load(path string) ([]Entry, error) {
 		}
 		switch entries[i].Runner {
 		case RunnerPodman:
+			if !podmanrun.ValidGPU(entries[i].GPU) {
+				return nil, fmt.Errorf("catalog: entry %q: gpu must be \"nvidia\" or \"dri\"", entries[i].Type)
+			}
 			if entries[i].Image == "" {
 				return nil, fmt.Errorf("catalog: entry %q (runner podman) has no image", entries[i].Type)
 			}

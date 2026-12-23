@@ -5,7 +5,7 @@
 //     Installationen). Er wird einmalig per signiertem Kommando hinterlegt (catalog-trust) oder per Datei vorgegeben.
 //     Ein anderer Schlüssel ersetzt ihn nicht stillschweigend.
 //   - Der Host entscheidet über Vertrauens-Erweiterungen des Eintrags (mxlAccess, mediaRead, hostNetwork, extraPort,
-//     dataDir) per lokaler Allowlist. Verlangt ein Eintrag mehr, wird die Installation abgelehnt — nie stillschweigend
+//     dataDir, keepId, gpu) per lokaler Allowlist. Verlangt ein Eintrag mehr, wird die Installation abgelehnt — nie stillschweigend
 //     abgeschwächt.
 //   - Installiert wird nur, was Signatur UND Prüfsumme des Image-Archivs besteht; erst dann `podman load`.
 package microsvc
@@ -34,12 +34,14 @@ const (
 	OptHostNetwork = "hostNetwork"
 	OptExtraPort   = "extraPort"
 	OptDataDir     = "dataDir"
+	OptKeepID      = "keepId"
+	OptGPU         = "gpu"
 )
 
 // DefaultAllow: ohne Konfiguration erlaubt ein Host alle Erweiterungen (Nutzerentscheidung 2026-11-04). Der Import ist
 // admin-only, das Bundle signiert und der Contract-Check bestanden; wer einen Host enger fassen will, setzt
 // OMP_MICROSERVICE_ALLOW (z. B. "extraPort,dataDir" oder "none" für gar keine Erweiterung).
-var DefaultAllow = []string{OptMxlAccess, OptMediaRead, OptHostNetwork, OptExtraPort, OptDataDir}
+var DefaultAllow = []string{OptMxlAccess, OptMediaRead, OptHostNetwork, OptExtraPort, OptDataDir, OptKeepID, OptGPU}
 
 // ParseAllow liest eine Kommaliste (OMP_MICROSERVICE_ALLOW); leer = DefaultAllow.
 func ParseAllow(s string) map[string]bool {
@@ -186,6 +188,9 @@ func (s *Store) Install(bundlePath string) (Installed, error) {
 	if entry.Runner != catalog.RunnerPodman || entry.Image == "" || entry.Image != m.Image {
 		return zero, errors.New("katalogeintrag muss ein Container-Eintrag mit dem Image des Manifests sein")
 	}
+	if !podmanrun.ValidGPU(entry.GPU) {
+		return zero, errors.New("katalogeintrag: gpu muss \"nvidia\" oder \"dri\" sein")
+	}
 	entry.Version = m.Version
 	if err := s.checkOptIns(entry); err != nil {
 		return zero, err
@@ -219,7 +224,7 @@ func (s *Store) checkOptIns(e catalog.Entry) error {
 	var denied []string
 	for name, want := range map[string]bool{
 		OptMxlAccess: e.MxlAccess, OptMediaRead: e.MediaRead, OptHostNetwork: e.HostNetwork,
-		OptExtraPort: e.ExtraPort, OptDataDir: e.DataDir != "",
+		OptExtraPort: e.ExtraPort, OptDataDir: e.DataDir != "", OptKeepID: e.KeepID, OptGPU: e.GPU != "",
 	} {
 		if want && !s.allow[name] {
 			denied = append(denied, name)

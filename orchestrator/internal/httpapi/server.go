@@ -1087,7 +1087,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		(&agentActions{g: g, a: a, launcher: launcherSvc, isolated: options.uiIsolation != nil, audit: options.domainAudit}).register(mux)
 	}
 
-	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []int { return foreignWebPorts(launcherSvc) }, func() []string { return NodeHosts(nodes.List()) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
+	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []string { return foreignWebOrigins(launcherSvc) }, func() []string { return NodeHosts(nodes.List()) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
 	return countRequests(reqCounters, noStoreForAPI(localizeEnglish(errorCodeHeader(agentGate(g, aiGuard, mux, supportReadOnly(g, mux))))))
 }
 
