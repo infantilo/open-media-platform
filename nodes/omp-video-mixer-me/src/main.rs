@@ -30,7 +30,10 @@ mod freeze;
 mod monitor;
 mod pip;
 #[cfg(test)]
+mod load_test;
+#[cfg(test)]
 mod pip_live_test;
+mod keymerge;
 mod pipeline;
 mod pipstate;
 mod tc;

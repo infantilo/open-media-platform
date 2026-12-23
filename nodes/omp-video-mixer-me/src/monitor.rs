@@ -89,7 +89,8 @@ pub fn start(handle: PipelineHandle, levels: usize, host: &str, shutdown: Arc<At
                 let mut enc: Option<Encoder> = None;
                 let mut last_key: Option<(Option<gst::ClockTime>, usize)> = None;
                 while !sd.load(Ordering::Relaxed) {
-                    std::thread::sleep(TICK);
+                    // Ohne Betrachter genügt ein träger Takt (sonst 100 Weckrufe/s für nichts).
+                    std::thread::sleep(if last_key.is_some() { TICK } else { TICK * 10 });
                     if !broadcaster.requested_within(ACTIVE_WINDOW) {
                         enc = None; // niemand schaut: Encoder freigeben
                         last_key = None;

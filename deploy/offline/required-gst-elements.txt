@@ -1,6 +1,5 @@
 # Elemente, die die Nodes brauchen (ohne Hardware/Optionales: decklink*, mtl_*, avvideofilter, vaapipostproc; wpesrc nur im OGraf-Container).
 aacparse
-alphacombine
 alsasink
 alsasrc
 appsink

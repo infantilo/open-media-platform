@@ -119,7 +119,7 @@ use gstreamer as gst;
 
 use crate::pip::PipPose;
 use omp_mediaio::Output;
-use omp_mediaio::mxl::{MxlContext, MxlVideoInput, MxlVideoOutput};
+use omp_mediaio::mxl::{MxlContext, MxlVideoInput, MxlVideoOutput, ReadFormat};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
@@ -899,36 +899,20 @@ fn pixel_caps(format: &str, width: u32, height: u32) -> gst::Caps {
         .build()
 }
 
-/// Caps für den Fill-Zweig einer `alphacombine`-Kombination — `format`/
-/// `colorimetry` bewusst fest verdrahtet (nicht Breite/Höhe: die kommen
-/// unverändert vom Quell-Node, z. B. `omp-ograf`s 1280×720, `videoscale`
-/// in `build_normalized_branch` skaliert danach auf `config.width`/
-/// `config.height`). `colorimetry=bt601` MUSS mit `keyfill_key_caps`
-/// übereinstimmen — live gefunden (`gst-launch-1.0`-Minimaltest):
-/// `alphacombine` verweigert sonst mit "Color range miss-match" die
-/// Verhandlung, selbst wenn Format/Auflösung sonst passen.
-fn keyfill_fill_caps() -> gst::Caps {
-    gst::Caps::builder("video/x-raw")
-        .field("format", "I420")
-        .field("colorimetry", "bt709")
-        .build()
-}
+/// Nach einer Pause des Bildflusses (`MxlVideoInput::hold_handle`) füllt `videorate` nur Lücken bis zu dieser Länge mit Wiederholungen; längere gelten
+/// als Diskontinuität (sonst käme ein Schwall alter Bilder).
+const RESUME_GAP_NS: u64 = 200_000_000;
 
-/// S. `keyfill_fill_caps` — `GRAY8` trägt die Key-Ebene (Luma als Alpha-
-/// Maske, s. `omp-ograf::pipeline::spawn_alpha_key_bridge`, das dieselbe
-/// Kodierung umgekehrt erzeugt).
-/// Aufweitung Videobereich → 0…255 für den Key (Herleitung bei `build_keyfill_tail`): 255/219 und der Versatz, der 16 auf 0 legt.
-const KEY_RANGE_CONTRAST: f64 = 1.1644;
-const KEY_RANGE_BRIGHTNESS: f64 = -0.064;
-
-fn keyfill_key_caps() -> gst::Caps {
-    // CPU-Messung 2026-11-07: bt601 zwang `videoconvert` bei den bt709-Flows zur teuren Matrixumrechnung (v210 → I420
-    // 25,2 ms statt 4,2 ms je Bild, 720p); der Key geht als I420 direkt an `alphacombine` (nimmt am Alpha-Eingang GRAY8,
-    // I420 oder NV12), die zweite Umwandlung nach GRAY8 entfällt.
-    gst::Caps::builder("video/x-raw")
-        .field("format", "I420")
-        .field("colorimetry", "bt709")
-        .build()
+/// Format, in dem der Lese-Thread die Bilder abgibt: gleich das Programmformat, bei einer größeren Quelle Y42B (wird erst
+/// verkleinert). Mit GPU-Umwandlung oder abweichendem Programmformat unverändert v210.
+fn read_format(sw: u32, sh: u32, width: u32, height: u32, hwaccel: omp_mediaio::hwaccel::HwAccel) -> ReadFormat {
+    if hwaccel.video_convert_scale_available() || program_format(hwaccel) != "AYUV" {
+        return ReadFormat::V210;
+    }
+    match sw_scale_plan(sw, sh, width, height) {
+        SwScalePlan::ScaleThenConvert => ReadFormat::Y42b,
+        SwScalePlan::ConvertOnly | SwScalePlan::ConvertThenScale => ReadFormat::Ayuv,
+    }
 }
 
 /// Löst die gewählten Keyer-Namen gegen die entdeckten Fill+Key-Paare auf und trägt die aktuelle Fill-Sender-ID ein.
@@ -946,94 +930,43 @@ fn resolve_keyer_labels(labels: &[Option<String>], inputs: &[DiscoveredKeyFill],
     changed
 }
 
-/// Baut Fill+Key-MXL-Eingänge plus `alphacombine` zu einem einzigen,
-/// alpha-tragenden `tail`-Element zusammen — Gegenstück zum synthetischen
-/// `videotestsrc pattern=solid-color` (Default ohne gewählte Quelle, s.
-/// `build`). Live per `gst-launch-1.0` verifiziert (nicht angenommen):
-/// `alphacombine` (Element `codecalpha`-Plugin, GStreamer-Bad,
-/// eigentlich für VP8/VP9-Alpha-Codecs gedacht, aber generisch nutzbar)
-/// kombiniert eine Fill- mit einer Key-Ebene zu `A420`/`AV12`, das
-/// `videoconvert` danach anstandslos nach RGBA mit echtem Pro-Pixel-Alpha
-/// wandelt — reines Broadcast-DSK-Verfahren, keine Neuerfindung.
-/// Rückgabe: das `alphacombine`-Element selbst (dient `build_normalized_
-/// branch` als `tail`, dessen `queue`-Erstglied den nötigen Puffer vor
-/// `comp` liefert — dieselbe Begründung wie bei jedem anderen Zweig,
-/// `docs/decisions.md` Nachtrag 63) sowie beide `MxlVideoInput`s (müssen
-/// über die Lebensdauer der Pipeline am Leben gehalten werden, sonst
-/// stirbt ihr `read_loop`-Thread beim `Drop`).
+/// Fill- und Key-Leser eines externen Keyers samt Paarung — müssen mit der Pipeline leben, sonst endet ihr Thread beim `Drop`.
+type KeyerInputs = (MxlVideoInput, MxlVideoInput, crate::keymerge::KeyMerge);
+
+/// Baut Fill+Key-MXL-Eingänge zu einem einzigen, alpha-tragenden `tail`-Element zusammen (`keymerge`) — Gegenstück zum
+/// synthetischen `videotestsrc pattern=solid-color` (Default ohne gewählte Quelle, s. `build`). Der Fill kommt schon als AYUV
+/// aus dem Lese-Thread, der Key als Alpha-Ebene: er läuft als Luma im Videobereich (16…235) durch MXL (so schreibt ihn
+/// `MxlVideoOutput`); ohne Aufweitung auf 0…255 käme eine deckende Grafik mit 92 % und eine durchsichtige Fläche mit 6 % an.
 fn build_keyfill_tail(
     pipeline: &gst::Pipeline,
     context: &Arc<MxlContext>,
     keyfill: &DiscoveredKeyFill,
-) -> Result<(gst::Element, MxlVideoInput, MxlVideoInput), String> {
-    // `new_unsynced()` + `activate()` erst nach vollständiger Verlinkung
-    // unten (`docs/decisions.md` Nachtrag 272, s. ausführliche Doku bei
-    // `build_source_branch`) — gleicher Bug wäre hier sonst ebenso
-    // möglich (Fill/Key-Quelle friert dauerhaft ein).
+) -> Result<(gst::Element, KeyerInputs), String> {
+    // `new_unsynced…()` + `activate()` erst nach vollständiger Verlinkung (`docs/decisions.md` Nachtrag 272, s. ausführliche
+    // Doku bei `build_source_branch`) — sonst friert die Quelle womöglich dauerhaft ein.
     // Fill+Key gehören zusammen: eigene Synchronization-Group NUR für dieses
     // Paar (Kapitel 30.4) — alle übrigen Mixer-Eingänge bleiben ungekoppelt.
     let pair_group = context.create_sync_group();
-    let fill_input = MxlVideoInput::new_unsynced_in_group(pipeline, context.clone(), &keyfill.fill_flow_id, pair_group.clone())
-        .map_err(|e| format!("MxlVideoInput(keyer-fill, {}): {e}", keyfill.fill_sender_id))?;
-    let fill_caps = gst::ElementFactory::make("capsfilter")
-        .property("caps", keyfill_fill_caps())
-        .build()
-        .map_err(|e| format!("capsfilter (keyer-fill): {e}"))?;
-    pipeline.add(&fill_caps).map_err(|e| format!("add keyer-fill caps: {e}"))?;
-    gst::Element::link(&fill_input.tail, &fill_caps).map_err(|e| format!("link keyer-fill caps: {e}"))?;
+    let read = |flow: &str, sender: &str, what: &str, format: ReadFormat| {
+        let input = MxlVideoInput::new_unsynced_converted(pipeline, context.clone(), flow, pair_group.clone(), |_, _| format)
+            .map_err(|e| format!("MxlVideoInput(keyer-{what}, {sender}): {e}"))?;
+        // Das Taktraster bildet erst der gemeinsame Zweig dahinter; hier hielte `videorate` nur jedes Bild fest (eine Bilddauer
+        // Verzug und eine zweite Referenz, `keymerge` müsste das Bild zum Beschreiben kopieren).
+        input.tail.set_property("drop-only", true);
+        Ok::<_, String>(input)
+    };
+    let fill = read(&keyfill.fill_flow_id, &keyfill.fill_sender_id, "fill", ReadFormat::Ayuv)?;
+    let key = read(&keyfill.key_flow_id, &keyfill.key_sender_id, "key", ReadFormat::KeyGray8)?;
+    let (tail, merge) = crate::keymerge::attach(pipeline, &fill.tail, &key.tail, fill.width, frame_period())?;
+    for (input, sender) in [(&fill, &keyfill.fill_sender_id), (&key, &keyfill.key_sender_id)] {
+        input.activate().map_err(|e| format!("activate MxlVideoInput(keyer, {sender}): {e}"))?;
+    }
+    Ok((tail, (fill, key, merge)))
+}
 
-    let key_input = MxlVideoInput::new_unsynced_in_group(pipeline, context.clone(), &keyfill.key_flow_id, pair_group)
-        .map_err(|e| format!("MxlVideoInput(keyer-key, {}): {e}", keyfill.key_sender_id))?;
-    let key_caps = gst::ElementFactory::make("capsfilter")
-        .property("caps", keyfill_key_caps())
-        .build()
-        .map_err(|e| format!("capsfilter (keyer-key): {e}"))?;
-    // Bereichsanpassung des Keys: der Key läuft als Luma im Videobereich (16…235) durch MXL (so schreibt ihn
-    // `MxlVideoOutput`: GRAY8 255 → v210 Y=943). `videoconvert` v210 → GRAY8 kopiert die Luma ohne Aufweitung, Alpha
-    // käme als 16…235 von 255 an (deckende Grafik ≈ 92 % statt 100 %, durchsichtige Fläche ≈ 6 % statt 0 %). Darum
-    // über I420 und `videobalance` auf 0…255 aufweiten (gemessen mit gst-launch: 0→0, 10→10, 128→128, 255→255).
-    let key_to_i420 = gst::ElementFactory::make("videoconvert").build().map_err(|e| format!("videoconvert (keyer-key range): {e}"))?;
-    let key_i420_caps = gst::ElementFactory::make("capsfilter")
-        .property("caps", gst::Caps::builder("video/x-raw").field("format", "I420").build())
-        .build()
-        .map_err(|e| format!("capsfilter (keyer-key I420): {e}"))?;
-    let key_range = gst::ElementFactory::make("videobalance")
-        .property("contrast", KEY_RANGE_CONTRAST)
-        .property("brightness", KEY_RANGE_BRIGHTNESS)
-        .build()
-        .map_err(|e| format!("videobalance (keyer-key range): {e}"))?;
-    pipeline
-        .add_many([&key_to_i420, &key_i420_caps, &key_range, &key_caps])
-        .map_err(|e| format!("add keyer-key range chain: {e}"))?;
-    gst::Element::link_many([&key_input.tail, &key_to_i420, &key_i420_caps, &key_range, &key_caps])
-        .map_err(|e| format!("link keyer-key range chain: {e}"))?;
-
-    let alphacombine = gst::ElementFactory::make("alphacombine")
-        .build()
-        .map_err(|e| format!("alphacombine: {e}"))?;
-    pipeline.add(&alphacombine).map_err(|e| format!("add alphacombine: {e}"))?;
-
-    let alpha_sink_pad = alphacombine.static_pad("sink").ok_or("alphacombine: no sink pad")?;
-    let alpha_alpha_pad = alphacombine.static_pad("alpha").ok_or("alphacombine: no alpha pad")?;
-    fill_caps
-        .static_pad("src")
-        .ok_or("keyer-fill caps: no src pad")?
-        .link(&alpha_sink_pad)
-        .map_err(|e| format!("link fill to alphacombine: {e}"))?;
-    key_caps
-        .static_pad("src")
-        .ok_or("keyer-key caps: no src pad")?
-        .link(&alpha_alpha_pad)
-        .map_err(|e| format!("link key to alphacombine: {e}"))?;
-
-    fill_input
-        .activate()
-        .map_err(|e| format!("activate MxlVideoInput(keyer-fill, {}): {e}", keyfill.fill_sender_id))?;
-    key_input
-        .activate()
-        .map_err(|e| format!("activate MxlVideoInput(keyer-key, {}): {e}", keyfill.key_sender_id))?;
-
-    Ok((alphacombine, fill_input, key_input))
+/// Dauer eines Programmbilds.
+fn frame_period() -> Duration {
+    Duration::from_nanos(1_000_000_000 * FRAMERATE_DENOMINATOR as u64 / FRAMERATE_NUMERATOR as u64)
 }
 
 /// Ein normalisierter Zweig (`videoconvert ! videoscale ! videorate !
@@ -1054,12 +987,12 @@ fn build_normalized_branch(
     name_suffix: &str,
     width: u32,
     height: u32,
-    native: Option<(u32, u32)>,
+    native: Option<(u32, u32, ReadFormat)>,
     hwaccel: omp_mediaio::hwaccel::HwAccel,
     format: &str,
 ) -> Result<(gst::Element, Vec<gst::Element>), String> {
-    if let (Some((sw, sh)), false) = (native, hwaccel.video_convert_scale_available()) {
-        return build_normalized_branch_sw(pipeline, tail, name_suffix, sw, sh, width, height, format);
+    if let (Some((sw, sh, read)), false) = (native, hwaccel.video_convert_scale_available()) {
+        return build_normalized_branch_sw(pipeline, tail, name_suffix, sw, sh, width, height, format, read);
     }
     // `queue` zwischen `tail` und der Konvertierungskette: ohne ein
     // pufferndes Element hier beantwortet keins der nachgelagerten
@@ -1098,6 +1031,7 @@ fn build_normalized_branch(
         omp_mediaio::hwaccel::build_convert_scale(pipeline, &queue, name_suffix, &format_size_caps, hwaccel)?;
 
     let videorate = gst::ElementFactory::make("videorate")
+        .property("max-duplication-time", RESUME_GAP_NS)
         .build()
         .map_err(|e| format!("videorate ({name_suffix}): {e}"))?;
     let caps = gst::ElementFactory::make("capsfilter")
@@ -1176,6 +1110,7 @@ fn raw_caps_square(format: Option<&str>, width: u32, height: u32) -> gst::Caps {
 /// Quellgröße, s. [`SwScalePlan`]. Gleiche Außenschnittstelle (letztes
 /// Element = Capsfilter mit `rgba_caps`), `videoscale` behält `add-borders`
 /// (Seitenverhältnis erhalten, Nutzerfund 2026-09-30).
+#[allow(clippy::too_many_arguments)]
 fn build_normalized_branch_sw(
     pipeline: &gst::Pipeline,
     tail: &gst::Element,
@@ -1185,6 +1120,8 @@ fn build_normalized_branch_sw(
     width: u32,
     height: u32,
     format: &str,
+    // Format, in dem `tail` die Bilder liefert (s. `read_format`).
+    read: ReadFormat,
 ) -> Result<(gst::Element, Vec<gst::Element>), String> {
     let make = |factory: &str, what: &str| -> Result<gst::Element, String> {
         gst::ElementFactory::make(factory).build().map_err(|e| format!("{factory} ({what}, {name_suffix}): {e}"))
@@ -1212,23 +1149,32 @@ fn build_normalized_branch_sw(
         .property("max-size-time", 0u64)
         .build()
         .map_err(|e| format!("queue ({name_suffix}): {e}"))?;
-    let to_y42b = make("videoconvert", "v210->Y42B")?;
-    let y42b_native = capsf(raw_caps(Some("Y42B"), sw, sh), "Y42B native")?;
-
-    let mut chain: Vec<gst::Element> = vec![pin, queue, to_y42b, y42b_native];
-    match sw_scale_plan(sw, sh, width, height) {
-        SwScalePlan::ConvertOnly => {
-            chain.push(make("videoconvert", "Y42B->RGBA")?);
+    let mut chain: Vec<gst::Element> = vec![pin, queue];
+    let plan = sw_scale_plan(sw, sh, width, height);
+    if read == ReadFormat::Ayuv {
+        // Schon im Programmformat: höchstens noch hochskalieren.
+        if plan != SwScalePlan::ConvertOnly {
+            chain.push(scaler("AYUV")?);
         }
-        SwScalePlan::ConvertThenScale => {
-            chain.push(make("videoconvert", "Y42B->RGBA")?);
-            chain.push(capsf(raw_caps(Some(format), sw, sh), "native target format")?);
-            chain.push(scaler("RGBA up")?);
+    } else {
+        if read == ReadFormat::V210 {
+            chain.push(make("videoconvert", "v210->Y42B")?);
         }
-        SwScalePlan::ScaleThenConvert => {
-            chain.push(scaler("Y42B down")?);
-            chain.push(capsf(raw_caps_square(Some("Y42B"), width, height), "Y42B target")?);
-            chain.push(make("videoconvert", "Y42B->RGBA")?);
+        chain.push(capsf(raw_caps(Some("Y42B"), sw, sh), "Y42B native")?);
+        match plan {
+            SwScalePlan::ConvertOnly => {
+                chain.push(make("videoconvert", "Y42B->RGBA")?);
+            }
+            SwScalePlan::ConvertThenScale => {
+                chain.push(make("videoconvert", "Y42B->RGBA")?);
+                chain.push(capsf(raw_caps(Some(format), sw, sh), "native target format")?);
+                chain.push(scaler("RGBA up")?);
+            }
+            SwScalePlan::ScaleThenConvert => {
+                chain.push(scaler("Y42B down")?);
+                chain.push(capsf(raw_caps_square(Some("Y42B"), width, height), "Y42B target")?);
+                chain.push(make("videoconvert", "Y42B->RGBA")?);
+            }
         }
     }
     // Nach dem CPU-Gate (`refresh_source_gates`) ist beim Wieder-Öffnen eine
@@ -1236,7 +1182,7 @@ fn build_normalized_branch_sw(
     // Duplikaten füllen (Burst, Latenz); mit Begrenzung gilt sie als
     // Diskontinuität.
     let rate = make("videorate", "rate")?;
-    rate.set_property("max-duplication-time", 200_000_000u64);
+    rate.set_property("max-duplication-time", RESUME_GAP_NS);
     chain.push(rate);
     let out_caps = capsf(pixel_caps(format, width, height), "target format")?;
     chain.push(out_caps.clone());
@@ -1370,10 +1316,7 @@ struct SourceBranch {
     /// `None` bei einem Freeze (`feeder` liefert dort die Bilder).
     mxl_input: Option<MxlVideoInput>,
     feeder: Option<StillFeeder>,
-    /// CPU-Gate (s. `refresh_source_gates`): `false` = Puffer dieses Eingangs
-    /// werden direkt hinter dem `MxlVideoInput` verworfen, bevor die teure
-    /// Konvertierung/Skalierung läuft. Nur ein Pad-Probe-Flag — kein
-    /// Element, keine Caps-Änderung, kein Relink.
+    /// CPU-Gate eines Freezes (`feeder`); ein MXL-Eingang wird über `MxlVideoInput::hold_handle` angehalten, s. `set_open`.
     gate: Arc<AtomicBool>,
     /// Root-Cause-Fund Bugliste 2026-09-25 #7-Nachbesserung: vorher fünf
     /// einzeln benannte Felder (`queue`/`videoconvert`/`videoscale`/
@@ -1395,6 +1338,17 @@ struct SourceBranch {
     chain_elements: Vec<gst::Element>,
     tee: gst::Element,
     taps: Vec<SourceTap>,
+}
+
+impl SourceBranch {
+    /// CPU-Gate (s. `refresh_source_gates`): geschlossen läuft der Leser im Takt mit, kopiert und wandelt aber kein Bild. Nur ein
+    /// Flag — kein Element, keine Caps-Änderung, kein Relink.
+    fn set_open(&self, open: bool) {
+        self.gate.store(open, Ordering::Relaxed);
+        if let Some(m) = &self.mxl_input {
+            m.hold_handle().store(!open, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Ein einzelner Abgriff eines `SourceBranch`s Richtung genau eines
@@ -1446,26 +1400,15 @@ fn build_source_branch(
     // einzigen Puffer, per `GST_DEBUG=input-selector:6,GST_EVENT:5`
     // bestätigt. `activate()` jetzt explizit erst ganz unten, NACH der
     // vollständigen Verlinkung bis zum `tee`.
-    let mxl_input = MxlVideoInput::new_unsynced(pipeline, context.clone(), read_flow_id)
+    let mut read = ReadFormat::V210;
+    let mxl_input = MxlVideoInput::new_unsynced_as(pipeline, context.clone(), read_flow_id, |sw, sh| {
+        read = read_format(sw, sh, width, height, hwaccel);
+        read
+    })
         .map_err(|e| format!("MxlVideoInput({name_suffix}, {sender_id}): {e}"))?;
-    // CPU-Gate: Start OFFEN (sicherer Ausgangszustand, bis die erste
-    // `refresh_source_gates`-Runde entscheidet). Ein Buffer-Probe, der
-    // verwirft, liefert dem Vorgänger `Ok` zurück — anders als ein
-    // geschlossenes `valve` (dokumentiert: erster Puffer auf geschlossenem
-    // Valve tötete eine Live-Quelle mit `not-linked`) und ohne dessen
-    // `drop-mode`-Falle (Standard `drop-all` verwirft auch Caps-Events).
+    // CPU-Gate: Start OFFEN, bis die erste `refresh_source_gates`-Runde entscheidet.
     let gate = Arc::new(AtomicBool::new(true));
-    if let Some(pad) = mxl_input.tail.static_pad("src") {
-        let gate_probe = gate.clone();
-        pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
-            if gate_probe.load(Ordering::Relaxed) {
-                gst::PadProbeReturn::Ok
-            } else {
-                // `Handled`, nicht `Drop`: mit gstreamer-rs und GStreamer 1.22 meldet `Drop` bei jedem Puffer „mini_object != NULL“
-                gst::PadProbeReturn::Handled
-            }
-        });
-    }
+    mxl_input.tail.set_property("max-duplication-time", RESUME_GAP_NS);
     // Zeitcode: PTS des Eingangsbildes ↔ Ursprungs-Grain der Quelle (für den bildgenauen Zeitcode am Programmausgang, `tc.rs`)
     if let (Some(bridge), Some(pad)) = (crate::tc::bridge(), mxl_input.tail.static_pad("src")) {
         let (sender, ctx) = (sender_id.to_string(), context.clone());
@@ -1485,7 +1428,7 @@ fn build_source_branch(
         name_suffix,
         width,
         height,
-        Some((mxl_input.width, mxl_input.height)),
+        Some((mxl_input.width, mxl_input.height, read)),
         hwaccel,
         program_format(hwaccel),
     ) {
@@ -1585,7 +1528,7 @@ impl StillFeeder {
         let stop = self.stop.clone();
         let gate = self.gate.clone();
         std::thread::spawn(move || {
-            let period = Duration::from_nanos(1_000_000_000 * FRAMERATE_DENOMINATOR as u64 / FRAMERATE_NUMERATOR as u64);
+            let period = frame_period();
             let mut next = Instant::now();
             while !stop.load(Ordering::Relaxed) {
                 if gate.load(Ordering::Relaxed) {
@@ -1593,9 +1536,9 @@ impl StillFeeder {
                     if let Some(m) = b.get_mut() {
                         m.set_duration(gst::ClockTime::from_nseconds(period.as_nanos() as u64));
                     }
-                    if appsrc.push_buffer(b).is_err() {
-                        break;
-                    }
+                    // Fehler sind vorübergehend (Pipeline noch nicht oder nicht mehr PLAYING): weiterlaufen bis `stop`, sonst bliebe
+                    // ein beim Neuaufbau vor PLAYING gestarteter Freeze dauerhaft schwarz.
+                    let _ = appsrc.push_buffer(b);
                 }
                 next += period;
                 let now = Instant::now();
@@ -1607,6 +1550,44 @@ impl StillFeeder {
             }
         });
     }
+}
+
+impl Drop for StillFeeder {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Schwarzbild als Live-Quelle: EIN Puffer, der in jedem Takt nur neu referenziert wird. Ein `videotestsrc` malte dasselbe Bild
+/// 25-mal je Sekunde neu (gemessen 9 % eines Kerns bei 720p, auch wenn Schwarz nirgends zu sehen war).
+fn build_black_source(width: u32, height: u32, format: &str) -> Result<StillFeeder, String> {
+    let mut caps = pixel_caps(format, width, height);
+    let pixel: [u8; 4] = match format {
+        "AYUV" => [255, 16, 128, 128],
+        "RGBA" | "BGRx" => [0, 0, 0, 255],
+        other => return Err(format!("kein Schwarz für {other}")),
+    };
+    if format == "AYUV" {
+        omp_mediaio::mxl::name_colors(&mut caps)?;
+    }
+    let appsrc = gstreamer_app::AppSrc::builder()
+        .caps(&caps)
+        .is_live(true)
+        .format(gst::Format::Time)
+        .do_timestamp(true)
+        .block(false)
+        .build();
+    // Auch bei angehaltener Pipeline kein Anwachsen (nur Referenzen auf denselben Speicher, trotzdem begrenzt).
+    appsrc.set_property("max-buffers", 3u64);
+    appsrc.set_property("max-bytes", 0u64);
+    appsrc.set_property_from_str("leaky-type", "downstream");
+    Ok(StillFeeder {
+        appsrc,
+        buffer: gst::Buffer::from_slice(pixel.repeat((width * height) as usize)),
+        stop: Arc::new(AtomicBool::new(false)),
+        started: AtomicBool::new(false),
+        gate: Arc::new(AtomicBool::new(true)),
+    })
 }
 
 /// Baut den `SourceBranch` eines Freezes: `appsrc` (RGBA, Mischer-Auflösung) → `tee`, der Feeder startet erst mit
@@ -1909,7 +1890,7 @@ struct LevelPipeline {
     /// (statt der synthetischen Test-Farbfläche) — hält deren
     /// `MxlVideoInput`s am Leben, sonst stirbt ihr `read_loop`-Thread
     /// beim `Drop` (s. `build_keyfill_tail`).
-    _keyer_keyfill: Option<(MxlVideoInput, MxlVideoInput)>,
+    _keyer_keyfill: Option<KeyerInputs>,
     /// Fill-Flow, den der Keyer gerade liest (zum Vergleich mit der aufgelösten Quelle nach einer Discovery).
     keyer_flow: Option<String>,
     flowed: Arc<AtomicBool>,
@@ -1989,6 +1970,8 @@ fn drain_bus_errors(pipeline: &gst::Pipeline) -> Vec<String> {
 /// Vor-Ebenen-Verhalten.
 struct ActivePipeline {
     pipeline: gst::Pipeline,
+    /// Schwarzbild je Ebene (Thread endet mit dem Eintrag).
+    _blacks: Vec<StillFeeder>,
     /// Nie mehr gelesen seit dem Rückbau des Highres/Lowres-Hot-Swaps
     /// (s. Moduldoku "Kapitel 15 Teil 3 (Rest 2) rückgebaut") — hält die
     /// `SourceBranch`es (und damit deren `MxlVideoInput`-Reader-Threads
@@ -2226,18 +2209,20 @@ fn is_active_pad(isel: &gst::Element, pad: Option<&gst::Pad>) -> bool {
 /// voller Bildrate nach RGBA konvertiert/skaliert — auch wenn er weder auf
 /// Programm (`isel`) noch auf Preset (`isel_bg`) lag; bei acht Eingängen
 /// liefen sechs davon umsonst. Dieses Gate lässt die Puffer eines Eingangs
-/// nur durch, solange er auf irgendeiner Ebene als `active-pad` des
-/// Programm- oder Preset-Selektors gewählt ist, plus `GATE_GRACE` danach
+/// nur durch, solange er auf irgendeiner Ebene als `active-pad` eines
+/// Selektors oder als Preset gewählt ist (sonst fehlte beim CUT das erste
+/// Bild und das alte stünde so lange), plus `GATE_GRACE` danach
 /// (und beim ersten Sehen, damit ein frisch gebauter Eingang warm startet).
 /// Wird am Anfang JEDER Schleifenrunde des Pipeline-Threads aufgerufen —
 /// also unmittelbar nach jedem Kommando (`SelectPreset` öffnet das Gate
 /// binnen eines Bildes), höchstens 500 ms nach Änderungen aus dem
 /// Auto-Transition-Thread.
-fn refresh_source_gates(p: &ActivePipeline, last_used: &mut HashMap<String, Instant>, pinned: &HashSet<&str>) {
+fn refresh_source_gates(p: &ActivePipeline, last_used: &mut HashMap<String, Instant>, pinned: &HashSet<&str>, preset: &[Option<String>]) {
     let now = Instant::now();
     for (id, branch) in &p._branches {
         // `pinned`: Ersatz-Quellen einer laufenden Übergabe bleiben warm, damit der Wechsel ein laufendes Bild vorfindet.
         let in_use = pinned.contains(id.as_str())
+            || preset.iter().flatten().any(|p| p == id)
             || p.levels.iter().any(|lvl| {
                 is_active_pad(&lvl.isel, lvl.source_pads_fg.get(id))
                     || is_active_pad(&lvl.isel_bg, lvl.source_pads_bg.get(id))
@@ -2248,7 +2233,7 @@ fn refresh_source_gates(p: &ActivePipeline, last_used: &mut HashMap<String, Inst
             *seen = now;
         }
         let open = in_use || now.duration_since(*seen) < GATE_GRACE;
-        branch.gate.store(open, Ordering::Relaxed);
+        branch.set_open(open);
     }
 }
 
@@ -2375,7 +2360,7 @@ fn build_pip_2d_chain(
     set_persp_matrix(&persp, &IDENTITY3);
     // CPU-Messung 2026-11-07: ein ausgeschalteter 2D-Slot rechnete `perspective` weiter (≈ 70 % eines Kerns je Slot, der
     // Compositor überspringt nur das Mischen bei alpha=0). Am Kettenanfang werden die Puffer deshalb verworfen, solange der
-    // Slot aus ist; `ignore-inactive-pads` (Compositor) verhindert das Warten auf das stumme Pad. Abschaltbar mit
+    // Slot aus ist; `spawn_gap_filler` verhindert das Warten auf das stumme Pad. Abschaltbar mit
     // `OMP_PIP_2D_IDLE_SKIP=0`.
     if std::env::var("OMP_PIP_2D_IDLE_SKIP").map_or(true, |v| v != "0") {
         if let Some(pad) = scale.static_pad("sink") {
@@ -2412,6 +2397,61 @@ fn apply_pose_to(comp_pad: &gst::Pad, xform: Option<&gst::Element>, pose: &PipPo
             }
         }
         None => apply_dve_box(comp_pad, &pose.bounds()),
+    }
+}
+
+/// `ignore-inactive-pads` am Compositor erst einschalten, wenn die Programmebene läuft. Von Anfang an gesetzt beendete sich die
+/// Ausgabe beim Kaltstart mitunter selbst: läuft der erste Timeout ab, bevor irgendein Pad ein Bild hat, zählt der `compositor`
+/// (GStreamer 1.22) keine einzige Ebene, hält alle für beendet und sendet EOS — das PGM blieb schwarz, bis der Wächter
+/// (`StallWatch`) neu baute.
+fn ignore_inactive_when_flowing(comp: &gst::Element, pad: &gst::Pad) {
+    let comp = comp.downgrade();
+    let first = AtomicBool::new(true);
+    pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+        // Erst beim zweiten Bild: dann ist das erste sicher angenommen.
+        if first.swap(false, Ordering::Relaxed) {
+            return gst::PadProbeReturn::Ok;
+        }
+        if let Some(c) = comp.upgrade() {
+            c.set_property("ignore-inactive-pads", true);
+        }
+        gst::PadProbeReturn::Remove
+    });
+}
+
+/// Hält das Compositor-Pad eines ausgeschalteten 2D-Slots mit GAP-Events in Gang. `ignore-inactive-pads` hilft nur, bis das Pad
+/// sein erstes Bild hatte: danach wartete der Compositor nach dem Ausschalten bei jedem Bild den ganzen Timeout ab (PGM stand
+/// ~250 ms und lief mit 200 ms mehr Verzug weiter), und beim Wiedereinschalten erschien kurz das alte Bild.
+fn spawn_gap_filler(pad: gst::Pad, live: Arc<AtomicBool>, stop: Arc<AtomicBool>) {
+    // Das Pad hatte ein Bild / hat seit dem letzten Einschalten wieder eines.
+    let (seen, fresh) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let (seen_probe, fresh_probe, live_probe) = (seen.clone(), fresh.clone(), live.clone());
+    pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+        seen_probe.store(true, Ordering::Relaxed);
+        if live_probe.load(Ordering::Relaxed) {
+            fresh_probe.store(true, Ordering::Relaxed);
+        }
+        gst::PadProbeReturn::Ok
+    });
+    let run = move || {
+        let period = frame_period();
+        let duration = gst::ClockTime::from_nseconds(period.as_nanos() as u64);
+        while !stop.load(Ordering::Relaxed) {
+            std::thread::sleep(period);
+            if !live.load(Ordering::Relaxed) {
+                fresh.store(false, Ordering::Relaxed);
+            }
+            if fresh.load(Ordering::Relaxed) || !seen.load(Ordering::Relaxed) {
+                continue;
+            }
+            let now = pad.parent_element().and_then(|e| e.current_running_time());
+            if let Some(start) = now.and_then(|n| n.checked_sub(duration)) {
+                pad.send_event(gst::event::Gap::builder(start).duration(duration).build());
+            }
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("pip-gap".into()).spawn(run) {
+        eprintln!("omp-video-mixer-me: Thread pip-gap: {e}");
     }
 }
 
@@ -2487,7 +2527,7 @@ struct PartialLevel {
     comp_bg_pad: gst::Pad,
     comp_keyer_pad: gst::Pad,
     mxl_output: MxlVideoOutput,
-    keyer_keyfill: Option<(MxlVideoInput, MxlVideoInput)>,
+    keyer_keyfill: Option<KeyerInputs>,
     keyer_flow: Option<String>,
     flowed: Arc<AtomicBool>,
     last_frame: Arc<Mutex<Option<gst::Sample>>>,
@@ -2532,6 +2572,7 @@ fn build(
     let mut black_pads_fg = Vec::with_capacity(level_count);
     // Je Ebene EIN geteiltes Schwarzbild (`tee`) für fg, bg und PIP-Fallback.
     let mut black_tees: Vec<gst::Element> = Vec::with_capacity(level_count);
+    let mut blacks: Vec<StillFeeder> = Vec::with_capacity(level_count);
     let mut black_pads_bg = Vec::with_capacity(level_count);
     for level_idx in 0..level_count {
         let isel = gst::ElementFactory::make("input-selector")
@@ -2553,16 +2594,12 @@ fn build(
         //    verfügbar, exakt wie im Vorbild (dort black auf isel UND
         //    isel_bg gespiegelt) — je Ebene unabhängig (billig, kein
         //    MXL-Reader, kein Tee-Sharing nötig).
-        // CPU-Befund 2026-10-02: früher erzeugten drei getrennte
-        // `videotestsrc` (fg, bg, PIP) je Ebene dasselbe Schwarzbild (je ~2,5 ms
-        // CPU pro Bild bei 720p). Jetzt EINE Quelle + `tee`: die Puffer werden
+        // Eine Quelle + `tee` für fg, bg und alle PIP-Slots: die Puffer werden
         // nur referenziert (kein Kopieren), jeder Verbraucher behält seine
         // eigene `queue` (s. `build_synthetic_branch`).
-        let black_src = gst::ElementFactory::make("videotestsrc")
-            .property("is-live", true)
-            .build()
-            .map_err(|e| format!("videotestsrc (black, level {level_idx}): {e}"))?;
-        black_src.set_property_from_str("pattern", "black");
+        let black = build_black_source(config.width, config.height, program_format(config.hwaccel))?;
+        let black_src: gst::Element = black.appsrc.clone().upcast();
+        blacks.push(black);
         let black_tee = gst::ElementFactory::make("tee")
             .property("allow-not-linked", true)
             .build()
@@ -2678,7 +2715,7 @@ fn build(
             // (reine Aggregator-Toleranz, kein zusätzlicher Puffer
             // in der eigentlichen Pipeline).
             .property("min-upstream-latency", 200_000_000u64)
-            .property("ignore-inactive-pads", true)
+            // `ignore-inactive-pads` erst ab dem ersten Programmbild, s. `ignore_inactive_when_flowing`.
             .build()
             .map_err(|e| format!("compositor (level {level_idx}): {e}"))?;
         pipeline
@@ -2695,6 +2732,7 @@ fn build(
         let comp_fg_pad = comp
             .request_pad_simple("sink_0")
             .ok_or_else(|| format!("comp: request sink_0 (fg) failed (level {level_idx})"))?;
+        ignore_inactive_when_flowing(&comp, &comp_fg_pad);
         comp_fg_pad.set_property("zorder", 2u32);
         comp_fg_pad.set_property("alpha", 1.0f64);
         // Deckende Programmebene (alpha 1) wird KOPIERT statt pro Pixel geblendet (`operator=source`, gemessen schneller);
@@ -2746,9 +2784,10 @@ fn build(
         // vorher gemeinsam über `build_normalized_branch` danach.
         let (keyer_caps, keyer_keyfill, keyer_flow) = match keyer_source_input {
             Some(kf) => {
-                let (tail, fill_input, key_input) = build_keyfill_tail(&pipeline, context, kf)?;
-                let (caps, _) = build_normalized_branch(&pipeline, &tail, &format!("keyer-l{level_idx}"), config.width, config.height, None, config.hwaccel, "RGBA")?;
-                (caps, Some((fill_input, key_input)), Some(kf.fill_flow_id.clone()))
+                let (tail, inputs) = build_keyfill_tail(&pipeline, context, kf)?;
+                let native = Some((inputs.0.width, inputs.0.height, ReadFormat::Ayuv));
+                let (caps, _) = build_normalized_branch(&pipeline, &tail, &format!("keyer-l{level_idx}"), config.width, config.height, native, config.hwaccel, output_format(config.hwaccel))?;
+                (caps, Some(inputs), Some(kf.fill_flow_id.clone()))
             }
             None => {
                 let keyer_src = gst::ElementFactory::make("videotestsrc")
@@ -2823,6 +2862,7 @@ fn build(
             let live = Arc::new(AtomicBool::new(false));
             if slot < config.pip_2d_slots {
                 let persp = build_pip_2d_chain(&pipeline, &isel_pip, &comp_pip_pad, level_idx, slot, config.width, config.height, live.clone())?;
+                spawn_gap_filler(comp_pip_pad.clone(), live.clone(), blacks[level_idx].stop.clone());
                 comp_pip_pad.set_property("xpos", 0i32);
                 comp_pip_pad.set_property("ypos", 0i32);
                 comp_pip_pad.set_property("width", config.width as i32);
@@ -2842,6 +2882,10 @@ fn build(
         // jede Programm-/Preset-Ebene in jedem Bild um.
         let mut comp_out = video_caps(config.width, config.height);
         comp_out.make_mut().set("format", output_format(config.hwaccel));
+        // Auch die Farbmetrik: sonst übernähme er die einer SD-Quelle (BT.601) für ein HD-Programm.
+        if output_format(config.hwaccel) == "AYUV" {
+            omp_mediaio::mxl::name_colors(&mut comp_out)?;
+        }
         let comp_out_caps = gst::ElementFactory::make("capsfilter")
             .property("caps", comp_out)
             .build()
@@ -2870,7 +2914,8 @@ fn build(
             });
         }
 
-        let mxl_output = MxlVideoOutput::new_from_rgba(
+        let new_output = if output_format(config.hwaccel) == "AYUV" { MxlVideoOutput::new_from_ayuv } else { MxlVideoOutput::new_from_rgba };
+        let mxl_output = new_output(
             &pipeline,
             &comp_out_caps,
             context.clone(),
@@ -2989,10 +3034,12 @@ fn build(
     pipeline
         .set_state(gst::State::Playing)
         .map_err(|e| format!("set state playing: {e}"))?;
+    blacks.iter().for_each(StillFeeder::start);
 
     Ok((
         ActivePipeline {
             pipeline,
+            _blacks: blacks,
             _branches: branches,
             levels,
             next_pad_index: inputs.len() + 1,
@@ -3783,7 +3830,7 @@ pub fn run(
         }
         if let Some(p) = &active {
             let pinned: HashSet<&str> = handovers.iter().map(|h| h.new.as_str()).collect();
-            refresh_source_gates(p, &mut gate_last_used, &pinned);
+            refresh_source_gates(p, &mut gate_last_used, &pinned, &preset);
         }
 
         let wait = if handovers.is_empty() { Duration::from_millis(500) } else { Duration::from_millis(40) };
@@ -4594,7 +4641,7 @@ mod letterbox_tests {
         let sink = gst::ElementFactory::make("appsink").property("sync", false).property("max-buffers", 1u32).property("drop", true).build().unwrap();
         pipeline.add_many([&src, &caps, &sink]).unwrap();
         src.link(&caps).unwrap();
-        let (tail, _els) = build_normalized_branch_sw(&pipeline, &caps, "t", sw, sh, w, h, "RGBA").expect("branch");
+        let (tail, _els) = build_normalized_branch_sw(&pipeline, &caps, "t", sw, sh, w, h, "RGBA", ReadFormat::V210).expect("branch");
         tail.link(&sink).unwrap();
         pipeline.set_state(gst::State::Playing).unwrap();
         let app: gst_app::AppSink = sink.dynamic_cast().unwrap();
