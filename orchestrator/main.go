@@ -1158,6 +1158,17 @@ func main() {
 	// Bedienzustands-Erfassung für Rollen mit Standby ab (s. failover.go).
 	launcherSvc.SetFailoverObserver(workflowSvc)
 	workflowSvc.SetHostMetrics(hostMetricsTracker)
+	hostBeats := hosts.NewBeats()
+	workflowSvc.SetHostBeats(hostBeats)
+	if nc != nil {
+		if _, err := nc.Subscribe("omp.host.*.beat", func(msg *nats.Msg) {
+			if parts := strings.Split(msg.Subject, "."); len(parts) == 4 {
+				hostBeats.Touch(parts[2])
+			}
+		}); err != nil {
+			slog.Warn("hosts: heartbeat subscribe failed, host failures are detected by telemetry only", "error", err)
+		}
+	}
 	if nc != nil {
 		workflowSvc.SetBusCheck(nc.IsConnected)
 	}

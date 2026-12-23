@@ -319,6 +319,8 @@ type Service struct {
 	autoRestored  sync.Map        // Workflow\x00Rolle → Zeitpunkt des letzten automatischen Einspielens nach Absturz (statehold.go)
 	posted        map[string]bool // s. markPosted, unter unrestoredMu
 	alert         func(kind, workflowID, name, message string)
+	hostBeats     HostBeats
+	fastRunning   sync.Map
 	// stopping: Workflows, deren runStop in diesem Prozess läuft.
 	stopping  sync.Map
 	store     workflowStore

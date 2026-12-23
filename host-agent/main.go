@@ -452,6 +452,16 @@ func main() {
 	procSampler := telemetry.NewProcessSampler()
 	ptpService := ptpServiceFromEnv(os.Getenv)
 
+	// Lebenszeichen im Sekundentakt, unabhängig von der (länger messenden) Telemetrie: damit erkennt der Orchestrator
+	// einen Host-Ausfall für die Standby-Übernahme nach Sekunden.
+	go func() {
+		beat := strings.TrimSuffix(subject, ".metrics") + ".beat"
+		for range time.Tick(time.Second) {
+			if nc.IsConnected() {
+				_ = nc.Publish(beat, nil)
+			}
+		}
+	}()
 	ticker := time.NewTicker(telemetryInterval)
 	defer ticker.Stop()
 	// Selbst-Abgrenzung (Kapitel 100 Punkt 3, Standard 30 s): erreicht der Agent den Bus länger als

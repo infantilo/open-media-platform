@@ -364,12 +364,16 @@ func (s *Service) promoteStandby(wf Workflow, primaryRole, standbyRole, trigger 
 func (s *Service) RunFailoverWatcher(ctx context.Context) {
 	ticker := time.NewTicker(failoverCheckInterval)
 	defer ticker.Stop()
+	fast := time.NewTicker(fastCheckInterval)
+	defer fast.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			s.failoverTick()
+		case <-fast.C:
+			s.fastFailoverTick()
 		}
 	}
 }
