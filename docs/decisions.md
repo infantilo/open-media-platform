@@ -31225,3 +31225,20 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
   NATS-Rechners alle abgesetzten Hosts die Sendung beenden lassen; das ist eine Betriebsentscheidung. Der
   Orchestrator-Standard für den Umzug bleibt ebenfalls (mit `fenced-only` zögen Hosts ohne Abgrenzung nie um).
 - **Offline-Paket** trägt Release/Commit/Bauzeit; `Version` bleibt `dev` (Bedeutung für das System-Update).
+
+## 2026-12-23: Funktionsverzeichnis für Funktionen Dritter (Kap. 111)
+
+- **Statische Dateien statt Dienst:** Ein Verzeichnis ist ein Git-Repository mit einer Datei je Funktion; `index.json` wird daraus erzeugt, damit sich Beiträge
+  nicht in die Quere kommen. OMP liest eine beliebige HTTPS-Adresse, einen Ordner oder eine hochgeladene Datei. Keine voreingestellte Adresse, kein automatischer Abruf.
+- **Ein Regelwerk:** Das Modul `functiondirectory/` prüft in OMP, im Werkzeug für Autoren und in der CI. Sein Modulpfad entspricht dem GitHub-Namen, damit
+  `go run …@main` ohne Installation geht. Das JSON-Schema ist nur Eingabehilfe.
+- **Kein Feld für Sonderrechte:** Der Entwurf übernahm den ganzen Katalogeintrag. Jetzt nennt `run` nur benannte Rechte; freie Mounts, Geräte und Podman-Optionen gibt
+  es nicht, `OMP_*` ist gesperrt. Unbekannte Felder machen einen Eintrag ungültig, statt still ignoriert zu werden.
+- **Bestätigt wird das Gezeigte:** Der Auftrag trägt Fingerabdruck und Rechteliste; weicht eines ab, lehnt der Server ab.
+- **Lokaler Name statt Digest-Adresse:** `podman save/load` erhält den Digest nicht. Das Image wird per Digest geholt und unter `localhost/directory/…` geführt.
+  Offline-Archive sind über die Manifestkette (Digest → Manifest → Image-ID) an den Digest gebunden.
+- **Update:** `superseded` am Katalogeintrag statt mehrdeutiger Versionen; laufende Instanzen werden nicht angefasst.
+- **Weniger Rechte für Fremdfunktionen:** Container mit `foreign` bekommen weder Startschlüssel noch NATS-Adresse, Node-API- oder Peer-Token; sie sprechen den Vertrag nicht, für den diese gedacht sind.
+- **Keine Signaturen der Einträge, kein Siegel „geprüft“:** Vertrauen entsteht über die gewählte Quelle; ein Siegel bräuchte einen Prüfprozess und Verantwortliche.
+- **Geprüft:** Go- und Deno-Tests; Abruf der drei Beispiel-Images gegen ihre Registry; Import, Offline-Import und Entfernen mit echtem Podman und einem
+  kleinen Testimage; Ansicht und Import-Dialog in Chromium mit nachgebildetem Server. **Nicht geprüft:** laufender Stack, zweiter Host, arm64, die Workflows auf GitHub.

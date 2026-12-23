@@ -1914,6 +1914,12 @@ one below the other):
   "ready", "being installed …", "Host offline – will catch up" or the error text with
   "Retry". The type can be started only on hosts where it is ready;
   "Remove" cleans up there (MANUAL §9.5).
+- **Function directory** — find media functions by other authors and import them with a few clicks. First set up a source:
+  **"Add address …"** or **"Load file …"**. Then search by name, author or kind and choose **"Import …"**. The dialog shows author, licence,
+  version, needs and ports and above all **which permissions you grant** (▲ = reaches beyond its own container, e.g. reading and writing all media
+  flows). Nothing starts before you click "Grant permissions and import"; the progress is shown above the list. Afterwards the function is
+  in the node catalog. If there is a new version, the button is called **"Update …"**; running instances keep the old one until they are restarted.
+  **Listed does not mean reviewed:** import only functions whose author you trust (MANUAL §9.5).
 - **Hosts › Software state of the hosts** — shows per host (also the orchestrator machine) which
   state it runs: build stamp of the orchestrator or host agent (release, commit, build time),
   per node type version, commit, build time (otherwise the file time, in gray) and the number of running instances,

@@ -198,7 +198,7 @@ Im Node-Katalog links steht jeder Node-Typ als Karte mit **Namen, Beschreibung u
 
 „Starten" startet die Instanz mit genau diesen Werten schon beim ersten Start (sie stehen danach als Instanz-Werte unter Administration → Einstellungen). Escape oder „Abbrechen" verwirft den Dialog. Die Instanz erscheint nach kurzer Zeit als neue Kachel auf der Arbeitsfläche und im Katalogeintrag mit CPU-/RAM-Werten und einem „Stop"-Knopf. Im Bearbeiten-Modus eines gestoppten Workflows heißt der Knopf stattdessen **„Als Rolle hinzufügen"** und fügt die Rolle ohne Dialog hinzu.
 
-Fremdfunktionen aus dem Projekt mxl-stack (Test Player, Colour Corrector, SRT Gateway) lassen sich als Container-Nodes importieren und bringen ihre eigene Weboberfläche mit: siehe `docs/funktionen/MXL-STACK-FUNKTIONEN.md`.
+Fremdfunktionen aus dem Projekt mxl-stack (Test Player, Colour Corrector, SRT Gateway) lassen sich als Container-Nodes importieren und bringen ihre eigene Weboberfläche mit: siehe `docs/funktionen/MXL-STACK-FUNKTIONEN.md`. Am einfachsten geht der Import über **Administration › Funktionsverzeichnis**.
 
 ### 2.2 Verbinden (Routing)
 
@@ -1950,6 +1950,12 @@ untereinander):
   „bereit“, „wird installiert …“, „Host offline – wird nachgezogen“ oder den Fehlertext mit
   „Erneut versuchen“. Starten lässt sich der Typ nur auf Hosts, auf denen er bereit ist;
   „Entfernen“ räumt dort auf (HANDBUCH §9.5).
+- **Funktionsverzeichnis** — Medienfunktionen anderer Autoren finden und mit wenigen Klicks importieren. Zuerst eine Quelle einrichten:
+  **„Adresse hinzufügen …“** oder **„Datei laden …“**. Danach nach Name, Autor oder Art suchen und **„Importieren …“** wählen. Der Dialog zeigt Autor, Lizenz,
+  Version, Bedarf und Ports und vor allem, **welche Rechte Sie gewähren** (▲ = wirkt über den eigenen Container hinaus, z. B. alle Medienflüsse lesen und
+  schreiben). Erst Ihr Klick auf „Rechte gewähren und importieren“ startet etwas; der Fortschritt steht über der Liste. Danach liegt die Funktion
+  im Node-Katalog. Gibt es eine neue Version, heißt der Knopf **„Aktualisieren …“**; laufende Instanzen behalten die alte bis zu ihrem Neustart.
+  **Gelistet heißt nicht geprüft:** importieren Sie nur Funktionen, deren Autor Sie vertrauen (HANDBUCH §9.5).
 - **Hosts › Software-Stand der Hosts** — zeigt je Host (auch den Orchestrator-Rechner), mit
   welchem Stand er läuft: Build-Stempel des Orchestrators bzw. Host-Agents (Release, Commit, Bauzeit),
   je Node-Typ Version, Commit, Bauzeit (sonst die Dateizeit, in Grau) und die Zahl laufender Instanzen,

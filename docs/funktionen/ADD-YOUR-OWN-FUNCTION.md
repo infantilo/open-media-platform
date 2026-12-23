@@ -1,7 +1,11 @@
 # Adding your own media function as a container node
 
-Guide for administrators and authors: how a function that does **not** speak our node contract (for example one from [mxl-stack](MXL-STACK-FUNKTIONEN.md)) runs in OpenMediaPlatform today.
-There is no directory client yet (draft: `docs/verzeichnis-entwurf/`), so an administrator adds the function by hand. The function itself is not modified.
+Guide for administrators and authors: how a function that does **not** speak our node contract (for example one from [mxl-stack](MXL-STACK-FUNKTIONEN.md)) runs in OpenMediaPlatform. The function itself is not modified.
+
+**The easiest way is the function directory:** authors describe the function in one file
+([guide](../../deploy/function-directory/CONTRIBUTING.md)), administrators import it under **Administration › Function directory**
+([MANUAL §9.5](../MANUAL.md)). The manual way described below remains for experiments and special cases.
+
 German version: [EIGENE-FUNKTION-EINBINDEN.md](EIGENE-FUNKTION-EINBINDEN.md).
 
 Building your own node instead (with or without AI)? See [NODE-TUTORIAL.md](../entwicklung/NODE-TUTORIAL.md) (German).
@@ -102,5 +106,5 @@ Complete examples: `deploy/mxl-stack/catalog.json`.
 
 ## Limits
 
-On remote hosts the fields `foreign`, `mxlMountPath` and `keepId` are not evaluated yet. Functions run on the host network without a login. Details and decisions:
+On remote hosts the fields work as they do locally; the requirements are listed under "Grenzen" in MXL-STACK-FUNKTIONEN.md (German). The web interfaces of the functions have no OMP login. Details and decisions:
 [MXL-STACK-FUNKTIONEN.md](MXL-STACK-FUNKTIONEN.md), `docs/decisions.md` (2026-12-09).

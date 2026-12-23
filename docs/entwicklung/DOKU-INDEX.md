@@ -107,26 +107,26 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7090 Kapitel 109: Ausfallfreies Hot-Standby
 7141 Kapitel 110: Eigene GStreamer-Pipeline als Node `omp-gst`
 7222 Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“)
-7228 Kapitel 112: Synchron mitlaufendes Playout zu einer Fremdliste
-7284 Kapitel 113: MCR – frei gepatchte Leitungen und dynamische Rückwege
-7315 Kapitel 114: Intercom an MCR-Events
-7332 Kapitel 103 (Teil 6): Abschottung je Workflow, weiche Größengrenze
-7340 Energie je Workflow (Schätzung, Nutzerauftrag 2026-12-03,
-7344 Vorschaubild im Kanal-Player (2026-12-03)
-7348 Schutz gegen hängende Nodes in der Oberfläche, Browser-Prüfung Abschottung, Lastmessung (2026-12-03)
-7354 Domain-Ansicht, Leser-Alarm, Mischer-Last, Rocky-10-CI (2026-12-03)
-7362 Kapitel 115: Medien-Netzüberwachung — ST 2022-7 je Weg, PTP je Host, Ansicht „Medienflüsse“
-7451 Kapitel 116: News Cut — Rohschnitt über mehrere Dateien
-7490 Kapitel 117: Prüfsignale und Messung für Latenz, A/V-Versatz und Bildqualität
-7519 Kapitel 118 — Zusammenspiel mit fremden MXL-Medienfunktionen (BCP-007-03 v1.0, BCP-004-01)
-7534 Kapitel 119: KI-Zugang über MCP — Stufe 1 Lesen, Stufe 2 Entwerfen, Stufe 3 Ausführen mit Freigabe
-7883 Kapitel 120: Virtuelle IP für den Orchestrator-Cluster
-7891 Kapitel 103 (Teil 7): Domain-Brücke automatisch aus dem Flow Editor
-7900 Kapitel 121: Fachdienste — Plattform-Schnittstelle N1–N4, News Cut als Dienst N5–N7
-7925 Kapitel 122: IS-12 / IS-14 im Node-SDK und Grouphint für Empfänger
-7945 Kapitel 123: Streaming-Ausgang, Tally nach außen (TSL UMD), Replay auf TAMS
-7962 Kapitel 124: Prozesse — Zeitplan als Auslöser und Schritt „Dateiübertragung“
-7985 Kapitel 125: Flow-Editor — Ordner für Workflows, Kategorien, „Optimal anordnen“
+7236 Kapitel 112: Synchron mitlaufendes Playout zu einer Fremdliste
+7292 Kapitel 113: MCR – frei gepatchte Leitungen und dynamische Rückwege
+7323 Kapitel 114: Intercom an MCR-Events
+7340 Kapitel 103 (Teil 6): Abschottung je Workflow, weiche Größengrenze
+7348 Energie je Workflow (Schätzung, Nutzerauftrag 2026-12-03,
+7352 Vorschaubild im Kanal-Player (2026-12-03)
+7356 Schutz gegen hängende Nodes in der Oberfläche, Browser-Prüfung Abschottung, Lastmessung (2026-12-03)
+7362 Domain-Ansicht, Leser-Alarm, Mischer-Last, Rocky-10-CI (2026-12-03)
+7370 Kapitel 115: Medien-Netzüberwachung — ST 2022-7 je Weg, PTP je Host, Ansicht „Medienflüsse“
+7459 Kapitel 116: News Cut — Rohschnitt über mehrere Dateien
+7498 Kapitel 117: Prüfsignale und Messung für Latenz, A/V-Versatz und Bildqualität
+7527 Kapitel 118 — Zusammenspiel mit fremden MXL-Medienfunktionen (BCP-007-03 v1.0, BCP-004-01)
+7542 Kapitel 119: KI-Zugang über MCP — Stufe 1 Lesen, Stufe 2 Entwerfen, Stufe 3 Ausführen mit Freigabe
+7891 Kapitel 120: Virtuelle IP für den Orchestrator-Cluster
+7899 Kapitel 103 (Teil 7): Domain-Brücke automatisch aus dem Flow Editor
+7908 Kapitel 121: Fachdienste — Plattform-Schnittstelle N1–N4, News Cut als Dienst N5–N7
+7933 Kapitel 122: IS-12 / IS-14 im Node-SDK und Grouphint für Empfänger
+7953 Kapitel 123: Streaming-Ausgang, Tally nach außen (TSL UMD), Replay auf TAMS
+7970 Kapitel 124: Prozesse — Zeitplan als Auslöser und Schritt „Dateiübertragung“
+7993 Kapitel 125: Flow-Editor — Ordner für Workflows, Kategorien, „Optimal anordnen“
 
 ## ARCHITECTURE.md
 
@@ -165,7 +165,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 4657 33. Hauptkontrollraum (MCR / Ingest-Leitstelle)
 4796 34. Audio-Matrix `omp-audio-matrix` (Kap. 107, Plan 2026-11-24)
 4817 35. Eigene GStreamer-Pipeline als Node `omp-gst` (Kap. 110, umgesetzt 2026-11-30, 110.1–110.6)
-4834 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, Idee des Nutzers 2026-
+4834 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, umgesetzt 2026-12-23)
 4854 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01; umgesetzt bis
 4861 38. MCR: Leitung als Patch, Rückweg als Regel (Kap. 113, 2026-12-01; Stand je Schritt in UMSETZUNG.md)
 4867 39. Medien-Netzüberwachung (Kap. 115, Entwurf 2026-12-03, noch kein Code)

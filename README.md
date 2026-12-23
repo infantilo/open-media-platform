@@ -118,6 +118,11 @@ The adapter lives on the OpenMediaPlatform side:
 [how it works](docs/funktionen/MXL-STACK-FUNKTIONEN.md) (German) ·
 [add your own function](docs/funktionen/ADD-YOUR-OWN-FUNCTION.md).
 
+**Function directory.** Authors describe a function in one JSON file; administrators find, import and update it under Administration › Function
+directory after confirming the permissions it asks for. A directory is a plain Git repository or any static HTTPS address, so nobody has to run a
+server. Listed does not mean reviewed. [For authors](deploy/function-directory/CONTRIBUTING.md) ·
+[publish a directory](docs/funktionen/PUBLISH-A-DIRECTORY.md).
+
 **A third-party MXL/NMOS reference example** (Apache-2.0 producer and consumer, built on its own NMOS node library with
 MXL transport) ran against this platform's registry and MXL domain on 21 December 2026. In the producer direction its
 node, device and two senders (v210 video 1080p25, float32 audio 48 kHz) appeared in the registry and it wrote its flows

@@ -22,6 +22,9 @@ Weitere Funktionen von mxl-stack lassen sich nach demselben Muster ergänzen. Ni
 
 Allgemeine Anleitung für beliebige Funktionen: [EIGENE-FUNKTION-EINBINDEN.md](EIGENE-FUNKTION-EINBINDEN.md).
 
+Am einfachsten über **Administration › Funktionsverzeichnis**: die drei Funktionen stehen als Beispiele in `deploy/function-directory/functions/`
+(eine dieser Dateien mit „Datei laden …“ öffnen und importieren). Von Hand:
+
 1. Image holen: `podman pull ghcr.io/leeo86/mxl-test-player:1.3.1` (der Import prüft nur, dass es lokal vorhanden ist; fehlt es, antwortet er mit 422).
 2. Eintrag importieren (Administrator): `POST /api/v1/catalog` mit dem Eintrag aus `deploy/mxl-stack/catalog.json`, **oder** die Datei per
    `OMP_CATALOG_PATH` als Katalog angeben.

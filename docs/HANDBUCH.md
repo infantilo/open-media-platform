@@ -1081,6 +1081,35 @@ Typ in seinem eigenen Katalog (`<Zustandsverzeichnis>/microservices/`).
 - API: `GET /api/v1/catalog/distribution`, `POST|DELETE /api/v1/catalog/{type}/hosts`
   (admin), `POST …/hosts/retry`, Download `GET /api/v1/host-catalog/{id}?token=…`.
 
+**Funktionsverzeichnis: Funktionen Dritter finden, importieren, aktualisieren (Kap. 111).**
+**Administration › Funktionsverzeichnis** (nur Administratoren) liest Listen fremder Medienfunktionen aus statischen Dateien. Es gibt keine
+voreingestellte Quelle, und OMP lädt nichts von selbst: nur beim Hinzufügen, bei „Neu laden“ und beim Import.
+
+- **Quellen** (mehrere zugleich): eine **Adresse** (`index.json` eines Verzeichnisses oder die Datei einer einzelnen Funktion), eine **Datei** aus dem
+  Browser, oder fest vorgegeben am Orchestrator mit `OMP_FUNCTION_DIRECTORIES` (Kommaliste aus `https://`-Adressen und absoluten Ordnern;
+  `internal+https://…` für das eigene Netz). Ein Ordner darf ein geklontes Repository oder die Ausgabe von `omp-directory pack` sein. Ordner werden beim Start
+  gelesen, vorgegebene Adressen erst mit „Neu laden“. Der letzte gute Stand liegt in Postgres; ein Netzausfall ändert nichts an der Anzeige.
+- **Adressen:** nur HTTPS. Private Adressen nur mit der Kennzeichnung „eigenes Netz“ (dann auch `http://` zu privaten Adressen); den eigenen Rechner,
+  Link-Local- und Sonderadressen erreicht der Abruf nie, auch nicht über DNS oder Weiterleitungen. Kein Proxy, keine Anmeldung an geschützten Adressen
+  (Ausweg: geklonter Ordner oder Datei). Höchstens 8 MB je Quelle.
+- **Import:** Der Dialog zeigt Autor, Lizenzen, Image mit Digest, Bedarf, Ports und die **verlangten Rechte**. Der Server nimmt den Auftrag nur an, wenn
+  genau diese Rechte bestätigt sind und der Eintrag sich seit der Anzeige nicht geändert hat. Danach holt er das Image per Digest (oder aus dem
+  Offline-Ordner), führt es lokal als `localhost/directory/<Kennung>:<Version>-<Digest-Anfang>` und legt den Katalogeintrag an. Rechte außerhalb des Formats
+  (weitere Host-Ordner, Geräte, Capabilities, Podman-Optionen) kann kein Eintrag verlangen; `OMP_*`-Variablen sind gesperrt.
+- **Update:** ein Klick und dieselbe Bestätigung; neu verlangte Rechte sind markiert. Neue Starts nehmen die neue Version, laufende Instanzen behalten die alte bis
+  zu ihrem Neustart. Hosts mit der alten Version erhalten die neue. Unbenutzte alte Versionen werden entfernt, benutzte heißen „abgelöst“. Zurück
+  geht es, indem man die ältere Version im Dialog wählt. Das Datenvolumen gilt je Typ für alle Versionen.
+- **Andere Herkunft:** Bietet eine zweite Quelle dieselbe Kennung an, verlangt der Import eine eigene Bestätigung.
+- **Rückruf:** Eine zurückgezogene Version lässt sich nicht importieren; ist sie schon importiert, warnt die Ansicht nach „Neu laden“. OMP stoppt nichts von selbst.
+- **Was es nicht leistet:** Gelistet heißt nicht geprüft. Der Digest sichert nur, dass genau das genannte Image läuft. Fremdfunktionen mit eigener NMOS-Node
+  bekommen keine Plattform-Schlüssel und keine NATS-Adresse, können mit Host-Netz und MXL-Zugriff aber viel erreichen.
+- **Private Image-Registries:** vorher `podman login` als Dienstbenutzer des Orchestrators.
+- **Audit:** Quelle hinzugefügt/entfernt, Import begonnen, gelungen, gescheitert. Im Cluster bearbeitet der Leader die Aufträge; ein Führungswechsel während eines
+  Imports bricht ihn ab, dann einfach wiederholen.
+- API (admin): `GET /api/v1/function-directory`, `POST …/sources`, `DELETE …/sources/{id}`, `POST …/sources/{id}/refresh`, `POST …/imports`.
+- **Ein Verzeichnis veröffentlichen:** `deploy/function-directory/` ist der fertige Inhalt eines eigenen Git-Repositorys mit Anleitung (de/en), Prüfung für
+  Pull Requests und Veröffentlichung über GitHub Pages. Einrichten: s. `docs/funktionen/VERZEICHNIS-VEROEFFENTLICHEN.md`.
+
 ### 9.6 Instanz-Label vergeben
 
 Ohne eigenes Label heißt jede gestartete Instanz generisch

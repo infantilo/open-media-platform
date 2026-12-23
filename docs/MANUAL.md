@@ -1062,6 +1062,35 @@ type in its own catalog (`<state directory>/microservices/`).
 - API: `GET /api/v1/catalog/distribution`, `POST|DELETE /api/v1/catalog/{type}/hosts`
   (admin), `POST …/hosts/retry`, download `GET /api/v1/host-catalog/{id}?token=…`.
 
+**Function directory: find, import and update third-party functions (ch. 111).**
+**Administration › Function directory** (administrators only) reads lists of third-party media functions from static files. There is no
+preset source, and OMP loads nothing by itself: only when you add a source, press "Reload" or import.
+
+- **Sources** (several at once): an **address** (a directory's `index.json` or the file of a single function), a **file** from the
+  browser, or fixed on the orchestrator with `OMP_FUNCTION_DIRECTORIES` (comma-separated `https://` addresses and absolute folders;
+  `internal+https://…` for your own network). A folder may be a cloned repository or the output of `omp-directory pack`. Folders are read at
+  start, preset addresses only on "Reload". The last good state is kept in Postgres; a network outage does not change the display.
+- **Addresses:** HTTPS only. Private addresses only when marked "own network" (then also `http://` to private addresses); the machine itself,
+  link-local and special addresses are never reached, not even through DNS or redirects. No proxy, no login to protected addresses
+  (use a cloned folder or a file instead). At most 8 MB per source.
+- **Import:** the dialog shows author, licences, image with digest, needs, ports and the **requested permissions**. The server accepts the request only if
+  exactly these permissions are confirmed and the entry has not changed since it was shown. It then fetches the image by digest (or from the
+  offline folder), keeps it locally as `localhost/directory/<id>:<version>-<start of digest>` and creates the catalog entry. No entry can ask for anything
+  outside the format (other host folders, devices, capabilities, Podman options); `OMP_*` variables are blocked.
+- **Update:** one click and the same confirmation; newly requested permissions are marked. New starts take the new version, running instances keep the old one until
+  they are restarted. Hosts that hold the old version receive the new one. Unused old versions are removed, used ones are called "superseded". To go
+  back, choose the older version in the dialog. The data volume is shared by all versions of a type.
+- **Different origin:** if a second source offers the same id, the import needs a separate confirmation.
+- **Recall:** a withdrawn version cannot be imported; if it already is, the view warns after "Reload". OMP stops nothing by itself.
+- **What it does not do:** listed does not mean reviewed. The digest only makes sure that exactly the named image runs. Third-party functions with their own NMOS node
+  receive no platform keys and no NATS address, but with host network and MXL access they can still reach a lot.
+- **Private image registries:** run `podman login` first as the service user of the orchestrator.
+- **Audit:** source added/removed, import started, succeeded, failed. In a cluster the leader handles the requests; a change of leader during an
+  import aborts it, then simply repeat it.
+- API (admin): `GET /api/v1/function-directory`, `POST …/sources`, `DELETE …/sources/{id}`, `POST …/sources/{id}/refresh`, `POST …/imports`.
+- **Publishing a directory:** `deploy/function-directory/` is the complete content of a separate Git repository with guides (de/en), a check for
+  pull requests and publication through GitHub Pages. Setup: see `docs/funktionen/PUBLISH-A-DIRECTORY.md`.
+
 ### 9.6 Assign an instance label
 
 Without a label of its own, every started instance is called generically

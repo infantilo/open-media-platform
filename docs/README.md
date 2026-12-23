@@ -10,7 +10,7 @@ per Pfad gelesen wird.
 | `INSTALLATION.md`, `betrieb/` | Installation, Offline-Paket, Absichern, Störungen, Cloud |
 | `FEHLERCODES.md` | Fehlercodes (wird per `go run ./cmd/errcodedoc` erzeugt, nicht von Hand ändern) |
 | `END-GOAL-FEATURES.md`, `decisions.md` | Zielbild und Entscheidungsprotokoll |
-| `funktionen/` | Funktionsbeschreibungen (Playout-Automation, Untertitel-ASR, Gebärdensprache, MXL-Stack) und die Anleitung, eine eigene Funktion einzubinden (`EIGENE-FUNKTION-EINBINDEN.md` / `ADD-YOUR-OWN-FUNCTION.md`) |
+| `funktionen/` | Funktionsbeschreibungen (Playout-Automation, Untertitel-ASR, Gebärdensprache, MXL-Stack) und die Anleitung, eine eigene Funktion einzubinden (`EIGENE-FUNKTION-EINBINDEN.md` / `ADD-YOUR-OWN-FUNCTION.md`) oder ein Funktionsverzeichnis zu veröffentlichen (`VERZEICHNIS-VEROEFFENTLICHEN.md` / `PUBLISH-A-DIRECTORY.md`) |
 | `entwuerfe/` | Entwürfe und Pläne (`ENTWURF-*`, Radio-Plan, Ingest-Plan) |
 | `contracts/` | Verträge für Nodes und Gateways (`CONTRACT-*`) |
 | `entwicklung/` | Node-Tutorial (auch: Microservice mit KI bauen), Module schreiben, IS-12/14-Zuordnung, Doku-Index |

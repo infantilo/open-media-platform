@@ -4831,24 +4831,24 @@ und Kanalzahl behalten den Flow (Umbenennen ändert nur die Anzeige). Grenzen: 1
 * **G4 FFmpeg zuletzt und getrennt:** kein Prozess-Wrapper im selben Schritt. Zuerst belegen, welche Fälle die FFmpeg-basierten
   GStreamer-Elemente und der vorhandene FFmpeg-Job-Weg (§26) nicht abdecken.
 
-## 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, Idee des Nutzers 2026-11-30, nur Entwurf)
+## 36. Verzeichnis fremder Medienfunktionen („Marktplatz“) und Adapter (Kap. 111, umgesetzt 2026-12-23)
 
-**Ziel:** Medienfunktionen anderer Autoren ohne Code in OMP finden, prüfen, installieren und im Flow verbinden. Kostenlos, in Git.
+**Ziel:** Medienfunktionen anderer Autoren ohne Code in OMP finden, prüfen, importieren, aktualisieren und im Flow verbinden. Ohne eigenen Server, ohne Kosten.
 
 * **V1 Standard statt Wrapper-Code.** Eine Funktion mit NMOS IS-04/IS-05 und MXL-Transport (BCP-007-03 v1.0.0) braucht zum Verbinden
-  keinen OMP-Code. Der „Adapter“ ist ein **Katalogeintrag** (Daten): Image, Umgebungsvariablen aus OMP-Werten (Registry, Kennungs-Seed,
-  Domain-Pfad), Mounts, Ports, Bereitschaftsprüfung, Adresse der eigenen Oberfläche. Was nur der OMP-Node-Vertrag liefert (Parameter-
-  Panel, Bedienzustand sichern, Konsolen), fehlt solchen Funktionen; die Oberfläche sagt das.
-* **V2 Verzeichnis als Git-Repository** mit je einer Manifest-Datei pro Funktion: Autor, Quelle, Lizenz (Quelle **und** Image), Image mit
-  Digest, benötigte Hardware und Rechte, geprüfte OMP- und MXL-Version, Prüfstand („gemeldet“ oder „nachgestellt“). Beiträge per Pull
-  Request, Prüfung in CI. Kein eigener Server, keine Bezahlfunktion.
-* **V3 Nichts läuft ungeprüft:** Installation nur durch den Administrator mit Anzeige von Rechten und Lizenz; feste Digests; keine
-  privilegierten Container ohne ausdrückliche Zustimmung; Verteilung über den vorhandenen Weg (`catalogdist`, Signatur).
-* **V4 Erst belegen, dann bauen:** zuerst eine fremde Funktion von Hand in einem OMP-Stack verbinden (Registry, Domain, IS-05, MXL-
-  Version). Danach Manifest-Format, Import, Oberfläche.
-* **Bekannter Prüfpunkt:** Es gibt fremde Funktionen, die je Funktion eine eigene Ausgangs-Domain anlegen und alle anderen mitlesen.
-  OMP lehnt Verbindungen über Domains hinweg ab (§32). Ob der Adapter alle in eine Domain legen kann oder OMP dieses Modell zulassen muss,
-  klärt 111.1.
+  keinen OMP-Code. Der „Adapter“ ist ein **Katalogeintrag** (Daten). Was nur der OMP-Node-Vertrag liefert (Parameter-Panel, Konsolen), fehlt solchen Funktionen.
+* **V2 Verzeichnis = statische Dateien.** Ein Git-Repository mit einer Datei je Funktion (`functions/<id>.json`), daraus erzeugt eine `index.json`. Beiträge per
+  Pull Request mit CI-Prüfung oder die eigene Datei unter eigener Adresse. Mehrere Quellen zugleich, auch intern und offline. Fertiger Inhalt:
+  `deploy/function-directory/`.
+* **V3 Ein Regelwerk.** `functiondirectory/` (Go, nur Standardbibliothek) prüft in OMP, im Autorenwerkzeug `omp-directory` und in der CI.
+* **V4 Inhalte sind nicht vertrauenswürdig.** Strenges Format, Größengrenzen, Anzeige nur als Text, Abruf nur zu öffentlichen Adressen (privat nur mit
+  Kennzeichnung, eigener Rechner nie; geprüft je Verbindung).
+* **V5 Nichts ohne Bestätigung.** Nur Administratoren; Image per Digest; der Auftrag trägt genau die gezeigten Rechte und den Fingerabdruck des Eintrags. Freie Mounts,
+  Geräte und Podman-Optionen kennt das Format nicht. Kein automatisches Update, kein automatisches Stoppen bei Rückruf.
+* **V6 Weiterverteilung** auf Hosts über den vorhandenen Weg (`catalogdist`, signiertes Bundle, Zustimmung des Hosts).
+* **Gelistet heißt nicht geprüft.** Es gibt bewusst kein Siegel; dafür fehlen Prüfprozess und Verantwortliche.
+
+Ablauf und Betrieb: `docs/HANDBUCH.md` §9.5; Entscheidungen: `docs/decisions.md` (2026-12-23).
 
 
 ## 37. Synchron mitlaufendes Playout zu einer Fremdliste (Kap. 112, Entscheidungen 2026-12-01; umgesetzt bis auf Untertitel-Treiber und Dauerlauf)

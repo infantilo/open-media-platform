@@ -7219,10 +7219,18 @@ und (127, 125, 236) gegenüber Soll (0, 128, 127) und (128, 128, 255); die Abwei
 mit Korrektur 47 und 61 % — im Streubereich. Nicht gemessen: bewegte Grafik, 720p/1080p, weiche Kanten per Augenschein. Bestehende
 `omp-ograf`-Images (auch Offline-Paket) enthalten den Fehler, bis sie neu gebaut sind.
 
-## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Idee 2026-11-30, **nur Entwurf, nicht beauftragt**)
+## Kapitel 111: Verzeichnis fremder Medienfunktionen („Marktplatz“) (Nutzerauftrag 2026-12-23, **gebaut; ohne Lauf im echten Stack**)
 
-`ARCHITECTURE.md` §36. Schritte: **111.1** eine fremde NMOS/MXL-Funktion von Hand anbinden und Abweichungen festhalten · **111.2**
-Manifest-Format + Prüfung in CI · **111.3** Verzeichnis lesen und Eintrag importieren (Administrator) · **111.4** Oberfläche.
+`ARCHITECTURE.md` §36, Entscheidungen in `docs/decisions.md` (2026-12-23).
+
+| Schritt | Inhalt | Stand |
+|---|---|---|
+| 111.1 ✅ | fremde NMOS/MXL-Funktion von Hand anbinden | erledigt 2026-12-09 (mxl-stack-Adapter) |
+| 111.2 ✅ | Format, Prüfregeln, Werkzeug `omp-directory`, Inhalt des Verzeichnis-Repositorys mit Anleitungen de/en und CI | Tests; Prüfung der drei Beispiele gegen ihre Registry |
+| 111.3 ✅ | Quellen, Import per Digest nach bestätigten Rechten, Update, Rückweg, offline | Go-Tests mit isolierter DB; echter Podman mit kleinem Testimage |
+| 111.4 ✅ | Oberfläche Administration › Funktionsverzeichnis | Deno-Tests; Klickprüfung in Chromium mit nachgebildetem Server |
+| 111.5 offen | Repository veröffentlichen (**Nutzer:** Name, Lizenz der Einträge, Betreuer), Autoren fragen, Adresse eintragen | `docs/funktionen/VERZEICHNIS-VEROEFFENTLICHEN.md` |
+| 111.6 offen | Lauf im echten Stack: Import, Update mit laufender Instanz, Verteilung auf einen zweiten Host | — |
 
 
 ## Kapitel 112: Synchron mitlaufendes Playout zu einer Fremdliste (Nutzerauftrag 2026-12-01, **112.1–112.6, 112.8 (Teil), 112.9 gebaut; ohne Live-Lauf**)
