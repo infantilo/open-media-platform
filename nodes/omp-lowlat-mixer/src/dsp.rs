@@ -22,6 +22,43 @@ fn lin_to_db(lin: f64) -> f64 {
     if lin <= 1e-9 { -180.0 } else { 20.0 * lin.log10() }
 }
 
+/// Zustände nach jedem Block bereinigen (wie im Audiomischer): bei digitaler Stille klingen sie sonst in den Bereich der
+/// Denormalzahlen aus, und jede Rechnung damit dauert ein Vielfaches — hier wären das verpasste Takte (gemessen: 8 Streifen
+/// 6 % mit Signal, 88 % eines Kerns bei Stille). Unendlich/NaN beginnt neu.
+fn settle<'a>(states: impl IntoIterator<Item = &'a mut f64>) {
+    for s in states {
+        if !(1e-25..1e12).contains(&s.abs()) {
+            *s = 0.0;
+        }
+    }
+}
+
+/// Faktor zu einem dB-Wert; gerechnet wird nur, wenn er sich ändert.
+#[derive(Default)]
+struct DbGain {
+    db: f64,
+    lin: Option<f64>,
+}
+
+impl DbGain {
+    #[inline]
+    fn get(&mut self, db: f64) -> f64 {
+        if let Some(lin) = self.lin.filter(|_| db == self.db) {
+            return lin;
+        }
+        let lin = db_to_lin(db);
+        (self.db, self.lin) = (db, Some(lin));
+        lin
+    }
+}
+
+/// Ein Schritt der Glättung; am Ziel rastet sie ein, statt sich ihm endlos zu nähern.
+#[inline]
+fn glide(cur: f64, target: f64, k: f64) -> f64 {
+    let next = k * cur + (1.0 - k) * target;
+    if (next - target).abs() < 1e-6 { target } else { next }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum FilterKind {
     HighPass,
@@ -205,11 +242,12 @@ struct Compressor {
     rms_k: f64,
     sq: f64,
     gr_db: f64,
+    lin: DbGain,
 }
 
 impl Compressor {
     fn new() -> Self {
-        let mut c = Compressor { p: CompParams::default(), att: 0.0, rel: 0.0, rms_k: smooth(10.0), sq: 0.0, gr_db: 0.0 };
+        let mut c = Compressor { p: CompParams::default(), att: 0.0, rel: 0.0, rms_k: smooth(10.0), sq: 0.0, gr_db: 0.0, lin: DbGain::default() };
         c.set(CompParams::default());
         c
     }
@@ -240,7 +278,7 @@ impl Compressor {
             if self.gr_db > -0.001 {
                 self.gr_db = 0.0;
             }
-            return db_to_lin(self.gr_db);
+            return self.lin.get(self.gr_db);
         }
         let level = if self.p.rms {
             let e = 0.5 * (l * l + r * r);
@@ -251,8 +289,8 @@ impl Compressor {
         };
         let target = self.static_gain_db(level);
         let k = if target < self.gr_db { self.att } else { self.rel };
-        self.gr_db = k * self.gr_db + (1.0 - k) * target;
-        db_to_lin(self.gr_db + self.p.makeup_db)
+        self.gr_db = glide(self.gr_db, target, k);
+        self.lin.get(self.gr_db + self.p.makeup_db)
     }
 }
 
@@ -283,11 +321,12 @@ struct Gate {
     open: bool,
     hold_left: f64,
     gain_db: f64,
+    lin: DbGain,
 }
 
 impl Gate {
     fn new() -> Self {
-        let mut g = Gate { p: GateParams::default(), att: 0.0, rel: 0.0, env: 0.0, open: true, hold_left: 0.0, gain_db: 0.0 };
+        let mut g = Gate { p: GateParams::default(), att: 0.0, rel: 0.0, env: 0.0, open: true, hold_left: 0.0, gain_db: 0.0, lin: DbGain::default() };
         g.set(GateParams::default());
         g
     }
@@ -306,7 +345,7 @@ impl Gate {
                 self.gain_db = 0.0;
             }
             self.open = true;
-            return db_to_lin(self.gain_db);
+            return self.lin.get(self.gain_db);
         }
         let x = l.abs().max(r.abs());
         self.env = if x > self.env { x } else { self.env * 0.9995 + x * 0.0005 };
@@ -331,8 +370,8 @@ impl Gate {
             ((level - thr) * (self.p.ratio.max(1.0) - 1.0)).clamp(range, 0.0)
         };
         let k = if target > self.gain_db { self.att } else { self.rel };
-        self.gain_db = k * self.gain_db + (1.0 - k) * target;
-        db_to_lin(self.gain_db)
+        self.gain_db = glide(self.gain_db, target, k);
+        self.lin.get(self.gain_db)
     }
 }
 
@@ -411,6 +450,8 @@ impl ProcStage {
             l[i] = (gl * gc) as f32;
             r[i] = (gr * gc) as f32;
         }
+        let filters = self.eq.bands.iter_mut().chain([&mut self.eq.hp]).flat_map(|b| b.z1.iter_mut().chain(&mut b.z2));
+        settle(filters.chain([&mut self.gate.env, &mut self.gate.gain_db, &mut self.comp.sq, &mut self.comp.gr_db]));
         Reduction { gate_db: min_gate as f32, comp_db: min_comp as f32 }
     }
 }

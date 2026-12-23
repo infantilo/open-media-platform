@@ -8,6 +8,8 @@ mod alsa;
 mod dsp;
 mod engine;
 mod procparams;
+#[cfg(test)]
+mod load_test;
 mod mxl_io;
 mod ring;
 mod rtp;
@@ -335,8 +337,12 @@ fn run_loop(rt: Arc<Rt>, ctx: Arc<MxlContext>, mut alsa_in: Option<alsa::Pcm>, m
         }
         // 3) mischen
         {
-            let ins: Vec<StripIn> = (0..cfg.strips).map(|s| StripIn { l: &b.strip_l[s], r: &b.strip_r[s], present: b.present[s] }).collect();
-            engine.process(&ins, &mut b.out_l, &mut b.out_r);
+            // Feld statt Vec: keine Speicheranforderung im Echtzeit-Thread
+            let ins: [StripIn; MAX_STRIPS] = std::array::from_fn(|s| match b.strip_l.get(s) {
+                Some(l) => StripIn { l, r: &b.strip_r[s], present: b.present[s] },
+                None => StripIn { l: &[], r: &[], present: false },
+            });
+            engine.process(&ins[..cfg.strips], &mut b.out_l, &mut b.out_r);
         }
         // 4) Ausgänge
         if let Some(out) = alsa_out.as_mut() {

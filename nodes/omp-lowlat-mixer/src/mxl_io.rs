@@ -46,7 +46,41 @@ struct Active {
     gen_: u64,
     channels: usize,
     idx: u64,
+    arrival: Arrival,
 }
+
+/// Wann lohnt die nächste Abfrage? Gemerkt wird der kleinste Abstand (Rahmen) zwischen dem Index eines Blocks und seinem
+/// Eintreffen; davor zu fragen kostet nur Rechenzeit. Der kleinste, nicht der letzte: eine verspätete Lieferung darf die
+/// folgende, pünktliche nicht verzögern.
+struct Arrival {
+    lag: Option<i64>,
+    guard: i64,
+}
+
+impl Arrival {
+    fn new(block: usize) -> Self {
+        // mindestens 100 µs vorher nachsehen
+        Arrival { lag: None, guard: (block as i64 / 4).max(5) }
+    }
+
+    /// Ein Block (erster einer Lieferung) mit `lag` Rahmen Abstand ist da.
+    fn seen(&mut self, lag: i64) {
+        // +1: einer dauerhaft später gewordenen Quelle langsam folgen
+        self.lag = Some(self.lag.map_or(lag, |l| lag.min(l + 1)));
+    }
+
+    fn overdue(&self, idx: u64, now: u64) -> i64 {
+        now as i64 - idx as i64 - self.lag.unwrap_or(0)
+    }
+
+    /// Rahmen bis zur nächsten sinnvollen Abfrage des Blocks `idx`, 0 = jetzt.
+    fn wait(&self, idx: u64, now: u64) -> u64 {
+        self.lag.map_or(0, |l| (idx as i64 + l - self.guard - now as i64).max(0) as u64)
+    }
+}
+
+/// Längste Pause des Leser-Threads: so schnell wirkt ein neu verbundener Flow.
+const IDLE: Duration = Duration::from_millis(2);
 
 impl MxlIn {
     pub fn new(ctx: Arc<MxlContext>, rings: Vec<Arc<Mutex<InRing>>>, block: usize) -> Arc<Self> {
@@ -98,8 +132,9 @@ fn poll_loop(ctx: Arc<MxlContext>, slots: Vec<Arc<InSlot>>, block: usize, shutdo
     let mut retry_at: Vec<std::time::Instant> = slots.iter().map(|_| std::time::Instant::now()).collect();
     let inst = ctx.instance();
     let mut buf: Vec<f32> = Vec::with_capacity(block * 2 * 64);
+    let mut planar: [Vec<f32>; 2] = [Vec::with_capacity(block), Vec::with_capacity(block)];
     while !shutdown.load(Ordering::Relaxed) {
-        let mut progress = false;
+        let mut pause = IDLE;
         for (i, slot) in slots.iter().enumerate() {
             let want = slot.flow.lock().expect("lock poisoned").clone();
             let gen_ = slot.gen_.load(Ordering::SeqCst);
@@ -116,7 +151,7 @@ fn poll_loop(ctx: Arc<MxlContext>, slots: Vec<Arc<InSlot>>, block: usize, shutdo
                 match open(&ctx, &want, block) {
                     Ok((reader, channels, idx)) => {
                         slot.last_error.lock().expect("lock poisoned").clear();
-                        active[i] = Some(Active { reader, flow: want.clone(), gen_, channels, idx });
+                        active[i] = Some(Active { reader, flow: want.clone(), gen_, channels, idx, arrival: Arrival::new(block) });
                     }
                     Err(e) => {
                         *slot.last_error.lock().expect("lock poisoned") = e;
@@ -126,15 +161,30 @@ fn poll_loop(ctx: Arc<MxlContext>, slots: Vec<Arc<InSlot>>, block: usize, shutdo
                 }
             }
             let a = active[i].as_mut().expect("aktiv");
+            let now = inst.get_current_index(&rate());
+            let wait = a.arrival.wait(a.idx, now);
+            if wait > 0 {
+                pause = pause.min(Duration::from_nanos(wait * 1_000_000_000 / RATE as u64));
+                continue;
+            }
             buf.clear();
             let mut blocks = 0;
             let mut drop_reader = false;
+            // Steht die Quelle, seltener nachsehen und wirklich lesen: nur dabei fällt auf, dass sie neu angelegt wurde.
+            let overdue = a.arrival.overdue(a.idx, now) > RATE / 10;
             while blocks < 64 {
+                // Ein verfrühter Leseversuch prüft jedes Mal die Datei des Flows; der Blick auf den Schreibstand kostet fast nichts.
+                if !overdue && a.reader.get_runtime_info().is_ok_and(|i| i.headIndex < a.idx + block as u64) {
+                    break;
+                }
                 match a.reader.read_block_now(a.idx, block) {
                     Ok(d) => {
                         let nch = d.num_of_channels().min(a.channels).max(1);
-                        let mut planar: [Vec<f32>; 2] = [Vec::with_capacity(block), Vec::with_capacity(block)];
+                        if blocks == 0 {
+                            a.arrival.seen(now as i64 - a.idx as i64);
+                        }
                         for (c, p) in planar.iter_mut().enumerate().take(nch.min(2)) {
+                            p.clear();
                             if let Ok((d1, d2)) = d.channel_data(c) {
                                 p.extend(d1.chunks_exact(4).chain(d2.chunks_exact(4)).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])));
                             }
@@ -171,15 +221,13 @@ fn poll_loop(ctx: Arc<MxlContext>, slots: Vec<Arc<InSlot>>, block: usize, shutdo
                 a.idx = inst.get_current_index(&rate()).saturating_sub(2 * block as u64);
                 slot.resyncs.fetch_add(1, Ordering::Relaxed);
             }
+            pause = pause.min(Duration::from_micros(if overdue && blocks == 0 { 1000 } else { 100 }));
             if blocks > 0 {
-                progress = true;
                 slot.flowed.store(true, Ordering::Relaxed);
                 slot.ring.lock().expect("lock poisoned").push(&buf);
             }
         }
-        if !progress {
-            std::thread::sleep(Duration::from_micros(100));
-        }
+        std::thread::sleep(pause);
     }
 }
 
@@ -249,6 +297,43 @@ impl MxlOut {
                 }
             }
             Err(_) => self.last_end = None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Arrival;
+
+    /// Quelle liefert alle `burst` Rahmen, `late(k)` Rahmen später als gewöhnlich. Ergebnis: größte Verzögerung durch die
+    /// Pause bei der letzten Lieferung und Zahl der Abfragen.
+    fn simulate(burst: u64, late: impl Fn(u64) -> u64) -> (u64, u64) {
+        let (mut a, mut idx, mut now) = (Arrival::new(48), 0u64, 0u64);
+        let (mut polls, mut delay) = (0, 0);
+        for k in 0..200 {
+            let arrives = idx + burst + 30 + late(k);
+            loop {
+                now += a.wait(idx, now).max(5);
+                polls += 1;
+                if now >= arrives {
+                    break;
+                }
+            }
+            a.seen(now as i64 - idx as i64);
+            delay = now - arrives;
+            idx += burst;
+        }
+        (delay, polls)
+    }
+
+    #[test]
+    fn abfrage_folgt_der_quelle_ohne_sie_zu_verzoegern() {
+        for burst in [48, 480] {
+            let (delay, polls) = simulate(burst, |_| 0);
+            assert!(delay <= 5 && polls < 200 * 6, "{burst}: {delay} Rahmen, {polls} Abfragen");
+            // Die vorletzte Lieferung 200 Rahmen zu spät: die letzte wird trotzdem sofort gesehen.
+            let (delay, _) = simulate(burst, |k| if k == 198 { 200 } else { 0 });
+            assert!(delay <= if burst > 200 { 5 } else { 200 }, "{burst}: {delay}");
         }
     }
 }

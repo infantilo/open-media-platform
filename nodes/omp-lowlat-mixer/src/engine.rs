@@ -155,8 +155,10 @@ impl Engine {
             let mut peak = 0f32;
             match input {
                 Some(inp) if inp.present && inp.l.len() >= n && inp.r.len() >= n => {
-                    self.tmp_l.copy_from_slice(&inp.l[..n]);
-                    self.tmp_r.copy_from_slice(&inp.r[..n]);
+                    // Ungültige Werte (NaN/Unendlich) einer Quelle verdürben sonst jeden Bus, auf dem sie liegt.
+                    for (tmp, src) in [(&mut self.tmp_l, inp.l), (&mut self.tmp_r, inp.r)] {
+                        tmp.iter_mut().zip(src).for_each(|(t, v)| *t = if v.is_finite() { *v } else { 0.0 });
+                    }
                     // Klangbearbeitung (ohne Vorausschau, keine Latenz); neue Parameter nur, wenn das Schloss frei ist
                     let ver = self.shared.proc_ver[s].load(Ordering::Acquire);
                     if ver != self.seen_proc[s]
@@ -364,6 +366,27 @@ mod tests {
         // Kompressor 20:1 bei −30 dB Schwelle zieht 0,5 stark herunter; Limiter hält ≤ −12 dB (0,2512)
         assert!(last < 0.26, "Bearbeitung wirkt: {last}");
         assert!(f32::from_bits(sh.comp_gr[0].load(Ordering::Relaxed)) < -10.0);
+    }
+
+    #[test]
+    fn stille_und_ungueltige_werte_hinterlassen_keine_reste() {
+        let sh = Arc::new(Shared::new(1, 1));
+        let mut p = ProcParams::default();
+        p.eq.hp_enabled = true;
+        p.eq.bands.iter_mut().for_each(|b| b.gain_db = 3.0);
+        (p.comp.enabled, p.gate.enabled) = (true, true);
+        sh.set_proc(0, p);
+        let mut e = Engine::new(48, sh);
+        let tone: Vec<f32> = (0..48).map(|i| (i as f32 * 0.13).sin() * 0.3).collect();
+        let mut go = |s: &Vec<f32>, times: usize| (0..times).map(|_| run(&mut e, &[(s.clone(), s.clone())], 1, 48).0.remove(0)).last().unwrap();
+        go(&tone, 100);
+        // Nach 10 s digitaler Stille ist der Ausgang exakt 0, nicht unmessbar klein.
+        assert!(go(&vec![0.0; 48], 10_000).iter().all(|v| *v == 0.0));
+        let mut bad = tone.clone();
+        (bad[3], bad[17], bad[40]) = (f32::NAN, f32::INFINITY, f32::NEG_INFINITY);
+        assert!(go(&bad, 1).iter().all(|v| v.is_finite()));
+        let out = go(&tone, 500);
+        assert!(out.iter().all(|v| v.is_finite()) && out.iter().any(|v| v.abs() > 0.05));
     }
 
     #[test]

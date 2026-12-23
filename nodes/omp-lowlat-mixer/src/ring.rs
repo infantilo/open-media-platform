@@ -55,7 +55,8 @@ impl InRing {
         Self {
             ch: channels,
             block,
-            data: VecDeque::new(),
+            // Gleich in voller Größe (s. Obergrenze in `push`): im Echtzeit-Thread wird nichts nachgefordert.
+            data: VecDeque::with_capacity((max_safety_frames.max(safety_frames) + block * 9 + 1920) * channels),
             safety: safety_frames,
             base_safety: safety_frames,
             quiet_ticks: 0,
@@ -66,7 +67,7 @@ impl InRing {
             window_ticks: 0,
             window_len: (4800 / block as u32).max(4),
             pending_adj: 0,
-            scratch: Vec::new(),
+            scratch: Vec::with_capacity((block + 1) * channels),
             stats: RingStats::default(),
         }
     }
