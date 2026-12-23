@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -78,13 +79,20 @@ func TestCatalogEntryMatchesHandwrittenCatalog(t *testing.T) {
 }
 
 type fakeCatalog struct {
+	mu      sync.Mutex
 	entries []launcher.CatalogEntry
 	inUse   map[string]bool
 	fail    error
 }
 
-func (f *fakeCatalog) Catalog() []launcher.CatalogEntry { return slices.Clone(f.entries) }
+func (f *fakeCatalog) Catalog() []launcher.CatalogEntry {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.entries)
+}
 func (f *fakeCatalog) ImportCatalogEntry(e launcher.CatalogEntry) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.fail != nil {
 		return f.fail
 	}
@@ -92,6 +100,8 @@ func (f *fakeCatalog) ImportCatalogEntry(e launcher.CatalogEntry) error {
 	return nil
 }
 func (f *fakeCatalog) ActivateCatalogVersion(typ, version string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	for i := range f.entries {
 		if f.entries[i].Type == typ {
 			f.entries[i].Superseded = f.entries[i].Version != version
@@ -100,6 +110,8 @@ func (f *fakeCatalog) ActivateCatalogVersion(typ, version string) error {
 	return nil
 }
 func (f *fakeCatalog) RemoveCatalogEntry(typ, version string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.inUse[version] {
 		return launcher.ErrCatalogTypeInUse
 	}
@@ -330,6 +342,31 @@ func TestOtherSourceNeedsExtraConfirmation(t *testing.T) {
 	}
 	if s, _ := e.s.Snapshot(); !s.Entries[0].Duplicate {
 		t.Error("doppelte Kennung nicht gemeldet")
+	}
+}
+
+// Eine noch vorhandene abgelöste Version gilt nur wieder, wenn sie genau so startet wie bestätigt; aus anderer Quelle gar nicht.
+func TestReinstateOnlyWhatWasConfirmed(t *testing.T) {
+	e := setup(t)
+	a, _ := e.s.AddFile("chef", "A", document(t, nil, "2.0.0", "1.0.0"), true)
+	b, _ := e.s.AddFile("chef", "B", document(t, func(en *fd.Entry) { en.Versions[0].Image.Digest = "sha256:" + strings.Repeat("f", 64) }, "1.0.0"), true)
+	e.install(t, a.ID, "1.0.0")
+	e.cat.inUse["1.0.0"] = true
+	e.install(t, a.ID, "2.0.0")
+	req, _ := e.request(t, b.ID, "1.0.0")
+	if _, err := e.s.Import("chef", req); !errors.Is(err, ErrRefused) {
+		t.Errorf("andere Quelle: %v", err)
+	}
+	e.cat.mu.Lock()
+	e.cat.entries[0].Env = map[string]string{"ALT": "1"}
+	e.cat.mu.Unlock()
+	req, _ = e.request(t, a.ID, "1.0.0")
+	j, err := e.s.Import("chef", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j = e.finish(t, j); j.State != "failed" || !e.cat.Catalog()[0].Superseded {
+		t.Fatalf("%+v", j)
 	}
 }
 

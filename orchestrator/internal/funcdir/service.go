@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -527,6 +528,12 @@ func (s *Service) run(job *Job, actor string, src Source, e fd.Entry, v fd.Versi
 			slog.Error("funcdir: import crashed", "function", e.ID, "panic", r)
 			err = errors.New("internal error")
 		}
+		if err != nil {
+			details["error"] = err.Error()
+			s.audit(actor, e.ID, "import-failed", details)
+		} else {
+			s.audit(actor, e.ID, "imported", details)
+		}
 		now := time.Now()
 		s.setJob(job, func(j *Job) {
 			j.Finished, j.State, j.Note = &now, "done", note
@@ -535,19 +542,18 @@ func (s *Service) run(job *Job, actor string, src Source, e fd.Entry, v fd.Versi
 			}
 			s.busy = false
 		})
-		if err != nil {
-			details["error"] = err.Error()
-			s.audit(actor, e.ID, "import-failed", details)
-			return
-		}
-		s.audit(actor, e.ID, "imported", details)
 	}()
 	note, err = s.install(ctx, job, actor, src, e, v)
 }
 
 func (s *Service) install(ctx context.Context, job *Job, actor string, src Source, e fd.Entry, v fd.Version) (note string, err error) {
-	present := slices.ContainsFunc(s.Catalog.Catalog(), func(c launcher.CatalogEntry) bool { return c.Type == e.ID && c.Version == v.Version })
-	if !present { // sonst: abgelöste, noch vorhandene Version wieder in Kraft setzen
+	cat := s.Catalog.Catalog()
+	i := slices.IndexFunc(cat, func(c launcher.CatalogEntry) bool { return c.Type == e.ID && c.Version == v.Version })
+	if i >= 0 { // abgelöste, noch vorhandene Version wieder in Kraft setzen, aber nur, wenn sie das Bestätigte ist
+		if !sameStart(cat[i], catalogEntry(e, v)) {
+			return "", errors.New("this version number is still in the node catalog with a different image or different start settings; remove it there first")
+		}
+	} else {
 		id, err := s.obtain(ctx, src, v)
 		if err != nil {
 			return "", err
@@ -568,6 +574,17 @@ func (s *Service) install(ctx context.Context, job *Job, actor string, src Sourc
 		return "", err
 	}
 	return s.retireOthers(e.ID, v.Version), nil
+}
+
+// sameStart: starten beide Einträge dasselbe? Anzeigetexte und Herkunft zählen nicht.
+func sameStart(a, b launcher.CatalogEntry) bool {
+	for _, c := range []*launcher.CatalogEntry{&a, &b} {
+		c.Label, c.Description, c.I18n, c.Vendor, c.License, c.ExpectedResources = "", "", nil, "", "", ""
+		c.Directory, c.Superseded = nil, false
+	}
+	x, errA := json.Marshal(a)
+	y, errB := json.Marshal(b)
+	return errA == nil && errB == nil && string(x) == string(y)
 }
 
 // retireOthers verteilt die neue Version auf die Hosts der alten und entfernt alte Versionen, soweit keine Instanz sie benutzt.
