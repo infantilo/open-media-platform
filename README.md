@@ -1143,6 +1143,21 @@ Being upfront about the current edges, not just the highlights:
 If any of these matter for your use case and you'd like to help close
 the gap, contributions and issues are welcome.
 
+## Recent additions (23 December 2026)
+
+Tested with unit and integration tests on one development machine; not yet run on two real hosts or in long operation.
+
+- **Virtual studio without a GPU** (`omp-virtual-studio`): chroma key or person segmentation on the CPU, layered
+  backgrounds with parallax, operator panel. About 38 % of one core for 1080p50 keyed with a still camera (measured on a
+  laptop CPU); without a key wall the matte is of video-conferencing quality.
+  [Concept and measurements](docs/entwuerfe/ENTWURF-VIRTUELLES-STUDIO.md) (German).
+- **Failover:** a silent host's standby is promoted after about 6 s; hosts that lose the control network stop their own
+  output (self-fencing, on by default); importable template for a redundant send path; optional second SRT path.
+- **Mixers:** lower CPU load in the video mixer and both audio mixers, fewer audio clicks under load, fixes for a black
+  output after start.
+- **Function directory** for third-party media functions (see above), plus a round of stability fixes in the
+  orchestrator, recording and master control.
+
 ## Status
 
 Architecture/tech stack decided (see `ARCHITECTURE.md`); implementation
