@@ -1,0 +1,4 @@
+- [ ] I am the author of the function, or `confirmedByAuthor` is `false`.
+- [ ] The licence of the image covers everything inside it.
+- [ ] The entry asks only for permissions the function needs.
+- [ ] `omp-directory check -online` reports no error.

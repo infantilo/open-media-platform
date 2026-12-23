@@ -1,0 +1,32 @@
+name: Check entries
+
+# "pull_request" (not "pull_request_target"): changes by strangers run without secrets and with read access only.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  TOOL: github.com/infantilo/open-media-platform/functiondirectory/cmd/omp-directory@main
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+          cache: false
+      - name: Published versions must not change
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          go run "$TOOL" check -online -base "$RUNNER_TEMP/base" .

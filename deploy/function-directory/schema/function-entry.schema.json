@@ -1,0 +1,432 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Entry in the OpenMediaPlatform function directory (schemaVersion 1)",
+  "description": "Help for editors. The binding check is `omp-directory check`.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "summary",
+    "author",
+    "project",
+    "licenses",
+    "versions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+      "description": "Unique in the directory; becomes the type in the node catalog. The file is called <id>.json.",
+      "not": {
+        "pattern": "^omp-"
+      }
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "summary": {
+      "$ref": "#/$defs/text",
+      "description": "One sentence"
+    },
+    "description": {
+      "$ref": "#/$defs/text",
+      "description": "Longer text"
+    },
+    "author": {
+      "type": "object",
+      "required": [
+        "name",
+        "url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 500,
+          "description": "https address"
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name",
+        "url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 500,
+          "description": "https address"
+        },
+        "sourceRepo": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 500,
+          "description": "https address"
+        }
+      }
+    },
+    "licenses": {
+      "type": "object",
+      "required": [
+        "function",
+        "image",
+        "licenseUrl",
+        "confirmedByAuthor"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "function": {
+          "type": "string",
+          "description": "SPDX expression"
+        },
+        "image": {
+          "type": "string",
+          "description": "SPDX expression of the image; may differ because of bundled libraries"
+        },
+        "licenseUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 500,
+          "description": "Licence text"
+        },
+        "notes": {
+          "$ref": "#/$defs/text"
+        },
+        "confirmedByAuthor": {
+          "type": "boolean",
+          "description": "true if the author made or confirmed these statements"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "source",
+          "processor",
+          "sink",
+          "gateway",
+          "graphics",
+          "audio",
+          "video",
+          "data",
+          "monitoring",
+          "widgets",
+          "state-export"
+        ]
+      }
+    },
+    "versions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "$ref": "#/$defs/version"
+      },
+      "description": "Newest first. A published version never changes; publish a new one or mark it as withdrawn."
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "object",
+      "required": [
+        "en"
+      ],
+      "propertyNames": {
+        "pattern": "^[a-z]{2}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Language code → text; English is required."
+    },
+    "version": {
+      "type": "object",
+      "required": [
+        "version",
+        "image",
+        "omp",
+        "run"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$"
+        },
+        "released": {
+          "type": "string",
+          "format": "date"
+        },
+        "withdrawn": {
+          "$ref": "#/$defs/text",
+          "description": "Reason why this version must no longer be used. OMP then refuses to import it and warns where it is installed."
+        },
+        "changes": {
+          "$ref": "#/$defs/text",
+          "description": "What is new"
+        },
+        "image": {
+          "type": "object",
+          "required": [
+            "repository",
+            "tag",
+            "digest",
+            "arch"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string",
+              "maxLength": 255,
+              "description": "With registry host, e.g. ghcr.io/owner/name"
+            },
+            "tag": {
+              "type": "string",
+              "description": "For people; OMP only uses the digest"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "sizeBytes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Download size"
+            },
+            "arch": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "amd64",
+                  "arm64"
+                ]
+              }
+            }
+          }
+        },
+        "omp": {
+          "type": "object",
+          "required": [
+            "minVersion"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "minVersion": {
+              "type": "string"
+            },
+            "testedWith": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "tested": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "description": "What the author tested with"
+        },
+        "requirements": {
+          "type": "object",
+          "required": [],
+          "additionalProperties": false,
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "memoryMB": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "notes": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "ports": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": [
+              "port",
+              "protocol",
+              "purpose"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "port": {
+                "type": "string",
+                "pattern": "^([0-9]{1,5}|\\{\\{(port|extraPort)\\}\\})$"
+              },
+              "protocol": {
+                "enum": [
+                  "tcp",
+                  "udp"
+                ]
+              },
+              "purpose": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          },
+          "description": "Shown to the administrator; not enforced"
+        },
+        "run": {
+          "type": "object",
+          "required": [
+            "contract"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "contract": {
+              "enum": [
+                "nmos",
+                "omp"
+              ],
+              "description": "\"nmos\": the function has its own NMOS node (IS-04/IS-05, MXL) and its own web interface. \"omp\": it speaks the OMP node contract; OMP then starts it once as a test during the import."
+            },
+            "command": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "description": "Arguments after the image name"
+            },
+            "env": {
+              "type": "object",
+              "maxProperties": 100,
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,99}$",
+                "not": {
+                  "pattern": "^[Oo][Mm][Pp]_"
+                }
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "description": "Environment. OMP replaces {{port}}, {{extraPort}}, {{host}}, {{hostIP}}, {{registryHost}}, {{registryPort}}, {{instance}}, {{label}}, {{mxlDomain}}, {{domainID}}, {{uiOrigins}}. Names starting with OMP_ are reserved."
+            },
+            "mxlAccess": {
+              "type": "boolean",
+              "description": "PERMISSION: read and write the shared MXL domain (all media flows of the machine)"
+            },
+            "mxlMountPath": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9._/-]{1,200}$",
+              "description": "Path of the MXL domain inside the container (needs mxlAccess)"
+            },
+            "hostNetwork": {
+              "type": "boolean",
+              "description": "PERMISSION: run in the network of the host instead of an isolated one"
+            },
+            "extraPort": {
+              "type": "boolean",
+              "description": "Reserve a second port, {{extraPort}}"
+            },
+            "keepId": {
+              "type": "boolean",
+              "description": "Container user has the user id of the service (needed to write the MXL domain with rootless Podman)"
+            },
+            "gpu": {
+              "enum": [
+                "nvidia",
+                "dri"
+              ],
+              "description": "PERMISSION: access to the graphics cards (NVIDIA via CDI, or the render nodes of Intel/AMD)"
+            },
+            "dataDir": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9._/-]{1,200}$",
+              "description": "Directory in the container that survives restarts"
+            },
+            "mediaRead": {
+              "type": "boolean",
+              "description": "PERMISSION: read the media folders of the operator"
+            },
+            "stateApi": {
+              "type": "boolean",
+              "description": "GET /api/v1/config/export and POST /api/v1/config/import are stable; OMP then saves and restores the settings (contract \"nmos\" only)"
+            },
+            "hostBound": {
+              "type": "boolean",
+              "description": "Tied to hardware of its machine; OMP never moves it automatically"
+            },
+            "mediaKind": {
+              "enum": [
+                "audio",
+                "any"
+              ],
+              "description": "\"audio\": sound only, \"any\": both; leave out for video"
+            },
+            "network": {
+              "type": "object",
+              "required": [
+                "direction",
+                "mbps"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "enum": [
+                    "in",
+                    "out",
+                    "both"
+                  ]
+                },
+                "mbps": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "description": "Estimated traffic over the network card"
+            },
+            "expectedResources": {
+              "$ref": "#/$defs/text",
+              "description": "Rough need, e.g. \"about 0.5 CPU core\""
+            }
+          },
+          "description": "How the function is started. There is deliberately no field for free mounts, devices, capabilities or Podman options."
+        }
+      }
+    }
+  }
+}
