@@ -31263,3 +31263,17 @@ Ersetzt den Absatz „Selbstabgrenzung bleibt aus“ weiter oben. `OMP_HOST_AGEN
 (`off` = aus). Damit ein Ausfall nur des Nachrichtenbusses nicht alle Sendungen beendet, fragt der Agent vor dem
 Abgrenzen `/healthz`: Meldet der Leader `bus: down`, verlegt er nichts, und der Host läuft weiter. Bleibt: Ist der
 ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht von einer Netztrennung zu unterscheiden.
+
+## 2026-12-23: Virtuelles Studio auf der CPU (`omp-virtual-studio`)
+
+- **Direkt auf v210 statt GStreamer:** Der Node bearbeitet Grains im Kopierer (`RawVideoCopy::start_transformed`) und schreibt unter demselben Index. Der Ton läuft als
+  Kopie mit; Bild und Ton brauchen keinen Ausgleich. Kommt das Rechnen nicht nach, fallen Bilder aus, die Verzögerung wächst nicht.
+- **2,5D statt 3D:** Bildebenen mit Tiefe und Bodenlinie. Eine 3D-Szene kostet auf der CPU mehrere Kerne und braucht modellierte Inhalte.
+- **Eigener Rechner für das Personen-Netz:** Die geprüfte Laufzeitbibliothek konnte die Originaldatei nicht lesen und hätte das Programm um 36 MB vergrößert. Der
+  eigene Rechner kann nur die elf Schichtarten dieses Netzes; ein anderes Netz braucht neue Schichten.
+- **Modell nicht in git:** feste Fassung mit SHA-256, `make studio-model`, im Offline-Paket enthalten. Ohne Datei ist die Betriebsart gesperrt.
+- **Kein Lagewert von `omp-ptz`:** 250–500 ms Abfragetakt reichen für eine Fahrt auf Sendung nicht. Echte Lagedaten kommen über FreeD D1.
+- **Denormalzahlen** in der Personenmaske kosteten 6 ms je 1080p-Bild; Werte unter 0,0001 werden auf 0 gesetzt.
+- **Geprüft:** Einheitentests, Rechnen mit Fotos vor Grünwand und ohne Wand (Ergebnis angesehen), Lauf mit MXL in eigener Domain bis 1080p50,
+  Node-Vertrag, Bedienfeld in Chromium mit nachgebildetem Orchestrator. **Nicht geprüft:** laufender Stack, echte Kamera, echter FreeD-Sender, bewegte Personen,
+  Dauerlauf, Offline-Paket. Messwerte: `docs/entwuerfe/ENTWURF-VIRTUELLES-STUDIO.md`.

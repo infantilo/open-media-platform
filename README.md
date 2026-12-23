@@ -798,6 +798,10 @@ functions: [`docs/HANDBUCH.md`](docs/HANDBUCH.md) §9):
   hold time, so the node stops the camera by itself if the control panel
   disappears (dead-man). Includes a camera simulator; not yet verified
   against a real camera.
+- **omp-virtual-studio** — virtual studio on the CPU: chroma key (green/blue
+  screen) or person detection without a screen, picture layers with parallax,
+  camera moves by hand, drift, presenter position or FreeD data. One thread,
+  up to 1080p50; tracking not yet verified with real devices.
 - **omp-sign-avatar** — sign language avatar (DGS): a software-rasterised
   avatar (no browser, no GPU) delivered as Fill+Key MXL for the mixer
   picture-in-picture. Takes the subtitle stream (text or CEA-608), prepares

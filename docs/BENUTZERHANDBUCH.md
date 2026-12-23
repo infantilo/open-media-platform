@@ -383,6 +383,7 @@ Die Namen sind die Kacheln im Node-Katalog. „Handbuch“ heißt: beschrieben i
 | Video Mixer M/E, Switcher | Bild mischen und umschalten | [9](#9-operator-konsole-regieplatz) |
 | Audio Mixer | Audiomischpult | [10a](#10a-audiomischer-konsole) |
 | Studio Mixer (Low Latency) | Studio-Mischer mit niedriger Latenz | [10i](#10i-studio-mischer-mit-niedriger-latenz-moderation-konferenz-in-ear) |
+| Virtual Studio | Person mit oder ohne Farbwand in ein virtuelles Studio setzen | [10c-7](#10c-7-virtuelles-studio-mit-oder-ohne-farbwand) |
 | Scaler | Format und Bildrate wandeln | Handbuch |
 | Normalizer (House Format), Normalizer (copy only, reference provider), A/V Delay, Audio Splitter (Multichannel), Audio Matrix | Leitungen ins Hausformat bringen | [10r](#10r-hauptkontrollraum-mcr-leitungen-ins-hausformat-bringen) |
 | Playout Buffer | Ausgang gegen Aussetzer puffern | [10f](#10f-playout-puffer-ausgangs-anker-eines-workflows) |
@@ -3320,6 +3321,34 @@ Der Node **PTZ-Kamera** (`omp-ptz`) führt eine Kamera mit Fernsteuerung über d
 - **Position:** Zeigt Rohwerte der Kamera (Pan, Tilt, Zoom) und die Zahl der Fehlermeldungen der Kamera, z. B. beim Abruf einer nicht gespeicherten Nummer.
 
 **Grenzen:** nur VISCA über IP; kein Fokus, keine Blende, keine Tally-Kopplung. Die Kamera nimmt Befehle von jedem Rechner im Netz an: das Kameranetz gehört vom übrigen Netz getrennt. Mit echter Kamera noch nicht geprüft; Wertebereiche und Höchststufen sind je Modell verschieden (Einstellungen **Pan/Tilt, höchste Stufe**). Vertrag und Einzelheiten: `docs/contracts/CONTRACT-PTZ.md`.
+
+## 10c-7. Virtuelles Studio (mit oder ohne Farbwand)
+
+Der Node **Virtual Studio** (`omp-virtual-studio`) setzt die Person vor der Kamera in ein gerechnetes Studio, ohne Grafikkarte. Je Kamera eine Instanz starten, im Format der Kamera; Kamerabild und Ton wie bei jedem Node verbinden, den Ausgang in Mischer oder Viewer legen.
+
+**Mit Farbwand einrichten**
+
+1. **Automatisch** drücken, oder **Farbe aus dem Bild wählen** und im Bild auf die Wand klicken.
+2. Ansicht **Matte** wählen: Die Person muss ganz weiß sein, die Wand ganz schwarz. Graue Wand: **Toleranz** erhöhen. Löcher in der Person: Toleranz senken.
+3. Ist die Wand ungleich beleuchtet: Person aus dem Bild gehen lassen und **Leere Wand aufnehmen**. Nach einer Änderung an Licht oder Kamera neu aufnehmen.
+4. Stehen Stative oder die Studiodecke im Bild: **Rand abdecken**.
+
+Die Ansichten **Programm / Kamera / Matte** gelten nur für das Kontrollbild. Auf dem Ausgang liegt immer das Programm.
+
+**Ohne Wand:** Betriebsart **Ohne Wand** trennt Person und Raum per Bilderkennung. Das reicht für Moderation und Gespräch bei ruhigem Bild. Haare und schnelle Hände werden weicher und ungenauer als mit Farbwand, und was die Person in der Hand hält, kann verschwinden. Fehlt die Modelldatei, ist die Taste gesperrt; die Technik holt sie einmal mit `make studio-model`.
+
+**Studio:** **Hintergrund** (ganz hinten), **Kulisse** (dazwischen) und **Vordergrund** (vor der Person) haben je eine Tiefe; dadurch verschieben sie sich bei Kamerafahrten verschieden stark. Eigene Bilder (PNG, JPEG) in den Medienordner hochladen, Kulisse und Vordergrund als PNG mit Transparenz. **Kamerabild, unscharf** zeigt den echten Raum weichgezeichnet. Die Person selbst wird nie verschoben oder skaliert.
+
+**Kamera**
+
+- **Von Hand:** im Feld ziehen oder Regler nutzen; **Fahrzeit** bestimmt, wie weich die Fahrt ist.
+- **Langsam pendeln:** ruhige Eigenbewegung.
+- **Folgt der Person:** Geht die Person zur Seite, bewegt sich der Hintergrund leicht dagegen.
+- **Kameradaten (UDP):** für Schwenkköpfe und Sensoren, die FreeD D1 senden. Bildwinkel und Zoomwerte eintragen, dann **Jetzige Lage als Bezug**. Noch nicht mit echten Geräten geprüft.
+
+**Voreinstellungen** speichern den ganzen Stand unter einem Namen (**Speichern**). Regler wirken sofort und bleiben über Stopp und Start des Workflows erhalten.
+
+**Rechenlast:** Unter dem Bild stehen Rechenzeit je Bild und ausgelassene Bilder. Steigt die Zahl der ausgelassenen Bilder, ein kleineres Format wählen, die Kamera stehen lassen oder **Erkennung jedes n-te Bild** auf 2 stellen. Sieht niemand zu, geht der Node in den Sparbetrieb.
 
 ## 10d. Playout-Workflow „Playout MXF“ (Player, Mischer, Monitor)
 

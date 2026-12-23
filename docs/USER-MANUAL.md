@@ -379,6 +379,7 @@ The names are the tiles in the node catalog. “Manual” means: described in th
 | Video Mixer M/E, Switcher | Mix and switch video | [9](#9-operator-console-control-room-position) |
 | Audio Mixer | Audio mixing console | [10a](#10a-audio-mixer-console) |
 | Studio Mixer (Low Latency) | Low-latency studio mixer | [10i](#10i-studio-mixer-with-low-latency-presenting-conference-in-ear) |
+| Virtual Studio | Place a person into a virtual studio, with or without a colour screen | [10c-7](#10c-7-virtual-studio-with-or-without-a-colour-screen) |
 | Scaler | Convert format and frame rate | Manual |
 | Normalizer (House Format), Normalizer (copy only, reference provider), A/V Delay, Audio Splitter (Multichannel), Audio Matrix | Bring lines into the house format | [10r](#10r-master-control-room-mcr-bringing-lines-into-the-house-format) |
 | Playout Buffer | Buffer the output against dropouts | [10f](#10f-playout-buffer-output-anchor-of-a-workflow) |
@@ -3268,6 +3269,34 @@ The node **PTZ camera** (`omp-ptz`) drives a camera with remote control over the
 - **Position:** shows raw values of the camera (pan, tilt, zoom) and the number of error messages of the camera, e.g. when recalling a number that was not saved.
 
 **Limits:** VISCA over IP only; no focus, no iris, no tally coupling. The camera accepts commands from any machine on the network: the camera network belongs separated from the rest of the network. Not yet checked with a real camera; value ranges and maximum levels differ per model (settings **Pan/tilt, highest level**). Contract and details: `docs/contracts/CONTRACT-PTZ.md`.
+
+## 10c-7. Virtual studio (with or without a colour screen)
+
+The node **Virtual Studio** (`omp-virtual-studio`) places the person in front of the camera into a computed studio, without a graphics card. Start one instance per camera, in the camera's format; connect camera picture and sound as with any node and route the output to a mixer or viewer.
+
+**Setting up with a colour screen**
+
+1. Press **Automatic**, or **Pick colour from picture** and click the screen in the picture.
+2. Select the view **Matte**: the person must be fully white, the screen fully black. Grey screen: raise **Tolerance**. Holes in the person: lower it.
+3. If the screen is lit unevenly: have the person step out of the picture and press **Capture empty screen**. Capture again after changing lights or camera.
+4. If stands or the studio ceiling are visible: **Mask edges**.
+
+The views **Program / Camera / Matte** only affect the monitor. The output always carries the program.
+
+**Without a screen:** the mode **No screen** separates person and room by image recognition. This is good enough for presenting and talking with a calm picture. Hair and fast hands become softer and less accurate than with a colour screen, and things the person holds may disappear. If the model file is missing the button is locked; engineering fetches it once with `make studio-model`.
+
+**Studio:** **Background** (far back), **Set** (in between) and **Foreground** (in front of the person) each have a depth, so they shift by different amounts when the camera moves. Upload your own pictures (PNG, JPEG) to the media folder, set and foreground as PNG with transparency. **Camera picture, blurred** shows the real room out of focus. The person is never moved or scaled.
+
+**Camera**
+
+- **Manual:** drag in the field or use the sliders; **Travel time** sets how soft the move is.
+- **Slow drift:** a calm movement of its own.
+- **Follows the person:** when the person moves sideways, the background shifts slightly the other way.
+- **Camera data (UDP):** for heads and sensors that send FreeD D1. Enter angles and zoom values, then **Use current position as reference**. Not yet verified with real devices.
+
+**Presets** store the complete state under a name (**Save**). Sliders act immediately and survive stopping and starting the workflow.
+
+**Computing load:** computing time per frame and skipped frames are shown below the picture. If the number of skipped frames rises, choose a smaller format, keep the camera still or set **Detect every nth frame** to 2. If nobody is watching, the node saves power.
 
 ## 10d. Playout workflow "Playout MXF" (players, mixers, monitor)
 
