@@ -25,13 +25,13 @@ Read `docs/entwicklung/NODE-TUTORIAL.md` and `ARCHITECTURE.md` section 5 in the 
 1. Purpose in one sentence.
 2. Media I/O (reads or writes video/audio via MXL/ST 2110) or pure control-plane node.
 3. Parameters (name, type, unit, range, read-only) and methods (name, arguments). Never invent them.
-4. Closest existing reference node: `omp-scaler` (reads, changes, writes), `omp-viewer` (reads only), `omp-player` (internal state machine), `omp-source`, `omp-ograf` (own UI bundle).
+4. Closest existing reference node: `omp-scaler` (reads, changes, writes), `omp-viewer` (reads only), `omp-mxf-player` (internal state machine), `omp-source`, `omp-ograf` (own UI bundle).
 5. Own UI needed? Otherwise the generic parameter panel is enough.
 6. Path 1 (Rust crate in `nodes/`) or path 2 (container, any language).
 
 ## 3. Build
 - Path 1: new crate under `nodes/<name>`, edition 2024, `omp-node-sdk = { path = "../omp-node-sdk" }`. Implement `ParamStore` (`descriptor/get/set/invoke`), start with `omp_node_sdk::run(NodeConfig{..}, store)`. `descriptor()`, `get()` and `set()` must agree exactly. Add the node to `deploy/catalog.json` (read at orchestrator start only).
-- Path 2: any language. Register at `OMP_REGISTRY_URL` (IS-04), serve `GET /descriptor.json`, `PATCH /params/<name>`, `POST /methods/<name>`, read `OMP_INSTANCE_ID`, `OMP_LABEL`, `OMP_PORT`, `OMP_REGISTRY_URL`, `OMP_NATS_URL`. Import with `POST /api/v1/catalog` and `runner: "podman"`.
+- Path 2: any language. Follow the eight points of the path 2 prompt in the tutorial and copy the behaviour of `nodes/mock/` (Go, no SDK): IS-04 registration **with a 5 s heartbeat**, `omp.health.<node-id>` on NATS with `media_ready`, `GET /descriptor.json`, `GET`/`PATCH /params/<name>`, `POST /methods/<name>`, node token check. Import with `POST /api/v1/catalog`, `runner: "podman"`, plus `vendor`, `softwareVersion`, `license`.
 - Copy the structure of the named reference node instead of inventing one.
 
 ## 4. Make it diagnosable (path 1)

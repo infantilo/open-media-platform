@@ -18,59 +18,7 @@
 > yet) is checked by our own schema-conformance tool instead, against
 > the real published JSON schemas.
 
-### Standards implemented — and how each one was checked
-
-| Standard | What it covers here | Verified by |
-|---|---|---|
-| AMWA NMOS IS-04 v1.3 | Discovery & registration | Official AMWA NMOS Testing Tool, in CI on every push |
-| AMWA NMOS IS-05 v1.1 + v1.2.0 | Connection management, both API versions served side by side | Official AMWA NMOS Testing Tool — 62/62 checks, zero accepted exceptions |
-| AMWA NMOS IS-08 | Audio channel mapping | Real `audiomixmatrix` routing over the standard API, round-trip live-verified |
-| AMWA NMOS IS-10 v1.0 / BCP-003-02 | Authorization for third-party controllers: own authorization server (client credentials, authorization code with PKCE, client registration), nodes check the tokens; **off by default** | Nodes: AMWA NMOS Testing Tool IS-12-01 and IS-14-01 with authorization on, no failures. Authorization server: own tests and an end-to-end run; **not checked with the AMWA IS-10 suite** (that suite is outdated: it still expects the password grant and old paths, not the v1.0 text) and not yet with a third-party client |
-| AMWA NMOS IS-12 v1.0.1 + MS-05-02 v1.0.0 | Device control and monitoring by third-party controllers: every SDK node serves its parameters and methods as an NMOS control model over WebSocket | AMWA NMOS Testing Tool IS-12-01: 134 passed, 0 failures (run by hand, against the example node; not in CI) |
-| AMWA NMOS IS-14 v1.0.0 | Device configuration: read, back up and restore node settings over HTTP (`Rebuild` not supported) | AMWA NMOS Testing Tool IS-14-01: no failures (run by hand, against the example node; not in CI) |
-| AMWA BCP-002-01 | Natural grouping of senders and receivers (`grouphint`) | Unit tests |
-| AMWA BCP-003-01 | Secure transport for the NMOS control plane | Registry over TLS, opt-in, same model as orchestrator↔node mTLS |
-| AMWA BCP-007-03 | MXL as a standardized NMOS transport, not a proprietary one | Own schema-conformance tool against the real published JSON schemas (spec too new for an official AMWA suite yet) |
-| Model Context Protocol, revisions 2026-07-28 and 2025-11-25 | Optional access for AI assistants (`omp-mcp`) | Go tests with the official Go SDK client and a live run with our own test client; **not yet run with a third-party AI client**; OAuth authorization not implemented |
-| AMWA BCP-008-01/02 | Receiver/sender health status | Real signals (GStreamer jitterbuffer stats, PTP lock, DeckLink cable lock, SRT stats), live-verified; AMWA BCP-008-01-01 and BCP-008-02-01 pass without failures against an RTP example node (shows the SDK monitor, not a real RTP stream; nodes with MXL resources cannot be tested by these suites) |
-| MXL v1.1.0 + `release/v1.1` maintenance fixes (Media eXchange Layer) | Zero-copy local media exchange | Read/write path run against MXL's own independent reference tools, both directions, down to actual pixels |
-| TAMS API 8.2 (Time-addressable Media Store) + AppNotes 0002, 0005, 0008, 0010, 0019, 0024 | Record live MXL flows into a time-addressed store (MPEG-TS or fragmented MP4 with init segments), replay and time-shift, clip export, retention; client only, no store of its own | Tested against a test server that enforces the spec rules and against the specification's own mock server (requests and responses checked against its JSON schemas); end to end with real sources and `ffprobe`; playback into a real MXL domain. **Not yet run against a production store**; strict CMAF brands not checked |
-| EBU R 37 / ITU-R BT.1359 (A/V timing), SRT / RIST (TR-06-1) | Main control room: contribution lines in, A/V offset measured and compensated, converted to the house format only where needed, monitored per event | Unit and live tests with software sources; no real mobile-bonding link or PTP network in the dev environment |
-| SMPTE ST 2110-20/30 | Video/audio over IP | SDP written to the spec, live-verified against real RTP traffic; no third-party conformance test has been run |
-| AES67 | Audio interop over IP, incl. devices that offer an AES67 mode | SAP discovery, live-verified |
-| PTP (IEEE 1588) | Network timebase for the 2110 paths | Opt-in domain, verified live-synchronized across two network namespaces |
-| SMPTE ST 377-4 / ST 377-41 (MXF MCA) | Multichannel audio labeling in MXF (channel / soundfield-group / group labels, controlled vocabulary) | Own parser and injector (`omp-mxf-mca`); `omp-mxf-player` reads labels into the audio rules, `omp-recorder` writes them into `.mxf` recordings; round-trip checked against ffmpeg/GStreamer demuxers (no MCA reference file available yet) |
-| EBU R 37 | A/V lip-sync tolerance window | `omp-scope` scores the offset measured on the picture and sound content (A/V marker test signal) against it |
-| EBU R 128 / ITU-R BS.1770 | Loudness & true peak | `omp-scope` computes both and gives a live compliance verdict |
-| EBU R 103 v3.0 | Video signal tolerance (RGB/Y gamut, 1 % area rule, prescribed pre-filter) | `omp-scope` live alarm and a file-QC check; one set of test vectors in Rust and Go; file QC run on real generated files (approximation: measured on a downscaled image) |
-| EBU Tech 3293 v1.10 (EBUCore) | Metadata exchange for assets, including your own dynamic fields | Export validated against the official `ebucore.xsd` 1.10.1; round trip keeps dynamic fields; import preview |
-| EBU R 143 v3.0 | Cybersecurity requirements for media vendors' products | Honest control-by-control assessment in `docs/berichte/R143-KONFORMITAET.md` (8 met, 18 partly, 1 open of 28) — an assessment, not a certification |
-
-### Interoperability with independent projects
-
-**[mxl-stack](https://github.com/LeeO86/mxl-stack) by LeeO86** — open-source MXL media functions with their own NMOS
-nodes and web UIs, developed independently of OpenMediaPlatform. Three of them (Test Player 1.3.1, Colour Corrector
-1.2.3, SRT Gateway 1.5.1) run here as unmodified container images: they start from the node catalog and register in the
-same NMOS registry. Test Player and OpenMediaPlatform's own source were each connected to the Colour Corrector over
-IS-05 / MXL (BCP-007-03), with the corrector reading the flow live (checked on one host, 10 December 2026; the SRT
-Gateway has not been checked with a media connection in that run). On 15 December the corrector's output was then
-measured against its input with the platform's own test signals and the vendor's sampling tool: bypass was bit-identical
-on all eight colour-bar values, the neutral setting was identical except for the legal-range clip, saturation 0 gave
-Cb = Cr = 512, and gain 100/75/50/25 followed the expected levels within half a step on all six steps of the level
-staircase. Not covered: colour wheels, pedestal, brightness, moving picture and any A/V delay of the corrector itself.
-The adapter lives on the OpenMediaPlatform side:
-[how it works](docs/funktionen/MXL-STACK-FUNKTIONEN.md) (German) ·
-[add your own function](docs/funktionen/ADD-YOUR-OWN-FUNCTION.md).
-
-> **Reading this table:** "verified" means the check named in the right-hand column was run. Except where the official
-> AMWA test tool is named, no row is a certification or a third-party conformance statement, and OpenMediaPlatform is
-> not affiliated with or endorsed by AMWA, SMPTE, EBU, the MXL and TAMS projects or any vendor. Names are trademarks of their
-> owners and are used only to describe interoperability. See [`NOTICE`](NOTICE) and
-> [`docs/LIZENZ-INVENTAR.md`](docs/LIZENZ-INVENTAR.md).
-
 ![OpenMediaPlatform Hero](docs/hero.png)
-
-New, standalone project (separate from `PIPELINE CONTROLLER`).
 
 ## An Open-Source Orchestrator for Broadcast – A Current Status
 
@@ -104,13 +52,64 @@ Although the project is still in its early stages, the current version is alread
 
 I'm excited to see how this approach evolves and look forward to exchanging ideas with everyone involved in software-defined broadcast systems, open standards, or modern media architectures.
 
-**Contents:** [Quickstart](#quickstart) ·
+**Contents:** [Standards](#standards-implemented--and-how-each-one-was-checked) ·
+[Quickstart](#quickstart) · [Documentation](#documentation) ·
 [Screenshots](#screenshots) · [What's in the box](#whats-in-the-box)
 (standard-based core, flow editor & workflows, business process engine
 & asset catalog, microservices, AI access, reliability & operations) · [What
 OpenMediaPlatform does not do](#what-openmediaplatform-does-not-do) ·
 [Status](#status) · [License](#license) · [Related
 project](#related-project)
+
+## Standards implemented — and how each one was checked
+
+| Standard | What it covers here | Verified by |
+|---|---|---|
+| AMWA NMOS IS-04 v1.3 | Discovery & registration | Official AMWA NMOS Testing Tool, in CI on every push |
+| AMWA NMOS IS-05 v1.1 + v1.2.0 | Connection management, both API versions served side by side | Official AMWA NMOS Testing Tool — 62/62 checks, zero accepted exceptions |
+| AMWA NMOS IS-08 | Audio channel mapping | Real `audiomixmatrix` routing over the standard API, round-trip live-verified |
+| AMWA NMOS IS-10 v1.0 / BCP-003-02 | Authorization for third-party controllers: own authorization server (client credentials, authorization code with PKCE, client registration), nodes check the tokens; **off by default** | Nodes: AMWA NMOS Testing Tool IS-12-01 and IS-14-01 with authorization on, no failures. Authorization server: own tests and an end-to-end run; **not checked with the AMWA IS-10 suite** (that suite is outdated: it still expects the password grant and old paths, not the v1.0 text) and not yet with a third-party client |
+| AMWA NMOS IS-12 v1.0.1 + MS-05-02 v1.0.0 | Device control and monitoring by third-party controllers: every SDK node serves its parameters and methods as an NMOS control model over WebSocket | AMWA NMOS Testing Tool IS-12-01: 134 passed, 0 failures (run by hand, against the example node; not in CI) |
+| AMWA NMOS IS-14 v1.0.0 | Device configuration: read, back up and restore node settings over HTTP (`Rebuild` not supported) | AMWA NMOS Testing Tool IS-14-01: no failures (run by hand, against the example node; not in CI) |
+| AMWA BCP-002-01 | Natural grouping of senders and receivers (`grouphint`) | Unit tests |
+| AMWA BCP-003-01 | Secure transport for the NMOS control plane | Registry over TLS, opt-in, same model as orchestrator↔node mTLS |
+| AMWA BCP-007-03 | MXL as a standardized NMOS transport, not a proprietary one | Own schema-conformance tool against the real published JSON schemas (spec too new for an official AMWA suite yet) |
+| Model Context Protocol, revisions 2026-07-28 and 2025-11-25 | Optional access for AI assistants (`omp-mcp`) | Go tests with the official Go SDK client and a live run with our own test client; **not yet run with a third-party AI client**; OAuth authorization not implemented |
+| AMWA BCP-008-01/02 | Receiver/sender health status | Real signals (GStreamer jitterbuffer stats, PTP lock, SRT stats), live-verified (the capture-card signals are not tested on hardware); AMWA BCP-008-01-01 and BCP-008-02-01 pass without failures against an RTP example node (shows the SDK monitor, not a real RTP stream; nodes with MXL resources cannot be tested by these suites) |
+| MXL v1.1.0 + `release/v1.1` maintenance fixes (Media eXchange Layer) | Zero-copy local media exchange | Read/write path run against MXL's own independent reference tools, both directions, down to actual pixels |
+| TAMS API 8.2 (Time-addressable Media Store) + AppNotes 0002, 0005, 0008, 0010, 0019, 0024 | Record live MXL flows into a time-addressed store (MPEG-TS or fragmented MP4 with init segments), replay and time-shift, clip export, retention; client only, no store of its own | Tested against a test server that enforces the spec rules and against the specification's own mock server (requests and responses checked against its JSON schemas); end to end with real sources and `ffprobe`; playback into a real MXL domain. **Not yet run against a production store**; strict CMAF brands not checked |
+| EBU R 37 / ITU-R BT.1359 (A/V timing), SRT / RIST (TR-06-1) | Main control room: contribution lines in, A/V offset measured and compensated, converted to the house format only where needed, monitored per event | Unit and live tests with software sources; no real mobile-bonding link or PTP network in the dev environment |
+| SMPTE ST 2110-20/30 | Video/audio over IP | SDP written to the spec, live-verified against real RTP traffic; no third-party conformance test has been run |
+| AES67 | Audio interop over IP, incl. devices that offer an AES67 mode | SAP discovery, live-verified |
+| PTP (IEEE 1588) | Network timebase for the 2110 paths | Opt-in domain, verified live-synchronized across two network namespaces |
+| SMPTE ST 377-4 / ST 377-41 (MXF MCA) | Multichannel audio labeling in MXF (channel / soundfield-group / group labels, controlled vocabulary) | Own parser and injector (`omp-mxf-mca`); `omp-mxf-player` reads labels into the audio rules, `omp-recorder` writes them into `.mxf` recordings; round-trip checked against ffmpeg/GStreamer demuxers (no MCA reference file available yet) |
+| EBU R 37 | A/V lip-sync tolerance window | `omp-scope` scores the offset measured on the picture and sound content (A/V marker test signal) against it |
+| EBU R 128 / ITU-R BS.1770 | Loudness & true peak | `omp-scope` computes both and gives a live compliance verdict |
+| EBU R 103 v3.0 | Video signal tolerance (RGB/Y gamut, 1 % area rule, prescribed pre-filter) | `omp-scope` live alarm and a file-QC check; one set of test vectors in Rust and Go; file QC run on real generated files (approximation: measured on a downscaled image) |
+| EBU Tech 3293 v1.10 (EBUCore) | Metadata exchange for assets, including your own dynamic fields | Export validated against the official `ebucore.xsd` 1.10.1; round trip keeps dynamic fields; import preview |
+| EBU R 143 v3.0 | Cybersecurity requirements for media vendors' products | Honest control-by-control assessment in `docs/berichte/R143-KONFORMITAET.md` (8 met, 18 partly, 1 open of 28) — an assessment, not a certification |
+
+> **Reading this table:** "verified" means the check named in the right-hand column was run. Except where the official
+> AMWA test tool is named, no row is a certification or a third-party conformance statement, and OpenMediaPlatform is
+> not affiliated with or endorsed by AMWA, SMPTE, EBU, the MXL and TAMS projects or any vendor. Names are trademarks of their
+> owners and are used only to describe interoperability. See [`NOTICE`](NOTICE) and
+> [`docs/LIZENZ-INVENTAR.md`](docs/LIZENZ-INVENTAR.md).
+
+### Interoperability with independent projects
+
+**[mxl-stack](https://github.com/LeeO86/mxl-stack) by LeeO86** — open-source MXL media functions with their own NMOS
+nodes and web UIs, developed independently of OpenMediaPlatform. Three of them (Test Player 1.3.1, Colour Corrector
+1.2.3, SRT Gateway 1.5.1) run here as unmodified container images: they start from the node catalog and register in the
+same NMOS registry. Test Player and OpenMediaPlatform's own source were each connected to the Colour Corrector over
+IS-05 / MXL (BCP-007-03), with the corrector reading the flow live (checked on one host, 10 December 2026; the SRT
+Gateway has not been checked with a media connection in that run). On 15 December the corrector's output was then
+measured against its input with the platform's own test signals and the vendor's sampling tool: bypass was bit-identical
+on all eight colour-bar values, the neutral setting was identical except for the legal-range clip, saturation 0 gave
+Cb = Cr = 512, and gain 100/75/50/25 followed the expected levels within half a step on all six steps of the level
+staircase. Not covered: colour wheels, pedestal, brightness, moving picture and any A/V delay of the corrector itself.
+The adapter lives on the OpenMediaPlatform side:
+[how it works](docs/funktionen/MXL-STACK-FUNKTIONEN.md) (German) ·
+[add your own function](docs/funktionen/ADD-YOUR-OWN-FUNCTION.md).
 
 ## Quickstart
 
@@ -141,18 +140,21 @@ autostart at boot, and `--host-agent-service` turns an additional machine
 into a host (agent as a systemd service); instances are restored under
 their old ID after a restart or reboot.
 
-Prerequisites, the complete **port/firewall table** (only TCP 8000 is needed on
-a single machine), who talks to whom, and manual installation:
-[`docs/INSTALLATION.md`](docs/INSTALLATION.md) (German). Machines **without
-internet access**: build a ready-made offline package (binaries, container
-images, system packages, plugin) on a connected machine and install it with one
-script — [`docs/betrieb/OFFLINE-INSTALLATION.md`](docs/betrieb/OFFLINE-INSTALLATION.md)
-(`deploy/offline/`). Troubleshooting:
-[`docs/HANDBUCH.md`](docs/HANDBUCH.md). User guide for the UI (with
-screenshots): [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md) (English), German original
-[`docs/BENUTZERHANDBUCH.md`](docs/BENUTZERHANDBUCH.md). Technical manual in English:
-[`docs/MANUAL.md`](docs/MANUAL.md). (The other docs are in German — this README is the only English-language
-entry point so far.)
+## Documentation
+
+| Topic | English | German |
+|---|---|---|
+| User guide for the web UI (with screenshots) | [`docs/USER-MANUAL.md`](docs/USER-MANUAL.md) | [`docs/BENUTZERHANDBUCH.md`](docs/BENUTZERHANDBUCH.md) |
+| Operations, development setup, troubleshooting | [`docs/MANUAL.md`](docs/MANUAL.md) | [`docs/HANDBUCH.md`](docs/HANDBUCH.md) |
+| Installation, ports and firewall | — | [`docs/INSTALLATION.md`](docs/INSTALLATION.md) |
+| Machines without internet access | — | [`docs/betrieb/OFFLINE-INSTALLATION.md`](docs/betrieb/OFFLINE-INSTALLATION.md) |
+| Hardening: settings and certificates | — | [`docs/betrieb/ABSICHERN.md`](docs/betrieb/ABSICHERN.md) |
+| Build your own node or microservice, also with AI | — | [`docs/entwicklung/NODE-TUTORIAL.md`](docs/entwicklung/NODE-TUTORIAL.md) |
+| Add a third-party media function | [`ADD-YOUR-OWN-FUNCTION.md`](docs/funktionen/ADD-YOUR-OWN-FUNCTION.md) | [`EIGENE-FUNKTION-EINBINDEN.md`](docs/funktionen/EIGENE-FUNKTION-EINBINDEN.md) |
+
+Only TCP 8000 has to be open on a single machine. Offline machines get a ready-made package (binaries, container images,
+system packages, plugin) built on a connected machine (`deploy/offline/`). An overview of all documents:
+[`docs/README.md`](docs/README.md).
 
 ## Screenshots
 
@@ -445,7 +447,7 @@ Full walkthroughs and context for every screen above are in
   network or hardware boundary — `omp-2110-gateway`, `omp-capture-card`,
   `omp-aes67-gateway`, `omp-srt-gateway` — backed by actual signals
   (GStreamer `rtpjitterbuffer` packet-loss counters, PTP lock state,
-  DeckLink cable/format lock, real SRT connection statistics), not
+  capture-card signal state (untested on hardware), real SRT connection statistics), not
   synthetic placeholders; MXL-internal nodes (`omp-video-mixer-me`,
   `omp-viewer`, `omp-recorder`) get the same status model applied to
   "is this input's MXL flow actually readable" instead of link health.
@@ -472,7 +474,10 @@ Full walkthroughs and context for every screen above are in
 - Drag-and-drop canvas: nodes register automatically and appear as
   tiles; connecting two ports creates a real IS-05 connection.
 - Reusable workflow objects (named role→role templates), snapshots/
-  presets, grouping tiles into collapsible macro blocks, import/export.
+  presets, grouping tiles into collapsible macro blocks (also nested inside a
+  workflow), import/export.
+- Folders for workflows (own folders or editable categories) and one
+  **arrange** button that lays connected tiles out along the signal flow.
 - Workflow cards with fixed action fields (start/stop/pause and tools stay
   in the same place however many roles a workflow has), status pills with
   counts, collapsible role/host plan. **Export** asks which role bindings
@@ -639,7 +644,9 @@ you type) — raw arguments are never more than one click away — condition/
 branch (a sandboxed expression language, no host access), parallel/
 join, wait/timer, human task/approval (assign, claim, decide, with
 optimistic-concurrency-safe state), notification, subworkflow, and
-compensation. Domain events (e.g. an asset becoming ready) can start a
+compensation. A "file transfer" step copies or moves files between storage
+locations, also across hosts, with checksum verification. Schedules (daily,
+weekly, interval) and domain events (e.g. an asset becoming ready) can start a
 process automatically — delivered at-least-once via a Postgres
 outbox written atomically with the state change, relayed through
 clustered NATS JetStream, so a crashed relay never silently drops an
@@ -881,6 +888,21 @@ functions: [`docs/HANDBUCH.md`](docs/HANDBUCH.md) §9):
   provider (no RDMA hardware required to test); `verbs`/`efa` providers
   for real RoCEv2 hardware are a drop-in config change, hardware
   procurement pending.
+
+**Further nodes** (same contract, listed here in short):
+
+- **omp-stream-out** — publishes video and audio as RTMP/RTMPS, HLS or MPEG-DASH (not yet tried against a real streaming platform)
+- **omp-tally-gateway** — on-air tally to third-party monitors and multiviewers over TSL UMD 3.1, 4.0 and 5.0 (not yet tried with a real display)
+- **omp-tams-writer** / **omp-tams-reader** / **omp-tams-janitor** — continuous recording into a TAMS media store, playback and time shift, retention
+- **Replay** (the TAMS reader in replay mode) — several cameras, in/out marks, event list, forward and reverse 0–200 %, frame jog; 1080p load not measured
+- **omp-newscut** — News Cut as a service node: rough cut, voice-over, graphics, render to MP4/MXF, hand-over to playout
+- **omp-contribution** — contribution input over SRT and return feed (SRT/RIST); **omp-normalizer** — converts a line to the house format only where it differs
+- **omp-lowlat-mixer** — low-latency block mixer (ALSA, AES67, MXL) for presenter, conference and in-ear paths; the latency target is not confirmed on real hardware
+- **omp-segue-player**, **omp-audio-delay**, **omp-failover**, **omp-studio-logic**, **omp-gpio** — radio playout voices, broadcast delay, emergency changeover, microphone logic, general-purpose inputs and outputs
+- **omp-multiviewer-custom** — freely laid-out multiviewer; **omp-audio-monitor** — pre-listening in the browser
+- **omp-channel-desk** — one control panel for several playout channels
+- **omp-gst** — your own GStreamer pipeline as a media function, described by a template
+- **omp-mxf-player-direct** — diagnostic variant of the MXF player (one file, no playlist)
 
 All components run as independent services and can be started,
 stopped, or extended independently — either locally via the built-in
@@ -1133,9 +1155,9 @@ IS-12/IS-14 (MS-05-02) are served by every SDK node, IS-10 authorization
 can be switched on,
 BCP-008-01/02 receiver/sender health status is live on every node with
 a real network/hardware boundary, the NMOS Registry can run over
-BCP-003-01 transport TLS, MXL flows use the standardized BCP-007-03
-transport, and a real Blackmagic DeckLink SDI/IP card bridges to/from
-MXL in both directions.
+BCP-003-01 transport TLS, and MXL flows use the standardized BCP-007-03
+transport. SDI/IP capture cards are bridged to and from MXL by
+`omp-capture-card` (**not yet verified on real card hardware**).
 
 **Business process engine, asset catalog, ffmpeg assistant** — Kapitel
 21 (definitions/versions/crash-recoverable executions, the full

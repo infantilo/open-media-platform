@@ -14,6 +14,75 @@ machine has everything needed and names the command to fix each problem
 (`MANUAL.md` §1.1). For architectural
 background see [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 
+<details>
+<summary><strong>Contents</strong></summary>
+
+- [Setup: network, optional functions, certificates](#setup-network-optional-functions-certificates)
+- [1. Logging in](#1-logging-in)
+- [1a. Overview (start page for administrators)](#1a-overview-start-page-for-administrators)
+- [2. The Flow Editor](#2-the-flow-editor)
+- [3. Instances overview](#3-instances-overview)
+- [3a. Signal path (tracing source → destination)](#3a-signal-path-tracing-source--destination)
+- [4. Workflows](#4-workflows)
+- [5. Scheduler](#5-scheduler)
+- [5a. Processes](#5a-processes)
+- [5b. Assets](#5b-assets)
+- [5c. File intake control (file QC, review, conform, metadata)](#5c-file-intake-control-file-qc-review-conform-metadata)
+- [5c-3. News Cut (rough cut across several files)](#5c-3-news-cut-rough-cut-across-several-files)
+- [5d. Stream ingest (scheduled live recording)](#5d-stream-ingest-scheduled-live-recording)
+- [5d-2. Target file format AVC-Intra Class 100 (1080/50p, 16 audio tracks)](#5d-2-target-file-format-avc-intra-class-100-108050p-16-audio-tracks)
+- [5e. Foreign playlist, follow mode (emergency) and broadcast release](#5e-foreign-playlist-follow-mode-emergency-and-broadcast-release)
+- [5e-2. Radio: broadcast delay, automation, studio and loudness](#5e-2-radio-broadcast-delay-automation-studio-and-loudness)
+- [5e-3. Graphic templates (OGraf) and child events](#5e-3-graphic-templates-ograf-and-child-events)
+- [5f. Core binding, temperature and power consumption](#5f-core-binding-temperature-and-power-consumption)
+- [5g. Automatic subtitles](#5g-automatic-subtitles)
+- [5g-2. Sign language avatar](#5g-2-sign-language-avatar)
+- [5g-3. Timecode (SMPTE ST 12-2) and offset measurement](#5g-3-timecode-smpte-st-12-2-and-offset-measurement)
+- [5h. Files (explorer, recycle bin, "File missing")](#5h-files-explorer-recycle-bin-file-missing)
+- [6. Alarms](#6-alarms)
+- [7. Administration](#7-administration)
+- [8. Hosts (remote operation)](#8-hosts-remote-operation)
+- [9. Operator console (control-room position)](#9-operator-console-control-room-position)
+- [10. Scope (measuring instrument)](#10-scope-measuring-instrument)
+- [10a. Audio mixer console](#10a-audio-mixer-console)
+- [10b. Phone camera (WebRTC gateway)](#10b-phone-camera-webrtc-gateway)
+- [10c. Audio output (output groups, assignment, fallback rules)](#10c-audio-output-output-groups-assignment-fallback-rules)
+- [10c-2. Offering local devices as a source (device hub)](#10c-2-offering-local-devices-as-a-source-device-hub)
+- [10c-2b. HLS input (web source, CDN feed)](#10c-2b-hls-input-web-source-cdn-feed)
+- [10c-2c. Your own GStreamer pipeline](#10c-2c-your-own-gstreamer-pipeline)
+- [10c-3. X/Y panel (switch any source to any sink)](#10c-3-xy-panel-switch-any-source-to-any-sink)
+- [10c-3b. Access to sources and sinks (who sees and switches what)](#10c-3b-access-to-sources-and-sinks-who-sees-and-switches-what)
+- [10c-3c. Multiviewer: layout, meters, grid, routing to pictures](#10c-3c-multiviewer-layout-meters-grid-routing-to-pictures)
+- [10c-4. Video follows audio (camera switches to the speaker)](#10c-4-video-follows-audio-camera-switches-to-the-speaker)
+- [10c-5. Intercom (talk connections for control room, engineering, cameras, studio and guests)](#10c-5-intercom-talk-connections-for-control-room-engineering-cameras-studio-and-guests)
+- [10c-6. Controlling a PTZ camera (pan, tilt, zoom, presets)](#10c-6-controlling-a-ptz-camera-pan-tilt-zoom-presets)
+- [10d. Playout workflow "Playout MXF" (players, mixers, monitor)](#10d-playout-workflow-playout-mxf-players-mixers-monitor)
+- [10d-2. Demo channel "Demo channel" with the audio program groups](#10d-2-demo-channel-demo-channel-with-the-audio-program-groups)
+- [10d-3. Marking ad blocks (SCTE-35 / SCTE-104)](#10d-3-marking-ad-blocks-scte-35--scte-104)
+- [10d-4. Looking after several playout channels (multi-channel overview)](#10d-4-looking-after-several-playout-channels-multi-channel-overview)
+- [10e. Cloud resources, costs and autoscaling](#10e-cloud-resources-costs-and-autoscaling)
+- [10f. Playout buffer (output anchor of a workflow)](#10f-playout-buffer-output-anchor-of-a-workflow)
+- [10g. Stream Deck as a control surface (keys, dials, strips)](#10g-stream-deck-as-a-control-surface-keys-dials-strips)
+- [10g-2. MIDI control surfaces (motor-fader surface at the audio mixer)](#10g-2-midi-control-surfaces-motor-fader-surface-at-the-audio-mixer)
+- [10h. ffmpeg jobs: where they run and how the broadcast is protected](#10h-ffmpeg-jobs-where-they-run-and-how-the-broadcast-is-protected)
+- [10i. Studio mixer with low latency (presenting, conference, in-ear)](#10i-studio-mixer-with-low-latency-presenting-conference-in-ear)
+- [10j. Recording and playback with a media store (TAMS)](#10j-recording-and-playback-with-a-media-store-tams)
+- [10k. Replay (from running recordings)](#10k-replay-from-running-recordings)
+- [10l. Streaming output (RTMP, HLS, DASH)](#10l-streaming-output-rtmp-hls-dash)
+- [10m. Tally to third-party monitors and multiviewers (TSL UMD)](#10m-tally-to-third-party-monitors-and-multiviewers-tsl-umd)
+- [10p. Course of a transmission in the MCR: plan → test → live → tear down](#10p-course-of-a-transmission-in-the-mcr-plan--test--live--tear-down)
+- [10q. Media network monitoring: ST 2022-7, PTP, media flows](#10q-media-network-monitoring-st-2022-7-ptp-media-flows)
+- [10r. Master control room (MCR): bringing lines into the house format](#10r-master-control-room-mcr-bringing-lines-into-the-house-format)
+- [10s. Contribution input (SRT)](#10s-contribution-input-srt)
+- [10t. ST 2110 reception: keeping picture and sound together](#10t-st-2110-reception-keeping-picture-and-sound-together)
+- [10u. Return feed to the event venue](#10u-return-feed-to-the-event-venue)
+- [10v. Workstation "MCR" (master control room)](#10v-workstation-mcr-master-control-room)
+- [10w. AI access (connecting AI assistants)](#10w-ai-access-connecting-ai-assistants)
+- [HDR, UHD and compressed formats (chapter 79)](#hdr-uhd-and-compressed-formats-chapter-79)
+- [11. Further documents](#11-further-documents)
+
+</details>
+
 ## Setup: network, optional functions, certificates
 
 - **Firewall openings for your IT team:** `make ports` (also printed by every `make start`, saved to
@@ -141,7 +210,7 @@ input connection point (left edge of another tile). This
 creates a real NMOS IS-05 connection in the background — the target node
 opens the corresponding MXL flow and starts reading immediately. An
 active connection is shown as a colored line between the tiles
-(in the screenshot above: Source → Viewer, orange/active).
+(in the screenshot above: Source → Viewer, cyan/active).
 
 **Editing the tags of the connections (🏷):** the 🏷 button in the tile header opens
 an editor for the tags of the ports of this tile. At the top you choose the
@@ -282,6 +351,76 @@ roles (with mixed hosts in the collective zone
 "Groups across several hosts" at the top) — only dragging a
 single role into another zone is still missing.
 
+### 2.6 Which function is which node?
+
+The names are the tiles in the node catalog. “Manual” means: described in the [operations manual, section 9](MANUAL.md#9-microservices-at-a-glance).
+
+**Sources and inputs**
+
+| Node | Purpose | Described in |
+|---|---|---|
+| Source | Test pattern and tone | [2.1](#21-starting-an-instance) |
+| HLS Source | HLS stream from the network | [10c-2b](#10c-2b-hls-input-web-source-cdn-feed) |
+| Device Hub | Devices of the machine (camera, sound card) | [10c-2](#10c-2-offering-local-devices-as-a-source-device-hub) |
+| Capture Card | SDI/IP capture cards | [10c-2](#10c-2-offering-local-devices-as-a-source-device-hub) |
+| GStreamer-Pipeline | Your own GStreamer pipeline | [10c-2c](#10c-2c-your-own-gstreamer-pipeline) |
+| WebRTC Gateway (Phone Camera) | Phone as a camera | [10b](#10b-phone-camera-webrtc-gateway) |
+| Contribution Input (SRT) | Incoming SRT/RIST line | [10s](#10s-contribution-input-srt) |
+| ST 2110 Gateway (Ingest), AES67 Gateway (Source) | Receive ST 2110 / AES67 | [10t](#10t-st-2110-reception-keeping-picture-and-sound-together) |
+| SRT Gateway (Uplink), SRT Gateway (Downlink), Fabrics/RDMA Gateway (Receiver), Fabrics/RDMA Gateway (Sender) | Transport between sites and hosts | Manual |
+| MXF Player, MXF Player (Direct, No Playlist), Channel Player | Play files | [10d](#10d-playout-workflow-playout-mxf-players-mixers-monitor) |
+| OGraf Graphics | Graphics (lower third, ticker) | [5e-3](#5e-3-graphic-templates-ograf-and-child-events) |
+| TAMS Playback, Replay | Playback from the media store, replay | [10k](#10k-replay-from-running-recordings) |
+
+**Mixing and processing**
+
+| Node | Purpose | Described in |
+|---|---|---|
+| Video Mixer M/E, Switcher | Mix and switch video | [9](#9-operator-console-control-room-position) |
+| Audio Mixer | Audio mixing console | [10a](#10a-audio-mixer-console) |
+| Studio Mixer (Low Latency) | Low-latency studio mixer | [10i](#10i-studio-mixer-with-low-latency-presenting-conference-in-ear) |
+| Scaler | Convert format and frame rate | Manual |
+| Normalizer (House Format), Normalizer (copy only, reference provider), A/V Delay, Audio Splitter (Multichannel), Audio Matrix | Bring lines into the house format | [10r](#10r-master-control-room-mcr-bringing-lines-into-the-house-format) |
+| Playout Buffer | Buffer the output against dropouts | [10f](#10f-playout-buffer-output-anchor-of-a-workflow) |
+| MXL Domain Bridge | Flows between MXL domains | Manual |
+
+**Outputs, recording, monitoring**
+
+| Node | Purpose | Described in |
+|---|---|---|
+| Viewer, Audio Monitor | Watch and listen | [2.2](#22-connecting-routing) |
+| Automatic Multiviewer, Multiviewer | Multiviewer | [10c-3c](#10c-3c-multiviewer-layout-meters-grid-routing-to-pictures) |
+| Scope (Measurement) | Measuring and signal monitoring | [10](#10-scope-measuring-instrument) |
+| Recorder | Record to a file | [5d](#5d-stream-ingest-scheduled-live-recording) |
+| TAMS Recording, TAMS Retention | Record to the media store, retention | [10j](#10j-recording-and-playback-with-a-media-store-tams) |
+| Streaming-Ausgang | RTMP, HLS, DASH | [10l](#10l-streaming-output-rtmp-hls-dash) |
+| Return Feed (SRT/RIST) | Return feed to the venue | [10u](#10u-return-feed-to-the-event-venue) |
+| ST 2110 Gateway (Output), AES67 Gateway (Sink) | Send ST 2110 / AES67 | Manual |
+| WebRTC Gateway (Phone Monitor) | Return picture to a phone | [10b](#10b-phone-camera-webrtc-gateway) |
+| Tally Gateway (TSL-UMD) | Tally to third-party monitors | [10m](#10m-tally-to-third-party-monitors-and-multiviewers-tsl-umd) |
+
+**Control**
+
+| Node | Purpose | Described in |
+|---|---|---|
+| X/Y Panel (Crosspoint Matrix) | Crosspoint panel | [10c-3](#10c-3-xy-panel-switch-any-source-to-any-sink) |
+| Playout Automation, Multichannel Desk (Playout) | Playlist automation, multi-channel desk | [10d](#10d-playout-workflow-playout-mxf-players-mixers-monitor) |
+| SCTE-35 Generator | Mark ad breaks | [10d-3](#10d-3-marking-ad-blocks-scte-35--scte-104) |
+| News Cut | News rough cut | [5c-3](#5c-3-news-cut-rough-cut-across-several-files) |
+| Intercom | Intercom | [10c-5](#10c-5-intercom-talk-connections-for-control-room-engineering-cameras-studio-and-guests) |
+| PTZ Camera | PTZ cameras | [10c-6](#10c-6-controlling-a-ptz-camera-pan-tilt-zoom-presets) |
+| MIDI Gateway | Motor-fader surfaces | [10g-2](#10g-2-midi-control-surfaces-motor-fader-surface-at-the-audio-mixer) |
+| Video Follows Audio, Face Detection (Video Follows Audio) | Video follows audio | [10c-4](#10c-4-video-follows-audio-camera-switches-to-the-speaker) |
+| Sign Language Avatar | Sign language avatar | [5g-2](#5g-2-sign-language-avatar) |
+
+**Radio and studio**
+
+| Node | Purpose | Described in |
+|---|---|---|
+| Audio Player (Radio), Segue Player (Radio), Radio Automation | Audio files and show automation | [5e-2](#5e-2-radio-broadcast-delay-automation-studio-and-loudness) |
+| Audio Delay (Radio), Failover Switch | Broadcast delay, failover switch | [5e-2](#5e-2-radio-broadcast-delay-automation-studio-and-loudness) |
+| Studio Logic, GPIO | On-air light, cough, contacts | [5e-2](#5e-2-radio-broadcast-delay-automation-studio-and-loudness) |
+
 ## 3. Instances overview
 
 The **Instances** tab shows all running node processes in a table
@@ -309,7 +448,7 @@ In the **Actions** column every row has three buttons:
 - **Move …** moves the instance to another host (or back to
   "local"), after a confirmation.
 
-Both are reserved for administrators.
+All three are reserved for administrators.
 
 **"Stop pending"** is shown for instances on a remote host that was unreachable when they were stopped. Whether they are
 still running there is unknown; the stop is carried out as soon as the host reports again. Instead of the three buttons the
@@ -438,9 +577,9 @@ source later appears everywhere it can be selected — e.g. in the
 crosspoint dropdowns of picture/audio mixers. A role "Camera 1"
 shows up there as "Camera 1", not as a cryptic instance ID. Instances
 started directly through the start dialog in the node catalog (section 2.1)
-without workflow membership, on the other hand, still get only the
-generic "`<type>` (`<short ID>`)" label — an own name field for that
-does not yet exist in the UI. (Role names of existing workflows are changed through the rename function, see `MANUAL.md` §9.6 — not by overwriting the definition, which would lose the backed-up state.)
+without workflow membership carry the name entered there under "Name (optional)",
+otherwise the generic "`<type>` (`<short ID>`)" label; it can be changed at any time in the
+instances overview ("Rename"). (Role names of existing workflows are changed through the rename function, see `MANUAL.md` §9.6 — not by overwriting the definition, which would lose the backed-up state.)
 
 **Workflows that are not started** also appear in the zones: a
 stopped workflow lies as a tile in the zone of the host on which it would run
@@ -453,6 +592,43 @@ intended on this host (fixed host of the role, otherwise the automatic
 placement according to the plan preview). It is a preview: nothing runs there yet.
 The block disappears as soon as the workflow runs and its
 real tiles are in the zones.
+
+### 4.0 Changing a running workflow and saving the start state
+
+A double click on a running workflow opens it in the Flow Editor. There
+you can add, move and reconnect nodes. **"Save in workflow"**
+(breadcrumb bar) becomes active as soon as something has changed compared with
+the saved definition — new nodes **or** new or
+removed connections. When saving:
+
+- The wiring is adopted as the definition and comes back with every
+  restart of the workflow. Other role settings (format,
+  mixer levels, environment, placement) are kept.
+- The **current operating state of all roles** (e.g. the test pattern of a
+  source, mixer settings) is **frozen as the start state**.
+  If you change something afterwards and stop the workflow, it starts the
+  next time anyway with the **saved** state.
+- A workflow that you have never saved this way starts with the **last
+  state before stopping**.
+- If a single role is restarted, moved to another host
+  or its standby takes over, the running state passes to the new instance;
+  the freezing then no longer applies to this role. If you want to set the
+  start state again, save again.
+- **Stop a role in the running workflow and save:** if you have ended the node
+  of a role in the running workflow (stop button on the tile) and
+  press "Save in workflow", the editor asks whether the stopped
+  role together with its connections and its entries in the interface should be removed from
+  the workflow. After confirmation it is deleted from the
+  definition. Without confirmation everything stays as it was.
+- If a **stopped** workflow is edited and saved, the remembered operating state
+  is discarded, because the wiring may have
+  changed.
+
+In addition the orchestrator backs up the operating state of running workflows
+**every 60 seconds** (roles not frozen), so that it is not lost even after
+a crash or hard termination of the nodes. The
+interval is controlled by the environment variable `OMP_ROLE_STATE_BACKUP_INTERVAL`
+(Go duration, e.g. `30s`; `0` switches the backup off).
 
 ### 4.0a Interface of a workflow: outputs and inputs
 
@@ -530,43 +706,6 @@ running instances.
 In the **video mixer M/E** a source fed this way carries the **name of the
 workflow input** (e.g. "FQ1") instead of the sender label, in the keys, the
 source selection and the PIP/DSK lists.
-
-### 4.0 Changing a running workflow and saving the start state
-
-A double click on a running workflow opens it in the Flow Editor. There
-you can add, move and reconnect nodes. **"Save in workflow"**
-(breadcrumb bar) becomes active as soon as something has changed compared with
-the saved definition — new nodes **or** new or
-removed connections. When saving:
-
-- The wiring is adopted as the definition and comes back with every
-  restart of the workflow. Other role settings (format,
-  mixer levels, environment, placement) are kept.
-- The **current operating state of all roles** (e.g. the test pattern of a
-  source, mixer settings) is **frozen as the start state**.
-  If you change something afterwards and stop the workflow, it starts the
-  next time anyway with the **saved** state.
-- A workflow that you have never saved this way starts with the **last
-  state before stopping**.
-- If a single role is restarted, moved to another host
-  or its standby takes over, the running state passes to the new instance;
-  the freezing then no longer applies to this role. If you want to set the
-  start state again, save again.
-- **Stop a role in the running workflow and save:** if you have ended the node
-  of a role in the running workflow (stop button on the tile) and
-  press "Save in workflow", the editor asks whether the stopped
-  role together with its connections and its entries in the interface should be removed from
-  the workflow. After confirmation it is deleted from the
-  definition. Without confirmation everything stays as it was.
-- If a **stopped** workflow is edited and saved, the remembered operating state
-  is discarded, because the wiring may have
-  changed.
-
-In addition the orchestrator backs up the operating state of running workflows
-**every 60 seconds** (roles not frozen), so that it is not lost even after
-a crash or hard termination of the nodes. The
-interval is controlled by the environment variable `OMP_ROLE_STATE_BACKUP_INTERVAL`
-(Go duration, e.g. `30s`; `0` switches the backup off).
 
 ### 4.1 Hot standby (redundancy for critical roles)
 
@@ -1273,61 +1412,6 @@ The **Stream ingest** tab plans recordings of live sources (MXL senders): once o
 - **Settings** (administrators): form with five sections — *General* (warm-up time, start deviation target, planning horizon, target folder), *Default policies* (behavior with a missing source, attempts, pauses), *Admission rules* (source limit, reserve per resource from priority, displacement suggestion), *Limits per machine* (default and deviations per machine, warning threshold, functions) and *Recording profiles* (file format by selection, expected demand per resource — empty = measured/default —, optional conversion with ffmpeg arguments). Entries are checked before saving; the server checks in addition.
   Measured values from finished recordings replace default values automatically ("measured" before "configured" before "default").
 
-
-## 5h. Files (explorer, recycle bin, "File missing")
-
-The **Files** tab (settings: Administration → Platform → Operation → Files) shows the media files of the **locations** (media folders, proxies, subtitles, recordings …) on the orchestrator machine and on the hosts and
-manages them: view, assign to an asset, upload, delete and restore. It needs the function rights *View files* (`files.view`),
-*Delete and restore files* (`files.delete`), *Delete locked files (force)* (`files.force`), *Upload files* (`files.upload`) and
-*Manage locations and file settings* (`files.admin`). Background and decisions: `docs/entwuerfe/ENTWURF-DATEIVERWALTUNG.md`.
-
-- **By location:** on the left the locations (host, role, free space, number in the recycle bin), on the right the folder content. For each file there are **role** (master, proxy, subtitles,
-  recording …), **belongs to** (the asset), the **file state** and a lock/warning symbol (🔒 locked or in use, ⚠ notices). The tick
-  **"orphaned files only"** searches the whole location (up to 3000 files) for files that no asset, no subtitle and no recording refers to.
-- **Create as asset / Add to asset:** selected files each become a new asset (published version, status "Registered", appears in the intake) or are attached as a
-  representation to a draft of an existing asset (only "Publish" makes the version valid). Files that already belong to an asset are not created twice.
-- **Upload** (`files.upload`): a file from the browser into the open folder of a location **on the orchestrator machine**; locations on hosts do not accept an upload.
-- **Delete:** the preview shows the selected files and, for each, why it is locked or what it warns about. **"Take related files along"** adds the family
-  (further representations, subtitles, review proxies); the master is never silently deleted along with it. Afterwards the files are in the **recycle bin** of the same location
-  (same disk, no copying) and can be restored.
-  - **Absolutely locked** (cannot be bypassed): the file is currently on air, being recorded, checked (QC) or read/written by an ffmpeg job, or the location is write-protected.
-  - **Locked** (only with **Force**, right `files.force`, reason of at least 5 characters, is logged and raises an alarm): the file is in the **lock window** around a broadcast
-    (start minus "before" to end plus "after") or is still **scheduled**.
-  - **Notice** (confirmation is enough): part of a published version, asset approved/published or being edited in the intake.
-- **Copy and move** (right `files.transfer`; moving additionally needs `files.delete`): files and **whole folders** can be transferred between **locations, folders and hosts**. Tick files and choose **Copy to …** or **Move to …**, or drag the selection by **drag and drop** onto a location (left) or a folder of the list (with Shift held it moves, otherwise it copies). The dialog shows beforehand what happens: number and size of the files, free space at the target, **conflicts** and locks.
-  - **Conflicts** (same name at the target): *put next to the existing one* ("name (2)"), *skip* or *overwrite* (the old version goes to the recycle bin of the target).
-  - **Moving within a location** is a rename (immediate). **Between locations** it is copied, verified and the source is then put into the **recycle bin** (restorable). If the file belongs to an **asset**, moving is blocked (the asset's reference would break) — copying works. The same locks as for deleting apply to moving (on air, being recorded/checked, lock window with *Force*); for copying only files that are still being written lock.
-  - **Data safety:** every block is read back against a SHA-256 checksum; the target file is created under the name `….omp-part` and gets its final name only after a size check and `fsync` (a hot folder never sees a half file). If the source is changed during the transfer, the transfer aborts.
-  - **Transfers tab:** progress in percent, speed, remaining time, current file, result per file; **Cancel** removes half files at the target. At most two transfers run at the same time; after an orchestrator restart running ones count as *interrupted*.
-  - **Paths:** all hosts move the data in blocks (384 KiB) over the existing host connection, controlled by the orchestrator — the hosts do not have to reach each other. This is designed for tens of MB/s, not for line speed; very large holdings belong on shared storage. **Host agents must be updated to the new version** (they need the block operations); an older agent reports "unknown operation".
-
-- **By asset:** the assets with the file state and filter (all present, file missing, partly missing, unreachable, never checked, without file). A click shows per representation state, size
-  and check time as well as related subtitles and proxies; **"Check now"** checks immediately. The same filter is in the asset list (*Assets* tab, selection field "Files", ⚠ on assets with a missing file,
-  column "File" in the representation table).
-- **Recycle bin:** per location the deleted files with remaining time; **Restore** (never overwrites an existing file), **Delete permanently** and **Empty recycle bin** (right `files.admin`).
-- **Settings** (`files.admin`) are in **Administration → Platform → Operation → Files**: retention in the recycle bin (days, 0 = permanently at once), **emergency limit** (free space in GB or percent),
-  grace period for freshly deleted items, **lock window** before and after the broadcast, "stays locked as long as scheduled" as well as the check and maintenance intervals; per location the recycle bin days, lock window and
-  emergency limit can be overridden, plus role and write protection. **Add location:** name, host (empty = orchestrator machine), absolute path, role. A host agent only serves directories released on it:
-  `OMP_FILE_ROOTS` (colon-separated absolute paths), otherwise `OMP_MEDIA_MOUNTS`. If neither is set, or a location lies outside, it reports "unreachable … not released".
-  Directories holding the agent's state file or catalog are always blocked.
-- **Shared storage (e.g. Isilon):** when creating, tick "Shared storage" and choose the hosts that have it mounted under the **same path** (the orchestrator machine counts as a host). The
-  order of the ticks is the order of preference: the first is asked first, if it fails or its mount hangs, the next takes over (the last successful one stays in front). The location appears **once**
-  in the explorer, with the host currently serving. "Hosts …" changes the list later. Upload works only if the orchestrator machine is one of the hosts.
-
-**Hanging mounts block nothing:** every file operation has a deadline (reading 3.5 s, modifying 25 s) and runs in a thread of its own; an NFS/SMB mount that does not answer never brings the UI, the
-orchestrator, the host agent or other locations to a halt. The location then immediately reports "Mount hangs" (red line on the card, mark in the administration); further operations on it are rejected without waiting,
-at most one hanging thread per location remains and resolves itself as soon as the mount answers again. A clock test (every 30 s) checks every location even without operation. **Two failures in a row** trigger the alarm:
-`file-mount-hung` (critical: mount hangs), `file-root-unreachable` (warning: host offline, path missing, not released) and on recovery `file-mount-recovered`; plus audit and event (`omp.files.mount-hung` …).
-File states on such a location become "unreachable", never "missing".
-
-**File state ("File missing"):** for each representation the orchestrator remembers whether the file is there (*present*, *missing*, *unreachable*, *not checkable*). It is checked in the background (default every 6 hours, in batches),
-immediately on opening/"Check now" and after delete/restore. **"Missing" applies only after the second check in a row** (a briefly disconnected network mount triggers no alarm); an unreachable host
-is **never** "missing". On a confirmed "missing" an alarm (webhook, e-mail — kind `file-missing`), the domain audit and an event (`omp.files.missing`) go out; if the file is in the lock window or scheduled, the
-alarm is **critical**, otherwise a warning. If the file comes back, `file-recovered` reports that. Files without a location (no storage location created for the path) are searched on the orchestrator machine.
-
-**Storage low:** if the free space of a location falls below the emergency limit, maintenance empties the recycle bin **earlier** — oldest entries first, only until the limit is reached again, never freshly deleted items within the
-grace period and never files outside the recycle bin; the alarm `file-trash-emergency` names what was removed (or that the recycle bin contains nothing deletable).
-
 ## 5d-2. Target file format AVC-Intra Class 100 (1080/50p, 16 audio tracks)
 
 The future file format of production is **AVC-Intra Class 100** in **1080/50p** with **16 audio tracks**. What the platform can do for it and what it cannot:
@@ -1407,28 +1491,7 @@ These functions belong to the node **Playout automation** (panel section **Forei
 
 **Compare a recording against the original.** In the intake the detail has the tab **Recording comparison**: choose the recording (second entry in the intake), then *Compare*. Checked are duration (±1 frame, adjustable), frame rate (exact), resolution/codec (notice), audio and picture quality (SSIM ≥ 0.98 on a 10 s sample, adjustable). The **lead time of the recording** is determined from the pictures by default (the recording usually starts a little before or after the event); if the picture is too static for that, the entered value applies. The same function exists as `POST /api/v1/review/items/{id}/compare`.
 
-
-## 5g. Automatic subtitles
-
-The **Auto subtitles** node recognizes spoken language from an audio stream and creates subtitles from it: live in the subtitle layer of a graphics node and as a continuous SRT track. You set source, language, graphics node and track name in the tile; "Start track" begins a new file in `data/subtitles`. The text appears with a few seconds of delay after speaking, the track contains the real speaking times. Recognition runs locally (whisper.cpp) and needs several CPU cores. Setup, limits and timing behavior: `docs/funktionen/ASR-UNTERTITEL.md`.
-
-**SRT from a file (with speakers).** In the **intake** you open a file and choose the tab **Subtitles**: set audio track, language, number of speakers (**1 = without speaker recognition, default**; automatic / 2 … switches on the compute-intensive speaker recognition), names in order of first appearance and the notation (`Alice: …`), **Create SRT**. The job runs on a **dedicated file node** (Auto subtitles with task `file`, started in addition to the live instance) — live nodes accept no file jobs, so that live subtitling is never disturbed; progress, cancel, download and delete are in the list. The same exists as the process step **Subtitles (SRT)**. The result is attached to the asset and lies as a track in `data/subtitles`; you enter the name shown there in the child event **SUBTITLE** of the playout automation. If the graphics node at the output plays such a file, the live subtitling of the Auto subtitles node **pauses** by itself. So that subtitles also run frame-accurately on hold, pause and jump, drag the sender "Timecode (ANC)" of the channel player onto the receiver "Timecode" of the graphics node (this also shows in viewer and scope). Speaker recognition must be set up once with `sh tools/asr-engine/install-diarization.sh` (without it SRT is created without speakers). Details and limits: `docs/funktionen/ASR-UNTERTITEL.md`.
-
-The viewer also shows the subtitles when its subtitle input is attached to the CEA-608 output (it reads text and CEA-608). If a subtitle input exists, its state (playing/ready/off) is in the node's diagnostics.
-
-## 5g-2. Sign language avatar
-
-The **Sign language avatar** node converts subtitles into German Sign Language (DGS) and delivers an animated avatar as a fill+key output for the picture-in-picture in the video mixer. It computes by itself (software, no graphics card) and only as long as someone reads the picture.
-
-**Wiring:** put the subtitle output of *Auto subtitles* (text stream or CEA-608) on the input "Subtitles" of the avatar; fill and key to the mixer as with a graphic (PIP layer or DSK). **Size and position on the broadcast picture** you set in the mixer (PIP box or PIP preset). The **picture size of the avatar** itself (small 360×405, medium 480×540, large 600×675) and the **background card** (better legible in a small picture) are options of the instance.
-
-**What it does:** the text is split into sentences, words are mapped to signs (filler words are dropped, time expressions come first, the verb last, the negation after it with head shaking, the question word at the end with a questioning head posture). **Unknown words** are spelled (finger alphabet), numbers as number signs. If a sentence is **mostly unknown**, it is not guessed but shown as **text in the picture**. The option **Fallback for unknown words** (`OMP_SIGN_FALLBACK`, live as parameter `fallback`) chooses whether the sentence is **spelled** (`spell`, default — the text stays visible for checking) or only the text appears (`text`, without movement). As long as no approved lexicon exists, every sentence is a fallback — the avatar then moves in the default mode `spell` (finger alphabet), in mode `text` not at all. If the avatar lags behind the subtitle, it signs faster; with a large backlog older sentences are discarded (counter "discarded" in the state).
-
-**Approval:** signs come from the **lexicon** (`data/sign/lexicon.json`, example `deploy/sign/lexicon.example.json`). Only entries with `"verified": true` — checked by signers on the contact sheet — go on air; everything else the node treats as unknown. Checking: `omp-sign-avatar --lexicon-check data/sign/lexicon.json --sheet bogen.png` reports errors with a path into the lexicon and creates a picture with all signs, key by key. The rules (filler, time, negation, question words, fallback threshold) are a file (`OMP_SIGN_RULES`, template `deploy/sign/rules.example.json`); the built-in default rules are a **draft** that experts must check. **The finger alphabet is an approximation** and must be checked by signers before productive use.
-
-**In the panel:** `auto` (sign subtitles automatically), `speed`, state (queue, lag, discarded, signed, as text, last glosses, share unknown), lexicon state. Methods: `translate` (treat text like a subtitle — for trying out the rules), `speak` (spell only), `stop`.
-
-## 5f. Core binding, temperature and power consumption
+## 5e-2. Radio: broadcast delay, automation, studio and loudness
 
 **Radio: broadcast delay (audio delay).** The node *Audio delay (radio)* holds back the program by the set time (default 8 seconds) — so a slip of the tongue or an unwanted caller can still be thrown away by **dump** before it goes to air. Put the program on the input "Program", lead the output "Program delayed" to broadcast/recording. *Dump* (method `dump`, value in milliseconds) jumps forward immediately; the delay then builds up again by itself by the audio running imperceptibly 1 % slower (adjustable). If the program fails, the delay first runs empty, then the "emergency source" (second input, e.g. an emergency program) jumps in; when the program returns, the delay fills up anew without the broadcast breaking off.
 
@@ -1460,6 +1523,8 @@ The **Sign language avatar** node converts subtitles into German Sign Language (
 
 **Radio: loudness check (intake).** In the intake (file check) there are two supplied profiles for audio files: *Radio production (EBU R 128)* checks −23.0 LUFS with ±0.2 LU tolerance and true peak up to −0.7 dBTP; *Radio short form (EBU R 128 s1)* applies to spots and jingles and additionally requires that the highest short-term loudness does not exceed −18.0 LUFS. After every check the measured loudness is on the asset (integrated, loudness range, true peak, highest short-term value); later it serves the automatic level adjustment on playback. Files under 3 seconds have no short-term value.
 
+## 5e-3. Graphic templates (OGraf) and child events
+
 **Own graphic templates (OGraf editor, beginning).** In the panel of the graphics node "Edit templates…" opens the library: search templates, create new, duplicate, rename (change ID), delete as well as import and export as ZIP. In the tab *General* are name, version, author, steps and desired resolution, in the tab *Parameters* the input fields of the template (text, multiline, number, yes/no, color, selection with default and mandatory), in the tab *Source* all files including pictures and fonts. The window shows whether the template conforms to the OGraf standard; errors prevent saving. An edited template appears anew at the next fade-in; a running graphic remains unchanged. A template can mark a "window" (`data-ograf-zone`): the video mixer then places a picture (e.g. program or preset) exactly there (squeeze-back) or runs the paternoster transition in the window. You set the coupling in the panel of the graphics node in the section *Layout coupling (video mixer)*: as soon as a graphic with a window is on air, a card appears there per window. Choose *Picture in window (PIP)*, the mixer, the source (for example the preset bus or a camera) and the PIP slot and click *Couple*; the picture follows the window, also while the graphic moves in. For the **paternoster** you choose *Window for paternoster* (e.g. with the supplied template "Paternoster frame") and set the transition "PATERNOSTER" (▼/▲) at the mixer: PGM and preset then run past each other in the window of the graphic. **PIP wall (reverse direction):** the supplied template "PIP wall" draws a background picture with three transparent windows (`pip1`–`pip3`), frames and one caption each (fonts, colors, background picture URL are parameters). Here the graphic does not lead the pictures, but the mixer leads the graphic: choose per window *Window follows PIP slot*, the mixer and the slot (window 1 = slot 1 etc.). Frame, font and cut-out then follow the pose of the slot from the PIP scene (e.g. "PIP 1"). If you click a PIP in the PGM monitor of the mixer, the mixer enlarges it as before, the graphic moves along; the other windows and their frames are faded out, a second click moves back. The graphic key (DSK) lies in the mixer **above** the PIPs; the graphic cuts out the windows, therefore round corners are also possible (parameter *Corner radius*) and when enlarging the remaining PIPs disappear behind the background. Captions sit as tabs above the frame. After a restart of the graphics node it fades its layers in again, and the mixer finds the graphic as a DSK source again by its name (the sender ID changes at every start). The graphic must be on air; the travel time (parameter *Travel time of the windows*, default 500 ms) should match the focus move of the mixer. **Sync with the video:** the mixer reports every PIP move with an absolute start time, the graphic recomputes it with the same curve. Because the graphic picture needs a few hundred milliseconds to the mixer output, the mixer starts a coupled move later by the lead plus 150 ms (method `pip.setAnimDelay` at the mixer, set by the graphics node itself), and the page shows the pose of "now + lead" (`leadMs`). Default lead 250 ms, measured under load (gap in the window from about 300 ms, measured with a white source); on an idle machine 150 ms fitted better. When **moving back** (shrinking windows) the video is further ahead than when enlarging; the page therefore adds an extra lead (default 200 ms, `OMP_OGRAF_FOLLOW_RETURN_EXTRA_MS` or `layout.setLead` with `returnMs`), and the mixer start delay grows by the same amount. Adjustable at runtime with the method `layout.setLead` (`ms`) at the graphics node or with `OMP_OGRAF_FOLLOW_LEAD_MS`; re-measure on the broadcast host. Consequence: a click on a PIP only starts moving after lead plus 150 ms (default 400 ms) as long as a coupling exists. *Release* removes the coupling; it also persists after a restart. **Multi-step templates, timeline, actions:** the tab *Canvas* (template "＋ Designer") knows steps (element visible from/to step, Next key), a timeline with playhead for fading in and out, own fonts, pictures, multiple selection and rotation as well as *actions* (e.g. "Highlight": pulse, blink, wobble, hop on selected elements), which appear as buttons of their own in the panel of the graphics node. The button "▶ Broadcast test" in the editor fades the saved template in on the graphics node.
 
 **Importing OGraf packages (ZIP with several templates, subfolders).** The editor import accepts several files at once and ZIP archives with any number of packages, also in subfolders (each `*.ograf.json` is one package). Subfolders such as `resources/` or `lib/` are kept (up to 6 levels, 24 MB per package). If several manifests share one folder (SPX pack), each package gets its main module and only the subfolders it refers to. Hidden files, nested ZIPs and unknown file types are not taken over and are listed in the message. **Limits:** templates whose code needs `eval` or `new Function` (e.g. Lottie expressions as in the Streamshapers lower third) are blocked by the security policy; the import warns, and the template may not run. SPX templates run on their own timers (scrubbing in News Cut is approximate); `TICKER_RSS` stays empty because its data comes from an SPX server. The text field of the EBU template "Minimal" is wrongly marked as a colour (`color-rrggbb`) in its manifest; the dialog shows it as text because the default is not a colour. The "OGraf logo" template has no fields. The "Files" tab can upload several files at once.
@@ -1477,6 +1542,8 @@ The **Sign language avatar** node converts subtitles into German Sign Language (
 
 **Values from the playlist in child events (chapter 95).** In every text field of a child event (graphic fields, parameters of a node command, webhook URL and content) there is the button **{ }** on the right. It opens an assistant with which you insert values from the playlist — for example "Next: *title of the next event* at *20:15*" or the remaining time to the end. Three steps: **① Which event?** Previous, current (the one the child belongs to), next, the one after next (Nth before/after), the one currently running, first/last, at a position, a specific one — or **search**: "first event after it whose title contains *Weather* and that is longer than 1 minute" (condition rows with field, operator and value; you can search for anything, also for media metadata). **② Which detail?** Title, file name, type, start time, end time, duration, time to start, time to end, elapsed since start, note or a media metadatum (e.g. artist, genre). **③ How should it look?** A list of all matching representations, each with the result you would get if the child started *now* — time of day (20:15 / 20:15:00), "today 20:15" / "tomorrow" / weekday, date, timecode, frames, seconds, hh:mm:ss, "in 5 min" and more; for texts upper/lower case, shortening, replacement text if nothing is there. A click on the row chooses it, **Insert** puts the finished placeholder (e.g. `{{next.start|short}}`) at the cursor position. Under a field with a placeholder you see live what becomes of it. The placeholder is only inserted **at the start of the child**, with the times valid then. If what you want does not exist (no next event, metadatum missing), the field stays empty instead of showing the placeholder. Number fields of a template also accept a placeholder via **{ }** (the assistant delivers seconds/frames as a number there). The complete notation is in `docs/funktionen/PLAYOUT-AUTOMATION.md` §4a.
 
+## 5f. Core binding, temperature and power consumption
+
 **Core binding (CPU pinning).** Every instance has the option **CPU cores (binding)** (group *Performance*, `OMP_CPU_AFFINITY`; settable per instance or per type). Empty = no binding (default). Entry as a list, e.g. `2-3` or `0,2,4`: the node then runs only on these cores (`taskset`, also on remote hosts via the host agent). Sensible only on production hosts, to protect time-critical nodes (output, playout, device gateways) from batch work such as QC or transcodes; a wrong list only costs performance. Invalid cores or ones not present on the host are ignored with a warning in the log, the node then starts unbound. The option overrides a binding set in the catalog (`realtime.cpus`).
 
 **Load control (playout).** A cued event holds the standby player at the first frame (option *Hold cued event at preroll*, default on) and decodes only at the take. The video mixer computes its program/preset layers in a YUV format with alpha (AYUV) instead of RGBA and therefore needs about one fifth less CPU in broadcast operation.
@@ -1491,6 +1558,26 @@ The **Sign language avatar** node converts subtitles into German Sign Language (
 
 **Nodes as container packages.** Auto subtitles, graphics (OGraf) and intercom can be packaged as a container image with all accessories (`deploy/container/build.sh <type>`, import `import.sh`, removal `uninstall.sh`). Removing deletes the image and — for the last version — the data volume of the node. The intercom container uses the host network so that WebRTC stays reachable. The standard installation still starts graphics and intercom as normal programs. The container packages are in the catalog alongside as "OGraf graphics (container)" and "Intercom (container)" (types `omp-ograf-pkg`, `omp-intercom-pkg`; import with `OMP_IMPORT_TYPE=omp-ograf-pkg sh deploy/container/import.sh omp-ograf`, removal with `uninstall.sh omp-ograf-pkg`). If `OMP_OGRAF_TEMPLATES` is set for the orchestrator as an absolute path, "OGraf graphics (container)" mounts this template library (catalog field `templateLibrary`), so News Cut and the container see the same templates. Without it the templates stay in the container's data volume. Distributions without WPE (e.g. Ubuntu 26.04) use this package for graphics. If the host is newer than the image base (glibc) or there is no host-built program, `build.sh` builds libmxl and the node inside a container (`deploy/container/build-inside.sh`; force it with `OMP_BUILD_IN_CONTAINER=1`, parallelism with `OMP_BUILD_JOBS`). The first run takes long and needs about 8 GB of disk space; the intermediate state stays in the volume `omp-node-builder`. Auto subtitles is excluded: its engine is still built on the host.
 
+## 5g. Automatic subtitles
+
+The **Auto subtitles** node recognizes spoken language from an audio stream and creates subtitles from it: live in the subtitle layer of a graphics node and as a continuous SRT track. You set source, language, graphics node and track name in the tile; "Start track" begins a new file in `data/subtitles`. The text appears with a few seconds of delay after speaking, the track contains the real speaking times. Recognition runs locally (whisper.cpp) and needs several CPU cores. Setup, limits and timing behavior: `docs/funktionen/ASR-UNTERTITEL.md`.
+
+**SRT from a file (with speakers).** In the **intake** you open a file and choose the tab **Subtitles**: set audio track, language, number of speakers (**1 = without speaker recognition, default**; automatic / 2 … switches on the compute-intensive speaker recognition), names in order of first appearance and the notation (`Alice: …`), **Create SRT**. The job runs on a **dedicated file node** (Auto subtitles with task `file`, started in addition to the live instance) — live nodes accept no file jobs, so that live subtitling is never disturbed; progress, cancel, download and delete are in the list. The same exists as the process step **Subtitles (SRT)**. The result is attached to the asset and lies as a track in `data/subtitles`; you enter the name shown there in the child event **SUBTITLE** of the playout automation. If the graphics node at the output plays such a file, the live subtitling of the Auto subtitles node **pauses** by itself. So that subtitles also run frame-accurately on hold, pause and jump, drag the sender "Timecode (ANC)" of the channel player onto the receiver "Timecode" of the graphics node (this also shows in viewer and scope). Speaker recognition must be set up once with `sh tools/asr-engine/install-diarization.sh` (without it SRT is created without speakers). Details and limits: `docs/funktionen/ASR-UNTERTITEL.md`.
+
+The viewer also shows the subtitles when its subtitle input is attached to the CEA-608 output (it reads text and CEA-608). If a subtitle input exists, its state (playing/ready/off) is in the node's diagnostics.
+
+## 5g-2. Sign language avatar
+
+The **Sign language avatar** node converts subtitles into German Sign Language (DGS) and delivers an animated avatar as a fill+key output for the picture-in-picture in the video mixer. It computes by itself (software, no graphics card) and only as long as someone reads the picture.
+
+**Wiring:** put the subtitle output of *Auto subtitles* (text stream or CEA-608) on the input "Subtitles" of the avatar; fill and key to the mixer as with a graphic (PIP layer or DSK). **Size and position on the broadcast picture** you set in the mixer (PIP box or PIP preset). The **picture size of the avatar** itself (small 360×405, medium 480×540, large 600×675) and the **background card** (better legible in a small picture) are options of the instance.
+
+**What it does:** the text is split into sentences, words are mapped to signs (filler words are dropped, time expressions come first, the verb last, the negation after it with head shaking, the question word at the end with a questioning head posture). **Unknown words** are spelled (finger alphabet), numbers as number signs. If a sentence is **mostly unknown**, it is not guessed but shown as **text in the picture**. The option **Fallback for unknown words** (`OMP_SIGN_FALLBACK`, live as parameter `fallback`) chooses whether the sentence is **spelled** (`spell`, default — the text stays visible for checking) or only the text appears (`text`, without movement). As long as no approved lexicon exists, every sentence is a fallback — the avatar then moves in the default mode `spell` (finger alphabet), in mode `text` not at all. If the avatar lags behind the subtitle, it signs faster; with a large backlog older sentences are discarded (counter "discarded" in the state).
+
+**Approval:** signs come from the **lexicon** (`data/sign/lexicon.json`, example `deploy/sign/lexicon.example.json`). Only entries with `"verified": true` — checked by signers on the contact sheet — go on air; everything else the node treats as unknown. Checking: `omp-sign-avatar --lexicon-check data/sign/lexicon.json --sheet bogen.png` reports errors with a path into the lexicon and creates a picture with all signs, key by key. The rules (filler, time, negation, question words, fallback threshold) are a file (`OMP_SIGN_RULES`, template `deploy/sign/rules.example.json`); the built-in default rules are a **draft** that experts must check. **The finger alphabet is an approximation** and must be checked by signers before productive use.
+
+**In the panel:** `auto` (sign subtitles automatically), `speed`, state (queue, lag, discarded, signed, as text, last glosses, share unknown), lexicon state. Methods: `translate` (treat text like a subtitle — for trying out the rules), `speak` (spell only), `stop`.
+
 ## 5g-3. Timecode (SMPTE ST 12-2) and offset measurement
 
 The **channel player** delivers, besides picture and sound, an output **"Timecode (ANC)"**: the media position of the running clip (00:00:00:00 = clip start) as ST 12-2 timecode, one value per frame and **on the same frame clock as the picture** (timecode and picture cannot drift apart). On pause and hold the value stays; without a clip with media time (test pattern, live, still) it stays empty.
@@ -1502,6 +1589,60 @@ The **channel player** delivers, besides picture and sound, an output **"Timecod
 **Timecode in the scope against media clock and picture:** In the ANC tab the scope shows two checks under the timecode. **Drift against the media clock:** the distance between the timecode and the origin time of the grain (MXL time) may be constant (start value, clip position) but must not change; if it changes by one frame or more, the drift is shown in red and the error "Timecode runs away from the media clock" appears in the log. On a jump or a standing timecode (hold, pause) the reference starts anew, which gives no false alarm. **Picture for data grain:** for every timecode grain a video picture with the same origin timestamp must have arrived (tolerance a quarter of a frame period); the counters "Picture for data grain ✓" and "without picture" show whether timecode and picture belong together. The scope's video receiver must be connected as well; without video the second check stays empty. For drop-frame timecode a tolerance of two frames applies (minute change). The accuracy is that of the MXL time, not a hardware measurement.
 
 **Measuring the offset to the picture:** `tools/tc-offset/make-clip.sh` creates a test clip with a burned-in frame counter (16 bars in the top row), `tools/tc-offset/measure.py --clip <file>` starts its own test instances (player, mixer), compares per frame the counter in the picture with the timecode and outputs the offset in frames (positive = timecode runs ahead of the picture). Measured: **0 frames** at the player and at the mixer program output. Limits: crossfades between two sources, several layers and the multiviewer overlay are not measured.
+
+## 5h. Files (explorer, recycle bin, "File missing")
+
+The **Files** tab (settings: Administration → Platform → Operation → Files) shows the media files of the **locations** (media folders, proxies, subtitles, recordings …) on the orchestrator machine and on the hosts and
+manages them: view, assign to an asset, upload, delete and restore. It needs the function rights *View files* (`files.view`),
+*Delete and restore files* (`files.delete`), *Delete locked files (force)* (`files.force`), *Upload files* (`files.upload`) and
+*Manage locations and file settings* (`files.admin`). Background and decisions: `docs/entwuerfe/ENTWURF-DATEIVERWALTUNG.md`.
+
+- **By location:** on the left the locations (host, role, free space, number in the recycle bin), on the right the folder content. For each file there are **role** (master, proxy, subtitles,
+  recording …), **belongs to** (the asset), the **file state** and a lock/warning symbol (🔒 locked or in use, ⚠ notices). The tick
+  **"orphaned files only"** searches the whole location (up to 3000 files) for files that no asset, no subtitle and no recording refers to.
+- **Create as asset / Add to asset:** selected files each become a new asset (published version, status "Registered", appears in the intake) or are attached as a
+  representation to a draft of an existing asset (only "Publish" makes the version valid). Files that already belong to an asset are not created twice.
+- **Upload** (`files.upload`): a file from the browser into the open folder of a location **on the orchestrator machine**; locations on hosts do not accept an upload.
+- **Delete:** the preview shows the selected files and, for each, why it is locked or what it warns about. **"Take related files along"** adds the family
+  (further representations, subtitles, review proxies); the master is never silently deleted along with it. Afterwards the files are in the **recycle bin** of the same location
+  (same disk, no copying) and can be restored.
+  - **Absolutely locked** (cannot be bypassed): the file is currently on air, being recorded, checked (QC) or read/written by an ffmpeg job, or the location is write-protected.
+  - **Locked** (only with **Force**, right `files.force`, reason of at least 5 characters, is logged and raises an alarm): the file is in the **lock window** around a broadcast
+    (start minus "before" to end plus "after") or is still **scheduled**.
+  - **Notice** (confirmation is enough): part of a published version, asset approved/published or being edited in the intake.
+- **Copy and move** (right `files.transfer`; moving additionally needs `files.delete`): files and **whole folders** can be transferred between **locations, folders and hosts**. Tick files and choose **Copy to …** or **Move to …**, or drag the selection by **drag and drop** onto a location (left) or a folder of the list (with Shift held it moves, otherwise it copies). The dialog shows beforehand what happens: number and size of the files, free space at the target, **conflicts** and locks.
+  - **Conflicts** (same name at the target): *put next to the existing one* ("name (2)"), *skip* or *overwrite* (the old version goes to the recycle bin of the target).
+  - **Moving within a location** is a rename (immediate). **Between locations** it is copied, verified and the source is then put into the **recycle bin** (restorable). If the file belongs to an **asset**, moving is blocked (the asset's reference would break) — copying works. The same locks as for deleting apply to moving (on air, being recorded/checked, lock window with *Force*); for copying only files that are still being written lock.
+  - **Data safety:** every block is read back against a SHA-256 checksum; the target file is created under the name `….omp-part` and gets its final name only after a size check and `fsync` (a hot folder never sees a half file). If the source is changed during the transfer, the transfer aborts.
+  - **Transfers tab:** progress in percent, speed, remaining time, current file, result per file; **Cancel** removes half files at the target. At most two transfers run at the same time; after an orchestrator restart running ones count as *interrupted*.
+  - **Paths:** all hosts move the data in blocks (384 KiB) over the existing host connection, controlled by the orchestrator — the hosts do not have to reach each other. This is designed for tens of MB/s, not for line speed; very large holdings belong on shared storage. **Host agents must be updated to the new version** (they need the block operations); an older agent reports "unknown operation".
+
+- **By asset:** the assets with the file state and filter (all present, file missing, partly missing, unreachable, never checked, without file). A click shows per representation state, size
+  and check time as well as related subtitles and proxies; **"Check now"** checks immediately. The same filter is in the asset list (*Assets* tab, selection field "Files", ⚠ on assets with a missing file,
+  column "File" in the representation table).
+- **Recycle bin:** per location the deleted files with remaining time; **Restore** (never overwrites an existing file), **Delete permanently** and **Empty recycle bin** (right `files.admin`).
+- **Settings** (`files.admin`) are in **Administration → Platform → Operation → Files**: retention in the recycle bin (days, 0 = permanently at once), **emergency limit** (free space in GB or percent),
+  grace period for freshly deleted items, **lock window** before and after the broadcast, "stays locked as long as scheduled" as well as the check and maintenance intervals; per location the recycle bin days, lock window and
+  emergency limit can be overridden, plus role and write protection. **Add location:** name, host (empty = orchestrator machine), absolute path, role. A host agent only serves directories released on it:
+  `OMP_FILE_ROOTS` (colon-separated absolute paths), otherwise `OMP_MEDIA_MOUNTS`. If neither is set, or a location lies outside, it reports "unreachable … not released".
+  Directories holding the agent's state file or catalog are always blocked.
+- **Shared storage (e.g. Isilon):** when creating, tick "Shared storage" and choose the hosts that have it mounted under the **same path** (the orchestrator machine counts as a host). The
+  order of the ticks is the order of preference: the first is asked first, if it fails or its mount hangs, the next takes over (the last successful one stays in front). The location appears **once**
+  in the explorer, with the host currently serving. "Hosts …" changes the list later. Upload works only if the orchestrator machine is one of the hosts.
+
+**Hanging mounts block nothing:** every file operation has a deadline (reading 3.5 s, modifying 25 s) and runs in a thread of its own; an NFS/SMB mount that does not answer never brings the UI, the
+orchestrator, the host agent or other locations to a halt. The location then immediately reports "Mount hangs" (red line on the card, mark in the administration); further operations on it are rejected without waiting,
+at most one hanging thread per location remains and resolves itself as soon as the mount answers again. A clock test (every 30 s) checks every location even without operation. **Two failures in a row** trigger the alarm:
+`file-mount-hung` (critical: mount hangs), `file-root-unreachable` (warning: host offline, path missing, not released) and on recovery `file-mount-recovered`; plus audit and event (`omp.files.mount-hung` …).
+File states on such a location become "unreachable", never "missing".
+
+**File state ("File missing"):** for each representation the orchestrator remembers whether the file is there (*present*, *missing*, *unreachable*, *not checkable*). It is checked in the background (default every 6 hours, in batches),
+immediately on opening/"Check now" and after delete/restore. **"Missing" applies only after the second check in a row** (a briefly disconnected network mount triggers no alarm); an unreachable host
+is **never** "missing". On a confirmed "missing" an alarm (webhook, e-mail — kind `file-missing`), the domain audit and an event (`omp.files.missing`) go out; if the file is in the lock window or scheduled, the
+alarm is **critical**, otherwise a warning. If the file comes back, `file-recovered` reports that. Files without a location (no storage location created for the path) are searched on the orchestrator machine.
+
+**Storage low:** if the free space of a location falls below the emergency limit, maintenance empties the recycle bin **earlier** — oldest entries first, only until the limit is reached again, never freshly deleted items within the
+grace period and never files outside the recycle bin; the alarm `file-trash-emergency` names what was removed (or that the recycle bin contains nothing deletable).
 
 ## 6. Alarms
 
@@ -1555,12 +1696,12 @@ With **Test mail like an alarm** you check the rules without triggering a real a
 
 The **Administration** tab (visible only to users with
 administration right) manages user accounts, organizations, groups,
-role bindings, the node catalog import/export, storage backends, shows
+rights, the node catalog import/export, storage backends, shows
 an audit log of all writing API accesses and diagnostic data,
 creates/restores database backups, installs **system updates**
 and manages the orchestrator cluster itself. The areas are
 separate sub-tabs next to one another (Users, Connected clients, Organizations, Groups,
-Role bindings, Node catalog, Storage, Audit log, Diagnostics,
+Rights, Node catalog, Storage, Audit log, Diagnostics,
 Backup/Restore, System update, Cluster, ffmpeg jobs) instead of one below the other.
 Within **Platform** the sub-tabs are combined in **framed groups with a
 heading** ("Access & rights", "Operation", "Maintenance"); the
@@ -2154,6 +2295,51 @@ detail view (registration, resource history), the zones in the Flow
 Editor show which running instance sits on which host and
 warn about host-local MXL edges across a zone boundary.
 
+**Clock notice.** If the hosts table shows a **⏱ Clock** next to the status, the system clock of this host is not synchronized and/or its TAI offset is not set — MXL timestamps and switching times (playout automation) then deviate from other hosts. The tooltip names the cause; remedy is in the manual (section 8, troubleshooting).
+
+**Secure command channel.** The orchestrator signs every command to a host (start, stop, update, ffmpeg job); the host executes only commands with a valid signature. The host gets the key at registration, older hosts receive it automatically as soon as they are online. For operation this means: set nothing up — and after a freshly set-up orchestrator data set, if necessary remove `cmdKey` in the host's `state.json` and restart the agent (manual, section 8 "Commands to a host fail"). An administrator can rotate the key of a host (`POST /api/v1/admin/hosts/<id>/rotate-key`).
+
+### 8.2 Allowing ffmpeg jobs on a host (`tools.json`)
+
+A host runs ffmpeg/ffprobe jobs of the platform only if **its operator allows it at the host** — the orchestrator cannot switch that on from outside. For that, create next to the catalog of the host agent (`catalog.json`) a file `tools.json` (template: `deploy/tools.example.json`; another location via `OMP_HOST_AGENT_TOOLS`):
+
+| Field | Meaning |
+|---|---|
+| `tools` | allowed programs (`ffmpeg`, `ffprobe`) with absolute `path`, optionally `maxJobs`, `nice` (default 10), `threads` |
+| `jobRoots` | directories in which inputs and outputs may lie. Paths outside (also via symlinks) are rejected |
+| `allowNet` | `true` allows network inputs/outputs (RTMP, SRT, HTTP …). Default off: files only |
+| `maxJobs` | concurrent jobs on this host in total (default 2) |
+| `cpuQuota` | optional, e.g. `"200%"`: jobs run in a systemd scope with this CPU limit (if `systemd-run` is present) |
+
+After the host agent restarts, it reports version, encoders and hardware accelerators of its ffmpeg to the orchestrator. Jobs always run with low CPU and disk priority (`nice`, `ionice`) and are ended first when memory runs short. **Path check:** arguments with `..` are always rejected (also locally). Locally, absolute paths can additionally be restricted to root directories with `local.roots` in the job settings (empty = no restriction). **Media must be visible on the host:** either under the same path (shared storage) or via the *path mapping* in the job settings (section 10h).
+
+**Placement of groups.** Roles of a workflow that are directly connected via MXL are preferably started together on **one** host (MXL is host-local, traffic across hosts needs fabrics/RDMA). If the group fits on no host under the thresholds, it is split so that as few connections as possible cross hosts; the reasoning names these connections, and the start preview then warns that a fabrics/RDMA gateway pair is needed in the workflow for it. If no split fits either, it runs undivided on the least loaded host (overload is stated in the reasoning). The same evaluation applies when moving: maintenance mode and overload move plan the whole group anew, but never move into overload; if the current host remains the best place, nothing happens.
+
+### 8.3 Topology and history (graphical view of the hosts)
+
+In the **Hosts** tab a diagram above the table shows the **topology**: every host is a box with a status dot (green online, yellow maintenance, red offline), load bars (CPU, RAM, GPU, network — measured quantities only), the number of running ffmpeg jobs and its nodes. The vertical line in the CPU bar is the **live reserve limit**: above it no more jobs start. Arrows show the **connections between hosts** (number = count of connections, thickness grows with it, opposite connections run separately). If another box lies between two hosts, the line runs **around it** (at right angles through the lanes or around the outside of the grid) instead of through it; connections within a host are shown as a number in the box. Nodes without an instance (e.g. a phone camera that registers itself) lie in the box "Without instance (external)". A click on a box selects it for the history diagram below.
+
+The **history diagram** shows for the chosen host **CPU, RAM, the CPU share of the live nodes (without ffmpeg jobs), GPU and network** over 1 h, 6 h, 24 h, 7 days or 30 days (line = average, band = up to the peak, mouse-over shows the values). For CPU the job limit is drawn. The raw values of the last hour and the minute values of the last 24 hours are in the memory of the orchestrator; **hourly values are kept for 30 days in the database** and survive restarts. Quantities that a host does not measure (GPU without `OMP_HOST_AGENT_GPU_INDEX`, network without known link speed) appear as "not measured", not as a flat line. For long-term evaluation outside the platform `/metrics` (Prometheus) remains available.
+
+### 8.4 Early warning from the trend (move in good time)
+
+Until now the platform warned only when a host had **already exceeded** the threshold (CPU 85 %, RAM 90 %, …). In addition it now observes the **tendency**: from the measured values of the last 45 minutes it fits a straight line through CPU and RAM of every host with running instances. If the load rises clearly (at least 4 percentage points per hour), is already at at least 60 % of the threshold, the course is reliable (no noise, at least 20 minutes of data) and the line is expected to hit the threshold within the next **60 minutes**, an **early warning** arises: in the *Alarms* tab and as an orange block in the *Hosts* tab with the estimated remaining time ("expected to reach the limit in about 25 min") and the suggestion where the instances could move. A real alarm replaces the early warning as soon as the threshold is reached.
+
+Whether the platform also **acts** on an early warning is controlled by `OMP_PLACEMENT_PREDICT`: `off` (no early warning), `warn` (**default**: alarm and suggestion only — nobody moves a live instance unasked) or `act` (the early warning is treated like a real alarm, so the role's configured escalation applies — report only or move with a confirmation window — already *before* the threshold is exceeded). `OMP_PLACEMENT_PREDICT_HORIZON_MIN` sets the lead time (5–480 minutes, default 60). Auto-moves thus remain a deliberate decision; the orchestrator machine itself is exempt (it has no target to move to).
+
+### 8.x Removing a host and maintenance mode
+
+**Remove:** a host that is no longer reachable (red row) can be deleted from the registry as admin with "Remove". A host with running telemetry is rejected (409). The host agent must then register with a new token.
+
+**Maintenance:** "Maintenance" (admin only) blocks the host for new placements and moves all workflow roles one after another by make-before-break to other hosts: the new instance starts and is wired; the old one stops only when viewer, video mixer and the moved node itself have demonstrably switched to the new source (parameter `handoverPending`, waiting time at most 25 s). The video mixer inserts the new source as an additional branch into the running pipeline (no rebuild) and takes over program and preset of the old source as soon as the new one delivers pictures.
+The status is shown next to the host: "being emptied (n/m)", "empty" or "n not movable" (mouse-over names the remainder). **Not movable without interruption** and therefore only reported, never touched: standalone instances without a workflow, roles without a target host or without a free I/O port. A host in maintenance accepts no new instances and no moves (409).
+**Moving standalone instances:** under the status the hosts view lists every remaining standalone instance with the reason ("standalone instance, no seamless move possible") and the button **"Move …"** (admin only). A popup lets you choose the target host (other hosts that are online and not in maintenance, as well as the orchestrator host). The instance is stopped and restarted there — the signal drops briefly; connections, settings (e.g. test pattern) and the source references of the mixers are carried over.
+**Hardware-bound nodes:** nodes that need special hardware of their host (DeckLink card, USB devices) must never move automatically. They are skipped in maintenance mode and in the overload escalation; the notice "bound to hardware of this host, is never moved automatically" remains, and there is no "Move …" button. You can set this in two ways: (1) **per role** in the role designer in the placement dropdown with "Placement: bound to host (never move automatically)"; (2) **per node type** in the catalog (`deploy/catalog.json`) with `"hostBound": true` — set for `omp-capture-card`, `omp-device-hub`, `omp-gpio`, `omp-midi-gateway` and `omp-lowlat-mixer`. Roles with an exclusive I/O port (`requiredIoPort`) always count as bound. Deliberately not blocked are manual moving (dragging in the Flow Editor, API) and switching to an explicitly set-up standby role.
+**Flow Editor:** a host in maintenance mode has in its zone a dashed yellow frame, the status in the header (tooltip with the remainders and reasons) and the banner "MAINTENANCE". The block survives an orchestrator restart; the leader continues the evacuation by itself after about 45 seconds (roles still on the host; standalone instances remain manual work). "End maintenance" lifts the block.
+**Failures (ch. 100):** if a host fails, roles without a standby move to another host after 45 seconds without telemetry (can be switched off with `OMP_HOST_FAILURE_RELOCATE=off` or per role `placement.onHostFailure`). After a standby takeover the old instance is stopped as soon as its host is reachable again; a new standby is created via `POST /api/v1/workflows/{id}/roles/{role}/rearm-standby`. After a crash restart of a role its last saved state is kept and is **not** restored automatically (exception: `omp-ograf` — layers and PIP coupling come back by themselves; if the node crashes again within 5 minutes, the state stays held). In the **Workflows** view a notice per role then appears under the workflow with the buttons **Restore saved state** and **Discard** (Discard asks). Via API: `GET /api/v1/workflows/{id}/state-holds` lists the roles, `POST .../roles/{role}/state-hold` with `{"action":"restore"}` or `{"action":"discard"}` decides. A node whose health is stale and whose node API no longer answers is taken over or hard-restarted after 30 seconds (at most 3 nudges per 30 minutes, `OMP_HANG_ACTION=off` switches it off). **Standalone instances** (without a workflow role) on a failed host move after the same deadline and with the same switch (`OMP_HOST_FAILURE_RELOCATE=off` applies to roles and instances; `OMP_HOST_FAILURE_RELOCATE_AFTER` changes the deadline) to another host; inputs/outputs are rewired, instance options move along, the instance's own state is lost (default values). Hardware-bound types (`hostBound`: capture card, device hub, GPIO, MIDI gateway, ALSA mixer), instances with an MXL counterpart on another host and hosts that have signed off or are in maintenance stay put (the event `instance.migration` reports failed attempts). The old instance is ended as soon as the host is reachable again. The single move of a standalone instance rejects workflow roles (use the role move for that) and MXL counterparts on other hosts and waits for the handover at viewer and mixing nodes.
+
+The audio mixer crossfades during a source move (120 ms, linear): the new source first runs along at a hold sink; then it is led together with the old one into a small crossfade mixer at the channel input and the old one is faded out (processing, fader, PFL, sends remain untouched). The crossfade mixer then stays in the channel (15 ms latency, timestamps are preserved). Multichannel sources (e.g. 5.1) are re-hung the same way as long as old and new source have the same channel count; otherwise and for internal test tones the channel is rebuilt the classic way (short gap instead of permanent silence). Limit: further receiver nodes do not yet have a soft source change. The host "Orchestrator (local)" has no maintenance mode.
+
 ## 9. Operator console (control-room position)
 
 A user without configure right, but with `Operate` rights on
@@ -2371,52 +2557,6 @@ suited to a pure live switching position without tape material; if an
 `omp-playout-automation` role is part of the workflow and assigned to the operator,
 its playlist interface additionally appears as a tile of its own.
 
-
-**Clock notice.** If the hosts table shows a **⏱ Clock** next to the status, the system clock of this host is not synchronized and/or its TAI offset is not set — MXL timestamps and switching times (playout automation) then deviate from other hosts. The tooltip names the cause; remedy is in the manual (section 8, troubleshooting).
-
-**Secure command channel.** The orchestrator signs every command to a host (start, stop, update, ffmpeg job); the host executes only commands with a valid signature. The host gets the key at registration, older hosts receive it automatically as soon as they are online. For operation this means: set nothing up — and after a freshly set-up orchestrator data set, if necessary remove `cmdKey` in the host's `state.json` and restart the agent (manual, section 8 "Commands to a host fail"). An administrator can rotate the key of a host (`POST /api/v1/admin/hosts/<id>/rotate-key`).
-
-### 8.2 Allowing ffmpeg jobs on a host (`tools.json`)
-
-A host runs ffmpeg/ffprobe jobs of the platform only if **its operator allows it at the host** — the orchestrator cannot switch that on from outside. For that, create next to the catalog of the host agent (`catalog.json`) a file `tools.json` (template: `deploy/tools.example.json`; another location via `OMP_HOST_AGENT_TOOLS`):
-
-| Field | Meaning |
-|---|---|
-| `tools` | allowed programs (`ffmpeg`, `ffprobe`) with absolute `path`, optionally `maxJobs`, `nice` (default 10), `threads` |
-| `jobRoots` | directories in which inputs and outputs may lie. Paths outside (also via symlinks) are rejected |
-| `allowNet` | `true` allows network inputs/outputs (RTMP, SRT, HTTP …). Default off: files only |
-| `maxJobs` | concurrent jobs on this host in total (default 2) |
-| `cpuQuota` | optional, e.g. `"200%"`: jobs run in a systemd scope with this CPU limit (if `systemd-run` is present) |
-
-After the host agent restarts, it reports version, encoders and hardware accelerators of its ffmpeg to the orchestrator. Jobs always run with low CPU and disk priority (`nice`, `ionice`) and are ended first when memory runs short. **Path check:** arguments with `..` are always rejected (also locally). Locally, absolute paths can additionally be restricted to root directories with `local.roots` in the job settings (empty = no restriction). **Media must be visible on the host:** either under the same path (shared storage) or via the *path mapping* in the job settings (section 10h).
-
-**Placement of groups.** Roles of a workflow that are directly connected via MXL are preferably started together on **one** host (MXL is host-local, traffic across hosts needs fabrics/RDMA). If the group fits on no host under the thresholds, it is split so that as few connections as possible cross hosts; the reasoning names these connections, and the start preview then warns that a fabrics/RDMA gateway pair is needed in the workflow for it. If no split fits either, it runs undivided on the least loaded host (overload is stated in the reasoning). The same evaluation applies when moving: maintenance mode and overload move plan the whole group anew, but never move into overload; if the current host remains the best place, nothing happens.
-
-### 8.3 Topology and history (graphical view of the hosts)
-
-In the **Hosts** tab a diagram above the table shows the **topology**: every host is a box with a status dot (green online, yellow maintenance, red offline), load bars (CPU, RAM, GPU, network — measured quantities only), the number of running ffmpeg jobs and its nodes. The vertical line in the CPU bar is the **live reserve limit**: above it no more jobs start. Arrows show the **connections between hosts** (number = count of connections, thickness grows with it, opposite connections run separately). If another box lies between two hosts, the line runs **around it** (at right angles through the lanes or around the outside of the grid) instead of through it; connections within a host are shown as a number in the box. Nodes without an instance (e.g. a phone camera that registers itself) lie in the box "Without instance (external)". A click on a box selects it for the history diagram below.
-
-The **history diagram** shows for the chosen host **CPU, RAM, the CPU share of the live nodes (without ffmpeg jobs), GPU and network** over 1 h, 6 h, 24 h, 7 days or 30 days (line = average, band = up to the peak, mouse-over shows the values). For CPU the job limit is drawn. The raw values of the last hour and the minute values of the last 24 hours are in the memory of the orchestrator; **hourly values are kept for 30 days in the database** and survive restarts. Quantities that a host does not measure (GPU without `OMP_HOST_AGENT_GPU_INDEX`, network without known link speed) appear as "not measured", not as a flat line. For long-term evaluation outside the platform `/metrics` (Prometheus) remains available.
-
-### 8.4 Early warning from the trend (move in good time)
-
-Until now the platform warned only when a host had **already exceeded** the threshold (CPU 85 %, RAM 90 %, …). In addition it now observes the **tendency**: from the measured values of the last 45 minutes it fits a straight line through CPU and RAM of every host with running instances. If the load rises clearly (at least 4 percentage points per hour), is already at at least 60 % of the threshold, the course is reliable (no noise, at least 20 minutes of data) and the line is expected to hit the threshold within the next **60 minutes**, an **early warning** arises: in the *Alarms* tab and as an orange block in the *Hosts* tab with the estimated remaining time ("expected to reach the limit in about 25 min") and the suggestion where the instances could move. A real alarm replaces the early warning as soon as the threshold is reached.
-
-Whether the platform also **acts** on an early warning is controlled by `OMP_PLACEMENT_PREDICT`: `off` (no early warning), `warn` (**default**: alarm and suggestion only — nobody moves a live instance unasked) or `act` (the early warning is treated like a real alarm, so the role's configured escalation applies — report only or move with a confirmation window — already *before* the threshold is exceeded). `OMP_PLACEMENT_PREDICT_HORIZON_MIN` sets the lead time (5–480 minutes, default 60). Auto-moves thus remain a deliberate decision; the orchestrator machine itself is exempt (it has no target to move to).
-
-### 8.x Removing a host and maintenance mode
-
-**Remove:** a host that is no longer reachable (red row) can be deleted from the registry as admin with "Remove". A host with running telemetry is rejected (409). The host agent must then register with a new token.
-
-**Maintenance:** "Maintenance" (admin only) blocks the host for new placements and moves all workflow roles one after another by make-before-break to other hosts: the new instance starts and is wired; the old one stops only when viewer, video mixer and the moved node itself have demonstrably switched to the new source (parameter `handoverPending`, waiting time at most 25 s). The video mixer inserts the new source as an additional branch into the running pipeline (no rebuild) and takes over program and preset of the old source as soon as the new one delivers pictures.
-The status is shown next to the host: "being emptied (n/m)", "empty" or "n not movable" (mouse-over names the remainder). **Not movable without interruption** and therefore only reported, never touched: standalone instances without a workflow, roles without a target host or without a free I/O port. A host in maintenance accepts no new instances and no moves (409).
-**Moving standalone instances:** under the status the hosts view lists every remaining standalone instance with the reason ("standalone instance, no seamless move possible") and the button **"Move …"** (admin only). A popup lets you choose the target host (other hosts that are online and not in maintenance, as well as the orchestrator host). The instance is stopped and restarted there — the signal drops briefly; connections, settings (e.g. test pattern) and the source references of the mixers are carried over.
-**Hardware-bound nodes:** nodes that need special hardware of their host (DeckLink card, USB devices) must never move automatically. They are skipped in maintenance mode and in the overload escalation; the notice "bound to hardware of this host, is never moved automatically" remains, and there is no "Move …" button. You can set this in two ways: (1) **per role** in the role designer in the placement dropdown with "Placement: bound to host (never move automatically)"; (2) **per node type** in the catalog (`deploy/catalog.json`) with `"hostBound": true` — set for `omp-capture-card`, `omp-device-hub`, `omp-gpio`, `omp-midi-gateway` and `omp-lowlat-mixer`. Roles with an exclusive I/O port (`requiredIoPort`) always count as bound. Deliberately not blocked are manual moving (dragging in the Flow Editor, API) and switching to an explicitly set-up standby role.
-**Flow Editor:** a host in maintenance mode has in its zone a dashed yellow frame, the status in the header (tooltip with the remainders and reasons) and the banner "MAINTENANCE". The block survives an orchestrator restart; the leader continues the evacuation by itself after about 45 seconds (roles still on the host; standalone instances remain manual work). "End maintenance" lifts the block.
-**Failures (ch. 100):** if a host fails, roles without a standby move to another host after 45 seconds without telemetry (can be switched off with `OMP_HOST_FAILURE_RELOCATE=off` or per role `placement.onHostFailure`). After a standby takeover the old instance is stopped as soon as its host is reachable again; a new standby is created via `POST /api/v1/workflows/{id}/roles/{role}/rearm-standby`. After a crash restart of a role its last saved state is kept and is **not** restored automatically (exception: `omp-ograf` — layers and PIP coupling come back by themselves; if the node crashes again within 5 minutes, the state stays held). In the **Workflows** view a notice per role then appears under the workflow with the buttons **Restore saved state** and **Discard** (Discard asks). Via API: `GET /api/v1/workflows/{id}/state-holds` lists the roles, `POST .../roles/{role}/state-hold` with `{"action":"restore"}` or `{"action":"discard"}` decides. A node whose health is stale and whose node API no longer answers is taken over or hard-restarted after 30 seconds (at most 3 nudges per 30 minutes, `OMP_HANG_ACTION=off` switches it off). **Standalone instances** (without a workflow role) on a failed host move after the same deadline and with the same switch (`OMP_HOST_FAILURE_RELOCATE=off` applies to roles and instances; `OMP_HOST_FAILURE_RELOCATE_AFTER` changes the deadline) to another host; inputs/outputs are rewired, instance options move along, the instance's own state is lost (default values). Hardware-bound types (`hostBound`: capture card, device hub, GPIO, MIDI gateway, ALSA mixer), instances with an MXL counterpart on another host and hosts that have signed off or are in maintenance stay put (the event `instance.migration` reports failed attempts). The old instance is ended as soon as the host is reachable again. The single move of a standalone instance rejects workflow roles (use the role move for that) and MXL counterparts on other hosts and waits for the handover at viewer and mixing nodes.
-
-The audio mixer crossfades during a source move (120 ms, linear): the new source first runs along at a hold sink; then it is led together with the old one into a small crossfade mixer at the channel input and the old one is faded out (processing, fader, PFL, sends remain untouched). The crossfade mixer then stays in the channel (15 ms latency, timestamps are preserved). Multichannel sources (e.g. 5.1) are re-hung the same way as long as old and new source have the same channel count; otherwise and for internal test tones the channel is rebuilt the classic way (short gap instead of permanent silence). Limit: further receiver nodes do not yet have a soft source change. The host "Orchestrator (local)" has no maintenance mode.
-
 ### 9.0 Own browser tab, new sources
 
 - **⧉** in a tile's title bar opens that window in its own browser tab. On
@@ -2553,16 +2693,6 @@ If the signal monitoring triggers, the affected tile turns red
 and names the duration:
 
 ![Scope: black and freeze alarm after the hold time has elapsed](screenshots/scope-qc-alarme.png)
-
-### Looking after several playout channels (multi-channel overview)
-
-If several playout channels are assigned to you, the technician assigns you the service **Multi-channel desk** (catalog: `omp-channel-desk`) like any other console. It shows only the channels you may operate. Each channel has a tile with broadcast state, remaining time, timeline (10/30/60 minutes) and metrics; the traffic light shows whether it is running, waiting for operation or needs attention.
-
-- **Overall timeline:** the button *Overall timeline* lays all channels as tracks one below the other on a common time-of-day axis; the red line is "now". This shows which events run or end at the same time.
-- **Counters and "Next action":** each tile shows *Next Live*, *Next Manual* and *Next Missing* with remaining time. The bar "Next action" (and the pill at the top right, also while editing) names across all channels when something next has to be done by hand — for example starting an external control-room position. Yellow under one minute, red under 15 seconds or if the channel is already waiting.
-- **Options:** *Warnings* colors events with schedule warnings or failed child events orange; *Child events* shows graphics, triggers and audio as tracks under the events.
-- **Group start:** tick channels, then *Next*, *Take*, *Next Live*, *Hold* or *Auto* — acts on all chosen channels, with more than one after a confirmation.
-- **Editing and switching:** *Edit* opens the full playlist of the channel; the bar at the top switches to another channel with one click (or **Alt+←/→**, **Alt+1…9**), **Alt+0** back to the overview. The remaining time of the other channels stays visible there.
 
 ### Monitoring with alarms (profiles)
 
@@ -2965,7 +3095,6 @@ flow. No credentials protection in the settings: whoever enters an address with
 login data or token sees it there in plain text; the display on the
 node hides user, password and query.
 
-
 ## 10c-2c. Your own GStreamer pipeline
 
 The node **GStreamer-Pipeline** (`omp-gst`) turns a **template** into a media function. A template is one of three kinds: **source**
@@ -3216,6 +3345,16 @@ If the broadcast path must know where an ad block begins and ends, the playout a
 **What is sent:** the event **before** the block sends the *Out* (with total duration and auto-return) the lead time before the cut, the **last block event** the *In* the lead time before the end. If the block begins without a predecessor (first event, jump), the *Out* comes immediately. If a running block is left (skip, take, stop), the automation takes it back. With the marking switched on, every event cuts exactly at its nominal end (no clock drift). The markers appear as child events `ad-pre-…`, `ad-out-…`, `ad-in-…`, `ad-close-…` and in the history of the SCTE node. For trying out, you can call the methods `splice.out` / `splice.in` directly on the SCTE node.
 
 **Limits:** a cross-check with a real inserter/injector is outstanding. Encryption, component splices and receiving SCTE as a trigger do not exist. Test-pattern events appear in the program picture up to ~0.3 s after the cut (known property of the test patterns, files are frame-accurate).
+
+## 10d-4. Looking after several playout channels (multi-channel overview)
+
+If several playout channels are assigned to you, the technician assigns you the service **Multi-channel desk** (catalog: `omp-channel-desk`) like any other console. It shows only the channels you may operate. Each channel has a tile with broadcast state, remaining time, timeline (10/30/60 minutes) and metrics; the traffic light shows whether it is running, waiting for operation or needs attention.
+
+- **Overall timeline:** the button *Overall timeline* lays all channels as tracks one below the other on a common time-of-day axis; the red line is "now". This shows which events run or end at the same time.
+- **Counters and "Next action":** each tile shows *Next Live*, *Next Manual* and *Next Missing* with remaining time. The bar "Next action" (and the pill at the top right, also while editing) names across all channels when something next has to be done by hand — for example starting an external control-room position. Yellow under one minute, red under 15 seconds or if the channel is already waiting.
+- **Options:** *Warnings* colors events with schedule warnings or failed child events orange; *Child events* shows graphics, triggers and audio as tracks under the events.
+- **Group start:** tick channels, then *Next*, *Take*, *Next Live*, *Hold* or *Auto* — acts on all chosen channels, with more than one after a confirmation.
+- **Editing and switching:** *Edit* opens the full playlist of the channel; the bar at the top switches to another channel with one click (or **Alt+←/→**, **Alt+1…9**), **Alt+0** back to the overview. The remaining time of the other channels stays visible there.
 
 ## 10e. Cloud resources, costs and autoscaling
 
@@ -3572,28 +3711,7 @@ The **Tally Gateway (TSL-UMD)** node reports "on air" to displays of other vendo
 
 **Limits.** The thresholds are defaults of this platform; no conformity with ST 2022-7 or ST 2059 is claimed. Measurement is done in software without hardware timestamps. The PTP displays and the second network card have not been checked on real hardware. Prometheus metrics: `omp_net_*`, `omp_ptp_*` and `omp_host_clock_*`.
 
-## 11. Further documents
-
-- [`MANUAL.md`](MANUAL.md) — installation, `make` targets,
-  troubleshooting, mTLS/backup/soak operation.
-- [`NODE-TUTORIAL.md`](entwicklung/NODE-TUTORIAL.md) — developing your own node types
-  (node contract, SDK).
-- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — architecture decisions
-  and standards base (EBU DMF, MXL, NMOS/ST 2110).
-- [`../UMSETZUNG.md`](../UMSETZUNG.md) — implementation status, status
-  checklist of all chapters.
-
-## HDR, UHD and compressed formats (chapter 79)
-
-**Marking (HDR).** Every video flow carries `colorspace` and `transfer_characteristic` according to NMOS IS-04 v1.3 (`BT601`, `BT709`, `BT2020`, `BT2100` and `SDR`, `HLG`, `PQ`). Per node process `OMP_COLORIMETRY` determines how its **outgoing** flows are marked: `sdr` (default, BT709/SDR), `hlg` (BT2100/HLG), `pq` (BT2100/PQ) or explicitly `<color space>/<transfer>`. The scope shows color space and transfer of the connected flow, chooses the color matrix for the gamut alarm accordingly, and the file QC reports the marking of a file (`video.colorimetry`; HDR needs at least 10 bit and BT.2020 primaries; a QC profile can require `expect.transfer` = `sdr`, `hlg`, `pq` or `any`).
-
-**Limit, please note:** OMP **marks** HDR and passes the marking through, it **does not convert** between SDR and HDR (no tone mapping) and does not mix colorimetrically. A mixer that combines HDR and SDR sources delivers wrong pictures; when connecting, a warning is written to the node's log. Viewer and preview show HDR unchanged (flat). The right workflow is one in which all nodes are marked the same.
-
-**UHD.** Measured with a single writer and one reader on the development machine (3840×2160, 25 frames/s, 3 s, test pattern): 78 frames at the reader, 104 % of a core, 385 MiB peak memory, 21 MiB per v210 frame (527 MiB/s). For comparison 1920×1080: 54 % of a core, 102 MiB. That is **only the MXL path**; mixer, scaler, recording and preview cost additionally and were not measured for UHD. Between hosts a UHD flow needs about 4.4 Gbit/s (uncompressed).
-
-**SRT with compressed video.** The SRT gateway can carry raw video or H.264/HEVC (MPEG-TS over SRT), at any resolution and rate; settings in the manual (`docs/MANUAL.md`, entry `omp-srt-gateway`).
-
-## 10k. Master control room (MCR): bringing lines into the house format
+## 10r. Master control room (MCR): bringing lines into the house format
 
 The **normalizer** (node "Normalizer (house format)") is the first building block of the master control room. It takes in an incoming line and checks whether it matches the **house format** (picture size, frame rate, raster, color matrix; for audio sample rate and channel count).
 
@@ -3624,9 +3742,9 @@ The **normalizer** (node "Normalizer (house format)") is the first building bloc
 
 **Monitoring the data track.** If a line has a data source (ANC, timecode, subtitles), the MCR raises the alarm *Signal: Data track missing* (`signal-dataLoss`) if the data is not connected to the normalizer or fails to arrive for about 12 seconds; when it returns, the alarm ends. The alarm behaves like the picture and audio alarms: alarm list of the event, reactions, global alarm path with e-mail and webhook. With the monitoring profile "off" it is not checked. **MCR alarms as global alarms and e-mail.** Signal alarms of the monitoring (black, freeze, silence, signal loss …) run like all other alarms into the global alarm path: they appear in the tab *Alarms* and in the alarm bar at the bottom (source "MCR", title "Event / Line"), can be acknowledged and masked there and trigger e-mail and webhook. Under *Administration → E-mail alerting* you choose in the rules the alarm kinds (*Signal: Black* etc.) and the severity; with the workflow selection you can restrict a rule to **one event** (the workflow of the event is called `mcr-<event name>-<identifier>`). Mail and webhook name event and line ("Football A vs B / PGM"); the webhook additionally carries them in the field `mcr`. Every alarm is also an event `omp.alarm.<kind>` and can thus be chosen as a trigger for processes. If an event ends or is deleted, its open alarms close; the history in the tab *Alarms* of the MCR remains. Acknowledgements apply separately: in the global tab only there, in the MCR alarm list only there.
 
-## 10l. Contribution input (SRT)
+## 10s. Contribution input (SRT)
 
-The node **Contribution input (SRT)** takes in an incoming line (for example a mobile bonding device or a feed stream) and turns it into MXL flows in the **format of the line**: picture size and frame rate are detected from the stream, nothing is converted. The house format is then produced by the normalizer (see 10k).
+The node **Contribution input (SRT)** takes in an incoming line (for example a mobile bonding device or a feed stream) and turns it into MXL flows in the **format of the line**: picture size and frame rate are detected from the stream, nothing is converted. The house format is then produced by the normalizer (see 10r).
 
 - **Settings in operation:** `contrib.uri` (for example `srt://10.0.0.5:9000`; for listener `srt://:9000`), `contrib.mode` (`caller`, `listener`, `rendezvous`), `contrib.latencyMs` (default 200), `contrib.streamId`, `contrib.audioPids` (for example `0x101,0x102`; empty = all in PID order, at most 8). Every change rebuilds the connection, the flow IDs stay the same.
 - **Audio:** every audio PID is carried as stereo and all together as **one** audio flow (two PIDs give four channels).
@@ -3637,7 +3755,7 @@ The node **Contribution input (SRT)** takes in an incoming line (for example a m
 - **Recording:** a line is recorded via the existing ingest, namely as the **decoded MXL flow** of the input. A recording of the **original transport stream** is therefore **not** possible; the relay to an external recording device serves that.
 - **Limits:** of RIST only the Simple Profile is implemented (no Main Profile, no encryption). SRT is an Internet draft, not a standard. In the NMOS registry the format declared at start (`OMP_WIDTH` etc.) is shown, the MXL flow carries the detected one. The source must regularly send parameter sets (SPS/PPS) and key frames; a stream that sends them only once at the beginning cannot be decoded for receivers connected late.
 
-## 10m. ST 2110 reception: keeping picture and sound together
+## 10t. ST 2110 reception: keeping picture and sound together
 
 If a line arrives as ST 2110 (for example from a host broadcaster), every RTP timestamp carries the time of sampling. The ingest of the 2110 gateway uses it when a **synchronous PTP clock** is present (`OMP_PTP_DOMAIN`): picture and sound get their labels from the stream and not from the moment the packet arrived. Then the A/V offset is preserved even if picture and sound traveled for different lengths of time.
 
@@ -3646,7 +3764,7 @@ If a line arrives as ST 2110 (for example from a host broadcaster), every RTP ti
 - `ingest.labelFallbacks` counts packets that fell back to arrival (clock not synchronous or timestamp does not fit the clock); `ingest.labelMessage` names the reason; `ingest.labelJumps` counts time jumps.
 - **Limit:** with a real PTP path this has not yet been checked; it was only demonstrated locally with the system clock as a substitute.
 
-## 10n. Return feed to the event venue
+## 10u. Return feed to the event venue
 
 The node **Return feed (SRT/RIST)** sends a source back to whoever delivers the line, for example the commentary or the program. In the graph view connect the audio (and, if desired, the picture) of the source to the receivers of the node.
 
@@ -3656,7 +3774,7 @@ The node **Return feed (SRT/RIST)** sends a source back to whoever delivers the 
 - **Latency:** measured on one machine (return feed → contribution input) about **0.46 s**, of which 0.2 s SRT latency. Over a real network the propagation time is added.
 - **Limits:** tested with stereo audio and a picture of 640×480. The node reconnects by itself after an abort.
 
-## 10o. Workstation "MCR" (master control room)
+## 10v. Workstation "MCR" (master control room)
 
 **Wall with multiviewer:** as soon as an event shows a picture (error, warning or pinned), the pictures fill the area; all other events sit in a narrow column beside them with its own scrollbar. With three pictures the most urgent one gets the full width. Lines and findings sit beside or below the picture in a box of fixed size that scrolls by itself. On narrow windows everything is stacked.
 
@@ -3708,7 +3826,7 @@ The tab **MCR** is the workstation of the master control room. It has five pages
 
 **Lines as a source everywhere.** As soon as an event is in test or on air, every line appears in all source selections (X/Y panel, mixer, playout …) under the name **MCR/event name/line** (the audio with the suffix "(audio)"). If the event or the line is renamed, the name follows after a few seconds.
 
-## 10p. AI access (connecting AI assistants)
+## 10w. AI access (connecting AI assistants)
 
 An AI program (MCP client) can **read** the installation, **propose drafts** and **request single changes**. It never
 changes anything itself: a person always saves and approves. The feature is off by default; the administrator switches
@@ -3740,3 +3858,24 @@ must be running), tick parameters and methods, **Save**.
 only returns selected fields; passwords, addresses, user names and free text are removed or replaced by placeholders.
 The filter cannot recognise confidential information inside a node or workflow label. Do not connect the AI client to
 internet tools in the same session. Every request is in the audit log (“via”).
+
+## HDR, UHD and compressed formats (chapter 79)
+
+**Marking (HDR).** Every video flow carries `colorspace` and `transfer_characteristic` according to NMOS IS-04 v1.3 (`BT601`, `BT709`, `BT2020`, `BT2100` and `SDR`, `HLG`, `PQ`). Per node process `OMP_COLORIMETRY` determines how its **outgoing** flows are marked: `sdr` (default, BT709/SDR), `hlg` (BT2100/HLG), `pq` (BT2100/PQ) or explicitly `<color space>/<transfer>`. The scope shows color space and transfer of the connected flow, chooses the color matrix for the gamut alarm accordingly, and the file QC reports the marking of a file (`video.colorimetry`; HDR needs at least 10 bit and BT.2020 primaries; a QC profile can require `expect.transfer` = `sdr`, `hlg`, `pq` or `any`).
+
+**Limit, please note:** OMP **marks** HDR and passes the marking through, it **does not convert** between SDR and HDR (no tone mapping) and does not mix colorimetrically. A mixer that combines HDR and SDR sources delivers wrong pictures; when connecting, a warning is written to the node's log. Viewer and preview show HDR unchanged (flat). The right workflow is one in which all nodes are marked the same.
+
+**UHD.** Measured with a single writer and one reader on the development machine (3840×2160, 25 frames/s, 3 s, test pattern): 78 frames at the reader, 104 % of a core, 385 MiB peak memory, 21 MiB per v210 frame (527 MiB/s). For comparison 1920×1080: 54 % of a core, 102 MiB. That is **only the MXL path**; mixer, scaler, recording and preview cost additionally and were not measured for UHD. Between hosts a UHD flow needs about 4.4 Gbit/s (uncompressed).
+
+**SRT with compressed video.** The SRT gateway can carry raw video or H.264/HEVC (MPEG-TS over SRT), at any resolution and rate; settings in the manual (`docs/MANUAL.md`, entry `omp-srt-gateway`).
+
+## 11. Further documents
+
+- [`MANUAL.md`](MANUAL.md) — installation, `make` targets,
+  troubleshooting, mTLS/backup/soak operation.
+- [`NODE-TUTORIAL.md`](entwicklung/NODE-TUTORIAL.md) — developing your own node types
+  (node contract, SDK).
+- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — architecture decisions
+  and standards base (EBU DMF, MXL, NMOS/ST 2110).
+- [`../UMSETZUNG.md`](../UMSETZUNG.md) — implementation status, status
+  checklist of all chapters.

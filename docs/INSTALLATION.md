@@ -20,6 +20,14 @@ und Go, öffnet **keine** Firewall-Ports und läuft **nicht** als root.
 
 Nach `./install.sh` ohne `--start`: `source ~/.bashrc` (damit `go`, `deno`, `cargo` im Pfad sind), dann `make start`.
 
+**Inhalt:** [1 Voraussetzungen](#1-was-muss-installiert-sein) · [2 Erster Start](#2-erster-start-und-anmeldung) ·
+[3 Aufbau](#3-wer-redet-mit-wem-aufbau) · [4 Ports](#4-welche-ports-müssen-offen-sein) · [4a Netzwerk und Handy](#4a-netzwerk-übersicht-für-die-it-und-handy-als-kamera) ·
+[4b Zusatzfunktionen](#4b-zusatzfunktionen) · [4c Einstellungen](#4c-einstellungen-variablen-und-zertifikate) · [4d Stream Deck](#4d-stream-deck-am-bedienplatz-optional) ·
+[5 Fernzugriff](#5-zugriff-von-anderen-rechnern--aus-dem-internet) · [5a Autostart](#5a-autostart-beim-boot-systemd) · [6 Probleme](#6-häufige-probleme) ·
+[7 Manuell](#7-manuelle-installation-ohne-installsh) · [8 Deinstallieren](#8-deinstallieren--zurücksetzen) · [9 Plugin avvideofilter](#9-optional-blend-bildratenwandlung-plugin-avvideofilter)
+
+Ohne Internet auf dem Zielrechner: [Offline-Installation](betrieb/OFFLINE-INSTALLATION.md).
+
 ---
 
 ## 1. Was muss installiert sein?
@@ -62,10 +70,11 @@ jedem Problem den Befehl zur Behebung. `make start` ruft die Kurzform selbst auf
 (Podman) → Supervisor → baut Oberfläche und Orchestrator → startet den Orchestrator. Der allererste Start lädt Images
 und baut das Postgres-Image — das dauert einige Minuten. Die Datenbank-Tabellen legt der Orchestrator selbst an.
 
-**Anmeldung**: Auf einer frischen Installation gibt es noch **keinen Nutzer** — die Oberfläche läuft dann *ohne*
-Anmeldung. **Lege sofort einen Admin an** (Administration → Nutzer), sonst kann jeder, der Port 8000 erreicht, alles
-steuern. Sobald der erste Nutzer existiert, ist die Anmeldung Pflicht. (`admin`/`adminpass123` in älteren Anleitungen
-ist nur ein Nutzer auf der Entwicklungsmaschine, nicht Teil einer Neuinstallation.)
+**Anmeldung**: Auf einer frischen Installation gibt es noch **keinen Nutzer**. Bis zum ersten Nutzer ist die API
+*ohne* Anmeldung offen, aber **nur für den Rechner selbst** (`http://localhost:8000`); von anderen Rechnern zeigt die
+Oberfläche nur einen Hinweis (Wege von außen: Abschnitt 5a, „Erst-Administrator“). **Lege sofort einen Admin an**
+(Administration → Nutzer). Sobald der erste Nutzer existiert, ist die Anmeldung Pflicht. (`admin`/`adminpass123` in
+älteren Anleitungen ist nur ein Nutzer auf der Entwicklungsmaschine, nicht Teil einer Neuinstallation.)
 
 ```sh
 make status        # läuft alles?
@@ -198,6 +207,15 @@ mTLS, Metrics-Token, Sicherungs-Passphrase), **wohin die Zertifikate gehören** 
 
 ---
 
+## 4d. Stream Deck am Bedienplatz (optional)
+
+Ein **Stream Deck** wird vom **Browser** am Bedienplatz-Rechner gesteuert (WebHID, Chrome/Edge, `localhost` oder `https://`) — nicht vom OMP-Server. Unter
+Linux braucht der Benutzer dort Zugriff auf das HID-Gerät: `./install.sh --streamdeck-udev` (oder `make streamdeck-udev`, Vorschau mit
+`ARGS=--dry-run`, entfernen mit `ARGS=--remove`) legt dafür eine udev-Regel an (sudo); danach das Gerät einmal abziehen und wieder anstecken, die
+Herstellersoftware **schließen**. Verbinden und Belegung: `docs/BENUTZERHANDBUCH.md` §10g.
+
+---
+
 ## 5. Zugriff von anderen Rechnern / aus dem Internet
 
 Der Orchestrator spricht Klartext-HTTP. Im lokalen Netz reicht `http://<rechner>:8000`. Für Zugriff von außerhalb
@@ -206,7 +224,7 @@ im Netz.
 
 ---
 
-## 6a. Autostart beim Boot (systemd)
+## 5a. Autostart beim Boot (systemd)
 
 ```bash
 ./install.sh --systemd                         # Hauptrechner: Container, Supervisor, Orchestrator starten beim Boot
@@ -250,13 +268,6 @@ Logs: `.run/orchestrator.log`, `.run/supervisor.log`; Container: `podman logs om
 Weitere Fehlerbilder: `docs/HANDBUCH.md` §8.
 
 ---
-
-### Stream Deck am Bedienplatz (optional)
-
-Ein **Stream Deck** wird vom **Browser** am Bedienplatz-Rechner gesteuert (WebHID, Chrome/Edge, `localhost` oder `https://`) — nicht vom OMP-Server. Unter
-Linux braucht der Benutzer dort Zugriff auf das HID-Gerät: `./install.sh --streamdeck-udev` (oder `make streamdeck-udev`, Vorschau mit
-`ARGS=--dry-run`, entfernen mit `ARGS=--remove`) legt dafür eine udev-Regel an (sudo); danach das Gerät einmal abziehen und wieder anstecken, die
-Herstellersoftware **schließen**. Verbinden und Belegung: `docs/BENUTZERHANDBUCH.md` §10g.
 
 ## 7. Manuelle Installation (ohne `install.sh`)
 

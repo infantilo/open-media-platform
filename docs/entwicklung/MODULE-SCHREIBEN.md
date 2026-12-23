@@ -82,7 +82,7 @@ Außerdem prüfen: `go list -deps ./internal/httpapi | grep modules` darf nichts
 ## 6. Grenzen (Stufe 1)
 
 Module laufen im selben Prozess und derselben Datenbank wie der Orchestrator; es gibt kein Laden zur Laufzeit (Go kann das nicht
-brauchbar). Eigenständige Dienste hinter `/api/v1/ext/<name>` (Stufe 2) sind bewusst **nicht** gebaut — Kriterien in `ARCHITECTURE.md` §28.2.
+brauchbar). Soll eine Funktion außerhalb dieses Prozesses laufen, ist sie ein Dienst (Abschnitt 7).
 
 ## 7. Dienst statt Modul (Kapitel 48)
 
@@ -109,13 +109,13 @@ Absturz-Isolation), ist sie ein **Dienst in einem Node**; das Modul `extsvc` ist
    sonst einmalig die Altdaten unter `import.settings_key`.
 5. **Oberfläche:** das Bundle bleibt in `ui/modules/<name>` (gebaut nach `ui/dist/modules`) und ruft `/api/v1/ext/<name>/…`.
 6. **Grenzen:** je Dienstname wird der erste laufende Node (nach ID) benutzt; ohne laufenden Node antwortet das Gateway 503, Rechte,
-   Tabs und Kacheln bleiben aber bekannt. Weiterleitung nur mit Körpern bis 1 MB, ohne Streaming.
+   Tabs und Kacheln bleiben aber bekannt. Anfragekörper sind auf 1 MiB begrenzt, außer die Route erlaubt mit `maxBody` mehr (bis 2 GiB, gestreamt).
 
 ### Typ und Rollen (Kapitel 49)
 
 Damit ein Dienst **austauschbar** ist, meldet er im Manifest `kind` (Diensttyp, z. B. `intercom`) und je Route eine `role`. Die
-Tabelle der Typen steht in `orchestrator/internal/modules/extsvc/contracts.go`, die Beschreibung in `docs/CONTRACT-<TYP>.md`
-(`CONTRACT-INTERCOM.md`). Für eigene Bild-/Tonmischer gilt `CONTRACT-MIXER-SETUP.md` (Einrichten aus den Channel-Vorgaben, Zustandssicherung). Das Manifest wird gegen den Vertrag geprüft; Clients suchen über `GET /api/v1/ext` (Typ, Rollen) und
+Tabelle der Typen steht in `orchestrator/internal/modules/extsvc/contracts.go`, die Beschreibung in `docs/contracts/CONTRACT-<TYP>.md`
+(z. B. `CONTRACT-INTERCOM.md`). Für eigene Bild-/Tonmischer gilt `CONTRACT-MIXER-SETUP.md` (Einrichten aus den Channel-Vorgaben, Zustandssicherung). Das Manifest wird gegen den Vertrag geprüft; Clients suchen über `GET /api/v1/ext` (Typ, Rollen) und
 kennen keinen Produktnamen. Eigene Oberfläche: Bundle-Name ohne `/` = Datei, die der Dienst unter `<base>/ui/<datei>` ausliefert.
 Prüfen: `go run ./cmd/serviceconformance -node … -token …`.
 

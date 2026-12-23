@@ -11,6 +11,11 @@ Auf dem Zielrechner sind **kein Go, Rust, Deno, Compiler und kein Git** nötig.
         → omp-offline-….tar.zst                              → make start
 ```
 
+**Inhalt:** [1 Paketinhalt](#1-was-ist-im-paket) · [2 Voraussetzungen](#2-voraussetzungen) · [3 Paket bauen](#3-paket-bauen-rechner-mit-internet) ·
+[3a Rocky Linux](#3a-paket-für-rocky-linux-10-oder-9-bauen-wegwerf-container) · [4 Übertragen](#4-übertragen-und-prüfen) · [5 Installieren](#5-installieren-zielrechner-ohne-netz) ·
+[6 Starten](#6-starten-und-erste-schritte) · [7 Aktualisieren](#7-aktualisieren) · [8 Weiterer Host](#8-weiterer-host-im-cluster-host-agent-ohne-internet) ·
+[9 Grenzen](#9-grenzen) · [10 Fehlersuche](#10-fehlersuche)
+
 ## 1. Was ist im Paket?
 
 | Teil | Inhalt |
@@ -18,7 +23,7 @@ Auf dem Zielrechner sind **kein Go, Rust, Deno, Compiler und kein Git** nötig.
 | `omp/` | Repository-Stand (inkl. Handbücher) + **fertige Binaries**: Orchestrator, Supervisor, Host-Agent und alle Nodes aus `deploy/catalog.json` (Debug-Symbole entfernt), UI-Bundle, libmxl + MXL-Werkzeuge |
 | `images.tar` | Container-Images: NATS, NMOS-Registry, etcd, Patroni/Postgres (Pflicht); Caddy, step-ca, SeaweedFS-S3 (optional/Funktionen wie HTTPS, mTLS, Storage) |
 | `node-images.tar`, `omp/deploy/offline/node-packages.json` | **Node-Pakete samt Modellen**: Auto-Untertitel als ein Image mit Node + whisper.cpp-Engine + Modellen (`small`, `base`) + Sprechererkennung (sherpa-onnx + Modelle). Nach dem Start einmal `deploy/offline/import-node-packages.sh` (der Installer mit `--start` macht das selbst) |
-| `debs/` bzw. `rpms/` | Systempakete: **apt** → `debs/` (lokales apt-Verzeichnis), **dnf (Rocky/RHEL 9)** → `rpms/` (lokales Repository): Podman, GStreamer-Laufzeit samt Plugins, ffmpeg, chrony/linuxptp, make, curl … **mit allen Abhängigkeiten** (kein `-dev`, keine Compiler) |
+| `debs/` bzw. `rpms/` | Systempakete: **apt** → `debs/` (lokales apt-Verzeichnis), **dnf (Rocky/RHEL 10 oder 9)** → `rpms/` (lokales Repository): Podman, GStreamer-Laufzeit samt Plugins, ffmpeg, chrony/linuxptp, make, curl … **mit allen Abhängigkeiten** (kein `-dev`, keine Compiler) |
 | `plugins/` | GStreamer-Plugin `avvideofilter` (Blend-Bildratenwandlung, optional — `docs/INSTALLATION.md` §9) |
 | `SHA256SUMS`, `MANIFEST.json` | Prüfsummen aller Dateien; Distribution, Release, Architektur, glibc des Build-Rechners |
 | `install-offline.sh`, `ANLEITUNG.md` | Installer für den Zielrechner, diese Anleitung |
@@ -32,7 +37,7 @@ Auf dem Zielrechner sind **kein Go, Rust, Deno, Compiler und kein Git** nötig.
 | Gebärdensprach-Avatar (`omp-sign-avatar`) | Lexikon/Regeln (eigene Daten, `deploy/sign/*.example.json` als Muster) | nicht mitgeliefert — **fachliche Inhalte des Betreibers**, kein Download | — |
 | Video folgt Audio (`omp-vfa-vision`) | Kaskaden-Dateien | im Repo (`nodes/omp-vfa-vision/cascade`) | im Repo-Stand enthalten |
 | Oberfläche | Schriften, Skripte | im UI-Bundle, **keine** CDN-Zugriffe (geprüft: keine externen Adressen in `ui/` und den Node-Oberflächen) | — |
-| Plugin `avvideofilter` | Binärpaket | `plugins/` (Debian); unter Rocky nicht mitgeliefert (gebaut für glibc 2.35, Rocky 9 hat 2.34) — die Nodes nutzen dann `videorate` | — |
+| Plugin `avvideofilter` | Binärpaket | `plugins/` (Debian); im Rocky-9-Paket nicht nutzbar (gebaut für glibc 2.35, Rocky 9 hat 2.34) — die Nodes nutzen dann `videorate` | — |
 
 Weitere Modelle (z. B. `medium`, `large-v3` für Whisper) müssen **vor** dem Bau in `data/asr-engine/models` liegen
 (`sh tools/asr-engine/install.sh medium`) und das Image neu gebaut werden (`sh deploy/subtitle-asr/build.sh`); danach
@@ -63,8 +68,8 @@ cd OpenMediaPlatform
 ./deploy/offline/make-offline-bundle.sh --out ~/offline
 ```
 
-Ergebnis in `~/offline/`: `omp-offline-<Datum>-<Commit>-<Arch>-<Distribution><Release>.tar.zst` (oder `.tar.gz`, wenn
-`zstd` fehlt) und eine `.sha256`-Datei. Größenordnung (gemessen, Debian 12): **ca. 0,8 GB** komprimiert (mit den Container-Paketen mehr) (Binaries ≈ 200 MB, 7 Images ≈ 0,95 GB
+Ergebnis in `~/offline/`: `omp-offline-<Datum>-<Commit>-<Arch>-<Distribution><Release>.tar.gz` und eine
+`.sha256`-Datei. Größenordnung (gemessen, Debian 12): **ca. 0,8 GB** komprimiert (mit den Container-Paketen mehr) (Binaries ≈ 200 MB, 7 Images ≈ 0,95 GB
 unkomprimiert, ≈ 460 Systempakete ≈ 250 MB). Der Bau dauert je nach Netz 5–15 Minuten.
 
 Optionen: `--skip-build` (vorhandene Go-Binaries/UI nehmen statt neu zu bauen), `--no-images`, `--no-node-images` (nicht empfohlen: ohne Untertitel-Engine und Modelle), `--build-node-images`, `--node-package TYP`, `--with-rpmfusion`, `--only-system-packages`, `--no-system-packages`,
@@ -74,11 +79,11 @@ Fehlen Binaries (`make nodes` nicht gelaufen), nennt das Skript genau, was fehlt
 Ein Hinweis zum Stand: das Paket enthält den **Arbeitsstand** des Repositorys (auch nicht eingecheckte Dateien).
 Für Auslieferungen vorher committen — der Name enthält `-dirty`, solange Änderungen offen sind.
 
-### 3a. Paket für Rocky Linux 9 bauen (Wegwerf-Container)
+### 3a. Paket für Rocky Linux 10 (oder 9) bauen (Wegwerf-Container)
 
-Die Binaries sind gegen die Bibliotheken des Build-Rechners gelinkt (Debian 12: glibc 2.36, Rocky 9: glibc 2.34). Ein
-Debian-Paket läuft deshalb **nicht** unter Rocky. Das Rocky-Paket baut `make-rocky-bundle.sh` in einem **Wegwerf-Rocky-9-Container**
-(rootless Podman) auf jedem Linux-Rechner mit Internet:
+Die Binaries sind gegen die Bibliotheken des Build-Rechners gelinkt. Ein Debian-Paket läuft deshalb **nicht** unter
+Rocky. Das Rocky-Paket baut `make-rocky-bundle.sh` in einem **Wegwerf-Rocky-Container** (Standard Rocky 10, `ROCKY=9`
+für Rocky 9; rootless Podman) auf jedem Linux-Rechner mit Internet:
 
 ```sh
 make ui                                           # einmalig, das UI ist distributionsunabhängig
@@ -168,8 +173,9 @@ Ohne apt und dnf (Arch, openSUSE …): `debs/` fehlt, der Installer meldet, welc
 cd ~/OpenMediaPlatform && make start       # baut NICHTS (Marke .offline-install), startet Container, Supervisor, Orchestrator
 ```
 
-Danach im Browser `http://<Rechner>:8000`. **Sofort einen Admin anlegen** (Administration → Nutzer), solange noch kein
-Nutzer existiert, ist die Oberfläche ohne Anmeldung offen (`docs/INSTALLATION.md` §2). Ports und Firewall:
+Danach **auf dem Rechner selbst** `http://localhost:8000` öffnen und **sofort einen Admin anlegen** (Administration →
+Nutzer). Solange kein Nutzer existiert, ist die API ohne Anmeldung nur für den Rechner selbst offen
+(`docs/INSTALLATION.md` §2; der Assistent `setup.sh` legt den Admin gleich mit an). Ports und Firewall:
 `docs/INSTALLATION.md` §4.
 
 `make preflight` zeigt auf einem Offline-Rechner „Go/Deno/Rust: nicht nötig (Offline-Paket mit fertigen Binaries)“ —
@@ -214,9 +220,10 @@ mit Container-Runner laufen sollen.
   die Distribution sie führt; sonst fehlt OGraf-Rendering.
 - **Images mit `:latest`** (NATS, NMOS-Registry, Caddy …): das Paket friert den Stand des Bautags ein. Ein späteres Paket
   kann neuere Versionen enthalten; vor dem Einspielen auf einem Produktionsrechner gegenprüfen.
-- Gebaut/getestet auf **Debian 12 (x86_64)**. **Rocky 10** (Standard von `make-rocky-bundle.sh`, `ROCKY=9` für Rocky 9): Das Paket
-  ist am 2026-11-17 im Wegwerf-Container gebaut worden (472 RPMs, Signaturen und Gegenprobe ok, ca. 1,5 h Bauzeit, ~14 GB Platz).
-  Die Installation auf einer frischen Rocky-VM ohne Netz ist noch nicht durchgespielt. Unter Rocky 10 fehlen openh264 und das
+- Gebaut/getestet auf **Debian 12 (x86_64)** und **Rocky 10** (Standard von `make-rocky-bundle.sh`, `ROCKY=9` für Rocky 9; Bauzeit
+  ca. 1,5 h, ~14 GB Platz). Die Installation ohne Netz samt Assistent und Host-Beitritt ist am 2026-11-29 auf einer Rocky-10-VM
+  durchgespielt worden. **Nicht** geprüft: Neustart des Rechners, aktives `firewalld`, ein zweiter physischer Host, echte
+  Hardware (ST 2110, PTP, Capture). Unter Rocky 10 fehlen openh264 und das
   WPE-Plugin; H.264/AAC kommen aus RPM Fusion + EPEL (`gstreamer1-plugin-libav`). Container-Images von OGraf/Intercom sind nur mit
   `--node-package` im Paket (Standard: nur Auto-Untertitel); die nativen Nodes sind immer dabei. Andere Distributionen: nur
   Paketliste (`packages.txt`).

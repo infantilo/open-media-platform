@@ -4,6 +4,8 @@ Anleitung für Administratoren und Autoren: wie eine Funktion, die **nicht** uns
 Es gibt noch keinen Verzeichnis-Client (Entwurf: `docs/verzeichnis-entwurf/`); ein Administrator trägt die Funktion von Hand ein. Die Funktion wird nicht verändert.
 English version: [ADD-YOUR-OWN-FUNCTION.md](ADD-YOUR-OWN-FUNCTION.md).
 
+Du willst stattdessen einen eigenen Node bauen (mit oder ohne KI)? Siehe [NODE-TUTORIAL.md](../entwicklung/NODE-TUTORIAL.md).
+
 ## Was die Funktion mitbringen muss
 
 - Eine NMOS-Node, die sich per Env-Variablen (`NMOS_REGISTRY_ADDRESS`/`_PORT`) an einer IS-04-Registry anmeldet. Ihre Receiver nehmen IS-05-Verbindungen mit
@@ -47,6 +49,9 @@ English version: [ADD-YOUR-OWN-FUNCTION.md](ADD-YOUR-OWN-FUNCTION.md).
   "runner": "podman",
   "image": "ghcr.io/me/my-function:1.0.0",
   "foreign": true,
+  "vendor": "Example Author",
+  "softwareVersion": "1.0.0",
+  "license": "Apache-2.0",
   "env": {
     "NMOS_REGISTRY_ADDRESS": "{{registryHost}}",
     "NMOS_REGISTRY_PORT": "{{registryPort}}",
@@ -76,6 +81,7 @@ English version: [ADD-YOUR-OWN-FUNCTION.md](ADD-YOUR-OWN-FUNCTION.md).
 | Feld | Wirkung |
 | --- | --- |
 | `vendor`, `softwareVersion`, `license` | **Pflicht** (sonst lehnt der Import ab): wer die Funktion liefert, in welcher Version, unter welcher Lizenz; wird überall angezeigt |
+| `vendor`, `softwareVersion`, `license` | Herkunft der Funktion. **Pflicht** für jeden Fremd-Eintrag; ohne sie wird der Import abgelehnt |
 | `foreign` | der Import überspringt die Prüfung gegen unseren Node-Contract |
 | `mxlAccess`, `mxlMountPath` | die gemeinsame MXL-Domain erscheint im Container unter dem Pfad, den die Funktion erwartet |
 | `hostNetwork` | Container im Host-Netz |

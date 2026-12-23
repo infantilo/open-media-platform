@@ -11,6 +11,15 @@ Für die Konzepte dahinter: `ARCHITECTURE.md` §5 (Node-Contract), §11.1
 (IS-12/14-Objektmodell, warum Parameter/Methoden so aussehen, wie sie
 aussehen). Hier geht es nur um „wie baue ich das".
 
+**Inhalt:** [Node-Contract](#der-node-contract-in-kürze) · [Voraussetzungen](#voraussetzungen) ·
+[1 Minimal-Node](#schritt-1-minimal-node-ohne-medien) · [2 Starten und prüfen](#schritt-2-starten-und-prüfen) ·
+[3 Eigenes Crate](#schritt-3-eigenes-eigenständiges-crate) · [4 Medien-I/O](#schritt-4-echtes-medien-io-zero-copy-via-mxl) ·
+[Latenz](#latenz-deklarieren--delay-kompensation-optional-empfohlen-für-medien-nodes) ·
+[5 Katalog](#schritt-5-in-den-instanz-launchergui-katalog-aufnehmen-optional) · [Fehlersuche](#troubleshooting) ·
+[**Mit KI bauen**](#mit-einer-ki-claude-o-ä-einen-eigenen-node-bauen-lassen) ·
+[Eigene Oberfläche](#eigene-bedienoberfläche-uibundlejs) · [Stream Deck](#stream-deck-belegung-für-einen-eigenen-node) ·
+[Mehrsprachigkeit](#mehrsprachige-node-oberfläche-deen)
+
 ## Der Node-Contract in Kürze
 
 Jeder Node — intern oder von dir gebaut — erfüllt sechs Punkte
@@ -95,7 +104,15 @@ cd nodes
 OMP_LABEL="Mein Node" OMP_PORT=9101 cargo run --example hello_node
 ```
 
-Erwartete Ausgabe: `omp-node-sdk: node registered: <uuid>`. Jetzt gegen
+Erwartete Ausgabe (Port und ID variieren; die erste Zeile ist die
+IS-12-Schnittstelle, die jeder SDK-Node mitbringt):
+
+```
+omp-node-sdk: IS-12 auf Port 45889 (ws://127.0.0.1:45889/x-nmos/ncp/v1.0)
+omp-node-sdk: node registered: <uuid>
+```
+
+Jetzt gegen
 den Node selbst prüfen (Port aus dem Beispiel oben):
 
 ```sh
@@ -113,8 +130,13 @@ Und über den **generischen Orchestrator-Proxy** (bei laufendem
 `make start`) — das ist der Pfad, den der Flow-Editor tatsächlich
 benutzt, `curl` gegen den Node direkt oben war nur zum Nachvollziehen:
 
+Der Orchestrator verlangt eine Anmeldung (ohne Token: `401`). Einmal ein
+Token holen (Zugangsdaten: `docs/HANDBUCH.md` §3):
+
 ```sh
-curl -s http://localhost:8000/api/v1/nodes | jq '.[].label'
+TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
+  -d '{"username":"admin","password":"<passwort>"}' | jq -r .token)
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/nodes | jq '.[].label'
 # "Mein Node"
 # "omp-registry"
 ```
@@ -135,6 +157,7 @@ NODE_URL=http://localhost:9101 make contract
 # [PASS] Param-Roundtrip
 # [SKIP] UI-Manifest (optional laut Node-Contract)
 # [PASS] IS-05 (informativ)
+# [PASS] BCP-007-03 (MXL-Transport)
 # contract-check: PASS
 ```
 
@@ -147,10 +170,8 @@ für die Plattform — unabhängig davon, was er inhaltlich tut.
 `omp-node-sdk`-Crates — praktisch zum Ausprobieren, aber kein
 eigenständiger Node. Für einen echten, für sich lauffähigen Node
 brauchst du ein eigenes Crate. `omp-node-sdk` ist (Stand jetzt) nicht
-auf crates.io veröffentlicht — der reale Weg heute ist ein
-Workspace-Member mit Pfad-Abhängigkeit (dokumentierte, bewusste
-Einschränkung, kein Versehen: sobald das Projekt Releases hat, kommt
-eine Git-/Versions-Abhängigkeit als Alternative dazu):
+auf crates.io veröffentlicht — der unterstützte Weg ist ein
+Workspace-Member mit Pfad-Abhängigkeit:
 
 ```sh
 cd nodes
@@ -216,7 +237,7 @@ beste Referenzbeispiel ist bereits im Repo, vollständig lauffähig:
   }))
   ```
   Lebt dein I/O-Element nur innerhalb eines separaten Pipeline-Threads
-  (nicht über die gesamte Prozesslaufzeit erreichbar, z. B. `omp-player`s
+  (nicht über die gesamte Prozesslaufzeit erreichbar, z. B. `omp-mxf-player`s
   `ActivePipeline`) nimm stattdessen den eigenständigen, klonbaren
   Griff `MxlVideoOutput::flowed_handle() -> Arc<AtomicBool>` (gleiche
   Semantik, unabhängig von der Element-Lebensdauer).
@@ -326,16 +347,15 @@ starten), sonst bleibt dein Eintrag unsichtbar. Danach erscheint dein
 Node-Typ in der Katalog-Palette des Flow-Editors, mehrfach
 instanziierbar.
 
-**Weg B — Katalog-Import über die GUI (`Administration`-Tab, §17 Teil
-4/5, `docs/HANDBUCH.md` Abschnitt 9.5):** ohne Orchestrator-Neustart, aber
-**nur für containerisierte Nodes** — `POST /api/v1/catalog` (bzw. das
-Import-Formular) verlangt serverseitig `runner: "podman"` plus ein
-Image (`launcher.ImportCatalogEntry`, `orchestrator/internal/launcher/
-launcher.go`); ein reiner Prozess-Eintrag wie aus Weg A lässt sich
-darüber **nicht** anlegen (weder API noch GUI). Für deinen frisch per
-`cargo build` erzeugten Node ist Weg A also weiterhin der einzige Weg —
-Weg B wird erst relevant, wenn du deinen Node zusätzlich als
-Container-Image paketierst.
+**Weg B — Katalog-Import über die GUI (`Administration`-Tab,
+`docs/HANDBUCH.md` §9.5):** ohne Orchestrator-Neustart, aber **nur für
+containerisierte Nodes** — `POST /api/v1/catalog` (bzw. das Import-Formular)
+verlangt `runner: "podman"` plus ein Image; ein reiner Prozess-Eintrag wie in
+Weg A lässt sich darüber nicht anlegen. Für fremde Nodes sind zusätzlich
+**Anbieter, Software-Version und Lizenz** Pflicht (`vendor`,
+`softwareVersion`, `license`). Beim Import startet der Orchestrator den
+Container einmal zur Probe und führt denselben Contract-Check aus wie
+`make contract`; bei einem `FAIL` wird nichts gespeichert.
 
 ## Troubleshooting
 
@@ -398,25 +418,27 @@ schreibt ein `ParamStore` + `main()` gegen `omp-node-sdk`, wie im
 gesamten Tutorial gezeigt.
 
 **Weg 2 — eigenständiger Container in beliebiger Sprache** (Schritt 5,
-„Weg B"/Administration-Tab, `docs/HANDBUCH.md` §9.5): für Dritte, die
-*keinen* Zugriff auf dieses Repo haben (wollen) — z. B. wenn ihr
-Microservice bereits in Python/Go/Node.js/… existiert oder eine eigene
-Toolchain mitbringt. Der Node-Contract ist bewusst sprachunabhängig
-(IS-04-Registrierung per einfachem HTTP-POST an die Registry, die
-Descriptor-/Params-/Methods-Endpunkte sind reines JSON-über-HTTP) — es
-braucht kein Rust und kein SDK, nur die sechs Punkte aus
-`ARCHITECTURE.md` §5 von Hand implementiert. Referenzmuster für genau
-diesen Weg: `PIPELINE CONTROLLER` wurde als fremdes, eigenständiges
-Node.js-Projekt exakt so an OMP angebunden (eigene UI iframed, echtes
-Medien-I/O, kein OMP-seitiger Rust-Code nötig). Der Import läuft über
-`POST /api/v1/catalog` (Administration-Tab in der GUI) — verlangt
-`runner: "podman"` + ein Image, durchläuft denselben Admission-Check
-(`tools/contract-check`) wie jeder eingebaute Node, und bekommt
-dieselben Umgebungsvariablen wie ein lokal gestarteter Node injiziert:
-`OMP_INSTANCE_ID`, `OMP_LABEL`, `OMP_PORT`, `OMP_REGISTRY_URL`,
-`OMP_NATS_URL` (s. `orchestrator/internal/launcher/podman.go`) — dieselben
-Namen, die auch die Rust-`NodeConfig` oben erwartet, nur von Hand statt
-über das SDK gelesen.
+„Weg B"): für alle, die *keinen* Zugriff auf dieses Repo brauchen oder
+wollen — z. B. wenn der Microservice schon in Python, Go oder Node.js
+existiert. Der Node-Contract ist sprachunabhängig (HTTP und JSON, dazu
+eine NATS-Nachricht); Rust und SDK sind nicht nötig. Ein vollständiges,
+lauffähiges Beispiel ohne SDK liegt im Repo: **`nodes/mock/`** (Go) mit
+Registrierung, Heartbeat, Descriptor, Parametern, IS-05, Health-Meldung,
+Token-Prüfung und optionaler eigener Oberfläche.
+Der Mock nimmt Label und Port als Kommandozeilenargumente (`-label`,
+`-port`); ein Container liest sie aus den Variablen unten.
+
+Der Orchestrator gibt einem gestarteten Container diese Umgebungsvariablen
+mit (`podmanrun/podmanrun.go`):
+
+| Variable | Bedeutung |
+|---|---|
+| `OMP_INSTANCE_ID` | Kennung der Instanz; als Node-Tag `urn:x-omp:instance` registrieren, sonst ordnet der Orchestrator den Node keiner Instanz zu |
+| `OMP_LABEL` | Anzeigename |
+| `OMP_HOST`, `OMP_PORT` | Adresse und Port, unter denen der Node sich in IS-04 ankündigt; im Container auf allen Schnittstellen lauschen |
+| `OMP_REGISTRY_URL` | NMOS-Registry (aus dem Container erreichbar) |
+| `OMP_NATS_URL` | Ereignisbus für die Health-Meldung |
+| `OMP_NODE_API_TOKEN` | wenn gesetzt: Anfragen nur mit passendem Header `X-OMP-Node-Token` annehmen |
 
 ### Wie man den Auftrag an die KI beschreibt
 
@@ -439,7 +461,7 @@ sinnvoll sind — das musst du liefern. Vor dem Prompt kurz festlegen:
 4. **Nächstliegender Referenz-Node.** Nenne den existierenden Node, der
    deinem am ähnlichsten ist (`nodes/omp-scaler` für „liest einen
    Stream, verändert ihn, schreibt einen aus", `nodes/omp-viewer` für
-   „liest nur, keine eigene Ausgabe", `nodes/omp-player` für „hat einen
+   „liest nur, keine eigene Ausgabe", `nodes/omp-mxf-player` für „hat einen
    internen Zustandsautomaten") — das verankert die KI an echtem,
    bereits funktionierendem Code statt an einer generischen Vorstellung
    von „Node-Contract".
@@ -493,42 +515,56 @@ der Node nicht als fertig.
 
 ```
 Ich baue einen eigenständigen Microservice, der sich als Node in
-OpenMediaPlatform einbinden lassen soll — als Podman-Container-Import
-über die Administration-GUI, NICHT als Teil des OMP-Rust-Repos. Ziel-
-Stack: [z. B. Python/FastAPI].
+OpenMediaPlatform einbinden lässt — als Podman-Container, importiert über
+die Administration-GUI, NICHT als Teil des OMP-Rust-Repos.
+Ziel-Stack: [z. B. Python/FastAPI].
 
-Der Node-Contract (sechs Pflichtpunkte, sprachunabhängig, HTTP+JSON):
-1. Beim Start per HTTP POST bei der AMWA-NMOS-IS-04-Registration-API
-   registrieren (Node/Device/Sender/Receiver-Resources, Registry-URL aus
-   der Umgebungsvariable OMP_REGISTRY_URL, Standard-Port 8010, API-Pfad
-   .../x-nmos/registration/v1.3/resource).
-2. GET /descriptor.json liefert Parameter/Methoden als JSON
-   (Feldformat: [hier das reale Beispiel aus
-   `docs/entwicklung/NODE-TUTORIAL.md` Schritt 2 einfügen]).
-3. PATCH /params/<name> setzt einen Parameterwert, POST
-   /methods/<name> ruft eine Methode auf.
-4. Nur falls echtes Medien-I/O nötig: MXL (lokal, Zero-Copy) oder
-   ST 2110 — kein proprietäres Format. [Falls dein Node KEIN
-   Medien-I/O braucht, diesen Punkt weglassen — reiner
-   Control-Plane-Node.]
-5. Eigenständiger Prozess/Container, unabhängig neustartbar, liest
-   OMP_INSTANCE_ID/OMP_LABEL/OMP_PORT/OMP_REGISTRY_URL/OMP_NATS_URL aus
-   der Umgebung (vom Launcher injiziert).
-6. Vollständigen Parameterzustand über den Descriptor-Mechanismus
-   export-/importierbar machen (Punkt 2 deckt das ab).
+Node-Contract (HTTP + JSON; Referenz ohne SDK: nodes/mock/ im OMP-Repo —
+Verhalten daraus übernehmen, nicht raten):
+
+1. Umgebung lesen: OMP_INSTANCE_ID, OMP_LABEL, OMP_HOST, OMP_PORT,
+   OMP_REGISTRY_URL, OMP_NATS_URL, OMP_NODE_API_TOKEN. HTTP-Server auf
+   0.0.0.0:$OMP_PORT.
+2. Bei der NMOS-IS-04-Registration-API registrieren: nacheinander node,
+   device, sender, receiver per
+   POST $OMP_REGISTRY_URL/x-nmos/registration/v1.3/resource
+   mit Body {"type": "...", "data": {...}}. Die Node-Resource enthält
+   api.endpoints [{host: $OMP_HOST, port: $OMP_PORT, protocol: "http"}]
+   und den Tag "urn:x-omp:instance": [$OMP_INSTANCE_ID].
+3. Alle 5 s Heartbeat: POST
+   $OMP_REGISTRY_URL/x-nmos/registration/v1.3/health/nodes/<node-id>.
+   Antwort 404 → komplett neu registrieren. Ohne Heartbeat entfernt die
+   Registry den Node nach 12 s.
+4. Alle 5 s auf NATS unter omp.health.<node-id> veröffentlichen:
+   {"node_id","label","status":"ok","senders":<n>,"receivers":<n>,
+    "media_ready":<bool>}.
+   media_ready ehrlich melden: true nur, wenn Medien fließen (bei reinen
+   Steuer-Nodes immer true). Sonst wird ein Workflow nie "running".
+5. GET /descriptor.json liefert genau dieses Format, ohne weitere Felder
+   (Schema docs/descriptor-v0.schema.json):
+   {"parameters":[{"name":"gain","type":"number","unit":"dB",
+     "range":{"min":-96,"max":12},"readonly":false}],
+    "methods":[{"name":"reset","args":[]}]}
+   type: number | boolean | enum | string; bei enum
+   "range":{"values":["a","b"]}.
+6. GET /params/<name> → {"value": …}; PATCH /params/<name> mit
+   {"value": …} → {"value": …}; POST /methods/<name> (Body = Argumente
+   als JSON-Objekt) → {"ok": true}. Jeder Parameter aus dem Descriptor
+   muss lesbar sein.
+7. Ist OMP_NODE_API_TOKEN gesetzt: Anfragen ohne passenden Header
+   X-OMP-Node-Token mit 401 abweisen (offen bleiben OPTIONS und GET
+   unter /x-nmos).
+8. Nur bei echtem Medien-I/O: MXL (lokal) oder ST 2110, kein
+   proprietäres Format.
 
 Zweck: [wie oben].
 Parameter/Methoden: [wie oben].
 
-Als Referenz, wie ein fremdsprachiger Node real angebunden wurde (nicht
-kopieren, nur Muster): `PIPELINE CONTROLLER`
-(`/home/infantilo/PIPELINE CONTROLLER`, separates Repo) — Node.js,
-eigene UI iframed, per Podman-Import angebunden.
-
-Verifiziere zum Schluss: `curl http://localhost:<port>/descriptor.json`
-liefert gültiges JSON, und ein Import über die GUI (Administration-Tab,
-„+ Node/Microservice importieren") läuft ohne Admission-Check-Fehler
-durch.
+Liefere ein Containerfile mit. Verifiziere zum Schluss selbst:
+Container starten (Registry und NATS aus `make up`), dann im OMP-Repo
+`make contract NODE_URL=http://localhost:<port>` — ohne PASS gilt der Node
+nicht als fertig. Danach Import über Administration → "+ Node/Microservice
+importieren" (Anbieter, Software-Version und Lizenz sind Pflicht).
 ```
 
 ### Fertige Skill-Datei für KI-Werkzeuge
@@ -595,7 +631,7 @@ kommen aus der Shell (`document.documentElement.lang`, CSS-Variablen
 `--omp-*` aus `ui/design-tokens.css`) — keine festen Hex-Farben verwenden.
 
 Im Rust-SDK bindet man die zwei Dateien mit `include_str!` ein und liefert sie
-aus `route()` aus (Muster: `nodes/omp-ograf/src/uibundle.rs`) — **nach jeder
+aus `ParamStore::extra_route()` aus (Muster: `nodes/omp-ograf/src/uibundle.rs`) — **nach jeder
 Änderung am Bundle neu bauen**, sonst läuft die alte Fassung. Ein Container-Node
 (Weg 2) liefert die beiden Pfade einfach als statische Dateien aus.
 
@@ -621,8 +657,7 @@ Hinweise aus der Praxis: Zustand alle 1–2 s per `GET /params/…` nachladen
 (und/oder Ereignisse aus `/api/v1/events` nutzen); nach jeder Änderung des
 Bundles `node --check ui/bundle.js` laufen lassen (ein Backtick in einem
 CSS-Kommentar innerhalb eines Template-Literals zerstört sonst das ganze
-Bundle); Texte in Deutsch **und** Englisch (s. Abschnitt „Mehrsprachige
-Node-Oberfläche“ unten).
+Bundle); Texte in Deutsch **und** Englisch (s. Abschnitt [„Mehrsprachige Node-Oberfläche“](#mehrsprachige-node-oberfläche-deen)).
 
 ## Stream-Deck-Belegung für einen eigenen Node
 
@@ -783,9 +818,11 @@ Produktnamen in Texten, Farben nur über `state`. Prüfe das Ergebnis im
 Simulator (Konsole → Stream Deck → Simulator starten) für XL, „+“ und „+ XL“.
 ```
 
-
 ## Weiterführend
 
+- [`docs/funktionen/EIGENE-FUNKTION-EINBINDEN.md`](../funktionen/EIGENE-FUNKTION-EINBINDEN.md)
+  ([englisch](../funktionen/ADD-YOUR-OWN-FUNCTION.md)) — eine fertige Funktion einbinden, die den
+  Node-Contract **nicht** spricht (nur NMOS und MXL).
 - `ARCHITECTURE.md` §5 (Node-Contract, vollständig), §11.1
   (IS-12/14-Objektmodell für komplexere Nodes: Blocks/Workers statt
   flacher Parameterliste, sobald dein Node mehrere logische Einheiten

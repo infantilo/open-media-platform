@@ -14,6 +14,75 @@ Rechner alles Nötige hat, und nennt zu jedem Problem den Befehl zur
 Behebung (`HANDBUCH.md` §1.1). Für Architektur-
 Hintergrund siehe [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 
+<details>
+<summary><strong>Inhaltsverzeichnis</strong></summary>
+
+- [Einrichten: Netzwerk, Zusatzfunktionen, Zertifikate](#einrichten-netzwerk-zusatzfunktionen-zertifikate)
+- [1. Anmelden](#1-anmelden)
+- [1a. Übersicht (Startseite für Administratoren)](#1a-übersicht-startseite-für-administratoren)
+- [2. Der Flow Editor](#2-der-flow-editor)
+- [3. Instanzen-Übersicht](#3-instanzen-übersicht)
+- [3a. Signalweg (Quelle → Ziel nachverfolgen)](#3a-signalweg-quelle--ziel-nachverfolgen)
+- [4. Workflows](#4-workflows)
+- [5. Scheduler](#5-scheduler)
+- [5a. Prozesse](#5a-prozesse)
+- [5b. Assets](#5b-assets)
+- [5c. File Eingangskontrolle (Datei-QC, Review, Conform, Metadaten)](#5c-file-eingangskontrolle-datei-qc-review-conform-metadaten)
+- [5c-3. News Cut (Rohschnitt über mehrere Dateien)](#5c-3-news-cut-rohschnitt-über-mehrere-dateien)
+- [5d. Stream Ingest (geplante Live-Aufnahme)](#5d-stream-ingest-geplante-live-aufnahme)
+- [5d-2. Ziel-Dateiformat AVC-Intra Class 100 (1080/50p, 16 Tonspuren)](#5d-2-ziel-dateiformat-avc-intra-class-100-108050p-16-tonspuren)
+- [5e. Fremdplaylist, Mitlauf (Havarie) und Sendefreigabe](#5e-fremdplaylist-mitlauf-havarie-und-sendefreigabe)
+- [5e-2. Radio: Sendeverzögerung, Automation, Studio und Lautheit](#5e-2-radio-sendeverzögerung-automation-studio-und-lautheit)
+- [5e-3. Grafikvorlagen (OGraf) und Child Events](#5e-3-grafikvorlagen-ograf-und-child-events)
+- [5f. Kernbindung, Temperatur und Leistungsaufnahme](#5f-kernbindung-temperatur-und-leistungsaufnahme)
+- [5g. Automatische Untertitel](#5g-automatische-untertitel)
+- [5g-2. Gebärdensprach-Avatar](#5g-2-gebärdensprach-avatar)
+- [5g-3. Zeitcode (SMPTE ST 12-2) und Versatzmessung](#5g-3-zeitcode-smpte-st-12-2-und-versatzmessung)
+- [5h. Dateien (Explorer, Papierkorb, „Datei fehlt“)](#5h-dateien-explorer-papierkorb-datei-fehlt)
+- [6. Alarme](#6-alarme)
+- [7. Administration](#7-administration)
+- [8. Hosts (Remote-Betrieb)](#8-hosts-remote-betrieb)
+- [9. Operator-Konsole (Regieplatz)](#9-operator-konsole-regieplatz)
+- [10. Messgerät (Scope)](#10-messgerät-scope)
+- [10a. Audiomischer-Konsole](#10a-audiomischer-konsole)
+- [10b. Handy-Kamera (WebRTC-Gateway)](#10b-handy-kamera-webrtc-gateway)
+- [10c. Audio-Ausgabe (Ausgabegruppen, Zuordnung, Ersatzregeln)](#10c-audio-ausgabe-ausgabegruppen-zuordnung-ersatzregeln)
+- [10c-2. Lokale Geräte als Quelle anbieten (Geräte-Hub)](#10c-2-lokale-geräte-als-quelle-anbieten-geräte-hub)
+- [10c-2b. HLS-Eingang (Webquelle, CDN-Feed)](#10c-2b-hls-eingang-webquelle-cdn-feed)
+- [10c-2c. Eigene GStreamer-Pipeline](#10c-2c-eigene-gstreamer-pipeline)
+- [10c-3. X/Y-Panel (jede Quelle auf jede Senke schalten)](#10c-3-xy-panel-jede-quelle-auf-jede-senke-schalten)
+- [10c-3b. Zugriff auf Quellen und Senken (wer sieht und schaltet was)](#10c-3b-zugriff-auf-quellen-und-senken-wer-sieht-und-schaltet-was)
+- [10c-3c. Multiviewer: Layout, Pegel, Raster, Kacheln schalten](#10c-3c-multiviewer-layout-pegel-raster-kacheln-schalten)
+- [10c-4. Video folgt Audio (Kamera schaltet auf den Sprecher)](#10c-4-video-folgt-audio-kamera-schaltet-auf-den-sprecher)
+- [10c-5. Intercom (Sprechverbindungen für Regie, Technik, Kameras, Studio und Gäste)](#10c-5-intercom-sprechverbindungen-für-regie-technik-kameras-studio-und-gäste)
+- [10c-6. PTZ-Kamera steuern (Schwenken, Neigen, Zoomen, Voreinstellungen)](#10c-6-ptz-kamera-steuern-schwenken-neigen-zoomen-voreinstellungen)
+- [10d. Playout-Workflow „Playout MXF“ (Player, Mischer, Monitor)](#10d-playout-workflow-playout-mxf-player-mischer-monitor)
+- [10d-2. Demo-Kanal „Demo-Kanal“ mit den Audioprogrammgruppen](#10d-2-demo-kanal-demo-kanal-mit-den-audioprogrammgruppen)
+- [10d-3. Werbeblöcke kennzeichnen (SCTE-35 / SCTE-104)](#10d-3-werbeblöcke-kennzeichnen-scte-35--scte-104)
+- [10d-4. Mehrere Playout-Channels betreuen (Mehrkanal-Übersicht)](#10d-4-mehrere-playout-channels-betreuen-mehrkanal-übersicht)
+- [10e. Cloud-Ressourcen, Kosten und Autoscaling](#10e-cloud-ressourcen-kosten-und-autoscaling)
+- [10f. Playout-Puffer (Ausgangs-Anker eines Workflows)](#10f-playout-puffer-ausgangs-anker-eines-workflows)
+- [10g. Stream Deck als Bedienpult (Tasten, Dials, Streifen)](#10g-stream-deck-als-bedienpult-tasten-dials-streifen)
+- [10g-2. MIDI-Pulte (Fahrfader-Pult am Audiomischer)](#10g-2-midi-pulte-fahrfader-pult-am-audiomischer)
+- [10h. ffmpeg-Jobs: wo sie laufen und wie die Sendung geschützt wird](#10h-ffmpeg-jobs-wo-sie-laufen-und-wie-die-sendung-geschützt-wird)
+- [10i. Studio-Mischer mit niedriger Latenz (Moderation, Konferenz, In-Ear)](#10i-studio-mischer-mit-niedriger-latenz-moderation-konferenz-in-ear)
+- [10j. Aufnahme und Wiedergabe mit einem Medienspeicher (TAMS)](#10j-aufnahme-und-wiedergabe-mit-einem-medienspeicher-tams)
+- [10k. Replay (Wiederholungen aus laufenden Aufnahmen)](#10k-replay-wiederholungen-aus-laufenden-aufnahmen)
+- [10l. Streaming-Ausgang (RTMP, HLS, DASH)](#10l-streaming-ausgang-rtmp-hls-dash)
+- [10m. Tally an fremde Monitore und Multiviewer (TSL-UMD)](#10m-tally-an-fremde-monitore-und-multiviewer-tsl-umd)
+- [10p. Ablauf einer Übertragung im MCR: planen → testen → live → abbauen](#10p-ablauf-einer-übertragung-im-mcr-planen--testen--live--abbauen)
+- [10q. Medien-Netzüberwachung: ST 2022-7, PTP, Medienflüsse](#10q-medien-netzüberwachung-st-2022-7-ptp-medienflüsse)
+- [10r. Hauptkontrollraum (MCR): Leitungen ins Hausformat bringen](#10r-hauptkontrollraum-mcr-leitungen-ins-hausformat-bringen)
+- [10s. Leitungseingang (SRT)](#10s-leitungseingang-srt)
+- [10t. ST-2110-Empfang: Bild und Ton gleichzeitig halten](#10t-st-2110-empfang-bild-und-ton-gleichzeitig-halten)
+- [10u. Rückleitung zum Veranstaltungsort](#10u-rückleitung-zum-veranstaltungsort)
+- [10v. Arbeitsplatz „MCR“ (Hauptkontrollraum)](#10v-arbeitsplatz-mcr-hauptkontrollraum)
+- [10w. KI-Zugang (KI-Assistenten anbinden)](#10w-ki-zugang-ki-assistenten-anbinden)
+- [HDR, UHD und komprimierte Formate (Kapitel 79)](#hdr-uhd-und-komprimierte-formate-kapitel-79)
+- [11. Weiterführende Dokumente](#11-weiterführende-dokumente)
+
+</details>
+
 ## Einrichten: Netzwerk, Zusatzfunktionen, Zertifikate
 
 - **Freischaltungen für die IT:** `make ports` (auch bei jedem `make start`, Datei `.run/netzwerk-freischaltungen.txt`).
@@ -29,9 +98,9 @@ Orchestrator erreichbar ist) erscheint zuerst die Anmeldemaske:
 ![Anmeldemaske](screenshots/login.png)
 
 Nutzername/Passwort vergibt der Administrator über die
-Administration-Ansicht (Abschnitt 7). Im lokalen Dev-Betrieb existiert
-standardmäßig ein `admin`-Nutzer (siehe `HANDBUCH.md` Abschnitt 3 für
-das Dev-Passwort — nicht für den Produktivbetrieb geeignet).
+Administration-Ansicht (Abschnitt 7). Auf einer Neuinstallation gibt es noch keinen Nutzer: zuerst in der
+Administration selbst einen Administrator anlegen (vom Rechner des
+Orchestrators aus, siehe `HANDBUCH.md` Abschnitt 3).
 
 Nach erfolgreicher Anmeldung bleibt die Sitzung angemeldet (Token im
 Browser gespeichert), bis auf „Abmelden" geklickt wird oder das Token
@@ -138,7 +207,7 @@ Eingangs-Anschlusspunkt (linker Rand einer anderen Kachel) ziehen. Das
 erzeugt im Hintergrund eine echte NMOS-IS-05-Verbindung — die Zielnode
 öffnet den entsprechenden MXL-Flow und beginnt sofort zu lesen. Eine
 aktive Verbindung wird als farbige Linie zwischen den Kacheln
-dargestellt (im Screenshot oben: Source → Viewer, orange/aktiv).
+dargestellt (im Screenshot oben: Source → Viewer, cyan/aktiv).
 
 **Tags der Anschlüsse bearbeiten (🏷):** Der Knopf 🏷 im Kachelkopf öffnet
 einen Editor für die Tags der Ports dieser Kachel. Oben wählst du den
@@ -286,6 +355,76 @@ Rollen passenden Zone (bei uneinheitlichen Hosts in der Sammelzone
 „Gruppen über mehrere Hosts" oben) — nur das Hineinziehen einer
 einzelnen Rolle in eine andere Zone fehlt noch.
 
+### 2.6 Welche Funktion ist welcher Node?
+
+Die Namen sind die Kacheln im Node-Katalog. „Handbuch“ heißt: beschrieben im [Betriebshandbuch, Abschnitt 9](HANDBUCH.md#9-microservices-im-überblick).
+
+**Quellen und Eingänge**
+
+| Node | Wofür | Anleitung |
+|---|---|---|
+| Source | Testbild und Testton | [2.1](#21-eine-instanz-starten) |
+| HLS Source | HLS-Strom aus dem Netz | [10c-2b](#10c-2b-hls-eingang-webquelle-cdn-feed) |
+| Device Hub | Geräte am Rechner (Kamera, Soundkarte) | [10c-2](#10c-2-lokale-geräte-als-quelle-anbieten-geräte-hub) |
+| Capture Card | SDI-/IP-Capture-Karten | [10c-2](#10c-2-lokale-geräte-als-quelle-anbieten-geräte-hub) |
+| GStreamer-Pipeline | Eigene GStreamer-Pipeline | [10c-2c](#10c-2c-eigene-gstreamer-pipeline) |
+| WebRTC Gateway (Phone Camera) | Handy als Kamera | [10b](#10b-handy-kamera-webrtc-gateway) |
+| Contribution Input (SRT) | Ankommende SRT-/RIST-Leitung | [10s](#10s-leitungseingang-srt) |
+| ST 2110 Gateway (Ingest), AES67 Gateway (Source) | ST 2110 / AES67 empfangen | [10t](#10t-st-2110-empfang-bild-und-ton-gleichzeitig-halten) |
+| SRT Gateway (Uplink), SRT Gateway (Downlink), Fabrics/RDMA Gateway (Receiver), Fabrics/RDMA Gateway (Sender) | Transport zwischen Standorten und Hosts | Handbuch |
+| MXF Player, MXF Player (Direct, No Playlist), Channel Player | Dateien abspielen | [10d](#10d-playout-workflow-playout-mxf-player-mischer-monitor) |
+| OGraf Graphics | Grafiken (Bauchbinde, Laufband) | [5e-3](#5e-3-grafikvorlagen-ograf-und-child-events) |
+| TAMS Playback, Replay | Wiedergabe aus dem Medienspeicher, Replay | [10k](#10k-replay-wiederholungen-aus-laufenden-aufnahmen) |
+
+**Mischen und Verarbeiten**
+
+| Node | Wofür | Anleitung |
+|---|---|---|
+| Video Mixer M/E, Switcher | Bild mischen und umschalten | [9](#9-operator-konsole-regieplatz) |
+| Audio Mixer | Audiomischpult | [10a](#10a-audiomischer-konsole) |
+| Studio Mixer (Low Latency) | Studio-Mischer mit niedriger Latenz | [10i](#10i-studio-mischer-mit-niedriger-latenz-moderation-konferenz-in-ear) |
+| Scaler | Format und Bildrate wandeln | Handbuch |
+| Normalizer (House Format), Normalizer (copy only, reference provider), A/V Delay, Audio Splitter (Multichannel), Audio Matrix | Leitungen ins Hausformat bringen | [10r](#10r-hauptkontrollraum-mcr-leitungen-ins-hausformat-bringen) |
+| Playout Buffer | Ausgang gegen Aussetzer puffern | [10f](#10f-playout-puffer-ausgangs-anker-eines-workflows) |
+| MXL Domain Bridge | Flows zwischen MXL-Domains | Handbuch |
+
+**Ausgänge, Aufnahme, Überwachung**
+
+| Node | Wofür | Anleitung |
+|---|---|---|
+| Viewer, Audio Monitor | Ansehen und abhören | [2.2](#22-verbinden-routing) |
+| Automatic Multiviewer, Multiviewer | Mehrbild-Ansicht | [10c-3c](#10c-3c-multiviewer-layout-pegel-raster-kacheln-schalten) |
+| Scope (Measurement) | Messgerät und Signalüberwachung | [10](#10-messgerät-scope) |
+| Recorder | Aufnahme in eine Datei | [5d](#5d-stream-ingest-geplante-live-aufnahme) |
+| TAMS Recording, TAMS Retention | Aufnahme in den Medienspeicher, Aufbewahrung | [10j](#10j-aufnahme-und-wiedergabe-mit-einem-medienspeicher-tams) |
+| Streaming-Ausgang | RTMP, HLS, DASH | [10l](#10l-streaming-ausgang-rtmp-hls-dash) |
+| Return Feed (SRT/RIST) | Rückleitung zum Veranstaltungsort | [10u](#10u-rückleitung-zum-veranstaltungsort) |
+| ST 2110 Gateway (Output), AES67 Gateway (Sink) | ST 2110 / AES67 ausgeben | Handbuch |
+| WebRTC Gateway (Phone Monitor) | Rückbild aufs Handy | [10b](#10b-handy-kamera-webrtc-gateway) |
+| Tally Gateway (TSL-UMD) | Tally an fremde Monitore | [10m](#10m-tally-an-fremde-monitore-und-multiviewer-tsl-umd) |
+
+**Bedienen und Steuern**
+
+| Node | Wofür | Anleitung |
+|---|---|---|
+| X/Y Panel (Crosspoint Matrix) | Kreuzschiene als Bedienpanel | [10c-3](#10c-3-xy-panel-jede-quelle-auf-jede-senke-schalten) |
+| Playout Automation, Multichannel Desk (Playout) | Playlist-Automation, Mehrkanal-Platz | [10d](#10d-playout-workflow-playout-mxf-player-mischer-monitor) |
+| SCTE-35 Generator | Werbeblöcke kennzeichnen | [10d-3](#10d-3-werbeblöcke-kennzeichnen-scte-35--scte-104) |
+| News Cut | Rohschnitt für Nachrichten | [5c-3](#5c-3-news-cut-rohschnitt-über-mehrere-dateien) |
+| Intercom | Sprechverbindungen | [10c-5](#10c-5-intercom-sprechverbindungen-für-regie-technik-kameras-studio-und-gäste) |
+| PTZ Camera | PTZ-Kameras | [10c-6](#10c-6-ptz-kamera-steuern-schwenken-neigen-zoomen-voreinstellungen) |
+| MIDI Gateway | Fahrfader-Pulte | [10g-2](#10g-2-midi-pulte-fahrfader-pult-am-audiomischer) |
+| Video Follows Audio, Face Detection (Video Follows Audio) | Video folgt Audio | [10c-4](#10c-4-video-folgt-audio-kamera-schaltet-auf-den-sprecher) |
+| Sign Language Avatar | Gebärdensprach-Avatar | [5g-2](#5g-2-gebärdensprach-avatar) |
+
+**Radio und Studio**
+
+| Node | Wofür | Anleitung |
+|---|---|---|
+| Audio Player (Radio), Segue Player (Radio), Radio Automation | Audiodateien und Sendeablauf | [5e-2](#5e-2-radio-sendeverzögerung-automation-studio-und-lautheit) |
+| Audio Delay (Radio), Failover Switch | Sendeverzögerung, Havarieumschalter | [5e-2](#5e-2-radio-sendeverzögerung-automation-studio-und-lautheit) |
+| Studio Logic, GPIO | Rotlicht, Cough, Kontakte | [5e-2](#5e-2-radio-sendeverzögerung-automation-studio-und-lautheit) |
+
 ## 3. Instanzen-Übersicht
 
 Der Reiter **Instanzen** zeigt alle laufenden Node-Prozesse tabellarisch
@@ -313,7 +452,7 @@ In der Spalte **Aktionen** hat jede Zeile drei Knöpfe:
 - **Verschieben …** zieht die Instanz auf einen anderen Host (oder zurück auf
   „lokal"), nach einer Rückfrage.
 
-Beides ist Administratoren vorbehalten.
+Alle drei sind Administratoren vorbehalten.
 
 **„Stop vorgemerkt“** steht bei Instanzen auf einem Remote-Host, der beim Stoppen nicht erreichbar war. Ob sie dort noch
 laufen, ist unbekannt; der Stop wird nachgeholt, sobald der Host sich wieder meldet. Statt der drei Knöpfe gibt es dann
@@ -443,9 +582,9 @@ Quelle später überall erscheint, wo sie auswählbar ist — z. B. in den
 Kreuzschienen-Dropdowns von Bild-/Audiomischer. Eine Rolle „Kamera 1"
 zeigt sich dort als „Kamera 1", nicht als kryptische Instanz-ID. Direkt
 über den Startdialog im Node-Katalog (Abschnitt 2.1) gestartete Instanzen
-ohne Workflow-Zugehörigkeit bekommen dagegen weiterhin nur das
-generische „`<Typ>` (`<Kurz-ID>`)"-Label — ein eigenes Namensfeld dafür
-gibt es in der Oberfläche noch nicht.
+ohne Workflow-Zugehörigkeit tragen den dort unter „Name (optional)“
+eingegebenen Namen, ohne Eingabe das generische „`<Typ>` (`<Kurz-ID>`)"-Label;
+ändern lässt er sich jederzeit in der Instanzen-Übersicht („Umbenennen“).
 
 **Nicht gestartete Workflows** erscheinen ebenfalls in den Zonen: Ein
 gestoppter Workflow liegt als Kachel in der Zone des Hosts, auf dem er laufen
@@ -458,6 +597,43 @@ auf diesem Host vorgesehen sind (fester Host der Rolle, sonst die automatische
 Platzierung laut Plan-Vorschau). Es ist eine Vorschau: dort läuft noch nichts.
 Der Block verschwindet, sobald der Workflow läuft und seine
 echten Kacheln in den Zonen stehen.
+
+### 4.0 Laufenden Workflow ändern und Startzustand speichern
+
+Doppelklick auf einen laufenden Workflow öffnet ihn im Flow Editor. Dort
+kannst du Nodes hinzufügen, verschieben und neu verbinden. **„Im Workflow
+speichern"** (Breadcrumb-Leiste) wird aktiv, sobald sich etwas gegenüber
+der gespeicherten Definition geändert hat — neue Nodes **oder** neue bzw.
+entfernte Verbindungen. Beim Speichern gilt:
+
+- Die Verkabelung wird als Definition übernommen und kommt bei jedem
+  Neustart des Workflows wieder. Weitere Rolleneinstellungen (Format,
+  Mischerebenen, Umgebung, Platzierung) bleiben erhalten.
+- Der **aktuelle Bedienzustand aller Rollen** (z. B. das Testbild einer
+  Quelle, Mischer-Einstellungen) wird als **Startzustand festgeschrieben**.
+  Stellst du danach etwas um und stoppst den Workflow, startet er beim
+  nächsten Mal trotzdem wieder mit dem **gespeicherten** Stand.
+- Ein Workflow, den du nie so gespeichert hast, startet mit dem **letzten
+  Stand vor dem Stoppen**.
+- Wird eine einzelne Rolle neu gestartet, auf einen anderen Host verschoben
+  oder übernimmt ihr Standby, geht der laufende Stand auf die neue Instanz
+  über; die Festschreibung gilt für diese Rolle dann nicht mehr. Wer den
+  Startzustand wieder festlegen will, speichert erneut.
+- **Rolle im laufenden Workflow stoppen und speichern:** Hast du den Node
+  einer Rolle im laufenden Workflow beendet (Stopp-Knopf an der Kachel) und
+  drückst „Im Workflow speichern“, fragt der Editor nach, ob die gestoppte
+  Rolle samt ihren Verbindungen und ihren Einträgen in der Schnittstelle aus
+  dem Workflow entfernt werden soll. Nach der Bestätigung ist sie aus der
+  Definition gelöscht. Ohne Bestätigung bleibt alles, wie es war.
+- Wird ein **gestoppter** Workflow bearbeitet und gespeichert, wird der
+  gemerkte Bedienzustand verworfen, weil sich die Verkabelung geändert
+  haben kann.
+
+Zusätzlich sichert der Orchestrator den Bedienzustand laufender Workflows
+**alle 60 Sekunden** (nicht festgeschriebene Rollen), damit er auch nach
+einem Absturz oder hartem Beenden der Nodes nicht verloren ist. Das
+Intervall steuert die Umgebungsvariable `OMP_ROLE_STATE_BACKUP_INTERVAL`
+(Go-Dauer, z. B. `30s`; `0` schaltet die Sicherung aus).
 
 ### 4.0a Schnittstelle eines Workflows: Ausgänge und Eingänge
 
@@ -536,43 +712,6 @@ laufenden Instanzen.
 Im **Videomixer M/E** trägt eine so gespeiste Quelle den **Namen des
 Workflow-Eingangs** (z. B. „FQ1“) statt des Sender-Labels, in den Tasten, der
 Quellenwahl und den PIP-/DSK-Listen.
-
-### 4.0 Laufenden Workflow ändern und Startzustand speichern
-
-Doppelklick auf einen laufenden Workflow öffnet ihn im Flow Editor. Dort
-kannst du Nodes hinzufügen, verschieben und neu verbinden. **„Im Workflow
-speichern"** (Breadcrumb-Leiste) wird aktiv, sobald sich etwas gegenüber
-der gespeicherten Definition geändert hat — neue Nodes **oder** neue bzw.
-entfernte Verbindungen. Beim Speichern gilt:
-
-- Die Verkabelung wird als Definition übernommen und kommt bei jedem
-  Neustart des Workflows wieder. Weitere Rolleneinstellungen (Format,
-  Mischerebenen, Umgebung, Platzierung) bleiben erhalten.
-- Der **aktuelle Bedienzustand aller Rollen** (z. B. das Testbild einer
-  Quelle, Mischer-Einstellungen) wird als **Startzustand festgeschrieben**.
-  Stellst du danach etwas um und stoppst den Workflow, startet er beim
-  nächsten Mal trotzdem wieder mit dem **gespeicherten** Stand.
-- Ein Workflow, den du nie so gespeichert hast, startet mit dem **letzten
-  Stand vor dem Stoppen**.
-- Wird eine einzelne Rolle neu gestartet, auf einen anderen Host verschoben
-  oder übernimmt ihr Standby, geht der laufende Stand auf die neue Instanz
-  über; die Festschreibung gilt für diese Rolle dann nicht mehr. Wer den
-  Startzustand wieder festlegen will, speichert erneut.
-- **Rolle im laufenden Workflow stoppen und speichern:** Hast du den Node
-  einer Rolle im laufenden Workflow beendet (Stopp-Knopf an der Kachel) und
-  drückst „Im Workflow speichern“, fragt der Editor nach, ob die gestoppte
-  Rolle samt ihren Verbindungen und ihren Einträgen in der Schnittstelle aus
-  dem Workflow entfernt werden soll. Nach der Bestätigung ist sie aus der
-  Definition gelöscht. Ohne Bestätigung bleibt alles, wie es war.
-- Wird ein **gestoppter** Workflow bearbeitet und gespeichert, wird der
-  gemerkte Bedienzustand verworfen, weil sich die Verkabelung geändert
-  haben kann.
-
-Zusätzlich sichert der Orchestrator den Bedienzustand laufender Workflows
-**alle 60 Sekunden** (nicht festgeschriebene Rollen), damit er auch nach
-einem Absturz oder hartem Beenden der Nodes nicht verloren ist. Das
-Intervall steuert die Umgebungsvariable `OMP_ROLE_STATE_BACKUP_INTERVAL`
-(Go-Dauer, z. B. `30s`; `0` schaltet die Sicherung aus).
 
 ### 4.1 Hot-Standby (Redundanz für kritische Rollen)
 
@@ -1302,61 +1441,6 @@ Der Tab **Stream Ingest** plant Aufnahmen von Live-Quellen (MXL-Sender): einmali
 - **Einstellungen** (Administratoren): Formular mit fünf Abschnitten — *Allgemein* (Vorwärmzeit, Ziel der Startabweichung, Planungshorizont, Zielordner), *Standard-Richtlinien* (Verhalten bei fehlender Quelle, Versuche, Pausen), *Zulassungsregeln* (Quellenlimit, Reserve je Ressource ab Priorität, Verdrängungsvorschlag), *Grenzen je Rechner* (Standard und Abweichungen je Rechner, Warnschwelle, Funktionen) und *Aufnahmeprofile* (Dateiformat per Auswahl, erwarteter Bedarf je Ressource — leer = gemessen/Standard —, optionale Konvertierung mit ffmpeg-Argumenten). Eingaben werden vor dem Speichern geprüft; der Server prüft zusätzlich.
   Messwerte aus abgeschlossenen Aufnahmen ersetzen Standardwerte automatisch („gemessen“ vor „konfiguriert“ vor „Standard“).
 
-
-## 5h. Dateien (Explorer, Papierkorb, „Datei fehlt“)
-
-Der Reiter **Dateien** (Einstellungen: Administration → Plattform → Betrieb → Dateien) zeigt die Mediendateien der **Orte** (Medienordner, Proxys, Untertitel, Aufnahmen …) auf dem Orchestrator-Rechner und auf den Hosts und
-verwaltet sie: ansehen, einem Asset zuordnen, hochladen, löschen und wiederherstellen. Er braucht die Funktionsrechte *Dateien ansehen* (`files.view`),
-*Dateien löschen und wiederherstellen* (`files.delete`), *Gesperrte Dateien löschen (Erzwingen)* (`files.force`), *Dateien hochladen* (`files.upload`) und
-*Orte und Dateieinstellungen verwalten* (`files.admin`). Hintergrund und Entscheidungen: `docs/entwuerfe/ENTWURF-DATEIVERWALTUNG.md`.
-
-- **Nach Ort:** links die Orte (Host, Rolle, freier Platz, Anzahl im Papierkorb), rechts der Ordnerinhalt. Je Datei stehen **Rolle** (Master, Proxy, Untertitel,
-  Aufnahme …), **Gehört zu** (das Asset), der **Dateizustand** und ein Schloss-/Warnsymbol (🔒 gesperrt oder in Verwendung, ⚠ Hinweise). Das Häkchen
-  **„nur verwaiste Dateien“** durchsucht den ganzen Ort (bis 3000 Dateien) nach Dateien, auf die kein Asset, kein Untertitel und keine Aufnahme verweist.
-- **Als Asset anlegen / Zu Asset hinzufügen:** gewählte Dateien werden je ein neues Asset (veröffentlichte Version, Status „Registriert“, erscheint im Eingang) bzw. als
-  Representation an einem Entwurf eines vorhandenen Assets angehängt (erst „Veröffentlichen“ macht die Version gültig). Dateien, die schon zu einem Asset gehören, werden nicht doppelt angelegt.
-- **Hochladen** (`files.upload`): Datei aus dem Browser in den geöffneten Ordner eines Ortes **auf dem Orchestrator-Rechner**; Orte auf Hosts nehmen keinen Upload an.
-- **Löschen:** Die Vorschau zeigt die gewählten Dateien und für jede, warum sie gesperrt ist oder wovor gewarnt wird. **„Zugehörige Dateien mitnehmen“** nimmt die Familie
-  (weitere Representations, Untertitel, Review-Proxys) dazu; der Master wird nie stillschweigend mitgelöscht. Danach liegen die Dateien im **Papierkorb** desselben Ortes
-  (gleiche Platte, kein Kopieren) und lassen sich wiederherstellen.
-  - **Absolut gesperrt** (nicht umgehbar): die Datei läuft gerade auf Sendung, wird aufgenommen, geprüft (QC) oder von einem ffmpeg-Job gelesen/geschrieben, oder der Ort ist schreibgeschützt.
-  - **Gesperrt** (nur mit **Erzwingen**, Recht `files.force`, Begründung mindestens 5 Zeichen, wird protokolliert und löst einen Alarm aus): die Datei liegt im **Sperrfenster** um eine Sendung
-    (Beginn minus „vorher“ bis Ende plus „nachher“) oder ist noch **verplant**.
-  - **Hinweis** (Bestätigung genügt): Teil einer veröffentlichten Version, Asset freigegeben/veröffentlicht oder im Eingang in Bearbeitung.
-- **Kopieren und Verschieben** (Recht `files.transfer`; Verschieben braucht zusätzlich `files.delete`): Dateien und **ganze Ordner** lassen sich zwischen **Orten, Ordnern und Hosts** übertragen. Dateien ankreuzen und **Kopieren nach …** bzw. **Verschieben nach …** wählen, oder die Auswahl per **Ziehen und Ablegen** auf einen Ort (links) oder einen Ordner der Liste ziehen (mit gedrückter Umschalttaste wird verschoben, sonst kopiert). Der Dialog zeigt vorab, was geschieht: Zahl und Größe der Dateien, freier Platz am Ziel, **Konflikte** und Sperren.
-  - **Konflikte** (gleicher Name am Ziel): *neben der vorhandenen ablegen* („name (2)“), *überspringen* oder *überschreiben* (die alte Fassung kommt in den Papierkorb des Ziels).
-  - **Verschieben innerhalb eines Ortes** ist ein Umbenennen (sofort). **Zwischen Orten** wird kopiert, geprüft und die Quelle danach in den **Papierkorb** gelegt (wiederherstellbar). Gehört die Datei zu einem **Asset**, ist Verschieben gesperrt (der Verweis des Assets würde brechen) — kopieren geht. Dieselben Sperren wie beim Löschen gelten für das Verschieben (läuft auf Sendung, wird aufgenommen/geprüft, Sperrfenster mit *Erzwingen*); beim Kopieren sperren nur Dateien, die gerade noch geschrieben werden.
-  - **Sicherheit der Daten:** Jeder Block wird mit einer SHA-256-Prüfsumme gegengelesen; die Zieldatei entsteht unter dem Namen `…​.omp-part` und erhält ihren endgültigen Namen erst nach Größenprüfung und `fsync` (ein Hotfolder sieht nie eine halbe Datei). Wird die Quelle während der Übertragung verändert, bricht die Übertragung ab.
-  - **Reiter Übertragungen:** Fortschritt in Prozent, Geschwindigkeit, Restzeit, aktuelle Datei, Ergebnis je Datei; **Abbrechen** entfernt halbe Dateien am Ziel. Es laufen höchstens zwei Übertragungen zugleich; nach einem Neustart des Orchestrators gelten laufende als *unterbrochen*.
-  - **Wege:** Alle Hosts bewegen die Daten in Blöcken (384 KiB) über die vorhandene Host-Verbindung, gesteuert vom Orchestrator — die Hosts müssen einander nicht erreichen. Das ist für Dutzende MB/s ausgelegt, nicht für Leitungsgeschwindigkeit; sehr große Bestände gehören auf gemeinsamen Speicher. **Host-Agenten müssen auf die neue Version aktualisiert sein** (sie brauchen die Blockoperationen); ein älterer Agent meldet „unbekannte Operation“.
-
-- **Nach Asset:** die Assets mit dem Dateizustand und Filter (alle vorhanden, Datei fehlt, teilweise fehlend, nicht erreichbar, nie geprüft, ohne Datei). Ein Klick zeigt je Representation Zustand, Größe
-  und Prüfzeit sowie zugehörige Untertitel und Proxys; **„Jetzt prüfen“** prüft sofort. Derselbe Filter steht in der Asset-Liste (Reiter *Assets*, Auswahlfeld „Dateien“, ⚠ an Assets mit fehlender Datei,
-  Spalte „Datei“ in der Representation-Tabelle).
-- **Papierkorb:** je Ort die gelöschten Dateien mit Restzeit; **Wiederherstellen** (überschreibt nie eine vorhandene Datei), **Endgültig löschen** und **Papierkorb leeren** (Recht `files.admin`).
-- **Einstellungen** (`files.admin`) liegen in der **Administration → Plattform → Betrieb → Dateien**: Aufbewahrung im Papierkorb (Tage, 0 = sofort endgültig), **Notfallgrenze** (freier Platz in GB oder Prozent),
-  Schutzfrist für frisch Gelöschtes, **Sperrfenster** vor und nach der Sendung, „solange verplant, bleibt gesperrt“ sowie die Prüf- und Pflegeintervalle; je Ort lassen sich Papierkorb-Tage, Sperrfenster und
-  Notfallgrenze überschreiben, dazu Rolle und Schreibschutz. **Ort hinzufügen:** Name, Host (leer = Orchestrator-Rechner), absoluter Pfad, Rolle. Ein Host-Agent bedient nur Verzeichnisse, die an ihm freigegeben sind:
-  `OMP_FILE_ROOTS` (Doppelpunkt-getrennt, absolute Pfade), ersatzweise `OMP_MEDIA_MOUNTS`. Ist beides nicht gesetzt oder liegt ein Ort außerhalb, meldet er „nicht erreichbar … nicht freigegeben“.
-  Verzeichnisse mit der Zustandsdatei oder dem Katalog des Agents sind immer gesperrt.
-- **Gemeinsamer Speicher (z. B. Isilon):** Beim Anlegen „Gemeinsamer Speicher“ ankreuzen und die Hosts wählen, die ihn unter **demselben Pfad** eingehängt haben (der Orchestrator-Rechner zählt als Host). Die
-  Reihenfolge der Häkchen ist die Vorzugsreihenfolge: der erste wird zuerst befragt, fällt er aus oder hängt sein Mount, übernimmt der nächste (der zuletzt erfolgreiche bleibt vorn). Der Ort erscheint **einmal**
-  im Explorer, mit dem gerade bedienenden Host. „Hosts …“ ändert die Liste später. Upload geht nur, wenn der Orchestrator-Rechner einer der Hosts ist.
-
-**Hängende Mounts blockieren nichts:** Jede Dateioperation hat eine Frist (lesend 3,5 s, ändernd 25 s) und läuft in einem eigenen Strang; ein NFS-/SMB-Mount, der nicht antwortet, bringt die Oberfläche, den
-Orchestrator, den Host-Agent und andere Orte nie zum Stehen. Der Ort meldet dann sofort „Mount hängt“ (rote Zeile an der Karte, Marke in der Administration); weitere Operationen darauf werden ohne Wartezeit abgewiesen,
-höchstens ein hängender Strang je Ort bleibt zurück und erledigt sich, sobald der Mount wieder antwortet. Ein Takt-Test (alle 30 s) prüft jeden Ort auch ohne Bedienung. **Zwei Fehlschläge in Folge** lösen den Alarm aus:
-`file-mount-hung` (kritisch: Mount hängt), `file-root-unreachable` (Warnung: Host offline, Pfad fehlt, nicht freigegeben) und bei Erholung `file-mount-recovered`; dazu Audit und Ereignis (`omp.files.mount-hung` …).
-Dateizustände auf einem solchen Ort werden „nicht erreichbar“, nie „fehlt“.
-
-**Dateizustand („Datei fehlt“):** Je Representation merkt sich der Orchestrator, ob die Datei da ist (*vorhanden*, *fehlt*, *nicht erreichbar*, *nicht prüfbar*). Geprüft wird im Hintergrund (Standard alle 6 Stunden, in Stapeln),
-beim Öffnen/„Jetzt prüfen“ sofort und nach Löschen/Wiederherstellen. **„Fehlt“ gilt erst nach der zweiten Prüfung hintereinander** (ein kurz getrennter Netzmount löst keinen Alarm aus); ein nicht erreichbarer Host
-ist **nie** „fehlt“. Bei bestätigtem „fehlt“ gehen ein Alarm (Webhook, E-Mail — Art `file-missing`), das Domänen-Audit und ein Ereignis (`omp.files.missing`) hinaus; ist die Datei im Sperrfenster oder verplant, ist der
-Alarm **kritisch**, sonst eine Warnung. Kommt die Datei zurück, meldet `file-recovered` das. Dateien ohne Ort (kein Speicherort für den Pfad angelegt) werden auf dem Orchestrator-Rechner gesucht.
-
-**Speicher knapp:** Unterschreitet der freie Platz eines Ortes die Notfallgrenze, leert die Pflege den Papierkorb **früher** — älteste Einträge zuerst, nur bis die Grenze wieder erreicht ist, nie Frischgelöschtes innerhalb der
-Schutzfrist und nie Dateien außerhalb des Papierkorbs; der Alarm `file-trash-emergency` nennt, was entfernt wurde (oder dass der Papierkorb nichts Löschbares enthält).
-
 ## 5d-2. Ziel-Dateiformat AVC-Intra Class 100 (1080/50p, 16 Tonspuren)
 
 Das künftige Dateiformat der Produktion ist **AVC-Intra Class 100** in **1080/50p** mit **16 Tonspuren**. Was die Plattform dafür kann und was nicht:
@@ -1436,28 +1520,7 @@ Diese Funktionen gehören zum Node **Playout-Automation** (Panel-Abschnitt **Fre
 
 **Aufnahme gegen Original vergleichen.** Im Eingang gibt es im Detail den Reiter **Aufnahme-Vergleich**: Aufnahme wählen (zweiter Eintrag im Eingang), dann *Vergleichen*. Geprüft werden Dauer (±1 Bild, einstellbar), Bildrate (exakt), Auflösung/Codec (Hinweis), Ton und Bildqualität (SSIM ≥ 0,98 auf einer 10-s-Stichprobe, einstellbar). Der **Vorlauf der Aufnahme** wird standardmäßig aus den Bildern bestimmt (die Aufnahme beginnt meist etwas vor oder nach dem Event); ist das Bild dafür zu ruhig, gilt der eingetragene Wert. Dieselbe Funktion gibt es als `POST /api/v1/review/items/{id}/compare`.
 
-
-## 5g. Automatische Untertitel
-
-Der Node **Auto-Untertitel** erkennt gesprochene Sprache aus einem Audiostream und erzeugt daraus Untertitel: live in der Untertitel-Ebene eines Grafik-Nodes und als fortlaufende SRT-Spur. Quelle, Sprache, Grafik-Node und Spurname stellst du in der Kachel ein; „Spur starten“ beginnt eine neue Datei in `data/subtitles`. Der Text erscheint mit einigen Sekunden Verzug nach dem Sprechen, die Spur enthält die echten Sprechzeiten. Die Erkennung läuft lokal (whisper.cpp) und braucht mehrere Rechenkerne. Einrichtung, Grenzen und Zeitverhalten: `docs/funktionen/ASR-UNTERTITEL.md`.
-
-**SRT aus einer Datei (mit Sprechern).** Im **Eingang** öffnest du eine Datei und wählst den Reiter **Untertitel**: Tonspur, Sprache, Sprecheranzahl (**1 = ohne Sprechererkennung, Standard**; automatisch / 2 … schaltet die rechenintensive Sprechererkennung ein), Namen in der Reihenfolge des ersten Auftretens und die Schreibweise (`Alice: …`) einstellen, **SRT erzeugen**. Der Auftrag läuft auf einem **dedizierten Datei-Node** (Auto-Untertitel mit Aufgabe `file`, zusätzlich zur Live-Instanz gestartet) — Live-Nodes nehmen keine Dateiaufträge an, damit die Live-Untertitelung nie gestört wird; Fortschritt, Abbrechen, Download und Löschen stehen in der Liste. Dasselbe gibt es als Prozess-Schritt **Untertitel (SRT)**. Das Ergebnis hängt am Asset und liegt als Spur in `data/subtitles`; den dort angezeigten Namen trägst du im Kind-Event **SUBTITLE** der Playout-Automation ein. Spielt der Grafik-Node am Ausgang so eine Datei, **pausiert** die Live-Untertitelung des Auto-Untertitel-Nodes von selbst. Damit die Untertitel auch bei Halt, Pause und Sprung bildgenau laufen, den Sender „Zeitcode (ANC)" des Kanal-Players auf den Empfänger „Zeitcode" des Grafik-Nodes ziehen (zeigt zugleich Viewer und Messgerät an). Die Sprechererkennung muss einmal per `sh tools/asr-engine/install-diarization.sh` eingerichtet werden (ohne sie entsteht SRT ohne Sprecher). Details und Grenzen: `docs/funktionen/ASR-UNTERTITEL.md`.
-
-Der Viewer zeigt die Untertitel auch, wenn sein Untertitel-Eingang am CEA-608-Ausgang hängt (er liest Text und CEA-608). Ist ein Untertitel-Eingang vorhanden, steht sein Zustand (Wiedergabe/Bereit/Aus) in der Diagnose des Nodes.
-
-## 5g-2. Gebärdensprach-Avatar
-
-Der Node **Gebärdensprach-Avatar** setzt Untertitel in Deutsche Gebärdensprache (DGS) um und liefert einen animierten Avatar als Fill+Key-Ausgang für das Bild-in-Bild im Bildmischer. Er rechnet selbst (Software, keine Grafikkarte) und nur, solange jemand das Bild liest.
-
-**Verdrahten:** den Untertitel-Ausgang von *Auto-Untertitel* (Text-Strom oder CEA-608) auf den Eingang „Untertitel“ des Avatars legen; Fill und Key wie bei einer Grafik an den Mischer (PIP-Ebene oder DSK). **Größe und Lage auf dem Sendebild** stellst du im Mischer ein (PIP-Box oder PIP-Preset). Die **Bildgröße des Avatars** selbst (klein 360×405, mittel 480×540, groß 600×675) und die **Hintergrundkarte** (besser lesbar im kleinen Bild) sind Optionen der Instanz.
-
-**Was er tut:** Der Text wird in Sätze zerlegt, Wörter werden auf Gebärden abgebildet (Füllwörter entfallen, Zeitangaben stehen vorn, das Verb hinten, die Verneinung dahinter mit Kopfschütteln, das Fragewort am Ende mit Frage-Kopfhaltung). **Unbekannte Wörter** werden buchstabiert (Fingeralphabet), Zahlen als Zahlgebärde. Ist ein Satz **überwiegend unbekannt**, wird er nicht geraten, sondern als **Text im Bild** gezeigt. Die Option **Rückfall bei unbekannten Wörtern** (`OMP_SIGN_FALLBACK`, live als Parameter `fallback`) wählt, ob der Satz **buchstabiert** wird (`spell`, Standard — der Text bleibt zur Kontrolle sichtbar) oder nur der Text erscheint (`text`, ohne Bewegung). Solange kein freigegebenes Lexikon vorhanden ist, ist jeder Satz ein Rückfall — der Avatar bewegt sich dann im Standardmodus `spell` (Fingeralphabet), im Modus `text` gar nicht. Läuft der Avatar dem Untertitel hinterher, gebärdet er schneller; bei großem Rückstand werden ältere Sätze verworfen (Zähler „verworfen“ im Zustand).
-
-**Freigabe:** Gebärden kommen aus dem **Lexikon** (`data/sign/lexicon.json`, Beispiel `deploy/sign/lexicon.example.json`). Nur Einträge mit `"verified": true` — von Gebärdenden am Kontaktbogen geprüft — kommen auf Sendung; alles andere behandelt der Node wie unbekannt. Prüfen: `omp-sign-avatar --lexicon-check data/sign/lexicon.json --sheet bogen.png` meldet Fehler mit Pfad ins Lexikon und erzeugt ein Bild mit allen Gebärden Schlüssel für Schlüssel. Die Regeln (Füllwörter, Zeit-, Verneinungs-, Fragewörter, Rückfall-Schwelle) liegen als Datei (`OMP_SIGN_RULES`, Vorlage `deploy/sign/rules.example.json`); die eingebauten Standardregeln sind ein **Entwurf**, den Fachleute prüfen müssen. **Das Fingeralphabet ist eine Näherung** und gehört vor produktivem Einsatz von Gebärdenden geprüft.
-
-**Im Panel:** `auto` (Untertitel automatisch gebärden), `speed`, Zustand (Warteschlange, Verzug, verworfen, gebärdet, als Text, letzte Glossen, Anteil unbekannt), Lexikon-Stand. Methoden: `translate` (Text wie einen Untertitel behandeln — zum Ausprobieren der Regeln), `speak` (nur buchstabieren), `stop`.
-
-## 5f. Kernbindung, Temperatur und Leistungsaufnahme
+## 5e-2. Radio: Sendeverzögerung, Automation, Studio und Lautheit
 
 **Radio: Sendeverzögerung (Audio-Verzögerung).** Der Node *Audio-Verzögerung (Radio)* hält das Programm um die eingestellte Zeit zurück (Standard 8 Sekunden) — so lässt sich ein Versprecher oder ein unerwünschter Anrufer per **Dump** noch vor der Sendung wegwerfen. Programm an den Eingang „Programm“ legen, den Ausgang „Programm verzögert“ zur Sendung/Aufnahme führen. *Dump* (Methode `dump`, Wert in Millisekunden) springt sofort nach vorn; die Verzögerung baut sich danach von selbst wieder auf, indem der Ton unmerklich um 1 % langsamer läuft (einstellbar). Fällt das Programm aus, läuft die Verzögerung erst leer, dann springt die „Notquelle“ (zweiter Eingang, z. B. ein Notprogramm) ein; kommt das Programm zurück, füllt sich die Verzögerung neu, ohne dass der Sender abreißt.
 
@@ -1489,6 +1552,8 @@ Der Node **Gebärdensprach-Avatar** setzt Untertitel in Deutsche Gebärdensprach
 
 **Radio: Lautheitsprüfung (Eingang).** Im Eingang (Datei-Prüfung) gibt es zwei mitgelieferte Profile für Tondateien: *Radio Produktion (EBU R 128)* prüft −23,0 LUFS mit ±0,2 LU Toleranz und True Peak bis −0,7 dBTP; *Radio Kurzform (EBU R 128 s1)* gilt für Spots und Jingles und verlangt zusätzlich, dass die höchste Short-term-Lautheit −18,0 LUFS nicht überschreitet. Nach jeder Prüfung steht die gemessene Lautheit am Asset (Integrated, Lautheitsumfang, True Peak, höchster Short-term-Wert); sie dient später der automatischen Pegelanpassung beim Abspielen. Dateien unter 3 Sekunden haben keinen Short-term-Wert.
 
+## 5e-3. Grafikvorlagen (OGraf) und Child Events
+
 **Eigene Grafikvorlagen (OGraf-Editor, Anfang).** Im Panel des Grafik-Nodes öffnet „Vorlagen bearbeiten…“ die Bibliothek: Vorlagen suchen, neu anlegen, duplizieren, umbenennen (ID ändern), löschen sowie als ZIP ein- und ausführen. Im Reiter *Allgemein* stehen Name, Version, Autor, Schritte und gewünschte Auflösung, im Reiter *Parameter* die Eingabefelder der Vorlage (Text, Mehrzeilig, Zahl, Ja/Nein, Farbe, Auswahl mit Vorgabe und Pflicht), im Reiter *Quelltext* alle Dateien samt Bildern und Schriften. Das Fenster zeigt, ob die Vorlage dem OGraf-Standard entspricht; Fehler verhindern das Speichern. Eine bearbeitete Vorlage erscheint beim nächsten Einblenden neu; eine laufende Grafik bleibt unverändert. Eine Vorlage kann ein „Fenster“ (`data-ograf-zone`) markieren: Der Bildmischer legt dann ein Bild (z. B. Programm oder Preset) genau dort ein (Squeeze-back) oder fährt im Fenster den Paternoster-Übergang. Die Kopplung stellst du im Panel des Grafik-Nodes im Abschnitt *Layout-Kopplung (Bildmischer)* ein: Sobald eine Grafik mit Fenster auf Sendung steht, erscheint dort je Fenster eine Karte. Wähle *Bild im Fenster (PIP)*, den Mischer, die Quelle (zum Beispiel den Preset-Bus oder eine Kamera) und den PIP-Slot und klicke *Koppeln*; das Bild folgt dem Fenster, auch während die Grafik einfährt. Für den **Paternoster** wählst du *Fenster für Paternoster* (z. B. mit der mitgelieferten Vorlage „Paternoster-Rahmen“) und stellst am Mischer den Übergang „PATERNOSTER“ (▼/▲) ein: PGM und Preset laufen dann im Fenster der Grafik aneinander vorbei. **PIP-Wand (umgekehrte Richtung):** Die mitgelieferte Vorlage „PIP-Wand“ zeichnet ein Hintergrundbild mit drei durchsichtigen Fenstern (`pip1`–`pip3`), Rahmen und je einer Beschriftung (Schriften, Farben, Hintergrundbild-URL sind Parameter). Hier führt nicht die Grafik die Bilder, sondern der Mischer die Grafik: Wähle je Fenster *Fenster folgt PIP-Slot*, den Mischer und den Slot (Fenster 1 = Slot 1 usw.). Rahmen, Schrift und Ausschnitt folgen dann der Pose des Slots aus der PIP-Szene (z. B. „PIP 1“). Klickst du im PGM-Monitor des Mischers ein PIP an, vergrößert es der Mischer wie bisher, die Grafik fährt mit; die anderen Fenster und ihre Rahmen werden ausgeblendet, ein zweiter Klick fährt zurück. Der Grafik-Key (DSK) liegt im Mischer **über** den PIPs; die Grafik schneidet die Fenster aus, deshalb sind auch runde Ecken möglich (Parameter *Eckenradius*) und beim Vergrößern verschwinden die übrigen PIPs hinter dem Hintergrund. Beschriftungen sitzen als Reiter über dem Rahmen. Nach einem Neustart des Grafik-Nodes blendet er seine Ebenen wieder ein, und der Mischer findet die Grafik als DSK-Quelle über ihren Namen wieder (die Sender-ID ändert sich bei jedem Start). Die Grafik muss auf Sendung stehen; die Fahrzeit (Parameter *Fahrzeit der Fenster*, Standard 500 ms) soll der Fokusfahrt des Mischers entsprechen. **Gleichlauf mit dem Video:** Der Mischer meldet jede PIP-Fahrt mit absoluter Startzeit, die Grafik rechnet sie mit derselben Kurve nach. Weil das Grafikbild einige hundert Millisekunden bis zum Mischerausgang braucht, beginnt der Mischer eine gekoppelte Fahrt um den Vorlauf plus 150 ms später (Methode `pip.setAnimDelay` am Mischer, setzt der Grafik-Node selbst), und die Seite zeigt die Pose von „jetzt + Vorlauf“ (`leadMs`). Standard-Vorlauf 250 ms, unter Last gemessen (Lücke im Fenster ab etwa 300 ms, gemessen mit weißer Quelle); auf einem unbelasteten Rechner passten 150 ms besser. Beim **Zurückfahren** (schrumpfende Fenster) liegt das Video weiter vorn als beim Vergrößern; dafür addiert die Seite einen Zusatz-Vorlauf (Standard 200 ms, `OMP_OGRAF_FOLLOW_RETURN_EXTRA_MS` oder `layout.setLead` mit `returnMs`), und die Startverzögerung des Mischers wächst um denselben Betrag. Einstellbar zur Laufzeit mit der Methode `layout.setLead` (`ms`) am Grafik-Node oder mit `OMP_OGRAF_FOLLOW_LEAD_MS`; auf dem Sendehost nachmessen. Folge: Ein Klick auf ein PIP setzt sich erst nach Vorlauf plus 150 ms (Standard 400 ms) in Bewegung, solange eine Kopplung besteht. *Lösen* hebt die Kopplung auf; sie bleibt auch nach einem Neustart erhalten. **Mehrstufige Vorlagen, Zeitleiste, Aktionen:** Der Reiter *Leinwand* (Vorlage „＋ Designer“) kennt Schritte (Element sichtbar von/bis Schritt, Weiter-Taste), eine Zeitleiste mit Wiedergabekopf für Ein- und Ausblenden, eigene Schriften, Bilder, Mehrfachauswahl und Drehung sowie *Aktionen* (z. B. „Hervorheben“: Puls, Blinken, Wackeln, Hüpfen auf ausgewählten Elementen), die im Panel des Grafik-Nodes als eigene Knöpfe erscheinen. Der Knopf „▶ Sendetest“ im Editor blendet die gespeicherte Vorlage auf dem Grafik-Node ein.
 
 **OGraf-Pakete importieren (ZIP mit mehreren Vorlagen, Unterordnern).** Der Import im Editor nimmt mehrere Dateien auf einmal und ZIP-Archive mit beliebig vielen Paketen, auch in Unterordnern (jedes `*.ograf.json` ist ein Paket). Unterordner wie `resources/` oder `lib/` bleiben erhalten (bis 6 Ebenen, 24 MB je Paket). Liegen mehrere Manifeste im selben Ordner (SPX-Pack), bekommt jedes Paket sein Hauptmodul und nur die Unterordner, auf die es verweist. Nicht übernommen werden versteckte Dateien, verschachtelte ZIPs und unbekannte Dateitypen; sie stehen in der Meldung. **Grenzen:** Vorlagen, deren Code `eval` oder `new Function` braucht (z. B. Lottie-Ausdrücke wie bei der Streamshapers-Bauchbinde), blockt die Sicherheitsrichtlinie; der Import warnt, die Vorlage läuft dann evtl. nicht. SPX-Vorlagen laufen mit eigenen Zeitgebern (Scrubben in News Cut nur ungefähr); `TICKER_RSS` bleibt leer, weil seine Daten von einem SPX-Server kommen. Das Textfeld der EBU-Vorlage „Minimal“ ist im Manifest fälschlich als Farbe (`color-rrggbb`) gekennzeichnet; der Dialog zeigt es als Text, weil der Vorgabewert keine Farbe ist. Die Vorlage „OGraf-Logo“ hat keine Felder. Im Reiter *Dateien* lassen sich mehrere Dateien auf einmal hochladen.
@@ -1506,6 +1571,8 @@ Der Node **Gebärdensprach-Avatar** setzt Untertitel in Deutsche Gebärdensprach
 
 **Werte aus der Playlist in Child Events (Kapitel 95).** In jedem Textfeld eines Child Events (Grafik-Felder, Parameter eines Node-Befehls, Webhook-URL und -Inhalt) steht rechts der Knopf **{ }**. Er öffnet einen Assistenten, mit dem du Werte aus der Playlist einsetzt — etwa „Gleich: *Titel des nächsten Events* um *20:15*“ oder die Restzeit bis zum Ende. Drei Schritte: **① Von welchem Event?** Voriges, aktuelles (das, zu dem das Child gehört), nächstes, übernächstes (N-tes davor/danach), das gerade laufende, erstes/letztes, an einer Position, ein bestimmtes — oder **suchen**: „erstes Event danach, dessen Titel *Wetter* enthält und das länger als 1 Minute ist“ (Bedingungszeilen mit Feld, Operator und Wert; gesucht werden kann nach allem, auch nach Medien-Metadaten). **② Welche Angabe?** Titel, Dateiname, Typ, Startzeit, Endzeit, Dauer, Zeit bis zum Start, Zeit bis zum Ende, seit dem Start vergangen, Notiz oder ein Medien-Metadatum (z. B. Interpret, Genre). **③ Wie soll sie aussehen?** Eine Liste aller passenden Darstellungen, jede mit dem Ergebnis, das du bekämst, wenn das Child *jetzt* startet — Uhrzeit (20:15 / 20:15:00), „heute 20:15“ / „morgen“ / Wochentag, Datum, Timecode, Bilder, Sekunden, hh:mm:ss, „in 5 Min“ und weitere; bei Texten Groß-/Kleinschreibung, Kürzen, Ersatztext, wenn nichts da ist. Ein Klick auf die Zeile wählt sie, **Einfügen** setzt den fertigen Platzhalter (z. B. `{{next.start|short}}`) an die Cursor-Stelle. Unter einem Feld mit Platzhalter siehst du live, was daraus wird. Der Platzhalter wird erst **beim Start des Childs** eingesetzt, mit den dann gültigen Zeiten. Gibt es das Gewünschte nicht (kein nächstes Event, Metadatum fehlt), bleibt das Feld leer statt den Platzhalter zu zeigen. Zahlenfelder einer Vorlage nehmen über **{ }** ebenfalls einen Platzhalter auf (der Assistent liefert dort Sekunden/Bilder als Zahl). Die vollständige Schreibweise steht in `docs/funktionen/PLAYOUT-AUTOMATION.md` §4a.
 
+## 5f. Kernbindung, Temperatur und Leistungsaufnahme
+
 **Kernbindung (CPU-Pinning).** Jede Instanz hat die Option **CPU-Kerne (Bindung)** (Gruppe *Leistung*, `OMP_CPU_AFFINITY`; je Instanz oder je Typ setzbar). Leer = keine Bindung (Standard). Eintrag als Liste, z. B. `2-3` oder `0,2,4`: der Node läuft dann nur auf diesen Kernen (`taskset`, auch auf entfernten Hosts über den Host-Agent). Sinnvoll nur auf Produktions-Hosts, um zeitkritische Nodes (Ausgang, Playout, Geräte-Gateways) vor Batch-Arbeit wie QC oder Transcodes zu schützen; eine falsche Liste kostet nur Leistung. Ungültige oder auf dem Host nicht vorhandene Kerne werden mit einer Warnung im Log ignoriert, der Node startet dann ungebunden. Die Option überlagert eine im Katalog festgelegte Bindung (`realtime.cpus`).
 
 **Laststeuerung (Playout).** Ein gecuetes Event hält den Standby-Player am ersten Bild an (Option *Gecuetes Event am Preroll anhalten*, Standard an) und dekodiert erst beim Take. Der Bildmischer rechnet seine Programm-/Preset-Ebenen in einem YUV-Format mit Alpha (AYUV) statt RGBA und braucht dadurch im Sendebetrieb rund ein Fünftel weniger CPU.
@@ -1520,6 +1587,26 @@ Der Node **Gebärdensprach-Avatar** setzt Untertitel in Deutsche Gebärdensprach
 
 **Nodes als Container-Pakete.** Auto-Untertitel, Grafik (OGraf) und Intercom lassen sich als Container-Image mit allem Zubehör paketieren (`deploy/container/build.sh <Typ>`, Import `import.sh`, Entfernen `uninstall.sh`). Das Entfernen löscht Image und – bei der letzten Version – das Datenvolumen des Nodes. Der Intercom-Container nutzt das Host-Netz, damit WebRTC erreichbar bleibt. Die Standard-Installation startet Grafik und Intercom weiterhin als normale Programme. Die Container-Pakete stehen daneben im Katalog als „OGraf Grafik (Container)“ und „Intercom (Container)“ (Typen `omp-ograf-pkg`, `omp-intercom-pkg`; Import mit `OMP_IMPORT_TYPE=omp-ograf-pkg sh deploy/container/import.sh omp-ograf`, Entfernen mit `uninstall.sh omp-ograf-pkg`). Ist `OMP_OGRAF_TEMPLATES` beim Orchestrator als absoluter Pfad gesetzt, hängt „OGraf Grafik (Container)“ diese Vorlagenbibliothek ein (Katalogfeld `templateLibrary`); News Cut und Container sehen dann dieselben Vorlagen. Ohne die Angabe bleiben die Vorlagen im Datenvolumen des Containers. Distributionen ohne WPE (z. B. Ubuntu 26.04) nutzen für Grafik dieses Paket. Ist der Host neuer als die Image-Basis (glibc) oder liegt kein Programm vom Host vor, baut `build.sh` libmxl und den Node selbst im Container (`deploy/container/build-inside.sh`; erzwingen mit `OMP_BUILD_IN_CONTAINER=1`, Parallelität mit `OMP_BUILD_JOBS`). Der erste Lauf dauert lange und braucht rund 8 GB Platz; der Zwischenstand bleibt im Volume `omp-node-builder`. Auto-Untertitel ist davon ausgenommen: Seine Engine wird weiterhin auf dem Host gebaut.
 
+## 5g. Automatische Untertitel
+
+Der Node **Auto-Untertitel** erkennt gesprochene Sprache aus einem Audiostream und erzeugt daraus Untertitel: live in der Untertitel-Ebene eines Grafik-Nodes und als fortlaufende SRT-Spur. Quelle, Sprache, Grafik-Node und Spurname stellst du in der Kachel ein; „Spur starten“ beginnt eine neue Datei in `data/subtitles`. Der Text erscheint mit einigen Sekunden Verzug nach dem Sprechen, die Spur enthält die echten Sprechzeiten. Die Erkennung läuft lokal (whisper.cpp) und braucht mehrere Rechenkerne. Einrichtung, Grenzen und Zeitverhalten: `docs/funktionen/ASR-UNTERTITEL.md`.
+
+**SRT aus einer Datei (mit Sprechern).** Im **Eingang** öffnest du eine Datei und wählst den Reiter **Untertitel**: Tonspur, Sprache, Sprecheranzahl (**1 = ohne Sprechererkennung, Standard**; automatisch / 2 … schaltet die rechenintensive Sprechererkennung ein), Namen in der Reihenfolge des ersten Auftretens und die Schreibweise (`Alice: …`) einstellen, **SRT erzeugen**. Der Auftrag läuft auf einem **dedizierten Datei-Node** (Auto-Untertitel mit Aufgabe `file`, zusätzlich zur Live-Instanz gestartet) — Live-Nodes nehmen keine Dateiaufträge an, damit die Live-Untertitelung nie gestört wird; Fortschritt, Abbrechen, Download und Löschen stehen in der Liste. Dasselbe gibt es als Prozess-Schritt **Untertitel (SRT)**. Das Ergebnis hängt am Asset und liegt als Spur in `data/subtitles`; den dort angezeigten Namen trägst du im Kind-Event **SUBTITLE** der Playout-Automation ein. Spielt der Grafik-Node am Ausgang so eine Datei, **pausiert** die Live-Untertitelung des Auto-Untertitel-Nodes von selbst. Damit die Untertitel auch bei Halt, Pause und Sprung bildgenau laufen, den Sender „Zeitcode (ANC)" des Kanal-Players auf den Empfänger „Zeitcode" des Grafik-Nodes ziehen (zeigt zugleich Viewer und Messgerät an). Die Sprechererkennung muss einmal per `sh tools/asr-engine/install-diarization.sh` eingerichtet werden (ohne sie entsteht SRT ohne Sprecher). Details und Grenzen: `docs/funktionen/ASR-UNTERTITEL.md`.
+
+Der Viewer zeigt die Untertitel auch, wenn sein Untertitel-Eingang am CEA-608-Ausgang hängt (er liest Text und CEA-608). Ist ein Untertitel-Eingang vorhanden, steht sein Zustand (Wiedergabe/Bereit/Aus) in der Diagnose des Nodes.
+
+## 5g-2. Gebärdensprach-Avatar
+
+Der Node **Gebärdensprach-Avatar** setzt Untertitel in Deutsche Gebärdensprache (DGS) um und liefert einen animierten Avatar als Fill+Key-Ausgang für das Bild-in-Bild im Bildmischer. Er rechnet selbst (Software, keine Grafikkarte) und nur, solange jemand das Bild liest.
+
+**Verdrahten:** den Untertitel-Ausgang von *Auto-Untertitel* (Text-Strom oder CEA-608) auf den Eingang „Untertitel“ des Avatars legen; Fill und Key wie bei einer Grafik an den Mischer (PIP-Ebene oder DSK). **Größe und Lage auf dem Sendebild** stellst du im Mischer ein (PIP-Box oder PIP-Preset). Die **Bildgröße des Avatars** selbst (klein 360×405, mittel 480×540, groß 600×675) und die **Hintergrundkarte** (besser lesbar im kleinen Bild) sind Optionen der Instanz.
+
+**Was er tut:** Der Text wird in Sätze zerlegt, Wörter werden auf Gebärden abgebildet (Füllwörter entfallen, Zeitangaben stehen vorn, das Verb hinten, die Verneinung dahinter mit Kopfschütteln, das Fragewort am Ende mit Frage-Kopfhaltung). **Unbekannte Wörter** werden buchstabiert (Fingeralphabet), Zahlen als Zahlgebärde. Ist ein Satz **überwiegend unbekannt**, wird er nicht geraten, sondern als **Text im Bild** gezeigt. Die Option **Rückfall bei unbekannten Wörtern** (`OMP_SIGN_FALLBACK`, live als Parameter `fallback`) wählt, ob der Satz **buchstabiert** wird (`spell`, Standard — der Text bleibt zur Kontrolle sichtbar) oder nur der Text erscheint (`text`, ohne Bewegung). Solange kein freigegebenes Lexikon vorhanden ist, ist jeder Satz ein Rückfall — der Avatar bewegt sich dann im Standardmodus `spell` (Fingeralphabet), im Modus `text` gar nicht. Läuft der Avatar dem Untertitel hinterher, gebärdet er schneller; bei großem Rückstand werden ältere Sätze verworfen (Zähler „verworfen“ im Zustand).
+
+**Freigabe:** Gebärden kommen aus dem **Lexikon** (`data/sign/lexicon.json`, Beispiel `deploy/sign/lexicon.example.json`). Nur Einträge mit `"verified": true` — von Gebärdenden am Kontaktbogen geprüft — kommen auf Sendung; alles andere behandelt der Node wie unbekannt. Prüfen: `omp-sign-avatar --lexicon-check data/sign/lexicon.json --sheet bogen.png` meldet Fehler mit Pfad ins Lexikon und erzeugt ein Bild mit allen Gebärden Schlüssel für Schlüssel. Die Regeln (Füllwörter, Zeit-, Verneinungs-, Fragewörter, Rückfall-Schwelle) liegen als Datei (`OMP_SIGN_RULES`, Vorlage `deploy/sign/rules.example.json`); die eingebauten Standardregeln sind ein **Entwurf**, den Fachleute prüfen müssen. **Das Fingeralphabet ist eine Näherung** und gehört vor produktivem Einsatz von Gebärdenden geprüft.
+
+**Im Panel:** `auto` (Untertitel automatisch gebärden), `speed`, Zustand (Warteschlange, Verzug, verworfen, gebärdet, als Text, letzte Glossen, Anteil unbekannt), Lexikon-Stand. Methoden: `translate` (Text wie einen Untertitel behandeln — zum Ausprobieren der Regeln), `speak` (nur buchstabieren), `stop`.
+
 ## 5g-3. Zeitcode (SMPTE ST 12-2) und Versatzmessung
 
 Der **Kanal-Player** liefert neben Bild und Ton einen Ausgang **„Zeitcode (ANC)“**: die Medienposition des laufenden Clips (00:00:00:00 = Clipanfang) als ST-12-2-Zeitcode, ein Wert je Bild und **auf demselben Bild-Takt wie das Bild** (Zeitcode und Bild können nicht auseinanderlaufen). Bei Pause und Halt bleibt der Wert stehen; ohne Clip mit Medienzeit (Testbild, Live, Standbild) bleibt er leer.
@@ -1531,6 +1618,60 @@ Der **Kanal-Player** liefert neben Bild und Ton einen Ausgang **„Zeitcode (ANC
 **Zeitcode im Messgerät gegen Medientakt und Bild:** Im Reiter ANC zeigt das Messgerät unter dem Zeitcode zwei Prüfungen. **Drift zum Medientakt:** Der Abstand zwischen Zeitcode und dem Ursprungszeitpunkt des Grains (MXL-Zeit) darf konstant sein (Startwert, Clip-Position), aber sich nicht ändern; ändert er sich um ein Bild oder mehr, steht die Drift in Rot und der Fehler „Zeitcode läuft dem Medientakt davon“ im Verlauf. Bei Sprung oder stehendem Zeitcode (Halt, Pause) beginnt der Bezug neu, das gibt keinen Fehlalarm. **Bild zum Daten-Grain:** Zu jedem Zeitcode-Grain muss ein Videobild mit demselben Ursprungszeitstempel angekommen sein (Toleranz ein Viertel Bildabstand); die Zähler „Bild zum Daten-Grain ✓“ und „ohne Bild“ zeigen, ob Zeitcode und Bild zusammengehören. Dazu muss auch der Video-Empfänger des Messgeräts verbunden sein; ohne Video bleibt die zweite Prüfung leer. Bei Drop-Frame-Zeitcode gilt eine Toleranz von zwei Bildern (Minutenwechsel). Die Genauigkeit entspricht der MXL-Zeit, nicht einer Hardware-Messung.
 
 **Versatz zum Bild messen:** `tools/tc-offset/make-clip.sh` erzeugt einen Testclip mit eingebranntem Bildzähler (16 Balken in der obersten Zeile), `tools/tc-offset/measure.py --clip <Datei>` startet eigene Test-Instanzen (Player, Mischer), vergleicht je Bild den Zähler im Bild mit dem Zeitcode und gibt den Versatz in Bildern aus (positiv = Zeitcode eilt dem Bild voraus). Gemessen: **0 Bilder** am Player und am Mischer-Programmausgang. Grenzen: Überblendungen zwischen zwei Quellen, mehrere Ebenen und das Multiviewer-Overlay sind nicht gemessen.
+
+## 5h. Dateien (Explorer, Papierkorb, „Datei fehlt“)
+
+Der Reiter **Dateien** (Einstellungen: Administration → Plattform → Betrieb → Dateien) zeigt die Mediendateien der **Orte** (Medienordner, Proxys, Untertitel, Aufnahmen …) auf dem Orchestrator-Rechner und auf den Hosts und
+verwaltet sie: ansehen, einem Asset zuordnen, hochladen, löschen und wiederherstellen. Er braucht die Funktionsrechte *Dateien ansehen* (`files.view`),
+*Dateien löschen und wiederherstellen* (`files.delete`), *Gesperrte Dateien löschen (Erzwingen)* (`files.force`), *Dateien hochladen* (`files.upload`) und
+*Orte und Dateieinstellungen verwalten* (`files.admin`). Hintergrund und Entscheidungen: `docs/entwuerfe/ENTWURF-DATEIVERWALTUNG.md`.
+
+- **Nach Ort:** links die Orte (Host, Rolle, freier Platz, Anzahl im Papierkorb), rechts der Ordnerinhalt. Je Datei stehen **Rolle** (Master, Proxy, Untertitel,
+  Aufnahme …), **Gehört zu** (das Asset), der **Dateizustand** und ein Schloss-/Warnsymbol (🔒 gesperrt oder in Verwendung, ⚠ Hinweise). Das Häkchen
+  **„nur verwaiste Dateien“** durchsucht den ganzen Ort (bis 3000 Dateien) nach Dateien, auf die kein Asset, kein Untertitel und keine Aufnahme verweist.
+- **Als Asset anlegen / Zu Asset hinzufügen:** gewählte Dateien werden je ein neues Asset (veröffentlichte Version, Status „Registriert“, erscheint im Eingang) bzw. als
+  Representation an einem Entwurf eines vorhandenen Assets angehängt (erst „Veröffentlichen“ macht die Version gültig). Dateien, die schon zu einem Asset gehören, werden nicht doppelt angelegt.
+- **Hochladen** (`files.upload`): Datei aus dem Browser in den geöffneten Ordner eines Ortes **auf dem Orchestrator-Rechner**; Orte auf Hosts nehmen keinen Upload an.
+- **Löschen:** Die Vorschau zeigt die gewählten Dateien und für jede, warum sie gesperrt ist oder wovor gewarnt wird. **„Zugehörige Dateien mitnehmen“** nimmt die Familie
+  (weitere Representations, Untertitel, Review-Proxys) dazu; der Master wird nie stillschweigend mitgelöscht. Danach liegen die Dateien im **Papierkorb** desselben Ortes
+  (gleiche Platte, kein Kopieren) und lassen sich wiederherstellen.
+  - **Absolut gesperrt** (nicht umgehbar): die Datei läuft gerade auf Sendung, wird aufgenommen, geprüft (QC) oder von einem ffmpeg-Job gelesen/geschrieben, oder der Ort ist schreibgeschützt.
+  - **Gesperrt** (nur mit **Erzwingen**, Recht `files.force`, Begründung mindestens 5 Zeichen, wird protokolliert und löst einen Alarm aus): die Datei liegt im **Sperrfenster** um eine Sendung
+    (Beginn minus „vorher“ bis Ende plus „nachher“) oder ist noch **verplant**.
+  - **Hinweis** (Bestätigung genügt): Teil einer veröffentlichten Version, Asset freigegeben/veröffentlicht oder im Eingang in Bearbeitung.
+- **Kopieren und Verschieben** (Recht `files.transfer`; Verschieben braucht zusätzlich `files.delete`): Dateien und **ganze Ordner** lassen sich zwischen **Orten, Ordnern und Hosts** übertragen. Dateien ankreuzen und **Kopieren nach …** bzw. **Verschieben nach …** wählen, oder die Auswahl per **Ziehen und Ablegen** auf einen Ort (links) oder einen Ordner der Liste ziehen (mit gedrückter Umschalttaste wird verschoben, sonst kopiert). Der Dialog zeigt vorab, was geschieht: Zahl und Größe der Dateien, freier Platz am Ziel, **Konflikte** und Sperren.
+  - **Konflikte** (gleicher Name am Ziel): *neben der vorhandenen ablegen* („name (2)“), *überspringen* oder *überschreiben* (die alte Fassung kommt in den Papierkorb des Ziels).
+  - **Verschieben innerhalb eines Ortes** ist ein Umbenennen (sofort). **Zwischen Orten** wird kopiert, geprüft und die Quelle danach in den **Papierkorb** gelegt (wiederherstellbar). Gehört die Datei zu einem **Asset**, ist Verschieben gesperrt (der Verweis des Assets würde brechen) — kopieren geht. Dieselben Sperren wie beim Löschen gelten für das Verschieben (läuft auf Sendung, wird aufgenommen/geprüft, Sperrfenster mit *Erzwingen*); beim Kopieren sperren nur Dateien, die gerade noch geschrieben werden.
+  - **Sicherheit der Daten:** Jeder Block wird mit einer SHA-256-Prüfsumme gegengelesen; die Zieldatei entsteht unter dem Namen `…​.omp-part` und erhält ihren endgültigen Namen erst nach Größenprüfung und `fsync` (ein Hotfolder sieht nie eine halbe Datei). Wird die Quelle während der Übertragung verändert, bricht die Übertragung ab.
+  - **Reiter Übertragungen:** Fortschritt in Prozent, Geschwindigkeit, Restzeit, aktuelle Datei, Ergebnis je Datei; **Abbrechen** entfernt halbe Dateien am Ziel. Es laufen höchstens zwei Übertragungen zugleich; nach einem Neustart des Orchestrators gelten laufende als *unterbrochen*.
+  - **Wege:** Alle Hosts bewegen die Daten in Blöcken (384 KiB) über die vorhandene Host-Verbindung, gesteuert vom Orchestrator — die Hosts müssen einander nicht erreichen. Das ist für Dutzende MB/s ausgelegt, nicht für Leitungsgeschwindigkeit; sehr große Bestände gehören auf gemeinsamen Speicher. **Host-Agenten müssen auf die neue Version aktualisiert sein** (sie brauchen die Blockoperationen); ein älterer Agent meldet „unbekannte Operation“.
+
+- **Nach Asset:** die Assets mit dem Dateizustand und Filter (alle vorhanden, Datei fehlt, teilweise fehlend, nicht erreichbar, nie geprüft, ohne Datei). Ein Klick zeigt je Representation Zustand, Größe
+  und Prüfzeit sowie zugehörige Untertitel und Proxys; **„Jetzt prüfen“** prüft sofort. Derselbe Filter steht in der Asset-Liste (Reiter *Assets*, Auswahlfeld „Dateien“, ⚠ an Assets mit fehlender Datei,
+  Spalte „Datei“ in der Representation-Tabelle).
+- **Papierkorb:** je Ort die gelöschten Dateien mit Restzeit; **Wiederherstellen** (überschreibt nie eine vorhandene Datei), **Endgültig löschen** und **Papierkorb leeren** (Recht `files.admin`).
+- **Einstellungen** (`files.admin`) liegen in der **Administration → Plattform → Betrieb → Dateien**: Aufbewahrung im Papierkorb (Tage, 0 = sofort endgültig), **Notfallgrenze** (freier Platz in GB oder Prozent),
+  Schutzfrist für frisch Gelöschtes, **Sperrfenster** vor und nach der Sendung, „solange verplant, bleibt gesperrt“ sowie die Prüf- und Pflegeintervalle; je Ort lassen sich Papierkorb-Tage, Sperrfenster und
+  Notfallgrenze überschreiben, dazu Rolle und Schreibschutz. **Ort hinzufügen:** Name, Host (leer = Orchestrator-Rechner), absoluter Pfad, Rolle. Ein Host-Agent bedient nur Verzeichnisse, die an ihm freigegeben sind:
+  `OMP_FILE_ROOTS` (Doppelpunkt-getrennt, absolute Pfade), ersatzweise `OMP_MEDIA_MOUNTS`. Ist beides nicht gesetzt oder liegt ein Ort außerhalb, meldet er „nicht erreichbar … nicht freigegeben“.
+  Verzeichnisse mit der Zustandsdatei oder dem Katalog des Agents sind immer gesperrt.
+- **Gemeinsamer Speicher (z. B. Isilon):** Beim Anlegen „Gemeinsamer Speicher“ ankreuzen und die Hosts wählen, die ihn unter **demselben Pfad** eingehängt haben (der Orchestrator-Rechner zählt als Host). Die
+  Reihenfolge der Häkchen ist die Vorzugsreihenfolge: der erste wird zuerst befragt, fällt er aus oder hängt sein Mount, übernimmt der nächste (der zuletzt erfolgreiche bleibt vorn). Der Ort erscheint **einmal**
+  im Explorer, mit dem gerade bedienenden Host. „Hosts …“ ändert die Liste später. Upload geht nur, wenn der Orchestrator-Rechner einer der Hosts ist.
+
+**Hängende Mounts blockieren nichts:** Jede Dateioperation hat eine Frist (lesend 3,5 s, ändernd 25 s) und läuft in einem eigenen Strang; ein NFS-/SMB-Mount, der nicht antwortet, bringt die Oberfläche, den
+Orchestrator, den Host-Agent und andere Orte nie zum Stehen. Der Ort meldet dann sofort „Mount hängt“ (rote Zeile an der Karte, Marke in der Administration); weitere Operationen darauf werden ohne Wartezeit abgewiesen,
+höchstens ein hängender Strang je Ort bleibt zurück und erledigt sich, sobald der Mount wieder antwortet. Ein Takt-Test (alle 30 s) prüft jeden Ort auch ohne Bedienung. **Zwei Fehlschläge in Folge** lösen den Alarm aus:
+`file-mount-hung` (kritisch: Mount hängt), `file-root-unreachable` (Warnung: Host offline, Pfad fehlt, nicht freigegeben) und bei Erholung `file-mount-recovered`; dazu Audit und Ereignis (`omp.files.mount-hung` …).
+Dateizustände auf einem solchen Ort werden „nicht erreichbar“, nie „fehlt“.
+
+**Dateizustand („Datei fehlt“):** Je Representation merkt sich der Orchestrator, ob die Datei da ist (*vorhanden*, *fehlt*, *nicht erreichbar*, *nicht prüfbar*). Geprüft wird im Hintergrund (Standard alle 6 Stunden, in Stapeln),
+beim Öffnen/„Jetzt prüfen“ sofort und nach Löschen/Wiederherstellen. **„Fehlt“ gilt erst nach der zweiten Prüfung hintereinander** (ein kurz getrennter Netzmount löst keinen Alarm aus); ein nicht erreichbarer Host
+ist **nie** „fehlt“. Bei bestätigtem „fehlt“ gehen ein Alarm (Webhook, E-Mail — Art `file-missing`), das Domänen-Audit und ein Ereignis (`omp.files.missing`) hinaus; ist die Datei im Sperrfenster oder verplant, ist der
+Alarm **kritisch**, sonst eine Warnung. Kommt die Datei zurück, meldet `file-recovered` das. Dateien ohne Ort (kein Speicherort für den Pfad angelegt) werden auf dem Orchestrator-Rechner gesucht.
+
+**Speicher knapp:** Unterschreitet der freie Platz eines Ortes die Notfallgrenze, leert die Pflege den Papierkorb **früher** — älteste Einträge zuerst, nur bis die Grenze wieder erreicht ist, nie Frischgelöschtes innerhalb der
+Schutzfrist und nie Dateien außerhalb des Papierkorbs; der Alarm `file-trash-emergency` nennt, was entfernt wurde (oder dass der Papierkorb nichts Löschbares enthält).
 
 ## 6. Alarme
 
@@ -1585,12 +1726,12 @@ Mit **Testmail wie Alarm** prüfen Sie die Regeln, ohne einen echten Alarm auszu
 
 Der Reiter **Administration** (nur sichtbar für Nutzer mit
 Administrationsrecht) verwaltet Nutzerkonten, Organisationen, Gruppen,
-Rollenbindungen, den Node-Katalog-Import/Export, Storage-Backends, zeigt
+Rechte, den Node-Katalog-Import/Export, Storage-Backends, zeigt
 ein Audit-Log aller schreibenden API-Zugriffe und Diagnose-Angaben,
 erstellt/restauriert Datenbank-Sicherungen, spielt **System-Updates** ein
 und verwaltet den Orchestrator-Cluster selbst. Die Bereiche liegen als
 eigene Unter-Reiter nebeneinander (Nutzer, Verbundene Clients, Organisationen, Gruppen,
-Rollenbindungen, Node-Katalog, Storage, Audit-Log, Diagnose,
+Rechte, Node-Katalog, Storage, Audit-Log, Diagnose,
 Backup/Restore, System-Update, Cluster, ffmpeg-Jobs) statt untereinander.
 Innerhalb von **Plattform** sind die Unter-Reiter in **umrahmten Gruppen mit
 Überschrift** zusammengefasst („Zugang & Rechte“, „Betrieb“, „Wartung“); die
@@ -2193,6 +2334,51 @@ Detailsicht (Registrierung, Ressourcenverlauf), die Zonen im Flow
 Editor zeigen, welche laufende Instanz auf welchem Host sitzt, und
 warnen vor host-lokalen MXL-Kanten über eine Zonengrenze hinweg.
 
+**Uhr-Hinweis.** Zeigt die Hosts-Tabelle neben dem Status ein **⏱ Uhr**, ist die Systemuhr dieses Hosts nicht synchronisiert und/oder sein TAI-Versatz nicht gesetzt — MXL-Zeitstempel und Schaltzeitpunkte (Playout-Automation) weichen dann von anderen Hosts ab. Der Tooltip nennt die Ursache; Abhilfe steht im Handbuch (Abschnitt 8, Troubleshooting).
+
+**Sicherer Kommandokanal.** Der Orchestrator signiert jedes Kommando an einen Host (Start, Stopp, Update, ffmpeg-Auftrag); der Host führt nur Kommandos mit gültiger Signatur aus. Den Schlüssel bekommt der Host bei der Registrierung, ältere Hosts erhalten ihn automatisch, sobald sie online sind. Für den Betrieb heißt das: nichts einrichten — und nach einem neu aufgesetzten Orchestrator-Datenbestand notfalls `cmdKey` in der `state.json` des Hosts entfernen und den Agent neu starten (Handbuch, Abschnitt 8 „Befehle an einen Host scheitern“). Ein Administrator kann den Schlüssel eines Hosts wechseln (`POST /api/v1/admin/hosts/<id>/rotate-key`).
+
+### 8.2 ffmpeg-Jobs auf einem Host erlauben (`tools.json`)
+
+Ein Host führt ffmpeg-/ffprobe-Jobs der Plattform nur aus, wenn **sein Betreiber es am Host erlaubt** — der Orchestrator kann das nicht von außen einschalten. Dazu legt man neben dem Katalog des Host-Agents (`catalog.json`) eine Datei `tools.json` an (Vorlage: `deploy/tools.example.json`; anderer Ort über `OMP_HOST_AGENT_TOOLS`):
+
+| Feld | Bedeutung |
+|---|---|
+| `tools` | erlaubte Programme (`ffmpeg`, `ffprobe`) mit absolutem `path`, optional `maxJobs`, `nice` (Standard 10), `threads` |
+| `jobRoots` | Verzeichnisse, in denen Ein- und Ausgaben liegen dürfen. Pfade außerhalb (auch über Symlinks) werden abgelehnt |
+| `allowNet` | `true` erlaubt Netz-Ein-/Ausgänge (RTMP, SRT, HTTP …). Standard aus: nur Dateien |
+| `maxJobs` | gleichzeitige Jobs auf diesem Host insgesamt (Standard 2) |
+| `cpuQuota` | optional, z. B. `"200%"`: Jobs laufen in einem systemd-Scope mit dieser CPU-Grenze (wenn `systemd-run` vorhanden ist) |
+
+Nach dem Neustart des Host-Agents meldet er Version, Encoder und Hardware-Beschleuniger seines ffmpeg an den Orchestrator. Jobs laufen immer mit niedriger CPU- und Platten-Priorität (`nice`, `ionice`) und werden bei Speichermangel zuerst beendet. **Pfadprüfung:** Argumente mit `..` werden immer abgelehnt (auch lokal). Lokal lassen sich absolute Pfade zusätzlich mit `local.roots` in den Job-Einstellungen auf Wurzelverzeichnisse beschränken (leer = keine Einschränkung). **Medien müssen auf dem Host sichtbar sein:** entweder unter demselben Pfad (gemeinsamer Speicher) oder über die *Pfadzuordnung* in den Job-Einstellungen (Abschnitt 10h).
+
+**Platzierung von Verbünden.** Rollen eines Workflows, die direkt über MXL verbunden sind, werden bevorzugt gemeinsam auf **einem** Host gestartet (MXL ist host-lokal, Verkehr über Hosts braucht Fabrics/RDMA). Passt der Verbund unter den Schwellen auf keinen Host, wird er so aufgeteilt, dass möglichst wenig Verbindungen Hosts überqueren; die Begründung nennt diese Verbindungen, und die Start-Vorschau warnt dann, dass dafür ein Fabrics/RDMA-Gateway-Paar im Workflow nötig ist. Passt auch keine Aufteilung, läuft er ungeteilt auf dem am wenigsten belasteten Host (Überlast steht in der Begründung). Dieselbe Bewertung gilt beim Umzug: Wartungsmodus und Überlast-Umzug planen den ganzen Verbund neu, ziehen aber nie in die Überlast; bleibt der aktuelle Host der beste Platz, passiert nichts.
+
+### 8.3 Topologie und Verlauf (grafische Ansicht der Hosts)
+
+Im Reiter **Hosts** zeigt oberhalb der Tabelle ein Diagramm die **Topologie**: jeder Host ist ein Kasten mit Statuspunkt (grün online, gelb Wartung, rot offline), Auslastungsbalken (CPU, RAM, GPU, Netz — nur gemessene Größen), der Zahl laufender ffmpeg-Jobs und seinen Nodes. Der senkrechte Strich im CPU-Balken ist die **Live-Reserve-Grenze**: darüber starten keine Jobs mehr. Pfeile zeigen die **Verbindungen zwischen Hosts** (Zahl = Anzahl der Verbindungen, Dicke wächst mit ihr, gegenläufige Verbindungen laufen getrennt). Liegt ein anderer Kasten zwischen zwei Hosts, läuft die Linie **um ihn herum** (rechtwinklig durch die Gassen oder außen um das Raster) statt durch ihn hindurch; Verbindungen innerhalb eines Hosts stehen als Zahl im Kasten. Nodes ohne Instanz (z. B. eine Handy-Kamera, die sich selbst anmeldet) liegen im Kasten „Ohne Instanz (extern)“. Ein Klick auf einen Kasten wählt ihn für das Verlaufsdiagramm darunter.
+
+Das **Verlaufsdiagramm** zeigt für den gewählten Host **CPU, RAM, den CPU-Anteil der Live-Nodes (ohne ffmpeg-Jobs), GPU und Netz** über 1 h, 6 h, 24 h, 7 Tage oder 30 Tage (Linie = Mittelwert, Band = bis zur Spitze, Mausover zeigt die Werte). Bei CPU ist die Job-Grenze eingezeichnet. Die Rohwerte der letzten Stunde und die Minutenwerte der letzten 24 Stunden liegen im Speicher des Orchestrators; **Stundenwerte werden 30 Tage lang in der Datenbank gehalten** und überstehen Neustarts. Größen, die ein Host nicht misst (GPU ohne `OMP_HOST_AGENT_GPU_INDEX`, Netz ohne bekannte Link-Geschwindigkeit), erscheinen als „nicht gemessen“, nicht als flache Linie. Für langfristige Auswertung außerhalb der Plattform steht weiterhin `/metrics` (Prometheus) bereit.
+
+### 8.4 Vorwarnung aus dem Trend (rechtzeitig umziehen)
+
+Bisher warnt die Plattform erst, wenn ein Host die Schwelle **schon überschritten** hat (CPU 85 %, RAM 90 %, …). Zusätzlich beobachtet sie jetzt die **Tendenz**: Aus den Messwerten der letzten 45 Minuten legt sie eine Gerade durch CPU und RAM jedes Hosts mit laufenden Instanzen. Steigt die Last deutlich (mindestens 4 Prozentpunkte je Stunde), liegt sie schon bei mindestens 60 % der Schwelle, ist der Verlauf belastbar (kein Rauschen, mindestens 20 Minuten Daten) und trifft die Gerade die Schwelle voraussichtlich innerhalb der nächsten **60 Minuten**, entsteht eine **Vorwarnung**: im Reiter *Alarme* und als orangefarbener Block im Reiter *Hosts* mit der geschätzten Restzeit („erreicht voraussichtlich in ca. 25 min die Grenze“) und dem Vorschlag, wohin die Instanzen ziehen könnten. Ein echter Alarm ersetzt die Vorwarnung, sobald die Schwelle erreicht ist.
+
+Ob die Plattform auf eine Vorwarnung auch **handelt**, steuert `OMP_PLACEMENT_PREDICT`: `off` (keine Vorwarnung), `warn` (**Standard**: nur Alarm und Vorschlag — niemand zieht ungefragt eine Live-Instanz um) oder `act` (die Vorwarnung wird wie ein echter Alarm behandelt, also greift die eingestellte Eskalation der Rolle — nur melden oder Umzug mit Bestätigungsfenster — schon *vor* dem Überschreiten). `OMP_PLACEMENT_PREDICT_HORIZON_MIN` stellt den Vorlauf ein (5–480 Minuten, Standard 60). Auto-Umzüge bleiben dadurch eine bewusste Entscheidung; der Orchestrator-Rechner selbst ist ausgenommen (er hat kein Ziel, auf das er ausweichen könnte).
+
+### 8.x Host entfernen und Wartungsmodus
+
+**Entfernen:** Ein nicht mehr erreichbarer Host (rote Zeile) lässt sich als Admin mit „Entfernen“ aus der Registry löschen. Ein Host mit laufender Telemetrie wird abgelehnt (409). Der Host-Agent muss sich danach mit einem neuen Token registrieren.
+
+**Wartung:** „Wartung“ (nur Admin) sperrt den Host für neue Platzierungen und zieht alle Workflow-Rollen nacheinander per Make-before-break auf andere Hosts um: Die neue Instanz startet und wird verkabelt; die alte stoppt erst, wenn Viewer, Bildmischer und der umgezogene Node selbst nachweislich auf die neue Quelle umgeschaltet haben (Parameter `handoverPending`, Wartezeit höchstens 25 s). Der Bildmischer fügt die neue Quelle als zusätzlichen Zweig in die laufende Pipeline ein (kein Neuaufbau) und übernimmt Programm und Preset der alten Quelle, sobald die neue Bilder liefert.
+Der Status steht neben dem Host: „wird geleert (n/m)“, „leer“ oder „n nicht verschiebbar“ (Mouseover nennt die Reste). **Nicht ausfallfrei verschiebbar** und deshalb nur gemeldet, nie angefasst: eigenständige Instanzen ohne Workflow, Rollen ohne Zielhost oder ohne freien I/O-Port. Ein Wartungshost nimmt keine neuen Instanzen und keine Umzüge an (409).
+**Eigenständige Instanzen verschieben:** Unter dem Status listet die Hosts-Ansicht jede verbleibende eigenständige Instanz mit Grund („eigenständige Instanz, kein unterbrechungsfreier Umzug möglich“) und dem Knopf **„Verschieben …“** (nur Admin). Ein Popup lässt dich den Zielhost wählen (andere Hosts, die online und nicht in Wartung sind, sowie den Orchestrator-Host). Die Instanz wird gestoppt und dort neu gestartet — das Signal fällt kurz aus; Verbindungen, Einstellungen (z. B. Testbild) und die Quellenbezüge der Mischer werden übernommen.
+**Hardware-gebundene Nodes:** Nodes, die besondere Hardware ihres Hosts brauchen (DeckLink-Karte, USB-Geräte), dürfen nie automatisch umziehen. Sie werden im Wartungsmodus und bei der Überlast-Eskalation übersprungen; es bleibt der Hinweis „an Hardware dieses Hosts gebunden, wird nie automatisch umgezogen“, und es gibt keinen „Verschieben …“-Knopf. Festlegen kannst du das auf zwei Wegen: (1) **je Rolle** im Rollen-Designer im Placement-Dropdown mit „Placement: an Host gebunden (nie automatisch umziehen)“; (2) **je Node-Typ** im Katalog (`deploy/catalog.json`) mit `"hostBound": true` — gesetzt bei `omp-capture-card`, `omp-device-hub`, `omp-gpio`, `omp-midi-gateway` und `omp-lowlat-mixer`. Rollen mit exklusivem I/O-Port (`requiredIoPort`) gelten immer als gebunden. Bewusst nicht gesperrt bleiben das manuelle Verschieben (Ziehen im Flow-Editor, API) und der Wechsel auf eine ausdrücklich eingerichtete Standby-Rolle.
+**Flow-Editor:** Ein Host im Wartungsmodus hat in seiner Zone einen gestrichelten gelben Rahmen, den Status im Kopf (Tooltip mit den Resten und Gründen) und das Banner „WARTUNG“. Die Sperre überlebt einen Orchestrator-Neustart; der Leader setzt die Evakuierung nach etwa 45 Sekunden von selbst fort (Rollen, die noch auf dem Host stehen; eigenständige Instanzen bleiben Handarbeit). „Wartung beenden“ hebt die Sperre auf.
+**Ausfälle (Kap. 100):** Fällt ein Host aus, ziehen Rollen ohne Standby nach 45 Sekunden ohne Telemetrie auf einen anderen Host um (abschaltbar mit `OMP_HOST_FAILURE_RELOCATE=off` oder je Rolle `placement.onHostFailure`). Nach einer Standby-Übernahme wird die alte Instanz gestoppt, sobald ihr Host wieder erreichbar ist; ein neuer Standby entsteht per `POST /api/v1/workflows/{id}/roles/{role}/rearm-standby`. Nach einem Absturz-Neustart einer Rolle bleibt ihr zuletzt gesicherter Zustand erhalten und wird **nicht** automatisch eingespielt (Ausnahme: `omp-ograf` — Ebenen und PIP-Kopplung kommen selbsttätig zurück; stürzt der Node binnen 5 Minuten erneut ab, bleibt der Stand gehalten). In der Ansicht **Workflows** erscheint dazu unter dem Workflow ein Hinweis je Rolle mit den Knöpfen **Gesicherten Stand einspielen** und **Verwerfen** (Verwerfen fragt nach). Per API: `GET /api/v1/workflows/{id}/state-holds` listet die Rollen, `POST .../roles/{role}/state-hold` mit `{"action":"restore"}` oder `{"action":"discard"}` entscheidet. Ein Node, dessen Health veraltet ist und dessen Node-API nicht mehr antwortet, wird nach 30 Sekunden übernommen oder hart neu gestartet (höchstens 3 Anstöße je 30 Minuten, `OMP_HANG_ACTION=off` schaltet ab). **Eigenständige Instanzen** (ohne Workflow-Rolle) auf einem ausgefallenen Host ziehen nach derselben Frist und mit demselben Schalter (`OMP_HOST_FAILURE_RELOCATE=off` gilt für Rollen und Instanzen; `OMP_HOST_FAILURE_RELOCATE_AFTER` ändert die Frist) auf einen anderen Host um; Eingänge/Ausgänge werden neu verkabelt, Instanz-Optionen wandern mit, der eigene Zustand der Instanz geht verloren (Standardwerte). Hardware-gebundene Typen (`hostBound`: Capture-Karte, Geräte-Hub, GPIO, MIDI-Gateway, ALSA-Mischer), Instanzen mit MXL-Gegenstelle auf einem anderen Host und Hosts, die sich abgemeldet haben oder in Wartung sind, bleiben stehen (Ereignis `instance.migration` meldet gescheiterte Versuche). Die alte Instanz wird beendet, sobald der Host wieder erreichbar ist. Der Einzelumzug einer eigenständigen Instanz lehnt Workflow-Rollen (dafür den Rollen-Umzug nutzen) und MXL-Gegenstellen auf anderen Hosts ab und wartet auf die Übergabe bei Viewer und Misch-Nodes.
+
+Der Tonmischer überblendet beim Quell-Umzug (120 ms, linear): Die neue Quelle läuft zuerst an einer Haltesenke mit; dann wird sie zusammen mit der alten in einen kleinen Überblend-Mischer am Kanaleingang geführt und die alte ausgeblendet (Verarbeitung, Fader, PFL, Sends bleiben unberührt). Der Überblend-Mischer bleibt danach im Kanal (15 ms Latenz, Zeitstempel bleiben erhalten). Mehrkanal-Quellen (z. B. 5.1) werden ebenso umgehängt, solange alte und neue Quelle dieselbe Kanalzahl haben; sonst und bei internen Testtönen wird der Kanal klassisch neu aufgebaut (kurze Lücke statt Dauerstille). Grenze: weitere Empfänger-Nodes haben noch keinen weichen Quellenwechsel. Der Host „Orchestrator (lokal)“ kennt keinen Wartungsmodus.
+
 ## 9. Operator-Konsole (Regieplatz)
 
 Ein Nutzer ohne Konfigurationsrecht, aber mit `Bedienen`-Rechten auf
@@ -2392,6 +2578,8 @@ derselbe Browser läuft (maximiert startet dagegen nie automatisch wieder
 — das ist eine vorübergehende Fokus-Aktion, keine dauerhafte
 Layout-Entscheidung).
 
+### 9.0 Eigener Browser-Tab, neue Quellen
+
 **Fenster im eigenen Tab (⧉):** Jede Kachel lässt sich über ⧉ in der
 Titelleiste als eigener Browser-Tab öffnen, z. B. für einen zweiten
 Bildschirm. Beim Bildmischer öffnet **„PVW/PGM“** einen Tab, der nur den
@@ -2432,52 +2620,6 @@ passend für einen reinen Live-Schaltplatz ohne Bandmaterial; ist eine
 `omp-playout-automation`-Rolle Teil des Workflows und dem Operator
 zugewiesen, erscheint zusätzlich deren Playlist-Oberfläche als eigene
 Kachel.
-
-
-**Uhr-Hinweis.** Zeigt die Hosts-Tabelle neben dem Status ein **⏱ Uhr**, ist die Systemuhr dieses Hosts nicht synchronisiert und/oder sein TAI-Versatz nicht gesetzt — MXL-Zeitstempel und Schaltzeitpunkte (Playout-Automation) weichen dann von anderen Hosts ab. Der Tooltip nennt die Ursache; Abhilfe steht im Handbuch (Abschnitt 8, Troubleshooting).
-
-**Sicherer Kommandokanal.** Der Orchestrator signiert jedes Kommando an einen Host (Start, Stopp, Update, ffmpeg-Auftrag); der Host führt nur Kommandos mit gültiger Signatur aus. Den Schlüssel bekommt der Host bei der Registrierung, ältere Hosts erhalten ihn automatisch, sobald sie online sind. Für den Betrieb heißt das: nichts einrichten — und nach einem neu aufgesetzten Orchestrator-Datenbestand notfalls `cmdKey` in der `state.json` des Hosts entfernen und den Agent neu starten (Handbuch, Abschnitt 8 „Befehle an einen Host scheitern“). Ein Administrator kann den Schlüssel eines Hosts wechseln (`POST /api/v1/admin/hosts/<id>/rotate-key`).
-
-### 8.2 ffmpeg-Jobs auf einem Host erlauben (`tools.json`)
-
-Ein Host führt ffmpeg-/ffprobe-Jobs der Plattform nur aus, wenn **sein Betreiber es am Host erlaubt** — der Orchestrator kann das nicht von außen einschalten. Dazu legt man neben dem Katalog des Host-Agents (`catalog.json`) eine Datei `tools.json` an (Vorlage: `deploy/tools.example.json`; anderer Ort über `OMP_HOST_AGENT_TOOLS`):
-
-| Feld | Bedeutung |
-|---|---|
-| `tools` | erlaubte Programme (`ffmpeg`, `ffprobe`) mit absolutem `path`, optional `maxJobs`, `nice` (Standard 10), `threads` |
-| `jobRoots` | Verzeichnisse, in denen Ein- und Ausgaben liegen dürfen. Pfade außerhalb (auch über Symlinks) werden abgelehnt |
-| `allowNet` | `true` erlaubt Netz-Ein-/Ausgänge (RTMP, SRT, HTTP …). Standard aus: nur Dateien |
-| `maxJobs` | gleichzeitige Jobs auf diesem Host insgesamt (Standard 2) |
-| `cpuQuota` | optional, z. B. `"200%"`: Jobs laufen in einem systemd-Scope mit dieser CPU-Grenze (wenn `systemd-run` vorhanden ist) |
-
-Nach dem Neustart des Host-Agents meldet er Version, Encoder und Hardware-Beschleuniger seines ffmpeg an den Orchestrator. Jobs laufen immer mit niedriger CPU- und Platten-Priorität (`nice`, `ionice`) und werden bei Speichermangel zuerst beendet. **Pfadprüfung:** Argumente mit `..` werden immer abgelehnt (auch lokal). Lokal lassen sich absolute Pfade zusätzlich mit `local.roots` in den Job-Einstellungen auf Wurzelverzeichnisse beschränken (leer = keine Einschränkung). **Medien müssen auf dem Host sichtbar sein:** entweder unter demselben Pfad (gemeinsamer Speicher) oder über die *Pfadzuordnung* in den Job-Einstellungen (Abschnitt 10h).
-
-**Platzierung von Verbünden.** Rollen eines Workflows, die direkt über MXL verbunden sind, werden bevorzugt gemeinsam auf **einem** Host gestartet (MXL ist host-lokal, Verkehr über Hosts braucht Fabrics/RDMA). Passt der Verbund unter den Schwellen auf keinen Host, wird er so aufgeteilt, dass möglichst wenig Verbindungen Hosts überqueren; die Begründung nennt diese Verbindungen, und die Start-Vorschau warnt dann, dass dafür ein Fabrics/RDMA-Gateway-Paar im Workflow nötig ist. Passt auch keine Aufteilung, läuft er ungeteilt auf dem am wenigsten belasteten Host (Überlast steht in der Begründung). Dieselbe Bewertung gilt beim Umzug: Wartungsmodus und Überlast-Umzug planen den ganzen Verbund neu, ziehen aber nie in die Überlast; bleibt der aktuelle Host der beste Platz, passiert nichts.
-
-### 8.3 Topologie und Verlauf (grafische Ansicht der Hosts)
-
-Im Reiter **Hosts** zeigt oberhalb der Tabelle ein Diagramm die **Topologie**: jeder Host ist ein Kasten mit Statuspunkt (grün online, gelb Wartung, rot offline), Auslastungsbalken (CPU, RAM, GPU, Netz — nur gemessene Größen), der Zahl laufender ffmpeg-Jobs und seinen Nodes. Der senkrechte Strich im CPU-Balken ist die **Live-Reserve-Grenze**: darüber starten keine Jobs mehr. Pfeile zeigen die **Verbindungen zwischen Hosts** (Zahl = Anzahl der Verbindungen, Dicke wächst mit ihr, gegenläufige Verbindungen laufen getrennt). Liegt ein anderer Kasten zwischen zwei Hosts, läuft die Linie **um ihn herum** (rechtwinklig durch die Gassen oder außen um das Raster) statt durch ihn hindurch; Verbindungen innerhalb eines Hosts stehen als Zahl im Kasten. Nodes ohne Instanz (z. B. eine Handy-Kamera, die sich selbst anmeldet) liegen im Kasten „Ohne Instanz (extern)“. Ein Klick auf einen Kasten wählt ihn für das Verlaufsdiagramm darunter.
-
-Das **Verlaufsdiagramm** zeigt für den gewählten Host **CPU, RAM, den CPU-Anteil der Live-Nodes (ohne ffmpeg-Jobs), GPU und Netz** über 1 h, 6 h, 24 h, 7 Tage oder 30 Tage (Linie = Mittelwert, Band = bis zur Spitze, Mausover zeigt die Werte). Bei CPU ist die Job-Grenze eingezeichnet. Die Rohwerte der letzten Stunde und die Minutenwerte der letzten 24 Stunden liegen im Speicher des Orchestrators; **Stundenwerte werden 30 Tage lang in der Datenbank gehalten** und überstehen Neustarts. Größen, die ein Host nicht misst (GPU ohne `OMP_HOST_AGENT_GPU_INDEX`, Netz ohne bekannte Link-Geschwindigkeit), erscheinen als „nicht gemessen“, nicht als flache Linie. Für langfristige Auswertung außerhalb der Plattform steht weiterhin `/metrics` (Prometheus) bereit.
-
-### 8.4 Vorwarnung aus dem Trend (rechtzeitig umziehen)
-
-Bisher warnt die Plattform erst, wenn ein Host die Schwelle **schon überschritten** hat (CPU 85 %, RAM 90 %, …). Zusätzlich beobachtet sie jetzt die **Tendenz**: Aus den Messwerten der letzten 45 Minuten legt sie eine Gerade durch CPU und RAM jedes Hosts mit laufenden Instanzen. Steigt die Last deutlich (mindestens 4 Prozentpunkte je Stunde), liegt sie schon bei mindestens 60 % der Schwelle, ist der Verlauf belastbar (kein Rauschen, mindestens 20 Minuten Daten) und trifft die Gerade die Schwelle voraussichtlich innerhalb der nächsten **60 Minuten**, entsteht eine **Vorwarnung**: im Reiter *Alarme* und als orangefarbener Block im Reiter *Hosts* mit der geschätzten Restzeit („erreicht voraussichtlich in ca. 25 min die Grenze“) und dem Vorschlag, wohin die Instanzen ziehen könnten. Ein echter Alarm ersetzt die Vorwarnung, sobald die Schwelle erreicht ist.
-
-Ob die Plattform auf eine Vorwarnung auch **handelt**, steuert `OMP_PLACEMENT_PREDICT`: `off` (keine Vorwarnung), `warn` (**Standard**: nur Alarm und Vorschlag — niemand zieht ungefragt eine Live-Instanz um) oder `act` (die Vorwarnung wird wie ein echter Alarm behandelt, also greift die eingestellte Eskalation der Rolle — nur melden oder Umzug mit Bestätigungsfenster — schon *vor* dem Überschreiten). `OMP_PLACEMENT_PREDICT_HORIZON_MIN` stellt den Vorlauf ein (5–480 Minuten, Standard 60). Auto-Umzüge bleiben dadurch eine bewusste Entscheidung; der Orchestrator-Rechner selbst ist ausgenommen (er hat kein Ziel, auf das er ausweichen könnte).
-
-### 8.x Host entfernen und Wartungsmodus
-
-**Entfernen:** Ein nicht mehr erreichbarer Host (rote Zeile) lässt sich als Admin mit „Entfernen“ aus der Registry löschen. Ein Host mit laufender Telemetrie wird abgelehnt (409). Der Host-Agent muss sich danach mit einem neuen Token registrieren.
-
-**Wartung:** „Wartung“ (nur Admin) sperrt den Host für neue Platzierungen und zieht alle Workflow-Rollen nacheinander per Make-before-break auf andere Hosts um: Die neue Instanz startet und wird verkabelt; die alte stoppt erst, wenn Viewer, Bildmischer und der umgezogene Node selbst nachweislich auf die neue Quelle umgeschaltet haben (Parameter `handoverPending`, Wartezeit höchstens 25 s). Der Bildmischer fügt die neue Quelle als zusätzlichen Zweig in die laufende Pipeline ein (kein Neuaufbau) und übernimmt Programm und Preset der alten Quelle, sobald die neue Bilder liefert.
-Der Status steht neben dem Host: „wird geleert (n/m)“, „leer“ oder „n nicht verschiebbar“ (Mouseover nennt die Reste). **Nicht ausfallfrei verschiebbar** und deshalb nur gemeldet, nie angefasst: eigenständige Instanzen ohne Workflow, Rollen ohne Zielhost oder ohne freien I/O-Port. Ein Wartungshost nimmt keine neuen Instanzen und keine Umzüge an (409).
-**Eigenständige Instanzen verschieben:** Unter dem Status listet die Hosts-Ansicht jede verbleibende eigenständige Instanz mit Grund („eigenständige Instanz, kein unterbrechungsfreier Umzug möglich“) und dem Knopf **„Verschieben …“** (nur Admin). Ein Popup lässt dich den Zielhost wählen (andere Hosts, die online und nicht in Wartung sind, sowie den Orchestrator-Host). Die Instanz wird gestoppt und dort neu gestartet — das Signal fällt kurz aus; Verbindungen, Einstellungen (z. B. Testbild) und die Quellenbezüge der Mischer werden übernommen.
-**Hardware-gebundene Nodes:** Nodes, die besondere Hardware ihres Hosts brauchen (DeckLink-Karte, USB-Geräte), dürfen nie automatisch umziehen. Sie werden im Wartungsmodus und bei der Überlast-Eskalation übersprungen; es bleibt der Hinweis „an Hardware dieses Hosts gebunden, wird nie automatisch umgezogen“, und es gibt keinen „Verschieben …“-Knopf. Festlegen kannst du das auf zwei Wegen: (1) **je Rolle** im Rollen-Designer im Placement-Dropdown mit „Placement: an Host gebunden (nie automatisch umziehen)“; (2) **je Node-Typ** im Katalog (`deploy/catalog.json`) mit `"hostBound": true` — gesetzt bei `omp-capture-card`, `omp-device-hub`, `omp-gpio`, `omp-midi-gateway` und `omp-lowlat-mixer`. Rollen mit exklusivem I/O-Port (`requiredIoPort`) gelten immer als gebunden. Bewusst nicht gesperrt bleiben das manuelle Verschieben (Ziehen im Flow-Editor, API) und der Wechsel auf eine ausdrücklich eingerichtete Standby-Rolle.
-**Flow-Editor:** Ein Host im Wartungsmodus hat in seiner Zone einen gestrichelten gelben Rahmen, den Status im Kopf (Tooltip mit den Resten und Gründen) und das Banner „WARTUNG“. Die Sperre überlebt einen Orchestrator-Neustart; der Leader setzt die Evakuierung nach etwa 45 Sekunden von selbst fort (Rollen, die noch auf dem Host stehen; eigenständige Instanzen bleiben Handarbeit). „Wartung beenden“ hebt die Sperre auf.
-**Ausfälle (Kap. 100):** Fällt ein Host aus, ziehen Rollen ohne Standby nach 45 Sekunden ohne Telemetrie auf einen anderen Host um (abschaltbar mit `OMP_HOST_FAILURE_RELOCATE=off` oder je Rolle `placement.onHostFailure`). Nach einer Standby-Übernahme wird die alte Instanz gestoppt, sobald ihr Host wieder erreichbar ist; ein neuer Standby entsteht per `POST /api/v1/workflows/{id}/roles/{role}/rearm-standby`. Nach einem Absturz-Neustart einer Rolle bleibt ihr zuletzt gesicherter Zustand erhalten und wird **nicht** automatisch eingespielt (Ausnahme: `omp-ograf` — Ebenen und PIP-Kopplung kommen selbsttätig zurück; stürzt der Node binnen 5 Minuten erneut ab, bleibt der Stand gehalten). In der Ansicht **Workflows** erscheint dazu unter dem Workflow ein Hinweis je Rolle mit den Knöpfen **Gesicherten Stand einspielen** und **Verwerfen** (Verwerfen fragt nach). Per API: `GET /api/v1/workflows/{id}/state-holds` listet die Rollen, `POST .../roles/{role}/state-hold` mit `{"action":"restore"}` oder `{"action":"discard"}` entscheidet. Ein Node, dessen Health veraltet ist und dessen Node-API nicht mehr antwortet, wird nach 30 Sekunden übernommen oder hart neu gestartet (höchstens 3 Anstöße je 30 Minuten, `OMP_HANG_ACTION=off` schaltet ab). **Eigenständige Instanzen** (ohne Workflow-Rolle) auf einem ausgefallenen Host ziehen nach derselben Frist und mit demselben Schalter (`OMP_HOST_FAILURE_RELOCATE=off` gilt für Rollen und Instanzen; `OMP_HOST_FAILURE_RELOCATE_AFTER` ändert die Frist) auf einen anderen Host um; Eingänge/Ausgänge werden neu verkabelt, Instanz-Optionen wandern mit, der eigene Zustand der Instanz geht verloren (Standardwerte). Hardware-gebundene Typen (`hostBound`: Capture-Karte, Geräte-Hub, GPIO, MIDI-Gateway, ALSA-Mischer), Instanzen mit MXL-Gegenstelle auf einem anderen Host und Hosts, die sich abgemeldet haben oder in Wartung sind, bleiben stehen (Ereignis `instance.migration` meldet gescheiterte Versuche). Die alte Instanz wird beendet, sobald der Host wieder erreichbar ist. Der Einzelumzug einer eigenständigen Instanz lehnt Workflow-Rollen (dafür den Rollen-Umzug nutzen) und MXL-Gegenstellen auf anderen Hosts ab und wartet auf die Übergabe bei Viewer und Misch-Nodes.
-
-Der Tonmischer überblendet beim Quell-Umzug (120 ms, linear): Die neue Quelle läuft zuerst an einer Haltesenke mit; dann wird sie zusammen mit der alten in einen kleinen Überblend-Mischer am Kanaleingang geführt und die alte ausgeblendet (Verarbeitung, Fader, PFL, Sends bleiben unberührt). Der Überblend-Mischer bleibt danach im Kanal (15 ms Latenz, Zeitstempel bleiben erhalten). Mehrkanal-Quellen (z. B. 5.1) werden ebenso umgehängt, solange alte und neue Quelle dieselbe Kanalzahl haben; sonst und bei internen Testtönen wird der Kanal klassisch neu aufgebaut (kurze Lücke statt Dauerstille). Grenze: weitere Empfänger-Nodes haben noch keinen weichen Quellenwechsel. Der Host „Orchestrator (lokal)“ kennt keinen Wartungsmodus.
 
 ### 9.1 Workflow wechseln (Home-Button)
 
@@ -2596,16 +2738,6 @@ Schlägt die Signalüberwachung an, färbt sich die betroffene Kachel rot
 und nennt die Dauer:
 
 ![Messgerät: Schwarzbild- und Standbild-Alarm nach Ablauf der Haltezeit](screenshots/scope-qc-alarme.png)
-
-### Mehrere Playout-Channels betreuen (Mehrkanal-Übersicht)
-
-Sind Ihnen mehrere Playout-Channels zugewiesen, weist der Techniker Ihnen den Dienst **Mehrkanal-Platz** (Katalog: `omp-channel-desk`) wie jede andere Konsole zu. Er zeigt nur die Channels, die Sie bedienen dürfen. Jeder Channel hat eine Kachel mit Sendestand, Restzeit, Zeitleiste (10/30/60 Minuten) und Kennzahlen; die Ampel zeigt, ob er läuft, auf Bedienung wartet oder Aufmerksamkeit braucht.
-
-- **Gesamt-Timeline:** Der Knopf *Gesamt-Timeline* legt alle Channels als Spuren untereinander auf eine gemeinsame Uhrzeit-Achse; die rote Linie ist „jetzt“. So sieht man, welche Events gleichzeitig laufen oder enden.
-- **Zähler und „Nächste Handlung“:** Jede Kachel zeigt *Next Live*, *Next Manual* und *Next Missing* mit Restzeit. Die Leiste „Nächste Handlung“ (und die Pille oben rechts, auch beim Bearbeiten) nennt über alle Channels, wann als Nächstes etwas von Hand zu tun ist — etwa einen externen Regieplatz zu starten. Gelb unter einer Minute, rot unter 15 Sekunden oder wenn der Channel bereits wartet.
-- **Optionen:** *Warnungen* färbt Events mit Sendeplan-Warnungen oder fehlgeschlagenen Child Events orange; *Child Events* zeigt Grafiken, Trigger und Audio als Spuren unter den Events.
-- **Gruppen-Start:** Channels ankreuzen, dann *Next*, *Take*, *Next Live*, *Hold* oder *Auto* — wirkt auf alle gewählten Channels, bei mehr als einem nach Rückfrage.
-- **Bearbeiten und Wechseln:** *Bearbeiten* öffnet die volle Playlist des Channels; die Leiste oben schaltet mit einem Klick (oder **Alt+←/→**, **Alt+1…9**) zu einem anderen Channel, **Alt+0** zurück zur Übersicht. Die Restzeit der anderen Channels bleibt dort sichtbar.
 
 ### Überwachung mit Alarmen (Profile)
 
@@ -3014,7 +3146,6 @@ Flow finden. Kein Zugangsdaten-Schutz in den Einstellungen: Wer eine Adresse mit
 Anmeldedaten oder Token einträgt, sieht sie dort im Klartext; die Anzeige am
 Node blendet Benutzer, Passwort und Query aus.
 
-
 ## 10c-2c. Eigene GStreamer-Pipeline
 
 Der Node **GStreamer-Pipeline** (`omp-gst`) macht aus einer **Vorlage** eine Medienfunktion. Eine Vorlage hat eine von drei Arten:
@@ -3267,6 +3398,16 @@ Wenn der Sendeweg wissen muss, wo ein Werbeblock beginnt und endet, leitet die P
 **Was gesendet wird:** Das Event **vor** dem Block sendet das *Out* (mit Gesamtdauer und Auto-Return) um den Vorlauf vor dem Schnitt, das **letzte Block-Event** das *In* um den Vorlauf vor dem Ende. Beginnt der Block ohne Vorgänger (erstes Event, Sprung), kommt das *Out* sofort. Wird ein laufender Block verlassen (Skip, Take, Stop), nimmt die Automation ihn zurück. Bei eingeschalteter Kennzeichnung schneidet jedes Event genau an seinem nominalen Ende (kein Taktverzug). Die Marker erscheinen als Child Events `ad-pre-…`, `ad-out-…`, `ad-in-…`, `ad-close-…` und im Verlauf des SCTE-Nodes. Zum Ausprobieren kann man am SCTE-Node die Methoden `splice.out` / `splice.in` direkt aufrufen.
 
 **Grenzen:** Eine Gegenprüfung mit einem realen Inserter/Injector steht aus. Verschlüsselung, Komponenten-Splices und der Empfang von SCTE als Auslöser gibt es nicht. Test-Muster-Events erscheinen im Programmbild bis zu ~0,3 s nach dem Schnitt (bekannte Eigenschaft der Testmuster, Dateien sind bildgenau).
+
+## 10d-4. Mehrere Playout-Channels betreuen (Mehrkanal-Übersicht)
+
+Sind Ihnen mehrere Playout-Channels zugewiesen, weist der Techniker Ihnen den Dienst **Mehrkanal-Platz** (Katalog: `omp-channel-desk`) wie jede andere Konsole zu. Er zeigt nur die Channels, die Sie bedienen dürfen. Jeder Channel hat eine Kachel mit Sendestand, Restzeit, Zeitleiste (10/30/60 Minuten) und Kennzahlen; die Ampel zeigt, ob er läuft, auf Bedienung wartet oder Aufmerksamkeit braucht.
+
+- **Gesamt-Timeline:** Der Knopf *Gesamt-Timeline* legt alle Channels als Spuren untereinander auf eine gemeinsame Uhrzeit-Achse; die rote Linie ist „jetzt“. So sieht man, welche Events gleichzeitig laufen oder enden.
+- **Zähler und „Nächste Handlung“:** Jede Kachel zeigt *Next Live*, *Next Manual* und *Next Missing* mit Restzeit. Die Leiste „Nächste Handlung“ (und die Pille oben rechts, auch beim Bearbeiten) nennt über alle Channels, wann als Nächstes etwas von Hand zu tun ist — etwa einen externen Regieplatz zu starten. Gelb unter einer Minute, rot unter 15 Sekunden oder wenn der Channel bereits wartet.
+- **Optionen:** *Warnungen* färbt Events mit Sendeplan-Warnungen oder fehlgeschlagenen Child Events orange; *Child Events* zeigt Grafiken, Trigger und Audio als Spuren unter den Events.
+- **Gruppen-Start:** Channels ankreuzen, dann *Next*, *Take*, *Next Live*, *Hold* oder *Auto* — wirkt auf alle gewählten Channels, bei mehr als einem nach Rückfrage.
+- **Bearbeiten und Wechseln:** *Bearbeiten* öffnet die volle Playlist des Channels; die Leiste oben schaltet mit einem Klick (oder **Alt+←/→**, **Alt+1…9**) zu einem anderen Channel, **Alt+0** zurück zur Übersicht. Die Restzeit der anderen Channels bleibt dort sichtbar.
 
 ## 10e. Cloud-Ressourcen, Kosten und Autoscaling
 
@@ -3623,28 +3764,7 @@ Der Node **Tally Gateway (TSL-UMD)** meldet „auf Sendung“ an Anzeigen andere
 
 **Grenzen.** Die Schwellen sind Vorgaben dieser Plattform; eine Konformität zu ST 2022-7 oder ST 2059 wird nicht behauptet. Gemessen wird in Software ohne Hardware-Zeitstempel. PTP-Anzeigen und die zweite Netzkarte sind noch nicht an echter Hardware geprüft. Für Prometheus gibt es `omp_net_*`, `omp_ptp_*` und `omp_host_clock_*`.
 
-## 11. Weiterführende Dokumente
-
-- [`HANDBUCH.md`](HANDBUCH.md) — Installation, `make`-Targets,
-  Troubleshooting, mTLS/Backup/Soak-Betrieb.
-- [`NODE-TUTORIAL.md`](entwicklung/NODE-TUTORIAL.md) — eigene Node-Typen
-  entwickeln (Node-Contract, SDK).
-- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — Architekturentscheidungen
-  und Standard-Basis (EBU DMF, MXL, NMOS/ST2110).
-- [`../UMSETZUNG.md`](../UMSETZUNG.md) — Umsetzungsstand, Status-
-  Checkliste aller Kapitel.
-
-## HDR, UHD und komprimierte Formate (Kapitel 79)
-
-**Kennzeichnung (HDR).** Jeder Video-Flow trägt `colorspace` und `transfer_characteristic` nach NMOS IS-04 v1.3 (`BT601`, `BT709`, `BT2020`, `BT2100` und `SDR`, `HLG`, `PQ`). Je Node-Prozess legt `OMP_COLORIMETRY` fest, wie seine **ausgehenden** Flows gekennzeichnet werden: `sdr` (Standard, BT709/SDR), `hlg` (BT2100/HLG), `pq` (BT2100/PQ) oder ausdrücklich `<Farbraum>/<Übertragung>`. Das Messgerät zeigt Farbraum und Übertragung des angeschlossenen Flows an, wählt danach die Farbmatrix für den Gamut-Alarm und die Datei-QC meldet die Kennzeichnung einer Datei (`video.colorimetry`; HDR braucht mindestens 10 Bit und BT.2020-Primärfarben; ein QC-Profil kann `expect.transfer` = `sdr`, `hlg`, `pq` oder `any` verlangen).
-
-**Grenze, bitte beachten:** OMP **kennzeichnet** HDR und reicht die Kennzeichnung durch, es **wandelt nicht** zwischen SDR und HDR (kein Tone-Mapping) und mischt nicht farbmetrisch. Ein Mischer, der HDR- und SDR-Quellen zusammenführt, liefert falsche Bilder; beim Verbinden steht dazu eine Warnung im Protokoll des Nodes. Viewer und Vorschau zeigen HDR unverändert (flau). Richtig ist ein Arbeitsablauf, in dem alle Nodes gleich gekennzeichnet sind.
-
-**UHD.** Gemessen mit einem einzelnen Schreiber und einem Leser auf dem Entwicklungsrechner (3840×2160, 25 Bilder/s, 3 s, Testbild): 78 Bilder beim Leser, 104 % eines Kerns, 385 MiB Spitzenspeicher, 21 MiB je v210-Bild (527 MiB/s). Zum Vergleich 1920×1080: 54 % eines Kerns, 102 MiB. Das ist **nur der MXL-Pfad**; Mischer, Scaler, Aufnahme und Vorschau kosten zusätzlich und wurden bei UHD nicht gemessen. Zwischen Hosts braucht ein UHD-Flow rund 4,4 Gbit/s (unkomprimiert).
-
-**SRT mit komprimiertem Video.** Das SRT-Gateway kann Rohvideo oder H.264/HEVC (MPEG-TS über SRT), mit beliebiger Auflösung und Rate; Einstellungen im Handbuch (`docs/HANDBUCH.md`, Eintrag `omp-srt-gateway`).
-
-## 10k. Hauptkontrollraum (MCR): Leitungen ins Hausformat bringen
+## 10r. Hauptkontrollraum (MCR): Leitungen ins Hausformat bringen
 
 Der **Normalizer** (Node „Normalizer (Hausformat)“) ist der erste Baustein des Hauptkontrollraums. Er nimmt eine ankommende Leitung entgegen und prüft, ob sie dem **Hausformat** entspricht (Bildgröße, Bildrate, Raster, Farbmatrix; beim Ton Abtastrate und Kanalzahl).
 
@@ -3675,9 +3795,9 @@ Der **Normalizer** (Node „Normalizer (Hausformat)“) ist der erste Baustein d
 
 **Datenspur überwachen.** Hat eine Leitung eine Datenquelle (ANC, Zeitcode, Untertitel), meldet der MCR den Alarm *Signal: Datenspur fehlt* (`signal-dataLoss`), wenn die Daten nicht mit dem Normalizer verbunden sind oder etwa 12 Sekunden lang ausbleiben; kommen sie wieder, endet der Alarm. Der Alarm verhält sich wie die Bild- und Tonalarme: Alarmliste des Events, Reaktionen, globaler Alarmweg mit E-Mail und Webhook. Mit dem Überwachungsprofil „aus“ wird er nicht geprüft. **MCR-Alarme als globale Alarme und E-Mail.** Signalalarme der Überwachung (Schwarzbild, Standbild, Stille, Signalverlust …) laufen wie alle anderen Alarme in den globalen Alarmweg: Sie stehen im Reiter *Alarme* und in der Alarmleiste unten (Quelle „MCR“, Titel „Event / Leitung“), lassen sich dort quittieren und maskieren und lösen E-Mail und Webhook aus. Unter *Administration → E-Mail-Alarmierung* wählst du in den Regeln die Alarmarten (*Signal: Schwarzbild* usw.) und den Schweregrad; mit der Workflow-Auswahl kannst du eine Regel auf **ein Event** beschränken (der Workflow des Events heißt `mcr-<Eventname>-<Kennung>`). Mail und Webhook nennen Event und Leitung („Fußball A gegen B / PGM“); der Webhook trägt sie zusätzlich im Feld `mcr`. Jeder Alarm ist außerdem ein Ereignis `omp.alarm.<Art>` und damit als Auslöser für Prozesse wählbar. Endet ein Event oder wird es gelöscht, schließen seine offenen Alarme; die Historie im Reiter *Alarme* des MCR bleibt. Quittierungen gelten getrennt: im globalen Reiter nur dort, in der MCR-Alarmliste nur dort.
 
-## 10l. Leitungseingang (SRT)
+## 10s. Leitungseingang (SRT)
 
-Der Node **Leitungseingang (SRT)** nimmt eine ankommende Leitung entgegen (zum Beispiel ein Mobilfunk-Bündelgerät oder einen Zuspielstrom) und macht daraus MXL-Flows im **Format der Leitung**: Bildgröße und Bildrate werden aus dem Strom erkannt, nichts wird umgerechnet. Das Hausformat stellt danach der Normalizer her (siehe 10k).
+Der Node **Leitungseingang (SRT)** nimmt eine ankommende Leitung entgegen (zum Beispiel ein Mobilfunk-Bündelgerät oder einen Zuspielstrom) und macht daraus MXL-Flows im **Format der Leitung**: Bildgröße und Bildrate werden aus dem Strom erkannt, nichts wird umgerechnet. Das Hausformat stellt danach der Normalizer her (siehe 10r).
 
 - **Einstellungen im Betrieb:** `contrib.uri` (zum Beispiel `srt://10.0.0.5:9000`; bei Listener `srt://:9000`), `contrib.mode` (`caller`, `listener`, `rendezvous`), `contrib.latencyMs` (Standard 200), `contrib.streamId`, `contrib.audioPids` (zum Beispiel `0x101,0x102`; leer = alle in PID-Reihenfolge, höchstens 8). Jede Änderung baut die Verbindung neu auf, die Flow-IDs bleiben gleich.
 - **Ton:** Jede Ton-PID wird als Stereo geführt und alle zusammen als **ein** Tonfluss (zwei PIDs ergeben vier Kanäle).
@@ -3688,7 +3808,7 @@ Der Node **Leitungseingang (SRT)** nimmt eine ankommende Leitung entgegen (zum B
 - **Mitschnitt:** Eine Leitung wird über den vorhandenen Ingest aufgenommen, und zwar als **dekodierter MXL-Fluss** des Eingangs. Ein Mitschnitt des **Original-Transportstroms** ist damit **nicht** möglich; dafür dient das Relay an ein externes Aufnahmegerät.
 - **Grenzen:** Von RIST ist nur das Simple Profile umgesetzt (kein Main Profile, keine Verschlüsselung). SRT ist ein Internet-Draft, keine Norm. In der NMOS-Registry steht das beim Start deklarierte Format (`OMP_WIDTH` u. a.), der MXL-Fluss trägt das erkannte. Die Quelle muss regelmäßig Parametersätze (SPS/PPS) und Schlüsselbilder senden; ein Strom, der sie nur einmal am Anfang sendet, ist für spät zugeschaltete Empfänger nicht dekodierbar.
 
-## 10m. ST-2110-Empfang: Bild und Ton gleichzeitig halten
+## 10t. ST-2110-Empfang: Bild und Ton gleichzeitig halten
 
 Kommt eine Leitung als ST 2110 (zum Beispiel von einem Gastgeber-Sender), trägt jeder RTP-Zeitstempel die Zeit der Abtastung. Der Ingest des 2110-Gateways nutzt sie, wenn eine **synchrone PTP-Uhr** da ist (`OMP_PTP_DOMAIN`): Bild und Ton bekommen ihre Etiketten aus dem Strom und nicht aus dem Zeitpunkt, zu dem das Paket ankam. Dann bleibt der A/V-Versatz erhalten, auch wenn Bild und Ton unterschiedlich lange unterwegs waren.
 
@@ -3697,7 +3817,7 @@ Kommt eine Leitung als ST 2110 (zum Beispiel von einem Gastgeber-Sender), trägt
 - `ingest.labelFallbacks` zählt Pakete, die auf die Ankunft zurückfielen (Uhr nicht synchron oder Zeitstempel passt nicht zur Uhr); `ingest.labelMessage` nennt den Grund; `ingest.labelJumps` zählt Zeitsprünge.
 - **Grenze:** Mit echter PTP-Strecke ist das noch nicht geprüft; es wurde nur lokal mit der Systemuhr als Ersatz belegt.
 
-## 10n. Rückleitung zum Veranstaltungsort
+## 10u. Rückleitung zum Veranstaltungsort
 
 Der Node **Rückleitung (SRT/RIST)** schickt eine Quelle zurück zu dem, der die Leitung liefert, zum Beispiel den Kommentar oder das Programm. Verbinde in der Graph-Ansicht den Ton (und, wenn gewünscht, das Bild) der Quelle mit den Empfängern des Nodes.
 
@@ -3707,7 +3827,7 @@ Der Node **Rückleitung (SRT/RIST)** schickt eine Quelle zurück zu dem, der die
 - **Latenz:** Gemessen auf einem Rechner (Rückleitung → Leitungseingang) etwa **0,46 s**, davon 0,2 s SRT-Latenz. Über ein echtes Netz kommt die Laufzeit dazu.
 - **Grenzen:** Getestet mit Stereo-Ton und einem Bild von 640×480. Der Node verbindet sich nach einem Abbruch selbst neu.
 
-## 10o. Arbeitsplatz „MCR“ (Hauptkontrollraum)
+## 10v. Arbeitsplatz „MCR“ (Hauptkontrollraum)
 
 **Wand mit Multiviewer:** Sobald ein Event ein Bild zeigt (Fehler, Warnung oder angeheftet), füllen die Bilder die Fläche; alle anderen Events stehen in einer schmalen Spalte daneben mit eigenem Rollbalken. Bei drei Bildern bekommt das dringendste die volle Breite. Leitungen und Befunde stehen neben bzw. unter dem Bild in einem Feld fester Größe, das bei viel Inhalt selbst rollt. Auf schmalen Fenstern steht alles untereinander.
 
@@ -3761,7 +3881,7 @@ Der Text, der in das Multiviewer-Bild eingebrannt wird, folgt der Einstellung **
 
 **Leitungen als Quelle überall.** Sobald ein Event im Test oder auf Sendung läuft, erscheint jede Leitung in allen Quellenauswahlen (X/Y-Panel, Mischer, Playout …) unter dem Namen **MCR/Eventname/Leitung** (der Ton mit dem Zusatz „(Ton)“). Wird das Event oder die Leitung umbenannt, folgt der Name nach wenigen Sekunden.
 
-## 10p. KI-Zugang (KI-Assistenten anbinden)
+## 10w. KI-Zugang (KI-Assistenten anbinden)
 
 Ein KI-Programm (MCP-Client) kann die Anlage **lesen**, **Entwürfe vorschlagen** und **einzelne Änderungen beantragen**.
 Es ändert nie selbst etwas: gespeichert und freigegeben wird immer von einem Menschen. Die Funktion ist ab Werk
@@ -3796,3 +3916,24 @@ laufen), Parameter und Methoden anhaken, **Speichern**.
 OMP gibt nur ausgewählte Felder heraus; Passwörter, Adressen, Benutzernamen und Freitexte werden entfernt oder durch
 Platzhalter ersetzt. Vertrauliches in einer Node- oder Workflow-Bezeichnung erkennt der Filter nicht. Verbinde den
 KI-Client nicht in derselben Sitzung mit Internet-Werkzeugen. Jede Anfrage steht im Audit-Log („via“).
+
+## HDR, UHD und komprimierte Formate (Kapitel 79)
+
+**Kennzeichnung (HDR).** Jeder Video-Flow trägt `colorspace` und `transfer_characteristic` nach NMOS IS-04 v1.3 (`BT601`, `BT709`, `BT2020`, `BT2100` und `SDR`, `HLG`, `PQ`). Je Node-Prozess legt `OMP_COLORIMETRY` fest, wie seine **ausgehenden** Flows gekennzeichnet werden: `sdr` (Standard, BT709/SDR), `hlg` (BT2100/HLG), `pq` (BT2100/PQ) oder ausdrücklich `<Farbraum>/<Übertragung>`. Das Messgerät zeigt Farbraum und Übertragung des angeschlossenen Flows an, wählt danach die Farbmatrix für den Gamut-Alarm und die Datei-QC meldet die Kennzeichnung einer Datei (`video.colorimetry`; HDR braucht mindestens 10 Bit und BT.2020-Primärfarben; ein QC-Profil kann `expect.transfer` = `sdr`, `hlg`, `pq` oder `any` verlangen).
+
+**Grenze, bitte beachten:** OMP **kennzeichnet** HDR und reicht die Kennzeichnung durch, es **wandelt nicht** zwischen SDR und HDR (kein Tone-Mapping) und mischt nicht farbmetrisch. Ein Mischer, der HDR- und SDR-Quellen zusammenführt, liefert falsche Bilder; beim Verbinden steht dazu eine Warnung im Protokoll des Nodes. Viewer und Vorschau zeigen HDR unverändert (flau). Richtig ist ein Arbeitsablauf, in dem alle Nodes gleich gekennzeichnet sind.
+
+**UHD.** Gemessen mit einem einzelnen Schreiber und einem Leser auf dem Entwicklungsrechner (3840×2160, 25 Bilder/s, 3 s, Testbild): 78 Bilder beim Leser, 104 % eines Kerns, 385 MiB Spitzenspeicher, 21 MiB je v210-Bild (527 MiB/s). Zum Vergleich 1920×1080: 54 % eines Kerns, 102 MiB. Das ist **nur der MXL-Pfad**; Mischer, Scaler, Aufnahme und Vorschau kosten zusätzlich und wurden bei UHD nicht gemessen. Zwischen Hosts braucht ein UHD-Flow rund 4,4 Gbit/s (unkomprimiert).
+
+**SRT mit komprimiertem Video.** Das SRT-Gateway kann Rohvideo oder H.264/HEVC (MPEG-TS über SRT), mit beliebiger Auflösung und Rate; Einstellungen im Handbuch (`docs/HANDBUCH.md`, Eintrag `omp-srt-gateway`).
+
+## 11. Weiterführende Dokumente
+
+- [`HANDBUCH.md`](HANDBUCH.md) — Installation, `make`-Targets,
+  Troubleshooting, mTLS/Backup/Soak-Betrieb.
+- [`NODE-TUTORIAL.md`](entwicklung/NODE-TUTORIAL.md) — eigene Node-Typen
+  entwickeln (Node-Contract, SDK).
+- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — Architekturentscheidungen
+  und Standard-Basis (EBU DMF, MXL, NMOS/ST2110).
+- [`../UMSETZUNG.md`](../UMSETZUNG.md) — Umsetzungsstand, Status-
+  Checkliste aller Kapitel.

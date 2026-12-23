@@ -4,6 +4,8 @@ Guide for administrators and authors: how a function that does **not** speak our
 There is no directory client yet (draft: `docs/verzeichnis-entwurf/`), so an administrator adds the function by hand. The function itself is not modified.
 German version: [EIGENE-FUNKTION-EINBINDEN.md](EIGENE-FUNKTION-EINBINDEN.md).
 
+Building your own node instead (with or without AI)? See [NODE-TUTORIAL.md](../entwicklung/NODE-TUTORIAL.md) (German).
+
 ## What the function must provide
 
 - An NMOS node that registers with an IS-04 registry given by env vars (`NMOS_REGISTRY_ADDRESS`/`_PORT`). Its receivers accept IS-05 connections with
@@ -44,6 +46,9 @@ German version: [EIGENE-FUNKTION-EINBINDEN.md](EIGENE-FUNKTION-EINBINDEN.md).
   "runner": "podman",
   "image": "ghcr.io/me/my-function:1.0.0",
   "foreign": true,
+  "vendor": "Example Author",
+  "softwareVersion": "1.0.0",
+  "license": "Apache-2.0",
   "env": {
     "NMOS_REGISTRY_ADDRESS": "{{registryHost}}",
     "NMOS_REGISTRY_PORT": "{{registryPort}}",
@@ -72,6 +77,7 @@ German version: [EIGENE-FUNKTION-EINBINDEN.md](EIGENE-FUNKTION-EINBINDEN.md).
 
 | Field | Effect |
 | --- | --- |
+| `vendor`, `softwareVersion`, `license` | where the function comes from. **Required** for every third-party entry; the import is rejected without them |
 | `foreign` | the import skips the check against our node contract |
 | `mxlAccess`, `mxlMountPath` | the shared MXL domain appears in the container at the path the function expects |
 | `hostNetwork` | container runs on the host network |
