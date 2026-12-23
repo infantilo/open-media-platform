@@ -82,6 +82,7 @@ Building your own node instead (with or without AI)? See [NODE-TUTORIAL.md](../e
 | `mxlAccess`, `mxlMountPath` | the shared MXL domain appears in the container at the path the function expects |
 | `hostNetwork` | container runs on the host network |
 | `extraPort` | reserves the NMOS port (`{{extraPort}}`) |
+| `version` | needed to distribute the function to other hosts (letters, digits, `.`, `_`, `-`) |
 | `keepId` | lets rootless Podman write to the domain |
 | `gpu` | optional: `"nvidia"` (all NVIDIA cards via CDI, needs the NVIDIA Container Toolkit on the machine) or `"dri"` (Intel/AMD, render nodes under `/dev/dri`). Placement does not take into account whether a host has a GPU. NVIDIA is untested for lack of hardware |
 | `dataDir` | persistent data directory for settings |

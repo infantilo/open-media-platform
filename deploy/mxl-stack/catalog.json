@@ -2,6 +2,7 @@
   {
     "type": "mxl-color-corrector",
     "vendor": "LeeO86 (mxl-stack)",
+    "version": "1.2.3",
     "softwareVersion": "1.2.3",
     "license": "MIT",
     "label": "MXL Colour Corrector",
@@ -49,6 +50,7 @@
   {
     "type": "mxl-srt-gateway",
     "vendor": "LeeO86 (mxl-stack)",
+    "version": "1.5.1",
     "softwareVersion": "1.5.1",
     "license": "MIT (Image GPL-2.0+)",
     "label": "MXL SRT Gateway",
@@ -102,6 +104,7 @@
   {
     "type": "mxl-test-player",
     "vendor": "LeeO86 (mxl-stack)",
+    "version": "1.3.1",
     "softwareVersion": "1.3.1",
     "license": "MIT",
     "label": "MXL Test Player",
