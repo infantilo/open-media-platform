@@ -6,6 +6,9 @@ package workflows
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/safego"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -40,12 +43,17 @@ type SchedulerLauncher interface {
 type Scheduler struct {
 	svc SchedulerLauncher
 	now func() time.Time // Test-Seam, Default time.Now
+	// Alert meldet einen gescheiterten oder verpassten Termin; nil = nur Log.
+	Alert func(workflowID, name, message string)
+	// retryEvery: Abstand der Wiederholungen nach einem Fehler.
+	retryEvery time.Duration
+	missed     map[string]bool // schon gemeldete verpasste Termine
 }
 
 // NewScheduler erstellt einen Scheduler für svc (typischerweise
 // *Service selbst — s. Service.persistSchedule).
 func NewScheduler(svc SchedulerLauncher) *Scheduler {
-	return &Scheduler{svc: svc, now: time.Now}
+	return &Scheduler{svc: svc, now: time.Now, retryEvery: 15 * time.Second, missed: map[string]bool{}}
 }
 
 // Run läuft bis ctx beendet wird, im tickInterval-Takt.
@@ -112,6 +120,13 @@ func (s *Scheduler) tickWorkflow(wf Workflow, now time.Time) {
 			continue
 		}
 		elapsed := now.Sub(occ)
+		if elapsed >= fireWindow && elapsed < missedAlertWindow && (sched.LastFiredAt == nil || !sched.LastFiredAt.Equal(occ)) {
+			// Verfallen, ohne je gefeuert zu haben: nicht nachholen, aber melden (Review 2026-12-23 F12).
+			if key := wf.ID + "|" + string(sched.Action) + "|" + occ.String(); !s.missed[key] {
+				s.missed[key] = true
+				s.alert(wf.ID, wf.Name, fmt.Sprintf("Termin %s um %s verpasst", sched.Action, occ.Format("15:04")))
+			}
+		}
 		if elapsed < 0 || elapsed >= fireWindow {
 			continue // noch nicht fällig, oder verfallen (s. types.go Schedule-Doku)
 		}
@@ -154,9 +169,42 @@ func (s *Scheduler) fire(workflowID, workflowName string, action ScheduleAction)
 	}
 	if err != nil {
 		slog.Warn("workflows: scheduled action failed", "workflow", workflowID, "name", workflowName, "action", action, "error", err)
+		// Schon im gewünschten Zustand ist kein Fehler; alles andere im Fenster wiederholen, dann alarmieren.
+		if errors.Is(err, ErrNotStopped) || errors.Is(err, ErrNotRunning) {
+			return
+		}
+		safego.Go("workflows.scheduler.retry", func() { s.retry(workflowID, workflowName, action, err) })
 		return
 	}
 	slog.Info("workflows: scheduled action fired", "workflow", workflowID, "name", workflowName, "action", action)
+}
+
+// missedAlertWindow: so lange nach dem Fenster wird ein nicht gefeuerter Termin noch gemeldet (danach wäre es nach
+// einem langen Stillstand nur Lärm).
+const missedAlertWindow = 15 * time.Minute
+
+func (s *Scheduler) retry(workflowID, workflowName string, action ScheduleAction, lastErr error) {
+	for deadline := time.Now().Add(fireWindow); time.Now().Before(deadline); {
+		time.Sleep(s.retryEvery)
+		ctx, cancel := context.WithTimeout(WithTrigger(context.Background(), RunSourceSchedule), registrationTimeout.Load())
+		if action == ScheduleActionStart {
+			lastErr = s.svc.Start(ctx, workflowID)
+		} else {
+			lastErr = s.svc.Stop(ctx, workflowID, true)
+		}
+		cancel()
+		if lastErr == nil || errors.Is(lastErr, ErrNotStopped) || errors.Is(lastErr, ErrNotRunning) {
+			return
+		}
+	}
+	s.alert(workflowID, workflowName, fmt.Sprintf("Termin %s gescheitert: %v", action, lastErr))
+}
+
+func (s *Scheduler) alert(workflowID, workflowName, message string) {
+	slog.Error("workflows: scheduler alert", "workflow", workflowID, "name", workflowName, "message", message)
+	if s.Alert != nil {
+		s.Alert(workflowID, workflowName, message)
+	}
 }
 
 // occurrenceAt berechnet den für "jetzt" (bzw. den heutigen Tag)

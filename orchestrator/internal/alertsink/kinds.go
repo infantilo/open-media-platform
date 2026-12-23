@@ -106,6 +106,8 @@ func init() {
 		{Kind: "node-alert", Severity: SevCritical, Group: "nodes", Label: "Node-Alarm (z. B. Pipeline gerissen)"},
 		{Kind: "media-lost", Severity: SevCritical, Group: "nodes", Label: "Sendeweg liefert keine Medien"},
 		{Kind: "mcr-recording", Severity: SevCritical, Group: "nodes", Label: "Sendeaufzeichnung während der Sendung beendet"},
+		{Kind: "failover-connection", Severity: SevCritical, Group: "nodes", Label: "Verbindung nach Übernahme fehlt"},
+		{Kind: "schedule-failed", Severity: SevCritical, Group: "nodes", Label: "Zeitplan gescheitert oder verpasst"},
 		{Kind: "node-silent", Severity: SevCritical, Group: "nodes", Label: "Node ohne Lebenszeichen"},
 		{Kind: "node-recovered", Severity: SevInfo, Group: "nodes", Label: "Node meldet sich wieder"},
 		{Kind: "media-recovered", Severity: SevInfo, Group: "nodes", Label: "Sendeweg liefert wieder Medien"},

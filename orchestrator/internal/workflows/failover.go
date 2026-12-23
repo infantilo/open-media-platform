@@ -277,6 +277,7 @@ func (s *Service) promoteStandby(wf Workflow, primaryRole, standbyRole, trigger 
 	// Alle Connections der Primärrolle neu anwenden — identisch zu
 	// rewireAfterRestart, deckt sowohl IS-05-Connect als auch
 	// Crosspoint-Methodenruf ab (beide Fälle laufen durch applyConnection).
+	var failed []Connection
 	for _, conn := range connectionsForTakeover(wf, primaryRole, standbyRole) {
 		// Freshness-Re-Check pro Verbindung — gleicher Grund/gleiches
 		// Live-Fund-Muster wie rewireAfterRestart.stillBacks (service.go,
@@ -293,11 +294,13 @@ func (s *Service) promoteStandby(wf Workflow, primaryRole, standbyRole, trigger 
 
 		fromNode, ok := s.nodeForRole(wf, conn.FromRole)
 		if !ok {
+			failed = append(failed, conn)
 			slog.Warn("workflows: promoteStandby: sender role not ready", "workflow", wf.ID, "connection", conn)
 			continue
 		}
 		toNode, ok := s.nodeForRole(wf, conn.ToRole)
 		if !ok {
+			failed = append(failed, conn)
 			slog.Warn("workflows: promoteStandby: receiver role not ready", "workflow", wf.ID, "connection", conn)
 			continue
 		}
@@ -305,8 +308,15 @@ func (s *Service) promoteStandby(wf Workflow, primaryRole, standbyRole, trigger 
 		err := s.applyConnection(connectCtx, conn, fromNode, toNode, roleNodeType(wf, conn.ToRole))
 		connectCancel()
 		if err != nil {
+			failed = append(failed, conn)
 			slog.Warn("workflows: promoteStandby: reconnect failed", "workflow", wf.ID, "connection", conn, "error", err)
 		}
+	}
+
+	if len(failed) > 0 {
+		safego.Go("workflows.retryConnections", func() {
+			s.retryConnections(wf.ID, primaryRole, standbyRuntime.InstanceID, failed)
+		})
 	}
 
 	// Runtime ist bereits committet (s. früher Persist oben) — hier nur

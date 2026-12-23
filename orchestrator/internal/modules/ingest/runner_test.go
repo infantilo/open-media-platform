@@ -559,7 +559,7 @@ func TestRecorderCrashSavesPartialAndRetriesRestOfWindow(t *testing.T) {
 		t.Fatalf("partial asset must be registered (reviewable): %+v", partial)
 	}
 	e.atSec(14*60 + 6) // Wartezeit zwischen den Versuchen (5 s) abgelaufen
-	e.svc.Step(ctx) // Neuer Rekorder, nimmt in neue Datei auf
+	e.svc.Step(ctx)    // Neuer Rekorder, nimmt in neue Datei auf
 	g = e.job(t, j.ID)
 	if g.State != StRecording || g.FilePath == first {
 		t.Fatalf("second attempt must write a new file: %+v", g)
@@ -853,5 +853,28 @@ func TestSilentRecorderGetsGrace(t *testing.T) {
 	e.svc.Step(ctx)
 	if g := e.job(t, j.ID); g.Attempt == 1 && g.State == StRecording {
 		t.Fatalf("after grace the recording counts as lost: %+v", g)
+	}
+}
+
+// Review M6: fällt der Host während der Vorbereitung aus, wird neu geplant statt auf ihn zu warten.
+func TestHostGoneDuringPreparationReschedules(t *testing.T) {
+	e := newIEnv(t, nil)
+	ctx := context.Background()
+	online := true
+	e.svc.Hosts = func(context.Context) []HostInfo {
+		return []HostInfo{{ID: "local", Label: "lokal", Online: true}, {ID: "h2", Online: online}}
+	}
+	j := e.adhoc(t, 10, 20, nil)
+	if _, err := e.svc.St.Mutate(ctx, j.ID, -1, "test", func(x *Job) (map[string]any, error) {
+		x.State, x.HostID, x.InstanceID = StWaiting, "h2", "old"
+		return nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	online = false
+	e.svc.advance(ctx, j.ID)
+	got, _ := e.svc.St.GetJob(ctx, j.ID)
+	if got.State != StScheduled || got.InstanceID != "" {
+		t.Fatalf("job = %s instance %q, want rescheduled", got.State, got.InstanceID)
 	}
 }

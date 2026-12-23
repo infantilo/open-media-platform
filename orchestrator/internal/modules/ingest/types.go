@@ -31,6 +31,8 @@ var Transitions = statemachine.New([][2]string{
 	{StScheduled, StCancelled},
 	{StScheduled, StFailed},
 	{StWaiting, StStarting},
+	{StWaiting, StScheduled},  // Host während der Vorbereitung ausgefallen (neu planen)
+	{StStarting, StScheduled}, // dito
 	{StWaiting, StFailed},
 	{StWaiting, StCancelled},
 	{StStarting, StRecording},

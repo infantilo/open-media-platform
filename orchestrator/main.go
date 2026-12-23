@@ -261,9 +261,23 @@ func runWhileLeader(ctx context.Context, clusterNode *cluster.Node, fn func(cont
 // Schleifenvariable wiederverwendete dagegen nicht immer.
 func startLeaderSession(ctx context.Context, fn func(context.Context)) func() {
 	loopCtx, cancel := context.WithCancel(ctx)
-	go fn(loopCtx)
-	return cancel
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn(loopCtx)
+	}()
+	// Beenden wartet auf das Ende der Sitzung, damit eine neue nicht neben der alten läuft.
+	return func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(leaderStopWait):
+			slog.Warn("leader session did not end in time")
+		}
+	}
 }
+
+const leaderStopWait = 15 * time.Second
 
 // subscribeWhileLeader hält subject nur abonniert, solange diese
 // Instanz Leader ist — gleiches Gating-Prinzip wie runWhileLeader, aber
@@ -480,13 +494,10 @@ func main() {
 	// Event-Zustellung), Outbox-Relay/TriggerListener werden unten gar
 	// nicht erst gestartet.
 	var processJS jetstream.JetStream
-	if nc != nil {
-		events.SetPublisher(nc)
-		processJS, err = jetstream.New(nc)
-		if err != nil {
-			slog.Error("process: jetstream init failed, continuing without domain event delivery", "error", err)
-			processJS = nil
-		} else if _, err := outbox.EnsureStream(ctx, processJS, jetstream.StreamConfig{
+	// Der Stream kann beim Start (noch) scheitern, z. B. ohne NATS-Quorum: dann weiter versuchen statt die
+	// Ereigniszustellung bis zum nächsten Neustart abzuschalten (Review 2026-12-23 F10).
+	ensureProcessStream := func() error {
+		_, err := outbox.EnsureStream(ctx, processJS, jetstream.StreamConfig{
 			Name:     processEventsStreamName,
 			Subjects: []string{"omp.asset.>", "omp.process.>", "omp.files.>", "omp.alarm.>", "omp.ingest.>"},
 			MaxAge:   processEventsRetention,
@@ -495,8 +506,14 @@ func main() {
 			// Cluster selbst (D14) — Domain-Events überleben denselben
 			// Knotenausfall wie der Rest der Control-Plane.
 			Replicas: 3,
-		}); err != nil {
-			slog.Error("process: jetstream stream setup failed, continuing without domain event delivery", "error", err)
+		})
+		return err
+	}
+	if nc != nil {
+		events.SetPublisher(nc)
+		processJS, err = jetstream.New(nc)
+		if err != nil {
+			slog.Error("process: jetstream init failed, continuing without domain event delivery", "error", err)
 			processJS = nil
 		}
 	}
@@ -1296,6 +1313,12 @@ func main() {
 	// Nachtrag 149) auch ohne Gating korrekt (kein Doppel-Feuern), aber
 	// ungegatet würden N-1 Instanzen bei jedem Tick nutzlos dieselbe
 	// Auswertung wiederholen.
+	workflowAlert := func(kind, workflowID, name, message string) {
+		alertSink.Send(alertsink.Alert{Kind: kind, Severity: "critical", Subject: workflowID, Name: name,
+			Message: "Workflow " + name + ": " + message, Workflows: []alertsink.WorkflowRef{{ID: workflowID, Name: name}}})
+	}
+	workflowSvc.SetAlert(workflowAlert)
+	workflowScheduler.Alert = func(workflowID, name, message string) { workflowAlert("schedule-failed", workflowID, name, message) }
 	go runWhileLeader(ctx, clusterNode, workflowScheduler.Run)
 
 	// Log-Projektor (ARCHITECTURE.md §25.2, UMSETZUNG.md D19) — Raft-
@@ -1514,15 +1537,29 @@ func main() {
 	// Prozess-Ausführung selbst funktionieren unverändert weiter, nur
 	// ohne Event-Zustellung bzw. Event-getriebenen Prozessstart.
 	if processJS != nil {
-		outboxRelay := outbox.NewRelay(outboxStore, processJS)
-		go runWhileLeader(ctx, clusterNode, outboxRelay.Run)
+		go func() {
+			for delay := time.Second; ; delay = min(2*delay, time.Minute) {
+				err := ensureProcessStream()
+				if err == nil {
+					break
+				}
+				slog.Error("process: jetstream stream setup failed, retrying (domain events are queued meanwhile)", "error", err, "retry_in", delay)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(delay):
+				}
+			}
+			outboxRelay := outbox.NewRelay(outboxStore, processJS)
+			go runWhileLeader(ctx, clusterNode, outboxRelay.Run)
 
-		triggerListener := process.NewTriggerListener(processStore, processEngine, processJS, processEventsStreamName)
-		go runWhileLeader(ctx, clusterNode, func(leaderCtx context.Context) {
-			triggerListener.Start()
-			<-leaderCtx.Done()
-			triggerListener.Stop()
-		})
+			triggerListener := process.NewTriggerListener(processStore, processEngine, processJS, processEventsStreamName)
+			go runWhileLeader(ctx, clusterNode, func(leaderCtx context.Context) {
+				triggerListener.Start()
+				<-leaderCtx.Done()
+				triggerListener.Stop()
+			})
+		}()
 	}
 
 	backupSvc := backup.NewService(backup.ParsePatroniNodes(cfg.PatroniNodes), cfg.BackupDir, cfg.BackupKeep).WithExtras(cfg.BackupKeyFiles, cfg.BackupPassphrase, cfg.BackupCopyDir)

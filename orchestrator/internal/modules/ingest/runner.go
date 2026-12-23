@@ -136,6 +136,23 @@ func (s *Service) advance(ctx context.Context, id string) {
 		}
 		s.prepareAndMaybeStart(ctx, j)
 	case StStarting, StWaiting:
+		// Host nach Beginn der Vorbereitung weg: nicht bis zum Ende auf ihn warten, sondern neu zulassen (Review M6).
+		if j.PlannedEnd.After(now) && s.hostGone(ctx, j.HostID) {
+			s.log().Warn("Host der Aufnahme während der Vorbereitung ausgefallen, neu geplant", "job", j.ID, "host", j.HostID)
+			if j.InstanceID != "" {
+				if err := s.Runtime.Teardown(ctx, j.InstanceID); err != nil {
+					s.log().Warn("Rekorder auf dem ausgefallenen Host nicht beendet, Stop vorgemerkt", "job", j.ID, "error", err)
+				}
+			}
+			_, _ = s.St.Mutate(ctx, j.ID, -1, "Host ausgefallen, neu geplant", func(x *Job) (map[string]any, error) {
+				if x.State != StStarting && x.State != StWaiting {
+					return nil, errNoop
+				}
+				x.State, x.InstanceID, x.Error = StScheduled, "", ""
+				return nil, nil
+			})
+			return
+		}
 		if s.retryPending(j.ID, now) {
 			return
 		}

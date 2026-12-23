@@ -318,6 +318,7 @@ type Service struct {
 	unrestored    map[string]int
 	autoRestored  sync.Map        // Workflow\x00Rolle → Zeitpunkt des letzten automatischen Einspielens nach Absturz (statehold.go)
 	posted        map[string]bool // s. markPosted, unter unrestoredMu
+	alert         func(kind, workflowID, name, message string)
 	// stopping: Workflows, deren runStop in diesem Prozess läuft.
 	stopping  sync.Map
 	store     workflowStore
@@ -1795,6 +1796,22 @@ func (s *Service) runRestartRole(runCtx context.Context, wf Workflow, roleName s
 	// kein withRoleSeed).
 	if runCtx.Err() != nil {
 		return // inzwischen gestoppt: nichts Neues starten
+	}
+	// I/O-Karte: die neue Instanz muss auf den reservierten Port (und dessen Host) zeigen (Review 2026-12-23 F11).
+	if role.RequiredIOPort != nil && s.ioPorts != nil {
+		if hostID, portID, found, err := s.ioPorts.GetClaim(wf.ID, roleName); err != nil {
+			slog.Warn("workflows: RestartRole: read io port claim failed", "workflow", wf.ID, "role", roleName, "error", err)
+		} else if found {
+			resolvedHostID = hostID
+			merged := map[string]string{}
+			for k, v := range roleEnv {
+				merged[k] = v
+			}
+			for k, v := range IoPortExtraEnv(role.RequiredIOPort, portID) {
+				merged[k] = v
+			}
+			roleEnv = merged
+		}
 	}
 	inst, err := s.launcher.StartLabeled(role.NodeType, "", resolvedHostID, role.Name, roleEnv)
 	if err != nil {

@@ -336,6 +336,11 @@ func (s *Service) Transition(ctx context.Context, id, to, actor string, confirm 
 }
 
 func (s *Service) effect(ctx context.Context, rt *Runtime, cur Event, to string, confirm bool) error {
+	// Erst bestätigen lassen, dann abbauen: sonst waren Überwachung, Bindungen und Aufzeichnung schon weg, wenn die
+	// Rückfrage kam (Review 2026-12-23 F14).
+	if cur.State == StateLive && to == StateTeardown && !confirm {
+		return ErrConfirm
+	}
 	next := cur
 	next.State = to
 	if to != StateTesting && to != StateLive {
@@ -373,9 +378,6 @@ func (s *Service) effect(ctx context.Context, rt *Runtime, cur Event, to string,
 			return rt.SetConfirmStop(ctx, s, next)
 		}
 	case cur.State == StateLive && to == StateTeardown:
-		if !confirm {
-			return ErrConfirm
-		}
 		if err := rt.Intercom.Teardown(ctx, cur); err != nil {
 			return err
 		}

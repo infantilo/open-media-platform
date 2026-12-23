@@ -39,7 +39,8 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 //go:embed migrations/*.sql
@@ -66,10 +67,12 @@ const migrationLockKey = 84271936
 // zusätzlich ein `Ping()`, damit ein nicht erreichbarer Postgres beim
 // Start sofort auffällt statt erst beim ersten API-Aufruf.
 func Connect(dsn string) (*sql.DB, error) {
-	db, err := sql.Open("pgx", dsn)
+	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("db: open: %w", err)
 	}
+	withTimeouts(cfg)
+	db := stdlib.OpenDB(*cfg)
 	// Pool-Grenzen: ohne Limit öffnet jede parallele Anfrage eine eigene
 	// Verbindung und kann Postgres' max_connections (Standard 100) ausreizen.
 	db.SetMaxOpenConns(envInt("OMP_DB_MAX_OPEN_CONNS", 40))
@@ -80,6 +83,26 @@ func Connect(dsn string) (*sql.DB, error) {
 		return nil, fmt.Errorf("db: ping: %w", err)
 	}
 	return db, nil
+}
+
+// withTimeouts setzt Grenzen für Verbindungsaufbau, Abfragen und Sperren, sonst blockiert eine hängende Datenbank
+// z. B. Instanzliste und Stop für immer (Review 2026-12-23). Angaben in der DSN haben Vorrang;
+// OMP_DB_STATEMENT_TIMEOUT_MS=0 schaltet die Abfragegrenze ab.
+func withTimeouts(cfg *pgx.ConnConfig) {
+	if cfg.ConnectTimeout == 0 {
+		cfg.ConnectTimeout = 5 * time.Second
+	}
+	set := func(name string, ms int) {
+		if _, ok := cfg.RuntimeParams[name]; !ok && ms > 0 {
+			cfg.RuntimeParams[name] = strconv.Itoa(ms)
+		}
+	}
+	statement := 60000
+	if v, err := strconv.Atoi(os.Getenv("OMP_DB_STATEMENT_TIMEOUT_MS")); err == nil {
+		statement = v
+	}
+	set("statement_timeout", statement)
+	set("lock_timeout", min(statement, 15000))
 }
 
 // Migrate wendet alle noch nicht angewendeten Dateien aus migrations/
@@ -100,6 +123,11 @@ func Migrate(db *sql.DB) error {
 		return fmt.Errorf("db: acquire connection: %w", err)
 	}
 	defer conn.Close()
+	// Migrationen und das Warten auf die Migrationssperre dürfen länger dauern als eine Abfrage.
+	if _, err := conn.ExecContext(ctx, `SET statement_timeout = 0; SET lock_timeout = 0`); err != nil {
+		return fmt.Errorf("db: migration timeouts: %w", err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, `RESET statement_timeout; RESET lock_timeout`) }()
 
 	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock($1)`, migrationLockKey); err != nil {
 		return fmt.Errorf("db: acquire migration lock: %w", err)
