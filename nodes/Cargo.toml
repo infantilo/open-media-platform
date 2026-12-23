@@ -58,6 +58,7 @@ members = [
     "omp-intercom",
     "omp-subtitle-asr",
     "omp-sign-avatar",
+    "omp-virtual-studio",
     "omp-lowlat-mixer",
     "omp-normalizer",
     "omp-contribution",
@@ -78,4 +79,7 @@ opt-level = 3
 opt-level = 3
 # Gebärdensprach-Avatar: Rasterizer-Schleifen (Dreiecke/Auflösen) im Debug-Profil unbrauchbar langsam.
 [profile.dev.package.omp-sign-avatar]
+opt-level = 3
+# Virtuelles Studio: Stanz- und Mischschleifen je Pixel, dazu das kleine Personen-Netz.
+[profile.dev.package.omp-virtual-studio]
 opt-level = 3

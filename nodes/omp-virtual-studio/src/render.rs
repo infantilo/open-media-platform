@@ -1,0 +1,407 @@
+//! Ein Bild von `v210` nach `v210`: Matte → Hintergrund → Zusammensetzen → Vordergrund, zeilenweise auf einem Thread.
+
+use std::sync::Arc;
+
+use omp_mediaio::v210::stride;
+
+use crate::key::{self, KeyColor, KeyConst, KeyParams, Matte, PLATE_H, PLATE_W, Plate, Scratch};
+use crate::person::Person;
+use crate::rows::{Row, pack, unpack};
+use crate::scene::{Compositor, Layer, Placed, Pose, lerp_rows, sample_row};
+use crate::settings::Settings;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Quelle unverändert durchreichen.
+    Bypass,
+    Chroma,
+    Person,
+}
+
+/// Alles, was das Aussehen bestimmt (ein unveränderlicher Stand je Bild).
+#[derive(Clone)]
+pub struct Look {
+    pub mode: Mode,
+    pub key: KeyParams,
+    pub plate: Option<Arc<Plate>>,
+    /// Matte in voller statt halber Zeilenzahl.
+    pub fine: bool,
+    /// Glättungsdurchgänge der Matte.
+    pub smooth: u32,
+    /// Nutzfeld: links, rechts, oben, unten (Bruchteile); außerhalb ist immer Hintergrund.
+    pub crop: [f32; 4],
+    pub person_every: u32,
+    pub person_softness: f32,
+    pub person_shrink: f32,
+    /// Weichgezeichnetes Livebild (0…1) statt der Bildebenen.
+    pub live_blur: Option<f32>,
+    pub back: Option<Placed>,
+    pub middle: Option<Placed>,
+    pub front: Option<Placed>,
+    /// Ändert sich, sobald eine Ebene getauscht oder versetzt wurde.
+    pub version: u64,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Look {
+            mode: Mode::Chroma,
+            key: KeyParams::default(),
+            plate: None,
+            fine: false,
+            smooth: 1,
+            crop: [0.0; 4],
+            person_every: 1,
+            person_softness: 0.5,
+            person_shrink: 0.3,
+            live_blur: None,
+            back: None,
+            middle: None,
+            front: None,
+            version: 0,
+        }
+    }
+}
+
+/// Holt eine Ebene: (Bildname, mit Deckkraft, Weichzeichnung 0…1).
+pub type LayerSource<'a> = &'a mut dyn FnMut(&str, bool, f32) -> Option<Arc<Layer>>;
+
+/// Name des Hintergrunds „weichgezeichnetes Livebild“.
+pub const LIVE_BLUR: &str = "live:blur";
+
+impl Look {
+    pub fn from_settings(s: &Settings, layers: LayerSource) -> Look {
+        let p = |n: &str| s.num(n) / 100.0;
+        let live_blur = (s.text("background.image") == LIVE_BLUR).then(|| p("background.blur"));
+        let mut place = |image: &str, alpha, blur, depth, floor| {
+            let name = s.text(image);
+            (!name.is_empty() && live_blur.is_none()).then(|| layers(name, alpha, blur)).flatten().map(|layer| Placed { layer, depth, floor })
+        };
+        Look {
+            mode: match s.text("mode") {
+                "person" => Mode::Person,
+                "bypass" => Mode::Bypass,
+                _ => Mode::Chroma,
+            },
+            key: s.key(),
+            plate: s.plate.clone(),
+            fine: s.text("matte.quality") == "full",
+            smooth: s.num("matte.smooth") as u32,
+            crop: [p("crop.left"), p("crop.right"), p("crop.top"), p("crop.bottom")],
+            person_every: s.num("person.every") as u32,
+            person_softness: p("person.softness"),
+            person_shrink: p("person.shrink"),
+            live_blur,
+            back: place("background.image", false, p("background.blur"), p("background.depth"), p("background.floor")),
+            middle: place("set.image", true, 0.0, p("set.depth"), p("set.floor")),
+            front: place("front.image", true, 0.0, -p("front.depth"), 1.0),
+            version: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Program,
+    Source,
+    /// Weiß = Person, Schwarz = Hintergrund.
+    Matte,
+}
+
+pub struct Renderer {
+    w: usize,
+    h: usize,
+    row: Row,
+    scratch: Scratch,
+    pub matte: Matte,
+    comp: Compositor,
+    /// Örtliche Werte der Wand: Helligkeit, Sättigung, Kehrwert der Sättigung.
+    wall: [Vec<f32>; 3],
+    blur: LiveBlur,
+}
+
+/// Verbrauchte Rechenzeit des laufenden Threads in Millisekunden (ohne Wartezeit durch andere Prozesse).
+pub fn thread_cpu_ms() -> f64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: gültiger Zeiger auf eine lokale Struktur.
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
+}
+
+/// So viele Zeilen teilen sich die örtlichen Werte der Wandaufnahme (das Raster ist viel gröber).
+const PLATE_STEP: usize = 8;
+
+impl Renderer {
+    pub fn new(w: usize, h: usize) -> Renderer {
+        let n = w / 2;
+        Renderer {
+            w,
+            h,
+            row: Row::new(w),
+            scratch: Scratch::new(w),
+            matte: Matte::default(),
+            comp: Compositor::new(w, h),
+            wall: std::array::from_fn(|_| vec![1.0; n]),
+            blur: LiveBlur::default(),
+        }
+    }
+
+    fn set_wall(&mut self, look: &Look, k: &KeyConst, y: usize) {
+        let [yk, len, inv] = &mut self.wall;
+        match &look.plate {
+            Some(p) if y.is_multiple_of(PLATE_STEP) => p.fill_row((y as f32 + PLATE_STEP as f32 * 0.5) / self.h as f32, yk, len, inv),
+            None if y == 0 => {
+                yk.fill(k.ky);
+                len.fill(k.len);
+                inv.fill(1.0 / k.len);
+            }
+            _ => {}
+        }
+    }
+
+    /// Rechnet ein Bild. `person` wird nur in [`Mode::Person`] gebraucht; fehlt sie dort, ist nur der Hintergrund zu sehen.
+    pub fn frame(&mut self, src: &[u8], dst: &mut [u8], look: &Look, pose: &Pose, person: Option<&mut Person>) {
+        let (w, h, st) = (self.w, self.h, stride(self.w));
+        assert!(src.len() >= st * h && dst.len() >= st * h);
+        let mut key = look.key;
+        if let Some(p) = &look.plate {
+            key.color = p.color;
+        }
+        let k = KeyConst::new(&key);
+        match (look.mode, person) {
+            (Mode::Chroma, _) => {
+                let rows = if look.fine { 1 } else { 2 };
+                self.matte.resize(w / 2, h / rows);
+                for y in 0..h / rows {
+                    self.set_wall(look, &k, y * rows);
+                    unpack(&src[y * rows * st..], &mut self.row, w);
+                    let n = w / 2;
+                    key::matte_row(&self.row.u[..n], &self.row.v[..n], &self.wall[2], &k, &mut self.matte.data[y * n..(y + 1) * n]);
+                }
+            }
+            (Mode::Person, Some(p)) => p.matte(src, st, w, h, look.person_every, look.person_softness, look.person_shrink, &mut self.row, &mut self.matte),
+            // Ohne Erkennung nie den echten Raum zeigen: überall Hintergrund.
+            (Mode::Person, None) => {
+                self.matte.resize(w / 2, h / 2);
+                self.matte.data.fill(255);
+            }
+            (Mode::Bypass, _) => {
+                dst[..st * h].copy_from_slice(&src[..st * h]);
+                return;
+            }
+        }
+        for _ in 0..look.smooth {
+            self.matte.smooth();
+        }
+        self.matte.crop(look.crop[0], look.crop[1], look.crop[2], look.crop[3]);
+
+        if let Some(amount) = look.live_blur {
+            self.blur.fill(src, w, h, amount, &self.matte, &mut self.row, self.comp.back_mut());
+        } else {
+            let layers: Vec<&Placed> = look.back.iter().chain(&look.middle).collect();
+            self.comp.prepare(&layers, pose, look.version);
+        }
+
+        let half = self.matte.h < h;
+        for y in 0..h {
+            unpack(&src[y * st..], &mut self.row, w);
+            // Halbe Zeilenzahl: gerade Zeilen treffen die Matte, ungerade liegen dazwischen.
+            let (m0, m1, t) = if half { (y / 2, y / 2 + y % 2, (y % 2) as f32 * 0.5) } else { (y, y, 0.0) };
+            key::matte_lerp(self.matte.row(m0), self.matte.row(m1), t, &mut self.scratch.b);
+            let r = &mut self.row;
+            if look.mode == Mode::Chroma {
+                let [yk, len, inv] = &mut self.wall;
+                match &look.plate {
+                    Some(p) if y.is_multiple_of(PLATE_STEP) => p.fill_row((y as f32 + PLATE_STEP as f32 * 0.5) / h as f32, yk, len, inv),
+                    _ => {}
+                }
+                let bg = self.comp.back(y);
+                key::chroma(&r.y, &mut r.u, &mut r.v, &bg.u, &bg.v, yk, len, &k, &mut self.scratch);
+                key::luma(&mut r.y, &bg.y, &mut self.scratch);
+            } else {
+                let bg = self.comp.back(y);
+                key::blend(&mut r.y, &mut r.u, &mut r.v, &bg.y, &bg.u, &bg.v, &mut self.scratch);
+            }
+            if let (Some(f), None) = (&look.front, look.live_blur) {
+                self.comp.draw(f, pose, y, &mut self.row);
+            }
+            pack(&self.row, &mut dst[y * st..(y + 1) * st], w);
+        }
+    }
+
+    /// Verkleinertes Kontrollbild (I420, Zeilen dicht) mit Breite `w / n`; `n` so gewählt, dass die Breite ≤ 480 bleibt.
+    pub fn preview(&mut self, frame: &[u8], view: View) -> (usize, usize, Vec<u8>) {
+        let n = self.w.div_ceil(480).next_multiple_of(2);
+        // Vielfache von 8: Zeilen ohne Auffüllung, auch in halber Farbauflösung.
+        let (pw, ph) = ((self.w / n) & !7, (self.h / n) & !1);
+        let mut out = vec![128u8; pw * ph * 3 / 2];
+        let (py, pc) = out.split_at_mut(pw * ph);
+        let (pu, pv) = pc.split_at_mut(pw * ph / 4);
+        let st = stride(self.w);
+        for y in 0..ph {
+            let sy = y * n + n / 2;
+            let line = &mut py[y * pw..(y + 1) * pw];
+            if view == View::Matte {
+                if self.matte.h == 0 {
+                    continue;
+                }
+                let m = self.matte.row(sy * self.matte.h / self.h);
+                // Videobereich 16…235
+                line.iter_mut().enumerate().for_each(|(x, o)| *o = (235 - (m[(x * n + n / 2) / 2] as u32 * 219 / 255)) as u8);
+                continue;
+            }
+            unpack(&frame[sy * st..], &mut self.row, self.w);
+            let mean = |p: &[u16]| (p.iter().map(|v| *v as u32).sum::<u32>() / p.len() as u32 / 4) as u8;
+            line.iter_mut().zip(self.row.y.chunks_exact(n)).for_each(|(o, p)| *o = mean(p));
+            if y % 2 == 0 {
+                let r = y / 2 * (pw / 2)..(y / 2 + 1) * (pw / 2);
+                pu[r.clone()].iter_mut().zip(self.row.u.chunks_exact(n)).for_each(|(o, p)| *o = mean(p));
+                pv[r].iter_mut().zip(self.row.v.chunks_exact(n)).for_each(|(o, p)| *o = mean(p));
+            }
+        }
+        (pw, ph, out)
+    }
+
+    /// Mittlere Farbe um einen Bildpunkt (0…1), Feld von etwa 1,5 % der Bildbreite.
+    pub fn pick(&mut self, src: &[u8], x: f32, y: f32) -> KeyColor {
+        let r = (self.w / 128).max(2);
+        let cx = ((x.clamp(0.0, 1.0) * self.w as f32) as usize).clamp(r, self.w - r);
+        let cy = ((y.clamp(0.0, 1.0) * self.h as f32) as usize).clamp(r, self.h - r);
+        self.mean(src, cx - r..cx + r, cy - r..cy + r, 1)
+    }
+
+    fn mean(&mut self, src: &[u8], xs: std::ops::Range<usize>, ys: std::ops::Range<usize>, step: usize) -> KeyColor {
+        let (mut s, mut n) = ([0u64; 3], 0u64);
+        for y in ys.step_by(step) {
+            unpack(&src[y * stride(self.w)..], &mut self.row, self.w);
+            s[0] += self.row.y[xs.clone()].iter().map(|v| *v as u64).sum::<u64>();
+            let c = xs.start / 2..xs.end / 2;
+            s[1] += 2 * self.row.u[c.clone()].iter().map(|v| *v as u64).sum::<u64>();
+            s[2] += 2 * self.row.v[c].iter().map(|v| *v as u64).sum::<u64>();
+            n += (xs.end - xs.start) as u64;
+        }
+        let f = |v: u64| v as f32 / n.max(1) as f32;
+        KeyColor { y: f(s[0]), cb: f(s[1]), cr: f(s[2]) }
+    }
+
+    /// Mittelwerte im Raster der Wandaufnahme.
+    pub fn cells(&mut self, src: &[u8]) -> Vec<KeyColor> {
+        let (w, h) = (self.w, self.h);
+        (0..PLATE_W * PLATE_H)
+            .map(|i| {
+                let (x, y) = (i % PLATE_W, i / PLATE_W);
+                self.mean(src, (x * w / PLATE_W) & !1..((x + 1) * w / PLATE_W) & !1, y * h / PLATE_H..(y + 1) * h / PLATE_H, 6)
+            })
+            .collect()
+    }
+}
+
+/// Weichgezeichnetes Livebild ohne Grünwand: Achtelgröße, mit der Matte gewichtet (die Person färbt nicht in den Hintergrund).
+#[derive(Default)]
+struct LiveBlur {
+    planes: [Vec<f32>; 4],
+    small: [Vec<u16>; 3],
+    line: Vec<u16>,
+    boxes: crate::person::Boxes,
+}
+
+impl LiveBlur {
+    #[allow(clippy::too_many_arguments)]
+    fn fill(&mut self, src: &[u8], w: usize, h: usize, amount: f32, matte: &Matte, row: &mut Row, out: &mut [Row]) {
+        let (sw, sh, st) = (w / 8, h / 8, stride(w));
+        let n = sw * sh;
+        self.planes.iter_mut().for_each(|p| p.resize(n, 0.0));
+        for y in 0..sh {
+            unpack(&src[(y * 8 + 4) * st..], row, w);
+            let m = matte.row((y * 8 + 4) * matte.h / h);
+            for x in 0..sw {
+                let g = 0.02 + m[x * 4 + 2] as f32;
+                let at = y * sw + x;
+                self.planes[0][at] = row.y[x * 8..x * 8 + 8].iter().map(|v| *v as u32).sum::<u32>() as f32 / 8.0 * g;
+                self.planes[1][at] = row.u[x * 4..x * 4 + 4].iter().map(|v| *v as u32).sum::<u32>() as f32 / 4.0 * g;
+                self.planes[2][at] = row.v[x * 4..x * 4 + 4].iter().map(|v| *v as u32).sum::<u32>() as f32 / 4.0 * g;
+                self.planes[3][at] = g;
+            }
+        }
+        let r = ((amount.clamp(0.0, 1.0) * sw as f32 / 14.0) as usize).max(1);
+        for p in &mut self.planes {
+            for _ in 0..2 {
+                self.boxes.mean(p, sw, sh, r);
+            }
+        }
+        for c in 0..3 {
+            self.small[c].resize(n, 0);
+            for i in 0..n {
+                self.small[c][i] = (self.planes[c][i] / self.planes[3][i] + 0.5) as u16;
+            }
+        }
+        self.line.resize(sw, 0);
+        for (y, o) in out.iter_mut().enumerate().take(h) {
+            let p = ((y as f32 + 0.5) / 8.0 - 0.5).clamp(0.0, sh as f32 - 1.0);
+            let (y0, y1, f) = (p as usize, (p as usize + 1).min(sh - 1), (p.fract() * 256.0) as u32);
+            for (c, (o, step)) in [(&mut o.y[..w], 0.125), (&mut o.u[..w / 2], 0.25), (&mut o.v[..w / 2], 0.25)].into_iter().enumerate() {
+                let s = &self.small[c];
+                lerp_rows(&s[y0 * sw..][..sw], &s[y1 * sw..][..sw], f, &mut self.line);
+                sample_row(&self.line, 0.5 * step - 0.5, step, o);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Testbild: grüne Wand, in der Mitte ein hautfarbenes Rechteck.
+    fn picture(w: usize, h: usize) -> Vec<u8> {
+        let c = KeyColor::default();
+        let mut out = vec![0u8; stride(w) * h];
+        let mut r = Row::new(w);
+        for y in 0..h {
+            for x in 0..w {
+                let person = (w / 4..3 * w / 4).contains(&x) && y >= h / 4;
+                r.y[x] = if person { 600 } else { c.y as u16 };
+                r.u[x / 2] = if person { 450 } else { c.cb as u16 };
+                r.v[x / 2] = if person { 590 } else { c.cr as u16 };
+            }
+            pack(&r, &mut out[y * stride(w)..][..stride(w)], w);
+        }
+        out
+    }
+    fn pixel(f: &[u8], w: usize, x: usize, y: usize) -> (u16, u16, u16) {
+        let mut r = Row::new(w);
+        unpack(&f[y * stride(w)..], &mut r, w);
+        (r.y[x], r.u[x / 2], r.v[x / 2])
+    }
+
+    #[test]
+    fn ganzes_bild_in_beiden_aufloesungen_der_matte() {
+        for (w, h) in [(640, 480), (1280, 720)] {
+            let src = picture(w, h);
+            let mut dst = vec![0u8; src.len()];
+            let back = Placed { layer: Arc::new(Layer::from_fn(w, h, false, |_, _| [0.2, 0.3, 0.6, 1.0])), depth: 1.0, floor: 1.0 };
+            let want = (back.layer.y[0], back.layer.u[0], back.layer.v[0]);
+            for fine in [false, true] {
+                let look = Look { back: Some(back.clone()), fine, ..Default::default() };
+                let mut r = Renderer::new(w, h);
+                r.frame(&src, &mut dst, &look, &Pose::default(), None);
+                let near = |a: (u16, u16, u16), b: (u16, u16, u16)| a.0.abs_diff(b.0) <= 1 && a.1.abs_diff(b.1) <= 1 && a.2.abs_diff(b.2) <= 1;
+                assert!(near(pixel(&dst, w, 10, h / 2), want), "{:?} statt {want:?}", pixel(&dst, w, 10, h / 2));
+                assert_eq!(pixel(&dst, w, w / 2, h / 2), (600, 450, 590));
+                let (_, _, area) = r.matte.centroid().unwrap();
+                assert!((area - 0.375).abs() < 0.03, "{area}");
+            }
+            let mut r = Renderer::new(w, h);
+            r.frame(&src, &mut dst, &Look { mode: Mode::Bypass, ..Default::default() }, &Pose::default(), None);
+            assert!(dst == src, "Umgehung ist bitgleich");
+            let blur = Look { mode: Mode::Person, live_blur: Some(0.5), ..Default::default() };
+            r.frame(&src, &mut dst, &blur, &Pose::default(), None);
+            assert!(r.matte.data.iter().all(|m| *m == 255), "ohne Erkennung bleibt niemand scharf stehen");
+            let p = r.pick(&src, 0.05, 0.5);
+            assert!((p.y - KeyColor::default().y).abs() < 1.0 && (p.cb - 340.0).abs() < 1.0);
+            assert!(Plate::from_cells(&r.cells(&src), 120.0).is_ok());
+            let (pw, ph, i420) = r.preview(&src, View::Source);
+            assert!(pw <= 480 && i420.len() == pw * ph * 3 / 2);
+        }
+    }
+}

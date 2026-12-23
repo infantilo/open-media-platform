@@ -2061,6 +2061,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "omp-virtual-studio"
+version = "0.1.0"
+dependencies = [
+ "gstreamer",
+ "gstreamer-app",
+ "libc",
+ "omp-mediaio",
+ "omp-node-sdk",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "omp-webrtc-gateway"
 version = "0.1.0"
 dependencies = [

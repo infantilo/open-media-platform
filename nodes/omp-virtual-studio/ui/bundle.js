@@ -1,0 +1,336 @@
+// Bedienfeld von omp-virtual-studio: Kontrollbild (Programm / Kamera / Matte) mit Farbwahl per Klick, Freistellen, Studio-Ebenen,
+// Kamerabewegung, Voreinstellungen. Regler wirken sofort; Voreinstellungen werden nur mit „Speichern“ geschrieben.
+// Generische Node-Proxy-API; eigenes Mini-T() (Sprache aus <html lang>).
+const T = (() => {
+  const D = {
+    de: {
+      program: "Programm", source: "Kamera", matte: "Matte", noPicture: "kein Bild", viewHint: "Nur das Kontrollbild; der Ausgang zeigt immer das Programm.",
+      mode: "Betriebsart", "mode.chroma": "Farbwand", "mode.person": "Ohne Wand", "mode.bypass": "Umgehen",
+      noModel: "Modelldatei der Personenerkennung fehlt (make studio-model)",
+      key: "Freistellen", pick: "Farbe aus dem Bild wählen", picking: "In das Bild auf die Wand klicken", auto: "Automatisch",
+      plate: "Leere Wand aufnehmen", plateOn: "Wandaufnahme löschen", plateHint: "Leere Wand aufnehmen gleicht ungleiches Licht aus. Dafür muss die Person aus dem Bild sein.",
+      "key.tolerance": "Toleranz", "key.softness": "Weichheit", "key.spill": "Farbstich entfernen", "key.shadow": "Schatten übernehmen",
+      "key.range": "Farbwinkel", "key.spillRange": "Farbwinkel Farbstich", "matte.smooth": "Matte glätten", fine: "Matte in voller Auflösung", more: "Weitere Regler",
+      "crop.left": "Links", "crop.right": "Rechts", "crop.top": "Oben", "crop.bottom": "Unten", crop: "Rand abdecken",
+      "person.softness": "Weichheit der Kante", "person.shrink": "Kante nach innen", "person.every": "Erkennung jedes n-te Bild (0 = automatisch)",
+      studio: "Studio", "background.image": "Hintergrund", "set.image": "Kulisse", "front.image": "Vordergrund", none: "— leer —",
+      "background.blur": "Unschärfe", "background.depth": "Tiefe", "background.floor": "Bodenlinie", "set.depth": "Tiefe", "set.floor": "Bodenlinie", "front.depth": "Nähe",
+      "scene.margin": "Bewegungsreserve", imgHint: "Eigene Bilder (PNG, JPEG) in den Medienordner hochladen (Dateien); Kulisse und Vordergrund als PNG mit Transparenz.",
+      "builtin:skyline": "Stadt am Abend", "builtin:neutral": "Neutral", "builtin:grid": "Raster (Einrichten)", "builtin:window": "Fensterwand", "builtin:desk": "Pult", "live:blur": "Kamerabild, unscharf",
+      camera: "Kamera", "camera.source": "Bewegung", manual: "Von Hand", drift: "Langsam pendeln", person: "Folgt der Person", tracking: "Kameradaten (UDP)",
+      "camera.x": "Seitlich", "camera.y": "Höhe", "camera.zoom": "Zoom", "camera.time": "Fahrzeit", "camera.amount": "Stärke", "camera.period": "Dauer", center: "Mitte", padHint: "Ziehen: Kamera bewegen",
+      "tracking.port": "UDP-Port", "tracking.camera": "Kameranummer (0 = jede)", "tracking.delayMs": "Verzögerung", "tracking.fovWide": "Bildwinkel weit", "tracking.fovTele": "Bildwinkel tele",
+      "tracking.rawWide": "Zoomwert weit", "tracking.rawTele": "Zoomwert tele", "tracking.distance": "Abstand zur Person", reference: "Jetzige Lage als Bezug", trackOn: "Daten kommen an", trackOff: "keine Daten",
+      presets: "Voreinstellungen", name: "Name", save: "Speichern", recall: "Abrufen", del: "Löschen", delAsk: "Voreinstellung „{n}“ löschen?", overwrite: "Voreinstellung „{n}“ überschreiben?", noPresets: "Noch keine gespeichert.",
+      cpu: "{ms} ms je Bild · {p} % eines Kerns · {d} Bilder ausgelassen", idle: "Sparbetrieb: niemand sieht zu", fail: "Fehler: {d}", reset: "Doppelklick: Vorgabe",
+    },
+    en: {
+      program: "Program", source: "Camera", matte: "Matte", noPicture: "no picture", viewHint: "Monitor only; the output always carries the program.",
+      mode: "Mode", "mode.chroma": "Colour screen", "mode.person": "No screen", "mode.bypass": "Bypass",
+      noModel: "Model file for person detection is missing (make studio-model)",
+      key: "Key", pick: "Pick colour from picture", picking: "Click the screen in the picture", auto: "Automatic",
+      plate: "Capture empty screen", plateOn: "Remove screen capture", plateHint: "Capturing the empty screen evens out uneven light. The person must be out of the picture.",
+      "key.tolerance": "Tolerance", "key.softness": "Softness", "key.spill": "Remove spill", "key.shadow": "Keep shadows",
+      "key.range": "Hue angle", "key.spillRange": "Spill hue angle", "matte.smooth": "Smooth matte", fine: "Full-resolution matte", more: "More controls",
+      "crop.left": "Left", "crop.right": "Right", "crop.top": "Top", "crop.bottom": "Bottom", crop: "Mask edges",
+      "person.softness": "Edge softness", "person.shrink": "Pull edge in", "person.every": "Detect every nth frame (0 = automatic)",
+      studio: "Studio", "background.image": "Background", "set.image": "Set", "front.image": "Foreground", none: "— empty —",
+      "background.blur": "Blur", "background.depth": "Depth", "background.floor": "Floor line", "set.depth": "Depth", "set.floor": "Floor line", "front.depth": "Closeness",
+      "scene.margin": "Movement reserve", imgHint: "Upload your own pictures (PNG, JPEG) to the media folder (Files); set and foreground as PNG with transparency.",
+      "builtin:skyline": "City at dusk", "builtin:neutral": "Neutral", "builtin:grid": "Grid (set-up)", "builtin:window": "Window wall", "builtin:desk": "Desk", "live:blur": "Camera picture, blurred",
+      camera: "Camera", "camera.source": "Movement", manual: "Manual", drift: "Slow drift", person: "Follows the person", tracking: "Camera data (UDP)",
+      "camera.x": "Sideways", "camera.y": "Height", "camera.zoom": "Zoom", "camera.time": "Travel time", "camera.amount": "Amount", "camera.period": "Period", center: "Centre", padHint: "Drag to move the camera",
+      "tracking.port": "UDP port", "tracking.camera": "Camera number (0 = any)", "tracking.delayMs": "Delay", "tracking.fovWide": "Angle wide", "tracking.fovTele": "Angle tele",
+      "tracking.rawWide": "Zoom value wide", "tracking.rawTele": "Zoom value tele", "tracking.distance": "Distance to person", reference: "Use current position as reference", trackOn: "data arriving", trackOff: "no data",
+      presets: "Presets", name: "Name", save: "Save", recall: "Recall", del: "Delete", delAsk: "Delete preset “{n}”?", overwrite: "Overwrite preset “{n}”?", noPresets: "None saved yet.",
+      cpu: "{ms} ms per frame · {p} % of one core · {d} frames skipped", idle: "Saving power: nobody is watching", fail: "Error: {d}", reset: "Double-click: default",
+    },
+  };
+  const lang = document.documentElement.lang === "en" ? "en" : "de";
+  return (k, p) => {
+    let s = D[lang][k] ?? D.de[k] ?? k;
+    if (p) for (const x in p) s = s.split("{" + x + "}").join(p[x]);
+    return s;
+  };
+})();
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+
+// [min, max, Schritt, Vorgabe, Einheit] — Grenzen wie im Node (src/settings.rs).
+const N = {
+  "key.tolerance": [0, 100, 1, 35, "%"], "key.softness": [2, 100, 1, 80, "%"], "key.spill": [0, 100, 1, 100, "%"], "key.shadow": [0, 100, 1, 50, "%"],
+  "key.range": [30, 170, 1, 120, "°"], "key.spillRange": [30, 175, 1, 165, "°"], "matte.smooth": [0, 3, 1, 1, ""],
+  "crop.left": [0, 100, 1, 0, "%"], "crop.right": [0, 100, 1, 0, "%"], "crop.top": [0, 100, 1, 0, "%"], "crop.bottom": [0, 100, 1, 0, "%"],
+  "person.softness": [10, 100, 1, 50, "%"], "person.shrink": [0, 100, 1, 30, "%"], "person.every": [0, 4, 1, 0, ""],
+  "background.blur": [0, 100, 1, 15, "%"], "background.depth": [0, 100, 1, 100, "%"], "background.floor": [10, 100, 1, 100, "%"],
+  "set.depth": [0, 100, 1, 45, "%"], "set.floor": [10, 100, 1, 78, "%"], "front.depth": [0, 100, 1, 30, "%"], "scene.margin": [0, 50, 1, 20, "%"],
+  "camera.x": [-100, 100, 1, 0, "%"], "camera.y": [-100, 100, 1, 0, "%"], "camera.zoom": [100, 300, 1, 100, "%"], "camera.time": [0, 20, 0.1, 1.5, "s"],
+  "camera.amount": [0, 100, 1, 50, "%"], "camera.period": [5, 120, 1, 30, "s"], "tracking.delayMs": [0, 1000, 5, 80, "ms"],
+};
+
+const STYLE = `
+  :host { display: block; position: relative; font-family: system-ui, sans-serif; color: #e6e6e6; font-size: 12px;
+    --bg: #1b1b1d; --bg2: #232326; --bg3: #2c2c30; --bd: #3a3a40; --mut: #9a9aa2; --acc: #4a90d9; --err: #c74444; }
+  * { box-sizing: border-box; }
+  button, input, select { font: inherit; color: inherit; border: 1px solid var(--bd); border-radius: 0; }
+  button { cursor: pointer; background: var(--bg3); padding: 6px 10px; }
+  button:hover:not(:disabled) { border-color: var(--acc); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+  input[type=number], input[type=text], select { background: var(--bg); padding: 4px 6px; min-width: 0; width: 100%; }
+  input[type=range] { width: 100%; accent-color: var(--acc); margin: 0; }
+  .banner { display: none; position: absolute; top: 4px; left: 4px; right: 4px; z-index: 20; padding: 5px 8px; background: var(--err); color: #fff; pointer-events: none; }
+  .banner.show { display: block; }
+  .cols { display: grid; grid-template-columns: minmax(300px, 480px) minmax(300px, 1fr); gap: 12px; align-items: start; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  .mon { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--bd); }
+  .mon img { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .mon.pick { cursor: crosshair; outline: 2px solid var(--acc); }
+  .mon .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--mut); }
+  .tip { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: #000a; text-align: center; visibility: hidden; }
+  .pick .tip { visibility: visible; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .seg { display: flex; } .seg button { flex: 1; } .seg button + button { border-left: 0; }
+  .meta { color: var(--mut); min-height: 16px; font-variant-numeric: tabular-nums; }
+  .note { color: #e0a94a; min-height: 32px; }
+  .box { border: 1px solid var(--bd); background: var(--bg2); padding: 8px 10px; margin-bottom: 8px; }
+  .box h4 { margin: 0 0 6px; font-size: 11px; color: var(--mut); font-weight: 600; }
+  .sl { display: grid; grid-template-columns: 130px 1fr 58px; gap: 8px; align-items: center; min-height: 24px; }
+  .sl span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--mut); }
+  .fld { display: grid; grid-template-columns: 130px 1fr; gap: 8px; align-items: center; min-height: 28px; }
+  .sw { width: 28px; height: 28px; border: 1px solid var(--bd); }
+  .pad { position: relative; aspect-ratio: 16 / 9; width: 180px; background: var(--bg); border: 1px solid var(--bd); touch-action: none; cursor: grab; }
+  .pad::before, .pad::after { content: ""; position: absolute; background: var(--bd); }
+  .pad::before { left: 50%; top: 0; bottom: 0; width: 1px; } .pad::after { top: 50%; left: 0; right: 0; height: 1px; }
+  .dot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--acc); pointer-events: none; z-index: 1; }
+  .cam { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: start; }
+  details > summary { cursor: pointer; color: var(--mut); padding: 4px 0; }
+  .hint { color: var(--mut); margin: 6px 0 0; }
+  .pre { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .pre > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [hidden] { display: none !important; }
+`;
+
+// Rückfrage in der Optik der Shell.
+const ask = (shadow, text) => new Promise((done) => {
+  const end = (v) => { d.close(); d.remove(); done(v); };
+  const d = h("dialog", { style: "background:#232326;color:inherit;border:1px solid #3a3a40;border-radius:0;padding:14px;max-width:360px", oncancel: () => end(false) },
+    h("p", { style: "margin:0 0 12px" }, text), h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { onclick: () => end(false) }, document.documentElement.lang === "en" ? "Cancel" : "Abbrechen"), h("button", { class: "on", onclick: () => end(true) }, "OK")));
+  shadow.append(d); d.showModal();
+});
+
+class OmpVirtualStudioPanel extends HTMLElement {
+  connectedCallback() {
+    if (this.shadowRoot) return this._start();
+    const base = `/api/v1/nodes/${this.getAttribute("node-id")}`;
+    const shadow = this.attachShadow({ mode: "open" });
+    const json = { "Content-Type": "application/json" };
+    const banner = h("div", { class: "banner" });
+    let bt = null;
+    const show = (d) => { banner.textContent = T("fail", { d }); banner.classList.add("show"); clearTimeout(bt); bt = setTimeout(() => banner.classList.remove("show"), 6000); };
+    const errText = async (r) => { const t = await r.text().catch(() => ""); try { return JSON.parse(t).error || t || r.status; } catch { return t || r.status; } };
+    const call = async (m, body) => {
+      const r = await fetch(`${base}/methods/${m}`, { method: "POST", headers: json, body: JSON.stringify(body || {}) }).catch((e) => ({ ok: false, text: async () => String(e) }));
+      if (!r.ok) show(await errText(r));
+      poll(); return r.ok;
+    };
+    // Regler senden höchstens einen Wert je 60 ms, der letzte gewinnt; bis zur Antwort überschreibt die Abfrage den Regler nicht.
+    const pending = new Map(), held = new Map();
+    let sending = false;
+    const flush = async () => {
+      if (sending) return;
+      sending = true;
+      while (pending.size) {
+        const batch = [...pending]; pending.clear();
+        for (const [n, value] of batch) {
+          held.set(n, Date.now() + 1200);
+          const r = await fetch(`${base}/params/${encodeURIComponent(n)}`, { method: "PATCH", headers: json, body: JSON.stringify({ value }) }).catch(() => null);
+          if (!r || !r.ok) { held.delete(n); show(r ? await errText(r) : n); }
+        }
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      sending = false;
+    };
+    const set = (n, v) => { held.set(n, Date.now() + 1200); pending.set(n, v); flush(); };
+
+    const sync = []; // je Bedienelement: (Status) => Anzeige angleichen
+    const free = (n, el) => !(held.get(n) > Date.now()) && shadow.activeElement !== el;
+    const slider = (n) => {
+      const [min, max, step, def, unit] = N[n];
+      const out = h("span"), inp = h("input", { type: "range", min, max, step, "aria-label": T(n), title: T("reset") });
+      const text = (v) => { out.textContent = `${Number(v).toLocaleString(document.documentElement.lang || "de", { maximumFractionDigits: 1 })} ${unit}`; };
+      const put = (v) => { inp.value = v; text(v); set(n, Number(v)); };
+      inp.addEventListener("input", () => put(inp.value));
+      inp.addEventListener("dblclick", () => put(def));
+      sync.push((s) => { if (!(held.get(n) > Date.now())) { inp.value = s.settings[n]; text(s.settings[n]); } });
+      return h("label", { class: "sl" }, h("span", {}, T(n)), inp, out);
+    };
+    const number = (n, step) => {
+      const inp = h("input", { type: "number", step: step || 1, onchange: () => set(n, Number(inp.value)) });
+      sync.push((s) => { if (free(n, inp)) inp.value = s.settings[n]; });
+      return h("label", { class: "fld" }, h("span", {}, T(n)), inp);
+    };
+    const choice = (n, options, label) => {
+      const btns = options.map((o) => h("button", { "data-v": o, onclick: () => { mark(o); set(n, o); } }, label(o)));
+      const mark = (v) => btns.forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+      sync.push((s) => { if (!(held.get(n) > Date.now())) mark(s.settings[n]); });
+      return h("div", { class: "seg" }, btns);
+    };
+    const picture = (n, kind) => {
+      const sel = h("select", { onchange: () => set(n, sel.value) });
+      const fill = (images, cur) => {
+        const names = [...(kind === "background" ? [] : [""]), ...((images || {})[kind] || [])];
+        if (!names.includes(cur)) names.push(cur);
+        const sig = names.join("\n");
+        if (sel.dataset.sig !== sig) { sel.dataset.sig = sig; sel.replaceChildren(...names.map((v) => h("option", { value: v }, v === "" ? T("none") : T(v)))); }
+        sel.value = cur;
+      };
+      sync.push((s) => { if (free(n, sel)) fill(this._images, s.settings[n]); });
+      return h("label", { class: "fld" }, h("span", {}, T(n)), sel);
+    };
+    const box = (title, ...kids) => h("div", { class: "box" }, h("h4", {}, title), kids);
+
+    // ── Kontrollbild
+    const img = h("img", { alt: "", hidden: true }), empty = h("div", { class: "empty" }, T("noPicture"));
+    const mon = h("div", { class: "mon" }, img, empty, h("div", { class: "tip" }, T("picking")));
+    let view = "program", before = null;
+    const views = ["program", "source", "matte"].map((v) => h("button", { "data-v": v, class: v === view ? "on" : "", onclick: () => { stopPick(false); setView(v); } }, T(v)));
+    const setView = (v) => { view = v; views.forEach((b) => b.classList.toggle("on", b.dataset.v === v)); set("preview.view", v); };
+    const pickBtn = h("button", { onclick: () => (before === null ? startPick() : stopPick(true)) }, T("pick"));
+    const startPick = () => { before = view; mon.classList.add("pick"); pickBtn.classList.add("on"); setView("source"); };
+    const stopPick = (back) => { if (before === null) return; const b = before; before = null; mon.classList.remove("pick"); pickBtn.classList.remove("on"); if (back) setView(b); };
+    mon.addEventListener("click", async (e) => {
+      if (before === null || !img.naturalWidth) return;
+      // Bildfläche innerhalb des Rahmens (object-fit: contain)
+      const r = img.getBoundingClientRect(), k = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+      const x = (e.clientX - r.left - (r.width - img.naturalWidth * k) / 2) / (img.naturalWidth * k), y = (e.clientY - r.top - (r.height - img.naturalHeight * k) / 2) / (img.naturalHeight * k);
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      if (await call("pickColor", { x, y })) stopPick(true);
+    });
+    const meta = h("div", { class: "meta" }), note = h("div", { class: "note" });
+
+    // ── Freistellen
+    const swatch = h("span", { class: "sw" });
+    const plateBtn = h("button", { onclick: () => call(this._st?.plate ? "clearPlate" : "capturePlate") }, T("plate"));
+    const fine = h("input", { type: "checkbox", onchange: () => set("matte.quality", fine.checked ? "full" : "half") });
+    const keyBox = box(T("key"), h("div", { class: "row" }, swatch, pickBtn, h("button", { onclick: () => call("autoColor") }, T("auto")), plateBtn),
+      ["key.tolerance", "key.softness", "key.spill", "key.shadow"].map(slider),
+      h("details", {}, h("summary", {}, T("more")), ["key.range", "key.spillRange", "matte.smooth"].map(slider), h("label", { class: "row" }, fine, T("fine")), h("p", { class: "hint" }, T("plateHint"))));
+    const personBox = box(T("key"), ["person.softness", "person.shrink", "person.every"].map(slider));
+    const cropBox = box(T("crop"), ["crop.left", "crop.right", "crop.top", "crop.bottom"].map(slider));
+
+    // ── Studio und Kamera
+    const layerDetail = h("details", {}, h("summary", {}, T("more")),
+      h("h4", {}, T("background.image")), ["background.depth", "background.floor"].map(slider), h("h4", {}, T("set.image")), ["set.depth", "set.floor"].map(slider), h("h4", {}, T("front.image")), slider("front.depth"), slider("scene.margin"));
+    const setSel = picture("set.image", "set"), frontSel = picture("front.image", "front");
+    sync.push((s) => { const live = s.settings["background.image"] === "live:blur"; for (const f of [setSel, frontSel]) f.lastChild.disabled = live; });
+    const studioBox = box(T("studio"), picture("background.image", "background"), slider("background.blur"), setSel, frontSel, layerDetail, h("p", { class: "hint" }, T("imgHint")));
+
+    const dot = h("div", { class: "dot" }), pad = h("div", { class: "pad", title: T("padHint") }, dot);
+    const place = (x, y) => { dot.style.left = `${50 + x / 2}%`; dot.style.top = `${50 - y / 2}%`; };
+    const sx = slider("camera.x"), sy = slider("camera.y");
+    let drag = false;
+    const move = (e) => {
+      const r = pad.getBoundingClientRect(), c = (v) => Math.round(Math.max(-100, Math.min(100, v)));
+      const x = c(((e.clientX - r.left) / r.width) * 200 - 100), y = c(100 - ((e.clientY - r.top) / r.height) * 200);
+      place(x, y); set("camera.x", x); set("camera.y", y);
+    };
+    pad.addEventListener("pointerdown", (e) => { drag = true; pad.setPointerCapture(e.pointerId); move(e); e.preventDefault(); });
+    pad.addEventListener("pointermove", (e) => drag && move(e));
+    for (const ev of ["pointerup", "pointercancel"]) pad.addEventListener(ev, () => { drag = false; });
+    sync.push((s) => { if (!drag && !(held.get("camera.x") > Date.now())) place(s.settings["camera.x"], s.settings["camera.y"]); });
+    const move2 = h("div", {}, slider("camera.amount"), slider("camera.period"));
+    const trackLine = h("span", { class: "meta" });
+    const track = h("div", {}, h("div", { class: "row" }, trackLine, h("button", { onclick: () => call("setReference") }, T("reference"))),
+      number("tracking.port"), number("tracking.camera"), slider("tracking.delayMs"), number("tracking.distance", 0.1), number("tracking.fovWide", 0.1), number("tracking.fovTele", 0.1), number("tracking.rawWide"), number("tracking.rawTele"));
+    const camBox = box(T("camera"), choice("camera.source", ["manual", "drift", "person", "tracking"], T), h("div", { class: "cam", style: "margin-top:8px" },
+      h("div", {}, pad, h("div", { class: "row" }, h("button", { onclick: () => call("setPose", { x: 0, y: 0, zoom: 100 }) }, T("center")))), h("div", {}, sx, sy, slider("camera.zoom"), slider("camera.time"), move2)), track);
+
+    // ── Voreinstellungen
+    const nameIn = h("input", { type: "text", maxlength: 40, placeholder: T("name") }), list = h("div");
+    const save = async () => {
+      const n = nameIn.value.trim();
+      if (!n || ((this._st?.presets || []).includes(n) && !(await ask(shadow, T("overwrite", { n }))))) return;
+      if (await call("savePreset", { name: n })) nameIn.value = "";
+    };
+    const preBox = box(T("presets"), list, h("div", { class: "pre" }, nameIn, h("button", { onclick: save }, T("save"))));
+    let preSig = null;
+    sync.push((s) => {
+      if (preSig === s.presets.join("\n")) return;
+      preSig = s.presets.join("\n");
+      list.replaceChildren(...(s.presets.length ? s.presets.map((n) => h("div", { class: "pre" }, h("span", { title: n }, n), h("button", { onclick: () => call("recallPreset", { name: n }) }, T("recall")),
+        h("button", { onclick: async () => { if (await ask(shadow, T("delAsk", { n }))) call("deletePreset", { name: n }); } }, T("del")))) : [h("p", { class: "hint", style: "margin:0 0 6px" }, T("noPresets"))]));
+    });
+
+    const modeSeg = choice("mode", ["chroma", "person", "bypass"], (m) => T(`mode.${m}`));
+    sync.push((s) => {
+      const c = s.settings, mode = c.mode;
+      const person = modeSeg.children[1];
+      person.disabled = !s.personAvailable; person.title = s.personAvailable ? "" : T("noModel");
+      keyBox.hidden = mode !== "chroma"; personBox.hidden = mode !== "person"; cropBox.hidden = studioBox.hidden = camBox.hidden = mode === "bypass";
+      move2.hidden = c["camera.source"] === "manual" || c["camera.source"] === "tracking"; track.hidden = c["camera.source"] !== "tracking";
+      const y = (c["key.y"] - 64) / 876, cb = (c["key.cb"] - 512) / 896, cr = (c["key.cr"] - 512) / 896, b = (v) => Math.round(255 * Math.max(0, Math.min(1, v)));
+      swatch.style.background = `rgb(${b(y + 1.5748 * cr)},${b(y - 0.1873 * cb - 0.4681 * cr)},${b(y + 1.8556 * cb)})`;
+      plateBtn.textContent = T(s.plate ? "plateOn" : "plate"); plateBtn.classList.toggle("on", s.plate);
+      if (free("matte.quality", fine)) fine.checked = c["matte.quality"] === "full";
+      const t = s.stats;
+      meta.textContent = t.idle ? T("idle") : T("cpu", { ms: t.frameMs, p: t.corePercent, d: t.dropped });
+      note.textContent = [...(s.videoMode.startsWith("abgelehnt") ? [s.videoMode] : []), ...s.notice].join(" · ");
+      const p = s.tracking.sample;
+      trackLine.textContent = s.tracking.active && p ? `${T("trackOn")}: ${p.pan.toFixed(1)}° / ${p.tilt.toFixed(1)}° · ${p.zoom}` : T("trackOff");
+      if (before === null && view !== s.view && !(held.get("preview.view") > Date.now())) { view = s.view; views.forEach((x) => x.classList.toggle("on", x.dataset.v === view)); }
+    });
+
+    shadow.append(h("style", {}, STYLE), banner, h("div", { class: "cols" },
+      h("div", {}, mon, h("div", { class: "row" }, h("div", { class: "seg", title: T("viewHint") }, views)), meta, note, box(T("mode"), modeSeg), preBox),
+      h("div", {}, keyBox, personBox, studioBox, camBox, cropBox)));
+
+    const param = async (n) => { const r = await fetch(`${base}/params/${n}`); return r.ok ? JSON.parse((await r.json()).value) : null; };
+    const poll = async () => {
+      try {
+        const s = await param("status");
+        if (!s) return;
+        this._st = s;
+        sync.forEach((f) => f(s));
+      } catch { /* nächster Takt */ }
+    };
+    const images = async () => { try { this._images = await param("images"); } catch { /* bleibt */ } };
+    let url = null;
+    const frame = async () => {
+      while (this._run) {
+        const t = Date.now();
+        try {
+          const r = document.hidden ? null : await fetch(`${base}/stream/previewUrl`, { cache: "no-store" });
+          if (r && r.ok && (r.headers.get("Content-Type") || "").startsWith("image/")) {
+            const u = URL.createObjectURL(await r.blob());
+            img.src = u; await img.decode().catch(() => {});
+            if (url) URL.revokeObjectURL(url);
+            url = u;
+          }
+          const live = !!(r && r.ok) && this._st?.flowing !== false;
+          if (r) { img.hidden = !live; empty.hidden = live; }
+        } catch { /* nächster Versuch */ }
+        await new Promise((r) => setTimeout(r, Math.max(30, 150 - (Date.now() - t))));
+      }
+    };
+    this._start = () => {
+      this._run = true;
+      images().then(poll); frame();
+      this._t = [setInterval(poll, 700), setInterval(images, 10000)];
+    };
+    this._start();
+  }
+  disconnectedCallback() { this._run = false; (this._t || []).forEach(clearInterval); }
+}
+if (!customElements.get("omp-virtual-studio-panel")) customElements.define("omp-virtual-studio-panel", OmpVirtualStudioPanel);
