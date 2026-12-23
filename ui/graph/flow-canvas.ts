@@ -3909,16 +3909,26 @@ export class FlowCanvas extends HTMLElement {
     text(String(counts.total), { x: NODE_WIDTH - 24, y: 30, "font-size": 12, "font-weight": 700, "text-anchor": "middle", fill: "#14122a" });
 
     const shown = Math.min(counts.levels.length, FOLDER_MAX_MARKS);
+    const member = (i: number) => `${counts.names[i]} · ${tt(`wf.state.${counts.states[i]}` as Parameters<typeof tt>[0])}`;
     counts.levels.slice(0, shown).forEach((level, i) => {
       const colour = workflowLook(level === "running" ? "started" : level === "busy" ? "starting" : level === "disturbed" ? "started" : level,
         level === "disturbed" ? ["x"] : []).color;
-      const mark = make("rect", { x: 10 + i * 13, y: 42, width: 9, height: 9, fill: colour, "pointer-events": "none" });
+      const mark = make("rect", { x: 10 + i * 13, y: 42, width: 9, height: 9, fill: colour });
+      const markTip = make("title", {});
+      markTip.textContent = member(i);
+      mark.appendChild(markTip);
       if (level === "disturbed" || level === "failed") {
         mark.appendChild(make("animate", { attributeName: "opacity", values: "1;0.2;1", dur: "1.2s", repeatCount: "indefinite" }));
       }
       g.appendChild(mark);
     });
-    if (counts.levels.length > shown) text(`+${counts.levels.length - shown}`, { x: 12 + shown * 13, y: 50, "font-size": 10 });
+    if (counts.levels.length > shown) {
+      const more = text(`+${counts.levels.length - shown}`, { x: 12 + shown * 13, y: 50, "font-size": 10 });
+      more.setAttribute("pointer-events", "all");
+      const moreTip = make("title", {});
+      moreTip.textContent = counts.levels.slice(shown).map((_, i) => member(shown + i)).join("\n");
+      more.appendChild(moreTip);
+    }
 
     const state = [
       ...(counts.running ? [tt("folder.running", { p0: counts.running })] : []),
@@ -4600,21 +4610,20 @@ export class FlowCanvas extends HTMLElement {
       button("folder-dissolve", tt("folder.dissolve"), () => void this.#dissolveFolder());
       button("folder-leave", tt("folder.leave"), () => this.#leaveFolder());
     } else if (folderNames(this.#workflows, (wf) => this.#groupOf(wf)).length > 0) {
-      const label = document.createElement("label");
-      label.style.cssText = "display:inline-flex;align-items:center;gap:4px;font-size:var(--omp-font-size-xs);";
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.setAttribute("data-role", "folder-show-running");
-      box.checked = this.#showRunningInRoot;
-      box.addEventListener("change", () => {
-        this.#showRunningInRoot = box.checked;
+      // Umschalter im selben Stil wie „Host-Ansicht“/„Domain-Ansicht“: Text nennt den Zustand, aktiv = Primärfarbe.
+      const toggle = document.createElement("button");
+      toggle.setAttribute("data-role", "folder-show-running");
+      toggle.textContent = tt(this.#showRunningInRoot ? "folder.showRunning.on" : "folder.showRunning.off");
+      if (this.#showRunningInRoot) toggle.className = "omp-btn-primary";
+      toggle.style.cssText = "font-size:var(--omp-font-size-xs);";
+      toggle.addEventListener("click", () => {
+        this.#showRunningInRoot = !this.#showRunningInRoot;
         this.#assignMissingPositions(false);
         if (this.#hostViewEnabled) this.#arrangeIntoLanes(this.#rootZoneTiles());
         this.#render();
         this.#saveLayout();
       });
-      label.append(box, tt("folder.showRunning"));
-      this.#breadcrumbBar.appendChild(label);
+      this.#breadcrumbBar.appendChild(toggle);
     }
   }
 

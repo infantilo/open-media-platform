@@ -18,6 +18,10 @@ export interface FolderCounts {
   disturbed: number;
   /** Zustand je Workflow, dringlichste zuerst (Kästchen auf der Ordner-Kachel). */
   levels: WorkflowLevel[];
+  /** Workflow-Namen in derselben Reihenfolge wie `levels` (Tooltip je Kästchen). */
+  names: string[];
+  /** Zustandsschlüssel je Kästchen (i18n `wf.state.<key>`; bei Übergängen der echte Status). */
+  states: string[];
 }
 
 export interface FolderSummary {
@@ -55,6 +59,7 @@ export function folderSummary(members: readonly FolderMember[]): FolderSummary {
     : has("paused")
     ? "paused"
     : "stopped";
+  const sorted = [...members].sort((a, b) => RANK[level(a)] - RANK[level(b)] || a.name.localeCompare(b.name));
   return {
     status,
     missingRoles: status === "failed" ? [] : troubled,
@@ -62,7 +67,9 @@ export function folderSummary(members: readonly FolderMember[]): FolderSummary {
       total: members.length,
       running: levels.filter((l) => l === "running" || l === "disturbed").length,
       disturbed: levels.filter((l) => l === "disturbed" || l === "failed").length,
-      levels: [...levels].sort((a, b) => RANK[a] - RANK[b]),
+      levels: sorted.map(level),
+      names: sorted.map((w) => w.name),
+      states: sorted.map((w) => level(w) === "busy" ? w.status : level(w)),
     },
   };
 }
