@@ -30,7 +30,7 @@ export const CATEGORIES: Category[] = [
   { id: "users", icon: "👤", likes: ["/api/v1/auth/users%", "/api/v1/organizations%"] },
   { id: "rights", icon: "🛡", likes: ["/api/v1/admin/role-bindings%", "/api/v1/groups%"] },
   { id: "workflows", icon: "🗂", likes: ["/api/v1/workflows%", "/api/v1/placement/%"] },
-  { id: "instances", icon: "▣", likes: ["/api/v1/instances%", "/api/v1/admin/hosts%", "/api/v1/hosts/%", "/api/v1/cluster/%", "/api/v1/catalog%"] },
+  { id: "instances", icon: "▣", likes: ["/api/v1/instances%", "/api/v1/admin/hosts%", "/api/v1/hosts/%", "/api/v1/cluster/%", "/api/v1/catalog%", "/api/v1/function-directory%"] },
   { id: "graph", icon: "🔗", likes: ["/api/v1/graph/%", "/api/v1/snapshots%", "/api/v1/sources/%", "/api/v1/sinks/%", "/api/v1/nodes/%/layouts%", "/api/v1/nodes/%/invites"] },
   { id: "layout", icon: "🖼", likes: ["/api/v1/layouts/%"] },
   { id: "operate", icon: "🎛", likes: ["/api/v1/nodes/%/methods/%", "/api/v1/nodes/%/params/%", "/api/v1/nodes/%/state", "/api/v1/nodes/%/plugins/%"] },

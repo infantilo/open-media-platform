@@ -30,6 +30,7 @@ import { DiagnosePanel } from "./diagnose-panel.ts";
 import { SupportPanel } from "./support-panel.ts";
 import { ClientsPanel } from "./clients-panel.ts";
 import { AccessRulesPanel } from "./access-rules-panel.ts";
+import { FunctionDirectoryPanel } from "./function-directory-panel.ts";
 import { MxlFlowsPanel } from "./mxl-flows-panel.ts";
 import { TimelinePanel } from "./timeline-panel.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
@@ -217,6 +218,7 @@ interface CatalogEntry {
   vendor?: string;
   softwareVersion?: string;
   license?: string;
+  superseded?: boolean;
 }
 
 // AdmissionResult — Wire-Format identisch zu tools/contract-check/
@@ -331,6 +333,7 @@ const ADMIN_SUB_TAB_GROUPS: { id: string; labelKey: I18nKey; tabs: { id: AdminTa
       { id: "clients", labelKey: "admin.tab.clients", clusterKey: "admin.cluster.access" },
       { id: "agent", labelKey: "admin.tab.agent", clusterKey: "admin.cluster.access" },
       { id: "catalog", labelKey: "admin.tab.catalog", clusterKey: "admin.cluster.operations" },
+      { id: "functiondir", labelKey: "admin.tab.functiondir", clusterKey: "admin.cluster.operations" },
       { id: "nodeversions", labelKey: "admin.tab.nodeversions", clusterKey: "admin.cluster.operations" },
       { id: "cluster", labelKey: "admin.tab.cluster", clusterKey: "admin.cluster.operations" },
       { id: "storage", labelKey: "admin.tab.storage", clusterKey: "admin.cluster.operations" },
@@ -406,6 +409,7 @@ class AdminView extends HTMLElement {
   #clientsPanel = new ClientsPanel();
   #accessRulesPanel = new AccessRulesPanel();
   #mxlFlowsPanel = new MxlFlowsPanel();
+  #functionDirectory = new FunctionDirectoryPanel(() => void this.#loadCatalog());
   #timelinePanel = new TimelinePanel();
   #logPollHandle: number | undefined;
   #nodes: NodeEntry[] = [];
@@ -2686,6 +2690,10 @@ class AdminView extends HTMLElement {
         this.#timelinePanel.setContext({ nodes: this.#nodes, workflows: this.#workflows, processes: this.#processes, groups: this.#groups });
         this.appendChild(this.#timelinePanel.el);
         this.#timelinePanel.start();
+        break;
+      case "functiondir":
+        this.appendChild(this.#functionDirectory.el);
+        this.#functionDirectory.start();
         break;
       case "mxlflows":
         this.appendChild(this.#mxlFlowsPanel.el);

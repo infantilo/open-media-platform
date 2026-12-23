@@ -7,6 +7,8 @@ export interface CatalogOrigin {
   vendor?: string;
   softwareVersion?: string;
   license?: string;
+  /** Durch eine andere Version abgelöst, aber noch in Benutzung (Funktionsverzeichnis). */
+  superseded?: boolean;
 }
 
 export function originBadge(entry: CatalogOrigin): HTMLElement {
@@ -33,5 +35,6 @@ export function originDetails(entry: CatalogOrigin): HTMLElement {
     if (i > 0) line.append(" · ");
     line.appendChild(part);
   });
+  if (entry.superseded) line.append(` · ${t("origin.superseded")}`);
   return line;
 }
