@@ -216,3 +216,8 @@ export function isServiceBundle(url: string): boolean {
 export function retryUrl(url: string, attempt: number): string {
   return attempt > 0 ? `${url}${url.includes("?") ? "&" : "?"}r=${attempt}` : url;
 }
+
+/** Name des Dienst-Nodes, aus dessen Oberfläche ein Bundle stammt (`/api/v1/ext/<dienst>/_ui/…`), sonst null. */
+export function serviceOfBundle(url: string | undefined): string | null {
+  return /\/api\/v1\/ext\/([^/]+)\/_ui\//.exec(url ?? "")?.[1] ?? null;
+}

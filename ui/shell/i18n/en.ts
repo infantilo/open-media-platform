@@ -63,6 +63,7 @@ export const en: Record<keyof typeof de, string> = {
   "mc.noBundle": "Interface of {name} could not be loaded.",
 
   "app.tab.flow": "Flow Editor",
+  "app.service.stopped": "Service \"{name}\" is not running.",
   "app.tab.workflows": "Workflows",
   "app.tab.process": "Processes",
   "app.tab.assets": "Assets",

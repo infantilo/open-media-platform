@@ -62,6 +62,7 @@ export const de = {
   "mc.noBundle": "Oberfläche von {name} nicht ladbar.",
 
   "app.tab.flow": "Flow Editor",
+  "app.service.stopped": "Dienst „{name}“ läuft nicht.",
   "app.tab.workflows": "Workflows",
   "app.tab.process": "Prozesse",
   "app.tab.assets": "Assets",

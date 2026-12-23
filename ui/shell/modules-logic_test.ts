@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { adminGroups, insertIndex, mainTabs, pickLabel, type ModuleInfo, workTiles, isServiceBundle, retryUrl } from "./modules-logic.ts";
+import { adminGroups, insertIndex, mainTabs, pickLabel, type ModuleInfo, workTiles, isServiceBundle, retryUrl, serviceOfBundle } from "./modules-logic.ts";
 
 const tab = (id: string, extra: Record<string, unknown> = {}) => ({ id, placement: "main", label: { de: "Cloud", en: "Cloud EN" }, element: "x-" + id, bundle: "/b.js", ...extra });
 
@@ -120,4 +120,9 @@ Deno.test("missingSlotTiles: Platzhalter für Dienst-Plätze ohne Kachel, nur mi
   assertEquals(got.map((x) => x.slot), ["intercom"]);
   assertEquals(got[0]!.unavailable, true);
   assertEquals(missingSlotTiles(have, slots, "de", () => false), []);
+});
+
+Deno.test("serviceOfBundle erkennt Bundles von Dienst-Nodes", () => {
+  if (serviceOfBundle("/api/v1/ext/newscut/_ui/newscut.js?v=1") !== "newscut") throw new Error("Dienst nicht erkannt");
+  if (serviceOfBundle("/dist/modules/slots.js") !== null) throw new Error("Modul-Bundle ist kein Dienst");
 });

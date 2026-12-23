@@ -35,12 +35,14 @@ import { freezeNow } from "./freeze.ts";
 import { askNote } from "./note-prompt.ts";
 import { getLang, type I18nKey, t, t as tt } from "./i18n.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
-import { insertIndex, mainTabs } from "./modules-logic.ts";
+import { insertIndex, mainTabs, serviceOfBundle } from "./modules-logic.ts";
 import { fetchAlarms } from "./alarms.ts";
 import { deckSession } from "./streamdeck/session.ts";
 
 // Kern-Tabs haben feste IDs; Modul-Tabs `mod:<modul>:<tab>` (Kapitel 36.3).
 type TabId = string;
+
+const MODULE_TAB_REFRESH_MS = 10_000;
 
 interface TabDef {
   id: TabId;
@@ -207,6 +209,8 @@ class AppShell extends HTMLElement {
   #tabs: TabDef[] = [...BASE_TABS];
   #lastState: ConnectionState = "connected";
   #tabsWrap!: HTMLElement;
+  #loadingTabs = false;
+  #moduleTabTimer = 0;
   #pillEl!: HTMLElement;
   #bannerEl!: HTMLElement;
   #contentEl!: HTMLElement;
@@ -261,6 +265,8 @@ class AppShell extends HTMLElement {
     this.#switchTab("flow");
     this.#loadAdminTab();
     void this.#loadModuleTabs();
+    // Dienst-Nodes bringen ihre Tabs erst mit, wenn sie laufen: regelmäßig nachsehen statt nur beim Seitenladen.
+    this.#moduleTabTimer = window.setInterval(() => void this.#loadModuleTabs(true), MODULE_TAB_REFRESH_MS);
     void this.#loadWorkflowOptions();
     // Bug 2 (2026-07-24): Einstiegspunkt vom Workflows-Tab in den
     // Flow-Editor-Bearbeiten-Modus (ui/graph/flow-canvas.ts
@@ -338,11 +344,21 @@ class AppShell extends HTMLElement {
   // Kapitel 36.3: Tabs der Orchestrator-Module kommen aus GET /api/v1/modules statt aus fest verdrahteten Importen. Ein
   // Modul, dessen Bundle nicht lädt, zeigt seinen Tab mit Fehlermeldung — die übrige Shell bleibt unberührt. Der
   // Administration-Tab bleibt immer der letzte (#loadAdminTab hängt ihn an; Modul-Tabs werden davor eingefügt).
-  async #loadModuleTabs() {
+  async #loadModuleTabs(force = false) {
+    if (this.#loadingTabs) return;
+    this.#loadingTabs = true;
     try {
-      const tabs = mainTabs(await getModules(), getLang());
+      const tabs = mainTabs(await getModules(force), getLang());
       for (const mt of tabs) {
-        if (this.#tabs.some((x) => x.id === mt.id)) continue;
+        const known = this.#tabs.find((x) => x.id === mt.id);
+        if (known) {
+          // Dienst inzwischen (wieder) gestartet: Oberfläche nachladen und den offenen Tab neu aufbauen.
+          if (known.bundleError && !(await ensureBundle(mt.bundle))) {
+            known.bundleError = undefined;
+            if (this.#activeTab === known.id) this.#switchTab(known.id);
+          }
+          continue;
+        }
         const def: TabDef = { id: mt.id, label: mt.label, element: mt.element, bundle: mt.bundle };
         const err = await ensureBundle(mt.bundle);
         if (err) def.bundleError = err;
@@ -355,6 +371,8 @@ class AppShell extends HTMLElement {
       this.#publishDeckNav();
     } catch {
       // Manifest nicht erreichbar: keine Modul-Tabs; der Kern bleibt voll nutzbar.
+    } finally {
+      this.#loadingTabs = false;
     }
   }
 
@@ -366,6 +384,7 @@ class AppShell extends HTMLElement {
     stopConnectionBanner(this.#bannerEl);
     if (this.#isAdmin) deckSession.setNav(null);
     window.clearInterval(this.#deckAlarmTimer);
+    window.clearInterval(this.#moduleTabTimer);
   }
 
   async #loadWorkflowOptions() {
@@ -563,7 +582,8 @@ class AppShell extends HTMLElement {
       const msg = document.createElement("p");
       msg.className = "omp-empty";
       msg.style.cssText = "color:var(--omp-error);padding:var(--omp-space-3);";
-      msg.textContent = t("app.module.loadFailed", { name: tab.label ?? tab.id });
+      const service = serviceOfBundle(tab.bundle);
+      msg.textContent = service ? t("app.service.stopped", { name: service }) : t("app.module.loadFailed", { name: tab.label ?? tab.id });
       msg.title = tab.bundleError;
       this.#contentEl.replaceChildren(msg);
       return;
