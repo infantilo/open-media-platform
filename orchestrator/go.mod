@@ -12,8 +12,8 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/nats-io/nats.go v1.56.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	golang.org/x/crypto v0.61.0
-	golang.org/x/net v0.64.0
+	golang.org/x/crypto v0.62.0
+	golang.org/x/net v0.65.0
 )
 
 require (
@@ -49,9 +49,9 @@ require (
 )
 
 require (
+	github.com/infantilo/open-media-platform/functiondirectory v0.0.0
 	github.com/infantilo/openmediaplatform/jobwire v0.0.0
 	github.com/infantilo/openmediaplatform/nodeoptions v0.0.0
-	github.com/infantilo/open-media-platform/functiondirectory v0.0.0
 	github.com/infantilo/openmediaplatform/podmanrun v0.0.0
 	github.com/infantilo/openmediaplatform/tools/contract-check v0.0.0-00010101000000-000000000000
 	github.com/infantilo/openmediaplatform/update v0.0.0
