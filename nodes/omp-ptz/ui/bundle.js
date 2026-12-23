@@ -4,7 +4,7 @@
 const T = (() => {
   const D = {
     de: {
-      link: "Kamera", linkUp: "verbunden", linkDown: "nicht erreichbar", sim: "Simulator", target: "Ziel (Adresse[:Port])", apply: "Übernehmen",
+      link: "Kamera", linkUp: "verbunden", linkDown: "nicht erreichbar", sim: "Simulator", target: "Ziel (Adresse[:Port]; leer = Leitung im Flow-Editor)", apply: "Übernehmen",
       pad: "Pan/Tilt", zoom: "Zoom", tele: "Tele", wide: "Weit", stop: "STOPP", home: "Grundstellung", presets: "Voreinstellungen",
       recall: "Abrufen", store: "Speichern", clear: "Löschen", nameFor: "Name beim Speichern", empty: "leer",
       pos: "Position", speed: "Geschwindigkeit", slow: "langsam", fast: "schnell", events: "Letzte Ereignisse", noEvents: "Noch keine Ereignisse.",
@@ -13,7 +13,7 @@ const T = (() => {
       mode: "Beim Klick auf eine Voreinstellung", errors: "Kamerafehler",
     },
     en: {
-      link: "Camera", linkUp: "connected", linkDown: "unreachable", sim: "Simulator", target: "Target (address[:port])", apply: "Apply",
+      link: "Camera", linkUp: "connected", linkDown: "unreachable", sim: "Simulator", target: "Target (address[:port]; empty = flow editor wire)", apply: "Apply",
       pad: "Pan/Tilt", zoom: "Zoom", tele: "Tele", wide: "Wide", stop: "STOP", home: "Home", presets: "Presets",
       recall: "Recall", store: "Store", clear: "Clear", nameFor: "Name when storing", empty: "empty",
       pos: "Position", speed: "Speed", slow: "slow", fast: "fast", events: "Recent events", noEvents: "No events yet.",

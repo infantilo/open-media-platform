@@ -65,6 +65,13 @@ pub struct Shared {
     reference: Mutex<Option<Sample>>,
     /// Hinweise zu Ebenen und Kameradaten.
     notice: Mutex<Vec<String>>,
+    /// Warum Bild bzw. Ton gerade nicht angenommen werden (leer: alles in Ordnung). Das Bedienfeld zeigt es an.
+    pub input_error: Mutex<[String; 2]>,
+    /// Die Kamera, wie sie VISCA-Steuerungen sehen (s. [`crate::ptz_in`]).
+    pub ptz: Mutex<omp_ptz::sim::SimCam>,
+    /// Adresse des VISCA-Empfängers (leer: nicht aktiv).
+    pub ptz_address: std::sync::OnceLock<String>,
+    ptz_driving: AtomicBool,
     model_ok: bool,
     pub preview: Arc<Broadcaster>,
     pub frames: Arc<AtomicU64>,
@@ -86,6 +93,10 @@ impl Shared {
             }
         };
         let s = Arc::new(Shared {
+            input_error: Default::default(),
+            ptz: Mutex::new(crate::ptz_in::camera()),
+            ptz_address: Default::default(),
+            ptz_driving: AtomicBool::new(false),
             cfg,
             settings: Mutex::default(),
             presets: Mutex::default(),
@@ -156,6 +167,25 @@ impl Shared {
         Ok(())
     }
 
+    pub fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+    pub fn camera_pose(&self) -> (f64, f64, f64) {
+        let s = self.settings.lock().expect("lock poisoned");
+        (s.num("camera.x") as f64, s.num("camera.y") as f64, s.num("camera.zoom") as f64)
+    }
+    /// Eine PTZ-Steuerung fährt: Position übernehmen, Kamerabewegung auf „von Hand“.
+    pub fn drive_camera(&self, (x, y, zoom): (f64, f64, f64)) {
+        let manual = self.settings.lock().expect("lock poisoned").set("camera.source", &json!("manual"));
+        let pose = self.set_pose([("camera.x", Some(x)), ("camera.y", Some(y)), ("camera.zoom", Some(zoom))]);
+        if let Err(e) = manual.map(|_| ()).and(pose) {
+            eprintln!("omp-virtual-studio: PTZ-Fahrt nicht übernommen: {e}");
+        }
+    }
+    pub fn set_ptz_driving(&self, on: bool) {
+        self.ptz_driving.store(on, Ordering::Relaxed);
+    }
+
     pub fn save_preset(&self, name: &str) -> Result<(), String> {
         let s = self.settings.lock().expect("lock poisoned").clone();
         self.presets.lock().expect("lock poisoned").save(name, &s)
@@ -179,6 +209,8 @@ impl Shared {
             "settings": self.settings.lock().expect("lock poisoned").to_json(),
             "presets": self.presets.lock().expect("lock poisoned").0,
             "reference": r.map(|r| json!([r.pan, r.tilt, r.x, r.y, r.height, r.zoom])),
+            "ptzPresets": self.ptz.lock().expect("lock poisoned").presets.iter().enumerate()
+                .filter_map(|(n, p)| p.map(|(pan, tilt, zoom)| json!([n, pan, tilt, zoom]))).collect::<Vec<_>>(),
         })
     }
     pub fn restore(&self, v: &Value) {
@@ -189,6 +221,16 @@ impl Shared {
         if let Some(a) = v["reference"].as_array().filter(|a| a.len() == 6) {
             let f = |i: usize| a[i].as_f64().unwrap_or(0.0) as f32;
             *self.reference.lock().expect("lock poisoned") = Some(Sample { pan: f(0), tilt: f(1), x: f(2), y: f(3), height: f(4), zoom: f(5) as u32 });
+        }
+        if let Some(list) = v["ptzPresets"].as_array() {
+            let mut cam = self.ptz.lock().expect("lock poisoned");
+            cam.presets = [None; 64];
+            for p in list {
+                let at = |i: usize| p[i].as_i64().unwrap_or(0);
+                if let Some(slot) = cam.presets.get_mut(at(0) as usize) {
+                    *slot = Some((at(1) as i16, at(2) as i16, at(3) as u16));
+                }
+            }
         }
         self.touch();
     }
@@ -261,11 +303,13 @@ impl Shared {
             "personAvailable": self.model_ok,
             "view": self.view(),
             "notice": *self.notice.lock().expect("lock poisoned"),
+            "inputError": self.input_error.lock().expect("lock poisoned").iter().filter(|e| !e.is_empty()).cloned().collect::<Vec<_>>().join(" "),
             "stats": {
                 "frameMs": round(ms), "budgetMs": round(budget), "corePercent": round(ms / budget * 100.0),
                 "inferMs": round(self.infer_us.load(Ordering::Relaxed) as f32 / 1000.0),
                 "dropped": self.dropped.load(Ordering::Relaxed), "idle": self.idle.load(Ordering::Relaxed),
             },
+            "ptzAddress": self.ptz_address.get(),
             "tracking": {
                 "active": latest.is_some_and(|(t, _)| t.elapsed() < TRACKING_FRESH),
                 "reference": self.reference.lock().expect("lock poisoned").is_some(),
@@ -563,7 +607,8 @@ impl Engine {
             _ => {}
         }
         // Die Eigenbewegung ist schon weich; nachgeführt würde sie nur kleiner und später.
-        let ease = if source == "drift" { 0.0 } else { time };
+        // Eine PTZ-Fahrt hat ihre Geschwindigkeit selbst: nachgeführt würde sie träge dem Joystick folgen.
+        let ease = if source == "drift" || self.shared.ptz_driving.load(Ordering::Relaxed) { 0.0 } else { time };
         let target = [(x.clamp(-1.0, 1.0), ease), (y.clamp(-1.0, 1.0), time), (zoom, time)];
         let f = self.follow.get_or_insert_with(|| target.map(|(v, _)| Follow::at(v)));
         let [x, y, zoom] = std::array::from_fn(|i| f[i].step(target[i].0, target[i].1, dt));

@@ -20,6 +20,8 @@ pub struct SimCam {
     pub pan: f64,
     pub tilt: f64,
     pub zoom: f64,
+    /// Untere Neigegrenze (Einheiten).
+    pub tilt_min: i16,
     vel_pan: f64,
     vel_tilt: f64,
     vel_zoom: f64,
@@ -37,6 +39,7 @@ impl SimCam {
             pan: 0.0,
             tilt: 0.0,
             zoom: 0.0,
+            tilt_min: TILT_MIN,
             vel_pan: 0.0,
             vel_tilt: 0.0,
             vel_zoom: 0.0,
@@ -65,13 +68,39 @@ impl SimCam {
             }
         } else {
             self.pan = (self.pan + self.vel_pan * dt).clamp(-(PAN_RANGE as f64), PAN_RANGE as f64);
-            self.tilt = (self.tilt + self.vel_tilt * dt).clamp(TILT_MIN as f64, TILT_MAX as f64);
+            self.tilt = (self.tilt + self.vel_tilt * dt).clamp(self.tilt_min as f64, TILT_MAX as f64);
         }
         self.zoom = (self.zoom + self.vel_zoom * dt).clamp(0.0, ZOOM_MAX as f64);
     }
 
-    fn pan_tilt_in_range(p: i16, t: i16) -> bool {
-        (-PAN_RANGE..=PAN_RANGE).contains(&p) && (TILT_MIN..=TILT_MAX).contains(&t)
+    fn pan_tilt_in_range(&self, p: i16, t: i16) -> bool {
+        (-PAN_RANGE..=PAN_RANGE).contains(&p) && (self.tilt_min..=TILT_MAX).contains(&t)
+    }
+
+    /// Fährt die Kamera gerade (Fahrbefehl oder Anfahrt einer Position)?
+    pub fn moving(&self) -> bool {
+        self.target.is_some() || self.vel_pan != 0.0 || self.vel_tilt != 0.0 || self.vel_zoom != 0.0
+    }
+
+    /// Verarbeitet ein VISCA-über-IP-Datagramm (Paketkopf, Sequenzprüfung) und liefert die Antwortdatagramme.
+    pub fn datagram(&mut self, now: Instant, buf: &[u8]) -> Vec<Vec<u8>> {
+        let Ok(pkt) = visca::parse(buf) else { return Vec::new() };
+        match pkt.kind {
+            visca::payload_type::CONTROL if pkt.payload == [visca::CONTROL_RESET] => {
+                // Nach RESET zählt das Gerät ab 1 (die Nummer des RESET selbst wird ignoriert).
+                self.expect_seq = 1;
+                vec![visca::frame(visca::payload_type::CONTROL_REPLY, 0, &[0x01])]
+            }
+            visca::payload_type::COMMAND | visca::payload_type::INQUIRY => {
+                // Sequenzfehler wie in der Liste: Steuer-Fehler 0x0F01.
+                if pkt.seq != self.expect_seq {
+                    return vec![visca::frame(visca::payload_type::CONTROL_REPLY, pkt.seq, &[0x0F, 0x01])];
+                }
+                self.expect_seq = self.expect_seq.wrapping_add(1);
+                self.handle(now, &pkt.payload).iter().map(|r| visca::frame(visca::payload_type::REPLY, pkt.seq, r)).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Verarbeitet eine VISCA-Nachricht, liefert die Antwortnachrichten (ACK, dann Abschluss/Fehler).
@@ -109,7 +138,7 @@ impl SimCam {
             // Absolute Position
             (0x01, [0x06, 0x02, vv, ww, n @ ..]) if n.len() == 8 => {
                 let (Some(p), Some(t)) = (visca::from_nibbles16(&n[..4]), visca::from_nibbles16(&n[4..])) else { return err(0x02) };
-                if !Self::pan_tilt_in_range(p, t) || *vv == 0 || *ww == 0 {
+                if !self.pan_tilt_in_range(p, t) || *vv == 0 || *ww == 0 {
                     return err(0x41);
                 }
                 self.vel_pan = 0.0;
@@ -204,27 +233,9 @@ pub fn spawn(port: u16) -> std::io::Result<(u16, Arc<Mutex<SimCam>>)> {
                 c.lock().expect("lock poisoned").advance(Instant::now());
                 continue;
             };
-            let Ok(pkt) = visca::parse(&buf[..n]) else { continue };
-            let mut cam = c.lock().expect("lock poisoned");
-            let now = Instant::now();
-            match pkt.kind {
-                visca::payload_type::CONTROL if pkt.payload == [visca::CONTROL_RESET] => {
-                    // Nach RESET zählt das Gerät ab 1 (die Nummer des RESET selbst wird ignoriert).
-                    cam.expect_seq = 1;
-                    let _ = sock.send_to(&visca::frame(visca::payload_type::CONTROL_REPLY, 0, &[0x01]), from);
-                }
-                visca::payload_type::COMMAND | visca::payload_type::INQUIRY => {
-                    // Sequenzfehler wie in der Liste: Steuer-Fehler 0x0F01.
-                    if pkt.seq != cam.expect_seq {
-                        let _ = sock.send_to(&visca::frame(visca::payload_type::CONTROL_REPLY, pkt.seq, &[0x0F, 0x01]), from);
-                        continue;
-                    }
-                    cam.expect_seq = cam.expect_seq.wrapping_add(1);
-                    for r in cam.handle(now, &pkt.payload) {
-                        let _ = sock.send_to(&visca::frame(visca::payload_type::REPLY, pkt.seq, &r), from);
-                    }
-                }
-                _ => {}
+            let replies = c.lock().expect("lock poisoned").datagram(Instant::now(), &buf[..n]);
+            for r in replies {
+                let _ = sock.send_to(&r, from);
             }
         }
     });

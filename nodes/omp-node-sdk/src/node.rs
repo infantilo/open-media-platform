@@ -136,6 +136,8 @@ pub enum FlowSpec {
     },
     /// Ancillary-Daten (`video/smpte291`, Kapitel 37): Bildrate des Daten-Flows, `did_sdid` = enthaltene Pakettypen.
     Data { id: Option<String>, grain_rate_numerator: u32, grain_rate_denominator: u32, did_sdid: Vec<(u8, u8)> },
+    /// Steuerdaten-Leitung ([`crate::datalink`]), z. B. PTZ.
+    Control { id: Option<String>, media_type: String },
 }
 
 impl FlowSpec {
@@ -143,7 +145,7 @@ impl FlowSpec {
         match self {
             FlowSpec::Video { .. } => "Video",
             FlowSpec::Audio { .. } => "Audio",
-            FlowSpec::Data { .. } => "Data",
+            FlowSpec::Data { .. } | FlowSpec::Control { .. } => "Data",
         }
     }
 
@@ -151,7 +153,7 @@ impl FlowSpec {
         match self {
             FlowSpec::Video { id, .. } => id,
             FlowSpec::Audio { id, .. } => id,
-            FlowSpec::Data { id, .. } => id,
+            FlowSpec::Data { id, .. } | FlowSpec::Control { id, .. } => id,
         }
     }
 }
@@ -262,9 +264,13 @@ pub struct NodeHandle {
     kpis: Arc<crate::kpi::RateKpis>,
     net: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
     clocks: Arc<std::sync::Mutex<Option<Vec<serde_json::Value>>>>,
+    problems: Problems,
     /// Quellen, die dieser Node gerade auf Sendung hat; `None`, solange er nie Tally gesendet hat (kein Geber).
     tally_on: Arc<std::sync::Mutex<Option<std::collections::BTreeSet<String>>>>,
 }
+
+/// Anstehende Probleme je Port-ID (leer = ganzer Node).
+type Problems = Arc<std::sync::Mutex<std::collections::BTreeMap<String, String>>>;
 
 /// Abstand der Zustandsmeldung eines Tally-Gebers (`omp.tallystate.<geber>`).
 const TALLY_STATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
@@ -322,6 +328,26 @@ impl NodeHandle {
 
     pub fn unregister_rate_kpi(&self, name: &str) {
         self.kpis.unregister(name);
+    }
+
+    /// Setzt (`Some`) oder löscht (`None`) ein anstehendes Problem eines Ein-/Ausgangs (`port` = dessen ID, leer = ganzer Node).
+    /// Anders als [`publish_alert`](Self::publish_alert) bleibt es sichtbar (Kachel, Leitung, Alarme, Diagnose), bis der Node
+    /// es löscht. Ein neues oder geändertes Problem löst zusätzlich einen Alarm aus.
+    pub async fn set_problem(&self, port: &str, message: Option<String>) {
+        let message = message.map(|m| crate::errcode::tag(&m).to_string());
+        let changed = {
+            let mut problems = self.problems.lock().expect("lock poisoned");
+            match &message {
+                Some(m) => problems.insert(port.to_string(), m.clone()).as_ref() != Some(m),
+                None => {
+                    problems.remove(port);
+                    false
+                }
+            }
+        };
+        if changed && let Some(m) = message {
+            self.publish_alert(m).await;
+        }
     }
 
     /// Veröffentlicht einen Alarm auf `omp.alert.<node_id>` (z. B. bei
@@ -495,6 +521,12 @@ fn build_sender_parts(
                             *bit_depth,
                         )));
                     }
+                    FlowSpec::Control { media_type, .. } => {
+                        source_out = Some(Source::new_data(&source_id, &label, device_id));
+                        let mut flow = DataFlow::new(&flow_id, &label, device_id, &source_id, 25, 1, vec![]);
+                        flow.media_type = media_type.clone();
+                        flow_out = Some(FlowResource::Data(flow));
+                    }
                     FlowSpec::Data { grain_rate_numerator, grain_rate_denominator, did_sdid, .. } => {
                         source_out = Some(Source::new_data(&source_id, &label, device_id));
                         flow_out = Some(FlowResource::Data(DataFlow::new(&flow_id, &label, device_id, &source_id, *grain_rate_numerator, *grain_rate_denominator, did_sdid.clone())));
@@ -552,7 +584,7 @@ fn build_receiver(
         if let Some(first) = media_types.first() {
             if first.starts_with("audio/") {
                 receiver.format = is04::FORMAT_AUDIO.to_string();
-            } else if first == "video/smpte291" {
+            } else if first == "video/smpte291" || first.starts_with("application/") {
                 // Ancillary-Daten (ST 291) tragen den Registry-Typ „data“, auch wenn der Medientyp mit „video/“ beginnt.
                 receiver.format = is04::FORMAT_DATA.to_string();
             } else if first.starts_with("video/") {
@@ -984,6 +1016,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
     let kpis = Arc::new(crate::kpi::RateKpis::new());
     let net: Arc<std::sync::Mutex<Option<serde_json::Value>>> = Default::default();
     let clocks: Arc<std::sync::Mutex<Option<Vec<serde_json::Value>>>> = Default::default();
+    let problems: Problems = Default::default();
 
     let handle = NodeHandle {
         node_id: node_id.clone(),
@@ -996,6 +1029,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         kpis: kpis.clone(),
         net: net.clone(),
         clocks: clocks.clone(),
+        problems: problems.clone(),
         tally_on: Default::default(),
     };
 
@@ -1085,6 +1119,7 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         kpis,
         net,
         clocks,
+        problems,
     ));
 
     Ok(handle)
@@ -1144,6 +1179,7 @@ async fn heartbeat_loop(
     kpis: Arc<crate::kpi::RateKpis>,
     net: Arc<std::sync::Mutex<Option<serde_json::Value>>>,
     clocks: Arc<std::sync::Mutex<Option<Vec<serde_json::Value>>>>,
+    problems: Problems,
 ) {
     let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
     loop {
@@ -1248,6 +1284,7 @@ async fn heartbeat_loop(
                 media_ready: media_ready.is_ready() || (all_senders.is_empty() && crate::connection::receivers_all_idle()),
                 kpis: kpis.sample(std::time::Instant::now()),
                 net: net.lock().expect("lock poisoned").clone(),
+                problems: problems.lock().expect("lock poisoned").iter().map(|(port, message)| health::Problem { port: port.clone(), message: message.clone() }).collect(),
             };
             if let Err(e) = publisher.publish(&status).await {
                 eprintln!("omp-node-sdk: health publish failed: {e}");

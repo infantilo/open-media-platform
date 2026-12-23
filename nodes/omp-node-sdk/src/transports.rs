@@ -39,6 +39,11 @@ pub const TRANSPORTS: &[TransportEntry] = &[
         deprecated: false,
     },
     TransportEntry {
+        urn: crate::datalink::TRANSPORT_BUS,
+        label: "Steuerdaten über den Plattform-Bus",
+        deprecated: false,
+    },
+    TransportEntry {
         urn: TRANSPORT_MXL,
         label: "MXL (AMWA BCP-007-03)",
         deprecated: false,

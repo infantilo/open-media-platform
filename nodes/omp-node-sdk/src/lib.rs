@@ -15,6 +15,7 @@ pub mod bcp008;
 pub mod buildinfo;
 pub mod channelmapping;
 pub mod connection;
+pub mod datalink;
 pub mod descriptor;
 pub mod errcode;
 pub mod group;

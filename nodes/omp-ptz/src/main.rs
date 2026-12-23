@@ -4,15 +4,14 @@
 
 mod io;
 mod ptz;
-mod sim;
 mod uibundle;
-mod visca;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use omp_ptz::{sim, visca};
 use omp_node_sdk::{Descriptor, InvokeError, MethodArg, MethodSpec, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse, SetError};
 use ptz::{Event, Ptz};
 use serde_json::{Value, json};
@@ -37,9 +36,21 @@ struct Core {
     recent: VecDeque<Value>,
     tx: UnboundedSender<Msg>,
     target: String,
+    /// Lokales Ende der Leitung aus dem Flow-Editor; Ziel, solange keine Kameraadresse eingetragen ist (nach außen: leer).
+    link: String,
     /// Zählt Zielwechsel; der E/A-Thread verbindet neu, wenn sich der Wert ändert.
     target_gen: u64,
     simulated: bool,
+}
+
+impl Core {
+    fn external_target(&self) -> &str {
+        if self.target == self.link { "" } else { &self.target }
+    }
+    /// Leer = Leitung im Flow-Editor, sonst die Adresse einer echten Kamera.
+    fn internal_target(&self, t: &str) -> Result<String, String> {
+        if t.trim().is_empty() { Ok(self.link.clone()) } else { io::normalize_target(t) }
+    }
 }
 
 impl Core {
@@ -157,7 +168,7 @@ impl ParamStore for Store {
             "tiltMax" => json!(c.ptz.tilt_max),
             "linkUp" => json!(c.ptz.link_up),
             "moving" => json!(c.ptz.moving()),
-            "target" => json!(c.target),
+            "target" => json!(c.external_target()),
             "simulated" => json!(c.simulated),
             "model" => json!(c.ptz.version.map(|(v, mo, rom)| format!("Hersteller {v:04X}, Modell {mo:04X}, ROM {rom:04X}")).unwrap_or_default()),
             "panPos" => json!(c.ptz.pan_tilt_pos.map(|p| p.0)),
@@ -214,7 +225,7 @@ impl ParamStore for Store {
                 c.ptz.rename_preset(n, args.get("name").and_then(Value::as_str).unwrap_or(""))
             }
             "setTarget" => {
-                let t = io::normalize_target(args.get("target").and_then(Value::as_str).unwrap_or("")).map_err(msg)?;
+                let t = c.internal_target(args.get("target").and_then(Value::as_str).unwrap_or("")).map_err(msg)?;
                 if c.simulated {
                     Err("Im Simulatorbetrieb ist das Ziel fest".to_string())
                 } else {
@@ -239,7 +250,7 @@ impl ParamStore for Store {
         if method == "GET" && path == "/state" {
             let c = self.core.lock().expect("lock poisoned");
             let presets: Vec<Value> = c.ptz.presets.iter().map(|p| json!({"name": p.name, "stored": p.stored})).collect();
-            let target = if c.simulated { Value::Null } else { json!(c.target) };
+            let target = if c.simulated { Value::Null } else { json!(c.external_target()) };
             return Some(json_ok(json!({"state": {"target": target, "holdMs": c.ptz.hold_ms, "panMax": c.ptz.pan_max, "tiltMax": c.ptz.tilt_max, "presets": presets}})));
         }
         if method == "POST" && path == "/state" {
@@ -258,7 +269,7 @@ impl ParamStore for Store {
                 c.ptz.tilt_max = x as u8;
             }
             if let (false, Some(t)) = (c.simulated, s.get("target").and_then(Value::as_str))
-                && let Ok(t) = io::normalize_target(t)
+                && let Ok(t) = c.internal_target(t)
                 && t != c.target
             {
                 c.target = t;
@@ -369,15 +380,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let presets: usize = env_or("OMP_PTZ_PRESETS", "16").parse::<usize>()?.clamp(1, 64);
 
     let simulated = env_or("OMP_PTZ_SIM", "0") == "1";
+    // Ohne Zieladresse führt die Leitung im Flow-Editor zur Kamera (Ausgang „PTZ-Steuerung“).
+    let link_sender_id = omp_node_sdk::idgen::new_v4();
+    let (link_address, _link) = omp_node_sdk::datalink::controller(&nats_url, &link_sender_id).await?;
+    let configured = env_or("OMP_PTZ_TARGET", "");
     let target = if simulated {
         let (p, _cam) = sim::spawn(0)?;
         format!("127.0.0.1:{p}")
+    } else if configured.is_empty() {
+        link_address.to_string()
     } else {
-        io::normalize_target(&env_or("OMP_PTZ_TARGET", "192.168.0.100"))?
+        io::normalize_target(&configured)?
     };
 
     let (tx, rx) = unbounded_channel();
-    let core = Arc::new(Mutex::new(Core { ptz: Ptz::new(presets), start: Instant::now(), seq: 0, recent: VecDeque::new(), tx, target, target_gen: 0, simulated }));
+    let core = Arc::new(Mutex::new(Core { ptz: Ptz::new(presets), start: Instant::now(), seq: 0, recent: VecDeque::new(), tx, target, link: link_address.to_string(), target_gen: 0, simulated }));
     let heartbeat = Arc::new(AtomicU64::new(0));
     {
         let (core, hb) = (core.clone(), heartbeat.clone());
@@ -385,7 +402,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let store: Arc<dyn ParamStore> = Arc::new(Store { core });
     let handle = omp_node_sdk::start(
-        NodeConfig { label, host, port, registry_url, nats_url, senders: vec![], receivers: vec![], instance_id, media_ready: omp_node_sdk::MediaReadySource::NotApplicable },
+        NodeConfig { label, host, port, registry_url, nats_url, senders: vec![omp_node_sdk::SenderSpec {
+            id: Some(link_sender_id),
+            label: Some("PTZ-Steuerung".to_string()),
+            transport: Some(omp_node_sdk::datalink::TRANSPORT_BUS.to_string()),
+            flow: Some(omp_node_sdk::node::FlowSpec::Control { id: None, media_type: omp_node_sdk::datalink::MEDIA_TYPE_PTZ.to_string() }),
+            manifest_href: None,
+            tags: Default::default(),
+            interlaced_tff: false,
+            audio_channels: None,
+        }], receivers: vec![], instance_id, media_ready: omp_node_sdk::MediaReadySource::NotApplicable },
         store,
     )
     .await?;

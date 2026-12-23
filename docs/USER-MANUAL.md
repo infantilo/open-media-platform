@@ -3272,6 +3272,12 @@ The node **PTZ camera** (`omp-ptz`) drives a camera with remote control over the
 
 ## 10c-7. Virtual studio (with or without a colour screen)
 
+**Driving the camera with the PTZ node.** Under “Camera movement” the panel shows an address (for example `127.0.0.1:52381`). Enter it
+as target in the panel of a **PTZ camera** node. Joystick, zoom, presets and Stream Deck then move the virtual camera.
+
+**No picture?** If the camera picture does not fit the studio (size or frame rate), this is shown on the wire in the flow editor (red with
+⚠), on the tile, in the alarm bar and in the node diagnosis. A click on ⚠ opens the diagnosis.
+
 The node **Virtual Studio** (`omp-virtual-studio`) places the person in front of the camera into a computed studio, without a graphics card. Start one instance per camera, in the camera's format; connect camera picture and sound as with any node and route the output to a mixer or viewer.
 
 **Setting up with a colour screen**

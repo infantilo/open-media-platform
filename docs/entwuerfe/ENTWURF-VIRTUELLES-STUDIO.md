@@ -51,7 +51,7 @@ Hintergrund aus dem Speicher.
 | Bedienung (weich nachgeführt), langsames Pendeln | umgesetzt |
 | Stand der Person im Bild (Schwerpunkt der Matte) | umgesetzt, kostet nichts zusätzlich |
 | Lagedaten FreeD D1 über UDP (Schwenkköpfe, Sensoren) | umgesetzt, nur mit nachgebildeten Paketen geprüft |
-| Node `omp-ptz` | **nicht gekoppelt:** er fragt die Lage nur alle 250–500 ms als Rohwert ab; der Hintergrund liefe der Kamera sichtbar nach |
+| Node `omp-ptz` | **gekoppelt über VISCA:** das Studio verhält sich wie eine PTZ-Kamera (UDP), der Node steuert es ohne Änderung |
 
 Bei gefahrener echter Kamera muss die Verzögerung der Lagedaten (`tracking.delayMs`) zum Bild passen. Von Hand, pendelnd oder der Person folgend gehört die
 Kamera auf ein Stativ: Die Person selbst wird nie verschoben.
@@ -111,7 +111,7 @@ niemand den Ausgang, rechnet der Node nach 10 s nur jedes fünfte Bild.
 
 | Punkt | Grund / nächster Schritt |
 |---|---|
-| Kopplung an `omp-ptz` | braucht dort Lagewerte im Bildtakt mit Zeitstempel und Winkeleichung je Kameramodell |
+| Lageübernahme von einer echten PTZ-Kamera | braucht Lagewerte im Bildtakt mit Zeitstempel und Winkeleichung je Kameramodell |
 | Zweites Livebild als Hintergrund | braucht einen zweiten, zeitlich ausgerichteten MXL-Eingang; bis dahin Mischer mit Keyer |
 | Ausgabe als Fill und Key | sinnvoll, sobald jemand die Person im Mischer weiterverwenden will |
 | UHD, mehrere Threads | ein Kern je Kamera ist die Vorgabe; Zeilenblöcke ließen sich aufteilen |

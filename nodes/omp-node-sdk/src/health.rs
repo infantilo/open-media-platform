@@ -34,6 +34,17 @@ pub struct Status {
     /// Messwerte zum Mediennetz (z. B. ST 2022-7 je Weg, Kapitel 115); `None` = nicht gesendet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub net: Option<serde_json::Value>,
+    /// Anstehende Probleme (s. [`crate::node::NodeHandle::set_problem`]); leer = alles in Ordnung.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<Problem>,
+}
+
+/// Ein anstehendes Problem: `port` ist die ID des betroffenen Ein-/Ausgangs, leer für den ganzen Node.
+#[derive(Debug, Clone, Serialize)]
+pub struct Problem {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub port: String,
+    pub message: String,
 }
 
 /// Auf `omp.alert.<node_id>` veröffentlichter Payload — ein Node meldet

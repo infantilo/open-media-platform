@@ -13,6 +13,7 @@ use omp_node_sdk::connection::{
     ReceiverConnection, ReceiverControl, ReceiverResource, bulk_cors_methods, bulk_discovery, bulk_patch, list_ids, root_discovery,
 };
 use omp_node_sdk::is04::{RegistryClient, TRANSPORT_MXL};
+use omp_node_sdk::datalink::{MEDIA_TYPE_PTZ, TRANSPORT_BUS};
 use omp_node_sdk::node::FlowSpec;
 use omp_node_sdk::{
     Descriptor, InvokeError, LatencyInfo, LatencyRange, MethodArg, MethodSpec, NodeConfig, ParamSpec, ParamStore, ParamType, RawResponse,
@@ -29,6 +30,42 @@ enum Kind {
 }
 
 /// Setzt IS-05-PATCHes (Quellwahl) um: löst den Sender zur MXL-`flow_id` auf und lässt den Zweig neu aufbauen.
+/// Die PTZ-Leitung aus dem Flow-Editor: Datagramme des verbundenen Senders gehen an den eigenen VISCA-Empfänger.
+struct PtzLink {
+    target: std::sync::OnceLock<std::net::SocketAddr>,
+    bridge: std::sync::Mutex<(Option<String>, Option<omp_node_sdk::datalink::Bridge>)>,
+    runtime: tokio::runtime::Handle,
+    nats_url: String,
+}
+
+struct PtzControl(Arc<PtzLink>);
+
+impl ReceiverControl for PtzControl {
+    fn apply(&self, resource: &ReceiverResource) {
+        let sender = resource.sender_id.clone().filter(|_| resource.master_enable);
+        let link = self.0.clone();
+        let mut state = link.bridge.lock().expect("lock poisoned");
+        if state.0 == sender {
+            return;
+        }
+        *state = (sender.clone(), None);
+        drop(state);
+        let (Some(sender), Some(&target)) = (sender, link.target.get()) else { return };
+        let task = link.clone();
+        link.runtime.spawn(async move {
+            match omp_node_sdk::datalink::device(&task.nats_url, &sender, target).await {
+                Ok(bridge) => {
+                    let mut state = task.bridge.lock().expect("lock poisoned");
+                    if state.0.as_deref() == Some(sender.as_str()) {
+                        state.1 = Some(bridge);
+                    }
+                }
+                Err(e) => eprintln!("omp-virtual-studio: PTZ-Leitung nicht verfügbar: {e}"),
+            }
+        });
+    }
+}
+
 struct StudioControl {
     registry: RegistryClient,
     pipeline: pipeline::PipelineHandle,
@@ -283,13 +320,14 @@ fn env_or(key: &str, fallback: &str) -> String {
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let label = env_or("OMP_LABEL", "Virtuelles Studio");
     let host = env_or("OMP_HOST", "127.0.0.1");
+    let ptz_host = host.clone();
     let port: u16 = env_or("OMP_PORT", "9455").parse()?;
     let registry_url = env_or("OMP_REGISTRY_URL", "http://127.0.0.1:8010");
     let nats_url = env_or("OMP_NATS_URL", "nats://localhost:4222");
     let domain = env_or("OMP_MXL_DOMAIN", "/dev/shm/omp-mxl");
     // Der Node wandelt nicht: Format = Format der Kamera.
-    let width: u32 = env_or("OMP_WIDTH", "").parse().unwrap_or(640);
-    let height: u32 = env_or("OMP_HEIGHT", "").parse().unwrap_or(480);
+    let width: u32 = env_or("OMP_WIDTH", "").parse().unwrap_or(1280);
+    let height: u32 = env_or("OMP_HEIGHT", "").parse().unwrap_or(720);
     let fps_num: u32 = env_or("OMP_FRAMERATE_NUM", "").parse().unwrap_or(25);
     let fps_den: u32 = env_or("OMP_FRAMERATE_DEN", "").parse().unwrap_or(1);
     let audio_channels: u32 = env_or("OMP_AUDIO_CHANNELS", "")
@@ -304,6 +342,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let video_receiver_id = omp_node_sdk::idgen::new_v4();
     let audio_receiver_id = omp_node_sdk::idgen::new_v4();
+    let ptz_receiver_id = omp_node_sdk::idgen::new_v4();
+    let ptz_link = Arc::new(PtzLink { target: Default::default(), bridge: Default::default(), runtime: tokio::runtime::Handle::current(), nats_url: env_or("OMP_NATS_URL", "nats://localhost:4222") });
+    let (video_receiver_port, audio_receiver_port) = (video_receiver_id.clone(), audio_receiver_id.clone());
     let video_flow_id = omp_node_sdk::idgen::new_v4();
     let audio_flow_id = omp_node_sdk::idgen::new_v4();
 
@@ -374,6 +415,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             },
         ))
     };
+    let ptz_conn = Arc::new(ReceiverConnection::new(ptz_receiver_id.clone(), PtzControl(ptz_link.clone())).with_transport(TRANSPORT_BUS));
     let video_conn = make(&video_receiver_id, Kind::Video, &video_connected);
     let audio_conn = make(&audio_receiver_id, Kind::Audio, &audio_connected);
 
@@ -439,6 +481,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     media_types: Some(vec!["audio/float32".to_string()]),
                     ..Default::default()
                 },
+                ReceiverSpec {
+                    id: Some(ptz_receiver_id),
+                    transport: Some(TRANSPORT_BUS.to_string()),
+                    media_types: Some(vec![MEDIA_TYPE_PTZ.to_string()]),
+                    label: Some("PTZ-Steuerung".to_string()),
+                    tags: Default::default(),
+                },
             ],
             instance_id,
             media_ready: omp_node_sdk::MediaReadySource::Probe(Arc::new(move || {
@@ -450,12 +499,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     .await?;
 
     handle.register_worker("pipeline", pipeline_heartbeat);
+    let visca_port: u16 = env_or("OMP_STUDIO_VISCA_PORT", "").parse().unwrap_or(52381);
+    match omp_virtual_studio::ptz_in::spawn(shared.clone(), &ptz_host, visca_port) {
+        Ok(port) => {
+            let _ = shared.ptz_address.set(format!("{ptz_host}:{port}"));
+            // Die Leitung aus dem Flow-Editor endet beim selben Empfänger.
+            let local = if ptz_host == "0.0.0.0" { "127.0.0.1" } else { ptz_host.as_str() };
+            if let Ok(a) = format!("{local}:{port}").parse() {
+                let _ = ptz_link.target.set(a);
+            }
+        }
+        Err(e) => eprintln!("omp-virtual-studio: PTZ-Steuerung (VISCA) nicht verfügbar: {e}"),
+    }
     handle.register_worker("preview", preview_heartbeat);
     handle.register_rate_kpi("video_fps", shared.frames.clone());
 
+    let input_ports = [video_receiver_port, audio_receiver_port];
     let events = async {
         while let Some(event) = rx.recv().await {
             match event {
+                pipeline::Event::Input(stream, message) => {
+                    shared.input_error.lock().expect("lock poisoned")[stream] = message.clone().unwrap_or_default();
+                    handle.set_problem(&input_ports[stream], message).await;
+                }
                 pipeline::Event::Error(message) => {
                     let message = omp_node_sdk::errcode::tag(&message);
                     eprintln!("omp-virtual-studio: pipeline error: {message}");

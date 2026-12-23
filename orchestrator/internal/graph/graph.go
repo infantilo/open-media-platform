@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/errcodes"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/problems"
 	"log/slog"
 	"maps"
 	"slices"
@@ -61,6 +62,8 @@ type Node struct {
 	// wurde (UMSETZUNG.md C8) — Grundlage für den Stop-Control an der
 	// Kachel (ui/graph/flow-canvas.ts).
 	InstanceID string `json:"instanceId,omitempty"`
+	// Problems: vom Node gemeldete, noch anstehende Probleme (Port = ID des betroffenen Ein-/Ausgangs).
+	Problems []problems.Problem `json:"problems,omitempty"`
 }
 
 // Edge ist eine IS-05-Connection zwischen Sender und Receiver. Die ID
@@ -201,7 +204,7 @@ func checkCapabilities(views []registry.NodeView, senderID, receiverID string) e
 			}
 		}
 	}
-	known := strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/")
+	known := strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/") || strings.HasPrefix(mediaType, "application/")
 	if !known || len(accepted) == 0 || slices.Contains(accepted, mediaType) {
 		return nil
 	}
@@ -272,7 +275,11 @@ type Service struct {
 	// memory/remembered: dauerhaft gemerkte Verbindungen (memory.go).
 	memory     Memory
 	remembered map[portKey]Remembered
+	problems   func(nodeID string) []problems.Problem
 }
+
+// SetProblems hängt die anstehenden Node-Probleme an die Kacheln.
+func (s *Service) SetProblems(f func(nodeID string) []problems.Problem) { s.problems = f }
 
 // NewService verbindet einen NodeLister mit einem IS-05-Client und
 // (optional, darf nil sein) einem EventPublisher für Live-Updates sowie
@@ -503,7 +510,15 @@ func (s *Service) publish(eventType, receiverID string) {
 // Aufruf, s. Service-Dokumentation oben).
 func (s *Service) Graph(ctx context.Context) Graph {
 	views := s.nodes.List()
-	return Graph{Nodes: buildNodes(views), Edges: s.snapshotEdges()}
+	nodes := buildNodes(views)
+	if s.problems != nil {
+		for i := range nodes {
+			if nodes[i].Health == "ok" {
+				nodes[i].Problems = s.problems(nodes[i].ID)
+			}
+		}
+	}
+	return Graph{Nodes: nodes, Edges: s.snapshotEdges()}
 }
 
 // Connect PATCHt den Receiver toReceiver auf fromSender (sofortige

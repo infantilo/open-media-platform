@@ -3324,6 +3324,13 @@ Der Node **PTZ-Kamera** (`omp-ptz`) führt eine Kamera mit Fernsteuerung über d
 
 ## 10c-7. Virtuelles Studio (mit oder ohne Farbwand)
 
+**Kamera mit dem PTZ-Node fahren.** Unter „Kamerabewegung“ zeigt das Bedienfeld eine Adresse (zum Beispiel `127.0.0.1:52381`). Trage
+sie im Bedienfeld eines Nodes **PTZ-Kamera** als Ziel ein. Joystick, Zoom, Voreinstellungen und Stream Deck bewegen dann die virtuelle
+Kamera.
+
+**Kein Bild?** Passt das Kamerabild nicht zum Studio (Größe oder Bildrate), steht das an der Leitung im Flow-Editor (rot mit ⚠), an der
+Kachel, in der Alarmleiste und in der Diagnose des Nodes. Ein Klick auf das ⚠ öffnet die Diagnose.
+
 Der Node **Virtual Studio** (`omp-virtual-studio`) setzt die Person vor der Kamera in ein gerechnetes Studio, ohne Grafikkarte. Je Kamera eine Instanz starten, im Format der Kamera; Kamerabild und Ton wie bei jedem Node verbinden, den Ausgang in Mischer oder Viewer legen.
 
 **Mit Farbwand einrichten**

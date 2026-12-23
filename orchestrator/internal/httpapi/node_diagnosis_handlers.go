@@ -3,10 +3,13 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/audit"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/graph"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/logbus"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
@@ -209,6 +212,11 @@ func handleNodeDiagnosis(h http.Handler, src *timeline.Sources) http.HandlerFunc
 		sortTimeline(d.Timeline)
 
 		d.Findings = support.EvaluateNode(facts, lang)
+		// Vom Node gemeldete, noch anstehende Probleme (z. B. Format passt nicht) — zuoberst.
+		var g graph.Graph
+		if d.Node.Online && loopbackJSON(ctx, h, r, "/api/v1/graph", &g) {
+			d.Findings = append(problemChecks(g, nodeID, lang), d.Findings...)
+		}
 		d.Level, d.Summary = support.Summary(d.Findings, lang)
 		writeJSON(w, http.StatusOK, d)
 	}
@@ -221,4 +229,34 @@ func sortTimeline(items []timeline.Item) {
 			items[j], items[j-1] = items[j-1], items[j]
 		}
 	}
+}
+
+// problemChecks macht aus den gemeldeten Problemen eines Nodes Befunde. Ein vorangestellter Fehlercode („[OMP-3003] …“) wird
+// als Code übernommen, damit die Hilfe dazu erscheint.
+func problemChecks(g graph.Graph, nodeID, lang string) []support.Check {
+	title := "Node meldet ein Problem"
+	if lang == "en" {
+		title = "Node reports a problem"
+	}
+	out := []support.Check{}
+	for _, n := range g.Nodes {
+		if n.ID != nodeID {
+			continue
+		}
+		for i, p := range n.Problems {
+			c := support.Check{ID: fmt.Sprintf("problem-%d", i), Group: "media", Level: support.LevelErr, Title: title, Detail: p.Message}
+			if rest, ok := strings.CutPrefix(p.Message, "[OMP-"); ok {
+				if code, msg, ok := strings.Cut(rest, "] "); ok {
+					c.Code, c.Detail = "OMP-"+code, msg
+				}
+			}
+			for _, port := range n.Inputs {
+				if port.ID == p.Port {
+					c.Title += ": " + port.Label
+				}
+			}
+			out = append(out, c)
+		}
+	}
+	return out
 }

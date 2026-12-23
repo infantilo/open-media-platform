@@ -18,7 +18,7 @@ const T = (() => {
       "scene.margin": "Bewegungsreserve", imgHint: "Eigene Bilder (PNG, JPEG) in den Medienordner hochladen (Dateien); Kulisse und Vordergrund als PNG mit Transparenz.",
       "builtin:skyline": "Stadt am Abend", "builtin:neutral": "Neutral", "builtin:grid": "Raster (Einrichten)", "builtin:window": "Fensterwand", "builtin:desk": "Pult", "live:blur": "Kamerabild, unscharf",
       camera: "Kamera", "camera.source": "Bewegung", manual: "Von Hand", drift: "Langsam pendeln", person: "Folgt der Person", tracking: "Kameradaten (UDP)",
-      "camera.x": "Seitlich", "camera.y": "Höhe", "camera.zoom": "Zoom", "camera.time": "Fahrzeit", "camera.amount": "Stärke", "camera.period": "Dauer", center: "Mitte", padHint: "Ziehen: Kamera bewegen",
+      "camera.x": "Seitlich", "camera.y": "Höhe", "camera.zoom": "Zoom", "camera.time": "Fahrzeit", "camera.amount": "Stärke", "camera.period": "Dauer", ptzHint: "PTZ-Steuerung (VISCA über IP): {a} — im PTZ-Node als Ziel eintragen.", center: "Mitte", padHint: "Ziehen: Kamera bewegen",
       "tracking.port": "UDP-Port", "tracking.camera": "Kameranummer (0 = jede)", "tracking.delayMs": "Verzögerung", "tracking.fovWide": "Bildwinkel weit", "tracking.fovTele": "Bildwinkel tele",
       "tracking.rawWide": "Zoomwert weit", "tracking.rawTele": "Zoomwert tele", "tracking.distance": "Abstand zur Person", reference: "Jetzige Lage als Bezug", trackOn: "Daten kommen an", trackOff: "keine Daten",
       presets: "Voreinstellungen", name: "Name", save: "Speichern", recall: "Abrufen", del: "Löschen", delAsk: "Voreinstellung „{n}“ löschen?", overwrite: "Voreinstellung „{n}“ überschreiben?", noPresets: "Noch keine gespeichert.",
@@ -39,7 +39,7 @@ const T = (() => {
       "scene.margin": "Movement reserve", imgHint: "Upload your own pictures (PNG, JPEG) to the media folder (Files); set and foreground as PNG with transparency.",
       "builtin:skyline": "City at dusk", "builtin:neutral": "Neutral", "builtin:grid": "Grid (set-up)", "builtin:window": "Window wall", "builtin:desk": "Desk", "live:blur": "Camera picture, blurred",
       camera: "Camera", "camera.source": "Movement", manual: "Manual", drift: "Slow drift", person: "Follows the person", tracking: "Camera data (UDP)",
-      "camera.x": "Sideways", "camera.y": "Height", "camera.zoom": "Zoom", "camera.time": "Travel time", "camera.amount": "Amount", "camera.period": "Period", center: "Centre", padHint: "Drag to move the camera",
+      "camera.x": "Sideways", "camera.y": "Height", "camera.zoom": "Zoom", "camera.time": "Travel time", "camera.amount": "Amount", "camera.period": "Period", ptzHint: "PTZ control (VISCA over IP): {a} — enter as target in the PTZ node.", center: "Centre", padHint: "Drag to move the camera",
       "tracking.port": "UDP port", "tracking.camera": "Camera number (0 = any)", "tracking.delayMs": "Delay", "tracking.fovWide": "Angle wide", "tracking.fovTele": "Angle tele",
       "tracking.rawWide": "Zoom value wide", "tracking.rawTele": "Zoom value tele", "tracking.distance": "Distance to person", reference: "Use current position as reference", trackOn: "data arriving", trackOff: "no data",
       presets: "Presets", name: "Name", save: "Save", recall: "Recall", del: "Delete", delAsk: "Delete preset “{n}”?", overwrite: "Overwrite preset “{n}”?", noPresets: "None saved yet.",
@@ -254,8 +254,10 @@ class OmpVirtualStudioPanel extends HTMLElement {
     const trackLine = h("span", { class: "meta" });
     const track = h("div", {}, h("div", { class: "row" }, trackLine, h("button", { onclick: () => call("setReference") }, T("reference"))),
       number("tracking.port"), number("tracking.camera"), slider("tracking.delayMs"), number("tracking.distance", 0.1), number("tracking.fovWide", 0.1), number("tracking.fovTele", 0.1), number("tracking.rawWide"), number("tracking.rawTele"));
+    const ptzLine = h("p", { class: "hint" });
+    sync.push((s) => { ptzLine.textContent = s.ptzAddress ? T("ptzHint", { a: s.ptzAddress }) : ""; });
     const camBox = box(T("camera"), choice("camera.source", ["manual", "drift", "person", "tracking"], T), h("div", { class: "cam", style: "margin-top:8px" },
-      h("div", {}, pad, h("div", { class: "row" }, h("button", { onclick: () => call("setPose", { x: 0, y: 0, zoom: 100 }) }, T("center")))), h("div", {}, sx, sy, slider("camera.zoom"), slider("camera.time"), move2)), track);
+      h("div", {}, pad, h("div", { class: "row" }, h("button", { onclick: () => call("setPose", { x: 0, y: 0, zoom: 100 }) }, T("center")))), h("div", {}, sx, sy, slider("camera.zoom"), slider("camera.time"), move2)), track, ptzLine);
 
     // ── Voreinstellungen
     const nameIn = h("input", { type: "text", maxlength: 40, placeholder: T("name") }), list = h("div");

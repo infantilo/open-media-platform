@@ -493,7 +493,7 @@ pub struct DataFlow {
     pub grain_rate: GrainRate,
     pub format: String,
     pub media_type: String,
-    #[serde(rename = "DID_SDID")]
+    #[serde(rename = "DID_SDID", default, skip_serializing_if = "Vec::is_empty")]
     pub did_sdid: Vec<DidSdid>,
 }
 

@@ -35,6 +35,8 @@ pub struct Config {
 }
 
 pub enum Event {
+    /// Bild (`Kind`-Index 0) bzw. Ton (1) wird gerade nicht angenommen (`Some`) oder wieder angenommen (`None`).
+    Input(usize, Option<String>),
     Error(String),
 }
 
@@ -273,11 +275,12 @@ pub fn run(
                     Ok(p) => {
                         video = Some(p);
                         retry_video = None;
+                        let _ = tx.send(Event::Input(0, None));
                     }
                     Err(e) => {
+                        let _ = tx.send(Event::Input(0, Some(e.trim_start_matches(FORMAT_ERR).to_string())));
                         // Formatfehler sind endgültig (kein Dauer-Neuversuch), alles andere wird wiederholt.
                         retry_video = (!e.starts_with(FORMAT_ERR)).then(|| id.clone());
-                        let _ = tx.send(Event::Error(e.trim_start_matches(FORMAT_ERR).to_string()));
                     }
                 }
             }
@@ -285,6 +288,7 @@ pub fn run(
                 video = None;
                 retry_video = None;
                 last_video = None;
+                let _ = tx.send(Event::Input(0, None));
                 video_mode.lock().expect("lock poisoned").clear();
             }
             Ok(Command::ConnectAudio(id)) => {
@@ -294,10 +298,11 @@ pub fn run(
                     Ok(p) => {
                         audio = Some(p);
                         retry_audio = None;
+                        let _ = tx.send(Event::Input(1, None));
                     }
                     Err(e) => {
+                        let _ = tx.send(Event::Input(1, Some(e.trim_start_matches(FORMAT_ERR).to_string())));
                         retry_audio = (!e.starts_with(FORMAT_ERR)).then(|| id.clone());
-                        let _ = tx.send(Event::Error(e.trim_start_matches(FORMAT_ERR).to_string()));
                     }
                 }
             }
@@ -305,6 +310,7 @@ pub fn run(
                 audio = None;
                 retry_audio = None;
                 last_audio = None;
+                let _ = tx.send(Event::Input(1, None));
                 audio_mode.lock().expect("lock poisoned").clear();
             }
             // Quelle verloren: nur den Zweig abbauen und merken. KEIN sofortiger neuer Versuch — die Flow-Datei eines beendeten
@@ -347,6 +353,7 @@ pub fn run(
                 {
                     video = Some(p);
                     retry_video = None;
+                    let _ = tx.send(Event::Input(0, None));
                 }
                 if audio.is_none()
                     && let Some(id) = retry_audio.clone()
@@ -354,6 +361,7 @@ pub fn run(
                 {
                     audio = Some(p);
                     retry_audio = None;
+                    let _ = tx.send(Event::Input(1, None));
                 }
             }
             // Nur der Herzschlag (Schleifenanfang): nichts zu tun, kein Nachsehen.

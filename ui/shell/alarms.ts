@@ -107,6 +107,7 @@ export const REFRESH_EVENT_TYPES = new Set([
   "host.registered",
   "alarm.ack.changed",
   "lost-events",
+  "node.problem",
 ]);
 
 // Nutzerauftrag 2026-09-02 ("netzwerkbandbreite ... auch relevant"):
@@ -121,6 +122,20 @@ function reasonLabel(reason: string): string {
     .split("+")
     .map((token) => REASON_TOKEN_LABEL[token] ?? token)
     .join("+");
+}
+
+/** Vom Node gemeldete, anstehende Probleme (`GET /api/v1/graph`, z. B. „Format passt nicht“). */
+export function nodeProblemAlarms(nodes: { id: string; label: string; problems?: { port?: string; message: string }[] }[]): Alarm[] {
+  return nodes.flatMap((n) =>
+    (n.problems ?? []).map((p): Alarm => ({
+      key: `node:${n.id}:problem:${p.port ?? ""}`,
+      fingerprint: p.message,
+      severity: "critical",
+      source: "Node",
+      title: n.label,
+      detail: p.message,
+    }))
+  );
 }
 
 export function buildAlarms(
@@ -241,20 +256,23 @@ export function buildAlarms(
 // fetchAlarms sammelt alle Alarmquellen (gemeinsam für den Alarme-Tab und
 // die globale Alarmleiste im Footer). Wirft bei Netzwerkfehler.
 async function fetchRawAlarms(): Promise<Alarm[]> {
-  const [instancesRes, adviceRes, workflowsRes, hostsRes, mcrRes] = await Promise.all([
+  const [instancesRes, adviceRes, workflowsRes, hostsRes, mcrRes, graphRes] = await Promise.all([
     apiFetch("/api/v1/instances"),
     apiFetch("/api/v1/placement/advice"),
     apiFetch("/api/v1/workflows"),
     apiFetch("/api/v1/hosts"),
     // ohne MCR-Modul oder ohne Recht: keine Einträge (kein Fehler für die übrigen Quellen)
     apiFetch("/api/v1/mcr/alarms/history?days=30&state=open").catch(() => null),
+    apiFetch("/api/v1/graph").catch(() => null),
   ]);
   const instances = instancesRes.ok ? ((await instancesRes.json()) as LauncherInstance[]) : [];
   const advice = adviceRes.ok ? ((await adviceRes.json()) as PlacementAdvice[]) : [];
   const workflows = workflowsRes.ok ? ((await workflowsRes.json()) as Workflow[]) : [];
   const hosts = hostsRes.ok ? ((await hostsRes.json()) as HostInfo[]) : [];
   const mcr = mcrRes && mcrRes.ok ? (((await mcrRes.json()) as { alarms?: McrAlarm[] }).alarms ?? []) : [];
-  return buildAlarms(instances, advice, workflows, hosts, mcr);
+  const nodes = graphRes && graphRes.ok ? (((await graphRes.json()) as { nodes?: Parameters<typeof nodeProblemAlarms>[0] }).nodes ?? []) : [];
+  // Node-Probleme zuerst: sie betreffen ein laufendes Signal.
+  return [...nodeProblemAlarms(nodes), ...buildAlarms(instances, advice, workflows, hosts, mcr)];
 }
 
 // --- Quittieren / Maskieren (Nachtrag 243) ---

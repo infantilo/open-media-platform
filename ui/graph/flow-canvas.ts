@@ -245,6 +245,8 @@ interface GraphNode {
   inputs: GraphPort[];
   outputs: GraphPort[];
   health: string;
+  /** Anstehende Probleme des Nodes (`port` = ID des betroffenen Ein-/Ausgangs). */
+  problems?: { port?: string; message: string }[];
   // Gesetzt, wenn der Node vom Instanz-Launcher gestartet wurde
   // (UMSETZUNG.md C8) — Grundlage für den Stop-Control an der Kachel.
   instanceId?: string;
@@ -548,6 +550,7 @@ type DragState =
 // Kante blieb sonst bis zum manuellen Reload unsichtbar, weil nur
 // Node-Events ein Neuladen anstießen.
 const GRAPH_REFRESH_EVENT_TYPES = new Set([
+  "node.problem",
   "node.added",
   "node.updated",
   "node.removed",
@@ -6149,7 +6152,7 @@ export class FlowCanvas extends HTMLElement {
     return box;
   }
 
-  #renderEdge(edge: GraphEdge): SVGPathElement | null {
+  #renderEdge(edge: GraphEdge): SVGElement | null {
     const fromLoc = this.#portLocation.get(edge.fromSender);
     const toLoc = this.#portLocation.get(edge.toReceiver);
     if (!fromLoc || !toLoc) return null;
@@ -6169,14 +6172,21 @@ export class FlowCanvas extends HTMLElement {
       "d",
       `M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`,
     );
+    // Der Empfänger (oder Sender) dieser Leitung meldet ein Problem: rot, gestrichelt, mit Warnzeichen und Text.
+    const problem = this.#graph.nodes
+      .flatMap((n) => n.problems ?? [])
+      .filter((p) => p.port === edge.toReceiver || p.port === edge.fromSender)
+      .map((p) => p.message)
+      .join("\n");
     path.setAttribute("fill", "none");
     path.setAttribute(
       "stroke",
-      selected ? "#ffffff" : bridgeEdge ? "#b794f6" : mxlZoneWarning ? "var(--omp-error)" : edge.state === "active" ? "var(--omp-accent-cyan)" : "#4a5a78",
+      selected ? "#ffffff" : problem ? "var(--omp-error)" : bridgeEdge ? "#b794f6" : mxlZoneWarning ? "var(--omp-error)" : edge.state === "active" ? "var(--omp-accent-cyan)" : "#4a5a78",
     );
     path.setAttribute("stroke-width", selected ? "3" : "2");
     path.setAttribute("stroke-linecap", "round");
-    if (mxlZoneWarning) path.setAttribute("stroke-dasharray", "6 4");
+    if (mxlZoneWarning || problem) path.setAttribute("stroke-dasharray", "6 4");
+    if (problem) path.setAttribute("data-problem", "true");
     path.setAttribute("data-role", "edge");
     path.setAttribute("data-id", edge.id);
     path.style.cursor = "pointer";
@@ -6191,7 +6201,28 @@ export class FlowCanvas extends HTMLElement {
       this.#selectedIfcEdge = null;
       this.#render();
     });
-    return path;
+    if (!problem) return path;
+    path.setAttribute("stroke-width", "3");
+    const group = document.createElementNS(SVG_NS, "g");
+    const mark = document.createElementNS(SVG_NS, "text");
+    mark.setAttribute("x", String(midX));
+    mark.setAttribute("y", String((from.y + to.y) / 2 - 6));
+    mark.setAttribute("text-anchor", "middle");
+    mark.setAttribute("data-role", "edge-problem");
+    mark.setAttribute("style", "fill:var(--omp-error);font:600 12px var(--omp-font);paint-order:stroke;stroke:var(--omp-bg,#111);stroke-width:3px;cursor:help;");
+    // Kurztext an der Leitung (ohne Fehlercode, bis zum ersten Doppelpunkt/Klammer), alles Weitere im Tooltip.
+    mark.textContent = `⚠ ${problem.replace(/^\[OMP-\d+\] /, "").split(/[:(\n]/)[0].trim().slice(0, 48)}`;
+    const title = document.createElementNS(SVG_NS, "title");
+    title.textContent = problem;
+    mark.appendChild(title);
+    const target = this.#graph.nodes.find((n) => n.inputs.some((p) => p.id === edge.toReceiver));
+    mark.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    mark.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (target) openNodeDiagnosis(target.id, target.label);
+    });
+    group.append(path, mark);
+    return group;
   }
 
   // Kapitel 13 Teil 2 (docs/END-GOAL-FEATURES.md §13.3): "eine Kante
@@ -8128,7 +8159,12 @@ export class FlowCanvas extends HTMLElement {
     if (inst?.crashed) return inst.crashMessage ? `${tt("flow.alarm.crashed")}: ${inst.crashMessage}` : tt("flow.alarm.crashed");
     if (inst?.restartCount) return tt("flow.alarm.restarts", { n: inst.restartCount });
     if (tile.health === "offline") return tt("flow.alarm.offline");
-    return "";
+    // Vom Node gemeldete Probleme: bei einer Ordner-/Gruppenkachel zählt, welche Ports sie zeigt.
+    const ports = new Set([...tile.inputs, ...tile.outputs].map((p) => p.id));
+    return this.#graph.nodes
+      .flatMap((n) => (n.problems ?? []).filter((p) => n.id === tile.id || (p.port && ports.has(p.port))))
+      .map((p) => p.message)
+      .join("\n");
   }
 
   #renderInstanceRow(inst: LauncherInstance, hosts: HostEntry[] = []): HTMLDivElement {

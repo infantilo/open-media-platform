@@ -12,6 +12,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/problems"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/uiorigin"
 	"io"
@@ -362,11 +363,17 @@ func main() {
 	flightBox := blackbox.New()
 	// Kapitel 115: Netz-Messwerte der Nodes (ST 2022-7 je Weg).
 	netStats := netstat.New()
+	// Anstehende Node-Probleme (z. B. Bildformat passt nicht) aus den Health-Ereignissen: Kachel, Leitung, Alarme, Diagnose.
+	problemTracker := problems.NewTracker()
 	go func() {
 		ch, cancel := hub.Subscribe()
 		defer cancel()
 		for ev := range ch {
 			netStats.Observe(ev)
+			if problemTracker.Observe(ev) {
+				data, _ := json.Marshal(map[string]string{"nodeId": strings.TrimPrefix(ev.Type, "omp.health.")})
+				hub.Broadcast(sse.Event{Type: problems.EventType, Data: data})
+			}
 			if id, label, ready, kpis, ok := kpi.FromEvent(ev); ok {
 				kpiTracker.Observe(id, label, ready, kpis, time.Now())
 				flightBox.Record(id, label, ready, kpis, time.Now())
@@ -635,6 +642,7 @@ func main() {
 
 	store := registry.NewStore()
 	graphSvc := graph.NewService(store, is05.NewClient(nodeHTTPClient), hub, logPublisher)
+	graphSvc.SetProblems(problemTracker.Get)
 
 	registryClient := registry.NewClient(cfg.RegistryURL, registryHTTPClient)
 	poller := registry.NewPoller(registryClient, store)
