@@ -113,6 +113,24 @@ const LOCALE = document.documentElement.lang === "en" ? "en-GB" : "de-DE";
 // anderer Browser/Bediener sieht die Kamera-Einladung dann als
 // unpaarte, retourbild-lose Einladung — funktional noch korrekt (WHIP
 // tut weiterhin was es soll), nur ohne den zusammengesetzten Link.
+// Die Zwischenablage-API gibt es nur über HTTPS und auf localhost; über plain http kopiert der Browser über ein
+// verstecktes Textfeld (neben dem Knopf, damit es auch im Shadow-DOM markierbar ist). Vorbild: ui/kit/insecure-context.ts.
+async function copyText(text, near) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0;";
+    near.parentElement.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}
+
 class OmpWebrtcGatewayPanel extends HTMLElement {
   connectedCallback() {
     const nodeId = this.getAttribute("node-id");
@@ -427,11 +445,10 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
         const copyBtn = document.createElement("button");
         copyBtn.textContent = T("wrb.bf4a61");
         copyBtn.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(link);
+          if (await copyText(link, copyBtn)) {
             copyBtn.textContent = T("wrb.70dfc1");
             setTimeout(() => (copyBtn.textContent = T("wrb.bf4a61")), 1500);
-          } catch {
+          } else {
             showError(T("wrb.c59219") + link);
           }
         });
