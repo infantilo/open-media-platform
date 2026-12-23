@@ -401,6 +401,10 @@ leader retries for up to 10 minutes every 10 s. Podman instances are not restore
 
 **Takeover and alerts.** Without the bus, or when most hosts fall silent, no standby is promoted. Connections that fail after a takeover are retried for up to 47 s, then alerted. A failed schedule is retried for one minute, then alerted (missed ones too). The start preview warns if standby or failover switch share the primary's host. Workflows left in "stopping" or "starting" after an orchestrator restart are finished (stopped, or failed).
 
+**Fast takeover.** The host agent sends a heartbeat every second. If a host is silent for 6 s and the primary instance's port does not answer either, a standby is promoted at once (`OMP_FAILOVER_FAST_AFTER`, at least `3s`, `off` disables). Relocation without a standby stays at 45 s. Older agents without heartbeats: 20 s as before.
+
+**Template "redundant send path".** `deploy/templates/redundanter-sendeweg.workflow.json` (Workflows → Import): source, mixer A, mixer B as live standby, failover switch in profile "redundancy", 720p25. Put mixers and switch on different hosts — the start preview warns otherwise.
+
 **Database limits.** Connect 5 s, statement 60 s (`OMP_DB_STATEMENT_TIMEOUT_MS`, `0` = off), lock at most 15 s; migrations are exempt.
 
 **Overload.** Roles move only after a host has been over the threshold for three evaluations in a row, one instance per host at a time (largest first), followed by 30 s of settling. Planning uses the 95th percentile of measured consumption; freshly started instances are reserved until telemetry shows them.

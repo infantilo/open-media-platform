@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "Redundanter Sendeweg",
+  "definition": {
+    "roles": [
+      {
+        "name": "Quelle",
+        "nodeType": "omp-source",
+        "format": "720p25"
+      },
+      {
+        "name": "Mischer A",
+        "nodeType": "omp-video-mixer-me",
+        "format": "720p25"
+      },
+      {
+        "name": "Mischer B",
+        "nodeType": "omp-video-mixer-me",
+        "format": "720p25",
+        "standbyFor": "Mischer A",
+        "standbyLive": true
+      },
+      {
+        "name": "Umschalter",
+        "nodeType": "omp-failover",
+        "env": {
+          "OMP_FAILOVER_VIDEO": "1",
+          "OMP_FAILOVER_WIDTH": "1280",
+          "OMP_FAILOVER_HEIGHT": "720",
+          "OMP_FAILOVER_FPS": "25",
+          "OMP_FAILOVER_PROFILE": "redundancy"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromRole": "Quelle",
+        "toRole": "Mischer A"
+      },
+      {
+        "fromRole": "Mischer A",
+        "fromSender": "PGM",
+        "toRole": "Umschalter",
+        "toReceiver": "Hauptsignal Bild"
+      },
+      {
+        "fromRole": "Mischer B",
+        "fromSender": "PGM",
+        "toRole": "Umschalter",
+        "toReceiver": "Notquelle 1 Bild"
+      }
+    ]
+  }
+}
