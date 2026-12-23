@@ -22,6 +22,25 @@
 
 ## An Open-Source Orchestrator for Broadcast – A Current Status
 
+**The product is the orchestrator, not the set of nodes.** It is meant to run media functions from anyone: your own
+microservices, community projects, or services from commercial vendors. The project does not aim to supply every mixer,
+converter or colour corrector itself. The `omp-*` nodes in this repository are reference implementations: they show what
+the orchestrator can coordinate end to end and give you something that works out of the box, and each one can be
+replaced. A function joins either by implementing the NMOS-based node contract
+([tutorial](docs/entwicklung/NODE-TUTORIAL.md), [add your own function](docs/funktionen/ADD-YOUR-OWN-FUNCTION.md)) or,
+if it already is its own NMOS/MXL container, through a catalog entry
+([tested with independent projects](#interoperability-with-independent-projects)). No commercial vendor's service has
+been tested so far.
+
+**The nodes here need no GPU, on purpose.** They run on the CPU, so they are easy to scale out and can run on ordinary
+servers and cloud instances. That is a choice about these reference nodes, not a limit of the platform: a microservice
+that uses a GPU can be connected like any other function. Today the launcher does not yet hand a GPU to the containers it
+starts, so such a function runs as a native process or is started outside the orchestrator and registers over NMOS.
+
+Most engineering effort therefore goes into the orchestrator: discovery and routing, placement and multi-host operation,
+high availability (Raft cluster, clustered NATS, Patroni/etcd Postgres), auth and audit, and the tooling around it (Flow
+Editor, guided host and cluster setup, workflows).
+
 The goal is a proof of concept for a modular broadcast and streaming platform that adheres to open standards and brings modern software architectures to the broadcast world.
 
 The focus is not on a single product, but rather on how to assemble a complete production system from independent services.
@@ -31,18 +50,6 @@ The architectural foundation is the EBU Dynamic Media Facility (DMF) model: Func
 For local, high-performance media exchange, MXL (Media Exchange Layer) is used. MXL enables zero-copy exchange of audio and video data between processes on the same host, thus replacing the traditional approach of unnecessarily transporting media streams over network stacks or proprietary interfaces. When multiple hosts are involved, communication takes place either via SMPTE ST 2110 (with an SRT gateway for contribution/distribution over lossy networks) or, as a zero-copy alternative, via MXL-native Fabrics — real remote memory access (RDMA) between two MXL domains on different hosts, verified live over a software transport, with a drop-in path to real RDMA hardware.
 
 The core of the system is an orchestrator developed in Go. It handles discovery, routing, and communication between the individual services. NATS is used as the event bus, while AMWA NMOS (IS-04 v1.3 and IS-05, both the v1.1.x line and the current v1.2.0 release) handles the automatic registration and routing of the components. This means the orchestrator doesn't have to rely on fixed device types or proprietary interfaces.
-
-**A note on scope:** the microservices listed below (`omp-source`,
-`omp-video-mixer-me`, `omp-mxf-player`, etc.) exist to demonstrate what the
-orchestrator can actually coordinate end to end — they are reference
-implementations, not the product. The project's core focus, and where
-most of the engineering effort goes, is the orchestrator itself:
-discovery/routing, placement and multi-host operation, high
-availability (Raft cluster, clustered NATS, Patroni/etcd Postgres),
-auth/audit, and the tooling around it (Flow Editor, guided Host and
-Cluster setup wizards, workflows). Anyone is welcome to build their own
-nodes against the same NMOS-based contract; the orchestrator doesn't
-need to know or care what they do.
 
 Domain functions such as playout (channels, triggers, as-run), audio output rules and cloud capacity are **modules** of the orchestrator rather than core features: each registers its routes, background jobs, metrics and UI tab through a small interface, can be switched off with `OMP_MODULES_DISABLE`, and the core does not import any of them (`docs/entwicklung/MODULE-SCHREIBEN.md`).
 

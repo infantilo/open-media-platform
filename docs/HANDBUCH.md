@@ -850,6 +850,10 @@ Dev-Maschine verifizierte Konfiguration.
 
 ## 9. Microservices im Überblick
 
+**Einordnung:** Kern des Projekts ist der Orchestrator. Die folgenden Nodes sind Referenzimplementierungen und austauschbar; vorgesehen ist, dass Funktionen auch von der Community oder von kommerziellen Herstellern kommen (eigener Node nach dem Node-Contract, §9.5, oder fremder NMOS/MXL-Container über einen Katalogeintrag). Mit einem Dienst eines kommerziellen Herstellers ist das noch nicht geprüft.
+
+**GPU:** Die eigenen Nodes brauchen bewusst keine GPU; sie rechnen auf der CPU und lassen sich so einfach skalieren und auf gewöhnlichen Servern und Cloud-Instanzen betreiben. Ein Microservice mit GPU lässt sich trotzdem einbinden. Der Launcher reicht noch keine GPU an selbst gestartete Container durch: ein solcher Dienst läuft deshalb als nativer Prozess oder wird außerhalb gestartet und meldet sich per NMOS an.
+
 Jeder Microservice ist ein eigenständiger Prozess (`nodes/`-Workspace-
 Mitglied), der sich selbst per NMOS IS-04 beim Orchestrator anmeldet und
 seine Parameter/Methoden per Node-Contract (§5, `ARCHITECTURE.md`)

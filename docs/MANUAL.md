@@ -841,6 +841,10 @@ verified on this dev machine.
 
 ## 9. Microservices at a glance
 
+**Positioning:** the core of the project is the orchestrator. The nodes below are reference implementations and replaceable; functions are meant to come from the community or from commercial vendors as well (your own node following the node contract, §9.5, or a third-party NMOS/MXL container through a catalog entry). No commercial vendor's service has been tested yet.
+
+**GPU:** our own nodes deliberately need no GPU; they run on the CPU, which makes them easy to scale and to run on ordinary servers and cloud instances. A microservice that uses a GPU can still be connected. The launcher does not yet pass a GPU into the containers it starts, so such a service runs as a native process or is started outside and registers over NMOS.
+
 Every microservice is a standalone process (a member of the `nodes/` workspace)
 that registers itself with the orchestrator via NMOS IS-04 and describes its
 parameters/methods itself through the node contract (§5, `ARCHITECTURE.md`)
