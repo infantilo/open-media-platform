@@ -222,6 +222,8 @@ type workflowStore interface {
 	Categories() ([]string, error)
 	SaveCategories(list []string, perWorkflow map[string]string) error
 	UpdateRuntime(wf Workflow) error
+	// Mutate: Lesen-Ändern-Schreiben unter Zeilensperre (mutate.go).
+	Mutate(id string, fn func(*Workflow) error) (Workflow, error)
 	// SetRoleState/GetRoleState (Bugfix 2026-07-26, Migration 0011).
 	SetRoleState(id, role string, state json.RawMessage) error
 	GetRoleState(id string) (map[string]json.RawMessage, error)
@@ -316,13 +318,15 @@ type Service struct {
 	unrestored    map[string]int
 	autoRestored  sync.Map        // Workflow\x00Rolle → Zeitpunkt des letzten automatischen Einspielens nach Absturz (statehold.go)
 	posted        map[string]bool // s. markPosted, unter unrestoredMu
-	store         workflowStore
-	nodes         NodeLister
-	graph         GraphService
-	launcher      Launcher
-	events        EventPublisher
-	methods       methodInvoker
-	resources     ResourcePrecheck
+	// stopping: Workflows, deren runStop in diesem Prozess läuft.
+	stopping  sync.Map
+	store     workflowStore
+	nodes     NodeLister
+	graph     GraphService
+	launcher  Launcher
+	events    EventPublisher
+	methods   methodInvoker
+	resources ResourcePrecheck
 	// httpClient: derselbe ggf. mTLS-fähige Client wie methods, hier
 	// zusätzlich direkt gehalten, weil state.go (getNodeState/
 	// postNodeState) den rohen JSON-Body des Node-eigenen /state-
@@ -917,11 +921,19 @@ func (s *Service) Start(ctx context.Context, id string) error {
 		return err
 	}
 
-	wf.Status = StatusStarting
-	wf.Error = ""
-	wf.Runtime = map[string]RoleRuntime{}
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	// Aus „failed“ laufen u. U. noch Instanzen des gescheiterten Versuchs: sie bleiben in der Runtime, bis runStart sie
+	// beendet hat (sonst doppelte Nodes mit gleicher NMOS-ID, Review 2026-12-23 F6).
+	wf, err = s.store.Mutate(id, func(w *Workflow) error {
+		if w.Status != StatusStopped && w.Status != StatusFailed && w.Status != StatusPaused {
+			return ErrNotStopped
+		}
+		if w.Status != StatusFailed || w.Runtime == nil {
+			w.Runtime = map[string]RoleRuntime{}
+		}
+		w.Status, w.Error = StatusStarting, ""
+		return nil
+	})
+	if err != nil {
 		if s.ioPorts != nil {
 			s.releaseClaimedRoles(wf.ID, ioAssignmentRoles(ioAssignments))
 		}
@@ -1063,10 +1075,20 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 		if runCtx.Err() == nil {
 			return false
 		}
-		if err := s.store.UpdateRuntime(wf); err != nil {
+		if err := s.saveStart(wf); err != nil {
 			slog.Warn("workflows: failed to persist aborted start", "id", wf.ID, "error", err)
 		}
 		return true
+	}
+	if len(wf.Runtime) > 0 {
+		if err := s.stopLeftovers(&wf); err != nil {
+			s.fail(wf, err.Error())
+			return
+		}
+		if err := s.saveStart(wf); err != nil {
+			slog.Warn("workflows: failed to persist cleanup before start", "id", wf.ID, "error", err)
+		}
+		s.publish(wf)
 	}
 
 	// Kapitel 15 (docs/END-GOAL-FEATURES.md §15.3c): Workflow-Settings
@@ -1201,7 +1223,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 	// während awaitRegistration unten noch läuft) — der Endzustand wird in
 	// jedem Fall weiter unten nochmal geschrieben, ein Fehler hier ist
 	// daher nicht fatal.
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	if err := s.saveStart(wf); err != nil {
 		slog.Warn("workflows: failed to persist intermediate state", "id", wf.ID, "error", err)
 	}
 
@@ -1244,7 +1266,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 	wf.Status = StatusStarted
 	wf.Error = ""
 	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	if err := s.saveStart(wf); err != nil {
 		slog.Warn("workflows: failed to persist started state", "id", wf.ID, "error", err)
 	}
 	s.publish(wf)
@@ -1298,7 +1320,7 @@ func (s *Service) awaitRegistration(ctx context.Context, wf Workflow, pending ma
 				rt.NodeID = node.ID
 				wf.Runtime[role] = rt
 				delete(pending, role)
-				if err := s.store.UpdateRuntime(wf); err != nil {
+				if _, err := s.setRole(wf.ID, role, instanceID, rt); err != nil {
 					slog.Warn("workflows: failed to persist incremental role registration", "id", wf.ID, "role", role, "error", err)
 				}
 				s.publish(wf)
@@ -1570,10 +1592,9 @@ func (s *Service) rewireAfterRestart(instanceID string) {
 		return
 	}
 	wf = final
-	wf.Runtime[role] = rt
-
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	if saved, err := s.setRole(wf.ID, role, instanceID, rt); err == nil {
+		wf = saved
+	} else {
 		slog.Warn("workflows: rewireAfterRestart: persist failed", "workflow", wf.ID, "error", err)
 	}
 	s.publish(wf)
@@ -1655,12 +1676,22 @@ func (s *Service) RestartRole(ctx context.Context, id, roleName, format string, 
 		return fmt.Errorf("%w: mixerLevels must be between 0 (Node-Standard) and 8, got %d", ErrValidation, *mixerLevels)
 	}
 
-	wf.Definition.Roles[roleIdx].Format = format
-	if mixerLevels != nil {
-		wf.Definition.Roles[roleIdx].MixerLevels = *mixerLevels
-	}
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	wf, err = s.store.Mutate(id, func(w *Workflow) error {
+		if w.Status != StatusStarted {
+			return ErrNotRunning
+		}
+		for i := range w.Definition.Roles {
+			if w.Definition.Roles[i].Name != roleName {
+				continue
+			}
+			w.Definition.Roles[i].Format = format
+			if mixerLevels != nil {
+				w.Definition.Roles[i].MixerLevels = *mixerLevels
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	s.publish(wf)
@@ -1770,7 +1801,10 @@ func (s *Service) runRestartRole(runCtx context.Context, wf Workflow, roleName s
 		slog.Warn("workflows: RestartRole: start failed", "workflow", wf.ID, "role", roleName, "error", err)
 		return
 	}
-	wf.Runtime[roleName] = RoleRuntime{InstanceID: inst.ID, HostID: resolvedHostID}
+	previousID := wf.Runtime[roleName].InstanceID
+	if fresh, err := s.store.Get(wf.ID); err == nil {
+		previousID = fresh.Runtime[roleName].InstanceID
+	}
 	// Spiegelbildlich zu runStart: die neue Instanz braucht ihre eigene
 	// Service-Token-Bindung, sonst verliert ein neugestarteter Control-
 	// Plane-Node (s. RegisterControlPlaneType) nach RestartRole seinen Zugriff
@@ -1781,8 +1815,15 @@ func (s *Service) runRestartRole(runCtx context.Context, wf Workflow, roleName s
 			slog.Warn("workflows: RestartRole: failed to provision service-token role binding", "workflow", wf.ID, "role", roleName, "instance", inst.ID, "error", err)
 		}
 	}
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	if saved, err := s.setRole(wf.ID, roleName, previousID, RoleRuntime{InstanceID: inst.ID, HostID: resolvedHostID}); err == nil {
+		wf = saved
+	} else {
+		// Stop, Übernahme oder Umzug kam dazwischen: die neue Instanz gehört niemandem.
+		if errors.Is(err, errSuperseded) {
+			_ = s.launcher.Stop(inst.ID)
+		}
 		slog.Warn("workflows: RestartRole: persist intermediate state failed", "workflow", wf.ID, "role", roleName, "error", err)
+		return
 	}
 	s.publish(wf)
 
@@ -1830,9 +1871,8 @@ func (s *Service) runRestartRole(runCtx context.Context, wf Workflow, roleName s
 	if runCtx.Err() != nil {
 		return // Stop läuft: nicht den alten Zustand zurückschreiben
 	}
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
-		slog.Warn("workflows: RestartRole: persist final state failed", "workflow", wf.ID, "role", roleName, "error", err)
+	if fresh, err := s.store.Get(wf.ID); err == nil {
+		wf = fresh
 	}
 	s.publish(wf)
 	s.refreshLiveStandbyInputs(wf, roleName)
@@ -2245,7 +2285,7 @@ func (s *Service) fail(wf Workflow, reason string) {
 	wf.Status = StatusFailed
 	wf.Error = reason
 	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	if err := s.saveStart(wf); err != nil {
 		slog.Warn("workflows: failed to persist failed state", "id", wf.ID, "error", err)
 	}
 	slog.Warn("workflows: start failed", "id", wf.ID, "reason", reason)
@@ -2305,12 +2345,17 @@ func (s *Service) stopOrPause(ctx context.Context, id string, confirm bool, targ
 		cause = RunEndScheduled
 	}
 	s.stopCause.Store(wf.ID, cause)
-	wf.Status = StatusStopping
-	if targetStatus == StatusPaused {
-		wf.Status = StatusPausing
-	}
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	wf, err = s.store.Mutate(id, func(w *Workflow) error {
+		if w.Status != StatusStarted && w.Status != StatusFailed && w.Status != StatusStarting {
+			return ErrNotRunning
+		}
+		w.Status = StatusStopping
+		if targetStatus == StatusPaused {
+			w.Status = StatusPausing
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	s.publish(wf)
@@ -2320,6 +2365,10 @@ func (s *Service) stopOrPause(ctx context.Context, id string, confirm bool, targ
 }
 
 func (s *Service) runStop(wf Workflow, targetStatus string) {
+	if _, busy := s.stopping.LoadOrStore(wf.ID, struct{}{}); busy {
+		return
+	}
+	defer s.stopping.Delete(wf.ID)
 	// Bugfix 2026-07-26 (Nachtrag 91 Punkt 4): Bedienzustand jeder Rolle
 	// erfassen, bevor ihr Prozess gestoppt wird — danach ist der Node
 	// weg und hat nichts mehr zu befragen.
@@ -2408,7 +2457,13 @@ func (s *Service) runStop(wf Workflow, targetStatus string) {
 			}
 		}
 		delete(wf.Runtime, role)
-		if err := s.store.UpdateRuntime(wf); err != nil {
+		if _, err := s.store.Mutate(wf.ID, func(w *Workflow) error {
+			if w.Runtime[role].InstanceID != rt.InstanceID {
+				return errSuperseded
+			}
+			delete(w.Runtime, role)
+			return nil
+		}); err != nil {
 			slog.Warn("workflows: failed to persist incremental role stop", "id", wf.ID, "role", role, "error", err)
 		}
 		s.publish(wf)
@@ -2424,7 +2479,13 @@ func (s *Service) runStop(wf Workflow, targetStatus string) {
 		wf.Error = ""
 	}
 	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	if _, err := s.store.Mutate(wf.ID, func(w *Workflow) error {
+		if w.Status != StatusStopping && w.Status != StatusPausing {
+			return errSuperseded
+		}
+		w.Status, w.Error, w.Runtime = wf.Status, wf.Error, wf.Runtime
+		return nil
+	}); err != nil {
 		slog.Warn("workflows: failed to persist stopped state", "id", wf.ID, "error", err)
 	}
 	reason := RunEndManual

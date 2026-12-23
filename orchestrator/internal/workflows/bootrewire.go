@@ -75,8 +75,7 @@ func (s *Service) rewireRespawnedWorkflow(workflowID string, roles map[string]st
 		}
 		rt := wf.Runtime[role]
 		rt.NodeID = node.ID
-		wf.Runtime[role] = rt
-		if err := s.store.UpdateRuntime(wf); err != nil {
+		if wf, err = s.setRole(workflowID, role, instanceID, rt); err != nil {
 			slog.Warn("workflows: rewire after boot: persist failed", "workflow", workflowID, "error", err)
 		}
 		s.publish(wf)

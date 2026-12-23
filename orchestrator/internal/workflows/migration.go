@@ -778,14 +778,13 @@ func (s *Service) runMigration(workflowID, role, oldInstanceID, targetHostID, re
 	// Grund wie promoteStandby). Umzugs-Journal, Teil 2: die alte Instanz
 	// steht ab jetzt als "noch zu stoppen" an der neuen Zuordnung.
 	now := time.Now()
-	wf.Runtime[role] = RoleRuntime{
+	moved := RoleRuntime{
 		InstanceID: newInst.ID, NodeID: node.ID, HostID: targetHostID,
 		StandbyActive: oldRuntime.StandbyActive, SeedRole: oldRuntime.SeedRole,
 		MigratedFrom: &RuntimeRef{InstanceID: oldInstanceID, NodeID: oldRuntime.NodeID, HostID: oldRuntime.HostID},
 		MigrationBy:  s.identity, MigrationNonce: s.processNonce(), MigrationAt: &now,
 	}
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	if committed, err := s.setRole(wf.ID, role, oldInstanceID, moved); err != nil {
 		// Die alte Instanz bleibt die gültige Zuordnung (nichts wurde gespeichert): die neue wieder abbauen, statt sie
 		// unreferenziert weiterlaufen zu lassen und ihren Port belegt zu halten.
 		slog.Warn("workflows: executeMigration: early commit failed, stopping new instance and keeping old one", "workflow", workflowID, "role", role, "error", err)
@@ -801,6 +800,8 @@ func (s *Service) runMigration(workflowID, role, oldInstanceID, targetHostID, re
 			Reason: reason, Status: "failed", At: time.Now(),
 		})
 		return
+	} else {
+		wf = committed
 	}
 	s.publish(wf)
 
@@ -936,8 +937,7 @@ func (s *Service) journalMigration(workflowID, role, instanceID string, mutate f
 		rt.MigrationBy, rt.MigrationNonce, rt.MigrationAt = s.identity, s.processNonce(), &now
 	}
 	mutate(&rt)
-	wf.Runtime[role] = rt
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	if _, err := s.setRole(workflowID, role, instanceID, rt); err != nil {
 		slog.Warn("workflows: migration journal update failed", "workflow", workflowID, "role", role, "error", err)
 	}
 }
@@ -952,9 +952,8 @@ func (s *Service) rollbackMigration(workflowID, role string, oldRuntime RoleRunt
 	newNodeID := wf.Runtime[role].NodeID
 	oldRuntime.MigratingTo, oldRuntime.MigratedFrom = "", nil
 	oldRuntime.MigrationBy, oldRuntime.MigrationNonce, oldRuntime.MigrationAt = "", "", nil
-	wf.Runtime[role] = oldRuntime
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	wf, err := s.setRole(workflowID, role, newInstanceID, oldRuntime)
+	if err != nil {
 		slog.Warn("workflows: rollbackMigration: commit failed, keeping the new instance", "workflow", workflowID, "role", role, "error", err)
 		return false
 	}

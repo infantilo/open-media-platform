@@ -146,6 +146,22 @@ func (f *fakeStore) UpdateRuntime(wf Workflow) error {
 	return nil
 }
 
+func (f *fakeStore) Mutate(id string, fn func(*Workflow) error) (Workflow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	existing, ok := f.wfs[id]
+	if !ok {
+		return Workflow{}, ErrNotFound
+	}
+	wf := cloneWorkflow(existing)
+	if err := fn(&wf); err != nil {
+		return wf, err
+	}
+	wf.UpdatedAt = time.Now()
+	f.wfs[id] = cloneWorkflow(wf)
+	return wf, nil
+}
+
 // roleStates spiegelt die separate role_state-JSONB-Spalte (Migration
 // 0011) — eigene Map statt eines Felds auf Workflow, da
 // Store.SetRoleState bewusst nicht über das Workflow-Objekt selbst

@@ -387,16 +387,20 @@ func (s *Service) rearmStandby(workflowID, primaryRole string) {
 		abort("superseded")
 		return
 	}
-	p := fresh.Runtime[primaryRole]
-	p.StandbyActive = false
-	fresh.Runtime[primaryRole] = p
 	sb := RoleRuntime{InstanceID: inst.ID, NodeID: node.ID, HostID: res.HostID}
 	if seed != standbyRole {
 		sb.SeedRole = seed
 	}
-	fresh.Runtime[standbyRole] = sb
-	fresh.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(fresh); err != nil {
+	fresh, err = s.store.Mutate(workflowID, func(w *Workflow) error {
+		if w.Status != StatusStarted || w.Runtime[primaryRole].InstanceID != promoted.InstanceID || w.Runtime[standbyRole].InstanceID != promoted.InstanceID {
+			return errSuperseded
+		}
+		p := w.Runtime[primaryRole]
+		p.StandbyActive = false
+		w.Runtime[primaryRole], w.Runtime[standbyRole] = p, sb
+		return nil
+	})
+	if err != nil {
 		abort("commit-failed")
 		return
 	}

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // ErrInstanceTaken: die Instanz gehört bereits zu einem Workflow.
@@ -56,12 +55,8 @@ func (s *Service) AdoptInstance(id, role, instanceID, nodeID, hostID string) (Wo
 			}
 		}
 	}
-	if wf.Runtime == nil {
-		wf.Runtime = map[string]RoleRuntime{}
-	}
-	wf.Runtime[role] = RoleRuntime{InstanceID: instanceID, NodeID: nodeID, HostID: hostID}
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	wf, err = s.setRole(id, role, "", RoleRuntime{InstanceID: instanceID, NodeID: nodeID, HostID: hostID})
+	if err != nil {
 		return Workflow{}, err
 	}
 	s.publish(wf)

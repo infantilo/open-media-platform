@@ -3,7 +3,6 @@ package workflows
 import (
 	"context"
 	"log/slog"
-	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/safego"
 )
@@ -50,11 +49,24 @@ func (s *Service) Reshape(ctx context.Context, id, name string, def Definition) 
 	if wf.Runtime == nil {
 		wf.Runtime = map[string]RoleRuntime{}
 	}
-	wf.Name, wf.Definition, wf.UpdatedAt = name, def, time.Now()
-	if err := s.store.Put(wf); err != nil {
-		return err
-	}
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	wf, err = s.store.Mutate(id, func(w *Workflow) error {
+		if w.Status != StatusStarted {
+			return ErrNotRunning
+		}
+		removed = removed[:0]
+		for _, n := range removedNames {
+			if rr, ok := w.Runtime[n]; ok && rr.InstanceID != "" {
+				removed = append(removed, rr)
+			}
+			delete(w.Runtime, n)
+		}
+		if w.Runtime == nil {
+			w.Runtime = map[string]RoleRuntime{}
+		}
+		w.Name, w.Definition = name, def
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	s.publish(wf)

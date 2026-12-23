@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -274,5 +275,24 @@ func TestStoreListSharedSeesForeignWrites(t *testing.T) {
 	}
 	if l := read(); len(l) != 0 {
 		t.Fatalf("Löschen nicht gesehen: %d", len(l))
+	}
+}
+
+func TestStoreMutateLocksAndKeepsOnError(t *testing.T) {
+	s := NewStore(testDB(t))
+	wf := Workflow{ID: "m1", Name: "M", Status: StatusStopped}
+	if err := s.Put(wf); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Mutate("m1", func(w *Workflow) error { w.Status = StatusStarting; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Mutate("m1", func(w *Workflow) error { w.Status = StatusFailed; return errSuperseded })
+	got, _ := s.Get("m1")
+	if !errors.Is(err, errSuperseded) || got.Status != StatusStarting {
+		t.Fatalf("err=%v status=%s", err, got.Status)
+	}
+	if _, err := s.Mutate("nope", func(*Workflow) error { return nil }); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
 	}
 }

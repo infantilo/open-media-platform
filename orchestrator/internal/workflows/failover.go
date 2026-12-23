@@ -228,7 +228,7 @@ func (s *Service) promoteStandby(wf Workflow, primaryRole, standbyRole, trigger 
 
 	fromInstanceID := primaryRuntime.InstanceID
 
-	wf.Runtime[primaryRole] = RoleRuntime{
+	taken := RoleRuntime{
 		InstanceID:    standbyRuntime.InstanceID,
 		NodeID:        standbyRuntime.NodeID,
 		HostID:        standbyRuntime.HostID,
@@ -248,8 +248,8 @@ func (s *Service) promoteStandby(wf Workflow, primaryRole, standbyRole, trigger 
 	// (rewireAfterRestart) seine InstanceID von Anfang an unverändert
 	// lässt — ab hier gilt für stillBacks dieselbe Grundannahme.
 	s.markUnrestored(wf.ID, primaryRole)
-	wf.UpdatedAt = time.Now()
-	if err := s.store.UpdateRuntime(wf); err != nil {
+	wf, err = s.setRole(wf.ID, primaryRole, fromInstanceID, taken)
+	if err != nil {
 		slog.Warn("workflows: promoteStandby: early commit failed", "workflow", wf.ID, "error", err)
 		return
 	}
@@ -370,6 +370,9 @@ func (s *Service) failoverTick() {
 		slog.Warn("workflows: failoverTick: list failed", "error", err)
 		return
 	}
+	s.recoverInterrupted(wfs)
+	// Ohne Bus oder bei Verlust der Mehrheit der Hosts sagt fehlende Telemetrie nichts: keine Übernahme (Review F4).
+	trustTelemetry := s.busReady() && !s.massHostLoss(wfs)
 	for _, wf := range wfs {
 		if wf.Status != StatusStarted {
 			continue
@@ -387,12 +390,33 @@ func (s *Service) failoverTick() {
 				s.resyncLiveStandby(wf, role.Name)
 			}
 			s.captureOneRoleState(wf, role.Name, senderToAlias)
-			s.checkHostOffline(wf, role.Name, standbyRole)
+			if trustTelemetry {
+				s.checkHostOffline(wf, role.Name, standbyRole)
+			}
 		}
 		s.reconcileMigrationJournal(wf)
 	}
 	s.checkLostHosts(wfs)
 	s.checkHungNodes(wfs)
+}
+
+// massHostLoss: ist die Mehrheit der Hosts mit Aufgaben zugleich ohne Telemetrie (massLoss)?
+func (s *Service) massHostLoss(wfs []Workflow) bool {
+	lost, busy := map[string]bool{}, map[string]bool{}
+	for _, wf := range wfs {
+		if wf.Status != StatusStarted {
+			continue
+		}
+		for _, rt := range wf.Runtime {
+			if rt.InstanceID != "" && rt.HostID != "" {
+				busy[rt.HostID] = true
+				if s.hostOffline(rt.HostID) {
+					lost[rt.HostID] = true
+				}
+			}
+		}
+	}
+	return massLoss(len(lost), len(busy))
 }
 
 // checkHostOffline implementiert Trigger 2. rt.HostID=="" (lokal beim
