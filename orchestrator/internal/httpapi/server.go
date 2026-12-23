@@ -627,6 +627,14 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("POST /api/v1/catalog/{type}/hosts", g.requireVerbGlobal(authz.VerbAdmin, handleDistributeCatalog(options.catalogDist, options.domainAudit)))
 	mux.HandleFunc("DELETE /api/v1/catalog/{type}/hosts", g.requireVerbGlobal(authz.VerbAdmin, handleWithdrawCatalog(options.catalogDist, options.domainAudit)))
 	mux.HandleFunc("POST /api/v1/catalog/{type}/hosts/retry", g.requireVerbGlobal(authz.VerbAdmin, handleRetryCatalogDistribution(options.catalogDist)))
+	// Kap. 111: Verzeichnis fremder Medienfunktionen
+	if options.functionDir != nil {
+		mux.HandleFunc("GET /api/v1/function-directory", g.requireVerbGlobal(authz.VerbAdmin, onLeader(clusterSvc, handleFunctionDirectory(options.functionDir))))
+		mux.HandleFunc("POST /api/v1/function-directory/sources", g.requireVerbGlobal(authz.VerbAdmin, onLeader(clusterSvc, handleAddFunctionSource(options.functionDir))))
+		mux.HandleFunc("DELETE /api/v1/function-directory/sources/{id}", g.requireVerbGlobal(authz.VerbAdmin, onLeader(clusterSvc, handleRemoveFunctionSource(options.functionDir))))
+		mux.HandleFunc("POST /api/v1/function-directory/sources/{id}/refresh", g.requireVerbGlobal(authz.VerbAdmin, onLeader(clusterSvc, handleRefreshFunctionSource(options.functionDir))))
+		mux.HandleFunc("POST /api/v1/function-directory/imports", g.requireVerbGlobal(authz.VerbAdmin, onLeader(clusterSvc, handleImportFunction(options.functionDir))))
+	}
 	mux.HandleFunc("GET /api/v1/host-catalog/{id}", handleHostCatalogDownload(options.catalogDist))
 	mux.HandleFunc("GET /api/v1/instances", g.requireAuth(handleListInstances(launcherSvc, hostMetrics)))
 	mux.HandleFunc("POST /api/v1/instances", g.requireVerbGlobal(authz.VerbAdmin, blockMaintenanceHost(options.maintenance, "hostId", handlePostInstance(launcherSvc, authzStore, ioPortStore, controlPlaneCheck(workflowSvc), options.mxlDomains))))

@@ -1398,6 +1398,41 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/function-directory",
+    "auth": "verb:Admin",
+    "when": "options.functionDir != nil",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/function-directory/imports",
+    "auth": "verb:Admin",
+    "when": "options.functionDir != nil",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/function-directory/sources",
+    "auth": "verb:Admin",
+    "when": "options.functionDir != nil",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/function-directory/sources/{id}",
+    "auth": "verb:Admin",
+    "when": "options.functionDir != nil",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/function-directory/sources/{id}/refresh",
+    "auth": "verb:Admin",
+    "when": "options.functionDir != nil",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/graph",
     "auth": "auth",
     "domain": "core"

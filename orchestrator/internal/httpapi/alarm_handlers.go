@@ -63,6 +63,7 @@ type handlerOptions struct {
 	updateBackup        BackupService
 	updateDist          UpdateDistributor
 	catalogDist         CatalogDistributor
+	functionDir         FunctionDirectory
 	hostSoftware        HostSoftwareCollector
 	nodeVersions        NodeVersionStore
 	nodeValues          NodeOptionValues

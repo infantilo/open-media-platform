@@ -106,6 +106,8 @@ func handlePostCatalogEntry(svc LauncherService) http.HandlerFunc {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
 		}
+		// Herkunft aus dem Verzeichnis belegt nur der Import von dort (internal/funcdir), nicht eine mitgeschickte Angabe.
+		entry.Directory, entry.Superseded = nil, false
 
 		if err := svc.ImportCatalogEntry(entry); err != nil {
 			writeCatalogImportError(w, err)

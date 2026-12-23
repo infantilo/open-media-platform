@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/version"
@@ -114,6 +115,11 @@ type CatalogEntry struct {
 	License         string `json:"license,omitempty"`
 	// Origin ("native" | "third-party") setzt immer der Orchestrator; ein mitgegebener Wert zählt nicht.
 	Origin string `json:"origin,omitempty"`
+	// Directory: Herkunft aus dem Funktionsverzeichnis (Kap. 111). Setzt nur internal/funcdir, nie der Aufrufer von POST /api/v1/catalog.
+	Directory *DirectoryOrigin `json:"directory,omitempty"`
+	// Superseded: durch eine andere Version desselben Typs abgelöst, aber noch in Benutzung. Starts ohne Versionsangabe (Workflows)
+	// nehmen die nicht abgelöste Version.
+	Superseded bool `json:"superseded,omitempty"`
 	// HostBound: der Node-Typ braucht Hardware an seinem Host (z. B. DeckLink-Karte, USB-Gerät) und
 	// darf nie automatisch umgezogen werden (Wartungsmodus, Überlast-Eskalation).
 	HostBound bool `json:"hostBound,omitempty"`
@@ -203,6 +209,17 @@ type CatalogEntry struct {
 	ForeignState bool `json:"foreignState,omitempty"`
 	// Realtime (Handbuch Kap. 10): CPU-Pinning/Priorität des Prozesses (nur runner:"process").
 	Realtime *CatalogRealtime `json:"realtime,omitempty"`
+}
+
+// DirectoryOrigin hält fest, woher ein Eintrag stammt und was der Administrator bestätigt hat.
+type DirectoryOrigin struct {
+	SourceID    string    `json:"sourceId"`
+	Source      string    `json:"source"`
+	ImageRef    string    `json:"imageRef"` // repository@sha256:… aus dem Verzeichnis
+	ImageID     string    `json:"imageId"`
+	Permissions []string  `json:"permissions"`
+	ImportedBy  string    `json:"importedBy,omitempty"`
+	ImportedAt  time.Time `json:"importedAt"`
 }
 
 // CatalogNetwork beschreibt den NIC-Bedarf eines Node-Typs. Direction ist

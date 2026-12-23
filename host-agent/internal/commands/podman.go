@@ -49,9 +49,15 @@ func (e *Executor) startPodman(req Request, entry catalog.Entry, extra map[strin
 	if label == "" {
 		label = entry.Type
 	}
+	natsURL := e.natsURL
+	if entry.Foreign {
+		// Fremdfunktionen sprechen unseren Vertrag nicht: keine Schlüssel zur Plattform, keine NATS-Adresse (sie kann Zugangsdaten enthalten).
+		natsURL = ""
+		req.LaunchSecret, req.NodeAPIToken, req.NodePeerToken, req.ServiceToken = "", "", "", ""
+	}
 	containerID, port, err := podmanrun.Run(podmanEntry(entry), podmanrun.Params{
 		ID: req.InstanceID, Label: label, LaunchSecret: req.LaunchSecret, ExtraEnv: extra,
-		RegistryURL: e.registryURL, OrchestratorURL: e.orchestratorURL, NatsURL: e.natsURL,
+		RegistryURL: e.registryURL, OrchestratorURL: e.orchestratorURL, NatsURL: natsURL,
 		AdvertiseHost: os.Getenv("OMP_HOST"), NodeAPIToken: req.NodeAPIToken, NodePeerToken: req.NodePeerToken, ServiceToken: req.ServiceToken,
 	})
 	if err != nil {

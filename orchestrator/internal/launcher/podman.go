@@ -31,6 +31,10 @@ func podmanEntryOf(e CatalogEntry) podmanrun.Entry {
 // runPodmanEntry startet entry als Podman-Container (Details: podmanrun.Run). OMP_HOST ist 127.0.0.1: der Orchestrator
 // startet lokal, die advertisierte Adresse muss vom Orchestrator aus erreichbar sein.
 func runPodmanEntry(entry CatalogEntry, id, label, launchSecret string, extraEnv map[string]string, registryURL, orchestratorURL, natsURL string) (containerID string, hostPort int, err error) {
+	if entry.Foreign {
+		// Fremdfunktionen sprechen unseren Vertrag nicht: kein Schlüssel zur Plattform, keine NATS-Adresse (sie kann Zugangsdaten enthalten).
+		launchSecret, natsURL = "", ""
+	}
 	containerID, hostPort, err = podmanrun.Run(podmanEntryOf(entry), podmanrun.Params{ID: id, Label: label, LaunchSecret: launchSecret,
 		ExtraEnv: extraEnv, RegistryURL: registryURL, OrchestratorURL: orchestratorURL, NatsURL: natsURL})
 	if err != nil {
@@ -53,6 +57,9 @@ func describeExitError(err error) error { return podmanrun.DescribeExitError(err
 
 // removeContainerImage löscht ein Container-Image vom Host. Variable, damit Tests ohne Podman auskommen.
 var removeContainerImage = podmanrun.RemoveImage
+
+// removeUnnamedImage: Variable für Tests.
+var removeUnnamedImage = podmanrun.RemoveUnnamedImage
 
 func dataVolumeName(nodeType string) string { return podmanrun.DataVolumeName(nodeType) }
 

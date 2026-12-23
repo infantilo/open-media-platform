@@ -51,6 +51,7 @@ require (
 require (
 	github.com/infantilo/openmediaplatform/jobwire v0.0.0
 	github.com/infantilo/openmediaplatform/nodeoptions v0.0.0
+	github.com/infantilo/open-media-platform/functiondirectory v0.0.0
 	github.com/infantilo/openmediaplatform/podmanrun v0.0.0
 	github.com/infantilo/openmediaplatform/tools/contract-check v0.0.0-00010101000000-000000000000
 	github.com/infantilo/openmediaplatform/update v0.0.0
@@ -65,6 +66,8 @@ replace github.com/infantilo/openmediaplatform/tools/contract-check => ../tools/
 replace github.com/infantilo/openmediaplatform/nodeoptions => ../nodeoptions
 
 replace github.com/infantilo/openmediaplatform/jobwire => ../jobwire
+
+replace github.com/infantilo/open-media-platform/functiondirectory => ../functiondirectory
 
 replace github.com/infantilo/openmediaplatform/podmanrun => ../podmanrun
 

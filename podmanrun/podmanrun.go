@@ -543,6 +543,18 @@ func RemoveImage(image string) error {
 	return nil
 }
 
+// RemoveUnnamedImage löscht ein Image über seine ID, aber nur, wenn es keinen Namen mehr trägt (sonst gehört es noch jemandem).
+func RemoveUnnamedImage(imageID string) error {
+	if imageID == "" {
+		return nil
+	}
+	out, err := exec.Command(Binary, "image", "inspect", "--format", "{{len .RepoTags}}", imageID).Output()
+	if err != nil || strings.TrimSpace(string(out)) != "0" {
+		return nil
+	}
+	return RemoveImage(imageID)
+}
+
 // RemoveDataVolume löscht das Datenvolumen eines Typs (fehlt es, ist das kein Fehler).
 func RemoveDataVolume(nodeType string) error {
 	out, err := exec.Command(Binary, "volume", "rm", DataVolumeName(nodeType)).CombinedOutput()

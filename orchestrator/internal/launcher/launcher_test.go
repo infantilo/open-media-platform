@@ -13,6 +13,7 @@ import (
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/gpu"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/sse"
+	"github.com/infantilo/openmediaplatform/podmanrun"
 )
 
 // recordingPublisher sammelt Broadcast()-Aufrufe statt sie an echte SSE-
@@ -1677,5 +1678,74 @@ func TestRemoteRestartNoDeadlockAndTimeoutStaysUnconfirmed(t *testing.T) {
 	defer l.mu.Unlock()
 	if len(l.rewireWhenSeen) != 0 {
 		t.Fatal("seen instance must be rewired")
+	}
+}
+
+// Verzeichnis (Kap. 111): nach einem Update gilt für Starts ohne Versionsangabe die neue Version, auch solange die alte noch benutzt
+// wird; Importe von Hand können sich keine Verzeichnis-Herkunft geben (s. httpapi).
+func TestSupersededVersionIsNotAmbiguous(t *testing.T) {
+	l := newWithStore(nil, "http://registry", "nats://nats", newFakeInstanceStore(), nil, nil, nil)
+	l.importedCatalog[catalogKey("fn", "1")] = CatalogEntry{Type: "fn", Version: "1", Runner: runnerPodman, Superseded: true}
+	l.importedCatalog[catalogKey("fn", "2")] = CatalogEntry{Type: "fn", Version: "2", Runner: runnerPodman}
+	if e, err := l.resolveCatalogEntry("fn", ""); err != nil || e.Version != "2" {
+		t.Fatalf("%+v %v", e, err)
+	}
+	if e, ok := l.ImportedEntry("fn", ""); !ok || e.Version != "2" {
+		t.Fatalf("%+v %v", e, ok)
+	}
+	if e, err := l.resolveCatalogEntry("fn", "1"); err != nil || e.Version != "1" {
+		t.Fatalf("laufende Instanzen brauchen ihre alte Version: %+v %v", e, err)
+	}
+	delete(l.importedCatalog, catalogKey("fn", "2"))
+	if e, err := l.resolveCatalogEntry("fn", ""); err != nil || e.Version != "1" {
+		t.Fatalf("letzte verbliebene Version: %+v %v", e, err)
+	}
+}
+
+func TestActivateCatalogVersionPersists(t *testing.T) {
+	store := testCatalogStore(t)
+	l := newWithStore(nil, "http://registry", "nats://nats", newFakeInstanceStore(), nil, nil, store)
+	for _, v := range []string{"1", "2"} {
+		e := CatalogEntry{Type: "fn-activate", Version: v, Runner: runnerPodman}
+		if err := store.Put(e); err != nil {
+			t.Fatal(err)
+		}
+		l.importedCatalog[catalogKey(e.Type, v)] = e
+	}
+	if err := l.ActivateCatalogVersion("fn-activate", "3"); err != ErrCatalogTypeNotImported {
+		t.Fatalf("%v", err)
+	}
+	for _, active := range []string{"2", "1"} {
+		if err := l.ActivateCatalogVersion("fn-activate", active); err != nil {
+			t.Fatal(err)
+		}
+		all, _ := store.List()
+		for _, e := range all {
+			if e.Type == "fn-activate" && e.Superseded != (e.Version != active) {
+				t.Errorf("aktiv %s: %s superseded=%v", active, e.Version, e.Superseded)
+			}
+		}
+	}
+}
+
+// Eine Fremdfunktion bekommt weder den Startschlüssel noch die NATS-Adresse.
+func TestForeignContainerGetsNoPlatformSecrets(t *testing.T) {
+	dir := t.TempDir()
+	fake := dir + "/podman"
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho \"$@\" >> "+dir+"/args\necho cid\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := podmanrun.Binary
+	podmanrun.Binary = fake
+	defer func() { podmanrun.Binary = old }()
+	for _, foreign := range []bool{true, false} {
+		_ = os.Remove(dir + "/args")
+		if _, _, err := runPodmanEntry(CatalogEntry{Type: "fn", Image: "x", Foreign: foreign}, "id", "l", "geheim", nil, "http://r", "http://o", "nats://u:p@n"); err != nil {
+			t.Fatal(err)
+		}
+		args, _ := os.ReadFile(dir + "/args")
+		if got := strings.Contains(string(args), "geheim") || strings.Contains(string(args), "u:p@n"); got == foreign {
+			t.Errorf("foreign=%v: %s", foreign, args)
+		}
 	}
 }

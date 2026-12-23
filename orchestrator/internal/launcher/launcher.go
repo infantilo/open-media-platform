@@ -695,8 +695,8 @@ func (l *Launcher) ImportedEntry(nodeType, version string) (CatalogEntry, bool) 
 	}
 	var found CatalogEntry
 	n := 0
-	for _, e := range l.importedCatalog {
-		if e.Type == nodeType && e.Runner == runnerPodman {
+	for _, e := range currentVersions(l.importedVersionsOfTypeLocked(nodeType)) {
+		if e.Runner == runnerPodman {
 			found, n = e, n+1
 		}
 	}
@@ -834,6 +834,12 @@ func (l *Launcher) RemoveCatalogEntry(nodeType, version string) error {
 		if err := removeContainerImage(removed.Image); err != nil {
 			return fmt.Errorf("launcher: catalog entry %q removed, but its image could not be deleted: %w", nodeType, err)
 		}
+		// Aus dem Verzeichnis per Digest geholt: das Image besteht ohne Namen weiter, bis es über seine ID entfernt wird.
+		if removed.Directory != nil {
+			if err := removeUnnamedImage(removed.Directory.ImageID); err != nil {
+				slog.Warn("launcher: image of a removed directory entry could not be deleted", "type", nodeType, "error", err)
+			}
+		}
 	}
 	// letzte Version des Typs weg: auch dessen dauerhafte Daten
 	if removed.DataDir != "" && !typeStillImported {
@@ -885,6 +891,43 @@ func (l *Launcher) importedVersionsOfTypeLocked(nodeType string) []CatalogEntry 
 	return matches
 }
 
+// currentVersions lässt abgelöste Versionen weg (CatalogEntry.Superseded), solange eine andere übrig bleibt.
+func currentVersions(all []CatalogEntry) []CatalogEntry {
+	var cur []CatalogEntry
+	for _, e := range all {
+		if !e.Superseded {
+			cur = append(cur, e)
+		}
+	}
+	if len(cur) == 0 {
+		return all
+	}
+	return cur
+}
+
+// ActivateCatalogVersion macht (nodeType, version) zur geltenden Version: alle übrigen importierten Versionen des Typs gelten als
+// abgelöst. Laufende Instanzen behalten ihre Version.
+func (l *Launcher) ActivateCatalogVersion(nodeType, version string) error {
+	if l.catalog == nil {
+		return ErrCatalogImportUnavailable
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.importedCatalog[catalogKey(nodeType, version)]; !ok {
+		return ErrCatalogTypeNotImported
+	}
+	for _, e := range l.importedVersionsOfTypeLocked(nodeType) {
+		if old := e.Superseded; old != (e.Version != version) {
+			e.Superseded = !old
+			if err := l.catalog.Put(e); err != nil {
+				return err
+			}
+			l.importedCatalog[catalogKey(e.Type, e.Version)] = e
+		}
+	}
+	return nil
+}
+
 // resolveCatalogEntry löst (nodeType, version) auf einen konkreten
 // CatalogEntry auf (§17 Teil 5) — Start()s eigentliche Katalog-Suche.
 // Ein leerer version-Wert ist kein Sonderfall, sondern der Normalfall
@@ -909,7 +952,7 @@ func (l *Launcher) resolveCatalogEntry(nodeType, version string) (CatalogEntry, 
 	}
 
 	l.mu.Lock()
-	matches := l.importedVersionsOfTypeLocked(nodeType)
+	matches := currentVersions(l.importedVersionsOfTypeLocked(nodeType))
 	l.mu.Unlock()
 
 	switch len(matches) {
