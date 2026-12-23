@@ -3438,7 +3438,7 @@
   {
     "method": "GET",
     "path": "/healthz",
-    "auth": "none",
+    "auth": "custom:healthzHandler",
     "domain": "core"
   },
   {
