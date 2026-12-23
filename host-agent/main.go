@@ -454,13 +454,13 @@ func main() {
 
 	ticker := time.NewTicker(telemetryInterval)
 	defer ticker.Stop()
-	// Selbst-Abgrenzung (Kapitel 100 Punkt 3, Standard aus): erreicht der Agent den Bus länger als
+	// Selbst-Abgrenzung (Kapitel 100 Punkt 3, Standard 30 s): erreicht der Agent den Bus länger als
 	// OMP_HOST_AGENT_FENCE_AFTER nicht, beendet er seine Instanzen selbst. Der Orchestrator hat die Rollen dann
 	// längst auf einen anderen Host geholt (Failover/Wiederanlauf) — ohne dies sendeten bei einer reinen Trennung
 	// vom Steuernetz zwei Instanzen derselben Rolle weiter. Die Frist muss deutlich über der Ausfallerkennung des
 	// Orchestrators liegen und kürzer sein als alles, was man an Doppelsendung hinnehmen will.
 	fenceAfter := fenceAfterFromEnv(os.Getenv("OMP_HOST_AGENT_FENCE_AFTER"))
-	var busLostSince time.Time
+	fence := &fencer{after: fenceAfter, busDown: orchestratorReportsBusDown(orchestratorURL)}
 	var cpuMeter telemetry.CPUMeter
 	// Absichtliches Beenden (SIGTERM/SIGINT) meldet sich per Goodbye-
 	// Nachricht ab, damit der Orchestrator es von einem Absturz/
@@ -483,16 +483,9 @@ func main() {
 			}
 			return
 		}
-		if fenceAfter > 0 {
-			switch {
-			case nc.IsConnected():
-				busLostSince = time.Time{}
-			case busLostSince.IsZero():
-				busLostSince = time.Now()
-			case time.Since(busLostSince) >= fenceAfter:
-				if n := executor.StopAll(); n > 0 {
-					slog.Error("orchestrator bus unreachable, instances stopped (self-fencing)", "since", busLostSince, "instances", n)
-				}
+		if fence.check(time.Now(), nc.IsConnected()) {
+			if n := executor.StopAll(); n > 0 {
+				slog.Error("orchestrator bus unreachable, instances stopped (self-fencing)", "since", fence.lostSince, "instances", n)
 			}
 		}
 		// Take() blockiert kurz zur CPU%-Messung (s. telemetry.Take) —
@@ -666,15 +659,19 @@ func register(orchestratorURL, token, label, hostname string, ioPorts []ioPort) 
 	return parsed.HostID, parsed.CommandKey, nil
 }
 
-// fenceAfterFromEnv liest OMP_HOST_AGENT_FENCE_AFTER (Go-Dauer, z. B. "90s"). Leer, "0", ungültig oder unter 30 s =
-// aus: eine zu kurze Frist beendete die Sendung schon bei einem kurzen Aussetzer des Busses.
+// fenceAfterFromEnv liest OMP_HOST_AGENT_FENCE_AFTER (Go-Dauer, z. B. "90s"). Leer = Standard (30 s), "0" oder "off"
+// = aus. Ungültig oder unter 30 s: Standard — eine kürzere Frist beendete die Sendung schon bei einem kurzen Aussetzer.
 func fenceAfterFromEnv(v string) time.Duration {
-	d, err := time.ParseDuration(v)
-	if err != nil || d < 30*time.Second {
-		if v != "" && v != "0" {
-			slog.Warn("OMP_HOST_AGENT_FENCE_AFTER ignored (need a duration of at least 30s)", "value", v)
-		}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "":
+		return defaultFenceAfter
+	case "0", "off":
 		return 0
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < defaultFenceAfter {
+		slog.Warn("OMP_HOST_AGENT_FENCE_AFTER invalid (need a duration of at least 30s, or off), using 30s", "value", v)
+		return defaultFenceAfter
 	}
 	return d
 }

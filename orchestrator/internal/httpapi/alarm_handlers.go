@@ -34,6 +34,8 @@ type AlarmAckStore interface {
 type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
+	// busStatus: Bus-Zustand dieses Orchestrators für die Selbstabgrenzung der Hosts (nil = nicht melden).
+	busStatus func() (busUp, leader bool)
 	// slotSources: Quellen der Plätze (GET /api/v1/slots).
 	slotSources slots.Sources
 	// is10: Autorisierungsserver nach AMWA IS-10, nil = nicht eingeschaltet.

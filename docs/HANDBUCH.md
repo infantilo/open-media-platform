@@ -392,10 +392,10 @@ Leader es bis zu 10 Minuten lang alle 10 s. Podman-Instanzen werden nicht automa
 | Variable | Wo | Wirkung |
 |---|---|---|
 | `OMP_HOST_FAILURE_RELOCATE` | Orchestrator | `off` = nie umziehen; `fenced-only` = nur Hosts räumen, die sich rechtzeitig selbst abgrenzen; sonst umziehen (mit Warnung vor Doppelsendung) |
-| `OMP_HOST_AGENT_FENCE_AFTER` | Host-Agent | z. B. `30s`: ohne Bus beendet der Agent seine Instanzen selbst. Muss **unter** der Umzugsfrist (45 s) liegen, mindestens 30 s |
+| `OMP_HOST_AGENT_FENCE_AFTER` | Host-Agent | Standard `30s`: ohne Bus beendet der Agent seine Instanzen selbst; `off` schaltet das ab. Muss **unter** der Umzugsfrist (45 s) liegen, mindestens 30 s |
 | `OMP_PLACEMENT_LOCAL_FALLBACK` | Orchestrator | Automatisches Ausweichen auf den Orchestrator-Rechner: `off` nie, `on` immer, sonst nur unter 85 % CPU/Speicher |
 
-Beim Offline-Paket setzt `install-offline.sh --host-agent-service … --fence-after 30s` die Selbstabgrenzung für den neuen Host. Sie ist nicht Standard: Fällt der Orchestrator-Rechner (mit NATS) aus, beendet ein abgegrenzter Host auch seine Sendung. Ohne sie besteht bei einem Ausfall nur des Steuernetzes eines Hosts die Gefahr doppelter Ausgabe nach dem Umzug.
+**Selbstabgrenzung** ist Standard: Verliert ein Host das Steuernetz, stoppt er nach 30 s seine Instanzen, damit nach dem Umzug nicht doppelt gesendet wird; kommt er zurück, werden nicht verlegte Instanzen neu gestartet. Ausnahme: Meldet der erreichbare Orchestrator (`/healthz`, `"bus":"down"`), dass sein eigener Bus ausgefallen ist, läuft der Host weiter, denn dann wird nichts verlegt. Ist auch der Orchestrator nicht erreichbar (Rechner aus), stoppen abgegrenzte Hosts ebenfalls. Abschalten: `install-offline.sh --fence-after off` bzw. `OMP_HOST_AGENT_FENCE_AFTER=off`.
 
 **Übernahme und Meldungen.** Ohne Bus oder bei Verlust der Mehrheit der Hosts wird auch kein Standby übernommen. Nach einer Übernahme gescheiterte Verbindungen werden bis zu 47 s lang wiederholt, danach Alarm „Verbindung nach Übernahme fehlt“. Ein gescheiterter Zeitplan-Termin wird eine Minute lang wiederholt, dann (auch bei verpasstem Termin) Alarm „Zeitplan gescheitert oder verpasst“. Die Startvorschau warnt, wenn Standby oder Umschalter auf demselben Host wie die Primärrolle liegen. Beim Start des Orchestrators oder Führungswechsel liegengebliebene Zustände werden zu Ende geführt („stoppt“ → gestoppt, „startet“ → fehlgeschlagen, spätestens nach 10 Minuten).
 

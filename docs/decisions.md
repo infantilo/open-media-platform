@@ -31256,3 +31256,10 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
 - **Studio-Mischer:** Der Leser schläft bis zum erwarteten Eintreffen (kleinster beobachteter Abstand); weiterhin kein blockierendes Lesen.
 - **Geprüft:** Einheiten- und Lasttests (`load_test`, ignoriert) mit echten MXL-Quellen vorher/nachher, 720p und 1080p, bis 16 Tonkanäle. **Nicht geprüft:** laufender
   Stack, GPU-Weg, UHD, ALSA- und AES67-Geräte, Echtzeit-Priorität.
+
+## 2026-12-23: Selbstabgrenzung der Hosts ist Standard (Nutzerentscheidung)
+
+Ersetzt den Absatz „Selbstabgrenzung bleibt aus“ weiter oben. `OMP_HOST_AGENT_FENCE_AFTER` ist ohne Angabe 30 s
+(`off` = aus). Damit ein Ausfall nur des Nachrichtenbusses nicht alle Sendungen beendet, fragt der Agent vor dem
+Abgrenzen `/healthz`: Meldet der Leader `bus: down`, verlegt er nichts, und der Host läuft weiter. Bleibt: Ist der
+ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht von einer Netztrennung zu unterscheiden.

@@ -394,10 +394,10 @@ leader retries for up to 10 minutes every 10 s. Podman instances are not restore
 | Variable | Where | Effect |
 |---|---|---|
 | `OMP_HOST_FAILURE_RELOCATE` | orchestrator | `off` = never move; `fenced-only` = only clear hosts that fence themselves in time; otherwise move (with a warning about double sending) |
-| `OMP_HOST_AGENT_FENCE_AFTER` | host agent | e.g. `30s`: without the bus the agent stops its own instances. Must be **below** the relocation delay (45 s), at least 30 s |
+| `OMP_HOST_AGENT_FENCE_AFTER` | host agent | default `30s`: without the bus the agent stops its own instances; `off` disables it. Must be **below** the relocation delay (45 s), at least 30 s |
 | `OMP_PLACEMENT_LOCAL_FALLBACK` | orchestrator | Automatic fallback onto the orchestrator machine: `off` never, `on` always, otherwise only below 85 % CPU/memory |
 
-With the offline package, `install-offline.sh --host-agent-service … --fence-after 30s` sets self-fencing for the new host. It is not the default: if the orchestrator machine (with NATS) fails, a fencing host stops its output too. Without it, losing only one host's control network can lead to double output after relocation.
+**Self-fencing** is the default: a host that loses the control network stops its instances after 30 s, so nothing sends twice after relocation; when it returns, instances that were not moved are restarted. Exception: if the reachable orchestrator reports (`/healthz`, `"bus":"down"`) that its own bus is down, the host keeps running, because nothing is relocated then. If the orchestrator is unreachable too (machine off), fencing hosts stop as well. Disable with `install-offline.sh --fence-after off` or `OMP_HOST_AGENT_FENCE_AFTER=off`.
 
 **Takeover and alerts.** Without the bus, or when most hosts fall silent, no standby is promoted. Connections that fail after a takeover are retried for up to 47 s, then alerted. A failed schedule is retried for one minute, then alerted (missed ones too). The start preview warns if standby or failover switch share the primary's host. Workflows left in "stopping" or "starting" after an orchestrator restart are finished (stopped, or failed).
 

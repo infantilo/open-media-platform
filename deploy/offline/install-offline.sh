@@ -12,9 +12,9 @@
 #   --no-images            do not load container images
 #   --host-agent-service --orchestrator IP [--label NAME] [--token TOKEN]
 #                          connect this machine as an additional host (service "omp-host-agent", like install.sh)
-#   --fence-after 30s      additional host: stop its own media processes when it loses the control bus for this long
-#                          (protects against double output after relocation; off by default, because an outage of the
-#                          orchestrator machine / NATS would then stop this host's output too)
+#   --fence-after 30s|off  additional host: stop its own media processes when it loses the control bus for this long
+#                          (protects against double output after relocation; default 30s. Not while the reachable
+#                          orchestrator reports that the bus itself is down.)
 #   --systemd              start OMP automatically at boot (systemd service "omp", needs sudo)
 #   --vip ADDR/PREFIX      virtual IP for an orchestrator cluster (keepalived); needs --vip-peers and OMP_VIP_PASSWORD
 #   --vip-peers IP,IP      addresses of all orchestrator machines;  --vip-priority N (default 100)

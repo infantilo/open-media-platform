@@ -429,7 +429,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	reqCounters := &requestCounters{}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", handleHealthz)
+	mux.HandleFunc("GET /healthz", healthzHandler(options.busStatus))
 	// Versionsstempel — unauthentifiziert wie /healthz (der Supervisor
 	// prüft damit nach einem Update, ob der neue Stand läuft).
 	mux.HandleFunc("GET /api/v1/version", handleVersion)
@@ -1146,6 +1146,29 @@ func noStoreForAPI(next http.Handler) http.Handler {
 
 func handleHealthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// WithBusStatus lässt /healthz melden, ob der Leader am Nachrichtenbus hängt ("bus": "up"/"down"). Ein Host, der den
+// Bus verloren hat, fragt das, bevor er sich abgrenzt: ist der Bus selbst ausgefallen, zieht niemand um.
+func WithBusStatus(fn func() (busUp, leader bool)) HandlerOption {
+	return func(o *handlerOptions) { o.busStatus = fn }
+}
+
+func healthzHandler(busStatus func() (bool, bool)) http.HandlerFunc {
+	if busStatus == nil {
+		return handleHealthz
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		body := map[string]string{"status": "ok"}
+		// Nur der Leader verlegt Rollen, also zählt nur sein Stand.
+		if up, leader := busStatus(); leader {
+			body["bus"] = "down"
+			if up {
+				body["bus"] = "up"
+			}
+		}
+		writeJSON(w, http.StatusOK, body)
+	}
 }
 
 func handleInfo(w http.ResponseWriter, r *http.Request) {
