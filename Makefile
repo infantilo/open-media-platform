@@ -77,6 +77,11 @@ subtitles:
 	sh deploy/subtitle-asr/build.sh
 	@echo "Jetzt bei laufendem System importieren: OMP_USER=<admin> OMP_PASSWORD=<passwort> sh deploy/subtitle-asr/import.sh"
 
+# Personen-Netz für omp-virtual-studio (Betriebsart ohne Farbwand), 250 KB, einmal mit Internet.
+.PHONY: studio-model
+studio-model:
+	sh deploy/virtual-studio/fetch-model.sh
+
 nodes:
 	cd nodes && cargo build --workspace --bins $(foreach n,$(RELEASE_NODES),--exclude $(n))
 	cd nodes && cargo build --release $(foreach n,$(RELEASE_NODES),-p $(n))

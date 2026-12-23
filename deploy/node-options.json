@@ -3505,6 +3505,159 @@
       "group": "Matrix"
     }
   ],
+  "omp-virtual-studio": [
+    {
+      "key": "OMP_WIDTH",
+      "i18n": {
+        "en": {
+          "label": "Width",
+          "description": "Picture width in pixels. Empty = from the workflow format or the node default.",
+          "group": "Format (empty = workflow format or node default)"
+        }
+      },
+      "label": "Breite",
+      "type": "int",
+      "description": "Bildbreite in Pixeln. Leer = vom Workflow-Format bzw. Standard des Nodes.",
+      "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)",
+      "min": 16,
+      "max": 8192
+    },
+    {
+      "key": "OMP_HEIGHT",
+      "i18n": {
+        "en": {
+          "label": "Height",
+          "description": "Picture height in pixels. Empty = from the workflow format or the node default.",
+          "group": "Format (empty = workflow format or node default)"
+        }
+      },
+      "label": "Höhe",
+      "type": "int",
+      "description": "Bildhöhe in Pixeln. Leer = vom Workflow-Format bzw. Standard des Nodes.",
+      "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)",
+      "min": 16,
+      "max": 8192
+    },
+    {
+      "key": "OMP_FRAMERATE_NUM",
+      "i18n": {
+        "en": {
+          "label": "Frame rate (numerator)",
+          "description": "e.g. 25 or 30000.",
+          "group": "Format (empty = workflow format or node default)"
+        }
+      },
+      "label": "Bildrate (Zähler)",
+      "type": "int",
+      "description": "z. B. 25 oder 30000.",
+      "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)",
+      "min": 1,
+      "max": 240000
+    },
+    {
+      "key": "OMP_FRAMERATE_DEN",
+      "i18n": {
+        "en": {
+          "label": "Frame rate (denominator)",
+          "description": "e.g. 1 or 1001.",
+          "group": "Format (empty = workflow format or node default)"
+        }
+      },
+      "label": "Bildrate (Nenner)",
+      "type": "int",
+      "description": "z. B. 1 oder 1001.",
+      "group": "Format (leer = Workflow-Format bzw. Standard des Nodes)",
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "OMP_AUDIO_CHANNELS",
+      "i18n": {
+        "en": {
+          "label": "Audio channels",
+          "description": "Audio channel count; must match the source (default 2).",
+          "group": "Format"
+        }
+      },
+      "label": "Tonkanäle",
+      "type": "int",
+      "description": "Kanalzahl des Tons; muss zur Quelle passen (Standard 2).",
+      "group": "Format",
+      "min": 1,
+      "max": 64
+    },
+    {
+      "key": "OMP_MEDIA_DIR",
+      "i18n": {
+        "en": {
+          "label": "Media directory",
+          "description": "Directory with the pictures (PNG, JPEG) for background, set and foreground on the machine the node runs on. Relative paths are relative to the working directory of the orchestrator.",
+          "group": "Media and files"
+        }
+      },
+      "label": "Medienverzeichnis",
+      "type": "path",
+      "description": "Verzeichnis mit den Bildern (PNG, JPEG) für Hintergrund, Kulisse und Vordergrund auf dem Rechner, auf dem der Node läuft. Relative Pfade gelten ab dem Arbeitsverzeichnis des Orchestrators.",
+      "default": "data/media",
+      "group": "Medien und Dateien",
+      "pathKind": "dir"
+    },
+    {
+      "key": "OMP_STUDIO_MODE",
+      "i18n": {
+        "en": {
+          "label": "Mode at start",
+          "description": "chroma = colour screen, person = no screen (person detection), bypass = camera picture unchanged. A saved setting of the instance takes precedence.",
+          "group": "Virtual studio"
+        }
+      },
+      "label": "Betriebsart beim Start",
+      "type": "enum",
+      "description": "chroma = Farbwand, person = ohne Wand (Personenerkennung), bypass = Kamerabild unverändert. Eine gespeicherte Einstellung der Instanz hat Vorrang.",
+      "group": "Virtuelles Studio",
+      "default": "chroma",
+      "choices": [
+        { "value": "chroma" },
+        { "value": "person" },
+        { "value": "bypass" }
+      ]
+    },
+    {
+      "key": "OMP_STUDIO_MODEL",
+      "i18n": {
+        "en": {
+          "label": "Model file for person detection",
+          "description": "Network for the mode without a screen (fetched by make studio-model). Without the file the mode cannot be selected.",
+          "group": "Virtual studio"
+        }
+      },
+      "label": "Modelldatei der Personenerkennung",
+      "type": "path",
+      "description": "Netz für die Betriebsart ohne Wand (holt make studio-model). Fehlt die Datei, ist die Betriebsart nicht wählbar.",
+      "group": "Virtuelles Studio",
+      "default": "data/virtual-studio/selfie_segmenter_landscape.tflite",
+      "pathKind": "file"
+    },
+    {
+      "key": "OMP_STUDIO_IDLE_SAVE",
+      "i18n": {
+        "en": {
+          "label": "Save power when unwatched",
+          "description": "true = if nobody reads the output for 10 s, the node computes only every fifth frame and returns to full rate with the next reader. false = always full rate.",
+          "group": "Virtual studio"
+        }
+      },
+      "label": "Ohne Zuschauer sparen",
+      "type": "enum",
+      "description": "true = liest 10 s lang niemand den Ausgang, rechnet der Node nur jedes fünfte Bild und schaltet beim nächsten Leser auf volle Bildrate. false = immer volle Bildrate.",
+      "group": "Virtuelles Studio",
+      "default": "true",
+      "choices": [
+        { "value": "true" },
+        { "value": "false" }
+      ]
+    }
+  ],
   "omp-avdelay": [
     {
       "key": "OMP_WIDTH",

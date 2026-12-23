@@ -26,6 +26,15 @@ of this repository's source**; they are fetched at install/build time or loaded 
 Vendored under `third_party/` at build time by `deploy/dev/install-mxl.sh` (never committed); upstream licenses apply
 (see the respective source trees).
 
+## Person detection in `omp-virtual-studio` (selfie segmenter model)
+
+| | |
+|---|---|
+| Model | **MediaPipe Selfie Segmentation, landscape** (`selfie_segmenter_landscape.tflite`, 250,177 bytes, SHA-256 `490e9ea734313e0de10fa0cd9e3c6133e36ea4db2b7a49bde9ef019f72796b8e`) — Google, Apache License 2.0; <https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Landscape>, revision `f04c07a5598479d0b03c796c0806329e9fab4082` |
+| How it is used | Read at runtime as an unmodified data file by the node's own small interpreter; no third-party inference library is linked. Fetched by `deploy/virtual-studio/fetch-model.sh` (never committed), included in the offline package |
+| Obligation | Apache-2.0 requires the license text to accompany copies: same text as `LICENSE` in this repository |
+| Note | "MediaPipe" and "Google" are names of the model's authors; OMP implies no endorsement |
+
 ## Speech recognition in `omp-subtitle-asr` (whisper.cpp and Whisper models)
 
 | | |

@@ -168,6 +168,13 @@ if [ -d "$ROOT_DIR/data/ograf-templates" ]; then
   mkdir -p "$STAGE/omp/data"; cp -a "$ROOT_DIR/data/ograf-templates" "$STAGE/omp/data/ograf-templates"
   echo "    Grafikvorlagen: data/ograf-templates ($(du -sh "$STAGE/omp/data/ograf-templates" | cut -f1))"
 fi
+# Personen-Netz des virtuellen Studios (feste Fassung mit Prüfsumme; fehlt es, geht dort nur die Farbwand)
+if sh "$ROOT_DIR/deploy/virtual-studio/fetch-model.sh" >&2; then
+  mkdir -p "$STAGE/omp/data"; cp -a "$ROOT_DIR/data/virtual-studio" "$STAGE/omp/data/virtual-studio"
+  echo "    Modell: data/virtual-studio"
+else
+  echo "    WARNUNG: Modell des virtuellen Studios fehlt — Betriebsart ohne Wand auf dem Zielrechner nicht verfügbar" >&2
+fi
 [ -f "$STAGE/node-packages.json" ] && cp -a "$STAGE/node-packages.json" "$STAGE/omp/deploy/offline/node-packages.json"
 
 fi  # ONLYPKG

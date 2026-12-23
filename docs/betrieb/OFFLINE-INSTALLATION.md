@@ -34,6 +34,7 @@ Auf dem Zielrechner sind **kein Go, Rust, Deno, Compiler und kein Git** nötig.
 |---|---|---|---|
 | Auto-Untertitel (`omp-subtitle-asr`) | whisper.cpp-Engine, Modelle `ggml-small`/`ggml-base`, Sprechererkennung (Segmentierungs- und Einbettungsmodell) | im Image `localhost/omp-subtitle-asr:<Version>` (`node-images.tar`), läuft im Container | `save-images.sh` startet das Image und bricht ab, wenn eine dieser Dateien fehlt oder leer ist |
 | OGraf-Grafik (`omp-ograf`) | Grafikvorlagen (liegen nicht in git) | `omp/data/ograf-templates` | wird mitkopiert, wenn vorhanden |
+| Virtuelles Studio (`omp-virtual-studio`), Betriebsart ohne Farbwand | Personen-Netz `selfie_segmenter_landscape.tflite` (250 KB) | `omp/data/virtual-studio` | `deploy/virtual-studio/fetch-model.sh` lädt eine feste Fassung und prüft SHA-256; ohne Datei warnt der Bau, die Farbwand geht trotzdem |
 | Gebärdensprach-Avatar (`omp-sign-avatar`) | Lexikon/Regeln (eigene Daten, `deploy/sign/*.example.json` als Muster) | nicht mitgeliefert — **fachliche Inhalte des Betreibers**, kein Download | — |
 | Video folgt Audio (`omp-vfa-vision`) | Kaskaden-Dateien | im Repo (`nodes/omp-vfa-vision/cascade`) | im Repo-Stand enthalten |
 | Oberfläche | Schriften, Skripte | im UI-Bundle, **keine** CDN-Zugriffe (geprüft: keine externen Adressen in `ui/` und den Node-Oberflächen) | — |

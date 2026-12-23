@@ -28,6 +28,7 @@ imagefreeze
 input-selector
 interlace
 interleave
+jpegdec
 jpegenc
 lamemp3enc
 level
@@ -40,6 +41,7 @@ opus
 opusdec
 opusenc
 perspective
+pngdec
 pngenc
 qtmux
 queue
