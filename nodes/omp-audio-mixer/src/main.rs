@@ -18,6 +18,8 @@ mod presets;
 mod automation;
 mod dsp;
 mod engine;
+#[cfg(test)]
+mod load_test;
 mod media;
 mod model;
 mod pipeline;
@@ -3407,24 +3409,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     handle.publish_alert(message).await;
                 }
                 pipeline::Event::Level { channel_id, rms, peak, chs } => {
-                    let chs: Vec<[f64; 2]> = chs.iter().map(|(r, p)| [(r * 1000.0).round() / 1000.0, (p * 1000.0).round() / 1000.0]).collect();
-                    let json = serde_json::json!({
-                        "channelId": channel_id,
-                        "rms": rms,
-                        "peak": peak,
-                        "chs": chs,
-                    })
-                    .to_string();
-                    levels_broadcaster.publish(&json);
+                    levels_broadcaster.publish_with(|| {
+                        let chs: Vec<[f64; 2]> = chs.iter().map(|(r, p)| [(r * 1000.0).round() / 1000.0, (p * 1000.0).round() / 1000.0]).collect();
+                        serde_json::json!({
+                            "channelId": channel_id,
+                            "rms": rms,
+                            "peak": peak,
+                            "chs": chs,
+                        })
+                        .to_string()
+                    });
                 }
                 pipeline::Event::Dsp { channel_id, comp_gr_db, gate_gr_db, auto_db, duck_db, in_db, on_air, afv_open } => {
-                    let json = serde_json::json!({
-                        "type": "dsp", "channelId": channel_id,
-                        "compGr": comp_gr_db, "gateGr": gate_gr_db,
-                        "autoDb": auto_db, "duckDb": duck_db, "inDb": in_db, "onAir": on_air, "afv": afv_open,
-                    })
-                    .to_string();
-                    levels_broadcaster.publish(&json);
+                    levels_broadcaster.publish_with(|| {
+                        serde_json::json!({
+                            "type": "dsp", "channelId": channel_id,
+                            "compGr": comp_gr_db, "gateGr": gate_gr_db,
+                            "autoDb": auto_db, "duckDb": duck_db, "inDb": in_db, "onAir": on_air, "afv": afv_open,
+                        })
+                        .to_string()
+                    });
                 }
             }
         }

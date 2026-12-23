@@ -1424,7 +1424,7 @@ fn write_loop(
 
         let delay = output_delay.load(Ordering::Relaxed);
         let origin_index = origin_index_from_buffer(context, buffer, &reference_caps, grain_rate);
-        if std::env::var("OMP_MXL_DEBUG").is_ok() && last_written.is_some_and(|l| l % 100 == 50) {
+        if mxl_debug() && last_written.is_some_and(|l| l % 100 == 50) {
             eprintln!("MXLDBG write video origin_index={origin_index:?} pts={:?} last_written={last_written:?}", buffer.pts());
         }
         let mut kind = TimeOrigin::Origin;
@@ -1873,7 +1873,7 @@ impl MxlAudioOutput {
         };
 
         let time_note = TimeNote::new(&context.domain, flow_id);
-        thread::spawn(move || {
+        named_thread("mxl-audio-out", move || {
             write_audio_loop(
                 time_note,
                 &context,
@@ -1979,7 +1979,7 @@ fn write_audio_loop(
         };
 
         time_note.note(kind);
-        if std::env::var("OMP_MXL_DEBUG").is_ok() {
+        if mxl_debug() {
             let n = (bytes_per_channel / 4) as u64;
             let jump = last_written.map(|l| this_index as i64 - (l + batch_size) as i64);
             if n != batch_size || jump.is_some_and(|j| j != 0) {
@@ -2562,6 +2562,12 @@ fn read_frame(frames: &mut Option<FramePool>, format: ReadFormat, grain: &[u8], 
     }
 }
 
+/// `OMP_MXL_DEBUG` gesetzt? Einmal gelesen: die Schleifen fragen je Bild bzw. je Tonblock.
+fn mxl_debug() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("OMP_MXL_DEBUG").is_ok())
+}
+
 /// Thread mit Namen (höchstens 15 Zeichen sichtbar): in `top -H` und im Profil ist erkennbar, wem die Last gehört.
 fn named_thread(name: &str, run: impl FnOnce() + Send + 'static) {
     if let Err(e) = thread::Builder::new().name(name.into()).spawn(run) {
@@ -2592,6 +2598,7 @@ fn index_pts(
     last_pts: &mut Option<u64>,
     shared: Option<&LatencyMember>,
     note: &mut crate::readernote::ReaderNote,
+    tolerance: crate::timebase::Tolerance,
 ) -> IndexPts {
     use crate::timebase::{tai_to_running, LatencyChange, LatencyTracker};
     let (Some(clock), Some(base)) = (element.clock(), element.base_time()) else {
@@ -2619,7 +2626,8 @@ fn index_pts(
         // Regel wie LatencyTracker::needed_periods), min. 1, max. 1 s.
         let initial = if lag > 0 { (lag as u64 + period_ns / 2).div_ceil(period_ns) } else { 1 };
         let max = (1_000_000_000 / period_ns).max(2);
-        LatencyTracker::new(period_ns, initial, 1, max)
+        let min = tolerance.min_latency_ns.div_ceil(period_ns).clamp(1, max);
+        LatencyTracker::new(period_ns, initial, min, max).with_slack(tolerance.slack_ns)
     });
     if let Some(m) = shared {
         // Anfangs-Latenz melden, aber noch nichts ausgeben, bis alle Leser gemeldet haben.
@@ -2635,7 +2643,8 @@ fn index_pts(
     let own_latency = tracker.latency_ns();
     let effective_latency = shared.map_or(own_latency, |m| m.update(own_latency));
     static DBG_N: AtomicU64 = AtomicU64::new(0);
-    if std::env::var("OMP_MXL_DEBUG").is_ok() && DBG_N.fetch_add(1, Ordering::Relaxed) % 150 == 0 {
+    // Auch jeder Block, der erst nach der gewählten Latenz ankommt.
+    if mxl_debug() && (lag > effective_latency as i64 || DBG_N.fetch_add(1, Ordering::Relaxed) % 150 == 0) {
         eprintln!("MXLDBG latency rate={}/{} own_ms={} effective_ms={} lag_ms={}", rate.numerator, rate.denominator, own_latency / 1_000_000, effective_latency / 1_000_000, lag / 1_000_000);
     }
     let Some(pts) = tai_to_running(index_tai, base.nseconds(), clock_now, tai_now, effective_latency) else {
@@ -2688,7 +2697,7 @@ fn read_loop(
     let mut latency: Option<crate::timebase::LatencyTracker> = None;
     let latency_member = context.shared_latency.as_ref().map(|d| d.register());
     let mut last_pts: Option<u64> = None;
-    let dbg = std::env::var("OMP_MXL_DEBUG").is_ok();
+    let dbg = mxl_debug();
     let mut last_ok = std::time::Instant::now();
     let mut st = [0u32; 8]; // ok, mismatch, skip, notplaying, toolate, tooearly, pusherr, other
     let mut st_t = std::time::Instant::now();
@@ -2745,7 +2754,7 @@ fn read_loop(
                     continue;
                 }
                 let pts = if timebase {
-                    match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note) {
+                    match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, Default::default()) {
                         IndexPts::Push(pts) => Some(pts),
                         IndexPts::Skip => {
                             st[2] += 1;
@@ -3104,6 +3113,16 @@ impl MxlAudioInput {
     /// S. `MxlVideoInput::new_unsynced`-Doku (identisches Muster/Bug,
     /// Nachtrag 272).
     pub fn new_unsynced(pipeline: &gst::Pipeline, context: Arc<MxlContext>, flow_id: &str) -> Result<Self, String> {
+        Self::new_unsynced_tolerant(pipeline, context, flow_id, Default::default())
+    }
+
+    /// Wie [`Self::new_unsynced`] für einen Abnehmer, der Verspätung selbst auffängt (`audiomixer` mit `latency`).
+    pub fn new_unsynced_tolerant(
+        pipeline: &gst::Pipeline,
+        context: Arc<MxlContext>,
+        flow_id: &str,
+        tolerance: crate::timebase::Tolerance,
+    ) -> Result<Self, String> {
         let flow_def_json = context
             .instance
             .get_flow_def(flow_id)
@@ -3220,7 +3239,7 @@ impl MxlAudioInput {
         let flow_id_owned = flow_id.to_string();
         let gate = Arc::new(GateStats::default());
         let gate_thread = gate.clone();
-        thread::spawn(move || {
+        named_thread("mxl-audio-in", move || {
             read_audio_loop(
                 &context,
                 gate_thread,
@@ -3232,6 +3251,7 @@ impl MxlAudioInput {
                 &running_thread,
                 &flowed_thread,
                 &heartbeat_thread,
+                tolerance,
             );
         });
 
@@ -3292,13 +3312,10 @@ fn interleave_samples(data: &mxl::SamplesData<'_>) -> Vec<u8> {
         let Ok((d1, d2)) = data.channel_data(channel) else {
             continue;
         };
-        for (sample_index, sample) in d1
-            .chunks_exact(BYTES_PER_SAMPLE)
-            .chain(d2.chunks_exact(BYTES_PER_SAMPLE))
-            .enumerate()
-        {
-            let dst = (sample_index * channels + channel) * BYTES_PER_SAMPLE;
-            buf[dst..dst + BYTES_PER_SAMPLE].copy_from_slice(sample);
+        let samples = d1.as_chunks::<BYTES_PER_SAMPLE>().0.iter().chain(d2.as_chunks::<BYTES_PER_SAMPLE>().0);
+        let slots = buf.as_chunks_mut::<BYTES_PER_SAMPLE>().0.iter_mut();
+        for (dst, sample) in slots.skip(channel).step_by(channels).zip(samples) {
+            *dst = *sample;
         }
     }
     buf
@@ -3316,6 +3333,7 @@ fn read_audio_loop(
     running: &Arc<AtomicBool>,
     flowed: &Arc<AtomicBool>,
     heartbeat: &Arc<AtomicU64>,
+    tolerance: crate::timebase::Tolerance,
 ) {
     let reference_caps = tai_reference_caps();
     let mut index = context.instance.get_current_index(sample_rate);
@@ -3354,7 +3372,7 @@ fn read_audio_loop(
         match read_result {
             Ok(data) => {
                 let pts = if timebase {
-                    match index_pts(context, app_src, sample_rate, index, batch_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note) {
+                    match index_pts(context, app_src, sample_rate, index, batch_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, tolerance) {
                         IndexPts::Push(pts) => Some(pts),
                         IndexPts::Skip => {
                             index += batch_size;

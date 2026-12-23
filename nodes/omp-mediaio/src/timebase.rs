@@ -132,6 +132,18 @@ pub struct LatencyTracker {
     grow_hits: usize,
     shrink_after: u32,
     comfortable_streak: u32,
+    /// Verspätung über L hinaus, die der Abnehmer noch auffängt (s. [`Tolerance`]).
+    slack_ns: u64,
+}
+
+/// Vorgaben eines Abnehmers, der verspätete Blöcke selbst eine Weile abwartet (Tonmischer). Jede Änderung der Leselatenz ist
+/// bei Ton ein hörbarer Sprung im Zeitstempel; mit Toleranz bleibt sie aus, solange der Abnehmer den Block noch rechtzeitig
+/// bekommt. Die Mindestlatenz sorgt zugleich dafür, dass alle Quellen im selben Rechner gleich spät liegen — sonst wären
+/// Kanäle desselben Ereignisses um ganze Blöcke gegeneinander versetzt (Kammfilter).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Tolerance {
+    pub min_latency_ns: u64,
+    pub slack_ns: u64,
 }
 
 /// Mindestdauer ununterbrochen reichlicher Reserve, bevor die Latenz um
@@ -165,7 +177,13 @@ impl LatencyTracker {
             // hörbares Knacken alle 2,5 s. Jetzt frühestens alle 30 s.
             shrink_after: (SHRINK_AFTER_NS / period_ns.max(1)).max(1) as u32,
             comfortable_streak: 0,
+            slack_ns: 0,
         }
+    }
+
+    pub fn with_slack(mut self, slack_ns: u64) -> Self {
+        self.slack_ns = slack_ns;
+        self
     }
 
     pub fn latency_ns(&self) -> u64 {
@@ -191,7 +209,7 @@ impl LatencyTracker {
         let late: Vec<u64> = self
             .window
             .iter()
-            .map(|l| self.needed_periods(*l))
+            .map(|l| self.needed_periods(*l - self.slack_ns as i64))
             .filter(|n| *n > self.latency_periods)
             .collect();
         if late.len() >= self.grow_hits {
@@ -206,7 +224,8 @@ impl LatencyTracker {
             self.comfortable_streak = 0;
             return LatencyChange::Grow(grow);
         }
-        if self.needed_periods(lag_ns) + 1 < self.latency_periods {
+        // Mit Toleranz auch erst bei entsprechend großer Reserve verkleinern: jeder Schritt verwirft einen Block.
+        if self.needed_periods(lag_ns) + 1 + self.slack_ns / self.period_ns.max(1) < self.latency_periods {
             self.comfortable_streak += 1;
             if self.comfortable_streak >= self.shrink_after && self.latency_periods > self.min_periods {
                 self.latency_periods -= 1;
@@ -363,6 +382,21 @@ mod tests {
         let mut a = LatencyTracker::new(10_000_000, 6, 1, 100);
         let first = (1..=4000).find(|_| a.observe(1_000_000) == LatencyChange::Shrink);
         assert_eq!(first, Some(3000));
+    }
+
+    #[test]
+    fn tracker_with_slack_keeps_latency_while_the_consumer_waits() {
+        const B: u64 = 10_000_000;
+        let ms = |v: i64| v * 1_000_000;
+        // L = 30 ms, der Abnehmer wartet weitere 30 ms: 45 ms Verzug ist noch rechtzeitig.
+        let mut t = LatencyTracker::new(B, 1, 3, 100).with_slack(30_000_000);
+        assert_eq!(t.latency_periods, 3);
+        assert!((0..500).all(|_| t.observe(ms(45)) == LatencyChange::None));
+        // 70 ms nicht mehr.
+        assert!((0..3).any(|_| t.observe(ms(70)) != LatencyChange::None));
+        assert_eq!(t.latency_periods, 5);
+        // Kleine Reserve ist kein Grund, einen Block zu verwerfen.
+        assert!((0..10_000).all(|_| t.observe(ms(5)) == LatencyChange::None));
     }
 
     #[test]

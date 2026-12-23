@@ -49,6 +49,17 @@ impl AtomicF32 {
     }
 }
 
+/// Filter- und Hüllkurvenzustände nach jedem Block bereinigen. Bei digitaler Stille klingen sie sonst bis in den Bereich der
+/// Denormalzahlen aus und bleiben dort hängen; jede Rechnung damit dauert ein Vielfaches (gemessen 2–14 % eines Kerns je
+/// stillem Kanal statt 0,1–1 %). Unendlich/NaN beginnt neu, statt den Kanal für immer zu verderben. −500 dB ist unhörbar.
+fn settle<'a>(states: impl IntoIterator<Item = &'a mut f64>) {
+    for s in states {
+        if !(1e-25..1e12).contains(&s.abs()) {
+            *s = 0.0;
+        }
+    }
+}
+
 // ───────────────────────────── Biquad / EQ ─────────────────────────────
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -145,6 +156,10 @@ impl Biquad {
         self.z1[c] = self.b1 * x - self.a1 * y + self.z2[c];
         self.z2[c] = self.b2 * x - self.a2 * y;
         y
+    }
+
+    fn settle(&mut self) {
+        settle(self.z1.iter_mut().chain(&mut self.z2));
     }
 }
 
@@ -288,6 +303,32 @@ impl Default for CompParams {
     }
 }
 
+/// Faktor zu einem dB-Wert; gerechnet wird nur, wenn er sich ändert (`powf` je Sample ist der teuerste Teil der Dynamik).
+#[derive(Default)]
+struct DbGain {
+    db: f64,
+    lin: Option<f64>,
+}
+
+impl DbGain {
+    #[inline]
+    fn get(&mut self, db: f64) -> f64 {
+        if let Some(lin) = self.lin.filter(|_| db == self.db) {
+            return lin;
+        }
+        let lin = db_to_lin(db);
+        (self.db, self.lin) = (db, Some(lin));
+        lin
+    }
+}
+
+/// Ein Schritt der Glättung; am Ziel rastet sie ein, statt sich ihm endlos zu nähern.
+#[inline]
+fn glide(cur: f64, target: f64, k: f64) -> f64 {
+    let next = k * cur + (1.0 - k) * target;
+    if (next - target).abs() < 1e-6 { target } else { next }
+}
+
 fn smooth_coeff(ms: f64) -> f64 {
     (-1.0 / (ms.max(0.01) * 0.001 * FS)).exp()
 }
@@ -300,6 +341,7 @@ struct Compressor {
     sq: f64,
     /// Geglättete Gain-Reduction in dB (≤ 0).
     gr_db: f64,
+    lin: DbGain,
 }
 
 impl Compressor {
@@ -311,6 +353,7 @@ impl Compressor {
             rms_coeff: smooth_coeff(10.0),
             sq: 0.0,
             gr_db: 0.0,
+            lin: DbGain::default(),
         };
         c.set(CompParams::default());
         c
@@ -368,8 +411,8 @@ impl Compressor {
         } else {
             self.rel
         };
-        self.gr_db = k * self.gr_db + (1.0 - k) * target;
-        db_to_lin(self.gr_db + self.p.makeup_db)
+        self.gr_db = glide(self.gr_db, target, k);
+        self.lin.get(self.gr_db + self.p.makeup_db)
     }
 }
 
@@ -411,6 +454,7 @@ struct Gate {
     open: bool,
     hold_left: f64,
     gain_db: f64,
+    lin: DbGain,
 }
 
 impl Gate {
@@ -423,6 +467,7 @@ impl Gate {
             open: true,
             hold_left: 0.0,
             gain_db: 0.0,
+            lin: DbGain::default(),
         };
         g.set(GateParams::default());
         g
@@ -482,8 +527,8 @@ impl Gate {
         } else {
             self.rel
         };
-        self.gain_db = k * self.gain_db + (1.0 - k) * target;
-        db_to_lin(self.gain_db)
+        self.gain_db = glide(self.gain_db, target, k);
+        self.lin.get(self.gain_db)
     }
 }
 
@@ -724,6 +769,20 @@ impl ProcStage {
         self.params = p;
     }
 
+    fn settle(&mut self) {
+        let (eq, det) = (&mut self.eq, &mut self.det);
+        eq.bands.iter_mut().chain([&mut eq.hp, &mut det.speech_hp, &mut det.speech_lp]).for_each(Biquad::settle);
+        settle([
+            &mut det.sq_fast,
+            &mut det.sq_short,
+            &mut det.sq_speech,
+            &mut self.gate.env,
+            &mut self.gate.gain_db,
+            &mut self.comp.sq,
+            &mut self.comp.gr_db,
+        ]);
+    }
+
     /// Bearbeitet `buf` (interleaved L/R) in place und aktualisiert `meters`.
     pub fn process(&mut self, buf: &mut [f32], meters: &Meters) {
         let frames = buf.len() / CH;
@@ -738,10 +797,12 @@ impl ProcStage {
         let mut sum_post = 0f64;
         let mut min_comp = 0f64;
         let mut min_gate = 0f64;
+        let pol = if self.params.phase_invert { -1.0 } else { 1.0 };
+        // Ein einziger ungültiger Wert machte sonst die ganze Summe stumm.
+        let input = |x: f32| if x.is_finite() { x as f64 * pol } else { 0.0 };
         for n in 0..frames {
-            let pol = if self.params.phase_invert { -1.0 } else { 1.0 };
-            let l = self.eq.process(0, buf[n * CH] as f64 * pol);
-            let r = self.eq.process(1, buf[n * CH + 1] as f64 * pol);
+            let l = self.eq.process(0, input(buf[n * CH]));
+            let r = self.eq.process(1, input(buf[n * CH + 1]));
 
             // Detektor (vor Dynamik).
             peak = peak.max(l.abs()).max(r.abs());
@@ -771,6 +832,7 @@ impl ProcStage {
         }
         self.pan_l = tl;
         self.pan_r = tr;
+        self.settle();
         let nf = frames as f64;
         meters.peak_db.set(lin_to_db(peak) as f32);
         meters
@@ -1276,6 +1338,7 @@ impl MasterStage {
             buf[n * CH] = (buf[n * CH] as f64 * g) as f32;
             buf[n * CH + 1] = (buf[n * CH + 1] as f64 * g) as f32;
         }
+        settle([&mut self.comp.sq, &mut self.comp.gr_db]);
         gr_out.set(min_gr as f32);
     }
 }
@@ -1781,6 +1844,37 @@ mod tests {
         ch.auto_db.set(-10.0);
         ch.engine_beat_ms.store(now_ms(), Ordering::Relaxed);
         assert!((post.target_gain(&ch) - want * db_to_lin(-10.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn stille_und_ungueltige_werte_hinterlassen_keine_reste() {
+        let mut p = ProcParams::default();
+        p.eq.hp_enabled = true;
+        p.eq.bands.iter_mut().for_each(|b| b.gain_db = 3.0);
+        p.comp.enabled = true;
+        p.gate.enabled = true;
+        let (mut s, m) = (ProcStage::new(), Meters::new());
+        s.set_params(p);
+        let tone = || -> Vec<f32> { (0..960).map(|i| ((i / 2) as f32 * 0.13).sin() * 0.3).collect() };
+        let run = |s: &mut ProcStage, mut b: Vec<f32>| {
+            s.process(&mut b, &m);
+            b
+        };
+        (0..20).for_each(|_| drop(run(&mut s, tone())));
+        // 10 s digitale Stille: alle Zustände exakt 0, keine Denormalzahlen
+        (0..1000).for_each(|_| drop(run(&mut s, vec![0.0; 960])));
+        let states = |s: &ProcStage| -> Vec<f64> {
+            let filters = s.eq.bands.iter().chain([&s.eq.hp, &s.det.speech_hp, &s.det.speech_lp]);
+            filters.flat_map(|b| b.z1.into_iter().chain(b.z2)).chain([s.det.sq_fast, s.det.sq_short, s.det.sq_speech, s.gate.env, s.comp.sq]).collect()
+        };
+        assert!(states(&s).iter().all(|v| *v == 0.0 || v.is_normal()), "{:?}", states(&s));
+
+        // NaN und Unendlich im Eingang: der Block bleibt endlich, danach läuft der Ton wieder.
+        let mut bad = tone();
+        (bad[10], bad[401], bad[700]) = (f32::NAN, f32::INFINITY, f32::NEG_INFINITY);
+        assert!(run(&mut s, bad).iter().all(|v| v.is_finite()));
+        let out = (0..50).map(|_| run(&mut s, tone())).last().unwrap();
+        assert!(out.iter().all(|v| v.is_finite()) && out.iter().any(|v| v.abs() > 0.05));
     }
 
     #[test]

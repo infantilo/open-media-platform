@@ -59,6 +59,7 @@ use gst::prelude::*;
 use gstreamer as gst;
 use omp_mediaio::Output;
 use omp_mediaio::mxl::{MxlAudioInput, MxlAudioOutput, MxlContext};
+use omp_mediaio::timebase::Tolerance;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
@@ -484,6 +485,16 @@ fn mixer_latency_ns() -> u64 {
         .map_or(40_000_000, |ms| (ms * 1e6) as u64)
 }
 
+/// Mindest-Leselatenz jedes Kanals: im selben Rechner geschriebener Ton kommt 5–20 ms nach seinem Zeitstempel an, damit liegen
+/// alle lokalen Kanäle gleich.
+const INPUT_LATENCY_NS: u64 = 30_000_000;
+
+/// Der Leser darf mit einer Nachregelung (hörbarer Sprung) warten, solange die Mischer den Block noch rechtzeitig bekommen;
+/// 10 ms Reserve für den Weg durch die Kanalkette.
+fn input_tolerance() -> Tolerance {
+    Tolerance { min_latency_ns: INPUT_LATENCY_NS, slack_ns: mixer_latency_ns().saturating_sub(10_000_000) }
+}
+
 /// Gleitet die Mischmatrix eines Surround-Sends Block für Block (10 ms) auf die Zielwerte aus
 /// `SendShared::pan` — kein Knacken beim Ziehen des Joysticks, auch bei Sprüngen (≈ 30 ms).
 fn attach_pan_probe(matrix_el: &gst::Element, send: Arc<dsp::SendShared>, out: u32) {
@@ -568,7 +579,7 @@ fn add_channel_branch(
             // vollständiger Verlinkung bis zu den Mixer-Pads) deckt
             // `input.elements` bereits mit ab — kein separater
             // `activate()`-Aufruf nötig.
-            let input = MxlAudioInput::new_unsynced(&active.pipeline, context.clone(), flow_id)
+            let input = MxlAudioInput::new_unsynced_tolerant(&active.pipeline, context.clone(), flow_id, input_tolerance())
                 .map_err(|e| format!("MxlAudioInput ({id}, flow {flow_id}): {e}"))?;
             (input.tail.clone(), input.elements.clone(), Some(input))
         }
@@ -1141,7 +1152,7 @@ fn stage_swap(
     let Some(old_channels) = branch._external_input.as_ref().map(|i| i.channels) else {
         return Err("channel input is not hot-swappable (internal test tone)".to_string());
     };
-    let input = MxlAudioInput::new_unsynced(&active.pipeline, context.clone(), flow_id)
+    let input = MxlAudioInput::new_unsynced_tolerant(&active.pipeline, context.clone(), flow_id, input_tolerance())
         .map_err(|e| format!("MxlAudioInput (swap {id}, flow {flow_id}): {e}"))?;
     let cleanup = |input: &MxlAudioInput| {
         input.stop();

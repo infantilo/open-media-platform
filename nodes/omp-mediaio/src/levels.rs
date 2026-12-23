@@ -21,7 +21,7 @@
 
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -30,8 +30,11 @@ use tiny_http::{Request, Response, Server};
 
 type Frame = Arc<String>;
 
+/// Höchstens so viele Zeilen warten je Client (bei 17 Kanälen und 10 Werten/s rund 6 s).
+const CLIENT_BACKLOG: usize = 1024;
+
 struct Client {
-    tx: Sender<Frame>,
+    tx: SyncSender<Frame>,
 }
 
 pub struct Broadcaster {
@@ -55,15 +58,22 @@ impl Broadcaster {
     /// verbundenen Clients, entfernt dabei getrennte Clients — gleiches
     /// Muster wie `preview::Broadcaster::publish`.
     pub fn publish(&self, json: &str) {
-        let frame = Arc::new(json.to_string());
-        self.clients
-            .lock()
-            .expect("lock poisoned")
-            .retain(|c| c.tx.send(frame.clone()).is_ok());
+        self.publish_with(|| json.to_string());
+    }
+
+    /// Wie [`Self::publish`]; die Zeile entsteht nur, wenn jemand zuhört.
+    pub fn publish_with(&self, json: impl FnOnce() -> String) {
+        let mut clients = self.clients.lock().expect("lock poisoned");
+        if clients.is_empty() {
+            return;
+        }
+        let frame = Arc::new(json());
+        // Ein Client, der nicht mehr abholt (schlafender Browser), bekommt keine neuen Werte, statt den Speicher zu füllen.
+        clients.retain(|c| !matches!(c.tx.try_send(frame.clone()), Err(TrySendError::Disconnected(_))));
     }
 
     fn subscribe(&self) -> Receiver<Frame> {
-        let (tx, rx) = channel();
+        let (tx, rx) = sync_channel(CLIENT_BACKLOG);
         self.clients.lock().expect("lock poisoned").push(Client { tx });
         rx
     }
@@ -178,4 +188,24 @@ pub fn parse_level_message(structure: &gst::StructureRef) -> Option<(f64, f64)> 
         }
     };
     Some((db_to_meter_level(avg(&rms)), db_to_meter_level(avg(&peak))))
+}
+
+#[cfg(test)]
+mod backlog_tests {
+    use super::*;
+
+    #[test]
+    fn haengender_client_fuellt_den_speicher_nicht_und_ohne_client_entsteht_nichts() {
+        let b = Broadcaster::new();
+        b.publish_with(|| unreachable!());
+        let rx = b.subscribe();
+        (0..CLIENT_BACKLOG * 3).for_each(|i| b.publish(&i.to_string()));
+        assert_eq!(rx.try_iter().count(), CLIENT_BACKLOG);
+        // Nach dem Abholen geht es weiter, ein getrennter Client verschwindet.
+        b.publish("x");
+        assert_eq!(rx.recv().unwrap().as_str(), "x");
+        drop(rx);
+        b.publish("y");
+        assert!(b.clients.lock().unwrap().is_empty());
+    }
 }
