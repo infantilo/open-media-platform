@@ -94,8 +94,10 @@ export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS="$J"
 # Das Paket braucht ALLE Binaries als Release (make nodes baut die Nicht-Medien-Nodes nur als Debug): ganzer Workspace in einem Lauf
 (cd nodes && nice -n 19 cargo build --release --workspace --bins)
 mkdir -p nodes/target/release
-(cd nodes/omp-vfa && nice -n 19 go build -o ../target/release/omp-vfa .)
-(cd nodes/omp-vfa-vision && nice -n 19 go build -o ../target/release/omp-vfa-vision .)
+# Liste aus dem Makefile, damit ein neuer Go-Node hier nicht vergessen wird (22.12.: omp-newscut fehlte, Bau brach ab)
+GO_NODES="$(sed -n 's/^GO_NODES := //p' Makefile)"
+[ -n "$GO_NODES" ] || { echo "GO_NODES im Makefile nicht gefunden" >&2; exit 1; }
+for n in $GO_NODES; do (cd "nodes/$n" && nice -n 19 go build -o "../target/release/$n" .); done
 
 if [ -n "${OMP_UPDATE_VERSION:-}" ]; then # Update-Paket OHNE Signatur; signiert wird lokal (make update-sign)
   say "Update-Paket $OMP_UPDATE_VERSION (unsigniert, $OMP_DISTRO)"
