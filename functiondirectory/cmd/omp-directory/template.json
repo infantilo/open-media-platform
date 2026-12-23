@@ -1,0 +1,64 @@
+{
+  "$schema": "../schema/function-entry.schema.json",
+  "schemaVersion": 1,
+  "id": "my-function",
+  "name": "My Function",
+  "summary": {
+    "en": "One sentence: what does it do?",
+    "de": "Ein Satz: was tut sie?"
+  },
+  "author": { "name": "Example Author", "url": "https://github.com/example" },
+  "project": {
+    "name": "My Function",
+    "url": "https://github.com/example/my-function",
+    "sourceRepo": "https://github.com/example/my-function"
+  },
+  "licenses": {
+    "function": "Apache-2.0",
+    "image": "Apache-2.0",
+    "licenseUrl": "https://github.com/example/my-function/blob/main/LICENSE",
+    "confirmedByAuthor": true
+  },
+  "capabilities": ["processor", "video"],
+  "versions": [
+    {
+      "version": "1.0.0",
+      "released": "2026-01-01",
+      "image": {
+        "repository": "ghcr.io/example/my-function",
+        "tag": "1.0.0",
+        "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "arch": ["amd64"]
+      },
+      "omp": { "minVersion": "0.14.0" },
+      "requirements": { "cpu": "x86-64-v3 (AVX2)", "memoryMB": 512 },
+      "ports": [
+        { "port": "{{port}}", "protocol": "tcp", "purpose": { "en": "web interface", "de": "Weboberfläche" } },
+        { "port": "{{extraPort}}", "protocol": "tcp", "purpose": { "en": "NMOS node API", "de": "NMOS-Node-API" } }
+      ],
+      "run": {
+        "contract": "nmos",
+        "env": {
+          "NMOS_REGISTRY_ADDRESS": "{{registryHost}}",
+          "NMOS_REGISTRY_PORT": "{{registryPort}}",
+          "NMOS_HOST_ADDRESS": "{{hostIP}}",
+          "NMOS_SEED": "omp-{{instance}}",
+          "NMOS_LABEL": "{{label}}",
+          "NMOS_TAGS": "{\"urn:x-omp:instance\":[\"{{instance}}\"]}",
+          "NMOS_PORT": "{{extraPort}}",
+          "WEB_PORT": "{{port}}",
+          "MXL_OUTPUT_DOMAIN_DIR": "{{mxlDomain}}",
+          "MXL_OUTPUT_DOMAIN_ID": "{{domainID}}",
+          "WIDGET_FRAME_ANCESTORS": "{{uiOrigins}}"
+        },
+        "mxlAccess": true,
+        "mxlMountPath": "/Volumes/mxl",
+        "hostNetwork": true,
+        "extraPort": true,
+        "keepId": true,
+        "dataDir": "/config",
+        "expectedResources": { "en": "about 0.5 CPU core", "de": "etwa 0,5 CPU-Kerne" }
+      }
+    }
+  ]
+}

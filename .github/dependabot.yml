@@ -13,6 +13,7 @@ updates:
       - /nodeoptions
       - /jobwire
       - /podmanrun
+      - /functiondirectory
     schedule:
       interval: weekly
     groups:

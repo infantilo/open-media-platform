@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Name}}</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:0 auto;padding:24px 16px;color:#222;background:#f4f4f4}
+section{background:#fff;border:1px solid #bbb;padding:12px 16px;margin:12px 0}
+h1{font-size:24px}h2{font-size:18px;margin:0}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 16px;margin:8px 0 0}
+dt{color:#666}dd{margin:0;overflow-wrap:anywhere}
+</style>
+<h1>{{.Name}}</h1>
+<p>Media functions by third parties for OpenMediaPlatform. Being listed means that the entry passed a formal check. It does
+<strong>not</strong> mean that anyone reviewed, tested or endorses the function. Add this address in OpenMediaPlatform under
+Administration → Function directory: <code>index.json</code> next to this page.</p>
+{{range .Entries}}<section>
+<h2>{{.Name}}</h2>
+<div>{{index .Summary "en"}}</div>
+<dl>
+<dt>Author</dt><dd><a rel="noopener noreferrer nofollow" href="{{.Author.URL}}">{{.Author.Name}}</a></dd>
+<dt>Project</dt><dd><a rel="noopener noreferrer nofollow" href="{{.Project.URL}}">{{.Project.Name}}</a></dd>
+<dt>Licence</dt><dd>{{.Licenses.Function}} (image: {{.Licenses.Image}}){{if not .Licenses.ConfirmedByAuthor}} — not confirmed by the author{{end}}</dd>
+{{range .Versions}}<dt>{{.Version}}</dt><dd>{{with index .Withdrawn "en"}}<strong>Withdrawn:</strong> {{.}}<br>{{end}}{{.Image.Ref}}<br>Asks for: {{range $i, $p := .Run.Permissions}}{{if $i}}, {{end}}{{$p}}{{else}}nothing special{{end}}</dd>
+{{end}}</dl>
+</section>
+{{end}}</html>
