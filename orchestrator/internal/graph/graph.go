@@ -189,20 +189,27 @@ func (s *Service) mxlParamsFor(ctx context.Context, mp mxlParamPatcher, views []
 }
 
 // checkCapabilities lehnt nur ab, was sicher nicht passt: beide Seiten bekannt und der Medientyp nicht aufgeführt.
+// transportBus: Sender/Receiver einer Steuerdaten-Leitung (omp-node-sdk `datalink`).
+const transportBus = "urn:x-omp:transport:bus"
+
 func checkCapabilities(views []registry.NodeView, senderID, receiverID string) error {
-	var mediaType string
+	var mediaType, from, to string
 	var accepted []string
 	for _, n := range views {
 		for _, s := range n.Senders {
 			if s.ID == senderID {
-				mediaType = s.MediaType
+				mediaType, from = s.MediaType, s.Transport
 			}
 		}
 		for _, r := range n.Receivers {
 			if r.ID == receiverID {
-				accepted = r.AcceptedMediaTypes
+				accepted, to = r.AcceptedMediaTypes, r.Transport
 			}
 		}
+	}
+	// Steuerdaten-Leitungen (z. B. PTZ) passen nur zueinander, nie auf Bild oder Ton.
+	if (from == transportBus) != (to == transportBus) && from != "" && to != "" {
+		return fmt.Errorf("%w: control wire and media port", ErrIncompatible)
 	}
 	known := strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/") || strings.HasPrefix(mediaType, "application/")
 	if !known || len(accepted) == 0 || slices.Contains(accepted, mediaType) {

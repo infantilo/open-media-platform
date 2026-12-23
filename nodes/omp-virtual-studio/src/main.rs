@@ -113,6 +113,7 @@ struct StudioStore {
     format: String,
     video_conn: Arc<ReceiverConnection<StudioControl>>,
     audio_conn: Arc<ReceiverConnection<StudioControl>>,
+    ptz_conn: Arc<ReceiverConnection<PtzControl>>,
     pipeline: pipeline::PipelineHandle,
 }
 
@@ -282,9 +283,9 @@ impl ParamStore for StudioStore {
             content_type,
             body,
         };
-        let (vid, aid) = (self.video_conn.id(), self.audio_conn.id());
+        let (vid, aid, pid) = (self.video_conn.id(), self.audio_conn.id(), self.ptz_conn.id());
         root_discovery(method, path)
-            .or_else(|| list_ids(method, path, "receivers", &[vid, aid]))
+            .or_else(|| list_ids(method, path, "receivers", &[vid, aid, pid]))
             .or_else(|| bulk_discovery(method, path))
             .or_else(|| {
                 bulk_patch(method, path, "receivers", body, |id, params| {
@@ -300,6 +301,7 @@ impl ParamStore for StudioStore {
             .or_else(|| bulk_patch(method, path, "senders", body, |_, _| None))
             .or_else(|| self.video_conn.handle(method, path, body))
             .or_else(|| self.audio_conn.handle(method, path, body))
+            .or_else(|| self.ptz_conn.handle(method, path, body))
             .map(to_raw)
     }
 
@@ -307,6 +309,7 @@ impl ParamStore for StudioStore {
         self.video_conn
             .cors_methods(path)
             .or_else(|| self.audio_conn.cors_methods(path))
+            .or_else(|| self.ptz_conn.cors_methods(path))
             .or_else(|| bulk_cors_methods(path, "senders"))
             .or_else(|| bulk_cors_methods(path, "receivers"))
     }
@@ -433,6 +436,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         format: format!("{width}x{height} {fps_num}/{fps_den}"),
         video_conn,
         audio_conn,
+        ptz_conn: ptz_conn.clone(),
         pipeline: pipeline_handle,
     });
 
@@ -473,12 +477,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     id: Some(video_receiver_id),
                     transport: Some(TRANSPORT_MXL.to_string()),
                     media_types: Some(vec!["video/v210".to_string()]),
+                    label: Some("Kamerabild".to_string()),
                     ..Default::default()
                 },
                 ReceiverSpec {
                     id: Some(audio_receiver_id),
                     transport: Some(TRANSPORT_MXL.to_string()),
                     media_types: Some(vec!["audio/float32".to_string()]),
+                    label: Some("Ton".to_string()),
                     ..Default::default()
                 },
                 ReceiverSpec {
