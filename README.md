@@ -111,6 +111,15 @@ The adapter lives on the OpenMediaPlatform side:
 [how it works](docs/funktionen/MXL-STACK-FUNKTIONEN.md) (German) ·
 [add your own function](docs/funktionen/ADD-YOUR-OWN-FUNCTION.md).
 
+**A third-party MXL/NMOS reference example** (Apache-2.0 producer and consumer, built on its own NMOS node library with
+MXL transport) ran against this platform's registry and MXL domain on 21 December 2026. In the producer direction its
+node, device and two senders (v210 video 1080p25, float32 audio 48 kHz) appeared in the registry and it wrote its flows
+into the shared domain. In the consumer direction it was connected to OpenMediaPlatform's sources and read 275 video
+grains and more than 560,000 audio samples, both with non-zero payload. For discovery the example was given a fixed
+registry address instead of DNS-SD. The run also exposed a bug on this side (receivers now open a flow by the
+`mxl_flow_id` of the IS-05 transport parameters), fixed the same day. Not covered: whether an OpenMediaPlatform receiver
+actually read the example's audio, and anything across hosts or separate MXL domains (bridge, fabrics).
+
 ## Quickstart
 
 ```sh
