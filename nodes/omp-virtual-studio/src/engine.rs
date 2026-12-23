@@ -72,6 +72,9 @@ pub struct Shared {
     /// Adresse des VISCA-Empfängers (leer: nicht aktiv).
     pub ptz_address: std::sync::OnceLock<String>,
     ptz_driving: AtomicBool,
+    /// Kameraschätzung aus dem Bild: passende Stellen (0 = verloren) und Wunsch nach neuer Nullstellung.
+    image_points: AtomicU32,
+    image_reset: AtomicBool,
     model_ok: bool,
     pub preview: Arc<Broadcaster>,
     pub frames: Arc<AtomicU64>,
@@ -97,6 +100,8 @@ impl Shared {
             ptz: Mutex::new(crate::ptz_in::camera()),
             ptz_address: Default::default(),
             ptz_driving: AtomicBool::new(false),
+            image_points: AtomicU32::new(0),
+            image_reset: AtomicBool::new(false),
             cfg,
             settings: Mutex::default(),
             presets: Mutex::default(),
@@ -265,6 +270,10 @@ impl Shared {
         self.receiver.lock().expect("lock poisoned").as_ref().and_then(|r| r.history.lock().expect("lock poisoned").latest())
     }
     pub fn set_reference(&self) -> Result<(), String> {
+        if self.settings.lock().expect("lock poisoned").text("camera.source") == "image" {
+            self.image_reset.store(true, Ordering::Relaxed);
+            return Ok(());
+        }
         let (_, s) = self.latest_sample().filter(|(t, _)| t.elapsed() < TRACKING_FRESH).ok_or("keine Kameradaten")?;
         *self.reference.lock().expect("lock poisoned") = Some(s);
         Ok(())
@@ -310,6 +319,7 @@ impl Shared {
                 "dropped": self.dropped.load(Ordering::Relaxed), "idle": self.idle.load(Ordering::Relaxed),
             },
             "ptzAddress": self.ptz_address.get(),
+            "imagePoints": self.image_points.load(Ordering::Relaxed),
             "tracking": {
                 "active": latest.is_some_and(|(t, _)| t.elapsed() < TRACKING_FRESH),
                 "reference": self.reference.lock().expect("lock poisoned").is_some(),
@@ -437,6 +447,8 @@ pub struct Engine {
     person: Option<Person>,
     follow: Option<[Follow; 3]>,
     walk: f32,
+    /// Nur solange die Bewegung aus dem Bild kommt.
+    motion: Option<crate::motion::Tracker>,
     last: Option<u64>,
     jpeg: SyncSender<(usize, usize, Vec<u8>)>,
     previewed: Instant,
@@ -469,6 +481,7 @@ impl Engine {
             person: None,
             follow: None,
             walk: 0.0,
+            motion: None,
             last: None,
             jpeg: tx,
             previewed: Instant::now(),
@@ -491,7 +504,8 @@ impl Engine {
             return false;
         }
         let dt = gap as f32 / shared.cfg.fps;
-        let pose = self.pose(index, dt);
+        let mut pose = self.pose(index, dt);
+        self.follow_image(src, &mut pose);
         let mut look = (*look).clone();
         if look.mode == Mode::Person {
             if look.person_every == 0 {
@@ -589,6 +603,34 @@ impl Engine {
                 let _ = reply.send(r);
             }
         }
+    }
+
+    /// Bewegung „aus dem Bild“: die am echten Hintergrund gemessene Verschiebung bewegt alle Ebenen gleich (wie ein Schwenk),
+    /// der Zoom vergrößert sie mit. Von Hand eingestellte Lage kommt dazu.
+    fn follow_image(&mut self, src: &[u8], pose: &mut Pose) {
+        let (from_image, margin) = {
+            let s = self.shared.settings.lock().expect("lock poisoned");
+            (s.text("camera.source") == "image" && s.text("mode") != "bypass", s.num("scene.margin") / 100.0)
+        };
+        if !from_image {
+            self.motion = None;
+            self.shared.image_points.store(0, Ordering::Relaxed);
+            return;
+        }
+        let (gray, scale) = self.r.gray(src);
+        let tracker = self.motion.get_or_insert_with(Default::default);
+        if self.shared.image_reset.swap(false, Ordering::Relaxed) {
+            tracker.reset();
+        }
+        // Vor dem ersten gerechneten Bild gibt es noch keine Matte: die Nullstellung würde die Person mitmessen.
+        if self.r.matte.h == 0 {
+            return;
+        }
+        let m = tracker.update(gray);
+        self.shared.image_points.store(tracker.points as u32, Ordering::Relaxed);
+        pose.rot = (pose.rot.0 + m.dx * scale, pose.rot.1 + m.dy * scale);
+        // Kleiner als die Ebenen reichen geht nicht (sonst bliebe der Rand leer).
+        pose.zoom *= m.zoom.clamp(1.0 / (1.0 + margin), 3.0);
     }
 
     fn pose(&mut self, index: u64, dt: f32) -> Pose {
@@ -698,6 +740,40 @@ mod tests {
             assert!(t.elapsed().as_secs() < 20, "kommt nicht voran");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn bewegung_aus_dem_bild_folgt_markierungen_auf_der_gruenen_wand() {
+        let s = shared("/nonexistent");
+        s.set("camera.source", &json!("image")).unwrap();
+        let mut e = Engine::new(s.clone(), Box::new(|| Some(Duration::ZERO)));
+        // Grüne Wand mit helleren und dunkleren Feldern derselben Farbe, um (dx, dy) verschoben.
+        let wall = |dx: usize, dy: usize| {
+            let (w, h) = (s.cfg.width as usize, s.cfg.height as usize);
+            let mut f = green();
+            let mut row = Row::new(w);
+            for (y, line) in f.chunks_exact_mut(stride(w)).enumerate().take(h) {
+                crate::rows::unpack(line, &mut row, w);
+                for x in 0..w {
+                    let (i, j) = (((x + 1000 - dx) / 23) as u32, ((y + 1000 - dy) / 19) as u32);
+                    let cell = (i.wrapping_mul(374_761_393) ^ j.wrapping_mul(668_265_263)).wrapping_mul(1_274_126_177) >> 24;
+                    row.y[x] = 350 + cell as u16;
+                }
+                pack(&row, line, w);
+            }
+            f
+        };
+        let mut pose = Pose::default();
+        let mut out = green();
+        for (i, (dx, dy)) in [(0, 0), (0, 0), (0, 0), (12, 0), (24, 8)].into_iter().enumerate() {
+            let src = wall(dx, dy);
+            pose = Pose::default();
+            e.follow_image(&src, &mut pose);
+            e.r.frame(&src, &mut out, &Look::default(), &pose, None);
+            assert!(i < 2 || s.status()["imagePoints"].as_u64().unwrap() >= 8, "Bild {i}: {}", s.status()["imagePoints"]);
+        }
+        assert!((pose.rot.0 - 24.0).abs() < 4.0 && (pose.rot.1 - 8.0).abs() < 4.0 && (pose.zoom - 1.0).abs() < 0.02, "{:?} {}", pose.rot, pose.zoom);
+        s.stop();
     }
 
     #[test]

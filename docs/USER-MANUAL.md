@@ -3272,6 +3272,11 @@ The node **PTZ camera** (`omp-ptz`) drives a camera with remote control over the
 
 ## 10c-7. Virtual studio (with or without a colour screen)
 
+**The virtual camera follows the real one.** Under “Camera movement” choose **From the picture**. The studio tracks spots in the real
+background (the presenter does not count) and moves the virtual layers with pan and zoom. Hold the camera still in its home position and
+press **Set zero position**. This works best on a tripod in a room with detail; hand-held it is only approximate. A plain green wall
+offers nothing to track: stick markers in a second shade of green on it. If the panel says “Not enough detail”, the last position is held.
+
 **Driving the camera with the PTZ node.** Under “Camera movement” the panel shows an address (for example `127.0.0.1:52381`). Enter it
 as target in the panel of a **PTZ camera** node. Joystick, zoom, presets and Stream Deck then move the virtual camera.
 

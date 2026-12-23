@@ -111,6 +111,7 @@ niemand den Ausgang, rechnet der Node nach 10 s nur jedes fünfte Bild.
 
 | Punkt | Grund / nächster Schritt |
 |---|---|
+| Kamerabewegung aus dem Bild | **umgesetzt** (`motion.rs`, Kamerabewegung „aus dem Bild“): Stellen im Hintergrund gegen Referenzbilder, Verschiebung + Zoom; kein Rollen, keine echte 3D-Lage; mit echter Kamera noch nicht geprüft |
 | Lageübernahme von einer echten PTZ-Kamera | braucht Lagewerte im Bildtakt mit Zeitstempel und Winkeleichung je Kameramodell |
 | Zweites Livebild als Hintergrund | braucht einen zweiten, zeitlich ausgerichteten MXL-Eingang; bis dahin Mischer mit Keyer |
 | Ausgabe als Fill und Key | sinnvoll, sobald jemand die Person im Mischer weiterverwenden will |

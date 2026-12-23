@@ -229,6 +229,30 @@ impl Renderer {
         }
     }
 
+    /// Verkleinertes Helligkeitsbild (Breite höchstens 320) mit Hintergrundmaske aus der Matte des vorigen Bildes, für die
+    /// Kameraschätzung ([`crate::motion`]). Ohne Matte gilt alles als Hintergrund.
+    pub fn gray(&mut self, src: &[u8]) -> (crate::motion::Gray, f32) {
+        let n = self.w.div_ceil(320).max(1);
+        let (gw, gh) = (self.w / n, self.h / n);
+        let st = stride(self.w);
+        let mut g = crate::motion::Gray { w: gw, h: gh, px: vec![0; gw * gh], bg: vec![true; gw * gh] };
+        let m = &self.matte;
+        for y in 0..gh {
+            unpack(&src[y * n * st..], &mut self.row, self.w);
+            for (x, out) in g.px[y * gw..][..gw].iter_mut().enumerate() {
+                let sum: u32 = self.row.y[x * n..(x + 1) * n].iter().map(|v| *v as u32).sum();
+                *out = (sum / n as u32 / 4) as u8;
+            }
+            if m.w > 0 && m.h > 0 {
+                let row = m.row(y * n * m.h / self.h);
+                for (x, b) in g.bg[y * gw..][..gw].iter_mut().enumerate() {
+                    *b = row[(x * n / 2).min(m.w - 1)] > 200;
+                }
+            }
+        }
+        (g, n as f32)
+    }
+
     /// Verkleinertes Kontrollbild (I420, Zeilen dicht) mit Breite `w / n`; `n` so gewählt, dass die Breite ≤ 480 bleibt.
     pub fn preview(&mut self, frame: &[u8], view: View) -> (usize, usize, Vec<u8>) {
         let n = self.w.div_ceil(480).next_multiple_of(2);

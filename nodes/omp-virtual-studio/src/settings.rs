@@ -49,7 +49,7 @@ pub const TABLE: &[(&str, Kind)] = &[
     ("front.image", Text("")),
     ("front.depth", Num(0.0, 100.0, 30.0, PCT)),
     ("scene.margin", Num(0.0, 50.0, 20.0, PCT)),
-    ("camera.source", Enum(&["manual", "drift", "person", "tracking"])),
+    ("camera.source", Enum(&["manual", "drift", "person", "tracking", "image"])),
     ("camera.x", Num(-100.0, 100.0, 0.0, PCT)),
     ("camera.y", Num(-100.0, 100.0, 0.0, PCT)),
     ("camera.zoom", Num(100.0, 300.0, 100.0, PCT)),

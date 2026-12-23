@@ -17,7 +17,7 @@ const T = (() => {
       "background.blur": "Unschärfe", "background.depth": "Tiefe", "background.floor": "Bodenlinie", "set.depth": "Tiefe", "set.floor": "Bodenlinie", "front.depth": "Nähe",
       "scene.margin": "Bewegungsreserve", imgHint: "Eigene Bilder (PNG, JPEG) in den Medienordner hochladen (Dateien); Kulisse und Vordergrund als PNG mit Transparenz.",
       "builtin:skyline": "Stadt am Abend", "builtin:neutral": "Neutral", "builtin:grid": "Raster (Einrichten)", "builtin:window": "Fensterwand", "builtin:desk": "Pult", "live:blur": "Kamerabild, unscharf",
-      camera: "Kamera", "camera.source": "Bewegung", manual: "Von Hand", drift: "Langsam pendeln", person: "Folgt der Person", tracking: "Kameradaten (UDP)",
+      camera: "Kamera", "camera.source": "Bewegung", manual: "Von Hand", drift: "Langsam pendeln", person: "Folgt der Person", tracking: "Kameradaten (UDP)", image: "Aus dem Bild", imageOn: "Folgt der echten Kamera", imageLost: "Zu wenig Struktur im Hintergrund — Lage bleibt stehen", imageZero: "Nullstellung setzen",
       "camera.x": "Seitlich", "camera.y": "Höhe", "camera.zoom": "Zoom", "camera.time": "Fahrzeit", "camera.amount": "Stärke", "camera.period": "Dauer", ptzHint: "PTZ-Steuerung (VISCA über IP): {a} — im PTZ-Node als Ziel eintragen.", center: "Mitte", padHint: "Ziehen: Kamera bewegen",
       "tracking.port": "UDP-Port", "tracking.camera": "Kameranummer (0 = jede)", "tracking.delayMs": "Verzögerung", "tracking.fovWide": "Bildwinkel weit", "tracking.fovTele": "Bildwinkel tele",
       "tracking.rawWide": "Zoomwert weit", "tracking.rawTele": "Zoomwert tele", "tracking.distance": "Abstand zur Person", reference: "Jetzige Lage als Bezug", trackOn: "Daten kommen an", trackOff: "keine Daten",
@@ -38,7 +38,7 @@ const T = (() => {
       "background.blur": "Blur", "background.depth": "Depth", "background.floor": "Floor line", "set.depth": "Depth", "set.floor": "Floor line", "front.depth": "Closeness",
       "scene.margin": "Movement reserve", imgHint: "Upload your own pictures (PNG, JPEG) to the media folder (Files); set and foreground as PNG with transparency.",
       "builtin:skyline": "City at dusk", "builtin:neutral": "Neutral", "builtin:grid": "Grid (set-up)", "builtin:window": "Window wall", "builtin:desk": "Desk", "live:blur": "Camera picture, blurred",
-      camera: "Camera", "camera.source": "Movement", manual: "Manual", drift: "Slow drift", person: "Follows the person", tracking: "Camera data (UDP)",
+      camera: "Camera", "camera.source": "Movement", manual: "Manual", drift: "Slow drift", person: "Follows the person", tracking: "Camera data (UDP)", image: "From the picture", imageOn: "Following the real camera", imageLost: "Not enough detail in the background — position is held", imageZero: "Set zero position",
       "camera.x": "Sideways", "camera.y": "Height", "camera.zoom": "Zoom", "camera.time": "Travel time", "camera.amount": "Amount", "camera.period": "Period", ptzHint: "PTZ control (VISCA over IP): {a} — enter as target in the PTZ node.", center: "Centre", padHint: "Drag to move the camera",
       "tracking.port": "UDP port", "tracking.camera": "Camera number (0 = any)", "tracking.delayMs": "Delay", "tracking.fovWide": "Angle wide", "tracking.fovTele": "Angle tele",
       "tracking.rawWide": "Zoom value wide", "tracking.rawTele": "Zoom value tele", "tracking.distance": "Distance to person", reference: "Use current position as reference", trackOn: "data arriving", trackOff: "no data",
@@ -251,13 +251,19 @@ class OmpVirtualStudioPanel extends HTMLElement {
     for (const ev of ["pointerup", "pointercancel"]) pad.addEventListener(ev, () => { drag = false; });
     sync.push((s) => { if (!drag && !(held.get("camera.x") > Date.now())) place(s.settings["camera.x"], s.settings["camera.y"]); });
     const move2 = h("div", {}, slider("camera.amount"), slider("camera.period"));
+    const imageLine = h("span", { class: "meta" });
+    const imageBox = h("div", { class: "row" }, imageLine, h("button", { onclick: () => call("setReference") }, T("imageZero")));
+    sync.push((s) => {
+      imageBox.hidden = s.settings["camera.source"] !== "image";
+      imageLine.textContent = s.imagePoints > 0 ? `${T("imageOn")} (${s.imagePoints})` : T("imageLost");
+    });
     const trackLine = h("span", { class: "meta" });
     const track = h("div", {}, h("div", { class: "row" }, trackLine, h("button", { onclick: () => call("setReference") }, T("reference"))),
       number("tracking.port"), number("tracking.camera"), slider("tracking.delayMs"), number("tracking.distance", 0.1), number("tracking.fovWide", 0.1), number("tracking.fovTele", 0.1), number("tracking.rawWide"), number("tracking.rawTele"));
     const ptzLine = h("p", { class: "hint" });
     sync.push((s) => { ptzLine.textContent = s.ptzAddress ? T("ptzHint", { a: s.ptzAddress }) : ""; });
-    const camBox = box(T("camera"), choice("camera.source", ["manual", "drift", "person", "tracking"], T), h("div", { class: "cam", style: "margin-top:8px" },
-      h("div", {}, pad, h("div", { class: "row" }, h("button", { onclick: () => call("setPose", { x: 0, y: 0, zoom: 100 }) }, T("center")))), h("div", {}, sx, sy, slider("camera.zoom"), slider("camera.time"), move2)), track, ptzLine);
+    const camBox = box(T("camera"), choice("camera.source", ["manual", "drift", "person", "tracking", "image"], T), h("div", { class: "cam", style: "margin-top:8px" },
+      h("div", {}, pad, h("div", { class: "row" }, h("button", { onclick: () => call("setPose", { x: 0, y: 0, zoom: 100 }) }, T("center")))), h("div", {}, sx, sy, slider("camera.zoom"), slider("camera.time"), move2)), track, imageBox, ptzLine);
 
     // ── Voreinstellungen
     const nameIn = h("input", { type: "text", maxlength: 40, placeholder: T("name") }), list = h("div");
@@ -281,7 +287,7 @@ class OmpVirtualStudioPanel extends HTMLElement {
       const person = modeSeg.children[1];
       person.disabled = !s.personAvailable; person.title = s.personAvailable ? "" : T("noModel");
       keyBox.hidden = mode !== "chroma"; personBox.hidden = mode !== "person"; cropBox.hidden = studioBox.hidden = camBox.hidden = mode === "bypass";
-      move2.hidden = c["camera.source"] === "manual" || c["camera.source"] === "tracking"; track.hidden = c["camera.source"] !== "tracking";
+      move2.hidden = !["drift", "person"].includes(c["camera.source"]); track.hidden = c["camera.source"] !== "tracking";
       const y = (c["key.y"] - 64) / 876, cb = (c["key.cb"] - 512) / 896, cr = (c["key.cr"] - 512) / 896, b = (v) => Math.round(255 * Math.max(0, Math.min(1, v)));
       swatch.style.background = `rgb(${b(y + 1.5748 * cr)},${b(y - 0.1873 * cb - 0.4681 * cr)},${b(y + 1.8556 * cb)})`;
       plateBtn.textContent = T(s.plate ? "plateOn" : "plate"); plateBtn.classList.toggle("on", s.plate);
