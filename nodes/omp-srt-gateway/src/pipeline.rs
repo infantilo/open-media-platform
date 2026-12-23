@@ -59,6 +59,9 @@ pub struct Config {
     pub st2110_host: String,
     pub st2110_port: u16,
     pub srt_uri: String,
+    /// Zweiter, unabhängiger SRT-Weg (`OMP_SRT_GATEWAY_SRT_URI_2`), auf beiden Seiten zu setzen: derselbe RTP-Strom geht
+    /// über beide Wege, der Empfänger verwirft Doppelte im Jitterbuffer. Komprimiertes Video wird dafür in RTP verpackt.
+    pub srt_uri2: Option<String>,
     /// Bildraster des ST-2110-Stroms und des SRT-Videos (beliebig, s. `codec::Raster`).
     pub raster: Raster,
     /// `raw` = RTP-Rohvideo über SRT, sonst komprimiert als MPEG-TS über SRT (s. `codec`).
@@ -267,37 +270,89 @@ fn build_uplink(pipeline: &gst::Pipeline, cfg: &Config) -> Result<(St2110VideoIn
     let r = cfg.raster;
     let input = St2110VideoInput::new(pipeline, cfg.st2110_port, r.width, r.height, r.fps_n, r.fps_d, None)?;
 
-    let srtsink = gst::ElementFactory::make("srtsink")
-        .property("uri", &cfg.srt_uri)
-        .build()
-        .map_err(|e| format!("srtsink: {e}"))?;
-    pipeline.add(&srtsink).map_err(|e| format!("add srtsink: {e}"))?;
-
-    if cfg.codec == Codec::Raw {
+    let tail = if cfg.codec == Codec::Raw {
         let payloader = gst::ElementFactory::make("rtpvrawpay")
             .build()
             .map_err(|e| format!("rtpvrawpay: {e}"))?;
         pipeline.add(&payloader).map_err(|e| format!("add uplink elements: {e}"))?;
-        gst::Element::link_many([&input.tail, &payloader, &srtsink]).map_err(|e| format!("link uplink chain: {e}"))?;
+        input.tail.link(&payloader).map_err(|e| format!("link uplink chain: {e}"))?;
+        payloader
     } else {
         let bitrate = if cfg.bitrate_kbps > 0 { cfg.bitrate_kbps } else { r.auto_bitrate_kbps(cfg.codec) };
         let chain = codec::encode_chain(cfg.codec, EncodeParams { bitrate_kbps: bitrate, ten_bit: cfg.ten_bit, fps: r.fps().round() as i32 })?;
         pipeline.add_many(chain.iter()).map_err(|e| format!("add encode chain: {e}"))?;
         let mut all: Vec<&gst::Element> = vec![&input.tail];
         all.extend(chain.iter());
-        all.push(&srtsink);
         gst::Element::link_many(all).map_err(|e| format!("link uplink chain: {e}"))?;
-    }
+        chain.last().cloned().ok_or("leere Encoderkette")?
+    };
+    let srtsink = link_srt_sinks(pipeline, &tail, cfg)?;
     Ok((input, srtsink))
+}
+
+/// Hängt an `tail` den SRT-Versand: ein Weg direkt, zwei Wege über `tee` (komprimiert: zuvor MPEG-TS in RTP, RFC 2250).
+/// Rückgabe: der Sender des ersten Wegs (für die Statistik).
+pub(crate) fn link_srt_sinks(pipeline: &gst::Pipeline, tail: &gst::Element, cfg: &Config) -> Result<gst::Element, String> {
+    let sink = |uri: &str| {
+        gst::ElementFactory::make("srtsink").property("uri", uri).build().map_err(|e| format!("srtsink: {e}"))
+    };
+    let first = sink(&cfg.srt_uri)?;
+    pipeline.add(&first).map_err(|e| format!("add srtsink: {e}"))?;
+    let Some(uri2) = cfg.srt_uri2.as_deref() else {
+        tail.link(&first).map_err(|e| format!("link uplink chain: {e}"))?;
+        return Ok(first);
+    };
+    let second = sink(uri2)?;
+    pipeline.add(&second).map_err(|e| format!("add srtsink 2: {e}"))?;
+    let mut head = tail.clone();
+    if cfg.codec != Codec::Raw {
+        let pay = gst::ElementFactory::make("rtpmp2tpay").build().map_err(|e| format!("rtpmp2tpay: {e}"))?;
+        pipeline.add(&pay).map_err(|e| format!("add rtpmp2tpay: {e}"))?;
+        head.link(&pay).map_err(|e| format!("link rtpmp2tpay: {e}"))?;
+        head = pay;
+    }
+    let tee = gst::ElementFactory::make("tee").build().map_err(|e| format!("tee: {e}"))?;
+    pipeline.add(&tee).map_err(|e| format!("add tee: {e}"))?;
+    head.link(&tee).map_err(|e| format!("link tee: {e}"))?;
+    for s in [&first, &second] {
+        // Ein Weg ohne Gegenstelle darf den anderen nicht anhalten.
+        s.set_property("wait-for-connection", false);
+        s.set_property("async", false);
+        let queue = gst::ElementFactory::make("queue")
+            .property_from_str("leaky", "downstream")
+            .property("max-size-time", 200_000_000u64)
+            .property("max-size-buffers", 0u32)
+            .property("max-size-bytes", 0u32)
+            .build()
+            .map_err(|e| format!("queue: {e}"))?;
+        pipeline.add(&queue).map_err(|e| format!("add queue: {e}"))?;
+        gst::Element::link_many([&tee, &queue, s]).map_err(|e| format!("link uplink path: {e}"))?;
+    }
+    Ok(first)
+}
+
+/// Empfang: ein Weg liefert den Strom direkt, zwei Wege laufen in einem `funnel` zusammen. Rückgabe: (Quelle des ersten
+/// Wegs für die Statistik, Element, an das weitergebaut wird).
+pub(crate) fn srt_sources(pipeline: &gst::Pipeline, cfg: &Config) -> Result<(gst::Element, gst::Element), String> {
+    let src = |uri: &str| {
+        gst::ElementFactory::make("srtsrc").property("uri", uri).build().map_err(|e| format!("srtsrc: {e}"))
+    };
+    let first = src(&cfg.srt_uri)?;
+    pipeline.add(&first).map_err(|e| format!("add srtsrc: {e}"))?;
+    let Some(uri2) = cfg.srt_uri2.as_deref() else {
+        return Ok((first.clone(), first));
+    };
+    let second = src(uri2)?;
+    let funnel = gst::ElementFactory::make("funnel").build().map_err(|e| format!("funnel: {e}"))?;
+    pipeline.add(&second).and_then(|()| pipeline.add(&funnel)).map_err(|e| format!("add second path: {e}"))?;
+    first.link(&funnel).map_err(|e| format!("link path 1: {e}"))?;
+    second.link(&funnel).map_err(|e| format!("link path 2: {e}"))?;
+    Ok((first, funnel))
 }
 
 fn build_downlink(pipeline: &gst::Pipeline, cfg: &Config) -> Result<(DownlinkOutput, gst::Element, Option<gst::Element>), String> {
     let r = cfg.raster;
-    let srtsrc = gst::ElementFactory::make("srtsrc")
-        .property("uri", &cfg.srt_uri)
-        .build()
-        .map_err(|e| format!("srtsrc: {e}"))?;
-    pipeline.add(&srtsrc).map_err(|e| format!("add srtsrc: {e}"))?;
+    let (srtsrc, head) = srt_sources(pipeline, cfg)?;
 
     let (upstream, jitterbuffer) = if cfg.codec == Codec::Raw {
         // RTP-Rohvideo: die Empfangskaps (RFC 4175) müssen zum Sender passen, deshalb aus dem Raster.
@@ -317,12 +372,23 @@ fn build_downlink(pipeline: &gst::Pipeline, cfg: &Config) -> Result<(DownlinkOut
         let jitterbuffer = gst::ElementFactory::make("rtpjitterbuffer").build().map_err(|e| format!("rtpjitterbuffer: {e}"))?;
         let depayloader = gst::ElementFactory::make("rtpvrawdepay").build().map_err(|e| format!("rtpvrawdepay: {e}"))?;
         pipeline.add(&jitterbuffer).and_then(|()| pipeline.add(&depayloader)).map_err(|e| format!("add downlink elements: {e}"))?;
-        gst::Element::link_many([&srtsrc, &rtp_filter, &jitterbuffer, &depayloader]).map_err(|e| format!("link downlink chain: {e}"))?;
+        gst::Element::link_many([&head, &rtp_filter, &jitterbuffer, &depayloader]).map_err(|e| format!("link downlink chain: {e}"))?;
         (depayloader, Some(jitterbuffer))
     } else {
         let (first, last) = codec::decode_chain(cfg.codec, pipeline)?;
-        gst::Element::link_many([&srtsrc, &first]).map_err(|e| format!("link downlink chain: {e}"))?;
-        (last, None)
+        let jitterbuffer = if cfg.srt_uri2.is_some() {
+            let caps = gst::Caps::builder("application/x-rtp").field("media", "video").field("clock-rate", 90000i32).field("encoding-name", "MP2T").build();
+            let filter = gst::ElementFactory::make("capsfilter").property("caps", &caps).build().map_err(|e| format!("capsfilter(mp2t): {e}"))?;
+            let jb = gst::ElementFactory::make("rtpjitterbuffer").build().map_err(|e| format!("rtpjitterbuffer: {e}"))?;
+            let depay = gst::ElementFactory::make("rtpmp2tdepay").build().map_err(|e| format!("rtpmp2tdepay: {e}"))?;
+            pipeline.add_many([&filter, &jb, &depay]).map_err(|e| format!("add downlink elements: {e}"))?;
+            gst::Element::link_many([&head, &filter, &jb, &depay, &first]).map_err(|e| format!("link downlink chain: {e}"))?;
+            Some(jb)
+        } else {
+            head.link(&first).map_err(|e| format!("link downlink chain: {e}"))?;
+            None
+        };
+        (last, jitterbuffer)
     };
 
     if cfg.auto_raster {
@@ -336,4 +402,92 @@ fn build_downlink(pipeline: &gst::Pipeline, cfg: &Config) -> Result<(DownlinkOut
     let output = St2110VideoOutput::new(pipeline, &upstream, &cfg.st2110_host, cfg.st2110_port, r.width, r.height, r.fps_n, r.fps_d)?;
     output.set_active(true);
     Ok((DownlinkOutput::Fixed(output), srtsrc, jitterbuffer))
+}
+
+#[cfg(test)]
+mod dual_path_tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    fn cfg(uri: String, uri2: String, direction: Direction) -> Config {
+        Config { direction, st2110_host: String::new(), st2110_port: 0, srt_uri: uri, srt_uri2: Some(uri2), raster: Raster { width: 64, height: 64, fps_n: 25, fps_d: 1 }, codec: Codec::Raw, bitrate_kbps: 0, ten_bit: false, auto_raster: false }
+    }
+
+    /// Jedes RTP-Paket kommt genau einmal an, auch wenn es über beide Wege geht und ein Weg mittendrin wegfällt.
+    #[test]
+    fn duplicates_are_dropped_and_one_path_may_fail() {
+        gst::init().unwrap();
+        if gst::ElementFactory::find("srtsink").is_none() {
+            eprintln!("übersprungen: kein SRT-Plugin");
+            return;
+        }
+        let (p1, p2) = (17411, 17413);
+        let uri = |p| format!("srt://127.0.0.1:{p}?mode=caller");
+        let listen = |p| format!("srt://:{p}?mode=listener");
+
+        let rx = gst::Pipeline::new();
+        let (_, head) = srt_sources(&rx, &cfg(listen(p1), listen(p2), Direction::Downlink)).unwrap();
+        let caps = gst::Caps::builder("application/x-rtp").field("media", "video").field("clock-rate", 90000i32).field("encoding-name", "MP2T").build();
+        let filter = gst::ElementFactory::make("capsfilter").property("caps", &caps).build().unwrap();
+        let jb = gst::ElementFactory::make("rtpjitterbuffer").property("latency", 100u32).build().unwrap();
+        let sink = gst::ElementFactory::make("fakesink").property("sync", false).property("async", false).build().unwrap();
+        rx.add_many([&filter, &jb, &sink]).unwrap();
+        gst::Element::link_many([&head, &filter, &jb, &sink]).unwrap();
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<u16>::new()));
+        let count = Arc::new(AtomicUsize::new(0));
+        let (s, c) = (seen.clone(), count.clone());
+        sink.static_pad("sink").unwrap().add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            if let Some(buf) = info.buffer() {
+                let map = buf.map_readable().unwrap();
+                s.lock().unwrap().push(u16::from_be_bytes([map[2], map[3]]));
+                c.fetch_add(1, Ordering::Relaxed);
+            }
+            gst::PadProbeReturn::Ok
+        });
+        rx.set_state(gst::State::Playing).unwrap();
+
+        let tx = gst::Pipeline::new();
+        let src = gst::ElementFactory::make("audiotestsrc").property("is-live", true).property("samplesperbuffer", 160i32).build().unwrap();
+        let pay = gst::ElementFactory::make("rtpL16pay").build().unwrap();
+        tx.add_many([&src, &pay]).unwrap();
+        src.link(&pay).unwrap();
+        link_srt_sinks(&tx, &pay, &cfg(uri(p1), uri(p2), Direction::Uplink)).unwrap();
+        tx.set_state(gst::State::Playing).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let before = count.load(Ordering::Relaxed);
+        assert!(before > 20, "nichts empfangen: {before}");
+        // zweiten Weg beim Sender abreißen
+        let second = tx.iterate_sinks().into_iter().flatten().find(|e| e.property::<String>("uri").contains("17413")).unwrap();
+        second.set_state(gst::State::Null).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let after = count.load(Ordering::Relaxed);
+        assert!(after > before + 10, "Strom steht nach Ausfall eines Wegs: {before} -> {after}");
+        tx.set_state(gst::State::Null).unwrap();
+        rx.set_state(gst::State::Null).unwrap();
+        let mut seq = seen.lock().unwrap().clone();
+        let n = seq.len();
+        seq.sort_unstable();
+        seq.dedup();
+        assert_eq!(seq.len(), n, "doppelte Pakete durchgelassen");
+    }
+}
+
+#[cfg(test)]
+mod dual_compressed_build_tests {
+    use super::*;
+
+    /// Beide Richtungen lassen sich mit zwei Wegen auch komprimiert aufbauen (MPEG-TS in RTP).
+    #[test]
+    fn compressed_dual_path_pipelines_build() {
+        gst::init().unwrap();
+        if ["srtsink", "rtpmp2tpay", "x264enc", "mpegtsmux"].iter().any(|e| gst::ElementFactory::find(e).is_none()) {
+            eprintln!("übersprungen: Elemente fehlen");
+            return;
+        }
+        for (direction, port) in [(Direction::Uplink, 17421), (Direction::Downlink, 17423)] {
+            let cfg = Config { direction, st2110_host: "127.0.0.1".into(), st2110_port: port + 40, srt_uri: format!("srt://:{port}?mode=listener"), srt_uri2: Some(format!("srt://:{}?mode=listener", port + 1)), raster: Raster { width: 320, height: 180, fps_n: 25, fps_d: 1 }, codec: Codec::parse("h264").unwrap(), bitrate_kbps: 500, ten_bit: false, auto_raster: false };
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            build(&cfg, tx, Arc::new(AtomicU64::new(0))).unwrap().shutdown();
+        }
+    }
 }

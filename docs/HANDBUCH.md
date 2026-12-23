@@ -401,6 +401,8 @@ Leader es bis zu 10 Minuten lang alle 10 s. Podman-Instanzen werden nicht automa
 
 **Schnelle Übernahme.** Der Host-Agent sendet jede Sekunde ein Lebenszeichen. Schweigt ein Host 6 s und antwortet auch der Port der Primärinstanz nicht, wird ein Standby sofort übernommen (`OMP_FAILOVER_FAST_AFTER`, mindestens `3s`, `off` = aus). Umzüge ohne Standby bleiben bei 45 s. Ältere Agents ohne Lebenszeichen: wie bisher 20 s.
 
+**Zweiter SRT-Weg.** `OMP_SRT_GATEWAY_SRT_URI_2` am Uplink **und** am Downlink setzen (eigener Port, möglichst eigene Leitung bzw. Netzkarte). Derselbe RTP-Strom läuft über beide Wege, der Empfänger verwirft Doppelte: Fällt ein Weg aus, läuft die Sendung ohne Umschaltung weiter. Komprimiertes Video wird dafür als MPEG-TS in RTP (RFC 2250) verpackt — nur eine Seite mit zweitem Weg zu betreiben funktioniert deshalb nicht.
+
 **Vorlage „Redundanter Sendeweg“.** `deploy/templates/redundanter-sendeweg.workflow.json` (Workflows → Importieren): Quelle, Mischer A, Mischer B als Live-Standby, Umschalter im Profil „redundancy“, 720p25. Mischer und Umschalter auf verschiedene Hosts legen — die Startvorschau warnt sonst.
 
 **Datenbank-Zeitgrenzen.** Verbindungsaufbau 5 s, Abfrage 60 s (`OMP_DB_STATEMENT_TIMEOUT_MS`, `0` = aus), Sperre höchstens 15 s; Migrationen sind ausgenommen.

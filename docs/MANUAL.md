@@ -403,6 +403,8 @@ leader retries for up to 10 minutes every 10 s. Podman instances are not restore
 
 **Fast takeover.** The host agent sends a heartbeat every second. If a host is silent for 6 s and the primary instance's port does not answer either, a standby is promoted at once (`OMP_FAILOVER_FAST_AFTER`, at least `3s`, `off` disables). Relocation without a standby stays at 45 s. Older agents without heartbeats: 20 s as before.
 
+**Second SRT path.** Set `OMP_SRT_GATEWAY_SRT_URI_2` on the uplink **and** the downlink (own port, ideally own line or NIC). The same RTP stream runs over both paths and the receiver drops duplicates: if one path fails, output continues without switching. Compressed video is wrapped as MPEG-TS in RTP (RFC 2250) for this, so both ends need the second path.
+
 **Template "redundant send path".** `deploy/templates/redundanter-sendeweg.workflow.json` (Workflows → Import): source, mixer A, mixer B as live standby, failover switch in profile "redundancy", 720p25. Put mixers and switch on different hosts — the start preview warns otherwise.
 
 **Database limits.** Connect 5 s, statement 60 s (`OMP_DB_STATEMENT_TIMEOUT_MS`, `0` = off), lock at most 15 s; migrations are exempt.
