@@ -466,6 +466,8 @@ type Launcher struct {
 	remoteBusy    map[string]bool
 	// unconfirmed: Remote-Starts ohne Antwort in der Zeit; der Agent startet evtl. noch (s. startRemotePre).
 	unconfirmed map[string]time.Time
+	// rewireWhenSeen: unbeantwortete Neustarts, die neu zu verkabeln sind, sobald der Agent die Instanz meldet.
+	rewireWhenSeen map[string]bool
 	// seenInStore (SyncRemoteFromStore): entfernte Instanzen, deren Zeile dieser Prozess schon in der Tabelle sah.
 	seenInStore map[string]bool
 	// adoptedAtLoad: beim Laden noch laufende lokale Instanzen (per PID bzw. Container wiedererkannt). Sie sind keine
@@ -2464,11 +2466,25 @@ func (l *Launcher) HandleRemoteExit(hostID string, payload []byte) {
 		NodeAPIToken: l.nodeTokenFor(hostID), NodePeerToken: l.peerToken,
 		ServiceToken: l.serviceToken,
 	})
-	if err != nil || !resp.OK {
-		errMsg := resp.Error
-		if err != nil {
-			errMsg = err.Error()
+	if err != nil {
+		// Keine Antwort heißt nicht „nicht gestartet“, und ein Netzaussetzer ist kein Grund aufzugeben (Review
+		// 2026-12-23 F7): die Instanz bleibt unbestätigt. Meldet der Agent sie, wird sie neu verkabelt; fehlt sie nach
+		// unconfirmedGrace, stößt ReconcileRemote den nächsten Versuch an (mit Crash-Loop-Bremse).
+		slog.Warn("launcher: no reply to remote restart, keeping the instance as unconfirmed", "id", ev.InstanceID, "host_id", hostID, "error", err)
+		l.mu.Lock()
+		if l.unconfirmed == nil {
+			l.unconfirmed = map[string]time.Time{}
 		}
+		l.unconfirmed[ev.InstanceID] = time.Now()
+		if l.rewireWhenSeen == nil {
+			l.rewireWhenSeen = map[string]bool{}
+		}
+		l.rewireWhenSeen[ev.InstanceID] = true
+		l.mu.Unlock()
+		return
+	}
+	if !resp.OK {
+		errMsg := resp.Error
 		l.mu.Lock()
 		current, tracked = l.instances[ev.InstanceID]
 		if tracked {
@@ -2490,6 +2506,8 @@ func (l *Launcher) HandleRemoteExit(hostID string, payload []byte) {
 		return
 	}
 
+	web := current
+	l.applyRemoteWeb(&web, resp) // nimmt selbst l.mu (findEntry), deshalb vor der Sperre
 	l.mu.Lock()
 	current, tracked = l.instances[ev.InstanceID]
 	if !tracked || current.StopPending {
@@ -2501,6 +2519,7 @@ func (l *Launcher) HandleRemoteExit(hostID string, payload []byte) {
 		return
 	}
 	current.PID = resp.PID
+	current.WebHost, current.WebPort = web.WebHost, web.WebPort
 	current.Crashed = false
 	current.CrashMessage = ""
 	current.RestartCount = restartCount
@@ -3273,9 +3292,18 @@ const (
 func (l *Launcher) restoreRemoteOne(inst Instance) {
 	secret := l.secretFor(inst.ID)
 	// Die Vormerkung stammt vom Start dieses Orchestrators, die Führung kann er viel später übernehmen. Hat ein
-	// anderes Cluster-Mitglied die Instanz inzwischen gestoppt (Zeile gelöscht), darf sie nicht wieder auferstehen.
-	if !l.stillPersisted(inst.ID) {
+	// anderes Cluster-Mitglied die Instanz inzwischen gestoppt (Zeile gelöscht) oder den Stop vorgemerkt, darf sie
+	// nicht wieder auferstehen (Review 2026-12-23 F8).
+	row, found, readOK := l.persisted(inst.ID)
+	if readOK && !found {
 		slog.Info("launcher: skip restore, instance was removed meanwhile", "id", inst.ID, "host_id", inst.HostID)
+		return
+	}
+	if found && (row.StopPending || row.Crashed) {
+		slog.Info("launcher: skip restore, instance is marked stopped or crashed", "id", inst.ID, "host_id", inst.HostID)
+		l.mu.Lock()
+		l.instances[inst.ID] = row
+		l.mu.Unlock()
 		return
 	}
 	l.setRemoteBusy(inst.ID, true)
@@ -3293,7 +3321,14 @@ func (l *Launcher) restoreRemoteOne(inst Instance) {
 		if !tracked || cur.StopPending {
 			return // Stop() während der Wiederholungen
 		}
-		if !l.stillPersisted(inst.ID) {
+		row, found, readOK := l.persisted(inst.ID)
+		if found && row.StopPending {
+			l.mu.Lock()
+			l.instances[inst.ID] = row
+			l.mu.Unlock()
+			return
+		}
+		if readOK && !found {
 			l.mu.Lock()
 			delete(l.instances, inst.ID)
 			l.mu.Unlock()
@@ -3342,19 +3377,19 @@ func (l *Launcher) restoreRemoteOne(inst Instance) {
 	l.publishCrash(inst)
 }
 
-// stillPersisted meldet, ob id noch in der (im Cluster geteilten) Instanz-Tabelle steht. Ein Lesefehler gilt als
-// "ja" — lieber eine Instanz zu viel wiederherstellen als eine laufende Sendung nicht.
-func (l *Launcher) stillPersisted(id string) bool {
+// persisted liest die Zeile der Instanz aus der (im Cluster geteilten) Tabelle. readOK=false: nicht lesbar — dann
+// lieber eine Instanz zu viel wiederherstellen als eine laufende Sendung nicht.
+func (l *Launcher) persisted(id string) (inst Instance, found, readOK bool) {
 	saved, err := l.store.List()
 	if err != nil {
-		return true
+		return Instance{}, false, false
 	}
 	for _, inst := range saved {
 		if inst.ID == id {
-			return true
+			return inst, true, true
 		}
 	}
-	return false
+	return Instance{}, false, true
 }
 
 // remoteMissingThreshold: so viele Agent-Meldungen in Folge (Takt 5 s) muss eine Instanz fehlen, bevor sie als
@@ -3396,6 +3431,7 @@ func (l *Launcher) ReconcileRemote(hostID string, running []string) []string {
 		present[id] = true
 	}
 	var lost []string
+	var back []Instance
 	l.mu.Lock()
 	if l.remoteMissing == nil {
 		l.remoteMissing = map[string]int{}
@@ -3406,6 +3442,17 @@ func (l *Launcher) ReconcileRemote(hostID string, running []string) []string {
 		}
 		if present[id] {
 			delete(l.unconfirmed, id)
+			// Als abgestürzt geführt, der Agent meldet sie aber als laufend: heilen (F7).
+			if !inst.StopPending && !l.remoteBusy[id] && (inst.Crashed || l.rewireWhenSeen[id]) {
+				delete(l.rewireWhenSeen, id)
+				inst.Crashed, inst.CrashMessage = false, ""
+				l.instances[id] = inst
+				if err := l.persistInstanceLocked(id); err != nil {
+					slog.Warn("launcher: failed to persist instance state", "error", err)
+				}
+				back = append(back, inst)
+				continue
+			}
 		}
 		if at, ok := l.unconfirmed[id]; ok && time.Since(at) < unconfirmedGrace {
 			continue
@@ -3426,6 +3473,15 @@ func (l *Launcher) ReconcileRemote(hostID string, running []string) []string {
 		}
 	}
 	l.mu.Unlock()
+
+	for _, inst := range back {
+		slog.Info("launcher: remote instance is running again, rewiring", "id", inst.ID, "host_id", hostID)
+		l.publishRestarted(inst)
+		if l.restartObserver != nil {
+			id := inst.ID
+			safego.Go("launcher.rewireSeen", func() { l.restartObserver.InstanceRestarted(id) })
+		}
+	}
 
 	for _, id := range lost {
 		slog.Warn("launcher: remote instance no longer reported by its host agent, restarting", "id", id, "host_id", hostID)

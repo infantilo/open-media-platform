@@ -1644,3 +1644,38 @@ func TestApplyRemoteWeb(t *testing.T) {
 		t.Errorf("lokal: %q", got)
 	}
 }
+
+// Ein Neustart auf dem Host darf den Launcher nicht verklemmen, auch wenn der Typ nicht im statischen Katalog steht
+// (applyRemoteWeb sucht dann unter l.mu); eine ausbleibende Antwort gibt die Instanz nicht auf (Review 2026-12-23 F7).
+func TestRemoteRestartNoDeadlockAndTimeoutStaysUnconfirmed(t *testing.T) {
+	shortCrashRestartTiming(t, time.Millisecond, time.Minute)
+	nc := &fakeNATSRequester{response: remoteResponse{OK: true, PID: 7}}
+	store := newFakeInstanceStore()
+	store.data["x"] = Instance{ID: "x", Type: "imported", Version: "1.0", HostID: "h", Crashed: true}
+	l := newWithStore(nil, "", "", store, nil, nc, nil)
+	l.mu.Lock()
+	in := l.instances["x"]
+	in.Crashed = false
+	l.instances["x"] = in
+	l.mu.Unlock()
+	payload, _ := json.Marshal(remoteExitEvent{InstanceID: "x", ExitCode: 1})
+	done := make(chan struct{})
+	go func() { l.HandleRemoteExit("h", payload); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("deadlock")
+	}
+
+	nc.err = context.DeadlineExceeded
+	l.HandleRemoteExit("h", payload)
+	if got, _ := l.Get("x"); got.Crashed {
+		t.Fatalf("unanswered restart must stay unconfirmed: %+v", got)
+	}
+	l.ReconcileRemote("h", []string{"x"})
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.rewireWhenSeen) != 0 {
+		t.Fatal("seen instance must be rewired")
+	}
+}
