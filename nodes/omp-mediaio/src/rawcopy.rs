@@ -60,6 +60,30 @@ fn write_video(writer: &mxl::GrainWriter, index: u64, data: &[u8]) -> bool {
     }
 }
 
+/// Bearbeitet ein Bild: (Index, Quelle, Ziel) im selben v210-Format. `false` = dieses Bild nicht ausgeben.
+pub type VideoTransform = Box<dyn FnMut(u64, &[u8], &mut [u8]) -> bool + Send>;
+
+/// So viele Bilder darf eine Bearbeitung hinter der Uhr liegen, bevor ausgelassen wird.
+const MAX_TRANSFORM_LAG: u64 = 4;
+
+fn transform_video(writer: &mxl::GrainWriter, index: u64, src: &[u8], t: &mut VideoTransform) -> bool {
+    match writer.open_grain(index) {
+        Ok(mut access) => {
+            let payload = access.payload_mut();
+            let n = payload.len().min(src.len());
+            if !t(index, &src[..n], &mut payload[..n]) {
+                return false; // Verwerfen des Zugriffs bricht das Schreiben ab
+            }
+            let total = access.total_slices();
+            access.commit(total).is_ok()
+        }
+        Err(e) => {
+            eprintln!("omp-mediaio(rawcopy): open_grain {index} failed: {e}");
+            false
+        }
+    }
+}
+
 /// Wartezeit eines blockierenden Lesens (Futex); danach wird kurz die Stopp-Bedingung geprüft und erneut gewartet.
 const READ_TIMEOUT: Duration = Duration::from_millis(100);
 
@@ -744,6 +768,24 @@ impl RawVideoCopy {
         on_dead: Arc<dyn Fn() + Send + Sync>,
         ctl: Option<Arc<AvDelay>>,
     ) -> Result<Self, String> {
+        Self::start_transformed(in_ctx, out_ctx, source_flow_id, source_def, out_flow_id, label, target, flowed, on_dead, ctl, None)
+    }
+
+    /// Wie [`start_delayed`](Self::start_delayed), aber jedes Bild läuft durch `transform` (gleiches Format, gleicher Index). Kommt
+    /// das Rechnen dem Takt nicht nach, werden ganze Bilder ausgelassen statt immer später zu liefern.
+    pub fn start_transformed(
+        in_ctx: Arc<MxlContext>,
+        out_ctx: Arc<MxlContext>,
+        source_flow_id: &str,
+        source_def: serde_json::Value,
+        out_flow_id: &str,
+        label: &str,
+        target: VideoFormat,
+        flowed: Arc<AtomicBool>,
+        on_dead: Arc<dyn Fn() + Send + Sync>,
+        ctl: Option<Arc<AvDelay>>,
+        mut transform: Option<VideoTransform>,
+    ) -> Result<Self, String> {
         let mut def = source_def;
         if let Some(o) = def.as_object_mut() {
             o.insert("id".into(), out_flow_id.into());
@@ -816,7 +858,24 @@ impl RawVideoCopy {
                                 }
                             }
                             let src: &[u8] = if k == 0 { &g.payload[..] } else { &ring[0][..] };
-                            if comp.is_zero() && held.is_empty() {
+                            if let Some(t) = transform.as_mut() {
+                                last_ok = Instant::now();
+                                let late = now_index().saturating_sub(index);
+                                if late > MAX_TRANSFORM_LAG {
+                                    index += late - 1;
+                                    continue;
+                                }
+                                if comp.is_zero() && held.is_empty() {
+                                    if transform_video(&grain_writer, index, src, t) {
+                                        flowed.store(true, Ordering::Relaxed);
+                                    }
+                                } else {
+                                    let mut out = vec![0u8; src.len()];
+                                    if t(index, src, &mut out) {
+                                        held.push(Instant::now() + comp, (index, out));
+                                    }
+                                }
+                            } else if comp.is_zero() && held.is_empty() {
                                 if write_video(&grain_writer, index, src) {
                                     flowed.store(true, Ordering::Relaxed);
                                     last_ok = Instant::now();

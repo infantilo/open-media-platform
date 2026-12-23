@@ -1496,6 +1496,26 @@ impl Output for MxlVideoOutput {
     }
 }
 
+/// Fragt ab, wann ein Flow zuletzt gelesen wurde (MXL: `FlowRuntimeInfo::lastReadTime`). Die Abfrage selbst zählt nicht als Lesen.
+pub struct ReadWatch {
+    context: Arc<MxlContext>,
+    reader: mxl::GrainReader,
+}
+
+impl ReadWatch {
+    pub fn new(context: Arc<MxlContext>, flow_id: &str) -> Result<ReadWatch, String> {
+        let reader = context.instance.create_flow_reader(flow_id).map_err(|e| format!("create_flow_reader({flow_id}): {e}"))?;
+        let reader = reader.to_grain_reader().map_err(|e| format!("to_grain_reader: {e}"))?;
+        Ok(ReadWatch { context, reader })
+    }
+
+    /// Zeit seit dem letzten erfolgreichen Lesen; `None`, wenn nicht feststellbar.
+    pub fn since_read(&self) -> Option<Duration> {
+        let info = self.reader.get_runtime_info().ok()?;
+        Some(Duration::from_nanos(self.context.instance.get_time().saturating_sub(info.lastReadTime)))
+    }
+}
+
 /// Tuning von [`MxlVideoOutput::gate_on_consumers`].
 const GATE_POLL: Duration = Duration::from_millis(500);
 /// Ein Leser gilt als aktiv, wenn `lastReadTime` jünger ist als dies.
