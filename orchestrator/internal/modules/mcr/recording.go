@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
 
@@ -69,7 +70,17 @@ type RecInput struct {
 type Recorder interface {
 	Start(ctx context.Context, in RecInput) (jobID string, err error)
 	Stop(ctx context.Context, jobID string) error
+	// Running: läuft der Auftrag noch? Endet er in weniger als margin, wird er auf jetzt+extend verlängert.
+	// aborted: von Hand abgebrochen.
+	Running(ctx context.Context, jobID string, margin, extend time.Duration) (running, aborted bool, msg string, err error)
 }
+
+// Verlängerung laufender Aufzeichnungen, solange das Event auf Sendung ist (Review 2026-12-23 F3: Überziehung).
+const (
+	recMargin       = 5 * time.Minute
+	recExtend       = 10 * time.Minute
+	recRestartPause = time.Minute // Abstand zwischen zwei Neustarts derselben Leitung
+)
 
 // DefaultRecordS: Dauer, wenn das Event kein Ende hat (4 Stunden); der Abbau beendet früher.
 const DefaultRecordS = 4 * 3600
@@ -140,8 +151,28 @@ func (rt *Runtime) reconcileRecordings(ctx context.Context, s *Service, e Event,
 		if !rc.House {
 			continue
 		}
-		if _, running := open[l.ID]; running {
-			continue
+		if job, ok := open[l.ID]; ok {
+			running, aborted, msg, err := rt.Recorder.Running(ctx, job, recMargin, recExtend)
+			switch {
+			case err != nil:
+				rt.setRecError(e.ID, l.ID, err.Error())
+				slog.Warn("mcr: Aufzeichnung prüfen", "event", e.ID, "line", l.Name, "job", job, "error", err)
+				continue
+			case running:
+				continue
+			case aborted:
+				rt.setRecError(e.ID, l.ID, "Aufzeichnung von Hand abgebrochen")
+				continue // Zeile bleibt offen: kein Neustart gegen den Willen der Bedienung
+			}
+			if !rt.recMayStart(e.ID+"/"+l.ID, time.Now()) {
+				continue
+			}
+			if rt.Alerter != nil {
+				rt.Alerter(alertsink.Alert{Kind: "mcr-recording", Severity: "error", Message: "Aufzeichnung " + e.Name + " · " + l.Name + " endete während der Sendung und wird neu gestartet " + msg})
+			}
+			if err := s.St.RecordingStopped(ctx, e.ID, l.ID, job); err != nil {
+				continue
+			}
 		}
 		inst := instanceOf(wf, roles[l.ID].VideoOut())
 		if inst == "" {
@@ -160,6 +191,19 @@ func (rt *Runtime) reconcileRecordings(ctx context.Context, s *Service, e Event,
 			slog.Warn("mcr: Aufzeichnung merken", "event", e.ID, "error", err)
 		}
 	}
+}
+
+func (rt *Runtime) recMayStart(key string, now time.Time) bool {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if last, ok := rt.recStarted[key]; ok && now.Sub(last) < recRestartPause {
+		return false
+	}
+	if rt.recStarted == nil {
+		rt.recStarted = map[string]time.Time{}
+	}
+	rt.recStarted[key] = now
+	return true
 }
 
 func (rt *Runtime) setRecError(eventID, lineID, msg string) {
@@ -208,7 +252,7 @@ func (rt *Runtime) RecordingStatus(ctx context.Context, s *Service, e Event) map
 		}
 		rt.mu.Lock()
 		if msg := rt.recErr[e.ID+"/"+l.ID]; msg != "" {
-			m["error"] = msg
+			m["error"], m["running"] = msg, false
 		}
 		rt.mu.Unlock()
 		out[l.ID] = m

@@ -35,6 +35,8 @@ type Services struct {
 	FFmpeg   string
 	// Jobs: optional — Nachbearbeitung über den Job-Dispatcher (Host-Auswahl, Sendeschutz); nil = lokal.
 	Jobs ToolRunner
+	// BusUp: optional — steht NATS? Ohne Bus bricht keine Aufnahme wegen Funkstille ab.
+	BusUp func() bool
 }
 
 type Module struct {
@@ -101,7 +103,7 @@ func (m *Module) service(d module.Deps) *Service {
 	}
 	rt := m.S.Runtime
 	if rt == nil && m.S.Launcher != nil {
-		rt = &LauncherRuntime{Launcher: m.S.Launcher, Nodes: m.S.Nodes, Graph: m.S.Graph}
+		rt = &LauncherRuntime{Launcher: m.S.Launcher, Nodes: m.S.Nodes, Graph: m.S.Graph, BusUp: m.S.BusUp}
 	}
 	if rt == nil {
 		rt = unavailableRuntime{}
@@ -381,4 +383,25 @@ func (m *Module) AbortJob(ctx context.Context, jobID, actor string) error {
 		return err
 	}
 	return nil
+}
+
+// JobRunning hält eine laufende Aufnahme am Leben: liegt ihr Ende näher als `margin`, wird es auf jetzt+`extend` geschoben.
+// running=false: der Auftrag ist zu Ende; aborted=true: von Hand abgebrochen (dann nicht neu starten).
+func (m *Module) JobRunning(ctx context.Context, jobID, actor string, margin, extend time.Duration) (running, aborted bool, msg string, err error) {
+	if m.svc == nil {
+		return false, false, "", errors.New("Ingest nicht bereit")
+	}
+	j, err := m.svc.St.GetJob(ctx, jobID)
+	if err != nil {
+		return false, false, "", err
+	}
+	aborted = j.State == StCancelled || j.Error == "abgebrochen"
+	if Terminal(j.State) {
+		return false, aborted, j.Error, nil
+	}
+	now := m.svc.now()
+	if (j.State == StStarting || j.State == StRecording) && !aborted && j.PlannedEnd.Sub(now) < margin {
+		_, _, err = m.svc.RescheduleJob(ctx, jobID, actor, j.PlannedStart, int64(now.Add(extend).Sub(j.PlannedStart).Seconds()), j.Revision)
+	}
+	return true, aborted, j.Error, err
 }

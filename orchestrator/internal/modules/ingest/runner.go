@@ -136,6 +136,9 @@ func (s *Service) advance(ctx context.Context, id string) {
 		}
 		s.prepareAndMaybeStart(ctx, j)
 	case StStarting, StWaiting:
+		if s.retryPending(j.ID, now) {
+			return
+		}
 		s.prepareAndMaybeStart(ctx, j)
 	case StRecording:
 		s.watchRecording(ctx, j)
@@ -332,15 +335,52 @@ func (s *Service) watchRecording(ctx context.Context, j Job) {
 		return
 	}
 	st, _, err := s.Runtime.Status(ctx, sess)
-	if err != nil || st != "recording" {
-		cause := "Rekorder nicht erreichbar"
-		if err != nil {
-			cause = err.Error()
-		} else {
-			cause = "Rekorder meldet Status " + st
+	if err != nil {
+		if !s.lost(j, now) {
+			return
 		}
-		s.recordingFailed(ctx, j, "Aufnahme abgebrochen: "+cause)
+		s.recordingFailed(ctx, j, "Aufnahme abgebrochen: "+err.Error())
+		return
 	}
+	s.seen(j.ID)
+	if st != "recording" {
+		s.recordingFailed(ctx, j, "Aufnahme abgebrochen: Rekorder meldet Status "+st)
+	}
+}
+
+// unreachableGrace: so lange darf ein laufender Rekorder schweigen, bevor die Aufnahme als abgebrochen gilt.
+const unreachableGrace = 30 * time.Second
+
+// lost: Gilt der nicht erreichbare Rekorder als verloren? Sofort nur, wenn die Instanz weg ist; sonst erst nach der
+// Schonfrist, und gar nicht, solange das Steuernetz selbst fehlt (Review 2026-12-23 F2).
+func (s *Service) lost(j Job, now time.Time) bool {
+	if l, ok := s.Runtime.(LivenessRuntime); ok {
+		if l.Gone(j.InstanceID) {
+			return true
+		}
+		if !l.ControlUp() {
+			s.seen(j.ID)
+			return false
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.silentSince == nil {
+		s.silentSince = map[string]time.Time{}
+	}
+	since, ok := s.silentSince[j.ID]
+	if !ok {
+		s.silentSince[j.ID] = now
+		s.log().Warn("Rekorder antwortet nicht, Schonfrist läuft", "job", j.ID, "grace", unreachableGrace)
+		return false
+	}
+	return now.Sub(since) >= unreachableGrace
+}
+
+func (s *Service) seen(jobID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.silentSince, jobID)
 }
 
 // recordingFailed: Teilaufnahme sichern, dann nach Richtlinie neu versuchen (Rest der Zeit) oder fehlschlagen.
@@ -363,8 +403,8 @@ func (s *Service) recordingFailed(ctx context.Context, j Job, msg string) {
 	}
 	if retry {
 		metrics.Retries.Add(1)
-		backoff := time.Duration(cfg.DefaultRetry.BackoffS) * time.Second
-		_ = backoff
+		s.seen(j.ID)
+		s.delayRetry(j.ID, now.Add(time.Duration(cfg.DefaultRetry.BackoffS)*time.Second))
 		_, _ = s.St.Mutate(ctx, j.ID, -1, msg+" — neuer Versuch", func(x *Job) (map[string]any, error) {
 			x.State = StStarting
 			x.InstanceID = ""
@@ -719,3 +759,24 @@ func (s *Service) Reconcile(ctx context.Context) {
 }
 
 var _ = errors.Is
+
+// delayRetry/retryPending: Wartezeit zwischen Aufnahmeversuchen (nach einem Neustart des Orchestrators entfällt sie).
+func (s *Service) delayRetry(jobID string, until time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.retryAt == nil {
+		s.retryAt = map[string]time.Time{}
+	}
+	s.retryAt[jobID] = until
+}
+
+func (s *Service) retryPending(jobID string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	until, ok := s.retryAt[jobID]
+	if ok && !now.Before(until) {
+		delete(s.retryAt, jobID)
+		return false
+	}
+	return ok
+}

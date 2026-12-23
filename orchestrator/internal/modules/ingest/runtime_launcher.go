@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
@@ -33,6 +34,9 @@ type Connector interface {
 // Aufnahme über die Node-Methoden record.start/record.stop. Instanzen heißen „ingest-<Auftrag>“; daran findet Prepare eine bereits
 // laufende Instanz wieder (Idempotenz nach Neustart) und Instances() verwaiste.
 type LauncherRuntime struct {
+	// BusUp: steht NATS? nil = unbekannt (gilt als ja).
+	BusUp        func() bool
+	addrs        sync.Map // instanceID -> zuletzt bekannte APIBaseURL
 	Launcher     LauncherAPI
 	Nodes        NodeLister
 	Graph        Connector
@@ -91,6 +95,34 @@ func (r *LauncherRuntime) node(instanceID string) (registry.NodeView, bool) {
 	}
 	return registry.NodeView{}, false
 }
+
+// statusBase: Adresse des Rekorders für Status und Stopp — auch wenn er in der Registry-Sicht gerade als offline gilt
+// (NATS- oder Registry-Störung): gemerkt wird die zuletzt bekannte.
+func (r *LauncherRuntime) statusBase(instanceID string) (string, bool) {
+	for _, n := range r.Nodes.List() {
+		if n.InstanceID == instanceID && n.APIBaseURL != "" {
+			r.addrs.Store(instanceID, n.APIBaseURL)
+			return n.APIBaseURL, true
+		}
+	}
+	if v, ok := r.addrs.Load(instanceID); ok {
+		return v.(string), true
+	}
+	return "", false
+}
+
+// Gone implementiert LivenessRuntime.
+func (r *LauncherRuntime) Gone(instanceID string) bool {
+	for _, in := range r.Launcher.List() {
+		if in.ID == instanceID {
+			return in.Crashed
+		}
+	}
+	return true
+}
+
+// ControlUp implementiert LivenessRuntime.
+func (r *LauncherRuntime) ControlUp() bool { return r.BusUp == nil || r.BusUp() }
 
 func (r *LauncherRuntime) Prepare(ctx context.Context, jobID, hostID, label, mediaDir string, audioInputs int) (Session, error) {
 	var inst launcher.Instance
@@ -326,7 +358,7 @@ func (r *LauncherRuntime) StartRecording(ctx context.Context, s Session, fileRel
 }
 
 func (r *LauncherRuntime) Status(ctx context.Context, s Session) (string, int64, error) {
-	n, ok := r.node(s.InstanceID)
+	base, ok := r.statusBase(s.InstanceID)
 	if !ok {
 		return "", 0, fmt.Errorf("Rekorder nicht erreichbar")
 	}
@@ -334,7 +366,7 @@ func (r *LauncherRuntime) Status(ctx context.Context, s Session) (string, int64,
 	if r.isTams(s.InstanceID) {
 		statusParam = "tams.status"
 	}
-	body, code, err := r.do(ctx, http.MethodGet, n.APIBaseURL+"/params/"+statusParam, nil)
+	body, code, err := r.do(ctx, http.MethodGet, base+"/params/"+statusParam, nil)
 	if err != nil || code != http.StatusOK {
 		return "", 0, fmt.Errorf("Status nicht lesbar (HTTP %d): %v", code, err)
 	}
@@ -346,7 +378,7 @@ func (r *LauncherRuntime) Status(ctx context.Context, s Session) (string, int64,
 	if statusParam == "tams.status" {
 		return v.Value, 0, nil
 	}
-	if b2, c2, e2 := r.do(ctx, http.MethodGet, n.APIBaseURL+"/params/record.durationMs", nil); e2 == nil && c2 == http.StatusOK {
+	if b2, c2, e2 := r.do(ctx, http.MethodGet, base+"/params/record.durationMs", nil); e2 == nil && c2 == http.StatusOK {
 		var d struct {
 			Value float64 `json:"value"`
 		}
@@ -357,7 +389,7 @@ func (r *LauncherRuntime) Status(ctx context.Context, s Session) (string, int64,
 }
 
 func (r *LauncherRuntime) StopRecording(ctx context.Context, s Session) error {
-	n, ok := r.node(s.InstanceID)
+	base, ok := r.statusBase(s.InstanceID)
 	if !ok {
 		return nil // nichts mehr zu stoppen
 	}
@@ -365,7 +397,7 @@ func (r *LauncherRuntime) StopRecording(ctx context.Context, s Session) error {
 	if r.isTams(s.InstanceID) {
 		stopMethod = "tams.stop"
 	}
-	_, code, err := r.do(ctx, http.MethodPost, n.APIBaseURL+"/methods/"+stopMethod, map[string]any{})
+	_, code, err := r.do(ctx, http.MethodPost, base+"/methods/"+stopMethod, map[string]any{})
 	if err != nil {
 		return err
 	}

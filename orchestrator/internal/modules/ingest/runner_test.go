@@ -558,6 +558,7 @@ func TestRecorderCrashSavesPartialAndRetriesRestOfWindow(t *testing.T) {
 	if partial.Status != asset.StatusRegistered {
 		t.Fatalf("partial asset must be registered (reviewable): %+v", partial)
 	}
+	e.atSec(14*60 + 6) // Wartezeit zwischen den Versuchen (5 s) abgelaufen
 	e.svc.Step(ctx) // Neuer Rekorder, nimmt in neue Datei auf
 	g = e.job(t, j.ID)
 	if g.State != StRecording || g.FilePath == first {
@@ -810,5 +811,47 @@ func TestTamsProfileRetentionBecomesWriterEnvAndIsTamsOnly(t *testing.T) {
 	c.Profiles["n"] = Profile{ID: "n", Target: TargetTAMS, EmptyFlowHours: -1}
 	if err := c.Normalize(); err == nil {
 		t.Fatal("negative Aufbewahrung muss abgelehnt werden")
+	}
+}
+
+type silentRuntime struct {
+	*simRuntime
+	silent, busDown, gone bool
+}
+
+func (r *silentRuntime) Status(ctx context.Context, s Session) (string, int64, error) {
+	if r.silent {
+		return "", 0, errors.New("Rekorder nicht erreichbar")
+	}
+	return r.simRuntime.Status(ctx, s)
+}
+func (r *silentRuntime) Gone(string) bool { return r.gone }
+func (r *silentRuntime) ControlUp() bool  { return !r.busDown }
+
+// Funkstille (NATS/Registry) darf eine laufende Aufnahme nicht abbrechen (Review 2026-12-23 F2).
+func TestSilentRecorderGetsGrace(t *testing.T) {
+	e := newIEnv(t, nil)
+	ctx := context.Background()
+	rt := &silentRuntime{simRuntime: e.rt}
+	e.svc.Runtime = rt
+	j := e.adhoc(t, 10, 20, nil)
+	e.at(10)
+	e.svc.Step(ctx)
+	e.svc.Step(ctx)
+	rt.silent, rt.busDown = true, true
+	for _, m := range []int{11, 12, 13} {
+		e.at(m)
+		e.svc.Step(ctx)
+	}
+	rt.busDown = false
+	e.at(14)
+	e.svc.Step(ctx) // Schonfrist beginnt
+	if g := e.job(t, j.ID); g.State != StRecording || g.Attempt != 1 {
+		t.Fatalf("within grace: %+v", g)
+	}
+	e.at(15)
+	e.svc.Step(ctx)
+	if g := e.job(t, j.ID); g.Attempt == 1 && g.State == StRecording {
+		t.Fatalf("after grace the recording counts as lost: %+v", g)
 	}
 }

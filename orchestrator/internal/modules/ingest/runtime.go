@@ -91,3 +91,11 @@ type TamsRuntime interface {
 	// Der Bereich wird auf ganze Segmente erweitert (siehe CONTRACT-TAMS.md). Muss vor Teardown laufen (die Zugangsdaten leben im Node).
 	CopyRange(ctx context.Context, s Session, src Source, start, end time.Time, label string) (TamsRef, error)
 }
+
+// LivenessRuntime ist die optionale Auskunft, ob ein „nicht erreichbar“ wirklich den Rekorder betrifft (Review 2026-12-23 F2).
+type LivenessRuntime interface {
+	// Gone: die Instanz existiert nicht mehr oder ist abgestürzt — dann ohne Schonfrist abbrechen.
+	Gone(instanceID string) bool
+	// ControlUp: das Steuernetz (NATS) steht. Ohne es sagt „nicht erreichbar“ nichts über den Rekorder.
+	ControlUp() bool
+}

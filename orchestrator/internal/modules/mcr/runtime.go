@@ -53,7 +53,8 @@ type Runtime struct {
 	// Resolve ordnet einen Node seiner Workflow-Rolle zu (Alarmzuordnung); nil = keine Alarmhistorie.
 	Resolve NodeResolver
 	// Recorder startet/beendet Aufnahmeaufträge im Ingest (Aufzeichnung je Leitung); nil = keine Aufzeichnung.
-	Recorder Recorder
+	Recorder   Recorder
+	recStarted map[string]time.Time
 	// Binder legt Workflow-Bindungen für Event-Mitglieder an (Rechte je Event); nil = keine Bindungen.
 	Binder Binder
 	// GPIO setzt einen Kontaktausgang (Reaktion `gpio`); nil = nicht verfügbar.

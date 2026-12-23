@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"time"
 
 	ingestmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	mcrmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/mcr"
@@ -22,6 +23,10 @@ func (r mcrRecorder) Start(ctx context.Context, in mcrmod.RecInput) (string, err
 		Metadata:  map[string]any{"mcrEvent": in.EventID, "mcrEventName": in.EventName, "mcrLine": in.LineID, "mcrLineName": in.LineName},
 		Owner:     "mcr",
 	}, "mcr")
+}
+
+func (r mcrRecorder) Running(ctx context.Context, jobID string, margin, extend time.Duration) (bool, bool, string, error) {
+	return r.m.JobRunning(ctx, jobID, "mcr", margin, extend)
 }
 
 func (r mcrRecorder) Stop(ctx context.Context, jobID string) error {

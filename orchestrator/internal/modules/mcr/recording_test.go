@@ -10,10 +10,11 @@ import (
 )
 
 type fakeRec struct {
-	mu      sync.Mutex
-	starts  []RecInput
-	stops   []string
-	failing bool
+	ended, aborted map[string]bool
+	mu             sync.Mutex
+	starts         []RecInput
+	stops          []string
+	failing        bool
 }
 
 func (f *fakeRec) Start(_ context.Context, in RecInput) (string, error) {
@@ -24,6 +25,11 @@ func (f *fakeRec) Start(_ context.Context, in RecInput) (string, error) {
 	}
 	f.starts = append(f.starts, in)
 	return "job-" + itoa(len(f.starts)), nil
+}
+func (f *fakeRec) Running(_ context.Context, id string, _, _ time.Duration) (bool, bool, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.ended[id], f.aborted[id], "", nil
 }
 func (f *fakeRec) Stop(_ context.Context, id string) error {
 	f.mu.Lock()
@@ -111,11 +117,27 @@ func TestRecordingOncePerLineAndStoppedOnTeardown(t *testing.T) {
 	if in.ProfileID != "tams" || in.Dir != "mcr" || in.InstanceID != "inst-a-norm-1" || in.LineName != "A" || in.DurationS != DefaultRecordS {
 		t.Fatalf("Auftrag: %+v", in)
 	}
+	// endet der Auftrag während der Sendung, startet ein neuer (nach der Pause); ein Abbruch von Hand bleibt
+	rec.ended = map[string]bool{"job-1": true}
+	rt.recStarted = nil
+	reconcile()
+	reconcile()
+	if len(rec.starts) != 2 {
+		t.Fatalf("beendete Aufzeichnung neu starten: %d", len(rec.starts))
+	}
+	rec.ended["job-2"], rec.aborted = true, map[string]bool{"job-2": true}
+	rt.recStarted = nil
+	reconcile()
+	if len(rec.starts) != 2 {
+		t.Fatalf("Abbruch von Hand darf nicht neu starten: %d", len(rec.starts))
+	}
+	rec.ended, rec.aborted = nil, nil
+
 	// neue Runtime (Neustart des Orchestrators): kein zweiter Auftrag
 	rt2 := &Runtime{Wf: wf, Nodes: nodes, Monitor: &fakeMon{}, Recorder: rec, Poll: 1, Timeout: 1_000_000_000}
 	full, _ := svc.St.GetEvent(ctx, ev.ID)
 	_, _ = rt2.Reconcile(ctx, svc, full)
-	if len(rec.starts) != 1 {
+	if len(rec.starts) != 2 {
 		t.Fatalf("nach Neustart kein Doppelstart: %d", len(rec.starts))
 	}
 	st, _ := rt.Status(ctx, svc, full)
@@ -126,7 +148,7 @@ func TestRecordingOncePerLineAndStoppedOnTeardown(t *testing.T) {
 	if ev, err = svc.Transition(ctx, ev.ID, StateTeardown, "alice", true); err != nil {
 		t.Fatal(err)
 	}
-	if len(rec.stops) != 1 || rec.stops[0] != "job-1" {
+	if len(rec.stops) != 1 || rec.stops[0] != "job-2" {
 		t.Fatalf("Abbau beendet den Auftrag genau einmal: %v", rec.stops)
 	}
 	rt.StopRecordings(ctx, svc, ev.ID)

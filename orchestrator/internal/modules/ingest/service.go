@@ -43,6 +43,9 @@ type Service struct {
 
 	mu       sync.Mutex
 	inflight map[string]bool
+	// silentSince: seit wann ein laufender Rekorder schweigt; retryAt: frühester nächster Versuch.
+	silentSince map[string]time.Time
+	retryAt     map[string]time.Time
 }
 
 func (s *Service) now() time.Time {

@@ -1392,7 +1392,8 @@ func main() {
 	reviewMod.QCRunner = &jobrun.Runner{D: jobDisp, Caller: "qc", Class: jobrun.ClassBatch}
 	reviewMod.ProxyRunner = &jobrun.Runner{D: jobDisp, Caller: "proxy", Class: jobrun.ClassInteractive}
 	ingestMod.S = ingestmod.Services{Assets: assetStore, Launcher: launcherSvc, Nodes: store, Graph: graphSvc, FFmpeg: ingestFFmpeg,
-		Jobs: &jobrun.Runner{D: jobDisp, Caller: "convert", Class: jobrun.ClassScheduled}}
+		Jobs:  &jobrun.Runner{D: jobDisp, Caller: "convert", Class: jobrun.ClassScheduled},
+		BusUp: func() bool { return nc == nil || nc.IsConnected() }}
 	workflowSvc.RegisterRoleEnvHook(mcrMod.RoleEnvHook)
 	// Nach allen Verdrahtungen des Dienstes: vom Launcher nach Reboot neu gestartete Nodes wieder verbinden.
 	// Zuerst die Verbindungen aus der Workflow-Definition, danach der gemerkte letzte Stand (auch von Hand gezogene

@@ -105,6 +105,7 @@ func init() {
 	for _, k := range []KindInfo{
 		{Kind: "node-alert", Severity: SevCritical, Group: "nodes", Label: "Node-Alarm (z. B. Pipeline gerissen)"},
 		{Kind: "media-lost", Severity: SevCritical, Group: "nodes", Label: "Sendeweg liefert keine Medien"},
+		{Kind: "mcr-recording", Severity: SevCritical, Group: "nodes", Label: "Sendeaufzeichnung während der Sendung beendet"},
 		{Kind: "node-silent", Severity: SevCritical, Group: "nodes", Label: "Node ohne Lebenszeichen"},
 		{Kind: "node-recovered", Severity: SevInfo, Group: "nodes", Label: "Node meldet sich wieder"},
 		{Kind: "media-recovered", Severity: SevInfo, Group: "nodes", Label: "Sendeweg liefert wieder Medien"},
