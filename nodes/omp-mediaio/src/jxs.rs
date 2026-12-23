@@ -72,6 +72,11 @@ impl JxsParams {
         let raw_bps = width as f64 * height as f64 * 2.0 * depth as f64 * fps_n as f64 / fps_d.max(1) as f64;
         JxsParams { width, height, fps_n, fps_d, depth, bitrate_mbps: ((raw_bps / 8.0 / 1e6).round() as u32).max(20), interlaced }
     }
+    /// Zielrate als Bit je Bildpunkt — so erwartet es der Encoder (`bits-per-pixel`, gdouble).
+    pub fn bits_per_pixel(&self) -> f64 {
+        self.bitrate_mbps as f64 * 1e6 / (self.width as f64 * self.height as f64 * self.fps_n as f64 / self.fps_d as f64)
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.width <= 0 || self.height <= 0 || self.fps_n <= 0 || self.fps_d <= 0 {
             return Err("JPEG XS: Bildmaße und Bildrate müssen positiv sein".into());
@@ -88,9 +93,12 @@ impl JxsParams {
 
 /// `a=rtpmap`/`a=fmtp`-Zeilen (ohne `m=`/`c=`) für den Medienabschnitt.
 pub fn sdp_lines(p: &JxsParams, pt: u8) -> String {
+    // Level/Sublevel sind optionale fmtp-Angaben (RFC 9134): nur nennen, wenn sie für dieses Format zutreffen.
+    let level = if p.width <= 2048 && p.height <= 1088 { "level=2k-1; " } else { "" };
+    let sublevel = if p.bits_per_pixel() <= 3.0 { "sublevel=Sublev3bpp; " } else { "" };
     format!(
         "a=rtpmap:{pt} jxsv/90000\r\n\
-         a=fmtp:{pt} packetmode=0; profile=High444.12; level=2k-1; sublevel=Sublev3bpp; sampling=YCbCr-4:2:2; \
+         a=fmtp:{pt} packetmode=0; profile=High444.12; {level}{sublevel}sampling=YCbCr-4:2:2; \
          width={w}; height={h}; exactframerate={n}/{d}; depth={depth}; colorimetry=BT709; {il}\
          TCS=SDR; RANGE=NARROW; SSN=ST2110-22:2019; TP=2110TPW\r\n",
         w = p.width,
@@ -130,7 +138,7 @@ pub fn build_tx(pipeline: &gst::Pipeline, upstream: &gst::Element, p: &JxsParams
     }
     let convert = make("videoconvert")?;
     let format = match p.depth {
-        8 => "I422_8",
+        8 => "Y42B",
         10 => "I422_10LE",
         _ => "I422_12LE",
     };
@@ -140,8 +148,9 @@ pub fn build_tx(pipeline: &gst::Pipeline, upstream: &gst::Element, p: &JxsParams
         .map_err(|e| format!("capsfilter: {e}"))?;
     let enc = make(ENCODER)?;
     // Eigenschaftsnamen nur setzen, wenn das Element sie kennt (Version des Plugins unbekannt).
-    if enc.find_property("bitrate").is_some() {
-        enc.set_property_from_str("bitrate", &(p.bitrate_mbps as u64 * 1_000_000).to_string());
+    match enc.find_property("bits-per-pixel") {
+        Some(s) if s.value_type() == f64::static_type() => enc.set_property("bits-per-pixel", p.bits_per_pixel()),
+        _ => return Err("JPEG XS: der Encoder hat keine Eigenschaft bits-per-pixel, die Rate ließe sich nicht setzen".into()),
     }
     let pay = make(PAYLOADER)?;
     let mut chain = vec![upstream.clone(), convert, caps, enc, pay];
@@ -192,6 +201,14 @@ mod tests {
         assert!(s.contains("exactframerate=50/1") && s.contains("interlace; "));
         assert!(sdp_is_jxs(&format!("m=video 5004 RTP/AVP 98\r\n{s}")));
         assert!(!sdp_is_jxs("a=rtpmap:96 raw/90000\r\n"));
+    }
+
+    #[test]
+    fn rate_is_passed_as_bits_per_pixel_and_uhd_has_no_2k_level() {
+        let hd = JxsParams::with_default_rate(1920, 1080, 50, 1, 10, false);
+        assert!((2.4..2.6).contains(&hd.bits_per_pixel()), "{}", hd.bits_per_pixel());
+        assert!(sdp_lines(&hd, 98).contains("level=2k-1; sublevel=Sublev3bpp; "));
+        assert!(!sdp_lines(&JxsParams::with_default_rate(3840, 2160, 50, 1, 10, false), 98).contains("level=2k"));
     }
 
     #[test]
