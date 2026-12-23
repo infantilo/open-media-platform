@@ -112,9 +112,9 @@ function drawPipeline(p: NdPipeline): HTMLElement {
 
 /** Öffnet die Diagnose zu einem Node (NMOS-Node-ID). Ein zweiter Aufruf ersetzt das offene Fenster. */
 export function openNodeDiagnosis(nodeId: string, label: string): void {
-  document.querySelector('[data-role="node-diagnosis"]')?.remove();
+  document.querySelector('[data-role="node-diagnosis-dialog"]')?.remove();
   const root = el("div", "position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;font-family:var(--omp-font,system-ui,sans-serif);font-size:var(--omp-font-size-sm,12px);");
-  root.setAttribute("data-role", "node-diagnosis");
+  root.setAttribute("data-role", "node-diagnosis-dialog");
   const backdrop = el("div", "position:absolute;inset:0;background:rgba(0,0,0,.5);");
   const dlg = el("div", "position:relative;display:flex;flex-direction:column;max-height:90vh;width:min(96vw,860px);background:var(--omp-surface,#24272b);color:var(--omp-text,#e8eaed);border:1px solid var(--omp-border,#3a3f45);border-radius:0;box-shadow:0 4px 16px rgba(0,0,0,.4);");
   dlg.setAttribute("role", "dialog");
