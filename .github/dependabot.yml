@@ -26,3 +26,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # init und analyze müssen dieselbe Version haben, einzeln angehoben schlägt CodeQL fehl.
+      codeql:
+        patterns: ["github/codeql-action*"]
