@@ -137,6 +137,13 @@ func (s *Service) planFor(wf Workflow) StartPlan {
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("Verbindung „%s“ → „%s“ überquert eine Host-Grenze — direktes MXL gilt nur auf einem Host; dafür ein Fabrics/RDMA-Gateway-Paar (Initiator/Target) in den Workflow einsetzen", l.A, l.B))
 		}
 	}
+	if !plan.Running {
+		hostOf := map[string]string{}
+		for _, r := range plan.Roles {
+			hostOf[r.Role] = r.PlannedHostID
+		}
+		plan.Warnings = append(plan.Warnings, redundancyWarnings(wf.Definition, hostOf)...)
+	}
 	if msg := videoOnlyDelayWarning(wf.Definition, s.catalogEntries()); msg != "" {
 		plan.Warnings = append(plan.Warnings, msg)
 	}
@@ -231,6 +238,31 @@ func joinStrings(v []string) string {
 			out += " · "
 		}
 		out += s
+	}
+	return out
+}
+
+// redundancyWarnings: Primär, Standby und Umschalter auf demselben Host fallen gemeinsam aus (Review 2026-12-23).
+func redundancyWarnings(def Definition, hostOf map[string]string) []string {
+	var out []string
+	for _, r := range def.Roles {
+		if r.StandbyFor == "" {
+			continue
+		}
+		if hostOf[r.Name] == hostOf[r.StandbyFor] {
+			out = append(out, fmt.Sprintf("Standby „%s“ läuft auf demselben Host wie „%s“ — bei Ausfall dieses Hosts gibt es keine Reserve", r.Name, r.StandbyFor))
+		}
+		for _, sw := range def.Roles {
+			if sw.NodeType != "omp-failover" || hostOf[sw.Name] != hostOf[r.StandbyFor] {
+				continue
+			}
+			for _, c := range def.Connections {
+				if c.ToRole == sw.Name && c.FromRole == r.StandbyFor {
+					out = append(out, fmt.Sprintf("Umschalter „%s“ läuft auf demselben Host wie „%s“ — er fällt mit diesem Host aus", sw.Name, r.StandbyFor))
+					break
+				}
+			}
+		}
 	}
 	return out
 }

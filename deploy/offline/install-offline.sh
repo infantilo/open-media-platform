@@ -12,6 +12,9 @@
 #   --no-images            do not load container images
 #   --host-agent-service --orchestrator IP [--label NAME] [--token TOKEN]
 #                          connect this machine as an additional host (service "omp-host-agent", like install.sh)
+#   --fence-after 30s      additional host: stop its own media processes when it loses the control bus for this long
+#                          (protects against double output after relocation; off by default, because an outage of the
+#                          orchestrator machine / NATS would then stop this host's output too)
 #   --systemd              start OMP automatically at boot (systemd service "omp", needs sudo)
 #   --vip ADDR/PREFIX      virtual IP for an orchestrator cluster (keepalived); needs --vip-peers and OMP_VIP_PASSWORD
 #   --vip-peers IP,IP      addresses of all orchestrator machines;  --vip-priority N (default 100)
@@ -26,7 +29,7 @@
 set -euo pipefail
 
 BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET="$HOME/OpenMediaPlatform"; SYSPKG=1; IMAGES=1; SYSTEMD=0; START=0; FORCE=0; YES=0; DRY=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; VIP=""; VIP_PEERS=""; VIP_PRIO=100
+TARGET="$HOME/OpenMediaPlatform"; SYSPKG=1; IMAGES=1; SYSTEMD=0; START=0; FORCE=0; YES=0; DRY=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; FENCE_AFTER=""; VIP=""; VIP_PEERS=""; VIP_PRIO=100
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) TARGET="${2:?--target needs a directory}"; shift 2 ;;
@@ -40,11 +43,12 @@ while [ $# -gt 0 ]; do
     --orchestrator) ORCH_IP="${2:-}"; shift 2 || true ;;
     --label) AGENT_LABEL="${2:-}"; shift 2 || true ;;
     --token) AGENT_TOKEN="${2:-}"; shift 2 || true ;;
+    --fence-after) FENCE_AFTER="${2:-}"; shift 2 || true ;;
     --start) START=1; shift ;;
     --force) FORCE=1; shift ;;
     --yes|-y) YES=1; shift ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -220,6 +224,8 @@ OMP_REGISTRY_URL=http://$ORCH_IP:8010
 OMP_NATS_URL=nats://$ORCH_IP:4222,nats://$ORCH_IP:4223,nats://$ORCH_IP:4224"
   [ -z "$AGENT_TOKEN" ] || envfile="$envfile
 OMP_HOST_AGENT_BOOTSTRAP_TOKEN=$AGENT_TOKEN"
+  [ -z "$FENCE_AFTER" ] || envfile="$envfile
+OMP_HOST_AGENT_FENCE_AFTER=$FENCE_AFTER"
   run "printf '%s\\n' \"$envfile\" | sudo tee /etc/omp-host-agent.env >/dev/null && sudo chmod 600 /etc/omp-host-agent.env"
   run "sed -e 's#@USER@#$(id -un)#g' -e 's#@ROOT@#$TARGET#g' -e 's#@UID@#$(id -u)#g' -e 's#@HOME@#$HOME#g' \"$TARGET/deploy/systemd/omp-host-agent.service\" | sudo tee /etc/systemd/system/omp-host-agent.service >/dev/null"
   run "sudo systemctl daemon-reload && sudo systemctl enable --now omp-host-agent"

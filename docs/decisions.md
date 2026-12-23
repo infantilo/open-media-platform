@@ -31212,3 +31212,16 @@ firewalld, SELinux enforcing (`keepalived_connect_any`), echter Orchestrator-Clu
 - **Hosts:** Der Host-Agent wertet `mxlMountPath`, `keepId`, `foreign` und `gpu` aus und meldet bei Fremdfunktionen Adresse und Port der Weboberfläche zurück. Der Orchestrator speichert sie (`webHost`) und nutzt sie für Widgets, CSP und Zustandssicherung. Die Adresse wird auf Name/IP geprüft, weil sie in URLs und in die CSP geht.
 - **GPU:** nur die zwei Werte `nvidia` (CDI `nvidia.com/gpu=all`) und `dri`, keine freien Gerätepfade. Bei `dri` werden die Render-Knoten einzeln übergeben, weil `--device /dev/dri` mit Podman 4.3.1 rootless scheiterte. `keepId` und `gpu` sind Opt-ins nach `OMP_MICROSERVICE_ALLOW`.
 - **Geprüft:** Go-Tests; Start des mxl-stack Colour Correctors über den Agent-Code mit echtem Podman (Widgets über die gemeldete Adresse, NMOS-Registrierung); `dri`-Argumente mit echtem Podman. Nachtrag am selben Tag: kompletter Weg über den Orchestrator mit simuliertem Host „Regie-Host-A“ (Verteilen, Start, Widgets, CSP, Zustandsexport). Dabei Fund: die Einträge in `deploy/mxl-stack/catalog.json` hatten keine `version` und ließen sich deshalb nicht verteilen; ergänzt. **Nicht geprüft:** zweiter Rechner im Verbund, NVIDIA.
+
+## 2026-12-23: Fehlerbehebungen nach dem Stabilitäts-Review (Orchestrator, Ingest, MCR)
+
+- **Launch-Secret** wird aus dem Server-Schlüssel und der Instanz-ID abgeleitet (HMAC) statt gespeichert. Damit überlebt
+  die Token-Erneuerung Neustart und Führungswechsel. Vor dem Update gestartete Instanzen brauchen einmal einen Neustart.
+- **Workflow-Änderungen** laufen als Lesen-Ändern-Schreiben unter Zeilensperre (`Store.Mutate`); ein Hintergrundlauf
+  ändert nur seine Rolle und verwirft seinen Stand, wenn er überholt ist.
+- **Kein Handeln auf Verdacht:** keine Standby-Übernahme ohne Bus oder bei Mehrheitsverlust; ein unbeantworteter
+  Remote-Neustart gilt als unbestätigt, nicht als gescheitert. Aufnahmen überstehen 30 s Funkstille im Steuernetz.
+- **Selbstabgrenzung bleibt aus** (Installer-Option `--fence-after`). Als Standard würde ein Ausfall des einen
+  NATS-Rechners alle abgesetzten Hosts die Sendung beenden lassen; das ist eine Betriebsentscheidung. Der
+  Orchestrator-Standard für den Umzug bleibt ebenfalls (mit `fenced-only` zögen Hosts ohne Abgrenzung nie um).
+- **Offline-Paket** trägt Release/Commit/Bauzeit; `Version` bleibt `dev` (Bedeutung für das System-Update).

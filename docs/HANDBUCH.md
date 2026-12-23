@@ -395,6 +395,12 @@ Leader es bis zu 10 Minuten lang alle 10 s. Podman-Instanzen werden nicht automa
 | `OMP_HOST_AGENT_FENCE_AFTER` | Host-Agent | z. B. `30s`: ohne Bus beendet der Agent seine Instanzen selbst. Muss **unter** der Umzugsfrist (45 s) liegen, mindestens 30 s |
 | `OMP_PLACEMENT_LOCAL_FALLBACK` | Orchestrator | Automatisches Ausweichen auf den Orchestrator-Rechner: `off` nie, `on` immer, sonst nur unter 85 % CPU/Speicher |
 
+Beim Offline-Paket setzt `install-offline.sh --host-agent-service … --fence-after 30s` die Selbstabgrenzung für den neuen Host. Sie ist nicht Standard: Fällt der Orchestrator-Rechner (mit NATS) aus, beendet ein abgegrenzter Host auch seine Sendung. Ohne sie besteht bei einem Ausfall nur des Steuernetzes eines Hosts die Gefahr doppelter Ausgabe nach dem Umzug.
+
+**Übernahme und Meldungen.** Ohne Bus oder bei Verlust der Mehrheit der Hosts wird auch kein Standby übernommen. Nach einer Übernahme gescheiterte Verbindungen werden bis zu 47 s lang wiederholt, danach Alarm „Verbindung nach Übernahme fehlt“. Ein gescheiterter Zeitplan-Termin wird eine Minute lang wiederholt, dann (auch bei verpasstem Termin) Alarm „Zeitplan gescheitert oder verpasst“. Die Startvorschau warnt, wenn Standby oder Umschalter auf demselben Host wie die Primärrolle liegen. Beim Start des Orchestrators oder Führungswechsel liegengebliebene Zustände werden zu Ende geführt („stoppt“ → gestoppt, „startet“ → fehlgeschlagen, spätestens nach 10 Minuten).
+
+**Datenbank-Zeitgrenzen.** Verbindungsaufbau 5 s, Abfrage 60 s (`OMP_DB_STATEMENT_TIMEOUT_MS`, `0` = aus), Sperre höchstens 15 s; Migrationen sind ausgenommen.
+
 **Überlast.** Umgezogen wird erst, wenn ein Host drei Auswertungen in Folge über der Schwelle liegt, je Host immer nur eine Instanz (die größte zuerst), danach 30 s Beruhigung. Geplant wird mit dem 95. Perzentil des gemessenen Verbrauchs; gerade gestartete Instanzen sind vorgemerkt, bis die Messung sie zeigt.
 
 **Absturz-Schleife.** Gezählt werden Abstürze in Folge (zurückgesetzt nach 2 Minuten stabilem Lauf), die Wartezeit wächst von 2 auf 15 s; nach 5 Neustarts gibt der Launcher auf.

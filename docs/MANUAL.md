@@ -397,6 +397,12 @@ leader retries for up to 10 minutes every 10 s. Podman instances are not restore
 | `OMP_HOST_AGENT_FENCE_AFTER` | host agent | e.g. `30s`: without the bus the agent stops its own instances. Must be **below** the relocation delay (45 s), at least 30 s |
 | `OMP_PLACEMENT_LOCAL_FALLBACK` | orchestrator | Automatic fallback onto the orchestrator machine: `off` never, `on` always, otherwise only below 85 % CPU/memory |
 
+With the offline package, `install-offline.sh --host-agent-service … --fence-after 30s` sets self-fencing for the new host. It is not the default: if the orchestrator machine (with NATS) fails, a fencing host stops its output too. Without it, losing only one host's control network can lead to double output after relocation.
+
+**Takeover and alerts.** Without the bus, or when most hosts fall silent, no standby is promoted. Connections that fail after a takeover are retried for up to 47 s, then alerted. A failed schedule is retried for one minute, then alerted (missed ones too). The start preview warns if standby or failover switch share the primary's host. Workflows left in "stopping" or "starting" after an orchestrator restart are finished (stopped, or failed).
+
+**Database limits.** Connect 5 s, statement 60 s (`OMP_DB_STATEMENT_TIMEOUT_MS`, `0` = off), lock at most 15 s; migrations are exempt.
+
 **Overload.** Roles move only after a host has been over the threshold for three evaluations in a row, one instance per host at a time (largest first), followed by 30 s of settling. Planning uses the 95th percentile of measured consumption; freshly started instances are reserved until telemetry shows them.
 
 **Crash loop.** Consecutive crashes are counted (reset after 2 minutes of stable running), the delay grows from 2 to 15 s; after 5 restarts the launcher gives up.

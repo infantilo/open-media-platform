@@ -25,7 +25,9 @@ Entwicklungsumgebung geht dabei die Datenbank verloren.
 - **Erkennen:** Telemetrie, Host-Kommandos und Ereignisse bleiben aus; Hosts erscheinen offline.
 - **Wiederherstellen:** NATS-Container/-Dienste und Port 4222 prüfen, `OMP_NATS_URL` und bei TLS die Zertifikate.
   Der Orchestrator verbindet sich selbst wieder; Nodes ggf. neu starten.
-- **Achtung:** Gilt ein Host wegen eines NATS-Ausfalls als verloren, werden Rollen auf andere Hosts verlegt (Abschnitt 4).
+- **Verhalten:** Ohne Bus (oder wenn die Mehrheit der Hosts zugleich verstummt) verlegt und übernimmt der Orchestrator
+  nichts, denn fehlende Telemetrie sagt dann nichts über die Hosts. Fällt nur das Steuernetz **eines** Hosts aus, wird er
+  wie ein verlorener Host behandelt, obwohl er weitersenden kann (Abschnitt 4: Selbstabgrenzung).
 - **Offen:** Wiederaufbau eines JetStream-Verbunds nach Verlust der Mehrheit.
 
 ## 3. Orchestrator-Cluster ohne Mehrheit (OMP-1004)

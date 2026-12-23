@@ -96,9 +96,9 @@ if [ "$SKIP_BUILD" = 0 ]; then
   say "1/7 Go-Binaries und UI bauen"
   have go || die "go fehlt (oder --skip-build)"; have deno || die "deno fehlt (oder --skip-build)"
   mkdir -p "$ROOT_DIR/bin"
-  (cd "$ROOT_DIR/orchestrator" && go build -o "$ROOT_DIR/bin/omp-orchestrator" .)
+  (cd "$ROOT_DIR/orchestrator" && go build -ldflags "$(bash "$ROOT_DIR/deploy/offline/go-ldflags.sh" "$ROOT_DIR" orchestrator)" -o "$ROOT_DIR/bin/omp-orchestrator" .)
   (cd "$ROOT_DIR/supervisor" && go build -o "$ROOT_DIR/bin/omp-supervisor" .)
-  (cd "$ROOT_DIR/host-agent" && go build -o "$ROOT_DIR/bin/omp-host-agent" .)
+  (cd "$ROOT_DIR/host-agent" && go build -ldflags "$(bash "$ROOT_DIR/deploy/offline/go-ldflags.sh" "$ROOT_DIR" host-agent)" -o "$ROOT_DIR/bin/omp-host-agent" .)
   # KI-Zugang (Kap. 119): läuft auf dem Rechner des KI-Clients; das Modul im Orchestrator bleibt ausgeschaltet.
   (cd "$ROOT_DIR/mcp" && CGO_ENABLED=0 go build -trimpath -o "$ROOT_DIR/bin/omp-mcp" .)
   make -C "$ROOT_DIR" ui
