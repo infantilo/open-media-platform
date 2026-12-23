@@ -716,6 +716,7 @@ func main() {
 		nodeAPIToken = nodeauth.Derive(jwtSecret)
 	}
 	launcherSvc.SetNodeAPIToken(nodeAPIToken)
+	launcherSvc.SetLaunchSecretKey(jwtSecret)
 	nodeauth.SetToken(nodeAPIToken)
 	// Review 2026-11-27 B3: auf Wunsch ein Token je Host. Wirkt für ab jetzt gestartete Instanzen; bereits laufende
 	// behalten ihr altes Token und müssen nach dem Umschalten neu gestartet werden.

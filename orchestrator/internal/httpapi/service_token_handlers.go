@@ -16,10 +16,6 @@ import (
 // Instanz hat zu diesem Zeitpunkt noch keine Nutzer-Anmeldung, das
 // Secret selbst ist der Nachweis (gleiches Prinzip wie
 // handleRegisterHost mit dem Host-Bootstrap-Token).
-//
-// Nur für lokal gestartete Instanzen: launcherSvc.Get liefert für
-// Remote-Host-Agent-Instanzen (S3) kein LaunchSecret (launcher.go-Doku)
-// — der Aufruf scheitert dann mit 403, keine stillschweigende Lücke.
 func handleIssueServiceToken(launcherSvc LauncherService, authSvc AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")

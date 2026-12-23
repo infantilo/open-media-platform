@@ -206,12 +206,8 @@ type Instance struct {
 	// (per OMP_LAUNCH_SECRET-Env-Variable an genau diese Instanz
 	// übergeben). `json:"-"` hält es aus jeder API-Antwort heraus
 	// (List() etc. serialisieren Instance direkt) — kein UI-sichtbares
-	// Feld. Bewusste Konsequenz, da persistInstanceLocked() dieselbe
-	// Marshal-Instanz nutzt: das Secret überlebt einen
-	// Orchestrator-Neustart NICHT — sicherer Default (lieber gar nicht
-	// persistiert als versehentlich über die Instanzen-API exponiert),
-	// eine zu diesem Zeitpunkt schon laufende Instanz kann ihr Token
-	// dann erst mit ihrem eigenen nächsten Neustart wieder auffrischen.
+	// Feld. Nicht gespeichert: es wird aus Server-Schlüssel und Instanz-ID
+	// abgeleitet (secret.go) und überlebt so Neustart und Führungswechsel.
 	// Für lokal gestartete Instanzen (Prozess/Podman) UND seit
 	// Nachtrag 205 (2026-09-11, Live-Fund beim Verifizieren von
 	// Kapitel 6 Teil 7) auch für remote-host-gestartete Instanzen
@@ -417,6 +413,9 @@ func (l *Launcher) SetNodeAPIToken(token string) {
 }
 
 type Launcher struct {
+	// secretKey: Schlüssel der Launch-Secrets (secret.go); nach dem Start unverändert.
+	secretKey []byte
+
 	startReserver StartReserver
 	// MxlHistoryMs liefert den Puffer je MXL-Fluss (Betriebswert OMP_MXL_HISTORY_MS) für jeden Start; nil oder ≤ 0 = MXL-Standard.
 	MxlHistoryMs func() int
@@ -585,6 +584,7 @@ func newWithStore(staticCatalog []CatalogEntry, registryURL, natsURL string, sto
 		containerCgroups: map[string]containerCgroup{},
 		resourceSamples:  map[string]instanceResourceSample{},
 		gpuProbe:         gpu.Probe,
+		secretKey:        randomKey(),
 	}
 	l.loadState()
 	l.loadImportedCatalog()
@@ -1024,6 +1024,9 @@ func (l *Launcher) Get(id string) (Instance, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	inst, ok := l.instances[id]
+	if ok {
+		inst.LaunchSecret = l.secretFor(id) // auch für aus der Datenbank geladene Instanzen
+	}
 	return inst, ok
 }
 
@@ -1280,10 +1283,7 @@ func (l *Launcher) startLocalPre(nodeType, version, customLabel string, extraEnv
 	if label == "" {
 		label = fmt.Sprintf("%s (%s)", entry.Label, id[:8])
 	}
-	launchSecret, err := newInstanceID()
-	if err != nil {
-		return Instance{}, fmt.Errorf("launcher: generate launch secret: %w", err)
-	}
+	launchSecret := l.secretFor(id)
 
 	if entry.Runner == runnerPodman {
 		return l.startPodmanLocal(nodeType, entry, id, label, launchSecret, extraEnv, optionsFrom)
@@ -1869,7 +1869,7 @@ func (l *Launcher) superviseWait(id, nodeType string, entry CatalogEntry, label 
 		// Parameter (ARCHITECTURE.md §24.1) — dieselbe Instanz-ID
 		// behält über einen Crash-Neustart hinweg auch dasselbe Secret,
 		// kein neues Provisioning nötig.
-		newCmd, newStderrTail, err := l.execEntry(entry, id, beforeRestart.Label, beforeRestart.LaunchSecret, l.withOptions(nodeType, id, "", extraEnv))
+		newCmd, newStderrTail, err := l.execEntry(entry, id, beforeRestart.Label, l.secretFor(id), l.withOptions(nodeType, id, "", extraEnv))
 		if err != nil {
 			l.mu.Lock()
 			current, stillTracked := l.instances[id]
@@ -2045,7 +2045,7 @@ func (l *Launcher) supervisePodman(id, nodeType string, entry CatalogEntry, labe
 		}
 		l.mu.Unlock()
 
-		newContainerID, newPort, err := runPodmanEntry(entry, id, beforeRestart.Label, beforeRestart.LaunchSecret, l.withOptions(nodeType, id, "", extraEnv), l.registryURL, l.orchestratorURL, l.natsURL)
+		newContainerID, newPort, err := runPodmanEntry(entry, id, beforeRestart.Label, l.secretFor(id), l.withOptions(nodeType, id, "", extraEnv), l.registryURL, l.orchestratorURL, l.natsURL)
 		if err != nil {
 			l.mu.Lock()
 			current, stillTracked := l.instances[id]
@@ -2225,10 +2225,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 	// Fernaufruf eines Control-Plane-Nodes (z. B.
 	// omp-playout-automation) auf einem Host-Agent-Host schlug deshalb
 	// mit "kein Service-Token verfügbar" fehl.
-	launchSecret, err := newInstanceID()
-	if err != nil {
-		return Instance{}, fmt.Errorf("launcher: generate launch secret: %w", err)
-	}
+	launchSecret := l.secretFor(id)
 
 	resp, err := l.sendCommand(hostID, remoteCommand{
 		Action:       "start",
@@ -2463,7 +2460,7 @@ func (l *Launcher) HandleRemoteExit(hostID string, payload []byte) {
 		// auch dasselbe Secret (Live-Fund 2026-09-11, gleiches Prinzip
 		// wie beim lokalen Restart-Pfad, s. execEntry-Aufrufstelle
 		// oben im Datei/"LaunchSecret aus dem getrackten Zustand"-Doku).
-		LaunchSecret: current.LaunchSecret,
+		LaunchSecret: l.secretFor(ev.InstanceID),
 		NodeAPIToken: l.nodeTokenFor(hostID), NodePeerToken: l.peerToken,
 		ServiceToken: l.serviceToken,
 	})
@@ -3222,10 +3219,7 @@ func (l *Launcher) respawnLocal(inst Instance) error {
 	if err != nil {
 		return err
 	}
-	secret, err := newInstanceID()
-	if err != nil {
-		return err
-	}
+	secret := l.secretFor(inst.ID)
 	cmd, stderrTail, err := l.execEntry(entry, inst.ID, inst.Label, secret, l.withOptions(inst.Type, inst.ID, "", inst.ExtraEnv))
 	if err != nil {
 		return err
@@ -3277,10 +3271,7 @@ const (
 )
 
 func (l *Launcher) restoreRemoteOne(inst Instance) {
-	secret, err := newInstanceID()
-	if err != nil {
-		return
-	}
+	secret := l.secretFor(inst.ID)
 	// Die Vormerkung stammt vom Start dieses Orchestrators, die Führung kann er viel später übernehmen. Hat ein
 	// anderes Cluster-Mitglied die Instanz inzwischen gestoppt (Zeile gelöscht), darf sie nicht wieder auferstehen.
 	if !l.stillPersisted(inst.ID) {
