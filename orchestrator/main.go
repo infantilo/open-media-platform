@@ -853,6 +853,8 @@ func main() {
 		rotateSigningKey = ring.Rotate
 	}
 	authzStore := authz.NewStore(database)
+	// Neustart einer freistehenden Instanz vergibt eine neue ID: ihre Rechte gehen mit, sonst darf eine Automation danach nichts mehr steuern.
+	nodeOptionStore.OnMove = authzStore.MoveInstanceBindings
 	// Active-Directory-/LDAP-Anmeldung (internal/directory): Einstellungen in der Oberfläche (Tabelle directory_config),
 	// Rückfall auf OMP_LDAP_*; Änderungen wirken sofort. Fehlkonfiguration beendet den Start nicht (lokale Konten bleiben).
 	dirMap := directory.NewMapStore(database)

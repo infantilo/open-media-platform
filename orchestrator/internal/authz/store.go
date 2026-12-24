@@ -140,6 +140,13 @@ func (s *Store) DeleteInstanceBinding(instanceID, workflowID string) error {
 	return err
 }
 
+// MoveInstanceBindings überträgt die Bindungen des Service-Tokens auf die neue ID einer neu gestarteten Instanz.
+func (s *Store) MoveInstanceBindings(from, to string) error {
+	defer s.cache.clear()
+	_, err := s.db.Exec(`UPDATE role_bindings SET subject = $2 WHERE subject = $1 AND subject_type = 'user'`, from, to)
+	return err
+}
+
 // DeleteBySubject entfernt alle Rollenbindungen eines Nutzers (subject_type
 // = 'user') — aufgerufen von handleDeleteUser, damit ein gelöschter Nutzer
 // keine verwaisten Bindungen zurücklässt (Nutzerfund 2026-09-24, gleiche

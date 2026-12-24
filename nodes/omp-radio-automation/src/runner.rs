@@ -165,6 +165,9 @@ pub fn due(log: &Log, placed: &[Placed], start_tai_ns: u64, floor_tai_ns: u64, n
         let begin = start.max(floor_tai_ns as i128);
         let mut placed = p.clone();
         let cut = ((begin - start) / 1_000_000) as i64;
+        if floor_tai_ns > 0 && (begin - start).abs() < 1_000_000 && begin - floor_tai_ns as i128 <= 1_000_000 {
+            placed.fade_in_ms = 0; // erstes Element nach der Unterbrechung: nichts, womit es überblenden könnte
+        }
         if cut > 0 {
             placed.offset_ms += cut;
             placed.fade_in_ms = RESUME_FADE_MS;

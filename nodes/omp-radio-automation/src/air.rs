@@ -173,6 +173,14 @@ impl Run {
                 self.break_finish(now, true, "max");
             }
         }
+        let start = self.start_tai_ns;
+        if self.hold_ms.is_none() && start > now && start - now < 2_000 * MS {
+            if let Some(a) = self.active.as_mut().filter(|a| a.t_out.is_none() && a.resume_ms.is_none() && a.pauses()) {
+                a.hold_start(start);
+                self.next_gen();
+                self.hold_ms = Some(0);
+            }
+        }
         let busy_until = self.active.as_ref().map(|a| a.t1.unwrap_or(u64::MAX));
         let mut i = 0;
         while i < self.pending.len() {
@@ -216,10 +224,15 @@ impl Run {
         // Steht das Programm wegen einer früheren Meldung noch still, muss es auch nach dieser dort weitergehen.
         let held = self.hold_ms.is_some() || self.floor_tai_ns > t0;
         let mut resume = None;
-        if self.running(t0) && (held || (preset.mode == Mode::Interrupt && preset.ret != Return::Clock)) {
-            let e = self.elapsed_ms(t0).unwrap_or(0);
+        // Beginnt das Programm erst nach der Meldung, bleibt sein Beginn, wie er ist; fällt er hinein, wartet es (offene Meldung: `break_tick`).
+        let before = self.hold_ms.is_none() && self.elapsed_ms(t0).is_some_and(|e| e < 0);
+        let harmless = preset.open || t0 + (len.jingle_in + len.body + len.jingle_out) * MS <= self.start_tai_ns;
+        if before && harmless {
+            // nichts zu tun
+        } else if self.running(t0) && (held || (preset.mode == Mode::Interrupt && preset.ret != Return::Clock)) {
+            let e = self.elapsed_ms(t0).unwrap_or(0).max(0);
             resume = Some(match preset.ret {
-                Return::Next if preset.mode == Mode::Interrupt => self.placed.iter().map(|x| x.start_ms).find(|s| *s >= e).unwrap_or_else(|| self.program_end_ms()),
+                Return::Next if preset.mode == Mode::Interrupt => self.placed.iter().map(|x| x.start_ms).find(|s| *s >= e).unwrap_or(e), // kein weiteres: lieber an derselben Stelle weiter als Stille
                 _ => e,
             });
         }
@@ -353,6 +366,22 @@ mod tests {
         assert!(r.active.is_some() && r.hold_ms.is_none());
         assert!(r.break_finish(T + 5 * S, true, "operator"));
         assert_eq!(r.start_tai_ns, 0);
+    }
+
+    #[test]
+    fn a_break_before_the_start_only_delays_the_program_if_it_has_to() {
+        let mut r = run();
+        r.enqueue("danger", Some(0), false).unwrap();
+        r.break_tick(T - 20 * S);
+        assert!(r.break_finish(T - 10 * S, false, "abort"));
+        assert_eq!((r.start_tai_ns, r.hold_ms), (T, None));
+        let mut r = run();
+        r.enqueue("danger", Some(0), false).unwrap();
+        r.break_tick(T - 20 * S);
+        r.break_tick(T - S);
+        assert_eq!(r.hold_ms, Some(0));
+        assert!(r.break_finish(T + 10 * S, false, "abort"));
+        assert_eq!(due(&r, T + 10 * S)[0].start_at_tai_ns, T + 10 * S + LEAD_MS * MS);
     }
 
     #[test]

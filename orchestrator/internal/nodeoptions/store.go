@@ -9,7 +9,11 @@ const (
 )
 
 // Store speichert Optionswerte (Tabelle node_option_values).
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	// OnMove (optional) nimmt mit, was sonst noch an der Instanz-ID hängt (Rechte des Service-Tokens).
+	OnMove func(from, to string) error
+}
 
 // NewStore erstellt den Speicher auf einer migrierten Datenbank.
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
@@ -99,5 +103,8 @@ func (s *Store) MoveInstance(from, to string) error {
 	// Neustart ihren Zustand (Nutzerfund 2026-11-05). Bewusst getrennt und fehlertolerant (Tabelle gehört dem
 	// Playout-Modul; ohne sie bleiben die Einstellungen trotzdem übertragen).
 	_, _ = s.db.Exec(`UPDATE playout_channels SET instance_id = $2, updated_at = now() WHERE instance_id = $1`, from, to)
+	if s.OnMove != nil {
+		return s.OnMove(from, to)
+	}
 	return nil
 }

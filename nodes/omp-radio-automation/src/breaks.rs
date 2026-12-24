@@ -217,8 +217,7 @@ impl Active {
         let mut a = Active { uid, t_out, t1: t_out.map(|t| t + len.jingle_out * MS), preset, t0, len, resume_ms, outs: 0, ended_by: String::new(), calls: vec![] };
         let fade = a.preset.fade_ms;
         if a.resume_ms.is_some() {
-            // 1 ms früher: eine Stimme, die genau jetzt beginnen soll, gehört schon zur Zeit nach der Meldung
-            a.calls.push(call("stopAll", json!({"bus": "program", "atTai": t0 - MS, "fadeMs": fade})));
+            a.clear_program(t0);
         }
         let db = if a.resume_ms.is_some() || a.preset.mode == Mode::Interrupt { STUMM_DB } else { a.preset.duck_db };
         a.calls.push(call("busFade", json!({"bus": "program", "gainDb": db, "ms": fade, "atTai": t0})));
@@ -230,6 +229,23 @@ impl Active {
         }
         a.closing();
         a
+    }
+
+    /// Programmstimmen beenden; was ab `at` beginnen soll, entfällt.
+    fn clear_program(&mut self, at: u64) {
+        // 1 ms früher: eine Stimme, die genau dann beginnen soll, gehört schon zur Zeit nach der Meldung
+        self.calls.push(call("stopAll", json!({"bus": "program", "atTai": at - MS, "fadeMs": self.preset.fade_ms})));
+    }
+
+    /// Das Programm hätte während dieser offenen Meldung begonnen: es wartet auf ihr Ende.
+    pub fn hold_start(&mut self, start: u64) {
+        self.resume_ms = Some(0);
+        self.clear_program(start);
+    }
+
+    /// Hält diese Meldung das Programm an (statt es nur zu überdecken)?
+    pub fn pauses(&self) -> bool {
+        self.preset.mode == Mode::Interrupt && self.preset.ret != Return::Clock
     }
 
     fn voice_id(&self, part: &str) -> String {

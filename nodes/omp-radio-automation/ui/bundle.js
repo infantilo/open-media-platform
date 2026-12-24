@@ -198,7 +198,7 @@ const STYLE = `
   .brk .top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; } .brk .top b { margin-right: 6px; } .brk .top button.on { background: #2a5a8f; border-color: var(--acc); } .brk .top input { width: 90px; } .brk .top .grow { flex: 1; }
   .brk .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; height: 128px; overflow-y: auto; align-content: start; }
   .brk .key { height: 61px; text-align: left; color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 10px; overflow: hidden; } .brk .key .nm { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .brk .key .st { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .brk .key.danger { background: #b02a2a; } .brk .key.traffic { background: #a8621a; } .brk .key.news { background: #2f5fb0; } .brk .key.other { background: #4a4a52; } .brk .key.off { opacity: .5; } .brk .key.air { outline: 3px solid #fff; outline-offset: -3px; }
+  .brk .key.danger { background: #b02a2a; } .brk .key.traffic { background: #a8621a; } .brk .key.news { background: #2f5fb0; } .brk .key.other { background: #4a4a52; } .brk .key.off { opacity: .5; } .brk .key.live { outline: 3px solid #fff; outline-offset: -3px; }
   .brk .air { height: 168px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--bd); }
   .brk .air.on { background: #8f1f1f; color: #fff; } .brk .air .hd { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; font-weight: 700; min-height: 22px; } .brk .air .hd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .brk .air .hd .t { font-variant-numeric: tabular-nums; flex: none; }
   .brk .air .mid { overflow-y: auto; font-size: 15px; line-height: 1.4; white-space: pre-wrap; } .brk .air:not(.on) .mid { font-size: 12px; } .brk .air .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .brk .air .btns button { min-height: 40px; font-size: 15px; font-weight: 700; }
@@ -824,7 +824,7 @@ class OmpRadioAutomationPanel extends HTMLElement {
       ps.forEach((p, i) => {
         const k = brkKeys[i];
         k.st.textContent = !p.ready ? `${T("brkNotReady")}: ${p.problem}` : `${p.open ? T("brkOpen") : fmtMs(p.lengthMs)}${(p.autoMinutes || []).length ? " · :" + p.autoMinutes.map((m) => String(m).padStart(2, "0")).join(" :") : ""}${p.problem ? " · " + p.problem : ""}`;
-        k.btn.title = p.problem || ""; k.btn.disabled = !p.ready; k.btn.classList.toggle("air", !!a && a.label === p.label);
+        k.btn.title = p.problem || ""; k.btn.disabled = !p.ready; k.btn.classList.toggle("live", !!a && a.label === p.label);
       });
       airBox.classList.toggle("on", !!a); airEnd.disabled = airAbort.disabled = !a || a.phase === "return"; if (a && a.phase === "jingleOut") airEnd.disabled = true;
       if (a) {

@@ -117,6 +117,35 @@ func TestStoreDeleteBySubject(t *testing.T) {
 	}
 }
 
+func TestStoreMoveInstanceBindings(t *testing.T) {
+	database := testDB(t)
+	store := NewStore(database)
+	from, to := "test-authz-"+mustNewID(t), "test-authz-"+mustNewID(t)
+	t.Cleanup(func() { _, _ = database.Exec(`DELETE FROM role_bindings WHERE subject IN ($1, $2)`, from, to) })
+	if _, err := store.Create(from, "", AnyNode, VerbOperate); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MoveInstanceBindings(from, to); err != nil {
+		t.Fatal(err)
+	}
+	all, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old, moved int
+	for _, b := range all {
+		switch b.Subject {
+		case from:
+			old++
+		case to:
+			moved++
+		}
+	}
+	if old != 0 || moved != 1 {
+		t.Fatalf("alt %d, neu %d", old, moved)
+	}
+}
+
 func TestStoreCheck(t *testing.T) {
 	database := testDB(t)
 	store := NewStore(database)
