@@ -249,6 +249,11 @@ impl PipelineHandle {
     }
 
     /// Zustand der MXL-Synchronization-Group der Live-Eingänge für das Panel.
+    /// Leselatenz des Live-Eingangs in ms.
+    pub fn live_delay_ms(&self) -> u64 {
+        self.shared.lock().expect("lock poisoned").gate.0.as_ref().map_or(0, |g| g.latency_ns.load(std::sync::atomic::Ordering::Relaxed) / 1_000_000)
+    }
+
     pub fn sync_gate(&self) -> String {
         let s = self.shared.lock().expect("lock poisoned");
         match (&s.gate.0, &s.gate.1) {

@@ -134,6 +134,10 @@ pub struct LatencyTracker {
     comfortable_streak: u32,
     /// Verspätung über L hinaus, die der Abnehmer noch auffängt (s. [`Tolerance`]).
     slack_ns: u64,
+    /// Zuletzt tatsächlich angewandte Latenz (mit gemeinsamer Latenz: das Maximum aller Leser).
+    pub effective_ns: u64,
+    /// Verkleinern ohne Schonfrist: der Eingang wird gerade nicht gezeigt, ein ausgelassenes Bild sieht niemand (Kap. 127).
+    pub unseen: bool,
 }
 
 /// Vorgaben eines Abnehmers, der verspätete Blöcke selbst eine Weile abwartet (Tonmischer). Jede Änderung der Leselatenz ist
@@ -149,6 +153,9 @@ pub struct Tolerance {
 /// Mindestdauer ununterbrochen reichlicher Reserve, bevor die Latenz um
 /// eine Periode sinkt.
 const SHRINK_AFTER_NS: u64 = 30_000_000_000;
+
+/// Wie [`SHRINK_AFTER_NS`], für einen gerade nicht gezeigten Eingang (Beobachtungen in Folge).
+const UNSEEN_SHRINK_AFTER: u32 = 12;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LatencyChange {
@@ -178,6 +185,8 @@ impl LatencyTracker {
             shrink_after: (SHRINK_AFTER_NS / period_ns.max(1)).max(1) as u32,
             comfortable_streak: 0,
             slack_ns: 0,
+            effective_ns: 0,
+            unseen: false,
         }
     }
 
@@ -227,7 +236,7 @@ impl LatencyTracker {
         // Mit Toleranz auch erst bei entsprechend großer Reserve verkleinern: jeder Schritt verwirft einen Block.
         if self.needed_periods(lag_ns) + 1 + self.slack_ns / self.period_ns.max(1) < self.latency_periods {
             self.comfortable_streak += 1;
-            if self.comfortable_streak >= self.shrink_after && self.latency_periods > self.min_periods {
+            if self.comfortable_streak >= if self.unseen { UNSEEN_SHRINK_AFTER } else { self.shrink_after } && self.latency_periods > self.min_periods {
                 self.latency_periods -= 1;
                 self.comfortable_streak = 0;
                 self.window.clear();

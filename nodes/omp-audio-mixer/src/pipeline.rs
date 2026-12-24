@@ -656,7 +656,7 @@ fn add_channel_branch(
                 let pts = buffer.pts();
                 with_f32_samples(buffer.make_mut(), scratch, |samples| {
                     stage.process(samples, target);
-                    afv.process_at(samples, &shared, &|| buffer_tai(pad, pts));
+                    afv.process_at(samples, &shared, &|| buffer_tai(pad, pts).map(|t| t.saturating_sub(shared.input_latency_ns())));
                 });
             }
             gst::PadProbeReturn::Ok
@@ -839,6 +839,7 @@ fn add_channel_branch(
     elements.push(main_queue);
     elements.push(pfl_queue);
     elements.push(pfl_gain.clone());
+    *shared.input.lock().expect("lock poisoned") = external_input.as_ref().map(|i| i.gate_stats());
     active.channels.insert(
         id.to_string(),
         ChannelBranch {
@@ -1014,7 +1015,7 @@ fn ensure_send_branch(
                 with_f32_samples(buffer.make_mut(), scratch, |samples| {
                     stage.process(samples, target);
                     if post {
-                        afv.process_at(samples, &shared, &|| buffer_tai(pad, pts));
+                        afv.process_at(samples, &shared, &|| buffer_tai(pad, pts).map(|t| t.saturating_sub(shared.input_latency_ns())));
                     }
                 });
             }
@@ -1214,6 +1215,10 @@ fn finish_swap(
             // Der neue Eingang gehört jetzt dem Kanalzweig (hält seinen Lese-Thread am Leben).
             if let Some(branch) = active.channels.get_mut(staged.id.as_str()) {
                 branch._external_input = Some(staged.input);
+            }
+            let stats = active.channels.get(staged.id.as_str()).and_then(|b| b._external_input.as_ref()).map(|i| i.gate_stats());
+            if let Some(stats) = stats {
+                *shared_for(active, &staged.id).input.lock().expect("lock poisoned") = Some(stats);
             }
             Ok(())
         }

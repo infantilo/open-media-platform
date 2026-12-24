@@ -465,6 +465,9 @@ struct DiscoveredAudioSource {
     flow_id: String,
 }
 
+/// Quelle erwartet, aber (noch) nicht da: Stille, nie der Testton.
+const SILENCE: pipeline::ChannelSource = pipeline::ChannelSource::Internal { freq: 0.0 };
+
 struct AudioMixerStore {
     /// Angekündigte, noch nicht abgeschlossene Quellenwechsel (`POST /handover`, Host-Wartung).
     handover_pending: Arc<AtomicUsize>,
@@ -480,6 +483,8 @@ struct AudioMixerStore {
     afv_scheduled: Mutex<HashMap<(String, bool), std::time::Instant>>,
     /// Zuletzt wirksamer Tally-Zustand je Video-Node — damit AFV beim Wiedereinschalten sofort dem Bild folgt.
     afv_on: Mutex<HashMap<String, bool>>,
+    /// Kanäle, deren Quelle beim Wiederherstellen noch nicht da war: sie bleiben still, bis die Quelle erscheint.
+    waiting: Mutex<BTreeSet<String>>,
     pipeline: PipelineHandle,
     /// `http://<host>:<port>/levels` (K4-Teil-1) — gleiches Muster wie
     /// `omp-viewer`s `previewUrl` (C6): der tatsächlich gebundene Port
@@ -1649,13 +1654,16 @@ impl AudioMixerStore {
     /// durch die im State-Dokument beschriebene — nicht additiv/mergend,
     /// ein Mixer-Preset meint "genau diese Kanäle mit genau diesen
     /// Werten" (analog zu `addChannel`, nur alle Felder auf einmal statt
-    /// einzeln über die üblichen `channel.<id>.set*`-Methoden). Eine beim
-    /// Erfassungszeitpunkt vorhandene, inzwischen aber verschwundene
-    /// externe Quelle fällt bewusst still auf den internen Testton
-    /// zurück statt das gesamte Preset scheitern zu lassen — eine
-    /// einzelne offline Quelle soll kein Preset-Apply blockieren.
+    /// einzeln über die üblichen `channel.<id>.set*`-Methoden). Eine noch
+    /// nicht vorhandene Quelle lässt den Kanal still und wird nachgeholt
+    /// (`attach_waiting`). Bis Kap. 127 fiel er auf den internen Testton
+    /// zurück — nach dem Neustart eines Zuspielers ging der auf Sendung.
     fn restore_state(&self, doc: &Value) -> Result<(), ()> {
         let channel_docs = doc.get("channels").and_then(Value::as_array).ok_or(())?;
+        if self.restore_sources_only(doc, channel_docs) {
+            return Ok(());
+        }
+        self.waiting.lock().expect("lock poisoned").clear();
         // Alt-Dokumente ohne diese Schlüssel: Automatik an, nichts vorgemerkt.
         self.auto_channels.store(doc.get("autoChannels").and_then(Value::as_bool).unwrap_or(true), Ordering::Relaxed);
         *self.auto_seen.lock().expect("lock poisoned") = doc
@@ -1818,14 +1826,13 @@ impl AudioMixerStore {
             }
 
             let source = cd.get("source").and_then(Value::as_str).unwrap_or("");
-            if !source.is_empty()
-                && let Some(src) = sources.iter().find(|s| s.sender_id == source)
-            {
+            if !source.is_empty() {
                 ch.source = source.to_string();
-                self.pipeline.set_channel_source(
-                    id.clone(),
-                    pipeline::ChannelSource::External { flow_id: src.flow_id.clone() },
-                );
+                let found = sources.iter().find(|s| s.sender_id == source);
+                if found.is_none() {
+                    self.waiting.lock().expect("lock poisoned").insert(id.clone());
+                }
+                self.pipeline.set_channel_source(id.clone(), found.map_or(SILENCE, |src| pipeline::ChannelSource::External { flow_id: src.flow_id.clone() }));
             }
 
             self.pipeline.set_gain(id.clone(), ch.gain_db);
@@ -1864,6 +1871,68 @@ impl AudioMixerStore {
         self.sync_engine();
         self.apply_sends();
         Ok(())
+    }
+
+    /// Unterscheidet sich der Zustand nur in den Quellen (ein Zuspieler wurde neu gestartet und hat neue IDs), werden nur die
+    /// betroffenen Kanäle umgehängt — der Ton der übrigen läuft weiter.
+    fn restore_sources_only(&self, doc: &Value, channel_docs: &[Value]) -> bool {
+        let strip = |v: &Value| {
+            let mut v = v.clone();
+            if let Some(list) = v.get_mut("channels").and_then(Value::as_array_mut) {
+                for c in list.iter_mut().filter_map(Value::as_object_mut) {
+                    c.remove("source");
+                    c.remove("followTarget");
+                }
+            }
+            v
+        };
+        if strip(&self.capture_state()) != strip(doc) {
+            return false;
+        }
+        let mut channels = self.channels.lock().expect("lock poisoned");
+        for (ch, cd) in channels.iter_mut().zip(channel_docs) {
+            let text = |k: &str| cd.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+            ch.follow_target = text("followTarget");
+            let source = text("source");
+            if source == ch.source {
+                continue;
+            }
+            let id = ch.id.clone();
+            self.waiting.lock().expect("lock poisoned").remove(&id);
+            if self.set_channel_source(ch, &id, &source).is_err() {
+                ch.source = source;
+                self.waiting.lock().expect("lock poisoned").insert(id.clone());
+                self.pipeline.set_channel_source(id, SILENCE);
+            }
+        }
+        drop(channels);
+        self.sync_engine();
+        self.apply_sends();
+        true
+    }
+
+    /// Erschienene Quellen auf die wartenden Kanäle legen.
+    fn attach_waiting(&self) {
+        let ids: Vec<String> = self.waiting.lock().expect("lock poisoned").iter().cloned().collect();
+        let mut attached = false;
+        for id in ids {
+            let mut channels = self.channels.lock().expect("lock poisoned");
+            let done = match channels.iter_mut().find(|c| c.id == id) {
+                Some(ch) if !ch.source.is_empty() => {
+                    let source = ch.source.clone();
+                    self.set_channel_source(ch, &id, &source).is_ok()
+                }
+                _ => true, // Kanal entfernt oder vom Bediener auf intern gestellt
+            };
+            if done {
+                self.waiting.lock().expect("lock poisoned").remove(&id);
+                attached = true;
+            }
+        }
+        if attached {
+            self.sync_engine();
+            self.apply_sends();
+        }
     }
 
     fn invoke_inner(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
@@ -2669,9 +2738,11 @@ impl AudioMixerStore {
                     continue;
                 }
                 let Some(ch) = channels.iter_mut().find(|c| c.id == ch_id) else { continue };
-                // Ist die frühere Quelle inzwischen weg, bleibt nur der interne Testton.
+                // Ist die frühere Quelle inzwischen weg, bleibt der Kanal still, bis sie wiederkommt.
                 if self.set_channel_source(ch, &ch_id, &prev).is_err() {
-                    let _ = self.set_channel_source(ch, &ch_id, "");
+                    ch.source = prev;
+                    self.waiting.lock().expect("lock poisoned").insert(ch_id.clone());
+                    self.pipeline.set_channel_source(ch_id.clone(), SILENCE);
                 }
             }
         }
@@ -3232,6 +3303,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         auto_channels: AtomicBool::new(true),
         auto_seen: Mutex::new(BTreeSet::new()),
         afv_scheduled: Mutex::new(HashMap::new()),
+        waiting: Mutex::new(BTreeSet::new()),
         afv_on: Mutex::new(HashMap::new()),
         pipeline: pipeline_handle.clone(),
         levels_url,
@@ -3742,6 +3814,7 @@ async fn routing_loop(store: Arc<AudioMixerStore>, orchestrator_url: String, aut
     let mut interval = tokio::time::interval(Duration::from_secs(2));
     loop {
         interval.tick().await;
+        store.attach_waiting();
         let Some(header) = auth.header() else { continue };
         let url = format!("{}/api/v1/sources?mediaType=audio", orchestrator_url.trim_end_matches('/'));
         let fetched = tokio::task::spawn_blocking(move || -> Result<Vec<omp_resolver::Source>, String> {

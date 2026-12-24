@@ -487,7 +487,9 @@ enum Command {
     /// Der am Compositor geplante harte Wechsel ist erfolgt (Ebene, neue Quelle).
     FlipDone(usize, Option<String>),
     /// Nach dem Einlaufen des Vordergrund-Zweigs: Bild von Hintergrund auf Vordergrund zurücklegen.
-    FlipSettle(usize, Option<String>),
+    FlipSettle(usize, Option<String>, u32),
+    /// Hintergrund-Selektor für den geplanten Cut mit diesem Schaltzeitpunkt auf das Ziel stellen.
+    PrepareBg(usize, Option<String>, u64),
     SetInputs(Vec<DiscoveredInput>),
     /// Make-before-break bei einem Quellen-Umzug: (alter Sender, neuer Sender)-Paare. Der neue Zweig wird warm
     /// gehalten und übernimmt Programm/Preset des alten, sobald er Bilder liefert; erst danach verschwindet der alte.
@@ -1898,6 +1900,9 @@ struct LevelPipeline {
     last_frame: Arc<Mutex<Option<gst::Sample>>>,
     /// Zahl der erzeugten PGM-Bilder (Stillstands-Wächter, s. `StallWatch`).
     frames: Arc<AtomicU64>,
+    /// Bilder, die der Vordergrund-Selektor ausgegeben hat, und der Stand beim letzten geplanten Wechsel (s. `FlipSettle`).
+    fg_frames: Arc<AtomicU64>,
+    fg_mark: u64,
 }
 
 /// Mindestzeit ohne neues PGM-Bild, ab der die Pipeline neu gebaut wird.
@@ -1998,12 +2003,25 @@ impl Drop for ActivePipeline {
 /// So früh vor `takeAt` übergibt der Wartethread den Befehl an den Befehls-Thread (der die Quelle
 /// im Hintergrund-Zweig vorbereitet, damit ihre Bilder am Compositor bereitstehen).
 const TAKE_AT_EARLY_NS: u64 = 400_000_000;
+/// So früh vor `takeAt` wird der Hintergrund-Selektor umgestellt. Ein gehaltener Clip liefert vor seinem Start kein Bild: steht
+/// der Selektor früher auf ihm, wartet der Compositor bei jedem Bild seine volle Frist ab und das Programm kommt rund um jeden
+/// Schnitt 200 ms verspätet an (Kap. 127, gemessen am Ausgang).
+const PREPARE_BG_NS: u64 = 30_000_000;
 /// So lange läuft nach einem geplanten Cut der Vordergrund-Zweig ein (Selektor + Warteschlangen),
 /// bevor das Bild von Hintergrund auf Vordergrund zurückgelegt wird.
 const FLIP_SETTLE: Duration = Duration::from_millis(600);
 /// Ab diesem Abstand zum geplanten Wechsel wird eine noch laufende Blende abgeschlossen.
 const AT_FADE_WAIT_NS: u64 = 120_000_000;
 
+/// Leselatenz eines Eingangs in ns: um so viel später als sein Zeitstempel erreicht ein Bild den Ausgang.
+fn input_latency(input: Option<&Arc<omp_mediaio::mxl::GateStats>>) -> u64 {
+    input.map_or(0, |g| g.latency_ns.load(Ordering::Relaxed)).min(1_000_000_000)
+}
+
+/// Kap. 127: geschaltet wird, wenn das BILD des Ziels vom Zeitpunkt `takeAt` am Ausgang an der Reihe ist, also um die
+/// Leselatenz seines Eingangs später. Vorher (Schaltzeitpunkt nach der Ausgangsuhr) stand für die Dauer der Latenz —
+/// gemessen 160 bis 320 ms — ein altes Bild oder Schwarz, bis das erste Bild der neuen Quelle ankam.
+///
 /// Geplanter Wechsel am Compositor (Kap. 31.4): ein Probe am Compositor-Ausgang wartet auf das
 /// Ausgangsbild unmittelbar VOR dem Zielbild `takeAt` und legt dann im Aggregator-Thread die
 /// Alpha-Werte um — der Compositor liest sie erst für das nächste Ausgangsbild, der Wechsel liegt
@@ -2013,6 +2031,8 @@ struct FlipJob {
     /// `Some(quelle)`: harter Wechsel (Alpha umlegen, dann `FlipDone`); `None` im Feld `auto`:
     /// stattdessen eine Überblendung per `AutoTrans` anstoßen.
     cut_to: Option<Option<String>>,
+    /// Lesezustand des Ziels (Leselatenz), `None` = Schwarz oder Standbild.
+    input: Option<Arc<omp_mediaio::mxl::GateStats>>,
     comp_fg: gst::Pad,
     comp_bg: gst::Pad,
     tx: Sender<Command>,
@@ -2020,6 +2040,39 @@ struct FlipJob {
 }
 
 static FLIPS: std::sync::LazyLock<Mutex<HashMap<usize, FlipJob>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Je Ebene, solange ein Cut geplant ist: Schaltgrenze am Ausgang (TAI ns) und Ziel.
+type BgLimits = Mutex<HashMap<usize, (u64, Option<String>)>>;
+static BG_LIMIT: std::sync::LazyLock<BgLimits> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Laufzeit eines Puffers an `pad` als TAI-Zeit am Ausgang.
+fn pad_tai(pad: &gst::Pad, pts: gst::ClockTime) -> Option<u64> {
+    let ev = pad.sticky_event::<gst::event::Segment>(0)?;
+    let running = ev.segment().downcast_ref::<gst::ClockTime>()?.to_running_time(pts)?;
+    let el = pad.parent_element()?;
+    let (clock, base) = (el.clock()?, el.base_time()?);
+    omp_mediaio::timebase::running_to_tai(running.nseconds(), base.nseconds(), clock.time().nseconds(), omp_mediaio::timebase::tai_now_ns())
+}
+
+/// Hält Bilder der alten Quelle vom (noch unsichtbaren) Hintergrund fern, die erst nach der Schaltgrenze an der Reihe wären.
+/// Liest ihr Eingang mit mehr Latenz als der neue, lägen sie dort zwischen den ersten Bildern der neuen Quelle und blitzten
+/// nach dem Schnitt auf (Kap. 127, gemessen: 1 bis 3 Bilder).
+fn attach_bg_limit(pad: &gst::Pad, level: usize, sender_id: &str) {
+    let sender = sender_id.to_string();
+    pad.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+        let limit = match BG_LIMIT.lock().expect("lock poisoned").get(&level) {
+            Some((at, target)) if target.as_deref() != Some(sender.as_str()) => *at,
+            _ => return gst::PadProbeReturn::Ok,
+        };
+        let late = info.buffer().and_then(|b| b.pts()).and_then(|p| pad_tai(pad, p)).is_some_and(|t| t + 5_000_000 >= limit && t < limit + 1_000_000_000);
+        if !late {
+            return gst::PadProbeReturn::Ok;
+        }
+        // `Handled` statt `Drop`: kein GStreamer-CRITICAL je Bild.
+        info.data.take();
+        gst::PadProbeReturn::Handled
+    });
+}
 
 /// Hängt den Wechsel-Probe an den Ausgang des Compositors einer Ebene.
 fn attach_flip_probe(comp: &gst::Element, level: usize, frame_ns: u64) {
@@ -2044,10 +2097,10 @@ fn attach_flip_probe(comp: &gst::Element, level: usize, frame_ns: u64) {
                 // beschriftet ein Bild mit dem NÄCHSTEN Rasterindex (Rundung): das Zielbild ist das erste Ausgangsbild,
                 // dessen Zeit ≥ Bildgrenze − ½ Bild liegt — der Compositor-Takt hat eine beliebige Phase zum Raster
                 // (Messung 2026-10-07: bei Phase > 20 ms kam das Bild sonst ein Bild zu spät).
-                if flips.get(&level).is_some_and(|j| tai + frame_ns + frame_ns / 2 + 500_000 >= j.at_tai_ns)
+                if flips.get(&level).is_some_and(|j| tai + frame_ns + frame_ns / 2 + 500_000 >= j.at_tai_ns + input_latency(j.input.as_ref()))
                     && let Some(job) = flips.remove(&level)
                 {
-                    flip_log(level, job.at_tai_ns, tai, frame_ns);
+                    flip_log(level, job.at_tai_ns, tai.saturating_sub(input_latency(job.input.as_ref())), frame_ns);
                     match job.cut_to {
                         Some(target) => {
                             job.comp_bg.set_property("alpha", 1.0f64);
@@ -2237,6 +2290,16 @@ fn refresh_source_gates(p: &ActivePipeline, last_used: &mut HashMap<String, Inst
         let open = in_use || now.duration_since(*seen) < GATE_GRACE;
         branch.set_open(open);
     }
+    let input = p.levels.first().and_then(|l| p._branches.iter().find(|(id, _)| is_active_pad(&l.isel, l.source_pads_fg.get(*id)))).and_then(|(_, b)| b.mxl_input.as_ref());
+    PROGRAM_DELAY_NS.store(input_latency(input.map(|i| i.gate_stats()).as_ref()), Ordering::Relaxed);
+}
+
+/// Leselatenz der Programmquelle (erste Ebene): so viel später als am Ausgang des Zuspielers erscheint ein Bild am Programmausgang.
+static PROGRAM_DELAY_NS: AtomicU64 = AtomicU64::new(0);
+
+/// Parameter `programDelayMs`.
+pub fn program_delay_ms() -> u64 {
+    PROGRAM_DELAY_NS.load(Ordering::Relaxed) / 1_000_000
 }
 
 /// Ob für `level` gerade ein ECHTER Hintergrund-Animations-Thread läuft
@@ -3004,6 +3067,7 @@ fn build(
                     source_pads_fg[level_idx].insert(input.sender_id.clone(), pad);
                 }
                 for (level_idx, pad) in bg_pads.into_iter().enumerate() {
+                    attach_bg_limit(&pad, level_idx, &input.sender_id);
                     source_pads_bg[level_idx].insert(input.sender_id.clone(), pad);
                 }
                 branches.insert(input.sender_id.clone(), branch);
@@ -3022,7 +3086,17 @@ fn build(
     //    mehr).
     let mut levels = Vec::with_capacity(level_count);
     for (level_idx, partial) in partial_levels.into_iter().enumerate() {
+        let fg_frames = Arc::new(AtomicU64::new(0));
+        if let Some(pad) = partial.isel.static_pad("src") {
+            let n = fg_frames.clone();
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                n.fetch_add(1, Ordering::Relaxed);
+                gst::PadProbeReturn::Ok
+            });
+        }
         levels.push(LevelPipeline {
+            fg_frames,
+            fg_mark: 0,
             isel: partial.isel,
             isel_bg: partial.isel_bg,
             pips: partial
@@ -3108,7 +3182,8 @@ fn add_input_live(
     for (lvl, pad) in p.levels.iter_mut().zip(fg_pads) {
         lvl.source_pads_fg.insert(input.sender_id.clone(), pad);
     }
-    for (lvl, pad) in p.levels.iter_mut().zip(bg_pads) {
+    for (level, (lvl, pad)) in p.levels.iter_mut().zip(bg_pads).enumerate() {
+        attach_bg_limit(&pad, level, &input.sender_id);
         lvl.source_pads_bg.insert(input.sender_id.clone(), pad);
     }
     let mut pip_pads = pip_pads.into_iter();
@@ -3914,14 +3989,22 @@ pub fn run(
                 let no_picture = matches!(&*inner, Command::Cut(level, false) if preset.get(*level).is_some_and(|p| without_picture(p, &missing_inputs)));
                 let armed = plan.filter(|_| !no_picture).and_then(|(level, cut_to)| {
                     let lvl = active.as_ref()?.levels.get(level)?;
+                    let target = cut_to.clone().unwrap_or_else(|| preset.get(level).cloned().flatten());
+                    let input = target.and_then(|id| active.as_ref()?._branches.get(&id)?.mxl_input.as_ref().map(|m| m.gate_stats()));
                     if let Some(target) = &cut_to {
-                        switch_isel(&lvl.isel_bg, &lvl.source_pads_bg, &lvl.black_pad_bg, target);
+                        BG_LIMIT.lock().expect("lock poisoned").insert(level, (at + input_latency(input.as_ref()), target.clone()));
+                        let (tx, target) = (anim_tx.clone(), target.clone());
+                        std::thread::spawn(move || {
+                            omp_mediaio::timebase::sleep_until_tai(at, PREPARE_BG_NS);
+                            let _ = tx.send(Command::PrepareBg(level, target, at));
+                        });
                     }
                     FLIPS.lock().expect("lock poisoned").insert(
                         level,
                         FlipJob {
                             at_tai_ns: at,
                             cut_to,
+                            input,
                             comp_fg: lvl.comp_fg_pad.clone(),
                             comp_bg: lvl.comp_bg_pad.clone(),
                             tx: anim_tx.clone(),
@@ -3943,12 +4026,14 @@ pub fn run(
             // Vordergrund-Selektor auf die Quelle stellen und nach `FLIP_SETTLE` das Bild vom Hintergrund
             // auf den Vordergrund zurücklegen (dann zeigen beide dieselbe Quelle — unsichtbarer Tausch).
             Ok(Command::FlipDone(level, target)) => {
+                BG_LIMIT.lock().expect("lock poisoned").remove(&level);
                 if let (Some(p), Some(prog), Some(fading_l)) = (
                     active.as_mut().and_then(|a| a.levels.get_mut(level)),
                     program.get_mut(level),
                     fading.get(level),
                 ) {
                     let previous = prog.clone();
+                    p.fg_mark = p.fg_frames.load(Ordering::Relaxed);
                     let applied = switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, &target);
                     pending_program[level] = pending_for(&applied, &target);
                     *prog = applied;
@@ -3958,11 +4043,29 @@ pub fn run(
                     let settle_tx = anim_tx.clone();
                     std::thread::spawn(move || {
                         std::thread::sleep(FLIP_SETTLE);
-                        let _ = settle_tx.send(Command::FlipSettle(level, target));
+                        let _ = settle_tx.send(Command::FlipSettle(level, target, 20));
                     });
                 }
             }
-            Ok(Command::FlipSettle(level, target)) => {
+            Ok(Command::PrepareBg(level, target, at)) => {
+                let armed = FLIPS.lock().expect("lock poisoned").get(&level).is_some_and(|j| j.at_tai_ns == at);
+                if armed && let Some(lvl) = active.as_ref().and_then(|a| a.levels.get(level)) {
+                    switch_isel(&lvl.isel_bg, &lvl.source_pads_bg, &lvl.black_pad_bg, &target);
+                }
+            }
+            Ok(Command::FlipSettle(level, target, tries)) => {
+                // Der Vordergrund zeigt die neue Quelle noch nicht (Rechner überlastet): warten, sonst blitzt das alte Bild auf.
+                if tries > 0
+                    && let Some(lvl) = active.as_ref().and_then(|a| a.levels.get(level))
+                    && lvl.fg_frames.load(Ordering::Relaxed) < lvl.fg_mark + 5
+                {
+                    let settle_tx = anim_tx.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(100));
+                        let _ = settle_tx.send(Command::FlipSettle(level, target, tries - 1));
+                    });
+                    continue;
+                }
                 if let (Some(p), Some(prog)) = (active.as_mut().and_then(|a| a.levels.get_mut(level)), program.get(level))
                     && *prog == target
                     && !auto_trans_running(&fade_threads, level)

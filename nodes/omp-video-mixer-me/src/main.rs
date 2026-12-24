@@ -263,6 +263,13 @@ impl ParamStore for MixerStore {
                     readonly: true,
                 }))
                 .chain(std::iter::once(ParamSpec {
+                    name: "programDelayMs".to_string(),
+                    kind: ParamType::Number,
+                    unit: Some("ms".to_string()),
+                    range: None,
+                    readonly: true,
+                }))
+                .chain(std::iter::once(ParamSpec {
                     name: "takeAtLog".to_string(),
                     kind: ParamType::String,
                     unit: None,
@@ -323,6 +330,9 @@ impl ParamStore for MixerStore {
     fn get(&self, name: &str) -> Option<Value> {
         if name == "handoverPending" {
             return Some(serde_json::json!(self.pipeline.handover_pending()));
+        }
+        if name == "programDelayMs" {
+            return Some(serde_json::json!(crate::pipeline::program_delay_ms()));
         }
         if name == "takeAtLog" {
             return Some(serde_json::json!(crate::pipeline::take_at_log_json()));

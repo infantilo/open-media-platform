@@ -22,6 +22,8 @@ use std::time::Duration;
 
 /// Nach so langer Zeit ohne gelesenes Grain/Sample wird ein Reader neu geöffnet (s. read_loop).
 const STALE_READER_AFTER: Duration = Duration::from_secs(3);
+/// Ab dieser Lücke gilt ein Videofluss als unterbrochen (s. read_loop).
+const PAUSE_AFTER: Duration = Duration::from_millis(100);
 
 /// Wartezeit eines blockierenden Lesens (Futex im Kernel): kehrt SOFORT zurück, sobald der Schreiber das Grain committet
 /// hat; die 100 ms sind nur die Obergrenze, nach der die Schleife ihre Stopp-/Wächter-Bedingungen prüft.
@@ -166,6 +168,8 @@ pub struct GateStats {
     pub waited: AtomicU64,
     /// Zeitüberschreitungen (fail-open, danach Pause).
     pub timeouts: AtomicU64,
+    /// Leselatenz: so viel später als sein Zeitstempel läuft ein Bild/Block durch die Pipeline (ns, 0 = noch nichts gelesen).
+    pub latency_ns: AtomicU64,
 }
 
 impl GateStats {
@@ -2656,12 +2660,15 @@ fn index_pts(
             return IndexPts::Settling;
         }
     }
-    if tracker.observe(lag) == LatencyChange::Shrink {
-        return IndexPts::Skip;
+    match tracker.observe(lag) {
+        LatencyChange::Shrink => return IndexPts::Skip,
+        LatencyChange::Grow(n) if mxl_debug() => eprintln!("MXLDBG Leselatenz +{n} auf {} (Verzug {} ms)", tracker.latency_periods, lag / 1_000_000),
+        _ => {}
     }
     // Gemeinsame Latenz (Lip-Sync): wirksam ist das Maximum aller Leser des Kontexts.
     let own_latency = tracker.latency_ns();
     let effective_latency = shared.map_or(own_latency, |m| m.update(own_latency));
+    tracker.effective_ns = effective_latency;
     static DBG_N: AtomicU64 = AtomicU64::new(0);
     // Auch jeder Block, der erst nach der gewählten Latenz ankommt.
     if mxl_debug() && (lag > effective_latency as i64 || DBG_N.fetch_add(1, Ordering::Relaxed) % 150 == 0) {
@@ -2739,18 +2746,27 @@ fn read_loop(
         // bei einer ohnehin ruhenden Quelle: ein Reopen alle paar Sekunden).
         let read_result = if last_ok.elapsed() > STALE_READER_AFTER {
             last_ok = std::time::Instant::now();
-            Err(mxl::Error::Unknown(mxl_sys::MXL_ERR_FLOW_INVALID))
+            Err(mxl::Error::FlowInvalid)
         } else {
             {
                 let r = grain_reader.as_ref().expect("grain_reader is Some outside the FLOW_INVALID branch");
                 if blocking_reads() { r.get_complete_grain(index, READ_WAIT) } else { r.get_grain_non_blocking(index) }
             }
         };
+        let paused = read_result.is_ok() && last_ok.elapsed() > PAUSE_AFTER;
         if read_result.is_ok() {
             last_ok = std::time::Instant::now();
         }
         match read_result {
             Ok(grain) => {
+                // Nach einer Pause des Schreibers (Player lädt den nächsten Clip) kann der Leser hinter dem Kopf liegen. Den Rückstand
+                // nicht Bild für Bild aufholen: er zählte als Verzug der Quelle und hob die Latenz dauerhaft um 100 bis 200 ms.
+                // Maß ist der Kopf des Flusses, nicht die Uhr: eine Quelle darf dauerhaft später schreiben.
+                let head = if paused { grain_reader.as_ref().and_then(|r| r.get_runtime_info().ok()).map_or(0, |i| i.headIndex) } else { 0 };
+                if head > index + 1 {
+                    index = head;
+                    continue;
+                }
                 // Veralteter Ringpuffer-Slot (Nachtrag 271): libmxl prüft
                 // in `getGrainImpl` nur, ob der Slot vollständig ist, NICHT
                 // ob er wirklich das angefragte Grain enthält. Hat der
@@ -2773,6 +2789,10 @@ fn read_loop(
                     index += 1;
                     continue;
                 }
+                if let Some(t) = latency.as_mut() {
+                    t.unseen = hold.load(Ordering::Relaxed);
+                    gate_stat.stats.latency_ns.store(t.effective_ns, Ordering::Relaxed);
+                }
                 let pts = if timebase {
                     match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, Default::default()) {
                         IndexPts::Push(pts) => Some(pts),
@@ -2788,9 +2808,12 @@ fn read_loop(
                         }
                         IndexPts::NotPlaying => {
                             // Pipeline noch nicht PLAYING (keine Uhr/
-                            // base_time) — kurz warten, gleiches Grain erneut.
+                            // base_time) — kurz warten.
+                            // Danach beim aktuellen Bild anfangen: mit dem alten zählte die Anlaufzeit der
+                            // Pipeline als Verzug der Quelle und bliebe als Latenz stehen (Kap. 127, gemessen 8 Bilder).
                             st[3] += 1;
                             thread::sleep(Duration::from_millis(5));
+                            index = context.instance.get_current_index(grain_rate);
                             continue;
                         }
                     }
@@ -2936,12 +2959,10 @@ fn read_loop(
                     thread::sleep(Duration::from_millis(5));
                 }
             }
-            // `MXL_ERR_FLOW_INVALID` (Statuscode 11) — der `mxl`-Crate
-            // kennt dieses Statuswort noch nicht als eigene Variante
-            // (third_party/mxl ist gitignored/vendored, s. install-mxl.sh,
-            // deshalb hier über den rohen Statuscode statt einer neuen
-            // `Error`-Variante abgefangen) und bildet es auf das generische
-            // `Unknown` ab. Live gefunden (mixer→viewer, Nutzerreport
+            // Der `mxl`-Crate meldet einen ersetzten Flow seit dem Pin vom 2026-12-11 als eigene Variante `FlowInvalid`
+            // (zuvor `Unknown(11)`). Kap. 127: der Zweig prüfte noch auf den alten Wert und griff nie — nach jedem neu
+            // angelegten Flow stand das Bild bis zu 3 s, bis der Stale-Reader-Wächter einsprang.
+            // Live gefunden (mixer→viewer, Nutzerreport
             // "Viewer schwarz nach Umschnitt"): sobald der schreibende Node
             // seine Flow-Datei neu anlegt (z. B. `omp-video-mixer-me`s
             // `SetInputs`-Rebuild, das bei jeder Eingangsänderung die ganze
@@ -2954,7 +2975,7 @@ fn read_loop(
             // den Reader gegen dieselbe Flow-ID neu öffnen und den Index
             // auf den aktuellen Head springen lassen, statt für immer zu
             // spinnen.
-            Err(mxl::Error::Unknown(status)) if status == mxl_sys::MXL_ERR_FLOW_INVALID => {
+            Err(mxl::Error::FlowInvalid) => {
                 // Echter Root Cause gefunden (Nutzerreport "Viewer freezt
                 // nach OGraf als DSK-Quelle wählen + DSK aktivieren" —
                 // `keyer.setSource` löst einen vollen Mixer-Pipeline-
@@ -3379,7 +3400,7 @@ fn read_audio_loop(
         // Stale-Reader-Wächter: s. read_loop (Video).
         let read_result = if last_ok.elapsed() > STALE_READER_AFTER {
             last_ok = std::time::Instant::now();
-            Err(mxl::Error::Unknown(mxl_sys::MXL_ERR_FLOW_INVALID))
+            Err(mxl::Error::FlowInvalid)
         } else {
             {
                 let r = samples_reader.as_ref().expect("samples_reader is Some outside the FLOW_INVALID branch");
@@ -3391,6 +3412,9 @@ fn read_audio_loop(
         }
         match read_result {
             Ok(data) => {
+                if let Some(t) = latency.as_ref() {
+                    gate_stat.stats.latency_ns.store(t.effective_ns, Ordering::Relaxed);
+                }
                 let pts = if timebase {
                     match index_pts(context, app_src, sample_rate, index, batch_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, tolerance) {
                         IndexPts::Push(pts) => Some(pts),
@@ -3404,7 +3428,9 @@ fn read_audio_loop(
                             continue;
                         }
                         IndexPts::NotPlaying => {
+                            // Wie beim Bild: beim aktuellen Block anfangen, sonst zählt die Anlaufzeit als Verzug.
                             thread::sleep(Duration::from_millis(5));
+                            index = context.instance.get_current_index(sample_rate);
                             continue;
                         }
                     }
@@ -3459,13 +3485,8 @@ fn read_audio_loop(
                     thread::sleep(Duration::from_millis(5));
                 }
             }
-            // Gleiches Prinzip wie in `read_loop` oben: `MXL_ERR_FLOW_INVALID`
-            // (Statuscode 11) faellt beim jetzigen `mxl`-Crate noch unter das
-            // generische `Unknown`, deshalb hier per rohem Statuscode
-            // abgefangen statt einer eigenen `Error`-Variante. Reader gegen
-            // dieselbe Flow-ID neu oeffnen statt fuer immer denselben,
-            // ungueltig gewordenen Index zu wiederholen.
-            Err(mxl::Error::Unknown(status)) if status == mxl_sys::MXL_ERR_FLOW_INVALID => {
+            // Gleiches Prinzip wie in `read_loop` oben: Reader gegen dieselbe Flow-ID neu öffnen.
+            Err(mxl::Error::FlowInvalid) => {
                 // Echter Root Cause: s. `read_loop`s ausführliche Doku am
                 // gleichnamigen Zweig — der alte Reader muss VOR dem
                 // nächsten `create_flow_reader`-Aufruf fallengelassen
@@ -4401,7 +4422,7 @@ impl MxlDataInput {
                 heartbeat_t.fetch_add(1, Ordering::Relaxed);
                 let result = if last_ok.elapsed() > STALE_READER_AFTER {
                     last_ok = std::time::Instant::now();
-                    Err(mxl::Error::Unknown(mxl_sys::MXL_ERR_FLOW_INVALID))
+                    Err(mxl::Error::FlowInvalid)
                 } else {
                     {
                         let r = reader.as_ref().expect("Leser vorhanden");

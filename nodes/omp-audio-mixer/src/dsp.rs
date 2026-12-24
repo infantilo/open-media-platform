@@ -890,6 +890,8 @@ pub struct ChannelShared {
     afv_ver: AtomicU64,
     /// Geplanter Schaltzeitpunkt (TAI ns, `takeAt`, Kap. 31.4); 0 = sofort.
     afv_at: AtomicU64,
+    /// Lesezustand des Eingangs: seine Latenz verschiebt den Zeitstempel im Mischer gegen den Ursprung des Tons.
+    pub input: std::sync::Mutex<Option<std::sync::Arc<omp_mediaio::mxl::GateStats>>>,
     /// Aux-Sends dieses Kanals (Schlüssel = Aux-ID).
     sends: std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<SendShared>>>,
 }
@@ -1049,6 +1051,12 @@ impl Default for SendShared {
 }
 
 impl ChannelShared {
+    /// Leselatenz des Eingangs (ns). Kap. 127: ein geplanter Wechsel gilt für den Ton, der zu diesem Zeitpunkt GEHÖRT —
+    /// sonst öffnet der Kanal, bevor der neue Ton da ist (Loch), und schließt, bevor der alte zu Ende ist.
+    pub fn input_latency_ns(&self) -> u64 {
+        self.input.lock().expect("lock poisoned").as_ref().map_or(0, |g| g.latency_ns.load(Ordering::Relaxed))
+    }
+
     pub fn new() -> Self {
         ChannelShared {
             params: std::sync::Mutex::new(ProcParams::default()),
@@ -1067,6 +1075,7 @@ impl ChannelShared {
             afv_frames: AtomicU64::new(0),
             afv_ver: AtomicU64::new(0),
             afv_at: AtomicU64::new(0),
+            input: std::sync::Mutex::new(None),
             sends: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
     }

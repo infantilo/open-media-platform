@@ -69,9 +69,14 @@ fn main() {
             }
             while head > 0 && vidx <= head {
                 match r.get_grain_non_blocking(vidx) {
+                    // Vom Schreiber ausgelassen: die Nutzdaten sind alt, ein Leser überspringt sie.
+                    Ok(g) if g.flags & mxl_sys::MXL_GRAIN_FLAG_INVALID != 0 => {}
                     Ok(g) if g.index == vidx && g.payload.len() >= offset + 4 => {
                         let w = u32::from_le_bytes(g.payload[offset..offset + 4].try_into().unwrap());
-                        writeln!(out, "V {} {} {}", inst.index_to_timestamp(vidx, &vrate).unwrap(), ((w >> 10) & 0x3ff) / 4, (w & 0x3ff) / 4).unwrap();
+                        let ts = inst.index_to_timestamp(vidx, &vrate).unwrap();
+                        // Letzte Spalte: so spät nach seinem Zeitstempel lag das Bild bereit (ms).
+                        let late = (inst.get_time() as i64 - ts as i64) / 1_000_000;
+                        writeln!(out, "V {ts} {} {} {late}", ((w >> 10) & 0x3ff) / 4, (w & 0x3ff) / 4).unwrap();
                     }
                     Err(mxl::Error::OutOfRangeTooEarly) => break,
                     _ => {}
