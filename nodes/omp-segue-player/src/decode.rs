@@ -88,9 +88,21 @@ impl Cache {
         Cache { max_bytes: max_mib * 1024 * 1024, inner: Mutex::new(CacheInner::default()) }
     }
 
-    fn key(path: &Path) -> String {
+    /// Pfad + Änderungszeit: eine überschriebene Datei ist eine neue.
+    pub fn key(path: &Path) -> String {
         let m = std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
         format!("{}|{m}", path.display())
+    }
+
+    /// Als zuletzt benutzt markieren, falls vorhanden.
+    pub fn touch(&self, path: &Path) {
+        let key = Self::key(path);
+        let mut c = self.inner.lock().expect("lock poisoned");
+        c.tick += 1;
+        let t = c.tick;
+        if let Some((_, last)) = c.map.get_mut(&key) {
+            *last = t;
+        }
     }
 
     pub fn get_or_decode(&self, path: &Path) -> Result<Arc<Vec<f32>>, String> {
@@ -109,7 +121,9 @@ impl Cache {
         c.tick += 1;
         let t = c.tick;
         c.bytes += data.len() * 4;
-        c.map.insert(key, (data.clone(), t));
+        if let Some((old, _)) = c.map.insert(key, (data.clone(), t)) {
+            c.bytes -= old.len() * 4;
+        }
         while c.bytes > self.max_bytes && c.map.len() > 1 {
             // älteste Datei entfernen (nie die gerade eingefügte)
             let oldest = c.map.iter().filter(|(_, (_, last))| *last != t).min_by_key(|(_, (_, last))| *last).map(|(k, _)| k.clone());

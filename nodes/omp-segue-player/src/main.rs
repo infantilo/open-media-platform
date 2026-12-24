@@ -21,9 +21,11 @@ use omp_node_sdk::{
 };
 use serde_json::{Value, json};
 
-use mix::{BLOCK, Curve, Mixer, SR, VoiceState, db_to_gain};
+use mix::{BLOCK, Bus, Curve, Mixer, SR, VoiceState, db_to_gain};
 
-const MAX_VOICES: usize = 8;
+const MAX_VOICES: usize = 16;
+/// Beendete Stimmen bleiben so lange bekannt (Idempotenz), danach werden sie vergessen.
+const KEEP_ENDED_NS: u64 = 600_000_000_000;
 
 /// Befehle an eine Stimme, die noch lädt: sie werden angewandt, sobald sie im Mischer steht.
 #[derive(Clone)]
@@ -50,6 +52,9 @@ struct Meta {
     duration_ms: u64,
     late_ms: u64,
     pending: Vec<Op>,
+    bus: Bus,
+    /// Zeitpunkt (TAI), zu dem die Stimme spätestens zu Ende ist (0 = noch unbekannt).
+    end_tai_ns: u64,
 }
 
 struct Shared {
@@ -61,6 +66,8 @@ struct Shared {
     last_index: AtomicU64,
     head_index: AtomicU64,
     cache: decode::Cache,
+    /// Vorgeladene Dateien: Länge in ms oder Fehlertext.
+    preloaded: Mutex<BTreeMap<String, (String, Result<u64, String>)>>,
     media_dir: PathBuf,
 }
 
@@ -152,6 +159,9 @@ impl SegueStore {
         let stop_at_ms = num(args, "stopAtMs").filter(|v| *v > 0.0).map(|v| v as u64);
         let fade_out_ms = num(args, "fadeOutMs").unwrap_or(0.0).max(0.0) as u64;
         let fade_out_curve = curve(args, "fadeOutCurve", Curve::Cosine)?;
+        let bus = Bus::parse(args.get("bus").and_then(Value::as_str).unwrap_or("")).ok_or_else(|| msg("bus: program oder insert"))?;
+        // Zu spät geladen: an der Stelle einsetzen, an der die Datei jetzt wäre (Ablauf nach Uhr), statt sie von vorn zu beginnen.
+        let catch_up = args.get("catchUp").and_then(Value::as_bool).unwrap_or(false);
         let opt_ms = |k: &str| num(args, k).filter(|v| *v >= 0.0).map(|v| v as u64);
         let meta = Meta {
             id: id.clone(),
@@ -168,8 +178,15 @@ impl SegueStore {
             duration_ms: 0,
             late_ms: 0,
             pending: Vec::new(),
+            bus,
+            end_tai_ns: 0,
         };
-        self.shared.metas.lock().expect("lock poisoned").insert(id.clone(), meta);
+        {
+            let now = omp_mediaio::timebase::tai_now_ns();
+            let mut metas = self.shared.metas.lock().expect("lock poisoned");
+            metas.retain(|_, m| if m.phase == "error" { m.start_tai_ns.max(1) + KEEP_ENDED_NS > now } else { m.end_tai_ns == 0 || m.end_tai_ns + KEEP_ENDED_NS > now });
+            metas.insert(id.clone(), meta);
+        }
         let shared = self.shared.clone();
         std::thread::Builder::new()
             .name("segue-load".into())
@@ -185,12 +202,13 @@ impl SegueStore {
                     }
                 };
                 let frames = data.len() / mix::CH;
-                let offset = ((offset_ms * SR as u64 / 1000) as usize).min(frames.saturating_sub(1));
                 // Start: gewünschter TAI-Zeitpunkt; schon vorbei (zu spät geladen) → sofort, Verspätung vermerken
                 let now = shared.now_frame();
                 let wanted = if start_tai == 0 { now + 2 * BLOCK as i64 } else { shared.frame_for_tai(start_tai) };
                 let start_n = wanted.max(now + BLOCK as i64);
                 let late = ((start_n - wanted).max(0) * 1000 / SR as i64) as u64;
+                let skipped = if catch_up { (start_n - wanted).max(0) } else { 0 };
+                let offset = ((offset_ms as i64 * SR as i64 / 1000 + skipped) as usize).min(frames.saturating_sub(1));
                 let mut mx = shared.mixer.lock().expect("lock poisoned");
                 let Some(vid) = mx.add(data, offset, start_n, db_to_gain(gain_db)) else {
                     drop(mx);
@@ -200,11 +218,14 @@ impl SegueStore {
                     }
                     return;
                 };
-                if fade_in_ms > 0 {
+                if let Some(v) = mx.voice_mut(vid) {
+                    v.bus = bus;
+                }
+                if fade_in_ms > 0 && skipped == 0 {
                     mx.fade_in(vid, (fade_in_ms * SR as u64 / 1000) as i64, fade_in_curve);
                 }
                 if let Some(stop_at) = stop_at_ms.filter(|s| *s > offset_ms) {
-                    let at = start_n + ((stop_at - offset_ms) * SR as u64 / 1000) as i64;
+                    let at = start_n - skipped + ((stop_at - offset_ms) * SR as u64 / 1000) as i64;
                     mx.stop(vid, at, (fade_out_ms * SR as u64 / 1000) as i64, fade_out_curve);
                 }
                 // Befehle, die während des Ladens kamen (z. B. `stop` für die Überblendung), jetzt anwenden
@@ -219,6 +240,8 @@ impl SegueStore {
                     m.internal = Some(vid);
                     m.duration_ms = (frames as u64) * 1000 / SR as u64;
                     m.late_ms = late;
+                    let begin = if start_tai == 0 { omp_mediaio::timebase::tai_now_ns() } else { start_tai };
+                    m.end_tai_ns = begin + (m.duration_ms + late) * 1_000_000;
                 }
             })
             .map_err(|e| InvokeError::Message(e.to_string()))?;
@@ -246,6 +269,53 @@ impl SegueStore {
         }
     }
 
+    /// Alle Stimmen (eines Busses) beenden; auch solche, die noch laden oder erst später beginnen.
+    fn stop_all(&self, bus: Option<Bus>, at_tai: u64, fade_ms: f64) {
+        let op = Op::Stop { at_tai, fade_ms, curve: Curve::Cosine };
+        for m in self.shared.metas.lock().expect("lock poisoned").values_mut() {
+            if m.phase == "loading" && bus.is_none_or(|b| b == m.bus) {
+                m.pending.push(op.clone());
+            }
+        }
+        let mut mx = self.shared.mixer.lock().expect("lock poisoned");
+        let ids: Vec<u64> = mx.voices.iter().filter(|v| v.state != VoiceState::Ended && bus.is_none_or(|b| b == v.bus)).map(|v| v.id).collect();
+        for id in ids {
+            if !mx.cancel_from(id, op_frame(&self.shared, at_tai)) {
+                apply_op(&self.shared, &mut mx, id, &op);
+            }
+        }
+    }
+
+    /// Datei schon jetzt decodieren, damit sie auf Knopfdruck ohne Ladezeit einsetzt.
+    fn preload(&self, file: String) -> Result<(), InvokeError> {
+        let path = match resolve_media(&self.shared.media_dir, &file) {
+            Ok(p) => p,
+            Err(e) => {
+                self.shared.preloaded.lock().expect("lock poisoned").insert(file, (String::new(), Err(e.clone())));
+                return Err(InvokeError::Message(e));
+            }
+        };
+        // Unverändert und schon einmal decodiert: nicht erneut rechnen (auch wenn der Zwischenspeicher sie inzwischen verdrängt hat).
+        let key = decode::Cache::key(&path);
+        if self.shared.preloaded.lock().expect("lock poisoned").get(&file).is_some_and(|(k, _)| *k == key) {
+            self.shared.cache.touch(&path);
+            return Ok(());
+        }
+        let shared = self.shared.clone();
+        std::thread::Builder::new()
+            .name("segue-preload".into())
+            .spawn(move || {
+                let r = shared.cache.get_or_decode(&path).map(|d| (d.len() / mix::CH) as u64 * 1000 / SR as u64);
+                let mut map = shared.preloaded.lock().expect("lock poisoned");
+                if map.len() > 500 {
+                    map.clear();
+                }
+                map.insert(file, (key, r));
+            })
+            .map(|_| ())
+            .map_err(|e| InvokeError::Message(e.to_string()))
+    }
+
     fn voices_json(&self) -> Value {
         let metas = self.shared.metas.lock().expect("lock poisoned").clone();
         let mx = self.shared.mixer.lock().expect("lock poisoned");
@@ -265,7 +335,7 @@ impl SegueStore {
             };
             out.push(json!({
                 "voiceId": m.id, "label": m.label, "file": m.file, "state": phase, "positionMs": pos, "durationMs": m.duration_ms,
-                "startAt": m.start_tai_ns, "gainDb": m.gain_db, "lateMs": m.late_ms, "error": m.error,
+                "startAt": m.start_tai_ns, "gainDb": m.gain_db, "bus": if m.bus == Bus::Program { "program" } else { "insert" }, "lateMs": m.late_ms, "error": m.error,
                 "markers": { "introMs": m.intro_ms, "hookMs": m.hook_ms, "outroMs": m.outro_ms },
             }));
         }
@@ -279,6 +349,7 @@ impl ParamStore for SegueStore {
             latency: Some(LatencyInfo { video: None, audio: None, data: None, supports_delay_compensation: false }),
             parameters: vec![
                 ro("voices", ParamType::String, None),
+                ro("preloaded", ParamType::String, None),
                 ro("voiceCount", ParamType::Number, None),
                 ro("maxVoices", ParamType::Number, None),
                 ro("outputLevelDb", ParamType::Number, Some("dBFS")),
@@ -301,6 +372,8 @@ impl ParamStore for SegueStore {
                         arg("fadeOutMs", ParamType::Number),
                         arg("fadeOutCurve", ParamType::String),
                         arg("label", ParamType::String),
+                        arg("bus", ParamType::String),
+                        arg("catchUp", ParamType::Boolean),
                         arg("introMs", ParamType::Number),
                         arg("hookMs", ParamType::Number),
                         arg("outroMs", ParamType::Number),
@@ -308,7 +381,9 @@ impl ParamStore for SegueStore {
                 },
                 MethodSpec { name: "stop".to_string(), args: vec![arg("voiceId", ParamType::String), arg("fadeMs", ParamType::Number), arg("curve", ParamType::String), arg("atTai", ParamType::Number)] },
                 MethodSpec { name: "fade".to_string(), args: vec![arg("voiceId", ParamType::String), arg("gainDb", ParamType::Number), arg("ms", ParamType::Number), arg("curve", ParamType::String), arg("atTai", ParamType::Number)] },
-                MethodSpec { name: "stopAll".to_string(), args: vec![arg("fadeMs", ParamType::Number)] },
+                MethodSpec { name: "stopAll".to_string(), args: vec![arg("fadeMs", ParamType::Number), arg("bus", ParamType::String), arg("atTai", ParamType::Number)] },
+                MethodSpec { name: "busFade".to_string(), args: vec![arg("bus", ParamType::String), arg("gainDb", ParamType::Number), arg("ms", ParamType::Number), arg("curve", ParamType::String), arg("atTai", ParamType::Number)] },
+                MethodSpec { name: "preload".to_string(), args: vec![arg("file", ParamType::String)] },
             ],
         }
     }
@@ -316,6 +391,18 @@ impl ParamStore for SegueStore {
     fn get(&self, name: &str) -> Option<Value> {
         Some(match name {
             "voices" => self.voices_json(),
+            "preloaded" => Value::Array(
+                self.shared
+                    .preloaded
+                    .lock()
+                    .expect("lock poisoned")
+                    .iter()
+                    .map(|(f, (_, r))| match r {
+                        Ok(ms) => json!({"file": f, "durationMs": ms}),
+                        Err(e) => json!({"file": f, "error": e}),
+                    })
+                    .collect(),
+            ),
             "voiceCount" => json!(self.shared.mixer.lock().expect("lock poisoned").voices.iter().filter(|v| v.state != VoiceState::Ended).count()),
             "maxVoices" => json!(MAX_VOICES),
             "outputLevelDb" => {
@@ -350,15 +437,25 @@ impl ParamStore for SegueStore {
                 self.dispatch(args, Op::Fade { at_tai: num(args, "atTai").filter(|v| *v > 0.0).map_or(0, |v| v as u64), to_db, ms: num(args, "ms").unwrap_or(0.0).max(0.0), curve: c })
             }
             "stopAll" => {
-                let at = self.shared.now_frame() + BLOCK as i64;
-                let len = (num(args, "fadeMs").unwrap_or(0.0).max(0.0) * SR as f64 / 1000.0) as i64;
-                let mut mx = self.shared.mixer.lock().expect("lock poisoned");
-                let ids: Vec<u64> = mx.voices.iter().filter(|v| v.state != VoiceState::Ended).map(|v| v.id).collect();
-                for id in ids {
-                    mx.stop(id, at, len, Curve::Cosine);
-                }
+                let bus = match args.get("bus").and_then(Value::as_str) {
+                    None | Some("") => None,
+                    Some(b) => Some(Bus::parse(b).ok_or_else(|| InvokeError::Message("bus: program oder insert".to_string()))?),
+                };
+                self.stop_all(bus, num(args, "atTai").filter(|v| *v > 0.0).map_or(0, |v| v as u64), num(args, "fadeMs").unwrap_or(0.0).max(0.0));
                 Ok(())
             }
+            "busFade" => {
+                let bus = Bus::parse(args.get("bus").and_then(Value::as_str).unwrap_or("")).ok_or_else(|| InvokeError::Message("bus: program oder insert".to_string()))?;
+                let db = num(args, "gainDb").ok_or_else(|| InvokeError::Message("gainDb fehlt".to_string()))?.clamp(-90.0, 12.0);
+                let c = curve(args, "curve", Curve::Cosine)?;
+                let at = op_frame(&self.shared, num(args, "atTai").filter(|v| *v > 0.0).map_or(0, |v| v as u64));
+                let len = (num(args, "ms").unwrap_or(0.0).max(0.0) * SR as f64 / 1000.0) as i64;
+                // Ab −60 dB ganz stumm.
+                let to = if db <= -60.0 { 0.0 } else { db_to_gain(db) };
+                self.shared.mixer.lock().expect("lock poisoned").bus_mut(bus).fade_to(at, len, to, c);
+                Ok(())
+            }
+            "preload" => self.preload(args.get("file").and_then(Value::as_str).unwrap_or("").to_string()),
             _ => Err(InvokeError::Unknown),
         }
     }
@@ -441,6 +538,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         last_index: AtomicU64::new(0),
         head_index: AtomicU64::new(0),
         cache: decode::Cache::new(cache_mib),
+        preloaded: Mutex::new(BTreeMap::new()),
         media_dir,
     });
     let shutdown = Arc::new(AtomicBool::new(false));

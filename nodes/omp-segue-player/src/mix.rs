@@ -84,8 +84,59 @@ pub enum VoiceState {
     Ended,
 }
 
+/// Pegelverlauf eines Busses. Eine neue Rampe setzt beim aktuellen Pegel an und ersetzt alles, was danach geplant war — so lässt
+/// sich ein vorgeplantes „zurück auf voll“ jederzeit vorziehen.
+#[derive(Clone, Debug)]
+pub struct Envelope {
+    base: f32,
+    ramps: Vec<Ramp>,
+}
+
+impl Default for Envelope {
+    fn default() -> Self {
+        Envelope { base: 1.0, ramps: Vec::new() }
+    }
+}
+
+impl Envelope {
+    pub fn level(&self, n: i64) -> f32 {
+        self.ramps.iter().rev().find(|r| r.at <= n).map_or(self.base, |r| if n >= r.at + r.len { r.to } else { r.level(n) })
+    }
+    pub fn fade_to(&mut self, at: i64, len: i64, to: f32, curve: Curve) {
+        let from = self.level(at);
+        self.ramps.retain(|r| r.at < at);
+        self.ramps.push(Ramp { at, len: len.max(0), from, to, curve, stop: false });
+    }
+    /// Abgeschlossenes vergessen.
+    fn prune(&mut self, n: i64) {
+        while self.ramps.first().is_some_and(|r| r.at + r.len <= n) && self.ramps.get(1).is_none_or(|r| r.at <= n) {
+            self.base = self.ramps.remove(0).to;
+        }
+    }
+}
+
+/// Stimmen gehören zu einem Bus: der Ablauf (`Program`) lässt sich als Ganzes absenken oder stummschalten, Einblendungen
+/// (`Insert`: Meldungen, Hotkeys) bleiben davon unberührt.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Bus {
+    #[default]
+    Program,
+    Insert,
+}
+
+impl Bus {
+    pub fn parse(s: &str) -> Option<Bus> {
+        match s {
+            "" | "program" => Some(Bus::Program),
+            "insert" => Some(Bus::Insert),
+            _ => None,
+        }
+    }
+}
+
 pub struct Voice {
     pub id: u64,
+    pub bus: Bus,
     pub samples: Arc<Vec<f32>>,
     /// Beginn der Wiedergabe innerhalb der Datei (Frames).
     pub offset: usize,
@@ -102,7 +153,7 @@ pub struct Voice {
 
 impl Voice {
     pub fn new(id: u64, samples: Arc<Vec<f32>>, offset_frames: usize, start_n: i64, gain: f32) -> Voice {
-        Voice { id, samples, offset: offset_frames, start_n, state: VoiceState::Pending, played: 0, gain, ramps: Vec::new(), level: 1.0 }
+        Voice { id, bus: Bus::Program, samples, offset: offset_frames, start_n, state: VoiceState::Pending, played: 0, gain, ramps: Vec::new(), level: 1.0 }
     }
 
     pub fn len_frames(&self) -> usize {
@@ -141,11 +192,13 @@ pub struct Mixer {
     pub voices: Vec<Voice>,
     next_id: u64,
     pub max_voices: usize,
+    program: Envelope,
+    insert: Envelope,
 }
 
 impl Mixer {
     pub fn new(max_voices: usize) -> Mixer {
-        Mixer { voices: Vec::new(), next_id: 1, max_voices }
+        Mixer { voices: Vec::new(), next_id: 1, max_voices, ..Mixer::default() }
     }
 
     /// Neue Stimme; `None`, wenn alle Stimmen belegt sind.
@@ -164,6 +217,13 @@ impl Mixer {
         self.voices.iter_mut().find(|v| v.id == id && v.state != VoiceState::Ended)
     }
 
+    pub fn bus_mut(&mut self, bus: Bus) -> &mut Envelope {
+        match bus {
+            Bus::Program => &mut self.program,
+            Bus::Insert => &mut self.insert,
+        }
+    }
+
     /// Einblenden ab dem Start der Stimme.
     pub fn fade_in(&mut self, id: u64, len: i64, curve: Curve) -> bool {
         let Some(v) = self.voice_mut(id) else { return false };
@@ -175,10 +235,27 @@ impl Mixer {
     /// Ausblenden ab Frame `at` und danach beenden.
     pub fn stop(&mut self, id: u64, at: i64, len: i64, curve: Curve) -> bool {
         let Some(v) = self.voice_mut(id) else { return false };
+        // Beginnt sie erst danach, wird sie gar nicht mehr gebraucht (gibt ihren Platz frei).
+        if v.state == VoiceState::Pending && v.start_n > at {
+            v.state = VoiceState::Ended;
+            return true;
+        }
         // frühere, noch nicht begonnene Stopp-Rampen ersetzen
         v.ramps.retain(|r| !r.stop);
-        v.ramps.push(Ramp { at, len: len.max(0), from: 1.0, to: 0.0, curve, stop: true });
+        let from = v.level_at(at);
+        v.ramps.push(Ramp { at, len: len.max(0), from, to: 0.0, curve, stop: true });
         true
+    }
+
+    /// Alles ab Frame `at` entfernen, was erst dann (oder später) beginnt; `false`, wenn die Stimme vorher schon spielt.
+    pub fn cancel_from(&mut self, id: u64, at: i64) -> bool {
+        match self.voice_mut(id) {
+            Some(v) if v.state == VoiceState::Pending && v.start_n >= at => {
+                v.state = VoiceState::Ended;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Pegel ab Frame `at` über `len` Frames auf `to` (linear, relativ zum Grundpegel) fahren.
@@ -195,6 +272,9 @@ impl Mixer {
     pub fn render(&mut self, block_n: i64, out: &mut [f32]) {
         out.fill(0.0);
         let frames = out.len() / CH;
+        self.program.prune(block_n);
+        self.insert.prune(block_n);
+        let (program, insert) = (&self.program, &self.insert);
         for v in &mut self.voices {
             if v.state == VoiceState::Ended {
                 continue;
@@ -221,7 +301,8 @@ impl Mixer {
                     v.state = VoiceState::Ended;
                     break;
                 }
-                let g = v.gain * level;
+                let bus = if v.bus == Bus::Program { program } else { insert };
+                let g = v.gain * level * bus.level(n);
                 out[i * CH] += v.samples[pos * CH] * g;
                 out[i * CH + 1] += v.samples[pos * CH + 1] * g;
                 v.played += 1;
@@ -392,6 +473,37 @@ mod tests {
         assert!((buf[250 * CH] - 0.5).abs() < 1e-6, "danach bleibt der Pegel 0,5");
         m.render(BLOCK as i64, &mut buf);
         assert!((buf[0] - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bus_fades_move_all_program_voices_but_not_inserts() {
+        let mut m = Mixer::new(4);
+        m.add(tone(50_000, 0.5), 0, 0, 1.0).unwrap();
+        let i = m.add(tone(50_000, 0.25), 0, 0, 1.0).unwrap();
+        m.voice_mut(i).unwrap().bus = Bus::Insert;
+        m.bus_mut(Bus::Program).fade_to(480, 480, 0.0, Curve::Linear);
+        m.bus_mut(Bus::Program).fade_to(4_800, 480, 1.0, Curve::Linear);
+        let mut buf = vec![0.0f32; BLOCK * CH];
+        let mut at = |m: &mut Mixer, b: i64| {
+            m.render(b * BLOCK as i64, &mut buf);
+            (buf[0], buf[240 * CH])
+        };
+        assert_eq!(at(&mut m, 0).0, 0.75);
+        assert!((at(&mut m, 1).1 - 0.5).abs() < 1e-3, "Mitte der Absenkung");
+        assert_eq!(at(&mut m, 2).0, 0.25, "nur die Einblendung");
+        // Vorzeitig zurück: ersetzt die spätere Rampe.
+        m.bus_mut(Bus::Program).fade_to(3 * 480, 480, 1.0, Curve::Linear);
+        at(&mut m, 3);
+        assert_eq!(at(&mut m, 4).0, 0.75);
+        assert_eq!(at(&mut m, 10).0, 0.75);
+    }
+
+    #[test]
+    fn stop_before_the_start_frees_the_voice_at_once() {
+        let mut m = Mixer::new(1);
+        let a = m.add(tone(1000, 1.0), 0, 5_000, 1.0).unwrap();
+        assert!(m.stop(a, 4_000, 480, Curve::Linear));
+        assert!(m.add(tone(1000, 1.0), 0, 0, 1.0).is_some());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Reine Ablaufrechnung der Radio-Automation: aus Log, Startzeit und Jetztzeit folgt, welche Stimmen jetzt an den Segue-Player
 //! zu schicken sind. Kein Netz, keine Uhr (Zeit kommt als Argument) — damit vollständig testbar.
 
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 
 use omp_playout_core::backtime;
 use omp_playout_core::segue::{self, Config, Item, Placed};
@@ -59,6 +59,9 @@ pub struct Log {
     pub blocks: Vec<BlockSpec>,
 }
 
+/// Einblendung, wenn ein Element nach einer Unterbrechung mittendrin weitergeht.
+const RESUME_FADE_MS: i64 = 400;
+
 /// Ein Aufruf `play` an den Segue-Player.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayCall {
@@ -84,6 +87,8 @@ impl PlayCall {
             "fadeOutMs": p.fade_out_ms,
             "fadeOutCurve": p.fade_out_curve.as_str(),
             "label": self.item_id,
+            // zu spät geladen: an der richtigen Stelle einsetzen, statt die Datei von vorn zu beginnen
+            "catchUp": true,
         });
         if let Some(s) = p.stop_at_ms {
             v["stopAtMs"] = serde_json::json!(s);
@@ -128,10 +133,11 @@ pub fn apply_fixtimes(log: &Log, start_unix_ms: i64, cfg: &Config, params: &back
     Ok((cur, decisions, worst))
 }
 
-/// `voiceId` des Elements: Log-ID und Platz; nur erlaubte Zeichen, höchstens 40.
-pub fn voice_id(log_id: &str, index: usize) -> String {
+/// `voiceId` des Elements: Log-ID, Generation und Platz (der Player überhört eine schon bekannte Kennung, deshalb braucht jeder Start eine neue
+/// Generation); nur erlaubte Zeichen, höchstens 40.
+pub fn voice_id(log_id: &str, epoch: u64, index: usize) -> String {
     let clean: String = log_id.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
-    let suffix = format!("-{index}");
+    let suffix = format!("-{epoch}-{index}");
     let keep = 40usize.saturating_sub(suffix.len());
     format!("{}{}", clean.chars().take(keep).collect::<String>(), suffix)
 }
@@ -142,22 +148,34 @@ pub fn plan(log: &Log, cfg: &Config) -> Result<Vec<Placed>, String> {
 }
 
 /// Welche Stimmen sind jetzt zu senden? Alle, deren Start innerhalb von `lookahead_ms` liegt (oder schon verstrichen ist, solange
-/// sie nicht beendet wäre) und die noch nicht gesendet wurden.
-pub fn due(log: &Log, placed: &[Placed], start_tai_ns: u64, now_tai_ns: u64, lookahead_ms: u64, sent: &HashSet<usize>) -> Vec<PlayCall> {
+/// sie nicht beendet wäre) und die noch nicht gesendet wurden. Vor `floor_tai_ns` (Rückkehr nach einer Unterbrechung) setzt nichts ein; was dort
+/// schon liefe, beginnt mitten in der Datei.
+#[allow(clippy::too_many_arguments)]
+pub fn due(log: &Log, placed: &[Placed], start_tai_ns: u64, floor_tai_ns: u64, now_tai_ns: u64, lookahead_ms: u64, epoch: u64, sent: &BTreeMap<usize, String>) -> Vec<PlayCall> {
     let mut out = Vec::new();
     for (i, p) in placed.iter().enumerate() {
-        if sent.contains(&i) {
+        if sent.contains_key(&i) {
             continue;
         }
         let start = start_tai_ns as i128 + p.start_ms as i128 * 1_000_000;
         let end = start_tai_ns as i128 + p.end_ms as i128 * 1_000_000;
-        if end <= now_tai_ns as i128 {
+        if end <= now_tai_ns.max(floor_tai_ns) as i128 {
             continue; // verpasst und vorbei: nicht mehr senden
         }
-        if start - now_tai_ns as i128 > lookahead_ms as i128 * 1_000_000 {
+        let begin = start.max(floor_tai_ns as i128);
+        let mut placed = p.clone();
+        let cut = ((begin - start) / 1_000_000) as i64;
+        if cut > 0 {
+            placed.offset_ms += cut;
+            placed.fade_in_ms = RESUME_FADE_MS;
+            if placed.stop_at_ms.is_some_and(|s| s <= placed.offset_ms) {
+                continue; // war gerade im Ausblenden
+            }
+        }
+        if begin - now_tai_ns as i128 > lookahead_ms as i128 * 1_000_000 {
             break; // spätere Elemente liegen noch weiter weg
         }
-        out.push(PlayCall { index: i, item_id: p.id.clone(), voice_id: voice_id(&log.log_id, i), file: log.items[i].file.clone(), start_at_tai_ns: start.max(0) as u64, placed: p.clone() });
+        out.push(PlayCall { index: i, item_id: p.id.clone(), voice_id: voice_id(&log.log_id, epoch, i), file: log.items[i].file.clone(), start_at_tai_ns: begin.max(0) as u64, placed });
     }
     out
 }
@@ -176,8 +194,8 @@ mod tests {
 
     #[test]
     fn voice_id_is_clean_and_bounded() {
-        assert_eq!(voice_id("tag 1", 2), "tag_1-2");
-        assert!(voice_id(&"x".repeat(100), 12345).len() <= 40);
+        assert_eq!(voice_id("tag 1", 9, 2), "tag_1-9-2");
+        assert!(voice_id(&"x".repeat(100), 1_800_000_000_000, 12345).len() <= 40);
     }
 
     #[test]
@@ -185,11 +203,11 @@ mod tests {
         let l = log();
         let p = plan(&l, &Config::default()).unwrap();
         let start = 10_000_000_000u64;
-        let d = due(&l, &p, start, start, 30_000, &HashSet::new());
+        let d = due(&l, &p, start, 0, start, 30_000, 1, &BTreeMap::new());
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].start_at_tai_ns, start);
         // 170 s später: Jingle (ab 195 s) im Vorlauf, Titel b (ab 200,5 s) noch nicht
-        let d = due(&l, &p, start, start + 170_000_000_000, 30_000, &[0].into());
+        let d = due(&l, &p, start, 0, start + 170_000_000_000, 30_000, 1, &[(0, String::new())].into());
         assert_eq!(d.iter().map(|c| c.index).collect::<Vec<_>>(), vec![1]);
     }
 
@@ -197,8 +215,8 @@ mod tests {
     fn sent_voices_are_not_repeated() {
         let l = log();
         let p = plan(&l, &Config::default()).unwrap();
-        let sent: HashSet<usize> = [0].into();
-        assert!(due(&l, &p, 0, 1, 1000, &sent).is_empty());
+        let sent = [(0, String::new())].into();
+        assert!(due(&l, &p, 0, 0, 1, 1000, 1, &sent).is_empty());
     }
 
     #[test]
@@ -206,7 +224,7 @@ mod tests {
         let l = log();
         let p = plan(&l, &Config::default()).unwrap();
         // Jetztzeit 300 s nach Start: Titel a und Jingle sind vorbei, b läuft (Beginn bei 200,5 s)
-        let d = due(&l, &p, 0, 300_000_000_000, 30_000, &HashSet::new());
+        let d = due(&l, &p, 0, 0, 300_000_000_000, 30_000, 1, &BTreeMap::new());
         assert_eq!(d.iter().map(|c| c.index).collect::<Vec<_>>(), vec![2]);
     }
 
@@ -230,9 +248,9 @@ mod tests {
     fn play_args_carry_the_plan() {
         let l = log();
         let p = plan(&l, &Config::default()).unwrap();
-        let d = due(&l, &p, 5_000_000_000, 5_000_000_000, 1000, &HashSet::new());
+        let d = due(&l, &p, 5_000_000_000, 0, 5_000_000_000, 1000, 1, &BTreeMap::new());
         let a = d[0].args();
-        assert_eq!(a["voiceId"], "tag_1-0");
+        assert_eq!(a["voiceId"], "tag_1-1-0");
         assert_eq!(a["stopAtMs"], 195_000);
         assert_eq!(a["fadeOutMs"], 1500);
         assert_eq!(a["gainDb"], -1.5);

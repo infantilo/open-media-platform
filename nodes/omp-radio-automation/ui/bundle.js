@@ -4,6 +4,12 @@
 const T = (() => {
   const D = {
     de: {
+      brk: "Meldungen", brkEdit: "Meldungen bearbeiten", brkNow: "Sofort", brkMusic: "Zum nächsten Musikende", brkAt: "Um", brkIdle: "Keine Meldung auf Sendung", brkQueue: "Geplant", brkNone: "Nichts geplant", brkEnd: "Ende", brkAbort: "Abbrechen",
+      "bp.armed": "startet", "bp.jingleIn": "Jingle", "bp.body": "läuft", "bp.live": "OFFEN – sprechen", "bp.jingleOut": "Schlussjingle", "bp.return": "Programm kehrt zurück", brkSince: "seit {t}", brkMax: "endet spätestens in {t}", brkLeft: "noch {t}", brkSending: "wird übertragen …",
+      brkNotReady: "nicht bereit", brkOpen: "offen", brkCancel: "Absagen", brkAuto: "automatisch", brkMusicShort: "Musikende", brkBadTime: "Uhrzeit fehlt (HH:MM:SS)", brkSaved: "Meldungen gespeichert.", brkDiscard: "Änderungen an den Meldungen verwerfen?", brkDiscardGo: "Verwerfen", brkClose: "Schließen", brkSave: "Speichern", brkAdd: "+ Meldung", brkDel: "Entfernen", brkInvalid: "Bitte die rot markierten Felder korrigieren.",
+      bfLabel: "Bezeichnung", bfKind: "Art", "bk.danger": "Gefahr", "bk.traffic": "Verkehr", "bk.news": "Nachrichten", "bk.other": "Sonstiges", bfMode: "Programm währenddessen", "bm.interrupt": "stumm", "bm.duck": "leiser darunter", bfRet: "Danach", "br.resume": "an derselben Stelle weiter", "br.clock": "nach der Uhr weiter", "br.next": "mit dem nächsten Element",
+      bfIn: "Jingle am Anfang (Datei)", bfBody: "Meldung (Datei)", bfOut: "Jingle am Schluss (Datei)", bfOpen: "offenes Ende (live gesprochen, bis „Ende“)", bfMax: "Höchstdauer (s)", bfGain: "Pegel (dB)", bfDuck: "Absenkung (dB)", bfFade: "Blende (ms)", bfAuto: "Automatisch zur Minute (z. B. 0,30)", bfText: "Text für die Moderation",
+      brkHint: "Eine Taste löst die Meldung aus. „Sofort“ gilt immer für Gefahrenmeldungen. Fehlt ein Jingle, startet die Meldung ohne ihn.", evBreak: "Meldung", evBreakEnd: "Meldung beendet",
       addSpot: "+ Spot (Werbeblock)", target: "Segue-Player (Ziel)", noTarget: "— kein Ziel —", lookahead: "Vorlauf (s)", state: "Zustand",
       "st.empty": "leer", "st.loaded": "geladen", "st.running": "läuft", "st.finished": "beendet",
       log: "Log", logId: "Log-Name", add: "+ Element", load: "Log laden", dirty: "ungeladene Änderungen", import: "JSON einfügen …", export: "Als JSON anzeigen", apply: "Übernehmen",
@@ -45,6 +51,12 @@ const T = (() => {
       hint: "Eine harte Marke (Uhrzeit) lässt das Element zu dieser Zeit einsetzen: beim Start werden Füller weggelassen/eingefügt und Segue-Punkte verschoben (Entscheidungen im As-Run). Der Segue-Punkt ist die Stelle in der Datei, ab der der Nachfolger starten darf; ohne Angabe 3 s vor Dateiende. Der Log wird erst mit „Log laden“ übernommen.",
     },
     en: {
+      brk: "Announcements", brkEdit: "Edit announcements", brkNow: "Now", brkMusic: "At the next end of music", brkAt: "At", brkIdle: "No announcement on air", brkQueue: "Scheduled", brkNone: "Nothing scheduled", brkEnd: "End", brkAbort: "Abort",
+      "bp.armed": "starting", "bp.jingleIn": "jingle", "bp.body": "playing", "bp.live": "OPEN – speak", "bp.jingleOut": "closing jingle", "bp.return": "programme returning", brkSince: "for {t}", brkMax: "ends in {t} at the latest", brkLeft: "{t} left", brkSending: "being sent …",
+      brkNotReady: "not ready", brkOpen: "open", brkCancel: "Cancel", brkAuto: "automatic", brkMusicShort: "end of music", brkBadTime: "Time is missing (HH:MM:SS)", brkSaved: "Announcements saved.", brkDiscard: "Discard the changes to the announcements?", brkDiscardGo: "Discard", brkClose: "Close", brkSave: "Save", brkAdd: "+ Announcement", brkDel: "Remove", brkInvalid: "Please correct the fields marked in red.",
+      bfLabel: "Label", bfKind: "Type", "bk.danger": "Danger", "bk.traffic": "Traffic", "bk.news": "News", "bk.other": "Other", bfMode: "Programme meanwhile", "bm.interrupt": "silent", "bm.duck": "lower underneath", bfRet: "Afterwards", "br.resume": "continue at the same position", "br.clock": "continue by the clock", "br.next": "with the next item",
+      bfIn: "Opening jingle (file)", bfBody: "Announcement (file)", bfOut: "Closing jingle (file)", bfOpen: "open end (spoken live, until “End”)", bfMax: "Maximum length (s)", bfGain: "Level (dB)", bfDuck: "Reduction (dB)", bfFade: "Fade (ms)", bfAuto: "Automatically at minute (e.g. 0,30)", bfText: "Text for the presenter",
+      brkHint: "One key triggers the announcement. Danger messages always start immediately. If a jingle is missing, the announcement starts without it.", evBreak: "Announcement", evBreakEnd: "Announcement ended",
       addSpot: "+ Spot (ad block)", target: "Segue player (target)", noTarget: "— no target —", lookahead: "Lead time (s)", state: "State",
       "st.empty": "empty", "st.loaded": "loaded", "st.running": "running", "st.finished": "finished",
       log: "Log", logId: "Log name", add: "+ Item", load: "Load log", dirty: "unloaded changes", import: "Paste JSON …", export: "Show as JSON", apply: "Apply",
@@ -182,6 +194,20 @@ const STYLE = `
   .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--bd); }
   .tabs button { min-width: 96px; font-weight: 600; } .tabs button.on { background: #2a5a8f; border-color: var(--acc); color: #fff; }
   .tabs .mk { color: var(--warn); margin-left: 4px; display: inline-block; min-width: 10px; } .tabs .cnt { color: var(--mut); margin-left: 4px; display: inline-block; min-width: 18px; } .tabs button.on .cnt { color: #cfe3ff; }
+  .brk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 10px; margin-bottom: 8px; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--bd); }
+  .brk .top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; } .brk .top b { margin-right: 6px; } .brk .top button.on { background: #2a5a8f; border-color: var(--acc); } .brk .top input { width: 90px; } .brk .top .grow { flex: 1; }
+  .brk .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; height: 128px; overflow-y: auto; align-content: start; }
+  .brk .key { height: 61px; text-align: left; color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 10px; overflow: hidden; } .brk .key .nm { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .brk .key .st { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .brk .key.danger { background: #b02a2a; } .brk .key.traffic { background: #a8621a; } .brk .key.news { background: #2f5fb0; } .brk .key.other { background: #4a4a52; } .brk .key.off { opacity: .5; } .brk .key.air { outline: 3px solid #fff; outline-offset: -3px; }
+  .brk .air { height: 168px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--bd); }
+  .brk .air.on { background: #8f1f1f; color: #fff; } .brk .air .hd { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; font-weight: 700; min-height: 22px; } .brk .air .hd span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .brk .air .hd .t { font-variant-numeric: tabular-nums; flex: none; }
+  .brk .air .mid { overflow-y: auto; font-size: 15px; line-height: 1.4; white-space: pre-wrap; } .brk .air:not(.on) .mid { font-size: 12px; } .brk .air .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .brk .air .btns button { min-height: 40px; font-size: 15px; font-weight: 700; }
+  .brk .q { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; }
+  .bdlg { position: fixed; inset: 0; z-index: 9000; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; } .bdlg > div { width: min(1000px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--bd); }
+  .bdlg .hd, .bdlg .ft { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--bd); } .bdlg .ft { border: 0; border-top: 1px solid var(--bd); } .bdlg .grow { flex: 1; } .bdlg .list { overflow-y: auto; padding: 10px 12px; }
+  .bed { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 10px; margin-bottom: 10px; border: 1px solid var(--bd); border-left: 6px solid #4a4a52; } .bed.danger { border-left-color: #b02a2a; } .bed.traffic { border-left-color: #a8621a; } .bed.news { border-left-color: #2f5fb0; }
+  .bed label { display: flex; flex-direction: column; gap: 2px; color: var(--mut); min-width: 0; } .bed .w2 { grid-column: span 2; } .bed .w4 { grid-column: 1 / -1; } .bed label.chk { flex-direction: row; align-items: center; gap: 6px; } .bed label.chk input { width: auto; } .bed textarea { min-height: 60px; font-family: inherit; } .bed :invalid { border-color: var(--err); }
+  @media (max-width: 1000px) { .brk { grid-template-columns: 1fr; } .bed { grid-template-columns: 1fr 1fr; } }
   .hk { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
   .hkkey { position: relative; min-height: 58px; padding: 6px 8px; border-radius: 0; border: 1px solid rgba(255,255,255,.2); color: #fff; text-align: left; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; }
   .hkkey .nm { font-weight: 700; font-size: 12px; text-shadow: 0 1px 2px rgba(0,0,0,.6); } .hkkey .tm { font-variant-numeric: tabular-nums; font-size: 11px; opacity: .9; }
@@ -189,7 +215,7 @@ const STYLE = `
   .hkkey.c-red { background: #b03030; } .hkkey.c-green { background: #2f8a3e; } .hkkey.c-blue { background: #2f5fb0; } .hkkey.c-orange { background: #c7731d; } .hkkey.c-purple { background: #7a3fa0; } .hkkey.c-teal { background: #1f8a86; } .hkkey.c-grey { background: #55555c; }
   /* Sendeplatz (Konsole) — feste Größen, damit nichts springt */
   .cons { display: grid; gap: 10px; margin-bottom: 10px; }
-  .c-top { display: grid; grid-template-columns: auto 1fr auto auto; gap: 18px; align-items: center; padding: 10px 14px; background: linear-gradient(90deg, #0f1522, #172033); border: 1px solid #223049; border-radius: 0; min-height: 64px; }
+  .c-top { display: grid; grid-template-columns: auto 1fr auto auto; gap: 18px; align-items: center; padding: 10px 14px; background: #0f1522; border: 1px solid #223049; border-radius: 0; min-height: 64px; }
   .c-clock { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; min-width: 150px; }
   .c-date { color: var(--mut); font-size: 12px; line-height: 1.5; } .c-show { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .c-onair { min-width: 96px; text-align: center; padding: 6px 14px; border-radius: 0; font-size: 20px; font-weight: 800; letter-spacing: .06em; text-transform: lowercase; background: #2c2c30; color: var(--mut); border: 1px solid var(--bd); }
@@ -245,6 +271,8 @@ class OmpRadioAutomationPanel extends HTMLElement {
     let dirty = false;
     let view = { state: "empty", items: [], startUnixMs: 0, nowUnixMs: 0 };
     let asRun = [];
+    // Stelle im Programm; steht während einer Unterbrechung still (kommt deshalb vom Node)
+    const elNow = () => (view.startUnixMs > 0 ? view.elapsedMs ?? view.nowUnixMs - view.startUnixMs : null);
     let lastError = "";
     let targets = [];
     let target = "";
@@ -374,7 +402,7 @@ class OmpRadioAutomationPanel extends HTMLElement {
         if (!it) { td.textContent = ""; trs[i]?.classList.remove("cur", "done"); continue; }
         const running = view.startUnixMs > 0;
         td.textContent = running ? new Date(view.startUnixMs + it.startMs).toLocaleTimeString(LOCALE) : `+${fmtMs(it.startMs)}`;
-        const el = running ? view.nowUnixMs - view.startUnixMs : null;
+        const el = running ? elNow() : null;
         trs[i]?.classList.toggle("cur", el !== null && el >= it.startMs && el < it.endMs);
         trs[i]?.classList.toggle("done", el !== null && el >= it.endMs);
       }
@@ -426,7 +454,7 @@ class OmpRadioAutomationPanel extends HTMLElement {
       if (!its.length) { tl.replaceChildren(h("p", { class: "muted" }, T("noPlan"))); return; }
       const total = Math.max(...its.map((i) => i.endMs), 1);
       const running = view.startUnixMs > 0;
-      const el = running ? view.nowUnixMs - view.startUnixMs : null;
+      const el = running ? elNow() : null;
       const pct = (ms) => `${(ms / total) * 100}%`;
       const rowsEl = its.map((i) => {
         const cur = el !== null && el >= i.startMs && el < i.endMs;
@@ -447,6 +475,10 @@ class OmpRadioAutomationPanel extends HTMLElement {
     const renderAsRun = () => {
       if (!asRun.length) { asRunEl.replaceChildren(h("span", { class: "muted" }, T("noAsRun"))); return; }
       asRunEl.replaceChildren(...asRun.slice().reverse().slice(0, 100).map((e) => {
+        if (e.event === "break") return h("div", { class: "ev" }, `${T("evBreak")}: ${e.label}${e.auto ? ` (${T("brkAuto")})` : ""}`);
+        if (e.event === "break-end") return h("div", { class: "ev" }, `${T("evBreakEnd")}: ${e.label}`);
+        if (e.event === "cart") return h("div", { class: "ev" }, `${T("hot")}: ${e.label || e.index + 1}`);
+        if (e.text && !e.event.startsWith("backtiming")) return h("div", { class: "ev" }, e.text);
         if (e.event === "autoload") return h("div", { class: "ev" }, e.text);
         if (e.event === "backtiming") return h("div", { class: "ev" }, `${T("evBack")}: ${e.text}`);
         if (e.event === "backtiming-result") return h("div", { class: "ev" }, T("evBackRes", { ms: e.residualMs }));
@@ -468,7 +500,7 @@ class OmpRadioAutomationPanel extends HTMLElement {
       const idx = (c) => { const a = c.atItem || ""; if (!a) return -1; const k = rows.findIndex((r, i) => (r.id || `e${i + 1}`) === a); return k < 0 ? rows.length : k; };
       return cards.map((c, i) => ({ c, i })).sort((a, b) => idx(a.c) - idx(b.c) || a.i - b.i).map((x) => x.c);
     };
-    const curItemId = () => { const its = view.items || []; const el = view.startUnixMs > 0 ? view.nowUnixMs - view.startUnixMs : null; const i = el === null ? -1 : its.findIndex((x) => el >= x.startMs && el < x.endMs); return i >= 0 ? its[i].id : (el === null ? "" : null); };
+    const curItemId = () => { const its = view.items || []; const el = elNow(); const i = el === null ? -1 : its.findIndex((x) => el >= x.startMs && el < x.endMs); return i >= 0 ? its[i].id : (el === null ? "" : null); };
     const renderTp = () => {
       tpScroll.style.fontSize = tpSize + "px"; tpTitle.textContent = curShow ? curShow.title : "";
       tpClock.textContent = new Date(view.nowUnixMs || Date.now()).toLocaleTimeString(LOCALE);
@@ -753,7 +785,7 @@ class OmpRadioAutomationPanel extends HTMLElement {
     const renderNow = () => {
       clockEl.textContent = new Date(view.nowUnixMs || Date.now()).toLocaleTimeString(LOCALE);
       const its = view.items || [];
-      const el = view.startUnixMs > 0 ? view.nowUnixMs - view.startUnixMs : null;
+      const el = elNow();
       const idx = el === null ? -1 : its.findIndex((i) => el >= i.startMs && el < i.endMs);
       renderCardLive(idx >= 0 ? its[idx].id : null, idx >= 0 && its[idx + 1] ? its[idx + 1].id : (idx < 0 && its.length && el !== null ? (its.find((i) => i.startMs > el) || {}).id : null), el !== null);
       if (idx < 0) { nowTitle.textContent = T("nothing"); nowSub.textContent = T("notRunning"); nowProg.style.width = "0"; nowRemain.textContent = "0:00"; const upcoming = its.length && el !== null ? its.find((i) => i.startMs > el) : null; nextEl.textContent = upcoming ? upcoming.id : T("nothing"); return; }
@@ -763,6 +795,84 @@ class OmpRadioAutomationPanel extends HTMLElement {
       nowRemain.textContent = fmtMs(it.endMs - el);
       nextEl.textContent = its[idx + 1] ? (nameOf(idx + 1) || its[idx + 1].id) : T("nothing");
     };
+
+    // ---- Meldungen: Tasten, On-Air-Anzeige, Warteliste (immer sichtbar, feste Höhe) ----
+    let brkWhen = "now", brkSig = "", brkKeys = [], brkQSig = "", brkBusy = false;
+    const brkTime = h("input", { type: "text", placeholder: "HH:MM:SS", "aria-label": T("brkAt"), onfocus: () => setWhen("at") });
+    const whenBtns = Object.fromEntries([["now", "brkNow"], ["music", "brkMusic"], ["at", "brkAt"]].map(([k, l]) => [k, h("button", { onclick: () => setWhen(k) }, T(l))]));
+    const setWhen = (k) => { brkWhen = k; for (const x in whenBtns) { whenBtns[x].classList.toggle("on", x === k); whenBtns[x].setAttribute("aria-pressed", x === k ? "true" : "false"); } };
+    const fireBreak = async (id) => {
+      const p = (view.presets || []).find((x) => x.id === id); if (!p || brkBusy) return;
+      const when = p.kind === "danger" ? "now" : brkWhen, body = { id, when };
+      if (when === "at") { const t = fixToUnix(brkTime.value); if (t === null) { show(T("brkBadTime")); return; } body.atUnixMs = t; }
+      brkBusy = true;
+      try { if (await call("fireBreak", body)) setWhen("now"); } finally { brkBusy = false; }
+      poll();
+    };
+    const brkGrid = h("div", { class: "keys" });
+    const airName = h("span"), airTime = h("span", { class: "t" }), airMid = h("div", { class: "mid" });
+    const airEnd = h("button", { onclick: async () => { await call("endBreak"); poll(); } }, T("brkEnd")), airAbort = h("button", { class: "danger", onclick: async () => { await call("abortBreak"); poll(); } }, T("brkAbort"));
+    const airBox = h("div", { class: "air", role: "status" }, h("div", { class: "hd" }, airName, airTime), airMid, h("div", { class: "btns" }, airEnd, airAbort));
+    const renderBreaks = () => {
+      const ps = view.presets || [], a = view.active, now = view.nowUnixMs || Date.now();
+      const sig = JSON.stringify(ps.map((p) => [p.id, p.label, p.kind]));
+      if (sig !== brkSig) {
+        brkSig = sig;
+        brkKeys = ps.map((p) => { const st = h("span", { class: "st" }); const btn = h("button", { class: `key ${["danger", "traffic", "news"].includes(p.kind) ? p.kind : "other"}`, onclick: () => fireBreak(p.id) }, h("span", { class: "nm" }, p.label), st); return { btn, st }; });
+        brkGrid.replaceChildren(...brkKeys.map((k) => k.btn));
+      }
+      ps.forEach((p, i) => {
+        const k = brkKeys[i];
+        k.st.textContent = !p.ready ? `${T("brkNotReady")}: ${p.problem}` : `${p.open ? T("brkOpen") : fmtMs(p.lengthMs)}${(p.autoMinutes || []).length ? " · :" + p.autoMinutes.map((m) => String(m).padStart(2, "0")).join(" :") : ""}${p.problem ? " · " + p.problem : ""}`;
+        k.btn.title = p.problem || ""; k.btn.disabled = !p.ready; k.btn.classList.toggle("air", !!a && a.label === p.label);
+      });
+      airBox.classList.toggle("on", !!a); airEnd.disabled = airAbort.disabled = !a || a.phase === "return"; if (a && a.phase === "jingleOut") airEnd.disabled = true;
+      if (a) {
+        brkQSig = "";
+        airName.textContent = `${a.label} · ${T("bp." + a.phase)}${a.delivered ? "" : " · " + T("brkSending")}`;
+        airTime.textContent = a.endUnixMs ? T("brkLeft", { t: fmtMs(a.endUnixMs - now) }) : `${T("brkSince", { t: fmtMs(now - a.startUnixMs) })}`;
+        const txt = [a.text, a.endUnixMs ? "" : T("brkMax", { t: fmtMs(a.maxUnixMs - now) })].filter(Boolean).join("\n\n");
+        if (airMid.textContent !== txt) airMid.textContent = txt;
+      } else {
+        airName.textContent = T("brkIdle"); airTime.textContent = "";
+        const q = view.pending || [], qs = JSON.stringify(q.map((x) => [x.uid, Math.round(x.atUnixMs / 1000)]));
+        if (qs !== brkQSig) {
+          brkQSig = qs;
+          airMid.replaceChildren(h("div", { class: "muted" }, q.length ? T("brkQueue") : T("brkNone")), ...q.map((x) => h("div", { class: "q" }, h("span", {}, `${new Date(x.atUnixMs).toLocaleTimeString(LOCALE)} ${x.label}${x.music ? ` (${T("brkMusicShort")})` : ""}${x.auto ? ` (${T("brkAuto")})` : ""}`), h("button", { onclick: async () => { await call("cancelBreak", { uid: x.uid }); poll(); } }, T("brkCancel")))));
+        }
+      }
+    };
+    const editBreaks = () => {
+      const draft = (view.presets || []).map(({ ready, problem, lengthMs, ...p }) => JSON.parse(JSON.stringify(p))), before = JSON.stringify(draft);
+      const list = h("div", { class: "list" }), err = h("span", { class: "bad grow" });
+      const draw = () => list.replaceChildren(...draft.map((p, i) => {
+        const inp = (key, attrs, get, set) => h("input", { ...attrs, value: get ? get(p[key]) : p[key] ?? "", oninput: (e) => { p[key] = set ? set(e.target.value) : attrs.type === "number" ? Number(e.target.value) : e.target.value; if (key === "body") e.target.classList.remove("bad"); } });
+        const sel = (key, opts, pre, fn) => { const el = h("select", { onchange: (e) => { p[key] = e.target.value; if (fn) fn(); } }, ...opts.map((o) => h("option", { value: o }, T(pre + o)))); el.value = p[key] || opts[opts.length - 1]; return el; };
+        const f = (label, el, cls) => h("label", { class: cls || "" }, T(label), el);
+        const body = inp("body", { type: "text", required: !p.open });
+        const box = h("div", { class: `bed ${p.kind}` },
+          f("bfLabel", inp("label", { type: "text", required: true, maxlength: 60 })), f("bfKind", sel("kind", ["danger", "traffic", "news", "other"], "bk.", () => { box.className = `bed ${p.kind}`; })), f("bfMode", sel("mode", ["interrupt", "duck"], "bm.")), f("bfRet", sel("return", ["resume", "clock", "next"], "br.")),
+          f("bfIn", inp("jingleIn", { type: "text" }), "w2"), f("bfOut", inp("jingleOut", { type: "text" }), "w2"), f("bfBody", body, "w2"),
+          h("label", { class: "chk w2" }, h("input", { type: "checkbox", checked: !!p.open, onchange: (e) => { p.open = e.target.checked; body.required = !p.open; } }), T("bfOpen")),
+          f("bfMax", inp("maxMs", { type: "number", min: 5, max: 3600, step: 1, required: true }, (v) => Math.round(v / 1000), (v) => Math.round(Number(v) * 1000))), f("bfGain", inp("gainDb", { type: "number", min: -60, max: 12, step: 0.5, required: true })), f("bfDuck", inp("duckDb", { type: "number", min: -60, max: 0, step: 0.5, required: true })), f("bfFade", inp("fadeMs", { type: "number", min: 0, max: 5000, step: 1, required: true })),
+          f("bfAuto", inp("autoMinutes", { type: "text", pattern: "\\s*([0-5]?\\d(\\s*,\\s*[0-5]?\\d)*)?\\s*" }, (v) => (v || []).join(","), (v) => v.split(",").map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).map(Number)), "w2"),
+          h("div", { class: "w2", style: "text-align:right;align-self:end" }, h("button", { onclick: () => { draft.splice(i, 1); draw(); } }, T("brkDel"))),
+          f("bfText", h("textarea", { maxlength: 4000, oninput: (e) => { p.text = e.target.value; } }, p.text || ""), "w4"));
+        return box;
+      }));
+      const save = h("button", { class: "primary", onclick: async () => {
+        const wrong = [...list.querySelectorAll("input")].find((x) => !x.checkValidity());
+        if (wrong) { err.textContent = T("brkInvalid"); wrong.focus(); return; }
+        err.textContent = "";
+        if (await call("setBreaks", { breaks: JSON.stringify(draft) })) { back.remove(); show(T("brkSaved"), true); poll(); }
+      } }, T("brkSave"));
+      const close = async () => { if (JSON.stringify(draft) !== before && !(await confirmDialog(T("brkDiscard"), T("brkDiscardGo")))) return; back.remove(); };
+      const back = h("div", { class: "bdlg" }, h("div", { role: "dialog", "aria-label": T("brk") }, h("div", { class: "hd" }, h("b", { class: "grow" }, T("brk")), h("button", { onclick: () => { draft.push({ id: "m" + Date.now().toString(36), label: "", kind: "other", mode: "interrupt", return: "resume", jingleIn: "", body: "", jingleOut: "", gainDb: 0, duckDb: -14, fadeMs: 300, open: true, maxMs: 180000, text: "", autoMinutes: [] }); draw(); list.scrollTop = list.scrollHeight; } }, T("brkAdd"))), list,
+        h("div", { class: "ft" }, err, h("button", { onclick: close }, T("brkClose")), save)));
+      draw(); shadow.append(back);
+    };
+    const brkBar = h("div", { class: "brk" }, h("div", {}, h("div", { class: "top" }, h("b", {}, T("brk")), whenBtns.now, whenBtns.music, whenBtns.at, brkTime, h("span", { class: "grow" }), h("button", { onclick: editBreaks, title: T("brkHint") }, T("brkEdit"))), brkGrid), airBox);
+    setWhen("now");
 
     // ---- Hotkeys ----
     let hkSig = "", hkKeys = [];
@@ -875,7 +985,7 @@ class OmpRadioAutomationPanel extends HTMLElement {
       const its = view.items || [], running = view.state === "running" && view.startUnixMs > 0;
       cOn.textContent = T(running ? "cOnAir" : "cOff"); cOn.classList.toggle("on", running);
       cAuto.textContent = autoChk.checked ? `${T("cAuto")} ${autoSt.textContent || ""}`.trim() : T("cAuto") + " —";
-      const el = running ? nowMs - view.startUnixMs : null;
+      const el = running ? elNow() : null;
       const idx = el === null ? -1 : its.findIndex((i) => el >= i.startMs && el < i.endMs);
       const nxtIdx = el === null ? (its.length ? 0 : -1) : its.findIndex((i, k) => k > idx && i.startMs > (idx >= 0 ? its[idx].startMs : el - 1) && i.startMs >= (idx >= 0 ? 0 : el));
       const valid = !dirty && its.length === rows.length;
@@ -991,9 +1101,9 @@ class OmpRadioAutomationPanel extends HTMLElement {
       tabCnt.log.textContent = asRun.length ? String(asRun.length) : "";
     };
     shadow.addEventListener("contextmenu", (e) => { if (e.target && e.target.closest && e.target.closest("button")) e.preventDefault(); });
-    shadow.append(h("style", {}, STYLE), banner, tp, head, tabBar, panes.live, panes.plan, panes.list, panes.trans, panes.mod, panes.log);
+    shadow.append(h("style", {}, STYLE), banner, tp, head, brkBar, tabBar, panes.live, panes.plan, panes.list, panes.trans, panes.mod, panes.log);
     updTabs();
-    renderRows(); renderPlan(); renderAsRun(); renderNow(); renderConsole(); renderCarts(); renderCards(); renderShowBar(); loadWeek(); refreshShows().then(async () => { const c = await api("GET", API + "/current"); if (c && c.show && c.show.status === "live" && !curShow) { showSel.value = c.show.id; await openShow(c.show.id); } });
+    renderRows(); renderPlan(); renderAsRun(); renderNow(); renderConsole(); renderCarts(); renderBreaks(); renderCards(); renderShowBar(); loadWeek(); refreshShows().then(async () => { const c = await api("GET", API + "/current"); if (c && c.show && c.show.status === "live" && !curShow) { showSel.value = c.show.id; await openShow(c.show.id); } });
 
     const loadTargets = async () => {
       try {
@@ -1027,7 +1137,7 @@ class OmpRadioAutomationPanel extends HTMLElement {
         startBtn.disabled = running || view.state === "empty" || dirty; stopBtn.disabled = !running; loadBtn.disabled = running;
         if (lastError) { banner.textContent = lastError; banner.className = "banner show"; }
         else if (banner.className === "banner show") banner.className = "banner";
-        fillTargets(); renderPlan(); renderAsRun(); renderNow(); renderConsole(); updateTimes(); if (!cartsEdit) renderCarts(); updTabs();
+        renderBreaks(); fillTargets(); renderPlan(); renderAsRun(); renderNow(); renderConsole(); updateTimes(); if (!cartsEdit) renderCarts(); updTabs();
       } catch { /* nächster Takt */ }
     };
     loadTargets().then(poll);
