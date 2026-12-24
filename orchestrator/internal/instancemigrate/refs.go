@@ -48,6 +48,8 @@ type consumerState struct {
 
 type carried struct {
 	consumers []consumerState
+	// oldIDs: alte Node-/Sender-ID → Alias.
+	oldIDs    map[string]string
 	ownParams map[string]json.RawMessage
 	// ownState: der eigene /state der migrierten Instanz (z. B. Quellenwahl eines Switchers,
 	// Programm/Preset eines Mixers) — Werte, die nicht als schreibbarer Parameter existieren.
@@ -71,6 +73,7 @@ func (s *Service) captureCarried(oldNode registry.NodeView, own bool) carried {
 	for i, sn := range oldNode.Senders {
 		toAlias[sn.ID] = fmt.Sprintf("%s%d", aliasSenderPrefix, i)
 	}
+	c.oldIDs = toAlias
 	for _, n := range s.nodes.List() {
 		if n.ID == oldNode.ID || n.APIBaseURL == "" {
 			continue
@@ -169,13 +172,95 @@ func (s *Service) restoreCarried(c carried, newNode registry.NodeView) {
 		fromAlias[fmt.Sprintf("%s%d", aliasSenderPrefix, i)] = sn.ID
 	}
 	for _, cs := range c.consumers {
-		resolved, err := mapStrings(cs.aliased, fromAlias)
-		if err != nil {
-			continue
-		}
-		if err := s.postStateVerified(cs.apiBaseURL, resolved); err != nil {
+		if err := s.restoreConsumer(cs, c.oldIDs, fromAlias); err != nil {
 			slog.Warn("instancemigrate: Referenzen im Nachbar-Node nicht wiederhergestellt", "node", cs.apiBaseURL, "error", err)
 		}
+	}
+}
+
+// restoreConsumer trägt die neuen IDs in den AKTUELLEN Zustand eines laufenden Nachbarn ein. Bis Kap. 127 wurde der vor dem
+// Stopp erfasste Zustand komplett zurückgespielt: hatte die Sendeautomation inzwischen geschnitten, nahm das den Schnitt zurück.
+func (s *Service) restoreConsumer(cs consumerState, oldIDs, fromAlias map[string]string) error {
+	var captured interface{}
+	if err := json.Unmarshal(cs.aliased, &captured); err != nil {
+		return err
+	}
+	var lastErr error
+	for attempt := 1; attempt <= restoreRetries; attempt++ {
+		if attempt > 1 {
+			time.Sleep(restoreRetryDelay)
+		}
+		raw, err := getJSON(s.client(), cs.apiBaseURL+"/state")
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		var current interface{}
+		if err := json.Unmarshal(raw, &current); err != nil {
+			return err
+		}
+		merged := mergeRefs(captured, current, oldIDs, fromAlias)
+		if reflect.DeepEqual(merged, current) {
+			return nil
+		}
+		body, err := json.Marshal(merged)
+		if err != nil {
+			return err
+		}
+		if err := s.send(http.MethodPost, cs.apiBaseURL+"/state", body); err != nil {
+			lastErr = err
+			continue
+		}
+		lastErr = fmt.Errorf("neue Quelle noch nicht übernommen (Registry-/Flow-Verzögerung)")
+		time.Sleep(200 * time.Millisecond)
+		if raw, err = getJSON(s.client(), cs.apiBaseURL+"/state"); err == nil && json.Unmarshal(raw, &current) == nil &&
+			reflect.DeepEqual(mergeRefs(captured, current, oldIDs, fromAlias), current) {
+			return nil
+		}
+	}
+	return lastErr
+}
+
+// mergeRefs liefert current mit den neuen IDs: überall, wo noch eine alte ID steht, und dort, wo vor dem Stopp eine stand und
+// der Node die verschwundene Quelle inzwischen fallen ließ (leer). Alles andere bleibt, wie es jetzt ist.
+func mergeRefs(captured, current interface{}, oldIDs, fromAlias map[string]string) interface{} {
+	resolve := func(alias string) (string, bool) {
+		id, ok := fromAlias[alias]
+		return id, ok
+	}
+	if was, ok := captured.(string); ok {
+		if id, isRef := resolve(was); isRef && (current == nil || current == "") {
+			return id
+		}
+	}
+	switch cur := current.(type) {
+	case string:
+		if alias, ok := oldIDs[cur]; ok {
+			if id, ok := resolve(alias); ok {
+				return id
+			}
+		}
+		return cur
+	case []interface{}:
+		was, _ := captured.([]interface{})
+		out := make([]interface{}, len(cur))
+		for i, e := range cur {
+			var w interface{}
+			if len(was) == len(cur) {
+				w = was[i]
+			}
+			out[i] = mergeRefs(w, e, oldIDs, fromAlias)
+		}
+		return out
+	case map[string]interface{}:
+		was, _ := captured.(map[string]interface{})
+		out := make(map[string]interface{}, len(cur))
+		for k, e := range cur {
+			out[k] = mergeRefs(was[k], e, oldIDs, fromAlias)
+		}
+		return out
+	default:
+		return current
 	}
 }
 
