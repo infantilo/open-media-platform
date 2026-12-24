@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
 
 const (
@@ -49,8 +50,10 @@ type consumerState struct {
 type carried struct {
 	consumers []consumerState
 	// oldIDs: alte Node-/Sender-ID → Alias.
-	oldIDs    map[string]string
-	ownParams map[string]json.RawMessage
+	oldIDs map[string]string
+	// oldSenders: Sender der alten Instanz in der Reihenfolge der Aliasse.
+	oldSenders []registry.SenderView
+	ownParams  map[string]json.RawMessage
 	// ownState: der eigene /state der migrierten Instanz (z. B. Quellenwahl eines Switchers,
 	// Programm/Preset eines Mixers) — Werte, die nicht als schreibbarer Parameter existieren.
 	ownState json.RawMessage
@@ -73,7 +76,7 @@ func (s *Service) captureCarried(oldNode registry.NodeView, own bool) carried {
 	for i, sn := range oldNode.Senders {
 		toAlias[sn.ID] = fmt.Sprintf("%s%d", aliasSenderPrefix, i)
 	}
-	c.oldIDs = toAlias
+	c.oldIDs, c.oldSenders = toAlias, oldNode.Senders
 	for _, n := range s.nodes.List() {
 		if n.ID == oldNode.ID || n.APIBaseURL == "" {
 			continue
@@ -117,10 +120,7 @@ func (s *Service) restoreOwnState(c carried, newNode registry.NodeView) registry
 	if len(c.ownState) == 0 || newNode.APIBaseURL == "" {
 		return newNode
 	}
-	fromAlias := map[string]string{aliasNodePrefix: newNode.ID}
-	for i, sn := range newNode.Senders {
-		fromAlias[fmt.Sprintf("%s%d", aliasSenderPrefix, i)] = sn.ID
-	}
+	fromAlias := c.successors(newNode)
 	resolved, err := mapStrings(c.ownState, fromAlias)
 	if err != nil {
 		return newNode
@@ -129,6 +129,24 @@ func (s *Service) restoreOwnState(c carried, newNode registry.NodeView) registry
 		slog.Warn("instancemigrate: eigener Zustand nicht wiederhergestellt", "node", newNode.APIBaseURL, "error", err)
 	}
 	return newNode
+}
+
+// successors liefert Alias → ID an der neuen Instanz. Zugeordnet wird nach Format und Label: die Registry liefert die Sender in
+// wechselnder Reihenfolge (zuletzt Gemeldetes zuerst), nach der Position gerieten die Tongruppen durcheinander.
+func (c carried) successors(newNode registry.NodeView) map[string]string {
+	out := map[string]string{aliasNodePrefix: newNode.ID}
+	for _, p := range workflows.SenderPairs(c.oldSenders, newNode.Senders) {
+		out[c.oldIDs[p[0]]] = p[1]
+	}
+	return out
+}
+
+// awaitSenders wartet (bis 10 s), bis der Node so viele Sender gemeldet hat.
+func (s *Service) awaitSenders(node registry.NodeView, want int) registry.NodeView {
+	if want <= 0 {
+		return node
+	}
+	return s.awaitEdgePorts(node, []edgeRef{{side: "output", index: want - 1}})
 }
 
 // awaitEdgePorts wartet (bis 10 s), bis der neue Node so viele Sender/Receiver registriert hat, wie
@@ -167,10 +185,12 @@ func (s *Service) restoreCarried(c carried, newNode registry.NodeView) {
 			}
 		}
 	}
-	fromAlias := map[string]string{aliasNodePrefix: newNode.ID}
-	for i, sn := range newNode.Senders {
-		fromAlias[fmt.Sprintf("%s%d", aliasSenderPrefix, i)] = sn.ID
+	// Ein Node meldet sich, bevor alle seine Sender da sind (die Tongruppen eines Players kommen nach dem Bild): auf die alte
+	// Anzahl warten, sonst behielten die Nachbarn für die noch fehlenden ihre toten IDs (Kap. 127).
+	if len(c.consumers) > 0 {
+		newNode = s.awaitSenders(newNode, len(c.oldIDs)-1)
 	}
+	fromAlias := c.successors(newNode)
 	for _, cs := range c.consumers {
 		if err := s.restoreConsumer(cs, c.oldIDs, fromAlias); err != nil {
 			slog.Warn("instancemigrate: Referenzen im Nachbar-Node nicht wiederhergestellt", "node", cs.apiBaseURL, "error", err)
@@ -201,7 +221,7 @@ func (s *Service) restoreConsumer(cs consumerState, oldIDs, fromAlias map[string
 		}
 		merged := mergeRefs(captured, current, oldIDs, fromAlias)
 		if reflect.DeepEqual(merged, current) {
-			return nil
+			return unresolvedRefs(captured, current, oldIDs, fromAlias)
 		}
 		body, err := json.Marshal(merged)
 		if err != nil {
@@ -215,10 +235,32 @@ func (s *Service) restoreConsumer(cs consumerState, oldIDs, fromAlias map[string
 		time.Sleep(200 * time.Millisecond)
 		if raw, err = getJSON(s.client(), cs.apiBaseURL+"/state"); err == nil && json.Unmarshal(raw, &current) == nil &&
 			reflect.DeepEqual(mergeRefs(captured, current, oldIDs, fromAlias), current) {
-			return nil
+			return unresolvedRefs(captured, current, oldIDs, fromAlias)
 		}
 	}
 	return lastErr
+}
+
+// unresolvedRefs meldet Referenzen auf Sender, für die es an der neuen Instanz keinen Nachfolger gibt.
+func unresolvedRefs(captured, current interface{}, oldIDs, fromAlias map[string]string) error {
+	same := make(map[string]string, len(oldIDs))
+	for _, alias := range oldIDs {
+		same[alias] = alias
+	}
+	raw, err := json.Marshal(mergeRefs(captured, current, oldIDs, same))
+	if err != nil {
+		return err
+	}
+	open := 0
+	for alias := range same {
+		if _, ok := fromAlias[alias]; !ok && bytes.Contains(raw, []byte(`"`+alias+`"`)) {
+			open++
+		}
+	}
+	if open > 0 {
+		return fmt.Errorf("%d Quelle(n) ohne Nachfolger: die neue Instanz meldet weniger Sender als die alte", open)
+	}
+	return nil
 }
 
 // mergeRefs liefert current mit den neuen IDs: überall, wo noch eine alte ID steht, und dort, wo vor dem Stopp eine stand und
