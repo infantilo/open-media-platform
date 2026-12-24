@@ -71,6 +71,16 @@ pub fn groups_from_doc(doc: &Value) -> Vec<Group> {
         .collect()
 }
 
+/// Kanäle, die diese Einrichtung angelegt hat (am Namen erkennbar), deren Quelle aber leer ist oder nicht mehr existiert —
+/// etwa nach dem Neustart eines Players. Sie werden neu verbunden; eine vom Bediener gewählte, vorhandene Quelle bleibt.
+pub fn plan_repair(groups: &[Group], players: &[Player], existing: &[Existing], known: &[String]) -> Vec<Wanted> {
+    plan(groups, players, &[])
+        .into_iter()
+        .filter(|w| existing.iter().any(|e| e.label == w.label && e.source != w.sender_id && !known.contains(&e.source)))
+        .filter(|w| existing.iter().all(|e| e.source != w.sender_id))
+        .collect()
+}
+
 /// Welche Kanäle fehlen noch? Reihenfolge: je Player alle Gruppen in Dokumentreihenfolge.
 pub fn plan(groups: &[Group], players: &[Player], existing: &[Existing]) -> Vec<Wanted> {
     let mut taken_sources: Vec<&str> = existing.iter().map(|e| e.source.as_str()).filter(|s| !s.is_empty()).collect();
@@ -158,6 +168,15 @@ mod tests {
         p.senders.push(PlayerSender { id: "dolby".into(), label: "Dolby E".into(), tags: vec!["role.dolbye".into()] });
         let w = plan(&groups(), &[p], &[]);
         assert!(w.iter().any(|w| w.label == "Player A Dolby E" && w.sender_id == "dolby"));
+    }
+
+    #[test]
+    fn channels_with_a_lost_source_are_reconnected() {
+        let ex = |label: &str, source: &str| Existing { label: label.into(), source: source.into() };
+        let ex = [ex("Player A Stereo Originalton", ""), ex("Player B Stereo Originalton", "alt"), ex("Player A Stereo Programmton", "Mikrofon")];
+        let known = ["Mikrofon".to_string()];
+        let r = plan_repair(&groups(), &[player("Player A", "na"), player("Player B", "nb")], &ex, &known);
+        assert_eq!(r.iter().map(|w| w.label.as_str()).collect::<Vec<_>>(), ["Player A Stereo Originalton", "Player B Stereo Originalton"]);
     }
 
     #[test]

@@ -222,7 +222,7 @@ fn main_from_list(list: &ForeignList, cfg: &MapConfig, now: i64) -> crate::paral
             }
         })
         .collect();
-    crate::parallel::Main { on_air: !current.is_empty(), current, events }
+    crate::parallel::Main { on_air: !current.is_empty(), delay_ms: 0, current, events }
 }
 
 /// Nimmt ein Item auf Sendung (Einstieg bzw. Folgen bei „Hold“). Scheitert es, bleibt es als „wartet auf TAKE“ stehen.

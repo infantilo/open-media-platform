@@ -131,6 +131,8 @@ pub struct OnOutput {
     pub title: String,
     pub since_ms: i64,
     pub player_node: Option<String>,
+    /// Geladene Live-Quelle (Sender-ID), sonst leer.
+    pub sender: String,
     /// Hier ist die Ersatzdatei zu Ende (UTC ms), soweit bekannt.
     pub clip_end_ms: Option<i64>,
     pub fallback: bool,
@@ -158,6 +160,8 @@ pub struct MainEvent {
 #[serde(rename_all = "camelCase", default)]
 pub struct Main {
     pub on_air: bool,
+    /// Laufzeit des Mischers im Hauptkanal (ms), 0 = unbekannt.
+    pub delay_ms: i64,
     /// Schlüssel des laufenden Events.
     pub current: String,
     pub events: Vec<MainEvent>,
@@ -392,13 +396,14 @@ pub fn feed(state: &AutomationState, now_ms: i64) -> Main {
     let held = !state.playlist.on_air() && state.held_cue.is_some();
     let shown = if held { state.last_live_item_id.as_ref().and_then(|id| state.playlist.index_of(id)) } else { state.playlist.current_index() };
     let on_air = state.playlist.on_air() || held;
-    let Some(cur) = shown.filter(|_| on_air) else {
-        return Main { on_air: false, ..Default::default() };
-    };
-    let from = cur.saturating_sub(40);
-    let base = if state.cut_utc_ms != 0 { state.cut_utc_ms } else { state.onair_since.map_or(now_ms, |s| now_ms - s.elapsed().as_millis() as i64) };
+    // Vor der Sendung: der Ablauf ist schon da (Zuordnungen vorbereiten, Fehlendes melden), Zeiten gibt es ab dem ersten festen Beginn.
+    let cur = shown.unwrap_or(0);
+    let from = if on_air { cur.saturating_sub(40) } else { cur };
+    let first = if on_air { cur } else { (cur..items.len()).find(|i| items.get(*i).and_then(|id| state.metadata.get(id)).is_some_and(|m| m.start_type == StartType::Fixtime)).unwrap_or(items.len()) };
+    let anchor = items.get(first).filter(|_| !on_air).and_then(|id| state.metadata.get(id)).and_then(crate::fixtime_target_utc_ms);
+    let base = if let Some(a) = anchor { a } else if state.cut_utc_ms != 0 { state.cut_utc_ms } else { state.onair_since.map_or(now_ms, |s| now_ms - s.elapsed().as_millis() as i64) };
     let meta = |i: usize| items.get(i).and_then(|id| state.metadata.get(id));
-    let inputs: Vec<crate::schedule::PlanInput> = (cur..items.len())
+    let inputs: Vec<crate::schedule::PlanInput> = (first..items.len())
         .take(300)
         .filter_map(|i| {
             meta(i).map(|m| crate::schedule::PlanInput {
@@ -413,7 +418,7 @@ pub fn feed(state: &AutomationState, now_ms: i64) -> Main {
     // Bereits Gelaufenes rückwärts gerechnet (Ende = Beginn des nächsten).
     let mut past = base;
     let mut starts = starts;
-    for i in (from..cur).rev() {
+    for i in (from..cur).rev().filter(|_| on_air) {
         let Some(d) = meta(i).map(|m| m.duration_ms).filter(|d| *d > 0) else { break };
         past -= d as i64;
         starts.insert(items[i].clone(), Some(past));
@@ -434,7 +439,7 @@ pub fn feed(state: &AutomationState, now_ms: i64) -> Main {
                 title: m.label.clone(),
                 media: of("name").filter(|_| !live).unwrap_or(media),
                 live,
-                start_ms: if i == cur { Some(base) } else { starts.get(&items[i]).copied().flatten() },
+                start_ms: if i == cur && on_air { Some(base) } else { starts.get(&items[i]).copied().flatten() },
                 duration_ms: m.duration_ms as i64,
                 hold: m.duration_ms == 0 || m.media_ref.end_type == "manual" || (i == cur && (held || state.playlist.mode() == crate::Mode::Hold)) || meta(i + 1).is_some_and(|n| n.start_type == StartType::Manual),
                 mark_start: matches!(m.media_ref.parallel_mark.as_str(), "start" | "both"),
@@ -442,8 +447,8 @@ pub fn feed(state: &AutomationState, now_ms: i64) -> Main {
             })
         })
         .collect::<Vec<_>>();
-    let current = events.get(cur - from).map(|e| e.key.clone()).unwrap_or_default();
-    Main { on_air: true, current, events }
+    let current = events.get(cur - from).filter(|_| on_air).map(|e| e.key.clone()).unwrap_or_default();
+    Main { on_air, delay_ms: state.mixer_delay_ms, current, events }
 }
 
 /// Kurzkennung eines Ablaufs: ändert sie sich, lohnt das Holen des ganzen.
@@ -459,18 +464,11 @@ fn media_check<'a>(state: &'a AutomationState) -> impl Fn(&str) -> Option<String
         let (kind, v) = spec.split_once(':')?;
         match kind {
             "file" | "image" if !state.media_library.is_empty() && !state.media_library.iter().any(|f| f == v) => Some(format!("Datei {v} fehlt am Player")),
-            "live" => match crate::idle_media(spec, &state.available_sources) {
-                Some(ItemMedia::Live { sender_id }) => {
-                    let known = state.sources.iter().find(|s| s.sender_id == sender_id || s.label.eq_ignore_ascii_case(v));
-                    let listed = state.available_sources.iter().any(|s| s["senderId"].as_str() == Some(sender_id.as_str()));
-                    match known {
-                        Some(s) if s.online => None,
-                        Some(_) => Some(format!("Quelle {v} ist offline")),
-                        None if listed || (state.sources.is_empty() && state.available_sources.is_empty()) => None,
-                        None => Some(format!("Quelle {v} nicht gefunden")),
-                    }
-                }
-                _ => Some(format!("Quelle {v} ungültig")),
+            "live" => match live_source(state, v) {
+                Some((_, true)) => None,
+                Some(_) => Some(format!("Quelle {v} ist offline")),
+                None if state.sources.is_empty() && state.available_sources.is_empty() => None,
+                None => Some(format!("Quelle {v} nicht gefunden")),
             },
             _ => None,
         }
@@ -480,11 +478,19 @@ fn media_check<'a>(state: &'a AutomationState) -> impl Fn(&str) -> Option<String
 fn media_of(state: &AutomationState, spec: &str) -> Option<ItemMedia> {
     let spec = if spec == MAIN { state.parallel.config.main_source.as_str() } else { spec };
     if let Some(name) = spec.strip_prefix("live:")
-        && let Some(s) = state.sources.iter().find(|s| s.online && (s.sender_id == name || s.label.eq_ignore_ascii_case(name)))
+        && let Some((sender_id, _)) = live_source(state, name)
     {
-        return Some(ItemMedia::Live { sender_id: s.sender_id.clone() });
+        return Some(ItemMedia::Live { sender_id });
     }
-    crate::idle_media(spec, &state.available_sources)
+    crate::idle_media(spec, &[])
+}
+
+/// Live-Quelle zu einem Namen, wie ihn die Auswahlliste zeigt („Node · Sender“), oder zur Sender-ID; dazu, ob sie erreichbar ist.
+fn live_source(state: &AutomationState, name: &str) -> Option<(String, bool)> {
+    let list = crate::selectable_live_sources(state);
+    let hit = |s: &&Value| s["senderId"].as_str() == Some(name) || crate::source_name(s).eq_ignore_ascii_case(name.trim());
+    let found = list.iter().filter(hit).max_by_key(|s| s["online"].as_bool() != Some(false))?;
+    Some((found["senderId"].as_str()?.to_string(), found["online"].as_bool() != Some(false)))
 }
 
 fn valid_spec(s: &str, words: &[&str]) -> bool {
@@ -639,14 +645,26 @@ struct Decision {
     note: String,
 }
 
+/// Einstellungen mit der gemessenen Laufzeit: der Beitrag des Hauptkanals kommt hier später an, als er dort geschaltet wurde
+/// (Mischer dort, Live-Eingang hier). Ohne sie stünde nach einem gesperrten Abschnitt noch dessen Ende im Bild.
+fn timed(state: &AutomationState, main: &Main) -> Saved {
+    let mut s = state.parallel.clone();
+    s.config.main_delay_ms += main.delay_ms + state.live_delay_ms;
+    s
+}
+
 fn decide(state: &mut AutomationState, now: i64) -> Decision {
     let (timeline, inside, mut warnings, on_air) = match &state.parallel_live.main {
         Some(m) if m.on_air => {
             let check = media_check(state);
-            let (t, i, w) = build(m, &state.parallel, now, &check);
+            let (t, i, w) = build(m, &timed(state, m), now, &check);
             (t, i, w, true)
         }
-        Some(_) => (Vec::new(), BTreeSet::new(), Vec::new(), false),
+        // Noch nicht auf Sendung: der Ablauf zeigt schon, was fehlt.
+        Some(m) => {
+            let (t, i, w) = build(m, &timed(state, m), now, &media_check(state));
+            (t, i, w, false)
+        }
         None => (Vec::new(), state.parallel.inside.clone(), Vec::new(), true),
     };
     let known = state.parallel_live.main.is_some();
@@ -755,6 +773,9 @@ fn tick(store: &AutomationStore) {
         Channel::B => state.player_b_node_id.clone(),
     };
     let same = !ended && state.parallel_live.current.as_ref().is_some_and(|c| c.identity == identity && (c.player_node == node || node.is_none()));
+    // Die Quelle wurde neu gestartet und hat eine neue Sender-ID: neu aufschalten, sonst bliebe der Ausgang schwarz.
+    let sender = d.seg.spec.strip_prefix("live:").and_then(|n| live_source(&state, n)).map(|(id, _)| id).unwrap_or_default();
+    let same = same && (sender.is_empty() || state.parallel_live.current.as_ref().is_some_and(|c| c.sender == sender || c.fallback));
     if same {
         // Titel nachziehen, wenn die Ausgabe über Eventgrenzen durchläuft.
         if let Some(c) = state.parallel_live.current.as_mut() {
@@ -783,6 +804,7 @@ fn tick(store: &AutomationStore) {
                 identity,
                 spec: d.seg.spec.clone(),
                 title: d.seg.title.clone(),
+                sender: d.seg.spec.strip_prefix("live:").and_then(|n| live_source(&state, n)).map(|(id, _)| id).unwrap_or_default(),
                 since_ms: d.at_ms,
                 player_node: match state.live_channel {
                     Channel::A => state.player_a_node_id.clone(),
@@ -929,7 +951,7 @@ mod tests {
         MainEvent { key: key.into(), title: key.to_uppercase(), media: format!("m_{key}"), start_ms: Some(start), duration_ms: dur, mark_start: marks.contains('+'), mark_stop: marks.contains('-'), ..Default::default() }
     }
     fn main(current: &str, events: Vec<MainEvent>) -> Main {
-        Main { on_air: true, current: current.into(), events }
+        Main { on_air: true, delay_ms: 0, current: current.into(), events }
     }
     fn saved() -> Saved {
         Saved { config: Config { enabled: true, clip_template: "{name}_B.mxf".into(), notice: "image:tafel.png".into(), evergreen: "live:Studio".into(), guard_ms: 0, ..Default::default() }, ..Default::default() }

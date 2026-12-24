@@ -724,6 +724,9 @@ struct AutomationState {
     /// mehr angesprochenen Kanals an.
     media_library: Vec<String>,
     available_sources: Vec<Value>,
+    /// Signallaufzeiten für den Parallelkanal: Mischer am Programmausgang und Live-Eingang des Kanal-Players (ms).
+    mixer_delay_ms: i64,
+    live_delay_ms: i64,
     /// Kapitel 27 / A4: Audio-Spiegel der Kanal-Player (Discovery-Tick): zuletzt
     /// aufgelöster Plan je Kanal (`audioPlan`), Zielgruppen und wählbare Vorlagen.
     audio_plan_a: Value,
@@ -840,6 +843,8 @@ struct AutomationState {
     foreign: foreign::apply::SyncState,
     /// Kap. 127: dieser Channel folgt als Parallelkanal einem Hauptkanal.
     parallel: parallel::Saved,
+    /// Namen der verwendeten Live-Quellen (Sender-ID → Node, Sender), s. [`heal_live`].
+    live_names: std::collections::BTreeMap<String, (String, String)>,
     parallel_live: parallel::Live,
     /// Kap. 127: Player-Node, auf dem das laufende Event liegt (Rückholung nach dessen Ausfall/Neustart, `onair_watch_loop`).
     onair_player_node: Option<String>,
@@ -877,6 +882,8 @@ impl AutomationState {
             discovered_labels: Vec::new(),
             media_library: Vec::new(),
             available_sources: Vec::new(),
+            mixer_delay_ms: 0,
+            live_delay_ms: 0,
             audio_plan_a: Value::Null,
             audio_plan_b: Value::Null,
             audio_groups: Value::Array(vec![]),
@@ -885,6 +892,7 @@ impl AutomationState {
             last_live_item_id: None,
             carts: Vec::new(),
             foreign: Default::default(),
+            live_names: Default::default(),
             parallel: Default::default(),
             parallel_live: Default::default(),
             onair_player_node: None,
@@ -1370,7 +1378,7 @@ impl AutomationStore {
             state.onair_since = None;
             state.asrun.end(chrono::Utc::now().timestamp_millis(), "COMPLETED", "Playlist-Ende");
             // Idle-Quelle statt stehendem letzten Bild, wenn eine konfiguriert ist (Fehler nur melden, Liste ist ohnehin zu Ende).
-            if let (Some(media), Some(mixer_node_id)) = (idle_media(&state.idle_source, &state.available_sources), state.mixer_node_id.clone()) {
+            if let (Some(media), Some(mixer_node_id)) = (idle_media(&state.idle_source, &selectable_live_sources(&state)), state.mixer_node_id.clone()) {
                 let idle = ItemMeta {
                     label: "IDLE".to_string(),
                     media,
@@ -1664,7 +1672,7 @@ impl AutomationStore {
             .ok_or("Ziel-Mixer nicht aufgelöst (targetMixerLabel unbekannt/noch nicht gestartet)")?;
         let black = ItemMeta {
             label: "STOP".to_string(),
-            media: idle_media(&state.idle_source, &state.available_sources).unwrap_or(ItemMedia::TestPattern { pattern: "black".to_string(), tone_frequency: 0.0 }),
+            media: idle_media(&state.idle_source, &selectable_live_sources(&state)).unwrap_or(ItemMedia::TestPattern { pattern: "black".to_string(), tone_frequency: 0.0 }),
             duration_ms: 0,
             start_type: StartType::default(),
             fixtime_hms: None,
@@ -2532,6 +2540,52 @@ impl AutomationStore {
     }
 }
 
+/// Eine neu gestartete Quelle meldet sich mit neuer Sender-ID. Events, die sie fest gewählt haben, werden über den Namen
+/// nachgezogen — nur wenn genau eine erreichbare Quelle so heißt. `true`, wenn das laufende Event betroffen ist.
+fn heal_live(state: &mut AutomationState) -> bool {
+    let used: std::collections::BTreeSet<String> = state
+        .metadata
+        .values()
+        .chain(state.carts.iter().map(|c| &c.1))
+        .filter_map(|m| if let ItemMedia::Live { sender_id } = &m.media { Some(sender_id.clone()) } else { None })
+        .collect();
+    state.live_names.retain(|id, _| used.contains(id));
+    let mut renamed: Vec<(String, String)> = Vec::new();
+    for id in used {
+        if let Some(s) = state.sources.iter().find(|s| s.sender_id == id) {
+            let name = (s.node_label.clone(), s.label.clone());
+            state.live_names.insert(id.clone(), name);
+            if s.online {
+                continue;
+            }
+        }
+        let Some((node, label)) = state.live_names.get(&id).cloned() else { continue };
+        let mut same = state.sources.iter().filter(|s| s.online && s.sender_id != id && s.node_label == node && s.label == label);
+        if let (Some(new), None) = (same.next(), same.next()) {
+            renamed.push((id, new.sender_id.clone()));
+        }
+    }
+    if renamed.is_empty() {
+        return false;
+    }
+    let running = state.playlist.current_index().filter(|_| state.playlist.on_air()).and_then(|i| state.playlist.items().get(i)).cloned();
+    let mut on_air = false;
+    for (id, m) in state.metadata.iter_mut().chain(state.carts.iter_mut().map(|c| (&c.0, &mut c.1))) {
+        if let ItemMedia::Live { sender_id } = &mut m.media
+            && let Some((_, new)) = renamed.iter().find(|(old, _)| old == sender_id)
+        {
+            *sender_id = new.clone();
+            on_air |= running.as_ref() == Some(id);
+        }
+    }
+    for (old, new) in renamed {
+        if let Some(name) = state.live_names.remove(&old) {
+            state.live_names.insert(new, name);
+        }
+    }
+    on_air
+}
+
 /// Datei-Event, das um `offset` ms versetzt beginnt (Einstieg, Rückkehr nach einer Unterbrechung). Andere Medien haben keine
 /// Position und bleiben, wie sie sind.
 fn with_offset(meta: &ItemMeta, offset_ms: u64) -> ItemMeta {
@@ -2578,7 +2632,7 @@ fn medium_missing(state: &AutomationState, meta: &ItemMeta) -> bool {
 fn substitute_meta(state: &AutomationState, meta: &ItemMeta) -> ItemMeta {
     let filler = Some(state.default_filler.trim()).filter(|f| !f.is_empty() && state.media_library.iter().any(|m| m == f));
     let mut out = meta.clone();
-    (out.media, out.label) = match (filler, idle_media(&state.idle_source, &state.available_sources)) {
+    (out.media, out.label) = match (filler, idle_media(&state.idle_source, &selectable_live_sources(&state))) {
         (Some(f), _) => (ItemMedia::File { path: f.to_string() }, format!("Filler {f}")),
         (None, Some(m)) => (m, "Idle-Quelle".to_string()),
         (None, None) => (ItemMedia::TestPattern { pattern: "black".to_string(), tone_frequency: 0.0 }, "Schwarz".to_string()),
@@ -3235,6 +3289,11 @@ fn load_onto_channel(store: &AutomationStore, node_id: &str, meta: &ItemMeta, ho
 /// Idle-Quelle aus `art:wert` (leer/ungültig = None → Schwarz).
 /// Live-Quellen werden über den Anzeigenamen gespeichert (Sender-IDs ändern sich bei jedem Start) und hier gegen die
 /// aktuell bekannten Quellen aufgelöst; eine direkte Sender-ID gilt weiter.
+/// Name einer Quelle aus der Auswahlliste, ohne den Zusatz für nicht erreichbare.
+fn source_name(s: &Value) -> &str {
+    s["label"].as_str().unwrap_or("").trim_end_matches(" (offline)")
+}
+
 fn idle_media(spec: &str, sources: &[Value]) -> Option<ItemMedia> {
     let (kind, value) = spec.split_once(':')?;
     let value = value.trim();
@@ -3247,7 +3306,7 @@ fn idle_media(spec: &str, sources: &[Value]) -> Option<ItemMedia> {
             let id = sources
                 .iter()
                 .find(|s| field(s, "senderId").as_deref() == Some(value))
-                .or_else(|| sources.iter().find(|s| field(s, "label").is_some_and(|l| l.eq_ignore_ascii_case(value))))
+                .or_else(|| sources.iter().find(|s| source_name(s).eq_ignore_ascii_case(value)))
                 .and_then(|s| field(s, "senderId"))
                 .unwrap_or_else(|| value.to_string());
             Some(ItemMedia::Live { sender_id: id })
@@ -3432,7 +3491,8 @@ fn release_old_channel(store: &AutomationStore, state: &AutomationState, live: C
             u64::from(effective_rate_frames(store, rate_frames)) * 1000 * fr.den / fr.num.max(1)
         }
     };
-    let wait = Duration::from_millis(lead_ms + transition_ms + 500);
+    // Der Mischer schaltet um die Leselatenz des Eingangs später (höchstens 1 s).
+    let wait = Duration::from_millis(lead_ms + transition_ms + 1_100);
     let generation = store.load_gen.load(std::sync::atomic::Ordering::SeqCst);
     let load_gen = store.load_gen.clone();
     let client = store.proxy_client(old);
@@ -6037,8 +6097,17 @@ fn setup_audio_mixer(store: &AutomationStore) -> Result<String, String> {
             })
             .unwrap_or_default())
     };
-    let existing: Vec<mixersetup::Existing> = read_channels()?.into_iter().map(|(_, e)| e).collect();
+    let found = read_channels()?;
+    let existing: Vec<mixersetup::Existing> = found.iter().map(|(_, e)| e.clone()).collect();
     let wanted = mixersetup::plan(&groups, &players, &existing);
+    let known: Vec<String> = nodes.iter().filter_map(|n| n["senders"].as_array()).flatten().filter_map(|s| s["id"].as_str().map(str::to_string)).collect();
+    let mut repaired = 0;
+    for w in mixersetup::plan_repair(&groups, &players, &existing, &known) {
+        let Some((id, _)) = found.iter().find(|(_, e)| e.label == w.label) else { continue };
+        client.invoke(&format!("channel.{id}.setSource"), serde_json::json!({"senderId": w.sender_id})).map_err(|e| e.to_string())?;
+        client.invoke(&format!("channel.{id}.setFollow"), serde_json::json!({"targetNodeId": w.follow_node_id, "mode": "cut"})).map_err(|e| e.to_string())?;
+        repaired += 1;
+    }
     let mut done = 0;
     for w in &wanted {
         client.invoke("addChannel", serde_json::json!({"label": w.label})).map_err(|e| e.to_string())?;
@@ -6048,7 +6117,7 @@ fn setup_audio_mixer(store: &AutomationStore) -> Result<String, String> {
         client.invoke(&format!("channel.{id}.setFollow"), serde_json::json!({"targetNodeId": w.follow_node_id, "mode": "cut"})).map_err(|e| e.to_string())?;
         done += 1;
     }
-    Ok(format!("Audiomischer: {done} Kanal/Kanäle angelegt, {} bereits vorhanden", existing.len()))
+    Ok(format!("Audiomischer: {done} Kanal/Kanäle angelegt, {repaired} neu verbunden, {} bereits vorhanden", existing.len()))
 }
 
 /// Heftet im verbundenen Bildmischer die Video-Sender beider Player an (Tasten für PGM/PST). Additiv:
@@ -6191,7 +6260,7 @@ async fn discovery_loop(store: Arc<AutomationStore>) {
                         if state.onair_since.is_none()
                             && !state.parallel.config.enabled
                             && state.active_cart.is_none()
-                            && idle_media(&state.idle_source, &state.available_sources).is_some() =>
+                            && idle_media(&state.idle_source, &selectable_live_sources(&state)).is_some() =>
                     {
                         let key = format!("{m}|{a}|{b}");
                         (state.idle_start_done.as_deref() != Some(key.as_str())).then(|| (key, m.clone()))
@@ -6245,7 +6314,19 @@ async fn discovery_loop(store: Arc<AutomationStore>) {
         {
             let (url, auth) = (store.orchestrator_url.clone(), store.auth.clone());
             if let Ok(Ok(sources)) = tokio::task::spawn_blocking(move || remote::fetch_sources(&url, &auth)).await {
-                store.state.lock().expect("lock poisoned").sources = sources;
+                let recover = {
+                    let mut state = store.state.lock().expect("lock poisoned");
+                    state.sources = sources;
+                    heal_live(&mut state).then_some(state.child_epoch)
+                };
+                if let Some(epoch) = recover {
+                    let st2 = store.clone();
+                    match tokio::task::spawn_blocking(move || st2.do_recover(epoch)).await {
+                        Ok(Ok(())) => store.report("Live-Quelle des laufenden Events wurde neu gestartet — neu aufgeschaltet".to_string()),
+                        Ok(Err(e)) => store.report(format!("Live-Quelle des laufenden Events wurde neu gestartet, Aufschalten gescheitert: {e}")),
+                        Err(e) => store.report(format!("Aufschalten abgestürzt: {e}")),
+                    }
+                }
             }
         }
         let player_a_node_id_for_media = {
@@ -6309,6 +6390,18 @@ async fn discovery_loop(store: Arc<AutomationStore>) {
             None => Value::Null,
         };
         store.state.lock().expect("lock poisoned").audio_plan_b = plan_b;
+        // Laufzeiten: der letzte bekannte Wert bleibt, solange gerade kein Live-Eingang offen ist.
+        let (mixer, player) = {
+            let s = store.state.lock().expect("lock poisoned");
+            (s.mixer_node_id.clone(), if s.live_channel == Channel::A { s.player_a_node_id.clone() } else { s.player_b_node_id.clone() })
+        };
+        let store2 = store.clone();
+        let read = move |id: Option<String>, name: &str| id.and_then(|id| store2.proxy_client(id).get_param(name).ok()).and_then(|v| v.as_i64()).filter(|v| (1..=2_000).contains(v));
+        if let Ok((m, l)) = tokio::task::spawn_blocking(move || (read(mixer, "programDelayMs"), read(player, "liveDelayMs"))).await {
+            let mut s = store.state.lock().expect("lock poisoned");
+            s.mixer_delay_ms = m.unwrap_or(s.mixer_delay_ms);
+            s.live_delay_ms = l.unwrap_or(s.live_delay_ms);
+        }
     }
 }
 
@@ -7628,6 +7721,33 @@ mod availability_tests {
         let media_library = vec!["clip.mp4".to_string()];
         assert!(item_is_available(&file_item("clip.mp4"), &media_library, &[], &[]));
         assert!(!item_is_available(&file_item("missing.mp4"), &media_library, &[], &[]));
+    }
+
+    #[test]
+    fn restarted_live_source_is_followed_by_name() {
+        let mut st = AutomationState::new(String::new(), String::new(), String::new(), String::new());
+        let src = |id: &str, online: bool| -> omp_resolver::Source {
+            serde_json::from_value(serde_json::json!({"senderId": id, "label": "Sender 1", "nodeLabel": "Studio", "online": online})).unwrap()
+        };
+        let live = |st: &AutomationState| match &st.metadata["a"].media {
+            ItemMedia::Live { sender_id } => sender_id.clone(),
+            _ => unreachable!(),
+        };
+        let meta: ItemMeta = live_item("alt");
+        st.metadata.insert("a".into(), meta);
+        st.sources = vec![src("alt", true)];
+        assert!(!heal_live(&mut st));
+        // Weg, aber noch kein Nachfolger; dann zwei gleichnamige: nichts raten.
+        st.sources = vec![];
+        heal_live(&mut st);
+        assert_eq!(live(&st), "alt");
+        st.sources = vec![src("n1", true), src("n2", true)];
+        heal_live(&mut st);
+        assert_eq!(live(&st), "alt");
+        st.sources = vec![src("alt", false), src("neu", true)];
+        heal_live(&mut st);
+        assert_eq!(live(&st), "neu");
+        assert_eq!(st.live_names.keys().collect::<Vec<_>>(), ["neu"]);
     }
 
     #[test]

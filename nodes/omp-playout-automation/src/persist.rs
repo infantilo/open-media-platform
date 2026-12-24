@@ -105,6 +105,9 @@ pub struct Snapshot {
     /// Kap. 127: Parallelkanal (Einstellungen, Zuordnungen, Handbetrieb).
     #[serde(default)]
     pub parallel: crate::parallel::Saved,
+    /// Kap. 127: Namen der verwendeten Live-Quellen (Sender-ID → Node, Sender), s. `heal_live`.
+    #[serde(default)]
+    pub live_names: std::collections::BTreeMap<String, (String, String)>,
 }
 
 /// Bedienbare Einstellungen, die einen Neustart überleben müssen (nicht nur Playlist und Ziel-Labels).
@@ -215,6 +218,7 @@ pub fn build_snapshot(state: &AutomationState, since_cache: &mut SinceCache, now
         plugins: crate::hooks::capture(),
         foreign: state.foreign.clone(),
         parallel: state.parallel.clone(),
+        live_names: state.live_names.clone(),
         config: Some(SnapConfig {
             target_audio_mixer_label: state.target_audio_mixer_label.clone(),
             ad_enabled: state.ad.enabled,
@@ -266,6 +270,7 @@ pub fn apply_snapshot(state: &mut AutomationState, snap: Snapshot, now_utc_ms: i
     state.next_cart_seq = state.next_cart_seq.max(snap.next_cart_seq);
     state.foreign = snap.foreign.clone();
     state.parallel = snap.parallel.clone();
+    state.live_names = snap.live_names.clone();
     state.live_channel = if snap.live_channel == "b" { Channel::B } else { Channel::A };
     state.cart_follow = snap.carts.iter().filter(|c| !c.follow.is_empty()).map(|c| (c.id.clone(), c.follow.clone())).collect();
     state.carts = snap.carts.into_iter().map(|c| (c.id, c.meta)).collect();
