@@ -481,6 +481,9 @@ struct AudioMixerStore {
     /// Per `takeAt` bereits geplante AFV-Schaltungen (Quell-Node, Zustand, Zeitpunkt): das später
     /// eintreffende Tally-Ereignis desselben Takes darf die Rampe nicht noch einmal anstoßen.
     afv_scheduled: Mutex<HashMap<(String, bool), std::time::Instant>>,
+    /// Vorhaltezeit (ms) aller Kanäle und darüber hinaus je Quell-Node (Kap. 127): der Ton erscheint so spät wie das Bild am
+    /// Bildmischer.
+    input_latency: Mutex<(u64, HashMap<String, u64>)>,
     /// Zuletzt wirksamer Tally-Zustand je Video-Node — damit AFV beim Wiedereinschalten sofort dem Bild folgt.
     afv_on: Mutex<HashMap<String, bool>>,
     /// Kanäle, deren Quelle beim Wiederherstellen noch nicht da war: sie bleiben still, bis die Quelle erscheint.
@@ -562,6 +565,7 @@ impl ParamStore for AudioMixerStore {
                 range: None,
                 readonly: true,
             },
+            ParamSpec { name: "inputLatencyMs".to_string(), kind: ParamType::Number, unit: Some("ms".to_string()), range: None, readonly: true },
             // JSON-Array [{id,label}], gleiche Array-Ausnahme wie
             // "crosspoint.inputs" bei omp-video-mixer-me (C10).
             ParamSpec {
@@ -730,6 +734,13 @@ impl ParamStore for AudioMixerStore {
                 args: vec![
                     MethodArg { name: "source".to_string(), kind: ParamType::String },
                     MethodArg { name: "givers".to_string(), kind: ParamType::String },
+                ],
+            },
+            MethodSpec {
+                name: "setInputLatency".to_string(),
+                args: vec![
+                    MethodArg { name: "ms".to_string(), kind: ParamType::Number },
+                    MethodArg { name: "source".to_string(), kind: ParamType::String },
                 ],
             },
             MethodSpec {
@@ -1175,6 +1186,9 @@ impl ParamStore for AudioMixerStore {
     }
 
     fn get(&self, name: &str) -> Option<Value> {
+        if name == "inputLatencyMs" {
+            return Some(serde_json::json!(self.input_latency.lock().expect("lock poisoned").0));
+        }
         if name == "handoverPending" {
             return Some(serde_json::json!(self.handover_pending.load(Ordering::Acquire) > 0));
         }
@@ -1307,6 +1321,7 @@ impl ParamStore for AudioMixerStore {
     fn invoke(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
         let result = self.invoke_inner(name, args);
         if result.is_ok() {
+            self.apply_input_latency();
             // Jede erfolgreiche Änderung kann Gruppen/Regeln/Kanalzuordnung
             // berühren — Engine-Konfiguration neu aufbauen (billig).
             self.sync_engine();
@@ -1498,6 +1513,18 @@ impl AudioMixerStore {
             .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(3));
         if !echo {
             self.afv_follow_at(node_id, on, 0);
+        }
+    }
+
+    fn apply_input_latency(&self) {
+        let nodes = self.source_nodes();
+        let l = self.input_latency.lock().expect("lock poisoned").clone();
+        if l.0 == 0 && l.1.is_empty() {
+            return;
+        }
+        for c in self.channels.lock().expect("lock poisoned").iter() {
+            let own = nodes.get(&c.source).and_then(|n| l.1.get(n)).copied().unwrap_or(0);
+            self.pipeline.set_min_latency(c.id.clone(), own.max(l.0));
         }
     }
 
@@ -1937,6 +1964,18 @@ impl AudioMixerStore {
 
     fn invoke_inner(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
         match name {
+            // Mit `source` (Node-ID) nur für Kanäle dieser Quelle, sonst für alle.
+            "setInputLatency" => {
+                let ms = args.get("ms").and_then(Value::as_f64).filter(|v| (0.0..=MAX_INPUT_LATENCY_MS).contains(v)).ok_or(InvokeError::Unknown)? as u64;
+                let mut l = self.input_latency.lock().expect("lock poisoned");
+                match args.get("source").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                    Some(node) => {
+                        l.1.insert(node.to_string(), ms);
+                    }
+                    None => l.0 = ms,
+                }
+                Ok(())
+            }
             "addChannel" => {
                 let label = args
                     .get("label")
@@ -3303,6 +3342,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         auto_channels: AtomicBool::new(true),
         auto_seen: Mutex::new(BTreeSet::new()),
         afv_scheduled: Mutex::new(HashMap::new()),
+        input_latency: Mutex::default(),
         waiting: Mutex::new(BTreeSet::new()),
         afv_on: Mutex::new(HashMap::new()),
         pipeline: pipeline_handle.clone(),
@@ -4067,6 +4107,9 @@ async fn discovery_loop(
         }
     }
 }
+
+/// Größte einstellbare Vorhaltezeit: die Warteschlange eines Eingangs fasst 1,2 s.
+const MAX_INPUT_LATENCY_MS: f64 = 1000.0;
 
 #[cfg(test)]
 mod tests {

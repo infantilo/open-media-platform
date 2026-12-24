@@ -199,6 +199,16 @@ impl LatencyTracker {
         self.latency_periods * self.period_ns
     }
 
+    /// Mindestlatenz im Betrieb ändern. Eine kleinere wirkt über das gewöhnliche Verkleinern, eine größere sofort.
+    pub fn set_min_ns(&mut self, ns: u64) {
+        self.min_periods = ns.div_ceil(self.period_ns.max(1)).clamp(1, self.max_periods);
+        if self.latency_periods < self.min_periods {
+            self.latency_periods = self.min_periods;
+            self.window.clear();
+            self.comfortable_streak = 0;
+        }
+    }
+
     /// Nötige Perioden, damit ein Grain mit diesem Verzug noch mit einer
     /// halben Periode Reserve rechtzeitig ist.
     fn needed_periods(&self, lag_ns: i64) -> u64 {
@@ -297,6 +307,24 @@ impl<T> DelayLine<T> {
 mod delay_line_tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn mindestlatenz_im_betrieb() {
+        let mut t = LatencyTracker::new(40_000_000, 1, 1, 25);
+        t.set_min_ns(200_000_000);
+        assert_eq!(t.latency_periods, 5);
+        // Unter der Mindestlatenz wird nie verkleinert.
+        t.unseen = true;
+        for _ in 0..200 {
+            t.observe(5_000_000);
+        }
+        assert_eq!(t.latency_periods, 5);
+        t.set_min_ns(40_000_000);
+        for _ in 0..200 {
+            t.observe(5_000_000);
+        }
+        assert!(t.latency_periods < 5, "{}", t.latency_periods);
+    }
 
     #[test]
     fn gibt_erst_bei_faelligkeit_und_in_reihenfolge_aus() {

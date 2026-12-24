@@ -892,6 +892,8 @@ pub struct ChannelShared {
     afv_at: AtomicU64,
     /// Lesezustand des Eingangs: seine Latenz verschiebt den Zeitstempel im Mischer gegen den Ursprung des Tons.
     pub input: std::sync::Mutex<Option<std::sync::Arc<omp_mediaio::mxl::GateStats>>>,
+    /// Vorgegebene Mindest-Leselatenz (ns, Kap. 127); 0 = keine.
+    pub min_latency_ns: AtomicU64,
     /// Aux-Sends dieses Kanals (Schlüssel = Aux-ID).
     sends: std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<SendShared>>>,
 }
@@ -1057,6 +1059,15 @@ impl ChannelShared {
         self.input.lock().expect("lock poisoned").as_ref().map_or(0, |g| g.latency_ns.load(Ordering::Relaxed))
     }
 
+    /// Vorgabe an den Leser weiterreichen (je Block: der Eingang kann gewechselt haben). Ein geschlossener Kanal ist unhörbar,
+    /// seine Latenz darf zügig sinken.
+    pub fn steer_input(&self) {
+        if let Some(g) = self.input.lock().expect("lock poisoned").as_ref() {
+            g.min_ns.store(self.min_latency_ns.load(Ordering::Relaxed), Ordering::Relaxed);
+            g.idle.store(!self.afv_is_open(), Ordering::Relaxed);
+        }
+    }
+
     pub fn new() -> Self {
         ChannelShared {
             params: std::sync::Mutex::new(ProcParams::default()),
@@ -1076,6 +1087,7 @@ impl ChannelShared {
             afv_ver: AtomicU64::new(0),
             afv_at: AtomicU64::new(0),
             input: std::sync::Mutex::new(None),
+            min_latency_ns: AtomicU64::new(0),
             sends: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
     }

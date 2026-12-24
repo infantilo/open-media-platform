@@ -269,6 +269,17 @@ impl ParamStore for MixerStore {
                     range: None,
                     readonly: true,
                 }))
+                .chain(["inputLatencyMs", "inputDelays", "takePending"].into_iter().map(|n| ParamSpec {
+                    name: n.to_string(),
+                    kind: match n {
+                        "inputLatencyMs" => ParamType::Number,
+                        "takePending" => ParamType::Boolean,
+                        _ => ParamType::String,
+                    },
+                    unit: (n == "inputLatencyMs").then(|| "ms".to_string()),
+                    range: None,
+                    readonly: true,
+                }))
                 .chain(std::iter::once(ParamSpec {
                     name: "takeAtLog".to_string(),
                     kind: ParamType::String,
@@ -304,6 +315,10 @@ impl ParamStore for MixerStore {
                 }))
                 .chain([
                     MethodSpec {
+                        name: "setInputLatency".to_string(),
+                        args: vec![MethodArg { name: "ms".to_string(), kind: ParamType::Number }],
+                    },
+                    MethodSpec {
                         name: "source.rename".to_string(),
                         args: vec![
                             MethodArg { name: "senderId".to_string(), kind: ParamType::String },
@@ -333,6 +348,16 @@ impl ParamStore for MixerStore {
         }
         if name == "programDelayMs" {
             return Some(serde_json::json!(crate::pipeline::program_delay_ms()));
+        }
+        if name == "inputLatencyMs" {
+            return Some(serde_json::json!(crate::pipeline::input_latency_ms()));
+        }
+        if name == "inputDelays" {
+            return Some(serde_json::json!(crate::pipeline::input_delays_json()));
+        }
+        // Ein geplanter Wechsel wartet auf das erste Bild seiner Quelle.
+        if name == "takePending" {
+            return Some(serde_json::json!(crate::pipeline::take_pending()));
         }
         if name == "takeAtLog" {
             return Some(serde_json::json!(crate::pipeline::take_at_log_json()));
@@ -575,6 +600,10 @@ fn level_method_specs(level_count: usize, level: usize) -> Vec<MethodSpec> {
                 name: "senderId".to_string(),
                 kind: ParamType::String,
             }],
+        },
+        MethodSpec {
+            name: n("crosspoint.holdProgram"),
+            args: vec![MethodArg { name: "until".to_string(), kind: ParamType::Number }],
         },
         MethodSpec {
             name: n("crosspoint.autoTrans"),
@@ -913,6 +942,13 @@ fn force_arg(args: &serde_json::Map<String, Value>) -> bool {
     args.get("force").and_then(Value::as_bool) == Some(true)
 }
 
+/// Optional `oldUntil` (TAI ns): ab diesem Bild zeigt die bisherige Quelle nichts Neues mehr, auch wenn der Schnitt später kommt.
+fn hold_old_arg(store: &MixerStore, level: usize, args: &serde_json::Map<String, Value>) {
+    if let Some(until) = args.get("oldUntil").and_then(Value::as_u64).filter(|v| *v > 0) {
+        store.pipeline.hold_old(level, until);
+    }
+}
+
 fn take_at_arg(args: &serde_json::Map<String, Value>) -> Option<u64> {
     args.get("takeAt").and_then(Value::as_u64).filter(|v| *v > 0)
 }
@@ -945,6 +981,12 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
             .map(|v| v as u64)
             .ok_or(InvokeError::Unknown)?;
         store.pipeline.set_output_delay(0, frames);
+        return Ok(());
+    }
+    // Vorhaltezeit aller Eingänge: Bild- und Tonmischer mit gleicher Vorgabe geben Bild und Ton gleich spät aus (Kap. 127).
+    if name == "setInputLatency" {
+        let ms = args.get("ms").and_then(Value::as_f64).filter(|v| (0.0..=pipeline::MAX_INPUT_LATENCY_MS as f64).contains(v)).ok_or(InvokeError::Unknown)?;
+        pipeline::set_input_latency_ms(ms as u64);
         return Ok(());
     }
     if name == "source.rename" {
@@ -985,7 +1027,14 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
             store.pipeline.select_preset(level, selected);
             Ok(())
         }
+        // Notbremse des Parallelkanals: das Programm bleibt ab diesem Bild (`until`, TAI ns) stehen, bis der nächste Wechsel kommt.
+        "crosspoint.holdProgram" => {
+            let until = args.get("until").and_then(Value::as_u64).ok_or(InvokeError::Unknown)?;
+            store.pipeline.hold_old(level, until);
+            Ok(())
+        }
         "crosspoint.cut" => {
+            hold_old_arg(store, level, args);
             store.pipeline.cut_at(level, take_at_arg(args), force_arg(args));
             Ok(())
         }
@@ -995,6 +1044,7 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
                 .and_then(Value::as_str)
                 .ok_or(InvokeError::Unknown)?;
             let selected = if sender_id.is_empty() { None } else { Some(sender_id.to_string()) };
+            hold_old_arg(store, level, args);
             store.pipeline.take_at(level, selected, take_at_arg(args));
             Ok(())
         }

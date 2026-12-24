@@ -66,7 +66,7 @@ fn load_peer() {
     let index_now = || ctx.ns_to_index(ctx.now_ns(), RATE.0, RATE.1).unwrap();
     let mut log = std::io::BufWriter::new(std::fs::File::create(std::env::var("OMP_LOAD_LOG").unwrap()).unwrap());
     let mut reader = None;
-    let (mut wrote, mut read) = (index_now(), 0u64);
+    let (mut wrote, mut read) = (vec![index_now(); writers.len()], 0u64);
     let mut last_seen = Instant::now();
     let stop = std::env::var("OMP_LOAD_STOP").unwrap();
     let center = (h as usize / 2) * (w as usize).div_ceil(48) * 128 + (w as usize / 2 / 6) * 16;
@@ -74,20 +74,26 @@ fn load_peer() {
     // Stürzt der Mischer ab, endet auch die Gegenstelle.
     while !std::path::Path::new(&stop).exists() && std::os::unix::process::parent_id() == parent {
         let now = index_now();
-        while wrote < now {
-            wrote += 1;
-            let key_paused = std::path::Path::new(&format!("{stop}.key")).exists();
-            for (i, gw) in writers.iter().enumerate() {
-                if i >= SOURCES && key_paused {
+        let key_paused = std::path::Path::new(&format!("{stop}.key")).exists();
+        for (i, gw) in writers.iter().enumerate() {
+            // `Rig::source`: Schreibverzug in Bildern und erstes Bild (ein gehaltener Clip liefert vorher nichts).
+            let (delay, from) = std::fs::read_to_string(format!("{stop}.s{i}"))
+                .ok()
+                .and_then(|t| t.split_once(' ').and_then(|(d, f)| Some((d.parse::<u64>().ok()?, f.parse::<u64>().ok()?))))
+                .unwrap_or((0, 0));
+            while wrote[i] + delay < now {
+                wrote[i] += 1;
+                let n = wrote[i];
+                if (i >= SOURCES && key_paused) || n < from {
                     continue;
                 }
                 let words = match i {
                     // Fill: weiß; Key: halbdeckend
                     i if i == SOURCES => v210_words(940, 512, 512),
                     i if i > SOURCES => v210_words(502, 512, 512),
-                    _ => v210_words(100 + (wrote % 16) as u32 * 48, CHROMA[i].0, CHROMA[i].1),
+                    _ => v210_words(100 + (n % 16) as u32 * 48, CHROMA[i].0, CHROMA[i].1),
                 };
-                let mut g = gw.open_grain(wrote).expect("open_grain");
+                let mut g = gw.open_grain(n).expect("open_grain");
                 g.payload_mut().chunks_exact_mut(16).for_each(|c| c.copy_from_slice(&words));
                 let n = g.total_slices();
                 g.commit(n).expect("commit");
@@ -191,6 +197,8 @@ impl Rig {
     fn start() -> Rig {
         gst::init().unwrap();
         let (width, height) = size();
+        // OMP_LOAD_FLOOR_MS: Vorhaltezeit wie im Playout (`setInputLatency`).
+        pipeline::set_input_latency_ms(std::env::var("OMP_LOAD_FLOOR_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
         let domain = format!("/dev/shm/omp-load-{}", std::process::id());
         std::fs::create_dir_all(&domain).unwrap();
         let (log, stop) = (format!("{domain}.log"), format!("{domain}.stop"));
@@ -251,6 +259,13 @@ impl Rig {
     fn index(&self) -> u64 {
         self.ctx.ns_to_index(self.ctx.now_ns(), RATE.0, RATE.1).unwrap()
     }
+
+    /// Quelle `i` schreibt ab jetzt mit `delay` Bildern Verzug und erst ab Bild `from`.
+    fn source(&self, i: usize, delay: u64, from: u64) {
+        let file = format!("{}.s{i}", self.stop);
+        std::fs::write(format!("{file}.neu"), format!("{delay} {from}")).unwrap();
+        std::fs::rename(format!("{file}.neu"), file).unwrap();
+    }
 }
 
 impl Drop for Rig {
@@ -263,6 +278,9 @@ impl Drop for Rig {
         let _ = self.peer.wait();
         for f in [&self.log, &self.stop, &format!("{}.key", self.stop)] {
             let _ = std::fs::remove_file(f);
+        }
+        for i in 0..SOURCES {
+            let _ = std::fs::remove_file(format!("{}.s{i}", self.stop));
         }
         let _ = std::fs::remove_dir_all(&self.domain);
     }
@@ -368,4 +386,125 @@ fn load_cut_is_clean() {
         assert_eq!((black, old_after), (0, 0));
     }
     println!("längster Umschnitt: {worst} Bilder");
+}
+
+/// Geplanter Schnitt (`takeAt`) zwischen Quellen mit verschiedenem und wechselndem Schreibverzug: das Bild `takeAt` der neuen Quelle
+/// ist das erste nach dem Schnitt, danach erscheint kein altes mehr (Kap. 127, F1).
+#[test]
+#[ignore = "geplanter Umschnitt mit echter Pipeline (braucht libmxl)"]
+fn load_planned_cut_is_exact() {
+    let rig = Rig::start();
+    rig.h.take(0, Some("s0".into()));
+    std::thread::sleep(Duration::from_secs(4));
+    // (alter Verzug, neuer Verzug, neuer Verzug ändert sich 200 ms vor dem Schnitt auf, Ziel ist ein gehaltener Clip)
+    let cases: [(u64, u64, u64, bool); 12] = [
+        (0, 0, 0, true),
+        (0, 0, 0, false),
+        (8, 0, 0, true),
+        (8, 0, 0, false),
+        (12, 1, 1, false),
+        (0, 8, 8, false),
+        (0, 8, 8, true),
+        (0, 1, 8, false),
+        (4, 1, 6, false),
+        (12, 8, 0, false),
+        (12, 12, 12, false),
+        (12, 0, 5, true),
+    ];
+    let mut bad = 0;
+    let rounds: usize = std::env::var("OMP_LOAD_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    for (i, (old_d, new_d, then_d, held)) in cases.iter().cycle().take(cases.len() * rounds).enumerate() {
+        let (old, target) = (i % SOURCES, (i + 1) % SOURCES);
+        rig.source(old, *old_d, 0);
+        rig.source(target, *new_d, if *held { u64::MAX } else { 0 });
+        std::thread::sleep(Duration::from_millis(2500));
+        let at = rig.index() + 25;
+        if *held {
+            rig.source(target, *new_d, at);
+        }
+        rig.h.take_at(0, Some(format!("s{target}")), rig.ctx.index_to_ns(at, RATE.0, RATE.1));
+        std::thread::sleep(Duration::from_millis(800));
+        rig.source(target, *then_d, if *held { at } else { 0 });
+        std::thread::sleep(Duration::from_millis(2400));
+        let rows = rows(&rig.log, at - 20);
+        let who = |r: &[i64; 5]| (0..SOURCES).find(|s| (r[2] - CHROMA[*s].0 as i64).abs() < 40 && (r[3] - CHROMA[*s].1 as i64).abs() < 40 && r[1] >= 80);
+        let num = |r: &[i64; 5]| ((r[1] - 100 + 24).max(0) / 48) % 16;
+        let mut runs: Vec<(Option<usize>, usize, i64)> = Vec::new();
+        for r in &rows {
+            match runs.last_mut() {
+                Some(l) if l.0 == who(r) => l.1 += 1,
+                _ => runs.push((who(r), 1, r[0] - at as i64)),
+            }
+        }
+        let first = rows.iter().find(|r| who(r) == Some(target)).map(|r| (num(r) - (at % 16) as i64 + 8).rem_euclid(16) - 8);
+        let last_old = rows.iter().rev().find(|r| who(r) == Some(old)).map(|r| (num(r) - (at % 16) as i64 + 8).rem_euclid(16) - 8);
+        let gaps: i64 = rows.windows(2).map(|p| p[1][0] - p[0][0] - 1).sum();
+        // Nummern der ersten neuen Bilder relativ zu `takeAt`: 0, 1, 2 … ist richtig.
+        let seq: Vec<i64> = rows.iter().filter(|r| who(r) == Some(target)).take(12).map(|r| (num(r) - (at % 16) as i64 + 8).rem_euclid(16) - 8).collect();
+        let clean = runs.len() == 2 && runs[1].0 == Some(target) && seq.first().is_some_and(|n| (0..=2).contains(n));
+        bad += usize::from(!clean);
+        println!(
+            "Schnitt {i:2} Verzug {old_d}→{new_d}/{then_d} {}: {} erstes neues Bild {first:?}, letztes altes {last_old:?}, fehlend {gaps}, größter Verzug {} ms{}",
+            if *held { "Clip" } else { "live" },
+            if clean { "sauber," } else { "UNSAUBER," },
+            rows.iter().map(|r| r[4]).max().unwrap_or(0),
+            if clean { String::new() } else { format!(" {runs:?} {seq:?}") }
+        );
+    }
+    assert_eq!(bad, 0, "Schnitte mit altem, schwarzem oder fremdem Bild");
+}
+
+/// `oldUntil`: ab diesem Bild zeigt der Ausgang nichts Neues mehr von der alten Quelle, auch wenn der Schnitt später kommt. Dazu dicht
+/// aufeinanderfolgende geplante Schnitte (jeder muss ankommen).
+#[test]
+#[ignore = "geplanter Umschnitt mit echter Pipeline (braucht libmxl)"]
+fn load_old_source_stops_in_time() {
+    let rig = Rig::start();
+    rig.h.take(0, Some("s0".into()));
+    std::thread::sleep(Duration::from_secs(4));
+    let who = |r: &[i64; 5]| (0..SOURCES).find(|s| (r[2] - CHROMA[*s].0 as i64).abs() < 40 && (r[3] - CHROMA[*s].1 as i64).abs() < 40 && r[1] >= 80);
+    let num = |r: &[i64; 5]| ((r[1] - 100 + 24).max(0) / 48) % 16;
+    let ns = |i: u64| rig.ctx.index_to_ns(i, RATE.0, RATE.1);
+    for (i, delay) in [0u64, 8, 0, 8].into_iter().enumerate() {
+        let (old, target) = (i % SOURCES, (i + 1) % SOURCES);
+        rig.source(old, 0, 0);
+        rig.source(target, delay, 0);
+        std::thread::sleep(Duration::from_millis(2500));
+        let at = rig.index() + 25;
+        let until = at - 4;
+        rig.h.hold_old(0, ns(until).unwrap());
+        rig.h.take_at(0, Some(format!("s{target}")), ns(at));
+        std::thread::sleep(Duration::from_millis(3200));
+        let rows = rows(&rig.log, at - 12);
+        let last_old = rows.iter().rev().find(|r| who(r) == Some(old)).map(|r| (num(r) - (until % 16) as i64 + 8).rem_euclid(16) - 8);
+        let first = rows.iter().find(|r| who(r) == Some(target)).map(|r| (num(r) - (at % 16) as i64 + 8).rem_euclid(16) - 8);
+        println!("oldUntil, Verzug {delay}: letztes altes Bild {last_old:?} (erlaubt -1), erstes neues {first:?}");
+        assert!(last_old.is_some_and(|n| n < 0), "{last_old:?}");
+        assert!(matches!(first, Some(0..=2)), "{first:?}");
+    }
+    for i in 0..SOURCES {
+        rig.source(i, 0, 0);
+    }
+    std::thread::sleep(Duration::from_millis(2500));
+    let start = rig.index() + 20;
+    // 0,8 s Abstand: der Vordergrund ist beim nächsten Schnitt womöglich noch nicht nachgezogen.
+    let cuts: Vec<(u64, usize)> = (0..8).map(|k| (start + k * 20, (k as usize + 1) % SOURCES)).collect();
+    for (at, target) in &cuts {
+        while rig.index() + 11 < *at {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        rig.h.take_at(0, Some(format!("s{target}")), ns(*at));
+    }
+    std::thread::sleep(Duration::from_millis(2500));
+    let rows = rows(&rig.log, start);
+    let mut runs: Vec<(Option<usize>, i64)> = Vec::new();
+    for r in &rows {
+        if runs.last().is_none_or(|l| l.0 != who(r)) {
+            runs.push((who(r), r[0] - start as i64));
+        }
+    }
+    println!("dichte Schnitte: {runs:?}");
+    let want: Vec<Option<usize>> = cuts.iter().map(|c| Some(c.1)).collect();
+    let got: Vec<Option<usize>> = runs.iter().map(|r| r.0).skip_while(|r| *r != want[0]).collect();
+    assert_eq!(got, want);
 }

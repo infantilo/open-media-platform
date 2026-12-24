@@ -165,6 +165,11 @@ enum Command {
         frames: u64,
         at_tai_ns: u64,
     },
+    /// Mindest-Leselatenz des Kanals (ms, 0 = keine Vorgabe).
+    SetMinLatency {
+        id: String,
+        ms: u64,
+    },
     SetProc {
         id: String,
         params: dsp::ProcParams,
@@ -289,6 +294,10 @@ impl PipelineHandle {
             frames: ramp_ms * SAMPLE_RATE as u64 / 1000,
             at_tai_ns,
         });
+    }
+
+    pub fn set_min_latency(&self, id: String, ms: u64) {
+        let _ = self.commands.send(Command::SetMinLatency { id, ms });
     }
 
     pub fn set_mute(&self, id: String, muted: bool) {
@@ -654,6 +663,7 @@ fn add_channel_branch(
                 let (stage, afv, scratch) = &mut *guard;
                 let target = shared.main_gain();
                 let pts = buffer.pts();
+                shared.steer_input();
                 with_f32_samples(buffer.make_mut(), scratch, |samples| {
                     stage.process(samples, target);
                     afv.process_at(samples, &shared, &|| buffer_tai(pad, pts).map(|t| t.saturating_sub(shared.input_latency_ns())));
@@ -2002,6 +2012,9 @@ pub fn run(
                 at_tai_ns,
             }) => {
                 shared_for(&active, &id).set_afv_at(open, frames, at_tai_ns);
+            }
+            Ok(Command::SetMinLatency { id, ms }) => {
+                shared_for(&active, &id).min_latency_ns.store(ms * 1_000_000, Ordering::Relaxed);
             }
             Ok(Command::SetMute { id, muted }) => {
                 shared_for(&active, &id)

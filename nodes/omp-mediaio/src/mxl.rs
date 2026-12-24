@@ -170,6 +170,11 @@ pub struct GateStats {
     pub timeouts: AtomicU64,
     /// Leselatenz: so viel später als sein Zeitstempel läuft ein Bild/Block durch die Pipeline (ns, 0 = noch nichts gelesen).
     pub latency_ns: AtomicU64,
+    /// Mindest-Leselatenz (ns), vom Node im Betrieb einstellbar; 0 = keine Vorgabe. Mit einer gemeinsamen Vorgabe liegen alle
+    /// Eingänge gleich spät — Voraussetzung für einen festen Bild/Ton-Bezug (Kap. 127).
+    pub min_ns: AtomicU64,
+    /// Der Eingang wird gerade nicht gezeigt bzw. nicht gehört: die Latenz darf zügig sinken.
+    pub idle: AtomicBool,
 }
 
 impl GateStats {
@@ -2599,6 +2604,16 @@ fn named_thread(name: &str, run: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// Wo ein Leser (wieder) einsteigt: am Schreibkopf, wenn die Quelle später schreibt als ihre Etiketten sagen, sonst beim Index
+/// der Uhr. Mit dem Uhr-Index wartete er bei einer Quelle mit z. B. 320 ms Verzug ebenso lange auf „jetzt“ und ließ alle Bilder
+/// bis dahin aus. Ein Kopf von vor mehr als `recent` Schritten gehört zu einem stehenden Fluss.
+fn resume_index(current: u64, head: Option<u64>, recent: u64) -> u64 {
+    match head {
+        Some(h) if h < current && current - h <= recent => h,
+        _ => current,
+    }
+}
+
 enum IndexPts {
     Push(u64),
     Skip,
@@ -2726,6 +2741,8 @@ fn read_loop(
     let mut last_pts: Option<u64> = None;
     let dbg = mxl_debug();
     let mut last_ok = std::time::Instant::now();
+    // Nach einer Pause der Quelle noch kein Bild gelesen (s. `min_ns`).
+    let mut restarted = false;
     let mut st = [0u32; 8]; // ok, mismatch, skip, notplaying, toolate, tooearly, pusherr, other
     let mut st_t = std::time::Instant::now();
     while running.load(Ordering::Relaxed) {
@@ -2757,6 +2774,7 @@ fn read_loop(
         if read_result.is_ok() {
             last_ok = std::time::Instant::now();
         }
+        restarted |= paused;
         match read_result {
             Ok(grain) => {
                 // Nach einer Pause des Schreibers (Player lädt den nächsten Clip) kann der Leser hinter dem Kopf liegen. Den Rückstand
@@ -2789,12 +2807,21 @@ fn read_loop(
                     index += 1;
                     continue;
                 }
+                // Neu angelaufener Fluss: die Latenz neu bestimmen statt die des vorigen Beitrags mitzuschleppen.
+                let min_ns = gate_stat.stats.min_ns.load(Ordering::Relaxed);
+                if min_ns != 0 && restarted {
+                    latency = None;
+                }
+                restarted = false;
                 if let Some(t) = latency.as_mut() {
-                    t.unseen = hold.load(Ordering::Relaxed);
+                    if min_ns != 0 {
+                        t.set_min_ns(min_ns);
+                    }
+                    t.unseen = hold.load(Ordering::Relaxed) || gate_stat.stats.idle.load(Ordering::Relaxed);
                     gate_stat.stats.latency_ns.store(t.effective_ns, Ordering::Relaxed);
                 }
                 let pts = if timebase {
-                    match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, Default::default()) {
+                    match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, crate::timebase::Tolerance { min_latency_ns: min_ns, slack_ns: 0 }) {
                         IndexPts::Push(pts) => Some(pts),
                         IndexPts::Skip => {
                             st[2] += 1;
@@ -2910,7 +2937,8 @@ fn read_loop(
                 // dem tatsächlich lesbaren Head in der vendorten MXL-C++-
                 // Bibliothek) je genauer eingegrenzt wird. Gleicher Fix in
                 // `read_audio_loop` unten.
-                index = context.instance.get_current_index(grain_rate);
+                let head = grain_reader.as_ref().and_then(|r| r.get_runtime_info().ok()).map(|i| i.headIndex);
+                index = resume_index(context.instance.get_current_index(grain_rate), head, 1_000_000_000 / period_ns.max(1)).max(index + 1);
                 thread::sleep(Duration::from_millis(5));
             }
             // Timeout (blockierender Modus): schon gewartet — wie "noch nicht geschrieben", aber ohne zusätzliches Schlafen.
@@ -3019,8 +3047,10 @@ fn read_loop(
                         Ok(new_reader) => {
                             member = group.as_ref().and_then(|g| g.add_grain_reader(&new_reader).ok());
                             gate_stat.stats.member.store(member.is_some(), Ordering::Relaxed);
+                            let head = new_reader.get_runtime_info().ok().map(|i| i.headIndex);
                             grain_reader = Some(new_reader);
-                            index = context.instance.get_current_index(grain_rate);
+                            // Nicht hinter das zuletzt Gelesene zurück (der Wächter öffnet auch einen nur ruhenden Fluss neu).
+                            index = resume_index(context.instance.get_current_index(grain_rate), head, 1_000_000_000 / period_ns.max(1)).max(index);
                             break;
                         }
                         Err(e) => {
@@ -3407,12 +3437,22 @@ fn read_audio_loop(
                 if blocking_reads() { r.read_block(index, batch_size as usize, READ_WAIT) } else { r.read_block_now(index, batch_size as usize) }
             }
         };
+        let paused = read_result.is_ok() && last_ok.elapsed() > PAUSE_AFTER;
         if read_result.is_ok() {
             last_ok = std::time::Instant::now();
         }
         match read_result {
             Ok(data) => {
-                if let Some(t) = latency.as_ref() {
+                let min_ns = gate_stat.stats.min_ns.load(Ordering::Relaxed);
+                if min_ns != 0 && paused {
+                    latency = None;
+                }
+                let tolerance = crate::timebase::Tolerance { min_latency_ns: tolerance.min_latency_ns.max(min_ns), ..tolerance };
+                if let Some(t) = latency.as_mut() {
+                    if min_ns != 0 {
+                        t.set_min_ns(tolerance.min_latency_ns);
+                    }
+                    t.unseen = gate_stat.stats.idle.load(Ordering::Relaxed);
                     gate_stat.stats.latency_ns.store(t.effective_ns, Ordering::Relaxed);
                 }
                 let pts = if timebase {
@@ -3470,7 +3510,8 @@ fn read_audio_loop(
                 // Indizes anzufragen. Backoff wie bei OutOfRangeTooEarly
                 // (s. dortiger read_loop-Fix, gleicher live gefundener
                 // CPU-Spin-Bug — dieser Zweig hatte bislang keinen).
-                index = context.instance.get_current_index(sample_rate);
+                let head = samples_reader.as_ref().and_then(|r| r.get_runtime_info().ok()).map(|i| i.headIndex.saturating_sub(batch_size));
+                index = resume_index(context.instance.get_current_index(sample_rate), head, 1_000_000_000 / batch_ns.max(1) * batch_size).max(index + 1);
                 thread::sleep(Duration::from_millis(5));
             }
             Err(e @ (mxl::Error::OutOfRangeTooEarly | mxl::Error::Timeout)) => {
@@ -3632,6 +3673,14 @@ mod tests {
     fn compute_write_index_keeps_the_origin_as_label() {
         let index = compute_write_index(Some(1000), None, 1, false, || unreachable!("mit Ursprung zählt die Uhr nicht"));
         assert_eq!(index, Some(1000), "Etikett bleibt, der Latenzausgleich geschieht beim Bereitstellen");
+    }
+
+    #[test]
+    fn wiedereinstieg_am_schreibkopf_einer_spaeten_quelle() {
+        assert_eq!(resume_index(1000, Some(992), 25), 992, "schreibt 8 Bilder später als die Etiketten");
+        assert_eq!(resume_index(1000, Some(700), 25), 1000, "stehender Fluss");
+        assert_eq!(resume_index(1000, Some(1001), 25), 1000);
+        assert_eq!(resume_index(1000, None, 25), 1000);
     }
 
     #[test]
