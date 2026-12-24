@@ -24,6 +24,41 @@ pub fn parse_name(name: &str) -> Option<(String, u64)> {
     Some((key, (((d[2] * 100 + d[1]) * 100 + d[0]) * 100 + t[0]) * 1_000_000 + (t[1] * 100 + t[2]) * 100 + t[3]))
 }
 
+/// Welche Dateien zur Liste gehören.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Names {
+    /// Kanalkennungen (Haupt- und Reserveliste; leer = alle). Die neueste brauchbare Datei gewinnt, egal von welcher.
+    pub keys: Vec<String>,
+    /// Dateimuster mit `*` und `?` statt der Kennung.
+    pub pattern: Option<String>,
+}
+
+impl Names {
+    pub fn parse(keys: &str, pattern: &str) -> Self {
+        Names {
+            keys: keys.split([',', ';', ' ']).map(str::trim).filter(|k| !k.is_empty()).map(str::to_string).collect(),
+            pattern: Some(pattern.trim()).filter(|p| !p.is_empty()).map(str::to_string),
+        }
+    }
+}
+
+/// `*` = beliebig viele, `?` = genau ein Zeichen; Groß-/Kleinschreibung egal.
+fn glob(pattern: &str, name: &str) -> bool {
+    fn go(p: &[char], n: &[char]) -> bool {
+        match p.split_first() {
+            None => n.is_empty(),
+            Some(('*', rest)) => (0..=n.len()).any(|i| go(rest, &n[i..])),
+            Some(('?', rest)) => !n.is_empty() && go(rest, &n[1..]),
+            Some((c, rest)) => n.first() == Some(c) && go(rest, &n[1..]),
+        }
+    }
+    let l = |s: &str| s.to_lowercase().chars().collect::<Vec<_>>();
+    // Mehrere Sterne hintereinander sind einer (hält die Suche kurz).
+    let mut p = l(pattern);
+    p.dedup_by(|a, b| *a == '*' && *b == '*');
+    go(&p, &l(name))
+}
+
 #[derive(Debug, Default, Serialize)]
 pub struct ScanOutcome {
     /// Neueste vollständige Datei (Pfad, Bytes), falls neuer als `after`.
@@ -43,7 +78,7 @@ pub struct ScanOutcome {
 /// niemals eine halbe Datei geladen. `after`: nur Dateien mit größerem Sortierschlüssel.
 pub fn scan(
     dir: &Path,
-    channel_key: &str,
+    names: &Names,
     fmt: &dyn ForeignFormat,
     after: u64,
     settle_ms: u64,
@@ -54,8 +89,22 @@ pub fn scan(
     for ent in std::fs::read_dir(dir)? {
         let ent = ent?;
         let name = ent.file_name().to_string_lossy().to_string();
-        let Some((key, order)) = parse_name(&name) else { continue };
-        if (!channel_key.is_empty() && key != channel_key) || order <= after {
+        // Automatisch gesicherte Listen tragen Kennung und Zeit im Namen. Andere Listendateien (von Hand oder von einer
+        // Zentrale gespeichert) nur mit ausdrücklichem Muster (`filePattern`); dort zählt die Änderungszeit.
+        let order = match (&names.pattern, parse_name(&name)) {
+            (None, Some((key, order))) => {
+                if !names.keys.is_empty() && !names.keys.contains(&key) {
+                    continue;
+                }
+                order
+            }
+            (Some(p), _) if glob(p, &name) => match ent.metadata().and_then(|m| m.modified()) {
+                Ok(t) => t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
+                Err(_) => continue,
+            },
+            _ => continue,
+        };
+        if order <= after {
             continue;
         }
         found.push((order, ent.path()));
@@ -252,15 +301,15 @@ mod tests {
         w("Autosaved_5000_09-00-00-00_28-10-2026.mpl", &MINI.as_bytes()[..MINI.len() / 2]); // neuer, aber halb
         w("Autosaved_5001_10-00-00-00_28-10-2026.mpl", MINI.as_bytes()); // anderer Kanal
         w("notiz.txt", b"x");
-        let o = scan(&d, "5000", &Mpl3, 0, 0, &Default::default()).unwrap();
+        let o = scan(&d, &Names::parse("5000", ""), &Mpl3, 0, 0, &Default::default()).unwrap();
         assert_eq!(o.candidates, 2);
         let (p, _, order) = o.file.unwrap();
         assert!(p.to_string_lossy().contains("08-00-00-00"));
         assert_eq!(o.rejected.len(), 1);
         // Nichts Neueres als `order` → nichts zu tun.
-        assert!(scan(&d, "5000", &Mpl3, order, 0, &Default::default()).unwrap().file.is_none());
+        assert!(scan(&d, &Names::parse("5000", ""), &Mpl3, order, 0, &Default::default()).unwrap().file.is_none());
         // Noch frisch geschrieben → nicht anfassen.
-        let o = scan(&d, "5000", &Mpl3, 0, 3_600_000, &Default::default()).unwrap();
+        let o = scan(&d, &Names::parse("5000", ""), &Mpl3, 0, 3_600_000, &Default::default()).unwrap();
         assert!(o.file.is_none() && o.rejected.len() == 2);
         std::fs::remove_dir_all(d).unwrap();
     }
@@ -285,6 +334,24 @@ mod tests {
         assert_eq!(on_air(&l, l.events[2].start_ms.unwrap() + 1000).unwrap().uid, "5");
         assert!(on_air(&l, 0).is_some()); // Running gewinnt, wenn die Uhr nichts findet
         assert_eq!(age_ms(&l, l.house_time_ms.unwrap() + 90_000), Some(90_000));
+    }
+
+    #[test]
+    fn mehrere_kennungen_und_dateimuster() {
+        let d = std::env::temp_dir().join(format!("omp-foreign-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for n in ["Autosaved_5000_08-00-00-00_28-10-2026.mpl", "Autosaved_5001_08-00-05-00_28-10-2026.mpl", "Autosaved_7000_09-00-00-00_28-10-2026.mpl", "Kanal1 Abend.mpl"] {
+            std::fs::write(d.join(n), MINI).unwrap();
+        }
+        let newest = |keys: &str, pattern: &str| {
+            scan(&d, &Names::parse(keys, pattern), &Mpl3, 0, 0, &Default::default()).unwrap().file.map(|f| f.0.file_name().unwrap().to_string_lossy().to_string())
+        };
+        assert_eq!(newest("5000, 5001", "").unwrap(), "Autosaved_5001_08-00-05-00_28-10-2026.mpl", "die jüngere der beiden Listen");
+        assert_eq!(newest("", "kanal1*.mpl").unwrap(), "Kanal1 Abend.mpl");
+        assert_eq!(newest("", "*.xml"), None);
+        assert!(glob("a?c*", "ABCdef") && !glob("a?c", "ac"));
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     fn mini() -> ForeignList {

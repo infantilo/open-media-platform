@@ -54,7 +54,7 @@ impl std::fmt::Display for PlaylistError {
 /// nachvollziehen). `None`, wenn nichts zu tun ist.
 pub type TakeAction = Option<String>;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Playlist {
     items: Vec<String>,
     current_index: Option<usize>,

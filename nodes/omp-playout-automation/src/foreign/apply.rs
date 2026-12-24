@@ -28,6 +28,12 @@ pub struct SyncState {
     /// Seit wann (UTC ms) lokal und in der Fremdliste Verschiedenes läuft.
     #[serde(skip)]
     pub deviation_since_ms: Option<i64>,
+    /// Vom Bediener gestoppt: nicht von selbst wieder einsteigen (auch nicht nach einem Neustart).
+    #[serde(default)]
+    pub stopped: bool,
+    /// Mitlauf eingeschaltet: Unterbrechungen kehren an die Stelle laut Uhr zurück.
+    #[serde(skip)]
+    pub by_clock: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -35,12 +41,14 @@ pub struct Options {
     pub limits: Limits,
     /// Abweichung, ab der gemeldet wird; zugleich die größte Differenz, um die der eigene Takt nachgezogen wird.
     pub tolerance_ms: i64,
+    /// Läuft hier so lange etwas anderes als in der Fremdliste, wird auf deren Event umgeschaltet (0 = nur melden).
+    pub resync_ms: i64,
 }
 
 impl Options {
     pub fn from_json(v: &Value) -> Self {
         let sec = |k: &str, d: i64| v.get(k).and_then(Value::as_i64).unwrap_or(d).clamp(1, 600) * 1000;
-        Self { limits: Limits { freeze_ms: sec("freezeSec", 10), min_recue_ms: sec("minRecueSec", 3) }, tolerance_ms: sec("deviationSec", 10) }
+        Self { limits: Limits { freeze_ms: sec("freezeSec", 10), min_recue_ms: sec("minRecueSec", 3) }, tolerance_ms: sec("deviationSec", 10), resync_ms: v.get("resyncSec").and_then(Value::as_i64).unwrap_or(20).clamp(0, 3600) * 1000 }
     }
 }
 
@@ -382,11 +390,20 @@ pub fn apply(
         && start <= now_ms
     {
         let ours = now_ms - now.saturating_duration_since(since).as_millis() as i64;
-        let diff = (ours - start).abs();
-        if diff > 40 && diff <= opts.tolerance_ms
+        let duration = state.metadata.get(id).map_or(0, |m| m.duration_ms as i64);
+        // Nie so weit verschieben, dass das laufende Event dadurch sofort zu Ende wäre.
+        if (ours - start).abs() > 40
+            && (duration == 0 || now_ms - start < duration)
             && let Some(t) = now.checked_sub(Duration::from_millis((now_ms - start) as u64))
         {
             state.onair_since = Some(t);
+            // Am Schnitt hängt der nächste Wechsel (`auto_advance_loop`): alle Zeitfelder gemeinsam verschieben.
+            let by = start - ours;
+            state.onair_utc_ms += by;
+            state.cut_utc_ms += by;
+            if state.cut_tai_ns != 0 {
+                state.cut_tai_ns = state.cut_tai_ns.saturating_add_signed(by * 1_000_000);
+            }
         }
     }
 
@@ -412,14 +429,27 @@ pub fn apply(
         }
     }
 
-    // Einstieg: beim ersten Einschalten bei stehender Sendung mitten in das laufende Event.
-    if first
-        && !state.playlist.on_air()
+    // Einstieg mitten in das laufende Event: beim ersten Einschalten und immer, wenn hier nichts läuft, ohne dass der Bediener
+    // gestoppt hat (Neustart, Listenende nach einer Lücke). Läuft längere Zeit etwas anderes als dort, ebenso.
+    let resync = opts.resync_ms > 0
+        && state.foreign.deviation_since_ms.is_some_and(|s| now_ms - s >= opts.resync_ms)
+        && out.alarms.iter().any(|a| matches!(a, Alarm::Deviation { .. }))
+        && state.playlist.mode() == crate::Mode::Auto
+        && on_air_id.as_ref().is_some_and(|id| local.items.iter().any(|i| &i.id == id && !i.edited));
+    let idle = !state.playlist.on_air() && state.held_cue.is_none() && !state.foreign.stopped && state.foreign.join.is_none();
+    if (first || idle || resync)
+        && state.active_cart.is_none()
+        && done.tasks.take.is_none()
+        && (resync || !state.playlist.on_air())
         && let Some(k) = source_on_air
         && let Some(p) = on_air_uid(k)
         && let Some(id) = state.playlist.items().iter().find(|id| state.metadata.get(*id).and_then(link_of).is_some_and(|l| l.key == k)).cloned()
     {
         let offset = p.start_ms.map(|s| (now_ms - s).max(0) as u64).unwrap_or(0);
+        if resync {
+            done.alarms.push(format!("Mitlauf: weicht seit {} s ab — Wechsel auf „{}\u{201c}", (now_ms - state.foreign.deviation_since_ms.unwrap_or(now_ms)) / 1000, p.title));
+            state.foreign.deviation_since_ms = None;
+        }
         state.foreign.join = Some((id.clone(), offset));
         done.tasks.take = Some(id);
     }
@@ -429,7 +459,7 @@ pub fn apply(
         && done.tasks.take.is_none()
         && let Some((id, _)) = state.foreign.join.clone()
     {
-        let still = !state.playlist.on_air()
+        let still = (!state.playlist.on_air() || state.playlist.current_index().and_then(|i| state.playlist.items().get(i)) != Some(&id))
             && state.metadata.get(&id).and_then(link_of).filter(|l| source_on_air == Some(l.key.as_str())).and_then(|l| on_air_uid(&l.key)).is_some();
         if still {
             let start = source_on_air.and_then(on_air_uid).and_then(|p| p.start_ms);
@@ -525,6 +555,10 @@ mod tests {
         let r = run(&mut st, &p, Some("KEY-1"), start + 5_500);
         assert_eq!((r.tasks.take.is_some(), st.foreign.join.as_ref().map(|j| j.1)), (true, Some(5_500)));
         st.foreign.join = None;
+        // Neustart bzw. Listenende: läuft hier nichts, wird wieder eingestiegen — außer der Bediener hat gestoppt.
+        let r = run(&mut st, &p, Some("KEY-1"), start + 5_800);
+        assert_eq!((r.tasks.take.is_some(), st.foreign.join.take().map(|j| j.1)), (true, Some(5_800)));
+        st.foreign.stopped = true;
         // Zweiter Lauf: nichts.
         let b = run(&mut st, &p, Some("KEY-1"), start + 6_000);
         assert_eq!((b.added, b.updated, b.removed, b.reordered), (0, 0, 0, false));
@@ -583,6 +617,34 @@ mod tests {
     }
 
     #[test]
+    fn anhaltende_abweichung_wird_aufgeloest() {
+        let l = list();
+        let p = plan_of(&l);
+        let mut st = state();
+        let start = p.items[0].start_ms.unwrap();
+        run(&mut st, &p, Some("KEY-1"), start);
+        st.foreign.join = None;
+        let id = go_on_air(&mut st);
+        st.playlist.set_mode(crate::Mode::Auto);
+        let live_start = p.items[1].start_ms.unwrap();
+        assert!(run(&mut st, &p, Some("KEY-2"), live_start + 1_000).tasks.take.is_none(), "erst nur beobachten");
+        // Vom Bediener geändertes laufendes Event wird nicht verdrängt.
+        let link = st.metadata[&id].media_ref.foreign.clone();
+        st.metadata.get_mut(&id).unwrap().duration_ms += 1;
+        assert!(run(&mut st, &p, Some("KEY-2"), live_start + 30_000).tasks.take.is_none());
+        st.metadata.get_mut(&id).unwrap().duration_ms -= 1;
+        st.metadata.get_mut(&id).unwrap().media_ref.foreign = link;
+        let a = run(&mut st, &p, Some("KEY-2"), live_start + 31_000);
+        assert_eq!(a.tasks.take.as_deref(), Some(st.playlist.items()[1].as_str()), "{:?}", a.alarms);
+        assert_eq!(st.foreign.join.as_ref().map(|j| j.1), Some(31_000));
+        // Nur melden, wenn abgeschaltet.
+        st.foreign.join = None;
+        st.foreign.deviation_since_ms = Some(live_start);
+        let o = Options::from_json(&json!({"resyncSec": 0}));
+        assert!(apply(&mut st, &p, Some("KEY-2"), &HashMap::new(), o, live_start + 60_000).tasks.take.is_none());
+    }
+
+    #[test]
     fn hold_folgt_und_takt_wird_angelegt() {
         let l = list();
         let p = plan_of(&l);
@@ -594,6 +656,11 @@ mod tests {
         run(&mut st, &p, Some("KEY-1"), start + 2_000);
         let elapsed = st.onair_since.unwrap().elapsed().as_millis();
         assert!((1_900..2_500).contains(&elapsed), "{elapsed}");
+        // Auch der Schnitt (Grundlage des nächsten Wechsels) wandert mit.
+        let tai = 2_000_000_000_000_000_000;
+        (st.cut_tai_ns, st.onair_since) = (tai, Some(Instant::now()));
+        run(&mut st, &p, Some("KEY-1"), start + 3_000);
+        assert!((2_900_000_000..3_100_000_000).contains(&(tai - st.cut_tai_ns)), "{}", tai - st.cut_tai_ns);
         // Laufendes Event wartet (Hold), Fremdliste ist weiter.
         st.metadata.get_mut(&id).unwrap().media_ref.end_type = "manual".into();
         let states = HashMap::from([("KEY-2".to_string(), "Running".to_string())]);

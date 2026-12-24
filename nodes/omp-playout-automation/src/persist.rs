@@ -324,6 +324,9 @@ pub fn apply_snapshot(state: &mut AutomationState, snap: Snapshot, now_utc_ms: i
                 } else if let Some(s) = snap.onair_since_utc_ms {
                     state.onair_utc_ms = s;
                 }
+                // Der nächste Schnitt hängt am Schnitt des laufenden Events (Kap. 127: ohne ihn käme er nach dem Neustart zu spät).
+                state.cut_utc_ms = state.onair_utc_ms;
+                state.cut_tai_ns = if state.onair_utc_ms != 0 { crate::utc_ms_to_tai_ns(state.onair_utc_ms).unwrap_or(0) } else { 0 };
                 if let (Some(item_id), Some(since)) =
                     (idx.and_then(|i| state.playlist.items().get(i)).cloned(), state.onair_since)
                 {

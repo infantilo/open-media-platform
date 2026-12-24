@@ -566,21 +566,6 @@ fn parse_hms_to_secs(s: &str) -> Option<i64> {
     Some(h * 3600 + m * 60 + sec)
 }
 
-/// Lokale Wanduhr (nicht UTC — ein Operator tippt "14:00:00" im Sinne
-/// der Studio-Zeitzone, s. `Cargo.toml`s `chrono`-Begründung), Sekunden
-/// seit Mitternacht. **Bekannte Grenze:** reine Sekunden-seit-
-/// Mitternacht-Arithmetik kennt kein Datum — ein Fixtime-Event kurz vor
-/// Mitternacht kann bei einem Neustart/Reorder kurz nach Mitternacht
-/// fälschlich als "weit in der Zukunft" statt "gerade verpasst"
-/// erscheinen. Für die erste Ausbaustufe hingenommen (dieselbe
-/// Kern-Rundown-Länge wie C20s "rundown-lang, nicht tagelang"-Annahme),
-/// nicht stillschweigend als vollständig korrekt behauptet.
-fn seconds_since_midnight_local() -> i64 {
-    use chrono::Timelike;
-    let now = chrono::Local::now();
-    now.hour() as i64 * 3600 + now.minute() as i64 * 60 + now.second() as i64
-}
-
 /// Kapitel 6 Teil 3: reine, seiteneffektfreie Entscheidungslogik —
 /// getrennt von der Uhr/dem State, damit sie ohne Zeit-Mocking testbar
 /// bleibt (gleiches Prinzip wie `Playlist::peek_next()`/
@@ -613,19 +598,6 @@ fn fixtime_action(now_secs: i64, target_secs: i64, already: Option<FixtimeResolu
     } else {
         FixtimeAction::Skip
     }
-}
-
-/// Kapitel 27 / P2a: liegt die Startzeit eines Fixtime-Items noch in der
-/// Zukunft? Absolute UTC-Zeit hat Vorrang vor dem dateilosen HH:MM:SS-
-/// Altbestand (der gegen die lokale Wanduhr verglichen wird). Reine Funktion.
-fn fixtime_is_in_future(m: &ItemMeta, now_utc_secs: i64, now_local_secs: i64) -> bool {
-    if m.start_type != StartType::Fixtime {
-        return false;
-    }
-    if let Some(ms) = m.start_at_utc_ms {
-        return ms.div_euclid(1000) > now_utc_secs;
-    }
-    m.fixtime_hms.as_deref().and_then(parse_hms_to_secs).map(|t| t > now_local_secs).unwrap_or(false)
 }
 
 /// Serialisiert ein `ItemMeta` für `get("items")`/`get("assets")` —
@@ -865,6 +837,11 @@ struct AutomationState {
     take_at_hint_ns: Option<u64>,
     /// Kap. 112: Mitlauf zu einer Fremdliste (Gedächtnis des Abgleichs).
     foreign: foreign::apply::SyncState,
+    /// Kap. 127: Player-Node, auf dem das laufende Event liegt (Rückholung nach dessen Ausfall/Neustart, `onair_watch_loop`).
+    onair_player_node: Option<String>,
+    /// Kap. 127: vergebliche Versuche, zum nächsten Event weiterzuschalten, und frühester nächster Versuch.
+    advance_failures: u32,
+    advance_retry_at: Option<Instant>,
     /// Kapitel 37: Werbeblöcke, deren Out gesendet wurde und deren In noch aussteht (Schlüssel = Block).
     ad_open: HashMap<String, AdOpen>,
 }
@@ -904,6 +881,9 @@ impl AutomationState {
             last_live_item_id: None,
             carts: Vec::new(),
             foreign: Default::default(),
+            onair_player_node: None,
+            advance_failures: 0,
+            advance_retry_at: None,
             cart_follow: HashMap::new(),
             next_cart_seq: 0,
             active_cart: None,
@@ -1056,6 +1036,8 @@ struct AutomationStore {
     /// Zähler aller `load`-Aufrufe an die Kanal-Player: die Freigabe des alten Sendekanals nach einem Take
     /// (`release_old_channel`) unterbleibt, wenn seitdem neu geladen wurde (Cue, nächster Take).
     load_gen: Arc<std::sync::atomic::AtomicU64>,
+    /// Kap. 127: Zeitpunkt des letzten Schaltbefehls an den Bildmischer.
+    last_switch: Mutex<Option<Instant>>,
     /// Zuletzt am Mischer gelesene Übergangsdauer in Bildern (`crosspoint.transRate`) — für Events ohne eigene Dauer,
     /// damit die Auto-Advance-Schleife den Vorlauf eines Fade-Cuts ohne Netzaufruf kennt. 0 = noch unbekannt.
     mixer_rate_frames: std::sync::atomic::AtomicU32,
@@ -1222,7 +1204,20 @@ impl AutomationStore {
             onair_since = t;
             state.onair_since = Some(t);
             state.onair_utc_ms -= offset as i64;
+            // Auch der Schnitt zählt ab dem gedachten Beginn — am Schnitt hängt das geplante Ende (sonst liefe das Event um den
+            // Versatz zu lang).
+            state.cut_utc_ms -= offset as i64;
+            if state.cut_tai_ns != 0 {
+                state.cut_tai_ns = state.cut_tai_ns.saturating_sub(offset * 1_000_000);
+            }
         }
+        state.onair_player_node = match state.live_channel {
+            Channel::A => state.player_a_node_id.clone(),
+            Channel::B => state.player_b_node_id.clone(),
+        };
+        state.advance_failures = 0;
+        state.advance_retry_at = None;
+        state.foreign.stopped = item_id == "stop";
         asrun_primary_changed(state, item_id);
         for notice in plan_children(state, item_id, onair_since, None, false) {
             self.report(notice);
@@ -1287,10 +1282,7 @@ impl AutomationStore {
         let (transition, rate_frames) = item_transition(&state, &item_id);
 
         // Kap. 112: Einstieg mitten in ein laufendes Fremd-Event — die Datei beginnt um den Versatz später.
-        let mut load_meta = meta.clone();
-        if let Some((_, offset)) = state.foreign.join.as_ref().filter(|(id, _)| *id == item_id) {
-            load_meta.media_ref.som_ms = Some(meta.media_ref.som_ms.unwrap_or(0) + offset);
-        }
+        let load_meta = with_offset(&meta, state.foreign.join.as_ref().filter(|(id, _)| *id == item_id).map_or(0, |j| j.1));
         let new_channel = take_on_targets(self, &state, &mixer_node_id, &load_meta, transition, rate_frames)?;
         state.live_channel = new_channel;
 
@@ -1313,8 +1305,14 @@ impl AutomationStore {
     /// Eingriff/Tick selbstheilend ist. Für den Best-Effort-Hintergrund-
     /// Pfad (Fehler landen als Alarm, keine Sendung wird deswegen
     /// angehalten) ein bewusst akzeptierter Kompromiss, kein Bug.
-    fn do_advance(&self) -> Result<(), String> {
+    fn do_advance(&self, expected_epoch: Option<u64>) -> Result<(), String> {
         let mut state = self.state.lock().expect("lock poisoned");
+        // Zwischen der Entscheidung der Schleife und hier kann der Bediener (Next, Take) oder eine Fixzeit schon
+        // weitergeschaltet haben — dann nicht noch ein Event überspringen.
+        if expected_epoch.is_some_and(|e| e != state.child_epoch) {
+            return Ok(());
+        }
+        let before = state.playlist.clone();
         // Kapitel 6 Teil 1 (`docs/END-GOAL-FEATURES.md` §6.4, `startType:
         // manual`): VOR dem eigentlichen `advance()` prüfen, ob das
         // nächste Item manuell startet — `playlist.rs` kennt Item-
@@ -1340,8 +1338,7 @@ impl AutomationStore {
             let waits_for_clock = state
                 .metadata
                 .get(&next_id)
-                .map(|m| fixtime_is_in_future(m, chrono::Utc::now().timestamp(), seconds_since_midnight_local()))
-                .unwrap_or(false);
+                .is_some_and(|m| m.start_type == StartType::Fixtime && fixtime_target_utc_ms(m).is_some_and(|t| t.div_euclid(1000) > chrono::Utc::now().timestamp()));
             if is_manual || waits_for_clock || end_hold {
                 // Cued, aber NICHT auf Sendung genommen — sichtbar als
                 // "als Nächstes fällig, wartet auf TAKE" statt einfach
@@ -1392,17 +1389,31 @@ impl AutomationStore {
             // `last_live_item_id`-Doku.
             return Ok(());
         };
-        let item_id = resolve_jump(&mut state, item_id, true)?;
+        let item_id = match resolve_jump(&mut state, item_id, true) {
+            Ok(id) => id,
+            Err(e) => {
+                state.playlist = before;
+                state.advance_retry_at = Some(Instant::now() + Duration::from_secs(5));
+                return Err(e);
+            }
+        };
 
-        let meta = state
-            .metadata
-            .get(&item_id)
-            .cloned()
-            .ok_or("Item-Metadaten fehlen (Rundown-Eintrag inkonsistent)".to_string())?;
-        let mixer_node_id = state
-            .mixer_node_id
-            .clone()
-            .ok_or("Ziel-Mixer nicht aufgelöst")?;
+        let Some(meta) = state.metadata.get(&item_id).cloned() else {
+            state.playlist = before;
+            return Err("Item-Metadaten fehlen (Rundown-Eintrag inkonsistent)".to_string());
+        };
+        let Some(mixer_node_id) = state.mixer_node_id.clone() else {
+            state.playlist = before;
+            state.advance_retry_at = Some(Instant::now() + Duration::from_secs(1));
+            return Err("Ziel-Mixer nicht aufgelöst".to_string());
+        };
+        // Fehlt das Medium (oder lädt es wiederholt nicht), läuft für die Dauer des Events der Ersatz: kein stehendes Bild, keine
+        // Lücke, und die folgenden Zeiten bleiben richtig.
+        let missing = medium_missing(&state, &meta);
+        let load_meta = if missing || state.advance_failures >= 2 { substitute_meta(&state, &meta) } else { meta.clone() };
+        if missing {
+            asrun_take_refused(&mut state, &item_id, &meta);
+        }
         let (transition, rate_frames) = item_transition(&state, &item_id);
         // Schaltzeitpunkt = geplantes Ende des laufenden Events, bei Fade-Cut/V-Fade um den Teil des Übergangs früher, der
         // noch im alten Clip liegen muss (das Ausblenden endet auf dem geplanten Ende).
@@ -1412,9 +1423,22 @@ impl AutomationStore {
             .map(|end| end.saturating_sub(transition_pre_ns(transition, effective_rate_frames(self, rate_frames))));
 
         state.take_at_hint_ns = hint;
-        let taken = take_on_targets(self, &state, &mixer_node_id, &meta, transition, rate_frames);
+        let taken = take_on_targets(self, &state, &mixer_node_id, &load_meta, transition, rate_frames);
         state.take_at_hint_ns = None;
-        let new_channel = taken?;
+        let new_channel = match taken {
+            Ok(c) => c,
+            Err(e) => {
+                // Liste zurück auf das laufende Event: der nächste Versuch gilt wieder demselben Folge-Event (vorher rückte jeder
+                // Fehlversuch ein Event weiter, während das alte Bild stehen blieb).
+                state.playlist = before;
+                state.advance_failures += 1;
+                state.advance_retry_at = Some(Instant::now() + Duration::from_millis(700));
+                return Err(e);
+            }
+        };
+        if load_meta.media != meta.media {
+            self.report(format!("„{}\u{201c} nicht spielbar — Ersatz „{}\u{201c} läuft für die Dauer des Events", meta.label, load_meta.label));
+        }
         state.live_channel = new_channel;
         let onair_since = Instant::now();
         state.onair_since = Some(onair_since);
@@ -1456,6 +1480,10 @@ impl AutomationStore {
             .playlist
             .index_of(item_id)
             .ok_or("Fixtime-Item nicht mehr im Rundown".to_string())?;
+        // Läuft es schon (vom Bediener vorgezogen oder per Sequenz erreicht), nicht noch einmal von vorn starten.
+        if state.playlist.on_air() && state.playlist.current_index() == Some(index) {
+            return Ok(());
+        }
 
         let meta = state
             .metadata
@@ -2117,6 +2145,9 @@ impl AutomationStore {
             .get(item_id)
             .cloned()
             .ok_or("Item-Metadaten fehlen (Rundown-Eintrag inkonsistent)".to_string())?;
+        if let Some(live) = channel_on_program(self, &state) {
+            state.live_channel = live;
+        }
         let (standby_node_id, standby_label) = standby_target(&state)?;
         // Kapitel 27 / P8: auch das Cue folgt der Ausfallrichtlinie (Vorschau des Ersatzes bzw. „gehalten“).
         let meta = if matches!(meta.media, ItemMedia::File { .. }) { apply_media_policy(self, &state, &standby_label, &meta, false)? } else { meta };
@@ -2398,51 +2429,74 @@ impl AutomationStore {
     /// überschrieben wird.
     fn do_cart_return(&self) -> Result<(), String> {
         let mut state = self.state.lock().expect("lock poisoned");
-        let Some(active) = state.active_cart.take() else {
+        let Some(active) = &state.active_cart else {
             return Ok(());
         };
-
-        if let Some(restore_id) = active.interrupted_item_id.clone() {
-            let meta = state
-                .metadata
-                .get(&restore_id)
-                .cloned()
-                .ok_or("Item-Metadaten des unterbrochenen Items fehlen (evtl. zwischenzeitlich aus dem Rundown entfernt)")?;
-            let mixer_node_id = state
-                .mixer_node_id
-                .clone()
-                .ok_or("Ziel-Mixer nicht aufgelöst (Cart-Return)")?;
-            // Kapitel 6 Teil 4: Return nach einem Interrupt bewusst immer
-            // ein harter Cut, unabhängig vom `transition`-Feld des
-            // wiederhergestellten Items — Vorhersagbarkeit nach einem
-            // Cart-Interrupt zählt hier mehr als eine weiche Rampe.
-            let new_channel = take_on_targets(self, &state, &mixer_node_id, &meta, Transition::Cut, None)?;
-            state.live_channel = new_channel;
-            let restored_onair_since =
-                Instant::now() - Duration::from_millis(active.elapsed_before_interrupt_ms as u64);
-            state.onair_since = Some(restored_onair_since);
-            // Kapitel 6 Teil 5: dieselbe zurückdatierte `onair_since` wie
-            // oben (Restdauer-Prinzip, C18) — ein Kind, dessen Zeitfenster
-            // während des Interrupts bereits verstrichen wäre, feuert
-            // dadurch beim Return sofort (Show unmittelbar gefolgt von
-            // Hide, `graphics_loop` sortiert fällige Ereignisse vor dem
-            // Versand nach `fire_at`) statt entweder nie oder dauerhaft zu
-            // erscheinen — ein knappes, aber korrektes Verhalten für einen
-            // seltenen Randfall, kein perfekter "hat es schon gezeigt"-
-            // Zustand.
-            self.schedule_children(&mut state, &restore_id, restored_onair_since);
-            state.last_live_item_id = Some(restore_id.clone());
-            // Lokale Playlist-Buchführung nachziehen, falls sie durch ein
-            // zwischenzeitliches Ende-der-Liste-`advance()` hinter die
-            // Realität zurückgefallen war (s. `last_live_item_id`-Doku) —
-            // robust über die Item-ID statt eines evtl. inzwischen
-            // verschobenen Index; kein Fehler, falls das Item inzwischen
-            // entfernt wurde (dann bleibt lokal einfach "nichts gecued").
-            if let Some(idx) = state.playlist.index_of(&restore_id) {
-                let _ = state.playlist.cue(idx);
-                let _ = state.playlist.take();
+        let Some(restore_id) = active.interrupted_item_id.clone() else {
+            state.active_cart = None;
+            return Ok(());
+        };
+        let before_ms = active.elapsed_before_interrupt_ms as u64;
+        // Im Mitlauf zählt die Uhr der Fremdliste: zurück an die Stelle, an der die Liste ohne Unterbrechung wäre.
+        let (restore_id, offset) = if state.foreign.by_clock {
+            position_after(&state, &restore_id, before_ms + active.fired_at.elapsed().as_millis() as u64)
+        } else {
+            (restore_id, before_ms)
+        };
+        let Some(meta) = state.metadata.get(&restore_id).cloned() else {
+            // Während des Interrupts aus dem Rundown entfernt: mit dem gecueden Event weiter statt auf dem Cart stehen zu bleiben.
+            state.active_cart = None;
+            state.last_live_item_id = None;
+            drop(state);
+            self.report("Cart-Return: das unterbrochene Event gibt es nicht mehr — weiter mit dem nächsten".to_string());
+            return self.do_take();
+        };
+        let result = match state.mixer_node_id.clone() {
+            // Kapitel 6 Teil 4: Return bewusst immer als harter Cut. Datei-Events setzen an der unterbrochenen Stelle fort.
+            Some(mixer) => take_on_targets(self, &state, &mixer, &with_offset(&meta, offset), Transition::Cut, None),
+            None => Err("Ziel-Mixer nicht aufgelöst (Cart-Return)".to_string()),
+        };
+        match result {
+            Ok(ch) => state.live_channel = ch,
+            Err(e) => {
+                // Der Cart bleibt aktiv; Auto-Advance versucht es gleich noch einmal, von Hand geht es jederzeit.
+                state.advance_retry_at = Some(Instant::now() + Duration::from_secs(1));
+                return Err(e);
             }
         }
+        state.active_cart = None;
+        // Zurückdatiert um die vor dem Interrupt gelaufene Zeit (Restdauer-Prinzip, C18) — für Dauer, Kinder und Schnittzeit.
+        state.foreign.join = Some((restore_id.clone(), offset));
+        let now = Instant::now();
+        state.onair_since = Some(now);
+        self.schedule_children(&mut state, &restore_id, now);
+        state.last_live_item_id = Some(restore_id.clone());
+        // Lokale Playlist-Buchführung nachziehen, falls sie durch ein zwischenzeitliches Ende-der-Liste-`advance()` hinter die
+        // Realität zurückgefallen war (s. `last_live_item_id`-Doku).
+        if let Some(idx) = state.playlist.index_of(&restore_id) {
+            let _ = state.playlist.cue(idx);
+            let _ = state.playlist.take();
+        }
+        Ok(())
+    }
+
+    /// Kap. 127: Der Sendekanal ist ausgefallen oder neu gestartet — das laufende Event an der aktuellen Stelle auf den anderen
+    /// Kanal legen und dorthin schneiden.
+    fn do_recover(&self, expected_epoch: u64) -> Result<(), String> {
+        let mut state = self.state.lock().expect("lock poisoned");
+        if state.child_epoch != expected_epoch || state.active_cart.is_some() || !state.playlist.on_air() {
+            return Ok(());
+        }
+        let id = state.playlist.current_index().and_then(|i| state.playlist.items().get(i)).cloned().ok_or("nichts auf Sendung")?;
+        let meta = state.metadata.get(&id).cloned().ok_or("Item-Metadaten fehlen")?;
+        let offset = state.onair_since.map_or(0, |s| s.elapsed().as_millis() as u64);
+        let mixer = state.mixer_node_id.clone().ok_or("Ziel-Mixer nicht aufgelöst")?;
+        let ch = take_on_targets(self, &state, &mixer, &with_offset(&meta, offset), Transition::Cut, None)?;
+        state.live_channel = ch;
+        state.foreign.join = Some((id.clone(), offset));
+        let now = Instant::now();
+        state.onair_since = Some(now);
+        self.schedule_children(&mut state, &id, now);
         Ok(())
     }
 
@@ -2450,6 +2504,64 @@ impl AutomationStore {
         eprintln!("omp-playout-automation: {message}");
         let _ = self.events.send(Event::Error(message));
     }
+}
+
+/// Datei-Event, das um `offset` ms versetzt beginnt (Einstieg, Rückkehr nach einer Unterbrechung). Andere Medien haben keine
+/// Position und bleiben, wie sie sind.
+fn with_offset(meta: &ItemMeta, offset_ms: u64) -> ItemMeta {
+    let mut out = meta.clone();
+    if offset_ms > 0 && matches!(meta.media, ItemMedia::File { .. }) {
+        out.media_ref.som_ms = Some(meta.media_ref.som_ms.unwrap_or(0) + offset_ms);
+    }
+    out
+}
+
+/// Wo die Liste steht, wenn `item` vor `elapsed` ms begonnen hat: folgende Sequenz-Events werden durchlaufen, an einem
+/// Event ohne Dauer oder mit eigenem Start (manuell, Fixzeit) endet die Rechnung.
+fn position_after(state: &AutomationState, item: &str, mut elapsed_ms: u64) -> (String, u64) {
+    let mut id = item.to_string();
+    let mut idx = state.playlist.index_of(item);
+    while let (Some(i), Some(m)) = (idx, state.metadata.get(&id)) {
+        if m.duration_ms == 0 || elapsed_ms < m.duration_ms || m.media_ref.end_type == "manual" {
+            break;
+        }
+        let Some(next) = state.playlist.items().get(i + 1) else { break };
+        if !state.metadata.get(next).is_some_and(|n| n.start_type == StartType::Sequence && !n.media.is_control()) {
+            break;
+        }
+        elapsed_ms -= m.duration_ms;
+        id = next.clone();
+        idx = Some(i + 1);
+    }
+    (id, elapsed_ms)
+}
+
+/// Ist das Medium nachweislich nicht da? Leere Bestandslisten (Player noch nicht erreichbar) beweisen nichts — dann entscheidet
+/// das Laden selbst.
+fn medium_missing(state: &AutomationState, meta: &ItemMeta) -> bool {
+    let known = match &meta.media {
+        ItemMedia::File { .. } | ItemMedia::Image { .. } => !state.media_library.is_empty() || foreign::media::segment_block(meta).is_some(),
+        ItemMedia::Live { .. } | ItemMedia::LiveSelect { .. } => !state.sources.is_empty(),
+        _ => false,
+    };
+    known && !item_is_available(meta, &state.media_library, &state.available_sources, &state.sources)
+}
+
+/// Ersatz für ein nicht spielbares Event: Standard-Filler, sonst Idle-Quelle, sonst Schwarz. Titel, Dauer und Kinder bleiben die
+/// des Events.
+fn substitute_meta(state: &AutomationState, meta: &ItemMeta) -> ItemMeta {
+    let filler = Some(state.default_filler.trim()).filter(|f| !f.is_empty() && state.media_library.iter().any(|m| m == f));
+    let mut out = meta.clone();
+    (out.media, out.label) = match (filler, idle_media(&state.idle_source, &state.available_sources)) {
+        (Some(f), _) => (ItemMedia::File { path: f.to_string() }, format!("Filler {f}")),
+        (None, Some(m)) => (m, "Idle-Quelle".to_string()),
+        (None, None) => (ItemMedia::TestPattern { pattern: "black".to_string(), tone_frequency: 0.0 }, "Schwarz".to_string()),
+    };
+    out.media_ref.asset = None;
+    out.media_ref.som_ms = None;
+    out.media_ref.eom_ms = None;
+    out.media_ref.audio_mapping.clear();
+    out
 }
 
 /// Alle Folge-Carts eines Cart-Blocks in Ablaufreihenfolge (verschachtelte Folgen aufgelöst; jedes Cart höchstens einmal,
@@ -2516,7 +2628,11 @@ fn load_args(meta: &ItemMeta) -> Value {
 /// gerade laufenden Hauptkanal zu stören (kein `load()`-Aufruf auf dem
 /// aktiven Kanal, kein Glitch am Programmausgang).
 fn standby_target(state: &AutomationState) -> Result<(String, String), String> {
-    let (node_id, label) = match state.live_channel.other() {
+    standby_of(state, state.live_channel)
+}
+
+fn standby_of(state: &AutomationState, live: Channel) -> Result<(String, String), String> {
+    let (node_id, label) = match live.other() {
         Channel::A => (&state.player_a_node_id, &state.target_player_a_label),
         Channel::B => (&state.player_b_node_id, &state.target_player_b_label),
     };
@@ -2524,6 +2640,24 @@ fn standby_target(state: &AutomationState) -> Result<(String, String), String> {
         "Ziel-Player (Standby-Kanal) nicht aufgelöst (targetPlayerALabel/targetPlayerBLabel unbekannt/noch nicht gestartet)",
     )?;
     Ok((node_id, label.clone()))
+}
+
+/// Welcher Kanal liegt laut Mischer wirklich auf Programm? `None`: keiner der beiden, unbekannt oder gerade erst geschaltet (der
+/// Mischer meldet den neuen Stand erst nach dem Schaltzeitpunkt).
+fn channel_on_program(store: &AutomationStore, state: &AutomationState) -> Option<Channel> {
+    if store.last_switch.lock().expect("lock poisoned").is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
+        return None;
+    }
+    let mixer = store.proxy_client(state.mixer_node_id.clone()?);
+    let program = mixer.get_param("crosspoint.programInput").ok()?.as_str().map(str::to_string)?;
+    let is = |label: &str| resolve_mixer_sender_id(&mixer, label).is_some_and(|id| id == program);
+    if is(&state.target_player_a_label) {
+        Some(Channel::A)
+    } else if is(&state.target_player_b_label) {
+        Some(Channel::B)
+    } else {
+        None
+    }
 }
 
 /// Maximale Kettenlänge aufeinanderfolgender JUMP-Events (Schleifenschutz).
@@ -3128,9 +3262,12 @@ fn take_on_targets(
     rate_frames: Option<u32>,
 ) -> Result<Channel, String> {
     // Kapitel 27 / P8: Medium nicht bereit → Ausfallrichtlinie (Ersatz oder „gehalten“) VOR allem anderen.
+    // Kap. 127: nie auf den Kanal laden, der laut Mischer auf Sendung ist (nach einem Neustart oder Handgriff am Mischer kann
+    // der gemerkte Sendekanal falsch sein).
+    let live = channel_on_program(store, state).unwrap_or(state.live_channel);
     let policy_meta;
     let meta = if matches!(meta.media, ItemMedia::File { .. }) {
-        let (_, label) = standby_target(state)?;
+        let (_, label) = standby_of(state, live)?;
         policy_meta = apply_media_policy(store, state, &label, meta, true)?;
         &policy_meta
     } else {
@@ -3139,7 +3276,7 @@ fn take_on_targets(
     // Kapitel 27 / P2b: HOLD ändert nichts am Programm — das vorherige Bild
     // bleibt stehen; JUMP wird VOR dem Take aufgelöst (`resolve_jump`).
     match &meta.media {
-        ItemMedia::Hold => return Ok(state.live_channel),
+        ItemMedia::Hold => return Ok(live),
         ItemMedia::Jump { .. } => return Err("JUMP-Event nicht aufgelöst (interner Fehler)".to_string()),
         _ => {}
     }
@@ -3154,7 +3291,7 @@ fn take_on_targets(
             ));
         }
     }
-    let (standby_node_id, standby_label) = standby_target(state)?;
+    let (standby_node_id, standby_label) = standby_of(state, live)?;
     let held = take_at_enabled() && matches!(meta.media, ItemMedia::File { .. } | ItemMedia::TestPattern { .. } | ItemMedia::Image { .. });
     load_onto_channel(store, &standby_node_id, meta, held)?;
 
@@ -3236,17 +3373,20 @@ fn take_on_targets(
         }
     }
 
-    release_old_channel(store, state, transition, rate_frames, take_at);
+    *store.last_switch.lock().expect("lock poisoned") = Some(Instant::now());
+    release_old_channel(store, state, live, &sender_id, transition, rate_frames, take_at);
     apply_audio_context(store, state, meta);
-    Ok(state.live_channel.other())
+    Ok(live.other())
 }
 
 /// Ohne Freigabe spielt der bisherige Sendekanal nach dem Take im Hintergrund bis zum nächsten Take weiter — mit
 /// voller Dekodierlast (zwei 1080i-Dateien gleichzeitig ließen das Mischer-Bild ruckeln). Nach Ende des Übergangs
 /// wird er daher auf das leere Bild gestellt (`stop`, kein Dekodieren mehr). Unterbleibt, wenn in der Zwischenzeit
 /// ein Kanal neu beladen wurde (Cue, nächster Take): der Zähler `load_gen` hat sich dann geändert.
-fn release_old_channel(store: &AutomationStore, state: &AutomationState, transition: Transition, rate_frames: Option<u32>, take_at: u64) {
-    let (old, old_label) = match state.live_channel {
+///
+/// Zuvor die Gegenprobe (Kap. 127): steht das Programm nicht auf dem neuen Kanal, wird der Schnitt sofort wiederholt.
+fn release_old_channel(store: &AutomationStore, state: &AutomationState, live: Channel, new_sender: &str, transition: Transition, rate_frames: Option<u32>, take_at: u64) {
+    let (old, old_label) = match live {
         Channel::A => (state.player_a_node_id.clone(), state.target_player_a_label.clone()),
         Channel::B => (state.player_b_node_id.clone(), state.target_player_b_label.clone()),
     };
@@ -3265,9 +3405,28 @@ fn release_old_channel(store: &AutomationStore, state: &AutomationState, transit
     let load_gen = store.load_gen.clone();
     let client = store.proxy_client(old);
     let mixer = store.proxy_client(mixer_id);
+    let (new_sender, events) = (new_sender.to_string(), store.events.clone());
+    let verify_wait = Duration::from_millis(lead_ms + 200);
     std::thread::spawn(move || {
-        std::thread::sleep(wait);
-        if load_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+        std::thread::sleep(verify_wait);
+        let current = || load_gen.load(std::sync::atomic::Ordering::SeqCst) == generation;
+        for attempt in 1..=5 {
+            if !current() {
+                return;
+            }
+            let program = mixer.get_param("crosspoint.programInput").ok().map(|v| v.as_str().unwrap_or("").to_string());
+            // Nur eingreifen, wenn noch das alte Bild oder Schwarz anliegt — eine Quelle, die der Bediener am Mischer gewählt hat, bleibt.
+            let old_sender = resolve_mixer_sender_id(&mixer, &old_label);
+            let stuck = program.as_deref().is_some_and(|p| p != new_sender && (p.is_empty() || Some(p) == old_sender.as_deref()));
+            if !stuck {
+                break;
+            }
+            let _ = events.send(Event::Error(format!("Schnitt am Mischer nicht angekommen — Wiederholung {attempt}")));
+            let _ = mixer.invoke("crosspoint.take", serde_json::json!({"senderId": new_sender}));
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        std::thread::sleep(wait.saturating_sub(verify_wait));
+        if !current() {
             return;
         }
         // Nur freigeben, wenn der Mischer nachweislich NICHT mehr auf diesem Kanal steht (Programm ist ein anderer
@@ -3431,8 +3590,22 @@ fn fixtime_target_utc_ms(meta: &ItemMeta) -> Option<i64> {
     }
     let secs = parse_hms_to_secs(meta.fixtime_hms.as_deref()?)?;
     let day = chrono::Local::now().date_naive();
+    // Nächstgelegenes Vorkommen (gestern/heute/morgen): „00:10:00“ um 23:50 Uhr geplant meint die kommende Nacht.
+    let now = chrono::Utc::now().timestamp_millis();
+    [-1i64, 0, 1]
+        .into_iter()
+        .filter_map(|d| local_wall_to_utc_ms(day + chrono::Duration::days(d), secs, &chrono::Local))
+        .min_by_key(|t| (t - now).abs())
+}
+
+/// Lokale Uhrzeit eines Tages in UTC-ms. Doppelte Stunde (Ende der Sommerzeit): das erste Vorkommen; ausgefallene Stunde
+/// (Beginn der Sommerzeit): eine Stunde später, also derselbe Abstand zu Mitternacht.
+fn local_wall_to_utc_ms<Tz: chrono::TimeZone>(day: chrono::NaiveDate, secs: i64, tz: &Tz) -> Option<i64> {
     let naive = day.and_hms_opt((secs / 3600) as u32, (secs % 3600 / 60) as u32, (secs % 60) as u32)?;
-    naive.and_local_timezone(chrono::Local).single().map(|t| t.timestamp_millis())
+    tz.from_local_datetime(&naive)
+        .earliest()
+        .or_else(|| tz.from_local_datetime(&(naive + chrono::Duration::hours(1))).earliest())
+        .map(|t| t.timestamp_millis())
 }
 
 /// TAI-Zeitpunkt (ns) als UTC-ms; `None` bei 0.
@@ -4002,7 +4175,7 @@ fn preplan_next_children(state: &mut AutomationState, current_item_id: &str, ona
             let delta_ms = if let Some(ms) = next.start_at_utc_ms {
                 Some(ms - chrono::Utc::now().timestamp_millis())
             } else {
-                next.fixtime_hms.as_deref().and_then(parse_hms_to_secs).map(|t| (t - seconds_since_midnight_local()) * 1000)
+                fixtime_target_utc_ms(next).map(|t| t - chrono::Utc::now().timestamp_millis())
             };
             delta_ms.filter(|d| *d > 0).map(|d| now + Duration::from_millis(d as u64))
         }
@@ -6109,7 +6282,8 @@ enum AdvanceAction {
     None,
     CartReturn,
     CartNext,
-    PlaylistAdvance,
+    /// Mit dem Stand (`child_epoch`), für den die Entscheidung gilt.
+    PlaylistAdvance(u64),
 }
 
 async fn auto_advance_loop(
@@ -6128,12 +6302,14 @@ async fn auto_advance_loop(
         let action = {
             let state = store.state.lock().expect("lock poisoned");
             if let Some(active) = &state.active_cart {
-                if active.duration_ms > 0 && active.fired_at.elapsed().as_millis() as u64 >= active.duration_ms {
+                if state.advance_retry_at.is_some_and(|t| Instant::now() < t) {
+                    AdvanceAction::None
+                } else if active.duration_ms > 0 && active.fired_at.elapsed().as_millis() as u64 >= active.duration_ms {
                     if active.follow.is_empty() { AdvanceAction::CartReturn } else { AdvanceAction::CartNext }
                 } else {
                     AdvanceAction::None
                 }
-            } else if !state.playlist.on_air() || state.playlist.mode() != Mode::Auto {
+            } else if !state.playlist.on_air() || state.playlist.mode() != Mode::Auto || state.advance_retry_at.is_some_and(|t| Instant::now() < t) {
                 AdvanceAction::None
             } else {
                 match (state.onair_since, state.playlist.current_index()) {
@@ -6168,7 +6344,7 @@ async fn auto_advance_loop(
                             since.elapsed().as_millis() as u64 >= duration_ms
                         };
                         if duration_ms > 0 && due {
-                            AdvanceAction::PlaylistAdvance
+                            AdvanceAction::PlaylistAdvance(state.child_epoch)
                         } else {
                             AdvanceAction::None
                         }
@@ -6188,9 +6364,9 @@ async fn auto_advance_loop(
                 let store2 = store.clone();
                 ("Cart-Block", tokio::task::spawn_blocking(move || store2.do_cart_next()).await)
             }
-            AdvanceAction::PlaylistAdvance => {
+            AdvanceAction::PlaylistAdvance(epoch) => {
                 let store2 = store.clone();
-                ("Auto-Advance", tokio::task::spawn_blocking(move || store2.do_advance()).await)
+                ("Auto-Advance", tokio::task::spawn_blocking(move || store2.do_advance(Some(epoch))).await)
             }
         };
         match result {
@@ -6205,6 +6381,78 @@ async fn auto_advance_loop(
                 eprintln!("omp-playout-automation: {message}");
                 let _ = events.send(Event::Error(message));
             }
+        }
+    }
+}
+
+/// Kap. 127: wacht über den Player, auf dem das laufende Event liegt. Antwortet er zweimal nicht oder läuft unter dem Label ein
+/// anderer Node (Neustart), geht das Event an der aktuellen Stelle auf den anderen Kanal. Hat der Bediener am Mischer eine andere
+/// Quelle gewählt, bleibt alles, wie es ist.
+async fn onair_watch_loop(store: Arc<AutomationStore>) {
+    let mut interval = tokio::time::interval(Duration::from_secs(1));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut fails = 0u32;
+    let mut retry_at = Instant::now();
+    loop {
+        interval.tick().await;
+        let watched = {
+            let mut st = store.state.lock().expect("lock poisoned");
+            // Nach einem Neustart der Automation: ab jetzt gilt der aufgelöste Player.
+            if st.playlist.on_air() && st.onair_player_node.is_none() {
+                st.onair_player_node = match st.live_channel {
+                    Channel::A => st.player_a_node_id.clone(),
+                    Channel::B => st.player_b_node_id.clone(),
+                };
+            }
+            let settled = st.onair_since.is_some_and(|t| t.elapsed() > Duration::from_secs(4));
+            let hold = st.playlist.current_index().and_then(|i| st.playlist.items().get(i)).and_then(|id| st.metadata.get(id)).is_none_or(|m| m.media.is_control());
+            let (now_node, other) = match st.live_channel {
+                Channel::A => (st.player_a_node_id.clone(), st.player_b_node_id.is_some()),
+                Channel::B => (st.player_b_node_id.clone(), st.player_a_node_id.is_some()),
+            };
+            match &st.onair_player_node {
+                Some(node) if st.playlist.on_air() && st.active_cart.is_none() && settled && !hold && other => Some((node.clone(), now_node, st.child_epoch)),
+                _ => None,
+            }
+        };
+        let Some((node, now_node, epoch)) = watched else {
+            fails = 0;
+            continue;
+        };
+        let st2 = store.clone();
+        let alive = now_node.as_deref() == Some(node.as_str())
+            && tokio::task::spawn_blocking(move || st2.proxy_client(node).get_param("currentLabel").is_ok()).await.unwrap_or(false);
+        fails = if alive { 0 } else { fails + 1 };
+        if fails < 2 || Instant::now() < retry_at {
+            continue;
+        }
+        retry_at = Instant::now() + Duration::from_secs(5);
+        let st2 = store.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            // Fremde Quelle auf Programm: der Bediener hat übernommen.
+            let foreign = {
+                let st = st2.state.lock().expect("lock poisoned");
+                st.mixer_node_id.clone().map(|m| (st2.proxy_client(m), st.target_player_a_label.clone(), st.target_player_b_label.clone()))
+            };
+            if let Some((mixer, a, b)) = foreign {
+                let program = mixer.get_param("crosspoint.programInput").ok().and_then(|v| v.as_str().map(str::to_string)).filter(|p| !p.is_empty());
+                let inputs = mixer.get_param("crosspoint.inputs").unwrap_or_default();
+                let label = inputs.as_array().and_then(|l| l.iter().find(|e| e["senderId"].as_str() == program.as_deref())).and_then(|e| e["label"].as_str().map(str::to_string));
+                if label.is_some_and(|l| !l.starts_with(&format!("{a} Sender")) && !l.starts_with(&format!("{b} Sender"))) {
+                    return Ok(false);
+                }
+            }
+            st2.do_recover(epoch).map(|_| true)
+        })
+        .await;
+        match result {
+            Ok(Ok(true)) => {
+                fails = 0;
+                store.report("Sendekanal ausgefallen oder neu gestartet — laufendes Event auf dem anderen Kanal fortgesetzt".to_string());
+            }
+            Ok(Ok(false)) => {}
+            Ok(Err(e)) => report_throttled(&store, format!("Sendekanal ausgefallen, Rückholung gescheitert: {e}")),
+            Err(e) => report_throttled(&store, format!("Rückholung abgestürzt: {e}")),
         }
     }
 }
@@ -6593,6 +6841,7 @@ async fn handle_trigger(store: Arc<AutomationStore>, env: trigger::Envelope, cha
 
 async fn fixtime_loop(store: Arc<AutomationStore>, events: mpsc::UnboundedSender<Event>) {
     let mut interval = tokio::time::interval(FIXTIME_TICK);
+    let mut claimed: std::collections::HashSet<String> = Default::default();
     loop {
         interval.tick().await;
         let now_ms = chrono::Utc::now().timestamp_millis();
@@ -6668,10 +6917,15 @@ async fn fixtime_loop(store: Arc<AutomationStore>, events: mpsc::UnboundedSender
                 }
             };
             let store3 = store.clone();
-            let (claim, warn) =
+            // Wiederholung nach einem Fehlversuch dieses Prozesses: der Eintrag im Journal ist der eigene.
+            let (claim, warn) = if claimed.contains(&exec_key) {
+                (persist::Claim::Proceed, None)
+            } else {
+                claimed.insert(exec_key.clone());
                 tokio::task::spawn_blocking(move || store3.persistence.claim_execution(&exec_key, "fixtime"))
                     .await
-                    .unwrap_or((persist::Claim::Proceed, Some("Journal-Task abgestürzt".to_string())));
+                    .unwrap_or((persist::Claim::Proceed, Some("Journal-Task abgestürzt".to_string())))
+            };
             if let Some(w) = warn {
                 let _ = events.send(Event::Error(w));
             }
@@ -6690,12 +6944,9 @@ async fn fixtime_loop(store: Arc<AutomationStore>, events: mpsc::UnboundedSender
                     store.state.lock().expect("lock poisoned").fixtime_resolved.insert(id, FixtimeResolution::Fired);
                 }
                 Ok(Err(e)) => {
-                    // Kein sinnvoller Retry binnen der nächsten Sekunde
-                    // (z. B. fehlende Verfügbarkeit) — sofort als
-                    // übersprungen werten statt bis zum Ablauf des
-                    // Gnadenfensters stumm zu bleiben.
-                    store.state.lock().expect("lock poisoned").fixtime_resolved.insert(id.clone(), FixtimeResolution::Skipped);
-                    let _ = events.send(Event::Error(format!("Fixtime-Event „{id}\u{201c} übersprungen: {e}")));
+                    // Innerhalb des Gnadenfensters versucht es der nächste Takt erneut (kurz nicht erreichbarer Player, Quelle
+                    // kommt gerade erst); danach meldet der Skip-Zweig das Event als verpasst.
+                    report_throttled(&store, format!("Fixtime-Event „{id}\u{201c} noch nicht gestartet, neuer Versuch: {e}"));
                 }
                 Err(e) => {
                     let _ = events.send(Event::Error(format!("Fixtime-Feuer-Task abgestürzt: {e}")));
@@ -7132,6 +7383,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         voiceovers_active: Mutex::new(Vec::new()),
         last_take_at_ns: std::sync::atomic::AtomicU64::new(0),
         load_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+        last_switch: Mutex::new(None),
         mixer_rate_frames: std::sync::atomic::AtomicU32::new(0),
         scte35_events: Mutex::new(HashMap::new()),
         plugins: {
@@ -7176,6 +7428,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let advance_events = events_tx.clone();
     tokio::spawn(auto_advance_loop(store.clone(), advance_events));
+    tokio::spawn(onair_watch_loop(store.clone()));
 
     let fixtime_events = events_tx.clone();
     tokio::spawn(fixtime_loop(store.clone(), fixtime_events));
@@ -7691,31 +7944,131 @@ mod fixtime_wait_tests {
     }
 
     #[test]
-    fn absolute_future_waits_and_past_does_not() {
-        let now = 1_000_000;
-        assert!(fixtime_is_in_future(&fix(Some((now + 60) * 1000), None), now, 0));
-        assert!(!fixtime_is_in_future(&fix(Some((now - 60) * 1000), None), now, 0));
-        assert!(!fixtime_is_in_future(&fix(Some(now * 1000), None), now, 0), "exactly now = due, not future");
-    }
-
-    #[test]
     fn absolute_time_wins_over_legacy_hms() {
-        // Altes HH:MM:SS läge in der Zukunft, die absolute Zeit ist aber vorbei.
-        assert!(!fixtime_is_in_future(&fix(Some(1000), Some("23:59:59")), 5000, 100));
+        assert_eq!(fixtime_target_utc_ms(&fix(Some(1000), Some("23:59:59"))), Some(1000));
+        assert_eq!(fixtime_target_utc_ms(&fix(None, None)), None, "fixtime without any time never waits");
+    }
+
+    /// Eine reine Uhrzeit meint das nächstgelegene Vorkommen — auch über Mitternacht.
+    #[test]
+    fn legacy_hms_takes_the_nearest_day() {
+        let now = chrono::Local::now();
+        for minutes in [-20i64, 20] {
+            let want = now + chrono::Duration::minutes(minutes);
+            let got = fixtime_target_utc_ms(&fix(None, Some(&want.format("%H:%M:%S").to_string()))).unwrap();
+            assert!((got - want.timestamp_millis()).abs() < 1000, "{minutes} min: {got}");
+        }
     }
 
     #[test]
-    fn legacy_hms_compares_against_local_clock() {
-        assert!(fixtime_is_in_future(&fix(None, Some("12:00:00")), 0, 11 * 3600));
-        assert!(!fixtime_is_in_future(&fix(None, Some("12:00:00")), 0, 13 * 3600));
-        assert!(!fixtime_is_in_future(&fix(None, None), 0, 0), "fixtime without any time never waits");
+    fn wall_clock_survives_daylight_saving_changes() {
+        let tz = chrono_tz_like::Vienna;
+        // 25.10.2026: 02:30 gibt es zweimal → das erste (UTC+2). 29.03.2026: 02:30 gibt es nicht → 03:30 (UTC+2).
+        let ms = |d: (i32, u32, u32), s| local_wall_to_utc_ms(chrono::NaiveDate::from_ymd_opt(d.0, d.1, d.2).unwrap(), s, &tz).unwrap();
+        let utc = |t: &str| chrono::DateTime::parse_from_rfc3339(t).unwrap().timestamp_millis();
+        assert_eq!(ms((2026, 10, 25), 9000), utc("2026-10-25T00:30:00Z"));
+        assert_eq!(ms((2026, 3, 29), 9000), utc("2026-03-29T01:30:00Z"));
+    }
+
+    /// Kleine Zeitzone nur für die beiden Umstellungen 2026 (die Tests dürfen nicht von `TZ` abhängen).
+    mod chrono_tz_like {
+        use chrono::{FixedOffset, MappedLocalTime, NaiveDate, NaiveDateTime, TimeZone};
+        #[derive(Clone)]
+        pub struct Vienna;
+        fn off(h: i32) -> FixedOffset {
+            FixedOffset::east_opt(h * 3600).unwrap()
+        }
+        impl TimeZone for Vienna {
+            type Offset = FixedOffset;
+            fn from_offset(_: &FixedOffset) -> Self {
+                Vienna
+            }
+            fn offset_from_local_date(&self, _: &NaiveDate) -> MappedLocalTime<FixedOffset> {
+                MappedLocalTime::Single(off(1))
+            }
+            fn offset_from_local_datetime(&self, l: &NaiveDateTime) -> MappedLocalTime<FixedOffset> {
+                let at = |m, d, h| NaiveDate::from_ymd_opt(2026, m, d).unwrap().and_hms_opt(h, 0, 0).unwrap();
+                if *l >= at(3, 29, 2) && *l < at(3, 29, 3) {
+                    MappedLocalTime::None
+                } else if *l >= at(10, 25, 2) && *l < at(10, 25, 3) {
+                    MappedLocalTime::Ambiguous(off(2), off(1))
+                } else {
+                    MappedLocalTime::Single(off(if *l >= at(3, 29, 3) && *l < at(10, 25, 2) { 2 } else { 1 }))
+                }
+            }
+            fn offset_from_utc_date(&self, _: &NaiveDate) -> FixedOffset {
+                off(1)
+            }
+            fn offset_from_utc_datetime(&self, u: &NaiveDateTime) -> FixedOffset {
+                let at = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap().and_hms_opt(1, 0, 0).unwrap();
+                off(if *u >= at(3, 29) && *u < at(10, 25) { 2 } else { 1 })
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+
+    fn state(durations: &[u64]) -> AutomationState {
+        let mut s = AutomationState::new(String::new(), String::new(), String::new(), String::new());
+        for (n, d) in durations.iter().enumerate() {
+            let id = format!("i{n}");
+            s.playlist.append(id.clone());
+            s.metadata.insert(
+                id,
+                ItemMeta {
+                    label: format!("E{n}"),
+                    media: ItemMedia::File { path: format!("e{n}.mxf") },
+                    duration_ms: *d,
+                    start_type: StartType::Sequence,
+                    fixtime_hms: None,
+                    start_at_utc_ms: None,
+                    transition: Transition::Cut,
+                    transition_rate_frames: None,
+                    children: Vec::new(),
+                    audio: None,
+                    media_ref: Default::default(),
+                },
+            );
+        }
+        s
     }
 
     #[test]
-    fn non_fixtime_items_never_wait() {
-        let mut m = fix(Some(i64::MAX / 2), None);
-        m.start_type = StartType::Sequence;
-        assert!(!fixtime_is_in_future(&m, 0, 0));
+    fn position_by_clock_walks_the_list() {
+        let mut s = state(&[10_000, 5_000, 0, 5_000]);
+        assert_eq!(position_after(&s, "i0", 4_000), ("i0".to_string(), 4_000));
+        assert_eq!(position_after(&s, "i0", 12_000), ("i1".to_string(), 2_000));
+        assert_eq!(position_after(&s, "i0", 99_000), ("i2".to_string(), 84_000), "ein endloses Event hält die Rechnung an");
+        s.metadata.get_mut("i1").unwrap().start_type = StartType::Manual;
+        assert_eq!(position_after(&s, "i0", 12_000), ("i0".to_string(), 12_000));
+    }
+
+    #[test]
+    fn missing_medium_gets_filler_then_idle_then_black() {
+        let mut s = state(&[10_000]);
+        let m = s.metadata["i0"].clone();
+        assert!(!medium_missing(&s, &m), "ohne Bestandsliste ist nichts bewiesen");
+        s.media_library = vec!["fill.mxf".into()];
+        assert!(medium_missing(&s, &m));
+        assert!(matches!(substitute_meta(&s, &m).media, ItemMedia::TestPattern { .. }));
+        s.idle_source = "image:tafel.png".into();
+        assert_eq!(substitute_meta(&s, &m).media, ItemMedia::Image { path: "tafel.png".into() });
+        s.default_filler = "fill.mxf".into();
+        let f = substitute_meta(&s, &m);
+        assert_eq!((f.media, f.duration_ms), (ItemMedia::File { path: "fill.mxf".into() }, 10_000));
+    }
+
+    #[test]
+    fn offset_moves_only_the_start_of_files() {
+        let s = state(&[10_000]);
+        let mut m = s.metadata["i0"].clone();
+        m.media_ref.som_ms = Some(500);
+        assert_eq!(with_offset(&m, 2_000).media_ref.som_ms, Some(2_500));
+        m.media = ItemMedia::Live { sender_id: "x".into() };
+        assert_eq!(with_offset(&m, 2_000), m);
     }
 }
 

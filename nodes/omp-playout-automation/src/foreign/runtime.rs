@@ -18,7 +18,10 @@ pub const PLUGIN_PREFIX: &str = "foreign-";
 fn default_config() -> Value {
     json!({
         "watchDir": "",
+        // Kennung im Dateinamen; mehrere mit Komma (Haupt- und Reserveliste).
         "channelKey": "",
+        // Listen ohne Kennung/Zeit im Namen: Muster, z. B. `Kanal1*.mpl`.
+        "filePattern": "",
         // Dateien entstehen nur bei Zustandswechseln; während langer Sendungen liegen Minuten dazwischen.
         "maxAgeSec": 900,
         "graceSec": 30,
@@ -30,6 +33,8 @@ fn default_config() -> Value {
         "freezeSec": 10,
         "minRecueSec": 3,
         "deviationSec": 10,
+        // Weicht das laufende Event so lange ab, wird auf das der Fremdliste gewechselt (0 = nur melden).
+        "resyncSec": 20,
         "mediaTemplate": "{name}",
         "liveMap": {},
         "childMap": {},
@@ -50,6 +55,8 @@ pub fn register(plugins: &PluginRegistry) {
 }
 
 struct Shadow {
+    /// Dateiauswahl, für die `order` gilt.
+    names: sync::Names,
     file: String,
     order: u64,
     list: Arc<ForeignList>,
@@ -81,13 +88,14 @@ fn tick_one(id: &str, cfg: &Value, now: i64) -> bool {
     if dir.is_empty() {
         return false;
     }
-    let key = cfg.get("channelKey").and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let text = |k: &str| cfg.get(k).and_then(Value::as_str).unwrap_or("");
+    let names = sync::Names::parse(text("channelKey"), text("filePattern"));
     let settle = cfg.get("settleMs").and_then(Value::as_u64).unwrap_or(1500).min(60_000);
     let (after, bad) = {
         let g = shadows();
-        g.get(id).map(|s| (s.order, s.bad.clone())).unwrap_or_default()
+        g.get(id).filter(|s| s.names == names).map(|s| (s.order, s.bad.clone())).unwrap_or_default()
     };
-    let res = sync::scan(std::path::Path::new(dir), &key, fmt.as_ref(), after, settle, &bad);
+    let res = sync::scan(std::path::Path::new(dir), &names, fmt.as_ref(), after, settle, &bad);
     let mut g = shadows();
     match res {
         Err(e) => {
@@ -100,6 +108,10 @@ fn tick_one(id: &str, cfg: &Value, now: i64) -> bool {
             let s = g.entry(id.to_string()).or_insert_with(|| empty_shadow(now));
             s.error = None;
             s.checked_ms = now;
+            if s.names != names {
+                s.names = names;
+                s.bad.clear();
+            }
             s.rejected = out.rejected.clone();
             for (o, sz) in &out.bad {
                 s.bad.insert(*o, *sz);
@@ -131,6 +143,7 @@ fn tick_one(id: &str, cfg: &Value, now: i64) -> bool {
 
 fn empty_shadow(now: i64) -> Shadow {
     Shadow {
+        names: Default::default(),
         file: String::new(),
         order: 0,
         list: Arc::new(ForeignList {
@@ -181,6 +194,17 @@ fn take_item(store: &crate::AutomationStore, item_id: &str) -> Result<(), String
     {
         let mut st = store.state.lock().expect("lock poisoned");
         let index = st.playlist.index_of(item_id).ok_or("Event nicht mehr in der Playlist")?;
+        // Läuft gerade etwas anderes (Abgleich nach einer Abweichung), bleibt es bei einem Fehler auf Sendung.
+        if st.playlist.on_air() {
+            let before = st.playlist.clone();
+            st.playlist.cue(index).map_err(|e| e.to_string())?;
+            drop(st);
+            let r = store.do_take();
+            if r.is_err() {
+                store.state.lock().expect("lock poisoned").playlist = before;
+            }
+            return r;
+        }
         st.playlist.cue(index).map_err(|e| e.to_string())?;
         st.held_cue = Some(item_id.to_string());
     }
@@ -223,7 +247,9 @@ pub async fn sync_loop(store: Arc<crate::AutomationStore>) {
             let id = a.id().to_string();
             let pid = format!("{PLUGIN_PREFIX}{id}");
             let Some(p) = store.plugins.get(&pid).filter(|p| p.enabled && is_sync(&p.config)) else {
-                last.remove(&id);
+                if last.remove(&id).is_some() {
+                    store.state.lock().expect("lock poisoned").foreign.by_clock = false;
+                }
                 continue;
             };
             let now = now_ms();
@@ -231,8 +257,9 @@ pub async fn sync_loop(store: Arc<crate::AutomationStore>) {
             // Ohne neue Datei nur dann oft nachsehen, wenn etwas offen ist (Einstieg, Abweichung) — der Abgleich
             // hält die Playlist gesperrt.
             let pending = {
-                let st = store.state.lock().expect("lock poisoned");
-                st.foreign.join.is_some() || st.foreign.deviation_since_ms.is_some()
+                let mut st = store.state.lock().expect("lock poisoned");
+                st.foreign.by_clock = true;
+                st.foreign.join.is_some() || (!st.playlist.on_air() && !st.foreign.stopped) || st.foreign.deviation_since_ms.is_some()
             };
             if last.get(&id).is_some_and(|(f, at)| *f == files && now - at < if pending { 2000 } else { 30_000 }) {
                 continue;

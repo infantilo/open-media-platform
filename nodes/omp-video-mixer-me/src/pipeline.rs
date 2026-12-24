@@ -2001,6 +2001,8 @@ const TAKE_AT_EARLY_NS: u64 = 400_000_000;
 /// So lange läuft nach einem geplanten Cut der Vordergrund-Zweig ein (Selektor + Warteschlangen),
 /// bevor das Bild von Hintergrund auf Vordergrund zurückgelegt wird.
 const FLIP_SETTLE: Duration = Duration::from_millis(600);
+/// Ab diesem Abstand zum geplanten Wechsel wird eine noch laufende Blende abgeschlossen.
+const AT_FADE_WAIT_NS: u64 = 120_000_000;
 
 /// Geplanter Wechsel am Compositor (Kap. 31.4): ein Probe am Compositor-Ausgang wartet auf das
 /// Ausgangsbild unmittelbar VOR dem Zielbild `takeAt` und legt dann im Aggregator-Thread die
@@ -2259,6 +2261,27 @@ fn auto_trans_running(fade_threads: &[Arc<Mutex<Option<std::thread::JoinHandle<(
     fade_threads
         .get(level)
         .is_some_and(|h| h.lock().expect("lock poisoned").as_ref().is_some_and(|handle| !handle.is_finished()))
+}
+
+/// Beendet eine laufende Überblendung sofort (Sprung auf deren Endbild) und wartet auf den Rampen-Thread (höchstens ein Schritt).
+/// Für zwingende Wechsel der Automation: ein Take darf nie an einer noch laufenden Blende scheitern — sonst bliebe das Programm auf
+/// der alten Quelle, die gleich danach freigegeben wird.
+fn finish_fade_now(fade_threads: &[Arc<Mutex<Option<std::thread::JoinHandle<()>>>>], fading: &[Arc<AtomicBool>], level: usize) {
+    if let Some(f) = fading.get(level) {
+        f.store(false, Ordering::Release);
+    }
+    if let Some(handle) = fade_threads.get(level).and_then(|t| t.lock().expect("lock poisoned").take()) {
+        let _ = handle.join();
+    }
+}
+
+/// Quelle, die eine Ebene zeigen soll, für die es (noch) keinen Eingang gibt: wird vorgemerkt und nachgeholt, sobald er da ist —
+/// auch wenn der Mischer den Sender noch gar nicht kennt (eben erst gestarteter Kanal-Player).
+fn pending_for(applied: &Option<String>, wanted: &Option<String>) -> Option<String> {
+    match (applied, wanted) {
+        (None, Some(id)) => Some(id.clone()),
+        _ => None,
+    }
 }
 
 /// Liefert die `sender_id`s aus `inputs`, für die `build_one_input`
@@ -3501,6 +3524,9 @@ fn spawn_layers(ramps: Vec<LayerRamp>, duration_ms: u64, finish: Option<(Arc<Ato
             if let Some(wait) = target.checked_sub(start.elapsed()) {
                 std::thread::sleep(wait);
             }
+            if finish.as_ref().is_some_and(|(f, _, _)| !f.load(Ordering::Acquire)) {
+                break;
+            }
             set_layers(&ramps, (start.elapsed().as_millis() as f64 / duration_ms as f64).min(1.0));
         }
         end_layers(&ramps);
@@ -3554,6 +3580,9 @@ fn spawn_autotrans(
             let target = Duration::from_millis(duration_ms * i / steps);
             if let Some(wait) = target.checked_sub(start.elapsed()) {
                 std::thread::sleep(wait);
+            }
+            if !fading.load(Ordering::Acquire) {
+                break; // vorzeitig beendet (`finish_fade_now`): Endzustand herstellen
             }
             let t = (start.elapsed().as_millis() as f64 / duration_ms as f64).min(1.0);
             apply_transition_frame(&pads, kind, t);
@@ -3833,6 +3862,27 @@ pub fn run(
             refresh_source_gates(p, &mut gate_last_used, &pinned, &preset);
         }
 
+        // Vorgemerktes Programm nachholen, sobald der Eingang da ist (Kaltstart, eben erst gestarteter Kanal-Player).
+        for level in 0..pending_program.len() {
+            let Some(id) = pending_program[level].clone() else { continue };
+            if auto_trans_running(&fade_threads, level) {
+                continue;
+            }
+            let (Some(lp), Some(prog)) = (active.as_ref().and_then(|a| a.levels.get(level)), program.get_mut(level)) else { continue };
+            if !lp.source_pads_fg.contains_key(&id) {
+                continue;
+            }
+            pending_program[level] = None;
+            let sel = Some(id);
+            let previous = prog.clone();
+            let applied = switch_isel(&lp.isel, &lp.source_pads_fg, &lp.black_pad_fg, &sel);
+            switch_isel(&lp.isel_bg, &lp.source_pads_bg, &lp.black_pad_bg, &sel);
+            lp.comp_fg_pad.set_property("alpha", 1.0f64);
+            lp.comp_bg_pad.set_property("alpha", 0.0f64);
+            *prog = applied;
+            let _ = tx.send(Event::ProgramChanged { level, previous, current: prog.clone() });
+        }
+
         let wait = if handovers.is_empty() { Duration::from_millis(500) } else { Duration::from_millis(40) };
         let received = match commands_rx.recv_timeout(wait) {
             Ok(Command::At(at, inner)) => {
@@ -3845,10 +3895,24 @@ pub fn run(
                     Command::AutoTrans(level, _) => Some((*level, None)),
                     _ => None,
                 };
-                let armed = plan.and_then(|(level, cut_to)| {
-                    if auto_trans_running(&fade_threads, level) {
-                        return None;
+                // Läuft noch eine Blende, erst kurz vor dem Schaltzeitpunkt eingreifen: bis dahin darf sie zu Ende laufen, danach wird
+                // sie abgeschlossen (nie den geplanten Wechsel verwerfen).
+                if let Some((level, _)) = &plan
+                    && auto_trans_running(&fade_threads, *level)
+                {
+                    if at > omp_mediaio::timebase::tai_now_ns() + AT_FADE_WAIT_NS {
+                        let retry_tx = anim_tx.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(20));
+                            let _ = retry_tx.send(Command::At(at, inner));
+                        });
+                        continue;
                     }
+                    finish_fade_now(&fade_threads, &fading, *level);
+                }
+                // Ohne `force` und ohne Bild am Ziel entscheidet der normale Zweig (Programm bleibt stehen).
+                let no_picture = matches!(&*inner, Command::Cut(level, false) if preset.get(*level).is_some_and(|p| without_picture(p, &missing_inputs)));
+                let armed = plan.filter(|_| !no_picture).and_then(|(level, cut_to)| {
                     let lvl = active.as_ref()?.levels.get(level)?;
                     if let Some(target) = &cut_to {
                         switch_isel(&lvl.isel_bg, &lvl.source_pads_bg, &lvl.black_pad_bg, target);
@@ -3886,6 +3950,7 @@ pub fn run(
                 ) {
                     let previous = prog.clone();
                     let applied = switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, &target);
+                    pending_program[level] = pending_for(&applied, &target);
                     *prog = applied;
                     fading_l.store(false, Ordering::Release);
                     let _ = tx.send(Event::ProgramChanged { level, previous, current: prog.clone() });
@@ -4065,6 +4130,9 @@ pub fn run(
                 }
             }
             Ok(Command::Cut(level, force)) => {
+                if force {
+                    finish_fade_now(&fade_threads, &fading, level);
+                }
                 if auto_trans_running(&fade_threads, level) {
                     // Eine ECHT laufende Animation sofort abschließen
                     // statt überlagern (einfache Sperre) — ein bloß
@@ -4093,10 +4161,7 @@ pub fn run(
                     let previous = prog.clone();
                     let swap_prev = previous.clone();
                     let applied = switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, pre);
-                    pending_program[level] = match (&applied, pre) {
-                        (None, Some(id)) if missing_inputs.contains(id) => Some(id.clone()),
-                        _ => None,
-                    };
+                    pending_program[level] = pending_for(&applied, pre);
                     p.comp_fg_pad.set_property("alpha", 1.0f64);
                     p.comp_bg_pad.set_property("alpha", 0.0f64);
                     // Ein zuvor geparkter manueller Slide/Push hinterlässt sonst Versatz.
@@ -4131,9 +4196,8 @@ pub fn run(
                 // Pad-Wechsel, kein Fade), aber gegen `sender_id` statt
                 // `preset` geschaltet — `preset`/`PresetChanged` bleiben
                 // unverändert, exakt die Zusicherung aus `take()`s Doku.
-                if auto_trans_running(&fade_threads, level) {
-                    continue;
-                }
+                // Die Quelle ist ausdrücklich genannt: eine laufende Blende wird abgeschlossen, der Take gilt.
+                finish_fade_now(&fade_threads, &fading, level);
                 if let (Some(p), Some(prog), Some(fading_l)) = (
                     active.as_mut().and_then(|a| a.levels.get_mut(level)),
                     program.get_mut(level),
@@ -4141,10 +4205,7 @@ pub fn run(
                 ) {
                     let previous = prog.clone();
                     let applied = switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, &sender_id);
-                    pending_program[level] = match (&applied, &sender_id) {
-                        (None, Some(id)) if missing_inputs.contains(id) => Some(id.clone()),
-                        _ => None,
-                    };
+                    pending_program[level] = pending_for(&applied, &sender_id);
                     p.comp_fg_pad.set_property("alpha", 1.0f64);
                     p.comp_bg_pad.set_property("alpha", 0.0f64);
                     // Ein zuvor geparkter manueller Slide/Push hinterlässt sonst Versatz.
@@ -4162,6 +4223,9 @@ pub fn run(
                 }
             }
             Ok(Command::AutoTrans(level, force)) => {
+                if force {
+                    finish_fade_now(&fade_threads, &fading, level);
+                }
                 if auto_trans_running(&fade_threads, level) {
                     continue;
                 }
@@ -4225,7 +4289,8 @@ pub fn run(
                     reset_positions(&trans_pads);
                     p.comp_bg_pad.set_property("alpha", 1.0f64);
                     p.comp_fg_pad.set_property("alpha", 0.0f64);
-                    switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, pre);
+                    let applied = switch_isel(&p.isel, &p.source_pads_fg, &p.black_pad_fg, pre);
+                    pending_program[level] = pending_for(&applied, pre);
                     *prog = pre.clone();
                     fading_l.store(true, Ordering::Release);
                     let handle = spawn_autotrans(
@@ -4522,26 +4587,6 @@ pub fn run(
                                     "input {} ({}) wieder verfügbar (Flow jetzt lesbar)",
                                     input.sender_id, input.label
                                 )));
-                                // Wurde dieser Eingang schon als Programm geschaltet, als er noch fehlte: jetzt nachholen.
-                                for level in 0..pending_program.len() {
-                                    if pending_program[level].as_deref() != Some(id.as_str()) {
-                                        continue;
-                                    }
-                                    pending_program[level] = None;
-                                    let sel = Some(id.clone());
-                                    if let (Some(lp), Some(prog), Some(fading_l)) =
-                                        (p.levels.get_mut(level), program.get_mut(level), fading.get(level))
-                                    {
-                                        let previous = prog.clone();
-                                        let applied = switch_isel(&lp.isel, &lp.source_pads_fg, &lp.black_pad_fg, &sel);
-                                        lp.comp_fg_pad.set_property("alpha", 1.0f64);
-                                        lp.comp_bg_pad.set_property("alpha", 0.0f64);
-                                        switch_isel(&lp.isel_bg, &lp.source_pads_bg, &lp.black_pad_bg, &sel);
-                                        *prog = applied;
-                                        fading_l.store(false, Ordering::Release);
-                                        let _ = tx.send(Event::ProgramChanged { level, previous, current: prog.clone() });
-                                    }
-                                }
                             }
                             Err(_) => still_missing.push(id),
                         }
