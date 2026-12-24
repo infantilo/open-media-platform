@@ -7,9 +7,10 @@ use gstreamer as gst;
 use gstreamer_app as gst_app;
 
 use crate::scene::{Layer, Rgba};
+use crate::screen::{self, SCREENS, Screen, Spec};
 
 /// Eingebaute Bilder: Name → wofür gedacht.
-pub const BUILTIN_BACK: [&str; 3] = ["builtin:skyline", "builtin:neutral", "builtin:grid"];
+pub const BUILTIN_BACK: [&str; 4] = ["builtin:skyline", "builtin:neutral", "builtin:grid", "builtin:screens"];
 pub const BUILTIN_MIDDLE: [&str; 1] = ["builtin:window"];
 pub const BUILTIN_FRONT: [&str; 1] = ["builtin:desk"];
 
@@ -61,6 +62,21 @@ pub fn resolve(dir: &Path, name: &str) -> Result<PathBuf, String> {
 /// Lädt eine Ebene, die das Bild `w`×`h` samt Rand `margin` (Bruchteil) füllt. `alpha`: Transparenz der Datei verwenden.
 /// `blur` 0…1 zeichnet weich (Schärfentiefe), einmalig beim Laden.
 pub fn load(dir: &Path, name: &str, w: usize, h: usize, margin: f32, alpha: bool, blur: f32) -> Result<Layer, String> {
+    load_with_screens(dir, name, w, h, margin, alpha, blur, &Default::default()).map(|(l, _)| l)
+}
+
+/// Wie [`load`], sucht dabei im noch scharfen Bild die Monitorflächen ([`crate::screen`]) und schaltet sie dunkel.
+#[allow(clippy::too_many_arguments)]
+pub fn load_with_screens(
+    dir: &Path,
+    name: &str,
+    w: usize,
+    h: usize,
+    margin: f32,
+    alpha: bool,
+    blur: f32,
+    specs: &[Option<Spec>; SCREENS],
+) -> Result<(Layer, [Option<Screen>; SCREENS]), String> {
     let (lw, lh) = (((w as f32 * (1.0 + margin)) as usize).next_multiple_of(2), (h as f32 * (1.0 + margin)) as usize);
     let mut px: Vec<Rgba> = if let Some(b) = name.strip_prefix("builtin:") {
         builtin(b, lw, lh)?
@@ -68,6 +84,7 @@ pub fn load(dir: &Path, name: &str, w: usize, h: usize, margin: f32, alpha: bool
         decode(&resolve(dir, name)?, lw, lh)?
     };
     let r = (blur.clamp(0.0, 1.0) * w as f32 / 60.0).round() as usize;
+    let screens = screen::prepare(&mut px, lw, lh, specs, r);
     if r > 0 {
         // Dreimal Kasten ≈ Gauß. Die Farben sind dabei mit der Deckkraft gewichtet, sonst entstünden dunkle Säume.
         px.iter_mut().for_each(|p| (0..3).for_each(|c| p[c] *= p[3]));
@@ -77,7 +94,7 @@ pub fn load(dir: &Path, name: &str, w: usize, h: usize, margin: f32, alpha: bool
         }
         px.iter_mut().for_each(|p| (0..3).for_each(|c| p[c] /= p[3].max(1e-4)));
     }
-    Ok(Layer::from_fn(lw, lh, alpha, |x, y| px[y * lw + x]))
+    Ok((Layer::from_fn(lw, lh, alpha, |x, y| px[y * lw + x]), screens))
 }
 
 /// Kastenfilter waagerecht; das Ergebnis liegt gestürzt (h×w), zweimal angewandt ist es wieder aufrecht.
@@ -191,6 +208,7 @@ fn builtin(name: &str, w: usize, h: usize) -> Result<Vec<Rgba>, String> {
         "skyline" => skyline,
         "neutral" => neutral,
         "grid" => grid,
+        "screens" => screens,
         "window" => window,
         "desk" => desk,
         _ => return Err(format!("Eingebautes Bild „{name}“ gibt es nicht")),
@@ -253,6 +271,25 @@ fn grid(u: f32, v: f32) -> Rgba {
         [0.22, 0.24, 0.28, 1.0]
     } else {
         [0.30, 0.32, 0.36, 1.0]
+    }
+}
+
+/// Ruhige Studiowand mit einem grünen Monitor (rechts, schräg) und einer blauen Rückprojektion (links).
+fn screens(u: f32, v: f32) -> Rgba {
+    let inside = |q: [[f32; 2]; 4]| {
+        (0..4).all(|i| {
+            let (a, b) = (q[i], q[(i + 1) % 4]);
+            (b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0]) >= 0.0
+        })
+    };
+    if inside([[0.62, 0.20], [0.86, 0.17], [0.86, 0.50], [0.62, 0.47]]) {
+        [0.0, 0.72, 0.16, 1.0]
+    } else if inside([[0.608, 0.185], [0.872, 0.152], [0.872, 0.518], [0.608, 0.485]]) {
+        [0.02, 0.02, 0.025, 1.0]
+    } else if inside([[0.14, 0.24], [0.34, 0.24], [0.34, 0.52], [0.14, 0.52]]) {
+        [0.04, 0.12, 0.80, 1.0]
+    } else {
+        neutral(u, v)
     }
 }
 

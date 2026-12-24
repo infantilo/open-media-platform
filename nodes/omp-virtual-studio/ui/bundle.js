@@ -4,7 +4,10 @@
 const T = (() => {
   const D = {
     de: {
-      program: "Programm", source: "Kamera", matte: "Matte", noPicture: "kein Bild", viewHint: "Nur das Kontrollbild; der Ausgang zeigt immer das Programm.",
+      program: "Programm", source: "Kamera", matte: "Matte", backdrop: "Hintergrund",
+      screens: "Monitorflächen", screen: "Fläche {n} (Eingang „Monitor {n}“)", "screen.color": "Erkennen", "off": "Aus", green: "Grün", blue: "Blau", free: "Freie Fläche", "screen.tolerance": "Farbtoleranz", "screen.fit": "Bild", cover: "Füllend beschneiden", stretch: "Auf die Ecken strecken",
+      corners: "Ecken bearbeiten", cornersSave: "Speichern", cancel: "Abbrechen", cornersAuto: "Automatisch", cornersBad: "Die Ecken müssen ein Viereck ohne Einbuchtung bilden", found: "Fläche gefunden", missing: "nichts gefunden", noSignal: "kein Eingang", signal: "Eingang läuft",
+      screensHint: "Grüne oder blaue Flächen im Hintergrundbild zeigen ein weiteres Live-Bild (Eingänge „Monitor 1“ und „Monitor 2“ im Flow-Editor). Liegt die Kulisse darüber, dort „leer“ wählen.", "builtin:screens": "Studiowand mit Monitoren", noPicture: "kein Bild", viewHint: "Nur das Kontrollbild; der Ausgang zeigt immer das Programm.",
       mode: "Betriebsart", "mode.chroma": "Farbwand", "mode.person": "Ohne Wand", "mode.bypass": "Umgehen",
       noModel: "Modelldatei der Personenerkennung fehlt (make studio-model)",
       key: "Freistellen", pick: "Farbe aus dem Bild wählen", picking: "In das Bild auf die Wand klicken", auto: "Automatisch",
@@ -25,7 +28,10 @@ const T = (() => {
       cpu: "{ms} ms je Bild · {p} % eines Kerns · {d} Bilder ausgelassen", idle: "Sparbetrieb: niemand sieht zu", fail: "Fehler: {d}", reset: "Doppelklick: Vorgabe",
     },
     en: {
-      program: "Program", source: "Camera", matte: "Matte", noPicture: "no picture", viewHint: "Monitor only; the output always carries the program.",
+      program: "Program", source: "Camera", matte: "Matte", backdrop: "Background",
+      screens: "Screen areas", screen: "Area {n} (input “Monitor {n}”)", "screen.color": "Detect", "off": "Off", green: "Green", blue: "Blue", free: "Free area", "screen.tolerance": "Colour tolerance", "screen.fit": "Picture", cover: "Fill and crop", stretch: "Stretch to corners",
+      corners: "Edit corners", cornersSave: "Save", cancel: "Cancel", cornersAuto: "Automatic", cornersBad: "The corners must form a quadrilateral without a dent", found: "area found", missing: "nothing found", noSignal: "no input", signal: "input running",
+      screensHint: "Green or blue areas in the background picture show another live picture (inputs “Monitor 1” and “Monitor 2” in the flow editor). If the set layer covers them, choose “empty” there.", "builtin:screens": "Studio wall with screens", noPicture: "no picture", viewHint: "Monitor only; the output always carries the program.",
       mode: "Mode", "mode.chroma": "Colour screen", "mode.person": "No screen", "mode.bypass": "Bypass",
       noModel: "Model file for person detection is missing (make studio-model)",
       key: "Key", pick: "Pick colour from picture", picking: "Click the screen in the picture", auto: "Automatic",
@@ -75,6 +81,7 @@ const N = {
   "person.softness": [10, 100, 1, 50, "%"], "person.shrink": [0, 100, 1, 30, "%"], "person.every": [0, 4, 1, 0, ""],
   "background.blur": [0, 100, 1, 15, "%"], "background.depth": [0, 100, 1, 100, "%"], "background.floor": [10, 100, 1, 100, "%"],
   "set.depth": [0, 100, 1, 45, "%"], "set.floor": [10, 100, 1, 78, "%"], "front.depth": [0, 100, 1, 30, "%"], "scene.margin": [0, 50, 1, 20, "%"],
+  "screen1.tolerance": [0, 100, 1, 50, "%"], "screen2.tolerance": [0, 100, 1, 50, "%"],
   "camera.x": [-100, 100, 1, 0, "%"], "camera.y": [-100, 100, 1, 0, "%"], "camera.zoom": [100, 300, 1, 100, "%"], "camera.time": [0, 20, 0.1, 1.5, "s"],
   "camera.amount": [0, 100, 1, 50, "%"], "camera.period": [5, 120, 1, 30, "s"], "tracking.delayMs": [0, 1000, 5, 80, "ms"],
 };
@@ -119,6 +126,11 @@ const STYLE = `
   .hint { color: var(--mut); margin: 6px 0 0; }
   .pre { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; margin-bottom: 4px; }
   .pre > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quad { position: absolute; z-index: 2; touch-action: none; }
+  .quad svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .quad polygon { fill: none; stroke: #ffd24a; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .quad i { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #ffd24a; background: #000a; cursor: move; }
+  .edit { visibility: hidden; } .editing .edit { visibility: visible; }
   [hidden] { display: none !important; }
 `;
 
@@ -168,13 +180,14 @@ class OmpVirtualStudioPanel extends HTMLElement {
     const free = (n, el) => !(held.get(n) > Date.now()) && shadow.activeElement !== el;
     const slider = (n) => {
       const [min, max, step, def, unit] = N[n];
-      const out = h("span"), inp = h("input", { type: "range", min, max, step, "aria-label": T(n), title: T("reset") });
+      const label = T(n.startsWith("screen") ? "screen.tolerance" : n);
+      const out = h("span"), inp = h("input", { type: "range", min, max, step, "aria-label": label, title: T("reset") });
       const text = (v) => { out.textContent = `${Number(v).toLocaleString(document.documentElement.lang || "de", { maximumFractionDigits: 1 })} ${unit}`; };
       const put = (v) => { inp.value = v; text(v); set(n, Number(v)); };
       inp.addEventListener("input", () => put(inp.value));
       inp.addEventListener("dblclick", () => put(def));
       sync.push((s) => { if (!(held.get(n) > Date.now())) { inp.value = s.settings[n]; text(s.settings[n]); } });
-      return h("label", { class: "sl" }, h("span", {}, T(n)), inp, out);
+      return h("label", { class: "sl" }, h("span", {}, label), inp, out);
     };
     const number = (n, step) => {
       const inp = h("input", { type: "number", step: step || 1, onchange: () => set(n, Number(inp.value)) });
@@ -205,10 +218,10 @@ class OmpVirtualStudioPanel extends HTMLElement {
     const img = h("img", { alt: "", hidden: true }), empty = h("div", { class: "empty" }, T("noPicture"));
     const mon = h("div", { class: "mon" }, img, empty, h("div", { class: "tip" }, T("picking")));
     let view = "program", before = null;
-    const views = ["program", "source", "matte"].map((v) => h("button", { "data-v": v, class: v === view ? "on" : "", onclick: () => { stopPick(false); setView(v); } }, T(v)));
+    const views = ["program", "source", "matte", "backdrop"].map((v) => h("button", { "data-v": v, class: v === view ? "on" : "", onclick: () => { stopPick(false); stopEdit(false); setView(v); } }, T(v)));
     const setView = (v) => { view = v; views.forEach((b) => b.classList.toggle("on", b.dataset.v === v)); set("preview.view", v); };
     const pickBtn = h("button", { onclick: () => (before === null ? startPick() : stopPick(true)) }, T("pick"));
-    const startPick = () => { before = view; mon.classList.add("pick"); pickBtn.classList.add("on"); setView("source"); };
+    const startPick = () => { stopEdit(true); before = view; mon.classList.add("pick"); pickBtn.classList.add("on"); setView("source"); };
     const stopPick = (back) => { if (before === null) return; const b = before; before = null; mon.classList.remove("pick"); pickBtn.classList.remove("on"); if (back) setView(b); };
     mon.addEventListener("click", async (e) => {
       if (before === null || !img.naturalWidth) return;
@@ -229,6 +242,74 @@ class OmpVirtualStudioPanel extends HTMLElement {
       h("details", {}, h("summary", {}, T("more")), ["key.range", "key.spillRange", "matte.smooth"].map(slider), h("label", { class: "row" }, fine, T("fine")), h("p", { class: "hint" }, T("plateHint"))));
     const personBox = box(T("key"), ["person.softness", "person.shrink", "person.every"].map(slider));
     const cropBox = box(T("crop"), ["crop.left", "crop.right", "crop.top", "crop.bottom"].map(slider));
+
+    // ── Monitorflächen: Ecken ziehen im Bild „Hintergrund“, erst „Speichern“ übernimmt sie.
+    const NS = "http://www.w3.org/2000/svg";
+    const poly = document.createElementNS(NS, "polygon"), svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 1 1"); svg.setAttribute("preserveAspectRatio", "none"); svg.append(poly);
+    let edit = null; // { n, q, back, box }
+    const handles = [0, 1, 2, 3].map((i) => h("i", {
+      onpointerdown: (e) => { e.target.setPointerCapture(e.pointerId); e.preventDefault(); },
+      onpointermove: (e) => {
+        if (!edit || !e.target.hasPointerCapture(e.pointerId)) return;
+        const r = quad.getBoundingClientRect(), c = (v) => Math.max(0, Math.min(1, v));
+        edit.q[i] = [c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height)];
+        drawQuad();
+      },
+    }));
+    const quad = h("div", { class: "quad", hidden: true }, svg, handles);
+    mon.append(quad);
+    const drawQuad = () => {
+      if (!edit) return;
+      // Deckungsgleich mit der Bildfläche im Rahmen (object-fit: contain).
+      const W = mon.clientWidth, H = mon.clientHeight, iw = img.naturalWidth || 16, ih = img.naturalHeight || 9, k = Math.min(W / iw, H / ih);
+      Object.assign(quad.style, { left: `${(W - iw * k) / 2}px`, top: `${(H - ih * k) / 2}px`, width: `${iw * k}px`, height: `${ih * k}px` });
+      poly.setAttribute("points", edit.q.map((p) => p.join(",")).join(" "));
+      edit.q.forEach((p, i) => { handles[i].style.left = `${p[0] * 100}%`; handles[i].style.top = `${p[1] * 100}%`; });
+    };
+    const stopEdit = (back) => {
+      if (!edit) return;
+      const e = edit; edit = null; quad.hidden = true; e.box.classList.remove("editing");
+      if (back) setView(e.back);
+    };
+    const startEdit = (n, box) => {
+      stopPick(true); stopEdit(true);
+      const found = this._st?.screens?.[n - 1]?.corners;
+      edit = { n, box, back: view, q: (found || [[0.3, 0.25], [0.7, 0.25], [0.7, 0.65], [0.3, 0.65]]).map((p) => [...p]) };
+      box.classList.add("editing"); setView("backdrop"); quad.hidden = false; drawQuad();
+    };
+    const convex = (q) => [0, 1, 2, 3].every((i) => { const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4]; return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) > 1e-4; });
+    const patch = async (n, value) => {
+      const r = await fetch(`${base}/params/${encodeURIComponent(n)}`, { method: "PATCH", headers: json, body: JSON.stringify({ value }) }).catch(() => null);
+      if (!r || !r.ok) show(r ? await errText(r) : n);
+      return !!r && r.ok;
+    };
+    const saveQuad = async () => {
+      if (!edit) return;
+      if (!convex(edit.q)) return show(T("cornersBad"));
+      if (await patch(`screen${edit.n}.corners`, edit.q.map((p) => p.map((v) => v.toFixed(4)).join(",")).join(";"))) { stopEdit(true); poll(); }
+    };
+    const screenPart = (n) => {
+      const name = (k) => `screen${n}.${k}`;
+      const select = (k, options) => {
+        const sel = h("select", { onchange: () => { stopEdit(true); set(name(k), sel.value); } }, options.map((o) => h("option", { value: o }, T(o))));
+        sync.push((s) => { if (free(name(k), sel)) sel.value = s.settings[name(k)]; });
+        return h("label", { class: "fld" }, h("span", {}, T(`screen.${k}`)), sel);
+      };
+      const state = h("div", { class: "meta" });
+      const editBtn = h("button", { onclick: () => startEdit(n, part) }, T("corners"));
+      const rest = h("div", {}, slider(name("tolerance")), select("fit", ["cover", "stretch"]), h("div", { class: "row" }, editBtn,
+        h("button", { class: "edit on", onclick: saveQuad }, T("cornersSave")), h("button", { class: "edit", onclick: () => stopEdit(true) }, T("cancel")),
+        h("button", { onclick: async () => { stopEdit(true); if (await patch(name("corners"), "")) poll(); } }, T("cornersAuto"))), state);
+      const part = h("div", {}, h("h4", {}, T("screen", { n })), select("color", ["off", "green", "blue", "free"]), rest);
+      sync.push((s) => {
+        const on = s.settings[name("color")] !== "off", info = s.screens?.[n - 1];
+        rest.hidden = !on;
+        state.textContent = on && info ? `${T(info.corners ? "found" : "missing")} · ${T(info.input ? "signal" : "noSignal")}` : "";
+      });
+      return part;
+    };
+    const screenBox = box(T("screens"), screenPart(1), screenPart(2), h("p", { class: "hint" }, T("screensHint")));
 
     // ── Studio und Kamera
     const layerDetail = h("details", {}, h("summary", {}, T("more")),
@@ -286,7 +367,8 @@ class OmpVirtualStudioPanel extends HTMLElement {
       const c = s.settings, mode = c.mode;
       const person = modeSeg.children[1];
       person.disabled = !s.personAvailable; person.title = s.personAvailable ? "" : T("noModel");
-      keyBox.hidden = mode !== "chroma"; personBox.hidden = mode !== "person"; cropBox.hidden = studioBox.hidden = camBox.hidden = mode === "bypass";
+      keyBox.hidden = mode !== "chroma"; personBox.hidden = mode !== "person"; cropBox.hidden = studioBox.hidden = camBox.hidden = screenBox.hidden = mode === "bypass";
+      drawQuad();
       move2.hidden = !["drift", "person"].includes(c["camera.source"]); track.hidden = c["camera.source"] !== "tracking";
       const y = (c["key.y"] - 64) / 876, cb = (c["key.cb"] - 512) / 896, cr = (c["key.cr"] - 512) / 896, b = (v) => Math.round(255 * Math.max(0, Math.min(1, v)));
       swatch.style.background = `rgb(${b(y + 1.5748 * cr)},${b(y - 0.1873 * cb - 0.4681 * cr)},${b(y + 1.8556 * cb)})`;
@@ -297,12 +379,12 @@ class OmpVirtualStudioPanel extends HTMLElement {
       note.textContent = [...(s.videoMode.startsWith("abgelehnt") ? [s.videoMode] : []), ...s.notice].join(" · ");
       const p = s.tracking.sample;
       trackLine.textContent = s.tracking.active && p ? `${T("trackOn")}: ${p.pan.toFixed(1)}° / ${p.tilt.toFixed(1)}° · ${p.zoom}` : T("trackOff");
-      if (before === null && view !== s.view && !(held.get("preview.view") > Date.now())) { view = s.view; views.forEach((x) => x.classList.toggle("on", x.dataset.v === view)); }
+      if (before === null && !edit && view !== s.view && !(held.get("preview.view") > Date.now())) { view = s.view; views.forEach((x) => x.classList.toggle("on", x.dataset.v === view)); }
     });
 
     shadow.append(h("style", {}, STYLE), banner, h("div", { class: "cols" },
       h("div", {}, mon, h("div", { class: "row" }, h("div", { class: "seg", title: T("viewHint") }, views)), meta, note, box(T("mode"), modeSeg), preBox),
-      h("div", {}, keyBox, personBox, studioBox, camBox, cropBox)));
+      h("div", {}, keyBox, personBox, studioBox, screenBox, camBox, cropBox)));
 
     const param = async (n) => { const r = await fetch(`${base}/params/${n}`); return r.ok ? JSON.parse((await r.json()).value) : null; };
     const poll = async () => {

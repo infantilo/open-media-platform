@@ -20,6 +20,7 @@ use omp_node_sdk::{
     ReceiverSpec, SenderSpec, SetError,
 };
 use omp_virtual_studio::engine::{self, Shared};
+use omp_virtual_studio::screen::SCREENS;
 use omp_virtual_studio::settings::{Kind as ValueKind, TABLE};
 use serde_json::{Value, json};
 
@@ -27,6 +28,8 @@ use serde_json::{Value, json};
 enum Kind {
     Video,
     Audio,
+    /// Monitor-Eingang (0-basiert).
+    Screen(usize),
 }
 
 /// Setzt IS-05-PATCHes (Quellwahl) um: löst den Sender zur MXL-`flow_id` auf und lässt den Zweig neu aufbauen.
@@ -83,6 +86,7 @@ impl ReceiverControl for StudioControl {
                         match self.kind {
                             Kind::Video => self.pipeline.connect_video(flow_id),
                             Kind::Audio => self.pipeline.connect_audio(flow_id),
+                            Kind::Screen(slot) => self.pipeline.connect_screen(slot, flow_id),
                         }
                     }
                     None => eprintln!("omp-virtual-studio: sender {sender_id} has no flow_id"),
@@ -94,6 +98,7 @@ impl ReceiverControl for StudioControl {
                 match self.kind {
                     Kind::Video => self.pipeline.disconnect_video(),
                     Kind::Audio => self.pipeline.disconnect_audio(),
+                    Kind::Screen(slot) => self.pipeline.disconnect_screen(slot),
                 }
             }
         }
@@ -114,6 +119,7 @@ struct StudioStore {
     video_conn: Arc<ReceiverConnection<StudioControl>>,
     audio_conn: Arc<ReceiverConnection<StudioControl>>,
     ptz_conn: Arc<ReceiverConnection<PtzControl>>,
+    screen_conns: [Arc<ReceiverConnection<StudioControl>>; SCREENS],
     pipeline: pipeline::PipelineHandle,
 }
 
@@ -161,7 +167,7 @@ impl ParamStore for StudioStore {
                 let (kind, unit, range) = match kind {
                     ValueKind::Num(min, max, _, unit) => (ParamType::Number, *unit, Some(omp_node_sdk::Range::Number { min: *min, max: *max })),
                     ValueKind::Enum(v) => (ParamType::Enum, None, Some(omp_node_sdk::Range::Enum { values: v.iter().map(|s| s.to_string()).collect() })),
-                    ValueKind::Text(_) => (ParamType::String, None, None),
+                    ValueKind::Text(_) | ValueKind::Corners => (ParamType::String, None, None),
                 };
                 ParamSpec { name: name.to_string(), kind, unit: unit.map(str::to_string), range, readonly: false }
             })
@@ -170,7 +176,7 @@ impl ParamStore for StudioStore {
             name: "preview.view".into(),
             kind: ParamType::Enum,
             unit: None,
-            range: Some(omp_node_sdk::Range::Enum { values: ["program", "source", "matte"].map(str::to_string).to_vec() }),
+            range: Some(omp_node_sdk::Range::Enum { values: ["program", "source", "matte", "backdrop"].map(str::to_string).to_vec() }),
             readonly: false,
         });
         parameters.extend(READ_ONLY.iter().map(|(n, k)| ParamSpec { name: n.to_string(), kind: *k, unit: None, range: None, readonly: true }));
@@ -284,8 +290,11 @@ impl ParamStore for StudioStore {
             body,
         };
         let (vid, aid, pid) = (self.video_conn.id(), self.audio_conn.id(), self.ptz_conn.id());
+        let screens = self.screen_conns.each_ref().map(|c| c.id());
+        let mut ids = vec![vid, aid, pid];
+        ids.extend(screens);
         root_discovery(method, path)
-            .or_else(|| list_ids(method, path, "receivers", &[vid, aid, pid]))
+            .or_else(|| list_ids(method, path, "receivers", &ids))
             .or_else(|| bulk_discovery(method, path))
             .or_else(|| {
                 bulk_patch(method, path, "receivers", body, |id, params| {
@@ -294,7 +303,7 @@ impl ParamStore for StudioStore {
                     } else if id == aid {
                         Some(self.audio_conn.patch_staged(params).0)
                     } else {
-                        None
+                        self.screen_conns.iter().find(|c| c.id() == id).map(|c| c.patch_staged(params).0)
                     }
                 })
             })
@@ -302,6 +311,7 @@ impl ParamStore for StudioStore {
             .or_else(|| self.video_conn.handle(method, path, body))
             .or_else(|| self.audio_conn.handle(method, path, body))
             .or_else(|| self.ptz_conn.handle(method, path, body))
+            .or_else(|| self.screen_conns.iter().find_map(|c| c.handle(method, path, body)))
             .map(to_raw)
     }
 
@@ -310,6 +320,7 @@ impl ParamStore for StudioStore {
             .cors_methods(path)
             .or_else(|| self.audio_conn.cors_methods(path))
             .or_else(|| self.ptz_conn.cors_methods(path))
+            .or_else(|| self.screen_conns.iter().find_map(|c| c.cors_methods(path)))
             .or_else(|| bulk_cors_methods(path, "senders"))
             .or_else(|| bulk_cors_methods(path, "receivers"))
     }
@@ -348,6 +359,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let ptz_receiver_id = omp_node_sdk::idgen::new_v4();
     let ptz_link = Arc::new(PtzLink { target: Default::default(), bridge: Default::default(), runtime: tokio::runtime::Handle::current(), nats_url: env_or("OMP_NATS_URL", "nats://localhost:4222") });
     let (video_receiver_port, audio_receiver_port) = (video_receiver_id.clone(), audio_receiver_id.clone());
+    let screen_receiver_ids: [String; SCREENS] = std::array::from_fn(|_| omp_node_sdk::idgen::new_v4());
     let video_flow_id = omp_node_sdk::idgen::new_v4();
     let audio_flow_id = omp_node_sdk::idgen::new_v4();
 
@@ -422,6 +434,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let video_conn = make(&video_receiver_id, Kind::Video, &video_connected);
     let audio_conn = make(&audio_receiver_id, Kind::Audio, &audio_connected);
 
+    let screen_connected: [Arc<Mutex<String>>; SCREENS] = Default::default();
+    let screen_conns = std::array::from_fn(|i| make(&screen_receiver_ids[i], Kind::Screen(i), &screen_connected[i]));
     let media_ready = pipeline_handle.clone();
     let store: Arc<dyn ParamStore> = Arc::new(StudioStore {
         domain,
@@ -437,6 +451,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         video_conn,
         audio_conn,
         ptz_conn: ptz_conn.clone(),
+        screen_conns,
         pipeline: pipeline_handle,
     });
 
@@ -472,7 +487,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     ..Default::default()
                 },
             ],
-            receivers: vec![
+            receivers: [
                 ReceiverSpec {
                     id: Some(video_receiver_id),
                     transport: Some(TRANSPORT_MXL.to_string()),
@@ -494,7 +509,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     label: Some("PTZ-Steuerung".to_string()),
                     tags: Default::default(),
                 },
-            ],
+            ]
+            .into_iter()
+            // Hinten angehängt, damit bestehende Verbindungen an den bisherigen Eingängen bleiben.
+            .chain(screen_receiver_ids.iter().enumerate().map(|(i, id)| ReceiverSpec {
+                id: Some(id.clone()),
+                transport: Some(TRANSPORT_MXL.to_string()),
+                media_types: Some(vec!["video/v210".to_string()]),
+                label: Some(format!("Monitor {}", i + 1)),
+                ..Default::default()
+            }))
+            .collect(),
             instance_id,
             media_ready: omp_node_sdk::MediaReadySource::Probe(Arc::new(move || {
                 media_ready.media_ready()
@@ -520,7 +545,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     handle.register_worker("preview", preview_heartbeat);
     handle.register_rate_kpi("video_fps", shared.frames.clone());
 
-    let input_ports = [video_receiver_port, audio_receiver_port];
+    let input_ports: Vec<String> = [video_receiver_port, audio_receiver_port].into_iter().chain(screen_receiver_ids.iter().cloned()).collect();
     let events = async {
         while let Some(event) = rx.recv().await {
             match event {

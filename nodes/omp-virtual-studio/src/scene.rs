@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use crate::rows::{PAD, Row};
+use crate::screen::{Picture, Screen};
 
 /// Eine Bildebene in 10-Bit-Ebenen. Mit Deckkraft sind die Farbwerte bereits damit multipliziert (um Schwarz bzw. Grau).
 pub struct Layer {
@@ -92,11 +93,13 @@ pub struct Compositor {
     line: Row,
     alpha: Vec<u16>,
     tmp: Vec<u16>,
+    /// Eine Zeile mit eingesetzten Monitorbildern.
+    screened: Row,
 }
 
 impl Compositor {
     pub fn new(w: usize, h: usize) -> Compositor {
-        Compositor { w, h, back: vec![Row::new(w); h], cached: None, line: Row::new(w), alpha: vec![0; w + PAD], tmp: Vec::new() }
+        Compositor { w, h, back: vec![Row::new(w); h], cached: None, line: Row::new(w), alpha: vec![0; w + PAD], tmp: Vec::new(), screened: Row::new(w) }
     }
 
     /// Stellt den Hintergrund für `pose` bereit; `version` ändert sich, wenn Ebenen getauscht wurden. Rückgabe: ob gerechnet wurde.
@@ -121,6 +124,11 @@ impl Compositor {
         true
     }
 
+    /// Die zuletzt mit [`screen_row`](Self::screen_row) gebaute Zeile.
+    pub fn screened(&self) -> &Row {
+        &self.screened
+    }
+
     pub fn back(&self, y: usize) -> &Row {
         &self.back[y]
     }
@@ -131,8 +139,8 @@ impl Compositor {
         &mut self.back
     }
 
-    /// Zeichnet eine Ebene in die Bildzeile `y` (deckend oder darüber).
-    pub fn draw(&mut self, p: &Placed, pose: &Pose, y: usize, out: &mut Row) {
+    /// Wohin die Bildzeile `y` in der Ebene fällt: (Start, Schrittweite, Zeile).
+    fn map(&self, p: &Placed, pose: &Pose, y: usize) -> (f32, f32, f32) {
         let (l, w) = (&*p.layer, self.w);
         let zoom = pose.zoom.max(0.05);
         // Senkrecht: Tiefe der Ebene selbst, Bild so begrenzt, dass der Rand der Ebene nicht sichtbar wird.
@@ -142,14 +150,45 @@ impl Compositor {
         };
         let oy = limit(pose.rot.1 + pose.shift.1 * p.depth, l.h, self.h);
         let ly = (y as f32 + 0.5 - self.h as f32 * 0.5 - oy) / zoom + l.h as f32 * 0.5 - 0.5;
-        if l.a.is_some() && !(-1.0..=l.h as f32).contains(&ly) {
-            return;
-        }
         let floor = p.floor * l.h as f32;
         let depth = if ly > floor { p.depth * (1.0 - (ly - floor) / (l.h as f32 - floor).max(1.0)).max(0.0) } else { p.depth };
         let ox = limit(pose.rot.0 + pose.shift.0 * depth, l.w, w);
-        let start = (0.5 - w as f32 * 0.5 - ox) / zoom + l.w as f32 * 0.5 - 0.5;
-        let step = 1.0 / zoom;
+        ((0.5 - w as f32 * 0.5 - ox) / zoom + l.w as f32 * 0.5 - 0.5, 1.0 / zoom, ly)
+    }
+
+    /// Die Hintergrundzeile `y` mit eingesetzten Monitorbildern (Kulisse wieder darüber); `None`, wenn keine Fläche sie berührt.
+    pub fn screen_row(&mut self, back: &Placed, middle: Option<&Placed>, screens: &[(&Screen, &Picture)], pose: &Pose, y: usize) -> Option<&Row> {
+        let (start, step, ly) = self.map(back, pose, y);
+        if !screens.iter().any(|(s, _)| s.covers_row(ly)) {
+            return None;
+        }
+        let mut row = std::mem::replace(&mut self.screened, Row { y: vec![], u: vec![], v: vec![] });
+        // Ohne Kulisse ist die fertige Hintergrundzeile genau das Gesuchte: kopieren statt neu abtasten.
+        if middle.is_none() {
+            let done = &self.back[y];
+            row.y.copy_from_slice(&done.y);
+            row.u.copy_from_slice(&done.u);
+            row.v.copy_from_slice(&done.v);
+        } else {
+            self.draw(back, pose, y, &mut row);
+        }
+        for (s, picture) in screens.iter().filter(|(s, _)| s.covers_row(ly)) {
+            s.draw_row(picture, start, step, ly, self.w, &mut row);
+        }
+        if let Some(m) = middle {
+            self.draw(m, pose, y, &mut row);
+        }
+        self.screened = row;
+        Some(&self.screened)
+    }
+
+    /// Zeichnet eine Ebene in die Bildzeile `y` (deckend oder darüber).
+    pub fn draw(&mut self, p: &Placed, pose: &Pose, y: usize, out: &mut Row) {
+        let (l, w) = (&*p.layer, self.w);
+        let (start, step, ly) = self.map(p, pose, y);
+        if l.a.is_some() && !(-1.0..=l.h as f32).contains(&ly) {
+            return;
+        }
         let ly = ly.clamp(0.0, l.h as f32 - 1.0);
         let (r0, r1) = (ly as usize, (ly as usize + 1).min(l.h - 1));
         let fy = (ly.fract() * 256.0) as u32;

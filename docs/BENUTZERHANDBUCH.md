@@ -3358,6 +3358,20 @@ Die Ansichten **Programm / Kamera / Matte** gelten nur für das Kontrollbild. Au
 
 **Studio:** **Hintergrund** (ganz hinten), **Kulisse** (dazwischen) und **Vordergrund** (vor der Person) haben je eine Tiefe; dadurch verschieben sie sich bei Kamerafahrten verschieden stark. Eigene Bilder (PNG, JPEG) in den Medienordner hochladen, Kulisse und Vordergrund als PNG mit Transparenz. **Kamerabild, unscharf** zeigt den echten Raum weichgezeichnet. Die Person selbst wird nie verschoben oder skaliert.
 
+**Monitorflächen (Studiomonitor, Rückprojektion)**
+
+Grüne oder blaue Flächen **im Hintergrundbild** können ein weiteres Live-Bild zeigen.
+
+1. Im Flow-Editor die Quelle mit dem Eingang **Monitor 1** (bzw. **Monitor 2**) des Studios verbinden. Größe und Bildrate der Quelle sind frei.
+2. Im Kasten **Monitorflächen** bei **Erkennen** die Farbe der Fläche wählen (**Grün** oder **Blau**). Die Ecken werden gefunden; das Bild sitzt
+   perspektivisch darin. Zum Ausprobieren gibt es den Hintergrund **Studiowand mit Monitoren** (Kulisse auf **leer** stellen).
+3. Passt es nicht: **Ecken bearbeiten**, die vier Punkte im Bild ziehen und **Speichern** (**Abbrechen** verwirft, **Automatisch** sucht neu).
+4. **Freie Fläche** braucht keine Farbe: nur die vier Ecken setzen.
+
+Person, Kulisse und Vordergrund verdecken die Fläche; auch Dinge, die im Hintergrundbild vor dem Monitor stehen, bleiben stehen. Schwenk und
+Zoom der Kamera nehmen den Monitor mit. **Bild** wählt zwischen **Füllend beschneiden** und **Auf die Ecken strecken**. Ohne Quelle bleibt die
+Fläche dunkel wie ein ausgeschalteter Monitor. Hinweis: Die Fensterwand (Kulisse ab Werk) verdeckt große Teile des Hintergrunds.
+
 **Kamera**
 
 - **Von Hand:** im Feld ziehen oder Regler nutzen; **Fahrzeit** bestimmt, wie weich die Fahrt ist.

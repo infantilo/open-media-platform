@@ -14,6 +14,7 @@ use omp_mediaio::rawcopy::{
     AudioFormat, AvDelay, RawAudioCopy, RawVideoCopy, VideoFormat, VideoTransform, check_audio_passthrough, check_passthrough,
 };
 use omp_virtual_studio::engine::{Engine, Shared};
+use omp_virtual_studio::screen::{Picture, SCREENS};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
@@ -35,7 +36,7 @@ pub struct Config {
 }
 
 pub enum Event {
-    /// Bild (`Kind`-Index 0) bzw. Ton (1) wird gerade nicht angenommen (`Some`) oder wieder angenommen (`None`).
+    /// Bild (Index 0), Ton (1) bzw. Monitor-Eingang (2…) wird gerade nicht angenommen (`Some`) oder wieder angenommen (`None`).
     Input(usize, Option<String>),
     Error(String),
 }
@@ -49,6 +50,8 @@ enum Command {
     DisconnectVideo,
     ConnectAudio(String),
     DisconnectAudio,
+    ConnectScreen(usize, String),
+    DisconnectScreen(usize),
 }
 
 #[derive(Clone)]
@@ -77,6 +80,13 @@ impl PipelineHandle {
     pub fn disconnect_audio(&self) {
         self.audio_flowed.store(false, Ordering::Relaxed);
         let _ = self.commands.send(Command::DisconnectAudio);
+    }
+    /// Monitor-Eingang `slot` (0-basiert) verbinden bzw. trennen.
+    pub fn connect_screen(&self, slot: usize, flow_id: String) {
+        let _ = self.commands.send(Command::ConnectScreen(slot, flow_id));
+    }
+    pub fn disconnect_screen(&self, slot: usize) {
+        let _ = self.commands.send(Command::DisconnectScreen(slot));
     }
     /// Ob in der verbundenen Quelle mindestens ein Bild floss (media-ready).
     pub fn media_ready(&self) -> bool {
@@ -193,6 +203,117 @@ fn connect_audio(
     Ok(rc)
 }
 
+/// Liest die Bilder eines Monitor-Eingangs (beliebige Größe und Bildrate) und legt das neueste verkleinert ab.
+struct ScreenReader {
+    running: Arc<AtomicBool>,
+    dead: Arc<AtomicBool>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl ScreenReader {
+    fn start(ctx: &Arc<MxlContext>, flow_id: &str, shared: Arc<Shared>, slot: usize, wake: Arc<dyn Fn() + Send + Sync>) -> Result<Self, String> {
+        let def: serde_json::Value = serde_json::from_str(&ctx.flow_def(flow_id).map_err(|e| format!("Quelle {flow_id}: {e}"))?)
+            .map_err(|e| format!("Quelle {flow_id}: {e}"))?;
+        let n = |v: &serde_json::Value| v.as_u64().unwrap_or(0);
+        let interlace = def["interlace_mode"].as_str().unwrap_or("progressive");
+        if def["media_type"] != "video/v210" || interlace != "progressive" {
+            return Err(format!("{FORMAT_ERR}Monitor-Eingang braucht progressives Bild (video/v210)"));
+        }
+        let (w, h) = (n(&def["frame_width"]) as usize, n(&def["frame_height"]) as usize);
+        let (num, den) = (n(&def["grain_rate"]["numerator"]) as u32, n(&def["grain_rate"]["denominator"]).max(1) as u32);
+        if !(16..=8192).contains(&w) || !(16..=8192).contains(&h) || num == 0 {
+            return Err(format!("{FORMAT_ERR}Monitor-Eingang: Bildformat {w}×{h} nicht unterstützt"));
+        }
+        let reader = ctx
+            .instance()
+            .create_flow_reader(flow_id)
+            .and_then(|r| r.to_grain_reader())
+            .map_err(|e| format!("create_flow_reader({flow_id}): {e}"))?;
+        let running = Arc::new(AtomicBool::new(true));
+        let dead = Arc::new(AtomicBool::new(false));
+        let (run, gone, ctx) = (running.clone(), dead.clone(), ctx.clone());
+        let handle = std::thread::Builder::new()
+            .name("monitorbild".into())
+            .spawn(move || {
+                let now = || ctx.ns_to_index(ctx.now_ns(), num, den).unwrap_or(0);
+                let mut index = now().saturating_sub(2);
+                let mut last_ok = std::time::Instant::now();
+                while run.load(Ordering::Relaxed) {
+                    match reader.get_complete_grain(index, Duration::from_millis(200)) {
+                        Ok(g) if g.index == index => {
+                            let width = shared.picture_width[slot].load(Ordering::Relaxed);
+                            // Ohne Fläche oder ohne Zuschauer nichts rechnen.
+                            if width > 0 && !shared.idle.load(Ordering::Relaxed)
+                                && let Some(p) = Picture::from_v210(&g.payload, w, h, width)
+                            {
+                                *shared.pictures[slot].lock().expect("lock poisoned") = Some(Arc::new(p));
+                            }
+                            last_ok = std::time::Instant::now();
+                            // Immer das neueste Bild: nie hinter der Uhr herlaufen.
+                            index = (index + 1).max(now().saturating_sub(2));
+                        }
+                        Ok(g) if g.index > index => index = now().saturating_sub(1),
+                        Ok(_) => {}
+                        Err(_) => {
+                            std::thread::sleep(Duration::from_millis(5));
+                            index = index.max(now().saturating_sub(2));
+                        }
+                    }
+                    if last_ok.elapsed() > Duration::from_secs(3) {
+                        *shared.pictures[slot].lock().expect("lock poisoned") = None;
+                        gone.store(true, Ordering::Relaxed);
+                        wake();
+                        break;
+                    }
+                }
+                *shared.pictures[slot].lock().expect("lock poisoned") = None;
+            })
+            .map_err(|e| format!("thread: {e}"))?;
+        Ok(ScreenReader { running, dead, handle: Some(handle) })
+    }
+}
+
+impl Drop for ScreenReader {
+    fn drop(&mut self) {
+        self.running.store(false, Ordering::Relaxed);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+/// Ein Monitor-Eingang: gewählte Quelle und laufender Leser.
+#[derive(Default)]
+struct ScreenInput {
+    wanted: Option<String>,
+    reader: Option<ScreenReader>,
+}
+
+impl ScreenInput {
+    /// Baut den Leser (neu) auf, wenn eine Quelle gewählt ist und keiner läuft. `Some(Meldung)`, wenn das Ergebnis neu ist.
+    fn open(&mut self, ctx: &Arc<MxlContext>, shared: &Arc<Shared>, slot: usize, wake: &Arc<dyn Fn() + Send + Sync>) -> Option<Option<String>> {
+        if self.reader.as_ref().is_some_and(|r| r.dead.load(Ordering::Relaxed)) {
+            self.reader = None;
+        }
+        let id = self.wanted.clone()?;
+        if self.reader.is_some() {
+            return None;
+        }
+        match ScreenReader::start(ctx, &id, shared.clone(), slot, wake.clone()) {
+            Ok(r) => {
+                self.reader = Some(r);
+                Some(None)
+            }
+            Err(e) => {
+                if e.starts_with(FORMAT_ERR) {
+                    self.wanted = None;
+                }
+                Some(Some(e.trim_start_matches(FORMAT_ERR).to_string()))
+            }
+        }
+    }
+}
+
 pub fn run(
     config: Config,
     tx: UnboundedSender<Event>,
@@ -259,6 +380,7 @@ pub fn run(
     let mut last_video: Option<String> = None; // zuletzt gewählte Videoquelle (für den Neuaufbau eines gestorbenen Kopierers)
     let mut retry_audio: Option<String> = None;
     let mut load = Overload::default();
+    let mut screens: [ScreenInput; SCREENS] = Default::default();
     loop {
         heartbeat.fetch_add(1, Ordering::Relaxed);
         if shutdown.load(Ordering::Relaxed) {
@@ -333,6 +455,11 @@ pub fn run(
             }
             // Ein Flow wurde angelegt oder entfernt: offene Verbindungen erneut versuchen (inotify, kein Nachsehen im Takt).
             Ok(Command::DomainChanged) => {
+                for (slot, screen) in screens.iter_mut().enumerate() {
+                    if let Some(message) = screen.open(&ctx, &config.shared, slot, &wake) {
+                        let _ = tx.send(Event::Input(2 + slot, message));
+                    }
+                }
                 // Ein Kopierer, dessen Quelle verschwand (neu angelegt/gestoppt), baut sich neu auf.
                 if video.as_ref().is_some_and(RawVideoCopy::is_dead) {
                     eprintln!("omp-virtual-studio: Videoquelle liefert keine Bilder mehr — verbinde neu");
@@ -364,6 +491,16 @@ pub fn run(
                     let _ = tx.send(Event::Input(1, None));
                 }
             }
+            Ok(Command::ConnectScreen(slot, id)) => {
+                screens[slot] = ScreenInput { wanted: Some(id), reader: None };
+                if let Some(message) = screens[slot].open(&ctx, &config.shared, slot, &wake) {
+                    let _ = tx.send(Event::Input(2 + slot, message));
+                }
+            }
+            Ok(Command::DisconnectScreen(slot)) => {
+                screens[slot] = ScreenInput::default();
+                let _ = tx.send(Event::Input(2 + slot, None));
+            }
             // Nur der Herzschlag (Schleifenanfang): nichts zu tun, kein Nachsehen.
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
@@ -371,6 +508,7 @@ pub fn run(
     }
     drop(video);
     drop(audio);
+    drop(screens);
     if let Some(w) = watcher {
         let _ = w.join();
     }

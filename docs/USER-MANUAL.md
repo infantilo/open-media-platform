@@ -3298,6 +3298,20 @@ The views **Program / Camera / Matte** only affect the monitor. The output alway
 
 **Studio:** **Background** (far back), **Set** (in between) and **Foreground** (in front of the person) each have a depth, so they shift by different amounts when the camera moves. Upload your own pictures (PNG, JPEG) to the media folder, set and foreground as PNG with transparency. **Camera picture, blurred** shows the real room out of focus. The person is never moved or scaled.
 
+**Screen areas (studio monitor, rear projection)**
+
+Green or blue areas **in the background picture** can show another live picture.
+
+1. In the flow editor connect a source to the input **Monitor 1** (or **Monitor 2**) of the studio. Its size and frame rate are free.
+2. In the box **Screen areas** choose the colour of the area under **Detect** (**Green** or **Blue**). The corners are found and the picture is
+   fitted in with the right perspective. To try it out use the background **Studio wall with screens** (set the set layer to **empty**).
+3. If it does not fit: **Edit corners**, drag the four points in the picture and press **Save** (**Cancel** discards, **Automatic** searches again).
+4. **Free area** needs no colour: just set the four corners.
+
+Person, set and foreground cover the area, as do objects that stand in front of the screen in the background picture. Pan and zoom of the camera
+move the monitor along. **Picture** selects **Fill and crop** or **Stretch to corners**. Without a source the area stays dark like a switched-off
+monitor. Note: the default set layer (window wall) covers large parts of the background.
+
 **Camera**
 
 - **Manual:** drag in the field or use the sliders; **Travel time** sets how soft the move is.

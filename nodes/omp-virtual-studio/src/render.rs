@@ -8,6 +8,7 @@ use crate::key::{self, KeyColor, KeyConst, KeyParams, Matte, PLATE_H, PLATE_W, P
 use crate::person::Person;
 use crate::rows::{Row, pack, unpack};
 use crate::scene::{Compositor, Layer, Placed, Pose, lerp_rows, sample_row};
+use crate::screen::{Picture, SCREENS, Screen};
 use crate::settings::Settings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub struct Look {
     pub back: Option<Placed>,
     pub middle: Option<Placed>,
     pub front: Option<Placed>,
+    /// Monitorflächen im Hintergrundbild.
+    pub screens: [Option<Arc<Screen>>; SCREENS],
     /// Ändert sich, sobald eine Ebene getauscht oder versetzt wurde.
     pub version: u64,
 }
@@ -58,6 +61,7 @@ impl Default for Look {
             back: None,
             middle: None,
             front: None,
+            screens: Default::default(),
             version: 0,
         }
     }
@@ -95,6 +99,7 @@ impl Look {
             back: place("background.image", false, p("background.blur"), p("background.depth"), p("background.floor")),
             middle: place("set.image", true, 0.0, p("set.depth"), p("set.floor")),
             front: place("front.image", true, 0.0, -p("front.depth"), 1.0),
+            screens: Default::default(),
             version: 0,
         }
     }
@@ -106,6 +111,8 @@ pub enum View {
     Source,
     /// Weiß = Person, Schwarz = Hintergrund.
     Matte,
+    /// Das ganze Hintergrundbild ohne Kamerabewegung (zum Einstellen der Monitorflächen).
+    Backdrop,
 }
 
 pub struct Renderer {
@@ -118,6 +125,8 @@ pub struct Renderer {
     /// Örtliche Werte der Wand: Helligkeit, Sättigung, Kehrwert der Sättigung.
     wall: [Vec<f32>; 3],
     blur: LiveBlur,
+    /// Aktuelle Bilder der Monitor-Eingänge.
+    pub pictures: [Option<Arc<Picture>>; SCREENS],
 }
 
 /// Verbrauchte Rechenzeit des laufenden Threads in Millisekunden (ohne Wartezeit durch andere Prozesse).
@@ -143,6 +152,7 @@ impl Renderer {
             comp: Compositor::new(w, h),
             wall: std::array::from_fn(|_| vec![1.0; n]),
             blur: LiveBlur::default(),
+            pictures: Default::default(),
         }
     }
 
@@ -203,23 +213,32 @@ impl Renderer {
         }
 
         let half = self.matte.h < h;
+        let pictures = self.pictures.clone();
+        let screens: Vec<(&Screen, &Picture)> = if look.live_blur.is_some() {
+            Vec::new()
+        } else {
+            look.screens.iter().zip(&pictures).filter_map(|(s, p)| Some((&**s.as_ref()?, &**p.as_ref()?))).collect()
+        };
         for y in 0..h {
             unpack(&src[y * st..], &mut self.row, w);
             // Halbe Zeilenzahl: gerade Zeilen treffen die Matte, ungerade liegen dazwischen.
             let (m0, m1, t) = if half { (y / 2, y / 2 + y % 2, (y % 2) as f32 * 0.5) } else { (y, y, 0.0) };
             key::matte_lerp(self.matte.row(m0), self.matte.row(m1), t, &mut self.scratch.b);
             let r = &mut self.row;
+            let screened = match &look.back {
+                Some(back) if !screens.is_empty() => self.comp.screen_row(back, look.middle.as_ref(), &screens, pose, y).is_some(),
+                _ => false,
+            };
+            let bg = if screened { self.comp.screened() } else { self.comp.back(y) };
             if look.mode == Mode::Chroma {
                 let [yk, len, inv] = &mut self.wall;
                 match &look.plate {
                     Some(p) if y.is_multiple_of(PLATE_STEP) => p.fill_row((y as f32 + PLATE_STEP as f32 * 0.5) / h as f32, yk, len, inv),
                     _ => {}
                 }
-                let bg = self.comp.back(y);
                 key::chroma(&r.y, &mut r.u, &mut r.v, &bg.u, &bg.v, yk, len, &k, &mut self.scratch);
                 key::luma(&mut r.y, &bg.y, &mut self.scratch);
             } else {
-                let bg = self.comp.back(y);
                 key::blend(&mut r.y, &mut r.u, &mut r.v, &bg.y, &bg.u, &bg.v, &mut self.scratch);
             }
             if let (Some(f), None) = (&look.front, look.live_blur) {
@@ -281,6 +300,45 @@ impl Renderer {
                 let r = y / 2 * (pw / 2)..(y / 2 + 1) * (pw / 2);
                 pu[r.clone()].iter_mut().zip(self.row.u.chunks_exact(n)).for_each(|(o, p)| *o = mean(p));
                 pv[r].iter_mut().zip(self.row.v.chunks_exact(n)).for_each(|(o, p)| *o = mean(p));
+            }
+        }
+        (pw, ph, out)
+    }
+
+    /// Kontrollbild des ganzen Hintergrundbilds samt eingesetzter Monitorbilder; gleiche Größe wie [`preview`](Self::preview).
+    /// Bildpunkte hier entsprechen den Bruchteilen der Flächen-Ecken.
+    pub fn preview_backdrop(&mut self, look: &Look) -> (usize, usize, Vec<u8>) {
+        let n = self.w.div_ceil(480).next_multiple_of(2);
+        let (pw, ph) = ((self.w / n) & !7, (self.h / n) & !1);
+        let mut out = vec![128u8; pw * ph * 3 / 2];
+        let (py, pc) = out.split_at_mut(pw * ph);
+        let (pu, pv) = pc.split_at_mut(pw * ph / 4);
+        py.fill(16);
+        let Some(back) = &look.back else { return (pw, ph, out) };
+        let l = &back.layer;
+        let (step, start) = (l.w as f32 / pw as f32, l.w as f32 / pw as f32 * 0.5 - 0.5);
+        let mut row = Row::new(pw);
+        for y in 0..ph {
+            let ly = (y as f32 + 0.5) * l.h as f32 / ph as f32 - 0.5;
+            let sy = (ly.max(0.0) as usize).min(l.h - 1);
+            for x in 0..pw {
+                let sx = ((start + x as f32 * step).max(0.0) as usize).min(l.w - 1);
+                row.y[x] = l.y[sy * l.w + sx];
+                row.u[x / 2] = l.u[sy * (l.w / 2) + sx / 2];
+                row.v[x / 2] = l.v[sy * (l.w / 2) + sx / 2];
+            }
+            for (s, p) in look.screens.iter().zip(&self.pictures) {
+                if let (Some(s), Some(p)) = (s, p)
+                    && s.covers_row(ly)
+                {
+                    s.draw_row(p, start, step, ly, pw, &mut row);
+                }
+            }
+            py[y * pw..(y + 1) * pw].iter_mut().zip(&row.y).for_each(|(o, v)| *o = (*v / 4) as u8);
+            if y % 2 == 0 {
+                let r = y / 2 * (pw / 2)..(y / 2 + 1) * (pw / 2);
+                pu[r.clone()].iter_mut().zip(&row.u).for_each(|(o, v)| *o = (*v / 4) as u8);
+                pv[r].iter_mut().zip(&row.v).for_each(|(o, v)| *o = (*v / 4) as u8);
             }
         }
         (pw, ph, out)

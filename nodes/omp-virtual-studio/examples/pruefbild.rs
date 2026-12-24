@@ -2,7 +2,8 @@
 //! Node-Kern, schreibt das Ergebnis und misst die Zeit je Bild auf einem Kern.
 //!
 //! `pruefbild BREITE HÖHE EIN.v210 AUS.v210 [name=wert …]` — Namen wie die Parameter des Nodes, dazu `auto=1` (Stanzfarbe suchen),
-//! `plate=EIN.v210` (leere Wand), `bewegt=1` (Kamera fährt in jedem Bild), `modell=DATEI.tflite`, `bilder=N`, `matte=DATEI.pgm`, `media=ORDNER`.
+//! `plate=EIN.v210` (leere Wand),
+//! `monitor1=EIN.v210`/`monitor2=…` (Bild für die Monitorfläche), `ansicht=hintergrund` mit `kontrolle=DATEI.yuv` (Kontrollbild I420), `bewegt=1` (Kamera fährt in jedem Bild), `modell=DATEI.tflite`, `bilder=N`, `matte=DATEI.pgm`, `media=ORDNER`.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -36,9 +37,28 @@ fn main() {
     }
     let media = opt("media").unwrap_or(".".into());
     let t = Instant::now();
-    let look = Look::from_settings(&s, &mut |name, alpha, blur| {
-        omp_virtual_studio::image::load(std::path::Path::new(&media), name, w, h, s.num("scene.margin") / 100.0, alpha, blur).map(Arc::new).map_err(|e| eprintln!("{name}: {e}")).ok()
+    let mut screens = Default::default();
+    let mut look = Look::from_settings(&s, &mut |name, alpha, blur| {
+        let specs = if alpha { Default::default() } else { s.screens() };
+        omp_virtual_studio::image::load_with_screens(std::path::Path::new(&media), name, w, h, s.num("scene.margin") / 100.0, alpha, blur, &specs)
+            .map(|(l, found)| {
+                if !alpha {
+                    screens = found.map(|f| f.map(Arc::new));
+                }
+                Arc::new(l)
+            })
+            .map_err(|e| eprintln!("{name}: {e}"))
+            .ok()
     });
+    look.screens = screens;
+    for (i, screen) in look.screens.iter().enumerate() {
+        if let Some(screen) = screen {
+            println!("Fläche {}: {:?}", i + 1, screen.quad);
+            r.pictures[i] = opt(&format!("monitor{}", i + 1))
+                .and_then(|f| omp_virtual_studio::screen::Picture::from_v210(&std::fs::read(f).unwrap(), w, h, screen.want_width))
+                .map(Arc::new);
+        }
+    }
     println!("Ebenen geladen in {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
     let mut person = opt("modell").map(|m| Person::load(m.as_ref()).unwrap());
     let mut dst = vec![0u8; src.len()];
@@ -61,6 +81,11 @@ fn main() {
     ms.sort_by(f64::total_cmp);
     println!("{w}x{h} {:?}: Mittel {:.2} ms, kleinstes {:.2} ms, Median {:.2} ms Rechenzeit, 95 % {:.2} ms, erstes Bild {first:.2} ms → {:.0} % eines Kerns bei 25, {:.0} % bei 50 Bildern/s", look.mode, ms.iter().sum::<f64>() / n as f64, ms[0], ms[n / 2], ms[n * 95 / 100], ms[n / 2] * 2.5, ms[n / 2] * 5.0);
     std::fs::write(&a[3], &dst).unwrap();
+    if let Some(f) = opt("kontrolle") {
+        let (pw, ph, p) = r.preview_backdrop(&look);
+        println!("Kontrollbild {pw}x{ph}");
+        std::fs::write(f, p).unwrap();
+    }
     if let (Some(m), true) = (opt("matte"), look.mode != Mode::Bypass) {
         let (pw, ph, p) = r.preview(&src, View::Matte);
         let mut o = format!("P5 {pw} {ph} 255\n").into_bytes();
