@@ -1019,11 +1019,12 @@ fn build_normalized_branch(
     // Live-Rueckstau.
     let queue = gst::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
-        .property("max-size-buffers", 3u32)
+        .property("max-size-buffers", BRANCH_QUEUE_BUFFERS)
         .property("max-size-bytes", 0u32)
         .property("max-size-time", 0u64)
         .build()
         .map_err(|e| format!("queue ({name_suffix}): {e}"))?;
+    no_allocation_query(&queue);
     pipeline.add(&queue).map_err(|e| format!("add branch elements ({name_suffix}): {e}"))?;
     gst::Element::link(tail, &queue).map_err(|e| format!("link branch ({name_suffix}): {e}"))?;
 
@@ -1114,6 +1115,25 @@ fn raw_caps_square(format: Option<&str>, width: u32, height: u32) -> gst::Caps {
     c
 }
 
+/// Fassungsvermögen der Queues in den Eingangszweigen. Mit einer Vorhaltezeit (`setInputLatency`, bis 800 ms) liegen die
+/// Bilder so lange im Zweig, bis der `compositor` sie abholt; eine zu kleine leckende Queue verwürfe sie. Ein Rückstau
+/// baut sich damit nicht auf: die Bilder tragen ihre Ausgabezeit, die Queue ist nur so voll wie die Vorhaltezeit lang.
+const BRANCH_QUEUE_BUFFERS: u32 = 50;
+
+/// Hält ALLOCATION-Anfragen von der Queue eines Eingangszweigs fern. Die Anfrage ist serialisiert: sie wartet in der
+/// Queue, bis der `compositor` alle Bilder davor abgeholt hat, und so lange steht der `appsrc` der Quelle. Ausgelöst
+/// wird sie durch jede Umschaltung (RECONFIGURE); mit 200 ms Vorhaltezeit stand die neue Quelle dadurch direkt nach dem
+/// Schnitt rund 300 ms, danach fehlten am Ausgang einzelne Bilder (gemessen 25.12.2026). Ohne Antwort legen die Elemente
+/// eigene Puffer an.
+fn no_allocation_query(queue: &gst::Element) {
+    if let Some(pad) = queue.static_pad("sink") {
+        pad.add_probe(gst::PadProbeType::QUERY_DOWNSTREAM, |_, info| match &info.data {
+            Some(gst::PadProbeData::Query(q)) if q.type_() == gst::QueryType::Allocation => gst::PadProbeReturn::Drop,
+            _ => gst::PadProbeReturn::Ok,
+        });
+    }
+}
+
 /// Software-Variante von `build_normalized_branch` mit festgelegter
 /// Quellgröße, s. [`SwScalePlan`]. Gleiche Außenschnittstelle (letztes
 /// Element = Capsfilter mit `rgba_caps`), `videoscale` behält `add-borders`
@@ -1152,11 +1172,12 @@ fn build_normalized_branch_sw(
     let pin = capsf(raw_caps(None, sw, sh), "pin native")?;
     let queue = gst::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
-        .property("max-size-buffers", 3u32)
+        .property("max-size-buffers", BRANCH_QUEUE_BUFFERS)
         .property("max-size-bytes", 0u32)
         .property("max-size-time", 0u64)
         .build()
         .map_err(|e| format!("queue ({name_suffix}): {e}"))?;
+    no_allocation_query(&queue);
     let mut chain: Vec<gst::Element> = vec![pin, queue];
     let plan = sw_scale_plan(sw, sh, width, height);
     if read == ReadFormat::Ayuv {
@@ -1249,11 +1270,12 @@ fn build_synthetic_branch(
 ) -> Result<(gst::Element, Vec<gst::Element>), String> {
     let queue = gst::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
-        .property("max-size-buffers", 3u32)
+        .property("max-size-buffers", BRANCH_QUEUE_BUFFERS)
         .property("max-size-bytes", 0u32)
         .property("max-size-time", 0u64)
         .build()
         .map_err(|e| format!("queue ({name_suffix}): {e}"))?;
+    no_allocation_query(&queue);
     let caps = gst::ElementFactory::make("capsfilter")
         .property("caps", pixel_caps(format, width, height))
         .build()
@@ -1710,11 +1732,12 @@ fn tap_source_branch(
 ) -> Result<(), String> {
     let queue = gst::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
-        .property("max-size-buffers", 3u32)
+        .property("max-size-buffers", BRANCH_QUEUE_BUFFERS)
         .property("max-size-bytes", 0u32)
         .property("max-size-time", 0u64)
         .build()
         .map_err(|e| format!("queue (tap {name_suffix}): {e}"))?;
+    no_allocation_query(&queue);
     pipeline.add(&queue).map_err(|e| format!("add tap queue ({name_suffix}): {e}"))?;
     if let Err(e) = queue.sync_state_with_parent() {
         let _ = pipeline.remove(&queue);
@@ -2620,11 +2643,12 @@ fn build_pip_2d_chain(
     let queue = gst::ElementFactory::make("queue")
         .name(format!("pip2d_queue_l{level_idx}_s{slot}"))
         .property_from_str("leaky", "downstream")
-        .property("max-size-buffers", 3u32)
+        .property("max-size-buffers", BRANCH_QUEUE_BUFFERS)
         .property("max-size-bytes", 0u32)
         .property("max-size-time", 0u64)
         .build()
         .map_err(|e| format!("queue (pip 2d): {e}"))?;
+    no_allocation_query(&queue);
     // Erst verkleinern, dann in ARGB wandeln: die Umwandlung rechnet dann nur noch die verkleinerte Fläche.
     let chain = [&scale, &convert, &caps, &persp, &queue];
     pipeline.add_many(chain).map_err(|e| format!("add pip 2d chain (level {level_idx}, slot {slot}): {e}"))?;
