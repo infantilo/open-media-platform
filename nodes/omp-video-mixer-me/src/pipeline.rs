@@ -4313,9 +4313,9 @@ pub fn run(
                 }
             }
             Ok(Command::HoldOld(level, until)) => {
-                if let Some(id) = program.get(level).cloned().flatten() {
-                    FG_LIMITS.lock().expect("lock poisoned").entry(level).or_default().not_after = Some((id, until));
-                }
+                // 0 hebt die Schranke auf.
+                let limit = program.get(level).cloned().flatten().filter(|_| until != 0).map(|id| (id, until));
+                FG_LIMITS.lock().expect("lock poisoned").entry(level).or_default().not_after = limit;
             }
             Ok(Command::FlipSettle(level, target, tries)) => {
                 // Der Vordergrund zeigt die neue Quelle noch nicht (Rechner überlastet): warten, sonst blitzt das alte Bild auf.

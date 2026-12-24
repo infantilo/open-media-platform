@@ -892,6 +892,9 @@ pub struct ChannelShared {
     afv_at: AtomicU64,
     /// Lesezustand des Eingangs: seine Latenz verschiebt den Zeitstempel im Mischer gegen den Ursprung des Tons.
     pub input: std::sync::Mutex<Option<std::sync::Arc<omp_mediaio::mxl::GateStats>>>,
+    /// Ab diesem Ursprung (TAI ns) ist der Kanal stumm, 0 = keine Schranke: Gegenstück zum angehaltenen Bild des Bildmischers
+    /// (Kap. 127), unabhängig vom AFV-Tor.
+    pub limit_at: AtomicU64,
     /// Vorgegebene Mindest-Leselatenz (ns, Kap. 127); 0 = keine.
     pub min_latency_ns: AtomicU64,
     /// Aux-Sends dieses Kanals (Schlüssel = Aux-ID).
@@ -1087,6 +1090,7 @@ impl ChannelShared {
             afv_ver: AtomicU64::new(0),
             afv_at: AtomicU64::new(0),
             input: std::sync::Mutex::new(None),
+            limit_at: AtomicU64::new(0),
             min_latency_ns: AtomicU64::new(0),
             sends: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
@@ -1241,7 +1245,12 @@ pub struct AfvGate {
     ch: usize,
     /// Auftrag, der auf seinen TAI-Zeitpunkt wartet: (Zeitpunkt, Ziel, Rampen-Frames).
     pending: Option<(u64, f64, u64)>,
+    /// Verstärkung der Schranke `limit_at` (1 = offen).
+    lim: f64,
 }
+
+/// Rampe der Schranke: 1 ms.
+const LIMIT_STEP: f64 = 1.0 / 48.0;
 
 impl AfvGate {
     pub fn new(ch: usize) -> Self {
@@ -1253,6 +1262,7 @@ impl AfvGate {
             seen: 0,
             ch: ch.max(1),
             pending: None,
+            lim: 1.0,
         }
     }
 
@@ -1307,7 +1317,15 @@ impl AfvGate {
                 self.pending = None;
             }
         }
-        if apply_at.is_none() && self.remaining == 0 && (self.cur - 1.0).abs() < 1e-9 {
+        // Frame-Index, ab dem die Schranke gilt; ohne bekannte Zeit sofort.
+        let limit_from = match shared.limit_at.load(Ordering::Relaxed) {
+            0 => usize::MAX,
+            at => match buf_tai() {
+                Some(t0) if at > t0 => ((at - t0) as u128 * 48_000 / 1_000_000_000) as usize,
+                _ => 0,
+            },
+        };
+        if apply_at.is_none() && self.remaining == 0 && (self.cur - 1.0).abs() < 1e-9 && limit_from >= nframes && self.lim >= 1.0 {
             return;
         }
         for (i, frame) in buf.chunks_exact_mut(ch).enumerate() {
@@ -1324,8 +1342,9 @@ impl AfvGate {
                     self.cur = self.target;
                 }
             }
+            self.lim = if i >= limit_from { (self.lim - LIMIT_STEP).max(0.0) } else { (self.lim + LIMIT_STEP).min(1.0) };
             for s in frame {
-                *s = (*s as f64 * self.cur) as f32;
+                *s = (*s as f64 * self.cur * self.lim) as f32;
             }
         }
     }
@@ -1487,6 +1506,26 @@ mod afv_tests {
         assert_eq!(a[2 * 239], 1.0);
         assert_eq!(a[2 * 240], 0.0);
         assert_eq!(a[2 * 479 + 1], 0.0);
+    }
+
+    #[test]
+    fn limit_mutes_from_its_origin_and_can_be_moved() {
+        let sh = ChannelShared::new();
+        let mut g = AfvGate::new(2);
+        let mut run = |sh: &ChannelShared, t0: u64| {
+            let mut a = vec![1.0f32; 2 * 480];
+            g.process_at(&mut a, sh, &|| Some(t0));
+            a
+        };
+        sh.limit_at.store(5_000_000, Ordering::Relaxed);
+        let a = run(&sh, 0);
+        assert_eq!((a[2 * 239], a[2 * 290], a[2 * 479]), (1.0, 0.0, 0.0));
+        assert!(run(&sh, 10_000_000).iter().all(|s| *s == 0.0), "bleibt stumm");
+        // Verlängert: wieder hörbar, bis zur neuen Grenze.
+        sh.limit_at.store(1_000_000_000, Ordering::Relaxed);
+        assert_eq!(run(&sh, 20_000_000)[2 * 479], 1.0);
+        sh.limit_at.store(0, Ordering::Relaxed);
+        assert!(run(&sh, 2_000_000_000).iter().all(|s| *s == 1.0));
     }
 
     #[test]

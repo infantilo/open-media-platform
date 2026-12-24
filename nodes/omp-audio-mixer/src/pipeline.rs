@@ -165,6 +165,11 @@ enum Command {
         frames: u64,
         at_tai_ns: u64,
     },
+    /// Kanal ab diesem Ursprung (TAI ns) stumm, 0 = Schranke aufheben.
+    SetLimit {
+        id: String,
+        until_tai_ns: u64,
+    },
     /// Mindest-Leselatenz des Kanals (ms, 0 = keine Vorgabe).
     SetMinLatency {
         id: String,
@@ -294,6 +299,10 @@ impl PipelineHandle {
             frames: ramp_ms * SAMPLE_RATE as u64 / 1000,
             at_tai_ns,
         });
+    }
+
+    pub fn set_limit(&self, id: String, until_tai_ns: u64) {
+        let _ = self.commands.send(Command::SetLimit { id, until_tai_ns });
     }
 
     pub fn set_min_latency(&self, id: String, ms: u64) {
@@ -2012,6 +2021,9 @@ pub fn run(
                 at_tai_ns,
             }) => {
                 shared_for(&active, &id).set_afv_at(open, frames, at_tai_ns);
+            }
+            Ok(Command::SetLimit { id, until_tai_ns }) => {
+                shared_for(&active, &id).limit_at.store(until_tai_ns, Ordering::Relaxed);
             }
             Ok(Command::SetMinLatency { id, ms }) => {
                 shared_for(&active, &id).min_latency_ns.store(ms * 1_000_000, Ordering::Relaxed);

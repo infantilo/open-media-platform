@@ -724,9 +724,8 @@ struct AutomationState {
     /// mehr angesprochenen Kanals an.
     media_library: Vec<String>,
     available_sources: Vec<Value>,
-    /// Signallaufzeiten für den Parallelkanal: Mischer am Programmausgang und Live-Eingang des Kanal-Players (ms).
+    /// Laufzeit des eigenen Mischers (ms): die Vorhaltezeit seiner Eingänge, sonst die gemessene am Programmausgang.
     mixer_delay_ms: i64,
-    live_delay_ms: i64,
     /// Kapitel 27 / A4: Audio-Spiegel der Kanal-Player (Discovery-Tick): zuletzt
     /// aufgelöster Plan je Kanal (`audioPlan`), Zielgruppen und wählbare Vorlagen.
     audio_plan_a: Value,
@@ -883,7 +882,6 @@ impl AutomationState {
             media_library: Vec::new(),
             available_sources: Vec::new(),
             mixer_delay_ms: 0,
-            live_delay_ms: 0,
             audio_plan_a: Value::Null,
             audio_plan_b: Value::Null,
             audio_groups: Value::Array(vec![]),
@@ -1052,6 +1050,8 @@ struct AutomationStore {
     load_gen: Arc<std::sync::atomic::AtomicU64>,
     /// Kap. 127: Zeitpunkt des letzten Schaltbefehls an den Bildmischer.
     last_switch: Mutex<Option<Instant>>,
+    /// Sender, der nach dem letzten Take am Bildmischer im Programm stehen muss (leer = seit dem Start kein Take).
+    program_sender: Mutex<String>,
     /// Zuletzt am Mischer gelesene Übergangsdauer in Bildern (`crosspoint.transRate`) — für Events ohne eigene Dauer,
     /// damit die Auto-Advance-Schleife den Vorlauf eines Fade-Cuts ohne Netzaufruf kennt. 0 = noch unbekannt.
     mixer_rate_frames: std::sync::atomic::AtomicU32,
@@ -3384,7 +3384,11 @@ fn take_on_targets(
     }
     let (standby_node_id, standby_label) = standby_of(state, live)?;
     let held = take_at_enabled() && matches!(meta.media, ItemMedia::File { .. } | ItemMedia::TestPattern { .. } | ItemMedia::Image { .. });
-    load_onto_channel(store, &standby_node_id, meta, held)?;
+    // Der Parallelkanal hat das Hauptprogramm schon auf den Standby-Kanal gelegt.
+    let loaded = matches!(&meta.media, ItemMedia::Live { sender_id } if state.parallel_live.prepared.as_ref() == Some(&(standby_node_id.clone(), sender_id.clone())));
+    if !loaded {
+        load_onto_channel(store, &standby_node_id, meta, held)?;
+    }
 
     let mixer = store.proxy_client(mixer_node_id.to_string());
     // Kaltstart: der Kanal-Player legt seinen Videofluss erst beim ersten `load` an (eben geschehen), der Mischer entdeckt ihn erst
@@ -3465,6 +3469,7 @@ fn take_on_targets(
     }
 
     *store.last_switch.lock().expect("lock poisoned") = Some(Instant::now());
+    *store.program_sender.lock().expect("lock poisoned") = sender_id.clone();
     release_old_channel(store, state, live, &sender_id, transition, rate_frames, take_at);
     apply_audio_context(store, state, meta);
     Ok(live.other())
@@ -3502,6 +3507,14 @@ fn release_old_channel(store: &AutomationStore, state: &AutomationState, live: C
     std::thread::spawn(move || {
         std::thread::sleep(verify_wait);
         let current = || load_gen.load(std::sync::atomic::Ordering::SeqCst) == generation;
+        // Der Mischer schaltet erst mit dem wirklichen Bild der neuen Quelle: solange der geplante Wechsel noch wartet, wäre eine
+        // Wiederholung ein sofortiger Schnitt auf ein altes Bild.
+        for _ in 0..40 {
+            if mixer.get_param("takePending").ok().and_then(|v| v.as_bool()) != Some(true) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         for attempt in 1..=5 {
             if !current() {
                 return;
@@ -3648,7 +3661,8 @@ fn take_at_for(store: &AutomationStore, state: &AutomationState) -> u64 {
     }
     let now = tai_now_ns();
     let t = match state.take_at_hint_ns {
-        Some(h) if h > now + 100_000_000 && h < now + 3_000_000_000 => snap_to_frame(h, take_framerate()),
+        // Der Parallelkanal hält das Bild länger vor: dort darf der Zeitpunkt näher liegen.
+        Some(h) if h > now + if state.parallel.config.enabled { 20_000_000 } else { 100_000_000 } && h < now + 3_000_000_000 => snap_to_frame(h, take_framerate()),
         _ => default,
     };
     store.last_take_at_ns.store(t.saturating_sub(500_000), std::sync::atomic::Ordering::SeqCst);
@@ -3660,6 +3674,12 @@ fn take_at_for(store: &AutomationStore, state: &AutomationState) -> u64 {
         );
     }
     t
+}
+
+/// UTC-ms als TAI-Zeitpunkt (ns), auch in der Vergangenheit.
+fn tai_of_utc_ms(utc_ms: i64) -> u64 {
+    let utc_now_ns = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0);
+    u64::try_from(tai_now_ns() as i64 + utc_ms.saturating_mul(1_000_000) - utc_now_ns).unwrap_or(0)
 }
 
 /// UTC-ms als TAI-Zeitpunkt (ns); `None`, wenn keine TAI-Uhr verfügbar ist oder der Zeitpunkt in der Vergangenheit liegt.
@@ -5378,8 +5398,8 @@ impl ParamStore for AutomationStore {
             }
             // Nie erneut sperren: `state` ist hier schon gesperrt (std-Mutex, sonst hängt der ganze Node; Fund 2026-12-03).
             "parallel" => Some(parallel::status(&state)),
-            "parallelFeed" => serde_json::to_value(parallel::feed(&state, chrono::Utc::now().timestamp_millis())).ok(),
-            "parallelRevision" => Some(serde_json::json!(parallel::revision(&parallel::feed(&state, chrono::Utc::now().timestamp_millis())))),
+            "parallelFeed" => serde_json::to_value(parallel::feed(&state, &self.program_sender.lock().expect("lock poisoned"), chrono::Utc::now().timestamp_millis())).ok(),
+            "parallelRevision" => Some(serde_json::json!(parallel::revision(&parallel::feed(&state, &self.program_sender.lock().expect("lock poisoned"), chrono::Utc::now().timestamp_millis())))),
             "pullList" => Some(state.foreign.pull.clone()),
             // Kapitel 6 Teil 7: welcher Kanal gerade live ist — reine
             // Anzeige fürs UI (z. B. um die aktive Kanal-Kachel optisch
@@ -6390,18 +6410,41 @@ async fn discovery_loop(store: Arc<AutomationStore>) {
             None => Value::Null,
         };
         store.state.lock().expect("lock poisoned").audio_plan_b = plan_b;
-        // Laufzeiten: der letzte bekannte Wert bleibt, solange gerade kein Live-Eingang offen ist.
-        let (mixer, player) = {
-            let s = store.state.lock().expect("lock poisoned");
-            (s.mixer_node_id.clone(), if s.live_channel == Channel::A { s.player_a_node_id.clone() } else { s.player_b_node_id.clone() })
-        };
         let store2 = store.clone();
-        let read = move |id: Option<String>, name: &str| id.and_then(|id| store2.proxy_client(id).get_param(name).ok()).and_then(|v| v.as_i64()).filter(|v| (1..=2_000).contains(v));
-        if let Ok((m, l)) = tokio::task::spawn_blocking(move || (read(mixer, "programDelayMs"), read(player, "liveDelayMs"))).await {
-            let mut s = store.state.lock().expect("lock poisoned");
-            s.mixer_delay_ms = m.unwrap_or(s.mixer_delay_ms);
-            s.live_delay_ms = l.unwrap_or(s.live_delay_ms);
+        let _ = tokio::task::spawn_blocking(move || keep_input_latency(&store2)).await;
+    }
+}
+
+/// Vorhaltezeit der Mischereingänge in ms (`OMP_PLAYOUT_INPUT_LATENCY_MS`; 0 = Mischer unverändert lassen).
+fn input_latency_ms(parallel: bool) -> i64 {
+    // Der Parallelkanal braucht Zeit, auf einen ungeplanten Wechsel des Hauptkanals zu reagieren, bevor dessen Bild hier erscheint.
+    let default = if parallel { 600 } else { 200 };
+    std::env::var("OMP_PLAYOUT_INPUT_LATENCY_MS").ok().and_then(|v| v.parse().ok()).filter(|v| (0..=800).contains(v)).unwrap_or(default)
+}
+
+/// Bild- und Tonmischer auf dieselbe Vorhaltezeit stellen (sie vergessen sie beim Neustart): dann liegen alle Quellen, Bild und Ton,
+/// gleich spät. Liest dabei die Laufzeit des Bildmischers für den Parallelkanal.
+fn keep_input_latency(store: &AutomationStore) {
+    let (video, audio, parallel) = {
+        let s = store.state.lock().expect("lock poisoned");
+        (s.mixer_node_id.clone(), s.audio_mixer_node_id.clone(), s.parallel.config.enabled)
+    };
+    let want = input_latency_ms(parallel);
+    let mut have = 0;
+    for (id, is_video) in [(video.clone(), true), (audio, false)] {
+        let Some(id) = id else { continue };
+        let node = store.proxy_client(id);
+        let Some(now) = node.get_param("inputLatencyMs").ok().and_then(|v| v.as_i64()) else { continue };
+        let ok = want == 0 || now == want || node.invoke("setInputLatency", serde_json::json!({"ms": want})).is_ok();
+        if is_video {
+            have = if ok && want != 0 { want } else { now };
         }
+    }
+    if have == 0 {
+        have = video.and_then(|id| store.proxy_client(id).get_param("programDelayMs").ok()).and_then(|v| v.as_i64()).filter(|v| (1..=2_000).contains(v)).unwrap_or(0);
+    }
+    if have != 0 {
+        store.state.lock().expect("lock poisoned").mixer_delay_ms = have;
     }
 }
 
@@ -7552,6 +7595,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         last_take_at_ns: std::sync::atomic::AtomicU64::new(0),
         load_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         last_switch: Mutex::new(None),
+        program_sender: Mutex::default(),
         mixer_rate_frames: std::sync::atomic::AtomicU32::new(0),
         scte35_events: Mutex::new(HashMap::new()),
         plugins: {

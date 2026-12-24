@@ -737,6 +737,13 @@ impl ParamStore for AudioMixerStore {
                 ],
             },
             MethodSpec {
+                name: "limitSource".to_string(),
+                args: vec![
+                    MethodArg { name: "source".to_string(), kind: ParamType::String },
+                    MethodArg { name: "until".to_string(), kind: ParamType::Number },
+                ],
+            },
+            MethodSpec {
                 name: "setInputLatency".to_string(),
                 args: vec![
                     MethodArg { name: "ms".to_string(), kind: ParamType::Number },
@@ -1964,6 +1971,17 @@ impl AudioMixerStore {
 
     fn invoke_inner(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
         match name {
+            // Schranke des Parallelkanals: Kanäle dieser Quelle (Node-ID) sind ab `until` (TAI ns, Ursprung des Tons) stumm; 0 hebt auf.
+            "limitSource" => {
+                let node = args.get("source").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or(InvokeError::Unknown)?;
+                let until = args.get("until").and_then(Value::as_u64).ok_or(InvokeError::Unknown)?;
+                let nodes = self.source_nodes();
+                let ids: Vec<String> = self.channels.lock().expect("lock poisoned").iter().filter(|c| nodes.get(&c.source).is_some_and(|n| n == node)).map(|c| c.id.clone()).collect();
+                for id in ids {
+                    self.pipeline.set_limit(id, until);
+                }
+                Ok(())
+            }
             // Mit `source` (Node-ID) nur für Kanäle dieser Quelle, sonst für alle.
             "setInputLatency" => {
                 let ms = args.get("ms").and_then(Value::as_f64).filter(|v| (0.0..=MAX_INPUT_LATENCY_MS).contains(v)).ok_or(InvokeError::Unknown)? as u64;
