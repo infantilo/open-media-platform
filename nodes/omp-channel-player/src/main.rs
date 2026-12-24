@@ -123,6 +123,8 @@ impl ParamStore for PlayerStore {
                     MethodArg { name: "pattern".to_string(), kind: ParamType::String },
                     MethodArg { name: "file".to_string(), kind: ParamType::String },
                     MethodArg { name: "senderId".to_string(), kind: ParamType::String },
+                    // Ton einer Live-Quelle von einem anderen Sender (z. B. dem Tonmischer zum Bildmischer).
+                    MethodArg { name: "audioSenderId".to_string(), kind: ParamType::String },
                     MethodArg { name: "toneFrequency".to_string(), kind: ParamType::Number },
                     MethodArg { name: "durationMs".to_string(), kind: ParamType::Number },
                     // Kapitel 27 / P2b: "image" = `file` ist ein Standbild.
@@ -193,6 +195,12 @@ impl ParamStore for PlayerStore {
                 if let Some(sender_id) = args.get("senderId").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                     let (video_flow_id, audio_flow_id) = discovery::resolve(&self.registry, sender_id, !self.audio_only)
                         .ok_or_else(|| InvokeError::Message(format!("Live-Quelle {sender_id} nicht gefunden oder ohne Bild/Ton")))?;
+                    let audio_flow_id = match args.get("audioSenderId").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                        Some(a) => discovery::resolve(&self.registry, a, false)
+                            .ok_or_else(|| InvokeError::Message(format!("Tonquelle {a} nicht gefunden")))?
+                            .1,
+                        None => audio_flow_id,
+                    };
                     self.pipeline.load(pipeline::Item {
                         label,
                         source: pipeline::ItemSource::Live { video_flow_id, audio_flow_id },

@@ -2676,7 +2676,12 @@ fn load_args(meta: &ItemMeta) -> Value {
             body["toneFrequency"] = serde_json::json!(tone_frequency);
         }
         ItemMedia::File { path } => body["file"] = serde_json::json!(path),
-        ItemMedia::Live { sender_id } => body["senderId"] = serde_json::json!(sender_id),
+        ItemMedia::Live { sender_id } => {
+            body["senderId"] = serde_json::json!(sender_id);
+            if !meta.media_ref.audio_sender.is_empty() {
+                body["audioSenderId"] = serde_json::json!(meta.media_ref.audio_sender);
+            }
+        }
         ItemMedia::Image { path } => {
             body["file"] = serde_json::json!(path);
             body["mediaType"] = serde_json::json!("image");
@@ -3384,8 +3389,8 @@ fn take_on_targets(
     }
     let (standby_node_id, standby_label) = standby_of(state, live)?;
     let held = take_at_enabled() && matches!(meta.media, ItemMedia::File { .. } | ItemMedia::TestPattern { .. } | ItemMedia::Image { .. });
-    // Der Parallelkanal hat das Hauptprogramm schon auf den Standby-Kanal gelegt.
-    let loaded = matches!(&meta.media, ItemMedia::Live { sender_id } if state.parallel_live.prepared.as_ref() == Some(&(standby_node_id.clone(), sender_id.clone())));
+    // Der Parallelkanal hat den Inhalt schon auf den Standby-Kanal gelegt.
+    let loaded = state.parallel_live.prepared.as_ref().is_some_and(|(n, k)| *n == standby_node_id && *k == parallel::load_key(meta));
     if !loaded {
         load_onto_channel(store, &standby_node_id, meta, held)?;
     }

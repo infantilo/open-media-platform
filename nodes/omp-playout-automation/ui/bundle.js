@@ -129,6 +129,8 @@ const T = (() => {
       "pc.srcList": "Fremdliste (Mitlauf dieses Kanals)",
       "pc.mainNode": "Automation",
       "pc.mainSignal": "Programmsignal des Hauptkanals",
+      "pc.mainSound": "Programmton des Hauptkanals",
+      "pc.soundAuto": "automatisch (Tonmischer des Hauptkanals)",
       "pc.delay": "Laufzeit des Hauptsignals bis hierher (ms)",
       "pc.template": "Dateimuster der Ersatzfassung",
       "pc.templateHint": "z. B. {name}_B.mxf — {name} ist die Medienkennung des Hauptkanals",
@@ -660,6 +662,8 @@ const T = (() => {
       "pc.srcList": "Foreign list (followed by this channel)",
       "pc.mainNode": "Automation",
       "pc.mainSignal": "Main channel programme signal",
+      "pc.mainSound": "Main channel programme sound",
+      "pc.soundAuto": "automatic (audio mixer of the main channel)",
       "pc.delay": "Delay of the main signal to this point (ms)",
       "pc.template": "File pattern of the replacement version",
       "pc.templateHint": "e.g. {name}_B.mxf — {name} is the media id of the main channel",
@@ -2479,11 +2483,12 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
     const parallelCfgSec = h("details", { class: "sec" }, h("summary", {}, T("pc.cfg")), pcCfgBody);
     let pcDraftFrom = "";
     function renderParallelConfig(cfg) {
-      const key = JSON.stringify([cfg, availableNodes.length > 0]);
+      const key = JSON.stringify([cfg, availableNodes.length > 0, pcDoc?.soundSources]);
       if (key === pcDraftFrom) return;
       if (pcCfgBody.dataset.dirty === "1") return; // laufende Eingabe nie überschreiben
       pcDraftFrom = key;
       const d = JSON.parse(JSON.stringify(cfg));
+      const sounds = [...new Set([...(pcDoc?.soundSources || []), ...(d.mainSound ? [d.mainSound.slice(5)] : [])])];
       const src = { kind: d.main.startsWith("list:") ? "list" : "node", node: d.main.startsWith("node:") ? d.main.slice(5) : "" };
       const dirty = h("span", { class: "chip", style: "visibility:hidden;background:#7a5a10" }, T("pc.unsaved"));
       const touch = () => { pcCfgBody.dataset.dirty = "1"; dirty.style.visibility = ""; };
@@ -2503,6 +2508,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
         ...field(T("pc.enabled"), h("input", { type: "checkbox", checked: d.enabled, onchange: (e) => { d.enabled = e.target.checked; } })),
         ...field(T("pc.source"), srcSel, nodeSel),
         ...field(T("pc.mainSignal"), specPicker(d, "mainSource", none)),
+        ...field(T("pc.mainSound"), bindSelect(d, "mainSound", [["", T("pc.soundAuto")], ...sounds.map((n) => [`live:${n}`, n])])),
         ...field(T("pc.delay"), num("mainDelayMs", 0, 60000)),
         ...field(T("pc.noticeCfg"), specPicker(d, "notice", none)),
         ...field(T("pc.evergreenCfg"), specPicker(d, "evergreen", none)),

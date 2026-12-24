@@ -34,6 +34,8 @@ pub struct Config {
     pub main: String,
     /// Programmsignal des Hauptkanals (`live:<Name>`).
     pub main_source: String,
+    /// Programmton des Hauptkanals (`live:<Name>` eines Tonsenders); leer = Tonmischer des Hauptkanals, sonst der Ton des Programmsignals.
+    pub main_sound: String,
     /// Laufzeit des Hauptsignals bis hierher (z. B. Sicherheitspuffer): um so viel später wird geschaltet.
     pub main_delay_ms: i64,
     /// Dateiname der Ersatzfassung aus der Medienkennung, z. B. `{name}_B.mxf` (leer = keine automatische Zuordnung).
@@ -58,6 +60,7 @@ impl Default for Config {
             enabled: false,
             main: String::new(),
             main_source: String::new(),
+            main_sound: String::new(),
             main_delay_ms: 0,
             clip_template: String::new(),
             default_replacement: String::new(),
@@ -119,10 +122,11 @@ pub struct Live {
     pub note: String,
     fetch_error: Option<String>,
     since: Option<Instant>,
-    /// (Player-Node, Sender): das Hauptprogramm liegt schon auf dem Standby-Kanal.
+    /// (Player-Node, [`load_key`]): dieser Inhalt liegt schon auf dem Standby-Kanal.
     pub prepared: Option<(String, String)>,
     /// Schranke am Mischer: bis zu diesem Ursprung (TAI ns) darf das Hauptprogramm zu sehen sein; wann zuletzt gesetzt.
     lease: Option<(u64, Instant)>,
+    prepare_retry: Option<Instant>,
     /// Kein Parallelkanal: vorhandene Schranken sind aufgehoben.
     released: bool,
     /// Rückkehr zum Hauptprogramm wartet auf den Schnitt im Hauptkanal; seit wann, und ob das Ende der Ersatzdatei gehalten wird.
@@ -174,6 +178,8 @@ pub struct Main {
     /// Bildmischer des Hauptkanals (Node-ID) und der Sender, der dort nach dem letzten Take im Programm stehen muss (leer = unbekannt).
     pub mixer: String,
     pub program: String,
+    /// Tonmischer des Hauptkanals (Node-ID, leer = keiner).
+    pub sound: String,
     /// Schlüssel des laufenden Events.
     pub current: String,
     pub events: Vec<MainEvent>,
@@ -189,7 +195,7 @@ pub struct Segment {
     pub end_ms: Option<i64>,
     /// Was auf den Ausgang gehört (Kurzform, nie `notice`/`evergreen`, sondern deren Inhalt).
     pub spec: String,
-    /// Beginn des Haupt-Events: davon hängt die Position in einer Ersatzdatei ab.
+    /// Beginn des Haupt-Events: davon hängt die Position in einer Ersatzfassung ab (Hinweistafel und Evergreen beginnen vorn).
     pub base_ms: Option<i64>,
     /// Der vorgesehene Ersatz ist nicht da; es läuft der Notersatz.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -355,7 +361,7 @@ pub fn build(main: &Main, saved: &Saved, now: i64, check: &Check) -> (Vec<Segmen
                 None => (fallback(cfg, check), Some("kein Ersatz zugeordnet".to_string())),
             };
             let blocked = spec != MAIN && (problem.is_some() || spec == cfg.notice || spec == cfg.evergreen);
-            raw.push(Segment { key: e.key.clone(), title: e.title.clone(), start_ms: s, end_ms: en, spec, base_ms: start, problem, missing, blocked, confirmed: i <= cur });
+            raw.push(Segment { key: e.key.clone(), title: e.title.clone(), start_ms: s, end_ms: en, spec, base_ms: start.filter(|_| !blocked), problem, missing, blocked, confirmed: i <= cur });
         }
     }
     // Zusammenfassen, was am Ausgang durchläuft (nie über eine unbekannte Zeitgrenze hinweg: dort entscheidet erst der Hauptkanal).
@@ -460,7 +466,7 @@ pub fn feed(state: &AutomationState, program: &str, now_ms: i64) -> Main {
         })
         .collect::<Vec<_>>();
     let current = events.get(cur - from).filter(|_| on_air).map(|e| e.key.clone()).unwrap_or_default();
-    Main { on_air, delay_ms: state.mixer_delay_ms, mixer: state.mixer_node_id.clone().unwrap_or_default(), program: program.to_string(), current, events }
+    Main { on_air, delay_ms: state.mixer_delay_ms, mixer: state.mixer_node_id.clone().unwrap_or_default(), program: program.to_string(), sound: state.audio_mixer_node_id.clone().unwrap_or_default(), current, events }
 }
 
 /// Kurzkennung eines Ablaufs: ändert sie sich, lohnt das Holen des ganzen.
@@ -505,6 +511,50 @@ fn live_source(state: &AutomationState, name: &str) -> Option<(String, bool)> {
     Some((found["senderId"].as_str()?.to_string(), found["online"].as_bool() != Some(false)))
 }
 
+/// Tonsender einer Quelle ohne Bild; Abhörausgänge zählen nicht.
+fn is_sound(s: &omp_resolver::Source) -> bool {
+    s.visible && s.media_type == Some(omp_resolver::MediaType::Audio) && !s.label.ends_with("Monitor")
+}
+
+fn sound_name(s: &omp_resolver::Source) -> String {
+    if s.node_label.is_empty() || s.label.starts_with(&s.node_label) { s.label.clone() } else { format!("{} · {}", s.node_label, s.label) }
+}
+
+/// Sender-ID des Programmtons des Hauptkanals; leer = der Ton des Programmsignals selbst.
+fn main_sound(state: &AutomationState) -> String {
+    let c = &state.parallel.config;
+    let pick = |f: &dyn Fn(&omp_resolver::Source) -> bool| state.sources.iter().filter(|s| is_sound(s) && f(s)).max_by_key(|s| s.online).map(|s| s.sender_id.clone());
+    match c.main_sound.strip_prefix("live:") {
+        Some(name) => pick(&|s| s.sender_id == name || sound_name(s).eq_ignore_ascii_case(name.trim())),
+        None => state.parallel_live.main.as_ref().map(|m| m.sound.clone()).filter(|n| !n.is_empty()).and_then(|n| pick(&|s| s.node_id == n)),
+    }
+    .unwrap_or_default()
+}
+
+/// Was geladen würde: gleicher Schlüssel = derselbe Inhalt an derselben Stelle.
+pub fn load_key(meta: &ItemMeta) -> String {
+    format!("{:?}|{}|{}", meta.media, meta.media_ref.som_ms.unwrap_or(0), meta.media_ref.audio_sender)
+}
+
+/// Inhalt zu einer Kurzform, das Hauptprogramm mit seinem Ton.
+fn item_of(state: &AutomationState, spec: &str, label: String, duration_ms: u64) -> Option<ItemMeta> {
+    let mut meta = plain_item(label, media_of(state, spec)?, duration_ms);
+    if spec == MAIN {
+        meta.media_ref.audio_sender = main_sound(state);
+    }
+    Some(meta)
+}
+
+/// Sender hinter einer Live-Quelle bzw. dem Hauptprogramm (Bild und Ton); leer = keine Live-Quelle oder gerade nicht bekannt.
+fn sender_of(state: &AutomationState, spec: &str) -> String {
+    let name = if spec == MAIN { state.parallel.config.main_source.as_str() } else { spec };
+    let id = name.strip_prefix("live:").and_then(|n| live_source(state, n)).map(|(id, _)| id).unwrap_or_default();
+    match main_sound(state) {
+        s if spec == MAIN && !id.is_empty() && !s.is_empty() => format!("{id}|{s}"),
+        _ => id,
+    }
+}
+
 fn valid_spec(s: &str, words: &[&str]) -> bool {
     s.is_empty() || words.contains(&s) || s.split_once(':').is_some_and(|(k, v)| matches!(k, "live" | "file" | "image") && !v.trim().is_empty())
 }
@@ -522,6 +572,9 @@ pub fn set_config(state: &mut AutomationState, text: &str) -> Result<(), String>
         if c.notice.is_empty() && c.evergreen.is_empty() {
             return Err("Hinweistafel oder Evergreen angeben — ohne Notersatz bliebe bei fehlendem Ersatz nur Schwarz".into());
         }
+    }
+    if !c.main_sound.is_empty() && !c.main_sound.starts_with("live:") {
+        return Err("Programmton des Hauptkanals: Quelle wählen oder leer lassen".into());
     }
     for (name, v) in [("Hinweistafel", &c.notice), ("Evergreen", &c.evergreen)] {
         if !valid_spec(v, &[]) {
@@ -597,6 +650,7 @@ pub fn status(state: &AutomationState) -> Value {
         "mainOnAir": l.main.as_ref().map(|m| m.on_air),
         "mainAgeMs": l.main_at.map(|t| t.elapsed().as_millis() as u64),
         "warnings": l.warnings,
+        "soundSources": state.sources.iter().filter(|s| is_sound(s)).map(sound_name).collect::<BTreeSet<_>>(),
         "note": l.note,
         "nowMs": chrono::Utc::now().timestamp_millis(),
     })
@@ -778,7 +832,7 @@ fn tick(store: &AutomationStore) {
     let by_hand = !state.parallel.override_to.is_empty();
     let on_main = state.parallel_live.current.as_ref().is_none_or(|c| c.spec == MAIN);
     if on_main && !d.seg.is_main() && !by_hand && d.at_ms > now {
-        d.at_ms = (d.at_ms - if d.seg.blocked { (MARGIN_MS - state.parallel.config.guard_ms).max(0) } else { MARGIN_MS }).max(now);
+        d.at_ms = (d.at_ms - away_ms(&d.seg, &state.parallel.config)).max(now);
     }
     if on_main {
         keep_lease(store, &mut state, &d, now);
@@ -817,15 +871,16 @@ fn tick(store: &AutomationStore) {
     };
     let same = !ended && state.parallel_live.current.as_ref().is_some_and(|c| c.identity == identity && (c.player_node == node || node.is_none()));
     // Die Quelle wurde neu gestartet und hat eine neue Sender-ID: neu aufschalten, sonst bliebe der Ausgang schwarz.
-    let sender = d.seg.spec.strip_prefix("live:").and_then(|n| live_source(&state, n)).map(|(id, _)| id).unwrap_or_default();
+    let sender = sender_of(&state, &d.seg.spec);
     let same = same && (sender.is_empty() || state.parallel_live.current.as_ref().is_some_and(|c| c.sender == sender || c.fallback));
     if same {
         // Titel nachziehen, wenn die Ausgabe über Eventgrenzen durchläuft.
         if let Some(c) = state.parallel_live.current.as_mut() {
             c.title = d.seg.title.clone();
         }
-        prepare_main(store, &mut state, now);
+        let next = to_prepare(&state, now);
         drop(state);
+        prepare(store, next);
         watch_clip(store);
         return;
     }
@@ -835,22 +890,28 @@ fn tick(store: &AutomationStore) {
     let from_main = on_main;
     // Zurück zum Hauptprogramm erst, wenn der Hauptmischer wirklich geschaltet hat — nicht schon, wenn er es vorhat.
     if d.seg.is_main() && !by_hand && state.parallel_live.current.as_ref().is_none_or(|c| c.spec != MAIN) {
-        prepare_main(store, &mut state, now);
         state.parallel_live.waiting.get_or_insert_with(Instant::now);
+        if let Some(next) = to_prepare(&state, now) {
+            drop(state);
+            prepare(store, Some(next));
+            return; // Rest im nächsten Takt (40 ms)
+        }
         if let Some(end) = state.parallel_live.current.as_ref().and_then(|c| c.clip_end_ms).filter(|e| *e != i64::MAX && now >= e - 200)
             && !state.parallel_live.clip_held
         {
             state.parallel_live.clip_held = true;
             limit_picture(store, &state, crate::tai_of_utc_ms(end - 60));
         }
-        if now < d.at_ms || !main_switched(store, state.parallel_live.main.as_ref()) {
+        // Ist der Hauptkanal schon in diesem Event (Rückkehr mitten im Event) oder gibt es dort keinen Mischer, steht der Zeitpunkt vorher fest.
+        let settled = state.parallel_live.main.as_ref().is_some_and(|m| m.mixer.is_empty() || (!d.seg.key.is_empty() && m.current == d.seg.key));
+        if now < d.at_ms - if settled { RETURN_LEAD_MS } else { 0 } || !main_switched(store, state.parallel_live.main.as_ref()) {
             if state.parallel_live.waiting.is_some_and(|t| t.elapsed() > Duration::from_secs(5)) {
                 state.parallel_live.note = "Hauptmischer zeigt noch nicht das erwartete Programm — Ersatz bleibt auf Sendung".into();
                 crate::report_throttled(store, "Parallelkanal: Hauptmischer zeigt nicht das Programm seiner Automation — Ersatz bleibt auf Sendung (Rückkehr von Hand möglich)".into());
             }
             return;
         }
-        d.at_ms = chrono::Utc::now().timestamp_millis() + MARGIN_MS;
+        d.at_ms = d.at_ms.max(chrono::Utc::now().timestamp_millis() + RETURN_MIN_MS);
     }
     state.parallel_live.waiting = None;
     // Mehrfach gescheitert: Notersatz.
@@ -872,7 +933,7 @@ fn tick(store: &AutomationStore) {
                 identity,
                 spec: d.seg.spec.clone(),
                 title: d.seg.title.clone(),
-                sender: d.seg.spec.strip_prefix("live:").and_then(|n| live_source(&state, n)).map(|(id, _)| id).unwrap_or_default(),
+                sender: sender_of(&state, &d.seg.spec),
                 since_ms: d.at_ms,
                 player_node: match state.live_channel {
                     Channel::A => state.player_a_node_id.clone(),
@@ -915,10 +976,9 @@ fn plain_item(label: String, media: ItemMedia, duration_ms: u64) -> ItemMeta {
 
 fn switch(store: &AutomationStore, state: &mut AutomationState, d: &Decision, now: i64) -> Result<(), String> {
     let mixer = state.mixer_node_id.clone().ok_or("Ziel-Mixer nicht aufgelöst")?;
-    let media = media_of(state, &d.seg.spec).ok_or("Medium nicht auflösbar")?;
     let label = if d.seg.is_main() { format!("Hauptprogramm · {}", d.seg.title) } else { d.seg.title.clone() };
     let duration = d.seg.end_ms.filter(|_| d.seg.spec.starts_with("file:")).map_or(0, |e| (e - d.at_ms).max(0) as u64);
-    let meta = plain_item(label, media, duration);
+    let meta = item_of(state, &d.seg.spec, label, duration).ok_or("Medium nicht auflösbar")?;
     // Position in der Ersatzdatei: so weit, wie das Haupt-Event beim Umschalten schon ist.
     let visible = d.at_ms.max(now + 300);
     let offset = d.seg.base_ms.map_or(0, |b| (visible - b).max(0) as u64);
@@ -944,6 +1004,10 @@ fn switch(store: &AutomationStore, state: &mut AutomationState, d: &Decision, no
 
 /// So viel früher weg vom Hauptprogramm (ms) und nach dem bestätigten Schnitt später zurück: zwei Bilder.
 const MARGIN_MS: i64 = 80;
+/// So viel vor dem Zeitpunkt wird die Rückkehr zum Hauptprogramm angestoßen, wenn der Hauptkanal schon richtig steht; sonst so
+/// bald nach der Bestätigung.
+const RETURN_LEAD_MS: i64 = 600;
+const RETURN_MIN_MS: i64 = 120;
 /// Länger als das bleibt das letzte Bild einer zu kurzen Ersatzfassung nicht stehen (dann Notersatz).
 const CLIP_GRACE_MS: i64 = 500;
 /// Ohne Lebenszeichen dieser Automation darf das Hauptprogramm höchstens so lange weiter zu sehen sein.
@@ -972,7 +1036,9 @@ fn limit_sound(store: &AutomationStore, state: &AutomationState, player: &str, u
 fn keep_lease(store: &AutomationStore, state: &mut AutomationState, d: &Decision, now: i64) {
     let open = state.parallel.override_to == MAIN;
     let next = if !d.seg.is_main() {
-        Some(d.at_ms)
+        // Der wahre Beginn, auch wenn er schon vorbei ist: bei einem ungeplanten Wechsel im Hauptkanal liegen dessen Bilder noch
+        // in der Vorhaltezeit des eigenen Mischers und dürfen nicht mehr heraus.
+        Some(d.seg.start_ms.map_or(d.at_ms, |s| (s - away_ms(&d.seg, &state.parallel.config)).min(d.at_ms)))
     } else {
         let on_air = state.parallel_live.main.as_ref().is_some_and(|m| m.on_air);
         state.parallel_live.timeline.iter().filter(|s| on_air && !s.is_main()).filter_map(|s| s.start_ms).find(|t| *t > now).map(|t| t - MARGIN_MS)
@@ -995,25 +1061,51 @@ fn keep_lease(store: &AutomationStore, state: &mut AutomationState, d: &Decision
     state.parallel_live.lease = Some((until, Instant::now()));
 }
 
-/// Folgt als Nächstes das Hauptprogramm, liegt es schon vorher auf dem Standby-Kanal bereit (er ist nicht auf Sendung).
-fn prepare_main(store: &AutomationStore, state: &mut AutomationState, now: i64) {
-    let cur_main = state.parallel_live.current.as_ref().is_none_or(|c| c.spec == MAIN);
-    let soon = state.parallel_live.waiting.is_some() || state.parallel_live.timeline.iter().any(|s| s.is_main() && s.start_ms.is_some_and(|t| t > now - 1_000 && t <= now + 2 * LEAD_MS));
+/// So lange vorher liegt der nächste Inhalt auf dem Standby-Kanal: ein kalt geöffneter Clip braucht unter Last über zwei Sekunden.
+const PREPARE_MS: i64 = 10_000;
+
+/// Was als Nächstes auf den Standby-Kanal gehört (er ist nicht auf Sendung): Player-Node, Inhalt, Merker. `None` = nichts zu tun.
+fn to_prepare(state: &AutomationState, now: i64) -> Option<(String, ItemMeta, (String, String))> {
     // Erst wenn der vorige Kanal sicher vom Ausgang ist.
-    let settled = state.parallel_live.current.as_ref().is_some_and(|c| now > c.since_ms + 2_000);
-    if cur_main || !soon || !settled {
-        return;
+    let cur = state.parallel_live.current.as_ref().filter(|c| now > c.since_ms + 2_000)?;
+    let waiting = state.parallel_live.waiting.is_some();
+    let next = state.parallel_live.timeline.iter().find(|s| {
+        s.identity() != cur.identity && ((s.is_main() && waiting) || s.start_ms.is_some_and(|t| t > now - 1_000 && t <= now + PREPARE_MS))
+    })?;
+    // Kommt gleich die Umschaltung selbst, nicht mehr dazwischenladen.
+    if !next.is_main() && next.start_ms.is_none_or(|t| t < now + LEAD_MS + 1_000) {
+        return None;
     }
-    let (Some(ItemMedia::Live { sender_id }), Ok((node, _))) = (media_of(state, MAIN), crate::standby_target(state)) else { return };
-    let want = Some((node.clone(), sender_id.clone()));
-    if state.parallel_live.prepared == want {
-        return;
+    let meta = item_of(state, &next.spec, next.title.clone(), 0)?;
+    let (node, _) = crate::standby_target(state).ok()?;
+    let start = next.start_ms.unwrap_or(now) - if cur.spec == MAIN { away_ms(next, &state.parallel.config) } else { 0 };
+    let meta = crate::with_offset(&meta, next.base_ms.filter(|_| !next.is_main()).map_or(0, |b| (start - b).max(0) as u64));
+    let want = (node.clone(), load_key(&meta));
+    if state.parallel_live.prepared.as_ref() == Some(&want) || state.parallel_live.prepare_retry.is_some_and(|t| Instant::now() < t) {
+        return None;
     }
-    let meta = plain_item("Hauptprogramm".into(), ItemMedia::Live { sender_id }, 0);
-    match crate::load_onto_channel(store, &node, &meta, false) {
-        Ok(()) => state.parallel_live.prepared = want,
-        Err(e) => eprintln!("omp-playout-automation: Hauptprogramm nicht vorgeladen: {e}"),
+    Some((node, meta, want))
+}
+
+/// Lädt ohne die Zustandssperre: ein kalter Clip braucht Sekunden, so lange soll die Oberfläche bedienbar bleiben.
+fn prepare(store: &AutomationStore, next: Option<(String, ItemMeta, (String, String))>) {
+    let Some((node, meta, want)) = next else { return };
+    // Während des Ladens gilt der Kanal als unbestimmt.
+    store.state.lock().expect("lock poisoned").parallel_live.prepared = None;
+    let result = crate::load_onto_channel(store, &node, &meta, true);
+    let mut state = store.state.lock().expect("lock poisoned");
+    match result {
+        Ok(()) => state.parallel_live.prepared = Some(want),
+        Err(e) => {
+            state.parallel_live.prepare_retry = Some(Instant::now() + Duration::from_secs(1));
+            eprintln!("omp-playout-automation: „{}\u{201c} nicht vorgeladen: {e}", meta.label);
+        }
     }
+}
+
+/// So viel früher weg vom Hauptprogramm, wie der Abschnitt es nicht schon selbst (Sicherheitsabstand) vorsieht.
+fn away_ms(seg: &Segment, c: &Config) -> i64 {
+    if seg.blocked { (MARGIN_MS - c.guard_ms).max(0) } else { MARGIN_MS }
 }
 
 /// Hat der Hauptmischer den letzten Take seiner Automation ausgeführt? Ohne erreichbaren Mischer: nein (der Ersatz bleibt). Eine
@@ -1239,5 +1331,29 @@ mod tests {
         s.config.main_delay_ms = 700;
         let (t, ..) = build(&main("c", events), &s, 2_500, &ok);
         assert_eq!((at(&t, 2_500).unwrap().key.as_str(), at(&t, 2_700).unwrap().key.as_str()), ("b", "c"));
+    }
+
+    #[test]
+    fn programmton_und_vorladen() {
+        use omp_resolver::{MediaType, Source};
+        let src = |id: &str, node: &str, label: &str, t: MediaType| Source { sender_id: id.into(), label: label.into(), node_id: node.into(), node_label: node.into(), workflow_id: String::new(), media_type: Some(t), group_hint: String::new(), channel_count: 2, online: true, visible: true, selectable: true, tags: vec![] };
+        let mut st = AutomationState::new(String::new(), String::new(), String::new(), String::new());
+        st.sources = vec![src("v", "Bild", "PGM", MediaType::Video), src("m", "Ton", "Ton Monitor", MediaType::Audio), src("a", "Ton", "Ton Sender 1", MediaType::Audio), src("x", "Regie", "Mischton", MediaType::Audio)];
+        st.parallel.config.main_source = "live:Bild · PGM".into();
+        assert_eq!(sender_of(&st, MAIN), "v", "ohne Tonmischer der Ton des Programmsignals");
+        st.parallel_live.main = Some(Main { sound: "Ton".into(), ..Default::default() });
+        assert_eq!(sender_of(&st, MAIN), "v|a", "Programmausgang, nicht der Abhörausgang");
+        let meta = item_of(&st, MAIN, "x".into(), 0).unwrap();
+        assert_eq!(crate::load_args(&meta)["audioSenderId"], "a");
+        st.parallel.config.main_sound = "live:Regie · Mischton".into();
+        assert_eq!(main_sound(&st), "x");
+        assert_ne!(load_key(&meta), load_key(&item_of(&st, MAIN, "x".into(), 0).unwrap()));
+        // Ersatzfassungen laufen mit dem Event mit, die Hinweistafel beginnt vorn.
+        let mut s = saved();
+        s.assignments.insert("a".into(), vec![Part { from_ms: Some(2_000), to_ms: Some(5_000), replacement: "notice".into() }, Part { from_ms: Some(6_000), to_ms: Some(8_000), replacement: "file:b.mxf".into() }]);
+        let (t, ..) = build(&main("a", vec![ev("a", 100_000, 10_000, "")]), &s, 0, &ok);
+        assert_eq!(t.iter().filter(|x| !x.is_main()).map(|x| x.base_ms).collect::<Vec<_>>(), [None, Some(100_000)]);
+        assert_eq!(away_ms(&t[1], &Config { guard_ms: 200, ..Default::default() }), 0);
+        assert_eq!(away_ms(&t[3], &Config::default()), MARGIN_MS);
     }
 }
