@@ -39,6 +39,9 @@ fn default_config() -> Value {
         "liveMap": {},
         "childMap": {},
         "featureMap": {},
+        // Merkmale, die eine Abweichung des Parallelkanals einleiten bzw. beenden (Namen mit Komma, `*` erlaubt).
+        "parallelStart": "",
+        "parallelStop": "",
         "audioMap": {},
         "aspectMap": {},
         "offMedia": ["transparent"],
@@ -189,6 +192,39 @@ fn sync_input(id: &str, now: i64) -> Option<(u64, Arc<Plan>, Option<String>, Has
     Some((s.files_loaded, s.plan.clone(), on_air, states))
 }
 
+/// Ablauf aus der Schattenliste für einen Parallelkanal, der einem fremden Hauptkanal folgt (Kap. 127).
+pub fn main_events(store: &crate::AutomationStore, id: &str) -> Option<crate::parallel::Main> {
+    let cfg = store.plugins.get(&format!("{PLUGIN_PREFIX}{id}")).filter(|p| p.enabled)?.config;
+    let list = shadows().get(id).filter(|s| s.files_loaded > 0)?.list.clone();
+    Some(main_from_list(&list, &MapConfig::from_json(&cfg), now_ms()))
+}
+
+fn main_from_list(list: &ForeignList, cfg: &MapConfig, now: i64) -> crate::parallel::Main {
+    use super::{EndMode, Kind};
+    let key = |e: &super::ForeignEvent| e.reconcile_key.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| format!("uid:{}", e.uid));
+    let current = sync::on_air(list, now).map(key).unwrap_or_default();
+    let events = list
+        .events
+        .iter()
+        .filter(|e| e.enabled && matches!(e.kind, Kind::Clip | Kind::Live))
+        .map(|e| {
+            let (mark_start, mark_stop) = cfg.parallel_marks(e);
+            crate::parallel::MainEvent {
+                key: key(e),
+                title: e.title.clone(),
+                media: if e.kind == Kind::Live { e.source.clone() } else { e.media_name.clone() }.unwrap_or_default(),
+                live: e.kind == Kind::Live,
+                start_ms: e.start_ms,
+                duration_ms: e.duration_ms.or(e.start_ms.zip(e.end_ms).map(|(s, n)| n - s)).unwrap_or(0),
+                hold: e.end_mode == EndMode::Hold,
+                mark_start,
+                mark_stop,
+            }
+        })
+        .collect();
+    crate::parallel::Main { on_air: !current.is_empty(), current, events }
+}
+
 /// Nimmt ein Item auf Sendung (Einstieg bzw. Folgen bei „Hold“). Scheitert es, bleibt es als „wartet auf TAKE“ stehen.
 fn take_item(store: &crate::AutomationStore, item_id: &str) -> Result<(), String> {
     {
@@ -246,7 +282,8 @@ pub async fn sync_loop(store: Arc<crate::AutomationStore>) {
         for a in adapters() {
             let id = a.id().to_string();
             let pid = format!("{PLUGIN_PREFIX}{id}");
-            let Some(p) = store.plugins.get(&pid).filter(|p| p.enabled && is_sync(&p.config)) else {
+            let parallel = store.state.lock().expect("lock poisoned").parallel.config.enabled;
+            let Some(p) = store.plugins.get(&pid).filter(|p| p.enabled && is_sync(&p.config) && !parallel) else {
                 if last.remove(&id).is_some() {
                     store.state.lock().expect("lock poisoned").foreign.by_clock = false;
                 }

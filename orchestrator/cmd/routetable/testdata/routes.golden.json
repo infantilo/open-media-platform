@@ -2428,6 +2428,13 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/playout/channels/{id}/pull-list",
+    "auth": "verb:View",
+    "when": "module:playout",
+    "domain": "playout"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/playout/channels/{id}/state",
     "auth": "auth",
     "when": "module:playout",

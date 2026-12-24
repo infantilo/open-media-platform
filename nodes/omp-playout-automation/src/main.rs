@@ -63,6 +63,7 @@ mod children;
 mod foreign;
 mod hooks;
 mod mixersetup;
+mod parallel;
 mod persist;
 mod playlistfile;
 use omp_playout_core::playlist;
@@ -653,7 +654,7 @@ fn item_meta_to_json(id: &str, m: &ItemMeta) -> Value {
             v["clipSegment"] = serde_json::json!(n);
         }
     }
-    for (k, val) in [("icon", &m.media_ref.icon), ("color", &m.media_ref.color), ("note", &m.media_ref.note), ("adClass", &m.media_ref.ad_class), ("audioMapping", &m.media_ref.audio_mapping), ("endType", &m.media_ref.end_type), ("aspect", &m.media_ref.aspect), ("clipMode", &m.media_ref.clip_mode)] {
+    for (k, val) in [("icon", &m.media_ref.icon), ("color", &m.media_ref.color), ("note", &m.media_ref.note), ("adClass", &m.media_ref.ad_class), ("audioMapping", &m.media_ref.audio_mapping), ("endType", &m.media_ref.end_type), ("aspect", &m.media_ref.aspect), ("clipMode", &m.media_ref.clip_mode), ("parallelMark", &m.media_ref.parallel_mark)] {
         if !val.is_empty() {
             v[k] = serde_json::json!(val);
         }
@@ -837,6 +838,9 @@ struct AutomationState {
     take_at_hint_ns: Option<u64>,
     /// Kap. 112: Mitlauf zu einer Fremdliste (Gedächtnis des Abgleichs).
     foreign: foreign::apply::SyncState,
+    /// Kap. 127: dieser Channel folgt als Parallelkanal einem Hauptkanal.
+    parallel: parallel::Saved,
+    parallel_live: parallel::Live,
     /// Kap. 127: Player-Node, auf dem das laufende Event liegt (Rückholung nach dessen Ausfall/Neustart, `onair_watch_loop`).
     onair_player_node: Option<String>,
     /// Kap. 127: vergebliche Versuche, zum nächsten Event weiterzuschalten, und frühester nächster Versuch.
@@ -881,6 +885,8 @@ impl AutomationState {
             last_live_item_id: None,
             carts: Vec::new(),
             foreign: Default::default(),
+            parallel: Default::default(),
+            parallel_live: Default::default(),
             onair_player_node: None,
             advance_failures: 0,
             advance_retry_at: None,
@@ -1237,6 +1243,9 @@ impl AutomationStore {
     /// Fernaufrufe fehl, bleibt der lokale Zustand unverändert (kein
     /// Vorgriff auf einen Zustand, der remote nicht bestätigt ist).
     fn do_take(&self) -> Result<(), String> {
+        if self.state.lock().expect("lock poisoned").parallel.config.enabled {
+            return Err(PARALLEL_BUSY.to_string());
+        }
         let mut state = self.state.lock().expect("lock poisoned");
         let index = state
             .playlist
@@ -1469,6 +1478,9 @@ impl AutomationStore {
     /// Zeitfenster zwischen Prüfung und Aufruf, in dem ein Cart
     /// unbemerkt scharf werden könnte).
     fn do_fire_fixtime(&self, item_id: &str, target_utc_ms: Option<i64>) -> Result<(), String> {
+        if self.state.lock().expect("lock poisoned").parallel.config.enabled {
+            return Err(PARALLEL_BUSY.to_string());
+        }
         let mut state = self.state.lock().expect("lock poisoned");
         if state.active_cart.is_some() {
             return Err("Cart aktiv".to_string());
@@ -1639,6 +1651,9 @@ impl AutomationStore {
     /// aktiver Cart hat Vorrang — Stop beträfe sonst den falschen
     /// Kanal-Zustand.
     fn do_stop(&self) -> Result<(), String> {
+        if self.state.lock().expect("lock poisoned").parallel.config.enabled {
+            return Err(PARALLEL_BUSY.to_string());
+        }
         let mut state = self.state.lock().expect("lock poisoned");
         if state.active_cart.is_some() {
             return Err("Cart aktiv — zuerst cart.return() aufrufen".to_string());
@@ -2000,6 +2015,11 @@ impl AutomationStore {
         {
             return Err(format!("aspect „{a}\u{201c} unbekannt (fit | stretch | zoom)"));
         }
+        if let Some(m) = p.parallel_mark.as_deref()
+            && !matches!(m, "" | "start" | "stop" | "both")
+        {
+            return Err(format!("parallelMark „{m}\u{201c} unbekannt (start | stop | both)"));
+        }
         if let Some(e) = p.end_type.as_deref()
             && !matches!(e, "" | "sequence" | "manual")
         {
@@ -2135,6 +2155,9 @@ impl AutomationStore {
     /// (remote zuerst, dann erst lokal committen, gleiches Prinzip wie
     /// überall sonst in diesem Node).
     fn do_cue(&self, item_id: &str) -> Result<(), String> {
+        if self.state.lock().expect("lock poisoned").parallel.config.enabled {
+            return Err(PARALLEL_BUSY.to_string());
+        }
         let mut state = self.state.lock().expect("lock poisoned");
         let index = state
             .playlist
@@ -2345,6 +2368,9 @@ impl AutomationStore {
     /// append/remove-Umweg über einen Ziel-Player mehr nötig — das
     /// Cart-Asset ist bereits ein vollständiges `ItemMeta`.
     fn do_cart_fire(&self, asset_id: &str) -> Result<(), String> {
+        if self.state.lock().expect("lock poisoned").parallel.config.enabled {
+            return Err(PARALLEL_BUSY.to_string());
+        }
         let mut state = self.state.lock().expect("lock poisoned");
         if state.active_cart.is_some() {
             return Err("bereits ein Cart aktiv, zuerst cart.return() aufrufen".to_string());
@@ -2708,6 +2734,9 @@ struct ItemPatch {
     /// `""`/`sequence` = weiter nach Plan, `manual` = Manual Hold am Ende.
     #[serde(rename = "endType")]
     end_type: Option<String>,
+    /// `""`, `start`, `stop`, `both` (Kap. 127).
+    #[serde(rename = "parallelMark")]
+    parallel_mark: Option<String>,
     media: Option<MediaPatch>,
     #[serde(rename = "durationMs")]
     duration_ms: Option<u64>,
@@ -2853,7 +2882,7 @@ fn apply_item_patch(
     if let Some(l) = p.label {
         meta.label = l;
     }
-    for (field, val) in [(&mut meta.media_ref.note, p.note), (&mut meta.media_ref.icon, p.icon), (&mut meta.media_ref.color, p.color), (&mut meta.media_ref.ad_class, p.ad_class), (&mut meta.media_ref.audio_mapping, p.audio_mapping), (&mut meta.media_ref.aspect, p.aspect)] {
+    for (field, val) in [(&mut meta.media_ref.note, p.note), (&mut meta.media_ref.icon, p.icon), (&mut meta.media_ref.color, p.color), (&mut meta.media_ref.ad_class, p.ad_class), (&mut meta.media_ref.audio_mapping, p.audio_mapping), (&mut meta.media_ref.aspect, p.aspect), (&mut meta.media_ref.parallel_mark, p.parallel_mark)] {
         if let Some(v) = val {
             *field = v;
         }
@@ -2976,6 +3005,9 @@ fn resolve_item_media(store: &AutomationStore, meta: &ItemMeta) -> Result<ItemMe
     out.media = ItemMedia::Live { sender_id };
     Ok(out)
 }
+
+/// Kap. 127: als Parallelkanal bestimmt der Hauptkanal, was läuft.
+const PARALLEL_BUSY: &str = "Dieser Kanal folgt als Parallelkanal dem Hauptkanal — von Hand unter „Parallelkanal\u{201c} übersteuern";
 
 /// Meldet höchstens alle 10 s dieselbe Nachricht (Take im Auto-Advance-Takt).
 fn report_throttled(store: &AutomationStore, message: String) {
@@ -4768,6 +4800,10 @@ impl ParamStore for AutomationStore {
             ParamSpec { name: "hookStatus".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             // Kapitel 74: Fremdplaylist-Mitlauf (Schattenliste, Alter, Bericht, letzter Import).
             ParamSpec { name: "foreignStatus".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
+            // Kap. 127: Parallelkanal — Stand dieses Kanals; Ablauf für einen Kanal, der diesem folgt.
+            ParamSpec { name: "parallel".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
+            ParamSpec { name: "parallelFeed".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
+            ParamSpec { name: "parallelRevision".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             ParamSpec { name: "pullList".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             ParamSpec {
                 name: "targetGraphicsLabel".to_string(),
@@ -5020,6 +5056,17 @@ impl ParamStore for AutomationStore {
             },
             MethodSpec { name: "foreign.rescan".to_string(), args: vec![] },
             MethodSpec { name: "pull.refresh".to_string(), args: vec![] },
+            MethodSpec { name: "pull.fetch".to_string(), args: vec![MethodArg { name: "name".to_string(), kind: ParamType::String }] },
+            // Kap. 127: Parallelkanal.
+            MethodSpec { name: "parallel.configure".to_string(), args: vec![MethodArg { name: "configJson".to_string(), kind: ParamType::String }] },
+            MethodSpec {
+                name: "parallel.assign".to_string(),
+                args: vec![MethodArg { name: "key".to_string(), kind: ParamType::String }, MethodArg { name: "partsJson".to_string(), kind: ParamType::String }],
+            },
+            MethodSpec {
+                name: "parallel.override".to_string(),
+                args: vec![MethodArg { name: "to".to_string(), kind: ParamType::String }, MethodArg { name: "untilEvent".to_string(), kind: ParamType::Boolean }],
+            },
             // Kapitel 27 / P8: Event mit Asset-Referenz (Datei wird am Ziel-Player aufgelöst) und
             // nachträgliche Änderung von Asset/Ausfallrichtlinie/Ersatzdatei.
             MethodSpec {
@@ -5264,8 +5311,15 @@ impl ParamStore for AutomationStore {
             "instanceId" => Some(serde_json::json!(self.persistence.instance_id())),
             "persistence" => Some(serde_json::json!(self.persistence.status())),
             "hookStatus" => Some(hooks::status_json(&self.plugins)),
-            "foreignStatus" => Some(foreign::runtime::status_json(&self.plugins)),
+            "foreignStatus" => {
+                let mut v = foreign::runtime::status_json(&self.plugins);
+                v["stopped"] = serde_json::json!(state.foreign.stopped && !state.playlist.on_air());
+                Some(v)
+            }
             // Nie erneut sperren: `state` ist hier schon gesperrt (std-Mutex, sonst hängt der ganze Node; Fund 2026-12-03).
+            "parallel" => Some(parallel::status(&state)),
+            "parallelFeed" => serde_json::to_value(parallel::feed(&state, chrono::Utc::now().timestamp_millis())).ok(),
+            "parallelRevision" => Some(serde_json::json!(parallel::revision(&parallel::feed(&state, chrono::Utc::now().timestamp_millis())))),
             "pullList" => Some(state.foreign.pull.clone()),
             // Kapitel 6 Teil 7: welcher Kanal gerade live ist — reine
             // Anzeige fürs UI (z. B. um die aktive Kanal-Kachel optisch
@@ -5505,6 +5559,18 @@ impl ParamStore for AutomationStore {
             })(),
             "foreign.import" => foreign::runtime::import(self, args),
             "foreign.takeover" => foreign::runtime::takeover(self, args),
+            "parallel.configure" => parallel::set_config(&mut self.state.lock().expect("lock poisoned"), args.get("configJson").and_then(Value::as_str).unwrap_or("")),
+            "parallel.assign" => parallel::assign(
+                &mut self.state.lock().expect("lock poisoned"),
+                args.get("key").and_then(Value::as_str).unwrap_or(""),
+                args.get("partsJson").and_then(Value::as_str).unwrap_or("[]"),
+            ),
+            "parallel.override" => parallel::set_override(
+                &mut self.state.lock().expect("lock poisoned"),
+                args.get("to").and_then(Value::as_str).unwrap_or(""),
+                args.get("untilEvent").and_then(Value::as_bool).unwrap_or(false),
+            ),
+            "pull.fetch" => foreign::media::fetch(self, args.get("name").and_then(Value::as_str).unwrap_or("")),
             "pull.refresh" => {
                 foreign::media::refresh_pull_list(self);
                 Ok(())
@@ -6123,6 +6189,7 @@ async fn discovery_loop(store: Arc<AutomationStore>) {
                 match (&state.mixer_node_id, &state.player_a_node_id, &state.player_b_node_id) {
                     (Some(m), Some(a), Some(b))
                         if state.onair_since.is_none()
+                            && !state.parallel.config.enabled
                             && state.active_cart.is_none()
                             && idle_media(&state.idle_source, &state.available_sources).is_some() =>
                     {
@@ -6405,13 +6472,13 @@ async fn onair_watch_loop(store: Arc<AutomationStore>) {
                 };
             }
             let settled = st.onair_since.is_some_and(|t| t.elapsed() > Duration::from_secs(4));
-            let hold = st.playlist.current_index().and_then(|i| st.playlist.items().get(i)).and_then(|id| st.metadata.get(id)).is_none_or(|m| m.media.is_control());
+            let hold = !st.parallel.config.enabled && st.playlist.current_index().and_then(|i| st.playlist.items().get(i)).and_then(|id| st.metadata.get(id)).is_none_or(|m| m.media.is_control());
             let (now_node, other) = match st.live_channel {
                 Channel::A => (st.player_a_node_id.clone(), st.player_b_node_id.is_some()),
                 Channel::B => (st.player_b_node_id.clone(), st.player_a_node_id.is_some()),
             };
             match &st.onair_player_node {
-                Some(node) if st.playlist.on_air() && st.active_cart.is_none() && settled && !hold && other => Some((node.clone(), now_node, st.child_epoch)),
+                Some(node) if (st.playlist.on_air() || (st.parallel.config.enabled && st.parallel_live.current.is_some())) && st.active_cart.is_none() && settled && !hold && other => Some((node.clone(), now_node, st.child_epoch)),
                 _ => None,
             }
         };
@@ -6440,6 +6507,14 @@ async fn onair_watch_loop(store: Arc<AutomationStore>) {
                 let label = inputs.as_array().and_then(|l| l.iter().find(|e| e["senderId"].as_str() == program.as_deref())).and_then(|e| e["label"].as_str().map(str::to_string));
                 if label.is_some_and(|l| !l.starts_with(&format!("{a} Sender")) && !l.starts_with(&format!("{b} Sender"))) {
                     return Ok(false);
+                }
+            }
+            {
+                // Parallelkanal: der Regler schaltet im nächsten Takt auf dem anderen Player neu auf.
+                let mut st = st2.state.lock().expect("lock poisoned");
+                if st.parallel.config.enabled {
+                    st.parallel_live.current = None;
+                    return Ok(true);
                 }
             }
             st2.do_recover(epoch).map(|_| true)
@@ -7429,6 +7504,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let advance_events = events_tx.clone();
     tokio::spawn(auto_advance_loop(store.clone(), advance_events));
     tokio::spawn(onair_watch_loop(store.clone()));
+    tokio::spawn(parallel::fetch_loop(store.clone()));
+    tokio::spawn(parallel::run_loop(store.clone()));
 
     let fixtime_events = events_tx.clone();
     tokio::spawn(fixtime_loop(store.clone(), fixtime_events));

@@ -134,6 +134,10 @@ pub struct MediaRef {
     /// Umgang mit abweichendem Seitenverhältnis am Player: leer/`fit` (Balken), `stretch`, `zoom`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub aspect: String,
+    /// Kap. 127, Parallelkanal: hier beginnt/endet eine Abweichung (`start` | `stop` | `both`, leer = keine Marke). Der Schluss
+    /// gilt nach diesem Event.
+    #[serde(rename = "parallelMark", default, skip_serializing_if = "String::is_empty")]
+    pub parallel_mark: String,
     /// Kap. 112: Verbindung zu einem Event einer Fremdliste (vom Mitlauf gepflegt, sonst `None`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreign: Option<serde_json::Value>,

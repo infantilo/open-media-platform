@@ -124,6 +124,39 @@ pub struct PullEntry {
     pub first_start_ms: Option<i64>,
     /// Anzahl betroffener Events.
     pub count: usize,
+    /// Zeit bis zur ersten Sendung: `now` (< 15 min oder überfällig) | `soon` (< 2 h) | `today` (< 24 h) | `later` | `unknown`.
+    pub urgency: &'static str,
+    /// Bekanntes Asset (leer = im System unbekannt, muss erst geliefert werden).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub asset_id: String,
+    /// Lässt sich mit `pull.fetch` zum Player holen.
+    pub fetchable: bool,
+    /// Laufende Übertragung (0–1) und geschätzte Dauer.
+    pub progress: f64,
+    pub estimate_seconds: f64,
+    #[serde(skip)]
+    pub asset: Option<readiness::AssetRef>,
+}
+
+pub fn urgency(start_ms: Option<i64>, now_ms: i64) -> &'static str {
+    match start_ms.map(|s| (s - now_ms) / 60_000) {
+        None => "unknown",
+        Some(m) if m < 15 => "now",
+        Some(m) if m < 120 => "soon",
+        Some(m) if m < 1440 => "today",
+        _ => "later",
+    }
+}
+
+/// Ersatzfassungen, die einem Parallelkanal fehlen.
+pub fn replacements(timeline: &[crate::parallel::Segment]) -> Vec<Candidate> {
+    timeline
+        .iter()
+        .filter_map(|s| {
+            let file = s.missing.as_ref()?.strip_prefix("file:").or_else(|| s.missing.as_ref()?.strip_prefix("image:"))?;
+            Some(Candidate { id: s.key.clone(), title: s.title.clone(), start_ms: s.start_ms, file: Some(file.to_string()), asset: None, segment: None, templates: vec![], replacement: true })
+        })
+        .collect()
 }
 
 /// Ein Event der Pullliste vor der Auskunft des Orchestrators.
@@ -136,6 +169,8 @@ pub struct Candidate {
     pub asset: Option<readiness::AssetRef>,
     pub segment: Option<String>,
     pub templates: Vec<String>,
+    /// Ersatzfassung des Parallelkanals.
+    pub replacement: bool,
 }
 
 pub fn candidates(state: &AutomationState, now_ms: i64) -> Vec<Candidate> {
@@ -165,7 +200,7 @@ pub fn candidates(state: &AutomationState, now_ms: i64) -> Vec<Candidate> {
                 _ => None,
             };
             let templates = m.children.iter().filter(|c| c.kind.is_graphics() && !c.template_id.contains("{{")).map(|c| c.template_id.clone()).collect();
-            Some(Candidate { id: e.id.clone(), title: m.label.clone(), start_ms: e.start_ms, file, asset: m.media_ref.asset.clone(), segment: segment_block(m), templates })
+            Some(Candidate { id: e.id.clone(), title: m.label.clone(), start_ms: e.start_ms, file, asset: m.media_ref.asset.clone(), segment: segment_block(m), templates, replacement: false })
         })
         .collect()
 }
@@ -173,7 +208,7 @@ pub fn candidates(state: &AutomationState, now_ms: i64) -> Vec<Candidate> {
 /// Rechnet die Pullliste: je fehlendem Medium/Segment/Vorlage ein Eintrag mit erster Sendezeit.
 /// `answers`: Preflight-Antwort je Event-ID; `library`: Dateien am Player; `templates`: Vorlagen des Grafik-Nodes
 /// (`None` = unbekannt, dann nicht geprüft).
-pub fn pull_list(candidates: &[Candidate], answers: &BTreeMap<String, Value>, library: &[String], templates: Option<&[String]>) -> Vec<PullEntry> {
+pub fn pull_list(candidates: &[Candidate], answers: &BTreeMap<String, Value>, library: &[String], templates: Option<&[String]>, now_ms: i64) -> Vec<PullEntry> {
     let mut out: BTreeMap<(&'static str, String), PullEntry> = BTreeMap::new();
     let mut add = |kind: &'static str, name: String, c: &Candidate, state: &str, detail: String| {
         let e = out.entry((kind, name.clone())).or_insert_with(|| PullEntry {
@@ -184,7 +219,18 @@ pub fn pull_list(candidates: &[Candidate], answers: &BTreeMap<String, Value>, li
             detail,
             first_start_ms: c.start_ms,
             count: 0,
+            urgency: "",
+            asset_id: c.asset.as_ref().map(|a| a.asset_id.clone()).unwrap_or_default(),
+            fetchable: false,
+            progress: 0.0,
+            estimate_seconds: 0.0,
+            asset: c.asset.clone(),
         });
+        if let Some(a) = answers.get(&c.id).filter(|_| kind == "media") {
+            e.fetchable = a.get("materializable").and_then(Value::as_bool).unwrap_or(false) && state != "TRANSFERRING";
+            e.progress = a.get("progress").and_then(Value::as_f64).unwrap_or(0.0);
+            e.estimate_seconds = a.get("estimateSeconds").and_then(Value::as_f64).unwrap_or(0.0);
+        }
         e.count += 1;
         e.first_start_ms = match (e.first_start_ms, c.start_ms) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -201,7 +247,7 @@ pub fn pull_list(candidates: &[Candidate], answers: &BTreeMap<String, Value>, li
                     }
                 }
                 (Some(_), None) => {}
-                (None, _) if !library.iter().any(|f| f == file) => add("media", file.clone(), c, "MISSING", "weder Asset noch Datei am Player".to_string()),
+                (None, _) if !library.iter().any(|f| f == file) => add(if c.replacement { "replacement" } else { "media" }, file.clone(), c, "MISSING", "weder Asset noch Datei am Player".to_string()),
                 (None, _) => {}
             }
             if let Some(why) = &c.segment {
@@ -215,6 +261,9 @@ pub fn pull_list(candidates: &[Candidate], answers: &BTreeMap<String, Value>, li
         }
     }
     let mut v: Vec<PullEntry> = out.into_values().collect();
+    for e in &mut v {
+        e.urgency = urgency(e.first_start_ms, now_ms);
+    }
     v.sort_by_key(|e| (e.first_start_ms.unwrap_or(i64::MAX), e.name.clone()));
     v
 }
@@ -272,7 +321,9 @@ pub fn refresh_pull_list(store: &AutomationStore) {
     let channel = store.persistence.channel_id();
     let (list, label, library, graphics) = {
         let st = store.state.lock().expect("lock poisoned");
-        (candidates(&st, now), st.target_player_a_label.clone(), st.media_library.clone(), st.graphics_node_id.clone())
+        let mut c = if st.parallel.config.enabled { Vec::new() } else { candidates(&st, now) };
+        c.extend(replacements(&st.parallel_live.timeline));
+        (c, st.target_player_a_label.clone(), st.media_library.clone(), st.graphics_node_id.clone())
     };
     let mut answers = BTreeMap::new();
     let mut error = String::new();
@@ -291,9 +342,43 @@ pub fn refresh_pull_list(store: &AutomationStore) {
         error = "Channel oder Ziel-Player unbekannt — Verfügbarkeit nicht geprüft".to_string();
     }
     let templates = graphics.and_then(|id| store.proxy_client(id).get_param("templates").ok()).and_then(|v| template_ids(&v));
-    let entries = pull_list(&list, &answers, &library, templates.as_deref());
+    let entries = pull_list(&list, &answers, &library, templates.as_deref(), now);
+    let assets = entries.iter().filter_map(|e| e.asset.clone().filter(|_| e.fetchable).map(|a| (e.name.clone(), a))).collect();
     let doc = json!({"updatedMs": now, "events": list.len(), "error": error, "entries": entries});
-    store.state.lock().expect("lock poisoned").foreign.pull = doc;
+    let mut st = store.state.lock().expect("lock poisoned");
+    st.foreign.pull = doc;
+    st.foreign.pull_assets = assets;
+}
+
+/// Holt fehlende Medien zum Player (Bereitstellungsprozess des Orchestrators). `name` leer = alles Holbare, dringendstes zuerst.
+/// Übertragungen laufen am Orchestrator weiter; hier wird nur angestoßen (blockierend).
+pub fn fetch(store: &AutomationStore, name: &str) -> Result<(), String> {
+    let (assets, labels) = {
+        let st = store.state.lock().expect("lock poisoned");
+        let mut labels = vec![st.target_player_a_label.clone(), st.target_player_b_label.clone()];
+        labels.retain(|l| !l.is_empty());
+        labels.dedup();
+        (st.foreign.pull_assets.clone(), labels)
+    };
+    let wanted: Vec<_> = assets.into_iter().filter(|(n, _)| name.is_empty() || n == name).take(20).collect();
+    if wanted.is_empty() {
+        return Err("nichts davon lässt sich holen — das Medium ist im System unbekannt oder schon da".into());
+    }
+    if labels.is_empty() {
+        return Err("kein Ziel-Player gewählt".into());
+    }
+    let channel = store.persistence.channel_id();
+    let mut errors = Vec::new();
+    for (n, asset) in &wanted {
+        // Beide Player: meist dasselbe Verzeichnis, dann ist der zweite Auftrag schon erledigt.
+        for l in &labels {
+            if let Err(e) = crate::materialize_request(store, &channel, l, n, asset) {
+                errors.push(format!("{n}: {e}"));
+            }
+        }
+    }
+    refresh_pull_list(store);
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
 }
 
 /// Takt: Medienzuordnung alle 2 s (nur wenn etwas offen ist), Pullliste jede Minute.
@@ -379,15 +464,19 @@ mod tests {
             asset: asset.then(|| readiness::AssetRef { asset_id: "x".into(), ..Default::default() }),
             segment: None,
             templates: vec!["logo".into(), "bauchbinde".into()],
+            replacement: false,
         };
         let list = [c("1", "da.mxf", false, 10), c("2", "fehlt", false, 40), c("3", "fehlt", false, 30), c("4", "fern.mxf", true, 20), c("5", "gut.mxf", true, 5)];
         let answers = BTreeMap::from([("4".to_string(), json!({"state": "REMOTE_ONLY"})), ("5".to_string(), json!({"state": "READY"}))]);
         let known = vec!["logo".to_string()];
-        let p = pull_list(&list, &answers, &["da.mxf".to_string()], Some(&known));
+        let p = pull_list(&list, &answers, &["da.mxf".to_string()], Some(&known), 0);
         let got: Vec<(&str, &str, usize, Option<i64>)> = p.iter().map(|e| (e.kind, e.name.as_str(), e.count, e.first_start_ms)).collect();
         assert_eq!(got, vec![("graphic", "bauchbinde", 5, Some(5)), ("media", "fern.mxf", 1, Some(20)), ("media", "fehlt", 2, Some(30))]);
-        assert!(pull_list(&list[..1], &answers, &["da.mxf".to_string()], None).is_empty());
+        assert!(pull_list(&list[..1], &answers, &["da.mxf".to_string()], None, 0).is_empty());
         assert_eq!(template_ids(&json!("[{\"id\":\"a\"},\"b\"]")), Some(vec!["a".to_string(), "b".to_string()]));
         assert_eq!(template_ids(&json!("kaputt")), None);
+        // Dringlichkeit nach Zeit bis zur Sendung.
+        let min = |m: i64| urgency(Some(m * 60_000), 0);
+        assert_eq!([min(-5), min(20), min(600), min(2000), urgency(None, 0)], ["now", "soon", "today", "later", "unknown"]);
     }
 }

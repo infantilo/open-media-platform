@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/infantilo/openmediaplatform/jobwire"
 	"github.com/infantilo/openmediaplatform/jobwire/clocksync"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
@@ -1764,6 +1765,31 @@ func main() {
 		Authz: authzStore, Roles: workflowSvc, Preflight: preflightSvc, Launcher: launcherSvc, NodeValues: nodeOptionStore,
 		Nodes: store, RetentionDays: cfg.AuditRetentionDays,
 		Release: reviewmod.NewStore(database),
+		NodeParam: func(ctx context.Context, ch playout.Channel, name string) (json.RawMessage, error) {
+			instance := ch.Instance
+			if ch.WorkflowID != "" {
+				if wf, err := workflowSvc.Get(ch.WorkflowID); err == nil && wf.Runtime[ch.Role].InstanceID != "" {
+					instance = wf.Runtime[ch.Role].InstanceID
+				}
+			}
+			nodes := mcrNodes{nodes: store, http: nodeHTTPClient}
+			base, ok := nodes.BaseURL(instance)
+			if instance == "" || !ok {
+				return nil, playoutmod.ErrNoInstance
+			}
+			b, code, err := nodes.Do(ctx, http.MethodGet, base+"/params/"+name, nil)
+			if err != nil {
+				return nil, err
+			}
+			if code != http.StatusOK {
+				return nil, fmt.Errorf("HTTP %d", code)
+			}
+			var v struct {
+				Value json.RawMessage `json:"value"`
+			}
+			err = json.Unmarshal(b, &v)
+			return v.Value, err
+		},
 	}
 	audioRulesSvc.Roles = workflowSvc
 	audioRulesSvc.LabelOf = func(id string) string {

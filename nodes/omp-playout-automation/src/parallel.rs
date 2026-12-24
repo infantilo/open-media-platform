@@ -1,0 +1,1050 @@
+//! Parallelkanal (Kap. 127): ein zweiter Kanal sendet das Programm des Hauptkanals und weicht nur dort ab, wo es vorgesehen ist
+//! (z. B. eine barrierefreie Fassung oder fehlende Rechte).
+//!
+//! Kein eigener Ablauf, sondern **Hauptprogramm + Abweichungsschicht**: aus den Events des Hauptkanals, deren Marken
+//! („Abweichung beginnt/endet“) und den Zuordnungen dieses Kanals entsteht laufend eine Zeitleiste „was gehört wann auf den
+//! Ausgang“. Der Regler ([`tick`]) vergleicht sie mit dem, was gerade läuft, und schaltet bei Unterschied — zustandsbasiert, nicht
+//! auf einzelne Auslöser angewiesen: Neustart, verpasste Meldung oder Handgriff heilen sich von selbst.
+//!
+//! **Fail-closed:** In einer Abweichung geht nie das Hauptprogramm auf den Ausgang, solange es der Bediener nicht ausdrücklich
+//! verlangt. Fehlt der Ersatz, kommt der Notersatz (Hinweistafel, Evergreen), zuletzt Schwarz.
+//!
+//! Medien stehen überall als Kurzform `art:wert` (wie die Idle-Quelle): `live:<Name>`, `file:<Datei>`, `image:<Bild>`, dazu
+//! `notice` (Hinweistafel), `evergreen` und `main` (Hauptprogramm).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::{AutomationState, AutomationStore, Channel, ItemMedia, ItemMeta, StartType, Transition};
+
+pub const MAIN: &str = "main";
+const BLACK: &str = "pattern:black";
+/// Item-ID, unter der die laufende Ausgabe im As-Run geführt wird.
+pub const ITEM: &str = "parallel";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Config {
+    pub enabled: bool,
+    /// Woher der Ablauf des Hauptkanals kommt: `node:<Label>` (Playout-Automation) oder `list:<Adapter>` (Fremdliste dieses Nodes).
+    pub main: String,
+    /// Programmsignal des Hauptkanals (`live:<Name>`).
+    pub main_source: String,
+    /// Laufzeit des Hauptsignals bis hierher (z. B. Sicherheitspuffer): um so viel später wird geschaltet.
+    pub main_delay_ms: i64,
+    /// Dateiname der Ersatzfassung aus der Medienkennung, z. B. `{name}_B.mxf` (leer = keine automatische Zuordnung).
+    pub clip_template: String,
+    /// Ersatz für markierte Events ohne eigene Zuordnung (Kurzform; leer = keiner).
+    pub default_replacement: String,
+    pub notice: String,
+    pub evergreen: String,
+    /// Notersatz: `notice` oder `evergreen` zuerst.
+    pub fallback: String,
+    /// Bei Hinweistafel/Evergreen so viel früher weg vom Hauptprogramm und später zurück.
+    pub guard_ms: i64,
+    /// Vorwarnung für fehlenden Ersatz.
+    pub warn_min: i64,
+    /// Wiederkehrende Zuordnungen, die erste passende gilt.
+    pub rules: Vec<Rule>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            enabled: false,
+            main: String::new(),
+            main_source: String::new(),
+            main_delay_ms: 0,
+            clip_template: String::new(),
+            default_replacement: String::new(),
+            notice: String::new(),
+            evergreen: String::new(),
+            fallback: "notice".into(),
+            guard_ms: 200,
+            warn_min: 30,
+            rules: Vec::new(),
+        }
+    }
+}
+
+/// `pattern` (mit `*`/`?`) passt auf Titel oder Medienkennung bzw. Live-Quelle des Haupt-Events.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Rule {
+    pub pattern: String,
+    pub replacement: String,
+    /// Auch ohne Marke im Ablauf anwenden (z. B. Sendungen, für die nie Rechte bestehen).
+    pub always: bool,
+}
+
+/// Teil eines Events (`from`/`to` in ms ab dessen Beginn; fehlt eine Grenze, gilt Anfang bzw. Ende).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Part {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_ms: Option<i64>,
+    pub replacement: String,
+}
+
+/// Gespeicherter Zustand.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Saved {
+    pub config: Config,
+    /// Zuordnungen je Haupt-Event (Schlüssel wie im Abgleich).
+    pub assignments: BTreeMap<String, Vec<Part>>,
+    /// Handbetrieb: leer = Automatik, sonst Kurzform (`main`, `notice`, `evergreen`, …).
+    pub override_to: String,
+    /// Der Handbetrieb endet mit diesem Event (leer = bleibt, bis er aufgehoben wird).
+    pub override_key: String,
+    /// Events, die zuletzt innerhalb einer Abweichung lagen (die Liste schneidet Gelaufenes oben ab — auch den Beginn eines Blocks).
+    pub inside: BTreeSet<String>,
+}
+
+/// Laufender Stand (nicht gespeichert).
+#[derive(Debug, Default)]
+pub struct Live {
+    pub main: Option<Main>,
+    pub main_rev: String,
+    pub main_at: Option<Instant>,
+    pub timeline: Vec<Segment>,
+    pub warnings: Vec<String>,
+    pub current: Option<OnOutput>,
+    pub note: String,
+    fetch_error: Option<String>,
+    since: Option<Instant>,
+    failures: u32,
+    retry_at: Option<Instant>,
+    warned: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OnOutput {
+    pub identity: String,
+    pub spec: String,
+    pub title: String,
+    pub since_ms: i64,
+    pub player_node: Option<String>,
+    /// Hier ist die Ersatzdatei zu Ende (UTC ms), soweit bekannt.
+    pub clip_end_ms: Option<i64>,
+    pub fallback: bool,
+}
+
+/// Ein Event des Hauptkanals.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MainEvent {
+    pub key: String,
+    pub title: String,
+    /// Medienkennung bzw. Live-Quelle.
+    pub media: String,
+    pub live: bool,
+    pub start_ms: Option<i64>,
+    /// 0 = offen.
+    pub duration_ms: i64,
+    /// Endet nicht nach der Uhr.
+    pub hold: bool,
+    pub mark_start: bool,
+    pub mark_stop: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Main {
+    pub on_air: bool,
+    /// Schlüssel des laufenden Events.
+    pub current: String,
+    pub events: Vec<MainEvent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Segment {
+    pub key: String,
+    pub title: String,
+    /// UTC ms am Ausgang dieses Kanals; `None` = noch nicht bestimmbar.
+    pub start_ms: Option<i64>,
+    pub end_ms: Option<i64>,
+    /// Was auf den Ausgang gehört (Kurzform, nie `notice`/`evergreen`, sondern deren Inhalt).
+    pub spec: String,
+    /// Beginn des Haupt-Events: davon hängt die Position in einer Ersatzdatei ab.
+    pub base_ms: Option<i64>,
+    /// Der vorgesehene Ersatz ist nicht da; es läuft der Notersatz.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// Vorgesehener Ersatz, der fehlt (für die Pullliste).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing: Option<String>,
+    /// Hinweistafel oder Evergreen statt einer Ersatzfassung.
+    pub blocked: bool,
+    /// Der Hauptkanal hat dieses Event schon erreicht (nicht nur geplant).
+    pub confirmed: bool,
+}
+
+impl Segment {
+    /// Gleicher Wert = am Ausgang ändert sich nichts. Dateien gehören zu ihrem Event, alles andere läuft durch.
+    pub fn identity(&self) -> String {
+        if self.spec.starts_with("file:") { format!("{}@{}", self.spec, self.key) } else { self.spec.clone() }
+    }
+    pub fn is_main(&self) -> bool {
+        self.spec == MAIN
+    }
+}
+
+/// Je Event: liegt es in einer Abweichung? Der Schluss gilt nach dem Event, das ihn trägt; ein weiterer Beginn im Block ändert nichts.
+pub fn inside_flags(events: &[MainEvent], memory: &BTreeSet<String>, warnings: &mut Vec<String>) -> Vec<bool> {
+    let mut inside = false;
+    let mut seen_mark = false;
+    let mut out = Vec::with_capacity(events.len());
+    let mut opened: Option<&MainEvent> = None;
+    for e in events {
+        if e.mark_start {
+            seen_mark = true;
+            if !inside {
+                opened = Some(e);
+            }
+            inside = true;
+        }
+        // Der Beginn kann oben aus der Liste gefallen sein: dann gilt, was wir uns gemerkt haben.
+        let here = inside || (!seen_mark && memory.contains(&e.key)) || e.mark_stop;
+        if e.mark_stop {
+            if !inside && !memory.contains(&e.key) {
+                warnings.push(format!("„{}\u{201c}: Abweichung endet, ohne dass ein Beginn bekannt ist — nur dieses Event weicht ab", e.title));
+            }
+            inside = false;
+            seen_mark = true;
+        }
+        out.push(here);
+    }
+    if inside && let Some(e) = opened {
+        warnings.push(format!("Abweichung ab „{}\u{201c} hat kein Ende im Ablauf", e.title));
+    }
+    out
+}
+
+/// Prüft, ob ein Medium spielbar ist (`None` = ja, sonst der Grund).
+pub type Check<'a> = dyn Fn(&str) -> Option<String> + 'a;
+
+fn expand(spec: &str, cfg: &Config) -> String {
+    match spec {
+        "notice" => cfg.notice.clone(),
+        "evergreen" => cfg.evergreen.clone(),
+        s => s.to_string(),
+    }
+}
+
+/// Notersatz: das Erste, das da ist — nie das Hauptprogramm.
+pub fn fallback(cfg: &Config, check: &Check) -> String {
+    let order = if cfg.fallback == "evergreen" { [&cfg.evergreen, &cfg.notice] } else { [&cfg.notice, &cfg.evergreen] };
+    order.into_iter().find(|s| !s.is_empty() && *s != MAIN && check(s).is_none()).cloned().unwrap_or_else(|| BLACK.to_string())
+}
+
+/// Vorgesehener Ersatz für ein Event ohne eigene Zuordnung.
+fn planned(e: &MainEvent, marked: bool, cfg: &Config, check: &Check) -> Option<String> {
+    let rule = cfg.rules.iter().find(|r| {
+        (marked || r.always) && !r.pattern.is_empty() && (crate::foreign::sync::glob(&r.pattern, &e.title) || (!e.media.is_empty() && crate::foreign::sync::glob(&r.pattern, &e.media)))
+    });
+    if let Some(r) = rule {
+        return Some(r.replacement.clone());
+    }
+    if !marked {
+        return Some(MAIN.to_string());
+    }
+    let clip = (!e.live && !e.media.is_empty() && cfg.clip_template.contains("{name}")).then(|| {
+        let stem = e.media.rsplit_once('.').filter(|(_, x)| x.len() <= 4).map_or(e.media.as_str(), |x| x.0);
+        format!("file:{}", cfg.clip_template.replace("{name}", stem))
+    });
+    match clip {
+        Some(c) if check(&c).is_none() || cfg.default_replacement.is_empty() => Some(c),
+        _ => Some(cfg.default_replacement.clone()).filter(|r| !r.is_empty()),
+    }
+}
+
+/// Baut die Zeitleiste ab dem Event, das `now` am Ausgang läuft. Das kann vor dem laufenden des Hauptkanals liegen: er kündigt
+/// einen Wechsel vor dem Schnitt an, und sein Signal braucht bis hierher (`main_delay_ms`).
+pub fn build(main: &Main, saved: &Saved, now: i64, check: &Check) -> (Vec<Segment>, BTreeSet<String>, Vec<String>) {
+    let cfg = &saved.config;
+    let mut warnings = Vec::new();
+    let flags = inside_flags(&main.events, &saved.inside, &mut warnings);
+    let inside: BTreeSet<String> = main.events.iter().zip(&flags).filter(|(_, f)| **f).map(|(e, _)| e.key.clone()).collect();
+    let cur = main.events.iter().position(|e| e.key == main.current).unwrap_or(0);
+    let mut from = cur;
+    while from > 0 && main.events[from].start_ms.is_some_and(|s| s + cfg.main_delay_ms + cfg.guard_ms > now) {
+        from -= 1;
+    }
+    let mut raw: Vec<Segment> = Vec::new();
+    for (i, e) in main.events.iter().enumerate().skip(from) {
+        let start = e.start_ms.map(|s| s + cfg.main_delay_ms);
+        let end = if e.hold && i >= cur {
+            None
+        } else {
+            main.events.get(i + 1).and_then(|n| n.start_ms).map(|s| s + cfg.main_delay_ms).or_else(|| start.filter(|_| e.duration_ms > 0).map(|s| s + e.duration_ms))
+        };
+        let default = planned(e, flags[i], cfg, check);
+        let mut parts: Vec<Part> = saved.assignments.get(&e.key).cloned().unwrap_or_default();
+        parts.retain(|p| !p.replacement.is_empty());
+        parts.sort_by_key(|p| p.from_ms.unwrap_or(0));
+        // Lücken zwischen den Teilen füllt die Vorgabe des Events.
+        let mut cuts: Vec<(i64, Option<i64>, Option<String>)> = Vec::new();
+        let mut at = 0i64;
+        for p in &parts {
+            let f = p.from_ms.unwrap_or(0).max(at);
+            if p.to_ms.is_some_and(|t| t <= f) {
+                continue;
+            }
+            if f > at {
+                cuts.push((at, Some(f), default.clone()));
+            }
+            cuts.push((f, p.to_ms, Some(p.replacement.clone())));
+            match p.to_ms {
+                Some(t) => at = t,
+                None => {
+                    at = i64::MAX;
+                    break;
+                }
+            }
+        }
+        if at != i64::MAX {
+            cuts.push((at, None, default));
+        }
+        for (f, t, spec) in cuts {
+            let s = start.map(|s| s + f);
+            let mut en = match (t, start) {
+                (Some(t), Some(s)) => Some(s + t),
+                _ => end,
+            };
+            if let (Some(a), Some(b)) = (en, end) {
+                en = Some(a.min(b));
+            }
+            if matches!((s, en), (Some(a), Some(b)) if b <= a) {
+                continue;
+            }
+            let want = spec.map(|s| expand(&s, cfg)).filter(|s| !s.is_empty());
+            let mut missing = None;
+            let (spec, problem) = match want {
+                Some(w) if w == MAIN => (w, None),
+                Some(w) => match check(&w) {
+                    None => (w, None),
+                    Some(why) => {
+                        missing = Some(w);
+                        (fallback(cfg, check), Some(why))
+                    }
+                },
+                None => (fallback(cfg, check), Some("kein Ersatz zugeordnet".to_string())),
+            };
+            let blocked = spec != MAIN && (problem.is_some() || spec == cfg.notice || spec == cfg.evergreen);
+            raw.push(Segment { key: e.key.clone(), title: e.title.clone(), start_ms: s, end_ms: en, spec, base_ms: start, problem, missing, blocked, confirmed: i <= cur });
+        }
+    }
+    // Zusammenfassen, was am Ausgang durchläuft (nie über eine unbekannte Zeitgrenze hinweg: dort entscheidet erst der Hauptkanal).
+    let mut out: Vec<Segment> = Vec::new();
+    for s in raw {
+        match out.last_mut() {
+            Some(l) if l.identity() == s.identity() && l.problem == s.problem && l.missing == s.missing && s.start_ms.is_some() && l.end_ms == s.start_ms => l.end_ms = s.end_ms,
+            _ => out.push(s),
+        }
+    }
+    // Sicherheitsabstand um gesperrte Abschnitte: früher vom Hauptprogramm weg, später zurück.
+    if cfg.guard_ms > 0 {
+        for i in 1..out.len() {
+            let shift = match (out[i - 1].is_main(), out[i - 1].blocked, out[i].is_main(), out[i].blocked) {
+                (true, _, _, true) => -cfg.guard_ms,
+                (_, true, true, _) => cfg.guard_ms,
+                _ => 0,
+            };
+            if shift != 0 && let Some(t) = out[i].start_ms {
+                let t = t + shift;
+                if out[i - 1].start_ms.is_none_or(|p| t > p) && out[i].end_ms.is_none_or(|e| t < e) {
+                    out[i].start_ms = Some(t);
+                    out[i - 1].end_ms = Some(t);
+                }
+            }
+        }
+    }
+    (out, inside, warnings)
+}
+
+/// Abschnitt zum Zeitpunkt `t`: nach der Uhr weiter, aber nie über ein offenes Ende hinaus. Von einem gesperrten Abschnitt zurück
+/// zum Hauptprogramm genügt die geplante Zeit nicht — überzieht der Hauptkanal, liefe sonst das rechtelose Bild: dort muss er das
+/// neue Event wirklich erreicht haben.
+pub fn at(timeline: &[Segment], t: i64) -> Option<&Segment> {
+    let mut cur = timeline.first()?;
+    for next in &timeline[1..] {
+        match (cur.end_ms, next.start_ms) {
+            (Some(_), Some(s)) if s <= t && !(cur.blocked && next.is_main() && !next.confirmed && next.key != cur.key) => cur = next,
+            _ => break,
+        }
+    }
+    // Ende des bekannten Ablaufs überschritten: Stand unbekannt.
+    (cur.end_ms.is_none_or(|e| t < e) || !std::ptr::eq(cur, timeline.last()?)).then_some(cur)
+}
+
+/// Ablauf dieses Kanals für einen Parallelkanal (Parameter `parallelFeed`). `current` ist, was wirklich auf Sendung ist — auch wenn
+/// schon das nächste Event gecued wartet.
+pub fn feed(state: &AutomationState, now_ms: i64) -> Main {
+    let items = state.playlist.items();
+    let held = !state.playlist.on_air() && state.held_cue.is_some();
+    let shown = if held { state.last_live_item_id.as_ref().and_then(|id| state.playlist.index_of(id)) } else { state.playlist.current_index() };
+    let on_air = state.playlist.on_air() || held;
+    let Some(cur) = shown.filter(|_| on_air) else {
+        return Main { on_air: false, ..Default::default() };
+    };
+    let from = cur.saturating_sub(40);
+    let base = if state.cut_utc_ms != 0 { state.cut_utc_ms } else { state.onair_since.map_or(now_ms, |s| now_ms - s.elapsed().as_millis() as i64) };
+    let meta = |i: usize| items.get(i).and_then(|id| state.metadata.get(id));
+    let inputs: Vec<crate::schedule::PlanInput> = (cur..items.len())
+        .take(300)
+        .filter_map(|i| {
+            meta(i).map(|m| crate::schedule::PlanInput {
+                id: items[i].clone(),
+                duration_ms: m.duration_ms,
+                anchor_utc_ms: if m.start_type == StartType::Fixtime { crate::fixtime_target_utc_ms(m) } else { None },
+                manual: m.start_type == StartType::Manual,
+            })
+        })
+        .collect();
+    let starts: BTreeMap<String, Option<i64>> = crate::schedule::plan(&inputs, base).into_iter().map(|e| (e.id, e.start_ms)).collect();
+    // Bereits Gelaufenes rückwärts gerechnet (Ende = Beginn des nächsten).
+    let mut past = base;
+    let mut starts = starts;
+    for i in (from..cur).rev() {
+        let Some(d) = meta(i).map(|m| m.duration_ms).filter(|d| *d > 0) else { break };
+        past -= d as i64;
+        starts.insert(items[i].clone(), Some(past));
+    }
+    let events = (from..(cur + 300).min(items.len()))
+        .filter_map(|i| {
+            let m = meta(i)?;
+            let (media, live) = match &m.media {
+                ItemMedia::File { path } | ItemMedia::Image { path } => (path.clone(), false),
+                ItemMedia::Live { sender_id } => (state.sources.iter().find(|s| &s.sender_id == sender_id).map_or(sender_id.clone(), |s| s.label.clone()), true),
+                ItemMedia::LiveSelect { selector } => (selector.required.join(" "), true),
+                _ => (String::new(), false),
+            };
+            let link = m.media_ref.foreign.as_ref();
+            let of = |k: &str| link.and_then(|l| l.get(k)).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+            Some(MainEvent {
+                key: of("key").unwrap_or_else(|| items[i].clone()),
+                title: m.label.clone(),
+                media: of("name").filter(|_| !live).unwrap_or(media),
+                live,
+                start_ms: if i == cur { Some(base) } else { starts.get(&items[i]).copied().flatten() },
+                duration_ms: m.duration_ms as i64,
+                hold: m.duration_ms == 0 || m.media_ref.end_type == "manual" || (i == cur && (held || state.playlist.mode() == crate::Mode::Hold)) || meta(i + 1).is_some_and(|n| n.start_type == StartType::Manual),
+                mark_start: matches!(m.media_ref.parallel_mark.as_str(), "start" | "both"),
+                mark_stop: matches!(m.media_ref.parallel_mark.as_str(), "stop" | "both"),
+            })
+        })
+        .collect::<Vec<_>>();
+    let current = events.get(cur - from).map(|e| e.key.clone()).unwrap_or_default();
+    Main { on_air: true, current, events }
+}
+
+/// Kurzkennung eines Ablaufs: ändert sie sich, lohnt das Holen des ganzen.
+pub fn revision(m: &Main) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_string(m).unwrap_or_default().hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+fn media_check<'a>(state: &'a AutomationState) -> impl Fn(&str) -> Option<String> + 'a {
+    move |spec| {
+        let (kind, v) = spec.split_once(':')?;
+        match kind {
+            "file" | "image" if !state.media_library.is_empty() && !state.media_library.iter().any(|f| f == v) => Some(format!("Datei {v} fehlt am Player")),
+            "live" => match crate::idle_media(spec, &state.available_sources) {
+                Some(ItemMedia::Live { sender_id }) => {
+                    let known = state.sources.iter().find(|s| s.sender_id == sender_id || s.label.eq_ignore_ascii_case(v));
+                    let listed = state.available_sources.iter().any(|s| s["senderId"].as_str() == Some(sender_id.as_str()));
+                    match known {
+                        Some(s) if s.online => None,
+                        Some(_) => Some(format!("Quelle {v} ist offline")),
+                        None if listed || (state.sources.is_empty() && state.available_sources.is_empty()) => None,
+                        None => Some(format!("Quelle {v} nicht gefunden")),
+                    }
+                }
+                _ => Some(format!("Quelle {v} ungültig")),
+            },
+            _ => None,
+        }
+    }
+}
+
+fn media_of(state: &AutomationState, spec: &str) -> Option<ItemMedia> {
+    let spec = if spec == MAIN { state.parallel.config.main_source.as_str() } else { spec };
+    if let Some(name) = spec.strip_prefix("live:")
+        && let Some(s) = state.sources.iter().find(|s| s.online && (s.sender_id == name || s.label.eq_ignore_ascii_case(name)))
+    {
+        return Some(ItemMedia::Live { sender_id: s.sender_id.clone() });
+    }
+    crate::idle_media(spec, &state.available_sources)
+}
+
+fn valid_spec(s: &str, words: &[&str]) -> bool {
+    s.is_empty() || words.contains(&s) || s.split_once(':').is_some_and(|(k, v)| matches!(k, "live" | "file" | "image") && !v.trim().is_empty())
+}
+
+pub fn set_config(state: &mut AutomationState, text: &str) -> Result<(), String> {
+    let c: Config = serde_json::from_str(text).map_err(|e| format!("Einstellungen ungültig: {e}"))?;
+    let all = [MAIN, "notice", "evergreen"];
+    if c.enabled {
+        if !c.main.split_once(':').is_some_and(|(k, v)| matches!(k, "node" | "list") && !v.trim().is_empty()) {
+            return Err("Hauptkanal wählen (Automation oder Fremdliste)".into());
+        }
+        if !c.main_source.starts_with("live:") || c.main_source.len() < 6 {
+            return Err("Programmsignal des Hauptkanals wählen".into());
+        }
+        if c.notice.is_empty() && c.evergreen.is_empty() {
+            return Err("Hinweistafel oder Evergreen angeben — ohne Notersatz bliebe bei fehlendem Ersatz nur Schwarz".into());
+        }
+    }
+    for (name, v) in [("Hinweistafel", &c.notice), ("Evergreen", &c.evergreen)] {
+        if !valid_spec(v, &[]) {
+            return Err(format!("{name}: live:…, file:… oder image:… erwartet"));
+        }
+    }
+    if !valid_spec(&c.default_replacement, &["notice", "evergreen"]) || c.rules.iter().any(|r| r.replacement.is_empty() || !valid_spec(&r.replacement, &all)) {
+        return Err("Ersatz: live:…, file:…, image:…, notice, evergreen oder (in Regeln) main erwartet".into());
+    }
+    if !c.clip_template.is_empty() && !c.clip_template.contains("{name}") {
+        return Err("Dateimuster der Ersatzfassung braucht {name}".into());
+    }
+    if !(0..=60_000).contains(&c.main_delay_ms) || !(0..=5_000).contains(&c.guard_ms) || !(1..=1440).contains(&c.warn_min) || !matches!(c.fallback.as_str(), "notice" | "evergreen") {
+        return Err("Wert außerhalb des Bereichs (Laufzeit 0–60 s, Sicherheitsabstand 0–5 s, Vorwarnung 1–1440 min)".into());
+    }
+    if c.enabled && !state.parallel.config.enabled && state.playlist.on_air() {
+        return Err("hier läuft eine eigene Playlist — zuerst stoppen".into());
+    }
+    if c.main != state.parallel.config.main {
+        state.parallel.inside.clear();
+        state.parallel_live = Live::default();
+    }
+    state.parallel.config = c;
+    Ok(())
+}
+
+pub fn assign(state: &mut AutomationState, key: &str, text: &str) -> Result<(), String> {
+    if key.is_empty() {
+        return Err("Event fehlt".into());
+    }
+    let parts: Vec<Part> = serde_json::from_str(text).map_err(|e| format!("Zuordnung ungültig: {e}"))?;
+    if parts.len() > 20 || parts.iter().any(|p| p.replacement.is_empty() || !valid_spec(&p.replacement, &[MAIN, "notice", "evergreen"])) {
+        return Err("Ersatz: live:…, file:…, image:…, notice, evergreen oder main erwartet".into());
+    }
+    if parts.iter().any(|p| p.from_ms.is_some_and(|f| f < 0) || matches!((p.from_ms.unwrap_or(0), p.to_ms), (f, Some(t)) if t <= f)) {
+        return Err("Abschnitt: „bis“ muss nach „von“ liegen".into());
+    }
+    let mut sorted: Vec<(i64, i64)> = parts.iter().map(|p| (p.from_ms.unwrap_or(0), p.to_ms.unwrap_or(i64::MAX))).collect();
+    sorted.sort_unstable();
+    if sorted.windows(2).any(|w| w[1].0 < w[0].1) {
+        return Err("Abschnitte überschneiden sich".into());
+    }
+    if parts.is_empty() {
+        state.parallel.assignments.remove(key);
+    } else {
+        state.parallel.assignments.insert(key.to_string(), parts);
+    }
+    Ok(())
+}
+
+pub fn set_override(state: &mut AutomationState, to: &str, until_event: bool) -> Result<(), String> {
+    if !matches!(to, "" | "auto") && !valid_spec(to, &[MAIN, "notice", "evergreen"]) {
+        return Err("Handbetrieb: auto, main, notice, evergreen oder ein Medium".into());
+    }
+    let to = if to == "auto" { "" } else { to };
+    state.parallel.override_to = to.to_string();
+    state.parallel.override_key = if until_event && !to.is_empty() { state.parallel_live.main.as_ref().map(|m| m.current.clone()).unwrap_or_default() } else { String::new() };
+    Ok(())
+}
+
+/// Stand für die Oberfläche (Parameter `parallel`).
+pub fn status(state: &AutomationState) -> Value {
+    let l = &state.parallel_live;
+    json!({
+        "saved": state.parallel,
+        "running": state.parallel.config.enabled,
+        "onOutput": l.current.as_ref().map(|c| json!({"spec": c.spec, "title": c.title, "sinceMs": c.since_ms, "fallback": c.fallback})),
+        "timeline": l.timeline.iter().take(200).collect::<Vec<_>>(),
+        "events": l.main.as_ref().map(|m| {
+            let from = m.events.iter().position(|e| e.key == m.current).unwrap_or(0);
+            m.events.iter().skip(from).take(200).map(|e| json!({"key": e.key, "title": e.title, "media": e.media, "live": e.live, "startMs": e.start_ms, "durationMs": e.duration_ms, "inside": state.parallel.inside.contains(&e.key)})).collect::<Vec<_>>()
+        }),
+        "mainOnAir": l.main.as_ref().map(|m| m.on_air),
+        "mainAgeMs": l.main_at.map(|t| t.elapsed().as_millis() as u64),
+        "warnings": l.warnings,
+        "note": l.note,
+        "nowMs": chrono::Utc::now().timestamp_millis(),
+    })
+}
+
+/// Ablauf des Hauptkanals holen (blockierend).
+fn fetch_main(store: &AutomationStore, source: &str) -> Result<(), String> {
+    match source.split_once(':') {
+        Some(("node", label)) => {
+            let id = MAIN_NODE.lock().unwrap_or_else(|e| e.into_inner()).clone().filter(|(l, _, at)| l == label && at.elapsed() < Duration::from_secs(10)).map(|x| x.1);
+            let id = match id {
+                Some(id) => id,
+                None => {
+                    let index = crate::remote::fetch_node_index(&store.orchestrator_url, &store.auth).map_err(|e| e.to_string())?;
+                    let id = index.resolve(label).ok_or_else(|| format!("Hauptkanal „{label}\u{201c} nicht gefunden"))?;
+                    *MAIN_NODE.lock().unwrap_or_else(|e| e.into_inner()) = Some((label.to_string(), id.clone(), Instant::now()));
+                    id
+                }
+            };
+            let client = store.proxy_client(id);
+            let rev = client.get_param("parallelRevision").map_err(|e| e.to_string())?.as_str().unwrap_or("").to_string();
+            let known = store.state.lock().expect("lock poisoned").parallel_live.main_rev.clone();
+            let main = if rev != known || rev.is_empty() {
+                let v = client.get_param("parallelFeed").map_err(|e| e.to_string())?;
+                Some(serde_json::from_value::<Main>(v).map_err(|e| format!("Ablauf des Hauptkanals unlesbar: {e}"))?)
+            } else {
+                None
+            };
+            let mut st = store.state.lock().expect("lock poisoned");
+            if let Some(m) = main {
+                st.parallel_live.main_rev = revision(&m);
+                st.parallel_live.main = Some(m);
+            }
+            st.parallel_live.main_at = Some(Instant::now());
+            Ok(())
+        }
+        Some(("list", adapter)) => {
+            let m = crate::foreign::runtime::main_events(store, adapter).ok_or("noch keine Liste des Hauptkanals geladen")?;
+            let mut st = store.state.lock().expect("lock poisoned");
+            st.parallel_live.main = Some(m);
+            st.parallel_live.main_at = Some(Instant::now());
+            Ok(())
+        }
+        _ => Err("Hauptkanal nicht gewählt".into()),
+    }
+}
+
+static MAIN_NODE: std::sync::Mutex<Option<(String, String, Instant)>> = std::sync::Mutex::new(None);
+
+/// Vorlauf, mit dem ein Wechsel angestoßen wird (Laden + Schaltvorlauf).
+const LEAD_MS: i64 = 1_700;
+
+/// Was soll jetzt laufen, und wann ist umzuschalten? Rein bis auf den Zustand.
+struct Decision {
+    seg: Segment,
+    at_ms: i64,
+    /// Der Hauptkanal ist hier maßgeblich unbekannt.
+    note: String,
+}
+
+fn decide(state: &mut AutomationState, now: i64) -> Decision {
+    let (timeline, inside, mut warnings, on_air) = match &state.parallel_live.main {
+        Some(m) if m.on_air => {
+            let check = media_check(state);
+            let (t, i, w) = build(m, &state.parallel, now, &check);
+            (t, i, w, true)
+        }
+        Some(_) => (Vec::new(), BTreeSet::new(), Vec::new(), false),
+        None => (Vec::new(), state.parallel.inside.clone(), Vec::new(), true),
+    };
+    let known = state.parallel_live.main.is_some();
+    let fb = fallback(&state.parallel.config, &media_check(state));
+    let single = |spec: String, title: &str, problem: Option<String>| Segment { key: String::new(), title: title.into(), start_ms: None, end_ms: None, spec, base_ms: None, blocked: problem.is_some(), problem, missing: None, confirmed: true };
+    let mut note = String::new();
+    // Handbetrieb.
+    let mut to = state.parallel.override_to.clone();
+    if !to.is_empty() && !state.parallel.override_key.is_empty() && state.parallel_live.main.as_ref().is_some_and(|m| m.current != state.parallel.override_key) {
+        to.clear();
+        state.parallel.override_to.clear();
+        state.parallel.override_key.clear();
+    }
+    let decision = if !to.is_empty() {
+        let spec = expand(&to, &state.parallel.config);
+        let bad = if spec.is_empty() { Some("nicht eingestellt".to_string()) } else if spec == MAIN { None } else { media_check(state)(&spec) };
+        note = "Handbetrieb".into();
+        let seg = match bad {
+            None => single(spec, "Handbetrieb", None),
+            Some(p) => single(fb, "Handbetrieb", Some(p)),
+        };
+        Decision { seg, at_ms: now, note }
+    } else if !known {
+        // Ohne Ablauf ist nicht bekannt, ob der Hauptkanal gesendet werden darf.
+        Decision { seg: single(fb, "Ablauf des Hauptkanals unbekannt", Some("Ablauf des Hauptkanals unbekannt".into())), at_ms: now, note: "Ablauf des Hauptkanals unbekannt".into() }
+    } else if !on_air {
+        Decision { seg: single(MAIN.into(), "Hauptkanal (keine Sendung)", None), at_ms: now, note }
+    } else {
+        // Läuft schon das Richtige, zählt der nächste Wechsel innerhalb des Vorlaufs.
+        let here = at(&timeline, now);
+        let soon = at(&timeline, now + LEAD_MS);
+        let running = state.parallel_live.current.as_ref().map(|c| c.identity.clone());
+        match (here, soon) {
+            (Some(h), _) if running.as_deref() != Some(h.identity().as_str()) && soon.is_none_or(|s| running.as_deref() != Some(s.identity().as_str())) => Decision { at_ms: h.start_ms.unwrap_or(now).max(now), seg: h.clone(), note },
+            (_, Some(s)) => Decision { seg: s.clone(), at_ms: s.start_ms.unwrap_or(now).max(now), note },
+            (Some(h), None) => Decision { seg: h.clone(), at_ms: now, note },
+            (None, None) => Decision { seg: single(fb, "Ablauf des Hauptkanals zu Ende", Some("Ablauf des Hauptkanals zu Ende — Fortsetzung unbekannt".into())), at_ms: now, note: "Ablauf des Hauptkanals zu Ende".into() },
+        }
+    };
+    for s in &timeline {
+        if let Some(p) = &s.problem {
+            warnings.push(format!("„{}\u{201c}: {p}", s.title));
+        }
+    }
+    if let Some(p) = media_check(state)(&state.parallel.config.main_source) {
+        warnings.push(format!("Programmsignal des Hauptkanals: {p}"));
+    }
+    state.parallel.inside = inside;
+    state.parallel_live.timeline = timeline;
+    state.parallel_live.warnings = warnings;
+    decision
+}
+
+/// Ein Takt des Reglers (blockierend).
+fn tick(store: &AutomationStore) {
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut state = store.state.lock().expect("lock poisoned");
+    if !state.parallel.config.enabled {
+        state.parallel_live.current = None;
+        state.parallel_live.since = None;
+        return;
+    }
+    // Ziele noch nicht aufgelöst: nichts zu schalten.
+    if state.mixer_node_id.is_none() || (state.player_a_node_id.is_none() && state.player_b_node_id.is_none()) {
+        state.parallel_live.note = "Player oder Mischer noch nicht verbunden".into();
+        return;
+    }
+    // Nach dem Start kurz auf den Ablauf des Hauptkanals warten: auf dem Ausgang steht noch das Richtige von vorher.
+    let since = *state.parallel_live.since.get_or_insert_with(Instant::now);
+    if state.parallel_live.main.is_none() && state.parallel_live.current.is_none() && since.elapsed() < Duration::from_secs(8) {
+        state.parallel_live.note = "Ablauf des Hauptkanals wird geholt".into();
+        return;
+    }
+    let mut d = decide(&mut state, now);
+    if let Some(e) = state.parallel_live.fetch_error.clone() {
+        let old = state.parallel_live.main_at.map(|t| t.elapsed().as_secs());
+        d.note = match old {
+            Some(s) => format!("Hauptkanal seit {s} s nicht erreichbar ({e}) — weiter nach dem letzten bekannten Ablauf"),
+            None => e.clone(),
+        };
+        if old.is_none_or(|s| s >= 5) {
+            crate::report_throttled(store, format!("Parallelkanal: {e}"));
+        }
+    }
+    state.parallel_live.note = d.note.clone();
+    warn_ahead(store, &mut state, now);
+
+    // Beginn liegt noch weiter voraus als der Vorlauf: abwarten.
+    if d.at_ms > now + LEAD_MS + 500 && state.parallel_live.current.is_some() {
+        return;
+    }
+    let identity = d.seg.identity();
+    let mut ended = false;
+    // Ersatzdatei vorzeitig zu Ende: Notersatz statt stehendem oder schwarzem Bild.
+    if let Some(c) = &state.parallel_live.current
+        && c.clip_end_ms.is_some_and(|e| now >= e - 200)
+        && identity == c.identity
+    {
+        ended = true;
+        d.seg.spec = fallback(&state.parallel.config, &media_check(&state));
+        d.seg.problem = Some("Ersatzfassung ist kürzer als das Event".into());
+        d.at_ms = now;
+    }
+    let node = match state.live_channel {
+        Channel::A => state.player_a_node_id.clone(),
+        Channel::B => state.player_b_node_id.clone(),
+    };
+    let same = !ended && state.parallel_live.current.as_ref().is_some_and(|c| c.identity == identity && (c.player_node == node || node.is_none()));
+    if same {
+        // Titel nachziehen, wenn die Ausgabe über Eventgrenzen durchläuft.
+        if let Some(c) = state.parallel_live.current.as_mut() {
+            c.title = d.seg.title.clone();
+        }
+        drop(state);
+        watch_clip(store);
+        return;
+    }
+    if state.parallel_live.retry_at.is_some_and(|t| Instant::now() < t) {
+        return;
+    }
+    let from_main = state.parallel_live.current.as_ref().is_none_or(|c| c.spec == MAIN);
+    // Mehrfach gescheitert: Notersatz.
+    if state.parallel_live.failures >= 2 && !d.seg.is_main() && d.seg.problem.is_none() {
+        d.seg.spec = fallback(&state.parallel.config, &media_check(&state));
+        d.seg.problem = Some("Ersatz lässt sich nicht laden".into());
+    }
+    match switch(store, &mut state, &d, now) {
+        Ok(()) => {
+            state.parallel_live.failures = 0;
+            state.parallel_live.retry_at = None;
+            let clip = d.seg.spec.starts_with("file:");
+            state.parallel_live.current = Some(OnOutput {
+                // Bei Notersatz bleibt die Kennung des Abschnitts: er wird nicht im Takt neu versucht.
+                identity,
+                spec: d.seg.spec.clone(),
+                title: d.seg.title.clone(),
+                since_ms: d.at_ms,
+                player_node: match state.live_channel {
+                    Channel::A => state.player_a_node_id.clone(),
+                    Channel::B => state.player_b_node_id.clone(),
+                },
+                clip_end_ms: clip.then_some(i64::MAX),
+                fallback: d.seg.problem.is_some(),
+            });
+            if let Some(p) = &d.seg.problem {
+                crate::report_throttled(store, format!("Parallelkanal: Notersatz auf Sendung — „{}\u{201c}: {p}", d.seg.title));
+            }
+        }
+        Err(e) => {
+            state.parallel_live.failures += 1;
+            state.parallel_live.retry_at = Some(Instant::now() + Duration::from_millis(500));
+            crate::report_throttled(store, format!("Parallelkanal: Umschaltung auf „{}\u{201c} gescheitert: {e}", d.seg.title));
+            // Letzte Sicherung: das Hauptprogramm darf hier nicht stehen bleiben.
+            if !d.seg.is_main() && from_main && now >= d.at_ms && let Some(m) = state.mixer_node_id.clone() {
+                let _ = store.proxy_client(m).invoke("crosspoint.take", json!({"senderId": ""}));
+            }
+        }
+    }
+}
+
+fn switch(store: &AutomationStore, state: &mut AutomationState, d: &Decision, now: i64) -> Result<(), String> {
+    let mixer = state.mixer_node_id.clone().ok_or("Ziel-Mixer nicht aufgelöst")?;
+    let media = media_of(state, &d.seg.spec).ok_or("Medium nicht auflösbar")?;
+    let meta = ItemMeta {
+        label: if d.seg.is_main() { format!("Hauptprogramm · {}", d.seg.title) } else { d.seg.title.clone() },
+        media,
+        duration_ms: d.seg.end_ms.filter(|_| d.seg.spec.starts_with("file:")).map_or(0, |e| (e - d.at_ms).max(0) as u64),
+        start_type: StartType::default(),
+        fixtime_hms: None,
+        start_at_utc_ms: None,
+        transition: Transition::Cut,
+        transition_rate_frames: None,
+        children: Vec::new(),
+        audio: None,
+        media_ref: Default::default(),
+    };
+    // Position in der Ersatzdatei: so weit, wie das Haupt-Event beim Umschalten schon ist.
+    let visible = d.at_ms.max(now + 300);
+    let offset = d.seg.base_ms.map_or(0, |b| (visible - b).max(0) as u64);
+    state.take_at_hint_ns = (d.at_ms > now + 150).then(|| crate::utc_ms_to_tai_ns(d.at_ms)).flatten();
+    let taken = crate::take_on_targets(store, state, &mixer, &crate::with_offset(&meta, offset), Transition::Cut, None);
+    state.take_at_hint_ns = None;
+    state.live_channel = taken?;
+    state.metadata.insert(ITEM.to_string(), meta);
+    let since = Instant::now();
+    state.onair_since = Some(since);
+    state.asrun.cause = "parallel";
+    store.schedule_children(state, ITEM, since);
+    Ok(())
+}
+
+/// Länge der laufenden Ersatzdatei am Player lesen (einmal, sobald bekannt).
+fn watch_clip(store: &AutomationStore) {
+    let node = {
+        let st = store.state.lock().expect("lock poisoned");
+        match &st.parallel_live.current {
+            Some(c) if c.clip_end_ms == Some(i64::MAX) => c.player_node.clone(),
+            _ => return,
+        }
+    };
+    let Some(node) = node else { return };
+    let client = store.proxy_client(node);
+    let num = |k: &str| client.get_param(k).ok().and_then(|v| v.as_f64());
+    let (Some(pos), Some(dur)) = (num("positionMs"), num("durationMs")) else { return };
+    if dur <= 0.0 || pos <= 0.0 {
+        return;
+    }
+    let end = chrono::Utc::now().timestamp_millis() + (dur - pos) as i64;
+    if let Some(c) = store.state.lock().expect("lock poisoned").parallel_live.current.as_mut().filter(|c| c.clip_end_ms.is_some()) {
+        c.clip_end_ms = Some(end);
+    }
+}
+
+/// Einmal je Abschnitt warnen, wenn der Ersatz in der Vorwarnzeit noch fehlt.
+fn warn_ahead(store: &AutomationStore, state: &mut AutomationState, now: i64) {
+    let horizon = now + state.parallel.config.warn_min * 60_000;
+    let due: Vec<(String, String)> = state
+        .parallel_live
+        .timeline
+        .iter()
+        .filter(|s| s.start_ms.is_some_and(|t| t > now && t <= horizon))
+        .filter_map(|s| {
+            let p = s.problem.as_ref()?;
+            let min = (s.start_ms.unwrap_or(now) - now) / 60_000;
+            Some((format!("{}|{p}", s.key), format!("Parallelkanal: in {min} min „{}\u{201c} — {p}; es liefe der Notersatz", s.title)))
+        })
+        .collect();
+    for (k, text) in due {
+        if state.parallel_live.warned.insert(k) {
+            store.report(text);
+        }
+    }
+}
+
+/// Holt den Ablauf des Hauptkanals. Eigener Takt: ist er nicht erreichbar, wird nach dem letzten bekannten Ablauf weiter geschaltet.
+pub async fn fetch_loop(store: Arc<AutomationStore>) {
+    let mut interval = tokio::time::interval(Duration::from_millis(250));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        interval.tick().await;
+        let source = {
+            let st = store.state.lock().expect("lock poisoned");
+            if !st.parallel.config.enabled {
+                continue;
+            }
+            st.parallel.config.main.clone()
+        };
+        let s = store.clone();
+        let error = match tokio::task::spawn_blocking(move || fetch_main(&s, &source)).await {
+            Ok(r) => r.err(),
+            Err(_) => Some("Abruf des Hauptkanals abgestürzt".to_string()),
+        };
+        let failed = error.is_some();
+        store.state.lock().expect("lock poisoned").parallel_live.fetch_error = error;
+        if failed {
+            // Neu auflösen (Node ersetzt) und die Gegenstelle nicht bestürmen.
+            *MAIN_NODE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            tokio::time::sleep(Duration::from_millis(750)).await;
+        }
+    }
+}
+
+pub async fn run_loop(store: Arc<AutomationStore>) {
+    let mut interval = tokio::time::interval(Duration::from_millis(200));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        interval.tick().await;
+        let s = store.clone();
+        if tokio::task::spawn_blocking(move || tick(&s)).await.is_err() {
+            crate::report_throttled(&store, "Parallelkanal: Regler abgestürzt".to_string());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ev(key: &str, start: i64, dur: i64, marks: &str) -> MainEvent {
+        MainEvent { key: key.into(), title: key.to_uppercase(), media: format!("m_{key}"), start_ms: Some(start), duration_ms: dur, mark_start: marks.contains('+'), mark_stop: marks.contains('-'), ..Default::default() }
+    }
+    fn main(current: &str, events: Vec<MainEvent>) -> Main {
+        Main { on_air: true, current: current.into(), events }
+    }
+    fn saved() -> Saved {
+        Saved { config: Config { enabled: true, clip_template: "{name}_B.mxf".into(), notice: "image:tafel.png".into(), evergreen: "live:Studio".into(), guard_ms: 0, ..Default::default() }, ..Default::default() }
+    }
+    /// Alles da, außer was mit `fehlt` beginnt.
+    fn ok(spec: &str) -> Option<String> {
+        spec.contains("fehlt").then(|| "fehlt".to_string())
+    }
+    fn short(t: &[Segment]) -> Vec<(String, i64, i64)> {
+        t.iter().map(|s| (s.spec.clone(), s.start_ms.unwrap_or(-1), s.end_ms.unwrap_or(-1))).collect()
+    }
+
+    #[test]
+    fn markiertes_event_und_block_werden_ersetzt_sonst_laeuft_das_hauptprogramm() {
+        let m = main("a", vec![ev("a", 0, 10, ""), ev("b", 10, 10, "+-"), ev("c", 20, 10, ""), ev("d", 30, 10, "+"), ev("e", 40, 10, "+"), ev("f", 50, 10, "-"), ev("g", 60, 10, "")]);
+        let (t, inside, w) = build(&m, &saved(), 0, &ok);
+        assert_eq!(
+            short(&t),
+            [("main", 0, 10), ("file:m_b_B.mxf", 10, 20), ("main", 20, 30), ("file:m_d_B.mxf", 30, 40), ("file:m_e_B.mxf", 40, 50), ("file:m_f_B.mxf", 50, 60), ("main", 60, 70)].map(|x| (x.0.to_string(), x.1, x.2))
+        );
+        assert_eq!(inside.into_iter().collect::<Vec<_>>(), ["b", "d", "e", "f"]);
+        assert!(w.is_empty(), "{w:?}");
+    }
+
+    #[test]
+    fn live_ersatz_laeuft_ueber_den_block_durch() {
+        let mut s = saved();
+        s.config.clip_template.clear();
+        s.config.default_replacement = "live:Zweitregie".into();
+        let m = main("a", vec![ev("a", 0, 10, "+"), ev("b", 10, 10, ""), ev("c", 20, 10, "-"), ev("d", 30, 10, "")]);
+        assert_eq!(short(&build(&m, &s, 0, &ok).0), [("live:Zweitregie".to_string(), 0, 30), ("main".to_string(), 30, 40)]);
+    }
+
+    #[test]
+    fn fehlt_der_ersatz_kommt_nie_das_hauptprogramm() {
+        let mut s = saved();
+        s.config.clip_template = "{name}_fehlt.mxf".into();
+        let m = main("a", vec![ev("a", 0, 10, "+-")]);
+        let (t, ..) = build(&m, &s, 0, &ok);
+        assert_eq!((t[0].spec.as_str(), t[0].problem.is_some()), ("image:tafel.png", true));
+        s.config.notice = "image:fehlt.png".into();
+        assert_eq!(build(&m, &s, 0, &ok).0[0].spec, "live:Studio");
+        s.config.evergreen = MAIN.into();
+        assert_eq!(build(&m, &s, 0, &ok).0[0].spec, BLACK, "auch eine falsche Einstellung öffnet das Hauptprogramm nicht");
+    }
+
+    #[test]
+    fn teilbereich_eines_events_ohne_rechte() {
+        let mut s = saved();
+        s.assignments.insert("a".into(), vec![Part { from_ms: Some(2_000), to_ms: Some(5_000), replacement: "notice".into() }]);
+        let m = main("a", vec![ev("a", 100_000, 10_000, ""), ev("b", 110_000, 5_000, "")]);
+        assert_eq!(short(&build(&m, &s, 0, &ok).0), [("main", 100_000, 102_000), ("image:tafel.png", 102_000, 105_000), ("main", 105_000, 115_000)].map(|x| (x.0.to_string(), x.1, x.2)));
+        // Sicherheitsabstand: früher weg, später zurück; Laufzeit verschiebt alles.
+        s.config.guard_ms = 200;
+        s.config.main_delay_ms = 1_000;
+        assert_eq!(short(&build(&m, &s, 0, &ok).0), [("main", 101_000, 102_800), ("image:tafel.png", 102_800, 106_200), ("main", 106_200, 116_000)].map(|x| (x.0.to_string(), x.1, x.2)));
+    }
+
+    #[test]
+    fn regeln_und_eigene_zuordnung_haben_vorrang() {
+        let mut s = saved();
+        s.config.rules = vec![Rule { pattern: "Sport*".into(), replacement: "evergreen".into(), always: true }, Rule { pattern: "m_b".into(), replacement: "live:Regie B".into(), always: false }];
+        let mut a = ev("a", 0, 10, "");
+        a.title = "Sport am Sonntag".into();
+        let m = main("a", vec![a, ev("b", 10, 10, ""), ev("b2", 20, 10, "")]);
+        assert_eq!(short(&build(&m, &s, 0, &ok).0)[..2], [("live:Studio".to_string(), 0, 10), ("main".to_string(), 10, 30)]);
+        s.assignments.insert("a".into(), vec![Part { replacement: MAIN.into(), ..Default::default() }]);
+        assert_eq!(short(&build(&m, &s, 0, &ok).0), [("main".to_string(), 0, 30)], "der Bediener gibt das Event frei");
+        let m = main("b", vec![ev("b", 10, 10, "+-")]);
+        assert_eq!(build(&m, &s, 0, &ok).0[0].spec, "live:Regie B");
+    }
+
+    #[test]
+    fn abgeschnittener_blockbeginn_bleibt_gemerkt() {
+        let mut s = saved();
+        let (_, inside, _) = build(&main("a", vec![ev("a", 0, 10, "+"), ev("b", 10, 10, ""), ev("c", 20, 10, "-")]), &s, 0, &ok);
+        s.inside = inside;
+        // Das erste Event ist aus der Liste gefallen.
+        let (t, inside, w) = build(&main("b", vec![ev("b", 10, 10, ""), ev("c", 20, 10, "-"), ev("d", 30, 10, "")]), &s, 0, &ok);
+        assert_eq!(t.iter().map(|x| x.is_main()).collect::<Vec<_>>(), [false, false, true]);
+        assert_eq!(inside.len(), 2);
+        assert!(w.is_empty(), "{w:?}");
+        // Ohne Gedächtnis: nur das Event mit der Schlussmarke, mit Hinweis.
+        let (t, _, w) = build(&main("b", vec![ev("b", 10, 10, ""), ev("c", 20, 10, "-")]), &saved(), 0, &ok);
+        assert_eq!((t[0].is_main(), t[1].is_main(), w.len()), (true, false, 1));
+    }
+
+    #[test]
+    fn nach_der_uhr_weiter_aber_nicht_ueber_ein_offenes_ende() {
+        let mut hold = ev("b", 10, 10, "+-");
+        hold.hold = true;
+        let m = main("a", vec![ev("a", 0, 10, ""), hold, ev("c", 20, 10, "")]);
+        let (t, ..) = build(&m, &saved(), 0, &ok);
+        assert_eq!(at(&t, 5).unwrap().key, "a");
+        assert_eq!(at(&t, 15).unwrap().key, "b");
+        assert_eq!(at(&t, 500).unwrap().key, "b", "das gehaltene Event läuft, bis der Hauptkanal weiterschaltet");
+        let (t, ..) = build(&main("c", vec![ev("c", 20, 10, "")]), &saved(), 0, &ok);
+        assert!(at(&t, 31).is_none(), "nach dem bekannten Ablauf ist der Stand unbekannt");
+    }
+
+    #[test]
+    fn rueckkehr_aus_gesperrtem_abschnitt_erst_wenn_der_hauptkanal_weiter_ist() {
+        let mut s = saved();
+        s.config.rules = vec![Rule { pattern: "B".into(), replacement: "notice".into(), always: true }];
+        let events = vec![ev("a", 0, 1_000, ""), ev("b", 1_000, 1_000, ""), ev("c", 2_000, 1_000, "")];
+        let (t, ..) = build(&main("a", events.clone()), &s, 500, &ok);
+        assert_eq!(at(&t, 1_100).unwrap().key, "b", "weg vom Hauptprogramm nach der Uhr");
+        let (t, ..) = build(&main("b", events.clone()), &s, 2_500, &ok);
+        assert_eq!(at(&t, 2_500).unwrap().key, "b", "der Hauptkanal überzieht");
+        // Angekündigt, aber noch nicht geschnitten: bis dahin bleibt b.
+        let (t, ..) = build(&main("c", events.clone()), &s, 1_500, &ok);
+        assert_eq!((at(&t, 1_500).unwrap().key.as_str(), at(&t, 2_000).unwrap().key.as_str()), ("b", "c"));
+        // Laufzeit des Hauptsignals: das vorige Event läuft hier noch.
+        s.config.main_delay_ms = 700;
+        let (t, ..) = build(&main("c", events), &s, 2_500, &ok);
+        assert_eq!((at(&t, 2_500).unwrap().key.as_str(), at(&t, 2_700).unwrap().key.as_str()), ("b", "c"));
+    }
+}

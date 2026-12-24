@@ -28,6 +28,9 @@ pub struct SyncState {
     /// Seit wann (UTC ms) lokal und in der Fremdliste Verschiedenes läuft.
     #[serde(skip)]
     pub deviation_since_ms: Option<i64>,
+    /// Holbare Einträge der Pullliste (Kennung → Asset), dringendstes zuerst.
+    #[serde(skip)]
+    pub pull_assets: Vec<(String, crate::readiness::AssetRef)>,
     /// Vom Bediener gestoppt: nicht von selbst wieder einsteigen (auch nicht nach einem Neustart).
     #[serde(default)]
     pub stopped: bool,

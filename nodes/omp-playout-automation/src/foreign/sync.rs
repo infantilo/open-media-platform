@@ -43,7 +43,7 @@ impl Names {
 }
 
 /// `*` = beliebig viele, `?` = genau ein Zeichen; Groß-/Kleinschreibung egal.
-fn glob(pattern: &str, name: &str) -> bool {
+pub fn glob(pattern: &str, name: &str) -> bool {
     fn go(p: &[char], n: &[char]) -> bool {
         match p.split_first() {
             None => n.is_empty(),

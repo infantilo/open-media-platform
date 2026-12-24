@@ -31,11 +31,22 @@ pub struct MapConfig {
     pub skip_done: bool,
     /// Event bekommt das Freigabe-Flag (Kap. 74.3).
     pub require_release: bool,
+    /// Merkmale (Muster mit `*`), die beim Parallelkanal Beginn bzw. Ende einer Abweichung bedeuten (Kap. 127).
+    pub parallel_start: Vec<String>,
+    pub parallel_stop: Vec<String>,
+}
+
+impl MapConfig {
+    /// Marke eines Events für den Parallelkanal: (Beginn, Ende).
+    pub fn parallel_marks(&self, e: &ForeignEvent) -> (bool, bool) {
+        let any = |names: &[String]| e.features.keys().any(|f| names.iter().any(|n| super::sync::glob(n, f)));
+        (any(&self.parallel_start), any(&self.parallel_stop))
+    }
 }
 
 impl Default for MapConfig {
     fn default() -> Self {
-        Self { media_template: "{name}".into(), live_map: BTreeMap::new(), child_map: BTreeMap::new(), off_media: Vec::new(), feature_map: BTreeMap::new(), audio_map: BTreeMap::new(), aspect_map: BTreeMap::new(), skip_done: true, require_release: false }
+        Self { media_template: "{name}".into(), live_map: BTreeMap::new(), child_map: BTreeMap::new(), off_media: Vec::new(), feature_map: BTreeMap::new(), audio_map: BTreeMap::new(), aspect_map: BTreeMap::new(), skip_done: true, require_release: false, parallel_start: Vec::new(), parallel_stop: Vec::new() }
     }
 }
 
@@ -54,6 +65,17 @@ impl MapConfig {
         if let Some(a) = v.get("offMedia").and_then(Value::as_array) {
             c.off_media = a.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string).collect();
         }
+        // Kommagetrennt oder als Liste.
+        let names = |k: &str| -> Vec<String> {
+            let parts: Vec<&str> = match v.get(k) {
+                Some(Value::String(s)) => s.split(',').collect(),
+                Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect(),
+                _ => Vec::new(),
+            };
+            parts.into_iter().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
+        };
+        c.parallel_start = names("parallelStart");
+        c.parallel_stop = names("parallelStop");
         if let Some(b) = v.get("skipDone").and_then(Value::as_bool) {
             c.skip_done = b;
         }
@@ -396,6 +418,16 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
                 handled.push(feature);
             }
         }
+        if !cfg.parallel_start.is_empty() || !cfg.parallel_stop.is_empty() {
+            // Immer setzen: eine in der Fremdliste entfernte Marke muss auch hier verschwinden.
+            let mark = match cfg.parallel_marks(e) {
+                (true, true) => "both",
+                (true, false) => "start",
+                (false, true) => "stop",
+                _ => "",
+            };
+            patch.insert("parallelMark".into(), json!(mark));
+        }
         // Merkmale mit Zuordnung werden zu eigenen Kindern (zum Start des Events, falls die Vorlage nichts anderes sagt).
         for (feature, value) in &e.features {
             let Some(tpl) = cfg.feature_map.get(feature).filter(|t| !t.is_null()) else { continue };
@@ -418,7 +450,8 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             if e.kind == Kind::Clip && (f == "SOM" || (f == "Segment" && segment_number(e) > 0)) {
                 continue;
             }
-            if cfg.feature_map.contains_key(&f) || handled.contains(&f.as_str()) {
+            let mark = cfg.parallel_start.iter().chain(&cfg.parallel_stop).any(|n| super::sync::glob(n, &f));
+            if mark || cfg.feature_map.contains_key(&f) || handled.contains(&f.as_str()) {
                 continue;
             }
             out.approximated.push(not_mapped(&e.uid, &label, &f, &v));

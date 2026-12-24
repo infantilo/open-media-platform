@@ -188,7 +188,8 @@ impl ParamStore for PlayerStore {
                 // Precedence senderId > file > pattern — deckungsgleich mit
                 // `omp-player::invoke("append")`.
                 if let Some(sender_id) = args.get("senderId").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                    let (video_flow_id, audio_flow_id) = discovery::resolve(&self.registry, sender_id, !self.audio_only).ok_or(InvokeError::Unknown)?;
+                    let (video_flow_id, audio_flow_id) = discovery::resolve(&self.registry, sender_id, !self.audio_only)
+                        .ok_or_else(|| InvokeError::Message(format!("Live-Quelle {sender_id} nicht gefunden oder ohne Bild/Ton")))?;
                     self.pipeline.load(pipeline::Item {
                         label,
                         source: pipeline::ItemSource::Live { video_flow_id, audio_flow_id },
@@ -200,7 +201,7 @@ impl ParamStore for PlayerStore {
                     return Ok(());
                 }
                 if let Some(file) = args.get("file").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                    let abs = resolve_media_path(&self.media_dir, file).map_err(|_| InvokeError::Unknown)?;
+                    let abs = resolve_media_path(&self.media_dir, file).map_err(|e| InvokeError::Message(format!("Datei „{file}\u{201c} nicht lesbar: {e}")))?;
                     // Kapitel 27 / P2b: Standbild nur auf ausdrücklichen Wunsch
                     // (`mediaType=image`), keine Erkennung an der Dateiendung.
                     if args.get("mediaType").and_then(Value::as_str) == Some("image") {

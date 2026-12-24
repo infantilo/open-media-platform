@@ -102,6 +102,9 @@ pub struct Snapshot {
     /// Kap. 112: Gedächtnis des Mitlaufs (ohne es kämen vom Bediener entfernte Events nach einem Neustart wieder).
     #[serde(default)]
     pub foreign: crate::foreign::apply::SyncState,
+    /// Kap. 127: Parallelkanal (Einstellungen, Zuordnungen, Handbetrieb).
+    #[serde(default)]
+    pub parallel: crate::parallel::Saved,
 }
 
 /// Bedienbare Einstellungen, die einen Neustart überleben müssen (nicht nur Playlist und Ziel-Labels).
@@ -211,6 +214,7 @@ pub fn build_snapshot(state: &AutomationState, since_cache: &mut SinceCache, now
         onair_utc_ms: state.onair_utc_ms,
         plugins: crate::hooks::capture(),
         foreign: state.foreign.clone(),
+        parallel: state.parallel.clone(),
         config: Some(SnapConfig {
             target_audio_mixer_label: state.target_audio_mixer_label.clone(),
             ad_enabled: state.ad.enabled,
@@ -261,6 +265,7 @@ pub fn apply_snapshot(state: &mut AutomationState, snap: Snapshot, now_utc_ms: i
     state.next_item_seq = state.next_item_seq.max(snap.next_item_seq);
     state.next_cart_seq = state.next_cart_seq.max(snap.next_cart_seq);
     state.foreign = snap.foreign.clone();
+    state.parallel = snap.parallel.clone();
     state.live_channel = if snap.live_channel == "b" { Channel::B } else { Channel::A };
     state.cart_follow = snap.carts.iter().filter(|c| !c.follow.is_empty()).map(|c| (c.id.clone(), c.follow.clone())).collect();
     state.carts = snap.carts.into_iter().map(|c| (c.id, c.meta)).collect();

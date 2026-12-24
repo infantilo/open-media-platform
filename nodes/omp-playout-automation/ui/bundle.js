@@ -80,6 +80,111 @@ const T = (() => {
       "fo.syncAsk": "OMP spielt dann die Fremdliste selbst: Events werden eingefügt, geändert und entfernt, die Player und der Bildmischer geschaltet. Bei stehender Sendung steigt OMP sofort in das laufende Event ein. Einschalten?",
       "fo.syncGo": "Mitspielen",
       "fo.syncState": "Letzter Abgleich: +{added} ~{updated} −{removed}",
+      "tab.parallel": "Parallelkanal",
+      "tab.pull": "Pullliste",
+      "pc.off": "Dieser Kanal sendet das Programm eines Hauptkanals und weicht nur dort ab, wo Ersatz vorgesehen ist (z. B. barrierefreie Fassung) oder Rechte fehlen. Zum Einschalten die Einstellungen unten ausfüllen.",
+      "pc.now": "Am Ausgang",
+      "pc.next": "Nächste Umschaltung",
+      "pc.none": "keine geplant",
+      "pc.main": "HAUPTPROGRAMM",
+      "pc.repl": "ERSATZ",
+      "pc.fallback": "NOTERSATZ",
+      "pc.notice": "HINWEISTAFEL",
+      "pc.evergreen": "EVERGREEN",
+      "pc.nothing": "—",
+      "pc.auto": "Automatik",
+      "pc.toMain": "Hauptprogramm",
+      "pc.toNotice": "Hinweistafel",
+      "pc.toEvergreen": "Evergreen",
+      "pc.until": "nur bis zum Ende des laufenden Events",
+      "pc.manual": "Handbetrieb",
+      "pc.askMain": "Das Hauptprogramm auf den Ausgang schalten, auch wenn gerade eine Abweichung vorgesehen ist?",
+      "pc.askMainGo": "Hauptprogramm senden",
+      "pc.events": "Ablauf des Hauptkanals",
+      "pc.noEvents": "Noch kein Ablauf vom Hauptkanal.",
+      "pc.time": "Zeit",
+      "pc.title": "Event",
+      "pc.out": "Hier läuft",
+      "pc.state": "Zustand",
+      "pc.onlyDev": "nur Abweichungen zeigen",
+      "pc.ok": "bereit",
+      "pc.edit": "Ersatz …",
+      "pc.editTitle": "Ersatz für „{title}“",
+      "pc.editHint": "Ohne Eintrag gelten Marken, Regeln und Dateimuster. „von“ und „bis“ leer = ganzes Event.",
+      "pc.from": "von (s)",
+      "pc.to": "bis (s)",
+      "pc.addPart": "+ Abschnitt",
+      "pc.save": "Speichern",
+      "pc.cancel": "Abbrechen",
+      "pc.saved": "Gespeichert",
+      "pc.asPlanned": "wie vorgesehen",
+      "pc.kMain": "Hauptprogramm senden",
+      "pc.kNotice": "Hinweistafel",
+      "pc.kEvergreen": "Evergreen",
+      "pc.kNone": "— keiner —",
+      "pc.cfg": "Einstellungen",
+      "pc.enabled": "Als Parallelkanal betreiben",
+      "pc.source": "Ablauf kommt von",
+      "pc.srcNode": "Automation des Hauptkanals",
+      "pc.srcList": "Fremdliste (Mitlauf dieses Kanals)",
+      "pc.mainNode": "Automation",
+      "pc.mainSignal": "Programmsignal des Hauptkanals",
+      "pc.delay": "Laufzeit des Hauptsignals bis hierher (ms)",
+      "pc.template": "Dateimuster der Ersatzfassung",
+      "pc.templateHint": "z. B. {name}_B.mxf — {name} ist die Medienkennung des Hauptkanals",
+      "pc.default": "Ersatz, wenn nichts zugeordnet ist",
+      "pc.noticeCfg": "Hinweistafel",
+      "pc.evergreenCfg": "Evergreen",
+      "pc.fbOrder": "Notersatz zuerst",
+      "pc.guard": "Sicherheitsabstand bei fehlenden Rechten (ms)",
+      "pc.warn": "Vorwarnung (min)",
+      "pc.rules": "Wiederkehrende Zuordnungen",
+      "pc.rulesHint": "Muster auf Titel oder Kennung, * und ? erlaubt; die erste passende gilt.",
+      "pc.pattern": "Muster",
+      "pc.always": "auch ohne Marke",
+      "pc.addRule": "+ Regel",
+      "pc.markHint": "Abweichungen kommen aus den Marken der Events („Parallelkanal“ im Event-Editor) bzw. aus den Merkmalen der Fremdliste (Einstellungen dort).",
+      "pc.busy": "Parallelkanal: Der Hauptkanal bestimmt, was läuft.",
+      "pc.unsaved": "Nicht gespeichert",
+      "ed.pmark": "Parallelkanal",
+      "ed.pm0": "— keine Marke —",
+      "ed.pmBoth": "weicht bei diesem Event ab",
+      "ed.pmStart": "Abweichung beginnt hier",
+      "ed.pmStop": "Abweichung endet nach diesem Event",
+      "pl.range": "Zeitraum",
+      "pl.r2": "nächste 2 Stunden",
+      "pl.r6": "nächste 6 Stunden",
+      "pl.r24": "nächste 24 Stunden",
+      "pl.r72": "nächste 3 Tage",
+      "pl.rall": "alles",
+      "pl.in": "Noch",
+      "pl.fetch": "Holen",
+      "pl.fetchAll": "Alles Holbare holen",
+      "pl.fetching": "wird übertragen",
+      "pl.fetchOk": "Übertragung gestartet",
+      "pl.okRange": "Nichts fehlt im gewählten Zeitraum ({events} Events geprüft)",
+      "pl.overdue": "überfällig",
+      "pl.checked": "Geprüft",
+      "pl.k.media": "Medium",
+      "pl.k.segment": "Segment",
+      "pl.k.graphic": "Grafik",
+      "pl.k.replacement": "Ersatzfassung",
+      "pl.s.MISSING": "fehlt",
+      "pl.s.REMOTE_ONLY": "im Archiv, nicht am Player",
+      "pl.s.TRANSFERRING": "wird übertragen",
+      "pl.s.FAILED": "Übertragung gescheitert",
+      "pl.apiHint": "Für andere Systeme: GET /api/v1/playout/channels/{id}/pull-list?hours=24&format=csv",
+      "fo.cfg": "Einstellungen",
+      "fo.pattern": "Dateimuster statt Kennung",
+      "fo.keyMulti": "Kanalkennung (Haupt- und Reserveliste mit Komma)",
+      "fo.maxAge": "Veraltet nach (s)",
+      "fo.dev": "Abweichung melden ab (s)",
+      "fo.resync": "Umschalten auf das laufende Fremd-Event nach (s, 0 = nur melden)",
+      "fo.pStart": "Merkmal „Abweichung beginnt“",
+      "fo.pStop": "Merkmal „Abweichung endet“",
+      "fo.pHint": "Namen mit Komma, * erlaubt",
+      "fo.save": "Speichern",
+      "fo.stopped": "Von Hand gestoppt — Mitlauf steigt erst nach TAKE wieder ein.",
       "sec.pull": "Pullliste (fehlende Inhalte)",
       "pl.refresh": "Neu prüfen",
       "pl.csv": "CSV speichern",
@@ -506,6 +611,111 @@ const T = (() => {
       "fo.syncAsk": "OMP then plays the foreign list itself: events are inserted, changed and removed, players and video mixer are switched. If nothing is on air, OMP joins the running event immediately. Enable?",
       "fo.syncGo": "Play along",
       "fo.syncState": "Last reconciliation: +{added} ~{updated} −{removed}",
+      "tab.parallel": "Parallel channel",
+      "tab.pull": "Pull list",
+      "pc.off": "This channel transmits the programme of a main channel and only deviates where a replacement is planned (e.g. an accessible version) or rights are missing. Fill in the settings below to enable it.",
+      "pc.now": "On output",
+      "pc.next": "Next switch",
+      "pc.none": "none planned",
+      "pc.main": "MAIN PROGRAMME",
+      "pc.repl": "REPLACEMENT",
+      "pc.fallback": "FALLBACK",
+      "pc.notice": "NOTICE SLATE",
+      "pc.evergreen": "EVERGREEN",
+      "pc.nothing": "—",
+      "pc.auto": "Automatic",
+      "pc.toMain": "Main programme",
+      "pc.toNotice": "Notice slate",
+      "pc.toEvergreen": "Evergreen",
+      "pc.until": "only until the running event ends",
+      "pc.manual": "Manual mode",
+      "pc.askMain": "Put the main programme on the output even if a deviation is planned right now?",
+      "pc.askMainGo": "Transmit main programme",
+      "pc.events": "Main channel rundown",
+      "pc.noEvents": "No rundown from the main channel yet.",
+      "pc.time": "Time",
+      "pc.title": "Event",
+      "pc.out": "On this channel",
+      "pc.state": "State",
+      "pc.onlyDev": "show deviations only",
+      "pc.ok": "ready",
+      "pc.edit": "Replacement …",
+      "pc.editTitle": "Replacement for “{title}”",
+      "pc.editHint": "Without an entry, marks, rules and the file pattern apply. Empty “from” and “to” = whole event.",
+      "pc.from": "from (s)",
+      "pc.to": "to (s)",
+      "pc.addPart": "+ Section",
+      "pc.save": "Save",
+      "pc.cancel": "Cancel",
+      "pc.saved": "Saved",
+      "pc.asPlanned": "as planned",
+      "pc.kMain": "Transmit main programme",
+      "pc.kNotice": "Notice slate",
+      "pc.kEvergreen": "Evergreen",
+      "pc.kNone": "— none —",
+      "pc.cfg": "Settings",
+      "pc.enabled": "Run as parallel channel",
+      "pc.source": "Rundown comes from",
+      "pc.srcNode": "Main channel automation",
+      "pc.srcList": "Foreign list (followed by this channel)",
+      "pc.mainNode": "Automation",
+      "pc.mainSignal": "Main channel programme signal",
+      "pc.delay": "Delay of the main signal to this point (ms)",
+      "pc.template": "File pattern of the replacement version",
+      "pc.templateHint": "e.g. {name}_B.mxf — {name} is the media id of the main channel",
+      "pc.default": "Replacement if nothing is assigned",
+      "pc.noticeCfg": "Notice slate",
+      "pc.evergreenCfg": "Evergreen",
+      "pc.fbOrder": "Fallback first",
+      "pc.guard": "Safety margin where rights are missing (ms)",
+      "pc.warn": "Advance warning (min)",
+      "pc.rules": "Recurring assignments",
+      "pc.rulesHint": "Pattern on title or id, * and ? allowed; the first match applies.",
+      "pc.pattern": "Pattern",
+      "pc.always": "also without a mark",
+      "pc.addRule": "+ Rule",
+      "pc.markHint": "Deviations come from the marks of the events (“Parallel channel” in the event editor) or from the features of the foreign list (settings there).",
+      "pc.busy": "Parallel channel: the main channel decides what is on air.",
+      "pc.unsaved": "Not saved",
+      "ed.pmark": "Parallel channel",
+      "ed.pm0": "— no mark —",
+      "ed.pmBoth": "deviates during this event",
+      "ed.pmStart": "deviation starts here",
+      "ed.pmStop": "deviation ends after this event",
+      "pl.range": "Period",
+      "pl.r2": "next 2 hours",
+      "pl.r6": "next 6 hours",
+      "pl.r24": "next 24 hours",
+      "pl.r72": "next 3 days",
+      "pl.rall": "everything",
+      "pl.in": "Time left",
+      "pl.fetch": "Fetch",
+      "pl.fetchAll": "Fetch all available",
+      "pl.fetching": "transferring",
+      "pl.fetchOk": "Transfer started",
+      "pl.okRange": "Nothing missing in this period ({events} events checked)",
+      "pl.overdue": "overdue",
+      "pl.checked": "Checked",
+      "pl.k.media": "Media",
+      "pl.k.segment": "Segment",
+      "pl.k.graphic": "Graphic",
+      "pl.k.replacement": "Replacement version",
+      "pl.s.MISSING": "missing",
+      "pl.s.REMOTE_ONLY": "in the archive, not at the player",
+      "pl.s.TRANSFERRING": "transferring",
+      "pl.s.FAILED": "transfer failed",
+      "pl.apiHint": "For other systems: GET /api/v1/playout/channels/{id}/pull-list?hours=24&format=csv",
+      "fo.cfg": "Settings",
+      "fo.pattern": "File pattern instead of key",
+      "fo.keyMulti": "Channel key (main and backup list separated by comma)",
+      "fo.maxAge": "Stale after (s)",
+      "fo.dev": "Report deviation from (s)",
+      "fo.resync": "Switch to the running foreign event after (s, 0 = report only)",
+      "fo.pStart": "Feature “deviation starts”",
+      "fo.pStop": "Feature “deviation ends”",
+      "fo.pHint": "Names separated by comma, * allowed",
+      "fo.save": "Save",
+      "fo.stopped": "Stopped by hand — follow mode only rejoins after TAKE.",
       "sec.pull": "Pull list (missing content)",
       "pl.refresh": "Check again",
       "pl.csv": "Save CSV",
@@ -1339,7 +1549,24 @@ const STYLE = `
   .chip.blue { background: #1f4d7a; }
   .info { color: var(--acc); font-variant-numeric: tabular-nums; margin-bottom: 4px; }
   .info.warn { color: var(--warn); }
-  .banner { display: none; padding: 6px 10px; margin-bottom: 6px; border-radius: 0; background: #7a1f1f; color: #fff; }
+  /* Meldung liegt über dem Inhalt: nichts verrutscht unter der Maus */
+  .banner { display: none; position: fixed; left: 8px; right: 8px; top: 8px; z-index: 1100; padding: 8px 12px; border-radius: 0; background: #7a1f1f; color: #fff; pointer-events: none; }
+  .tbl { width: 100%; font-size: 12px; border-collapse: collapse; table-layout: fixed; }
+  .tbl th { text-align: left; padding: 3px 6px; color: var(--mut); font-weight: 600; position: sticky; top: 0; background: var(--bg2); }
+  .tbl td { padding: 3px 6px; border-top: 1px solid var(--bd); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .u-now { color: #ff6b6b; font-weight: 700; } .u-soon { color: var(--warn); font-weight: 600; }
+  .pc-now { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }
+  .pc-box { border: 1px solid var(--bd); background: var(--bg); padding: 8px 10px; min-height: 74px; }
+  .pc-box .k { color: var(--mut); font-size: 11px; }
+  .pc-box .v { font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-box .s { color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 16px; }
+  .pc-box.main { border-left: 6px solid var(--ok); } .pc-box.repl { border-left: 6px solid var(--acc); }
+  .pc-box.blocked { border-left: 6px solid var(--warn); } .pc-box.bad { border-left: 6px solid var(--err); }
+  .pc-man button { min-width: 130px; padding: 8px 10px; }
+  .pc-man button.act { background: #2a5a8f; border-color: var(--acc); font-weight: 700; }
+  .pc-warn { min-height: 34px; max-height: 84px; overflow: auto; margin: 6px 0; color: var(--warn); }
+  .pc-row { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .pc-spec { display: flex; gap: 6px; flex: 1; min-width: 0; } .pc-spec > select { width: 170px; flex: none; } .pc-spec > input { flex: 1; min-width: 0; }
   .banner.show { display: block; }
   .banner.note { background: #1f4d7a; }
   /* Abschnitte */
@@ -1347,6 +1574,9 @@ const STYLE = `
   .ptab { background: transparent; border: 1px solid transparent; border-bottom: none; border-radius: 0; padding: 6px 16px; font-weight: 600; color: var(--mut); cursor: pointer; }
   .ptab:hover { color: var(--fg, inherit); }
   .ptab.act { background: var(--bg2); border-color: var(--bd); color: var(--fg, inherit); box-shadow: 0 2px 0 var(--acc) inset; }
+  .tab-badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 4px; font-size: 11px; text-align: center; }
+  .tab-badge.on { background: #7a5a10; color: #fff; } .tab-badge.urgent { background: #7a1f1f; }
+  .ptab[data-tab=live] .tab-badge, .ptab[data-tab=carts] .tab-badge, .ptab[data-tab=auto] .tab-badge, .ptab[data-tab=config] .tab-badge { display: none; }
   details.sec { border: 1px solid var(--bd); border-radius: 0; margin-bottom: 8px; background: var(--bg2); }
   details.sec > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; list-style: none; display: flex; gap: 8px; align-items: center; user-select: none; }
   details.sec > summary::before { content: "▸"; color: var(--mut); }
@@ -1658,7 +1888,8 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
     const nextFixEl = h("div", { class: "cnt-row", style: `grid-template-columns:${cntCols()}` },
       ...CNT_KINDS.map((k) => cntEls[k]), cntBtn, cntPop);
     const planWarnEl = h("div", { class: "info warn", style: "display:none" });
-    const head = h("div", { class: "head" }, clockEl, modeChip, connectedChip, persistChip);
+    const parallelNote = h("span", { class: "chip blue", style: "display:none" }, T("pc.busy"));
+    const head = h("div", { class: "head" }, clockEl, modeChip, connectedChip, persistChip, parallelNote);
 
     // ---- Playlist Control ----------------------------------------------
     const takeBtn = h("button", { class: "take", onclick: () => act("take", {}) }, "TAKE");
@@ -2043,6 +2274,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
             ...(a.rejected || []).map((r) => h("div", { class: "hint", style: "margin-left:10px" }, `${T("fo.rejected")}: ${r}`)),
             groupList(T("fo.approx"), a.report?.approximated), groupList(T("fo.dropped"), a.report?.dropped));
         }
+        if (a.enabled && a.mode === "sync" && st.stopped) row.append(h("div", { class: "hint", style: "color:#fb4" }, T("fo.stopped")));
         if (a.enabled && a.sync) {
           row.append(h("div", { class: "hint" }, T("fo.syncState", { added: a.sync.added, updated: a.sync.updated, removed: a.sync.removed })),
             ...[...(a.sync.alarms || []), ...(a.sync.errors || [])].slice(0, 8).map((x) => h("div", { class: "hint", style: "color:#fb4;margin-left:10px" }, x)));
@@ -2056,6 +2288,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
           row.append(h("div", { class: "ctrl", style: "margin-top:6px" }, h("span", { class: "hint" }, T("fo.mode")), mode));
           row.append(h("div", { class: "ctrl", style: "margin-top:6px" },
             h("button", { onclick: () => act("foreign.rescan", {}) }, T("fo.rescan")),
+            h("button", { onclick: () => openForeignConfig(a) }, `${T("fo.cfg")} …`),
             a.file && a.mode !== "sync" ? h("button", { class: "danger", onclick: async () => {
               if (!(await confirmDialog(T("fo.takeoverAsk", { title: a.onAir ? a.onAir.title : "?" }), T("fo.takeoverGo")))) return;
               const err = await tryCall("foreign.takeover", { adapter: a.id });
@@ -2074,37 +2307,262 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       kids.push(h("div", { class: "ctrl", style: "margin-top:6px" }, pick, h("button", { onclick: () => pick.click() }, T("fo.import"))));
       foBody.replaceChildren(...kids);
     }
-    const plBody = h("div", { class: "body" });
-    const pullSec = h("details", { class: "sec" }, h("summary", {}, T("sec.pull")), plBody);
-    let plKey = "";
+    async function openForeignConfig(a) {
+      const list = await fetch(`/api/v1/nodes/${nodeId}/plugins`).then((x) => (x.ok ? x.json() : [])).catch(() => []);
+      const cfg = (Array.isArray(list) ? list : list.plugins || []).find((p) => p.id === a.pluginId)?.config || {};
+      const text = (k, label, hint) => [h("label", { title: hint || "" }, label), h("input", { type: "text", "data-k": k, placeholder: hint || "", value: Array.isArray(cfg[k]) ? cfg[k].join(", ") : cfg[k] ?? "" })];
+      const num = (k, label, min, max) => [h("label", {}, label), h("input", { type: "number", min, max, step: 1, "data-k": k, value: cfg[k] ?? 0 })];
+      const form = h("div", { class: "form" },
+        ...text("watchDir", T("fo.dir")), ...text("channelKey", T("fo.keyMulti"), "5000, 5001"), ...text("filePattern", T("fo.pattern"), "*.mpl"),
+        ...num("maxAgeSec", T("fo.maxAge"), 10, 86400), ...num("deviationSec", T("fo.dev"), 1, 600), ...num("resyncSec", T("fo.resync"), 0, 3600),
+        ...text("parallelStart", T("fo.pStart"), T("fo.pHint")), ...text("parallelStop", T("fo.pStop"), T("fo.pHint")));
+      const ov = h("div", { class: "overlay" }, h("div", { class: "modal", style: "width:min(680px,96vw)" },
+        h("header", {}, `${a.label} — ${T("fo.cfg")}`), h("div", { class: "content" }, form),
+        h("footer", {}, h("button", { onclick: () => ov.remove() }, T("fo.cancel")),
+          h("button", { class: "primary", onclick: async () => {
+            const patch = {};
+            for (const i of form.querySelectorAll("[data-k]")) {
+              if (!i.checkValidity()) return;
+              patch[i.dataset.k] = i.type === "number" ? Number(i.value) : i.value.trim();
+            }
+            const res = await pluginCall(a.pluginId, { config: patch });
+            if (!res.ok) { showBanner((await res.text().catch(() => "")) || `HTTP ${res.status}`); return; }
+            ov.remove(); foKey = ""; showBanner(T("pc.saved"), true); poll();
+          } }, T("fo.save")))));
+      shadow.append(ov);
+    }
+
+    // ---- Pullliste (Kap. 112.4, 127) ----------------------------------------
+    const plRange = h("select", { onchange: () => { plKey = ""; renderPull(plDoc); } },
+      ...[["2", "pl.r2"], ["6", "pl.r6"], ["24", "pl.r24"], ["72", "pl.r72"], ["", "pl.rall"]].map(([v, k]) => h("option", { value: v }, T(k))));
+    plRange.value = "24";
+    const plInfo = h("span", { class: "hint", style: "flex:1" });
+    const plFetchAll = h("button", { onclick: () => pullFetch("") }, T("pl.fetchAll"));
+    const plCsv = h("button", { onclick: () => {
+      const rows = pullRows().map((e) => [e.firstStartMs ? new Date(e.firstStartMs).toLocaleString() : "?", pullKind(e), e.name, e.title, pullState(e), e.count]);
+      const head = ["pl.time", "pl.kind", "pl.name", "pl.title", "pl.state", "pl.count"].map((k) => T(k));
+      const csv = [head, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
+      const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+      h("a", { href: url, download: "pullliste.csv" }).click();
+      URL.revokeObjectURL(url);
+    } }, T("pl.csv"));
+    const plList = h("div", { style: "max-height:520px;min-height:120px;overflow:auto;margin-top:6px" });
+    const pullSec = h("details", { class: "sec" }, h("summary", {}, T("sec.pull")), h("div", { class: "body" },
+      h("div", { class: "ctrl" }, h("label", {}, T("pl.range"), " ", plRange),
+        h("button", { onclick: async () => { await act("pull.refresh", {}); poll(); } }, T("pl.refresh")), plFetchAll, plCsv, plInfo),
+      plList, h("div", { class: "hint", style: "margin-top:6px" }, T("pl.apiHint", { id: "{id}" }))));
+    let plKey = "", plDoc = null;
     const csvCell = (v) => {
       let s = String(v ?? "");
       if (/^[=+\-@]/.test(s)) s = "'" + s; // keine Formeln in Tabellenprogrammen
       return `"${s.replaceAll('"', '""')}"`;
     };
+    const pullKind = (e) => T(`pl.k.${e.kind}`);
+    const pullState = (e) => {
+      const st = ["MISSING", "REMOTE_ONLY", "TRANSFERRING", "FAILED"].includes(e.state) ? T(`pl.s.${e.state}`) : e.state;
+      return e.state === "TRANSFERRING" && e.progress ? `${st} ${Math.round(e.progress * 100)} %` : e.detail && e.state !== "REMOTE_ONLY" ? `${st} — ${e.detail}` : st;
+    };
+    const pullRows = () => {
+      const until = plRange.value ? Date.now() + Number(plRange.value) * 3600e3 : Infinity;
+      // Ohne bekannte Sendezeit kann es jederzeit drankommen: immer zeigen.
+      return (plDoc?.entries || []).filter((e) => !e.firstStartMs || e.firstStartMs <= until);
+    };
+    const pullFetch = async (name) => {
+      const err = await tryCall("pull.fetch", { name });
+      showBanner(err || T("pl.fetchOk"), !err);
+      poll();
+    };
+    const leftText = (ms) => {
+      if (!ms) return "?";
+      const m = Math.floor((ms - Date.now()) / 60000);
+      return m < 0 ? T("pl.overdue") : m < 120 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${Math.floor(m / 1440)} d`;
+    };
     function renderPull(doc) {
-      const key = JSON.stringify(doc ?? null);
+      plDoc = doc;
+      const rows = pullRows();
+      // Im Minutentakt neu zeichnen (Restzeit), sonst nur bei Änderungen.
+      const key = JSON.stringify([rows, doc?.updatedMs, Math.floor(Date.now() / 30000)]);
+      const urgent = rows.filter((e) => e.urgency === "now" || e.urgency === "soon").length;
+      setBadge("pull", rows.length, urgent > 0);
       if (key === plKey) return;
       plKey = key;
-      const entries = doc?.entries || [];
-      const when = (ms) => (ms ? new Date(ms).toLocaleString() : "?");
-      const head = ["pl.time", "pl.kind", "pl.name", "pl.title", "pl.state", "pl.count"].map((k) => T(k));
-      const rows = entries.map((e) => [when(e.firstStartMs), e.kind, e.name, e.title, e.detail ? `${e.state} — ${e.detail}` : e.state, e.count]);
-      plBody.replaceChildren(
-        h("div", { class: "ctrl" },
-          h("button", { onclick: async () => { await act("pull.refresh", {}); poll(); } }, T("pl.refresh")),
-          entries.length ? h("button", { onclick: () => {
-            const csv = [head, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
-            const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
-            const a = h("a", { href: url, download: "pullliste.csv" });
-            a.click();
-            URL.revokeObjectURL(url);
-          } }, T("pl.csv")) : null),
-        ...(doc?.error ? [h("div", { class: "hint", style: "color:#f66" }, doc.error)] : []),
-        !doc?.updatedMs ? h("div", { class: "hint" }, T("pl.none")) : !entries.length ? h("div", { class: "hint" }, T("pl.ok", { events: doc.events }))
-          : h("div", { style: "max-height:260px;overflow:auto" }, h("table", { style: "width:100%;font-size:12px;border-collapse:collapse" },
-            h("thead", {}, h("tr", {}, ...head.map((t) => h("th", { style: "text-align:left;padding:2px 6px" }, t)))),
-            h("tbody", {}, ...rows.map((r) => h("tr", {}, ...r.map((c) => h("td", { style: "padding:2px 6px;border-top:1px solid var(--bd)" }, String(c)))))))));
+      plInfo.textContent = doc?.error || (doc?.updatedMs ? `${T("pl.checked")} ${new Date(doc.updatedMs).toLocaleTimeString()}` : "");
+      plInfo.style.color = doc?.error ? "#f66" : "";
+      plFetchAll.disabled = !rows.some((e) => e.fetchable);
+      plCsv.disabled = !rows.length;
+      const cols = ["12%", "10%", "10%", "20%", "20%", "20%", "8%"];
+      plList.replaceChildren(
+        !doc?.updatedMs ? h("div", { class: "hint" }, T("pl.none")) : !rows.length ? h("div", { class: "hint" }, T("pl.okRange", { events: doc.events }))
+          : h("table", { class: "tbl" }, h("colgroup", {}, ...cols.map((w) => h("col", { style: `width:${w}` }))),
+            h("thead", {}, h("tr", {}, ...["pl.in", "pl.time", "pl.kind", "pl.name", "pl.title", "pl.state"].map((k) => h("th", {}, T(k))), h("th", {}, ""))),
+            h("tbody", {}, ...rows.map((e) => h("tr", {},
+              h("td", { class: `u-${e.urgency}` }, leftText(e.firstStartMs)),
+              h("td", {}, e.firstStartMs ? new Date(e.firstStartMs).toLocaleTimeString() : "?"),
+              h("td", {}, pullKind(e)), h("td", { title: e.name }, e.name), h("td", { title: e.title }, e.count > 1 ? `${e.title} (${e.count}×)` : e.title),
+              h("td", { title: pullState(e) }, pullState(e)),
+              h("td", {}, e.fetchable ? h("button", { style: "padding:1px 8px", onclick: () => pullFetch(e.name) }, T("pl.fetch")) : ""))))));
+    }
+
+    // ---- Parallelkanal (Kap. 127) --------------------------------------------
+    const pcBox = () => { const b = { k: h("div", { class: "k" }), v: h("div", { class: "v" }), s: h("div", { class: "s" }) }; b.el = h("div", { class: "pc-box" }, b.k, b.v, b.s); return b; };
+    const pcNow = pcBox(), pcNext = pcBox();
+    const pcUntil = h("input", { type: "checkbox" });
+    const pcManual = [["", "pc.auto"], ["notice", "pc.toNotice"], ["evergreen", "pc.toEvergreen"], ["main", "pc.toMain"]].map(([to, k]) => {
+      const b = h("button", { "data-to": to, onclick: async () => {
+        if (to === "main" && !(await confirmDialog(T("pc.askMain"), T("pc.askMainGo")))) return;
+        act("parallel.override", { to, untilEvent: pcUntil.checked });
+      } }, T(k));
+      return b;
+    });
+    const pcWarn = h("div", { class: "pc-warn" });
+    const pcOnly = h("input", { type: "checkbox", onchange: () => { pcKey = ""; renderParallel(pcDoc); } });
+    const pcList = h("div", { style: "max-height:420px;min-height:120px;overflow:auto" });
+    const pcLive = h("div", { style: "display:none" },
+      h("div", { class: "pc-now" }, pcNow.el, pcNext.el),
+      h("div", { class: "ctrl pc-man" }, ...pcManual, h("label", { style: "display:flex;gap:6px;align-items:center" }, pcUntil, T("pc.until"))),
+      pcWarn,
+      h("div", { class: "ctrl", style: "justify-content:space-between;margin-bottom:4px" }, h("b", {}, T("pc.events")), h("label", { style: "display:flex;gap:6px;align-items:center" }, pcOnly, T("pc.onlyDev"))),
+      pcList);
+    const pcOff = h("div", { class: "hint" }, T("pc.off"));
+    const parallelSec = h("details", { class: "sec" }, h("summary", {}, T("tab.parallel")), h("div", { class: "body" }, pcOff, pcLive));
+    let pcKey = "", pcDoc = null;
+    const IMAGE_RE = /\.(png|jpe?g|bmp|gif|tiff?|webp|svg)$/i;
+    /** Auswahl eines Mediums in Kurzform (`live:…`, `file:…`, `image:…` oder ein Wort). `words`: [[wert, text], …]. */
+    const specPicker = (obj, key, words) => {
+      const cur = String(obj[key] || "");
+      const isWord = words.some(([w]) => w === cur);
+      const st = { kind: isWord ? cur : cur.split(":")[0], val: isWord ? "" : cur.split(":").slice(1).join(":") };
+      const kind = h("select", {}, ...words.map(([w, t]) => h("option", { value: w }, t)), ...[["live", T("idle.live")], ["file", T("idle.file")], ["image", T("idle.image")]].map(([v, t]) => h("option", { value: v }, t)));
+      kind.value = st.kind;
+      const val = combo(st, "val", () => st.kind === "live" ? availableSources.map((x) => [x.label || x.senderId, x.label || x.senderId]) : mediaLibrary.filter((f) => IMAGE_RE.test(f) === (st.kind === "image")).map((f) => [f, f]), { free: true, placeholder: T("idle.choose") });
+      const inp = val.querySelector("input");
+      const sync = () => {
+        const word = words.some(([w]) => w === st.kind);
+        val.style.visibility = word ? "hidden" : "";
+        obj[key] = word ? st.kind : st.val ? `${st.kind}:${st.val}` : "";
+      };
+      kind.addEventListener("change", () => { st.kind = kind.value; st.val = ""; inp.value = ""; sync(); kind.dispatchEvent(new Event("spec-change", { bubbles: true })); });
+      for (const ev of ["input", "combo-change"]) inp.addEventListener(ev, () => { sync(); kind.dispatchEvent(new Event("spec-change", { bubbles: true })); });
+      sync();
+      return h("div", { class: "pc-spec" }, kind, h("div", { style: "flex:1;min-width:0" }, val));
+    };
+    const specText = (spec, cfg) => {
+      if (!spec) return T("pc.nothing");
+      if (spec === "main") return T("pc.main");
+      if (spec === cfg.notice) return T("pc.notice");
+      if (spec === cfg.evergreen) return T("pc.evergreen");
+      return spec === "pattern:black" ? T("idle.black") : spec.split(":").slice(1).join(":");
+    };
+    const specClass = (seg) => (seg.problem ? "bad" : seg.blocked ? "blocked" : seg.spec === "main" ? "main" : "repl");
+    function openAssign(ev) {
+      const parts = (pcDoc.saved.assignments[ev.key] || []).map((x) => ({ ...x }));
+      if (!parts.length) parts.push({ replacement: "" });
+      const rows = h("div");
+      const words = [["", T("pc.asPlanned")], ["notice", T("pc.kNotice")], ["evergreen", T("pc.kEvergreen")], ["main", T("pc.kMain")]];
+      const sec = (p, k, label) => h("label", { style: "display:flex;gap:4px;align-items:center" }, label, h("input", { type: "number", min: 0, step: 0.04, style: "width:90px", value: p[k] === undefined || p[k] === null ? "" : p[k] / 1000,
+        oninput: (e) => { if (e.target.value === "") delete p[k]; else p[k] = Math.round(Number(e.target.value) * 1000); } }));
+      const draw = () => rows.replaceChildren(...parts.map((p, i) => h("div", { class: "pc-row" }, sec(p, "fromMs", T("pc.from")), sec(p, "toMs", T("pc.to")), specPicker(p, "replacement", words),
+        h("button", { onclick: () => { parts.splice(i, 1); if (!parts.length) parts.push({ replacement: "" }); draw(); } }, "✕"))));
+      draw();
+      const ov = h("div", { class: "overlay" }, h("div", { class: "modal", style: "width:min(860px,96vw)" },
+        h("header", {}, T("pc.editTitle", { title: ev.title })),
+        h("div", { class: "content", style: "min-height:260px" }, h("div", { class: "hint", style: "margin-bottom:8px" }, T("pc.editHint")), rows, h("button", { onclick: () => { parts.push({ replacement: "" }); draw(); } }, T("pc.addPart"))),
+        h("footer", {}, h("button", { onclick: () => ov.remove() }, T("pc.cancel")), h("button", { class: "primary", onclick: async () => {
+          const err = await tryCall("parallel.assign", { key: ev.key, partsJson: JSON.stringify(parts.filter((p) => p.replacement)) });
+          if (err) { showBanner(err); return; }
+          ov.remove(); showBanner(T("pc.saved"), true); poll();
+        } }, T("pc.save")))));
+      shadow.append(ov);
+    }
+    // Einstellungen: eigener Entwurf, erst „Speichern“ übernimmt.
+    const pcCfgBody = h("div", { class: "body" });
+    const parallelCfgSec = h("details", { class: "sec" }, h("summary", {}, T("pc.cfg")), pcCfgBody);
+    let pcDraftFrom = "";
+    function renderParallelConfig(cfg) {
+      const key = JSON.stringify([cfg, availableNodes.length > 0]);
+      if (key === pcDraftFrom) return;
+      if (pcCfgBody.dataset.dirty === "1") return; // laufende Eingabe nie überschreiben
+      pcDraftFrom = key;
+      const d = JSON.parse(JSON.stringify(cfg));
+      const src = { kind: d.main.startsWith("list:") ? "list" : "node", node: d.main.startsWith("node:") ? d.main.slice(5) : "" };
+      const dirty = h("span", { class: "chip", style: "visibility:hidden;background:#7a5a10" }, T("pc.unsaved"));
+      const touch = () => { pcCfgBody.dataset.dirty = "1"; dirty.style.visibility = ""; };
+      const none = [["", T("pc.kNone")]];
+      const nodeSel = combo(src, "node", () => availableNodes.map((n) => [n, n]), { free: true, placeholder: T("choose") });
+      const srcSel = bindSelect(src, "kind", [["node", T("pc.srcNode")], ["list", T("pc.srcList")]], () => { nodeSel.style.visibility = src.kind === "node" ? "" : "hidden"; });
+      nodeSel.style.visibility = src.kind === "node" ? "" : "hidden";
+      const words = [["notice", T("pc.kNotice")], ["evergreen", T("pc.kEvergreen")]];
+      const ruleRows = h("div");
+      const drawRules = () => ruleRows.replaceChildren(...d.rules.map((r, i) => h("div", { class: "pc-row" },
+        bindText(r, "pattern", { placeholder: T("pc.pattern"), style: "width:200px" }), specPicker(r, "replacement", [...words, ["main", T("pc.kMain")]]),
+        h("label", { style: "display:flex;gap:4px;align-items:center;white-space:nowrap" }, h("input", { type: "checkbox", checked: r.always, onchange: (e) => { r.always = e.target.checked; } }), T("pc.always")),
+        h("button", { onclick: () => { d.rules.splice(i, 1); drawRules(); touch(); } }, "✕"))));
+      drawRules();
+      const num = (k, min, max) => h("input", { type: "number", min, max, step: 1, value: d[k], oninput: (e) => { d[k] = Number(e.target.value); } });
+      const form = h("div", { class: "form", style: "grid-template-columns:260px minmax(0,1fr)" },
+        ...field(T("pc.enabled"), h("input", { type: "checkbox", checked: d.enabled, onchange: (e) => { d.enabled = e.target.checked; } })),
+        ...field(T("pc.source"), srcSel, nodeSel),
+        ...field(T("pc.mainSignal"), specPicker(d, "mainSource", none)),
+        ...field(T("pc.delay"), num("mainDelayMs", 0, 60000)),
+        ...field(T("pc.noticeCfg"), specPicker(d, "notice", none)),
+        ...field(T("pc.evergreenCfg"), specPicker(d, "evergreen", none)),
+        ...field(T("pc.fbOrder"), bindSelect(d, "fallback", [["notice", T("pc.kNotice")], ["evergreen", T("pc.kEvergreen")]])),
+        ...field(T("pc.template"), bindText(d, "clipTemplate", { placeholder: T("pc.templateHint", { name: "{name}" }) })),
+        ...field(T("pc.default"), specPicker(d, "defaultReplacement", [...none, ...words])),
+        ...field(T("pc.guard"), num("guardMs", 0, 5000)),
+        ...field(T("pc.warn"), num("warnMin", 1, 1440)));
+      form.addEventListener("input", touch); form.addEventListener("change", touch); form.addEventListener("spec-change", touch);
+      ruleRows.addEventListener("input", touch); ruleRows.addEventListener("change", touch); ruleRows.addEventListener("spec-change", touch);
+      pcCfgBody.replaceChildren(form,
+        h("div", { style: "margin-top:10px;font-weight:600" }, T("pc.rules")), h("div", { class: "hint", style: "margin-bottom:4px" }, T("pc.rulesHint")), ruleRows,
+        h("button", { onclick: () => { d.rules.push({ pattern: "", replacement: "notice", always: false }); drawRules(); touch(); } }, T("pc.addRule")),
+        h("div", { class: "hint", style: "margin:8px 0" }, T("pc.markHint")),
+        h("div", { class: "ctrl" }, h("button", { class: "primary", onclick: async () => {
+          d.main = src.kind === "list" ? "list:mpl3" : src.node ? `node:${src.node}` : "";
+          const err = await tryCall("parallel.configure", { configJson: JSON.stringify({ ...d, rules: d.rules.filter((r) => r.pattern.trim()) }) });
+          if (err) { showBanner(err); return; }
+          pcCfgBody.dataset.dirty = ""; pcDraftFrom = ""; showBanner(T("pc.saved"), true); poll();
+        } }, T("pc.save")), h("button", { onclick: () => { pcCfgBody.dataset.dirty = ""; pcDraftFrom = ""; poll(); } }, T("pc.cancel")), dirty));
+    }
+    function renderParallel(doc) {
+      if (!doc?.saved) return;
+      pcDoc = doc;
+      const cfg = doc.saved.config, on = doc.running;
+      renderParallelConfig(cfg);
+      pcOff.style.display = on ? "none" : ""; pcLive.style.display = on ? "" : "none";
+      parallelNote.style.display = on ? "" : "none";
+      for (const b of [takeBtn, stopBtn, nextBtn, nextLiveBtn]) if (on) b.disabled = true;
+      stopBtn.disabled = on;
+      setBadge("parallel", on ? doc.timeline.filter((x) => x.problem).length : 0, true);
+      if (!on) return;
+      const o = doc.onOutput, over = doc.saved.overrideTo;
+      const box = (b, k, cls, v, sub) => { b.k.textContent = k; b.v.textContent = v; b.s.textContent = sub || ""; b.v.title = v; b.s.title = sub || ""; b.el.className = `pc-box ${cls}`; };
+      const blockedSpec = o && (o.spec === cfg.notice || o.spec === cfg.evergreen);
+      box(pcNow, `${T("pc.now")}${over ? ` — ${T("pc.manual")}` : ""}`, !o ? "bad" : o.fallback ? "bad" : o.spec === "main" ? "main" : blockedSpec ? "blocked" : "repl",
+        !o ? T("pc.nothing") : o.fallback ? `${T("pc.fallback")}: ${specText(o.spec, cfg)}` : o.spec === "main" || blockedSpec ? specText(o.spec, cfg) : `${T("pc.repl")}: ${specText(o.spec, cfg)}`,
+        [o?.title, doc.note].filter(Boolean).join(" · "));
+      const nx = doc.timeline.find((x) => x.startMs && x.startMs > doc.nowMs);
+      const left = nx ? Math.max(0, Math.round((nx.startMs - doc.nowMs) / 1000)) : 0;
+      box(pcNext, T("pc.next"), nx ? specClass(nx) : "", nx ? `${Math.floor(left / 3600)}:${String(Math.floor(left / 60) % 60).padStart(2, "0")}:${String(left % 60).padStart(2, "0")} → ${specText(nx.spec, cfg)}` : T("pc.none"), nx ? `${nx.title}${nx.problem ? ` — ${nx.problem}` : ""}` : "");
+      pcManual.forEach((b) => b.classList.toggle("act", (b.dataset.to || "") === (over || "")));
+      const key = JSON.stringify([doc.timeline, doc.events, doc.warnings, doc.saved, pcOnly.checked]);
+      if (key === pcKey) return;
+      pcKey = key;
+      pcWarn.replaceChildren(...doc.warnings.map((w) => h("div", {}, `⚠ ${w}`)));
+      const evs = doc.events || [];
+      // Alle Zeitabschnitte, die in ein Event fallen (auch über Eventgrenzen zusammengefasste).
+      const segsOf = (e) => doc.timeline.filter((x) => x.key === e.key || (e.startMs && x.startMs && x.startMs - cfg.mainDelayMs < e.startMs + (e.durationMs || 1) - cfg.guardMs - 1 && (!x.endMs || x.endMs - cfg.mainDelayMs > e.startMs + cfg.guardMs + 1)));
+      const rows = evs.map((e) => [e, segsOf(e)]).filter(([, g]) => !pcOnly.checked || g.some((x) => x.spec !== "main"));
+      pcList.replaceChildren(!evs.length ? h("div", { class: "hint" }, T("pc.noEvents")) : h("table", { class: "tbl" },
+        h("colgroup", {}, ...["10%", "32%", "26%", "20%", "12%"].map((w) => h("col", { style: `width:${w}` }))),
+        h("thead", {}, h("tr", {}, ...["pc.time", "pc.title", "pc.out", "pc.state"].map((k) => h("th", {}, T(k))), h("th", {}, ""))),
+        h("tbody", {}, ...rows.map(([e, g]) => {
+          const bad = g.find((x) => x.problem), out = [...new Set(g.map((x) => specText(x.spec, cfg)))].join(" / ");
+          return h("tr", {}, h("td", {}, e.startMs ? new Date(e.startMs).toLocaleTimeString() : "?"), h("td", { title: `${e.title} · ${e.media}` }, e.title),
+            h("td", { title: out, style: g.some((x) => x.spec !== "main") ? "font-weight:600;color:#8fbef0" : "" }, out || "?"),
+            h("td", { title: bad?.problem || "", class: bad ? "u-now" : "" }, bad ? bad.problem : g.some((x) => x.spec !== "main") ? T("pc.ok") : ""),
+            h("td", {}, h("button", { style: "padding:1px 8px", onclick: () => openAssign(e) }, T("pc.edit"), doc.saved.assignments[e.key] ? " ●" : "")));
+        }))));
     }
     async function openImport(text) {
       const err = await tryCall("foreign.import", { text, mode: "preview" });
@@ -2249,15 +2707,24 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       ["live", T("tab.live"), [controlSec, playlistSec]],
       ["carts", T("tab.carts"), [cartsSec]],
       ["auto", T("tab.auto"), [triggerSec, adSec]],
-      ["config", T("tab.config"), [channelSec, targetsSec, audioSec, foreignSec, pullSec]],
+      ["pull", T("tab.pull"), [pullSec]],
+      ["parallel", T("tab.parallel"), [parallelSec, parallelCfgSec]],
+      ["config", T("tab.config"), [channelSec, targetsSec, audioSec, foreignSec]],
     ];
     for (const [, , secs] of TABS) for (const sec of secs) if (sec !== audioSec) sec.open = true; // Audio-Editor erst auf Wunsch laden
+    // Zähler am Reiter; der Platz ist fest, damit nichts verrutscht.
+    const setBadge = (tab, n, urgent) => {
+      const el = tabBar.querySelector(`[data-badge="${tab}"]`);
+      if (!el) return;
+      el.textContent = n ? String(n) : "";
+      el.classList.toggle("on", !!n); el.classList.toggle("urgent", !!n && urgent);
+    };
     let activeTab = "live";
     try { activeTab = localStorage.getItem("omp-pa-tab") || "live"; } catch { /* ohne Speicher: Standard */ }
     if (!TABS.some(([k]) => k === activeTab)) activeTab = "live";
     const panes = TABS.map(([k, , secs]) => h("div", { class: "tabpane", "data-tab": k }, ...secs));
     const tabBar = h("div", { class: "ptabs", role: "tablist" }, ...TABS.map(([k, label]) =>
-      h("button", { class: "ptab", role: "tab", "data-tab": k, onclick: () => showTab(k) }, label)));
+      h("button", { class: "ptab", role: "tab", "data-tab": k, onclick: () => showTab(k) }, label, h("span", { class: "tab-badge", "data-badge": k }))));
     const showTab = (k) => {
       activeTab = k;
       try { localStorage.setItem("omp-pa-tab", k); } catch { /* ignorieren */ }
@@ -2884,7 +3351,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
         jumpTarget: item?.jumpTarget || "", assetId: item?.asset?.assetId || "", onMissing: item?.onMissing || "HOLD", fallbackFile: item?.fallbackFile || "",
         requireRelease: item?.requireRelease === true ? "true" : item?.requireRelease === false ? "false" : "",
         durationMs: item ? item.durationMs : cart ? 0 : 5000,
-        startType: item?.startType || "sequence", endType: item?.endType || "sequence",
+        startType: item?.startType || "sequence", endType: item?.endType || "sequence", parallelMark: item?.parallelMark || "",
         startLocal: item?.startAt ? new Date(item.startAt).toLocaleString("sv-SE") : item?.fixtimeHms || "",
         transition: item?.transition || "cut", rateFrames: item?.transitionRateFrames ?? "",
         audioCap: item?.audio?.intent?.capability || "",
@@ -3103,6 +3570,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
         f.append(...startRow);
         sync();
         if (!cart && d.kind !== "hold" && d.kind !== "jump") f.append(...field(T("ed.end"), bindSelect(d, "endType", [["sequence", T("ed.endSeq")], ["manual", T("ed.endHold")]])));
+        if (!cart) f.append(...field(T("ed.pmark"), bindSelect(d, "parallelMark", [["", T("ed.pm0")], ["both", T("ed.pmBoth")], ["start", T("ed.pmStart")], ["stop", T("ed.pmStop")]])));
         const rate = bindText(d, "rateFrames", { placeholder: T("ed.rampPh") });
         const rateRow = field(T("ed.ramp"), rate);
         const syncT = () => { rateRow.forEach((e) => { e.style.display = d.transition && d.transition !== "cut" ? "" : "none"; }); };
@@ -3391,7 +3859,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       };
 
       const buildPatch = () => {
-        const p = { label: d.label.trim(), note: d.note, adClass: d.adClass || "", icon: d.icon.trim(), color: d.color, startType: d.startType, endType: d.endType === "manual" ? "manual" : "", transition: d.transition };
+        const p = { label: d.label.trim(), note: d.note, adClass: d.adClass || "", icon: d.icon.trim(), color: d.color, startType: d.startType, endType: d.endType === "manual" ? "manual" : "", transition: d.transition, parallelMark: d.parallelMark || "" };
         if (!p.label) throw new Error(T("ed.titleMissing"));
         if (d.startType === "fixtime") {
           const iso = parseStartInput(d.startLocal);
@@ -3402,7 +3870,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
         p.children = kids.map(cleanKid);
         p.audioMapping = d.audioMapping || "";
         if (cart) {
-          delete p.startType; delete p.endType; delete p.startAt; delete p.transition; delete p.adClass; delete p.transitionRateFrames;
+          delete p.startType; delete p.endType; delete p.parallelMark; delete p.startAt; delete p.transition; delete p.adClass; delete p.transitionRateFrames;
           p.follow = block;
         }
         if (item?.audio && d.audioCap !== (item.audio.intent?.capability || "")) {
@@ -3642,7 +4110,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       if (dragging) return;
       const names = ["items", "currentItemId", "cuedItemId", "mode", "connected", "playheadPositionMs", "currentDurationMs", "assets", "activeCartId", "activeCartRemaining",
         "availableNodes", "targetPlayerALabel", "targetPlayerBLabel", "targetMixerLabel", "targetGraphicsLabel", "targetAudioMixerLabel", "liveChannel", "mediaLibrary", "audioPlans", "audioGroups", "audioMappings",
-        "availableSources", "channelName", "instanceId", "persistence", "schedule", "childEvents", "triggerLog", "channelId", "preflightWindowMin", "defaultFiller", "idleSource", "requireRelease", "mixerAutoSetup", "foreignStatus", "pullList", "adBreakEnabled", "adBreakTarget", "adBreakPreRollMs", "adBlocks", "operatorWait"];
+        "availableSources", "channelName", "instanceId", "persistence", "schedule", "childEvents", "triggerLog", "channelId", "preflightWindowMin", "defaultFiller", "idleSource", "requireRelease", "mixerAutoSetup", "foreignStatus", "pullList", "parallel", "adBreakEnabled", "adBreakTarget", "adBreakPreRollMs", "adBlocks", "operatorWait"];
       const v = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await getParam(n)])));
       if (dragging) return;
       items = v.items || [];
@@ -3779,6 +4247,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       if (rr && shadow.activeElement !== rr && v.requireRelease !== undefined) rr.checked = !!v.requireRelease;
       renderForeign(v.foreignStatus);
       renderPull(v.pullList);
+      renderParallel(v.parallel);
       if (v.idleSource !== undefined && shadow.activeElement !== idleKind && shadow.activeElement !== idleVal) {
         const [k, ...r] = String(v.idleSource || "").split(":");
         idleKind.value = ["live", "file", "image", "pattern"].includes(k) ? k : "";
