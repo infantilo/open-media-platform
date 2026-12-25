@@ -41,6 +41,7 @@ function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
 }
 
 interface Why {
+  hints?: string[];
   rule: string;
   severity: "ok" | "warn" | "error";
   confidence: "confirmed" | "probable" | "unknown";
@@ -60,6 +61,7 @@ function drawWhy(w: Why, analyse: () => void): HTMLElement {
   box.append(el("div", "font-weight:600;", w.headline), el("div", "margin-top:2px;", w.cause));
   const meta = [t(`nd.why.confidence.${w.confidence}`), w.since ? t("nd.why.since", { at: clock(w.since) }) : ""].filter(Boolean);
   box.append(el("div", `${DIM}margin-top:2px;`, meta.join(" · ")));
+  for (const h of w.hints ?? []) box.append(el("div", "margin-top:4px;", `${t("ana.hintLabel")}: ${h}`));
   if (w.steps?.length) {
     const list = el("ol", "margin:6px 0 0;padding-left:20px;");
     for (const s of w.steps) list.append(el("li", "", s.text));

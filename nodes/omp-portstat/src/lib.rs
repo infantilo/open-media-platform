@@ -16,8 +16,51 @@ const OK: u8 = 0;
 const SKIPPED: u8 = 1;
 const REJECTED: u8 = 2;
 
+/// Bildhinweis: so oft wird ein Bild angesehen und so viele verstreute Stellen.
+const CONTENT_EVERY_MS: u64 = 500;
+const CONTENT_POINTS: usize = 256;
+/// Luma (10 Bit, Schwarz = 64) bis hierhin gilt als dunkel.
+const DARK_Y: u32 = 80;
+
+#[derive(Debug, Default)]
+struct Content {
+    sum: u64,
+    since_ms: u64,
+    seen_ms: u64,
+    dark_pct: u8,
+}
+
+/// Pegelfenster und Stille-Schwelle (−60 dBFS).
+const AUDIO_WINDOW_MS: u64 = 1_000;
+const SILENT_PEAK: f32 = 0.001;
+const AUDIO_CHANNELS: usize = 16;
+
+#[derive(Debug, Default, Clone, Copy)]
+struct Channel {
+    peak: f32,
+    squares: f64,
+    samples: u32,
+}
+
+#[derive(Debug, Default)]
+struct Audio {
+    window_ms: u64,
+    now: Vec<Channel>,
+    last: Vec<Channel>,
+    /// Summen der ersten beiden Kanäle für die Korrelation (xy, xx, yy).
+    pair: (f64, f64, f64),
+    corr: Option<f32>,
+    /// Seit wann kein Kanal über der Schwelle liegt (0 = nicht still).
+    silent_ms: u64,
+    seen_ms: u64,
+    clips: u64,
+}
+
 #[derive(Debug)]
 pub struct PortStat {
+    audio: Mutex<Audio>,
+    content: Mutex<Content>,
+    content_due: AtomicU64,
     /// (Index, Ankunft in µs seit 1970, Länge, Ausgang). Die Sperre wird auf dem Medienweg nie abgewartet.
     ring: Mutex<VecDeque<(u64, u64, u32, u8)>>,
     dir: &'static str,
@@ -53,6 +96,9 @@ pub fn register(dir: &'static str, flow: &str) -> Arc<PortStat> {
     }
     let p = Arc::new(PortStat {
         ring: Default::default(),
+        content: Default::default(),
+        audio: Default::default(),
+        content_due: AtomicU64::new(0),
         dir,
         flow: flow.to_string(),
         units: AtomicU64::new(0),
@@ -120,6 +166,98 @@ impl PortStat {
         ring.push_back((index, now, len.min(u32::MAX as u64) as u32, outcome));
     }
 
+    /// Billiger Bildhinweis aus einem v210-Bild: Anteil dunkler Stellen und seit wann sie sich nicht ändern. Die meisten
+    /// Aufrufe kehren sofort zurück.
+    pub fn content(&self, v210: &[u8]) {
+        let now = start().elapsed().as_millis() as u64 + 1;
+        if now < self.content_due.load(Relaxed) {
+            return;
+        }
+        self.content_due.store(now + CONTENT_EVERY_MS, Relaxed);
+        self.content_at(v210, now);
+    }
+
+    fn content_at(&self, v210: &[u8], now: u64) {
+        let groups = v210.len() / 16;
+        if groups == 0 {
+            return;
+        }
+        let (mut sum, mut dark) = (0xcbf2_9ce4_8422_2325u64, 0usize);
+        for k in 0..CONTENT_POINTS {
+            // Feste, verstreute Stellen; je Gruppe aus 16 Byte steht im ersten Wort ein Luma-Wert in Bit 10–19.
+            let at = k.wrapping_mul(2_654_435_761).wrapping_add(7) % groups * 16;
+            let word = |i: usize| u32::from_le_bytes([v210[at + i], v210[at + i + 1], v210[at + i + 2], v210[at + i + 3]]);
+            if (word(0) >> 10) & 0x3ff <= DARK_Y {
+                dark += 1;
+            }
+            for i in [0, 4, 8, 12] {
+                sum = (sum ^ u64::from(word(i))).wrapping_mul(0x100_0000_01b3);
+            }
+        }
+        let Ok(mut c) = self.content.lock() else { return };
+        if c.seen_ms == 0 || c.sum != sum {
+            c.sum = sum;
+            c.since_ms = now;
+        }
+        c.seen_ms = now;
+        c.dark_pct = (dark * 100 / CONTENT_POINTS) as u8;
+    }
+
+    /// Pegel eines Tonblocks: je Kanal die (bis zu zwei) Stücke aus 32-Bit-Gleitkommawerten. Ein leeres Stück = Kanal nicht
+    /// bewerten (Datenkanal).
+    pub fn audio(&self, channels: &[(&[u8], &[u8])]) {
+        self.audio_at(channels, start().elapsed().as_millis() as u64 + 1);
+    }
+
+    fn audio_at(&self, channels: &[(&[u8], &[u8])], now: u64) {
+        let Ok(mut a) = self.audio.try_lock() else { return };
+        let n = channels.len().min(AUDIO_CHANNELS);
+        if a.now.len() != n {
+            a.now = vec![Channel::default(); n];
+            a.pair = (0.0, 0.0, 0.0);
+            a.window_ms = now;
+        }
+        fn values<'a>(c: (&'a [u8], &'a [u8])) -> impl Iterator<Item = f32> + 'a {
+            c.0.as_chunks::<4>().0.iter().chain(c.1.as_chunks::<4>().0).map(|b| f32::from_le_bytes(*b))
+        }
+        let mut clips = 0;
+        for (i, c) in channels.iter().take(n).enumerate() {
+            let ch = &mut a.now[i];
+            for v in values(*c) {
+                let abs = v.abs();
+                ch.peak = ch.peak.max(abs);
+                ch.squares += f64::from(v) * f64::from(v);
+                ch.samples += 1;
+                clips += u64::from(abs >= 1.0);
+            }
+        }
+        a.clips += clips;
+        if n >= 2 {
+            let (mut xy, mut xx, mut yy) = a.pair;
+            for (x, y) in values(channels[0]).zip(values(channels[1])) {
+                xy += f64::from(x) * f64::from(y);
+                xx += f64::from(x) * f64::from(x);
+                yy += f64::from(y) * f64::from(y);
+            }
+            a.pair = (xy, xx, yy);
+        }
+        a.seen_ms = now;
+        if now.saturating_sub(a.window_ms) < AUDIO_WINDOW_MS {
+            return;
+        }
+        let quiet = a.now.iter().all(|c| c.peak < SILENT_PEAK);
+        a.silent_ms = match (quiet, a.silent_ms) {
+            (false, _) => 0,
+            (true, 0) => a.window_ms,
+            (true, since) => since,
+        };
+        let (xy, xx, yy) = a.pair;
+        a.corr = (xx > 0.0 && yy > 0.0).then(|| (xy / (xx.sqrt() * yy.sqrt())) as f32);
+        a.last = std::mem::replace(&mut a.now, vec![Channel::default(); n]);
+        a.pair = (0.0, 0.0, 0.0);
+        a.window_ms = now;
+    }
+
     /// Stand (verpasst, abgewiesen) — für Verbraucher im selben Prozess.
     pub fn losses(&self) -> (u64, u64) {
         (self.missed.load(Relaxed), self.rejected.load(Relaxed))
@@ -130,6 +268,27 @@ impl PortStat {
             "dir": self.dir, "flow": self.flow, "units": self.units.load(Relaxed), "missed": self.missed.load(Relaxed),
             "rejected": self.rejected.load(Relaxed), "overrun": self.overrun.load(Relaxed), "skippedOk": self.skipped_ok.load(Relaxed),
         });
+        // Nur ein frischer Blick zählt; ein stehender Fluss hat keinen Inhalt zu melden.
+        if let Ok(c) = self.content.lock()
+            && c.seen_ms > 0
+            && (now_ms + 1).saturating_sub(c.seen_ms) < 2_000
+        {
+            v["content"] = serde_json::json!({"darkPct": c.dark_pct, "sameForSec": (c.seen_ms - c.since_ms) / 1000});
+        }
+        if let Ok(a) = self.audio.lock()
+            && !a.last.is_empty()
+            && (now_ms + 1).saturating_sub(a.seen_ms) < 2_000
+        {
+            // dBFS, ganze Zehntel, unten bei −90 begrenzt.
+            let db = |v: f64| ((20.0 * v.max(3.2e-5).log10()) * 10.0).round() / 10.0;
+            let peak: Vec<f64> = a.last.iter().map(|c| db(f64::from(c.peak))).collect();
+            let rms: Vec<f64> = a.last.iter().map(|c| db((c.squares / f64::from(c.samples.max(1))).sqrt())).collect();
+            let silent = if a.silent_ms > 0 { a.seen_ms.saturating_sub(a.silent_ms) / 1000 } else { 0 };
+            v["audio"] = serde_json::json!({"peakDb": peak, "rmsDb": rms, "silentForSec": silent, "clips": a.clips});
+            if let Some(c) = a.corr {
+                v["audio"]["corr"] = ((f64::from(c) * 100.0).round() / 100.0).into();
+            }
+        }
         let last = self.last_ms.load(Relaxed);
         if last > 0 {
             v["lastAgoMs"] = (now_ms + 1).saturating_sub(last).into();
@@ -303,5 +462,54 @@ mod work_tests {
         let port = v["ports"].as_array().unwrap().iter().find(|p| p["flow"] == "ring").unwrap().clone();
         let f: Vec<(u64, u64)> = port["frames"].as_array().unwrap().iter().map(|r| (r[0].as_u64().unwrap(), r[3].as_u64().unwrap())).collect();
         assert_eq!(f, [(5, 0), (6, 1), (7, 2)]);
+    }
+
+    #[test]
+    fn content_hint_tells_dark_and_still() {
+        let p = register("in", "content");
+        // v210 schwarz: Y = 64 in Bit 10–19 des ersten Worts, weiß: Y = 940.
+        let frame = |y: u32| (0..400u32).flat_map(|_| [(y << 10).to_le_bytes(), [0; 4], [0; 4], [0; 4]]).flatten().collect::<Vec<u8>>();
+        p.content_at(&frame(64), 1_000);
+        p.content_at(&frame(64), 13_000);
+        {
+            let c = p.content.lock().unwrap();
+            assert_eq!((c.dark_pct, (c.seen_ms - c.since_ms) / 1000), (100, 12));
+        }
+        p.content_at(&frame(940), 14_000);
+        let c = p.content.lock().unwrap();
+        assert_eq!((c.dark_pct, c.seen_ms - c.since_ms), (0, 0));
+    }
+
+    /// Kosten einer Messung an einem 1080p-Bild (Bauplan: unter 0,1 ms).
+    #[test]
+    fn content_hint_is_cheap() {
+        let p = register("in", "cost");
+        let frame: Vec<u8> = (0..5120 * 1080u32).map(|i| (i % 251) as u8).collect();
+        let began = Instant::now();
+        for i in 0..1000 {
+            p.content_at(&frame, i + 1);
+        }
+        let each = began.elapsed().as_micros() / 1000;
+        eprintln!("content: {each} µs je Messung");
+        assert!(each < 1000, "{each} µs");
+    }
+
+    #[test]
+    fn audio_levels_silence_and_phase() {
+        let p = register("in", "audio");
+        let bytes = |v: f32| (0..480).flat_map(|i| (if i % 2 == 0 { v } else { -v }).to_le_bytes()).collect::<Vec<u8>>();
+        let (half, inverted, zero) = (bytes(0.5), bytes(-0.5), bytes(0.0));
+        for t in [1, 1_001] {
+            p.audio_at(&[(&half, &[]), (&inverted, &[])], t);
+        }
+        {
+            let a = p.audio.lock().unwrap();
+            assert_eq!((a.last[0].peak, a.silent_ms, a.corr), (0.5, 0, Some(-1.0)));
+        }
+        for t in [2_001, 3_001, 9_001] {
+            p.audio_at(&[(&zero, &[]), (&zero, &[])], t);
+        }
+        let a = p.audio.lock().unwrap();
+        assert_eq!(((a.seen_ms - a.silent_ms) / 1000, a.corr), (8, None));
     }
 }

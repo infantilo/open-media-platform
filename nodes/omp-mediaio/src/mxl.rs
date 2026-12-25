@@ -1310,6 +1310,7 @@ fn write_loop(
                     payload[..n].copy_from_slice(&data[..n]);
                 }
             }
+            port.content(payload);
             let total_slices = access.total_slices();
             match access.commit(total_slices) {
                 Ok(()) => {
@@ -2041,6 +2042,8 @@ fn write_audio_loop(
                     let n2 = dst_2.len().min(remaining.len());
                     dst_2[..n2].copy_from_slice(&remaining[..n2]);
                 }
+                let levels: Vec<(&[u8], &[u8])> = bytes.chunks_exact(bytes_per_channel.max(1)).map(|c| (c, &[][..])).collect();
+                port.audio(&levels);
                 match access.commit() {
                     Ok(()) => {
                         port.unit(this_index, batch_size, false);
@@ -2891,6 +2894,7 @@ fn read_loop(
                     index += 1;
                     continue;
                 }
+                port.content(grain.payload);
                 let Some(mut buffer) = read_frame(&mut frames, format, grain.payload, width, height) else {
                     index += 1;
                     continue;
@@ -3511,6 +3515,8 @@ fn read_audio_loop(
                 } else {
                     None
                 };
+                let levels: Vec<(&[u8], &[u8])> = (0..data.num_of_channels()).map(|c| data.channel_data(c).unwrap_or((&[], &[]))).collect();
+                port.audio(&levels);
                 let mut buffer = gst::Buffer::from_slice(interleave_samples(&data));
                 if let (Some(pts), Some(b)) = (pts, buffer.get_mut()) {
                     b.set_pts(gst::ClockTime::from_nseconds(pts));

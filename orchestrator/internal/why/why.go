@@ -65,6 +65,8 @@ type Result struct {
 	Steps      []Step    `json:"steps,omitempty"`
 	Chain      []Station `json:"chain,omitempty"`
 	Changes    []Change  `json:"changes,omitempty"`
+	// Hints: Bild-/Tonhinweise entlang der Kette (ändern weder Regel noch Schwere).
+	Hints []string `json:"hints,omitempty"`
 }
 
 // bad: die Leitung liefert nicht, was sie soll.

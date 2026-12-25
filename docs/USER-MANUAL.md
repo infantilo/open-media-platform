@@ -212,6 +212,8 @@ For 2nd level: choose a node (or jump in from an incident, or from “Why?” �
 - **CSV** saves the series with UTC time. **Set marker** and **Freeze** keep the moment.
 - 10 s values are kept for 2 hours and minute values for 24 hours in memory; restarting the orchestrator clears them.
 
+**Picture and sound hints:** twice a second the nodes sample the picture and measure the audio level. “Why?” and the analysis then name the first station from which the picture is frozen or dark, or no sound is left. These are **hints**, not faults: a test pattern does not move either, and a mute is intended. They never raise an alarm. Only uncompressed paths are measured.
+
 When shared memory is 90 % full, “Why?” names it as the cause; there is also the alarm kind “Shared memory almost full” (subscribable).
 
 ### Incidents and hand-over to 2nd level

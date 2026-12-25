@@ -16,6 +16,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/support"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/timeline"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/trends"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/why"
 	"log/slog"
 	"net/http"
 	"time"
@@ -51,6 +52,7 @@ type handlerOptions struct {
 	series              *series.Store
 	baseline            Baseline
 	shmPercent          func() float64
+	portHints           func() []why.PortHint
 	incidents           *incidents.Store
 	handoverExtra       func() []support.File
 	dirAdmin            DirectoryAdmin

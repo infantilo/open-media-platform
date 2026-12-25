@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	window     = time.Minute
+	window = time.Minute
 	// current: ein Verlust in diesem Zeitraum gilt als noch andauernd (drei Meldungen im 5-s-Takt).
 	current    = 15 * time.Second
 	staleAfter = 30 * time.Second
@@ -29,6 +29,22 @@ type Port struct {
 	Overrun   uint64 `json:"overrun"`
 	SkippedOk uint64 `json:"skippedOk"`
 	LastAgoMs uint64 `json:"lastAgoMs,omitempty"`
+	// Bild- und Tonhinweise (billig beim Lesen/Schreiben gemessen); nil = nicht gemessen.
+	Content *Content `json:"content,omitempty"`
+	Audio   *Audio   `json:"audio,omitempty"`
+}
+
+type Content struct {
+	DarkPct    int    `json:"darkPct"`
+	SameForSec uint64 `json:"sameForSec"`
+}
+
+type Audio struct {
+	PeakDb       []float64 `json:"peakDb"`
+	RmsDb        []float64 `json:"rmsDb"`
+	SilentForSec uint64    `json:"silentForSec"`
+	Clips        uint64    `json:"clips"`
+	Corr         *float64  `json:"corr,omitempty"`
 }
 
 func (p Port) lost() uint64 { return p.Missed + p.Rejected + p.Overrun }

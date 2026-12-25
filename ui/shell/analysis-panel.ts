@@ -37,6 +37,7 @@ interface Why {
   severity: string;
   headline: string;
   cause: string;
+  hints?: string[];
   chain?: { nodeId: string; label: string; in?: string }[];
 }
 interface Data extends SeriesInfo {
@@ -217,6 +218,7 @@ export class AnalysisPanel {
       chain.append(el("span", "border:1px solid var(--omp-border);padding:2px 8px;", c.label));
     }
     this.#summary.append(chain);
+    for (const h of why.hints ?? []) this.#summary.append(el("div", "margin-top:2px;" + DIM, `${t("ana.hintLabel")}: ${h}`));
   }
 
   // „Was war anders?“ — die fünf Reihen der Kette mit der größten Abweichung; das ist Gleichzeitigkeit, keine Ursache.
@@ -371,9 +373,11 @@ export class AnalysisPanel {
       canvas.height = HEIGHT * ratio;
       const g = canvas.getContext("2d")!;
       g.scale(ratio, ratio);
-      const max = niceMax(Math.max(0, ...data.points.map((p) => p[3]), ...data.band.map((b) => b.high)), data.unit);
+      // Pegel sind negativ: feste Skala −90 … 0 dBFS.
+      const min = data.unit === "dBFS" ? -90 : 0;
+      const max = data.unit === "dBFS" ? 0 : niceMax(Math.max(0, ...data.points.map((p) => p[3]), ...data.band.map((b) => b.high)), data.unit);
       const x = (s: number) => ((s - this.#from) / span) * w;
-      const y = (v: number) => HEIGHT - 2 - (v / max) * (HEIGHT - 16);
+      const y = (v: number) => HEIGHT - 2 - ((v - min) / (max - min)) * (HEIGHT - 16);
       // Normalbereich der gleichen Tageszeit als ruhige Fläche hinter der Kurve.
       g.fillStyle = grid;
       g.globalAlpha = 0.5;
@@ -385,7 +389,7 @@ export class AnalysisPanel {
       g.globalAlpha = 1;
       g.strokeStyle = grid;
       g.lineWidth = 1;
-      for (const v of [0, max]) {
+      for (const v of [min, max]) {
         g.beginPath();
         g.moveTo(0, Math.round(y(v)) + 0.5);
         g.lineTo(w, Math.round(y(v)) + 0.5);

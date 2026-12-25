@@ -1,6 +1,7 @@
 package why
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -97,5 +98,21 @@ func TestFullSharedMemoryExplainsBrokenFlows(t *testing.T) {
 	ok.ShmPercent = 95
 	if r := Explain(ok, "B", "de"); r.Rule != "healthy" {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestHintsNameTheStationWhereItStarts(t *testing.T) {
+	f := chain(flowstate.Flowing, flowstate.Flowing)
+	v := func(node, dir string, still, silent bool) PortHint {
+		return PortHint{Node: node, Dir: dir, Video: true, Audio: true, Still: still, Silent: silent}
+	}
+	// A → B → C: das Bild steht schon an der Quelle, der Ton geht bei B verloren.
+	h := Hints(f, []PortHint{v("A", "out", true, false), v("B", "in", true, false), v("B", "out", true, true), v("C", "in", true, true)}, "C", "de")
+	if len(h) != 2 || !strings.HasPrefix(h[0], "A zeigt") || !strings.HasPrefix(h[1], "Ab B ist kein Ton") {
+		t.Fatalf("%q", h)
+	}
+	// Ohne Messung am Eingang keine Aussage, wo es entsteht.
+	if h := Hints(f, []PortHint{v("B", "out", true, false)}, "C", "en"); len(h) != 0 {
+		t.Fatalf("%q", h)
 	}
 }

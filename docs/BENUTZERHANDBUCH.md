@@ -213,6 +213,8 @@ Für den 2nd Level: Node wählen (oder aus einem Störungsfall bzw. „Warum?“
 - **CSV** speichert die Reihe mit Zeit in UTC. **Marke setzen** und **Einfrieren** halten den Augenblick fest.
 - 10-s-Werte bleiben 2 Stunden, Minutenwerte 24 Stunden im Arbeitsspeicher; ein Neustart des Orchestrators leert sie.
 
+**Hinweise zu Bild und Ton:** Die Nodes sehen zweimal je Sekunde stichprobenartig ins Bild und messen den Tonpegel. „Warum?“ und die Analyse nennen dann die erste Station, ab der das Bild steht oder dunkel ist bzw. kein Ton mehr zu hören ist. Es sind **Hinweise**, keine Fehlermeldungen: Ein Testbild steht auch, und eine Stummschaltung ist Absicht. Sie alarmieren nie. Gemessen wird nur auf unkomprimierten Wegen.
+
 Ist der gemeinsame Speicher zu 90 % belegt, nennt „Warum?“ das als Ursache; dazu gibt es die Alarmart „Gemeinsamer Speicher fast voll“ (abonnierbar).
 
 ### Störungsfälle und Übergabe an den 2nd Level

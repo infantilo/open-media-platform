@@ -25,14 +25,14 @@ export function relevant(s: SeriesInfo, chain: string[]): boolean {
   return chain.some((n) => s.subject === `node:${n}` || s.subject.startsWith(`node:${n}/`));
 }
 
-const METRIC_ORDER = ["rate", "lost", "work_p99_ms", "shm", "cpu", "ram"];
+const METRIC_ORDER = ["rate", "lost", "work_p99_ms", "peak_db", "still_s", "dark_pct", "shm", "cpu", "ram"];
 
 function rank(s: SeriesInfo, chain: string[]): number {
   const metric = METRIC_ORDER.indexOf(s.metric);
   if (s.subject.startsWith("host:")) return 1000 + metric;
   const station = chain.findIndex((n) => s.subject.startsWith(`node:${n}`));
   // Erst Rate und Verlust jeder Station entlang der Kette, dann Rechenzeit, dann CPU/RAM.
-  const group = metric < 2 ? 0 : metric === 2 ? 1 : 2;
+  const group = metric < 2 ? 0 : metric < 6 ? 1 : 2;
   return group * 100 + station * 10 + metric;
 }
 

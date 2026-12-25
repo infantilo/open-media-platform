@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"syscall"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/series"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/trends"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/why"
 )
 
 // shmUsedPercent: Belegung des gemeinsamen Speichers dieses Rechners; false, wenn nicht messbar.
@@ -83,6 +85,13 @@ func sampleSeries(ctx context.Context, s seriesSources) {
 			dir := map[string]string{"in": "←", "out": "→"}[p.Dir]
 			label := labels[p.Node] + " " + dir + " " + name(p.Flow)
 			add(subject, "rate", label, "1/s", float64(p.Units-old.Units)/now.Sub(prevAt).Seconds())
+			if c := p.Content; c != nil {
+				add(subject, "dark_pct", label, "%", float64(c.DarkPct))
+				add(subject, "still_s", label, "s", float64(c.SameForSec))
+			}
+			if a := p.Audio; a != nil && len(a.PeakDb) > 0 {
+				add(subject, "peak_db", label, "dBFS", slices.Max(a.PeakDb))
+			}
 			lost := p.Missed + p.Rejected + p.Overrun
 			was := old.Missed + old.Rejected + old.Overrun
 			if lost >= was {
@@ -137,4 +146,22 @@ func sampleSeries(ctx context.Context, s seriesSources) {
 		}
 		s.store.Prune(now)
 	}
+}
+
+// portHints übersetzt die gemeldeten Bild-/Tonwerte in Hinweise für „Warum?“.
+func portHints(ports []portstats.NodePort) []why.PortHint {
+	var out []why.PortHint
+	for _, p := range ports {
+		h := why.PortHint{Node: p.Node, Dir: p.Dir}
+		if c := p.Content; c != nil {
+			h.Video, h.Still, h.Dark = true, c.SameForSec >= why.StillAfterSec, c.DarkPct >= why.DarkPct
+		}
+		if a := p.Audio; a != nil {
+			h.Audio, h.Silent = true, a.SilentForSec >= why.SilentAfterSec
+		}
+		if h.Video || h.Audio {
+			out = append(out, h)
+		}
+	}
+	return out
 }

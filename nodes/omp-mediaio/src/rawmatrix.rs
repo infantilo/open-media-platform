@@ -248,7 +248,9 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
                 let rd = readers.get(*id)?;
                 match rd.reader.as_ref()?.read_block(index, AUDIO_BATCH, INPUT_WAIT) {
                     Ok(d) => {
-                        ports.entry(("in", rd.flow_id.clone())).or_insert_with(|| omp_portstat::register("in", &rd.flow_id)).unit(index, AUDIO_BATCH as u64, false);
+                        let port = ports.entry(("in", rd.flow_id.clone())).or_insert_with(|| omp_portstat::register("in", &rd.flow_id));
+                        port.unit(index, AUDIO_BATCH as u64, false);
+                        crate::rawcopy::measure_audio(&d, &[], &[port]);
                         rd.since.set(std::time::Instant::now());
                         rd.last_ok.set(Some(std::time::Instant::now()));
                         Some(d)
