@@ -76,6 +76,8 @@ pub struct MxlContext {
     sync_group: Option<Arc<mxl::SyncGroup>>,
     /// Gemeinsame Anzeige-Latenz der Leser (s. [`SharedLatency`]) — `None` = je Leser eigene Latenz.
     shared_latency: Option<Arc<SharedLatency>>,
+    /// S. [`Self::steady`].
+    steady: bool,
 }
 
 /// Längstes Warten eines Lesers auf die übrigen Flows der Gruppe, danach
@@ -270,7 +272,14 @@ impl MxlContext {
         } else {
             None
         };
-        Ok(MxlContext { instance, domain: domain.to_string(), sync_group, shared_latency: shared_latency.then(|| Arc::new(SharedLatency::default())) })
+        Ok(MxlContext { instance, domain: domain.to_string(), sync_group, shared_latency: shared_latency.then(|| Arc::new(SharedLatency::default())), steady: false })
+    }
+
+    /// Für Ton auf Sendung: jede Änderung der Leselatenz ist ein Sprung im Zeitstempel und damit ein Knackser. Die Latenz beginnt mit
+    /// [`crate::timebase::STEADY_RESERVE_NS`] Reserve und sinkt im Betrieb nicht mehr.
+    pub fn steady(mut self) -> Self {
+        self.steady = true;
+        self
     }
 
     /// Neue, leere Synchronization-Group dieser Instanz (für
@@ -2666,7 +2675,8 @@ fn index_pts(
         let initial = if lag > 0 { (lag as u64 + period_ns / 2).div_ceil(period_ns) } else { 1 };
         let max = (1_000_000_000 / period_ns).max(2);
         let min = tolerance.min_latency_ns.div_ceil(period_ns).clamp(1, max);
-        LatencyTracker::new(period_ns, initial, min, max).with_slack(tolerance.slack_ns)
+        let tracker = LatencyTracker::new(period_ns, initial, min, max).with_slack(tolerance.slack_ns);
+        if context.steady { tracker.steady() } else { tracker }
     });
     if let Some(m) = shared {
         // Anfangs-Latenz melden, aber noch nichts ausgeben, bis alle Leser gemeldet haben.

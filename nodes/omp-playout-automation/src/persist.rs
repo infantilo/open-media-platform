@@ -555,6 +555,12 @@ impl Persistence {
         self.inner.lock().expect("lock poisoned").channel.as_ref().map(|c| c.name.clone()).unwrap_or_default()
     }
 
+    /// Der gespeicherte Zustand ist gelesen (oder es gibt keinen): was der Node jetzt meldet, gilt.
+    pub fn settled(&self) -> bool {
+        let inner = self.inner.lock().expect("lock poisoned");
+        inner.loaded || inner.local_loaded
+    }
+
     pub fn status(&self) -> String {
         self.inner.lock().expect("lock poisoned").status.clone()
     }

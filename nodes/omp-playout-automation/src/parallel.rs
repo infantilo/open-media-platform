@@ -116,6 +116,8 @@ pub struct Live {
     pub main: Option<Main>,
     pub main_rev: String,
     pub main_at: Option<Instant>,
+    /// Der Hauptkanal weiß gerade nicht, was auf seinem Programm steht; `main` ist der letzte sichere Stand.
+    main_unsure: bool,
     pub timeline: Vec<Segment>,
     pub warnings: Vec<String>,
     pub current: Option<OnOutput>,
@@ -183,6 +185,8 @@ pub struct MainEvent {
 #[serde(rename_all = "camelCase", default)]
 pub struct Main {
     pub on_air: bool,
+    /// Nicht auf Sendung, aber womöglich steht noch ein Beitrag auf dem Programm (Automation gerade gestartet, Liste ausgetauscht).
+    pub unsure: bool,
     /// Laufzeit des Mischers im Hauptkanal (ms), 0 = unbekannt.
     pub delay_ms: i64,
     /// Bildmischer des Hauptkanals (Node-ID) und der Sender, der dort nach dem letzten Take im Programm stehen muss (leer = unbekannt).
@@ -476,7 +480,57 @@ pub fn feed(state: &AutomationState, program: &str, now_ms: i64) -> Main {
         })
         .collect::<Vec<_>>();
     let current = events.get(cur - from).filter(|_| on_air).map(|e| e.key.clone()).unwrap_or_default();
-    Main { on_air, delay_ms: state.mixer_delay_ms, mixer: state.mixer_node_id.clone().unwrap_or_default(), program: program.to_string(), sound: state.audio_mixer_node_id.clone().unwrap_or_default(), current, events }
+    Main { on_air, unsure: false, delay_ms: state.mixer_delay_ms, mixer: state.mixer_node_id.clone().unwrap_or_default(), program: program.to_string(), sound: state.audio_mixer_node_id.clone().unwrap_or_default(), current, events }
+}
+
+impl AutomationStore {
+    pub fn parallel_feed(&self, state: &AutomationState) -> Main {
+        let mut m = feed(state, &self.program_sender.lock().expect("lock poisoned"), chrono::Utc::now().timestamp_millis());
+        m.unsure = !m.on_air && !self.program_idle.load(std::sync::atomic::Ordering::SeqCst);
+        m
+    }
+}
+
+/// Außerhalb der Sendung feststellen, ob vom eigenen Player noch etwas auf dem Programm steht.
+fn check_idle(store: &AutomationStore) {
+    use std::sync::atomic::Ordering::SeqCst;
+    if store.program_idle.load(SeqCst) || !store.persistence.settled() {
+        return;
+    }
+    let state = store.state.lock().expect("lock poisoned");
+    if state.parallel.config.enabled || state.playlist.on_air() || state.held_cue.is_some() || state.active_cart.is_some() {
+        return;
+    }
+    let idle = if state.target_mixer_label.trim().is_empty() {
+        true
+    } else if store.last_switch.lock().expect("lock poisoned").is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
+        false
+    } else {
+        let Some(m) = state.mixer_node_id.clone() else { return };
+        // Ohne Antwort des Mischers bleibt es unklar.
+        if store.proxy_client(m).get_param("crosspoint.programInput").is_err() {
+            return;
+        }
+        let node = match crate::channel_on_program(store, &state) {
+            Some(Channel::A) => state.player_a_node_id.clone(),
+            Some(Channel::B) => state.player_b_node_id.clone(),
+            None => None,
+        };
+        node.is_none_or(|n| store.proxy_client(n).get_param("currentLabel").is_ok_and(|l| l.as_str() == Some("")))
+    };
+    if idle {
+        store.program_idle.store(true, SeqCst);
+    }
+}
+
+pub async fn idle_loop(store: Arc<AutomationStore>) {
+    let mut interval = tokio::time::interval(Duration::from_secs(1));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        interval.tick().await;
+        let s = store.clone();
+        let _ = tokio::task::spawn_blocking(move || check_idle(&s)).await;
+    }
 }
 
 /// Kurzkennung eines Ablaufs: ändert sie sich, lohnt das Holen des ganzen.
@@ -692,7 +746,10 @@ fn fetch_main(store: &AutomationStore, source: &str) -> Result<(), String> {
             let mut st = store.state.lock().expect("lock poisoned");
             if let Some(m) = main {
                 st.parallel_live.main_rev = revision(&m);
-                st.parallel_live.main = Some(m);
+                if !take_feed(&mut st.parallel_live, m) {
+                    st.parallel_live.main_rev.clear();
+                    return Err("Hauptkanal: noch unklar, was dort auf Sendung ist".into());
+                }
             }
             st.parallel_live.main_at = Some(Instant::now());
             Ok(())
@@ -706,6 +763,16 @@ fn fetch_main(store: &AutomationStore, source: &str) -> Result<(), String> {
         }
         _ => Err("Hauptkanal nicht gewählt".into()),
     }
+}
+
+/// Neuen Ablauf übernehmen. Weiß der Hauptkanal gerade selbst nicht, was auf seinem Programm steht, gilt der letzte bekannte Ablauf
+/// weiter — „keine Sendung“ gäbe sonst einen gesperrten Beitrag frei, der dort noch läuft. `false`: es gibt keinen früheren.
+fn take_feed(live: &mut Live, m: Main) -> bool {
+    live.main_unsure = m.unsure;
+    if !m.unsure {
+        live.main = Some(m);
+    }
+    live.main.is_some()
 }
 
 static MAIN_NODE: std::sync::Mutex<Option<(String, String, Instant)>> = std::sync::Mutex::new(None);
@@ -862,6 +929,9 @@ fn tick(store: &AutomationStore) {
         if old.is_none_or(|s| s >= 5) {
             crate::report_throttled(store, format!("Parallelkanal: {e}"));
         }
+    }
+    if state.parallel_live.main_unsure && d.note.is_empty() {
+        d.note = "Hauptkanal neu gestartet oder Liste ausgetauscht — weiter nach dem letzten bekannten Ablauf".into();
     }
     state.parallel_live.note = d.note.clone();
     warn_ahead(store, &mut state, now);
@@ -1569,6 +1639,21 @@ mod tests {
         assert_eq!(loop_end(&c, &t[0], 50_000), None, "Länge noch unbekannt");
         let (t, ..) = build(&main("a", vec![ev("a", 0, 60_000, "+-")]), &saved(), 0, &ok);
         assert_eq!(loop_end(&output(&t[0].identity(), &t[0].spec), &t[0], 9_900), None);
+    }
+
+    #[test]
+    fn unklarer_hauptkanal_gibt_das_hauptprogramm_nicht_frei() {
+        let mut st = AutomationState::new(String::new(), String::new(), String::new(), String::new());
+        st.parallel = saved();
+        st.parallel_live.current = Some(output(MAIN, MAIN));
+        let unsure = Main { unsure: true, ..Default::default() };
+        assert!(!take_feed(&mut st.parallel_live, unsure.clone()), "noch kein Ablauf bekannt");
+        assert!(!decide(&mut st, 500).seg.is_main());
+        assert!(take_feed(&mut st.parallel_live, main("a", vec![ev("a", 0, 10_000, "+-")])));
+        assert!(take_feed(&mut st.parallel_live, unsure));
+        assert!(!decide(&mut st, 500).seg.is_main(), "der gesperrte Beitrag steht dort noch");
+        assert!(take_feed(&mut st.parallel_live, Main::default()));
+        assert!(decide(&mut st, 500).seg.is_main(), "sicher keine Sendung");
     }
 
     #[test]

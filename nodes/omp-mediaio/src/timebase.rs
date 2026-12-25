@@ -138,7 +138,11 @@ pub struct LatencyTracker {
     pub effective_ns: u64,
     /// Verkleinern ohne Schonfrist: der Eingang wird gerade nicht gezeigt, ein ausgelassenes Bild sieht niemand (Kap. 127).
     pub unseen: bool,
+    steady: bool,
 }
+
+/// Anfangsreserve eines Lesers mit fester Latenz: ein Bild bei 25/s.
+pub const STEADY_RESERVE_NS: u64 = 40_000_000;
 
 /// Vorgaben eines Abnehmers, der verspätete Blöcke selbst eine Weile abwartet (Tonmischer). Jede Änderung der Leselatenz ist
 /// bei Ton ein hörbarer Sprung im Zeitstempel; mit Toleranz bleibt sie aus, solange der Abnehmer den Block noch rechtzeitig
@@ -187,11 +191,19 @@ impl LatencyTracker {
             slack_ns: 0,
             effective_ns: 0,
             unseen: false,
+            steady: false,
         }
     }
 
     pub fn with_slack(mut self, slack_ns: u64) -> Self {
         self.slack_ns = slack_ns;
+        self
+    }
+
+    /// Mit Reserve beginnen und nie verkleinern (Ton auf Sendung: jeder Schritt knackt).
+    pub fn steady(mut self) -> Self {
+        self.steady = true;
+        self.latency_periods = (self.latency_periods + STEADY_RESERVE_NS.div_ceil(self.period_ns.max(1))).min(self.max_periods);
         self
     }
 
@@ -244,7 +256,7 @@ impl LatencyTracker {
             return LatencyChange::Grow(grow);
         }
         // Mit Toleranz auch erst bei entsprechend großer Reserve verkleinern: jeder Schritt verwirft einen Block.
-        if self.needed_periods(lag_ns) + 1 + self.slack_ns / self.period_ns.max(1) < self.latency_periods {
+        if !self.steady && self.needed_periods(lag_ns) + 1 + self.slack_ns / self.period_ns.max(1) < self.latency_periods {
             self.comfortable_streak += 1;
             if self.comfortable_streak >= if self.unseen { UNSEEN_SHRINK_AFTER } else { self.shrink_after } && self.latency_periods > self.min_periods {
                 self.latency_periods -= 1;
@@ -462,5 +474,20 @@ mod pts_guard_tests {
     fn uptime_sized_pts_is_rejected() {
         // Beobachtet: base_time=0 → PTS = Systemlaufzeit (~6 h) bei Laufzeit ~20 s.
         assert!(!pts_plausible(21_808_627_498_926, 20_000_000_000));
+    }
+
+    #[test]
+    fn steady_latency_starts_with_reserve_and_never_shrinks() {
+        let ms = 1_000_000;
+        let mut t = LatencyTracker::new(10 * ms, 5, 1, 100).steady();
+        assert_eq!(t.latency_periods, 9);
+        for _ in 0..20_000 {
+            assert_eq!(t.observe(20 * ms as i64), LatencyChange::None);
+        }
+        // Gelegentlich 30 ms mehr Verzug fängt die Reserve auf, dauerhaft mehr nicht.
+        for _ in 0..50 {
+            assert_eq!(t.observe(80 * ms as i64), LatencyChange::None);
+        }
+        assert!((0..5).any(|_| matches!(t.observe(130 * ms as i64), LatencyChange::Grow(_))));
     }
 }

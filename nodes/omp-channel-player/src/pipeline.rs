@@ -925,7 +925,7 @@ fn build(config: &Config, item: &Item, tx: UnboundedSender<Event>, events: std::
         p.reset(); // kein Bild des vorigen Items stehen lassen
     }
     config.tc_frame.clear();
-    let context = Arc::new(MxlContext::new_synced(&config.domain)?);
+    let context = Arc::new(MxlContext::new_synced(&config.domain)?.steady());
     let pipeline = gst::Pipeline::new();
     // Zustand dieser Pipeline für die Node-Diagnose (GET /diag/pipelines, Kap. 72.7)
     {

@@ -1052,6 +1052,9 @@ struct AutomationStore {
     last_switch: Mutex<Option<Instant>>,
     /// Sender, der nach dem letzten Take am Bildmischer im Programm stehen muss (leer = seit dem Start kein Take).
     program_sender: Mutex<String>,
+    /// Außerhalb der Sendung: vom eigenen Player ist sicher nichts mehr auf dem Programm (`parallel::idle_loop`). Bis das feststeht —
+    /// nach dem Start, nach dem Austausch der laufenden Liste — meldet der Ablauf `unsure`.
+    program_idle: std::sync::atomic::AtomicBool,
     /// Zuletzt am Mischer gelesene Übergangsdauer in Bildern (`crosspoint.transRate`) — für Events ohne eigene Dauer,
     /// damit die Auto-Advance-Schleife den Vorlauf eines Fade-Cuts ohne Netzaufruf kennt. 0 = noch unbekannt.
     mixer_rate_frames: std::sync::atomic::AtomicU32,
@@ -1689,6 +1692,7 @@ impl AutomationStore {
         // Wirkung, keine Ramp-Down-Rampe.
         let new_channel = take_on_targets(self, &state, &mixer_node_id, &black, Transition::Cut, None)?;
         state.live_channel = new_channel;
+        self.program_idle.store(true, std::sync::atomic::Ordering::SeqCst);
         // Kapitel 6 Teil 5: das synthetische Schwarzbild-Item hat nie
         // Kinder — dieser Aufruf storniert nur (Epochen-Sprung) noch
         // ausstehende Grafik-Ereignisse des VORHERIGEN On-Air-Items,
@@ -3480,6 +3484,7 @@ fn take_on_targets(
 
     *store.last_switch.lock().expect("lock poisoned") = Some(Instant::now());
     *store.program_sender.lock().expect("lock poisoned") = sender_id.clone();
+    store.program_idle.store(false, std::sync::atomic::Ordering::SeqCst);
     release_old_channel(store, state, live, &sender_id, transition, rate_frames, take_at);
     apply_audio_context(store, state, meta);
     Ok(live.other())
@@ -5408,8 +5413,8 @@ impl ParamStore for AutomationStore {
             }
             // Nie erneut sperren: `state` ist hier schon gesperrt (std-Mutex, sonst hängt der ganze Node; Fund 2026-12-03).
             "parallel" => Some(parallel::status(&state)),
-            "parallelFeed" => serde_json::to_value(parallel::feed(&state, &self.program_sender.lock().expect("lock poisoned"), chrono::Utc::now().timestamp_millis())).ok(),
-            "parallelRevision" => Some(serde_json::json!(parallel::revision(&parallel::feed(&state, &self.program_sender.lock().expect("lock poisoned"), chrono::Utc::now().timestamp_millis())))),
+            "parallelFeed" => serde_json::to_value(self.parallel_feed(&state)).ok(),
+            "parallelRevision" => Some(serde_json::json!(parallel::revision(&self.parallel_feed(&state)))),
             "pullList" => Some(state.foreign.pull.clone()),
             // Kapitel 6 Teil 7: welcher Kanal gerade live ist — reine
             // Anzeige fürs UI (z. B. um die aktive Kanal-Kachel optisch
@@ -7607,6 +7612,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         load_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         last_switch: Mutex::new(None),
         program_sender: Mutex::default(),
+        program_idle: Default::default(),
         mixer_rate_frames: std::sync::atomic::AtomicU32::new(0),
         scte35_events: Mutex::new(HashMap::new()),
         plugins: {
@@ -7653,6 +7659,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tokio::spawn(auto_advance_loop(store.clone(), advance_events));
     tokio::spawn(onair_watch_loop(store.clone()));
     tokio::spawn(parallel::fetch_loop(store.clone()));
+    tokio::spawn(parallel::idle_loop(store.clone()));
     tokio::spawn(parallel::run_loop(store.clone()));
 
     let fixtime_events = events_tx.clone();
