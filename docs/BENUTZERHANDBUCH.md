@@ -197,6 +197,10 @@ Braucht ein Node für die Bearbeitung eines Bildes wiederholt länger als eine B
 
 **Recorder:** Fehlte während einer Aufnahme etwas beim Lesen der Quellen, liegt neben der Datei `<Name>.gaps.json` (Zeitpunkt ab Aufnahmebeginn, Eingang, Anzahl Bilder/Tonblöcke), und beim Stopp erscheint ein Hinweis. Ohne Lücke entsteht keine Datei.
 
+### „Warum kommt hier nichts an?“
+
+In der Node-Diagnose (🩺 an der Kachel) steht zuoberst die Antwort: ein Satz, die Ursache, wie sicher sie ist, und ein bis vier Handgriffe. Gesucht wird vom Node rückwärts bis zur ersten Stelle, an der etwas hineingeht, aber nicht herauskommt. Aufklappbar: die Kette, die Belege und was kurz davor geändert wurde (nie als Ursache behauptet).
+
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:
 
 - **Source → Viewer** — eine Testquelle (Farbbalken + Testton), per

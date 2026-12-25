@@ -196,6 +196,10 @@ If a node repeatedly needs longer than one frame period to process a frame, its 
 
 **Recorder:** if anything was missing while reading the sources during a recording, `<name>.gaps.json` is written next to the file (time since recording start, input, number of frames/audio blocks) and a notice appears on stop. Without gaps no file is created.
 
+### “Why is nothing arriving here?”
+
+The node diagnosis (🩺 on the tile) shows the answer at the top: one sentence, the cause, how certain it is, and one to four steps. The search goes from the node backwards to the first place where something goes in but does not come out. Expandable: the chain, the evidence and what was changed shortly before (never claimed as the cause).
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected

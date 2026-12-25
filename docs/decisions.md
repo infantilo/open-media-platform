@@ -31321,3 +31321,13 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
 - Angeschlossen: Bild-/Ton-Leser und -Schreiber in `mxl.rs`, `rawcopy` (Kopie, Bearbeitung, Teiler), `rawmatrix`. Nicht:
   Datenflows, ScreenReader, Gateways mit eigenem Weg (Rest von Paket 2.2), Rechenzeit (2.3), Recorder-Lückenliste (2.4).
 - `GET /api/v1/diag/flows` liefert `ports` (mit `lost1m`), `/metrics` die `omp_port_*`-Zähler, die Leitung `media.lost`.
+
+## 2026-12-25 — „Warum?“ (Messtechnik 3.1/3.2, erste Fassung)
+
+- `internal/why` ist rein (Fakten → Antwort). Route `GET /api/v1/nodes/{id}/why`, Rechte wie die Node-Diagnose; der Graph kommt über
+  die eigene Route, die Sichtrechte gelten also auch für die Kette.
+- Regeln: healthy, idle-no-reader, not-connected, format-rejected, source-stalled, no-writer, never-started, source-slow,
+  loss-in-node, node-problem, node-unhealthy, source-gone, node-gone, loop, unmeasured. **Noch nicht** aus dem Bauplan:
+  host-offline, domain-mismatch, remote-link, shm-full, overload-host, reader-late, mehrere Eingänge mit `activeInput`
+  (bei Mischern wird die erste gestörte Quelle genannt).
+- Offen: MCP-Werkzeug, Einstieg aus Leitung/Alarm/Signalweg, Text in Alarm-Mails.

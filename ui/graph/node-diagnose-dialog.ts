@@ -5,7 +5,7 @@ import { apiFetch } from "../shell/connection.ts";
 import { freezeNow } from "../shell/freeze.ts";
 import { askNote } from "../shell/note-prompt.ts";
 import { codeBadge, type ErrorCode, helpDetails, loadErrorCodes, lookup } from "../shell/errorcodes.ts";
-import { t } from "../shell/i18n.ts";
+import { getLang, t } from "../shell/i18n.ts";
 import { describeItem, type TLItem } from "../shell/timeline-logic.ts";
 import { boxLevel, formatBytes, layoutPipeline, type NdCheck, type NdLevel, type NdPipeline, splitFindings } from "./node-diagnose-logic.ts";
 
@@ -38,6 +38,46 @@ function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
   const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
   return e;
+}
+
+interface Why {
+  rule: string;
+  severity: "ok" | "warn" | "error";
+  confidence: "confirmed" | "probable" | "unknown";
+  headline: string;
+  cause: string;
+  since?: string;
+  evidence?: string[];
+  steps?: { text: string }[];
+  chain?: { nodeId: string; label: string; in?: string }[];
+  changes?: { at: string; kind: string; actor?: string }[];
+}
+
+/** Antwort auf „Warum?“ als Kasten: Satz, Ursache, Handgriffe; Kette, Belege und Änderungen aufklappbar. */
+function drawWhy(w: Why): HTMLElement {
+  const color = COLOR[w.severity === "error" ? "err" : w.severity];
+  const box = el("div", `border:1px solid ${color};border-left-width:4px;padding:8px 10px;margin:0 0 14px;`);
+  box.append(el("div", "font-weight:600;", w.headline), el("div", "margin-top:2px;", w.cause));
+  const meta = [t(`nd.why.confidence.${w.confidence}`), w.since ? t("nd.why.since", { at: clock(w.since) }) : ""].filter(Boolean);
+  box.append(el("div", `${DIM}margin-top:2px;`, meta.join(" · ")));
+  if (w.steps?.length) {
+    const list = el("ol", "margin:6px 0 0;padding-left:20px;");
+    for (const s of w.steps) list.append(el("li", "", s.text));
+    box.append(list);
+  }
+  const more = el("details", "margin-top:6px;");
+  more.dataset.keep = "why";
+  more.append(el("summary", "cursor:pointer;", t("nd.why.details")));
+  if (w.chain && w.chain.length > 1) {
+    more.append(el("div", "margin-top:4px;", w.chain.map((c) => c.label).join(" → ")));
+  }
+  for (const e of w.evidence ?? []) more.append(el("div", DIM, e));
+  if (w.changes?.length) {
+    more.append(el("div", "margin-top:4px;font-weight:600;", t("nd.why.changes")));
+    for (const c of w.changes) more.append(el("div", DIM, [clock(c.at), tryT(`tl.k.${c.kind}`)?.replace(/\s*\(?\{[^}]*\}\)?/g, "") ?? c.kind, c.actor].filter(Boolean).join(" · ")));
+  }
+  box.append(more);
+  return box;
 }
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -167,10 +207,16 @@ export function openNodeDiagnosis(nodeId: string, label: string): void {
   backdrop.addEventListener("click", shut);
   close.addEventListener("click", shut);
 
+  let lastWhy: Why | null = null;
   const render = (d: Diagnosis) => {
     lastDiagnosis = d;
     lamp.style.background = COLOR[d.level];
     summary.textContent = d.summary;
+    // Der Node selbst ist unauffällig, die Ursache liegt davor: die Ampel darf dann nicht grün sagen.
+    if (d.level === "ok" && lastWhy && lastWhy.severity !== "ok") {
+      lamp.style.background = COLOR[lastWhy.severity === "error" ? "err" : "warn"];
+      summary.textContent = t("nd.why.upstream");
+    }
     title.textContent = t("nd.title", { node: d.node.label || label });
     // Ansicht merken: ein Neuaufbau darf weder die Scrollstellung (Pipeline waagerecht, Fenster senkrecht) noch aufgeklappte
     // Bereiche zurücksetzen.
@@ -187,6 +233,9 @@ export function openNodeDiagnosis(nodeId: string, label: string): void {
     });
     const meta = [d.node.type, d.node.version, d.instance?.hostId ? t("nd.remoteHost") : t("nd.localHost")].filter(Boolean).join(" · ");
     if (meta) body.append(el("div", DIM + "margin-bottom:10px;", meta));
+
+    // „Warum?“ steht zuoberst.
+    if (lastWhy) body.append(drawWhy(lastWhy));
 
     // Befunde
     const { problems, fine } = splitFindings(d.findings);
@@ -284,10 +333,14 @@ export function openNodeDiagnosis(nodeId: string, label: string): void {
       const res = await apiFetch(`/api/v1/nodes/${encodeURIComponent(nodeId)}/diagnosis`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const d = (await res.json()) as Diagnosis & { generatedAt?: string };
+      // Ein älterer Orchestrator kennt die Route nicht: dann ohne den Kasten.
+      const whyRes = await apiFetch(`/api/v1/nodes/${encodeURIComponent(nodeId)}/why?lang=${getLang()}`).catch(() => null);
+      const why = whyRes?.ok ? (await whyRes.json()) as Why : null;
       if (mine !== seq || !root.isConnected) return;
+      lastWhy = why;
       // Nur neu zeichnen, wenn sich etwas geändert hat (der Zeitstempel zählt nicht): kein Flackern, nichts springt.
       const { generatedAt: _ignored, ...rest } = d;
-      const key = JSON.stringify(rest);
+      const key = JSON.stringify([rest, why]);
       if (key === lastKey) return;
       lastKey = key;
       render(d);

@@ -1,0 +1,40 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/graph"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/timeline"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/why"
+)
+
+// handleNodeWhy liefert GET /api/v1/nodes/{id}/why: warum an diesem Node nichts ankommt. Der Graph kommt über die eigene
+// Route und damit mit denselben Sichtrechten wie im Flow-Editor.
+func handleNodeWhy(h http.Handler, src *timeline.Sources) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		var g graph.Graph
+		if !loopbackJSON(ctx, h, r, "/api/v1/graph", &g) {
+			http.Error(w, "graph not available", http.StatusServiceUnavailable)
+			return
+		}
+		now := time.Now()
+		facts := why.Facts{Nodes: g.Nodes, Edges: g.Edges, Now: now}
+		if src != nil {
+			if items, err := src.Query(now.Add(-30*time.Minute), now, 500, false); err == nil {
+				for _, i := range items {
+					facts.Changes = append(facts.Changes, why.Change{At: i.At, Kind: i.Kind, Subject: i.Subject, Actor: i.Actor})
+				}
+			}
+		}
+		// Die Oberfläche nennt ihre Sprache; andere Aufrufer über Accept-Language.
+		lang := r.URL.Query().Get("lang")
+		if lang == "" {
+			lang = requestLang(r)
+		}
+		writeJSON(w, http.StatusOK, why.Explain(facts, r.PathValue("id"), lang))
+	}
+}

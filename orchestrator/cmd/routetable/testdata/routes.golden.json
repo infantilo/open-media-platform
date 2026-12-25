@@ -2313,6 +2313,12 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/nodes/{id}/why",
+    "auth": "node-verb:View",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/organizations",
     "auth": "verb:Admin",
     "when": "options.organizations != nil",

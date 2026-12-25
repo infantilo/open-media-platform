@@ -8085,5 +8085,8 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [~] 2.2 Leser/Schreiber angeschlossen (mxl, rawcopy, rawmatrix); Daten, ScreenReader, Gateways, ReaderNote-Status offen
 - [~] 2.3 Rechenzeit gegen Budget (Bearbeitung in `rawcopy`, Meldung an der Kachel; Mischer/Multiviewer, CPU-Zeit und Balken offen)
 - [~] 2.4 Lückenliste im Recorder (live geprüft); Eigenzähler von Playout-Puffer/Audio-Delay/Tonmischer als `ports` offen
+- [~] 3.1 „Warum?“ (`internal/why`, Route) — Host-/Netz-Regeln und MCP offen
+- [~] 3.2 Antwort oben in der Node-Diagnose — Einstieg aus Leitung/Alarm/Signalweg offen
+- [ ] 3.3 Störungsfälle  - [ ] 3.4 Übergabe-Paket  - [ ] 3.5 Störungsübungen
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen
