@@ -10,6 +10,7 @@ pub mod ptz_in;
 pub mod render;
 pub mod rows;
 pub mod scene;
+pub mod screen;
 pub mod settings;
 pub mod tflite;
 pub mod track;

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use crate::key::{KeyColor, KeyParams, Plate};
+use crate::screen::{self, SCREENS};
 use crate::track::Lens;
 
 pub enum Kind {
@@ -13,8 +14,10 @@ pub enum Kind {
     Enum(&'static [&'static str]),
     /// Freier Text (Bildname) mit Vorgabe.
     Text(&'static str),
+    /// Vier Ecken `x,y;…` als Bruchteile; leer = automatisch.
+    Corners,
 }
-use Kind::{Enum, Num, Text};
+use Kind::{Corners, Enum, Num, Text};
 
 const PCT: Option<&str> = Some("%");
 
@@ -48,6 +51,14 @@ pub const TABLE: &[(&str, Kind)] = &[
     ("set.floor", Num(10.0, 100.0, 78.0, PCT)),
     ("front.image", Text("")),
     ("front.depth", Num(0.0, 100.0, 30.0, PCT)),
+    ("screen1.color", Enum(&["off", "green", "blue", "free"])),
+    ("screen1.tolerance", Num(0.0, 100.0, 50.0, PCT)),
+    ("screen1.corners", Corners),
+    ("screen1.fit", Enum(&["cover", "stretch"])),
+    ("screen2.color", Enum(&["off", "green", "blue", "free"])),
+    ("screen2.tolerance", Num(0.0, 100.0, 50.0, PCT)),
+    ("screen2.corners", Corners),
+    ("screen2.fit", Enum(&["cover", "stretch"])),
     ("scene.margin", Num(0.0, 50.0, 20.0, PCT)),
     ("camera.source", Enum(&["manual", "drift", "person", "tracking", "image"])),
     ("camera.x", Num(-100.0, 100.0, 0.0, PCT)),
@@ -85,6 +96,7 @@ impl Default for Settings {
                     Num(_, _, d, _) => json!(d),
                     Enum(v) => json!(v[0]),
                     Text(d) => json!(d),
+                    Corners => json!(""),
                 })
             })
             .collect();
@@ -113,6 +125,13 @@ impl Settings {
             }
             Enum(all) => json!(value.as_str().filter(|v| all.contains(v)).ok_or_else(|| format!("{name}: einer von {all:?} erwartet"))?),
             Text(_) => json!(value.as_str().map(str::trim).filter(|v| v.len() <= MAX_TEXT).ok_or_else(|| format!("{name}: Text erwartet"))?),
+            Corners => {
+                let v = value.as_str().map(str::trim).filter(|v| v.len() <= MAX_TEXT).ok_or_else(|| format!("{name}: Text erwartet"))?;
+                if !v.is_empty() {
+                    screen::parse_quad(v).map_err(|e| format!("{name}: {e}"))?;
+                }
+                json!(v)
+            }
         };
         Ok(self.values.insert(name, v.clone()) != Some(v))
     }
@@ -131,6 +150,25 @@ impl Settings {
                 eprintln!("omp-virtual-studio: gesicherter Wert übergangen: {e}");
             }
         }
+    }
+
+    /// Die eingeschalteten Monitorflächen.
+    pub fn screens(&self) -> [Option<screen::Spec>; SCREENS] {
+        std::array::from_fn(|i| {
+            let name = |n: &str| format!("screen{}.{n}", i + 1);
+            let color = match self.text(&name("color")) {
+                "green" => screen::Color::Green,
+                "blue" => screen::Color::Blue,
+                "free" => screen::Color::Free,
+                _ => return None,
+            };
+            Some(screen::Spec {
+                color,
+                tolerance: self.num(&name("tolerance")) / 100.0,
+                corners: screen::parse_quad(self.text(&name("corners"))).ok(),
+                cover: self.text(&name("fit")) != "stretch",
+            })
+        })
     }
 
     pub fn key(&self) -> KeyParams {

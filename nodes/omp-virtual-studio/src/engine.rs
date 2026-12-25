@@ -19,11 +19,14 @@ use crate::key::{KeyColor, Plate};
 use crate::person::Person;
 use crate::render::{Look, Mode, Renderer, View, thread_cpu_ms};
 use crate::scene::{Layer, Pose};
+use crate::screen::{Picture, SCREENS, Screen};
 use crate::settings::{Presets, Settings};
 use crate::track::{Follow, Receiver, Sample};
 
 /// Bilder für die Wandaufnahme (Rauschen mitteln).
 const PLATE_FRAMES: u32 = 8;
+/// Ansichten des Kontrollbilds.
+const VIEWS: [&str; 4] = ["program", "source", "matte", "backdrop"];
 /// Takt des Kontrollbilds.
 const PREVIEW_EVERY: Duration = Duration::from_millis(120);
 /// So lange ohne Leser am Ausgang, bis der Node nur noch jedes [`IDLE_STEP`]-te Bild rechnet.
@@ -65,8 +68,8 @@ pub struct Shared {
     reference: Mutex<Option<Sample>>,
     /// Hinweise zu Ebenen und Kameradaten.
     notice: Mutex<Vec<String>>,
-    /// Warum Bild bzw. Ton gerade nicht angenommen werden (leer: alles in Ordnung). Das Bedienfeld zeigt es an.
-    pub input_error: Mutex<[String; 2]>,
+    /// Warum Bild, Ton bzw. ein Monitor-Eingang gerade nicht angenommen werden (leer: alles in Ordnung). Das Bedienfeld zeigt es an.
+    pub input_error: Mutex<[String; 2 + SCREENS]>,
     /// Die Kamera, wie sie VISCA-Steuerungen sehen (s. [`crate::ptz_in`]).
     pub ptz: Mutex<omp_ptz::sim::SimCam>,
     /// Adresse des VISCA-Empfängers (leer: nicht aktiv).
@@ -76,6 +79,11 @@ pub struct Shared {
     image_points: AtomicU32,
     image_reset: AtomicBool,
     model_ok: bool,
+    /// Monitor-Eingänge: letztes Bild je Fläche und die dafür sinnvolle Breite.
+    pub pictures: [Mutex<Option<Arc<Picture>>>; SCREENS],
+    pub picture_width: [AtomicU32; SCREENS],
+    /// Ecken der gefundenen Flächen (Anzeige).
+    screen_quads: Mutex<[Option<crate::screen::Quad>; SCREENS]>,
     pub preview: Arc<Broadcaster>,
     pub frames: Arc<AtomicU64>,
     pub dropped: AtomicU64,
@@ -114,6 +122,9 @@ impl Shared {
             reference: Mutex::new(None),
             notice: Mutex::default(),
             model_ok,
+            pictures: Default::default(),
+            picture_width: Default::default(),
+            screen_quads: Default::default(),
             preview,
             frames: Arc::default(),
             dropped: AtomicU64::new(0),
@@ -149,6 +160,15 @@ impl Shared {
         }
         let mut s = self.settings.lock().expect("lock poisoned");
         if s.set(name, value)? {
+            // Ecken gehören zum Bild und zur Farbe, für die sie gesetzt wurden.
+            if name == "background.image" {
+                (1..=SCREENS).for_each(|i| _ = s.set(&format!("screen{i}.corners"), &json!("")));
+            } else if let Some(screen) = name.strip_suffix(".color")
+                && screen.starts_with("screen")
+                && matches!(value.as_str(), Some("green" | "blue"))
+            {
+                _ = s.set(&format!("{screen}.corners"), &json!(""));
+            }
             if matches!(name, "key.y" | "key.cb" | "key.cr") {
                 s.plate = None; // Die Wandaufnahme gehört zur alten Farbe.
             }
@@ -282,10 +302,10 @@ impl Shared {
     // ── Anzeige ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     pub fn view(&self) -> &'static str {
-        ["program", "source", "matte"][self.view.load(Ordering::Relaxed) as usize]
+        VIEWS[self.view.load(Ordering::Relaxed) as usize]
     }
     pub fn set_view(&self, v: &str) -> bool {
-        let i = ["program", "source", "matte"].iter().position(|n| *n == v);
+        let i = VIEWS.iter().position(|n| *n == v);
         i.inspect(|i| self.view.store(*i as u8, Ordering::Relaxed)).is_some()
     }
 
@@ -318,6 +338,10 @@ impl Shared {
                 "inferMs": round(self.infer_us.load(Ordering::Relaxed) as f32 / 1000.0),
                 "dropped": self.dropped.load(Ordering::Relaxed), "idle": self.idle.load(Ordering::Relaxed),
             },
+            "screens": self.screen_quads.lock().expect("lock poisoned").iter().zip(&self.pictures).map(|(q, p)| json!({
+                "corners": q,
+                "input": p.lock().expect("lock poisoned").is_some(),
+            })).collect::<Vec<_>>(),
             "ptzAddress": self.ptz_address.get(),
             "imagePoints": self.image_points.load(Ordering::Relaxed),
             "tracking": {
@@ -331,8 +355,9 @@ impl Shared {
     // ── Ebenen laden ────────────────────────────────────────────────────────────────────────────────────────────────────
 
     fn loader(&self) {
-        type Key = (String, bool, u32, u32);
-        let mut cache: Vec<(Key, Option<Arc<Layer>>)> = Vec::new();
+        type Key = (String, bool, u32, u32, String);
+        type Loaded = (Arc<Layer>, [Option<Arc<Screen>>; SCREENS]);
+        let mut cache: Vec<(Key, Option<Loaded>)> = Vec::new();
         let mut version = 0u64;
         while !self.stop.load(Ordering::Relaxed) {
             {
@@ -347,7 +372,12 @@ impl Shared {
             let mut notice = Vec::new();
             self.tracking_socket(&s, &mut notice);
             let margin = s.num("scene.margin") / 100.0;
-            let key = |name: &str, alpha: bool, blur: f32| (name.to_string(), alpha, (blur * 1000.0) as u32, (margin * 1000.0) as u32);
+            let specs = s.screens();
+            // Die Flächen stecken im Hintergrundbild: ändern sie sich, wird es neu gebaut.
+            let spec_key = if specs.iter().any(Option::is_some) { format!("{specs:?}") } else { String::new() };
+            let key = |name: &str, alpha: bool, blur: f32| {
+                (name.to_string(), alpha, (blur * 1000.0) as u32, (margin * 1000.0) as u32, if alpha { String::new() } else { spec_key.clone() })
+            };
             let publish = |mut look: Look, version: &mut u64| {
                 let mut slot = self.look.lock().expect("lock poisoned");
                 let same = |a: &Option<crate::scene::Placed>, b: &Option<crate::scene::Placed>| match (a, b) {
@@ -369,13 +399,24 @@ impl Shared {
                 let old = before.as_ref().and_then(|l| if !alpha { l.back.clone() } else if slot == 0 && name == s.text("set.image") { l.middle.clone() } else { l.front.clone() });
                 slot += alpha as usize;
                 match cache.iter().find(|c| c.0 == key(name, alpha, blur)) {
-                    Some((_, Some(l))) => Some(l.clone()),
+                    Some((_, Some(l))) => Some(l.0.clone()),
                     _ => {
                         missing = true;
                         old.map(|p| p.layer)
                     }
                 }
             });
+            // Flächen zum gerade gezeigten Hintergrund (beim Laden noch die bisherigen).
+            let screens_of = |cache: &[(Key, Option<Loaded>)], look: &Look, before: Option<&Arc<Look>>| {
+                let Some(back) = &look.back else { return Default::default() };
+                cache
+                    .iter()
+                    .find_map(|c| c.1.as_ref().filter(|l| Arc::ptr_eq(&l.0, &back.layer)).map(|l| l.1.clone()))
+                    .or_else(|| before.map(|b| b.screens.clone()))
+                    .unwrap_or_default()
+            };
+            let mut quick = quick;
+            quick.screens = screens_of(&cache, &quick, before.as_ref());
             if !missing || before.is_some() {
                 publish(quick, &mut version);
             }
@@ -383,10 +424,12 @@ impl Shared {
                 let look = Look::from_settings(&s, &mut |name, alpha, blur| {
                     let k = key(name, alpha, blur);
                     if let Some((_, Some(l))) = cache.iter().find(|c| c.0 == k) {
-                        return Some(l.clone());
+                        return Some(l.0.clone());
                     }
-                    let l = match image::load(&self.cfg.media_dir, name, self.cfg.width, self.cfg.height, margin, alpha, blur) {
-                        Ok(l) => Some(Arc::new(l)),
+                    let none = Default::default();
+                    let wanted = if alpha { &none } else { &specs };
+                    let l = match image::load_with_screens(&self.cfg.media_dir, name, self.cfg.width, self.cfg.height, margin, alpha, blur, wanted) {
+                        Ok((l, screens)) => Some((Arc::new(l), screens.map(|s| s.map(Arc::new)))),
                         Err(e) => {
                             notice.push(format!("Bild {name}: {e}"));
                             None
@@ -394,8 +437,10 @@ impl Shared {
                     };
                     cache.retain(|c| c.0 != k);
                     cache.push((k, l.clone()));
-                    l
+                    l.map(|l| l.0)
                 });
+                let mut look = look;
+                look.screens = screens_of(&cache, &look, None);
                 publish(look, &mut version);
             }
             // Nur die gerade benutzten Ebenen behalten (je ein Bild in voller Größe).
@@ -408,6 +453,22 @@ impl Shared {
                 v
             };
             cache.retain(|c| used.contains(&c.0));
+            let shown = self.look.lock().expect("lock poisoned").as_ref().map(|l| l.screens.clone()).unwrap_or_default();
+            for (i, (screen, spec)) in shown.iter().zip(&specs).enumerate() {
+                self.picture_width[i].store(screen.as_ref().map_or(0, |s| s.want_width), Ordering::Relaxed);
+                if let Some(spec) = spec
+                    && screen.is_none()
+                {
+                    let what = match spec.color {
+                        crate::screen::Color::Green => "keine grüne Fläche",
+                        crate::screen::Color::Blue => "keine blaue Fläche",
+                        crate::screen::Color::Free => "keine nutzbare Fläche",
+                    };
+                    let what = if s.text("background.image") == crate::render::LIVE_BLUR { "braucht ein Hintergrundbild".into() } else { format!("{what} im Hintergrundbild") };
+                    notice.push(format!("Monitorfläche {}: {what}", i + 1));
+                }
+            }
+            *self.screen_quads.lock().expect("lock poisoned") = shown.map(|s| s.map(|s| s.quad));
             if s.text("mode") == "person" && !self.model_ok {
                 notice.push("Personenerkennung nicht verfügbar: Modelldatei fehlt. Es wird nur der Hintergrund gezeigt.".into());
             }
@@ -517,6 +578,7 @@ impl Engine {
         } else if self.person.is_some() {
             self.person = None;
         }
+        self.r.pictures = std::array::from_fn(|i| shared.pictures[i].lock().expect("lock poisoned").clone());
         self.r.frame(src, dst, &look, &pose, self.person.as_mut());
         if look.mode != Mode::Bypass
             && let Some((cx, _, area)) = self.r.matte.centroid()
@@ -534,9 +596,14 @@ impl Engine {
             let view = match shared.view() {
                 "source" => View::Source,
                 "matte" => View::Matte,
+                "backdrop" => View::Backdrop,
                 _ => View::Program,
             };
-            let p = self.r.preview(if view == View::Source { src } else { dst }, view);
+            let p = match view {
+                View::Backdrop => self.r.preview_backdrop(&look),
+                View::Source => self.r.preview(src, view),
+                _ => self.r.preview(dst, view),
+            };
             let _ = self.jpeg.try_send(p);
         }
         true
