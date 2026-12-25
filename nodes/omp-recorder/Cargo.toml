@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+omp-portstat = { path = "../omp-portstat" }
 gstreamer = "0.25.3"
 omp-mxf-mca = { version = "0.1.0", path = "../omp-mxf-mca" }
 omp-mediaio = { version = "0.1.0", path = "../omp-mediaio", features = ["mxl"] }

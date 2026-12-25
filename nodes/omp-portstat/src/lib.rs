@@ -79,7 +79,12 @@ impl PortStat {
     }
 
     /// Schreiben oder Weitergeben ist gescheitert.
-    pub fn rejected(&self) {
+    pub fn rejected(&self, index: u64, len: u64) {
+        let next = self.next.load(Relaxed);
+        if next != 0 {
+            // Sonst zählte dieselbe Einheit beim nächsten Erfolg noch einmal als verpasst.
+            self.next.store(next.max(index + len.max(1)), Relaxed);
+        }
         self.rejected.fetch_add(1, Relaxed);
     }
 
@@ -87,6 +92,11 @@ impl PortStat {
     pub fn overrun(&self, n: u64) {
         self.overrun.fetch_add(n, Relaxed);
         self.next.store(0, Relaxed);
+    }
+
+    /// Stand (verpasst, abgewiesen) — für Verbraucher im selben Prozess.
+    pub fn losses(&self) -> (u64, u64) {
+        (self.missed.load(Relaxed), self.rejected.load(Relaxed))
     }
 
     fn json(&self, now_ms: u64) -> serde_json::Value {
@@ -124,6 +134,12 @@ mod tests {
         p.skip(20, 1);
         p.skip(21, 1);
         p.unit(22, 1, false);
+        // Abgewiesen zählt nur einmal.
+        let r = register("in", "r");
+        r.unit(1, 1, false);
+        r.rejected(2, 1);
+        r.unit(3, 1, false);
+        assert_eq!(r.losses(), (0, 1));
         // Ton: Blöcke zu 480 Samples, ein Block fehlt.
         let a = register("out", "a");
         a.unit(960, 480, false);

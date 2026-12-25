@@ -195,6 +195,8 @@ Nimmt ein Empfänger eine Quelle nicht an (falsches Format), ist die Leitung rot
 
 Braucht ein Node für die Bearbeitung eines Bildes wiederholt länger als eine Bildperiode, steht an seiner Kachel **„Rechenzeit über dem Budget“** (gemessen bei Nodes mit eigener Bildbearbeitung, z. B. virtuelles Studio). Werte unter `omp_work_ms` in `/metrics`.
 
+**Recorder:** Fehlte während einer Aufnahme etwas beim Lesen der Quellen, liegt neben der Datei `<Name>.gaps.json` (Zeitpunkt ab Aufnahmebeginn, Eingang, Anzahl Bilder/Tonblöcke), und beim Stopp erscheint ein Hinweis. Ohne Lücke entsteht keine Datei.
+
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:
 
 - **Source → Viewer** — eine Testquelle (Farbbalken + Testton), per

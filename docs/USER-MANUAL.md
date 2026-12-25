@@ -194,6 +194,8 @@ If a receiver does not accept a source (wrong format), the connection is red wit
 
 If a node repeatedly needs longer than one frame period to process a frame, its tile shows **“processing time over budget”** (measured for nodes with their own picture processing, e.g. the virtual studio). Values are in `omp_work_ms` in `/metrics`.
 
+**Recorder:** if anything was missing while reading the sources during a recording, `<name>.gaps.json` is written next to the file (time since recording start, input, number of frames/audio blocks) and a notice appears on stop. Without gaps no file is created.
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected

@@ -1320,13 +1320,13 @@ fn write_loop(
                     }
                 }
                 Err(e) => {
-                    port.rejected();
+                    port.rejected(index, 1);
                     eprintln!("omp-mediaio(mxl): commit grain {index} failed: {e}")
                 }
             }
         }
         Err(e) => {
-            port.rejected();
+            port.rejected(index, 1);
             eprintln!("omp-mediaio(mxl): open_grain {index} failed: {e}")
         }
     };
@@ -2047,13 +2047,13 @@ fn write_audio_loop(
                         flowed.store(true, Ordering::Relaxed);
                     }
                     Err(e) => {
-                        port.rejected();
+                        port.rejected(this_index, batch_size);
                         eprintln!("omp-mediaio(mxl): commit samples at {this_index} failed: {e}");
                     }
                 }
             }
             Err(e) => {
-                port.rejected();
+                port.rejected(this_index, batch_size);
                 eprintln!("omp-mediaio(mxl): open_samples {this_index} failed: {e}");
             }
         }
@@ -2932,7 +2932,7 @@ fn read_loop(
                     st[0] += 1;
                     flowed.store(true, Ordering::Relaxed);
                 } else {
-                    port.rejected();
+                    port.rejected(index, 1);
                     st[6] += 1;
                 }
                 index += 1;
@@ -3536,7 +3536,7 @@ fn read_audio_loop(
                     port.unit(index, batch_size, false);
                     flowed.store(true, Ordering::Relaxed);
                 } else {
-                    port.rejected();
+                    port.rejected(index, batch_size);
                 }
                 index += batch_size;
             }

@@ -7,6 +7,7 @@
 //! Encoder-Wahl in `pipeline.rs`.
 
 mod audio_plan;
+mod gaps;
 mod pipeline;
 mod uibundle;
 

@@ -1833,6 +1833,7 @@ dependencies = [
  "omp-mediaio",
  "omp-mxf-mca",
  "omp-node-sdk",
+ "omp-portstat",
  "serde_json",
  "tokio",
 ]

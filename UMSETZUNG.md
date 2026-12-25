@@ -8084,6 +8084,6 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [x] 2.1 Portzähler (`omp-portstat`), Auswertung `portstats`, `/metrics`, Verluste an der Leitung
 - [~] 2.2 Leser/Schreiber angeschlossen (mxl, rawcopy, rawmatrix); Daten, ScreenReader, Gateways, ReaderNote-Status offen
 - [~] 2.3 Rechenzeit gegen Budget (Bearbeitung in `rawcopy`, Meldung an der Kachel; Mischer/Multiviewer, CPU-Zeit und Balken offen)
-- [ ] 2.4 Eigenzähler angleichen, Lückenliste im Recorder
+- [~] 2.4 Lückenliste im Recorder (live geprüft); Eigenzähler von Playout-Puffer/Audio-Delay/Tonmischer als `ports` offen
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

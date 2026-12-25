@@ -242,6 +242,7 @@ struct ActiveRecording {
     _video_input: Option<MxlVideoInput>,
     _audio_inputs: Vec<MxlAudioInput>,
     _marker_tap: Option<MarkerTap>,
+    gaps: crate::gaps::GapLog,
     /// MXF-Ausgabe: Zieldatei + Label-Plan, der nach dem Finalisieren per Injektor
     /// (`omp-mxf-mca`, Kap. 33.2) in die Datei geschrieben wird — `mxfmux` selbst
     /// schreibt keine MCA-Sub-Descriptors.
@@ -621,7 +622,11 @@ fn build(
     }
 
     let marker_tap = MarkerTap::attach(video_input.as_ref().map(|i| &i.tail), audio_inputs.first().map(|i| &i.tail));
+    let mut sources: Vec<(String, &str)> = video_flow_id.map(|f| ("Bild".to_string(), f)).into_iter().collect();
+    sources.extend(audio_flow_ids.iter().enumerate().filter_map(|(i, f)| f.as_deref().map(|f| (format!("Ton {}", i + 1), f))));
+    let gaps = crate::gaps::GapLog::new(&target, &sources);
     Ok(ActiveRecording {
+        gaps,
         pipeline,
         _video_input: video_input,
         _audio_inputs: audio_inputs,
@@ -738,6 +743,9 @@ pub fn run(
             break;
         }
 
+        if let Some(rec) = &mut active {
+            rec.gaps.poll();
+        }
         if let Some(rec) = &active
             && let Some(err) = poll_error(&rec.pipeline, Duration::from_millis(50))
         {
@@ -798,6 +806,8 @@ pub fn run(
                     let _ = reply.send(Err("keine laufende Aufnahme".to_string()));
                 }
                 Some(rec) => {
+                    // Vor dem Anhalten: danach Verpasstes gehört nicht mehr zur Aufnahme.
+                    let gap_hint = rec.gaps.finish();
                     let mut warning = stop_gracefully(&rec.pipeline);
                     if let Some((path, plan)) = &rec.mca {
                         match omp_mxf_mca::inject::inject(path, path, plan) {
@@ -808,6 +818,9 @@ pub fn run(
                     freeze_duration(&started_at, &frozen_duration_ms);
                     *status.lock().expect("lock poisoned") = RecordStatus::Idle;
                     if let Some(w) = warning {
+                        let _ = tx.send(Event::Warning(w));
+                    }
+                    if let Some(w) = gap_hint {
                         let _ = tx.send(Event::Warning(w));
                     }
                     let _ = reply.send(Ok(()));

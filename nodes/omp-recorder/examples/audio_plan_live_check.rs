@@ -3,6 +3,8 @@
 #[path = "../src/audio_plan.rs"]
 #[allow(dead_code)]
 mod audio_plan;
+#[path = "../src/gaps.rs"]
+mod gaps;
 #[path = "../src/pipeline.rs"]
 mod pipeline;
 

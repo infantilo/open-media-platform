@@ -519,7 +519,7 @@ impl RawAudioCopy {
                                         flowed.store(true, Ordering::Relaxed);
                                         last_ok = Instant::now();
                                     } else {
-                                        port_out.rejected();
+                                        port_out.rejected(index, batch);
                                     }
                                 }
                                 Err(e) => eprintln!("omp-mediaio(rawcopy): open_samples {index} failed: {e}"),
@@ -686,7 +686,7 @@ impl RawAudioSplit {
                                             port_out[o].unit(index, batch, false);
                                             wrote = true;
                                         } else {
-                                            port_out[o].rejected();
+                                            port_out[o].rejected(index, batch);
                                         }
                                     }
                                     Err(e) => eprintln!("omp-mediaio(split): open_samples {index} (Ausgang {o}) failed: {e}"),
