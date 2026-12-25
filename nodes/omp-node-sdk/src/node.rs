@@ -925,6 +925,12 @@ pub async fn start(config: NodeConfig, store: Arc<dyn ParamStore>) -> Result<Nod
         }
         device_res.controls.push(serde_json::json!({"type": crate::ncp::CONTROL_TYPE_CONFIG, "href": format!("http://{}:{actual_port}{}/", config.host, crate::ncp::CONFIG_BASE)}));
     }
+    // IS-05 (IS-04 `controls[]`): ohne diesen Eintrag findet ein fremder Controller die Connection API nicht.
+    if !config.senders.is_empty() || !config.receivers.is_empty() {
+        for version in ["v1.1", "v1.2"] {
+            device_res.controls.push(serde_json::json!({"type": format!("urn:x-nmos:control:sr-ctrl/{version}"), "href": format!("http://{}:{actual_port}/x-nmos/connection/{version}/", config.host)}));
+        }
+    }
     device_res.controls.iter_mut().for_each(mark_authorization);
     // Optional: zusätzlicher TLS-Listener (OMP_HTTPS=1), z. B. für die Handy-Kamera-Seite.
     if crate::https::enabled() {

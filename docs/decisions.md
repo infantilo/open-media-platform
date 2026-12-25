@@ -31341,3 +31341,13 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
   bisher nur Administrator.
 - Fund: `meta.json` der Momentaufnahme enthielt Notiz und Grund ungeschwärzt (auch beim bisherigen Einfrieren) — behoben.
 - Die Übungen sind ein Python-Skript statt `.sh`.
+
+## 2026-12-25: IS-05 im Rust-SDK nach AMWA-Lauf (#38)
+
+- **Anlass:** Erster Lauf des AMWA NMOS Testing Tool (017b7d8) gegen Rust-Nodes; die CI prüfte bisher nur den Go-Testnode.
+- **Geändert (`omp-node-sdk`):** echtes `staged`/`active` mit Aktivierung sofort und geplant (202, gesperrt mit 423, abbrechbar);
+  `activation_time`; unbekannte Felder und falsche Typen → 400; Fehler als NMOS-JSON; Pfade mit und ohne Schrägstrich;
+  Sammel-Endpunkte; Auffindbarkeit auch bei reinen Empfängern; `sr-ctrl` in IS-04 `controls[]`.
+- **Verhaltensänderung:** Ein PATCH ohne `activation` merkt nur vor (IS-05). Alle eigenen Aufrufer senden `activate_immediate`.
+- **Prüfstand:** `omp-source` und `omp-viewer`, IS-05-01 (v1.2) und BCP-007-03-01 ohne Fehler; Node-API über einen lokalen
+  Stellvertreter aus der Registry (Nodes sind nur Registered Mode). Nicht in der CI; nicht alle Nodetypen einzeln geprüft.

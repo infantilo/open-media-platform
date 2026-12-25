@@ -13,9 +13,9 @@
 > transport parameters, not a proprietary transport string).
 > The official AMWA NMOS Testing Tool runs in CI against the registry and
 > the Go test node (IS-05-01: 62 passing checks on both API versions).
-> **The Rust media nodes are not covered by that run:** a first run against
-> them on 25 December 2026 found gaps in IS-04/IS-05, listed in
-> [issue 38](https://github.com/infantilo/open-media-platform/issues/38).
+> The Rust media nodes were checked by hand on 25 December 2026 (source
+> and viewer, IS-05-01 and BCP-007-03-01, no failures; a local stand-in
+> served their IS-04 Node API from the registry). That run is not in CI.
 
 ![OpenMediaPlatform Hero](docs/hero.png)
 
@@ -72,7 +72,7 @@ project](#related-project)
 | Standard | What it covers here | Verified by |
 |---|---|---|
 | AMWA NMOS IS-04 v1.3 | Discovery & registration | Official AMWA NMOS Testing Tool, in CI on every push |
-| AMWA NMOS IS-05 v1.1 + v1.2.0 | Connection management, both API versions served side by side | Official AMWA NMOS Testing Tool in CI against the Go test node — 62/62 checks. Rust media nodes: gaps found, [issue 38](https://github.com/infantilo/open-media-platform/issues/38) |
+| AMWA NMOS IS-05 v1.1 + v1.2.0 | Connection management, both API versions served side by side | Official AMWA NMOS Testing Tool in CI against the Go test node — 62/62 checks. Rust source and viewer node: IS-05-01 and BCP-007-03-01 without failures, run by hand on 25 December 2026 |
 | AMWA NMOS IS-08 | Audio channel mapping | Real `audiomixmatrix` routing over the standard API, round-trip live-verified |
 | AMWA NMOS IS-10 v1.0 / BCP-003-02 | Authorization for third-party controllers: own authorization server (client credentials, authorization code with PKCE, client registration), nodes check the tokens; **off by default** | Nodes: AMWA NMOS Testing Tool IS-12-01 and IS-14-01 with authorization on, no failures. Authorization server: own tests and an end-to-end run; **not checked with the AMWA IS-10 suite** (that suite is outdated: it still expects the password grant and old paths, not the v1.0 text) and not yet with a third-party client |
 | AMWA NMOS IS-12 v1.0.1 + MS-05-02 v1.0.0 | Device control and monitoring by third-party controllers: every SDK node serves its parameters and methods as an NMOS control model over WebSocket | AMWA NMOS Testing Tool IS-12-01: 134 passed, 0 failures (run by hand, against the example node; not in CI) |

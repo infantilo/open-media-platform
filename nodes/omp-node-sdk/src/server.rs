@@ -406,6 +406,8 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
         return json_response(status, &body);
     }
 
+    let canonical = crate::connection::canonical_path(url);
+    let url: &str = &canonical;
     if let Some((extra, more)) = store.extra_route_ext(&RouteRequest { method: method.as_str(), path: url, headers, body }) {
         let mut resp = Response::from_data(extra.body).with_status_code(extra.status).with_header(
             Header::from_bytes(&b"Content-Type"[..], extra.content_type.as_bytes()).expect("valid content-type header value"),
@@ -418,14 +420,23 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
         return resp.boxed();
     }
 
-    // Standard-IS-05-Endpunkte der MXL-Sender, wenn der Node keine eigenen hat (s. connection::default_sender_route).
-    if let Some((status, content_type, out)) = crate::connection::default_sender_route(method.as_str(), url, body) {
+    // Standard-IS-05-Endpunkte der MXL-Sender, wenn der Node keine eigenen hat (s. connection::default_route).
+    let dispatch = |path: &str, params: &[u8]| {
+        store
+            .extra_route_ext(&RouteRequest { method: "PATCH", path, headers, body: params })
+            .map(|(r, _)| r.status)
+            .or_else(|| crate::connection::default_route("PATCH", path, params, &|_, _| None).map(|(status, _, _)| status))
+    };
+    if let Some((status, content_type, out)) = crate::connection::default_route(method.as_str(), url, body, &dispatch) {
         return Response::from_data(out)
             .with_status_code(status)
             .with_header(Header::from_bytes(&b"Content-Type"[..], content_type.as_bytes()).expect("valid content-type header value"))
             .boxed();
     }
 
+    if url.starts_with("/x-nmos/") {
+        return json_response(404, &serde_json::json!({"code": 404, "error": "not found", "debug": null}));
+    }
     error_response(404, "not found")
 }
 
