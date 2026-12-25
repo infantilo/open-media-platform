@@ -18,6 +18,56 @@ use crate::timebase::DelayLine;
 /// Wie lange ohne ein einziges Grain, bis der Kopierer sich selbst als tot meldet (die Quelle ist weg oder wurde neu
 /// angelegt; der Aufrufer baut dann neu auf) — er ruft dazu `on_dead` auf.
 const STALL: Duration = Duration::from_secs(3);
+/// Abstand zwischen zwei Versuchen, den Leser neu zu öffnen ([`StallPolicy::Reopen`]).
+const REOPEN_EVERY: Duration = Duration::from_secs(1);
+
+/// Verhalten, wenn die Quelle [`STALL`] lang nichts liefert.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StallPolicy {
+    /// Als tot melden und enden; der Aufrufer baut den Zweig neu auf (oder wählt einen anderen Weg).
+    Die,
+    /// Ausgang offen halten (nachfolgende Leser behalten ihren Flow) und nur den Leser erneuern, bis wieder etwas kommt.
+    /// Tot erst, wenn die Quelle mit anderem Format neu angelegt wurde.
+    Reopen,
+}
+
+enum Stalled {
+    Keep,
+    Reopened,
+    Dead,
+}
+
+fn format_of(def: &serde_json::Value) -> [&serde_json::Value; 6] {
+    ["media_type", "frame_width", "frame_height", "grain_rate", "sample_rate", "channel_count"].map(|k| &def[k])
+}
+
+/// Behandelt eine stockende Quelle. Bei `Reopen` wird der alte Leser vorher freigegeben, sonst liefert die MXL-Instanz ihn
+/// zwischengespeichert zurück.
+fn on_stalled<R>(
+    policy: StallPolicy,
+    tried: &mut Instant,
+    reader: &mut Option<R>,
+    ctx: &MxlContext,
+    source: &str,
+    def: &serde_json::Value,
+    open: impl Fn() -> Option<R>,
+) -> Stalled {
+    if policy == StallPolicy::Die {
+        return Stalled::Dead;
+    }
+    if tried.elapsed() < REOPEN_EVERY {
+        return Stalled::Keep;
+    }
+    *tried = Instant::now();
+    drop(reader.take());
+    // Flow (noch) nicht da: weiter versuchen.
+    let Some(now) = ctx.flow_def(source).ok().and_then(|d| serde_json::from_str::<serde_json::Value>(&d).ok()) else { return Stalled::Keep };
+    if format_of(&now) != format_of(def) {
+        return Stalled::Dead;
+    }
+    *reader = open();
+    if reader.is_some() { Stalled::Reopened } else { Stalled::Keep }
+}
 
 /// Längster Latenzausgleich (Speicher: je Bild ein volles Bild).
 pub const MAX_OUTPUT_DELAY_NS: u64 = 10_000_000_000;
@@ -264,6 +314,12 @@ pub(crate) fn copy_fragments(src: (&[u8], &[u8]), dst: (&mut [u8], &mut [u8])) {
 /// Samples je Kopierschritt (10 ms bei 48 kHz) — wie die Ausgangskette der übrigen Nodes.
 const AUDIO_BATCH: usize = 480;
 
+/// Solange kein Leser offen ist: kurz warten, statt die Schleife heiß laufen zu lassen.
+fn idle_wait<T>() -> Result<T, mxl::Error> {
+    thread::sleep(Duration::from_millis(100));
+    Err(mxl::Error::Timeout)
+}
+
 pub struct RawAudioCopy {
     running: Arc<AtomicBool>,
     dead: Arc<AtomicBool>,
@@ -282,7 +338,7 @@ impl RawAudioCopy {
         flowed: Arc<AtomicBool>,
         on_dead: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<Self, String> {
-        Self::start_delayed(in_ctx, out_ctx, source_flow_id, source_def, out_flow_id, label, target, flowed, on_dead, None)
+        Self::start_delayed(in_ctx, out_ctx, source_flow_id, source_def, out_flow_id, label, target, flowed, on_dead, None, StallPolicy::Reopen)
     }
 
     /// Wie [`start`](Self::start), mit optionaler Laufzeit-Verzögerung (`AvDelay`). Ohne Steuerung oder bei Verzögerung 0
@@ -298,6 +354,7 @@ impl RawAudioCopy {
         flowed: Arc<AtomicBool>,
         on_dead: Arc<dyn Fn() + Send + Sync>,
         ctl: Option<Arc<AvDelay>>,
+        on_stall: StallPolicy,
     ) -> Result<Self, String> {
         let mut def = source_def;
         if let Some(o) = def.as_object_mut() {
@@ -319,6 +376,7 @@ impl RawAudioCopy {
         let running = Arc::new(AtomicBool::new(true));
         let dead = Arc::new(AtomicBool::new(false));
         let (run, dd) = (running.clone(), dead.clone());
+        let source = source_flow_id.to_string();
         let mut time_note = TimeNote::new(out_ctx.domain(), out_flow_id);
         let handle = thread::Builder::new()
             .name("mxl-rawcopy-a".into())
@@ -330,6 +388,9 @@ impl RawAudioCopy {
                 let mut index = now_index().saturating_sub(batch * 3);
                 let mut last_ok = Instant::now();
                 let mut cur_delay = 0.0f64;
+                let mut samples_reader = Some(samples_reader);
+                let mut tried = Instant::now();
+                let open = || in_ctx.instance().create_flow_reader(&source).and_then(|r| r.to_samples_reader()).ok();
                 // 10-ms-Blöcke: 1000 reichen für den längsten Ausgleich.
                 let mut held: DelayLine<(u64, Vec<Vec<u8>>)> = DelayLine::bounded((MAX_OUTPUT_DELAY_NS / 10_000_000) as usize + 2);
                 while run.load(Ordering::Relaxed) {
@@ -369,7 +430,7 @@ impl RawAudioCopy {
                             continue;
                         }
                         let (lo, len) = (lo_f as u64, (hi_f - lo_f) as usize + 1);
-                        match samples_reader.read_block(lo, len, wait) {
+                        match samples_reader.as_ref().map_or_else(|| idle_wait(), |r| r.read_block(lo, len, wait)) {
                             Ok(data) => {
                                 let mut channels = Vec::with_capacity(data.num_of_channels());
                                 for ch in 0..data.num_of_channels() {
@@ -416,9 +477,16 @@ impl RawAudioCopy {
                             c.audio_current.store(cur_delay.to_bits(), Ordering::Relaxed);
                         }
                         if last_ok.elapsed() > STALL {
-                            dd.store(true, Ordering::Relaxed);
-                            on_dead();
-                            break;
+                            flowed.store(false, Ordering::Relaxed);
+                            match on_stalled(on_stall, &mut tried, &mut samples_reader, &in_ctx, &source, &def, open) {
+                                Stalled::Dead => {
+                                    dd.store(true, Ordering::Relaxed);
+                                    on_dead();
+                                    break;
+                                }
+                                Stalled::Reopened => index = now_index().saturating_sub(batch * 3),
+                                Stalled::Keep => {}
+                            }
                         }
                         continue;
                     }
@@ -427,7 +495,7 @@ impl RawAudioCopy {
                     }
                     // Stationär (auch Verzögerung 0): bitgleiche Kopie, gelesen wird um die ganzzahlige Verzögerung früher.
                     let read_at = index.saturating_sub(cur_delay as u64);
-                    match samples_reader.read_block(read_at, AUDIO_BATCH, wait) {
+                    match samples_reader.as_ref().map_or_else(|| idle_wait(), |r| r.read_block(read_at, AUDIO_BATCH, wait)) {
                         Ok(data) if comp.is_zero() && held.is_empty() => {
                             // Ohne Ausgleich wie bisher: direkt von Ring zu Ring (bitgleich).
                             match samples_writer.open_block(index, AUDIO_BATCH) {
@@ -460,9 +528,16 @@ impl RawAudioCopy {
                         Err(_) => thread::sleep(Duration::from_millis(20)),
                     }
                     if last_ok.elapsed() > STALL {
-                        dd.store(true, Ordering::Relaxed);
-                        on_dead(); // den Aufrufer wecken (kein Nachsehen im Takt auf seiner Seite)
-                        break;
+                        flowed.store(false, Ordering::Relaxed);
+                        match on_stalled(on_stall, &mut tried, &mut samples_reader, &in_ctx, &source, &def, open) {
+                            Stalled::Dead => {
+                                dd.store(true, Ordering::Relaxed);
+                                on_dead(); // den Aufrufer wecken (kein Nachsehen im Takt auf seiner Seite)
+                                break;
+                            }
+                            Stalled::Reopened => index = now_index().saturating_sub(batch * 3),
+                            Stalled::Keep => {}
+                        }
                     }
                 }
             })
@@ -535,6 +610,7 @@ impl RawAudioSplit {
         flowed: Arc<AtomicBool>,
         on_dead: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<Self, String> {
+        let on_stall = StallPolicy::Reopen;
         if outputs.is_empty() {
             return Err("keine Ausgänge".into());
         }
@@ -557,6 +633,7 @@ impl RawAudioSplit {
             .create_flow_reader(source_flow_id)
             .and_then(|r| r.to_samples_reader())
             .map_err(|e| format!("create_flow_reader({source_flow_id}): {e}"))?;
+        let (source, def) = (source_flow_id.to_string(), source_def.clone());
         let map = Arc::new(std::sync::RwLock::new(outputs.iter().map(|o| o.channels.clone()).collect::<Vec<_>>()));
         let running = Arc::new(AtomicBool::new(true));
         let dead = Arc::new(AtomicBool::new(false));
@@ -570,8 +647,11 @@ impl RawAudioSplit {
                 let batch = AUDIO_BATCH as u64;
                 let mut index = now_index().saturating_sub(batch * 3);
                 let mut last_ok = Instant::now();
+                let mut samples_reader = Some(samples_reader);
+                let mut tried = Instant::now();
+                let open = || in_ctx.instance().create_flow_reader(&source).and_then(|r| r.to_samples_reader()).ok();
                 while run.load(Ordering::Relaxed) {
-                    match samples_reader.read_block(index, AUDIO_BATCH, READ_TIMEOUT) {
+                    match samples_reader.as_ref().map_or_else(|| idle_wait(), |r| r.read_block(index, AUDIO_BATCH, READ_TIMEOUT)) {
                         Ok(data) => {
                             let channels = mp.read().map(|g| g.clone()).unwrap_or_default();
                             let mut wrote = false;
@@ -602,9 +682,16 @@ impl RawAudioSplit {
                         Err(_) => thread::sleep(Duration::from_millis(20)),
                     }
                     if last_ok.elapsed() > STALL {
-                        dd.store(true, Ordering::Relaxed);
-                        on_dead();
-                        break;
+                        flowed.store(false, Ordering::Relaxed);
+                        match on_stalled(on_stall, &mut tried, &mut samples_reader, &in_ctx, &source, &def, open) {
+                            Stalled::Dead => {
+                                dd.store(true, Ordering::Relaxed);
+                                on_dead();
+                                break;
+                            }
+                            Stalled::Reopened => index = now_index().saturating_sub(batch * 3),
+                            Stalled::Keep => {}
+                        }
                     }
                 }
             })
@@ -750,7 +837,7 @@ impl RawVideoCopy {
         flowed: Arc<AtomicBool>,
         on_dead: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<Self, String> {
-        Self::start_delayed(in_ctx, out_ctx, source_flow_id, source_def, out_flow_id, label, target, flowed, on_dead, None)
+        Self::start_delayed(in_ctx, out_ctx, source_flow_id, source_def, out_flow_id, label, target, flowed, on_dead, None, StallPolicy::Reopen)
     }
 
     /// Wie [`start`](Self::start), mit optionaler Bildverzögerung in ganzen Bildern (lokaler Ring, `AvDelay`).
@@ -765,8 +852,9 @@ impl RawVideoCopy {
         flowed: Arc<AtomicBool>,
         on_dead: Arc<dyn Fn() + Send + Sync>,
         ctl: Option<Arc<AvDelay>>,
+        on_stall: StallPolicy,
     ) -> Result<Self, String> {
-        Self::start_transformed(in_ctx, out_ctx, source_flow_id, source_def, out_flow_id, label, target, flowed, on_dead, ctl, None)
+        Self::start_transformed(in_ctx, out_ctx, source_flow_id, source_def, out_flow_id, label, target, flowed, on_dead, ctl, None, on_stall)
     }
 
     /// Wie [`start_delayed`](Self::start_delayed), aber jedes Bild läuft durch `transform` (gleiches Format, gleicher Index). Kommt
@@ -783,6 +871,7 @@ impl RawVideoCopy {
         on_dead: Arc<dyn Fn() + Send + Sync>,
         ctl: Option<Arc<AvDelay>>,
         mut transform: Option<VideoTransform>,
+        on_stall: StallPolicy,
     ) -> Result<Self, String> {
         let mut def = source_def;
         if let Some(o) = def.as_object_mut() {
@@ -810,6 +899,7 @@ impl RawVideoCopy {
         let running = Arc::new(AtomicBool::new(true));
         let dead = Arc::new(AtomicBool::new(false));
         let (run, dd) = (running.clone(), dead.clone());
+        let source = source_flow_id.to_string();
         let mut time_note = TimeNote::new(out_ctx.domain(), out_flow_id);
         let handle = thread::Builder::new()
             .name("mxl-rawcopy".into())
@@ -824,6 +914,9 @@ impl RawVideoCopy {
                 // Zwei Bilder hinter der Uhr beginnen: die Quelle hat dort sicher fertig geschrieben.
                 let mut index = now_index().saturating_sub(2);
                 let mut last_ok = Instant::now();
+                let mut grain_reader = Some(grain_reader);
+                let mut tried = Instant::now();
+                let open = || in_ctx.instance().create_flow_reader(&source).and_then(|r| r.to_grain_reader()).ok();
                 let mut ring: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
                 let mut held: DelayLine<(u64, Vec<u8>)> = DelayLine::bounded(crate::timebase::MAX_DELAY_STEPS as usize * 4);
                 while run.load(Ordering::Relaxed) {
@@ -836,7 +929,8 @@ impl RawVideoCopy {
                     // Blockierend: der Aufruf kehrt zurück, sobald der Schreiber das Grain fertig committet hat (Futex), oder
                     // nach dem Timeout — kein Nachsehen im Takt. Gemessen (blocking_read_probe, MXL 1.1.0 GA): auch mit 8
                     // Lesern und ständigem Öffnen/Schließen kein Hängen über das Timeout hinaus.
-                    match grain_reader.get_complete_grain(index, read_wait(&held)) {
+                    let wait = read_wait(&held);
+                    match grain_reader.as_ref().map_or_else(|| idle_wait(), |r| r.get_complete_grain(index, wait)) {
                         // Vom Schreiber ausgelassener Index: nichts zu kopieren.
                         Ok(g) if g.index == index && crate::mxl::grain_invalid(g.flags) => index += 1,
                         Ok(g) if g.index == index => {
@@ -889,9 +983,16 @@ impl RawVideoCopy {
                         Err(_) => thread::sleep(Duration::from_millis(20)),
                     }
                     if last_ok.elapsed() > STALL {
-                        dd.store(true, Ordering::Relaxed);
-                        on_dead(); // den Aufrufer wecken (kein Nachsehen im Takt auf seiner Seite)
-                        break;
+                        flowed.store(false, Ordering::Relaxed);
+                        match on_stalled(on_stall, &mut tried, &mut grain_reader, &in_ctx, &source, &def, open) {
+                            Stalled::Dead => {
+                                dd.store(true, Ordering::Relaxed);
+                                on_dead(); // den Aufrufer wecken (kein Nachsehen im Takt auf seiner Seite)
+                                break;
+                            }
+                            Stalled::Reopened => index = now_index().saturating_sub(2),
+                            Stalled::Keep => {}
+                        }
                     }
                 }
             })

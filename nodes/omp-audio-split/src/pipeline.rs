@@ -222,7 +222,8 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, shutdown: Arc<AtomicBool>
                     }
                 }
             }
-            Ok(Command::SourceLost) | Ok(Command::DomainChanged) => {
+            // Auch im 2-s-Takt: eine Pause oder ein schneller Neustart der Quelle ändert am Domain-Verzeichnis nichts mehr.
+            Ok(Command::SourceLost) | Ok(Command::DomainChanged) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 if split.as_ref().is_some_and(RawAudioSplit::is_dead) {
                     eprintln!("omp-audio-split: Tonquelle liefert nichts mehr — verbinde neu");
                     split = None;
@@ -234,7 +235,6 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, shutdown: Arc<AtomicBool>
                     retry = false;
                 }
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }

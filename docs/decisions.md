@@ -31277,3 +31277,13 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
 - **Geprüft:** Einheitentests, Rechnen mit Fotos vor Grünwand und ohne Wand (Ergebnis angesehen), Lauf mit MXL in eigener Domain bis 1080p50,
   Node-Vertrag, Bedienfeld in Chromium mit nachgebildetem Orchestrator. **Nicht geprüft:** laufender Stack, echte Kamera, echter FreeD-Sender, bewegte Personen,
   Dauerlauf, Offline-Paket. Messwerte: `docs/entwuerfe/ENTWURF-VIRTUELLES-STUDIO.md`.
+
+## 2026-12-25 — Stockende Quelle: Ausgang offen halten, Leser erneuern (Messtechnik 0.1/0.2)
+
+- **Fund (im Test nachgestellt):** MXL-Brücke, A/V-Delay mit eigener Zieldomain und Monitor-Eingänge blieben nach einer Pause
+  oder einem schnellen Neustart der Quelle dauerhaft stehen: der Neuversuch hing an einer Änderung im Domain-Verzeichnis, die
+  dabei nicht mehr kommt. Die Tonmatrix öffnete ihren Leser nie neu.
+- **Entscheidung:** `StallPolicy::Reopen` in `rawcopy.rs`: nach 3 s ohne Daten wird nur der Leser jede Sekunde neu geöffnet, der
+  Ausgangs-Flow bleibt. Tot ist der Kopierer erst bei geändertem Format. Der Normalizer behält `Die` (eigene Logik). Zusätzlich
+  versuchen die Nodes im 2-s-Takt offene Verbindungen erneut.
+- **Prüfung:** `cargo test -p omp-mxl-bridge -- --ignored live_`, `-p omp-mediaio --features mxl -- --ignored live_input_survives`.

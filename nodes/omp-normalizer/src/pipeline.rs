@@ -364,6 +364,7 @@ fn connect_video(
             Arc::new(AtomicBool::new(false)),
             wake.clone(),
             Some(shared.delay.clone()),
+            omp_mediaio::rawcopy::StallPolicy::Die,
         )
         .map_err(|e| format!("Kopierer: {e}"))?;
         info.state = "copy";
@@ -662,6 +663,7 @@ fn connect_audio(
             Arc::new(AtomicBool::new(false)),
             wake.clone(),
             Some(shared.delay.clone()),
+            omp_mediaio::rawcopy::StallPolicy::Die,
         )
         .map_err(|e| format!("Kopierer: {e}"))?;
         info.state = "copy";

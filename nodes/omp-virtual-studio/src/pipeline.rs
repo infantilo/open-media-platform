@@ -158,6 +158,7 @@ fn connect_video(
         wake.clone(),
         Some(config.delay.clone()),
         Some(transform),
+        omp_mediaio::rawcopy::StallPolicy::Reopen,
     )
     .map_err(|e| format!("Kopierer: {e}"))?;
     set_mode("aktiv".to_string());
@@ -197,6 +198,7 @@ fn connect_audio(
         flowed,
         wake.clone(),
         Some(config.delay.clone()),
+        omp_mediaio::rawcopy::StallPolicy::Reopen,
     )
     .map_err(|e| format!("Kopierer: {e}"))?;
     set_mode("aktiv".to_string());
@@ -458,7 +460,8 @@ pub fn run(
                 }
             }
             // Ein Flow wurde angelegt oder entfernt: offene Verbindungen erneut versuchen (inotify, kein Nachsehen im Takt).
-            Ok(Command::DomainChanged) => {
+            // Auch im 2-s-Takt: eine Pause oder ein schneller Neustart der Quelle ändert am Domain-Verzeichnis nichts mehr.
+            Ok(Command::DomainChanged) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 for (slot, screen) in screens.iter_mut().enumerate() {
                     if let Some(message) = screen.open(&ctx, &config.shared, slot, &wake) {
                         let _ = tx.send(Event::Input(2 + slot, message));
@@ -505,8 +508,6 @@ pub fn run(
                 screens[slot] = ScreenInput::default();
                 let _ = tx.send(Event::Input(2 + slot, None));
             }
-            // Nur der Herzschlag (Schleifenanfang): nichts zu tun, kein Nachsehen.
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }

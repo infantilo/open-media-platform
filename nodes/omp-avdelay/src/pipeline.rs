@@ -137,6 +137,7 @@ fn connect_video(
         flowed,
         wake.clone(),
         Some(config.delay.clone()),
+        omp_mediaio::rawcopy::StallPolicy::Reopen,
     )
     .map_err(|e| format!("Kopierer: {e}"))?;
     set_mode("direkt kopiert".to_string());
@@ -177,6 +178,7 @@ fn connect_audio(
         flowed,
         wake.clone(),
         Some(config.delay.clone()),
+        omp_mediaio::rawcopy::StallPolicy::Reopen,
     )
     .map_err(|e| format!("Kopierer: {e}"))?;
     set_mode("direkt kopiert".to_string());
@@ -327,7 +329,8 @@ pub fn run(
                 }
 }
             // Ein Flow wurde angelegt oder entfernt: offene Verbindungen erneut versuchen (inotify, kein Nachsehen im Takt).
-            Ok(Command::DomainChanged) => {
+            // Auch im 2-s-Takt: eine Pause oder ein schneller Neustart der Quelle ändert am Domain-Verzeichnis nichts mehr.
+            Ok(Command::DomainChanged) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 // Ein Kopierer, dessen Quelle verschwand (neu angelegt/gestoppt), baut sich neu auf.
                 if video.as_ref().is_some_and(RawVideoCopy::is_dead) {
                     eprintln!("omp-avdelay: Videoquelle liefert keine Bilder mehr — verbinde neu");
@@ -357,8 +360,6 @@ pub fn run(
                     retry_audio = None;
                 }
             }
-            // Nur der Herzschlag (Schleifenanfang): nichts zu tun, kein Nachsehen.
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }

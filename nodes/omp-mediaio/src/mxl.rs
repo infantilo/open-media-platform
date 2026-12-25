@@ -226,7 +226,7 @@ fn strict_origin_labels() -> bool {
 }
 
 /// Grain, das der Schreiber nie befüllt hat (Index übersprungen): Nutzdaten stammen von früher.
-pub(crate) fn grain_invalid(flags: u32) -> bool {
+pub fn grain_invalid(flags: u32) -> bool {
     flags & mxl_sys::MXL_GRAIN_FLAG_INVALID != 0
 }
 

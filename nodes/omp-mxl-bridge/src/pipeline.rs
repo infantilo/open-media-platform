@@ -519,7 +519,8 @@ pub fn run(
                 }
 }
             // Ein Flow wurde angelegt oder entfernt: offene Verbindungen erneut versuchen (inotify, kein Nachsehen im Takt).
-            Ok(Command::DomainChanged) => {
+            // Auch im 2-s-Takt: eine Pause oder ein schneller Neustart der Quelle ändert am Domain-Verzeichnis nichts mehr.
+            Ok(Command::DomainChanged) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 // Ein Kopierer, dessen Quelle verschwand (neu angelegt/gestoppt), baut sich neu auf.
                 if video.as_ref().is_some_and(VideoBranch::is_dead) {
                     eprintln!("omp-mxl-bridge: Videoquelle liefert keine Bilder mehr — verbinde neu");
@@ -549,8 +550,6 @@ pub fn run(
                     retry_audio = None;
                 }
             }
-            // Nur der Herzschlag (Schleifenanfang): nichts zu tun, kein Nachsehen.
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
@@ -558,5 +557,144 @@ pub fn run(
     drop(audio);
     if let Some(w) = watcher {
         let _ = w.join();
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    //! Wiederverbinden mit echtem MXL (`source deploy/dev/mxl.env`), 320×180 bei 25/s:
+    //! `cargo test -p omp-mxl-bridge -- --ignored --nocapture --test-threads=1 live_`.
+    use super::*;
+    use omp_mediaio::mxl::MxlVideoOutput;
+    use std::sync::atomic::AtomicU64;
+
+    const SRC: &str = "11111111-1111-4111-8111-111111111111";
+    const OUT: &str = "22222222-2222-4222-8222-222222222222";
+    const AUDIO_OUT: &str = "33333333-3333-4333-8333-333333333333";
+
+    /// Testquelle in `ctx`; beim Verwerfen wird ihr Flow gelöscht.
+    struct Source(gst::Pipeline, Option<MxlVideoOutput>);
+    impl Drop for Source {
+        fn drop(&mut self) {
+            let _ = self.0.set_state(gst::State::Null);
+            self.1 = None;
+        }
+    }
+    fn source(ctx: &Arc<MxlContext>) -> Source {
+        let pl = gst::Pipeline::new();
+        let src = gst::ElementFactory::make("videotestsrc").property("is-live", true).property_from_str("pattern", "ball").build().unwrap();
+        let caps = gst::ElementFactory::make("capsfilter")
+            .property("caps", gst::Caps::builder("video/x-raw").field("width", 320i32).field("height", 180i32).field("framerate", gst::Fraction::new(25, 1)).build())
+            .build()
+            .unwrap();
+        pl.add_many([&src, &caps]).unwrap();
+        gst::Element::link_many([&src, &caps]).unwrap();
+        let out = MxlVideoOutput::new(&pl, &caps, ctx.clone(), SRC, "test-src", 320, 180, 25, 1, Arc::new(AtomicU64::new(0))).unwrap();
+        out.set_active(true);
+        pl.set_state(gst::State::Playing).unwrap();
+        Source(pl, Some(out))
+    }
+
+    /// Kommen am Ausgang innerhalb von `secs` wieder neue Bilder an?
+    fn moving(dir: &str, secs: u64) -> bool {
+        let ctx = MxlContext::new(dir).unwrap();
+        let end = std::time::Instant::now() + Duration::from_secs(secs);
+        let mut good = 0;
+        while std::time::Instant::now() < end {
+            let idx = ctx.ns_to_index(ctx.now_ns(), 25, 1).unwrap() - 3;
+            let fresh = ctx
+                .instance()
+                .create_flow_reader(OUT)
+                .and_then(|r| r.to_grain_reader())
+                .ok()
+                .and_then(|r| r.get_complete_grain(idx, Duration::from_millis(80)).ok().map(|g| g.index == idx && !omp_mediaio::mxl::grain_invalid(g.flags)))
+                .unwrap_or(false);
+            good = if fresh { good + 1 } else { 0 };
+            if good >= 5 {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        false
+    }
+
+    struct Bridge {
+        shutdown: Arc<AtomicBool>,
+        handle: PipelineHandle,
+        thread: Option<std::thread::JoinHandle<()>>,
+        dirs: [String; 2],
+        ctx: Arc<MxlContext>,
+    }
+    impl Drop for Bridge {
+        fn drop(&mut self) {
+            self.shutdown.store(true, Ordering::Relaxed);
+            let _ = self.thread.take().map(|t| t.join());
+            for d in &self.dirs {
+                let _ = std::fs::remove_dir_all(d);
+            }
+        }
+    }
+
+    fn bridge(tag: &str) -> Bridge {
+        gst::init().unwrap();
+        let dirs = ["in", "out"].map(|d| format!("/dev/shm/omp-bridge-test-{}-{tag}-{d}", std::process::id()));
+        for d in &dirs {
+            let _ = std::fs::remove_dir_all(d);
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let cfg = Config {
+            in_domain: dirs[0].clone(),
+            out_domain: dirs[1].clone(),
+            video_flow_id: OUT.into(),
+            audio_flow_id: AUDIO_OUT.into(),
+            label: "bridge-test".into(),
+            width: 320,
+            height: 180,
+            framerate_numerator: 25,
+            framerate_denominator: 1,
+            audio_channels: 2,
+            convert: false,
+            rate_mode: omp_mediaio::framerate::RateMode::Videorate,
+        };
+        let ctx = Arc::new(MxlContext::new(&dirs[0]).unwrap());
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (ready_tx, ready_rx) = oneshot::channel();
+        let (sd, hb) = (shutdown.clone(), Arc::new(AtomicU64::new(0)));
+        let thread = Some(std::thread::spawn(move || run(cfg, tx, sd, ready_tx, hb)));
+        let handle = ready_rx.blocking_recv().unwrap().unwrap();
+        Bridge { shutdown, handle, thread, dirs, ctx }
+    }
+
+    #[test]
+    #[ignore = "braucht die MXL-Laufzeit"]
+    fn live_source_pauses_and_continues() {
+        let b = bridge("pause");
+        let src = source(&b.ctx);
+        std::thread::sleep(Duration::from_millis(500));
+        b.handle.connect_video(SRC.into());
+        assert!(moving(&b.dirs[1], 6), "läuft nicht an");
+        let inode = || std::fs::metadata(format!("{}/{OUT}.mxl-flow", b.dirs[1])).map(|m| std::os::unix::fs::MetadataExt::ino(&m)).unwrap();
+        let before = inode();
+        src.1.as_ref().unwrap().set_active(false);
+        std::thread::sleep(Duration::from_secs(6));
+        assert_eq!(inode(), before, "Ausgangs-Flow wurde in der Pause neu angelegt");
+        src.1.as_ref().unwrap().set_active(true);
+        assert!(moving(&b.dirs[1], 6), "nach der Pause kein Bild");
+    }
+
+    #[test]
+    #[ignore = "braucht die MXL-Laufzeit"]
+    fn live_source_restarts_quickly() {
+        let b = bridge("restart");
+        let src = source(&b.ctx);
+        std::thread::sleep(Duration::from_millis(500));
+        b.handle.connect_video(SRC.into());
+        assert!(moving(&b.dirs[1], 6), "läuft nicht an");
+        drop(src);
+        std::thread::sleep(Duration::from_millis(300));
+        let _src = source(&b.ctx);
+        std::thread::sleep(Duration::from_secs(5));
+        assert!(moving(&b.dirs[1], 6), "nach dem Neustart kein Bild");
     }
 }

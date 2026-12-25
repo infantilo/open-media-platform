@@ -26,6 +26,9 @@ const MARGIN_BLOCKS: u64 = 1;
 const INPUT_WAIT: Duration = Duration::from_millis(4);
 /// Ein Eingang gilt als ohne Signal, wenn so lange kein Block kam.
 const INPUT_LIVE: Duration = Duration::from_millis(500);
+/// So lange ohne Block, dann wird der Leser verworfen und neu geöffnet (danach alle [`INPUT_RETRY`]).
+const INPUT_REOPEN: std::time::Duration = std::time::Duration::from_secs(3);
+const INPUT_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Ein Ausgang, wie er gerade im MXL-Raum liegt.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,7 +77,11 @@ struct Writer {
 }
 
 struct Reader {
-    reader: mxl::SamplesReader,
+    /// `None`: seit [`INPUT_REOPEN`] nichts mehr gelesen, der Leser wartet auf ein neues Öffnen.
+    reader: Option<mxl::SamplesReader>,
+    flow_id: String,
+    /// Letzter Block bzw. letzter Öffnungsversuch.
+    since: std::cell::Cell<std::time::Instant>,
     channels: u32,
     last_ok: std::cell::Cell<Option<std::time::Instant>>,
 }
@@ -223,14 +230,24 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
             continue;
         }
 
+        // Ein Leser überlebt die Neuanlage seines Flows nicht (schneller Neustart der Quelle): neu öffnen. Den alten vorher
+        // freigeben, sonst liefert die MXL-Instanz ihn zwischengespeichert zurück.
+        for rd in readers.values_mut() {
+            if rd.since.get().elapsed() > if rd.reader.is_some() { INPUT_REOPEN } else { INPUT_RETRY } {
+                rd.reader = None;
+                rd.reader = in_ctx.instance().create_flow_reader(&rd.flow_id).and_then(|r| r.to_samples_reader()).ok();
+                rd.since.set(std::time::Instant::now());
+            }
+        }
         // Eingangsblöcke holen: je Eingang Some(Daten) oder None (Stille).
         let order: Vec<&String> = plan.inputs.iter().collect();
         let datas: Vec<Option<_>> = order
             .iter()
             .map(|id| {
                 let rd = readers.get(*id)?;
-                match rd.reader.read_block(index, AUDIO_BATCH, INPUT_WAIT) {
+                match rd.reader.as_ref()?.read_block(index, AUDIO_BATCH, INPUT_WAIT) {
                     Ok(d) => {
+                        rd.since.set(std::time::Instant::now());
                         rd.last_ok.set(Some(std::time::Instant::now()));
                         Some(d)
                     }
@@ -337,7 +354,7 @@ fn connect(readers: &mut HashMap<String, Reader>, config: &Config, ctx: &Arc<Mxl
     let def = ctx.flow_def(flow_id).map_err(|e| format!("Quelle {flow_id}: {e}"))?;
     let (_, channels) = check_split_source(&def, rate, port.channels.len() as u32).map_err(|e| format!("Eingang „{}“: {e}", port.name))?;
     let reader = ctx.instance().create_flow_reader(flow_id).and_then(|r| r.to_samples_reader()).map_err(|e| format!("Eingang „{}“: {e}", port.name))?;
-    readers.insert(input.to_string(), Reader { reader, channels, last_ok: std::cell::Cell::new(None) });
+    readers.insert(input.to_string(), Reader { reader: Some(reader), flow_id: flow_id.to_string(), since: std::cell::Cell::new(std::time::Instant::now()), channels, last_ok: std::cell::Cell::new(None) });
     Ok(())
 }
 
@@ -453,6 +470,65 @@ mod tests {
         drop(m);
         stop.store(true, Ordering::Relaxed);
         let _ = (f1.join(), f2.join());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Die Quelle wird neu angelegt (Node-Neustart): der Eingang liest danach wieder, ohne neu verbunden zu werden.
+    #[test]
+    #[ignore = "braucht die MXL-Laufzeit (libmxl, siehe deploy/dev/mxl.env)"]
+    fn live_input_survives_source_restart() {
+        let dir = format!("/dev/shm/omp-matrix-re-{}", std::process::id());
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = Arc::new(MxlContext::new(&dir).unwrap());
+        const SRC: &str = "00000000-0000-4000-8000-0000000000e1";
+        let feed = |value: f32, stop: Arc<AtomicBool>| {
+            let c = ctx.clone();
+            let (w, _, _) = c.instance().create_flow_writer(&crate::mxl::audio_flow_def(SRC, "quelle", 48000, 1), None).unwrap();
+            let writer = w.to_samples_writer().unwrap();
+            thread::spawn(move || {
+                let mut idx = c.ns_to_index(c.now_ns(), 48000, 1).unwrap().saturating_sub(AUDIO_BATCH as u64 * 6);
+                while !stop.load(Ordering::Relaxed) {
+                    if let Ok(mut a) = writer.open_block(idx, AUDIO_BATCH) {
+                        if let Ok(dst) = a.channel_data_mut(0) {
+                            copy_fragments((&(0..AUDIO_BATCH).flat_map(|_| value.to_le_bytes()).collect::<Vec<u8>>(), &[]), dst);
+                        }
+                        let _ = a.commit();
+                    }
+                    idx += AUDIO_BATCH as u64;
+                    while c.ns_to_index(c.now_ns(), 48000, 1).unwrap() + (AUDIO_BATCH as u64) < idx {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                }
+            })
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let first = feed(0.25, stop.clone());
+        thread::sleep(Duration::from_millis(300));
+        let m = RawAudioMatrix::start(ctx.clone(), ctx.clone(), 48000, "Test".into());
+        let outs = m.set_config(Config { inputs: vec![port("i", "Ein", 1)], outputs: vec![port("o", "Aus", 1)], routes: vec![route("o", 1, "i", 1, None)] }).unwrap();
+        m.connect_input("i", Some(SRC.into())).unwrap();
+        let hears = |value: f32, secs: u64| {
+            let end = std::time::Instant::now() + Duration::from_secs(secs);
+            while std::time::Instant::now() < end {
+                thread::sleep(Duration::from_millis(100));
+                let Ok(r) = ctx.instance().create_flow_reader(&outs[0].flow_id).and_then(|r| r.to_samples_reader()) else { continue };
+                let index = ctx.ns_to_index(ctx.now_ns(), 48000, 1).unwrap().saturating_sub(AUDIO_BATCH as u64 * 3);
+                if r.read_block(index, AUDIO_BATCH, Duration::from_millis(200)).is_ok_and(|d| (read_f32(d.channel_data(0).unwrap())[10] - value).abs() < 1e-4) {
+                    return true;
+                }
+            }
+            false
+        };
+        assert!(hears(0.25, 5), "läuft nicht an");
+        stop.store(true, Ordering::Relaxed);
+        let _ = first.join();
+        let stop = Arc::new(AtomicBool::new(false));
+        let second = feed(0.5, stop.clone());
+        assert!(hears(0.5, 10), "nach der Neuanlage kein Ton");
+        drop(m);
+        stop.store(true, Ordering::Relaxed);
+        let _ = second.join();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
