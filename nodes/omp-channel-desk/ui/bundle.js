@@ -1190,7 +1190,7 @@ var de = {
   "flow.010533": "Bearbeiten (live): {p0}",
   "flow.f3e350": "Bearbeiten: {p0}",
   "flow.arrangeOptimal": "Optimal anordnen",
-  "flow.arrangeOptimalTitle": "Verbundene Kacheln nach Signalfluss, unverbundene als Raster (Ordner, gest\xF6rte, laufende zuerst); in der Host- und Domain-Ansicht je Zone ohne L\xFCcken, Unverbundene nebeneinander. Danach wird eingepasst.",
+  "flow.arrangeOptimalTitle": "Verbundene Kacheln nach Signalfluss, unverbundene als Raster (Ordner, gest\xF6rte, laufende zuerst); in der Host- und Domain-Ansicht je Zone ebenso, die Zone wird bei Bedarf breiter. Danach wird eingepasst.",
   "folder.manage": "Ordner \u2026",
   "folder.rename": "Umbenennen",
   "folder.dissolve": "Ordner aufl\xF6sen",
@@ -5327,7 +5327,7 @@ var en = {
   "flow.010533": "Edit (live): {p0}",
   "flow.f3e350": "Edit: {p0}",
   "flow.arrangeOptimal": "Arrange optimally",
-  "flow.arrangeOptimalTitle": "Connected tiles by signal flow, unconnected ones as a grid (folders, disturbed and running first); in the host and domain view each zone without gaps, unconnected tiles side by side. Then fit to view.",
+  "flow.arrangeOptimalTitle": "Connected tiles by signal flow, unconnected ones as a grid (folders, disturbed and running first); the same within each zone of the host and domain view, widening the zone if needed. Then fit to view.",
   "folder.manage": "Folders \u2026",
   "folder.rename": "Rename",
   "folder.dissolve": "Dissolve folder",
@@ -8938,6 +8938,7 @@ async function mountIsolated(container, apiBase) {
   }, 1e3);
   return new Promise((resolve) => {
     let settled = false;
+    const giveUp = () => resolve(!frame.isConnected ? frame : strict ? blocked() : null);
     const onMessage = (ev) => {
       if (!frame.isConnected) {
         removeEventListener("message", onMessage);
@@ -8957,8 +8958,8 @@ async function mountIsolated(container, apiBase) {
       } else if (m.type === "error" && !settled) {
         settled = true;
         removeEventListener("message", onMessage);
+        giveUp();
         frame.remove();
-        resolve(strict ? blocked() : null);
       }
     };
     addEventListener("message", onMessage);
@@ -8966,14 +8967,15 @@ async function mountIsolated(container, apiBase) {
       if (!settled) {
         settled = true;
         removeEventListener("message", onMessage);
+        giveUp();
         frame.remove();
-        resolve(strict ? blocked() : null);
       }
     }, 15e3);
   });
 }
 async function mountUIBundleEl(container, apiBase) {
   const isolated = await mountIsolated(container, apiBase);
+  if (isolated && !isolated.isConnected) return isolated;
   if (isolated) {
     watchAvailability(container, isolated, apiBase);
     return isolated;

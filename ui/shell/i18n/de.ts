@@ -1039,7 +1039,7 @@ export const de = {
   "flow.010533": "Bearbeiten (live): {p0}",
   "flow.f3e350": "Bearbeiten: {p0}",
   "flow.arrangeOptimal": "Optimal anordnen",
-  "flow.arrangeOptimalTitle": "Verbundene Kacheln nach Signalfluss, unverbundene als Raster (Ordner, gestörte, laufende zuerst); in der Host- und Domain-Ansicht je Zone ohne Lücken, Unverbundene nebeneinander. Danach wird eingepasst.",
+  "flow.arrangeOptimalTitle": "Verbundene Kacheln nach Signalfluss, unverbundene als Raster (Ordner, gestörte, laufende zuerst); in der Host- und Domain-Ansicht je Zone ebenso, die Zone wird bei Bedarf breiter. Danach wird eingepasst.",
   "folder.manage": "Ordner …",
   "folder.rename": "Umbenennen",
   "folder.dissolve": "Ordner auflösen",

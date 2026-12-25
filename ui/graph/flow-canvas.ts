@@ -136,6 +136,7 @@ const WORKFLOW_BAND_PAD = 10;
 const WORKFLOW_BAND_COLUMN_GAP = 20;
 // Rand des Rasters unverbundener Kacheln; über 12, sonst rückt #arrangeIntoLanes die linke Spalte als „klebt am Rand“ zur Mitte.
 const ZONE_GRID_PAD = 20;
+const ZONE_STAGE_GAP = 60; // Abstand zwischen zwei Verarbeitungsstufen, Platz für die Leitungen
 // Kachelraster des Unterbereichs: so viele Spalten, wie die Lane breit ist.
 function workflowBand(workflows: WorkflowSummary[], laneWidth: number) {
   return bandLayout(workflows.map(workflowTileHeight), laneWidth - 2 * WORKFLOW_BAND_PAD, NODE_WIDTH, WORKFLOW_BAND_COLUMN_GAP, WORKFLOW_BAND_ROW_GAP);
@@ -4285,16 +4286,28 @@ export class FlowCanvas extends HTMLElement {
     this.#applyAutoArrange([...workflowIds, ...tileIds], nodes, edges);
   }
 
-  // Auto-Anordnen in der Zonenansicht: jede Zone für sich. Verbundene Kacheln stehen mittig untereinander, nach Signalfluss
-  // geordnet (Quellen oben, in der Domain-Ansicht zusätzlich nach Host gruppiert), mit Platz für die Reiter über jeder Kachel
-  // und unterhalb des Workflow-Bandes der Zone. Unverbundene folgen darunter nebeneinander als Raster (bis vier Spalten); die
-  // Zone wird dafür bei Bedarf breiter.
+  // Auto-Anordnen in der Zonenansicht: jede Zone für sich. Verbundene Kacheln stehen nebeneinander in Flussrichtung (Quellen
+  // links, je Verarbeitungsstufe eine Spalte), mit Platz für die Reiter über jeder Kachel und unterhalb des Workflow-Bandes der
+  // Zone. Unverbundene folgen darunter als Raster (bis vier Spalten); die Zone wird dafür bei Bedarf breiter.
   #autoArrangeZones() {
     const tiles = this.#rootZoneTiles();
     const linked = new Set(this.#edgesAmongTiles(new Set(tiles.map((t) => t.id))).flatMap((e) => e.from === e.to ? [] : [e.from, e.to]));
     const inZone = (zoneId: string) => tiles.filter((t) => this.#zoneIdForTile(t) === zoneId);
     const columnsWidth = (n: number) => n * NODE_WIDTH + (n - 1) * WORKFLOW_BAND_COLUMN_GAP;
     const looseColumns = new Map<string, number>();
+    const heightOf = (t: TileSpec) => this.#tileHeightById.get(t.id) ?? nodeHeight(t.inputs.length, t.outputs.length);
+    // Verbundene Kacheln einer Zone, je Verarbeitungsstufe eine Spalte (Stufen ohne Kachel dieser Zone entfallen).
+    const stages = (members: TileSpec[]): TileSpec[][] => {
+      const own = members.filter((t) => linked.has(t.id));
+      const flow = arrangeByFlow(own.map((t) => ({ id: t.id, width: NODE_WIDTH, height: heightOf(t) })), this.#edgesAmongTiles(new Set(own.map((t) => t.id))));
+      return [...new Set(own.map((t) => flow[t.id].x))].sort((a, b) => a - b).map((x) =>
+        own.filter((t) => flow[t.id].x === x).sort((a, b) =>
+          (this.#zoneMode === "domain" ? this.#hostLabelForTileId(a.id).localeCompare(this.#hostLabelForTileId(b.id)) : 0) ||
+          a.id.localeCompare(b.id)
+        )
+      );
+    };
+    const stagesWidth = (n: number) => n * NODE_WIDTH + (n - 1) * ZONE_STAGE_GAP;
     // Zonen mit vielen Workflows oder unverbundenen Kacheln so weit verbreitern, dass es mehrspaltig wird (nie schmaler als gewählt).
     for (const zone of this.#hostZones(tiles)) {
       const loose = inZone(zone.id).filter((t) => !linked.has(t.id)).length;
@@ -4305,6 +4318,7 @@ export class FlowCanvas extends HTMLElement {
       const needed = Math.max(
         workflows > 1 ? columnsWidth(workflows) + 2 * WORKFLOW_BAND_PAD : 0,
         grid > 1 ? columnsWidth(grid) + 2 * ZONE_GRID_PAD : 0,
+        stages(inZone(zone.id)).length > 1 ? stagesWidth(stages(inZone(zone.id)).length) + 2 * ZONE_GRID_PAD : 0,
       );
       if (needed > this.#laneWidth(zone.id)) this.#hostZoneWidths = { ...this.#hostZoneWidths, [zone.id]: needed };
     }
@@ -4315,30 +4329,27 @@ export class FlowCanvas extends HTMLElement {
       if (laneX === undefined) continue;
       const members = inZone(zone.id);
       if (members.length === 0) continue;
-      const heightOf = (id: string, t?: TileSpec) => this.#tileHeightById.get(id) ?? nodeHeight(t?.inputs.length ?? 0, t?.outputs.length ?? 0);
-      const ids = new Set(members.map((t) => t.id));
-      const flow = arrangeByFlow(
-        members.map((t) => ({ id: t.id, width: NODE_WIDTH, height: heightOf(t.id, t) })),
-        this.#edgesAmongTiles(ids),
-      );
-      const ordered = [...members].sort((a, b) =>
-        flow[a.id].x - flow[b.id].x ||
-        (this.#zoneMode === "domain" ? this.#hostLabelForTileId(a.id).localeCompare(this.#hostLabelForTileId(b.id)) : 0) ||
-        flow[a.id].y - flow[b.id].y ||
-        a.id.localeCompare(b.id)
-      );
       const place = (id: string, pos: Point) => {
         this.#positions[id] = pos;
         this.#hostViewPositions[id] = pos;
       };
-      const tileX = laneX + Math.max(WORKFLOW_BAND_PAD, Math.floor((this.#laneWidth(zone.id) - NODE_WIDTH) / 2));
-      let y = HOST_ZONE_HEADER_HEIGHT + HOST_ZONE_MARGIN + this.#zoneTopInset(zone.id) + 16;
-      for (const t of ordered.filter((t) => linked.has(t.id))) {
-        place(t.id, { x: tileX, y });
-        y += heightOf(t.id, t) + rowGap;
-      }
-      const loose = ordered.filter((t) => !linked.has(t.id));
-      const grid = bandLayout(loose.map((t) => heightOf(t.id, t)), columnsWidth(looseColumns.get(zone.id) ?? 1), NODE_WIDTH, WORKFLOW_BAND_COLUMN_GAP, rowGap);
+      const top = HOST_ZONE_HEADER_HEIGHT + HOST_ZONE_MARGIN + this.#zoneTopInset(zone.id) + 16;
+      let y = top;
+      const columns = stages(members);
+      const flowX = laneX + Math.max(WORKFLOW_BAND_PAD, Math.floor((this.#laneWidth(zone.id) - stagesWidth(Math.max(1, columns.length))) / 2));
+      columns.forEach((column, i) => {
+        let columnY = top;
+        for (const t of column) {
+          place(t.id, { x: flowX + i * (NODE_WIDTH + ZONE_STAGE_GAP), y: columnY });
+          columnY += heightOf(t) + rowGap;
+        }
+        y = Math.max(y, columnY);
+      });
+      const loose = members.filter((t) => !linked.has(t.id)).sort((a, b) =>
+        (this.#zoneMode === "domain" ? this.#hostLabelForTileId(a.id).localeCompare(this.#hostLabelForTileId(b.id)) : 0) ||
+        a.id.localeCompare(b.id)
+      );
+      const grid = bandLayout(loose.map(heightOf), columnsWidth(looseColumns.get(zone.id) ?? 1), NODE_WIDTH, WORKFLOW_BAND_COLUMN_GAP, rowGap);
       const gridX = laneX + Math.max(WORKFLOW_BAND_PAD, Math.floor((this.#laneWidth(zone.id) - grid.width) / 2));
       loose.forEach((t, i) => place(t.id, { x: gridX + grid.offsets[i].x, y: y + grid.offsets[i].y }));
     }
@@ -7086,6 +7097,7 @@ export class FlowCanvas extends HTMLElement {
     );
   };
 
+  #panelOpened = 0;
   async #openParameterPanel(nodeId: string) {
     if (!this.#graph.nodes.some((n) => n.id === nodeId)) return; // Gruppen haben keinen Descriptor
     this.#panelNodeId = nodeId;
@@ -7095,7 +7107,9 @@ export class FlowCanvas extends HTMLElement {
     loading.textContent = tt("flow.3b7344");
     this.#panelContent.appendChild(loading);
 
+    const opened = ++this.#panelOpened;
     const mounted = await mountUIBundle(this.#panelContent, `/api/v1/nodes/${nodeId}`);
+    if (opened !== this.#panelOpened) return; // inzwischen erneut geöffnet (z. B. Doppelklick)
     if (mounted) {
       this.#panelContent.insertBefore(this.#panelButtonBar(nodeId), this.#panelContent.firstChild);
       return;

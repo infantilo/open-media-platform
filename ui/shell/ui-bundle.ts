@@ -157,6 +157,8 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
   }, 1000);
   return new Promise<HTMLElement | null>((resolve) => {
     let settled = false;
+    // Inzwischen neu aufgebaut (z. B. zweiter Klick): dieser Versuch darf den Behälter nicht mehr anfassen.
+    const giveUp = () => resolve(!frame.isConnected ? frame : strict ? blocked() : null); // sonst zurück auf den klassischen Weg
     const onMessage = (ev: MessageEvent) => {
       if (!frame.isConnected) {
         removeEventListener("message", onMessage);
@@ -179,8 +181,8 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
       } else if (m.type === "error" && !settled) {
         settled = true;
         removeEventListener("message", onMessage);
+        giveUp();
         frame.remove();
-        resolve(strict ? blocked() : null); // sonst zurück auf den klassischen Weg
       }
     };
     addEventListener("message", onMessage);
@@ -188,8 +190,8 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
       if (!settled) {
         settled = true;
         removeEventListener("message", onMessage);
+        giveUp();
         frame.remove();
-        resolve(strict ? blocked() : null);
       }
     }, 15000);
   });
@@ -197,6 +199,7 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
 
 export async function mountUIBundleEl(container: HTMLElement, apiBase: string): Promise<HTMLElement | null> {
   const isolated = await mountIsolated(container, apiBase);
+  if (isolated && !isolated.isConnected) return isolated; // von einem neueren Aufbau abgelöst: nichts mehr anfassen
   if (isolated) {
     watchAvailability(container, isolated, apiBase);
     return isolated;

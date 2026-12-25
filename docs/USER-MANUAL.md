@@ -232,8 +232,8 @@ with the instance.
 
 **"Arrange optimally"** tidies the current level and fits it into view: connected tiles are placed by signal flow
 (sources left), unconnected ones below as a grid (folders, disturbed, running, stopped first). In the host and domain
-view each zone stacks the connected tiles by signal flow and places the unconnected ones side by side below (up to
-four columns, the zone is widened if needed); a zone with many workflows is widened so that its
+view each zone places the connected tiles side by side in flow direction (sources left) and the unconnected ones
+below as a grid (up to four columns, the zone is widened if needed); a zone with many workflows is widened so that its
 "Workflows" area becomes several columns wide. Widening a zone by hand gives the same columns. "Arrange optimally"
 replaces the earlier buttons "Auto-arrange" and "Close gaps" — a manually chosen order is determined anew.
 

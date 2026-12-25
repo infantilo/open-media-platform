@@ -235,8 +235,8 @@ mit der Instanz verloren.
 
 **„Optimal anordnen"** räumt die aktuelle Ebene auf und passt sie ein: Verbundene Kacheln stehen nach Signalfluss
 (Quellen links), unverbundene darunter als Raster (Ordner, gestörte, laufende, gestoppte zuerst). In der Host- und
-Domain-Ansicht stehen je Zone die verbundenen Kacheln nach Signalfluss untereinander, die unverbundenen darunter
-nebeneinander (bis vier Spalten, die Zone wird bei Bedarf breiter); eine Zone mit vielen Workflows wird dafür
+Domain-Ansicht stehen je Zone die verbundenen Kacheln in Flussrichtung nebeneinander (Quellen links), die
+unverbundenen darunter als Raster (bis vier Spalten, die Zone wird bei Bedarf breiter); eine Zone mit vielen Workflows wird dafür
 verbreitert, ihr Bereich „Workflows" wird mehrspaltig. Wer eine Zone von Hand breiter zieht, bekommt dieselbe
 Mehrspaltigkeit. „Optimal anordnen" ersetzt die früheren Knöpfe „Auto-Anordnen" und „Lücken schließen" — eine von
 Hand gelegte Reihenfolge wird dabei neu bestimmt.
@@ -1848,7 +1848,7 @@ untereinander):
   zeigt zusätzlich ein **Host-Reiter** („@ Regie-Host-A“, „@ Orchestrator“), auf welchem
   Rechner der Node läuft; im Zonenkopf steht, auf wie vielen Hosts die Domain-Kacheln
   laufen (Tooltip: welche). Die Zonen sind in der Farbe der Domain getönt, die Kacheln
-  stehen mittig in der Lane („Optimal anordnen“, s. 2.3). Eine Kante über die Zonengrenze ist nur
+  stehen in der Lane zentriert („Optimal anordnen“, s. 2.3). Eine Kante über die Zonengrenze ist nur
   über eine Domain-Brücke möglich und wird lila dargestellt.
 
   ![Flow Editor, Domain-Ansicht: Zonen je Domain, Domain- und Host-Reiter, Brücke „studio → test“](screenshots/domain-ansicht.png)

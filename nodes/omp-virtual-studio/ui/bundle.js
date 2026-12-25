@@ -225,7 +225,8 @@ class OmpVirtualStudioPanel extends HTMLElement {
     let store = null, mediaDir = "", busy = false; // store: { id, prefix } — prefix = Medienordner innerhalb des Orts
     const isFile = (v) => !!v && !v.startsWith("builtin:") && !v.startsWith("live:");
     const findStore = async () => {
-      mediaDir = (await param("mediaDir")) || "";
+      const m = await fetch(`${base}/params/mediaDir`); // einfacher Text, kein JSON wie „status“
+      mediaDir = (m.ok && (await m.json()).value) || "";
       const r = await fetch("/api/v1/files/roots");
       if (!r.ok) return;
       const fits = (await r.json()).filter((x) => !x.readOnly && x.reachable && x.path && (mediaDir === x.path || mediaDir.startsWith(x.path + "/")));
