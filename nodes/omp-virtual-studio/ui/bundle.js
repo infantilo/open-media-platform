@@ -26,7 +26,7 @@ const T = (() => {
       "tracking.port": "UDP-Port", "tracking.camera": "Kameranummer (0 = jede)", "tracking.delayMs": "Verzögerung", "tracking.fovWide": "Bildwinkel weit", "tracking.fovTele": "Bildwinkel tele",
       "tracking.rawWide": "Zoomwert weit", "tracking.rawTele": "Zoomwert tele", "tracking.distance": "Abstand zur Person", reference: "Jetzige Lage als Bezug", trackOn: "Daten kommen an", trackOff: "keine Daten",
       presets: "Voreinstellungen", name: "Name", save: "Speichern", recall: "Abrufen", del: "Löschen", delAsk: "Voreinstellung „{n}“ löschen?", overwrite: "Voreinstellung „{n}“ überschreiben?", noPresets: "Noch keine gespeichert.",
-      cpu: "{ms} ms je Bild · {p} % eines Kerns · {d} Bilder ausgelassen", idle: "Sparbetrieb: niemand sieht zu", fail: "Fehler: {d}", reset: "Doppelklick: Vorgabe",
+      cpu: "{ms} ms je Bild · {p} % eines Kerns · {d} Bilder ausgelassen", idle: "Sparbetrieb: am Ausgang liest niemand — nur jedes 5. Bild wird berechnet", idleMark: "Reduzierte Bildrate — am Ausgang liest niemand", fail: "Fehler: {d}", reset: "Doppelklick: Vorgabe",
     },
     en: {
       program: "Program", source: "Camera", matte: "Matte", backdrop: "Background",
@@ -51,7 +51,7 @@ const T = (() => {
       "tracking.port": "UDP port", "tracking.camera": "Camera number (0 = any)", "tracking.delayMs": "Delay", "tracking.fovWide": "Angle wide", "tracking.fovTele": "Angle tele",
       "tracking.rawWide": "Zoom value wide", "tracking.rawTele": "Zoom value tele", "tracking.distance": "Distance to person", reference: "Use current position as reference", trackOn: "data arriving", trackOff: "no data",
       presets: "Presets", name: "Name", save: "Save", recall: "Recall", del: "Delete", delAsk: "Delete preset “{n}”?", overwrite: "Overwrite preset “{n}”?", noPresets: "None saved yet.",
-      cpu: "{ms} ms per frame · {p} % of one core · {d} frames skipped", idle: "Saving power: nobody is watching", fail: "Error: {d}", reset: "Double-click: default",
+      cpu: "{ms} ms per frame · {p} % of one core · {d} frames skipped", idle: "Saving power: nothing reads the output — only every 5th frame is computed", idleMark: "Reduced frame rate — nothing reads the output", fail: "Error: {d}", reset: "Double-click: default",
     },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
@@ -111,6 +111,8 @@ const STYLE = `
   .pick .tip { visibility: visible; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
   .seg { display: flex; } .seg button { flex: 1; } .seg button + button { border-left: 0; }
+  .mon .idlemark { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 8px; background: #000c; color: #e8a33d; border-top: 2px solid #e8a33d; font-size: 12px; text-align: center; pointer-events: none; }
+  .mon .idlemark[hidden] { display: none; }
   .meta { color: var(--mut); min-height: 16px; font-variant-numeric: tabular-nums; }
   .note { color: #e0a94a; min-height: 32px; }
   .box { border: 1px solid var(--bd); background: var(--bg2); padding: 8px 10px; margin-bottom: 8px; }
@@ -274,7 +276,8 @@ class OmpVirtualStudioPanel extends HTMLElement {
 
     // ── Kontrollbild
     const img = h("img", { alt: "", hidden: true }), empty = h("div", { class: "empty" }, T("noPicture"));
-    const mon = h("div", { class: "mon" }, img, empty, h("div", { class: "tip" }, T("picking")));
+    const idleMark = h("div", { class: "idlemark", hidden: true, title: T("idle") }, T("idleMark"));
+    const mon = h("div", { class: "mon" }, img, empty, h("div", { class: "tip" }, T("picking")), idleMark);
     let view = "program", before = null;
     const views = ["program", "source", "matte", "backdrop"].map((v) => h("button", { "data-v": v, class: v === view ? "on" : "", onclick: () => { stopPick(false); stopEdit(false); setView(v); } }, T(v)));
     const setView = (v) => { view = v; views.forEach((b) => b.classList.toggle("on", b.dataset.v === v)); set("preview.view", v); };
@@ -433,6 +436,7 @@ class OmpVirtualStudioPanel extends HTMLElement {
       plateBtn.textContent = T(s.plate ? "plateOn" : "plate"); plateBtn.classList.toggle("on", s.plate);
       if (free("matte.quality", fine)) fine.checked = c["matte.quality"] === "full";
       const t = s.stats;
+      idleMark.hidden = !t.idle;
       meta.textContent = t.idle ? T("idle") : T("cpu", { ms: t.frameMs, p: t.corePercent, d: t.dropped });
       note.textContent = [...(s.videoMode.startsWith("abgelehnt") ? [s.videoMode] : []), ...s.notice].join(" · ");
       const p = s.tracking.sample;

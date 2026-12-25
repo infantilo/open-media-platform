@@ -3366,7 +3366,7 @@ Der Node **Virtual Studio** (`omp-virtual-studio`) setzt die Person vor der Kame
 3. Ist die Wand ungleich beleuchtet: Person aus dem Bild gehen lassen und **Leere Wand aufnehmen**. Nach einer Änderung an Licht oder Kamera neu aufnehmen.
 4. Stehen Stative oder die Studiodecke im Bild: **Rand abdecken**.
 
-Die Ansichten **Programm / Kamera / Matte** gelten nur für das Kontrollbild. Auf dem Ausgang liegt immer das Programm.
+Die Ansichten **Programm / Kamera / Matte** gelten nur für das Kontrollbild. Auf dem Ausgang liegt immer das Programm. Liest niemand am Ausgang (kein Mischer, Viewer o. Ä.), rechnet der Node zum Sparen nur jedes 5. Bild; das Kontrollbild zeigt dann unten „Reduzierte Bildrate — am Ausgang liest niemand“.
 
 **Ohne Wand:** Betriebsart **Ohne Wand** trennt Person und Raum per Bilderkennung. Das reicht für Moderation und Gespräch bei ruhigem Bild. Haare und schnelle Hände werden weicher und ungenauer als mit Farbwand, und was die Person in der Hand hält, kann verschwinden. Fehlt die Modelldatei, ist die Taste gesperrt; die Technik holt sie einmal mit `make studio-model`.
 

@@ -3306,7 +3306,7 @@ The node **Virtual Studio** (`omp-virtual-studio`) places the person in front of
 3. If the screen is lit unevenly: have the person step out of the picture and press **Capture empty screen**. Capture again after changing lights or camera.
 4. If stands or the studio ceiling are visible: **Mask edges**.
 
-The views **Program / Camera / Matte** only affect the monitor. The output always carries the program.
+The views **Program / Camera / Matte** only affect the monitor. The output always carries the program. If nothing reads the output (no mixer, viewer or the like), the node saves power and computes only every 5th frame; the monitor picture then shows “Reduced frame rate — nothing reads the output” at the bottom.
 
 **Without a screen:** the mode **No screen** separates person and room by image recognition. This is good enough for presenting and talking with a calm picture. Hair and fast hands become softer and less accurate than with a colour screen, and things the person holds may disappear. If the model file is missing the button is locked; engineering fetches it once with `make studio-model`.
 

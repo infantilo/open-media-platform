@@ -238,15 +238,19 @@ impl ScreenReader {
                 let now = || ctx.ns_to_index(ctx.now_ns(), num, den).unwrap_or(0);
                 let mut index = now().saturating_sub(2);
                 let mut last_ok = std::time::Instant::now();
+                let mut taken: Option<std::time::Instant> = None;
                 while run.load(Ordering::Relaxed) {
                     match reader.get_complete_grain(index, Duration::from_millis(200)) {
                         Ok(g) if g.index == index => {
                             let width = shared.picture_width[slot].load(Ordering::Relaxed);
-                            // Ohne Fläche oder ohne Zuschauer nichts rechnen.
-                            if width > 0 && !shared.idle.load(Ordering::Relaxed)
+                            // Ohne Fläche nichts rechnen, ohne Zuschauer nur ein Bild je Sekunde. Das Kontrollbild im
+                            // Bedienfeld zählt als Zuschauer, auch wenn am Ausgang niemand liest.
+                            let watched = !shared.idle.load(Ordering::Relaxed) || shared.preview.requested_within(Duration::from_secs(3));
+                            if width > 0 && (watched || taken.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)))
                                 && let Some(p) = Picture::from_v210(&g.payload, w, h, width)
                             {
                                 *shared.pictures[slot].lock().expect("lock poisoned") = Some(Arc::new(p));
+                                taken = Some(std::time::Instant::now());
                             }
                             last_ok = std::time::Instant::now();
                             // Immer das neueste Bild: nie hinter der Uhr herlaufen.
