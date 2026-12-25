@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { defaultSelection, deviation, formatHash, frameTable, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
+import { defaultSelection, deviation, formatHash, frameTable, links, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
 
 const s = (subject: string, metric: string): SeriesInfo => ({ subject, metric, label: subject, unit: "" });
 
@@ -44,4 +44,11 @@ Deno.test("Bildgenaue Tabelle: Fehlstelle und Rand", () => {
   assertEquals(row.cells, [{ ms: 0, outcome: 0 }, "missing"]);
   assertEquals(t.rows.find((r) => r.index === 1)!.cells[1], null);
   assertEquals(t.rows.find((r) => r.index === 2)!.cells[1], { ms: 0.5, outcome: 0 });
+});
+
+Deno.test("Leitungen der Kette, je Ausgang einmal", () => {
+  const n = (id: string) => ({ id, label: id, inputs: [{ id: `${id}-in` }], outputs: [{ id: `${id}-out` }] });
+  const g = { nodes: [n("a"), n("b"), n("c")], edges: [{ fromSender: "a-out", toReceiver: "b-in" }, { fromSender: "a-out", toReceiver: "c-in" }] };
+  assertEquals(links(g, ["a", "b", "c"]).map((l) => l.to), ["b"]);
+  assertEquals(links(g, ["b"]), []);
 });

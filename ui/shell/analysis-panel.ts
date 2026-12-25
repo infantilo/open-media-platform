@@ -1,6 +1,7 @@
 // Analyse-Arbeitsplatz für den 2nd Level (Administration → Wartung): eine Kette, Messreihen untereinander auf einer
 // gemeinsamen Zeitachse, Ereignisse als Marken. Je Diagramm eine Reihe und eine Achse; CSV je Reihe als Tabellenform.
 import { visibleInterval } from "../kit/visible-interval.ts";
+import { confirmDialog } from "../kit/omp-confirm.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { apiFetch } from "./connection.ts";
 import { freezeNow } from "./freeze.ts";
@@ -9,6 +10,8 @@ import {
   type AnalysisQuery,
   type Band,
   type Graph,
+  type Link,
+  links,
   defaultSelection,
   deviation,
   formatHash,
@@ -87,11 +90,12 @@ export class AnalysisPanel {
   #readout = el("div", "min-height:1.5em;" + DIM);
   #plots = el("div");
   #frames = el("div", "margin-top:var(--omp-space-2);");
+  #probes = el("div", "margin-bottom:var(--omp-space-2);");
   #chain: { nodeId: string; label: string }[] = [];
   #flowNames = new Map<string, string>();
 
   constructor() {
-    this.el.append(this.#head, this.#summary, this.#odd, this.#chips, this.#readout, this.#plots, this.#frames);
+    this.el.append(this.#head, this.#summary, this.#probes, this.#odd, this.#chips, this.#readout, this.#plots, this.#frames);
   }
 
   setContext(ctx: { nodes: Node[] }) {
@@ -200,6 +204,7 @@ export class AnalysisPanel {
     this.#events = (timeline?.items ?? []).filter((i) => i.source !== "log");
     this.#chain = chain.map((id) => ({ nodeId: id, label: graph?.nodes.find((n) => n.id === id)?.label ?? id }));
     this.#renderSummary(why, this.#chain);
+    void this.#renderProbes(graph ? links(graph, chain) : []);
     this.#renderChips(selected);
     this.#renderCharts(data);
   }
@@ -235,6 +240,43 @@ export class AnalysisPanel {
     }
     this.#odd.append(el("div", "font-weight:600;", t("ana.odd")));
     for (const { d } of odd) this.#odd.append(el("div", "", `${t(`ana.metric.${d.metric}` as never)} · ${d.label}`));
+  }
+
+  // Messpunkte: ein befristeter Scope an einer Leitung der Kette.
+  async #renderProbes(list: Link[]) {
+    const running = await this.#json<{ instanceId: string; senderId: string; sourceLabel: string; expiresAt: string }[]>("/api/v1/diag/probes") ?? [];
+    this.#probes.replaceChildren();
+    const row = (text: string, label: string, run: () => void) => {
+      const line = el("div", "display:flex;gap:var(--omp-space-2);align-items:center;margin-bottom:2px;");
+      const b = el("button", "", label);
+      b.type = "button";
+      b.addEventListener("click", run);
+      line.append(el("span", "", text), b);
+      this.#probes.append(line);
+    };
+    for (const p of running) {
+      const until = new Date(p.expiresAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+      row(t("ana.probe.running", { source: p.sourceLabel, until }), t("ana.probe.end"), () => void this.#endProbe(p.instanceId));
+    }
+    for (const l of list) {
+      if (!running.some((p) => p.senderId === l.senderId)) row(`${l.from} → ${l.to}`, t("ana.probe.here"), () => void this.#probe(l));
+    }
+  }
+
+  async #probe(l: Link) {
+    // Ein Messnode liest mit: eine ungelesene Leitung wird dadurch wieder voll beliefert, der Befund ändert sich.
+    const idle = l.state === "idle" || l.state === "throttled";
+    if (idle && !await confirmDialog(t("ana.probe.warnIdle"), { confirmLabel: t("ana.probe.here") })) return;
+    const res = await apiFetch("/api/v1/diag/probes", { method: "POST", body: JSON.stringify({ senderId: l.senderId }) }).catch(() => null);
+    if (!res?.ok) showToast(t(res?.status === 409 ? "ana.probe.refused" : "ana.failed"), { variant: "error" });
+    else showToast(t("ana.probe.started"), { variant: "info" });
+    await this.#load();
+  }
+
+  async #endProbe(instanceId: string) {
+    const res = await apiFetch(`/api/v1/diag/probes/${encodeURIComponent(instanceId)}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) showToast(t("ana.failed"), { variant: "error" });
+    await this.#load();
   }
 
   // Flugschreiber je Bild: einmaliger Abzug auf Knopfdruck, keine laufende Anzeige.

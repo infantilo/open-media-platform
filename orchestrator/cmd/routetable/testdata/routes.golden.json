@@ -1135,6 +1135,27 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/diag/probes",
+    "auth": "verb:View",
+    "when": "options.probes != nil",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/diag/probes",
+    "auth": "verb:Operate",
+    "when": "options.probes != nil",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/diag/probes/{id}",
+    "auth": "verb:Operate",
+    "when": "options.probes != nil",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/diag/series",
     "auth": "verb:Admin",
     "when": "options.series != nil",

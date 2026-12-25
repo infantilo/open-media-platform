@@ -96,7 +96,27 @@ export function parseHash(hash: string): AnalysisQuery | null {
 
 export interface Graph {
   nodes: { id: string; label: string; inputs: { id: string }[]; outputs: { id: string }[] }[];
-  edges: { fromSender: string; toReceiver: string }[];
+  edges: { fromSender: string; toReceiver: string; media?: { state: string } }[];
+}
+
+export interface Link {
+  senderId: string;
+  from: string;
+  to: string;
+  state?: string;
+}
+
+/** Die Leitungen zwischen den Stationen der Kette, je Ausgang einmal. */
+export function links(g: Graph, chain: string[]): Link[] {
+  const owner = new Map<string, { id: string; label: string }>();
+  for (const n of g.nodes) for (const p of [...n.inputs, ...n.outputs]) owner.set(p.id, n);
+  const seen = new Set<string>();
+  return g.edges.flatMap((e) => {
+    const a = owner.get(e.fromSender), b = owner.get(e.toReceiver);
+    if (!a || !b || !chain.includes(a.id) || !chain.includes(b.id) || seen.has(e.fromSender)) return [];
+    seen.add(e.fromSender);
+    return [{ senderId: e.fromSender, from: a.label, to: b.label, state: e.media?.state }];
+  });
 }
 
 /** Alle Stationen oberhalb des Nodes samt ihm selbst, Quellen zuerst. Schleifen enden beim zweiten Besuch. */

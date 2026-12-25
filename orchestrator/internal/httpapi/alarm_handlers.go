@@ -10,6 +10,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/probes"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/series"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
@@ -53,6 +54,7 @@ type handlerOptions struct {
 	baseline            Baseline
 	shmPercent          func() float64
 	portHints           func() []why.PortHint
+	probes              *probes.Manager
 	incidents           *incidents.Store
 	handoverExtra       func() []support.File
 	dirAdmin            DirectoryAdmin

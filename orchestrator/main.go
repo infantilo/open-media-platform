@@ -14,6 +14,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/portstats"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/probes"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/problems"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/uiorigin"
@@ -2042,6 +2043,8 @@ func main() {
 	}, freezeStore)
 	freezer.AutoEnabled = os.Getenv("OMP_AUTO_FREEZE") != "0"
 	incidentStore := incidents.NewStore(database)
+	probeManager := &probes.Manager{DB: database, Platform: probePlatform{launcher: launcherSvc, graph: graphSvc, metrics: hostMetricsTracker}}
+	go runWhileLeader(ctx, clusterNode, probeManager.Run)
 	seriesStore := series.NewStore()
 	shmPath := os.Getenv("OMP_MXL_DOMAIN")
 	if shmPath == "" {
@@ -2237,7 +2240,7 @@ func main() {
 			return []trends.Band{}
 		}
 		return trends.Bands(pts, from, to, time.Now())
-	}), httpapi.WithShm(shmNow), httpapi.WithPortHints(func() []why.PortHint { return portHints(portTracker.All()) }), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
+	}), httpapi.WithShm(shmNow), httpapi.WithPortHints(func() []why.PortHint { return portHints(portTracker.All()) }), httpapi.WithProbes(probeManager), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
 		sg := hostSigner.Load()
 		if sg == nil {
 			return errors.New("no command channel")
