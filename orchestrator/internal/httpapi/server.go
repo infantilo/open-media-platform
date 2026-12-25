@@ -791,7 +791,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		mux.HandleFunc("POST /api/v1/incidents/{id}/{action}", g.requireVerbGlobal(authz.VerbOperate, handleIncidentAction(options.incidents, options.freezer, options.handoverExtra, changed)))
 	}
 	if options.series != nil {
-		mux.HandleFunc("GET /api/v1/diag/series", g.requireVerbGlobal(authz.VerbAdmin, handleSeries(options.series)))
+		mux.HandleFunc("GET /api/v1/diag/series", g.requireVerbGlobal(authz.VerbAdmin, handleSeries(options.series, options.baseline)))
 	}
 	if options.flowStates != nil {
 		mux.HandleFunc("GET /api/v1/diag/flows", g.requireVerbGlobal(authz.VerbAdmin, handleDiagFlows(options.flowStates, options.portStats)))

@@ -205,6 +205,7 @@ The node diagnosis (🩺 on the tile) shows the answer at the top: one sentence,
 For 2nd level: choose a node (or jump in from an incident, or from “Why?” → “Show history”). It shows the path from the sources to that node and below it the measurements on **one shared time axis**: rate and loss per port, processing time, CPU, memory, shared memory.
 
 - Range 15 min to 24 h; drag with the mouse to zoom. The range is part of the address.
+- The grey area is the usual range for this time of day; “Unusual at the same time” lists series outside it. It shows coincidence, not cause. The comparison needs 7 days of measurements.
 - Short ticks at the top are events (start, stop, connection, operation); red full-height lines are faults.
 - A gap in a curve means “not measured”; nothing is filled in.
 - **CSV** saves the series with UTC time. **Set marker** and **Freeze** keep the moment.

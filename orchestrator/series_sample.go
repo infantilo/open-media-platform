@@ -12,6 +12,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/portstats"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/series"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/trends"
 )
 
 // shmUsedPercent: Belegung des gemeinsamen Speichers dieses Rechners; false, wenn nicht messbar.
@@ -33,6 +34,8 @@ type seriesSources struct {
 	metrics  *hosts.Tracker
 	shmPath  string
 	onShm    func(percent float64)
+	// trend bekommt jeden Wert zusätzlich für den Langzeitvergleich (Schlüssel: Beschriftung, die Neustarts übersteht).
+	trend *trends.Collector
 }
 
 // sampleSeries schreibt alle 10 s die Messreihen fort.
@@ -48,6 +51,12 @@ func sampleSeries(ctx context.Context, s seriesSources) {
 		case <-t.C:
 		}
 		now := time.Now()
+		add := func(subject, metric, label, unit string, v float64) {
+			s.store.Add(subject, metric, label, unit, v, now)
+			if s.trend != nil {
+				s.trend.Observe("diag:"+label, label, "diag."+metric, v, now)
+			}
+		}
 		labels := map[string]string{}
 		flowNames := map[string]string{}
 		for _, n := range s.nodes.List() {
@@ -73,21 +82,21 @@ func sampleSeries(ctx context.Context, s seriesSources) {
 			subject := "node:" + k
 			dir := map[string]string{"in": "←", "out": "→"}[p.Dir]
 			label := labels[p.Node] + " " + dir + " " + name(p.Flow)
-			s.store.Add(subject, "rate", label, "1/s", float64(p.Units-old.Units)/now.Sub(prevAt).Seconds(), now)
+			add(subject, "rate", label, "1/s", float64(p.Units-old.Units)/now.Sub(prevAt).Seconds())
 			lost := p.Missed + p.Rejected + p.Overrun
 			was := old.Missed + old.Rejected + old.Overrun
 			if lost >= was {
-				s.store.Add(subject, "lost", label, "", float64(lost-was), now)
+				add(subject, "lost", label, "", float64(lost-was))
 			}
 		}
 		prev, prevAt = cur, now
 		for _, w := range s.ports.AllWork() {
-			s.store.Add("node:"+w.Node+"/work/"+w.Name, "work_p99_ms", labels[w.Node]+" "+w.Name, "ms", w.WallP99, now)
+			add("node:"+w.Node+"/work/"+w.Name, "work_p99_ms", labels[w.Node]+" "+w.Name, "ms", w.WallP99)
 		}
 		_, flows := s.flows.Flows()
 		for _, f := range flows {
 			if f.Media.Rate != nil {
-				s.store.Add("flow:"+f.ID, "rate", name(f.ID), "1/s", f.Media.Rate.Effective, now)
+				add("flow:"+f.ID, "rate", name(f.ID), "1/s", f.Media.Rate.Effective)
 			}
 		}
 		instanceNode := map[string]string{}
@@ -100,10 +109,10 @@ func sampleSeries(ctx context.Context, s seriesSources) {
 				continue
 			}
 			if i.CPUPercent != nil {
-				s.store.Add("node:"+node, "cpu", labels[node], "%", *i.CPUPercent, now)
+				add("node:"+node, "cpu", labels[node], "%", *i.CPUPercent)
 			}
 			if i.RSSBytes != nil {
-				s.store.Add("node:"+node, "ram", labels[node], "MiB", float64(*i.RSSBytes)/(1<<20), now)
+				add("node:"+node, "ram", labels[node], "MiB", float64(*i.RSSBytes)/(1<<20))
 			}
 		}
 		if list, err := s.hosts.ListHosts(); err == nil {
@@ -112,18 +121,18 @@ func sampleSeries(ctx context.Context, s seriesSources) {
 				if !ok || now.Sub(m.ReceivedAt) > 30*time.Second {
 					continue
 				}
-				s.store.Add("host:"+h.ID, "cpu", h.Label, "%", m.CPUPercent, now)
+				add("host:"+h.ID, "cpu", h.Label, "%", m.CPUPercent)
 				if m.MemTotalBytes > 0 {
-					s.store.Add("host:"+h.ID, "ram", h.Label, "%", 100*float64(m.MemUsedBytes)/float64(m.MemTotalBytes), now)
+					add("host:"+h.ID, "ram", h.Label, "%", 100*float64(m.MemUsedBytes)/float64(m.MemTotalBytes))
 				}
 			}
 		}
 		if lh := s.launcher.LocalHost(); lh != nil {
-			s.store.Add("host:local", "cpu", "Orchestrator", "%", lh.CPUPercent, now)
-			s.store.Add("host:local", "ram", "Orchestrator", "%", lh.MemPercent, now)
+			add("host:local", "cpu", "Orchestrator", "%", lh.CPUPercent)
+			add("host:local", "ram", "Orchestrator", "%", lh.MemPercent)
 		}
 		if pct, ok := shmUsedPercent(s.shmPath); ok {
-			s.store.Add("host:local", "shm", "Orchestrator", "%", pct, now)
+			add("host:local", "shm", "Orchestrator", "%", pct)
 			s.onShm(pct)
 		}
 		s.store.Prune(now)

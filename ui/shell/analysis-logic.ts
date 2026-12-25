@@ -119,3 +119,24 @@ export function upstream(g: Graph, node: string): string[] {
   walk(node);
   return out;
 }
+
+export interface Band {
+  hour: number;
+  median: number;
+  low: number;
+  high: number;
+}
+
+/** Wie weit die Reihe ihren Normalbereich verlässt (0 = innerhalb oder kein Vergleich), in Vielfachen der Bandbreite. */
+export function deviation(points: Point[], band: Band[]): number {
+  const byHour = new Map(band.map((b) => [b.hour, b]));
+  let worst = 0;
+  for (const p of points) {
+    const b = byHour.get(Math.floor(p[0] / 3600) * 3600);
+    if (!b) continue;
+    const out = Math.max(0, p[1] - b.high, b.low - p[1]);
+    // Ein sehr schmales Band (immer derselbe Wert) darf Kleinigkeiten nicht aufblasen.
+    worst = Math.max(worst, out / Math.max(b.high - b.low, Math.abs(b.median) * 0.1, 1));
+  }
+  return worst;
+}

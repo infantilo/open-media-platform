@@ -7,8 +7,10 @@ import { freezeNow } from "./freeze.ts";
 import { getLang, t } from "./i18n.ts";
 import {
   type AnalysisQuery,
+  type Band,
   type Graph,
   defaultSelection,
+  deviation,
   formatHash,
   MAX_CHARTS,
   niceMax,
@@ -38,6 +40,7 @@ interface Data extends SeriesInfo {
   step: number;
   points: Point[];
   gaps: [number, number][];
+  band: Band[];
 }
 interface Chart {
   data: Data;
@@ -75,12 +78,13 @@ export class AnalysisPanel {
 
   #head = el("div");
   #summary = el("div", "margin:var(--omp-space-2) 0;");
+  #odd = el("div", "margin-bottom:var(--omp-space-2);");
   #chips = el("details", "margin-bottom:var(--omp-space-2);");
   #readout = el("div", "min-height:1.5em;" + DIM);
   #plots = el("div");
 
   constructor() {
-    this.el.append(this.#head, this.#summary, this.#chips, this.#readout, this.#plots);
+    this.el.append(this.#head, this.#summary, this.#odd, this.#chips, this.#readout, this.#plots);
   }
 
   setContext(ctx: { nodes: Node[] }) {
@@ -173,18 +177,21 @@ export class AnalysisPanel {
     const chain = graph ? upstream(graph, node) : [node];
     this.#available = sortSeries(list ?? [], chain);
     const selected = this.#selected ?? defaultSelection(this.#available);
-    const wanted = this.#available.filter((s) => selected.includes(seriesKey(s))).slice(0, MAX_CHARTS);
-    const data = await Promise.all(
-      wanted.map((s) => this.#json<Data>(`/api/v1/diag/series?subject=${encodeURIComponent(s.subject)}&metric=${s.metric}&from=${from}&to=${to}`)),
+    // Geladen wird die ganze Kette (für „gleichzeitig auffällig“), gezeichnet nur die Auswahl.
+    const all = await Promise.all(
+      this.#available.slice(0, 60).map((s) => this.#json<Data>(`/api/v1/diag/series?subject=${encodeURIComponent(s.subject)}&metric=${s.metric}&from=${from}&to=${to}`)),
     );
     if (run !== this.#run) return; // inzwischen wurde etwas anderes gewählt
+    const loaded = all.filter((d): d is Data => d !== null);
+    const data = loaded.filter((d) => selected.includes(seriesKey(d))).slice(0, MAX_CHARTS);
+    this.#renderOdd(loaded);
     this.#from = from;
     this.#to = to;
     // Störungen, Änderungen und Marken; Log-Zeilen würden die Achse zudecken.
     this.#events = (timeline?.items ?? []).filter((i) => i.source !== "log");
     this.#renderSummary(why, chain.map((id) => ({ nodeId: id, label: graph?.nodes.find((n) => n.id === id)?.label ?? id })));
     this.#renderChips(selected);
-    this.#renderCharts(data.filter((d): d is Data => d !== null));
+    this.#renderCharts(data);
   }
 
   #renderSummary(why: Why | null, path: { nodeId: string; label: string }[]) {
@@ -201,6 +208,22 @@ export class AnalysisPanel {
       chain.append(el("span", "border:1px solid var(--omp-border);padding:2px 8px;", c.label));
     }
     this.#summary.append(chain);
+  }
+
+  // „Was war anders?“ — die fünf Reihen der Kette mit der größten Abweichung; das ist Gleichzeitigkeit, keine Ursache.
+  #renderOdd(data: Data[]) {
+    this.#odd.replaceChildren();
+    if (!data.some((d) => d.band.length)) {
+      this.#odd.append(el("div", DIM, t("ana.noBaseline")));
+      return;
+    }
+    const odd = data.map((d) => ({ d, score: deviation(d.points, d.band) })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 5);
+    if (!odd.length) {
+      this.#odd.append(el("div", DIM, t("ana.usual")));
+      return;
+    }
+    this.#odd.append(el("div", "font-weight:600;", t("ana.odd")));
+    for (const { d } of odd) this.#odd.append(el("div", "", `${t(`ana.metric.${d.metric}` as never)} · ${d.label}`));
   }
 
   #renderChips(selected: string[]) {
@@ -284,9 +307,18 @@ export class AnalysisPanel {
       canvas.height = HEIGHT * ratio;
       const g = canvas.getContext("2d")!;
       g.scale(ratio, ratio);
-      const max = niceMax(Math.max(0, ...data.points.map((p) => p[3])), data.unit);
+      const max = niceMax(Math.max(0, ...data.points.map((p) => p[3]), ...data.band.map((b) => b.high)), data.unit);
       const x = (s: number) => ((s - this.#from) / span) * w;
       const y = (v: number) => HEIGHT - 2 - (v / max) * (HEIGHT - 16);
+      // Normalbereich der gleichen Tageszeit als ruhige Fläche hinter der Kurve.
+      g.fillStyle = grid;
+      g.globalAlpha = 0.5;
+      for (const b of data.band) {
+        const left = Math.max(0, x(b.hour));
+        const right = Math.min(w, x(b.hour + 3600));
+        if (right > left) g.fillRect(left, y(b.high), right - left, Math.max(1, y(b.low) - y(b.high)));
+      }
+      g.globalAlpha = 1;
       g.strokeStyle = grid;
       g.lineWidth = 1;
       for (const v of [0, max]) {

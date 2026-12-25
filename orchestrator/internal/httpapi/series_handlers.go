@@ -1,20 +1,28 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/csv"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/series"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/trends"
 )
+
+// Baseline liefert den Normalbereich einer Reihe (Beschriftung + Messgröße).
+type Baseline func(ctx context.Context, label, metric string, from, to time.Time) []trends.Band
+
+// WithBaseline ergänzt Reihen um den Normalbereich.
+func WithBaseline(f Baseline) HandlerOption { return func(o *handlerOptions) { o.baseline = f } }
 
 // WithSeries aktiviert GET /api/v1/diag/series.
 func WithSeries(s *series.Store) HandlerOption { return func(o *handlerOptions) { o.series = s } }
 
 // handleSeries: ohne subject die Liste der Reihen (?prefix= filtert, mehrfach möglich), sonst eine Reihe
 // (?subject=&metric=&from=&to=, Unix-Sekunden; &format=csv).
-func handleSeries(s *series.Store) http.HandlerFunc {
+func handleSeries(s *series.Store, baseline Baseline) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		if q.Get("subject") == "" {
@@ -28,13 +36,21 @@ func handleSeries(s *series.Store) http.HandlerFunc {
 			}
 			return def
 		}
-		d, ok := s.Query(series.ID{Subject: q.Get("subject"), Metric: q.Get("metric")}, at("from", now.Add(-15*time.Minute)), at("to", now), now)
+		from, to := at("from", now.Add(-15*time.Minute)), at("to", now)
+		d, ok := s.Query(series.ID{Subject: q.Get("subject"), Metric: q.Get("metric")}, from, to, now)
 		if !ok {
 			http.Error(w, "no such series", http.StatusNotFound)
 			return
 		}
 		if q.Get("format") != "csv" {
-			writeJSON(w, http.StatusOK, d)
+			out := struct {
+				series.Data
+				Band []trends.Band `json:"band"`
+			}{Data: d, Band: []trends.Band{}}
+			if baseline != nil {
+				out.Band = baseline(r.Context(), d.Label, d.Metric, from, to)
+			}
+			writeJSON(w, http.StatusOK, out)
 			return
 		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")

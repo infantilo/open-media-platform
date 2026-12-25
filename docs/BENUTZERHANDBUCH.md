@@ -206,6 +206,7 @@ In der Node-Diagnose (🩺 an der Kachel) steht zuoberst die Antwort: ein Satz, 
 Für den 2nd Level: Node wählen (oder aus einem Störungsfall bzw. „Warum?“ → „Verlauf ansehen“ hineinspringen). Gezeigt werden der Weg von den Quellen bis zu diesem Node und darunter die Messreihen auf **einer gemeinsamen Zeitachse**: Rate und Verlust je Anschluss, Rechenzeit, CPU, Arbeitsspeicher, gemeinsamer Speicher.
 
 - Zeitraum 15 min bis 24 h; mit der Maus einen Bereich ziehen vergrößert ihn. Der Zeitraum steht in der Adresse.
+- Die graue Fläche ist der übliche Bereich dieser Tageszeit; „Gleichzeitig auffällig“ nennt die Reihen außerhalb. Das zeigt Gleichzeitigkeit, keine Ursache. Der Vergleich braucht 7 Tage Messwerte.
 - Kurze Striche oben sind Ereignisse (Start, Stopp, Verbindung, Bedienung), rot und durchgezogen sind Störungen.
 - Eine Lücke in der Kurve heißt „nicht gemessen“; es wird nichts ergänzt.
 - **CSV** speichert die Reihe mit Zeit in UTC. **Marke setzen** und **Einfrieren** halten den Augenblick fest.

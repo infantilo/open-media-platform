@@ -2147,7 +2147,7 @@ func main() {
 	})
 	go remoteFlows.run(ctx, launcherSvc, mxlDomainStore)
 	shmFull := false
-	go sampleSeries(ctx, seriesSources{store: seriesStore, ports: portTracker, flows: flowSampler, nodes: store, launcher: launcherSvc,
+	go sampleSeries(ctx, seriesSources{store: seriesStore, trend: trendCol, ports: portTracker, flows: flowSampler, nodes: store, launcher: launcherSvc,
 		hosts: hostStore, metrics: hostMetricsTracker, shmPath: shmPath, onShm: func(pct float64) {
 			// Ein Alarm je Überschreiten; zurückgesetzt erst deutlich darunter.
 			switch {
@@ -2226,7 +2226,13 @@ func main() {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
 		return h, err
-	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithPortStats(portTracker), httpapi.WithSeries(seriesStore), httpapi.WithShm(shmNow), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
+	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithPortStats(portTracker), httpapi.WithSeries(seriesStore), httpapi.WithBaseline(func(ctx context.Context, label, metric string, from, to time.Time) []trends.Band {
+		pts, err := trendCol.History(ctx, "diag:"+label, "diag."+metric)
+		if err != nil {
+			return []trends.Band{}
+		}
+		return trends.Bands(pts, from, to, time.Now())
+	}), httpapi.WithShm(shmNow), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
 		sg := hostSigner.Load()
 		if sg == nil {
 			return errors.New("no command channel")

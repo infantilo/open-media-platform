@@ -8091,6 +8091,7 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [~] 3.4 Übergabe-Paket (Trigger `handover`); Vorschau-Dialog und Auswertung der neuen Dateien in `support/analyze` offen
 - [~] 3.5 `deploy/dev/fault-drill.py`: 11 Schritte live richtig; langsame Bearbeitung, getrennte Domain, „nicht messbar“ nur als Einheitstest
 - [x] 4.1 Messreihen + CSV (`internal/series`, `/api/v1/diag/series`), Regel und Alarm `shm-full`; offen: Stundenwerte nach `trend_hourly`, Rechner-Netz/Platte/Uhr, Speicherverbrauch bei Vollausbau messen
-- [x] 4.2 Arbeitsplatz „Analyse“; offen: Vergleich mit gestern/letzter Woche (mit 4.3)
+- [x] 4.2 Arbeitsplatz „Analyse“
+- [x] 4.3 Normalbereich (`trends.Bands`) und „Gleichzeitig auffällig“; live erst nach 7 Tagen prüfbar, bisher nur Einheitstests
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

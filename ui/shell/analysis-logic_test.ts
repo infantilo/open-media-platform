@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { defaultSelection, formatHash, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
+import { defaultSelection, deviation, formatHash, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
 
 const s = (subject: string, metric: string): SeriesInfo => ({ subject, metric, label: subject, unit: "" });
 
@@ -24,4 +24,11 @@ Deno.test("Kette oberhalb, auch mit Schleife", () => {
   const n = (id: string) => ({ id, label: id, inputs: [{ id: `${id}-in` }], outputs: [{ id: `${id}-out` }] });
   const e = (a: string, b: string) => ({ fromSender: `${a}-out`, toReceiver: `${b}-in` });
   assertEquals(upstream({ nodes: [n("a"), n("b"), n("c")], edges: [e("a", "b"), e("b", "c"), e("c", "a")] }, "c"), ["a", "b", "c"]);
+});
+
+Deno.test("Abweichung vom Normalbereich", () => {
+  const band = [{ hour: 3600, median: 50, low: 45, high: 55 }];
+  assertEquals(deviation([[3610, 50, 0, 0], [3620, 0, 0, 0]], band), 4.5);
+  assertEquals(deviation([[3610, 54, 0, 0]], band), 0);
+  assertEquals(deviation([[10, 999, 0, 0]], band), 0);
 });

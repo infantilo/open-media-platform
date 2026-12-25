@@ -49,6 +49,7 @@ type handlerOptions struct {
 	flowStates          FlowStates
 	portStats           PortStats
 	series              *series.Store
+	baseline            Baseline
 	shmPercent          func() float64
 	incidents           *incidents.Store
 	handoverExtra       func() []support.File

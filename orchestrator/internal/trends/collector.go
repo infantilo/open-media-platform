@@ -104,7 +104,7 @@ type Series struct {
 
 // All liefert alle Verläufe seit since (aus der Datenbank; zuvor Flush aufrufen).
 func (c *Collector) All(ctx context.Context, since time.Time) ([]Series, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT subject, metric, label, hour, avg, max FROM trend_hourly WHERE hour >= $1 ORDER BY subject, metric, hour`, since.UTC())
+	rows, err := c.db.QueryContext(ctx, `SELECT subject, metric, label, hour, avg, max FROM trend_hourly WHERE hour >= $1 AND metric NOT LIKE 'diag.%' ORDER BY subject, metric, hour`, since.UTC())
 	if err != nil {
 		return nil, err
 	}
