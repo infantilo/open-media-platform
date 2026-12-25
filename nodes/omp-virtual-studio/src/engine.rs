@@ -309,6 +309,11 @@ impl Shared {
         i.inspect(|i| self.view.store(*i as u8, Ordering::Relaxed)).is_some()
     }
 
+    /// Ordner der eigenen Bilder (absolut): das Bedienfeld sucht darüber den passenden Ort im Dateispeicher.
+    pub fn media_dir(&self) -> String {
+        std::path::absolute(&self.cfg.media_dir).unwrap_or_else(|_| self.cfg.media_dir.clone()).to_string_lossy().into_owned()
+    }
+
     pub fn images(&self) -> Value {
         let files = image::list(&self.cfg.media_dir);
         let with = |b: &[&str]| b.iter().map(|s| s.to_string()).chain(files.iter().cloned()).collect::<Vec<_>>();
@@ -355,7 +360,8 @@ impl Shared {
     // ── Ebenen laden ────────────────────────────────────────────────────────────────────────────────────────────────────
 
     fn loader(&self) {
-        type Key = (String, bool, u32, u32, String);
+        // Der letzte Teil ist der Stand der Bilddatei: überschrieben oder gelöscht heißt neu laden.
+        type Key = (String, bool, u32, u32, String, image::Stamp);
         type Loaded = (Arc<Layer>, [Option<Arc<Screen>>; SCREENS]);
         let mut cache: Vec<(Key, Option<Loaded>)> = Vec::new();
         let mut version = 0u64;
@@ -364,7 +370,7 @@ impl Shared {
                 let d = self.dirty.lock().expect("lock poisoned");
                 // Alle zwei Sekunden: fehlt eine Datei, ist sie inzwischen vielleicht da.
                 let (mut d, _) = self.wake.wait_timeout_while(d, Duration::from_secs(2), |d| !*d).expect("lock poisoned");
-                if !std::mem::take(&mut *d) && cache.iter().all(|c| c.1.is_some()) {
+                if !std::mem::take(&mut *d) && cache.iter().all(|c| c.1.is_some() && image::stamp(&self.cfg.media_dir, &c.0.0) == c.0.5) {
                     continue;
                 }
             }
@@ -376,7 +382,7 @@ impl Shared {
             // Die Flächen stecken im Hintergrundbild: ändern sie sich, wird es neu gebaut.
             let spec_key = if specs.iter().any(Option::is_some) { format!("{specs:?}") } else { String::new() };
             let key = |name: &str, alpha: bool, blur: f32| {
-                (name.to_string(), alpha, (blur * 1000.0) as u32, (margin * 1000.0) as u32, if alpha { String::new() } else { spec_key.clone() })
+                (name.to_string(), alpha, (blur * 1000.0) as u32, (margin * 1000.0) as u32, if alpha { String::new() } else { spec_key.clone() }, image::stamp(&self.cfg.media_dir, name))
             };
             let publish = |mut look: Look, version: &mut u64| {
                 let mut slot = self.look.lock().expect("lock poisoned");

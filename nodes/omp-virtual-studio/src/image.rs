@@ -45,6 +45,14 @@ fn is_image(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
+/// Änderungszeit und Größe einer Bilddatei; `None` bei eingebauten, unzulässigen und fehlenden Bildern.
+pub type Stamp = Option<(std::time::SystemTime, u64)>;
+
+pub fn stamp(dir: &Path, name: &str) -> Stamp {
+    let m = std::fs::metadata(resolve(dir, name).ok()?).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
 /// Nur relative Pfade innerhalb des Medienordners (auch nach Auflösen von Verweisen).
 pub fn resolve(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let rel = Path::new(name);
@@ -350,6 +358,10 @@ mod tests {
         std::fs::write(dir.join("a/c.txt"), b"x").unwrap();
         assert_eq!(list(&dir), ["a/b.png"]);
         assert!(resolve(&dir, "a/b.png").is_ok());
+        let first = stamp(&dir, "a/b.png");
+        std::fs::write(dir.join("a/b.png"), b"xy").unwrap();
+        assert!(first.is_some() && stamp(&dir, "a/b.png") != first, "überschrieben");
+        assert!(stamp(&dir, "fehlt.png").is_none() && stamp(&dir, "builtin:grid").is_none());
         for bad in ["../b.png", "/etc/x.png", "a/c.txt", "a/../../x.png", "fehlt.png", ""] {
             assert!(resolve(&dir, bad).is_err(), "{bad}");
         }

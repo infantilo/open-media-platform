@@ -142,6 +142,7 @@ const READ_ONLY: &[(&str, ParamType)] = &[
     ("stats.dropped", ParamType::Number),
     ("stats.idle", ParamType::Boolean),
     ("images", ParamType::String),
+    ("mediaDir", ParamType::String),
     ("status", ParamType::String),
 ];
 
@@ -212,6 +213,7 @@ impl ParamStore for StudioStore {
             "videoFlowing" => json!(self.pipeline.media_ready()),
             "audioFlowing" => json!(self.pipeline.audio_flowed()),
             "images" => json!(self.shared.images().to_string()),
+            "mediaDir" => json!(self.shared.media_dir()),
             "status" => {
                 let mut s = self.shared.status();
                 s["format"] = json!(self.format);

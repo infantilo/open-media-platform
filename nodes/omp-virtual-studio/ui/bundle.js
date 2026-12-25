@@ -17,8 +17,9 @@ const T = (() => {
       "crop.left": "Links", "crop.right": "Rechts", "crop.top": "Oben", "crop.bottom": "Unten", crop: "Rand abdecken",
       "person.softness": "Weichheit der Kante", "person.shrink": "Kante nach innen", "person.every": "Erkennung jedes n-te Bild (0 = automatisch)",
       studio: "Studio", "background.image": "Hintergrund", "set.image": "Kulisse", "front.image": "Vordergrund", none: "— leer —",
+      upload: "Hochladen …", remove: "Entfernen", removeAsk: "Bild „{n}“ in den Papierkorb legen?", removeAnyway: "{d}\n\nTrotzdem in den Papierkorb legen?", uploaded: "„{n}“ hochgeladen", removed: "„{n}“ liegt im Papierkorb (Reiter Dateien)", replaceAsk: "„{n}“ gibt es schon. Ersetzen?", badType: "Nur PNG oder JPEG", noStore: "Der Medienordner dieser Instanz ({d}) ist kein beschreibbarer Ort im Dateispeicher.", notVisible: "Hochgeladen, aber diese Instanz sieht die Datei nicht (anderer Rechner ohne gemeinsamen Ordner?).",
       "background.blur": "Unschärfe", "background.depth": "Tiefe", "background.floor": "Bodenlinie", "set.depth": "Tiefe", "set.floor": "Bodenlinie", "front.depth": "Nähe",
-      "scene.margin": "Bewegungsreserve", imgHint: "Eigene Bilder (PNG, JPEG) in den Medienordner hochladen (Dateien); Kulisse und Vordergrund als PNG mit Transparenz.",
+      "scene.margin": "Bewegungsreserve", imgHint: "Eigene Bilder (PNG, JPEG) hier oder im Reiter Dateien hochladen; Kulisse und Vordergrund als PNG mit Transparenz.",
       "builtin:skyline": "Stadt am Abend", "builtin:neutral": "Neutral", "builtin:grid": "Raster (Einrichten)", "builtin:window": "Fensterwand", "builtin:desk": "Pult", "live:blur": "Kamerabild, unscharf",
       camera: "Kamera", "camera.source": "Bewegung", manual: "Von Hand", drift: "Langsam pendeln", person: "Folgt der Person", tracking: "Kameradaten (UDP)", image: "Aus dem Bild", imageOn: "Folgt der echten Kamera", imageLost: "Zu wenig Struktur im Hintergrund — Lage bleibt stehen", imageZero: "Nullstellung setzen",
       "camera.x": "Seitlich", "camera.y": "Höhe", "camera.zoom": "Zoom", "camera.time": "Fahrzeit", "camera.amount": "Stärke", "camera.period": "Dauer", ptzHint: "PTZ-Steuerung (VISCA über IP): {a} — im PTZ-Node als Ziel eintragen.", center: "Mitte", padHint: "Ziehen: Kamera bewegen",
@@ -41,8 +42,9 @@ const T = (() => {
       "crop.left": "Left", "crop.right": "Right", "crop.top": "Top", "crop.bottom": "Bottom", crop: "Mask edges",
       "person.softness": "Edge softness", "person.shrink": "Pull edge in", "person.every": "Detect every nth frame (0 = automatic)",
       studio: "Studio", "background.image": "Background", "set.image": "Set", "front.image": "Foreground", none: "— empty —",
+      upload: "Upload …", remove: "Remove", removeAsk: "Move picture “{n}” to the trash?", removeAnyway: "{d}\n\nMove it to the trash anyway?", uploaded: "“{n}” uploaded", removed: "“{n}” is in the trash (Files tab)", replaceAsk: "“{n}” already exists. Replace it?", badType: "PNG or JPEG only", noStore: "The media folder of this instance ({d}) is not a writable location in the file storage.", notVisible: "Uploaded, but this instance does not see the file (another machine without a shared folder?).",
       "background.blur": "Blur", "background.depth": "Depth", "background.floor": "Floor line", "set.depth": "Depth", "set.floor": "Floor line", "front.depth": "Closeness",
-      "scene.margin": "Movement reserve", imgHint: "Upload your own pictures (PNG, JPEG) to the media folder (Files); set and foreground as PNG with transparency.",
+      "scene.margin": "Movement reserve", imgHint: "Upload your own pictures (PNG, JPEG) here or in the Files tab; set and foreground as PNG with transparency.",
       "builtin:skyline": "City at dusk", "builtin:neutral": "Neutral", "builtin:grid": "Grid (set-up)", "builtin:window": "Window wall", "builtin:desk": "Desk", "live:blur": "Camera picture, blurred",
       camera: "Camera", "camera.source": "Movement", manual: "Manual", drift: "Slow drift", person: "Follows the person", tracking: "Camera data (UDP)", image: "From the picture", imageOn: "Following the real camera", imageLost: "Not enough detail in the background — position is held", imageZero: "Set zero position",
       "camera.x": "Sideways", "camera.y": "Height", "camera.zoom": "Zoom", "camera.time": "Travel time", "camera.amount": "Amount", "camera.period": "Period", ptzHint: "PTZ control (VISCA over IP): {a} — enter as target in the PTZ node.", center: "Centre", padHint: "Drag to move the camera",
@@ -209,9 +211,64 @@ class OmpVirtualStudioPanel extends HTMLElement {
         if (sel.dataset.sig !== sig) { sel.dataset.sig = sig; sel.replaceChildren(...names.map((v) => h("option", { value: v }, v === "" ? T("none") : T(v)))); }
         sel.value = cur;
       };
-      sync.push((s) => { if (free(n, sel)) fill(this._images, s.settings[n]); });
-      return h("label", { class: "fld" }, h("span", {}, T(n)), sel);
+      const file = h("input", { type: "file", accept: "image/png,image/jpeg", hidden: true, onchange: () => { const f = file.files[0]; file.value = ""; if (f) upload(n, f); } });
+      const up = h("button", { onclick: () => file.click() }, T("upload")), rm = h("button", { onclick: () => remove(n, sel.value) }, T("remove"));
+      sync.push((s) => {
+        if (free(n, sel)) fill(this._images, s.settings[n]);
+        up.disabled = !store || busy; rm.disabled = !store || busy || !isFile(sel.value);
+        up.title = rm.title = store ? "" : T("noStore", { d: mediaDir });
+      });
+      sel.addEventListener("change", () => { rm.disabled = !store || busy || !isFile(sel.value); });
+      return h("div", {}, h("label", { class: "fld" }, h("span", {}, T(n)), sel), h("div", { class: "fld" }, h("span"), h("div", { class: "row", style: "margin:0 0 4px" }, up, rm, file)));
     };
+    // ── Eigene Bilder: liegen im Dateispeicher (Ort, der den Medienordner des Nodes enthält), Uploads unter „studio/“.
+    let store = null, mediaDir = "", busy = false; // store: { id, prefix } — prefix = Medienordner innerhalb des Orts
+    const isFile = (v) => !!v && !v.startsWith("builtin:") && !v.startsWith("live:");
+    const findStore = async () => {
+      mediaDir = (await param("mediaDir")) || "";
+      const r = await fetch("/api/v1/files/roots");
+      if (!r.ok) return;
+      const fits = (await r.json()).filter((x) => !x.readOnly && x.reachable && x.path && (mediaDir === x.path || mediaDir.startsWith(x.path + "/")));
+      const best = fits.sort((a, b) => b.path.length - a.path.length)[0];
+      store = best ? { id: best.id, prefix: mediaDir.slice(best.path.length).replace(/^\//, "") } : null;
+    };
+    const inStore = (name) => (store.prefix ? `${store.prefix}/${name}` : name);
+    const working = async (fn) => {
+      busy = true; if (this._st) sync.forEach((f) => f(this._st));
+      try { await fn(); } catch (e) { show(String(e)); } finally { busy = false; await images(); await poll(); }
+    };
+    const upload = (n, f) => working(async () => {
+      if (!/\.(png|jpe?g)$/i.test(f.name)) return show(T("badType"));
+      const clean = f.name.normalize("NFC").replace(/[^\p{L}\p{N}._ -]/gu, "_").replace(/^\.+/, "") || "bild.png";
+      const name = `studio/${clean}`;
+      const send = (over) => fetch(`/api/v1/files/upload?root=${encodeURIComponent(store.id)}&path=${encodeURIComponent(inStore(name))}${over ? "&overwrite=1" : ""}`, { method: "POST", body: f });
+      let r = await send(false);
+      if (r.status === 409) { if (!(await ask(shadow, T("replaceAsk", { n: clean })))) return; r = await send(true); }
+      if (!r.ok) return show(await errText(r));
+      await images();
+      const kind = n.split(".")[0];
+      if (!(this._images?.[kind] || []).includes(name)) return show(T("notVisible"));
+      if (await patch(n, name)) say(T("uploaded", { n: clean }));
+    });
+    const remove = (n, name) => working(async () => {
+      if (!isFile(name) || !(await ask(shadow, T("removeAsk", { n: name })))) return;
+      const send = (confirm) => fetch("/api/v1/files/delete", { method: "POST", headers: json, body: JSON.stringify({ root: store.id, paths: [inStore(name)], confirm }) });
+      let r = await send(false), res = await r.json().catch(() => ({}));
+      const items = () => res.plan?.items || res.items || [];
+      if (!r.ok && items().some((i) => i.status === "confirm") && !items().some((i) => i.status === "blocked" || i.status === "locked")) {
+        if (!(await ask(shadow, T("removeAnyway", { d: res.error })))) return;
+        r = await send(true); res = await r.json().catch(() => ({}));
+      }
+      const failed = items().find((i) => i.status === "error");
+      if (!r.ok || failed) return show(res.error || failed?.error || r.status);
+      // Ebenen, die das Bild zeigten, auf die Vorgabe stellen.
+      for (const k of ["background.image", "set.image", "front.image"]) if (this._st?.settings[k] === name) await patch(k, k === "background.image" ? "builtin:skyline" : "");
+      say(T("removed", { n: name }));
+    });
+    const info = h("div", { class: "meta" });
+    let it = null;
+    const say = (text) => { info.textContent = text; clearTimeout(it); it = setTimeout(() => { info.textContent = ""; }, 6000); };
+
     const box = (title, ...kids) => h("div", { class: "box" }, h("h4", {}, title), kids);
 
     // ── Kontrollbild
@@ -315,8 +372,8 @@ class OmpVirtualStudioPanel extends HTMLElement {
     const layerDetail = h("details", {}, h("summary", {}, T("more")),
       h("h4", {}, T("background.image")), ["background.depth", "background.floor"].map(slider), h("h4", {}, T("set.image")), ["set.depth", "set.floor"].map(slider), h("h4", {}, T("front.image")), slider("front.depth"), slider("scene.margin"));
     const setSel = picture("set.image", "set"), frontSel = picture("front.image", "front");
-    sync.push((s) => { const live = s.settings["background.image"] === "live:blur"; for (const f of [setSel, frontSel]) f.lastChild.disabled = live; });
-    const studioBox = box(T("studio"), picture("background.image", "background"), slider("background.blur"), setSel, frontSel, layerDetail, h("p", { class: "hint" }, T("imgHint")));
+    sync.push((s) => { const live = s.settings["background.image"] === "live:blur"; for (const f of [setSel, frontSel]) f.querySelector("select").disabled = live; });
+    const studioBox = box(T("studio"), picture("background.image", "background"), slider("background.blur"), setSel, frontSel, layerDetail, info, h("p", { class: "hint" }, T("imgHint")));
 
     const dot = h("div", { class: "dot" }), pad = h("div", { class: "pad", title: T("padHint") }, dot);
     const place = (x, y) => { dot.style.left = `${50 + x / 2}%`; dot.style.top = `${50 - y / 2}%`; };
@@ -416,7 +473,7 @@ class OmpVirtualStudioPanel extends HTMLElement {
     };
     this._start = () => {
       this._run = true;
-      images().then(poll); frame();
+      findStore().catch(() => {}); images().then(poll); frame();
       this._t = [setInterval(poll, 700), setInterval(images, 10000)];
     };
     this._start();

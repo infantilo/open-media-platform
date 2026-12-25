@@ -50,6 +50,8 @@ var DefaultRules = map[string][]Rule{
 		{"GET", "/api/v1/nodes/*/params/monitor.essenceStatus"}, {"GET", "/api/v1/nodes/*/params/monitor.streamStatus"},
 		{"GET", "/api/v1/nodes/*/params/monitor.linkStatus"},
 	}, previewRules...),
+	// Virtuelles Studio: eigene Bilder in den Dateispeicher laden und in den Papierkorb legen (Rechte files.upload/files.delete gelten)
+	"omp-virtual-studio": {{"GET", "/api/v1/files/roots"}, {"POST", "/api/v1/files/upload"}, {"POST", "/api/v1/files/delete"}},
 	"omp-audio-mixer":        {{"GET", "/api/v1/audio-rules"}, {"GET", "/api/v1/nodes"}},
 	"omp-audio-monitor":      sourceSelectorRules,
 	"omp-subtitle-asr":       sourceSelectorRules,
