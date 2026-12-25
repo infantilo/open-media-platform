@@ -77,6 +77,8 @@ const T = (() => {
       "fo.mode": "Betriebsart",
       "fo.modeShadow": "nur mitlesen (Schattenliste)",
       "fo.modeSync": "mitspielen (Sync)",
+      "fo.chipOn": "an",
+      "fo.chipOff": "aus",
       "fo.syncAsk": "OMP spielt dann die Fremdliste selbst: Events werden eingefügt, geändert und entfernt, die Player und der Bildmischer geschaltet. Bei stehender Sendung steigt OMP sofort in das laufende Event ein. Einschalten?",
       "fo.syncGo": "Mitspielen",
       "fo.syncState": "Letzter Abgleich: +{added} ~{updated} −{removed}",
@@ -610,6 +612,8 @@ const T = (() => {
       "fo.mode": "Operating mode",
       "fo.modeShadow": "read only (shadow list)",
       "fo.modeSync": "play along (sync)",
+      "fo.chipOn": "on",
+      "fo.chipOff": "off",
       "fo.syncAsk": "OMP then plays the foreign list itself: events are inserted, changed and removed, players and video mixer are switched. If nothing is on air, OMP joins the running event immediately. Enable?",
       "fo.syncGo": "Play along",
       "fo.syncState": "Last reconciliation: +{added} ~{updated} −{removed}",
@@ -2259,7 +2263,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       const kids = [];
       for (const a of st.adapters) {
         const row = h("div", { style: "border-bottom:1px solid var(--bd);padding:6px 0" });
-        row.append(h("div", { style: "font-weight:600" }, a.label, " ", h("span", { class: "chip" }, a.enabled ? "an" : "aus")));
+        row.append(h("div", { style: "font-weight:600" }, a.label, " ", h("span", { class: "chip" }, T(a.enabled ? "fo.chipOn" : "fo.chipOff"))));
         if (!a.enabled) {
           const dir = h("input", { type: "text", placeholder: T("fo.dir"), value: a.watchDir || "", style: "flex:1;min-width:200px" });
           const ck = h("input", { type: "text", placeholder: T("fo.key"), value: a.channelKey || "", style: "width:150px" });

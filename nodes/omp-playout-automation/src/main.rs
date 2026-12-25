@@ -110,8 +110,9 @@ const FIXTIME_GRACE_SECS: i64 = 30;
 /// (bei 1 s bis zu 1 s zu spät, gemessen 2026-10-29: +1,07 s).
 const FIXTIME_TICK: Duration = Duration::from_millis(100);
 /// So früh vor der Sollzeit wird der Take ausgelöst; der Schnitt selbst liegt per `takeAt` exakt auf der
-/// Bildgrenze der Sollzeit (Vorlauf deckt Fernaufrufe und `take_lead_ms` ab).
-const FIXTIME_FIRE_LEAD_MS: i64 = 500;
+/// Bildgrenze der Sollzeit (Vorlauf deckt Fernaufrufe, `take_lead_ms` und das Laden der Datei ab; gemessen 2026-12-25: ohne das
+/// Lade-Budget begann das Event 280–440 ms zu spät).
+const FIXTIME_FIRE_LEAD_MS: i64 = 500 + ADVANCE_PREROLL_BUDGET_MS as i64;
 /// Kapitel 6 Teil 5 — Takt des `child_loop`. Kurz (20 ms), damit Kind-Events höchstens einen Takt nach ihrer Sollzeit
 /// ausgelöst werden; Grafik-Kinder gehen mit Vorlauf (`CHILD_LOOKAHEAD`) und exakter Sollzeit hinaus (bildgenau).
 const GRAPHICS_TICK: Duration = Duration::from_millis(20);

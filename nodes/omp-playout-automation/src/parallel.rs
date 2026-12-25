@@ -118,6 +118,8 @@ pub struct Live {
     pub main_at: Option<Instant>,
     /// Der Hauptkanal weiß gerade nicht, was auf seinem Programm steht; `main` ist der letzte sichere Stand.
     main_unsure: bool,
+    /// Schaltzeitpunkt eines Handgriffs weg vom erlaubten Hauptprogramm.
+    hand_at: Option<i64>,
     pub timeline: Vec<Segment>,
     pub warnings: Vec<String>,
     pub current: Option<OnOutput>,
@@ -694,6 +696,7 @@ pub fn set_override(state: &mut AutomationState, to: &str, until_event: bool) ->
         return Err("Handbetrieb: auto, main, notice, evergreen oder ein Medium".into());
     }
     let to = if to == "auto" { "" } else { to };
+    state.parallel_live.hand_at = None;
     state.parallel.override_to = to.to_string();
     state.parallel.override_key = if until_event && !to.is_empty() { state.parallel_live.main.as_ref().map(|m| m.current.clone()).unwrap_or_default() } else { String::new() };
     Ok(())
@@ -779,6 +782,8 @@ static MAIN_NODE: std::sync::Mutex<Option<(String, String, Instant)>> = std::syn
 
 /// Vorlauf, mit dem ein Wechsel angestoßen wird (Laden + Schaltvorlauf).
 const LEAD_MS: i64 = 1_700;
+/// Vorlauf eines Handgriffs: so lange dauern Laden und Schaltvorlauf.
+const HAND_LEAD_MS: i64 = 1_200;
 
 /// Was soll jetzt laufen, und wann ist umzuschalten? Rein bis auf den Zustand.
 struct Decision {
@@ -830,7 +835,14 @@ fn decide(state: &mut AutomationState, now: i64) -> Decision {
             None => single(spec, "Handbetrieb", None),
             Some(p) => single(fb, "Handbetrieb", Some(p)),
         };
-        Decision { seg, at_ms: now, note }
+        // Läuft gerade erlaubtes Hauptprogramm, bleibt es hörbar und sichtbar, bis der Ersatz geladen ist; sonst sofort weg.
+        let on_main = state.parallel_live.current.as_ref().is_none_or(|c| c.spec == MAIN);
+        let allowed = |t: i64| !on_air || at(&timeline, t).is_some_and(Segment::is_main);
+        if known && on_main && !seg.is_main() && !state.parallel_live.main_unsure && allowed(now) && allowed(now + HAND_LEAD_MS) {
+            state.parallel_live.hand_at.get_or_insert(now + HAND_LEAD_MS);
+        }
+        let at_ms = state.parallel_live.hand_at.filter(|_| on_main && allowed(now)).map_or(now, |t| t.max(now));
+        Decision { seg, at_ms, note }
     } else if !known {
         // Ohne Ablauf ist nicht bekannt, ob der Hauptkanal gesendet werden darf.
         Decision { seg: single(fb, "Ablauf des Hauptkanals unbekannt", Some("Ablauf des Hauptkanals unbekannt".into())), at_ms: now, note: "Ablauf des Hauptkanals unbekannt".into() }
@@ -1673,5 +1685,21 @@ mod tests {
         // Läuft schon ein Ersatz, wird nicht gewartet.
         st.parallel_live.current = Some(output("x", "file:x.mxf"));
         assert_eq!(decide(&mut st, 10_100).at_ms, 10_100);
+    }
+
+    #[test]
+    fn handgriff_laesst_das_erlaubte_programm_bis_zum_schnitt_stehen() {
+        let mut st = AutomationState::new(String::new(), String::new(), String::new(), String::new());
+        st.parallel = saved();
+        st.parallel_live.main = Some(main("a", vec![ev("a", 0, 10_000, ""), ev("b", 10_000, 10_000, "+-")]));
+        set_override(&mut st, "notice", false).unwrap();
+        assert_eq!(decide(&mut st, 5_000).at_ms, 5_000 + HAND_LEAD_MS);
+        assert_eq!(decide(&mut st, 5_040).at_ms, 5_000 + HAND_LEAD_MS, "der Zeitpunkt wandert nicht mit");
+        assert_eq!(decide(&mut st, 7_000).at_ms, 7_000, "verpasst: sofort");
+        // Kurz vor oder in einem gesperrten Beitrag gilt der Handgriff sofort.
+        for now in [9_500, 12_000] {
+            set_override(&mut st, "notice", false).unwrap();
+            assert_eq!(decide(&mut st, now).at_ms, now);
+        }
     }
 }
