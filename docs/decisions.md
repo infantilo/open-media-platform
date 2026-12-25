@@ -31298,3 +31298,10 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
   NMOS-Flow-ID abweicht, ebenso; „Format passt nicht“ erscheint nur als Node-Problem, noch nicht als `rejected`.
 - **Geprüft live:** Quelle → Viewer fließt 25/25; Prozess angehalten → `stalled` nach 6 s; fortgesetzt → `flowing` nach 6 s;
   virtuelles Studio ohne Leser am Ausgang → `degraded/rate-low`, 5,4 von 25.
+
+## 2026-12-25 — Drosselung ohne Node-Meldung erkennen; Alarm je Quelle (Messtechnik 1.3–1.5)
+
+- **Abweichung vom Bauplan:** statt `set_idle` im SDK leitet der Abtaster „kein Leser“ aus `lastReadTime` im Flow-Kopf ab
+  (wenige Bilder und seit 5 s kein Lesezugriff → `idle/no-reader`). Wirkt für alle Nodes, auch fremde. Eine Meldung mit Grund durch
+  den Node bleibt nötig, sobald jemand liest und trotzdem gedrosselt wird.
+- **„Quelle verloren“:** kein zusätzliches Node-Problem; die Leitung misst das selbst, der Alarm entsteht einmal je Quelle.

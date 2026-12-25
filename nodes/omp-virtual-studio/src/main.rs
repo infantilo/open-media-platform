@@ -555,6 +555,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     shared.input_error.lock().expect("lock poisoned")[stream] = message.clone().unwrap_or_default();
                     handle.set_problem(&input_ports[stream], message).await;
                 }
+                pipeline::Event::Overload(message) => handle.set_problem("", message).await,
                 pipeline::Event::Error(message) => {
                     let message = omp_node_sdk::errcode::tag(&message);
                     eprintln!("omp-virtual-studio: pipeline error: {message}");

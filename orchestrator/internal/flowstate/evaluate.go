@@ -72,6 +72,7 @@ type observation struct {
 	stillFor  time.Duration
 	seenMove  bool
 	ringRatio []float64 // jüngste Anteile geschriebener Bilder, neuester zuletzt
+	unread    bool      // seit StallAfter kein Lesezugriff (nur Bild)
 }
 
 // evaluate ist die reine Regel (Reihenfolge ist Teil der Aussage). ok = false: noch keine Aussage möglich.
@@ -100,6 +101,10 @@ func evaluate(o observation) (state, reason string, ok bool) {
 			low = low && r < rateFloor
 		}
 		if low {
+			// Wenige Bilder, die ohnehin niemand liest: Nodes sparen dann absichtlich.
+			if o.unread {
+				return Idle, ReasonNoReader, true
+			}
 			return Degraded, ReasonRateLow, true
 		}
 	}

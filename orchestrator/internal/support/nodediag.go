@@ -150,7 +150,7 @@ func EvaluateNode(f NodeFacts, lang string) []Check {
 					t.s("Den Node neu starten. Kommt danach wieder nichts, die Quelle davor prüfen und das Support-Paket erstellen.", "Restart the node. If nothing comes afterwards, check the source before it and create the support package."))
 			case r.Avg >= 5 && r.Last < r.Avg*0.8:
 				add("fps", LevelWarn, t.s("Bildrate eingebrochen", "Frame rate dropped"), t.s(fmt.Sprintf("%.1f statt %.1f Bilder/s", r.Last, r.Avg), fmt.Sprintf("%.1f instead of %.1f frames/s", r.Last, r.Avg)),
-					t.s("Meist Überlastung: Last des Hosts prüfen und Instanzen verteilen.", "Usually overload: check the host load and spread instances."))
+					t.s("Mögliche Ursachen: Überlastung, Sparbetrieb ohne Leser, schwache Quelle. Last des Hosts und die Leitungen im Flow-Editor prüfen.", "Possible causes: overload, power saving without a reader, weak source. Check the host load and the connections in the flow editor."))
 			default:
 				add("fps", LevelOK, t.s("Bildrate", "Frame rate"), t.s(fmt.Sprintf("%.1f Bilder/s", r.Last), fmt.Sprintf("%.1f frames/s", r.Last)), "")
 			}

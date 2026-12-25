@@ -31,6 +31,8 @@ type track struct {
 	head      uint64
 	movedAt   time.Time
 	seenMove  bool
+	lastRead  uint64
+	readAt    time.Time
 	ratios    []float64
 	published Media
 	pending   string // Zustand+Grund, der auf seine Haltezeit wartet
@@ -114,12 +116,15 @@ func (s *Sampler) Sample(ctx context.Context) {
 		t := s.tracks[id]
 		head, err := ReadHead(f.dir)
 		if t == nil {
-			t = &track{head: head.Index, movedAt: now, published: Media{State: Unmeasured, Since: now}}
+			t = &track{head: head.Index, movedAt: now, lastRead: head.LastRead, readAt: now, published: Media{State: Unmeasured, Since: now}}
 			s.tracks[id] = t
 		} else if head.Index != t.head {
 			t.head, t.movedAt, t.seenMove = head.Index, now, true
 		}
-		o := observation{head: head, headErr: err, writer: locks.Held(filepath.Join(f.dir, "data")), stillFor: now.Sub(t.movedAt), seenMove: t.seenMove}
+		if head.LastRead != t.lastRead {
+			t.lastRead, t.readAt = head.LastRead, now
+		}
+		o := observation{unread: head.Format == FormatVideo && now.Sub(t.readAt) >= StallAfter, head: head, headErr: err, writer: locks.Held(filepath.Join(f.dir, "data")), stillFor: now.Sub(t.movedAt), seenMove: t.seenMove}
 		t.flow = Flow{ID: id, Domain: f.domain, Head: head.Index, Writer: o.writer, LastMoveAgoMs: o.stillFor.Milliseconds()}
 		var rate *Rate
 		if err == nil {

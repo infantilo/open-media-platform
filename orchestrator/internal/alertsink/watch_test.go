@@ -143,3 +143,27 @@ func TestLoadTemperatureAlertsOnlyWhenMeasured(t *testing.T) {
 		t.Fatalf("nur der heiße Host mit Sensor alarmiert: %+v", got)
 	}
 }
+
+func TestStuckWorkerAlarmsAfterGraceAndRecovers(t *testing.T) {
+	s := New("http://x.invalid", "")
+	s.Debounce = 0
+	now := time.Unix(1000, 0)
+	w := &HealthWatch{Sink: s, Now: func() time.Time { return now }}
+	w.defaults()
+	nodes := map[string]*nodeHealth{}
+	ev := func(data string) sse.Event { return sse.Event{Type: "omp.health.n1", Data: []byte(data)} }
+	w.observe(nodes, ev(`{"label":"A","status":"degraded","stuck":["reader"]}`))
+	w.evaluate(nodes)
+	if got := drain(s); len(got) != 0 {
+		t.Fatalf("zu früh: %+v", got)
+	}
+	now = now.Add(16 * time.Second)
+	w.evaluate(nodes)
+	if got := drain(s); len(got) != 1 || got[0].Kind != "node-worker-stuck" || got[0].Message != "Ablauf im Node hängt: reader" {
+		t.Fatalf("%+v", got)
+	}
+	w.observe(nodes, ev(`{"label":"A","status":"ok"}`))
+	if got := drain(s); len(got) != 1 || got[0].Kind != "node-worker-recovered" {
+		t.Fatalf("%+v", got)
+	}
+}

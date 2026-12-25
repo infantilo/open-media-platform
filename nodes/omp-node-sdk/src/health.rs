@@ -21,6 +21,9 @@ pub struct Status {
     pub node_id: String,
     pub label: String,
     pub status: String,
+    /// Worker, die seit dem letzten Herzschlag nicht vorangekommen sind (Grund für `status: "degraded"`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stuck: Vec<String>,
     pub senders: usize,
     pub receivers: usize,
     /// "media-ready"-Signal (`ARCHITECTURE.md` §5 Punkt 6, `UMSETZUNG.md`

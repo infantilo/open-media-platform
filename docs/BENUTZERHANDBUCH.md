@@ -187,6 +187,8 @@ laden.
 
 Der Tooltip der Leitung zeigt Soll- und Ist-Rate. Die Rate ist eine Stichprobe: dauerhafte Drosselung sieht man sicher, einzelne verlorene Bilder nur zufällig. Ton und Daten haben keine Rate. Verbindungen über das Netz oder den Bus werden nicht gemessen. Ein gemeldetes Problem des Nodes (rot mit ⚠) hat Vorrang. Für Administratoren: `GET /api/v1/diag/flows` liefert die Rohwerte.
 
+Wenige Bilder, die ohnehin niemand liest, erscheinen als **„gedrosselt: kein Leser“** (blau) statt als Verlust. Wechsel stehen auf der **Zeitleiste**. Ein Alarm entsteht nur, wenn eine Alarmregel die Art ausdrücklich nennt: „Quelle liefert kein Signal“ (nach 15 s, einer je Quelle) und „Ablauf im Node hängt“.
+
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:
 
 - **Source → Viewer** — eine Testquelle (Farbbalken + Testton), per

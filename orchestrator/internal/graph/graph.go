@@ -288,6 +288,9 @@ type Service struct {
 	problems   func(nodeID string) []problems.Problem
 	flowMedia  func(flowID string) (flowstate.Media, bool)
 	sentMedia  map[string]*flowstate.Media // zuletzt gemeldet, je Leitung (nur RefreshMedia)
+	watch      mediaWatch
+	onChange   func(MediaChange)
+	onAlarm    func(SourceAlarm)
 }
 
 // SetProblems hängt die anstehenden Node-Probleme an die Kacheln.
@@ -568,13 +571,45 @@ func (s *Service) withMedia(views []registry.NodeView, edges []Edge) []Edge {
 	return edges
 }
 
+// OnMedia meldet Zustandswechsel (Zeitleiste) und stehende Quellen (Alarm). Vor dem ersten RefreshMedia setzen.
+func (s *Service) OnMedia(change func(MediaChange), alarm func(SourceAlarm)) {
+	s.onChange, s.onAlarm = change, alarm
+}
+
+// sourceLabel: „Node / Ausgang“ eines Senders.
+func sourceLabel(views []registry.NodeView, senderID string) string {
+	for _, n := range views {
+		for _, snd := range n.Senders {
+			if snd.ID == senderID {
+				return n.Label + " / " + snd.Label
+			}
+		}
+	}
+	return senderID
+}
+
 // RefreshMedia meldet Leitungen, deren Zustand sich geändert hat, als "edge.media" (ohne dass die Oberfläche den ganzen
 // Graphen neu laden muss).
 func (s *Service) RefreshMedia() {
 	if s.flowMedia == nil || s.events == nil {
 		return
 	}
-	edges := s.withMedia(s.nodes.List(), s.snapshotEdges())
+	views := s.nodes.List()
+	edges := s.withMedia(views, s.snapshotEdges())
+	changes, alarms := s.watch.observe(time.Now(), edges, s.sentMedia, func(id string) string { return sourceLabel(views, id) })
+	// Nach außen ohne Sperre.
+	defer func() {
+		for _, c := range changes {
+			if s.onChange != nil {
+				s.onChange(c)
+			}
+		}
+		for _, a := range alarms {
+			if s.onAlarm != nil {
+				s.onAlarm(a)
+			}
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := make(map[string]*flowstate.Media, len(edges))

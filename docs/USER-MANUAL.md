@@ -186,6 +186,8 @@ search field above the list filters by name/type without reloading the page.
 
 The tooltip shows nominal and actual rate. The rate is a sample: permanent throttling is seen reliably, single lost frames only by chance. Audio and data have no rate. Connections over the network or the bus are not measured. A problem reported by the node (red with ⚠) takes precedence. For administrators: `GET /api/v1/diag/flows` returns the raw values.
 
+Few frames that nobody reads anyway show as **“throttled: no reader”** (blue) instead of as loss. Changes appear on the **timeline**. An alarm is only raised if an alarm rule names the kind explicitly: “source delivers no signal” (after 15 s, one per source) and “node worker stuck”.
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected

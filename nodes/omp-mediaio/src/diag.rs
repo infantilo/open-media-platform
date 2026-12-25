@@ -53,13 +53,15 @@ fn element_json(e: &gst::Element) -> Value {
     // Füllstände: ein volles oder leeres Queue-Glied zeigt, wo der Fluss stockt.
     if matches!(factory.as_str(), "queue" | "queue2" | "multiqueue" | "appsrc") {
         let mut level = serde_json::Map::new();
+        // appsrc nennt seine Grenzen anders als die Queues.
+        let max = if factory == "appsrc" { ["max-buffers", "max-bytes", "max-time"] } else { ["max-size-buffers", "max-size-bytes", "max-size-time"] };
         for (key, prop) in [
             ("buffers", "current-level-buffers"),
             ("bytes", "current-level-bytes"),
             ("timeNs", "current-level-time"),
-            ("maxBuffers", "max-size-buffers"),
-            ("maxBytes", "max-size-bytes"),
-            ("maxTimeNs", "max-size-time"),
+            ("maxBuffers", max[0]),
+            ("maxBytes", max[1]),
+            ("maxTimeNs", max[2]),
         ] {
             if let Some(n) = uint_prop(e, prop) {
                 level.insert(key.into(), json!(n));

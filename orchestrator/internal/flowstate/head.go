@@ -39,6 +39,8 @@ type Head struct {
 	RateDen    int64
 	GrainCount uint32
 	Index      uint64
+	// LastRead: letzter Lesezugriff (nur Bild/Daten); nur auf Veränderung prüfen, nie gegen die eigene Uhr rechnen.
+	LastRead uint64
 }
 
 // Rate: Nennrate in Einheiten je Sekunde (Bilder, Samples).
@@ -55,7 +57,7 @@ func ReadHead(flowDir string) (Head, error) {
 	if le.Uint32(b[0:]) != headVersion || le.Uint32(b[4:]) != headSize || fmt.Sprintf("%x-%x-%x-%x-%x", b[8:12], b[12:14], b[14:16], b[16:18], b[18:24]) != strings.ToLower(id) {
 		return Head{}, ErrLayout
 	}
-	h := Head{Format: le.Uint32(b[24:]), RateNum: int64(le.Uint64(b[32:])), RateDen: int64(le.Uint64(b[40:])), Index: le.Uint64(b[200:])}
+	h := Head{Format: le.Uint32(b[24:]), RateNum: int64(le.Uint64(b[32:])), RateDen: int64(le.Uint64(b[40:])), Index: le.Uint64(b[200:]), LastRead: le.Uint64(b[216:])}
 	if h.Format < FormatVideo || h.Format > FormatData || h.RateNum <= 0 || h.RateDen <= 0 {
 		return Head{}, ErrLayout
 	}

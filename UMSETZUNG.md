@@ -8075,9 +8075,11 @@ Ziel: In Sekunden sehen, was nicht fließt und warum (1st Level), und Ursachen �
 Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es zu melden; erst anzeigen, dann alarmieren.
 
 - [x] 0.1/0.2 Stockende Quellen: Kopierer und Tonmatrix lesen neu, Ausgang bleibt offen (docs/decisions.md)
-- [ ] 0.3 Kleine Diagnosefehler
+- [x] 0.3 Kleine Diagnosefehler (appsrc-Grenzen, hängende Worker mit Namen und Alarm, Text der Bildratenwarnung)
 - [x] 1.1 Abtaster für Schreibstände (lokaler Rechner; Host-Agent offen)
 - [x] 1.2 Zustand an der Leitung (Flow-Editor, API, KI-Zugang)
-- [ ] 1.3 „Absichtlich gedrosselt“ mit Grund  - [ ] 1.4 Quelle verloren/Überlast als Problem  - [ ] 1.5 Zeitleiste und Alarm
+- [x] 1.3 „Gedrosselt: kein Leser“ aus dem Lesezeitpunkt im Flow-Kopf (ohne Mitwirkung der Nodes; Meldung mit Grund durch den Node offen)
+- [~] 1.4 Überlast im virtuellen Studio als bleibendes Problem; „Quelle verloren“ zeigt die Messung an der Leitung, kein eigenes Node-Problem
+- [x] 1.5 Zeitleiste `flow.state`, Alarmarten `flow-stalled`/`flow-recovered` (nur auf ausdrückliche Regel)
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

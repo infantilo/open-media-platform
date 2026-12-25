@@ -29,6 +29,9 @@ type nodeHealth struct {
 	everReady                   bool
 	notReadyAt                  time.Time // Nullwert = bereit
 	alertedMedia, alertedSilent bool
+	stuckAt                     time.Time // Nullwert = alle Worker laufen
+	stuck                       []string
+	alertedStuck                bool
 }
 
 func (w *HealthWatch) defaults() {
@@ -76,9 +79,10 @@ func (w *HealthWatch) observe(nodes map[string]*nodeHealth, ev sse.Event) {
 	}
 	id := strings.TrimPrefix(ev.Type, prefix)
 	var p struct {
-		Label      string `json:"label"`
-		Status     string `json:"status"`
-		MediaReady *bool  `json:"media_ready"`
+		Label      string   `json:"label"`
+		Status     string   `json:"status"`
+		Stuck      []string `json:"stuck"`
+		MediaReady *bool    `json:"media_ready"`
 	}
 	if json.Unmarshal(ev.Data, &p) != nil {
 		return
@@ -96,6 +100,15 @@ func (w *HealthWatch) observe(nodes map[string]*nodeHealth, ev sse.Event) {
 		w.Sink.Send(Alert{Kind: "node-recovered", Subject: id, Name: n.label, Message: "Node meldet sich wieder"})
 	}
 	n.lastSeen, n.alertedSilent = now, false
+	switch {
+	case p.Status == "degraded" && n.stuckAt.IsZero():
+		n.stuckAt, n.stuck = now, p.Stuck
+	case p.Status != "degraded":
+		if n.alertedStuck {
+			w.Sink.Send(Alert{Kind: "node-worker-recovered", Subject: id, Name: n.label, Message: "interne Abläufe laufen wieder"})
+		}
+		n.stuckAt, n.alertedStuck = time.Time{}, false
+	}
 	if p.MediaReady == nil {
 		return
 	}
@@ -113,6 +126,10 @@ func (w *HealthWatch) observe(nodes map[string]*nodeHealth, ev sse.Event) {
 func (w *HealthWatch) evaluate(nodes map[string]*nodeHealth) {
 	now := w.Now()
 	for id, n := range nodes {
+		if !n.stuckAt.IsZero() && !n.alertedStuck && now.Sub(n.stuckAt) >= w.MediaGrace {
+			n.alertedStuck = true
+			w.Sink.Send(Alert{Kind: "node-worker-stuck", Subject: id, Name: n.label, Message: "Ablauf im Node hängt: " + strings.Join(n.stuck, ", ")})
+		}
 		if !n.notReadyAt.IsZero() && !n.alertedMedia && now.Sub(n.notReadyAt) >= w.MediaGrace {
 			n.alertedMedia = true
 			w.Sink.Send(Alert{Kind: "media-lost", Subject: id, Name: n.label, Message: fmt.Sprintf("liefert seit %d s keine Medien mehr (media_ready=false)", int(now.Sub(n.notReadyAt).Seconds()))})

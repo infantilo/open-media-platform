@@ -73,6 +73,19 @@ func (f *fake) head(t *testing.T, version uint32, index uint64) {
 	}
 }
 
+// read setzt den Zeitpunkt des letzten Lesens.
+func (f *fake) read(t *testing.T, v uint64) {
+	t.Helper()
+	w, err := os.OpenFile(filepath.Join(f.dir, "data"), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if _, err := w.WriteAt(binary.LittleEndian.AppendUint64(nil, v), 216); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // ring schreibt die 5 jüngsten Plätze bis index; nur jeder `every`-te Index ist gültig.
 func (f *fake) ring(t *testing.T, index, every uint64) {
 	t.Helper()
@@ -121,7 +134,7 @@ func TestStates(t *testing.T) {
 	}
 	index := uint64(100)
 	run := func(every uint64) func() {
-		return func() { index += 50; f.head(t, headVersion, index); f.ring(t, index, every) }
+		return func() { index += 50; f.head(t, headVersion, index); f.read(t, index); f.ring(t, index, every) }
 	}
 	if m := step(s, c, 4, run(1)); m.State != Flowing || m.Rate == nil || m.Rate.Effective != 25 {
 		t.Fatalf("läuft: %+v %+v", m, m.Rate)
@@ -140,6 +153,11 @@ func TestStates(t *testing.T) {
 	}
 	if m := step(s, c, 1, run(1)); m.State != Flowing {
 		t.Fatalf("läuft wieder: %v", m.State)
+	}
+	// Wenige Bilder und niemand liest: absichtlich gedrosselt, kein Verlust.
+	idle := func() { index += 50; f.head(t, headVersion, index); f.ring(t, index, 5) }
+	if m := step(s, c, 8, idle); m.State != Idle || m.Reason != ReasonNoReader {
+		t.Fatalf("ohne Leser: %+v", m)
 	}
 	f.lock.Close()
 	if m := step(s, c, 2, nil); m.State != NoWriter {

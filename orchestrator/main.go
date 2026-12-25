@@ -1122,7 +1122,6 @@ func main() {
 		return out
 	}}
 	graphSvc.SetMedia(flowSampler.Media)
-	go flowSampler.Run(ctx, graphSvc.RefreshMedia)
 	workflowSvc.SetDomains(mxlDomainStore)
 	workflowSvc.SetIdentity(cfg.OrchestratorURL) // Umzugs-Journal: wer einen Umzug führt
 	playoutmod.Register(workflowSvc)
@@ -2096,6 +2095,25 @@ func main() {
 	}
 	timelineSink(timeline.Event{At: time.Now(), Kind: "orchestrator.started", Severity: timeline.SevInfo, Subject: cfg.ClusterNodeID, Data: map[string]any{"version": version.Version}})
 	go timelineRec.Run(ctx, hub, timelineSink)
+	// Zustandswechsel der Leitungen auf die Zeitleiste; steht eine Quelle länger, ein Alarm (nur wo eine Regel ihn nennt).
+	graphSvc.OnMedia(func(c graph.MediaChange) {
+		sev := timeline.SevInfo
+		if c.New == flowstate.Stalled || c.New == flowstate.NoWriter || c.New == flowstate.Degraded {
+			sev = timeline.SevWarn
+		}
+		timelineSink(timeline.Event{At: time.Now(), Kind: "flow.state", Severity: sev, Subject: c.Edge.ToReceiver,
+			Data: map[string]any{"edge": c.Edge.ID, "source": c.Source, "from": c.Old, "to": c.New, "reason": c.Reason, "flapping": c.Flapping}})
+	}, func(a graph.SourceAlarm) {
+		if alertSink == nil {
+			return
+		}
+		al := alertsink.Alert{Kind: "flow-recovered", Subject: a.SenderID, Name: a.Source, Message: "Signal läuft wieder"}
+		if a.Raised {
+			al.Kind, al.Message = "flow-stalled", "seit 15 s kein Signal ("+map[string]string{flowstate.Stalled: "Quelle steht", flowstate.NoWriter: "niemand schreibt"}[a.State]+")"
+		}
+		alertSink.Send(al)
+	})
+	go flowSampler.Run(ctx, graphSvc.RefreshMedia)
 	go timelineStore.RunRetention(ctx, cfg.AuditRetentionDays)
 	// Kapitel 115.11: Medienflüsse alle 10 s; Zustandswechsel in die Zeitleiste.
 	flows := &netflows.Collector{

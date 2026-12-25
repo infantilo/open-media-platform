@@ -107,6 +107,12 @@ export function describeItem(i: TLItem, r: Resolvers, tr: (key: string) => strin
       return { icon: "－", key: "tl.k.host.removed", params: { id: short(str(d.hostId)) } };
     case "host.maintenance":
       return { icon: "🔧", key: "tl.k.host.maintenance", params: { id: short(str(d.hostId)) } };
+    case "flow.state":
+      return {
+        icon: "〰",
+        key: d.flapping ? "tl.k.flow.flapping" : "tl.k.flow.state",
+        params: { source: str(d.source), from: translate(`tl.flow.${str(d.from)}` as never), to: translate(`tl.flow.${str(d.to)}` as never) },
+      };
     case "edge.added":
     case "edge.removed":
       return { icon: "🔗", key: `tl.k.${i.kind}`, params: { id: short(str(d.id)) } };

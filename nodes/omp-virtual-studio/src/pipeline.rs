@@ -39,6 +39,8 @@ pub enum Event {
     /// Bild (Index 0), Ton (1) bzw. Monitor-Eingang (2…) wird gerade nicht angenommen (`Some`) oder wieder angenommen (`None`).
     Input(usize, Option<String>),
     Error(String),
+    /// Beginn (`Some`) oder Ende (`None`) dauerhafter Überlast.
+    Overload(Option<String>),
 }
 
 enum Command {
@@ -393,7 +395,7 @@ pub fn run(
             break;
         }
         if let Some(m) = load.check(config.shared.frames.load(Ordering::Relaxed), config.shared.dropped.load(Ordering::Relaxed)) {
-            let _ = tx.send(Event::Error(m));
+            let _ = tx.send(Event::Overload(m));
         }
         match commands_rx.recv_timeout(Duration::from_secs(2)) {
             Ok(Command::ConnectVideo(id)) => {
@@ -525,28 +527,33 @@ struct Overload {
     frames: u64,
     dropped: u64,
     bad: u32,
+    reported: bool,
 }
 
 impl Default for Overload {
     fn default() -> Self {
-        Overload { at: std::time::Instant::now(), frames: 0, dropped: 0, bad: 0 }
+        Overload { at: std::time::Instant::now(), frames: 0, dropped: 0, bad: 0, reported: false }
     }
 }
 
 impl Overload {
-    fn check(&mut self, frames: u64, dropped: u64) -> Option<String> {
+    /// `Some(Some(text))` beim Beginn, `Some(None)` wenn es wieder reicht. Der Text enthält keine laufenden Zahlen, sonst
+    /// entstünde bei jeder Prüfung ein neuer Alarm.
+    fn check(&mut self, frames: u64, dropped: u64) -> Option<Option<String>> {
         if self.at.elapsed() < Duration::from_secs(4) {
             return None;
         }
         let (f, d) = (frames - self.frames, dropped - self.dropped);
         (self.at, self.frames, self.dropped) = (std::time::Instant::now(), frames, dropped);
         self.bad = if d * 20 > f + d { self.bad + 1 } else { 0 };
-        (self.bad == 3).then(|| {
-            format!(
-                "Rechenleistung reicht nicht: {d} von {} Bildern der letzten Sekunden ausgelassen. Kleineres Format, Personenerkennung nur \
-                 jedes zweite Bild (person.every) oder stehende Kamera wählen.",
-                f + d
-            )
-        })
+        if self.bad == 3 && !self.reported {
+            self.reported = true;
+            return Some(Some(
+                "Rechenleistung reicht nicht: Bilder werden ausgelassen. Kleineres Format, Personenerkennung nur jedes zweite Bild \
+                 (person.every) oder stehende Kamera wählen."
+                    .into(),
+            ));
+        }
+        (self.bad == 0 && std::mem::take(&mut self.reported)).then_some(None)
     }
 }
