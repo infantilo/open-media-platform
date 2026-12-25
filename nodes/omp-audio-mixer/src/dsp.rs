@@ -895,6 +895,9 @@ pub struct ChannelShared {
     /// Ab diesem Ursprung (TAI ns) ist der Kanal stumm, 0 = keine Schranke: Gegenstück zum angehaltenen Bild des Bildmischers
     /// (Kap. 127), unabhängig vom AFV-Tor.
     pub limit_at: AtomicU64,
+    /// Bis zu diesem Ursprung (TAI ns) ist der Kanal noch stumm, 0 = keine Untergrenze. Der Parallelkanal öffnet einen Kanal damit
+    /// genau am Umschaltpunkt: was der Player davor noch liefert (altes Material während des Ladens), ist nie zu hören.
+    pub open_from: AtomicU64,
     /// Vorgegebene Mindest-Leselatenz (ns, Kap. 127); 0 = keine.
     pub min_latency_ns: AtomicU64,
     /// Aux-Sends dieses Kanals (Schlüssel = Aux-ID).
@@ -1066,9 +1069,13 @@ impl ChannelShared {
     /// seine Latenz darf zügig sinken.
     pub fn steer_input(&self) {
         if let Some(g) = self.input.lock().expect("lock poisoned").as_ref() {
-            g.min_ns.store(self.min_latency_ns.load(Ordering::Relaxed), Ordering::Relaxed);
-            g.idle.store(!self.afv_is_open(), Ordering::Relaxed);
+            self.steer(g);
         }
+    }
+
+    pub fn steer(&self, g: &omp_mediaio::mxl::GateStats) {
+        g.min_ns.store(self.min_latency_ns.load(Ordering::Relaxed), Ordering::Relaxed);
+        g.idle.store(!self.afv_is_open(), Ordering::Relaxed);
     }
 
     pub fn new() -> Self {
@@ -1091,6 +1098,7 @@ impl ChannelShared {
             afv_at: AtomicU64::new(0),
             input: std::sync::Mutex::new(None),
             limit_at: AtomicU64::new(0),
+            open_from: AtomicU64::new(0),
             min_latency_ns: AtomicU64::new(0),
             sends: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
@@ -1266,6 +1274,24 @@ impl AfvGate {
         }
     }
 
+    /// Tor für einen neu aufgebauten Kanalzweig: beginnt im geltenden Zustand statt offen. Ein noch geplanter Auftrag wartet weiter,
+    /// bis dahin gilt sein Gegenteil. Mit Schranke beginnt der Zweig geschlossen.
+    pub fn resume(ch: usize, shared: &ChannelShared) -> Self {
+        let mut g = Self::new(ch);
+        g.seen = shared.afv_ver.load(Ordering::Acquire);
+        if g.seen != 0 {
+            let target = shared.afv_target.get() as f64;
+            let at = shared.afv_at.load(Ordering::Relaxed);
+            g.cur = if at == 0 { target } else { 1.0 - target };
+            g.target = g.cur;
+            g.pending = (at != 0).then(|| (at, target, shared.afv_frames.load(Ordering::Relaxed)));
+        }
+        if shared.limit_at.load(Ordering::Relaxed) != 0 || shared.open_from.load(Ordering::Relaxed) != 0 {
+            g.lim = 0.0;
+        }
+        g
+    }
+
     fn apply(&mut self, target: f64, frames: u64) {
         self.target = target;
         if frames == 0 {
@@ -1317,15 +1343,21 @@ impl AfvGate {
                 self.pending = None;
             }
         }
-        // Frame-Index, ab dem die Schranke gilt; ohne bekannte Zeit sofort.
-        let limit_from = match shared.limit_at.load(Ordering::Relaxed) {
-            0 => usize::MAX,
-            at => match buf_tai() {
-                Some(t0) if at > t0 => ((at - t0) as u128 * 48_000 / 1_000_000_000) as usize,
-                _ => 0,
-            },
+        // Fenster in Frame-Indizes: hörbar von `open` bis `limit`; ohne bekannte Zeit geschlossen.
+        let index = |at: u64| match buf_tai() {
+            Some(t0) if at > t0 => Some(((at - t0) as u128 * 48_000 / 1_000_000_000) as usize),
+            Some(_) => Some(0),
+            None => None,
         };
-        if apply_at.is_none() && self.remaining == 0 && (self.cur - 1.0).abs() < 1e-9 && limit_from >= nframes && self.lim >= 1.0 {
+        let limit = match shared.limit_at.load(Ordering::Relaxed) {
+            0 => usize::MAX,
+            at => index(at).unwrap_or(0),
+        };
+        let open = match shared.open_from.load(Ordering::Relaxed) {
+            0 => 0,
+            at => index(at).unwrap_or(usize::MAX),
+        };
+        if apply_at.is_none() && self.remaining == 0 && (self.cur - 1.0).abs() < 1e-9 && open == 0 && limit >= nframes && self.lim >= 1.0 {
             return;
         }
         for (i, frame) in buf.chunks_exact_mut(ch).enumerate() {
@@ -1342,7 +1374,7 @@ impl AfvGate {
                     self.cur = self.target;
                 }
             }
-            self.lim = if i >= limit_from { (self.lim - LIMIT_STEP).max(0.0) } else { (self.lim + LIMIT_STEP).min(1.0) };
+            self.lim = if i >= limit || i < open { (self.lim - LIMIT_STEP).max(0.0) } else { (self.lim + LIMIT_STEP).min(1.0) };
             for s in frame {
                 *s = (*s as f64 * self.cur * self.lim) as f32;
             }
@@ -1526,6 +1558,33 @@ mod afv_tests {
         assert_eq!(run(&sh, 20_000_000)[2 * 479], 1.0);
         sh.limit_at.store(0, Ordering::Relaxed);
         assert!(run(&sh, 2_000_000_000).iter().all(|s| *s == 1.0));
+        // Fenster: erst ab `open_from` hörbar.
+        sh.open_from.store(2_015_000_000, Ordering::Relaxed);
+        let a = run(&sh, 2_010_000_000);
+        assert_eq!((a[2 * 235], a[2 * 239], a[2 * 300]), (0.0, 0.0, 1.0));
+        // Neu aufgebauter Zweig: beginnt geschlossen, nicht erst nach einer Rampe.
+        let mut fresh = AfvGate::resume(2, &sh);
+        let mut a = vec![1.0f32; 2 * 480];
+        fresh.process_at(&mut a, &sh, &|| Some(2_000_000_000));
+        assert!(a.iter().all(|s| *s == 0.0));
+    }
+
+    #[test]
+    fn rebuilt_branch_keeps_the_gate_state() {
+        let one = |g: &mut AfvGate, sh: &ChannelShared, t0: u64| {
+            let mut a = vec![1.0f32; 2 * 480];
+            g.process_at(&mut a, sh, &|| Some(t0));
+            (a[0], a[2 * 479])
+        };
+        let sh = ChannelShared::new();
+        assert_eq!(one(&mut AfvGate::resume(2, &sh), &sh, 1), (1.0, 1.0));
+        sh.set_afv(false, 24_000);
+        assert_eq!(one(&mut AfvGate::resume(2, &sh), &sh, 1), (0.0, 0.0), "geschlossen, ohne neue Rampe");
+        // Öffnen ist für später geplant: bis dahin zu.
+        sh.set_afv_at(true, 0, 1_000_000_000);
+        let mut g = AfvGate::resume(2, &sh);
+        assert_eq!(one(&mut g, &sh, 500_000_000), (0.0, 0.0));
+        assert_eq!(one(&mut g, &sh, 1_000_000_000), (1.0, 1.0));
     }
 
     #[test]

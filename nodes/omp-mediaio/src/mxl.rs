@@ -2822,7 +2822,11 @@ fn read_loop(
                 }
                 let pts = if timebase {
                     match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, crate::timebase::Tolerance { min_latency_ns: min_ns, slack_ns: 0 }) {
-                        IndexPts::Push(pts) => Some(pts),
+                        IndexPts::Push(pts) => {
+                            // Schon zum ersten Block: der Abnehmer rechnet damit auf den Ursprung zurück.
+                            gate_stat.stats.latency_ns.store(latency.as_ref().map_or(0, |t| t.effective_ns), Ordering::Relaxed);
+                            Some(pts)
+                        }
                         IndexPts::Skip => {
                             st[2] += 1;
                             index += 1;
@@ -3457,7 +3461,11 @@ fn read_audio_loop(
                 }
                 let pts = if timebase {
                     match index_pts(context, app_src, sample_rate, index, batch_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, tolerance) {
-                        IndexPts::Push(pts) => Some(pts),
+                        IndexPts::Push(pts) => {
+                            // Schon zum ersten Block: der Abnehmer rechnet damit auf den Ursprung zurück.
+                            gate_stat.stats.latency_ns.store(latency.as_ref().map_or(0, |t| t.effective_ns), Ordering::Relaxed);
+                            Some(pts)
+                        }
                         IndexPts::Skip => {
                             index += batch_size;
                             continue;

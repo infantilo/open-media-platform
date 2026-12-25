@@ -166,8 +166,9 @@ enum Command {
         at_tai_ns: u64,
     },
     /// Kanal ab diesem Ursprung (TAI ns) stumm, 0 = Schranke aufheben.
-    SetLimit {
+    SetWindow {
         id: String,
+        from_tai_ns: u64,
         until_tai_ns: u64,
     },
     /// Mindest-Leselatenz des Kanals (ms, 0 = keine Vorgabe).
@@ -301,8 +302,9 @@ impl PipelineHandle {
         });
     }
 
-    pub fn set_limit(&self, id: String, until_tai_ns: u64) {
-        let _ = self.commands.send(Command::SetLimit { id, until_tai_ns });
+    /// Fenster (Ursprung des Tons, TAI ns), in dem der Kanal hörbar ist; 0 = ohne Grenze auf dieser Seite.
+    pub fn set_window(&self, id: String, from_tai_ns: u64, until_tai_ns: u64) {
+        let _ = self.commands.send(Command::SetWindow { id, from_tai_ns, until_tai_ns });
     }
 
     pub fn set_min_latency(&self, id: String, ms: u64) {
@@ -599,6 +601,12 @@ fn add_channel_branch(
             // `activate()`-Aufruf nötig.
             let input = MxlAudioInput::new_unsynced_tolerant(&active.pipeline, context.clone(), flow_id, input_tolerance())
                 .map_err(|e| format!("MxlAudioInput ({id}, flow {flow_id}): {e}"))?;
+            // Vor dem ersten Block: ein späterer Sprung auf die Vorhaltezeit risse eine Lücke von deren Länge in den Ton.
+            {
+                let shared = shared_for(active, id);
+                shared.steer(&input.gate_stats());
+                *shared.input.lock().expect("lock poisoned") = Some(input.gate_stats());
+            }
             (input.tail.clone(), input.elements.clone(), Some(input))
         }
     };
@@ -662,7 +670,7 @@ fn add_channel_branch(
         let shared = shared.clone();
         let stage = Mutex::new((
             dsp::FaderStage::new(),
-            dsp::AfvGate::new(CHANNELS as usize),
+            dsp::AfvGate::resume(CHANNELS as usize, &shared),
             Vec::<f32>::new(),
         ));
         let pad = fader_el.static_pad("src").ok_or("fader: no src pad")?;
@@ -1019,7 +1027,7 @@ fn ensure_send_branch(
         };
         let stage = Mutex::new((
             dsp::FaderStage::with_channels(probe_ch),
-            dsp::AfvGate::new(probe_ch),
+            dsp::AfvGate::resume(probe_ch, &shared),
             Vec::<f32>::new(),
         ));
         let shared = shared.clone();
@@ -1174,6 +1182,8 @@ fn stage_swap(
     };
     let input = MxlAudioInput::new_unsynced_tolerant(&active.pipeline, context.clone(), flow_id, input_tolerance())
         .map_err(|e| format!("MxlAudioInput (swap {id}, flow {flow_id}): {e}"))?;
+    // Vor dem ersten Block: ein späterer Sprung auf die Vorhaltezeit risse eine Lücke von deren Länge in den Ton.
+    shared_for(active, id).steer(&input.gate_stats());
     let cleanup = |input: &MxlAudioInput| {
         input.stop();
         for el in &input.elements {
@@ -2022,8 +2032,16 @@ pub fn run(
             }) => {
                 shared_for(&active, &id).set_afv_at(open, frames, at_tai_ns);
             }
-            Ok(Command::SetLimit { id, until_tai_ns }) => {
-                shared_for(&active, &id).limit_at.store(until_tai_ns, Ordering::Relaxed);
+            Ok(Command::SetWindow { id, from_tai_ns, until_tai_ns }) => {
+                // Die engere Grenze zuerst: zwischen den beiden Schreibvorgängen darf kein offenes Fenster entstehen.
+                let sh = shared_for(&active, &id);
+                if from_tai_ns > sh.open_from.load(Ordering::Relaxed) {
+                    sh.open_from.store(from_tai_ns, Ordering::SeqCst);
+                    sh.limit_at.store(until_tai_ns, Ordering::SeqCst);
+                } else {
+                    sh.limit_at.store(until_tai_ns, Ordering::SeqCst);
+                    sh.open_from.store(from_tai_ns, Ordering::SeqCst);
+                }
             }
             Ok(Command::SetMinLatency { id, ms }) => {
                 shared_for(&active, &id).min_latency_ns.store(ms * 1_000_000, Ordering::Relaxed);

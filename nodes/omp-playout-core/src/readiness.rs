@@ -141,6 +141,9 @@ pub struct MediaRef {
     /// Kap. 127: Ton einer Live-Quelle von einem anderen Sender (Sender-ID; leer = der Ton derselben Quelle).
     #[serde(rename = "audioSender", default, skip_serializing_if = "String::is_empty")]
     pub audio_sender: String,
+    /// Merker für den Player (`load` → `loadTag`), nicht gespeichert.
+    #[serde(skip)]
+    pub tag: String,
     /// Kap. 112: Verbindung zu einem Event einer Fremdliste (vom Mitlauf gepflegt, sonst `None`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreign: Option<serde_json::Value>,

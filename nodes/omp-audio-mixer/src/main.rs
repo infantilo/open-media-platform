@@ -421,6 +421,11 @@ struct ChannelState {
     /// `senderId` der aktuell gewählten externen Quelle, leer = interner
     /// Testton (`pipeline::ChannelSource::Internal`).
     source: String,
+    /// Der Kanal steht unter der Schranke eines Parallelkanals (`limitSource`): eine Quelle, für die (noch) kein Fenster bekannt
+    /// ist — neu gestarteter Player, neu gestarteter Mischer —, bleibt gesperrt.
+    guarded: bool,
+    /// Quelle von Hand gewählt, ihre Node aber noch unbekannt: gehört sie zu keiner Schranke, wird der Kanal frei.
+    guard_by_hand: bool,
 }
 
 impl ChannelState {
@@ -452,6 +457,8 @@ impl ChannelState {
             follow_transition_ms: FOLLOW_CROSSFADE_MS,
             internal_freq,
             source: String::new(),
+            guarded: false,
+            guard_by_hand: false,
         }
     }
 }
@@ -484,6 +491,8 @@ struct AudioMixerStore {
     /// Vorhaltezeit (ms) aller Kanäle und darüber hinaus je Quell-Node (Kap. 127): der Ton erscheint so spät wie das Bild am
     /// Bildmischer.
     input_latency: Mutex<(u64, HashMap<String, u64>)>,
+    /// Fenster je Quell-Node, in dem ihr Ton hörbar ist: (von, bis) als TAI ns, 0 = offen (`limitSource`, Kap. 127).
+    windows: Mutex<HashMap<String, (u64, u64)>>,
     /// Zuletzt wirksamer Tally-Zustand je Video-Node — damit AFV beim Wiedereinschalten sofort dem Bild folgt.
     afv_on: Mutex<HashMap<String, bool>>,
     /// Kanäle, deren Quelle beim Wiederherstellen noch nicht da war: sie bleiben still, bis die Quelle erscheint.
@@ -527,6 +536,16 @@ struct AudioMixerStore {
     routing: Mutex<routing::RoutingState>,
 }
 
+/// Steht ein Kanal unter der Schranke, und welches Fenster gilt? `known`: Fenster seiner Quelle; `resolved`: die Node der Quelle
+/// ist bekannt. Gesperrt (`(0, 1)`) bleibt, was unter der Schranke stand und jetzt eine Quelle ohne Fenster hat.
+fn guard_state(guarded: bool, known: Option<(u64, u64)>, resolved: bool, by_hand: bool) -> (bool, (u64, u64)) {
+    match known {
+        Some(w) => (true, w),
+        None if guarded && !(by_hand && resolved) => (true, (0, 1)),
+        None => (false, (0, 0)),
+    }
+}
+
 /// Testton-Frequenz pro Kanal — nur zur akustischen Unterscheidbarkeit im
 /// Software-Testsignal (s. `pipeline.rs`-Moduldoku), keine funktionale
 /// Bedeutung.
@@ -566,6 +585,8 @@ impl ParamStore for AudioMixerStore {
                 readonly: true,
             },
             ParamSpec { name: "inputLatencyMs".to_string(), kind: ParamType::Number, unit: Some("ms".to_string()), range: None, readonly: true },
+            // JSON-Objekt {Kanal-ID: ms}: tatsächliche Leselatenz der externen Kanäle.
+            ParamSpec { name: "inputDelays".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             // JSON-Array [{id,label}], gleiche Array-Ausnahme wie
             // "crosspoint.inputs" bei omp-video-mixer-me (C10).
             ParamSpec {
@@ -741,6 +762,7 @@ impl ParamStore for AudioMixerStore {
                 args: vec![
                     MethodArg { name: "source".to_string(), kind: ParamType::String },
                     MethodArg { name: "until".to_string(), kind: ParamType::Number },
+                    MethodArg { name: "from".to_string(), kind: ParamType::Number },
                 ],
             },
             MethodSpec {
@@ -1196,6 +1218,11 @@ impl ParamStore for AudioMixerStore {
         if name == "inputLatencyMs" {
             return Some(serde_json::json!(self.input_latency.lock().expect("lock poisoned").0));
         }
+        if name == "inputDelays" {
+            let map = self.pipeline.shared_map();
+            let map = map.lock().expect("lock poisoned");
+            return Some(map.iter().filter(|(_, s)| s.input.lock().expect("lock poisoned").is_some()).map(|(id, s)| (id.clone(), Value::from(s.input_latency_ns() / 1_000_000))).collect::<serde_json::Map<_, _>>().into());
+        }
         if name == "handoverPending" {
             return Some(serde_json::json!(self.handover_pending.load(Ordering::Acquire) > 0));
         }
@@ -1523,6 +1550,28 @@ impl AudioMixerStore {
         }
     }
 
+    /// Fenster des Kanals zu seiner (neuen) Quelle setzen — immer VOR dem Umhängen aufrufen. `by_hand`: ausdrücklich gewählte
+    /// Quelle, die zu keiner Schranke gehört, hebt die Sperre des Kanals auf.
+    fn guard_channel(&self, ch: &mut ChannelState, nodes: &HashMap<String, String>, by_hand: bool) {
+        let windows = self.windows.lock().expect("lock poisoned");
+        let node = nodes.get(&ch.source).map(String::as_str);
+        let known = node.or(Some(ch.follow_target.as_str()).filter(|t| !t.is_empty())).and_then(|n| windows.get(n)).copied();
+        let (state, window) = guard_state(ch.guarded, known, node.is_some(), by_hand || ch.guard_by_hand);
+        ch.guard_by_hand = by_hand && state && known.is_none();
+        if ch.guarded || state {
+            self.pipeline.set_window(ch.id.clone(), window.0, window.1);
+        }
+        ch.guarded = state;
+    }
+
+    /// Neue Quellen sind bekannt geworden: Schranken nachziehen.
+    fn refresh_guards(&self) {
+        let nodes = self.source_nodes();
+        for ch in self.channels.lock().expect("lock poisoned").iter_mut() {
+            self.guard_channel(ch, &nodes, false);
+        }
+    }
+
     fn apply_input_latency(&self) {
         let nodes = self.source_nodes();
         let l = self.input_latency.lock().expect("lock poisoned").clone();
@@ -1640,6 +1689,7 @@ impl AudioMixerStore {
                         "id": c.id, "label": c.label, "internalFreq": c.internal_freq,
                         "gainDb": c.gain_db, "mute": c.mute,
                         "source": c.source,
+                        "guarded": c.guarded,
                         "sends": c.sends.iter().map(|(k, v)| serde_json::json!({
                             "auxId": k, "enabled": v.enabled, "levelDb": v.level_db, "post": v.post,
                             "pan": c.pans.get(k).map(pan_to_json),
@@ -1672,6 +1722,7 @@ impl AudioMixerStore {
             self.ducks.lock().expect("lock poisoned").iter().map(DuckState::to_json).collect();
         serde_json::json!({
             "channels": channel_docs,
+            "inputLatencyMs": self.input_latency.lock().expect("lock poisoned").0,
             "autoChannels": self.auto_channels.load(Ordering::Relaxed),
             "autoSeen": *self.auto_seen.lock().expect("lock poisoned"),
             "groups": group_docs,
@@ -1703,6 +1754,8 @@ impl AudioMixerStore {
             return Ok(());
         }
         self.waiting.lock().expect("lock poisoned").clear();
+        let latency_ms = doc.get("inputLatencyMs").and_then(Value::as_u64).filter(|v| *v as f64 <= MAX_INPUT_LATENCY_MS).unwrap_or(0);
+        self.input_latency.lock().expect("lock poisoned").0 = latency_ms;
         // Alt-Dokumente ohne diese Schlüssel: Automatik an, nichts vorgemerkt.
         self.auto_channels.store(doc.get("autoChannels").and_then(Value::as_bool).unwrap_or(true), Ordering::Relaxed);
         *self.auto_seen.lock().expect("lock poisoned") = doc
@@ -1809,8 +1862,9 @@ impl AudioMixerStore {
             let internal_freq = cd.get("internalFreq").and_then(Value::as_f64).unwrap_or(220.0);
 
             let mut ch = ChannelState::new(id.clone(), label, internal_freq);
-            self.pipeline
-                .add_channel(id.clone(), pipeline::ChannelSource::Internal { freq: internal_freq });
+            let external = cd.get("source").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+            self.pipeline.set_min_latency(id.clone(), latency_ms);
+            self.pipeline.add_channel(id.clone(), if external { SILENCE } else { pipeline::ChannelSource::Internal { freq: internal_freq } });
 
             ch.gain_db = cd.get("gainDb").and_then(Value::as_f64).unwrap_or(0.0);
             ch.mute = cd.get("mute").and_then(Value::as_bool).unwrap_or(false);
@@ -1868,6 +1922,8 @@ impl AudioMixerStore {
             if !source.is_empty() {
                 ch.source = source.to_string();
                 let found = sources.iter().find(|s| s.sender_id == source);
+                ch.guarded = cd.get("guarded").and_then(Value::as_bool).unwrap_or(false);
+                self.guard_channel(&mut ch, &self.source_nodes(), false);
                 if found.is_none() {
                     self.waiting.lock().expect("lock poisoned").insert(id.clone());
                 }
@@ -1921,6 +1977,7 @@ impl AudioMixerStore {
                 for c in list.iter_mut().filter_map(Value::as_object_mut) {
                     c.remove("source");
                     c.remove("followTarget");
+                    c.remove("guarded");
                 }
             }
             v
@@ -1938,8 +1995,9 @@ impl AudioMixerStore {
             }
             let id = ch.id.clone();
             self.waiting.lock().expect("lock poisoned").remove(&id);
-            if self.set_channel_source(ch, &id, &source).is_err() {
+            if self.set_channel_source(ch, &id, &source, false).is_err() {
                 ch.source = source;
+                self.guard_channel(ch, &self.source_nodes(), false);
                 self.waiting.lock().expect("lock poisoned").insert(id.clone());
                 self.pipeline.set_channel_source(id, SILENCE);
             }
@@ -1959,7 +2017,7 @@ impl AudioMixerStore {
             let done = match channels.iter_mut().find(|c| c.id == id) {
                 Some(ch) if !ch.source.is_empty() => {
                     let source = ch.source.clone();
-                    self.set_channel_source(ch, &id, &source).is_ok()
+                    self.set_channel_source(ch, &id, &source, false).is_ok()
                 }
                 _ => true, // Kanal entfernt oder vom Bediener auf intern gestellt
             };
@@ -1976,14 +2034,35 @@ impl AudioMixerStore {
 
     fn invoke_inner(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
         match name {
-            // Schranke des Parallelkanals: Kanäle dieser Quelle (Node-ID) sind ab `until` (TAI ns, Ursprung des Tons) stumm; 0 hebt auf.
+            // Schranke des Parallelkanals: der Ton dieser Quelle (Node-ID) ist nur mit Ursprung ab `from` und vor `until` (TAI ns) zu
+            // hören; `until` 0 = kein Ende, ohne `from` bleibt der bisherige Beginn. Beide 0 hebt die Schranke auf. Sie gilt der
+            // Quelle, auch bevor ein Kanal auf ihr liegt.
             "limitSource" => {
                 let node = args.get("source").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or(InvokeError::Unknown)?;
                 let until = args.get("until").and_then(Value::as_u64).ok_or(InvokeError::Unknown)?;
+                let from = args.get("from").and_then(Value::as_u64);
                 let nodes = self.source_nodes();
-                let ids: Vec<String> = self.channels.lock().expect("lock poisoned").iter().filter(|c| nodes.get(&c.source).is_some_and(|n| n == node)).map(|c| c.id.clone()).collect();
-                for id in ids {
-                    self.pipeline.set_limit(id, until);
+                let mut channels = self.channels.lock().expect("lock poisoned");
+                let of = |c: &ChannelState| nodes.get(&c.source).unwrap_or(&c.follow_target) == node;
+                if until == 0 && from == Some(0) {
+                    self.windows.lock().expect("lock poisoned").remove(node);
+                    for c in channels.iter_mut().filter(|c| c.guarded && of(c)) {
+                        c.guarded = false;
+                        self.pipeline.set_window(c.id.clone(), 0, 0);
+                    }
+                    return Ok(());
+                }
+                {
+                    let mut windows = self.windows.lock().expect("lock poisoned");
+                    // Nodes früherer Neustarts nicht endlos sammeln.
+                    if windows.len() >= 64 && !windows.contains_key(node) {
+                        windows.retain(|n, _| channels.iter().any(|c| nodes.get(&c.source) == Some(n) || c.follow_target == *n));
+                    }
+                    let w = windows.entry(node.to_string()).or_insert((1, until));
+                    *w = (from.unwrap_or(w.0), until);
+                }
+                for c in channels.iter_mut().filter(|c| of(c)) {
+                    self.guard_channel(c, &nodes, false);
                 }
                 Ok(())
             }
@@ -2713,9 +2792,10 @@ impl AudioMixerStore {
 
     /// Quelle eines Kanals setzen (Handeingriff UND Auto-Routing, gleicher Pfad).
     /// `sender_id` leer = interner Testton.
-    fn set_channel_source(&self, ch: &mut ChannelState, id: &str, sender_id: &str) -> Result<(), InvokeError> {
+    fn set_channel_source(&self, ch: &mut ChannelState, id: &str, sender_id: &str, by_hand: bool) -> Result<(), InvokeError> {
         if sender_id.is_empty() {
             ch.source.clear();
+            self.guard_channel(ch, &HashMap::from([(String::new(), String::new())]), by_hand);
             self.pipeline.set_channel_source(id.to_string(), pipeline::ChannelSource::Internal { freq: ch.internal_freq });
         } else {
             let flow_id = self
@@ -2727,6 +2807,7 @@ impl AudioMixerStore {
                 .map(|s| s.flow_id.clone())
                 .ok_or(InvokeError::Unknown)?;
             ch.source = sender_id.to_string();
+            self.guard_channel(ch, &self.source_nodes(), by_hand);
             self.pipeline.set_channel_source(id.to_string(), pipeline::ChannelSource::External { flow_id });
         }
         // Der neue Zweig startet mit Standardwerten — bereits konfigurierte Werte
@@ -2765,7 +2846,7 @@ impl AudioMixerStore {
                     continue;
                 }
                 let prev = ch.source.clone();
-                if self.set_channel_source(ch, &a.channel, sender).is_ok() {
+                if self.set_channel_source(ch, &a.channel, sender, true).is_ok() {
                     if !restore_known.contains_key(&a.channel) {
                         new_restore.push((a.channel.clone(), prev));
                     }
@@ -2801,7 +2882,7 @@ impl AudioMixerStore {
                 }
                 let Some(ch) = channels.iter_mut().find(|c| c.id == ch_id) else { continue };
                 // Ist die frühere Quelle inzwischen weg, bleibt der Kanal still, bis sie wiederkommt.
-                if self.set_channel_source(ch, &ch_id, &prev).is_err() {
+                if self.set_channel_source(ch, &ch_id, &prev, false).is_err() {
                     ch.source = prev;
                     self.waiting.lock().expect("lock poisoned").insert(ch_id.clone());
                     self.pipeline.set_channel_source(ch_id.clone(), SILENCE);
@@ -3167,7 +3248,7 @@ impl AudioMixerStore {
                     .get("senderId")
                     .and_then(Value::as_str)
                     .ok_or(InvokeError::Unknown)?;
-                self.set_channel_source(ch, id, sender_id)?;
+                self.set_channel_source(ch, id, sender_id, true)?;
                 // Handeingriff gegen die Auto-Zuordnung: bleibt bestehen, bis der Kontext
                 // endet oder `resetRouting` ihn aufhebt (Automation überschreibt keinen Operator).
                 let mut r = self.routing.lock().expect("lock poisoned");
@@ -3366,6 +3447,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         auto_seen: Mutex::new(BTreeSet::new()),
         afv_scheduled: Mutex::new(HashMap::new()),
         input_latency: Mutex::default(),
+        windows: Mutex::default(),
         waiting: Mutex::new(BTreeSet::new()),
         afv_on: Mutex::new(HashMap::new()),
         pipeline: pipeline_handle.clone(),
@@ -3904,6 +3986,7 @@ async fn routing_loop(store: Arc<AudioMixerStore>, orchestrator_url: String, aut
             r.sources_at_ms = dsp::now_ms();
             r.active.is_some()
         };
+        store.refresh_guards();
         if active {
             let st = store.clone();
             let _ = tokio::task::spawn_blocking(move || st.reapply_routing()).await;
@@ -4284,5 +4367,14 @@ mod tests {
         assert!(old.comp.enabled);
         assert_eq!(old.pan, 0.0);
         assert!(!old.gate.enabled);
+    }
+
+    #[test]
+    fn guarded_channel_stays_closed_until_its_source_has_a_window() {
+        assert_eq!(guard_state(false, Some((5, 9)), true, false), (true, (5, 9)));
+        assert_eq!(guard_state(true, None, true, false), (true, (0, 1)), "Quelle neu gestartet, Fenster fehlt noch");
+        assert_eq!(guard_state(true, None, false, true), (true, (0, 1)), "Quelle nicht auflösbar");
+        assert_eq!(guard_state(true, None, true, true), (false, (0, 0)), "von Hand auf eine freie Quelle gelegt");
+        assert_eq!(guard_state(false, None, true, false), (false, (0, 0)), "nie unter der Schranke");
     }
 }

@@ -76,6 +76,8 @@ struct PlayerStore {
     // ausgeführt, gleiches Muster wie `omp-player`.
     available_sources: Arc<Mutex<Vec<discovery::DiscoveredSource>>>,
     preview_url: Option<String>,
+    /// Beliebiger Merker des letzten `load` (`tag`), beim Stoppen leer: daran erkennt eine neu gestartete Automation, was hier läuft.
+    load_tag: Mutex<String>,
 }
 
 impl ParamStore for PlayerStore {
@@ -98,6 +100,8 @@ impl ParamStore for PlayerStore {
                 range: None,
                 readonly: true,
             },
+            // Merker, den der letzte `load` mitgab (leer = keiner oder gestoppt).
+            ParamSpec { name: "loadTag".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             // Zustand der MXL-Synchronization-Group der Live-Eingänge.
             ParamSpec { name: "syncGate".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
             // Leselatenz des Live-Eingangs (0 = keiner).
@@ -132,6 +136,7 @@ impl ParamStore for PlayerStore {
                     // ID einer Audio-Zuordnungsvorlage (s. `audioMappings`); leer = Standard.
                     MethodArg { name: "audioMapping".to_string(), kind: ParamType::String },
                     MethodArg { name: "aspect".to_string(), kind: ParamType::String },
+                    MethodArg { name: "tag".to_string(), kind: ParamType::String },
                 ],
             },
             // Kap. 31.5: gehaltenes Item (`load` mit `hold`) auf den TAI-Zeitpunkt `takeAt` (ns) freigeben.
@@ -146,6 +151,7 @@ impl ParamStore for PlayerStore {
         match name {
             "previewUrl" => self.preview_url.as_ref().map(|u| serde_json::json!(u)),
             "currentLabel" => Some(serde_json::json!(self.pipeline.current_label())),
+            "loadTag" => Some(serde_json::json!(*self.load_tag.lock().expect("lock poisoned"))),
             "mediaType" => Some(serde_json::json!(self.pipeline.media_type())),
             "syncGate" => Some(serde_json::json!(self.pipeline.sync_gate())),
             "liveDelayMs" => Some(serde_json::json!(self.pipeline.live_delay_ms())),
@@ -184,6 +190,16 @@ impl ParamStore for PlayerStore {
     }
 
     fn invoke(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
+        let result = self.invoke_inner(name, args);
+        if result.is_ok() && matches!(name, "load" | "stop") {
+            *self.load_tag.lock().expect("lock poisoned") = args.get("tag").and_then(Value::as_str).filter(|_| name == "load").unwrap_or("").to_string();
+        }
+        result
+    }
+}
+
+impl PlayerStore {
+    fn invoke_inner(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
         match name {
             "load" => {
                 let label = args.get("label").and_then(Value::as_str).unwrap_or("Item").to_string();
@@ -262,14 +278,7 @@ impl ParamStore for PlayerStore {
                 Ok(())
             }
             "stop" => {
-                self.pipeline.load(pipeline::Item {
-                    label: String::new(),
-                    source: pipeline::ItemSource::TestPattern { pattern: pipeline::EMPTY_PATTERN.to_string(), tone_freq: 0.0 },
-                    duration_hint_ms: None,
-                    audio_mapping: None,
-                    timing: Default::default(),
-                    aspect: Default::default(),
-                });
+                self.pipeline.load(pipeline::empty_item());
                 Ok(())
             }
             _ => Err(InvokeError::Unknown),
@@ -442,6 +451,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         audio_only,
         available_sources: available_sources.clone(),
         preview_url,
+        load_tag: Mutex::default(),
     });
 
     let media_ready_pipeline = pipeline_handle.clone();

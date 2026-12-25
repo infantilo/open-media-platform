@@ -2701,6 +2701,9 @@ fn load_args(meta: &ItemMeta) -> Value {
             body["aspect"] = serde_json::json!(meta.media_ref.aspect);
         }
     }
+    if !meta.media_ref.tag.is_empty() {
+        body["tag"] = serde_json::json!(meta.media_ref.tag);
+    }
     // Audio-Zuordnung des Events (Kapitel 27 / A4): der Player löst sie gegen die Quelle auf.
     if !meta.media_ref.audio_mapping.is_empty() {
         body["audioMapping"] = serde_json::json!(meta.media_ref.audio_mapping);
@@ -3431,6 +3434,8 @@ fn take_on_targets(
     if take_at != 0 {
         schedule_audio_follow(store, state, &standby_node_id, visible_at);
     }
+    // Parallelkanal: der Zielkanal wird erst hier, mit dem neuen Inhalt, und genau ab dem Umschaltpunkt hörbar.
+    parallel::open_sound(store, state, &standby_node_id, if take_at != 0 { visible_at } else { tai_now_ns() });
     if held {
         // Gehaltenes Datei-Item: erstes Bild + erster Ton genau, wenn es sichtbar wird (sonst sofort).
         store
@@ -6126,6 +6131,7 @@ fn setup_audio_mixer(store: &AutomationStore) -> Result<String, String> {
     let existing: Vec<mixersetup::Existing> = found.iter().map(|(_, e)| e.clone()).collect();
     let wanted = mixersetup::plan(&groups, &players, &existing);
     let known: Vec<String> = nodes.iter().filter_map(|n| n["senders"].as_array()).flatten().filter_map(|s| s["id"].as_str().map(str::to_string)).collect();
+    parallel::guard_new_players(store, &players.iter().map(|p| p.node_id.clone()).collect::<Vec<_>>());
     let mut repaired = 0;
     for w in mixersetup::plan_repair(&groups, &players, &existing, &known) {
         let Some((id, _)) = found.iter().find(|(_, e)| e.label == w.label) else { continue };
@@ -6398,9 +6404,9 @@ async fn discovery_loop(store: Arc<AutomationStore>) {
                 // Kanal A nicht aufgelöst (z. B. `targetPlayerALabel`
                 // gerade umkonfiguriert/offline) — Angebote leeren, sonst
                 // böte das UI Quellen eines gar nicht mehr angesprochenen
-                // Kanals an.
+                // Kanals an. Die Dateiliste bleibt: solange der Player neu startet, zählt die letzte bekannte (eine leere
+                // gälte als „noch nicht geladen“ und jede Datei als vorhanden).
                 let mut state = store.state.lock().expect("lock poisoned");
-                state.media_library.clear();
                 state.available_sources.clear();
                 state.audio_plan_a = Value::Null;
             }

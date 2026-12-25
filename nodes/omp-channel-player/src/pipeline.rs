@@ -1144,6 +1144,18 @@ fn build(config: &Config, item: &Item, tx: UnboundedSender<Event>, events: std::
 
 const TICK: std::time::Duration = std::time::Duration::from_millis(200);
 
+/// Das leere Bild (Leerlauf, nach `stop` und nach dem Ende einer Datei).
+pub fn empty_item() -> Item {
+    Item {
+        label: String::new(),
+        source: ItemSource::TestPattern { pattern: EMPTY_PATTERN.to_string(), tone_freq: 0.0 },
+        duration_hint_ms: None,
+        audio_mapping: None,
+        timing: Timing::default(),
+        aspect: Default::default(),
+    }
+}
+
 /// Läuft in einer Endlosschleife, kommandogesteuert (nur `Load`, s.
 /// Moduldoku — kein Cue/Take/Seek/Play/Stop wie bei `omp-mxf-player[-
 /// direct]`, dieser Node kennt nur "zeig jetzt X"). **Kein Autoplay beim
@@ -1151,7 +1163,8 @@ const TICK: std::time::Duration = std::time::Duration::from_millis(200);
 /// Nutzerfund 2026-09-03): `active` startet `None`, die
 /// `PipelineHandle` wird sofort an `ready` gesendet, nicht erst nach dem
 /// ersten erfolgreichen Aufbau — der Node registriert sich im Leerlauf,
-/// Wiedergabe beginnt erst auf das erste `load()`.
+/// Wiedergabe beginnt erst auf das erste `load()`; bis dahin steht
+/// das leere Bild ([`empty_item`]).
 pub fn run(config: Config, tx: UnboundedSender<Event>, ready: oneshot::Sender<Result<PipelineHandle, String>>) {
     if let Err(e) = gst::init() {
         let msg = format!("gst init failed: {e}");
@@ -1182,6 +1195,9 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, ready: oneshot::Sender<Re
 
     let mut active: Option<ActivePipeline> = None;
     let mut current_item: Option<Item> = None;
+    // Das leere Bild von Anfang an: die Flows gibt es dann schon, und die Mischer verbinden den Kanal, bevor er das erste Mal gebraucht
+    // wird — nach dem Neustart eines Players in der Sendung zählt jede Sekunde (Kap. 127).
+    let _ = event_tx.send(LoopEvent::Cmd(Command::Load(empty_item(), None)));
 
     loop {
         match event_rx.recv_timeout(TICK) {
@@ -1196,14 +1212,7 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, ready: oneshot::Sender<Re
                 if std::env::var("OMP_LOOP").map(|v| v == "1").unwrap_or(false) == false
                     && matches!(current_item.as_ref().map(|i| &i.source), Some(ItemSource::File { .. }))
                 {
-                    current_item = Some(Item {
-                        label: String::new(),
-                        source: ItemSource::TestPattern { pattern: EMPTY_PATTERN.to_string(), tone_freq: 0.0 },
-                        duration_hint_ms: None,
-                        audio_mapping: None,
-                        timing: Timing::default(),
-                        aspect: Default::default(),
-                    });
+                    current_item = Some(empty_item());
                     shared.lock().expect("lock poisoned").label = String::new();
                 }
                 if let Some(item) = current_item.clone() {

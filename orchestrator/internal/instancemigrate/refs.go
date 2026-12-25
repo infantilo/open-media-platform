@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
@@ -210,35 +211,49 @@ func (s *Service) restoreConsumer(cs consumerState, oldIDs, fromAlias map[string
 		if attempt > 1 {
 			time.Sleep(restoreRetryDelay)
 		}
-		raw, err := getJSON(s.client(), cs.apiBaseURL+"/state")
+		current, done, err := s.mergeIntoConsumer(cs.apiBaseURL, captured, oldIDs, fromAlias)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		var current interface{}
-		if err := json.Unmarshal(raw, &current); err != nil {
-			return err
-		}
-		merged := mergeRefs(captured, current, oldIDs, fromAlias)
-		if reflect.DeepEqual(merged, current) {
+		if done {
 			return unresolvedRefs(captured, current, oldIDs, fromAlias)
-		}
-		body, err := json.Marshal(merged)
-		if err != nil {
-			return err
-		}
-		if err := s.send(http.MethodPost, cs.apiBaseURL+"/state", body); err != nil {
-			lastErr = err
-			continue
 		}
 		lastErr = fmt.Errorf("neue Quelle noch nicht übernommen (Registry-/Flow-Verzögerung)")
 		time.Sleep(200 * time.Millisecond)
-		if raw, err = getJSON(s.client(), cs.apiBaseURL+"/state"); err == nil && json.Unmarshal(raw, &current) == nil &&
+		if raw, err := getJSON(s.client(), cs.apiBaseURL+"/state"); err == nil && json.Unmarshal(raw, &current) == nil &&
 			reflect.DeepEqual(mergeRefs(captured, current, oldIDs, fromAlias), current) {
 			return unresolvedRefs(captured, current, oldIDs, fromAlias)
 		}
 	}
 	return lastErr
+}
+
+// consumerMu: Lesen, Ändern und Zurückschreiben eines Nachbar-Zustands gehören zusammen. Werden zwei seiner Quellen gleichzeitig
+// neu gestartet, trüge die eine sonst die tote ID der anderen wieder ein.
+var consumerMu sync.Mutex
+
+// mergeIntoConsumer liefert den gelesenen Zustand und ob darin nichts mehr zu ändern war.
+func (s *Service) mergeIntoConsumer(apiBaseURL string, captured interface{}, oldIDs, fromAlias map[string]string) (interface{}, bool, error) {
+	consumerMu.Lock()
+	defer consumerMu.Unlock()
+	raw, err := getJSON(s.client(), apiBaseURL+"/state")
+	if err != nil {
+		return nil, false, err
+	}
+	var current interface{}
+	if err := json.Unmarshal(raw, &current); err != nil {
+		return nil, false, err
+	}
+	merged := mergeRefs(captured, current, oldIDs, fromAlias)
+	if reflect.DeepEqual(merged, current) {
+		return current, true, nil
+	}
+	body, err := json.Marshal(merged)
+	if err != nil {
+		return nil, false, err
+	}
+	return current, false, s.send(http.MethodPost, apiBaseURL+"/state", body)
 }
 
 // unresolvedRefs meldet Referenzen auf Sender, für die es an der neuen Instanz keinen Nachfolger gibt.

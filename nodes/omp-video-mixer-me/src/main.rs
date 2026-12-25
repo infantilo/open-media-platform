@@ -84,6 +84,9 @@ const GROUPHINT_TAG: &str = "urn:x-nmos:tag:grouphint/v1.0";
 /// nutzen dafür weiterhin den unpräfigierten Namen).
 type PerLevel<T> = Vec<Arc<Mutex<T>>>;
 
+/// So lange nach der letzten Meldung der Automation gilt das Programm noch als von ihr gehalten (so lange läuft auch deren Schranke).
+const PROGRAM_GUARD: std::time::Duration = std::time::Duration::from_secs(15);
+
 struct MixerStore {
     /// Mixer-Auflösung (`OMP_WIDTH`/`OMP_HEIGHT`) für den Formatvergleich
     /// der Eingänge in `level_get` ("crosspoint.inputs").
@@ -106,6 +109,10 @@ struct MixerStore {
     sender_ids: Vec<String>,
     program: PerLevel<Option<String>>,
     preset: PerLevel<Option<String>>,
+    /// Das Programm gehört einer Automation, die es unter einer Schranke hält (`crosspoint.holdProgram`): zuletzt gemeldet. Solange
+    /// das gilt, stehen PGM und PST nicht im gesicherten Zustand — ein älterer Stand brächte sonst nach einem Neustart eine
+    /// Quelle auf Sendung, die inzwischen gesperrt sein kann.
+    program_guard: PerLevel<Option<std::time::Instant>>,
     keyer_enabled: PerLevel<bool>,
     /// Geteilt wie `inputs` — dieselben Fill+Key-Kandidaten stehen jeder
     /// Ebene zur Auswahl.
@@ -603,7 +610,7 @@ fn level_method_specs(level_count: usize, level: usize) -> Vec<MethodSpec> {
         },
         MethodSpec {
             name: n("crosspoint.holdProgram"),
-            args: vec![MethodArg { name: "until".to_string(), kind: ParamType::Number }],
+            args: vec![MethodArg { name: "until".to_string(), kind: ParamType::Number }, MethodArg { name: "guard".to_string(), kind: ParamType::Boolean }],
         },
         MethodSpec {
             name: n("crosspoint.autoTrans"),
@@ -1028,8 +1035,11 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
             Ok(())
         }
         // Notbremse des Parallelkanals: das Programm bleibt ab diesem Bild (`until`, TAI ns) stehen, bis der nächste Wechsel kommt.
+        // `guard: false` gibt das Programm frei (s. `MixerStore::program_guard`).
         "crosspoint.holdProgram" => {
             let until = args.get("until").and_then(Value::as_u64).ok_or(InvokeError::Unknown)?;
+            let guard = args.get("guard").and_then(Value::as_bool).unwrap_or(true);
+            *store.program_guard[level].lock().expect("lock poisoned") = guard.then(std::time::Instant::now);
             store.pipeline.hold_old(level, until);
             Ok(())
         }
@@ -1489,9 +1499,12 @@ impl MixerStore {
             let labels = self.pin_labels.lock().expect("lock poisoned");
             self.pinned[level].lock().expect("lock poisoned").iter().filter_map(|id| labels.get(id).map(|l| (id.clone(), serde_json::json!(l)))).collect()
         };
+        let guarded = self.guarded(level);
         serde_json::json!({
-            "programSenderId": self.program[level].lock().expect("lock poisoned").clone(),
-            "presetSenderId": self.preset[level].lock().expect("lock poisoned").clone(),
+            "programGuarded": guarded,
+            "inputLatencyMs": pipeline::input_latency_ms(),
+            "programSenderId": self.program[level].lock().expect("lock poisoned").clone().filter(|_| !guarded),
+            "presetSenderId": self.preset[level].lock().expect("lock poisoned").clone().filter(|_| !guarded),
             "dveBox": {"x": box_.x, "y": box_.y, "width": box_.width, "height": box_.height},
             "keyerEnabled": *self.keyer_enabled[level].lock().expect("lock poisoned"),
             "keyerSourceSenderId": self.resolved_keyer_source(level),
@@ -1567,11 +1580,25 @@ impl MixerStore {
         self.pipeline.set_pip_enabled(level, slot, enabled);
     }
 
+    /// Hält gerade eine Automation das Programm dieser Ebene unter einer Schranke?
+    fn guarded(&self, level: usize) -> bool {
+        self.program_guard[level].lock().expect("lock poisoned").is_some_and(|t| t.elapsed() < PROGRAM_GUARD)
+    }
+
     fn restore_level_state(&self, level: usize, doc: &Value) {
         let program = doc.get("programSenderId").and_then(Value::as_str).map(str::to_string);
         let preset = doc.get("presetSenderId").and_then(Value::as_str).map(str::to_string);
-        self.pipeline.select_preset(level, preset);
-        self.pipeline.take(level, program);
+        if let Some(ms) = doc.get("inputLatencyMs").and_then(Value::as_u64) {
+            pipeline::set_input_latency_ms(ms);
+        }
+        // Unter der Schranke schaltet nur die Automation; nach einem Neustart bleibt es schwarz, bis sie neu aufschaltet.
+        if doc.get("programGuarded").and_then(Value::as_bool) == Some(true) {
+            self.program_guard[level].lock().expect("lock poisoned").get_or_insert_with(std::time::Instant::now);
+        }
+        if !self.guarded(level) {
+            self.pipeline.select_preset(level, preset);
+            self.pipeline.take(level, program);
+        }
 
         if let Some(slots) = doc.get("pipSlots").and_then(Value::as_array) {
             for (slot, entry) in slots.iter().enumerate() {
@@ -1804,6 +1831,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         sender_ids: sender_ids.clone(),
         program: program.clone(),
         preset: preset.clone(),
+        program_guard: (0..level_count).map(|_| Arc::new(Mutex::new(None))).collect(),
         keyer_enabled: keyer_enabled.clone(),
         keyfill_inputs: keyfill_inputs.clone(),
         keyer_source: keyer_source.clone(),
