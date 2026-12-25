@@ -134,6 +134,8 @@ const WORKFLOW_BAND_CAPTION = 20;
 const WORKFLOW_BAND_ROW_GAP = 10;
 const WORKFLOW_BAND_PAD = 10;
 const WORKFLOW_BAND_COLUMN_GAP = 20;
+// Rand des Rasters unverbundener Kacheln; über 12, sonst rückt #arrangeIntoLanes die linke Spalte als „klebt am Rand“ zur Mitte.
+const ZONE_GRID_PAD = 20;
 // Kachelraster des Unterbereichs: so viele Spalten, wie die Lane breit ist.
 function workflowBand(workflows: WorkflowSummary[], laneWidth: number) {
   return bandLayout(workflows.map(workflowTileHeight), laneWidth - 2 * WORKFLOW_BAND_PAD, NODE_WIDTH, WORKFLOW_BAND_COLUMN_GAP, WORKFLOW_BAND_ROW_GAP);
@@ -2025,12 +2027,13 @@ export class FlowCanvas extends HTMLElement {
       // reservierten Plätzen zugewiesen — eine neue Kachel kann einer
       // bestehenden ihren Platz damit nie mehr wegnehmen.
       const GAP = HOST_ZONE_TILE_GAP;
-      const reserved: { y: number; height: number }[] = [];
+      const reserved: { x: number; y: number; width: number; height: number }[] = [];
       // „Geplant“-Block steht oben direkt unter dem Zonenkopf: Kacheln beginnen darunter.
       const ghostInset = this.#zoneTopInset(zone.id);
-      if (ghostInset > 0) reserved.push({ y: 0, height: HOST_ZONE_HEADER_HEIGHT + ghostInset });
-      const overlapsReserved = (candidateY: number, height: number) =>
-        reserved.some((r) => candidateY < r.y + r.height + GAP && candidateY + height + GAP > r.y);
+      if (ghostInset > 0) reserved.push({ x: x, y: 0, width: laneWidth, height: HOST_ZONE_HEADER_HEIGHT + ghostInset });
+      const blocks = (r: (typeof reserved)[number], cx: number, cy: number, height: number) =>
+        cx < r.x + r.width && cx + NODE_WIDTH > r.x && cy < r.y + r.height + GAP && cy + height + GAP > r.y;
+      const overlapsReserved = (at: Point, height: number) => reserved.some((r) => blocks(r, at.x, at.y, height));
 
       const finalPos = new Map<string, Point>();
       // Workflow-Kacheln haben ihren festen Platz im Unterbereich „Workflows“ (ohne gemerkte Position): Geplant-Block, dann
@@ -2053,10 +2056,10 @@ export class FlowCanvas extends HTMLElement {
         // darüber, weicht diese aus, nicht die Workflow-Kachel (sonst rutschen sie bei jedem Start weiter nach unten).
         .sort((a, b) => Number(workflowIdFromTileId(b.entry.id) !== null) - Number(workflowIdFromTileId(a.entry.id) !== null) || a.remembered!.y - b.remembered!.y || a.entry.id.localeCompare(b.entry.id));
       for (const { entry, remembered } of rememberedCandidates) {
-        if (overlapsReserved(remembered!.y, entry.height)) continue;
+        if (overlapsReserved(remembered!, entry.height)) continue;
         const keep = remembered!.x - x < 12 ? { x: tileX, y: remembered!.y } : remembered!;
         finalPos.set(entry.id, keep);
-        reserved.push({ y: remembered!.y, height: entry.height });
+        reserved.push({ x: keep.x, y: keep.y, width: NODE_WIDTH, height: entry.height });
       }
 
       // Freie Kacheln (kein oder ein in dieser Lane kollidierendes
@@ -2077,14 +2080,14 @@ export class FlowCanvas extends HTMLElement {
         while (blocked) {
           blocked = false;
           for (const r of reserved) {
-            if (candidateY < r.y + r.height + GAP && candidateY + entry.height + GAP > r.y) {
+            if (blocks(r, tileX, candidateY, entry.height)) {
               candidateY = r.y + r.height + GAP;
               blocked = true;
             }
           }
         }
         finalPos.set(entry.id, { x: tileX, y: candidateY });
-        reserved.push({ y: candidateY, height: entry.height });
+        reserved.push({ x: tileX, y: candidateY, width: NODE_WIDTH, height: entry.height });
         y = candidateY + entry.height + GAP;
       }
 
@@ -4282,45 +4285,62 @@ export class FlowCanvas extends HTMLElement {
     this.#applyAutoArrange([...workflowIds, ...tileIds], nodes, edges);
   }
 
-  // Auto-Anordnen in der Zonenansicht: jede Zone für sich. Die Kacheln einer Zone stehen mittig in der Lane untereinander,
-  // nach Signalfluss geordnet (Quellen oben, in der Domain-Ansicht zusätzlich nach Host gruppiert), mit Platz für die
-  // Reiter über jeder Kachel und unterhalb des Workflow-Bandes der Zone. Eine Lane ist eine Spalte breit — nebeneinander
-  // wäre dort nie Platz, deshalb kein Mehrspalten-Layout wie im freien Plan.
+  // Auto-Anordnen in der Zonenansicht: jede Zone für sich. Verbundene Kacheln stehen mittig untereinander, nach Signalfluss
+  // geordnet (Quellen oben, in der Domain-Ansicht zusätzlich nach Host gruppiert), mit Platz für die Reiter über jeder Kachel
+  // und unterhalb des Workflow-Bandes der Zone. Unverbundene folgen darunter nebeneinander als Raster (bis vier Spalten); die
+  // Zone wird dafür bei Bedarf breiter.
   #autoArrangeZones() {
     const tiles = this.#rootZoneTiles();
-    // Zonen mit vielen Workflows so weit verbreitern, dass ihr Unterbereich mehrspaltig wird (nie schmaler als gewählt).
+    const linked = new Set(this.#edgesAmongTiles(new Set(tiles.map((t) => t.id))).flatMap((e) => e.from === e.to ? [] : [e.from, e.to]));
+    const inZone = (zoneId: string) => tiles.filter((t) => this.#zoneIdForTile(t) === zoneId);
+    const columnsWidth = (n: number) => n * NODE_WIDTH + (n - 1) * WORKFLOW_BAND_COLUMN_GAP;
+    const looseColumns = new Map<string, number>();
+    // Zonen mit vielen Workflows oder unverbundenen Kacheln so weit verbreitern, dass es mehrspaltig wird (nie schmaler als gewählt).
     for (const zone of this.#hostZones(tiles)) {
-      const columns = Math.min(4, Math.round(Math.sqrt(this.#workflowsForZone(zone.id).length)));
-      const needed = columns * NODE_WIDTH + (columns - 1) * WORKFLOW_BAND_COLUMN_GAP + 2 * WORKFLOW_BAND_PAD;
-      if (columns > 1 && needed > this.#laneWidth(zone.id)) this.#hostZoneWidths = { ...this.#hostZoneWidths, [zone.id]: needed };
+      const loose = inZone(zone.id).filter((t) => !linked.has(t.id)).length;
+      const fitting = Math.floor((this.#laneWidth(zone.id) - 2 * ZONE_GRID_PAD + WORKFLOW_BAND_COLUMN_GAP) / (NODE_WIDTH + WORKFLOW_BAND_COLUMN_GAP));
+      const grid = Math.max(1, Math.min(loose, Math.max(fitting, Math.min(4, Math.ceil(Math.sqrt(loose))))));
+      looseColumns.set(zone.id, grid);
+      const workflows = Math.min(4, Math.round(Math.sqrt(this.#workflowsForZone(zone.id).length)));
+      const needed = Math.max(
+        workflows > 1 ? columnsWidth(workflows) + 2 * WORKFLOW_BAND_PAD : 0,
+        grid > 1 ? columnsWidth(grid) + 2 * ZONE_GRID_PAD : 0,
+      );
+      if (needed > this.#laneWidth(zone.id)) this.#hostZoneWidths = { ...this.#hostZoneWidths, [zone.id]: needed };
     }
     const offsets = this.#laneOffsets(tiles);
     const rowGap = HOST_ZONE_TILE_GAP;
     for (const zone of this.#hostZones(tiles)) {
       const laneX = offsets.get(zone.id);
       if (laneX === undefined) continue;
-      const inZone = tiles.filter((t) => this.#zoneIdForTile(t) === zone.id);
-      if (inZone.length === 0) continue;
+      const members = inZone(zone.id);
+      if (members.length === 0) continue;
       const heightOf = (id: string, t?: TileSpec) => this.#tileHeightById.get(id) ?? nodeHeight(t?.inputs.length ?? 0, t?.outputs.length ?? 0);
-      const ids = new Set(inZone.map((t) => t.id));
+      const ids = new Set(members.map((t) => t.id));
       const flow = arrangeByFlow(
-        inZone.map((t) => ({ id: t.id, width: NODE_WIDTH, height: heightOf(t.id, t) })),
+        members.map((t) => ({ id: t.id, width: NODE_WIDTH, height: heightOf(t.id, t) })),
         this.#edgesAmongTiles(ids),
       );
-      const ordered = [...inZone].sort((a, b) =>
+      const ordered = [...members].sort((a, b) =>
         flow[a.id].x - flow[b.id].x ||
         (this.#zoneMode === "domain" ? this.#hostLabelForTileId(a.id).localeCompare(this.#hostLabelForTileId(b.id)) : 0) ||
         flow[a.id].y - flow[b.id].y ||
         a.id.localeCompare(b.id)
       );
+      const place = (id: string, pos: Point) => {
+        this.#positions[id] = pos;
+        this.#hostViewPositions[id] = pos;
+      };
       const tileX = laneX + Math.max(WORKFLOW_BAND_PAD, Math.floor((this.#laneWidth(zone.id) - NODE_WIDTH) / 2));
       let y = HOST_ZONE_HEADER_HEIGHT + HOST_ZONE_MARGIN + this.#zoneTopInset(zone.id) + 16;
-      for (const t of ordered) {
-        const pos = { x: tileX, y };
-        this.#positions[t.id] = pos;
-        this.#hostViewPositions[t.id] = pos;
+      for (const t of ordered.filter((t) => linked.has(t.id))) {
+        place(t.id, { x: tileX, y });
         y += heightOf(t.id, t) + rowGap;
       }
+      const loose = ordered.filter((t) => !linked.has(t.id));
+      const grid = bandLayout(loose.map((t) => heightOf(t.id, t)), columnsWidth(looseColumns.get(zone.id) ?? 1), NODE_WIDTH, WORKFLOW_BAND_COLUMN_GAP, rowGap);
+      const gridX = laneX + Math.max(WORKFLOW_BAND_PAD, Math.floor((this.#laneWidth(zone.id) - grid.width) / 2));
+      loose.forEach((t, i) => place(t.id, { x: gridX + grid.offsets[i].x, y: y + grid.offsets[i].y }));
     }
     // Workflow-Kacheln und Bänder ordnet #arrangeIntoLanes selbst; hier nur die Reste (Gemerkte) abgleichen.
     this.#arrangeIntoLanes(tiles);

@@ -1040,7 +1040,7 @@ export const en: Record<keyof typeof de, string> = {
   "flow.010533": "Edit (live): {p0}",
   "flow.f3e350": "Edit: {p0}",
   "flow.arrangeOptimal": "Arrange optimally",
-  "flow.arrangeOptimalTitle": "Connected tiles by signal flow, unconnected ones as a grid (folders, disturbed and running first); in the host and domain view each column without gaps. Then fit to view.",
+  "flow.arrangeOptimalTitle": "Connected tiles by signal flow, unconnected ones as a grid (folders, disturbed and running first); in the host and domain view each zone without gaps, unconnected tiles side by side. Then fit to view.",
   "folder.manage": "Folders …",
   "folder.rename": "Rename",
   "folder.dissolve": "Dissolve folder",
