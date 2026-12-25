@@ -179,6 +179,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
     let mut delays: HashMap<(String, usize), DelayLine> = HashMap::new();
     // Herkunft je Ausgangs-Flow: gelesen und geschrieben wird mit demselben Index (eine Verzögerung ändert nur den Inhalt).
     let mut notes: HashMap<String, TimeNote> = HashMap::new();
+    let mut ports: std::collections::HashMap<(&str, String), std::sync::Arc<omp_portstat::PortStat>> = Default::default();
     let batch = AUDIO_BATCH as u64;
     let now_index = |c: &MxlContext| c.ns_to_index(c.now_ns(), rate, 1).unwrap_or(0);
     let mut index = now_index(&in_ctx).saturating_sub(batch * 3);
@@ -247,6 +248,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
                 let rd = readers.get(*id)?;
                 match rd.reader.as_ref()?.read_block(index, AUDIO_BATCH, INPUT_WAIT) {
                     Ok(d) => {
+                        ports.entry(("in", rd.flow_id.clone())).or_insert_with(|| omp_portstat::register("in", &rd.flow_id)).unit(index, AUDIO_BATCH as u64, false);
                         rd.since.set(std::time::Instant::now());
                         rd.last_ok.set(Some(std::time::Instant::now()));
                         Some(d)
@@ -304,6 +306,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
                 }
             }
             if access.commit().is_ok() {
+                ports.entry(("out", w.info.flow_id.clone())).or_insert_with(|| omp_portstat::register("out", &w.info.flow_id)).unit(index, AUDIO_BATCH as u64, false);
                 wrote = true;
                 notes.entry(w.info.flow_id.clone()).or_insert_with(|| TimeNote::new(out_ctx.domain(), &w.info.flow_id)).note(TimeOrigin::Origin);
             }

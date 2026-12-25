@@ -1294,6 +1294,7 @@ export const de = {
   "flow.media.waiting": "noch keine Daten",
   "flow.media.rejected": "Empfänger lehnt ab",
   "flow.media.value": "{is}/s",
+  "flow.media.lost": "{n} verloren/min",
   "flow.legend.values": "Messwerte an allen Leitungen",
   "flow.media.idle": "gedrosselt: kein Leser",
   "flow.media.unmeasured": "nicht gemessen",

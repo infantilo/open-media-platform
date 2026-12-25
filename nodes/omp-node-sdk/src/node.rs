@@ -1279,6 +1279,7 @@ async fn heartbeat_loop(
                 label: label.clone(),
                 status: if workers_alive { "ok" } else { "degraded" }.to_string(),
                 stuck: stuck_workers,
+                ports: omp_portstat::snapshot(),
                 senders: all_senders.len(),
                 receivers: receivers_snapshot.len(),
                 // Reiner Empfänger ohne aktive Verbindung: nichts zu liefern, also bereit (kein Fehlalarm im Signalweg).

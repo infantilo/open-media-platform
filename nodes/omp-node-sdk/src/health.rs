@@ -40,6 +40,9 @@ pub struct Status {
     /// Anstehende Probleme (s. [`crate::node::NodeHandle::set_problem`]); leer = alles in Ordnung.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub problems: Vec<Problem>,
+    /// Zähler je Ein-/Ausgang (`omp-portstat`); leer = nicht gesendet.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<serde_json::Value>,
 }
 
 /// Ein anstehendes Problem: `port` ist die ID des betroffenen Ein-/Ausgangs, leer für den ganzen Node.

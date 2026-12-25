@@ -31313,3 +31313,11 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
   Ältere Agenten: „nicht gemessen“. **Nicht an einem echten zweiten Rechner geprüft.**
 - `rejected` entsteht aus einem anstehenden Problem am Eingang des Empfängers. Brücke, A/V-Delay und Tonteiler melden eine
   unpassende Quelle jetzt als bleibendes Problem statt als Einmal-Alarm.
+
+## 2026-12-25 — Zähler je Ein-/Ausgang: eigene Kiste `omp-portstat` (Messtechnik 2.1)
+
+- **Abweichung vom Bauplan:** statt `set_ports_provider` je Node eine winzige Kiste `omp-portstat`, die `omp-mediaio` (zählt) und
+  `omp-node-sdk` (sendet `ports` im Health-Ereignis) beide nutzen. Kein Node muss etwas tun; alte Nodes senden das Feld nicht.
+- Angeschlossen: Bild-/Ton-Leser und -Schreiber in `mxl.rs`, `rawcopy` (Kopie, Bearbeitung, Teiler), `rawmatrix`. Nicht:
+  Datenflows, ScreenReader, Gateways mit eigenem Weg (Rest von Paket 2.2), Rechenzeit (2.3), Recorder-Lückenliste (2.4).
+- `GET /api/v1/diag/flows` liefert `ports` (mit `lost1m`), `/metrics` die `omp_port_*`-Zähler, die Leitung `media.lost`.

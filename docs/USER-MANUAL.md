@@ -190,6 +190,8 @@ Few frames that nobody reads anyway show as **“throttled: no reader”** (blue
 
 If a receiver does not accept a source (wrong format), the connection is red with **“rejected by receiver”**; the reason is shown on the tile. In the legend, **“Show values on all connections”** also shows the values of healthy connections. Flows on other hosts are measured through their host agent (a recent agent is required, otherwise “not measured”).
 
+**“n lost/min”** on a connection means the receiver missed or could not pass on that many frames or audio blocks in the last minute, even though the source itself is running. All counters per input and output are in `/metrics` (`omp_port_…`) and `GET /api/v1/diag/flows`.
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected

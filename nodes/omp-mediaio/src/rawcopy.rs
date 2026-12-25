@@ -378,11 +378,13 @@ impl RawAudioCopy {
         let (run, dd) = (running.clone(), dead.clone());
         let source = source_flow_id.to_string();
         let mut time_note = TimeNote::new(out_ctx.domain(), out_flow_id);
+        let ports = (omp_portstat::register("in", source_flow_id), omp_portstat::register("out", out_flow_id));
         let handle = thread::Builder::new()
             .name("mxl-rawcopy-a".into())
             .spawn(move || {
                 // Etikett = Index der Quelle (eine Verzögerung verschiebt den Inhalt, nicht den Index).
                 time_note.note(TimeOrigin::Origin);
+                let (port_in, port_out) = ports;
                 let now_index = || in_ctx.ns_to_index(in_ctx.now_ns(), target.sample_rate, 1).unwrap_or(0);
                 let batch = AUDIO_BATCH as u64;
                 let mut index = now_index().saturating_sub(batch * 3);
@@ -396,6 +398,7 @@ impl RawAudioCopy {
                 while run.load(Ordering::Relaxed) {
                     while let Some((at, channels)) = held.pop_due(Instant::now()) {
                         if write_samples(&samples_writer, at, &channels) {
+                            port_out.unit(at, AUDIO_BATCH as u64, false);
                             flowed.store(true, Ordering::Relaxed);
                         }
                     }
@@ -432,6 +435,7 @@ impl RawAudioCopy {
                         let (lo, len) = (lo_f as u64, (hi_f - lo_f) as usize + 1);
                         match samples_reader.as_ref().map_or_else(|| idle_wait(), |r| r.read_block(lo, len, wait)) {
                             Ok(data) => {
+                                port_in.unit(index, batch, false);
                                 let mut channels = Vec::with_capacity(data.num_of_channels());
                                 for ch in 0..data.num_of_channels() {
                                     let Ok(src) = data.channel_data(ch) else {
@@ -458,6 +462,7 @@ impl RawAudioCopy {
                                 }
                                 if comp.is_zero() && held.is_empty() {
                                     if write_samples(&samples_writer, index, &channels) {
+                                        port_out.unit(index, batch, false);
                                         flowed.store(true, Ordering::Relaxed);
                                         last_ok = Instant::now();
                                     }
@@ -498,6 +503,7 @@ impl RawAudioCopy {
                     match samples_reader.as_ref().map_or_else(|| idle_wait(), |r| r.read_block(read_at, AUDIO_BATCH, wait)) {
                         Ok(data) if comp.is_zero() && held.is_empty() => {
                             // Ohne Ausgleich wie bisher: direkt von Ring zu Ring (bitgleich).
+                            port_in.unit(index, batch, false);
                             match samples_writer.open_block(index, AUDIO_BATCH) {
                                 Ok(mut access) => {
                                     for ch in 0..data.num_of_channels().min(access.channels()) {
@@ -506,8 +512,11 @@ impl RawAudioCopy {
                                         }
                                     }
                                     if access.commit().is_ok() {
+                                        port_out.unit(index, batch, false);
                                         flowed.store(true, Ordering::Relaxed);
                                         last_ok = Instant::now();
+                                    } else {
+                                        port_out.rejected();
                                     }
                                 }
                                 Err(e) => eprintln!("omp-mediaio(rawcopy): open_samples {index} failed: {e}"),
@@ -515,6 +524,7 @@ impl RawAudioCopy {
                             index += batch;
                         }
                         Ok(data) => {
+                            port_in.unit(index, batch, false);
                             let channels = (0..data.num_of_channels())
                                 .map(|ch| data.channel_data(ch).map_or_else(|_| vec![0u8; AUDIO_BATCH * 4], |s| s.0.iter().chain(s.1).copied().collect()))
                                 .collect();
@@ -638,11 +648,14 @@ impl RawAudioSplit {
         let running = Arc::new(AtomicBool::new(true));
         let dead = Arc::new(AtomicBool::new(false));
         let (run, dd, mp) = (running.clone(), dead.clone(), map.clone());
+        let out_ids: Vec<String> = outputs.iter().map(|o| o.flow_id.clone()).collect();
         let mut time_notes: Vec<TimeNote> = outputs.iter().map(|o| TimeNote::new(out_ctx.domain(), &o.flow_id)).collect();
         let handle = thread::Builder::new()
             .name("mxl-audio-split".into())
             .spawn(move || {
                 time_notes.iter_mut().for_each(|n| n.note(TimeOrigin::Origin));
+                let port_in = omp_portstat::register("in", &source);
+                let port_out: Vec<_> = out_ids.iter().map(|id| omp_portstat::register("out", id)).collect();
                 let now_index = || in_ctx.ns_to_index(in_ctx.now_ns(), sample_rate, 1).unwrap_or(0);
                 let batch = AUDIO_BATCH as u64;
                 let mut index = now_index().saturating_sub(batch * 3);
@@ -653,6 +666,7 @@ impl RawAudioSplit {
                 while run.load(Ordering::Relaxed) {
                     match samples_reader.as_ref().map_or_else(|| idle_wait(), |r| r.read_block(index, AUDIO_BATCH, READ_TIMEOUT)) {
                         Ok(data) => {
+                            port_in.unit(index, batch, false);
                             let channels = mp.read().map(|g| g.clone()).unwrap_or_default();
                             let mut wrote = false;
                             for (o, writer) in writers.iter().enumerate() {
@@ -665,7 +679,12 @@ impl RawAudioSplit {
                                                 }
                                             }
                                         }
-                                        wrote |= access.commit().is_ok();
+                                        if access.commit().is_ok() {
+                                            port_out[o].unit(index, batch, false);
+                                            wrote = true;
+                                        } else {
+                                            port_out[o].rejected();
+                                        }
                                     }
                                     Err(e) => eprintln!("omp-mediaio(split): open_samples {index} (Ausgang {o}) failed: {e}"),
                                 }
@@ -901,11 +920,13 @@ impl RawVideoCopy {
         let (run, dd) = (running.clone(), dead.clone());
         let source = source_flow_id.to_string();
         let mut time_note = TimeNote::new(out_ctx.domain(), out_flow_id);
+        let ports = (omp_portstat::register("in", source_flow_id), omp_portstat::register("out", out_flow_id));
         let handle = thread::Builder::new()
             .name("mxl-rawcopy".into())
             .spawn(move || {
                 // Etikett = Index der Quelle (eine Verzögerung verschiebt den Inhalt, nicht den Index).
                 time_note.note(TimeOrigin::Origin);
+                let (port_in, port_out) = ports;
                 let now_index = || {
                     in_ctx
                         .ns_to_index(in_ctx.now_ns(), target.rate_num, target.rate_den)
@@ -922,6 +943,7 @@ impl RawVideoCopy {
                 while run.load(Ordering::Relaxed) {
                     while let Some((at, data)) = held.pop_due(Instant::now()) {
                         if write_video(&grain_writer, at, &data) {
+                            port_out.unit(at, 1, false);
                             flowed.store(true, Ordering::Relaxed);
                         }
                     }
@@ -932,8 +954,12 @@ impl RawVideoCopy {
                     let wait = read_wait(&held);
                     match grain_reader.as_ref().map_or_else(|| idle_wait(), |r| r.get_complete_grain(index, wait)) {
                         // Vom Schreiber ausgelassener Index: nichts zu kopieren.
-                        Ok(g) if g.index == index && crate::mxl::grain_invalid(g.flags) => index += 1,
+                        Ok(g) if g.index == index && crate::mxl::grain_invalid(g.flags) => {
+                            port_in.skip(index, 1);
+                            index += 1
+                        }
                         Ok(g) if g.index == index => {
+                            port_in.unit(index, 1, false);
                             let k = ctl.as_ref().map_or(0, |c| c.video_frames()) as usize;
                             if k == 0 {
                                 ring.clear();
@@ -949,11 +975,13 @@ impl RawVideoCopy {
                                 last_ok = Instant::now();
                                 let late = now_index().saturating_sub(index);
                                 if late > MAX_TRANSFORM_LAG {
+                                    port_in.overrun(late - 1);
                                     index += late - 1;
                                     continue;
                                 }
                                 if comp.is_zero() && held.is_empty() {
                                     if transform_video(&grain_writer, index, src, t) {
+                                        port_out.unit(index, 1, false);
                                         flowed.store(true, Ordering::Relaxed);
                                     }
                                 } else {
@@ -964,6 +992,7 @@ impl RawVideoCopy {
                                 }
                             } else if comp.is_zero() && held.is_empty() {
                                 if write_video(&grain_writer, index, src) {
+                                    port_out.unit(index, 1, false);
                                     flowed.store(true, Ordering::Relaxed);
                                     last_ok = Instant::now();
                                 }

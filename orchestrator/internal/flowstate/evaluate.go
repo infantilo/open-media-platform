@@ -55,6 +55,8 @@ type Media struct {
 	Since   time.Time `json:"since"`
 	Witness []string  `json:"witness,omitempty"`
 	Rate    *Rate     `json:"rate,omitempty"`
+	// Lost: vom Empfänger gezählt, in der letzten Minute verlorene Einheiten (Bilder, Tonblöcke).
+	Lost uint64 `json:"lost,omitempty"`
 }
 
 // Changed: unterscheidet sich die Aussage (ohne Messwerte, die ständig schwanken)?
@@ -62,7 +64,7 @@ func (m *Media) Changed(other *Media) bool {
 	if m == nil || other == nil {
 		return m != other
 	}
-	return m.State != other.State || m.Reason != other.Reason
+	return m.State != other.State || m.Reason != other.Reason || m.Lost != other.Lost
 }
 
 // observation ist, was eine Abtastung an einem Flow sieht.

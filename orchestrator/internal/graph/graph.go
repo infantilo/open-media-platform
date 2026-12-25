@@ -287,6 +287,7 @@ type Service struct {
 	remembered map[portKey]Remembered
 	problems   func(nodeID string) []problems.Problem
 	flowMedia  func(flowID string) (flowstate.Media, bool)
+	losses     func(nodeID, dir, flowID string) (uint64, bool)
 	sentMedia  map[string]*flowstate.Media // zuletzt gemeldet, je Leitung (nur RefreshMedia)
 	watch      mediaWatch
 	onChange   func(MediaChange)
@@ -295,6 +296,29 @@ type Service struct {
 
 // SetProblems hängt die anstehenden Node-Probleme an die Kacheln.
 func (s *Service) SetProblems(f func(nodeID string) []problems.Problem) { s.problems = f }
+
+// SetLosses liefert die vom Node gezählten Verluste je Ein-/Ausgang (Paket portstats).
+func (s *Service) SetLosses(f func(nodeID, dir, flowID string) (uint64, bool)) { s.losses = f }
+
+// receiverLost: was der Empfänger in der letzten Minute an diesem Flow verloren hat.
+func (s *Service) receiverLost(views []registry.NodeView, senderID, receiverID string) uint64 {
+	if s.losses == nil {
+		return 0
+	}
+	node, ok := findNodeByReceiver(views, receiverID)
+	if !ok {
+		return 0
+	}
+	for _, n := range views {
+		for _, snd := range n.Senders {
+			if snd.ID == senderID {
+				lost, _ := s.losses(node.ID, "in", snd.FlowID)
+				return lost
+			}
+		}
+	}
+	return 0
+}
 
 // SetMedia liefert den gemessenen Zustand je MXL-Flow (Paket flowstate).
 func (s *Service) SetMedia(f func(flowID string) (flowstate.Media, bool)) { s.flowMedia = f }
@@ -567,6 +591,9 @@ func (s *Service) withMedia(views []registry.NodeView, edges []Edge) []Edge {
 	}
 	for i := range edges {
 		edges[i].Media = s.mediaFor(views, edges[i].FromSender)
+		if edges[i].Media != nil {
+			edges[i].Media.Lost = s.receiverLost(views, edges[i].FromSender, edges[i].ToReceiver)
+		}
 		if edges[i].Media != nil && s.receiverProblem(views, edges[i].ToReceiver) {
 			// Der Empfänger nimmt die Quelle nicht an, egal was im Flow ankommt.
 			edges[i].Media = &flowstate.Media{State: flowstate.Rejected, Reason: flowstate.ReasonNodeProblem, Since: edges[i].Media.Since}

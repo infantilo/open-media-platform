@@ -1617,6 +1617,7 @@ dependencies = [
  "libloading",
  "mxl",
  "mxl-sys",
+ "omp-portstat",
  "serde",
  "serde_json",
  "tiny_http",
@@ -1715,6 +1716,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "libc",
+ "omp-portstat",
  "ring",
  "serde",
  "serde_json",
@@ -1791,6 +1793,13 @@ dependencies = [
  "serde",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "omp-portstat"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

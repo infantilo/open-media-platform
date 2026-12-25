@@ -44,6 +44,7 @@ type handlerOptions struct {
 	agent               *AgentAccess
 	mxlDomains          MXLDomainStore
 	flowStates          FlowStates
+	portStats           PortStats
 	dirAdmin            DirectoryAdmin
 	dirMaps             DirectoryMapService
 	alarmAcks           AlarmAckStore

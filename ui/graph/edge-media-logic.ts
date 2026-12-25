@@ -5,6 +5,8 @@ export interface EdgeMedia {
   reason?: string;
   since?: string;
   rate?: { nominal: number; effective: number; basis?: string };
+  /** Vom Empfänger in der letzten Minute verlorene Bilder/Tonblöcke. */
+  lost?: number;
 }
 
 export interface EdgeMediaStyle {
@@ -28,7 +30,8 @@ const STYLES: Record<string, EdgeMediaStyle> = {
 
 /** null = wie bisher zeichnen (fließt oder kein Messwert vorhanden). */
 export function edgeMediaStyle(media: EdgeMedia | undefined): EdgeMediaStyle | null {
-  return media ? STYLES[media.state] ?? null : null;
+  if (!media) return null;
+  return STYLES[media.state] ?? (media.lost ? STYLES.degraded : null);
 }
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -59,7 +62,7 @@ export function edgeMediaLabel(media: EdgeMedia | undefined, t: Translate, local
     case "idle":
       return t("flow.media.idle");
     default:
-      return null;
+      return media.lost ? t("flow.media.lost", { n: media.lost }) : null;
   }
 }
 
@@ -76,6 +79,7 @@ export function edgeMediaValue(media: EdgeMedia | undefined, t: Translate, local
 export function edgeMediaTitle(media: EdgeMedia | undefined, t: Translate, locale: string): string | null {
   if (!media) return null;
   const lines = [edgeMediaLabel(media, t, locale) ?? t(media.state === "flowing" ? "flow.media.flowing" : "flow.media.unmeasured")];
+  if (media.lost && media.state !== "flowing") lines.push(t("flow.media.lost", { n: media.lost }));
   if (media.state === "unmeasured" && media.reason) lines.push(t(media.reason === "layout" ? "flow.media.whyLayout" : "flow.media.whyNoReport"));
   if (media.rate) lines.push(t("flow.media.rateLine", { is: Math.round(media.rate.effective * 10) / 10, want: Math.round(media.rate.nominal * 100) / 100 }));
   const at = clock(media.since, locale);

@@ -8081,5 +8081,8 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [x] 1.3 „Gedrosselt: kein Leser“ aus dem Lesezeitpunkt im Flow-Kopf (ohne Mitwirkung der Nodes; Meldung mit Grund durch den Node offen)
 - [~] 1.4 Überlast im virtuellen Studio als bleibendes Problem; „Quelle verloren“ zeigt die Messung an der Leitung, kein eigenes Node-Problem
 - [x] 1.5 Zeitleiste `flow.state`, Alarmarten `flow-stalled`/`flow-recovered` (nur auf ausdrückliche Regel)
+- [x] 2.1 Portzähler (`omp-portstat`), Auswertung `portstats`, `/metrics`, Verluste an der Leitung
+- [~] 2.2 Leser/Schreiber angeschlossen (mxl, rawcopy, rawmatrix); Daten, ScreenReader, Gateways, ReaderNote-Status offen
+- [ ] 2.3 Rechenzeit gegen Budget  - [ ] 2.4 Eigenzähler angleichen, Lückenliste im Recorder
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

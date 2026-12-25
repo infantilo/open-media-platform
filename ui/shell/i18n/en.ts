@@ -1295,6 +1295,7 @@ export const en: Record<keyof typeof de, string> = {
   "flow.media.waiting": "no data yet",
   "flow.media.rejected": "rejected by receiver",
   "flow.media.value": "{is}/s",
+  "flow.media.lost": "{n} lost/min",
   "flow.legend.values": "Show values on all connections",
   "flow.media.idle": "throttled: no reader",
   "flow.media.unmeasured": "not measured",

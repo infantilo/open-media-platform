@@ -10,6 +10,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+omp-portstat = { path = "../omp-portstat" }
 async-nats = "0.52.0"
 # Nur fürs `Stream`-Trait (`Subscriber::next()`, `subscribe_tally`,
 # UMSETZUNG.md C11) — bereits transitive Abhängigkeit von async-nats/tokio

@@ -19,6 +19,7 @@ name = "omp-mediaio-hwaccel-selftest"
 path = "src/bin/hwaccel_selftest.rs"
 
 [dependencies]
+omp-portstat = { path = "../omp-portstat" }
 gstreamer = "0.25.3"
 gstreamer-video = { version = "0.25.3", features = ["v1_16"] }
 libc = "0.2"

@@ -13,6 +13,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/portstats"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/problems"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/uiorigin"
@@ -367,11 +368,13 @@ func main() {
 	netStats := netstat.New()
 	// Anstehende Node-Probleme (z. B. Bildformat passt nicht) aus den Health-Ereignissen: Kachel, Leitung, Alarme, Diagnose.
 	problemTracker := problems.NewTracker()
+	portTracker := portstats.NewTracker()
 	go func() {
 		ch, cancel := hub.Subscribe()
 		defer cancel()
 		for ev := range ch {
 			netStats.Observe(ev)
+			portTracker.Observe(ev)
 			if problemTracker.Observe(ev) {
 				data, _ := json.Marshal(map[string]string{"nodeId": strings.TrimPrefix(ev.Type, "omp.health.")})
 				hub.Broadcast(sse.Event{Type: problems.EventType, Data: data})
@@ -645,6 +648,7 @@ func main() {
 	store := registry.NewStore()
 	graphSvc := graph.NewService(store, is05.NewClient(nodeHTTPClient), hub, logPublisher)
 	graphSvc.SetProblems(problemTracker.Get)
+	graphSvc.SetLosses(portTracker.Lost)
 
 	registryClient := registry.NewClient(cfg.RegistryURL, registryHTTPClient)
 	poller := registry.NewPoller(registryClient, store)
@@ -2156,7 +2160,7 @@ func main() {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
 		return h, err
-	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
+	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithPortStats(portTracker), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
 		sg := hostSigner.Load()
 		if sg == nil {
 			return errors.New("no command channel")

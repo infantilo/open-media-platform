@@ -983,8 +983,12 @@ impl MxlVideoOutput {
         let frame_hook: Arc<Mutex<Option<FrameHook>>> = Arc::new(Mutex::new(None));
         let frame_hook_thread = frame_hook.clone();
         let time_note = TimeNote::new(&context.domain, flow_id);
+        let port = omp_portstat::register("out", flow_id);
+        let gate_parked = Arc::new(AtomicBool::new(false));
+        let parked_thread = gate_parked.clone();
         named_thread("mxl-video-out", move || {
             write_loop(
+                (&port, &parked_thread),
                 time_note,
                 &frame_hook_thread,
                 &context,
@@ -1003,7 +1007,7 @@ impl MxlVideoOutput {
             videorate,
             frame_hook,
             valve,
-            gate_parked: Arc::new(AtomicBool::new(false)),
+            gate_parked,
             running,
             flowed,
             heartbeat,
@@ -1267,6 +1271,8 @@ fn pts_index(
 
 #[allow(clippy::too_many_arguments)]
 fn write_loop(
+    // Zähler dieses Ausgangs und ob er ohne Leser geparkt ist.
+    (port, parked): (&omp_portstat::PortStat, &AtomicBool),
     mut time_note: TimeNote,
     frame_hook: &Arc<Mutex<Option<FrameHook>>>,
     context: &Arc<MxlContext>,
@@ -1307,15 +1313,22 @@ fn write_loop(
             let total_slices = access.total_slices();
             match access.commit(total_slices) {
                 Ok(()) => {
+                    port.unit(index, 1, parked.load(Ordering::Relaxed));
                     flowed.store(true, Ordering::Relaxed);
                     if let Some(hook) = frame_hook.lock().expect("lock poisoned").as_ref() {
                         hook(index, pts);
                     }
                 }
-                Err(e) => eprintln!("omp-mediaio(mxl): commit grain {index} failed: {e}"),
+                Err(e) => {
+                    port.rejected();
+                    eprintln!("omp-mediaio(mxl): commit grain {index} failed: {e}")
+                }
             }
         }
-        Err(e) => eprintln!("omp-mediaio(mxl): open_grain {index} failed: {e}"),
+        Err(e) => {
+            port.rejected();
+            eprintln!("omp-mediaio(mxl): open_grain {index} failed: {e}")
+        }
     };
     while running.load(Ordering::Relaxed) {
         heartbeat.fetch_add(1, Ordering::Relaxed);
@@ -1897,8 +1910,10 @@ impl MxlAudioOutput {
         };
 
         let time_note = TimeNote::new(&context.domain, flow_id);
+        let port = omp_portstat::register("out", flow_id);
         named_thread("mxl-audio-out", move || {
             write_audio_loop(
+                &port,
                 time_note,
                 &context,
                 samples_writer,
@@ -1923,6 +1938,7 @@ impl MxlAudioOutput {
 
 #[allow(clippy::too_many_arguments)]
 fn write_audio_loop(
+    port: &omp_portstat::PortStat,
     mut time_note: TimeNote,
     context: &Arc<MxlContext>,
     samples_writer: crate::flowwriter::Gated<mxl::SamplesWriter>,
@@ -2026,11 +2042,18 @@ fn write_audio_loop(
                     dst_2[..n2].copy_from_slice(&remaining[..n2]);
                 }
                 match access.commit() {
-                    Ok(()) => flowed.store(true, Ordering::Relaxed),
-                    Err(e) => eprintln!("omp-mediaio(mxl): commit samples at {this_index} failed: {e}"),
+                    Ok(()) => {
+                        port.unit(this_index, batch_size, false);
+                        flowed.store(true, Ordering::Relaxed);
+                    }
+                    Err(e) => {
+                        port.rejected();
+                        eprintln!("omp-mediaio(mxl): commit samples at {this_index} failed: {e}");
+                    }
                 }
             }
             Err(e) => {
+                port.rejected();
                 eprintln!("omp-mediaio(mxl): open_samples {this_index} failed: {e}");
             }
         }
@@ -2732,6 +2755,7 @@ fn read_loop(
     let timebase = index_timebase_enabled();
     let period_ns = (1_000_000_000u64 * grain_rate.denominator.max(1) as u64) / grain_rate.numerator.max(1) as u64;
     let mut note = crate::readernote::ReaderNote::new(&context.domain, flow_id);
+    let port = omp_portstat::register("in", flow_id);
     let mut latency: Option<crate::timebase::LatencyTracker> = None;
     let latency_member = context.shared_latency.as_ref().map(|d| d.register());
     let mut last_pts: Option<u64> = None;
@@ -2800,6 +2824,7 @@ fn read_loop(
                 // Vom Schreiber ausgelassener Index (z. B. 25 → 50 Bilder: nur jeder zweite Platz beschrieben): libmxl
                 // markiert ihn ungültig, die Nutzdaten sind alt. Überspringen, `videorate` wiederholt das letzte Bild.
                 if grain_invalid(grain.flags) {
+                    port.skip(index, 1);
                     index += 1;
                     continue;
                 }
@@ -2852,6 +2877,7 @@ fn read_loop(
                     let slot = (index as u128 * period_ns as u128 * fps as u128 / 1_000_000_000) as i64;
                     if slot == last_slot {
                         held = Some(index);
+                        port.skip(index, 1);
                         index += 1;
                         continue;
                     }
@@ -2861,6 +2887,7 @@ fn read_loop(
                 if hold.load(Ordering::Relaxed) {
                     // Kein Bild gebraucht: die Zeitbasis lief mit, nur Kopie/Umwandlung und Ausgabe entfallen.
                     flowed.store(true, Ordering::Relaxed);
+                    port.skip(index, 1);
                     index += 1;
                     continue;
                 }
@@ -2901,9 +2928,11 @@ fn read_loop(
                 // omp-viewer). Grain gilt als konsumiert, egal ob der Push
                 // ankam; nur bei Erfolg zaehlt er als "flowed".
                 if app_src.push_buffer(buffer).is_ok() {
+                    port.unit(index, 1, false);
                     st[0] += 1;
                     flowed.store(true, Ordering::Relaxed);
                 } else {
+                    port.rejected();
                     st[6] += 1;
                 }
                 index += 1;
@@ -3417,6 +3446,7 @@ fn read_audio_loop(
     let timebase = index_timebase_enabled();
     let batch_ns = (batch_size * 1_000_000_000 * sample_rate.denominator.max(1) as u64) / sample_rate.numerator.max(1) as u64;
     let mut note = crate::readernote::ReaderNote::new(&context.domain, flow_id);
+    let port = omp_portstat::register("in", flow_id);
     let mut latency: Option<crate::timebase::LatencyTracker> = None;
     let latency_member = context.shared_latency.as_ref().map(|d| d.register());
     let mut last_pts: Option<u64> = None;
@@ -3503,7 +3533,10 @@ fn read_audio_loop(
                 // gewollte Drop-Fall, kein fataler Fehler, und darf den
                 // Reader-Thread nicht dauerhaft beenden.
                 if app_src.push_buffer(buffer).is_ok() {
+                    port.unit(index, batch_size, false);
                     flowed.store(true, Ordering::Relaxed);
+                } else {
+                    port.rejected();
                 }
                 index += batch_size;
             }

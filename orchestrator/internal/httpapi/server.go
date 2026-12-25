@@ -464,7 +464,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// Bewusst unauthentifiziert wie /healthz (Prometheus-Scraper senden
 	// üblicherweise keinen Bearer-Token; Netzwerk-Isolation ist hier die
 	// erwartete Absicherung, nicht Anwendungs-Auth) — s. metrics.go.
-	mux.HandleFunc("GET /metrics", requireMetricsToken(cfg.MetricsToken, handleMetrics(nodes, events, launcherSvc, reqCounters, combineMetrics(moduleMetrics(options.modules), hostSensorMetrics(hostRegistry, hostMetrics), dbHealthMetrics(options.dbHealth), netMetrics(options.netStats), ptpMetrics(options.ptpView)))))
+	mux.HandleFunc("GET /metrics", requireMetricsToken(cfg.MetricsToken, handleMetrics(nodes, events, launcherSvc, reqCounters, combineMetrics(moduleMetrics(options.modules), hostSensorMetrics(hostRegistry, hostMetrics), dbHealthMetrics(options.dbHealth), netMetrics(options.netStats), ptpMetrics(options.ptpView), portMetrics(options.portStats)))))
 
 	// Nachtrag 243: geteilter Quittier-/Maskierstand der Alarme. Lesen für
 	// jeden authentifizierten Nutzer, Ändern braucht "operate" (globaler
@@ -785,7 +785,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		mux.HandleFunc("DELETE /api/v1/admin/mxl/domains/{name}", g.requireVerbGlobal(authz.VerbAdmin, handleDeleteMXLDomain(options.mxlDomains, launcherSvc, options.domainAudit)))
 	}
 	if options.flowStates != nil {
-		mux.HandleFunc("GET /api/v1/diag/flows", g.requireVerbGlobal(authz.VerbAdmin, handleDiagFlows(options.flowStates)))
+		mux.HandleFunc("GET /api/v1/diag/flows", g.requireVerbGlobal(authz.VerbAdmin, handleDiagFlows(options.flowStates, options.portStats)))
 	}
 	mux.HandleFunc("GET /api/v1/admin/mxl/flows", g.requireVerbGlobal(authz.VerbAdmin, handleMXLFlows(launcherSvc, options.mxlDomains)))
 	mux.HandleFunc("POST /api/v1/admin/support/analyze", g.requireVerbGlobal(authz.VerbAdmin, handleAnalyzeUpload()))
