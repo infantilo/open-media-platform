@@ -2123,6 +2123,12 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/nodes/{id}/diag/frames",
+    "auth": "node-verb:View",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/nodes/{id}/diag/pipelines",
     "auth": "node-verb:View",
     "domain": "core"

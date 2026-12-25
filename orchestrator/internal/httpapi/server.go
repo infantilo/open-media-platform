@@ -775,6 +775,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/nodes/{id}/why", g.requireVerbOnNode(authz.VerbView, handleNodeWhy(mux, options.timeline, options.shmPercent)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/diagnosis", g.requireVerbOnNode(authz.VerbView, handleNodeDiagnosis(mux, options.timeline)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/diag/pipelines", g.requireVerbOnNode(authz.VerbView, handleNodeProxy(nodes, nodeClient, "/diag/pipelines", nodeLogs)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/diag/frames", g.requireVerbOnNode(authz.VerbView, handleNodeProxy(nodes, nodeClient, "/diag/frames", nodeLogs)))
 	hostSysCache := newSysCache(options.hostSysinfo, 20*time.Second)
 	// Selbsttest und Support-Paket (Kap. 72): sammeln über den eigenen Router mit den Rechten der aufrufenden Person.
 	mux.HandleFunc("GET /api/v1/admin/selftest", g.requireVerbGlobal(authz.VerbAdmin, handleSelftest(mux, cfg.ClusterDataDir, clusterSvc, hostSysCache, options.trends)))

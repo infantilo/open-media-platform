@@ -140,3 +140,47 @@ export function deviation(points: Point[], band: Band[]): number {
   }
   return worst;
 }
+
+/** [Index, Ankunft in µs, Länge, Ausgang: 0 durch, 1 ausgelassen, 2 abgewiesen] */
+export type Frame = [number, number, number, number];
+export interface FrameColumn {
+  label: string;
+  frames: Frame[];
+}
+/** null = außerhalb des festgehaltenen Zeitraums; "missing" = hätte da sein müssen. */
+export type Cell = { ms: number; outcome: number } | "missing" | null;
+export interface FrameRow {
+  index: number;
+  cells: Cell[];
+}
+
+/**
+ * Bildgenaue Tabelle: Zeile = Bildnummer, Spalte = Station. Gezeigt werden die Umgebungen von Fehlstellen (±3 Bilder),
+ * ohne Fehlstellen die letzten Bilder. `bad` zählt alle fehlenden oder abgewiesenen Bilder.
+ */
+export function frameTable(cols: FrameColumn[], max = 100): { rows: FrameRow[]; bad: number } {
+  const maps = cols.map((c) => new Map(c.frames.map((f) => [f[0], f])));
+  const ranges = cols.map((c) => c.frames.length ? [c.frames[0][0], c.frames[c.frames.length - 1][0]] : [Infinity, -Infinity]);
+  const indices = [...new Set(cols.flatMap((c) => c.frames.map((f) => f[0])))].sort((a, b) => a - b);
+  const rows: FrameRow[] = indices.map((index) => {
+    const first = Math.min(...maps.map((m) => m.get(index)?.[1] ?? Infinity));
+    return {
+      index,
+      cells: maps.map((m, i): Cell => {
+        const f = m.get(index);
+        if (f) return { ms: (f[1] - first) / 1000, outcome: f[3] };
+        return index > ranges[i][0] && index < ranges[i][1] ? "missing" : null;
+      }),
+    };
+  });
+  const isBad = (r: FrameRow) => r.cells.some((c) => c === "missing" || (c !== null && c.outcome === 2));
+  const keep = new Set<number>();
+  let bad = 0;
+  rows.forEach((r, i) => {
+    if (!isBad(r)) return;
+    bad++;
+    for (let k = Math.max(0, i - 3); k <= Math.min(rows.length - 1, i + 3); k++) keep.add(k);
+  });
+  const chosen = bad ? [...keep].sort((a, b) => a - b).map((i) => rows[i]) : rows;
+  return { rows: chosen.slice(-max), bad };
+}

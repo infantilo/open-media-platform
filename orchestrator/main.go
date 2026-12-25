@@ -1951,6 +1951,55 @@ func main() {
 	// Einfrieren (Kap. 72.10): Quellen für die Momentaufnahme; die Automatik friert bei Absturz, Medien weg, Host verstummt und Failover ein
 	// (abschaltbar mit OMP_AUTO_FREEZE=0).
 	freezeStore := freeze.NewStore(database)
+	// nodeDiag holt eine Diagnoseantwort von den Nodes des Ausschnitts (Dateiname → JSON).
+	nodeDiag := func(path string, limit int64) func(context.Context, []string, int) (map[string][]byte, error) {
+		return func(ctx context.Context, scope []string, max int) (map[string][]byte, error) {
+			want := map[string]bool{}
+			for _, id := range scope {
+				want[id] = true
+			}
+			// Parallel und mit kurzem Zeitlimit: ein hängender Node darf die Momentaufnahme nicht um Sekunden verzögern.
+			var picked []registry.NodeView
+			for _, n := range store.List() {
+				if len(picked) >= max {
+					break
+				}
+				if n.Online && n.APIBaseURL != "" && (len(want) == 0 || want[n.ID]) {
+					picked = append(picked, n)
+				}
+			}
+			out := map[string][]byte{}
+			var mu sync.Mutex
+			var wg sync.WaitGroup
+			for _, n := range picked {
+				wg.Add(1)
+				go func(n registry.NodeView) {
+					defer wg.Done()
+					pctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+					defer cancel()
+					req, err := http.NewRequestWithContext(pctx, http.MethodGet, n.APIBaseURL+path, nil)
+					if err != nil {
+						return
+					}
+					resp, err := nodeHTTPClient.Do(req)
+					if err != nil {
+						return
+					}
+					defer resp.Body.Close()
+					if resp.StatusCode != http.StatusOK {
+						return
+					}
+					if body, rerr := io.ReadAll(io.LimitReader(resp.Body, limit)); rerr == nil {
+						mu.Lock()
+						out[freezeFileName(n.Label, n.ID)] = body
+						mu.Unlock()
+					}
+				}(n)
+			}
+			wg.Wait()
+			return out, nil
+		}
+	}
 	freezer := freeze.New(freeze.Deps{
 		Box:      flightBox,
 		Timeline: func(since, until time.Time) (any, error) { return timelineSrc.Query(since, until, 2000, true) },
@@ -1988,52 +2037,8 @@ func main() {
 			}
 			return out, nil
 		},
-		Pipelines: func(ctx context.Context, scope []string, max int) (map[string][]byte, error) {
-			want := map[string]bool{}
-			for _, id := range scope {
-				want[id] = true
-			}
-			// Parallel und mit kurzem Zeitlimit: ein hängender Node darf die Momentaufnahme nicht um Sekunden verzögern.
-			var picked []registry.NodeView
-			for _, n := range store.List() {
-				if len(picked) >= max {
-					break
-				}
-				if n.Online && n.APIBaseURL != "" && (len(want) == 0 || want[n.ID]) {
-					picked = append(picked, n)
-				}
-			}
-			out := map[string][]byte{}
-			var mu sync.Mutex
-			var wg sync.WaitGroup
-			for _, n := range picked {
-				wg.Add(1)
-				go func(n registry.NodeView) {
-					defer wg.Done()
-					pctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-					defer cancel()
-					req, err := http.NewRequestWithContext(pctx, http.MethodGet, n.APIBaseURL+"/diag/pipelines", nil)
-					if err != nil {
-						return
-					}
-					resp, err := nodeHTTPClient.Do(req)
-					if err != nil {
-						return
-					}
-					defer resp.Body.Close()
-					if resp.StatusCode != http.StatusOK {
-						return
-					}
-					if body, rerr := io.ReadAll(io.LimitReader(resp.Body, 1<<20)); rerr == nil {
-						mu.Lock()
-						out[freezeFileName(n.Label, n.ID)] = body
-						mu.Unlock()
-					}
-				}(n)
-			}
-			wg.Wait()
-			return out, nil
-		},
+		Pipelines: nodeDiag("/diag/pipelines", 1<<20),
+		Frames:    nodeDiag("/diag/frames", 8<<20),
 	}, freezeStore)
 	freezer.AutoEnabled = os.Getenv("OMP_AUTO_FREEZE") != "0"
 	incidentStore := incidents.NewStore(database)

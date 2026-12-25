@@ -208,6 +208,7 @@ For 2nd level: choose a node (or jump in from an incident, or from “Why?” �
 - The grey area is the usual range for this time of day; “Unusual at the same time” lists series outside it. It shows coincidence, not cause. The comparison needs 7 days of measurements.
 - Short ticks at the top are events (start, stop, connection, operation); red full-height lines are faults.
 - A gap in a curve means “not measured”; nothing is filled in.
+- **Frame by frame** shows the last 60 s from the nodes’ flight recorder: at which station a frame is missing, skipped or rejected. Across two hosts the time offsets are only valid with synchronised clocks. **Freeze** stores the chain’s recorder as well.
 - **CSV** saves the series with UTC time. **Set marker** and **Freeze** keep the moment.
 - 10 s values are kept for 2 hours and minute values for 24 hours in memory; restarting the orchestrator clears them.
 

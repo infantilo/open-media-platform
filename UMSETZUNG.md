@@ -8093,5 +8093,6 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [x] 4.1 Messreihen + CSV (`internal/series`, `/api/v1/diag/series`), Regel und Alarm `shm-full`; offen: Stundenwerte nach `trend_hourly`, Rechner-Netz/Platte/Uhr, Speicherverbrauch bei Vollausbau messen
 - [x] 4.2 Arbeitsplatz „Analyse“
 - [x] 4.3 Normalbereich (`trends.Bands`) und „Gleichzeitig auffällig“; live erst nach 7 Tagen prüfbar, bisher nur Einheitstests
+- [x] 4.4 Flugschreiber je Bild (`omp-portstat`, `/diag/frames`, Tabelle, Einfrier-Paket `frames/`); offen: Uhrabweichung zwischen Rechnern wird nicht gemessen ausgewiesen (nur Hinweis im Handbuch), nur Bilder
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

@@ -261,6 +261,10 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
     if *method == Method::Get && url == "/diag/pipelines" {
         return json_response(200, &crate::diag::snapshot());
     }
+    // Flugschreiber je Bild (Messtechnik 4.4).
+    if *method == Method::Get && url == "/diag/frames" {
+        return json_response(200, &omp_portstat::rings());
+    }
     if *method == Method::Get && url == "/https-info" {
         return json_response(200, &crate::https::info_json());
     }

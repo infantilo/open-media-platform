@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -39,7 +41,9 @@ type Deps struct {
 	HostSeries func(window time.Duration) (any, error)
 	// Pipelines liefert den Pipeline-Zustand der Nodes aus scope (leer = alle erreichbaren, höchstens maxPipelineNodes): Dateiname → JSON.
 	Pipelines func(ctx context.Context, scope []string, max int) (map[string][]byte, error)
-	Box       *blackbox.Recorder
+	// Frames liefert den Flugschreiber je Bild der Nodes aus scope.
+	Frames func(ctx context.Context, scope []string, max int) (map[string][]byte, error)
+	Box    *blackbox.Recorder
 }
 
 // Request beschreibt, was eingefroren werden soll.
@@ -163,6 +167,16 @@ func (f *Freezer) Freeze(ctx context.Context, req Request) (Meta, error) {
 		sort.Strings(names)
 		for _, n := range names {
 			files = append(files, support.File{Name: "pipelines/" + n, Data: support.Redact(n, pls[n])})
+		}
+	}
+
+	if d.Frames != nil {
+		frames, err := d.Frames(ctx, req.Scope, maxPipelineNodes)
+		if err != nil {
+			failed["frames"] = err.Error()
+		}
+		for _, n := range slices.Sorted(maps.Keys(frames)) {
+			files = append(files, support.File{Name: "frames/" + n, Data: support.Redact(n, frames[n])})
 		}
 	}
 

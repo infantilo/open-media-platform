@@ -3,11 +3,23 @@
 //! Medienpfad; Zähler laufen seit Prozessstart, ausgewertet wird der Zuwachs.
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+/// Flugschreiber je Anschluss: so lange werden einzelne Einheiten festgehalten.
+const RING_US: u64 = 60_000_000;
+const RING_MAX: usize = 6000;
+
+/// Ausgang einer Einheit im Flugschreiber.
+const OK: u8 = 0;
+const SKIPPED: u8 = 1;
+const REJECTED: u8 = 2;
 
 #[derive(Debug)]
 pub struct PortStat {
+    /// (Index, Ankunft in µs seit 1970, Länge, Ausgang). Die Sperre wird auf dem Medienweg nie abgewartet.
+    ring: Mutex<VecDeque<(u64, u64, u32, u8)>>,
     dir: &'static str,
     flow: String,
     units: AtomicU64,
@@ -40,6 +52,7 @@ pub fn register(dir: &'static str, flow: &str) -> Arc<PortStat> {
         return p;
     }
     let p = Arc::new(PortStat {
+        ring: Default::default(),
         dir,
         flow: flow.to_string(),
         units: AtomicU64::new(0),
@@ -64,6 +77,7 @@ impl PortStat {
             let gap = (index - next).div_ceil(len);
             if parked { &self.skipped_ok } else { &self.missed }.fetch_add(gap, Relaxed);
         }
+        self.record(index, len, if parked { SKIPPED } else { OK });
         self.units.fetch_add(1, Relaxed);
         self.last_ms.store(start().elapsed().as_millis() as u64 + 1, Relaxed);
     }
@@ -76,6 +90,7 @@ impl PortStat {
             self.next.store(next.max(index + len.max(1)), Relaxed);
         }
         self.skipped_ok.fetch_add(1, Relaxed);
+        self.record(index, len, SKIPPED);
     }
 
     /// Schreiben oder Weitergeben ist gescheitert.
@@ -86,12 +101,23 @@ impl PortStat {
             self.next.store(next.max(index + len.max(1)), Relaxed);
         }
         self.rejected.fetch_add(1, Relaxed);
+        self.record(index, len, REJECTED);
     }
 
     /// `n` Einheiten bewusst übersprungen, weil die Bearbeitung nicht nachkam. Die folgende Lücke zählt nicht doppelt.
     pub fn overrun(&self, n: u64) {
         self.overrun.fetch_add(n, Relaxed);
         self.next.store(0, Relaxed);
+    }
+
+    fn record(&self, index: u64, len: u64, outcome: u8) {
+        // Liest gerade jemand den Ring, fehlt diese eine Zeile — das ist billiger als ein wartender Medienweg.
+        let Ok(mut ring) = self.ring.try_lock() else { return };
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64);
+        while ring.len() >= RING_MAX || ring.front().is_some_and(|r| r.1 + RING_US < now) {
+            ring.pop_front();
+        }
+        ring.push_back((index, now, len.min(u32::MAX as u64) as u32, outcome));
     }
 
     /// Stand (verpasst, abgewiesen) — für Verbraucher im selben Prozess.
@@ -117,6 +143,21 @@ pub fn snapshot() -> Vec<serde_json::Value> {
     let now = start().elapsed().as_millis() as u64;
     let list = ports().lock().unwrap_or_else(|p| p.into_inner());
     list.iter().filter_map(std::sync::Weak::upgrade).take(64).map(|p| p.json(now)).collect()
+}
+
+/// Flugschreiber aller Ein-/Ausgänge: `{"ports": [{"dir","flow","frames": [[index, µs, len, ausgang]]}]}`.
+pub fn rings() -> serde_json::Value {
+    let list = ports().lock().unwrap_or_else(|p| p.into_inner());
+    let ports: Vec<_> = list.iter().filter_map(std::sync::Weak::upgrade).take(64).collect();
+    drop(list);
+    let out: Vec<_> = ports
+        .iter()
+        .map(|p| {
+            let frames: Vec<_> = p.ring.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
+            serde_json::json!({"dir": p.dir, "flow": p.flow, "frames": frames})
+        })
+        .collect();
+    serde_json::json!({ "ports": out })
 }
 
 #[cfg(test)]
@@ -250,5 +291,17 @@ mod work_tests {
         assert!((70.0..=90.0).contains(&get("wallP99")), "{v}");
         assert_eq!(get("wallMax"), 90.0);
         assert!(work_snapshot().iter().all(|v| v["name"] != "t"));
+    }
+
+    #[test]
+    fn ring_keeps_index_and_outcome() {
+        let p = register("in", "ring");
+        p.unit(5, 1, false);
+        p.skip(6, 1);
+        p.rejected(7, 1);
+        let v = rings();
+        let port = v["ports"].as_array().unwrap().iter().find(|p| p["flow"] == "ring").unwrap().clone();
+        let f: Vec<(u64, u64)> = port["frames"].as_array().unwrap().iter().map(|r| (r[0].as_u64().unwrap(), r[3].as_u64().unwrap())).collect();
+        assert_eq!(f, [(5, 0), (6, 1), (7, 2)]);
     }
 }

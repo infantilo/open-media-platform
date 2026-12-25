@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { defaultSelection, deviation, formatHash, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
+import { defaultSelection, deviation, formatHash, frameTable, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
 
 const s = (subject: string, metric: string): SeriesInfo => ({ subject, metric, label: subject, unit: "" });
 
@@ -31,4 +31,17 @@ Deno.test("Abweichung vom Normalbereich", () => {
   assertEquals(deviation([[3610, 50, 0, 0], [3620, 0, 0, 0]], band), 4.5);
   assertEquals(deviation([[3610, 54, 0, 0]], band), 0);
   assertEquals(deviation([[10, 999, 0, 0]], band), 0);
+});
+
+Deno.test("Bildgenaue Tabelle: Fehlstelle und Rand", () => {
+  const f = (i: number, us: number): [number, number, number, number] => [i, us, 1, 0];
+  const t = frameTable([
+    { label: "a", frames: [1, 2, 3, 4, 5].map((i) => f(i, i * 1000)) },
+    { label: "b", frames: [f(2, 2500), f(4, 4500)] },
+  ]);
+  assertEquals(t.bad, 1);
+  const row = t.rows.find((r) => r.index === 3)!;
+  assertEquals(row.cells, [{ ms: 0, outcome: 0 }, "missing"]);
+  assertEquals(t.rows.find((r) => r.index === 1)!.cells[1], null);
+  assertEquals(t.rows.find((r) => r.index === 2)!.cells[1], { ms: 0.5, outcome: 0 });
 });

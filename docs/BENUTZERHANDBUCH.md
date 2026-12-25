@@ -209,6 +209,7 @@ Für den 2nd Level: Node wählen (oder aus einem Störungsfall bzw. „Warum?“
 - Die graue Fläche ist der übliche Bereich dieser Tageszeit; „Gleichzeitig auffällig“ nennt die Reihen außerhalb. Das zeigt Gleichzeitigkeit, keine Ursache. Der Vergleich braucht 7 Tage Messwerte.
 - Kurze Striche oben sind Ereignisse (Start, Stopp, Verbindung, Bedienung), rot und durchgezogen sind Störungen.
 - Eine Lücke in der Kurve heißt „nicht gemessen“; es wird nichts ergänzt.
+- **Bildgenau** zeigt aus dem Flugschreiber der Nodes die letzten 60 s Bild für Bild: an welcher Station ein Bild fehlt, ausgelassen oder abgewiesen wurde. Läuft die Kette über zwei Rechner, gelten die Zeitabstände nur bei synchroner Uhr. Beim **Einfrieren** wird der Flugschreiber der Kette mitgespeichert.
 - **CSV** speichert die Reihe mit Zeit in UTC. **Marke setzen** und **Einfrieren** halten den Augenblick fest.
 - 10-s-Werte bleiben 2 Stunden, Minutenwerte 24 Stunden im Arbeitsspeicher; ein Neustart des Orchestrators leert sie.
 

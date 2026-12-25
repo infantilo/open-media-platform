@@ -12,6 +12,9 @@ import {
   defaultSelection,
   deviation,
   formatHash,
+  type Frame,
+  type FrameColumn,
+  frameTable,
   MAX_CHARTS,
   niceMax,
   parseHash,
@@ -82,9 +85,12 @@ export class AnalysisPanel {
   #chips = el("details", "margin-bottom:var(--omp-space-2);");
   #readout = el("div", "min-height:1.5em;" + DIM);
   #plots = el("div");
+  #frames = el("div", "margin-top:var(--omp-space-2);");
+  #chain: { nodeId: string; label: string }[] = [];
+  #flowNames = new Map<string, string>();
 
   constructor() {
-    this.el.append(this.#head, this.#summary, this.#odd, this.#chips, this.#readout, this.#plots);
+    this.el.append(this.#head, this.#summary, this.#odd, this.#chips, this.#readout, this.#plots, this.#frames);
   }
 
   setContext(ctx: { nodes: Node[] }) {
@@ -110,6 +116,7 @@ export class AnalysisPanel {
   }
 
   #change(q: Partial<AnalysisQuery>) {
+    if (q.node !== undefined) this.#frames.replaceChildren();
     this.#q = { ...this.#q, ...q };
     history.replaceState(null, "", formatHash(this.#q));
     this.#renderHead();
@@ -136,6 +143,7 @@ export class AnalysisPanel {
     if (this.#q.zoom) button(t("ana.unzoom"), () => this.#change({ zoom: undefined }), true);
     button(t("ana.marker"), () => void this.#marker());
     button(t("ana.freeze"), () => void this.#freeze());
+    button(t("ana.frames"), () => void this.#loadFrames());
     this.#head.replaceChildren(row);
   }
 
@@ -146,7 +154,7 @@ export class AnalysisPanel {
   }
 
   async #freeze() {
-    const meta = await freezeNow(15, "", this.#charts.length ? [this.#q.node] : []);
+    const meta = await freezeNow(15, "", this.#chain.map((c) => c.nodeId));
     showToast(t(meta ? "ana.frozen" : "ana.failed"), { variant: meta ? "info" : "error" });
   }
 
@@ -189,7 +197,8 @@ export class AnalysisPanel {
     this.#to = to;
     // Störungen, Änderungen und Marken; Log-Zeilen würden die Achse zudecken.
     this.#events = (timeline?.items ?? []).filter((i) => i.source !== "log");
-    this.#renderSummary(why, chain.map((id) => ({ nodeId: id, label: graph?.nodes.find((n) => n.id === id)?.label ?? id })));
+    this.#chain = chain.map((id) => ({ nodeId: id, label: graph?.nodes.find((n) => n.id === id)?.label ?? id }));
+    this.#renderSummary(why, this.#chain);
     this.#renderChips(selected);
     this.#renderCharts(data);
   }
@@ -224,6 +233,61 @@ export class AnalysisPanel {
     }
     this.#odd.append(el("div", "font-weight:600;", t("ana.odd")));
     for (const { d } of odd) this.#odd.append(el("div", "", `${t(`ana.metric.${d.metric}` as never)} · ${d.label}`));
+  }
+
+  // Flugschreiber je Bild: einmaliger Abzug auf Knopfdruck, keine laufende Anzeige.
+  async #loadFrames() {
+    if (!this.#chain.length) return;
+    this.#frames.replaceChildren(el("div", DIM, t("ana.frames.loading")));
+    const graph = await this.#json<Graph & { nodes: { outputs: { flowId?: string; label: string }[] }[] }>("/api/v1/graph");
+    for (const s of this.#available) {
+      const flow = s.subject.split("/")[2];
+      if (flow && s.subject.includes("/out/")) this.#flowNames.set(flow, s.label);
+    }
+    const columns: FrameColumn[] = [];
+    for (const c of this.#chain) {
+      const res = await this.#json<{ ports: { dir: "in" | "out"; flow: string; frames: Frame[] }[] }>(`/api/v1/nodes/${encodeURIComponent(c.nodeId)}/diag/frames`);
+      // Nur Bilder (Länge 1): Tonblöcke zählen in Samples und passen nicht in dieselben Zeilen.
+      const ports = (res?.ports ?? []).filter((p) => p.frames.length && p.frames[0][2] === 1);
+      ports.sort((a, b) => a.dir.localeCompare(b.dir));
+      for (const p of ports) {
+        const name = ports.filter((x) => x.dir === p.dir).length > 1 ? ` ${p.flow.slice(0, 4)}` : "";
+        columns.push({ label: `${graph?.nodes.find((n) => n.id === c.nodeId)?.label ?? c.label} ${t(p.dir === "in" ? "ana.frames.in" : "ana.frames.out")}${name}`, frames: p.frames });
+      }
+    }
+    this.#renderFrames(columns);
+  }
+
+  #renderFrames(columns: FrameColumn[]) {
+    this.#frames.replaceChildren(el("div", "font-weight:600;", t("ana.frames")));
+    if (!columns.length) {
+      this.#frames.append(el("div", DIM, t("ana.frames.none")));
+      return;
+    }
+    const { rows, bad } = frameTable(columns);
+    this.#frames.append(el("div", DIM, bad ? t("ana.frames.bad", { n: bad }) : t("ana.frames.ok")));
+    const table = el("table", "border-collapse:collapse;font-variant-numeric:tabular-nums;");
+    const tr = (cells: (string | [string, string])[], head = false) => {
+      const row = el("tr");
+      for (const c of cells) {
+        const [text, css] = typeof c === "string" ? [c, ""] : c;
+        row.append(el(head ? "th" : "td", `padding:1px 8px;text-align:right;border-bottom:1px solid var(--omp-border);${css}`, text));
+      }
+      table.append(row);
+    };
+    tr([t("ana.frames.index"), ...columns.map((c) => c.label)], true);
+    for (const r of rows) {
+      tr([String(r.index), ...r.cells.map((c): string | [string, string] => {
+        if (c === null) return "";
+        if (c === "missing") return [t("ana.frames.missing"), "color:var(--omp-error);"];
+        if (c.outcome === 2) return [t("ana.frames.rejected"), "color:var(--omp-error);"];
+        if (c.outcome === 1) return [t("ana.frames.skipped"), DIM];
+        return `+${num(c.ms)} ms`;
+      })]);
+    }
+    const scroll = el("div", "max-height:420px;overflow:auto;");
+    scroll.append(table);
+    this.#frames.append(scroll);
   }
 
   #renderChips(selected: string[]) {
