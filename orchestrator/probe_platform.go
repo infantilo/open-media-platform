@@ -28,7 +28,11 @@ func (p probePlatform) hostOf(instanceID string) string {
 }
 
 func (p probePlatform) Start(sourceInstance, label string) (string, error) {
-	i, err := p.launcher.StartLabeled(probes.NodeType, "", p.hostOf(sourceInstance), label, nil)
+	return p.StartType(probes.NodeType, sourceInstance, label)
+}
+
+func (p probePlatform) StartType(nodeType, sourceInstance, label string) (string, error) {
+	i, err := p.launcher.StartLabeled(nodeType, "", p.hostOf(sourceInstance), label, nil)
 	return i.ID, err
 }
 

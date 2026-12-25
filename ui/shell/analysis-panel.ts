@@ -11,6 +11,7 @@ import {
   type Band,
   type Graph,
   type Link,
+  lineTestChoices,
   links,
   defaultSelection,
   deviation,
@@ -92,10 +93,12 @@ export class AnalysisPanel {
   #frames = el("div", "margin-top:var(--omp-space-2);");
   #probes = el("div", "margin-bottom:var(--omp-space-2);");
   #chain: { nodeId: string; label: string }[] = [];
+  #lineTest = el("details", "margin-top:var(--omp-space-2);");
   #flowNames = new Map<string, string>();
 
   constructor() {
-    this.el.append(this.#head, this.#summary, this.#probes, this.#odd, this.#chips, this.#readout, this.#plots, this.#frames);
+    this.el.append(this.#head, this.#summary, this.#probes, this.#odd, this.#chips, this.#readout, this.#plots, this.#frames, this.#lineTest);
+    this.#lineTest.addEventListener("toggle", () => this.#lineTest.open && void this.#renderLineTest());
   }
 
   setContext(ctx: { nodes: Node[] }) {
@@ -109,6 +112,8 @@ export class AnalysisPanel {
   }
 
   start() {
+    this.#lineTest.replaceChildren(el("summary", "cursor:pointer;", t("ana.line")));
+    this.#lineTest.open = false;
     this.#renderHead();
     void this.#load();
     if (this.#timer !== undefined) clearInterval(this.#timer);
@@ -277,6 +282,47 @@ export class AnalysisPanel {
     const res = await apiFetch(`/api/v1/diag/probes/${encodeURIComponent(instanceId)}`, { method: "DELETE" }).catch(() => null);
     if (!res?.ok) showToast(t("ana.failed"), { variant: "error" });
     await this.#load();
+  }
+
+  // Leitungsprobe vor der Sendung: Prüfsignal in freie Eingänge, Messung am Ende, danach wird alles abgebaut.
+  async #renderLineTest() {
+    const graph = await this.#json<Graph>("/api/v1/graph");
+    const summary = this.#lineTest.firstElementChild!;
+    this.#lineTest.replaceChildren(summary, el("div", DIM + "margin:var(--omp-space-1) 0;", t("ana.line.hint")));
+    const { entries, exits } = graph ? lineTestChoices(graph) : { entries: [], exits: [] };
+    if (!entries.length) {
+      this.#lineTest.append(el("div", DIM, t("ana.line.none")));
+      return;
+    }
+    const pick = (label: string, list: { id: string; label: string }[]) => {
+      const select = el("select");
+      select.append(...list.map((n) => new Option(n.label, n.id)));
+      const wrap = el("label", "margin-right:var(--omp-space-2);", `${label} `);
+      wrap.append(select);
+      return { wrap, select };
+    };
+    const entry = pick(t("ana.line.entry"), entries);
+    const exit = pick(t("ana.line.exit"), exits);
+    const out = el("div", "margin-top:var(--omp-space-1);");
+    const run = el("button", "", t("ana.line.run"));
+    run.type = "button";
+    run.addEventListener("click", async () => {
+      if (!await confirmDialog(t("ana.line.confirm"), { confirmLabel: t("ana.line.run") })) return;
+      run.disabled = true;
+      out.textContent = t("ana.line.running");
+      const res = await apiFetch("/api/v1/diag/linetest", { method: "POST", body: JSON.stringify({ entry: entry.select.value, exit: exit.select.value }) })
+        .catch(() => null);
+      run.disabled = false;
+      if (!res?.ok) {
+        out.textContent = `${t("ana.failed")}: ${res ? await res.text() : "?"}`;
+        return;
+      }
+      const r = await res.json() as { arrived: boolean; state: string; avOffsetMs?: number; latencyMs?: number; samples?: number };
+      out.replaceChildren(el("div", `font-weight:600;color:var(${r.arrived ? "--omp-success,#3fa45b" : "--omp-error"});`, t(r.arrived ? "ana.line.arrived" : "ana.line.lost", { state: r.state })));
+      if (r.latencyMs !== undefined) out.append(el("div", "", t("ana.line.latency", { ms: num(r.latencyMs) })));
+      if (r.avOffsetMs !== undefined) out.append(el("div", "", t("ana.line.offset", { ms: num(r.avOffsetMs), n: r.samples ?? 0 })));
+    });
+    this.#lineTest.append(entry.wrap, exit.wrap, run, out);
   }
 
   // Flugschreiber je Bild: einmaliger Abzug auf Knopfdruck, keine laufende Anzeige.

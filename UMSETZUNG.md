@@ -8096,5 +8096,6 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [x] 4.4 Flugschreiber je Bild (`omp-portstat`, `/diag/frames`, Tabelle, Einfrier-Paket `frames/`); offen: Uhrabweichung zwischen Rechnern wird nicht gemessen ausgewiesen (nur Hinweis im Handbuch), nur Bilder
 - [x] 5.1 Bildhinweis (55 µs je Messung im Debug-Test), 5.2 Pegel/Stille/Phase je Anschluss; als Hinweise in „Warum?“ und Analyse, ohne Alarm. Offen: Phase wird gemessen, aber nirgends angezeigt; Ausgänge von Matrix/Teiler nicht gemessen
 - [x] 5.3 Messpunkt auf Zuruf (`internal/probes`, Migration 0077, Analyse); offen: Knopf an der Leitung im Flow Editor, Lastprüfung nur CPU-Schwelle statt `placement`, eine Leitung je Messpunkt (kein Bild-Ton-Paar)
+- [x] 5.4 Leitungsprobe (`internal/linetest`); offen: je Node-Paar statt je Workflow, Bericht nur als Marke in der Zeitleiste
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

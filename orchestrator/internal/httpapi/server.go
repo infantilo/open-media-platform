@@ -794,6 +794,9 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	if options.series != nil {
 		mux.HandleFunc("GET /api/v1/diag/series", g.requireVerbGlobal(authz.VerbAdmin, handleSeries(options.series, options.baseline)))
 	}
+	if options.lineTest != nil {
+		mux.HandleFunc("POST /api/v1/diag/linetest", g.requireVerbGlobal(authz.VerbOperate, handleLineTest(options.lineTest, mux)))
+	}
 	if options.probes != nil {
 		mux.HandleFunc("GET /api/v1/diag/probes", g.requireVerbGlobal(authz.VerbView, handleListProbes(options.probes)))
 		mux.HandleFunc("POST /api/v1/diag/probes", g.requireVerbGlobal(authz.VerbOperate, handleCreateProbe(options.probes)))

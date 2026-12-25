@@ -98,7 +98,13 @@ func (m *Manager) Create(ctx context.Context, senderID, by string, minutes int) 
 	if err != nil {
 		return Probe{}, err
 	}
-	if len(list) >= Max {
+	running := 0
+	for _, p := range list {
+		if p.SenderID != "" {
+			running++
+		}
+	}
+	if running >= Max {
 		return Probe{}, ErrTooMany
 	}
 	node, port, ok := find(m.Platform.Graph(ctx), senderID)
@@ -149,6 +155,14 @@ func (m *Manager) connect(instanceID, senderID, format string) {
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// Adopt trägt eine schon gestartete Hilfsinstanz ein (Leitungsprobe), damit sie spätestens nach ttl beendet wird — auch wenn
+// der Orchestrator zwischendurch neu startet. Sie zählt nicht als Messpunkt.
+func (m *Manager) Adopt(ctx context.Context, instanceID, label, by string, ttl time.Duration) error {
+	_, err := m.DB.ExecContext(ctx, `INSERT INTO diag_probes (instance_id, sender_id, source_label, created_by, expires_at) VALUES ($1,'',$2,$3,$4)`,
+		instanceID, label, by, time.Now().UTC().Add(ttl))
+	return err
 }
 
 // Remove beendet einen Messpunkt.

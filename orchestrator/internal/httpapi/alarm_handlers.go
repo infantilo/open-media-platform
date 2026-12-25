@@ -7,6 +7,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/freeze"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/incidents"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/kpi"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/linetest"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
@@ -55,6 +56,7 @@ type handlerOptions struct {
 	shmPercent          func() float64
 	portHints           func() []why.PortHint
 	probes              *probes.Manager
+	lineTest            *linetest.Tester
 	incidents           *incidents.Store
 	handoverExtra       func() []support.File
 	dirAdmin            DirectoryAdmin

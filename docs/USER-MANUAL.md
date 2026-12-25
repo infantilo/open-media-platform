@@ -213,6 +213,8 @@ For 2nd level: choose a node (or jump in from an incident, or from “Why?” �
 - **CSV** saves the series with UTC time. **Set marker** and **Freeze** keep the moment.
 - 10 s values are kept for 2 hours and minute values for 24 hours in memory; restarting the orchestrator clears them.
 
+**Line test before going on air** (bottom of the analysis page): “Feed into” selects a node with free video and audio inputs, “Measure at the output of” a node behind it. The platform starts a test source and a meter, checks arrival, delay and audio/video offset, records the result as a marker on the timeline and removes everything again. It is blocked while any involved node is on air or the tally state is still unknown (the first 25 s after a restart). A mixer only passes the signal on if that input is selected there.
+
 **Picture and sound hints:** twice a second the nodes sample the picture and measure the audio level. “Why?” and the analysis then name the first station from which the picture is frozen or dark, or no sound is left. These are **hints**, not faults: a test pattern does not move either, and a mute is intended. They never raise an alarm. Only uncompressed paths are measured.
 
 When shared memory is 90 % full, “Why?” names it as the cause; there is also the alarm kind “Shared memory almost full” (subscribable).

@@ -95,7 +95,7 @@ export function parseHash(hash: string): AnalysisQuery | null {
 }
 
 export interface Graph {
-  nodes: { id: string; label: string; inputs: { id: string }[]; outputs: { id: string }[] }[];
+  nodes: { id: string; label: string; inputs: { id: string; format?: string }[]; outputs: { id: string; format?: string }[] }[];
   edges: { fromSender: string; toReceiver: string; media?: { state: string } }[];
 }
 
@@ -203,4 +203,15 @@ export function frameTable(cols: FrameColumn[], max = 100): { rows: FrameRow[]; 
   });
   const chosen = bad ? [...keep].sort((a, b) => a - b).map((i) => rows[i]) : rows;
   return { rows: chosen.slice(-max), bad };
+}
+
+/** Wo eine Leitungsprobe möglich ist: Eingang mit freiem Bild und Ton, Messpunkt mit Bild- und Tonausgang. */
+export function lineTestChoices(g: Graph): { entries: Graph["nodes"]; exits: Graph["nodes"] } {
+  const taken = new Set(g.edges.map((e) => e.toReceiver));
+  const first = (ports: { id: string; format?: string }[], kind: string) => ports.find((p) => p.format?.endsWith(kind));
+  const both = (ports: { id: string; format?: string }[]) => [first(ports, "video"), first(ports, "audio")];
+  return {
+    entries: g.nodes.filter((n) => both(n.inputs).every((p) => p && !taken.has(p.id))),
+    exits: g.nodes.filter((n) => both(n.outputs).every(Boolean)),
+  };
 }

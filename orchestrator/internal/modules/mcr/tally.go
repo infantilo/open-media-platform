@@ -84,6 +84,13 @@ func (b *TallyBoard) Givers(target string) []string {
 	return out
 }
 
+// Settled: true, sobald alle Geber ihren Stand gemeldet haben konnten.
+func (b *TallyBoard) Settled() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.settled()
+}
+
 func (b *TallyBoard) settled() bool { return b.now().Sub(b.since) >= tallyGrace }
 
 // Ingest liest ein Bus-Ereignis; andere Ereignisse werden übergangen.

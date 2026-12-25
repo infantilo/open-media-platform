@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { defaultSelection, deviation, formatHash, frameTable, links, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
+import { defaultSelection, deviation, formatHash, frameTable, lineTestChoices, links, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
 
 const s = (subject: string, metric: string): SeriesInfo => ({ subject, metric, label: subject, unit: "" });
 
@@ -51,4 +51,11 @@ Deno.test("Leitungen der Kette, je Ausgang einmal", () => {
   const g = { nodes: [n("a"), n("b"), n("c")], edges: [{ fromSender: "a-out", toReceiver: "b-in" }, { fromSender: "a-out", toReceiver: "c-in" }] };
   assertEquals(links(g, ["a", "b", "c"]).map((l) => l.to), ["b"]);
   assertEquals(links(g, ["b"]), []);
+});
+
+Deno.test("Leitungsprobe nur mit freien Eingängen", () => {
+  const p = (id: string) => [{ id: `${id}v`, format: "urn:x-nmos:format:video" }, { id: `${id}a`, format: "urn:x-nmos:format:audio" }];
+  const g = { nodes: [{ id: "a", label: "a", inputs: p("ai"), outputs: p("ao") }, { id: "b", label: "b", inputs: p("bi"), outputs: [] }], edges: [{ fromSender: "aov", toReceiver: "biv" }] };
+  const c = lineTestChoices(g);
+  assertEquals([c.entries.map((n) => n.id), c.exits.map((n) => n.id)], [["a"], ["a"]]);
 });
