@@ -483,7 +483,9 @@ pub enum Event {
 enum Command {
     /// Geplanter Befehl (Kap. 31.4): der Befehls-Thread wartet auf den Puffer mit TAI-Zeitmarke `at`
     /// (Alter der Ziel-Quelle am Selektor eingerechnet) und führt dann `inner` aus.
-    At(u64, Box<Command>),
+    At(u64, u64, Box<Command>),
+    /// Wechsel für diesen Zeitpunkt vormerken (`takeAt`), s. [`Plans`].
+    Plan(u64, Box<Command>),
     /// Der am Compositor geplante harte Wechsel ist erfolgt (Ebene, neue Quelle).
     FlipDone(usize, Option<String>),
     /// Nach dem Einlaufen des Vordergrund-Zweigs: Bild von Hintergrund auf Vordergrund zurücklegen.
@@ -634,13 +636,7 @@ impl PipelineHandle {
     fn send_at(&self, at_tai_ns: Option<u64>, cmd: Command) {
         match at_tai_ns {
             Some(at) if at > omp_mediaio::timebase::tai_now_ns() => {
-                let tx = self.commands.clone();
-                std::thread::spawn(move || {
-                    // Grob warten; die genaue Wartezeit (Alter der Quelle am Selektor) bestimmt der
-                    // Befehls-Thread, der die Pads kennt, s. `Command::At`.
-                    omp_mediaio::timebase::sleep_until_tai(at, TAKE_AT_EARLY_NS);
-                    let _ = tx.send(Command::At(at, Box::new(cmd)));
-                });
+                let _ = self.commands.send(Command::Plan(at, Box::new(cmd)));
             }
             _ => {
                 let _ = self.commands.send(cmd);
@@ -2112,6 +2108,58 @@ pub fn take_pending() -> bool {
 /// Ein sofortiger Wechsel hebt die Schranken des letzten geplanten auf.
 fn release_fg_limits(level: usize) {
     FG_LIMITS.lock().expect("lock poisoned").remove(&level);
+}
+
+fn planned_level(cmd: &Command) -> Option<usize> {
+    match cmd {
+        Command::Take(l, _) | Command::Cut(l, _) | Command::AutoTrans(l, _) => Some(*l),
+        _ => None,
+    }
+}
+
+/// Vorgemerkte Wechsel je Ebene (laufende Nummer → `takeAt`). Ein neuer verdrängt ältere für denselben oder einen späteren Zeitpunkt:
+/// wer sie bestellt hat, hat es sich anders überlegt — sonst stünde am Ende der überholte auf Sendung. Frühere bleiben.
+#[derive(Default)]
+struct Plans {
+    seq: u64,
+    levels: HashMap<usize, HashMap<u64, u64>>,
+}
+
+impl Plans {
+    fn add(&mut self, level: usize, at: u64) -> u64 {
+        self.seq += 1;
+        let l = self.levels.entry(level).or_default();
+        l.retain(|_, a| *a < at);
+        l.insert(self.seq, at);
+        self.seq
+    }
+
+    fn valid(&self, level: usize, seq: u64) -> bool {
+        self.levels.get(&level).is_some_and(|l| l.contains_key(&seq))
+    }
+
+    fn done(&mut self, level: usize, seq: u64) {
+        if let Some(l) = self.levels.get_mut(&level) {
+            l.remove(&seq);
+        }
+    }
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::Plans;
+
+    #[test]
+    fn a_new_plan_replaces_later_ones_and_keeps_earlier_ones() {
+        let mut p = Plans::default();
+        let (first, late, other) = (p.add(0, 100), p.add(0, 300), p.add(1, 300));
+        let new = p.add(0, 200);
+        assert!(p.valid(0, first) && !p.valid(0, late) && p.valid(0, new) && p.valid(1, other));
+        let same = p.add(0, 200);
+        assert!(!p.valid(0, new) && p.valid(0, same), "derselbe Zeitpunkt: der letzte Auftrag gilt");
+        p.done(0, first);
+        assert!(!p.valid(0, first));
+    }
 }
 
 fn armed_target(level: usize) -> Option<Option<String>> {
@@ -4111,6 +4159,7 @@ pub fn run(
     }
 
     // Schaltzeiten (je Ebene) geplanter Wechsel, die auf den vorigen warten.
+    let mut plans = Plans::default();
     let mut deferred: HashMap<usize, std::collections::BTreeSet<u64>> = HashMap::new();
     let mut gate_last_used: HashMap<String, Instant> = HashMap::new();
     // Voller Rebuild nach einer Änderung der Keyer-Quelle (gemeinsam für `SetKeyerSource`/`SetKeyerLabel`/Discovery).
@@ -4211,7 +4260,36 @@ pub fn run(
 
         let wait = if handovers.is_empty() { Duration::from_millis(500) } else { Duration::from_millis(40) };
         let received = match commands_rx.recv_timeout(wait) {
-            Ok(Command::At(at, inner)) => {
+            Ok(Command::Plan(at, inner)) => {
+                let Some(level) = planned_level(&inner) else { continue };
+                // Das Ziel steht jetzt fest: das Preset kann bis zum Schnitt schon dem nächsten gehören.
+                let inner = match *inner {
+                    Command::Cut(l, true) if preset.get(l).is_some_and(Option::is_some) => Box::new(Command::Take(l, preset[l].clone())),
+                    other => Box::new(other),
+                };
+                let seq = plans.add(level, at);
+                if let Some(q) = deferred.get_mut(&level) {
+                    q.retain(|t| *t < at);
+                }
+                let mut flips = FLIPS.lock().expect("lock poisoned");
+                if flips.get(&level).is_some_and(|j| j.at_tai_ns >= at) {
+                    flips.remove(&level);
+                }
+                drop(flips);
+                let tx = anim_tx.clone();
+                std::thread::spawn(move || {
+                    // Grob warten; die genaue Wartezeit (Alter der Quelle am Selektor) bestimmt der
+                    // Befehls-Thread, der die Pads kennt, s. `Command::At`.
+                    omp_mediaio::timebase::sleep_until_tai(at, TAKE_AT_EARLY_NS);
+                    let _ = tx.send(Command::At(at, seq, inner));
+                });
+                continue;
+            }
+            Ok(Command::At(at, seq, inner)) => {
+                let level = planned_level(&inner).unwrap_or(0);
+                if !plans.valid(level, seq) {
+                    continue;
+                }
                 // Geplanter Take/Cut/Mix (Kap. 31.4): Zielquelle jetzt im Hintergrund-Zweig bereitstellen und
                 // den Wechsel am Compositor auf das Bild `takeAt` scharf schalten. Ohne aktive Pipeline oder
                 // bei laufender Überblendung: wie ein sofortiger Befehl.
@@ -4230,7 +4308,7 @@ pub fn run(
                         let retry_tx = anim_tx.clone();
                         std::thread::spawn(move || {
                             std::thread::sleep(Duration::from_millis(20));
-                            let _ = retry_tx.send(Command::At(at, inner));
+                            let _ = retry_tx.send(Command::At(at, seq, inner));
                         });
                         continue;
                     }
@@ -4258,7 +4336,7 @@ pub fn run(
                             let retry_tx = anim_tx.clone();
                             std::thread::spawn(move || {
                                 std::thread::sleep(Duration::from_millis(20));
-                                let _ = retry_tx.send(Command::At(at, inner));
+                                let _ = retry_tx.send(Command::At(at, seq, inner));
                             });
                             continue;
                         }
@@ -4266,6 +4344,7 @@ pub fn run(
                     }
                     queue.remove(&at);
                 }
+                plans.done(level, seq);
                 let armed = plan.filter(|_| !no_picture).and_then(|(level, cut_to)| {
                     let branches = &active.as_ref()?._branches;
                     let lvl = active.as_ref()?.levels.get(level)?;
@@ -4307,7 +4386,7 @@ pub fn run(
             other => other,
         };
         match received {
-            Ok(Command::At(..)) => {}
+            Ok(Command::At(..) | Command::Plan(..)) => {}
             // Geplanter Cut ist am Compositor erfolgt (Alpha umgelegt): Programm-Zustand nachziehen, den
             // Vordergrund-Selektor auf die Quelle stellen und nach `FLIP_SETTLE` das Bild vom Hintergrund
             // auf den Vordergrund zurücklegen (dann zeigen beide dieselbe Quelle — unsichtbarer Tausch).

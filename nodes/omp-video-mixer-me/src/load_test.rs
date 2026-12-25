@@ -508,3 +508,45 @@ fn load_old_source_stops_in_time() {
     let got: Vec<Option<usize>> = runs.iter().map(|r| r.0).skip_while(|r| *r != want[0]).collect();
     assert_eq!(got, want);
 }
+
+/// Ein früherer Schnitt, der nach einem späteren bestellt wird, verdrängt diesen — auch wenn jener schon scharf ist. Zwei Schnitte
+/// nacheinander über das Preset kommen beide, jeder mit seinem Ziel.
+#[test]
+#[ignore = "geplanter Umschnitt mit echter Pipeline (braucht libmxl)"]
+fn load_superseded_cut_never_shows() {
+    let rig = Rig::start();
+    rig.h.take(0, Some("s0".into()));
+    std::thread::sleep(Duration::from_secs(4));
+    let who = |r: &[i64; 5]| (0..SOURCES).find(|s| (r[2] - CHROMA[*s].0 as i64).abs() < 40 && (r[3] - CHROMA[*s].1 as i64).abs() < 40 && r[1] >= 80);
+    let ns = |i: u64| rig.ctx.index_to_ns(i, RATE.0, RATE.1);
+    let seen = |from: u64| {
+        let mut runs: Vec<Option<usize>> = rows(&rig.log, from).iter().map(who).collect();
+        runs.dedup();
+        runs
+    };
+    // Vorlauf des überholten Schnitts: 40 Bilder (nur vorgemerkt) und 9 Bilder (schon scharf).
+    for (lead, wait_ms) in [(40u64, 200u64), (12, 160)] {
+        std::thread::sleep(Duration::from_millis(1500));
+        let start = rig.index();
+        rig.h.select_preset(0, Some("s1".into()));
+        rig.h.cut_at(0, ns(start + lead), true);
+        std::thread::sleep(Duration::from_millis(wait_ms));
+        rig.h.select_preset(0, Some("s2".into()));
+        rig.h.cut_at(0, ns(start + lead - 1), true);
+        std::thread::sleep(Duration::from_millis(3000));
+        let runs = seen(start);
+        println!("überholt mit {lead} Bildern Vorlauf: {runs:?}");
+        assert_eq!(runs, [Some(0), Some(2)]);
+        rig.h.take(0, Some("s0".into()));
+    }
+    std::thread::sleep(Duration::from_millis(1500));
+    let start = rig.index();
+    rig.h.select_preset(0, Some("s1".into()));
+    rig.h.cut_at(0, ns(start + 30), true);
+    rig.h.select_preset(0, Some("s2".into()));
+    rig.h.cut_at(0, ns(start + 60), true);
+    std::thread::sleep(Duration::from_millis(4000));
+    let runs = seen(start);
+    println!("zwei nacheinander: {runs:?}");
+    assert_eq!(runs, [Some(0), Some(1), Some(2)]);
+}

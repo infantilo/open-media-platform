@@ -1142,6 +1142,8 @@ const RETURN_MIN_MS: i64 = 120;
 const CLIP_GRACE_MS: i64 = 500;
 /// Ohne Lebenszeichen dieser Automation darf das Hauptprogramm höchstens so lange weiter zu sehen sein.
 const LEASE_MS: i64 = 15_000;
+/// So lange nach dem Schaltzeitpunkt hat der Schnitt den Ausgang sicher erreicht (größte Vorhaltezeit des Mischers und Reserve).
+const CUT_DONE_MS: i64 = 1_500;
 /// Nach dem Ende des bekannten Ablaufs steht das letzte erlaubte Bild so lange, bevor die Hinweistafel kommt: meist meldet der
 /// Hauptkanal gleich „keine Sendung“ oder neue Events.
 const END_GRACE_MS: i64 = 3_000;
@@ -1244,7 +1246,9 @@ fn keep_open(store: &AutomationStore, state: &mut AutomationState) {
     if sound_age(state, &node, 0).is_some_and(|t| t < Duration::from_secs(1)) {
         return;
     }
-    if !state.parallel_live.clip_held {
+    // Die Bildschranke gilt noch dem Hauptprogramm, bis der Schnitt den Ausgang erreicht hat: kam er verspätet, liegen gesperrte
+    // Bilder in der Vorhaltezeit des Mischers.
+    if !state.parallel_live.clip_held && chrono::Utc::now().timestamp_millis() > state.cut_utc_ms.max(state.parallel_live.current.as_ref().map_or(0, |c| c.since_ms)) + CUT_DONE_MS {
         limit_picture(store, state, 0);
     }
     limit_sound(store, state, &node, 0, None);
