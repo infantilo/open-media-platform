@@ -74,7 +74,11 @@ func TestOneCasePerCauseWithOpenCloseAndReopen(t *testing.T) {
 
 func TestStoreKeepsCasesEntriesAndFeedback(t *testing.T) {
 	ctx := context.Background()
-	s := NewStore(dbtest.Open(t))
+	db := dbtest.Open(t)
+	if _, err := db.Exec(`TRUNCATE incidents CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	s := NewStore(db)
 	i := Incident{Rule: "source-stalled", Root: "n", State: Open, Severity: "error", OpenedAt: time.Now(), LastSeenAt: time.Now(), Occurrences: 1,
 		Affected: []string{"x"}, Result: map[string]why.Result{"de": {Headline: "h"}}}
 	id, err := s.Save(ctx, i)
