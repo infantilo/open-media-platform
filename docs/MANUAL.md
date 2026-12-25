@@ -1227,6 +1227,27 @@ the orchestrator polls as before, less often in large installations (at most eve
 unterbrochen" and reconnects by itself. Every 5 minutes it fetches the whole content again. To switch off:
 `OMP_REGISTRY_SUBSCRIBE=false`.
 
+### 9.11 Measurement and fault finding (operation)
+
+Usage: user manual, section 2 (“Why is nothing arriving here?”, analysis, incidents).
+
+| What | Where |
+|---|---|
+| Measured state per link and port | `GET /api/v1/diag/flows`, `/metrics` (`omp_port_…`, `omp_work_ms`) |
+| Time series (10 s: 2 h, 1 min: 24 h, in memory only) | `GET /api/v1/diag/series`, also as CSV |
+| Temporary measuring points (at most two) | `GET/POST/DELETE /api/v1/diag/probes` |
+| Line test | `POST /api/v1/diag/linetest` |
+| Start check “will it fit?” | `GET /api/v1/diag/fit?type=&host=` |
+
+| Environment variable | Effect |
+|---|---|
+| `OMP_INCIDENT_WEBHOOK_URL`, `OMP_INCIDENT_WEBHOOK_SECRET` | new and self-resolved incidents as a signed `POST`; nothing is sent without a secret |
+| `OMP_AUTO_FREEZE=0` | no automatic freeze |
+
+- **Several hosts:** flows on other hosts are measured by their host agent. After an update, update the agent there too, otherwise the link shows “not measured”.
+- **Drills:** `OMP_USER=admin OMP_PASSWORD=… python3 deploy/dev/fault-drill.py` creates faults with its own instances (“ZZ Drill …”) and checks that they are named correctly. Run it on a test system only: it creates real incidents and alarms.
+- **Limits:** measurement across several real hosts and ST 2110 links has not been tried. Phase, levels and picture hints exist only on uncompressed paths.
+
 ## 10. Real-time operation (deterministic timing, host tuning)
 
 OMP itself sets **no** real-time priorities, affinities or memory locks;

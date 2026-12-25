@@ -1247,6 +1247,27 @@ Neustart der Registry), fragt der Orchestrator wie früher ab, bei großen Anlag
 15 s), schreibt „Registry-Abo unterbrochen“ ins Log und verbindet sich selbst neu. Alle 5 Minuten holt er den
 Bestand vollständig neu. Abschalten: `OMP_REGISTRY_SUBSCRIBE=false`.
 
+### 9.11 Messtechnik und Störungssuche (Betrieb)
+
+Bedienung: Benutzerhandbuch, Abschnitt 2 („Warum kommt hier nichts an?“, Analyse, Störungsfälle).
+
+| Was | Wo |
+|---|---|
+| Gemessener Zustand je Leitung und Anschluss | `GET /api/v1/diag/flows`, `/metrics` (`omp_port_…`, `omp_work_ms`) |
+| Messreihen (10 s: 2 h, 1 min: 24 h, nur im Arbeitsspeicher) | `GET /api/v1/diag/series`, auch als CSV |
+| Befristete Messpunkte (höchstens zwei) | `GET/POST/DELETE /api/v1/diag/probes` |
+| Leitungsprobe | `POST /api/v1/diag/linetest` |
+| Startprüfung „passt das?“ | `GET /api/v1/diag/fit?type=&host=` |
+
+| Umgebungsvariable | Wirkung |
+|---|---|
+| `OMP_INCIDENT_WEBHOOK_URL`, `OMP_INCIDENT_WEBHOOK_SECRET` | neue und von selbst beendete Störungsfälle als signierter `POST`; ohne Geheimnis wird nichts verschickt |
+| `OMP_AUTO_FREEZE=0` | kein automatisches Einfrieren |
+
+- **Rechner im Verbund:** Flüsse auf anderen Rechnern misst deren Host-Agent. Nach einem Update den Agenten dort mit aktualisieren, sonst steht an der Leitung „nicht gemessen“.
+- **Übungen:** `OMP_USER=admin OMP_PASSWORD=… python3 deploy/dev/fault-drill.py` stellt mit eigenen Instanzen („ZZ Drill …“) Störungen her und prüft, ob sie richtig benannt werden. Nur auf einem Testsystem laufen lassen: Es entstehen echte Störungsfälle und Alarme.
+- **Grenzen:** Messungen über mehrere echte Rechner und ST-2110-Strecken sind nicht erprobt. Phase, Pegel und Bildhinweise gibt es nur auf unkomprimierten Wegen.
+
 ## 10. Echtzeit-Betrieb (deterministisches Timing, Host-Tuning)
 
 OMP selbst setzt **keine** Echtzeit-Prioritäten, Affinitäten oder Speichersperren;

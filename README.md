@@ -581,6 +581,9 @@ Full walkthroughs and context for every screen above are in
   "outdated" until restarted (one confirmed action restarts them);
   packages can also be distributed to remote host agents, which verify
   them against their own trust anchor. See `docs/HANDBUCH.md` §5b.
+- **Fault finding:** measured state on every link, a plain-language “why”
+  answer, one incident per cause with hand-over to 2nd level, and an
+  analysis view for the whole chain (see the user manual, section 2).
 - Database backup/restore from the browser, an orchestrator cluster
   (Raft) with guided join/leave, and an audit log of all write requests.
 
@@ -1142,6 +1145,21 @@ Being upfront about the current edges, not just the highlights:
 
 If any of these matter for your use case and you'd like to help close
 the gap, contributions and issues are welcome.
+
+## Recent additions (25 December 2026): finding faults
+
+Tested with automated tests and fault drills on one development machine; not yet run on two real hosts, against a real
+webhook receiver or in long operation.
+
+- **Measured links:** every link on the canvas shows whether media really arrives (standing, too slow, no writer, lost
+  frames, rejected by the receiver).
+- **“Why is nothing arriving here?”:** one sentence, the cause, how certain it is and what to do, plus picture and sound
+  hints (frozen, dark, silent).
+- **One incident per cause,** with a hand-over file for 2nd level (secrets redacted) and an optional signed webhook.
+- **Analysis view:** time series of the whole chain on one time axis, comparison with the usual values, the last 60 s
+  frame by frame, temporary measuring points and a line test before going on air.
+- **Before starting a node:** a note whether it will probably fit on the host, from measured experience.
+- **AI access:** can read the “why” answer and the incidents, read-only.
 
 ## Recent additions (23 December 2026)
 
