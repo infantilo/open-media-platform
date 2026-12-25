@@ -838,7 +838,7 @@ class OmpRadioAutomationPanel extends HTMLElement {
         const q = view.pending || [], qs = JSON.stringify(q.map((x) => [x.uid, Math.round(x.atUnixMs / 1000)]));
         if (qs !== brkQSig) {
           brkQSig = qs;
-          airMid.replaceChildren(h("div", { class: "muted" }, q.length ? T("brkQueue") : T("brkNone")), ...q.map((x) => h("div", { class: "q" }, h("span", {}, `${new Date(x.atUnixMs).toLocaleTimeString(LOCALE)} ${x.label}${x.music ? ` (${T("brkMusicShort")})` : ""}${x.auto ? ` (${T("brkAuto")})` : ""}`), h("button", { onclick: async () => { await call("cancelBreak", { uid: x.uid }); poll(); } }, T("brkCancel")))));
+          airMid.replaceChildren(h("div", { class: "muted" }, q.length ? T("brkQueue") : T("brkNone")), ...q.map((x) => h("div", { class: "q" }, h("span", {}, `${new Date(Math.round(x.atUnixMs / 1000) * 1000).toLocaleTimeString(LOCALE)} ${x.label}${x.music ? ` (${T("brkMusicShort")})` : ""}${x.auto ? ` (${T("brkAuto")})` : ""}`), h("button", { onclick: async () => { await call("cancelBreak", { uid: x.uid }); poll(); } }, T("brkCancel")))));
         }
       }
     };

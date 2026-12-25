@@ -1574,7 +1574,7 @@ const STYLE = `
   .pc-man button.act { background: #2a5a8f; border-color: var(--acc); font-weight: 700; }
   .pc-warn { min-height: 34px; max-height: 84px; overflow: auto; margin: 6px 0; color: var(--warn); }
   .pc-row { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
-  .pc-spec { display: flex; gap: 6px; flex: 1; min-width: 0; } .pc-spec > select { width: 170px; flex: none; } .pc-spec > input { flex: 1; min-width: 0; }
+  .pc-spec { display: flex; gap: 6px; flex: 1; min-width: 0; } .pc-spec.pc-spec > select { width: 170px; flex: none; } .pc-spec > input { flex: 1; min-width: 0; }
   .banner.show { display: block; }
   .banner.note { background: #1f4d7a; }
   /* Abschnitte */
@@ -2347,7 +2347,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
     const plInfo = h("span", { class: "hint", style: "flex:1" });
     const plFetchAll = h("button", { onclick: () => pullFetch("") }, T("pl.fetchAll"));
     const plCsv = h("button", { onclick: () => {
-      const rows = pullRows().map((e) => [e.firstStartMs ? new Date(e.firstStartMs).toLocaleString() : "?", pullKind(e), e.name, e.title, pullState(e), e.count]);
+      const rows = pullRows().map((e) => [e.firstStartMs ? new Date(e.firstStartMs).toLocaleString(LOCALE) : "?", pullKind(e), e.name, e.title, pullState(e), e.count]);
       const head = ["pl.time", "pl.kind", "pl.name", "pl.title", "pl.state", "pl.count"].map((k) => T(k));
       const csv = [head, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
       const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
@@ -2394,7 +2394,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       setBadge("pull", rows.length, urgent > 0);
       if (key === plKey) return;
       plKey = key;
-      plInfo.textContent = doc?.error || (doc?.updatedMs ? `${T("pl.checked")} ${new Date(doc.updatedMs).toLocaleTimeString()}` : "");
+      plInfo.textContent = doc?.error || (doc?.updatedMs ? `${T("pl.checked")} ${new Date(doc.updatedMs).toLocaleTimeString(LOCALE)}` : "");
       plInfo.style.color = doc?.error ? "#f66" : "";
       plFetchAll.disabled = !rows.some((e) => e.fetchable);
       plCsv.disabled = !rows.length;
@@ -2405,7 +2405,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
             h("thead", {}, h("tr", {}, ...["pl.in", "pl.time", "pl.kind", "pl.name", "pl.title", "pl.state"].map((k) => h("th", {}, T(k))), h("th", {}, ""))),
             h("tbody", {}, ...rows.map((e) => h("tr", {},
               h("td", { class: `u-${e.urgency}` }, leftText(e.firstStartMs)),
-              h("td", {}, e.firstStartMs ? new Date(e.firstStartMs).toLocaleTimeString() : "?"),
+              h("td", {}, e.firstStartMs ? new Date(e.firstStartMs).toLocaleTimeString(LOCALE) : "?"),
               h("td", {}, pullKind(e)), h("td", { title: e.name }, e.name), h("td", { title: e.title }, e.count > 1 ? `${e.title} (${e.count}×)` : e.title),
               h("td", { title: pullState(e) }, pullState(e)),
               h("td", {}, e.fetchable ? h("button", { style: "padding:1px 8px", onclick: () => pullFetch(e.name) }, T("pl.fetch")) : ""))))));
@@ -2550,7 +2550,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       const blockedSpec = o && (o.spec === cfg.notice || o.spec === cfg.evergreen);
       box(pcNow, `${T("pc.now")}${over ? ` — ${T("pc.manual")}` : ""}`, !o ? "bad" : o.fallback ? "bad" : o.spec === "main" ? "main" : blockedSpec ? "blocked" : "repl",
         !o ? T("pc.nothing") : o.fallback ? `${T("pc.fallback")}: ${specText(o.spec, cfg)}` : o.spec === "main" || blockedSpec ? specText(o.spec, cfg) : `${T("pc.repl")}: ${specText(o.spec, cfg)}`,
-        [o?.title, doc.note].filter(Boolean).join(" · "));
+        (over && !o?.fallback ? [] : [...new Set([o?.title, doc.note])]).filter(Boolean).join(" · "));
       const nx = doc.timeline.find((x) => x.startMs && x.startMs > doc.nowMs);
       const left = nx ? Math.max(0, Math.round((nx.startMs - doc.nowMs) / 1000)) : 0;
       box(pcNext, T("pc.next"), nx ? specClass(nx) : "", nx ? `${Math.floor(left / 3600)}:${String(Math.floor(left / 60) % 60).padStart(2, "0")}:${String(left % 60).padStart(2, "0")} → ${specText(nx.spec, cfg)}` : T("pc.none"), nx ? `${nx.title}${nx.problem ? ` — ${nx.problem}` : ""}` : "");
@@ -2561,14 +2561,14 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       pcWarn.replaceChildren(...doc.warnings.map((w) => h("div", {}, `⚠ ${w}`)));
       const evs = doc.events || [];
       // Alle Zeitabschnitte, die in ein Event fallen (auch über Eventgrenzen zusammengefasste).
-      const segsOf = (e) => doc.timeline.filter((x) => x.key === e.key || (e.startMs && x.startMs && x.startMs - cfg.mainDelayMs < e.startMs + (e.durationMs || 1) - (doc.guardMs ?? cfg.guardMs) - 1 && (!x.endMs || x.endMs - cfg.mainDelayMs > e.startMs + (doc.guardMs ?? cfg.guardMs) + 1)));
+      const segsOf = (e) => doc.timeline.filter((x) => x.key === e.key || (e.startMs && x.startMs && x.startMs - (doc.delayMs ?? cfg.mainDelayMs) < e.startMs + (e.durationMs || 1) - (doc.guardMs ?? cfg.guardMs) - 1 && (!x.endMs || x.endMs - (doc.delayMs ?? cfg.mainDelayMs) > e.startMs + (doc.guardMs ?? cfg.guardMs) + 1)));
       const rows = evs.map((e) => [e, segsOf(e)]).filter(([, g]) => !pcOnly.checked || g.some((x) => x.spec !== "main"));
       pcList.replaceChildren(!evs.length ? h("div", { class: "hint" }, T("pc.noEvents")) : h("table", { class: "tbl" },
         h("colgroup", {}, ...["10%", "32%", "26%", "20%", "12%"].map((w) => h("col", { style: `width:${w}` }))),
         h("thead", {}, h("tr", {}, ...["pc.time", "pc.title", "pc.out", "pc.state"].map((k) => h("th", {}, T(k))), h("th", {}, ""))),
         h("tbody", {}, ...rows.map(([e, g]) => {
           const bad = g.find((x) => x.problem), out = [...new Set(g.map((x) => specText(x.spec, cfg)))].join(" / ");
-          return h("tr", {}, h("td", {}, e.startMs ? new Date(e.startMs).toLocaleTimeString() : "?"), h("td", { title: `${e.title} · ${e.media}` }, e.title),
+          return h("tr", {}, h("td", {}, e.startMs ? new Date(e.startMs).toLocaleTimeString(LOCALE) : "?"), h("td", { title: `${e.title} · ${e.media}` }, e.title),
             h("td", { title: out, style: g.some((x) => x.spec !== "main") ? "font-weight:600;color:#8fbef0" : "" }, out || "?"),
             h("td", { title: bad?.problem || "", class: bad ? "u-now" : "" }, bad ? bad.problem : g.some((x) => x.spec !== "main") ? T("pc.ok") : ""),
             h("td", {}, h("button", { style: "padding:1px 8px", onclick: () => openAssign(e) }, T("pc.edit"), doc.saved.assignments[e.key] ? " ●" : "")));
@@ -4150,7 +4150,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
         trLog.replaceChildren(...log.map((e) => {
           const who = e.direction === "out" ? `→ ${e.target ? JSON.stringify(e.target) : ""}` : `← ${e.origin || "?"}`;
           return h("div", { style: ["denied", "failed", "rejected"].includes(e.status) ? "color:#ff8080" : "" },
-            `${new Date(e.at).toLocaleTimeString()} ${e.direction === "out" ? "OUT" : "IN "} ${e.event} ${who} [${e.status}] ${e.detail || ""}`);
+            `${new Date(e.at).toLocaleTimeString(LOCALE)} ${e.direction === "out" ? "OUT" : "IN "} ${e.event} ${who} [${e.status}] ${e.detail || ""}`);
         }));
       }
 

@@ -725,6 +725,7 @@ pub fn status(state: &AutomationState) -> Value {
         "saved": state.parallel,
         "running": state.parallel.config.enabled,
         "guardMs": guard_of(&state.parallel.config),
+        "delayMs": state.parallel.config.main_delay_ms + l.main.as_ref().map_or(0, |m| m.delay_ms),
         "onOutput": l.current.as_ref().map(|c| json!({"spec": c.spec, "title": c.title, "sinceMs": c.since_ms, "fallback": c.fallback})),
         "timeline": l.timeline.iter().take(200).collect::<Vec<_>>(),
         "events": l.main.as_ref().map(|m| {
