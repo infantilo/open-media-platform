@@ -127,6 +127,8 @@ pub struct Live {
     /// Schranke am Mischer: bis zu diesem Ursprung (TAI ns) darf das Hauptprogramm zu sehen sein; wann zuletzt gesetzt.
     lease: Option<(u64, Instant)>,
     prepare_retry: Option<Instant>,
+    /// Standby-Kanal zuletzt stummgeschaltet (Player-Node, wann).
+    muted: Option<(String, Instant)>,
     /// Kein Parallelkanal: vorhandene Schranken sind aufgehoben.
     released: bool,
     /// Rückkehr zum Hauptprogramm wartet auf den Schnitt im Hauptkanal; seit wann, und ob das Ende der Ersatzdatei gehalten wird.
@@ -836,6 +838,8 @@ fn tick(store: &AutomationStore) {
     }
     if on_main {
         keep_lease(store, &mut state, &d, now);
+    } else {
+        mute_standby(store, &mut state);
     }
 
     // Beginn liegt noch weiter voraus als der Vorlauf: abwarten.
@@ -844,11 +848,26 @@ fn tick(store: &AutomationStore) {
     }
     let identity = d.seg.identity();
     let mut ended = false;
+    // Hinweistafel, Evergreen und Notersatz laufen in Schleife: rechtzeitig vor dem Ende auf den anderen Kanal, nahtlos.
+    if let Some(c) = &state.parallel_live.current
+        && identity == c.identity
+        && c.spec.starts_with("file:")
+        && (c.fallback || d.seg.blocked)
+        && let Some(end) = c.clip_end_ms.filter(|e| *e != i64::MAX && now >= e - LEAD_MS)
+    {
+        ended = true;
+        d.seg.spec = c.spec.clone();
+        d.seg.base_ms = None;
+        if c.fallback && d.seg.problem.is_none() {
+            d.seg.problem = Some("Notersatz läuft weiter".into());
+        }
+        d.at_ms = (end - 60).max(now);
+    }
     // Ersatzdatei vorzeitig zu Ende: Notersatz statt stehendem oder schwarzem Bild.
     if let Some(c) = &state.parallel_live.current
         && c.clip_end_ms.is_some_and(|e| e != i64::MAX && now >= e - 200)
         && identity == c.identity
-        && !c.fallback
+        && !ended
     {
         // Meist endet die Fassung mit dem Event und der Hauptkanal schaltet gerade: ihr letztes Bild so lange stehen lassen.
         let end = c.clip_end_ms.unwrap_or(now);
@@ -989,6 +1008,7 @@ fn switch(store: &AutomationStore, state: &mut AutomationState, d: &Decision, no
     };
     if let Some(t) = target {
         limit_sound(store, state, &t, 0);
+        state.parallel_live.muted = None;
     }
     state.take_at_hint_ns = (d.at_ms > now + 20).then(|| crate::utc_ms_to_tai_ns(d.at_ms)).flatten();
     let taken = crate::take_on_targets(store, state, &mixer, &crate::with_offset(&meta, offset), Transition::Cut, None);
@@ -1059,6 +1079,20 @@ fn keep_lease(store: &AutomationStore, state: &mut AutomationState, d: &Decision
         limit_sound(store, state, &n, until);
     }
     state.parallel_live.lease = Some((until, Instant::now()));
+}
+
+/// In einer Abweichung ist der Standby-Kanal am Tonmischer gesperrt: dort liegt vor der Rückkehr schon das Hauptprogramm, und auf das
+/// Tally allein ist nach einem Neustart von Player oder Tonmischer kein Verlass. Das Umschalten hebt die Sperre auf.
+fn mute_standby(store: &AutomationStore, state: &mut AutomationState) {
+    let Ok((node, _)) = crate::standby_target(state) else { return };
+    // Der eben verlassene Kanal ist bis zum Schnitt noch auf Sendung.
+    if state.parallel_live.current.as_ref().is_some_and(|c| chrono::Utc::now().timestamp_millis() < c.since_ms + 1_000)
+        || state.parallel_live.muted.as_ref().is_some_and(|(n, t)| *n == node && t.elapsed() < Duration::from_millis(500))
+    {
+        return;
+    }
+    limit_sound(store, state, &node, 1);
+    state.parallel_live.muted = Some((node, Instant::now()));
 }
 
 /// So lange vorher liegt der nächste Inhalt auf dem Standby-Kanal: ein kalt geöffneter Clip braucht unter Last über zwei Sekunden.

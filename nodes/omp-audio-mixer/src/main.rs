@@ -1580,8 +1580,13 @@ impl AudioMixerStore {
         };
         let tally = self.afv_on.lock().expect("lock poisoned").get(target).copied();
         let ramp_ms = if ch.follow_mode == "cut" { 0 } else { FOLLOW_CROSSFADE_MS };
-        let open = !follows || !ch.follow_use_mute || tally.unwrap_or(true);
-        self.pipeline.set_afv_at(ch.id.clone(), open, ramp_ms, 0);
+        // Zu einem Ziel ohne bekanntes Tally (z. B. ein eben neu gestarteter Player) bleibt das Tor, wie es ist: öffnen hieße, eine
+        // Quelle hörbar zu machen, die nicht auf Sendung ist. Nur ganz ohne Tally (Mischer gerade gestartet) gilt offen.
+        let unknown = follows && ch.follow_use_mute && tally.is_none() && !self.afv_on.lock().expect("lock poisoned").is_empty();
+        if !unknown {
+            let open = !follows || !ch.follow_use_mute || tally.unwrap_or(true);
+            self.pipeline.set_afv_at(ch.id.clone(), open, ramp_ms, 0);
+        }
         if ch.follow_use_mute {
             return;
         }
