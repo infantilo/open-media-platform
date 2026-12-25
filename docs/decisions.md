@@ -31305,3 +31305,11 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
   (wenige Bilder und seit 5 s kein Lesezugriff → `idle/no-reader`). Wirkt für alle Nodes, auch fremde. Eine Meldung mit Grund durch
   den Node bleibt nötig, sobald jemand liest und trotzdem gedrosselt wird.
 - **„Quelle verloren“:** kein zusätzliches Node-Problem; die Leitung misst das selbst, der Alarm entsteht einmal je Quelle.
+
+## 2026-12-25 — Messung auf anderen Rechnern und „Empfänger lehnt ab“
+
+- Neue Host-Agent-Aktion `mxl-heads` (nur Kopfdaten, alle 2 s, je Host eine eigene Abfrage mit 3 s Frist). Bewertet wird im
+  Orchestrator mit derselben Logik wie lokal; der Leser ist wie `mxlflows` bewusst in den Agent kopiert (eigene Go-Module).
+  Ältere Agenten: „nicht gemessen“. **Nicht an einem echten zweiten Rechner geprüft.**
+- `rejected` entsteht aus einem anstehenden Problem am Eingang des Empfängers. Brücke, A/V-Delay und Tonteiler melden eine
+  unpassende Quelle jetzt als bleibendes Problem statt als Einmal-Alarm.

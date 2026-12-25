@@ -28,6 +28,8 @@ pub struct Config {
 
 pub enum Event {
     Error(String),
+    /// Warum der Eingang seine Quelle nicht annimmt; `None` = wieder in Ordnung. Bleibt als Problem stehen.
+    Input(Option<String>),
 }
 
 /// Zustand, den Node-Parameter lesen und schreiben.
@@ -198,11 +200,12 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, shutdown: Arc<AtomicBool>
                 match connect(&in_ctx, &out_ctx, &id, &config, &shared, &wake) {
                     Ok(s) => {
                         split = Some(s);
+                        let _ = tx.send(Event::Input(None));
                         retry = false;
                     }
                     Err(e) => {
                         retry = !e.starts_with(FORMAT_ERR);
-                        let _ = tx.send(Event::Error(e.trim_start_matches(FORMAT_ERR).to_string()));
+                        let _ = tx.send(Event::Input(Some(e.trim_start_matches(FORMAT_ERR).to_string())));
                     }
                 }
             }
@@ -210,6 +213,7 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, shutdown: Arc<AtomicBool>
                 split = None;
                 last = None;
                 retry = false;
+                let _ = tx.send(Event::Input(None));
                 shared.mode.lock().expect("lock poisoned").clear();
             }
             Ok(Command::Remap) => {
@@ -232,6 +236,7 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, shutdown: Arc<AtomicBool>
                 }
                 if split.is_none() && retry && let Some(id) = last.clone() && let Ok(s) = connect(&in_ctx, &out_ctx, &id, &config, &shared, &wake) {
                     split = Some(s);
+                    let _ = tx.send(Event::Input(None));
                     retry = false;
                 }
             }

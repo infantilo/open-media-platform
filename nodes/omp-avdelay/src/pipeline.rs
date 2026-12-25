@@ -39,6 +39,8 @@ pub struct Config {
 
 pub enum Event {
     Error(String),
+    /// Warum ein Eingang (0 = Bild, 1 = Ton) seine Quelle nicht annimmt; `None` = wieder in Ordnung. Bleibt als Problem stehen.
+    Input(usize, Option<String>),
 }
 
 enum Command {
@@ -275,12 +277,13 @@ pub fn run(
                 match connect_video(&in_ctx, &out_ctx, &id, &config, video_flowed.clone(), &video_mode, &wake) {
                     Ok(p) => {
                         video = Some(p);
+                        let _ = tx.send(Event::Input(0, None));
                         retry_video = None;
                     }
                     Err(e) => {
                         // Formatfehler sind endgültig (kein Dauer-Neuversuch), alles andere wird wiederholt.
                         retry_video = (!e.starts_with(FORMAT_ERR)).then(|| id.clone());
-                        let _ = tx.send(Event::Error(e.trim_start_matches(FORMAT_ERR).to_string()));
+                        let _ = tx.send(Event::Input(0, Some(e.trim_start_matches(FORMAT_ERR).to_string())));
                     }
                 }
             }
@@ -288,6 +291,7 @@ pub fn run(
                 video = None;
                 retry_video = None;
                 last_video = None;
+                let _ = tx.send(Event::Input(0, None));
                 video_mode.lock().expect("lock poisoned").clear();
             }
             Ok(Command::ConnectAudio(id)) => {
@@ -296,11 +300,12 @@ pub fn run(
                 match connect_audio(&in_ctx, &out_ctx, &id, &config, audio_flowed.clone(), &audio_mode, &wake) {
                     Ok(p) => {
                         audio = Some(p);
+                        let _ = tx.send(Event::Input(1, None));
                         retry_audio = None;
                     }
                     Err(e) => {
                         retry_audio = (!e.starts_with(FORMAT_ERR)).then(|| id.clone());
-                        let _ = tx.send(Event::Error(e.trim_start_matches(FORMAT_ERR).to_string()));
+                        let _ = tx.send(Event::Input(1, Some(e.trim_start_matches(FORMAT_ERR).to_string())));
                     }
                 }
             }
@@ -308,6 +313,7 @@ pub fn run(
                 audio = None;
                 retry_audio = None;
                 last_audio = None;
+                let _ = tx.send(Event::Input(1, None));
                 audio_mode.lock().expect("lock poisoned").clear();
             }
             // Quelle verloren: nur den Zweig abbauen und merken. KEIN sofortiger neuer Versuch — die Flow-Datei eines beendeten
@@ -350,6 +356,7 @@ pub fn run(
                     && let Ok(p) = connect_video(&in_ctx, &out_ctx, &id, &config, video_flowed.clone(), &video_mode, &wake)
                 {
                     video = Some(p);
+                    let _ = tx.send(Event::Input(0, None));
                     retry_video = None;
                 }
                 if audio.is_none()
@@ -357,6 +364,7 @@ pub fn run(
                     && let Ok(p) = connect_audio(&in_ctx, &out_ctx, &id, &config, audio_flowed.clone(), &audio_mode, &wake)
                 {
                     audio = Some(p);
+                    let _ = tx.send(Event::Input(1, None));
                     retry_audio = None;
                 }
             }

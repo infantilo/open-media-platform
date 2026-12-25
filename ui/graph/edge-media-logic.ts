@@ -63,6 +63,15 @@ export function edgeMediaLabel(media: EdgeMedia | undefined, t: Translate, local
   }
 }
 
+/** Kurztext für „alle Messwerte einblenden“: auch was in Ordnung ist. */
+export function edgeMediaValue(media: EdgeMedia | undefined, t: Translate, locale: string): string | null {
+  if (!media) return null;
+  const short = edgeMediaLabel(media, t, locale);
+  if (short) return short;
+  if (media.state === "unmeasured") return t("flow.media.unmeasured");
+  return media.rate ? t("flow.media.value", { is: Math.round(media.rate.effective * 10) / 10 }) : t("flow.media.flowing");
+}
+
 /** Tooltip mit allem, was gemessen ist; „nicht gemessen“ wird ausdrücklich gesagt. */
 export function edgeMediaTitle(media: EdgeMedia | undefined, t: Translate, locale: string): string | null {
   if (!media) return null;

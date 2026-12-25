@@ -1121,6 +1121,8 @@ func main() {
 		}
 		return out
 	}}
+	remoteFlows := &remoteProbes{}
+	flowSampler.Remote = remoteFlows.snapshot
 	graphSvc.SetMedia(flowSampler.Media)
 	workflowSvc.SetDomains(mxlDomainStore)
 	workflowSvc.SetIdentity(cfg.OrchestratorURL) // Umzugs-Journal: wer einen Umzug führt
@@ -2113,6 +2115,7 @@ func main() {
 		}
 		alertSink.Send(al)
 	})
+	go remoteFlows.run(ctx, launcherSvc, mxlDomainStore)
 	go flowSampler.Run(ctx, graphSvc.RefreshMedia)
 	go timelineStore.RunRetention(ctx, cfg.AuditRetentionDays)
 	// Kapitel 115.11: Medienflüsse alle 10 s; Zustandswechsel in die Zeitleiste.

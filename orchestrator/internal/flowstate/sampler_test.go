@@ -175,3 +175,27 @@ func TestUnknownLayoutIsNotGuessed(t *testing.T) {
 		t.Fatal("unbekannter Flow")
 	}
 }
+
+func TestRemoteProbesAreEvaluatedLikeLocalOnes(t *testing.T) {
+	now := time.Unix(1000, 0)
+	index := uint64(100)
+	s := &Sampler{Domains: func(context.Context) map[string]string { return nil }, Now: func() time.Time { return now }, Proc: t.TempDir()}
+	s.Remote = func() []Probe {
+		return []Probe{{ID: "r", Domain: "default@h1", Writer: true, Head: Head{Format: FormatAudio, RateNum: 48000, RateDen: 1, Index: index}}}
+	}
+	for range 3 {
+		index += 960
+		now = now.Add(Interval)
+		s.Sample(context.Background())
+	}
+	if m, ok := s.Media("r"); !ok || m.State != Flowing {
+		t.Fatalf("%+v %v", m, ok)
+	}
+	for range 5 {
+		now = now.Add(Interval)
+		s.Sample(context.Background())
+	}
+	if m, _ := s.Media("r"); m.State != Stalled {
+		t.Fatalf("%+v", m)
+	}
+}

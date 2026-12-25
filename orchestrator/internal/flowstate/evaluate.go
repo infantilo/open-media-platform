@@ -22,6 +22,7 @@ const (
 	ReasonLayout        = "layout"
 	ReasonNoReport      = "no-report"
 	ReasonNoReader      = "no-reader"
+	ReasonNodeProblem   = "node-problem"
 )
 
 // Alle Schwellen sind eigene Vorgaben, keine Normwerte.

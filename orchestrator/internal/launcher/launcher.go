@@ -1660,6 +1660,22 @@ func (l *Launcher) MXLFlowsOnHost(hostID, domain string) (json.RawMessage, error
 	return json.RawMessage(resp.Detail), nil
 }
 
+// MXLHeadsOnHost holt die Schreibstände der Flows einer Domain (Aktion mxl-heads). Kurze Frist: wird alle paar Sekunden
+// gefragt. Ein älterer Agent kennt die Aktion nicht und antwortet mit einem Fehler.
+func (l *Launcher) MXLHeadsOnHost(hostID, domain string) (json.RawMessage, error) {
+	if l.nc == nil {
+		return nil, ErrRemoteUnavailable
+	}
+	resp, err := l.sendCommandT(hostID, remoteCommand{Action: "mxl-heads", Domain: domain}, 3*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	if !resp.OK {
+		return nil, fmt.Errorf("host %s: %s", hostID, resp.Error)
+	}
+	return json.RawMessage(resp.Detail), nil
+}
+
 // SysinfoOnHost holt den Rechnerzustand eines Remote-Hosts (Host-Agent, Aktion sysinfo; Support, Kap. 72). Ein älterer
 // Agent kennt die Aktion nicht und antwortet mit einem Fehler.
 func (l *Launcher) SysinfoOnHost(hostID string) (jobwire.Sysinfo, error) {

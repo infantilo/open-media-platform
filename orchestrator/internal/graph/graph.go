@@ -567,8 +567,29 @@ func (s *Service) withMedia(views []registry.NodeView, edges []Edge) []Edge {
 	}
 	for i := range edges {
 		edges[i].Media = s.mediaFor(views, edges[i].FromSender)
+		if edges[i].Media != nil && s.receiverProblem(views, edges[i].ToReceiver) {
+			// Der Empfänger nimmt die Quelle nicht an, egal was im Flow ankommt.
+			edges[i].Media = &flowstate.Media{State: flowstate.Rejected, Reason: flowstate.ReasonNodeProblem, Since: edges[i].Media.Since}
+		}
 	}
 	return edges
+}
+
+// receiverProblem: steht an diesem Eingang ein Problem an?
+func (s *Service) receiverProblem(views []registry.NodeView, receiverID string) bool {
+	if s.problems == nil {
+		return false
+	}
+	node, ok := findNodeByReceiver(views, receiverID)
+	if !ok {
+		return false
+	}
+	for _, p := range s.problems(node.ID) {
+		if p.Port == receiverID {
+			return true
+		}
+	}
+	return false
 }
 
 // OnMedia meldet Zustandswechsel (Zeitleiste) und stehende Quellen (Alarm). Vor dem ersten RefreshMedia setzen.

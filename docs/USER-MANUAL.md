@@ -188,6 +188,8 @@ The tooltip shows nominal and actual rate. The rate is a sample: permanent throt
 
 Few frames that nobody reads anyway show as **“throttled: no reader”** (blue) instead of as loss. Changes appear on the **timeline**. An alarm is only raised if an alarm rule names the kind explicitly: “source delivers no signal” (after 15 s, one per source) and “node worker stuck”.
 
+If a receiver does not accept a source (wrong format), the connection is red with **“rejected by receiver”**; the reason is shown on the tile. In the legend, **“Show values on all connections”** also shows the values of healthy connections. Flows on other hosts are measured through their host agent (a recent agent is required, otherwise “not measured”).
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected

@@ -40,10 +40,23 @@ type track struct {
 	flow      Flow
 }
 
+// Probe ist eine Momentaufnahme eines Flows (lokal gelesen oder von einem Host-Agent gemeldet).
+type Probe struct {
+	ID     string `json:"id"`
+	Head   Head   `json:"head"`
+	Writer bool   `json:"writer"`
+	Bad    bool   `json:"bad,omitempty"`
+	Valid  int    `json:"valid,omitempty"`
+	Total  int    `json:"total,omitempty"`
+	Domain string `json:"-"`
+}
+
 // Sampler tastet alle Flows aller Domains ab.
 type Sampler struct {
 	// Domains liefert die Domain-Verzeichnisse dieses Rechners (Name → Pfad).
 	Domains func(context.Context) map[string]string
+	// Remote liefert die zuletzt gemeldeten Stände anderer Rechner (darf nil sein).
+	Remote func() []Probe
 	// Now und Proc sind für Tests austauschbar.
 	Now  func() time.Time
 	Proc string
@@ -81,8 +94,13 @@ func (s *Sampler) now() time.Time {
 func (s *Sampler) Sample(ctx context.Context) {
 	now := s.now()
 	locks := mxlflows.ReadLocks(s.Proc)
-	type found struct{ domain, dir string }
-	flows := map[string]found{}
+	flows := map[string]Probe{}
+	// Bei Spiegelung zählt der Flow, den jemand schreibt; lokal vor entfernt.
+	add := func(p Probe) {
+		if prev, ok := flows[p.ID]; !ok || (!prev.Writer && p.Writer) {
+			flows[p.ID] = p
+		}
+	}
 	for name, path := range s.Domains(ctx) {
 		entries, err := os.ReadDir(path)
 		if err != nil {
@@ -94,10 +112,17 @@ func (s *Sampler) Sample(ctx context.Context) {
 				continue
 			}
 			dir := filepath.Join(path, e.Name())
-			if prev, ok := flows[id]; ok && locks.Held(filepath.Join(prev.dir, "data")) {
-				continue
+			head, err := ReadHead(dir)
+			p := Probe{ID: id, Domain: name, Head: head, Bad: err != nil, Writer: locks.Held(filepath.Join(dir, "data"))}
+			if err == nil && head.Format == FormatVideo && p.Writer && head.Index > 0 {
+				p.Valid, p.Total = SampleRing(dir, head)
 			}
-			flows[id] = found{name, dir}
+			add(p)
+		}
+	}
+	if s.Remote != nil {
+		for _, p := range s.Remote() {
+			add(p)
 		}
 	}
 
@@ -112,9 +137,13 @@ func (s *Sampler) Sample(ctx context.Context) {
 			delete(s.tracks, id)
 		}
 	}
-	for id, f := range flows {
+	for id, p := range flows {
 		t := s.tracks[id]
-		head, err := ReadHead(f.dir)
+		head := p.Head
+		var err error
+		if p.Bad || head.Format < FormatVideo || head.Format > FormatData {
+			err = ErrLayout
+		}
 		if t == nil {
 			t = &track{head: head.Index, movedAt: now, lastRead: head.LastRead, readAt: now, published: Media{State: Unmeasured, Since: now}}
 			s.tracks[id] = t
@@ -124,14 +153,14 @@ func (s *Sampler) Sample(ctx context.Context) {
 		if head.LastRead != t.lastRead {
 			t.lastRead, t.readAt = head.LastRead, now
 		}
-		o := observation{unread: head.Format == FormatVideo && now.Sub(t.readAt) >= StallAfter, head: head, headErr: err, writer: locks.Held(filepath.Join(f.dir, "data")), stillFor: now.Sub(t.movedAt), seenMove: t.seenMove}
-		t.flow = Flow{ID: id, Domain: f.domain, Head: head.Index, Writer: o.writer, LastMoveAgoMs: o.stillFor.Milliseconds()}
+		o := observation{unread: head.Format == FormatVideo && now.Sub(t.readAt) >= StallAfter, head: head, headErr: err, writer: p.Writer, stillFor: now.Sub(t.movedAt), seenMove: t.seenMove}
+		t.flow = Flow{ID: id, Domain: p.Domain, Head: head.Index, Writer: o.writer, LastMoveAgoMs: o.stillFor.Milliseconds()}
 		var rate *Rate
 		if err == nil {
 			t.flow.Format = [...]string{"", "video", "audio", "data"}[head.Format]
 			if head.Format == FormatVideo && o.writer && head.Index > 0 && o.stillFor < StallAfter {
-				if valid, total := SampleRing(f.dir, head); total >= 3 {
-					t.ratios = append(t.ratios, float64(valid)/float64(total))
+				if p.Total >= 3 {
+					t.ratios = append(t.ratios, float64(p.Valid)/float64(p.Total))
 					t.ratios = t.ratios[max(0, len(t.ratios)-rateSamples):]
 				}
 			} else {

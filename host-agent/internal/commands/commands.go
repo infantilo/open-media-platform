@@ -391,6 +391,18 @@ func (e *Executor) Handle(req Request) Response {
 		return e.software()
 	case "catalog-trust", "catalog-install", "catalog-remove", "catalog-list":
 		return e.handleMicroservice(req)
+	case "mxl-heads":
+		// Schreibstände der Flows für die Messung der Leitungen (klein und häufig, anders als mxl-flows).
+		dir := podmanrun.MxlDomainPath()
+		if req.Domain != "" && req.Domain != "default" {
+			dp, ok := podmanrun.DomainPath(req.Domain)
+			if !ok {
+				return Response{OK: false, Error: "invalid domain name"}
+			}
+			dir = dp
+		}
+		data, _ := json.Marshal(mxlflows.Probes(dir, mxlflows.Options{}))
+		return Response{OK: true, Detail: string(data)}
 	case "mxl-flows":
 		// Flows einer MXL-Domain dieses Hosts mit Schreiber und Rest-Erkennung (Admin → MXL-Flows für entfernte Hosts).
 		dir := podmanrun.MxlDomainPath()

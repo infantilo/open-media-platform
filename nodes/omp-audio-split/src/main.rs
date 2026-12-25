@@ -177,6 +177,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
 
     let connected = Arc::new(Mutex::new(String::new()));
+    let input_port = receiver_id.clone();
     let conn = Arc::new(ReceiverConnection::new(receiver_id.clone(), SplitControl { registry: RegistryClient::new(registry_url.clone()), pipeline: handle_pipe.clone(), connected: connected.clone() }));
     let flowing = handle_pipe.clone();
     let store: Arc<dyn ParamStore> = Arc::new(SplitStore {
@@ -218,6 +219,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let events = async {
         while let Some(event) = rx.recv().await {
             match event {
+                pipeline::Event::Input(message) => handle.set_problem(&input_port, message).await,
                 pipeline::Event::Error(message) => {
                     let message = omp_node_sdk::errcode::tag(&message);
                     eprintln!("omp-audio-split: {message}");

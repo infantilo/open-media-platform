@@ -189,6 +189,8 @@ Der Tooltip der Leitung zeigt Soll- und Ist-Rate. Die Rate ist eine Stichprobe: 
 
 Wenige Bilder, die ohnehin niemand liest, erscheinen als **„gedrosselt: kein Leser“** (blau) statt als Verlust. Wechsel stehen auf der **Zeitleiste**. Ein Alarm entsteht nur, wenn eine Alarmregel die Art ausdrücklich nennt: „Quelle liefert kein Signal“ (nach 15 s, einer je Quelle) und „Ablauf im Node hängt“.
 
+Nimmt ein Empfänger eine Quelle nicht an (falsches Format), ist die Leitung rot mit **„Empfänger lehnt ab“**; der Grund steht an der Kachel. In der Legende blendet **„Messwerte an allen Leitungen“** auch die Werte der gesunden Leitungen ein. Flows auf anderen Rechnern werden über deren Host-Agent gemessen (Agent neu genug, sonst „nicht gemessen“).
+
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:
 
 - **Source → Viewer** — eine Testquelle (Farbbalken + Testton), per

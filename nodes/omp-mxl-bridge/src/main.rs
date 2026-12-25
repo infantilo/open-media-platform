@@ -281,6 +281,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             },
         ))
     };
+    let input_ports = [video_receiver_id.clone(), audio_receiver_id.clone()];
     let video_conn = make(&video_receiver_id, Kind::Video, &video_connected);
     let audio_conn = make(&audio_receiver_id, Kind::Audio, &audio_connected);
 
@@ -361,6 +362,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let events = async {
         while let Some(event) = rx.recv().await {
             match event {
+                pipeline::Event::Input(stream, message) => handle.set_problem(&input_ports[stream], message).await,
                 pipeline::Event::Error(message) => {
                     let message = omp_node_sdk::errcode::tag(&message);
                     eprintln!("omp-mxl-bridge: pipeline error: {message}");

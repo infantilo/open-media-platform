@@ -9,7 +9,7 @@ import { randomId } from "../kit/insecure-context.ts";
 import { essenceView, FIELDS as REDUNDANCY_FIELDS, redundantEssences, type Essence as RedundancyEssence, type EssenceView as RedundancyView } from "./redundancy-logic.ts";
 import { TallyBoard, tallyLabel } from "./tally-logic.ts";
 import { t as tt, tLoose } from "../shell/i18n.ts";
-import { type EdgeMedia, edgeMediaLabel, edgeMediaStyle, edgeMediaTitle } from "./edge-media-logic.ts";
+import { type EdgeMedia, edgeMediaLabel, edgeMediaStyle, edgeMediaTitle, edgeMediaValue } from "./edge-media-logic.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
 import { clearInvalid, markRejected } from "../kit/validate.ts";
 import { originBadge, originDetails } from "../kit/catalog-origin.ts";
@@ -699,6 +699,14 @@ export class FlowCanvas extends HTMLElement {
   // ARCHITECTURE.md §25.3 (UMSETZUNG.md D20) — s. #highlightTrace-Doku.
   #traceHighlightNodeIds: Set<string> | null = null;
   #drag: DragState | null = null;
+  // „Messwerte an allen Leitungen“ (Schalter in der Legende, je Browser gemerkt).
+  #showEdgeValues = (() => {
+    try {
+      return localStorage.getItem("omp.flow.edgeValues") === "1";
+    } catch {
+      return false;
+    }
+  })();
   #rubberBand: SVGPathElement | null = null;
   #selectionRect: SVGRectElement | null = null;
   #selectedEdgeId: string | null = null;
@@ -6181,6 +6189,20 @@ export class FlowCanvas extends HTMLElement {
       row.append(svg, document.createTextNode(text));
       rows.appendChild(row);
     }
+    const values = document.createElement("label");
+    values.style.cssText = "display:flex;align-items:center;gap:6px;min-height:22px;cursor:pointer;white-space:nowrap;border-top:1px solid var(--omp-border);margin-top:4px;";
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = this.#showEdgeValues;
+    check.addEventListener("change", () => {
+      this.#showEdgeValues = check.checked;
+      try {
+        localStorage.setItem("omp.flow.edgeValues", check.checked ? "1" : "0");
+      } catch { /* nur Komfort */ }
+      this.#render();
+    });
+    values.append(check, document.createTextNode(tt("flow.legend.values")));
+    rows.appendChild(values);
     const apply = () => {
       const label = document.createElement("span");
       label.textContent = tt("flow.legend.title");
@@ -6257,7 +6279,7 @@ export class FlowCanvas extends HTMLElement {
       this.#selectedIfcEdge = null;
       this.#render();
     });
-    const short = edgeMediaLabel(media, tLoose, locale);
+    const short = this.#showEdgeValues ? edgeMediaValue(media, tLoose, locale) : edgeMediaLabel(media, tLoose, locale);
     if (!problem && short) {
       // Kurztext nur bei Abweichung, als Überlagerung (ändert keine Anordnung).
       const group = document.createElementNS(SVG_NS, "g");
