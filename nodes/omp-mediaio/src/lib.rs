@@ -56,6 +56,7 @@ pub mod domainwatch;
 pub mod diag;
 pub mod rtplabel;
 pub mod rtptime;
+pub mod teardown;
 pub mod timebase;
 pub mod v210;
 #[cfg(any(feature = "preview", feature = "audio-stream", feature = "pcm-stream", feature = "levels"))]

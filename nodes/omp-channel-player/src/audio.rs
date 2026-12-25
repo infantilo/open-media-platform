@@ -137,7 +137,7 @@ impl Distributor {
             let base_gain = Arc::new(Mutex::new(1.0f64));
             {
                 // Messen und nachregeln: jeder Puffer vor `volume` geht durch den Normalizer (nur wenn aktiv).
-                let (state, base, vol) = (loudness.clone(), base_gain.clone(), volume.clone());
+                let (state, base, vol) = (loudness.clone(), base_gain.clone(), volume.downgrade());
                 volume.static_pad("sink").ok_or("volume: kein sink-Pad")?.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
                     if let Some(buf) = info.buffer()
                         && let Ok(mut guard) = state.try_lock()
@@ -146,7 +146,10 @@ impl Distributor {
                     {
                         let samples: Vec<f32> = map.as_slice().chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
                         let lin = n.process(&samples) * *base.lock().expect("lock poisoned");
-                        vol.set_property("volume", lin.clamp(0.0, 10.0));
+                        // Schwach: der Probe gehört dem Element, eine starke Referenz hielte es für immer.
+                        if let Some(vol) = vol.upgrade() {
+                            vol.set_property("volume", lin.clamp(0.0, 10.0));
+                        }
                     }
                     gst::PadProbeReturn::Ok
                 });

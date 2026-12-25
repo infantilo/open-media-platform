@@ -14,6 +14,8 @@
 //! §6.5).
 mod audio;
 mod discovery;
+#[cfg(test)]
+mod leak_test;
 mod pipeline;
 mod tc;
 

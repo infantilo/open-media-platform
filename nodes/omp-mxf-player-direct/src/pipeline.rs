@@ -341,6 +341,7 @@ impl ActivePipeline {
                 "omp-mxf-player-direct: Pipeline erreichte NULL nicht innerhalb 3s beim Zyklus-Teardown (state={state:?}) — möglicher Ressourcen-Leak"
             );
         }
+        omp_mediaio::teardown::release_memory();
     }
 
     /// Bringt die GESAMTE, bereits existierende Pipeline auf ein neues
@@ -684,24 +685,12 @@ fn build(config: &Config, tx: UnboundedSender<Event>, events: std::sync::mpsc::S
     // EOS (das ist jetzt der erwartete, wiederkehrende Normalfall, kein
     // Fehler), nur noch echte Bus-Errors gehen weiterhin als
     // `Event::Error`/Alert raus.
-    let bus = pipeline.bus().expect("pipeline has no bus");
     let tx_for_bus = tx.clone();
-    std::thread::spawn(move || {
-        for msg in bus.iter_timed(gst::ClockTime::NONE) {
-            use gst::MessageView;
-            match msg.view() {
-                MessageView::Error(err) => {
-                    let _ = tx_for_bus.send(Event::Error(format!("{} ({:?})", err.error(), err.debug())));
-                    let _ = events.send(LoopEvent::CycleDone);
-                    return;
-                }
-                MessageView::Eos(_) => {
-                    let _ = events.send(LoopEvent::CycleDone);
-                    return;
-                }
-                _ => {}
-            }
+    omp_mediaio::teardown::watch_bus(&pipeline, move |error| {
+        if let Some(e) = error {
+            let _ = tx_for_bus.send(Event::Error(e));
         }
+        let _ = events.send(LoopEvent::CycleDone);
     });
 
     Ok(ActivePipeline {

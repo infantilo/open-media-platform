@@ -927,6 +927,8 @@ fn build(config: &Config, item: &Item, tx: UnboundedSender<Event>, events: std::
     config.tc_frame.clear();
     let context = Arc::new(MxlContext::new_synced(&config.domain)?.steady());
     let pipeline = gst::Pipeline::new();
+    #[cfg(test)]
+    crate::leak_test::BUILT.lock().unwrap().push(pipeline.downgrade());
     // Zustand dieser Pipeline für die Node-Diagnose (GET /diag/pipelines, Kap. 72.7)
     {
         let diag_pipeline = pipeline.clone();
@@ -1106,24 +1108,12 @@ fn build(config: &Config, item: &Item, tx: UnboundedSender<Event>, events: std::
 
     // EOS ist bei `File`-Items erstklassig (Loop-Neuaufbau, s.
     // Moduldoku), bei `TestPattern`/`Live` irrelevant (nie erreicht).
-    let bus = pipeline.bus().expect("pipeline has no bus");
     let tx_for_bus = tx.clone();
-    std::thread::spawn(move || {
-        for msg in bus.iter_timed(gst::ClockTime::NONE) {
-            use gst::MessageView;
-            match msg.view() {
-                MessageView::Error(err) => {
-                    let _ = tx_for_bus.send(Event::Error(format!("{} ({:?})", err.error(), err.debug())));
-                    let _ = events.send(LoopEvent::CycleDone);
-                    return;
-                }
-                MessageView::Eos(_) => {
-                    let _ = events.send(LoopEvent::CycleDone);
-                    return;
-                }
-                _ => {}
-            }
+    omp_mediaio::teardown::watch_bus(&pipeline, move |error| {
+        if let Some(e) = error {
+            let _ = tx_for_bus.send(Event::Error(e));
         }
+        let _ = events.send(LoopEvent::CycleDone);
     });
 
     let mxl_video_input_gate = mxl_video_input.as_ref().map(|i| i.gate_stats());
@@ -1265,6 +1255,7 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, ready: oneshot::Sender<Re
                 if let Some(ack) = ack {
                     let _ = ack.send(());
                 }
+                omp_mediaio::teardown::release_memory();
             }
             Ok(LoopEvent::Cmd(Command::PlayAt(at))) => {
                 if let Some(a) = active.as_mut()
