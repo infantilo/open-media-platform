@@ -10,13 +10,12 @@
 > transmission, stream/essence) on the network-facing nodes, and
 > **BCP-007-03** for standardized IS-05 connection management of MXL
 > flows (`urn:x-nmos:transport:mxl`, real `mxl_domain_id`/`mxl_flow_id`
-> transport parameters, not a proprietary transport string). This isn't
-> a compatibility claim on paper: the official AMWA NMOS Testing Tool
-> runs against a real node on every push, and the current run is fully
-> green — 62 passing IS-05-01 checks, zero accepted exceptions, on both
-> API versions; BCP-007-03 (too new to have an official AMWA test suite
-> yet) is checked by our own schema-conformance tool instead, against
-> the real published JSON schemas.
+> transport parameters, not a proprietary transport string).
+> The official AMWA NMOS Testing Tool runs in CI against the registry and
+> the Go test node (IS-05-01: 62 passing checks on both API versions).
+> **The Rust media nodes are not covered by that run:** a first run against
+> them on 25 December 2026 found gaps in IS-04/IS-05, listed in
+> [issue 38](https://github.com/infantilo/open-media-platform/issues/38).
 
 ![OpenMediaPlatform Hero](docs/hero.png)
 
@@ -73,7 +72,7 @@ project](#related-project)
 | Standard | What it covers here | Verified by |
 |---|---|---|
 | AMWA NMOS IS-04 v1.3 | Discovery & registration | Official AMWA NMOS Testing Tool, in CI on every push |
-| AMWA NMOS IS-05 v1.1 + v1.2.0 | Connection management, both API versions served side by side | Official AMWA NMOS Testing Tool — 62/62 checks, zero accepted exceptions |
+| AMWA NMOS IS-05 v1.1 + v1.2.0 | Connection management, both API versions served side by side | Official AMWA NMOS Testing Tool in CI against the Go test node — 62/62 checks. Rust media nodes: gaps found, [issue 38](https://github.com/infantilo/open-media-platform/issues/38) |
 | AMWA NMOS IS-08 | Audio channel mapping | Real `audiomixmatrix` routing over the standard API, round-trip live-verified |
 | AMWA NMOS IS-10 v1.0 / BCP-003-02 | Authorization for third-party controllers: own authorization server (client credentials, authorization code with PKCE, client registration), nodes check the tokens; **off by default** | Nodes: AMWA NMOS Testing Tool IS-12-01 and IS-14-01 with authorization on, no failures. Authorization server: own tests and an end-to-end run; **not checked with the AMWA IS-10 suite** (that suite is outdated: it still expects the password grant and old paths, not the v1.0 text) and not yet with a third-party client |
 | AMWA NMOS IS-12 v1.0.1 + MS-05-02 v1.0.0 | Device control and monitoring by third-party controllers: every SDK node serves its parameters and methods as an NMOS control model over WebSocket | AMWA NMOS Testing Tool IS-12-01: 134 passed, 0 failures (run by hand, against the example node; not in CI) |
