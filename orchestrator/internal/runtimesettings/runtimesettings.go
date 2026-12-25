@@ -72,6 +72,8 @@ const (
 var Defs = []Def{
 	intDef("OMP_AUDIT_RETENTION_DAYS", "Audit-Log", "Wie lange Audit-Einträge (und Domänen-Audit) aufbewahrt werden. 0 = nie löschen.", groupRetention, "Tage", 0, 3650,
 		func(c *config.Config) int { return c.AuditRetentionDays }, func(c *config.Config, v int) { c.AuditRetentionDays = v }),
+	intDef("OMP_INCIDENT_RETENTION_DAYS", "Störungsfälle", "Wie lange geschlossene Störungsfälle aufbewahrt werden. 0 = nie löschen.", groupRetention, "Tage", 0, 3650,
+		func(c *config.Config) int { return c.IncidentRetentionDays }, func(c *config.Config, v int) { c.IncidentRetentionDays = v }),
 	intDef("OMP_LOG_RETENTION_HOURS", "Zentrales Log", "Aufbewahrung des zentralen Logs (Stunden statt Tage, das Volumen ist groß). 0 = nie löschen.", groupRetention, "Stunden", 0, 8760,
 		func(c *config.Config) int { return c.LogRetentionHours }, func(c *config.Config, v int) { c.LogRetentionHours = v }),
 	intDef("OMP_WORKFLOW_RUN_RETENTION_DAYS", "Workflow-Läufe", "Aufbewahrung der Lauf-Historie der Workflows.", groupRetention, "Tage", 1, 3650,

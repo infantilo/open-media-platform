@@ -97,7 +97,7 @@ func render(f finding, lang string) Result {
 		if e := evidence[lang][m.State]; e != "" {
 			r.Evidence = append(r.Evidence, e)
 		}
-		if m.Lost > 0 {
+		if m.Losing {
 			r.Evidence = append(r.Evidence, evidence[lang]["lost"])
 		}
 	}

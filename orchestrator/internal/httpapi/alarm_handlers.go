@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/freeze"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/incidents"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/kpi"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/support"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/timeline"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/trends"
 	"log/slog"
@@ -45,6 +47,8 @@ type handlerOptions struct {
 	mxlDomains          MXLDomainStore
 	flowStates          FlowStates
 	portStats           PortStats
+	incidents           *incidents.Store
+	handoverExtra       func() []support.File
 	dirAdmin            DirectoryAdmin
 	dirMaps             DirectoryMapService
 	alarmAcks           AlarmAckStore

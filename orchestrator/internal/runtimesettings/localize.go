@@ -7,6 +7,7 @@ import "github.com/infantilo/openmediaplatform/orchestrator/internal/config"
 type text struct{ label, desc, group string }
 
 var enText = map[string]text{
+	"OMP_INCIDENT_RETENTION_DAYS":          {"Incidents", "How long closed incidents are kept. 0 = never delete.", "Retention"},
 	"OMP_AUDIT_RETENTION_DAYS":             {"Audit log", "How long audit entries (and domain audit) are kept. 0 = never delete.", "Retention"},
 	"OMP_LOG_RETENTION_HOURS":              {"Central log", "Retention of the central log (hours instead of days, the volume is large). 0 = never delete.", "Retention"},
 	"OMP_WORKFLOW_RUN_RETENTION_DAYS":      {"Workflow runs", "Retention of the workflow run history.", "Retention"},

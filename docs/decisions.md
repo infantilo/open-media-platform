@@ -31331,3 +31331,13 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
   host-offline, domain-mismatch, remote-link, shm-full, overload-host, reader-late, mehrere Eingänge mit `activeInput`
   (bei Mischern wird die erste gestörte Quelle genannt).
 - Offen: MCP-Werkzeug, Einstieg aus Leitung/Alarm/Signalweg, Text in Alarm-Mails.
+
+## 2026-12-25 — Störungsfälle, Übergabe, Übungen (Messtechnik 3.3–3.5)
+
+- Ein Fall je (Regel, Ursachen-Node); `not-connected`, `unmeasured`, `idle`, `healthy` und `node-gone` werden nie ein Fall.
+- „Verlust läuft noch“ (`media.losing`, letzte 15 s) ist von „in der letzten Minute verloren“ getrennt; sonst blieb nach jeder
+  Störung eine Minute lang „verliert Daten“ stehen (in den Übungen gefunden).
+- Rechte: lesen mit „Ansehen“, handeln mit „Bedienen“, beides global (keine Filterung je Workflow). Download des Pakets wie
+  bisher nur Administrator.
+- Fund: `meta.json` der Momentaufnahme enthielt Notiz und Grund ungeschwärzt (auch beim bisherigen Einfrieren) — behoben.
+- Die Übungen sind ein Python-Skript statt `.sh`.

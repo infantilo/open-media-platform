@@ -68,6 +68,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/hostsoftware"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/housekeeping"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/httpapi"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/incidents"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/ioports"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/is05"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
@@ -111,6 +112,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/trends"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/updates"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/version"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/why"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 	"github.com/infantilo/openmediaplatform/update"
 )
@@ -2033,6 +2035,15 @@ func main() {
 		},
 	}, freezeStore)
 	freezer.AutoEnabled = os.Getenv("OMP_AUTO_FREEZE") != "0"
+	incidentStore := incidents.NewStore(database)
+	handoverExtra := func() []support.File {
+		file := func(name string, v any) support.File {
+			b, _ := json.MarshalIndent(v, "", "  ")
+			return support.File{Name: name, Data: b}
+		}
+		at, flows := flowSampler.Flows()
+		return []support.File{file("flows.json", map[string]any{"sampledAt": at, "flows": flows}), file("ports.json", map[string]any{"ports": portTracker.All(), "work": portTracker.AllWork()})}
+	}
 	// Prozesswerte (CPU, Speicher je Instanz) alle 5 s in den Flugschreiber.
 	ticks := 0
 	go func() {
@@ -2129,6 +2140,34 @@ func main() {
 	})
 	go remoteFlows.run(ctx, launcherSvc, mxlDomainStore)
 	go flowSampler.Run(ctx, graphSvc.RefreshMedia)
+	// Störungsfälle: nur der führende Orchestrator führt sie.
+	go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
+		go func() {
+			for t := time.NewTicker(24 * time.Hour); ; {
+				if err := incidentStore.Purge(ctx, cfg.IncidentRetentionDays); err != nil {
+					slog.Warn("incident purge failed", "error", err)
+				}
+				select {
+				case <-ctx.Done():
+					t.Stop()
+					return
+				case <-t.C:
+				}
+			}
+		}()
+		incidents.Run(ctx, incidentStore, func(ctx context.Context) why.Facts {
+			g := graphSvc.Graph(ctx)
+			now := time.Now()
+			facts := why.Facts{Nodes: g.Nodes, Edges: g.Edges, Now: now}
+			if items, err := timelineSrc.Query(now.Add(-30*time.Minute), now, 500, false); err == nil {
+				for _, i := range items {
+					facts.Changes = append(facts.Changes, why.Change{At: i.At, Kind: i.Kind, Subject: i.Subject, Actor: i.Actor})
+				}
+			}
+			return facts
+		}, func() { hub.Broadcast(sse.Event{Type: "incident.changed", Data: json.RawMessage("null")}) },
+			func(err error) { slog.Warn("incidents", "error", err) })
+	})
 	go timelineStore.RunRetention(ctx, cfg.AuditRetentionDays)
 	// Kapitel 115.11: Medienflüsse alle 10 s; Zustandswechsel in die Zeitleiste.
 	flows := &netflows.Collector{
@@ -2168,7 +2207,7 @@ func main() {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
 		return h, err
-	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithPortStats(portTracker), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
+	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithPortStats(portTracker), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
 		sg := hostSigner.Load()
 		if sg == nil {
 			return errors.New("no command channel")

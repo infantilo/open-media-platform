@@ -200,6 +200,17 @@ If a node repeatedly needs longer than one frame period to process a frame, its 
 
 The node diagnosis (🩺 on the tile) shows the answer at the top: one sentence, the cause, how certain it is, and one to four steps. The search goes from the node backwards to the first place where something goes in but does not come out. Expandable: the chain, the evidence and what was changed shortly before (never claimed as the cause).
 
+### Incidents and hand-over to 2nd level
+
+The alarm view shows **one incident per cause** at the top, even if many places are affected. An incident is opened after the fault has lasted 15 s (pure data loss: 30 s), shows “recovering” once it is over and counts as closed 2 minutes later. If it returns within 10 minutes it is the same incident (“occurred 2 times”).
+
+- **It helped / It did not help:** from 5 answers on, the card shows how often the steps helped.
+- **Note:** what was checked or observed.
+- **Hand over to 2nd level:** creates a file with cause, history, measurements, timeline and logs (passwords and keys redacted). `LIESMICH.txt` summarises the incident on one page. Nothing is sent; downloading requires administrator rights.
+- **Close:** closes the incident by hand. It only reopens after the fault has disappeared and comes back.
+
+Closed incidents are kept for 180 days (configurable under Administration → Settings).
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected

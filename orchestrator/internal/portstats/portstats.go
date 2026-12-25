@@ -14,6 +14,8 @@ import (
 
 const (
 	window     = time.Minute
+	// current: ein Verlust in diesem Zeitraum gilt als noch andauernd (drei Meldungen im 5-s-Takt).
+	current    = 15 * time.Second
 	staleAfter = 30 * time.Second
 )
 
@@ -169,7 +171,8 @@ func (t *Tracker) AllWork() []NodeWork {
 	return out
 }
 
-// Lost liefert die in der letzten Minute verlorenen Einheiten eines Ports; false ohne (frische) Meldung.
+// Lost liefert die in der letzten Minute verlorenen Einheiten eines Ports und ob der Verlust noch andauert; ohne frische
+// Meldung 0 und false.
 func (t *Tracker) Lost(node, dir, flow string) (uint64, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -177,7 +180,8 @@ func (t *Tracker) Lost(node, dir, flow string) (uint64, bool) {
 	if tr == nil || t.now().Sub(tr.at) > staleAfter {
 		return 0, false
 	}
-	return tr.recent(t.now()), true
+	n := tr.recent(t.now())
+	return n, n > 0 && t.now().Sub(tr.steps[len(tr.steps)-1].at) <= current
 }
 
 // All liefert alle frischen Ports, stabil sortiert.

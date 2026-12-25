@@ -301,23 +301,22 @@ func (s *Service) SetProblems(f func(nodeID string) []problems.Problem) { s.prob
 func (s *Service) SetLosses(f func(nodeID, dir, flowID string) (uint64, bool)) { s.losses = f }
 
 // receiverLost: was der Empfänger in der letzten Minute an diesem Flow verloren hat.
-func (s *Service) receiverLost(views []registry.NodeView, senderID, receiverID string) uint64 {
+func (s *Service) receiverLost(views []registry.NodeView, senderID, receiverID string) (uint64, bool) {
 	if s.losses == nil {
-		return 0
+		return 0, false
 	}
 	node, ok := findNodeByReceiver(views, receiverID)
 	if !ok {
-		return 0
+		return 0, false
 	}
 	for _, n := range views {
 		for _, snd := range n.Senders {
 			if snd.ID == senderID {
-				lost, _ := s.losses(node.ID, "in", snd.FlowID)
-				return lost
+				return s.losses(node.ID, "in", snd.FlowID)
 			}
 		}
 	}
-	return 0
+	return 0, false
 }
 
 // SetMedia liefert den gemessenen Zustand je MXL-Flow (Paket flowstate).
@@ -592,7 +591,7 @@ func (s *Service) withMedia(views []registry.NodeView, edges []Edge) []Edge {
 	for i := range edges {
 		edges[i].Media = s.mediaFor(views, edges[i].FromSender)
 		if edges[i].Media != nil {
-			edges[i].Media.Lost = s.receiverLost(views, edges[i].FromSender, edges[i].ToReceiver)
+			edges[i].Media.Lost, edges[i].Media.Losing = s.receiverLost(views, edges[i].FromSender, edges[i].ToReceiver)
 		}
 		if edges[i].Media != nil && s.receiverProblem(views, edges[i].ToReceiver) {
 			// Der Empfänger nimmt die Quelle nicht an, egal was im Flow ankommt.

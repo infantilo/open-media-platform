@@ -50,6 +50,8 @@ type Request struct {
 	Note    string
 	Window  time.Duration
 	Scope   []string
+	// Extra: weitere Dateien (z. B. der Störungsfall bei der Übergabe); auch sie werden geschwärzt.
+	Extra []support.File
 }
 
 // Freezer legt Momentaufnahmen an.
@@ -113,6 +115,9 @@ func (f *Freezer) Freeze(ctx context.Context, req Request) (Meta, error) {
 		files = append(files, support.File{Name: name, Data: support.Redact(name, b)})
 	}
 	d := f.Deps
+	for _, e := range req.Extra {
+		files = append(files, support.File{Name: e.Name, Data: support.Redact(e.Name, e.Data)})
+	}
 	if d.Timeline != nil {
 		v, err := d.Timeline(since, until)
 		add("timeline.json", v, err)
@@ -161,7 +166,7 @@ func (f *Freezer) Freeze(ctx context.Context, req Request) (Meta, error) {
 		}
 	}
 
-	m := Meta{ID: newID(), CreatedAt: until.UTC(), CreatedBy: req.By, Trigger: req.Trigger, Reason: req.Reason, Note: strings.TrimSpace(req.Note),
+	m := Meta{ID: newID(), CreatedAt: until.UTC(), CreatedBy: req.By, Trigger: req.Trigger, Reason: support.RedactText(req.Reason), Note: support.RedactText(strings.TrimSpace(req.Note)),
 		WindowMinutes: int(window / time.Minute), Scope: req.Scope}
 	if m.Trigger == "" {
 		m.Trigger = "manual"

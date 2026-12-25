@@ -27,6 +27,7 @@
 // gilt nur, solange der Alarm-Zustand (Fingerprint, s. alarms.ts) gleich
 // bleibt, und ist serverseitig geteilt (/api/v1/alarms/acks).
 import { visibleInterval } from "../kit/visible-interval.ts";
+import "./incidents-view.ts";
 import { t, t as tt } from "./i18n.ts";
 import { connectionMonitor } from "./connection.ts";
 import { clearAlarmAck, fetchAlarms, isAlarmRefreshEvent, setAlarmAck, SEVERITY_COLOR, SEVERITY_LABEL } from "./alarms.ts";
@@ -44,6 +45,8 @@ class AlarmView extends HTMLElement {
   #maskedOpen = false;
   #notice = "";
   #renderPending = false;
+  // Störungsfälle stehen oben und zeichnen sich selbst; die Alarmliste darunter darf sie nicht wegräumen.
+  #alarms = document.createElement("div");
 
   /** Stream Deck: Alarme als Tasten (Druck = quittieren). */
   streamDeck = statusAdapter((ctx) => layoutAlarms(this.#states, ctx), async (a) => {
@@ -58,6 +61,7 @@ class AlarmView extends HTMLElement {
       "display:block;background:var(--omp-surface);font-family:var(--omp-font);" +
       "font-size:var(--omp-font-size-sm);color:var(--omp-text);padding:var(--omp-space-3);" +
       "box-sizing:border-box;width:100%;height:100%;overflow-y:auto;";
+    this.replaceChildren(document.createElement("omp-incidents"), this.#alarms);
     this.#render();
     this.#poll();
     this.#pollHandle = visibleInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
@@ -164,7 +168,7 @@ class AlarmView extends HTMLElement {
              <div style="margin-top:var(--omp-space-1);">${masked.map(({ a }) => row(a, "masked")).join("")}</div>
            </details>`;
 
-    this.innerHTML = `
+    this.#alarms.innerHTML = `
       <div class="omp-h1" style="margin-bottom:var(--omp-space-3);">
         ${t("alarmv.077f20", { p0: criticalCount, p1: warningCount, p2: warningCount === 1 ? "" : "en" })}
       </div>

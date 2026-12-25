@@ -14,6 +14,7 @@ import (
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/blackbox"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/dbtest"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/support"
 )
 
 func openStore(t *testing.T) *Store {
@@ -185,5 +186,24 @@ func TestStoreLimitsAndDelete(t *testing.T) {
 	}
 	if err := s.Delete(ctx, "von-hand"); !errors.Is(err, ErrUnknown) {
 		t.Errorf("zweimal löschen: %v", err)
+	}
+}
+
+// Auch Notiz und Grund (meta.json) und zusätzliche Dateien werden geschwärzt.
+func TestNoteAndExtraFilesAreRedacted(t *testing.T) {
+	f := New(Deps{}, openStore(t))
+	m, err := f.Freeze(context.Background(), Request{By: "u", Trigger: "handover", Note: "password=Geheim123", Reason: "token=Geheim123",
+		Extra: []support.File{{Name: "incident.json", Data: []byte(`{"text":"password=Geheim123"}`)}, {Name: "LIESMICH.txt", Data: []byte("password=Geheim123")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, data, err := f.Store.Get(context.Background(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range readZip(t, data) {
+		if strings.Contains(body, "Geheim123") {
+			t.Errorf("%s enthält das Kennwort: %s", name, body)
+		}
 	}
 }

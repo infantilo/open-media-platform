@@ -8087,6 +8087,8 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [~] 2.4 Lückenliste im Recorder (live geprüft); Eigenzähler von Playout-Puffer/Audio-Delay/Tonmischer als `ports` offen
 - [~] 3.1 „Warum?“ (`internal/why`, Route) — Host-/Netz-Regeln und MCP offen
 - [~] 3.2 Antwort oben in der Node-Diagnose — Einstieg aus Leitung/Alarm/Signalweg offen
-- [ ] 3.3 Störungsfälle  - [ ] 3.4 Übergabe-Paket  - [ ] 3.5 Störungsübungen
+- [x] 3.3 Störungsfälle (`internal/incidents`, Migration 0076, Karte in der Alarmansicht)
+- [~] 3.4 Übergabe-Paket (Trigger `handover`); Vorschau-Dialog und Auswertung der neuen Dateien in `support/analyze` offen
+- [~] 3.5 `deploy/dev/fault-drill.py`: 11 Schritte live richtig; langsame Bearbeitung, getrennte Domain, „nicht messbar“ nur als Einheitstest
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

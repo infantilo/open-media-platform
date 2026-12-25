@@ -72,7 +72,7 @@ func bad(m *flowstate.Media) bool {
 	case flowstate.Stalled, flowstate.NoWriter, flowstate.Waiting, flowstate.Rejected, flowstate.Degraded:
 		return true
 	}
-	return m.Lost > 0
+	return m.Losing
 }
 
 type index struct {

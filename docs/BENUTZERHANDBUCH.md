@@ -201,6 +201,17 @@ Braucht ein Node für die Bearbeitung eines Bildes wiederholt länger als eine B
 
 In der Node-Diagnose (🩺 an der Kachel) steht zuoberst die Antwort: ein Satz, die Ursache, wie sicher sie ist, und ein bis vier Handgriffe. Gesucht wird vom Node rückwärts bis zur ersten Stelle, an der etwas hineingeht, aber nicht herauskommt. Aufklappbar: die Kette, die Belege und was kurz davor geändert wurde (nie als Ursache behauptet).
 
+### Störungsfälle und Übergabe an den 2nd Level
+
+Oben in der Alarmansicht steht **ein Fall je Ursache**, auch wenn viele Stellen betroffen sind. Ein Fall entsteht, wenn die Störung 15 s anhält (bloßer Datenverlust: 30 s), zeigt „erholt sich“, sobald sie vorbei ist, und gilt 2 Minuten später als erledigt. Kommt sie binnen 10 Minuten wieder, ist es derselbe Fall („2-mal aufgetreten“).
+
+- **Hat geholfen / Hat nicht geholfen:** ab 5 Rückmeldungen zeigt die Karte, wie oft die Handgriffe geholfen haben.
+- **Notiz:** was geprüft oder beobachtet wurde.
+- **An 2nd Level übergeben:** erstellt eine Datei mit Ursache, Verlauf, Messwerten, Zeitleiste und Logs (Kennwörter und Schlüssel geschwärzt). `LIESMICH.txt` fasst den Fall auf einer Seite zusammen. Es wird nichts verschickt; das Herunterladen braucht Administratorrecht.
+- **Erledigt:** schließt den Fall von Hand. Er öffnet erst wieder, wenn die Störung weg war und neu auftritt.
+
+Geschlossene Fälle werden 180 Tage aufbewahrt (einstellbar unter Administration → Einstellungen).
+
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:
 
 - **Source → Viewer** — eine Testquelle (Farbbalken + Testton), per

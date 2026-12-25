@@ -49,7 +49,12 @@ func TestRules(t *testing.T) {
 		}
 	}
 	lost := chain(flowstate.Flowing)
-	lost.Edges[0].Media.Lost = 9
+	lost.Edges[0].Media.Lost, lost.Edges[0].Media.Losing = 9, true
+	past := chain(flowstate.Flowing)
+	past.Edges[0].Media.Lost = 9
+	if r := Explain(past, "B", "de"); r.Rule != "healthy" {
+		t.Errorf("vergangener Verlust: %+v", r)
+	}
 	rejected := chain(flowstate.Rejected)
 	rejected.Nodes[1].Problems = []problems.Problem{{Port: "Bi", Message: "Größe passt nicht"}}
 	dead := chain(flowstate.Stalled)

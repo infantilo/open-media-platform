@@ -163,6 +163,8 @@ type Config struct {
 	// löscht täglich Zeilen, die älter sind. <= 0 deaktiviert die
 	// Löschung (s. audit.Store.PurgeOlderThan).
 	AuditRetentionDays int
+	// IncidentRetentionDays: Aufbewahrung geschlossener Störungsfälle (<= 0 = nie löschen).
+	IncidentRetentionDays int
 	// LogRetentionHours ist die Aufbewahrungsdauer des zentralen
 	// Log-Kanals (ARCHITECTURE.md §25.2, UMSETZUNG.md D19) — deutlich
 	// kürzer bemessen als AuditRetentionDays (Stunden statt Tage): das
@@ -355,6 +357,7 @@ func Load() Config {
 		// Placement-Defaults oben — config bleibt frei von
 		// Business-Logik-Abhängigkeiten).
 		AuditRetentionDays:            getEnvInt("OMP_AUDIT_RETENTION_DAYS", 90),
+		IncidentRetentionDays:         getEnvInt("OMP_INCIDENT_RETENTION_DAYS", 180),
 		LogRetentionHours:             getEnvInt("OMP_LOG_RETENTION_HOURS", 72),
 		WorkflowRunRetentionDays:      getEnvInt("OMP_WORKFLOW_RUN_RETENTION_DAYS", 30),
 		OutboxRetentionDays:           getEnvInt("OMP_OUTBOX_RETENTION_DAYS", 14),

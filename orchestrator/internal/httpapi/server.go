@@ -785,6 +785,11 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		mux.HandleFunc("POST /api/v1/admin/mxl/domains", g.requireVerbGlobal(authz.VerbAdmin, handleCreateMXLDomain(options.mxlDomains, options.domainAudit)))
 		mux.HandleFunc("DELETE /api/v1/admin/mxl/domains/{name}", g.requireVerbGlobal(authz.VerbAdmin, handleDeleteMXLDomain(options.mxlDomains, launcherSvc, options.domainAudit)))
 	}
+	if options.incidents != nil {
+		changed := func() { events.Broadcast(sse.Event{Type: "incident.changed", Data: json.RawMessage("null")}) }
+		mux.HandleFunc("GET /api/v1/incidents", g.requireVerbGlobal(authz.VerbView, handleListIncidents(options.incidents)))
+		mux.HandleFunc("POST /api/v1/incidents/{id}/{action}", g.requireVerbGlobal(authz.VerbOperate, handleIncidentAction(options.incidents, options.freezer, options.handoverExtra, changed)))
+	}
 	if options.flowStates != nil {
 		mux.HandleFunc("GET /api/v1/diag/flows", g.requireVerbGlobal(authz.VerbAdmin, handleDiagFlows(options.flowStates, options.portStats)))
 	}
