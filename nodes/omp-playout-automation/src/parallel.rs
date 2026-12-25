@@ -597,6 +597,22 @@ fn main_sound(state: &AutomationState) -> String {
     .unwrap_or_default()
 }
 
+/// Warum das Hauptprogramm hier stumm wäre. Besonders mit einer Fremdliste: dort gibt es keine Automation, die ihren Tonmischer nennt.
+fn sound_problem(state: &AutomationState) -> Option<String> {
+    let c = &state.parallel.config;
+    let sound = main_sound(state);
+    if !sound.is_empty() {
+        return state.sources.iter().any(|s| s.sender_id == sound && !s.online).then(|| "Tonquelle offline".into());
+    }
+    if let Some(name) = c.main_sound.strip_prefix("live:") {
+        return Some(format!("„{name}\u{201c} nicht gefunden"));
+    }
+    let id = live_source(state, c.main_source.strip_prefix("live:")?)?.0;
+    let video = state.sources.iter().find(|s| s.sender_id == id)?;
+    let own = state.sources.iter().any(|s| is_sound(s) && s.node_id == video.node_id);
+    (!own).then(|| "das Programmsignal bringt keinen Ton mit — Tonquelle wählen".into())
+}
+
 /// Was geladen würde: gleicher Schlüssel = derselbe Inhalt an derselben Stelle.
 pub fn load_key(meta: &ItemMeta) -> String {
     format!("{:?}|{}|{}", meta.media, meta.media_ref.som_ms.unwrap_or(0), meta.media_ref.audio_sender)
@@ -708,6 +724,7 @@ pub fn status(state: &AutomationState) -> Value {
     json!({
         "saved": state.parallel,
         "running": state.parallel.config.enabled,
+        "guardMs": guard_of(&state.parallel.config),
         "onOutput": l.current.as_ref().map(|c| json!({"spec": c.spec, "title": c.title, "sinceMs": c.since_ms, "fallback": c.fallback})),
         "timeline": l.timeline.iter().take(200).collect::<Vec<_>>(),
         "events": l.main.as_ref().map(|m| {
@@ -793,12 +810,21 @@ struct Decision {
     note: String,
 }
 
+/// Bei einer Fremdliste lässt sich der Schnitt am Hauptmischer nicht bestätigen: allein der Abstand schützt, wenn der Hauptkanal
+/// seiner Liste hinterherläuft (gemessen 2026-12-25: bei 0,5 s Verzug mit 200 ms noch 0,16 s gesperrter Beitrag).
+const LIST_GUARD_MS: i64 = 1_000;
+
+fn guard_of(c: &Config) -> i64 {
+    if c.main.starts_with("list:") { c.guard_ms.max(LIST_GUARD_MS) } else { c.guard_ms }
+}
+
 /// Einstellungen mit der Laufzeit des Hauptmischers: sein Ausgang zeigt einen Beitrag um so viel später, als er dort geschaltet wurde.
 /// Alles Weitere bis hierher zählt nicht — geschaltet wird nach dem Zeitstempel, den das Bild am Ausgang des Hauptkanals bekam und
 /// den Player und Mischer unverändert weitergeben.
 fn timed(state: &AutomationState, main: &Main) -> Saved {
     let mut s = state.parallel.clone();
     s.config.main_delay_ms += main.delay_ms;
+    s.config.guard_ms = guard_of(&s.config);
     s
 }
 
@@ -873,6 +899,8 @@ fn decide(state: &mut AutomationState, now: i64) -> Decision {
     }
     if let Some(p) = media_check(state)(&state.parallel.config.main_source) {
         warnings.push(format!("Programmsignal des Hauptkanals: {p}"));
+    } else if let Some(p) = sound_problem(state) {
+        warnings.push(format!("Programmton des Hauptkanals: {p}"));
     }
     state.parallel.inside = inside;
     state.parallel_live.timeline = timeline;
@@ -1054,6 +1082,10 @@ fn tick(store: &AutomationStore) {
     if state.parallel_live.failures >= 2 && !d.seg.is_main() && d.seg.problem.is_none() {
         d.seg.spec = fallback(&state.parallel.config, &media_check(&state));
         d.seg.problem = Some("Ersatz lässt sich nicht laden".into());
+    }
+    // Der Standby-Kanal ist noch auf Sendung (eben geschaltet): nicht laden, die Schranken halten solange.
+    if crate::still_on_air(store) {
+        return;
     }
     let switched = switch(store, &mut state, &d, now);
     state.parallel_live.prepared = None;
@@ -1362,6 +1394,9 @@ fn to_prepare(state: &AutomationState, now: i64) -> Option<(String, ItemMeta, (S
 /// Lädt ohne die Zustandssperre: ein kalter Clip braucht Sekunden, so lange soll die Oberfläche bedienbar bleiben.
 fn prepare(store: &AutomationStore, next: Option<(String, ItemMeta, (String, String))>) {
     let Some((node, meta, want)) = next else { return };
+    if crate::still_on_air(store) {
+        return;
+    }
     // Während des Ladens gilt der Kanal als unbestimmt.
     store.state.lock().expect("lock poisoned").parallel_live.prepared = None;
     let result = crate::load_onto_channel(store, &node, &meta, true);
@@ -1613,12 +1648,14 @@ mod tests {
         st.sources = vec![src("v", "Bild", "PGM", MediaType::Video), src("m", "Ton", "Ton Monitor", MediaType::Audio), src("a", "Ton", "Ton Sender 1", MediaType::Audio), src("x", "Regie", "Mischton", MediaType::Audio)];
         st.parallel.config.main_source = "live:Bild · PGM".into();
         assert_eq!(sender_of(&st, MAIN), "v", "ohne Tonmischer der Ton des Programmsignals");
+        assert!(sound_problem(&st).unwrap().contains("Tonquelle wählen"));
         st.parallel_live.main = Some(Main { sound: "Ton".into(), ..Default::default() });
         assert_eq!(sender_of(&st, MAIN), "v|a", "Programmausgang, nicht der Abhörausgang");
         let meta = item_of(&st, MAIN, "x".into(), 0).unwrap();
         assert_eq!(crate::load_args(&meta)["audioSenderId"], "a");
         st.parallel.config.main_sound = "live:Regie · Mischton".into();
         assert_eq!(main_sound(&st), "x");
+        assert_eq!(sound_problem(&st), None);
         assert_ne!(load_key(&meta), load_key(&item_of(&st, MAIN, "x".into(), 0).unwrap()));
         // Ersatzfassungen laufen mit dem Event mit, die Hinweistafel beginnt vorn.
         let mut s = saved();
@@ -1685,6 +1722,19 @@ mod tests {
         // Läuft schon ein Ersatz, wird nicht gewartet.
         st.parallel_live.current = Some(output("x", "file:x.mxf"));
         assert_eq!(decide(&mut st, 10_100).at_ms, 10_100);
+    }
+
+    #[test]
+    fn fremdliste_haelt_mehr_abstand() {
+        let m = main("a", vec![ev("a", 0, 10_000, ""), ev("b", 10_000, 10_000, "+-"), ev("c", 20_000, 10_000, "")]);
+        let mut st = AutomationState::new(String::new(), String::new(), String::new(), String::new());
+        st.parallel = saved();
+        st.parallel.config.clip_template.clear();
+        st.parallel.config.guard_ms = 200;
+        let tafel = |st: &AutomationState| build(&m, &timed(st, &m), 0, &ok).0[1].clone();
+        assert_eq!((tafel(&st).start_ms, tafel(&st).end_ms), (Some(9_800), Some(20_200)));
+        st.parallel.config.main = "list:mpl3".into();
+        assert_eq!((tafel(&st).start_ms, tafel(&st).end_ms), (Some(9_000), Some(21_000)));
     }
 
     #[test]

@@ -171,7 +171,7 @@ pub enum Event {
 
 enum Command {
     /// Mit `Some(ack)`: Der Aufrufer wartet, bis der Aufbau (inkl. Preroll) fertig oder gescheitert ist.
-    Load(Item, Option<std::sync::mpsc::Sender<()>>),
+    Load(Item, Option<std::sync::mpsc::Sender<Result<(), String>>>),
     /// Gehaltene Pipeline auf TAI-Zeitpunkt (ns) freigeben; 0 = sofort.
     PlayAt(u64),
 }
@@ -231,13 +231,14 @@ impl PipelineHandle {
     /// Gehaltene Items (`hold`) warten, bis die Pipeline im Preroll steht (höchstens 10 s): der
     /// Aufrufer legt den Schaltzeitpunkt (`takeAt`) erst danach fest — die Aufbauzeit (Dekoder-
     /// Laden, Kaltstart) darf den Take nicht verspäten. Andere Items laden asynchron wie bisher.
-    pub fn load(&self, item: Item) {
+    pub fn load(&self, item: Item) -> Result<(), String> {
         let wait = item.timing.hold;
         let (ack_tx, ack_rx) = std::sync::mpsc::channel();
         let _ = self.events.send(LoopEvent::Cmd(Command::Load(item, wait.then_some(ack_tx))));
         if wait {
-            let _ = ack_rx.recv_timeout(std::time::Duration::from_secs(10));
+            return ack_rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap_or_else(|_| Err("nach 10 s nicht geladen".into()));
         }
+        Ok(())
     }
 
     pub fn current_label(&self) -> String {
@@ -1232,6 +1233,7 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, ready: oneshot::Sender<Re
                 if std::env::var_os("OMP_LOAD_TIMING").is_some() {
                     eprintln!("omp-channel-player: teardown {} ms", t_cmd.elapsed().as_millis());
                 }
+                let mut result = Ok(());
                 match build(&config, &item, tx.clone(), event_tx.clone(), audio_plan.clone()) {
                     Ok(p) => {
                         let mut s = shared.lock().expect("lock poisoned");
@@ -1250,10 +1252,11 @@ pub fn run(config: Config, tx: UnboundedSender<Event>, ready: oneshot::Sender<Re
                     Err(e) => {
                         let _ = tx.send(Event::Error(format!("load failed: {e}")));
                         current_item = None;
+                        result = Err(e);
                     }
                 }
                 if let Some(ack) = ack {
-                    let _ = ack.send(());
+                    let _ = ack.send(result);
                 }
                 omp_mediaio::teardown::release_memory();
             }

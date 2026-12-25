@@ -1046,6 +1046,8 @@ struct AutomationStore {
     voiceovers_active: Mutex<Vec<(String, i64)>>,
     /// Kapitel 37: Bildgrenze (TAI ns) des zuletzt verwendeten Schaltzeitpunkts; 0 = keiner.
     last_take_at_ns: std::sync::atomic::AtomicU64,
+    /// Schnittzeitpunkt des letzten Takes (TAI ns): bis dahin ist der bisherige Sendekanal noch auf Sendung.
+    leaves_air_ns: std::sync::atomic::AtomicU64,
     /// Zähler aller `load`-Aufrufe an die Kanal-Player: die Freigabe des alten Sendekanals nach einem Take
     /// (`release_old_channel`) unterbleibt, wenn seitdem neu geladen wurde (Cue, nächster Take).
     load_gen: Arc<std::sync::atomic::AtomicU64>,
@@ -3280,10 +3282,27 @@ fn apply_media_policy(store: &AutomationStore, state: &AutomationState, target_l
 ///
 /// `hold` (Kap. 31.5): Datei-Item bis zum Preroll aufbauen und anhalten; der Take gibt es mit
 /// `playAt` auf den gemeinsamen Schaltzeitpunkt frei.
+/// Der Schnitt liegt bis zu zwei Sekunden in der Zukunft; so lange zeigt der Ausgang noch den alten Kanal. Wer ihn schon neu lädt
+/// („Next“ kurz nach dem Weiterschalten, Rückkehr des Parallelkanals während der Tafel-Schleife), ersetzt das laufende Programm.
+fn off_air_wait_ns(leaves_air_ns: u64, now_ns: u64) -> u64 {
+    const DONE_NS: u64 = 200_000_000;
+    if leaves_air_ns == 0 || now_ns == 0 { 0 } else { (leaves_air_ns + DONE_NS).saturating_sub(now_ns).min(3_000_000_000) }
+}
+
+fn still_on_air(store: &AutomationStore) -> bool {
+    off_air_wait_ns(store.leaves_air_ns.load(std::sync::atomic::Ordering::SeqCst), tai_now_ns()) > 0
+}
+
+fn wait_off_air(store: &AutomationStore) {
+    let ns = off_air_wait_ns(store.leaves_air_ns.load(std::sync::atomic::Ordering::SeqCst), tai_now_ns());
+    std::thread::sleep(Duration::from_nanos(ns));
+}
+
 fn load_onto_channel(store: &AutomationStore, node_id: &str, meta: &ItemMeta, hold: bool) -> Result<(), String> {
     if meta.media.is_control() {
         return Ok(()); // nichts zu laden
     }
+    wait_off_air(store);
     let resolved = resolve_item_media(store, meta)?;
     let meta = &resolved;
     store.load_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -3436,6 +3455,9 @@ fn take_on_targets(
     if visible_at != take_at {
         store.last_take_at_ns.store(visible_at.saturating_sub(500_000), std::sync::atomic::Ordering::SeqCst);
     }
+    // Bei einer Überblendung ist der alte Kanal bis zu deren Ende zu sehen.
+    let blend = if transition == Transition::Mix { transition_pre_ns(Transition::FadeCut, effective_rate_frames(store, rate_frames)) } else { 0 };
+    store.leaves_air_ns.store(if take_at == 0 { 0 } else { visible_at + blend }, std::sync::atomic::Ordering::SeqCst);
     if take_at != 0 {
         schedule_audio_follow(store, state, &standby_node_id, visible_at);
     }
@@ -7610,6 +7632,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         own_label: label.clone(),
         voiceovers_active: Mutex::new(Vec::new()),
         last_take_at_ns: std::sync::atomic::AtomicU64::new(0),
+        leaves_air_ns: std::sync::atomic::AtomicU64::new(0),
         load_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         last_switch: Mutex::new(None),
         program_sender: Mutex::default(),
@@ -8446,6 +8469,15 @@ mod graphics_children_tests {
         let stop = s.child_schedule.iter().find(|e| e.action == ChildAction::Stop).expect("Stopp neu verankert");
         let d = stop.fire_at.saturating_duration_since(onair).as_millis() as i64;
         assert!((2_900..=3_100).contains(&d), "{d}");
+    }
+
+    #[test]
+    fn der_alte_kanal_wird_erst_nach_dem_schnitt_neu_geladen() {
+        let s = 1_000_000_000;
+        assert_eq!(off_air_wait_ns(0, 5 * s), 0, "noch kein Take");
+        assert_eq!(off_air_wait_ns(6 * s, 5 * s), 1_200_000_000);
+        assert_eq!(off_air_wait_ns(5 * s, 6 * s), 0);
+        assert_eq!(off_air_wait_ns(500 * s, 5 * s), 3 * s, "eine verstellte Uhr hält den Betrieb nicht an");
     }
 
     #[test]

@@ -950,7 +950,7 @@ impl MxlVideoOutput {
             framerate_denominator,
             interlaced_tff,
         );
-        let (writer, _config, was_created) = match context.instance.create_flow_writer(&flow_def, None) {
+        let (grain_writer, was_created) = match crate::flowwriter::open(&context.instance, &flow_def, |w| w.to_grain_writer()) {
             Ok(w) => w,
             Err(e) => {
                 cleanup_partial();
@@ -960,13 +960,6 @@ impl MxlVideoOutput {
         if !was_created {
             eprintln!("omp-mediaio(mxl): reusing existing flow {flow_id}");
         }
-        let grain_writer = match writer.to_grain_writer() {
-            Ok(gw) => gw,
-            Err(e) => {
-                cleanup_partial();
-                return Err(format!("to_grain_writer: {e}"));
-            }
-        };
 
         let grain_rate = mxl_sys::Rational {
             numerator: framerate_numerator as i64,
@@ -1277,7 +1270,7 @@ fn write_loop(
     mut time_note: TimeNote,
     frame_hook: &Arc<Mutex<Option<FrameHook>>>,
     context: &Arc<MxlContext>,
-    grain_writer: mxl::GrainWriter,
+    grain_writer: crate::flowwriter::Gated<mxl::GrainWriter>,
     grain_rate: &mxl_sys::Rational,
     app_sink: &gst_app::AppSink,
     running: &Arc<AtomicBool>,
@@ -1872,7 +1865,7 @@ impl MxlAudioOutput {
         };
 
         let flow_def = audio_flow_def(flow_id, label, sample_rate, channels);
-        let (writer, _config, was_created) = match context.instance.create_flow_writer(&flow_def, None) {
+        let (samples_writer, was_created) = match crate::flowwriter::open(&context.instance, &flow_def, |w| w.to_samples_writer()) {
             Ok(w) => w,
             Err(e) => {
                 cleanup_partial();
@@ -1882,13 +1875,6 @@ impl MxlAudioOutput {
         if !was_created {
             eprintln!("omp-mediaio(mxl): reusing existing audio flow {flow_id}");
         }
-        let samples_writer = match writer.to_samples_writer() {
-            Ok(sw) => sw,
-            Err(e) => {
-                cleanup_partial();
-                return Err(format!("to_samples_writer: {e}"));
-            }
-        };
 
         let sample_rate_r = mxl_sys::Rational {
             numerator: sample_rate as i64,
@@ -1939,7 +1925,7 @@ impl MxlAudioOutput {
 fn write_audio_loop(
     mut time_note: TimeNote,
     context: &Arc<MxlContext>,
-    samples_writer: mxl::SamplesWriter,
+    samples_writer: crate::flowwriter::Gated<mxl::SamplesWriter>,
     sample_rate: &mxl_sys::Rational,
     batch_size: u64,
     channels: usize,
@@ -4365,7 +4351,7 @@ fn data_flow_def(flow_id: &str, label: &str, group: &str, rate_num: u32, rate_de
 /// MXL-TAI-Zeit. Die Aufrufer (z. B. `omp-scte35`) bilden die Grain-Nutzlast selbst.
 pub struct MxlDataOutput {
     context: Arc<MxlContext>,
-    writer: Mutex<mxl::GrainWriter>,
+    writer: Mutex<crate::flowwriter::Gated<mxl::GrainWriter>>,
     rate: mxl_sys::Rational,
     flow_id: String,
 }
@@ -4373,11 +4359,10 @@ pub struct MxlDataOutput {
 impl MxlDataOutput {
     pub fn new(context: Arc<MxlContext>, flow_id: &str, label: &str, group: &str, rate_num: u32, rate_den: u32) -> Result<Self, String> {
         let def = data_flow_def(flow_id, label, group, rate_num, rate_den);
-        let (writer, _info, was_created) = context.instance.create_flow_writer(&def, None).map_err(|e| format!("create_flow_writer(data): {e}"))?;
+        let (writer, was_created) = crate::flowwriter::open(&context.instance, &def, |w| w.to_grain_writer()).map_err(|e| format!("create_flow_writer(data): {e}"))?;
         if !was_created {
             eprintln!("omp-mediaio(mxl): reusing existing data flow {flow_id}");
         }
-        let writer = writer.to_grain_writer().map_err(|e| format!("to_grain_writer(data): {e}"))?;
         Ok(MxlDataOutput {
             context,
             writer: Mutex::new(writer),

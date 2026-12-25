@@ -140,7 +140,7 @@ const T = (() => {
       "pc.noticeCfg": "Hinweistafel",
       "pc.evergreenCfg": "Evergreen",
       "pc.fbOrder": "Notersatz zuerst",
-      "pc.guard": "Sicherheitsabstand bei fehlenden Rechten (ms)",
+      "pc.guard": "Sicherheitsabstand bei fehlenden Rechten (ms; mit Fremdliste mindestens 1000)",
       "pc.warn": "Vorwarnung (min)",
       "pc.rules": "Wiederkehrende Zuordnungen",
       "pc.rulesHint": "Muster auf Titel oder Kennung, * und ? erlaubt; die erste passende gilt.",
@@ -675,7 +675,7 @@ const T = (() => {
       "pc.noticeCfg": "Notice slate",
       "pc.evergreenCfg": "Evergreen",
       "pc.fbOrder": "Fallback first",
-      "pc.guard": "Safety margin where rights are missing (ms)",
+      "pc.guard": "Safety margin where rights are missing (ms; with a foreign list at least 1000)",
       "pc.warn": "Advance warning (min)",
       "pc.rules": "Recurring assignments",
       "pc.rulesHint": "Pattern on title or id, * and ? allowed; the first match applies.",
@@ -2561,7 +2561,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       pcWarn.replaceChildren(...doc.warnings.map((w) => h("div", {}, `⚠ ${w}`)));
       const evs = doc.events || [];
       // Alle Zeitabschnitte, die in ein Event fallen (auch über Eventgrenzen zusammengefasste).
-      const segsOf = (e) => doc.timeline.filter((x) => x.key === e.key || (e.startMs && x.startMs && x.startMs - cfg.mainDelayMs < e.startMs + (e.durationMs || 1) - cfg.guardMs - 1 && (!x.endMs || x.endMs - cfg.mainDelayMs > e.startMs + cfg.guardMs + 1)));
+      const segsOf = (e) => doc.timeline.filter((x) => x.key === e.key || (e.startMs && x.startMs && x.startMs - cfg.mainDelayMs < e.startMs + (e.durationMs || 1) - (doc.guardMs ?? cfg.guardMs) - 1 && (!x.endMs || x.endMs - cfg.mainDelayMs > e.startMs + (doc.guardMs ?? cfg.guardMs) + 1)));
       const rows = evs.map((e) => [e, segsOf(e)]).filter(([, g]) => !pcOnly.checked || g.some((x) => x.spec !== "main"));
       pcList.replaceChildren(!evs.length ? h("div", { class: "hint" }, T("pc.noEvents")) : h("table", { class: "tbl" },
         h("colgroup", {}, ...["10%", "32%", "26%", "20%", "12%"].map((w) => h("col", { style: `width:${w}` }))),

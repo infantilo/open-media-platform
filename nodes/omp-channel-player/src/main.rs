@@ -219,33 +219,31 @@ impl PlayerStore {
                             .1,
                         None => audio_flow_id,
                     };
-                    self.pipeline.load(pipeline::Item {
+                    return self.pipeline.load(pipeline::Item {
                         label,
                         source: pipeline::ItemSource::Live { video_flow_id, audio_flow_id },
                         duration_hint_ms: None,
                         audio_mapping: audio_mapping.clone(),
                         timing: Default::default(),
                         aspect: Default::default(),
-                    });
-                    return Ok(());
+                    }).map_err(InvokeError::Message);
                 }
                 if let Some(file) = args.get("file").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                     let abs = resolve_media_path(&self.media_dir, file).map_err(|e| InvokeError::Message(format!("Datei „{file}\u{201c} nicht lesbar: {e}")))?;
                     // Kapitel 27 / P2b: Standbild nur auf ausdrücklichen Wunsch
                     // (`mediaType=image`), keine Erkennung an der Dateiendung.
                     if args.get("mediaType").and_then(Value::as_str) == Some("image") {
-                        self.pipeline.load(pipeline::Item {
+                        return self.pipeline.load(pipeline::Item {
                             label,
                             source: pipeline::ItemSource::Image { path: abs.to_string_lossy().to_string() },
                             duration_hint_ms: duration_ms_arg,
                             audio_mapping: audio_mapping.clone(),
                             timing: pipeline::Timing { hold: args.get("hold").and_then(Value::as_bool).unwrap_or(false), ..Default::default() },
                     aspect: Default::default(),
-                        });
-                        return Ok(());
+                        }).map_err(InvokeError::Message);
                     }
                     let duration_hint_ms = duration_ms_arg.or_else(|| probe_duration_ms(&abs).map(|ms| ms as i64));
-                    self.pipeline.load(pipeline::Item {
+                    return self.pipeline.load(pipeline::Item {
                         label,
                         source: pipeline::ItemSource::File { path: abs.to_string_lossy().to_string() },
                         duration_hint_ms,
@@ -259,8 +257,7 @@ impl PlayerStore {
                         // Seitenverhältnis: "" | fit (Balken) | stretch | zoom.
                         aspect: pipeline::Aspect::parse(args.get("aspect").and_then(Value::as_str).unwrap_or(""))
                             .ok_or_else(|| InvokeError::Message("aspect unbekannt (fit | stretch | zoom)".to_string()))?,
-                    });
-                    return Ok(());
+                    }).map_err(InvokeError::Message);
                 }
                 let pattern = args.get("pattern").and_then(Value::as_str).unwrap_or(pipeline::EMPTY_PATTERN).to_string();
                 let tone_freq = args.get("toneFrequency").and_then(Value::as_f64).unwrap_or(0.0);
@@ -271,8 +268,7 @@ impl PlayerStore {
                     audio_mapping,
                     timing: pipeline::Timing { hold: args.get("hold").and_then(Value::as_bool).unwrap_or(false), ..Default::default() },
                     aspect: Default::default(),
-                });
-                Ok(())
+                }).map_err(InvokeError::Message)
             }
             "playAt" => {
                 let at = args.get("takeAt").and_then(Value::as_u64).unwrap_or(0);
@@ -280,8 +276,7 @@ impl PlayerStore {
                 Ok(())
             }
             "stop" => {
-                self.pipeline.load(pipeline::empty_item());
-                Ok(())
+                self.pipeline.load(pipeline::empty_item()).map_err(InvokeError::Message)
             }
             _ => Err(InvokeError::Unknown),
         }

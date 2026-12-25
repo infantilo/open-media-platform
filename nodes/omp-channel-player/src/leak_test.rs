@@ -4,7 +4,6 @@
 use std::sync::{Arc, Mutex};
 
 use gstreamer as gst;
-use gstreamer::prelude::*;
 
 use crate::{audio, pipeline, tc};
 
@@ -47,7 +46,7 @@ fn leak_over_many_loads() {
     std::thread::spawn(move || pipeline::run(config, tx, ready_tx));
     let handle = ready_rx.blocking_recv().unwrap().unwrap();
     let load = |source: pipeline::ItemSource, hold: bool| {
-        handle.load(pipeline::Item { source, timing: pipeline::Timing { hold, ..Default::default() }, ..pipeline::empty_item() });
+        handle.load(pipeline::Item { source, timing: pipeline::Timing { hold, ..Default::default() }, ..pipeline::empty_item() }).unwrap();
         if hold {
             handle.play_at(0);
         }

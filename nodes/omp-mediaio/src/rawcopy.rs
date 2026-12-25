@@ -309,11 +309,8 @@ impl RawAudioCopy {
                 serde_json::json!({"urn:x-nmos:tag:grouphint/v1.0": [crate::group::tag_value("Audio", out_flow_id)]}),
             );
         }
-        let (writer, _cfg, _created) = out_ctx
-            .instance()
-            .create_flow_writer(&def.to_string(), None)
-            .map_err(|e| format!("create_flow_writer: {e}"))?;
-        let samples_writer = writer.to_samples_writer().map_err(|e| format!("to_samples_writer: {e}"))?;
+        let (samples_writer, _created) =
+            crate::flowwriter::open(out_ctx.instance(), &def.to_string(), |w| w.to_samples_writer()).map_err(|e| format!("create_flow_writer: {e}"))?;
         let samples_reader = in_ctx
             .instance()
             .create_flow_reader(source_flow_id)
@@ -551,8 +548,9 @@ impl RawAudioSplit {
                 m.insert("channel_count".into(), (o.channels.len() as u64).into());
                 m.insert("tags".into(), serde_json::json!({"urn:x-nmos:tag:grouphint/v1.0": [crate::group::tag_value("Audio", &o.flow_id)]}));
             }
-            let (writer, _cfg, _created) = out_ctx.instance().create_flow_writer(&def.to_string(), None).map_err(|e| format!("create_flow_writer({}): {e}", o.label))?;
-            writers.push(writer.to_samples_writer().map_err(|e| format!("to_samples_writer({}): {e}", o.label))?);
+            let (writer, _created) =
+                crate::flowwriter::open(out_ctx.instance(), &def.to_string(), |w| w.to_samples_writer()).map_err(|e| format!("create_flow_writer({}): {e}", o.label))?;
+            writers.push(writer);
         }
         let samples_reader = in_ctx
             .instance()
@@ -801,13 +799,8 @@ impl RawVideoCopy {
             );
         }
         let def_json = def.to_string();
-        let (writer, _cfg, _created) = out_ctx
-            .instance()
-            .create_flow_writer(&def_json, None)
-            .map_err(|e| format!("create_flow_writer: {e}"))?;
-        let grain_writer = writer
-            .to_grain_writer()
-            .map_err(|e| format!("to_grain_writer: {e}"))?;
+        let (grain_writer, _created) =
+            crate::flowwriter::open(out_ctx.instance(), &def_json, |w| w.to_grain_writer()).map_err(|e| format!("create_flow_writer: {e}"))?;
         let grain_reader = in_ctx
             .instance()
             .create_flow_reader(source_flow_id)

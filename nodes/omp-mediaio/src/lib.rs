@@ -47,6 +47,8 @@ pub mod mxl;
 #[cfg(feature = "mxl")]
 pub mod rawcopy;
 #[cfg(feature = "mxl")]
+pub mod flowwriter;
+#[cfg(feature = "mxl")]
 pub mod readernote;
 pub mod matrix;
 #[cfg(feature = "mxl")]

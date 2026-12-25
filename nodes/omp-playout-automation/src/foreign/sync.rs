@@ -86,6 +86,8 @@ pub fn scan(
 ) -> std::io::Result<ScanOutcome> {
     let mut out = ScanOutcome::default();
     let mut found: Vec<(u64, PathBuf)> = Vec::new();
+    // Dateien, die weder Kennung noch Muster treffen: nur genannt, solange noch gar keine Liste geladen ist.
+    let mut other: Vec<String> = Vec::new();
     for ent in std::fs::read_dir(dir)? {
         let ent = ent?;
         let name = ent.file_name().to_string_lossy().to_string();
@@ -94,6 +96,7 @@ pub fn scan(
         let order = match (&names.pattern, parse_name(&name)) {
             (None, Some((key, order))) => {
                 if !names.keys.is_empty() && !names.keys.contains(&key) {
+                    other.push(name);
                     continue;
                 }
                 order
@@ -102,7 +105,10 @@ pub fn scan(
                 Ok(t) => t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
                 Err(_) => continue,
             },
-            _ => continue,
+            _ => {
+                other.push(name);
+                continue;
+            }
         };
         if order <= after {
             continue;
@@ -110,6 +116,11 @@ pub fn scan(
         found.push((order, ent.path()));
     }
     out.candidates = found.len();
+    if found.is_empty() && after == 0 {
+        other.retain(|n| [".mpl", ".xml"].iter().any(|e| n.to_lowercase().ends_with(e)));
+        other.sort();
+        out.rejected.extend(other.iter().rev().take(3).map(|n| format!("{n}: passt nicht zu Kanalkennung oder Dateimuster")));
+    }
     found.sort_by(|a, b| b.0.cmp(&a.0));
     for (order, path) in found {
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -311,6 +322,9 @@ mod tests {
         // Noch frisch geschrieben → nicht anfassen.
         let o = scan(&d, &Names::parse("5000", ""), &Mpl3, 0, 3_600_000, &Default::default()).unwrap();
         assert!(o.file.is_none() && o.rejected.len() == 2);
+        // Keine Datei passt: der Bediener sieht, welche übergangen wurden.
+        let o = scan(&d, &Names::parse("7000", ""), &Mpl3, 0, 0, &Default::default()).unwrap();
+        assert!(o.file.is_none() && o.rejected.len() == 3 && o.rejected[0].contains("passt nicht"), "{:?}", o.rejected);
         std::fs::remove_dir_all(d).unwrap();
     }
 
