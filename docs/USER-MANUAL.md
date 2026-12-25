@@ -232,7 +232,8 @@ with the instance.
 
 **"Arrange optimally"** tidies the current level and fits it into view: connected tiles are placed by signal flow
 (sources left), unconnected ones below as a grid (folders, disturbed, running, stopped first). In the host and domain
-view each column is ordered by signal flow without gaps; a zone with many workflows is widened so that its
+view each zone stacks the connected tiles by signal flow and places the unconnected ones side by side below (up to
+four columns, the zone is widened if needed); a zone with many workflows is widened so that its
 "Workflows" area becomes several columns wide. Widening a zone by hand gives the same columns. "Arrange optimally"
 replaces the earlier buttons "Auto-arrange" and "Close gaps" — a manually chosen order is determined anew.
 
@@ -1480,9 +1481,20 @@ These functions belong to the node **Playout automation** (panel section **Forei
 
 **Cleanup by playlist demand.** *Files → Settings*: enter a period in days and the locations (player media directories); **off** by default. Only **copies** move to the trash that an asset keeps elsewhere with the same name and size, that are unchanged for the period and that no playlist needs any more (scheduled, on air, cart, unknown time or recently aired = stays). Without a trash retention nothing is cleaned.
 
-**Pull list.** Section *Pull list (missing content)*: one entry per missing medium, segment or graphics template with first airing and count; refreshed every minute, *Check again* immediately, *Save CSV*. Via API: node parameter `pullList` (`GET /api/v1/nodes/<id>/params/pullList` through the orchestrator), method `pull.refresh`.
+**Pull list.** Section *Pull list (missing content)*: one entry per missing medium, segment or graphics template with first airing and count; refreshed every minute, *Check again* immediately, *Save CSV*. Via API: node parameter `pullList` (`GET /api/v1/nodes/<id>/params/pullList` through the orchestrator), method `pull.refresh`. The tab **Pull list** narrows down to a *period*, shows the remaining time under *Time left* (*overdue* in red) and starts the transfer with *Fetch* or *Fetch all available*; replacement versions of the parallel channel are listed too. Other systems read it via `GET /api/v1/playout/channels/{id}/pull-list?hours=24&format=csv` (JSON without `format`).
 
 **Play range (SOM/EOM).** In the event editor (tab General, file or asset) *Play range* sets which part of the file goes on air: **Media** = the whole clip from the first to the last frame; **Segment** = a segment of the **approved** revision from the intake review (5c), chosen by number with name, SOM, EOM and length; **User** = SOM and either EOM or duration by hand (format HH:MM:SS.FF, counted from the first frame of the file, not in file timecode; EOM 00:00:00.00 = to end of file). The event duration follows from it (EOM − SOM or file length). Values are checked for plausibility: EOM after SOM, at least one frame long, SOM and EOM inside the file — the length comes from the intake review; if the file was not analysed there, only the order is checked. The editor shows errors immediately, and the node rejects implausible values. The range is locked for the event on air.
+
+**Parallel channel (accessible or rights-restricted version).** A second channel transmits the programme of a main channel and only deviates where a replacement is planned or rights are missing. Set it up in the tab **Parallel channel** of the second playout automation:
+
+* Switch on *Run as parallel channel*, choose the automation of the main channel (or the foreign list this channel follows) under *Rundown comes from*, plus the *programme signal* and *programme sound* of the main channel (sound: *automatic* uses the audio mixer of the main channel).
+* **What deviates** is decided by the mark *Parallel channel* in the event editor of the main channel, by *Recurring assignments* (pattern on title or id) and by the button *Replacement …* per event, where single sections (from/to) can be replaced as well. The *file pattern* finds the replacement version by itself, e.g. `{name}_B.mxf`.
+* **If the replacement is missing**, the *notice slate* or *Evergreen* runs, never the main programme. The tab warns beforehand (*advance warning*).
+* **Manual mode:** *Main programme*, *Notice slate*, *Evergreen*, optionally only until the running event ends; *Automatic* switches back.
+
+Good to know: the parallel channel runs about 0.6 s behind the main channel, so that a restricted item never appears, not even for one frame. For this, video and audio mixer block unknown sources; after a restart of a player or mixer the output therefore stays black or silent, usually for 1–4 s, on heavily loaded machines up to about 9 s, instead of showing the wrong content. If somebody switches directly on the video mixer of the main channel, the parallel channel cannot notice: always use the automation of the main channel. If the main automation restarts while an event ends, the main channel waits for the operator and the parallel channel shows the slate.
+
+If the rundown comes from a **foreign list**, the parallel channel only knows the times of the list, not the actual state of the main channel. It therefore leaves at least 1 s earlier and returns 1 s later (*safety margin*); if the main channel runs further behind its list than that, restricted content can become visible. Choose the automation of the main channel as the source wherever possible. *Programme sound* has to be chosen by hand in this case, otherwise the tab shows a warning. If the watched folder holds files that match neither the channel id nor the file pattern, the note says so.
 
 **Broadcast release.** *Require broadcast release* (targets; node option `OMP_REQUIRE_RELEASE`) or per event *Broadcast release* (event editor, file): the event goes on air only if the file in the intake (5c) has **QC green** **or was released manually**; a rejection in the intake always applies. Blocked events show 🔒 with a reason, are not cued/taken, and the failure policy of the event applies (hold, skip, fallback file …). If the intake is not reachable, the file counts as **not released**. A file that has not arrived yet stays marked unavailable until it is in the media directory.
 
@@ -1516,6 +1528,8 @@ These functions belong to the node **Playout automation** (panel section **Forei
 **Tab Presenting** — cards with reading-time estimate, attached to a track or the start of the show, and notes on the show:
 
 ![Radio automation, tab Presenting](screenshots/radio-moderation.png)
+
+**Radio: announcements (traffic, danger, news).** The tab *On-air* has the area *Announcements*. One key triggers an announcement: *Now*, *At the next end of music* or *At* a time; danger messages always start immediately and displace other announcements. Per announcement you set jingle, source, maximum duration, programme muted or lowered and the return (same position, by the clock, next element) under *Edit announcements*. *End* finishes regularly, *Abort* returns at once. If a jingle is missing, the announcement starts without it.
 
 **Studio logic and contacts.** The *Studio logic* (microphone groups with on-air lamp and cough hold key, studio handover, rules for red light and loudspeaker muting) and the *GPIO* node (inputs and outputs, simulator) have their own control panels:
 

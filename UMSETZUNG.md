@@ -8033,3 +8033,36 @@ schreibbarer Parameter antworten auch ohne Grund mit 400 statt 404. Gemeinsame A
 **Nicht geprüft:** die übrigen Ansichten einzeln im Browser. **Offen:** eigenständige Handy-Seiten
 (`omp-webrtc-gateway`), Intercom-Sprechstelle; Gründe im Klartext liefern bisher nur Contribution, Stream-Ausgabe und
 Normalizer, andere Nodes melden „Wert vom Node abgelehnt“. Laufende Release-Binaries brauchen `make release`.
+
+## Kapitel 127: TV- und Radio-Automation — Audit, Parallelkanal, Pullliste, Radio-Meldungen (Nutzerauftrag 2026-12-24, **gebaut, live gemessen; nur 640x360 auf einem Rechner**)
+
+**Anlass:** Die Automation sollte auf Sendesicherheit geprüft werden, dazu ein Kanal, der dem Hauptkanal folgt und nur dort abweicht,
+wo Rechte fehlen oder eine eigene Fassung vorgesehen ist. **Umfang** (Aufbau: ARCHITECTURE §43):
+
+- **Parallelkanal** (`omp-playout-automation/src/parallel.rs`, Reiter „Parallelkanal“): folgt der Hauptautomation (`parallelFeed`) oder einer
+  Fremdliste; Ersatz je Marke, Regel, Event oder Abschnitt; ohne Ersatz Hinweistafel/Evergreen; Handbetrieb; Vorwarnung.
+- **Sperre an den Mischern:** `crosspoint.holdProgram` mit `guard` (Bild), `limitSource` (Ton), beide überleben den Neustart des Mischers.
+- **Schnitt nach Zeitstempel:** Mischer schalten auf den Ursprung des Bildes; Vorhalt 200 ms, Parallelkanal 600 ms
+  (`OMP_PLAYOUT_INPUT_LATENCY_MS`). Fixzeiten treffen jetzt die Sollzeit (vorher 280–440 ms zu spät).
+- **Pullliste** als eigener Reiter mit Zeitraum, CSV und „Holen“; `GET /api/v1/playout/channels/{id}/pull-list`.
+- **Radio:** Verkehrs-, Gefahren- und Nachrichtenmeldungen mit Jingle, Vorrang, Höchstdauer und Rückkehr.
+- **Gefundene Fehler:** Player wuchs je geladener Datei um rund 50 MB (`omp_mediaio::teardown`); ein endender MXL-Schreiber löschte dem
+  neuen den Fluss, der Ausgang blieb schwarz (`omp_mediaio::flowwriter`); der alte Sendekanal wurde vor dem vollzogenen Schnitt neu geladen;
+  Ladefehler am Player galten als Erfolg.
+
+**Geprüft** (Bild und Ton am MXL-Ausgang gemessen, Kennfarbe und Kennton je Datei): geplanter Ablauf mit Fassung, Live, Tafel und Abschnitt;
+Sprung, Überziehen, Stop; Neustart von Player, Bild- und Tonmischer und beiden Automationen während der Sendung; Handbetrieb; Carts;
+Fixzeit; Mitlauf, Übernahme und Parallelkanal aus einer selbst erzeugten Fremdliste; Neustart der Live-Quelle auf Sendung; ein 1080i-Clip;
+100 Ladevorgänge ohne Speicherzuwachs; Bedienfeld TV de/en und Radio en im Browser; Radio-Meldungen am Ton.
+
+**Grenzen:** Schaltet jemand direkt am Hauptmischer, erkennt das der Parallelkanal nicht. Fällt die Parallelautomation aus, hält die Schranke
+höchstens 15 s. Nach dem Neustart eines Players ist der Parallelkanal 1,3–3,3 s schwarz, nach dem
+eines Mischers meist 2,5–3,6 s ohne Bild bzw. Ton, unter Last bis rund 9 s (gemessen, wenn gleichzeitig ein Ersatz fällig wurde).
+Endet ein Event, während die Hauptautomation neu startet, geht es dort nicht von selbst weiter. Der gesicherte Zustand kann bis
+1 s alt sein. Bei einer Fremdliste schützt nur der Sicherheitsabstand (mindestens 1 s). Einmal in rund
+zehn Störungsläufen war der Ton des Hauptprogramms am Parallelkanal vor einem Wechsel rund 3 s gestört (Ursache ungeklärt, dreimal nicht
+wiederholbar). Meldungen der Nodes (fehlende Datei usw.) sind nur deutsch.
+
+**Nicht geprüft:** 1080p/1080i als Senderaster, mehrere Rechner, Dauerbetrieb über Stunden, echte Fremdlisten mit den zugehörigen Medien (geprüft: Einlesen,
+Schatten und Mitspielen dreier Folgedateien ohne Medien), Sommerzeitwechsel im Betrieb (nur Unit-Test), erfolgreiches „Holen“ über ein
+zweites Speicherziel.

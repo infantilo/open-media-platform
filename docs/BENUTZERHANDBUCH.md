@@ -235,7 +235,8 @@ mit der Instanz verloren.
 
 **„Optimal anordnen"** räumt die aktuelle Ebene auf und passt sie ein: Verbundene Kacheln stehen nach Signalfluss
 (Quellen links), unverbundene darunter als Raster (Ordner, gestörte, laufende, gestoppte zuerst). In der Host- und
-Domain-Ansicht wird jede Spalte nach Signalfluss und ohne Lücken geordnet; eine Zone mit vielen Workflows wird dafür
+Domain-Ansicht stehen je Zone die verbundenen Kacheln nach Signalfluss untereinander, die unverbundenen darunter
+nebeneinander (bis vier Spalten, die Zone wird bei Bedarf breiter); eine Zone mit vielen Workflows wird dafür
 verbreitert, ihr Bereich „Workflows" wird mehrspaltig. Wer eine Zone von Hand breiter zieht, bekommt dieselbe
 Mehrspaltigkeit. „Optimal anordnen" ersetzt die früheren Knöpfe „Auto-Anordnen" und „Lücken schließen" — eine von
 Hand gelegte Reihenfolge wird dabei neu bestimmt.
@@ -1515,9 +1516,20 @@ Diese Funktionen gehören zum Node **Playout-Automation** (Panel-Abschnitt **Fre
 
 **Aufräumen nach Playlist-Bedarf.** *Dateien → Einstellungen*: Frist in Tagen und die Orte (Medienverzeichnisse der Player) eintragen; Standard **aus**. In den Papierkorb wandern nur **Kopien**, die ein Asset an anderer Stelle mit gleichem Namen und gleicher Größe führt, die seit der Frist unverändert sind und die keine Playlist mehr braucht (verplant, auf Sendung, Cart, unbekannte Zeit oder kürzlich gesendet = bleibt). Ohne Papierkorb-Frist wird nicht aufgeräumt.
 
-**Pullliste.** Abschnitt *Pullliste (fehlende Inhalte)*: je fehlendem Medium, Segment oder fehlender Grafikvorlage ein Eintrag mit erster Sendezeit und Anzahl; jede Minute neu, *Neu prüfen* sofort, *CSV speichern*. Per API: Parameter `pullList` des Nodes (`GET /api/v1/nodes/<id>/params/pullList` über den Orchestrator), Methode `pull.refresh`.
+**Pullliste.** Abschnitt *Pullliste (fehlende Inhalte)*: je fehlendem Medium, Segment oder fehlender Grafikvorlage ein Eintrag mit erster Sendezeit und Anzahl; jede Minute neu, *Neu prüfen* sofort, *CSV speichern*. Per API: Parameter `pullList` des Nodes (`GET /api/v1/nodes/<id>/params/pullList` über den Orchestrator), Methode `pull.refresh`. Der Reiter **Pullliste** grenzt auf einen *Zeitraum* ein, zeigt mit *Noch* die verbleibende Zeit (*überfällig* rot) und stößt mit *Holen* bzw. *Alles Holbare holen* die Übertragung an; Ersatzfassungen des Parallelkanals stehen mit in der Liste. Andere Systeme lesen sie über `GET /api/v1/playout/channels/{id}/pull-list?hours=24&format=csv` (ohne `format` als JSON).
 
 **Wiedergabebereich (SOM/EOM).** Im Event-Editor (Reiter Allgemein, Datei bzw. Asset) legt *Wiedergabebereich* fest, welcher Teil der Datei gesendet wird: **Media** = ganzer Clip vom ersten bis zum letzten Bild; **Segment** = ein Segment der **freigegebenen** Revision aus der Eingangskontrolle (5c), gewählt nach Nummer mit Name, SOM, EOM und Länge; **User** = SOM und wahlweise EOM oder Dauer von Hand (Format HH:MM:SS.FF, gezählt ab dem ersten Bild der Datei, nicht im Datei-Timecode; EOM 00:00:00.00 = bis Dateiende). Die Event-Dauer folgt daraus (EOM − SOM bzw. Dateilänge). Geprüft wird auf Plausibilität: EOM nach SOM, mindestens ein Bild lang, SOM und EOM innerhalb der Datei — die Länge kommt aus der Eingangskontrolle; ist die Datei dort nicht analysiert, wird nur die Reihenfolge geprüft. Fehler zeigt der Editor sofort an, und der Node lehnt unplausible Werte ab. Beim laufenden Event ist der Bereich gesperrt.
+
+**Parallelkanal (barrierefreie oder rechtlich abweichende Fassung).** Ein zweiter Channel sendet das Programm eines Hauptkanals und weicht nur dort ab, wo Ersatz vorgesehen ist oder Rechte fehlen. Einrichten im Reiter **Parallelkanal** der zweiten Playout-Automation:
+
+* *Als Parallelkanal betreiben* einschalten, bei *Ablauf kommt von* die Automation des Hauptkanals (oder die Fremdliste des eigenen Mitlaufs) wählen, dazu *Programmsignal* und *Programmton* des Hauptkanals (Ton: *automatisch* nimmt den Tonmischer des Hauptkanals).
+* **Was abweicht**, bestimmen die Marke *Parallelkanal* im Event-Editor des Hauptkanals, *Wiederkehrende Zuordnungen* (Muster auf Titel oder Kennung) und der Knopf *Ersatz …* je Event; dort lassen sich auch einzelne Abschnitte (von/bis) ersetzen. Das *Dateimuster* findet die Ersatzfassung selbst, z. B. `{name}_B.mxf`.
+* **Fehlt der Ersatz**, läuft die *Hinweistafel* oder *Evergreen*, nie das Hauptprogramm. Der Reiter warnt vorher (*Vorwarnung*).
+* **Handbetrieb:** *Hauptprogramm*, *Hinweistafel*, *Evergreen*, wahlweise nur bis zum Ende des laufenden Events; *Automatik* schaltet zurück.
+
+Gut zu wissen: Der Parallelkanal liegt rund 0,6 s hinter dem Hauptkanal, damit ein gesperrter Beitrag nie auch nur ein Bild lang erscheint. Bild- und Tonmischer sperren dafür unbekannte Quellen; nach dem Neustart eines Players oder Mischers bleibt der Ausgang deshalb meist 1–4 s, auf ausgelasteten Rechnern bis rund 9 s schwarz bzw. still, statt Falsches zu zeigen. Wird direkt am Bildmischer des Hauptkanals von Hand geschaltet, kann der Parallelkanal das nicht erkennen: Eingriffe immer über die Automation des Hauptkanals. Startet die Hauptautomation neu, während ein Event endet, wartet der Hauptkanal auf den Bediener, der Parallelkanal zeigt die Tafel.
+
+Kommt der Ablauf aus einer **Fremdliste**, kennt der Parallelkanal nur die Zeiten der Liste, nicht den wirklichen Stand des Hauptkanals. Er schaltet deshalb mindestens 1 s früher weg und 1 s später zurück (*Sicherheitsabstand*); läuft der Hauptkanal weiter als das hinter seiner Liste her, kann Gesperrtes zu sehen sein. Wo es geht, die Automation des Hauptkanals als Quelle wählen. *Programmton* muss dort von Hand gewählt werden, sonst warnt der Reiter. Findet der Mitlauf Dateien, die nicht zu Kanalkennung oder Dateimuster passen, steht das im Hinweis.
 
 **Sendefreigabe.** *Sendefreigabe verlangen* (Ziele; Node-Option `OMP_REQUIRE_RELEASE`) bzw. je Event *Sendefreigabe* (Event-Editor, Datei): Das Event geht nur auf Sendung, wenn die Datei im Eingang (5c) **QC grün** hat **oder manuell freigegeben** wurde; eine Ablehnung im Eingang gilt immer. Gesperrte Events zeigen 🔒 mit Begründung, werden nicht gecued/getaket, und es greift die Ausfallrichtlinie des Events (halten, überspringen, Ersatzdatei …). Ist der Eingang nicht erreichbar, gilt die Datei als **nicht freigegeben**. Eine Datei, die noch nicht angekommen ist, bleibt als nicht verfügbar markiert, bis sie im Medienverzeichnis liegt.
 
@@ -1551,6 +1563,8 @@ Diese Funktionen gehören zum Node **Playout-Automation** (Panel-Abschnitt **Fre
 **Reiter Moderation** — Karten mit Lesezeit-Schätzung, an einen Titel oder den Sendungsbeginn gehängt, und Notizen zur Sendung:
 
 ![Radio-Automation, Reiter Moderation](screenshots/radio-moderation.png)
+
+**Radio: Meldungen (Verkehr, Gefahr, Nachrichten).** Im Reiter *Sendebetrieb* liegt der Bereich *Meldungen*. Eine Taste löst die Meldung aus: *Sofort*, *Zum nächsten Musikende* oder *Um* einer Uhrzeit; Gefahrenmeldungen starten immer sofort und verdrängen andere Meldungen. Je Meldung sind Jingle, Quelle, Höchstdauer, Programm stumm oder leiser und die Rückkehr (gleiche Stelle, nach der Uhr, nächstes Element) einstellbar (*Meldungen bearbeiten*). *Ende* schließt regulär ab, *Abbrechen* kehrt sofort zurück. Fehlt ein Jingle, startet die Meldung ohne ihn.
 
 **Studio-Logik und Kontakte.** Die *Studio-Logik* (Mikrofongruppen mit Sendelampe und Cough-Haltetaste, Studio-Übergabe, Regeln für Rotlicht und Lautsprecher-Stummschaltung) und der *GPIO*-Node (Ein- und Ausgänge, Simulator) haben eigene Bedienfelder:
 

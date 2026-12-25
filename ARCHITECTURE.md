@@ -5659,3 +5659,23 @@ Automation.
 - **Tally nach außen** setzt auf dem vorhandenen Ereignis `omp.tally.<node>` auf; `omp-tally-gateway` ist reiner Übersetzer (TSL UMD V3.1/V4.0/V5.0).
 - **Replay** nutzt TAMS statt eines eigenen Ringpuffers: ein Ereignis ist nur ein TAI-Zeitbereich und gilt für jede Kamera, deren Aufnahme die Zeit enthält.
   Die Replay-Ausgänge bestehen dauerhaft (`hold.rs`), Wiedergaben speisen sie nur, damit angeschlossene Mischer die Quelle nicht verlieren.
+
+## 43. Parallelkanal: ein Kanal folgt einem anderen (Kap. 127, 2026-12-25)
+
+- **Zuständigkeit:** Der Parallelkanal ist eine zweite `omp-playout-automation` mit eigenen Playern und Mischern. Sie liest den Ablauf der
+  Hauptautomation (`parallelFeed`: laufendes und nächste Events mit TAI-Zeiten und Marken) und schaltet selbst. Der Hauptkanal weiß nichts davon.
+- **Grundsatz: gesperrt, solange nicht bekannt.** Ein gesperrter Beitrag darf auch bei Ausfall nie erscheinen. Deshalb liegt die Sperre nicht
+  in der Automation, sondern an den Mischern, und sie überlebt deren Neustart (Zustand im State):
+  - Bild: `crosspoint.holdProgram` mit `guard`; die Schranke wird laufend verlängert und erst nach dem vollzogenen Schnitt aufgehoben.
+  - Ton: `limitSource` gibt eine Quelle nur im Fenster `from`…`until` (TAI) frei; Kanäle mit unbekannter Quelle bleiben zu.
+- **Zeit statt Reihenfolge:** Wechsel tragen den TAI-Zeitpunkt des Inhalts, Mischer schalten auf den Ursprung des Bildes. Alle Eingänge haben einen
+  festen Vorhalt (600 ms, Hauptkanal 200 ms). Ein neuer geplanter Wechsel verdrängt vorgemerkte mit gleichem oder späterem Zeitpunkt.
+- **Unsicherheit wird gemeldet:** Startet die Hauptautomation neu, meldet sie `unsure`, bis sie weiß, was auf Sendung ist; der Parallelkanal folgt
+  so lange dem letzten bekannten Ablauf nach der Uhr.
+- **Wiederanlauf:** Der Player merkt sich die Kennung des Auftrags (`loadTag`), damit eine neu gestartete Automation ihn weiterlaufen lassen kann.
+- **Grenzen:** Schaltet jemand direkt am Hauptmischer, bleibt das unerkannt. Fällt die Parallelautomation aus, hält die Schranke höchstens 15 s das
+  letzte erlaubte Bild. Nach einem Neustart des Bildmischers ist der Ausgang schwarz, bis neu aufgeschaltet ist.
+- **Fremdliste als Quelle:** Hier gibt es keine Rückmeldung vom Hauptkanal. Der Schutz besteht nur aus dem Sicherheitsabstand (mindestens 1 s).
+- **Laden:** Ein Player wird erst neu geladen, wenn sein Inhalt samt Blende und Vorhalt den Ausgang verlassen hat. MXL-Schreiber werden prozessweit
+  nacheinander geöffnet und geschlossen (`omp_mediaio::flowwriter`), weil der letzte Schreiber beim Schließen den Fluss löscht.
+- **Speicher:** Player bauen je Beitrag eine neue Pipeline; `omp_mediaio::teardown` beendet den Bus-Thread und gibt den Speicher zurück.

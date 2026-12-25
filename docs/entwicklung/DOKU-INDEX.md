@@ -128,6 +128,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 7970 Kapitel 124: Prozesse — Zeitplan als Auslöser und Schritt „Dateiübertragung“
 7993 Kapitel 125: Flow-Editor — Ordner für Workflows, Kategorien, „Optimal anordnen“
 8017 Kapitel 126: Eingaben prüfen (Issue #37, Nutzerauftrag 2026-12-23,
+8037 Kapitel 127: TV- und Radio-Automation — Audit, Parallelkanal, Pullliste, Radio-Meldungen
 
 ## ARCHITECTURE.md
 
@@ -173,3 +174,4 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 5224 40. News Cut: Rohschnitt über mehrere Dateien (Kap. 116, 2026-12-04; Stand siehe 40.6)
 5310 41. KI-Zugang über MCP (Kap. 119, Entwurf 2026-12-13, noch kein Code)
 5656 42. Ausgänge nach außen und Replay (Kap. 123, 2026-12-22)
+5663 43. Parallelkanal: ein Kanal folgt einem anderen (Kap. 127, 2026-12-25)
