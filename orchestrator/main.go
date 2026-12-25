@@ -2044,6 +2044,7 @@ func main() {
 	}, freezeStore)
 	freezer.AutoEnabled = os.Getenv("OMP_AUTO_FREEZE") != "0"
 	incidentStore := incidents.NewStore(database)
+	incidentHook := incidents.NewWebhook(os.Getenv("OMP_INCIDENT_WEBHOOK_URL"), os.Getenv("OMP_INCIDENT_WEBHOOK_SECRET"))
 	probeManager := &probes.Manager{DB: database, Platform: probePlatform{launcher: launcherSvc, graph: graphSvc, metrics: hostMetricsTracker}}
 	go runWhileLeader(ctx, clusterNode, probeManager.Run)
 	// Leitungsprobe: gesperrt, solange ein beteiligter Node auf Sendung ist oder der Tally-Stand noch unbekannt ist.
@@ -2214,7 +2215,14 @@ func main() {
 				}
 			}
 			return facts
-		}, func() { hub.Broadcast(sse.Event{Type: "incident.changed", Data: json.RawMessage("null")}) },
+		}, func(changed []incidents.Incident) {
+			hub.Broadcast(sse.Event{Type: "incident.changed", Data: json.RawMessage("null")})
+			if incidentHook != nil {
+				for _, m := range incidentHook.Due(changed) {
+					go incidentHook.Send(ctx, m)
+				}
+			}
+		},
 			func(err error) { slog.Warn("incidents", "error", err) })
 	})
 	go timelineStore.RunRetention(ctx, cfg.AuditRetentionDays)

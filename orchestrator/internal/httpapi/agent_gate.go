@@ -70,6 +70,8 @@ var agentRoutes = map[string]agentRoute{
 	"GET /api/v1/nodes/{id}/state":             {stage: 1, scope: agentNode, shape: agentaccess.StateShape},
 	"GET /api/v1/nodes/{id}/params/{name}":     {stage: 1, scope: agentNode, shape: agentaccess.ParamShape},
 	"GET /api/v1/nodes/{id}/diagnosis":         {stage: 1, scope: agentNode, shape: agentaccess.DiagnosisShape, query: []string{"lang"}},
+	"GET /api/v1/nodes/{id}/why":               {stage: 1, scope: agentNode, shape: agentaccess.WhyShape, query: []string{"lang"}},
+	"GET /api/v1/incidents":                    {stage: 1, scope: agentGlobal, shape: agentaccess.IncidentsShape, query: []string{"lang"}},
 	"GET /api/v1/instances":                    {stage: 1, scope: agentInstances, shape: agentaccess.InstancesShape},
 	"GET /api/v1/graph":                        {stage: 1, scope: agentGraph, shape: agentaccess.GraphShape},
 	"GET /api/v1/workflows":                    {stage: 1, scope: agentWorkflows, shape: agentaccess.WorkflowsShape},

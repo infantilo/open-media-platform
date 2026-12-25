@@ -201,6 +201,10 @@ Braucht ein Node für die Bearbeitung eines Bildes wiederholt länger als eine B
 
 In der Node-Diagnose (🩺 an der Kachel) steht zuoberst die Antwort: ein Satz, die Ursache, wie sicher sie ist, und ein bis vier Handgriffe. Gesucht wird vom Node rückwärts bis zur ersten Stelle, an der etwas hineingeht, aber nicht herauskommt. Aufklappbar: die Kette, die Belege und was kurz davor geändert wurde (nie als Ursache behauptet).
 
+**Fälle an ein anderes System melden:** Sind `OMP_INCIDENT_WEBHOOK_URL` und `OMP_INCIDENT_WEBHOOK_SECRET` gesetzt, meldet die Plattform jeden neuen und jeden von selbst beendeten Fall als `POST` mit JSON (`version`, `event` = `opened`/`closed`, `id`, `rule`, `severity`, `openedAt`, `node`, `headline`, `cause`, `affected`, `occurrences`). Der Empfänger prüft `X-OMP-Signature` = `sha256=` HMAC-SHA256 über `<X-OMP-Timestamp>.<Rumpf>`. Ohne Geheimnis wird nichts verschickt; von Hand geschlossene Fälle werden nicht gemeldet.
+
+**KI-Zugang:** Die Werkzeuge `omp_why` und `omp_list_incidents` lesen dieselben Antworten (ohne Notizen).
+
 ### Analyse (Administration → Wartung → Analyse)
 
 Für den 2nd Level: Node wählen (oder aus einem Störungsfall bzw. „Warum?“ → „Verlauf ansehen“ hineinspringen). Gezeigt werden der Weg von den Quellen bis zu diesem Node und darunter die Messreihen auf **einer gemeinsamen Zeitachse**: Rate und Verlust je Anschluss, Rechenzeit, CPU, Arbeitsspeicher, gemeinsamer Speicher.

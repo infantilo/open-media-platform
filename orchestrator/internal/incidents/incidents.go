@@ -183,7 +183,7 @@ type Active interface {
 }
 
 // Run prüft regelmäßig, bis ctx endet (nur auf dem führenden Orchestrator). onChange meldet Änderungen an die Oberflächen.
-func Run(ctx context.Context, store Active, facts func(context.Context) why.Facts, onChange func(), onError func(error)) {
+func Run(ctx context.Context, store Active, facts func(context.Context) why.Facts, onChange func([]Incident), onError func(error)) {
 	var t Tracker
 	tick := time.NewTicker(TickEvery)
 	defer tick.Stop()
@@ -200,13 +200,16 @@ func Run(ctx context.Context, store Active, facts func(context.Context) why.Fact
 			continue
 		}
 		save := t.Step(now, current, Collect(facts(ctx)))
-		for _, i := range save {
-			if _, err := store.Save(ctx, i); err != nil {
+		for n, i := range save {
+			id, err := store.Save(ctx, i)
+			if err != nil {
 				onError(err)
+				continue
 			}
+			save[n].ID = id
 		}
 		if len(save) > 0 {
-			onChange()
+			onChange(save)
 		}
 	}
 }

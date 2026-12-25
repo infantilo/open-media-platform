@@ -154,6 +154,18 @@ func tools() []tool {
 				}
 				return get(ctx, c, "/api/v1/nodes/"+id+"/diagnosis", nil)
 			}},
+		{name: "omp_why", desc: "Warum kommt bei diesem Node nichts (oder nur ein Teil) an? Ursache, Sicherheit, Handgriffe, Kette und Hinweise zu Bild/Ton. Nur lesend; die Regeln der Plattform sind führend.", props: node, required: []string{"nodeId"}, readOnly: true,
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				id, err := a.id("nodeId")
+				if err != nil {
+					return nil, err
+				}
+				return get(ctx, c, "/api/v1/nodes/"+id+"/why", url.Values{"lang": {"de"}})
+			}},
+		{name: "omp_list_incidents", desc: "Listet die Störungsfälle (ein Fall je Ursache) mit Zustand und Handgriffen.", props: map[string]any{}, readOnly: true,
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				return get(ctx, c, "/api/v1/incidents", url.Values{"lang": {"de"}})
+			}},
 		{name: "omp_explain_error", desc: "Erklärt OMP-Fehlercodes (Ursache und Schritte). Ohne code: alle Codes.", props: map[string]any{"code": strProp("z. B. OMP-1001")}, readOnly: true,
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				v, err := get(ctx, c, "/api/v1/errorcodes", url.Values{"lang": {"de"}})

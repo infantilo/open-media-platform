@@ -26,7 +26,7 @@ changes. You cannot save, take, cut or play anything, and you must not look for 
 
 ## Find out what is wrong
 
-`omp_list_instances` (crashed, restarts) → `omp_list_alarms` → `omp_diagnose_node` for the suspect → `omp_get_graph`
+`omp_list_incidents` → `omp_why` for the affected node → `omp_list_instances` (crashed, restarts) → `omp_list_alarms` → `omp_diagnose_node` for the suspect → `omp_get_graph`
 and follow the chain **upstream** to the first fault → `omp_explain_error` for every `OMP-nnnn`. `omp_search_logs` and
 `omp_get_asrun` need the extra right for logs.
 

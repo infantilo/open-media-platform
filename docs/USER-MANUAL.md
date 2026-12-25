@@ -200,6 +200,10 @@ If a node repeatedly needs longer than one frame period to process a frame, its 
 
 The node diagnosis (🩺 on the tile) shows the answer at the top: one sentence, the cause, how certain it is, and one to four steps. The search goes from the node backwards to the first place where something goes in but does not come out. Expandable: the chain, the evidence and what was changed shortly before (never claimed as the cause).
 
+**Reporting incidents to another system:** with `OMP_INCIDENT_WEBHOOK_URL` and `OMP_INCIDENT_WEBHOOK_SECRET` set, the platform sends every new and every self-resolved incident as a `POST` with JSON (`version`, `event` = `opened`/`closed`, `id`, `rule`, `severity`, `openedAt`, `node`, `headline`, `cause`, `affected`, `occurrences`). The receiver checks `X-OMP-Signature` = `sha256=` HMAC-SHA256 over `<X-OMP-Timestamp>.<body>`. Nothing is sent without a secret; incidents closed by hand are not reported.
+
+**AI access:** the tools `omp_why` and `omp_list_incidents` read the same answers (without notes).
+
 ### Analysis (Administration → Maintenance → Analysis)
 
 For 2nd level: choose a node (or jump in from an incident, or from “Why?” → “Show history”). It shows the path from the sources to that node and below it the measurements on **one shared time axis**: rate and loss per port, processing time, CPU, memory, shared memory.

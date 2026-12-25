@@ -119,6 +119,22 @@ var DiagnosisShape = Obj{
 	"logs":     List(logShape),
 }
 
+// whyShape: Antwort auf „Warum?“ — Sätze der Plattform, in denen Node-Namen vorkommen.
+var whyShape = Obj{
+	"rule": ID, "severity": ID, "confidence": ID, "headline": Text(TextLogs), "cause": Text(TextLogs), "root": ID, "since": ID,
+	"evidence": List(Text(TextLogs)), "hints": List(Text(TextLogs)), "steps": List(Obj{"text": Text(TextLogs), "node": ID}),
+	"chain": List(Obj{"nodeId": ID, "label": Label, "in": ID}), "changes": List(Obj{"at": ID, "kind": ID, "actor": Person}),
+}
+
+// WhyShape: GET /api/v1/nodes/{id}/why.
+var WhyShape = whyShape
+
+// IncidentsShape: GET /api/v1/incidents — ohne Notizen und Rückmeldungen (Freitext von Personen).
+var IncidentsShape = List(Obj{
+	"id": Num, "rule": ID, "state": ID, "severity": ID, "openedAt": ID, "lastSeenAt": ID, "closedAt": ID, "occurrences": Num,
+	"root": ID, "rootLabel": Label, "affected": List(Label), "result": whyShape,
+})
+
 // ErrorCodesShape: GET /api/v1/errorcodes (eigener, fester Katalog der Plattform).
 var ErrorCodesShape = List(Obj{"code": plain, "severity": plain, "title": plain, "cause": plain, "steps": List(plain), "doc": plain})
 
