@@ -43,6 +43,7 @@ type handlerOptions struct {
 	// agent: KI-Zugang (Kap. 119), nil = Modul nicht eingeschaltet.
 	agent               *AgentAccess
 	mxlDomains          MXLDomainStore
+	flowStates          FlowStates
 	dirAdmin            DirectoryAdmin
 	dirMaps             DirectoryMapService
 	alarmAcks           AlarmAckStore

@@ -9,6 +9,7 @@ import { randomId } from "../kit/insecure-context.ts";
 import { essenceView, FIELDS as REDUNDANCY_FIELDS, redundantEssences, type Essence as RedundancyEssence, type EssenceView as RedundancyView } from "./redundancy-logic.ts";
 import { TallyBoard, tallyLabel } from "./tally-logic.ts";
 import { t as tt, tLoose } from "../shell/i18n.ts";
+import { type EdgeMedia, edgeMediaLabel, edgeMediaStyle, edgeMediaTitle } from "./edge-media-logic.ts";
 import { promptDialog } from "../kit/omp-prompt.ts";
 import { clearInvalid, markRejected } from "../kit/validate.ts";
 import { originBadge, originDetails } from "../kit/catalog-origin.ts";
@@ -261,6 +262,7 @@ interface GraphEdge {
   fromSender: string;
   toReceiver: string;
   state: string;
+  media?: EdgeMedia;
 }
 
 interface Graph {
@@ -1082,6 +1084,17 @@ export class FlowCanvas extends HTMLElement {
       // oder neu geladen wurde.
       // Auch mit mehreren MXL-Domains: die Domain-Grenze beim Verbinden wird aus den Instanzdaten erkannt.
       if (parsed.type === "node.added" && (this.#hostViewEnabled || this.#domains.length > 1)) void this.#renderPalette();
+      return;
+    }
+
+    // Zustandswechsel einer Leitung: an Ort und Stelle übernehmen, ohne den Graphen neu zu laden.
+    if (parsed.type === "edge.media") {
+      const d = parsed.data as { id?: string; media?: EdgeMedia } | null;
+      const edge = this.#graph.edges.find((e) => e.id === d?.id);
+      if (edge) {
+        edge.media = d?.media;
+        this.#render();
+      }
       return;
     }
 
@@ -6146,6 +6159,10 @@ export class FlowCanvas extends HTMLElement {
     const rows = document.createElement("div");
     const entries: [string, string, string][] = [
       ["var(--omp-accent-cyan)", "", tt("flow.legend.active")],
+      ["var(--omp-error)", "8 5", tt("flow.legend.stalled")],
+      ["var(--omp-warning, #e8a33d)", "8 5", tt("flow.legend.degraded")],
+      ["#5b8def", "16 6", tt("flow.legend.throttled")],
+      ["#6b7590", "1 6", tt("flow.legend.unmeasured")],
       ["#4a5a78", "", tt("flow.legend.idle")],
       ["#ffffff", "", tt("flow.legend.selected")],
       ["#b794f6", "6 4", tt("flow.legend.bridge")],
@@ -6210,11 +6227,17 @@ export class FlowCanvas extends HTMLElement {
       .filter((p) => p.port === edge.toReceiver || p.port === edge.fromSender)
       .map((p) => p.message)
       .join("\n");
+    // Gemessener Zustand (steht, gedrosselt …): nur an angelegten, aktiven Leitungen und nach Problemen/Warnungen.
+    const media = edge.state === "active" && !problem ? edge.media : undefined;
+    const mediaStyle = edgeMediaStyle(media);
+    const locale = document.documentElement.lang === "en" ? "en-GB" : "de-DE";
     path.setAttribute("fill", "none");
     path.setAttribute(
       "stroke",
-      selected ? "#ffffff" : problem ? "var(--omp-error)" : bridgeEdge ? "#b794f6" : mxlZoneWarning ? "var(--omp-error)" : edge.state === "active" ? "var(--omp-accent-cyan)" : "#4a5a78",
+      selected ? "#ffffff" : problem ? "var(--omp-error)" : bridgeEdge ? "#b794f6" : mxlZoneWarning ? "var(--omp-error)" : edge.state !== "active" ? "#4a5a78" : mediaStyle?.color ?? "var(--omp-accent-cyan)",
     );
+    if (mediaStyle?.dash) path.setAttribute("stroke-dasharray", mediaStyle.dash);
+    if (media) path.setAttribute("data-media", media.state);
     path.setAttribute("stroke-width", selected ? "3" : "2");
     path.setAttribute("stroke-linecap", "round");
     if (mxlZoneWarning || problem) path.setAttribute("stroke-dasharray", "6 4");
@@ -6222,9 +6245,10 @@ export class FlowCanvas extends HTMLElement {
     path.setAttribute("data-role", "edge");
     path.setAttribute("data-id", edge.id);
     path.style.cursor = "pointer";
-    if (mxlZoneWarning) {
+    const mediaTitle = edgeMediaTitle(media, tLoose, locale);
+    if (mxlZoneWarning || mediaTitle) {
       const title = document.createElementNS(SVG_NS, "title");
-      title.textContent = bridgeEdge ? tt("flow.domainView.bridgeEdge") : MXL_ZONE_WARNING_TITLE;
+      title.textContent = [mxlZoneWarning ? (bridgeEdge ? tt("flow.domainView.bridgeEdge") : MXL_ZONE_WARNING_TITLE) : null, mediaTitle].filter(Boolean).join("\n");
       path.appendChild(title);
     }
     path.addEventListener("pointerdown", (ev) => {
@@ -6233,6 +6257,20 @@ export class FlowCanvas extends HTMLElement {
       this.#selectedIfcEdge = null;
       this.#render();
     });
+    const short = edgeMediaLabel(media, tLoose, locale);
+    if (!problem && short) {
+      // Kurztext nur bei Abweichung, als Überlagerung (ändert keine Anordnung).
+      const group = document.createElementNS(SVG_NS, "g");
+      const note = document.createElementNS(SVG_NS, "text");
+      note.setAttribute("x", String(midX));
+      note.setAttribute("y", String((from.y + to.y) / 2 - 6));
+      note.setAttribute("text-anchor", "middle");
+      note.setAttribute("data-role", "edge-media");
+      note.setAttribute("style", `fill:${mediaStyle?.color ?? "var(--omp-text)"};font:600 12px var(--omp-font);paint-order:stroke;stroke:var(--omp-bg,#111);stroke-width:3px;pointer-events:none;`);
+      note.textContent = short;
+      group.append(path, note);
+      return group;
+    }
     if (!problem) return path;
     path.setAttribute("stroke-width", "3");
     const group = document.createElementNS(SVG_NS, "g");

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/errcodes"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/flowstate"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/problems"
 	"log/slog"
 	"maps"
@@ -75,6 +76,8 @@ type Edge struct {
 	FromSender string `json:"fromSender"`
 	ToReceiver string `json:"toReceiver"`
 	State      string `json:"state"`
+	// Media: gemessener Zustand (fließt, steht …); nur bei MXL-Leitungen.
+	Media *flowstate.Media `json:"media,omitempty"`
 }
 
 // Graph ist der Body von GET /api/v1/graph.
@@ -283,10 +286,15 @@ type Service struct {
 	memory     Memory
 	remembered map[portKey]Remembered
 	problems   func(nodeID string) []problems.Problem
+	flowMedia  func(flowID string) (flowstate.Media, bool)
+	sentMedia  map[string]*flowstate.Media // zuletzt gemeldet, je Leitung (nur RefreshMedia)
 }
 
 // SetProblems hängt die anstehenden Node-Probleme an die Kacheln.
 func (s *Service) SetProblems(f func(nodeID string) []problems.Problem) { s.problems = f }
+
+// SetMedia liefert den gemessenen Zustand je MXL-Flow (Paket flowstate).
+func (s *Service) SetMedia(f func(flowID string) (flowstate.Media, bool)) { s.flowMedia = f }
 
 // NewService verbindet einen NodeLister mit einem IS-05-Client und
 // (optional, darf nil sein) einem EventPublisher für Live-Updates sowie
@@ -525,7 +533,61 @@ func (s *Service) Graph(ctx context.Context) Graph {
 			}
 		}
 	}
-	return Graph{Nodes: nodes, Edges: s.snapshotEdges()}
+	return Graph{Nodes: nodes, Edges: s.withMedia(views, s.snapshotEdges())}
+}
+
+const transportMXL = "urn:x-nmos:transport:mxl"
+
+// mediaFor: Zustand der Leitung am Sender; nil bei Verbindungen ohne MXL (Bus, Netz).
+func (s *Service) mediaFor(views []registry.NodeView, senderID string) *flowstate.Media {
+	for _, n := range views {
+		for _, snd := range n.Senders {
+			if snd.ID != senderID {
+				continue
+			}
+			if snd.Transport != transportMXL || snd.FlowID == "" {
+				return nil
+			}
+			if m, ok := s.flowMedia(snd.FlowID); ok {
+				return &m
+			}
+			// Flow liegt nicht auf diesem Rechner (oder nirgends): keine Aussage, nie „grün“.
+			return &flowstate.Media{State: flowstate.Unmeasured, Reason: flowstate.ReasonNoReport}
+		}
+	}
+	return nil
+}
+
+func (s *Service) withMedia(views []registry.NodeView, edges []Edge) []Edge {
+	if s.flowMedia == nil {
+		return edges
+	}
+	for i := range edges {
+		edges[i].Media = s.mediaFor(views, edges[i].FromSender)
+	}
+	return edges
+}
+
+// RefreshMedia meldet Leitungen, deren Zustand sich geändert hat, als "edge.media" (ohne dass die Oberfläche den ganzen
+// Graphen neu laden muss).
+func (s *Service) RefreshMedia() {
+	if s.flowMedia == nil || s.events == nil {
+		return
+	}
+	edges := s.withMedia(s.nodes.List(), s.snapshotEdges())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := make(map[string]*flowstate.Media, len(edges))
+	for _, e := range edges {
+		next[e.ID] = e.Media
+		if e.Media == nil || !e.Media.Changed(s.sentMedia[e.ID]) {
+			continue
+		}
+		if data, err := json.Marshal(map[string]any{"id": e.ID, "media": e.Media}); err == nil {
+			s.events.Broadcast(sse.Event{Type: "edge.media", Data: data})
+		}
+	}
+	s.sentMedia = next
 }
 
 // Connect PATCHt den Receiver toReceiver auf fromSender (sofortige

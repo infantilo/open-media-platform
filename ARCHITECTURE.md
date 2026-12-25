@@ -5679,3 +5679,12 @@ Automation.
 - **Laden:** Ein Player wird erst neu geladen, wenn sein Inhalt samt Blende und Vorhalt den Ausgang verlassen hat. MXL-Schreiber werden prozessweit
   nacheinander geöffnet und geschlossen (`omp_mediaio::flowwriter`), weil der letzte Schreiber beim Schließen den Fluss löscht.
 - **Speicher:** Player bauen je Beitrag eine neue Pipeline; `omp_mediaio::teardown` beendet den Bus-Thread und gibt den Speicher zurück.
+
+---
+
+## 44. Messtechnik und Fehleranalyse (Kap. 128, ab 2026-12-25)
+
+**Zwei unabhängige Zeugen je Leitung:** Die Plattform sieht selbst im gemeinsamen Speicher nach (`orchestrator/internal/flowstate`),
+die Nodes melden (ab Stufe 2) eigene Zähler; Widersprüche sind selbst ein Befund. „Aktiv“ (angelegt) und „fließt“ (gemessen) sind
+getrennte Aussagen: `edges[].state` bleibt, `edges[].media` trägt die Messung. Vier Verlustarten werden nie vermischt: verloren,
+nicht geschafft, aufgefüllt, absichtlich ausgelassen.

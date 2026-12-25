@@ -31287,3 +31287,14 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
   Ausgangs-Flow bleibt. Tot ist der Kopierer erst bei geändertem Format. Der Normalizer behält `Die` (eigene Logik). Zusätzlich
   versuchen die Nodes im 2-s-Takt offene Verbindungen erneut.
 - **Prüfung:** `cargo test -p omp-mxl-bridge -- --ignored live_`, `-p omp-mediaio --features mxl -- --ignored live_input_survives`.
+
+## 2026-12-25 — Leitungszustand aus dem gemeinsamen Speicher (Messtechnik 1.1/1.2)
+
+- **Entscheidung:** Paket `orchestrator/internal/flowstate` liest alle 2 s je Flow den Kopf (`data`, 224 Byte) und bei Bild die
+  jüngsten Ringplätze (je 28 Byte); Schreibersperre aus `/proc/locks`. Nie `access` öffnen, nie sperren, nie schreiben; unbekanntes
+  Layout = `unmeasured`, nie raten. Die Bildrate folgt aus den **Ringplätzen**, nicht aus dem Schreibstand (der folgt der Uhr).
+  Edge-Feld `media`, SSE `edge.media` nur bei Wechsel, `GET /api/v1/diag/flows` (Admin). Zustände und Schwellen: `evaluate.go`.
+- **Offen:** Flows anderer Hosts (Host-Agent) → vorerst `unmeasured/no-report`; fremde Nodes, deren MXL-Flow-ID von der
+  NMOS-Flow-ID abweicht, ebenso; „Format passt nicht“ erscheint nur als Node-Problem, noch nicht als `rejected`.
+- **Geprüft live:** Quelle → Viewer fließt 25/25; Prozess angehalten → `stalled` nach 6 s; fortgesetzt → `flowing` nach 6 s;
+  virtuelles Studio ohne Leser am Ausgang → `degraded/rate-low`, 5,4 von 25.

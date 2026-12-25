@@ -1128,6 +1128,13 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/diag/flows",
+    "auth": "verb:Admin",
+    "when": "options.flowStates != nil",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/directory",
     "auth": "auth",
     "domain": "core"

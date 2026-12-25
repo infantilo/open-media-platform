@@ -175,6 +175,18 @@ laden.
 
 **Legende der Verbindungen:** Unten links auf der Arbeitsfläche erklärt ein kleines, einklappbares Feld die Linienfarben: Cyan = aktiv (Medium fließt), Grau-Blau = angelegt, aber nicht aktiv, Weiß = ausgewählt, Violett gestrichelt = Domain-Brücke, Rot gestrichelt = MXL über eine Hostgrenze (Warnung). Der Zustand (auf/zu) wird im Browser gemerkt.
 
+**Gemessener Zustand der Leitungen:** Der Orchestrator sieht alle 2 Sekunden im gemeinsamen Speicher nach, ob wirklich etwas ankommt. An einer Leitung steht dann bei Abweichung ein kurzer Text:
+
+| Darstellung | Bedeutung | Was tun |
+|---|---|---|
+| Rot, lang gestrichelt „steht seit …“ | Es floss und kommt seit mindestens 5 s nichts mehr | Quelle prüfen (Signal, Prozess) |
+| Rot, gepunktet „niemand schreibt“ | Der Flow ist da, aber kein Prozess schreibt | Quelle neu starten |
+| Gelb, gestrichelt „5 statt 25/s“ | Es kommen weniger Bilder an als vorgesehen | Rechnerlast und Quelle prüfen; bei Nodes im Sparbetrieb gewollt |
+| Gelb, gepunktet „noch keine Daten“ | Verbunden, aber noch nie etwas geschrieben | Quelle prüfen |
+| Grau, fein gepunktet | Nicht gemessen (z. B. Flow auf einem anderen Rechner) | Keine Aussage — nicht als „in Ordnung“ lesen |
+
+Der Tooltip der Leitung zeigt Soll- und Ist-Rate. Die Rate ist eine Stichprobe: dauerhafte Drosselung sieht man sicher, einzelne verlorene Bilder nur zufällig. Ton und Daten haben keine Rate. Verbindungen über das Netz oder den Bus werden nicht gemessen. Ein gemeldetes Problem des Nodes (rot mit ⚠) hat Vorrang. Für Administratoren: `GET /api/v1/diag/flows` liefert die Rohwerte.
+
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:
 
 - **Source → Viewer** — eine Testquelle (Farbbalken + Testton), per

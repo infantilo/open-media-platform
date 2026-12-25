@@ -51,7 +51,9 @@ var InstancesShape = List(instanceShape)
 // GraphShape: GET /api/v1/graph.
 var GraphShape = Obj{
 	"nodes": List(Obj{"id": ID, "label": Label, "health": ID, "instanceId": ID, "inputs": List(portShape), "outputs": List(portShape)}),
-	"edges": List(Obj{"id": ID, "fromSender": ID, "toReceiver": ID, "state": ID}),
+	"edges": List(Obj{"id": ID, "fromSender": ID, "toReceiver": ID, "state": ID, "media": Obj{
+		"state": ID, "reason": ID, "since": ID, "witness": List(ID), "rate": Obj{"nominal": Num, "effective": Num, "basis": ID},
+	}}),
 }
 
 var runtimeShape = MapOf(Obj{"instanceId": ID, "nodeId": ID, "hostId": ID, "standbyActive": Num, "seedRole": Label, "migratingTo": ID})

@@ -8066,3 +8066,18 @@ wiederholbar). Meldungen der Nodes (fehlende Datei usw.) sind nur deutsch.
 **Nicht geprüft:** 1080p/1080i als Senderaster, mehrere Rechner, Dauerbetrieb über Stunden, echte Fremdlisten mit den zugehörigen Medien (geprüft: Einlesen,
 Schatten und Mitspielen dreier Folgedateien ohne Medien), Sommerzeitwechsel im Betrieb (nur Unit-Test), erfolgreiches „Holen“ über ein
 zweites Speicherziel.
+
+---
+
+## Kapitel 128 — Messtechnik und Fehleranalyse (ab 2026-12-25)
+
+Ziel: In Sekunden sehen, was nicht fließt und warum (1st Level), und Ursachen über Kette und Zeit nachvollziehen (2nd Level).
+Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es zu melden; erst anzeigen, dann alarmieren.
+
+- [x] 0.1/0.2 Stockende Quellen: Kopierer und Tonmatrix lesen neu, Ausgang bleibt offen (docs/decisions.md)
+- [ ] 0.3 Kleine Diagnosefehler
+- [x] 1.1 Abtaster für Schreibstände (lokaler Rechner; Host-Agent offen)
+- [x] 1.2 Zustand an der Leitung (Flow-Editor, API, KI-Zugang)
+- [ ] 1.3 „Absichtlich gedrosselt“ mit Grund  - [ ] 1.4 Quelle verloren/Überlast als Problem  - [ ] 1.5 Zeitleiste und Alarm
+- [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
+- [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

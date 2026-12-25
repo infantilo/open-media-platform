@@ -174,6 +174,18 @@ search field above the list filters by name/type without reloading the page.
 
 **Connection legend:** A small collapsible box at the bottom left of the canvas explains the line colours: cyan = active (media flowing), grey-blue = created but not active, white = selected, dashed violet = domain bridge, dashed red = MXL across a host boundary (warning). Open/closed is remembered in the browser.
 
+**Measured state of connections:** Every 2 seconds the orchestrator looks into shared memory to see whether anything actually arrives. A connection that deviates gets a short text:
+
+| Look | Meaning | What to do |
+|---|---|---|
+| Red, long dashes “stalled since …” | It was flowing and nothing has arrived for at least 5 s | Check the source (signal, process) |
+| Red, dotted “nobody is writing” | The flow exists but no process writes to it | Restart the source |
+| Yellow, dashed “5 instead of 25/s” | Fewer frames arrive than intended | Check machine load and source; intended for nodes saving power |
+| Yellow, dotted “no data yet” | Connected, but nothing has ever been written | Check the source |
+| Grey, fine dots | Not measured (e.g. the flow is on another machine) | No statement — do not read it as “fine” |
+
+The tooltip shows nominal and actual rate. The rate is a sample: permanent throttling is seen reliably, single lost frames only by chance. Audio and data have no rate. Connections over the network or the bus are not measured. A problem reported by the node (red with ⚠) takes precedence. For administrators: `GET /api/v1/diag/flows` returns the raw values.
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected

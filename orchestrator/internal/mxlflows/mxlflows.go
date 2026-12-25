@@ -291,3 +291,19 @@ func isHex(s string) bool {
 	}
 	return true
 }
+
+// Locks ist eine Momentaufnahme der flock()-Halter; für Aufrufer, die nur wissen wollen, ob ein Flow einen Schreiber hat.
+type Locks map[lockKey][]int
+
+// ReadLocks liest /proc/locks einmal (`proc` leer = /proc).
+func ReadLocks(proc string) Locks { return lockHolders(Options{ProcRoot: proc}.proc()) }
+
+// Held: hält ein Prozess eine Sperre auf path?
+func (l Locks) Held(path string) bool {
+	st, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	return ok && len(l[lockKey{dev: uint64(sys.Dev), ino: sys.Ino}]) > 0
+}
