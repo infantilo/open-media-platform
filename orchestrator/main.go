@@ -101,6 +101,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/runtimesettings"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/safego"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/series"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/snapshots"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/sourcetags"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/sse"
@@ -2036,6 +2037,12 @@ func main() {
 	}, freezeStore)
 	freezer.AutoEnabled = os.Getenv("OMP_AUTO_FREEZE") != "0"
 	incidentStore := incidents.NewStore(database)
+	seriesStore := series.NewStore()
+	shmPath := os.Getenv("OMP_MXL_DOMAIN")
+	if shmPath == "" {
+		shmPath = "/dev/shm"
+	}
+	shmNow := func() float64 { pct, _ := shmUsedPercent(shmPath); return pct }
 	handoverExtra := func() []support.File {
 		file := func(name string, v any) support.File {
 			b, _ := json.MarshalIndent(v, "", "  ")
@@ -2139,6 +2146,18 @@ func main() {
 		alertSink.Send(al)
 	})
 	go remoteFlows.run(ctx, launcherSvc, mxlDomainStore)
+	shmFull := false
+	go sampleSeries(ctx, seriesSources{store: seriesStore, ports: portTracker, flows: flowSampler, nodes: store, launcher: launcherSvc,
+		hosts: hostStore, metrics: hostMetricsTracker, shmPath: shmPath, onShm: func(pct float64) {
+			// Ein Alarm je Überschreiten; zurückgesetzt erst deutlich darunter.
+			switch {
+			case pct >= why.ShmFull && !shmFull && alertSink != nil:
+				shmFull = true
+				alertSink.Send(alertsink.Alert{Kind: "shm-full", Subject: "shm", Name: "Orchestrator-Host", Message: fmt.Sprintf("gemeinsamer Speicher zu %.0f %% belegt", pct)})
+			case pct < why.ShmFull-5:
+				shmFull = false
+			}
+		}})
 	go flowSampler.Run(ctx, graphSvc.RefreshMedia)
 	// Störungsfälle: nur der führende Orchestrator führt sie.
 	go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
@@ -2158,7 +2177,7 @@ func main() {
 		incidents.Run(ctx, incidentStore, func(ctx context.Context) why.Facts {
 			g := graphSvc.Graph(ctx)
 			now := time.Now()
-			facts := why.Facts{Nodes: g.Nodes, Edges: g.Edges, Now: now}
+			facts := why.Facts{Nodes: g.Nodes, Edges: g.Edges, Now: now, ShmPercent: shmNow()}
 			if items, err := timelineSrc.Query(now.Add(-30*time.Minute), now, 500, false); err == nil {
 				for _, i := range items {
 					facts.Changes = append(facts.Changes, why.Change{At: i.At, Kind: i.Kind, Subject: i.Subject, Actor: i.Actor})
@@ -2207,7 +2226,7 @@ func main() {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
 		return h, err
-	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithPortStats(portTracker), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
+	}), httpapi.WithMediaKPI(kpiTracker), httpapi.WithPortStats(portTracker), httpapi.WithSeries(seriesStore), httpapi.WithShm(shmNow), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
 		sg := hostSigner.Load()
 		if sg == nil {
 			return errors.New("no command channel")

@@ -86,3 +86,16 @@ func TestLoopEndsAndTextsAreComplete(t *testing.T) {
 		}
 	}
 }
+
+func TestFullSharedMemoryExplainsBrokenFlows(t *testing.T) {
+	f := chain(flowstate.Stalled)
+	f.ShmPercent = 95
+	if r := Explain(f, "B", "de"); r.Rule != "shm-full" {
+		t.Fatalf("%+v", r)
+	}
+	ok := chain(flowstate.Flowing)
+	ok.ShmPercent = 95
+	if r := Explain(ok, "B", "de"); r.Rule != "healthy" {
+		t.Fatalf("%+v", r)
+	}
+}

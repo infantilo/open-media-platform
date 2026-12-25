@@ -6,6 +6,7 @@ export interface Incident {
   lastSeenAt: string;
   occurrences: number;
   affected: string[];
+  root?: string;
   result: { severity: "ok" | "warn" | "error"; headline: string; cause: string; steps?: { text: string }[] };
   entries: { at: string; actor?: string; kind: string; data?: { text?: string; helped?: boolean; freeze?: string } }[];
   feedback?: { helped: number; total: number };

@@ -1,0 +1,27 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { defaultSelection, formatHash, niceMax, parseHash, segments, type SeriesInfo, sortSeries, upstream, valueAt } from "./analysis-logic.ts";
+
+const s = (subject: string, metric: string): SeriesInfo => ({ subject, metric, label: subject, unit: "" });
+
+Deno.test("Reihenfolge entlang der Kette, fremde Nodes fallen weg", () => {
+  const list = [s("host:h", "cpu"), s("node:b", "cpu"), s("node:b/in/f", "rate"), s("node:a/out/f", "rate"), s("node:x", "cpu")];
+  const sorted = sortSeries(list, ["a", "b"]);
+  assertEquals(sorted.map((x) => x.subject), ["node:a/out/f", "node:b/in/f", "node:b", "host:h"]);
+  assertEquals(defaultSelection(sorted).length, 4);
+});
+
+Deno.test("Lücken, Skala, Zeiger, Adresse", () => {
+  assertEquals(segments([[0, 1, 1, 1], [10, 1, 1, 1], [90, 1, 1, 1]], [[10, 90]]).map((x) => x.length), [2, 1]);
+  assertEquals([niceMax(0, ""), niceMax(34, "1/s"), niceMax(42, "%"), niceMax(120, "ms")], [1, 50, 100, 200]);
+  assertEquals(valueAt([[0, 1, 1, 1], [90, 2, 2, 2]], 45, 10), null);
+  assertEquals(valueAt([[0, 1, 1, 1]], 8, 10)?.[1], 1);
+  const q = { node: "n1", range: "1h", zoom: [100, 200] as [number, number] };
+  assertEquals(parseHash(formatHash(q)), q);
+  assertEquals(parseHash("#x"), null);
+});
+
+Deno.test("Kette oberhalb, auch mit Schleife", () => {
+  const n = (id: string) => ({ id, label: id, inputs: [{ id: `${id}-in` }], outputs: [{ id: `${id}-out` }] });
+  const e = (a: string, b: string) => ({ fromSender: `${a}-out`, toReceiver: `${b}-in` });
+  assertEquals(upstream({ nodes: [n("a"), n("b"), n("c")], edges: [e("a", "b"), e("b", "c"), e("c", "a")] }, "c"), ["a", "b", "c"]);
+});

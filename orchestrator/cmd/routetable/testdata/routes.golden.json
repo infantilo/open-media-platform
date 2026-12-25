@@ -1135,6 +1135,13 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/diag/series",
+    "auth": "verb:Admin",
+    "when": "options.series != nil",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/directory",
     "auth": "auth",
     "domain": "core"

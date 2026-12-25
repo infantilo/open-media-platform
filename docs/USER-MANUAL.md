@@ -200,6 +200,18 @@ If a node repeatedly needs longer than one frame period to process a frame, its 
 
 The node diagnosis (🩺 on the tile) shows the answer at the top: one sentence, the cause, how certain it is, and one to four steps. The search goes from the node backwards to the first place where something goes in but does not come out. Expandable: the chain, the evidence and what was changed shortly before (never claimed as the cause).
 
+### Analysis (Administration → Maintenance → Analysis)
+
+For 2nd level: choose a node (or jump in from an incident, or from “Why?” → “Show history”). It shows the path from the sources to that node and below it the measurements on **one shared time axis**: rate and loss per port, processing time, CPU, memory, shared memory.
+
+- Range 15 min to 24 h; drag with the mouse to zoom. The range is part of the address.
+- Short ticks at the top are events (start, stop, connection, operation); red full-height lines are faults.
+- A gap in a curve means “not measured”; nothing is filled in.
+- **CSV** saves the series with UTC time. **Set marker** and **Freeze** keep the moment.
+- 10 s values are kept for 2 hours and minute values for 24 hours in memory; restarting the orchestrator clears them.
+
+When shared memory is 90 % full, “Why?” names it as the cause; there is also the alarm kind “Shared memory almost full” (subscribable).
+
 ### Incidents and hand-over to 2nd level
 
 The alarm view shows **one incident per cause** at the top, even if many places are affected. An incident is opened after the fault has lasted 15 s (pure data loss: 30 s), shows “recovering” once it is over and counts as closed 2 minutes later. If it returns within 10 minutes it is the same incident (“occurred 2 times”).

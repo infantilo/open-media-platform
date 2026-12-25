@@ -772,7 +772,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		mux.HandleFunc("POST /api/v1/timeline/marker", g.requireVerbGlobal(authz.VerbOperate, handlePostTimelineMarker(options.timeline, events)))
 	}
 	// Node-Diagnose (Kap. 72.7): alles zu einem Node an einem Ort; die Pipeline-Anfrage geht an den Node selbst.
-	mux.HandleFunc("GET /api/v1/nodes/{id}/why", g.requireVerbOnNode(authz.VerbView, handleNodeWhy(mux, options.timeline)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/why", g.requireVerbOnNode(authz.VerbView, handleNodeWhy(mux, options.timeline, options.shmPercent)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/diagnosis", g.requireVerbOnNode(authz.VerbView, handleNodeDiagnosis(mux, options.timeline)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/diag/pipelines", g.requireVerbOnNode(authz.VerbView, handleNodeProxy(nodes, nodeClient, "/diag/pipelines", nodeLogs)))
 	hostSysCache := newSysCache(options.hostSysinfo, 20*time.Second)
@@ -789,6 +789,9 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		changed := func() { events.Broadcast(sse.Event{Type: "incident.changed", Data: json.RawMessage("null")}) }
 		mux.HandleFunc("GET /api/v1/incidents", g.requireVerbGlobal(authz.VerbView, handleListIncidents(options.incidents)))
 		mux.HandleFunc("POST /api/v1/incidents/{id}/{action}", g.requireVerbGlobal(authz.VerbOperate, handleIncidentAction(options.incidents, options.freezer, options.handoverExtra, changed)))
+	}
+	if options.series != nil {
+		mux.HandleFunc("GET /api/v1/diag/series", g.requireVerbGlobal(authz.VerbAdmin, handleSeries(options.series)))
 	}
 	if options.flowStates != nil {
 		mux.HandleFunc("GET /api/v1/diag/flows", g.requireVerbGlobal(authz.VerbAdmin, handleDiagFlows(options.flowStates, options.portStats)))

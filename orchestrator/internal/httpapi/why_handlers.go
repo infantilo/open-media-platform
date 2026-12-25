@@ -10,9 +10,12 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/why"
 )
 
+// WithShm liefert die Belegung des gemeinsamen Speichers in Prozent (Regel „shm-full“).
+func WithShm(f func() float64) HandlerOption { return func(o *handlerOptions) { o.shmPercent = f } }
+
 // handleNodeWhy liefert GET /api/v1/nodes/{id}/why: warum an diesem Node nichts ankommt. Der Graph kommt über die eigene
 // Route und damit mit denselben Sichtrechten wie im Flow-Editor.
-func handleNodeWhy(h http.Handler, src *timeline.Sources) http.HandlerFunc {
+func handleNodeWhy(h http.Handler, src *timeline.Sources, shm func() float64) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
@@ -23,6 +26,9 @@ func handleNodeWhy(h http.Handler, src *timeline.Sources) http.HandlerFunc {
 		}
 		now := time.Now()
 		facts := why.Facts{Nodes: g.Nodes, Edges: g.Edges, Now: now}
+		if shm != nil {
+			facts.ShmPercent = shm()
+		}
 		if src != nil {
 			if items, err := src.Query(now.Add(-30*time.Minute), now, 500, false); err == nil {
 				for _, i := range items {

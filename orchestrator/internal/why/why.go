@@ -18,6 +18,8 @@ const (
 	// changeWindow: Änderungen aus dieser Zeit vor Beginn der Störung werden genannt (nie als Ursache).
 	changeWindow = 10 * time.Minute
 	maxChanges   = 5
+	// ShmFull: ab dieser Belegung des gemeinsamen Speichers gilt er als voll (Prozent).
+	ShmFull = 90
 )
 
 // Change ist ein Eintrag der Zeitleiste; Subject ist eine Node-, Leitungs- oder Instanz-ID.
@@ -34,6 +36,8 @@ type Facts struct {
 	Edges   []graph.Edge
 	Changes []Change
 	Now     time.Time
+	// ShmPercent: Belegung des gemeinsamen Speichers (0 = nicht gemessen).
+	ShmPercent float64
 }
 
 type Step struct {
@@ -122,6 +126,10 @@ func Explain(f Facts, target, lang string) Result {
 	}
 	chain := []Station{{NodeID: start.ID, Label: start.Label}}
 	found := walk(ix, start, map[string]bool{}, &chain)
+	// Voller Speicher erklärt jede Störung am Medienweg: keine neuen Bilder mehr, egal wo.
+	if f.ShmPercent >= ShmFull && found.severity != "ok" && found.rule != "not-connected" {
+		found.rule, found.severity, found.confidence = "shm-full", "error", Probable
+	}
 	r := render(found, lang)
 	r.Root = found.node.ID
 	if found.media != nil {

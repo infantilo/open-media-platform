@@ -243,6 +243,12 @@ class AppShell extends HTMLElement {
   // Tab nie gemountet wurde (Nicht-Admin, s. #loadAdminTab) —
   // #switchTab("admin") ist dann ein No-Op, GET /api/v1/logs wäre für
   // diesen Nutzer ohnehin admin-gated abgewiesen worden.
+  // Sprung in den Analyse-Arbeitsplatz (Störungsfall, „Warum?“); ohne Administrator-Recht ohne Wirkung.
+  #onOpenAnalysis = (ev: Event) => {
+    this.#switchTab("admin");
+    const admin = this.#contentEl.querySelector("omp-admin-view") as (HTMLElement & { showAnalysis(node: string): void }) | null;
+    admin?.showAnalysis((ev as CustomEvent<string>).detail);
+  };
   #onViewTrace = (ev: Event) => {
     const traceId = (ev as CustomEvent<string>).detail;
     this.#switchTab("admin");
@@ -275,6 +281,7 @@ class AppShell extends HTMLElement {
     // hier liegt (kein composed:true nötig).
     this.#contentEl.addEventListener("open-workflow-in-editor", this.#onOpenWorkflowInEditor);
     this.#contentEl.addEventListener("omp-view-trace", this.#onViewTrace);
+    window.addEventListener("omp-open-analysis", this.#onOpenAnalysis);
     this.#contentEl.addEventListener("omp-open-tab", this.#onOpenTab);
 
     this.#lastState = connectionMonitor.state;
@@ -381,6 +388,7 @@ class AppShell extends HTMLElement {
     connectionMonitor.removeEventListener("sse-message", this.#onSseMessage);
     this.#contentEl.removeEventListener("open-workflow-in-editor", this.#onOpenWorkflowInEditor);
     this.#contentEl.removeEventListener("omp-view-trace", this.#onViewTrace);
+    window.removeEventListener("omp-open-analysis", this.#onOpenAnalysis);
     stopConnectionBanner(this.#bannerEl);
     if (this.#isAdmin) deckSession.setNav(null);
     window.clearInterval(this.#deckAlarmTimer);

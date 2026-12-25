@@ -61,6 +61,10 @@ var texts = map[string]map[string]text{
 		"de": {"Die Quelle von {node} gibt es nicht mehr", "Die Verbindung zeigt auf einen Ausgang, der nicht mehr angemeldet ist.", []string{"Prüfen, ob die Quelle noch läuft, und neu verbinden."}},
 		"en": {"The source of {node} no longer exists", "The connection points to an output that is no longer registered.", []string{"Check that the source is still running and reconnect."}},
 	},
+	"shm-full": {
+		"de": {"Der gemeinsame Speicher ist fast voll", "Über ihn laufen Bild und Ton. Ist er voll, kommen bei {node} und anderen keine Daten mehr an.", []string{"Nicht gebrauchte Instanzen und Workflows stoppen.", "Unter Administration → MXL-Flows nach Resten beendeter Schreiber sehen."}},
+		"en": {"Shared memory is almost full", "Picture and sound travel through it. When it is full, {node} and others receive no more data.", []string{"Stop instances and workflows that are not needed.", "Look for leftovers of ended writers under Administration → MXL flows."}},
+	},
 	"node-gone": {
 		"de": {"Dieser Node ist nicht mehr da", "Er ist nicht (mehr) angemeldet.", []string{"Unter Hosts/Instanzen prüfen, ob die Instanz läuft."}},
 		"en": {"This node is gone", "It is not (or no longer) registered.", []string{"Check under hosts/instances whether the instance is running."}},

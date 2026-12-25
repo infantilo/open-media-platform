@@ -108,6 +108,7 @@ class Incidents extends HTMLElement {
       button(t("inc.helped"), () => void this.#act(i.id, "feedback", { helped: true }));
       button(t("inc.notHelped"), () => void this.#act(i.id, "feedback", { helped: false }));
     }
+    if (i.root) button(t("inc.analyse"), () => window.dispatchEvent(new CustomEvent("omp-open-analysis", { detail: i.root })));
     button(t("inc.note"), () => void promptDialog(t("inc.notePrompt"), { okLabel: t("inc.note") }).then((note) => note?.trim() ? this.#act(i.id, "note", { note }) : undefined));
     button(t("inc.handover"), () => void promptDialog(t("inc.handoverPrompt"), { okLabel: t("inc.handoverOk") }).then((note) => note === null ? undefined : this.#act(i.id, "handover", { note })), t("inc.handoverTitle"));
     if (i.state !== "closed") button(t("inc.close"), () => void this.#act(i.id, "close", {}));

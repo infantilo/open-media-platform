@@ -32,6 +32,7 @@ import { SupportPanel } from "./support-panel.ts";
 import { ClientsPanel } from "./clients-panel.ts";
 import { AccessRulesPanel } from "./access-rules-panel.ts";
 import { FunctionDirectoryPanel } from "./function-directory-panel.ts";
+import { AnalysisPanel } from "./analysis-panel.ts";
 import { MxlFlowsPanel } from "./mxl-flows-panel.ts";
 import { TimelinePanel } from "./timeline-panel.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
@@ -339,6 +340,7 @@ const ADMIN_SUB_TAB_GROUPS: { id: string; labelKey: I18nKey; tabs: { id: AdminTa
       { id: "cluster", labelKey: "admin.tab.cluster", clusterKey: "admin.cluster.operations" },
       { id: "storage", labelKey: "admin.tab.storage", clusterKey: "admin.cluster.operations" },
       { id: "audit", labelKey: "admin.tab.audit", clusterKey: "admin.cluster.maintenance" },
+      { id: "analysis", labelKey: "admin.tab.analysis", clusterKey: "admin.cluster.maintenance" },
       { id: "diagnose", labelKey: "admin.tab.diagnose", clusterKey: "admin.cluster.maintenance" },
       { id: "mxlflows", labelKey: "admin.tab.mxlflows", clusterKey: "admin.cluster.maintenance" },
       { id: "support", labelKey: "admin.tab.support", clusterKey: "admin.cluster.maintenance" },
@@ -410,6 +412,7 @@ class AdminView extends HTMLElement {
   #clientsPanel = new ClientsPanel();
   #accessRulesPanel = new AccessRulesPanel();
   #mxlFlowsPanel = new MxlFlowsPanel();
+  #analysisPanel = new AnalysisPanel();
   #functionDirectory = new FunctionDirectoryPanel(() => void this.#loadCatalog());
   #timelinePanel = new TimelinePanel();
   #logPollHandle: number | undefined;
@@ -623,6 +626,12 @@ class AdminView extends HTMLElement {
   // Sprung aus der Startseite (overview-view.ts) in einen bestimmten Bereich.
   showTab(id: "timeline" | "support") {
     this.#activeAdminTab = id;
+    this.#render();
+  }
+
+  showAnalysis(nodeId: string) {
+    this.#activeAdminTab = "analysis";
+    this.#analysisPanel.open(nodeId);
     this.#render();
   }
 
@@ -2695,6 +2704,11 @@ class AdminView extends HTMLElement {
       case "functiondir":
         this.appendChild(this.#functionDirectory.el);
         this.#functionDirectory.start();
+        break;
+      case "analysis":
+        this.#analysisPanel.setContext({ nodes: this.#nodes });
+        this.appendChild(this.#analysisPanel.el);
+        this.#analysisPanel.start();
         break;
       case "mxlflows":
         this.appendChild(this.#mxlFlowsPanel.el);

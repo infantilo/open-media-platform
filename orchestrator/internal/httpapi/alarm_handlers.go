@@ -11,6 +11,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/series"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/support"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/timeline"
@@ -47,6 +48,8 @@ type handlerOptions struct {
 	mxlDomains          MXLDomainStore
 	flowStates          FlowStates
 	portStats           PortStats
+	series              *series.Store
+	shmPercent          func() float64
 	incidents           *incidents.Store
 	handoverExtra       func() []support.File
 	dirAdmin            DirectoryAdmin

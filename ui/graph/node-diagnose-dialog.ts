@@ -54,7 +54,7 @@ interface Why {
 }
 
 /** Antwort auf „Warum?“ als Kasten: Satz, Ursache, Handgriffe; Kette, Belege und Änderungen aufklappbar. */
-function drawWhy(w: Why): HTMLElement {
+function drawWhy(w: Why, analyse: () => void): HTMLElement {
   const color = COLOR[w.severity === "error" ? "err" : w.severity];
   const box = el("div", `border:1px solid ${color};border-left-width:4px;padding:8px 10px;margin:0 0 14px;`);
   box.append(el("div", "font-weight:600;", w.headline), el("div", "margin-top:2px;", w.cause));
@@ -72,6 +72,10 @@ function drawWhy(w: Why): HTMLElement {
     more.append(el("div", "margin-top:4px;", w.chain.map((c) => c.label).join(" → ")));
   }
   for (const e of w.evidence ?? []) more.append(el("div", DIM, e));
+  const history = el("button", "margin-top:6px;", t("nd.why.analyse"));
+  history.className = "omp-btn";
+  history.addEventListener("click", analyse);
+  more.append(history);
   if (w.changes?.length) {
     more.append(el("div", "margin-top:4px;font-weight:600;", t("nd.why.changes")));
     for (const c of w.changes) more.append(el("div", DIM, [clock(c.at), tryT(`tl.k.${c.kind}`)?.replace(/\s*\(?\{[^}]*\}\)?/g, "") ?? c.kind, c.actor].filter(Boolean).join(" · ")));
@@ -235,7 +239,12 @@ export function openNodeDiagnosis(nodeId: string, label: string): void {
     if (meta) body.append(el("div", DIM + "margin-bottom:10px;", meta));
 
     // „Warum?“ steht zuoberst.
-    if (lastWhy) body.append(drawWhy(lastWhy));
+    if (lastWhy) {
+      body.append(drawWhy(lastWhy, () => {
+        close.click();
+        window.dispatchEvent(new CustomEvent("omp-open-analysis", { detail: nodeId }));
+      }));
+    }
 
     // Befunde
     const { problems, fine } = splitFindings(d.findings);

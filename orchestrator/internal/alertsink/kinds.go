@@ -109,6 +109,7 @@ func init() {
 		{Kind: "failover-connection", Severity: SevCritical, Group: "nodes", Label: "Verbindung nach Übernahme fehlt"},
 		{Kind: "schedule-failed", Severity: SevCritical, Group: "nodes", Label: "Zeitplan gescheitert oder verpasst"},
 		{Kind: "node-silent", Severity: SevCritical, Group: "nodes", Label: "Node ohne Lebenszeichen"},
+		{Kind: "shm-full", Severity: SevCritical, Group: "nodes", Label: "Gemeinsamer Speicher fast voll", OptIn: true},
 		{Kind: "flow-stalled", Severity: SevWarning, Group: "nodes", Label: "Quelle liefert kein Signal", OptIn: true},
 		{Kind: "flow-recovered", Severity: SevInfo, Group: "nodes", Label: "Signal läuft wieder", OptIn: true},
 		{Kind: "node-worker-stuck", Severity: SevWarning, Group: "nodes", Label: "Ablauf im Node hängt", OptIn: true},
