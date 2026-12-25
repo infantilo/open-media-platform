@@ -204,6 +204,8 @@ The node diagnosis (🩺 on the tile) shows the answer at the top: one sentence,
 
 **AI access:** the tools `omp_why` and `omp_list_incidents` read the same answers (without notes).
 
+**“Will it fit?”** The start dialog of the flow editor compares what this node type has needed so far on this host (hourly peaks, 95th percentile) with the current load: fits, tight (from 70 % total), probably will not fit (from 90 %). The data grows during operation; until then it says “no experience yet”. It only warns, never blocks. Format and resolution are not distinguished.
+
 ### Analysis (Administration → Maintenance → Analysis)
 
 For 2nd level: choose a node (or jump in from an incident, or from “Why?” → “Show history”). It shows the path from the sources to that node and below it the measurements on **one shared time axis**: rate and loss per port, processing time, CPU, memory, shared memory.

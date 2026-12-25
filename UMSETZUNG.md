@@ -8094,8 +8094,14 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [x] 4.2 Arbeitsplatz „Analyse“
 - [x] 4.3 Normalbereich (`trends.Bands`) und „Gleichzeitig auffällig“; live erst nach 7 Tagen prüfbar, bisher nur Einheitstests
 - [x] 4.4 Flugschreiber je Bild (`omp-portstat`, `/diag/frames`, Tabelle, Einfrier-Paket `frames/`); offen: Uhrabweichung zwischen Rechnern wird nicht gemessen ausgewiesen (nur Hinweis im Handbuch), nur Bilder
-- [x] 5.1 Bildhinweis (55 µs je Messung im Debug-Test), 5.2 Pegel/Stille/Phase je Anschluss; als Hinweise in „Warum?“ und Analyse, ohne Alarm. Offen: Phase wird gemessen, aber nirgends angezeigt; Ausgänge von Matrix/Teiler nicht gemessen
+- [x] 5.1 Bildhinweis (55 µs je Messung im Debug-Test), 5.2 Pegel/Stille/Phase je Anschluss; als Hinweise in „Warum?“ und Analyse, ohne Alarm. Offen: Ausgänge von Matrix/Teiler nicht gemessen
 - [x] 5.3 Messpunkt auf Zuruf (`internal/probes`, Migration 0077, Analyse); offen: Knopf an der Leitung im Flow Editor, Lastprüfung nur CPU-Schwelle statt `placement`, eine Leitung je Messpunkt (kein Bild-Ton-Paar)
 - [x] 5.4 Leitungsprobe (`internal/linetest`); offen: je Node-Paar statt je Workflow, Bericht nur als Marke in der Zeitleiste
+- [~] 6.1 Startprüfung „passt das?“ (CPU je Node-Typ und Rechner, ohne Unterscheidung nach Format/CPU-Typ)
+- [ ] 6.2 Grain-Tagebuch — nicht gebaut: braucht in jedem mischenden Medienweg die Zuordnung Ausgangsbild → Eingangsindizes
+- [ ] 6.3 BCP-008-Zustände — nicht gebaut: erst Normtext v1.0.0 lesen und Auslegung für MXL-Ports entscheiden
+- [x] 6.4 Fälle als signierter Web-Aufruf (`OMP_INCIDENT_WEBHOOK_URL/_SECRET`)
+- [x] 6.5 KI-Zugang: `omp_why`, `omp_list_incidents` (nur lesend)
+- [ ] 6.6 Mehrere Rechner und 2110 — nicht gebaut: braucht eine echte Gegenstelle
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen

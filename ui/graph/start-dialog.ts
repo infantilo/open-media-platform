@@ -140,6 +140,24 @@ export function openStartDialog(opts: StartDialogOptions): Promise<boolean> {
       opts.fillProfile(profile, "");
     }
 
+    // „Passt das?“ aus Erfahrungswerten: warnt, sperrt nie.
+    const fit = el("div", "font-size:11px;margin:2px 0 10px;min-height:1.4em;");
+    body.append(fit);
+    const showFit = async () => {
+      const host = form.hostId;
+      const res = await apiFetch(`/api/v1/diag/fit?type=${encodeURIComponent(opts.entry.type)}&host=${encodeURIComponent(host)}`).catch(() => null);
+      if (!res?.ok || host !== form.hostId) return;
+      const f = await res.json() as { verdict: "ok" | "tight" | "over" | "unknown"; confidence: string; needCpu: number; hostCpu: number; days: number };
+      if (f.verdict === "unknown") {
+        fit.textContent = t("flow.sd.fit.unknown");
+        return;
+      }
+      fit.style.color = f.verdict === "over" ? "var(--omp-error,#e05252)" : f.verdict === "tight" ? "var(--omp-warning,#e8a33d)" : "var(--omp-text-dim)";
+      fit.textContent = t(`flow.sd.fit.${f.verdict}`, { need: Math.round(f.needCpu), host: Math.round(f.hostCpu), days: f.days });
+    };
+    void showFit();
+    body.querySelector("select")?.addEventListener("change", () => void showFit());
+
     // Getrennte MXL-Domains (Kap. 103): nur anbieten, wenn es welche gibt und die Instanz lokal läuft.
     const domainBox = el("div", "");
     body.append(domainBox);

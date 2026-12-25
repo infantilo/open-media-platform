@@ -17,6 +17,22 @@ type Baseline func(ctx context.Context, label, metric string, from, to time.Time
 // WithBaseline ergänzt Reihen um den Normalbereich.
 func WithBaseline(f Baseline) HandlerOption { return func(o *handlerOptions) { o.baseline = f } }
 
+// WithFit aktiviert GET /api/v1/diag/fit?type=&host= („passt das?“; host leer = dieser Rechner).
+func WithFit(f func(ctx context.Context, nodeType, host string) trends.Fit) HandlerOption {
+	return func(o *handlerOptions) { o.fit = f }
+}
+
+func handleFit(f func(ctx context.Context, nodeType, host string) trends.Fit) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("type") == "" {
+			http.Error(w, "type required", http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, http.StatusOK, f(r.Context(), q.Get("type"), q.Get("host")))
+	}
+}
+
 // WithSeries aktiviert GET /api/v1/diag/series.
 func WithSeries(s *series.Store) HandlerOption { return func(o *handlerOptions) { o.series = s } }
 

@@ -57,6 +57,7 @@ type handlerOptions struct {
 	portHints           func() []why.PortHint
 	probes              *probes.Manager
 	lineTest            *linetest.Tester
+	fit                 func(ctx context.Context, nodeType, host string) trends.Fit
 	incidents           *incidents.Store
 	handoverExtra       func() []support.File
 	dirAdmin            DirectoryAdmin

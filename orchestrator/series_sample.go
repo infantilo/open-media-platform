@@ -91,6 +91,9 @@ func sampleSeries(ctx context.Context, s seriesSources) {
 			}
 			if a := p.Audio; a != nil && len(a.PeakDb) > 0 {
 				add(subject, "peak_db", label, "dBFS", slices.Max(a.PeakDb))
+				if a.Corr != nil {
+					add(subject, "phase", label, "r", *a.Corr)
+				}
 			}
 			lost := p.Missed + p.Rejected + p.Overrun
 			was := old.Missed + old.Rejected + old.Overrun
@@ -113,6 +116,14 @@ func sampleSeries(ctx context.Context, s seriesSources) {
 			instanceNode[n.InstanceID] = n.ID
 		}
 		for _, i := range httpapi.InstancesWithMetrics(s.launcher, s.metrics) {
+			// Erfahrungswerte je Node-Typ und Rechner für „passt das?“.
+			if s.trend != nil && i.HostCPUPercent != nil {
+				host := i.HostID
+				if host == "" {
+					host = "local"
+				}
+				s.trend.Observe(fitSubject(i.Type, host), i.Type, "diag.fit_cpu", *i.HostCPUPercent, now)
+			}
 			node := instanceNode[i.ID]
 			if node == "" {
 				continue
@@ -165,3 +176,5 @@ func portHints(ports []portstats.NodePort) []why.PortHint {
 	}
 	return out
 }
+
+func fitSubject(nodeType, host string) string { return "fit:" + nodeType + "@" + host }

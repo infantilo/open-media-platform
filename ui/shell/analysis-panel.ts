@@ -462,8 +462,9 @@ export class AnalysisPanel {
       const g = canvas.getContext("2d")!;
       g.scale(ratio, ratio);
       // Pegel sind negativ: feste Skala −90 … 0 dBFS.
-      const min = data.unit === "dBFS" ? -90 : 0;
-      const max = data.unit === "dBFS" ? 0 : niceMax(Math.max(0, ...data.points.map((p) => p[3]), ...data.band.map((b) => b.high)), data.unit);
+      // Phase (Korrelation) reicht von −1 (gegenphasig) bis +1.
+      const min = data.unit === "dBFS" ? -90 : data.unit === "r" ? -1 : 0;
+      const max = data.unit === "dBFS" ? 0 : data.unit === "r" ? 1 : niceMax(Math.max(0, ...data.points.map((p) => p[3]), ...data.band.map((b) => b.high)), data.unit);
       const x = (s: number) => ((s - this.#from) / span) * w;
       const y = (v: number) => HEIGHT - 2 - ((v - min) / (max - min)) * (HEIGHT - 16);
       // Normalbereich der gleichen Tageszeit als ruhige Fläche hinter der Kurve.

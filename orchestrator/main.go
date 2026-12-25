@@ -2270,7 +2270,22 @@ func main() {
 			return []trends.Band{}
 		}
 		return trends.Bands(pts, from, to, time.Now())
-	}), httpapi.WithShm(shmNow), httpapi.WithPortHints(func() []why.PortHint { return portHints(portTracker.All()) }), httpapi.WithProbes(probeManager), httpapi.WithLineTest(lineTester), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
+	}), httpapi.WithShm(shmNow), httpapi.WithPortHints(func() []why.PortHint { return portHints(portTracker.All()) }), httpapi.WithProbes(probeManager), httpapi.WithLineTest(lineTester), httpapi.WithFit(func(ctx context.Context, nodeType, host string) trends.Fit {
+		cpu, known := 0.0, false
+		if host == "" {
+			host = "local"
+			if lh := launcherSvc.LocalHost(); lh != nil {
+				cpu, known = lh.CPUPercent, true
+			}
+		} else if m, ok := hostMetricsTracker.Get(host); ok && time.Since(m.ReceivedAt) < 30*time.Second {
+			cpu, known = m.CPUPercent, true
+		}
+		pts, err := trendCol.History(ctx, fitSubject(nodeType, host), "diag.fit_cpu")
+		if err != nil {
+			pts = nil
+		}
+		return trends.EvaluateFit(pts, cpu, known)
+	}), httpapi.WithIncidents(incidentStore, handoverExtra), httpapi.WithNetStats(netStats), httpapi.WithNetFlows(flows.Snapshot), httpapi.WithPTPView(ptpView(netStats, store, launcherSvc, hostStore, hostMetricsTracker)), httpapi.WithHostSysinfo(launcherSvc.SysinfoOnHost), httpapi.WithTimeline(timelineSrc), httpapi.WithFreeze(freezer, freezeStore), httpapi.WithTrends(trendAnalyzer), httpapi.WithSupportAccess(supportaccess.NewStore(database)), httpapi.WithDelegation(extsvcMod), httpapi.OptionalUIIsolation(uiIso), httpapi.WithHostKeyRotation(func(id string) error {
 		sg := hostSigner.Load()
 		if sg == nil {
 			return errors.New("no command channel")

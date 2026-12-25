@@ -205,6 +205,8 @@ In der Node-Diagnose (🩺 an der Kachel) steht zuoberst die Antwort: ein Satz, 
 
 **KI-Zugang:** Die Werkzeuge `omp_why` und `omp_list_incidents` lesen dieselben Antworten (ohne Notizen).
 
+**„Passt das?“** Der Startdialog des Flow-Editors vergleicht, was dieser Node-Typ auf diesem Rechner bisher an CPU gebraucht hat (Höchstwerte je Stunde, 95. Perzentil), mit der aktuellen Last: passt, wird knapp (ab 70 % Summe), passt voraussichtlich nicht (ab 90 %). Die Werte wachsen im Betrieb mit; vorher steht dort „noch keine Erfahrungswerte“. Es wird nur gewarnt, nie gesperrt. Format und Auflösung werden dabei nicht unterschieden.
+
 ### Analyse (Administration → Wartung → Analyse)
 
 Für den 2nd Level: Node wählen (oder aus einem Störungsfall bzw. „Warum?“ → „Verlauf ansehen“ hineinspringen). Gezeigt werden der Weg von den Quellen bis zu diesem Node und darunter die Messreihen auf **einer gemeinsamen Zeitachse**: Rate und Verlust je Anschluss, Rechenzeit, CPU, Arbeitsspeicher, gemeinsamer Speicher.
