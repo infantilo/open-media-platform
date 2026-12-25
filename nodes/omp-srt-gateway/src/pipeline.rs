@@ -459,8 +459,15 @@ mod dual_path_tests {
         // zweiten Weg beim Sender abreißen
         let second = tx.iterate_sinks().into_iter().flatten().find(|e| e.property::<String>("uri").contains("17413")).unwrap();
         second.set_state(gst::State::Null).unwrap();
-        std::thread::sleep(std::time::Duration::from_secs(1));
-        let after = count.load(Ordering::Relaxed);
+        // Bis zu 5 s Zeit: auf einem vollen CI-Rechner kam in genau 1 s schon einmal nichts an.
+        let mut after = before;
+        for _ in 0..50 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            after = count.load(Ordering::Relaxed);
+            if after > before + 10 {
+                break;
+            }
+        }
         assert!(after > before + 10, "Strom steht nach Ausfall eines Wegs: {before} -> {after}");
         tx.set_state(gst::State::Null).unwrap();
         rx.set_state(gst::State::Null).unwrap();
