@@ -6551,7 +6551,8 @@ export class FlowCanvas extends HTMLElement {
     // Lücke zwischen zwei Lanes (Nutzerfund). Umzug auf einen anderen Host
     // läuft seitdem ausschließlich über das Kontextmenü
     // (#openHostMigrateMenu), nicht mehr per Drag über die Zonengrenze.
-    if (this.#hostViewEnabled && this.#scope === null) {
+    // Nicht in der geöffneten Workflow-Ansicht: dort gibt es keine Zonen, die Klemme risse die Kachel nach unten weg.
+    if (this.#hostViewEnabled && this.#scope === null && !this.#workflowEditId) {
       nextPos = this.#clampToOwnZone(this.#drag.nodeId, nextPos);
     }
     this.#positions[this.#drag.nodeId] = nextPos;
