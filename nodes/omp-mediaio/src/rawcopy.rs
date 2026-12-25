@@ -116,12 +116,15 @@ pub type VideoTransform = Box<dyn FnMut(u64, &[u8], &mut [u8]) -> bool + Send>;
 /// So viele Bilder darf eine Bearbeitung hinter der Uhr liegen, bevor ausgelassen wird.
 const MAX_TRANSFORM_LAG: u64 = 4;
 
-fn transform_video(writer: &mxl::GrainWriter, index: u64, src: &[u8], t: &mut VideoTransform) -> bool {
+fn transform_video(work: &omp_portstat::WorkStat, writer: &mxl::GrainWriter, index: u64, src: &[u8], t: &mut VideoTransform) -> bool {
     match writer.open_grain(index) {
         Ok(mut access) => {
             let payload = access.payload_mut();
             let n = payload.len().min(src.len());
-            if !t(index, &src[..n], &mut payload[..n]) {
+            let began = Instant::now();
+            let keep = t(index, &src[..n], &mut payload[..n]);
+            work.record(began.elapsed());
+            if !keep {
                 return false; // Verwerfen des Zugriffs bricht das Schreiben ab
             }
             let total = access.total_slices();
@@ -934,6 +937,8 @@ impl RawVideoCopy {
                 };
                 // Zwei Bilder hinter der Uhr beginnen: die Quelle hat dort sicher fertig geschrieben.
                 let mut index = now_index().saturating_sub(2);
+                // Nur eine Bearbeitung hat ein Budget: eine Bildperiode.
+                let work = omp_portstat::register_work("render", 1000.0 * target.rate_den as f64 / target.rate_num.max(1) as f64);
                 let mut last_ok = Instant::now();
                 let mut grain_reader = Some(grain_reader);
                 let mut tried = Instant::now();
@@ -980,13 +985,16 @@ impl RawVideoCopy {
                                     continue;
                                 }
                                 if comp.is_zero() && held.is_empty() {
-                                    if transform_video(&grain_writer, index, src, t) {
+                                    if transform_video(&work, &grain_writer, index, src, t) {
                                         port_out.unit(index, 1, false);
                                         flowed.store(true, Ordering::Relaxed);
                                     }
                                 } else {
                                     let mut out = vec![0u8; src.len()];
-                                    if t(index, src, &mut out) {
+                                    let began = Instant::now();
+                                    let keep = t(index, src, &mut out);
+                                    work.record(began.elapsed());
+                                    if keep {
                                         held.push(Instant::now() + comp, (index, out));
                                     }
                                 }

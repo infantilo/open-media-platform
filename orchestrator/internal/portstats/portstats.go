@@ -31,6 +31,29 @@ type Port struct {
 
 func (p Port) lost() uint64 { return p.Missed + p.Rejected + p.Overrun }
 
+// Work ist die Rechenzeit eines Arbeitsschritts je Bild gegen sein Budget.
+type Work struct {
+	Name     string  `json:"name"`
+	BudgetMs float64 `json:"budgetMs"`
+	WallP50  float64 `json:"wallP50"`
+	WallP99  float64 `json:"wallP99"`
+	WallMax  float64 `json:"wallMax"`
+}
+
+// NodeWork ist ein Arbeitsschritt mit seinem Node.
+type NodeWork struct {
+	Node string `json:"node"`
+	Work
+	// Over: so viele Meldungen in Folge lag der 99-%-Wert über dem Budget.
+	Over int `json:"over,omitempty"`
+}
+
+type workTrack struct {
+	last Work
+	at   time.Time
+	over int
+}
+
 type step struct {
 	at   time.Time
 	lost uint64 // Zuwachs seit der vorigen Meldung
@@ -52,10 +75,13 @@ type NodePort struct {
 type Tracker struct {
 	mu    sync.Mutex
 	ports map[[3]string]*track // Node, Richtung, Flow
+	work  map[[2]string]*workTrack
 	now   func() time.Time
 }
 
-func NewTracker() *Tracker { return &Tracker{ports: map[[3]string]*track{}, now: time.Now} }
+func NewTracker() *Tracker {
+	return &Tracker{ports: map[[3]string]*track{}, work: map[[2]string]*workTrack{}, now: time.Now}
+}
 
 // Observe wertet ein Bus-Ereignis aus.
 func (t *Tracker) Observe(ev sse.Event) {
@@ -65,6 +91,7 @@ func (t *Tracker) Observe(ev sse.Event) {
 	}
 	var p struct {
 		Ports []Port `json:"ports"`
+		Work  []Work `json:"work"`
 	}
 	if json.Unmarshal(ev.Data, &p) != nil {
 		return
@@ -83,6 +110,24 @@ func (t *Tracker) Observe(ev sse.Event) {
 		}
 		tr.last, tr.at = port, now
 	}
+	for _, w := range p.Work {
+		k := [2]string{node, w.Name}
+		tr := t.work[k]
+		if tr == nil {
+			tr = &workTrack{}
+			t.work[k] = tr
+		}
+		if tr.last, tr.at = w, now; w.BudgetMs > 0 && w.WallP99 > w.BudgetMs {
+			tr.over++
+		} else {
+			tr.over = 0
+		}
+	}
+	for k, tr := range t.work {
+		if now.Sub(tr.at) > staleAfter {
+			delete(t.work, k)
+		}
+	}
 	for k, tr := range t.ports {
 		if now.Sub(tr.at) > staleAfter {
 			delete(t.ports, k)
@@ -98,6 +143,30 @@ func (tr *track) recent(now time.Time) (n uint64) {
 		n += s.lost
 	}
 	return n
+}
+
+// Overloaded: Arbeitsschritte eines Nodes, die zweimal in Folge ihr Budget überschritten haben.
+func (t *Tracker) Overloaded(node string) (out []Work) {
+	for _, w := range t.AllWork() {
+		if w.Node == node && w.Over >= 2 {
+			out = append(out, w.Work)
+		}
+	}
+	return out
+}
+
+// AllWork liefert alle frischen Arbeitsschritte, stabil sortiert.
+func (t *Tracker) AllWork() []NodeWork {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := []NodeWork{}
+	for k, tr := range t.work {
+		if t.now().Sub(tr.at) <= staleAfter {
+			out = append(out, NodeWork{Node: k[0], Work: tr.last, Over: tr.over})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Node+out[i].Name < out[j].Node+out[j].Name })
+	return out
 }
 
 // Lost liefert die in der letzten Minute verlorenen Einheiten eines Ports; false ohne (frische) Meldung.

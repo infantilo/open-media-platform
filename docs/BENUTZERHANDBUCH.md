@@ -193,6 +193,8 @@ Nimmt ein Empfänger eine Quelle nicht an (falsches Format), ist die Leitung rot
 
 **„n verloren/min“** an einer Leitung bedeutet: Der Empfänger hat in der letzten Minute so viele Bilder oder Tonblöcke nicht bekommen oder nicht weitergeben können, auch wenn die Quelle selbst läuft. Alle Zähler je Ein- und Ausgang stehen unter `/metrics` (`omp_port_…`) und in `GET /api/v1/diag/flows`.
 
+Braucht ein Node für die Bearbeitung eines Bildes wiederholt länger als eine Bildperiode, steht an seiner Kachel **„Rechenzeit über dem Budget“** (gemessen bei Nodes mit eigener Bildbearbeitung, z. B. virtuelles Studio). Werte unter `omp_work_ms` in `/metrics`.
+
 In diesem Beispiel sind auf der Arbeitsfläche sichtbar:
 
 - **Source → Viewer** — eine Testquelle (Farbbalken + Testton), per

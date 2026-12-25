@@ -150,3 +150,89 @@ mod tests {
         assert!(t.elapsed().as_micros() < 100_000, "{:?}", t.elapsed());
     }
 }
+
+/// Klassen des Rechenzeit-Histogramms: 0,1 ms bis rund 1 s, je Klasse Faktor 4^(1/5) (≈ 1,32).
+const BUCKETS: usize = 34;
+
+fn bucket_upper_ms(i: usize) -> f64 {
+    0.1 * 2f64.powf(i as f64 * 0.4)
+}
+
+/// Rechenzeit eines Arbeitsschritts je Bild gegen sein Budget. Ein Histogramm statt Einzelwerten; jedes `work_snapshot`
+/// beginnt von vorn, die Werte gelten also für den Zeitraum seit der letzten Meldung.
+#[derive(Debug)]
+pub struct WorkStat {
+    name: &'static str,
+    budget_ms: f64,
+    counts: [AtomicU64; BUCKETS],
+    max_us: AtomicU64,
+}
+
+fn works() -> &'static Mutex<Vec<std::sync::Weak<WorkStat>>> {
+    static WORKS: OnceLock<Mutex<Vec<std::sync::Weak<WorkStat>>>> = OnceLock::new();
+    WORKS.get_or_init(Default::default)
+}
+
+pub fn register_work(name: &'static str, budget_ms: f64) -> Arc<WorkStat> {
+    let w = Arc::new(WorkStat { name, budget_ms, counts: std::array::from_fn(|_| AtomicU64::new(0)), max_us: AtomicU64::new(0) });
+    let mut list = works().lock().unwrap_or_else(|p| p.into_inner());
+    list.retain(|w| w.strong_count() > 0);
+    list.push(Arc::downgrade(&w));
+    w
+}
+
+impl WorkStat {
+    pub fn record(&self, took: std::time::Duration) {
+        let ms = took.as_secs_f64() * 1000.0;
+        let i = if ms <= 0.1 { 0 } else { (((ms / 0.1).log2() / 0.4).ceil() as usize).min(BUCKETS - 1) };
+        self.counts[i].fetch_add(1, Relaxed);
+        self.max_us.fetch_max(took.as_micros() as u64, Relaxed);
+    }
+
+    fn take(&self) -> Option<serde_json::Value> {
+        let counts: Vec<u64> = self.counts.iter().map(|c| c.swap(0, Relaxed)).collect();
+        let max = self.max_us.swap(0, Relaxed) as f64 / 1000.0;
+        let total: u64 = counts.iter().sum();
+        if total == 0 {
+            return None;
+        }
+        // Perzentil = Obergrenze der Klasse, nie über dem gemessenen Höchstwert.
+        let pct = |q: f64| {
+            let want = (total as f64 * q).ceil() as u64;
+            let mut seen = 0;
+            let i = counts.iter().position(|c| {
+                seen += c;
+                seen >= want
+            });
+            (bucket_upper_ms(i.unwrap_or(BUCKETS - 1)).min(max) * 10.0).round() / 10.0
+        };
+        Some(serde_json::json!({"name": self.name, "budgetMs": self.budget_ms, "wallP50": pct(0.5), "wallP99": pct(0.99), "wallMax": (max * 10.0).round() / 10.0}))
+    }
+}
+
+pub fn work_snapshot() -> Vec<serde_json::Value> {
+    let list = works().lock().unwrap_or_else(|p| p.into_inner());
+    list.iter().filter_map(std::sync::Weak::upgrade).filter_map(|w| w.take()).collect()
+}
+
+#[cfg(test)]
+mod work_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn percentiles_follow_the_distribution_and_reset() {
+        let w = register_work("t", 40.0);
+        for _ in 0..98 {
+            w.record(Duration::from_millis(10));
+        }
+        w.record(Duration::from_millis(90));
+        w.record(Duration::from_millis(90));
+        let v = work_snapshot().into_iter().find(|v| v["name"] == "t").unwrap();
+        let get = |k: &str| v[k].as_f64().unwrap();
+        assert!((10.0..14.0).contains(&get("wallP50")), "{v}");
+        assert!((70.0..=90.0).contains(&get("wallP99")), "{v}");
+        assert_eq!(get("wallMax"), 90.0);
+        assert!(work_snapshot().iter().all(|v| v["name"] != "t"));
+    }
+}

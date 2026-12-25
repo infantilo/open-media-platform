@@ -192,6 +192,8 @@ If a receiver does not accept a source (wrong format), the connection is red wit
 
 **“n lost/min”** on a connection means the receiver missed or could not pass on that many frames or audio blocks in the last minute, even though the source itself is running. All counters per input and output are in `/metrics` (`omp_port_…`) and `GET /api/v1/diag/flows`.
 
+If a node repeatedly needs longer than one frame period to process a frame, its tile shows **“processing time over budget”** (measured for nodes with their own picture processing, e.g. the virtual studio). Values are in `omp_work_ms` in `/metrics`.
+
 In this example the following are visible on the work area:
 
 - **Source → Viewer** — a test source (color bars + test tone) connected

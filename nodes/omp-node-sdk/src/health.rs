@@ -43,6 +43,9 @@ pub struct Status {
     /// Zähler je Ein-/Ausgang (`omp-portstat`); leer = nicht gesendet.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<serde_json::Value>,
+    /// Rechenzeit je Arbeitsschritt gegen sein Budget (`omp-portstat`); leer = nicht gesendet.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub work: Vec<serde_json::Value>,
 }
 
 /// Ein anstehendes Problem: `port` ist die ID des betroffenen Ein-/Ausgangs, leer für den ganzen Node.

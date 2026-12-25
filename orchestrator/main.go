@@ -26,6 +26,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -647,7 +648,14 @@ func main() {
 
 	store := registry.NewStore()
 	graphSvc := graph.NewService(store, is05.NewClient(nodeHTTPClient), hub, logPublisher)
-	graphSvc.SetProblems(problemTracker.Get)
+	// Probleme der Nodes, dazu die gemessene Überschreitung des Rechenzeit-Budgets (Text ohne laufende Zahlen).
+	graphSvc.SetProblems(func(id string) []problems.Problem {
+		list := problemTracker.Get(id)
+		for _, w := range portTracker.Overloaded(id) {
+			list = append(slices.Clone(list), problems.Problem{Message: fmt.Sprintf("Rechenzeit über dem Budget (%s, %.0f ms je Bild): Bilder kommen verspätet oder fehlen. Kleineres Format oder weniger Effekte wählen, Last des Hosts prüfen.", w.Name, w.BudgetMs)})
+		}
+		return list
+	})
 	graphSvc.SetLosses(portTracker.Lost)
 
 	registryClient := registry.NewClient(cfg.RegistryURL, registryHTTPClient)
