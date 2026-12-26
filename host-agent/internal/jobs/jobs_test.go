@@ -238,6 +238,14 @@ func TestCleanupStaleBeendetVerwaisteProzesse(t *testing.T) {
 	other := filepath.Join(workDir, "fremd")
 	_ = os.MkdirAll(other, 0o750)
 	_ = os.WriteFile(filepath.Join(other, "pid"), []byte(fmt.Sprint(os.Getpid())), 0o640)
+	// Der Start läuft über mehrere exec-Schritte (nice → ionice → sh), dazwischen ist /proc/<pid>/cmdline kurz leer. Erst
+	// prüfen, wenn das Skript selbst läuft (unter Last mit -race sonst gelegentlich „beendet: 0“).
+	for i := 0; i < 100; i++ {
+		if c, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); strings.HasPrefix(string(c), "/bin/sh\x00") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if n := r2.CleanupStale(); n != 1 {
 		t.Fatalf("beendet: %d", n)
 	}
