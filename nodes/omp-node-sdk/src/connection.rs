@@ -285,9 +285,44 @@ fn transport_type_response(transport_urn: &str) -> Vec<u8> {
 // selbst beantwortet (Fallback in `server.rs`, nach `extra_route`). Zustand: staged = active, `master_enable` wie gepatcht,
 // Transportparameter mit der Domain-ID (BCP-007-03), `mxl_flow_id` = `auto`.
 
-struct DefaultSenderControl;
+/// Reicht `master_enable` und `mxl_flow_id` an den Schreiber weiter (`omp_portstat::flowctl`, BCP-007-03 „Senders“).
+struct DefaultSenderControl {
+    sender_id: String,
+}
+
 impl SenderControl for DefaultSenderControl {
-    fn apply(&self, _resource: &SenderResource) {}
+    fn apply(&self, resource: &SenderResource) {
+        let Some(own) = sender_flow(&self.sender_id) else { return };
+        let target = resource
+            .transport_params
+            .first()
+            .and_then(|leg| leg.get("mxl_flow_id"))
+            .and_then(Value::as_str)
+            .filter(|id| is_mxl_uuid(id) && *id != own);
+        omp_portstat::flowctl::handle(&own).set(resource.master_enable, target);
+    }
+}
+
+fn sender_flow(sender_id: &str) -> Option<String> {
+    SENDER_FLOWS.lock().expect("lock poisoned").iter().find(|(id, _)| id == sender_id).map(|(_, f)| f.clone())
+}
+
+/// Eine vorgegebene Flow-ID, unter der in der Domain schon ein fremder Fluss liegt, ist nicht ausführbar (BCP-007-03: mit 400
+/// ablehnen) — der Schreiber würde sonst in den Fluss eines anderen schreiben.
+fn flow_id_taken(sender_id: &str, body: &[u8], domain: Option<&str>) -> bool {
+    let Some(requested) = serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|v| v.pointer("/transport_params/0/mxl_flow_id").and_then(Value::as_str).map(str::to_string))
+        .filter(|id| is_mxl_uuid(id))
+    else {
+        return false;
+    };
+    let own = sender_flow(sender_id);
+    let written = own.as_deref().and_then(|own| omp_portstat::flowctl::handle(own).target());
+    if Some(&requested) == own.as_ref() || Some(&requested) == written.as_ref() {
+        return false;
+    }
+    domain.is_some_and(|d| std::path::Path::new(d).join(format!("{requested}.mxl-flow")).exists())
 }
 
 struct DefaultSenderSdp;
@@ -311,11 +346,17 @@ pub fn register_default_sender(sender_id: &str, transport_urn: Option<&str>) {
     if v.iter().any(|(id, _)| id == sender_id) {
         return;
     }
-    v.push((sender_id.to_string(), std::sync::Arc::new(SenderConnection::new(sender_id, DefaultSenderControl, DefaultSenderSdp))));
+    let connection = SenderConnection::new(sender_id, DefaultSenderControl { sender_id: sender_id.to_string() }, DefaultSenderSdp);
+    // Der Node schreibt ab dem Start: so muss es auch `/active` sagen (IS-05 `master_enable`).
+    connection.set_initially_enabled();
+    v.push((sender_id.to_string(), std::sync::Arc::new(connection)));
 }
 
 /// Gegenstück zu [`register_default_sender`] (Sender zur Laufzeit entfernt).
 pub fn unregister_default_sender(sender_id: &str) {
+    if let Some(own) = sender_flow(sender_id) {
+        omp_portstat::flowctl::handle(&own).set(true, None);
+    }
     DEFAULT_SENDERS.lock().expect("lock poisoned").retain(|(id, _)| id != sender_id);
 }
 
@@ -837,6 +878,13 @@ impl<C: SenderControl, S: SenderSdp> SenderConnection<C, S> {
         }
     }
 
+    /// Für Sender, die schon beim Anlegen senden: `master_enable` in `staged` und `active` auf `true`.
+    fn set_initially_enabled(&self) {
+        let mut stage = self.state.lock().expect("lock poisoned");
+        stage.staged["master_enable"] = Value::Bool(true);
+        stage.active["master_enable"] = Value::Bool(true);
+    }
+
     /// Die Sender-ID — für `single/senders/`-Listing (Nachtrag 192,
     /// [`list_ids`]), das node-global ist und deshalb nicht selbst auf
     /// `sender_id` zugreifen kann.
@@ -940,6 +988,9 @@ impl<C: SenderControl, S: SenderSdp> SenderConnection<C, S> {
     /// `bulk_patch` denselben Codepfad für `POST .../bulk/senders`
     /// wiederverwenden kann statt einer zweiten PATCH-Implementierung.
     pub fn patch_staged(&self, body: &[u8]) -> (u16, &'static str, Vec<u8>) {
+        if self.transport_urn == TRANSPORT_MXL && flow_id_taken(&self.sender_id, body, std::env::var("OMP_MXL_DOMAIN").ok().as_deref()) {
+            return nmos_error(400, "mxl_flow_id is already used by another flow in this domain");
+        }
         let control = self.control.clone();
         let apply: ApplyFn = Arc::new(move |active| {
             if let Ok(resource) = serde_json::from_value::<SenderResource>(active.clone()) {
@@ -1405,6 +1456,41 @@ mod tests {
         );
     }
 
+    #[test]
+    fn default_sender_controls_its_writer() {
+        let flow = "6f0c1d9e-0000-4000-8000-0000000000c1";
+        let other = "6f0c1d9e-0000-4000-8000-0000000000c2";
+        register_default_sender("ctl-sender", None);
+        note_sender_flow("ctl-sender", Some(flow));
+        let ctl = omp_portstat::flowctl::handle(flow);
+        let base = "/x-nmos/connection/v1.2/single/senders/ctl-sender";
+        let call = |method: &str, path: &str, body: &str| {
+            let (status, _, out) = default_route(method, &format!("{base}/{path}"), body.as_bytes(), &|_, _| None).expect("route");
+            (status, serde_json::from_slice::<Value>(&out).unwrap())
+        };
+        assert_eq!(call("GET", "active", "").1["master_enable"], true, "der Schreiber läuft ab dem Start");
+
+        let now = r#""activation":{"mode":"activate_immediate"}"#;
+        assert_eq!(call("PATCH", "staged", &format!(r#"{{"master_enable":false,{now}}}"#)).0, 200);
+        assert!(!ctl.enabled());
+        assert_eq!(call("PATCH", "staged", &format!(r#"{{"master_enable":true,"transport_params":[{{"mxl_flow_id":"{other}"}}],{now}}}"#)).0, 200);
+        assert!(ctl.enabled());
+        assert_eq!(ctl.target().as_deref(), Some(other));
+        assert_eq!(call("GET", "active", "").1["transport_params"][0]["mxl_flow_id"], other);
+        assert_eq!(call("PATCH", "staged", &format!(r#"{{"transport_params":[{{"mxl_flow_id":"auto"}}],{now}}}"#)).0, 200);
+        assert_eq!(ctl.target(), None, "auto = eigene Flow-ID");
+
+        let domain = std::env::temp_dir().join(format!("omp-flowtaken-{}", std::process::id()));
+        std::fs::create_dir_all(domain.join(format!("{other}.mxl-flow"))).unwrap();
+        let body = format!(r#"{{"transport_params":[{{"mxl_flow_id":"{other}"}}]}}"#);
+        assert!(flow_id_taken("ctl-sender", body.as_bytes(), domain.to_str()), "fremder Fluss");
+        assert!(!flow_id_taken("ctl-sender", format!(r#"{{"transport_params":[{{"mxl_flow_id":"{flow}"}}]}}"#).as_bytes(), domain.to_str()));
+        std::fs::remove_dir_all(&domain).unwrap();
+
+        unregister_default_sender("ctl-sender");
+        assert!(ctl.enabled() && ctl.target().is_none());
+    }
+
     /// Normative BCP-007-03-Regel ("The literal auto is not used for this
     /// parameter", `receiver_transport_params_mxl.json`): ein Receiver
     /// MUSS `mxl_flow_id: "auto"` ablehnen, anders als beim Sender.
@@ -1802,7 +1888,7 @@ mod default_sender_tests {
         let flow = "550e8400-e29b-41d4-a716-446655440000";
         let id = "bcp-sender-1";
         note_sender_flow(id, Some(flow));
-        let conn = SenderConnection::new(id, DefaultSenderControl, DefaultSenderSdp);
+        let conn = SenderConnection::new(id, DefaultSenderControl { sender_id: id.to_string() }, DefaultSenderSdp);
         let base = format!("/x-nmos/connection/v1.1/single/senders/{id}");
         let (status, _, _) = conn.handle("GET", &format!("{base}/transportfile"), b"").unwrap();
         assert_eq!(status, 404);

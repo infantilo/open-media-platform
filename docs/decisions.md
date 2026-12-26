@@ -31351,3 +31351,17 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
 - **Verhaltensänderung:** Ein PATCH ohne `activation` merkt nur vor (IS-05). Alle eigenen Aufrufer senden `activate_immediate`.
 - **Prüfstand:** `omp-source` und `omp-viewer`, IS-05-01 (v1.2) und BCP-007-03-01 ohne Fehler; Node-API über einen lokalen
   Stellvertreter aus der Registry (Nodes sind nur Registered Mode). Nicht in der CI; nicht alle Nodetypen einzeln geprüft.
+
+## 2026-12-26: IS-05 am MXL-Sender wirkt (BCP-007-03, „Senders“)
+
+- **Befund:** `master_enable: false` und eine vorgegebene `mxl_flow_id` am MXL-Sender wurden mit 200 angenommen, der Node
+  schrieb unverändert weiter. BCP-007-03 v1.0 verlangt, dass `false` das Schreiben stoppt und `true` es startet.
+- **Geändert:** `omp_portstat::flowctl` verbindet SDK und Schreiber; alle MXL-Schreiber laufen über
+  `omp_mediaio::flowwriter::Switch`. `/active` meldet `master_enable` jetzt ab dem Start mit `true`. Eine Flow-ID, unter der in
+  der Domain schon ein fremder Fluss liegt, wird mit 400 abgelehnt.
+- **Orchestrator:** Beim Trennen bleibt ein MXL-Sender an (weitere Leser, auch ohne Kante im Graphen). Andere Sender werden nur
+  abgeschaltet, wenn kein weiterer Empfänger an ihnen hängt.
+- **Geprüft:** Unit-Tests; live mit `omp-source` (Bild und Ton): Stopp, Start, fremde Flow-ID, zurück auf `auto`, 400.
+  Nicht geprüft: die übrigen Node-Typen einzeln, ein Lauf mit Orchestrator, der AMWA-Testlauf.
+- **Grenze:** Nach einem Wechsel der Flow-ID hängen schon verbundene Empfänger am alten Fluss, bis neu verbunden wird. Die
+  Vorgabe gilt nicht über einen Neustart des Nodes hinaus.

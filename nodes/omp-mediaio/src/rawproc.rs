@@ -90,11 +90,8 @@ pub struct RawProc<P: BlockProc> {
 impl<P: BlockProc> RawProc<P> {
     /// Legt den Ausgangs-Flow an und startet den Thread. `work_name` erscheint in der Lastanzeige.
     pub fn start(ctx: Arc<MxlContext>, inputs: usize, output: Output, proc: P, work_name: &'static str) -> Result<Self, String> {
-        let writer = ctx
-            .instance()
-            .create_flow_writer(&output.flow_def, None)
-            .and_then(|(w, _, _)| w.to_samples_writer())
-            .map_err(|e| format!("Ausgang: {e}"))?;
+        let (writer, _created) =
+            crate::flowwriter::open(ctx.instance(), &output.flow_def, |w| w.to_samples_writer()).map_err(|e| format!("Ausgang: {e}"))?;
         let (tx, rx) = channel();
         let running = Arc::new(AtomicBool::new(true));
         let shared = Arc::new(Shared { inputs: Mutex::new(vec![InputStatus::default(); inputs]), ..Default::default() });
@@ -260,7 +257,7 @@ fn engine<P: BlockProc>(
     ctx: Arc<MxlContext>,
     count: usize,
     output: Output,
-    writer: mxl::SamplesWriter,
+    mut writer: crate::flowwriter::Switch<mxl::SamplesWriter>,
     mut proc: P,
     rx: Receiver<Cmd<P>>,
     running: Arc<AtomicBool>,
@@ -355,8 +352,14 @@ fn engine<P: BlockProc>(
         out.iter_mut().for_each(|c| c.fill(0.0));
         proc.process(&blocks, &mut out);
         let at = index.saturating_sub(proc.shift() as u64);
-        gaps.fill(&writer, at);
-        if let Ok(mut access) = writer.open_block(at, BLOCK) {
+        let current = writer.writer().map(|(w, replaced)| {
+            if replaced {
+                gaps = Default::default();
+            }
+            gaps.fill(w, at);
+            w
+        });
+        if let Some(Ok(mut access)) = current.map(|w| w.open_block(at, BLOCK)) {
             for (k, ch) in out.iter().enumerate() {
                 let Ok((a, b)) = access.channel_data_mut(k) else { continue };
                 for (dst, v) in a.chunks_exact_mut(4).chain(b.chunks_exact_mut(4)).zip(ch) {

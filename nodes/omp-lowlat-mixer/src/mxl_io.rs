@@ -233,7 +233,7 @@ fn poll_loop(ctx: Arc<MxlContext>, slots: Vec<Arc<InSlot>>, block: usize, shutdo
 
 /// Ausgang eines Busses.
 pub struct MxlOut {
-    writer: mxl::SamplesWriter,
+    writer: omp_mediaio::flowwriter::Switch<mxl::SamplesWriter>,
     block: usize,
     last_end: Option<u64>,
     gaps: omp_mediaio::gapfill::SampleGaps,
@@ -246,8 +246,7 @@ pub struct MxlOut {
 impl MxlOut {
     pub fn new(ctx: &MxlContext, flow_id: &str, label: &str, block: usize) -> Result<Self, String> {
         let def = audio_flow_def(flow_id, label, RATE as u32, 2);
-        let (writer, _cfg, _created) = ctx.instance().create_flow_writer(&def, None).map_err(|e| format!("create_flow_writer: {e:?}"))?;
-        let writer = writer.to_samples_writer().map_err(|e| format!("to_samples_writer: {e:?}"))?;
+        let (writer, _created) = omp_mediaio::flowwriter::open(ctx.instance(), &def, |w| w.to_samples_writer()).map_err(|e| format!("create_flow_writer: {e:?}"))?;
         Ok(Self { writer, block, gaps: Default::default(), last_end: None, flowed: Arc::new(AtomicBool::new(false)), resyncs: 0, stretched: 0, scratch: [vec![0.0; block + 2], vec![0.0; block + 2]] })
     }
 
@@ -280,8 +279,15 @@ impl MxlOut {
             stretch(&r[..n], n, &mut self.scratch[1], n_out, 1);
             (&self.scratch[0][..n_out], &self.scratch[1][..n_out])
         };
-        self.gaps.fill(&self.writer, end.saturating_sub(n_out as u64));
-        match self.writer.open_samples(end, n_out) {
+        let Some((writer, replaced)) = self.writer.writer() else {
+            self.last_end = None;
+            return;
+        };
+        if replaced {
+            self.gaps = Default::default();
+        }
+        self.gaps.fill(writer, end.saturating_sub(n_out as u64));
+        match writer.open_samples(end, n_out) {
             Ok(mut acc) => {
                 for (c, src) in [a, b].iter().enumerate().take(acc.channels().min(2)) {
                     if let Ok((d1, d2)) = acc.channel_data_mut(c) {

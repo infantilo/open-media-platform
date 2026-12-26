@@ -740,7 +740,7 @@ func (s *Service) Connect(ctx context.Context, fromSender, toReceiver string) er
 
 // Disconnect trennt receiverID — der IS-05-PATCH hinter DELETE
 // /api/v1/graph/edges/<id>. Schaltet (best-effort, siehe Connect) auch
-// den zuvor verbundenen Sender wieder ab.
+// den zuvor verbundenen Sender wieder ab, s. mayDisableSender.
 func (s *Service) Disconnect(ctx context.Context, receiverID string) error {
 	// S. Connect-Kommentar zum selben tracing.Ensure-Aufruf.
 	ctx = tracing.Ensure(ctx)
@@ -764,7 +764,7 @@ func (s *Service) Disconnect(ctx context.Context, receiverID string) error {
 		return err
 	}
 
-	if previousSenderID != "" {
+	if previousSenderID != "" && s.mayDisableSender(views, previousSenderID, receiverID) {
 		if senderNode, ok := findNodeByPort(views, previousSenderID); ok && senderNode.APIBaseURL != "" {
 			if err := s.is05.PatchSenderStaged(ctx, senderNode.ConnectionAPIs(previousSenderID), previousSenderID, false); err != nil {
 				slog.Warn("is05 PatchSenderStaged failed on disconnect (node may not implement a sender-side connection API)",
@@ -780,6 +780,25 @@ func (s *Service) Disconnect(ctx context.Context, receiverID string) error {
 	s.forget(views, receiverID)
 	s.publish("edge.removed", receiverID)
 	return nil
+}
+
+// mayDisableSender: `master_enable` false stoppt den Sender wirklich (BCP-007-03 für MXL). Ein MXL-Sender bedient beliebig
+// viele Leser, auch solche ohne Kante im Graphen (Multiviewer-Parameter, Aufzeichnung, Prüfaufträge), er bleibt deshalb an.
+// Andere Sender nur abschalten, wenn kein weiterer Empfänger an ihnen hängt.
+func (s *Service) mayDisableSender(views []registry.NodeView, senderID, leavingReceiverID string) bool {
+	for _, v := range views {
+		for _, sd := range v.Senders {
+			if sd.ID == senderID && sd.Transport == transportMXL {
+				return false
+			}
+		}
+		for _, r := range v.Receivers {
+			if edge, ok := s.lookupEdge(r.ID); ok && r.ID != leavingReceiverID && edge.FromSender == senderID {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // buildEdgesMap fragt für jeden Receiver jeder erreichbaren Node den

@@ -2,6 +2,8 @@
 //! zählen, das Node-SDK sendet den Stand im Health-Ereignis — kein Node muss dafür etwas tun. Nur Atomics auf dem
 //! Medienpfad; Zähler laufen seit Prozessstart, ausgewertet wird der Zuwachs.
 
+pub mod flowctl;
+
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock};

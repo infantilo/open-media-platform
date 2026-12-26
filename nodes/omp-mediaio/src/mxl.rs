@@ -1301,7 +1301,7 @@ fn write_loop(
     mut time_note: TimeNote,
     frame_hook: &Arc<Mutex<Option<FrameHook>>>,
     context: &Arc<MxlContext>,
-    grain_writer: crate::flowwriter::Gated<mxl::GrainWriter>,
+    mut grain_writer: crate::flowwriter::Switch<mxl::GrainWriter>,
     grain_rate: &mxl_sys::Rational,
     app_sink: &gst_app::AppSink,
     running: &Arc<AtomicBool>,
@@ -1327,7 +1327,13 @@ fn write_loop(
     let period = std::time::Duration::from_nanos(1_000_000_000u64 * grain_rate.denominator.max(1) as u64 / grain_rate.numerator.max(1) as u64);
     let mut gaps = crate::gapfill::GrainGaps::default();
     let mut publish = |index: u64, pts: Option<gst::ClockTime>, data: &[u8]| {
-        let written = gaps.write(&grain_writer, index, |payload| {
+        let Some((writer, replaced)) = grain_writer.writer() else {
+            return;
+        };
+        if replaced {
+            gaps = Default::default();
+        }
+        let written = gaps.write(writer, index, |payload| {
             match ayuv_width {
                 Some(width) => crate::v210::from_ayuv(data, payload, width),
                 None => {
@@ -1599,12 +1605,18 @@ impl MxlVideoOutput {
         let valve = self.valve.clone();
         let running = self.running.clone();
         let parked = self.gate_parked.clone();
+        let ctl = omp_portstat::flowctl::handle(flow_id);
         thread::spawn(move || {
             let mut idle_since: Option<u64> = None;
             let mut last_pulse = std::time::Instant::now();
             let mut pulse_open_until: Option<std::time::Instant> = None;
             while running.load(Ordering::Relaxed) {
                 thread::sleep(GATE_POLL);
+                if ctl.target().is_some() {
+                    parked.store(false, Ordering::Relaxed);
+                    valve.set_property("drop", false);
+                    continue;
+                }
                 let Ok(info) = reader.get_runtime_info() else { continue };
                 let now = context.instance.get_time();
                 let fresh = now.saturating_sub(info.lastReadTime) < GATE_CONSUMER_FRESH_NS;
@@ -1967,7 +1979,7 @@ fn write_audio_loop(
     port: &omp_portstat::PortStat,
     mut time_note: TimeNote,
     context: &Arc<MxlContext>,
-    samples_writer: crate::flowwriter::Gated<mxl::SamplesWriter>,
+    mut samples_writer: crate::flowwriter::Switch<mxl::SamplesWriter>,
     sample_rate: &mxl_sys::Rational,
     batch_size: u64,
     channels: usize,
@@ -2053,8 +2065,16 @@ fn write_audio_loop(
                 eprintln!("MXLDBG audio batch n={n} (soll {batch_size}) index-Sprung={jump:?} pts={:?}", buffer.pts());
             }
         }
-        gaps.fill(&samples_writer, this_index);
-        match samples_writer.open_block(this_index, batch_size as usize) {
+        let Some((writer, replaced)) = samples_writer.writer() else {
+            // Angehalten (IS-05): Daten verwerfen, die Zeitbasis läuft weiter.
+            last_written = Some(this_index);
+            continue;
+        };
+        if replaced {
+            gaps = Default::default();
+        }
+        gaps.fill(writer, this_index);
+        match writer.open_block(this_index, batch_size as usize) {
             Ok(mut access) => {
                 for channel in 0..access.channels().min(channels) {
                     let Ok((dst_1, dst_2)) = access.channel_data_mut(channel) else {
@@ -4431,7 +4451,7 @@ pub(crate) fn data_flow_def(flow_id: &str, label: &str, group: &str, rate_num: u
 /// MXL-TAI-Zeit. Die Aufrufer (z. B. `omp-scte35`) bilden die Grain-Nutzlast selbst.
 pub struct MxlDataOutput {
     context: Arc<MxlContext>,
-    writer: Mutex<(crate::flowwriter::Gated<mxl::GrainWriter>, crate::gapfill::GrainGaps)>,
+    writer: Mutex<(crate::flowwriter::Switch<mxl::GrainWriter>, crate::gapfill::GrainGaps)>,
     rate: mxl_sys::Rational,
     flow_id: String,
 }
@@ -4493,6 +4513,12 @@ impl MxlDataOutput {
     pub fn write_grain(&self, index: u64, payload: &[u8]) -> Result<(), String> {
         let mut guard = self.writer.lock().map_err(|_| "Schreiber vergiftet".to_string())?;
         let (writer, gaps) = &mut *guard;
+        let Some((writer, replaced)) = writer.writer() else {
+            return Ok(());
+        };
+        if replaced {
+            *gaps = Default::default();
+        }
         let mut too_large = None;
         gaps.write(writer, index, |buf| {
             if payload.len() > buf.len() {

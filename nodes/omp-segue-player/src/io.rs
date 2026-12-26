@@ -16,7 +16,7 @@ pub const OUT_LAG_NS: u64 = 30_000_000;
 
 pub struct MxlOut {
     ctx: Arc<MxlContext>,
-    writer: Mutex<(mxl::SamplesWriter, omp_mediaio::gapfill::SampleGaps)>,
+    writer: Mutex<(omp_mediaio::flowwriter::Switch<mxl::SamplesWriter>, omp_mediaio::gapfill::SampleGaps)>,
     flowed: AtomicBool,
 }
 
@@ -24,8 +24,7 @@ impl MxlOut {
     pub fn new(domain: &str, flow_id: &str, label: &str) -> Result<Arc<Self>, String> {
         let ctx = Arc::new(MxlContext::new(domain)?);
         let def = audio_flow_def(flow_id, label, SR, CH as u32);
-        let (writer, _cfg, _created) = ctx.instance().create_flow_writer(&def, None).map_err(|e| format!("create_flow_writer(audio): {e}"))?;
-        let writer = writer.to_samples_writer().map_err(|e| format!("to_samples_writer: {e}"))?;
+        let (writer, _created) = omp_mediaio::flowwriter::open(ctx.instance(), &def, |w| w.to_samples_writer()).map_err(|e| format!("create_flow_writer(audio): {e}"))?;
         Ok(Arc::new(Self { ctx, writer: Mutex::new((writer, Default::default())), flowed: AtomicBool::new(false) }))
     }
 
@@ -50,6 +49,10 @@ impl MxlOut {
     pub fn write(&self, block: &[f32], first_index: u64) -> Result<(), String> {
         let mut guard = self.writer.lock().expect("lock poisoned");
         let (writer, gaps) = &mut *guard;
+        let Some((writer, replaced)) = writer.writer() else { return Ok(()) };
+        if replaced {
+            *gaps = Default::default();
+        }
         gaps.fill(writer, first_index);
         let mut access = writer.open_block(first_index, BLOCK).map_err(|e| format!("open_samples {first_index}: {e}"))?;
         for channel in 0..access.channels().min(CH) {

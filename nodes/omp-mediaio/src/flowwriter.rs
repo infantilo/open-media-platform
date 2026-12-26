@@ -7,8 +7,10 @@
 
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use omp_portstat::flowctl::FlowCtl;
 
 static GATE: Mutex<()> = Mutex::new(());
 
@@ -30,9 +32,68 @@ impl<T> Drop for Gated<T> {
     }
 }
 
+/// Der Schreiber eines Ausgangs, steuerbar über IS-05 (`omp_portstat::flowctl`): angehalten liefert [`Switch::writer`] nichts, bei
+/// vorgegebener Flow-ID wird der Fluss dorthin verlegt (gleiche Beschreibung, andere `id`).
+pub struct Switch<T> {
+    /// `None` nur, wenn das Neuöffnen gescheitert ist.
+    writer: Option<Gated<T>>,
+    ctl: Arc<FlowCtl>,
+    generation: u64,
+    instance: mxl::MxlInstance,
+    def: String,
+    convert: fn(mxl::FlowWriter) -> mxl::Result<T>,
+}
+
+impl<T> Switch<T> {
+    /// Vor jedem Schreiben aufrufen. `None` = angehalten. Der zweite Wert ist `true`, wenn der Schreiber neu ist: dann muss der
+    /// Aufrufer seinen Lückenfüller zurücksetzen (er zeigt in den alten Speicher).
+    pub fn writer(&mut self) -> Option<(&T, bool)> {
+        if !self.ctl.enabled() {
+            return None;
+        }
+        let mut replaced = false;
+        let generation = self.ctl.generation();
+        if generation != self.generation {
+            self.generation = generation;
+            replaced = true;
+            // Erst freigeben: der alte Fluss verschwindet, bevor der neue entsteht.
+            self.writer = None;
+            let def = match self.ctl.target() {
+                Some(id) => with_id(&self.def, &id),
+                None => self.def.clone(),
+            };
+            match open_gated(&self.instance, &def, self.convert) {
+                Ok((writer, _)) => self.writer = Some(writer),
+                Err(e) => eprintln!("omp-mediaio(mxl): Fluss nach IS-05-Vorgabe nicht zu öffnen: {e}"),
+            }
+        }
+        self.writer.as_ref().map(|w| (&**w, replaced))
+    }
+}
+
+fn with_id(def: &str, id: &str) -> String {
+    match serde_json::from_str::<serde_json::Value>(def) {
+        Ok(mut v) => {
+            v["id"] = id.into();
+            v.to_string()
+        }
+        Err(_) => def.to_string(),
+    }
+}
+
 /// Fluss öffnen oder anlegen; der zweite Wert sagt, ob er neu ist. Bei einem Fehler noch vier Versuche: ein anderer Prozess (alte
 /// Instanz beim Neustart) kann denselben Fluss gerade freigeben.
-pub fn open<T>(instance: &mxl::MxlInstance, def: &str, convert: impl Fn(mxl::FlowWriter) -> mxl::Result<T>) -> mxl::Result<(Gated<T>, bool)> {
+pub fn open<T>(instance: &mxl::MxlInstance, def: &str, convert: fn(mxl::FlowWriter) -> mxl::Result<T>) -> mxl::Result<(Switch<T>, bool)> {
+    let own = serde_json::from_str::<serde_json::Value>(def).ok().and_then(|v| v["id"].as_str().map(str::to_string)).unwrap_or_default();
+    let ctl = omp_portstat::flowctl::handle(&own);
+    // Ein schon vorgegebenes Ziel (Ausgang wird neu aufgebaut) gilt auch für den neuen Schreiber.
+    let generation = ctl.generation();
+    let target = ctl.target().map(|id| with_id(def, &id));
+    let (writer, created) = open_gated(instance, target.as_deref().unwrap_or(def), convert)?;
+    Ok((Switch { writer: Some(writer), ctl, generation, instance: instance.clone(), def: def.to_string(), convert }, created))
+}
+
+fn open_gated<T>(instance: &mxl::MxlInstance, def: &str, convert: fn(mxl::FlowWriter) -> mxl::Result<T>) -> mxl::Result<(Gated<T>, bool)> {
     let mut tries = 0;
     loop {
         let result = {

@@ -70,7 +70,7 @@ pub struct RawAudioMatrix {
 
 struct Writer {
     info: OutputInfo,
-    writer: mxl::SamplesWriter,
+    writer: crate::flowwriter::Switch<mxl::SamplesWriter>,
     gaps: crate::gapfill::SampleGaps,
 }
 
@@ -254,8 +254,12 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
         let mut wrote = false;
         let mut over = false;
         for (w, op) in writers.iter_mut().zip(plan.outputs.iter()) {
-            w.gaps.fill(&w.writer, index);
-            let Ok(mut access) = w.writer.open_block(index, AUDIO_BATCH) else { continue };
+            let Some((writer, replaced)) = w.writer.writer() else { continue };
+            if replaced {
+                w.gaps = Default::default();
+            }
+            w.gaps.fill(writer, index);
+            let Ok(mut access) = writer.open_block(index, AUDIO_BATCH) else { continue };
             let wanted = config.outputs.iter().find(|p| p.id == op.id).map_or(0, |p| delay_samples(p.delay_ms, rate));
             for (k, ch) in op.channels.iter().enumerate() {
                 let Ok(dst) = access.channel_data_mut(k) else { continue };
@@ -320,7 +324,7 @@ fn apply_config(new: &Config, writers: &mut Vec<Writer>, out_ctx: &Arc<MxlContex
         }
         let info = OutputInfo { port_id: port.id.clone(), flow_id: new_flow_id(), name: port.name.clone(), channels: port.channels.len() };
         let def = output_def(&info, port, rate, prefix);
-        let created = out_ctx.instance().create_flow_writer(&def, None).and_then(|(w, _, _)| w.to_samples_writer());
+        let created = crate::flowwriter::open(out_ctx.instance(), &def, |w| w.to_samples_writer()).map(|(w, _)| w);
         match created {
             Ok(writer) => next.push(Writer { info, writer, gaps: Default::default() }),
             Err(e) => {

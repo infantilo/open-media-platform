@@ -428,6 +428,34 @@ func TestServiceDisconnectAlsoDisablesPreviousSender(t *testing.T) {
 	}
 }
 
+// Ein MXL-Sender bedient weitere Leser und bleibt an; ein anderer Sender bleibt an, solange noch ein Empfänger dranhängt.
+func TestServiceDisconnectKeepsSharedSenderRunning(t *testing.T) {
+	for name, views := range map[string][]registry.NodeView{
+		"mxl": {
+			{ID: "node-A", APIBaseURL: "http://a", Senders: []registry.SenderView{{ID: "send-A", Transport: transportMXL}}},
+			{ID: "node-B", APIBaseURL: "http://b", Receivers: []registry.ReceiverView{{ID: "recv-B"}}},
+		},
+		"second receiver": {
+			{ID: "node-A", APIBaseURL: "http://a", Senders: []registry.SenderView{{ID: "send-A"}}},
+			{ID: "node-B", APIBaseURL: "http://b", Receivers: []registry.ReceiverView{{ID: "recv-B"}, {ID: "recv-C"}}},
+		},
+	} {
+		client := newFakeIS05Client()
+		for _, r := range views[1].Receivers {
+			client.active[r.ID] = is05.ActiveResource{SenderID: strPtr("send-A"), MasterEnable: true}
+		}
+		svc := NewService(fakeNodeLister{views}, client, nil, nil)
+		svc.reconcileOnce(context.Background())
+
+		if err := svc.Disconnect(context.Background(), "recv-B"); err != nil {
+			t.Fatalf("%s: Disconnect() error = %v", name, err)
+		}
+		if _, patched := client.senderPatched["send-A"]; patched {
+			t.Errorf("%s: sender was disabled although it is still needed", name)
+		}
+	}
+}
+
 // fakeEventPublisher ist ein Test-Double für EventPublisher, das nur die
 // Typen der empfangenen Events sammelt.
 type fakeEventPublisher struct{ types []string }
