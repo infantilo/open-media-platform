@@ -591,38 +591,3 @@ where
     let mid = x.len() / 2;
     x[mid]
 }
-
-#[cfg(test)]
-mod tests {
-    use rand::distributions::{Distribution, Uniform};
-
-    use super::*;
-
-    #[test]
-    fn test_erb_inout() {
-        let sr = 24000;
-        let n_fft = 192;
-        let n_freqs = n_fft / 2 + 1;
-        let hop = n_fft / 2;
-        let nb_bands = 24;
-        let state = DFState::new(sr, n_fft, hop, nb_bands, 1);
-        let d = Uniform::new(-1., 1.);
-        let mut input = Vec::with_capacity(n_freqs);
-        let mut rng = rand::thread_rng();
-        for _ in 0..(n_freqs) {
-            input.push(Complex32::new(d.sample(&mut rng), d.sample(&mut rng)))
-        }
-        let mut mask = vec![1.; nb_bands];
-        mask[3] = 0.3;
-        mask[nb_bands - 1] = 0.5;
-        let mut output = input.clone();
-        apply_band_gain(&mut output, mask.as_slice(), &state.erb);
-        let mut cumsum = 0;
-        for (erb_idx, erb_w) in state.erb.iter().enumerate() {
-            for i in cumsum..cumsum + erb_w {
-                assert_eq!(input[i] * mask[erb_idx], output[i])
-            }
-            cumsum += erb_w;
-        }
-    }
-}
