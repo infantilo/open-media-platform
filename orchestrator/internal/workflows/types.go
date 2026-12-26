@@ -317,6 +317,12 @@ type Settings struct {
 	// Scheibe: Audio-/Daten-Pfade sind laut Plan D8 Teil 4 (§15.1 Punkt 5:
 	// "kein Kopieren des Video-Frame-Budgets").
 	TargetLatencyFrames uint32 `json:"targetLatencyFrames,omitempty"`
+	// SyncDelayMs (Kap. 129): gemeinsame Latenz D für den Bild/Ton-Gleichlauf in ms, 0 = aus (s. syncdelay.go).
+	SyncDelayMs uint32 `json:"syncDelayMs,omitempty"`
+	// SyncDelayFixed: D gilt fest — ein zu später Eingang verschiebt nicht alles, sondern wird gemeldet.
+	SyncDelayFixed bool `json:"syncDelayFixed,omitempty"`
+	// SyncOutputMs: feste Untergrenze der Latenz an den Ausgängen (Ende der Kette), 0 = nur Bild/Ton gleich lang.
+	SyncOutputMs uint32 `json:"syncOutputMs,omitempty"`
 }
 
 // ScheduleKind unterscheidet einmalige von wiederkehrenden Zeitplänen
@@ -579,6 +585,8 @@ type Workflow struct {
 	MissingRoles []string `json:"missingRoles,omitempty"`
 	// OwnDomain: Name der eigenen MXL-Domain (nur abgeschottet), beim Lesen berechnet, für die Domain-Ansicht.
 	OwnDomain string `json:"ownDomain,omitempty"`
+	// SyncWarnings: Warnungen des Latenzausgleichs (Kap. 129), beim Abruf ergänzt, nicht gespeichert.
+	SyncWarnings []string `json:"syncWarnings,omitempty"`
 }
 
 // fillDerived setzt die beim Lesen berechneten Felder.

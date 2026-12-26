@@ -41,7 +41,8 @@ func (s *Service) withRoleHooks(base map[string]string, def Definition, role Rol
 	s.extMu.RLock()
 	hooks := append([]RoleEnvHook(nil), s.envHooks...)
 	s.extMu.RUnlock()
-	var add map[string]string
+	// Latenzausgleich (Kap. 129): hier, damit jeder Startweg (Start, Neustart, Umzug, Host-Ausfall) ihn mitgibt.
+	add := syncEnv(def, role.NodeType)
 	for _, h := range hooks {
 		for k, v := range h(def, role) {
 			if add == nil {

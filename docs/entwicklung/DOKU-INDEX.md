@@ -130,6 +130,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8017 Kapitel 126: Eingaben prüfen (Issue #37, Nutzerauftrag 2026-12-23,
 8037 Kapitel 127: TV- und Radio-Automation — Audit, Parallelkanal, Pullliste, Radio-Meldungen
 8072 Kapitel 128 — Messtechnik und Fehleranalyse (ab 2026-12-25)
+8109 Kapitel 129 — Latenzausgleich Bild/Ton, abschaltbar
 
 ## ARCHITECTURE.md
 

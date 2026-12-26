@@ -8105,3 +8105,33 @@ Arbeitsregeln: nicht Gemessenes ist nie „grün“; kein Node drosselt, ohne es
 - [ ] 6.6 Mehrere Rechner und 2110 — nicht gebaut: braucht eine echte Gegenstelle
 - [ ] Stufe 2: überall gleich zählen  - [ ] Stufe 3: „Warum?“, Störungsfälle, Übergabe  - [ ] Stufe 4: Zeit und Vergleich
 - [ ] Stufe 5: Inhalt messen  - [ ] Stufe 6: Vorausschauen
+
+## Kapitel 129 — Latenzausgleich Bild/Ton, abschaltbar (Nutzerauftrag 2026-12-26, **gebaut, live geprüft mit 640×480/25 auf einem Rechner**)
+
+Anlass: Quellen desselben Ereignisses nehmen verschieden lange Wege und kommen an Bild- und Tonmischer unterschiedlich spät an.
+Prinzip: Ursprungszeit durchreichen, alle Eingänge auf eine gemeinsame Latenz D legen (ST 2110-10 Link Offset, AMWA MS-04 3.3).
+**Standard aus**, ohne die Einstellung bleibt das Verhalten unverändert.
+
+- Workflow-Einstellungen `syncDelayMs` (20–800), `syncDelayFixed`, `syncOutputMs`; `orchestrator/internal/workflows/syncdelay.go`.
+- Mischer: `setInputLatency {ms, fixed, managed}`, `inputOverrunMs`; Warnung und Alarm `sync-delay-overrun` nach drei Runden.
+- Nodes mit Bild- und Ton-Eingang: `OMP_SYNC_ALIGN=1` (eine Leselatenz für den ganzen Prozess), Ausgänge zusätzlich
+  `OMP_SYNC_OUTPUT_MS`. Failover-Umschalter holt dann erst zum Zeitstempel ab. Playout-Puffer ordnet schon nach Ursprungszeit.
+- Tonmischer: `channel.<id>.setInputOffset {ms}` zieht die Laufzeit einer externen Strecke ab.
+
+Live belegt: beide Mischer 80 ms je Eingang; Umgebung nur an den Ausgängen; Überschreitung per Abzug 300 ms gemeldet und wieder
+verschwunden; D nach Mischer-Neustart wieder da; Ausschalten im Betrieb; Failover (TV) mit Option stabil; Formular im Browser.
+
+**Marker-Messung** (Quelle mit Bild-/Ton-Marker, Ton direkt, Bild wahlweise über Scaler mit 4 Bildern Ausgabeverzögerung;
++ = Ton früh):
+
+| Messort | ohne, direkt | ohne, Umweg | mit, direkt | mit, Umweg |
+|---|---|---|---|---|
+| Ausgänge beider Mischer, abzüglich Quelle im selben Lauf, D = 400 | +50 ms | +290 ms | 0 / −40 ms | 0 / −40 ms |
+| Contribution-Ausgang (SRT), ohne Abzug der Quelle (5–52 ms) | +46 ms | +270 ms | +30 ms | +13 ms |
+
+Der Rest von genau einem Bild an den Mischern wechselt je Mischerstart, auch im direkten Fall: Das Ausgaberaster des
+Bildmischers liegt nicht fest auf dem MXL-Raster (−40 ms = Ton spät, R 37 erlaubt am Ausgang 60 ms). Nicht behoben.
+
+Offen: Streaming-, 2110- und SDI-Ausgang nicht live geprüft, 50p/1080p, mehrere Rechner; AES67 stempelt weiter nach Ankunft; 2110 ohne `TSMODE`/`TSDELAY`; kein Einmess-Assistent.
+Beobachtet, nicht untersucht: der Failover-Umschalter (TV) meldet auf dem Entwicklungsrechner auch **ohne** die Option
+vereinzelt kurze Signalaussetzer (`okMs` springt zurück).

@@ -900,6 +900,10 @@ pub struct ChannelShared {
     pub open_from: AtomicU64,
     /// Vorgegebene Mindest-Leselatenz (ns, Kap. 127); 0 = keine.
     pub min_latency_ns: AtomicU64,
+    /// Die Vorgabe ist der feste Wert statt der Untergrenze (Kap. 129).
+    pub latency_fixed: std::sync::atomic::AtomicBool,
+    /// Etikett-Abzug (ns, Kap. 129): um so viel ist der Ton zu spät gestempelt, z. B. Rückweg eines externen Effektgeräts.
+    pub offset_ns: AtomicU64,
     /// Aux-Sends dieses Kanals (Schlüssel = Aux-ID).
     sends: std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<SendShared>>>,
 }
@@ -1075,6 +1079,8 @@ impl ChannelShared {
 
     pub fn steer(&self, g: &omp_mediaio::mxl::GateStats) {
         g.min_ns.store(self.min_latency_ns.load(Ordering::Relaxed), Ordering::Relaxed);
+        g.fixed.store(self.latency_fixed.load(Ordering::Relaxed), Ordering::Relaxed);
+        g.offset_ns.store(self.offset_ns.load(Ordering::Relaxed), Ordering::Relaxed);
         g.idle.store(!self.afv_is_open(), Ordering::Relaxed);
     }
 
@@ -1100,6 +1106,8 @@ impl ChannelShared {
             limit_at: AtomicU64::new(0),
             open_from: AtomicU64::new(0),
             min_latency_ns: AtomicU64::new(0),
+            latency_fixed: Default::default(),
+            offset_ns: AtomicU64::new(0),
             sends: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
     }

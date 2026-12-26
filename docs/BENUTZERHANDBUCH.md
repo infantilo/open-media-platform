@@ -842,6 +842,42 @@ auszurechnen.
 
 **Zeitstempel und Ton:** Ausgeglichene Bilder behalten ihren Zeitstempel und werden nur später bereitgestellt. Der Orchestrator wählt vorrangig eine Rolle, die Bild **und** Ton zurückhält (**A/V-Delay**, **Playout-Puffer**). Gibt es auf dem Weg nur Rollen, die allein das Bild verzögern (Scaler, Bildmischer), warnt die Start-Vorschau: Der Ton wird dort nicht mitverzögert. Tonwege, die getrennt neben dem Bildweg laufen, plant der Orchestrator nicht mit.
 
+### 4.3 Latenzausgleich Bild/Ton (gemeinsame Latenz)
+
+Nehmen mehrere Kameras und Mikrofone verschieden lange Wege (z. B. eine Kamera
+über das virtuelle Studio), kommen ihre Signale verschieden spät an den
+Mischern an. Der Latenzausgleich lässt alle gleich spät erscheinen. Er ist
+**aus**, solange das Feld leer ist; dann verhält sich alles wie bisher.
+
+Im Workflow-Formular unter **Latenzausgleich Bild/Ton**:
+
+| Feld | Bedeutung |
+|---|---|
+| Gemeinsame Latenz an den Mischern (ms) | 20–800. Bild- und Tonmischer geben jede Quelle genau so spät aus (mindestens), gerechnet ab ihrem Zeitstempel. Richtwert zum Anfangen: 80 bei 50 Bildern/s; in den Mischern unter „inputDelays“ prüfen. |
+| Fest halten | Ohne Haken wächst die Latenz eines zu langsamen Eingangs allein weiter (kein Ruckler, aber er läuft gegen die anderen versetzt). Mit Haken bleibt der Wert: der zu späte Eingang stockt, alle anderen bleiben richtig. |
+| Mindestlatenz an den Ausgängen (ms) | optional; Untergrenze für Recorder, Streaming-, Contribution-, SDI- und 2110-Ausgang. |
+
+Kommt ein Eingang dauerhaft später als eingestellt, erscheint nach etwa 15 s
+ein Alarm (Alarmseite; Art `sync-delay-overrun` für Webhook und E-Mail).
+
+**Was ausgeglichen wird:** Bild- und Tonmischer sowie alle Nodes des Workflows,
+die Bild und Ton zusammen empfangen: Failover-Umschalter, Playout-Puffer,
+Channel-Player, Viewer, Multiviewer (frei belegbar), WebRTC-Monitor, eigene
+GStreamer-Funktion (`omp-gst`), Recorder, TAMS-Writer, Streaming-,
+Contribution-, SDI- und ST-2110-Ausgang. Änderungen an den Mischern wirken
+sofort, an den übrigen Nodes erst nach Neustart des Workflows.
+
+**Externes Gerät (z. B. Hall außerhalb der Plattform):** Kommt Ton von dort
+zurück, trägt er einen um die Laufzeit zu späten Zeitstempel. Die Laufzeit am
+betroffenen Kanal des Tonmischers eintragen (**Mehr… → DELAY → Externe
+Laufzeit**, 0–500 ms). Sie wird nicht selbst gemessen.
+
+**Grenzen:** Die Lage wird über Zeitstempel bestimmt, nicht über den Inhalt.
+Quellen ohne verlässlichen Zeitstempel (SDI-Karte, SRT, AES67 ohne eigene
+Kennzeichnung) stimmen erst nach Eintragen ihres Versatzes. Die eigene Stimme
+im Kopfhörer gehört nicht in den Programmweg, sondern auf den Studio-Mischer
+mit niedriger Latenz.
+
 ## 5. Scheduler
 
 Der Reiter **Scheduler** zeigt für jeden Workflow eine eigene Zeile auf

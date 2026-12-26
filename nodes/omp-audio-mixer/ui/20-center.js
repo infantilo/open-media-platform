@@ -399,7 +399,10 @@ class CenterControl {
       for (const [t, ms] of [["0", 0], [T("x.m1f"), -20], [T("x.p1f"), 20], ["+10 ms", 10], ["+100 ms", 100]]) {
         quick.append(h("button", { class: "tog", type: "button", text: t, onclick: () => { const ch = this.cur(); if (!ch) return; ch.proc.delayMs = ms === 0 ? 0 : clamp(ch.proc.delayMs + ms, 0, 2000); send(ch); this.refresh(); } }));
       }
-      root.append(this.section(T("am2.9e0422"), g, quick));
+      const og = this.grid();
+      this.slider({ label: T("am2.offset"), min: 0, max: 500, step: 0.5, def: 0, unit: "ms", get: (ch) => ch.inputOffsetMs || 0, set: (ch, v) => { ch.inputOffsetMs = v; app.sendCh(ch.id, "setInputOffset", { ms: v }, "offset"); } }, og);
+      og.title = T("am2.offsetHint");
+      root.append(this.section(T("am2.9e0422"), g, quick), this.section(T("am2.offsetTitle"), og));
       return root;
     });
   }

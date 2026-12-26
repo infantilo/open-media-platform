@@ -139,6 +139,8 @@ pub struct LatencyTracker {
     /// Verkleinern ohne Schonfrist: der Eingang wird gerade nicht gezeigt, ein ausgelassenes Bild sieht niemand (Kap. 127).
     pub unseen: bool,
     steady: bool,
+    /// Feste Latenz (gemeinsames D, Kap. 129): weder wachsen noch sinken, Verspätung nur melden.
+    fixed: bool,
 }
 
 /// Anfangsreserve eines Lesers mit fester Latenz: ein Bild bei 25/s.
@@ -192,12 +194,34 @@ impl LatencyTracker {
             effective_ns: 0,
             unseen: false,
             steady: false,
+            fixed: false,
         }
     }
 
     pub fn with_slack(mut self, slack_ns: u64) -> Self {
         self.slack_ns = slack_ns;
         self
+    }
+
+    /// Feste Latenz (Kap. 129): die Vorgabe aus [`Self::set_min_ns`] ist dann der genaue Wert. Er wächst nicht, wenn ein
+    /// Eingang zu spät kommt; das zeigt nur [`Self::needed_ns`].
+    pub fn set_fixed(&mut self, fixed: bool) {
+        if fixed && !self.fixed {
+            self.latency_periods = self.min_periods;
+            self.comfortable_streak = 0;
+        }
+        self.fixed = fixed;
+    }
+
+    /// Latenz, die dieser Eingang braucht (ns). Fest: aus den letzten Beobachtungen, nach derselben Regel wie beim Wachsen
+    /// (erst ab `grow_hits` Verspätungen); sonst die eigene Latenz.
+    pub fn needed_ns(&self) -> u64 {
+        if !self.fixed {
+            return self.latency_ns();
+        }
+        let mut n: Vec<u64> = self.window.iter().map(|l| self.needed_periods(*l - self.slack_ns as i64)).collect();
+        n.sort_unstable_by(|a, b| b.cmp(a));
+        n.get(self.grow_hits - 1).copied().unwrap_or(self.min_periods) * self.period_ns
     }
 
     /// Mit Reserve beginnen und nie verkleinern (Ton auf Sendung: jeder Schritt knackt).
@@ -214,7 +238,7 @@ impl LatencyTracker {
     /// Mindestlatenz im Betrieb ändern. Eine kleinere wirkt über das gewöhnliche Verkleinern, eine größere sofort.
     pub fn set_min_ns(&mut self, ns: u64) {
         self.min_periods = ns.div_ceil(self.period_ns.max(1)).clamp(1, self.max_periods);
-        if self.latency_periods < self.min_periods {
+        if self.latency_periods < self.min_periods || (self.fixed && self.latency_periods != self.min_periods) {
             self.latency_periods = self.min_periods;
             self.window.clear();
             self.comfortable_streak = 0;
@@ -236,6 +260,9 @@ impl LatencyTracker {
         self.window.push_back(lag_ns);
         if self.window.len() > self.window_len {
             self.window.pop_front();
+        }
+        if self.fixed {
+            return LatencyChange::None;
         }
         let late: Vec<u64> = self
             .window
@@ -489,5 +516,25 @@ mod pts_guard_tests {
             assert_eq!(t.observe(80 * ms as i64), LatencyChange::None);
         }
         assert!((0..5).any(|_| matches!(t.observe(130 * ms as i64), LatencyChange::Grow(_))));
+    }
+
+    #[test]
+    fn fixed_latency_does_not_grow_but_reports_need() {
+        let mut t = LatencyTracker::new(20_000_000, 1, 1, 50);
+        t.set_min_ns(80_000_000);
+        t.set_fixed(true);
+        for _ in 0..25 {
+            assert_eq!(t.observe(130_000_000), LatencyChange::None);
+        }
+        assert_eq!(t.latency_ns(), 80_000_000);
+        assert!(t.needed_ns() > 80_000_000);
+        // Kleinere Vorgabe gilt bei fester Latenz sofort.
+        t.set_min_ns(40_000_000);
+        assert_eq!(t.latency_ns(), 40_000_000);
+        t.set_fixed(false);
+        for _ in 0..25 {
+            t.observe(130_000_000);
+        }
+        assert!(t.latency_ns() > 80_000_000);
     }
 }

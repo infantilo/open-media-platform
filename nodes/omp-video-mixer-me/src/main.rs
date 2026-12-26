@@ -276,11 +276,11 @@ impl ParamStore for MixerStore {
                     range: None,
                     readonly: true,
                 }))
-                .chain(["inputLatencyMs", "inputDelays", "takePending"].into_iter().map(|n| ParamSpec {
+                .chain(["inputLatencyMs", "inputDelays", "takePending", "inputLatencyManaged", "inputOverrunMs"].into_iter().map(|n| ParamSpec {
                     name: n.to_string(),
                     kind: match n {
-                        "inputLatencyMs" => ParamType::Number,
-                        "takePending" => ParamType::Boolean,
+                        "inputLatencyMs" | "inputOverrunMs" => ParamType::Number,
+                        "takePending" | "inputLatencyManaged" => ParamType::Boolean,
                         _ => ParamType::String,
                     },
                     unit: (n == "inputLatencyMs").then(|| "ms".to_string()),
@@ -323,7 +323,11 @@ impl ParamStore for MixerStore {
                 .chain([
                     MethodSpec {
                         name: "setInputLatency".to_string(),
-                        args: vec![MethodArg { name: "ms".to_string(), kind: ParamType::Number }],
+                        args: vec![
+                            MethodArg { name: "ms".to_string(), kind: ParamType::Number },
+                            MethodArg { name: "fixed".to_string(), kind: ParamType::Boolean },
+                            MethodArg { name: "managed".to_string(), kind: ParamType::Boolean },
+                        ],
                     },
                     MethodSpec {
                         name: "source.rename".to_string(),
@@ -358,6 +362,12 @@ impl ParamStore for MixerStore {
         }
         if name == "inputLatencyMs" {
             return Some(serde_json::json!(crate::pipeline::input_latency_ms()));
+        }
+        if name == "inputLatencyManaged" {
+            return Some(serde_json::json!(crate::pipeline::latency_managed()));
+        }
+        if name == "inputOverrunMs" {
+            return Some(serde_json::json!(crate::pipeline::input_overrun_ms()));
         }
         if name == "inputDelays" {
             return Some(serde_json::json!(crate::pipeline::input_delays_json()));
@@ -993,6 +1003,11 @@ fn level_invoke(store: &MixerStore, name: &str, args: &serde_json::Map<String, V
     // Vorhaltezeit aller Eingänge: Bild- und Tonmischer mit gleicher Vorgabe geben Bild und Ton gleich spät aus (Kap. 127).
     if name == "setInputLatency" {
         let ms = args.get("ms").and_then(Value::as_f64).filter(|v| (0.0..=pipeline::MAX_INPUT_LATENCY_MS as f64).contains(v)).ok_or(InvokeError::Unknown)?;
+        let flag = |k: &str| match args.get(k) {
+            None => Ok(None),
+            Some(v) => v.as_bool().map(Some).ok_or(InvokeError::Unknown),
+        };
+        pipeline::set_latency_flags(flag("fixed")?, flag("managed")?);
         pipeline::set_input_latency_ms(ms as u64);
         return Ok(());
     }

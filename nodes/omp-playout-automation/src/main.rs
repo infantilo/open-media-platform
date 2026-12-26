@@ -6474,6 +6474,9 @@ fn keep_input_latency(store: &AutomationStore) {
         let Some(id) = id else { continue };
         let node = store.proxy_client(id);
         let Some(now) = node.get_param("inputLatencyMs").ok().and_then(|v| v.as_i64()) else { continue };
+        // Vom Workflow gesetzter gemeinsamer Wert (Kap. 129) bleibt: sonst stellten sich beide Seiten ständig um.
+        let managed = node.get_param("inputLatencyManaged").ok().and_then(|v| v.as_bool()).unwrap_or(false);
+        let want = if managed { now } else { want };
         let ok = want == 0 || now == want || node.invoke("setInputLatency", serde_json::json!({"ms": want})).is_ok();
         if is_video {
             have = if ok && want != 0 { want } else { now };

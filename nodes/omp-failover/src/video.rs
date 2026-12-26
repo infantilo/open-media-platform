@@ -355,7 +355,7 @@ impl VideoIo {
                 gst::PadProbeReturn::Ok
             });
         }
-        self.attach_branches(&pipeline, slot, &input.tail, false)?;
+        self.attach_branches(&pipeline, slot, &input.tail, omp_mediaio::mxl::sync_align_enabled())?;
         input.activate()?;
         pipeline.set_state(gst::State::Playing).map_err(|e| format!("playing: {e}"))?;
         Ok(ActiveV { flow: flow_id.to_string(), pipeline, _input: Some(input) })

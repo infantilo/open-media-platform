@@ -175,6 +175,12 @@ enum Command {
     SetMinLatency {
         id: String,
         ms: u64,
+        fixed: bool,
+    },
+    /// Etikett-Abzug des Kanals (ns, Kap. 129).
+    SetInputOffset {
+        id: String,
+        ns: u64,
     },
     SetProc {
         id: String,
@@ -307,8 +313,12 @@ impl PipelineHandle {
         let _ = self.commands.send(Command::SetWindow { id, from_tai_ns, until_tai_ns });
     }
 
-    pub fn set_min_latency(&self, id: String, ms: u64) {
-        let _ = self.commands.send(Command::SetMinLatency { id, ms });
+    pub fn set_min_latency(&self, id: String, ms: u64, fixed: bool) {
+        let _ = self.commands.send(Command::SetMinLatency { id, ms, fixed });
+    }
+
+    pub fn set_input_offset(&self, id: String, ns: u64) {
+        let _ = self.commands.send(Command::SetInputOffset { id, ns });
     }
 
     pub fn set_mute(&self, id: String, muted: bool) {
@@ -2043,8 +2053,13 @@ pub fn run(
                     sh.open_from.store(from_tai_ns, Ordering::SeqCst);
                 }
             }
-            Ok(Command::SetMinLatency { id, ms }) => {
-                shared_for(&active, &id).min_latency_ns.store(ms * 1_000_000, Ordering::Relaxed);
+            Ok(Command::SetMinLatency { id, ms, fixed }) => {
+                let shared = shared_for(&active, &id);
+                shared.min_latency_ns.store(ms * 1_000_000, Ordering::Relaxed);
+                shared.latency_fixed.store(fixed, Ordering::Relaxed);
+            }
+            Ok(Command::SetInputOffset { id, ns }) => {
+                shared_for(&active, &id).offset_ns.store(ns, Ordering::Relaxed);
             }
             Ok(Command::SetMute { id, muted }) => {
                 shared_for(&active, &id)

@@ -202,7 +202,8 @@ impl MxlIo {
         let conv = gst::ElementFactory::make("audioconvert").build().map_err(|e| e.to_string())?;
         let resample = gst::ElementFactory::make("audioresample").build().map_err(|e| e.to_string())?;
         let filter = gst::ElementFactory::make("capsfilter").property("caps", &stereo_caps()).build().map_err(|e| e.to_string())?;
-        let sink = ring_sink(s, false);
+        // Latenzausgleich (Kap. 129): erst zum Zeitstempel abholen, sonst wirkt die gemeinsame Latenz von Bild und Ton nicht.
+        let sink = ring_sink(s, omp_mediaio::mxl::sync_align_enabled());
         pipeline.add_many([&conv, &resample, &filter, sink.upcast_ref::<gst::Element>()]).map_err(|e| e.to_string())?;
         gst::Element::link_many([&input.tail, &conv, &resample, &filter, sink.upcast_ref::<gst::Element>()]).map_err(|e| format!("link: {e}"))?;
         pipeline.set_state(gst::State::Playing).map_err(|e| format!("Playing: {e}"))?;

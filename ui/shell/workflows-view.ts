@@ -109,6 +109,10 @@ interface Settings {
   // Latenzbudget in Video-Frames — 0/undefined = nicht gesetzt (kein
   // Preflight-Check beim Start, unverändertes Verhalten).
   targetLatencyFrames?: number;
+  // Kapitel 129: gemeinsame Latenz für den Bild/Ton-Gleichlauf, 0/undefined = aus.
+  syncDelayMs?: number;
+  syncDelayFixed?: boolean;
+  syncOutputMs?: number;
 }
 
 // Schedule (D7 Teil 2, ARCHITECTURE.md §6.2 Punkt 1, orchestrator/
@@ -346,6 +350,9 @@ class WorkflowsView extends HTMLElement {
   // targetLatencyFrames im Request, gleiche Konvention wie
   // #formProgramFormat oben.
   #formTargetLatencyFrames = "";
+  #formSyncDelayMs = "";
+  #formSyncDelayFixed = false;
+  #formSyncOutputMs = "";
   #showForm = false;
   // Kapitel 12 Teil 1 (PUT /api/v1/workflows/{id}, §22.3 Punkt 2): gesetzt
   // während "Bearbeiten" eines bestehenden (gestoppten) Workflows —
@@ -639,6 +646,13 @@ class WorkflowsView extends HTMLElement {
     if (Number.isFinite(targetLatencyFrames) && targetLatencyFrames > 0) {
       settings.targetLatencyFrames = targetLatencyFrames;
     }
+    const syncDelayMs = parseInt(this.#formSyncDelayMs, 10);
+    if (Number.isFinite(syncDelayMs) && syncDelayMs > 0) {
+      settings.syncDelayMs = syncDelayMs;
+      if (this.#formSyncDelayFixed) settings.syncDelayFixed = true;
+      const syncOutputMs = parseInt(this.#formSyncOutputMs, 10);
+      if (Number.isFinite(syncOutputMs) && syncOutputMs > 0) settings.syncOutputMs = syncOutputMs;
+    }
     // Nur vollständig ausgefüllte Zeilen mitschicken (gleiche Haltung
     // wie roles/connections oben) — die Backend-Validierung (D7 Teil 2)
     // lehnt eine unvollständige Zeile ohnehin mit einem verständlichen
@@ -717,6 +731,9 @@ class WorkflowsView extends HTMLElement {
     this.#formSchedules = [];
     this.#formConfirmStop = false;
     this.#formTargetLatencyFrames = "";
+    this.#formSyncDelayMs = "";
+    this.#formSyncDelayFixed = false;
+    this.#formSyncOutputMs = "";
     this.#formTitle = "";
     this.#formDescription = "";
     this.#formTags = "";
@@ -739,6 +756,9 @@ class WorkflowsView extends HTMLElement {
     this.#formTargetLatencyFrames = wf.definition.settings?.targetLatencyFrames
       ? String(wf.definition.settings.targetLatencyFrames)
       : "";
+    this.#formSyncDelayMs = wf.definition.settings?.syncDelayMs ? String(wf.definition.settings.syncDelayMs) : "";
+    this.#formSyncDelayFixed = wf.definition.settings?.syncDelayFixed ?? false;
+    this.#formSyncOutputMs = wf.definition.settings?.syncOutputMs ? String(wf.definition.settings.syncOutputMs) : "";
     // lastFiredAt unverändert übernehmen (s. Schedule-Doku oben) — sonst
     // könnte ein bereits gefeuertes "once"-Schedule beim Speichern erneut
     // feuern.
@@ -1437,6 +1457,7 @@ class WorkflowsView extends HTMLElement {
     if (settings?.isolated) addChip(`🔒 ${tt("wf.iso.chip")}${settings.domainLimitMB ? ` ≤ ${settings.domainLimitMB} MB` : ""}`);
     if (settings?.confirmStop) addChip(tt("wf.91d470"));
     if (settings?.targetLatencyFrames) addChip(tt("wf.7b3fe9", { p0: settings.targetLatencyFrames }));
+    if (settings?.syncDelayMs) addChip(tt("wf.sync.chip", { p0: settings.syncDelayMs }));
     const scheduleCount = wf.definition.schedules?.length ?? 0;
     if (scheduleCount > 0) addChip("⏱ " + tt("wf.46f0b8", { p0: scheduleCount, p1: scheduleCount === 1 ? "" : "e" }));
     for (const tag of wf.definition.tags ?? []) addChip("#" + tag);
@@ -1773,6 +1794,48 @@ class WorkflowsView extends HTMLElement {
     });
     latencyRow.append(latencyInput);
     form.appendChild(latencyRow);
+
+    // Kapitel 129: Latenzausgleich Bild/Ton. Leer = aus.
+    const syncRow = document.createElement("div");
+    syncRow.style.cssText = "margin-bottom:8px;";
+    syncRow.title = tt("wf.sync.hint");
+    const syncHeading = document.createElement("div");
+    syncHeading.textContent = tt("wf.sync.title");
+    syncHeading.style.cssText = "color:var(--omp-text-dim);margin-bottom:2px;";
+    const syncNumber = (value: string, label: string, set: (v: string) => void) => {
+      const l = document.createElement("label");
+      l.style.cssText = "display:flex;align-items:center;gap:4px;margin-bottom:4px;";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.max = "800";
+      input.value = value;
+      input.placeholder = tt("wf.sync.off");
+      input.style.cssText = "width:8em;";
+      input.addEventListener("input", () => set(input.value));
+      const s = document.createElement("span");
+      s.textContent = label;
+      l.append(input, s);
+      return l;
+    };
+    const fixedRow = document.createElement("label");
+    fixedRow.style.cssText = "display:flex;align-items:center;gap:4px;margin-bottom:4px;cursor:pointer;";
+    const fixedBox = document.createElement("input");
+    fixedBox.type = "checkbox";
+    fixedBox.checked = this.#formSyncDelayFixed;
+    fixedBox.addEventListener("change", () => {
+      this.#formSyncDelayFixed = fixedBox.checked;
+    });
+    const fixedLabel = document.createElement("span");
+    fixedLabel.textContent = tt("wf.sync.fixed");
+    fixedRow.append(fixedBox, fixedLabel);
+    syncRow.append(
+      syncHeading,
+      syncNumber(this.#formSyncDelayMs, tt("wf.sync.delay"), (v) => (this.#formSyncDelayMs = v)),
+      fixedRow,
+      syncNumber(this.#formSyncOutputMs, tt("wf.sync.output"), (v) => (this.#formSyncOutputMs = v)),
+    );
+    form.appendChild(syncRow);
 
     // D7 Teil 2 (ARCHITECTURE.md §6.2 Punkt 1): Start/Stop-Zeitpläne.
     const scheduleHeading = document.createElement("div");

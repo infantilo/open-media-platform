@@ -52,6 +52,8 @@ export interface Workflow {
   status: string;
   error?: string;
   updatedAt?: string;
+  /** Latenzausgleich (Kapitel 129): ein Mischer-Eingang kommt für die gemeinsame Latenz zu spät. */
+  syncWarnings?: string[];
 }
 
 export type Severity = "critical" | "warning";
@@ -242,6 +244,17 @@ export function buildAlarms(
         source: t("alarms.24f47c"),
         title: wf.name,
         detail: wf.error || t("alarms.ffca7b"),
+      });
+    }
+    if (wf.syncWarnings?.length) {
+      alarms.push({
+        key: `workflow:${wf.id}:sync`,
+        // nur die betroffenen Rollen: ein schwankender ms-Wert soll eine Quittierung nicht aufheben
+        fingerprint: wf.syncWarnings.map((w) => w.split(":")[0]).join("|"),
+        severity: "warning",
+        source: t("alarms.24f47c"),
+        title: wf.name,
+        detail: wf.syncWarnings.join("; "),
       });
     }
   }

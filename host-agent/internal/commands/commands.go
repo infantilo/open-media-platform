@@ -76,6 +76,9 @@ var allowedExtraEnvKeys = map[string]bool{
 	// Kap. 81: stabiler Zustandsschlüssel der Instanz (launcher.StateKeyEnv) — der Orchestrator setzt ihn bei JEDEM Start;
 	// ohne diesen Eintrag lehnte der Agent jeden Remote-Start ab. Nur ein Dateiname-Baustein, kein Geheimnis.
 	"OMP_STATE_KEY": true,
+	// Latenzausgleich eines Workflows (Kap. 129): Ja/Nein und eine Zahl in ms, kein Pfad.
+	"OMP_SYNC_ALIGN":     true,
+	"OMP_SYNC_OUTPUT_MS": true,
 	"OMP_ROLE_SEED": true, // Bug 2026-08-10: stabile node_id/device_id über einen Workflow-Neustart hinweg, s. workflows/state.go withRoleSeed
 	// D13-Fix (2026-08-20): Role.RequiredIOPort (workflows/ioports.go
 	// ioPortExtraEnv) reicht den geclaimten physischen Port an die

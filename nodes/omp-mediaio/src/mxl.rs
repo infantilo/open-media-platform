@@ -97,6 +97,19 @@ struct GateState {
     off_until: Option<std::time::Instant>,
 }
 
+/// Latenzausgleich eines Workflows (Kap. 129), nur wenn der Orchestrator ihn für diesen Node eingeschaltet hat
+/// (`OMP_SYNC_ALIGN=1`): **alle** Leser des Prozesses, auch über mehrere Kontexte hinweg (ST-2110-Ausgang), bekommen dieselbe
+/// Latenz. Damit verlassen Bild und Ton jeden Node mit demselben Abstand zum Ursprung.
+pub fn sync_align_enabled() -> bool {
+    std::env::var("OMP_SYNC_ALIGN").is_ok_and(|v| v == "1")
+}
+
+/// Feste Untergrenze der Leselatenz am Ende der Kette (`OMP_SYNC_OUTPUT_MS`, 0 = keine).
+fn sync_output_floor_ns() -> u64 {
+    static FLOOR: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *FLOOR.get_or_init(|| std::env::var("OMP_SYNC_OUTPUT_MS").ok().and_then(|v| v.parse::<u64>().ok()).filter(|v| *v <= 1_000).unwrap_or(0) * 1_000_000)
+}
+
 /// Gemeinsame Anzeige-Latenz aller Leser EINES Kontexts (Lip-Sync, Kapitel 30).
 ///
 /// **Befund (2026-10-05, echte Marker-Messung `examples/av_marker_probe`):** jeder
@@ -175,6 +188,12 @@ pub struct GateStats {
     /// Mindest-Leselatenz (ns), vom Node im Betrieb einstellbar; 0 = keine Vorgabe. Mit einer gemeinsamen Vorgabe liegen alle
     /// Eingänge gleich spät — Voraussetzung für einen festen Bild/Ton-Bezug (Kap. 127).
     pub min_ns: AtomicU64,
+    /// `min_ns` ist der feste Wert statt der Untergrenze (Kap. 129).
+    pub fixed: AtomicBool,
+    /// Latenz, die der Eingang braucht (ns); über `min_ns` = er kommt für die Vorgabe zu spät.
+    pub need_ns: AtomicU64,
+    /// Um so viel ist das Etikett der Quelle zu spät (ns), z. B. Rückweg eines externen Effektgeräts; wird abgezogen.
+    pub offset_ns: AtomicU64,
     /// Der Eingang wird gerade nicht gezeigt bzw. nicht gehört: die Latenz darf zügig sinken.
     pub idle: AtomicBool,
 }
@@ -272,7 +291,13 @@ impl MxlContext {
         } else {
             None
         };
-        Ok(MxlContext { instance, domain: domain.to_string(), sync_group, shared_latency: shared_latency.then(|| Arc::new(SharedLatency::default())), steady: false })
+        static PROCESS: std::sync::OnceLock<Arc<SharedLatency>> = std::sync::OnceLock::new();
+        let shared_latency = if sync_align_enabled() {
+            Some(PROCESS.get_or_init(Default::default).clone())
+        } else {
+            shared_latency.then(|| Arc::new(SharedLatency::default()))
+        };
+        Ok(MxlContext { instance, domain: domain.to_string(), sync_group, shared_latency, steady: false })
     }
 
     /// Für Ton auf Sendung: jede Änderung der Leselatenz ist ein Sprung im Zeitstempel und damit ein Knackser. Die Latenz beginnt mit
@@ -2659,6 +2684,7 @@ fn index_pts(
     shared: Option<&LatencyMember>,
     note: &mut crate::readernote::ReaderNote,
     tolerance: crate::timebase::Tolerance,
+    offset_ns: u64,
 ) -> IndexPts {
     use crate::timebase::{tai_to_running, LatencyChange, LatencyTracker};
     let (Some(clock), Some(base)) = (element.clock(), element.base_time()) else {
@@ -2678,6 +2704,8 @@ fn index_pts(
     let Ok(index_tai) = context.instance.index_to_timestamp(index, rate) else {
         return IndexPts::Skip;
     };
+    // Zu spätes Etikett der Quelle (Kap. 129): der Ton entstand früher.
+    let index_tai = index_tai.saturating_sub(offset_ns);
     let tai_now = context.instance.get_time();
     let clock_now = clock.time().nseconds();
     let lag = tai_now as i64 - index_tai as i64;
@@ -2832,20 +2860,25 @@ fn read_loop(
                     continue;
                 }
                 // Neu angelaufener Fluss: die Latenz neu bestimmen statt die des vorigen Beitrags mitzuschleppen.
-                let min_ns = gate_stat.stats.min_ns.load(Ordering::Relaxed);
+                let min_ns = match gate_stat.stats.min_ns.load(Ordering::Relaxed) {
+                    0 => sync_output_floor_ns(),
+                    v => v,
+                };
                 if min_ns != 0 && restarted {
                     latency = None;
                 }
                 restarted = false;
                 if let Some(t) = latency.as_mut() {
+                    t.set_fixed(min_ns != 0 && gate_stat.stats.fixed.load(Ordering::Relaxed));
                     if min_ns != 0 {
                         t.set_min_ns(min_ns);
                     }
+                    gate_stat.stats.need_ns.store(t.needed_ns(), Ordering::Relaxed);
                     t.unseen = hold.load(Ordering::Relaxed) || gate_stat.stats.idle.load(Ordering::Relaxed);
                     gate_stat.stats.latency_ns.store(t.effective_ns, Ordering::Relaxed);
                 }
                 let pts = if timebase {
-                    match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, crate::timebase::Tolerance { min_latency_ns: min_ns, slack_ns: 0 }) {
+                    match index_pts(context, app_src, grain_rate, index, period_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, crate::timebase::Tolerance { min_latency_ns: min_ns, slack_ns: 0 }, gate_stat.stats.offset_ns.load(Ordering::Relaxed)) {
                         IndexPts::Push(pts) => {
                             // Schon zum ersten Block: der Abnehmer rechnet damit auf den Ursprung zurück.
                             gate_stat.stats.latency_ns.store(latency.as_ref().map_or(0, |t| t.effective_ns), Ordering::Relaxed);
@@ -3477,20 +3510,25 @@ fn read_audio_loop(
         }
         match read_result {
             Ok(data) => {
-                let min_ns = gate_stat.stats.min_ns.load(Ordering::Relaxed);
+                let min_ns = match gate_stat.stats.min_ns.load(Ordering::Relaxed) {
+                    0 => sync_output_floor_ns(),
+                    v => v,
+                };
                 if min_ns != 0 && paused {
                     latency = None;
                 }
                 let tolerance = crate::timebase::Tolerance { min_latency_ns: tolerance.min_latency_ns.max(min_ns), ..tolerance };
                 if let Some(t) = latency.as_mut() {
+                    t.set_fixed(min_ns != 0 && gate_stat.stats.fixed.load(Ordering::Relaxed));
                     if min_ns != 0 {
                         t.set_min_ns(tolerance.min_latency_ns);
                     }
+                    gate_stat.stats.need_ns.store(t.needed_ns(), Ordering::Relaxed);
                     t.unseen = gate_stat.stats.idle.load(Ordering::Relaxed);
                     gate_stat.stats.latency_ns.store(t.effective_ns, Ordering::Relaxed);
                 }
                 let pts = if timebase {
-                    match index_pts(context, app_src, sample_rate, index, batch_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, tolerance) {
+                    match index_pts(context, app_src, sample_rate, index, batch_ns, &mut latency, &mut last_pts, latency_member.as_ref(), &mut note, tolerance, gate_stat.stats.offset_ns.load(Ordering::Relaxed)) {
                         IndexPts::Push(pts) => {
                             // Schon zum ersten Block: der Abnehmer rechnet damit auf den Ursprung zurück.
                             gate_stat.stats.latency_ns.store(latency.as_ref().map_or(0, |t| t.effective_ns), Ordering::Relaxed);

@@ -2507,13 +2507,20 @@ fn is_active_pad(isel: &gst::Element, pad: Option<&gst::Pad>) -> bool {
 fn refresh_source_gates(p: &ActivePipeline, last_used: &mut HashMap<String, Instant>, pinned: &HashSet<&str>, preset: &[Option<String>]) {
     let now = Instant::now();
     let min = MIN_LATENCY_NS.load(Ordering::Relaxed);
+    let fixed = LATENCY_FIXED.load(Ordering::Relaxed);
     let mut delays = std::collections::BTreeMap::new();
+    let mut overrun = 0;
     for (id, b) in &p._branches {
         if let Some(g) = b.mxl_input.as_ref().map(|i| i.gate_stats()) {
             g.min_ns.store(min, Ordering::Relaxed);
+            g.fixed.store(fixed, Ordering::Relaxed);
             delays.insert(id.clone(), input_latency(Some(&g)) / 1_000_000);
+            if min != 0 {
+                overrun = overrun.max(g.need_ns.load(Ordering::Relaxed).saturating_sub(min));
+            }
         }
     }
+    OVERRUN_NS.store(overrun, Ordering::Relaxed);
     *INPUT_DELAYS.lock().expect("lock poisoned") = delays;
     let armed: Vec<String> = FLIPS.lock().expect("lock poisoned").values().filter_map(|j| j.target.clone()).collect();
     for (id, branch) in &p._branches {
@@ -2544,6 +2551,29 @@ static PROGRAM_DELAY_NS: AtomicU64 = AtomicU64::new(0);
 static MIN_LATENCY_NS: AtomicU64 = AtomicU64::new(0);
 /// Größte einstellbare Vorgabe: die Warteschlange eines Eingangs fasst 40 Bilder.
 pub const MAX_INPUT_LATENCY_MS: u64 = 800;
+
+/// Vorgabe fest statt Untergrenze (Kap. 129) bzw. vom Workflow gesetzt (dann lässt die Playout-Automation sie stehen).
+static LATENCY_FIXED: AtomicBool = AtomicBool::new(false);
+static LATENCY_MANAGED: AtomicBool = AtomicBool::new(false);
+/// So viel braucht der langsamste Eingang über die Vorgabe hinaus (ns).
+static OVERRUN_NS: AtomicU64 = AtomicU64::new(0);
+
+pub fn set_latency_flags(fixed: Option<bool>, managed: Option<bool>) {
+    if let Some(v) = fixed {
+        LATENCY_FIXED.store(v, Ordering::Relaxed);
+    }
+    if let Some(v) = managed {
+        LATENCY_MANAGED.store(v, Ordering::Relaxed);
+    }
+}
+
+pub fn latency_managed() -> bool {
+    LATENCY_MANAGED.load(Ordering::Relaxed)
+}
+
+pub fn input_overrun_ms() -> u64 {
+    OVERRUN_NS.load(Ordering::Relaxed) / 1_000_000
+}
 
 pub fn set_input_latency_ms(ms: u64) {
     MIN_LATENCY_NS.store(ms.min(MAX_INPUT_LATENCY_MS) * 1_000_000, Ordering::Relaxed);

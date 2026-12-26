@@ -42,6 +42,9 @@ func handleListWorkflows(svc WorkflowService, launcherSvc LauncherService) http.
 		for _, wf := range list {
 			if orgMatches(r, wf.OwnerOrgID) {
 				wf.MissingRoles = workflows.FindMissingRoles(wf, running) // wf ist eine Kopie, der Cache bleibt unberührt
+				if sw, ok := svc.(interface{ SyncWarnings(string) []string }); ok {
+					wf.SyncWarnings = sw.SyncWarnings(wf.ID)
+				}
 				visible = append(visible, wf)
 			}
 		}

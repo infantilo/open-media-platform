@@ -121,6 +121,7 @@ func init() {
 		{Kind: "load-high", Severity: SevWarning, Group: "hosts", Label: "Last zu hoch"},
 		{Kind: "load-recovered", Severity: SevInfo, Group: "hosts", Label: "Last wieder normal"},
 		{Kind: "mxl-domain-limit", Severity: SevWarning, Group: "hosts", Label: "MXL-Domain eines Workflows über der Größengrenze", LabelEN: "Workflow MXL domain above its size limit"},
+		{Kind: "sync-delay-overrun", Severity: SevWarning, Group: "hosts", Label: "Eingang zu spät für die gemeinsame Latenz", LabelEN: "Input too late for the common latency"},
 		{Kind: "mxl-reader-late", Severity: SevWarning, Group: "hosts", Label: "MXL-Leser anhaltend zu spät", LabelEN: "MXL reader persistently late"},
 		{Kind: "instance-gave-up", Severity: SevCritical, Group: "nodes", Label: "Node stürzt wiederholt ab, kein Neustart mehr", LabelEN: "Node keeps crashing, no further restart"},
 		{Kind: "relocation-failed", Severity: SevCritical, Group: "hosts", Label: "Umzug einer Rolle nicht möglich", LabelEN: "Role could not be moved"},

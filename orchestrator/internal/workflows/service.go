@@ -297,6 +297,10 @@ type Service struct {
 	// starts: laufende Starts und Rollen-Neustarts (*startRun -> Workflow-ID). Stop/Pause bricht sie ab und wartet, bevor
 	// Rollen beendet werden.
 	starts sync.Map
+	// syncWarnings: Workflow-ID -> []string (Latenzausgleich, s. syncdelay.go).
+	syncWarnings sync.Map
+	// syncApplied: Workflows, deren Mischer die Vorhaltezeit bekommen haben (zum Zurücknehmen).
+	syncApplied sync.Map
 
 	// groupMoves: Instanzen, die gerade gemeinsam (als MXL-Verbund) auf einen Zielhost umziehen (netplace.go).
 	groupMoves sync.Map // "<Workflow>|<Rolle>" -> groupMove (Teil eines geplanten Verbund-Umzugs)
@@ -1262,6 +1266,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 	// Rollen anwenden — VOR dem ersten produzierten Frame, damit kein
 	// Delay-loser Anfangsabschnitt entsteht.
 	s.applyDelayPlan(ctx, wf)
+	s.applySync(ctx, wf) // Kapitel 129: gemeinsame Vorhaltezeit vor dem ersten Bild
 
 	if aborted() {
 		return
@@ -2543,6 +2548,9 @@ func validate(def Definition) error {
 		if _, ok := standardFormats[def.Settings.ProgramFormat]; !ok {
 			return fmt.Errorf("%w: settings reference unknown format %q (not one of %v)", ErrValidation, def.Settings.ProgramFormat, StandardFormatNames())
 		}
+	}
+	if err := validateSync(def.Settings); err != nil {
+		return err
 	}
 	if err := validateDomainNames(def); err != nil {
 		return err

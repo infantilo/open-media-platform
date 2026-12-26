@@ -421,6 +421,8 @@ struct ChannelState {
     /// `senderId` der aktuell gewählten externen Quelle, leer = interner
     /// Testton (`pipeline::ChannelSource::Internal`).
     source: String,
+    /// Etikett-Abzug in ms (Kap. 129): Laufzeit einer externen Strecke, die der Zeitstempel der Quelle nicht enthält.
+    input_offset_ms: f64,
     /// Der Kanal steht unter der Schranke eines Parallelkanals (`limitSource`): eine Quelle, für die (noch) kein Fenster bekannt
     /// ist — neu gestarteter Player, neu gestarteter Mischer —, bleibt gesperrt.
     guarded: bool,
@@ -457,6 +459,7 @@ impl ChannelState {
             follow_transition_ms: FOLLOW_CROSSFADE_MS,
             internal_freq,
             source: String::new(),
+            input_offset_ms: 0.0,
             guarded: false,
             guard_by_hand: false,
         }
@@ -491,6 +494,9 @@ struct AudioMixerStore {
     /// Vorhaltezeit (ms) aller Kanäle und darüber hinaus je Quell-Node (Kap. 127): der Ton erscheint so spät wie das Bild am
     /// Bildmischer.
     input_latency: Mutex<(u64, HashMap<String, u64>)>,
+    /// Kap. 129: Vorgabe fest statt Untergrenze bzw. vom Workflow gesetzt.
+    latency_fixed: AtomicBool,
+    latency_managed: AtomicBool,
     /// Fenster je Quell-Node, in dem ihr Ton hörbar ist: (von, bis) als TAI ns, 0 = offen (`limitSource`, Kap. 127).
     windows: Mutex<HashMap<String, (u64, u64)>>,
     /// Zuletzt wirksamer Tally-Zustand je Video-Node — damit AFV beim Wiedereinschalten sofort dem Bild folgt.
@@ -587,6 +593,8 @@ impl ParamStore for AudioMixerStore {
             ParamSpec { name: "inputLatencyMs".to_string(), kind: ParamType::Number, unit: Some("ms".to_string()), range: None, readonly: true },
             // JSON-Objekt {Kanal-ID: ms}: tatsächliche Leselatenz der externen Kanäle.
             ParamSpec { name: "inputDelays".to_string(), kind: ParamType::String, unit: None, range: None, readonly: true },
+            ParamSpec { name: "inputLatencyManaged".to_string(), kind: ParamType::Boolean, unit: None, range: None, readonly: true },
+            ParamSpec { name: "inputOverrunMs".to_string(), kind: ParamType::Number, unit: Some("ms".to_string()), range: None, readonly: true },
             // JSON-Array [{id,label}], gleiche Array-Ausnahme wie
             // "crosspoint.inputs" bei omp-video-mixer-me (C10).
             ParamSpec {
@@ -770,6 +778,8 @@ impl ParamStore for AudioMixerStore {
                 args: vec![
                     MethodArg { name: "ms".to_string(), kind: ParamType::Number },
                     MethodArg { name: "source".to_string(), kind: ParamType::String },
+                    MethodArg { name: "fixed".to_string(), kind: ParamType::Boolean },
+                    MethodArg { name: "managed".to_string(), kind: ParamType::Boolean },
                 ],
             },
             MethodSpec {
@@ -1043,6 +1053,7 @@ impl ParamStore for AudioMixerStore {
                 ],
             });
             methods.push(MethodSpec { name: format!("channel.{id}.setDelay"), args: vec![flag("enabled"), num("ms")] });
+            methods.push(MethodSpec { name: format!("channel.{id}.setInputOffset"), args: vec![num("ms")] });
             methods.push(MethodSpec { name: format!("channel.{id}.setPan"), args: vec![num("pan")] });
             methods.push(MethodSpec { name: format!("channel.{id}.setPhase"), args: vec![flag("invert")] });
             methods.push(MethodSpec {
@@ -1222,6 +1233,20 @@ impl ParamStore for AudioMixerStore {
             let map = self.pipeline.shared_map();
             let map = map.lock().expect("lock poisoned");
             return Some(map.iter().filter(|(_, s)| s.input.lock().expect("lock poisoned").is_some()).map(|(id, s)| (id.clone(), Value::from(s.input_latency_ns() / 1_000_000))).collect::<serde_json::Map<_, _>>().into());
+        }
+        if name == "inputLatencyManaged" {
+            return Some(serde_json::json!(self.latency_managed.load(Ordering::Relaxed)));
+        }
+        // So viel braucht der langsamste Eingang über die Vorgabe hinaus (Kap. 129); 0 = alle rechtzeitig.
+        if name == "inputOverrunMs" {
+            let map = self.pipeline.shared_map();
+            let map = map.lock().expect("lock poisoned");
+            let over = map.values().filter_map(|s| {
+                let target = s.min_latency_ns.load(Ordering::Relaxed);
+                let need = s.input.lock().expect("lock poisoned").as_ref()?.need_ns.load(Ordering::Relaxed);
+                (target != 0).then(|| need.saturating_sub(target))
+            });
+            return Some(serde_json::json!(over.max().unwrap_or(0) / 1_000_000));
         }
         if name == "handoverPending" {
             return Some(serde_json::json!(self.handover_pending.load(Ordering::Acquire) > 0));
@@ -1575,12 +1600,10 @@ impl AudioMixerStore {
     fn apply_input_latency(&self) {
         let nodes = self.source_nodes();
         let l = self.input_latency.lock().expect("lock poisoned").clone();
-        if l.0 == 0 && l.1.is_empty() {
-            return;
-        }
+        let fixed = self.latency_fixed.load(Ordering::Relaxed);
         for c in self.channels.lock().expect("lock poisoned").iter() {
             let own = nodes.get(&c.source).and_then(|n| l.1.get(n)).copied().unwrap_or(0);
-            self.pipeline.set_min_latency(c.id.clone(), own.max(l.0));
+            self.pipeline.set_min_latency(c.id.clone(), own.max(l.0), fixed);
         }
     }
 
@@ -1689,6 +1712,7 @@ impl AudioMixerStore {
                         "id": c.id, "label": c.label, "internalFreq": c.internal_freq,
                         "gainDb": c.gain_db, "mute": c.mute,
                         "source": c.source,
+                        "inputOffsetMs": c.input_offset_ms,
                         "guarded": c.guarded,
                         "sends": c.sends.iter().map(|(k, v)| serde_json::json!({
                             "auxId": k, "enabled": v.enabled, "levelDb": v.level_db, "post": v.post,
@@ -1863,7 +1887,9 @@ impl AudioMixerStore {
 
             let mut ch = ChannelState::new(id.clone(), label, internal_freq);
             let external = cd.get("source").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
-            self.pipeline.set_min_latency(id.clone(), latency_ms);
+            self.pipeline.set_min_latency(id.clone(), latency_ms, self.latency_fixed.load(Ordering::Relaxed));
+            ch.input_offset_ms = cd.get("inputOffsetMs").and_then(Value::as_f64).filter(|v| (0.0..=MAX_INPUT_OFFSET_MS).contains(v)).unwrap_or(0.0);
+            self.pipeline.set_input_offset(id.clone(), (ch.input_offset_ms * 1e6) as u64);
             self.pipeline.add_channel(id.clone(), if external { SILENCE } else { pipeline::ChannelSource::Internal { freq: internal_freq } });
 
             ch.gain_db = cd.get("gainDb").and_then(Value::as_f64).unwrap_or(0.0);
@@ -2069,6 +2095,14 @@ impl AudioMixerStore {
             // Mit `source` (Node-ID) nur für Kanäle dieser Quelle, sonst für alle.
             "setInputLatency" => {
                 let ms = args.get("ms").and_then(Value::as_f64).filter(|v| (0.0..=MAX_INPUT_LATENCY_MS).contains(v)).ok_or(InvokeError::Unknown)? as u64;
+                // `fixed` (Kap. 129): genau dieser Wert, Verspätete werden gemeldet statt alle zu verschieben.
+                // `managed`: der Wert kommt vom Workflow; andere Steller (Playout-Automation) lassen ihn dann stehen.
+                if let Some(v) = args.get("fixed") {
+                    self.latency_fixed.store(v.as_bool().ok_or(InvokeError::Unknown)?, Ordering::Relaxed);
+                }
+                if let Some(v) = args.get("managed") {
+                    self.latency_managed.store(v.as_bool().ok_or(InvokeError::Unknown)?, Ordering::Relaxed);
+                }
                 let mut l = self.input_latency.lock().expect("lock poisoned");
                 match args.get("source").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                     Some(node) => {
@@ -2952,7 +2986,7 @@ impl AudioMixerStore {
                     .collect();
                 serde_json::json!({
                     "id": c.id, "label": c.label, "gainDb": c.gain_db, "mute": c.mute, "pfl": c.pfl,
-                    "source": c.source, "proc": proc, "group": c.group,
+                    "source": c.source, "inputOffsetMs": c.input_offset_ms, "proc": proc, "group": c.group,
                     "autoMix": {"enabled": c.am_enabled, "weight": c.am_weight, "priority": c.am_priority,
                                 "sensitivityDb": c.am_sensitivity_db},
                     "manual": c.manual, "duckable": c.duckable, "mainRoute": c.main_route,
@@ -3132,6 +3166,12 @@ impl AudioMixerStore {
             "setDelay" => {
                 apply_args(&mut ch.proc, args, &[("enabled", "delayEnabled"), ("ms", "delayMs")])?;
                 self.pipeline.set_proc(id.to_string(), ch.proc);
+                Ok(())
+            }
+            "setInputOffset" => {
+                let ms = args.get("ms").and_then(Value::as_f64).filter(|v| (0.0..=MAX_INPUT_OFFSET_MS).contains(v)).ok_or(InvokeError::Unknown)?;
+                ch.input_offset_ms = ms;
+                self.pipeline.set_input_offset(id.to_string(), (ms * 1e6) as u64);
                 Ok(())
             }
             "setPhase" => {
@@ -3447,6 +3487,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         auto_seen: Mutex::new(BTreeSet::new()),
         afv_scheduled: Mutex::new(HashMap::new()),
         input_latency: Mutex::default(),
+        latency_fixed: AtomicBool::new(false),
+        latency_managed: AtomicBool::new(false),
         windows: Mutex::default(),
         waiting: Mutex::new(BTreeSet::new()),
         afv_on: Mutex::new(HashMap::new()),
@@ -4216,6 +4258,7 @@ async fn discovery_loop(
 
 /// Größte einstellbare Vorhaltezeit: die Warteschlange eines Eingangs fasst 1,2 s.
 const MAX_INPUT_LATENCY_MS: f64 = 1000.0;
+const MAX_INPUT_OFFSET_MS: f64 = 500.0;
 
 #[cfg(test)]
 mod tests {

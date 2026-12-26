@@ -1149,6 +1149,17 @@ Orchestrator-Eingriff nötig (Bedienung im Detail:
   Editor bis dahin gestrichelt dargestellt. Break-before-make (kurzer
   sichtbarer Schnitt), kein Genlock-Äquivalent — Details/Grenzen in
   `ARCHITECTURE.md` §6.3 Stufe 4.
+- **Latenzausgleich (`Settings.syncDelayMs`, `syncDelayFixed`, `syncOutputMs`,
+  Kap. 129, Standard aus):** Der Orchestrator ruft an `omp-video-mixer-me` und
+  `omp-audio-mixer` `setInputLatency {ms, fixed, managed:true}` auf (alle 5 s,
+  übersteht Neustarts) und gibt Nodes mit Bild- und Ton-Eingang
+  `OMP_SYNC_ALIGN=1` mit (gemeinsame Leselatenz im ganzen Prozess), den
+  Ausgängen zusätzlich `OMP_SYNC_OUTPUT_MS`. Beide Variablen stehen auf der
+  Erlaubnisliste des Host-Agenten: **entfernte Hosts brauchen den neuen
+  Host-Agent**, sonst schlägt der Rollenstart mit eingeschalteter Einstellung
+  fehl. `inputOverrunMs` > 0 über drei Runden ergibt Warnung und Alarm
+  `sync-delay-overrun`. Die Playout-Automation lässt einen so gesetzten Wert
+  stehen (`inputLatencyManaged`). Details: `syncdelay.go`.
 - **Latenzbudget (`Settings.targetLatencyFrames`, seit D8):** legt fest,
   nach wie vielen Frames jeder Pfad des Workflows den Graphen verlassen
   soll. `Start()` lehnt eine Verkabelung hart ab, deren kürzester Pfad
