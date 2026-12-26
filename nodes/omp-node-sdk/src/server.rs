@@ -401,8 +401,26 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
             .boxed();
     }
 
+    // Preflight der Connection API (IS-05): `staged` und `bulk` auch ohne eigene Angabe des Nodes beantworten.
+    if *method == Method::Options
+        && let Some(methods) = connection_options(url)
+    {
+        return Response::from_data(Vec::new())
+            .with_status_code(200)
+            .with_header(Header::from_bytes(&b"Access-Control-Allow-Methods"[..], methods.as_bytes()).expect("static header"))
+            .with_header(Header::from_bytes(&b"Access-Control-Allow-Headers"[..], &b"Content-Type, Authorization"[..]).expect("static header"))
+            .boxed();
+    }
+
     // IS-14 Configuration API (`ncp.rs`): `/x-nmos/configuration/v1.0/…`, dasselbe Modell wie IS-12.
-    if let Some((status, body)) = crate::ncp::is14_route(method.as_str(), url, body, store.as_ref()) {
+    if let Some((status, mut body)) = crate::ncp::is14_route(method.as_str(), url, body, store.as_ref()) {
+        // `/x-nmos/` nennt alle APIs: neben IS-14 auch die Connection API, wenn der Node eine hat.
+        if url.split('?').next().unwrap_or(url).trim_end_matches('/') == "/x-nmos"
+            && has_connection_api(headers, store)
+            && let Some(apis) = body.as_array_mut()
+        {
+            apis.push(Value::from("connection/"));
+        }
         return json_response(status, &body);
     }
 
@@ -438,6 +456,22 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
         return json_response(404, &serde_json::json!({"code": 404, "error": "not found", "debug": null}));
     }
     error_response(404, "not found")
+}
+
+/// Erlaubte Methoden für den Preflight auf `staged` und `bulk/{senders,receivers}` der Connection API.
+fn connection_options(url: &str) -> Option<&'static str> {
+    let path = url.split('?').next().unwrap_or(url).strip_prefix("/x-nmos/connection/")?;
+    match path.trim_end_matches('/').split('/').collect::<Vec<_>>().as_slice() {
+        [_, "bulk", "senders" | "receivers"] => Some("POST, OPTIONS"),
+        [_, "single", "senders" | "receivers", _, "staged"] => Some("GET, PATCH, OPTIONS"),
+        _ => None,
+    }
+}
+
+fn has_connection_api(headers: &[(String, String)], store: &Arc<dyn ParamStore>) -> bool {
+    let path = "/x-nmos/connection/";
+    store.extra_route_ext(&RouteRequest { method: "GET", path, headers, body: &[] }).is_some_and(|(r, _)| r.status == 200)
+        || crate::connection::default_route("GET", path, &[], &|_, _| None).is_some()
 }
 
 /// `Some(401)`, wenn `want` ein Token verlangt und die Anfrage weder es trägt noch offen ist noch ein freigegebener
@@ -512,6 +546,14 @@ mod tests {
     use crate::plugins::PluginRegistry;
 
     use super::*;
+
+    #[test]
+    fn connection_preflight_covers_staged_and_bulk_only() {
+        assert_eq!(connection_options("/x-nmos/connection/v1.2/bulk/senders"), Some("POST, OPTIONS"));
+        assert_eq!(connection_options("/x-nmos/connection/v1.1/single/receivers/r1/staged/"), Some("GET, PATCH, OPTIONS"));
+        assert_eq!(connection_options("/x-nmos/connection/v1.2/single/senders/s1/active"), None);
+        assert_eq!(connection_options("/params/x"), None);
+    }
 
     /// Minimaler `ParamStore` nur für die Plugin-Host-Routen (C19,
     /// `ARCHITECTURE.md` §24.4) — kein echter Node nötig, `route()`

@@ -31362,6 +31362,13 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
 - **Orchestrator:** Beim Trennen bleibt ein MXL-Sender an (weitere Leser, auch ohne Kante im Graphen). Andere Sender werden nur
   abgeschaltet, wenn kein weiterer Empfänger an ihnen hängt.
 - **Geprüft:** Unit-Tests; live mit `omp-source` (Bild und Ton): Stopp, Start, fremde Flow-ID, zurück auf `auto`, 400.
-  Nicht geprüft: die übrigen Node-Typen einzeln, ein Lauf mit Orchestrator, der AMWA-Testlauf.
+- **Nachprüfung mit Orchestrator (gleicher Tag):** alle Rust-Node-Typen des Katalogs gestartet; jeder dabei schreibende
+  MXL-Sender stoppt und startet per IS-05. Kein Fluss ohne passenden Sender. Trennen im Graphen lässt den Sender an.
+  Ohne Befund blieben Sender, die ohne äußere Quelle, Medien oder Gerät nicht schreiben (ST-2110-Ingest, AES67-Sink,
+  WebRTC-Kamera, Intercom, OGraf, TAMS-Reader, MXF-Player „direct“, Audio-Split, Contribution-In, Untertitel, einzelne
+  Daten-Sender), sowie `omp-hls-source`, `omp-capture-card` und die Fabrics-Gateways (nicht gestartet).
+- **AMWA NMOS Testing Tool:** `omp-source` und `omp-viewer`, IS-05-01 (v1.2) ohne Fehler; BCP-007-03-01 ohne Fehler am Node.
+  Dabei behoben (beides seit IS-14 bzw. schon länger): `/x-nmos/` nannte nur `configuration/`, und `OPTIONS` auf
+  `staged`/`bulk` antwortete mit 404. Das widerspricht dem Eintrag vom 2026-12-25 („ohne Fehler“).
 - **Grenze:** Nach einem Wechsel der Flow-ID hängen schon verbundene Empfänger am alten Fluss, bis neu verbunden wird. Die
   Vorgabe gilt nicht über einen Neustart des Nodes hinaus.
