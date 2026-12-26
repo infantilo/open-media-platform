@@ -1,4 +1,4 @@
-//! Ein Bild von `v210` nach `v210`: Matte → Hintergrund → Zusammensetzen → Vordergrund, zeilenweise auf einem Thread.
+//! Ein Bild von `v210` nach `v210`: Matte → Hintergrund → Zusammensetzen → Vordergrund, zeilenweise, je Thread ein waagrechter Streifen.
 
 use std::sync::Arc;
 
@@ -7,7 +7,7 @@ use omp_mediaio::v210::stride;
 use crate::key::{self, KeyColor, KeyConst, KeyParams, Matte, PLATE_H, PLATE_W, Plate, Scratch};
 use crate::person::Person;
 use crate::rows::{Row, pack, unpack};
-use crate::scene::{Compositor, Layer, Placed, Pose, lerp_rows, sample_row};
+use crate::scene::{Compositor, Layer, Pen, Placed, Pose, lerp_rows, sample_row};
 use crate::screen::{Picture, SCREENS, Screen};
 use crate::settings::Settings;
 
@@ -118,12 +118,12 @@ pub enum View {
 pub struct Renderer {
     w: usize,
     h: usize,
+    /// Ein Arbeitsspeicher je Thread.
+    lanes: Vec<Lane>,
+    /// Zeile für alles, was nur auf einem Thread läuft.
     row: Row,
-    scratch: Scratch,
     pub matte: Matte,
     comp: Compositor,
-    /// Örtliche Werte der Wand: Helligkeit, Sättigung, Kehrwert der Sättigung.
-    wall: [Vec<f32>; 3],
     blur: LiveBlur,
     /// Aktuelle Bilder der Monitor-Eingänge.
     pub pictures: [Option<Arc<Picture>>; SCREENS],
@@ -138,35 +138,54 @@ pub fn thread_cpu_ms() -> f64 {
 }
 
 /// So viele Zeilen teilen sich die örtlichen Werte der Wandaufnahme (das Raster ist viel gröber).
-const PLATE_STEP: usize = 8;
+const PLATE_STEP: usize = crate::bands::ALIGN;
+
+/// Arbeitsspeicher eines Threads.
+struct Lane {
+    row: Row,
+    scratch: Scratch,
+    /// Örtliche Werte der Wand: Helligkeit, Farblänge, Kehrwert.
+    wall: [Vec<f32>; 3],
+    pen: Pen,
+}
+
+impl Lane {
+    fn new(w: usize) -> Lane {
+        Lane { row: Row::new(w), scratch: Scratch::new(w), wall: std::array::from_fn(|_| vec![1.0; w / 2]), pen: Pen::new(w) }
+    }
+}
+
+/// Wandwerte für Bildzeile `y` nachführen; `start` = erste Zeile des Streifens.
+fn set_wall([yk, len, inv]: &mut [Vec<f32>; 3], look: &Look, k: &KeyConst, y: usize, h: usize, start: bool) {
+    match &look.plate {
+        Some(p) if start || y.is_multiple_of(PLATE_STEP) => p.fill_row(((y - y % PLATE_STEP) as f32 + PLATE_STEP as f32 * 0.5) / h as f32, yk, len, inv),
+        None if start => {
+            yk.fill(k.ky);
+            len.fill(k.len);
+            inv.fill(1.0 / k.len);
+        }
+        _ => {}
+    }
+}
 
 impl Renderer {
     pub fn new(w: usize, h: usize) -> Renderer {
-        let n = w / 2;
         Renderer {
             w,
             h,
+            lanes: vec![Lane::new(w)],
             row: Row::new(w),
-            scratch: Scratch::new(w),
             matte: Matte::default(),
             comp: Compositor::new(w, h),
-            wall: std::array::from_fn(|_| vec![1.0; n]),
             blur: LiveBlur::default(),
             pictures: Default::default(),
         }
     }
 
-    fn set_wall(&mut self, look: &Look, k: &KeyConst, y: usize) {
-        let [yk, len, inv] = &mut self.wall;
-        match &look.plate {
-            Some(p) if y.is_multiple_of(PLATE_STEP) => p.fill_row((y as f32 + PLATE_STEP as f32 * 0.5) / self.h as f32, yk, len, inv),
-            None if y == 0 => {
-                yk.fill(k.ky);
-                len.fill(k.len);
-                inv.fill(1.0 / k.len);
-            }
-            _ => {}
-        }
+    /// Auf so viele Threads wird ein Bild verteilt (mindestens 1).
+    pub fn set_threads(&mut self, n: usize) {
+        let w = self.w;
+        self.lanes.resize_with(n.max(1), || Lane::new(w));
     }
 
     /// Rechnet ein Bild. `person` wird nur in [`Mode::Person`] gebraucht; fehlt sie dort, ist nur der Hintergrund zu sehen.
@@ -182,12 +201,15 @@ impl Renderer {
             (Mode::Chroma, _) => {
                 let rows = if look.fine { 1 } else { 2 };
                 self.matte.resize(w / 2, h / rows);
-                for y in 0..h / rows {
-                    self.set_wall(look, &k, y * rows);
-                    unpack(&src[y * rows * st..], &mut self.row, w);
-                    let n = w / 2;
-                    key::matte_row(&self.row.u[..n], &self.row.v[..n], &self.wall[2], &k, &mut self.matte.data[y * n..(y + 1) * n]);
-                }
+                let (n, band) = (w / 2, crate::bands::height(h, self.lanes.len()) / rows);
+                crate::bands::run(self.matte.data[..h / rows * n].chunks_mut(band * n).zip(self.lanes.iter_mut()), |i, (out, lane)| {
+                    for (at, out) in out.chunks_mut(n).enumerate() {
+                        let y = (i * band + at) * rows;
+                        set_wall(&mut lane.wall, look, &k, y, h, at == 0);
+                        unpack(&src[y * st..], &mut lane.row, w);
+                        key::matte_row(&lane.row.u[..n], &lane.row.v[..n], &lane.wall[2], &k, out);
+                    }
+                });
             }
             (Mode::Person, Some(p)) => p.matte(src, st, w, h, look.person_every, look.person_softness, look.person_shrink, &mut self.row, &mut self.matte),
             // Ohne Erkennung nie den echten Raum zeigen: überall Hintergrund.
@@ -209,7 +231,8 @@ impl Renderer {
             self.blur.fill(src, w, h, amount, &self.matte, &mut self.row, self.comp.back_mut());
         } else {
             let layers: Vec<&Placed> = look.back.iter().chain(&look.middle).collect();
-            self.comp.prepare(&layers, pose, look.version);
+            let mut pens: Vec<&mut Pen> = self.lanes.iter_mut().map(|l| &mut l.pen).collect();
+            self.comp.prepare(&layers, pose, look.version, &mut pens);
         }
 
         let half = self.matte.h < h;
@@ -219,33 +242,36 @@ impl Renderer {
         } else {
             look.screens.iter().zip(&pictures).filter_map(|(s, p)| Some((&**s.as_ref()?, &**p.as_ref()?))).collect()
         };
-        for y in 0..h {
-            unpack(&src[y * st..], &mut self.row, w);
-            // Halbe Zeilenzahl: gerade Zeilen treffen die Matte, ungerade liegen dazwischen.
-            let (m0, m1, t) = if half { (y / 2, y / 2 + y % 2, (y % 2) as f32 * 0.5) } else { (y, y, 0.0) };
-            key::matte_lerp(self.matte.row(m0), self.matte.row(m1), t, &mut self.scratch.b);
-            let r = &mut self.row;
-            let screened = match &look.back {
-                Some(back) if !screens.is_empty() => self.comp.screen_row(back, look.middle.as_ref(), &screens, pose, y).is_some(),
-                _ => false,
-            };
-            let bg = if screened { self.comp.screened() } else { self.comp.back(y) };
-            if look.mode == Mode::Chroma {
-                let [yk, len, inv] = &mut self.wall;
-                match &look.plate {
-                    Some(p) if y.is_multiple_of(PLATE_STEP) => p.fill_row((y as f32 + PLATE_STEP as f32 * 0.5) / h as f32, yk, len, inv),
-                    _ => {}
+        let band = crate::bands::height(h, self.lanes.len());
+        let (comp, matte) = (&self.comp, &self.matte);
+        let compose = |i: usize, (out, lane): (&mut [u8], &mut Lane)| {
+            let Lane { row: r, scratch, wall, pen } = lane;
+            for (at, out) in out.chunks_mut(st).enumerate() {
+                let y = i * band + at;
+                unpack(&src[y * st..], r, w);
+                // Halbe Zeilenzahl: gerade Zeilen treffen die Matte, ungerade liegen dazwischen.
+                let (m0, m1, t) = if half { (y / 2, y / 2 + y % 2, (y % 2) as f32 * 0.5) } else { (y, y, 0.0) };
+                key::matte_lerp(matte.row(m0), matte.row(m1), t, &mut scratch.b);
+                let screened = match &look.back {
+                    Some(back) if !screens.is_empty() => comp.screen_row(pen, back, look.middle.as_ref(), &screens, pose, y),
+                    _ => None,
+                };
+                let bg = screened.unwrap_or_else(|| comp.back(y));
+                if look.mode == Mode::Chroma {
+                    set_wall(wall, look, &k, y, h, at == 0);
+                    let [yk, len, _] = wall;
+                    key::chroma(&r.y, &mut r.u, &mut r.v, &bg.u, &bg.v, yk, len, &k, scratch);
+                    key::luma(&mut r.y, &bg.y, scratch);
+                } else {
+                    key::blend(&mut r.y, &mut r.u, &mut r.v, &bg.y, &bg.u, &bg.v, scratch);
                 }
-                key::chroma(&r.y, &mut r.u, &mut r.v, &bg.u, &bg.v, yk, len, &k, &mut self.scratch);
-                key::luma(&mut r.y, &bg.y, &mut self.scratch);
-            } else {
-                key::blend(&mut r.y, &mut r.u, &mut r.v, &bg.y, &bg.u, &bg.v, &mut self.scratch);
+                if let (Some(f), None) = (&look.front, look.live_blur) {
+                    comp.draw(pen, f, pose, y, r);
+                }
+                pack(r, out, w);
             }
-            if let (Some(f), None) = (&look.front, look.live_blur) {
-                self.comp.draw(f, pose, y, &mut self.row);
-            }
-            pack(&self.row, &mut dst[y * st..(y + 1) * st], w);
-        }
+        };
+        crate::bands::run(dst[..st * h].chunks_mut(band * st).zip(self.lanes.iter_mut()), compose);
     }
 
     /// Verkleinertes Helligkeitsbild (Breite höchstens 320) mit Hintergrundmaske aus der Matte des vorigen Bildes, für die
@@ -454,6 +480,33 @@ mod tests {
         let mut r = Row::new(w);
         unpack(&f[y * stride(w)..], &mut r, w);
         (r.y[x], r.u[x / 2], r.v[x / 2])
+    }
+
+    #[test]
+    fn mehrere_threads_rechnen_bitgleich() {
+        let (w, h) = (640, 486);
+        let src = picture(w, h);
+        let layer = |seed: f32, alpha| Placed {
+            layer: Arc::new(Layer::from_fn(w + 40, h + 40, alpha, |x, y| [(x % 97) as f32 / 97.0, (y % 31) as f32 / 31.0, seed, if x % 200 < 60 { 0.7 } else { 0.0 }])),
+            depth: 1.0,
+            floor: 0.7,
+        };
+        let plate = Arc::new(Plate::from_cells(&Renderer::new(w, h).cells(&src), 120.0).unwrap());
+        for (fine, plate) in [(false, None), (true, Some(plate))] {
+            let look = Look { back: Some(layer(0.3, false)), middle: Some(layer(0.6, true)), front: Some(layer(0.9, true)), fine, plate, ..Default::default() };
+            let pose = Pose { shift: (7.5, 2.0), zoom: 1.1, ..Default::default() };
+            let render = |threads| {
+                let mut r = Renderer::new(w, h);
+                r.set_threads(threads);
+                let mut dst = vec![0u8; src.len()];
+                r.frame(&src, &mut dst, &look, &pose, None);
+                (dst, r.matte.data.clone())
+            };
+            let one = render(1);
+            for n in [2, 3, 7, 100] {
+                assert!(render(n) == one, "{n} Threads, fine={fine}");
+            }
+        }
     }
 
     #[test]

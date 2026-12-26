@@ -14,15 +14,18 @@
 //! (10-ms-Frames). WHEP-Signalisierung wie WHIP in `pipeline.rs` selbst
 //! gebaut (Nicht-Trickle), siehe dortige Moduldoku.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
+use gstreamer_video::prelude::*;
 use gstreamer_sdp as gst_sdp;
 use gstreamer_webrtc as gst_webrtc;
 use omp_mediaio::mxl::{MxlAudioInput, MxlContext, MxlVideoInput};
+use omp_mediaio::tsstrip::{LatencyWindow, decode_luma8, epoch_ms};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::pipeline::Event;
@@ -53,7 +56,46 @@ struct Session {
     enc: Arc<Mutex<Option<gst::Element>>>,
 }
 
+/// Anteile der Verzögerung, die nur der Server kennt (Zeitstempel-Streifen im Bild, [`omp_mediaio::tsstrip`]).
+#[derive(Default)]
+struct StageLatency {
+    /// Alter des Bilds beim Eintritt in den Encoder (Quelle → MXL → Gateway, mit Wandlung).
+    input: LatencyWindow,
+    /// Dauer im Encoder; nur für Bilder mit Streifen, also während gemessen wird.
+    encode: LatencyWindow,
+}
+
+/// Messpunkte vor und hinter dem Encoder. `zerolatency` ohne B-Frames gibt je Bild eines aus, deshalb genügt eine Schlange
+/// (die PTS taugen nicht zum Zuordnen: `x264enc` versetzt sie).
+fn probe_encoder(enc: &gst::Element, stats: Arc<Mutex<StageLatency>>) {
+    let (Some(sink), Some(src)) = (enc.static_pad("sink"), enc.static_pad("src")) else { return };
+    let inside: Arc<Mutex<VecDeque<Option<u64>>>> = Arc::default();
+    let (queue, window) = (inside.clone(), stats.clone());
+    sink.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+        if let Some(buffer) = info.buffer()
+            && let Some(caps) = pad.current_caps()
+            && let Ok(vinfo) = gstreamer_video::VideoInfo::from_caps(&caps)
+            && let Ok(frame) = gstreamer_video::VideoFrameRef::from_buffer_ref_readable(buffer, &vinfo)
+            && let Ok(luma) = frame.plane_data(0)
+        {
+            let ts = decode_luma8(luma, frame.plane_stride()[0] as usize, vinfo.width() as usize, vinfo.height() as usize);
+            if let Some(ts) = ts {
+                window.lock().expect("lock poisoned").input.observe(ts);
+            }
+            queue.lock().expect("lock poisoned").push_back(ts.map(|_| epoch_ms()));
+        }
+        gst::PadProbeReturn::Ok
+    });
+    src.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+        if let Some(Some(entered)) = inside.lock().expect("lock poisoned").pop_front() {
+            stats.lock().expect("lock poisoned").encode.observe(entered);
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
 pub struct Monitor {
+    stages: Arc<Mutex<StageLatency>>,
     pipeline: gst::Pipeline,
     context: Arc<MxlContext>,
     video_mid: gst::Element,
@@ -210,6 +252,7 @@ impl Monitor {
             audio_input: Mutex::new(None),
             video_flowed,
             audio_flowed,
+            stages: Arc::default(),
             sessions: Mutex::new(Vec::new()),
             next_session: AtomicU64::new(1),
             max_viewers: std::env::var("OMP_WEBRTC_GATEWAY_MAX_VIEWERS").ok().and_then(|v| v.parse().ok()).filter(|n| *n >= 1).unwrap_or(4),
@@ -244,6 +287,12 @@ impl Monitor {
     /// Anzahl offener WHEP-Sitzungen.
     pub fn viewer_count(&self) -> usize {
         self.sessions.lock().expect("lock poisoned").len()
+    }
+
+    /// (Alter am Encoder-Eingang, Encoder-Dauer), Mittel in ms; `None` ohne frisches Bild mit Zeitstempel-Streifen.
+    pub fn stage_latency(&self) -> (Option<f64>, Option<f64>) {
+        let s = self.stages.lock().expect("lock poisoned");
+        (s.input.snapshot().map(|v| v.0), s.encode.snapshot().map(|v| v.0))
     }
 
     pub fn bitrate_kbps(&self) -> u32 {
@@ -741,6 +790,9 @@ impl Monitor {
             if let Some(slot) = self.sessions.lock().expect("lock poisoned").iter().find(|x| x.id == sid).map(|x| x.enc.clone()) {
                 *slot.lock().expect("lock poisoned") = Some(enc.clone());
             }
+        }
+        if let Some(enc) = chain.iter().find(|e| e.name().starts_with("x264enc")) {
+            probe_encoder(enc, self.stages.clone());
         }
         self.add_chain(sid, &chain, &self.video_tee, webrtcbin, &rtp_caps, mline)
     }

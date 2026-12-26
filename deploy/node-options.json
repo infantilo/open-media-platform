@@ -1487,6 +1487,7 @@
     {"key": "OMP_AES67_GATEWAY_LISTEN_B_IFACE", "i18n": {"en": {"label": "Audio: network interface leg B", "description": "Interface name (e.g. eth1) used for multicast reception on leg B; its state appears in BCP-008 linkStatus. Empty = routing table, linkStatus unchecked. With unicast only the status applies.", "group": "Redundancy"}}, "label": "Audio: Netzkarte Weg B", "type": "string", "description": "Name der Netzkarte (z. B. eth1) für den Multicast-Empfang auf Weg B; ihr Zustand erscheint im BCP-008 linkStatus. Leer = Routingtabelle, linkStatus ohne Prüfung. Bei Unicast wirkt nur die Anzeige.", "group": "Redundanz"}
   ],
   "omp-webrtc-gateway-camera": [
+    {"key": "OMP_WEBRTC_GATEWAY_OPEN_ACCESS", "i18n": {"en": {"label": "Access without invitation", "description": "Anyone who can reach this node in the network may connect without an invitation link. Only for closed networks. Default: off.", "group": "Access"}}, "label": "Zugang ohne Einladung", "type": "enum", "default": "false", "choices": [{"value": "false"}, {"value": "true"}], "description": "Jeder, der diesen Node im Netz erreicht, kann sich ohne Einladungslink verbinden. Nur für abgeschlossene Netze. Ab Werk aus.", "group": "Zugang"},
     {"key": "OMP_WEBRTC_GATEWAY_STATE_DIR", "i18n": {"en": {"label": "State directory", "description": "The invitation links are stored here.", "group": "Media and files"}}, "label": "Zustandsverzeichnis", "type": "path", "description": "Hier werden die Einladungslinks gespeichert.", "group": "Medien und Dateien", "default": ".run/webrtc-gateway", "pathKind": "dir"},
     {"key": "OMP_WEBRTC_GATEWAY_INVITE_KEEP_DAYS", "i18n": {"en": {"label": "Delete old invitations after (days)", "description": "Invitation files of other instances unchanged for this long are removed at start.", "group": "Media and files"}}, "label": "Alte Einladungen löschen nach (Tage)", "type": "int", "description": "Einladungsdateien anderer Instanzen, die so lange unverändert sind, werden beim Start entfernt.", "group": "Medien und Dateien", "default": "90", "min": 1, "max": 3650},
     {
@@ -1587,6 +1588,7 @@
     }
   ],
   "omp-webrtc-gateway-monitor": [
+    {"key": "OMP_WEBRTC_GATEWAY_OPEN_ACCESS", "i18n": {"en": {"label": "Access without invitation", "description": "Anyone who can reach this node in the network may connect without an invitation link. Only for closed networks. Default: off.", "group": "Access"}}, "label": "Zugang ohne Einladung", "type": "enum", "default": "false", "choices": [{"value": "false"}, {"value": "true"}], "description": "Jeder, der diesen Node im Netz erreicht, kann sich ohne Einladungslink verbinden. Nur für abgeschlossene Netze. Ab Werk aus.", "group": "Zugang"},
     {"key": "OMP_WEBRTC_GATEWAY_STATE_DIR", "i18n": {"en": {"label": "State directory", "description": "The invitation links are stored here.", "group": "Media and files"}}, "label": "Zustandsverzeichnis", "type": "path", "description": "Hier werden die Einladungslinks gespeichert.", "group": "Medien und Dateien", "default": ".run/webrtc-gateway", "pathKind": "dir"},
     {"key": "OMP_WEBRTC_GATEWAY_INVITE_KEEP_DAYS", "i18n": {"en": {"label": "Delete old invitations after (days)", "description": "Invitation files of other instances unchanged for this long are removed at start.", "group": "Media and files"}}, "label": "Alte Einladungen löschen nach (Tage)", "type": "int", "description": "Einladungsdateien anderer Instanzen, die so lange unverändert sind, werden beim Start entfernt.", "group": "Medien und Dateien", "default": "90", "min": 1, "max": 3650},
     {
@@ -3637,6 +3639,20 @@
       "group": "Virtuelles Studio",
       "default": "data/virtual-studio/selfie_segmenter_landscape.tflite",
       "pathKind": "file"
+    },
+    {
+      "key": "OMP_STUDIO_THREADS",
+      "i18n": {
+        "en": {
+          "label": "Threads for the picture",
+          "description": "Number of CPU cores the picture is computed on. Empty = half of the cores, at most 4; with person detection one core."
+        }
+      },
+      "label": "Threads für das Bild",
+      "type": "int",
+      "description": "Auf so viele CPU-Kerne wird die Bildberechnung verteilt. Leer = die Hälfte der Kerne, höchstens 4; mit Personenerkennung ein Kern.",
+      "min": 1,
+      "max": 64
     },
     {
       "key": "OMP_STUDIO_IDLE_SAVE",

@@ -78,6 +78,7 @@
   <div>Verbindung: <b id="conn">–</b> · <span id="res" class="dim">–</span></div>
   <div id="latRow" hidden>Latenz Kamera→Monitor: <b class="big" id="lat">–</b> ms
     <span class="dim">(Ø · min <span id="latMin">–</span> · max <span id="latMax">–</span> ms · <span id="latN">0</span> Bilder)</span></div>
+  <div id="stageRow" class="dim" hidden></div>
   <div class="dim" id="clockInfo"></div>
 </div>
 <div id="log"></div>
@@ -93,6 +94,7 @@ const T = (() => {
         "pmon.d8bca6": "Track: ",
         "pmon.6ae95a": "WHEP verbunden",
         "pmon.a6d4c8": " · Jitterbuffer {p0} ms",
+        "pmon.stages": "Davon: bis Encoder {p0} ms · Encoder {p1} ms · Netz, Puffer, Dekoder, Anzeige {p2} ms",
         "pmon.379ee8": "Bereit",
         "pmon.9582c5": "Ton an",
         "pmon.cd35c7": "Ton aus"
@@ -103,6 +105,7 @@ const T = (() => {
         "pmon.d8bca6": "Track: ",
         "pmon.6ae95a": "WHEP connected",
         "pmon.a6d4c8": " · jitter buffer {p0} ms",
+        "pmon.stages": "Of which: up to encoder {p0} ms · encoder {p1} ms · network, buffer, decoder, display {p2} ms",
         "pmon.379ee8": "Ready",
         "pmon.9582c5": "Sound on",
         "pmon.cd35c7": "Sound off"
@@ -140,6 +143,8 @@ const log = (t) => { const l = $('log'); l.textContent = new Date().toLocaleTime
 // Einladungs-Token (Nutzerwunsch 2026-09-23, "security!") — s.
 // camera.html-Kommentar (identisches Muster).
 const inviteToken = new URLSearchParams(location.search).get('token') || '';
+// Der Node setzt das auf `true`, wenn der Betreiber den Zugang ohne Einladung erlaubt hat.
+const OPEN_ACCESS = false;
 const whepUrl = '/whep' + (inviteToken ? '?token=' + encodeURIComponent(inviteToken) : '');
 
 let pc = null, clockOffset = 0, measuring = false, samples = [], statsTimer = null;
@@ -197,7 +202,7 @@ function measureLoop(v) {
 }
 
 async function start() {
-  if (!inviteToken) {
+  if (!inviteToken && !OPEN_ACCESS) {
     log(T("pmon.ad383a"));
     return;
   }
@@ -246,6 +251,8 @@ async function start() {
 
 async function showStats() {
   if (!pc) return;
+  if (measuring) await showStages();
+  if (!pc) return;
   const stats = await pc.getStats();
   stats.forEach((r) => {
     if (r.type === 'inbound-rtp' && r.kind === 'video') {
@@ -253,6 +260,17 @@ async function showStats() {
         + (r.jitterBufferDelay && r.jitterBufferEmittedCount ? T("pmon.a6d4c8", { p0: (1000 * r.jitterBufferDelay / r.jitterBufferEmittedCount).toFixed(0) }) : '');
     }
   });
+}
+
+// Aufteilung der gemessenen Gesamtzeit: die Anteile bis hinter den Encoder liefert das Gateway, der Rest ist der Weg danach.
+async function showStages() {
+  let s = null;
+  try { s = await (await fetch('/latency', { cache: 'no-store' })).json(); } catch (_) {}
+  const ok = s && s.inputMs !== null && s.encodeMs !== null && samples.length > 0;
+  $('stageRow').hidden = !ok;
+  if (!ok) return;
+  const total = samples.reduce((a, b) => a + b, 0) / samples.length;
+  $('stageRow').textContent = T("pmon.stages", { p0: s.inputMs.toFixed(0), p1: s.encodeMs.toFixed(0), p2: Math.max(0, total - s.inputMs - s.encodeMs).toFixed(0) });
 }
 
 function setBadge() {

@@ -53,11 +53,13 @@ pub struct InviteStore {
     invites: Mutex<Vec<Invite>>,
     /// Ablage für den Satz; `None` = nur im Speicher.
     file: Option<PathBuf>,
+    /// Offener Zugang (vom Betreiber eingeschaltet): `/whip`, `/whep` und `/tally` nehmen auch Anfragen ohne Einladung an.
+    open: bool,
 }
 
 impl InviteStore {
     pub fn new() -> Self {
-        Self { invites: Mutex::new(Vec::new()), file: None }
+        Self { invites: Mutex::new(Vec::new()), file: None, open: false }
     }
 
     /// Wie [`Self::new`], aber mit Ablage in `file`: lädt vorhandene
@@ -80,7 +82,16 @@ impl InviteStore {
                 Vec::new()
             }
         };
-        Self { invites: Mutex::new(invites), file: Some(file) }
+        Self { invites: Mutex::new(invites), file: Some(file), open: false }
+    }
+
+    pub fn with_open_access(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
     }
 
     /// Schreibt den Satz atomar (Nachbardatei + Umbenennen), Rechte 0600,
@@ -147,6 +158,9 @@ impl InviteStore {
     /// Query-Parameter versehentlich gegen einen ebenfalls leeren
     /// Vergleich durchrutscht).
     pub fn is_valid(&self, token: &str) -> bool {
+        if self.open {
+            return true;
+        }
         if token.is_empty() {
             return false;
         }
@@ -469,6 +483,14 @@ mod tests {
         assert_eq!(path_with_bearer("/whip", &h("Bearer a b&c")), "/whip");
         assert_eq!(path_with_bearer("/whip", &h("Basic abc")), "/whip");
         assert_eq!(path_with_bearer("/whip", &[]), "/whip");
+    }
+
+    #[test]
+    fn offener_zugang_nur_wenn_eingeschaltet() {
+        assert!(!InviteStore::new().is_valid(""));
+        assert!(!InviteStore::new().with_open_access(false).is_valid("beliebig"));
+        let open = InviteStore::new().with_open_access(true);
+        assert!(open.is_valid("") && open.is_valid("beliebig"));
     }
 
     #[test]

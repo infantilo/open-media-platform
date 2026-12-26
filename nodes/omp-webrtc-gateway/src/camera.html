@@ -406,6 +406,8 @@ function friendlyConnectError(e) {
 // klare Fehlermeldung statt einer verwirrenden 401 nach Kamerastart.
 const params = new URLSearchParams(location.search);
 const inviteToken = params.get('token') || '';
+// Der Node setzt das auf `true`, wenn der Betreiber den Zugang ohne Einladung erlaubt hat.
+const OPEN_ACCESS = false;
 const whipUrl = '/whip' + (inviteToken ? '?token=' + encodeURIComponent(inviteToken) : '');
 
 // Retourbild-Paarung (Nutzerwunsch 2026-09-24): ein kombinierter
@@ -602,7 +604,7 @@ async function start() {
     );
     return;
   }
-  if (!inviteToken) {
+  if (!inviteToken && !OPEN_ACCESS) {
     showConnectError(
       T("pcam.ab2d9d"),
       T("pcam.1abe61")

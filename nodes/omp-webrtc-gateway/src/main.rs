@@ -43,6 +43,11 @@ const CAMERA_PAGE: &str = include_str!("camera.html");
 const MONITOR_PAGE: &str = include_str!("monitor.html");
 const TESTSIGNAL_PAGE: &str = include_str!("testsignal.html");
 
+/// Sagt der Seite, ob sie ohne Einladungs-Token starten darf.
+fn with_access(page: &str, open: bool) -> String {
+    if open { page.replacen("const OPEN_ACCESS = false;", "const OPEN_ACCESS = true;", 1) } else { page.to_string() }
+}
+
 /// Einladungsablage dieser Instanz (Kap. 81): `OMP_WEBRTC_GATEWAY_STATE_DIR`,
 /// sonst `.run/webrtc-gateway` relativ zum Arbeitsverzeichnis des Nodes (Dev:
 /// Projektwurzel). Eine Datei je Zustandsschlüssel und Richtung. Der Schlüssel
@@ -57,7 +62,12 @@ fn invite_store(direction: &str) -> Arc<invite::InviteStore> {
         .or_else(|| std::env::var("OMP_INSTANCE_ID").ok().and_then(safe))
         .unwrap_or_else(|| "default".into());
     let days: u64 = env_or("OMP_WEBRTC_GATEWAY_INVITE_KEEP_DAYS", "90").parse().unwrap_or(90);
-    let store = Arc::new(invite::InviteStore::persistent(std::path::Path::new(&dir).join(format!("invites-{direction}-{key}.json"))));
+    let open = matches!(env_or("OMP_WEBRTC_GATEWAY_OPEN_ACCESS", "").to_ascii_lowercase().as_str(), "1" | "true" | "on");
+    if open {
+        eprintln!("omp-webrtc-gateway: OFFENER ZUGANG — ohne Einladung kann jeder, der diesen Node im Netz erreicht, senden bzw. zusehen");
+    }
+    let file = std::path::Path::new(&dir).join(format!("invites-{direction}-{key}.json"));
+    let store = Arc::new(invite::InviteStore::persistent(file).with_open_access(open));
     invite::spawn_housekeeping(store.clone(), Duration::from_secs(days.max(1) * 24 * 3600));
     store
 }
@@ -138,6 +148,7 @@ impl ParamStore for CameraStore {
                 ro("flowId", ParamType::String),
                 ro("audioFlowId", ParamType::String),
                 ro("whipEndpoint", ParamType::String),
+                ro("openAccess", ParamType::Boolean),
                 ro("connectionState", ParamType::String),
                 ro("sessionActive", ParamType::Boolean),
                 ro("jitterbufferMs", ParamType::Number),
@@ -161,6 +172,7 @@ impl ParamStore for CameraStore {
             "flowId" => Some(serde_json::json!(self.flow_id)),
             "audioFlowId" => Some(serde_json::json!(self.audio_flow_id)),
             "whipEndpoint" => Some(serde_json::json!("/whip")),
+            "openAccess" => Some(serde_json::json!(self.invites.is_open())),
             "connectionState" => Some(serde_json::json!(self.gateway.connection_state())),
             "sessionActive" => Some(serde_json::json!(
                 self.gateway.connection_state() == "connected"
@@ -183,7 +195,7 @@ impl ParamStore for CameraStore {
 
     fn set(&self, name: &str, _value: Value) -> Result<(), SetError> {
         match name {
-            "flowId" | "audioFlowId" | "whipEndpoint" | "connectionState" | "sessionActive"
+            "flowId" | "audioFlowId" | "openAccess" | "whipEndpoint" | "connectionState" | "sessionActive"
             | "jitterbufferMs" | "e2eLatencyMs" | "e2eLatencyLastMs" | "e2eLatencyMaxMs" | "camTestVideoLatencyMs" | "camTestAudioLatencyMs" => {
                 Err(SetError::ReadOnly)
             }
@@ -223,7 +235,11 @@ impl ParamStore for CameraStore {
             ("GET", "/" | "/camera.html" | "/whip-test.html") => Some(RawResponse {
                 status: 200,
                 content_type: "text/html; charset=utf-8",
-                body: self.camera_page.clone(),
+                body: if self.invites.is_open() {
+                    with_access(&String::from_utf8_lossy(&self.camera_page), true).into_bytes()
+                } else {
+                    self.camera_page.clone()
+                },
             }),
             // Prüftafel für Kamera-Messungen: auf einem zweiten Gerät öffnen und mit der Kamera filmen.
             ("GET", "/testsignal.html") => Some(RawResponse {
@@ -688,6 +704,7 @@ impl ParamStore for MonitorStore {
         let mut parameters = vec![
                 ro("direction", ParamType::String),
                 ro("whepEndpoint", ParamType::String),
+                ro("openAccess", ParamType::Boolean),
                 ro("connectionState", ParamType::String),
                 ro("sessionActive", ParamType::Boolean),
                 ro("viewers", ParamType::Number),
@@ -706,6 +723,7 @@ impl ParamStore for MonitorStore {
         match name {
             "direction" => Some(serde_json::json!("monitor")),
             "whepEndpoint" => Some(serde_json::json!("/whep")),
+            "openAccess" => Some(serde_json::json!(self.invites.is_open())),
             "connectionState" => Some(serde_json::json!(self.monitor.connection_state())),
             "sessionActive" => Some(serde_json::json!(
                 self.monitor.connection_state() == "connected"
@@ -727,7 +745,7 @@ impl ParamStore for MonitorStore {
 
     fn set(&self, name: &str, _value: Value) -> Result<(), SetError> {
         match name {
-            "direction" | "whepEndpoint" | "connectionState" | "sessionActive" | "viewers" | "videoFlowId"
+            "direction" | "openAccess" | "whepEndpoint" | "connectionState" | "sessionActive" | "viewers" | "videoFlowId"
             | "audioFlowId" | "videoFlowing" | "audioFlowing" | "bitrateKbps" | "syncGate" => {
                 Err(SetError::ReadOnly)
             }
@@ -770,7 +788,7 @@ impl ParamStore for MonitorStore {
             ("GET", "/" | "/monitor.html") => Some(RawResponse {
                 status: 200,
                 content_type: "text/html; charset=utf-8",
-                body: MONITOR_PAGE.as_bytes().to_vec(),
+                body: with_access(MONITOR_PAGE, self.invites.is_open()).into_bytes(),
             }),
             ("GET", "/clock") => Some(RawResponse {
                 status: 200,
@@ -779,6 +797,15 @@ impl ParamStore for MonitorStore {
                     .to_string()
                     .into_bytes(),
             }),
+            // Verzögerungsanteile bis hinter den Encoder; reine Zahlen, daher wie `/clock` ohne Einladung.
+            ("GET", "/latency") => {
+                let (input, encode) = self.monitor.stage_latency();
+                Some(RawResponse {
+                    status: 200,
+                    content_type: "application/json",
+                    body: serde_json::json!({"inputMs": input, "encodeMs": encode}).to_string().into_bytes(),
+                })
+            }
             (_, p) if (p == "/whep" || p.starts_with("/whep/")) && !self.invites.is_valid(invite::token_from_query(path)) => {
                 // Einladungspflicht (Nutzerwunsch 2026-09-23, "security!")
                 // — s. invite.rs-Moduldoku.
@@ -857,7 +884,7 @@ impl ParamStore for MonitorStore {
     /// Zuschauerseite und /whep: Einladungs-Token statt Node-API-Token (s. CameraStore::public_route).
     fn public_route(&self, method: &str, path: &str) -> bool {
         let bare = path.split('?').next().unwrap_or(path);
-        matches!((method, bare), ("GET", "/" | "/monitor.html" | "/clock" | "/health") | (_, "/whep"))
+        matches!((method, bare), ("GET", "/" | "/monitor.html" | "/clock" | "/latency" | "/health") | (_, "/whep"))
             || bare.starts_with("/whep/")
     }
 

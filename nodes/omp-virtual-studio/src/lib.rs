@@ -1,6 +1,7 @@
-//! Virtuelles Studio ohne Grafikkarte: Chroma-Key bzw. Personenerkennung, Bildebenen mit Parallaxe, alles auf einem CPU-Kern.
+//! Virtuelles Studio ohne Grafikkarte: Chroma-Key bzw. Personenerkennung, Bildebenen mit Parallaxe, auf der CPU, das Bild auf mehrere Kerne verteilt.
 //! Aufbau und Messwerte: `docs/entwuerfe/ENTWURF-VIRTUELLES-STUDIO.md`.
 
+pub mod bands;
 pub mod engine;
 pub mod image;
 pub mod key;

@@ -2805,6 +2805,8 @@ An event shorter than the hold time triggers no alarm; the all-clear comes only 
   apart by ear or by meter. With more than two channels `toneFreq` applies to channel 1 and channel k gets k times the
   frequency (default 220 Hz). While the A/V marker is on it forces ticks; afterwards `toneWave` applies again.
 
+**Delay up to the browser.** On the viewer page of the WebRTC gateway (monitor) tick “Measure latency” and start; the source needs **testSignalTimestamp**. The page shows the total time and below it the breakdown: **up to encoder** (source → MXL → gateway including conversion), **encoder** and **network, buffer, decoder, display** (the remainder). The remainder is computed from two averages, so take it as a guide value. With several viewers measuring at once, both server parts are averaged over all of them.
+
 The system clock is used: if source and Scope run on different machines, their clocks must be synchronised. The phone
 path includes encoding, network and decoding, **not** camera sensor and microphone, because the page draws the strip
 after capture.
@@ -2990,6 +2992,8 @@ flat square keys without gloss or glow; operation and commands stay the same.
 
 ## 10b. Phone camera (WebRTC gateway)
 
+> **Without an invitation link (optional):** the instance option **Access without invitation** (camera and monitor gateway, off by default; choose it when starting the instance) allows connections without a token. The page is then reachable directly at the node’s address; address and QR code are shown in the panel. Caution: anyone who can reach the node in the network can then take over the camera or watch picture and sound. Switch it on only in closed networks.
+
 With the node **WebRTC gateway (phone camera)** an ordinary phone can
 feed into OMP as a camera via the browser — without installing an app. The
 node serves the sending page itself (own port, not through the
@@ -3142,6 +3146,13 @@ The node **Device hub** (catalog: "Device hub") detects the cameras, capture sti
 
 - **Magewell (Pro Capture, USB Capture) and Elgato (Cam Link):** the device hub recognizes them by the manufacturer and shows "Magewell …" or "Elgato …". They are **capture devices**: the frame rate is determined by the input signal (e.g. 50 or 59.94 Hz), the hub forces no 25 frames/s. The prerequisite is the manufacturer's driver (for Magewell the Pro Capture driver; the Cam Link runs as a standard USB camera).
 - **Capture card (SDI/IP card, SDK card with operator plugin):** one catalog entry **Capture card**, one instance per card. In the start dialog first choose the **host** in which the card sits: the assistant detects the cards of this host and shows per connection **input** and **output** with the state **free** or **occupied (by …)**. Tick what the instance should serve ("Select all free" takes the whole card). Every chosen input becomes a video and an audio sender (card → MXL), every output three receivers (video, audio, ANC/subtitles; MXL → card). **Duplex connections** (DeckLink IP, SDI with duplex profile) deliver input and output at the same time in the same instance, as with the device hub. Occupied connections cannot be chosen and become free again when the instance stops. In the workflow a role occupies a connection (manufacturer + direction in the role's dropdown) or, with **Input and output (duplex)**, both directions of the same device together; planning then counts one input and one output. For cards without a public GStreamer plugin the host needs a plugin built on the manufacturer SDK with the four element names in "GStreamer elements" (**SDK card with operator plugin:** the plugin reports no devices, so you create the connections yourself in the assistant — "Add card without automatic detection": name, number of connections, duplex/input only/output only; with "Remove" you take a device out again as long as nothing runs on it. If you then choose connections of this card, the field for the four element names of the plugin appears; without them it cannot be started. Alternatively the card is in the inventory file of the host agent, port IDs `<card type>-<N>-in|out`). If the card or plugin is missing, the instance starts with an error. The detection and all card paths have not yet been checked on real hardware.
+
+  > **Note: DeckLink card not shown?** You do not need to set up the host again. Check in this order:
+  > 1. Blackmagic **Desktop Video** (the vendor's driver) is installed on the host.
+  > 2. `gst-inspect-1.0 decklink` finds the GStreamer plugin. Rocky 10 does not ship it; it is part of the `omp-gst-plugins` package of an offline bundle built with DeckLink support.
+  > 3. The machine with the card is registered as a host (host agent), even if it is the main machine. With "local" selected no cards are detected.
+  > 4. Open the start dialog of the **Capture card** and select the host. Only then are the cards read; after that they also appear in the hardware line of the host view.
+
 - **Video modes of the capture card:** progressive 720p50/5994/60, 1080p23.98/24/25/29.97/30/50/59.94/60 and 576p50 as well as **interlaced 1080i50, 1080i59.94 and 1080i60**. With interlaced modes an MXL grain remains the whole picture with interleaved lines; the flow reports `interlaced_tff` (top field first) and is thus also visible in the NMOS resource. At the card output the node sets the interlace marking (TFF) itself. Bottom-field-first standards (SD 576i) are not offered. A downstream processor that does not know fields (e.g. the video mixer) treats the picture as a full frame; combing artifacts with motion are then to be expected.
 - **ST 2110 gateway: bit depth, redundancy, time reference.**
   - **Bit depth:** the wire carries **10 bit** (4:2:2) by default, as broadcast devices expect; `OMP_2110_GATEWAY_DEPTH=8` sets 8 bit. On receive, `depth=` in the supplied SDP determines the depth.
@@ -3360,6 +3371,8 @@ as target in the panel of a **PTZ camera** node. Joystick, zoom, presets and Str
 ⚠), on the tile, in the alarm bar and in the node diagnosis. A click on ⚠ opens the diagnosis.
 
 The node **Virtual Studio** (`omp-virtual-studio`) places the person in front of the camera into a computed studio, without a graphics card. Start one instance per camera, in the camera's format; connect camera picture and sound as with any node and route the output to a mixer or viewer.
+
+**Computing power:** the picture is computed on several CPU cores (instance option **Threads for the picture**, empty = half of the cores, at most 4). With person detection the node uses one core unless you set a number. The line in the panel (“… ms per frame · … % of the frame time · … frames skipped”) shows whether this is enough; the percentage under **Instances** is the share of the whole machine and does not tell you that.
 
 **Setting up with a colour screen**
 

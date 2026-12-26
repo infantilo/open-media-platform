@@ -550,7 +550,7 @@ impl Overload {
             self.reported = true;
             return Some(Some(
                 "Rechenleistung reicht nicht: Bilder werden ausgelassen. Kleineres Format, Personenerkennung nur jedes zweite Bild \
-                 (person.every) oder stehende Kamera wählen."
+                 (person.every), stehende Kamera oder mehr Threads (OMP_STUDIO_THREADS) wählen."
                     .into(),
             ));
         }

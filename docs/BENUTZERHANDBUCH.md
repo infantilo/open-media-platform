@@ -2856,6 +2856,8 @@ Ein Ereignis kürzer als die Haltezeit löst keinen Alarm aus; die Entwarnung ko
   Quellen am Ton unterscheiden. Bei mehr als zwei Kanälen gilt `toneFreq` für Kanal 1, Kanal k bekommt k-mal die
   Frequenz (Vorgabe 220 Hz). Der A/V-Marker schaltet den Ton, solange er an ist, auf Ticks; danach gilt wieder `toneWave`.
 
+**Verzögerung bis in den Browser.** Auf der Zuschauerseite des WebRTC-Gateways (Monitor) „Latenz messen“ anhaken und starten; die Quelle braucht **testSignalTimestamp**. Die Seite zeigt die Gesamtzeit und darunter die Aufteilung: **bis Encoder** (Quelle → MXL → Gateway samt Wandlung), **Encoder** und **Netz, Puffer, Dekoder, Anzeige** (der Rest). Der Rest ist aus zwei Mittelwerten errechnet, also ein Richtwert. Messen mehrere Zuschauer zugleich, mitteln die beiden Serveranteile über alle.
+
 Gemessen wird mit der Systemuhr: Liegen Quelle und Messgerät auf verschiedenen Rechnern, müssen deren Uhren
 synchronisiert sein. Der Handy-Weg enthält Verpackung, Netz und Dekodierung, **nicht** Kamerasensor und Mikrofon, weil
 die Seite den Streifen erst nach der Aufnahme einzeichnet.
@@ -3045,6 +3047,8 @@ flache, eckige Tasten ohne Glanz und Leuchtschein; Bedienung und Kommandos bleib
 
 ## 10b. Handy-Kamera (WebRTC-Gateway)
 
+> **Ohne Einladungslink (optional):** Die Instanz-Option **Zugang ohne Einladung** (Kamera- und Monitor-Gateway, ab Werk aus; beim Start der Instanz wählen) lässt Verbindungen ohne Token zu. Die Seite ist dann direkt unter der Adresse des Nodes erreichbar; Adresse und QR-Code stehen im Bedienfeld. Achtung: Jeder, der den Node im Netz erreicht, kann dann die Kamera übernehmen bzw. Bild und Ton ansehen. Nur in abgeschlossenen Netzen einschalten.
+
 Mit dem Node **WebRTC-Gateway (Handy-Kamera)** kann ein gewöhnliches Handy
 per Browser als Kamera in OMP einspeisen — ohne App-Installation. Der
 Node liefert die Sendeseite selbst aus (eigener Port, nicht über den
@@ -3199,6 +3203,13 @@ Der Node **Geräte-Hub** (Katalog: „Geräte-Hub“) erkennt die Kameras, Captu
 
 - **Magewell (Pro Capture, USB Capture) und Elgato (Cam Link):** Der Geräte-Hub erkennt sie am Hersteller und zeigt „Magewell …“ bzw. „Elgato …“. Sie sind **Capture-Geräte**: Die Bildrate bestimmt das Eingangssignal (z. B. 50 oder 59,94 Hz), der Hub zwingt keine 25 Bilder/s auf. Voraussetzung ist der Treiber des Herstellers (bei Magewell der Pro-Capture-Treiber; der Cam Link läuft als Standard-USB-Kamera).
 - **Capture Card (SDI-/IP-Karte, SDK-Karte mit Betreiber-Plugin):** Ein Katalogeintrag **Capture Card**, eine Instanz je Karte. Im Start-Dialog zuerst den **Host** wählen, an dem die Karte steckt: der Assistent erkennt die Karten dieses Hosts und zeigt je Anschluss **Eingang** und **Ausgang** mit dem Zustand **frei** oder **belegt (von …)**. Häkchen setzen, was die Instanz bedienen soll („Alle freien wählen“ nimmt die ganze Karte). Jeder gewählte Eingang wird zu einem Video- und einem Audio-Sender (Karte → MXL), jeder Ausgang zu drei Empfängern (Video, Audio, ANC/Untertitel; MXL → Karte). **Duplex-Anschlüsse** (DeckLink IP, SDI mit Duplex-Profil) liefern Eingang und Ausgang gleichzeitig in derselben Instanz, wie beim Geräte-Hub. Belegte Anschlüsse sind nicht wählbar und werden beim Stoppen der Instanz wieder frei. Im Workflow belegt eine Rolle einen Anschluss (Hersteller + Richtung im Dropdown der Rolle) oder mit **Ein- und Ausgang (Duplex)** beide Richtungen desselben Geräts gemeinsam; die Planung zählt dann einen Eingang und einen Ausgang. Für Karten ohne öffentliches GStreamer-Plugin braucht der Host ein auf dem Hersteller-SDK gebautes Plugin mit den vier Elementnamen in „GStreamer-Elemente“ (**SDK-Karte mit Betreiber-Plugin:** das Plugin meldet keine Geräte, deshalb legen Sie die Anschlüsse im Assistenten selbst an — „Karte ohne automatische Erkennung hinzufügen“: Name, Anzahl der Anschlüsse, Duplex/nur Eingang/nur Ausgang; mit „Entfernen“ nehmen Sie ein Gerät wieder heraus, solange nichts darauf läuft. Wählen Sie dann Anschlüsse dieser Karte, erscheint das Feld für die vier Elementnamen des Plugins; ohne sie lässt sich nicht starten. Alternativ steht die Karte in der Inventardatei des Host-Agents, Port-IDs `<Kartentyp>-<N>-in|out`). Fehlt Karte oder Plugin, startet die Instanz mit Fehler. Die Erkennung und alle Karten-Pfade sind noch nicht an echter Hardware geprüft.
+
+  > **Hinweis: DeckLink-Karte wird nicht angezeigt?** Der Host muss dafür nicht neu angelegt werden. Prüfen Sie der Reihe nach:
+  > 1. Auf dem Host ist Blackmagic **Desktop Video** (Treiber des Herstellers) installiert.
+  > 2. `gst-inspect-1.0 decklink` findet das GStreamer-Plugin. Rocky 10 liefert es nicht mit; es steckt im Paket `omp-gst-plugins` eines Offline-Pakets ab dem Stand mit DeckLink-Unterstützung.
+  > 3. Der Rechner mit der Karte ist als Host angemeldet (Host-Agent), auch wenn es der Hauptrechner ist. Mit der Auswahl „lokal“ werden keine Karten erkannt.
+  > 4. Öffnen Sie den Start-Dialog der **Capture Card** und wählen Sie den Host. Erst dabei werden die Karten eingelesen; danach stehen sie auch in der Hardware-Zeile der Host-Ansicht.
+
 - **Videomodi der Capture Card:** Progressiv 720p50/5994/60, 1080p23,98/24/25/29,97/30/50/59,94/60 und 576p50 sowie **Halbbild (interlaced) 1080i50, 1080i59,94 und 1080i60**. Bei Halbbildmodi bleibt ein MXL-Grain das ganze Bild mit verschränkten Zeilen; der Flow meldet `interlaced_tff` (oberes Halbbild zuerst) und ist so auch in der NMOS-Ressource sichtbar. Am Karten-Ausgang setzt der Node die Halbbild-Kennzeichnung (TFF) selbst. Bottom-Field-First-Normen (SD 576i) werden nicht angeboten. Ein Weiterverarbeiter, der Halbbilder nicht kennt (z. B. der Bildmischer), behandelt das Bild als Vollbild; Kammartefakte bei Bewegung sind dann zu erwarten.
 - **ST-2110-Gateway: Bittiefe, Redundanz, Zeitbezug.**
   - **Bittiefe:** Der Draht führt standardmäßig **10 Bit** (4:2:2), wie es Broadcast-Geräte erwarten; `OMP_2110_GATEWAY_DEPTH=8` stellt 8 Bit ein. Beim Empfang bestimmt `depth=` im gereichten SDP die Tiefe.
@@ -3420,6 +3431,8 @@ Kamera.
 Kachel, in der Alarmleiste und in der Diagnose des Nodes. Ein Klick auf das ⚠ öffnet die Diagnose.
 
 Der Node **Virtual Studio** (`omp-virtual-studio`) setzt die Person vor der Kamera in ein gerechnetes Studio, ohne Grafikkarte. Je Kamera eine Instanz starten, im Format der Kamera; Kamerabild und Ton wie bei jedem Node verbinden, den Ausgang in Mischer oder Viewer legen.
+
+**Rechenleistung:** Die Bildberechnung verteilt sich auf mehrere CPU-Kerne (Instanz-Option **Threads für das Bild**, leer = die Hälfte der Kerne, höchstens 4). Mit Personenerkennung rechnet der Node ohne Vorgabe auf einem Kern. Die Zeile im Panel („… ms je Bild · … % der Bildzeit · … Bilder ausgelassen“) zeigt, ob es reicht; die Prozentzahl unter **Instanzen** ist der Anteil am ganzen Rechner und sagt darüber nichts.
 
 **Mit Farbwand einrichten**
 

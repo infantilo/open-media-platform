@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use crate::image;
 use crate::key::{KeyColor, Plate};
 use crate::person::Person;
-use crate::render::{Look, Mode, Renderer, View, thread_cpu_ms};
+use crate::render::{Look, Mode, Renderer, View};
 use crate::scene::{Layer, Pose};
 use crate::screen::{Picture, SCREENS, Screen};
 use crate::settings::{Presets, Settings};
@@ -511,6 +511,8 @@ pub type SinceRead = Box<dyn FnMut() -> Option<Duration> + Send>;
 pub struct Engine {
     shared: Arc<Shared>,
     r: Renderer,
+    /// Threads ohne und mit Personenerkennung.
+    threads: (usize, usize),
     person: Option<Person>,
     follow: Option<[Follow; 3]>,
     walk: f32,
@@ -542,8 +544,14 @@ impl Engine {
                 }
             })
             .expect("Thread");
+        let mut r = Renderer::new(shared.cfg.width, shared.cfg.height);
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let threads = crate::bands::threads(std::env::var("OMP_STUDIO_THREADS").ok().as_deref(), cores);
+        eprintln!("omp-virtual-studio: Bildberechnung auf {} von {cores} Kernen, mit Personenerkennung auf {}", threads.0, threads.1);
+        r.set_threads(threads.0);
         Engine {
-            r: Renderer::new(shared.cfg.width, shared.cfg.height),
+            r,
+            threads,
             shared,
             person: None,
             follow: None,
@@ -564,7 +572,8 @@ impl Engine {
         let gap = self.last.map_or(1, |l| index.saturating_sub(l)).clamp(1, 250);
         self.last = Some(index);
         shared.dropped.fetch_add(gap - 1, Ordering::Relaxed);
-        let t = thread_cpu_ms();
+        // Dauer statt CPU-Zeit dieses Threads: die Arbeit verteilt sich auf mehrere.
+        let t = Instant::now();
         self.jobs(src);
         let Some(look) = shared.look.lock().expect("lock poisoned").clone() else { return false };
         if self.unwatched() && !index.is_multiple_of(IDLE_STEP) {
@@ -585,6 +594,7 @@ impl Engine {
             self.person = None;
         }
         self.r.pictures = std::array::from_fn(|i| shared.pictures[i].lock().expect("lock poisoned").clone());
+        self.r.set_threads(if look.mode == Mode::Person { self.threads.1 } else { self.threads.0 });
         self.r.frame(src, dst, &look, &pose, self.person.as_mut());
         if look.mode != Mode::Bypass
             && let Some((cx, _, area)) = self.r.matte.centroid()
@@ -592,7 +602,7 @@ impl Engine {
         {
             self.walk = (cx - 0.5) * 2.0;
         }
-        let us = (thread_cpu_ms() - t) as f32 * 1000.0;
+        let us = t.elapsed().as_secs_f32() * 1e6;
         let old = shared.frame_us.load(Ordering::Relaxed) as f32;
         shared.frame_us.store(if old == 0.0 { us } else { old + (us - old) * 0.05 } as u32, Ordering::Relaxed);
         shared.infer_us.store(self.person.as_ref().map_or(0.0, |p| p.infer_ms * 1000.0) as u32, Ordering::Relaxed);

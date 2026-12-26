@@ -17,6 +17,7 @@ const T = (() => {
         "wrb.6e77cd": "Wird mitgewählt, erzeugt \"Neue Einladung\" zusätzlich eine Einladung auf dieser Monitor-Instanz und verschmilzt beide zu EINEM Link/QR-Code fürs Handy (Kamera senden + Retourbild ansehen).",
         "wrb.028124": "Bezeichnung (optional, z. B. „Kamera Regie 1“)",
         "wrb.5c3fbe": "+ Neue Einladung",
+        "x.openAccess": "Offener Zugang ist an: Jeder, der diese Adresse erreicht, kann sich ohne Einladung verbinden.",
         "wrb.7140d5": "Keine Einladungen — ohne mindestens eine aktive Einladung nimmt dieser Node keine Verbindung an.",
         "wrb.bf4a61": "Link kopieren",
         "wrb.70dfc1": "Kopiert!",
@@ -47,6 +48,7 @@ const T = (() => {
         "wrb.6e77cd": "When selected, “New invitation” additionally creates an invitation on this monitor instance and merges both into ONE link/QR code for the phone (send camera + view return feed).",
         "wrb.028124": "Label (optional, e.g. “Camera control room 1”)",
         "wrb.5c3fbe": "+ New invitation",
+        "x.openAccess": "Open access is on: anyone who can reach this address may connect, without an invitation.",
         "wrb.7140d5": "No invitations — without at least one active invitation this node accepts no connection.",
         "wrb.bf4a61": "Copy link",
         "wrb.70dfc1": "Copied!",
@@ -193,6 +195,7 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
         <button id="add">${T("wrb.5c3fbe")}</button>
       </div>
       <div id="error"></div>
+      <div id="open-access" class="hint" hidden></div>
       <ul id="list"></ul>
     `;
     shadow.append(style, root);
@@ -463,6 +466,36 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
       }
     };
 
+    // Offener Zugang (Instanz-Option): deutlich anzeigen, mit Adresse und QR-Code ohne Token.
+    let openShown = null;
+    const renderOpenAccess = async () => {
+      const r = await fetch(`/api/v1/nodes/${nodeId}/params/openAccess`);
+      const open = r.ok && String((await r.json()).value) === "true";
+      const link = `${baseUrlInput.value.trim().replace(/\/+$/, "")}/`;
+      const sig = `${open} ${link}`;
+      if (sig === openShown) return;
+      openShown = sig;
+      const box = root.querySelector("#open-access");
+      box.hidden = !open;
+      box.innerHTML = "";
+      if (!open) return;
+      const text = document.createElement("div");
+      text.style.cssText = "color:var(--omp-warn,#d9a441);";
+      text.textContent = T("x.openAccess");
+      const address = document.createElement("div");
+      address.textContent = link;
+      const img = document.createElement("img");
+      img.src = qrImageUrl(link);
+      img.alt = "QR-Code";
+      img.width = 140;
+      const copy = document.createElement("button");
+      copy.textContent = T("wrb.bf4a61");
+      copy.addEventListener("click", async () => {
+        if (!(await copyText(link, copy))) showError(T("wrb.c59219") + link);
+      });
+      box.append(text, address, img, copy);
+    };
+
     const refresh = async () => {
       try {
         const [invitesRes, nodesRes, instancesRes] = await Promise.all([
@@ -482,6 +515,7 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
         }
         showError("");
         render(await invitesRes.json());
+        await renderOpenAccess();
       } catch (e) {
         showError(T("wrb.d7227c") + e);
       }

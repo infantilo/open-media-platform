@@ -1,9 +1,9 @@
 //! Prüflauf ohne Plattform: rechnet ein Rohbild (`v210`, von `ffmpeg -pix_fmt yuv422p10le -c:v v210 -f rawvideo`) durch den
-//! Node-Kern, schreibt das Ergebnis und misst die Zeit je Bild auf einem Kern.
+//! Node-Kern, schreibt das Ergebnis und misst die Dauer je Bild.
 //!
 //! `pruefbild BREITE HÖHE EIN.v210 AUS.v210 [name=wert …]` — Namen wie die Parameter des Nodes, dazu `auto=1` (Stanzfarbe suchen),
 //! `plate=EIN.v210` (leere Wand),
-//! `monitor1=EIN.v210`/`monitor2=…` (Bild für die Monitorfläche), `ansicht=hintergrund` mit `kontrolle=DATEI.yuv` (Kontrollbild I420), `bewegt=1` (Kamera fährt in jedem Bild), `modell=DATEI.tflite`, `bilder=N`, `matte=DATEI.pgm`, `media=ORDNER`.
+//! `monitor1=EIN.v210`/`monitor2=…` (Bild für die Monitorfläche), `ansicht=hintergrund` mit `kontrolle=DATEI.yuv` (Kontrollbild I420), `bewegt=1` (Kamera fährt in jedem Bild), `modell=DATEI.tflite`, `bilder=N`, `matte=DATEI.pgm`, `media=ORDNER`, `threads=N`.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -28,6 +28,7 @@ fn main() {
         }
     }
     let mut r = Renderer::new(w, h);
+    r.set_threads(a[4..].iter().find_map(|s| s.strip_prefix("threads=")).and_then(|v| v.parse().ok()).unwrap_or(1));
     if opt("auto").is_some() {
         s.set_key_color(Plate::from_cells(&r.cells(&src), s.num("key.range")).unwrap().color);
         println!("Stanzfarbe {} {} {}", s.num("key.y"), s.num("key.cb"), s.num("key.cr"));
@@ -70,16 +71,16 @@ fn main() {
         if opt("bewegt").is_some() {
             pose.shift.0 += if i % 2 == 0 { 3.3 } else { -3.1 };
         }
-        let t = omp_virtual_studio::render::thread_cpu_ms();
+        let t = Instant::now();
         r.frame(&src, &mut dst, &look, &pose, person.as_mut());
-        ms.push(omp_virtual_studio::render::thread_cpu_ms() - t);
+        ms.push(t.elapsed().as_secs_f64() * 1e3);
     }
     if let Some(p) = &person {
         println!("Erkennung (Netz + Filter): {:.2} ms", p.infer_ms);
     }
     let first = ms[0];
     ms.sort_by(f64::total_cmp);
-    println!("{w}x{h} {:?}: Mittel {:.2} ms, kleinstes {:.2} ms, Median {:.2} ms Rechenzeit, 95 % {:.2} ms, erstes Bild {first:.2} ms → {:.0} % eines Kerns bei 25, {:.0} % bei 50 Bildern/s", look.mode, ms.iter().sum::<f64>() / n as f64, ms[0], ms[n / 2], ms[n * 95 / 100], ms[n / 2] * 2.5, ms[n / 2] * 5.0);
+    println!("{w}x{h} {:?}: Mittel {:.2} ms, kleinstes {:.2} ms, Median {:.2} ms Dauer, 95 % {:.2} ms, erstes Bild {first:.2} ms → {:.0} % der Bildzeit bei 25, {:.0} % bei 50 Bildern/s", look.mode, ms.iter().sum::<f64>() / n as f64, ms[0], ms[n / 2], ms[n * 95 / 100], ms[n / 2] * 2.5, ms[n / 2] * 5.0);
     std::fs::write(&a[3], &dst).unwrap();
     if let Some(f) = opt("kontrolle") {
         let (pw, ph, p) = r.preview_backdrop(&look);

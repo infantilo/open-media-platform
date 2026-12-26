@@ -26,7 +26,7 @@ const T = (() => {
       "tracking.port": "UDP-Port", "tracking.camera": "Kameranummer (0 = jede)", "tracking.delayMs": "Verzögerung", "tracking.fovWide": "Bildwinkel weit", "tracking.fovTele": "Bildwinkel tele",
       "tracking.rawWide": "Zoomwert weit", "tracking.rawTele": "Zoomwert tele", "tracking.distance": "Abstand zur Person", reference: "Jetzige Lage als Bezug", trackOn: "Daten kommen an", trackOff: "keine Daten",
       presets: "Voreinstellungen", name: "Name", save: "Speichern", recall: "Abrufen", del: "Löschen", delAsk: "Voreinstellung „{n}“ löschen?", overwrite: "Voreinstellung „{n}“ überschreiben?", noPresets: "Noch keine gespeichert.",
-      cpu: "{ms} ms je Bild · {p} % eines Kerns · {d} Bilder ausgelassen", idle: "Sparbetrieb: am Ausgang liest niemand — nur jedes 5. Bild wird berechnet", idleMark: "Reduzierte Bildrate — am Ausgang liest niemand", fail: "Fehler: {d}", reset: "Doppelklick: Vorgabe",
+      cpu: "{ms} ms je Bild · {p} % der Bildzeit · {d} Bilder ausgelassen", idle: "Sparbetrieb: am Ausgang liest niemand — nur jedes 5. Bild wird berechnet", idleMark: "Reduzierte Bildrate — am Ausgang liest niemand", fail: "Fehler: {d}", reset: "Doppelklick: Vorgabe",
     },
     en: {
       program: "Program", source: "Camera", matte: "Matte", backdrop: "Background",
@@ -51,7 +51,7 @@ const T = (() => {
       "tracking.port": "UDP port", "tracking.camera": "Camera number (0 = any)", "tracking.delayMs": "Delay", "tracking.fovWide": "Angle wide", "tracking.fovTele": "Angle tele",
       "tracking.rawWide": "Zoom value wide", "tracking.rawTele": "Zoom value tele", "tracking.distance": "Distance to person", reference: "Use current position as reference", trackOn: "data arriving", trackOff: "no data",
       presets: "Presets", name: "Name", save: "Save", recall: "Recall", del: "Delete", delAsk: "Delete preset “{n}”?", overwrite: "Overwrite preset “{n}”?", noPresets: "None saved yet.",
-      cpu: "{ms} ms per frame · {p} % of one core · {d} frames skipped", idle: "Saving power: nothing reads the output — only every 5th frame is computed", idleMark: "Reduced frame rate — nothing reads the output", fail: "Error: {d}", reset: "Double-click: default",
+      cpu: "{ms} ms per frame · {p} % of the frame time · {d} frames skipped", idle: "Saving power: nothing reads the output — only every 5th frame is computed", idleMark: "Reduced frame rate — nothing reads the output", fail: "Error: {d}", reset: "Double-click: default",
     },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";

@@ -90,6 +90,10 @@ pub struct Compositor {
     /// Zusammengesetzter Hintergrund (nur gültig für `cached`).
     back: Vec<Row>,
     cached: Option<(Pose, u64)>,
+}
+
+/// Arbeitsspeicher eines Threads zum Zeichnen; der [`Compositor`] selbst wird dabei nur gelesen.
+pub struct Pen {
     line: Row,
     alpha: Vec<u16>,
     tmp: Vec<u16>,
@@ -97,36 +101,42 @@ pub struct Compositor {
     screened: Row,
 }
 
+impl Pen {
+    pub fn new(w: usize) -> Pen {
+        Pen { line: Row::new(w), alpha: vec![0; w + PAD], tmp: Vec::new(), screened: Row::new(w) }
+    }
+}
+
 impl Compositor {
     pub fn new(w: usize, h: usize) -> Compositor {
-        Compositor { w, h, back: vec![Row::new(w); h], cached: None, line: Row::new(w), alpha: vec![0; w + PAD], tmp: Vec::new(), screened: Row::new(w) }
+        Compositor { w, h, back: vec![Row::new(w); h], cached: None }
     }
 
     /// Stellt den Hintergrund für `pose` bereit; `version` ändert sich, wenn Ebenen getauscht wurden. Rückgabe: ob gerechnet wurde.
-    pub fn prepare(&mut self, back: &[&Placed], pose: &Pose, version: u64) -> bool {
+    /// Je Eintrag in `pens` rechnet ein Thread einen Streifen.
+    pub fn prepare(&mut self, back: &[&Placed], pose: &Pose, version: u64, pens: &mut [&mut Pen]) -> bool {
         if self.cached == Some((*pose, version)) {
             return false;
         }
-        for y in 0..self.h {
-            let mut row = std::mem::replace(&mut self.back[y], Row { y: vec![], u: vec![], v: vec![] });
-            // Fehlt eine deckende Ebene, liegt Schwarz darunter (sonst bliebe das vorige Bild stehen).
-            if back.first().is_none_or(|p| p.layer.a.is_some()) {
-                row.y.fill(64);
-                row.u.fill(512);
-                row.v.fill(512);
+        let mut rows = std::mem::take(&mut self.back);
+        let band = crate::bands::height(self.h, pens.len());
+        let this = &*self;
+        crate::bands::run(rows.chunks_mut(band).zip(pens.iter_mut()), |i, (rows, pen)| {
+            for (n, row) in rows.iter_mut().enumerate() {
+                // Fehlt eine deckende Ebene, liegt Schwarz darunter (sonst bliebe das vorige Bild stehen).
+                if back.first().is_none_or(|p| p.layer.a.is_some()) {
+                    row.y.fill(64);
+                    row.u.fill(512);
+                    row.v.fill(512);
+                }
+                for p in back {
+                    this.draw(pen, p, pose, i * band + n, row);
+                }
             }
-            for p in back {
-                self.draw(p, pose, y, &mut row);
-            }
-            self.back[y] = row;
-        }
+        });
+        self.back = rows;
         self.cached = Some((*pose, version));
         true
-    }
-
-    /// Die zuletzt mit [`screen_row`](Self::screen_row) gebaute Zeile.
-    pub fn screened(&self) -> &Row {
-        &self.screened
     }
 
     pub fn back(&self, y: usize) -> &Row {
@@ -157,12 +167,12 @@ impl Compositor {
     }
 
     /// Die Hintergrundzeile `y` mit eingesetzten Monitorbildern (Kulisse wieder darüber); `None`, wenn keine Fläche sie berührt.
-    pub fn screen_row(&mut self, back: &Placed, middle: Option<&Placed>, screens: &[(&Screen, &Picture)], pose: &Pose, y: usize) -> Option<&Row> {
+    pub fn screen_row<'a>(&self, pen: &'a mut Pen, back: &Placed, middle: Option<&Placed>, screens: &[(&Screen, &Picture)], pose: &Pose, y: usize) -> Option<&'a Row> {
         let (start, step, ly) = self.map(back, pose, y);
         if !screens.iter().any(|(s, _)| s.covers_row(ly)) {
             return None;
         }
-        let mut row = std::mem::replace(&mut self.screened, Row { y: vec![], u: vec![], v: vec![] });
+        let mut row = std::mem::replace(&mut pen.screened, Row { y: vec![], u: vec![], v: vec![] });
         // Ohne Kulisse ist die fertige Hintergrundzeile genau das Gesuchte: kopieren statt neu abtasten.
         if middle.is_none() {
             let done = &self.back[y];
@@ -170,20 +180,20 @@ impl Compositor {
             row.u.copy_from_slice(&done.u);
             row.v.copy_from_slice(&done.v);
         } else {
-            self.draw(back, pose, y, &mut row);
+            self.draw(pen, back, pose, y, &mut row);
         }
         for (s, picture) in screens.iter().filter(|(s, _)| s.covers_row(ly)) {
             s.draw_row(picture, start, step, ly, self.w, &mut row);
         }
         if let Some(m) = middle {
-            self.draw(m, pose, y, &mut row);
+            self.draw(pen, m, pose, y, &mut row);
         }
-        self.screened = row;
-        Some(&self.screened)
+        pen.screened = row;
+        Some(&pen.screened)
     }
 
     /// Zeichnet eine Ebene in die Bildzeile `y` (deckend oder darüber).
-    pub fn draw(&mut self, p: &Placed, pose: &Pose, y: usize, out: &mut Row) {
+    pub fn draw(&self, pen: &mut Pen, p: &Placed, pose: &Pose, y: usize, out: &mut Row) {
         let (l, w) = (&*p.layer, self.w);
         let (start, step, ly) = self.map(p, pose, y);
         if l.a.is_some() && !(-1.0..=l.h as f32).contains(&ly) {
@@ -202,9 +212,9 @@ impl Compositor {
             let lines = if fy == 0 {
                 a
             } else {
-                self.tmp.resize(n.max(self.tmp.len()), 0);
-                lerp_rows(a, b, fy, &mut self.tmp[..n]);
-                &self.tmp[..n]
+                pen.tmp.resize(n.max(pen.tmp.len()), 0);
+                lerp_rows(a, b, fy, &mut pen.tmp[..n]);
+                &pen.tmp[..n]
             };
             sample_row(lines, start, step, o);
         };
@@ -230,14 +240,14 @@ impl Compositor {
                     return;
                 }
                 let (s, sc) = (start + x0 as f32 * step, (start + x0 as f32 * step) * 0.5);
-                let line = &mut self.line;
-                plane(a, l.w, s, step, &mut self.alpha[x0..x1]);
+                let line = &mut pen.line;
+                plane(a, l.w, s, step, &mut pen.alpha[x0..x1]);
                 plane(&l.y, l.w, s, step, &mut line.y[x0..x1]);
                 plane(&l.u, l.w / 2, sc, step, &mut line.u[x0 / 2..x1 / 2]);
                 plane(&l.v, l.w / 2, sc, step, &mut line.v[x0 / 2..x1 / 2]);
-                over::<1>(&mut out.y[x0..x1], &line.y[x0..x1], &self.alpha[x0..x1], 64);
-                over::<2>(&mut out.u[x0 / 2..x1 / 2], &line.u[x0 / 2..x1 / 2], &self.alpha[x0..x1], 512);
-                over::<2>(&mut out.v[x0 / 2..x1 / 2], &line.v[x0 / 2..x1 / 2], &self.alpha[x0..x1], 512);
+                over::<1>(&mut out.y[x0..x1], &line.y[x0..x1], &pen.alpha[x0..x1], 64);
+                over::<2>(&mut out.u[x0 / 2..x1 / 2], &line.u[x0 / 2..x1 / 2], &pen.alpha[x0..x1], 512);
+                over::<2>(&mut out.v[x0 / 2..x1 / 2], &line.v[x0 / 2..x1 / 2], &pen.alpha[x0..x1], 512);
             }
         }
     }
@@ -379,7 +389,7 @@ mod tests {
     }
     fn column(l: &Placed, pose: Pose, w: usize, h: usize, y: usize) -> f32 {
         let mut c = Compositor::new(w, h);
-        c.prepare(&[l], &pose, 1);
+        c.prepare(&[l], &pose, 1, &mut [&mut Pen::new(w)]);
         (c.back(y).y[w / 2] as f32 - 64.0) / 4.0
     }
 
@@ -410,7 +420,7 @@ mod tests {
         }
         let p = Placed { layer: l, depth: 1.0, floor: 1.0 };
         let mut c = Compositor::new(96, 60);
-        c.prepare(&[&p], &Pose { zoom: 2.0, ..Default::default() }, 1);
+        c.prepare(&[&p], &Pose { zoom: 2.0, ..Default::default() }, 1, &mut [&mut Pen::new(96)]);
         let width = (c.back(10).y[95] - c.back(10).y[0]) as f32 / 4.0;
         assert!((width - 47.5).abs() < 0.6, "{width}");
     }
@@ -456,10 +466,10 @@ mod tests {
         let back = Placed { layer: Arc::new(Layer::from_fn(96, 60, false, |_, _| [0.5; 4])), depth: 1.0, floor: 1.0 };
         let front = Placed { layer: Arc::new(Layer::from_fn(96, 60, true, |x, _| [1.0, 1.0, 1.0, if x < 32 { 1.0 } else if x < 64 { 0.5 } else { 0.0 }])), depth: 0.0, floor: 1.0 };
         let mut c = Compositor::new(96, 60);
-        c.prepare(&[&back, &front], &Pose::default(), 1);
+        c.prepare(&[&back, &front], &Pose::default(), 1, &mut [&mut Pen::new(96)]);
         let r = c.back(20);
         assert!((r.y[10] as i32 - 940).abs() < 3 && (r.y[50] as i32 - 721).abs() < 4 && (r.y[80] as i32 - 502).abs() < 3, "{:?}", (r.y[10], r.y[50], r.y[80]));
-        assert!(!c.prepare(&[&back, &front], &Pose::default(), 1), "unverändert: aus dem Speicher");
-        assert!(c.prepare(&[&back], &Pose::default(), 2));
+        assert!(!c.prepare(&[&back, &front], &Pose::default(), 1, &mut [&mut Pen::new(96)]), "unverändert: aus dem Speicher");
+        assert!(c.prepare(&[&back], &Pose::default(), 2, &mut [&mut Pen::new(96)]));
     }
 }
