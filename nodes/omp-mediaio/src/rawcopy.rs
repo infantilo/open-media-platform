@@ -6,6 +6,7 @@
 //! Der Grain-Index bleibt erhalten (beide Domains teilen dieselbe TAI-Zeit): Bild und Ton einer Quelle bleiben nach der
 //! Brücke zueinander ausgerichtet.
 
+use crate::gapfill::{GrainGaps, SampleGaps};
 use crate::mxlsamples::{ReadBlock, WriteBlock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -77,9 +78,10 @@ fn read_wait<T>(queue: &DelayLine<T>) -> Duration {
     queue.next_in(Instant::now()).map_or(READ_TIMEOUT, |d| d.clamp(Duration::from_millis(1), READ_TIMEOUT))
 }
 
-fn write_samples(port: &omp_portstat::PortStat, writer: &mxl::SamplesWriter, index: u64, channels: &[Vec<u8>]) -> bool {
+fn write_samples(port: &omp_portstat::PortStat, writer: &mxl::SamplesWriter, gaps: &mut SampleGaps, index: u64, channels: &[Vec<u8>]) -> bool {
     let levels: Vec<(&[u8], &[u8])> = channels.iter().map(|c| (&c[..], &[][..])).collect();
     port.audio(&levels);
+    gaps.fill(writer, index);
     match writer.open_block(index, AUDIO_BATCH) {
         Ok(mut access) => {
             for (ch, data) in channels.iter().enumerate().take(access.channels()) {
@@ -87,7 +89,11 @@ fn write_samples(port: &omp_portstat::PortStat, writer: &mxl::SamplesWriter, ind
                     copy_fragments((data, &[]), dst);
                 }
             }
-            access.commit().is_ok()
+            let ok = access.commit().is_ok();
+            if ok {
+                gaps.wrote(index, AUDIO_BATCH);
+            }
+            ok
         }
         Err(e) => {
             eprintln!("omp-mediaio(rawcopy): open_samples {index} failed: {e}");
@@ -96,21 +102,17 @@ fn write_samples(port: &omp_portstat::PortStat, writer: &mxl::SamplesWriter, ind
     }
 }
 
-fn write_video(port: &omp_portstat::PortStat, writer: &mxl::GrainWriter, index: u64, data: &[u8]) -> bool {
-    match writer.open_grain(index) {
-        Ok(mut access) => {
-            let payload = access.payload_mut();
-            let n = payload.len().min(data.len());
-            payload[..n].copy_from_slice(&data[..n]);
-            port.content(payload);
-            let total = access.total_slices();
-            access.commit(total).is_ok()
-        }
-        Err(e) => {
-            eprintln!("omp-mediaio(rawcopy): open_grain {index} failed: {e}");
-            false
-        }
-    }
+fn write_video(port: &omp_portstat::PortStat, writer: &mxl::GrainWriter, gaps: &mut GrainGaps, index: u64, data: &[u8]) -> bool {
+    let written = gaps.write(writer, index, |payload| {
+        let n = payload.len().min(data.len());
+        payload[..n].copy_from_slice(&data[..n]);
+        port.content(payload);
+        true
+    });
+    written.unwrap_or_else(|e| {
+        eprintln!("omp-mediaio(rawcopy): write grain {index} failed: {e}");
+        false
+    })
 }
 
 /// Pegel eines gelesenen Blocks für die Anschlusszähler; Datenkanäle (`skip`) werden nicht bewertet.
@@ -129,26 +131,21 @@ pub type VideoTransform = Box<dyn FnMut(u64, &[u8], &mut [u8]) -> bool + Send>;
 /// So viele Bilder darf eine Bearbeitung hinter der Uhr liegen, bevor ausgelassen wird.
 const MAX_TRANSFORM_LAG: u64 = 4;
 
-fn transform_video(port: &omp_portstat::PortStat, work: &omp_portstat::WorkStat, writer: &mxl::GrainWriter, index: u64, src: &[u8], t: &mut VideoTransform) -> bool {
-    match writer.open_grain(index) {
-        Ok(mut access) => {
-            let payload = access.payload_mut();
-            let n = payload.len().min(src.len());
-            let began = Instant::now();
-            let keep = t(index, &src[..n], &mut payload[..n]);
-            work.record(began.elapsed());
-            if !keep {
-                return false; // Verwerfen des Zugriffs bricht das Schreiben ab
-            }
+fn transform_video(port: &omp_portstat::PortStat, work: &omp_portstat::WorkStat, writer: &mxl::GrainWriter, gaps: &mut GrainGaps, index: u64, src: &[u8], t: &mut VideoTransform) -> bool {
+    let written = gaps.write(writer, index, |payload| {
+        let n = payload.len().min(src.len());
+        let began = Instant::now();
+        let keep = t(index, &src[..n], &mut payload[..n]);
+        work.record(began.elapsed());
+        if keep {
             port.content(payload);
-            let total = access.total_slices();
-            access.commit(total).is_ok()
         }
-        Err(e) => {
-            eprintln!("omp-mediaio(rawcopy): open_grain {index} failed: {e}");
-            false
-        }
-    }
+        keep // `false`: dieses Bild wird nicht geschrieben
+    });
+    written.unwrap_or_else(|e| {
+        eprintln!("omp-mediaio(rawcopy): write grain {index} failed: {e}");
+        false
+    })
 }
 
 /// Wartezeit eines blockierenden Lesens (Futex); danach wird kurz die Stopp-Bedingung geprüft und erneut gewartet.
@@ -411,10 +408,11 @@ impl RawAudioCopy {
                 let mut tried = Instant::now();
                 let open = || in_ctx.instance().create_flow_reader(&source).and_then(|r| r.to_samples_reader()).ok();
                 // 10-ms-Blöcke: 1000 reichen für den längsten Ausgleich.
+                let mut gaps = SampleGaps::default();
                 let mut held: DelayLine<(u64, Vec<Vec<u8>>)> = DelayLine::bounded((MAX_OUTPUT_DELAY_NS / 10_000_000) as usize + 2);
                 while run.load(Ordering::Relaxed) {
                     while let Some((at, channels)) = held.pop_due(Instant::now()) {
-                        if write_samples(&port_out, &samples_writer, at, &channels) {
+                        if write_samples(&port_out, &samples_writer, &mut gaps, at, &channels) {
                             port_out.unit(at, AUDIO_BATCH as u64, false);
                             flowed.store(true, Ordering::Relaxed);
                         }
@@ -479,7 +477,7 @@ impl RawAudioCopy {
                                         channels.push(out);
                                 }
                                 if comp.is_zero() && held.is_empty() {
-                                    if write_samples(&port_out, &samples_writer, index, &channels) {
+                                    if write_samples(&port_out, &samples_writer, &mut gaps, index, &channels) {
                                         port_out.unit(index, batch, false);
                                         flowed.store(true, Ordering::Relaxed);
                                         last_ok = Instant::now();
@@ -524,6 +522,7 @@ impl RawAudioCopy {
                             port_in.unit(index, batch, false);
                             let data_ch = ctl.as_ref().map(|c| c.data_channels.lock().expect("lock poisoned").clone()).unwrap_or_default();
                             measure_audio(&data, &data_ch, &[&port_in, &port_out]);
+                            gaps.fill(&samples_writer, index);
                             match samples_writer.open_block(index, AUDIO_BATCH) {
                                 Ok(mut access) => {
                                     for ch in 0..data.num_of_channels().min(access.channels()) {
@@ -532,6 +531,7 @@ impl RawAudioCopy {
                                         }
                                     }
                                     if access.commit().is_ok() {
+                                        gaps.wrote(index, AUDIO_BATCH);
                                         port_out.unit(index, batch, false);
                                         flowed.store(true, Ordering::Relaxed);
                                         last_ok = Instant::now();
@@ -680,6 +680,7 @@ impl RawAudioSplit {
                 let now_index = || in_ctx.ns_to_index(in_ctx.now_ns(), sample_rate, 1).unwrap_or(0);
                 let batch = AUDIO_BATCH as u64;
                 let mut index = now_index().saturating_sub(batch * 3);
+                let mut gaps: Vec<SampleGaps> = writers.iter().map(|_| SampleGaps::default()).collect();
                 let mut last_ok = Instant::now();
                 let mut samples_reader = Some(samples_reader);
                 let mut tried = Instant::now();
@@ -692,6 +693,7 @@ impl RawAudioSplit {
                             let channels = mp.read().map(|g| g.clone()).unwrap_or_default();
                             let mut wrote = false;
                             for (o, writer) in writers.iter().enumerate() {
+                                gaps[o].fill(writer, index);
                                 match writer.open_block(index, AUDIO_BATCH) {
                                     Ok(mut access) => {
                                         for (k, &ch) in channels.get(o).into_iter().flatten().enumerate() {
@@ -702,6 +704,7 @@ impl RawAudioSplit {
                                             }
                                         }
                                         if access.commit().is_ok() {
+                                            gaps[o].wrote(index, AUDIO_BATCH);
                                             port_out[o].unit(index, batch, false);
                                             wrote = true;
                                         } else {
@@ -963,10 +966,11 @@ impl RawVideoCopy {
                 let mut tried = Instant::now();
                 let open = || in_ctx.instance().create_flow_reader(&source).and_then(|r| r.to_grain_reader()).ok();
                 let mut ring: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
+                let mut gaps = GrainGaps::default();
                 let mut held: DelayLine<(u64, Vec<u8>)> = DelayLine::bounded(crate::timebase::MAX_DELAY_STEPS as usize * 4);
                 while run.load(Ordering::Relaxed) {
                     while let Some((at, data)) = held.pop_due(Instant::now()) {
-                        if write_video(&port_out, &grain_writer, at, &data) {
+                        if write_video(&port_out, &grain_writer, &mut gaps, at, &data) {
                             port_out.unit(at, 1, false);
                             flowed.store(true, Ordering::Relaxed);
                         }
@@ -1005,7 +1009,7 @@ impl RawVideoCopy {
                                     continue;
                                 }
                                 if comp.is_zero() && held.is_empty() {
-                                    if transform_video(&port_out, &work, &grain_writer, index, src, t) {
+                                    if transform_video(&port_out, &work, &grain_writer, &mut gaps, index, src, t) {
                                         port_out.unit(index, 1, false);
                                         flowed.store(true, Ordering::Relaxed);
                                     }
@@ -1019,7 +1023,7 @@ impl RawVideoCopy {
                                     }
                                 }
                             } else if comp.is_zero() && held.is_empty() {
-                                if write_video(&port_out, &grain_writer, index, src) {
+                                if write_video(&port_out, &grain_writer, &mut gaps, index, src) {
                                     port_out.unit(index, 1, false);
                                     flowed.store(true, Ordering::Relaxed);
                                     last_ok = Instant::now();

@@ -236,6 +236,7 @@ pub struct MxlOut {
     writer: mxl::SamplesWriter,
     block: usize,
     last_end: Option<u64>,
+    gaps: omp_mediaio::gapfill::SampleGaps,
     pub flowed: Arc<AtomicBool>,
     pub resyncs: u64,
     pub stretched: u64,
@@ -247,7 +248,7 @@ impl MxlOut {
         let def = audio_flow_def(flow_id, label, RATE as u32, 2);
         let (writer, _cfg, _created) = ctx.instance().create_flow_writer(&def, None).map_err(|e| format!("create_flow_writer: {e:?}"))?;
         let writer = writer.to_samples_writer().map_err(|e| format!("to_samples_writer: {e:?}"))?;
-        Ok(Self { writer, block, last_end: None, flowed: Arc::new(AtomicBool::new(false)), resyncs: 0, stretched: 0, scratch: [vec![0.0; block + 2], vec![0.0; block + 2]] })
+        Ok(Self { writer, block, gaps: Default::default(), last_end: None, flowed: Arc::new(AtomicBool::new(false)), resyncs: 0, stretched: 0, scratch: [vec![0.0; block + 2], vec![0.0; block + 2]] })
     }
 
     /// Schreibt einen Block (planar). Index = Stand der MXL-Uhr; Abweichung ≥ 2 Rahmen wird über Strecken ausgeglichen.
@@ -279,6 +280,7 @@ impl MxlOut {
             stretch(&r[..n], n, &mut self.scratch[1], n_out, 1);
             (&self.scratch[0][..n_out], &self.scratch[1][..n_out])
         };
+        self.gaps.fill(&self.writer, end.saturating_sub(n_out as u64));
         match self.writer.open_samples(end, n_out) {
             Ok(mut acc) => {
                 for (c, src) in [a, b].iter().enumerate().take(acc.channels().min(2)) {
@@ -292,6 +294,7 @@ impl MxlOut {
                 if acc.commit().is_ok() {
                     self.flowed.store(true, Ordering::Relaxed);
                     self.last_end = Some(end);
+                    self.gaps.wrote(end.saturating_sub(n_out as u64), n_out);
                 } else {
                     self.last_end = None;
                 }

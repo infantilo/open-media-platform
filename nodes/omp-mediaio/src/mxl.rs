@@ -1325,9 +1325,9 @@ fn write_loop(
     // `setOutputDelay`: Bilder warten hier mit unverändertem Etikett auf ihre Bereitstellung.
     let mut delayed: crate::timebase::DelayLine<(u64, Option<gst::ClockTime>, Vec<u8>)> = Default::default();
     let period = std::time::Duration::from_nanos(1_000_000_000u64 * grain_rate.denominator.max(1) as u64 / grain_rate.numerator.max(1) as u64);
-    let publish = |index: u64, pts: Option<gst::ClockTime>, data: &[u8]| match grain_writer.open_grain(index) {
-        Ok(mut access) => {
-            let payload = access.payload_mut();
+    let mut gaps = crate::gapfill::GrainGaps::default();
+    let mut publish = |index: u64, pts: Option<gst::ClockTime>, data: &[u8]| {
+        let written = gaps.write(&grain_writer, index, |payload| {
             match ayuv_width {
                 Some(width) => crate::v210::from_ayuv(data, payload, width),
                 None => {
@@ -1336,24 +1336,24 @@ fn write_loop(
                 }
             }
             port.content(payload);
-            let total_slices = access.total_slices();
-            match access.commit(total_slices) {
-                Ok(()) => {
-                    port.unit(index, 1, parked.load(Ordering::Relaxed));
-                    flowed.store(true, Ordering::Relaxed);
-                    if let Some(hook) = frame_hook.lock().expect("lock poisoned").as_ref() {
-                        hook(index, pts);
-                    }
+            true
+        });
+        match written {
+            Ok(_) => {
+                // Nachgeschriebene Indizes (z. B. Ratenwandlung 25 → 50) sind geliefert, also kein Verlust.
+                if gaps.filled > 0 {
+                    port.skip(index - gaps.filled, gaps.filled);
                 }
-                Err(e) => {
-                    port.rejected(index, 1);
-                    eprintln!("omp-mediaio(mxl): commit grain {index} failed: {e}")
+                port.unit(index, 1, parked.load(Ordering::Relaxed));
+                flowed.store(true, Ordering::Relaxed);
+                if let Some(hook) = frame_hook.lock().expect("lock poisoned").as_ref() {
+                    hook(index, pts);
                 }
             }
-        }
-        Err(e) => {
-            port.rejected(index, 1);
-            eprintln!("omp-mediaio(mxl): open_grain {index} failed: {e}")
+            Err(e) => {
+                port.rejected(index, 1);
+                eprintln!("omp-mediaio(mxl): write grain {index} failed: {e}")
+            }
         }
     };
     while running.load(Ordering::Relaxed) {
@@ -1978,6 +1978,7 @@ fn write_audio_loop(
 ) {
     let reference_caps = tai_reference_caps();
     let mut last_written: Option<u64> = None;
+    let mut gaps = crate::gapfill::SampleGaps::default();
     // S. `write_loop`-Kommentar (Nachtrag 161).
     let mut consecutive_eos_polls: u32 = 0;
     while running.load(Ordering::Relaxed) {
@@ -2052,6 +2053,7 @@ fn write_audio_loop(
                 eprintln!("MXLDBG audio batch n={n} (soll {batch_size}) index-Sprung={jump:?} pts={:?}", buffer.pts());
             }
         }
+        gaps.fill(&samples_writer, this_index);
         match samples_writer.open_block(this_index, batch_size as usize) {
             Ok(mut access) => {
                 for channel in 0..access.channels().min(channels) {
@@ -2073,6 +2075,7 @@ fn write_audio_loop(
                     Ok(()) => {
                         port.unit(this_index, batch_size, false);
                         flowed.store(true, Ordering::Relaxed);
+                        gaps.wrote(this_index, batch_size as usize);
                     }
                     Err(e) => {
                         port.rejected(this_index, batch_size);
@@ -4410,7 +4413,7 @@ mod shared_latency_tests {
 
 /// Flow-Definition eines Ancillary-Daten-Flows (`video/smpte291`), Struktur wie
 /// `third_party/mxl/lib/tests/data/data_flow.json`.
-fn data_flow_def(flow_id: &str, label: &str, group: &str, rate_num: u32, rate_den: u32) -> String {
+pub(crate) fn data_flow_def(flow_id: &str, label: &str, group: &str, rate_num: u32, rate_den: u32) -> String {
     serde_json::json!({
         "id": flow_id,
         "label": label,
@@ -4428,7 +4431,7 @@ fn data_flow_def(flow_id: &str, label: &str, group: &str, rate_num: u32, rate_de
 /// MXL-TAI-Zeit. Die Aufrufer (z. B. `omp-scte35`) bilden die Grain-Nutzlast selbst.
 pub struct MxlDataOutput {
     context: Arc<MxlContext>,
-    writer: Mutex<crate::flowwriter::Gated<mxl::GrainWriter>>,
+    writer: Mutex<(crate::flowwriter::Gated<mxl::GrainWriter>, crate::gapfill::GrainGaps)>,
     rate: mxl_sys::Rational,
     flow_id: String,
 }
@@ -4442,7 +4445,7 @@ impl MxlDataOutput {
         }
         Ok(MxlDataOutput {
             context,
-            writer: Mutex::new(writer),
+            writer: Mutex::new((writer, Default::default())),
             rate: mxl_sys::Rational { numerator: rate_num as i64, denominator: rate_den as i64 },
             flow_id: flow_id.to_string(),
         })
@@ -4488,16 +4491,23 @@ impl MxlDataOutput {
 
     /// Schreibt die Nutzlast als Grain `index` (kürzere Nutzlast wird mit Nullen aufgefüllt).
     pub fn write_grain(&self, index: u64, payload: &[u8]) -> Result<(), String> {
-        let writer = self.writer.lock().map_err(|_| "Schreiber vergiftet".to_string())?;
-        let mut access = writer.open_grain(index).map_err(|e| format!("open_grain {index}: {e}"))?;
-        let total = access.total_slices();
-        let buf = access.payload_mut();
-        if payload.len() > buf.len() {
-            return Err(format!("Nutzlast {} Byte größer als der Grain ({})", payload.len(), buf.len()));
+        let mut guard = self.writer.lock().map_err(|_| "Schreiber vergiftet".to_string())?;
+        let (writer, gaps) = &mut *guard;
+        let mut too_large = None;
+        gaps.write(writer, index, |buf| {
+            if payload.len() > buf.len() {
+                too_large = Some(buf.len());
+                return false;
+            }
+            buf[..payload.len()].copy_from_slice(payload);
+            buf[payload.len()..].fill(0);
+            true
+        })
+        .map_err(|e| format!("write grain {index}: {e}"))?;
+        match too_large {
+            Some(len) => Err(format!("Nutzlast {} Byte größer als der Grain ({len})", payload.len())),
+            None => Ok(()),
         }
-        buf[..payload.len()].copy_from_slice(payload);
-        buf[payload.len()..].fill(0);
-        access.commit(total).map_err(|e| format!("commit {index}: {e}"))
     }
 }
 

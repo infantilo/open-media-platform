@@ -16,7 +16,7 @@ pub const OUT_LAG_NS: u64 = 30_000_000;
 
 pub struct MxlOut {
     ctx: Arc<MxlContext>,
-    writer: Mutex<mxl::SamplesWriter>,
+    writer: Mutex<(mxl::SamplesWriter, omp_mediaio::gapfill::SampleGaps)>,
     flowed: AtomicBool,
 }
 
@@ -26,7 +26,7 @@ impl MxlOut {
         let def = audio_flow_def(flow_id, label, SR, CH as u32);
         let (writer, _cfg, _created) = ctx.instance().create_flow_writer(&def, None).map_err(|e| format!("create_flow_writer(audio): {e}"))?;
         let writer = writer.to_samples_writer().map_err(|e| format!("to_samples_writer: {e}"))?;
-        Ok(Arc::new(Self { ctx, writer: Mutex::new(writer), flowed: AtomicBool::new(false) }))
+        Ok(Arc::new(Self { ctx, writer: Mutex::new((writer, Default::default())), flowed: AtomicBool::new(false) }))
     }
 
     pub fn flowed(&self) -> bool {
@@ -48,7 +48,9 @@ impl MxlOut {
 
     /// Schreibt einen Block (`BLOCK` Frames, interleaved Stereo), dessen **erster** Frame der Sample-Index `first_index` ist.
     pub fn write(&self, block: &[f32], first_index: u64) -> Result<(), String> {
-        let writer = self.writer.lock().expect("lock poisoned");
+        let mut guard = self.writer.lock().expect("lock poisoned");
+        let (writer, gaps) = &mut *guard;
+        gaps.fill(writer, first_index);
         let mut access = writer.open_block(first_index, BLOCK).map_err(|e| format!("open_samples {first_index}: {e}"))?;
         for channel in 0..access.channels().min(CH) {
             let (d1, d2) = access.channel_data_mut(channel).map_err(|e| format!("channel_data_mut: {e}"))?;
@@ -60,6 +62,7 @@ impl MxlOut {
             }
         }
         access.commit().map_err(|e| format!("commit {first_index}: {e}"))?;
+        gaps.wrote(first_index, BLOCK);
         self.flowed.store(true, Ordering::Relaxed);
         Ok(())
     }

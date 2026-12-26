@@ -74,6 +74,7 @@ pub struct RawAudioMatrix {
 struct Writer {
     info: OutputInfo,
     writer: mxl::SamplesWriter,
+    gaps: crate::gapfill::SampleGaps,
 }
 
 struct Reader {
@@ -270,7 +271,8 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
 
         let mut wrote = false;
         let mut over = false;
-        for (w, op) in writers.iter().zip(plan.outputs.iter()) {
+        for (w, op) in writers.iter_mut().zip(plan.outputs.iter()) {
+            w.gaps.fill(&w.writer, index);
             let Ok(mut access) = w.writer.open_block(index, AUDIO_BATCH) else { continue };
             let wanted = config.outputs.iter().find(|p| p.id == op.id).map_or(0, |p| delay_samples(p.delay_ms, rate));
             for (k, ch) in op.channels.iter().enumerate() {
@@ -308,6 +310,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
                 }
             }
             if access.commit().is_ok() {
+                w.gaps.wrote(index, AUDIO_BATCH);
                 ports.entry(("out", w.info.flow_id.clone())).or_insert_with(|| omp_portstat::register("out", &w.info.flow_id)).unit(index, AUDIO_BATCH as u64, false);
                 wrote = true;
                 notes.entry(w.info.flow_id.clone()).or_insert_with(|| TimeNote::new(out_ctx.domain(), &w.info.flow_id)).note(TimeOrigin::Origin);
@@ -338,7 +341,7 @@ fn apply_config(new: &Config, writers: &mut Vec<Writer>, out_ctx: &Arc<MxlContex
         let def = output_def(&info, port, rate, prefix);
         let created = out_ctx.instance().create_flow_writer(&def, None).and_then(|(w, _, _)| w.to_samples_writer());
         match created {
-            Ok(writer) => next.push(Writer { info, writer }),
+            Ok(writer) => next.push(Writer { info, writer, gaps: Default::default() }),
             Err(e) => {
                 // Bisherige Schreiber nicht verlieren: bereits übernommene zurücklegen.
                 writers.extend(next);

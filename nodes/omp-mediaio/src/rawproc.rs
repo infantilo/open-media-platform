@@ -228,6 +228,7 @@ fn engine<P: BlockProc>(
     let work = omp_portstat::register_work(work_name, 10.0);
     let out_port = omp_portstat::register("out", &output.flow_id);
     let mut note = TimeNote::new(ctx.domain(), &output.flow_id);
+    let mut gaps = crate::gapfill::SampleGaps::default();
     let mut in_ports: Vec<Option<Arc<omp_portstat::PortStat>>> = vec![None; count];
     let mut last_status = Instant::now();
     let (mut busy, mut blocks_done, mut load_since) = (Duration::ZERO, 0u32, Instant::now());
@@ -316,6 +317,7 @@ fn engine<P: BlockProc>(
         out.iter_mut().for_each(|c| c.fill(0.0));
         proc.process(&blocks, &mut out);
         let at = index.saturating_sub(proc.shift() as u64);
+        gaps.fill(&writer, at);
         if let Ok(mut access) = writer.open_block(at, BLOCK) {
             for (k, ch) in out.iter().enumerate() {
                 let Ok((a, b)) = access.channel_data_mut(k) else { continue };
@@ -324,6 +326,7 @@ fn engine<P: BlockProc>(
                 }
             }
             if access.commit().is_ok() {
+                gaps.wrote(at, BLOCK);
                 out_port.unit(at, B, false);
                 note.note(TimeOrigin::Origin);
                 shared.flowed.store(true, Ordering::Relaxed);

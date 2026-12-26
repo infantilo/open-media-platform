@@ -8195,3 +8195,21 @@ Entwurf: `docs/entwuerfe/ENTWURF-DIALOGVERSTAENDLICHKEIT.md`. Umgesetzt K2 bis K
   (diese 10 ms über den Filterweg, hörbar möglich). Mögliche Abhilfe: ein weiterer Reserveblock oder schnellerer Rechner. Kein Lauf über
   10 min mit Mischer, keine Hörabnahme des Modellwegs live mit Sprache, Arbeitsplatzlast nur mit Testtönen.
 - **Offen:** K6 (Ausgabewege: Kennzeichnung in SRT, HLS, ST 2110).
+
+---
+
+## Kapitel 132 — Jeder MXL-Index wird geschrieben (Stand 2026-12-26)
+
+Ein Fluss verspricht seine Rate; bisher ließen die Schreiber Indizes aus (25→50 im `omp-scaler`: jedes Duplikat verworfen, also jeder
+zweite Index ungültig; ebenso bei ausgefallenen Bildern, Uhrensprüngen, Aufholen nach Verspätung). Das war unser Denkfehler: Das
+Etikett folgt dem Ursprung (richtig), aber die Lücke muss der **Schreiber** füllen, nicht der Leser.
+
+- `omp-mediaio/src/gapfill.rs`: vor dem nächsten Index füllt der Schreiber eine kurze Lücke. Bild und Daten wiederholen das vorige
+  Grain (höchstens 8), Ton bekommt Stille (höchstens 0,5 s). Längere Lücken bleiben offen, damit ein Ausfall sichtbar bleibt.
+- Angewendet in allen Schreibwegen: GStreamer-Ausgänge (`mxl.rs`: Quellen, Switcher, Mischer, Failover, Player, Scaler …),
+  Daten-Flows, Kopierwege (`rawcopy`: Normalizer, Delay, Brücke, Studio), Matrix, Splitter, `rawproc` (Hall, Klare Sprache),
+  Studio-Tonmischer, Segue-Player. Fabrics spiegelt die Quelle unverändert.
+- Gefüllte Bild-Indizes zählen an den GStreamer-Ausgängen als `skippedOk`, nicht als `missed`.
+- **Geprüft:** Unit- und Live-Test (jeder Index gültig), die Live-Tests der Kopierwege/Matrix/`rawproc`; `omp-scaler` 25→50 live:
+  250 von 250 Grains gültig (vorher 297 Lücken auf 298 Bilder an den Zählern). Nicht live geprüft: die übrigen Nodes einzeln,
+  Zeitverhalten fremder Leser.
