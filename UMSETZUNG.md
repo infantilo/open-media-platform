@@ -8213,3 +8213,9 @@ Etikett folgt dem Ursprung (richtig), aber die Lücke muss der **Schreiber** fü
 - **Geprüft:** Unit- und Live-Test (jeder Index gültig), die Live-Tests der Kopierwege/Matrix/`rawproc`; `omp-scaler` 25→50 live:
   250 von 250 Grains gültig (vorher 297 Lücken auf 298 Bilder an den Zählern). Nicht live geprüft: die übrigen Nodes einzeln,
   Zeitverhalten fremder Leser.
+
+**Nachtrag Audio-Matrix (2026-12-26):** Die Matrix wartete nur 4 ms je Eingang; ein später liefernder Eingang (z. B. die Spur von
+„Klare Sprache“) wurde stumm. Sie nutzt jetzt denselben Eingangspuffer wie `rawproc` (Kap. 130/131): Blöcke werden geholt, sobald
+sie da sind, der Ausgang wartet auf liefernde Eingänge bis höchstens 500 ms und behält den Index. Ihr Ausgang liegt damit um die
+Verspätung des spätesten Eingangs zurück. Geprüft mit einem Live-Test (0/60/200 ms Verspätung, bitgleich), nicht im laufenden System.
+

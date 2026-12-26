@@ -7,7 +7,9 @@
 //! Ändert sich die Kanalzahl eines Ausgangs, entsteht ein **neuer Flow mit neuer ID** (Entscheidung Nutzer 2026-11-24); der
 //! Aufrufer erfährt es über [`OutputInfo`] und zieht die Sender nach.
 
-use crate::mxlsamples::{ReadBlock, WriteBlock};
+use crate::mxlsamples::WriteBlock;
+#[cfg(test)]
+use crate::mxlsamples::ReadBlock;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -17,18 +19,13 @@ use std::time::Duration;
 
 use crate::matrix::{ChanPlan, Config, DelayLine, Plan, compile, delay_samples, mix_into, validate};
 use crate::mxl::{MxlContext, TimeNote, TimeOrigin};
+use crate::rawproc::{B, Input, MAX_MARGIN};
 use crate::rawcopy::{check_split_source, copy_fragments};
 
 const AUDIO_BATCH: usize = 480;
-/// Der Ausgang liegt so weit hinter „jetzt“, damit auch etwas spätere Eingänge noch rechtzeitig da sind (1 Block = 10 ms).
-const MARGIN_BLOCKS: u64 = 1;
-/// Wartezeit je Eingang beim Lesen eines Blocks.
-const INPUT_WAIT: Duration = Duration::from_millis(4);
-/// Ein Eingang gilt als ohne Signal, wenn so lange kein Block kam.
-const INPUT_LIVE: Duration = Duration::from_millis(500);
-/// So lange ohne Block, dann wird der Leser verworfen und neu geöffnet (danach alle [`INPUT_RETRY`]).
-const INPUT_REOPEN: std::time::Duration = std::time::Duration::from_secs(3);
-const INPUT_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
+/// Auf späte Eingänge wartet der Ausgang bis 500 ms ([`MAX_MARGIN`]); jedes Sample behält dabei seinen Index.
+const _: () = assert!(AUDIO_BATCH as u64 == B);
+
 
 /// Ein Ausgang, wie er gerade im MXL-Raum liegt.
 #[derive(Clone, Debug, PartialEq)]
@@ -77,21 +74,12 @@ struct Writer {
     gaps: crate::gapfill::SampleGaps,
 }
 
-struct Reader {
-    /// `None`: seit [`INPUT_REOPEN`] nichts mehr gelesen, der Leser wartet auf ein neues Öffnen.
-    reader: Option<mxl::SamplesReader>,
-    flow_id: String,
-    /// Letzter Block bzw. letzter Öffnungsversuch.
-    since: std::cell::Cell<std::time::Instant>,
-    channels: u32,
-    last_ok: std::cell::Cell<Option<std::time::Instant>>,
-}
-
 fn zero(dst: (&mut [u8], &mut [u8])) {
     dst.0.fill(0);
     dst.1.fill(0);
 }
 
+#[cfg(test)]
 fn read_f32(src: (&[u8], &[u8])) -> Vec<f32> {
     let bytes: Vec<u8> = src.0.iter().chain(src.1.iter()).copied().collect();
     bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
@@ -175,7 +163,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
     let mut config = Config::default();
     let mut plan = Plan::default();
     let mut writers: Vec<Writer> = Vec::new();
-    let mut readers: HashMap<String, Reader> = HashMap::new();
+    let mut readers: HashMap<String, Input> = HashMap::new();
     // Verzögerungsleitungen je (Ausgangs-Port, Kanal); nur für verzögerte Ausgänge angelegt.
     let mut delays: HashMap<(String, usize), DelayLine> = HashMap::new();
     // Herkunft je Ausgangs-Flow: gelesen und geschrieben wird mit demselben Index (eine Verzögerung ändert nur den Inhalt).
@@ -183,7 +171,7 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
     let mut ports: std::collections::HashMap<(&str, String), std::sync::Arc<omp_portstat::PortStat>> = Default::default();
     let batch = AUDIO_BATCH as u64;
     let now_index = |c: &MxlContext| c.ns_to_index(c.now_ns(), rate, 1).unwrap_or(0);
-    let mut index = now_index(&in_ctx).saturating_sub(batch * 3);
+    let mut index = (now_index(&in_ctx) / batch) * batch;
 
     while running.load(Ordering::Relaxed) {
         // Befehle zuerst (nicht blockierend).
@@ -203,11 +191,11 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
                     let _ = reply.send(result.map(|_| writers.iter().map(|w| w.info.clone()).collect()));
                 }
                 Cmd::Connect { input, flow_id, reply } => {
-                    let r = connect(&mut readers, &config, &in_ctx, rate, &input, flow_id.as_deref());
+                    let r = connect(&mut readers, &config, &in_ctx, rate, &input, flow_id.as_deref(), now_index(&in_ctx));
                     let mut st = shared.inputs.lock().expect("lock poisoned");
                     match readers.get(&input) {
                         Some(rd) => {
-                            st.insert(input, InputStatus { connected: true, live: false, channels: rd.channels });
+                            st.insert(input, InputStatus { connected: true, live: false, channels: rd.channels as u32 });
                         }
                         None => {
                             st.remove(&input);
@@ -218,53 +206,47 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
             }
         }
 
-        // Pacing: erst arbeiten, wenn der Block samt Spielraum vergangen ist.
         let now = now_index(&in_ctx);
-        if index + batch * (1 + MARGIN_BLOCKS) > now {
+        if now.abs_diff(index) > rate as u64 {
+            index = (now / batch) * batch;
+            readers.values_mut().for_each(|i| i.restart(index));
+        }
+        for i in readers.values_mut() {
+            i.reopen_if_stale(&in_ctx, index);
+            let port = ports.entry(("in", i.flow_id.clone())).or_insert_with(|| omp_portstat::register("in", &i.flow_id));
+            i.fetch(now, Some(port));
+        }
+        // Wie in `rawproc`: auf liefernde Eingänge warten, höchstens so lange wie ihr größter gemessener Rückstand.
+        let margin = readers.values().map(|i| i.max_lag + batch).max().unwrap_or(batch).clamp(batch, MAX_MARGIN);
+        let waiting = readers.values().any(|i| i.live() && !i.has(index));
+        let idle = !readers.values().any(Input::live);
+        let due = index + batch + if waiting || idle { margin } else { 0 };
+        if now < due {
             thread::sleep(Duration::from_millis(2));
             continue;
-        }
-        if now > index + batch * 100 {
-            index = now.saturating_sub(batch * (1 + MARGIN_BLOCKS) + batch);
         }
         if writers.is_empty() {
             index += batch;
             continue;
         }
 
-        // Ein Leser überlebt die Neuanlage seines Flows nicht (schneller Neustart der Quelle): neu öffnen. Den alten vorher
-        // freigeben, sonst liefert die MXL-Instanz ihn zwischengespeichert zurück.
-        for rd in readers.values_mut() {
-            if rd.since.get().elapsed() > if rd.reader.is_some() { INPUT_REOPEN } else { INPUT_RETRY } {
-                rd.reader = None;
-                rd.reader = in_ctx.instance().create_flow_reader(&rd.flow_id).and_then(|r| r.to_samples_reader()).ok();
-                rd.since.set(std::time::Instant::now());
-            }
-        }
-        // Eingangsblöcke holen: je Eingang Some(Daten) oder None (Stille).
-        let order: Vec<&String> = plan.inputs.iter().collect();
-        let datas: Vec<Option<_>> = order
+        // Eingangsblöcke: je Eingang Some(Eingang mit Block) oder None (Stille).
+        let datas: Vec<Option<&Input>> = plan
+            .inputs
             .iter()
             .map(|id| {
-                let rd = readers.get(*id)?;
-                match rd.reader.as_ref()?.read_block(index, AUDIO_BATCH, INPUT_WAIT) {
-                    Ok(d) => {
-                        let port = ports.entry(("in", rd.flow_id.clone())).or_insert_with(|| omp_portstat::register("in", &rd.flow_id));
-                        port.unit(index, AUDIO_BATCH as u64, false);
-                        crate::rawcopy::measure_audio(&d, &[], &[port]);
-                        rd.since.set(std::time::Instant::now());
-                        rd.last_ok.set(Some(std::time::Instant::now()));
-                        Some(d)
-                    }
-                    Err(_) => None,
+                let i = readers.get(id).filter(|i| i.has(index))?;
+                if let Some(port) = ports.get(&("in", i.flow_id.clone())) {
+                    port.unit(index, batch, false);
                 }
+                Some(i)
             })
             .collect();
         {
             let mut st = shared.inputs.lock().expect("lock poisoned");
-            for (id, rd) in &readers {
+            for (id, i) in &readers {
                 if let Some(s) = st.get_mut(id) {
-                    s.live = rd.last_ok.get().is_some_and(|t| t.elapsed() < INPUT_LIVE);
+                    s.live = i.live();
                 }
             }
         }
@@ -277,14 +259,14 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
             let wanted = config.outputs.iter().find(|p| p.id == op.id).map_or(0, |p| delay_samples(p.delay_ms, rate));
             for (k, ch) in op.channels.iter().enumerate() {
                 let Ok(dst) = access.channel_data_mut(k) else { continue };
-                let source = |i: &usize, c: &usize| datas.get(*i).and_then(|d| d.as_ref()).filter(|d| *c < d.num_of_channels()).and_then(|d| d.channel_data(*c).ok());
+                let source = |i: &usize, c: &usize| datas.get(*i).copied().flatten().filter(|d| *c < d.channels).map(|d| d.channel(index, *c));
                 let key = (op.id.clone(), k);
                 let delayed = wanted > 0 || delays.get(&key).is_some_and(DelayLine::active);
                 let samples: Vec<f32> = match ch {
                     // Ohne Verzögerung bleibt die bitgleiche Kopie direkt von Ring zu Ring.
                     ChanPlan::Copy { input, ch } if !delayed => {
                         match source(input, ch) {
-                            Some(src) => copy_fragments(src, dst),
+                            Some(src) => write_f32(src, dst),
                             None => zero(dst),
                         }
                         continue;
@@ -294,10 +276,9 @@ fn engine(in_ctx: Arc<MxlContext>, out_ctx: Arc<MxlContext>, rate: u32, prefix: 
                         continue;
                     }
                     ChanPlan::Silence => vec![0.0; AUDIO_BATCH],
-                    ChanPlan::Copy { input, ch } => source(input, ch).map(read_f32).unwrap_or_else(|| vec![0.0; AUDIO_BATCH]),
+                    ChanPlan::Copy { input, ch } => source(input, ch).map_or_else(|| vec![0.0; AUDIO_BATCH], <[f32]>::to_vec),
                     ChanPlan::Mix(terms) => {
-                        let bufs: Vec<Option<Vec<f32>>> = terms.iter().map(|(i, c, _)| source(i, c).map(read_f32)).collect();
-                        let sources: Vec<(Option<&[f32]>, f32)> = bufs.iter().zip(terms.iter()).map(|(b, t)| (b.as_deref(), t.2)).collect();
+                        let sources: Vec<(Option<&[f32]>, f32)> = terms.iter().map(|(i, c, g)| (source(i, c), *g)).collect();
                         let mut out = vec![0.0f32; AUDIO_BATCH];
                         over |= mix_into(&mut out, &sources) > 1.0;
                         out
@@ -353,7 +334,7 @@ fn apply_config(new: &Config, writers: &mut Vec<Writer>, out_ctx: &Arc<MxlContex
     Ok(())
 }
 
-fn connect(readers: &mut HashMap<String, Reader>, config: &Config, ctx: &Arc<MxlContext>, rate: u32, input: &str, flow_id: Option<&str>) -> Result<(), String> {
+fn connect(readers: &mut HashMap<String, Input>, config: &Config, ctx: &Arc<MxlContext>, rate: u32, input: &str, flow_id: Option<&str>, now: u64) -> Result<(), String> {
     let port = config.inputs.iter().find(|p| p.id == input).ok_or_else(|| format!("Eingang „{input}“ gibt es nicht"))?;
     let Some(flow_id) = flow_id else {
         readers.remove(input);
@@ -361,8 +342,8 @@ fn connect(readers: &mut HashMap<String, Reader>, config: &Config, ctx: &Arc<Mxl
     };
     let def = ctx.flow_def(flow_id).map_err(|e| format!("Quelle {flow_id}: {e}"))?;
     let (_, channels) = check_split_source(&def, rate, port.channels.len() as u32).map_err(|e| format!("Eingang „{}“: {e}", port.name))?;
-    let reader = ctx.instance().create_flow_reader(flow_id).and_then(|r| r.to_samples_reader()).map_err(|e| format!("Eingang „{}“: {e}", port.name))?;
-    readers.insert(input.to_string(), Reader { reader: Some(reader), flow_id: flow_id.to_string(), since: std::cell::Cell::new(std::time::Instant::now()), channels, last_ok: std::cell::Cell::new(None) });
+    let new = Input::open(ctx, flow_id, channels as usize, now).ok_or_else(|| format!("Eingang „{}“: Quelle nicht lesbar", port.name))?;
+    readers.insert(input.to_string(), new);
     Ok(())
 }
 
@@ -537,6 +518,72 @@ mod tests {
         drop(m);
         stop.store(true, Ordering::Relaxed);
         let _ = second.join();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Ein Eingang liefert seine Blöcke spät (z. B. „Klare Sprache“ mit Modell): er darf nicht stumm werden, und jedes
+    /// Sample behält seinen Index.
+    #[test]
+    #[ignore = "braucht die MXL-Laufzeit (libmxl, siehe deploy/dev/mxl.env)"]
+    fn live_late_input_is_not_silent() {
+        let dir = format!("/dev/shm/omp-matrix-late-{}", std::process::id());
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let ctx = Arc::new(MxlContext::new(&dir).unwrap());
+        const B: u64 = AUDIO_BATCH as u64;
+        // Je Sample `scale × (Index mod 1000)`, `late` Samples nach dessen Zeit geschrieben.
+        let feed = |flow: &'static str, scale: f32, late: u64, stop: Arc<AtomicBool>| {
+            let c = ctx.clone();
+            let (w, _, _) = c.instance().create_flow_writer(&crate::mxl::audio_flow_def(flow, "q", 48000, 1), None).unwrap();
+            let writer = w.to_samples_writer().unwrap();
+            thread::spawn(move || {
+                let now = || c.ns_to_index(c.now_ns(), 48000, 1).unwrap();
+                let mut idx = (now() / B) * B - 30 * B;
+                while !stop.load(Ordering::Relaxed) {
+                    while idx + B + late <= now() {
+                        if let Ok(mut a) = writer.open_block(idx, AUDIO_BATCH) {
+                            let buf: Vec<u8> = (0..B).flat_map(|n| (scale * ((idx + n) % 1000) as f32).to_le_bytes()).collect();
+                            copy_fragments((&buf, &[]), a.channel_data_mut(0).unwrap());
+                            let _ = a.commit();
+                        }
+                        idx += B;
+                    }
+                    thread::sleep(Duration::from_millis(2));
+                }
+            })
+        };
+        const SRC: [&str; 2] = ["00000000-0000-4000-8000-0000000000d1", "00000000-0000-4000-8000-0000000000d2"];
+        for late_ms in [0u64, 60, 200] {
+            let stop = Arc::new(AtomicBool::new(false));
+            let feeders = [feed(SRC[0], 0.0001, 0, stop.clone()), feed(SRC[1], 0.0002, late_ms * 48, stop.clone())];
+            thread::sleep(Duration::from_millis(500));
+            let m = RawAudioMatrix::start(ctx.clone(), ctx.clone(), 48000, "Test".into());
+            let cfg = Config {
+                inputs: vec![port("a", "A", 1), port("b", "B", 1)],
+                outputs: vec![port("o", "Aus", 2)],
+                routes: vec![route("o", 1, "a", 1, None), route("o", 2, "b", 1, None)],
+            };
+            let out = m.set_config(cfg).unwrap().remove(0);
+            m.connect_input("a", Some(SRC[0].into())).unwrap();
+            m.connect_input("b", Some(SRC[1].into())).unwrap();
+            thread::sleep(Duration::from_millis(1500));
+            let r = ctx.instance().create_flow_reader(&out.flow_id).and_then(|r| r.to_samples_reader()).unwrap();
+            let now = ctx.ns_to_index(ctx.now_ns(), 48000, 1).unwrap();
+            let first = now - (late_ms * 48 + 2400);
+            let mut wrong = 0;
+            for k in 0..5 {
+                let at = first - k * B;
+                let d = r.read_block(at, AUDIO_BATCH, Duration::from_millis(500)).unwrap_or_else(|e| panic!("Verspätung {late_ms} ms, k {k}: {e:?}"));
+                for (c, scale) in [0.0001f32, 0.0002].iter().enumerate() {
+                    let v = read_f32(d.channel_data(c).unwrap());
+                    wrong += (0..AUDIO_BATCH).filter(|n| v[*n] != scale * ((at + *n as u64) % 1000) as f32).count();
+                }
+            }
+            stop.store(true, Ordering::Relaxed);
+            drop(m);
+            feeders.into_iter().for_each(|f| f.join().unwrap());
+            assert_eq!(wrong, 0, "Verspätung {late_ms} ms");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

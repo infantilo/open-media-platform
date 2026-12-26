@@ -17,11 +17,11 @@ use crate::mxlsamples::{ReadBlock, WriteBlock};
 use crate::rawcopy::check_split_source;
 
 pub const BLOCK: usize = 480;
-const B: u64 = BLOCK as u64;
+pub(crate) const B: u64 = BLOCK as u64;
 /// Eigener Puffer je Eingang (1 s).
 const SLOTS: usize = 100;
 /// Längster Rückstand, auf den gewartet wird (500 ms bei 48 kHz).
-const MAX_MARGIN: u64 = 50 * B;
+pub(crate) const MAX_MARGIN: u64 = 50 * B;
 /// Ein Eingang gilt als liefernd, wenn zuletzt so kurz ein Block kam.
 const LIVE: Duration = Duration::from_millis(500);
 const REOPEN: Duration = Duration::from_secs(3);
@@ -134,8 +134,10 @@ impl<P: BlockProc> Drop for RawProc<P> {
     }
 }
 
-struct Input {
-    flow_id: String,
+/// Eingang mit eigenem Puffer: holt Blöcke, sobald sie da sind, damit auf späte Eingänge gewartet werden kann
+/// (genutzt auch von [`crate::rawmatrix`]).
+pub(crate) struct Input {
+    pub(crate) flow_id: String,
     reader: Option<mxl::SamplesReader>,
     since: Instant,
     last_ok: Option<Instant>,
@@ -143,11 +145,11 @@ struct Input {
     fetch: u64,
     /// Einmal „zu früh“ gesehen: ab dann zählt der Rückstand.
     caught_up: bool,
-    max_lag: u64,
+    pub(crate) max_lag: u64,
     tags: Vec<u64>,
     /// `SLOTS × Kanäle × BLOCK`.
     data: Vec<f32>,
-    channels: usize,
+    pub(crate) channels: usize,
 }
 
 fn slot(first: u64) -> usize {
@@ -162,11 +164,58 @@ fn copy_f32(src: (&[u8], &[u8]), dst: &mut [f32]) {
 }
 
 impl Input {
-    fn fetch(&mut self, now: u64) {
+    pub(crate) fn open(ctx: &MxlContext, flow_id: &str, channels: usize, now: u64) -> Option<Self> {
+        Some(Input {
+            flow_id: flow_id.to_string(),
+            reader: Some(open(ctx, flow_id)?),
+            since: Instant::now(),
+            last_ok: None,
+            fetch: (now / B).saturating_sub(10) * B,
+            caught_up: false,
+            max_lag: 0,
+            tags: vec![u64::MAX; SLOTS],
+            data: vec![0.0; SLOTS * channels * BLOCK],
+            channels,
+        })
+    }
+
+    /// Ein Leser überlebt die Neuanlage seines Flows nicht: den alten freigeben und neu öffnen.
+    pub(crate) fn reopen_if_stale(&mut self, ctx: &MxlContext, index: u64) {
+        if self.since.elapsed() > if self.reader.is_some() { REOPEN } else { RETRY } {
+            self.reader = None;
+            self.reader = open(ctx, &self.flow_id);
+            self.since = Instant::now();
+            self.caught_up = false;
+            self.fetch = index;
+        }
+    }
+
+    /// Nach einem Zeitsprung: Puffer und gemessener Rückstand gelten nicht mehr.
+    pub(crate) fn restart(&mut self, index: u64) {
+        self.fetch = index.saturating_sub(10 * B);
+        self.caught_up = false;
+        self.max_lag = 0;
+        self.tags.fill(u64::MAX);
+    }
+
+    pub(crate) fn has(&self, index: u64) -> bool {
+        self.tags[slot(index)] == index
+    }
+
+    /// Samples eines Kanals im Block ab `index` (vorher [`Self::has`] prüfen).
+    pub(crate) fn channel(&self, index: u64, channel: usize) -> &[f32] {
+        let base = slot(index) * self.channels * BLOCK + channel * BLOCK;
+        &self.data[base..base + BLOCK]
+    }
+
+    pub(crate) fn fetch(&mut self, now: u64, levels: Option<&omp_portstat::PortStat>) {
         let Some(reader) = &self.reader else { return };
         for _ in 0..SLOTS {
             match reader.read_block_now(self.fetch, BLOCK) {
                 Ok(d) => {
+                    if let Some(p) = levels {
+                        crate::rawcopy::measure_audio(&d, &[], &[p]);
+                    }
                     let base = slot(self.fetch) * self.channels * BLOCK;
                     for c in 0..self.channels {
                         let dst = &mut self.data[base + c * BLOCK..base + (c + 1) * BLOCK];
@@ -197,7 +246,7 @@ impl Input {
         }
     }
 
-    fn live(&self) -> bool {
+    pub(crate) fn live(&self) -> bool {
         self.last_ok.is_some_and(|t| t.elapsed() < LIVE)
     }
 }
@@ -253,23 +302,13 @@ fn engine<P: BlockProc>(
             index = (now / B) * B;
             proc.reset();
             for i in inputs.iter_mut().flatten() {
-                i.fetch = index.saturating_sub(10 * B);
-                i.caught_up = false;
-                i.max_lag = 0;
-                i.tags.fill(u64::MAX);
+                i.restart(index);
             }
             shared.time_jumps.fetch_add(1, Ordering::Relaxed);
         }
         for i in inputs.iter_mut().flatten() {
-            // Ein Leser überlebt die Neuanlage seines Flows nicht: den alten freigeben und neu öffnen.
-            if i.since.elapsed() > if i.reader.is_some() { REOPEN } else { RETRY } {
-                i.reader = None;
-                i.reader = open(&ctx, &i.flow_id);
-                i.since = Instant::now();
-                i.caught_up = false;
-                i.fetch = index;
-            }
-            i.fetch(now);
+            i.reopen_if_stale(&ctx, index);
+            i.fetch(now, None);
         }
         let margin = inputs.iter().flatten().map(|i| i.max_lag + B).max().unwrap_or(B).clamp(B, MAX_MARGIN);
         if last_status.elapsed() >= Duration::from_millis(200) {
@@ -289,7 +328,7 @@ fn engine<P: BlockProc>(
             }
         }
 
-        let waiting = inputs.iter().flatten().any(|i| i.live() && i.tags[slot(index)] != index);
+        let waiting = inputs.iter().flatten().any(|i| i.live() && !i.has(index));
         // Ohne liefernden Eingang läuft der Ausgang im selben Abstand weiter (Stille bzw. Ausklingen).
         let idle = !inputs.iter().flatten().any(Input::live);
         let due = index + B + if waiting || idle { margin } else { 0 };
@@ -302,12 +341,11 @@ fn engine<P: BlockProc>(
         for (n, (block, input)) in blocks.iter_mut().zip(&inputs).enumerate() {
             block.present = false;
             let Some(i) = input else { continue };
-            if i.tags[slot(index)] != index {
+            if !i.has(index) {
                 continue;
             }
-            let base = slot(index) * i.channels * BLOCK;
             for (c, ch) in block.channels.iter_mut().enumerate() {
-                ch.copy_from_slice(&i.data[base + c * BLOCK..base + (c + 1) * BLOCK]);
+                ch.copy_from_slice(i.channel(index, c));
             }
             block.present = true;
             if let Some(p) = &in_ports[n] {
@@ -371,21 +409,10 @@ fn connect(
     if channels > MAX_CHANNELS {
         return Err(format!("{channels} Kanäle, höchstens {MAX_CHANNELS}"));
     }
-    let reader = open(ctx, flow_id).ok_or_else(|| format!("Quelle {flow_id} nicht lesbar"))?;
     let channels = channels as usize;
+    let new = Input::open(ctx, flow_id, channels, now).ok_or_else(|| format!("Quelle {flow_id} nicht lesbar"))?;
     blocks[input] = InBlock { present: false, channels: vec![vec![0.0; BLOCK]; channels] };
-    inputs[input] = Some(Input {
-        flow_id: flow_id.to_string(),
-        reader: Some(reader),
-        since: Instant::now(),
-        last_ok: None,
-        fetch: (now / B).saturating_sub(10) * B,
-        caught_up: false,
-        max_lag: 0,
-        tags: vec![u64::MAX; SLOTS],
-        data: vec![0.0; SLOTS * channels * BLOCK],
-        channels,
-    });
+    inputs[input] = Some(new);
     Ok(())
 }
 
