@@ -1,6 +1,6 @@
 # Entwurf: Klare Sprache (`omp-dialog-clarity`)
 
-Stand: 2026-12-26 · Status: **K2 bis K4 ohne Modell umgesetzt (UMSETZUNG Kapitel 131); K1 mit Hörproben vorbereitet, Urteil offen; K5/K6 nicht gebaut.** Der Text unten
+Stand: 2026-12-26 · Status: **K2 bis K5 umgesetzt (UMSETZUNG Kapitel 131, dort Abweichungen und offene Punkte); K6 nicht gebaut.** Der Text unten
 ist der Entwurf vor dem Bau. Kennzeichnung: **[Code]** im Quelltext gelesen · **[Quelle]** an der Primärquelle gelesen (§14) · **[abgeleitet]** gerechnet oder
 geschlossen · **[offen]** nicht geprüft.
 

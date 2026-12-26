@@ -1,14 +1,16 @@
 //! omp-dialog-clarity („Klare Sprache“, docs/entwuerfe/ENTWURF-DIALOGVERSTAENDLICHKEIT.md, K2–K4): erzeugt aus dem Programmton
-//! oder aus getrennten Spuren eine zweite Tonspur mit besser verständlicher Sprache. Kein Modell: Stems oder klassischer Weg.
+//! oder aus getrennten Spuren eine zweite Tonspur mit besser verständlicher Sprache. Wege: Stems, neuronales Modell (eigener
+//! Prozess, `model`), klassisch.
 //! Jedes Sample behält seinen Ursprungsindex. Regelung: `omp-clarity-dsp`, Takt und Puffer: `omp_mediaio::rawproc`.
 
+mod model;
 mod settings;
 mod uibundle;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use omp_clarity_dsp::{Active, Clarity, Layout, Meters, RATE, SHIFT};
+use omp_clarity_dsp::{Active, Clarity, Layout, Meters, Mode, Params, RATE, SHIFT};
 use omp_mediaio::mxl::{MxlContext, audio_flow_def};
 use omp_mediaio::rawproc::{BlockProc, InBlock, Output, RawProc};
 use omp_node_sdk::connection::{ReceiverConnection, ReceiverControl, ReceiverResource, bulk_cors_methods, bulk_discovery, bulk_patch, list_ids, root_discovery};
@@ -21,6 +23,7 @@ use omp_node_sdk::{
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
+use model::{Model, ModelFiles, Status};
 use settings::{ENUMS, NUMBERS, Settings};
 
 /// Eingänge in dieser Reihenfolge.
@@ -30,19 +33,54 @@ type Engine = Arc<Mutex<Option<Arc<RawProc<ClarityProc>>>>>;
 type Flows = Arc<Mutex<[Option<String>; 3]>>;
 type Shown = Arc<Mutex<(Active, Meters)>>;
 
+/// Ein Block je Eingang, `None` = nicht vorhanden.
+type Blocks = Vec<Option<Vec<Vec<f32>>>>;
+
 struct ClarityProc {
     core: Clarity,
     shown: Shown,
+    layout: Layout,
+    /// Nur mit installiertem Modell: dann laufen alle Wege um dessen Verzögerung später, damit Umschalten nichts verschiebt.
+    model: Option<Model>,
+    held: VecDeque<Blocks>,
+    mode: Mode,
+}
+
+impl ClarityProc {
+    fn set_params(&mut self, params: Params) {
+        self.mode = params.mode;
+        self.core.set_params(params);
+    }
 }
 
 impl BlockProc for ClarityProc {
     fn shift(&self) -> usize {
-        SHIFT
+        SHIFT + if self.model.is_some() { model::DELAY } else { 0 }
     }
 
     fn process(&mut self, inputs: &[InBlock], outputs: &mut [Vec<f32>]) {
-        let input = |i: usize| inputs.get(i).filter(|b| b.present).map(|b| b.channels.as_slice());
-        let state = self.core.process(input(0), input(1), input(2), outputs);
+        let now: Blocks = (0..INPUTS.len()).map(|i| inputs.get(i).filter(|b| b.present).map(|b| b.channels.clone())).collect();
+        let mut estimate = None;
+        let block = match &mut self.model {
+            None => now,
+            Some(model) => {
+                let needed = self.mode == Mode::Model || self.mode == Mode::Auto && now[1].is_none();
+                if needed && let Some(x) = &now[0] {
+                    let mid: Vec<f32> = match self.layout {
+                        Layout::Stereo if x.len() >= 2 => x[0].iter().zip(&x[1]).map(|(l, r)| (l + r) * 0.5).collect(),
+                        Layout::Surround51 if x.len() > 2 => x[2].clone(),
+                        _ => x[0].clone(),
+                    };
+                    estimate = model.estimate(&mid);
+                } else {
+                    model.idle();
+                }
+                self.held.push_back(now);
+                if self.held.len() > model::DELAY / 480 { self.held.pop_front().unwrap_or_default() } else { vec![None; INPUTS.len()] }
+            }
+        };
+        let input = |i: usize| block.get(i).and_then(|b| b.as_deref());
+        let state = self.core.process(input(0), input(1), input(2), estimate.as_deref(), outputs);
         if let Ok(mut s) = self.shown.try_lock() {
             *s = state;
         }
@@ -50,6 +88,7 @@ impl BlockProc for ClarityProc {
 
     fn reset(&mut self) {
         self.core.reset();
+        self.held.clear();
     }
 }
 
@@ -90,6 +129,8 @@ struct Store {
     last_error: Mutex<String>,
     shown: Shown,
     engine: Engine,
+    model_files: Option<ModelFiles>,
+    model_status: Arc<Mutex<Status>>,
     conns: Vec<Arc<ReceiverConnection<InputControl>>>,
     commands: UnboundedSender<()>,
 }
@@ -97,6 +138,7 @@ struct Store {
 fn active_name(a: Active) -> &'static str {
     match a {
         Active::Stems => "stems",
+        Active::Model => "model",
         Active::Classic => "classic",
         Active::Bypass => "bypass",
     }
@@ -120,6 +162,11 @@ impl Store {
     fn inputs_live(&self) -> Vec<bool> {
         let engine = self.engine.lock().expect("lock poisoned").clone();
         engine.map_or_else(|| vec![false; 3], |e| e.shared.inputs.lock().expect("lock poisoned").iter().map(|i| i.live).collect())
+    }
+
+    /// `missing` (nicht installiert), `loading`, `ready`, `recovering`.
+    fn model_state(&self) -> &'static str {
+        if self.model_files.is_none() { "missing" } else { self.model_status.lock().expect("lock poisoned").state }
     }
 }
 
@@ -151,16 +198,16 @@ impl ParamStore for Store {
         for (name, kind) in [("loudnessMatch", ParamType::Boolean), ("language", ParamType::String)] {
             parameters.push(ParamSpec { name: name.into(), kind, unit: None, range: None, readonly: false });
         }
-        for name in ["view", "presets", "state", "activeMode", "timeOrigin", "lastError"] {
+        for name in ["view", "presets", "state", "activeMode", "modelState", "timeOrigin", "lastError"] {
             parameters.push(ro(name, ParamType::String));
         }
         for name in ["flowing", "enhancing", "speechActive"] {
             parameters.push(ro(name, ParamType::Boolean));
         }
-        for name in ["latencyMs", "loadPercent", "ldIn", "ldOut", "reductionDb", "loudnessIn", "loudnessOut", "ldr", "peakDb"] {
+        for name in ["modelLate", "latencyMs", "loadPercent", "ldIn", "ldOut", "reductionDb", "loudnessIn", "loudnessOut", "ldr", "peakDb"] {
             parameters.push(ro(name, ParamType::Number));
         }
-        let samples = SHIFT as u32 + 480;
+        let samples = (SHIFT + if self.model_files.is_some() { model::DELAY } else { 0 }) as u32 + 480;
         Descriptor {
             latency: Some(LatencyInfo { video: None, audio: Some(LatencyRange { min_latency_frames: samples, max_latency_frames: samples + 480 }), data: None, supports_delay_compensation: false }),
             parameters,
@@ -181,7 +228,7 @@ impl ParamStore for Store {
         Some(match name {
             // Alles für die Oberfläche in einer Abfrage.
             "view" => {
-                let keys = ["state", "activeMode", "enhancing", "speechActive", "latencyMs", "loadPercent", "ldIn", "ldOut", "reductionDb", "loudnessIn", "loudnessOut", "ldr", "peakDb", "lastError", "presets"];
+                let keys = ["state", "modelState", "modelLate", "activeMode", "enhancing", "speechActive", "latencyMs", "loadPercent", "ldIn", "ldOut", "reductionDb", "loudnessIn", "loudnessOut", "ldr", "peakDb", "lastError", "presets"];
                 let mut doc: Map<String, Value> = keys.iter().filter_map(|k| Some((k.to_string(), self.get(k)?))).collect();
                 doc.insert("inputs".into(), json!(self.inputs_live()));
                 doc.insert("settings".into(), serde_json::to_value(&*self.desired.lock().expect("lock poisoned")).unwrap_or_default());
@@ -193,6 +240,8 @@ impl ParamStore for Store {
                 json!(if !self.last_error.lock().expect("lock poisoned").is_empty() { "error" } else if live[0] || live[1] { "ready" } else { "noInput" })
             }
             "activeMode" => json!(active_name(active)),
+            "modelState" => json!(self.model_state()),
+            "modelLate" => json!(self.model_status.lock().expect("lock poisoned").late),
             "enhancing" => json!(active != Active::Bypass && (self.inputs_live()[0] || self.inputs_live()[1])),
             "speechActive" => json!(m.speech_active),
             "timeOrigin" => json!("origin"),
@@ -361,7 +410,7 @@ impl Worker {
         let engine = self.store.engine.lock().expect("lock poisoned").clone();
         if let Some(engine) = engine {
             let params = want.params();
-            engine.with(move |p| p.core.set_params(params));
+            engine.with(move |p| p.set_params(params));
         }
     }
 
@@ -375,7 +424,15 @@ impl Worker {
         let channels = out.channels();
         let flow_id = omp_node_sdk::idgen::new_v4();
         let output = Output { flow_def: audio_flow_def(&flow_id, &self.label, RATE, channels as u32), flow_id: flow_id.clone(), channels, sample_rate: RATE };
-        let proc = ClarityProc { core: Clarity::new(input, out, want.params()), shown: self.store.shown.clone() };
+        let params = want.params();
+        let proc = ClarityProc {
+            core: Clarity::new(input, out, params),
+            shown: self.store.shown.clone(),
+            layout: input,
+            model: self.store.model_files.clone().map(|f| Model::new(f, self.store.model_status.clone())),
+            held: VecDeque::new(),
+            mode: params.mode,
+        };
         let engine = Arc::new(RawProc::start(self.ctx.clone(), INPUTS.len(), output, proc, "clarity")?);
         *self.store.engine.lock().expect("lock poisoned") = Some(engine);
         let flows = self.flows.lock().expect("lock poisoned").clone();
@@ -422,6 +479,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         last_error: Mutex::default(),
         shown: Arc::new(Mutex::new((Active::Bypass, Meters::default()))),
         engine: engine.clone(),
+        model_files: ModelFiles::find(env_or("OMP_CLARITY_MODEL", "data/dialog-clarity/DeepFilterNet3_onnx.tar.gz").into()),
+        model_status: Arc::default(),
         conns,
         commands: commands.clone(),
     });
@@ -446,7 +505,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = commands.send(());
     // Fällt eine Sprachspur im Betrieb aus, sagt es eine Meldung (mit Entwarnung).
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
-    let (mut had_stems, mut lost) = (false, false);
+    let (mut had_stems, mut lost, mut model_lost) = (false, false, false);
     let run = async {
         loop {
             tokio::select! {
@@ -456,6 +515,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     worker.apply().await;
                 }
                 _ = tick.tick() => {
+                    let uses_model = matches!(store.desired.lock().expect("lock poisoned").mode.as_str(), "auto" | "model");
+                    let failed = uses_model && store.model_state() == "recovering";
+                    if failed != model_lost {
+                        model_lost = failed;
+                        let (state, text) = if failed { ("raised", "Sprachmodell ausgefallen, Klare Sprache läuft vereinfacht weiter") } else { ("cleared", "Sprachmodell läuft wieder") };
+                        worker.handle.publish_alert_ex("dialog-clarity-fallback", state, "warning", "Modell", text).await;
+                    }
                     let stems = store.shown.lock().expect("lock poisoned").0 == Active::Stems;
                     let wanted = matches!(store.desired.lock().expect("lock poisoned").mode.as_str(), "auto" | "stems");
                     let speech_connected = worker.flows.lock().expect("lock poisoned")[1].is_some();

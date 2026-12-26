@@ -35,6 +35,15 @@ Vendored under `third_party/` at build time by `deploy/dev/install-mxl.sh` (neve
 | Obligation | Apache-2.0 requires the license text to accompany copies: same text as `LICENSE` in this repository |
 | Note | "MediaPipe" and "Google" are names of the model's authors; OMP implies no endorsement |
 
+## Clear speech in `omp-dialog-clarity` (DeepFilterNet 3)
+
+| | |
+|---|---|
+| Code | Runtime part of **DeepFilterNet** (`libDF`), Hendrik Schröter, MIT or Apache-2.0, vendored with licence files in `nodes/omp-deep-filter` (`HERKUNFT.md` lists the changes); inference library **tract** (MIT or Apache-2.0) |
+| Model | `DeepFilterNet3_onnx.tar.gz`, 7,983,136 bytes, SHA-256 `c94d91f70911001c946e0fabb4aa9adc37045f45a03b56008cb0c8244cb63616`, same repository and licences, revision `7b14b895fe7fc42cab72b4a4c1e49c982bd6404b` |
+| How it is used | Separate process `omp-dialog-worker`, unmodified model file fetched by `deploy/dialog-clarity/fetch-model.sh` (never committed), included in the offline package |
+| Note | Training data of the model are recordings under mixed licences; whether that implies duties for the weights is legally unclarified |
+
 ## Speech recognition in `omp-subtitle-asr` (whisper.cpp and Whisper models)
 
 | | |

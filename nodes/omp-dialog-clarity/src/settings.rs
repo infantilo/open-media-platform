@@ -49,7 +49,7 @@ pub const NUMBERS: [(&str, f64, f64, &str); 5] = [
 ];
 
 pub const ENUMS: [(&str, &[&str]); 5] = [
-    ("mode", &["auto", "stems", "classic", "bypass"]),
+    ("mode", &["auto", "stems", "model", "classic", "bypass"]),
     ("stemUse", &["speechAndBackground", "speechPlusProgramme"]),
     ("strength", &["light", "clear", "strong", "custom"]),
     ("layout", &["mono", "stereo", "5.1"]),
@@ -81,6 +81,7 @@ impl Settings {
         Params {
             mode: match self.mode.as_str() {
                 "stems" => Mode::Stems,
+                "model" => Mode::Model,
                 "classic" => Mode::Classic,
                 "bypass" => Mode::Bypass,
                 _ => Mode::Auto,
@@ -169,7 +170,7 @@ mod tests {
         let s = s.with("targetLd", &json!(12)).unwrap().unwrap();
         assert_eq!(s.strength, "custom");
         assert!(s.with("targetLd", &json!(40)).is_err());
-        assert!(s.with("mode", &json!("model")).is_err(), "kein Modell eingebaut");
+        assert!(s.with("mode", &json!("neural")).is_err(), "unbekannter Weg");
         assert!(s.with("language", &json!("../x")).is_err());
         let light = s.with("strength", &json!("light")).unwrap().unwrap().params();
         assert!(!light.shape_speech && light.presence_db == 0.0);

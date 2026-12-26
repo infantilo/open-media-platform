@@ -2702,13 +2702,19 @@ later.
 ## 9c. Clear speech (node “Clear Speech”)
 
 Creates a **second sound track** with clearer speech from the programme sound, for example for listeners with impaired hearing. The programme
-itself is not changed. The new track keeps the timestamp of the original and is ready after about 15 ms.
+itself is not changed. The new track keeps the timestamp of the original and is ready after about 15 ms, or about 55 ms with the speech
+model installed.
 
 **Connecting.** Three inputs: **Programm** (programme), **Sprache** (speech), **Hintergrund** (background). Best is an audio mixer that delivers
 speech and background as two separate buses (all presenter microphones on one, everything else on the other). Without them, connect the
 programme only; the simple filter path then applies. The output is called “Klare Sprache”.
 
-**Panel.** The top line shows what is running: separate tracks (green), simple filter path (green) or original (yellow). Below it the strength:
+**Speech model.** It separates speech from a finished mix and has to be fetched once (`make clarity-model`, 8 MB; included in the offline
+package). “Automatic” uses separate tracks, else the model, else the filter path. It works well against noise and applause and clearly less
+well against music, parts of which it takes for speech. If the model cannot keep up (load) or fails, the node continues on the filter path,
+reports it and returns by itself. The “Speech model” line in the panel shows its state and late blocks.
+
+**Panel.** The top line shows what is running: separate tracks (green), speech model (green), simple filter path (green) or original (yellow). Below it the strength:
 
 | Strength | target distance speech – background | largest background reduction |
 |---|---|---|
@@ -2720,9 +2726,8 @@ These are starting values, not a standard. Set your own with the sliders (the st
 while someone speaks and is never removed. “Bypass” passes the original. The measurements show the distance before and after and the loudness of
 both tracks; the new track is matched to the programme loudness. All settings and presets survive stopping and starting the workflow.
 
-**Limits.** The filter path does not separate: on stereo it emphasises the middle, where music often sits too. It works better on 5.1, where speech
-is mostly in the centre. No neural model for separating a finished mix is built in. If the speech track fails during operation, the node continues
-on the filter path and reports it. The track does not replace audio description or subtitles.
+**Limits.** Without model and tracks the filter path does not separate: on stereo it emphasises the middle, where music often sits too. It works better on 5.1, where speech
+is mostly in the centre. If the speech track fails during operation, the node continues with the model or the filter path and reports it. The track does not replace audio description or subtitles.
 
 ## 10. Scope (measuring instrument)
 

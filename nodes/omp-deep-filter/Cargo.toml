@@ -1,0 +1,38 @@
+[package]
+license = "MIT OR Apache-2.0"
+name = "omp-deep-filter"
+version = "0.5.7"
+edition = "2021"
+publish = false
+
+[lib]
+name = "df"
+path = "src/lib.rs"
+
+# Übernommener Fremdcode (HERKUNFT.md): nicht nach den Projektregeln umschreiben.
+[lints.rust]
+unexpected_cfgs = "allow"
+dead_code = "allow"
+
+[lints.clippy]
+all = "allow"
+
+[features]
+default = ["tract"]
+tract = []
+
+[dependencies]
+anyhow = "1.0"
+flate2 = "1.0.24"
+itertools = "0.12"
+log = { version = "0.4", features = ["std"] }
+ndarray = "0.16"
+num-complex = "0.4"
+realfft = "3.1"
+rust-ini = "0.18"
+rustfft = "6.1"
+tar = "0.4.38"
+tract-core = "0.22.2"
+tract-hir = "0.22.2"
+tract-onnx = "0.22.2"
+tract-pulse = "0.22.2"

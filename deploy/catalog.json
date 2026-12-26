@@ -108,10 +108,10 @@
     "command": ["../nodes/target/release/omp-dialog-clarity"],
     "env": {},
     "mediaKind": "audio",
-    "description": "Erzeugt aus dem Programmton live eine zusätzliche Tonspur mit besser verständlicher Sprache (Mono, Stereo, 5.1): aus getrennten Spuren (Sprache und Hintergrund) oder mit einem einfachen Filterweg aus dem fertigen Mix. Der Hintergrund wird abgesenkt, nicht entfernt. Ohne neuronales Modell; bei fertig gemischtem Stereo ist der Filterweg eine Betonung, keine Trennung. Der Ursprungs-Zeitstempel bleibt erhalten.",
-    "expectedResources": "gering: rund ein Fünftel eines Kerns, keine GPU",
-    "latency": {"audio": {"minLatencyFrames": 557, "maxLatencyFrames": 1037}},
-    "i18n": {"en": {"label": "Clear speech", "description": "Creates an additional live sound track with clearer speech from the programme sound (mono, stereo, 5.1): from separate tracks (speech and background) or with a simple filter path from the finished mix. The background is lowered, not removed. No neural model; on a finished stereo mix the filter path is an emphasis, not a separation. The origin timestamp is preserved.", "expectedResources": "low: about a fifth of a core, no GPU"}}
+    "description": "Erzeugt aus dem Programmton live eine zusätzliche Tonspur mit besser verständlicher Sprache (Mono, Stereo, 5.1): aus getrennten Spuren (Sprache und Hintergrund), mit einem Sprachmodell (DeepFilterNet 3) oder mit einem einfachen Filterweg aus dem fertigen Mix. Der Hintergrund wird abgesenkt, nicht entfernt. Das Modell läuft in einem eigenen Prozess (einmal `make clarity-model`); bei Musik trennt es schlechter als bei Geräuschen. Ohne Modell ist der Filterweg bei fertig gemischtem Stereo eine Betonung, keine Trennung. Der Ursprungs-Zeitstempel bleibt erhalten.",
+    "expectedResources": "rund ein Fünftel eines Kerns, mit Sprachmodell zusätzlich rund ein halber; keine GPU",
+    "latency": {"audio": {"minLatencyFrames": 557, "maxLatencyFrames": 2957}},
+    "i18n": {"en": {"label": "Clear speech", "description": "Creates an additional live sound track with clearer speech from the programme sound (mono, stereo, 5.1): from separate tracks (speech and background), with a speech model (DeepFilterNet 3) or with a simple filter path from the finished mix. The background is lowered, not removed. The model runs in its own process (run `make clarity-model` once); it separates music less well than noise. Without it, the filter path on a finished stereo mix is an emphasis, not a separation. The origin timestamp is preserved.", "expectedResources": "about a fifth of a core, plus about half a core with the speech model; no GPU"}}
   },
   {
     "type": "omp-audio-matrix",

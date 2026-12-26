@@ -23,7 +23,7 @@ fn main() {
     for start in (0..len / BLOCK).map(|b| b * BLOCK) {
         let block: Vec<Vec<Vec<f32>>> = inputs.iter().map(|i| i.iter().map(|c| c[start..start + BLOCK].to_vec()).collect()).collect();
         let mut y = vec![vec![0.0; BLOCK]; 2];
-        core.process(Some(&block[0]), block.get(1).map(Vec::as_slice), block.get(2).map(Vec::as_slice), &mut y);
+        core.process(Some(&block[0]), block.get(1).map(Vec::as_slice), block.get(2).map(Vec::as_slice), None, &mut y);
         for (l, r) in y[0].iter().zip(&y[1]) {
             if skip > 0 {
                 skip -= 1;

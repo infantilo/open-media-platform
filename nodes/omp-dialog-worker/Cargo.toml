@@ -1,0 +1,11 @@
+[package]
+license = "Apache-2.0"
+name = "omp-dialog-worker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+omp-deep-filter = { version = "0.5.7", path = "../omp-deep-filter" }
+ndarray = "0.16"
+sha2 = "0.10"

@@ -65,7 +65,7 @@ ui:
 # Erwartung realistisch halten: die Frame-Verarbeitung läuft in GStreamers
 # C-Code, Release betrifft nur die Rust-Schicht (docs/decisions.md Nachtrag 163).
 GO_NODES := omp-vfa omp-vfa-vision omp-newscut
-EXTRA_RELEASE_NODES := omp-subtitle-asr
+EXTRA_RELEASE_NODES := omp-subtitle-asr omp-dialog-worker
 CATALOG_NODES := $(shell sed -n 's|.*nodes/target/release/\([a-z0-9-]*\)".*|\1|p' deploy/catalog.json)
 RELEASE_NODES := $(sort $(filter-out $(GO_NODES),$(CATALOG_NODES)) $(EXTRA_RELEASE_NODES))
 # Übersicht der nötigen Firewall-Freischaltungen (für Netzwerk/IT).
@@ -85,6 +85,11 @@ subtitles:
 .PHONY: studio-model
 studio-model:
 	sh deploy/virtual-studio/fetch-model.sh
+
+# Sprachmodell für omp-dialog-clarity (Klare Sprache), 8 MB, einmal mit Internet.
+.PHONY: clarity-model
+clarity-model:
+	sh deploy/dialog-clarity/fetch-model.sh
 
 nodes:
 	cd nodes && cargo build --workspace --bins $(foreach n,$(RELEASE_NODES),--exclude $(n))

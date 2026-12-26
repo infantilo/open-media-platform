@@ -43,9 +43,11 @@ impl Layout {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Mode {
-    /// Stems, wenn vorhanden, sonst der klassische Weg.
+    /// Stems, wenn vorhanden, sonst das Modell, sonst der klassische Weg.
     Auto,
     Stems,
+    /// Sprachschätzung des neuronalen Modells; fehlt sie, der klassische Weg.
+    Model,
     Classic,
     Bypass,
 }
@@ -60,6 +62,7 @@ pub enum StemUse {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Active {
     Stems,
+    Model,
     Classic,
     Bypass,
 }
@@ -164,6 +167,9 @@ pub struct Clarity {
     speech: Vec<Vec<f32>>,
     rest: Vec<Vec<f32>>,
     mix: Vec<Vec<f32>>,
+    /// Letzter Sample der Sprachschätzung je Kanal und Weg des letzten Blocks (gegen Knackser beim Wegwechsel).
+    last_speech: [f32; MAX_CH],
+    last_active: Active,
 }
 
 /// Inhalt liegt so viele Samples hinter dem Eingangsblock (Begrenzer mit Vorausschau).
@@ -201,6 +207,8 @@ impl Clarity {
             speech: buf(),
             rest: buf(),
             mix: buf(),
+            last_speech: [0.0; MAX_CH],
+            last_active: Active::Bypass,
         };
         c.set_params(params);
         c
@@ -219,16 +227,32 @@ impl Clarity {
         *self = fresh;
     }
 
-    /// Ein Block. `outputs` hat die Kanalzahl des Ausgangs-Layouts.
-    pub fn process(&mut self, programme: Input, speech: Input, background: Input, outputs: &mut [Vec<f32>]) -> (Active, Meters) {
+    /// Wechselt der Weg, springt die Sprachschätzung nicht: der Unterschied klingt über den Block aus.
+    fn declick(&mut self, active: Active, channels: usize) {
+        if self.last_active == active || self.last_active == Active::Bypass {
+            return;
+        }
+        for c in 0..channels {
+            let step = self.last_speech[c] - self.speech[c][0];
+            for (n, v) in self.speech[c].iter_mut().enumerate() {
+                *v += step * (1.0 - n as f32 / BLOCK as f32);
+            }
+        }
+    }
+
+    /// Ein Block. `estimate` ist die Sprachschätzung des Modells zu genau diesem Block (Mitte bzw. Center, mono).
+    /// `outputs` hat die Kanalzahl des Ausgangs-Layouts.
+    pub fn process(&mut self, programme: Input, speech: Input, background: Input, estimate: Option<&[f32]>, outputs: &mut [Vec<f32>]) -> (Active, Meters) {
         let p = self.params;
         let n_in = self.layout.channels();
         let have_stems = speech.is_some() && (p.stem_use == StemUse::SpeechPlusProgramme && programme.is_some() || p.stem_use == StemUse::SpeechAndBackground && background.is_some());
+        let have_model = estimate.is_some() && programme.is_some();
         let active = match p.mode {
             Mode::Bypass => Active::Bypass,
             Mode::Auto if have_stems => Active::Stems,
             Mode::Stems if have_stems => Active::Stems,
-            Mode::Auto | Mode::Classic if programme.is_some() => Active::Classic,
+            Mode::Auto | Mode::Model if have_model => Active::Model,
+            Mode::Auto | Mode::Model | Mode::Classic if programme.is_some() => Active::Classic,
             _ => Active::Bypass,
         };
 
@@ -238,6 +262,21 @@ impl Clarity {
             self.rest[c].fill(0.0);
         }
         match active {
+            Active::Model => {
+                let (x, s) = (programme.unwrap_or(&[]), estimate.unwrap_or(&[]));
+                for n in 0..BLOCK {
+                    for c in 0..n_in {
+                        let speech = if self.layout == Layout::Surround51 && c != CENTER { 0.0 } else { s[n] };
+                        self.speech[c][n] = speech;
+                    }
+                }
+                self.declick(active, n_in);
+                for n in 0..BLOCK {
+                    for c in 0..n_in {
+                        self.rest[c][n] = sample(x, c, n) - self.speech[c][n];
+                    }
+                }
+            }
             Active::Classic => {
                 let x = programme.unwrap_or(&[]);
                 for n in 0..BLOCK {
@@ -264,6 +303,14 @@ impl Clarity {
                         }
                     }
                 }
+                if self.last_active != active && self.last_active != Active::Bypass {
+                    self.declick(active, n_in);
+                    for n in 0..BLOCK {
+                        for c in 0..n_in {
+                            self.rest[c][n] = sample(x, c, n) - self.speech[c][n];
+                        }
+                    }
+                }
             }
             Active::Stems => {
                 let s = speech.unwrap_or(&[]);
@@ -284,6 +331,11 @@ impl Clarity {
             }
             Active::Bypass => {}
         }
+
+        for c in 0..n_in {
+            self.last_speech[c] = self.speech[c][BLOCK - 1];
+        }
+        self.last_active = active;
 
         // 2) Abstand messen und Verstärkungen regeln.
         let mut energy = (0.0f32, 0.0f32);
@@ -489,7 +541,7 @@ mod tests {
         for b in 0..20 {
             let x: Vec<Vec<f32>> = (0..layout.channels()).map(|ch| tone(300.0 + 111.0 * ch as f32, 0.3, b)).collect();
             let mut y = vec![vec![0.0; BLOCK]; layout.channels()];
-            c.process(Some(&x), None, None, &mut y);
+            c.process(Some(&x), None, None, None, &mut y);
             for ch in 0..layout.channels() {
                 x_all[ch].extend_from_slice(&x[ch]);
                 y_all[ch].extend_from_slice(&y[ch]);
@@ -516,7 +568,7 @@ mod tests {
             let s = vec![tone(1000.0, speech_amp, b)];
             let bg = vec![tone(400.0, bg_amp, b)];
             let mut y = vec![vec![0.0; BLOCK]];
-            let (active, m) = c.process(None, Some(&s), Some(&bg), &mut y);
+            let (active, m) = c.process(None, Some(&s), Some(&bg), None, &mut y);
             assert_eq!(active, Active::Stems);
             last = m;
         }
@@ -545,9 +597,9 @@ mod tests {
         let mut c = Clarity::new(Layout::Stereo, Layout::Stereo, Params { mode: Mode::Stems, ..Params::default() });
         let x = vec![tone(500.0, 0.2, 0); 2];
         let mut y = vec![vec![0.0; BLOCK]; 2];
-        assert_eq!(c.process(Some(&x), None, None, &mut y).0, Active::Bypass);
+        assert_eq!(c.process(Some(&x), None, None, None, &mut y).0, Active::Bypass);
         let mut c = Clarity::new(Layout::Stereo, Layout::Stereo, Params::default());
-        assert_eq!(c.process(Some(&x), None, None, &mut y).0, Active::Classic);
+        assert_eq!(c.process(Some(&x), None, None, None, &mut y).0, Active::Classic);
     }
 
     #[test]
@@ -560,8 +612,27 @@ mod tests {
             let wide = tone(330.0, 0.1, b);
             let x = vec![speech.iter().zip(&wide).map(|(s, w)| s + w).collect::<Vec<_>>(), speech.iter().zip(&wide).map(|(s, w)| s - w).collect()];
             let mut y = vec![vec![0.0; BLOCK]; 2];
-            last = c.process(Some(&x), None, None, &mut y).1;
+            last = c.process(Some(&x), None, None, None, &mut y).1;
         }
         assert!((last.loudness_out - last.loudness_in).abs() < 0.5, "{last:?}");
+    }
+
+    #[test]
+    fn model_estimate_is_used_and_losing_it_does_not_click() {
+        let mut c = Clarity::new(Layout::Mono, Layout::Mono, neutral(Mode::Auto));
+        let (mut x_all, mut y_all) = (Vec::new(), Vec::new());
+        for b in 0..40 {
+            let speech = tone(1000.0, 0.2, b);
+            let x = vec![speech.iter().zip(&tone(5000.0, 0.1, b)).map(|(s, n)| s + n).collect::<Vec<_>>()];
+            let mut y = vec![vec![0.0; BLOCK]];
+            let estimate = (b % 7 != 3).then_some(speech.as_slice());
+            let (active, _) = c.process(Some(&x), None, None, estimate, &mut y);
+            assert_eq!(active, if estimate.is_some() { Active::Model } else { Active::Classic });
+            x_all.extend_from_slice(&x[0]);
+            y_all.extend_from_slice(&y[0]);
+        }
+        // Neutrale Werte: Summe aus Schätzung und Rest ist in jedem Weg das Original.
+        let worst = (SHIFT + 4800..y_all.len()).map(|n| (y_all[n] - x_all[n - SHIFT]).abs());
+        assert!(worst.fold(0.0f32, f32::max) < 1e-4);
     }
 }

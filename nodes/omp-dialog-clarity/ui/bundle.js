@@ -73,6 +73,7 @@ function visibleInterval(fn, ms, hidden = () => globalThis.document?.hidden === 
 var D = {
   de: {
     stems: "Klare Sprache aktiv (getrennte Spuren)",
+    model: "Klare Sprache aktiv (Sprachmodell)",
     classic: "Klare Sprache aktiv (einfacher Filterweg)",
     bypass: "Original (nicht bearbeitet)",
     noInput: "Kein Signal am Eingang",
@@ -107,6 +108,12 @@ var D = {
     mode: "Weg",
     auto: "Automatisch",
     mStems: "Nur getrennte Spuren",
+    mModel: "Nur Sprachmodell",
+    modelState: "Sprachmodell",
+    missing: "nicht installiert",
+    loading: "l\xE4dt",
+    ready: "bereit",
+    recovering: "Neustart, Filterweg",
     mClassic: "Einfacher Filterweg",
     mBypass: "Original",
     stemUse: "Spuren",
@@ -130,10 +137,12 @@ var D = {
     remove: "L\xF6schen",
     noPreset: "Noch keine Presets.",
     failed: "Abgelehnt: {d}",
-    hint: "Ohne getrennte Spuren wird bei Stereo nur die Mitte betont; das trennt nicht. Am besten: Sprache und Hintergrund als zwei Busse aus dem Tonmischer anschlie\xDFen."
+    late: "zu sp\xE4t",
+    hint: "Ohne getrennte Spuren und ohne Sprachmodell wird bei Stereo nur die Mitte betont; das trennt nicht. Am besten: Sprache und Hintergrund als zwei Busse aus dem Tonmischer anschlie\xDFen."
   },
   en: {
     stems: "Clear speech active (separate tracks)",
+    model: "Clear speech active (speech model)",
     classic: "Clear speech active (simple filter path)",
     bypass: "Original (unprocessed)",
     noInput: "No signal at the input",
@@ -168,6 +177,12 @@ var D = {
     mode: "Path",
     auto: "Automatic",
     mStems: "Separate tracks only",
+    mModel: "Speech model only",
+    modelState: "Speech model",
+    missing: "not installed",
+    loading: "loading",
+    ready: "ready",
+    recovering: "restarting, filter path",
     mClassic: "Simple filter path",
     mBypass: "Original",
     stemUse: "Tracks",
@@ -191,7 +206,8 @@ var D = {
     remove: "Delete",
     noPreset: "No presets yet.",
     failed: "Rejected: {d}",
-    hint: "Without separate tracks a stereo mix only gets its middle emphasised; that does not separate. Best: connect speech and background as two buses from the audio mixer."
+    late: "late",
+    hint: "Without separate tracks and without the speech model a stereo mix only gets its middle emphasised; that does not separate. Best: connect speech and background as two buses from the audio mixer."
   }
 };
 var lang = document.documentElement.lang === "en" ? "en" : "de";
@@ -226,7 +242,7 @@ var STYLE = `
   input, select { background: var(--bg); border: 1px solid var(--bd); padding: 3px 5px; min-width: 0; max-width: 100%; }
   input[type=range] { padding: 0; width: 100%; }
   .state { font-size: 15px; font-weight: 600; text-align: center; padding: 10px; margin-bottom: 8px; background: var(--bg2); color: var(--t, #e6e6e6); min-height: 40px; }
-  .state.stems, .state.classic { background: var(--ok); color: #fff; } .state.bypass { background: var(--warn); color: #111; } .state.error { background: var(--err); color: #fff; }
+  .state.stems, .state.model, .state.classic { background: var(--ok); color: #fff; } .state.bypass { background: var(--warn); color: #111; } .state.error { background: var(--err); color: #fff; }
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
   .msg { height: 20px; line-height: 20px; margin-bottom: 6px; padding: 0 8px; background: var(--bg2); color: var(--warn); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px; align-items: start; }
@@ -287,6 +303,10 @@ var SELECTS = [
       [
         "stems",
         "mStems"
+      ],
+      [
+        "model",
+        "mModel"
       ],
       [
         "classic",
@@ -458,7 +478,7 @@ var OmpDialogClarityPanel = class extends HTMLElement {
       class: "box"
     }, h("h4", {}, T("levels")), value("ld", "ld"), value("reduction", "reduction"), value("speechSeen", "speech"), value("loudIn", "loudIn"), value("loudOut", "loudOut"), value("ldr", "ldr"), value("peak", "peak"), value("latency", "latency"), value("load", "load")), h("div", {
       class: "box"
-    }, h("h4", {}, T("sources")), value("in0", "programme"), value("in1", "speechIn"), value("in2", "background"), ...SELECTS.map(select), h("div", {
+    }, h("h4", {}, T("sources")), value("in0", "programme"), value("in1", "speechIn"), value("in2", "background"), value("modelState", "modelState"), ...SELECTS.map(select), h("div", {
       class: "row"
     }, h("span", {}, T("loudnessMatch")), h("input", {
       id: "loudnessMatch",
@@ -517,6 +537,7 @@ var OmpDialogClarityPanel = class extends HTMLElement {
     set("peak", measuring ? n(view.peakDb, "dBFS") : "\u2013");
     set("latency", `${view.latencyMs.toFixed(0)} ms`);
     set("load", `${view.loadPercent.toFixed(0)} %`);
+    set("modelState", T(view.modelState) + (view.modelLate ? ` (${view.modelLate}\xD7 ${T("late")})` : ""));
     view.inputs.forEach((live, i) => set(`in${i}`, T(live ? "live" : "silent")));
     const active = this.#root.activeElement?.id;
     for (const [name] of SELECTS) if (active !== name) this.#el(name).value = String(s[name]);

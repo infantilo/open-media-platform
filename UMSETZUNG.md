@@ -8166,7 +8166,7 @@ Hörabnahme der gerechneten Räume; Ersetzen-Rückfrage beim Hochladen nicht im 
 
 ## Kapitel 131 — Klare Sprache `omp-dialog-clarity` (Stand 2026-12-26)
 
-Entwurf: `docs/entwuerfe/ENTWURF-DIALOGVERSTAENDLICHKEIT.md`. Umgesetzt ohne neuronales Modell (K2 bis K4), bis 5.1.
+Entwurf: `docs/entwuerfe/ENTWURF-DIALOGVERSTAENDLICHKEIT.md`. Umgesetzt K2 bis K5, bis 5.1; das Modell (K5) nach Zustimmung des Nutzers am 2026-12-26.
 
 - `nodes/omp-clarity-dsp`: Regler (getrennte Spuren, klassischer Weg, Bypass), K-Gewichtung, Lautheitsangleich, True-Peak-Limiter. 7 Tests.
 - `nodes/omp-dialog-clarity` mit Bedienfeld (`ui/modules/dialog-clarity`), Katalog, Startoptionen, Alarmart `dialog-clarity-fallback`.
@@ -8178,8 +8178,20 @@ Entwurf: `docs/entwuerfe/ENTWURF-DIALOGVERSTAENDLICHKEIT.md`. Umgesetzt ohne neu
 - **Nicht geprüft:** Ausfall der Sprachspur im Betrieb (Alarm), Betrieb mit echtem Tonmischer-Bus, Messung der Spur gegen ein geeichtes
   Lautheitsmessgerät, Hörabnahme.
 - **Abweichungen:** `centerSource` entfällt (der klassische Weg nimmt bei 5.1 immer den Center); `timeOrigin` ist immer `origin`.
-- **K1 (Eignung des Modells) vorbereitet, nicht entschieden:** Hörproben mit DeepFilterNet 3 offline erzeugt (lokal unter
-  `data/klare-sprache-hoerprobe/`, mit Quellen). SI-SDR-Gewinn: Applaus 9–12 dB, Straße 5–9 dB, Band 7–9 dB, Musik 5–6 dB. Ohne Sprecher
-  hält das Modell bei Musik noch −14 dB für Sprache, bei Straße und Applaus −32 bis −37 dB. Ein einzelner Sprecher, vier Hintergründe,
-  20 s je Fall: keine Abnahme. **Das Modell (K5) wird erst nach dem Urteil nach Gehör eingebaut.**
-- **Offen:** K5 (Modell), K6 (Ausgabewege: Kennzeichnung in SRT, HLS, ST 2110).
+- **K1 (Eignung):** Hörproben mit DeepFilterNet 3 offline (lokal unter `data/klare-sprache-hoerprobe/`, mit Quellen). SI-SDR-Gewinn:
+  Applaus 9–12 dB, Straße 5–9 dB, Band 7–9 dB, Musik 5–6 dB; ohne Sprecher bleiben bei Musik −14 dB als „Sprache“ (Geräusch −32 bis
+  −37 dB). Ein Sprecher, vier Hintergründe: keine Abnahme. HASPI, Wortfehlerrate und TIGER-DnR nicht ermittelt. Der Nutzer hat den Bau
+  des Modellwegs beauftragt.
+- **K5:** `nodes/omp-deep-filter` (Laufzeit aus DeepFilterNet `7b14b895…`, `HERKUNFT.md`; tract **0.22** statt 0.21 wegen
+  RUSTSEC-2026-0217), `nodes/omp-dialog-worker` (eigener Prozess, prüft SHA-256), `deploy/dialog-clarity/fetch-model.sh`,
+  `make clarity-model`, Offline-Paket. Mit Modell laufen alle Wege 1920 Samples (40 ms) später, ohne Modell nur 77 Samples.
+  Der Tonweg holt die Antwort erst beim nächsten Block ab (Reserve) und wartet höchstens 12 ms.
+- **Abweichungen K5:** ab 10 (nicht 3) verspäteten Blöcken je Sekunde 10 s Filterweg **ohne** Neustart; Neustart nur bei Ende oder
+  2 s ohne Antwort. Wegwechsel mit Ausgleich über einen Block (10 ms) statt 50-ms-Blende. Sender-Tags (`role:hi`) nicht gesetzt (K6).
+- **Geprüft K5:** Modellprozess gegen `deep-filter` 0.5.6: Restabweichung −95 dBFS (Rundung der 16-Bit-Vergleichsdatei; relativ −69 dB,
+  damit ist „unter −80 dB“ auf diesem Weg nicht nachweisbar). `SIGKILL`/`SIGSTOP`: Filterweg, Meldung, Rückkehr; falsche Prüfsumme
+  abgewiesen; `cargo deny` grün (zwei befristete Wartungsmeldungen).
+- **Nicht erfüllt/offen:** p99 unter 5 ms (gemessen bis 15 ms getaktet, VM mit Stack); **0,3 bis 2 % der Blöcke zu spät** je nach Lauf
+  (diese 10 ms über den Filterweg, hörbar möglich). Mögliche Abhilfe: ein weiterer Reserveblock oder schnellerer Rechner. Kein Lauf über
+  10 min mit Mischer, keine Hörabnahme des Modellwegs live mit Sprache, Arbeitsplatzlast nur mit Testtönen.
+- **Offen:** K6 (Ausgabewege: Kennzeichnung in SRT, HLS, ST 2110).

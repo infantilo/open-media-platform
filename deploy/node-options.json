@@ -3611,13 +3611,13 @@
       "i18n": {
         "en": {
           "label": "Path",
-          "description": "auto, stems, classic or bypass. Empty = auto (tracks if present, else filter path).",
+          "description": "auto, stems, model, classic or bypass. Empty = auto (tracks if present, else speech model, else filter path).",
           "group": "Clear speech"
         }
       },
       "label": "Weg",
       "type": "string",
-      "description": "auto, stems, classic oder bypass. Leer = auto (Spuren, wenn vorhanden, sonst Filterweg).",
+      "description": "auto, stems, model, classic oder bypass. Leer = auto (Spuren, wenn vorhanden, sonst Sprachmodell, sonst Filterweg).",
       "group": "Klare Sprache"
     },
     {
@@ -3634,6 +3634,7 @@
       "description": "light, clear oder strong. Leer = clear.",
       "group": "Klare Sprache"
     },
+    {"key": "OMP_CLARITY_MODEL", "i18n": {"en": {"label": "Speech model file", "description": "Empty = data/dialog-clarity/DeepFilterNet3_onnx.tar.gz (make clarity-model). Without the file the node runs without the model.", "group": "Clear speech"}}, "label": "Datei des Sprachmodells", "type": "string", "description": "Leer = data/dialog-clarity/DeepFilterNet3_onnx.tar.gz (make clarity-model). Ohne die Datei arbeitet der Node ohne Modell.", "group": "Klare Sprache"},
     {
       "key": "OMP_CLARITY_LANGUAGE",
       "i18n": {

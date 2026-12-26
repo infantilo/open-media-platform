@@ -58,6 +58,8 @@ members = [
     "omp-audio-reverb",
     "omp-clarity-dsp",
     "omp-dialog-clarity",
+    "omp-deep-filter",
+    "omp-dialog-worker",
     "omp-mxf-mca",
     "omp-device-hub",
     "omp-intercom",

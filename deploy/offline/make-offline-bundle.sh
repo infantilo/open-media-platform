@@ -175,6 +175,13 @@ if sh "$ROOT_DIR/deploy/virtual-studio/fetch-model.sh" >&2; then
 else
   echo "    WARNUNG: Modell des virtuellen Studios fehlt — Betriebsart ohne Wand auf dem Zielrechner nicht verfügbar" >&2
 fi
+# Sprachmodell von „Klare Sprache“ (feste Fassung mit Prüfsumme; fehlt es, arbeitet der Node mit Spuren und Filterweg)
+if sh "$ROOT_DIR/deploy/dialog-clarity/fetch-model.sh" >&2; then
+  mkdir -p "$STAGE/omp/data"; cp -a "$ROOT_DIR/data/dialog-clarity" "$STAGE/omp/data/dialog-clarity"
+  echo "    Modell: data/dialog-clarity"
+else
+  echo "    WARNUNG: Sprachmodell fehlt — Klare Sprache auf dem Zielrechner ohne Modell" >&2
+fi
 [ -f "$STAGE/node-packages.json" ] && cp -a "$STAGE/node-packages.json" "$STAGE/omp/deploy/offline/node-packages.json"
 
 fi  # ONLYPKG

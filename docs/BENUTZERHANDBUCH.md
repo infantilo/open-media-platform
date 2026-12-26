@@ -1709,13 +1709,19 @@ passende „Höchste Halllänge“.
 ## 5e-2b. Klare Sprache (Node „Clear Speech“)
 
 Erzeugt aus dem Programmton eine **zweite Tonspur** mit besser verständlicher Sprache, zum Beispiel für Menschen mit Hörbeeinträchtigung.
-Das Programm selbst wird nicht verändert. Die neue Spur behält den Zeitstempel des Originals und steht nach rund 15 ms bereit.
+Das Programm selbst wird nicht verändert. Die neue Spur behält den Zeitstempel des Originals und steht nach rund 15 ms bereit, mit
+installiertem Sprachmodell nach rund 55 ms.
 
 **Anschließen.** Drei Eingänge: **Programm**, **Sprache**, **Hintergrund**. Am besten liefert der Tonmischer Sprache und Hintergrund als zwei
 eigene Busse (alle Mikrofone der Sprecher auf den einen, alles andere auf den anderen). Ohne diese Spuren genügt „Programm“; dann arbeitet der
 einfache Filterweg. Der Ausgang heißt „Klare Sprache“.
 
-**Bedienfeld.** Oben steht, was gerade läuft: getrennte Spuren (grün), einfacher Filterweg (grün) oder Original (gelb). Darunter die Stufe:
+**Sprachmodell.** Es trennt die Sprache aus dem fertigen Mix und muss einmal geladen werden (`make clarity-model`, 8 MB; im Offline-Paket
+enthalten). „Automatisch“ nimmt getrennte Spuren, sonst das Modell, sonst den Filterweg. Bei Geräuschen und Applaus arbeitet es gut, bei
+Musik deutlich schwächer: auch Teile der Musik hält es für Sprache. Kommt das Modell nicht nach (Last) oder fällt es aus, läuft der Node auf
+dem Filterweg weiter, meldet das und kehrt selbst zurück. Die Zeile „Sprachmodell“ im Bedienfeld zeigt Zustand und verspätete Blöcke.
+
+**Bedienfeld.** Oben steht, was gerade läuft: getrennte Spuren (grün), Sprachmodell (grün), einfacher Filterweg (grün) oder Original (gelb). Darunter die Stufe:
 
 | Stufe | Ziel-Abstand Sprache – Hintergrund | größte Absenkung des Hintergrunds |
 |---|---|---|
@@ -1728,9 +1734,8 @@ nur dann abgesenkt, wenn gesprochen wird, und nie ganz entfernt. „Bypass“ gi
 nachher sowie die Lautheit beider Spuren; die neue Spur wird an die Lautheit des Programms angeglichen. Alle Einstellungen und Presets bleiben
 über Stop und Start des Workflows erhalten.
 
-**Grenzen.** Der Filterweg trennt nicht: bei Stereo betont er die Mitte, in der oft auch Musik liegt. Bei 5.1 wirkt er besser, weil die Sprache
-meist im Center liegt. Ein neuronales Modell zur Trennung eines fertigen Mixes ist nicht eingebaut. Fällt die Sprachspur im Betrieb aus, läuft der
-Node auf dem Filterweg weiter und meldet das. Die Spur ersetzt keine Audiodeskription und keine Untertitel.
+**Grenzen.** Ohne Modell und ohne Spuren gilt: Der Filterweg trennt nicht: bei Stereo betont er die Mitte, in der oft auch Musik liegt. Bei 5.1 wirkt er besser, weil die Sprache
+meist im Center liegt. Fällt die Sprachspur im Betrieb aus, läuft der Node mit Modell oder Filterweg weiter und meldet das. Die Spur ersetzt keine Audiodeskription und keine Untertitel.
 
 ## 5e-3. Grafikvorlagen (OGraf) und Child Events
 
