@@ -3577,6 +3577,78 @@
       "group": "Hall"
     }
   ],
+  "omp-dialog-clarity": [
+    {
+      "key": "OMP_CLARITY_LAYOUT",
+      "i18n": {
+        "en": {
+          "label": "Programme layout",
+          "description": "mono, stereo or 5.1. Empty = stereo.",
+          "group": "Clear speech"
+        }
+      },
+      "label": "Format des Programmtons",
+      "type": "string",
+      "description": "mono, stereo oder 5.1. Leer = stereo.",
+      "group": "Klare Sprache"
+    },
+    {
+      "key": "OMP_CLARITY_OUTPUT_LAYOUT",
+      "i18n": {
+        "en": {
+          "label": "Output layout",
+          "description": "same (as programme) or stereo (downmixed from 5.1). Empty = same.",
+          "group": "Clear speech"
+        }
+      },
+      "label": "Format der neuen Spur",
+      "type": "string",
+      "description": "same (wie Programm) oder stereo (aus 5.1 herabgemischt). Leer = same.",
+      "group": "Klare Sprache"
+    },
+    {
+      "key": "OMP_CLARITY_MODE",
+      "i18n": {
+        "en": {
+          "label": "Path",
+          "description": "auto, stems, classic or bypass. Empty = auto (tracks if present, else filter path).",
+          "group": "Clear speech"
+        }
+      },
+      "label": "Weg",
+      "type": "string",
+      "description": "auto, stems, classic oder bypass. Leer = auto (Spuren, wenn vorhanden, sonst Filterweg).",
+      "group": "Klare Sprache"
+    },
+    {
+      "key": "OMP_CLARITY_STRENGTH",
+      "i18n": {
+        "en": {
+          "label": "Strength",
+          "description": "light, clear or strong. Empty = clear.",
+          "group": "Clear speech"
+        }
+      },
+      "label": "Stufe",
+      "type": "string",
+      "description": "light, clear oder strong. Leer = clear.",
+      "group": "Klare Sprache"
+    },
+    {
+      "key": "OMP_CLARITY_LANGUAGE",
+      "i18n": {
+        "en": {
+          "label": "Track language",
+          "description": "Tag such as de or de-AT.",
+          "group": "Clear speech"
+        }
+      },
+      "label": "Sprache der Spur",
+      "type": "string",
+      "description": "Kennung wie de oder de-AT.",
+      "group": "Klare Sprache"
+    }
+  ],
   "omp-audio-matrix": [
     {
       "key": "OMP_MATRIX_CONFIG",

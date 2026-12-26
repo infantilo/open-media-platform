@@ -1,0 +1,13 @@
+[package]
+license = "Apache-2.0"
+name = "omp-clarity-dsp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Klare Sprache (docs/entwuerfe/ENTWURF-DIALOGVERSTAENDLICHKEIT.md, K2/K4): Zusammensetzung, Abstandsregler, EQ, Kompressor,
+# Spitzenbegrenzer, Lautheitsangleich. Reine Logik ohne GStreamer, MXL, HTTP oder Uhr; keine Fremdabhängigkeiten.
+[dependencies]
+
+[dev-dependencies]
+hound = "3.5.1"

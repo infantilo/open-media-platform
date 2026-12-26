@@ -8161,3 +8161,25 @@ fast keiner Arbeit). Ein nachfolgender Leser mit knappem Vorhalt kann dabei einz
 
 Offen: 7.1/Höhenkanäle (nicht beauftragt); R6 (paralleler Weg im Mischer mit Auslöschungsmessung, Aux-Weg, 60 s Lastlauf);
 Hörabnahme der gerechneten Räume; Ersetzen-Rückfrage beim Hochladen nicht im Browser ausgelöst; R7/R8.
+
+---
+
+## Kapitel 131 — Klare Sprache `omp-dialog-clarity` (Stand 2026-12-26)
+
+Entwurf: `docs/entwuerfe/ENTWURF-DIALOGVERSTAENDLICHKEIT.md`. Umgesetzt ohne neuronales Modell (K2 bis K4), bis 5.1.
+
+- `nodes/omp-clarity-dsp`: Regler (getrennte Spuren, klassischer Weg, Bypass), K-Gewichtung, Lautheitsangleich, True-Peak-Limiter. 7 Tests.
+- `nodes/omp-dialog-clarity` mit Bedienfeld (`ui/modules/dialog-clarity`), Katalog, Startoptionen, Alarmart `dialog-clarity-fallback`.
+  Drei Eingänge, ein Sender; `rawproc` mit Verschiebung 77 Samples (Vorschau des Limiters). Die feste Verzögerung von 40 ms aus dem
+  Entwurf braucht nur das Modell.
+- **Geprüft (VM, live):** nur Programm → klassisch; drei Spuren → Stems (Abstand −5 → +10 LU bei „Klar“, +17 LU bei „Stark“, Absenkung
+  begrenzt auf 12 bzw. 18 dB); Bypass; 5.1 mit Stereo-Ausgabe; falsche Werte werden abgelehnt; Bedienfeld im Browser; Stop/Start eines
+  Workflows stellt Verbindungen, Stufe, Sprachkennung und Preset her. CPU rund 19 % eines Kerns (davon rund 9 Prozentpunkte Rechnen, der Rest Takt und Warten auf Eingänge).
+- **Nicht geprüft:** Ausfall der Sprachspur im Betrieb (Alarm), Betrieb mit echtem Tonmischer-Bus, Messung der Spur gegen ein geeichtes
+  Lautheitsmessgerät, Hörabnahme.
+- **Abweichungen:** `centerSource` entfällt (der klassische Weg nimmt bei 5.1 immer den Center); `timeOrigin` ist immer `origin`.
+- **K1 (Eignung des Modells) vorbereitet, nicht entschieden:** Hörproben mit DeepFilterNet 3 offline erzeugt (lokal unter
+  `data/klare-sprache-hoerprobe/`, mit Quellen). SI-SDR-Gewinn: Applaus 9–12 dB, Straße 5–9 dB, Band 7–9 dB, Musik 5–6 dB. Ohne Sprecher
+  hält das Modell bei Musik noch −14 dB für Sprache, bei Straße und Applaus −32 bis −37 dB. Ein einzelner Sprecher, vier Hintergründe,
+  20 s je Fall: keine Abnahme. **Das Modell (K5) wird erst nach dem Urteil nach Gehör eingebaut.**
+- **Offen:** K5 (Modell), K6 (Ausgabewege: Kennzeichnung in SRT, HLS, ST 2110).

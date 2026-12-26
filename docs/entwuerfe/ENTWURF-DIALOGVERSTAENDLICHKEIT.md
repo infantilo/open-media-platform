@@ -1,8 +1,8 @@
 # Entwurf: Klare Sprache (`omp-dialog-clarity`)
 
-Stand: 2026-12-26 · Status: **Entwurf, nichts umgesetzt, nichts gemessen, kein Modell ausgeführt oder angehört.** Codebezug: Arbeitsstand nach `bf1b46e0`
-(Kap. 129 noch nicht committet, Stellen vor dem Bau neu prüfen). Kennzeichnung: **[Code]** im Quelltext gelesen · **[Quelle]** an der Primärquelle
-gelesen (§14) · **[abgeleitet]** gerechnet oder geschlossen · **[offen]** nicht geprüft.
+Stand: 2026-12-26 · Status: **K2 bis K4 ohne Modell umgesetzt (UMSETZUNG Kapitel 131); K1 mit Hörproben vorbereitet, Urteil offen; K5/K6 nicht gebaut.** Der Text unten
+ist der Entwurf vor dem Bau. Kennzeichnung: **[Code]** im Quelltext gelesen · **[Quelle]** an der Primärquelle gelesen (§14) · **[abgeleitet]** gerechnet oder
+geschlossen · **[offen]** nicht geprüft.
 
 ## 1. Ergebnis
 

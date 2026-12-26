@@ -293,7 +293,7 @@ fn engine<P: BlockProc>(
         let idle = !inputs.iter().flatten().any(Input::live);
         let due = index + B + if waiting || idle { margin } else { 0 };
         if now < due {
-            thread::sleep(Duration::from_millis(1));
+            thread::sleep(Duration::from_millis(2));
             continue;
         }
 

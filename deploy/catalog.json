@@ -102,6 +102,18 @@
     "i18n": {"en": {"label": "Reverb / room", "description": "Room reverb from computed rooms (booth, studio, theatre, church and more) or your own impulse responses (WAV, including true stereo), mono to 5.1. Use it as an insert after a mixer bus or as a parallel reverb path (wet only). Every sample keeps its origin timestamp. Own files go into the media folder under reverb-ir (state the license).", "expectedResources": "low for stereo, moderate for 5.1; grows with reverb length and channel count"}}
   },
   {
+    "type": "omp-dialog-clarity",
+    "label": "Clear Speech",
+    "runner": "process",
+    "command": ["../nodes/target/release/omp-dialog-clarity"],
+    "env": {},
+    "mediaKind": "audio",
+    "description": "Erzeugt aus dem Programmton live eine zusätzliche Tonspur mit besser verständlicher Sprache (Mono, Stereo, 5.1): aus getrennten Spuren (Sprache und Hintergrund) oder mit einem einfachen Filterweg aus dem fertigen Mix. Der Hintergrund wird abgesenkt, nicht entfernt. Ohne neuronales Modell; bei fertig gemischtem Stereo ist der Filterweg eine Betonung, keine Trennung. Der Ursprungs-Zeitstempel bleibt erhalten.",
+    "expectedResources": "gering: rund ein Fünftel eines Kerns, keine GPU",
+    "latency": {"audio": {"minLatencyFrames": 557, "maxLatencyFrames": 1037}},
+    "i18n": {"en": {"label": "Clear speech", "description": "Creates an additional live sound track with clearer speech from the programme sound (mono, stereo, 5.1): from separate tracks (speech and background) or with a simple filter path from the finished mix. The background is lowered, not removed. No neural model; on a finished stereo mix the filter path is an emphasis, not a separation. The origin timestamp is preserved.", "expectedResources": "low: about a fifth of a core, no GPU"}}
+  },
+  {
     "type": "omp-audio-matrix",
     "provides": [{"type": "matrix", "profiles": {"audio-matrix": 1}}],
     "label": "Audio Matrix",

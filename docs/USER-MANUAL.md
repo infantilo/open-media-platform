@@ -2699,6 +2699,31 @@ source); 1, 2 or 4 channels for stereo (4 = true stereo LL, LR, RL, RR), 5 or
 Every sample keeps its time stamp; the reverb is merely ready about 15 ms
 later.
 
+## 9c. Clear speech (node “Clear Speech”)
+
+Creates a **second sound track** with clearer speech from the programme sound, for example for listeners with impaired hearing. The programme
+itself is not changed. The new track keeps the timestamp of the original and is ready after about 15 ms.
+
+**Connecting.** Three inputs: **Programm** (programme), **Sprache** (speech), **Hintergrund** (background). Best is an audio mixer that delivers
+speech and background as two separate buses (all presenter microphones on one, everything else on the other). Without them, connect the
+programme only; the simple filter path then applies. The output is called “Klare Sprache”.
+
+**Panel.** The top line shows what is running: separate tracks (green), simple filter path (green) or original (yellow). Below it the strength:
+
+| Strength | target distance speech – background | largest background reduction |
+|---|---|---|
+| Light | 10 LU | 6 dB |
+| Clear (default) | 15 LU | 12 dB |
+| Strong | 20 LU | 18 dB |
+
+These are starting values, not a standard. Set your own with the sliders (the strength then reads “Own values”). The background is only lowered
+while someone speaks and is never removed. “Bypass” passes the original. The measurements show the distance before and after and the loudness of
+both tracks; the new track is matched to the programme loudness. All settings and presets survive stopping and starting the workflow.
+
+**Limits.** The filter path does not separate: on stereo it emphasises the middle, where music often sits too. It works better on 5.1, where speech
+is mostly in the centre. No neural model for separating a finished mix is built in. If the speech track fails during operation, the node continues
+on the filter path and reports it. The track does not replace audio description or subtitles.
+
 ## 10. Scope (measuring instrument)
 
 The node type **Scope (measuring instrument)** (`omp-scope`) is a passive
