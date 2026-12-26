@@ -53,6 +53,8 @@ pub mod readernote;
 pub mod matrix;
 #[cfg(feature = "mxl")]
 pub mod rawmatrix;
+#[cfg(feature = "mxl")]
+pub mod rawproc;
 pub mod domainwatch;
 #[cfg(feature = "mxl")]
 pub mod diag;

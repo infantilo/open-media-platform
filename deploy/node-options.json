@@ -3491,6 +3491,92 @@
       "max": 64
     }
   ],
+  "omp-audio-reverb": [
+    {
+      "key": "OMP_REVERB_LAYOUT_IN",
+      "i18n": {
+        "en": {
+          "label": "Input layout",
+          "description": "mono, stereo or 5.1. Empty = stereo. Changeable at runtime.",
+          "group": "Reverb"
+        }
+      },
+      "label": "Eingangs-Layout",
+      "type": "string",
+      "description": "mono, stereo oder 5.1. Leer = stereo. Zur Laufzeit änderbar.",
+      "group": "Hall"
+    },
+    {
+      "key": "OMP_REVERB_LAYOUT_OUT",
+      "i18n": {
+        "en": {
+          "label": "Output layout",
+          "description": "mono, stereo or 5.1 (a 5.1 input needs a 5.1 output). Empty = stereo.",
+          "group": "Reverb"
+        }
+      },
+      "label": "Ausgangs-Layout",
+      "type": "string",
+      "description": "mono, stereo oder 5.1 (5.1-Eingang braucht 5.1-Ausgang). Leer = stereo.",
+      "group": "Hall"
+    },
+    {
+      "key": "OMP_REVERB_MODE",
+      "i18n": {
+        "en": {
+          "label": "Mode",
+          "description": "insert = original plus reverb, send = reverb only (parallel path). Empty = insert.",
+          "group": "Reverb"
+        }
+      },
+      "label": "Betriebsart",
+      "type": "string",
+      "description": "insert = Original plus Hall, send = nur Hall (paralleler Hallweg). Leer = insert.",
+      "group": "Hall"
+    },
+    {
+      "key": "OMP_REVERB_ROOM",
+      "i18n": {
+        "en": {
+          "label": "Room at start",
+          "description": "booth, studio, meeting, theatre, concerthall, church, plate or hall. Empty = studio.",
+          "group": "Reverb"
+        }
+      },
+      "label": "Raum beim Start",
+      "type": "string",
+      "description": "booth, studio, meeting, theatre, concerthall, church, plate oder hall. Leer = studio.",
+      "group": "Hall"
+    },
+    {
+      "key": "OMP_REVERB_IR_DIR",
+      "i18n": {
+        "en": {
+          "label": "Impulse response folder",
+          "description": "Folder with your own WAV files. Empty = media folder/reverb-ir.",
+          "group": "Reverb"
+        }
+      },
+      "label": "Ordner der Impulsantworten",
+      "type": "string",
+      "description": "Ordner mit eigenen WAV-Dateien. Leer = Medienordner/reverb-ir.",
+      "group": "Hall"
+    },
+    {
+      "key": "OMP_REVERB_MAX_WORK",
+      "i18n": {
+        "en": {
+          "label": "Load limit",
+          "description": "Paths times 10 ms partitions of the impulse response. Empty = 9600 (32 paths at 3 s).",
+          "group": "Reverb"
+        }
+      },
+      "label": "Lastgrenze",
+      "type": "string",
+      "description": "Wege mal 10-ms-Abschnitte der Impulsantwort. Leer = 9600 (32 Wege bei 3 s).",
+      "group": "Hall"
+    }
+  ],
   "omp-audio-matrix": [
     {
       "key": "OMP_MATRIX_CONFIG",

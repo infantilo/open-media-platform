@@ -131,6 +131,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8037 Kapitel 127: TV- und Radio-Automation — Audit, Parallelkanal, Pullliste, Radio-Meldungen
 8072 Kapitel 128 — Messtechnik und Fehleranalyse (ab 2026-12-25)
 8109 Kapitel 129 — Latenzausgleich Bild/Ton, abschaltbar
+8139 Kapitel 130 — Raumhall `omp-audio-reverb` (Stand 2026-12-26)
 
 ## ARCHITECTURE.md
 

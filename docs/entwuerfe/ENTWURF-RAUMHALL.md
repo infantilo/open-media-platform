@@ -1,8 +1,8 @@
 # Entwurf: Raumhall und Raumsimulation (`omp-audio-reverb`)
 
-Stand: 2026-12-26 · Status: **Entwurf, nichts umgesetzt, nichts gemessen.** Codebezug: Arbeitsstand nach `bf1b46e0` (Kap. 129 noch nicht
-committet, Stellen vor dem Bau neu prüfen). Kennzeichnung: **[Code]** im Quelltext gelesen · **[Quelle]** an der Primärquelle gelesen (§13) ·
-**[abgeleitet]** gerechnet oder geschlossen · **[offen]** nicht geprüft.
+Stand: 2026-12-26 · Status: **R1–R5 umgesetzt, begrenzt auf Mono bis 5.1** (UMSETZUNG.md Kapitel 130; dort stehen Messwerte und Offenes). Der Text
+unten ist der ursprüngliche Entwurf; 7.1 und Höhenkanäle sind nicht gebaut. Kennzeichnung: **[Code]** im Quelltext gelesen · **[Quelle]** an der
+Primärquelle gelesen (§13) · **[abgeleitet]** gerechnet oder geschlossen · **[offen]** nicht geprüft.
 
 ## 1. Ergebnis
 

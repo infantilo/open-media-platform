@@ -54,6 +54,8 @@ members = [
     "omp-scope",
     "omp-webrtc-gateway",
     "omp-audio-rules",
+    "omp-reverb-dsp",
+    "omp-audio-reverb",
     "omp-mxf-mca",
     "omp-device-hub",
     "omp-intercom",

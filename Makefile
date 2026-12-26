@@ -45,6 +45,8 @@ ui:
 	deno bundle ui/modules/channel-desk/panel.ts -o nodes/omp-channel-desk/ui/bundle.js
 	# Audio-Matrix (Kapitel 107.3): gebaute Kopie im Node (`include_str!`).
 	deno bundle ui/modules/matrix-editor/panel.ts -o nodes/omp-audio-matrix/ui/bundle.js
+	# Raumhall (ENTWURF-RAUMHALL R5): gebaute Kopie im Node (`include_str!`).
+	deno bundle ui/modules/reverb/panel.ts -o nodes/omp-audio-reverb/ui/bundle.js
 	# Normalizer-Panel: gebaute Kopie im Node (`include_str!`).
 	deno bundle ui/modules/normalizer/panel.ts -o nodes/omp-normalizer/ui/bundle.js
 	# OGraf-Editor (Kapitel 90.4): gebaute Kopie im Node (`include_str!`), hängt hinter dem Panel-Bundle.

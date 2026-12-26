@@ -8135,3 +8135,29 @@ Bildmischers liegt nicht fest auf dem MXL-Raster (−40 ms = Ton spät, R 37 erl
 Offen: Streaming-, 2110- und SDI-Ausgang nicht live geprüft, 50p/1080p, mehrere Rechner; AES67 stempelt weiter nach Ankunft; 2110 ohne `TSMODE`/`TSDELAY`; kein Einmess-Assistent.
 Beobachtet, nicht untersucht: der Failover-Umschalter (TV) meldet auf dem Entwicklungsrechner auch **ohne** die Option
 vereinzelt kurze Signalaussetzer (`okMs` springt zurück).
+
+## Kapitel 130 — Raumhall `omp-audio-reverb` (Stand 2026-12-26)
+
+Nutzerauftrag: Entwurf `docs/entwuerfe/ENTWURF-RAUMHALL.md` umsetzen, **bis höchstens 5.1**. Schritte R1–R5.
+
+Gebaut:
+- `nodes/omp-reverb-dsp`: partitionierte Faltung (Matrix), Wechsel ohne Knackser, Raumrechner, WAV-Lader mit Umrechnung,
+  K-bewertete Angleichung. Neue Abhängigkeiten `realfft` (MIT), `hound` (Apache-2.0).
+- `nodes/omp-mediaio/src/rawproc.rs`: „Index rein = Index raus“ mit mehreren Eingängen; wartet auf den langsamsten liefernden
+  Eingang (höchstens 500 ms) und puffert selbst.
+- `nodes/omp-audio-reverb` mit Bedienfeld (`ui/modules/reverb`), Katalog, Startoptionen, UI-Regel für Datei-Upload.
+
+Verifikation:
+- Unit-Tests: Abweichung zur direkten Faltung unter −110 dB; kein Speicher im Echtzeitteil; Nachhallzeit je Band ±15 %
+  (Messfilter nimmt Nachbarbänder mit); 44,1-kHz-Datei auf ±1 Sample; 0 dB ohne Hall bitgleich; Predelay sample-genau.
+- Live, `rawproc` (`--ignored`): Eingänge mit 0, 70, 300 ms Rückstand und Inhaltsverschiebung 40 ms: kein falsches Sample am
+  Ursprungsindex; Bereitstellung 12,6 ms ohne Verzögerung.
+- Live, Node: Quelle → Hall; Layoutwechsel Stereo ↔ 5.1, Raumwechsel, Presets, Send, Bypass, abgelehnte Werte; Bedienfeld im
+  Browser (Hochladen, Wählen, Löschen mit Dialog, Rechnen); Workflow Stop/Start stellt Raum, Pegel, Presets und Ton wieder her.
+
+Gemessen in der VM (nicht auf echter Hardware): Faltung je 10-ms-Block Studio stereo 0,07 ms, Kirche stereo 0,8 ms, Kirche
+5.1 2,4 ms (Median, am Stück); im 10-ms-Takt rund doppelt so viel, mit Ausreißern bis 20–30 ms durch das Scheduling (auch bei
+fast keiner Arbeit). Ein nachfolgender Leser mit knappem Vorhalt kann dabei einzelne Blöcke verpassen.
+
+Offen: 7.1/Höhenkanäle (nicht beauftragt); R6 (paralleler Weg im Mischer mit Auslöschungsmessung, Aux-Weg, 60 s Lastlauf);
+Hörabnahme der gerechneten Räume; Ersetzen-Rückfrage beim Hochladen nicht im Browser ausgelöst; R7/R8.

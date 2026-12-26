@@ -1,0 +1,15 @@
+[package]
+license = "Apache-2.0"
+name = "omp-reverb-dsp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Raumhall (docs/entwuerfe/ENTWURF-RAUMHALL.md, R1/R2): Matrix-Faltung, Raumrechner und
+# Impulsantwort-Dateien. Reine Logik ohne GStreamer, MXL, HTTP oder Uhr.
+[dependencies]
+# FFT reeller Signale (zieht rustfft); selbst schreiben lohnt nicht.
+realfft = "3.5.0"
+# WAV lesen (Impulsantwort-Dateien).
+hound = "3.5.1"
+serde = { version = "1.0.228", features = ["derive"] }

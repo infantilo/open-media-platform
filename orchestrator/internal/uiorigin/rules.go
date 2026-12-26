@@ -52,6 +52,8 @@ var DefaultRules = map[string][]Rule{
 	}, previewRules...),
 	// Virtuelles Studio: eigene Bilder in den Dateispeicher laden und in den Papierkorb legen (Rechte files.upload/files.delete gelten)
 	"omp-virtual-studio": {{"GET", "/api/v1/files/roots"}, {"POST", "/api/v1/files/upload"}, {"POST", "/api/v1/files/delete"}},
+	// Raumhall: eigene Impulsantworten in den Dateispeicher laden bzw. in den Papierkorb legen (Rechte files.upload/files.delete gelten)
+	"omp-audio-reverb": {{"GET", "/api/v1/files/roots"}, {"POST", "/api/v1/files/upload"}, {"POST", "/api/v1/files/delete"}},
 	"omp-audio-mixer":        {{"GET", "/api/v1/audio-rules"}, {"GET", "/api/v1/nodes"}},
 	"omp-audio-monitor":      sourceSelectorRules,
 	"omp-subtitle-asr":       sourceSelectorRules,

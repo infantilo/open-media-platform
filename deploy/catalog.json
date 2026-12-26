@@ -90,6 +90,18 @@
     "expectedResources": "sehr gering (Speicherkopie)"
   },
   {
+    "type": "omp-audio-reverb",
+    "label": "Reverb / Room",
+    "runner": "process",
+    "command": ["../nodes/target/release/omp-audio-reverb"],
+    "env": {},
+    "mediaKind": "audio",
+    "description": "Raumhall aus gerechneten Räumen (Sprecherkabine, Studio, Theater, Kirche u. a.) oder eigenen Impulsantworten (WAV, auch True Stereo), Mono bis 5.1. Als Insert hinter einem Mischer-Bus oder als paralleler Hallweg (nur Hall). Jedes Sample behält seinen Ursprungs-Zeitstempel. Eigene Dateien gehören in den Medienordner unter reverb-ir (Lizenz angeben).",
+    "expectedResources": "gering bei Stereo, mäßig bei 5.1; wächst mit Halllänge und Kanalzahl",
+    "latency": {"audio": {"minLatencyFrames": 480, "maxLatencyFrames": 960}},
+    "i18n": {"en": {"label": "Reverb / room", "description": "Room reverb from computed rooms (booth, studio, theatre, church and more) or your own impulse responses (WAV, including true stereo), mono to 5.1. Use it as an insert after a mixer bus or as a parallel reverb path (wet only). Every sample keeps its origin timestamp. Own files go into the media folder under reverb-ir (state the license).", "expectedResources": "low for stereo, moderate for 5.1; grows with reverb length and channel count"}}
+  },
+  {
     "type": "omp-audio-matrix",
     "provides": [{"type": "matrix", "profiles": {"audio-matrix": 1}}],
     "label": "Audio Matrix",

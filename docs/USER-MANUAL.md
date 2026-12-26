@@ -2677,6 +2677,28 @@ does not get it (there would be no tile selection to switch
 to), nor does a user with configure/admin right (they
 work in the Flow Editor, not at a control-room position).
 
+## 9b. Room reverb (node “Reverb / Room”)
+
+Adds reverb to a sound: **mono, stereo or 5.1**, from a **computed room**
+(booth, studio, meeting room, theatre, concert hall, church, plate, hall or
+your own dimensions) or from your own **impulse response** (WAV).
+
+- **Insert:** mixer bus → reverb → output, mode “insert”; direct level 0 dB
+  keeps the original unchanged.
+- **Parallel path** (speech, singing): feed the source to a mixer channel and
+  also straight into the reverb (mode “reverb only”); its output takes a second
+  channel. Group both channels and switch on picture/sound latency alignment in
+  the workflow.
+
+Through an aux bus of the audio mixer it works too, but the mixer's holding
+time is added as pre-delay. Click a room, set level, pre-delay, filters and
+width; a computed room applies only with **Apply**. Presets store all
+settings. Own files: choose a WAV, state the **license** (CC BY also author and
+source); 1, 2 or 4 channels for stereo (4 = true stereo LL, LR, RL, RR), 5 or
+6 for 5.1, 10 s at most; they are stored under `reverb-ir` in the media folder.
+Every sample keeps its time stamp; the reverb is merely ready about 15 ms
+later.
+
 ## 10. Scope (measuring instrument)
 
 The node type **Scope (measuring instrument)** (`omp-scope`) is a passive
