@@ -880,6 +880,11 @@ Kennzeichnung) stimmen erst nach Eintragen ihres Versatzes. Die eigene Stimme
 im Kopfhörer gehört nicht in den Programmweg, sondern auf den Studio-Mischer
 mit niedriger Latenz.
 
+**Mitgelieferte Vorlagen** (Schaltfläche **Vorlagen…** neben *Import*): Fernsehplatz (3 Sendekanäle), Radio-Moderationsplatz,
+OGraf folgt PIPs, Virtuelles Studio, Zonentrennung und Redundanter Sendeweg. „Verwenden“ läuft wie ein Datei-Import: erst die
+Prüfung (fehlende Node-Typen, Domains, Namenskonflikt), dann entsteht ein gestoppter Workflow. Gespeicherte Node-Einstellungen
+(z. B. Belegung der PIP-Slots, Konsolen-Layouts, Rechte) enthält eine Vorlage nicht.
+
 ## 5. Scheduler
 
 Der Reiter **Scheduler** zeigt für jeden Workflow eine eigene Zeile auf
@@ -1643,7 +1648,7 @@ Kommt der Ablauf aus einer **Fremdliste**, kennt der Parallelkanal nur die Zeite
 
 **Radio: Sendeverzögerung (Audio-Verzögerung).** Der Node *Audio-Verzögerung (Radio)* hält das Programm um die eingestellte Zeit zurück (Standard 8 Sekunden) — so lässt sich ein Versprecher oder ein unerwünschter Anrufer per **Dump** noch vor der Sendung wegwerfen. Programm an den Eingang „Programm“ legen, den Ausgang „Programm verzögert“ zur Sendung/Aufnahme führen. *Dump* (Methode `dump`, Wert in Millisekunden) springt sofort nach vorn; die Verzögerung baut sich danach von selbst wieder auf, indem der Ton unmerklich um 1 % langsamer läuft (einstellbar). Fällt das Programm aus, läuft die Verzögerung erst leer, dann springt die „Notquelle“ (zweiter Eingang, z. B. ein Notprogramm) ein; kommt das Programm zurück, füllt sich die Verzögerung neu, ohne dass der Sender abreißt.
 
-**Radio: Sendebetrieb (Radio-Automation).** Das Bedienfeld der Radio-Automation (Node *Radio-Automation*, Ziel ist der *Segue-Player*) zeigt im Reiter *Sendebetrieb* die Uhr, die geladene Sendung und die **Playlist**: je Zeile Startzeit, Art (Titel, Jingle, Gesprochenes), Dateiname, die Marken *Intro* und *Outro* (Segue-Punkt) und die Dauer; die nächste Zeile ist grün markiert („bereit“). Rechts stehen *Start*, *Stopp*, *Laden*, *Cue*, *Reset*, *Übergang*, die Hilfsfenster *Navigator*, *Bearbeiten*, *Planung*, *Modtext*, *Teleprompter* und *Protokoll* sowie der Vorhörbereich (PFL) und die frei belegbaren *Hotkeys*. Unten laufen die beiden Abspielkarten **M1** und **M2** (jeweils mit Wellenform und Restzeit) und in der Mitte der Zähler „Nächstes in …“. Die weiteren Reiter: *Planung* (Sendungen vorbereiten und importieren), *Playlist*, *Übergänge* (Übergangs-Editor mit Wellenformen und verschiebbaren Marken), *Moderation* (Moderationskarten und Notizen zur Sendung) und *Protokoll* (As-Run). Die Automation plant aus den Marken die Übergänge (Titel→Titel als Kreuzblende am Segue-Punkt, Jingle über dem Ausklang) und schickt die Stimmen mit Vorlauf (Standard 30 s) an den Segue-Player. Eine fertige Vorlage mit allen Radio-Nodes ist der Workflow *Radio-Moderationsplatz* (`docs/examples/workflow-radio-moderationsplatz.json`).
+**Radio: Sendebetrieb (Radio-Automation).** Das Bedienfeld der Radio-Automation (Node *Radio-Automation*, Ziel ist der *Segue-Player*) zeigt im Reiter *Sendebetrieb* die Uhr, die geladene Sendung und die **Playlist**: je Zeile Startzeit, Art (Titel, Jingle, Gesprochenes), Dateiname, die Marken *Intro* und *Outro* (Segue-Punkt) und die Dauer; die nächste Zeile ist grün markiert („bereit“). Rechts stehen *Start*, *Stopp*, *Laden*, *Cue*, *Reset*, *Übergang*, die Hilfsfenster *Navigator*, *Bearbeiten*, *Planung*, *Modtext*, *Teleprompter* und *Protokoll* sowie der Vorhörbereich (PFL) und die frei belegbaren *Hotkeys*. Unten laufen die beiden Abspielkarten **M1** und **M2** (jeweils mit Wellenform und Restzeit) und in der Mitte der Zähler „Nächstes in …“. Die weiteren Reiter: *Planung* (Sendungen vorbereiten und importieren), *Playlist*, *Übergänge* (Übergangs-Editor mit Wellenformen und verschiebbaren Marken), *Moderation* (Moderationskarten und Notizen zur Sendung) und *Protokoll* (As-Run). Die Automation plant aus den Marken die Übergänge (Titel→Titel als Kreuzblende am Segue-Punkt, Jingle über dem Ausklang) und schickt die Stimmen mit Vorlauf (Standard 30 s) an den Segue-Player. Eine fertige Vorlage mit allen Radio-Nodes ist der Workflow *Radio-Moderationsplatz* (`orchestrator/internal/workflows/templates/radio-moderationsplatz.json`).
 
 **Ton am Moderationsplatz.** Zum Platz gehören ein **Mikrofon** (Node *WebRTC Gateway (Phone Camera)*: im Panel einen Einladungslink erzeugen und auf dem Handy oder im Browser öffnen) und ein **Audio Monitor**, der die Programmsumme des Mischers abhört. Der Mischer legt beim Start je einen Kanal für den Segue-Player (offen) und das Mikrofon (stumm) an. Welche reinen Ton-Rollen er selbst anlegt, steht in der Rollen-Einstellung `OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES` (Rollennamen, durch Komma getrennt). Ein Kanal ohne Quelle spielt einen Prüfton: solche Kanäle entfernen oder stumm schalten.
 
@@ -2025,8 +2030,8 @@ untereinander):
 
   ![Flow Editor, Domain-Ansicht: Zonen je Domain, Domain- und Host-Reiter, Brücke „studio → test“](screenshots/domain-ansicht.png)
 
-  **Demo „Zone Separation Demo“:** Der mitgelieferte Beispiel-Workflow zeigt die Zonentrennung. Er braucht die Domains
-  `demo-studio` (Studio-Zone) und `demo-external` (**abgeschottet**, 🔒) — beide sind angelegt (Administration → MXL-Domains).
+  **Demo „Zone Separation Demo“:** Die mitgelieferte Vorlage (Workflows → **Vorlagen…** → „Zonentrennung“) zeigt die Zonentrennung. Er braucht die Domains
+  `demo-studio` (Studio-Zone) und `demo-external` (**abgeschottet**, 🔒) — beide vorher anlegen (Administration → MXL-Domains).
   In `demo-studio` laufen *Studio Source* und *Studio Monitor*, in `demo-external` der *External Monitor*; die *Zone Bridge*
   ist der einzige Weg dazwischen und kopiert Bild und Ton bitgleich. Zum Vorführen: Workflow starten, im Flow Editor die
   **Domain-Ansicht** einschalten (ein laufender Workflow, dessen Nodes in verschiedenen Domains laufen, wird in dieser Ansicht automatisch aufgeklappt:

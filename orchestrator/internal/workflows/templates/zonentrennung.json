@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "name": "Zone Separation Demo",
+  "definition": {
+    "roles": [
+      {
+        "name": "Studio Source",
+        "nodeType": "omp-source",
+        "domain": "demo-studio"
+      },
+      {
+        "name": "Studio Monitor",
+        "nodeType": "omp-viewer",
+        "domain": "demo-studio"
+      },
+      {
+        "name": "Zone Bridge",
+        "nodeType": "omp-mxl-bridge",
+        "domain": "demo-studio",
+        "targetDomain": "demo-external"
+      },
+      {
+        "name": "External Monitor",
+        "nodeType": "omp-viewer",
+        "domain": "demo-external"
+      }
+    ],
+    "connections": [
+      {
+        "fromRole": "Studio Source",
+        "fromSender": "Sender 1",
+        "toRole": "Studio Monitor",
+        "toReceiver": "Receiver 1"
+      },
+      {
+        "fromRole": "Studio Source",
+        "fromSender": "Sender 1",
+        "toRole": "Zone Bridge",
+        "toReceiver": "Receiver 1"
+      },
+      {
+        "fromRole": "Studio Source",
+        "fromSender": "Sender 2",
+        "toRole": "Zone Bridge",
+        "toReceiver": "Receiver 2"
+      },
+      {
+        "fromRole": "Zone Bridge",
+        "fromSender": "Sender 1",
+        "toRole": "External Monitor",
+        "toReceiver": "Receiver 1"
+      }
+    ],
+    "settings": {},
+    "title": "Zone Separation Demo",
+    "description": "Zonentrennung mit MXL: Quelle und Monitor in der Domain „demo-studio“, ein zweiter Monitor in der abgeschotteten Domain „demo-external“; die MXL-Domain-Brücke ist der einzige Weg dazwischen. Vorher beide Domains anlegen (Administration → MXL-Domains, „demo-external“ abgeschottet).",
+    "tags": [
+      "demo",
+      "mxl",
+      "zones",
+      "domain"
+    ],
+    "category": "demo"
+  }
+}

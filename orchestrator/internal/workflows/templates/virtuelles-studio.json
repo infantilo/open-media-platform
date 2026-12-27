@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "name": "Virtuelles Studio",
+  "definition": {
+    "roles": [
+      {
+        "name": "Monitorbild 1",
+        "nodeType": "omp-source"
+      },
+      {
+        "name": "Monitorbild 2",
+        "nodeType": "omp-source"
+      },
+      {
+        "name": "Kontrollbild",
+        "nodeType": "omp-viewer"
+      },
+      {
+        "name": "Studio",
+        "nodeType": "omp-virtual-studio"
+      },
+      {
+        "name": "Kamera",
+        "nodeType": "omp-webrtc-gateway-camera"
+      }
+    ],
+    "connections": [
+      {
+        "fromRole": "Monitorbild 1",
+        "fromSender": "Monitorbild 1 Sender 1",
+        "toRole": "Studio",
+        "toReceiver": "Monitor 1"
+      },
+      {
+        "fromRole": "Kamera",
+        "fromSender": "Kamera Sender 1",
+        "toRole": "Studio",
+        "toReceiver": "Kamerabild"
+      },
+      {
+        "fromRole": "Monitorbild 2",
+        "fromSender": "Monitorbild 2 Sender 1",
+        "toRole": "Studio",
+        "toReceiver": "Monitor 2"
+      },
+      {
+        "fromRole": "Kamera",
+        "fromSender": "Kamera Sender 2",
+        "toRole": "Studio",
+        "toReceiver": "Ton"
+      },
+      {
+        "fromRole": "Studio",
+        "fromSender": "Studio Sender 1",
+        "toRole": "Kontrollbild",
+        "toReceiver": "Receiver 1"
+      }
+    ],
+    "settings": {},
+    "title": "Virtuelles Studio",
+    "description": "Person vor der Kamera (Handy oder Browser) in einem gerechneten Studio mit zwei Monitorflächen aus Testquellen; Kontrollbild am Ausgang. Für die Kamera braucht es eine Einladung im Bedienfeld des Nodes „Kamera“.",
+    "category": "demo",
+    "tags": [
+      "demo",
+      "virtual-studio"
+    ]
+  }
+}

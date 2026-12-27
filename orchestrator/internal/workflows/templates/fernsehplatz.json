@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "name": "Fernsehplatz (3 Sendekanäle)",
+  "definition": {
+    "roles": [
+      {
+        "name": "channel-a",
+        "nodeType": "omp-playout-automation"
+      },
+      {
+        "name": "channel-a-audio",
+        "nodeType": "omp-audio-mixer"
+      },
+      {
+        "name": "channel-a-mixer",
+        "nodeType": "omp-video-mixer-me"
+      },
+      {
+        "name": "channel-a-player-1",
+        "nodeType": "omp-channel-player"
+      },
+      {
+        "name": "channel-a-player-2",
+        "nodeType": "omp-channel-player"
+      },
+      {
+        "name": "channel-b",
+        "nodeType": "omp-playout-automation"
+      },
+      {
+        "name": "channel-b-audio",
+        "nodeType": "omp-audio-mixer"
+      },
+      {
+        "name": "channel-b-mixer",
+        "nodeType": "omp-video-mixer-me"
+      },
+      {
+        "name": "channel-b-player-1",
+        "nodeType": "omp-channel-player"
+      },
+      {
+        "name": "channel-b-player-2",
+        "nodeType": "omp-channel-player"
+      },
+      {
+        "name": "channel-c",
+        "nodeType": "omp-playout-automation"
+      },
+      {
+        "name": "channel-c-audio",
+        "nodeType": "omp-audio-mixer"
+      },
+      {
+        "name": "channel-c-mixer",
+        "nodeType": "omp-video-mixer-me"
+      },
+      {
+        "name": "channel-c-player-1",
+        "nodeType": "omp-channel-player"
+      },
+      {
+        "name": "channel-c-player-2",
+        "nodeType": "omp-channel-player"
+      },
+      {
+        "name": "multichannel-desk",
+        "nodeType": "omp-channel-desk"
+      }
+    ],
+    "connections": [],
+    "settings": {
+      "programFormat": "480p25"
+    },
+    "interface": {
+      "outputs": [
+        {
+          "name": "Kanal A",
+          "members": [
+            {
+              "role": "channel-a-mixer",
+              "port": "PGM"
+            },
+            {
+              "role": "channel-a-audio",
+              "port": "Sender 1"
+            }
+          ]
+        },
+        {
+          "name": "Kanal B",
+          "members": [
+            {
+              "role": "channel-b-mixer",
+              "port": "PGM"
+            },
+            {
+              "role": "channel-b-audio",
+              "port": "Sender 1"
+            }
+          ]
+        },
+        {
+          "name": "Kanal C",
+          "members": [
+            {
+              "role": "channel-c-mixer",
+              "port": "PGM"
+            },
+            {
+              "role": "channel-c-audio",
+              "port": "Sender 1"
+            }
+          ]
+        }
+      ]
+    },
+    "title": "Fernsehplatz (3 Sendekanäle)",
+    "description": "Drei Sendekanäle, je mit Playout-Automation, zwei Kanal-Playern, Bildmischer und Tonmischer; Gesamtausgänge Kanal A–C. Bedienung: docs/HANDBUCH-FERNSEHPLATZ.md.",
+    "category": "regieplatz",
+    "tags": [
+      "tv",
+      "playout"
+    ]
+  }
+}

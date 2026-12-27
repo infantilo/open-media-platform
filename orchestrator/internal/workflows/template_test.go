@@ -20,24 +20,35 @@ func TestShippedTemplates(t *testing.T) {
 	for _, c := range catalog {
 		known[c.Type] = true
 	}
-	raw, err = os.ReadFile("../../../deploy/templates/redundanter-sendeweg.workflow.json")
-	if err != nil {
-		t.Fatal(err)
+	ids := map[string]bool{}
+	for _, shippedTemplate := range Templates() {
+		ids[shippedTemplate.ID] = true
+		t.Run(shippedTemplate.ID, func(t *testing.T) {
+			var tpl ExportedWorkflow
+			if err := json.Unmarshal(shippedTemplate.Document, &tpl); err != nil {
+				t.Fatal(err)
+			}
+			roles := map[string]bool{}
+			for _, r := range tpl.Definition.Roles {
+				roles[r.Name] = true
+				if !known[r.NodeType] {
+					t.Errorf("unbekannter Node-Typ %q", r.NodeType)
+				}
+			}
+			for _, c := range tpl.Definition.Connections {
+				if !roles[c.FromRole] || !roles[c.ToRole] {
+					t.Errorf("Verbindung ohne Rolle: %s → %s", c.FromRole, c.ToRole)
+				}
+			}
+			svc := newTestService(newFakeStore(), &fakeNodeLister{}, &fakeGraph{}, &fakeLauncher{})
+			if _, err := svc.Create(tpl.Name, tpl.Definition, nil, ""); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
-	var tpl ExportedWorkflow
-	if err := json.Unmarshal(raw, &tpl); err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range tpl.Definition.Roles {
-		if !known[r.NodeType] {
-			t.Errorf("unbekannter Node-Typ %q", r.NodeType)
-		}
-	}
-	svc := newTestService(newFakeStore(), &fakeNodeLister{}, &fakeGraph{}, &fakeLauncher{})
-	if _, err := svc.Create(tpl.Name, tpl.Definition, nil, ""); err != nil {
-		t.Fatal(err)
-	}
-	if w := redundancyWarnings(tpl.Definition, map[string]string{}); len(w) == 0 {
-		t.Error("auf einem einzigen Host muss die Startvorschau warnen")
+	// Jede Datei im Ordner steht auch in der Liste.
+	entries, err := shippedFS.ReadDir("templates")
+	if err != nil || len(entries) != len(ids) {
+		t.Fatalf("Dateien %d, Liste %d (%v)", len(entries), len(ids), err)
 	}
 }

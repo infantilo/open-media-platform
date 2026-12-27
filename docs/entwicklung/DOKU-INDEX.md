@@ -138,6 +138,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8235 Kapitel 134 — Rückblick „Was war los?“
 8246 Kapitel 135 — Neustart von Orchestrator und Hosts aus der Oberfläche
 8257 Kapitel 136 — Kommentarplatz im Browser
+8279 Kapitel 137 — Mitgelieferte Workflow-Vorlagen
 
 ## ARCHITECTURE.md
 

@@ -422,6 +422,11 @@ func handleExportWorkflow(svc WorkflowService) http.HandlerFunc {
 	}
 }
 
+// handleWorkflowTemplates liefert GET /api/v1/workflows/templates: die mitgelieferten Vorlagen; angelegt wird per Import.
+func handleWorkflowTemplates() http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, workflows.Templates()) }
+}
+
 // handleImportWorkflow liefert POST /api/v1/workflows/import — Body ist
 // exakt das von handleExportWorkflow gelieferte Format. Legt immer
 // einen neuen, gestoppten Workflow an (kein Überschreiben eines

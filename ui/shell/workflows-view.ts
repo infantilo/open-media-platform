@@ -17,7 +17,7 @@
 import { setRule } from "../kit/validate.ts";
 import { randomId } from "../kit/insecure-context.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
-import { t as tt } from "./i18n.ts";
+import { getLang, t as tt } from "./i18n.ts";
 import { demandText, groupByHost, loadText, type StartPlan } from "./workflow-plan-logic.ts";
 import { apiFetch, connectionMonitor } from "./connection.ts";
 import { showToast } from "../kit/omp-toast.ts";
@@ -1098,6 +1098,44 @@ class WorkflowsView extends HTMLElement {
     await this.importDocument(exported, file.name);
   }
 
+  // Mitgelieferte Vorlagen: Auswahl, danach derselbe Weg wie beim Import einer Datei (Vorabprüfung, Namenskonflikt).
+  async #openTemplates() {
+    type Tpl = { id: string; text: Record<string, { name: string; description: string }>; document: unknown };
+    let list: Tpl[];
+    try {
+      const res = await apiFetch("/api/v1/workflows/templates");
+      if (!res.ok) throw new Error(await res.text());
+      list = (await res.json()) as Tpl[];
+    } catch (err) {
+      showToast(tt("wf.6cdb17", { p0: err }));
+      return;
+    }
+    const lang = getLang();
+    const picked = await showDialog<Tpl>(tt("wf.tpl.title"), (body, done) => {
+      for (const t of list) {
+        const text = t.text[lang] ?? t.text.en;
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--omp-border);";
+        const info = document.createElement("div");
+        info.style.cssText = "flex:1;font-size:13px;";
+        const name = document.createElement("div");
+        name.style.fontWeight = "600";
+        name.textContent = text.name;
+        const desc = document.createElement("div");
+        desc.style.color = "var(--omp-text-dim)";
+        desc.textContent = text.description;
+        info.append(name, desc);
+        const use = document.createElement("button");
+        use.textContent = tt("wf.tpl.use");
+        use.dataset.template = t.id;
+        use.addEventListener("click", () => done(t));
+        row.append(info, use);
+        body.appendChild(row);
+      }
+    }, true);
+    if (picked) await this.importDocument(picked.document, picked.id);
+  }
+
   /** Import einer bereits gelesenen Datei bzw. eines KI-Vorschlags; liefert die ID des gespeicherten Workflows oder null. */
   async importDocument(doc: unknown, fileName: string): Promise<string | null> {
     const exported = doc as IoExport;
@@ -1242,6 +1280,10 @@ class WorkflowsView extends HTMLElement {
     });
     importLabel.appendChild(importInput);
     heading.appendChild(importLabel);
+    const tplBtn = document.createElement("button");
+    tplBtn.textContent = tt("wf.tpl.button");
+    tplBtn.addEventListener("click", () => void this.#openTemplates());
+    heading.appendChild(tplBtn);
 
     // Kapitel 12 Teil 6 (§22.3 Punkt 1): grafischer Entwurf statt des Text-Formulars — beide erzeugen denselben POST
     // /api/v1/workflows, reine UX-Alternative, kein zweiter Datenpfad.

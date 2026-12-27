@@ -3513,6 +3513,12 @@
     "domain": "core"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/workflows/templates",
+    "auth": "verb:Configure",
+    "domain": "core"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/workflows/{id}",
     "auth": "verb:Configure",

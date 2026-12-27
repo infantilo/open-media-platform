@@ -831,6 +831,11 @@ picture-synchronous again without calculating the delay by hand.
 
 **Timestamps and sound:** compensated pictures keep their timestamp and are only made available later. The orchestrator prefers a role that holds back picture **and** sound (**A/V delay**, **playout buffer**). If a path only has roles that delay the picture alone (scaler, video mixer), the start preview warns that sound is not delayed there. Audio paths running separately beside the picture path are not planned.
 
+**Supplied templates** (button **Templates…** next to *Import*): TV desk (3 channels), radio presenter desk, OGraf follows PIPs,
+virtual studio, zone separation and redundant send path. "Use" works like a file import: first the check (missing node types,
+domains, name clash), then a stopped workflow is created. A template does not contain stored node settings (e.g. PIP slot
+assignment, console layouts, permissions).
+
 ## 5. Scheduler
 
 The **Scheduler** tab shows a row of its own for every workflow on
@@ -1572,7 +1577,7 @@ If the rundown comes from a **foreign list**, the parallel channel only knows th
 
 **Radio: broadcast delay (audio delay).** The node *Audio delay (radio)* holds back the program by the set time (default 8 seconds) — so a slip of the tongue or an unwanted caller can still be thrown away by **dump** before it goes to air. Put the program on the input "Program", lead the output "Program delayed" to broadcast/recording. *Dump* (method `dump`, value in milliseconds) jumps forward immediately; the delay then builds up again by itself by the audio running imperceptibly 1 % slower (adjustable). If the program fails, the delay first runs empty, then the "emergency source" (second input, e.g. an emergency program) jumps in; when the program returns, the delay fills up anew without the broadcast breaking off.
 
-**Radio: on-air operation (radio automation).** The control panel of the radio automation (node *Radio automation*, target is the *segue player*) shows in the tab *On-air* the clock, the loaded show and the **playlist**: per row start time, kind (track, jingle, spoken), file name, the marks *Intro* and *Outro* (segue point) and the duration; the next row is marked green ("ready"). On the right are *Start*, *Stop*, *Load*, *Cue*, *Reset*, *Transition*, the auxiliary windows *Navigator*, *Edit*, *Planning*, *Presenter text*, *Teleprompter* and *Log* as well as the pre-listen area (PFL) and the freely assignable *Hotkeys*. At the bottom run the two playback cards **M1** and **M2** (each with waveform and remaining time) and in the middle the counter "Next in …". The further tabs: *Planning* (prepare and import shows), *Playlist*, *Transitions* (transition editor with waveforms and movable marks), *Presenting* (presenter cards and notes on the show) and *Log* (as-run). From the marks the automation plans the transitions (track→track as a crossfade at the segue point, jingle over the outro) and sends the voices with lead time (default 30 s) to the segue player. A ready-made template with all radio nodes is the workflow *Radio presenter position* (`docs/examples/workflow-radio-moderationsplatz.json`).
+**Radio: on-air operation (radio automation).** The control panel of the radio automation (node *Radio automation*, target is the *segue player*) shows in the tab *On-air* the clock, the loaded show and the **playlist**: per row start time, kind (track, jingle, spoken), file name, the marks *Intro* and *Outro* (segue point) and the duration; the next row is marked green ("ready"). On the right are *Start*, *Stop*, *Load*, *Cue*, *Reset*, *Transition*, the auxiliary windows *Navigator*, *Edit*, *Planning*, *Presenter text*, *Teleprompter* and *Log* as well as the pre-listen area (PFL) and the freely assignable *Hotkeys*. At the bottom run the two playback cards **M1** and **M2** (each with waveform and remaining time) and in the middle the counter "Next in …". The further tabs: *Planning* (prepare and import shows), *Playlist*, *Transitions* (transition editor with waveforms and movable marks), *Presenting* (presenter cards and notes on the show) and *Log* (as-run). From the marks the automation plans the transitions (track→track as a crossfade at the segue point, jingle over the outro) and sends the voices with lead time (default 30 s) to the segue player. A ready-made template with all radio nodes is the workflow *Radio presenter position* (`orchestrator/internal/workflows/templates/radio-moderationsplatz.json`).
 
 ![Radio automation, tab On-air: playlist with marks, fixed times, ad block, control buttons, presenter card, playback cards M1/M2](screenshots/radio-sendebetrieb.png)
 
@@ -1876,8 +1881,8 @@ one below the other):
 
   ![Flow Editor, domain view: zones per domain, domain and host tabs, bridge "studio → test"](screenshots/domain-ansicht.png)
 
-  **Demo "Zone Separation Demo":** the supplied example workflow shows the zone separation. It needs the domains
-  `demo-studio` (studio zone) and `demo-external` (**sealed off**, 🔒) — both are created (Administration → MXL domains).
+  **Demo "Zone Separation Demo":** the supplied template (Workflows → **Templates…** → "Zone separation") shows the zone separation. It needs the domains
+  `demo-studio` (studio zone) and `demo-external` (**sealed off**, 🔒) — create both first (Administration → MXL domains).
   In `demo-studio` run *Studio Source* and *Studio Monitor*, in `demo-external` the *External Monitor*; the *Zone Bridge*
   is the only way in between and copies picture and sound bit-exactly. To demonstrate: start the workflow, in the Flow Editor switch on the
   **domain view** (a running workflow whose nodes run in different domains is expanded automatically in this view:

@@ -215,7 +215,7 @@ must be reachable from the phone; engineering changes it in this field if it is 
 
 ## 12. For engineering: setup and start state
 
-- **Template:** `docs/examples/workflow-radio-moderationsplatz.json` (tab *Workflows* → import). It contains all roles and
+- **Template:** tab *Workflows* → **Templates…** → “Radio presenter desk”. It contains all roles and
   the connection mixer → Audio Monitor.
 - **Channels:** at start the mixer creates one channel for the Segue Player (open) and one for the microphone (muted). Which
   audio-only roles it creates by itself is set by the role setting `OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES`.

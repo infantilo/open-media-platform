@@ -876,6 +876,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// 2026-07-28): der optionale ?includeBindings=true-Parameter (s.
 	// handleExportWorkflow) hängt Nutzernamen+Rechte anderer Nutzer an —
 	// dieselbe Schwelle wie Import, das ebenfalls VerbConfigure verlangt.
+	mux.HandleFunc("GET /api/v1/workflows/templates", g.requireVerbGlobal(authz.VerbConfigure, handleWorkflowTemplates()))
 	mux.HandleFunc("GET /api/v1/workflows/{id}/export", g.requireVerbGlobal(authz.VerbConfigure, handleExportWorkflow(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/import", g.requireVerbGlobal(authz.VerbConfigure, handleImportWorkflow(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/import/preview", g.requireVerbGlobal(authz.VerbConfigure, handleImportPreview(workflowSvc)))
