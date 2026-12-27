@@ -163,6 +163,7 @@ type StartParams struct {
 	RollingSafe   bool // Manifest-Merkmal; bei KindUpdate Pflicht
 	HostsFirst    bool // erst Host-Agents (distribute), dann der Orchestrator-Cluster (§11.5)
 	By            string
+	Only          string // nur dieses Mitglied (gezielter Neustart); leer = alle
 }
 
 // Start prüft die Vorbedingungen (§11.2 Punkt 1) und legt den Rollout an. Befunde kommen als Klartext-Liste zurück;
@@ -218,6 +219,18 @@ func (d *Driver) Start(ctx context.Context, p StartParams) (*Rollout, []string, 
 		return nil, findings, nil
 	}
 	sort.SliceStable(steps, func(i, j int) bool { return steps[i].NodeID < steps[j].NodeID })
+	if p.Only != "" {
+		var one []Step
+		for _, st := range steps {
+			if st.NodeID == p.Only {
+				one = append(one, st)
+			}
+		}
+		if len(one) == 0 {
+			return nil, []string{p.Only + ": kein Cluster-Mitglied"}, nil
+		}
+		steps = one
+	}
 	if p.HostsFirst && p.Kind == KindUpdate {
 		if d.Hosts == nil {
 			return nil, []string{"Host-Verteilung nicht verfuegbar"}, nil
@@ -323,6 +336,10 @@ func (d *Driver) Step(ctx context.Context) error {
 				break
 			}
 		}
+		// Gezielter Neustart nur des Leaders: es gibt keinen fertigen Schritt, ein gesundes anderes Mitglied übernimmt.
+		if target == "" && len(r.Steps) == 1 {
+			target = d.healthyPeer(ctx, self)
+		}
 		if target == "" {
 			return d.fail(r, st, "kein aktualisiertes Mitglied fuer die Fuehrungsuebergabe")
 		}
@@ -332,6 +349,19 @@ func (d *Driver) Step(ctx context.Context) error {
 		return nil
 	}
 	return d.runStep(ctx, r, st, self)
+}
+
+// healthyPeer: ein anderes stimmberechtigtes, erreichbares Mitglied im Tor ("" = keines).
+func (d *Driver) healthyPeer(ctx context.Context, self cluster.Status) string {
+	for _, p := range self.Peers {
+		if p.ID == self.NodeID || p.Suffrage != "Voter" || self.PeerHTTPAddrs[p.ID] == "" {
+			continue
+		}
+		if info, err := d.Members.Info(ctx, self.PeerHTTPAddrs[p.ID]); err == nil && cluster.MemberGate(info.Status, d.maxLag()) == nil {
+			return p.ID
+		}
+	}
+	return ""
 }
 
 // pickNext wählt das nächste offene Mitglied: laufende Schritte zuerst (Wiederaufnahme nach Leader-Wechsel),
@@ -433,16 +463,17 @@ func (d *Driver) othersHealthy(ctx context.Context, r *Rollout, st *Step, self c
 	if voters-1 < voters/2+1 {
 		return fmt.Sprintf("cluster-quorum: ohne %s fehlt die Mehrheit (%d stimmberechtigt)", st.NodeID, voters)
 	}
-	for _, o := range r.Steps {
-		if !isMember(o) || o.NodeID == st.NodeID || o.NodeID == self.NodeID {
+	// Alle Mitglieder des Clusters, nicht nur die Schritte: beim gezielten Neustart gibt es nur einen.
+	for _, p := range self.Peers {
+		if p.ID == st.NodeID || p.ID == self.NodeID {
 			continue
 		}
-		info, err := d.Members.Info(ctx, o.HTTPAddr)
+		info, err := d.Members.Info(ctx, self.PeerHTTPAddrs[p.ID])
 		if err != nil {
-			return fmt.Sprintf("%s nicht erreichbar: %v", o.NodeID, err)
+			return fmt.Sprintf("%s nicht erreichbar: %v", p.ID, err)
 		}
 		if err := cluster.MemberGate(info.Status, d.maxLag()); err != nil {
-			return fmt.Sprintf("%s: Tor: %v", o.NodeID, err)
+			return fmt.Sprintf("%s: Tor: %v", p.ID, err)
 		}
 	}
 	return ""

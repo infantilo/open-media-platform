@@ -1,0 +1,8 @@
+// OpenMediaPlatform: erlaubt dem Benutzer des Host-Agents, den Rechner neu zu starten (Admin > Hosts > Neu starten).
+// Installiert nach /etc/polkit-1/rules.d/50-omp-reboot.rules; @USER@ wird ersetzt. Datei löschen = Funktion aus.
+polkit.addRule(function(action, subject) {
+  if (subject.user == "@USER@" &&
+      (action.id == "org.freedesktop.login1.reboot" || action.id == "org.freedesktop.login1.reboot-multiple-sessions")) {
+    return polkit.Result.YES;
+  }
+});

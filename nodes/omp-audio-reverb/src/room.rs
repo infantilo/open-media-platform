@@ -55,7 +55,7 @@ pub fn list(dir: &FsPath) -> Vec<Value> {
     files.sort();
     for id in files {
         let meta: Value = std::fs::read(dir.join(format!("{id}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
-        all.push(json!({"id": id, "source": "file", "name": meta.get("name"), "license": meta.get("license"), "author": meta.get("author"), "origin": meta.get("source")}));
+        all.push(json!({"id": id, "source": "file", "name": meta.get("name"), "category": meta.get("category"), "license": meta.get("license"), "author": meta.get("author"), "origin": meta.get("source")}));
     }
     all
 }

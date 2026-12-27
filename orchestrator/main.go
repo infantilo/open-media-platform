@@ -65,6 +65,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/groups"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/health"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/hostcmd"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/hostrestart"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/hosts"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/hostsoftware"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/housekeeping"
@@ -669,7 +670,7 @@ func main() {
 	graphSvc.SetProblems(func(id string) []problems.Problem {
 		list := problemTracker.Get(id)
 		for _, w := range portTracker.Overloaded(id) {
-			list = append(slices.Clone(list), problems.Problem{Message: fmt.Sprintf("Rechenzeit über dem Budget (%s, %.0f ms je Bild): Bilder kommen verspätet oder fehlen. Kleineres Format oder weniger Effekte wählen, Last des Hosts prüfen.", w.Name, w.BudgetMs)})
+			list = append(slices.Clone(list), problems.Problem{Message: fmt.Sprintf("Rechenzeit über dem Budget (%s, %.0f ms je Verarbeitungsschritt): Bild oder Ton kommt verspätet oder fehlt. Weniger rechenaufwendig einstellen, Last des Hosts prüfen.", w.Name, w.BudgetMs)})
 		}
 		return list
 	})
@@ -2269,7 +2270,28 @@ func main() {
 		agentOpts = append(agentOpts, opt)
 	}
 
-	handler := httpapi.NewHandler(cfg, store, hub, graphSvc, layoutStore, snapshotSvc, launcherSvc, consoleResolver, nodeHTTPClient, authSvc, authzStore, audit.NewAsyncLogger(auditStore, 16384), auditStore, hostStore, hostMetricsTracker, hostHistory, workflowSvc, placementEngine, profileStore, placementThresholds, nodeSettingsStore, backupSvc, supervisorClient, clusterNode, ioPortStore, logStore, logPublisher, processStore, processEngine, assetStore, httpapi.WithBusStatus(func() (bool, bool) { return nc == nil || nc.IsConnected(), clusterNode.IsLeader() }), httpapi.WithAlarmAckStore(alarmacks.NewStore(database)), httpapi.WithScriptCommands(scriptCommandNames), httpapi.WithFFmpegTools(ffmpegToolsStore), httpapi.WithDomainAudit(domainAuditStore, domainAuditStore), httpapi.WithAssetLinks(assetLinkStore), httpapi.WithStorageBackends(storageBackendSvc), httpapi.WithOrganizations(orgStore), httpapi.WithGroups(groupStore), httpapi.WithAccessRules(accessRuleStore, accessEngine), httpapi.WithDirectory(dirMgr, dirMap), httpapi.WithSigningKeyRotator(rotateSigningKey), httpapi.WithSourceTags(sourcetags.NewStore(database)), httpapi.WithSourceNamer(mcrMod.SourceName), httpapi.WithMXLDomains(mxlDomainStore), httpapi.WithFlowState(flowSampler), httpapi.WithWorkflowRuns(workflowRunStore), httpapi.WithUpdates(updateSvc, supervisorClient, backupSvc), httpapi.WithUpdateDistributor(updateDist), httpapi.WithCatalogDistributor(catalogDist), httpapi.WithFunctionDirectory(functionDir), httpapi.WithHostSoftware(hostSoftwareSvc), httpapi.WithClusterRollout(clusterRollout, clusterRolloutToken), httpapi.WithNodeVersions(nodeVersionStore), httpapi.WithSettings(nodeOptionStore, systemSettingsStore, startupSkipped), httpapi.WithAlertMail(alertMailStore), httpapi.WithAlertStatus(alertStatusFn), httpapi.WithLocations(locations.NewStore(database)), httpapi.WithMaintenance(maintenanceMgr), httpapi.WithProfile(profileName, profileFindings), httpapi.WithDBHealth(func(ctx context.Context) (housekeeping.Health, error) {
+	// Neustart von Orchestrator und Hosts aus der Oberfläche (Kap. 135).
+	restartDeps := httpapi.RestartDeps{
+		Roles:     workflowSvc.RolesOn,
+		Instances: maintenanceInstances{launcherSvc}.ListOnHost,
+		AgentInfo: func(hostID string) (hostrestart.AgentInfo, error) { return hostAgentInfo(launcherNATS, hostID) },
+		ApplyMember: func(ctx context.Context, addr string, term uint64) error {
+			return clusterRollout.Members.Apply(ctx, addr, clusterupdate.KindRestart, "", "", term)
+		},
+	}
+	if cfg.SupervisorURL != "" {
+		restartDeps.LocalRestart = supervisorClient.TriggerRestart
+	}
+	restartDeps.Hosts = &hostrestart.Manager{
+		Maint: maintenanceMgr,
+		Send:  func(hostID string, mode hostrestart.Mode) error { return sendHostRestart(launcherNATS, hostID, mode) },
+		Started: func(hostID string) (time.Time, error) {
+			i, err := hostAgentInfo(launcherNATS, hostID)
+			return i.StartedAt, err
+		},
+	}
+
+	handler := httpapi.NewHandler(cfg, store, hub, graphSvc, layoutStore, snapshotSvc, launcherSvc, consoleResolver, nodeHTTPClient, authSvc, authzStore, audit.NewAsyncLogger(auditStore, 16384), auditStore, hostStore, hostMetricsTracker, hostHistory, workflowSvc, placementEngine, profileStore, placementThresholds, nodeSettingsStore, backupSvc, supervisorClient, clusterNode, ioPortStore, logStore, logPublisher, processStore, processEngine, assetStore, httpapi.WithBusStatus(func() (bool, bool) { return nc == nil || nc.IsConnected(), clusterNode.IsLeader() }), httpapi.WithAlarmAckStore(alarmacks.NewStore(database)), httpapi.WithScriptCommands(scriptCommandNames), httpapi.WithFFmpegTools(ffmpegToolsStore), httpapi.WithDomainAudit(domainAuditStore, domainAuditStore), httpapi.WithAssetLinks(assetLinkStore), httpapi.WithStorageBackends(storageBackendSvc), httpapi.WithOrganizations(orgStore), httpapi.WithGroups(groupStore), httpapi.WithAccessRules(accessRuleStore, accessEngine), httpapi.WithDirectory(dirMgr, dirMap), httpapi.WithSigningKeyRotator(rotateSigningKey), httpapi.WithSourceTags(sourcetags.NewStore(database)), httpapi.WithSourceNamer(mcrMod.SourceName), httpapi.WithMXLDomains(mxlDomainStore), httpapi.WithFlowState(flowSampler), httpapi.WithWorkflowRuns(workflowRunStore), httpapi.WithUpdates(updateSvc, supervisorClient, backupSvc), httpapi.WithUpdateDistributor(updateDist), httpapi.WithCatalogDistributor(catalogDist), httpapi.WithFunctionDirectory(functionDir), httpapi.WithHostSoftware(hostSoftwareSvc), httpapi.WithClusterRollout(clusterRollout, clusterRolloutToken), httpapi.WithNodeVersions(nodeVersionStore), httpapi.WithSettings(nodeOptionStore, systemSettingsStore, startupSkipped), httpapi.WithAlertMail(alertMailStore), httpapi.WithAlertStatus(alertStatusFn), httpapi.WithLocations(locations.NewStore(database)), httpapi.WithMaintenance(maintenanceMgr), httpapi.WithRestart(restartDeps), httpapi.WithProfile(profileName, profileFindings), httpapi.WithDBHealth(func(ctx context.Context) (housekeeping.Health, error) {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
 		return h, err
@@ -2349,6 +2371,51 @@ func main() {
 		slog.Info("shutdown signal received, draining")
 		drain(srv, endRequests, time.Second, 3*time.Second)
 	}
+}
+
+// hostCommand schickt dem Host-Agent ein (signiertes) Kommando ohne Parameter und liefert dessen Detail-Text.
+func hostCommand(bus launcher.NATSRequester, hostID, action string) (string, error) {
+	if bus == nil {
+		return "", errors.New("kein Kommandokanal zu den Hosts (NATS)")
+	}
+	payload, err := json.Marshal(map[string]string{"action": action})
+	if err != nil {
+		return "", err
+	}
+	data, err := bus.RequestBytes(fmt.Sprintf("omp.host.%s.cmd", hostID), payload, 3*time.Second)
+	if err != nil {
+		return "", fmt.Errorf("Host-Agent nicht erreichbar: %w", err)
+	}
+	var resp struct {
+		OK     bool   `json:"ok"`
+		Error  string `json:"error"`
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return "", err
+	}
+	if !resp.OK {
+		return "", errors.New(resp.Error)
+	}
+	return resp.Detail, nil
+}
+
+func hostAgentInfo(bus launcher.NATSRequester, hostID string) (hostrestart.AgentInfo, error) {
+	var info hostrestart.AgentInfo
+	detail, err := hostCommand(bus, hostID, "agent-info")
+	if err == nil {
+		err = json.Unmarshal([]byte(detail), &info)
+	}
+	return info, err
+}
+
+func sendHostRestart(bus launcher.NATSRequester, hostID string, mode hostrestart.Mode) error {
+	action := "restart-agent"
+	if mode == hostrestart.ModeReboot {
+		action = "reboot"
+	}
+	_, err := hostCommand(bus, hostID, action)
+	return err
 }
 
 // maintenanceInstances liefert dem Wartungsmodus die auf einem Host laufenden Instanzen.

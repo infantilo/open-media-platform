@@ -126,3 +126,13 @@ Deno.test("serviceOfBundle erkennt Bundles von Dienst-Nodes", () => {
   if (serviceOfBundle("/api/v1/ext/newscut/_ui/newscut.js?v=1") !== "newscut") throw new Error("Dienst nicht erkannt");
   if (serviceOfBundle("/dist/modules/slots.js") !== null) throw new Error("Modul-Bundle ist kein Dienst");
 });
+
+Deno.test("Kachel eines Dienstes mit eigener Kachel-ID belegt den Platz (kein zweiter, ausgegrauter Eintrag)", () => {
+  const slots: SlotInfo[] = [
+    { type: "newscut", kind: "service", label: { de: "News Cut" }, home: { section: "tools", order: 30 }, tileNeeds: ["newscut.*"], providers: [{ kind: "service", name: "newscut", running: true }], binding: { provider: "newscut", source: "derived" } },
+  ];
+  const tile: WorkTile = { id: "extsvc:cut", module: "extsvc", label: "News Cut", element: "omp-newscut-view", bundle: "/api/v1/ext/newscut/_ui/newscut.js" };
+  const out = applySlots([tile], slots, "de");
+  if (out[0]!.slot !== "newscut") throw new Error("Platz nicht erkannt");
+  if (missingSlotTiles(out, slots, "de", () => true).length !== 0) throw new Error("doppelte Kachel");
+});

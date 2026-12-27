@@ -228,6 +228,7 @@ OMP_HOST_AGENT_BOOTSTRAP_TOKEN=$AGENT_TOKEN"
 OMP_HOST_AGENT_FENCE_AFTER=$FENCE_AFTER"
   run "printf '%s\\n' \"$envfile\" | sudo tee /etc/omp-host-agent.env >/dev/null && sudo chmod 600 /etc/omp-host-agent.env"
   run "sed -e 's#@USER@#$(id -un)#g' -e 's#@ROOT@#$TARGET#g' -e 's#@UID@#$(id -u)#g' -e 's#@HOME@#$HOME#g' \"$TARGET/deploy/systemd/omp-host-agent.service\" | sudo tee /etc/systemd/system/omp-host-agent.service >/dev/null"
+  run "[ ! -d /etc/polkit-1/rules.d ] || sed -e 's#@USER@#$(id -un)#g' \"$TARGET/deploy/systemd/50-omp-reboot.rules\" | sudo tee /etc/polkit-1/rules.d/50-omp-reboot.rules >/dev/null"
   run "sudo systemctl daemon-reload && sudo systemctl enable --now omp-host-agent"
   echo "    First start: pass a one-time bootstrap token (UI → Hosts → Add host) with --token. Log: journalctl -u omp-host-agent"
 fi

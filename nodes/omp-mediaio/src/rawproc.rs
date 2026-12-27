@@ -271,7 +271,8 @@ fn engine<P: BlockProc>(
     let mut inputs: Vec<Option<Input>> = (0..count).map(|_| None).collect();
     let mut blocks: Vec<InBlock> = (0..count).map(|_| InBlock::default()).collect();
     let mut out = vec![vec![0.0f32; BLOCK]; output.channels];
-    let work = omp_portstat::register_work(work_name, 10.0);
+    // Blöcke zu 10 ms: ein einzelner verspäteter wird mit den folgenden aufgeholt.
+    let work = omp_portstat::register_work_buffered(work_name, 10.0, 20.0);
     let out_port = omp_portstat::register("out", &output.flow_id);
     let mut note = TimeNote::new(ctx.domain(), &output.flow_id);
     let mut gaps = crate::gapfill::SampleGaps::default();

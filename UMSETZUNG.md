@@ -8242,3 +8242,36 @@ die neuesten Einträge und verlor ältere Zeiträume.
 
 Offen: Alarmzeilen selbst haben keinen Absprung; Störungsfall-Knopf und Text-Export nicht im Browser angeklickt;
 keine Host-Lastwerte im Rückblick.
+
+## Kapitel 135 — Neustart von Orchestrator und Hosts aus der Oberfläche (Nutzerauftrag 2026-12-27, **gebaut, live geprüft auf einem Rechner**)
+
+Hosts-Ansicht „Neu starten…“. API `GET /api/v1/admin/restart`, `GET …/restart/plan`, `POST …/restart` (VerbAdmin, auf dem Leader).
+Orchestrator: ab 3 stimmberechtigten Mitgliedern Cluster-Rollout `restart` mit `Only` (Führungsübergabe wie Kap. 84), sonst
+nur mit `acceptOutage` über den Supervisor. Host: `internal/hostrestart` (Wartung → Umzug → Halt bei Resten → Befehl →
+neue Startzeit des Agents → Wartung aus). Host-Agent-Kommandos `agent-info`, `restart-agent` (nur unter systemd), `reboot`
+(nur mit polkit-Regel `deploy/systemd/50-omp-reboot.rules`). Der Laufzustand liegt im Speicher.
+
+Live geprüft: Orchestrator-Neustart (einzeln), Agent-Neustart eines Test-Host-Agents, beide Dialoge. Offen: echter Reboot,
+Umzug von Workflow-Rollen in diesem Ablauf, Cluster mit 3 Mitgliedern (nur Tests), Installer-Schritt mit polkit-Regel.
+
+## Kapitel 136 — Kommentarplatz im Browser (Nutzerauftrag 2026-12-27, **gebaut, live geprüft auf einem Rechner**)
+
+Konzept und Prüfung: `docs/entwuerfe/ENTWURF-KOMMENTATOR-GATEWAY.md`. Kein neuer Node: Seite und Ton im `omp-intercom`
+(`ui/commentary.html`, `GET /commentary`, `GET /ice`), Bild vom Monitor-Gateway.
+
+### 136.1 (K1) Seite, Token im Fragment, `/offer` mit Bearer
+### 136.2 (K2) Ton: Programmeingang kürzt liegen gebliebenen Rest (`trim.rs`), Takt holt kurze Verspätungen auf; je
+Kommentarplatz `latency_ms`, `ptime:10`, ohne DTX. Der 10-ms-Takt wurde gebaut, gemessen und **verworfen** (Puffer im
+Browser größer); Takt bleibt 20 ms (`mix::TICK_MS`).
+### 136.3 (K3) Bild: Leser ohne Haltezeit, gemeinsamer x264-Encoder (VBV 100 ms, IDR alle 10 s und auf Anforderung, NACK).
+Behoben: Zuschauer, die vor der Quelle verbunden waren, sahen nichts (SSRC fehlte in der SDP-Antwort).
+### 136.4 (K4) Verwaltung „Kommentarplatz“ (Ton-Gast + Bild-Einladung, ein Link); Einladungen mit Ablauf; `DELETE
+/whep/<id>` nur mit dem eigenen Token; Kommentarplätze rufen niemanden und sehen keine Teilnehmer; Anbindungen sind nie
+Rufziel. Neue Route `GET /api/v1/nodes/{id}/https-info` gab es schon und wird jetzt genutzt.
+### 136.5 (K5) Einmessen (Tonschleife im Node, Zeitstempel im Bild), Vorschlag und Übernahme in `omp-avdelay`.
+### 136.6 (K6) `OMP_WEBRTC_ICE_PORTS` auch am Gateway; TURN mit befristeten Zugangsdaten (`omp-node-sdk/src/turn.rs`).
+
+Geprüft: Unit-Tests, `tools/commentary-e2e/e2e.mjs`, `tools/intercom-e2e/e2e.mjs`, Verwaltungsweg im Browser (Anlegen,
+Einmessen, Übernehmen, Sperren). **Nicht geprüft:** echtes Netz (Heimanschluss, Mobilfunk), echte Audiogeräte und Handy,
+TURN-Relais (kein TURN-Server auf der VM), vertrauenswürdiges Zertifikat, Passung in der Endmischung mit AV-Delay.
+**Nicht gebaut** (K7, nur bei Bedarf): WHIP für fremde Sender, Lippensynchronität für Präsentatoren im Bild, Mithören.

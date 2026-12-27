@@ -328,3 +328,22 @@ func TestHostsFirstDistributesBeforeAnyMemberAndHaltsOnHostFailure(t *testing.T)
 		t.Fatalf("Befunde: %v", fi)
 	}
 }
+
+// Gezielter Neustart genau eines Mitglieds (Kap. 135): ein Follower direkt, der Leader erst nach Führungsübergabe.
+func TestRestartOnlyOneMember(t *testing.T) {
+	for _, tc := range []struct{ only, want string }{
+		{"b", "apply:b"},
+		{"a", "transfer:a->b,apply:a"},
+	} {
+		f := newFakeCluster("a", "b", "c")
+		st := &MemStore{}
+		d := newDriver(f, st)
+		if _, findings, err := d.Start(context.Background(), StartParams{Kind: KindRestart, Only: tc.only}); err != nil || len(findings) > 0 {
+			t.Fatal(findings, err)
+		}
+		r := runAll(t, d, st)
+		if r.State != StateDone || strings.Join(f.log, ",") != tc.want {
+			t.Fatalf("%s: %s %s %v", tc.only, r.State, r.Error, f.log)
+		}
+	}
+}

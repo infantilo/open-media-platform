@@ -21,6 +21,7 @@ import "./process-view.ts";
 import "./asset-view.ts";
 import "./instances-view.ts";
 import "./alarm-view.ts";
+import { withScrollButtons } from "./tab-scroll.ts";
 import "./around-view.ts";
 import "./alert-bar.ts";
 import "./health-view.ts";
@@ -442,7 +443,7 @@ class AppShell extends HTMLElement {
     for (const tab of this.#tabs) {
       tabsWrap.appendChild(this.#buildTabButton(tab));
     }
-    left.append(brand, tabsWrap);
+    left.append(brand, withScrollButtons(tabsWrap, { left: t("app.tabs.left"), right: t("app.tabs.right") }));
 
     const right = document.createElement("div");
     right.style.cssText = "display:flex;align-items:center;gap:var(--omp-space-3);flex:0 0 auto;margin-left:var(--omp-space-3);";

@@ -128,12 +128,15 @@ func (m *Module) WriteMetrics(w io.Writer) {
 	}
 }
 
-// UI: Untertab „Channels & Trigger“ in der Admin-Gruppe „Playout“ (Bundle kommt mit dem UI-Umzug).
+// UI: die Untertabs Channels, Trigger und As-Run der Admin-Gruppe „Playout“ (ein Bundle, je Untertab ein Element).
 func (*Module) UI() []module.UITab {
-	return []module.UITab{{
-		ID: "channels", Placement: "admin:playout",
-		Group:   map[string]string{"de": "Playout", "en": "Playout"},
-		Label:   map[string]string{"de": "Channels & Trigger", "en": "Channels & triggers"},
-		Element: "omp-playout-admin", Bundle: "/dist/modules/playout.js",
-	}}
+	group := map[string]string{"de": "Playout", "en": "Playout"}
+	tab := func(id, de, en, element string) module.UITab {
+		return module.UITab{ID: id, Placement: "admin:playout", Group: group, Label: map[string]string{"de": de, "en": en}, Element: element, Bundle: "/dist/modules/playout.js"}
+	}
+	return []module.UITab{
+		tab("channels", "Channels", "Channels", "omp-playout-admin"),
+		tab("triggers", "Trigger", "Triggers", "omp-playout-triggers"),
+		tab("asrun", "As-Run", "As-run", "omp-playout-asrun"),
+	}
 }

@@ -31372,3 +31372,25 @@ ganze Orchestrator-Rechner weg, stoppen die Hosts — von außen ist das nicht v
   `staged`/`bulk` antwortete mit 404. Das widerspricht dem Eintrag vom 2026-12-25 („ohne Fehler“).
 - **Grenze:** Nach einem Wechsel der Flow-ID hängen schon verbundene Empfänger am alten Fluss, bis neu verbunden wird. Die
   Vorgabe gilt nicht über einen Neustart des Nodes hinaus.
+
+## 2026-12-27: Kommentarplatz — Takt, Puffer, Messwerte (Kap. 136)
+
+Messaufbau: headless Chromium auf der Entwicklungs-VM (ohne GPU), Testbild 1280×720/25, Tonschleife Mikrofon → MXL → eigener
+Rückweg; nur Werte desselben Aufbaus sind vergleichbar.
+
+| Stand | Anteil Node + Netz, Ton hin und zurück | Jitterpuffer Ton im Browser | Bild Quelle → Browser |
+|---|---|---|---|
+| Ausgang (K1) | 81–89 ms | 81–83 ms | 180–208 ms |
+| 10-ms-Takt | 108–136 ms | 110–134 ms | – |
+| 20-ms-Takt + Trimmen (gewöhnlicher Gast) | 86 ms | 59 ms | – |
+| Endstand Kommentarplatz | 75–94 ms | 69–79 ms | 147–165 ms |
+
+- **20-ms-Takt bleibt.** Mit 10 ms vergrößerte der Browser seinen Puffer in allen vier Läufen.
+- **Streuung:** Bei gleicher Einstellung schwankt der Puffer zwischen etwa 57 und 110 ms. Ob 20 oder 40 ms Puffer im Node
+  (`latency_ms`) besser sind, ließ sich hier nicht entscheiden; Vorgabe 20 nach Konzept, je Platz wählbar. Am echten Netz messen.
+- **Gateway-CPU:** ein gemeinsamer Encoder, drei Zuschauer 0,9–1,1-fache CPU eines Zuschauers.
+- **Fehler gefunden:** `webrtcbin` erfindet ohne anliegende Daten eine SSRC für die SDP-Antwort; die Pakete tragen eine andere.
+  Chrome dekodiert dann, zeigt aber nichts. Abhilfe: feste SSRC in Transceiver, Pad-Caps und Payloader.
+- **Fehler gefunden:** `min-force-key-unit-interval` am `x264enc` unterdrückte **jedes** angeforderte volle Bild (vermutlich,
+  weil der Encoder die Zeitstempel um 1000 h verschiebt). Zweite Zuschauer warteten bis zu 10 s. Die Begrenzung (250 ms)
+  liegt jetzt in `request_keyframe`; danach Bild nach 0,3 s. Prüfung steht in `tools/commentary-e2e` (unter 3 s).

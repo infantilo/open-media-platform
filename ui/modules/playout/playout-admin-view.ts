@@ -29,7 +29,9 @@ const TONE: Record<string, string> = {
   ok: "var(--omp-success,#4a4)", warn: "var(--omp-warn,#b8860b)", bad: "var(--omp-danger,#d33)", neutral: "var(--omp-text-dim)",
 };
 
+// Ein Element je Untertab der Admin-Gruppe „Playout“: Channels, Trigger, As-Run.
 class PlayoutAdminView extends HTMLElement {
+  protected readonly section: "channels" | "triggers" | "asrun" = "channels";
   #channels: Channel[] = [];
   #rules: TriggerRule[] = [];
   #log: TriggerRecord[] = [];
@@ -50,7 +52,9 @@ class PlayoutAdminView extends HTMLElement {
       this.#loaded = true;
       void this.#load();
     }
-    this.#poll = visibleInterval(() => void this.#loadLog().then(() => this.#loadAsRun()), 3000);
+    // Nur nachladen, was dieser Untertab zeigt; die Channel-Liste ändert sich nicht von selbst.
+    if (this.section === "triggers") this.#poll = visibleInterval(() => void this.#loadLog(), 3000);
+    if (this.section === "asrun") this.#poll = visibleInterval(() => void this.#loadAsRun(), 3000);
   }
 
   disconnectedCallback() {
@@ -65,9 +69,9 @@ class PlayoutAdminView extends HTMLElement {
     } catch {
       this.#error = tt("pav.a4357f");
     }
-    await this.#loadLog(false);
+    if (this.section === "triggers") await this.#loadLog(false);
     if (!this.#asRunChannel && this.#channels.length > 0) this.#asRunChannel = this.#channels[0].id;
-    await this.#loadAsRun(false);
+    if (this.section === "asrun") await this.#loadAsRun(false);
     this.#render();
   }
 
@@ -161,29 +165,36 @@ class PlayoutAdminView extends HTMLElement {
 
   #render() {
     this.replaceChildren();
-    this.append(el("div", "", tt("pav.b973c2")));
-    (this.firstChild as HTMLElement).className = "omp-h1";
-    this.append(el("div", "color:var(--omp-text-dim);max-width:900px;margin:6px 0 12px;",
-      tt("pav.96cf1f") +
-        tt("pav.d16169") +
-        tt("pav.6d1443")));
+    if (this.section === "channels") {
+      this.append(el("div", "", tt("pav.b973c2")));
+      (this.firstChild as HTMLElement).className = "omp-h1";
+      this.append(el("div", "color:var(--omp-text-dim);max-width:900px;margin:6px 0 12px;",
+        tt("pav.96cf1f") +
+          tt("pav.d16169") +
+          tt("pav.6d1443")));
+    }
     if (this.#error) this.append(el("div", "color:var(--omp-danger,#d33);margin-bottom:8px;white-space:pre-wrap;", this.#error));
     if (this.#message) this.append(el("div", "color:var(--omp-success,#4a4);margin-bottom:8px;", this.#message));
-    this.append(this.#renderChannels(), this.#renderRules());
-    const logBox = el("div", "margin-bottom:24px;");
-    logBox.dataset.role = "trigger-log";
-    this.append(logBox);
-    this.#renderLogOnly();
-    const asRunBox = el("div", "margin-bottom:24px;");
-    asRunBox.dataset.role = "as-run";
-    this.append(asRunBox);
-    this.#renderAsRunOnly();
+    if (this.section === "channels") this.append(this.#renderChannels());
+    if (this.section === "triggers") {
+      this.append(this.#renderRules());
+      const logBox = el("div", "margin-bottom:24px;");
+      logBox.dataset.role = "trigger-log";
+      this.append(logBox);
+      this.#renderLogOnly();
+    }
+    if (this.section === "asrun") {
+      const asRunBox = el("div", "margin-bottom:24px;");
+      asRunBox.dataset.role = "as-run";
+      this.append(asRunBox);
+      this.#renderAsRunOnly();
+    }
   }
 
   #renderAsRunOnly() {
     const box = this.querySelector<HTMLElement>('[data-role="as-run"]');
     if (!box) return;
-    box.replaceChildren(el("div", "font-weight:600;font-size:15px;margin-bottom:2px;", "As-Run-Protokoll"));
+    box.replaceChildren(el("div", "font-weight:600;font-size:15px;margin-bottom:2px;", tt("pav.asrunTitle")));
     box.append(el("div", "color:var(--omp-text-dim);font-size:12px;margin-bottom:6px;max-width:900px;",
       tt("pav.544226") +
         tt("pav.bcfd43")));
@@ -215,7 +226,7 @@ class PlayoutAdminView extends HTMLElement {
       this.#asRunKind = kind.value;
       this.#renderAsRunOnly();
     });
-    const csv = el("button", "padding:3px 10px;", "CSV exportieren");
+    const csv = el("button", "padding:3px 10px;", tt("pav.asrunCsv"));
     csv.addEventListener("click", () => void this.#downloadAsRunCsv());
     bar.append(ch, kind, csv);
     box.append(bar);
@@ -226,7 +237,7 @@ class PlayoutAdminView extends HTMLElement {
     }
     const t = el("table", "border-collapse:collapse;font-size:12px;");
     const hr = el("tr", "color:var(--omp-text-dim);text-align:left;");
-    for (const h of [tt("pav.718271"), "Art", tt("pav.6e2ee1"), tt("pav.966bf3"), tt("pav.23cced"), tt("pav.5daac8"), tt("pav.7f2ec6")]) hr.append(el("th", "padding:3px 12px 3px 0;", h));
+    for (const h of [tt("pav.718271"), tt("pav.asrunKind"), tt("pav.6e2ee1"), tt("pav.966bf3"), tt("pav.23cced"), tt("pav.5daac8"), tt("pav.7f2ec6")]) hr.append(el("th", "padding:3px 12px 3px 0;", h));
     t.append(hr);
     const time = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString(dateLocale()) : "—");
     for (const r of rows) {
@@ -243,7 +254,7 @@ class PlayoutAdminView extends HTMLElement {
         cell(status, `color:${TONE[asRunTone(r)]};`),
       );
       // Rückblick (Kap. 134): alles, was rund um dieses Ereignis im System passiert ist.
-      const look = el("button", "padding:1px 8px;", tt("pav.around"));
+      const look = el("button", "padding:1px 8px;white-space:nowrap;", tt("pav.around"));
       look.dataset.role = "as-run-around";
       look.addEventListener("click", () => {
         const start = Date.parse(r.actualStart ?? r.plannedStart ?? r.recordedAt);
@@ -374,3 +385,9 @@ class PlayoutAdminView extends HTMLElement {
 }
 
 customElements.define("omp-playout-admin", PlayoutAdminView);
+customElements.define("omp-playout-triggers", class extends PlayoutAdminView {
+  protected override readonly section = "triggers";
+});
+customElements.define("omp-playout-asrun", class extends PlayoutAdminView {
+  protected override readonly section = "asrun";
+});

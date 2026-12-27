@@ -22,6 +22,8 @@ import { openHostWizard } from "./host-wizard.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { previewLines } from "./migrate-preview.ts";
+import { openRestartDialog } from "./restart-dialog.ts";
+import { type RestartRun, runActive } from "./restart-logic.ts";
 import "./host-topology.ts"; // registriert <omp-host-topology> (Seiteneffekt-Import: ein reiner Typ-Import würde wegoptimiert)
 import "./host-trends.ts";
 import { FfmpegJobsPanel } from "./ffmpeg-jobs-panel.ts";
@@ -296,6 +298,7 @@ class HostsView extends HTMLElement {
   // Nicht-Admins den Button gar nicht erst sehen statt einen 403 zu
   // erleben.
   #isAdmin = false;
+  #restarts = new Map<string, RestartRun>();
 
   connectedCallback() {
     this.#topo.onSelect = (id) => this.#trends.select(id);
@@ -332,6 +335,12 @@ class HostsView extends HTMLElement {
     const maintTarget = (ev.target as HTMLElement)?.closest<HTMLElement>("[data-action='maintenance']");
     if (maintTarget) {
       void this.#toggleMaintenance(maintTarget.dataset.hostId ?? "", maintTarget.dataset.hostLabel ?? "", maintTarget.dataset.on === "1");
+      return;
+    }
+    const restartTarget = (ev.target as HTMLElement)?.closest<HTMLElement>("[data-action='restart']");
+    if (restartTarget) {
+      const hostId = restartTarget.dataset.hostId ?? "";
+      void openRestartDialog(hostId ? "host" : "orchestrator", hostId, restartTarget.dataset.hostLabel ?? "", this.#restarts.get(hostId));
       return;
     }
     const moveTarget = (ev.target as HTMLElement)?.closest<HTMLElement>("[data-action='move-instance']");
@@ -481,11 +490,29 @@ class HostsView extends HTMLElement {
       const advice = adviceRes.ok ? ((await adviceRes.json()) as PlacementAdvice[]) : [];
       const pending = pendingRes.ok ? ((await pendingRes.json()) as PendingMigration[]) : [];
       const history = await this.#fetchHistory(hosts);
+      if (this.#isAdmin) await this.#loadRestarts();
       this.#render(hosts, advice, history, pending);
       await this.#feedGraphics(hosts);
     } catch {
       // Orchestrator kurzzeitig nicht erreichbar — nächster Poll holt es auf.
     }
+  }
+
+  async #loadRestarts() {
+    try {
+      const res = await apiFetch("/api/v1/admin/restart");
+      if (!res.ok) return;
+      const { runs } = (await res.json()) as { runs: RestartRun[] };
+      this.#restarts = new Map(runs.map((r) => [r.hostId, r]));
+    } catch { /* ältere Orchestrator-Version */ }
+  }
+
+  #restartLine(hostId: string): string {
+    const r = this.#restarts.get(hostId);
+    if (!r || r.state === "done") return "";
+    const color = runActive(r) ? "#4a90e2" : "#e0a030";
+    const text = `${tLoose(`restart.state.${r.state}`)}${r.detail ? ` — ${r.detail}` : ""}`;
+    return `<div style="color:${color};font-size:11px;">⟳ ${escapeHtml(text)}</div>`;
   }
 
   // Hostliste für Topologie und Verlauf; Job-Daten (Plätze, Live-Reserve) kommen best effort aus dem Job-Modul.
@@ -672,7 +699,7 @@ class HostsView extends HTMLElement {
           : "";
         const rowTint = online ? "" : "background:rgba(224,82,82,0.08);";
         return `<tr style="${rowTint}">
-          <td style="padding:2px 8px;">${status}${maintBadge}${clockBadge}${staleBadge}</td>
+          <td style="padding:2px 8px;">${status}${maintBadge}${clockBadge}${staleBadge}${h.id ? this.#restartLine(h.id) : ""}</td>
           <td style="padding:2px 8px;">${escapeHtml(h.label)}</td>
           <td style="padding:2px 8px;color:var(--omp-text-dim);">${escapeHtml(h.hostname)}</td>
           <td style="padding:2px 8px;">${cpu}</td>
@@ -687,6 +714,10 @@ class HostsView extends HTMLElement {
           <td style="padding:2px 8px;white-space:nowrap;">${
             this.#isAdmin && h.id
               ? `<button type="button" data-action="maintenance" data-on="${h.maintenance ? "0" : "1"}" data-host-id="${escapeHtml(h.id)}" data-host-label="${escapeHtml(h.label)}" style="font-size:11px;padding:2px 8px;cursor:pointer;">${h.maintenance ? t("hosts.maintOff") : t("hosts.maintOn")}</button> `
+              : ""
+          }${
+            this.#isAdmin && (online || !h.id)
+              ? `<button type="button" data-action="restart" data-host-id="${escapeHtml(h.id)}" data-host-label="${escapeHtml(h.label)}" style="font-size:11px;padding:2px 8px;cursor:pointer;">${escapeHtml(t("restart.button"))}</button> `
               : ""
           }${
             this.#isAdmin && !online && h.id

@@ -382,6 +382,8 @@ fn bucket_upper_ms(i: usize) -> f64 {
 pub struct WorkStat {
     name: &'static str,
     budget_ms: f64,
+    /// Ausreißer bis hierher sind unkritisch, solange der Mittelwert (Median) im Budget bleibt (= `budget_ms`, wenn keine).
+    spike_ms: f64,
     counts: [AtomicU64; BUCKETS],
     max_us: AtomicU64,
 }
@@ -392,7 +394,13 @@ fn works() -> &'static Mutex<Vec<std::sync::Weak<WorkStat>>> {
 }
 
 pub fn register_work(name: &'static str, budget_ms: f64) -> Arc<WorkStat> {
-    let w = Arc::new(WorkStat { name, budget_ms, counts: std::array::from_fn(|_| AtomicU64::new(0)), max_us: AtomicU64::new(0) });
+    register_work_buffered(name, budget_ms, budget_ms)
+}
+
+/// Wie [`register_work`] für Schritte, deren einzelne Verspätung ein Puffer auffängt (Tonblöcke): gemeldet wird `spike_ms`
+/// als Budget, erst wenn auch der Median über `budget_ms` liegt (dauerhafte Überlast) wieder `budget_ms`.
+pub fn register_work_buffered(name: &'static str, budget_ms: f64, spike_ms: f64) -> Arc<WorkStat> {
+    let w = Arc::new(WorkStat { name, budget_ms, spike_ms, counts: std::array::from_fn(|_| AtomicU64::new(0)), max_us: AtomicU64::new(0) });
     let mut list = works().lock().unwrap_or_else(|p| p.into_inner());
     list.retain(|w| w.strong_count() > 0);
     list.push(Arc::downgrade(&w));
@@ -424,7 +432,8 @@ impl WorkStat {
             });
             (bucket_upper_ms(i.unwrap_or(BUCKETS - 1)).min(max) * 10.0).round() / 10.0
         };
-        Some(serde_json::json!({"name": self.name, "budgetMs": self.budget_ms, "wallP50": pct(0.5), "wallP99": pct(0.99), "wallMax": (max * 10.0).round() / 10.0}))
+        let budget = if pct(0.5) > self.budget_ms { self.budget_ms } else { self.spike_ms };
+        Some(serde_json::json!({"name": self.name, "budgetMs": budget, "wallP50": pct(0.5), "wallP99": pct(0.99), "wallMax": (max * 10.0).round() / 10.0}))
     }
 }
 
@@ -437,6 +446,18 @@ pub fn work_snapshot() -> Vec<serde_json::Value> {
 mod work_tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn buffered_step_reports_spike_budget_until_overloaded() {
+        let w = register_work_buffered("b", 10.0, 20.0);
+        let budget = || work_snapshot().into_iter().find(|v| v["name"] == "b").unwrap()["budgetMs"].as_f64().unwrap();
+        w.record(Duration::from_millis(3));
+        w.record(Duration::from_millis(3));
+        w.record(Duration::from_millis(15));
+        assert_eq!(budget(), 20.0);
+        w.record(Duration::from_millis(14));
+        assert_eq!(budget(), 10.0);
+    }
 
     #[test]
     fn percentiles_follow_the_distribution_and_reset() {

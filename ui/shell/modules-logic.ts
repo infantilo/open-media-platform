@@ -74,7 +74,7 @@ export function applySlots(tiles: WorkTile[], slots: SlotInfo[], lang: string): 
   const out = tiles.map((tl) => {
     for (const s of slots) {
       if (s.kind !== "service" || !s.binding?.provider) continue;
-      const hit = (s.providers ?? []).some((p) => p.name === s.binding!.provider && ((p.kind === "module" && p.name === tl.module) || (p.kind === "service" && tl.module === "extsvc" && tl.id === `extsvc:${p.name}`)));
+      const hit = (s.providers ?? []).some((p) => p.name === s.binding!.provider && ((p.kind === "module" && p.name === tl.module) || (p.kind === "service" && tl.module === "extsvc" && (serviceOfBundle(tl.bundle) === p.name || tl.id === `extsvc:${p.name}`))));
       if (hit) return { ...tl, slot: s.type, icon: s.icon, label: pickLabel(s.label, lang, tl.label) };
     }
     return tl;

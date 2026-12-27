@@ -19,3 +19,13 @@ export function fileId(name: string): string {
     .replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
   return id || "ir";
 }
+
+/** Eigene Dateien nach Kategorie gruppiert: Kategorien alphabetisch, ohne Kategorie ("") zuletzt. */
+export function byCategory<T extends { category?: string | null }>(items: T[]): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const i of items) {
+    const c = (i.category ?? "").trim();
+    groups.set(c, [...(groups.get(c) ?? []), i]);
+  }
+  return [...groups].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+}

@@ -87,7 +87,7 @@ background see [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 - **Firewall openings for your IT team:** `make ports` (also printed by every `make start`, saved to
   `.run/netzwerk-freischaltungen.txt`; the output is in German). Phone cameras: the gateway serves HTTPS itself — set a
-  fixed `OMP_WEBRTC_ICE_PORT`, then open TCP 9443 (camera) / 9444 (monitor) and that UDP port. Intercom stations: TCP 9445
+  fixed `OMP_WEBRTC_ICE_PORTS`, then open TCP 9443 (camera) / 9444 (monitor) and that UDP port. Intercom stations: TCP 9445
   and the range `OMP_WEBRTC_ICE_PORTS`.
 - **Automatic subtitles** are added with `make subtitles`, then
   `OMP_USER=<admin> OMP_PASSWORD=<password> sh deploy/subtitle-asr/import.sh` on the running system.
@@ -95,6 +95,8 @@ background see [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 - **Variables and certificates:** put them in `deploy/dev/omp.env` (`NAME=value`) or the service's `EnvironmentFile`.
   Development certificates (`make mtls-up mtls-issue-certs`) go to `.run/mtls/` and are valid for 23 hours only;
   production NATS server certificates go to `/etc/omp/nats/certs/`. Details (German): `docs/betrieb/ABSICHERN.md`.
+
+Separate manuals for two desks: [radio presenter desk](RADIO-DESK-MANUAL.md), [TV multi-channel desk](TV-DESK-MANUAL.md).
 
 ## 1. Logging in
 
@@ -2423,6 +2425,42 @@ The status is shown next to the host: "being emptied (n/m)", "empty" or "n not m
 
 The audio mixer crossfades during a source move (120 ms, linear): the new source first runs along at a hold sink; then it is led together with the old one into a small crossfade mixer at the channel input and the old one is faded out (processing, fader, PFL, sends remain untouched). The crossfade mixer then stays in the channel (15 ms latency, timestamps are preserved). Multichannel sources (e.g. 5.1) are re-hung the same way as long as old and new source have the same channel count; otherwise and for internal test tones the channel is rebuilt the classic way (short gap instead of permanent silence). Limit: further receiver nodes do not yet have a soft source change. The host "Orchestrator (local)" has no maintenance mode.
 
+### 8.5 Restarting an orchestrator or host
+
+In the Hosts view every reachable row has the button **“Restart…”** (admin only). Before anything happens, a dialog shows
+what the restart will cause. If something will be interrupted you have to tick “I accept the interruption”.
+
+**Orchestrator** (row of the local orchestrator; in a cluster choose the member in the dialog):
+
+| Setup | What happens |
+|---|---|
+| 3 or more members | Orderly restart without outage: all members are checked; a leading member hands over leadership first. Progress under Admin → System update. |
+| 2 members | No majority during the restart, control stops briefly. Only with confirmation. |
+| 1 orchestrator | For about a minute no user interface, control panels or API; no automatic failover, schedules or triggers. Running nodes and their signals keep running and are picked up again. Only with confirmation. |
+
+This needs the supervisor (set up by the offline package). Restarting the orchestrator **service** does not reboot its machine.
+
+**Host:** choose “Host agent service only” or “The whole machine (reboot)”. Sequence: maintenance mode → workflow roles are
+moved one by one (§8.x) → command to the host → wait for its return (10 minutes at most) → leave maintenance mode. A host
+that already was in maintenance stays in it.
+
+- Standalone and hardware-bound instances are not moved. The dialog lists them; they go down and do **not** start again by
+  themselves (also when only the agent service is restarted).
+- If a role cannot be moved, the process stops **before** the restart and the host stays in maintenance: choose “Restart…”
+  again and accept the interruption, or end maintenance.
+- If the orchestrator runs on the same machine, a reboot disconnects the user interface; with a single orchestrator the host
+  stays in maintenance and has to be released by hand.
+
+**Allowing reboot:** the host agent runs without administrator rights. The installer adds the polkit rule
+`/etc/polkit-1/rules.d/50-omp-reboot.rules`, which allows its user to reboot and nothing else. Delete the file to switch the
+function off. On hosts installed earlier (also after a system update) add it once by hand:
+
+```bash
+sed "s#@USER@#$(id -un)#g" deploy/systemd/50-omp-reboot.rules | sudo tee /etc/polkit-1/rules.d/50-omp-reboot.rules >/dev/null
+```
+
+An older host agent does not know the function; the dialog says so.
+
 ## 9. Operator console (control-room position)
 
 A user without configure right, but with `Operate` rights on
@@ -3110,7 +3148,11 @@ the HTTPS port is fixed at **9443** (phone camera) or **9444** (phone monitor)
 (`OMP_HTTPS_PORT`). This way a forwarding set up once stays
 valid. If the port is occupied (second instance), the node takes a free port
 and writes that to the log. In addition the WebRTC UDP port must be reachable
-(`OMP_WEBRTC_ICE_PORT`, `OMP_WEBRTC_PUBLIC_IP`).
+(`OMP_WEBRTC_ICE_PORTS`, `OMP_WEBRTC_PUBLIC_IP`).
+
+**Validity:** an invitation can be limited when it is created (8 hours, 24 hours, 7 days); expired sessions are ended.
+Without a choice it lasts until revoked. All viewers of a monitor gateway share one video encoder (default at most 8,
+`OMP_WEBRTC_GATEWAY_MAX_VIEWERS`).
 
 **Tally (ON AIR):** if the camera is switched on air by a trigger,
 the phone page shows a red frame with "ON AIR" and the name of the
@@ -3132,9 +3174,53 @@ preview only at the set preview frame rate (`previewFps`) and
 puts the source label as an HTML overlay over the picture.
 
 **Operating notes:** if the phone runs over the internet behind NAT, set the
-start environment `OMP_WEBRTC_PUBLIC_IP` and `OMP_WEBRTC_ICE_PORT`.
+start environment `OMP_WEBRTC_PUBLIC_IP` and `OMP_WEBRTC_ICE_PORTS`.
 `OMP_WEBRTC_LATENCY_MS` (default 40) controls the jitter buffer,
 `OMP_WEBRTC_BITRATE_KBPS` (default 4000) the bitrate of the return picture.
+
+### Commentary position (remote commentary and presentation)
+
+A commentator or presenter sits at home or at the venue, sees and hears the programme and speaks to it. All they need is a
+browser, a link and preferably a wired headset.
+
+![Commentary position in the browser: programme picture, microphone state, cough button, calibration and figures](screenshots/kommentatorplatz.png)
+
+**Requirements:** a running **Intercom**, for the picture a **WebRTC Gateway (monitor)**, both with HTTPS (set in the
+catalogue). External guests need a **trusted certificate** (see installation, 4a): a self-signed warning would have to be
+accepted for two ports, and the picture then fails without asking.
+
+**Set up** (Administration → Production → Intercom → Guests → **Commentary position**):
+
+1. Enter name and validity at the top.
+2. **Programme picture from:** choose the monitor gateway (or "no picture"). Patch the programme **picture** to it in the
+   flow editor; that also works after the guest has connected.
+3. **May talk into the headphones:** control-room parties. When they talk, the programme is ducked in the headphones (IFB).
+4. **Talk channels:** channels for the control room or a co-commentator. The guest gets a **hold button** per channel; while
+   held they are **not on air**.
+5. **Create commentary position.** The link (sound and picture in one) is on the clipboard; "QR code" shows it for a phone.
+6. In the flow editor, patch the **programme sound without this commentary** to the named programme input of the intercom
+   (tapped before the final mix) and the named mix output (microphone) to a channel of the audio mixer.
+
+**Revoke** ends sound and picture at once (guest and picture invitation). Both also end when the validity runs out.
+
+**The page:** "Take the position" opens microphone and talk path. **Cough** (hold, or space bar) mutes the microphone while
+held. Echo cancellation and noise suppression are off (shorter delay, natural sound); tick the box when listening on
+loudspeakers. Tap the picture for full screen. Below: round trip, buffers, lost packets and whether the connection is direct
+or relayed.
+
+**Calibration and delay compensation:** for the commentary to match the picture on air, the programme has to be delayed
+before the final mix (node **AV Delay**). **Before the programme** the guest presses **Calibrate**: their microphone is
+briefly replaced by test tones that only go back to their own headphones, and the picture is measured with a time stamp. The
+administration shows "Measured: …" with a suggestion; **Apply** sets picture and sound of the chosen AV delay node. The
+value is an approximation (without audio devices; the return leg counts as half the loop). Calibration is blocked while on
+air and nothing is ever re-adjusted automatically. A presenter who is also **on camera** is not lip-synchronous this way.
+
+**Network:** with a public address or forwarded UDP ports (`OMP_WEBRTC_ICE_PORTS`, `OMP_WEBRTC_PUBLIC_IP`) that is usually
+enough. For networks blocking UDP, configure a TURN server (`OMP_TURN_URLS`, `OMP_TURN_SECRET`, node options of intercom
+and gateway).
+
+**Limits of the browser route:** the delay depends on device, headphones (wireless ones often cost more than 100 ms) and
+line. Side tone never goes over the network; use a headset with direct monitoring. Keep the tab in the foreground.
 
 ## 10c. Audio output (output groups, assignment, fallback rules)
 

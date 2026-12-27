@@ -4097,13 +4097,19 @@ struct SourceNode {
 
 /// Je Node mit Bild UND Ton genau ein Ton-Sender (der erste nach Label): Kameras, Gäste, Zuspieler, Stream-Eingänge.
 /// Reine Tonquellen (Intercom-Mixe, Ausgänge anderer Mischer) legt der Bediener weiterhin selbst an.
-fn auto_candidates(nodes: &[SourceNode]) -> Vec<(String, String, String)> {
+/// Liefert je Quelle (Sender, Bezeichnung, Flow, stumm). Nodes mit Bild kommen stumm dazu; reine Ton-Nodes nur, wenn ihr
+/// Name in `audio_labels` steht (`OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES`, z. B. der Segue-Player am Radio-Moderationsplatz) —
+/// diese sofort offen, sonst bliebe der Platz nach dem Start stumm.
+fn auto_candidates(nodes: &[SourceNode], audio_labels: &[String]) -> Vec<(String, String, String, bool)> {
     nodes
         .iter()
-        .filter(|n| n.senders.iter().any(|s| s.3))
         .filter_map(|n| {
+            let video = n.senders.iter().any(|s| s.3);
+            if !video && !audio_labels.contains(&n.label) {
+                return None;
+            }
             let audio = n.senders.iter().filter(|s| !s.3).min_by(|a, b| a.1.cmp(&b.1))?;
-            Some((audio.0.clone(), n.label.clone(), audio.2.clone()))
+            Some((audio.0.clone(), n.label.clone(), audio.2.clone(), video))
         })
         .collect()
 }
@@ -4149,9 +4155,9 @@ fn workflow_source_nodes(registry: &RegistryClient, workflow: &str) -> Result<Ve
 
 impl AudioMixerStore {
     /// Legt für jede noch nicht gesehene Quelle einen stummgeschalteten Kanal an: nichts geht ohne Bediener auf Sendung.
-    fn add_auto_channels(&self, candidates: Vec<(String, String, String)>) {
+    fn add_auto_channels(&self, candidates: Vec<(String, String, String, bool)>) {
         let mut added = false;
-        for (sender_id, label, flow_id) in candidates {
+        for (sender_id, label, flow_id, muted) in candidates {
             if !self.auto_seen.lock().expect("lock poisoned").insert(sender_id.clone()) {
                 continue;
             }
@@ -4163,10 +4169,10 @@ impl AudioMixerStore {
             let id = format!("ch{seq}");
             let freq = channel_freq(seq);
             let mut ch = ChannelState::new(id.clone(), label, freq);
-            ch.mute = true;
+            ch.mute = muted;
             ch.source = sender_id;
             self.pipeline.add_channel(id.clone(), pipeline::ChannelSource::Internal { freq });
-            self.pipeline.set_mute(id.clone(), true);
+            self.pipeline.set_mute(id.clone(), muted);
             self.pipeline.set_channel_source(id, pipeline::ChannelSource::External { flow_id });
             channels.push(ch);
             added = true;
@@ -4183,6 +4189,8 @@ async fn auto_channel_loop(registry_url: String, store: Arc<AudioMixerStore>) {
         return std::future::pending().await;
     };
     let registry = RegistryClient::new(registry_url);
+    let audio_labels: Vec<String> =
+        env_or("OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES", "").split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
     // Erst nach der Wiederherstellung des gespeicherten Zustands, sonst entstünden dessen Kanäle doppelt.
     tokio::time::sleep(Duration::from_secs(20)).await;
     let mut interval = tokio::time::interval(Duration::from_secs(3));
@@ -4193,7 +4201,7 @@ async fn auto_channel_loop(registry_url: String, store: Arc<AudioMixerStore>) {
         }
         let (reg, wf) = (registry.clone(), workflow.clone());
         match tokio::task::spawn_blocking(move || workflow_source_nodes(&reg, &wf)).await {
-            Ok(Ok(nodes)) => store.add_auto_channels(auto_candidates(&nodes)),
+            Ok(Ok(nodes)) => store.add_auto_channels(auto_candidates(&nodes, &audio_labels)),
             Ok(Err(e)) => eprintln!("omp-audio-mixer: Kanal-Automatik: {e}"),
             Err(e) => eprintln!("omp-audio-mixer: Kanal-Automatik abgebrochen: {e}"),
         }
@@ -4300,7 +4308,11 @@ mod tests {
             SourceNode { label: "Intercom".into(), senders: vec![s("m", "Mix 1", false)] },
             SourceNode { label: "Mixer".into(), senders: vec![s("p", "PGM 1", true)] },
         ];
-        assert_eq!(auto_candidates(&nodes), vec![("a".to_string(), "Guest".to_string(), "f-a".to_string())]);
+        let guest = ("a".to_string(), "Guest".to_string(), "f-a".to_string(), true);
+        assert_eq!(auto_candidates(&nodes, &[]), vec![guest.clone()]);
+        // Ausdrücklich genannte reine Ton-Quelle kommt offen dazu.
+        let player = ("m".to_string(), "Intercom".to_string(), "f-m".to_string(), false);
+        assert_eq!(auto_candidates(&nodes, &["Intercom".to_string()]), vec![guest, player]);
     }
 
     fn aux(kind: &str, exclude: &str, active: bool) -> AuxState {

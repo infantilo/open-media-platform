@@ -158,7 +158,7 @@ export function diffEntries<T extends ConsoleEntryLike>(previous: T[], next: T[]
 // ---- Regieplatz-Anordnung und Einrasten ----
 
 /** Funktion eines Fensters für die Anordnung: Bild oben, Bedienpulte unten, Werkzeuge in der Seitenspalte. */
-export type TileKind = "picture" | "switcher" | "audio" | "tool" | "none";
+export type TileKind = "rundown" | "picture" | "switcher" | "audio" | "tool" | "none";
 
 export interface Rect {
   x: number;
@@ -169,6 +169,8 @@ export interface Rect {
 
 export function tileKind(tag: string | undefined): TileKind {
   if (!tag) return "none";
+  // Sendeablauf (Radio-Automation): das Hauptwerkzeug des Platzes, gehört groß nach oben.
+  if (tag.includes("radio-automation") || tag.includes("channel-desk")) return "rundown";
   if (tag.includes("audio-mixer") || tag.includes("lowlat-mixer")) return "audio";
   if (tag.includes("video-mixer") || tag.includes("switcher")) return "switcher";
   if (tag.includes("multiviewer") || tag.includes("viewer") || tag.includes("scope")) return "picture";
@@ -182,7 +184,8 @@ export function tileKind(tag: string | undefined): TileKind {
 export function computeStudioLayout(kinds: TileKind[], width: number, height: number, gap = 2): (Rect | null)[] {
   const result: (Rect | null)[] = kinds.map(() => null);
   const of = (k: TileKind) => kinds.flatMap((v, i) => (v === k ? [i] : []));
-  const pictures = of("picture");
+  const rundown = of("rundown");
+  const pictures = [...rundown, ...of("picture")];
   const desks = [...of("switcher"), ...of("audio")];
   const tools = of("tool");
 
@@ -200,8 +203,11 @@ export function computeStudioLayout(kinds: TileKind[], width: number, height: nu
   const main = pictures.length + desks.length > 0;
   const side = !main ? 0 : tools.length > 0 ? Math.min(360, Math.max(MIN_TILE_WIDTH, Math.floor(width * 0.2))) : 0;
   const mainWidth = width - (side ? side + gap : 0);
-  if (pictures.length > 0 && desks.length > 0) {
-    const top = Math.floor(height * 0.44);
+  if (rundown.length > 0 && pictures.length === rundown.length && desks.length === 1) {
+    // Radio-Platz: Sendeablauf links, Tonpult rechts, beide über die volle Höhe (sonst sind die Fader abgeschnitten).
+    row([...rundown, ...desks], 0, 0, mainWidth, height, [...rundown.map(() => 3), ...desks.map(() => 2)]);
+  } else if (pictures.length > 0 && desks.length > 0) {
+    const top = Math.floor(height * (rundown.length > 0 ? 0.56 : 0.44));
     row(pictures, 0, 0, mainWidth, top, pictures.map(() => 1));
     row(desks, 0, top + gap, mainWidth, height - top - gap, desks.map(() => 1));
   } else {

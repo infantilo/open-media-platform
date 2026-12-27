@@ -213,7 +213,8 @@ class OmpAudioMonitorPanel extends HTMLElement {
       // Unverändertes Verhalten: Aktuell verbundene Quelle nur vorbelegen, wenn
       // der Nutzer nicht gerade mitten in einer eigenen Auswahl ist (kein Wert gewählt).
       if (!select.value && connected) {
-        const match = sources.find((s) => s.senderId);
+        const label = (await getParam("connectedLabel")) || "";
+        const match = sources.find((s) => s.label === label);
         if (match) select.value = match.senderId;
       }
     };

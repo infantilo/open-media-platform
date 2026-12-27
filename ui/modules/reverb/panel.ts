@@ -4,7 +4,7 @@
 import { confirmDialog } from "../../kit/omp-confirm.ts";
 import { showToast } from "../../kit/omp-toast.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
-import { fileId, rt60Bands, rt60Regions } from "./logic.ts";
+import { byCategory, fileId, rt60Bands, rt60Regions } from "./logic.ts";
 
 const D: Record<string, Record<string, string>> = {
   de: {
@@ -14,7 +14,7 @@ const D: Record<string, Record<string, string>> = {
     layoutIn: "Eingang", layoutOut: "Ausgang", wetDb: "Hallanteil", dryDb: "Direktanteil", predelayMs: "Vorverzögerung", lowCutHz: "Tiefen abschneiden", highCutHz: "Höhen abschneiden",
     width: "Breite", irLengthS: "Höchste Halllänge", dryOff: "Bei „Nur Hall“ ohne Wirkung.", calc: "Raum rechnen", length: "Länge (m)", widthM: "Breite (m)", height: "Höhe (m)",
     distance: "Abstand Quelle (m)", rtLow: "Nachhall tief (s)", rtMid: "Nachhall mittel (s)", rtHigh: "Nachhall hoch (s)", early: "Frühe Reflexionen", late: "Später Hall",
-    seed: "Variante", apply: "Anwenden", upload: "Datei hochladen", file: "WAV-Datei", license: "Lizenz", licensePick: "Lizenz wählen …", ownRec: "eigene Messung",
+    seed: "Variante", apply: "Anwenden", upload: "Datei hochladen", category: "Kategorie", noCategory: "Ohne Kategorie", allCategories: "Alle Kategorien", edit: "Bearbeiten", editing: "Angaben ändern: {n}", cancel: "Abbrechen", saved: "Gespeichert: {n}", file: "WAV-Datei", license: "Lizenz", licensePick: "Lizenz wählen …", ownRec: "eigene Messung",
     bought: "gekauft, nur eigener Betrieb", unknown: "unbekannt", author: "Urheber", origin: "Quelle (Adresse)", needLicense: "Bitte Datei und Lizenz wählen.",
     needAuthor: "Bei CC BY bitte Urheber und Quelle angeben.", uploaded: "Hochgeladen: {n}", uploadFail: "Hochladen fehlgeschlagen: {d}", noStore: "Der Ordner {d} liegt in keinem Dateispeicher der Plattform, Dateien bitte direkt dorthin kopieren.",
     replace: "Ersetzen", replaceAsk: "Die Datei „{n}“ gibt es schon. Ersetzen?", remove: "Löschen", removeAsk: "Datei „{n}“ löschen?", presets: "Presets", presetName: "Name", save: "Speichern", recall: "Abrufen", noPreset: "Noch keine Presets.",
@@ -29,7 +29,7 @@ const D: Record<string, Record<string, string>> = {
     layoutIn: "Input", layoutOut: "Output", wetDb: "Reverb level", dryDb: "Direct level", predelayMs: "Pre-delay", lowCutHz: "Low cut", highCutHz: "High cut",
     width: "Width", irLengthS: "Longest reverb", dryOff: "No effect with “reverb only”.", calc: "Compute a room", length: "Length (m)", widthM: "Width (m)", height: "Height (m)",
     distance: "Source distance (m)", rtLow: "Reverb time low (s)", rtMid: "Reverb time mid (s)", rtHigh: "Reverb time high (s)", early: "Early reflections", late: "Late reverb",
-    seed: "Variant", apply: "Apply", upload: "Upload a file", file: "WAV file", license: "License", licensePick: "Choose a license …", ownRec: "own measurement",
+    seed: "Variant", apply: "Apply", upload: "Upload a file", category: "Category", noCategory: "No category", allCategories: "All categories", edit: "Edit", editing: "Change details: {n}", cancel: "Cancel", saved: "Saved: {n}", file: "WAV file", license: "License", licensePick: "Choose a license …", ownRec: "own measurement",
     bought: "bought, own operation only", unknown: "unknown", author: "Author", origin: "Source (address)", needLicense: "Choose a file and a license.",
     needAuthor: "CC BY needs author and source.", uploaded: "Uploaded: {n}", uploadFail: "Upload failed: {d}", noStore: "The folder {d} is in no file store of the platform; copy files there directly.",
     replace: "Replace", replaceAsk: "The file “{n}” exists already. Replace it?", remove: "Delete", removeAsk: "Delete the file “{n}”?", presets: "Presets", presetName: "Name", save: "Save", recall: "Recall", noPreset: "No presets yet.",
@@ -90,6 +90,9 @@ const STYLE = `
   .mut { color: var(--mut); }
   .note { min-height: 16px; color: var(--mut); font-size: 11px; margin: 4px 0; }
   canvas { width: 100%; height: 60px; background: var(--bg); border: 1px solid var(--bd); display: block; }
+  .cat { margin: 6px 0 2px; color: var(--mut); font-size: 11px; border-bottom: 1px solid var(--bd); }
+  #catFilter { width: 100%; margin: 2px 0; }
+  .btns { display: flex; gap: 6px; margin-top: 4px; }
   .item { display: flex; gap: 6px; align-items: center; justify-content: space-between; min-height: 28px; }
 `;
 
@@ -98,7 +101,7 @@ interface Settings {
   source: string; ir: string; "room.config": string; "layout.in": string; "layout.out": string; irLengthS: number; bypass: boolean;
 }
 interface Room { lengthM: number; widthM: number; heightM: number; rt60S: number[]; distanceM: number; early: number; late: number; seed: number }
-interface IrEntry { id: string; source: "room" | "file"; room?: Room; name?: string; license?: string; author?: string }
+interface IrEntry { id: string; source: "room" | "file"; room?: Room; name?: string; license?: string; author?: string; origin?: string; category?: string }
 interface View {
   state: string; latencyMs: number; loadPercent: number; inputLevelDb: number; outputLevelDb: number; lastError: string;
   irInfo: string; presets: string; irDir: string; settings: Settings;
@@ -119,6 +122,9 @@ class OmpAudioReverbPanel extends HTMLElement {
   #irKey = "";
   #presetKey = "?";
   #dragging = "";
+  /** Gewählter Kategorienfilter (null = alle) und Datei, deren Angaben gerade geändert werden. */
+  #filter: string | null = null;
+  #editing: IrEntry | null = null;
 
   connectedCallback() {
     this.#base = `/api/v1/nodes/${this.getAttribute("node-id")}`;
@@ -191,7 +197,9 @@ class OmpAudioReverbPanel extends HTMLElement {
         h("div", { class: "box" },
           h("h4", {}, T("rooms")),
           h("div", { class: "mut" }, T("factory")), h("div", { class: "list", id: "factory" }),
-          h("div", { class: "mut" }, T("own")), h("div", { id: "own" }),
+          h("div", { class: "mut" }, T("own")),
+          h("select", { id: "catFilter", onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; this.#filter = v === "*" ? null : v.slice(1); this.#renderOwn(); } }),
+          h("div", { id: "own" }),
           h("div", { class: "row two" }, h("span", {}, T("fade")), h("input", { id: "fade", class: "num", type: "number", min: 0, max: 10, step: 0.5, value: "0" })),
           h("div", { class: "mut" }, T("envelope")), h("canvas", { id: "env", width: 320, height: 60 }),
           h("div", { class: "note", id: "info" }, "")),
@@ -215,14 +223,21 @@ class OmpAudioReverbPanel extends HTMLElement {
           h("div", { class: "item" },
             h("input", { id: "presetName", placeholder: T("presetName"), maxlength: 64 }),
             h("button", { onclick: () => void this.#savePreset() }, T("save"))),
-          h("h4", {}, T("upload")),
-          h("div", { class: "row two" }, h("span", {}, T("file")), h("input", { id: "upFile", type: "file", accept: ".wav,audio/wav" })),
+          ),
+        h("div", { class: "box" },
+          h("h4", { id: "upTitle" }, T("upload")),
+          h("div", { class: "row two", id: "upFileRow" }, h("span", {}, T("file")), h("input", { id: "upFile", type: "file", accept: ".wav,audio/wav" })),
+          h("div", { class: "row two" }, h("span", {}, T("category")), h("input", { id: "upCategory", maxlength: 60, list: "categories" })),
+          h("datalist", { id: "categories" }),
           h("div", { class: "row two" }, h("span", {}, T("license")),
             h("select", { id: "upLicense" }, option("", T("licensePick")), option("own", T("ownRec")), option("CC0-1.0", "CC0 1.0"), option("CC-BY-4.0", "CC BY 4.0"), option("bought", T("bought")), option("unknown", T("unknown")))),
           h("div", { class: "row two" }, h("span", {}, T("author")), h("input", { id: "upAuthor", maxlength: 200 })),
           h("div", { class: "row two" }, h("span", {}, T("origin")), h("input", { id: "upOrigin", maxlength: 500 })),
-          h("button", { onclick: () => void this.#upload() }, T("upload")))),
+          h("div", { class: "btns" },
+            h("button", { id: "upButton", onclick: () => void (this.#editing ? this.#saveDetails() : this.#upload()) }, T("upload")),
+            h("button", { id: "upCancel", onclick: () => this.#edit(null) }, T("cancel"))))),
     );
+    this.#edit(null);
   }
 
   async #poll() {
@@ -275,12 +290,71 @@ class OmpAudioReverbPanel extends HTMLElement {
     const pick = (ir: IrEntry, label: string) =>
       h("button", { "data-ir": ir.id, title: [ir.license, ir.author].filter(Boolean).join(" · "), onclick: () => void this.#pick(ir) }, label);
     this.#el("factory").replaceChildren(...this.#irs.filter((i) => i.source === "room").map((i) => pick(i, T(i.id))));
+    this.#renderOwn();
+    this.#fillRoom();
+  }
+
+  #renderOwn() {
     const files = this.#irs.filter((i) => i.source === "file");
+    const groups = byCategory(files);
+    const names = groups.map(([c]) => c);
+    if (this.#filter !== null && !names.includes(this.#filter)) this.#filter = null;
+    const label = (c: string) => c || T("noCategory");
+    const select = this.#el<HTMLSelectElement>("catFilter");
+    select.replaceChildren(h("option", { value: "*" }, T("allCategories")), ...names.map((c) => h("option", { value: `=${c}` }, label(c))));
+    select.value = this.#filter === null ? "*" : `=${this.#filter}`;
+    select.hidden = names.length < 2;
+    this.#el("categories").replaceChildren(...names.filter(Boolean).map((c) => h("option", { value: c })));
+    const row = (i: IrEntry) =>
+      h("div", { class: "item" },
+        h("button", { "data-ir": i.id, title: [i.license, i.author].filter(Boolean).join(" · "), onclick: () => void this.#pick(i) }, `${i.name || i.id}${i.license ? "" : " (" + T("unknown") + ")"}`),
+        h("span", {}, h("button", { onclick: () => this.#edit(i) }, T("edit")), " ", h("button", { onclick: () => void this.#remove(i.id) }, T("remove"))));
     this.#el("own").replaceChildren(...(files.length
-      ? files.map((i) => h("div", { class: "item" }, pick(i, `${i.name || i.id}${i.license ? "" : " (" + T("unknown") + ")"}`), h("button", { onclick: () => void this.#remove(i.id) }, T("remove"))))
+      ? groups.filter(([c]) => this.#filter === null || c === this.#filter).flatMap(([c, list]) => [
+        ...(names.length > 1 || c ? [h("div", { class: "cat" }, label(c))] : []),
+        ...list.map(row),
+      ])
       : [h("div", { class: "note" }, T("noOwn"))]));
     this.#marks();
-    this.#fillRoom();
+  }
+
+  /** Formular für eine neue Datei (null) oder für die Angaben einer vorhandenen. */
+  #edit(ir: IrEntry | null) {
+    this.#editing = ir;
+    const set = (id: string, v: string) => this.#el<HTMLInputElement>(id).value = v;
+    set("upCategory", ir?.category ?? "");
+    set("upLicense", ir?.license ?? "");
+    set("upAuthor", ir?.author ?? "");
+    set("upOrigin", ir?.origin ?? "");
+    set("upFile", "");
+    this.#el("upTitle").textContent = ir ? T("editing", { n: ir.name || ir.id }) : T("upload");
+    this.#el("upFileRow").hidden = !!ir;
+    this.#el("upButton").textContent = ir ? T("save") : T("upload");
+    this.#el("upCancel").hidden = !ir;
+  }
+
+  /** Angaben aus dem Formular; null (mit Hinweis), wenn die Lizenz fehlt oder unvollständig ist. */
+  #details(): { category: string; license: string; author: string; source: string } | null {
+    const v = (id: string) => this.#el<HTMLInputElement>(id).value.trim();
+    const d = { category: v("upCategory"), license: v("upLicense"), author: v("upAuthor"), source: v("upOrigin") };
+    if (!d.license) return showToast(T("needLicense")), null;
+    if (d.license.startsWith("CC-BY") && (!d.author || !d.source)) return showToast(T("needAuthor")), null;
+    return d;
+  }
+
+  async #saveDetails() {
+    const ir = this.#editing!;
+    const d = this.#details();
+    if (!d) return;
+    const store = await this.#store();
+    if (!store) return showToast(T("noStore", { d: this.#view?.irDir ?? "" }));
+    const meta = { id: ir.id, name: ir.name || ir.id, ...d };
+    const path = store.prefix ? `${store.prefix}/${ir.id}.json` : `${ir.id}.json`;
+    const r = await fetch(`/api/v1/files/upload?${new URLSearchParams({ root: store.id, path, overwrite: "1" })}`, { method: "POST", body: JSON.stringify(meta, null, 2) });
+    if (!r.ok) return showToast(T("uploadFail", { d: (await r.json().catch(() => ({}))).error ?? String(r.status) }));
+    showToast(T("saved", { n: meta.name }));
+    this.#edit(null);
+    await this.#loadList();
   }
 
   #marks() {
@@ -362,11 +436,9 @@ class OmpAudioReverbPanel extends HTMLElement {
 
   async #upload() {
     const file = this.#el<HTMLInputElement>("upFile").files?.[0];
-    const license = this.#el<HTMLSelectElement>("upLicense").value;
-    const author = this.#el<HTMLInputElement>("upAuthor").value.trim();
-    const source = this.#el<HTMLInputElement>("upOrigin").value.trim();
-    if (!file || !license) return showToast(T("needLicense"));
-    if (license.startsWith("CC-BY") && (!author || !source)) return showToast(T("needAuthor"));
+    if (!file) return showToast(T("needLicense"));
+    const details = this.#details();
+    if (!details) return;
     const store = await this.#store();
     if (!store) return showToast(T("noStore", { d: this.#view?.irDir ?? "" }));
     const id = fileId(file.name);
@@ -383,10 +455,10 @@ class OmpAudioReverbPanel extends HTMLElement {
     };
     try {
       await put(`${id}.wav`, file);
-      const meta = { id, name: file.name.replace(/\.wav$/i, ""), license, author, source };
+      const meta = { id, name: file.name.replace(/\.wav$/i, ""), ...details };
       await put(`${id}.json`, new Blob([JSON.stringify(meta, null, 2)], { type: "application/json" }));
       showToast(T("uploaded", { n: meta.name }));
-      this.#el<HTMLInputElement>("upFile").value = "";
+      this.#edit(null);
     } catch (e) {
       showToast(T("uploadFail", { d: (e as Error).message }));
     }

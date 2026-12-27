@@ -295,6 +295,24 @@
     "domain": "core"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/restart",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/restart",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/restart/plan",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/admin/restore",
     "auth": "verb:Admin",

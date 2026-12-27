@@ -186,3 +186,15 @@ Deno.test("Einrasten: nahe Kanten rasten ein, ferne nicht", () => {
   const sized = snapResize({ x: 402, y: 0, width: 1190, height: 295 }, other, 1600, 900);
   if (sized.width !== 1198 || sized.height !== 300) throw new Error(JSON.stringify(sized));
 });
+
+Deno.test("Radio-Platz: Automation links, Mischer rechts, beide in voller Höhe", () => {
+  const r = computeStudioLayout([tileKind("omp-radio-automation-panel"), tileKind("omp-audio-mixer-panel"), tileKind("omp-gpio-panel")], 1600, 900);
+  if (!(r[0]!.x === 0 && r[0]!.height === 900 && r[0]!.width > r[1]!.width)) throw new Error(JSON.stringify(r));
+  if (!(r[1]!.x > r[0]!.width && r[1]!.height === 900 && r[2]!.x > r[1]!.x)) throw new Error(JSON.stringify(r));
+});
+
+Deno.test("Mehrkanal-Platz: die Übersicht oben groß, die Mischer darunter", () => {
+  const kinds = [tileKind("omp-channel-desk-panel"), tileKind("omp-video-mixer-me-panel"), tileKind("omp-audio-mixer-panel")];
+  const r = computeStudioLayout(kinds, 1600, 900);
+  if (!(r[0]!.y === 0 && r[0]!.width === 1600 && r[0]!.height > 480 && r[1]!.y > 480 && r[2]!.y === r[1]!.y)) throw new Error(JSON.stringify(r));
+});

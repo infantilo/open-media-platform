@@ -157,7 +157,7 @@ Zwischen den beteiligten Rechnern (nicht ins Internet!) freigeben:
 | MXL-Fabrics (Rechner ↔ Rechner) | frei wählbar, TCP oder RDMA (`OMP_FABRICS_PROVIDER`) | Sender/Empfänger-Gateway |
 | **ST 2110 / AES67** | UDP, Ports und Multicast-Gruppen aus den Parametern des Gateways (`OMP_2110_GATEWAY_*`, `OMP_AES67_GATEWAY_*`); PTP: UDP 319/320 | Netz muss Multicast/IGMP und ggf. PTP erlauben |
 | **SRT** | UDP, vom Anwender je Gateway gewählt | |
-| **WebRTC-Gateway** (Handy) | TCP: HTTPS **9443** (Kamera) / **9444** (Monitor); **UDP**: fester ICE-Port per `OMP_WEBRTC_ICE_PORT`, öffentliche Adresse per `OMP_WEBRTC_PUBLIC_IP` | Handy im selben WLAN: nichts weiter nötig. Handy übers Internet: beide Ports am Router weiterleiten und beide Variablen setzen. Zugang nur mit Einladungs-Token. |
+| **WebRTC-Gateway** (Handy) | TCP: HTTPS **9443** (Kamera) / **9444** (Monitor); **UDP**: ICE-Ports per `OMP_WEBRTC_ICE_PORTS` (ein Port je Zuschauer), öffentliche Adresse per `OMP_WEBRTC_PUBLIC_IP` | Handy im selben WLAN: nichts weiter nötig. Handy übers Internet: beide Ports am Router weiterleiten und beide Variablen setzen. Zugang nur mit Einladungs-Token. |
 
 ### Firewall-Beispiele (nur wenn du eine aktive Firewall hast)
 
@@ -179,8 +179,8 @@ Fremdfunktionen) stehen erst darin, wenn die Nodes laufen: **nach dem Starten er
 
 **Handy als Kamera oder Monitor**, Schritt für Schritt (die Nodes bringen HTTPS selbst mit, ein Zusatzprogramm ist nicht nötig):
 
-1. Im Node-Katalog „WebRTC Gateway“ (Kamera bzw. Monitor) starten und im Startdialog **`OMP_WEBRTC_ICE_PORT`** fest setzen
-   (z. B. 9450 Kamera, 9452 Monitor). Sonst sind die UDP-Ports zufällig und nicht freischaltbar.
+1. Im Node-Katalog „WebRTC Gateway“ (Kamera bzw. Monitor) starten und im Startdialog **`OMP_WEBRTC_ICE_PORTS`** setzen
+   (z. B. 9450 Kamera, 9452-9460 Monitor). Sonst sind die UDP-Ports zufällig und nicht freischaltbar.
 2. Freischalten (Handy ↔ Rechner): **TCP 9443** (Kamera) bzw. **TCP 9444** (Monitor) und den gewählten **UDP-Port**.
    `make ports` zeigt die tatsächlich benutzten; läuft eine zweite Instanz, weicht deren HTTPS-Port aus.
 3. Im Panel der Instanz eine Einladung anlegen. Die Basis-URL ist mit `https://…` vorbelegt; steht dort eine Adresse, die
@@ -190,6 +190,17 @@ Fremdfunktionen) stehen erst darin, wenn die Nodes laufen: **nach dem Starten er
 Handy über das Internet: beide Ports am Router weiterleiten und zusätzlich `OMP_WEBRTC_PUBLIC_IP` setzen.
 Intercom-Sprechstellen: **TCP 9445** und der Bereich `OMP_WEBRTC_ICE_PORTS` (z. B. `9460-9490`).
 Einzelheiten: `docs/BENUTZERHANDBUCH.md`, WebRTC-Gateway.
+
+**Kommentarplätze und andere Gäste von außen** (Benutzerhandbuch, „Kommentarplatz“):
+
+* **Zertifikat:** Ein selbst signiertes reicht nur im eigenen Haus. Für externe Gäste ein vertrauenswürdiges Zertifikat
+  für den Rechnernamen als `<name>.crt`/`<name>.key` in das Verzeichnis `OMP_HTTPS_CERT_DIR` legen (oder einen
+  Reverse-Proxy davor setzen) und den Gästen Links mit diesem Namen geben.
+* **Ports:** TCP 9444 (Bild) und 9445 (Ton), UDP die Bereiche `OMP_WEBRTC_ICE_PORTS` beider Nodes; hinter NAT zusätzlich
+  `OMP_WEBRTC_PUBLIC_IP`.
+* **TURN** (nur für Netze, die UDP sperren): z. B. coturn mit `use-auth-secret` und `static-auth-secret=<Geheimnis>`,
+  TLS auf Port 443; in den Node-Optionen von Intercom und Gateway `OMP_TURN_URLS`
+  (`turns:turn.example.org:443?transport=tcp`) und `OMP_TURN_SECRET`. Über ein Relais steigt die Verzögerung.
 
 ## 4b. Zusatzfunktionen
 

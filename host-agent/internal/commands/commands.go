@@ -79,7 +79,7 @@ var allowedExtraEnvKeys = map[string]bool{
 	// Latenzausgleich eines Workflows (Kap. 129): Ja/Nein und eine Zahl in ms, kein Pfad.
 	"OMP_SYNC_ALIGN":     true,
 	"OMP_SYNC_OUTPUT_MS": true,
-	"OMP_ROLE_SEED": true, // Bug 2026-08-10: stabile node_id/device_id über einen Workflow-Neustart hinweg, s. workflows/state.go withRoleSeed
+	"OMP_ROLE_SEED":      true, // Bug 2026-08-10: stabile node_id/device_id über einen Workflow-Neustart hinweg, s. workflows/state.go withRoleSeed
 	// D13-Fix (2026-08-20): Role.RequiredIOPort (workflows/ioports.go
 	// ioPortExtraEnv) reicht den geclaimten physischen Port an die
 	// Instanz weiter — auf einem lokal (Orchestrator-Prozess selbst)
@@ -103,7 +103,8 @@ var allowedExtraEnvKeys = map[string]bool{
 	"OMP_RESUME_MS":          true,
 	"OMP_REFILL_PERMILLE":    true,
 	"OMP_RADIO_TARGET_LABEL": true, "OMP_STUDIO_MIXER_LABEL": true, "OMP_STUDIO_GPIO_LABEL": true, "OMP_GPIO_INPUTS": true, "OMP_GPIO_OUTPUTS": true, // Radio-Moderationsplatz (Kap. 89)
-	"OMP_FAILOVER_VIDEO": true, "OMP_FAILOVER_PROFILE": true, "OMP_FAILOVER_WIDTH": true, "OMP_FAILOVER_HEIGHT": true, "OMP_FAILOVER_FPS": true, "OMP_FAILOVER_CLIP": true, "OMP_FAILOVER_STILL": true, // Havarieumschalter
+	"OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES": true,                                                                                                                                                                         // Mischer: reine Ton-Rollen selbst auf Kanäle legen
+	"OMP_FAILOVER_VIDEO":               true, "OMP_FAILOVER_PROFILE": true, "OMP_FAILOVER_WIDTH": true, "OMP_FAILOVER_HEIGHT": true, "OMP_FAILOVER_FPS": true, "OMP_FAILOVER_CLIP": true, "OMP_FAILOVER_STILL": true, // Havarieumschalter
 	// Hauptkontrollraum (Kapitel 106.10, modules/mcr RoleEnvHook): Startumgebung der Leitungs-Nodes aus der Datenbank.
 	"OMP_HOUSE_FORMAT": true, "OMP_NORMALIZE_MODE": true, "OMP_AUDIO_MAP": true,
 	"OMP_CONTRIB_URI": true, "OMP_CONTRIB_MODE": true, "OMP_CONTRIB_LATENCY_MS": true, "OMP_CONTRIB_STREAMID": true, "OMP_CONTRIB_AUDIO_PIDS": true,
@@ -392,6 +393,12 @@ func (e *Executor) Handle(req Request) Response {
 		return e.update(req)
 	case "software":
 		return e.software()
+	case "agent-info":
+		return e.agentInfo()
+	case "restart-agent":
+		return e.restartAgent()
+	case "reboot":
+		return e.reboot()
 	case "catalog-trust", "catalog-install", "catalog-remove", "catalog-list":
 		return e.handleMicroservice(req)
 	case "mxl-heads":

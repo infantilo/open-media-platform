@@ -389,6 +389,44 @@ var de = {
   "hosts.995111": "+ Neuen Host hinzuf\xFCgen",
   "hosts.remove": "Entfernen",
   "hosts.maintOn": "Wartung",
+  "restart.button": "Neu starten\u2026",
+  "restart.titleHost": "Host \u201E{p0}\u201C neu starten",
+  "restart.titleOrch": "Orchestrator neu starten",
+  "restart.member": "Cluster-Mitglied:",
+  "restart.leader": "f\xFChrend",
+  "restart.modeAgent": "Nur den Host-Agent-Dienst",
+  "restart.modeReboot": "Den ganzen Rechner (Reboot)",
+  "restart.checking": "Auswirkungen werden gepr\xFCft \u2026",
+  "restart.accept": "Ich nehme die Unterbrechung in Kauf.",
+  "restart.cancel": "Abbrechen",
+  "restart.go": "Neu starten",
+  "restart.started": "Neustart eingeleitet.",
+  "restart.startedRollout": "Geordneter Neustart gestartet. Fortschritt: Admin \u2192 System-Update.",
+  "restart.roles": "Werden vorher auf andere Hosts umgezogen:",
+  "restart.instances": "Ziehen nicht automatisch um und werden unterbrochen:",
+  "restart.lastBlocked": "Beim letzten Versuch lie\xDF sich nicht umziehen:",
+  "restart.blocked.noSupervisor": "Nicht m\xF6glich: F\xFCr diesen Orchestrator ist kein Supervisor eingerichtet, der ihn wieder starten k\xF6nnte.",
+  "restart.blocked.agentUnreachable": "Nicht m\xF6glich: Der Host-Agent antwortet nicht oder ist zu alt f\xFCr diese Funktion (erst aktualisieren).",
+  "restart.blocked.notAllowed": "Nicht m\xF6glich: Der Host-Agent l\xE4uft nicht als systemd-Dienst und darf den Rechner nicht neu starten.",
+  "restart.note.transferLeader": "Dieses Mitglied f\xFChrt gerade. Die F\xFChrung wird zuerst an ein gesundes Mitglied \xFCbergeben.",
+  "restart.note.failover": "Geordneter Neustart: Die \xFCbrigen Mitglieder behalten die Mehrheit, die Steuerung bleibt verf\xFCgbar. Vorher wird gepr\xFCft, ob alle gesund sind.",
+  "restart.note.single": "Es gibt nur diesen einen Orchestrator. Es gibt keinen Ersatz, der \xFCbernehmen k\xF6nnte.",
+  "restart.note.twoMembers": "Bei zwei Mitgliedern gibt es w\xE4hrend des Neustarts keine Mehrheit. F\xFCr einen Neustart ohne Ausfall sind drei n\xF6tig.",
+  "restart.note.outageUi": "F\xFCr etwa eine Minute: keine Oberfl\xE4che, keine Bedienpanels, keine API.",
+  "restart.note.outageControl": "In dieser Zeit kein automatisches Failover, keine Zeitpl\xE4ne und keine Trigger. F\xE4llige Zeitpunkte in dem Fenster bitte vorher pr\xFCfen.",
+  "restart.note.mediaContinues": "Laufende Nodes und ihre Signale laufen weiter und werden danach wieder \xFCbernommen.",
+  "restart.note.sameMachine": "Achtung: Auf diesem Rechner l\xE4uft auch der Orchestrator. Ein Reboot trennt die Oberfl\xE4che; bei einem einzelnen Orchestrator bleibt der Host danach im Wartungsmodus und ist von Hand freizugeben.",
+  "restart.note.alreadyMaintenance": "Der Host ist bereits im Wartungsmodus und bleibt es nach dem Neustart.",
+  "restart.note.noReboot": "Reboot nicht freigegeben: Dem Host-Agent fehlt die polkit-Regel (siehe Handbuch).",
+  "restart.note.rolesMove": "Der Host geht in den Wartungsmodus; Workflow-Rollen ziehen nacheinander um. Geht eine nicht umzuziehen, h\xE4lt der Ablauf vor dem Neustart an.",
+  "restart.note.noOtherHost": "Es ist kein weiterer Host online. Ein Umzug geht h\xF6chstens auf den Orchestrator-Rechner.",
+  "restart.note.instancesInterrupted": "Einzelne Instanzen bleiben auf dem Host. Sie fallen beim Neustart aus; wer sie behalten will, verschiebt sie vorher \xFCber den Wartungsmodus.",
+  "restart.note.empty": "Auf dem Host l\xE4uft nichts. Es wird nichts unterbrochen.",
+  "restart.state.draining": "Neustart: Rollen werden umgezogen",
+  "restart.state.blocked": "Neustart angehalten: nicht alles umziehbar, \u201ENeu starten\u2026\u201C erneut w\xE4hlen",
+  "restart.state.restarting": "Neustart wird ausgel\xF6st",
+  "restart.state.returning": "Neustart: warte auf R\xFCckkehr",
+  "restart.state.failed": "Neustart fehlgeschlagen",
   "hosts.maintOff": "Wartung beenden",
   "hosts.maintConfirm": "Host {p0} in den Wartungsmodus versetzen? Er bekommt keine neue Last, alle Workflow-Rollen werden ausfallfrei (Make-before-break) auf andere Hosts umgezogen. Eigenst\xE4ndige Instanzen bleiben stehen und werden gemeldet.",
   "hosts.maintEvacuating": "Wartung: wird geleert ({p0}/{p1})",
@@ -2968,6 +3006,8 @@ var de = {
   "app.menu.devices": "Ger\xE4te",
   "app.menu.devices.title": "Stream Deck und MIDI-Pulte",
   "app.menu.support": "Support",
+  "app.tabs.left": "Reiter nach links bl\xE4ttern",
+  "app.tabs.right": "Reiter nach rechts bl\xE4ttern",
   "app.menu.support.title": "Marker setzen und Einfrieren",
   "tl.mark": "\u2691 Marker",
   "tl.mark.title": "Problem jetzt markieren: setzt einen Marker auf die Zeitleiste, damit der Support diese Minute findet",
@@ -4705,6 +4745,44 @@ var en = {
   "hosts.995111": "+ Add new host",
   "hosts.remove": "Remove",
   "hosts.maintOn": "Maintenance",
+  "restart.button": "Restart\u2026",
+  "restart.titleHost": "Restart host \u201C{p0}\u201D",
+  "restart.titleOrch": "Restart orchestrator",
+  "restart.member": "Cluster member:",
+  "restart.leader": "leader",
+  "restart.modeAgent": "Host agent service only",
+  "restart.modeReboot": "The whole machine (reboot)",
+  "restart.checking": "Checking the impact \u2026",
+  "restart.accept": "I accept the interruption.",
+  "restart.cancel": "Cancel",
+  "restart.go": "Restart",
+  "restart.started": "Restart initiated.",
+  "restart.startedRollout": "Orderly restart started. Progress: Admin \u2192 System update.",
+  "restart.roles": "Will be moved to other hosts first:",
+  "restart.instances": "Are not moved automatically and will be interrupted:",
+  "restart.lastBlocked": "Could not be moved on the last attempt:",
+  "restart.blocked.noSupervisor": "Not possible: no supervisor is configured that could start this orchestrator again.",
+  "restart.blocked.agentUnreachable": "Not possible: the host agent does not answer or is too old for this function (update it first).",
+  "restart.blocked.notAllowed": "Not possible: the host agent does not run as a systemd service and may not reboot the machine.",
+  "restart.note.transferLeader": "This member is the leader. Leadership is handed to a healthy member first.",
+  "restart.note.failover": "Orderly restart: the other members keep the majority, control stays available. All members are checked for health first.",
+  "restart.note.single": "This is the only orchestrator. There is no standby that could take over.",
+  "restart.note.twoMembers": "With two members there is no majority during the restart. A restart without outage needs three.",
+  "restart.note.outageUi": "For about a minute: no user interface, no control panels, no API.",
+  "restart.note.outageControl": "During that time there is no automatic failover, no schedules and no triggers. Check for events due in that window first.",
+  "restart.note.mediaContinues": "Running nodes and their signals keep running and are picked up again afterwards.",
+  "restart.note.sameMachine": "Note: the orchestrator runs on this machine too. A reboot disconnects the user interface; with a single orchestrator the host stays in maintenance mode afterwards and has to be released by hand.",
+  "restart.note.alreadyMaintenance": "The host is already in maintenance mode and stays in it after the restart.",
+  "restart.note.noReboot": "Reboot not allowed: the host agent lacks the polkit rule (see manual).",
+  "restart.note.rolesMove": "The host enters maintenance mode; workflow roles are moved one by one. If one cannot be moved, the process stops before the restart.",
+  "restart.note.noOtherHost": "No other host is online. Roles can at most move to the orchestrator machine.",
+  "restart.note.instancesInterrupted": "Standalone instances stay on the host. They go down with the restart; to keep them, move them first using maintenance mode.",
+  "restart.note.empty": "Nothing runs on this host. Nothing gets interrupted.",
+  "restart.state.draining": "Restart: moving roles",
+  "restart.state.blocked": "Restart stopped: not everything could be moved, choose \u201CRestart\u2026\u201D again",
+  "restart.state.restarting": "Triggering restart",
+  "restart.state.returning": "Restarting: waiting for return",
+  "restart.state.failed": "Restart failed",
   "hosts.maintOff": "End maintenance",
   "hosts.maintConfirm": "Put host {p0} into maintenance mode? It gets no new load and all workflow roles are moved to other hosts without interruption (make-before-break). Standalone instances stay and are reported.",
   "hosts.maintEvacuating": "Maintenance: draining ({p0}/{p1})",
@@ -7284,6 +7362,8 @@ var en = {
   "app.menu.devices": "Devices",
   "app.menu.devices.title": "Stream Deck and MIDI desks",
   "app.menu.support": "Support",
+  "app.tabs.left": "Scroll tabs left",
+  "app.tabs.right": "Scroll tabs right",
   "app.menu.support.title": "Set marker and freeze",
   "tl.mark": "\u2691 Marker",
   "tl.mark.title": "Mark a problem now: puts a marker on the timeline so support can find this minute",
@@ -8892,6 +8972,19 @@ function fileId(name) {
   const id = name.replace(/\.wav$/i, "").toLowerCase().replaceAll("\xE4", "ae").replaceAll("\xF6", "oe").replaceAll("\xFC", "ue").replaceAll("\xDF", "ss").replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
   return id || "ir";
 }
+function byCategory(items) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const i of items) {
+    const c = (i.category ?? "").trim();
+    groups.set(c, [
+      ...groups.get(c) ?? [],
+      i
+    ]);
+  }
+  return [
+    ...groups
+  ].sort(([a], [b]) => a === "" ? 1 : b === "" ? -1 : a.localeCompare(b));
+}
 
 // ui/modules/reverb/panel.ts
 var D = {
@@ -8938,6 +9031,13 @@ var D = {
     seed: "Variante",
     apply: "Anwenden",
     upload: "Datei hochladen",
+    category: "Kategorie",
+    noCategory: "Ohne Kategorie",
+    allCategories: "Alle Kategorien",
+    edit: "Bearbeiten",
+    editing: "Angaben \xE4ndern: {n}",
+    cancel: "Abbrechen",
+    saved: "Gespeichert: {n}",
     file: "WAV-Datei",
     license: "Lizenz",
     licensePick: "Lizenz w\xE4hlen \u2026",
@@ -9017,6 +9117,13 @@ var D = {
     seed: "Variant",
     apply: "Apply",
     upload: "Upload a file",
+    category: "Category",
+    noCategory: "No category",
+    allCategories: "All categories",
+    edit: "Edit",
+    editing: "Change details: {n}",
+    cancel: "Cancel",
+    saved: "Saved: {n}",
     file: "WAV file",
     license: "License",
     licensePick: "Choose a license \u2026",
@@ -9103,6 +9210,9 @@ var STYLE = `
   .mut { color: var(--mut); }
   .note { min-height: 16px; color: var(--mut); font-size: 11px; margin: 4px 0; }
   canvas { width: 100%; height: 60px; background: var(--bg); border: 1px solid var(--bd); display: block; }
+  .cat { margin: 6px 0 2px; color: var(--mut); font-size: 11px; border-bottom: 1px solid var(--bd); }
+  #catFilter { width: 100%; margin: 2px 0; }
+  .btns { display: flex; gap: 6px; margin-top: 4px; }
   .item { display: flex; gap: 6px; align-items: center; justify-content: space-between; min-height: 28px; }
 `;
 var SLIDERS = [
@@ -9165,6 +9275,9 @@ var OmpAudioReverbPanel = class extends HTMLElement {
   #irKey = "";
   #presetKey = "?";
   #dragging = "";
+  /** Gewählter Kategorienfilter (null = alle) und Datei, deren Angaben gerade geändert werden. */
+  #filter = null;
+  #editing = null;
   connectedCallback() {
     this.#base = `/api/v1/nodes/${this.getAttribute("node-id")}`;
     this.#root = this.shadowRoot ?? this.attachShadow({
@@ -9294,7 +9407,14 @@ var OmpAudioReverbPanel = class extends HTMLElement {
       id: "factory"
     }), h("div", {
       class: "mut"
-    }, T("own")), h("div", {
+    }, T("own")), h("select", {
+      id: "catFilter",
+      onchange: (e) => {
+        const v = e.target.value;
+        this.#filter = v === "*" ? null : v.slice(1);
+        this.#renderOwn();
+      }
+    }), h("div", {
       id: "own"
     }), h("div", {
       class: "row two"
@@ -9344,13 +9464,26 @@ var OmpAudioReverbPanel = class extends HTMLElement {
       maxlength: 64
     }), h("button", {
       onclick: () => void this.#savePreset()
-    }, T("save"))), h("h4", {}, T("upload")), h("div", {
-      class: "row two"
+    }, T("save")))), h("div", {
+      class: "box"
+    }, h("h4", {
+      id: "upTitle"
+    }, T("upload")), h("div", {
+      class: "row two",
+      id: "upFileRow"
     }, h("span", {}, T("file")), h("input", {
       id: "upFile",
       type: "file",
       accept: ".wav,audio/wav"
     })), h("div", {
+      class: "row two"
+    }, h("span", {}, T("category")), h("input", {
+      id: "upCategory",
+      maxlength: 60,
+      list: "categories"
+    })), h("datalist", {
+      id: "categories"
+    }), h("div", {
       class: "row two"
     }, h("span", {}, T("license")), h("select", {
       id: "upLicense"
@@ -9364,9 +9497,16 @@ var OmpAudioReverbPanel = class extends HTMLElement {
     }, h("span", {}, T("origin")), h("input", {
       id: "upOrigin",
       maxlength: 500
-    })), h("button", {
-      onclick: () => void this.#upload()
-    }, T("upload")))));
+    })), h("div", {
+      class: "btns"
+    }, h("button", {
+      id: "upButton",
+      onclick: () => void (this.#editing ? this.#saveDetails() : this.#upload())
+    }, T("upload")), h("button", {
+      id: "upCancel",
+      onclick: () => this.#edit(null)
+    }, T("cancel"))))));
+    this.#edit(null);
   }
   async #poll() {
     let view;
@@ -9427,18 +9567,113 @@ var OmpAudioReverbPanel = class extends HTMLElement {
       onclick: () => void this.#pick(ir)
     }, label);
     this.#el("factory").replaceChildren(...this.#irs.filter((i) => i.source === "room").map((i) => pick(i, T(i.id))));
+    this.#renderOwn();
+    this.#fillRoom();
+  }
+  #renderOwn() {
     const files = this.#irs.filter((i) => i.source === "file");
-    this.#el("own").replaceChildren(...files.length ? files.map((i) => h("div", {
+    const groups = byCategory(files);
+    const names = groups.map(([c]) => c);
+    if (this.#filter !== null && !names.includes(this.#filter)) this.#filter = null;
+    const label = (c) => c || T("noCategory");
+    const select = this.#el("catFilter");
+    select.replaceChildren(h("option", {
+      value: "*"
+    }, T("allCategories")), ...names.map((c) => h("option", {
+      value: `=${c}`
+    }, label(c))));
+    select.value = this.#filter === null ? "*" : `=${this.#filter}`;
+    select.hidden = names.length < 2;
+    this.#el("categories").replaceChildren(...names.filter(Boolean).map((c) => h("option", {
+      value: c
+    })));
+    const row = (i) => h("div", {
       class: "item"
-    }, pick(i, `${i.name || i.id}${i.license ? "" : " (" + T("unknown") + ")"}`), h("button", {
+    }, h("button", {
+      "data-ir": i.id,
+      title: [
+        i.license,
+        i.author
+      ].filter(Boolean).join(" \xB7 "),
+      onclick: () => void this.#pick(i)
+    }, `${i.name || i.id}${i.license ? "" : " (" + T("unknown") + ")"}`), h("span", {}, h("button", {
+      onclick: () => this.#edit(i)
+    }, T("edit")), " ", h("button", {
       onclick: () => void this.#remove(i.id)
-    }, T("remove")))) : [
+    }, T("remove"))));
+    this.#el("own").replaceChildren(...files.length ? groups.filter(([c]) => this.#filter === null || c === this.#filter).flatMap(([c, list]) => [
+      ...names.length > 1 || c ? [
+        h("div", {
+          class: "cat"
+        }, label(c))
+      ] : [],
+      ...list.map(row)
+    ]) : [
       h("div", {
         class: "note"
       }, T("noOwn"))
     ]);
     this.#marks();
-    this.#fillRoom();
+  }
+  /** Formular für eine neue Datei (null) oder für die Angaben einer vorhandenen. */
+  #edit(ir) {
+    this.#editing = ir;
+    const set = (id, v) => this.#el(id).value = v;
+    set("upCategory", ir?.category ?? "");
+    set("upLicense", ir?.license ?? "");
+    set("upAuthor", ir?.author ?? "");
+    set("upOrigin", ir?.origin ?? "");
+    set("upFile", "");
+    this.#el("upTitle").textContent = ir ? T("editing", {
+      n: ir.name || ir.id
+    }) : T("upload");
+    this.#el("upFileRow").hidden = !!ir;
+    this.#el("upButton").textContent = ir ? T("save") : T("upload");
+    this.#el("upCancel").hidden = !ir;
+  }
+  /** Angaben aus dem Formular; null (mit Hinweis), wenn die Lizenz fehlt oder unvollständig ist. */
+  #details() {
+    const v = (id) => this.#el(id).value.trim();
+    const d = {
+      category: v("upCategory"),
+      license: v("upLicense"),
+      author: v("upAuthor"),
+      source: v("upOrigin")
+    };
+    if (!d.license) return showToast(T("needLicense")), null;
+    if (d.license.startsWith("CC-BY") && (!d.author || !d.source)) return showToast(T("needAuthor")), null;
+    return d;
+  }
+  async #saveDetails() {
+    const ir = this.#editing;
+    const d = this.#details();
+    if (!d) return;
+    const store = await this.#store();
+    if (!store) return showToast(T("noStore", {
+      d: this.#view?.irDir ?? ""
+    }));
+    const meta = {
+      id: ir.id,
+      name: ir.name || ir.id,
+      ...d
+    };
+    const path = store.prefix ? `${store.prefix}/${ir.id}.json` : `${ir.id}.json`;
+    const r = await fetch(`/api/v1/files/upload?${new URLSearchParams({
+      root: store.id,
+      path,
+      overwrite: "1"
+    })}`, {
+      method: "POST",
+      body: JSON.stringify(meta, null, 2)
+    });
+    if (!r.ok) return showToast(T("uploadFail", {
+      d: (await r.json().catch(() => ({}))).error ?? String(r.status)
+    }));
+    showToast(T("saved", {
+      n: meta.name
+    }));
+    this.#edit(null);
+    await this.#loadList();
   }
   #marks() {
     const ir = this.#view?.settings.ir;
@@ -9557,11 +9792,9 @@ var OmpAudioReverbPanel = class extends HTMLElement {
   }
   async #upload() {
     const file = this.#el("upFile").files?.[0];
-    const license = this.#el("upLicense").value;
-    const author = this.#el("upAuthor").value.trim();
-    const source = this.#el("upOrigin").value.trim();
-    if (!file || !license) return showToast(T("needLicense"));
-    if (license.startsWith("CC-BY") && (!author || !source)) return showToast(T("needAuthor"));
+    if (!file) return showToast(T("needLicense"));
+    const details = this.#details();
+    if (!details) return;
     const store = await this.#store();
     if (!store) return showToast(T("noStore", {
       d: this.#view?.irDir ?? ""
@@ -9596,9 +9829,7 @@ var OmpAudioReverbPanel = class extends HTMLElement {
       const meta = {
         id,
         name: file.name.replace(/\.wav$/i, ""),
-        license,
-        author,
-        source
+        ...details
       };
       await put(`${id}.json`, new Blob([
         JSON.stringify(meta, null, 2)
@@ -9608,7 +9839,7 @@ var OmpAudioReverbPanel = class extends HTMLElement {
       showToast(T("uploaded", {
         n: meta.name
       }));
-      this.#el("upFile").value = "";
+      this.#edit(null);
     } catch (e) {
       showToast(T("uploadFail", {
         d: e.message

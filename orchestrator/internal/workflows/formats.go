@@ -133,8 +133,10 @@ var allowedRoleEnv = map[string][]string{
 	"OMP_RADIO_TARGET_LABEL": nil,
 	"OMP_STUDIO_MIXER_LABEL": nil,
 	"OMP_STUDIO_GPIO_LABEL":  nil,
-	"OMP_GPIO_INPUTS":        nil,
-	"OMP_GPIO_OUTPUTS":       nil,
+	// Mischer: reine Ton-Rollen, die beim Start selbst auf einen offenen Kanal gelegt werden.
+	"OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES": nil,
+	"OMP_GPIO_INPUTS":                  nil,
+	"OMP_GPIO_OUTPUTS":                 nil,
 	// Havarieumschalter (Kapitel 89): Fernsehbetrieb, Ausgangsformat, Notclip, Standbild
 	"OMP_FAILOVER_VIDEO": {"0", "1"},
 	// Kapitel 109 Stufe B: Regelsatz des Umschalters ("redundancy" = Redundanzpaar für Mischer-Primär/-Standby).

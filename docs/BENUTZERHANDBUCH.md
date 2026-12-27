@@ -90,6 +90,8 @@ Hintergrund siehe [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 - **Automatische Untertitel** nachrüsten: `make subtitles`, dann `deploy/subtitle-asr/import.sh` (§4b).
 - **Variablen und Zertifikate:** `deploy/dev/omp.env`; Anleitung `docs/betrieb/ABSICHERN.md`.
 
+Eigene Handbücher für fertige Arbeitsplätze: [Radio-Moderationsplatz](HANDBUCH-RADIOPLATZ.md) · [Fernseh-Mehrkanalplatz](HANDBUCH-FERNSEHPLATZ.md).
+
 ## 1. Anmelden
 
 Beim Öffnen von `http://localhost:8000` (bzw. der URL, unter der der
@@ -193,7 +195,7 @@ Nimmt ein Empfänger eine Quelle nicht an (falsches Format), ist die Leitung rot
 
 **„n verloren/min“** an einer Leitung bedeutet: Der Empfänger hat in der letzten Minute so viele Bilder oder Tonblöcke nicht bekommen oder nicht weitergeben können, auch wenn die Quelle selbst läuft. Alle Zähler je Ein- und Ausgang stehen unter `/metrics` (`omp_port_…`) und in `GET /api/v1/diag/flows`.
 
-Braucht ein Node für die Bearbeitung eines Bildes wiederholt länger als eine Bildperiode, steht an seiner Kachel **„Rechenzeit über dem Budget“** (gemessen bei Nodes mit eigener Bildbearbeitung, z. B. virtuelles Studio). Werte unter `omp_work_ms` in `/metrics`.
+Braucht ein Node für die Bearbeitung eines Bildes wiederholt länger als eine Bildperiode, steht an seiner Kachel **„Rechenzeit über dem Budget“** (gemessen bei Nodes mit eigener Bildbearbeitung, z. B. virtuelles Studio). Werte unter `omp_work_ms` in `/metrics`. Bei Tonbearbeitung (z. B. Raumhall) fängt der Puffer einzelne langsame Blöcke auf: gemeldet wird erst bei Ausreißern über 20 ms oder wenn der Block dauerhaft nicht in 10 ms passt.
 
 **Recorder:** Fehlte während einer Aufnahme etwas beim Lesen der Quellen, liegt neben der Datei `<Name>.gaps.json` (Zeitpunkt ab Aufnahmebeginn, Eingang, Anzahl Bilder/Tonblöcke), und beim Stopp erscheint ein Hinweis. Ohne Lücke entsteht keine Datei.
 
@@ -1643,6 +1645,8 @@ Kommt der Ablauf aus einer **Fremdliste**, kennt der Parallelkanal nur die Zeite
 
 **Radio: Sendebetrieb (Radio-Automation).** Das Bedienfeld der Radio-Automation (Node *Radio-Automation*, Ziel ist der *Segue-Player*) zeigt im Reiter *Sendebetrieb* die Uhr, die geladene Sendung und die **Playlist**: je Zeile Startzeit, Art (Titel, Jingle, Gesprochenes), Dateiname, die Marken *Intro* und *Outro* (Segue-Punkt) und die Dauer; die nächste Zeile ist grün markiert („bereit“). Rechts stehen *Start*, *Stopp*, *Laden*, *Cue*, *Reset*, *Übergang*, die Hilfsfenster *Navigator*, *Bearbeiten*, *Planung*, *Modtext*, *Teleprompter* und *Protokoll* sowie der Vorhörbereich (PFL) und die frei belegbaren *Hotkeys*. Unten laufen die beiden Abspielkarten **M1** und **M2** (jeweils mit Wellenform und Restzeit) und in der Mitte der Zähler „Nächstes in …“. Die weiteren Reiter: *Planung* (Sendungen vorbereiten und importieren), *Playlist*, *Übergänge* (Übergangs-Editor mit Wellenformen und verschiebbaren Marken), *Moderation* (Moderationskarten und Notizen zur Sendung) und *Protokoll* (As-Run). Die Automation plant aus den Marken die Übergänge (Titel→Titel als Kreuzblende am Segue-Punkt, Jingle über dem Ausklang) und schickt die Stimmen mit Vorlauf (Standard 30 s) an den Segue-Player. Eine fertige Vorlage mit allen Radio-Nodes ist der Workflow *Radio-Moderationsplatz* (`docs/examples/workflow-radio-moderationsplatz.json`).
 
+**Ton am Moderationsplatz.** Zum Platz gehören ein **Mikrofon** (Node *WebRTC Gateway (Phone Camera)*: im Panel einen Einladungslink erzeugen und auf dem Handy oder im Browser öffnen) und ein **Audio Monitor**, der die Programmsumme des Mischers abhört. Der Mischer legt beim Start je einen Kanal für den Segue-Player (offen) und das Mikrofon (stumm) an. Welche reinen Ton-Rollen er selbst anlegt, steht in der Rollen-Einstellung `OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES` (Rollennamen, durch Komma getrennt). Ein Kanal ohne Quelle spielt einen Prüfton: solche Kanäle entfernen oder stumm schalten.
+
 ![Radio-Automation, Reiter Sendebetrieb: Playlist mit Marken, feste Zeiten, Werbeblock, Steuerknöpfe, Moderationskarte, Abspielkarten M1/M2](screenshots/radio-sendebetrieb.png)
 
 **Reiter Planung** — Wochenplan mit den Sendungen des Tages und das Formular der Sendung (Titel, Zeitfenster, Moderation, Freigeben, *Auf Sendung laden*, Versionen):
@@ -1697,8 +1701,12 @@ wirkt erst mit **Anwenden**. **Presets** speichern alle Einstellungen; sie
 lassen sich auch aus Prozessen und Playout-Ereignissen abrufen. Oben stehen
 Zustand, Bereitstellung in Millisekunden, mittlere Last und Pegel.
 
-**Eigene Dateien:** unter „Datei hochladen“ WAV wählen und die **Lizenz**
-angeben (bei CC BY auch Urheber und Quelle). 1, 2 oder 4 Kanäle für Stereo
+**Eigene Dateien:** im Kasten „Datei hochladen“ WAV wählen, eine **Kategorie**
+eintragen (frei, vorhandene werden vorgeschlagen; darf leer bleiben) und die
+**Lizenz** angeben (bei CC BY auch Urheber und Quelle). Aufgerufen wird die Datei
+im Kasten „Räume“ unter „Eigene Impulsantworten“: nach Kategorie gruppiert und
+filterbar, ein Klick auf den Namen lädt sie. *Bearbeiten* ändert Kategorie und
+Lizenz nachträglich (auch für Dateien, die über den Reiter „Dateien“ kamen). 1, 2 oder 4 Kanäle für Stereo
 (4 = True Stereo: LL, LR, RL, RR), 5 oder 6 für 5.1, höchstens 10 s. Die
 Dateien liegen im Medienordner unter `reverb-ir`.
 
@@ -2570,6 +2578,34 @@ Der Status steht neben dem Host: „wird geleert (n/m)“, „leer“ oder „n 
 
 Der Tonmischer überblendet beim Quell-Umzug (120 ms, linear): Die neue Quelle läuft zuerst an einer Haltesenke mit; dann wird sie zusammen mit der alten in einen kleinen Überblend-Mischer am Kanaleingang geführt und die alte ausgeblendet (Verarbeitung, Fader, PFL, Sends bleiben unberührt). Der Überblend-Mischer bleibt danach im Kanal (15 ms Latenz, Zeitstempel bleiben erhalten). Mehrkanal-Quellen (z. B. 5.1) werden ebenso umgehängt, solange alte und neue Quelle dieselbe Kanalzahl haben; sonst und bei internen Testtönen wird der Kanal klassisch neu aufgebaut (kurze Lücke statt Dauerstille). Grenze: weitere Empfänger-Nodes haben noch keinen weichen Quellenwechsel. Der Host „Orchestrator (lokal)“ kennt keinen Wartungsmodus.
 
+### 8.5 Orchestrator oder Host neu starten
+
+In der Hosts-Ansicht hat jede erreichbare Zeile den Knopf **„Neu starten…“** (nur Admin). Vor dem Neustart zeigt ein Dialog, was er auslöst. Fällt dabei etwas aus, muss das angehakt werden („Ich nehme die Unterbrechung in Kauf“); sonst bleibt der Knopf gesperrt.
+
+**Orchestrator** (Zeile „Orchestrator (lokal)“; im Cluster wählt man im Dialog das Mitglied):
+
+| Aufbau | Was passiert |
+|---|---|
+| 3 oder mehr Mitglieder | Geordneter Neustart ohne Ausfall: Alle Mitglieder werden geprüft; ist das gewählte Mitglied führend, gibt es die Führung zuerst ab. Fortschritt unter Admin → System-Update. |
+| 2 Mitglieder | Während des Neustarts gibt es keine Mehrheit, die Steuerung steht kurz. Nur mit Bestätigung. |
+| 1 Orchestrator | Etwa eine Minute keine Oberfläche, keine Bedienpanels und keine API; kein automatisches Failover, keine Zeitpläne und Trigger. Laufende Nodes und ihre Signale laufen weiter und werden danach wieder übernommen. Nur mit Bestätigung. |
+
+Voraussetzung ist der Supervisor (im Offline-Paket eingerichtet). Ein Neustart des Orchestrator-**Dienstes** ist kein Reboot seines Rechners.
+
+**Host:** Zur Wahl stehen „Nur den Host-Agent-Dienst“ und „Den ganzen Rechner (Reboot)“. Ablauf: Wartungsmodus → Workflow-Rollen ziehen nacheinander um (§8.x) → Befehl an den Host → warten, bis er wieder da ist (höchstens 10 Minuten) → Wartungsmodus beenden. War der Host schon vorher in Wartung, bleibt er es.
+
+- Eigenständige und hardwaregebundene Instanzen ziehen nicht um. Der Dialog nennt sie; sie fallen beim Neustart aus und starten **nicht** von selbst wieder (auch beim Neustart nur des Agent-Dienstes).
+- Lässt sich eine Rolle nicht umziehen (etwa weil kein anderer Host Platz hat), hält der Ablauf **vor** dem Neustart an. Der Host bleibt in Wartung: entweder „Neu starten…“ erneut wählen und die Unterbrechung hinnehmen, oder „Wartung beenden“.
+- Läuft auf dem Rechner auch der Orchestrator, trennt ein Reboot die Oberfläche. Bei einem einzelnen Orchestrator bleibt der Host danach in Wartung und ist von Hand freizugeben.
+
+**Reboot freigeben:** Der Host-Agent läuft ohne Administratorrechte. Die Installation legt dafür die polkit-Regel `/etc/polkit-1/rules.d/50-omp-reboot.rules` an, die seinem Benutzer ausschließlich den Neustart erlaubt. Datei löschen = Funktion aus. Auf bereits installierten Hosts (auch nach einem System-Update) wird sie einmal von Hand angelegt:
+
+```bash
+sed "s#@USER@#$(id -un)#g" deploy/systemd/50-omp-reboot.rules | sudo tee /etc/polkit-1/rules.d/50-omp-reboot.rules >/dev/null
+```
+
+Ein älterer Host-Agent kennt die Funktion nicht; der Dialog meldet das („erst aktualisieren“).
+
 ## 9. Operator-Konsole (Regieplatz)
 
 Ein Nutzer ohne Konfigurationsrecht, aber mit `Bedienen`-Rechten auf
@@ -3217,7 +3253,11 @@ ist der HTTPS-Port fest auf **9443** (Handy-Kamera) bzw. **9444** (Handy-Monitor
 gesetzt (`OMP_HTTPS_PORT`). So bleibt eine einmal eingerichtete Weiterleitung
 gültig. Ist der Port belegt (zweite Instanz), nimmt der Node einen freien Port
 und schreibt das ins Log. Zusätzlich muss der WebRTC-UDP-Port erreichbar sein
-(`OMP_WEBRTC_ICE_PORT`, `OMP_WEBRTC_PUBLIC_IP`).
+(`OMP_WEBRTC_ICE_PORTS`, `OMP_WEBRTC_PUBLIC_IP`).
+
+**Gültigkeit:** Beim Anlegen lässt sich eine Einladung befristen (8 Stunden, 24 Stunden, 7 Tage); abgelaufene Sitzungen
+werden beendet. Ohne Auswahl gilt sie bis zum Widerruf. Alle Zuschauer eines Monitor-Gateways teilen sich einen
+Video-Encoder (Standard höchstens 8, `OMP_WEBRTC_GATEWAY_MAX_VIEWERS`).
 
 **Tally (ON AIR):** Wird die Kamera von einem Auslöser auf Sendung geschaltet,
 zeigt die Handy-Seite einen roten Rahmen mit „ON AIR“ und dem Namen des
@@ -3239,9 +3279,54 @@ Vorschau nur mit der eingestellten Vorschau-Bildrate (`previewFps`) und
 legt die Quellenbezeichnung als HTML-Overlay über das Bild.
 
 **Betriebshinweise:** Läuft das Handy übers Internet hinter NAT, die
-Startumgebung `OMP_WEBRTC_PUBLIC_IP` und `OMP_WEBRTC_ICE_PORT` setzen.
+Startumgebung `OMP_WEBRTC_PUBLIC_IP` und `OMP_WEBRTC_ICE_PORTS` setzen.
 `OMP_WEBRTC_LATENCY_MS` (Standard 40) steuert den Jitterbuffer,
 `OMP_WEBRTC_BITRATE_KBPS` (Standard 4000) die Bitrate des Retourbilds.
+
+### Kommentarplatz (Kommentar und Moderation von außen)
+
+Ein Kommentator oder Präsentator sitzt zu Hause oder am Veranstaltungsort, sieht und hört das Programm und spricht dazu.
+Er braucht nur einen Browser, einen Link und am besten ein kabelgebundenes Headset.
+
+![Kommentarplatz im Browser: Programmbild, Mikrofonzustand, Räuspertaste, Einmessen und Messwerte](screenshots/kommentatorplatz.png)
+
+**Voraussetzungen:** ein laufendes **Intercom**, für das Bild ein **WebRTC-Gateway (Monitor)**, beide mit HTTPS (im Katalog
+gesetzt). Gäste von außen brauchen ein **vertrauenswürdiges Zertifikat** (siehe Installation, 4a): Eine selbst signierte
+Warnung müssten sie für zwei Ports bestätigen, und das Bild scheitert dann ohne Rückfrage.
+
+**Einrichten** (Administration → Produktion → Intercom → Gäste → **Kommentarplatz**):
+
+1. Name und Gültigkeit oben eintragen.
+2. **Programmbild von:** das Monitor-Gateway wählen (oder „ohne Bild“). Am Gateway im Flow-Editor das Programm-**Bild**
+   auflegen; das geht auch, nachdem der Gast schon verbunden ist.
+3. **Darf in den Kopfhörer sprechen:** Teilnehmer der Regie. Wenn sie sprechen, wird das Programm im Kopfhörer abgesenkt (IFB).
+4. **Gesprächskanäle:** Kanäle für Regie oder zweiten Kommentator. Der Gast bekommt je Kanal eine **Halten-Taste**; solange
+   sie gedrückt ist, ist er **nicht auf Sendung**.
+5. **Kommentarplatz anlegen.** Der Link (Ton und Bild in einem) liegt in der Zwischenablage; „QR-Code“ zeigt ihn fürs Handy.
+6. Im Flow-Editor den **Programmton ohne diesen Kommentar** auf den genannten Programmeingang des Intercoms legen (vor der
+   Endmischung abgegriffen) und den genannten Mix-Ausgang (Mikrofon) auf einen Kanal des Tonmischers.
+
+**Sperren** beendet Ton und Bild sofort (Gast und Bild-Einladung). Nach Ablauf der Gültigkeit endet beides von selbst.
+
+**Die Seite:** „Platz einnehmen“ öffnet Mikrofon und Sendeweg. **Räuspern** (halten, auch Leertaste) schaltet das Mikrofon
+stumm, solange gedrückt. Echounterdrückung und Rauschfilter sind aus (kürzere Verzögerung, natürlicher Klang); wer über
+Lautsprecher hört, setzt das Häkchen dafür. Tippen auf das Bild schaltet Vollbild. Unten stehen Umlaufzeit, Puffer,
+verlorene Pakete und ob direkt oder über ein Relais verbunden ist.
+
+**Einmessen und Ausgleich:** Damit der Kommentar auf Sendung zum Bild passt, muss das Programm vor der Endmischung
+verzögert werden (Node **AV Delay**). Der Gast drückt **vor der Sendung** auf **Einmessen**: Sein Mikrofon wird kurz durch
+Prüftöne ersetzt, die nur an seinen Kopfhörer zurückgehen (nichts davon geht irgendwohin), und das Bild wird mit einem
+Zeitstempel gemessen. In der Verwaltung erscheint beim Gast „Gemessen: …“ mit einem Vorschlag; **Übernehmen** setzt Bild
+und Ton des gewählten AV-Delay-Nodes. Der Wert ist eine Näherung (ohne Audiogeräte; der Tonweg zurück gilt als halbe
+Schleife). Während „On Air“ ist Einmessen gesperrt, und nachgeregelt wird nie automatisch. Ein Präsentator, der zugleich
+per Kamera **im Bild** ist, ist damit nicht lippensynchron.
+
+**Netz:** Hat der Server eine öffentliche Adresse oder weitergeleitete UDP-Ports (`OMP_WEBRTC_ICE_PORTS`,
+`OMP_WEBRTC_PUBLIC_IP`), genügt das meist. Für Netze, die UDP sperren, einen TURN-Server eintragen (`OMP_TURN_URLS`,
+`OMP_TURN_SECRET`, Node-Optionen von Intercom und Gateway).
+
+**Grenzen des Browser-Wegs:** Die Verzögerung hängt von Gerät, Kopfhörer (Funk kostet oft über 100 ms) und Leitung ab.
+Eigenhören läuft nie über das Netz; dafür ein Headset mit direktem Mithören verwenden. Den Tab im Vordergrund lassen.
 
 ## 10c. Audio-Ausgabe (Ausgabegruppen, Zuordnung, Ersatzregeln)
 
@@ -4241,7 +4326,7 @@ Alles rund um ein Sendeereignis, eine Störung oder einen Zeitpunkt auf einer Se
 und Sendeprotokoll denselben Zeitraum suchen zu müssen. Braucht Administratorrecht (auch der Support-Zugang genügt).
 
 Öffnen:
-- **Administration → Playout → As-Run-Protokoll:** *Rückblick* in der Zeile des Ereignisses.
+- **Administration → Playout → As-Run:** *Rückblick* in der Zeile des Ereignisses.
 - **Störungsfall** (oben bei den Alarmen): *Rückblick*.
 - **Zeitleiste:** Zeitpunkt wählen, dann *Alles rund um diesen Zeitpunkt*.
 - **Support → Was war los?** beginnt bei „jetzt“; oben lässt sich jeder andere Zeitpunkt eingeben.
