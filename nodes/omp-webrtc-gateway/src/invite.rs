@@ -46,6 +46,14 @@ pub struct Invite {
     /// Unix-Millisekunden — reicht für die reine Anzeige in der
     /// Bedienoberfläche, keine Zeitzonen-/Präzisions-Anforderung.
     pub created_at_ms: u64,
+    /// Ablauf in Unix-Millisekunden; `None` = gilt bis zum Widerruf (ältere Dateien).
+    pub expires_at_ms: Option<u64>,
+}
+
+impl Invite {
+    fn alive(&self) -> bool {
+        self.expires_at_ms.is_none_or(|t| now_ms() < t)
+    }
 }
 
 /// Verwaltet den Satz gültiger Einladungs-Tokens dieser Node-Instanz.
@@ -58,6 +66,7 @@ pub struct InviteStore {
 }
 
 impl InviteStore {
+    #[cfg(test)]
     pub fn new() -> Self {
         Self { invites: Mutex::new(Vec::new()), file: None, open: false }
     }
@@ -100,7 +109,7 @@ impl InviteStore {
         let Some(path) = &self.file else { return };
         let doc = serde_json::json!({
             "invites": invites.iter().map(|i| serde_json::json!({
-                "token": i.token, "label": i.label, "createdAtMs": i.created_at_ms
+                "token": i.token, "label": i.label, "createdAtMs": i.created_at_ms, "expiresAtMs": i.expires_at_ms
             })).collect::<Vec<_>>()
         });
         let result = (|| -> std::io::Result<()> {
@@ -125,11 +134,19 @@ impl InviteStore {
     /// Erzeugt eine neue Einladung mit optionalem Label (z. B. "Kamera
     /// Regie 1" — reine Gedächtnisstütze für die Bedienoberfläche, hat
     /// keine sicherheitsrelevante Bedeutung).
+    #[cfg(test)]
     pub fn create(&self, label: String) -> Invite {
+        self.create_for(label, None)
+    }
+
+    /// Wie [`Self::create`], auf Wunsch befristet. Abgelaufene Einladungen werden dabei entfernt.
+    pub fn create_for(&self, label: String, ttl_minutes: Option<u64>) -> Invite {
         let token = omp_node_sdk::idgen::new_v4();
         let created_at_ms = now_ms();
-        let invite = Invite { token, label, created_at_ms };
+        let expires_at_ms = ttl_minutes.filter(|m| *m > 0).map(|m| created_at_ms.saturating_add(m.saturating_mul(60_000)));
+        let invite = Invite { token, label, created_at_ms, expires_at_ms };
         let mut guard = self.invites.lock().expect("lock poisoned");
+        guard.retain(Invite::alive);
         guard.push(invite.clone());
         self.save(&guard);
         invite
@@ -164,7 +181,7 @@ impl InviteStore {
         if token.is_empty() {
             return false;
         }
-        self.invites.lock().expect("lock poisoned").iter().any(|i| i.token == token)
+        self.invites.lock().expect("lock poisoned").iter().any(|i| i.token == token && i.alive())
     }
 }
 
@@ -231,6 +248,7 @@ fn parse_invites(v: &Value) -> Vec<Invite> {
                         token,
                         label: x.get("label").and_then(Value::as_str).unwrap_or_default().to_string(),
                         created_at_ms: x.get("createdAtMs").and_then(Value::as_u64).unwrap_or(0),
+                        expires_at_ms: x.get("expiresAtMs").and_then(Value::as_u64),
                     })
                 })
                 .collect()
@@ -384,16 +402,13 @@ pub fn route(
             // Kein eigener Deserialize-Typ (spart die `serde`-Derive-
             // Abhängigkeit für dieses eine optionale Feld) — direkt über
             // den bereits vorhandenen `serde_json::Value`.
-            let label = std::str::from_utf8(body)
-                .ok()
-                .and_then(|s| serde_json::from_str::<Value>(s).ok())
-                .and_then(|v| v.get("label").and_then(Value::as_str).map(str::to_string))
-                .unwrap_or_default();
-            let invite = store.create(label);
+            let doc = std::str::from_utf8(body).ok().and_then(|s| serde_json::from_str::<Value>(s).ok()).unwrap_or(Value::Null);
+            let label = doc.get("label").and_then(Value::as_str).unwrap_or_default().to_string();
+            let invite = store.create_for(label, doc.get("ttlMinutes").and_then(Value::as_u64));
             Some(RawResponse {
                 status: 201,
                 content_type: "application/json",
-                body: serde_json::json!({"token": invite.token, "label": invite.label, "createdAtMs": invite.created_at_ms})
+                body: serde_json::json!({"token": invite.token, "label": invite.label, "createdAtMs": invite.created_at_ms, "expiresAtMs": invite.expires_at_ms})
                     .to_string()
                     .into_bytes(),
             })
@@ -654,5 +669,21 @@ mod tests {
         assert!(keep.exists() && young.exists() && other.exists());
         assert!(!old.exists() && !old_tmp.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod expiry_tests {
+    use super::*;
+
+    #[test]
+    fn abgelaufene_einladung_gilt_nicht_unbefristete_bleibt() {
+        let store = InviteStore::new();
+        let open = store.create("a".into());
+        let timed = store.create_for("b".into(), Some(60));
+        assert!(store.is_valid(&open.token) && store.is_valid(&timed.token));
+        store.invites.lock().unwrap().iter_mut().find(|i| i.token == timed.token).unwrap().expires_at_ms = Some(1);
+        assert!(!store.is_valid(&timed.token));
+        assert!(store.is_valid(&open.token));
     }
 }

@@ -19,7 +19,15 @@ use gstreamer_webrtc as gst_webrtc;
 use crate::mix::FRAME;
 
 /// Höchstens so viele Frames Rückstau im Empfangspuffer (danach werden die ältesten verworfen).
-const MAX_INBOX_FRAMES: usize = 4;
+const MAX_INBOX_FRAMES: usize = crate::mix::ticks(80) as usize;
+
+/// Einstellungen einer Sitzung. Kommentarplätze (Kap. 136) puffern kürzer, senden in 10-ms-Rahmen und ohne DTX
+/// (schneidet sonst Wortanfänge an).
+#[derive(Clone, Copy, Debug)]
+pub struct Profile {
+    pub latency_ms: u32,
+    pub low_delay: bool,
+}
 
 pub struct Peer {
     pipeline: gst::Pipeline,
@@ -34,20 +42,12 @@ pub struct Peer {
     pub dropped: Arc<AtomicU64>,
     /// Mittlere Füllung des Eingangspuffers beim Abholen in Mikrosekunden Audio (gleitend).
     pub ring_us: AtomicU64,
-    trim: Mutex<TrimState>,
+    trim: Mutex<crate::trim::Trim>,
     out_clock: Mutex<OutClock>,
     pub created: Instant,
 }
 
-/// Minimum-Fenster über den Rest im Eingangspuffer nach dem Abholen: bleibt dauerhaft ein Rest übrig, ist der
-/// Puffer unnötig tief (Folge eines Bursts) und wird auf einen kleinen Rest gekürzt.
-#[derive(Default)]
-struct TrimState {
-    ticks: u32,
-    min_rest: usize,
-}
-
-/// Regelmäßige Ausgangszeitstempel (Mehrfaches von 20 ms), unabhängig vom Jitter des Taktthreads — sonst deutet
+/// Regelmäßige Ausgangszeitstempel (Mehrfaches des Takts), unabhängig vom Jitter des Taktthreads — sonst deutet
 /// der Browser den Takt-Jitter als Netzjitter und vergrößert seinen Puffer.
 #[derive(Default)]
 struct OutClock {
@@ -85,7 +85,7 @@ impl Peer {
     /// `on_open` wird einmal gerufen, sobald der Datenkanal steht.
     pub fn answer(
         offer_sdp: &str,
-        latency_ms: u32,
+        profile: Profile,
         on_message: Arc<dyn Fn(String) + Send + Sync>,
         on_open: Arc<dyn Fn() + Send + Sync>,
         on_close: Arc<dyn Fn() + Send + Sync>,
@@ -96,7 +96,7 @@ impl Peer {
         let pipeline = gst::Pipeline::new();
         let webrtcbin = gst::ElementFactory::make("webrtcbin")
             .property_from_str("bundle-policy", "max-bundle")
-            .property("latency", latency_ms)
+            .property("latency", profile.latency_ms)
             .build()
             .map_err(|e| format!("webrtcbin: {e}"))?;
         crate::ice::configure(&webrtcbin);
@@ -127,7 +127,7 @@ impl Peer {
             .field("payload", pt as i32)
             .field("encoding-params", "2")
             // Der Browser darf bei Stille aufhören zu senden (DTX): ein ruhendes Mikrofon kostet dann keine Decoder-CPU.
-            .field("usedtx", "1")
+            .field("usedtx", if profile.low_delay { "0" } else { "1" })
             .build();
         let _tr = webrtcbin.emit_by_name::<gst_webrtc::WebRTCRTPTransceiver>(
             "add-transceiver",
@@ -207,12 +207,13 @@ impl Peer {
             was_active: std::sync::atomic::AtomicBool::new(false),
             dropped,
             ring_us: AtomicU64::new(0),
-            trim: Mutex::new(TrimState { ticks: 0, min_rest: usize::MAX }),
+            trim: Default::default(),
             out_clock: Mutex::new(OutClock::default()),
             created: Instant::now(),
         });
 
         let result = negotiate(&webrtcbin, offer).map(|sdp| crate::ice::rewrite_candidates(&sdp));
+        let result = if profile.low_delay { result.map(|sdp| with_ptime(&sdp, 10)) } else { result };
         match result {
             Ok(sdp) => Ok((peer, sdp)),
             Err(e) => {
@@ -230,7 +231,7 @@ impl Peer {
         self.state() == "connected"
     }
 
-    /// Ein Mono-Frame (960 Samples) vom Teilnehmer; `None` = noch nichts da (wird als Stille gemischt).
+    /// Ein Mono-Frame ([`FRAME`] Samples) vom Teilnehmer; `None` = noch nichts da (wird als Stille gemischt).
     pub fn pull_frame(&self) -> Option<Vec<f32>> {
         let mut q = self.inbox.lock().expect("lock poisoned");
         if q.len() < FRAME {
@@ -250,23 +251,12 @@ impl Peer {
         }
         let frame: Vec<f32> = q.drain(..FRAME).collect();
         self.was_active.store(frame.iter().any(|v| v.abs() > 1e-4), Ordering::Relaxed);
-        let mut t = self.trim.lock().expect("lock poisoned");
-        t.min_rest = t.min_rest.min(q.len());
-        t.ticks += 1;
-        if t.ticks >= 25 {
-            // Ein Rest von mehr als ~3 ms über eine halbe Sekunde ist ungenutzte Latenz.
-            if t.min_rest > 160 {
-                let cut = t.min_rest - 80;
-                q.drain(..cut);
-                self.dropped.fetch_add(cut as u64, Ordering::Relaxed);
-            }
-            t.ticks = 0;
-            t.min_rest = usize::MAX;
-        }
+        let cut = self.trim.lock().expect("lock poisoned").after_pull(&mut q);
+        self.dropped.fetch_add(cut as u64, Ordering::Relaxed);
         Some(frame)
     }
 
-    /// Ein fertig kodiertes Opus-Paket (20 ms) zum Teilnehmer. Zeitstempel setzt jeder Peer selbst (regelmäßige 20-ms-Schritte,
+    /// Ein fertig kodiertes Opus-Paket (ein Takt) zum Teilnehmer. Zeitstempel setzt jeder Peer selbst (regelmäßige Takt-Schritte,
     /// unabhängig vom Jitter des Taktthreads — sonst deutet der Browser den Takt-Jitter als Netzjitter).
     pub fn push_encoded(&self, packet: &gst::BufferRef) {
         if !self.connected() {
@@ -276,11 +266,11 @@ impl Peer {
         {
             let now_ns = self.pipeline.current_running_time().map(|t| t.nseconds()).unwrap_or(0);
             let mut c = self.out_clock.lock().expect("lock poisoned");
-            let step = 20_000_000u64;
+            let step = crate::mix::TICK_NS;
             let base = *c.base_ns.get_or_insert(now_ns);
             let mut pts = base + c.n * step;
-            // Nach Stille (nichts gesendet), Stau oder Lücke (> 3 Takte Abweichung) neu aufsetzen statt aufzuholen.
-            if pts + 3 * step < now_ns || pts > now_ns + 3 * step {
+            // Nach Stille (nichts gesendet), Stau oder Lücke (> 60 ms Abweichung) neu aufsetzen statt aufzuholen.
+            if pts + 60_000_000 < now_ns || pts > now_ns + 60_000_000 {
                 c.base_ns = Some(now_ns);
                 c.n = 0;
                 pts = now_ns;
@@ -315,6 +305,19 @@ impl Drop for Peer {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+/// Setzt `a=ptime` in den Audio-Abschnitt der Antwort: Der Empfänger (wir) wünscht Pakete dieser Länge (RFC 7587 §6.1).
+fn with_ptime(sdp: &str, ms: u32) -> String {
+    let mut out = String::with_capacity(sdp.len() + 16);
+    for line in sdp.lines().filter(|l| !l.starts_with("a=ptime:")) {
+        out.push_str(line);
+        out.push_str("\r\n");
+        if line.starts_with("m=audio") {
+            out.push_str(&format!("a=ptime:{ms}\r\n"));
+        }
+    }
+    out
 }
 
 fn negotiate(webrtcbin: &gst::Element, offer: gst_sdp::SDPMessage) -> Result<String, String> {
@@ -416,5 +419,16 @@ mod tests {
         let sdp = "m=audio 9 UDP/TLS/RTP/SAVPF 111 63\r\na=rtpmap:111 opus/48000/2\r\na=rtpmap:63 red/48000/2\r\n";
         assert_eq!(payload_type(sdp, "opus"), Some(111));
         assert_eq!(payload_type(sdp, "pcmu"), None);
+    }
+}
+
+#[cfg(test)]
+mod ptime_tests {
+    use super::*;
+
+    #[test]
+    fn ptime_steht_einmal_im_audioabschnitt() {
+        let got = with_ptime("v=0\r\nm=audio 9 X 111\r\na=ptime:20\r\nm=application 9 Y\r\n", 10);
+        assert_eq!(got, "v=0\r\nm=audio 9 X 111\r\na=ptime:10\r\nm=application 9 Y\r\n");
     }
 }

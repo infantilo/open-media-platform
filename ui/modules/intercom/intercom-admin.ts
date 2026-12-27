@@ -10,7 +10,7 @@ import { addParties, duplicateParty, filterParties, MAX_BULK_ADD } from "./inter
 import {
   addTemplate, layoutFromAssignment, layoutMode, removeTemplate,
   addChannel, addParty, cleanConfig, clone, type Config, type Guest, getRoute, guestRoutes, localProblems, type Party, type PartyKind, removeChannel,
-  removeParty, sameConfig, setRoute, splitList,
+  reachableFrom, removeParty, sameConfig, suggestedDelayMs, setRoute, splitList,
 } from "./intercom-logic.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
@@ -55,6 +55,19 @@ function btn(text: string, onClick: () => void, title = ""): HTMLButtonElement {
   return b;
 }
 
+/** Laufende Nodes eines Katalog-Typs. */
+async function nodesOfType(type: string): Promise<{ id: string; label: string }[]> {
+  try {
+    const [n, i] = await Promise.all([apiFetch("/api/v1/nodes"), apiFetch("/api/v1/instances")]);
+    if (!n.ok || !i.ok) return [];
+    const nodes = (await n.json()) as { id: string; label: string; online: boolean; instance_id?: string }[];
+    const monitors = new Set(((await i.json()) as { id: string; type: string }[]).filter((x) => x.type === type).map((x) => x.id));
+    return nodes.filter((x) => x.online && x.instance_id && monitors.has(x.instance_id)).map((x) => ({ id: x.id, label: x.label }));
+  } catch {
+    return [];
+  }
+}
+
 type Tab = "assign" | "parties" | "channels" | "layouts" | "guests";
 const TABS: Tab[] = ["assign", "parties", "channels", "layouts", "guests"];
 function loadTab(): Tab {
@@ -83,6 +96,15 @@ class IntercomAdmin extends HTMLElement {
   #guestTalk = true;
   #guestName = "";
   #guestTtl = 120;
+  // Kommentarplatz: Bildquelle (Monitor-Gateway), Puffer und Zuordnungen.
+  #monitors: { id: string; label: string }[] = [];
+  #seatPicture = "";
+  #seatLatency = 20;
+  #seatChannels = new Set<number>();
+  #seatDirectors: Set<number> | null = null;
+  #qrGuest: number | null = null;
+  #delays: { id: string; label: string }[] = [];
+  #delayNode = "";
   #timer = 0;
   #loaded = false;
   #tab: Tab = loadTab();
@@ -119,6 +141,8 @@ class IntercomAdmin extends HTMLElement {
       this.#draft = clone(this.#saved);
       this.#guests = guests.ok ? ((await guests.json()) as Guest[]) : [];
       this.#groups = dir?.groups ?? [];
+      this.#monitors = await nodesOfType("omp-webrtc-gateway-monitor");
+      this.#delays = await nodesOfType("omp-avdelay");
       this.#error = "";
     } catch (e) {
       this.#error = tt("icom.loadFailed", { p0: (e as Error).message });
@@ -646,9 +670,29 @@ class IntercomAdmin extends HTMLElement {
       row.append(btn(tt("icom.guest.copy"), async () => {
         showToast(await copyText(g.url ?? "") ? tt("icom.guest.copied") : tt("icom.guest.copyFailed", { p0: g.url ?? "" }));
       }), btn(tt("icom.guest.delete"), async () => {
+        // Sperren beendet Ton und Bild: erst die Bild-Einladung widerrufen (bevor der Gast samt Verweis verschwindet).
+        const pic = g.audio?.picture;
+        if (pic?.node) {
+          const r = await apiFetch(`/api/v1/nodes/${pic.node}/invites?token=${encodeURIComponent(pic.token)}&disconnect=true`, { method: "DELETE" }).catch(() => null);
+          if (!r || (!r.ok && r.status !== 404)) showToast(tt("icom.seat.pictureRevokeFailed"));
+        }
         await apiFetch(`/api/v1/ext/intercom/guests/${g.id}`, { method: "DELETE" });
         await this.#load();
       }));
+      const node = g.audio?.picture?.node;
+      if (node && g.url) {
+        row.append(btn(tt("icom.seat.qr"), () => {
+          this.#qrGuest = this.#qrGuest === g.id ? null : g.id;
+          this.#render();
+        }));
+        if (this.#qrGuest === g.id) {
+          const img = el("img", "display:block;width:200px;height:200px;background:#fff;flex-basis:100%;max-width:200px;");
+          img.alt = tt("icom.seat.qr");
+          img.src = `/api/v1/nodes/${node}/invites/qr?data=${encodeURIComponent(g.url)}`;
+          row.append(img);
+        }
+      }
+      if (g.measured) row.append(this.#delayLine(g.measured));
       box.append(row);
     }
     const form = el("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:10px;border-top:1px solid var(--omp-border);padding-top:10px;");
@@ -695,8 +739,122 @@ class IntercomAdmin extends HTMLElement {
       this.#guestName = "";
       await this.#load();
     }));
-    box.append(form, el("div", DIM + "font-size:12px;margin-top:6px;", tt("icom.guest.audioHint")));
+    box.append(form, el("div", DIM + "font-size:12px;margin-top:6px;", tt("icom.guest.audioHint")), this.#seatForm());
     return box;
+  }
+
+  /** Messung eines Platzes und Übernahme in einen Verzögerungs-Node (vor der Sendung, nie automatisch nachgeregelt). */
+  #delayLine(m: { picture_ms: number; audio_rtt_ms: number }): HTMLElement {
+    const d = suggestedDelayMs(m);
+    const line = el("div", "display:flex;gap:10px;align-items:center;flex-wrap:wrap;flex-basis:100%;font-size:12px;");
+    line.dataset.role = "measured";
+    line.append(el("span", "", tt("icom.seat.measured", { p0: m.picture_ms, p1: m.audio_rtt_ms, p2: d })));
+    if (this.#delays.length === 0) return line;
+    const select = el("select", "padding:2px 6px;");
+    for (const n of this.#delays) select.add(new Option(n.label, n.id));
+    select.value = this.#delayNode || this.#delays[0].id;
+    select.addEventListener("change", () => (this.#delayNode = select.value));
+    line.append(select, btn(tt("icom.seat.apply"), async () => {
+      const node = select.value;
+      if (!(await confirmDialog(tt("icom.seat.applyConfirm", { p0: d })))) return;
+      try {
+        const set = async (name: string, value: number) => {
+          const r = await apiFetch(`/api/v1/nodes/${node}/params/${name}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ value }) });
+          if (!r.ok) throw new Error(String(r.status));
+        };
+        // Die Bilddauer kennt nur der Node: ein Bild einstellen und zurücklesen.
+        await set("delay.videoFrames", 1);
+        const frameMs = Number(((await (await apiFetch(`/api/v1/nodes/${node}/params/delay.videoMs`)).json()) as { value: number }).value);
+        if (!(frameMs > 0)) throw new Error("videoMs");
+        const frames = Math.ceil(d / frameMs);
+        await set("delay.videoFrames", frames);
+        await set("delay.audioMs", Math.round(frames * frameMs));
+        showToast(tt("icom.seat.applied", { p0: frames, p1: Math.round(frames * frameMs) }));
+      } catch (e) {
+        showToast(tt("icom.seat.applyFailed", { p0: (e as Error).message }));
+      }
+    }));
+    return line;
+  }
+
+  /** Kommentarplatz in einem Schritt: Ton-Gast mit kurzen Puffern und IFB, dazu die Bild-Einladung, ein Link. */
+  #seatForm(): HTMLElement {
+    const box = el("div", "margin-top:14px;border-top:1px solid var(--omp-border);padding-top:10px;");
+    box.dataset.role = "seat";
+    box.append(el("h3", H, tt("icom.seat.title")), el("div", DIM + "font-size:12px;margin-bottom:8px;", tt("icom.seat.hint")));
+    const form = el("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;");
+    const picture = el("select", "padding:3px 6px;");
+    picture.add(new Option(tt("icom.seat.noPicture"), ""));
+    for (const m of this.#monitors) picture.add(new Option(m.label, m.id));
+    picture.value = this.#seatPicture;
+    picture.addEventListener("change", () => (this.#seatPicture = picture.value));
+    const latency = el("select", "padding:3px 6px;");
+    for (const ms of [10, 20, 40, 80]) latency.add(new Option(`${ms} ms`, String(ms)));
+    latency.value = String(this.#seatLatency);
+    latency.addEventListener("change", () => (this.#seatLatency = Number(latency.value)));
+    form.append(field(tt("icom.seat.picture"), picture), field(tt("icom.seat.latency"), latency));
+    const people = this.#saved.parties.filter((p) => !p.kind || p.kind === "human" || p.kind === "seat");
+    const directors = this.#seatDirectors ??= new Set(people.filter((p) => p.force).map((p) => p.id));
+    const group = (label: string, items: { id: number; name: string }[], set: Set<number>) => {
+      const g = el("div", "display:flex;gap:12px;flex-wrap:wrap;flex-basis:100%;");
+      g.append(el("span", DIM + "font-size:12px;", label));
+      for (const i of items) g.append(check(i.name, set.has(i.id), (v) => (v ? set.add(i.id) : set.delete(i.id))));
+      return g;
+    };
+    // Kanäle, die einem anderen Gast gehören, sind keine Gesprächskanäle.
+    const own = new Set(this.#guests.flatMap((g) => (g.audio ? [g.audio.ret_channel, g.audio.mic_channel] : [])));
+    form.append(group(tt("icom.seat.directors"), people, directors), group(tt("icom.seat.channels"), this.#saved.channels.filter((c) => c.kind !== "ifb" && !own.has(c.id)), this.#seatChannels));
+    const create = btn(tt("icom.seat.create"), async () => {
+      create.disabled = true;
+      try {
+        await this.#createSeat([...directors]);
+      } finally {
+        create.disabled = false;
+      }
+    });
+    form.append(create);
+    box.append(form);
+    return box;
+  }
+
+  async #createSeat(directors: number[]) {
+    const name = this.#guestName.trim();
+    if (!name) {
+      showToast(tt("icom.seat.needName"));
+      return;
+    }
+    let picture: { url: string; token: string; node: string } | undefined;
+    const node = this.#seatPicture;
+    if (node) {
+      const inv = await apiFetch(`/api/v1/nodes/${node}/invites`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ label: name, ttlMinutes: this.#guestTtl }),
+      });
+      const info = await apiFetch(`/api/v1/nodes/${node}/https-info`);
+      const https = info.ok ? ((await info.json()) as { enabled?: boolean; url?: string }) : {};
+      if (!inv.ok || !https.url) {
+        showToast(tt("icom.seat.pictureFailed"));
+        return;
+      }
+      picture = { url: https.url, token: ((await inv.json()) as { token: string }).token, node };
+      // Der Rechnername, unter dem die Verwaltung den Orchestrator erreicht, gilt auch für das Gateway.
+      picture.url = reachableFrom(`https://${location.host}`, picture.url);
+    }
+    const res = await apiFetch("/api/v1/ext/intercom/guests", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name, ttl_minutes: this.#guestTtl, kind: "commentary", latency_ms: this.#seatLatency, channels: [...this.#seatChannels], directors, picture }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string; url?: string };
+    if (!res.ok) {
+      if (picture) await apiFetch(`/api/v1/nodes/${node}/invites?token=${encodeURIComponent(picture.token)}`, { method: "DELETE" }).catch(() => null);
+      showToast(tt("icom.guest.createFailed", { p0: body.error ?? res.status }));
+      return;
+    }
+    this.#guestName = "";
+    await this.#load();
+    showToast(await copyText(body.url ?? "") ? tt("icom.guest.copied") : tt("icom.guest.copyFailed", { p0: body.url ?? "" }));
   }
 }
 

@@ -14,6 +14,7 @@ mod event_links;
 mod hub;
 mod ice;
 mod mix;
+mod trim;
 mod mxl_io;
 mod peer;
 mod service;
@@ -33,6 +34,8 @@ use omp_node_sdk::{
 use serde_json::{Value, json};
 
 const PANEL: &str = include_str!("../ui/panel.html");
+/// Kommentatorplatz (Kap. 136): Bild vom Gateway, Ton über `/offer`. Statisch, ohne Geheimnisse — die Zugänge stehen im Adress-Fragment.
+const COMMENTARY: &str = include_str!("../ui/commentary.html");
 
 fn env_or(key: &str, fallback: &str) -> String {
     match std::env::var(key) {
@@ -105,7 +108,8 @@ impl Store {
                 core.end_session(who);
             }
         });
-        match peer::Peer::answer(sdp, self.latency_ms, on_message, on_open, on_close) {
+        let profile = self.hub.core.lock().expect("lock poisoned").session_profile(who, self.latency_ms);
+        match peer::Peer::answer(sdp, profile, on_message, on_open, on_close) {
             Ok((peer, answer)) => {
                 let old = {
                     let mut core = self.hub.core.lock().expect("lock poisoned");
@@ -160,14 +164,22 @@ impl Store {
         }
     }
 
-    fn guest_out(req: &RouteRequest, g: &admin::Guest) -> Value {
-        let url = service::guest_url(
+    fn guest_out(&self, req: &RouteRequest, g: &admin::Guest) -> Value {
+        let mut url = service::guest_url(
             req.header(service::H_NODE_BASE).unwrap_or(""),
             req.header(service::H_REQUEST_HOST).unwrap_or(""),
             &g.token,
             &omp_node_sdk::https_info(),
         );
-        json!({"id": g.id, "name": g.name, "expires": admin::format_rfc3339(g.expires), "url": url, "routes": g.routes, "audio": g.audio})
+        // Kommentarplätze bekommen ihre eigene Seite, das Token im Fragment (nicht in Protokollen).
+        if g.audio.as_ref().is_some_and(|a| a.commentary_ms > 0) {
+            url = url.replacen("/panel?token=", "/commentary#t=", 1);
+            if let Some(p) = g.audio.as_ref().and_then(|a| a.picture.as_ref()) {
+                url.push_str(&format!("&pic={}&pt={}", service::query_escape(&p.url), service::query_escape(&p.token)));
+            }
+        }
+        let measured = self.hub.core.lock().expect("lock poisoned").measured.get(&g.id).map(|(picture, audio)| json!({"picture_ms": picture, "audio_rtt_ms": audio}));
+        json!({"measured": measured, "id": g.id, "name": g.name, "expires": admin::format_rfc3339(g.expires), "url": url, "routes": g.routes, "audio": g.audio})
     }
 
     /// Darf die Person diese Sprechstelle fernbedienen (Rolle `deck.*`)? Admins und Bootstrap alle, sonst nur die eigenen.
@@ -270,7 +282,7 @@ impl Store {
             }
             service::Op::ListGuests => {
                 let adm = self.admin.lock().expect("lock poisoned");
-                let out: Vec<Value> = adm.cfg.active_guests(admin::now_secs()).into_iter().map(|g| Self::guest_out(req, g)).collect();
+                let out: Vec<Value> = adm.cfg.active_guests(admin::now_secs()).into_iter().map(|g| self.guest_out(req, g)).collect();
                 reply(json_resp(200, Value::Array(out)))
             }
             service::Op::CreateGuest => {
@@ -286,14 +298,21 @@ impl Store {
                 let name = v.get("name").and_then(Value::as_str).unwrap_or("");
                 let ttl = v.get("ttl_minutes").and_then(Value::as_i64).unwrap_or(0);
                 let mut adm = self.admin.lock().expect("lock poisoned");
-                let created = if v.get("audio").and_then(Value::as_bool).unwrap_or(false) {
-                    adm.create_audio_guest(&actor, name, ttl, admin::now_secs())
+                let ids = |key: &str| -> Vec<u32> { v.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).filter_map(|n| u32::try_from(n).ok()).collect()).unwrap_or_default() };
+                let seat = (v.get("kind").and_then(Value::as_str) == Some("commentary")).then(|| admin::Seat {
+                    latency_ms: v.get("latency_ms").and_then(Value::as_u64).map_or(20, |n| n.min(80) as u32),
+                    channels: ids("channels"),
+                    directors: ids("directors"),
+                    picture: v.get("picture").cloned().and_then(|p| serde_json::from_value(p).ok()),
+                });
+                let created = if v.get("audio").and_then(Value::as_bool).unwrap_or(false) || seat.is_some() {
+                    adm.create_voice_guest(&actor, name, ttl, admin::now_secs(), seat.as_ref())
                 } else {
                     adm.create_guest(&actor, name, routes, ttl, admin::now_secs())
                 };
                 match created {
                     Ok((g, note)) => match self.apply_admin(&adm) {
-                        Ok(()) => (json_resp(201, Self::guest_out(req, &g)), audit(note)),
+                        Ok(()) => (json_resp(201, self.guest_out(req, &g)), audit(note)),
                         Err(e) => reply(json_resp(500, json!({"error": e}))),
                     },
                     Err(e) => reply(Self::admin_err(e)),
@@ -310,7 +329,7 @@ impl Store {
                 match adm.create_event_return(&actor, &g("key"), &g("event"), &g("name"), &g("mode"), ttl, admin::now_secs()) {
                     Ok((r, guest, note)) => match self.apply_admin(&adm) {
                         Ok(()) => {
-                            let out = json!({"return": r, "guest": guest.as_ref().map(|g| Self::guest_out(req, g))});
+                            let out = json!({"return": r, "guest": guest.as_ref().map(|g| self.guest_out(req, g))});
                             (json_resp(201, out), audit(note))
                         }
                         Err(e) => reply(json_resp(500, json!({"error": e}))),
@@ -623,7 +642,9 @@ impl ParamStore for Store {
                 }
             }
         }
-        self.extra_route(req.method, req.path, req.body).map(|r| (r, Vec::new()))
+        // Die Kommentatorseite schickt ihr Teilnehmer-Token als `Authorization: Bearer` statt in der Adresse.
+        let path = if matches!(req.path.split('?').next(), Some("/offer" | "/ice")) { offer_path(req.path, req.headers) } else { req.path.to_string() };
+        self.extra_route(req.method, &path, req.body).map(|r| (r, Vec::new()))
     }
 
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
@@ -637,6 +658,13 @@ impl ParamStore for Store {
                     text(401, "missing or invalid token")
                 })
             }
+            ("GET", "/commentary") => Some(RawResponse { status: 200, content_type: "text/html; charset=utf-8", body: COMMENTARY.as_bytes().to_vec() }),
+            // TURN-Zugangsdaten (befristet, je Abruf) für Teilnehmer mit gültigem Token; leere Liste ohne TURN.
+            ("GET", "/ice") => Some(if self.hub.core.lock().expect("lock poisoned").party_by_token(token_from_query(path)).is_some() {
+                RawResponse { status: 200, content_type: "application/json", body: omp_node_sdk::turn::ice_servers("guest").to_string().into_bytes() }
+            } else {
+                RawResponse { status: 401, content_type: "text/plain; charset=utf-8", body: b"invalid token".to_vec() }
+            }),
             ("POST", "/offer") => Some(self.offer(path, body)),
             ("DELETE", "/offer") => {
                 let mut core = self.hub.core.lock().expect("lock poisoned");
@@ -657,7 +685,7 @@ impl ParamStore for Store {
     /// Die Panel-Seite und ihre Signalisierung rufen Browser direkt am Node auf; Schutz ist das Teilnehmer-Token (Audit 2026-10-23 B1).
     fn public_route(&self, method: &str, path: &str) -> bool {
         let bare = path.split('?').next().unwrap_or(path);
-        matches!((method, bare), ("GET", "/panel" | "/") | ("POST" | "DELETE", "/offer"))
+        matches!((method, bare), ("GET", "/panel" | "/" | "/commentary" | "/ice") | ("POST" | "DELETE", "/offer"))
     }
 
     fn extra_options(&self, path: &str) -> Option<Vec<&'static str>> {
@@ -671,6 +699,23 @@ impl ParamStore for Store {
                 .or_else(|| bulk_cors_methods(path, "senders"))
                 .or_else(|| bulk_cors_methods(path, "receivers")),
         }
+    }
+}
+
+/// Setzt ein Bearer-Token als `?token=` ein, wenn die Adresse keines trägt. Nur Zeichen, die ein Token enthalten kann.
+fn offer_path(path: &str, headers: &[(String, String)]) -> String {
+    if !token_from_query(path).is_empty() {
+        return path.to_string();
+    }
+    let bearer = headers.iter().find(|(k, _)| k == "authorization").and_then(|(_, v)| {
+        let v = v.trim();
+        (v.len() > 7 && v.is_char_boundary(7) && v[..7].eq_ignore_ascii_case("bearer ")).then(|| v[7..].trim())
+    });
+    match bearer {
+        Some(t) if !t.is_empty() && t.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.')) => {
+            format!("{path}{}token={t}", if path.contains('?') { '&' } else { '?' })
+        }
+        _ => path.to_string(),
     }
 }
 
@@ -841,4 +886,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tokio::signal::ctrl_c().await?;
     eprintln!("omp-intercom: shutdown requested");
     Ok(())
+}
+
+#[cfg(test)]
+mod commentary_tests {
+    use super::*;
+
+    #[test]
+    fn bearer_wird_zum_token_und_adresse_hat_vorrang() {
+        let h = |v: &str| vec![("authorization".to_string(), v.to_string())];
+        assert_eq!(offer_path("/offer", &h("Bearer ab-1_2.c")), "/offer?token=ab-1_2.c");
+        assert_eq!(offer_path("/offer?token=q", &h("Bearer abc")), "/offer?token=q");
+        assert_eq!(offer_path("/offer", &h("Bearer a b&c")), "/offer");
+        assert_eq!(offer_path("/offer", &h("Basic abc")), "/offer");
+        assert_eq!(offer_path("/offer", &[]), "/offer");
+    }
 }

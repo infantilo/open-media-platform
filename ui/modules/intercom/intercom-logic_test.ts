@@ -3,8 +3,7 @@ import "./test-setup.ts";
 import {
   addKey, addPage, addTemplate, cleanLayout, keyCaption, layoutFromAssignment, layoutMode, moveKey, movePage, newLayout, pruneLayouts, removeKey, removePage, removeTemplate, MAX_KEYS, MAX_PAGES,
   addChannel, addParty, cleanConfig, type Config, getRoute, guestRoutes, localProblems, nextId, removeChannel, removeParty, sameConfig, setRoute,
-  splitList,
-} from "./intercom-logic.ts";
+  splitList, reachableFrom } from "./intercom-logic.ts";
 
 const base = (): Config => ({ channels: [], parties: [] });
 
@@ -219,4 +218,10 @@ Deno.test("Gruppenruf-Taste: Kanal als Ziel, Beschriftung, Aufräumen mit dem Ka
   assertEquals(keyCaption(l.pages[0].keys[0], c, (t) => t).startsWith("group: "), true);
   removeChannel(c, 2);
   assertEquals(c.parties[0].layout!.pages[0].keys, []);
+});
+
+Deno.test("reachableFrom: localhost weicht dem Rechnernamen des Gast-Links, echte Adressen bleiben", () => {
+  assertEquals(reachableFrom("https://studio.lan:9445/x", "https://127.0.0.1:9444/"), "https://studio.lan:9444");
+  assertEquals(reachableFrom("https://studio.lan:9445", "https://10.0.0.7:9444"), "https://10.0.0.7:9444");
+  assertEquals(reachableFrom("https://127.0.0.1:9445", "https://localhost:9444"), "https://localhost:9444");
 });

@@ -64,13 +64,32 @@ export interface Guest {
   url?: string;
   routes: Route[];
   /** Ton-Gast (RC3): Programmeingang (N-1 rein) und Mix-Ausgang (Mikrofon raus) des Intercom-Dienstes. */
-  audio?: { ret_in: number; mic_out: number };
+  measured?: { picture_ms: number; audio_rtt_ms: number } | null;
+  audio?: { ret_channel?: number; mic_channel?: number; ret_in: number; mic_out: number; commentary_ms?: number; picture?: { node?: string; token: string } };
 }
 export interface Config {
   channels: Channel[];
   parties: Party[];
   templates?: Template[];
   guests?: Guest[];
+}
+
+/** Adresse, unter der ein Gerät von außen den Node erreicht: nennt der Node nur `localhost`, gilt der Rechnername des Gast-Links. */
+export function reachableFrom(base: string, target: string): string {
+  const loopback = (h: string) => h === "localhost" || h === "[::1]" || h.startsWith("127.");
+  try {
+    const b = new URL(base);
+    const t = new URL(target);
+    if (loopback(t.hostname) && !loopback(b.hostname)) t.hostname = b.hostname;
+    return t.origin;
+  } catch {
+    return target;
+  }
+}
+
+/** Vorschlag für die Programmverzögerung D: Bild zum Platz plus Ton zurück (halbe Schleife ist eine Näherung), ms. */
+export function suggestedDelayMs(m: { picture_ms: number; audio_rtt_ms: number }): number {
+  return Math.round(m.picture_ms + m.audio_rtt_ms / 2);
 }
 
 export function clone<T>(v: T): T {

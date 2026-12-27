@@ -23,6 +23,9 @@ fn env_nonempty(key: &str) -> Option<String> {
 /// konfiguriert) und schaltet ICE-TCP ab (würde nur zusätzliche, ebenfalls
 /// unerreichbare Kandidaten erzeugen).
 pub fn configure(webrtcbin: &gst::Element) {
+    for url in omp_node_sdk::turn::gst_turn_servers("node") {
+        webrtcbin.emit_by_name::<bool>("add-turn-server", &[&url]);
+    }
     // Eigene Abweichung zum Kamera-Gateway: mehrere gleichzeitige Panels brauchen mehrere Ports,
     // daher ein Bereich (`OMP_WEBRTC_ICE_PORTS=min-max`) statt eines einzelnen Ports.
     let Some(range) = env_nonempty("OMP_WEBRTC_ICE_PORTS") else {

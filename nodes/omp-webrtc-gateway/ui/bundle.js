@@ -6,6 +6,7 @@ const T = (() => {
         "x.retourTile": "+ Retourbild",
         "x.icTile": "+ Intercom",
         "x.icLabel": "Intercom mitsenden (optional)",
+        "x.ttl": "Gültigkeit", "x.ttlNone": "bis Widerruf", "x.ttl8h": "8 Stunden", "x.ttl24h": "24 Stunden", "x.ttl7d": "7 Tage", "x.ttlUntil": "gültig bis {p0}",
         "x.icNone": "Kein Intercom",
         "x.icHint": "Stellt einen befristeten Gast-Zugang aus (12 Stunden) und hängt die Sprechstelle an den Link; die Kamera-Seite zeigt sie unter dem Bild. Beim Widerrufen der Einladung wird der Zugang mit widerrufen.",
         "x.icFail": "Intercom-Zugang konnte nicht angelegt werden: {p0}",
@@ -37,6 +38,7 @@ const T = (() => {
         "x.retourTile": "+ Return feed",
         "x.icTile": "+ Intercom",
         "x.icLabel": "Include intercom (optional)",
+        "x.ttl": "Validity", "x.ttlNone": "until revoked", "x.ttl8h": "8 hours", "x.ttl24h": "24 hours", "x.ttl7d": "7 days", "x.ttlUntil": "valid until {p0}",
         "x.icNone": "No intercom",
         "x.icHint": "Issues a time-limited guest access (12 hours) and attaches the station to the link; the camera page shows it below the picture. Revoking the invitation also revokes the access.",
         "x.icFail": "Intercom access could not be created: {p0}",
@@ -192,6 +194,9 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
       </div>
       <div class="add-row">
         <input type="text" id="new-label" placeholder="${T("wrb.028124")}">
+        <select id="new-ttl" title="${T("x.ttl")}" aria-label="${T("x.ttl")}">
+          <option value="0">${T("x.ttlNone")}</option><option value="480">${T("x.ttl8h")}</option><option value="1440">${T("x.ttl24h")}</option><option value="10080">${T("x.ttl7d")}</option>
+        </select>
         <button id="add">${T("wrb.5c3fbe")}</button>
       </div>
       <div id="error"></div>
@@ -434,7 +439,7 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
         labelDiv.textContent = invite.label || "";
         const timeDiv = document.createElement("div");
         timeDiv.className = "time";
-        timeDiv.textContent = new Date(invite.createdAtMs).toLocaleString();
+        timeDiv.textContent = new Date(invite.createdAtMs).toLocaleString() + (invite.expiresAtMs ? ` · ${T("x.ttlUntil", { p0: new Date(invite.expiresAtMs).toLocaleString() })}` : "");
         meta.append(labelDiv, timeDiv);
         if (pair) {
           const retourDiv = document.createElement("div");
@@ -526,7 +531,7 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
       const res = await api("/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label }),
+        body: JSON.stringify({ label, ttlMinutes: Number(root.querySelector("#new-ttl").value) }),
       });
       if (!res.ok) {
         showError(T("wrb.97093f", { p0: res.status }));

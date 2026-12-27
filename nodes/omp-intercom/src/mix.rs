@@ -1,6 +1,6 @@
 //! Mix-Kern des Intercoms (Kapitel 47.2): reine Rechenbibliothek ohne GStreamer.
 //!
-//! Alle 20 ms ([`FRAME`] Samples bei 48 kHz) bekommt der Kern ein Mono-Mikrofonsignal je Teilnehmer
+//! Alle [`TICK_MS`] ms ([`FRAME`] Samples bei 48 kHz) bekommt der Kern ein Mono-Mikrofonsignal je Teilnehmer
 //! und liefert je Teilnehmer ein Stereo-Hörsignal. Kanäle sind Summenpuffer; der Hörweg eines
 //! Teilnehmers ist die Summe aller gehörten Kanäle **abzüglich seines eigenen Beitrags**
 //! (Mix-minus) — Aufwand O(Teilnehmer × gehörte Kanäle), nicht quadratisch.
@@ -11,7 +11,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Samples je 20-ms-Frame bei 48 kHz (= ein Opus-Paket).
-pub const FRAME: usize = 960;
+/// Mischtakt. Alle in Takten gezählten Zeiten leiten sich hiervon ab.
+pub const TICK_MS: u32 = 20;
+pub const TICK_NS: u64 = TICK_MS as u64 * 1_000_000;
+pub const FRAME: usize = 48 * TICK_MS as usize;
+
+/// So viele Takte decken `ms` Millisekunden ab (mindestens einer).
+pub const fn ticks(ms: u32) -> u32 {
+    ms.div_ceil(TICK_MS)
+}
 pub const SAMPLE_RATE: f32 = 48_000.0;
 const FRAME_SECS: f32 = FRAME as f32 / SAMPLE_RATE;
 
@@ -144,7 +152,7 @@ pub struct Engine {
 
 /// Schwelle, ab der ein Mikrofonsignal als „spricht“ gilt (Anzeige, Ducking, Priorität).
 const SPEAK_DB: f32 = -48.0;
-const SPEAK_HOLD_FRAMES: u32 = 8; // 160 ms
+const SPEAK_HOLD_FRAMES: u32 = ticks(160);
 
 fn db_to_lin(db: f32) -> f32 {
     10f32.powf(db / 20.0)
@@ -254,7 +262,8 @@ impl Engine {
             } else {
                 1.0
             };
-            let coeff = if target < channel.duck_gain { 0.5 } else { 0.08 };
+            // Absenken 50 %, Zurückholen 8 % je 20 ms, auf den Takt umgerechnet.
+            let coeff = 1.0 - (if target < channel.duck_gain { 0.5f32 } else { 0.92f32 }).powf(TICK_MS as f32 / 20.0);
             channel.duck_gain += (target - channel.duck_gain) * coeff;
             // Höchste Priorität unter den tatsächlich Sprechenden.
             let top = humans_speaking.iter().map(|p| self.parties[p].priority).max();
@@ -554,13 +563,13 @@ mod tests {
         let loud = e.process(&inputs(&[(1, tone(0.2, 440.0, 0))]));
         assert!(energy(&loud.0[&2].left) > 0.01);
         let mut heard_after = 0;
-        for _ in 0..20 {
+        for _ in 0..2 * ticks(400) {
             let o = e.process(&inputs(&[(1, vec![0.0; FRAME])]));
             if energy(&o.0[&2].left) > 1e-12 || e.is_speaking(1) {
                 heard_after += 1;
             }
         }
-        assert!((1..=7).contains(&heard_after), "Haltezeit ~100 ms (5 Frames), war {heard_after}");
+        assert!((1..=ticks(100) + 3).contains(&heard_after), "Haltezeit ~100 ms, war {heard_after} Takte");
         assert!(!e.is_speaking(1));
     }
 
@@ -598,7 +607,7 @@ mod tests {
         }
         let per_frame_ms = start.elapsed().as_secs_f64() * 1000.0 / 50.0;
         // 10 % eines Kerns = 2 ms je 20-ms-Frame. Im Debug-Profil großzügig, im Release deutlich darunter.
-        assert!(per_frame_ms < 20.0, "{per_frame_ms} ms je Frame");
+        assert!(per_frame_ms < TICK_MS as f64, "{per_frame_ms} ms je Frame");
         eprintln!("100x20: {per_frame_ms:.3} ms je Frame");
     }
 

@@ -178,6 +178,23 @@ var messages = {
     "icom.guest.delete": "Sperren",
     "icom.guest.createFailed": "Gast anlegen fehlgeschlagen: {p0}",
     "icom.guest.pickChannel": "Mindestens einen Kanal w\xE4hlen.",
+    "icom.seat.title": "Kommentarplatz",
+    "icom.seat.hint": "F\xFCr Kommentar oder Moderation von au\xDFen: Programmbild und Ton auf einer Seite, ein Link. Name und G\xFCltigkeit wie oben. Danach im Flow-Editor Programmton (ohne diesen Kommentar) auf den genannten Eingang legen und den Mikrofon-Ausgang an den Tonmischer. F\xFCr G\xE4ste von au\xDFen braucht es ein vertrauensw\xFCrdiges Zertifikat.",
+    "icom.seat.picture": "Programmbild von",
+    "icom.seat.noPicture": "ohne Bild",
+    "icom.seat.latency": "Puffer im Node",
+    "icom.seat.directors": "Darf in den Kopfh\xF6rer sprechen (Programm wird abgesenkt):",
+    "icom.seat.channels": "Gespr\xE4chskan\xE4le (Halten-Taste, solange nicht auf Sendung):",
+    "icom.seat.create": "Kommentarplatz anlegen",
+    "icom.seat.needName": "Bitte einen Namen eintragen.",
+    "icom.seat.pictureFailed": "Bild-Einladung nicht m\xF6glich (l\xE4uft das Gateway mit HTTPS?).",
+    "icom.seat.pictureRevokeFailed": "Die Bild-Einladung lie\xDF sich nicht widerrufen; sie l\xE4uft mit der G\xFCltigkeit ab.",
+    "icom.seat.qr": "QR-Code",
+    "icom.seat.measured": "Gemessen: Bild {p0} ms, Ton hin und zur\xFCck {p1} ms. Vorschlag Programmverz\xF6gerung: {p2} ms.",
+    "icom.seat.apply": "\xDCbernehmen",
+    "icom.seat.applyConfirm": "Programm um {p0} ms verz\xF6gern? Nur vor der Sendung: eine \xC4nderung wiederholt oder verwirft Bilder.",
+    "icom.seat.applied": "Verz\xF6gerung gesetzt: {p0} Bilder, Ton {p1} ms.",
+    "icom.seat.applyFailed": "Verz\xF6gerung nicht gesetzt: {p0}",
     "icom.tile.title": "Intercom",
     "icom.tile.none": "F\xFCr Sie ist keine Sprechstelle eingerichtet. Bitte die Administration fragen.",
     "icom.tile.pick": "Sprechstelle",
@@ -350,6 +367,23 @@ var messages = {
     "icom.guest.delete": "Revoke",
     "icom.guest.createFailed": "Creating the guest failed: {p0}",
     "icom.guest.pickChannel": "Pick at least one channel.",
+    "icom.seat.title": "Commentary position",
+    "icom.seat.hint": "For remote commentary or presentation: programme picture and sound on one page, one link. Name and validity as above. Then patch the programme sound (without this commentary) to the named input in the flow editor and the microphone output to the audio mixer. External guests need a trusted certificate.",
+    "icom.seat.picture": "Programme picture from",
+    "icom.seat.noPicture": "no picture",
+    "icom.seat.latency": "Buffer in the node",
+    "icom.seat.directors": "May talk into the headphones (programme is ducked):",
+    "icom.seat.channels": "Talk channels (hold button, off air while held):",
+    "icom.seat.create": "Create commentary position",
+    "icom.seat.needName": "Please enter a name.",
+    "icom.seat.pictureFailed": "Picture invitation failed (is the gateway running with HTTPS?).",
+    "icom.seat.pictureRevokeFailed": "The picture invitation could not be revoked; it expires with its validity.",
+    "icom.seat.qr": "QR code",
+    "icom.seat.measured": "Measured: picture {p0} ms, sound there and back {p1} ms. Suggested programme delay: {p2} ms.",
+    "icom.seat.apply": "Apply",
+    "icom.seat.applyConfirm": "Delay the programme by {p0} ms? Before the programme only: a change repeats or drops pictures.",
+    "icom.seat.applied": "Delay set: {p0} frames, sound {p1} ms.",
+    "icom.seat.applyFailed": "Delay not set: {p0}",
     "icom.tile.title": "Intercom",
     "icom.tile.none": "No station is set up for you. Please ask the administration.",
     "icom.tile.pick": "Station",
@@ -404,6 +438,20 @@ var KEY_TYPES = [
 ];
 var MAX_PAGES = 8;
 var MAX_KEYS = 48;
+function reachableFrom(base, target) {
+  const loopback = (h) => h === "localhost" || h === "[::1]" || h.startsWith("127.");
+  try {
+    const b = new URL(base);
+    const t2 = new URL(target);
+    if (loopback(t2.hostname) && !loopback(b.hostname)) t2.hostname = b.hostname;
+    return t2.origin;
+  } catch {
+    return target;
+  }
+}
+function suggestedDelayMs(m) {
+  return Math.round(m.picture_ms + m.audio_rtt_ms / 2);
+}
 function clone(v) {
   return JSON.parse(JSON.stringify(v));
 }
@@ -1431,6 +1479,23 @@ function btn(text, onClick, title = "") {
   b.addEventListener("click", onClick);
   return b;
 }
+async function nodesOfType(type) {
+  try {
+    const [n, i] = await Promise.all([
+      apiFetch("/api/v1/nodes"),
+      apiFetch("/api/v1/instances")
+    ]);
+    if (!n.ok || !i.ok) return [];
+    const nodes = await n.json();
+    const monitors = new Set((await i.json()).filter((x) => x.type === type).map((x) => x.id));
+    return nodes.filter((x) => x.online && x.instance_id && monitors.has(x.instance_id)).map((x) => ({
+      id: x.id,
+      label: x.label
+    }));
+  } catch {
+    return [];
+  }
+}
 var TABS = [
   "assign",
   "parties",
@@ -1464,6 +1529,15 @@ var IntercomAdmin = class extends HTMLElement {
   #guestTalk = true;
   #guestName = "";
   #guestTtl = 120;
+  // Kommentarplatz: Bildquelle (Monitor-Gateway), Puffer und Zuordnungen.
+  #monitors = [];
+  #seatPicture = "";
+  #seatLatency = 20;
+  #seatChannels = /* @__PURE__ */ new Set();
+  #seatDirectors = null;
+  #qrGuest = null;
+  #delays = [];
+  #delayNode = "";
   #timer = 0;
   #loaded = false;
   #tab = loadTab();
@@ -1501,6 +1575,8 @@ var IntercomAdmin = class extends HTMLElement {
       this.#draft = clone(this.#saved);
       this.#guests = guests.ok ? await guests.json() : [];
       this.#groups = dir?.groups ?? [];
+      this.#monitors = await nodesOfType("omp-webrtc-gateway-monitor");
+      this.#delays = await nodesOfType("omp-avdelay");
       this.#error = "";
     } catch (e) {
       this.#error = t("icom.loadFailed", {
@@ -2110,11 +2186,32 @@ var IntercomAdmin = class extends HTMLElement {
           p0: g.url ?? ""
         }));
       }), btn(t("icom.guest.delete"), async () => {
+        const pic = g.audio?.picture;
+        if (pic?.node) {
+          const r = await apiFetch(`/api/v1/nodes/${pic.node}/invites?token=${encodeURIComponent(pic.token)}&disconnect=true`, {
+            method: "DELETE"
+          }).catch(() => null);
+          if (!r || !r.ok && r.status !== 404) showToast(t("icom.seat.pictureRevokeFailed"));
+        }
         await apiFetch(`/api/v1/ext/intercom/guests/${g.id}`, {
           method: "DELETE"
         });
         await this.#load();
       }));
+      const node = g.audio?.picture?.node;
+      if (node && g.url) {
+        row.append(btn(t("icom.seat.qr"), () => {
+          this.#qrGuest = this.#qrGuest === g.id ? null : g.id;
+          this.#render();
+        }));
+        if (this.#qrGuest === g.id) {
+          const img = el3("img", "display:block;width:200px;height:200px;background:#fff;flex-basis:100%;max-width:200px;");
+          img.alt = t("icom.seat.qr");
+          img.src = `/api/v1/nodes/${node}/invites/qr?data=${encodeURIComponent(g.url)}`;
+          row.append(img);
+        }
+      }
+      if (g.measured) row.append(this.#delayLine(g.measured));
       box.append(row);
     }
     const form = el3("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:10px;border-top:1px solid var(--omp-border);padding-top:10px;");
@@ -2177,8 +2274,172 @@ var IntercomAdmin = class extends HTMLElement {
       this.#guestName = "";
       await this.#load();
     }));
-    box.append(form, el3("div", DIM3 + "font-size:12px;margin-top:6px;", t("icom.guest.audioHint")));
+    box.append(form, el3("div", DIM3 + "font-size:12px;margin-top:6px;", t("icom.guest.audioHint")), this.#seatForm());
     return box;
+  }
+  /** Messung eines Platzes und Übernahme in einen Verzögerungs-Node (vor der Sendung, nie automatisch nachgeregelt). */
+  #delayLine(m) {
+    const d = suggestedDelayMs(m);
+    const line = el3("div", "display:flex;gap:10px;align-items:center;flex-wrap:wrap;flex-basis:100%;font-size:12px;");
+    line.dataset.role = "measured";
+    line.append(el3("span", "", t("icom.seat.measured", {
+      p0: m.picture_ms,
+      p1: m.audio_rtt_ms,
+      p2: d
+    })));
+    if (this.#delays.length === 0) return line;
+    const select = el3("select", "padding:2px 6px;");
+    for (const n of this.#delays) select.add(new Option(n.label, n.id));
+    select.value = this.#delayNode || this.#delays[0].id;
+    select.addEventListener("change", () => this.#delayNode = select.value);
+    line.append(select, btn(t("icom.seat.apply"), async () => {
+      const node = select.value;
+      if (!await confirmDialog(t("icom.seat.applyConfirm", {
+        p0: d
+      }))) return;
+      try {
+        const set = async (name, value) => {
+          const r = await apiFetch(`/api/v1/nodes/${node}/params/${name}`, {
+            method: "PATCH",
+            headers: {
+              "content-type": "application/json"
+            },
+            body: JSON.stringify({
+              value
+            })
+          });
+          if (!r.ok) throw new Error(String(r.status));
+        };
+        await set("delay.videoFrames", 1);
+        const frameMs = Number((await (await apiFetch(`/api/v1/nodes/${node}/params/delay.videoMs`)).json()).value);
+        if (!(frameMs > 0)) throw new Error("videoMs");
+        const frames = Math.ceil(d / frameMs);
+        await set("delay.videoFrames", frames);
+        await set("delay.audioMs", Math.round(frames * frameMs));
+        showToast(t("icom.seat.applied", {
+          p0: frames,
+          p1: Math.round(frames * frameMs)
+        }));
+      } catch (e) {
+        showToast(t("icom.seat.applyFailed", {
+          p0: e.message
+        }));
+      }
+    }));
+    return line;
+  }
+  /** Kommentarplatz in einem Schritt: Ton-Gast mit kurzen Puffern und IFB, dazu die Bild-Einladung, ein Link. */
+  #seatForm() {
+    const box = el3("div", "margin-top:14px;border-top:1px solid var(--omp-border);padding-top:10px;");
+    box.dataset.role = "seat";
+    box.append(el3("h3", H, t("icom.seat.title")), el3("div", DIM3 + "font-size:12px;margin-bottom:8px;", t("icom.seat.hint")));
+    const form = el3("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;");
+    const picture = el3("select", "padding:3px 6px;");
+    picture.add(new Option(t("icom.seat.noPicture"), ""));
+    for (const m of this.#monitors) picture.add(new Option(m.label, m.id));
+    picture.value = this.#seatPicture;
+    picture.addEventListener("change", () => this.#seatPicture = picture.value);
+    const latency = el3("select", "padding:3px 6px;");
+    for (const ms of [
+      10,
+      20,
+      40,
+      80
+    ]) latency.add(new Option(`${ms} ms`, String(ms)));
+    latency.value = String(this.#seatLatency);
+    latency.addEventListener("change", () => this.#seatLatency = Number(latency.value));
+    form.append(field(t("icom.seat.picture"), picture), field(t("icom.seat.latency"), latency));
+    const people = this.#saved.parties.filter((p) => !p.kind || p.kind === "human" || p.kind === "seat");
+    const directors = this.#seatDirectors ??= new Set(people.filter((p) => p.force).map((p) => p.id));
+    const group = (label, items, set) => {
+      const g = el3("div", "display:flex;gap:12px;flex-wrap:wrap;flex-basis:100%;");
+      g.append(el3("span", DIM3 + "font-size:12px;", label));
+      for (const i of items) g.append(check(i.name, set.has(i.id), (v) => v ? set.add(i.id) : set.delete(i.id)));
+      return g;
+    };
+    const own = new Set(this.#guests.flatMap((g) => g.audio ? [
+      g.audio.ret_channel,
+      g.audio.mic_channel
+    ] : []));
+    form.append(group(t("icom.seat.directors"), people, directors), group(t("icom.seat.channels"), this.#saved.channels.filter((c) => c.kind !== "ifb" && !own.has(c.id)), this.#seatChannels));
+    const create = btn(t("icom.seat.create"), async () => {
+      create.disabled = true;
+      try {
+        await this.#createSeat([
+          ...directors
+        ]);
+      } finally {
+        create.disabled = false;
+      }
+    });
+    form.append(create);
+    box.append(form);
+    return box;
+  }
+  async #createSeat(directors) {
+    const name = this.#guestName.trim();
+    if (!name) {
+      showToast(t("icom.seat.needName"));
+      return;
+    }
+    let picture;
+    const node = this.#seatPicture;
+    if (node) {
+      const inv = await apiFetch(`/api/v1/nodes/${node}/invites`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          label: name,
+          ttlMinutes: this.#guestTtl
+        })
+      });
+      const info = await apiFetch(`/api/v1/nodes/${node}/https-info`);
+      const https = info.ok ? await info.json() : {};
+      if (!inv.ok || !https.url) {
+        showToast(t("icom.seat.pictureFailed"));
+        return;
+      }
+      picture = {
+        url: https.url,
+        token: (await inv.json()).token,
+        node
+      };
+      picture.url = reachableFrom(`https://${location.host}`, picture.url);
+    }
+    const res = await apiFetch("/api/v1/ext/intercom/guests", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        name,
+        ttl_minutes: this.#guestTtl,
+        kind: "commentary",
+        latency_ms: this.#seatLatency,
+        channels: [
+          ...this.#seatChannels
+        ],
+        directors,
+        picture
+      })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (picture) await apiFetch(`/api/v1/nodes/${node}/invites?token=${encodeURIComponent(picture.token)}`, {
+        method: "DELETE"
+      }).catch(() => null);
+      showToast(t("icom.guest.createFailed", {
+        p0: body.error ?? res.status
+      }));
+      return;
+    }
+    this.#guestName = "";
+    await this.#load();
+    showToast(await copyText(body.url ?? "") ? t("icom.guest.copied") : t("icom.guest.copyFailed", {
+      p0: body.url ?? ""
+    }));
   }
 };
 if (!customElements.get("omp-intercom-admin")) customElements.define("omp-intercom-admin", IntercomAdmin);

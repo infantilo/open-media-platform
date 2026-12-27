@@ -95,18 +95,18 @@ fn build_encoder() -> Result<Encoder, String> {
         .field("channel-mask", gst::Bitmask::new(0x3))
         .build();
     let pipeline = gst::Pipeline::new();
-    let appsrc = gst_app::AppSrc::builder().caps(&caps).format(gst::Format::Time).is_live(true).do_timestamp(false).max_bytes((FRAME * 8 * 6) as u64).build();
+    let appsrc = gst_app::AppSrc::builder().caps(&caps).format(gst::Format::Time).is_live(true).do_timestamp(false).max_bytes((FRAME * 8 * 12) as u64).build();
     appsrc.set_property_from_str("leaky-type", "downstream");
     let conv = gst::ElementFactory::make("audioconvert").build().map_err(|e| e.to_string())?;
     // opusenc (GStreamer 1.22) nimmt nur S16LE: Wandlung hier, der Mix-Kern bleibt Float.
     let enc = gst::ElementFactory::make("opusenc").build().map_err(|e| e.to_string())?;
     enc.set_property("bitrate", 48_000i32);
     enc.set_property("complexity", 4i32);
-    enc.set_property_from_str("frame-size", "20");
+    enc.set_property_from_str("frame-size", &crate::mix::TICK_MS.to_string());
     enc.set_property_from_str("audio-type", "voice");
     enc.set_property("inband-fec", true);
     enc.set_property("packet-loss-percentage", 5i32);
-    let sink = gst_app::AppSink::builder().sync(false).max_buffers(8).drop(true).build();
+    let sink = gst_app::AppSink::builder().sync(false).max_buffers(16).drop(true).build();
     pipeline.add_many([appsrc.upcast_ref::<gst::Element>(), &conv, &enc, sink.upcast_ref::<gst::Element>()]).map_err(|e| e.to_string())?;
     gst::Element::link_many([appsrc.upcast_ref::<gst::Element>(), &conv, &enc, sink.upcast_ref::<gst::Element>()]).map_err(|e| format!("link: {e}"))?;
     let members: Arc<Mutex<Vec<Arc<Peer>>>> = Arc::new(Mutex::new(Vec::new()));
@@ -180,8 +180,8 @@ impl EncoderPool {
             let mut buffer = gst::Buffer::from_slice(bytes);
             {
                 let b = buffer.get_mut().expect("neuer Puffer");
-                b.set_pts(gst::ClockTime::from_nseconds(enc.clock * 20_000_000));
-                b.set_duration(gst::ClockTime::from_nseconds(20_000_000));
+                b.set_pts(gst::ClockTime::from_nseconds(enc.clock * crate::mix::TICK_NS));
+                b.set_duration(gst::ClockTime::from_nseconds(crate::mix::TICK_NS));
             }
             enc.clock += 1;
             let _ = enc.appsrc.push_buffer(buffer);
@@ -225,7 +225,7 @@ mod tests {
     fn left_right_difference_splits_groups_even_if_sums_match() {
         let mut x = out(0.1);
         let y = out(0.1);
-        x.right[500] = 0.1000001;
+        x.right[FRAME / 2] = 0.1000001;
         let mut m = BTreeMap::new();
         m.insert(1, &x);
         m.insert(2, &y);

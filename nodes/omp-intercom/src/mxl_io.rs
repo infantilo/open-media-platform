@@ -18,7 +18,8 @@ use omp_node_sdk::is04::RegistryClient;
 
 use crate::mix::FRAME;
 
-const MAX_RING_FRAMES: usize = 6;
+/// Höchster Rückstau am Programmeingang (120 ms).
+const MAX_RING_FRAMES: usize = crate::mix::ticks(120) as usize;
 
 struct ActiveInput {
     pipeline: gst::Pipeline,
@@ -33,6 +34,7 @@ impl Drop for ActiveInput {
 
 struct InputSlot {
     ring: Arc<Mutex<VecDeque<f32>>>,
+    trim: Mutex<crate::trim::Trim>,
     flow: Mutex<String>,
     active: Mutex<Option<ActiveInput>>,
     flowed: Arc<AtomicBool>,
@@ -93,6 +95,7 @@ impl MxlIo {
         let ins = (0..inputs)
             .map(|_| InputSlot {
                 ring: Arc::new(Mutex::new(VecDeque::new())),
+                trim: Default::default(),
                 flow: Mutex::new(String::new()),
                 active: Mutex::new(None),
                 flowed: Arc::new(AtomicBool::new(false)),
@@ -189,7 +192,9 @@ impl MxlIo {
         if q.len() < FRAME {
             return None;
         }
-        Some(q.drain(..FRAME).collect())
+        let frame = q.drain(..FRAME).collect();
+        s.trim.lock().expect("lock poisoned").after_pull(&mut q);
+        Some(frame)
     }
 
     /// Ein Stereo-Frame an den Ausgang.
@@ -204,10 +209,10 @@ impl MxlIo {
         {
             let now_ns = o.pipeline.current_running_time().map(|t| t.nseconds()).unwrap_or(0);
             let mut c = o.base_ns.lock().expect("lock poisoned");
-            let step = 20_000_000u64;
+            let step = crate::mix::TICK_NS;
             let base = *c.0.get_or_insert(now_ns);
             let mut pts = base + c.1 * step;
-            if pts + 3 * step < now_ns || pts > now_ns + 3 * step {
+            if pts + 60_000_000 < now_ns || pts > now_ns + 60_000_000 {
                 c.0 = Some(now_ns);
                 c.1 = 0;
                 pts = now_ns;

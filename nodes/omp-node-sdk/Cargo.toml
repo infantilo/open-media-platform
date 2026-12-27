@@ -12,6 +12,8 @@ publish = false
 [dependencies]
 omp-portstat = { path = "../omp-portstat" }
 async-nats = "0.52.0"
+# TURN-Zugangsdaten (`turn.rs`), bereits im Baum.
+base64 = "0.22"
 # Nur fürs `Stream`-Trait (`Subscriber::next()`, `subscribe_tally`,
 # UMSETZUNG.md C11) — bereits transitive Abhängigkeit von async-nats/tokio
 # (siehe Cargo.lock), hier nur explizit gemacht statt neu eingeführt;

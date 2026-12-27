@@ -45,10 +45,10 @@ for pid in $(pids_of omp-mcp); do
 done
 # Handy-Kamera / -Monitor (WebRTC): Seite per HTTPS (TCP), Bild und Ton per UDP.
 for pid in $(pids_of omp-webrtc-gateway); do
-  section; tcp="$(https_ports "$pid")"; udp="$(env_of "$pid" OMP_WEBRTC_ICE_PORT)"
+  section; tcp="$(https_ports "$pid")"; udp="$(env_of "$pid" OMP_WEBRTC_ICE_PORTS)"; [ -n "$udp" ] || udp="$(env_of "$pid" OMP_WEBRTC_ICE_PORT)"
   [ -n "$tcp" ] && row "TCP $tcp" "Handy → $IP" "Handy-Seite (https://$IP:${tcp%%,*})"
   if [ -n "$udp" ] && [ "$udp" != 0 ]; then row "UDP $udp" "Handy ↔ $IP" "Bild und Ton vom/zum Handy"
-  else row "UDP zufällig!" "Handy ↔ $IP" "nicht freischaltbar: Option OMP_WEBRTC_ICE_PORT fest setzen"; fi
+  else row "UDP zufällig!" "Handy ↔ $IP" "nicht freischaltbar: Option OMP_WEBRTC_ICE_PORTS setzen"; fi
 done
 for c in $(podman ps --format '{{.Names}}' 2>/dev/null | grep '^omp-phone-https-'); do
   section; p="${c##*-}"; row "TCP $((p + 1000))" "Handy → $IP" "HTTPS vor der Handy-Seite (Node-Port $p)"
@@ -100,4 +100,4 @@ command -v systemd-detect-virt >/dev/null 2>&1 && v="$(systemd-detect-virt 2>/de
   echo "  - Dieser Rechner läuft virtualisiert ($v): ist er per NAT angebunden, die Ports auch am Gastgeber weiterleiten."
 echo
 echo "HANDY ALS KAMERA/MONITOR: Der Node liefert die Handy-Seite selbst per HTTPS (Kamera TCP 9443, Monitor TCP 9444)."
-echo "  Dazu je Instanz einen festen UDP-Port setzen (OMP_WEBRTC_ICE_PORT). Ausführlich: docs/INSTALLATION.md, Abschnitt 4a."
+echo "  Dazu je Instanz UDP-Ports festlegen (OMP_WEBRTC_ICE_PORTS). Ausführlich: docs/INSTALLATION.md, Abschnitt 4a."

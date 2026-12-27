@@ -1552,6 +1552,17 @@
       "min": 0,
       "max": 5000
     },
+    {"key": "OMP_TURN_URLS", "i18n": {"en": {"label": "TURN server", "description": "Comma-separated turn:/turns: addresses for guests whose network blocks UDP, e.g. turns:turn.example.org:443?transport=tcp. Empty = no TURN.", "group": "Network"}}, "label": "TURN-Server", "type": "string", "description": "turn:/turns:-Adressen (mit Komma getrennt) für Gäste, deren Netz UDP sperrt, z. B. turns:turn.example.org:443?transport=tcp. Leer = kein TURN.", "group": "Netzwerk", "placeholder": "turns:turn.example.org:443?transport=tcp"},
+    {"key": "OMP_TURN_SECRET", "i18n": {"en": {"label": "TURN shared secret", "description": "Secret shared with the TURN server (coturn: use-auth-secret). Each session gets its own temporary credentials from it.", "group": "Network"}}, "label": "TURN-Geheimnis", "type": "string", "description": "Mit dem TURN-Server geteiltes Geheimnis (coturn: use-auth-secret). Daraus entstehen je Sitzung befristete Zugangsdaten.", "group": "Netzwerk"},
+    {
+      "key": "OMP_WEBRTC_ICE_PORTS",
+      "i18n": { "en": {"label": "UDP port range", "description": "Port range min-max, one port per viewer, e.g. 40200-40215. Replaces the single ICE port.", "group": "Network"} },
+      "label": "UDP-Portbereich",
+      "type": "string",
+      "description": "Portbereich min-max, ein Port je Zuschauer, z. B. 40200-40215. Ersetzt den einzelnen ICE-Port.",
+      "group": "Netzwerk",
+      "placeholder": "40200-40215"
+    },
     {
       "key": "OMP_WEBRTC_ICE_PORT",
       "i18n": { "en": {"label": "ICE port", "description": "UDP port for ICE/media (0 = automatic).", "group": "Network"} },
@@ -1652,6 +1663,17 @@
       "group": "Kodierung",
       "min": 0,
       "max": 5000
+    },
+    {"key": "OMP_TURN_URLS", "i18n": {"en": {"label": "TURN server", "description": "Comma-separated turn:/turns: addresses for guests whose network blocks UDP, e.g. turns:turn.example.org:443?transport=tcp. Empty = no TURN.", "group": "Network"}}, "label": "TURN-Server", "type": "string", "description": "turn:/turns:-Adressen (mit Komma getrennt) für Gäste, deren Netz UDP sperrt, z. B. turns:turn.example.org:443?transport=tcp. Leer = kein TURN.", "group": "Netzwerk", "placeholder": "turns:turn.example.org:443?transport=tcp"},
+    {"key": "OMP_TURN_SECRET", "i18n": {"en": {"label": "TURN shared secret", "description": "Secret shared with the TURN server (coturn: use-auth-secret). Each session gets its own temporary credentials from it.", "group": "Network"}}, "label": "TURN-Geheimnis", "type": "string", "description": "Mit dem TURN-Server geteiltes Geheimnis (coturn: use-auth-secret). Daraus entstehen je Sitzung befristete Zugangsdaten.", "group": "Netzwerk"},
+    {
+      "key": "OMP_WEBRTC_ICE_PORTS",
+      "i18n": { "en": {"label": "UDP port range", "description": "Port range min-max, one port per viewer, e.g. 40200-40215. Replaces the single ICE port.", "group": "Network"} },
+      "label": "UDP-Portbereich",
+      "type": "string",
+      "description": "Portbereich min-max, ein Port je Zuschauer, z. B. 40200-40215. Ersetzt den einzelnen ICE-Port.",
+      "group": "Netzwerk",
+      "placeholder": "40200-40215"
     },
     {
       "key": "OMP_WEBRTC_ICE_PORT",
@@ -2808,6 +2830,8 @@
     }
   ],
   "omp-intercom": [
+    {"key": "OMP_TURN_URLS", "i18n": {"en": {"label": "TURN server", "description": "Comma-separated turn:/turns: addresses for guests whose network blocks UDP, e.g. turns:turn.example.org:443?transport=tcp. Empty = no TURN.", "group": "Network"}}, "label": "TURN-Server", "type": "string", "description": "turn:/turns:-Adressen (mit Komma getrennt) für Gäste, deren Netz UDP sperrt, z. B. turns:turn.example.org:443?transport=tcp. Leer = kein TURN.", "group": "Netzwerk", "placeholder": "turns:turn.example.org:443?transport=tcp"},
+    {"key": "OMP_TURN_SECRET", "i18n": {"en": {"label": "TURN shared secret", "description": "Secret shared with the TURN server (coturn: use-auth-secret). Each session gets its own temporary credentials from it.", "group": "Network"}}, "label": "TURN-Geheimnis", "type": "string", "description": "Mit dem TURN-Server geteiltes Geheimnis (coturn: use-auth-secret). Daraus entstehen je Sitzung befristete Zugangsdaten.", "group": "Netzwerk"},
     {"key": "OMP_INTERCOM_DATA", "i18n": {"en": {"label": "Configuration file", "description": "File in which the intercom setup (stations, groups, keys) is stored. An unreadable file stops the start instead of silently starting empty.", "group": "Media and files"}}, "label": "Einrichtungsdatei", "type": "path", "description": "Datei, in der die Intercom-Einrichtung (Sprechstellen, Gruppen, Tasten) gespeichert wird. Eine unlesbare Datei verhindert den Start, statt still leer anzufangen.", "group": "Medien und Dateien", "default": "data/omp-intercom.json", "pathKind": "file"},
     {"key": "OMP_INTERCOM_CONFIG", "i18n": {"en": {"label": "Initial setup (file)", "description": "Optional preset loaded at start (e.g. from a template).", "group": "Media and files"}}, "label": "Startvorgabe (Datei)", "type": "path", "description": "Optionale Vorgabe, die beim Start geladen wird (z. B. aus einer Vorlage).", "group": "Medien und Dateien", "pathKind": "file"},
     {"key": "OMP_WEBRTC_ICE_PORTS", "i18n": {"en": {"label": "UDP port range (WebRTC)", "description": "Port range min-max for the browser stations, e.g. 40000-40100 (for firewall/port forwarding). Empty = any ports.", "group": "Network"}}, "label": "UDP-Portbereich (WebRTC)", "type": "string", "description": "Portbereich min-max für die Sprechstellen im Browser, z. B. 40000-40100 (für Firewall/Portweiterleitung). Leer = beliebige Ports.", "group": "Netzwerk", "placeholder": "40000-40100"},

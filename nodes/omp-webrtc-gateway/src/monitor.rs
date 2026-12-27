@@ -6,8 +6,8 @@
 //! ohne Zuschauer am Laufen und den Quell-Reader nie im `not-linked`).
 //! Eine IS-05-Umschaltung tauscht nur die Quelle chirurgisch aus
 //! (Muster `omp-switcher`), eine WHEP-Sitzung hängt ihren eigenen Zweig
-//! (`tee` → Encoder → RTP-Payloader → `webrtcbin`) an und baut ihn beim
-//! Beenden wieder ab. Beides ist unabhängig: Quellwechsel unterbrechen die
+//! (gemeinsamer Video-Encoder → RTP-Payloader → `webrtcbin`, Ton je
+//! Sitzung) an und baut ihn beim Beenden wieder ab. Beides ist unabhängig: Quellwechsel unterbrechen die
 //! Sitzung nicht, ein neuer Zuschauer braucht keinen Quellwechsel.
 //!
 //! Codec: Video H.264 (`x264enc`, zerolatency, keine B-Frames), Audio Opus
@@ -25,7 +25,7 @@ use gstreamer_video::prelude::*;
 use gstreamer_sdp as gst_sdp;
 use gstreamer_webrtc as gst_webrtc;
 use omp_mediaio::mxl::{MxlAudioInput, MxlContext, MxlVideoInput};
-use omp_mediaio::tsstrip::{LatencyWindow, decode_luma8, epoch_ms};
+use omp_mediaio::tsstrip::{LatencyWindow, decode_luma8, draw_luma8, epoch_ms};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::pipeline::Event;
@@ -54,6 +54,8 @@ struct Session {
     state: Arc<Mutex<String>>,
     /// x264enc dieser Sitzung (für die Keyframe-Anforderung bei `connected`).
     enc: Arc<Mutex<Option<gst::Element>>>,
+    /// Die Sitzung nimmt das Bild (und hält damit den gemeinsamen Encoder am Leben).
+    video: bool,
 }
 
 /// Anteile der Verzögerung, die nur der Server kennt (Zeitstempel-Streifen im Bild, [`omp_mediaio::tsstrip`]).
@@ -63,6 +65,34 @@ struct StageLatency {
     input: LatencyWindow,
     /// Dauer im Encoder; nur für Bilder mit Streifen, also während gemessen wird.
     encode: LatencyWindow,
+}
+
+/// Zeichnet während des Einmessens den Zeitstempel in jedes Bild, das noch keinen trägt.
+fn draw_strip_while_measuring(enc: &gst::Element, until: Arc<AtomicU64>) {
+    let Some(sink) = enc.static_pad("sink") else { return };
+    sink.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+        if until.load(Ordering::Relaxed) > epoch_ms()
+            && let Some(caps) = pad.current_caps()
+            && let Ok(vinfo) = gstreamer_video::VideoInfo::from_caps(&caps)
+            && let Some(buffer) = info.buffer_mut()
+            && let Ok(mut frame) = gstreamer_video::VideoFrameRef::from_buffer_ref_writable(buffer.make_mut(), &vinfo)
+        {
+            let stride = frame.plane_stride()[0] as usize;
+            let (width, height) = (vinfo.width() as usize, vinfo.height() as usize);
+            let drawn = frame.plane_data_mut(0).is_ok_and(|luma| decode_luma8(luma, stride, width, height).is_none() && draw_luma8(luma, stride, width, height, epoch_ms()));
+            if drawn {
+                // Farbe im Streifen neutral (I420), sonst verfälscht das Bild darunter die Zellen beim Lesen.
+                for plane in [1, 2] {
+                    let bytes = frame.plane_stride()[plane] as usize * (omp_mediaio::tsstrip::rows(height) / 2);
+                    if let Ok(chroma) = frame.plane_data_mut(plane as u32) {
+                        let n = bytes.min(chroma.len());
+                        chroma[..n].fill(128);
+                    }
+                }
+            }
+        }
+        gst::PadProbeReturn::Ok
+    });
 }
 
 /// Messpunkte vor und hinter dem Encoder. `zerolatency` ohne B-Frames gibt je Bild eines aus, deshalb genügt eine Schlange
@@ -94,7 +124,19 @@ fn probe_encoder(enc: &gst::Element, stats: Arc<Mutex<StageLatency>>) {
     });
 }
 
+/// Ein Video-Encoder für alle Zuschauer: `video_tee → queue → Wandlung → x264enc → h264parse → tee`; je Sitzung hängt
+/// nur noch `queue → rtph264pay → webrtcbin` daran.
+struct SharedEncoder {
+    elements: Vec<gst::Element>,
+    source_pad: gst::Pad,
+    tee: gst::Element,
+    enc: gst::Element,
+}
+
 pub struct Monitor {
+    venc: Mutex<Option<SharedEncoder>>,
+    /// Bis wann (Unix-ms) der Zeitstempel-Streifen zum Einmessen ins Bild gezeichnet wird.
+    strip_until: Arc<AtomicU64>,
     stages: Arc<Mutex<StageLatency>>,
     pipeline: gst::Pipeline,
     context: Arc<MxlContext>,
@@ -106,14 +148,25 @@ pub struct Monitor {
     audio_input: Mutex<Option<MxlAudioInput>>,
     video_flowed: Arc<AtomicBool>,
     audio_flowed: Arc<AtomicBool>,
-    /// Alle offenen WHEP-Sitzungen (mehrere Zuschauer gleichzeitig; je Zuschauer ein eigener Encoder-Zweig).
+    /// Alle offenen WHEP-Sitzungen (mehrere Zuschauer gleichzeitig; alle teilen sich den Video-Encoder).
     sessions: Mutex<Vec<Session>>,
     next_session: AtomicU64,
-    /// Höchstzahl gleichzeitiger Zuschauer (`OMP_WEBRTC_GATEWAY_MAX_VIEWERS`, Standard 4): jeder Zuschauer kostet einen x264-Encoder.
+    /// Höchstzahl gleichzeitiger Zuschauer (`OMP_WEBRTC_GATEWAY_MAX_VIEWERS`, Standard 4): der Video-Encoder ist gemeinsam, die Grenze ist die Leitung.
     max_viewers: usize,
     config: Config,
     pub heartbeat: Arc<AtomicU64>,
     shutdown: Arc<AtomicBool>,
+}
+
+/// Feste Stream-Kennung je Sitzung und Art. Sie steht so auch dann in der SDP-Antwort, wenn beim Aushandeln noch kein Bild
+/// anliegt (Quelle wird erst später aufgelegt). Ohne `a=ssrc` dekodierte der Browser zwar, zeigte aber nichts an.
+fn ssrc(sid: u64, kind: u32) -> u32 {
+    (std::process::id() << 12).wrapping_add((sid as u32) << 1) + kind
+}
+
+/// Verbindung endgültig ausgefallen (Seite neu geladen, Tab geschlossen).
+fn dead(s: &Session) -> bool {
+    matches!(s.state.lock().expect("lock poisoned").as_str(), "failed" | "closed")
 }
 
 /// Gesamtzustand aus den Zuständen aller Zuschauer-Sitzungen.
@@ -161,6 +214,14 @@ fn add_dummy_branch(pipeline: &gst::Pipeline, tee: &gst::Element) -> Result<(), 
 
 /// Fordert vom Encoder sofort einen IDR-Frame (mit SPS/PPS) an.
 fn request_keyframe(enc: &gst::Element) {
+    // Höchstens alle 250 ms (Browser fragen bei Verlust in dichter Folge). Nicht über `min-force-key-unit-interval`:
+    // damit unterblieb live jedes angeforderte Bild (x264enc verschiebt die Zeitstempel um 1000 h).
+    static LAST_MS: AtomicU64 = AtomicU64::new(0);
+    let now = omp_mediaio::tsstrip::epoch_ms();
+    let last = LAST_MS.load(Ordering::Relaxed);
+    if now.saturating_sub(last) < 250 || LAST_MS.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+        return;
+    }
     if let Some(pad) = enc.static_pad("src") {
         let ev = gstreamer_video::UpstreamForceKeyUnitEvent::builder()
             .all_headers(true)
@@ -242,6 +303,8 @@ impl Monitor {
         }
 
         Ok(Arc::new(Self {
+            venc: Mutex::new(None),
+            strip_until: Arc::default(),
             pipeline,
             context,
             video_mid,
@@ -255,7 +318,7 @@ impl Monitor {
             stages: Arc::default(),
             sessions: Mutex::new(Vec::new()),
             next_session: AtomicU64::new(1),
-            max_viewers: std::env::var("OMP_WEBRTC_GATEWAY_MAX_VIEWERS").ok().and_then(|v| v.parse().ok()).filter(|n| *n >= 1).unwrap_or(4),
+            max_viewers: std::env::var("OMP_WEBRTC_GATEWAY_MAX_VIEWERS").ok().and_then(|v| v.parse().ok()).filter(|n| *n >= 1).unwrap_or(8),
             config,
             heartbeat,
             shutdown,
@@ -295,6 +358,16 @@ impl Monitor {
         (s.input.snapshot().map(|v| v.0), s.encode.snapshot().map(|v| v.0))
     }
 
+    /// Zeichnet 20 s lang den Zeitstempel ins Bild (Einmessen eines Kommentarplatzes). Trägt die Quelle schon einen, bleibt
+    /// deren Stempel (er misst den ganzen Weg); Rückgabe: ob der Stempel erst hier entsteht.
+    pub fn show_strip(&self) -> bool {
+        let source_has_one = self.stages.lock().expect("lock poisoned").input.snapshot().is_some() && self.strip_until.load(Ordering::Relaxed) < epoch_ms();
+        if !source_has_one {
+            self.strip_until.store(epoch_ms() + 20_000, Ordering::Relaxed);
+        }
+        !source_has_one
+    }
+
     pub fn bitrate_kbps(&self) -> u32 {
         self.config.bitrate_kbps
     }
@@ -313,6 +386,8 @@ impl Monitor {
         // 0 Video-RTP am WHEP-Monitor — live reproduziert und
         // root-caused).
         let input = MxlVideoInput::new_unsynced(&self.pipeline, self.context.clone(), flow_id)?;
+        // Jedes Bild sofort weiterreichen (sonst eine Bildperiode zusätzliche Verzögerung).
+        input.emit_immediately();
         let cleanup = |input: &MxlVideoInput| {
             for el in &input.elements {
                 let _ = el.set_state(gst::State::Null);
@@ -400,6 +475,23 @@ impl Monitor {
             let _ = self.pipeline.remove(el);
         }
         let _ = self.pipeline.remove(&session.webrtcbin);
+        self.drop_idle_encoder();
+    }
+
+    /// Baut den gemeinsamen Encoder ab, sobald keine Sitzung mehr das Bild nimmt.
+    fn drop_idle_encoder(&self) {
+        let mut slot = self.venc.lock().expect("lock poisoned");
+        if self.sessions.lock().expect("lock poisoned").iter().any(|s| s.video) {
+            return;
+        }
+        let Some(shared) = slot.take() else { return };
+        for el in &shared.elements {
+            let _ = el.set_state(gst::State::Null);
+        }
+        self.video_tee.release_request_pad(&shared.source_pad);
+        for el in &shared.elements {
+            let _ = self.pipeline.remove(el);
+        }
     }
 
     /// Beendet alle Sitzungen (Abbau des Nodes, `DELETE /whep` ohne Sitzungsnummer).
@@ -410,45 +502,40 @@ impl Monitor {
         }
     }
 
-    /// Beendet eine Sitzung (`DELETE /whep/<id>`). `false`, wenn es sie nicht gibt.
-    pub fn teardown_id(&self, id: u64) -> bool {
-        let mut guard = self.sessions.lock().expect("lock poisoned");
-        let Some(pos) = guard.iter().position(|s| s.id == id) else { return false };
-        let s = guard.remove(pos);
-        drop(guard);
-        self.close(s);
-        true
+    /// Beendet eine Sitzung (`DELETE /whep/<id>`), aber nur mit dem Token, mit dem sie aufgebaut wurde — sonst könnte ein
+    /// Zuschauer die fortlaufend nummerierten Sitzungen anderer beenden. `false`, wenn es keine solche gibt.
+    pub fn teardown_id(&self, id: u64, token: &str) -> bool {
+        self.remove_where(|s| s.id == id && s.token == token) > 0
+    }
+
+    fn remove_where(&self, gone: impl Fn(&Session) -> bool) -> usize {
+        let gone: Vec<Session> = {
+            let mut guard = self.sessions.lock().expect("lock poisoned");
+            let (gone, keep): (Vec<Session>, Vec<Session>) = guard.drain(..).partition(|s| gone(s));
+            *guard = keep;
+            gone
+        };
+        let n = gone.len();
+        for s in gone {
+            self.close(s);
+        }
+        n
+    }
+
+    /// Laufend (1 s): ausgefallene Sitzungen und solche mit abgelaufener Einladung beenden.
+    pub fn reap(&self, valid: impl Fn(&str) -> bool) {
+        self.remove_where(|s| dead(s) || !valid(&s.token));
     }
 
     /// Beendet alle Sitzungen eines Einladungs-Tokens (Widerruf der Einladung).
     pub fn teardown_token(&self, token: &str) {
-        let mut guard = self.sessions.lock().expect("lock poisoned");
-        let (gone, keep): (Vec<Session>, Vec<Session>) = guard.drain(..).partition(|s| s.token == token);
-        *guard = keep;
-        drop(guard);
-        for s in gone {
-            self.close(s);
-        }
-    }
-
-    /// Entfernt Sitzungen, deren Verbindung endgültig ausgefallen ist (Seite neu geladen, Tab geschlossen).
-    fn sweep_dead(&self) {
-        let dead: Vec<Session> = {
-            let mut guard = self.sessions.lock().expect("lock poisoned");
-            let (dead, live): (Vec<Session>, Vec<Session>) =
-                guard.drain(..).partition(|s| matches!(s.state.lock().expect("lock poisoned").as_str(), "failed" | "closed"));
-            *guard = live;
-            dead
-        };
-        for s in dead {
-            self.close(s);
-        }
+        self.remove_where(|s| s.token == token);
     }
 
     /// WHEP: SDP-Offer des Browsers (recvonly) → SDP-Answer (sendonly).
     /// Mehrere Zuschauer gleichzeitig; Rückgabe: Sitzungsnummer (für `Location`/`DELETE`) und SDP-Answer.
     pub fn whep_offer(&self, offer_sdp: &str, token: &str) -> Result<(u64, String), String> {
-        self.sweep_dead();
+        self.remove_where(dead);
         if self.viewer_count() >= self.max_viewers {
             return Err(format!("busy: höchstens {} Zuschauer gleichzeitig", self.max_viewers));
         }
@@ -509,13 +596,14 @@ impl Monitor {
             tee_pads: Vec::new(),
             state,
             enc: enc_slot,
+            video: false,
         });
 
         let result = self
             .negotiate(sid, &webrtcbin, offer, offer_sdp, &media_kinds)
             .map(|sdp| (sid, crate::ice::rewrite_candidates(&sdp)));
         if result.is_err() {
-            self.teardown_id(sid);
+            self.remove_where(|s| s.id == sid);
         }
         result
     }
@@ -541,18 +629,24 @@ impl Monitor {
                     .field("media", "video")
                     .field("encoding-name", "H264")
                     .field("clock-rate", 90000i32)
+                    .field("ssrc", ssrc(sid, 0))
                     .build(),
                 "audio" => gst::Caps::builder("application/x-rtp")
                     .field("media", "audio")
                     .field("encoding-name", "OPUS")
                     .field("clock-rate", 48000i32)
+                    .field("ssrc", ssrc(sid, 1))
                     .build(),
                 other => return Err(format!("unsupported media in offer: {other}")),
             };
-            let _tr = webrtcbin.emit_by_name::<gst_webrtc::WebRTCRTPTransceiver>(
+            let tr = webrtcbin.emit_by_name::<gst_webrtc::WebRTCRTPTransceiver>(
                 "add-transceiver",
                 &[&gst_webrtc::WebRTCRTPTransceiverDirection::Sendonly, &caps],
             );
+            // Verlorene Videopakete noch einmal schicken (RFC 4585 NACK): bei kurzer Umlaufzeit billiger als ein neues Bild.
+            if kind == "video" {
+                tr.set_property("do-nack", true);
+            }
         }
 
         // Encoder-Zweige VOR der Aushandlung an die (jetzt vorhandenen)
@@ -694,28 +788,39 @@ impl Monitor {
         Ok(())
     }
 
-    fn attach_video_branch(
-        &self,
-        sid: u64,
-        webrtcbin: &gst::Element,
-        pt: u32,
-        mline: usize,
-    ) -> Result<(), String> {
+    /// Liefert den laufenden gemeinsamen Encoder, sonst baut er ihn.
+    fn shared_encoder(&self) -> Result<(gst::Element, gst::Element), String> {
+        let mut slot = self.venc.lock().expect("lock poisoned");
+        if let Some(s) = slot.as_ref() {
+            return Ok((s.tee.clone(), s.enc.clone()));
+        }
         let c = &self.config;
+        // Bewusst ohne Bildrate: `max-rate` wirft nur überzählige Bilder weg, eine feste Rate in den Caps ließe `videorate`
+        // jedes Bild bis zum nächsten festhalten (oder das Bild einfrieren).
         let raw_caps = gst::Caps::builder("video/x-raw")
             .field("format", "I420")
             .field("width", c.width as i32)
             .field("height", c.height as i32)
-            .field(
-                "framerate",
-                gst::Fraction::new(c.fps_num as i32, c.fps_den as i32),
-            )
             .build();
         let fps = (c.fps_num / c.fps_den.max(1)).max(1);
-        let chain = vec![
+        let enc = gst::ElementFactory::make("x264enc")
+            .property_from_str("tune", "zerolatency")
+            .property_from_str("speed-preset", "ultrafast")
+            .property("bitrate", c.bitrate_kbps)
+            // Volle Bilder nur alle 10 s und auf Anforderung (neuer Zuschauer, Paketverlust): keine sekündlichen Datenspitzen.
+            .property("key-int-max", fps * 10)
+            .property("vbv-buf-capacity", 100u32)
+            .property("bframes", 0u32)
+            .build()
+            .map_err(|e| format!("x264enc: {e}"))?;
+        let tee = gst::ElementFactory::make("tee")
+            .property("allow-not-linked", true)
+            .build()
+            .map_err(|e| format!("tee: {e}"))?;
+        let elements = vec![
             gst::ElementFactory::make("queue")
                 .property_from_str("leaky", "downstream")
-                .property("max-size-buffers", 3u32)
+                .property("max-size-buffers", 1u32)
                 .build()
                 .map_err(|e| format!("queue: {e}"))?,
             make("videoconvert")?,
@@ -726,22 +831,71 @@ impl Monitor {
             // (Standbild ~30 s, dann Ruckeln, bis es aufgeholt hat).
             gst::ElementFactory::make("videorate")
                 .property("skip-to-first", true)
+                .property("max-rate", fps as i32)
                 .build()
                 .map_err(|e| format!("videorate: {e}"))?,
             gst::ElementFactory::make("capsfilter")
                 .property("caps", &raw_caps)
                 .build()
                 .map_err(|e| format!("capsfilter: {e}"))?,
-            gst::ElementFactory::make("x264enc")
-                .property_from_str("tune", "zerolatency")
-                .property_from_str("speed-preset", "ultrafast")
-                .property("bitrate", c.bitrate_kbps)
-                .property("key-int-max", fps)
-                .property("bframes", 0u32)
-                .build()
-                .map_err(|e| format!("x264enc: {e}"))?,
+            enc.clone(),
+            make("h264parse")?,
+            tee.clone(),
+        ];
+        draw_strip_while_measuring(&enc, self.strip_until.clone());
+        probe_encoder(&enc, self.stages.clone());
+        let source_pad = self.video_tee.request_pad_simple("src_%u").ok_or("tee request pad")?;
+        // Erst blocken, dann anbauen (s. `add_chain`).
+        let block_id = source_pad
+            .add_probe(gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST, |_, _| gst::PadProbeReturn::Ok)
+            .ok_or("tee pad block probe")?;
+        self.pipeline.add_many(elements.iter()).map_err(|e| format!("add encoder: {e}"))?;
+        gst::Element::link_many(elements.iter()).map_err(|e| format!("link encoder: {e}"))?;
+        source_pad
+            .link(&elements[0].static_pad("sink").ok_or("encoder sink pad")?)
+            .map_err(|e| format!("link tee: {e:?}"))?;
+        for el in elements.iter().rev() {
+            el.sync_state_with_parent().map_err(|e| format!("sync encoder: {e}"))?;
+        }
+        source_pad.remove_probe(block_id);
+        *slot = Some(SharedEncoder { elements, source_pad, tee: tee.clone(), enc: enc.clone() });
+        Ok((tee, enc))
+    }
+
+    fn attach_video_branch(
+        &self,
+        sid: u64,
+        webrtcbin: &gst::Element,
+        pt: u32,
+        mline: usize,
+    ) -> Result<(), String> {
+        // Erst vormerken, dann den Encoder holen: sonst könnte ein gleichzeitiger Abbau ihn dazwischen entfernen.
+        if let Some(s) = self.sessions.lock().expect("lock poisoned").iter_mut().find(|x| x.id == sid) {
+            s.video = true;
+        }
+        let (enc_tee, enc) = self.shared_encoder()?;
+        let queue = gst::ElementFactory::make("queue")
+            .property_from_str("leaky", "downstream")
+            .property("max-size-buffers", 5u32)
+            .property("max-size-bytes", 0u32)
+            .property("max-size-time", 0u64)
+            .build()
+            .map_err(|e| format!("queue: {e}"))?;
+        // Verwirft die Warteschlange kodierte Bilder, fehlen dem Decoder Bezüge: neues volles Bild anfordern.
+        {
+            let enc = enc.downgrade();
+            queue.connect("overrun", false, move |_| {
+                if let Some(enc) = enc.upgrade() {
+                    request_keyframe(&enc);
+                }
+                None
+            });
+        }
+        let chain = vec![
+            queue,
             gst::ElementFactory::make("rtph264pay")
                 .property("pt", pt)
+                .property("ssrc", ssrc(sid, 0))
                 .property("config-interval", -1i32)
                 .build()
                 .map_err(|e| format!("rtph264pay: {e}"))?,
@@ -785,16 +939,12 @@ impl Monitor {
             .field("encoding-name", "H264")
             .field("clock-rate", 90000i32)
             .field("payload", pt as i32)
+            .field("ssrc", ssrc(sid, 0))
             .build();
-        if let Some(enc) = chain.iter().find(|e| e.name().starts_with("x264enc")) {
-            if let Some(slot) = self.sessions.lock().expect("lock poisoned").iter().find(|x| x.id == sid).map(|x| x.enc.clone()) {
-                *slot.lock().expect("lock poisoned") = Some(enc.clone());
-            }
+        if let Some(slot) = self.sessions.lock().expect("lock poisoned").iter().find(|x| x.id == sid).map(|x| x.enc.clone()) {
+            *slot.lock().expect("lock poisoned") = Some(enc);
         }
-        if let Some(enc) = chain.iter().find(|e| e.name().starts_with("x264enc")) {
-            probe_encoder(enc, self.stages.clone());
-        }
-        self.add_chain(sid, &chain, &self.video_tee, webrtcbin, &rtp_caps, mline)
+        self.add_chain(sid, &chain, &enc_tee, webrtcbin, &rtp_caps, mline)
     }
 
     fn attach_audio_branch(
@@ -830,6 +980,7 @@ impl Monitor {
                 .map_err(|e| format!("opusenc: {e}"))?,
             gst::ElementFactory::make("rtpopuspay")
                 .property("pt", pt)
+                .property("ssrc", ssrc(sid, 1))
                 .build()
                 .map_err(|e| format!("rtpopuspay: {e}"))?,
         ];
@@ -838,6 +989,7 @@ impl Monitor {
             .field("encoding-name", "OPUS")
             .field("clock-rate", 48000i32)
             .field("payload", pt as i32)
+            .field("ssrc", ssrc(sid, 1))
             .build();
         self.add_chain(sid, &chain, &self.audio_tee, webrtcbin, &rtp_caps, mline)
     }

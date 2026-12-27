@@ -36,6 +36,10 @@ pub struct PartyInfo {
     pub mxl_in: usize,
     /// MXL-Ausgang (1-basiert, 0 = keiner): trägt das Hörsignal dieses Teilnehmers.
     pub mxl_out: usize,
+    /// Kommentarplatz (Kap. 136): Jitterpuffer dieser Sitzung in ms; `None` = gewöhnliche Sprechstelle.
+    pub commentary_ms: Option<u32>,
+    /// Kanal, dessen Sprechweg auf Sendung geht (nur Kommentarplätze).
+    pub air_channel: ChannelId,
     /// Panel-Layout (Seiten mit Tasten) wie vom Orchestrator geliefert; `None` = Standardansicht.
     pub layout: Option<Value>,
 }
@@ -71,6 +75,10 @@ pub struct Core {
     replaced: BTreeMap<PartyId, Arc<Peer>>,
     calls: BTreeMap<ChannelId, Call>,
     pub on_air: bool,
+    /// Kommentarplätze im Einmessen (bis wann): ihr Mikrofon läuft nur auf den eigenen Kopfhörer, sonst nirgends.
+    calibrating: BTreeMap<PartyId, Instant>,
+    /// Zuletzt gemeldete Messung je Kommentarplatz: (Bildlaufzeit, Tonschleife) in ms.
+    pub measured: BTreeMap<PartyId, (u32, u32)>,
     air_manual: bool,
     air_tally: bool,
     speakers: BTreeMap<ChannelId, Vec<PartyId>>,
@@ -111,6 +119,8 @@ impl Core {
             pending_busy: Vec::new(),
             replaced: BTreeMap::new(),
             calls: BTreeMap::new(),
+            calibrating: BTreeMap::new(),
+            measured: BTreeMap::new(),
             on_air: false,
             air_manual: false,
             air_tally: false,
@@ -160,6 +170,8 @@ impl Core {
                     onair_lock: p.get("onair_lock").and_then(Value::as_bool).unwrap_or(false),
                     mxl_in: num(p, "mxl_in", 0.0).max(0.0) as usize,
                     mxl_out: num(p, "mxl_out", 0.0).max(0.0) as usize,
+                    commentary_ms: p.get("commentary_ms").and_then(Value::as_u64).map(|v| v.clamp(10, 80) as u32),
+                    air_channel: num(p, "air_channel", 0.0).max(0.0) as ChannelId,
                     layout: match p.get("layout") {
                         Some(l) if l.get("pages").and_then(Value::as_array).is_some() => Some(l.clone()),
                         Some(Value::Null) | None => None,
@@ -321,7 +333,18 @@ impl Core {
     }
 
     /// Setzt den flüchtigen Zustand eines Teilnehmers zurück: Sprechtasten, Rufe, Solo.
+    /// Einmessen ein/aus: nur Kommentarplätze und nie während „On Air“. Endet spätestens nach 60 s von selbst.
+    pub fn calibrate(&mut self, id: PartyId, on: bool) {
+        if on && !self.on_air && self.parties.get(&id).is_some_and(|p| p.commentary_ms.is_some()) {
+            self.calibrating.insert(id, Instant::now() + Duration::from_secs(60));
+        } else {
+            self.calibrating.remove(&id);
+        }
+        self.dirty = true;
+    }
+
     pub fn reset_runtime(&mut self, id: PartyId) {
+        self.calibrating.remove(&id);
         self.dnd.remove(&id);
         if let Some(ep) = self.engine.parties.get_mut(&id) {
             for r in ep.routes.values_mut() {
@@ -348,6 +371,14 @@ impl Core {
 
     pub fn take_replaced(&mut self, id: PartyId) -> Option<Arc<Peer>> {
         self.replaced.remove(&id)
+    }
+
+    /// Puffer und Paketlänge der nächsten Sitzung dieses Teilnehmers.
+    pub fn session_profile(&self, id: PartyId, default_latency_ms: u32) -> crate::peer::Profile {
+        match self.parties.get(&id).and_then(|p| p.commentary_ms) {
+            Some(latency_ms) => crate::peer::Profile { latency_ms, low_delay: true },
+            None => crate::peer::Profile { latency_ms: default_latency_ms, low_delay: false },
+        }
     }
 
     pub fn session_generation(&self, id: PartyId) -> Option<u64> {
@@ -406,6 +437,21 @@ impl Core {
                 return;
             }
             _ => {}
+        }
+        if kind.as_str() == "calib" {
+            if let Some(on) = on {
+                self.calibrate(who, on);
+            }
+            return;
+        }
+        if kind.as_str() == "calib-result" {
+            let ms = |key: &str| msg.get(key).and_then(Value::as_f64).filter(|n| (0.0..10_000.0).contains(n)).map(|n| n.round() as u32);
+            if let (Some(picture), Some(audio)) = (ms("picture_ms"), ms("audio_rtt_ms"))
+                && self.parties.get(&who).is_some_and(|p| p.commentary_ms.is_some())
+            {
+                self.measured.insert(who, (picture, audio));
+            }
+            return;
         }
         let Some(party) = self.engine.parties.get_mut(&who) else { return };
         match (kind.as_str(), ch, on) {
@@ -471,10 +517,16 @@ impl Core {
 
     pub fn call(&mut self, from: PartyId, to: &[PartyId], on: bool) {
         let id = CALL_BASE + from;
+        // Kommentarplätze (Zugang per Link von außen) rufen niemanden.
+        if on && self.parties.get(&from).is_some_and(|p| p.commentary_ms.is_some()) {
+            return;
+        }
         if on {
             let caller_force = self.parties.get(&from).map(|p| p.force).unwrap_or(false);
             let mut targets: Vec<PartyId> = Vec::new();
-            for t in to.iter().copied().filter(|t| *t != from && self.engine.parties.contains_key(t)) {
+            // Ein Ruf auf eine Anbindung läge auf einem Mischerkanal, also womöglich auf Sendung.
+            let callable = |t: &PartyId| self.parties.get(t).is_none_or(|p| !matches!(p.kind.as_str(), "port" | "program"));
+            for t in to.iter().copied().filter(|t| *t != from && self.engine.parties.contains_key(t) && callable(t)) {
                 if self.dnd.contains(&t) && !caller_force {
                     self.pending_busy.push((from, t));
                     continue;
@@ -550,12 +602,14 @@ impl Core {
                 "listen": r.listen, "listen_on": r.listen && !r.listen_muted,
                 "level": r.level, "pan": r.pan, "solo": ep.solo.contains(ch),
                 "speakers": self.speakers.get(ch).cloned().unwrap_or_default(),
+                "air": info.air_channel == *ch,
             }));
         }
         let parties: Vec<Value> = self
             .parties
             .iter()
-            .filter(|(_, p)| p.kind != "program")
+            // Ein Kommentarplatz sieht keine Teilnehmerliste.
+            .filter(|(_, p)| p.kind != "program" && info.commentary_ms.is_none())
             .map(|(pid, p)| json!({"id": pid, "name": p.name, "kind": p.kind, "online": self.online(*pid), "speaking": self.speaking.contains(pid), "dnd": self.dnd.contains(pid)}))
             .collect();
         Some(json!({
@@ -563,7 +617,7 @@ impl Core {
             "me": {"id": id, "name": info.name, "muted": ep.muted, "forced": ep.forced_mute, "force": info.force,
                    "mic_gain": ep.mic_gain, "out_gain": ep.out_gain,
                    "mic_db": self.engine.mic_db(id), "speaking": self.speaking.contains(&id), "on_air": self.on_air,
-                   "dnd": self.dnd.contains(&id)},
+                   "dnd": self.dnd.contains(&id), "calibrating": self.calibrating.contains_key(&id)},
             "channels": channels,
             "parties": parties,
             "layout": info.layout,
@@ -587,10 +641,18 @@ impl Core {
                 }
             }
         }
+        // Einmessen: Mikrofon aus dem Mischkern nehmen und nur an die Person selbst zurückgeben.
+        let now = Instant::now();
+        self.calibrating.retain(|_, until| *until > now);
+        let looped: Vec<(PartyId, Vec<f32>)> = self.calibrating.keys().map(|id| (*id, inputs.remove(id).unwrap_or_else(|| vec![0.0; FRAME]))).collect();
         let t_engine = Instant::now();
-        let (outs, report) = self.engine.process(&inputs);
+        let (mut outs, report) = self.engine.process(&inputs);
+        for (id, mut mic) in looped {
+            mic.resize(FRAME, 0.0);
+            outs.insert(id, Out { left: mic.clone(), right: mic });
+        }
         stats.engine_total_us.fetch_add(t_engine.elapsed().as_micros() as u64, Ordering::Relaxed);
-        // Webrtc-Hörer: Stille wird nach 240 Nachlauf nicht mehr kodiert/gesendet; gleiche Signale teilen einen Encoder.
+        // Webrtc-Hörer: Stille wird nach 240 ms Nachlauf nicht mehr kodiert/gesendet; gleiche Signale teilen einen Encoder.
         let mut audible: BTreeMap<PartyId, &Out> = BTreeMap::new();
         for (id, out) in &outs {
             if self.sessions.get(id).map(|p| p.connected()).unwrap_or(false) {
@@ -598,7 +660,7 @@ impl Core {
                 let run = self.silent_run.entry(*id).or_insert(0);
                 if silent {
                     *run += 1;
-                    if *run > 12 {
+                    if *run > crate::mix::ticks(240) {
                         continue;
                     }
                 } else {
@@ -623,7 +685,7 @@ impl Core {
         self.speaking = speaking;
 
         // Zustände ca. 10 Hz (Pegelanzeige) oder sofort bei Änderung.
-        if self.dirty || n % 5 == 0 {
+        if self.dirty || n % u64::from(crate::mix::ticks(100)) == 0 {
             self.dirty = false;
             let rings = std::mem::take(&mut self.pending_rings);
             let busy = std::mem::take(&mut self.pending_busy);
@@ -688,23 +750,25 @@ impl Hub {
         std::thread::Builder::new()
             .name("intercom-clock".into())
             .spawn(move || {
-                let period = Duration::from_millis(20);
+                let period = Duration::from_nanos(crate::mix::TICK_NS);
                 let mut next = Instant::now() + period;
                 let mut n = 0u64;
                 loop {
                     let now = Instant::now();
                     if next > now {
                         std::thread::sleep(next - now);
-                    } else if now - next > period {
+                    } else if now - next > Duration::from_millis(60) {
+                        // Kurze Verspätungen werden aufgeholt (ein verworfener Takt ließe die Zeitstempel zurückfallen
+                        // und der Browser vergrößerte seinen Puffer); erst eine lange Lücke setzt den Takt neu auf.
                         hub.stats.late_ticks.fetch_add(1, Ordering::Relaxed);
-                        next = now; // aufgeholte Takte nicht nachholen
+                        next = now;
                     }
                     next += period;
                     let t0 = Instant::now();
                     {
                         let mut core = hub.core.lock().expect("lock poisoned");
                         core.tick(n, &hub.stats);
-                        if n % 25 == 0 {
+                        if n % u64::from(crate::mix::ticks(500)) == 0 {
                             core.reap();
                         }
                     }
@@ -920,5 +984,47 @@ mod tests {
         let st = c.state_for(3).unwrap();
         assert_eq!(st["channels"].as_array().unwrap().len(), 1);
         assert!(st["parties"].as_array().unwrap().iter().all(|p| p["id"] != 9));
+    }
+
+    #[test]
+    fn kommentarplatz_ruft_nicht_sieht_niemanden_und_anbindungen_sind_kein_rufziel() {
+        let mut core = Core::new();
+        core.apply_config(&json!({
+            "channels": [{"id": 1, "name": "Mikro"}],
+            "parties": [
+                {"id": 1, "name": "Kommentar", "token": "k", "commentary_ms": 20, "air_channel": 1, "routes": [{"ch": 1, "talk": true}]},
+                {"id": 2, "name": "Zum Mischer", "kind": "port", "routes": [{"ch": 1, "listen": true}]},
+                {"id": 3, "name": "Regie", "token": "r", "routes": []},
+            ],
+        }))
+        .unwrap();
+        core.call(1, &[3], true);
+        core.call(3, &[2], true);
+        assert!(core.calls.is_empty());
+        let st = core.state_for(1).unwrap();
+        assert_eq!(st["parties"].as_array().unwrap().len(), 0);
+        assert_eq!(st["channels"][0]["air"], true);
+        assert!(core.session_profile(1, 40).low_delay);
+        assert_eq!((core.session_profile(1, 40).latency_ms, core.session_profile(3, 40).latency_ms), (20, 40));
+    }
+
+    #[test]
+    fn einmessen_schleift_nur_den_kommentarplatz_und_nie_on_air() {
+        let mut core = Core::new();
+        core.apply_config(&json!({"channels": [{"id": 1, "name": "M"}], "parties": [
+            {"id": 1, "name": "K", "token": "k", "commentary_ms": 20, "routes": [{"ch": 1, "talk": true}]},
+            {"id": 2, "name": "R", "token": "r", "routes": [{"ch": 1, "listen": true}]},
+        ]}))
+        .unwrap();
+        core.calibrate(2, true);
+        assert!(core.calibrating.is_empty());
+        core.on_air = true;
+        core.calibrate(1, true);
+        assert!(core.calibrating.is_empty());
+        core.on_air = false;
+        core.calibrate(1, true);
+        assert_eq!(core.state_for(1).unwrap()["me"]["calibrating"], true);
+        core.reset_runtime(1);
+        assert!(core.calibrating.is_empty());
     }
 }

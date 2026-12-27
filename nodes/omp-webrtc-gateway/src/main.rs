@@ -95,7 +95,7 @@ struct CameraStore {
     // `DELETE /invites?disconnect=true`-Pfad, gezielt NUR dann zu
     // trennen, wenn der widerrufene Token tatsächlich zur laufenden
     // Sitzung gehört (nicht z. B. zu einer bereits ersetzten/beendeten).
-    active_token: Mutex<Option<String>>,
+    active_token: Arc<Mutex<Option<String>>>,
     /// Tally für die Sendeseite (`GET /tally`).
     tally: Arc<tally::TallyState>,
     /// Handy-Sendeseite mit den Betriebswerten des Gateways als vorgewählte
@@ -108,12 +108,25 @@ struct CameraStore {
 /// BCP-008-02-Tick der Kamera-Richtung (1 s): `transmissionStatus` folgt der WHIP-Sitzung (ohne Handy-Verbindung
 /// `Unhealthy`), `essenceStatus` zusätzlich dem Bildfluss (Sitzung steht, aber seit dem letzten Tick kein Bild →
 /// `Unhealthy`). Der Signalweg liest daraus „Gateway liefert kein Bild“.
-fn spawn_camera_monitor_tick(monitor: Arc<omp_node_sdk::Monitor>, gateway: Arc<pipeline::Gateway>) {
+fn spawn_camera_monitor_tick(
+    monitor: Arc<omp_node_sdk::Monitor>,
+    gateway: Arc<pipeline::Gateway>,
+    invites: Arc<invite::InviteStore>,
+    active_token: Arc<Mutex<Option<String>>>,
+) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         let mut last_frames = gateway.frames();
         loop {
             ticker.tick().await;
+            // Läuft die Einladung der sendenden Kamera ab, endet ihre Sitzung.
+            {
+                let mut active = active_token.lock().expect("lock poisoned");
+                if active.as_deref().is_some_and(|t| !invites.is_valid(t)) {
+                    gateway.teardown();
+                    *active = None;
+                }
+            }
             let delay = monitor.status_reporting_delay();
             let frames = gateway.frames();
             let flowing = frames != last_frames;
@@ -429,15 +442,17 @@ async fn run_camera(common: Common) -> Result<(), Box<dyn std::error::Error + Se
     let tally_registry = registry_url.clone();
     let monitor = Arc::new(omp_node_sdk::Monitor::new(omp_node_sdk::MonitorKind::Sender));
     monitor.activate();
-    spawn_camera_monitor_tick(monitor.clone(), gateway.clone());
+    let invites = invite_store("camera");
+    let active_token: Arc<Mutex<Option<String>>> = Arc::default();
+    spawn_camera_monitor_tick(monitor.clone(), gateway.clone(), invites.clone(), active_token.clone());
     let store: Arc<dyn ParamStore> = Arc::new(CameraStore {
         monitor,
         tally: tally_state.clone(),
         flow_id: flow_id.clone(),
         audio_flow_id: audio_flow_id.clone(),
         gateway: gateway.clone(),
-        invites: invite_store("camera"),
-        active_token: Mutex::new(None),
+        invites,
+        active_token,
         // Remote-Nutzer sollen Auflösung/Bildrate schon passend zum
         // Gateway-Betrieb vorgewählt vorfinden (Nutzerwunsch 2026-10-05).
         camera_page: CAMERA_PAGE
@@ -671,11 +686,13 @@ fn spawn_monitor_direction_tick(
     bcp: Arc<omp_node_sdk::Monitor>,
     monitor: Arc<monitor::Monitor>,
     connected_video: Arc<Mutex<String>>,
+    invites: Arc<invite::InviteStore>,
 ) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         loop {
             ticker.tick().await;
+            monitor.reap(|token| invites.is_valid(token));
             let delay = bcp.status_reporting_delay();
             let ok = omp_node_sdk::HealthLevel::Healthy;
             let bad = omp_node_sdk::HealthLevel::Unhealthy;
@@ -831,8 +848,19 @@ impl ParamStore for MonitorStore {
             }),
             // Eine Sitzung beenden (Location der 201-Antwort).
             ("DELETE", p) if p.starts_with("/whep/") => Some(match p["/whep/".len()..].parse::<u64>() {
-                Ok(id) if self.monitor.teardown_id(id) => text(200, "ok".to_string()),
+                Ok(id) if self.monitor.teardown_id(id, invite::token_from_query(path)) => text(200, "ok".to_string()),
                 _ => text(404, "unknown session".to_string()),
+            }),
+            ("GET", "/whep/ice") if self.invites.is_valid(invite::token_from_query(path)) => Some(RawResponse {
+                status: 200,
+                content_type: "application/json",
+                body: omp_node_sdk::turn::ice_servers("viewer").to_string().into_bytes(),
+            }),
+            // Zeitstempel zum Einmessen: nur mit gültiger Einladung (der Guard oben gilt für alle /whep/…-Pfade).
+            ("GET", "/whep/strip") => Some(RawResponse {
+                status: 200,
+                content_type: "application/json",
+                body: serde_json::json!({"fromGateway": self.monitor.show_strip()}).to_string().into_bytes(),
             }),
             // Ohne Sitzungsnummer (ältere Zuschauerseite): alle Sitzungen dieser Einladung.
             ("DELETE", "/whep") => {
@@ -893,6 +921,9 @@ impl ParamStore for MonitorStore {
         let path = path.split('?').next().unwrap_or(path);
         if path == "/whep" {
             return Some(vec!["POST", "DELETE"]);
+        }
+        if path == "/whep/ice" || path == "/whep/strip" {
+            return Some(vec!["GET"]);
         }
         if path.starts_with("/whep/") {
             return Some(vec!["DELETE"]);
@@ -970,7 +1001,8 @@ async fn run_monitor(common: Common) -> Result<(), Box<dyn std::error::Error + S
 
     let bcp = Arc::new(omp_node_sdk::Monitor::new(omp_node_sdk::MonitorKind::Receiver));
     bcp.activate();
-    spawn_monitor_direction_tick(bcp.clone(), monitor.clone(), connected_video.clone());
+    let invites = invite_store("monitor");
+    spawn_monitor_direction_tick(bcp.clone(), monitor.clone(), connected_video.clone(), invites.clone());
     let store: Arc<dyn ParamStore> = Arc::new(MonitorStore {
         bcp,
         monitor: monitor.clone(),
@@ -978,7 +1010,7 @@ async fn run_monitor(common: Common) -> Result<(), Box<dyn std::error::Error + S
         audio_connection,
         connected_video,
         connected_audio,
-        invites: invite_store("monitor"),
+        invites: invites,
         last_location: Mutex::new(None),
     });
 

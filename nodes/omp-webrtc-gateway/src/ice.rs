@@ -3,14 +3,16 @@
 //! `100.115.92.x`), meldet `webrtcbin` dem Browser nur dessen interne
 //! Adressen — ein Handy im WLAN erreicht sie nicht, die Medien kommen nie an.
 //! Abhilfe ohne TURN:
-//! - `OMP_WEBRTC_ICE_PORT=<udp-port>`: libnice bindet genau diesen einen
-//!   UDP-Port (BUNDLE + rtcp-mux → ein Port je Sitzung), sodass er auf dem
-//!   Host per Portweiterleitung erreichbar gemacht werden kann.
+//! - `OMP_WEBRTC_ICE_PORTS=<min>-<max>`: libnice bindet UDP-Ports nur in
+//!   diesem Bereich (BUNDLE + rtcp-mux → ein Port je Sitzung), sodass er auf
+//!   dem Host per Portweiterleitung erreichbar gemacht werden kann. Der alte
+//!   Name `OMP_WEBRTC_ICE_PORT` gilt weiter, bedeutet aber nur **einen**
+//!   Zuschauer gleichzeitig.
 //! - `OMP_WEBRTC_PUBLIC_IP=<ip>`: die Adresse der UDP-Host-Kandidaten in der
 //!   SDP-Antwort wird durch die von außen erreichbare Adresse des Hosts
 //!   ersetzt (Port bleibt, daher muss der weitergeleitete Port gleich sein).
 //!
-//! Ohne beide Variablen ändert sich nichts.
+//! Ohne diese Variablen ändert sich nichts.
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
@@ -19,17 +21,26 @@ fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
 }
 
-/// Legt den festen UDP-Port am ICE-Agenten von `webrtcbin` fest (falls
-/// konfiguriert) und schaltet ICE-TCP ab (würde nur zusätzliche, ebenfalls
-/// unerreichbare Kandidaten erzeugen).
+/// Legt die UDP-Ports am ICE-Agenten von `webrtcbin` fest (falls konfiguriert) und schaltet ICE-TCP ab (würde nur
+/// zusätzliche, ebenfalls unerreichbare Kandidaten erzeugen). Trägt außerdem den TURN-Server ein
+/// ([`omp_node_sdk::turn`]).
 pub fn configure(webrtcbin: &gst::Element) {
-    let Some(port) = env_nonempty("OMP_WEBRTC_ICE_PORT").and_then(|p| p.parse::<u32>().ok()) else {
-        return;
-    };
+    for url in omp_node_sdk::turn::gst_turn_servers("node") {
+        webrtcbin.emit_by_name::<bool>("add-turn-server", &[&url]);
+    }
+    let range = env_nonempty("OMP_WEBRTC_ICE_PORTS").or_else(|| env_nonempty("OMP_WEBRTC_ICE_PORT"));
+    let Some((lo, hi)) = range.as_deref().and_then(port_range) else { return };
     let ice = webrtcbin.property::<gst::Object>("ice-agent");
-    ice.set_property("min-rtp-port", port);
-    ice.set_property("max-rtp-port", port);
+    ice.set_property("min-rtp-port", lo);
+    ice.set_property("max-rtp-port", hi);
     ice.set_property("ice-tcp", false);
+}
+
+/// `"9450"` oder `"9450-9465"`.
+fn port_range(v: &str) -> Option<(u32, u32)> {
+    let (lo, hi) = v.split_once('-').unwrap_or((v, v));
+    let (lo, hi) = (lo.trim().parse().ok()?, hi.trim().parse().ok()?);
+    (lo > 0 && lo <= hi && hi <= 65_535).then_some((lo, hi))
 }
 
 /// Ersetzt die Adresse der IPv4-UDP-Host-Kandidaten durch
@@ -83,7 +94,15 @@ fn rewrite_with(sdp: &str, public_ip: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::rewrite_with;
+    use super::{port_range, rewrite_with};
+
+    #[test]
+    fn portbereich_oder_einzelport() {
+        assert_eq!(port_range("9450"), Some((9450, 9450)));
+        assert_eq!(port_range("9450-9465"), Some((9450, 9465)));
+        assert_eq!(port_range("9465-9450"), None);
+        assert_eq!(port_range("x"), None);
+    }
 
     #[test]
     fn keeps_only_udp_ipv4_host_candidates_and_swaps_address() {

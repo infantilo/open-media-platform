@@ -163,6 +163,17 @@ pub struct Guest {
     pub audio: Option<GuestAudio>,
 }
 
+/// Wünsche für einen Kommentarplatz.
+#[derive(Clone, Debug, Default)]
+pub struct Seat {
+    pub latency_ms: u32,
+    /// Bestehende Kanäle, auf denen der Platz hören und auf Tastendruck sprechen darf (Regie, zweiter Kommentator).
+    pub channels: Vec<u32>,
+    /// Teilnehmer, die per IFB in den Kopfhörer sprechen dürfen.
+    pub directors: Vec<u32>,
+    pub picture: Option<Picture>,
+}
+
 /// Verdrahtung eines Ton-Gasts: Rückweg (N-1 vom Mischer → Gast) und Mikrofon (Gast → Mischerkanal).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct GuestAudio {
@@ -174,6 +185,25 @@ pub struct GuestAudio {
     /// Anbindung: Mix-Ausgang `mic_out` trägt das Mikrofon des Gasts (MXL-Sender) zum Mischer.
     pub port_party: u32,
     pub mic_out: u32,
+    /// Jitterpuffer eines Kommentarplatzes in ms (Kap. 136); 0 = gewöhnlicher Ton-Gast.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub commentary_ms: u32,
+    /// Programmbild des Kommentarplatzes: Basisadresse des Monitor-Gateways, dessen Einladung und Node-ID. Der Dienst reicht
+    /// das nur in den Link durch (und zurück an die Verwaltung, die die Einladung beim Sperren widerruft).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Picture {
+    pub url: String,
+    pub token: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub node: String,
+}
+
+fn is_zero(v: &u32) -> bool {
+    *v == 0
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -532,6 +562,9 @@ impl Config {
         }
         for g in &mut out.guests {
             g.token.clear();
+            if let Some(a) = &mut g.audio {
+                a.picture = None;
+            }
         }
         out
     }
@@ -555,6 +588,10 @@ impl Config {
         if let Some(a) = self.guests.iter().find(|g| g.id == id).and_then(|g| g.audio.clone()) {
             self.channels.retain(|c| c.id != a.ret_channel && c.id != a.mic_channel);
             self.parties.retain(|p| p.id != a.prog_party && p.id != a.port_party);
+            // Die Regie hat für das IFB einen Sprechweg auf den Rückweg bekommen: mit dem Kanal entfernen.
+            for p in &mut self.parties {
+                p.routes.retain(|r| r.ch != a.ret_channel && r.ch != a.mic_channel);
+            }
         }
         self.guests.retain(|g| g.id != id);
     }
@@ -647,8 +684,13 @@ impl Config {
             })
             .collect();
         for g in self.active_guests(now) {
-            parties.push(json!({"id": g.id, "name": g.name, "kind": "human", "token": g.token,
-                "routes": g.routes.iter().map(route).collect::<Vec<_>>()}));
+            let mut m = json!({"id": g.id, "name": g.name, "kind": "human", "token": g.token,
+                "routes": g.routes.iter().map(route).collect::<Vec<_>>()});
+            if let Some(a) = g.audio.as_ref().filter(|a| a.commentary_ms > 0) {
+                m["commentary_ms"] = json!(a.commentary_ms);
+                m["air_channel"] = json!(a.mic_channel);
+            }
+            parties.push(m);
         }
         json!({"channels": channels, "parties": parties})
     }
@@ -832,7 +874,14 @@ impl Admin {
 
     /// Ton-Gast (RC3): legt Rückwegkanal, Mikrofonkanal, Programmquelle (N-1 rein), Anbindung (Mikrofon raus) und den
     /// Gast-Link in einem Schritt an. Der Gast hört nur den Rückweg und spricht nur in den Mikrofonkanal.
+    #[cfg(test)]
     pub fn create_audio_guest(&mut self, actor: &str, name: &str, ttl_minutes: i64, now: i64) -> Result<(Guest, AuditNote), AdminError> {
+        self.create_voice_guest(actor, name, ttl_minutes, now, None)
+    }
+
+    /// Wie [`Admin::create_audio_guest`]; mit `seat` entsteht ein Kommentarplatz: kurze Puffer, Rückweg als IFB (die Regie
+    /// spricht hinein, das Programm wird dabei abgesenkt) und auf Wunsch Gesprächskanäle.
+    pub fn create_voice_guest(&mut self, actor: &str, name: &str, ttl_minutes: i64, now: i64, seat: Option<&Seat>) -> Result<(Guest, AuditNote), AdminError> {
         if name.trim().is_empty() {
             return Err(AdminError::Invalid(vec!["Gast ohne Namen".into()]));
         }
@@ -851,9 +900,17 @@ impl Admin {
         if ch_next + 1 > MAX_CHANNEL_ID || party_next + 1 >= GUEST_BASE {
             return Err(AdminError::Invalid(vec!["Keine freien Kanal-/Teilnehmer-IDs mehr".into()]));
         }
-        let a = GuestAudio { ret_channel: ch_next, mic_channel: ch_next + 1, prog_party: party_next, ret_in, port_party: party_next + 1, mic_out };
+        let commentary_ms = seat.map_or(0, |s| s.latency_ms.clamp(10, 80));
+        let a = GuestAudio { ret_channel: ch_next, mic_channel: ch_next + 1, prog_party: party_next, ret_in, port_party: party_next + 1, mic_out, commentary_ms, picture: seat.and_then(|s| s.picture.clone()) };
+        if let Some(p) = &a.picture {
+            let plain = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-');
+            if !(p.url.starts_with("http://") || p.url.starts_with("https://")) || !plain(&p.token) {
+                return Err(AdminError::Invalid(vec!["Bildzugang braucht eine http(s)-Adresse und eine Einladung".into()]));
+            }
+        }
         let label = name.trim();
-        cand.channels.push(Channel { id: a.ret_channel, name: format!("Gast {label} Rückweg"), ..Default::default() });
+        let ifb = if seat.is_some() { ("ifb".to_string(), 12.0) } else { (String::new(), 0.0) };
+        cand.channels.push(Channel { id: a.ret_channel, name: format!("Gast {label} Rückweg"), kind: ifb.0, duck_db: ifb.1, ..Default::default() });
         cand.channels.push(Channel { id: a.mic_channel, name: format!("Gast {label} Mikro"), ..Default::default() });
         cand.parties.push(Party {
             id: a.prog_party,
@@ -875,10 +932,24 @@ impl Admin {
         for g in &cand.guests {
             next_id = next_id.max(g.id + 1);
         }
-        let routes = vec![
+        let mut routes = vec![
             Route { ch: a.ret_channel, listen: true, ..Default::default() },
             Route { ch: a.mic_channel, talk: true, ..Default::default() },
         ];
+        if let Some(seat) = seat {
+            for ch in &seat.channels {
+                if !cand.channels.iter().any(|c| c.id == *ch) {
+                    return Err(AdminError::Invalid(vec![format!("Gesprächskanal {ch} gibt es nicht")]));
+                }
+                routes.push(Route { ch: *ch, talk: true, listen: true, ..Default::default() });
+            }
+            for id in &seat.directors {
+                let Some(p) = cand.parties.iter_mut().find(|p| p.id == *id) else {
+                    return Err(AdminError::Invalid(vec![format!("Regie-Teilnehmer {id} gibt es nicht")]));
+                };
+                p.routes.push(Route { ch: a.ret_channel, talk: true, ..Default::default() });
+            }
+        }
         let g = Guest { id: next_id, name: name.to_string(), token: new_token(), expires: now + ttl_minutes * 60, routes, created_by: actor.to_string(), audio: Some(a.clone()) };
         cand.guests.push(g.clone());
         cand.validate().map_err(AdminError::Invalid)?;
@@ -1306,6 +1377,30 @@ mod tests {
         assert_eq!(b.cfg.parties[0].token, "alt-token", "Links bleiben gültig");
         assert!(!b.cfg.parties[1].token.is_empty());
         assert!(matches!(b.import(full), Err(AdminError::Invalid(_))), "nur in eine leere Konfiguration");
+    }
+
+    #[test]
+    fn kommentarplatz_bekommt_ifb_kanaele_und_wird_vollstaendig_abgeraeumt() {
+        let mut a = Admin::open(None).unwrap();
+        a.update("x", sample()).unwrap();
+        let director = a.cfg.parties[0].id;
+        let talk = a.cfg.channels[0].id;
+        let picture = Some(Picture { url: "https://bild:9444".into(), token: "ab-1".into(), node: "n".into() });
+        let seat = Seat { latency_ms: 20, channels: vec![talk], directors: vec![director], picture };
+        let bad = Some(Picture { url: "javascript:x".into(), token: "a".into(), node: String::new() });
+        assert!(a.create_voice_guest("anna", "Y", 60, 1_000, Some(&Seat { picture: bad, ..seat.clone() })).is_err());
+        let (g, _) = a.create_voice_guest("anna", "Kommentar", 60, 1_000, Some(&seat)).unwrap();
+        let au = g.audio.clone().unwrap();
+        assert_eq!(au.commentary_ms, 20);
+        assert_eq!(a.cfg.channels.iter().find(|c| c.id == au.ret_channel).unwrap().duck_db, 12.0);
+        assert!(g.routes.iter().any(|r| r.ch == talk && r.talk && r.listen));
+        let doc = a.cfg.node_config(1_000);
+        let me = doc["parties"].as_array().unwrap().iter().find(|p| p["token"] == g.token.as_str()).unwrap();
+        assert_eq!((me["commentary_ms"].as_u64(), me["air_channel"].as_u64()), (Some(20), Some(au.mic_channel.into())));
+        assert!(a.create_voice_guest("anna", "X", 60, 1_000, Some(&Seat { channels: vec![999], ..seat.clone() })).is_err());
+        a.cfg.remove_guest(g.id);
+        a.cfg.validate().unwrap();
+        assert!(a.cfg.parties.iter().all(|p| p.routes.iter().all(|r| r.ch != au.ret_channel)));
     }
 
     #[test]

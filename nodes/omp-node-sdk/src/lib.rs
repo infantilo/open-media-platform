@@ -35,6 +35,7 @@ pub mod plugins;
 pub mod server;
 pub mod tally_giver;
 pub mod transports;
+pub mod turn;
 pub mod validate;
 
 pub use bcp008::{HealthLevel, Monitor, MonitorKind};
