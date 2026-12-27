@@ -1855,7 +1855,7 @@
       "min": 1,
       "max": 8
     },
-    {"key": "OMP_MIXER_PST_OUTPUT", "i18n": {"en": {"label": "Preview output (PST)", "description": "Additionally offers the preview source as its own video output \"PST\" (without keys and PIPs), e.g. for a commentator. Costs CPU.", "group": "Media and files"}}, "label": "Vorschau-Ausgang (PST)", "type": "bool", "description": "Stellt die Vorschau-Quelle zusätzlich als eigenen Bildausgang „PST“ bereit (ohne Keyer und PIPs), z. B. für einen Kommentator. Kostet Rechenzeit.", "default": "0", "group": "Medien und Dateien"},
+    {"key": "OMP_MIXER_PST_OUTPUT", "i18n": {"en": {"label": "Preview output (PST)", "description": "Additionally offers the preview source as its own video output \"PST\" (without keys and PIPs), e.g. for a commentator. Costs CPU.", "group": "Media and files"}}, "label": "Vorschau-Ausgang (PST)", "type": "enum", "choices": [{"value": "0"}, {"value": "1"}], "description": "Stellt die Vorschau-Quelle zusätzlich als eigenen Bildausgang „PST“ bereit (ohne Keyer und PIPs), z. B. für einen Kommentator. Kostet Rechenzeit.", "default": "0", "group": "Medien und Dateien"},
     {
       "key": "OMP_PIP_2D_SLOTS",
       "i18n": { "en": {"label": "2D PiP slots (rotation/trapezoid)", "description": "How many of the PiP slots (counted from slot 1) can rotate and distort (trapezoid/perspective). A 2D slot computes every frame at full picture size (about 3 ms per 360p frame, 1080p runs at half resolution), so keep this as small as needed. 0 = rectangles only.", "group": "Function"} },
