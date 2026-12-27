@@ -252,6 +252,7 @@ im Netz.
 | `make start` bricht mit Preflight-Fehler ab | Die Meldung nennt den Befehl zur Behebung; Details mit `make preflight`. |
 | „Port … is in use" (Preflight-Meldungen sind englisch) | Ein früherer Lauf oder anderes Programm: `ss -ltnp \| grep :<port>`; eigener Altlauf: `make stop`. |
 | Podman: „cannot find UID/GID" / rootless-Fehler | `sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $USER && podman system migrate` |
+| Dienst `omp`/`omp-host-agent`: Container starten nicht (`mount proc … Operation not permitted`), von Hand geht es | Units aus älteren Versionen setzen `ProtectKernelLogs=yes`. `sudo systemctl edit omp`, darin `[Service]` und `ProtectKernelLogs=no`, dann `sudo systemctl restart omp` (auf weiteren Hosts `omp-host-agent`). |
 | Images lassen sich nicht laden | Internet/Proxy prüfen, oder auf anderem Rechner `podman save` / hier `podman load`. |
 | Nodes starten nicht: `libmxl.so … cannot open shared object file` | MXL fehlt: `./install.sh --media` (oder `deploy/dev/install-mxl.sh`). |
 | Node-Liste in der Oberfläche leer | Medien-Nodes nicht gebaut: `make nodes` (oder `./install.sh --media`). |

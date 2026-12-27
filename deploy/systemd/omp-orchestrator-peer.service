@@ -15,8 +15,8 @@ Wants=network-online.target
 User=adunkl
 # Härtung/Limits (Audit M11) — nur, was den Medienbetrieb und rootless Podman nicht berührt. Bewusst NICHT gesetzt: ProtectSystem/ProtectHome/PrivateTmp
 # (Nodes schreiben unter @ROOT@ und /dev/shm/omp-mxl), ProtectControlGroups/RestrictSUIDSGID (rootless Podman), NoNewPrivileges (setcap für CAP_SYS_TIME).
+# ProtectKernelLogs NICHT setzen: es überdeckt /proc/kmsg, danach dürfen rootless Container kein eigenes /proc mehr einhängen (Rocky 10).
 ProtectKernelModules=yes
-ProtectKernelLogs=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 LimitNOFILE=65536
