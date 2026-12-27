@@ -50,6 +50,7 @@ type Module struct {
 
 	mounts    *mountTracker
 	transfers *transferMgr
+	cleanMu   sync.Mutex // nur ein Aufräumlauf zur Zeit
 }
 
 // New legt das Modul an.
@@ -98,7 +99,7 @@ func (m *Module) invalidate() {
 
 // Migrations implementiert module.Migrator.
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "file_roots_representation_health", SQL: schema}, {Version: 2, Name: "file_roots_shared", SQL: schemaV2}, {Version: 3, Name: "file_transfers", SQL: schemaV3}, {Version: 4, Name: "file_transfers_ref", SQL: schemaV4}}
+	return []module.Migration{{Version: 1, Name: "file_roots_representation_health", SQL: schema}, {Version: 2, Name: "file_roots_shared", SQL: schemaV2}, {Version: 3, Name: "file_transfers", SQL: schemaV3}, {Version: 4, Name: "file_transfers_ref", SQL: schemaV4}, {Version: 5, Name: "cleanup_rules", SQL: schemaV5}}
 }
 
 func (m *Module) audit(actor, objectType, id, action string, details map[string]any) {
@@ -128,6 +129,7 @@ func (m *Module) Start(ctx context.Context, d module.Deps) error {
 		return nil
 	}
 	m.seedRoots(ctx)
+	m.RecordUsage(ctx)
 	m.recoverTransfers(ctx)
 	go m.loop(ctx)
 	return nil
@@ -159,6 +161,7 @@ func (m *Module) loop(ctx context.Context) {
 				m.AutoClean(ctx, cfg)
 				m.Sweep(ctx, cfg)
 			}
+			m.runDueRules(ctx, time.Now())
 		}()
 	}
 }

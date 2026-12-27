@@ -7,9 +7,7 @@ package playout
 import (
 	"context"
 	"io"
-	"log/slog"
 	"strings"
-	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asrun"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
@@ -37,8 +35,6 @@ type Services struct {
 	Release ReleaseChecker
 	// NodeParam liest einen Parameter der Automation eines Channels (Pullliste, Kap. 127); nil schaltet die Route ab.
 	NodeParam NodeParamReader
-	// RetentionDays: Aufbewahrung des As-Run-Protokolls.
-	RetentionDays int
 }
 
 // Module ist das Playout-Modul.
@@ -119,25 +115,8 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 
 // Start: Trigger-Zustellung samt Wiederholung und die tägliche As-Run-Bereinigung — der Kern ruft das nur auf dem Raft-Leader.
 func (m *Module) Start(ctx context.Context, _ module.Deps) error {
-	go m.router.Run(ctx)
-	retention := m.svc.RetentionDays
-	if retention <= 0 {
-		retention = 90
-	}
-	t := time.NewTicker(24 * time.Hour)
-	defer t.Stop()
-	for {
-		if n, err := m.asrunDB.Prune(ctx, time.Now().AddDate(0, 0, -retention)); err != nil {
-			slog.Warn("as-run: Bereinigung fehlgeschlagen", "error", err)
-		} else if n > 0 {
-			slog.Info("as-run: alte Einträge gelöscht", "count", n)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
+	m.router.Run(ctx) // As-Run-Bereinigung: zentraler Löschlauf (internal/housekeeping)
+	return nil
 }
 
 // WriteMetrics: die As-Run-/Trigger-Kennzahlen für `GET /metrics`.

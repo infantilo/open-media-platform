@@ -50,18 +50,18 @@ func TestApplyRejectsContradictoryThresholdsAsAWhole(t *testing.T) {
 
 func TestItemsShowPendingRestart(t *testing.T) {
 	c := base()
-	items := Items(&c, map[string]string{"OMP_AUDIT_RETENTION_DAYS": "365", "OMP_BACKUP_KEEP": "5"})
+	items := Items(&c, map[string]string{"OMP_PLACEMENT_CPU_THRESHOLD": "70", "OMP_BACKUP_KEEP": "5"})
 	byKey := map[string]Item{}
 	for _, it := range items {
 		byKey[it.Key] = it
 	}
-	if !byKey["OMP_AUDIT_RETENTION_DAYS"].PendingRestart || byKey["OMP_AUDIT_RETENTION_DAYS"].Active != "90" {
-		t.Fatalf("%+v", byKey["OMP_AUDIT_RETENTION_DAYS"])
+	if !byKey["OMP_PLACEMENT_CPU_THRESHOLD"].PendingRestart || byKey["OMP_PLACEMENT_CPU_THRESHOLD"].Active == "70" {
+		t.Fatalf("%+v", byKey["OMP_PLACEMENT_CPU_THRESHOLD"])
 	}
 	if byKey["OMP_BACKUP_KEEP"].PendingRestart {
 		t.Fatal("gleicher Wert wie aktiv = nichts ausstehend")
 	}
-	if byKey["OMP_LOG_RETENTION_HOURS"].Override != "" || byKey["OMP_LOG_RETENTION_HOURS"].PendingRestart {
+	if byKey["OMP_PLACEMENT_MEM_THRESHOLD"].Override != "" || byKey["OMP_PLACEMENT_MEM_THRESHOLD"].PendingRestart {
 		t.Fatal("ohne Überschreibung nichts ausstehend")
 	}
 }

@@ -79,6 +79,8 @@ type FileEntry struct {
 	Size  int64  `json:"size,omitempty"`
 	MTime int64  `json:"mtimeMs,omitempty"`
 	Link  bool   `json:"link,omitempty"`
+	// Since: seit wann die Datei auf diesem Datenträger liegt (Anlagezeit, ersatzweise ctime; 0 = unbekannt).
+	Since int64 `json:"sinceMs,omitempty"`
 }
 
 // FileListResult: Next leer = Ende. Cursor ist der zuletzt gelieferte Name (Einträge sind nach Name sortiert).
@@ -311,6 +313,9 @@ func opList(root string, op FileOp) (FileListResult, error) {
 				fe.Size = info.Size()
 			}
 			fe.MTime = unixMs(info.ModTime())
+			if !fe.Link {
+				fe.Since = sinceMs(filepath.Join(dir, e.Name()))
+			}
 		}
 		res.Entries = append(res.Entries, fe)
 	}

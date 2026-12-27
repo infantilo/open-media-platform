@@ -245,6 +245,14 @@ im Netz.
   `OMP_VIP_PASSWORD=… ./install.sh --vip 192.168.0.100/24 --vip-peers 192.168.0.60,192.168.0.61` auf jedem
   Orchestrator-Rechner; Einzelheiten und Grenzen: Benutzerhandbuch, Abschnitt „Cluster“.
 
+## 5b. Aufräumen (Logs, Datenbank, Medien)
+
+Unter **Administration → Aufräumen** (Handbuch, Abschnitt „Aufräumen“). Ohne Zutun gilt: Logdateien in `.run` werden ab 50 MB
+komprimiert archiviert (5 Archive), alte Datenbankeinträge stündlich gelöscht. Vorbelegung per Umgebung:
+`OMP_LOG_FILE_MAX_MB`, `OMP_LOG_FILE_KEEP`, `OMP_LOG_DIR`, `OMP_ASRUN_RETENTION_DAYS` (90),
+`OMP_PLAYOUT_JOURNAL_RETENTION_DAYS` (30), `OMP_JOB_RETENTION_DAYS` (90); 0 = nie löschen. **Nach einem Update** werden
+Job-Verläufe und Playout-Journal erstmals gekürzt. Medien werden nur gelöscht, wenn jemand eine Regel anlegt.
+
 ## 6. Häufige Probleme
 
 | Meldung / Symptom | Ursache und Abhilfe |

@@ -78,11 +78,13 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/linetest"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/locations"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/logbus"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/logrotate"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/maintenance"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/materialize"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	agentaccessmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/agentaccess"
 	audiorulesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/audiorules"
+	cleanupmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/cleanup"
 	extsvcmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
 	filesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/files"
 	ingestmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
@@ -459,11 +461,16 @@ func main() {
 	extsvcMod := extsvcmod.New(extsvcmod.Services{}) // Registry, Launcher und Node-Client folgen weiter unten
 	jobsMod := jobsmod.New()                         // ffmpeg-Jobs: Host-Auswahl, Lastverteilung, Sendeschutz (Kapitel 52)
 	filesMod := filesmod.New()                       // Dateien: Explorer, Papierkorb, „Datei fehlt“ (Kapitel 86); Anbindungen folgen unten
+	cleanupMod := cleanupmod.New()                   // Aufräumen: Übersicht, Aufbewahrung, Logs (Medienregeln liegen beim Dateien-Modul)
 	mcrMod := mcrmod.New()                           // Hauptkontrollraum (Kapitel 106): Workflow-Dienst und Nodes folgen unten
 	if err := extsvcMod.SetSecretKey(cfg.StorageSecretKey); err != nil {
 		slog.Warn("Geheimnisse der Plätze: OMP_STORAGE_SECRET_KEY ungültig", "error", err)
 	}
 	registerModules(modules, playoutSvc, audioRulesSvc, reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, mcrMod)
+	if err := modules.Register(cleanupMod); err != nil {
+		slog.Error("register module", "error", err)
+		os.Exit(1)
+	}
 	if err := modules.Register(agentaccessmod.New()); err != nil {
 		slog.Error("register module", "error", err)
 		os.Exit(1)
@@ -475,12 +482,19 @@ func main() {
 	// Kapitel 29: in der UI gesetzte Betriebswerte überschreiben Umgebung/Defaults (wirksam
 	// ab diesem Start). Ungültige Einträge werden übersprungen und gemeldet, nie angewendet.
 	systemSettingsStore := runtimesettings.NewStore(database)
+	cfgBase := cfg // ohne gespeicherte Überschreibungen: Grundlage für sofort wirkende Werte
 	var startupSkipped []string
 	if overrides, oerr := systemSettingsStore.Overrides(); oerr != nil {
 		slog.Warn("einstellungen: Überschreibungen nicht lesbar", "error", oerr)
 	} else if startupSkipped = runtimesettings.Apply(&cfg, overrides); len(startupSkipped) > 0 {
 		slog.Warn("einstellungen: Überschreibungen verworfen", "details", startupSkipped)
 	}
+
+	liveInt := liveSetting(systemSettingsStore, cfgBase)
+	// Aufräumen (internal/housekeeping): ein Lauf für alle Aufbewahrungsfristen, Logrotation in .run.
+	retentionRunner := &housekeeping.Runner{DB: database, Value: liveInt}
+	logRotator := &logrotate.Rotator{Dir: cfg.LogDir, Limit: func() (int, int) { return liveInt("OMP_LOG_FILE_MAX_MB"), liveInt("OMP_LOG_FILE_KEEP") }}
+	cleanupMod.Runner, cleanupMod.Rotator, cleanupMod.Settings, cleanupMod.Base = retentionRunner, logRotator, systemSettingsStore, cfgBase
 
 	// Zentraler Log-Kanal (ARCHITECTURE.md §25.2, UMSETZUNG.md D19) —
 	// baut auf dem bereits laufenden NATS-JetStream-Cluster auf (D14),
@@ -498,8 +512,6 @@ func main() {
 	// Ereignis-Zeitleiste (Kap. 72.6): zeichnet Betriebsereignisse aus dem Hub auf; Bedienungen, Domänen-Audit und Fehler-Logs
 	// kommen beim Lesen aus ihren Tabellen dazu.
 	timelineStore := timeline.NewStore(database)
-
-	go logStore.RunRetention(ctx, cfg.LogRetentionHours)
 
 	// Kapitel 21 Phase 5 Teil 1 (A8/B9): JetStream-Stream für die
 	// Subject `omp.files.>` (Kapitel 86, Dateiverwaltung: missing/deleted/recovered/trash-emergency) gehört in diesen Stream:
@@ -923,13 +935,11 @@ func main() {
 	auditStore := audit.NewStore(database, hub)
 	// S5 (docs/berichte/REVIEW-2026-07-17-SKALIERUNG-24-7.md): Startup- + täglicher
 	// Retention-Lauf, löscht Audit-Zeilen älter als cfg.AuditRetentionDays.
-	go auditStore.RunRetention(ctx, cfg.AuditRetentionDays)
 	// Fachliches Domain-Audit (Kapitel 21 B13), additiv zu auditStore oben
 	// — s. internal/domainaudit-Paketdoku. Teilt sich cfg.AuditRetentionDays
 	// (kein eigener Konfigurationswert: reine Verdopplung ohne fachlichen
 	// Unterschied zwischen den beiden Aufbewahrungsfristen).
 	domainAuditStore := domainaudit.NewStore(database, hub)
-	go domainAuditStore.RunRetention(ctx, cfg.AuditRetentionDays)
 
 	// Asset<->Workflow-Verknüpfung (Kapitel 21 B10, Nachtrag 277,
 	// Nutzerentscheidung 2026-09-23: generische Link-API).
@@ -1159,14 +1169,15 @@ func main() {
 	// Nach Reboot/Absturz startet der Launcher die Nodes leer neu: ihr Zustand kommt aus dem Workflow zurück,
 	// und die periodische Sicherung darf den leeren Stand nicht über den gespeicherten schreiben.
 	workflowSvc.MarkRespawned(launcherSvc.RespawnedAtBoot())
-	go workflowRunStore.RunRetention(ctx, cfg.WorkflowRunRetentionDays)
-	// Aufräumen der übrigen unbegrenzt wachsenden Tabellen (Outbox, Host-
-	// Einmaltokens, abgeschlossene Prozess-Ausführungen, Alarm-Quittierungen).
-	go housekeeping.New(database, housekeeping.Config{
-		OutboxDays:           cfg.OutboxRetentionDays,
-		HostTokenDays:        cfg.HostTokenRetentionDays,
-		ProcessExecutionDays: cfg.ProcessExecutionRetentionDays,
-	}, alarmacks.NewStore(database)).Run(ctx)
+	ackStore := alarmacks.NewStore(database)
+	retentionRunner.Before = filesMod.RecordUsage
+	retentionRunner.After = func() {
+		if _, err := ackStore.PurgeStale(); err != nil {
+			slog.Warn("housekeeping: alarm acks", "error", err)
+		}
+	}
+	go retentionRunner.Run(ctx)
+	go logRotator.Run(ctx)
 	// D13: ioPortAdapter reshapes *ioports.Store.GetClaim (liefert
 	// ioports.Claim) auf die schlanken Klartext-Strings, die
 	// workflows.IOPortClaimer erwartet — gleiches Adapter-Muster wie
@@ -1806,7 +1817,7 @@ func main() {
 	// Dienste, die das Playout-Modul vom Kern braucht (Mount geschieht erst in NewHandler unten).
 	*playoutSvc = playoutmod.Services{
 		Authz: authzStore, Roles: workflowSvc, Preflight: preflightSvc, Launcher: launcherSvc, NodeValues: nodeOptionStore,
-		Nodes: store, RetentionDays: cfg.AuditRetentionDays,
+		Nodes:   store,
 		Release: reviewmod.NewStore(database),
 		NodeParam: func(ctx context.Context, ch playout.Channel, name string) (json.RawMessage, error) {
 			instance := ch.Instance
@@ -2200,19 +2211,6 @@ func main() {
 	go flowSampler.Run(ctx, graphSvc.RefreshMedia)
 	// Störungsfälle: nur der führende Orchestrator führt sie.
 	go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
-		go func() {
-			for t := time.NewTicker(24 * time.Hour); ; {
-				if err := incidentStore.Purge(ctx, cfg.IncidentRetentionDays); err != nil {
-					slog.Warn("incident purge failed", "error", err)
-				}
-				select {
-				case <-ctx.Done():
-					t.Stop()
-					return
-				case <-t.C:
-				}
-			}
-		}()
 		incidents.Run(ctx, incidentStore, func(ctx context.Context) why.Facts {
 			g := graphSvc.Graph(ctx)
 			now := time.Now()
@@ -2233,7 +2231,6 @@ func main() {
 		},
 			func(err error) { slog.Warn("incidents", "error", err) })
 	})
-	go timelineStore.RunRetention(ctx, cfg.AuditRetentionDays)
 	// Kapitel 115.11: Medienflüsse alle 10 s; Zustandswechsel in die Zeitleiste.
 	flows := &netflows.Collector{
 		Graph: graphSvc.Graph, Monitors: monitorReader(store, nodeHTTPClient), Redundancy: netStats.Snapshot,
@@ -2472,6 +2469,26 @@ func (d hostDirectory) HostLabel(id string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// liveSetting liest einen Betriebswert bei jedem Aufruf neu: gespeicherte Überschreibung, sonst Umgebung/Standard.
+func liveSetting(store *runtimesettings.Store, base config.Config) func(string) int {
+	return func(key string) int {
+		d, ok := runtimesettings.Find(key)
+		if !ok {
+			return 0
+		}
+		if ov, err := store.Overrides(); err != nil {
+			slog.Warn("einstellungen: nicht lesbar, Aufräumen ausgesetzt", "error", err)
+			return 0 // lieber nichts löschen als mit der falschen Frist
+		} else if raw, set := ov[key]; set {
+			if v, err := d.Parse(raw); err == nil {
+				return int(v)
+			}
+		}
+		v, _ := strconv.Atoi(d.Value(&base))
+		return v
+	}
 }
 
 // mxlHistorySource: Puffer je MXL-Fluss für jeden Node-Start — der gespeicherte Betriebswert gilt sofort (ohne Neustart des

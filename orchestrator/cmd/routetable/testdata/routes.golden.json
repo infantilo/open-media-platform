@@ -952,6 +952,42 @@
     "domain": "core"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/cleanup/logs",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/cleanup/logs/rotate",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/cleanup/overview",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/cleanup/retention",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/cleanup/retention/run",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/cleanup/settings/{key}",
+    "auth": "verb:Admin",
+    "domain": "core"
+  },
+  {
     "method": "PUT",
     "path": "/api/v1/clients/devices",
     "auth": "auth",
@@ -1300,6 +1336,54 @@
     "method": "POST",
     "path": "/api/v1/files/check",
     "auth": "feature:FeatView",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/files/cleanup/meta",
+    "auth": "feature:FeatAdmin",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/cleanup/preview",
+    "auth": "feature:FeatAdmin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/files/cleanup/rules",
+    "auth": "feature:FeatAdmin",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/cleanup/rules",
+    "auth": "feature:FeatAdmin",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/files/cleanup/rules/{id}",
+    "auth": "feature:FeatAdmin",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/files/cleanup/rules/{id}",
+    "auth": "feature:FeatAdmin",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/files/cleanup/rules/{id}/run",
+    "auth": "feature:FeatAdmin",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/files/cleanup/runs",
+    "auth": "feature:FeatAdmin",
     "domain": "core"
   },
   {

@@ -58,6 +58,10 @@ func (d Def) live() Def {
 	return d
 }
 
+func retentionDef(key, label, desc string, get func(*config.Config) int, set func(*config.Config, int)) Def {
+	return intDef(key, label, desc, groupRetention, "Tage", 0, 3650, get, set).live()
+}
+
 func pctDef(key, label, desc string, get func(*config.Config) float64, set func(*config.Config, float64)) Def {
 	return Def{Key: key, Label: label, Description: desc, Group: "Platzierung (Auslastungs-Schwellwerte)", Unit: "%", Min: 1, Max: 100, get: get, set: set}
 }
@@ -70,20 +74,30 @@ const (
 
 // Defs sind alle einstellbaren Betriebswerte (stabile Reihenfolge).
 var Defs = []Def{
+	retentionDef("OMP_ASRUN_RETENTION_DAYS", "As-Run-Protokoll", "Wie lange das As-Run-Protokoll der Playout-Automation aufbewahrt wird. 0 = nie löschen.",
+		func(c *config.Config) int { return c.ASRunRetentionDays }, func(c *config.Config, v int) { c.ASRunRetentionDays = v }),
+	retentionDef("OMP_PLAYOUT_JOURNAL_RETENTION_DAYS", "Playout-Journal", "Journal ausgeführter Playout-Befehle (verhindert doppelte Ausführung). 0 = nie löschen.",
+		func(c *config.Config) int { return c.PlayoutJournalRetentionDays }, func(c *config.Config, v int) { c.PlayoutJournalRetentionDays = v }),
+	retentionDef("OMP_JOB_RETENTION_DAYS", "Job-Verläufe", "Abgeschlossene Ingest-Aufträge, Dateiübertragungen, ffmpeg-Jobs, Kanal-Trigger und MCR-Aufzeichnungsvermerke. 0 = nie löschen.",
+		func(c *config.Config) int { return c.JobRetentionDays }, func(c *config.Config, v int) { c.JobRetentionDays = v }),
+	intDef("OMP_LOG_FILE_MAX_MB", "Logdatei — Höchstgröße", "Ab dieser Größe wird eine Logdatei in .run komprimiert archiviert und geleert. 0 = nie.", groupRetention, "MB", 0, 100000,
+		func(c *config.Config) int { return c.LogFileMaxMB }, func(c *config.Config, v int) { c.LogFileMaxMB = v }).live(),
+	intDef("OMP_LOG_FILE_KEEP", "Logdatei — Archive", "Wie viele komprimierte Archive je Logdatei bleiben.", groupRetention, "Stück", 0, 100,
+		func(c *config.Config) int { return c.LogFileKeep }, func(c *config.Config, v int) { c.LogFileKeep = v }).live(),
 	intDef("OMP_AUDIT_RETENTION_DAYS", "Audit-Log", "Wie lange Audit-Einträge (und Domänen-Audit) aufbewahrt werden. 0 = nie löschen.", groupRetention, "Tage", 0, 3650,
-		func(c *config.Config) int { return c.AuditRetentionDays }, func(c *config.Config, v int) { c.AuditRetentionDays = v }),
+		func(c *config.Config) int { return c.AuditRetentionDays }, func(c *config.Config, v int) { c.AuditRetentionDays = v }).live(),
 	intDef("OMP_INCIDENT_RETENTION_DAYS", "Störungsfälle", "Wie lange geschlossene Störungsfälle aufbewahrt werden. 0 = nie löschen.", groupRetention, "Tage", 0, 3650,
-		func(c *config.Config) int { return c.IncidentRetentionDays }, func(c *config.Config, v int) { c.IncidentRetentionDays = v }),
+		func(c *config.Config) int { return c.IncidentRetentionDays }, func(c *config.Config, v int) { c.IncidentRetentionDays = v }).live(),
 	intDef("OMP_LOG_RETENTION_HOURS", "Zentrales Log", "Aufbewahrung des zentralen Logs (Stunden statt Tage, das Volumen ist groß). 0 = nie löschen.", groupRetention, "Stunden", 0, 8760,
-		func(c *config.Config) int { return c.LogRetentionHours }, func(c *config.Config, v int) { c.LogRetentionHours = v }),
+		func(c *config.Config) int { return c.LogRetentionHours }, func(c *config.Config, v int) { c.LogRetentionHours = v }).live(),
 	intDef("OMP_WORKFLOW_RUN_RETENTION_DAYS", "Workflow-Läufe", "Aufbewahrung der Lauf-Historie der Workflows.", groupRetention, "Tage", 1, 3650,
-		func(c *config.Config) int { return c.WorkflowRunRetentionDays }, func(c *config.Config, v int) { c.WorkflowRunRetentionDays = v }),
+		func(c *config.Config) int { return c.WorkflowRunRetentionDays }, func(c *config.Config, v int) { c.WorkflowRunRetentionDays = v }).live(),
 	intDef("OMP_OUTBOX_RETENTION_DAYS", "Ereignis-Outbox", "Aufbewahrung zugestellter Ereignisse der Outbox.", groupRetention, "Tage", 1, 365,
-		func(c *config.Config) int { return c.OutboxRetentionDays }, func(c *config.Config, v int) { c.OutboxRetentionDays = v }),
+		func(c *config.Config) int { return c.OutboxRetentionDays }, func(c *config.Config, v int) { c.OutboxRetentionDays = v }).live(),
 	intDef("OMP_HOST_TOKEN_RETENTION_DAYS", "Host-Tokens", "Aufbewahrung abgelaufener Host-Agent-Tokens.", groupRetention, "Tage", 1, 365,
-		func(c *config.Config) int { return c.HostTokenRetentionDays }, func(c *config.Config, v int) { c.HostTokenRetentionDays = v }),
+		func(c *config.Config) int { return c.HostTokenRetentionDays }, func(c *config.Config, v int) { c.HostTokenRetentionDays = v }).live(),
 	intDef("OMP_PROCESS_EXECUTION_RETENTION_DAYS", "Prozess-Ausführungen", "Aufbewahrung der Ausführungs-Historie der Prozess-Engine.", groupRetention, "Tage", 1, 3650,
-		func(c *config.Config) int { return c.ProcessExecutionRetentionDays }, func(c *config.Config, v int) { c.ProcessExecutionRetentionDays = v }),
+		func(c *config.Config) int { return c.ProcessExecutionRetentionDays }, func(c *config.Config, v int) { c.ProcessExecutionRetentionDays = v }).live(),
 	intDef("OMP_MXL_HISTORY_MS", "Puffer je MXL-Fluss", "Wie lange jeder MXL-Fluss rückwirkend vorhält (MXL-Domänenoption history_duration, Standard 200 ms). Bestimmt den Arbeitsspeicher der Flüsse: ein 1080p-Bildfluss mit 50 Bildern/s braucht je 100 ms etwa 28 MB (5 Bilder à 5,5 MB), ein Tonfluss das Doppelte der Zeit. Kleiner spart Speicher, aber ein Leser, der weiter zurückliegt, verliert Bilder. Gilt für Flüsse, die danach neu angelegt werden (Workflow neu starten); kein Neustart des Orchestrators nötig.", groupMXL, "ms", 100, 2000,
 		func(c *config.Config) int { return c.MxlHistoryMs }, func(c *config.Config, v int) { c.MxlHistoryMs = v }).live(),
 	intDef("OMP_BACKUP_KEEP", "Anzahl Backups", "Wie viele Datenbank-Backups behalten werden; ältere werden beim Anlegen eines neuen gelöscht.", groupBackup, "Stück", 1, 1000,

@@ -53,18 +53,33 @@ func TestCheckHealthLive(t *testing.T) {
 	}
 }
 
-func TestPurgeSupportAccess(t *testing.T) {
+func TestRunnerPurgesExpiredOnly(t *testing.T) {
 	db := dbtest.Open(t)
 	_, _ = db.Exec(`DELETE FROM support_access WHERE id LIKE 'hk-%'`)
 	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM support_access WHERE id LIKE 'hk-%'`) })
 	mustExec(t, db, `INSERT INTO support_access (id, token_hash, created_by, expires_at) VALUES
 		('hk-old','hk-h1','t', now() - interval '30 days'), ('hk-new','hk-h2','t', now() + interval '1 day')`)
-	res, err := New(db, Config{HostTokenDays: 7}, nil).PurgeOnce()
+	r := &Runner{DB: db, Value: func(string) int { return 7 }}
+	res, err := r.RunOnce(context.Background(), "tokens")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.SupportAccess < 1 || count(t, db, `SELECT count(*) FROM support_access WHERE id='hk-new'`) != 1 {
+	if res["tokens"] < 1 || count(t, db, `SELECT count(*) FROM support_access WHERE id='hk-new'`) != 1 {
 		t.Fatalf("falsch: %+v", res)
+	}
+}
+
+// Jede Regel muss gegen das echte Schema gültiges SQL sein (Tabellen abgeschalteter Module fehlen ohne Fehler).
+func TestPoliciesMatchSchema(t *testing.T) {
+	db := dbtest.Open(t)
+	r := &Runner{DB: db, Value: func(string) int { return 30 }}
+	if _, err := r.RunOnce(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range r.State(context.Background()) {
+		if p.LastError != "" {
+			t.Errorf("%s: %s", p.ID, p.LastError)
+		}
 	}
 }
 

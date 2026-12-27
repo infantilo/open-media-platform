@@ -183,6 +183,13 @@ type Config struct {
 	OutboxRetentionDays           int
 	HostTokenRetentionDays        int
 	ProcessExecutionRetentionDays int
+	// Weitere Fristen (Tage, 0 = nie) und Grenzen der Logdateien in .run (internal/logrotate).
+	ASRunRetentionDays          int
+	PlayoutJournalRetentionDays int
+	JobRetentionDays            int
+	LogFileMaxMB                int
+	LogFileKeep                 int
+	LogDir                      string
 	// BackupDir/PatroniNodes/BackupKeep (Nutzerwunsch 2026-08-13: Backup
 	// über das Browser-UI) — spiegeln exakt deploy/dev/backup-omp.shs
 	// BACKUP_DIR/BACKUP_KEEP, beide Wege teilen sich denselben Ordner und
@@ -363,6 +370,12 @@ func Load() Config {
 		OutboxRetentionDays:           getEnvInt("OMP_OUTBOX_RETENTION_DAYS", 14),
 		HostTokenRetentionDays:        getEnvInt("OMP_HOST_TOKEN_RETENTION_DAYS", 7),
 		ProcessExecutionRetentionDays: getEnvInt("OMP_PROCESS_EXECUTION_RETENTION_DAYS", 180),
+		ASRunRetentionDays:            getEnvInt("OMP_ASRUN_RETENTION_DAYS", 90),
+		PlayoutJournalRetentionDays:   getEnvInt("OMP_PLAYOUT_JOURNAL_RETENTION_DAYS", 30),
+		JobRetentionDays:              getEnvInt("OMP_JOB_RETENTION_DAYS", 90),
+		LogFileMaxMB:                  getEnvInt("OMP_LOG_FILE_MAX_MB", 50),
+		LogFileKeep:                   getEnvInt("OMP_LOG_FILE_KEEP", 5),
+		LogDir:                        getEnv("OMP_LOG_DIR", stderrDir("../.run")),
 		BackupDir:                     getEnv("OMP_BACKUP_DIR", "../.backups"),
 		PatroniNodes: getEnv("OMP_POSTGRES_PATRONI_NODES",
 			"omp-patroni-1=http://127.0.0.1:8008,omp-patroni-2=http://127.0.0.1:8018,omp-patroni-3=http://127.0.0.1:8028"),
@@ -446,6 +459,18 @@ func getEnvFloat(key string, fallback float64) float64 {
 		return fallback
 	}
 	return f
+}
+
+// stderrDir: Verzeichnis der Datei, in die stderr geht (Normalfall: `>> .run/orchestrator.log 2>&1`), sonst fallback.
+func stderrDir(fallback string) string {
+	path, err := os.Readlink("/proc/self/fd/2")
+	if err != nil || !filepath.IsAbs(path) || !strings.HasSuffix(path, ".log") {
+		return fallback
+	}
+	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {
+		return fallback
+	}
+	return filepath.Dir(path)
 }
 
 func getEnvInt(key string, fallback int) int {

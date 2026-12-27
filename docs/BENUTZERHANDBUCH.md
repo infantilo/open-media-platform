@@ -4200,3 +4200,37 @@ KI-Client nicht in derselben Sitzung mit Internet-Werkzeugen. Jede Anfrage steht
   und Standard-Basis (EBU DMF, MXL, NMOS/ST2110).
 - [`../UMSETZUNG.md`](../UMSETZUNG.md) — Umsetzungsstand, Status-
   Checkliste aller Kapitel.
+
+## Aufräumen (Administration → Aufräumen)
+
+Alles rund um Speicherplatz an einer Stelle. Übersicht und „Datenbank & Logs“ verlangen Administratorrechte, die
+Medien-Regeln das Recht „Orte und Dateieinstellungen verwalten“.
+
+**Übersicht.** Größe der Datenbank, fällige Einträge, Laufzeit- und Backup-Verzeichnis, Belegung und Papierkorb je
+Medienort, Befunde (Platz wird knapp, Autovacuum aus) und die größten Tabellen.
+
+**Datenbank & Logs.** Je Bereich die Frist, der Bestand, was fällig ist und der letzte Lauf. Fristen ändern und *Speichern*
+(0 = nie löschen, leeres Feld = Standard; wirkt ohne Neustart). *Jetzt aufräumen* löscht sofort, sonst stündlich.
+Workflows, Assets, Layouts und Definitionen werden nie angefasst. Darunter die Logdateien: Höchstgröße, Zahl der
+komprimierten Archive, *Jetzt rotieren*, dazu die Zahl der Datenbank-Backups.
+
+**Medien-Regeln.** Eine Regel beschreibt, welche Dateien weg dürfen. Alle gesetzten Kriterien gelten **gemeinsam**:
+
+| Abschnitt | Kriterien |
+|---|---|
+| Wo | Rechner, Orte, Unterordner, mit oder ohne Unterordner |
+| Welche Dateien | Dateiart (Video, Audio, Bild, Untertitel, Dokument, Sonstige), weitere Endungen, Namensmuster (nur / ausgenommen), Mindest- und Höchstgröße |
+| Alter und Nutzung | liegt auf Platte seit, unverändert seit, Ausspielung (egal / nie / seit N Tagen nicht / gespielt, aber länger nicht) |
+| Schutz | Bezug zu Assets (nur Arbeitskopien = Standard, ohne Asset, nur Fassungen, alle), Asset-Typ und -Status, je Ordner die neuesten N behalten |
+| Platz und Umfang | nur wenn frei unter % oder GB, Reihenfolge, höchstens Dateien bzw. GB je Lauf, endgültig statt Papierkorb |
+| Zeitplan | von Hand, täglich zur Uhrzeit, alle N Stunden |
+
+Ablauf: Regel ausfüllen → *Speichern* → *Vorschau* (löscht nichts; geschützte Dateien stehen mit Grund dabei) → Haken
+prüfen → *Ausgewählte löschen*. Gelöschtes liegt im Papierkorb und lässt sich unter *Dateien* wiederherstellen.
+Immer geschützt sind laufende Aufnahmen, Prüfungen und Jobs, verplante Dateien und das Sperrfenster um eine Sendung.
+Ein **Zeitplan** löscht ohne Rückfrage; er verlangt ein Alters-, Ausspiel- oder Platzkriterium und ist aus, bis man
+*Zeitplan aktiv* anhakt.
+
+Zu beachten: „Ausspielung“ kennt nur, was die **Playout-Automation** gesendet hat; was anders abgespielt wird, gilt als
+nie gespielt. „Liegt auf Platte seit“ braucht auf entfernten Rechnern einen aktuellen Host-Agent, sonst trifft das
+Kriterium dort nichts. Im Papierkorb belegt eine Datei weiter Platz, bis dessen Frist abläuft.

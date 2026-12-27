@@ -1,15 +1,12 @@
 package housekeeping
 
 import (
+	"context"
 	"database/sql"
 	"testing"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/dbtest"
 )
-
-type fakeAcks struct{ n int64 }
-
-func (f *fakeAcks) PurgeStale() (int64, error) { return f.n, nil }
 
 func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
 	t.Helper()
@@ -61,17 +58,15 @@ func TestPurgeOnce(t *testing.T) {
 		('hk-open', 'hk-d', 'hk-v', 'c', 'u', NULL, now() - interval '300 days', NULL)`)
 	mustExec(t, db, `INSERT INTO process_step_executions (id, process_execution_id, step_id, step_type) VALUES ('hk-s', 'hk-old', 'a', 'x')`)
 
-	h := New(db, Config{OutboxDays: 14, HostTokenDays: 7, ProcessExecutionDays: 180}, &fakeAcks{n: 3})
-	res, err := h.PurgeOnce()
+	days := map[string]int{"OMP_OUTBOX_RETENTION_DAYS": 14, "OMP_HOST_TOKEN_RETENTION_DAYS": 7, "OMP_PROCESS_EXECUTION_RETENTION_DAYS": 180}
+	h := &Runner{DB: db, Value: func(k string) int { return days[k] }}
+	res, err := h.RunOnce(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Outbox != 1 || res.HostTokens != 2 || res.AlarmAcks != 3 {
-		t.Errorf("Ergebnis = %+v", res)
-	}
 	// 1. Lauf: hk-old und hk-child (Blatt) weg; hk-parent hatte ein Kind → bleibt
-	if res.ProcessExecutions != 2 {
-		t.Errorf("Prozess-Ausführungen gelöscht %d, want 2 (hk-old, hk-child)", res.ProcessExecutions)
+	if res["processRuns"] != 2 {
+		t.Errorf("Prozess-Ausführungen gelöscht %d, want 2 (hk-old, hk-child)", res["processRuns"])
 	}
 	if count(t, db, `SELECT count(*) FROM process_step_executions WHERE id = 'hk-s'`) != 0 {
 		t.Error("Schritt der gelöschten Ausführung muss per CASCADE mitgehen")
@@ -83,14 +78,15 @@ func TestPurgeOnce(t *testing.T) {
 		t.Errorf("Host-Tokens übrig %d, want 2", n)
 	}
 	// 2. Lauf räumt die Kette ab (Eltern ohne Kinder)
-	if res2, _ := h.PurgeOnce(); res2.ProcessExecutions != 1 {
-		t.Errorf("2. Lauf gelöscht %d, want 1 (hk-parent)", res2.ProcessExecutions)
+	if res2, _ := h.RunOnce(context.Background(), "processRuns"); res2["processRuns"] != 1 {
+		t.Errorf("2. Lauf gelöscht %d, want 1 (hk-parent)", res2["processRuns"])
 	}
 	if n := count(t, db, `SELECT count(*) FROM process_executions WHERE id LIKE 'hk-%'`); n != 2 {
 		t.Errorf("übrig %d, want 2 (hk-fresh, hk-open)", n)
 	}
-	// Deaktiviert (<= 0) löscht nichts
-	if res3, _ := New(db, Config{}, nil).PurgeOnce(); res3 != (Result{}) {
-		t.Errorf("ohne Konfiguration darf nichts gelöscht werden: %+v", res3)
+	// Frist 0 löscht nichts
+	off := &Runner{DB: db, Value: func(string) int { return 0 }}
+	if res3, _ := off.RunOnce(context.Background(), ""); len(res3) != 0 {
+		t.Errorf("ohne Frist darf nichts gelöscht werden: %+v", res3)
 	}
 }

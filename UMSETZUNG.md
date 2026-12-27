@@ -8219,3 +8219,15 @@ Etikett folgt dem Ursprung (richtig), aber die Lücke muss der **Schreiber** fü
 sie da sind, der Ausgang wartet auf liefernde Eingänge bis höchstens 500 ms und behält den Index. Ihr Ausgang liegt damit um die
 Verspätung des spätesten Eingangs zurück. Geprüft mit einem Live-Test (0/60/200 ms Verspätung, bitgleich), nicht im laufenden System.
 
+
+## Kapitel 133 — Aufräumen: Aufbewahrung, Logs, Medienregeln (Nutzerauftrag 2026-12-27, **gebaut, live geprüft auf einem Rechner**)
+
+Admin-Gruppe „Aufräumen“ (Modul `cleanup`, UI `ui/modules/cleanup`): Übersicht, Datenbank & Logs, Medien-Regeln.
+- Ein zentraler Löschlauf (`internal/housekeeping/retention.go`, stündlich) ersetzt die einzelnen Retention-Schleifen; Fristen
+  wirken ohne Neustart. Neu dabei: Playout-Journal (wurde nie gelöscht) und Job-Verläufe.
+- `internal/logrotate`: `.run/*.log` kopieren (gzip) und kürzen.
+- Medienregeln im Dateien-Modul (`rules*.go`, nur dort wird gelöscht); Löschen immer über die Verwendungsprüfung, ohne Erzwingen.
+  Letzte Ausspielung in `media_usage` (aus dem As-Run). `FileEntry.Since` (btime) im Host-Agent.
+
+Offen: entfernter Host und gemeinsamer Speicher nicht live geprüft; Zeitplan nur per Test (`due`), nicht über Nacht;
+Ausspielung außerhalb der Playout-Automation wird nicht erfasst; hochgeladene Update-Pakete weiter nur von Hand.
