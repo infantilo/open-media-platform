@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "name": "Kommentarplatz",
+  "definition": {
+    "title": "Kommentarplatz",
+    "description": "Kommentar von außen im Browser: Der Kommentator sieht das Programmbild unverzögert (Monitor-Gateway) und spricht über das Intercom; „Programmverzoegerung“ (A/V Delay) gleicht Bild und Ton auf Sendung aus, „Endmischung“ mischt beides. Danach den Kommentarplatz unter Verwaltung → Produktion → Intercom → Gäste anlegen (Benutzerhandbuch, „Kommentarplatz“). „Programm“ ist eine Testquelle und wird durch das echte Programm ersetzt.",
+    "category": "regieplatz",
+    "tags": [
+      "kommentar",
+      "remote"
+    ],
+    "roles": [
+      {
+        "name": "Programm",
+        "nodeType": "omp-source"
+      },
+      {
+        "name": "Programmverzoegerung",
+        "nodeType": "omp-avdelay"
+      },
+      {
+        "name": "Endmischung",
+        "nodeType": "omp-audio-mixer"
+      },
+      {
+        "name": "Kommentator-Bild",
+        "nodeType": "omp-webrtc-gateway-monitor"
+      },
+      {
+        "name": "Intercom",
+        "nodeType": "omp-intercom"
+      },
+      {
+        "name": "Sendebild",
+        "nodeType": "omp-viewer"
+      }
+    ],
+    "connections": [
+      {
+        "fromRole": "Programm",
+        "fromSender": "Programm Sender 1",
+        "toRole": "Programmverzoegerung",
+        "toReceiver": "Programmverzoegerung Receiver 1"
+      },
+      {
+        "fromRole": "Programm",
+        "fromSender": "Programm Sender 2",
+        "toRole": "Programmverzoegerung",
+        "toReceiver": "Programmverzoegerung Receiver 2"
+      },
+      {
+        "fromRole": "Programm",
+        "fromSender": "Programm Sender 1",
+        "toRole": "Kommentator-Bild",
+        "toReceiver": "Kommentator-Bild Receiver 1"
+      },
+      {
+        "fromRole": "Programmverzoegerung",
+        "fromSender": "Programmverzoegerung Sender 1",
+        "toRole": "Sendebild",
+        "toReceiver": "Sendebild Receiver 1"
+      }
+    ]
+  }
+}

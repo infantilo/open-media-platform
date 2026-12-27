@@ -831,7 +831,7 @@ picture-synchronous again without calculating the delay by hand.
 
 **Timestamps and sound:** compensated pictures keep their timestamp and are only made available later. The orchestrator prefers a role that holds back picture **and** sound (**A/V delay**, **playout buffer**). If a path only has roles that delay the picture alone (scaler, video mixer), the start preview warns that sound is not delayed there. Audio paths running separately beside the picture path are not planned.
 
-**Supplied templates** (button **Templates…** next to *Import*): TV desk (3 channels), radio presenter desk, OGraf follows PIPs,
+**Supplied templates** (button **Templates…** next to *Import*): commentary position, TV desk (3 channels), radio presenter desk, OGraf follows PIPs,
 virtual studio, zone separation and redundant send path. "Use" works like a file import: first the check (missing node types,
 domains, name clash), then a stopped workflow is created. A template does not contain stored node settings (e.g. PIP slot
 assignment, console layouts, permissions).
@@ -3194,17 +3194,65 @@ browser, a link and preferably a wired headset.
 catalogue). External guests need a **trusted certificate** (see installation, 4a): a self-signed warning would have to be
 accepted for two ports, and the picture then fails without asking.
 
-**Set up** (Administration → Production → Intercom → Guests → **Commentary position**):
+**The "Kommentarplatz" workflow** (Workflows → Kommentarplatz; in a new installation create it via **Templates…**) brings
+all nodes and the fixed connections:
 
-1. Enter name and validity at the top.
-2. **Programme picture from:** choose the monitor gateway (or "no picture"). Patch the programme **picture** to it in the
-   flow editor; that also works after the guest has connected.
-3. **May talk into the headphones:** control-room parties. When they talk, the programme is ducked in the headphones (IFB).
-4. **Talk channels:** channels for the control room or a co-commentator. The guest gets a **hold button** per channel; while
-   held they are **not on air**.
-5. **Create commentary position.** The link (sound and picture in one) is on the clipboard; "QR code" shows it for a phone.
-6. In the flow editor, patch the **programme sound without this commentary** to the named programme input of the intercom
-   (tapped before the final mix) and the named mix output (microphone) to a channel of the audio mixer.
+| Role | Task | already connected |
+|---|---|---|
+| Programm | test source standing in for the real programme (picture and sound) | → Programmverzoegerung, → Kommentator-Bild |
+| Programmverzoegerung | A/V delay: delays the programme on air | → Sendebild |
+| Kommentator-Bild | monitor gateway, picture to the commentator (not delayed) | |
+| Intercom | sound in both directions, administration of the position | |
+| Endmischung | audio mixer for programme and commentary | |
+| Sendebild | viewer for checking | |
+
+#### Set up once
+
+1. *Workflows → Kommentarplatz → Start*. Wait until all tiles run.
+2. *Administration → Production → Intercom → Guests*. Enter **name** and **validity in minutes** at the top (the validity
+   must cover the whole programme including preparation).
+3. Section **Commentary position**:
+   * **Programme picture from:** "Kommentator-Bild".
+   * **Buffer in the node:** 20 ms (40 ms if you hear crackles or drop-outs).
+   * **May talk into the headphones:** the control-room parties (the programme is ducked meanwhile).
+   * **Talk channels:** e.g. "Regie"; the commentator gets a hold button for it.
+4. **Create commentary position.** The link is on the clipboard. The guest's row offers **Copy link**, **QR code** and
+   **Revoke** and shows the numbers of the programme input and the microphone output.
+5. In the **flow editor**, draw the two connections that only exist once the position does:
+   * "Programm" **sound** → "Intercom" **Programm _n_** (number from step 4): what the commentator hears.
+   * In the audio mixer "Endmischung" use **+ Channel** with source "Intercom Mix _n_": the commentator's microphone.
+6. In the audio mixer open the channel of **Programmverzoegerung**. Keep the channel "Programm" (not delayed) **closed**,
+   otherwise the programme is heard twice. The mixer sum is the sound on air.
+
+#### Before every programme
+
+1. The commentator opens the link (Chrome, Edge, Firefox or Safari), plugs in a **wired headset**, allows the microphone and
+   presses **Take the position**. "Sound: connected" and "Picture: connected" must show at the top.
+2. Sound check: level in the audio mixer, a call from the control room in the headphones.
+3. The commentator presses **Calibrate** (stay quiet for about 15 seconds; test tones are heard).
+4. The guest now shows "Measured: …" in the administration: choose node **Programmverzoegerung** and **Apply**.
+5. Calibrate again after a change of network or place.
+
+#### During and after the programme
+
+* **Cough** (hold, or space bar) mutes the microphone; the **hold button** of a talk channel talks to the control room
+  instead of on air.
+* If picture or sound stops: reload the page and **Take the position**. The link stays valid.
+* Afterwards **Revoke** the guest and stop the workflow.
+
+For the real programme, do not use the role "Programm"; patch picture and sound of the video mixer or the control-room sum to
+the same inputs. Always take the sound for the commentator **without their own voice**.
+
+#### If something does not work
+
+| What you see | Cause and remedy |
+|---|---|
+| Page does not load | address in the link not reachable from the guest, TCP 9445 blocked |
+| Sound works, no picture | certificate of the picture port (9444) not trusted or port blocked; nothing patched to the monitor gateway |
+| "Access invalid or expired" | validity over or revoked: create a new position |
+| Connects, but no sound or picture | UDP blocked: open `OMP_WEBRTC_ICE_PORTS` or set up TURN |
+| Commentator hears their own voice | it is in the programme sound they get, or they listen on loudspeakers (tick the box, better use a headset) |
+| No microphone in the mixer | wrong mix chosen: compare the number of the microphone output in the guest's row |
 
 **Revoke** ends sound and picture at once (guest and picture invitation). Both also end when the validity runs out.
 

@@ -8280,7 +8280,7 @@ TURN-Relais (kein TURN-Server auf der VM), vertrauenswürdiges Zertifikat, Passu
 
 Vorlagen liegen in `orchestrator/internal/workflows/templates/` und sind eingebettet (`shipped.go`), damit sie in jeder
 Installation und jedem Update-Paket stecken. API `GET /api/v1/workflows/templates` (VerbConfigure); Oberfläche *Workflows →
-Vorlagen…*, danach der normale Import-Weg. Sechs Vorlagen: Fernsehplatz, Radio-Moderationsplatz, OGraf folgt PIPs, Virtuelles
+Vorlagen…*, danach der normale Import-Weg. Sieben Vorlagen: Kommentarplatz (Start geprüft, 4/4 Verbindungen), Fernsehplatz, Radio-Moderationsplatz, OGraf folgt PIPs, Virtuelles
 Studio, Zonentrennung, Redundanter Sendeweg. Test `TestShippedTemplates`.
 
 Geprüft: alle sechs vorab prüfen + importieren; Studio und Zonentrennung gestartet (5/5 bzw. 4/4 Verbindungen); Auswahl im

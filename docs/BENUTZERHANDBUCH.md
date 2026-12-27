@@ -880,7 +880,7 @@ Kennzeichnung) stimmen erst nach Eintragen ihres Versatzes. Die eigene Stimme
 im Kopfhörer gehört nicht in den Programmweg, sondern auf den Studio-Mischer
 mit niedriger Latenz.
 
-**Mitgelieferte Vorlagen** (Schaltfläche **Vorlagen…** neben *Import*): Fernsehplatz (3 Sendekanäle), Radio-Moderationsplatz,
+**Mitgelieferte Vorlagen** (Schaltfläche **Vorlagen…** neben *Import*): Kommentarplatz, Fernsehplatz (3 Sendekanäle), Radio-Moderationsplatz,
 OGraf folgt PIPs, Virtuelles Studio, Zonentrennung und Redundanter Sendeweg. „Verwenden“ läuft wie ein Datei-Import: erst die
 Prüfung (fehlende Node-Typen, Domains, Namenskonflikt), dann entsteht ein gestoppter Workflow. Gespeicherte Node-Einstellungen
 (z. B. Belegung der PIP-Slots, Konsolen-Layouts, Rechte) enthält eine Vorlage nicht.
@@ -3299,17 +3299,65 @@ Er braucht nur einen Browser, einen Link und am besten ein kabelgebundenes Heads
 gesetzt). Gäste von außen brauchen ein **vertrauenswürdiges Zertifikat** (siehe Installation, 4a): Eine selbst signierte
 Warnung müssten sie für zwei Ports bestätigen, und das Bild scheitert dann ohne Rückfrage.
 
-**Einrichten** (Administration → Produktion → Intercom → Gäste → **Kommentarplatz**):
+**Der Workflow „Kommentarplatz“** (Workflows → Kommentarplatz; in einer neuen Installation über **Vorlagen…** anlegen)
+bringt alle Nodes und die festen Verbindungen mit:
 
-1. Name und Gültigkeit oben eintragen.
-2. **Programmbild von:** das Monitor-Gateway wählen (oder „ohne Bild“). Am Gateway im Flow-Editor das Programm-**Bild**
-   auflegen; das geht auch, nachdem der Gast schon verbunden ist.
-3. **Darf in den Kopfhörer sprechen:** Teilnehmer der Regie. Wenn sie sprechen, wird das Programm im Kopfhörer abgesenkt (IFB).
-4. **Gesprächskanäle:** Kanäle für Regie oder zweiten Kommentator. Der Gast bekommt je Kanal eine **Halten-Taste**; solange
-   sie gedrückt ist, ist er **nicht auf Sendung**.
-5. **Kommentarplatz anlegen.** Der Link (Ton und Bild in einem) liegt in der Zwischenablage; „QR-Code“ zeigt ihn fürs Handy.
-6. Im Flow-Editor den **Programmton ohne diesen Kommentar** auf den genannten Programmeingang des Intercoms legen (vor der
-   Endmischung abgegriffen) und den genannten Mix-Ausgang (Mikrofon) auf einen Kanal des Tonmischers.
+| Rolle | Aufgabe | schon verbunden |
+|---|---|---|
+| Programm | Testquelle; steht für das echte Programm (Bild und Ton) | → Programmverzoegerung, → Kommentator-Bild |
+| Programmverzoegerung | A/V Delay: verzögert das Programm auf Sendung | → Sendebild |
+| Kommentator-Bild | Monitor-Gateway, Bild zum Kommentator (unverzögert) | |
+| Intercom | Ton in beide Richtungen, Verwaltung des Platzes | |
+| Endmischung | Tonmischer für Programm und Kommentar | |
+| Sendebild | Viewer zur Kontrolle | |
+
+#### Einmal einrichten
+
+1. *Workflows → Kommentarplatz → Start*. Warten, bis alle Kacheln laufen.
+2. *Administration → Produktion → Intercom → Gäste*. Oben **Name** und **Gültigkeit in Minuten** eintragen (die Gültigkeit muss
+   die ganze Sendung samt Vorlauf abdecken).
+3. Abschnitt **Kommentarplatz**:
+   * **Programmbild von:** „Kommentator-Bild“.
+   * **Puffer im Node:** 20 ms (bei Knacksen oder Aussetzern 40 ms).
+   * **Darf in den Kopfhörer sprechen:** die Teilnehmer der Regie (dabei wird das Programm abgesenkt).
+   * **Gesprächskanäle:** z. B. „Regie“; der Kommentator bekommt dafür eine Halten-Taste.
+4. **Kommentarplatz anlegen.** Der Link liegt in der Zwischenablage. In der Zeile des Gastes stehen **Link kopieren**,
+   **QR-Code** und **Sperren**, außerdem die Nummern seines Programmeingangs und Mikrofonausgangs.
+5. Im **Flow-Editor** die zwei Verbindungen ziehen, die erst mit dem Platz entstehen:
+   * „Programm“ **Ton** → „Intercom“ **Programm _n_** (Nummer aus Schritt 4): Das hört der Kommentator.
+   * Im Tonmischer „Endmischung“ mit **+ Kanal** die Quelle „Intercom Mix _n_“ wählen: Das ist sein Mikrofon.
+6. Im Tonmischer den Kanal der **Programmverzoegerung** öffnen. Der Kanal „Programm“ (unverzögert) bleibt **zu**, sonst ist
+   das Programm doppelt zu hören. Die Summe des Mischers ist der Sendeton.
+
+#### Vor jeder Sendung
+
+1. Der Kommentator öffnet den Link (Chrome, Edge, Firefox oder Safari), steckt ein **kabelgebundenes Headset** an, erlaubt
+   das Mikrofon und drückt **Platz einnehmen**. Oben müssen „Ton: verbunden“ und „Bild: verbunden“ stehen.
+2. Sprechprobe: Pegel im Tonmischer prüfen, Zuruf aus der Regie in den Kopfhörer prüfen.
+3. Der Kommentator drückt **Einmessen** (etwa 15 Sekunden still sein; er hört Prüftöne).
+4. In der Verwaltung erscheint beim Gast „Gemessen: …“: als Node **Programmverzoegerung** wählen und **Übernehmen**.
+5. Nach Netzwechsel (WLAN ↔ Kabel, anderer Ort) neu einmessen.
+
+#### Während und nach der Sendung
+
+* **Räuspern** (halten, auch Leertaste) schaltet das Mikrofon stumm, die **Halten-Taste** eines Gesprächskanals spricht zur
+  Regie statt auf Sendung.
+* Bleibt das Bild stehen oder der Ton weg: Seite neu laden und **Platz einnehmen**. Der Link bleibt gültig.
+* Danach den Gast **Sperren** und den Workflow stoppen.
+
+Für das echte Programm die Rolle „Programm“ nicht starten lassen, sondern im Flow-Editor Bild und Ton des Bildmischers bzw.
+der Regiesumme an dieselben Eingänge legen. Ton zum Kommentator immer **ohne seine eigene Stimme** abgreifen.
+
+#### Wenn etwas nicht geht
+
+| Beobachtung | Ursache und Abhilfe |
+|---|---|
+| Seite lädt nicht | Adresse im Link vom Gast aus nicht erreichbar, TCP 9445 gesperrt |
+| Ton geht, Bild fehlt | Zertifikat des Bild-Ports (9444) nicht vertraut oder Port gesperrt; kein Bild am Monitor-Gateway aufgelegt |
+| „Zugang ungültig oder abgelaufen“ | Gültigkeit vorbei oder gesperrt: neuen Platz anlegen |
+| Verbindet, aber kein Ton und Bild | UDP gesperrt: `OMP_WEBRTC_ICE_PORTS` freischalten oder TURN einrichten |
+| Kommentator hört sich selbst | Er steckt im Programmton, den er bekommt, oder hört über Lautsprecher (Häkchen setzen, besser Headset) |
+| Kein Mikrofon im Mischer | Falscher Mix gewählt: Nummer „Mikrofonausgang“ beim Gast vergleichen |
 
 **Sperren** beendet Ton und Bild sofort (Gast und Bild-Einladung). Nach Ablauf der Gültigkeit endet beides von selbst.
 
