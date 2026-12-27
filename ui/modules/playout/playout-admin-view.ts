@@ -242,6 +242,17 @@ class PlayoutAdminView extends HTMLElement {
         cell(r.actualEnd ? durationText(actualDurationMs(r)) : ""),
         cell(status, `color:${TONE[asRunTone(r)]};`),
       );
+      // Rückblick (Kap. 134): alles, was rund um dieses Ereignis im System passiert ist.
+      const look = el("button", "padding:1px 8px;", tt("pav.around"));
+      look.dataset.role = "as-run-around";
+      look.addEventListener("click", () => {
+        const start = Date.parse(r.actualStart ?? r.plannedStart ?? r.recordedAt);
+        const end = r.actualEnd ? Date.parse(r.actualEnd) : r.plannedDurationMs ? start + r.plannedDurationMs : undefined;
+        window.dispatchEvent(new CustomEvent("omp-open-around", { detail: { start, end, title: r.label || r.childId || asRunKindText(r.kind) } }));
+      });
+      const last = cell("");
+      last.append(look);
+      tr.append(last);
       t.append(tr);
     }
     box.append(t);

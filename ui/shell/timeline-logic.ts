@@ -3,10 +3,10 @@
 import { describe as describeAudit, type Resolvers } from "./audit-logic.ts";
 import { CATEGORIES } from "./audit-logic.ts";
 import { formatMetric } from "./trends-logic.ts";
-import { t as translate } from "./i18n.ts";
+import { getLang, t as translate } from "./i18n.ts";
 
 export type TLSeverity = "info" | "warn" | "error";
-export type TLSource = "event" | "audit" | "domain" | "log";
+export type TLSource = "event" | "audit" | "domain" | "log" | "asrun" | "incident";
 
 export interface TLItem {
   id: string;
@@ -43,6 +43,8 @@ const CHANGE_KINDS = new Set(["workflow.migration", "workflow.status", "host.reg
 export function categoryOf(i: TLItem): TLCat {
   if (i.kind === "marker") return "marker";
   if (i.source === "log") return "log";
+  if (i.source === "incident") return "fault";
+  if (i.source === "asrun") return "ops";
   if (i.source === "audit" || i.source === "domain") return "change";
   if (FAULT_KINDS.has(i.kind) || (i.source === "event" && i.severity === "error")) return "fault";
   if (CHANGE_KINDS.has(i.kind)) return "change";
@@ -78,6 +80,16 @@ export function describeItem(i: TLItem, r: Resolvers, tr: (key: string) => strin
     }
     case "domain":
       return { icon: "✎", key: "tl.k.domain", params: { type: str(d.objectType), id: short(str(d.objectId)), action: str(d.action) } };
+    case "asrun": {
+      const what = str(d.label) || str(d.childId) || str(d.asset);
+      const state = d.kind === "operator" ? `${str(d.operator)}: ${str(d.action)}` : [str(d.status), str(d.reason)].filter(Boolean).join(" — ");
+      return { icon: "▶", text: [str(d.channel), translate(`ar.asrun.${str(d.kind)}` as never), what, state].filter(Boolean).join(" · ") };
+    }
+    case "incident": {
+      const res = (d.result ?? {}) as Record<string, { headline?: string; cause?: string } | undefined>;
+      const r2 = res[getLang()] ?? res.de;
+      return { icon: "⚠", text: [r2?.headline, r2?.cause].filter(Boolean).join(" — ") || str(d.rootLabel) };
+    }
     case "log":
       return { icon: "▤", text: str(d.message).slice(0, 300) };
   }

@@ -4,6 +4,7 @@ export interface Incident {
   state: "open" | "recovering" | "handed-over" | "closed";
   openedAt: string;
   lastSeenAt: string;
+  closedAt?: string;
   occurrences: number;
   affected: string[];
   root?: string;

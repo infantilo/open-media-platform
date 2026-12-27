@@ -8231,3 +8231,14 @@ Admin-Gruppe „Aufräumen“ (Modul `cleanup`, UI `ui/modules/cleanup`): Übers
 
 Offen: entfernter Host und gemeinsamer Speicher nicht live geprüft; Zeitplan nur per Test (`due`), nicht über Nacht;
 Ausspielung außerhalb der Playout-Automation wird nicht erfasst; hochgeladene Update-Pakete weiter nur von Hand.
+
+## Kapitel 134 — Rückblick „Was war los?“ (Nutzerauftrag 2026-12-27, **gebaut, live geprüft auf einem Rechner**)
+
+`GET /api/v1/timeline/around?from=&to=` (VerbAdmin, höchstens 6 h): Zeitleiste samt Bedienungen, Fehler und Warnungen,
+Sendeprotokoll, Störungsfälle, Zustandsvorgeschichte (24 h) und ältester vorhandener Log-Eintrag
+(`internal/timeline/around.go`, `around_sources.go`). Oberfläche `ui/shell/around-view.ts`, geöffnet über das
+window-Ereignis `omp-open-around` `{start, end?, title?}`. Nebenbei behoben: die Zeitleiste holte beim Domänen-Audit nur
+die neuesten Einträge und verlor ältere Zeiträume.
+
+Offen: Alarmzeilen selbst haben keinen Absprung; Störungsfall-Knopf und Text-Export nicht im Browser angeklickt;
+keine Host-Lastwerte im Rückblick.

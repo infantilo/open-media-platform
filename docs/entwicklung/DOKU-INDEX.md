@@ -135,6 +135,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8167 Kapitel 131 — Klare Sprache `omp-dialog-clarity` (Stand 2026-12-26)
 8201 Kapitel 132 — Jeder MXL-Index wird geschrieben (Stand 2026-12-26)
 8223 Kapitel 133 — Aufräumen: Aufbewahrung, Logs, Medienregeln
+8235 Kapitel 134 — Rückblick „Was war los?“
 
 ## ARCHITECTURE.md
 

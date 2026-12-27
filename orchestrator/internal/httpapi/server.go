@@ -769,6 +769,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/hosts/software", g.requireAuth(handleHostSoftware(options.hostSoftware)))
 	if options.timeline != nil {
 		mux.HandleFunc("GET /api/v1/timeline", g.requireVerbGlobal(authz.VerbAdmin, handleTimeline(options.timeline)))
+		mux.HandleFunc("GET /api/v1/timeline/around", g.requireVerbGlobal(authz.VerbAdmin, handleTimelineAround(options.timeline)))
 		mux.HandleFunc("POST /api/v1/timeline/marker", g.requireVerbGlobal(authz.VerbOperate, handlePostTimelineMarker(options.timeline, events)))
 	}
 	// Node-Diagnose (Kap. 72.7): alles zu einem Node an einem Ort; die Pipeline-Anfrage geht an den Node selbst.

@@ -107,6 +107,18 @@ func (s *Store) Log(actor, objectType, objectID, action string, details map[stri
 // List liefert Einträge neueste zuerst, maximal limit, per Cursor
 // (identisches Muster zu internal/audit.Store.List, s. dortige Doku für
 // die Cursor-statt-Zeitstempel-Begründung).
+func (s *Store) ListBetween(since, until time.Time, limit int) ([]Entry, error) {
+	rows, err := s.db.Query(
+		`SELECT id, occurred_at, actor, object_type, object_id, action, details
+		 FROM domain_audit_log WHERE occurred_at >= $1 AND occurred_at < $2 ORDER BY id DESC LIMIT $3`, since.UTC(), until.UTC(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanEntries(rows)
+}
+
+// List liefert die neuesten Einträge vor der ID before (0 = ab den neuesten).
 func (s *Store) List(before int64, limit int) ([]Entry, error) {
 	rows, err := s.db.Query(
 		`SELECT id, occurred_at, actor, object_type, object_id, action, details

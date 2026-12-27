@@ -21,6 +21,7 @@ import "./process-view.ts";
 import "./asset-view.ts";
 import "./instances-view.ts";
 import "./alarm-view.ts";
+import "./around-view.ts";
 import "./alert-bar.ts";
 import "./health-view.ts";
 import "./signal-path-view.ts";
@@ -506,10 +507,16 @@ class AppShell extends HTMLElement {
       freezeBtn.textContent = t("fr.button");
       window.setTimeout(() => (freezeBtn.disabled = false), 3000);
     });
+    // Rückblick (Kap. 134): alles rund um einen Zeitpunkt, Vorbelegung „gerade eben“.
+    const around = document.createElement("button");
+    around.setAttribute("data-role", "around-button");
+    around.textContent = t("ar.menu");
+    around.style.cssText = mark.style.cssText;
+    around.addEventListener("click", () => window.dispatchEvent(new CustomEvent("omp-open-around", { detail: { start: Date.now() } })));
     // Platz sparen (Nutzerwunsch 2026-11-12): Stream Deck + MIDI unter „Geräte“, Marker + Einfrieren unter „Support“.
     const devicesMenu = makeBarMenu(t("app.menu.devices"), t("app.menu.devices.title"), [deck.button, midi.button]);
     devicesMenu.setAttribute("data-role", "devices-menu");
-    const supportMenu = makeBarMenu(t("app.menu.support"), t("app.menu.support.title"), [mark, freezeBtn]);
+    const supportMenu = makeBarMenu(t("app.menu.support"), t("app.menu.support.title"), [around, mark, freezeBtn]);
     supportMenu.setAttribute("data-role", "support-menu");
     // KI-Zugang (Kapitel 119): der Knopf erscheint nur, wenn das Modul eingeschaltet ist.
     const agent = new AgentMenu((doc, title) => this.#importAgentWorkflow(doc, title));

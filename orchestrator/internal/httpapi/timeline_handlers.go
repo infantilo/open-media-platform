@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -58,6 +59,29 @@ func handleTimeline(src *timeline.Sources) http.HandlerFunc {
 			items = []timeline.Item{}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"now": now.UTC(), "since": since.UTC(), "until": until.UTC(), "truncated": len(items) >= limit, "items": items})
+	}
+}
+
+// handleTimelineAround liefert GET /api/v1/timeline/around?from=&to= (RFC 3339): der Rückblick auf ein Zeitfenster.
+func handleTimelineAround(src *timeline.Sources) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		from, err1 := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+		to, err2 := time.Parse(time.RFC3339, r.URL.Query().Get("to"))
+		if err1 != nil || err2 != nil || !from.Before(to) {
+			http.Error(w, "from and to (RFC 3339, from before to) are required", http.StatusBadRequest)
+			return
+		}
+		if to.Sub(from) > timeline.MaxAround {
+			http.Error(w, "window too large (max 6 hours)", http.StatusBadRequest)
+			return
+		}
+		res, err := src.Around(from, to)
+		if err != nil {
+			slog.Error("timeline around failed", "error", err)
+			http.Error(w, "failed to read timeline", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
 	}
 }
 

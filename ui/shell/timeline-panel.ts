@@ -266,7 +266,10 @@ export class TimelinePanel {
       this.#at = null;
       this.#renderAll();
     });
-    head.append(back);
+    const all = el("button", "", t("ar.openAt"));
+    all.className = "omp-btn";
+    all.addEventListener("click", () => window.dispatchEvent(new CustomEvent("omp-open-around", { detail: { start: at } })));
+    head.append(all, back);
     box.append(head);
 
     const problems = problemsAt(this.#items, at);

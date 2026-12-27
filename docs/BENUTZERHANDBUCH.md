@@ -4234,3 +4234,24 @@ Ein **Zeitplan** löscht ohne Rückfrage; er verlangt ein Alters-, Ausspiel- ode
 Zu beachten: „Ausspielung“ kennt nur, was die **Playout-Automation** gesendet hat; was anders abgespielt wird, gilt als
 nie gespielt. „Liegt auf Platte seit“ braucht auf entfernten Rechnern einen aktuellen Host-Agent, sonst trifft das
 Kriterium dort nichts. Im Papierkorb belegt eine Datei weiter Platz, bis dessen Frist abläuft.
+
+## Rückblick: Was war los?
+
+Alles rund um ein Sendeereignis, eine Störung oder einen Zeitpunkt auf einer Seite, ohne in Zeitleiste, Audit-Log, Logs
+und Sendeprotokoll denselben Zeitraum suchen zu müssen. Braucht Administratorrecht (auch der Support-Zugang genügt).
+
+Öffnen:
+- **Administration → Playout → As-Run-Protokoll:** *Rückblick* in der Zeile des Ereignisses.
+- **Störungsfall** (oben bei den Alarmen): *Rückblick*.
+- **Zeitleiste:** Zeitpunkt wählen, dann *Alles rund um diesen Zeitpunkt*.
+- **Support → Was war los?** beginnt bei „jetzt“; oben lässt sich jeder andere Zeitpunkt eingeben.
+
+Angezeigt werden 5 Minuten davor bis 2 Minuten danach, in 5-Minuten-Schritten erweiterbar (höchstens 6 Stunden).
+*Auf einen Blick* nennt Störungsfälle, was beim Beginn schon gestört war, Fehler und Warnungen (gleiche zusammengefasst)
+und die letzten Eingriffe von Personen davor. Darunter der *Ablauf* in zeitlicher Folge mit Abstand zum Ereignis
+(−02:10, +00:05); er lässt sich filtern und durchsuchen, ein Klick auf eine Zeile zeigt die Rohdaten.
+*Als Textdatei speichern* legt alles für ein Ticket ab.
+
+Das zentrale Log wird standardmäßig nur 72 Stunden aufbewahrt. Liegt der Zeitraum weiter zurück, steht ein Hinweis da;
+die Frist stellt man unter *Aufräumen → Datenbank & Logs* ein. Den Eintrag aus dem As-Run gibt es nur für Sendungen der
+Playout-Automation.

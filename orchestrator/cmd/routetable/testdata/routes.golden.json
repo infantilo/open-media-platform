@@ -3366,6 +3366,13 @@
     "domain": "core"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/timeline/around",
+    "auth": "verb:Admin",
+    "when": "options.timeline != nil",
+    "domain": "core"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/timeline/marker",
     "auth": "verb:Operate",

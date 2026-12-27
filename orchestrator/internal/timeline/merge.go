@@ -16,7 +16,7 @@ type AuditLister interface {
 	ListFiltered(audit.Filter) ([]audit.Entry, error)
 }
 type DomainLister interface {
-	List(before int64, limit int) ([]domainaudit.Entry, error)
+	ListBetween(since, until time.Time, limit int) ([]domainaudit.Entry, error)
 }
 type LogLister interface {
 	Query(logbus.Filter) ([]logbus.Entry, error)
@@ -30,6 +30,10 @@ type Sources struct {
 	Logs   LogLister
 	// OnMarker (optional) wird nach dem Speichern eines Markers aufgerufen (z. B. für eine Alarm-Mail).
 	OnMarker func(actor, note string)
+	// AsRun/Incidents/LogSince (optional): zusätzliche Quellen des Rückblicks (Around).
+	AsRun     func(from, to time.Time) ([]Item, error)
+	Incidents func(from, to time.Time) ([]Item, error)
+	LogSince  func() (time.Time, bool)
 }
 
 // Item ist eine Zeile der Zeitleiste.
@@ -63,7 +67,7 @@ func (s Sources) Query(since, until time.Time, limit int, includeOperate bool) (
 			return nil, err
 		}
 		for _, r := range rows {
-			out = append(out, Item{ID: "e" + strconv.FormatInt(r.ID, 10), At: r.At, Source: "event", Kind: r.Kind, Severity: r.Severity, Subject: r.Subject, Actor: r.Actor, Data: r.Data})
+			out = append(out, eventItem(r))
 		}
 	}
 	if s.Audit != nil {
@@ -85,14 +89,11 @@ func (s Sources) Query(since, until time.Time, limit int, includeOperate bool) (
 		}
 	}
 	if s.Domain != nil {
-		entries, err := s.Domain.List(0, limit)
+		entries, err := s.Domain.ListBetween(since, until, limit)
 		if err != nil {
 			return nil, err
 		}
 		for _, e := range entries {
-			if e.OccurredAt.Before(since) || !e.OccurredAt.Before(until) {
-				continue
-			}
 			data, _ := json.Marshal(map[string]any{"objectType": e.ObjectType, "objectId": e.ObjectID, "action": e.Action, "details": e.Details})
 			out = append(out, Item{ID: "d" + strconv.FormatInt(e.ID, 10), At: e.OccurredAt, Source: "domain", Kind: "domain", Severity: SevInfo, Subject: e.ObjectID, Actor: e.Actor, Data: data})
 		}
@@ -103,12 +104,7 @@ func (s Sources) Query(since, until time.Time, limit int, includeOperate bool) (
 			return nil, err
 		}
 		for _, e := range entries {
-			subject := e.NodeID
-			if subject == "" {
-				subject = e.HostID
-			}
-			data, _ := json.Marshal(map[string]any{"message": e.Message, "source": e.Source, "nodeId": e.NodeID, "hostId": e.HostID, "traceId": e.TraceID})
-			out = append(out, Item{ID: "l" + strconv.FormatInt(e.ID, 10), At: e.OccurredAt, Source: "log", Kind: "log", Severity: SevError, Subject: subject, Data: data})
+			out = append(out, logItem(e))
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.After(out[j].At) })

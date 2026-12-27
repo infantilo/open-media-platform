@@ -1893,6 +1893,10 @@ func main() {
 	}
 	// Zeitleiste (Kap. 72.6): Quellen zusammenführen, Hub aufzeichnen, Start und alte Zeilen aufräumen.
 	timelineSrc := timeline.Sources{Store: timelineStore, Audit: auditStore, Domain: domainAuditStore, Logs: logStore}
+	// Rückblick (Kap. 134): Sendeprotokoll und Störungsfälle zum Zeitfenster.
+	timelineSrc.AsRun = aroundAsRun(database)
+	timelineSrc.Incidents = aroundIncidents(incidents.NewStore(database))
+	timelineSrc.LogSince = oldestLog(database)
 	timelineRec := timeline.NewRecorder()
 	timelineRec.HostLabel = func(id string) string {
 		list, _ := hostStore.ListHosts()

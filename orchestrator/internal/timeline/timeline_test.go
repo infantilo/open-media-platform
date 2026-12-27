@@ -138,9 +138,15 @@ func (f *fakeAudit) ListFiltered(flt audit.Filter) ([]audit.Entry, error) {
 
 type fakeDomain struct{}
 
-func (fakeDomain) List(int64, int) ([]domainaudit.Entry, error) {
-	return []domainaudit.Entry{{ID: 1, OccurredAt: t0.Add(3 * time.Minute), Actor: "anna", ObjectType: "asset", ObjectID: "a1", Action: "approved"},
-		{ID: 2, OccurredAt: t0.Add(-time.Hour), Actor: "x", ObjectType: "asset", ObjectID: "a2", Action: "zu alt"}}, nil
+func (fakeDomain) ListBetween(since, until time.Time, _ int) ([]domainaudit.Entry, error) {
+	var out []domainaudit.Entry
+	for _, e := range []domainaudit.Entry{{ID: 1, OccurredAt: t0.Add(3 * time.Minute), Actor: "anna", ObjectType: "asset", ObjectID: "a1", Action: "approved"},
+		{ID: 2, OccurredAt: t0.Add(-time.Hour), Actor: "x", ObjectType: "asset", ObjectID: "a2", Action: "zu alt"}} {
+		if !e.OccurredAt.Before(since) && e.OccurredAt.Before(until) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }
 
 type fakeLogs struct{ got logbus.Filter }
