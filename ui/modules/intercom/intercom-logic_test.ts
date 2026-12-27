@@ -3,7 +3,7 @@ import "./test-setup.ts";
 import {
   addKey, addPage, addTemplate, cleanLayout, keyCaption, layoutFromAssignment, layoutMode, moveKey, movePage, newLayout, pruneLayouts, removeKey, removePage, removeTemplate, MAX_KEYS, MAX_PAGES,
   addChannel, addParty, cleanConfig, type Config, getRoute, guestRoutes, localProblems, nextId, removeChannel, removeParty, sameConfig, setRoute,
-  splitList, reachableFrom } from "./intercom-logic.ts";
+  splitList, reachableFrom, commentaryHref } from "./intercom-logic.ts";
 
 const base = (): Config => ({ channels: [], parties: [] });
 
@@ -224,4 +224,12 @@ Deno.test("reachableFrom: localhost weicht dem Rechnernamen des Gast-Links, echt
   assertEquals(reachableFrom("https://studio.lan:9445/x", "https://127.0.0.1:9444/"), "https://studio.lan:9444");
   assertEquals(reachableFrom("https://studio.lan:9445", "https://10.0.0.7:9444"), "https://10.0.0.7:9444");
   assertEquals(reachableFrom("https://127.0.0.1:9445", "https://localhost:9444"), "https://localhost:9444");
+});
+
+Deno.test("commentaryHref: Rechnername der Seite auch für die Bild-Adressen im Fragment", () => {
+  const url = "https://127.0.0.1:9445/commentary#t=ab&pic=https%3A%2F%2Flocalhost%3A9444&pt=cd";
+  const got = new URL(commentaryHref("https://regie.example:8000", url));
+  assertEquals(got.origin, "https://regie.example:9445");
+  assertEquals(new URLSearchParams(got.hash.slice(1)).get("pic"), "https://regie.example:9444");
+  assertEquals(new URLSearchParams(got.hash.slice(1)).get("t"), "ab");
 });

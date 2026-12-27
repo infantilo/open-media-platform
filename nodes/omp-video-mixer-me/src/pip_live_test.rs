@@ -102,6 +102,7 @@ fn pip_live() {
     let config = Config {
         domain: domain.clone(),
         flow_ids: vec![out_flow.clone()],
+        pst_flow_ids: Vec::new(),
         label: "pip-live".into(),
         width: W,
         height: H,
@@ -225,6 +226,7 @@ fn pip_scene_with_entry_animation_appears() {
     let config = Config {
         domain: domain.clone(),
         flow_ids: vec![out_flow.clone()],
+        pst_flow_ids: Vec::new(),
         label: "pip-scene".into(),
         width: W,
         height: H,
@@ -289,6 +291,7 @@ fn pip_scene_three_slots_with_2d_entry_animation_all_appear() {
     let config = Config {
         domain: domain.clone(),
         flow_ids: vec![out_flow.clone()],
+        pst_flow_ids: Vec::new(),
         label: "pip-scene3".into(),
         width: 1280,
         height: 720,
@@ -406,6 +409,7 @@ fn pip_scene_entry_moves_every_slot() {
     let config = Config {
         domain: domain.clone(),
         flow_ids: vec![out_flow.clone()],
+        pst_flow_ids: Vec::new(),
         label: "pip-move".into(),
         width: 1280,
         height: 720,

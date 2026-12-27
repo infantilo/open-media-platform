@@ -177,6 +177,9 @@ impl Store {
             if let Some(p) = g.audio.as_ref().and_then(|a| a.picture.as_ref()) {
                 url.push_str(&format!("&pic={}&pt={}", service::query_escape(&p.url), service::query_escape(&p.token)));
             }
+            if let Some(p) = g.audio.as_ref().and_then(|a| a.preview.as_ref()) {
+                url.push_str(&format!("&pic2={}&pt2={}", service::query_escape(&p.url), service::query_escape(&p.token)));
+            }
         }
         let measured = self.hub.core.lock().expect("lock poisoned").measured.get(&g.id).map(|(picture, audio)| json!({"picture_ms": picture, "audio_rtt_ms": audio}));
         json!({"measured": measured, "id": g.id, "name": g.name, "expires": admin::format_rfc3339(g.expires), "url": url, "routes": g.routes, "audio": g.audio})
@@ -304,6 +307,8 @@ impl Store {
                     channels: ids("channels"),
                     directors: ids("directors"),
                     picture: v.get("picture").cloned().and_then(|p| serde_json::from_value(p).ok()),
+                    preview: v.get("preview").cloned().and_then(|p| serde_json::from_value(p).ok()),
+                    user: v.get("user").and_then(Value::as_str).unwrap_or("").chars().take(128).collect(),
                 });
                 let created = if v.get("audio").and_then(Value::as_bool).unwrap_or(false) || seat.is_some() {
                     adm.create_voice_guest(&actor, name, ttl, admin::now_secs(), seat.as_ref())
@@ -490,7 +495,15 @@ impl Store {
                         json!({"party_id": p.id, "name": p.name, "kind": if p.kind.is_empty() { "human" } else { p.kind.as_str() }, "url": url})
                     })
                     .collect();
-                reply(json_resp(200, json!({"panels": panels})))
+                // Kommentarplätze, die dieser Person zugeordnet sind (der Link öffnet die eigene Seite mit beiden Bildern).
+                let commentary: Vec<Value> = adm
+                    .cfg
+                    .active_guests(admin::now_secs())
+                    .into_iter()
+                    .filter(|g| !who.user.is_empty() && g.audio.as_ref().is_some_and(|a| a.commentary_ms > 0 && a.user == who.user))
+                    .map(|g| json!({"name": g.name, "url": self.guest_out(req, g)["url"]}))
+                    .collect();
+                reply(json_resp(200, json!({"panels": panels, "commentary": commentary})))
             }
             service::Op::Status => reply(json_resp(200, self.status_json())),
             service::Op::Metrics => {

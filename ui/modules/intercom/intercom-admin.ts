@@ -99,6 +99,9 @@ class IntercomAdmin extends HTMLElement {
   // Kommentarplatz: Bildquelle (Monitor-Gateway), Puffer und Zuordnungen.
   #monitors: { id: string; label: string }[] = [];
   #seatPicture = "";
+  #seatPreview = "";
+  #seatUser = "";
+  #seatDefaults = false;
   #seatLatency = 20;
   #seatChannels = new Set<number>();
   #seatDirectors: Set<number> | null = null;
@@ -671,8 +674,8 @@ class IntercomAdmin extends HTMLElement {
         showToast(await copyText(g.url ?? "") ? tt("icom.guest.copied") : tt("icom.guest.copyFailed", { p0: g.url ?? "" }));
       }), btn(tt("icom.guest.delete"), async () => {
         // Sperren beendet Ton und Bild: erst die Bild-Einladung widerrufen (bevor der Gast samt Verweis verschwindet).
-        const pic = g.audio?.picture;
-        if (pic?.node) {
+        for (const pic of [g.audio?.picture, g.audio?.preview]) {
+          if (!pic?.node) continue;
           const r = await apiFetch(`/api/v1/nodes/${pic.node}/invites?token=${encodeURIComponent(pic.token)}&disconnect=true`, { method: "DELETE" }).catch(() => null);
           if (!r || (!r.ok && r.status !== 404)) showToast(tt("icom.seat.pictureRevokeFailed"));
         }
@@ -788,11 +791,16 @@ class IntercomAdmin extends HTMLElement {
     for (const m of this.#monitors) picture.add(new Option(m.label, m.id));
     picture.value = this.#seatPicture;
     picture.addEventListener("change", () => (this.#seatPicture = picture.value));
+    const preview = el("select", "padding:3px 6px;");
+    preview.add(new Option(tt("icom.seat.noPicture"), ""));
+    for (const m of this.#monitors) preview.add(new Option(m.label, m.id));
+    preview.value = this.#seatPreview;
+    preview.addEventListener("change", () => (this.#seatPreview = preview.value));
     const latency = el("select", "padding:3px 6px;");
     for (const ms of [10, 20, 40, 80]) latency.add(new Option(`${ms} ms`, String(ms)));
     latency.value = String(this.#seatLatency);
     latency.addEventListener("change", () => (this.#seatLatency = Number(latency.value)));
-    form.append(field(tt("icom.seat.picture"), picture), field(tt("icom.seat.latency"), latency));
+    form.append(field(tt("icom.seat.picture"), picture), field(tt("icom.seat.preview"), preview), field(tt("icom.seat.latency"), latency), field(tt("icom.seat.user"), textInput(this.#seatUser, (v) => (this.#seatUser = v), "160px")));
     const people = this.#saved.parties.filter((p) => !p.kind || p.kind === "human" || p.kind === "seat");
     const directors = this.#seatDirectors ??= new Set(people.filter((p) => p.force).map((p) => p.id));
     const group = (label: string, items: { id: number; name: string }[], set: Set<number>) => {
@@ -803,7 +811,13 @@ class IntercomAdmin extends HTMLElement {
     };
     // Kanäle, die einem anderen Gast gehören, sind keine Gesprächskanäle.
     const own = new Set(this.#guests.flatMap((g) => (g.audio ? [g.audio.ret_channel, g.audio.mic_channel] : [])));
-    form.append(group(tt("icom.seat.directors"), people, directors), group(tt("icom.seat.channels"), this.#saved.channels.filter((c) => c.kind !== "ifb" && !own.has(c.id)), this.#seatChannels));
+    const talk = this.#saved.channels.filter((c) => c.kind !== "ifb" && !own.has(c.id));
+    // Vorbelegung: alle Gesprächskanäle — sonst hätte der Platz kein Intercom.
+    if (!this.#seatDefaults && talk.length) {
+      this.#seatDefaults = true;
+      for (const c of talk) this.#seatChannels.add(c.id);
+    }
+    form.append(group(tt("icom.seat.directors"), people, directors), group(tt("icom.seat.channels"), talk, this.#seatChannels));
     const create = btn(tt("icom.seat.create"), async () => {
       create.disabled = true;
       try {
@@ -823,9 +837,12 @@ class IntercomAdmin extends HTMLElement {
       showToast(tt("icom.seat.needName"));
       return;
     }
-    let picture: { url: string; token: string; node: string } | undefined;
-    const node = this.#seatPicture;
-    if (node) {
+    // Je Bild eine befristete Einladung am jeweiligen Gateway; scheitert etwas, werden die schon erzeugten widerrufen.
+    type Access = { url: string; token: string; node: string };
+    const made: Access[] = [];
+    const revoke = () => Promise.all(made.map((p) => apiFetch(`/api/v1/nodes/${p.node}/invites?token=${encodeURIComponent(p.token)}`, { method: "DELETE" }).catch(() => null)));
+    const access = async (node: string): Promise<Access | undefined> => {
+      if (!node) return undefined;
       const inv = await apiFetch(`/api/v1/nodes/${node}/invites`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -833,22 +850,30 @@ class IntercomAdmin extends HTMLElement {
       });
       const info = await apiFetch(`/api/v1/nodes/${node}/https-info`);
       const https = info.ok ? ((await info.json()) as { enabled?: boolean; url?: string }) : {};
-      if (!inv.ok || !https.url) {
-        showToast(tt("icom.seat.pictureFailed"));
-        return;
-      }
-      picture = { url: https.url, token: ((await inv.json()) as { token: string }).token, node };
+      if (!inv.ok || !https.url) throw new Error();
       // Der Rechnername, unter dem die Verwaltung den Orchestrator erreicht, gilt auch für das Gateway.
-      picture.url = reachableFrom(`https://${location.host}`, picture.url);
+      const p = { url: reachableFrom(`https://${location.host}`, https.url), token: ((await inv.json()) as { token: string }).token, node };
+      made.push(p);
+      return p;
+    };
+    let picture: Access | undefined;
+    let preview: Access | undefined;
+    try {
+      picture = await access(this.#seatPicture);
+      preview = await access(this.#seatPreview);
+    } catch {
+      await revoke();
+      showToast(tt("icom.seat.pictureFailed"));
+      return;
     }
     const res = await apiFetch("/api/v1/ext/intercom/guests", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, ttl_minutes: this.#guestTtl, kind: "commentary", latency_ms: this.#seatLatency, channels: [...this.#seatChannels], directors, picture }),
+      body: JSON.stringify({ name, ttl_minutes: this.#guestTtl, kind: "commentary", latency_ms: this.#seatLatency, channels: [...this.#seatChannels], directors, picture, preview, user: this.#seatUser.trim() }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string; url?: string };
     if (!res.ok) {
-      if (picture) await apiFetch(`/api/v1/nodes/${node}/invites?token=${encodeURIComponent(picture.token)}`, { method: "DELETE" }).catch(() => null);
+      await revoke();
       showToast(tt("icom.guest.createFailed", { p0: body.error ?? res.status }));
       return;
     }

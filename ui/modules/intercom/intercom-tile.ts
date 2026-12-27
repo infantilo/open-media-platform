@@ -1,6 +1,7 @@
 // Kachel „Intercom“ der Operator-Konsole (Kapitel 47): öffnet die eigene Sprechstelle. Das Panel selbst liefert der
 // Intercom-Node (eigener Port, HTTPS wegen des Mikrofons) und wird hier eingebettet.
 
+import { commentaryHref } from "./intercom-logic.ts";
 import { guardedFrame } from "../../kit/guarded-frame.ts";
 import { apiFetch, t as tt } from "../host.ts";
 
@@ -20,6 +21,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
 
 class IntercomTile extends HTMLElement {
   #panels: PanelEntry[] = [];
+  #commentary: { name: string; url: string }[] = [];
   #current = 0;
   #error = "";
   #loaded = false;
@@ -37,8 +39,9 @@ class IntercomTile extends HTMLElement {
     try {
       const r = await apiFetch("/api/v1/ext/intercom/panels");
       if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? String(r.status));
-      const body = (await r.json()) as { panels: PanelEntry[]; error?: string };
+      const body = (await r.json()) as { panels: PanelEntry[]; error?: string; commentary?: { name: string; url: string }[] };
       this.#panels = body.panels ?? [];
+      this.#commentary = body.commentary ?? [];
       this.#error = body.error ?? "";
     } catch (e) {
       this.#error = tt("icom.tile.loadFailed", { p0: (e as Error).message });
@@ -49,16 +52,27 @@ class IntercomTile extends HTMLElement {
   #render() {
     this.replaceChildren();
     if (this.#error) this.append(el("div", "color:var(--omp-error);margin-bottom:8px;", this.#error));
-    if (!this.#loaded || (this.#panels.length === 0 && !this.#error)) {
+    const seats = this.#commentary.map((c, i) => ({ party_id: -1 - i, kind: "seat", name: `${tt("icom.tile.seat")}: ${c.name}`, url: commentaryHref(`https://${location.host}`, c.url) }));
+    const entries: PanelEntry[] = window.isSecureContext ? [...seats, ...this.#panels] : this.#panels;
+    if (!window.isSecureContext) {
+      for (const c of seats) {
+        const a = el("a", "display:inline-block;margin:0 0 8px;padding:10px 16px;font-weight:700;text-decoration:none;color:#fff;background:#1565c0;", `${tt("icom.tile.commentary")}: ${c.name}`);
+        a.href = c.url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        this.append(a);
+      }
+    }
+    if (!this.#loaded || (entries.length === 0 && !this.#error)) {
       if (this.#loaded) this.append(el("div", "color:var(--omp-text-dim);padding:12px 0;", tt("icom.tile.none")));
       return;
     }
-    if (this.#panels.length === 0) return;
-    const p = this.#panels[Math.min(this.#current, this.#panels.length - 1)];
+    if (entries.length === 0) return;
+    const p = entries[Math.min(this.#current, entries.length - 1)];
     const bar = el("div", "display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap;");
-    if (this.#panels.length > 1) {
+    if (entries.length > 1) {
       const sel = el("select", "padding:3px 6px;");
-      this.#panels.forEach((x, i) => {
+      entries.forEach((x, i) => {
         const o = el("option", "", x.name);
         o.value = String(i);
         sel.append(o);
@@ -80,8 +94,8 @@ class IntercomTile extends HTMLElement {
     this.append(bar);
     const frame = guardedFrame(p.url, {
       title: p.name,
-      allow: "microphone; autoplay",
-      css: "width:100%;max-width:980px;height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);",
+      allow: "microphone; autoplay; fullscreen",
+      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);",
     });
     this.append(frame);
   }

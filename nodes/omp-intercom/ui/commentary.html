@@ -10,49 +10,85 @@
 :root{color-scheme:dark;--bg:#0b0f17;--panel:#121926;--raised:#1b2434;--ink:#eaf0fa;--mute:#93a1ba;--line:#2b3850;--talk:#e53935;--ok:#43a047;--warn:#fb8c00;--accent:#19d3f3}
 *{box-sizing:border-box;border-radius:0}
 [hidden]{display:none!important}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}
-body{max-width:980px;margin:0 auto;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
-header{display:flex;align-items:center;gap:8px;padding:8px 0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}
+/* Alles auf einen Bildschirm: die Bilder bekommen den Rest der Höhe, die Bedienung behält ihre Größe. */
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:8px;padding:6px 0}
 header h1{font-size:15px;margin:0;flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.chip{border:1px solid var(--line);padding:3px 8px;font-size:12px;min-width:104px;text-align:center;white-space:nowrap}
+.chip{border:1px solid var(--line);padding:3px 8px;font-size:12px;min-width:96px;text-align:center;white-space:nowrap}
 .chip.ok{border-color:var(--ok);color:#9ccc9f}.chip.bad{border-color:var(--talk);color:#ff8a86}
-.screen{position:relative;background:#000;aspect-ratio:16/9;width:100%;cursor:pointer}
-video{width:100%;height:100%;object-fit:contain;display:block}
-#picMsg{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;background:#000a;color:var(--mute);font-size:12px}
-#err{min-height:20px;color:#ff8a86;margin:6px 0;white-space:pre-wrap}
-button{font:inherit;color:inherit;background:var(--raised);border:1px solid var(--line);padding:10px;cursor:pointer;min-height:44px;user-select:none;-webkit-user-select:none;touch-action:none}
+.pictures{position:relative;flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:4px}
+@media (min-width:600px),(orientation:landscape){.pictures{flex-direction:row}}
+.screen{position:relative;flex:1 1 0;min-width:0;min-height:0;background:#000;cursor:pointer;overflow:hidden}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+/* PST links, PGM rechts (bzw. oben PGM, wenn übereinander). */
+#preview{order:2}@media (min-width:600px),(orientation:landscape){#preview{order:0}}#screen{order:1}
+.tag{position:absolute;left:0;top:0;padding:2px 8px;background:#000a;font-size:12px;font-weight:700}
+#screen .tag{color:#ff8a86}#preview .tag{color:#9ccc9f}
+.msg{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;background:#000a;color:var(--mute);font-size:12px}.msg:empty{display:none}
+/* Meldungen liegen über den Bildern, damit nichts verrutscht. */
+#err{position:absolute;left:0;right:0;top:40%;padding:6px 10px;background:#000d;color:#ff8a86;white-space:pre-wrap;text-align:center;z-index:2;pointer-events:none}#err:empty{display:none}
+button{font:inherit;color:inherit;background:var(--raised);border:1px solid var(--line);padding:8px 10px;cursor:pointer;min-height:44px;user-select:none;-webkit-user-select:none;touch-action:none}
 button:disabled{opacity:.4;cursor:default}
-#go{width:100%;background:#1565c0;border-color:#1565c0;font-weight:600}
-#cough{width:100%;min-height:84px;font-size:17px;font-weight:700;margin-top:8px}
-#cough.held{background:var(--talk);border-color:var(--talk)}
-#talks button{width:100%;margin-top:8px}#talks button.held{background:var(--warn);border-color:var(--warn);color:#000}
-#micState{margin-top:8px;padding:8px;text-align:center;font-weight:700;border:1px solid var(--line)}
+#go{margin:8px 0;min-height:64px;background:#1565c0;border-color:#1565c0;font-weight:600;font-size:17px}
+main{flex:0 0 auto;padding:6px 0 8px}
+#micState{padding:6px;text-align:center;font-weight:700;border:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #micState.open{background:var(--talk);border-color:var(--talk)}
-.meter{height:8px;background:var(--panel);margin-top:4px}.meter i{display:block;height:100%;width:0;background:var(--ok)}
+.meter{height:6px;background:var(--panel);margin-top:4px}.meter i{display:block;height:100%;width:0;background:var(--ok)}
+.keys{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin-top:6px}.keys button{min-height:64px;font-size:17px;font-weight:700}
+@media (max-width:500px){.chip{min-width:0;padding:3px 5px;font-size:11px}header{gap:5px}#openSettings{font-size:12px;padding:6px 8px}}
+@media (max-height:500px){.keys button{min-height:48px}#talks button{min-height:40px}#micState{padding:2px}header{padding:2px 0}}
+#mute.on{background:var(--warn);border-color:var(--warn);color:#000}
+.one.held,#cough.held{background:var(--talk);border-color:var(--talk)}
+#talks{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}#talks:empty{display:none}
+#talks button{flex:1 1 140px}#talks button.held{background:var(--warn);border-color:var(--warn);color:#000}
+#noTalk{color:var(--mute);font-size:12px;margin-top:6px}#noTalk:empty{display:none}
+dialog{width:min(560px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:12px}
+dialog::backdrop{background:#000a}
+.bar{display:flex;align-items:center;gap:8px}.bar h2{flex:1;border:0;margin:0;padding:0}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);border-top:1px solid var(--line);padding-top:8px;margin:14px 0 0}
+.mic{display:grid;grid-template-columns:90px minmax(0,1fr) 72px;gap:8px;align-items:center;margin-top:8px}
+.mic select{font:inherit;color:inherit;background:var(--raised);border:1px solid var(--line);padding:8px;min-width:0;width:100%}
+.mic input[type=range]{grid-column:2;height:32px;width:100%;min-width:0;margin:0}.mic button.on{background:var(--warn);border-color:var(--warn);color:#000}
 .row{display:flex;align-items:center;gap:8px;margin-top:8px}.row span{flex:0 0 140px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.row input[type=range]{flex:1;height:32px}
+.row input[type=range]{flex:1;min-width:0;height:32px}
+.hint{color:var(--mute);font-size:12px;margin-top:4px}
 label.check{display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--mute)}
-label.check input{width:20px;height:20px}
-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:12px;font-variant-numeric:tabular-nums}
+label.check input{width:20px;height:20px;flex:0 0 auto}
+table{width:100%;border-collapse:collapse;margin:12px 0 0;font-size:12px;font-variant-numeric:tabular-nums}
 td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-align:right;color:var(--ink)}
 </style>
 </head>
 <body>
-<header><h1 id="me">Commentary</h1><span class="chip" id="sound"></span><span class="chip" id="picture"></span></header>
-<div class="screen" id="screen"><video id="v" autoplay muted playsinline></video><div id="picMsg"></div></div>
-<div id="err" role="alert"></div>
+<header><h1 id="me">Commentary</h1><span class="chip" id="sound"></span><span class="chip" id="picture"></span><button id="openSettings" hidden></button></header>
+<div class="pictures">
+  <div class="screen" id="preview" hidden><video id="v2" autoplay muted playsinline></video><span class="tag" id="previewTag"></span><div id="picMsg2" class="msg"></div></div>
+  <div class="screen" id="screen"><video id="v" autoplay muted playsinline></video><span class="tag">PGM</span><div id="picMsg" class="msg"></div></div>
+  <div id="err" role="alert"></div>
+</div>
 <button id="go"></button>
 <main id="app" hidden>
   <div id="micState"></div>
   <div class="meter" aria-hidden="true"><i id="mic"></i></div>
-  <button id="cough"></button>
+  <div class="keys"><button id="mute" aria-pressed="false"></button><button id="cough"></button><button id="cough1" class="one" hidden></button><button id="cough2" class="one" hidden></button></div>
+  <div id="noTalk"></div>
   <div id="talks"></div>
-  <button id="calib" style="width:100%;margin-top:8px"></button>
-  <div id="calibOut" style="min-height:20px;color:var(--mute);margin-top:4px;font-size:12px"></div>
-  <div id="vols"></div>
-  <label class="check"><input type="checkbox" id="speaker"><span id="speakerText"></span></label>
-  <table><tbody id="stats"></tbody></table>
 </main>
+<dialog id="settings">
+  <div class="bar"><h2 id="setTitle"></h2><button id="closeSettings"></button></div>
+  <h2 id="micsTitle"></h2>
+  <div class="mic" id="micRow1"><span></span><select></select><button></button><input type="range" min="0" max="200" value="100"></div>
+  <div class="mic" id="micRow2"><span></span><select></select><button></button><input type="range" min="0" max="200" value="100"></div>
+  <h2 id="hearTitle"></h2>
+  <div id="vols"></div>
+  <div class="row"><span id="sideLabel"></span><input type="range" id="side" min="0" max="200" value="0"></div>
+  <div id="sideHint" class="hint"></div>
+  <label class="check"><input type="checkbox" id="speaker"><span id="speakerText"></span></label>
+  <h2 id="calibTitle"></h2>
+  <button id="calib" style="width:100%;margin-top:8px"></button>
+  <div id="calibOut" class="hint" style="min-height:20px"></div>
+  <table><tbody id="stats"></tbody></table>
+</dialog>
 <audio id="out" autoplay playsinline></audio>
 <script>
 (() => {
@@ -60,8 +96,8 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
   const q = new URLSearchParams(location.search);
   const L = (q.get('lang') || navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en';
   const T = {
-    de: {title:'Kommentatorplatz', go:'Platz einnehmen', cough:'Räuspern (halten)', open:'MIKROFON OFFEN', closed:'Mikrofon zu', locked:'Mikrofon gesperrt (Regie)', sound:'Ton', picture:'Bild', off:'aus', conn:'verbunden', wait:'verbindet …', lost:'getrennt', talk:'Sprechen (halten): ', talking:'nicht auf Sendung', calib:'Einmessen (nur vor der Sendung)', calibRun:'Messe … bitte nicht sprechen', calibDone:'Gemessen: Bild {p} ms, Ton hin und zurück {a} ms (ohne Audiogeräte). Wert an die Regie gemeldet.', calibFail:'Messung nicht möglich (On Air oder kein Signal).', programme:'Programm', speaker:'Ich höre über Lautsprecher (schaltet die Echounterdrückung ein, etwas mehr Verzögerung)', badtoken:'Zugang ungültig oder abgelaufen. Bitte einen neuen Link anfordern.', badpic:'Kein Bild: Zugang zum Bild ungültig oder abgelaufen.', nopic:'Ohne Programmbild', mixed:'Kein Bild: Die Bildadresse muss https sein.', picerr:'Kein Bild, neuer Versuch …', mic:'Kein Mikrofonzugriff: ', secure:'Das Mikrofon braucht HTTPS.', rtt:'Umlaufzeit Ton', jbA:'Puffer Ton', jbV:'Puffer Bild', loss:'Verlorene Pakete', path:'Weg', direct:'direkt', relay:'Relais', level:'Lautstärke'},
-    en: {title:'Commentary position', go:'Take the position', cough:'Cough (hold)', open:'MICROPHONE OPEN', closed:'Microphone closed', locked:'Microphone locked (control room)', sound:'Sound', picture:'Picture', off:'off', conn:'connected', wait:'connecting …', lost:'disconnected', talk:'Talk (hold): ', talking:'off air', calib:'Calibrate (before the programme only)', calibRun:'Measuring … please do not talk', calibDone:'Measured: picture {p} ms, sound there and back {a} ms (without audio devices). Reported to the control room.', calibFail:'Measurement not possible (on air or no signal).', programme:'Programme', speaker:'I listen on loudspeakers (turns echo cancellation on, adds some delay)', badtoken:'Access invalid or expired. Please ask for a new link.', badpic:'No picture: picture access invalid or expired.', nopic:'No programme picture', mixed:'No picture: the picture address must use https.', picerr:'No picture, trying again …', mic:'No microphone access: ', secure:'The microphone needs HTTPS.', rtt:'Sound round trip', jbA:'Sound buffer', jbV:'Picture buffer', loss:'Lost packets', path:'Path', direct:'direct', relay:'relay', level:'Volume'}
+    de: {title:'Kommentatorplatz', mute:'Mikrofon stumm', unmute:'Stumm — wieder öffnen', mics:'Mikrofone', cough1:'Räuspern Mikro 1', cough2:'Räuspern Mikro 2', settings:'Einstellungen', close:'Schließen', hear:'Kopfhörer', calibTitle:'Verzögerung einmessen', side:'Eigene Stimme', sideHint:'Wird hier im Browser in deinen Kopfhörer gemischt. Nur mit Kopfhörer; bei Lautsprechern aus.', mic1:'Mikrofon 1', mic2:'Mikrofon 2', none:'keines', dflt:'Standardmikrofon', off1:'stumm', on1:'an', noTalk:'Kein Gesprächskanal eingerichtet. Die Regie kann trotzdem in den Kopfhörer sprechen.', preview:'Vorschau (PST)', go:'Platz einnehmen', cough:'Räuspern (halten)', open:'MIKROFON OFFEN', closed:'Mikrofon zu', locked:'Mikrofon gesperrt (Regie)', sound:'Ton', picture:'Bild', off:'aus', conn:'verbunden', wait:'verbindet …', lost:'getrennt', talk:'Sprechen (halten): ', talking:'nicht auf Sendung', calib:'Einmessen (nur vor der Sendung)', calibRun:'Messe … bitte nicht sprechen', calibDone:'Gemessen: Bild {p} ms, Ton hin und zurück {a} ms (ohne Audiogeräte). Wert an die Regie gemeldet.', calibFail:'Messung nicht möglich (On Air oder kein Signal).', programme:'Programm', speaker:'Ich höre über Lautsprecher (schaltet die Echounterdrückung ein, etwas mehr Verzögerung)', badtoken:'Zugang ungültig oder abgelaufen. Bitte einen neuen Link anfordern.', badpic:'Kein Bild: Zugang zum Bild ungültig oder abgelaufen.', nopic:'Ohne Programmbild', mixed:'Kein Bild: Die Bildadresse muss https sein.', picerr:'Kein Bild, neuer Versuch …', mic:'Kein Mikrofonzugriff: ', secure:'Das Mikrofon braucht HTTPS.', rtt:'Umlaufzeit Ton', jbA:'Puffer Ton', jbV:'Puffer Bild', loss:'Verlorene Pakete', path:'Weg', direct:'direkt', relay:'Relais', level:'Lautstärke'},
+    en: {title:'Commentary position', mute:'Mute microphone', unmute:'Muted — open again', mics:'Microphones', cough1:'Cough mic 1', cough2:'Cough mic 2', settings:'Settings', close:'Close', hear:'Headphones', calibTitle:'Delay calibration', side:'My own voice', sideHint:'Mixed into your headphones in this browser. Use headphones; off while listening on loudspeakers.', mic1:'Microphone 1', mic2:'Microphone 2', none:'none', dflt:'Default microphone', off1:'muted', on1:'on', noTalk:'No talk channel set up. The control room can still talk into your headphones.', preview:'Preview (PST)', go:'Take the position', cough:'Cough (hold)', open:'MICROPHONE OPEN', closed:'Microphone closed', locked:'Microphone locked (control room)', sound:'Sound', picture:'Picture', off:'off', conn:'connected', wait:'connecting …', lost:'disconnected', talk:'Talk (hold): ', talking:'off air', calib:'Calibrate (before the programme only)', calibRun:'Measuring … please do not talk', calibDone:'Measured: picture {p} ms, sound there and back {a} ms (without audio devices). Reported to the control room.', calibFail:'Measurement not possible (on air or no signal).', programme:'Programme', speaker:'I listen on loudspeakers (turns echo cancellation on, adds some delay)', badtoken:'Access invalid or expired. Please ask for a new link.', badpic:'No picture: picture access invalid or expired.', nopic:'No programme picture', mixed:'No picture: the picture address must use https.', picerr:'No picture, trying again …', mic:'No microphone access: ', secure:'The microphone needs HTTPS.', rtt:'Sound round trip', jbA:'Sound buffer', jbV:'Picture buffer', loss:'Lost packets', path:'Path', direct:'direct', relay:'relay', level:'Volume'}
   }[L];
   const $ = id => document.getElementById(id);
   document.documentElement.lang = L;
@@ -70,22 +106,26 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
   // Zugänge stehen im Fragment (#…): gelangen so weder in Protokolle noch in den Referer.
   const frag = new URLSearchParams(location.hash.slice(1));
   const token = frag.get('t') || '';
+  const address = key => { try { const u = new URL(frag.get(key) || ''); return u.protocol === 'http:' || u.protocol === 'https:' ? u : null; } catch (e) { return null; } };
   const picToken = frag.get('pt') || '';
-  let pic = null;
-  try { const u = new URL(frag.get('pic') || ''); if (u.protocol === 'http:' || u.protocol === 'https:') pic = u; } catch (e) {}
+  const pic = address('pic'), pic2 = address('pic2');
 
   $('me').textContent = T.title; $('go').textContent = T.go; $('cough').textContent = T.cough; $('speakerText').textContent = T.speaker; $('calib').textContent = T.calib;
+  $('mute').textContent = T.mute; $('micsTitle').textContent = T.mics; $('sideLabel').textContent = T.side; $('openSettings').textContent = '⚙ ' + T.settings; $('setTitle').textContent = T.settings; $('closeSettings').textContent = T.close; $('hearTitle').textContent = T.hear; $('calibTitle').textContent = T.calibTitle;
+  $('openSettings').onclick = () => $('settings').showModal(); $('closeSettings').onclick = () => $('settings').close(); $('sideHint').textContent = T.sideHint; $('noTalk').textContent = T.noTalk; $('previewTag').textContent = T.preview;
   const chip = (id, label, state, cls) => { const e = $(id); e.textContent = label + ': ' + state; e.className = 'chip' + (cls ? ' ' + cls : ''); };
   chip('sound', T.sound, T.off); chip('picture', T.picture, T.off);
   $('micState').textContent = T.closed;
 
-  let pc = null, dc = null, stream = null, sender = null, state = null, closing = false, retry = 0, ping = 0;
+  let pc = null, dc = null, sender = null, state = null, closing = false, retry = 0, ping = 0;
   let opened = new Set();            // in dieser Sitzung geöffnete Sprechwege
   let coughing = false;
   const stats = { rttMs: null, audioJitterMs: null, videoJitterMs: null, lost: 0, path: null, frames: 0 };
   const send = o => { if (dc && dc.readyState === 'open') dc.send(JSON.stringify(o)); };
-  window.__kom = { get state() { return state; }, get pc() { return pc; }, get picPc() { return picPc; }, stats, send, get constraints() { return lastConstraints; } };
+  window.__kom = { get state() { return state; }, get pc() { return pc; }, get picPc() { return programme.pc; }, get previewPc() { return preview?.pc; }, stats, send, get constraints() { return lastConstraints; }, get micGains() { return inputs.map(x => x?.gain ? x.gain.gain.value : null); }, get sidetone() { return side ? side.gain.gain.value : null; } };
   window.__ic = window.__kom;
+  // Eingebettet (Arbeitsplatz): dem umgebenden Fenster melden, dass die Seite geladen ist (ui/kit/guarded-frame.ts).
+  if (window.parent !== window) window.parent.postMessage({ omp: 'frame', type: 'ready' }, '*');
 
   const gathered = c => new Promise(res => {
     if (c.iceGatheringState === 'complete') return res();
@@ -100,12 +140,84 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
   }
 
   // ---- Ton (Intercom) ----
-  let lastConstraints = null;
-  async function microphone() {
+  // Ein Mikrofon geht direkt auf die Leitung (kürzester Weg); erst mit einem zweiten mischt WebAudio beide.
+  let lastConstraints = null, mixer = null, outTrack = null, inputs = [];
+  const rows = [$('micRow1'), $('micRow2')].map((el, i) => {
+    const [label, select, key, gain] = el.children;
+    label.textContent = i ? T.mic2 : T.mic1; key.textContent = T.on1;
+    return { el, select, key, gain, muted: false };
+  });
+  const stored = i => { try { return localStorage.getItem('omp-mic' + i) || ''; } catch (e) { return ''; } };
+  const store = (i, v) => { try { localStorage.setItem('omp-mic' + i, v); } catch (e) {} };
+  async function open(deviceId) {
     const speaker = $('speaker').checked;
-    lastConstraints = { audio: { channelCount: 1, echoCancellation: speaker, noiseSuppression: speaker, autoGainControl: false } };
-    return navigator.mediaDevices.getUserMedia(lastConstraints);
+    const audio = { channelCount: 1, echoCancellation: speaker, noiseSuppression: speaker, autoGainControl: false };
+    if (deviceId) audio.deviceId = { exact: deviceId };
+    lastConstraints = { audio };
+    try { return await navigator.mediaDevices.getUserMedia(lastConstraints); }
+    catch (e) { if (!deviceId) throw e; delete audio.deviceId; return navigator.mediaDevices.getUserMedia({ audio }); } // abgesteckt: Standardgerät
   }
+  function applyMics() {
+    // Zwei Mikrofone: je Mikrofon eine eigene Räuspertaste (nur dieses verstummt); sonst die eine für den ganzen Platz.
+    const two = !!mixer;
+    $('cough').hidden = two; $('cough1').hidden = $('cough2').hidden = !two;
+    rows.forEach((r, i) => {
+      const input = inputs[i]; r.key.classList.toggle('on', r.muted); r.key.textContent = r.muted ? T.off1 : T.on1;
+      r.gain.hidden = !mixer || !input; r.key.hidden = !input;
+      if (input?.gain) input.gain.gain.value = r.muted || r.coughing ? 0 : Number(r.gain.value) / 100;
+      else if (input) input.stream.getAudioTracks()[0].enabled = !r.muted;
+    });
+  }
+  async function listDevices() {
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default');
+    rows.forEach((r, i) => {
+      const want = stored(i);
+      r.select.replaceChildren(new Option(i ? T.none : T.dflt, ''), ...devices.map((d, n) => new Option(d.label || T.mic1 + ' ' + (n + 1), d.deviceId)));
+      r.select.value = devices.some(d => d.deviceId === want) ? want : '';
+    });
+  }
+  async function buildMicrophones() {
+    const second = stored(1);
+    const next = [{ stream: await open(stored(0)) }];
+    if (second) try { next[1] = { stream: await open(second) }; } catch (e) { $('err').textContent = T.mic + e.message; }
+    let ac = null, track = next[0].stream.getAudioTracks()[0];
+    if (next[1]) {
+      ac = new AudioContext({ latencyHint: 0 }); await ac.resume();
+      const sum = ac.createMediaStreamDestination(); sum.channelCount = 1;
+      for (const input of next) { input.gain = ac.createGain(); ac.createMediaStreamSource(input.stream).connect(input.gain).connect(sum); }
+      track = sum.stream.getAudioTracks()[0];
+    }
+    const old = { inputs, mixer };
+    inputs = next; mixer = ac; outTrack = track;
+    applyMics();
+    buildSidetone();
+    if (sender) await sender.replaceTrack(outTrack);
+    old.inputs.forEach(x => x && x.stream.getTracks().forEach(t => t.stop())); old.mixer?.close();
+    await listDevices();
+  }
+  // Mithören der eigenen Stimme: nur lokal, ohne Netz. Folgt Stumm und Räuspern, damit Stille im Ohr „stumm“ bedeutet.
+  let side = null;
+  function buildSidetone() {
+    side?.ac.close();
+    const ac = new AudioContext({ latencyHint: 0 }), gain = ac.createGain();
+    ac.createMediaStreamSource(new MediaStream([outTrack])).connect(gain).connect(ac.destination);
+    ac.resume();
+    side = { ac, gain };
+    applySidetone();
+  }
+  function applySidetone() {
+    if (side) side.gain.gain.value = (muted || coughing || $('speaker').checked) ? 0 : Number($('side').value) / 100;
+  }
+  try { $('side').value = localStorage.getItem('omp-side') || '0'; } catch (e) {}
+  $('side').oninput = () => { try { localStorage.setItem('omp-side', $('side').value); } catch (e) {} applySidetone(); };
+
+  let building = Promise.resolve();
+  const rebuild = () => (building = building.then(buildMicrophones).catch(e => { $('err').textContent = T.mic + e.message; }));
+  rows.forEach((r, i) => {
+    r.select.onchange = () => { store(i, r.select.value); if (inputs.length) rebuild(); };
+    r.key.onclick = () => { r.muted = !r.muted; applyMics(); };
+    r.gain.oninput = applyMics;
+  });
 
   async function connectSound() {
     const ice = await iceServers('ice', { authorization: 'Bearer ' + token });
@@ -113,7 +225,7 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
     pc = new RTCPeerConnection({ iceServers: ice });
     dc = pc.createDataChannel('ctl');
     dc.onmessage = ev => { try { onMsg(JSON.parse(ev.data)); } catch (e) {} };
-    dc.onopen = () => { retry = 0; opened = new Set(); talkingTo = null; send({ t: 'mute', on: coughing }); };
+    dc.onopen = () => { retry = 0; opened = new Set(); talkingTo = null; send({ t: 'mute', on: muted || coughing }); };
     clearInterval(ping); ping = setInterval(() => send({ t: 'ping' }), 2000);
     pc.ontrack = ev => { lowDelay(ev.receiver); $('out').srcObject = ev.streams[0] || new MediaStream([ev.track]); $('out').play().catch(() => {}); };
     const mine = pc;
@@ -127,7 +239,7 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
         if (!closing) setTimeout(() => { if (!closing && mine === pc && pc.connectionState !== 'connected') retrySound(); }, Math.min(5000, 800 * ++retry));
       }
     };
-    sender = pc.addTrack(stream.getAudioTracks()[0], stream);
+    sender = pc.addTrack(outTrack, new MediaStream([outTrack]));
     await pc.setLocalDescription(await pc.createOffer());
     await gathered(pc);
     const r = await fetch('offer', { method: 'POST', headers: { 'content-type': 'application/sdp', authorization: 'Bearer ' + token }, body: pc.localDescription.sdp });
@@ -154,6 +266,7 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
     const air = m.channels.find(c => c.air);
     airId = air ? air.id : null;
     const extra = m.channels.filter(c => air && !c.air && c.talk_allowed && c.kind !== 'call');
+    $('noTalk').hidden = extra.length > 0;
     for (const c of extra) if (!talks.has(c.id)) talks.set(c.id, talkButton(c));
     for (const [id, b] of talks) if (!extra.some(c => c.id === id)) { b.remove(); talks.delete(id); }
     for (const c of m.channels) {
@@ -196,10 +309,24 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
     for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(e, () => talkTo(c.id, false));
     $('talks').append(b); return b;
   }
-  const release = () => { cough(false); if (talkingTo !== null) talkTo(talkingTo, false); };
+  const release = () => { cough(false); micCough(0, false); micCough(1, false); if (talkingTo !== null) talkTo(talkingTo, false); };
 
   // ---- Räuspern: nur solange gedrückt ----
-  function cough(on) { if (on === coughing) return; coughing = on; $('cough').classList.toggle('held', on); send({ t: 'mute', on }); }
+  let muted = false;
+  function cough(on) { if (on === coughing) return; coughing = on; $('cough').classList.toggle('held', on); send({ t: 'mute', on: muted || on }); applySidetone(); }
+  function mute(on) {
+    muted = on; $('mute').classList.toggle('on', on); $('mute').setAttribute('aria-pressed', String(on)); $('mute').textContent = on ? T.unmute : T.mute;
+    send({ t: 'mute', on: muted || coughing });
+    applySidetone();
+  }
+  function micCough(i, on) { if (!!rows[i].coughing === on) return; rows[i].coughing = on; $('cough' + (i + 1)).classList.toggle('held', on); applyMics(); }
+  rows.forEach((r, i) => {
+    const key = $('cough' + (i + 1)); key.textContent = i ? T.cough2 : T.cough1;
+    key.addEventListener('pointerdown', ev => { ev.preventDefault(); key.setPointerCapture(ev.pointerId); micCough(i, true); });
+    for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) key.addEventListener(e, () => micCough(i, false));
+  });
+  $('mute').onclick = () => mute(!muted);
+  addEventListener('keydown', ev => { if (ev.code === 'KeyM' && !ev.repeat && pc && ev.target.tagName !== 'INPUT' && ev.target.tagName !== 'SELECT') mute(!muted); });
   const c = $('cough');
   c.addEventListener('pointerdown', ev => { ev.preventDefault(); c.setPointerCapture(ev.pointerId); cough(true); });
   for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(e, () => cough(false));
@@ -209,56 +336,60 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
   addEventListener('contextmenu', ev => { ev.preventDefault(); release(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) release(); else wake(); });
 
-  $('speaker').onchange = async () => {
-    if (!stream) return;
-    try {
-      const next = await microphone();
-      stream.getTracks().forEach(t => t.stop()); stream = next;
-      if (sender) await sender.replaceTrack(stream.getAudioTracks()[0]);
-    } catch (e) { $('err').textContent = T.mic + e.message; }
-  };
+  $('speaker').onchange = () => { if (inputs.length) rebuild(); };
 
   // ---- Bild (Gateway, WHEP nur Video) — ein Bildausfall trennt nie den Ton ----
-  let picPc = null, session = null, picTimer = 0, picTries = 0;
-  const picHeaders = extra => Object.assign(picToken ? { authorization: 'Bearer ' + picToken } : {}, extra);
-  function dropPicture() {
-    if (session) { fetch(session, { method: 'DELETE', headers: picHeaders(), keepalive: true }).catch(() => {}); session = null; }
-    if (picPc) { picPc.close(); picPc = null; }
+  function pictureView(base, token, video, message, screen, main) {
+    let pc2 = null, session = null, timer = 0, tries = 0;
+    const headers = extra => Object.assign(token ? { authorization: 'Bearer ' + token } : {}, extra);
+    const state = (text, cls) => { if (main) chip('picture', T.picture, text, cls); };
+    const view = {
+      get pc() { return pc2; },
+      headers,
+      drop() {
+        if (session) { fetch(session, { method: 'DELETE', headers: headers(), keepalive: true }).catch(() => {}); session = null; }
+        if (pc2) { pc2.close(); pc2 = null; }
+      },
+      async connect() {
+        if (!base) { message.textContent = T.nopic; return; }
+        if (location.protocol === 'https:' && base.protocol !== 'https:') { fail(T.mixed, false); return; }
+        view.drop();
+        state(T.wait);
+        try {
+          const ice = await iceServers(new URL('/whep/ice', base), headers());
+          const p = pc2 = new RTCPeerConnection({ iceServers: ice });
+          const tr = p.addTransceiver('video', { direction: 'recvonly' });
+          const caps = RTCRtpReceiver.getCapabilities('video').codecs;
+          tr.setCodecPreferences([...caps.filter(x => x.mimeType === 'video/H264'), ...caps.filter(x => x.mimeType !== 'video/H264')]);
+          lowDelay(tr.receiver);
+          p.ontrack = e => { video.srcObject = new MediaStream([e.track]); video.play().catch(() => {}); };
+          p.onconnectionstatechange = () => {
+            if (p !== pc2) return;
+            if (p.connectionState === 'connected') { tries = 0; state(T.conn, 'ok'); message.textContent = ''; }
+            else if (['failed', 'disconnected', 'closed'].includes(p.connectionState)) fail(T.picerr, true);
+          };
+          await p.setLocalDescription(await p.createOffer());
+          await gathered(p);
+          const url = new URL('/whep', base);
+          const r = await fetch(url, { method: 'POST', headers: headers({ 'content-type': 'application/sdp' }), body: p.localDescription.sdp });
+          if (r.status === 401) { fail(T.badpic, false); return; }
+          if (r.status !== 201) { fail(T.picerr, true); return; }
+          const loc = r.headers.get('location');
+          session = loc ? new URL(loc, url).href : url.href;
+          await p.setRemoteDescription({ type: 'answer', sdp: await r.text() });
+        } catch (e) { fail(T.picerr, true); }
+      }
+    };
+    function fail(text, again) {
+      state(T.lost, 'bad'); message.textContent = text; view.drop();
+      if (again && !closing) { clearTimeout(timer); timer = setTimeout(view.connect, Math.min(8000, 1000 * ++tries)); }
+    }
+    screen.onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else screen.requestFullscreen && screen.requestFullscreen().catch(() => {}); };
+    return view;
   }
-  function picFail(msg, again) {
-    chip('picture', T.picture, T.lost, 'bad'); $('picMsg').textContent = msg; dropPicture();
-    if (again && !closing) { clearTimeout(picTimer); picTimer = setTimeout(connectPicture, Math.min(8000, 1000 * ++picTries)); }
-  }
-  async function connectPicture() {
-    if (!pic) { $('picMsg').textContent = T.nopic; return; }
-    if (location.protocol === 'https:' && pic.protocol !== 'https:') { picFail(T.mixed, false); return; }
-    dropPicture();
-    chip('picture', T.picture, T.wait);
-    try {
-      const ice = await iceServers(new URL('/whep/ice', pic), picHeaders());
-      const p = picPc = new RTCPeerConnection({ iceServers: ice });
-      const tr = p.addTransceiver('video', { direction: 'recvonly' });
-      const caps = RTCRtpReceiver.getCapabilities('video').codecs;
-      tr.setCodecPreferences([...caps.filter(x => x.mimeType === 'video/H264'), ...caps.filter(x => x.mimeType !== 'video/H264')]);
-      lowDelay(tr.receiver);
-      p.ontrack = e => { $('v').srcObject = new MediaStream([e.track]); $('v').play().catch(() => {}); };
-      p.onconnectionstatechange = () => {
-        if (p !== picPc) return;
-        if (p.connectionState === 'connected') { picTries = 0; chip('picture', T.picture, T.conn, 'ok'); $('picMsg').textContent = ''; }
-        else if (['failed', 'disconnected', 'closed'].includes(p.connectionState)) picFail(T.picerr, true);
-      };
-      await p.setLocalDescription(await p.createOffer());
-      await gathered(p);
-      const url = new URL('/whep', pic);
-      const r = await fetch(url, { method: 'POST', headers: picHeaders({ 'content-type': 'application/sdp' }), body: p.localDescription.sdp });
-      if (r.status === 401) { picFail(T.badpic, false); return; }
-      if (r.status !== 201) { picFail(T.picerr, true); return; }
-      const loc = r.headers.get('location');
-      session = loc ? new URL(loc, url).href : url.href;
-      await p.setRemoteDescription({ type: 'answer', sdp: await r.text() });
-    } catch (e) { picFail(T.picerr, true); }
-  }
-  $('screen').onclick = () => { const el = $('screen'); if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen && el.requestFullscreen().catch(() => {}); };
+  const programme = pictureView(pic, picToken, $('v'), $('picMsg'), $('screen'), true);
+  const preview = pic2 ? pictureView(pic2, frag.get('pt2') || '', $('v2'), $('picMsg2'), $('preview'), false) : null;
+  if (preview) $('preview').hidden = false;
 
   // ---- Einmessen ----
   // Ton: das Mikrofon wird kurz durch Prüftöne ersetzt, der Node gibt sie nur an diesen Kopfhörer zurück. Bild: das Gateway
@@ -283,17 +414,17 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
         await wait(150); gain.gain.value = 0; await wait(900);
       }
     } finally {
-      await sender.replaceTrack(stream.getAudioTracks()[0]); tone.stop(); ac.close();
+      await sender.replaceTrack(outTrack); tone.stop(); ac.close();
     }
     return found.length >= 4 ? median(found) : null;
   }
   async function measurePicture() {
-    if (!picPc || !$('v').requestVideoFrameCallback) return null;
+    if (!programme.pc || !$('v').requestVideoFrameCallback) return null;
     const url = new URL('/whep/strip', pic);
     const t0 = Date.now();
     const clock = await (await fetch(new URL('/clock', pic))).json();
     const offset = clock.ms - (t0 + Date.now()) / 2;
-    const info = await (await fetch(url, { headers: picHeaders() })).json();
+    const info = await (await fetch(url, { headers: programme.headers() })).json();
     const cv = document.createElement('canvas'); cv.width = 49 * 8; cv.height = 8;
     const g = cv.getContext('2d', { willReadFrequently: true }), v = $('v'), found = [];
     await new Promise(done => {
@@ -352,7 +483,7 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
         stats.path = [lc, rc].some(x => x && x.candidateType === 'relay') ? 'relay' : 'direct';
       }
     }
-    if (picPc) (await picPc.getStats()).forEach(r => {
+    if (programme.pc) (await programme.pc.getStats()).forEach(r => {
       if (r.type === 'inbound-rtp' && r.kind === 'video') { stats.videoJitterMs = jitter('v', r) ?? stats.videoJitterMs; stats.lost += r.packetsLost || 0; stats.frames = r.framesDecoded || 0; }
     });
     const ms = v => v == null ? '–' : v.toFixed(0) + ' ms';
@@ -368,14 +499,15 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
     if (!token) { $('err').textContent = T.badtoken; return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('err').textContent = T.secure; return; }
     $('go').disabled = true; closing = false;
-    try { stream = await microphone(); } catch (e) { $('err').textContent = T.mic + e.message; $('go').disabled = false; return; }
+    try { await buildMicrophones(); } catch (e) { $('err').textContent = T.mic + e.message; $('go').disabled = false; return; }
     try { await connectSound(); } catch (e) { $('err').textContent = e.message; $('go').disabled = false; return; }
-    $('go').hidden = true; $('app').hidden = false;
-    connectPicture();
+    $('go').hidden = true; $('app').hidden = false; $('openSettings').hidden = false;
+    programme.connect();
+    preview?.connect();
     wake();
     setInterval(() => { poll().catch(() => {}); }, 1000);
   };
-  addEventListener('pagehide', () => { closing = true; cough(false); dropPicture(); });
+  addEventListener('pagehide', () => { closing = true; cough(false); programme.drop(); preview?.drop(); });
 })();
 </script>
 </body>

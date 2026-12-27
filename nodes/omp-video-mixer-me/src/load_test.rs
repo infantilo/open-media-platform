@@ -217,6 +217,7 @@ impl Rig {
         let config = Config {
             domain: domain.clone(),
             flow_ids: vec![flows[SOURCES + 2].clone()],
+            pst_flow_ids: Vec::new(),
             label: "load".into(),
             width,
             height,

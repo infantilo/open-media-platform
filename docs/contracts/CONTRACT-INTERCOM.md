@@ -53,7 +53,8 @@ Clients finden die Route über `GET /api/v1/ext` (Typ `intercom`, `roles`), nie 
   Optional `"audio":true` (statt `routes`): Ton-Gast — der Dienst legt Rückweg- und Mikrofonkanal samt Programmeingang
   (`ret_in`) und Mix-Ausgang (`mic_out`) an und liefert beide Nummern in `audio`; Widerruf/Ablauf räumt sie wieder ab.
   Optional `"kind":"commentary"` (Kommentarplatz, seit 2026-12-27) mit `latency_ms` (10–80, Vorgabe 20), `channels`
-  (Gesprächskanäle), `directors` (Teilnehmer mit Sprechweg in den Kopfhörer) und `picture` (`{"url","token","node"}`, wird
+  (Gesprächskanäle), `directors` (Teilnehmer mit Sprechweg in den Kopfhörer) und `preview` (zweites Bild, Vorschau/PST, gleiche Form; im Link als `pic2`/`pt2`), `user` (Anmeldename; diese Person bekommt
+  den Platz in `GET /panels` als `commentary: [{name,url}]`) und `picture` (`{"url","token","node"}`, wird
   nur in den Gast-Link durchgereicht). Ein Dienst ohne Kommentarplätze darf diese Felder übergehen.
 * `event.return.create` (Kap. 106.12, Verallgemeinerung des Ton-Gasts): Körper `{"key":"<event>/<leitung>","event":"<event>","name":"PGM",
   "mode":"mix"|"guest","ttl_minutes":1440}`. Der Dienst legt an: einen **IFB-Kanal** (Programm + Regie, Ducking 12 dB), einen

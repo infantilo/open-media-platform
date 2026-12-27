@@ -4097,7 +4097,7 @@ struct SourceNode {
 
 /// Je Node mit Bild UND Ton genau ein Ton-Sender (der erste nach Label): Kameras, Gäste, Zuspieler, Stream-Eingänge.
 /// Reine Tonquellen (Intercom-Mixe, Ausgänge anderer Mischer) legt der Bediener weiterhin selbst an.
-/// Liefert je Quelle (Sender, Bezeichnung, Flow, stumm). Nodes mit Bild kommen stumm dazu; reine Ton-Nodes nur, wenn ihr
+/// Liefert je Quelle (Sender, Bezeichnung, Flow, stumm). Nodes mit Bild kommen stumm dazu (offen, wenn genannt); reine Ton-Nodes nur, wenn ihr
 /// Name in `audio_labels` steht (`OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES`, z. B. der Segue-Player am Radio-Moderationsplatz) —
 /// diese sofort offen, sonst bliebe der Platz nach dem Start stumm.
 fn auto_candidates(nodes: &[SourceNode], audio_labels: &[String]) -> Vec<(String, String, String, bool)> {
@@ -4109,7 +4109,7 @@ fn auto_candidates(nodes: &[SourceNode], audio_labels: &[String]) -> Vec<(String
                 return None;
             }
             let audio = n.senders.iter().filter(|s| !s.3).min_by(|a, b| a.1.cmp(&b.1))?;
-            Some((audio.0.clone(), n.label.clone(), audio.2.clone(), video))
+            Some((audio.0.clone(), n.label.clone(), audio.2.clone(), video && !audio_labels.contains(&n.label)))
         })
         .collect()
 }

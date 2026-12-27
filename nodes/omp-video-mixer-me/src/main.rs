@@ -1740,6 +1740,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let sender_ids: Vec<String> = (0..level_count).map(|_| omp_node_sdk::idgen::new_v4()).collect();
     let flow_ids: Vec<String> = (0..level_count).map(|_| omp_node_sdk::idgen::new_v4()).collect();
 
+    // Vorschau-Ausgang (PST), ab Werk aus: kostet je Ebene einen weiteren Ausgang.
+    let pst_output = env_or("OMP_MIXER_PST_OUTPUT", "0") == "1";
+    let pst_sender_ids: Vec<String> = (0..if pst_output { level_count } else { 0 }).map(|_| omp_node_sdk::idgen::new_v4()).collect();
+    let pst_flow_ids: Vec<String> = pst_sender_ids.iter().map(|_| omp_node_sdk::idgen::new_v4()).collect();
+    PST_SENDER_IDS.set(pst_sender_ids.clone()).expect("einmal beim Start");
+
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<pipeline::Event>();
     let shutdown = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
@@ -1765,6 +1771,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let pipeline_config = pipeline::Config {
         domain,
         flow_ids: flow_ids.clone(),
+        pst_flow_ids: pst_flow_ids.clone(),
         label: label.clone(),
         width,
         height,
@@ -1917,6 +1924,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             ..Default::default()
         })
         .collect();
+    senders.extend(pst_sender_ids.iter().zip(&pst_flow_ids).enumerate().map(|(level, (sender_id, flow_id))| SenderSpec {
+        id: Some(sender_id.clone()),
+        transport: Some(TRANSPORT_MXL.to_string()),
+        flow: Some(FlowSpec::Video {
+            id: Some(flow_id.clone()),
+            frame_width: width,
+            frame_height: height,
+            grain_rate_numerator: pipeline::FRAMERATE_NUMERATOR,
+            grain_rate_denominator: pipeline::FRAMERATE_DENOMINATOR,
+        }),
+        label: Some(if level_count <= 1 { "PST".to_string() } else { format!("PST {}", level + 1) }),
+        ..Default::default()
+    }));
     senders.extend(tc_senders);
 
     let handle = omp_node_sdk::start(
@@ -2257,6 +2277,10 @@ fn discover(
         if s.transport != TRANSPORT_MXL || is_lowres_companion(s) {
             continue;
         }
+        // Die eigene Vorschau ist nie ein Eingang (Schleife auf sich selbst).
+        if PST_SENDER_IDS.get().is_some_and(|ids| ids.contains(&s.id)) {
+            continue;
+        }
         if exclude_own_from_inputs && own_sender_ids.iter().any(|id| id == &s.id) {
             continue;
         }
@@ -2298,9 +2322,15 @@ fn discover_timecodes(senders: &[Sender], inputs: &[DiscoveredInput]) -> HashMap
 /// `device_id` (die dritte, `"<Label> Fill Lowres"`, ist bewusst
 /// ausgeschlossen — nur eine reine Vorschau, s. `omp-ograf`s Kapitel-15-
 /// Teil-4-Moduldoku).
+/// Sender der eigenen Vorschau-Ausgänge (PST), beim Start gesetzt.
+static PST_SENDER_IDS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
 fn discover_keyfill(senders: &[Sender], own_sender_ids: &[String]) -> Vec<DiscoveredKeyFill> {
     let mut by_device: HashMap<&str, Vec<&Sender>> = HashMap::new();
     for s in senders {
+        if PST_SENDER_IDS.get().is_some_and(|ids| ids.contains(&s.id)) {
+            continue;
+        }
         if s.transport != TRANSPORT_MXL || own_sender_ids.iter().any(|id| id == &s.id) {
             continue;
         }

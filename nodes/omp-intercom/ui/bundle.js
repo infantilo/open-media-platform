@@ -395,6 +395,35 @@ function intercomAdapter(io, getParty) {
   return a;
 }
 
+// ui/modules/intercom/intercom-logic.ts
+function reachableFrom(base, target) {
+  const loopback = (h) => h === "localhost" || h === "[::1]" || h.startsWith("127.");
+  try {
+    const b = new URL(base);
+    const t = new URL(target);
+    if (loopback(t.hostname) && !loopback(b.hostname)) t.hostname = b.hostname;
+    return t.origin;
+  } catch {
+    return target;
+  }
+}
+function commentaryHref(base, url) {
+  try {
+    const u = new URL(url);
+    const hash = new URLSearchParams(u.hash.slice(1));
+    for (const key of [
+      "pic",
+      "pic2"
+    ]) {
+      const v = hash.get(key);
+      if (v) hash.set(key, reachableFrom(base, v));
+    }
+    return `${reachableFrom(base, url)}${u.pathname}#${hash}`;
+  } catch {
+    return url;
+  }
+}
+
 // ui/modules/intercom/panel.ts
 var L = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
 var D = {
@@ -405,7 +434,10 @@ var D = {
     err: "Sprechstellen laden fehlgeschlagen",
     cert: "Zeigt das Panel nichts an: einmal \u201EIn neuem Tab \xF6ffnen\u201C und das Zertifikat best\xE4tigen.",
     online: "online",
-    noService: "Kein Intercom-Dienst gefunden."
+    noService: "Kein Intercom-Dienst gefunden.",
+    commentary: "Kommentarplatz \xF6ffnen",
+    commentaryName: "Kommentarplatz",
+    commentaryInsecure: "Eingebettet geht das nur, wenn diese Oberfl\xE4che \xFCber HTTPS oder localhost ge\xF6ffnet ist (Mikrofon)."
   },
   en: {
     pick: "Station",
@@ -414,7 +446,10 @@ var D = {
     err: "Loading stations failed",
     cert: "If the panel shows nothing: open it once in a new tab and accept the certificate.",
     online: "online",
-    noService: "No intercom service found."
+    noService: "No intercom service found.",
+    commentary: "Open commentary position",
+    commentaryName: "Commentary position",
+    commentaryInsecure: "Embedding needs this UI to be opened over HTTPS or localhost (microphone)."
   }
 }[L];
 function headers() {
@@ -456,6 +491,7 @@ var OmpIntercomPanel = class extends HTMLElement {
   deckParty = null;
   #svc = null;
   #panels = [];
+  #commentary = [];
   #current = 0;
   #timer;
   #error = "";
@@ -500,7 +536,9 @@ var OmpIntercomPanel = class extends HTMLElement {
       if (!this.#svc) throw new Error(D.noService);
       const r = await call(this.#svc, "panels");
       if (!r.ok) throw new Error(String(r.status));
-      this.#panels = (await r.json()).panels ?? [];
+      const body = await r.json();
+      this.#panels = body.panels ?? [];
+      this.#commentary = body.commentary ?? [];
       this.#error = "";
     } catch (e) {
       this.#error = `${D.err} (${e.message})`;
@@ -510,7 +548,11 @@ var OmpIntercomPanel = class extends HTMLElement {
       saved = Number(sessionStorage.getItem("omp-intercom-party") ?? "");
     } catch {
     }
-    const idx = this.#panels.findIndex((p) => p.party_id === saved);
+    const ids = [
+      ...window.isSecureContext ? this.#commentary.map((_, i) => -1 - i) : [],
+      ...this.#panels.map((p) => p.party_id)
+    ];
+    const idx = ids.indexOf(saved);
     this.#current = idx >= 0 ? idx : 0;
     this.#render();
   }
@@ -533,7 +575,34 @@ var OmpIntercomPanel = class extends HTMLElement {
       e.textContent = this.#error;
       this.append(e);
     }
-    if (!this.#panels.length) {
+    const entries = [
+      ...this.#panels
+    ];
+    if (window.isSecureContext) {
+      entries.unshift(...this.#commentary.map((c, i) => ({
+        party_id: -1 - i,
+        name: `${D.commentaryName}: ${c.name}`,
+        url: commentaryHref(`https://${location.host}`, c.url)
+      })));
+    } else {
+      for (const c of this.#commentary) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;";
+        const a2 = document.createElement("a");
+        a2.href = commentaryHref(`https://${location.host}`, c.url);
+        a2.target = "_blank";
+        a2.rel = "noopener";
+        a2.dataset.role = "commentary-open";
+        a2.textContent = `${D.commentary}: ${c.name}`;
+        a2.style.cssText = "display:inline-block;padding:10px 16px;font-weight:700;text-decoration:none;color:#fff;background:#1565c0;";
+        const hint2 = document.createElement("span");
+        hint2.style.cssText = "opacity:.6;font-size:11px;";
+        hint2.textContent = `${D.commentaryInsecure} ${D.cert}`;
+        row.append(a2, hint2);
+        this.append(row);
+      }
+    }
+    if (!entries.length) {
       this.deckParty = null;
       if (!this.#error) {
         const n = document.createElement("div");
@@ -543,20 +612,21 @@ var OmpIntercomPanel = class extends HTMLElement {
       }
       return;
     }
-    const p = this.#panels[Math.min(this.#current, this.#panels.length - 1)];
-    this.deckParty = p.party_id;
+    const p = entries[Math.min(this.#current, entries.length - 1)];
+    const seat = p.party_id < 0;
+    this.deckParty = seat ? null : p.party_id;
     const bar = document.createElement("div");
     bar.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;";
-    if (this.#panels.length > 1) {
+    if (entries.length > 1) {
       const lab = document.createElement("span");
       lab.textContent = D.pick;
       const sel = document.createElement("select");
-      this.#panels.forEach((x, i) => sel.add(new Option(x.name, String(i))));
+      entries.forEach((x, i) => sel.add(new Option(x.name, String(i))));
       sel.value = String(this.#current);
       sel.onchange = () => {
         this.#current = Number(sel.value);
         try {
-          sessionStorage.setItem("omp-intercom-party", String(this.#panels[this.#current].party_id));
+          sessionStorage.setItem("omp-intercom-party", String(entries[this.#current].party_id));
         } catch {
         }
         this.#render();
@@ -581,8 +651,8 @@ var OmpIntercomPanel = class extends HTMLElement {
     bar.append(a, st, hint);
     const f = guardedFrame(p.url, {
       title: p.name,
-      allow: "microphone; autoplay",
-      css: "width:100%;max-width:980px;height:calc(100vh - 60px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);"
+      allow: "microphone; autoplay; fullscreen",
+      css: "box-sizing:border-box;width:100%;max-width:" + (seat ? "1600px" : "980px") + ";height:calc(100vh - 60px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);"
     });
     this.append(bar, f);
     void this.#status();

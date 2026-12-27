@@ -8276,11 +8276,22 @@ Einmessen, Übernehmen, Sperren). **Nicht geprüft:** echtes Netz (Heimanschluss
 TURN-Relais (kein TURN-Server auf der VM), vertrauenswürdiges Zertifikat, Passung in der Endmischung mit AV-Delay.
 **Nicht gebaut** (K7, nur bei Bedarf): WHIP für fremde Sender, Lippensynchronität für Präsentatoren im Bild, Mithören.
 
+### 136.7 Kommentatorton, Mikrofone, Vorschau (2026-12-27)
+Seite: ein oder zwei Mikrofone (Pegel/Stumm je Gerät), dauerhafte Stummtaste (Intercom-`mute`), Intercom-Abschnitt, zweites
+Bild (`preview`). Bildmischer: optionaler Vorschau-Ausgang `OMP_MIXER_PST_OUTPUT=1` (nur Preset-Quelle, ohne Keyer/PIPs).
+Tonmischer: in `OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES` genannte Rollen kommen offen dazu, auch wenn sie Bild haben. Vorlage
+`kommentarplatz` damit fertig verdrahtet (erster Platz = Programm 1 / Mix 1). Rollen-Umgebung neu erlaubt:
+`OMP_MIXER_PST_OUTPUT`, `OMP_HTTPS_PORT` (9446–9448). **Behoben:** Das Monitor-Gateway hielt nach dem Ende der letzten
+Sitzung die Videoquelle an (Kette wurde gestoppt, bevor sie vom `tee` abgehängt war); Regressionsprüfung im e2e.
+Geprüft am laufenden Workflow und per e2e (ein Rechner); echte Mikrofone und Netz weiterhin nicht.
+Nachtrag: Rolle **Regieton** (Mischer vor der Verzögerung = N-1 des Kommentators), lokales Mithören („Eigene Stimme“),
+Kommentarplatz je Benutzer (`user`, Knopf im Intercom-Arbeitsplatz, `GET /panels` liefert `commentary`).
+
 ## Kapitel 137 — Mitgelieferte Workflow-Vorlagen (Nutzerauftrag 2026-12-27, **gebaut, live geprüft auf einem Rechner**)
 
 Vorlagen liegen in `orchestrator/internal/workflows/templates/` und sind eingebettet (`shipped.go`), damit sie in jeder
 Installation und jedem Update-Paket stecken. API `GET /api/v1/workflows/templates` (VerbConfigure); Oberfläche *Workflows →
-Vorlagen…*, danach der normale Import-Weg. Sieben Vorlagen: Kommentarplatz (Start geprüft, 4/4 Verbindungen), Fernsehplatz, Radio-Moderationsplatz, OGraf folgt PIPs, Virtuelles
+Vorlagen…*, danach der normale Import-Weg. Sieben Vorlagen: Kommentarplatz (Start geprüft, 6/6 Verbindungen), Fernsehplatz, Radio-Moderationsplatz, OGraf folgt PIPs, Virtuelles
 Studio, Zonentrennung, Redundanter Sendeweg. Test `TestShippedTemplates`.
 
 Geprüft: alle sechs vorab prüfen + importieren; Studio und Zonentrennung gestartet (5/5 bzw. 4/4 Verbindungen); Auswahl im

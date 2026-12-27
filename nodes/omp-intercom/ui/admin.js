@@ -181,7 +181,11 @@ var messages = {
     "icom.seat.title": "Kommentarplatz",
     "icom.seat.hint": "F\xFCr Kommentar oder Moderation von au\xDFen: Programmbild und Ton auf einer Seite, ein Link. Name und G\xFCltigkeit wie oben. Danach im Flow-Editor Programmton (ohne diesen Kommentar) auf den genannten Eingang legen und den Mikrofon-Ausgang an den Tonmischer. F\xFCr G\xE4ste von au\xDFen braucht es ein vertrauensw\xFCrdiges Zertifikat.",
     "icom.seat.picture": "Programmbild von",
+    "icom.seat.preview": "Vorschaubild (PST) von",
     "icom.seat.noPicture": "ohne Bild",
+    "icom.seat.user": "F\xFCr Benutzer (optional)",
+    "icom.tile.commentary": "Kommentarplatz \xF6ffnen",
+    "icom.tile.seat": "Kommentarplatz",
     "icom.seat.latency": "Puffer im Node",
     "icom.seat.directors": "Darf in den Kopfh\xF6rer sprechen (Programm wird abgesenkt):",
     "icom.seat.channels": "Gespr\xE4chskan\xE4le (Halten-Taste, solange nicht auf Sendung):",
@@ -370,7 +374,11 @@ var messages = {
     "icom.seat.title": "Commentary position",
     "icom.seat.hint": "For remote commentary or presentation: programme picture and sound on one page, one link. Name and validity as above. Then patch the programme sound (without this commentary) to the named input in the flow editor and the microphone output to the audio mixer. External guests need a trusted certificate.",
     "icom.seat.picture": "Programme picture from",
+    "icom.seat.preview": "Preview picture (PST) from",
     "icom.seat.noPicture": "no picture",
+    "icom.seat.user": "For user (optional)",
+    "icom.tile.commentary": "Open commentary position",
+    "icom.tile.seat": "Commentary position",
     "icom.seat.latency": "Buffer in the node",
     "icom.seat.directors": "May talk into the headphones (programme is ducked):",
     "icom.seat.channels": "Talk channels (hold button, off air while held):",
@@ -447,6 +455,22 @@ function reachableFrom(base, target) {
     return t2.origin;
   } catch {
     return target;
+  }
+}
+function commentaryHref(base, url) {
+  try {
+    const u = new URL(url);
+    const hash = new URLSearchParams(u.hash.slice(1));
+    for (const key of [
+      "pic",
+      "pic2"
+    ]) {
+      const v = hash.get(key);
+      if (v) hash.set(key, reachableFrom(base, v));
+    }
+    return `${reachableFrom(base, url)}${u.pathname}#${hash}`;
+  } catch {
+    return url;
   }
 }
 function suggestedDelayMs(m) {
@@ -1532,6 +1556,9 @@ var IntercomAdmin = class extends HTMLElement {
   // Kommentarplatz: Bildquelle (Monitor-Gateway), Puffer und Zuordnungen.
   #monitors = [];
   #seatPicture = "";
+  #seatPreview = "";
+  #seatUser = "";
+  #seatDefaults = false;
   #seatLatency = 20;
   #seatChannels = /* @__PURE__ */ new Set();
   #seatDirectors = null;
@@ -2186,8 +2213,11 @@ var IntercomAdmin = class extends HTMLElement {
           p0: g.url ?? ""
         }));
       }), btn(t("icom.guest.delete"), async () => {
-        const pic = g.audio?.picture;
-        if (pic?.node) {
+        for (const pic of [
+          g.audio?.picture,
+          g.audio?.preview
+        ]) {
+          if (!pic?.node) continue;
           const r = await apiFetch(`/api/v1/nodes/${pic.node}/invites?token=${encodeURIComponent(pic.token)}&disconnect=true`, {
             method: "DELETE"
           }).catch(() => null);
@@ -2339,6 +2369,11 @@ var IntercomAdmin = class extends HTMLElement {
     for (const m of this.#monitors) picture.add(new Option(m.label, m.id));
     picture.value = this.#seatPicture;
     picture.addEventListener("change", () => this.#seatPicture = picture.value);
+    const preview = el3("select", "padding:3px 6px;");
+    preview.add(new Option(t("icom.seat.noPicture"), ""));
+    for (const m of this.#monitors) preview.add(new Option(m.label, m.id));
+    preview.value = this.#seatPreview;
+    preview.addEventListener("change", () => this.#seatPreview = preview.value);
     const latency = el3("select", "padding:3px 6px;");
     for (const ms of [
       10,
@@ -2348,7 +2383,7 @@ var IntercomAdmin = class extends HTMLElement {
     ]) latency.add(new Option(`${ms} ms`, String(ms)));
     latency.value = String(this.#seatLatency);
     latency.addEventListener("change", () => this.#seatLatency = Number(latency.value));
-    form.append(field(t("icom.seat.picture"), picture), field(t("icom.seat.latency"), latency));
+    form.append(field(t("icom.seat.picture"), picture), field(t("icom.seat.preview"), preview), field(t("icom.seat.latency"), latency), field(t("icom.seat.user"), textInput(this.#seatUser, (v) => this.#seatUser = v, "160px")));
     const people = this.#saved.parties.filter((p) => !p.kind || p.kind === "human" || p.kind === "seat");
     const directors = this.#seatDirectors ??= new Set(people.filter((p) => p.force).map((p) => p.id));
     const group = (label, items, set) => {
@@ -2361,7 +2396,12 @@ var IntercomAdmin = class extends HTMLElement {
       g.audio.ret_channel,
       g.audio.mic_channel
     ] : []));
-    form.append(group(t("icom.seat.directors"), people, directors), group(t("icom.seat.channels"), this.#saved.channels.filter((c) => c.kind !== "ifb" && !own.has(c.id)), this.#seatChannels));
+    const talk = this.#saved.channels.filter((c) => c.kind !== "ifb" && !own.has(c.id));
+    if (!this.#seatDefaults && talk.length) {
+      this.#seatDefaults = true;
+      for (const c of talk) this.#seatChannels.add(c.id);
+    }
+    form.append(group(t("icom.seat.directors"), people, directors), group(t("icom.seat.channels"), talk, this.#seatChannels));
     const create = btn(t("icom.seat.create"), async () => {
       create.disabled = true;
       try {
@@ -2382,9 +2422,12 @@ var IntercomAdmin = class extends HTMLElement {
       showToast(t("icom.seat.needName"));
       return;
     }
-    let picture;
-    const node = this.#seatPicture;
-    if (node) {
+    const made = [];
+    const revoke = () => Promise.all(made.map((p) => apiFetch(`/api/v1/nodes/${p.node}/invites?token=${encodeURIComponent(p.token)}`, {
+      method: "DELETE"
+    }).catch(() => null)));
+    const access = async (node) => {
+      if (!node) return void 0;
       const inv = await apiFetch(`/api/v1/nodes/${node}/invites`, {
         method: "POST",
         headers: {
@@ -2397,16 +2440,24 @@ var IntercomAdmin = class extends HTMLElement {
       });
       const info = await apiFetch(`/api/v1/nodes/${node}/https-info`);
       const https = info.ok ? await info.json() : {};
-      if (!inv.ok || !https.url) {
-        showToast(t("icom.seat.pictureFailed"));
-        return;
-      }
-      picture = {
-        url: https.url,
+      if (!inv.ok || !https.url) throw new Error();
+      const p = {
+        url: reachableFrom(`https://${location.host}`, https.url),
         token: (await inv.json()).token,
         node
       };
-      picture.url = reachableFrom(`https://${location.host}`, picture.url);
+      made.push(p);
+      return p;
+    };
+    let picture;
+    let preview;
+    try {
+      picture = await access(this.#seatPicture);
+      preview = await access(this.#seatPreview);
+    } catch {
+      await revoke();
+      showToast(t("icom.seat.pictureFailed"));
+      return;
     }
     const res = await apiFetch("/api/v1/ext/intercom/guests", {
       method: "POST",
@@ -2422,14 +2473,14 @@ var IntercomAdmin = class extends HTMLElement {
           ...this.#seatChannels
         ],
         directors,
-        picture
+        picture,
+        preview,
+        user: this.#seatUser.trim()
       })
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (picture) await apiFetch(`/api/v1/nodes/${node}/invites?token=${encodeURIComponent(picture.token)}`, {
-        method: "DELETE"
-      }).catch(() => null);
+      await revoke();
       showToast(t("icom.guest.createFailed", {
         p0: body.error ?? res.status
       }));
@@ -2571,6 +2622,7 @@ function el4(tag, css = "", text = "") {
 }
 var IntercomTile = class extends HTMLElement {
   #panels = [];
+  #commentary = [];
   #current = 0;
   #error = "";
   #loaded = false;
@@ -2588,6 +2640,7 @@ var IntercomTile = class extends HTMLElement {
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? String(r.status));
       const body = await r.json();
       this.#panels = body.panels ?? [];
+      this.#commentary = body.commentary ?? [];
       this.#error = body.error ?? "";
     } catch (e) {
       this.#error = t("icom.tile.loadFailed", {
@@ -2599,16 +2652,35 @@ var IntercomTile = class extends HTMLElement {
   #render() {
     this.replaceChildren();
     if (this.#error) this.append(el4("div", "color:var(--omp-error);margin-bottom:8px;", this.#error));
-    if (!this.#loaded || this.#panels.length === 0 && !this.#error) {
+    const seats = this.#commentary.map((c, i) => ({
+      party_id: -1 - i,
+      kind: "seat",
+      name: `${t("icom.tile.seat")}: ${c.name}`,
+      url: commentaryHref(`https://${location.host}`, c.url)
+    }));
+    const entries = window.isSecureContext ? [
+      ...seats,
+      ...this.#panels
+    ] : this.#panels;
+    if (!window.isSecureContext) {
+      for (const c of seats) {
+        const a = el4("a", "display:inline-block;margin:0 0 8px;padding:10px 16px;font-weight:700;text-decoration:none;color:#fff;background:#1565c0;", `${t("icom.tile.commentary")}: ${c.name}`);
+        a.href = c.url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        this.append(a);
+      }
+    }
+    if (!this.#loaded || entries.length === 0 && !this.#error) {
       if (this.#loaded) this.append(el4("div", "color:var(--omp-text-dim);padding:12px 0;", t("icom.tile.none")));
       return;
     }
-    if (this.#panels.length === 0) return;
-    const p = this.#panels[Math.min(this.#current, this.#panels.length - 1)];
+    if (entries.length === 0) return;
+    const p = entries[Math.min(this.#current, entries.length - 1)];
     const bar = el4("div", "display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap;");
-    if (this.#panels.length > 1) {
+    if (entries.length > 1) {
       const sel = el4("select", "padding:3px 6px;");
-      this.#panels.forEach((x, i) => {
+      entries.forEach((x, i) => {
         const o = el4("option", "", x.name);
         o.value = String(i);
         sel.append(o);
@@ -2630,8 +2702,8 @@ var IntercomTile = class extends HTMLElement {
     this.append(bar);
     const frame = guardedFrame(p.url, {
       title: p.name,
-      allow: "microphone; autoplay",
-      css: "width:100%;max-width:980px;height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);"
+      allow: "microphone; autoplay; fullscreen",
+      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);"
     });
     this.append(frame);
   }

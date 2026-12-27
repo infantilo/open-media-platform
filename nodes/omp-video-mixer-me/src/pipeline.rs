@@ -329,6 +329,8 @@ pub struct Config {
     /// Ebenen, `main.rs` erzeugt sie 1:1 mit den registrierten
     /// `SenderSpec`s. Länge 1 = unverändertes Vor-Ebenen-Verhalten.
     pub flow_ids: Vec<String>,
+    /// Flow-IDs der Vorschau-Ausgänge (PST), je Ebene; leer = kein Vorschau-Ausgang (`OMP_MIXER_PST_OUTPUT`, ab Werk aus).
+    pub pst_flow_ids: Vec<String>,
     pub label: String,
     pub width: u32,
     pub height: u32,
@@ -1879,6 +1881,67 @@ fn build_one_input(
     Ok((fg_pads, bg_pads, pip_pads, branch))
 }
 
+/// Baut den Vorschau-Ausgang einer Ebene: `input-selector` (mit Schwarz auf sink_0) → `compositor` → MXL.
+fn build_pst_output(
+    pipeline: &gst::Pipeline,
+    context: &Arc<MxlContext>,
+    config: &Config,
+    level: usize,
+    flow_id: &str,
+    delay: Arc<AtomicU64>,
+) -> Result<(gst::Element, gst::Pad, MxlVideoOutput, StillFeeder), String> {
+    let isel = gst::ElementFactory::make("input-selector")
+        .name(format!("isel_pst_l{level}"))
+        .property("sync-streams", false)
+        .build()
+        .map_err(|e| format!("input-selector (pst {level}): {e}"))?;
+    let comp = gst::ElementFactory::make("compositor")
+        .name(format!("comp_pst_l{level}"))
+        .property_from_str("background", "black")
+        .property("min-upstream-latency", 200_000_000u64)
+        .build()
+        .map_err(|e| format!("compositor (pst {level}): {e}"))?;
+    let black = build_black_source(config.width, config.height, program_format(config.hwaccel))?;
+    let black_src: gst::Element = black.appsrc.clone().upcast();
+    let black_tee = gst::ElementFactory::make("tee")
+        .property("allow-not-linked", true)
+        .build()
+        .map_err(|e| format!("tee (black pst {level}): {e}"))?;
+    let mut out_caps = video_caps(config.width, config.height);
+    out_caps.make_mut().set("format", output_format(config.hwaccel));
+    if output_format(config.hwaccel) == "AYUV" {
+        omp_mediaio::mxl::name_colors(&mut out_caps)?;
+    }
+    let out = gst::ElementFactory::make("capsfilter").property("caps", out_caps).build().map_err(|e| format!("capsfilter (pst {level}): {e}"))?;
+    pipeline.add_many([&isel, &comp, &black_src, &black_tee, &out]).map_err(|e| format!("add pst {level}: {e}"))?;
+    gst::Element::link(&black_src, &black_tee).map_err(|e| format!("link black (pst {level}): {e}"))?;
+    let (black_caps, _) = build_synthetic_branch(pipeline, &black_tee, &format!("black-pst-l{level}"), config.width, config.height, program_format(config.hwaccel))?;
+    let black_pad = isel.request_pad_simple("sink_0").ok_or("isel_pst: sink_0")?;
+    black_caps.static_pad("src").ok_or("black-pst: src")?.link(&black_pad).map_err(|e| format!("link black to isel_pst: {e}"))?;
+    let comp_pad = comp.request_pad_simple("sink_0").ok_or("comp_pst: sink_0")?;
+    ignore_inactive_when_flowing(&comp, &comp_pad);
+    comp_pad.set_property("width", config.width as i32);
+    comp_pad.set_property("height", config.height as i32);
+    isel.static_pad("src").ok_or("isel_pst: src")?.link(&comp_pad).map_err(|e| format!("link isel_pst: {e}"))?;
+    gst::Element::link(&comp, &out).map_err(|e| format!("link comp_pst: {e}"))?;
+    let new_output = if output_format(config.hwaccel) == "AYUV" { MxlVideoOutput::new_from_ayuv } else { MxlVideoOutput::new_from_rgba };
+    let output = new_output(
+        pipeline,
+        &out,
+        context.clone(),
+        flow_id,
+        &format!("{} PST {}", config.label, level + 1),
+        config.width,
+        config.height,
+        FRAMERATE_NUMERATOR,
+        FRAMERATE_DENOMINATOR,
+        delay,
+    )
+    .map_err(|e| format!("MxlVideoOutput (pst {level}): {e}"))?;
+    output.set_active(true);
+    Ok((isel, black_pad, output, black))
+}
+
 /// Ein PIP-Slot einer Ebene (Kapitel 87). Der Selektor wählt die Quelle live (`SetPipSource`), bei "pst:N" folgt er
 /// dem Preset der Ebene N. Mit `xform` (Slot ist "2D") läuft das Bild durch `perspective` auf einer ARGB-Zeichenfläche
 /// (Außenpixel transparent) und der Pad deckt das ganze Bild; ohne `xform` setzt `apply_pose` nur die Pad-Geometrie.
@@ -1903,6 +1966,7 @@ struct PipSlot {
 struct LevelPipeline {
     isel: gst::Element,
     isel_bg: gst::Element,
+    pst: Option<PstOutput>,
     black_pad_fg: gst::Pad,
     black_pad_bg: gst::Pad,
     source_pads_fg: HashMap<String, gst::Pad>,
@@ -1939,6 +2003,15 @@ struct LevelPipeline {
     bg_tail: Arc<AtomicU64>,
     /// Laufzeit (ns) des zuletzt ausgegebenen Bildes.
     shown: Arc<AtomicU64>,
+}
+
+/// Vorschau-Ausgang (PST) einer Ebene: eigener Selektor über dieselben Quellen, folgt dem Preset. Zeigt die Quelle ohne
+/// Keyer/PIP; ein eigener Compositor mit nur einem Pad sorgt für gleichmäßigen Takt wie am Programmausgang.
+struct PstOutput {
+    isel: gst::Element,
+    black_pad: gst::Pad,
+    source_pads: HashMap<String, gst::Pad>,
+    _output: MxlVideoOutput,
 }
 
 /// Mindestzeit ohne neues PGM-Bild, ab der die Pipeline neu gebaut wird.
@@ -2532,6 +2605,7 @@ fn refresh_source_gates(p: &ActivePipeline, last_used: &mut HashMap<String, Inst
                 is_active_pad(&lvl.isel, lvl.source_pads_fg.get(id))
                     || is_active_pad(&lvl.isel_bg, lvl.source_pads_bg.get(id))
                     || lvl.pips.iter().any(|slot| is_active_pad(&slot.isel, slot.source_pads.get(id)))
+                    || lvl.pst.as_ref().is_some_and(|s| is_active_pad(&s.isel, s.source_pads.get(id)))
             });
         let seen = last_used.entry(id.clone()).or_insert(now);
         if in_use {
@@ -2896,6 +2970,7 @@ fn apply_dve_box(pad: &gst::Pad, box_: &DveBox) {
 /// Eingang öffnet (Mastereben-Routing), sonst schlägt `get_flow_def`
 /// fehl — daher zwei getrennte Ebenen-Durchläufe statt einem.
 struct PartialLevel {
+    pst: Option<(gst::Element, gst::Pad, MxlVideoOutput)>,
     frames: Arc<AtomicU64>,
     isel: gst::Element,
     isel_bg: gst::Element,
@@ -3075,6 +3150,7 @@ fn build(
     //    `source_pads_fg`/`_bg`, die kommen erst danach), NICHT direkt in
     //    `LevelPipeline` — s. `PartialLevel`-Doku.
     let mut partial_levels = Vec::with_capacity(level_count);
+    let mut pst_blacks: Vec<StillFeeder> = Vec::new();
     for level_idx in 0..level_count {
         let isel = isels[level_idx].clone();
         let isel_bg = isel_bgs[level_idx].clone();
@@ -3316,7 +3392,17 @@ fn build(
         mxl_output.set_active(true);
         let flowed = mxl_output.flowed_handle();
 
+        let pst = match config.pst_flow_ids.get(level_idx) {
+            Some(flow_id) => {
+                let (isel, black_pad, output, black) = build_pst_output(&pipeline, context, config, level_idx, flow_id, output_delays[level_idx].clone())?;
+                pst_blacks.push(black);
+                Some((isel, black_pad, output))
+            }
+            None => None,
+        };
+
         partial_levels.push(PartialLevel {
+            pst,
             isel,
             isel_bg,
             pip_parts,
@@ -3344,6 +3430,8 @@ fn build(
     //    Eingang wird übersprungen (`build_one_input` räumt seinen
     //    eigenen Teilbau selbst ab) statt den ganzen Build abzureißen —
     //    s. Funktionsdoku.
+    // Erst jetzt anhängen: `blacks[level]` oben rechnet mit genau einem Eintrag je Ebene.
+    blacks.extend(pst_blacks);
     let mut source_pads_fg: Vec<HashMap<String, gst::Pad>> =
         (0..level_count).map(|_| HashMap::with_capacity(inputs.len())).collect();
     let mut source_pads_bg: Vec<HashMap<String, gst::Pad>> =
@@ -3353,10 +3441,18 @@ fn build(
         (0..level_count * slots).map(|_| HashMap::with_capacity(inputs.len())).collect();
     let mut branches = HashMap::with_capacity(inputs.len());
     let mut warnings = Vec::new();
+    // Die Vorschau-Selektoren werden wie zusätzliche PIP-Selektoren angezapft (hinten angehängt, danach wieder abgetrennt).
+    let pst_isels: Vec<gst::Element> = partial_levels.iter().filter_map(|p| p.pst.as_ref().map(|(i, _, _)| i.clone())).collect();
+    let mut source_pads_pst: Vec<HashMap<String, gst::Pad>> = (0..pst_isels.len()).map(|_| HashMap::new()).collect();
+    let pip_count = isel_pips.len();
+    let isel_taps: Vec<gst::Element> = isel_pips.iter().chain(&pst_isels).cloned().collect();
     for (i, input) in inputs.iter().enumerate() {
         let pad_index = i + 1;
-        match build_one_input(&pipeline, context, &isels, &isel_bgs, &isel_pips, input, pad_index, config.width, config.height, config.hwaccel, true, &config.stills) {
-            Ok((fg_pads, bg_pads, pip_pads, branch)) => {
+        match build_one_input(&pipeline, context, &isels, &isel_bgs, &isel_taps, input, pad_index, config.width, config.height, config.hwaccel, true, &config.stills) {
+            Ok((fg_pads, bg_pads, mut pip_pads, branch)) => {
+                for (level_idx, pad) in pip_pads.split_off(pip_count).into_iter().enumerate() {
+                    source_pads_pst[level_idx].insert(input.sender_id.clone(), pad);
+                }
                 for (level_idx, pad) in pip_pads.into_iter().enumerate() {
                     source_pads_pip[level_idx].insert(input.sender_id.clone(), pad);
                 }
@@ -3425,6 +3521,12 @@ fn build(
             shown: partial.shown,
             isel: partial.isel,
             isel_bg: partial.isel_bg,
+            pst: partial.pst.map(|(isel, black_pad, output)| PstOutput {
+                isel,
+                black_pad,
+                source_pads: source_pads_pst.get_mut(level_idx).map(std::mem::take).unwrap_or_default(),
+                _output: output,
+            }),
             pips: partial
                 .pip_parts
                 .into_iter()
@@ -3487,7 +3589,10 @@ fn add_input_live(
     let pad_index = p.next_pad_index;
     p.next_pad_index += 1;
     let isel_pips: Vec<gst::Element> = p.levels.iter().flat_map(|l| l.pips.iter().map(|s| s.isel.clone())).collect();
-    let (fg_pads, bg_pads, pip_pads, branch) =
+    let pip_count = isel_pips.len();
+    let pst_isels = p.levels.iter().filter_map(|l| l.pst.as_ref().map(|s| s.isel.clone()));
+    let isel_pips: Vec<gst::Element> = isel_pips.into_iter().chain(pst_isels).collect();
+    let (fg_pads, bg_pads, mut pip_pads, branch) =
         build_one_input(&p.pipeline, context, &isels, &isel_bgs, &isel_pips, input, pad_index, width, height, hwaccel, false, stills)?;
     if let Some(feeder) = &branch.feeder {
         feeder.start();
@@ -3512,6 +3617,10 @@ fn add_input_live(
     for (level, (lvl, pad)) in p.levels.iter_mut().zip(bg_pads).enumerate() {
         attach_bg_watch(&pad, level, &input.sender_id);
         lvl.source_pads_bg.insert(input.sender_id.clone(), pad);
+    }
+    let pst_pads = pip_pads.split_off(pip_count);
+    for (pst, pad) in p.levels.iter_mut().filter_map(|l| l.pst.as_mut()).zip(pst_pads) {
+        pst.source_pads.insert(input.sender_id.clone(), pad);
     }
     let mut pip_pads = pip_pads.into_iter();
     for lvl in p.levels.iter_mut() {
@@ -3544,6 +3653,14 @@ fn remove_input_live(p: &mut ActivePipeline, sender_id: &str) {
                 lvl.isel_bg.set_property("active-pad", &lvl.black_pad_bg);
             }
             lvl.isel_bg.release_request_pad(&pad);
+        }
+        if let Some(pst) = lvl.pst.as_mut()
+            && let Some(pad) = pst.source_pads.remove(sender_id)
+        {
+            if is_active_pad(&pst.isel, Some(&pad)) {
+                pst.isel.set_property("active-pad", &pst.black_pad);
+            }
+            pst.isel.release_request_pad(&pad);
         }
         for slot in lvl.pips.iter_mut() {
             if let Some(pad) = slot.source_pads.remove(sender_id) {
@@ -4286,6 +4403,15 @@ pub fn run(
             lp.comp_bg_pad.set_property("alpha", 0.0f64);
             *prog = applied;
             let _ = tx.send(Event::ProgramChanged { level, previous, current: prog.clone() });
+        }
+
+        // Vorschau-Ausgänge folgen dem Preset (auch nach Schnitt, Überblendung, Quellenwechsel und Neuaufbau).
+        if let Some(active) = active.as_ref() {
+            for (level, lvl) in active.levels.iter().enumerate() {
+                if let Some(pst) = &lvl.pst {
+                    switch_isel(&pst.isel, &pst.source_pads, &pst.black_pad, &preset[level]);
+                }
+            }
         }
 
         let wait = if handovers.is_empty() { Duration::from_millis(500) } else { Duration::from_millis(40) };
@@ -5270,6 +5396,7 @@ mod pip_loop_tests {
         Config {
             domain: String::new(),
             flow_ids: vec!["f1".into(), "f2".into()],
+            pst_flow_ids: Vec::new(),
             label: String::new(),
             width: 1280,
             height: 720,

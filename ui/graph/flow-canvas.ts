@@ -274,6 +274,8 @@ interface LayoutBlob {
   folderPositions?: Record<string, Record<string, Point>>;
   showRunningInRoot?: boolean;
   folderSource?: FolderSource;
+  // Zuletzt gewählte Anordnung je Workflow-/Gruppenebene, nach stabilen Schlüsseln (Rolle bzw. Gruppe).
+  levelLayouts?: Record<string, Record<string, Point>>;
   positions: Record<string, Point>;
   groups: GroupTree;
   // Optional (ältere gespeicherte Layouts haben das Feld nicht):
@@ -909,12 +911,16 @@ export class FlowCanvas extends HTMLElement {
         this.#hostZoneWidths = blob.hostZoneWidths ?? {};
         this.#folderPositions = blob.folderPositions ?? {};
         this.#showRunningInRoot = blob.showRunningInRoot === true;
+        this.#levelLayouts = blob.levelLayouts ?? {};
         this.#folderSource = blob.folderSource === "category" ? "category" : "folder";
         if (typeof blob.zoneView === "boolean") {
           this.#hostViewUserSet = true;
           this.#zoneRestorePending = blob.zoneView;
         }
-        if (blob.scope && this.#groupTree.groups[blob.scope]) this.#scope = blob.scope;
+        if (blob.scope && this.#groupTree.groups[blob.scope]) {
+          this.#scope = blob.scope;
+          this.#levelReady = `g:${blob.scope}`;
+        }
         // Gespeicherte Layouts von vor diesem Fix (2026-07-12) haben kein
         // `viewport`-Feld — dann auf den Kachel-Bestand zentrieren statt
         // stur auf IDENTITY_VIEWPORT zurückzufallen (Nutzerfund: nach
@@ -979,7 +985,55 @@ export class FlowCanvas extends HTMLElement {
     }
   }
 
+  // Anordnung je Ebene: beim ersten Betreten „Optimal anordnen“, danach so wie beim Verlassen. Eigene Schlüssel, weil ein
+  // neu gestarteter Workflow neue Node-IDs (also neue Kachel-IDs) bekommt, die Rollennamen aber bleiben.
+  #levelLayouts: Record<string, Record<string, Point>> = {};
+  #levelReady: string | null = null;
+
+  #levelKey(): string | null {
+    if (this.#workflowEditId) return `w:${this.#workflowEditId}:${this.#wfScope ?? ""}`;
+    return this.#scope === null ? null : `g:${this.#scope}`;
+  }
+
+  #stableTileKeys(tileIds: string[]): Map<string, string> {
+    const wf = this.#workflows.find((w) => w.id === this.#workflowEditId);
+    const roles = new Map<string, string>();
+    for (const r of wf?.definition.roles ?? []) roles.set(pausedPlaceholderId(wf!.id, r.name), r.name);
+    for (const [name, rt] of Object.entries(wf?.runtime ?? {})) if (rt.nodeId) roles.set(rt.nodeId, name);
+    return new Map(tileIds.map((id) => [id, roles.get(id) ?? id]));
+  }
+
+  #rememberLevel() {
+    const key = this.#levelKey();
+    if (key === null || key !== this.#levelReady) return;
+    const keys = this.#stableTileKeys(this.#workflowLevelTileIds());
+    if (keys.size === 0) return;
+    const saved: Record<string, Point> = {};
+    for (const [id, stable] of keys) if (this.#positions[id]) saved[stable] = { ...this.#positions[id] };
+    this.#levelLayouts[key] = saved;
+  }
+
+  // Nach dem Zeichnen einer betretenen Ebene aufrufen.
+  #openLevel() {
+    const key = this.#levelKey();
+    const ids = this.#workflowLevelTileIds();
+    if (key === null || ids.length === 0) return;
+    const saved = this.#levelLayouts[key];
+    if (!saved) {
+      this.#levelReady = key;
+      this.#autoArrange();
+      return;
+    }
+    for (const [id, stable] of this.#stableTileKeys(ids)) if (saved[stable]) this.#positions[id] = { ...saved[stable] };
+    this.#levelReady = key;
+    this.#viewport = this.#fitViewportToIds(ids.filter((id) => !!this.#positions[id]));
+    this.#applyViewportTransform();
+    this.#render();
+    this.#saveLayout();
+  }
+
   async #saveLayout() {
+    this.#rememberLevel();
     // Im geöffneten Ordner gilt fürs Speichern der Root-Stand; der Ordner-Stand kommt in folderPositions.
     const stash = this.#folderStash;
     let folderLive: { positions: Record<string, Point>; viewport: Viewport; hostViewEnabled: boolean } | null = null;
@@ -1018,6 +1072,7 @@ export class FlowCanvas extends HTMLElement {
       this.#hostViewPositions = syncedHostViewPositions;
     }
     const blob: LayoutBlob = {
+      levelLayouts: this.#levelLayouts,
       positions: positionsToPersist,
       groups: this.#groupTree,
       // Gespeichert wird der Ausschnitt des Plans, nicht der des gerade geöffneten Workflows (Neuladen zeigte sonst Leere).
@@ -1220,7 +1275,7 @@ export class FlowCanvas extends HTMLElement {
     breadcrumb.style.cssText =
       "position:absolute;top:0;left:var(--omp-palette-w);right:0;padding:var(--omp-space-2) var(--omp-space-3);" +
       "background:rgba(15,21,34,0.88);backdrop-filter:blur(6px);color:var(--omp-text);font-family:var(--omp-font);font-size:var(--omp-font-size-sm);" +
-      "display:flex;gap:var(--omp-space-2);align-items:center;z-index:10;border-bottom:1px solid var(--omp-border);";
+      "display:flex;flex-wrap:wrap;gap:var(--omp-space-2);align-items:center;z-index:10;border-bottom:1px solid var(--omp-border);";
 
     const panel = document.createElement("div");
     panel.setAttribute("data-role", "parameter-panel");
@@ -2317,6 +2372,8 @@ export class FlowCanvas extends HTMLElement {
       this.#showToast(tt("flow.ea2b0e", { p0: wf.name, p1: wf.status }));
       return;
     }
+    this.#rememberLevel();
+    this.#levelReady = null;
     this.#viewportBeforeEdit ??= { ...this.#viewport };
     this.#workflowEditId = workflowId;
     this.#resetWorkflowGroups();
@@ -2336,22 +2393,13 @@ export class FlowCanvas extends HTMLElement {
     this.#workflowEditDraft = this.#isIdleWorkflow(wf) ? structuredClone(wf.definition) : null;
     this.#assignMissingPositions();
     this.#render();
-    // Die Kacheln des Workflows stehen auf gemerkten Plätzen, die zum Ausschnitt des Root-Plans gehören und oft außerhalb
-    // des Bildes liegen: beim Betreten auf sie einpassen (auch die Schaltfläche „Alle einpassen“ geht von dieser Menge aus).
-    this.#fitToWorkflowTiles(wf);
-  }
-
-  #fitToWorkflowTiles(wf: WorkflowSummary) {
-    // Gezeichnet ist die oberste Ebene des Workflows (Rollen/Nodes und Gruppen).
-    const ids = this.#workflowEditId === wf.id ? this.#workflowLevelTileIds().filter((id) => !!this.#positions[id]) : [];
-    if (ids.length === 0) return;
-    this.#viewport = this.#fitViewportToIds(ids);
-    this.#applyViewportTransform();
-    this.#saveLayout();
+    this.#openLevel();
   }
 
   async #exitWorkflowEditScope() {
     if (!(await this.#confirmDiscardDraft())) return;
+    this.#rememberLevel();
+    this.#levelReady = null;
     this.#workflowEditId = null;
     this.#workflowEditDraft = null;
     this.#workflowScopeExtraNodeIds = new Set();
@@ -4191,6 +4239,16 @@ export class FlowCanvas extends HTMLElement {
       }
     }
 
+    // Die Ansicht-Umschalter gehören zusammen: beim Umbruch der Leiste wandern sie gemeinsam in die nächste Zeile.
+    const views = [...this.#breadcrumbBar.querySelectorAll(':scope > [data-role="folder-show-running"], :scope > [data-role$="-view-toggle"]')];
+    if (views.length > 1) {
+      const together = document.createElement("span");
+      together.setAttribute("data-role", "view-toggles");
+      together.style.cssText = "display:flex;gap:var(--omp-space-2);flex-shrink:0;";
+      views[0].before(together);
+      together.append(...views);
+    }
+
     if (this.#scope !== null) {
       const dissolveBtn = document.createElement("button");
       dissolveBtn.textContent = tt("flow.5c618d");
@@ -4840,15 +4898,13 @@ export class FlowCanvas extends HTMLElement {
   }
 
   #enterWorkflowGroup(groupId: string | null) {
+    this.#rememberLevel();
+    this.#levelReady = null;
     this.#wfScope = groupId;
     this.#selectedIds = new Set();
     this.#selectedEdgeId = null;
     this.#render();
-    const ids = this.#workflowLevelTileIds().filter((id) => !!this.#positions[id]);
-    if (ids.length === 0) return;
-    this.#viewport = this.#fitViewportToIds(ids);
-    this.#applyViewportTransform();
-    this.#saveLayout();
+    this.#openLevel();
   }
 
   async #groupWorkflowSelection() {
@@ -4925,12 +4981,16 @@ export class FlowCanvas extends HTMLElement {
   }
 
   #enterScope(groupId: string | null) {
+    this.#rememberLevel();
+    this.#levelReady = null;
     this.#leaveFolder(false);
     this.#scope = groupId;
     this.#selectedIds = new Set();
     this.#selectedEdgeId = null;
     this.#assignMissingPositions();
     this.#render();
+    // Gruppen: angeordnet bzw. wiederhergestellt; der oberste Plan behält seine von Hand gewählte Ordnung.
+    this.#openLevel();
     this.#saveLayout();
   }
 

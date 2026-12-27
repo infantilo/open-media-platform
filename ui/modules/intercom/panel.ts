@@ -7,12 +7,13 @@
 import { guardedFrame } from "../../kit/guarded-frame.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
 import { type DeckIO, intercomAdapter } from "./deck/adapter.ts";
+import { commentaryHref } from "./intercom-logic.ts";
 import type { Cmd, DeckState } from "./deck/logic.ts";
 
 const L = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
 const D = {
-  de: { pick: "Sprechstelle", newTab: "In neuem Tab öffnen", none: "Für Sie ist keine Sprechstelle eingerichtet (Administration → Produktion → Intercom).", err: "Sprechstellen laden fehlgeschlagen", cert: "Zeigt das Panel nichts an: einmal „In neuem Tab öffnen“ und das Zertifikat bestätigen.", online: "online", noService: "Kein Intercom-Dienst gefunden." },
-  en: { pick: "Station", newTab: "Open in new tab", none: "No station is set up for you (Administration → Production → Intercom).", err: "Loading stations failed", cert: "If the panel shows nothing: open it once in a new tab and accept the certificate.", online: "online", noService: "No intercom service found." },
+  de: { pick: "Sprechstelle", newTab: "In neuem Tab öffnen", none: "Für Sie ist keine Sprechstelle eingerichtet (Administration → Produktion → Intercom).", err: "Sprechstellen laden fehlgeschlagen", cert: "Zeigt das Panel nichts an: einmal „In neuem Tab öffnen“ und das Zertifikat bestätigen.", online: "online", noService: "Kein Intercom-Dienst gefunden.", commentary: "Kommentarplatz öffnen", commentaryName: "Kommentarplatz", commentaryInsecure: "Eingebettet geht das nur, wenn diese Oberfläche über HTTPS oder localhost geöffnet ist (Mikrofon)." },
+  en: { pick: "Station", newTab: "Open in new tab", none: "No station is set up for you (Administration → Production → Intercom).", err: "Loading stations failed", cert: "If the panel shows nothing: open it once in a new tab and accept the certificate.", online: "online", noService: "No intercom service found.", commentary: "Open commentary position", commentaryName: "Commentary position", commentaryInsecure: "Embedding needs this UI to be opened over HTTPS or localhost (microphone)." },
 }[L];
 
 interface RoleRoute {
@@ -61,6 +62,7 @@ class OmpIntercomPanel extends HTMLElement {
   deckParty: number | null = null; // der Stream-Deck-Adapter liest die eigene Sprechstelle von hier
   #svc: Service | null = null;
   #panels: PanelEntry[] = [];
+  #commentary: { name: string; url: string }[] = [];
   #current = 0;
   #timer: number | undefined;
   #error = "";
@@ -106,7 +108,9 @@ class OmpIntercomPanel extends HTMLElement {
       if (!this.#svc) throw new Error(D.noService);
       const r = await call(this.#svc, "panels");
       if (!r.ok) throw new Error(String(r.status));
-      this.#panels = ((await r.json()) as { panels?: PanelEntry[] }).panels ?? [];
+      const body = (await r.json()) as { panels?: PanelEntry[]; commentary?: { name: string; url: string }[] };
+      this.#panels = body.panels ?? [];
+      this.#commentary = body.commentary ?? [];
       this.#error = "";
     } catch (e) {
       this.#error = `${D.err} (${(e as Error).message})`;
@@ -115,7 +119,9 @@ class OmpIntercomPanel extends HTMLElement {
     try {
       saved = Number(sessionStorage.getItem("omp-intercom-party") ?? "");
     } catch { /* egal */ }
-    const idx = this.#panels.findIndex((p) => p.party_id === saved);
+    // Kommentarplätze stehen (in sicherem Kontext) vorne; ohne gemerkte Sprechstelle ist der erste Eintrag gewählt.
+    const ids = [...(window.isSecureContext ? this.#commentary.map((_, i) => -1 - i) : []), ...this.#panels.map((p) => p.party_id)];
+    const idx = ids.indexOf(saved);
     this.#current = idx >= 0 ? idx : 0;
     this.#render();
   }
@@ -139,7 +145,30 @@ class OmpIntercomPanel extends HTMLElement {
       e.textContent = this.#error;
       this.append(e);
     }
-    if (!this.#panels.length) {
+    // Kommentarplätze der angemeldeten Person: eingebettet als erste Auswahl. Das Mikrofon gibt der Browser nur in einem
+    // sicheren Kontext frei (HTTPS oder localhost, auch für das umgebende Fenster) — sonst bleibt der Weg in den neuen Tab.
+    const entries: PanelEntry[] = [...this.#panels];
+    if (window.isSecureContext) {
+      entries.unshift(...this.#commentary.map((c, i) => ({ party_id: -1 - i, name: `${D.commentaryName}: ${c.name}`, url: commentaryHref(`https://${location.host}`, c.url) })));
+    } else {
+      for (const c of this.#commentary) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;";
+        const a = document.createElement("a");
+        a.href = commentaryHref(`https://${location.host}`, c.url);
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.dataset.role = "commentary-open";
+        a.textContent = `${D.commentary}: ${c.name}`;
+        a.style.cssText = "display:inline-block;padding:10px 16px;font-weight:700;text-decoration:none;color:#fff;background:#1565c0;";
+        const hint = document.createElement("span");
+        hint.style.cssText = "opacity:.6;font-size:11px;";
+        hint.textContent = `${D.commentaryInsecure} ${D.cert}`;
+        row.append(a, hint);
+        this.append(row);
+      }
+    }
+    if (!entries.length) {
       this.deckParty = null;
       if (!this.#error) {
         const n = document.createElement("div");
@@ -149,20 +178,21 @@ class OmpIntercomPanel extends HTMLElement {
       }
       return;
     }
-    const p = this.#panels[Math.min(this.#current, this.#panels.length - 1)];
-    this.deckParty = p.party_id;
+    const p = entries[Math.min(this.#current, entries.length - 1)];
+    const seat = p.party_id < 0;
+    this.deckParty = seat ? null : p.party_id;
     const bar = document.createElement("div");
     bar.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;";
-    if (this.#panels.length > 1) {
+    if (entries.length > 1) {
       const lab = document.createElement("span");
       lab.textContent = D.pick;
       const sel = document.createElement("select");
-      this.#panels.forEach((x, i) => sel.add(new Option(x.name, String(i))));
+      entries.forEach((x, i) => sel.add(new Option(x.name, String(i))));
       sel.value = String(this.#current);
       sel.onchange = () => {
         this.#current = Number(sel.value);
         try {
-          sessionStorage.setItem("omp-intercom-party", String(this.#panels[this.#current].party_id));
+          sessionStorage.setItem("omp-intercom-party", String(entries[this.#current].party_id));
         } catch { /* egal */ }
         this.#render();
       };
@@ -186,8 +216,8 @@ class OmpIntercomPanel extends HTMLElement {
     bar.append(a, st, hint);
     const f = guardedFrame(p.url, {
       title: p.name,
-      allow: "microphone; autoplay",
-      css: "width:100%;max-width:980px;height:calc(100vh - 60px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);",
+      allow: "microphone; autoplay; fullscreen",
+      css: "box-sizing:border-box;width:100%;max-width:" + (seat ? "1600px" : "980px") + ";height:calc(100vh - 60px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);",
     });
     this.append(bar, f);
     void this.#status();

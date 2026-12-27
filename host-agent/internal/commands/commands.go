@@ -94,6 +94,8 @@ var allowedExtraEnvKeys = map[string]bool{
 	// Die Programm-/Rollenformate setzen zusätzlich zur Auflösung die Bildrate (workflows/formats.go
 	// formatExtraEnv): ohne diese beiden Schlüssel lehnte der Agent jeden Remote-Start eines Workflows
 	// mit Format ab ("extraEnv key OMP_FRAMERATE_DEN not allowed"). OMP_ME_LEVELS: Role.MixerLevels.
+	"OMP_MIXER_PST_OUTPUT":   true,
+	"OMP_HTTPS_PORT":         true,
 	"OMP_DEINTERLACE_METHOD": true, // Role.Env (workflows/formats.go allowedRoleEnv)
 	"OMP_FRAMERATE_NUM":      true,
 	"OMP_FRAMERATE_DEN":      true,

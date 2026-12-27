@@ -149,6 +149,10 @@ var allowedRoleEnv = map[string][]string{
 	// Eigene GStreamer-Pipeline (Kapitel 110): Kennung der Vorlage (kein Pfad) und Startwerte; der Node prüft beides.
 	"OMP_GST_TEMPLATE": nil,
 	"OMP_GST_PARAMS":   nil,
+	// Bildmischer: eigener Vorschau-Ausgang (PST).
+	"OMP_MIXER_PST_OUTPUT": {"0", "1"},
+	// Zweites Monitor-Gateway eines Workflows (z. B. Vorschaubild des Kommentators): fester, firewall-fähiger HTTPS-Port.
+	"OMP_HTTPS_PORT": {"9446", "9447", "9448"},
 }
 
 // validateRoleEnv prüft Role.Env gegen die Allowlist.

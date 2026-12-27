@@ -65,7 +65,7 @@ export interface Guest {
   routes: Route[];
   /** Ton-Gast (RC3): Programmeingang (N-1 rein) und Mix-Ausgang (Mikrofon raus) des Intercom-Dienstes. */
   measured?: { picture_ms: number; audio_rtt_ms: number } | null;
-  audio?: { ret_channel?: number; mic_channel?: number; ret_in: number; mic_out: number; commentary_ms?: number; picture?: { node?: string; token: string } };
+  audio?: { ret_channel?: number; mic_channel?: number; ret_in: number; mic_out: number; commentary_ms?: number; picture?: { node?: string; token: string }; preview?: { node?: string; token: string } };
 }
 export interface Config {
   channels: Channel[];
@@ -84,6 +84,22 @@ export function reachableFrom(base: string, target: string): string {
     return t.origin;
   } catch {
     return target;
+  }
+}
+
+/** Link eines Kommentarplatzes, wie ihn dieser Browser erreicht: auch die Bild-Adressen im Fragment bekommen notfalls den
+ * Rechnernamen der Seite (Knopf „Kommentarplatz öffnen“). */
+export function commentaryHref(base: string, url: string): string {
+  try {
+    const u = new URL(url);
+    const hash = new URLSearchParams(u.hash.slice(1));
+    for (const key of ["pic", "pic2"]) {
+      const v = hash.get(key);
+      if (v) hash.set(key, reachableFrom(base, v));
+    }
+    return `${reachableFrom(base, url)}${u.pathname}#${hash}`;
+  } catch {
+    return url;
   }
 }
 

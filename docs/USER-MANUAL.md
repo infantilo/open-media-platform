@@ -299,7 +299,9 @@ with the instance.
 view each zone places the connected tiles side by side in flow direction (sources left) and the unconnected ones
 below as a grid (up to four columns, the zone is widened if needed); a zone with many workflows is widened so that its
 "Workflows" area becomes several columns wide. Widening a zone by hand gives the same columns. "Arrange optimally"
-replaces the earlier buttons "Auto-arrange" and "Close gaps" — a manually chosen order is determined anew.
+replaces the earlier buttons "Auto-arrange" and "Close gaps" — a manually chosen order is determined anew. **The first time you
+open a workflow or a group, "Arrange optimally" runs automatically**; afterwards the level appears as you left it (also after
+stopping and restarting the workflow).
 
 **Folders for workflows.** To keep the root readable with many workflows:
 
@@ -3188,46 +3190,55 @@ start environment `OMP_WEBRTC_PUBLIC_IP` and `OMP_WEBRTC_ICE_PORTS`.
 A commentator or presenter sits at home or at the venue, sees and hears the programme and speaks to it. All they need is a
 browser, a link and preferably a wired headset.
 
-![Commentary position in the browser: programme picture, microphone state, cough button, calibration and figures](screenshots/kommentatorplatz.png)
+![Commentary position in the browser: programme picture, preview, mute and cough buttons, microphones, intercom and figures](screenshots/kommentatorplatz.png)
 
 **Requirements:** a running **Intercom**, for the picture a **WebRTC Gateway (monitor)**, both with HTTPS (set in the
 catalogue). External guests need a **trusted certificate** (see installation, 4a): a self-signed warning would have to be
 accepted for two ports, and the picture then fails without asking.
 
-**The "Kommentarplatz" workflow** (Workflows → Kommentarplatz; in a new installation create it via **Templates…**) brings
-all nodes and the fixed connections:
+**The "Kommentarplatz" workflow is supplied with the product:** *Workflows → Templates… → commentary position → Use*, then
+import. It brings all nodes and connections, including the commentator's sound:
 
 | Role | Task | already connected |
 |---|---|---|
-| Programm | test source standing in for the real programme (picture and sound) | → Programmverzoegerung, → Kommentator-Bild |
+| Kamera 1, Kamera 2 | test sources | (selectable in the video mixer) |
+| Bildmischer | Video Mixer M/E with a **preview output (PST)** | PGM → Programmverzoegerung, → Kommentator-Bild; PST → Kommentator-Vorschau |
+| Programmton | test tone standing in for programme and return sound from the control room | (channel open in Regieton) |
+| Regieton | audio mixer for everything the commentator should hear, **without** the commentary (their N-1) | → Programmverzoegerung, → Intercom "Programm 1" |
 | Programmverzoegerung | A/V delay: delays the programme on air | → Sendebild |
-| Kommentator-Bild | monitor gateway, picture to the commentator (not delayed) | |
+| Endmischung | audio mixer: "Programmverzoegerung" and "Intercom" open, all other channels muted | |
+| Kommentator-Bild | monitor gateway, PGM to the commentator (not delayed), HTTPS 9444 | |
+| Kommentator-Vorschau | monitor gateway, PST to the commentator, HTTPS 9446 | |
 | Intercom | sound in both directions, administration of the position | |
-| Endmischung | audio mixer for programme and commentary | |
 | Sendebild | viewer for checking | |
 
 #### Set up once
 
-1. *Workflows → Kommentarplatz → Start*. Wait until all tiles run.
+1. *Workflows → Kommentarplatz → Start*. Wait until all tiles run. In the **video mixer** put one camera on air and one on
+   preview (PGM is black at the very first start; afterwards the choice survives stop/start).
 2. *Administration → Production → Intercom → Guests*. Enter **name** and **validity in minutes** at the top (the validity
    must cover the whole programme including preparation).
 3. Section **Commentary position**:
    * **Programme picture from:** "Kommentator-Bild".
+   * **Preview picture (PST) from:** "Kommentator-Vorschau" (or "no picture").
+   * **For user (optional):** a login name. After logging in, that person finds **"Open commentary position"** in their
+     **Intercom** (needs the right "Use intercom" and the operate right on the workflow node "Intercom"); no link needed. The
+     page opens in a new tab because the browser only grants the microphone over HTTPS.
    * **Buffer in the node:** 20 ms (40 ms if you hear crackles or drop-outs).
    * **May talk into the headphones:** the control-room parties (the programme is ducked meanwhile).
-   * **Talk channels:** e.g. "Regie"; the commentator gets a hold button for it.
+   * **Talk channels:** all preselected; the commentator gets a hold button per channel.
 4. **Create commentary position.** The link is on the clipboard. The guest's row offers **Copy link**, **QR code** and
    **Revoke** and shows the numbers of the programme input and the microphone output.
-5. In the **flow editor**, draw the two connections that only exist once the position does:
-   * "Programm" **sound** → "Intercom" **Programm _n_** (number from step 4): what the commentator hears.
-   * In the audio mixer "Endmischung" use **+ Channel** with source "Intercom Mix _n_": the commentator's microphone.
-6. In the audio mixer open the channel of **Programmverzoegerung**. Keep the channel "Programm" (not delayed) **closed**,
-   otherwise the programme is heard twice. The mixer sum is the sound on air.
+
+The **first** commentary position gets "Programm 1" and "Intercom Mix 1" and is therefore fully wired. For further positions
+(number from step 4) patch the programme sound to "Programm _n_" in the flow editor and add "Intercom Mix _n_" in the audio
+mixer with **+ Channel**.
 
 #### Before every programme
 
 1. The commentator opens the link (Chrome, Edge, Firefox or Safari), plugs in a **wired headset**, allows the microphone and
-   presses **Take the position**. "Sound: connected" and "Picture: connected" must show at the top.
+   presses **Take the position**. "Sound: connected" and "Picture: connected" must show at the top. Under **Microphones**
+   choose the right one (built-in or USB), and a second one if needed (own level and mute).
 2. Sound check: level in the audio mixer, a call from the control room in the headphones.
 3. The commentator presses **Calibrate** (stay quiet for about 15 seconds; test tones are heard).
 4. The guest now shows "Measured: …" in the administration: choose node **Programmverzoegerung** and **Apply**.
@@ -3235,20 +3246,25 @@ all nodes and the fixed connections:
 
 #### During and after the programme
 
-* **Cough** (hold, or space bar) mutes the microphone; the **hold button** of a talk channel talks to the control room
+* **Mute microphone** (key **M**) stays muted, **Cough** (hold, or space bar) mutes only while held; the **hold button** of a talk channel talks to the control room
   instead of on air.
 * If picture or sound stops: reload the page and **Take the position**. The link stays valid.
 * Afterwards **Revoke** the guest and stop the workflow.
 
-For the real programme, do not use the role "Programm"; patch picture and sound of the video mixer or the control-room sum to
-the same inputs. Always take the sound for the commentator **without their own voice**.
+**Return sound:** everything the commentator should hear (programme sound, playback, other guests) belongs as a channel into
+**Regieton**. It must not contain the commentary itself and has to be taken before the delay, otherwise the commentator hears
+the programme later than they see the picture.
+
+For a real programme replace the test sources with the real cameras and audio sources (or connect your existing video mixer
+to both gateways). Always take the sound for the commentator **without their own voice**.
 
 #### If something does not work
 
 | What you see | Cause and remedy |
 |---|---|
 | Page does not load | address in the link not reachable from the guest, TCP 9445 blocked |
-| Sound works, no picture | certificate of the picture port (9444) not trusted or port blocked; nothing patched to the monitor gateway |
+| Sound works, no picture | certificate of the picture ports (9444, preview 9446) not trusted or port blocked; nothing patched to the monitor gateway |
+| PGM black | nothing is on air in the video mixer |
 | "Access invalid or expired" | validity over or revoked: create a new position |
 | Connects, but no sound or picture | UDP blocked: open `OMP_WEBRTC_ICE_PORTS` or set up TURN |
 | Commentator hears their own voice | it is in the programme sound they get, or they listen on loudspeakers (tick the box, better use a headset) |
@@ -3256,8 +3272,13 @@ the same inputs. Always take the sound for the commentator **without their own v
 
 **Revoke** ends sound and picture at once (guest and picture invitation). Both also end when the validity runs out.
 
-**The page:** "Take the position" opens microphone and talk path. **Cough** (hold, or space bar) mutes the microphone while
-held. Echo cancellation and noise suppression are off (shorter delay, natural sound); tick the box when listening on
+**The page:** programme picture (PGM) at the top, preview (PST) below it if chosen. "Take the position" opens microphone and
+talk path. **Mute microphone** (key M) stays muted, **Cough** (hold, or space bar) while held; both act in the intercom
+service and therefore also on air. Under **Microphones** choose one or two devices (the browser remembers them), each with
+its own mute, with two microphones also a level. Under **Intercom** one hold button per talk channel. With **two microphones** each has its own cough key
+("Cough mic 1/2"): only that microphone is silent while held; the space bar coughs both.
+**My own voice** (below the microphones, zero at first) mixes your
+microphone into the headphones right in the browser, without the network; follows mute and cough, off on loudspeakers. Echo cancellation and noise suppression are off (shorter delay, natural sound); tick the box when listening on
 loudspeakers. Tap the picture for full screen. Below: round trip, buffers, lost packets and whether the connection is direct
 or relayed.
 

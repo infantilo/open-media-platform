@@ -172,6 +172,10 @@ pub struct Seat {
     /// Teilnehmer, die per IFB in den Kopfhörer sprechen dürfen.
     pub directors: Vec<u32>,
     pub picture: Option<Picture>,
+    /// Zweites Bild (Vorschau/PST), eigenes Gateway mit eigener Einladung.
+    pub preview: Option<Picture>,
+    /// Anmeldename, dem dieser Platz gehört: nur diese Person sieht „Kommentarplatz öffnen“. Leer: nur per Link.
+    pub user: String,
 }
 
 /// Verdrahtung eines Ton-Gasts: Rückweg (N-1 vom Mischer → Gast) und Mikrofon (Gast → Mischerkanal).
@@ -192,6 +196,11 @@ pub struct GuestAudio {
     /// das nur in den Link durch (und zurück an die Verwaltung, die die Einladung beim Sperren widerruft).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<Picture>,
+    /// Zweites Bild (Vorschau/PST), wie `picture`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<Picture>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -564,6 +573,7 @@ impl Config {
             g.token.clear();
             if let Some(a) = &mut g.audio {
                 a.picture = None;
+                a.preview = None;
             }
         }
         out
@@ -901,8 +911,8 @@ impl Admin {
             return Err(AdminError::Invalid(vec!["Keine freien Kanal-/Teilnehmer-IDs mehr".into()]));
         }
         let commentary_ms = seat.map_or(0, |s| s.latency_ms.clamp(10, 80));
-        let a = GuestAudio { ret_channel: ch_next, mic_channel: ch_next + 1, prog_party: party_next, ret_in, port_party: party_next + 1, mic_out, commentary_ms, picture: seat.and_then(|s| s.picture.clone()) };
-        if let Some(p) = &a.picture {
+        let a = GuestAudio { ret_channel: ch_next, mic_channel: ch_next + 1, prog_party: party_next, ret_in, port_party: party_next + 1, mic_out, commentary_ms, picture: seat.and_then(|s| s.picture.clone()), preview: seat.and_then(|s| s.preview.clone()), user: seat.map(|s| s.user.trim().to_string()).unwrap_or_default() };
+        for p in a.picture.iter().chain(&a.preview) {
             let plain = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-');
             if !(p.url.starts_with("http://") || p.url.starts_with("https://")) || !plain(&p.token) {
                 return Err(AdminError::Invalid(vec!["Bildzugang braucht eine http(s)-Adresse und eine Einladung".into()]));
@@ -1386,7 +1396,7 @@ mod tests {
         let director = a.cfg.parties[0].id;
         let talk = a.cfg.channels[0].id;
         let picture = Some(Picture { url: "https://bild:9444".into(), token: "ab-1".into(), node: "n".into() });
-        let seat = Seat { latency_ms: 20, channels: vec![talk], directors: vec![director], picture };
+        let seat = Seat { latency_ms: 20, channels: vec![talk], directors: vec![director], picture, preview: None, user: String::new() };
         let bad = Some(Picture { url: "javascript:x".into(), token: "a".into(), node: String::new() });
         assert!(a.create_voice_guest("anna", "Y", 60, 1_000, Some(&Seat { picture: bad, ..seat.clone() })).is_err());
         let (g, _) = a.create_voice_guest("anna", "Kommentar", 60, 1_000, Some(&seat)).unwrap();

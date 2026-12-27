@@ -221,6 +221,16 @@ try {
   await sleep(2000);
   check(await tab.evaluate('window.__kom.stats.frames') > before, 'Abmelden der anderen stört das Bild nicht');
 
+  // Gehen ALLE Zuschauer, muss der nächste trotzdem wieder ein Bild bekommen (früher hielt der Abbau die Videoquelle an).
+  await fetch(`${mon.base}/invites?token=${inv.token}&disconnect=true`, { method: 'DELETE', headers: mon.nt });
+  await sleep(2000);
+  for (let n = 1; n <= 2; n++) {
+    const v = await tab.evaluate(viewer.replace(inv.token, other.token));
+    check(v.n > 0, `nach dem Abmelden aller Zuschauer bekommt ein neuer ein Bild (${n}. Mal, ${JSON.stringify(v)})`);
+    await tab.evaluate(`Promise.all(window.__views.splice(0).filter(x => x.p.connectionState !== 'closed').map(x => fetch(x.url, { method: 'DELETE', headers: { authorization: 'Bearer ${other.token}' } }).then(() => x.p.close())))`);
+    await sleep(1500);
+  }
+
   // Bildausfall trennt den Ton nicht.
   await api('DELETE', '/instances/' + mon.id); made.splice(made.indexOf(mon.id), 1);
   await sleep(8000);

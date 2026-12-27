@@ -464,12 +464,15 @@ impl Monitor {
     // ---- WHEP-Sitzung -------------------------------------------------
 
     fn close(&self, session: Session) {
+        // Reihenfolge zwingend: ZUERST vom `tee` abhängen. Stoppt man die Kette, solange sie noch hängt, liefert ihr Eingang
+        // „flushing“, der `tee` reicht das nach oben weiter und die Videoquelle hält für immer an (danach bekam kein
+        // Zuschauer mehr ein Bild). Abgehängte Pads ignoriert der `tee`.
+        for (tee, pad) in &session.tee_pads {
+            tee.release_request_pad(pad);
+        }
         let _ = session.webrtcbin.set_state(gst::State::Null);
         for el in &session.elements {
             let _ = el.set_state(gst::State::Null);
-        }
-        for (tee, pad) in &session.tee_pads {
-            tee.release_request_pad(pad);
         }
         for el in &session.elements {
             let _ = self.pipeline.remove(el);
@@ -485,10 +488,11 @@ impl Monitor {
             return;
         }
         let Some(shared) = slot.take() else { return };
+        // Erst abhängen, dann stoppen (s. `close`).
+        self.video_tee.release_request_pad(&shared.source_pad);
         for el in &shared.elements {
             let _ = el.set_state(gst::State::Null);
         }
-        self.video_tee.release_request_pad(&shared.source_pad);
         for el in &shared.elements {
             let _ = self.pipeline.remove(el);
         }

@@ -3,7 +3,7 @@
   "name": "Kommentarplatz",
   "definition": {
     "title": "Kommentarplatz",
-    "description": "Kommentar von außen im Browser: Der Kommentator sieht das Programmbild unverzögert (Monitor-Gateway) und spricht über das Intercom; „Programmverzoegerung“ (A/V Delay) gleicht Bild und Ton auf Sendung aus, „Endmischung“ mischt beides. Danach den Kommentarplatz unter Verwaltung → Produktion → Intercom → Gäste anlegen (Benutzerhandbuch, „Kommentarplatz“). „Programm“ ist eine Testquelle und wird durch das echte Programm ersetzt.",
+    "description": "Kommentar von außen im Browser: Programmbild und Vorschau (PST) an den Kommentator, Intercom, Regieton (Programm- und Retourtöne ohne Kommentar, das N-1 für den Kopfhörer), Programmverzögerung und Endmischung. Kommentatorton ist fertig verdrahtet (erster Kommentarplatz = „Intercom Mix 1“ und „Programm 1“). Danach den Platz unter Verwaltung → Produktion → Intercom → Gäste anlegen (Benutzerhandbuch, „Kommentarplatz“). „Kamera 1/2“ sind Testquellen.",
     "category": "regieplatz",
     "tags": [
       "kommentar",
@@ -11,8 +11,30 @@
     ],
     "roles": [
       {
-        "name": "Programm",
+        "name": "Kamera 1",
         "nodeType": "omp-source"
+      },
+      {
+        "name": "Kamera 2",
+        "nodeType": "omp-source"
+      },
+      {
+        "name": "Bildmischer",
+        "nodeType": "omp-video-mixer-me",
+        "env": {
+          "OMP_MIXER_PST_OUTPUT": "1"
+        }
+      },
+      {
+        "name": "Programmton",
+        "nodeType": "omp-source"
+      },
+      {
+        "name": "Regieton",
+        "nodeType": "omp-audio-mixer",
+        "env": {
+          "OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES": "Programmton"
+        }
       },
       {
         "name": "Programmverzoegerung",
@@ -20,11 +42,21 @@
       },
       {
         "name": "Endmischung",
-        "nodeType": "omp-audio-mixer"
+        "nodeType": "omp-audio-mixer",
+        "env": {
+          "OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES": "Programmverzoegerung,Intercom"
+        }
       },
       {
         "name": "Kommentator-Bild",
         "nodeType": "omp-webrtc-gateway-monitor"
+      },
+      {
+        "name": "Kommentator-Vorschau",
+        "nodeType": "omp-webrtc-gateway-monitor",
+        "env": {
+          "OMP_HTTPS_PORT": "9446"
+        }
       },
       {
         "name": "Intercom",
@@ -37,29 +69,44 @@
     ],
     "connections": [
       {
-        "fromRole": "Programm",
-        "fromSender": "Programm Sender 1",
+        "fromRole": "Bildmischer",
+        "fromSender": "PGM",
         "toRole": "Programmverzoegerung",
         "toReceiver": "Programmverzoegerung Receiver 1"
       },
       {
-        "fromRole": "Programm",
-        "fromSender": "Programm Sender 2",
-        "toRole": "Programmverzoegerung",
-        "toReceiver": "Programmverzoegerung Receiver 2"
-      },
-      {
-        "fromRole": "Programm",
-        "fromSender": "Programm Sender 1",
+        "fromRole": "Bildmischer",
+        "fromSender": "PGM",
         "toRole": "Kommentator-Bild",
         "toReceiver": "Kommentator-Bild Receiver 1"
+      },
+      {
+        "fromRole": "Bildmischer",
+        "fromSender": "PST",
+        "toRole": "Kommentator-Vorschau",
+        "toReceiver": "Kommentator-Vorschau Receiver 1"
       },
       {
         "fromRole": "Programmverzoegerung",
         "fromSender": "Programmverzoegerung Sender 1",
         "toRole": "Sendebild",
         "toReceiver": "Sendebild Receiver 1"
+      },
+      {
+        "fromRole": "Regieton",
+        "fromSender": "Regieton Sender 1",
+        "toRole": "Programmverzoegerung",
+        "toReceiver": "Programmverzoegerung Receiver 2"
+      },
+      {
+        "fromRole": "Regieton",
+        "fromSender": "Regieton Sender 1",
+        "toRole": "Intercom",
+        "toReceiver": "Programm 1"
       }
-    ]
+    ],
+    "settings": {
+      "programFormat": "720p25"
+    }
   }
 }

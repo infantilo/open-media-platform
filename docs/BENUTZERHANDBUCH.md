@@ -303,7 +303,8 @@ Domain-Ansicht stehen je Zone die verbundenen Kacheln in Flussrichtung nebeneina
 unverbundenen darunter als Raster (bis vier Spalten, die Zone wird bei Bedarf breiter); eine Zone mit vielen Workflows wird dafür
 verbreitert, ihr Bereich „Workflows" wird mehrspaltig. Wer eine Zone von Hand breiter zieht, bekommt dieselbe
 Mehrspaltigkeit. „Optimal anordnen" ersetzt die früheren Knöpfe „Auto-Anordnen" und „Lücken schließen" — eine von
-Hand gelegte Reihenfolge wird dabei neu bestimmt.
+Hand gelegte Reihenfolge wird dabei neu bestimmt. **Beim ersten Öffnen eines Workflows oder einer Gruppe läuft „Optimal anordnen“
+von selbst**; danach erscheint die Ebene so, wie du sie verlassen hast (auch nach Stoppen und Neustarten des Workflows).
 
 **Ordner für Workflows.** Damit der Root bei vielen Workflows übersichtlich bleibt:
 
@@ -3293,46 +3294,55 @@ Startumgebung `OMP_WEBRTC_PUBLIC_IP` und `OMP_WEBRTC_ICE_PORTS` setzen.
 Ein Kommentator oder Präsentator sitzt zu Hause oder am Veranstaltungsort, sieht und hört das Programm und spricht dazu.
 Er braucht nur einen Browser, einen Link und am besten ein kabelgebundenes Headset.
 
-![Kommentarplatz im Browser: Programmbild, Mikrofonzustand, Räuspertaste, Einmessen und Messwerte](screenshots/kommentatorplatz.png)
+![Kommentarplatz im Browser: Programmbild, Vorschau, Stumm- und Räuspertaste, Mikrofone, Intercom und Messwerte](screenshots/kommentatorplatz.png)
 
 **Voraussetzungen:** ein laufendes **Intercom**, für das Bild ein **WebRTC-Gateway (Monitor)**, beide mit HTTPS (im Katalog
 gesetzt). Gäste von außen brauchen ein **vertrauenswürdiges Zertifikat** (siehe Installation, 4a): Eine selbst signierte
 Warnung müssten sie für zwei Ports bestätigen, und das Bild scheitert dann ohne Rückfrage.
 
-**Der Workflow „Kommentarplatz“** (Workflows → Kommentarplatz; in einer neuen Installation über **Vorlagen…** anlegen)
-bringt alle Nodes und die festen Verbindungen mit:
+**Der Workflow „Kommentarplatz“ wird mitgeliefert:** *Workflows → Vorlagen… → Kommentarplatz → Verwenden*, dann
+importieren. Er bringt alle Nodes und Verbindungen mit, auch den Ton des Kommentators:
 
 | Rolle | Aufgabe | schon verbunden |
 |---|---|---|
-| Programm | Testquelle; steht für das echte Programm (Bild und Ton) | → Programmverzoegerung, → Kommentator-Bild |
+| Kamera 1, Kamera 2 | Testquellen | (am Bildmischer wählbar) |
+| Bildmischer | Video Mixer M/E mit **Vorschau-Ausgang (PST)** | PGM → Programmverzoegerung, → Kommentator-Bild; PST → Kommentator-Vorschau |
+| Programmton | Testton; steht für Programm- und Retourtöne aus der Regie | (Kanal offen im Regieton) |
+| Regieton | Tonmischer für alles, was der Kommentator hören soll, **ohne** seinen Kommentar (sein N-1) | → Programmverzoegerung, → Intercom „Programm 1“ |
 | Programmverzoegerung | A/V Delay: verzögert das Programm auf Sendung | → Sendebild |
-| Kommentator-Bild | Monitor-Gateway, Bild zum Kommentator (unverzögert) | |
+| Endmischung | Tonmischer: „Programmverzoegerung“ und „Intercom“ offen, alle anderen Kanäle stumm | |
+| Kommentator-Bild | Monitor-Gateway, PGM zum Kommentator (unverzögert), HTTPS 9444 | |
+| Kommentator-Vorschau | Monitor-Gateway, PST zum Kommentator, HTTPS 9446 | |
 | Intercom | Ton in beide Richtungen, Verwaltung des Platzes | |
-| Endmischung | Tonmischer für Programm und Kommentar | |
 | Sendebild | Viewer zur Kontrolle | |
 
 #### Einmal einrichten
 
-1. *Workflows → Kommentarplatz → Start*. Warten, bis alle Kacheln laufen.
+1. *Workflows → Kommentarplatz → Start*. Warten, bis alle Kacheln laufen. Im **Bildmischer** eine Kamera auf Sendung und
+   eine auf Vorschau legen (beim allerersten Start ist PGM schwarz; danach bleibt die Wahl über Stopp/Start erhalten).
 2. *Administration → Produktion → Intercom → Gäste*. Oben **Name** und **Gültigkeit in Minuten** eintragen (die Gültigkeit muss
    die ganze Sendung samt Vorlauf abdecken).
 3. Abschnitt **Kommentarplatz**:
    * **Programmbild von:** „Kommentator-Bild“.
+   * **Vorschaubild (PST) von:** „Kommentator-Vorschau“ (oder „ohne Bild“).
+   * **Für Benutzer (optional):** Anmeldename. Diese Person findet nach dem Anmelden in ihrem **Intercom** den Knopf
+     **„Kommentarplatz öffnen“** (braucht das Recht „Intercom benutzen“ und das Bedienrecht am Node „Intercom“ des Workflows);
+     der Link ist dann nicht nötig. Die Seite öffnet in einem neuen Tab, weil der Browser das Mikrofon nur über HTTPS freigibt.
    * **Puffer im Node:** 20 ms (bei Knacksen oder Aussetzern 40 ms).
    * **Darf in den Kopfhörer sprechen:** die Teilnehmer der Regie (dabei wird das Programm abgesenkt).
-   * **Gesprächskanäle:** z. B. „Regie“; der Kommentator bekommt dafür eine Halten-Taste.
+   * **Gesprächskanäle:** vorbelegt mit allen; je Kanal bekommt der Kommentator eine Halten-Taste.
 4. **Kommentarplatz anlegen.** Der Link liegt in der Zwischenablage. In der Zeile des Gastes stehen **Link kopieren**,
    **QR-Code** und **Sperren**, außerdem die Nummern seines Programmeingangs und Mikrofonausgangs.
-5. Im **Flow-Editor** die zwei Verbindungen ziehen, die erst mit dem Platz entstehen:
-   * „Programm“ **Ton** → „Intercom“ **Programm _n_** (Nummer aus Schritt 4): Das hört der Kommentator.
-   * Im Tonmischer „Endmischung“ mit **+ Kanal** die Quelle „Intercom Mix _n_“ wählen: Das ist sein Mikrofon.
-6. Im Tonmischer den Kanal der **Programmverzoegerung** öffnen. Der Kanal „Programm“ (unverzögert) bleibt **zu**, sonst ist
-   das Programm doppelt zu hören. Die Summe des Mischers ist der Sendeton.
+
+Der **erste** Kommentarplatz bekommt „Programm 1“ und „Intercom Mix 1“ und ist damit fertig verdrahtet. Für weitere Plätze
+(Nummer aus Schritt 4) im Flow-Editor den Programmton an „Programm _n_“ legen und im Tonmischer mit **+ Kanal** „Intercom
+Mix _n_“ hinzufügen.
 
 #### Vor jeder Sendung
 
 1. Der Kommentator öffnet den Link (Chrome, Edge, Firefox oder Safari), steckt ein **kabelgebundenes Headset** an, erlaubt
-   das Mikrofon und drückt **Platz einnehmen**. Oben müssen „Ton: verbunden“ und „Bild: verbunden“ stehen.
+   das Mikrofon und drückt **Platz einnehmen**. Oben müssen „Ton: verbunden“ und „Bild: verbunden“ stehen. Unter
+   **Mikrofone** das richtige wählen (eingebaut oder USB), bei Bedarf ein zweites dazu (eigener Pegel und eigene Stummtaste).
 2. Sprechprobe: Pegel im Tonmischer prüfen, Zuruf aus der Regie in den Kopfhörer prüfen.
 3. Der Kommentator drückt **Einmessen** (etwa 15 Sekunden still sein; er hört Prüftöne).
 4. In der Verwaltung erscheint beim Gast „Gemessen: …“: als Node **Programmverzoegerung** wählen und **Übernehmen**.
@@ -3340,20 +3350,24 @@ bringt alle Nodes und die festen Verbindungen mit:
 
 #### Während und nach der Sendung
 
-* **Räuspern** (halten, auch Leertaste) schaltet das Mikrofon stumm, die **Halten-Taste** eines Gesprächskanals spricht zur
+* **Mikrofon stumm** (Taste **M**) schaltet dauerhaft stumm, **Räuspern** (halten, auch Leertaste) nur solange gedrückt; die **Halten-Taste** eines Gesprächskanals spricht zur
   Regie statt auf Sendung.
 * Bleibt das Bild stehen oder der Ton weg: Seite neu laden und **Platz einnehmen**. Der Link bleibt gültig.
 * Danach den Gast **Sperren** und den Workflow stoppen.
 
-Für das echte Programm die Rolle „Programm“ nicht starten lassen, sondern im Flow-Editor Bild und Ton des Bildmischers bzw.
-der Regiesumme an dieselben Eingänge legen. Ton zum Kommentator immer **ohne seine eigene Stimme** abgreifen.
+**Retourton:** Alles, was der Kommentator hören soll (Programmton, Zuspieler, andere Gäste), gehört als Kanal in den
+**Regieton**. Er darf den Kommentar selbst nicht enthalten und muss vor der Verzögerung abgegriffen werden, sonst hört der
+Kommentator das Programm später, als er das Bild sieht.
+
+Für die echte Sendung die Testquellen durch die echten Kameras und Tonquellen ersetzen (oder den vorhandenen Bildmischer an beide Gateways). Ton zum Kommentator immer **ohne seine eigene Stimme** abgreifen.
 
 #### Wenn etwas nicht geht
 
 | Beobachtung | Ursache und Abhilfe |
 |---|---|
 | Seite lädt nicht | Adresse im Link vom Gast aus nicht erreichbar, TCP 9445 gesperrt |
-| Ton geht, Bild fehlt | Zertifikat des Bild-Ports (9444) nicht vertraut oder Port gesperrt; kein Bild am Monitor-Gateway aufgelegt |
+| Ton geht, Bild fehlt | Zertifikat der Bild-Ports (9444, Vorschau 9446) nicht vertraut oder Port gesperrt; kein Bild am Monitor-Gateway aufgelegt |
+| PGM schwarz | Im Bildmischer liegt nichts auf Sendung |
 | „Zugang ungültig oder abgelaufen“ | Gültigkeit vorbei oder gesperrt: neuen Platz anlegen |
 | Verbindet, aber kein Ton und Bild | UDP gesperrt: `OMP_WEBRTC_ICE_PORTS` freischalten oder TURN einrichten |
 | Kommentator hört sich selbst | Er steckt im Programmton, den er bekommt, oder hört über Lautsprecher (Häkchen setzen, besser Headset) |
@@ -3361,8 +3375,14 @@ der Regiesumme an dieselben Eingänge legen. Ton zum Kommentator immer **ohne se
 
 **Sperren** beendet Ton und Bild sofort (Gast und Bild-Einladung). Nach Ablauf der Gültigkeit endet beides von selbst.
 
-**Die Seite:** „Platz einnehmen“ öffnet Mikrofon und Sendeweg. **Räuspern** (halten, auch Leertaste) schaltet das Mikrofon
-stumm, solange gedrückt. Echounterdrückung und Rauschfilter sind aus (kürzere Verzögerung, natürlicher Klang); wer über
+**Die Seite:** oben das Programmbild (PGM), darunter die Vorschau (PST), falls gewählt. „Platz einnehmen“ öffnet Mikrofon
+und Sendeweg. **Mikrofon stumm** (Taste M) schaltet dauerhaft stumm, **Räuspern** (halten, auch Leertaste) solange
+gedrückt; beides wirkt im Intercom-Dienst, also auch auf den Sendeweg. Unter **Mikrofone** ein oder zwei Geräte wählen
+(die Wahl merkt sich der Browser), je mit eigener Stummtaste, bei zwei Mikrofonen auch mit Pegel. Unter **Intercom** je
+Gesprächskanal eine Halten-Taste. Sind **zwei Mikrofone** eingerichtet, hat jedes seine eigene
+Räuspertaste („Räuspern Mikro 1/2“): nur dieses Mikrofon verstummt, solange sie gedrückt ist; die Leertaste räuspert beide.
+**Eigene Stimme** (unter den Mikrofonen, anfangs null) mischt das eigene Mikrofon direkt
+im Browser in den Kopfhörer, ohne Umweg über das Netz; folgt Stumm und Räuspern, bei Lautsprecherbetrieb aus. Echounterdrückung und Rauschfilter sind aus (kürzere Verzögerung, natürlicher Klang); wer über
 Lautsprecher hört, setzt das Häkchen dafür. Tippen auf das Bild schaltet Vollbild. Unten stehen Umlaufzeit, Puffer,
 verlorene Pakete und ob direkt oder über ein Relais verbunden ist.
 
