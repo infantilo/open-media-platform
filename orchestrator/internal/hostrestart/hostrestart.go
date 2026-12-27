@@ -163,10 +163,11 @@ func (m *Manager) run(ctx context.Context, r *Run, acceptOutage, keepMaintenance
 		err = m.Send(r.HostID, r.Mode)
 	}
 	if err != nil {
-		m.set(r, StateFailed, err.Error(), nil)
+		// Erst aus der Wartung, dann „fehlgeschlagen“ melden: sonst könnte ein sofortiger neuer Versuch wieder herausfallen.
 		if !keepMaintenance {
 			_ = m.Maint.Leave(r.HostID)
 		}
+		m.set(r, StateFailed, err.Error(), nil)
 		return
 	}
 	m.set(r, StateReturning, "", nil)
