@@ -3,6 +3,7 @@
 
 import { commentaryHref } from "./intercom-logic.ts";
 import { guardedFrame } from "../../kit/guarded-frame.ts";
+import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, t as tt } from "../host.ts";
 
 interface PanelEntry {
@@ -25,6 +26,8 @@ class IntercomTile extends HTMLElement {
   #current = 0;
   #error = "";
   #loaded = false;
+  #timer: number | undefined;
+  #seen = "";
 
   connectedCallback() {
     this.style.cssText = "display:block;";
@@ -32,8 +35,24 @@ class IntercomTile extends HTMLElement {
       this.#loaded = true;
       void this.#load();
     }
+    // Ein Platz oder eine Sprechstelle kann erst nach dem Öffnen der Kachel entstehen (Workflow startet noch).
+    this.#timer = visibleInterval(() => void this.#load(), 4000);
+    addEventListener("resize", this.#fit);
     this.#render();
   }
+
+  disconnectedCallback() {
+    clearInterval(this.#timer);
+    removeEventListener("resize", this.#fit);
+  }
+
+  // Der Rahmen nimmt genau die Höhe, die unter ihm bis zum Fensterrand bleibt: die Seite darin ordnet sich selbst ein.
+  #fit = () => {
+    const frame = this.querySelector("iframe");
+    if (!frame) return;
+    const top = frame.getBoundingClientRect().top + scrollY;
+    frame.style.height = `${Math.max(320, innerHeight - top - 40)}px`;
+  };
 
   async #load() {
     try {
@@ -46,6 +65,10 @@ class IntercomTile extends HTMLElement {
     } catch (e) {
       this.#error = tt("icom.tile.loadFailed", { p0: (e as Error).message });
     }
+    // Nur bei Änderungen neu aufbauen: sonst lüde der eingebettete Platz alle paar Sekunden neu.
+    const seen = JSON.stringify([this.#panels, this.#commentary, this.#error]);
+    if (seen === this.#seen) return;
+    this.#seen = seen;
     this.#render();
   }
 
@@ -95,9 +118,10 @@ class IntercomTile extends HTMLElement {
     const frame = guardedFrame(p.url, {
       title: p.name,
       allow: "microphone; autoplay; fullscreen",
-      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);",
+      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";height:60vh;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);",
     });
     this.append(frame);
+    requestAnimationFrame(this.#fit);
   }
 }
 

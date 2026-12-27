@@ -27,10 +27,10 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;displa
 #screen .tag{color:#ff8a86}#preview .tag{color:#9ccc9f}
 .msg{position:absolute;left:0;right:0;bottom:0;padding:4px 8px;background:#000a;color:var(--mute);font-size:12px}.msg:empty{display:none}
 /* Meldungen liegen über den Bildern, damit nichts verrutscht. */
-#err{position:absolute;left:0;right:0;top:40%;padding:6px 10px;background:#000d;color:#ff8a86;white-space:pre-wrap;text-align:center;z-index:2;pointer-events:none}#err:empty{display:none}
+#err{position:absolute;left:0;right:0;top:12%;padding:6px 10px;background:#000d;color:#ff8a86;white-space:pre-wrap;text-align:center;z-index:2;pointer-events:none}#err:empty{display:none}
 button{font:inherit;color:inherit;background:var(--raised);border:1px solid var(--line);padding:8px 10px;cursor:pointer;min-height:44px;user-select:none;-webkit-user-select:none;touch-action:none}
 button:disabled{opacity:.4;cursor:default}
-#go{margin:8px 0;min-height:64px;background:#1565c0;border-color:#1565c0;font-weight:600;font-size:17px}
+#go{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:min(360px,90%);min-height:64px;background:#1565c0;border-color:#1565c0;font-weight:600;font-size:17px}
 main{flex:0 0 auto;padding:6px 0 8px}
 #micState{padding:6px;text-align:center;font-weight:700;border:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #micState.open{background:var(--talk);border-color:var(--talk)}
@@ -65,8 +65,8 @@ td{border-top:1px solid var(--line);padding:3px 0;color:var(--mute)}td+td{text-a
   <div class="screen" id="preview" hidden><video id="v2" autoplay muted playsinline></video><span class="tag" id="previewTag"></span><div id="picMsg2" class="msg"></div></div>
   <div class="screen" id="screen"><video id="v" autoplay muted playsinline></video><span class="tag">PGM</span><div id="picMsg" class="msg"></div></div>
   <div id="err" role="alert"></div>
+  <button id="go"></button>
 </div>
-<button id="go"></button>
 <main id="app" hidden>
   <div id="micState"></div>
   <div class="meter" aria-hidden="true"><i id="mic"></i></div>

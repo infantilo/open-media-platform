@@ -217,7 +217,7 @@ class OmpIntercomPanel extends HTMLElement {
     const f = guardedFrame(p.url, {
       title: p.name,
       allow: "microphone; autoplay; fullscreen",
-      css: "box-sizing:border-box;width:100%;max-width:" + (seat ? "1600px" : "980px") + ";height:calc(100vh - 60px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);",
+      css: "box-sizing:border-box;width:100%;max-width:" + (seat ? "1600px" : "980px") + ";height:calc(100vh - 80px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);",
     });
     this.append(bar, f);
     void this.#status();

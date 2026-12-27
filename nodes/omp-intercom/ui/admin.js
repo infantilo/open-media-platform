@@ -2626,14 +2626,29 @@ var IntercomTile = class extends HTMLElement {
   #current = 0;
   #error = "";
   #loaded = false;
+  #timer;
+  #seen = "";
   connectedCallback() {
     this.style.cssText = "display:block;";
     if (!this.#loaded) {
       this.#loaded = true;
       void this.#load();
     }
+    this.#timer = visibleInterval(() => void this.#load(), 4e3);
+    addEventListener("resize", this.#fit);
     this.#render();
   }
+  disconnectedCallback() {
+    clearInterval(this.#timer);
+    removeEventListener("resize", this.#fit);
+  }
+  // Der Rahmen nimmt genau die Höhe, die unter ihm bis zum Fensterrand bleibt: die Seite darin ordnet sich selbst ein.
+  #fit = () => {
+    const frame = this.querySelector("iframe");
+    if (!frame) return;
+    const top = frame.getBoundingClientRect().top + scrollY;
+    frame.style.height = `${Math.max(320, innerHeight - top - 40)}px`;
+  };
   async #load() {
     try {
       const r = await apiFetch("/api/v1/ext/intercom/panels");
@@ -2647,6 +2662,13 @@ var IntercomTile = class extends HTMLElement {
         p0: e.message
       });
     }
+    const seen = JSON.stringify([
+      this.#panels,
+      this.#commentary,
+      this.#error
+    ]);
+    if (seen === this.#seen) return;
+    this.#seen = seen;
     this.#render();
   }
   #render() {
@@ -2703,9 +2725,10 @@ var IntercomTile = class extends HTMLElement {
     const frame = guardedFrame(p.url, {
       title: p.name,
       allow: "microphone; autoplay; fullscreen",
-      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";height:calc(100vh - 200px);min-height:420px;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);"
+      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";height:60vh;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);"
     });
     this.append(frame);
+    requestAnimationFrame(this.#fit);
   }
 };
 if (!customElements.get("omp-intercom-tile")) customElements.define("omp-intercom-tile", IntercomTile);
