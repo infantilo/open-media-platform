@@ -3840,6 +3840,21 @@ Der Node **PTZ-Kamera** (`omp-ptz`) führt eine Kamera mit Fernsteuerung über d
 
 ## 10c-7. Virtuelles Studio (mit oder ohne Farbwand)
 
+**Demo-Studios.** Zwei gezeichnete Studios (Sport am Tisch, Wetter im Stehen) erzeugt
+`deno run -A docs/examples/virtual-studio/demo-studios.mjs data/media/studio` (braucht Chromium). Die Videowand ist eine grüne
+Fläche: die gewünschte Quelle mit **Monitor 1** verbinden.
+
+| Einstellung | Sport | Wetter |
+|---|---|---|
+| Hintergrund | `demo-sport-hintergrund.png` | `demo-wetter-hintergrund.png` |
+| Kulisse | leer | leer |
+| Vordergrund | `demo-sport-tisch.png` | leer |
+| Hintergrund: Unschärfe / Bodenlinie | 0 % / 100 % | 0 % / 68 % |
+| Monitorflächen → Erkennen | Grün | Grün |
+
+`demo-inhalt-stadion.png` und `demo-inhalt-wetterkarte.png` sind Beispielbilder für die Videowand. Mit **Speichern** unter
+„Voreinstellungen“ lässt sich jeder Stand unter einem Namen ablegen.
+
 **Die virtuelle Kamera folgt der echten.** Wähle unter „Kamerabewegung“ **Aus dem Bild**. Das Studio verfolgt Stellen im echten
 Hintergrund (die Person zählt nicht) und bewegt die virtuellen Ebenen bei Schwenk und Zoom mit. Halte die Kamera ruhig in der
 Ausgangsstellung und drücke **Nullstellung setzen**. Das klappt am besten mit Stativ und einem Raum mit Struktur; in der Hand stimmt es

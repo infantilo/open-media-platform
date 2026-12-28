@@ -3671,6 +3671,21 @@ The node **PTZ camera** (`omp-ptz`) drives a camera with remote control over the
 
 ## 10c-7. Virtual studio (with or without a colour screen)
 
+**Demo studios.** Two drawn studios (sport at a desk, weather standing) are generated with
+`deno run -A docs/examples/virtual-studio/demo-studios.mjs data/media/studio` (needs Chromium). The video wall is a green area:
+connect the source you want to **Monitor 1**.
+
+| Setting | Sport | Weather |
+|---|---|---|
+| Background | `demo-sport-hintergrund.png` | `demo-wetter-hintergrund.png` |
+| Set | empty | empty |
+| Foreground | `demo-sport-tisch.png` | empty |
+| Background: blur / floor line | 0 % / 100 % | 0 % / 68 % |
+| Monitor areas → Detect | Green | Green |
+
+`demo-inhalt-stadion.png` and `demo-inhalt-wetterkarte.png` are sample pictures for the video wall. **Save** under “Presets”
+stores a setup under a name.
+
 **The virtual camera follows the real one.** Under “Camera movement” choose **From the picture**. The studio tracks spots in the real
 background (the presenter does not count) and moves the virtual layers with pan and zoom. Hold the camera still in its home position and
 press **Set zero position**. This works best on a tripod in a room with detail; hand-held it is only approximate. A plain green wall
