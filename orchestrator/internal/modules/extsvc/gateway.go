@@ -359,6 +359,7 @@ func (m *Module) Tiles() []module.UITile {
 	for _, mf := range m.manifests() {
 		for _, t := range mf.Tiles {
 			t.Bundle = mf.BundleURL(t.Bundle)
+			t.Kind = mf.Kind
 			out = append(out, t)
 		}
 	}

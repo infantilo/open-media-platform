@@ -71,7 +71,7 @@ Deno.test("Dienst-Bundles: erkannt, erneuter Versuch mit neuer Adresse", () => {
   assertEquals(retryUrl("/a.js?v=1", 1), "/a.js?v=1&r=1");
 });
 
-import { applySlots, resolveTile, missingSlotTiles, type SlotInfo, type WorkTile } from "./modules-logic.ts";
+import { applySlots, dropStoppedServiceTiles, resolveTile, missingSlotTiles, type SlotInfo, type WorkTile } from "./modules-logic.ts";
 
 const mk = (id: string, module: string, label = id): WorkTile => ({ id, module, label, element: "x", bundle: "/b.js" });
 const SLOTS: SlotInfo[] = [
@@ -135,4 +135,14 @@ Deno.test("Kachel eines Dienstes mit eigener Kachel-ID belegt den Platz (kein zw
   const out = applySlots([tile], slots, "de");
   if (out[0]!.slot !== "newscut") throw new Error("Platz nicht erkannt");
   if (missingSlotTiles(out, slots, "de", () => true).length !== 0) throw new Error("doppelte Kachel");
+});
+
+Deno.test("dropStoppedServiceTiles: gestoppter Dienst hinterlässt nur den Platzhalter", () => {
+  const slot = (providers: SlotInfo["providers"]): SlotInfo[] => [
+    { type: "newscut", kind: "service", label: { de: "News Cut" }, home: { section: "tools", order: 30 }, tileNeeds: ["newscut.*"], providers },
+  ];
+  const tile: WorkTile = { id: "extsvc:cut", module: "extsvc", label: "News Cut", element: "x", bundle: "/api/v1/ext/newscut/_ui/newscut.js", kind: "newscut" };
+  assertEquals(dropStoppedServiceTiles([tile], slot([]), () => true), []);
+  assertEquals(dropStoppedServiceTiles([tile], slot([{ kind: "service", name: "newscut", running: true }]), () => true), [tile]);
+  assertEquals(dropStoppedServiceTiles([tile], slot([]), () => false), [tile]);
 });

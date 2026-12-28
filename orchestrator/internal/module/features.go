@@ -33,6 +33,8 @@ type UITile struct {
 	Needs   []string          `json:"needs"`
 	Element string            `json:"element"`
 	Bundle  string            `json:"bundle"`
+	// Kind: Platz, den ein Fachdienst mit seiner Kachel bedient (Manifest `kind`); leer bei eingebauten Modulen.
+	Kind string `json:"kind,omitempty"`
 }
 
 // TileProvider: das Modul bringt Kacheln für die Operator-Konsole mit.

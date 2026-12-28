@@ -20,6 +20,8 @@ export interface ModuleUITile {
   needs: string[];
   element: string;
   bundle: string;
+  /** Platz, den ein Fachdienst mit dieser Kachel bedient (Manifest `kind`). */
+  kind?: string;
 }
 
 export interface ModuleInfo {
@@ -38,6 +40,8 @@ export interface WorkTile {
   label: string;
   element: string;
   bundle: string;
+  /** Platz laut Dienst-Manifest, auch wenn der Dienst gerade nicht läuft. */
+  kind?: string;
   /** Platz (Typ), den die Kachel bedient, z. B. `intercom`; nur wenn der Platz bekannt und der Anbieter der wirksame ist. */
   slot?: string;
   /** Symbolname des Platzes (die Shell ordnet ihm ein Zeichen zu). */
@@ -87,6 +91,19 @@ export function applySlots(tiles: WorkTile[], slots: SlotInfo[], lang: string): 
 }
 
 /**
+ * Entfernt Kacheln nicht laufender Fachdienste: der Orchestrator kennt ihr Manifest weiter, ihr Platz bekommt aber schon den Platzhalter
+ * aus `missingSlotTiles` — sonst stünde die Funktion doppelt da. Ohne Platzhalter (kein `home`, kein Recht) bleibt die Kachel.
+ */
+export function dropStoppedServiceTiles(tiles: WorkTile[], slots: SlotInfo[], has: (needs: string[]) => boolean): WorkTile[] {
+  return tiles.filter((tl) => {
+    const s = slots.find((x) => x.kind === "service" && x.type === tl.kind);
+    if (!s || !s.home || !has(s.tileNeeds ?? [])) return true;
+    const service = serviceOfBundle(tl.bundle) ?? tl.id.slice(tl.id.indexOf(":") + 1);
+    return (s.providers ?? []).some((p) => p.kind === "service" && p.name === service && p.running);
+  });
+}
+
+/**
  * Platzhalter für Dienst-Plätze, deren Kachel fehlt (kein Anbieter gewählt, Modul/Dienst nicht erreichbar), wenn die Person das Recht dazu hat:
  * so bleibt sichtbar, dass die Funktion existiert, statt dass die Kachel verschwindet. Nicht bedienbar (`unavailable`).
  */
@@ -115,7 +132,7 @@ export function workTiles(modules: ModuleInfo[], lang: string, has: (needs: stri
     if (m.state !== "mounted") continue;
     for (const x of m.tiles ?? []) {
       if (!x.element || !x.bundle || !has(x.needs ?? [])) continue;
-      out.push({ id: `${m.name}:${x.id}`, module: m.name, label: pickLabel(x.label, lang, x.id), element: x.element, bundle: x.bundle });
+      out.push({ id: `${m.name}:${x.id}`, module: m.name, label: pickLabel(x.label, lang, x.id), element: x.element, bundle: x.bundle, ...(x.kind ? { kind: x.kind } : {}) });
     }
   }
   return out;

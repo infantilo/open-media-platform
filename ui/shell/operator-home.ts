@@ -9,7 +9,7 @@ import "./upcoming.ts";
 import { getDirectory, getMyFeatures, getMyProcesses, getMyTasks } from "./features-api.ts";
 import "./process-desk.ts";
 import { ensureBundle, getModules, getSlots } from "./modules-registry.ts";
-import { applySlots, isServiceBundle, missingSlotTiles, workTiles, type WorkTile } from "./modules-logic.ts";
+import { applySlots, dropStoppedServiceTiles, isServiceBundle, missingSlotTiles, workTiles, type WorkTile } from "./modules-logic.ts";
 import { type Directory, groupName, hasAnyFeature } from "../kit/features.ts";
 import { dueText, problemKey, sortTasks, stateKey, summarize, type Task, tasksOf } from "./task-logic.ts";
 import { tLoose } from "./i18n.ts";
@@ -33,7 +33,7 @@ export async function loadWorkTiles(): Promise<WorkTile[]> {
   // Wer alles darf (globales „configure“ bzw. Bootstrap-Modus ohne Nutzer), hat die Ansichten als Tabs — kein Arbeitsplatz.
   if (feats?.all) return [];
   const has = (needs: string[]) => hasAnyFeature(feats, needs);
-  const tiles = applySlots(workTiles(mods, getLang(), has), slotList, getLang());
+  const tiles = applySlots(dropStoppedServiceTiles(workTiles(mods, getLang(), has), slotList, has), slotList, getLang());
   tiles.push(...missingSlotTiles(tiles, slotList, getLang(), has));
   // Kachel „Prozesse“ (Unterseite mit Startkarten und Aufgaben): nur, wenn der Person Prozesse angeboten werden oder Aufgaben gehören
   const [procs, mine] = await Promise.all([getMyProcesses(), getMyTasks()]);
