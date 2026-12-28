@@ -8371,3 +8371,10 @@ Vertrag: `docs/contracts/CONTRACT-CONSOLE-LINK.md`. Neuer WebSocket-Client im No
 
 Nebenbefund behoben: Der AES67/2110-Audio-Eingang nahm nur RTP-Payload-Typ 96 an.
 Nicht gebaut: `setSelector` (Aufbau der Wahlschalter ohne Gerät unbekannt), Ember+.
+
+Nachtrag 2026-12-28 (aus dem Betrieb mit Handy-Kamera):
+- Mischer, Umschalter, Multiviewer: Eingänge werden nach Sender **und Flow** verglichen. Vorher blieb eine neu gestartete Quelle als Standbild
+  stehen. Live-Test `pip_live_test::restarted_source_with_new_flow_is_shown` (PGM und halb gezogener T-Bar), vorher rot.
+- Kamera-Gateway liefert `previewUrl`.
+- Bildmischer-Panel: Tastaturbedienung mit einstellbarer Belegung (`keyMap`/`setKeyMap`), nur bei Fokus im Panel. Geprüft im
+  Headless-Browser mit echten Tastenereignissen an einer eigenen Mischer-Instanz; eine echte Tastatur mit Ziffernblock noch nicht.

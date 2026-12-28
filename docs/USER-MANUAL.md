@@ -3929,6 +3929,26 @@ rate (next), **FREEZE** (captures the current program picture as a still; it the
 
 ![Video mixer on the XL: PGM, PRE and the control row](screenshots/streamdeck-xl-videomixer.png)
 
+**Keyboard operation.** The mixer can be run from the keyboard. Keys act only while the mixer window is selected (click into it
+once; “Keys active” appears at the top). They do nothing in text fields or open dialogs. Keys are bound by their position; the letters
+below are those of an English layout.
+
+| Key | Effect |
+|---|---|
+| **A S D F G H J K L** | PGM row, buttons 1–9 from the left (BLK counts) |
+| **Z X C V B N M , .** | PST row, buttons 1–9 from the left |
+| **Space** | CUT |
+| **Numpad Enter** | AUTO |
+| Numpad **5** / **7** / **9** / **1** | Transition MIX / V-FD / F→C / C→F |
+| Numpad **4** / **6** / **8** / **2** | SLIDE left / right / up / down |
+| Numpad **+** / **−** | Longer / shorter transition |
+| **Q** | DSK on/off |
+| **1**–**9** (top number row) | PiP scene 1–9 on/off |
+
+The shortcuts are shown in the top right corner of the buttons. **Keyboard on/off** disables it (remembered per browser). Under
+**Key map…** every function, including PUSH and PATERNOSTER, can be moved to another key: click the function, press the key (Del
+clears it), **Save**. The map belongs to this mixer and survives stopping and starting the workflow.
+
 ### Audio mixer
 
 Per channel a column with **MUTE**, **PFL** and **SELECT** (level in dB on the SELECT key). SELECT opens with **one press** the detail pages

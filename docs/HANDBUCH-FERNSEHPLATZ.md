@@ -131,6 +131,8 @@ Die Automation schaltet den Mischer selbst. Von Hand eingreifen:
 
 Beim nächsten Event schaltet die Automation den Mischer wieder selbst.
 
+**Tastatur** (Mischerfenster vorher anklicken): **A…L** = PGM, **Y…M** = PST, **Leertaste** = CUT, **Enter am Ziffernblock** = AUTO, **Q** = DSK, **1–9** = PIP-Szenen. Volle Liste und eigene Belegung: Benutzerhandbuch, „Bedienung per Tastatur“.
+
 ## 6. Der Tonmischer
 
 ![Tonmischer von Kanal A: Kanalzüge mit „AFV“ (Ton folgt Bild) und Programmsumme](screenshots/platz-tv-tonmischer.png)

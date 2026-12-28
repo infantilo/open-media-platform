@@ -127,6 +127,8 @@ The automation switches the mixer by itself. To intervene by hand:
 
 At the next event the automation takes over the mixer again.
 
+**Keyboard** (click into the mixer window first): **A…L** = PGM, **Z…M** = PST, **Space** = CUT, **numpad Enter** = AUTO, **Q** = DSK, **1–9** = PiP scenes. Full list and own key map: user manual, “Keyboard operation”.
+
 ## 6. Audio mixer
 
 ![Audio mixer of channel A: channel strips with "AFV" (audio follows video) and programme bus](screenshots/platz-tv-tonmischer-en.png)

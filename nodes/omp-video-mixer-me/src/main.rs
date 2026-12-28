@@ -88,6 +88,8 @@ type PerLevel<T> = Vec<Arc<Mutex<T>>>;
 const PROGRAM_GUARD: std::time::Duration = std::time::Duration::from_secs(15);
 
 struct MixerStore {
+    /// Abweichende Tastaturbelegung der Bedienoberfläche als JSON-Objekt Aktion → Tastencode (leer = Standard).
+    key_map: Mutex<String>,
     /// Mixer-Auflösung (`OMP_WIDTH`/`OMP_HEIGHT`) für den Formatvergleich
     /// der Eingänge in `level_get` ("crosspoint.inputs").
     width: u32,
@@ -224,6 +226,16 @@ fn parse_level<'a>(name: &'a str, level_count: usize) -> Option<(usize, &'a str)
     Some((level - 1, &rest[dot + 1..]))
 }
 
+/// Prüft eine Tastaturbelegung: flaches Objekt, höchstens 100 kurze Einträge. `{}` bedeutet Standardbelegung.
+fn parse_key_map(json: &str) -> Option<String> {
+    if json.trim().is_empty() {
+        return Some(String::new());
+    }
+    let map: std::collections::BTreeMap<String, String> = serde_json::from_str(json).ok()?;
+    let short = |s: &String| s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+    (map.len() <= 100 && map.iter().all(|(k, v)| short(k) && short(v))).then(|| if map.is_empty() { String::new() } else { serde_json::json!(map).to_string() })
+}
+
 fn json_number(args: &serde_json::Map<String, Value>, name: &str) -> Result<i32, InvokeError> {
     args.get(name)
         .and_then(Value::as_f64)
@@ -295,6 +307,13 @@ impl ParamStore for MixerStore {
                     readonly: true,
                 }))
                 .chain(std::iter::once(ParamSpec {
+                    name: "keyMap".to_string(),
+                    kind: ParamType::String,
+                    unit: None,
+                    range: None,
+                    readonly: true,
+                }))
+                .chain(std::iter::once(ParamSpec {
                     name: "freeze.list".to_string(),
                     kind: ParamType::String,
                     unit: None,
@@ -321,6 +340,10 @@ impl ParamStore for MixerStore {
                     }],
                 }))
                 .chain([
+                    MethodSpec {
+                        name: "setKeyMap".to_string(),
+                        args: vec![MethodArg { name: "json".to_string(), kind: ParamType::String }],
+                    },
                     MethodSpec {
                         name: "setInputLatency".to_string(),
                         args: vec![
@@ -379,6 +402,9 @@ impl ParamStore for MixerStore {
         if name == "takeAtLog" {
             return Some(serde_json::json!(crate::pipeline::take_at_log_json()));
         }
+        if name == "keyMap" {
+            return Some(serde_json::json!(self.key_map.lock().expect("lock poisoned").clone()));
+        }
         if name == "freeze.list" {
             return Some(self.freezes.list_json());
         }
@@ -395,6 +421,11 @@ impl ParamStore for MixerStore {
 
     fn invoke(&self, name: &str, args: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
         if self.monitor.invoke("monitor", name) {
+            return Ok(());
+        }
+        if name == "setKeyMap" {
+            let json = args.get("json").and_then(Value::as_str).ok_or(InvokeError::Unknown)?;
+            *self.key_map.lock().expect("lock poisoned") = parse_key_map(json).ok_or(InvokeError::Unknown)?;
             return Ok(());
         }
         level_invoke(self, name, args)
@@ -1481,10 +1512,13 @@ impl MixerStore {
     /// (Nutzerwunsch 2026-08-14) ein `levels`-Array, ein Eintrag je
     /// Ebene, gleiches Schema wie bisher pro Eintrag.
     fn capture_state(&self) -> Value {
-        if level_count(self) <= 1 {
-            return self.capture_level_state(0);
-        }
-        serde_json::json!({ "levels": (0..level_count(self)).map(|l| self.capture_level_state(l)).collect::<Vec<_>>() })
+        let mut state = if level_count(self) <= 1 {
+            self.capture_level_state(0)
+        } else {
+            serde_json::json!({ "levels": (0..level_count(self)).map(|l| self.capture_level_state(l)).collect::<Vec<_>>() })
+        };
+        state["keyMap"] = serde_json::json!(self.key_map.lock().expect("lock poisoned").clone());
+        state
     }
 
     fn capture_level_state(&self, level: usize) -> Value {
@@ -1546,6 +1580,9 @@ impl MixerStore {
     /// Kehrseite von `capture_state` — s. dortige Doku zum Schema-
     /// Unterschied nach Ebenen-Anzahl.
     fn restore_state(&self, doc: &Value) {
+        if let Some(map) = doc.get("keyMap").and_then(Value::as_str).and_then(parse_key_map) {
+            *self.key_map.lock().expect("lock poisoned") = map;
+        }
         if level_count(self) <= 1 {
             self.restore_level_state(0, doc);
             return;
@@ -1846,6 +1883,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let freezes = freeze::Freezes::load(freeze_dir, width, height, stills.clone(), inputs.clone(), pipeline_handle.clone(), pinned.clone());
     let store: Arc<dyn ParamStore> = Arc::new(MixerStore {
+        key_map: Mutex::new(String::new()),
         freezes: freezes.clone(),
         width,
         height,
@@ -2514,5 +2552,18 @@ mod pip_arg_tests {
         assert_eq!(slot_arg(&args), Some(2));
         args.insert("slot".into(), serde_json::json!(-1));
         assert_eq!(slot_arg(&args), None);
+    }
+}
+
+#[cfg(test)]
+mod key_map_tests {
+    #[test]
+    fn key_map_accepts_only_small_flat_objects() {
+        assert_eq!(super::parse_key_map(""), Some(String::new()));
+        assert_eq!(super::parse_key_map("{}"), Some(String::new()));
+        assert_eq!(super::parse_key_map(r#"{"cut":"Enter","dsk":""}"#), Some(r#"{"cut":"Enter","dsk":""}"#.to_string()));
+        assert_eq!(super::parse_key_map("[1]"), None);
+        assert_eq!(super::parse_key_map(r#"{"cut":1}"#), None);
+        assert_eq!(super::parse_key_map(r#"{"cut":"<script>"}"#), None);
     }
 }

@@ -4101,6 +4101,25 @@ Rate (weiter), **FREEZE** (nimmt das aktuelle Programmbild als Standbild auf; es
 
 ![Video-Mixer am XL: PGM, PRE und die Steuerzeile](screenshots/streamdeck-xl-videomixer.png)
 
+**Bedienung per Tastatur.** Der Mischer lässt sich am Bildschirm mit der Tastatur fahren. Die Tasten wirken nur, solange das
+Mischerfenster angewählt ist (einmal hineinklicken; oben steht dann „Tasten wirken“). In Textfeldern und offenen Dialogen wirken sie nicht.
+
+| Taste | Wirkung |
+|---|---|
+| **A S D F G H J K L** | PGM-Reihe, Tasten 1–9 von links (BLK zählt mit) |
+| **Y X C V B N M , .** | PST-Reihe, Tasten 1–9 von links |
+| **Leertaste** | CUT |
+| **Ziffernblock Enter** | AUTO |
+| Ziffernblock **5** / **7** / **9** / **1** | Übergang MIX / V-FD / F→C / C→F |
+| Ziffernblock **4** / **6** / **8** / **2** | SLIDE nach links / rechts / oben / unten |
+| Ziffernblock **+** / **−** | Übergangsdauer länger / kürzer |
+| **Q** | DSK ein/aus |
+| **1**–**9** (obere Ziffernreihe) | PIP-Szene 1–9 ein/aus |
+
+Die Kürzel stehen oben rechts auf den Tasten. **Tastatur an/aus** schaltet die Bedienung ab (je Browser gemerkt). Unter
+**Belegung…** lässt sich jede Funktion, auch PUSH und PATERNOSTER, auf eine andere Taste legen: Funktion anklicken, Taste drücken
+(Entf löscht die Zuordnung), **Speichern**. Die Belegung gilt für diesen Mischer und bleibt beim Stoppen und Starten des Workflows erhalten.
+
 ### Audio-Mixer
 
 Je Kanal eine Spalte mit **MUTE**, **PFL** und **SELECT** (Pegel in dB auf der SELECT-Taste). SELECT öffnet mit **einem Druck** die Detailseiten

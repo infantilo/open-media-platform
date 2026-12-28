@@ -167,6 +167,29 @@ const T = (() => {
       "promptName": "Name des Presets:",
       "newPresetName": "Neues Preset",
       "thumbnails": "Vorschaubilder",
+      "kbOn": "Tastatur an",
+      "kbOff": "Tastatur aus",
+      "kbEdit": "Belegung…",
+      "kbActive": "Tasten wirken",
+      "kbInactive": "Zum Bedienen per Tastatur ins Mischerfenster klicken",
+      "kbTitle": "Tastaturbelegung",
+      "kbPress": "Taste drücken… (Esc bricht ab, Entf löscht)",
+      "kbSave": "Speichern",
+      "kbDiscard": "Verwerfen",
+      "kbDefaults": "Standardbelegung",
+      "kbPgm": "PGM Taste {n}",
+      "kbPst": "PST Taste {n}",
+      "kbCut": "CUT",
+      "kbAuto": "AUTO",
+      "kbDsk": "DSK ein/aus",
+      "kbPip": "PIP-Szene {n}",
+      "kbRateUp": "Dauer länger",
+      "kbRateDown": "Dauer kürzer",
+      "kbKind": "Übergang {kind}",
+      "kbHint": "Tasten von links nach rechts wie auf dem Bildschirm, BLK zählt mit. Die Belegung gilt für diesen Mischer.",
+      "kbSaveFailed": "Belegung nicht gespeichert: {err}",
+      "kbLevel": "Ebene {n}",
+      "kbSpace": "Leer",
       "workflowAuto": "Workflow-Quellen automatisch",
   },
     en: {
@@ -291,6 +314,29 @@ const T = (() => {
       "promptName": "Preset name:",
       "newPresetName": "New preset",
       "thumbnails": "Thumbnails",
+      "kbOn": "Keyboard on",
+      "kbOff": "Keyboard off",
+      "kbEdit": "Key map…",
+      "kbActive": "Keys active",
+      "kbInactive": "Click into the mixer window to use the keyboard",
+      "kbTitle": "Keyboard map",
+      "kbPress": "Press a key… (Esc cancels, Del clears)",
+      "kbSave": "Save",
+      "kbDiscard": "Discard",
+      "kbDefaults": "Default map",
+      "kbPgm": "PGM button {n}",
+      "kbPst": "PST button {n}",
+      "kbCut": "CUT",
+      "kbAuto": "AUTO",
+      "kbDsk": "DSK on/off",
+      "kbPip": "PIP scene {n}",
+      "kbRateUp": "Longer duration",
+      "kbRateDown": "Shorter duration",
+      "kbKind": "Transition {kind}",
+      "kbHint": "Keys run left to right as on screen, BLK included. The map applies to this mixer.",
+      "kbSaveFailed": "Key map not saved: {err}",
+      "kbLevel": "Level {n}",
+      "kbSpace": "Space",
       "workflowAuto": "Workflow sources automatically",
   },
   };
@@ -718,6 +764,244 @@ const SKIN_C2_CSS = `
   :host([data-skin="c2"]) .thumbs-toggle { color: #9097a0; }
   .skin-bar { display: flex; align-items: center; gap: 10px; }
 `;
+// Tastaturbedienung: wirkt nur, solange der Fokus im Mischer-Panel liegt. Gebunden an die physische Taste (`event.code`),
+// also unabhängig vom Tastaturlayout. Jede Taste drückt den sichtbaren Knopf (gleiche Rückfragen wie mit der Maus).
+const KB_KIND_NAMES = { mix: "MIX", vfade: "V-FD", fadecut: "F→C", cutfade: "C→F", slideR: "SLIDE ▶", slideL: "SLIDE ◀", slideD: "SLIDE ▼", slideU: "SLIDE ▲", pushR: "PUSH ▶", pushL: "PUSH ◀", pushD: "PUSH ▼", pushU: "PUSH ▲", paternosterD: "PATERNOSTER ▼", paternosterU: "PATERNOSTER ▲" };
+const KB_KIND_KEYS = { mix: "Numpad5", vfade: "Numpad7", fadecut: "Numpad9", cutfade: "Numpad1", slideL: "Numpad4", slideR: "Numpad6", slideU: "Numpad8", slideD: "Numpad2" };
+const kbActions = () => {
+  const list = [];
+  const add = (id, code, text) => list.push({ id, code, text });
+  ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL"].forEach((c, i) => add(`pgm.${i + 1}`, c, T("kbPgm", { n: i + 1 })));
+  // Unterste Buchstabenreihe (deutsch Y…M, englisch Z…M), mit Komma und Punkt ebenfalls neun Tasten.
+  ["KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period"].forEach((c, i) => add(`pst.${i + 1}`, c, T("kbPst", { n: i + 1 })));
+  add("cut", "Space", T("kbCut"));
+  add("auto", "NumpadEnter", T("kbAuto"));
+  for (const [kind, name] of Object.entries(KB_KIND_NAMES)) add(`kind.${kind}`, KB_KIND_KEYS[kind] || "", T("kbKind", { kind: name }));
+  add("rate.up", "NumpadAdd", T("kbRateUp"));
+  add("rate.down", "NumpadSubtract", T("kbRateDown"));
+  add("dsk", "KeyQ", T("kbDsk"));
+  for (let n = 1; n <= 9; n++) add(`pip.${n}`, `Digit${n}`, T("kbPip", { n }));
+  return list;
+};
+const kbKeyName = (code) => {
+  const german = document.documentElement.lang !== "en";
+  if (!code) return "–";
+  if (code.startsWith("Key")) {
+    const c = code.slice(3);
+    return german && (c === "Y" || c === "Z") ? (c === "Y" ? "Z" : "Y") : c;
+  }
+  if (code.startsWith("Digit")) return code.slice(5);
+  const named = { Space: T("kbSpace"), NumpadEnter: "N⏎", NumpadAdd: "N+", NumpadSubtract: "N−", NumpadMultiply: "N*", NumpadDivide: "N/", NumpadDecimal: "N,", Comma: ",", Period: ".", Slash: "-" };
+  if (named[code]) return named[code];
+  return code.startsWith("Numpad") ? `N${code.slice(6)}` : code;
+};
+
+function setupKeyboard(panel, shadow, nodeId, consoleList) {
+  const ON_KEY = "omp-vmix-keyboard";
+  let on = localStorage.getItem(ON_KEY) !== "0";
+  let custom = {}; // Abweichungen vom Standard: Aktion -> code ("" = unbelegt), im Mischer gespeichert
+  let level = 0; // zuletzt angeklickte Ebene
+  const actions = () => kbActions().map((a) => ({ ...a, code: a.id in custom ? custom[a.id] : a.code }));
+
+  const style = document.createElement("style");
+  style.textContent = `
+    :host { outline: none; }
+    .kb-bar { display: flex; align-items: center; gap: 6px; height: 24px; margin-bottom: 4px; }
+    .kb-bar omp-button { height: 22px; font-size: 10px; width: auto; }
+    .kb-bar omp-button::part(button) { padding: 0 8px; }
+    .kb-state { font-size: 10px; color: var(--omp-text-dim, #9aa0a6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kb-state.live { color: var(--omp-preset, #43a047); font-weight: 700; }
+    [data-kb]:not([data-kb=""]) { position: relative; }
+    [data-kb]:not([data-kb=""])::after {
+      content: attr(data-kb); position: absolute; top: 0; right: 0; padding: 0 3px; font: 700 9px/11px var(--omp-font, system-ui, sans-serif);
+      color: #cfd3d8; background: rgba(0,0,0,0.7); pointer-events: none; z-index: 1;
+    }
+  `;
+  shadow.append(style);
+  const bar = document.createElement("div");
+  bar.className = "kb-bar";
+  const toggle = document.createElement("omp-button");
+  toggle.dataset.role = "kb-toggle";
+  const edit = document.createElement("omp-button");
+  edit.dataset.role = "kb-edit";
+  edit.textContent = T("kbEdit");
+  const state = document.createElement("span");
+  state.className = "kb-state";
+  bar.append(toggle, edit, state);
+
+  const bank = () => consoleList.querySelector(`.bank-row[data-level="${level}"]`) || consoleList.querySelector(".bank-row");
+  const nth = (root, selector, n) => root?.querySelectorAll(selector)[n - 1];
+  const target = (id) => {
+    const root = bank();
+    const [kind, arg] = id.split(".");
+    if (kind === "pgm" || kind === "pst") return nth(root, `[data-bus="${kind}"] > omp-button`, Number(arg));
+    if (kind === "pip") return nth(root, "omp-button.pip-name", Number(arg));
+    if (kind === "kind") return root?.querySelector(`[data-kind="${arg}"]`);
+    if (kind === "rate") {
+      const rates = [...(root?.querySelectorAll("[data-rate]") || [])];
+      const now = rates.findIndex((b) => b.active);
+      return rates[Math.min(rates.length - 1, Math.max(0, now + (arg === "up" ? 1 : -1)))];
+    }
+    return root?.querySelector(`[data-role="${kind}"]`);
+  };
+
+  // Tastenkürzel an den Knöpfen; nach jedem Neuaufbau der Reihen erneut (nur Attribute, keine neuen Elemente).
+  let painting = 0;
+  const paint = () => {
+    painting = 0;
+    const list = actions();
+    consoleList.querySelectorAll("[data-kb]").forEach((el) => el.setAttribute("data-kb", ""));
+    if (!on) return;
+    for (const a of list) {
+      if (a.id.startsWith("rate.") || a.id.startsWith("kind.") || !a.code) continue; // Übergangstasten sind zu klein für ein Kürzel
+      target(a.id)?.setAttribute("data-kb", kbKeyName(a.code));
+    }
+  };
+  const repaint = () => { painting ||= requestAnimationFrame(paint); };
+  const observer = new MutationObserver(repaint);
+  observer.observe(consoleList, { childList: true, subtree: true });
+
+  const showState = () => {
+    toggle.textContent = on ? T("kbOn") : T("kbOff");
+    toggle.active = on;
+    const live = on && panel.matches(":focus-within");
+    state.classList.toggle("live", live);
+    state.textContent = !on ? "" : live ? T("kbActive") : T("kbInactive");
+  };
+  const load = async () => {
+    try {
+      const res = await fetch(`/api/v1/nodes/${nodeId}/params/keyMap`);
+      if (!res.ok) return;
+      const { value } = await res.json();
+      custom = value ? JSON.parse(value) : {};
+      repaint();
+    } catch { /* Standardbelegung */ }
+  };
+
+  const typing = (el) => el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "range", "button"].includes(el.type));
+  const actionFor = (ev) => {
+    if (!on || ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey || typing(ev.composedPath()[0])) return null;
+    return actions().find((a) => a.code === ev.code) || null;
+  };
+  const onKeyDown = (ev) => {
+    const action = actionFor(ev);
+    if (!action) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.repeat) return;
+    const el = target(action.id);
+    if (el && !el.disabled && !el.hasAttribute("disabled")) el.click();
+  };
+  // Leertaste/Enter auf einem fokussierten Knopf würden ihn sonst beim Loslassen zusätzlich auslösen.
+  const onKeyUp = (ev) => { if (actionFor(ev)) ev.preventDefault(); };
+  const onPointer = (ev) => {
+    const row = ev.composedPath().find((el) => el.classList?.contains("bank-row"));
+    if (row) { level = Number(row.dataset.level); repaint(); }
+  };
+  const onFocusIn = () => { showState(); load(); };
+  const onFocusOut = () => setTimeout(showState, 0);
+  panel.tabIndex = -1;
+  panel.addEventListener("keydown", onKeyDown);
+  panel.addEventListener("keyup", onKeyUp);
+  panel.addEventListener("pointerdown", onPointer);
+  panel.addEventListener("focusin", onFocusIn);
+  panel.addEventListener("focusout", onFocusOut);
+  panel._keyboardOff = () => {
+    observer.disconnect();
+    panel.removeEventListener("keydown", onKeyDown);
+    panel.removeEventListener("keyup", onKeyUp);
+    panel.removeEventListener("pointerdown", onPointer);
+    panel.removeEventListener("focusin", onFocusIn);
+    panel.removeEventListener("focusout", onFocusOut);
+  };
+
+  toggle.addEventListener("click", () => {
+    on = !on;
+    localStorage.setItem(ON_KEY, on ? "1" : "0");
+    showState();
+    repaint();
+  });
+
+  edit.addEventListener("click", async () => {
+    await load();
+    const draft = Object.fromEntries(actions().map((a) => [a.id, a.code]));
+    let waiting = null; // Aktion, deren Taste gerade erfasst wird
+    const capture = (ev) => {
+      if (!waiting) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (/^(Shift|Control|Alt|Meta)/.test(ev.code)) return;
+      if (ev.code === "Delete" || ev.code === "Backspace") draft[waiting] = "";
+      else if (ev.code !== "Escape") {
+        // Eine Taste gehört nur einer Aktion.
+        for (const id of Object.keys(draft)) if (draft[id] === ev.code) draft[id] = "";
+        draft[waiting] = ev.code;
+      }
+      waiting = null;
+      render();
+    };
+    window.addEventListener("keydown", capture, true);
+    const { bodyEl, close } = openModal(T("kbTitle"), { onClose: () => window.removeEventListener("keydown", capture, true) });
+    const hint = document.createElement("p");
+    hint.className = "empty";
+    hint.textContent = T("kbHint");
+    const prompt = document.createElement("p");
+    prompt.style.cssText = "margin:0;height:18px;font-weight:700;";
+    const grid = document.createElement("div");
+    grid.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;";
+    const keys = new Map();
+    for (const a of kbActions()) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+      const name = document.createElement("span");
+      name.textContent = a.text;
+      const key = document.createElement("omp-button");
+      key.style.cssText = "width:84px;height:22px;font-size:10px;flex-shrink:0;";
+      key.dataset.action = a.id;
+      key.addEventListener("click", () => { waiting = a.id; key.blur(); render(); });
+      keys.set(a.id, key);
+      row.append(name, key);
+      grid.append(row);
+    }
+    const render = () => {
+      for (const [id, key] of keys) {
+        key.textContent = kbKeyName(draft[id]);
+        key.active = id === waiting;
+      }
+      prompt.textContent = waiting ? T("kbPress") : "";
+    };
+    const foot = document.createElement("div");
+    foot.style.cssText = "display:flex;gap:8px;justify-content:flex-end;";
+    const button = (text, role, run) => {
+      const b = document.createElement("omp-button");
+      b.textContent = text;
+      b.dataset.role = role;
+      b.addEventListener("click", run);
+      foot.append(b);
+    };
+    button(T("kbDefaults"), "kb-defaults", () => { for (const a of kbActions()) draft[a.id] = a.code; waiting = null; render(); });
+    button(T("kbDiscard"), "kb-discard", () => close());
+    button(T("kbSave"), "kb-save", async () => {
+      const changed = Object.fromEntries(kbActions().filter((a) => draft[a.id] !== a.code).map((a) => [a.id, draft[a.id]]));
+      const res = await fetch(`/api/v1/nodes/${nodeId}/methods/setKeyMap`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ json: JSON.stringify(changed) }),
+      });
+      if (!res.ok) return toastError(T("kbSaveFailed", { err: res.status }));
+      custom = changed;
+      repaint();
+      close();
+    });
+    bodyEl.append(hint, prompt, grid, foot);
+    render();
+  });
+
+  showState();
+  load();
+  return { bar };
+}
+
 class OmpVideoMixerMePanel extends HTMLElement {
   async connectedCallback() {
     const nodeId = this.getAttribute("node-id");
@@ -1318,6 +1602,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
 
       const bankRow = document.createElement("div");
       bankRow.className = "bank-row";
+      bankRow.dataset.level = String(level);
       const gutter = document.createElement("div");
       gutter.className = "bank-gutter";
       if (levelCount > 1) gutter.textContent = String(level + 1);
@@ -1337,6 +1622,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
       pgmLabel.textContent = "PGM";
       const pgmButtons = document.createElement("div");
       pgmButtons.className = "bus-buttons";
+      pgmButtons.dataset.bus = "pgm";
       pgmRow.append(pgmLabel, pgmButtons);
 
       const pstRow = document.createElement("div");
@@ -1346,6 +1632,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
       pstLabel.textContent = "PST";
       const pstButtons = document.createElement("div");
       pstButtons.className = "bus-buttons";
+      pstButtons.dataset.bus = "pst";
       pstRow.append(pstLabel, pstButtons);
 
       // Kompakte Werkzeugleiste (s. Moduldoku "Quellen/DSK/PIP-Auswahl in
@@ -1431,7 +1718,8 @@ class OmpVideoMixerMePanel extends HTMLElement {
       pstImg.alt = "";
       const pstText = document.createElement("div");
       pstText.className = "monitor-text";
-      pstImg.addEventListener("load", () => { pstImg.style.display = ""; pstText.style.display = "none"; });
+      let pstWait = 0; // beim Quellenwechsel: so lange darf das alte Bild stehen, bevor „kein Bild“ erscheint
+      pstImg.addEventListener("load", () => { clearTimeout(pstWait); pstImg.style.display = ""; pstText.style.display = "none"; });
       pstImg.addEventListener("error", () => { pstImg.style.display = "none"; pstText.style.display = ""; });
       pstInner.append(pstText, pstImg);
       pstWrap.append(monTag("PST"), pstInner);
@@ -1447,10 +1735,16 @@ class OmpVideoMixerMePanel extends HTMLElement {
         if (key !== pstKey) {
           pstKey = key;
           globalThis.ompPictures.detach(pstImg);
-          pstImg.removeAttribute("src");
-          pstImg.style.display = "none";
-          pstText.style.display = "";
+          clearTimeout(pstWait);
           pstText.textContent = pstId ? T("monitorEmpty") : "BLK";
+          // Zwischen zwei Quellen nicht leeren (sonst blitzt „kein Bild“ auf): erst das neue Bild ersetzt das alte.
+          const clear = () => {
+            pstImg.removeAttribute("src");
+            pstImg.style.display = "none";
+            pstText.style.display = "";
+          };
+          if (!pstId || !pstMonitorOn) clear();
+          else pstWait = setTimeout(clear, 1000);
         }
         if (!pstMonitorOn) return;
         if (freeze) pstImg.src = freeze;
@@ -1556,6 +1850,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
         btn.textContent = text;
         btn.title = title;
         btn.setAttribute("color", "cue");
+        btn.dataset.kind = type;
         btn.addEventListener("click", () => {
           setKindActive(type);
           const set = call("crosspoint.setTransType", { type });
@@ -1663,6 +1958,8 @@ class OmpVideoMixerMePanel extends HTMLElement {
       console_.append(buses, transition);
       content.append(console_);
 
+      cutBtn.dataset.role = "cut";
+      autoBtn.dataset.role = "auto";
       cutBtn.addEventListener("click", () => call("crosspoint.cut"));
       autoBtn.addEventListener("click", () => {
         call("crosspoint.autoTrans");
@@ -1721,11 +2018,13 @@ class OmpVideoMixerMePanel extends HTMLElement {
         btn.textContent = `${frames}f`;
         btn.title = T("rampTitle", { frames, ms: frames * MS_PER_TRANS_FRAME });
         btn.addEventListener("click", () => call("crosspoint.setTransRate", { frames }));
+        btn.dataset.rate = String(frames);
         rateButtons.set(frames, btn);
         rateRow.append(btn);
       }
 
       let keyerEnabled = false;
+      keyerBtn.dataset.role = "dsk";
       keyerBtn.addEventListener("click", () => call("keyer.setEnabled", { enabled: !keyerEnabled }));
 
       // Laufender Stand für den "Quellen"-Dialog + den PIP-Editor —
@@ -2709,7 +3008,8 @@ class OmpVideoMixerMePanel extends HTMLElement {
 
     const consoleSection = document.createElement("omp-panel-section");
     consoleSection.setAttribute("label", "Video Mixer M/E");
-    consoleSection.append(skinBar, consoleList);
+    const keyboard = setupKeyboard(this, shadow, nodeId, consoleList);
+    consoleSection.append(skinBar, keyboard.bar, consoleList);
 
     // Ebenen-Restart-Sektion (s. Moduldoku oben zu "Ebenenzahl live
     // ändern") — ermittelt Workflow/Rolle/aktuelles Format über einen
@@ -2865,6 +3165,7 @@ class OmpVideoMixerMePanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._keyboardOff?.();
     clearInterval(this._interval);
     if (this._monImg) globalThis.ompPictures.detach(this._monImg);
     if (this._es) this._es.close();
