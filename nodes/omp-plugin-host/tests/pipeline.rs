@@ -16,8 +16,11 @@ use omp_plugin_ipc::proto::{Request, Response, SlotSpec};
 const RESERVE: usize = 2400;
 const WAIT: Duration = Duration::from_secs(20);
 
+/// Profilordner (`target/debug` bzw. `target/release`). Wo darunter das Testprogramm liegt, hängt von der Cargo-Version ab
+/// (`deps/` oder `build/<paket>/<hash>/out/`), deshalb wird nach oben gesucht statt Ebenen zu zählen.
 fn target() -> PathBuf {
-    std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().to_path_buf()
+    let exe = std::env::current_exe().unwrap();
+    exe.ancestors().find(|p| p.file_name().is_some_and(|n| n == "debug" || n == "release")).expect("Profilordner").to_path_buf()
 }
 
 /// Worker und Prüf-Plugin bauen (eigene Pakete, `cargo test` baut sie nicht von selbst) und als `.clap` ablegen.
