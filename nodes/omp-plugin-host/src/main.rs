@@ -23,7 +23,7 @@ use omp_node_sdk::{
     Descriptor, InvokeError, LatencyInfo, LatencyRange, MethodArg, MethodSpec, NodeConfig, NodeHandle, ParamSpec, ParamStore, ParamType, Range,
     RawResponse, ReceiverSpec, SenderSpec, SetError,
 };
-use omp_plugin_host::catalog::{Entry, Policy};
+use omp_plugin_host::catalog::{Entry, Policy, format_of};
 use omp_plugin_host::link::{Launch, scan};
 use omp_plugin_host::proc::{PluginProc, Stats};
 use omp_plugin_host::settings::{ChainEntry, LAYOUTS, RESERVE_MAX, RESERVE_MIN, Settings, channel_names, check_chain};
@@ -134,8 +134,36 @@ impl Store {
         let found = scan(&self.launch, Path::new(file), std::time::Duration::from_secs(20))?;
         let found = found.into_iter().find(|f| f.id == id).ok_or_else(|| format!("Plugin {id} gibt es in der Datei nicht"))?;
         let mut next = self.current();
-        next.chain.push(ChainEntry { format: "clap".into(), file: file.into(), id: found.id, name: found.name, plugin_version: found.version, ..Default::default() });
+        let format = format_of(file).ok_or("unbekanntes Plugin-Format")?.to_string();
+        next.chain.push(ChainEntry { format, file: file.into(), id: found.id, name: found.name, plugin_version: found.version, ..Default::default() });
         self.want(next)
+    }
+
+    fn approvals(&self) -> Value {
+        let approved = self.policy.approved();
+        let files: Vec<Value> = self
+            .policy
+            .files()
+            .iter()
+            .map(|f| {
+                let hash = omp_plugin_host::catalog::sha256(f).unwrap_or_default();
+                json!({"file": f.to_string_lossy(), "sha256": hash, "approved": approved.contains_key(&hash)})
+            })
+            .collect();
+        json!({"files": files, "required": self.policy.required})
+    }
+
+    /// Nur gefundene Dateien: freigeben lässt sich nichts außerhalb der Plugin-Ordner.
+    fn set_approval(&self, file: &str, approved: bool) -> Result<(), String> {
+        let file = self.policy.files().into_iter().find(|f| f.as_os_str() == file).ok_or("Datei liegt in keinem Plugin-Ordner")?;
+        if approved {
+            self.policy.approve(&file)?;
+        } else {
+            self.policy.revoke(&file)?;
+        }
+        self.rescan();
+        self.send(Cmd::Rebuild);
+        Ok(())
     }
 
     fn rescan(&self) {
@@ -184,6 +212,7 @@ impl ParamStore for Store {
                 method("savePreset", &[("name", text.clone())]),
                 method("recallPreset", &[("name", text.clone())]),
                 method("deletePreset", &[("name", text.clone())]),
+                method("importPreset", &[("index", number.clone()), ("name", text.clone()), ("data", text.clone())]),
                 method("rescan", &[]),
                 method("release", &[]),
             ],
@@ -305,6 +334,16 @@ impl ParamStore for Store {
                 let name = text("name")?;
                 self.presets.lock().expect("lock poisoned").remove(&name).map(|_| ()).ok_or_else(|| msg(format!("Preset „{name}“ gibt es nicht")))
             }
+            "importPreset" => {
+                let i = index("index", len)?;
+                let (name, data) = (text("name")?, text("data")?);
+                if name.is_empty() || name.chars().count() > 200 || data.len() > MAX_IMPORT_BASE64 {
+                    return Err(msg("Presetdatei: höchstens 6 MiB".into()));
+                }
+                let (reply, answer) = std::sync::mpsc::channel();
+                self.send(Cmd::Import { uid: next.chain[i].uid, name, data, reply });
+                answer.recv_timeout(std::time::Duration::from_secs(20)).map_err(|_| msg("Plugin-Prozess antwortet nicht".into()))?.map_err(msg)
+            }
             "rescan" => {
                 self.rescan();
                 Ok(())
@@ -322,6 +361,20 @@ impl ParamStore for Store {
             return Some(r);
         }
         let reply = |status, v: Value| Some(RawResponse { status, content_type: "application/json", body: serde_json::to_vec(&v).unwrap_or_default() });
+        // Freigaben: nur über die Admin-Route des Orchestrators (der normale Node-Proxy kennt den Pfad nicht).
+        if path == "/approvals" && method == "GET" {
+            return reply(200, self.approvals());
+        }
+        if path == "/approvals" && method == "POST" {
+            let v = serde_json::from_slice::<Value>(body).unwrap_or_default();
+            let (Some(file), Some(approved)) = (v.get("file").and_then(Value::as_str), v.get("approved").and_then(Value::as_bool)) else {
+                return reply(400, json!({"error": "file und approved erwartet"}));
+            };
+            return match self.set_approval(file, approved) {
+                Ok(()) => reply(200, self.approvals()),
+                Err(e) => reply(400, json!({"error": e})),
+            };
+        }
         if path == "/state" && method == "GET" {
             return reply(200, json!({"state": {"version": 1, "settings": self.current(), "presets": &*self.presets.lock().expect("lock poisoned")}}));
         }
@@ -372,13 +425,23 @@ fn env_or(key: &str, fallback: &str) -> String {
     std::env::var(key).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| fallback.to_string())
 }
 
+/// Debian/Ubuntu legen Plugins zusätzlich je Architektur ab.
+const MULTIARCH: &str = if cfg!(target_arch = "aarch64") { "/usr/lib/aarch64-linux-gnu" } else { "/usr/lib/x86_64-linux-gnu" };
+/// Presetdatei als Base64 (rund 6 MiB Datei).
+const MAX_IMPORT_BASE64: usize = 8 << 20;
+
 fn policy() -> Policy {
     let home = PathBuf::from(env_or("HOME", "/nonexistent"));
     let mut dirs: Vec<PathBuf> = Vec::new();
-    for var in ["OMP_PLUGIN_PATH", "CLAP_PATH"] {
+    for var in ["OMP_PLUGIN_PATH", "CLAP_PATH", "LV2_PATH", "VST3_PATH"] {
         dirs.extend(env_or(var, "").split(':').filter(|d| !d.is_empty()).map(PathBuf::from));
     }
-    dirs.extend([home.join(".clap"), "/usr/lib/clap".into(), "/usr/local/lib/clap".into()]);
+    for (own, name) in [(".clap", "clap"), (".lv2", "lv2"), (".vst3", "vst3")] {
+        dirs.push(home.join(own));
+        for root in ["/usr/lib", "/usr/local/lib", "/usr/lib64", MULTIARCH] {
+            dirs.push(PathBuf::from(root).join(name));
+        }
+    }
     let dirs = dirs.into_iter().filter_map(|d| std::path::absolute(d).ok()).collect();
     let approvals = std::env::var("OMP_PLUGIN_APPROVALS").ok().filter(|v| !v.is_empty()).map_or_else(|| home.join(".config/omp/plugin-approvals.json"), PathBuf::from);
     Policy { dirs, approvals, required: env_or("OMP_PLUGIN_APPROVAL", "required") != "off" }

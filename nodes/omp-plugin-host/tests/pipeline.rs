@@ -268,3 +268,61 @@ fn sandbox_hides_home_network_and_system_files() {
     let status = Command::new("bwrap").args(args).env("OMP_SECRET", "x").status().unwrap();
     assert_eq!(status.code(), Some(0));
 }
+
+/// Prüfung mit **echten** Plugins, nur von Hand: `OMP_REAL_PLUGINS="datei|id;datei|id" cargo test -p omp-plugin-host
+/// -- --ignored real_plugins`. Jeder Kanal bekommt einen eigenen Ton; er muss auf demselben Kanal wieder herauskommen.
+#[test]
+#[ignore = "braucht installierte Plugins (OMP_REAL_PLUGINS)"]
+fn real_plugins_keep_every_channel_in_place() {
+    let list = std::env::var("OMP_REAL_PLUGINS").expect("OMP_REAL_PLUGINS setzen");
+    let tone = |channel: usize, i: u64| (i as f32 * std::f32::consts::TAU * (300.0 + 170.0 * channel as f32) / 48_000.0).sin() * 0.1;
+    // Amplitude bei der Frequenz eines Kanals (Goertzel).
+    let level = |data: &[f32], channel: usize| {
+        let w = std::f64::consts::TAU * (300.0 + 170.0 * channel as f64) / 48_000.0;
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        for (n, &x) in data.iter().enumerate() {
+            re += f64::from(x) * (w * n as f64).cos();
+            im += f64::from(x) * (w * n as f64).sin();
+        }
+        2.0 * (re * re + im * im).sqrt() / data.len() as f64
+    };
+    let mut failed = Vec::new();
+    for item in list.split(';').filter(|s| !s.is_empty()) {
+        let (file, id) = item.split_once('|').expect("datei|id");
+        for channels in [2usize, 6, 12] {
+            let dirs = [PathBuf::from(file).parent().unwrap().to_path_buf()];
+            let mut w = Worker::spawn(&launch(), &dirs, channels).unwrap();
+            let spec = SlotSpec { path: file.into(), id: id.into(), ..Default::default() };
+            let r = w.request(&Request::Load { slots: vec![spec] }, WAIT).unwrap();
+            let info = &r.slots[0];
+            if !info.loaded {
+                failed.push(format!("{file} {channels}: {}", info.error));
+                continue;
+            }
+            let mut proc = PluginProc::new(RESERVE, channels, Arc::new(Stats::default()));
+            proc.set_wait(Duration::from_secs(2));
+            proc.set_link(link(&w, &r));
+            let mut out = vec![vec![0.0f32; BLOCK]; channels];
+            let mut heard = vec![Vec::new(); channels];
+            for block in 0..300u64 {
+                let input = (0..channels).map(|c| (0..BLOCK as u64).map(|n| tone(c, block * BLOCK as u64 + n)).collect()).collect();
+                proc.process(&[InBlock { present: true, channels: input }], &mut out);
+                if block >= 200 {
+                    heard.iter_mut().zip(&out).for_each(|(h, o)| h.extend_from_slice(o));
+                }
+            }
+            let mut levels = Vec::new();
+            for (c, h) in heard.iter().enumerate() {
+                let own = level(h, c);
+                let other = (0..channels).filter(|&o| o != c).map(|o| level(h, o)).fold(0.0f64, f64::max);
+                levels.push((own * 1000.0).round() / 10.0);
+                if !h.iter().all(|x| x.is_finite()) || own < 0.01 || own < other * 1.5 {
+                    failed.push(format!("{file} {channels} Kanäle, Kanal {c}: eigener Pegel {own:.4}, fremder {other:.4}"));
+                }
+            }
+            eprintln!("{} {channels:2} Kanäle {:10} Latenz {:5} Pegel je Kanal (% von 1): {levels:?}", PathBuf::from(file).file_name().unwrap().to_string_lossy(), info.mode, info.latency);
+            assert!(w.exited().is_none());
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}

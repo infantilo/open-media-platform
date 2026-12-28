@@ -8298,9 +8298,9 @@ Geprüft: alle sechs vorab prüfen + importieren; Studio und Zonentrennung gesta
 Browser. **Nicht geprüft:** Start von Fernseh-, Radio-, OGraf- und Sendeweg-Vorlage aus der Liste. Vorlagen enthalten keine
 gespeicherten Node-Einstellungen, Konsolen-Layouts oder Rechte.
 
-## Kapitel 139 — Audio-Plugin-Host `omp-plugin-host` (Nutzerauftrag 2026-12-28, **139.1–139.6 gebaut, auf einem Rechner geprüft**)
+## Kapitel 139 — Audio-Plugin-Host `omp-plugin-host` (Nutzerauftrag 2026-12-28, **CLAP, LV2 und VST3 gebaut, auf einem Rechner geprüft**)
 
-Crates: `omp-plugin-ipc` (memfd + Futex, Steuerprotokoll), `omp-plugin-worker` (CLAP-Hostseite), `omp-plugin-host` (Node),
+Crates: `omp-plugin-ipc` (memfd + Futex, Steuerprotokoll), `omp-plugin-worker` (CLAP-, LV2- und VST3-Hostseite hinter einer gemeinsamen Schnittstelle, `format.rs`), `omp-plugin-host` (Node),
 `omp-clap-testplugin` (Gain, Mono-Gain, Delay, Störfall). Fremdcode nie im Node; ein Worker je Kette in bubblewrap
 (kein Netz, kein Benutzerordner, keine MXL-Domain). Feste Reserve R als `shift()`: Wet und zeitgleich verzögerter Trockenweg,
 Überblendung bei Absturz, Hänger oder Zeitüberschreitung. Zustand: Blob des Plugins ist maßgeblich, Parameterliste ergänzend.
@@ -8311,11 +8311,11 @@ Freigabe an SHA-256 gebunden, Scan nur freigegebener Dateien im Wegwerfprozess.
 | 139.1 Prozessgrenze | erledigt | `cargo test -p omp-plugin-host` (Pipeline-Tests): jedes Sample an seiner Stelle bei Plugin-Latenz 0/64/1000/1920; Absturz und Hänger ohne Versatz; NaN wird Stille |
 | 139.2 Node | erledigt | Laufend im Stack: Verbindung, Absturz → Neustart mit Abstand, Ton fließt weiter |
 | 139.3 Abschottung | erledigt, Rocky 10 offen | Test: kein `/etc/passwd`, `/home`, MXL-Domain, Netz, `OMP_*`. Verschachtelung mit getrennten MXL-Domains nicht geprüft |
-| 139.4 CLAP | erledigt mit Test-Plugin | Keine drei fremden Plugins, kein 100-faches Laden |
+| 139.4 CLAP | erledigt mit Test-Plugin | Zusätzlich freie Plugins aus drei Projekten live; kein 100-faches Laden |
 | 139.5 Zustand | erledigt | Workflow Stop/Start: Kette, Werte, Preset, Verbindung bleiben; ausgetauschte Datei sperrt und behält Einstellungen. 5-MiB-Zustand nicht geprüft |
-| 139.6 Bedienfeld | erledigt | Headless-Browser mit Maus: Umgehen, Regler, keine Sprünge, keine JS-Fehler. Nicht mit 200+ Parametern, keine Favoriten |
-| 139.7 Freigabe, Preset-Import | Teil | Freigabe nur per Kommandozeile am Rechner; kein Admin-Bild, kein Preset-Import |
-| 139.8 Mehrkanal/Kette | Teil | Kanalzuordnung im Unit-Test; live nur Stereo |
-| 139.9 LV2 | offen | |
-| 139.10/11 VST3 | offen | Entscheidung E4 neu treffen |
-| 139.12 Auslieferung | Teil | Katalog, Optionen, Handbücher, `HELPER_BINS` in Update- und Offline-Paket (holt auch `omp-dialog-worker` nach), `bubblewrap` in den Laufzeitpaketen. Offen: Paketlauf, Workflow-Vorlage, Rocky-10-VM, 4-h-Lauf |
+| 139.6 Bedienfeld | erledigt | Headless-Browser mit Maus: Umgehen, Regler, keine Sprünge, keine JS-Fehler. Mit 341 Parametern flüssig (120 Zeilen + Suche), Katalogsuche bei 539 Plugins; keine Favoriten, keine Werte-Auswahllisten |
+| 139.7 Freigabe, Preset-Import | erledigt | Admin-Route `plugin-approvals` (Golden-Datei), Freigeben/Entziehen im Browser; Import: `.vstpreset` und CLAP-Zustand stellen den gesicherten Wert wieder her, LV2-Zustandsdatei setzt die Werte, falsche Dateien abgelehnt. Kein Audit-Eintrag |
+| 139.8 Mehrkanal/Kette | erledigt | `real_plugins_keep_every_channel_in_place` (von Hand, `OMP_REAL_PLUGINS`): 8 freie Plugins, 2/6/12 Kanäle, jeder Ton bleibt auf seinem Kanal. Live 5.1 mit drei Plugins 0 verpasste Blöcke in 30 s, 7.1.4 (18 Instanzen, VM ohne Echtzeitrechte) 29 von 3000. Vorlauf für den Worker bis drei Blöcke |
+| 139.9 LV2 | erledigt | Live Laden, Parameter, Stop/Start, Import. Unbekannte Pflichtmerkmale werden mit Namen abgelehnt (nicht an einem Plugin geprüft). Offen: gemeldete Latenz an echtem Plugin, Zustand mit Dateibezug, Werkspresets |
+| 139.10/11 VST3 | erledigt | Live Laden, Parameter, Zustand, Stop/Start, Import. Offen: `IRunLoop`-Zeitgeber, Parametergruppen, Latenzwechsel an echtem Plugin, Plugins eines JUCE-basierten Projekts |
+| 139.12 Auslieferung | Teil | Katalog, Optionen, Handbücher, `HELPER_BINS` in Update- und Offline-Paket, `bubblewrap` und `lilv` in den Laufzeitpaketen, Layout/Reserve als Rollenvariablen. Offen: Paketlauf, ARM64-Bau (CI), Workflow-Vorlage, Rocky-10-VM, 4-h-Lauf |

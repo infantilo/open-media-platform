@@ -1,8 +1,9 @@
 //! Ton-Seite des Nodes: jedes Sample kommt genau `reserve` Samples nach seinem Eintreffen heraus — mit Plugins, ohne
 //! Plugins und während eines Worker-Neustarts. `shift()` = `reserve`, der Ausgang behält so den Ursprungsindex.
 //!
-//! Weg eines Blocks: an den Worker abgeben, Ergebnis des **vorigen** Blocks abholen (1 Block Puffer), dann um
-//! `reserve − 480 − Plugin-Latenz` verzögern. Kommt nichts rechtzeitig, rückt an dieselbe Stelle der unbearbeitete Ton.
+//! Weg eines Blocks: an den Worker abgeben, das Ergebnis des `ahead` Blöcke älteren abholen (so viel Zeit hat der
+//! Worker, höchstens `MAX_AHEAD` Blöcke), dann um `reserve − ahead·480 − Plugin-Latenz` verzögern. Kommt nichts
+//! rechtzeitig, rückt an dieselbe Stelle der unbearbeitete Ton.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -15,6 +16,8 @@ use omp_plugin_ipc::shm::Shm;
 
 /// Längstes Warten auf ein Ergebnis innerhalb eines 10-ms-Blocks.
 const WAIT: Duration = Duration::from_millis(8);
+/// Mehr Vorlauf holt der Worker nicht auf (er verwirft Blöcke, die weiter zurückliegen).
+const MAX_AHEAD: usize = 3;
 /// Überblendung 5 ms.
 const RAMP: f32 = 1.0 / 240.0;
 
@@ -44,6 +47,8 @@ pub struct PluginProc {
 struct Link {
     shm: Arc<Shm>,
     latency: usize,
+    /// Blöcke zwischen Abgabe und Abholen.
+    ahead: u32,
     seq: u32,
     line: Vec<VecDeque<f32>>,
     /// Samples, die die Plugins nach dem Zuschalten erst füllen (ihre Latenz): solange gilt der Ersatzton.
@@ -95,7 +100,9 @@ impl PluginProc {
     pub fn set_link(&mut self, link: Option<(Arc<Shm>, usize)>) {
         self.link = link.map(|(shm, latency)| {
             let latency = latency.min(Self::room(self.reserve));
-            let extra = self.reserve - BLOCK - latency;
+            // So viel Zeit wie möglich für den Worker: was nach der Plugin-Latenz von der Reserve übrig ist.
+            let ahead = ((self.reserve - latency) / BLOCK).clamp(1, MAX_AHEAD);
+            let extra = self.reserve - ahead * BLOCK - latency;
             let line = self
                 .history
                 .iter()
@@ -105,7 +112,7 @@ impl PluginProc {
                         .collect()
                 })
                 .collect();
-            Link { shm, latency, seq: 0, line, warm: latency, fade: 0.0 }
+            Link { shm, latency, ahead: ahead as u32, seq: 0, line, warm: latency, fade: 0.0 }
         });
     }
 
@@ -135,13 +142,14 @@ impl BlockProc for PluginProc {
         if let Some(l) = &mut link {
             l.seq = l.seq.wrapping_add(1).max(1);
             l.shm.submit(l.seq, &self.input);
-            let result = if l.seq > 1 { l.shm.collect(l.seq - 1, &mut self.wet, self.wait) } else { None };
+            let due = l.seq > l.ahead;
+            let result = if due { l.shm.collect(l.seq - l.ahead, &mut self.wet, self.wait) } else { None };
             match result {
                 Some(bad) => {
                     self.stats.processed.fetch_add(1, Relaxed);
                     self.stats.bad_values.fetch_add(bad as u64, Relaxed);
                 }
-                None if l.seq > 1 => {
+                None if due => {
                     self.stats.misses.fetch_add(1, Relaxed);
                 }
                 None => {}
@@ -151,7 +159,7 @@ impl BlockProc for PluginProc {
             for c in 0..self.channels {
                 let mut fade = start;
                 for n in 0..BLOCK {
-                    let substitute = self.delayed(c, n, BLOCK + l.latency);
+                    let substitute = self.delayed(c, n, l.ahead as usize * BLOCK + l.latency);
                     let v = if result.is_some() && n >= l.warm {
                         fade = (fade + RAMP).min(1.0);
                         if fade >= 1.0 { self.wet[c][n] } else { substitute + fade * (self.wet[c][n] - substitute) }

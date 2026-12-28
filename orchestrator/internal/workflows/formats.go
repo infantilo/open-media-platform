@@ -153,6 +153,9 @@ var allowedRoleEnv = map[string][]string{
 	"OMP_MIXER_PST_OUTPUT": {"0", "1"},
 	// Zweites Monitor-Gateway eines Workflows (z. B. Vorschaubild des Kommentators): fester, firewall-fähiger HTTPS-Port.
 	"OMP_HTTPS_PORT": {"9446", "9447", "9448"},
+	// Plugin-Host (Kapitel 139): Kanal-Layout und feste Latenzreserve (der Node prüft den Bereich).
+	"OMP_PLUGIN_LAYOUT":          {"mono", "stereo", "5.1", "7.1", "5.1.4", "7.1.4"},
+	"OMP_PLUGIN_LATENCY_RESERVE": nil,
 }
 
 // validateRoleEnv prüft Role.Env gegen die Allowlist.

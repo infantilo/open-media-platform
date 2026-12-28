@@ -82,7 +82,7 @@ pub fn check_chain(chain: &[ChainEntry]) -> Result<(), String> {
         return Err(format!("höchstens {MAX_CHAIN} Plugins je Kette"));
     }
     for e in chain {
-        if e.format != "clap" {
+        if crate::catalog::format_of(&e.file) != Some(e.format.as_str()) {
             return Err(format!("Plugin-Format „{}“ wird nicht unterstützt", e.format));
         }
         if e.file.is_empty() || e.file.len() > 4096 || e.id.is_empty() || e.id.len() > 512 || e.name.len() > 512 || e.plugin_version.len() > 128 {

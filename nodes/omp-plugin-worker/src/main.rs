@@ -4,6 +4,9 @@
 
 mod chain;
 mod clap;
+mod format;
+mod lv2;
+mod vst3host;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -12,6 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use omp_plugin_ipc::proto::{Request, Response};
 use omp_plugin_ipc::shm::Shm;
 use omp_plugin_ipc::{BLOCK, CONTROL_FD, MAX_CHAIN, SHM_FD};
@@ -24,7 +29,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--scan") {
         let path = args.get(2).cloned().unwrap_or_default();
-        match clap::Library::open(&path) {
+        match format::open(&path) {
             Ok(lib) => println!("{}", serde_json::to_string(&lib.list()).unwrap_or_default()),
             Err(e) => {
                 eprintln!("{e}");
@@ -85,8 +90,8 @@ fn run() -> Result<(), String> {
             let mut last = 0u32;
             while running.load(Ordering::Relaxed) {
                 let Some(req) = shm.wait_request(last, Duration::from_millis(100)) else { continue };
-                // Höchstens drei Blöcke nachholen, ältere sind ohnehin verspätet.
-                let from = if req.wrapping_sub(last) > 3 { req } else { last.wrapping_add(1) };
+                // Höchstens sechs Blöcke nachholen (der Node holt nie mehr als drei zurückliegende ab), ältere sind verspätet.
+                let from = if req.wrapping_sub(last) > 6 { req } else { last.wrapping_add(1) };
                 let mut seq = from;
                 loop {
                     if shm.read_input(seq, &mut block) {
@@ -125,10 +130,10 @@ fn run() -> Result<(), String> {
             Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
             Err(e) => return Err(e.to_string()),
         }
-        if let Ok(slots) = chain.lock() {
-            for slot in slots.iter() {
+        if let Ok(mut slots) = chain.lock() {
+            for slot in slots.iter_mut() {
                 if slot.flags.callback.swap(false, Ordering::AcqRel) {
-                    slot.instances.iter().for_each(|(i, _)| i.on_main_thread());
+                    slot.instances.iter_mut().for_each(|(i, _)| i.on_main_thread());
                 }
             }
         }
@@ -153,7 +158,8 @@ fn handle(request: Request, chain: &Chain, channels: usize) -> Response {
                 && let Some(s) = c.get_mut(slot)
             {
                 s.pending.retain(|e| e.id != param);
-                s.pending.push(clap::ParamEvent { id: param, value });
+                s.pending.push(format::ParamEvent { id: param, value });
+                s.instances.iter_mut().for_each(|(i, _)| i.notify(format::ParamEvent { id: param, value }));
                 s.apply_if_idle();
                 s.flags.dirty.store(true, Ordering::Release);
             }
@@ -166,6 +172,15 @@ fn handle(request: Request, chain: &Chain, channels: usize) -> Response {
                 s.bypass = on;
             }
             Response::default()
+        }
+        Request::Import { slot, name, data } => {
+            let bytes = STANDARD.decode(&data).map_err(|_| "Datei nicht lesbar".to_string());
+            let error = match (bytes, chain.lock()) {
+                (Ok(bytes), Ok(mut c)) => c.get_mut(slot).ok_or_else(|| "Platz gibt es nicht".to_string()).and_then(|s| s.import(&name, &bytes)).err().unwrap_or_default(),
+                (Err(e), _) => e,
+                _ => "Kette nicht erreichbar".into(),
+            };
+            Response { error, ..Default::default() }
         }
         Request::Poll => {
             let Ok(mut c) = chain.lock() else { return Response::default() };

@@ -27,6 +27,8 @@ pub enum Request {
     Load { slots: Vec<SlotSpec> },
     Set { slot: usize, param: u32, value: f64 },
     Bypass { slot: usize, on: bool },
+    /// Presetdatei (Base64) in einen Platz laden.
+    Import { slot: usize, name: String, data: String },
     /// Werte, geänderte Zustände und Wünsche der Plugins.
     Poll,
 }

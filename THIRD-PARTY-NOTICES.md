@@ -89,9 +89,15 @@ reviewed by counsel.
 
 ## Audio plugins (`omp-plugin-host`, chapter 139)
 
-The host implements the CLAP plugin interface (https://github.com/free-audio/clap, MIT) through the Rust crate `clap-sys`
-(MIT OR Apache-2.0). `bubblewrap` (LGPL-2.0-or-later) is called as an external program. No third-party plugins are shipped;
-each plugin file has its own licence, which the operator has to check before approving it.
+The host implements three plugin interfaces:
+
+- **CLAP** (https://github.com/free-audio/clap, MIT) through the Rust crate `clap-sys` (MIT OR Apache-2.0).
+- **LV2** (https://lv2plug.in, ISC) through the system library `lilv` (ISC), loaded at run time; not linked at build time.
+- **VST3** through the Rust crate `vst3` (MIT OR Apache-2.0), generated from the VST 3 interface headers, which Steinberg
+  publishes under the MIT licence since SDK 3.8. VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+`bubblewrap` (LGPL-2.0-or-later) is called as an external program. No third-party plugins are shipped; each plugin file has
+its own licence, which the operator has to check before approving it.
 
 ## Container images, system packages
 

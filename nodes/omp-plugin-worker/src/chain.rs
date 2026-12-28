@@ -10,10 +10,10 @@ use base64::engine::general_purpose::STANDARD;
 use omp_plugin_ipc::BLOCK;
 use omp_plugin_ipc::proto::{ParamInfo, SlotInfo, SlotPoll, SlotSpec};
 
-use crate::clap::{Flags, Instance, Library, ParamEvent};
+use crate::format::{self, Flags, Module, ParamEvent, Plugin};
 
 pub struct Slot {
-    pub instances: Vec<(Instance, Vec<usize>)>,
+    pub instances: Vec<(Box<dyn Plugin>, Vec<usize>)>,
     pub flags: Arc<Flags>,
     pub params: Vec<ParamInfo>,
     pub info: SlotInfo,
@@ -22,7 +22,7 @@ pub struct Slot {
     delay: Vec<VecDeque<f32>>,
     mix: f32,
     started: bool,
-    _library: Option<Library>,
+    _library: Option<Box<dyn Module>>,
 }
 
 impl Drop for Slot {
@@ -80,16 +80,17 @@ impl Slot {
     }
 
     fn try_load(&mut self, spec: &SlotSpec, channels: usize) -> Result<(), String> {
-        let library = Library::open(&spec.path)?;
-        let (first, found) = Instance::create(&library, &spec.id, self.flags.clone())?;
-        let (mode, maps) = mapping(channels, first.channels)?;
+        let library = format::open(&spec.path)?;
+        let (first, found) = library.create(&spec.id, channels, self.flags.clone())?;
+        let (mode, maps) = mapping(channels, first.channels())?;
+        let first_channels = first.channels();
         let mut created = Some(first);
         let blob = spec.blob.as_ref().map(|b| STANDARD.decode(b).map_err(|_| "Zustand nicht lesbar".to_string())).transpose()?;
         let pending: Vec<ParamEvent> = spec.params.iter().map(|(&id, &value)| ParamEvent { id, value }).collect();
         for map in maps {
             let mut instance = match created.take() {
                 Some(i) => i,
-                None => Instance::create(&library, &spec.id, self.flags.clone())?.0,
+                None => library.create(&spec.id, first_channels, self.flags.clone())?.0,
             };
             match &blob {
                 Some(b) => {
@@ -104,10 +105,13 @@ impl Slot {
         // Ohne `params.flush` kämen die Werte erst mit dem ersten Block an.
         self.pending = pending;
         let first = &self.instances[0].0;
+        let latency = first.latency();
         self.params = first.param_infos();
-        self.info = SlotInfo { loaded: true, error: String::new(), name: found.name, version: found.version, latency: first.latency, mode: mode.into(), params: self.params.clone() };
-        self.delay = vec![std::iter::repeat_n(0.0, first.latency as usize).collect(); channels];
+        self.info = SlotInfo { loaded: true, error: String::new(), name: found.name, version: found.version, latency, mode: mode.into(), params: self.params.clone() };
+        self.delay = vec![std::iter::repeat_n(0.0, latency as usize).collect(); channels];
         self._library = Some(library);
+        // Wünsche aus dem Laden selbst sind erfüllt; sonst lädt ein Plugin, das dabei seine Latenz meldet, endlos neu.
+        self.flags.restart.store(false, Ordering::Release);
         // Das Laden selbst gilt nicht als Änderung.
         self.flags.dirty.store(spec.blob.is_none(), Ordering::Release);
         Ok(())
@@ -167,9 +171,22 @@ impl Slot {
         }
     }
 
+    /// Presetdatei in alle Instanzen laden; danach gilt der Platz als geändert.
+    pub fn import(&mut self, name: &str, data: &[u8]) -> Result<(), String> {
+        if self.instances.is_empty() {
+            return Err("Plugin ist nicht geladen".into());
+        }
+        for (instance, _) in &mut self.instances {
+            instance.import(name, data)?;
+        }
+        self.pending.clear();
+        self.flags.dirty.store(true, Ordering::Release);
+        Ok(())
+    }
+
     pub fn poll(&mut self) -> SlotPoll {
         let mut out = SlotPoll::default();
-        let Some((first, _)) = self.instances.first() else { return out };
+        let Some((first, _)) = self.instances.first_mut() else { return out };
         for p in &self.params {
             if let Some(v) = first.value(p.id) {
                 out.values.insert(p.id, v);

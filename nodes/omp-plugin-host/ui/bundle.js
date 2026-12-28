@@ -8967,6 +8967,7 @@ var D = {
     misses: "verpasst",
     bypassAll: "Ganze Kette umgehen",
     add: "Plugin hinzuf\xFCgen",
+    find: "Plugin suchen",
     pick: "Plugin w\xE4hlen \u2026",
     rescan: "Neu suchen",
     noPlugins: "Keine freigegebenen Plugins gefunden.",
@@ -8989,6 +8990,13 @@ var D = {
     recall: "Abrufen",
     del: "L\xF6schen",
     noPreset: "Noch keine Presets.",
+    approvals: "Freigaben (Administrator)",
+    approve: "Freigeben",
+    revoke: "Entziehen",
+    approveAsk: "\u201E{n}\u201C freigeben? Der Code dieser Datei wird dann auf dem Rechner des Nodes ausgef\xFChrt. Nur Plugins aus bekannter Quelle freigeben.",
+    importPreset: "Preset-Datei laden",
+    imported: "Preset geladen",
+    tooBig: "Datei gr\xF6\xDFer als 6 MiB",
     release: "Wieder zulassen",
     failed: "Abgelehnt: {d}",
     reserveHint: "Gesamtverz\xF6gerung des Nodes. \xC4ndern unterbricht den Ton kurz."
@@ -9006,6 +9014,7 @@ var D = {
     misses: "missed",
     bypassAll: "Bypass whole chain",
     add: "Add plugin",
+    find: "Search plugins",
     pick: "Choose a plugin \u2026",
     rescan: "Scan again",
     noPlugins: "No approved plugins found.",
@@ -9028,6 +9037,13 @@ var D = {
     recall: "Recall",
     del: "Delete",
     noPreset: "No presets yet.",
+    approvals: "Approvals (administrator)",
+    approve: "Approve",
+    revoke: "Revoke",
+    approveAsk: "Approve \u201C{n}\u201D? The code of this file will then run on the node\u2019s machine. Only approve plugins from a known source.",
+    importPreset: "Load preset file",
+    imported: "Preset loaded",
+    tooBig: "File larger than 6 MiB",
     release: "Allow again",
     failed: "Rejected: {d}",
     reserveHint: "Total delay of the node. Changing it interrupts audio briefly."
@@ -9080,6 +9096,9 @@ var STYLE = `
   .row { display: grid; grid-template-columns: minmax(110px, 200px) 1fr 90px; gap: 8px; align-items: center; min-height: 26px; }
   .row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .params { max-height: 320px; overflow: auto; margin-top: 6px; }
+  details summary { cursor: pointer; }
+  .files { max-height: 260px; overflow: auto; margin-top: 6px; }
+  .files .name { font-weight: 400; word-break: break-all; }
   .group { margin: 6px 0 2px; color: var(--mut); font-size: 11px; border-bottom: 1px solid var(--bd); }
 `;
 var SHOWN = 120;
@@ -9091,6 +9110,11 @@ var OmpPluginHostPanel = class extends HTMLElement {
   #chainKey = "?";
   #catalogKey = "?";
   #presetKey = "?";
+  #approvalKey = "?";
+  #found = [];
+  #findPlugin = "";
+  #findFile = "";
+  #files = [];
   #dragging = "";
   #search = {};
   connectedCallback() {
@@ -9100,6 +9124,7 @@ var OmpPluginHostPanel = class extends HTMLElement {
     });
     this.#build();
     void this.#catalog();
+    void this.#approvals();
     void this.#poll();
     this.#timers.push(visibleInterval(() => void this.#poll(), 1e3));
     this.#timers.push(visibleInterval(() => void this.#catalog(), 5e3));
@@ -9188,7 +9213,13 @@ var OmpPluginHostPanel = class extends HTMLElement {
       class: "box"
     }, h("h4", {}, T("add")), h("div", {
       class: "line"
-    }, h("select", {
+    }, h("input", {
+      placeholder: T("find"),
+      oninput: (e) => {
+        this.#findPlugin = e.target.value;
+        this.#renderCatalog();
+      }
+    }), h("select", {
       id: "catalog",
       style: "min-width:260px"
     }), h("button", {
@@ -9199,6 +9230,19 @@ var OmpPluginHostPanel = class extends HTMLElement {
     }, T("rescan"))), h("div", {
       class: "mut",
       id: "blocked"
+    })), h("details", {
+      class: "box",
+      id: "approvals",
+      style: "display:none"
+    }, h("summary", {}, T("approvals")), h("input", {
+      placeholder: T("find"),
+      oninput: (e) => {
+        this.#findFile = e.target.value;
+        this.#renderFiles();
+      }
+    }), h("div", {
+      class: "files",
+      id: "files"
     })), h("div", {
       id: "chain"
     }), h("div", {
@@ -9233,21 +9277,97 @@ var OmpPluginHostPanel = class extends HTMLElement {
     const raw = await this.#param("catalog").catch(() => void 0);
     if (raw === void 0 || raw === this.#catalogKey) return;
     this.#catalogKey = raw;
-    const all = JSON.parse(raw || "[]");
-    const usable = all.filter((f) => f.id && !f.error);
-    this.#el("catalog").replaceChildren(h("option", {
-      value: ""
-    }, usable.length ? T("pick") : T("noPlugins")), ...usable.map((f) => h("option", {
-      value: JSON.stringify([
-        f.file,
-        f.id
-      ])
-    }, `${f.name} \u2014 ${f.vendor} ${f.version}`)));
-    const blocked = all.filter((f) => f.error);
+    this.#found = JSON.parse(raw || "[]");
+    this.#renderCatalog();
+    const blocked = this.#found.filter((f) => f.error && f.approved);
     this.#el("blocked").replaceChildren(...blocked.length ? [
       h("div", {}, T("blocked") + ":"),
       ...blocked.map((f) => h("div", {}, `${f.name}: ${f.error}`))
     ] : []);
+  }
+  #renderCatalog() {
+    const needle = this.#findPlugin.toLowerCase();
+    const usable = this.#found.filter((f) => f.id && !f.error && `${f.name} ${f.vendor} ${f.format}`.toLowerCase().includes(needle)).sort((a, b) => a.name.localeCompare(b.name) || a.format.localeCompare(b.format));
+    this.#el("catalog").replaceChildren(h("option", {
+      value: ""
+    }, usable.length ? `${T("pick")} (${usable.length})` : T("noPlugins")), ...usable.map((f) => h("option", {
+      value: JSON.stringify([
+        f.file,
+        f.id
+      ])
+    }, `${f.name} [${f.format.toUpperCase()}] ${f.vendor} ${f.version}`)));
+  }
+  /** Nur Administratoren bekommen die Liste; für alle anderen bleibt der Abschnitt ausgeblendet. */
+  async #approvals() {
+    const r = await fetch(`${this.#base}/plugin-approvals`).catch(() => void 0);
+    if (!r?.ok) return;
+    this.#renderApprovals(await r.json());
+  }
+  #renderApprovals(data) {
+    const key = JSON.stringify(data.files);
+    this.#el("approvals").style.display = "";
+    if (key === this.#approvalKey) return;
+    this.#approvalKey = key;
+    this.#files = data.files;
+    this.#renderFiles();
+  }
+  #renderFiles() {
+    const needle = this.#findFile.toLowerCase();
+    const files = this.#files.filter((f) => f.file.toLowerCase().includes(needle)).sort((a, b) => Number(b.approved) - Number(a.approved) || a.file.localeCompare(b.file));
+    this.#el("files").replaceChildren(...files.map((f) => h("div", {
+      class: "line"
+    }, h("span", {
+      class: "name",
+      title: f.sha256
+    }, f.file), h("button", {
+      class: f.approved ? "revoke" : "approve",
+      onclick: () => void this.#setApproval(f.file, !f.approved)
+    }, T(f.approved ? "revoke" : "approve")))));
+  }
+  async #setApproval(file, approved) {
+    if (approved && !await confirmDialog(T("approveAsk", {
+      n: file
+    }), {
+      confirmLabel: T("approve")
+    })) return;
+    const r = await fetch(`${this.#base}/plugin-approvals`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        file,
+        approved
+      })
+    });
+    if (!r.ok) showToast(T("failed", {
+      d: (await r.json().catch(() => ({}))).error ?? String(r.status)
+    }));
+    else this.#renderApprovals(await r.json());
+    setTimeout(() => void this.#catalog(), 1500);
+  }
+  #importPreset(index) {
+    const input = h("input", {
+      type: "file"
+    });
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (file.size > 6 * 1024 * 1024) return void showToast(T("tooBig"));
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const data = String(reader.result).split(",", 2)[1] ?? "";
+        if (await this.#call("importPreset", {
+          index,
+          name: file.name,
+          data
+        })) showToast(T("imported"), {
+          variant: "info"
+        });
+      };
+      reader.readAsDataURL(file);
+    });
+    input.click();
   }
   async #poll() {
     let v;
@@ -9347,6 +9467,9 @@ var OmpPluginHostPanel = class extends HTMLElement {
         on: !this.#view?.chain[i]?.bypass
       })
     }, T("bypass")), h("button", {
+      disabled: !p.loaded,
+      onclick: () => this.#importPreset(i)
+    }, T("importPreset")), h("button", {
       onclick: () => void this.#remove(i)
     }, T("remove"))), p.error ? h("div", {
       class: "err"

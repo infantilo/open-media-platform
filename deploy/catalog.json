@@ -110,7 +110,7 @@
     ],
     "env": {},
     "mediaKind": "audio",
-    "description": "Lädt Audio-Plugins im CLAP-Format als Kette (bis 8), Mono bis 7.1.4. Fremder Code läuft nie im Node, sondern je Kette in einem eigenen, abgeschotteten Prozess (bubblewrap): kein Netz, kein Zugriff auf Benutzerdaten. Stürzt ein Plugin ab oder hängt es, läuft der Ton unbearbeitet und zeitrichtig weiter, und der Prozess startet neu. Die Gesamtverzögerung ist fest (Vorgabe 50 ms), jedes Sample behält seinen Zeitstempel. Vor dem ersten Laden gibt der Administrator jede Plugin-Datei auf dem Rechner frei: omp-plugin-host approve <Datei>. Plugins sind nicht enthalten; ihre Lizenz trägt der Betreiber. Native Plugin-Fenster gibt es nicht, das Bedienfeld zeigt die Parameterliste.",
+    "description": "Lädt Audio-Plugins in den Formaten CLAP, LV2 und VST3 als Kette (bis 8), Mono bis 7.1.4. Fremder Code läuft nie im Node, sondern je Kette in einem eigenen, abgeschotteten Prozess (bubblewrap): kein Netz, kein Zugriff auf Benutzerdaten. Stürzt ein Plugin ab oder hängt es, läuft der Ton unbearbeitet und zeitrichtig weiter, und der Prozess startet neu. Die Gesamtverzögerung ist fest (Vorgabe 50 ms), jedes Sample behält seinen Zeitstempel. Vor dem ersten Laden gibt ein Administrator jede Plugin-Datei frei (im Bedienfeld unter Freigaben oder mit omp-plugin-host approve <Datei>). Plugins sind nicht enthalten; ihre Lizenz trägt der Betreiber. Native Plugin-Fenster gibt es nicht, das Bedienfeld zeigt die Parameterliste.",
     "expectedResources": "abhängig von den geladenen Plugins",
     "latency": {
       "audio": {
@@ -121,7 +121,7 @@
     "i18n": {
       "en": {
         "label": "Plugin host",
-        "description": "Loads audio plugins in the CLAP format as a chain (up to 8), mono to 7.1.4. Foreign code never runs inside the node but in one isolated process per chain (bubblewrap): no network, no access to user data. If a plugin crashes or hangs, audio continues unprocessed and in time, and the process restarts. The total delay is fixed (50 ms by default), every sample keeps its timestamp. Before first use an administrator approves each plugin file on the machine: omp-plugin-host approve <file>. No plugins are included; the operator is responsible for their licences. There are no native plugin windows; the panel shows the parameter list.",
+        "description": "Loads audio plugins in the CLAP, LV2 and VST3 formats as a chain (up to 8), mono to 7.1.4. Foreign code never runs inside the node but in one isolated process per chain (bubblewrap): no network, no access to user data. If a plugin crashes or hangs, audio continues unprocessed and in time, and the process restarts. The total delay is fixed (50 ms by default), every sample keeps its timestamp. Before first use an administrator approves each plugin file (in the panel under Approvals or with omp-plugin-host approve <file>). No plugins are included; the operator is responsible for their licences. There are no native plugin windows; the panel shows the parameter list.",
         "expectedResources": "depends on the loaded plugins"
       }
     }

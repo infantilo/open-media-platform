@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::{BLOCK, MAX_CHANNELS};
 
-const SLOTS: u32 = 4;
+const SLOTS: u32 = 8;
 const MAGIC: u32 = 0x4F4D_5031;
 /// Kopf in u32-Worten: [0] magic, [1] Kanäle, [2] req, [3] done, [4] NaN-Zähler, [8..12] Eingangsfolge, [12..16] Ausgangsfolge.
 const HEADER: usize = 1024;

@@ -25,6 +25,8 @@ pub enum Cmd {
     Bypass { uid: u64, on: bool },
     /// Nach wiederholten Abstürzen wieder zulassen.
     Release,
+    /// Presetdatei (Base64) in ein geladenes Plugin.
+    Import { uid: u64, name: String, data: String, reply: std::sync::mpsc::Sender<Result<(), String>> },
 }
 
 #[derive(Clone, Default)]
@@ -113,6 +115,23 @@ impl Supervisor {
                             eprintln!("omp-plugin-host: {e}");
                         }
                     }
+                }
+                Some(Cmd::Import { uid, name, data, reply }) => {
+                    let result = match &mut active {
+                        Some(a) => match a.uids.iter().position(|&u| u == uid) {
+                            Some(slot) => a.worker.request(&Request::Import { slot, name, data }, LOAD_TIMEOUT).and_then(|r| if r.error.is_empty() { Ok(()) } else { Err(r.error) }),
+                            None => Err("Plugin ist nicht geladen".into()),
+                        },
+                        None => Err("Plugin-Prozess läuft nicht".into()),
+                    };
+                    if result.is_ok() {
+                        // Die Datei ersetzt alle vorher eingestellten Werte.
+                        if let Some(e) = self.settings.lock().expect("lock poisoned").chain.iter_mut().find(|e| e.uid == uid) {
+                            e.params.clear();
+                            e.unsaved.clear();
+                        }
+                    }
+                    let _ = reply.send(result);
                 }
                 Some(Cmd::Bypass { uid, on }) => {
                     if let Some(a) = &mut active

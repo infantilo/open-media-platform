@@ -1753,31 +1753,42 @@ meist im Center liegt. Fällt die Sprachspur im Betrieb aus, läuft der Node mit
 
 ## 5e-2c. Audio-Plugins (Node „Plugin Host“)
 
-Der Node lädt Effekte im **CLAP**-Format als Kette von bis zu acht Plugins,
-Mono bis 7.1.4. Plugins sind **nicht** mitgeliefert. Ihre Lizenz prüft, wer sie
-einsetzt. LV2 und VST3 gehen noch nicht, eigene Plugin-Fenster gibt es nicht.
+Der Node lädt Effekte in den Formaten **CLAP, LV2 und VST3** als Kette von bis
+zu acht Plugins, Mono bis 7.1.4. Plugins sind **nicht** mitgeliefert. Ihre
+Lizenz prüft, wer sie einsetzt. Eigene Plugin-Fenster gibt es nicht.
 
 **Einrichten (Administrator, je Rechner)**
 
-1. Die `.clap`-Datei nach `~/.clap`, `/usr/lib/clap` oder
-   `/usr/local/lib/clap` legen (oder in einen Ordner aus `OMP_PLUGIN_PATH`).
-2. Freigeben: `omp-plugin-host approve <Datei>`. Die Freigabe gilt für genau
-   diesen Dateiinhalt; nach einem Update des Plugins ist sie neu zu erteilen.
-   `omp-plugin-host list` zeigt den Stand, `revoke <Datei>` entzieht sie.
+1. Plugin ablegen: CLAP nach `~/.clap` oder `/usr/lib/clap`, LV2 nach `~/.lv2`
+   oder `/usr/lib/lv2`, VST3 nach `~/.vst3` oder `/usr/lib/vst3` (auch
+   `/usr/local/lib/…`, oder ein Ordner aus `OMP_PLUGIN_PATH`). Bei LV2 und
+   VST3 zählt der ganze Ordner `*.lv2` bzw. `*.vst3`. LV2 aus der
+   Distribution braucht außerdem die Bibliothek `lilv`.
+2. Freigeben: im Bedienfeld unter **Freigaben (Administrator)**, oder auf dem
+   Rechner mit `omp-plugin-host approve <Datei>` (`list`, `revoke <Datei>`).
+   Die Freigabe gilt für genau diesen Inhalt; nach einem Update des Plugins ist
+   sie neu zu erteilen. Freigeben heißt: dieser Code wird ausgeführt.
 
 Ohne Freigabe wird die Datei nicht geöffnet. Plugins laufen in einem eigenen
 Prozess ohne Netz und ohne Zugriff auf Benutzerdateien (Paket `bubblewrap`).
 Plugins mit Lizenzserver, Netzzugriff oder Kopierschutz im Benutzerordner
 funktionieren darin deshalb nicht.
 
-**Bedienfeld:** Plugin wählen und *Plugin hinzufügen*. Je Plugin: Reihenfolge,
-*Umgehen*, *Entfernen* und die Parameterliste (mit Suche bei vielen
-Parametern). **Presets** speichern Kette und Einstellungen. Kette und Werte
-bleiben beim Stop/Start des Workflows erhalten.
+**Bedienfeld:** Plugin suchen, wählen und *Plugin hinzufügen*. Je Plugin:
+Reihenfolge, *Umgehen*, *Entfernen*, *Preset-Datei laden* und die
+Parameterliste (angezeigt werden höchstens 120, die Suche grenzt ein).
+**Presets** speichern Kette und Einstellungen. Kette und Werte bleiben beim
+Stop/Start des Workflows erhalten.
+
+**Preset-Datei laden:** Damit lässt sich an einem Arbeitsplatzrechner
+eingestellt und hier übernommen werden: VST3 `.vstpreset`, LV2 die
+Zustandsdatei (`.ttl`), die ein anderer Host speichert, CLAP die Presetdatei
+des Plugins. Höchstens 6 MiB; Verweise auf weitere Dateien (z. B.
+Impulsantworten) werden nicht mitgenommen.
 
 **Kanäle:** Ein Plugin, das weniger Kanäle kann als eingestellt, läuft je
 Kanalpaar oder je Kanal (steht an seiner Zeile); bei Mono-Plugins bleibt der
-LFE unbearbeitet.
+LFE unbearbeitet. Im Workflow gibt `OMP_PLUGIN_LAYOUT` das Layout vor.
 
 **Verzögerung:** Der Ton kommt immer um die **Reserve** später heraus
 (Vorgabe 2400 Samples = 50 ms) und behält seinen Zeitstempel. Plugins, die
@@ -1788,7 +1799,10 @@ einschalten.
 **Störungen:** Stürzt ein Plugin ab oder hängt es, läuft der Ton unbearbeitet
 weiter und der Prozess startet neu. Nach fünf Ausfällen in zehn Minuten bleibt
 die Kette aus, bis jemand *Wieder zulassen* drückt. Ein fehlendes oder nicht
-freigegebenes Plugin behält seine gespeicherten Einstellungen.
+freigegebenes Plugin behält seine gespeicherten Einstellungen. Steigt
+„verpasst“ laufend, ist der Rechner zu langsam für die Kette.
+
+VST ist eine eingetragene Marke der Steinberg Media Technologies GmbH.
 
 ## 5e-3. Grafikvorlagen (OGraf) und Child Events
 

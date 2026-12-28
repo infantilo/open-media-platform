@@ -94,12 +94,15 @@ var allowedExtraEnvKeys = map[string]bool{
 	// Die Programm-/Rollenformate setzen zusätzlich zur Auflösung die Bildrate (workflows/formats.go
 	// formatExtraEnv): ohne diese beiden Schlüssel lehnte der Agent jeden Remote-Start eines Workflows
 	// mit Format ab ("extraEnv key OMP_FRAMERATE_DEN not allowed"). OMP_ME_LEVELS: Role.MixerLevels.
-	"OMP_MIXER_PST_OUTPUT":   true,
-	"OMP_HTTPS_PORT":         true,
-	"OMP_DEINTERLACE_METHOD": true, // Role.Env (workflows/formats.go allowedRoleEnv)
-	"OMP_FRAMERATE_NUM":      true,
-	"OMP_FRAMERATE_DEN":      true,
-	"OMP_ME_LEVELS":          true,
+	"OMP_MIXER_PST_OUTPUT": true,
+	"OMP_HTTPS_PORT":       true,
+	// Plugin-Host (Kapitel 139), ebenfalls Role.Env.
+	"OMP_PLUGIN_LAYOUT":          true,
+	"OMP_PLUGIN_LATENCY_RESERVE": true,
+	"OMP_DEINTERLACE_METHOD":     true, // Role.Env (workflows/formats.go allowedRoleEnv)
+	"OMP_FRAMERATE_NUM":          true,
+	"OMP_FRAMERATE_DEN":          true,
+	"OMP_ME_LEVELS":              true,
 	// Playout-Puffer (Kapitel 39, Role.Env): Tiefe, Wiederaufnahme, Haltebild, Speichergrenze, Kanäle.
 	"OMP_BUFFER_MS":          true,
 	"OMP_RESUME_MS":          true,

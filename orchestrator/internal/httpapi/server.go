@@ -526,6 +526,10 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// Routenregistrierung, keine neue Proxy-Logik: derselbe generische
 	// handleNodeProxy wie bei params/methods, gleiche Auth-Abstufung
 	// (lesen = requireAuth, schreiben = requireVerbOnNode VerbOperate).
+	// Freigabe fremder Plugin-Dateien auf dem Rechner eines Plugin-Hosts (Kapitel 139.7): führt Code aus, deshalb nur
+	// Administratoren. Der allgemeine Node-Proxy kennt den Pfad nicht.
+	mux.HandleFunc("GET /api/v1/nodes/{id}/plugin-approvals", g.requireVerbGlobal(authz.VerbAdmin, handleNodeProxy(nodes, nodeClient, "/approvals", nodeLogs)))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/plugin-approvals", g.requireVerbGlobal(authz.VerbAdmin, handleNodeProxy(nodes, nodeClient, "/approvals", nodeLogs)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/plugins", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/plugins", nodeLogs)))
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/plugins/{name}", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/plugins/{name}", nodeLogs)))
 	// Gefensterte Timeline-Anfrage (C20, ARCHITECTURE.md §24.5) — view-

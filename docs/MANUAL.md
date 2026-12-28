@@ -1571,22 +1571,31 @@ both client **and** person may (`configuration`/`ncp`: the "configure" right). M
 
 ## 9c. Audio plugins (node “Plugin Host”)
 
-Loads effects in the **CLAP** format as a chain of up to eight plugins, mono to
-7.1.4. No plugins are included; whoever uses one checks its licence. LV2 and
-VST3 are not supported yet, and there are no native plugin windows.
+Loads effects in the **CLAP, LV2 and VST3** formats as a chain of up to eight
+plugins, mono to 7.1.4. No plugins are included; whoever uses one checks its
+licence. There are no native plugin windows.
 
-**Setup (administrator, per machine):** put the `.clap` file into `~/.clap`,
-`/usr/lib/clap` or `/usr/local/lib/clap` (or a folder from `OMP_PLUGIN_PATH`)
-and run `omp-plugin-host approve <file>`. The approval is bound to the file
-content, so it has to be repeated after a plugin update. `list` shows the
-state, `revoke <file>` removes it. Plugins run in their own process without
-network or access to user files (package `bubblewrap`), so plugins that need a
-licence server or files in the home folder do not work.
+**Setup (administrator, per machine):** put CLAP files into `~/.clap` or
+`/usr/lib/clap`, LV2 bundles into `~/.lv2` or `/usr/lib/lv2`, VST3 bundles into
+`~/.vst3` or `/usr/lib/vst3` (also `/usr/local/lib/…` or a folder from
+`OMP_PLUGIN_PATH`; LV2 needs the `lilv` library). Approve in the panel under
+**Approvals (administrator)** or on the machine with `omp-plugin-host approve
+<file>` (`list`, `revoke <file>`). The approval is bound to the content and has
+to be repeated after a plugin update; approving means this code will run.
+Plugins run in their own process without network or access to user files
+(package `bubblewrap`), so plugins that need a licence server or files in the
+home folder do not work.
 
-**Panel:** choose a plugin and *Add plugin*; per plugin: order, *Bypass*,
-*Remove* and the parameter list (searchable). Presets store chain and settings.
-Both survive stopping and starting the workflow. A plugin with fewer channels
-runs once per channel pair or per channel (mono plugins leave the LFE alone).
+**Panel:** search, choose and *Add plugin*; per plugin: order, *Bypass*,
+*Remove*, *Load preset file* and the parameter list (at most 120 rows, use the
+search). Presets store chain and settings. Both survive stopping and starting
+the workflow. **Preset files:** VST3 `.vstpreset`, the LV2 state file (`.ttl`)
+saved by another host, or the plugin’s own CLAP preset; up to 6 MiB, without
+referenced files.
+
+**Channels:** a plugin with fewer channels runs once per channel pair or per
+channel (mono plugins leave the LFE alone). In a workflow `OMP_PLUGIN_LAYOUT`
+sets the layout.
 
 **Delay:** audio leaves the node later by the **reserve** (2400 samples = 50 ms
 by default) and keeps its timestamp. Raise the reserve if the node reports that
@@ -1596,4 +1605,7 @@ compensation.
 **Faults:** if a plugin crashes or hangs, audio continues unprocessed and the
 process restarts. After five failures in ten minutes the chain stays off until
 someone presses *Allow again*. A missing or unapproved plugin keeps its stored
-settings.
+settings. A steadily rising “missed” count means the machine is too slow for
+the chain.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

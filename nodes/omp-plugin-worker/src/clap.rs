@@ -10,9 +10,11 @@ use clap_sys::entry::clap_plugin_entry;
 use clap_sys::events::{CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, clap_event_header, clap_event_param_value, clap_input_events, clap_output_events};
 use clap_sys::ext::audio_ports::{CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, clap_audio_port_info, clap_plugin_audio_ports};
 use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_host_latency, clap_plugin_latency};
+use clap_sys::ext::preset_load::{CLAP_EXT_PRESET_LOAD, clap_plugin_preset_load};
 use clap_sys::ext::params::{CLAP_EXT_PARAMS, CLAP_PARAM_IS_HIDDEN, CLAP_PARAM_IS_READONLY, CLAP_PARAM_IS_STEPPED, clap_host_params, clap_param_info, clap_plugin_params};
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_host_state, clap_plugin_state};
 use clap_sys::ext::thread_check::{CLAP_EXT_THREAD_CHECK, clap_host_thread_check};
+use clap_sys::factory::preset_discovery::CLAP_PRESET_DISCOVERY_LOCATION_FILE;
 use clap_sys::factory::plugin_factory::{CLAP_PLUGIN_FACTORY_ID, clap_plugin_factory};
 use clap_sys::host::clap_host;
 use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
@@ -22,8 +24,7 @@ use clap_sys::version::CLAP_VERSION;
 use omp_plugin_ipc::proto::{Found, ParamInfo};
 use omp_plugin_ipc::{BLOCK, RATE};
 
-/// Größter angenommener Zustand (der Orchestrator sichert bis 16 MiB je Rolle, Base64 eingeschlossen).
-pub const MAX_STATE: usize = 8 << 20;
+use crate::format::{Flags, MAX_PARAMS, MAX_STATE, Module, ParamEvent, Plugin};
 
 thread_local! {
     static AUDIO_THREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -31,14 +32,6 @@ thread_local! {
 
 pub fn mark_audio_thread() {
     AUDIO_THREAD.with(|a| a.set(true));
-}
-
-/// Wünsche, die ein Plugin an den Host richtet.
-#[derive(Default)]
-pub struct Flags {
-    pub dirty: AtomicBool,
-    pub restart: AtomicBool,
-    pub callback: AtomicBool,
 }
 
 /// Die Zeiger wandern nur gemeinsam mit den Instanzen (hinter dem Mutex der Kette).
@@ -77,7 +70,14 @@ impl Library {
         }
     }
 
-    pub fn list(&self) -> Vec<Found> {
+}
+
+impl Module for Library {
+    fn create(&self, id: &str, _channels: usize, flags: std::sync::Arc<Flags>) -> Result<(Box<dyn Plugin>, Found), String> {
+        Instance::create(self, id, flags).map(|(i, f)| (Box::new(i) as Box<dyn Plugin>, f))
+    }
+
+    fn list(&self) -> Vec<Found> {
         let mut out = Vec::new();
         unsafe {
             let f = &*self.factory;
@@ -169,12 +169,6 @@ unsafe extern "C" fn host_extension(_: *const clap_host, id: *const c_char) -> *
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct ParamEvent {
-    pub id: u32,
-    pub value: f64,
-}
-
 unsafe extern "C" fn in_size(list: *const clap_input_events) -> u32 {
     unsafe { (*(*list).ctx.cast::<Vec<clap_event_param_value>>()).len() as u32 }
 }
@@ -210,8 +204,8 @@ pub struct Instance {
     _data: Box<HostData>,
     params: *const clap_plugin_params,
     state: *const clap_plugin_state,
-    pub channels: usize,
-    pub latency: u32,
+    channels: usize,
+    latency: u32,
     active: bool,
     /// Kanalzahl je Ton-Port (Ein- bzw. Ausgang) und der Hauptport.
     inputs: Ports,
@@ -243,7 +237,7 @@ impl Ports {
 unsafe impl Send for Instance {}
 
 impl Instance {
-    pub fn create(lib: &Library, id: &str, flags: std::sync::Arc<Flags>) -> Result<(Self, Found), String> {
+    fn create(lib: &Library, id: &str, flags: std::sync::Arc<Flags>) -> Result<(Self, Found), String> {
         let cid = CString::new(id).map_err(|_| "ID ungültig".to_string())?;
         let data = Box::new(HostData { flags });
         let host = Box::new(clap_host {
@@ -299,9 +293,19 @@ impl Instance {
             Ok((instance, descriptor))
         }
     }
+}
+
+impl Plugin for Instance {
+    fn channels(&self) -> usize {
+        self.channels
+    }
+
+    fn latency(&self) -> u32 {
+        self.latency
+    }
 
     /// Haupt-Thread, nach dem Laden des Zustands. Die Latenz gilt ab hier bis zum Abbau.
-    pub fn activate(&mut self) -> Result<(), String> {
+    fn activate(&mut self) -> Result<(), String> {
         unsafe {
             let p = &*self.plugin;
             if !p.activate.is_some_and(|f| f(self.plugin, RATE as f64, BLOCK as u32, BLOCK as u32)) {
@@ -315,12 +319,16 @@ impl Instance {
     }
 
     /// Ton-Thread.
-    pub fn start(&mut self) -> bool {
-        unsafe { (*self.plugin).start_processing.is_none_or(|f| f(self.plugin)) }
+    fn start(&mut self) {
+        unsafe {
+            if let Some(f) = (*self.plugin).start_processing {
+                f(self.plugin);
+            }
+        }
     }
 
     /// Ton-Thread: ein Block; `map[i]` = Kanal der Kette für Plugin-Kanal `i`.
-    pub fn process(&mut self, block: &[Vec<f32>], map: &[usize], out: &mut [Vec<f32>], pending: &[ParamEvent], dirty: &AtomicBool) -> bool {
+    fn process(&mut self, block: &[Vec<f32>], map: &[usize], out: &mut [Vec<f32>], pending: &[ParamEvent], dirty: &AtomicBool) {
         self.events.clear();
         self.events.extend(pending.iter().take(256).copied().map(param_event));
         for (i, dst) in self.inputs.data[self.inputs.main].iter_mut().enumerate() {
@@ -349,15 +357,14 @@ impl Instance {
             }
         }
         let _ = &self.outputs.pointers;
-        ok
     }
 
-    pub fn param_infos(&self) -> Vec<ParamInfo> {
+    fn param_infos(&self) -> Vec<ParamInfo> {
         let mut out = Vec::new();
         unsafe {
             let Some(p) = self.params.as_ref() else { return out };
             let (Some(count), Some(get)) = (p.count, p.get_info) else { return out };
-            for i in 0..count(self.plugin).min(2000) {
+            for i in 0..count(self.plugin).min(MAX_PARAMS as u32) {
                 let mut info: clap_param_info = std::mem::zeroed();
                 if !get(self.plugin, i, &mut info) || info.flags & CLAP_PARAM_IS_HIDDEN != 0 {
                     continue;
@@ -377,7 +384,7 @@ impl Instance {
         out
     }
 
-    pub fn value(&self, id: u32) -> Option<(f64, String)> {
+    fn value(&self, id: u32) -> Option<(f64, String)> {
         unsafe {
             let p = self.params.as_ref()?;
             let mut v = 0.0;
@@ -393,7 +400,7 @@ impl Instance {
         }
     }
 
-    pub fn save(&self) -> Result<Option<Vec<u8>>, String> {
+    fn save(&mut self) -> Result<Option<Vec<u8>>, String> {
         unsafe {
             let Some(save) = self.state.as_ref().and_then(|s| s.save) else { return Ok(None) };
             let mut buf: Vec<u8> = Vec::new();
@@ -405,7 +412,7 @@ impl Instance {
         }
     }
 
-    pub fn load(&self, data: &[u8]) -> Result<(), String> {
+    fn load(&mut self, data: &[u8]) -> Result<(), String> {
         unsafe {
             let load = self.state.as_ref().and_then(|s| s.load).ok_or("Plugin lädt keinen Zustand")?;
             let mut reader = (data, 0usize);
@@ -415,7 +422,7 @@ impl Instance {
     }
 
     /// Haupt-Thread, Instanz noch inaktiv oder ohne laufenden Ton.
-    pub fn flush(&mut self, pending: &[ParamEvent]) {
+    fn flush(&mut self, pending: &[ParamEvent]) {
         let mut events: Vec<clap_event_param_value> = pending.iter().copied().map(param_event).collect();
         let dirty = AtomicBool::new(false);
         unsafe {
@@ -426,12 +433,31 @@ impl Instance {
         }
     }
 
-    pub fn on_main_thread(&self) {
+    fn on_main_thread(&mut self) {
         unsafe {
             if let Some(f) = (*self.plugin).on_main_thread {
                 f(self.plugin);
             }
         }
+    }
+
+    /// CLAP kennt kein gemeinsames Presetformat: die Datei geht an `preset-load`, falls das Plugin es hat, sonst gilt sie
+    /// als sein Zustand.
+    fn import(&mut self, name: &str, data: &[u8]) -> Result<(), String> {
+        unsafe {
+            let p = &*self.plugin;
+            let ext = p.get_extension.map_or(std::ptr::null(), |f| f(self.plugin, CLAP_EXT_PRESET_LOAD.as_ptr())).cast::<clap_plugin_preset_load>();
+            if let Some(load) = ext.as_ref().and_then(|e| e.from_location) {
+                let file = crate::format::temp_file(name, data)?;
+                let path = CString::new(file.to_string_lossy().into_owned()).map_err(|_| "Pfad ungültig".to_string())?;
+                let ok = load(self.plugin, CLAP_PRESET_DISCOVERY_LOCATION_FILE, path.as_ptr(), std::ptr::null());
+                let _ = std::fs::remove_file(&file);
+                if ok {
+                    return Ok(());
+                }
+            }
+        }
+        self.load(data).map_err(|_| "Plugin nimmt diese Datei nicht an".into())
     }
 }
 
