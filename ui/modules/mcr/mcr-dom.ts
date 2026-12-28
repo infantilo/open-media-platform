@@ -1,10 +1,15 @@
 // DOM-Hilfen und Stil des MCR-Arbeitsplatzes. Ein Stylesheet für das ganze Modul (einmal in den Kopf der Seite gesetzt);
 // Farben und Abstände kommen aus den Design-Tokens der Shell. Alle Größen sind fest, damit beim Eintreffen neuer Werte nichts springt.
-import { confirmDialog, t } from "../host.ts";
+import { confirmDialog, t, showToast } from "../host.ts";
 
 type Attrs = Record<string, string | number | boolean | undefined | ((e: Event) => void)>;
 
 /** Baut ein Element: `h("div", {class: "x", onclick: fn}, "Text" | Node | [...])`. */
+/** Erfolg und Hinweis: blau, verschwindet von selbst. */
+export const info = (message: string): void => showToast(message, { variant: "info" });
+/** Fehler: bleibt stehen, bis er geschlossen wird; mit `ms` (Alarmhinweise) verschwindet er danach. */
+export const fail = (message: string, ms?: number): void => showToast(message, ms ? { durationMs: ms } : { sticky: true });
+
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...kids: (Node | string | null | undefined | false)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -184,6 +189,10 @@ const CSS = `
 .mcr-tab:hover { color:var(--omp-text); }
 .mcr-tab[aria-selected="true"] { color:var(--omp-text); border-image:var(--omp-accent-gradient) 1; border-bottom-width:2px; border-bottom-style:solid; }
 .mcr-tab-spacer { flex:1; }
+.mcr-count { display:inline-block; width:4.6em; margin-left:6px; font-size:var(--omp-font-size-sm); text-align:left; white-space:nowrap; color:var(--omp-text-dim); }
+.mcr-count b { color:var(--omp-error); }
+.mcr-staleflag { align-self:center; color:var(--omp-cue); font-size:var(--omp-font-size-sm); margin-right:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.mcr-sound { align-self:center; margin-right:12px; width:8.5em; white-space:nowrap; }
 .mcr-clock { align-self:center; color:var(--omp-text-dim); font-size:var(--omp-font-size-sm); }
 .mcr-body { min-height:0; overflow:hidden; }
 .mcr-split { display:grid; grid-template-columns:320px minmax(0,1fr); height:100%; min-height:0; }
@@ -414,6 +423,16 @@ const CSS = `
 .mcr-wall-ret { display:flex; flex-direction:column; gap:2px; margin-top:6px; font-size:var(--omp-font-size-sm); }
 .mcr-ret { display:flex; flex-wrap:wrap; gap:4px 10px; }
 .mcr-ret[data-reason="none"] b { color:var(--omp-danger, #d44); }
+.mcr-wall[data-stale="true"] .mcr-wall-body { filter:grayscale(1); opacity:.5; }
+.mcr-wall[data-stale="true"] .mcr-wall-head { color:var(--omp-cue); font-weight:600; }
+.mcr-wall-alarms { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
+.mcr-al { display:flex; align-items:center; gap:8px; padding:4px 8px; border:1px solid var(--omp-error); border-radius:0; font-size:var(--omp-font-size-sm); }
+.mcr-al[data-sev="warning"], .mcr-al[data-sev="info"] { border-color:var(--omp-cue); }
+.mcr-al[data-ack="new"] { background:color-mix(in srgb, var(--omp-error) 28%, transparent); font-weight:600; }
+.mcr-al[data-ack="new"][data-sev="warning"], .mcr-al[data-ack="new"][data-sev="info"] { background:color-mix(in srgb, var(--omp-cue) 28%, transparent); }
+.mcr-al span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.mcr-al em { font-style:normal; color:var(--omp-text-dim); white-space:nowrap; }
+.mcr-al-all { display:flex; flex-wrap:wrap; gap:6px; }
 .mcr-wall-diag { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
 .mcr-diag { border:1px solid var(--omp-border); border-left:4px solid var(--omp-warn, #db3); border-radius:0; padding:6px 10px; font-size:var(--omp-font-size-sm); }
 .mcr-diag[data-severity="error"] { border-left-color:var(--omp-danger, #d44); }
@@ -428,6 +447,11 @@ const CSS = `
 .mcr-wall-chip[data-level="ok"] i { background:var(--omp-preset); }
 .mcr-wall-chip[data-level="warn"] i { background:var(--omp-cue); }
 .mcr-wall-chip[data-level="bad"] i { background:var(--omp-error); }
+.mcr-wall-chip[data-level="warn"] em { color:var(--omp-cue); }
+.mcr-wall-chip[data-ack="new"] { border-color:var(--omp-error); background:color-mix(in srgb, var(--omp-error) 28%, transparent); }
+.mcr-wall-chip[data-ack="new"][data-level="warn"] { border-color:var(--omp-cue); background:color-mix(in srgb, var(--omp-cue) 28%, transparent); }
+.mcr-wall-chip[data-ack="acked"] { border-color:var(--omp-error); }
+.mcr-wall-chip[data-ack="acked"][data-level="warn"] { border-color:var(--omp-cue); }
 .mcr-wall-chip em { font-style:normal; color:var(--omp-error); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mcr-chain { display:grid; gap:10px; }
 .mcr-chain-body { display:grid; gap:10px; }
@@ -441,6 +465,10 @@ const CSS = `
 .mcr-alarm-table th, .mcr-alarm-table td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--mcr-line); white-space:nowrap; }
 .mcr-alarm-table th { color:var(--omp-text-dim); font-weight:500; font-size:var(--omp-font-size-sm); }
 .mcr-alarm-table tr[data-open="true"] td { color:var(--omp-error); }
+.mcr-alarm-table tr[data-open="true"][data-sev="warning"] td, .mcr-alarm-table tr[data-open="true"][data-sev="info"] td { color:var(--omp-cue); }
+.mcr-alarm-table tr[data-open="true"][data-ack="acked"] td { color:var(--omp-text); }
+.mcr-alarm-table tr[data-open="true"][data-ack="new"] td { font-weight:600; }
+.mcr-alarm-err { color:var(--omp-cue); min-height:20px; }
 .mcr-wall-pipbar { display:flex; align-items:center; gap:8px; color:var(--omp-text-dim); font-size:var(--omp-font-size-sm); }
 .mcr-wall-pipbar b { color:var(--omp-text); }
 .mcr-tl { border:1px solid var(--mcr-line); border-radius:0; background:var(--mcr-card); padding:0 0 6px; overflow:hidden; }

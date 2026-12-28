@@ -58,10 +58,10 @@ func TestUMDText(t *testing.T) {
 
 func TestAlarmLevel(t *testing.T) {
 	copyN := map[string]any{"normalize.state": "copy"}
-	if AlarmLevel(copyN, 0) != AlarmOK || AlarmLevel(copyN, 1) != AlarmBad {
+	if AlarmLevel(copyN, 0, "") != AlarmOK || AlarmLevel(copyN, 1, "error") != AlarmBad || AlarmLevel(copyN, 1, "warning") != AlarmWarn || AlarmLevel(copyN, 1, "") != AlarmBad {
 		t.Fatal("Ampel: copy grün, mit Alarm rot")
 	}
-	if AlarmLevel(map[string]any{"normalize.state": "waiting"}, 0) != AlarmWarn || AlarmLevel(map[string]any{"normalize.state": "error"}, 0) != AlarmBad {
+	if AlarmLevel(map[string]any{"normalize.state": "waiting"}, 0, "") != AlarmWarn || AlarmLevel(map[string]any{"normalize.state": "error"}, 0, "") != AlarmBad {
 		t.Fatal("Ampel: waiting gelb, error rot")
 	}
 }

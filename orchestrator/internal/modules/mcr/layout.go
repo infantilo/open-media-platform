@@ -160,16 +160,19 @@ func inputFormatText(v any) string {
 	return fmt.Sprintf("%d%s%s", f.Video.Height, suffix, rs)
 }
 
-// AlarmLevel: Ampel einer Leitung aus Normalizer-Zustand und aktiven Signalalarmen (grün/gelb/rot).
-func AlarmLevel(norm map[string]any, activeAlarms int) string {
+// AlarmLevel: Ampel einer Leitung aus Normalizer-Zustand und aktiven Signalalarmen (grün/gelb/rot). `severity` ist der höchste
+// Schweregrad der offenen Alarme: Warnungen und Hinweise sind gelb, alles andere (auch unbekannt) rot.
+func AlarmLevel(norm map[string]any, activeAlarms int, severity string) string {
 	s, _ := norm["normalize.state"].(string)
 	switch {
-	case s == "error" || activeAlarms > 0:
+	case s == "error":
+		return AlarmBad
+	case activeAlarms > 0 && (severity == "warning" || severity == "info"):
+		return AlarmWarn
+	case activeAlarms > 0:
 		return AlarmBad
 	case s == "copy" || s == "convert":
 		return AlarmOK
-	case s == "blocked" || s == "waiting" || s == "":
-		return AlarmWarn
 	}
 	return AlarmWarn
 }

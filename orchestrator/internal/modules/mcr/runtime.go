@@ -77,6 +77,10 @@ type Runtime struct {
 	mu          sync.Mutex
 	applied     map[string]string                // "<eventID>/<Rolle>" → Instanz-ID, an die die Einstellungen zuletzt gingen
 	monLinked   map[string]string                // "<eventID>/<Leitung>" → Normalizer-/Scope-Instanz der Verbindung
+	alarmMu     sync.Mutex                       // Eintritt/Ende eines Alarms nacheinander
+	alarmQuiet  map[string]time.Time             // Alarm-ID → ruht laut Messgerät seit
+	kickCh      chan struct{}                    // sofort abgleichen
+	AlarmGrace  time.Duration                    // 0 = alarmGrace
 	monAlarms   map[string]map[string][]string   // eventID → Leitung → aktive Prüfungen
 	monDiag     map[string]map[string]*Diagnosis // eventID → Leitung → Ursachenanalyse
 	monLast     map[string]MVLayout              // eventID → zuletzt berechnete Kacheln (Ampel, UMD), unabhängig vom Multiviewer
@@ -508,6 +512,7 @@ func (rt *Runtime) ReconcileLoop(ctx context.Context, s *Service, every time.Dur
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-rt.kicked():
 		}
 		rt.sweepOrphans(ctx, s)
 		rt.purgeAlarms(ctx, s)

@@ -58,6 +58,8 @@ type WallEvent struct {
 	CanvasH       int        `json:"canvasH"`
 	Lines         []WallLine `json:"lines"`
 	AlarmCount    int        `json:"alarmCount"`
+	// Unacked: offene, noch nicht quittierte Alarme.
+	Unacked int `json:"unacked"`
 	// Alarm-PiP (106.13e): welche Leitung gezeigt wird, ob der Operator sie festhält, Hinweise für die Bedienung.
 	HasPip  bool        `json:"hasPip"`
 	PipLine string      `json:"pipLine,omitempty"`
@@ -87,11 +89,30 @@ func levelRank(l string) int {
 	return 2
 }
 
-// SortWall ordnet die Wand: Fehler vor Warnung vor Rest, danach Sendung vor Test vor Geplant, danach nach Beginn.
+// urgency: 0 = Neues (Fehler/Warnung, nicht vollständig quittiert), 1 = alle Alarme quittiert, 2 = ruhig.
+func urgency(e WallEvent) int {
+	if levelRank(e.Level) == levelRank("") {
+		return 2
+	}
+	open := 0
+	for _, l := range e.Lines {
+		open += len(l.AlarmItems)
+	}
+	if open > 0 && e.Unacked == 0 {
+		return 1
+	}
+	return 0
+}
+
+// SortWall ordnet die Wand: Neues vor Quittiertem vor Ruhigem, darin Fehler vor Warnung, danach Sendung vor Test vor Geplant, danach
+// nach Beginn.
 func SortWall(evs []WallEvent) {
 	state := map[string]int{StateLive: 0, StateTesting: 1, StatePlanned: 2}
 	sort.SliceStable(evs, func(i, j int) bool {
 		a, b := evs[i], evs[j]
+		if urgency(a) != urgency(b) {
+			return urgency(a) < urgency(b)
+		}
 		if levelRank(a.Level) != levelRank(b.Level) {
 			return levelRank(a.Level) < levelRank(b.Level)
 		}
@@ -215,6 +236,9 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 				}
 				wa := WallAlarm{ID: a.ID, LineID: a.LineID, LineName: a.LineName, Kind: a.Kind, Severity: a.Severity, Text: a.Text, Since: a.StartedAt, AckedBy: a.AckedBy}
 				wl.AlarmItems = append(wl.AlarmItems, wa)
+				if a.AckedBy == "" {
+					we.Unacked++
+				}
 				for _, act := range ActionsFor(mon.Reactions, a) {
 					if act == ActNotice {
 						we.Notices = append(we.Notices, wa)

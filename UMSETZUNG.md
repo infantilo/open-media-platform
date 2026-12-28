@@ -8394,3 +8394,18 @@ Nachtrag 2026-12-28 (aus dem Betrieb mit Handy-Kamera):
 Grenzen: Ein Workflow, der schon vor dieser Version lief, hat keinen `configHash`; eine Adressänderung wirkt dort erst ab dem
 nächsten Aufbau (testing → planned → testing). Eine Eingabemaske für das Runbook fehlt weiterhin. Offen aus der Durchsicht:
 Pakete 2–6 (`.reviews/MCR-ANALYSE-2026-12-28.md`).
+
+## Kapitel 145 — MCR Paket 2: Verlässlicher Alarmweg (Nutzerauftrag 2026-12-28, **erledigt, am laufenden Stack noch nicht geprüft**)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Alarmmeldungen gingen bei Last verloren | Empfang und Verarbeitung getrennt (eigene Warteschlange), Eintritt/Ende unter Sperre | `TestWatchAlarmsProcessesEventsAndReconcilesOnLoss` |
+| Verlorene Meldung blieb dauerhaft falsch | jeder Abgleich vergleicht offene Alarme mit `qc.status` (Ende erst nach 15 s Ruhe, mindestens Haltezeit der Prüfung), sofort bei `lost-events` | `TestSyncAlarmsRaisesMissingAndClearsOnlyAfterGrace` |
+| Datenausfall unsichtbar | Wand grau nach zwei Fehlabrufen, Stand-Angabe in Event-Ansicht und Alarmliste, Antworten früherer Auswahl verworfen | Headless-Browser |
+| Quittieren doppelt und ohne Wirkung | Knopf am Alarm, je Leitung/Event und in der Liste; Warnung gelb; Neues sortiert vorn; erste Quittierung bleibt; Alarmleiste nutzt dieselbe | `TestSortWallNewBeforeAcknowledged`, `TestAlarmLifecycleDedupAckAndHistory`, `ui/shell/alarms_test.ts` |
+| Erfolg erschien rot, Fehler verschwanden | Toasts stapeln, MCR: Info blau, Fehler bis zum Schließen | Headless-Browser |
+| Alarme außerhalb der Wand | Zähler an zwei Reitern, Hinweise in jedem MCR-Reiter, Ton je Arbeitsplatz | `ui/modules/mcr/alarm-path_test.ts`, Headless-Browser |
+
+Grenzen: Hinweise, Zähler und Ton laufen nur, solange die MCR-Seite offen ist. Nachgetragene Alarme tragen einen eigenen
+Text („beim Abgleich nachgetragen“). Ein Alarm eines nicht erreichbaren Messgeräts bleibt offen. Alarme von
+Normalizern werden nicht abgeglichen (sie haben keinen Statusparameter im Messgerät). Offen: Pakete 3–6.

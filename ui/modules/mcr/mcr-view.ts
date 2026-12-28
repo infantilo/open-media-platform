@@ -1,10 +1,11 @@
 // Arbeitsplatz „Hauptkontrollraum“ (UMSETZUNG 106.15): Eventliste, Event-Detail mit Leitungskarten, Vorlagen, Hausformat.
 // Aufbau: Karten werden einmal gebaut und danach nur noch in ihren Werten aktualisiert (feste Größen, kein Springen).
+import { AlarmWatch } from "./alarm-watch.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
-import { apiFetch, confirmDialog, deckTabRegister, deckTabUnregister, dateLocale, features, getLang, showToast, t, whoami } from "../host.ts";
+import { apiFetch, confirmDialog, deckTabRegister, deckTabUnregister, dateLocale, features, getLang, t, whoami } from "../host.ts";
 import { hasFeature } from "../../kit/features.ts";
 import { promptDialog } from "../../kit/omp-prompt.ts";
-import { dateTime, ensureStyle, field, h, input, modal, nextFullHour, note, quickTimes, segmented, select, toLocalValue } from "./mcr-dom.ts";
+import { dateTime, ensureStyle, field, h, input, modal, nextFullHour, note, quickTimes, segmented, select, toLocalValue, fail, info } from "./mcr-dom.ts";
 import { houseFields, openLineForm } from "./line-form.ts";
 import { openMatrix } from "./matrix-view.ts";
 import { chainEditor } from "./chain-editor.ts";
@@ -74,6 +75,11 @@ class McrView extends HTMLElement {
   #filter = "";
   #sel = "";
   #ev: Obj | null = null;
+  #watch = new AlarmWatch((c) => this.#showCounts(c));
+  #t4 = 0;
+  #counts = [h("span", { class: "mcr-count" }), h("span", { class: "mcr-count" })];
+  #staleFlag = h("span", { class: "mcr-staleflag", role: "status" });
+  #evAt = Date.now(); // letzter gelungene Abruf des gewählten Events
   #status: Obj | null = null;
   #templates: Obj[] = [];
   #global: Obj | null = null;
@@ -126,6 +132,7 @@ class McrView extends HTMLElement {
     clearInterval(this.#t1);
     clearInterval(this.#t2);
     clearInterval(this.#t3);
+    clearInterval(this.#t4);
     this.#wall?.stop();
   }
 
@@ -155,6 +162,12 @@ class McrView extends HTMLElement {
     this.#t2 = visibleInterval(() => void this.#pollStatus(), 2000) as unknown as number;
     this.#t3 = setInterval(() => this.#tickClock(), 1000) as unknown as number;
     this.#tickClock();
+    // Alarme auch außerhalb der Wand verfolgen (und bei verdecktem Fenster, für den Signalton); auf der Wand liefert diese die Daten.
+    clearInterval(this.#t4);
+    this.#t4 = setInterval(() => {
+      if (this.#tab !== "wall") void this.#watch.poll();
+    }, 3000) as unknown as number;
+    void this.#watch.poll();
     if (this.#tab === "wall") this.#wall?.start();
   }
 
@@ -212,9 +225,39 @@ class McrView extends HTMLElement {
       this.#ev = null;
       return;
     }
-    const r = await api("GET", `/events/${this.#sel}`);
-    this.#ev = r.ok ? r.data : null;
-    if (!r.ok && r.status === 404) this.#sel = "";
+    const id = this.#sel;
+    const r = await api("GET", `/events/${id}`);
+    if (id !== this.#sel) return; // Antwort zu einer früheren Auswahl
+    if (r.ok) {
+      this.#ev = r.data;
+      this.#loaded_();
+      return;
+    }
+    if (r.status === 404) {
+      this.#ev = null;
+      this.#sel = "";
+      this.#loaded_();
+      return;
+    }
+    // Server nicht erreichbar oder Fehler: den letzten Stand behalten und als alt kennzeichnen.
+    if (this.#ev?.id !== id) this.#ev = null;
+    this.#stale();
+  }
+
+  #loaded_() {
+    this.#evAt = Date.now();
+    this.#staleFlag.textContent = "";
+  }
+
+  #stale() {
+    this.#staleFlag.textContent = t("mcr.stale.asOf", { time: new Date(this.#evAt).toLocaleTimeString(dateLocale()) });
+  }
+
+  #showCounts(c: { fresh: number; open: number }) {
+    for (const el of this.#counts) {
+      el.title = t("mcr.count.title", c);
+      el.replaceChildren(...(c.open ? [h("b", {}, String(c.fresh)), ` / ${c.open}`] : []));
+    }
   }
 
   async #pollList() {
@@ -226,7 +269,9 @@ class McrView extends HTMLElement {
   async #pollStatus() {
     if (this.#tab !== "events" || !this.#ev || (this.#ev.state !== "testing" && this.#ev.state !== "live")) return;
     const r = await api("GET", `/events/${this.#sel}/status`);
+    if (!r.ok && r.status !== 404) return this.#stale();
     if (r.ok && this.#ev && r.data.eventId === this.#ev.id) {
+      this.#loaded_();
       this.#status = r.data;
       this.#updateCards();
     }
@@ -246,7 +291,20 @@ class McrView extends HTMLElement {
       });
       return b;
     };
-    tabs.append(mk("wall", t("mcr.tab.wall")), mk("events", t("mcr.tab.events")), mk("timeline", t("mcr.tab.timeline")), mk("alarms", t("mcr.tab.alarms")), ...(this.#canManage ? [mk("templates", t("mcr.tab.templates")), mk("house", t("mcr.tab.house"))] : []), h("span", { class: "mcr-tab-spacer" }), this.#clock);
+    const wallTab = mk("wall", t("mcr.tab.wall")), alarmTab = mk("alarms", t("mcr.tab.alarms"));
+    wallTab.append(this.#counts[0]);
+    alarmTab.append(this.#counts[1]);
+    const sound = h("button", { type: "button", class: "mcr-btn mcr-btn-sm mcr-btn-quiet mcr-sound", title: t("mcr.sound.title") });
+    const paintSound = () => {
+      sound.textContent = t(this.#watch.sound ? "mcr.sound.on" : "mcr.sound.off");
+      sound.setAttribute("aria-pressed", String(this.#watch.sound));
+    };
+    sound.addEventListener("click", () => {
+      this.#watch.sound = !this.#watch.sound;
+      paintSound();
+    });
+    paintSound();
+    tabs.append(wallTab, mk("events", t("mcr.tab.events")), mk("timeline", t("mcr.tab.timeline")), alarmTab, ...(this.#canManage ? [mk("templates", t("mcr.tab.templates")), mk("house", t("mcr.tab.house"))] : []), h("span", { class: "mcr-tab-spacer" }), this.#staleFlag, sound, this.#clock);
     return tabs;
   }
 
@@ -282,7 +340,7 @@ class McrView extends HTMLElement {
     for (const e of this.#events) names[e.id] = e.name;
     this.#alarms = new AlarmHistory(names);
     this.#body.replaceChildren(this.#alarms.el);
-    void this.#alarms.load();
+    this.#alarms.start();
   }
 
   #paintWall() {
@@ -294,7 +352,7 @@ class McrView extends HTMLElement {
         tabs.forEach((x) => x.setAttribute("aria-selected", "false"));
         tabs[1]?.setAttribute("aria-selected", "true");
         this.#paint();
-      });
+      }, (events) => this.#watch.ingest(events));
     }
     this.#body.replaceChildren(this.#wall.el);
     this.#wall.start();
@@ -425,7 +483,7 @@ class McrView extends HTMLElement {
   /** Abschlussbericht ansehen und als druckbare Datei speichern. */
   async #showReport(ev: Obj) {
     const r = await api<Report>("GET", `/events/${ev.id}/report`);
-    if (!r.ok) return showToast(t("mcr.err.generic"));
+    if (!r.ok) return fail(t("mcr.err.generic"));
     const body = reportHtml(r.data, t, dateLocale());
     const box = h("div", { class: "mcr-report" });
     box.innerHTML = body; // alle Werte sind in reportHtml maskiert
@@ -635,7 +693,7 @@ class McrView extends HTMLElement {
     }
     const r = await api("POST", `/events/${ev.id}/transition`, { to, confirm: true });
     if (!r.ok) {
-      showToast(errText(r.data));
+      fail(errText(r.data));
       return;
     }
     await this.#pollList();
@@ -646,7 +704,7 @@ class McrView extends HTMLElement {
   async #deleteEvent(ev: Obj) {
     if (!(await confirmDialog(t("mcr.confirm.delete", { name: ev.name }), { confirmLabel: t("mcr.event.delete") }))) return;
     const r = await api("DELETE", `/events/${ev.id}`);
-    if (!r.ok) return showToast(errText(r.data));
+    if (!r.ok) return fail(errText(r.data));
     this.#sel = "";
     this.#ev = null;
     await this.#loadEvents();
@@ -743,7 +801,7 @@ class McrView extends HTMLElement {
   async #fresh(ev: Obj): Promise<Obj | null> {
     const r = await api<Obj>("GET", `/events/${ev.id}`);
     if (!r.ok) {
-      showToast(errText(r.data));
+      fail(errText(r.data));
       return null;
     }
     return r.data;
@@ -782,7 +840,7 @@ class McrView extends HTMLElement {
     const out = await openMatrix((ev.lines ?? []) as Obj[] as any[]);
     if (!out) return;
     const r = await this.#putLines(ev, out as Obj[]);
-    if (!r.ok) showToast(errText(r.data));
+    if (!r.ok) fail(errText(r.data));
     await this.#reload();
   }
 
@@ -817,14 +875,14 @@ class McrView extends HTMLElement {
     if (!ev) return;
     if (!(await confirmDialog(t("mcr.confirm.removeLine", { name: l.name }), { confirmLabel: t("mcr.line.remove") }))) return;
     const r = await this.#putLines(ev, (ev.lines ?? []).filter((x: Obj) => x.id !== l.id));
-    if (!r.ok) showToast(errText(r.data));
+    if (!r.ok) fail(errText(r.data));
     await this.#reload();
   }
 
   async #measure(ev: Obj, l: Obj) {
     const r = await api("POST", `/events/${ev.id}/lines/${l.id}/measure`, { seconds: 10 });
-    if (!r.ok) showToast(errText(r.data));
-    else showToast(t("mcr.av.started"));
+    if (!r.ok) fail(errText(r.data));
+    else info(t("mcr.av.started"));
     void this.#pollStatus();
   }
 
@@ -832,7 +890,7 @@ class McrView extends HTMLElement {
     const cur = { ...((l.avsync as Obj | undefined) ?? {}), ...patch };
     const r = await api("PUT", `/events/${ev.id}/lines/${l.id}/avsync`, cur);
     if (!r.ok) {
-      showToast(errText(r.data));
+      fail(errText(r.data));
       return false;
     }
     l.avsync = cur;
@@ -845,7 +903,7 @@ class McrView extends HTMLElement {
   async #adopt(ev: Obj, l: Obj) {
     const m = this.#status?.lines?.find((x: Obj) => x.lineId === l.id)?.normalizer?.["avsync.measuredMs"];
     if (typeof m !== "number") return;
-    if (await this.#putAvsync(ev, l, { mode: "once", heldMs: m })) showToast(t("mcr.av.adopted", { ms: fmtMs(m) }));
+    if (await this.#putAvsync(ev, l, { mode: "once", heldMs: m })) info(t("mcr.av.adopted", { ms: fmtMs(m) }));
   }
 
   async #setMode(ev: Obj, l: Obj, mode: string) {
@@ -854,7 +912,7 @@ class McrView extends HTMLElement {
       if (v === null) return this.#paintMain(true);
       const ms = Number(v.replace(",", "."));
       if (!Number.isFinite(ms)) {
-        showToast(t("mcr.av.manualBad"));
+        fail(t("mcr.av.manualBad"));
         return this.#paintMain(true);
       }
       await this.#putAvsync(ev, l, { mode: "manual", manualMs: ms });
@@ -897,7 +955,7 @@ class McrView extends HTMLElement {
   async #deleteTemplate(tp: Obj) {
     if (!(await confirmDialog(t("mcr.confirm.deleteTpl", { name: tp.name }), { confirmLabel: t("mcr.tpl.delete") }))) return;
     const r = await api("DELETE", `/templates/${tp.id}`);
-    if (!r.ok) return showToast(errText(r.data));
+    if (!r.ok) return fail(errText(r.data));
     await this.#loadTemplates();
     this.#paintTemplates();
   }

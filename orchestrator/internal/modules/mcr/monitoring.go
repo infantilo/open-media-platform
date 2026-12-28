@@ -298,14 +298,17 @@ func (rt *Runtime) reconcileMonitoring(ctx context.Context, s *Service, e Event,
 				rt.linkScope(ctx, e, line, outV, outA, scopeInst)
 				rt.applyScopeProfile(ctx, e, line, scopeInst, armed)
 				if armed {
-					active = rt.activeAlarms(ctx, scopeInst)
+					if st, ok := rt.scopeStatus(ctx, scopeInst); ok {
+						active = activeChecks(st)
+						rt.syncAlarms(ctx, s, e, line, scopeInst, st)
+					}
 				}
 			}
 		}
 		alarms[id] = active
 		facts.Norm, facts.Checks = norm, active
 		diags[id] = explain(e, line, facts)
-		tiles = append(tiles, Tile{ID: id, SenderID: sender, UMD: caption(lang, line.Name, norm, diags[id]), Alarm: AlarmLevel(norm, len(active))})
+		tiles = append(tiles, Tile{ID: id, SenderID: sender, UMD: caption(lang, line.Name, norm, diags[id]), Alarm: AlarmLevel(norm, len(active), rt.lineSeverity(ctx, s, e.ID, id, len(active)))})
 	}
 	if mw, ok := have[""]; ok && HasPip(mustMon(e).Reactions) {
 		swInst := instanceOf(mw, monRoleAlarm)
@@ -372,28 +375,18 @@ func (rt *Runtime) linkScope(ctx context.Context, e Event, l Line, outV, outA, s
 	rt.mu.Unlock()
 }
 
-// activeAlarms nennt die aktiven Prüfungen (`qc.status`) eines Scopes.
-func (rt *Runtime) activeAlarms(ctx context.Context, scopeInst string) []string {
+// scopeStatus liest den Zustand der Prüfungen; false = nicht lesbar (dann bleibt alles, wie es ist).
+func (rt *Runtime) scopeStatus(ctx context.Context, scopeInst string) ([]scopeCheck, bool) {
 	p, err := rt.readParams(ctx, scopeInst, []string{"qc.status"})
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	s, _ := p["qc.status"].(string)
-	var st []struct {
-		Check   string `json:"check"`
-		Active  bool   `json:"active"`
-		Enabled bool   `json:"enabled"`
+	v, _ := p["qc.status"].(string)
+	var st []scopeCheck
+	if json.Unmarshal([]byte(v), &st) != nil {
+		return nil, false
 	}
-	if json.Unmarshal([]byte(s), &st) != nil {
-		return nil
-	}
-	var out []string
-	for _, c := range st {
-		if c.Active && c.Enabled {
-			out = append(out, c.Check)
-		}
-	}
-	return out
+	return st, true
 }
 
 // sendLayout sendet den Multiviewer-Zustand nur bei Änderung und höchstens alle 2 s; ein neu gestarteter Multiviewer bekommt ihn erneut.

@@ -2,11 +2,16 @@
 // zuerst, mit Bild; ein Klick auf eine Leitung routet sie zum Abhören oder auf das Messgerät. Aktualisiert Kacheln in ihren Werten
 // (kein Neuaufbau), der Takt läuft nur, solange die Wand sichtbar ist.
 import { mountUIBundleEl } from "../../shell/ui-bundle.ts";
-import { apiFetch, showToast, t } from "../host.ts";
-import { h, modal } from "./mcr-dom.ts";
-import { hotspot, LEVEL_COLOR, MAX_PICTURES, newNotices, pictureIds, type WallEvent, type WallLine, diagnoses, hiddenState, isLive, pruneHidden, checkLabel, type Hidden, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
+import { apiFetch, dateLocale, t } from "../host.ts";
+import { ackAlarms } from "./alarm-ack.ts";
+import { fail, h, info, modal } from "./mcr-dom.ts";
+import { hotspot, LEVEL_COLOR, MAX_PICTURES, lineAck, openAlarms, pictureIds, type WallEvent, type WallLine, diagnoses, hiddenState, isLive, pruneHidden, checkLabel, type Hidden, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
 
 const POLL_MS = 3000;
+/** Ein Abruf, der länger braucht, gilt als gescheitert (sonst bliebe ein hängender Server unbemerkt). */
+const TIMEOUT_MS = 8000;
+/** Ab so vielen gescheiterten Abrufen hintereinander gilt der Stand als veraltet. */
+const STALE_AFTER = 2;
 const PICTURE_FPS = 10;
 
 // Aus ui/kit/pictures.ts, global registriert (Push per WebSocket, Rückfall auf Polling).
@@ -22,7 +27,7 @@ interface Tile {
   img: HTMLImageElement;
   chips: HTMLElement;
   pin: HTMLButtonElement;
-  pipbar: HTMLElement; diag: HTMLElement; returns: HTMLElement }
+  pipbar: HTMLElement; diag: HTMLElement; returns: HTMLElement; alarms: HTMLElement }
 
 export class Wall {
   readonly el = h("div", { class: "mcr-wall" });
@@ -36,13 +41,16 @@ export class Wall {
   #events: WallEvent[] = [];
   #pinned = new Set<string>();
   #hidden = new Map<string, Hidden>();
-  #seenNotices = new Set<string>();
-  #firstPoll = true;
+  #onData: (events: WallEvent[]) => void;
+  #failed = 0;
+  #okAt = Date.now();
+  #seq = 0;
   #timer = 0;
   #canRoute: boolean;
   #openEvent: (id: string) => void;
 
-  constructor(canRoute: boolean, openEvent: (id: string) => void) {
+  constructor(canRoute: boolean, openEvent: (id: string) => void, onData: (events: WallEvent[]) => void) {
+    this.#onData = onData;
     this.#canRoute = canRoute;
     this.#openEvent = openEvent;
     this.el.append(this.#head, this.#body);
@@ -65,27 +73,35 @@ export class Wall {
   async #poll() {
     // Bilder nur anfordern, wenn sie zu sehen sind: jede Anforderung hält einen Multiviewer am Laufen.
     const want = document.hidden || !this.el.getClientRects().length ? [] : pictureIds(this.#events, this.#pinned, this.#hidden);
+    const seq = ++this.#seq;
+    let events: WallEvent[];
     try {
-      const res = await apiFetch(`/api/v1/mcr/monitor${want.length ? `?watch=${want.join(",")}` : ""}`);
-      if (!res.ok) return;
-      this.#events = ((await res.json()) as { events: WallEvent[] }).events ?? [];
+      const res = await apiFetch(`/api/v1/mcr/monitor${want.length ? `?watch=${want.join(",")}` : ""}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!res.ok) throw new Error(String(res.status));
+      events = ((await res.json()) as { events: WallEvent[] }).events ?? [];
     } catch {
+      if (seq === this.#seq && ++this.#failed >= STALE_AFTER) this.#showStale();
       return;
     }
-    // Hinweise (Reaktion „notice“): beim ersten Abruf nur merken, danach jeden neuen Alarm einmal melden
-    for (const { event, alarm } of newNotices(this.#events, this.#seenNotices)) {
-      this.#seenNotices.add(alarm.id);
-      if (!this.#firstPoll) showToast(t("mcr.wall.noticeTitle", { event: event.name, line: alarm.lineName, kind: checkLabel(alarm.kind, t) }));
-    }
-    this.#firstPoll = false;
+    if (seq !== this.#seq) return; // eine ältere Antwort überschreibt keine neuere
+    this.#events = events;
+    this.#failed = 0;
+    this.#okAt = Date.now();
+    this.el.dataset.stale = "false";
+    this.#onData(events);
     pruneHidden(this.#events, this.#hidden);
     this.#render();
+  }
+
+  #showStale() {
+    this.el.dataset.stale = "true";
+    this.#head.textContent = t("mcr.stale.since", { time: new Date(this.#okAt).toLocaleTimeString(dateLocale()) });
   }
 
   #render() {
     const pics = new Set(pictureIds(this.#events, this.#pinned, this.#hidden));
     const alarms = this.#events.filter((e) => e.level === "bad" || e.level === "warn").length;
-    this.#head.textContent = this.#events.length ? t("mcr.wall.summary", { n: this.#events.length, a: alarms }) : "";
+    if (this.el.dataset.stale !== "true") this.#head.textContent = this.#events.length ? t("mcr.wall.summary", { n: this.#events.length, a: alarms }) : "";
     const seen = new Set<string>();
     const last = new Map<Element, Element>(); // letzte einsortierte Kachel je Behälter
     for (const e of this.#events) {
@@ -144,9 +160,10 @@ export class Wall {
     // Befunde stehen ganz unten, damit sich beim Erscheinen keine Bedienelemente verschieben.
     const diag = h("div", { class: "mcr-wall-diag", role: "status" });
     const returns = h("div", { class: "mcr-wall-ret" });
+    const alarms = h("div", { class: "mcr-wall-alarms" });
     const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open),
-      h("div", { class: "mcr-wall-main" }, h("div", { class: "mcr-wall-area" }, pic), h("div", { class: "mcr-wall-info" }, pipbar, chips, returns, diag)));
-    return { root, lamp, sub, pic, img, chips, pin, pipbar, diag, returns };
+      h("div", { class: "mcr-wall-main" }, h("div", { class: "mcr-wall-area" }, pic), h("div", { class: "mcr-wall-info" }, pipbar, chips, returns, alarms, diag)));
+    return { root, lamp, sub, pic, img, chips, pin, pipbar, diag, returns, alarms };
   }
 
   /** Bild ein- oder ausblenden, auch ein automatisch erschienenes; sofort sichtbar, nicht erst beim nächsten Takt. */
@@ -161,7 +178,7 @@ export class Wall {
       this.#pinned.add(id);
       if (!pictureIds(this.#events, this.#pinned, this.#hidden).includes(id)) {
         this.#pinned.delete(id);
-        showToast(t("mcr.wall.picFull", { n: MAX_PICTURES }));
+        info(t("mcr.wall.picFull", { n: MAX_PICTURES }));
       }
     }
     this.#render();
@@ -201,13 +218,43 @@ export class Wall {
     tile.pipbar.style.display = e.hasPip ? "" : "none";
     if (e.hasPip) tile.pipbar.replaceChildren(h("span", {}, "◉"), h("span", {}, shown ? t("mcr.wall.pipShows", { name: shown.name }) : t("mcr.wall.pipShows", { name: "–" })), ...(e.pipLock ? [h("b", {}, t("mcr.wall.pipLocked"))] : []));
     // Leitungs-Chips (immer, kompakt)
-    const sig = e.lines.map((l) => `${l.id}${l.level}${l.alarms.join()}${l.umd}${(l.alarmItems ?? []).map((a) => a.id + (a.ackedBy ?? "")).join()}`).join("|");
+    const sig = e.lines.map((l) => `${l.id}${l.level}${l.alarms.join()}${l.umd}${(l.alarmItems ?? []).map((a) => a.id + (a.ackedBy ?? "")).join()}${l.name}`).join("|");
     if (tile.chips.dataset.sig !== sig) {
       tile.chips.dataset.sig = sig;
       tile.chips.replaceChildren(...e.lines.map((l) => this.#chip(e, l)));
     }
     this.#updateReturns(tile, e);
+    this.#updateAlarms(tile, e);
     this.#updateDiagnoses(tile, e);
+  }
+
+  /** Offene Alarme mit Quittierung: neue kräftig, quittierte ruhig mit Namen. */
+  #updateAlarms(tile: Tile, e: WallEvent) {
+    const list = openAlarms(e);
+    const may = e.access ? e.access.test : this.#canRoute;
+    const sig = JSON.stringify([may, list.map((a) => [a.id, a.ackedBy, a.severity])]);
+    if (tile.alarms.dataset.sig === sig) return;
+    tile.alarms.dataset.sig = sig;
+    tile.alarms.style.display = list.length ? "" : "none";
+    const button = (label: string, ids: string[]) => {
+      const b = h("button", { type: "button", class: "mcr-btn mcr-btn-sm" }, label) as HTMLButtonElement;
+      b.addEventListener("click", () => void this.#ack(e, ids, b));
+      return b;
+    };
+    const fresh = list.filter((a) => !a.ackedBy);
+    const rows = list.map((a) =>
+      h("div", { class: "mcr-al", "data-ack": a.ackedBy ? "acked" : "new", "data-sev": a.severity, title: a.text },
+        h("span", {}, `${a.lineName} · ${checkLabel(a.kind, t)} · ${t("mcr.diag.since", { time: new Date(a.since).toLocaleTimeString(dateLocale()) })}`),
+        a.ackedBy ? h("em", {}, t("mcr.ack.by", { by: a.ackedBy })) : may ? button(t("mcr.ack.btn"), [a.id]) : null));
+    const all: HTMLElement[] = [];
+    if (may) {
+      for (const l of e.lines) {
+        const ids = (l.alarmItems ?? []).filter((a) => !a.ackedBy).map((a) => a.id);
+        if (ids.length > 1) all.push(button(t("mcr.ack.line", { name: l.name }), ids));
+      }
+      if (fresh.length > 1) all.push(button(t("mcr.ack.event"), fresh.map((a) => a.id)));
+    }
+    tile.alarms.replaceChildren(...rows, ...(all.length ? [h("div", { class: "mcr-al-all" }, ...all)] : []));
   }
 
   /** Wer speist gerade den Rückweg jeder Leitung, seit wann und warum. */
@@ -255,7 +302,7 @@ export class Wall {
   }
 
   #chip(e: WallEvent, l: WallLine): HTMLElement {
-    const c = h("button", { type: "button", class: "mcr-wall-chip", "data-level": l.level || "none", title: l.umd || l.name }, h("i", {}), h("span", {}, l.name), l.alarms.length ? h("em", {}, l.alarms.map((k) => checkLabel(k, t)).join(", ")) : null);
+    const c = h("button", { type: "button", class: "mcr-wall-chip", "data-level": l.level || "none", "data-ack": lineAck(l), title: l.umd || l.name }, h("i", {}), h("span", {}, l.name), l.alarms.length ? h("em", {}, l.alarms.map((k) => checkLabel(k, t)).join(", ")) : null);
     c.addEventListener("click", (ev) => this.#menu(e, l, c, ev));
     return c;
   }
@@ -279,7 +326,7 @@ export class Wall {
     const may = e.access ? e.access.test : this.#canRoute; // Rechte am Event, sonst die globalen
     menu.append(
       h("div", { class: "mcr-hint", style: "padding:6px 10px 4px" }, l.name),
-      ...(l.alarmItems ?? []).map((a) => item(a.ackedBy ? t("mcr.wall.acked", { by: a.ackedBy }) : `${t("mcr.wall.ack")}: ${checkLabel(a.kind, t)}`, () => void this.#ack(e, a.id), !!a.ackedBy || !may)),
+      ...(l.alarmItems ?? []).map((a) => item(a.ackedBy ? t("mcr.wall.acked", { by: a.ackedBy }) : `${t("mcr.wall.ack")}: ${checkLabel(a.kind, t)}`, () => void this.#ack(e, [a.id]), !!a.ackedBy || !may)),
       ...(e.hasPip ? [item(e.pipLock === l.id ? t("mcr.wall.pipUnlock") : t("mcr.wall.pipLock"), () => void this.#lock(e, e.pipLock === l.id ? "" : l.id), !may || !live)] : []),
       item(t("mcr.wall.listen"), () => void this.#route(e, l, "listen"), !may || !live),
       item(t("mcr.wall.meter"), () => void this.#route(e, l, "meter"), !may || !live),
@@ -295,28 +342,25 @@ export class Wall {
     setTimeout(() => document.addEventListener("mousedown", off, true), 0);
   }
 
-  async #ack(e: WallEvent, alarmId: string) {
-    try {
-      const res = await apiFetch(`/api/v1/mcr/events/${e.id}/alarms/${alarmId}/ack`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-      if (!res.ok) showToast(String(((await res.json().catch(() => ({}))) as Obj).error ?? t("mcr.err.generic")));
-    } catch (x) {
-      showToast(String(x));
-    }
+  async #ack(e: WallEvent, ids: string[], button?: HTMLButtonElement) {
+    if (button) button.disabled = true;
+    const ok = await ackAlarms(ids.map((id) => ({ eventId: e.id, id })));
+    if (!ok && button) button.disabled = false;
     void this.#poll();
   }
 
   async #lock(e: WallEvent, lineId: string) {
     try {
       const res = await apiFetch(`/api/v1/mcr/events/${e.id}/alarm-pip`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lock: lineId }) });
-      if (!res.ok) showToast(String(((await res.json().catch(() => ({}))) as Obj).error ?? t("mcr.err.generic")));
+      if (!res.ok) fail(String(((await res.json().catch(() => ({}))) as Obj).error ?? t("mcr.err.generic")));
     } catch (x) {
-      showToast(String(x));
+      fail(String(x));
     }
     void this.#poll();
   }
 
   async #route(e: WallEvent, l: WallLine, action: "listen" | "meter") {
-    showToast(t("mcr.wall.routing"));
+    info(t("mcr.wall.routing"));
     let data: Obj = {};
     let ok = false;
     try {
@@ -326,9 +370,9 @@ export class Wall {
     } catch (x) {
       data = { error: String(x) };
     }
-    if (!ok) return showToast(String(data.error ?? t("mcr.err.generic")));
-    if (action === "listen") return showToast(t("mcr.wall.listening", { name: l.name }));
-    showToast(t("mcr.wall.metering", { name: l.name }));
+    if (!ok) return fail(String(data.error ?? t("mcr.err.generic")));
+    if (action === "listen") return info(t("mcr.wall.listening", { name: l.name }));
+    info(t("mcr.wall.metering", { name: l.name }));
     void this.#meterDialog(l, String(data.nodeId ?? ""));
   }
 

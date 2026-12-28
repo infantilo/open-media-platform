@@ -195,7 +195,7 @@ function row(a: AlarmState, kind: "active" | "acked" | "masked"): string {
     const until = a.ack.expiresAt ? tt("alv2.6edd48", { p0: new Date(a.ack.expiresAt).toLocaleString() }) : t("alarmv.95ee27");
     const cmt = a.ack.comment ? ` — „${escapeHtml(a.ack.comment)}“` : "";
     meta = `<div style="color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);">${who}${a.ack.mode === "mask" ? until : ""}${cmt}</div>`;
-    controls = `<button type="button" data-action="clear">${t("alarmv.577e3a")}</button>`;
+    controls = a.ack.fixed ? "" : `<button type="button" data-action="clear">${t("alarmv.577e3a")}</button>`;
   } else {
     controls = `
       <input data-role="comment" type="text" maxlength="500" placeholder="${t("alarmv.4cac0b")}" style="flex:1 1 140px;min-width:0;">

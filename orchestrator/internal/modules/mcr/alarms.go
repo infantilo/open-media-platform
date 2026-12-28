@@ -86,9 +86,9 @@ func (s *Store) ClearAlarm(ctx context.Context, eventID, lineID, kind string) (A
 	return a, err == nil, err
 }
 
-// AckAlarm quittiert einen Alarm des Events (gemeinsamer Stand: jede Person sieht es).
+// AckAlarm quittiert einen Alarm des Events (gemeinsamer Stand: jede Person sieht es). Die erste Quittierung bleibt stehen.
 func (s *Store) AckAlarm(ctx context.Context, eventID, alarmID, user string) (Alarm, error) {
-	row := s.db.QueryRowContext(ctx, `UPDATE mcr_alarms SET acked_by=$3, acked_at=COALESCE(acked_at, now()) WHERE id=$2 AND event_id=$1 RETURNING `+alarmCols, eventID, alarmID, user)
+	row := s.db.QueryRowContext(ctx, `UPDATE mcr_alarms SET acked_by=CASE WHEN acked_at IS NULL THEN $3 ELSE acked_by END, acked_at=COALESCE(acked_at, now()) WHERE id=$2 AND event_id=$1 RETURNING `+alarmCols, eventID, alarmID, user)
 	a, err := scanAlarm(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
@@ -263,10 +263,27 @@ type Subscriber interface {
 	Subscribe() (<-chan sse.Event, func())
 }
 
-// WatchAlarms hört den Alarmbus ab, bis ctx endet. Nur auf dem Leader laufen lassen.
+// alarmQueue: so viele Meldungen warten höchstens auf die Verarbeitung. Ist sie voll, läuft der Puffer am Hub über; dieser meldet dann
+// `lost-events`, und der Abgleich stellt den Stand wieder her.
+const alarmQueue = 1024
+
+// WatchAlarms hört den Alarmbus ab, bis ctx endet. Nur auf dem Leader laufen lassen. Empfang und Verarbeitung sind getrennt: der Hub
+// puffert nur wenige Ereignisse aller Art, eine langsame Datenbank darf dabei keine Alarmmeldung kosten.
 func (rt *Runtime) WatchAlarms(ctx context.Context, s *Service, hub Subscriber) {
 	ch, cancel := hub.Subscribe()
 	defer cancel()
+	queue := make(chan AlarmIn, alarmQueue)
+	defer close(queue)
+	go func() {
+		for in := range queue {
+			c, cc := context.WithTimeout(ctx, 10*time.Second)
+			if err := rt.IngestAlarm(c, s, in); err != nil {
+				slog.Warn("mcr: Alarm verarbeiten", "kind", in.Kind, "error", err)
+				rt.kick()
+			}
+			cc()
+		}
+	}()
 	for {
 		select {
 		case <-ctx.Done():
@@ -275,12 +292,16 @@ func (rt *Runtime) WatchAlarms(ctx context.Context, s *Service, hub Subscriber) 
 			if !ok {
 				return
 			}
+			if ev.Type == "lost-events" {
+				rt.kick()
+				continue
+			}
 			if in, ok := ParseAlarmEvent(ev); ok {
-				c, cc := context.WithTimeout(ctx, 10*time.Second)
-				if err := rt.IngestAlarm(c, s, in); err != nil {
-					slog.Warn("mcr: Alarm verarbeiten", "kind", in.Kind, "error", err)
+				select {
+				case queue <- in:
+				case <-ctx.Done():
+					return
 				}
-				cc()
 			}
 		}
 	}
@@ -356,6 +377,9 @@ func (rt *Runtime) IngestAlarm(ctx context.Context, s *Service, in AlarmIn) erro
 	if in.State != "cleared" && !rt.armed(e.ID) && rt.fromScope(in.NodeID) {
 		return nil
 	}
+	// Bus und Abgleich laufen nebeneinander: ohne Sperre entstünden doppelte offene Alarme.
+	rt.alarmMu.Lock()
+	defer rt.alarmMu.Unlock()
 	name := l.Name
 	switch in.State {
 	case "cleared":

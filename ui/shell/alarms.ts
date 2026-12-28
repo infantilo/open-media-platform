@@ -68,6 +68,8 @@ export interface McrAlarm {
   severity: string;
   text: string;
   startedAt: string;
+  ackedBy?: string;
+  ackedAt?: string;
 }
 
 export interface Alarm {
@@ -140,6 +142,9 @@ export function nodeProblemAlarms(nodes: { id: string; label: string; problems?:
   );
 }
 
+// Schlüssel → Event für MCR-Alarme: quittiert wird dort (eine Quittierung für MCR und Alarmleiste).
+const mcrAlarmEvents = new Map<string, { eventId: string; alarmId: string }>();
+
 export function buildAlarms(
   instances: LauncherInstance[],
   advice: PlacementAdvice[],
@@ -152,7 +157,12 @@ export function buildAlarms(
   // Hauptkontrollraum: offene Signalalarme (Schwarzbild, Standbild, Stille, …) je Event und Leitung. Jedes Auftreten ist ein eigener
   // Alarm (Schlüssel = Alarm-ID), so gilt eine Quittierung nie für ein späteres Wiederauftreten.
   for (const a of mcr) {
+    mcrAlarmEvents.set(`mcr:${a.id}`, { eventId: a.eventId, alarmId: a.id });
+    const acked: { ack?: AlarmAck } = a.ackedBy
+      ? { ack: { key: `mcr:${a.id}`, fingerprint: `${a.startedAt}|${a.text}`, mode: "ack", username: a.ackedBy, createdAt: a.ackedAt ?? a.startedAt, fixed: true } }
+      : {};
     alarms.push({
+      ...acked,
       key: `mcr:${a.id}`,
       fingerprint: `${a.startedAt}|${a.text}`,
       severity: a.severity === "error" || a.severity === "critical" ? "critical" : "warning",
@@ -300,6 +310,8 @@ export interface AlarmAck {
   username: string;
   createdAt: string;
   expiresAt?: string;
+  /** Am MCR-Alarm selbst quittiert: lässt sich nicht zurücknehmen. */
+  fixed?: boolean;
 }
 
 export interface AlarmState extends Alarm {
@@ -335,6 +347,12 @@ export async function setAlarmAck(
   comment: string,
   durationMinutes: number,
 ): Promise<boolean> {
+  const mcr = mode === "ack" ? mcrAlarmEvents.get(alarm.key) : undefined;
+  if (mcr) {
+    const r = await apiFetch(`/api/v1/mcr/events/${mcr.eventId}/alarms/${mcr.alarmId}/ack`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    // ein Kommentar steht nur im allgemeinen Quittierspeicher
+    if (!r.ok || !comment) return r.ok;
+  }
   const res = await apiFetch("/api/v1/alarms/acks", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },

@@ -107,3 +107,37 @@ export function checkLabel(kind: string, t: (key: string) => string): string {
   const k = kind.replace(/^signal-/, "");
   return CHECK_KINDS.includes(k) ? t(`mcr.check.${k}`) : k;
 }
+
+/** Offene Alarme aller Events: noch nicht quittierte („neu“) und insgesamt. */
+export function alarmCounts(events: WallEvent[]): { fresh: number; open: number } {
+  let fresh = 0, open = 0;
+  for (const e of events) {
+    for (const l of e.lines) {
+      for (const a of l.alarmItems ?? []) {
+        open++;
+        if (!a.ackedBy) fresh++;
+      }
+    }
+  }
+  return { fresh, open };
+}
+
+/** Noch nicht quittierte Alarme, die seit dem letzten Abruf dazugekommen sind (für den Signalton). */
+export function newAlarms(events: WallEvent[], seen: Set<string>): WallAlarm[] {
+  return events.flatMap((e) => e.lines.flatMap((l) => l.alarmItems ?? [])).filter((a) => !a.ackedBy && !seen.has(a.id));
+}
+
+/** Offene Alarme eines Events in Anzeigefolge: neue zuerst, darin Fehler vor Warnung, ältester zuerst. */
+export function openAlarms(e: WallEvent): WallAlarm[] {
+  const sev = (a: WallAlarm) => (a.severity === "warning" || a.severity === "info" ? 1 : 0);
+  return e.lines
+    .flatMap((l) => l.alarmItems ?? [])
+    .sort((a, b) => Number(!!a.ackedBy) - Number(!!b.ackedBy) || sev(a) - sev(b) || a.since.localeCompare(b.since));
+}
+
+/** Zustand der Alarme einer Leitung: `new` = mindestens einer nicht quittiert, `acked` = alle quittiert, leer = keiner offen. */
+export function lineAck(l: WallLine): "" | "new" | "acked" {
+  const items = l.alarmItems ?? [];
+  if (!items.length) return "";
+  return items.some((a) => !a.ackedBy) ? "new" : "acked";
+}

@@ -92,3 +92,11 @@ Deno.test("Aktualisierung nach Node-Alarmen (MCR-Signalalarme)", () => {
   assertEquals(isAlarmRefreshEvent("instance.crashed"), true);
   assertEquals(isAlarmRefreshEvent("workflow.created"), false);
 });
+
+Deno.test("Am MCR quittierter Alarm gilt auch in der Alarmleiste als quittiert", () => {
+  const base = { id: "a1", eventId: "e1", lineName: "A", kind: "signal-black", severity: "warning", text: "x", startedAt: "2026-01-01T00:00:00Z" };
+  const [open] = applyAcks(buildAlarms([], [], [], [], [base]), []);
+  assertEquals(open.ack, undefined);
+  const [acked] = applyAcks(buildAlarms([], [], [], [], [{ ...base, ackedBy: "bob" }]), []);
+  assertEquals([acked.ack?.username, acked.ack?.mode, acked.ack?.fixed], ["bob", "ack", true]);
+});

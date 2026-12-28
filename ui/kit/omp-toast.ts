@@ -15,21 +15,10 @@
 const TEMPLATE = document.createElement("template");
 TEMPLATE.innerHTML = `
   <style>
+    /* Die Lage bestimmt der gemeinsame Stapel (s. showToast), nicht der einzelne Toast. */
     :host {
-      position: fixed;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      /* Live-Fund 2026-09-11 (s. omp-confirm.ts, dieselbe Ursache):
-         showToast()-Aufrufer, die standardmäßig an document.body hängen
-         (z. B. role-designer.ts), können aus einem Vollbild-Overlay
-         (workflows-view.ts #openRoleDesigner, z-index:2000) heraus
-         aufgerufen werden — ein Toast unterhalb davon war unsichtbar,
-         verschwand aber trotzdem nach 4s ungesehen. Über dem höchsten
-         bekannten Overlay-z-index, aber unter omp-confirm (3000), falls
-         beide gleichzeitig offen sind. */
-      z-index: 2500;
       display: block;
+      pointer-events: auto;
     }
     div {
       background: var(--omp-error, #e53935);
@@ -42,11 +31,23 @@ TEMPLATE.innerHTML = `
       white-space: pre-wrap;
       max-width: 60vw;
     }
+    button {
+      margin-left: 12px;
+      border: 1px solid rgba(255,255,255,.6);
+      border-radius: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    button[hidden] {
+      display: none;
+    }
     :host([variant="info"]) div {
       background: var(--omp-info, #4285f4);
     }
   </style>
-  <div part="message"><slot></slot></div>
+  <div part="message"><slot></slot><button type="button" part="close" aria-label="×" hidden>×</button></div>
 `;
 
 const DEFAULT_DURATION_MS = 4000;
@@ -56,6 +57,12 @@ export class OmpToast extends HTMLElement {
     super();
     const shadow = this.attachShadow({ mode: "open" });
     shadow.append(TEMPLATE.content.cloneNode(true));
+    const close = shadow.querySelector("button") as HTMLButtonElement;
+    close.addEventListener("click", () => this.remove());
+  }
+
+  connectedCallback() {
+    (this.shadowRoot!.querySelector("button") as HTMLButtonElement).hidden = !this.hasAttribute("sticky");
   }
 }
 
@@ -69,6 +76,23 @@ export interface ShowToastOptions {
   /** Wohin gehängt wird — Default document.body (view-unabhängig, immer sichtbar). */
   host?: ParentNode;
   durationMs?: number;
+  /** Bleibt stehen, bis die Meldung geschlossen wird (für Fehler, die niemand verpassen darf). */
+  sticky?: boolean;
+}
+
+/** Höchstens so viele stehenbleibende Meldungen; die älteste weicht. */
+const MAX_STICKY = 5;
+
+/** Ein Stapel je Ziel: Meldungen liegen untereinander statt übereinander. z-index: über Vollbild-Overlays (2000), unter omp-confirm (3000). */
+function stack(host: ParentNode): HTMLElement {
+  let box = host.querySelector(":scope > [data-role=toast-stack]") as HTMLElement | null;
+  if (!box) {
+    box = document.createElement("div");
+    box.setAttribute("data-role", "toast-stack");
+    box.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2500;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none";
+    host.appendChild(box);
+  }
+  return box;
 }
 
 let enhancer: ((message: string) => string | undefined) | undefined;
@@ -84,6 +108,17 @@ export function showToast(message: string, opts: ShowToastOptions = {}): void {
   const code = (opts.variant ?? "error") === "error" ? enhancer?.(message) : undefined;
   toast.textContent = code && !message.includes(code) ? `${message} (${code})` : message;
   if (opts.variant) toast.setAttribute("variant", opts.variant);
-  (opts.host ?? document.body).appendChild(toast);
+  const box = stack(opts.host ?? document.body);
+  if (opts.sticky) {
+    toast.setAttribute("sticky", "");
+    // dieselbe Meldung nicht mehrfach stehen lassen
+    const same = [...box.querySelectorAll("omp-toast[sticky]")];
+    for (const old of same) if (old.textContent === toast.textContent) old.remove();
+    const rest = [...box.querySelectorAll("omp-toast[sticky]")];
+    if (rest.length >= MAX_STICKY) rest[0].remove();
+    box.appendChild(toast);
+    return;
+  }
+  box.appendChild(toast);
   setTimeout(() => toast.remove(), opts.durationMs ?? DEFAULT_DURATION_MS);
 }

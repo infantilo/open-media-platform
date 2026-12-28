@@ -62,6 +62,9 @@ func TestAlarmLifecycleDedupAckAndHistory(t *testing.T) {
 	if _, err := svc.St.AckAlarm(ctx, ev.ID, open[0].ID, "bob"); err != nil {
 		t.Fatal(err)
 	}
+	if a, err := svc.St.AckAlarm(ctx, ev.ID, open[0].ID, "carol"); err != nil || a.AckedBy != "bob" {
+		t.Fatalf("die erste Quittierung bleibt: %+v %v", a, err)
+	}
 	again, _ := svc.St.EventAlarms(ctx, ev.ID, true)
 	if again[0].AckedBy != "bob" || again[0].AckedAt == nil {
 		t.Fatalf("Quittierung sichtbar: %+v", again[0])
