@@ -8331,3 +8331,24 @@ Freigabe an SHA-256 gebunden, Scan nur freigegebener Dateien im Wegwerfprozess.
 Geprüft: Workflow mit Segue-Player (Titel, fehlende Datei, Meldung, Stopp) bis in den Rückblick; Bedienfeld und
 Administration im Headless-Browser. Offen: isolierte Oberfläche (zweiter Ursprung) nicht live geprüft; zwei Radio-Automationen
 mit gleichem Rollennamen erscheinen im Rückblick unter demselben Namen.
+
+## Kapitel 141 — Audiomischer: Eingangsverstärkung, Einpegeln, Pegelautomatik (Nutzerauftrag 2026-12-28, **gebaut, live geprüft auf einem Rechner**)
+
+- `channel.<id>.setInputGain` (−20…+40 dB, vor EQ und Detektor; nie in Szenen), `startAutoGain`/`applyAutoGain`/`undoAutoGain`
+  (auf Sendung nur Vorschlag), `setLeveler`/`setLevelerHold` (Standard aus, ohne Zusatzlatenz, nach Gate/Kompressor; AutoMix
+  und Ducking sehen den ungeregelten Pegel).
+- Messkern `omp-audio-rules::meter` (100-ms-Teilsummen; K-Gewichtung aus `ebur128`, Abweichung ≤ 0,1 LU). Der Normtext BS.1770
+  wurde nicht gelesen.
+- Vorweg (C0): Die Oberfläche sperrt nur noch das berührte Objekt; Befehle je Regler in Reihenfolge.
+
+Geprüft: Einheitstests, Browser (`tests-ui/sync.mjs`, `autolevel.mjs`), Workflow Stop/Start behält alle Werte, Last rund 1,7 %
+eines Kerns je Kanal mit Automatik. Offen: echte Mikrofone und Räume.
+
+## Kapitel 142 — Ultrakompaktes Touch-Pult (Nutzerauftrag 2026-12-28, **gebaut, im Browser geprüft, echtes Touchdisplay offen**)
+
+`/console/<Workflow>/<Rolle>?view=desk` (`ui/50-desk.js`, Shell `desk-view.ts`): große Fader (relativ, Mehrfinger, FEIN),
+EIN/PFL, SPERRE, Seiten (`deskPages`/`setDeskPages`, im Node gespeichert), Kanalblatt mit Eingang, Einpegeln, Automatik, Pan,
+Gate/Comp/EQ/AutoMix.
+
+Geprüft: `tests-ui/desk.mjs` (800×480, 1024×600, 1280×800, drei Finger, Seiten, Kanalblatt), Aufruf im Stack mit isolierter
+Oberfläche. **Offen (C5):** Bedienung auf einem echten 7–10-Zoll-Touchdisplay.

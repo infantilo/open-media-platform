@@ -3136,6 +3136,29 @@ on top of a player's loudness normalizer.
 
 All values are stored with the mixer. Scenes that include processing contain auto level, but never the input gain.
 
+### Touch desk
+
+![Touch desk at 800×480: six faders with PFL and ON, master on the right](screenshots/audiomischer-touchpult.png)
+
+There is a separate view of the audio mixer for small touch displays (7 to 10 inches). Open it from the console view
+with **Touch desk** or from a window title bar with **TOUCH**, or directly with
+`/console/<workflow>/<role>?view=desk`. The arrow at the top left leads back.
+
+- **Faders** move from wherever you touch them; a tap leaves them alone. Several fingers move several faders. A double
+  tap on the dB value sets 0 dB. **FINE** quarters the travel.
+- **ON** opens the channel (light), **OFF** is muted. **PFL** pre-listens, **CLEAR PFL** releases all.
+- **Red** means on air. A page tab with a red edge holds an on-air channel that is not visible right now.
+- **LOCK** freezes all controls (the display keeps running); hold for 1 s to unlock.
+- **Pages:** without an assignment they follow the mix groups or simply the channel order. With **✎** you set the name
+  and channels of each page; only **Save** applies them, for all operators. At most 12 pages of 16 channels.
+- **Channel sheet:** tap a channel name for input, level setting, auto level, pan as well as gate, compressor, EQ and
+  AutoMix. The chosen strip stays visible.
+
+![Channel sheet next to the chosen strip](screenshots/audiomischer-touchpult-kanal.png)
+
+**On the device:** start the browser in kiosk or full-screen mode (or save the address as a home-screen shortcut) and
+switch off the screen timeout.
+
 ## 10b. Phone camera (WebRTC gateway)
 
 > **Without an invitation link (optional):** the instance option **Access without invitation** (camera and monitor gateway, off by default; choose it when starting the instance) allows connections without a token. The page is then reachable directly at the node’s address; address and QR code are shown in the panel. Caution: anyone who can reach the node in the network can then take over the camera or watch picture and sound. Switch it on only in closed networks.

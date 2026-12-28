@@ -141,6 +141,8 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8290 Kapitel 137 — Mitgelieferte Workflow-Vorlagen
 8301 Kapitel 139 — Audio-Plugin-Host `omp-plugin-host`
 8323 Kapitel 140 — Radio-As-Run mit Rückblick, As-Run-Timeline
+8335 Kapitel 141 — Audiomischer: Eingangsverstärkung, Einpegeln, Pegelautomatik
+8347 Kapitel 142 — Ultrakompaktes Touch-Pult
 
 ## ARCHITECTURE.md
 

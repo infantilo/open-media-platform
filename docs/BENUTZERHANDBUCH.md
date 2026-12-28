@@ -3299,6 +3299,29 @@ Lautheits-Normalizer eines Players laufen.
 Alle Werte werden mit dem Mischer gespeichert. Szenen mit Bearbeitung enthalten die Pegelautomatik, die
 Eingangsverstärkung aber nie.
 
+### Touch-Pult
+
+![Touch-Pult auf 800×480: sechs Fader mit PFL und EIN, Summe rechts](screenshots/audiomischer-touchpult.png)
+
+Für kleine Touchdisplays (7 bis 10 Zoll) gibt es eine eigene Ansicht des Audiomischers. Sie öffnet sich in der
+Bedienansicht über **Touch-Pult** bzw. im Fensterbrett über **TOUCH**, oder direkt über die Adresse
+`/console/<Workflow>/<Rolle>?view=desk`. Der Pfeil oben links führt zurück.
+
+- **Fader** bewegen sich von dort aus, wo du sie anfasst; ein Antippen lässt sie stehen. Mehrere Finger bewegen
+  mehrere Fader. Ein Doppeltipp auf die dB-Zahl setzt 0 dB. **FEIN** viertelt den Weg.
+- **EIN** öffnet den Kanal (hell), **AUS** ist stumm. **PFL** hört vor, **PFL LÖSCHEN** hebt alle auf.
+- **Rot** heißt: auf Sendung. Ein Seitenreiter mit rotem Rand hat einen Kanal auf Sendung, der gerade nicht zu sehen ist.
+- **SPERRE** friert alle Regler ein (Anzeige läuft weiter); zum Lösen 1 s halten.
+- **Seiten:** Ohne Belegung entstehen sie aus den Mischgruppen bzw. der Reihe nach. Mit **✎** legst du Namen und Kanäle
+  je Seite fest; erst **Speichern** übernimmt sie, für alle Bediener. Höchstens 12 Seiten zu 16 Kanälen.
+- **Kanalblatt:** Ein Tipp auf den Kanalnamen zeigt Eingang, Einpegeln, Pegelautomatik, Pan sowie Gate, Kompressor, EQ
+  und AutoMix. Der gewählte Zug bleibt sichtbar.
+
+![Kanalblatt neben dem gewählten Zug](screenshots/audiomischer-touchpult-kanal.png)
+
+**Am Gerät einstellen:** Browser im Kiosk- oder Vollbildmodus starten (oder die Adresse als Startbildschirm-Verknüpfung
+ablegen), das automatische Abschalten des Bildschirms am Gerät deaktivieren.
+
 ## 10b. Handy-Kamera (WebRTC-Gateway)
 
 > **Ohne Einladungslink (optional):** Die Instanz-Option **Zugang ohne Einladung** (Kamera- und Monitor-Gateway, ab Werk aus; beim Start der Instanz wählen) lässt Verbindungen ohne Token zu. Die Seite ist dann direkt unter der Adresse des Nodes erreichbar; Adresse und QR-Code stehen im Bedienfeld. Achtung: Jeder, der den Node im Netz erreicht, kann dann die Kamera übernehmen bzw. Bild und Ton ansehen. Nur in abgeschlossenen Netzen einschalten.
