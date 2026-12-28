@@ -9,7 +9,7 @@
 
 mod https;
 mod tlsproxy;
-mod wsserver;
+pub mod wsserver;
 pub mod wsclient;
 pub mod authz;
 pub mod bcp008;

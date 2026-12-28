@@ -5,6 +5,7 @@
 #![allow(dead_code)] // Aufbau in Schritten: Node und Treiber folgen (A3, A4).
 
 mod protocol;
+mod sim;
 mod tree;
 
 fn main() {}
