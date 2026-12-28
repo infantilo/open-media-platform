@@ -1878,6 +1878,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "omp-console-link"
+version = "0.1.0"
+dependencies = [
+ "omp-node-sdk",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "omp-contribution"
 version = "0.1.0"
 dependencies = [
