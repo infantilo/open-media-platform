@@ -162,6 +162,9 @@ impl EngineState {
                 .iter()
                 .filter(|c| c.group == g.id && shared.contains_key(&c.id))
                 .collect();
+            for c in &members {
+                shared[&c.id].leveler_narrow.store(g.automix.enabled && c.am_enabled && !c.manual, Ordering::Relaxed);
+            }
             let ins: Vec<(String, AutoMixIn)> = members
                 .iter()
                 .map(|c| {
@@ -199,6 +202,7 @@ impl EngineState {
             if covered.contains(id.as_str()) {
                 continue;
             }
+            sh.leveler_narrow.store(false, Ordering::Relaxed);
             // Kein aktives AutoMix: Anteil sanft (τ 100 ms) auf 0 dB.
             let cur = *self
                 .free_auto

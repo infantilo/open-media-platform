@@ -15,6 +15,7 @@
 //! Stufe, damit Pre-/Post-Fader-Abgriffe (Aux) echte unterschiedliche
 //! Signalpunkte sind.
 
+use crate::leveler::{Leveler, LevelerParams};
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
@@ -636,6 +637,9 @@ pub struct Meters {
     pub speech_db: AtomicF32,
     pub comp_gr_db: AtomicF32,
     pub gate_gr_db: AtomicF32,
+    /// Verstärkung der Pegelautomatik und die Lautheit davor (−120 = nicht gemessen).
+    pub leveler_db: AtomicF32,
+    pub lufs_s: AtomicF32,
     /// Pegel nach der Bearbeitung (vor Fader).
     pub post_rms_db: AtomicF32,
     /// Zeitstempel der letzten Aktualisierung (ms, monotone Uhr) — dient
@@ -714,6 +718,8 @@ pub struct ProcParams {
     pub phase_invert: bool,
     /// Eingangsverstärkung (Einpegeln) vor EQ und Detektor; der Fader bleibt davon unberührt.
     pub input_gain_db: f64,
+    /// Pegelautomatik (Kap. 141), nach Gate und Kompressor.
+    pub leveler: LevelerParams,
 }
 
 impl Default for ProcParams {
@@ -727,6 +733,7 @@ impl Default for ProcParams {
             pan: 0.0,
             phase_invert: false,
             input_gain_db: 0.0,
+            leveler: LevelerParams::default(),
         }
     }
 }
@@ -741,6 +748,14 @@ pub struct ProcStage {
     pan_r: f64,
     /// Aktuelle (geglättete) Eingangsverstärkung, linear.
     in_gain: f64,
+    leveler: Leveler,
+    /// Block vor der Pegelautomatik (Messsignal), wiederverwendet.
+    lev_in: Vec<f32>,
+    /// Zuletzt angewandte Verstärkung der Automatik, linear.
+    lev_gain: f64,
+    /// Von außen: Kanal zu bzw. in aktiver AutoMix-Gruppe (s. [`Leveler::step`]).
+    pub frozen: bool,
+    pub narrow: bool,
     params: ProcParams,
 }
 
@@ -755,8 +770,19 @@ impl ProcStage {
             pan_l: 1.0,
             pan_r: 1.0,
             in_gain: 1.0,
+            leveler: Leveler::new(),
+            lev_in: Vec::new(),
+            lev_gain: 1.0,
+            frozen: false,
+            narrow: false,
             params: ProcParams::default(),
         }
+    }
+
+    /// Verstärkung der Pegelautomatik nach einem Neuaufbau des Zweigs übernehmen.
+    pub fn resume_leveler(&mut self, gain_db: f64) {
+        self.leveler = Leveler::resume(gain_db);
+        self.lev_gain = db_to_lin(gain_db);
     }
 
     pub fn set_params(&mut self, p: ProcParams) {
@@ -809,6 +835,11 @@ impl ProcStage {
         // Verstärkungssprünge über rund 20 ms glätten (Zeitkonstante 5 ms bei 48 kHz).
         let in_target = db_to_lin(self.params.input_gain_db);
         const IN_SMOOTH: f64 = 1.0 / 240.0;
+        // Die Automatik regelt mit dem Ergebnis des vorigen Blocks (keine Vorausschau), als Rampe.
+        let lev_target = db_to_lin(self.leveler.gain_db());
+        let mut lev = self.lev_gain;
+        let lev_step = (lev_target - lev) / frames as f64;
+        self.lev_in.clear();
         for n in 0..frames {
             if self.in_gain != in_target {
                 self.in_gain += (in_target - self.in_gain) * IN_SMOOTH;
@@ -835,9 +866,12 @@ impl ProcStage {
             let g_comp = self.comp.frame(l2, r2);
             min_gate = min_gate.min(self.gate.gain_db);
             min_comp = min_comp.min(self.comp.gr_db);
-            let out = self
-                .delay
-                .frame([(l2 * g_comp) as f32, (r2 * g_comp) as f32]);
+            let (l3, r3) = (l2 * g_comp, r2 * g_comp);
+            if self.params.leveler.enabled {
+                self.lev_in.extend([l3 as f32, r3 as f32]);
+            }
+            lev += lev_step;
+            let out = self.delay.frame([(l3 * lev) as f32, (r3 * lev) as f32]);
             gl += dl;
             gr += dr;
             let (ol, or) = (out[0] as f64 * gl, out[1] as f64 * gr);
@@ -848,6 +882,15 @@ impl ProcStage {
         self.pan_l = tl;
         self.pan_r = tr;
         self.settle();
+        self.lev_gain = lev_target;
+        if self.params.leveler.enabled || self.leveler.gain_db() != 0.0 {
+            if !self.params.leveler.enabled {
+                self.lev_in.resize(frames * CH, 0.0);
+            }
+            self.leveler.step(&self.lev_in, self.frozen, self.narrow, &self.params.leveler);
+        }
+        meters.leveler_db.set(self.leveler.gain_db() as f32);
+        meters.lufs_s.set(self.leveler.lufs().map_or(-120.0, |l| l as f32));
         let nf = frames as f64;
         meters.peak_db.set(lin_to_db(peak) as f32);
         meters
@@ -895,6 +938,8 @@ pub struct ChannelShared {
     /// Kanal ist auf den Programm-Bus geroutet. Aux-Sends bleiben davon
     /// unberührt (ein Kanal kann nur auf Aux/N-1 laufen).
     pub main_route: std::sync::atomic::AtomicBool,
+    /// Kanal mischt in einer aktiven AutoMix-Gruppe (Engine): begrenzt die Pegelautomatik.
+    pub leveler_narrow: std::sync::atomic::AtomicBool,
     /// Abgeleitet (Engine): tatsächlich hörbar im Programm (`rules::on_air`).
     pub on_air: std::sync::atomic::AtomicBool,
     /// Audio-folgt-Video-Tor (Kap. 31.3): Ziel (linear, 1 = offen, 0 = zu) und Rampenlänge in
@@ -1112,6 +1157,7 @@ impl ChannelShared {
             group_muted: std::sync::atomic::AtomicBool::new(false),
             engine_beat_ms: AtomicU64::new(0),
             main_route: std::sync::atomic::AtomicBool::new(true),
+            leveler_narrow: std::sync::atomic::AtomicBool::new(false),
             on_air: std::sync::atomic::AtomicBool::new(false),
             afv_target: AtomicF32::new(1.0),
             afv_frames: AtomicU64::new(0),

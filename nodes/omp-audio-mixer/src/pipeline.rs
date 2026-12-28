@@ -110,6 +110,9 @@ pub enum Event {
         on_air: bool,
         /// AFV-Tor offen (Kap. 31.6) — Ziel des Tors, nicht der Rampenstand.
         afv_open: bool,
+        /// Verstärkung der Pegelautomatik und Lautheit davor (−120 = nicht gemessen).
+        leveler_db: f64,
+        lufs_s: f64,
     },
 }
 
@@ -654,13 +657,21 @@ fn add_channel_branch(
     let shared = shared_for(active, id);
     {
         let shared = shared.clone();
-        let stage = Mutex::new((dsp::ProcStage::new(), 0u64, Vec::<f32>::new()));
+        let mut resumed = dsp::ProcStage::new();
+        resumed.resume_leveler(shared.meters.leveler_db.get() as f64);
+        let stage = Mutex::new((resumed, 0u64, Vec::<f32>::new()));
         let pad = proc_el.static_pad("src").ok_or("proc: no src pad")?;
         pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
             if let Some(gst::PadProbeData::Buffer(buffer)) = info.data.as_mut() {
                 let mut guard = stage.lock().expect("lock poisoned");
                 let (stage, seen, scratch) = &mut *guard;
                 shared.refresh(stage, seen);
+                // Zu ist der Kanal bei Mute, Fader unten oder geschlossenem AFV-Tor: dann regelt nichts.
+                stage.frozen = shared.muted.load(Ordering::Relaxed)
+                    || shared.group_muted.load(Ordering::Relaxed)
+                    || shared.fader_db.get() <= -59.9
+                    || !shared.afv_is_open();
+                stage.narrow = shared.leveler_narrow.load(Ordering::Relaxed);
                 with_f32_samples(buffer.make_mut(), scratch, |samples| {
                     stage.process(samples, &shared.meters)
                 });
@@ -1924,6 +1935,8 @@ pub fn run(
                     in_db: m.rms_db.get() as f64,
                     on_air: sh.on_air.load(Ordering::Relaxed),
                     afv_open: sh.afv_is_open(),
+                    leveler_db: m.leveler_db.get() as f64,
+                    lufs_s: m.lufs_s.get() as f64,
                 });
             }
             let _ = tx.send(Event::Dsp {
@@ -1935,6 +1948,8 @@ pub fn run(
                 in_db: 0.0,
                 on_air: false,
                 afv_open: true,
+                leveler_db: 0.0,
+                lufs_s: -120.0,
             });
         }
         // omp_node_sdk::liveness::LivenessMonitor (docs/decisions.md

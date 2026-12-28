@@ -1763,6 +1763,7 @@ name = "omp-audio-mixer"
 version = "0.1.0"
 dependencies = [
  "gstreamer",
+ "omp-audio-rules",
  "omp-mediaio",
  "omp-node-sdk",
  "omp-resolver",

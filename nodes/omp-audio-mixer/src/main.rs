@@ -18,6 +18,7 @@ mod presets;
 mod automation;
 mod dsp;
 mod engine;
+mod leveler;
 #[cfg(test)]
 mod load_test;
 mod media;
@@ -93,6 +94,14 @@ const PROC_PARAMS: &[ProcParamSpec] = &[
     ("pan", ParamType::Number, Some((-1.0, 1.0))),
     ("phaseInvert", ParamType::Boolean, None),
     ("inputGain", ParamType::Number, Some((-20.0, 40.0))),
+    ("levelerEnabled", ParamType::Boolean, None),
+    ("levelerTarget", ParamType::Number, Some((-36.0, -14.0))),
+    ("levelerMaxBoost", ParamType::Number, Some((0.0, 15.0))),
+    ("levelerMaxCut", ParamType::Number, Some((0.0, 20.0))),
+    ("levelerRise", ParamType::Number, Some((0.1, 6.0))),
+    ("levelerFall", ParamType::Number, Some((0.1, 12.0))),
+    ("levelerGate", ParamType::Number, Some((-70.0, -30.0))),
+    ("levelerHold", ParamType::Boolean, None),
 ];
 
 fn proc_get(p: &dsp::ProcParams, prop: &str) -> Option<Value> {
@@ -135,6 +144,14 @@ fn proc_get(p: &dsp::ProcParams, prop: &str) -> Option<Value> {
         "pan" => p.pan.into(),
         "phaseInvert" => p.phase_invert.into(),
         "inputGain" => p.input_gain_db.into(),
+        "levelerEnabled" => p.leveler.enabled.into(),
+        "levelerTarget" => p.leveler.target_lufs.into(),
+        "levelerMaxBoost" => p.leveler.max_boost_db.into(),
+        "levelerMaxCut" => p.leveler.max_cut_db.into(),
+        "levelerRise" => p.leveler.rise_db_per_s.into(),
+        "levelerFall" => p.leveler.fall_db_per_s.into(),
+        "levelerGate" => p.leveler.gate_lufs.into(),
+        "levelerHold" => p.leveler.hold.into(),
         _ => return None,
     })
 }
@@ -213,6 +230,14 @@ fn proc_set(p: &mut dsp::ProcParams, prop: &str, v: &Value) -> bool {
         "pan" => p.pan = n!(),
         "phaseInvert" => p.phase_invert = b!(),
         "inputGain" => p.input_gain_db = n!(),
+        "levelerEnabled" => p.leveler.enabled = b!(),
+        "levelerTarget" => p.leveler.target_lufs = n!(),
+        "levelerMaxBoost" => p.leveler.max_boost_db = n!(),
+        "levelerMaxCut" => p.leveler.max_cut_db = n!(),
+        "levelerRise" => p.leveler.rise_db_per_s = n!(),
+        "levelerFall" => p.leveler.fall_db_per_s = n!(),
+        "levelerGate" => p.leveler.gate_lufs = n!(),
+        "levelerHold" => p.leveler.hold = b!(),
         _ => return false,
     }
     true
@@ -1060,6 +1085,11 @@ impl ParamStore for AudioMixerStore {
             methods.push(MethodSpec { name: format!("channel.{id}.setPan"), args: vec![num("pan")] });
             methods.push(MethodSpec { name: format!("channel.{id}.setPhase"), args: vec![flag("invert")] });
             methods.push(MethodSpec { name: format!("channel.{id}.setInputGain"), args: vec![num("db")] });
+            methods.push(MethodSpec {
+                name: format!("channel.{id}.setLeveler"),
+                args: vec![flag("enabled"), num("targetLufs"), num("maxBoostDb"), num("maxCutDb"), num("riseDbPerS"), num("fallDbPerS"), num("gateLufs")],
+            });
+            methods.push(MethodSpec { name: format!("channel.{id}.setLevelerHold"), args: vec![flag("hold")] });
             methods.push(MethodSpec {
                 name: format!("channel.{id}.setLabel"),
                 args: vec![MethodArg { name: "label".to_string(), kind: ParamType::String }],
@@ -3190,6 +3220,19 @@ impl AudioMixerStore {
                 self.pipeline.set_proc(id.to_string(), ch.proc);
                 Ok(())
             }
+            "setLeveler" => {
+                apply_args(&mut ch.proc, args, &[
+                    ("enabled", "levelerEnabled"), ("targetLufs", "levelerTarget"), ("maxBoostDb", "levelerMaxBoost"),
+                    ("maxCutDb", "levelerMaxCut"), ("riseDbPerS", "levelerRise"), ("fallDbPerS", "levelerFall"), ("gateLufs", "levelerGate"),
+                ])?;
+                self.pipeline.set_proc(id.to_string(), ch.proc);
+                Ok(())
+            }
+            "setLevelerHold" => {
+                apply_args(&mut ch.proc, args, &[("hold", "levelerHold")])?;
+                self.pipeline.set_proc(id.to_string(), ch.proc);
+                Ok(())
+            }
             "setLabel" => {
                 let l = args.get("label").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or(InvokeError::Unknown)?;
                 ch.label = l.to_string();
@@ -3690,12 +3733,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         .to_string()
                     });
                 }
-                pipeline::Event::Dsp { channel_id, comp_gr_db, gate_gr_db, auto_db, duck_db, in_db, on_air, afv_open } => {
+                pipeline::Event::Dsp { channel_id, comp_gr_db, gate_gr_db, auto_db, duck_db, in_db, on_air, afv_open, leveler_db, lufs_s } => {
                     levels_broadcaster.publish_with(|| {
                         serde_json::json!({
                             "type": "dsp", "channelId": channel_id,
                             "compGr": comp_gr_db, "gateGr": gate_gr_db,
                             "autoDb": auto_db, "duckDb": duck_db, "inDb": in_db, "onAir": on_air, "afv": afv_open,
+                            "levGr": leveler_db, "lufsS": lufs_s,
                         })
                         .to_string()
                     });
