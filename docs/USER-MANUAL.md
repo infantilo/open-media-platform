@@ -1579,7 +1579,7 @@ If the rundown comes from a **foreign list**, the parallel channel only knows th
 
 ![The workflow in the flow editor: per channel automation, two players, video and audio mixer, viewer; only video mixer → viewer is connected](screenshots/workflow-orf2e.png)
 
-*The finished setup in the flow editor (workflow stopped, after **Optimal arrange**). Each tile is a role: name on top, node type below. Players and mixers need no connections; the automation controls them by role name.*
+*The finished setup in the flow editor (workflow stopped, after **Arrange optimally**). Each tile is a role: name on top, node type below. Players and mixers need no connections; the automation controls them by role name.*
 
 1. **Workflow** with two automations. Role names start with the name of their automation: `ORF2`, `ORF2-player-1`, `ORF2-player-2`, `ORF2-mixer`, `ORF2-audio`, and likewise `ORF2E`, `ORF2E-player-1` … One viewer or output per video mixer; the connection names the output `PGM`.
 2. Create the **channels** `ORF2` and `ORF2E` (*Admin → Playout → Channels*) and bind each to the role of the same name.

@@ -217,7 +217,7 @@ must be reachable from the phone; engineering changes it in this field if it is 
 
 ![The radio desk workflow in the flow editor: seven roles, presenter mixer → audio monitor connected](screenshots/workflow-radio.png)
 
-*Setup in the flow editor (open the workflow, **Optimal arrange**): one tile per role with name and node type. Add roles from the catalog on the left, drag output to input, save.*
+*Setup in the flow editor (open the workflow, **Arrange optimally**): one tile per role with name and node type. Add roles from the catalog on the left, drag output to input, save.*
 
 
 - **Template:** tab *Workflows* → **Templates…** → “Radio presenter desk”. It contains all roles and
