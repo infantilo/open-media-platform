@@ -86,6 +86,15 @@ func (m moduleInstances) LocalLoad() (cpu, mem float64, ok bool) {
 	return lh.CPUPercent, lh.MemPercent, true
 }
 
+func (m moduleInstances) Describe(id string) (string, string, bool) {
+	for _, in := range m.l.List() {
+		if in.ID == id {
+			return in.Type, in.Label, true
+		}
+	}
+	return "", "", false
+}
+
 // moduleAccess legt den Rechte-Speicher hinter die Zugriffs-Sicht der Modul-Schnittstelle (Kapitel 44).
 type moduleAccess struct{ s *authz.Store }
 

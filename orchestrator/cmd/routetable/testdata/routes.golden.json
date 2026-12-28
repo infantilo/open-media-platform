@@ -2459,6 +2459,12 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/nodes/{id}/ui/asrun-timeline.js",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/nodes/{id}/ui/bundle.js",
     "auth": "auth",
     "domain": "core"
@@ -2827,6 +2833,12 @@
   {
     "method": "GET",
     "path": "/api/v1/profiles",
+    "auth": "auth",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/radio/as-run",
     "auth": "auth",
     "domain": "core"
   },

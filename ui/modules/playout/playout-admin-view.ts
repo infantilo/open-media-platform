@@ -7,6 +7,9 @@ import {
   actualDurationMs, asRunKindText, asRunTone, deviationText, describeSelector, durationText, filterAsRun, groupByCorrelation, startDeviationMs, statusText, statusTone,
   type AsRunRow, type TriggerRecord, type TriggerRule,
 } from "./playout-admin-logic.ts";
+import type { AsRunTimeline } from "../asrun-timeline/element.ts";
+import "../asrun-timeline/element.ts";
+import { tvBars } from "../asrun-timeline/logic.ts";
 
 interface Channel {
   id: string;
@@ -44,6 +47,9 @@ class PlayoutAdminView extends HTMLElement {
   #asRun: AsRunRow[] = [];
   #asRunChannel = "";
   #asRunKind = "";
+  #asRunView: "table" | "timeline" = "table";
+  // createElement statt new: das Element kann schon ein anderes Bündel angemeldet haben.
+  #timeline = document.createElement("omp-asrun-timeline") as AsRunTimeline;
 
   connectedCallback() {
     this.style.cssText = "display:block;";
@@ -78,7 +84,7 @@ class PlayoutAdminView extends HTMLElement {
   async #loadAsRun(render = true) {
     if (!this.#asRunChannel) return;
     try {
-      const res = await apiFetch(`/api/v1/playout/channels/${encodeURIComponent(this.#asRunChannel)}/as-run?limit=200`);
+      const res = await apiFetch(`/api/v1/playout/channels/${encodeURIComponent(this.#asRunChannel)}/as-run?limit=${this.#asRunView === "timeline" ? 2000 : 200}`);
       if (res.ok) this.#asRun = ((await res.json()) as AsRunRow[]) ?? [];
     } catch {
       // nächster Poll
@@ -228,11 +234,22 @@ class PlayoutAdminView extends HTMLElement {
     });
     const csv = el("button", "padding:3px 10px;", tt("pav.asrunCsv"));
     csv.addEventListener("click", () => void this.#downloadAsRunCsv());
-    bar.append(ch, kind, csv);
+    const view = el("button", "padding:3px 10px;", this.#asRunView === "table" ? tt("pav.viewTimeline") : tt("pav.viewTable"));
+    view.dataset.role = "as-run-view";
+    view.addEventListener("click", () => {
+      this.#asRunView = this.#asRunView === "table" ? "timeline" : "table";
+      void this.#loadAsRun();
+    });
+    bar.append(ch, kind, view, csv);
     box.append(bar);
     const rows = filterAsRun(this.#asRun, this.#asRunKind);
     if (rows.length === 0) {
       box.append(el("div", "color:var(--omp-text-dim);", tt("pav.3f3511")));
+      return;
+    }
+    if (this.#asRunView === "timeline") {
+      box.append(this.#timeline);
+      this.#timeline.bars = tvBars(rows, Date.now());
       return;
     }
     const t = el("table", "border-collapse:collapse;font-size:12px;");

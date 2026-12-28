@@ -55,6 +55,8 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	m.d = d
 	m.mu.Unlock()
 	a := &api{m: m, access: d.Access, audit: d.Audit}
+	// As-Run der Radio-Automation (eigene Instanz meldet, Rückblick liest es aus playout_asrun).
+	r.Handle("POST /api/v1/radio/as-run", module.Authenticated(), m.postAsRun())
 	r.Handle("GET /api/v1/radio/shows", module.Authenticated(), a.list())
 	r.Handle("POST /api/v1/radio/shows", module.Feature(FeatPrepare), a.create())
 	r.Handle("GET /api/v1/radio/shows/current", module.Authenticated(), a.current())

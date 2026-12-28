@@ -4460,6 +4460,8 @@ und Sendeprotokoll denselben Zeitraum suchen zu müssen. Braucht Administratorre
 
 Öffnen:
 - **Administration → Playout → As-Run:** *Rückblick* in der Zeile des Ereignisses.
+- **Radio-Automation, Reiter *Protokoll*:** *Rückblick* in der Zeile des Eintrags.
+- **Timeline** (beide As-Runs): Eintrag anklicken, dann *Rückblick*.
 - **Störungsfall** (oben bei den Alarmen): *Rückblick*.
 - **Zeitleiste:** Zeitpunkt wählen, dann *Alles rund um diesen Zeitpunkt*.
 - **Support → Was war los?** beginnt bei „jetzt“; oben lässt sich jeder andere Zeitpunkt eingeben.
@@ -4471,5 +4473,16 @@ und die letzten Eingriffe von Personen davor. Darunter der *Ablauf* in zeitliche
 *Als Textdatei speichern* legt alles für ein Ticket ab.
 
 Das zentrale Log wird standardmäßig nur 72 Stunden aufbewahrt. Liegt der Zeitraum weiter zurück, steht ein Hinweis da;
-die Frist stellt man unter *Aufräumen → Datenbank & Logs* ein. Den Eintrag aus dem As-Run gibt es nur für Sendungen der
-Playout-Automation.
+die Frist stellt man unter *Aufräumen → Datenbank & Logs* ein. As-Run-Einträge gibt es für Sendungen der
+Playout- und der Radio-Automation.
+
+## As-Run als Timeline
+
+*Timeline* neben dem As-Run (Fernsehen: Administration → Playout → As-Run; Radio: Reiter *Protokoll*) zeigt einen Tag auf
+einer Zeitachse, in Zeilen für Sendungen, Einschübe, Warnungen, Hinweise und Bedienung. Tag oben wählen (Vorgabe: der
+neueste); zu Beginn füllt die letzte Stunde die Breite, *Vergrößern*, *Verkleinern*, *Ganzer Tag* und *Zum Ende* ändern
+den Ausschnitt. Die Farbe links zeigt den Ausgang (grün erledigt, gelb abgebrochen oder Warnung, rot Fehler), eine dünne
+Linie darunter die geplante Zeit (nur Fernsehen). Die Radio-Timeline zeigt, was im Protokoll steht: Titel gelten als
+gesendet, wenn sie an den Segue-Player geschickt und nicht durch *Stopp* oder Neuplanung überholt wurden. Das
+Radio-Protokoll wird zusätzlich zentral gespeichert (für den Rückblick, Frist wie beim Fernseh-As-Run); die Ansicht im
+Bedienfeld zeigt die letzten 2000 Einträge der laufenden Automation.

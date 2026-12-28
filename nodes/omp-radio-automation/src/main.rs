@@ -13,7 +13,7 @@ mod runner;
 mod segue_api;
 mod uibundle;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -129,6 +129,8 @@ struct Run {
     auto_done: BTreeMap<String, i64>,
     last_uid: u64,
     as_run: Vec<Value>,
+    /// Noch nicht an den Orchestrator gemeldete As-Run-Zeilen.
+    outbox: VecDeque<Value>,
     target_label: String,
     lookahead_ms: u64,
     last_error: String,
@@ -575,6 +577,30 @@ struct Link {
 }
 
 impl Link {
+    /// As-Run an den Orchestrator melden (idempotent); Misslungenes bleibt für den nächsten Versuch liegen.
+    fn report_as_run(&self) {
+        let batch: Vec<Value> = {
+            let r = self.run.lock().expect("lock poisoned");
+            r.outbox.iter().take(200).cloned().collect()
+        };
+        let Some(token) = self.auth.header_value().filter(|_| !batch.is_empty()) else { return };
+        let sent = ureq::post(&format!("{}/api/v1/radio/as-run", self.url.trim_end_matches('/')))
+            .config()
+            .timeout_global(Some(Duration::from_secs(5)))
+            .build()
+            .header("Authorization", &token)
+            .send_json(json!({ "events": batch }));
+        match sent {
+            // Eine abgelehnte Lieferung würde sonst alles Folgende blockieren.
+            Ok(_) | Err(ureq::Error::StatusCode(400)) => {
+                let mut r = self.run.lock().expect("lock poisoned");
+                let n = batch.len().min(r.outbox.len());
+                r.outbox.drain(..n);
+            }
+            Err(e) => eprintln!("omp-radio-automation: As-Run nicht gemeldet: {e}"),
+        }
+    }
+
     /// Zugang zum gewählten Ziel. Eine bekannte Zuordnung gilt weiter, bis die Suche eine neue liefert (Ausfall der Suche ≠ Ausfall des Ziels).
     fn client(&self) -> Result<ProxyClient, String> {
         let label = self.run.lock().expect("lock poisoned").target_label.clone();
@@ -665,7 +691,9 @@ impl Link {
                 Ok(()) => {
                     r.sent.insert(c.index, c.voice_id.clone());
                     r.last_error.clear();
-                    r.log_event(json!({"event": "scheduled", "index": c.index, "id": c.item_id, "voiceId": c.voice_id, "startTaiNs": c.start_at_tai_ns, "sentTaiNs": now, "leadMs": (c.start_at_tai_ns as i128 - now as i128) / 1_000_000}));
+                    let title = r.log.as_ref().and_then(|l| l.items.iter().find(|i| i.id == c.item_id)).and_then(|i| i.title.clone());
+                    let duration = r.placed.get(c.index).map(|p| p.end_ms - p.start_ms);
+                    r.log_event(json!({"event": "scheduled", "title": title, "durationMs": duration, "index": c.index, "id": c.item_id, "voiceId": c.voice_id, "startTaiNs": c.start_at_tai_ns, "sentTaiNs": now, "leadMs": (c.start_at_tai_ns as i128 - now as i128) / 1_000_000}));
                 }
                 // Der Player nimmt die Datei nicht: überspringen, sonst bliebe die Sendung an dieser Stelle stehen.
                 Err(remote::RemoteError::Rejected(400 | 422, e)) => {
@@ -851,6 +879,9 @@ fn break_loop(link: Arc<Link>, heartbeat: Arc<AtomicU64>) {
 fn side_loop(link: Arc<Link>) {
     let mut tick = 0u64;
     loop {
+        if tick % 2 == 0 {
+            link.report_as_run();
+        }
         if tick % 5 == 0 {
             auto_tick(&link.run, &link.url, &link.auth);
         }

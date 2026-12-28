@@ -41,6 +41,7 @@ ui:
 	cp ui/dist/modules/newscut.js nodes/omp-newscut/ui/newscut.js
 	# Segue-Editor (RB7.3): gebaute Kopie im Radio-Automation-Node (`include_str!`), vom Panel per Import geladen.
 	deno bundle ui/modules/segue-editor/element.ts -o nodes/omp-radio-automation/ui/segue-editor.js
+	deno bundle ui/modules/asrun-timeline/radio.ts -o nodes/omp-radio-automation/ui/asrun-timeline.js
 	# Mehrkanal-Platz (Kapitel 96): gebaute Kopie im Node (`include_str!`).
 	deno bundle ui/modules/channel-desk/panel.ts -o nodes/omp-channel-desk/ui/bundle.js
 	# Audio-Matrix (Kapitel 107.3): gebaute Kopie im Node (`include_str!`).

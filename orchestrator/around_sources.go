@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asrun"
@@ -46,12 +47,20 @@ func aroundAsRun(db *sql.DB) func(from, to time.Time) ([]timeline.Item, error) {
 			data, _ := json.Marshal(struct {
 				asrun.Record
 				Channel string `json:"channel"`
-			}{r, names[r.ChannelID]})
+			}{r, channelName(names, r.ChannelID)})
 			out = append(out, timeline.Item{ID: "r" + strconv.FormatInt(r.ID, 10), At: r.RecordedAt, Source: "asrun", Kind: r.Kind,
 				Severity: sev, Subject: r.ChannelID, Actor: r.Operator, Data: data})
 		}
 		return out, rows.Err()
 	}
+}
+
+// channelName: Name des Sendekanals; Radio-Zeilen tragen ihren Namen in der Kanal-ID ("radio:<Name>").
+func channelName(names map[string]string, id string) string {
+	if n, ok := names[id]; ok {
+		return n
+	}
+	return strings.TrimPrefix(id, "radio:")
 }
 
 func aroundIncidents(store *incidents.Store) func(from, to time.Time) ([]timeline.Item, error) {

@@ -553,6 +553,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/manifest.json", g.requireAuth(foreignUIOr(handleNodeProxy(nodes, nodeClient, "/ui/manifest.json", nodeLogs), "manifest", nodes, launcherSvc)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/foreign-ui", g.requireAuth(handleForeignUI(nodes, launcherSvc)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/segue-editor.js", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/ui/segue-editor.js", nodeLogs)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/asrun-timeline.js", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/ui/asrun-timeline.js", nodeLogs)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/ui/bundle.js", g.requireAuth(foreignUIOr(handleNodeProxy(nodes, nodeClient, "/ui/bundle.js", nodeLogs), "bundle", nodes, launcherSvc)))
 	// Node-eigener Vollzustand (`GET`/`POST /state`, bisher NUR vom
 	// Snapshot-Service serverseitig direkt gegen node.APIBaseURL genutzt,

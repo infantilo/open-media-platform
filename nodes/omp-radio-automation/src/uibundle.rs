@@ -9,6 +9,9 @@ const BUNDLE: &str = include_str!("../ui/bundle.js");
 /// Segue-Editor (RB7.3): eingecheckte, gebaute Kopie von `ui/modules/segue-editor` (Makefile `ui`), damit `cargo build` ohne deno läuft.
 const SEGUE_EDITOR: &str = include_str!("../ui/segue-editor.js");
 
+/// As-Run-Timeline: gebaute Kopie von `ui/modules/asrun-timeline` (Makefile `ui`).
+const AS_RUN_TIMELINE: &str = include_str!("../ui/asrun-timeline.js");
+
 pub fn route(method: &str, path: &str) -> Option<RawResponse> {
     if method != "GET" {
         return None;
@@ -32,6 +35,11 @@ pub fn route(method: &str, path: &str) -> Option<RawResponse> {
             status: 200,
             content_type: "text/javascript",
             body: SEGUE_EDITOR.as_bytes().to_vec(),
+        }),
+        "/ui/asrun-timeline.js" => Some(RawResponse {
+            status: 200,
+            content_type: "text/javascript",
+            body: AS_RUN_TIMELINE.as_bytes().to_vec(),
         }),
         _ => None,
     }

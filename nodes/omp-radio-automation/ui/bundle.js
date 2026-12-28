@@ -19,7 +19,7 @@ const T = (() => {
       plan: "Ablauf", now: "jetzt", noPlan: "Noch kein Log geladen.",
       start: "Start", startIn: "in {n} s", startAt: "um (HH:MM:SS)", startBtn: "Starten", stop: "Stoppen", stopAsk: "Sendung stoppen? Laufende Stimmen werden ausgeblendet.", stopGo: "Stoppen",
       sent: "gesendet", waiting: "wartet", playing: "läuft", done: "vorbei", elapsed: "Zeit",
-      asRun: "As-Run", noAsRun: "Noch keine Einträge.", evSched: "geplant", evStop: "Stopp", evBack: "Backtiming", evBackRes: "Backtiming-Ergebnis: Rest {ms} ms", badFix: "Marke ungültig (HH:MM[:SS]): {v}", lead: "Vorlauf {s} s",
+      asRun: "As-Run", noAsRun: "Noch keine Einträge.", viewTimeline: "Timeline", viewList: "Liste", around: "Rückblick", aroundHint: "Alles, was rund um diesen Eintrag im System passiert ist", tlFailed: "Timeline konnte nicht geladen werden.", evSched: "geplant", evStop: "Stopp", evBack: "Backtiming", evBackRes: "Backtiming-Ergebnis: Rest {ms} ms", badFix: "Marke ungültig (HH:MM[:SS]): {v}", lead: "Vorlauf {s} s",
       loaded: "Log geladen.", started: "Gestartet.", stopped: "Gestoppt.", badTime: "Uhrzeit ungültig (HH:MM[:SS]).", badLog: "Log ungültig: {e}", fail: "{m} fehlgeschlagen: {d}",
       colTitle: "Titel", colBlock: "Block", colTime: "Zeit", drag: "ziehen zum Sortieren", dup: "Duplizieren", segueEdit: "Übergang bearbeiten", segueNeedsFiles: "Beide Zeilen brauchen Datei und Dauer", segueLoadFailed: "Übergangs-Editor nicht ladbar", insertAbove: "Element davor einfügen",
       blockTarget: "Soll (s)", blockSum: "Summe", blockDiff: "Differenz", blockOver: "zu lang", blockUnder: "zu kurz", blockOk: "passt", blockFill: "Füller anhängen", noFiller: "Kein Füller passt (Füller im JSON unter „fillers“)",
@@ -66,7 +66,7 @@ const T = (() => {
       plan: "Schedule", now: "now", noPlan: "No log loaded yet.",
       start: "Start", startIn: "in {n} s", startAt: "at (HH:MM:SS)", startBtn: "Start", stop: "Stop", stopAsk: "Stop the broadcast? Running voices are faded out.", stopGo: "Stop",
       sent: "sent", waiting: "waiting", playing: "playing", done: "done", elapsed: "Time",
-      asRun: "As-run", noAsRun: "No entries yet.", evSched: "scheduled", evStop: "stop", evBack: "Backtiming", evBackRes: "Backtiming result: remainder {ms} ms", badFix: "Invalid mark (HH:MM[:SS]): {v}", lead: "lead {s} s",
+      asRun: "As-run", noAsRun: "No entries yet.", viewTimeline: "Timeline", viewList: "List", around: "Look back", aroundHint: "Everything that happened in the system around this entry", tlFailed: "Could not load the timeline.", evSched: "scheduled", evStop: "stop", evBack: "Backtiming", evBackRes: "Backtiming result: remainder {ms} ms", badFix: "Invalid mark (HH:MM[:SS]): {v}", lead: "lead {s} s",
       loaded: "Log loaded.", started: "Started.", stopped: "Stopped.", badTime: "Invalid time (HH:MM[:SS]).", badLog: "Invalid log: {e}", fail: "{m} failed: {d}",
       colTitle: "Title", colBlock: "Block", colTime: "Time", drag: "drag to reorder", dup: "Duplicate", segueEdit: "Edit transition", segueNeedsFiles: "Both rows need a file and duration", segueLoadFailed: "Transition editor unavailable", insertAbove: "Insert item above",
       blockTarget: "Target (s)", blockSum: "Total", blockDiff: "Difference", blockOver: "too long", blockUnder: "too short", blockOk: "fits", blockFill: "Append filler", noFiller: "No filler fits (fillers in the JSON under “fillers”)",
@@ -471,19 +471,47 @@ class OmpRadioAutomationPanel extends HTMLElement {
 
     // ---- As-Run ----
     const asRunEl = h("div");
-    const asRunSec = h("details", { class: "sec" }, h("summary", {}, T("asRun")), h("div", { class: "body" }, asRunEl));
+    const asRunView = h("button", {}, T("viewTimeline"));
+    const asRunSec = h("details", { class: "sec", open: "" }, h("summary", {}, T("asRun")), h("div", { class: "body" }, h("div", { class: "bar" }, asRunView), asRunEl));
+    let asRunTimeline = null, asRunAsTimeline = false, asRunKey = "";
+    const asRunText = (e) => {
+      if (e.event === "break") return `${T("evBreak")}: ${e.label}${e.auto ? ` (${T("brkAuto")})` : ""}`;
+      if (e.event === "break-end") return `${T("evBreakEnd")}: ${e.label}`;
+      if (e.event === "cart") return `${T("hot")}: ${e.label || e.index + 1}`;
+      if (e.event === "backtiming") return `${T("evBack")}: ${e.text}`;
+      if (e.event === "backtiming-result") return T("evBackRes", { ms: e.residualMs });
+      if (e.text) return e.text;
+      if (e.event === "stop") return T("evStop");
+      return `${T("evSched")} #${e.index + 1} ${e.title || e.id}${e.leadMs !== undefined ? ` — ${T("lead", { s: (e.leadMs / 1000).toFixed(1) })}` : ""}`;
+    };
+    // Rückblick (Kap. 134): die Shell zeigt, was rund um diesen Zeitpunkt passiert ist.
+    const lookBack = (e) => window.dispatchEvent(new CustomEvent("omp-open-around", { detail: { start: e.atUnixMs, end: e.endUnixMs ?? (e.durationMs ? e.atUnixMs + e.durationMs : undefined), title: e.title || e.label || e.id || asRunText(e) } }));
     const renderAsRun = () => {
-      if (!asRun.length) { asRunEl.replaceChildren(h("span", { class: "muted" }, T("noAsRun"))); return; }
-      asRunEl.replaceChildren(...asRun.slice().reverse().slice(0, 100).map((e) => {
-        if (e.event === "break") return h("div", { class: "ev" }, `${T("evBreak")}: ${e.label}${e.auto ? ` (${T("brkAuto")})` : ""}`);
-        if (e.event === "break-end") return h("div", { class: "ev" }, `${T("evBreakEnd")}: ${e.label}`);
-        if (e.event === "cart") return h("div", { class: "ev" }, `${T("hot")}: ${e.label || e.index + 1}`);
-        if (e.text && !e.event.startsWith("backtiming")) return h("div", { class: "ev" }, e.text);
-        if (e.event === "autoload") return h("div", { class: "ev" }, e.text);
-        if (e.event === "backtiming") return h("div", { class: "ev" }, `${T("evBack")}: ${e.text}`);
-        if (e.event === "backtiming-result") return h("div", { class: "ev" }, T("evBackRes", { ms: e.residualMs }));
-        return h("div", { class: "ev" }, e.event === "stop" ? T("evStop") : `${T("evSched")} #${e.index + 1} ${e.id}`, e.leadMs !== undefined ? ` — ${T("lead", { s: (e.leadMs / 1000).toFixed(1) })}` : "");
-      }));
+      asRunView.textContent = asRunAsTimeline ? T("viewList") : T("viewTimeline");
+      if (!asRun.length) { asRunKey = ""; asRunEl.replaceChildren(h("span", { class: "muted" }, T("noAsRun"))); return; }
+      if (asRunAsTimeline && asRunTimeline) {
+        if (asRunTimeline.el.parentNode !== asRunEl) { asRunKey = ""; asRunEl.replaceChildren(asRunTimeline.el); }
+        asRunTimeline.el.bars = asRunTimeline.radioBars(asRun);
+        return;
+      }
+      // Nur bei Änderungen neu aufbauen, damit die Knöpfe unter dem Zeiger stehen bleiben.
+      const key = `${asRun.length}|${JSON.stringify(asRun[asRun.length - 1])}`;
+      if (key === asRunKey) return;
+      asRunKey = key;
+      asRunEl.replaceChildren(...asRun.slice().reverse().slice(0, 100).map((e) => h("div", { class: "ev" },
+        e.atUnixMs ? h("span", { class: "muted" }, `${new Date(e.atUnixMs).toLocaleTimeString(LOCALE)} `) : "", asRunText(e),
+        e.atUnixMs ? h("button", { "data-role": "as-run-around", title: T("aroundHint"), style: "margin-left:8px;padding:0 8px", onclick: () => lookBack(e) }, T("around")) : "")));
+    };
+    asRunView.onclick = async () => {
+      if (!asRunAsTimeline && !asRunTimeline) {
+        try {
+          const mod = await import(`${base}/ui/asrun-timeline.js`);
+          asRunTimeline = { el: document.createElement("omp-asrun-timeline"), radioBars: mod.radioBars };
+        } catch { return show(T("tlFailed")); }
+      }
+      asRunAsTimeline = !asRunAsTimeline;
+      asRunKey = "";
+      renderAsRun();
     };
 
     // ---- Teleprompter (Vollbild): alle Karten als fortlaufender Text, die aktive hervorgehoben und mitgeführt ----

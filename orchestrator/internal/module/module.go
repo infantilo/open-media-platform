@@ -184,6 +184,8 @@ type Instances interface {
 	CountOnHost(hostID string) int
 	// LocalLoad: Auslastung des Orchestrator-Rechners selbst (ok=false: unbekannt).
 	LocalLoad() (cpuPercent, memPercent float64, ok bool)
+	// Describe: Node-Typ und Anzeigename einer gestarteten Instanz (ok=false: unbekannt).
+	Describe(instanceID string) (nodeType, label string, ok bool)
 }
 
 // Placement steuert, wohin Last gelegt wird.

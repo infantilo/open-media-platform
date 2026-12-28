@@ -8316,6 +8316,18 @@ Freigabe an SHA-256 gebunden, Scan nur freigegebener Dateien im Wegwerfprozess.
 | 139.6 Bedienfeld | erledigt | Headless-Browser mit Maus: Umgehen, Regler, keine Sprünge, keine JS-Fehler. Mit 341 Parametern flüssig (120 Zeilen + Suche), Katalogsuche bei 539 Plugins; keine Favoriten, keine Werte-Auswahllisten |
 | 139.7 Freigabe, Preset-Import | erledigt | Admin-Route `plugin-approvals` (Golden-Datei), Freigeben/Entziehen im Browser; Import: `.vstpreset` und CLAP-Zustand stellen den gesicherten Wert wieder her, LV2-Zustandsdatei setzt die Werte, falsche Dateien abgelehnt. Werkspresets in der Auswahlliste: LV2/VST3 an freien Plugins live inkl. Stop/Start (`real_factory_presets_survive_a_reload`), CLAP nur mit dem Prüf-Plugin, `.vstpreset`-Ordner nur im Einheitstest. Kein Audit-Eintrag |
 | 139.8 Mehrkanal/Kette | erledigt | `real_plugins_keep_every_channel_in_place` (von Hand, `OMP_REAL_PLUGINS`): 8 freie Plugins, 2/6/12 Kanäle, jeder Ton bleibt auf seinem Kanal. Live 5.1 mit drei Plugins 0 verpasste Blöcke in 30 s, 7.1.4 (18 Instanzen, VM ohne Echtzeitrechte) 29 von 3000. Vorlauf für den Worker bis drei Blöcke |
-| 139.9 LV2 | erledigt | Live Laden, Parameter, Stop/Start, Import. Unbekannte Pflichtmerkmale werden mit Namen abgelehnt (nicht an einem Plugin geprüft). Offen: gemeldete Latenz an echtem Plugin, Zustand mit Dateibezug, Werkspresets |
+| 139.9 LV2 | erledigt | Live Laden, Parameter, Stop/Start, Import. Unbekannte Pflichtmerkmale werden mit Namen abgelehnt (nicht an einem Plugin geprüft). Offen: gemeldete Latenz an echtem Plugin, Zustand mit Dateibezug |
 | 139.10/11 VST3 | erledigt | Live Laden, Parameter, Zustand, Stop/Start, Import. Offen: `IRunLoop`-Zeitgeber, Parametergruppen, Latenzwechsel an echtem Plugin, Plugins eines JUCE-basierten Projekts |
 | 139.12 Auslieferung | Teil | Katalog, Optionen, Handbücher, `HELPER_BINS` in Update- und Offline-Paket, `bubblewrap` und `lilv` in den Laufzeitpaketen, Layout/Reserve als Rollenvariablen. Offen: Paketlauf, ARM64-Bau (CI), Workflow-Vorlage, Rocky-10-VM, 4-h-Lauf |
+
+## Kapitel 140 — Radio-As-Run mit Rückblick, As-Run-Timeline (Nutzerauftrag 2026-12-28, **gebaut, live geprüft auf einem Rechner**)
+
+- Radio-Automation meldet ihr As-Run an `POST /api/v1/radio/as-run` (nur die eigene Instanz); Zeilen in `playout_asrun`
+  (Kanal `radio:<Instanzname>`), damit im Rückblick (Kap. 134). Nicht gemeldete Zeilen bleiben im Node und werden wiederholt
+  (nicht über einen Neustart des Nodes hinaus).
+- Rückblick-Knopf je Radio-Zeile; aus isolierten Node-Oberflächen (iframe) reicht die Shell `omp-open-around` weiter.
+- `ui/modules/asrun-timeline`: eine Komponente für Fernsehen und Radio, ein Tag je Ansicht.
+
+Geprüft: Workflow mit Segue-Player (Titel, fehlende Datei, Meldung, Stopp) bis in den Rückblick; Bedienfeld und
+Administration im Headless-Browser. Offen: isolierte Oberfläche (zweiter Ursprung) nicht live geprüft; zwei Radio-Automationen
+mit gleichem Rollennamen erscheinen im Rückblick unter demselben Namen.

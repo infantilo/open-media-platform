@@ -165,9 +165,13 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
         return;
       }
       if (ev.source !== frame.contentWindow) return;
-      const m = ev.data as { omp?: string; type?: string; height?: number; tag?: string; streamDeck?: boolean };
+      const m = ev.data as { omp?: string; type?: string; height?: number; tag?: string; streamDeck?: boolean; detail?: { start?: unknown; end?: unknown; title?: unknown } };
       if (m?.omp !== "ui") return;
-      if (m.type === "size" && typeof m.height === "number") {
+      if (m.type === "around" && typeof m.detail?.start === "number") {
+        // Rückblick aus der isolierten Oberfläche: nur geprüfte Felder weiterreichen.
+        const { start, end, title } = m.detail;
+        dispatchEvent(new CustomEvent("omp-open-around", { detail: { start, end: typeof end === "number" ? end : undefined, title: typeof title === "string" ? title.slice(0, 200) : undefined } }));
+      } else if (m.type === "size" && typeof m.height === "number") {
         // Höchstens so hoch wie das Fenster: der iframe scrollt dann selbst, und Dialoge (omp-confirm …) erscheinen mittig im sichtbaren Teil
         // statt irgendwo in einem mehrere tausend Pixel hohen Rahmen außerhalb des Bildschirms.
         const cap = Math.max(300, innerHeight - 140, sent);

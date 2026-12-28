@@ -18,7 +18,19 @@ const AUTO_AHEAD_MS: i64 = 600_000;
 const AS_RUN_MAX: usize = 2_000;
 
 impl Run {
-    pub fn log_event(&mut self, v: serde_json::Value) {
+    pub fn log_event(&mut self, mut v: serde_json::Value) {
+        // Uhrzeit für Timeline, Rückblick und das Protokoll im Orchestrator (die Ereignisse tragen TAI).
+        let unix_ms = |tai: u64| (tai as i128 - tai_offset_ns()) as i64 / MS as i64;
+        if let Some(at) = v["startTaiNs"].as_u64().or_else(|| v["taiNs"].as_u64()) {
+            v["atUnixMs"] = json!(unix_ms(at));
+        }
+        if let Some(end) = v["endTaiNs"].as_u64() {
+            v["endUnixMs"] = json!(unix_ms(end));
+        }
+        self.outbox.push_back(v.clone());
+        while self.outbox.len() > AS_RUN_MAX {
+            self.outbox.pop_front();
+        }
         self.as_run.push(v);
         if self.as_run.len() > AS_RUN_MAX {
             let n = self.as_run.len() - AS_RUN_MAX;

@@ -22,6 +22,8 @@ const HostJS = `// Berührungsschutz (wie ui/shell/touch-guard.ts): kein Kontext
 const node = location.pathname.split("/").pop();
 const base = "/api/v1/nodes/" + node;
 const post = (m) => parent.postMessage(Object.assign({ omp: "ui", node }, m), "*");
+// Rückblick (Kap. 134): die Ansicht gehört der Shell; aus dem iframe gehen nur Zeitraum und Titel.
+addEventListener("omp-open-around", (e) => post({ type: "around", detail: e.detail }));
 // Freie Höhe in der Shell (window.innerHeight ist hier nur die iframe-Höhe, die dem Inhalt folgt).
 let avail = 0;
 // Anpassen an das Fenster der Konsole (Kachel): Bilder werden schmaler, bis sie ganz hineinpassen, Bedienpulte verkleinert.
