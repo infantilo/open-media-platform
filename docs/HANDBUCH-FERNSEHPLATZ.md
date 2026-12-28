@@ -172,6 +172,11 @@ Beim nächsten Event schaltet die Automation den Mischer wieder selbst.
 
 ## 9. Für die Technik
 
+![Mehrkanal-Workflow im Flow Editor: je Kanal Automation, zwei Player, Bild- und Tonmischer, dazu die Mehrkanal-Übersicht](screenshots/workflow-tv-mehrkanal.png)
+
+*Drei Kanäle in einem Workflow (Flow Editor, **Optimal anordnen**). Es braucht keine Leitungen: Jede Automation (`channel-a`) steuert die Rollen, deren Name mit ihrem beginnt (`channel-a-player-1`, `channel-a-mixer`, `channel-a-audio`). Ein Haupt- und Parallelkanal ist im [Benutzerhandbuch 5e](BENUTZERHANDBUCH.md#5e-fremdplaylist-mitlauf-havarie-und-sendefreigabe) beschrieben.*
+
+
 - **Rechte:** *Bedienen* auf den Workflow (Rolle `*`) oder auf einzelne Rollen. Der Mehrkanal-Platz zeigt nur die
   Channels, die die Person bedienen darf.
 - **Rechenbedarf:** Der volle Platz sind 16 Nodes, darunter drei Bildmischer und sechs Abspieler. Auf einer VM mit 6 GB

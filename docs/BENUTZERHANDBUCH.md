@@ -1639,6 +1639,10 @@ Kommt der Ablauf aus einer **Fremdliste**, kennt der Parallelkanal nur die Zeite
 
 **Beispiel: Hauptkanal und Europa-Fassung (ORF2 / ORF2E).** ORF2E sendet dasselbe wie ORF2, außer dort, wo für Europa die Rechte fehlen. **ORF2E bekommt keine eigene Playlist** — sein Ablauf ist der von ORF2, eingetragen werden nur die Abweichungen. Im Reiter *Sendung* von ORF2E steht deshalb der ganze Ablauf von ORF2 in Playlist-Form: Spalte *Hier läuft* (blau = Abweichung), Chip *Marke*, je Zeile **Ersatz …** (oder Doppelklick); Gelaufenes ist abgeblendet.
 
+![Der Workflow im Flow Editor: je Kanal Automation, zwei Player, Bild- und Tonmischer, Viewer; verbunden ist nur Bildmischer → Viewer](screenshots/workflow-orf2e.png)
+
+*So sieht der fertige Aufbau im Flow Editor aus (Workflow gestoppt, nach **Optimal anordnen**). Jede Kachel ist eine Rolle: Name oben, Node-Typ darunter. Player und Mischer brauchen keine Leitungen, die Automation steuert sie über den Rollennamen.*
+
 1. **Workflow** mit zwei Automationen. Die Rollennamen beginnen mit dem Namen ihrer Automation: `ORF2`, `ORF2-player-1`, `ORF2-player-2`, `ORF2-mixer`, `ORF2-audio` und ebenso `ORF2E`, `ORF2E-player-1` … Je Bildmischer ein Viewer oder Ausgang; die Verbindung nennt den Ausgang `PGM`.
 2. **Channels** `ORF2` und `ORF2E` anlegen (*Admin → Playout → Channels*) und an die gleichnamige Rolle binden.
 3. Workflow starten; in beiden Automationen unter *Ziele* **Mischer jetzt einrichten** (Ton folgt Bild).

@@ -215,6 +215,11 @@ must be reachable from the phone; engineering changes it in this field if it is 
 
 ## 12. For engineering: setup and start state
 
+![The radio desk workflow in the flow editor: seven roles, presenter mixer → audio monitor connected](screenshots/workflow-radio.png)
+
+*Setup in the flow editor (open the workflow, **Optimal arrange**): one tile per role with name and node type. Add roles from the catalog on the left, drag output to input, save.*
+
+
 - **Template:** tab *Workflows* → **Templates…** → “Radio presenter desk”. It contains all roles and
   the connection mixer → Audio Monitor.
 - **Channels:** at start the mixer creates one channel for the Segue Player (open) and one for the microphone (muted). Which

@@ -169,6 +169,11 @@ At the next event the automation takes over the mixer again.
 
 ## 9. For engineering
 
+![Multi-channel workflow in the flow editor: per channel automation, two players, video and audio mixer, plus the overview](screenshots/workflow-tv-mehrkanal.png)
+
+*Three channels in one workflow (flow editor, **Optimal arrange**). No connections are needed: each automation (`channel-a`) controls the roles whose names start with its own (`channel-a-player-1`, `channel-a-mixer`, `channel-a-audio`). A main plus parallel channel is described in the [user manual 5e](USER-MANUAL.md#5e-foreign-playlist-follow-mode-emergency-and-broadcast-release).*
+
+
 - **Rights:** *operate* on the workflow (role `*`) or on single roles. The multi-channel desk only shows channels the person
   may operate.
 - **Computing power:** the full desk is 16 nodes, among them three video mixers and six players. On a VM with 6 GB RAM and no

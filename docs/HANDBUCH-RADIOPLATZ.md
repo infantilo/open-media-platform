@@ -215,6 +215,11 @@ Die **Basis-URL** muss vom Handy aus erreichbar sein; stimmt sie nicht, ändert 
 
 ## 12. Für die Technik: Einrichten und Startzustand
 
+![Der Workflow „Radio-Moderationsplatz“ im Flow Editor: sieben Rollen, verbunden ist Moderationsmischer → Audio Monitor](screenshots/workflow-radio.png)
+
+*Aufbau im Flow Editor (Reiter *Flow Editor*, Workflow öffnen, **Optimal anordnen**): je Kachel eine Rolle mit Name und Node-Typ. Rollen im Katalog links auf die Fläche holen, Ausgang auf Eingang ziehen, **Speichern**.*
+
+
 - **Vorlage:** Reiter *Workflows* → **Vorlagen…** → „Radio-Moderationsplatz“. Sie enthält alle
   Rollen und die Verbindung Mischer → Audio Monitor.
 - **Kanäle:** Der Mischer legt beim Start je einen Kanal für den Segue-Player (offen) und das Mikrofon (stumm) an. Welche

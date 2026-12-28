@@ -1577,6 +1577,10 @@ If the rundown comes from a **foreign list**, the parallel channel only knows th
 
 **Example: main channel and European version (ORF2 / ORF2E).** ORF2E transmits the same as ORF2 except where the rights for Europe are missing. **ORF2E has no playlist of its own** — it follows the schedule of ORF2, and only the deviations are entered. The *On air* tab of ORF2E therefore shows the whole schedule of ORF2 as a playlist: what runs here (blue = deviation), a chip for marks, a replacement button per row (or double-click); past entries are dimmed.
 
+![The workflow in the flow editor: per channel automation, two players, video and audio mixer, viewer; only video mixer → viewer is connected](screenshots/workflow-orf2e.png)
+
+*The finished setup in the flow editor (workflow stopped, after **Optimal arrange**). Each tile is a role: name on top, node type below. Players and mixers need no connections; the automation controls them by role name.*
+
 1. **Workflow** with two automations. Role names start with the name of their automation: `ORF2`, `ORF2-player-1`, `ORF2-player-2`, `ORF2-mixer`, `ORF2-audio`, and likewise `ORF2E`, `ORF2E-player-1` … One viewer or output per video mixer; the connection names the output `PGM`.
 2. Create the **channels** `ORF2` and `ORF2E` (*Admin → Playout → Channels*) and bind each to the role of the same name.
 3. Start the workflow; in both automations use **Set up mixers now** under *Targets* (audio follows video).
