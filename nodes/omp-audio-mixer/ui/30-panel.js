@@ -203,9 +203,7 @@ class MixerApp {
     this.masterLive = { rms: 0, peak: 0, gr: 0 };
     this.views = new Map();
     this.nodes = [];
-    this.touchedAt = 0;
-    this.pending = new Map();
-    this.flushTimer = null;
+    this.sync = new MixerSync((method, args) => this.cmd(method, args));
     this.width = 0;
     this.ui = this.loadUi();
     this.lastSig = "";
@@ -262,9 +260,8 @@ class MixerApp {
       if (!res.ok) return;
       const doc = (await res.json()).value;
       if (!doc) return;
-      // Während der Bedienung (und kurz danach) lokale Werte nicht überschreiben.
-      if (performance.now() - this.touchedAt < 1500 && this.state.channels.length === doc.channels.length) return;
-      this.state = { ...emptyState(), ...doc };
+      // Was hier gerade bedient wird, bleibt; alles andere kommt vom Node.
+      this.state = this.sync.merge(this.state, { ...emptyState(), ...doc });
       this.afterState();
     } catch {}
   }
@@ -313,33 +310,20 @@ class MixerApp {
   /** Gedrosselt: pro Schlüssel gewinnt der letzte Wert (Regler-Ziehen erzeugt keine Anfragenflut). */
   sendNow(method, args, key, mutate) {
     mutate?.();
-    this.touchedAt = performance.now();
-    return new Promise((resolve) => {
-      const prev = this.pending.get(key);
-      this.pending.set(key, { method, args, resolvers: [...(prev ? prev.resolvers : []), resolve] });
-      if (!this.flushTimer) this.flushTimer = setTimeout(() => this.flush(), 50);
-    });
+    return this.sync.queue(method, args, key);
   }
   sendCh(id, method, args, key) {
     return this.sendNow(`channel.${id}.${method}`, args, `${id}.${key || method}`);
   }
-  async flush() {
-    this.flushTimer = null;
-    const items = [...this.pending.values()];
-    this.pending.clear();
-    await Promise.all(items.map(async (it) => { await this.cmd(it.method, it.args); it.resolvers.forEach((r) => r(true)); }));
-    this.touchedAt = performance.now();
-  }
   setGainLive(id, db) {
     const ch = this.state.channels.find((c) => c.id === id);
     if (ch) ch.gainDb = db;
-    this.touchedAt = performance.now();
     this.sendCh(id, "setGain", { db }, "gain");
     if (id === this.ui.selected) this.center.refresh();
   }
   setGainCommit() {
-    clearTimeout(this.flushTimer);
-    this.flush();
+    clearTimeout(this.sync.timer);
+    this.sync.flush();
   }
   toggleMute(id) {
     const ch = this.state.channels.find((c) => c.id === id);
@@ -407,7 +391,7 @@ class MixerApp {
     if (i === from) return;
     const [ch] = list.splice(from, 1);
     list.splice(i, 0, ch);
-    this.touchedAt = performance.now();
+    this.sync.touch("order");
     this.lastSig = "";
     this.renderChannels(true);
     await this.cmd("moveChannel", { channelId: id, toIndex: i });

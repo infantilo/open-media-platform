@@ -88,7 +88,7 @@ class FollowDialog {
   async setFollow(ch, target, mode) {
     ch.follow.target = target;
     ch.follow.mode = mode;
-    this.app.touchedAt = performance.now();
+    this.app.sync.touch(`channel:${ch.id}`);
     await this.app.cmd(`channel.${ch.id}.setFollow`, { targetNodeId: target, mode });
   }
   async autoAssign() {

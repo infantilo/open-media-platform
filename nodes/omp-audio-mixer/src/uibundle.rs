@@ -14,6 +14,8 @@ const BUNDLE: &str = concat!(
     "\n",
     include_str!("../ui/00-core.js"),
     "\n",
+    include_str!("../ui/06-sync.js"),
+    "\n",
     include_str!("../ui/20-center.js"),
     "\n",
     include_str!("../ui/21-center2.js"),

@@ -835,7 +835,7 @@ class ConsoleApp extends MixerApp {
       if (!this.stripViews.has(k)) {
         const sv = new StripV2(this, {
           kind: "grp", label: g.label, num: "G" + (++i), color: "#b57bff", noSolo: true, noKnob: true, noMeter: true,
-          onGain: (db) => { const x = this.state.groups.find((y) => y.id === g.id); if (x) x.gainDb = db; this.touchedAt = performance.now(); this.sendNow(`group.${g.id}.setGain`, { db }, "gg" + g.id); },
+          onGain: (db) => { const x = this.state.groups.find((y) => y.id === g.id); if (x) x.gainDb = db; this.sendNow(`group.${g.id}.setGain`, { db }, "gg" + g.id); },
           onGainCommit: () => this.setGainCommit(),
           onMute: () => { const x = this.state.groups.find((y) => y.id === g.id); if (x) this.cmd(`group.${g.id}.setMute`, { muted: !x.mute }).then(() => this.poll()); },
           onSelect: () => { const f = this.state.channels.find((c) => c.group === g.id); if (f) this.select(f.id); },
@@ -856,7 +856,7 @@ class ConsoleApp extends MixerApp {
       if (!this.stripViews.has(k)) {
         const sv = new StripV2(this, {
           kind: "bus", label: a.label, num: "B" + n, color: kc[a.kind] || "#f5a524", noSolo: true, noKnob: true,
-          onGain: (db) => { const x = this.state.auxBuses.find((y) => y.id === a.id); if (x) x.masterDb = db; this.touchedAt = performance.now(); this.sendNow(`aux.${a.id}.setMaster`, { db }, "am" + a.id); },
+          onGain: (db) => { const x = this.state.auxBuses.find((y) => y.id === a.id); if (x) x.masterDb = db; this.sendNow(`aux.${a.id}.setMaster`, { db }, "am" + a.id); },
           onGainCommit: () => this.setGainCommit(),
           onMute: () => { const x = this.state.auxBuses.find((y) => y.id === a.id); if (x) this.cmd(`aux.${a.id}.setMaster`, { muted: !x.mute }).then(() => this.poll()); },
           onSelect: () => this.openOutputs(),
@@ -932,7 +932,6 @@ class ConsoleApp extends MixerApp {
     const ch = this.state.channels.find((c) => c.id === id);
     if (!ch) return;
     ch.follow.override = !ch.follow.override;
-    this.touchedAt = performance.now();
     this.sendCh(id, "setOverride", { enabled: ch.follow.override });
     this.updateChannel(ch);
   }

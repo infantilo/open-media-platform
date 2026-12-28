@@ -78,7 +78,7 @@ function presetBar(app, kind) {
     if (!channel()) return presetNotice(app, TP("noChannel"));
     const r = await presetCall(app, "applyPreset", { channelId: channel(), kind, name });
     if (!r.ok) return flash(r);
-    app.touchedAt = -1e9; // Preset ändert Werte am Node: Anzeige sofort neu laden
+    app.sync.release(); // Preset ändert Werte am Node: Anzeige sofort neu laden
     await app.poll();
   });
   const saveBtn = mkBtn("＋", TP("saveTip"), async () => {
@@ -87,7 +87,7 @@ function presetBar(app, kind) {
     if (!n || !n.trim()) return;
     const name = n.trim();
     const r = await presetCall(app, "savePreset", { channelId: channel(), kind, name });
-    if (r.ok) { app.touchedAt = -1e9; await app.poll(); }
+    if (r.ok) { app.sync.release(); await app.poll(); }
     await flash(r, r.ok ? TP("saved", { n: name }) : "");
   });
   const delBtn = mkBtn("✕", TP("delTip"), async () => {
@@ -98,7 +98,7 @@ function presetBar(app, kind) {
     if (!name || !mine.some((p) => p.name === name)) return;
     if (!(await presetDialog(app, TP("delAsk", { n: name }), [[TP("cancel"), false], [TP("delGo"), true, true]]))) return;
     const r = await presetCall(app, "deletePreset", { kind, name });
-    if (r.ok) { app.touchedAt = -1e9; await app.poll(); }
+    if (r.ok) { app.sync.release(); await app.poll(); }
     await flash(r, r.ok ? TP("deleted", { n: name }) : "");
   });
   const expBtn = mkBtn("⇩", TP("exp"), async () => {
@@ -118,7 +118,7 @@ function presetBar(app, kind) {
     if (f.size > 2 * 1024 * 1024) return presetNotice(app, TP("failed", { m: TP("imp"), d: "> 2 MB" }));
     const text = await f.text();
     const r = await presetCall(app, "importPresets", { json: text });
-    if (r.ok) { app.touchedAt = -1e9; await app.poll(); }
+    if (r.ok) { app.sync.release(); await app.poll(); }
     await flash(r, r.ok ? TP("imported") : "");
   });
   const root = h("span", { class: "pst" }, sel, saveBtn, delBtn, expBtn, impBtn, fileIn);
