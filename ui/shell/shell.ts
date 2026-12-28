@@ -24,6 +24,8 @@ import { t } from "./i18n.ts";
 import { installToastCodes } from "./errorcodes.ts";
 import "./upcoming.ts";
 import "./console-view.ts";
+import "./desk-view.ts";
+import type { DeskView } from "./desk-view.ts";
 import type { ConsoleView, ConsoleEntry } from "./console-view.ts";
 // Gleicher Grund wie beim console-view.ts-Import oben (sonst optimiert der
 // Bundler das customElements.define(...) in console-board.ts weg).
@@ -383,6 +385,17 @@ async function renderShell(root: HTMLElement, username: string | null): Promise<
   const workstation = tiles.length > 0;
   const tileId = new URLSearchParams(location.search).get("tile");
   const activeTile = tileId ? resolveTile(tiles, tileId) : undefined;
+
+  // Touch-Pult (Kap. 142): nur das Bedienfeld, ohne Fensterrahmen, Kopfleiste und Benutzerfeld.
+  if (kioskMatch && new URLSearchParams(location.search).get("view") === "desk") {
+    const [, , nodeRoleId] = kioskMatch;
+    const selectEntries = (cs: ConsoleEntry[]) => cs.filter((c) => c.nodeRoleId === nodeRoleId);
+    const view = document.createElement("omp-desk-view") as DeskView;
+    root.replaceChildren(view);
+    await view.setEntries(selectEntries(consoles));
+    watchConsoleEntries(view, selectEntries);
+    return { homeHref, workstation, tiles };
+  }
 
   if (tilesFailed && !kioskMatch && !workflowMatch) {
     renderTilesUnavailable(root);

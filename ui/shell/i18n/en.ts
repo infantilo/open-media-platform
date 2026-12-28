@@ -285,6 +285,8 @@ export const en: Record<keyof typeof de, string> = {
   "op.roles.many": "{n} roles",
   "op.hostLocal": "Local",
 
+  "desk.back": "Back to the console",
+  "desk.open": "Touch desk",
   "console.none": "No console assigned to this user.",
   "console.loading": "Loading …",
   "console.bundleFailed": "The UI bundle for \"{node}\" could not be loaded.",

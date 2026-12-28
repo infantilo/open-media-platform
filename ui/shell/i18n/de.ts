@@ -284,6 +284,8 @@ export const de = {
   "op.roles.many": "{n} Rollen",
   "op.hostLocal": "Lokal",
 
+  "desk.back": "Zurück zur Bedienansicht",
+  "desk.open": "Touch-Pult",
   "console.none": "Keine Konsole für diesen Nutzer zugewiesen.",
   "console.loading": "Lädt …",
   "console.bundleFailed": "UI-Bundle für \"{node}\" konnte nicht geladen werden.",

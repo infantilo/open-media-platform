@@ -20,7 +20,7 @@ const DESK_CSS = `
 .desk *{box-sizing:border-box;border-radius:0}
 .desk button,.desk select{font:inherit;color:inherit;background:#2a2e33;border:1px solid #000;min-width:0;padding:0 6px;touch-action:none}
 .desk button:focus-visible{outline:2px solid #e8eaed;outline-offset:-2px}
-.dk-head{display:flex;gap:4px;align-items:center;padding:2px 4px 2px 44px;background:#16181b;border-bottom:1px solid #000;min-width:0}
+.dk-head{display:flex;gap:4px;align-items:center;padding:2px 4px 2px 48px;background:#16181b;border-bottom:1px solid #000;min-width:0}
 .dk-clock{font:600 18px/1 ui-monospace,monospace;font-variant-numeric:tabular-nums;width:92px;flex:none}
 .dk-head button,.dk-head select{height:40px;flex:none}
 .dk-head>button{width:44px}
@@ -114,11 +114,15 @@ class DeskApp extends MixerApp {
     this.setLocked(this.locked);
     this.tickClock();
     this.clockTimer = setInterval(() => this.tickClock(), 1000);
+    // Im isolierten iframe nennt die Shell die freie Höhe als CSS-Variable; die Größe des Elements ändert sich dabei nicht.
+    this.availWatch = new MutationObserver(() => this.layoutNow());
+    this.availWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
     this.layoutNow();
   }
 
   destroy() {
     clearInterval(this.clockTimer);
+    this.availWatch?.disconnect();
     super.destroy();
   }
 

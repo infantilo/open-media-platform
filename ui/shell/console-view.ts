@@ -31,6 +31,15 @@ export interface ConsoleEntry {
   hostLabel?: string;
 }
 
+async function isAudioMixer(uiBundleUrl: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${uiBundleUrl}/ui/manifest.json`);
+    return res.ok && ((await res.json()) as { tag?: string }).tag === "omp-audio-mixer-panel";
+  } catch {
+    return false;
+  }
+}
+
 export class ConsoleView extends HTMLElement {
   #entries: ConsoleEntry[] = [];
 
@@ -170,6 +179,17 @@ export class ConsoleView extends HTMLElement {
     for (const e of this.#entries) if (e.nodeRoleId !== entry.nodeRoleId) deckSession.unregisterTab(e.nodeRoleId);
     if (mountedEl) deckSession.registerTab(entry.nodeRoleId, entry.nodeLabel, mountedEl, entry.uiBundleUrl.split("/").pop() ?? "");
     else deckSession.unregisterTab(entry.nodeRoleId);
+    // Touch-Pult (Kap. 142): beim Audiomischer ein Link auf die Vollbild-Ansicht (Adresse zum Speichern am Tablet).
+    if (mountedEl && (mountedEl.localName === "omp-audio-mixer-panel" || mountedEl.localName === "iframe") && (await isAudioMixer(entry.uiBundleUrl))) {
+      const desk = document.createElement("a");
+      desk.dataset.role = "open-desk";
+      desk.href = `/console/${encodeURIComponent(entry.workflowId)}/${encodeURIComponent(entry.nodeRoleId)}?view=desk`;
+      desk.textContent = t("desk.open");
+      desk.style.cssText =
+        "align-self:flex-start;margin:0 0 4px;padding:4px 12px;text-decoration:none;font-size:var(--omp-font-size-sm);font-family:var(--omp-font);" +
+        "color:var(--omp-text);border:1px solid var(--omp-border);background:var(--omp-surface-raised);";
+      this.#panel.insertBefore(desk, bundleContainer);
+    }
     const mounted = mountedEl !== null;
     if (!mounted) {
       bundleContainer.replaceChildren();

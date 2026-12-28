@@ -588,6 +588,9 @@ export class ConsoleBoard extends HTMLElement {
     const monitorsBtn = tabButton("PVW/PGM", t("board.monitorsTitle"), "?view=monitors");
     monitorsBtn.style.cssText = windowButtonStyle + "display:none;width:auto;padding:0 6px;font-size:10px;";
     monitorsBtn.dataset.role = "open-monitors";
+    const deskBtn = tabButton("TOUCH", t("desk.open"), "?view=desk");
+    deskBtn.style.cssText = windowButtonStyle + "display:none;width:auto;padding:0 6px;font-size:10px;";
+    deskBtn.dataset.role = "open-desk";
     tabButton("⧉", t("board.newTab"), "").dataset.role = "open-tab";
 
     const minimizeBtn = document.createElement("button");
@@ -632,6 +635,7 @@ export class ConsoleBoard extends HTMLElement {
 
     await this.#loadTileContent(content, entry);
     if (this.#tiles.get(entry.nodeRoleId)?.uiTag === "omp-video-mixer-me-panel") monitorsBtn.style.display = "inline-flex";
+    if (this.#tiles.get(entry.nodeRoleId)?.uiTag === "omp-audio-mixer-panel") deskBtn.style.display = "inline-flex";
   }
 
   async #remountTileContent(entry: ConsoleEntry) {
