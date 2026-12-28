@@ -536,10 +536,14 @@ fn negotiate(
                 .build(),
             other => return Err(format!("unsupported media in offer: {other}")),
         };
-        let _tr = webrtcbin.emit_by_name::<gst_webrtc::WebRTCRTPTransceiver>(
+        let transceiver = webrtcbin.emit_by_name::<gst_webrtc::WebRTCRTPTransceiver>(
             "add-transceiver",
             &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &caps],
         );
+        // Verlorene Bildpakete neu anfordern (sonst rechnet der Decoder mit Lücken weiter).
+        if kind == "video" {
+            transceiver.set_property("do-nack", true);
+        }
     }
 
     let offer_desc =
@@ -608,7 +612,13 @@ fn attach_receive_chain(
     let (chain, tail): (Vec<gst::Element>, &gst::Element) = match media {
         "video" => (
             vec![
-                make("rtph264depay")?,
+                // Bei Paketverlust ein neues Schlüsselbild anfordern und bis dahin das letzte gute Bild stehen lassen; ohne
+                // das zeigte der Decoder graue Kantenbilder, bis irgendwann von selbst ein Schlüsselbild kam.
+                gst::ElementFactory::make("rtph264depay")
+                    .property("request-keyframe", true)
+                    .property("wait-for-keyframe", true)
+                    .build()
+                    .map_err(|e| format!("rtph264depay: {e}"))?,
                 make("h264parse")?,
                 // max-threads=1: Frame-Threading würde mehrere Bilder
                 // Latenz einbauen.
