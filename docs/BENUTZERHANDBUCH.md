@@ -3322,6 +3322,31 @@ Bedienansicht über **Touch-Pult** bzw. im Fensterbrett über **TOUCH**, oder di
 **Am Gerät einstellen:** Browser im Kiosk- oder Vollbildmodus starten (oder die Adresse als Startbildschirm-Verknüpfung
 ablegen), das automatische Abschalten des Bildschirms am Gerät deaktivieren.
 
+## 10a-2. Externes Tonpult anbinden
+
+![Bedienfeld „Externes Tonpult“ mit Kanälen, Szenen, AES67-Strömen und Zuordnung (Simulator)](screenshots/externes-tonpult.png)
+
+Der Node **Externes Tonpult** verbindet ein Hardware-Pult bzw. einen Audio-DSP-Core mit JSON-Steuerschnittstelle über
+WebSocket. Er spiegelt Fader, Ein/Aus, PFL, „auf Sendung“, Szenen und Logik-Ausgänge; **Ton überträgt er nicht** (dafür
+je eine Rolle „AES67 Gateway“). **Stand: nur gegen den Simulator geprüft, noch an keinem Gerät.** Vor dem Einsatz im
+Sendebetrieb in einer Testumgebung erproben.
+
+1. Node in den Workflow ziehen, im Bedienfeld die **Adresse** (Host[:Port]) eintragen, für `wss` „verschlüsselt“ anhaken,
+   **Übernehmen**. Verlangt das Gerät einen Token, muss er vorher als Datei hinterlegt sein
+   (`OMP_CONSOLE_LINK_TOKEN_FILE`, durch die Administration).
+2. Nach dem Verbinden ist der Node auf **Nur lesen**. Erst **Steuern** erlaubt Fernbedienung; **Szenen laden** und
+   **Logik schalten** sind eigene Freigaben. Dafür braucht es das Konfigurationsrecht.
+3. Unter **Zuordnung** festlegen, was „auf Sendung“ bedeutet (Faderstart, „Ein und Fader offen“ oder ein Logik-Eintrag wie
+   das Rotlicht) und welche Logik-Einträge schaltbar sein sollen; dann **Speichern**.
+4. Für Rotlicht und Cough die **Studio-Logik** auf diesen Node richten (Parameter `mixer` = Name des Nodes). MIDI-Pult und
+   Stream Deck wählen ihn ebenso wie den Audiomischer.
+5. Ton: unter **AES67-Sendeströme** die Modulnummer angeben, **Auslesen**, **SDP kopieren** und der Gateway-Rolle mitgeben.
+
+**Verhalten:** Wer am Pult einen Fader anfasst, gewinnt gegen eine laufende Fernbewegung. Beim Starten eines Workflows
+wird nichts ins Pult geschrieben. Ein Kanal gehört zur Quelle, nicht zum Faderplatz: Wechselt die Quelle den Fader, wandert
+das Rotlicht mit. Bei Verbindungsverlust zeigt das Bedienfeld „Stand unbekannt“, meldet einen Alarm, und die Studio-Logik
+behält den letzten Zustand — ein brennendes Rotlicht bleibt an.
+
 ## 10b. Handy-Kamera (WebRTC-Gateway)
 
 > **Ohne Einladungslink (optional):** Die Instanz-Option **Zugang ohne Einladung** (Kamera- und Monitor-Gateway, ab Werk aus; beim Start der Instanz wählen) lässt Verbindungen ohne Token zu. Die Seite ist dann direkt unter der Adresse des Nodes erreichbar; Adresse und QR-Code stehen im Bedienfeld. Achtung: Jeder, der den Node im Netz erreicht, kann dann die Kamera übernehmen bzw. Bild und Ton ansehen. Nur in abgeschlossenen Netzen einschalten.

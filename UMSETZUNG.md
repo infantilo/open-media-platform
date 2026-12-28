@@ -8352,3 +8352,22 @@ Gate/Comp/EQ/AutoMix.
 
 Geprüft: `tests-ui/desk.mjs` (800×480, 1024×600, 1280×800, drei Finger, Seiten, Kanalblatt), Aufruf im Stack mit isolierter
 Oberfläche. **Offen (C5):** Bedienung auf einem echten 7–10-Zoll-Touchdisplay.
+
+## Kapitel 143 — Anbindung externer Tonpulte (`omp-console-link`) (Nutzerauftrag 2026-12-28, **A1–A8 gebaut und gegen den Simulator geprüft; A9 am echten Gerät offen**)
+
+Vertrag: `docs/contracts/CONTRACT-CONSOLE-LINK.md`. Neuer WebSocket-Client im Node-SDK (`wsclient.rs`, ws/wss).
+
+| Schritt | Stand | Verifikation |
+|---|---|---|
+| A1 WebSocket-Client | erledigt | 1 MiB hin und zurück, Teilstücke mit Ping, Abbruch, Zeitgrenze, `wss` mit eigener CA |
+| A2 Baum/Protokoll | erledigt | Beispiele der Herstellerdoku samt Widersprüchen als Testdaten |
+| A3 Simulator | erledigt | Über TCP: falscher und fehlender Token, Trennung, Verbindungsgrenze, ohne Erstwert, Neustart |
+| A4 Node „nur lesen“ | erledigt | Zustand zurückgespielt: Konfiguration gleich, 0 Schreibbefehle (Test ohne Workflow) |
+| A5 Schreiben | erledigt | Begrenzung, „aus“, Freigaben, Hand beendet Blende |
+| A6 Mischer-Oberfläche | erledigt | Live: Studio-Logik schaltet GPIO-Ausgang; Quellenwechsel im Test |
+| A7 Bedienfeld | erledigt | Headless-Browser mit Maus, keine Verschiebungen, keine JS-Fehler |
+| A8 AES67-Helfer, Doku | erledigt | SDP aus dem Simulator startet das Gateway, örtlicher RTP-Sender kommt an |
+| A9 Echtes Gerät | **offen** | Prüfliste im Vertrag |
+
+Nebenbefund behoben: Der AES67/2110-Audio-Eingang nahm nur RTP-Payload-Typ 96 an.
+Nicht gebaut: `setSelector` (Aufbau der Wahlschalter ohne Gerät unbekannt), Ember+.

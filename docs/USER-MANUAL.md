@@ -3159,6 +3159,31 @@ with **Touch desk** or from a window title bar with **TOUCH**, or directly with
 **On the device:** start the browser in kiosk or full-screen mode (or save the address as a home-screen shortcut) and
 switch off the screen timeout.
 
+## 10a-2. Connecting an external audio console
+
+![External audio console panel with channels, scenes, AES67 streams and mapping (simulator)](screenshots/external-audio-console.png)
+
+The **External audio console** node connects a hardware console or audio DSP core that offers a JSON control interface
+over WebSocket. It mirrors faders, on/off, PFL, on air, scenes and logic outputs; **it carries no audio** (use one "AES67
+gateway" role per direction). **Status: tested against the simulator only, not against any device.** Try it in a test
+setup before using it on air.
+
+1. Add the node to the workflow, enter the **address** (host[:port]) in its panel, tick "encrypted" for `wss`, then
+   **Apply**. If the device requires a token it must be stored as a file first (`OMP_CONSOLE_LINK_TOKEN_FILE`, set up by
+   the administrator).
+2. After connecting the node is **Read only**. Only **Control** allows remote operation; **Load scenes** and **Switch logic**
+   are separate permissions. Changing them needs the configure permission.
+3. Under **Mapping** choose what "on air" means (fader start, "on and fader open", or a logic entry such as the red light)
+   and which logic entries may be switched, then **Save**.
+4. For red light and cough point **Studio logic** at this node (parameter `mixer` = the node's name). MIDI surface and
+   Stream Deck use it like the audio mixer.
+5. Audio: under **AES67 transmit streams** enter the module number, **Read**, **Copy SDP** and give it to the gateway role.
+
+**Behaviour:** touching a fader on the console wins over a remote move. Nothing is written to the console when a workflow
+starts. A channel belongs to the source, not the fader position: if the source moves to another fader, the red light
+moves with it. If the connection is lost the panel says the state is unknown, an alert is raised and studio logic keeps the
+last state — a lit red light stays lit.
+
 ## 10b. Phone camera (WebRTC gateway)
 
 > **Without an invitation link (optional):** the instance option **Access without invitation** (camera and monitor gateway, off by default; choose it when starting the instance) allows connections without a token. The page is then reachable directly at the node’s address; address and QR code are shown in the panel. Caution: anyone who can reach the node in the network can then take over the camera or watch picture and sound. Switch it on only in closed networks.

@@ -143,6 +143,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8323 Kapitel 140 — Radio-As-Run mit Rückblick, As-Run-Timeline
 8335 Kapitel 141 — Audiomischer: Eingangsverstärkung, Einpegeln, Pegelautomatik
 8347 Kapitel 142 — Ultrakompaktes Touch-Pult
+8356 Kapitel 143 — Anbindung externer Tonpulte (`omp-console-link`)
 
 ## ARCHITECTURE.md
 
