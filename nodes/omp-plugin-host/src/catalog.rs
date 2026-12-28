@@ -99,6 +99,30 @@ pub fn sha256(path: &Path) -> std::io::Result<String> {
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// `.vstpreset`-Dateien eines VST3-Plugins in den üblichen Ordnern `<Wurzel>/<Hersteller>/<Plugin>/…`, als
+/// (Name, Pfad). Hersteller und Name kommen aus dem Plugin und dürfen den Ordner nicht verlassen.
+pub fn vst3_preset_files(roots: &[PathBuf], vendor: &str, plugin: &str) -> Vec<(String, PathBuf)> {
+    let part = |s: &str| !s.is_empty() && s != "." && s != ".." && !s.contains(['/', '\0']);
+    let mut out = Vec::new();
+    if !part(vendor) || !part(plugin) {
+        return out;
+    }
+    for root in roots {
+        let base = root.join(vendor).join(plugin);
+        let mut files = Vec::new();
+        if bundle_files(&base, 3, &mut files).is_err() {
+            continue;
+        }
+        for f in files.into_iter().filter(|f| f.extension().is_some_and(|x| x == "vstpreset")) {
+            let name = f.strip_prefix(&base).unwrap_or(&f).with_extension("").to_string_lossy().into_owned();
+            out.push((name, f));
+        }
+    }
+    out.sort();
+    out.truncate(512);
+    out
+}
+
 /// Ordner mit Programmcode (reine LV2-Spezifikationsordner zählen nicht).
 fn has_code(dir: &Path) -> bool {
     let mut files = Vec::new();
@@ -230,6 +254,15 @@ mod tests {
         std::fs::create_dir_all(dir.join("spec.lv2")).unwrap();
         assert_eq!(policy.files(), vec![file.clone(), bundle.clone()]);
         let folder = bundle.to_string_lossy().into_owned();
+        let presets = dir.join("presets/Maker/Verb");
+        std::fs::create_dir_all(presets.join("Halls")).unwrap();
+        std::fs::write(presets.join("Halls/Big.vstpreset"), b"x").unwrap();
+        std::fs::write(presets.join("notes.txt"), b"x").unwrap();
+        let found = vst3_preset_files(&[dir.join("presets")], "Maker", "Verb");
+        assert_eq!(found.iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), ["Halls/Big"]);
+        assert!(vst3_preset_files(&[dir.join("presets")], "..", "Verb").is_empty());
+        assert!(vst3_preset_files(&[dir.join("presets")], "Maker/Verb", "Halls").is_empty());
+
         policy.approve(&bundle).unwrap();
         policy.check(&folder).unwrap();
         std::fs::write(bundle.join("manifest.ttl"), b"two").unwrap();

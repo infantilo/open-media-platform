@@ -14,7 +14,7 @@ const D: Record<string, Record<string, string>> = {
     removeAsk: "„{n}“ aus der Kette entfernen? Seine Einstellungen gehen dabei verloren.", up: "Nach vorn", down: "Nach hinten",
     search: "Parameter suchen", perChannel: "je Kanal eine Instanz", pairs: "je Kanalpaar eine Instanz", noParams: "Dieses Plugin hat keine Parameter.",
     more: "{n} weitere — Suche eingrenzen", presets: "Presets", presetName: "Name", save: "Speichern", recall: "Abrufen", del: "Löschen", noPreset: "Noch keine Presets.",
-    approvals: "Freigaben (Administrator)", approve: "Freigeben", revoke: "Entziehen", approveAsk: "„{n}“ freigeben? Der Code dieser Datei wird dann auf dem Rechner des Nodes ausgeführt. Nur Plugins aus bekannter Quelle freigeben.", importPreset: "Preset-Datei laden", imported: "Preset geladen", tooBig: "Datei größer als 6 MiB", release: "Wieder zulassen", failed: "Abgelehnt: {d}", reserveHint: "Gesamtverzögerung des Nodes. Ändern unterbricht den Ton kurz.",
+    approvals: "Freigaben (Administrator)", approve: "Freigeben", revoke: "Entziehen", approveAsk: "„{n}“ freigeben? Der Code dieser Datei wird dann auf dem Rechner des Nodes ausgeführt. Nur Plugins aus bekannter Quelle freigeben.", importPreset: "Preset-Datei laden", factory: "Werkspreset …", imported: "Preset geladen", tooBig: "Datei größer als 6 MiB", release: "Wieder zulassen", failed: "Abgelehnt: {d}", reserveHint: "Gesamtverzögerung des Nodes. Ändern unterbricht den Ton kurz.",
   },
   en: {
     ready: "Ready", noInput: "No signal at the input", loading: "Loading plugins", error: "Error", unreachable: "Node unreachable",
@@ -24,7 +24,7 @@ const D: Record<string, Record<string, string>> = {
     removeAsk: "Remove “{n}” from the chain? Its settings are lost.", up: "Earlier", down: "Later",
     search: "Search parameters", perChannel: "one instance per channel", pairs: "one instance per channel pair", noParams: "This plugin has no parameters.",
     more: "{n} more — narrow the search", presets: "Presets", presetName: "Name", save: "Save", recall: "Recall", del: "Delete", noPreset: "No presets yet.",
-    approvals: "Approvals (administrator)", approve: "Approve", revoke: "Revoke", approveAsk: "Approve “{n}”? The code of this file will then run on the node’s machine. Only approve plugins from a known source.", importPreset: "Load preset file", imported: "Preset loaded", tooBig: "File larger than 6 MiB", release: "Allow again", failed: "Rejected: {d}", reserveHint: "Total delay of the node. Changing it interrupts audio briefly.",
+    approvals: "Approvals (administrator)", approve: "Approve", revoke: "Revoke", approveAsk: "Approve “{n}”? The code of this file will then run on the node’s machine. Only approve plugins from a known source.", importPreset: "Load preset file", factory: "Factory preset …", imported: "Preset loaded", tooBig: "File larger than 6 MiB", release: "Allow again", failed: "Rejected: {d}", reserveHint: "Total delay of the node. Changing it interrupts audio briefly.",
   },
 };
 const lang = document.documentElement.lang === "en" ? "en" : "de";
@@ -88,7 +88,7 @@ const SHOWN = 120;
 interface Param { id: number; name: string; group: string; min: number; max: number; stepped: boolean; readonly: boolean }
 interface Plugin {
   name: string; id: string; bypass: boolean; version: string; loaded: boolean; error: string; latency: number; mode: string;
-  params: Param[]; values: Record<string, [number, string]>;
+  params: Param[]; values: Record<string, [number, string]>; factory: string[];
 }
 interface View {
   state: string; phase: string; error: string; pluginLatency: number; reserve: number; layout: string; layouts: string[]; bypass: boolean;
@@ -244,6 +244,14 @@ class OmpPluginHostPanel extends HTMLElement {
     setTimeout(() => void this.#catalog(), 1500);
   }
 
+  #factory(index: number, select: HTMLSelectElement) {
+    const preset = Number(select.value);
+    if (select.value === "") return;
+    select.value = "";
+    select.blur();
+    void this.#call("loadFactoryPreset", { index, preset });
+  }
+
   #importPreset(index: number) {
     const input = h("input", { type: "file" }) as HTMLInputElement;
     input.addEventListener("change", () => {
@@ -287,7 +295,7 @@ class OmpPluginHostPanel extends HTMLElement {
     const reserve = this.#el<HTMLInputElement>("reserve");
     if (this.#root.activeElement !== reserve) reserve.value = String(v.reserve);
 
-    const key = JSON.stringify(v.chain.map((p) => [p.id, p.loaded, p.error, p.mode, p.params.length]));
+    const key = JSON.stringify(v.chain.map((p) => [p.id, p.loaded, p.error, p.mode, p.params.length, p.factory.length]));
     if (key !== this.#chainKey) {
       this.#chainKey = key;
       this.#renderChain(v);
@@ -313,6 +321,10 @@ class OmpPluginHostPanel extends HTMLElement {
           h("button", { title: T("up"), disabled: i === 0, onclick: () => void this.#call("movePlugin", { index: i, to: i - 1 }) }, "↑"),
           h("button", { title: T("down"), disabled: i === v.chain.length - 1, onclick: () => void this.#call("movePlugin", { index: i, to: i + 1 }) }, "↓"),
           h("button", { id: `bypass-${i}`, onclick: () => void this.#call("setBypass", { index: i, on: !this.#view?.chain[i]?.bypass }) }, T("bypass")),
+          p.loaded && p.factory.length
+            ? h("select", { class: "factory", style: "max-width:220px", onchange: (e: Event) => this.#factory(i, e.target as HTMLSelectElement) },
+              h("option", { value: "" }, `${T("factory")} (${p.factory.length})`), ...p.factory.map((name, n) => h("option", { value: n }, name)))
+            : null,
           h("button", { disabled: !p.loaded, onclick: () => this.#importPreset(i) }, T("importPreset")),
           h("button", { onclick: () => void this.#remove(i) }, T("remove"))),
         p.error ? h("div", { class: "err" }, p.error) : null,

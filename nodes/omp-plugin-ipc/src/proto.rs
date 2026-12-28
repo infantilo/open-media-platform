@@ -29,6 +29,8 @@ pub enum Request {
     Bypass { slot: usize, on: bool },
     /// Presetdatei (Base64) in einen Platz laden.
     Import { slot: usize, name: String, data: String },
+    /// Werkspreset eines Platzes (Stelle in `SlotInfo::presets`).
+    Preset { slot: usize, index: usize },
     /// Werte, geänderte Zustände und Wünsche der Plugins.
     Poll,
 }
@@ -56,6 +58,9 @@ pub struct SlotInfo {
     /// `direct`, `perChannel`, `pairs` oder `bypass`.
     pub mode: String,
     pub params: Vec<ParamInfo>,
+    /// Namen der Werkspresets.
+    #[serde(default)]
+    pub presets: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

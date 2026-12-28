@@ -8995,6 +8995,7 @@ var D = {
     revoke: "Entziehen",
     approveAsk: "\u201E{n}\u201C freigeben? Der Code dieser Datei wird dann auf dem Rechner des Nodes ausgef\xFChrt. Nur Plugins aus bekannter Quelle freigeben.",
     importPreset: "Preset-Datei laden",
+    factory: "Werkspreset \u2026",
     imported: "Preset geladen",
     tooBig: "Datei gr\xF6\xDFer als 6 MiB",
     release: "Wieder zulassen",
@@ -9042,6 +9043,7 @@ var D = {
     revoke: "Revoke",
     approveAsk: "Approve \u201C{n}\u201D? The code of this file will then run on the node\u2019s machine. Only approve plugins from a known source.",
     importPreset: "Load preset file",
+    factory: "Factory preset \u2026",
     imported: "Preset loaded",
     tooBig: "File larger than 6 MiB",
     release: "Allow again",
@@ -9346,6 +9348,16 @@ var OmpPluginHostPanel = class extends HTMLElement {
     else this.#renderApprovals(await r.json());
     setTimeout(() => void this.#catalog(), 1500);
   }
+  #factory(index, select) {
+    const preset = Number(select.value);
+    if (select.value === "") return;
+    select.value = "";
+    select.blur();
+    void this.#call("loadFactoryPreset", {
+      index,
+      preset
+    });
+  }
   #importPreset(index) {
     const input = h("input", {
       type: "file"
@@ -9405,7 +9417,8 @@ var OmpPluginHostPanel = class extends HTMLElement {
       p.loaded,
       p.error,
       p.mode,
-      p.params.length
+      p.params.length,
+      p.factory.length
     ]));
     if (key !== this.#chainKey) {
       this.#chainKey = key;
@@ -9466,7 +9479,15 @@ var OmpPluginHostPanel = class extends HTMLElement {
         index: i,
         on: !this.#view?.chain[i]?.bypass
       })
-    }, T("bypass")), h("button", {
+    }, T("bypass")), p.loaded && p.factory.length ? h("select", {
+      class: "factory",
+      style: "max-width:220px",
+      onchange: (e) => this.#factory(i, e.target)
+    }, h("option", {
+      value: ""
+    }, `${T("factory")} (${p.factory.length})`), ...p.factory.map((name, n) => h("option", {
+      value: n
+    }, name))) : null, h("button", {
       disabled: !p.loaded,
       onclick: () => this.#importPreset(i)
     }, T("importPreset")), h("button", {

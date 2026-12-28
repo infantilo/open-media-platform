@@ -1780,6 +1780,11 @@ Parameterliste (angezeigt werden höchstens 120, die Suche grenzt ein).
 **Presets** speichern Kette und Einstellungen. Kette und Werte bleiben beim
 Stop/Start des Workflows erhalten.
 
+**Werkspreset:** Bringt ein Plugin eigene Presets mit, steht an seiner Zeile
+eine Auswahlliste. Die Wahl ersetzt die Einstellungen dieses Plugins. Nicht
+jedes Plugin hat welche. Bei VST3 erscheinen auch `.vstpreset`-Dateien aus
+`~/.vst3/presets/<Hersteller>/<Plugin>/` bzw. `/usr/share/vst3/presets/…`.
+
 **Preset-Datei laden:** Damit lässt sich an einem Arbeitsplatzrechner
 eingestellt und hier übernommen werden: VST3 `.vstpreset`, LV2 die
 Zustandsdatei (`.ttl`), die ein anderer Host speichert, CLAP die Presetdatei

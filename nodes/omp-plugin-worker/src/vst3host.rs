@@ -14,7 +14,7 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComWrapper, Interface};
 
-use crate::format::{Flags, MAX_PARAMS, MAX_STATE, Module, ParamEvent, Plugin};
+use crate::format::{Flags, MAX_PARAMS, MAX_PRESETS, MAX_STATE, Module, ParamEvent, Plugin};
 
 const BLOB_MAGIC: &[u8; 4] = b"OVS1";
 
@@ -618,6 +618,8 @@ pub struct Instance {
     changes: ComWrapper<Changes>,
     sink: ComWrapper<Sink>,
     queued: Vec<ParamEvent>,
+    /// Programmliste: Parameter-ID und Namen.
+    program: Option<(u32, Vec<String>)>,
     params: Vec<(ParamInfo, String)>,
     /// Klassen-ID der Komponente (steht auch in Presetdateien).
     class: String,
@@ -704,6 +706,7 @@ impl Instance {
                 }
             }
             let mut params = Vec::new();
+            let mut program = None;
             if let Some(c) = &controller {
                 for i in 0..c.getParameterCount().clamp(0, MAX_PARAMS as i32) {
                     let mut p: ParameterInfo = std::mem::zeroed();
@@ -711,7 +714,22 @@ impl Instance {
                         continue;
                     }
                     let is = |flag: i32| p.flags & flag != 0;
-                    if is(ParameterInfo_::ParameterFlags_::kIsHidden) || is(ParameterInfo_::ParameterFlags_::kIsProgramChange) {
+                    if is(ParameterInfo_::ParameterFlags_::kIsProgramChange) {
+                        // Werkspresets als Programmliste: je Stufe ein Name.
+                        let steps = p.stepCount.clamp(0, MAX_PRESETS as i32 - 1);
+                        if program.is_none() && steps > 0 && steps == p.stepCount {
+                            let names = (0..=steps)
+                                .map(|n| {
+                                    let mut text: String128 = [0; 128];
+                                    let v = f64::from(n) / f64::from(steps);
+                                    if c.getParamStringByValue(p.id, v, &mut text) == kResultOk && text[0] != 0 { narrow(&text) } else { format!("{}", n + 1) }
+                                })
+                                .collect();
+                            program = Some((p.id, names));
+                        }
+                        continue;
+                    }
+                    if is(ParameterInfo_::ParameterFlags_::kIsHidden) {
                         continue;
                     }
                     let readonly = is(ParameterInfo_::ParameterFlags_::kIsReadOnly);
@@ -735,6 +753,7 @@ impl Instance {
                 changes: ComWrapper::new(Changes::default()),
                 sink: ComWrapper::new(Sink { queue: ComWrapper::new(Queue::default()) }),
                 queued: Vec::new(),
+                program,
                 params,
                 latency: 0,
                 active: false,
@@ -746,6 +765,12 @@ impl Instance {
     }
 
     /// Ein Aufruf von `process`; `samples == 0` übergibt nur Parameter.
+    /// Werte aller beschreibbaren Parameter, wie der Bedienteil sie kennt.
+    fn controller_values(&self) -> Vec<ParamEvent> {
+        let Some(c) = &self.controller else { return Vec::new() };
+        self.params.iter().filter(|p| !p.0.readonly).map(|p| ParamEvent { id: p.0.id, value: unsafe { c.getParamNormalized(p.0.id) } }).collect()
+    }
+
     fn run(&mut self, samples: i32) -> bool {
         self.changes.set(&self.queued);
         self.queued.clear();
@@ -941,8 +966,12 @@ impl Plugin for Instance {
             self.queued.retain(|q| q.id != e.id);
             self.queued.push(*e);
         }
+        // Ohne Samples übernehmen manche Plugins nichts: einen Block Stille rechnen, Ausgang verwerfen.
         if self.active && !self.queued.is_empty() {
-            self.run(0);
+            for channel in self.inputs.data.iter_mut().flatten() {
+                channel.fill(0.0);
+            }
+            self.run(BLOCK as i32);
         }
     }
 
@@ -950,6 +979,30 @@ impl Plugin for Instance {
         if let Some(c) = &self.controller {
             unsafe { c.setParamNormalized(event.id, event.value.clamp(0.0, 1.0)) };
         }
+    }
+
+    fn presets(&self) -> Vec<String> {
+        self.program.as_ref().map(|p| p.1.clone()).unwrap_or_default()
+    }
+
+    fn select_preset(&mut self, index: usize) -> Result<(), String> {
+        let (id, count) = self.program.as_ref().map(|p| (p.0, p.1.len())).filter(|p| index < p.1).ok_or("Preset gibt es nicht")?;
+        let value = index as f64 / (count - 1) as f64;
+        let before = self.controller_values();
+        if let Some(c) = &self.controller {
+            unsafe { c.setParamNormalized(id, value) };
+        }
+        self.flush(&[ParamEvent { id, value }]);
+        // Manche Plugins laden das Programm nur im Bedienteil: was sich dort geändert hat, an den Ton-Teil weitergeben.
+        let changed: Vec<ParamEvent> = self
+            .controller_values()
+            .into_iter()
+            .zip(before)
+            .filter(|(now, old)| (now.value - old.value).abs() > 1e-9)
+            .map(|(now, _)| now)
+            .collect();
+        self.flush(&changed);
+        Ok(())
     }
 
     fn import(&mut self, _name: &str, data: &[u8]) -> Result<(), String> {

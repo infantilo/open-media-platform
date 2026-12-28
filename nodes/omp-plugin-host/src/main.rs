@@ -8,6 +8,8 @@ mod input;
 mod supervisor;
 mod uibundle;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -23,7 +25,7 @@ use omp_node_sdk::{
     Descriptor, InvokeError, LatencyInfo, LatencyRange, MethodArg, MethodSpec, NodeConfig, NodeHandle, ParamSpec, ParamStore, ParamType, Range,
     RawResponse, ReceiverSpec, SenderSpec, SetError,
 };
-use omp_plugin_host::catalog::{Entry, Policy, format_of};
+use omp_plugin_host::catalog::{Entry, Policy, format_of, vst3_preset_files};
 use omp_plugin_host::link::{Launch, scan};
 use omp_plugin_host::proc::{PluginProc, Stats};
 use omp_plugin_host::settings::{ChainEntry, LAYOUTS, RESERVE_MAX, RESERVE_MIN, Settings, channel_names, check_chain};
@@ -32,7 +34,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use input::{InputControl, connect};
-use supervisor::{Cmd, Engine, Runtime, Supervisor};
+use supervisor::{PresetSource, Cmd, Engine, Runtime, Supervisor};
 
 type Presets = BTreeMap<String, Vec<ChainEntry>>;
 
@@ -111,6 +113,7 @@ impl Store {
                     "id": e.id, "file": e.file, "bypass": e.bypass, "version": slot.info.version,
                     "loaded": slot.info.loaded, "error": slot.info.error, "latency": slot.info.latency, "mode": slot.info.mode,
                     "params": slot.info.params,
+                    "factory": slot.info.presets.iter().cloned().chain(self.preset_files(e).into_iter().map(|p| p.0)).collect::<Vec<_>>(),
                     "values": slot.values,
                 })
             })
@@ -127,6 +130,25 @@ impl Store {
             doc[k] = self.get(k).unwrap_or_default();
         }
         doc
+    }
+
+    /// Werkspresets als Dateien (nur VST3); sie folgen in der Liste auf die des Plugins.
+    fn preset_files(&self, entry: &ChainEntry) -> Vec<(String, PathBuf)> {
+        if entry.format != "vst3" {
+            return Vec::new();
+        }
+        let vendor = self.catalog.lock().expect("lock poisoned").iter().find(|c| c.file == entry.file && c.id == entry.id).map(|c| c.vendor.clone()).unwrap_or_default();
+        let mut roots = vec![PathBuf::from("/usr/share/vst3/presets"), PathBuf::from("/usr/local/share/vst3/presets")];
+        if let Ok(home) = std::env::var("HOME") {
+            roots.insert(0, PathBuf::from(home).join(".vst3/presets"));
+        }
+        vst3_preset_files(&roots, &vendor, &entry.name)
+    }
+
+    fn load_preset(&self, uid: u64, source: PresetSource) -> Result<(), String> {
+        let (reply, answer) = std::sync::mpsc::channel();
+        self.send(Cmd::Preset { uid, source, reply });
+        answer.recv_timeout(std::time::Duration::from_secs(20)).map_err(|_| "Plugin-Prozess antwortet nicht".to_string())?
     }
 
     fn add(&self, file: &str, id: &str) -> Result<(), String> {
@@ -213,6 +235,7 @@ impl ParamStore for Store {
                 method("recallPreset", &[("name", text.clone())]),
                 method("deletePreset", &[("name", text.clone())]),
                 method("importPreset", &[("index", number.clone()), ("name", text.clone()), ("data", text.clone())]),
+                method("loadFactoryPreset", &[("index", number.clone()), ("preset", number.clone())]),
                 method("rescan", &[]),
                 method("release", &[]),
             ],
@@ -340,9 +363,26 @@ impl ParamStore for Store {
                 if name.is_empty() || name.chars().count() > 200 || data.len() > MAX_IMPORT_BASE64 {
                     return Err(msg("Presetdatei: höchstens 6 MiB".into()));
                 }
-                let (reply, answer) = std::sync::mpsc::channel();
-                self.send(Cmd::Import { uid: next.chain[i].uid, name, data, reply });
-                answer.recv_timeout(std::time::Duration::from_secs(20)).map_err(|_| msg("Plugin-Prozess antwortet nicht".into()))?.map_err(msg)
+                self.load_preset(next.chain[i].uid, PresetSource::File { name, data }).map_err(msg)
+            }
+            "loadFactoryPreset" => {
+                let i = index("index", len)?;
+                let entry = &next.chain[i];
+                let own = {
+                    let runtime = self.runtime.lock().expect("lock poisoned");
+                    runtime.slots.iter().find(|s| s.uid == entry.uid && s.info.loaded).map(|s| s.info.presets.len()).ok_or_else(|| msg("Plugin ist nicht geladen".into()))?
+                };
+                let files = self.preset_files(entry);
+                let n = index("preset", own + files.len())?;
+                let source = match n.checked_sub(own) {
+                    None => PresetSource::Factory(n),
+                    Some(f) => {
+                        let path = &files[f].1;
+                        let data = std::fs::metadata(path).ok().filter(|m| m.len() <= 6 << 20).and_then(|_| std::fs::read(path).ok()).ok_or_else(|| msg("Presetdatei nicht lesbar oder zu groß".into()))?;
+                        PresetSource::File { name: "factory.vstpreset".into(), data: STANDARD.encode(data) }
+                    }
+                };
+                self.load_preset(entry.uid, source).map_err(msg)
             }
             "rescan" => {
                 self.rescan();

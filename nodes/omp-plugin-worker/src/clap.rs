@@ -24,6 +24,7 @@ use clap_sys::version::CLAP_VERSION;
 use omp_plugin_ipc::proto::{Found, ParamInfo};
 use omp_plugin_ipc::{BLOCK, RATE};
 
+use crate::presets::{self, Preset};
 use crate::format::{Flags, MAX_PARAMS, MAX_STATE, Module, ParamEvent, Plugin};
 
 thread_local! {
@@ -74,7 +75,12 @@ impl Library {
 
 impl Module for Library {
     fn create(&self, id: &str, _channels: usize, flags: std::sync::Arc<Flags>) -> Result<(Box<dyn Plugin>, Found), String> {
-        Instance::create(self, id, flags).map(|(i, f)| (Box::new(i) as Box<dyn Plugin>, f))
+        let (mut instance, found) = Instance::create(self, id, flags)?;
+        // Die Suche lohnt nur, wenn das Plugin ein gefundenes Preset auch laden kann.
+        if instance.preset_load().is_some() {
+            instance.presets = unsafe { presets::discover((*self.entry).get_factory, id) };
+        }
+        Ok((Box::new(instance), found))
     }
 
     fn list(&self) -> Vec<Found> {
@@ -212,6 +218,7 @@ pub struct Instance {
     outputs: Ports,
     events: Vec<clap_event_param_value>,
     steady: i64,
+    presets: Vec<Preset>,
 }
 
 /// Puffer aller Ton-Ports; nur der Hauptport trägt Ton, die übrigen bekommen Stille bzw. werden verworfen.
@@ -280,6 +287,7 @@ impl Instance {
                 outputs: Ports::new(&[], 0),
                 events: Vec::with_capacity(256),
                 steady: 0,
+                presets: Vec::new(),
             };
             let ports = ext(CLAP_EXT_AUDIO_PORTS).cast::<clap_plugin_audio_ports>();
             let (ins, in_main) = port_layout(plugin, ports, true)?;
@@ -295,7 +303,27 @@ impl Instance {
     }
 }
 
+impl Instance {
+    fn preset_load(&self) -> Option<unsafe extern "C" fn(*const clap_plugin, u32, *const c_char, *const c_char) -> bool> {
+        unsafe {
+            let ext = (*self.plugin).get_extension.map_or(std::ptr::null(), |f| f(self.plugin, CLAP_EXT_PRESET_LOAD.as_ptr())).cast::<clap_plugin_preset_load>();
+            ext.as_ref().and_then(|e| e.from_location)
+        }
+    }
+}
+
 impl Plugin for Instance {
+    fn presets(&self) -> Vec<String> {
+        self.presets.iter().map(|p| p.name.clone()).collect()
+    }
+
+    fn select_preset(&mut self, index: usize) -> Result<(), String> {
+        let load = self.preset_load().ok_or("keine Werkspresets")?;
+        let p = self.presets.get(index).ok_or("Preset gibt es nicht")?;
+        let pointer = |s: &Option<CString>| s.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+        if unsafe { load(self.plugin, p.kind, pointer(&p.location), pointer(&p.load_key)) } { Ok(()) } else { Err("Preset vom Plugin abgelehnt".into()) }
+    }
+
     fn channels(&self) -> usize {
         self.channels
     }

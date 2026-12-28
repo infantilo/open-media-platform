@@ -6,6 +6,7 @@ mod chain;
 mod clap;
 mod format;
 mod lv2;
+mod presets;
 mod vst3host;
 
 use std::io::{BufRead, BufReader, Write};
@@ -179,6 +180,13 @@ fn handle(request: Request, chain: &Chain, channels: usize) -> Response {
                 (Ok(bytes), Ok(mut c)) => c.get_mut(slot).ok_or_else(|| "Platz gibt es nicht".to_string()).and_then(|s| s.import(&name, &bytes)).err().unwrap_or_default(),
                 (Err(e), _) => e,
                 _ => "Kette nicht erreichbar".into(),
+            };
+            Response { error, ..Default::default() }
+        }
+        Request::Preset { slot, index } => {
+            let error = match chain.lock() {
+                Ok(mut c) => c.get_mut(slot).ok_or_else(|| "Platz gibt es nicht".to_string()).and_then(|s| s.select_preset(index)).err().unwrap_or_default(),
+                Err(_) => "Kette nicht erreichbar".into(),
             };
             Response { error, ..Default::default() }
         }

@@ -9,6 +9,9 @@ use omp_plugin_ipc::proto::{Found, ParamInfo};
 /// Größter angenommener Zustand (der Orchestrator sichert bis 16 MiB je Rolle, Base64 eingeschlossen).
 pub const MAX_STATE: usize = 8 << 20;
 
+/// Höchstzahl angebotener Werkspresets je Plugin.
+pub const MAX_PRESETS: usize = 512;
+
 /// Höchstzahl angezeigter Parameter je Plugin.
 pub const MAX_PARAMS: usize = 2000;
 
@@ -53,6 +56,14 @@ pub trait Plugin: Send {
     /// Vom Nutzer hochgeladene Presetdatei.
     fn import(&mut self, name: &str, data: &[u8]) -> Result<(), String>;
     fn on_main_thread(&mut self) {}
+    /// Namen der Werkspresets (nach `create` fest).
+    fn presets(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// Werkspreset an der Stelle aus `presets` laden.
+    fn select_preset(&mut self, _index: usize) -> Result<(), String> {
+        Err("keine Werkspresets".into())
+    }
     /// Haupt-Thread: ein Wert steht an (Formate mit getrennter Steuerung ziehen ihre Anzeige nach).
     fn notify(&mut self, _event: ParamEvent) {}
 }

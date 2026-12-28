@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use omp_plugin_ipc::proto::{Found, ParamInfo};
 use omp_plugin_ipc::{BLOCK, RATE};
 
-use crate::format::{Flags, MAX_PARAMS, MAX_STATE, Module, ParamEvent, Plugin};
+use crate::format::{Flags, MAX_PARAMS, MAX_PRESETS, MAX_STATE, Module, ParamEvent, Plugin};
 
 const CORE: &str = "http://lv2plug.in/ns/lv2core#";
 const ATOM: &str = "http://lv2plug.in/ns/ext/atom#";
@@ -104,6 +104,9 @@ lilv! {
     nodes_free: fn(P);
     plugin_instantiate: fn(P, f64, *const *const Feature) -> *mut LilvInstance;
     instance_free: fn(*mut LilvInstance);
+    plugin_get_related: fn(P, Node) -> P;
+    world_load_resource: fn(P, Node) -> i32;
+    state_new_from_world: fn(P, *const UridMap, Node) -> P;
     state_new_from_instance: fn(P, *mut LilvInstance, *const UridMap, *const c_char, *const c_char, *const c_char, *const c_char, GetValue, P, u32, *const *const Feature) -> P;
     state_new_from_string: fn(P, *const UridMap, *const c_char) -> P;
     state_new_from_file: fn(P, *const UridMap, Node, *const c_char) -> P;
@@ -369,6 +372,34 @@ impl Module for Bundle {
     }
 }
 
+/// Presets, die der Ordner des Plugins mitbringt (`pset:Preset`), nach Namen sortiert.
+fn factory_presets(w: &World, plugin: P) -> Vec<(String, CString)> {
+    let mut out = Vec::new();
+    let (class, label) = (w.uri("http://lv2plug.in/ns/ext/presets#Preset"), w.uri("http://www.w3.org/2000/01/rdf-schema#label"));
+    unsafe {
+        let related = (w.l.plugin_get_related)(plugin, class);
+        if !related.is_null() {
+            let mut it = (w.l.nodes_begin)(related);
+            while !(w.l.nodes_is_end)(related, it) && out.len() < MAX_PRESETS {
+                let node = (w.l.nodes_get)(related, it);
+                (w.l.world_load_resource)(w.world, node);
+                let name = w.take((w.l.world_get)(w.world, node, label, std::ptr::null_mut()));
+                if let Ok(uri) = CString::new(w.text(node))
+                    && !name.is_empty()
+                {
+                    out.push((name, uri));
+                }
+                it = (w.l.nodes_next)(related, it);
+            }
+            (w.l.nodes_free)(related);
+        }
+        (w.l.node_free)(class);
+        (w.l.node_free)(label);
+    }
+    out.sort();
+    out
+}
+
 struct Control {
     info: ParamInfo,
     /// Beschriftete Werte.
@@ -403,6 +434,8 @@ pub struct Instance {
     atom_in: Vec<usize>,
     atom_out: Vec<usize>,
     controls: Vec<Control>,
+    /// (Name, URI) der Werkspresets aus dem Plugin-Ordner.
+    presets: Vec<(String, CString)>,
     /// Symbol → Port (für den Zustand).
     symbols: Vec<(CString, usize)>,
     latency_port: Option<usize>,
@@ -616,6 +649,7 @@ impl Instance {
             atom_in,
             atom_out,
             controls,
+            presets: factory_presets(&world, plugin),
             symbols,
             latency_port,
             latency: 0,
@@ -826,6 +860,21 @@ impl Plugin for Instance {
 
     fn flush(&mut self, pending: &[ParamEvent]) {
         self.apply(pending);
+    }
+
+    fn presets(&self) -> Vec<String> {
+        self.presets.iter().map(|p| p.0.clone()).collect()
+    }
+
+    fn select_preset(&mut self, index: usize) -> Result<(), String> {
+        let uri = self.presets.get(index).ok_or("Preset gibt es nicht")?.1.clone();
+        let state = unsafe {
+            let node = (self.world.l.new_uri)(self.world.world, uri.as_ptr());
+            let state = (self.world.l.state_new_from_world)(self.world.world, urid_map(), node);
+            (self.world.l.node_free)(node);
+            state
+        };
+        self.restore(state)
     }
 
     /// Presetdatei im LV2-Format (Turtle), wie sie andere Hosts beim Speichern anlegen.

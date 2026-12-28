@@ -107,7 +107,7 @@ impl Slot {
         let first = &self.instances[0].0;
         let latency = first.latency();
         self.params = first.param_infos();
-        self.info = SlotInfo { loaded: true, error: String::new(), name: found.name, version: found.version, latency, mode: mode.into(), params: self.params.clone() };
+        self.info = SlotInfo { loaded: true, error: String::new(), name: found.name, version: found.version, latency, mode: mode.into(), params: self.params.clone(), presets: first.presets() };
         self.delay = vec![std::iter::repeat_n(0.0, latency as usize).collect(); channels];
         self._library = Some(library);
         // Wünsche aus dem Laden selbst sind erfüllt; sonst lädt ein Plugin, das dabei seine Latenz meldet, endlos neu.
@@ -178,6 +178,21 @@ impl Slot {
         }
         for (instance, _) in &mut self.instances {
             instance.import(name, data)?;
+        }
+        self.pending.clear();
+        self.flags.dirty.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    /// Werkspreset in alle Instanzen laden; danach gilt der Platz als geändert.
+    pub fn select_preset(&mut self, index: usize) -> Result<(), String> {
+        if self.instances.is_empty() {
+            return Err("Plugin ist nicht geladen".into());
+        }
+        for (instance, _) in &mut self.instances {
+            instance.select_preset(index)?;
+            // Sofort anwenden, auch wenn gerade kein Ton läuft (sonst stünde der alte Zustand in der Sicherung).
+            instance.flush(&[]);
         }
         self.pending.clear();
         self.flags.dirty.store(true, Ordering::Release);

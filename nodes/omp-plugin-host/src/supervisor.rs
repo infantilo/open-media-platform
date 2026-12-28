@@ -25,8 +25,15 @@ pub enum Cmd {
     Bypass { uid: u64, on: bool },
     /// Nach wiederholten Abstürzen wieder zulassen.
     Release,
-    /// Presetdatei (Base64) in ein geladenes Plugin.
-    Import { uid: u64, name: String, data: String, reply: std::sync::mpsc::Sender<Result<(), String>> },
+    /// Preset in ein geladenes Plugin.
+    Preset { uid: u64, source: PresetSource, reply: std::sync::mpsc::Sender<Result<(), String>> },
+}
+
+pub enum PresetSource {
+    /// Presetdatei, Base64.
+    File { name: String, data: String },
+    /// Stelle in den Werkspresets des Plugins.
+    Factory(usize),
 }
 
 #[derive(Clone, Default)]
@@ -116,16 +123,22 @@ impl Supervisor {
                         }
                     }
                 }
-                Some(Cmd::Import { uid, name, data, reply }) => {
+                Some(Cmd::Preset { uid, source, reply }) => {
                     let result = match &mut active {
                         Some(a) => match a.uids.iter().position(|&u| u == uid) {
-                            Some(slot) => a.worker.request(&Request::Import { slot, name, data }, LOAD_TIMEOUT).and_then(|r| if r.error.is_empty() { Ok(()) } else { Err(r.error) }),
+                            Some(slot) => {
+                                let request = match source {
+                                    PresetSource::File { name, data } => Request::Import { slot, name, data },
+                                    PresetSource::Factory(index) => Request::Preset { slot, index },
+                                };
+                                a.worker.request(&request, LOAD_TIMEOUT).and_then(|r| if r.error.is_empty() { Ok(()) } else { Err(r.error) })
+                            }
                             None => Err("Plugin ist nicht geladen".into()),
                         },
                         None => Err("Plugin-Prozess läuft nicht".into()),
                     };
                     if result.is_ok() {
-                        // Die Datei ersetzt alle vorher eingestellten Werte.
+                        // Das Preset ersetzt alle vorher eingestellten Werte.
                         if let Some(e) = self.settings.lock().expect("lock poisoned").chain.iter_mut().find(|e| e.uid == uid) {
                             e.params.clear();
                             e.unsaved.clear();

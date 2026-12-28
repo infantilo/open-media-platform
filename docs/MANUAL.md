@@ -1588,7 +1588,9 @@ home folder do not work.
 
 **Panel:** search, choose and *Add plugin*; per plugin: order, *Bypass*,
 *Remove*, *Load preset file* and the parameter list (at most 120 rows, use the
-search). Presets store chain and settings. Both survive stopping and starting
+search). Plugins with **factory presets** show a selection list next to their
+name (VST3 also offers `.vstpreset` files from `~/.vst3/presets/<vendor>/<plugin>/`
+or `/usr/share/vst3/presets/…`). Presets store chain and settings. Both survive stopping and starting
 the workflow. **Preset files:** VST3 `.vstpreset`, the LV2 state file (`.ttl`)
 saved by another host, or the plugin’s own CLAP preset; up to 6 MiB, without
 referenced files.

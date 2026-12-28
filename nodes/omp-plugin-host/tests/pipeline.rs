@@ -231,6 +231,21 @@ fn latency_change_asks_for_a_restart_and_bypass_stops_a_faulty_plugin() {
 }
 
 #[test]
+fn factory_presets_are_listed_and_loaded() {
+    let (mut w, r) = start(2, vec![slot("omp.test.gain", &[]), slot("omp.test.delay", &[])]);
+    assert_eq!(r.slots[0].presets, ["Leise", "Neutral"]);
+    assert!(r.slots[1].presets.is_empty(), "ohne preset-load wird nichts angeboten");
+    let mut rig = Rig::new(2);
+    rig.proc.set_link(link(&w, &r));
+    assert!(w.request(&Request::Preset { slot: 0, index: 0 }, WAIT).unwrap().error.is_empty());
+    rig.run(12, |_| 0.1);
+    assert_eq!(rig.run(5, |_| 0.1), 0, "Preset „Leise“ = -20 dB");
+    let poll = w.request(&Request::Poll, WAIT).unwrap().poll;
+    assert!(poll[0].changed && poll[0].blob.is_some());
+    assert!(!w.request(&Request::Preset { slot: 0, index: 7 }, WAIT).unwrap().error.is_empty());
+}
+
+#[test]
 fn unknown_plugin_passes_through_with_reason() {
     let (w, r) = start(2, vec![slot("nope", &[]), SlotSpec::default()]);
     assert!(!r.slots[0].loaded && !r.slots[0].error.is_empty());
@@ -323,6 +338,44 @@ fn real_plugins_keep_every_channel_in_place() {
             eprintln!("{} {channels:2} Kanäle {:10} Latenz {:5} Pegel je Kanal (% von 1): {levels:?}", PathBuf::from(file).file_name().unwrap().to_string_lossy(), info.mode, info.latency);
             assert!(w.exited().is_none());
         }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// Werkspresets fremder Plugins: was nach der Wahl gesichert wird, muss in einem frischen Prozess dieselben Werte ergeben.
+/// Von Hand mit `OMP_REAL_PLUGINS` wie oben.
+#[test]
+#[ignore]
+fn real_factory_presets_survive_a_reload() {
+    let list = std::env::var("OMP_REAL_PLUGINS").expect("OMP_REAL_PLUGINS setzen");
+    let mut failed = Vec::new();
+    for item in list.split(';').filter(|s| !s.is_empty()) {
+        let (file, id) = item.split_once('|').expect("datei|id");
+        let name = PathBuf::from(file).file_name().unwrap().to_string_lossy().into_owned();
+        let dirs = [PathBuf::from(file).parent().unwrap().to_path_buf()];
+        let load = |state: Option<String>| {
+            let mut w = Worker::spawn(&launch(), &dirs, 2).unwrap();
+            let spec = SlotSpec { path: file.into(), id: id.into(), blob: state, ..Default::default() };
+            let r = w.request(&Request::Load { slots: vec![spec] }, WAIT).unwrap();
+            assert!(r.slots[0].loaded, "{name}: {}", r.slots[0].error);
+            (w, r)
+        };
+        let (mut w, r) = load(None);
+        let presets = r.slots[0].presets.clone();
+        let mut differs = 0;
+        for index in 0..presets.len().min(8) {
+            let answer = w.request(&Request::Preset { slot: 0, index }, WAIT).unwrap();
+            assert!(answer.error.is_empty(), "{name}: {}", answer.error);
+            let saved = w.request(&Request::Poll, WAIT).unwrap().poll.remove(0);
+            let (mut fresh, _) = load(saved.blob.clone());
+            let again = fresh.request(&Request::Poll, WAIT).unwrap().poll.remove(0);
+            let wrong: Vec<_> = saved.values.iter().filter(|(k, v)| again.values.get(k).is_none_or(|a| (a.0 - v.0).abs() > 1e-3)).map(|(k, v)| (*k, v.0, again.values.get(k).map(|a| a.0))).collect();
+            if !wrong.is_empty() {
+                differs += 1;
+                failed.push(format!("{name} „{}“ (Zustand: {}): {:?}", presets[index], saved.blob.is_some(), &wrong[..wrong.len().min(4)]));
+            }
+        }
+        eprintln!("{name}: {} Presets, abweichend nach Neuladen: {differs}", presets.len());
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }

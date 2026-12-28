@@ -9,6 +9,9 @@ use clap_sys::ext::audio_ports::{CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, 
 use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_plugin_latency};
 use clap_sys::ext::params::{CLAP_EXT_PARAMS, CLAP_PARAM_IS_STEPPED, clap_param_info, clap_plugin_params};
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_plugin_state};
+use clap_sys::ext::preset_load::{CLAP_EXT_PRESET_LOAD, clap_plugin_preset_load};
+use clap_sys::factory::preset_discovery::*;
+use clap_sys::universal_plugin_id::clap_universal_plugin_id;
 use clap_sys::factory::plugin_factory::{CLAP_PLUGIN_FACTORY_ID, clap_plugin_factory};
 use clap_sys::host::clap_host;
 use clap_sys::id::clap_id;
@@ -252,7 +255,63 @@ unsafe extern "C" fn load(p: *const clap_plugin, stream: *const clap_istream) ->
 }
 static STATE: clap_plugin_state = clap_plugin_state { save: Some(save), load: Some(load) };
 
-unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *const c_void {
+/// Werkspresets des Pegel-Plugins: Name und Ladeschlüssel (= Pegel in dB).
+const PRESETS: [(&CStr, &CStr); 2] = [(c"Leise", c"-20"), (c"Neutral", c"0")];
+
+unsafe extern "C" fn from_location(p: *const clap_plugin, kind: u32, _: *const c_char, key: *const c_char) -> bool {
+    if kind != CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN || key.is_null() {
+        return false;
+    }
+    let value = unsafe { CStr::from_ptr(key) }.to_str().ok().and_then(|k| k.parse().ok());
+    unsafe { value.map(|v| state(p).value = v).is_some() }
+}
+static PRESET_LOAD: clap_plugin_preset_load = clap_plugin_preset_load { from_location: Some(from_location) };
+
+unsafe extern "C" fn provider_init(p: *const clap_preset_discovery_provider) -> bool {
+    unsafe {
+        let indexer = &*(*p).provider_data.cast::<clap_preset_discovery_indexer>();
+        let location = clap_preset_discovery_location { flags: 1, name: c"Factory".as_ptr(), kind: CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, location: std::ptr::null() };
+        indexer.declare_location.is_some_and(|f| f(indexer, &location))
+    }
+}
+unsafe extern "C" fn provider_destroy(p: *const clap_preset_discovery_provider) {
+    unsafe { drop(Box::from_raw(p.cast_mut())) }
+}
+unsafe extern "C" fn provider_metadata(_: *const clap_preset_discovery_provider, _: u32, _: *const c_char, r: *const clap_preset_discovery_metadata_receiver) -> bool {
+    unsafe {
+        let r_ref = &*r;
+        let (Some(begin), Some(add)) = (r_ref.begin_preset, r_ref.add_plugin_id) else { return false };
+        for (name, key) in PRESETS {
+            begin(r, name.as_ptr(), key.as_ptr());
+            add(r, &clap_universal_plugin_id { abi: c"clap".as_ptr(), id: c"omp.test.gain".as_ptr() });
+        }
+        // Gehört einem anderen Plugin und darf nicht angeboten werden.
+        begin(r, c"Fremd".as_ptr(), c"1".as_ptr());
+        add(r, &clap_universal_plugin_id { abi: c"clap".as_ptr(), id: c"omp.test.delay".as_ptr() });
+    }
+    true
+}
+
+static PROVIDER: clap_preset_discovery_provider_descriptor = clap_preset_discovery_provider_descriptor { clap_version: CLAP_VERSION, id: c"omp.test.presets".as_ptr(), name: c"Test presets".as_ptr(), vendor: c"OMP".as_ptr() };
+unsafe extern "C" fn provider_count(_: *const clap_preset_discovery_factory) -> u32 {
+    1
+}
+unsafe extern "C" fn provider_descriptor(_: *const clap_preset_discovery_factory, index: u32) -> *const clap_preset_discovery_provider_descriptor {
+    if index == 0 { std::ptr::from_ref(&PROVIDER) } else { std::ptr::null() }
+}
+unsafe extern "C" fn provider_create(_: *const clap_preset_discovery_factory, indexer: *const clap_preset_discovery_indexer, _: *const c_char) -> *const clap_preset_discovery_provider {
+    Box::into_raw(Box::new(clap_preset_discovery_provider {
+        desc: &PROVIDER,
+        provider_data: indexer.cast_mut().cast(),
+        init: Some(provider_init),
+        destroy: Some(provider_destroy),
+        get_metadata: Some(provider_metadata),
+        get_extension: None,
+    }))
+}
+static DISCOVERY: clap_preset_discovery_factory = clap_preset_discovery_factory { count: Some(provider_count), get_descriptor: Some(provider_descriptor), create: Some(provider_create) };
+
+unsafe extern "C" fn extension(p: *const clap_plugin, id: *const c_char) -> *const c_void {
     let id = unsafe { CStr::from_ptr(id) };
     if id == CLAP_EXT_AUDIO_PORTS {
         std::ptr::from_ref(&PORTS).cast()
@@ -262,6 +321,8 @@ unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *con
         std::ptr::from_ref(&STATE).cast()
     } else if id == CLAP_EXT_LATENCY {
         std::ptr::from_ref(&LATENCY).cast()
+    } else if id == CLAP_EXT_PRESET_LOAD && unsafe { state(p).kind } == Kind::Gain {
+        std::ptr::from_ref(&PRESET_LOAD).cast()
     } else {
         std::ptr::null()
     }
@@ -299,7 +360,14 @@ unsafe extern "C" fn entry_init(_: *const c_char) -> bool {
 }
 unsafe extern "C" fn entry_deinit() {}
 unsafe extern "C" fn get_factory(id: *const c_char) -> *const c_void {
-    if unsafe { CStr::from_ptr(id) } == CLAP_PLUGIN_FACTORY_ID { std::ptr::from_ref(&FACTORY).cast() } else { std::ptr::null() }
+    let id = unsafe { CStr::from_ptr(id) };
+    if id == CLAP_PLUGIN_FACTORY_ID {
+        std::ptr::from_ref(&FACTORY).cast()
+    } else if id == CLAP_PRESET_DISCOVERY_FACTORY_ID {
+        std::ptr::from_ref(&DISCOVERY).cast()
+    } else {
+        std::ptr::null()
+    }
 }
 
 #[unsafe(no_mangle)]
