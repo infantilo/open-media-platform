@@ -391,6 +391,10 @@ fn asrun_take_refused(state: &mut AutomationState, item_id: &str, meta: &ItemMet
 /// bietet die (aufgelöste) Quelle an, und was ergibt die Audio-Absicht des Events?
 /// `None` für Items ohne Live-Quelle oder wenn die Quelle (noch) nicht bekannt ist.
 fn audio_view(state: &AutomationState, m: &ItemMeta) -> Option<Value> {
+    // Ton kommt von einem eigenen Sender (z. B. Programmton des Hauptkanals): was die Bildquelle anbietet, ist dann ohne Belang.
+    if !m.media_ref.audio_sender.is_empty() {
+        return None;
+    }
     let source = match &m.media {
         ItemMedia::Live { sender_id } => state.sources.iter().find(|s| &s.sender_id == sender_id),
         ItemMedia::LiveSelect { selector } => {
@@ -6174,6 +6178,12 @@ fn setup_audio_mixer(store: &AutomationStore) -> Result<String, String> {
         let id = read_channels()?.into_iter().find(|(_, e)| e.label == w.label).map(|(id, _)| id).ok_or_else(|| format!("Kanal „{}\u{201c} nach dem Anlegen nicht gefunden", w.label))?;
         client.invoke(&format!("channel.{id}.setSource"), serde_json::json!({"senderId": w.sender_id})).map_err(|e| e.to_string())?;
         client.invoke(&format!("channel.{id}.setFollow"), serde_json::json!({"targetNodeId": w.follow_node_id, "mode": "cut"})).map_err(|e| e.to_string())?;
+        // Nebenprogramme gehören nicht auf die Summe. Fremde Mischer ohne diese Methode bleiben, wie sie sind.
+        if !w.on_main
+            && let Err(e) = client.invoke(&format!("channel.{id}.setMainRoute"), serde_json::json!({"routed": false}))
+        {
+            eprintln!("omp-playout-automation: „{}\u{201c} liegt weiter auf der Summe: {e}", w.label);
+        }
         done += 1;
     }
     Ok(format!("Audiomischer: {done} Kanal/Kanäle angelegt, {repaired} neu verbunden, {} bereits vorhanden", existing.len()))

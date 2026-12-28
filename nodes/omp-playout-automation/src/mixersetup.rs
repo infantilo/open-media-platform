@@ -47,6 +47,14 @@ pub struct Wanted {
     pub sender_id: String,
     /// Node, dessen Bild den Kanal öffnet.
     pub follow_node_id: String,
+    /// Gehört der Kanal auf die Summe? Nur das Hauptprogramm: Hörfilm, Originalton, Dolby E oder 5.1 dazugemischt ergäben
+    /// Stimmengewirr und je Tonmischer rund 11 dB Überpegel.
+    pub on_main: bool,
+}
+
+/// Hauptprogramm unter den Gruppen: die mit der Rolle `pt`, sonst die erste.
+fn main_group(groups: &[Group]) -> usize {
+    groups.iter().position(|g| g.tags.iter().any(|t| norm(t) == "role.pt")).unwrap_or(0)
 }
 
 fn norm(tag: &str) -> String {
@@ -87,7 +95,7 @@ pub fn plan(groups: &[Group], players: &[Player], existing: &[Existing]) -> Vec<
     let mut taken_labels: Vec<String> = existing.iter().map(|e| e.label.clone()).collect();
     let mut out = Vec::new();
     for p in players {
-        for g in groups {
+        for (i, g) in groups.iter().enumerate() {
             // Maßgeblich sind die Rollen-Tags (`role:pt`); Eigenschaften wie `bitexact` tragen die Sender nicht.
             let all: Vec<String> = g.tags.iter().map(|t| norm(t)).collect();
             let roles: Vec<String> = all.iter().filter(|t| t.starts_with("role.")).cloned().collect();
@@ -100,7 +108,7 @@ pub fn plan(groups: &[Group], players: &[Player], existing: &[Existing]) -> Vec<
             }
             taken_sources.push(&s.id);
             taken_labels.push(label.clone());
-            out.push(Wanted { label, sender_id: s.id.clone(), follow_node_id: p.node_id.clone() });
+            out.push(Wanted { label, sender_id: s.id.clone(), follow_node_id: p.node_id.clone(), on_main: i == main_group(groups) });
         }
     }
     out
@@ -142,6 +150,12 @@ mod tests {
         let all = vec!["a".to_string(), "b".to_string()];
         assert_eq!(plan_video(&all, &["a".to_string()]), vec!["b".to_string()]);
         assert!(plan_video(&all, &all).is_empty());
+    }
+
+    #[test]
+    fn only_the_main_programme_goes_to_the_master() {
+        let got: Vec<(String, bool)> = plan(&groups(), &[player("A", "n1")], &[]).into_iter().map(|w| (w.label, w.on_main)).collect();
+        assert_eq!(got, vec![("A Stereo Programmton".into(), true), ("A Stereo Audiodescription".into(), false), ("A Stereo Originalton".into(), false)]);
     }
 
     #[test]

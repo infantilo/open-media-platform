@@ -46,6 +46,7 @@ ein Programm (Programmton, Hörfilm, Originalton, Dolby E, 5.1 …). Gruppen ohn
 | `addChannel` | Methode `{label}` | legt einen Kanal an; die ID vergibt der Mischer (die Automation findet ihn über den eindeutigen Namen wieder) |
 | `channel.<id>.setSource` | Methode `{senderId}` | Quelle des Kanals |
 | `channel.<id>.setFollow` | Methode `{targetNodeId, mode}` | „Audio folgt Video“: Kanal öffnet, wenn der Node `targetNodeId` im Programm des Bildmischers ist; `mode` = `off`, `cut` (hart) oder `crossfade` |
+| `channel.<id>.setMainRoute` | Methode `{routed}` (optional) | `false` nimmt den Kanal von der Summe; die Einrichtung tut das für alle Programme außer dem Programmton (`role:pt`) |
 | `setVideoContext` | Methode `{source, active, takeAt, giver}` | Quelle ist im Programm / nicht mehr; `takeAt` = TAI-Zeitpunkt in ns (sample-genau schalten), `giver` = Bildmischer-Node |
 | `setSourceContext` | Methode | semantische Zuordnung über Tags (optional) |
 
