@@ -207,13 +207,7 @@ class MixerApp {
     this.width = 0;
     this.ui = this.loadUi();
     this.lastSig = "";
-    this.build();
-    this.center = new CenterControl(this);
-    this.centerHost.append(this.center.root);
-    this.center.tabId = this.center.tabs.some((t) => t[0] === this.ui.centerTab) ? this.ui.centerTab : "in";
-    this.center.mount();
-    this.applyUiToToolbar();
-    this.layoutNow();
+    this.assemble();
     this.poll();
     this.loadNodes();
     this.timers = [setInterval(() => this.poll(), 700), setInterval(() => this.loadNodes(), 15000)];
@@ -222,6 +216,17 @@ class MixerApp {
     this.ro = new ResizeObserver(() => this.layoutNow());
     this.ro.observe(host);
     window.addEventListener("orientationchange", () => this.layoutNow());
+  }
+
+  /** Oberfläche aufbauen (das Touch-Pult ersetzt sie, s. `50-desk.js`). */
+  assemble() {
+    this.build();
+    this.center = new CenterControl(this);
+    this.centerHost.append(this.center.root);
+    this.center.tabId = this.center.tabs.some((t) => t[0] === this.ui.centerTab) ? this.ui.centerTab : "in";
+    this.center.mount();
+    this.applyUiToToolbar();
+    this.layoutNow();
   }
 
   destroy() {

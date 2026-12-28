@@ -1088,16 +1088,3 @@ class ConsoleApp extends MixerApp {
     if (!this.drawer.hidden) this.center.tickLive(now);
   }
 }
-
-class OmpAudioMixerPanel extends HTMLElement {
-  connectedCallback() {
-    this.app = new ConsoleApp(this, this.getAttribute("node-id"));
-  }
-  disconnectedCallback() {
-    this.app?.destroy();
-  }
-}
-
-if (!customElements.get("omp-audio-mixer-panel")) {
-  customElements.define("omp-audio-mixer-panel", OmpAudioMixerPanel);
-}

@@ -31,6 +31,8 @@ const BUNDLE: &str = concat!(
     include_str!("../ui/30-panel.js"),
     "\n",
     include_str!("../ui/40-console2.js"),
+    "\n",
+    include_str!("../ui/50-desk.js"),
 );
 
 pub fn route(method: &str, path: &str) -> Option<RawResponse> {
