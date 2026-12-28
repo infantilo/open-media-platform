@@ -2988,7 +2988,7 @@ chosen channel, channel strips below.
 ![Audio mixer Console 2: detail view of the chosen channel above the channel strips](screenshots/audiomischer-konsole2.png)
 
 - **At the top** the details of the chosen channel (click the name flag or ◀ ▶):
-  input (source, Ø, PFL, trim), dynamics (GATE/COMP with rotary knobs and
+  input (source, Ø, PFL, input gain with **Set level**), auto level, dynamics (GATE/COMP with rotary knobs and
   gain-reduction display), **EQ graph** (drag points: horizontal frequency,
   vertical gain, mouse wheel = Q; high-pass "H" is also draggable; below it fields
   for F/G/Q) as well as aux/N-1 sends (on/off, level) and program/group routing.
@@ -3104,6 +3104,37 @@ flat square keys without gloss or glow; operation and commands stay the same.
   (`load` with `hold`) so that first picture and first sound are exactly there. `somMs`/`eomMs`
   in `load` limit playback to start/end marks. Settings of the automation:
   `OMP_PLAYOUT_TAKE_LEAD_MS` (lead, default 300, 0 = off; below 250 ms the first picture of a freshly started source comes too late), `OMP_PLAYOUT_FRAMERATE` (frame rate of the switching grid as `30000/1001`, `29.97`, `59.94` or whole rate; default: format of the workflow, otherwise 25 — frame-accurate at NTSC rates).
+
+### Setting the level and auto level
+
+![Input with "Set level" and the Auto level column](screenshots/audiomischer-pegelautomatik.png)
+
+**Input gain** (INPUT area, −20 to +40 dB) evens out quiet or loud sources before EQ and dynamics. The fader is
+not affected. Earlier versions had a "trim" knob here that moved the fader.
+
+**Set level:** the person speaks normally, you tap **SET LEVEL 5 s**. The mixer measures and sets the input gain so
+that speech sits at −23 LUFS (or at the auto level target), but never beyond a peak of −6 dBFS.
+
+- If the channel is **on air**, nothing is changed: a proposal appears, which you set with **Apply**.
+- **Undo** restores the previous value.
+- Changing the input gain yourself during the measurement cancels it.
+- Without at least 2 s of speech there is no result (hum or room noise do not count).
+
+**Auto level** (own column, default **OFF**) slowly follows the loudness during the programme.
+
+| Preset | Range up / down | Speed raise / lower |
+|---|---|---|
+| Mic | 3 / 3 dB | 1 / 2 dB/s |
+| Phone | 9 / 12 dB | 2 / 4 dB/s |
+| External | 6 / 6 dB | 1 / 2 dB/s |
+
+**Target**, **max. +** and **max. −** can be changed one by one. Below them you see the current gain and the measured
+loudness. Auto level stands still while the channel is muted, the fader is down or "audio follows video" is closed,
+during speech pauses and with **HOLD**. In an active AutoMix group it moves ±3 dB at most. It adds no delay; AutoMix
+and ducking still decide on the unregulated level. It is not suited for music or finished items, and should not run
+on top of a player's loudness normalizer.
+
+All values are stored with the mixer. Scenes that include processing contain auto level, but never the input gain.
 
 ## 10b. Phone camera (WebRTC gateway)
 

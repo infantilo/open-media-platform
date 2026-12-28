@@ -3145,7 +3145,7 @@ gewählten Kanals, darunter die Kanalzüge.
 ![Audiomischer Konsole 2: Detailansicht des gewählten Kanals über den Kanalzügen](screenshots/audiomischer-konsole2.png)
 
 - **Oben** die Details des gewählten Kanals (Namensfahne anklicken oder ◀ ▶):
-  Input (Quelle, Ø, PFL, Trim), Dynamik (GATE/COMP mit Drehreglern und
+  Input (Quelle, Ø, PFL, Eingangsverstärkung mit **Einpegeln**), Pegelautomatik, Dynamik (GATE/COMP mit Drehreglern und
   Gain-Reduction-Anzeige), **EQ-Graph** (Punkte ziehen: waagerecht Frequenz,
   senkrecht Gain, Mausrad = Güte; Hochpass „H“ ebenfalls ziehbar; darunter Felder
   für F/G/Q) sowie Aux/N-1-Sends (Ein/Aus, Pegel) und Programm-/Gruppen-Routing.
@@ -3264,6 +3264,40 @@ flache, eckige Tasten ohne Glanz und Leuchtschein; Bedienung und Kommandos bleib
   (`load` mit `hold`) so frei, dass erstes Bild und erster Ton exakt dort anliegen. `somMs`/`eomMs`
   im `load` begrenzen die Wiedergabe auf Start-/Endmarke. Einstellungen der Automation:
   `OMP_PLAYOUT_TAKE_LEAD_MS` (Vorlauf, Standard 300, 0 = aus; unter 250 ms kommt das erste Bild einer frisch gestarteten Quelle zu spät), `OMP_PLAYOUT_FRAMERATE` (Bildrate des Schaltrasters als `30000/1001`, `29.97`, `59.94` oder ganze Rate; Standard: Format des Workflows, sonst 25 — bei NTSC-Raten bildgenau).
+
+### Einpegeln und Pegelautomatik
+
+![Eingang mit „Einpegeln“ und die Spalte Pegelautomatik](screenshots/audiomischer-pegelautomatik.png)
+
+**Eingang** (INPUT-Bereich, −20 bis +40 dB) gleicht leise oder laute Quellen aus, bevor EQ und Dynamik wirken.
+Der Fader bleibt davon unberührt. Frühere Versionen hatten hier den Regler „Trim“, der den Fader bewegte.
+
+**Einpegeln:** Die Person spricht normal, du tippst **EINPEGELN 5 s**. Der Mischer misst und stellt den Eingang so
+ein, dass die Sprache bei −23 LUFS liegt (bzw. beim Ziel der Pegelautomatik), höchstens aber bis zu einer Spitze von
+−6 dBFS.
+
+- Ist der Kanal **auf Sendung**, wird nichts verstellt: Es erscheint ein Vorschlag, den du mit **Übernehmen** setzt.
+- **Rückgängig** stellt den vorherigen Wert wieder her.
+- Verstellst du den Eingang während der Messung selbst, bricht sie ab.
+- Ohne mindestens 2 s Sprache gibt es kein Ergebnis (Brummen oder Raumgeräusch zählen nicht).
+
+**Pegelautomatik** (eigene Spalte, Standard **AUS**) führt die Lautheit während der Sendung langsam nach.
+
+| Vorlage | Hub nach oben / unten | Tempo anheben / absenken |
+|---|---|---|
+| Mikrofon | 3 / 3 dB | 1 / 2 dB/s |
+| Telefon | 9 / 12 dB | 2 / 4 dB/s |
+| Fremd | 6 / 6 dB | 1 / 2 dB/s |
+
+**Ziel**, **max. +** und **max. −** lassen sich einzeln verstellen. Darunter stehen die aktuelle Verstärkung und die
+gemessene Lautheit. Die Automatik bleibt stehen, solange der Kanal stumm, der Fader zu oder „Ton folgt Bild“
+geschlossen ist, in Sprechpausen und mit **HALTEN**. Nimmt der Kanal an einer aktiven AutoMix-Gruppe teil, regelt sie
+höchstens ±3 dB. Sie wirkt ohne zusätzliche Verzögerung; Automix und Ducking entscheiden weiter nach dem ungeregelten
+Pegel. Für Musik und fertig abgemischte Beiträge ist sie nicht geeignet, und sie sollte nicht zusätzlich zum
+Lautheits-Normalizer eines Players laufen.
+
+Alle Werte werden mit dem Mischer gespeichert. Szenen mit Bearbeitung enthalten die Pegelautomatik, die
+Eingangsverstärkung aber nie.
 
 ## 10b. Handy-Kamera (WebRTC-Gateway)
 

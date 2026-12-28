@@ -8,8 +8,8 @@
 
 const T2 = (() => {
   const D = {
-    de: { clr: "CLR SOLO", more: "Mehr…", compact: "Kompakt", tipCompact: "Kompakte Ansicht: nur Kanalzüge, Details über „Mehr…“", outs: "Ausgänge", afv: "AFV", glob: "Global", addCh: "+ Kanal", scene: "● Szene", noScene: "Keine Szenen", filters: "FILTER", input: "INPUT", dyn: "DYNAMIK", routing: "ROUTING", aux: "AUX / N-1", noCh: "Kein Kanal gewählt", master: "MASTER", trim: "EINGANG", noMain: "Programm", phase: "Ø", lock: "gesperrt", pre: "PRE", post: "POST", none: "— keine —", curves: "Kurven", tipCurves: "EQ- und Dynamikkurve im Kanalzug ein-/ausblenden", tipAfvOn: "Ton folgt Bild ist aktiv – antippen zum Ausschalten", tipAfvOff: "Ton folgt Bild ist aus – antippen zum Einschalten", tipMore: "Weitere Kanaleinstellungen (Delay, Pan, AutoMix, Ducking, Automation)", eqHint: "Punkte ziehen: waagerecht Frequenz, senkrecht Gain · Mausrad: Güte (Q)", gr: "GR" },
-    en: { clr: "CLR SOLO", more: "More…", compact: "Compact", tipCompact: "Compact view: channel strips only, details via “More…”", outs: "Outputs", afv: "AFV", glob: "Global", addCh: "+ Channel", scene: "● Scene", noScene: "No scenes", filters: "FILTERS", input: "INPUT", dyn: "DYNAMICS", routing: "ROUTING", aux: "AUX / N-1", noCh: "No channel selected", master: "MASTER", trim: "IN GAIN", noMain: "Programme", phase: "Ø", lock: "locked", pre: "PRE", post: "POST", none: "— none —", curves: "Curves", tipCurves: "Show/hide EQ and dynamics curves in the channel strips", tipAfvOn: "Audio follows video is active – tap to switch off", tipAfvOff: "Audio follows video is off – tap to switch on", tipMore: "More channel settings (delay, pan, automix, ducking, automation)", eqHint: "Drag points: horizontal = frequency, vertical = gain · wheel: Q", gr: "GR" },
+    de: { clr: "CLR SOLO", more: "Mehr…", compact: "Kompakt", tipCompact: "Kompakte Ansicht: nur Kanalzüge, Details über „Mehr…“", outs: "Ausgänge", afv: "AFV", glob: "Global", addCh: "+ Kanal", scene: "● Szene", noScene: "Keine Szenen", filters: "FILTER", input: "INPUT", dyn: "DYNAMIK", routing: "ROUTING", aux: "AUX / N-1", noCh: "Kein Kanal gewählt", master: "MASTER", trim: "EINGANG", noMain: "Programm", agGo: "EINPEGELN 5 s", agIdle: "Sprechprobe messen und Eingang einstellen", agMeasuring: "Messe … noch {s} s", agProposed: "Vorschlag {db} dB (Kanal ist auf Sendung)", agApplied: "Eingang {db} dB gesetzt", agSpeech: "Zu wenig Sprache gemessen", agManual: "Abgebrochen: von Hand verstellt", agApply: "Übernehmen", agUndo: "Rückgängig", agCancel: "Abbrechen", lev: "PEGELAUTOMATIK", levOff: "AUS", levMic: "MIKROFON", levTel: "TELEFON", levExt: "FREMD", levHold: "HALTEN", levTarget: "Ziel", levBoost: "max. +", levCut: "max. −", levNow: "{g} dB · {l} LUFS", levTip: "Führt die Lautheit langsam zum Ziel. Für Musik und fertige Beiträge ungeeignet; nicht zusätzlich zum Normalizer eines Players verwenden.", phase: "Ø", lock: "gesperrt", pre: "PRE", post: "POST", none: "— keine —", curves: "Kurven", tipCurves: "EQ- und Dynamikkurve im Kanalzug ein-/ausblenden", tipAfvOn: "Ton folgt Bild ist aktiv – antippen zum Ausschalten", tipAfvOff: "Ton folgt Bild ist aus – antippen zum Einschalten", tipMore: "Weitere Kanaleinstellungen (Delay, Pan, AutoMix, Ducking, Automation)", eqHint: "Punkte ziehen: waagerecht Frequenz, senkrecht Gain · Mausrad: Güte (Q)", gr: "GR" },
+    en: { clr: "CLR SOLO", more: "More…", compact: "Compact", tipCompact: "Compact view: channel strips only, details via “More…”", outs: "Outputs", afv: "AFV", glob: "Global", addCh: "+ Channel", scene: "● Scene", noScene: "No scenes", filters: "FILTERS", input: "INPUT", dyn: "DYNAMICS", routing: "ROUTING", aux: "AUX / N-1", noCh: "No channel selected", master: "MASTER", trim: "IN GAIN", noMain: "Programme", agGo: "SET LEVEL 5 s", agIdle: "Measure a voice check and set the input gain", agMeasuring: "Measuring … {s} s left", agProposed: "Proposal {db} dB (channel is on air)", agApplied: "Input set to {db} dB", agSpeech: "Not enough speech measured", agManual: "Cancelled: changed by hand", agApply: "Apply", agUndo: "Undo", agCancel: "Cancel", lev: "AUTO LEVEL", levOff: "OFF", levMic: "MIC", levTel: "PHONE", levExt: "EXTERNAL", levHold: "HOLD", levTarget: "Target", levBoost: "max. +", levCut: "max. −", levNow: "{g} dB · {l} LUFS", levTip: "Slowly steers loudness to the target. Not suited for music or finished items; do not combine with a player's normalizer.", phase: "Ø", lock: "locked", pre: "PRE", post: "POST", none: "— none —", curves: "Curves", tipCurves: "Show/hide EQ and dynamics curves in the channel strips", tipAfvOn: "Audio follows video is active – tap to switch off", tipAfvOff: "Audio follows video is off – tap to switch on", tipMore: "More channel settings (delay, pan, automix, ducking, automation)", eqHint: "Drag points: horizontal = frequency, vertical = gain · wheel: Q", gr: "GR" },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
   return (k) => D[lang][k] ?? D.de[k] ?? k;
@@ -36,6 +36,11 @@ const CSS2 = `
 .c2-nav{width:22px;height:30px;border:0;background:transparent;color:#d9c79a}
 .c2-btn{min-width:48px;padding:0 9px;border:1px solid var(--line2);border-radius:0;background:#303030;color:var(--txt);text-transform:uppercase;letter-spacing:.04em;font-size:10px}
 .c2-btn:hover{background:#383838}
+.c2-ag,.c2-lev{display:flex;flex-direction:column;gap:4px;min-width:0}
+.c2-ag-st{display:block;min-height:2.6em;line-height:1.3em;font-size:11px;color:var(--text-dim,#9aa3ad);text-align:center;font-variant-numeric:tabular-nums}
+.c2-lev-now{min-height:1.3em}
+.c2-lev-kinds{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.c2-ag .c2-tgl,.c2-lev .c2-tgl{flex:1}
 .c2-btn[aria-pressed=true]{background:#249dac;color:#001a1f;border-color:#46e6f6}
 .c2-btn.warn[aria-pressed=true]{background:#e1870e;color:#2a1500;border-color:#ffc060}
 .c2-scenes{display:flex;gap:2px;align-items:stretch;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
@@ -45,7 +50,7 @@ const CSS2 = `
 .c2-lim{display:flex;align-items:center;gap:4px;padding:0 6px;border:1px solid var(--line);border-radius:0;background:#0d0d0d}
 .c2-clock{font:600 14px/1 var(--mono);color:#e8e8e8;padding:0 8px;align-self:center;min-width:76px;text-align:right}
 /* Detail */
-.c2-detail{display:grid;grid-template-columns:140px minmax(250px,1.4fr) minmax(300px,2.4fr) minmax(190px,1fr) minmax(170px,.9fr);overflow-x:auto;gap:4px;padding:4px 6px;background:#0c0c0c;border-bottom:1px solid #000;flex:0 1 auto;height:clamp(222px,37vh,292px);min-height:0;grid-template-rows:minmax(0,1fr)}
+.c2-detail{display:grid;grid-template-columns:140px minmax(250px,1.4fr) 196px minmax(300px,2.4fr) minmax(190px,1fr) minmax(170px,.9fr);overflow-x:auto;gap:4px;padding:4px 6px;background:#0c0c0c;border-bottom:1px solid #000;flex:0 1 auto;height:clamp(222px,37vh,292px);min-height:0;grid-template-rows:minmax(0,1fr)}
 .c2-det-empty{grid-column:1/-1;display:flex;align-items:center;justify-content:center;color:var(--dim)}
 .c2-sec{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:0;padding:6px 6px 6px 22px;min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
 .c2-sec>.vl{position:absolute;left:1px;top:0;bottom:0;width:18px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);font-weight:700;letter-spacing:.14em;color:#9aa3ad;font-size:10px;border-right:1px solid var(--line)}
@@ -594,7 +599,8 @@ class ConsoleApp extends MixerApp {
     const inSec = this.section(T2("input"),
       src,
       h("div", { class: "c2-row" }, this.tgl(T2("phase"), "", (ch) => ch.proc.phaseInvert, (ch, v) => { ch.proc.phaseInvert = v; this.sendCh(ch.id, "setPhase", { invert: v }); }, T("am2.5a8536")), this.tgl("PFL", "solo", (ch) => ch.pfl, (ch) => this.togglePfl(ch.id), T("am1.47a7ad"))),
-      h("div", { class: "c2-row", style: "justify-content:center" }, trim.root));
+      h("div", { class: "c2-row", style: "justify-content:center" }, trim.root),
+      this.buildAutoGain());
 
     // DYNAMIK
     const sendGate = (ch) => this.sendCh(ch.id, "setGate", { enabled: ch.proc.gateEnabled, thresholdDb: ch.proc.gateThreshold, rangeDb: ch.proc.gateRange, ratio: ch.proc.gateRatio, attackMs: ch.proc.gateAttack, holdMs: ch.proc.gateHold, releaseMs: ch.proc.gateRelease, hysteresisDb: ch.proc.gateHysteresis }, "gate");
@@ -618,8 +624,60 @@ class ConsoleApp extends MixerApp {
     this.bind(() => this.renderRoutes());
 
     this.detailEmpty = h("div", { class: "c2-det-empty", text: T2("noCh") });
-    this.detailParts = [inSec, dynSec, eqSec, auxSec, rtSec];
+    const levSec = this.section(T2("lev"), this.buildLeveler(pk));
+    this.detailParts = [inSec, dynSec, levSec, eqSec, auxSec, rtSec];
     this.detail.replaceChildren(this.detailEmpty, ...this.detailParts);
+  }
+
+  // Einpegeln: Statuszeile und Tasten haben feste Plätze, nichts verschiebt sich.
+  buildAutoGain() {
+    const status = h("span", { class: "c2-ag-st", "aria-live": "polite" });
+    const go = h("button", { class: "c2-tgl", type: "button", text: T2("agGo") });
+    const act = h("button", { class: "c2-tgl", type: "button", text: T2("agApply") });
+    const call = (method) => { const ch = this.cur(); if (ch) this.sendCh(ch.id, method, {}, "autoGain").then(() => this.pollSoon()); };
+    go.addEventListener("click", () => call(this.cur()?.autoGain?.state === "measuring" ? "cancelAutoGain" : "startAutoGain"));
+    act.addEventListener("click", () => call(this.cur()?.autoGain?.state === "proposed" ? "applyAutoGain" : "undoAutoGain"));
+    this.bind(() => {
+      const a = this.cur()?.autoGain || { state: "idle" };
+      const db = a.proposalDb === undefined ? "" : fmtSigned(a.proposalDb);
+      const texts = { idle: T2("agIdle"), measuring: T2("agMeasuring").replace("{s}", a.remainingS), proposed: T2("agProposed").replace("{db}", db), applied: T2("agApplied").replace("{db}", db), failed: a.reason === "manual" ? T2("agManual") : T2("agSpeech") };
+      status.textContent = texts[a.state] || "";
+      status.dataset.state = a.state;
+      go.textContent = a.state === "measuring" ? T2("agCancel") : T2("agGo");
+      act.textContent = a.state === "applied" ? T2("agUndo") : T2("agApply");
+      act.style.visibility = a.state === "proposed" || a.state === "applied" ? "visible" : "hidden";
+    });
+    return h("div", { class: "c2-ag" }, h("div", { class: "c2-row" }, go, act), status);
+  }
+
+  buildLeveler(pk) {
+    // Vorlagen: höchster Hub nach oben/unten und Geschwindigkeit je Quellenart.
+    const kinds = [["off", "levOff"], ["mic", "levMic", 3, 3, 1], ["tel", "levTel", 9, 12, 2], ["ext", "levExt", 6, 6, 1]];
+    const send = (ch) => this.sendCh(ch.id, "setLeveler", { enabled: ch.proc.levelerEnabled, targetLufs: ch.proc.levelerTarget, maxBoostDb: ch.proc.levelerMaxBoost, maxCutDb: ch.proc.levelerMaxCut, riseDbPerS: ch.proc.levelerRise, fallDbPerS: ch.proc.levelerFall, gateLufs: ch.proc.levelerGate }, "leveler");
+    const buttons = kinds.map(([, label, boost, cut, rate]) => h("button", { class: "c2-tgl", type: "button", text: T2(label), "aria-pressed": "false", onclick: () => {
+      const ch = this.cur();
+      if (!ch) return;
+      Object.assign(ch.proc, boost === undefined ? { levelerEnabled: false } : { levelerEnabled: true, levelerMaxBoost: boost, levelerMaxCut: cut, levelerRise: rate, levelerFall: rate * 2 });
+      send(ch);
+      this.refreshDetail();
+    } }));
+    this.bind(() => {
+      const p = this.cur()?.proc;
+      if (!p) return;
+      kinds.forEach(([, , boost, cut, rate], i) => buttons[i].setAttribute("aria-pressed", String(boost === undefined ? !p.levelerEnabled : p.levelerEnabled && p.levelerMaxBoost === boost && p.levelerMaxCut === cut && p.levelerRise === rate)));
+    });
+    const now = h("span", { class: "c2-ag-st c2-lev-now" });
+    this.live2(() => {
+      const ch = this.cur();
+      const l = ch && this.live.get(ch.id);
+      const text = ch?.proc.levelerEnabled && l ? T2("levNow").replace("{g}", fmtSigned(l.levGr || 0)).replace("{l}", l.lufsS > -100 ? fmtSigned(l.lufsS, 0) : "–") : "";
+      if (now.textContent !== text) now.textContent = text;
+    });
+    return h("div", { class: "c2-lev", title: T2("levTip") },
+      h("div", { class: "c2-lev-kinds" }, ...buttons),
+      h("div", { class: "c2-knobs" }, pk(T2("levTarget"), "levelerTarget", -36, -14, 1, -23, "", send).root, pk(T2("levBoost"), "levelerMaxBoost", 0, 15, 1, 3, "dB", send).root, pk(T2("levCut"), "levelerMaxCut", 0, 20, 1, 6, "dB", send).root,
+        this.tgl(T2("levHold"), "", (ch) => ch.proc.levelerHold, (ch, v) => { ch.proc.levelerHold = v; this.sendCh(ch.id, "setLevelerHold", { hold: v }); })),
+      now);
   }
 
   buildEq() {

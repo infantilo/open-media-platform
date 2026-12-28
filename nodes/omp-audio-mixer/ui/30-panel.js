@@ -435,7 +435,7 @@ class MixerApp {
       if (m.type === "dsp") {
         if (m.channelId == null) { this.masterLive.gr = m.compGr; return; }
         const l = this.live.get(m.channelId) || { rms: 0, peak: 0 };
-        Object.assign(l, { compGr: m.compGr, gateGr: m.gateGr, autoDb: m.autoDb, duckDb: m.duckDb, onAir: m.onAir, afv: m.afv, dspAt: performance.now() });
+        Object.assign(l, { compGr: m.compGr, gateGr: m.gateGr, autoDb: m.autoDb, duckDb: m.duckDb, onAir: m.onAir, afv: m.afv, levGr: m.levGr, lufsS: m.lufsS, dspAt: performance.now() });
         this.live.set(m.channelId, l);
         return;
       }
