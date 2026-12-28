@@ -530,6 +530,8 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// Administratoren. Der allgemeine Node-Proxy kennt den Pfad nicht.
 	mux.HandleFunc("GET /api/v1/nodes/{id}/plugin-approvals", g.requireVerbGlobal(authz.VerbAdmin, handleNodeProxy(nodes, nodeClient, "/approvals", nodeLogs)))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/plugin-approvals", g.requireVerbGlobal(authz.VerbAdmin, handleNodeProxy(nodes, nodeClient, "/approvals", nodeLogs)))
+	// Freigaben der Anbindung eines externen Tonpults (Kapitel 143): Fernbedienung, Szenen, Logik — Konfigurationsrecht am Node.
+	mux.HandleFunc("POST /api/v1/nodes/{id}/console-access", g.requireVerbOnNode(authz.VerbConfigure, handleNodeProxy(nodes, nodeClient, "/access", nodeLogs)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/plugins", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/plugins", nodeLogs)))
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/plugins/{name}", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/plugins/{name}", nodeLogs)))
 	// Gefensterte Timeline-Anfrage (C20, ARCHITECTURE.md §24.5) — view-

@@ -27,10 +27,6 @@ pub fn subscribe(id: u64, path: &str) -> String {
     json!({"msgID": id, "method": "subscribe", "path": path}).to_string()
 }
 
-pub fn unsubscribe(id: u64, path: &str) -> String {
-    json!({"msgID": id, "method": "unsubscribe", "path": path}).to_string()
-}
-
 pub fn rpc(id: u64, method: &str, params: Value) -> String {
     json!({"msgID": id, "method": "rpc", "payload": {"method": method, "params": params}}).to_string()
 }

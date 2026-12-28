@@ -813,5 +813,24 @@
     "description": "Replay aus den laufenden Aufnahmen eines zeitadressierten Medienspeichers (TAMS, API 8.2): mehrere Kameras, In-/Out-Marken oder „letzte N Sekunden“, Ereignisliste mit Nachtrimmen, Wiedergabe vorwärts und rückwärts mit 0 bis 200 % Tempo (Zeitlupe, Standbild), bildweiser Jog, mehrere Ereignisse nacheinander. Die Ausgänge bestehen dauerhaft (Schwarz bzw. letztes Bild). Ton nur bei 100 %; Zeitlupe wiederholt Bilder (keine Zwischenbildberechnung). Je Kamera muss eine Aufnahme (TAMS Recording) laufen. Mit Bedienfeld und Tastatur.",
     "i18n": {"en": {"label": "Replay", "description": "Replay from running recordings in a time-addressable media store (TAMS, API 8.2): several cameras, in/out marks or \"last N seconds\", event list with trimming, forward and reverse playback at 0 to 200 % speed (slow motion, freeze), frame-accurate jog, several events in sequence. The outputs exist permanently (black or last picture). Audio at 100 % only; slow motion repeats frames (no interpolation). Each camera needs a running recording (TAMS Recording). With control panel and keyboard.", "expectedResources": "moderate during playback (decoding)"}},
     "expectedResources": "moderat während der Wiedergabe (Dekodieren)"
+  },
+  {
+    "type": "omp-console-link",
+    "label": "Externes Tonpult",
+    "runner": "process",
+    "command": [
+      "../nodes/target/release/omp-console-link"
+    ],
+    "env": {},
+    "mediaKind": "audio",
+    "description": "Bindet ein externes Tonpult bzw. einen Audio-DSP-Core mit JSON-Parameterbaum über WebSocket (/api/ws) an: Fader, Ein/Aus, PFL, „auf Sendung“, Szenen und Logik-Ausgänge. Der Node überträgt keinen Ton (dafür die AES67-Gateways). Standard ist „Nur lesen“; Schreiben, Szenen und Logik werden einzeln freigegeben, beim Start wird nie geschrieben, die Hand am Pult gewinnt. Studio-Logik, MIDI-Pult und Stream Deck arbeiten damit wie mit dem Audiomischer. Token nur als Datei (OMP_CONSOLE_LINK_TOKEN_FILE), Haus-CA über OMP_CONSOLE_LINK_CA_FILE; OMP_CONSOLE_LINK_SIM=1 startet einen Simulator. Bisher nur gegen den Simulator geprüft, an keinem Gerät. Vertrag: docs/contracts/CONTRACT-CONSOLE-LINK.md.",
+    "i18n": {
+      "en": {
+        "label": "External audio console",
+        "description": "Connects an external audio console or audio DSP core with a JSON parameter tree over WebSocket (/api/ws): faders, on/off, PFL, on air, scenes and logic outputs. The node carries no audio (use the AES67 gateways). Read only by default; writing, scenes and logic are enabled separately, nothing is ever written on start, the hand on the console wins. Studio logic, MIDI surface and Stream Deck work with it like with the audio mixer. Token only as a file (OMP_CONSOLE_LINK_TOKEN_FILE), house CA via OMP_CONSOLE_LINK_CA_FILE; OMP_CONSOLE_LINK_SIM=1 starts a simulator. So far tested against the simulator only, not against a device. Contract: docs/contracts/CONTRACT-CONSOLE-LINK.md.",
+        "expectedResources": "very low"
+      }
+    },
+    "expectedResources": "sehr gering"
   }
 ]

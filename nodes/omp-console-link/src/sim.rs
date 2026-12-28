@@ -73,6 +73,7 @@ fn device() -> Tree {
 
 pub const SNAPSHOTS: [(&str, &str); 2] = [("default", "Default"), ("7d0c6f2e-0000-4000-8000-000000000001", "Magazin")];
 
+#[cfg_attr(not(test), allow(dead_code))] // Eingriffe in den Simulator nutzen nur die Tests
 impl Sim {
     pub fn start(addr: &str, faults: Faults) -> std::io::Result<Sim> {
         let state = Arc::new(Mutex::new(State { tree: device(), faults, sockets: Vec::new(), next_id: 0, writes: Vec::new() }));
@@ -83,6 +84,25 @@ impl Sim {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().expect("lock poisoned")
+    }
+
+    /// Für den Simulatorbetrieb des Nodes: Pegel bewegen sich, ein Mikrofon ist offen.
+    pub fn demo(&self) {
+        for (path, value) in [("on", json!(true)), ("fader", json!(0.0)), ("_faderstart", json!(true))] {
+            self.hand(&format!("/audio/mixers/0/faders/0/{path}"), value);
+        }
+        let sim = self.clone();
+        std::thread::spawn(move || {
+            let mut t = 0.0f64;
+            loop {
+                std::thread::sleep(Duration::from_millis(200));
+                t += 0.2;
+                for i in 0..FADERS {
+                    let db = -24.0 + 10.0 * (t * (1.3 + i as f64 * 0.21)).sin();
+                    sim.hand(&format!("/audio/mixers/0/faders/{i}/meter/_input"), json!([(db * 10.0).round() / 10.0]));
+                }
+            }
+        });
     }
 
     /// Bedienung „am Pult“.
@@ -260,7 +280,12 @@ fn serve(shared: &Arc<Mutex<State>>, stream: TcpStream) {
             if busy() {
                 return vec![json!({"success": false, "error": {"code": protocol::CODE_TOO_MANY_CONNECTIONS, "message": "max number of connections reached"}}).to_string()];
             }
-            handle(&mut shared.lock().expect("lock poisoned"), &mut session.lock().expect("lock poisoned"), text)
+            let mut state = shared.lock().expect("lock poisoned");
+            let mut session = session.lock().expect("lock poisoned");
+            // Wie am Gerät: eine Bewegung am Pult geht hinaus, bevor der nächste Befehl wirkt.
+            let mut out: Vec<String> = updates(&state, &mut session).into_iter().collect();
+            out.extend(handle(&mut state, &mut session, text));
+            out
         },
         || {
             let state = shared.lock().expect("lock poisoned");
