@@ -832,5 +832,26 @@
       }
     },
     "expectedResources": "sehr gering"
+  },
+  {
+    "type": "omp-console-link-sim",
+    "label": "Externes Tonpult (Simulator)",
+    "runner": "process",
+    "command": [
+      "../nodes/target/release/omp-console-link"
+    ],
+    "env": {
+      "OMP_CONSOLE_LINK_SIM": "1"
+    },
+    "mediaKind": "audio",
+    "description": "Wie „Externes Tonpult“, aber mit eingebautem Simulator statt eines Geräts: acht Fader mit bewegten Pegeln, zwei Szenen, zwei Logik-Einträge. Zum Ansehen, Üben und Verbinden mit Studio-Logik, MIDI-Pult oder Stream Deck. Die Adresse ist fest. Kein Ton.",
+    "i18n": {
+      "en": {
+        "label": "External audio console (simulator)",
+        "description": "Like “External audio console”, but with a built-in simulator instead of a device: eight faders with moving levels, two scenes, two logic entries. For looking around, training and wiring up studio logic, MIDI surface or Stream Deck. The address is fixed. No audio.",
+        "expectedResources": "very low"
+      }
+    },
+    "expectedResources": "sehr gering"
   }
 ]

@@ -3331,6 +3331,9 @@ WebSocket. Er spiegelt Fader, Ein/Aus, PFL, „auf Sendung“, Szenen und Logik-
 je eine Rolle „AES67 Gateway“). **Stand: nur gegen den Simulator geprüft, noch an keinem Gerät.** Vor dem Einsatz im
 Sendebetrieb in einer Testumgebung erproben.
 
+**Ohne Gerät ausprobieren:** der Katalogeintrag **Externes Tonpult (Simulator)** verhält sich gleich, hat aber eine
+feste, eingebaute Gegenstelle.
+
 1. Node in den Workflow ziehen, im Bedienfeld die **Adresse** (Host[:Port]) eintragen, für `wss` „verschlüsselt“ anhaken,
    **Übernehmen**. Verlangt das Gerät einen Token, muss er vorher als Datei hinterlegt sein
    (`OMP_CONSOLE_LINK_TOKEN_FILE`, durch die Administration).

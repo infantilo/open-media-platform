@@ -3168,6 +3168,9 @@ over WebSocket. It mirrors faders, on/off, PFL, on air, scenes and logic outputs
 gateway" role per direction). **Status: tested against the simulator only, not against any device.** Try it in a test
 setup before using it on air.
 
+**Trying it without a device:** the catalog entry **External audio console (simulator)** behaves the same but has a
+fixed, built-in counterpart.
+
 1. Add the node to the workflow, enter the **address** (host[:port]) in its panel, tick "encrypted" for `wss`, then
    **Apply**. If the device requires a token it must be stored as a file first (`OMP_CONSOLE_LINK_TOKEN_FILE`, set up by
    the administrator).
