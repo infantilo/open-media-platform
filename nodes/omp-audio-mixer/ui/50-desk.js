@@ -3,8 +3,8 @@
 // Befehle und Abgleich sind die der Konsole (`MixerApp`); hier steht nur die Oberfläche.
 const T3 = (() => {
   const D = {
-    de: { onair: "AUF SENDUNG", offair: "nicht auf Sendung", sum: "SUMME", pflClear: "PFL LÖSCHEN", fine: "FEIN", lock: "SPERRE", locked: "GESPERRT", unlockHint: "1 s halten", on: "EIN", off: "AUS", pfl: "PFL", scene: "Szene", page: "Seite", prev: "Vorige Seite", next: "Nächste Seite", empty: "Keine Kanäle", fader: "Fader", edit: "Seiten bearbeiten", pageName: "Name der Seite", addPage: "+ Seite", delPage: "Seite entfernen", save: "Speichern", discard: "Verwerfen", saveFailed: "Speichern fehlgeschlagen", autoPages: "Ohne gespeicherte Seiten: nach Mischgruppen bzw. der Reihe nach" },
-    en: { onair: "ON AIR", offair: "not on air", sum: "MASTER", pflClear: "CLEAR PFL", fine: "FINE", lock: "LOCK", locked: "LOCKED", unlockHint: "hold 1 s", on: "ON", off: "OFF", pfl: "PFL", scene: "Scene", page: "Page", prev: "Previous page", next: "Next page", empty: "No channels", fader: "Fader", edit: "Edit pages", pageName: "Page name", addPage: "+ Page", delPage: "Remove page", save: "Save", discard: "Discard", saveFailed: "Saving failed", autoPages: "Without saved pages: by mix group, otherwise in order" },
+    de: { onair: "AUF SENDUNG", offair: "nicht auf Sendung", sum: "SUMME", pflClear: "PFL LÖSCHEN", fine: "FEIN", lock: "SPERRE", locked: "GESPERRT", unlockHint: "1 s halten", on: "EIN", off: "AUS", pfl: "PFL", scene: "Szene", page: "Seite", prev: "Vorige Seite", next: "Nächste Seite", empty: "Keine Kanäle", fader: "Fader", edit: "Seiten bearbeiten", pageName: "Name der Seite", addPage: "+ Seite", delPage: "Seite entfernen", save: "Speichern", discard: "Verwerfen", saveFailed: "Speichern fehlgeschlagen", autoPages: "Ohne gespeicherte Seiten: nach Mischgruppen bzw. der Reihe nach", close: "Schließen", source: "Quelle", none: "— keine —", gain: "Eingang", agGo: "EINPEGELN 5 s", agCancel: "Abbrechen", agApply: "Übernehmen", agUndo: "Rückgängig", agMeasuring: "Messe … noch {s} s", agProposed: "Vorschlag {db} dB (auf Sendung)", agApplied: "Eingang {db} dB gesetzt", agSpeech: "Zu wenig Sprache gemessen", agManual: "Abgebrochen: von Hand verstellt", lev: "Pegelautomatik", levOff: "AUS", levMic: "MIKROFON", levTel: "TELEFON", hold: "HALTEN", pan: "Pan", center: "MITTE" },
+    en: { onair: "ON AIR", offair: "not on air", sum: "MASTER", pflClear: "CLEAR PFL", fine: "FINE", lock: "LOCK", locked: "LOCKED", unlockHint: "hold 1 s", on: "ON", off: "OFF", pfl: "PFL", scene: "Scene", page: "Page", prev: "Previous page", next: "Next page", empty: "No channels", fader: "Fader", edit: "Edit pages", pageName: "Page name", addPage: "+ Page", delPage: "Remove page", save: "Save", discard: "Discard", saveFailed: "Saving failed", autoPages: "Without saved pages: by mix group, otherwise in order", close: "Close", source: "Source", none: "— none —", gain: "Input", agGo: "SET LEVEL 5 s", agCancel: "Cancel", agApply: "Apply", agUndo: "Undo", agMeasuring: "Measuring … {s} s left", agProposed: "Proposal {db} dB (on air)", agApplied: "Input set to {db} dB", agSpeech: "Not enough speech measured", agManual: "Cancelled: changed by hand", lev: "Auto level", levOff: "OFF", levMic: "MIC", levTel: "PHONE", hold: "HOLD", pan: "Pan", center: "CENTRE" },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
   return (k) => D[lang][k] ?? D.de[k] ?? k;
@@ -75,6 +75,17 @@ const DESK_CSS = `
 .desk .dk-dlg-page button[aria-pressed=true]{background:#e8eaed;color:#000}
 .desk .dk-dlg-foot button{height:56px;min-width:140px}
 .dk-dlg-err{color:#ff8a8c;align-self:center}
+.dk-strips{position:relative}
+.dk-strip[data-sel="1"] .dk-name{outline:3px solid #27e0f0;outline-offset:-3px}
+.dk-sheet{position:absolute;top:0;bottom:0;z-index:2;background:#111316;border:1px solid #27e0f0;display:flex;flex-direction:column;justify-content:space-between;gap:3px;padding:4px;overflow:hidden}
+.dk-row{display:flex;gap:3px;align-items:center;min-height:0;flex:0 1 48px}
+.dk-row>span.dk-lbl{width:110px;flex:none;color:#9aa3ad;font-size:12px}
+.desk .dk-row button{flex:1 1 0;height:100%;max-height:48px;min-height:36px;font-size:13px;overflow:hidden;white-space:nowrap}
+.desk .dk-row button[aria-pressed=true]{background:#249dac;color:#001a1f}
+.desk .dk-row .dk-x{flex:0 0 48px}
+.dk-val{flex:1 1 0;text-align:center;font:600 16px/1.2 ui-monospace,monospace;font-variant-numeric:tabular-nums;color:#8fe3ee;min-width:0}
+.dk-title{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px}
+.dk-note{font-size:12px;color:#9aa3ad;text-align:center;flex:0 0 16px;overflow:hidden;white-space:nowrap}
 .dk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 `;
 
@@ -158,6 +169,7 @@ class DeskApp extends MixerApp {
   }
 
   setLocked(on) {
+    if (on) this.closeSheet?.();
     this.locked = on;
     this.ui.deskLocked = on;
     this.saveUi();
@@ -261,12 +273,95 @@ class DeskApp extends MixerApp {
       this.stripsEl.replaceChildren(...(ids.length ? [...this.strips.values()].map((s) => s.root) : [h("div", { class: "dk-none", text: T3("empty") })]));
     }
     for (const c of this.state.channels) this.updateChannel(c);
+    if (this.sheetId && !this.strips.has(this.sheetId)) this.closeSheet();
+    else if (this.sheetId) {
+      // Nach einem Neuaufbau der Züge (replaceChildren) wieder einhängen.
+      if (!this.sheet.root.isConnected) this.stripsEl.append(this.sheet.root);
+      this.strips.get(this.sheetId).root.dataset.sel = "1";
+      this.sheet.update();
+    }
+  }
+
+  closeSheet() {
+    this.sheet?.root.remove();
+    if (this.strips.get(this.sheetId)) this.strips.get(this.sheetId).root.dataset.sel = "0";
+    this.sheet = null;
+    this.sheetId = null;
+  }
+
+  /** Kanalblatt an fester Stelle: überdeckt die Nachbarn auf der anderen Seite des Zugs, verschiebt nichts. */
+  openSheet(id) {
+    if (this.locked || this.held()) return;
+    this.closeSheet();
+    const strip = this.strips.get(id);
+    if (!strip) return;
+    const cur = () => this.state.channels.find((c) => c.id === id);
+    const updates = [];
+    const button = (text, fn, attrs = {}) => { const b = h("button", { type: "button", text, ...attrs }); b.addEventListener("click", () => { if (cur() && !this.locked) { fn(cur()); this.sheet?.update(); } }); return b; };
+    const toggle = (text, get, set) => { const b = button(text, (c) => set(c, !get(c))); b.setAttribute("aria-pressed", "false"); updates.push((c) => b.setAttribute("aria-pressed", String(!!get(c)))); return b; };
+    const row = (label, ...kids) => h("div", { class: "dk-row" }, label && h("span", { class: "dk-lbl", text: label }), ...kids);
+
+    const title = h("strong", { class: "dk-title" });
+    updates.push((c) => (title.textContent = `${c.label} · ${T3("source")}: ${shortLabel(this.state.availableSources.find((s) => s.senderId === c.source)?.label || T3("none"))}`));
+
+    const gainValue = h("span", { class: "dk-val" });
+    updates.push((c) => (gainValue.textContent = `${fmtSigned(c.proc.inputGain || 0)} dB`));
+    const nudge = (d) => (c) => { c.proc.inputGain = clamp(Math.round((c.proc.inputGain || 0) * 10 + d * 10) / 10, -20, 40); this.sendCh(id, "setInputGain", { db: c.proc.inputGain }, "inputGain"); };
+    const auto = (method) => this.sendCh(id, method, {}, "autoGain").then(() => this.pollSoon());
+    const go = button(T3("agGo"), (c) => auto(c.autoGain?.state === "measuring" ? "cancelAutoGain" : "startAutoGain"), { class: "dk-go" });
+    const act = button(T3("agApply"), (c) => auto(c.autoGain?.state === "proposed" ? "applyAutoGain" : "undoAutoGain"), { class: "dk-act" });
+    const note = h("div", { class: "dk-note", "aria-live": "polite" });
+    updates.push((c) => {
+      const a = c.autoGain || { state: "idle" };
+      const db = a.proposalDb === undefined ? "" : fmtSigned(a.proposalDb);
+      const text = { measuring: T3("agMeasuring").replace("{s}", a.remainingS), proposed: T3("agProposed").replace("{db}", db), applied: T3("agApplied").replace("{db}", db), failed: a.reason === "manual" ? T3("agManual") : T3("agSpeech") }[a.state] || "";
+      note.textContent = text;
+      go.textContent = a.state === "measuring" ? T3("agCancel") : T3("agGo");
+      act.textContent = a.state === "applied" ? T3("agUndo") : T3("agApply");
+      act.style.visibility = a.state === "proposed" || a.state === "applied" ? "visible" : "hidden";
+    });
+
+    const kinds = [["levOff"], ["levMic", 3, 3, 1], ["levTel", 9, 12, 2]].map(([label, boost, cut, rate]) => {
+      const b = button(T3(label), (c) => {
+        const patch = boost === undefined ? { enabled: false } : { enabled: true, maxBoostDb: boost, maxCutDb: cut, riseDbPerS: rate, fallDbPerS: rate * 2 };
+        Object.assign(c.proc, boost === undefined ? { levelerEnabled: false } : { levelerEnabled: true, levelerMaxBoost: boost, levelerMaxCut: cut, levelerRise: rate, levelerFall: rate * 2 });
+        this.sendCh(id, "setLeveler", patch, "leveler");
+      });
+      updates.push((c) => b.setAttribute("aria-pressed", String(boost === undefined ? !c.proc.levelerEnabled : !!c.proc.levelerEnabled && c.proc.levelerMaxBoost === boost && c.proc.levelerMaxCut === cut)));
+      return b;
+    });
+    const hold = toggle(T3("hold"), (c) => c.proc.levelerHold, (c, v) => { c.proc.levelerHold = v; this.sendCh(id, "setLevelerHold", { hold: v }, "levelerHold"); });
+
+    const panValue = h("span", { class: "dk-val" });
+    updates.push((c) => { const v = c.proc.pan || 0; panValue.textContent = Math.abs(v) < 0.005 ? "C" : (v < 0 ? "L " : "R ") + Math.round(Math.abs(v) * 100); });
+    const pan = (value) => (c) => { c.proc.pan = clamp(Math.round(value(c.proc.pan || 0) * 10) / 10, -1, 1); this.sendCh(id, "setPan", { pan: c.proc.pan }, "pan"); };
+
+    const root = h("div", { class: "dk-sheet", role: "dialog", "aria-label": cur()?.label },
+      row(null, title, button("✕", () => this.closeSheet(), { class: "dk-x", "aria-label": T3("close") })),
+      row(T3("gain"), button("−", nudge(-1), { class: "dk-minus" }), gainValue, button("+", nudge(1), { class: "dk-plus" })),
+      row("", go, act), note,
+      row(T3("lev"), ...kinds, hold),
+      row(T3("pan"), button("◀ L", pan((v) => v - 0.1)), panValue, button("R ▶", pan((v) => v + 0.1)), button(T3("center"), pan(() => 0))),
+      row(null,
+        toggle("GATE", (c) => c.proc.gateEnabled, (c, v) => { c.proc.gateEnabled = v; this.sendCh(id, "setGate", { enabled: v }, "gate"); }),
+        toggle("COMP", (c) => c.proc.compEnabled, (c, v) => { c.proc.compEnabled = v; this.sendCh(id, "setComp", { enabled: v }, "comp"); }),
+        toggle("EQ", (c) => !c.proc.eqBypass, (c, v) => { c.proc.eqBypass = !v; this.sendCh(id, "setEqBypass", { bypass: !v }, "eqBypass"); }),
+        toggle("AUTOMIX", (c) => c.autoMix.enabled, (c, v) => { c.autoMix.enabled = v; this.sendCh(id, "setAutoMix", { enabled: v }, "automix"); })));
+    // Links oder rechts neben dem gewählten Zug, je nachdem wo mehr Platz ist.
+    const left = strip.root.offsetLeft, right = this.stripsEl.clientWidth - left - strip.root.offsetWidth;
+    if (right >= left) Object.assign(root.style, { left: `${left + strip.root.offsetWidth + 4}px`, right: "0" });
+    else Object.assign(root.style, { left: "0", width: `${left - 4}px` });
+    this.sheetId = id;
+    this.sheet = { root, update: () => { const c = cur(); if (c) for (const u of updates) u(c); } };
+    strip.root.dataset.sel = "1";
+    this.stripsEl.append(root);
+    this.sheet.update();
   }
 
   mkDeskStrip(id) {
     const channel = () => this.state.channels.find((c) => c.id === id);
     const s = { pointer: null, start: null };
-    s.name = h("button", { class: "dk-name", type: "button" });
+    s.name = h("button", { class: "dk-name", type: "button", onclick: () => (this.sheetId === id ? this.closeSheet() : this.openSheet(id)) });
     s.meter = h("i");
     s.cap = h("div", { class: "dk-cap" });
     const zero = h("div", { class: "dk-zero", text: "0", style: `bottom:${dbToPos(0) * 100}%` });
@@ -340,6 +435,7 @@ class DeskApp extends MixerApp {
     if (s.db.textContent !== db) s.db.textContent = db;
     s.track.setAttribute("aria-valuenow", String(ch.gainDb));
     s.track.setAttribute("aria-label", `${ch.label} ${T3("fader")}`);
+    if (ch.id === this.sheetId) this.sheet?.update();
     s.pfl.setAttribute("aria-pressed", String(!!ch.pfl));
     s.on.setAttribute("aria-pressed", String(!ch.mute));
     s.on.textContent = ch.mute ? T3("off") : T3("on");

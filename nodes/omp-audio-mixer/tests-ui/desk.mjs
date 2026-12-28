@@ -102,4 +102,23 @@ ok("Pult zeigt die gespeicherte Seite", await ev(`${APP}.pagesBar.firstChild.tex
 const state = (await (await fetch((Deno.env.get("MIXER_NODE") ?? "http://127.0.0.1:9791") + "/state")).json()).state;
 ok("Seiten stehen im gesicherten Zustand", state.deskPages?.[0]?.label === "Mikros");
 await call("setDeskPages", { json: "[]" });
+await sleep(1200);
+
+// Kanalblatt: Öffnen und Schließen verschiebt nichts.
+await click(`[...${APP}.strips.values()][0].name`); await click(`[...${APP}.strips.values()][0].name`);
+const places = () => ev(`JSON.stringify([...${S}.querySelectorAll('.dk-strip,.dk-strip>*,.dk-head>*,.dk-rail>*')].map(e=>{const r=e.getBoundingClientRect();return[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]}))`);
+const closed = await places();
+await click(`[...${APP}.strips.values()][0].name`);
+const open = await places();
+if (out) await shot(`${out}/desk-blatt.png`);
+const inside = await ev(`(()=>{const s=${S}.querySelector('.dk-sheet').getBoundingClientRect();const all=[...${S}.querySelectorAll('.dk-sheet button')].filter(b=>getComputedStyle(b).visibility!=='hidden').map(b=>b.getBoundingClientRect());return all.every(r=>r.left>=s.left&&r.right<=s.right+0.5&&r.bottom<=s.bottom+0.5&&r.height>=36&&r.width>=36)})()`);
+ok("Kanalblatt offen: nichts verschoben, alle Tasten im Blatt und groß genug", open === closed && inside, `verschoben ${open !== closed} · innen ${inside}`);
+await click(`${S}.querySelector('.dk-plus')`);
+ok("Eingang +1 dB", await param(`channel.${ids[0]}.inputGain`) === 1, String(await param(`channel.${ids[0]}.inputGain`)));
+await click(`[...${S}.querySelectorAll('.dk-sheet button')].find(b=>b.textContent==='COMP')`);
+ok("COMP ein", await param(`channel.${ids[0]}.compEnabled`) === true);
+await click(`[...${S}.querySelectorAll('.dk-sheet button')].find(b=>b.textContent==='MIKROFON')`);
+ok("Pegelautomatik Mikrofon", await param(`channel.${ids[0]}.levelerEnabled`) === true);
+await click(`${S}.querySelector('.dk-x')`);
+ok("Schließen verschiebt nichts", await places() === closed && await ev(`!${S}.querySelector('.dk-sheet')`));
 await close();
