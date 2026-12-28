@@ -212,6 +212,7 @@
     </div>
   </div>
   <div class="row">
+    <button id="flip" hidden></button>
     <button id="stop" class="stop">Verbindung trennen</button>
     <button id="toggleStatus">Status</button>
   </div>
@@ -250,6 +251,8 @@ const T = (() => {
         "pcam.icOpen": "In neuem Tab öffnen",
         "pcam.21da36": "Uhrenversatz {p0} ms (RTT {p1} ms) — Messfehler ≈ ±{p2} ms",
         "pcam.968f4f": "Kamera ",
+        "pcam.flip": "Kamera wechseln",
+        "pcam.flipFail": "Kamerawechsel nicht möglich: ",
         "pcam.77361b": "Kamera: ",
         "pcam.9de960": "Diese Seite muss über eine sichere (https-)Verbindung geöffnet werden, sonst funktioniert der Kamera-Zugriff nicht.",
         "pcam.b88473": "Kein sicherer Kontext — Seite per HTTPS öffnen (Kamera-Zugriff).",
@@ -288,6 +291,8 @@ const T = (() => {
         "pcam.icOpen": "Open in new tab",
         "pcam.21da36": "Clock offset {p0} ms (RTT {p1} ms) — measurement error ≈ ±{p2} ms",
         "pcam.968f4f": "Camera ",
+        "pcam.flip": "Switch camera",
+        "pcam.flipFail": "Cannot switch camera: ",
         "pcam.77361b": "Camera: ",
         "pcam.9de960": "This page must be opened over a secure (https) connection, otherwise camera access does not work.",
         "pcam.b88473": "Not a secure context — open the page via HTTPS (camera access).",
@@ -579,6 +584,64 @@ async function openCamera() {
   return { w, h, fps };
 }
 
+// ---- Kamerawechsel während der Sendung (vorne/hinten), ohne neue Verbindung: `replaceTrack` bzw. neue Quelle der Canvas. ----
+let canvasSrc = null, switching = false;
+async function switchCamera() {
+  const stream = camStream;
+  const old = stream && stream.getVideoTracks()[0];
+  if (!old || switching || connLost || isScreen()) return;
+  switching = true;
+  $('flip').disabled = true;
+  const before = old.getSettings();
+  const size = { width: { ideal: Number($('res').value.split('x')[0]) }, height: { ideal: Number($('res').value.split('x')[1]) },
+                 frameRate: { ideal: Number($('fps').value) } };
+  const open = async (pick) => (await navigator.mediaDevices.getUserMedia({ video: { ...size, ...pick } })).getVideoTracks()[0];
+  try {
+    // Handys melden die Blickrichtung; ohne diese Angabe (Desktop) wird der Reihe nach durch die Geräte geschaltet.
+    let pick;
+    if (before.facingMode === 'user' || before.facingMode === 'environment') {
+      pick = { facingMode: { exact: before.facingMode === 'user' ? 'environment' : 'user' } };
+    } else {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+      const next = devs[(devs.findIndex((d) => d.deviceId === before.deviceId) + 1) % devs.length];
+      pick = { deviceId: { exact: next.deviceId } };
+    }
+    // Zuerst schließen: viele Handys können nicht beide Kameras gleichzeitig öffnen.
+    old.stop();
+    let track;
+    try {
+      track = await open(pick);
+    } catch (e) {
+      log(T("pcam.flipFail") + (e.message || e));
+      track = await open({ deviceId: { exact: before.deviceId } }); // zurück zur bisherigen Kamera
+    }
+    if (camStream !== stream) { track.stop(); return; } // inzwischen getrennt
+    track.contentHint = 'motion';
+    stream.removeTrack(old);
+    stream.addTrack(track);
+    $('preview').srcObject = stream;
+    if (canvasSrc) {
+      canvasSrc.srcObject = new MediaStream([track]);
+      await canvasSrc.play();
+    } else if (pc) {
+      const sender = pc.getSenders().find((x) => x.track && x.track.kind === 'video');
+      if (sender) await sender.replaceTrack(track);
+    }
+    const id = track.getSettings().deviceId;
+    if (id) $('camera').value = id;
+    log(T("pcam.77361b") + track.label + ' ' + JSON.stringify(track.getSettings()));
+  } catch (e) {
+    // Auch die bisherige Kamera ließ sich nicht wieder öffnen: trennen und den Fehler sichtbar machen.
+    if (camStream === stream) {
+      await stop(true);
+      showConnectError(T("pcam.flipFail") + (e.message || e), e.message || String(e));
+    }
+  } finally {
+    switching = false;
+    $('flip').disabled = false;
+  }
+}
+
 // ---- Kachel-Layout: 'split' (halb/halb, Standard), 'cam-large', 'retour-large' (Nutzerauftrag: Tap zum Vergrößern) ----
 function setLayout(mode) {
   const tiles = $('tiles');
@@ -628,6 +691,7 @@ async function start() {
       const ctx = cv.getContext('2d');
       const src = document.createElement('video');
       src.muted = true; src.playsInline = true; src.srcObject = camStream; await src.play();
+      canvasSrc = src;
       const small = document.createElement('canvas');
       small.width = 32; small.height = 18;
       drawing = true;
@@ -670,6 +734,8 @@ async function start() {
     }
     setLayout('split');
     $('latRow').hidden = !measure;
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+    $('flip').hidden = isScreen() || cams.length < 2;
     try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (_) {}
     pollTimer = setInterval(pollStats, 500);
     startTally();
@@ -856,6 +922,8 @@ async function tryReconnect() {
   reconnectTimer = setTimeout(async () => {
     reconnectTimer = null;
     if (!reconnecting) return;
+    // Während eines Kamerawechsels ist der alte Track beendet und der neue noch nicht da: Versuch nachholen.
+    if (switching) { reconnectAttempt--; tryReconnect(); return; }
     if (!sendStream || sendStream.getVideoTracks().some((t) => t.readyState === 'ended')) {
       cancelReconnect();
       await stop(true);
@@ -891,6 +959,7 @@ async function stop(quiet) {
   setConnLost(false);
   stopTally();
   drawing = false;
+  canvasSrc = null;
   clearInterval(pollTimer);
   if (disconnectGraceTimer) { clearTimeout(disconnectGraceTimer); disconnectGraceTimer = null; }
   try { await fetch(whipUrl, { method: 'DELETE' }); } catch (_) {}
@@ -911,6 +980,8 @@ async function stop(quiet) {
 }
 
 $('start').onclick = start;
+$('flip').textContent = T("pcam.flip");
+$('flip').onclick = switchCamera;
 $('stop').onclick = async () => {
   if (!connLost) return stop(false);
   await stop(true);

@@ -3238,6 +3238,10 @@ with a return picture the link likewise uses the HTTPS address of the monitor no
   is shown again). If the invitation link is paired with an intercom station (intercom, section 10c-5), the compact
   intercom panel is below the picture; the page then fits exactly onto the screen, the picture becomes
   correspondingly smaller, and the page does not scroll.
+- **Switch camera:** if the device has more than one camera, the button **Switch camera**
+  (front/back) sits next to "Disconnect". The connection stays up, sound and return
+  picture keep running; the picture freezes briefly while switching. With the source
+  "Screen" the button is absent.
 
   ![Phone camera page in portrait: camera picture at the top, below it the intercom panel with channels](screenshots/handy-kamera-intercom.png) The optional **latency measurement**
   shows a timestamp strip in the picture.

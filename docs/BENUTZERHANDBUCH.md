@@ -3403,6 +3403,10 @@ des Monitor-Nodes.
   gepaart (Intercom, Abschnitt 10c-5), steht unter dem Bild das kompakte
   Intercom-Panel; die Seite passt dann genau in den Bildschirm, das Bild wird
   entsprechend kleiner, und die Seite scrollt nicht.
+- **Kamera wechseln:** Hat das Gerät mehr als eine Kamera, steht neben
+  „Verbindung trennen“ der Knopf **Kamera wechseln** (vorne/hinten). Die
+  Verbindung bleibt bestehen, Ton und Retourbild laufen weiter; beim
+  Umschalten steht das Bild kurz. Bei der Quelle „Bildschirm“ fehlt der Knopf.
 
   ![Handy-Kamera-Seite im Hochformat: Kamerabild oben, darunter das Intercom-Panel mit Kanälen](screenshots/handy-kamera-intercom.png) Die optionale **Latenzmessung**
   blendet einen Zeitstempel-Streifen ins Bild ein.
