@@ -17,6 +17,7 @@
 mod presets;
 mod autogain;
 mod automation;
+mod desk;
 mod dsp;
 mod engine;
 mod leveler;
@@ -514,6 +515,8 @@ struct AudioMixerStore {
     handover_pending: Arc<AtomicUsize>,
     /// Einpegeln je Kanal: (laufende Nummer, Stand).
     auto_gain: AutoGainJobs,
+    /// Seiten des Touch-Pults.
+    desk_pages: Mutex<Vec<desk::Page>>,
     channels: Arc<Mutex<Vec<ChannelState>>>,
     available_sources: Arc<Mutex<Vec<DiscoveredAudioSource>>>,
     next_seq: Arc<AtomicU64>,
@@ -821,6 +824,10 @@ impl ParamStore for AudioMixerStore {
                     MethodArg { name: "source".to_string(), kind: ParamType::String },
                     MethodArg { name: "active".to_string(), kind: ParamType::Boolean },
                 ],
+            },
+            MethodSpec {
+                name: "setDeskPages".to_string(),
+                args: vec![MethodArg { name: "json".to_string(), kind: ParamType::String }],
             },
             MethodSpec {
                 name: "captureScene".to_string(),
@@ -1297,6 +1304,9 @@ impl ParamStore for AudioMixerStore {
         }
         if name == "levelsUrl" {
             return Some(serde_json::json!(self.levels_url));
+        }
+        if name == "deskPages" {
+            return Some(serde_json::json!(desk::to_json(&self.desk_pages.lock().expect("lock poisoned")).to_string()));
         }
         if name == "channels" {
             let channels = self.channels.lock().expect("lock poisoned");
@@ -1799,6 +1809,7 @@ impl AudioMixerStore {
             "scenes": self.scenes.lock().expect("lock poisoned").iter()
                 .map(|s| serde_json::json!({"id": s.id, "label": s.label, "doc": s.doc})).collect::<Vec<_>>(),
             "presets": self.presets.lock().expect("lock poisoned").iter().map(presets::Preset::to_state).collect::<Vec<_>>(),
+            "deskPages": desk::to_json(&self.desk_pages.lock().expect("lock poisoned")),
             "contextRules": self.contexts.lock().expect("lock poisoned").iter().map(ContextRule::to_json).collect::<Vec<_>>(),
             "tallyFilter": self.tally_filter.lock().expect("lock poisoned").to_json(),
             "auxBuses": self.aux.lock().expect("lock poisoned").iter().filter(|a| a.active).map(aux_json).collect::<Vec<_>>(),
@@ -1854,6 +1865,7 @@ impl AudioMixerStore {
             .map(|a| a.iter().filter_map(DuckState::from_json).collect())
             .unwrap_or_default();
 
+        *self.desk_pages.lock().expect("lock poisoned") = doc.get("deskPages").and_then(|d| desk::from_json(d, None)).unwrap_or_default();
         *self.presets.lock().expect("lock poisoned") =
             doc.get("presets").and_then(Value::as_array).map(|a| a.iter().filter_map(presets::Preset::from_state).collect()).unwrap_or_default();
         *self.scenes.lock().expect("lock poisoned") = doc
@@ -2173,6 +2185,13 @@ impl AudioMixerStore {
                     .push(ChannelState::new(id.clone(), label, freq));
                 self.pipeline
                     .add_channel(id, pipeline::ChannelSource::Internal { freq });
+                Ok(())
+            }
+            "setDeskPages" => {
+                let text = args.get("json").and_then(Value::as_str).ok_or(InvokeError::Unknown)?;
+                let doc: Value = serde_json::from_str(text).map_err(|_| InvokeError::Unknown)?;
+                let known: Vec<String> = self.channels.lock().expect("lock poisoned").iter().map(|c| c.id.clone()).collect();
+                *self.desk_pages.lock().expect("lock poisoned") = desk::from_json(&doc, Some(&known)).ok_or(InvokeError::Unknown)?;
                 Ok(())
             }
             "moveChannel" => {
@@ -3066,6 +3085,7 @@ impl AudioMixerStore {
             "scenes": self.scenes.lock().expect("lock poisoned").iter()
                 .map(|s| serde_json::json!({"id": s.id, "label": s.label})).collect::<Vec<_>>(),
             "presets": presets::list(&self.presets.lock().expect("lock poisoned")),
+            "deskPages": desk::to_json(&self.desk_pages.lock().expect("lock poisoned")),
             "contextRules": self.contexts.lock().expect("lock poisoned").iter().map(ContextRule::to_json).collect::<Vec<_>>(),
             "audioContext": {"activeSources": ctx.active_sources, "activeScene": ctx.active_scene},
             "tallyFilter": self.tally_filter.lock().expect("lock poisoned").to_json(),
@@ -3611,6 +3631,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let store_concrete = Arc::new(AudioMixerStore {
         handover_pending: Arc::new(AtomicUsize::new(0)),
         auto_gain: Default::default(),
+        desk_pages: Default::default(),
         channels: channels.clone(),
         available_sources: available_sources.clone(),
         next_seq: Arc::new(AtomicU64::new(1)),

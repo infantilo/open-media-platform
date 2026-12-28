@@ -83,4 +83,23 @@ await tap(lock);
 ok("kurzer Tipp entsperrt nicht", await ev(`${APP}.locked`) === true);
 await fingers("touchStart", [[lock.x, lock.y]]); await sleep(1200); await fingers("touchEnd", []); await sleep(400);
 ok("1 s halten entsperrt", await ev(`${APP}.locked`) === false);
+
+// Seiten: Editor mit Speichern, gespeichert im Node, anderer Browserstand sieht sie auch.
+const click = async (expr) => { const p = await ev(`(()=>{const e=${expr};const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`); await tap(p); };
+const S = `${APP}.shadow`;
+await click(`${S}.querySelector('.dk-edit')`);
+await ev(`(()=>{const d=${S}.querySelector('.dk-dlg');const i=d.querySelector('input');i.value='Mikros';i.dispatchEvent(new Event('input'));})()`);
+if (out) await shot(`${out}/desk-seiten.png`);
+await click(`${S}.querySelector('.dk-discard')`);
+ok("Verwerfen speichert nichts", await param("deskPages") === "[]");
+await click(`${S}.querySelector('.dk-edit')`);
+await ev(`(()=>{const d=${S}.querySelector('.dk-dlg');const i=d.querySelector('input');i.value='Mikros';i.dispatchEvent(new Event('input'));d.querySelectorAll('.dk-dlg-page')[0].querySelectorAll('button')[1].click();})()`);
+await click(`${S}.querySelector('.dk-save')`);
+await sleep(900);
+const pages = JSON.parse(await param("deskPages"));
+ok("Speichern legt die Seiten im Node ab", pages[0].label === "Mikros" && pages[0].channels.length === 5, JSON.stringify(pages.map((p) => [p.label, p.channels.length])));
+ok("Pult zeigt die gespeicherte Seite", await ev(`${APP}.pagesBar.firstChild.textContent`) === "Mikros" && await ev(`${APP}.strips.size`) === 5);
+const state = (await (await fetch((Deno.env.get("MIXER_NODE") ?? "http://127.0.0.1:9791") + "/state")).json()).state;
+ok("Seiten stehen im gesicherten Zustand", state.deskPages?.[0]?.label === "Mikros");
+await call("setDeskPages", { json: "[]" });
 await close();

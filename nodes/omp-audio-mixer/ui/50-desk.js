@@ -3,8 +3,8 @@
 // Befehle und Abgleich sind die der Konsole (`MixerApp`); hier steht nur die Oberfläche.
 const T3 = (() => {
   const D = {
-    de: { onair: "AUF SENDUNG", offair: "nicht auf Sendung", sum: "SUMME", pflClear: "PFL LÖSCHEN", fine: "FEIN", lock: "SPERRE", locked: "GESPERRT", unlockHint: "1 s halten", on: "EIN", off: "AUS", pfl: "PFL", scene: "Szene", page: "Seite", prev: "Vorige Seite", next: "Nächste Seite", empty: "Keine Kanäle", fader: "Fader" },
-    en: { onair: "ON AIR", offair: "not on air", sum: "MASTER", pflClear: "CLEAR PFL", fine: "FINE", lock: "LOCK", locked: "LOCKED", unlockHint: "hold 1 s", on: "ON", off: "OFF", pfl: "PFL", scene: "Scene", page: "Page", prev: "Previous page", next: "Next page", empty: "No channels", fader: "Fader" },
+    de: { onair: "AUF SENDUNG", offair: "nicht auf Sendung", sum: "SUMME", pflClear: "PFL LÖSCHEN", fine: "FEIN", lock: "SPERRE", locked: "GESPERRT", unlockHint: "1 s halten", on: "EIN", off: "AUS", pfl: "PFL", scene: "Szene", page: "Seite", prev: "Vorige Seite", next: "Nächste Seite", empty: "Keine Kanäle", fader: "Fader", edit: "Seiten bearbeiten", pageName: "Name der Seite", addPage: "+ Seite", delPage: "Seite entfernen", save: "Speichern", discard: "Verwerfen", saveFailed: "Speichern fehlgeschlagen", autoPages: "Ohne gespeicherte Seiten: nach Mischgruppen bzw. der Reihe nach" },
+    en: { onair: "ON AIR", offair: "not on air", sum: "MASTER", pflClear: "CLEAR PFL", fine: "FINE", lock: "LOCK", locked: "LOCKED", unlockHint: "hold 1 s", on: "ON", off: "OFF", pfl: "PFL", scene: "Scene", page: "Page", prev: "Previous page", next: "Next page", empty: "No channels", fader: "Fader", edit: "Edit pages", pageName: "Page name", addPage: "+ Page", delPage: "Remove page", save: "Save", discard: "Discard", saveFailed: "Saving failed", autoPages: "Without saved pages: by mix group, otherwise in order" },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
   return (k) => D[lang][k] ?? D.de[k] ?? k;
@@ -64,6 +64,17 @@ const DESK_CSS = `
 .dk-lock[aria-pressed=true]{background:#f5a524!important;color:#221700!important}
 .desk[data-locked="1"] .dk-track,.desk[data-locked="1"] .dk-on,.desk[data-locked="1"] .dk-pfl{opacity:.55}
 .dk-none{grid-column:1/-1;align-self:center;text-align:center;color:#9aa3ad}
+.dk-dlg{position:absolute;inset:0;z-index:3;background:#0b0c0d;display:grid;grid-template-rows:44px minmax(0,1fr) 56px;gap:4px;padding:4px}
+.dk-dlg-head,.dk-dlg-foot{display:flex;gap:4px;align-items:stretch;min-width:0}
+.dk-dlg-head{padding-left:44px;align-items:center}
+.dk-dlg-head span{color:#9aa3ad;font-size:12px}
+.dk-dlg-list{overflow:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:8px;min-height:0}
+.dk-dlg-page{display:flex;flex-wrap:wrap;gap:3px;align-items:center;border:1px solid #2a2e33;padding:4px}
+.dk-dlg-page input{width:180px;height:44px;font:inherit;background:#000;color:#e8eaed;border:1px solid #444;padding:0 8px}
+.desk .dk-dlg-page button,.desk .dk-dlg-foot button{height:44px;padding:0 12px;touch-action:manipulation}
+.desk .dk-dlg-page button[aria-pressed=true]{background:#e8eaed;color:#000}
+.desk .dk-dlg-foot button{height:56px;min-width:140px}
+.dk-dlg-err{color:#ff8a8c;align-self:center}
 .dk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 `;
 
@@ -87,6 +98,7 @@ class DeskApp extends MixerApp {
       h("button", { type: "button", "aria-label": T3("prev"), text: "◀", onclick: () => this.turn(-1) }),
       this.pagesBar,
       h("button", { type: "button", "aria-label": T3("next"), text: "▶", onclick: () => this.turn(1) }),
+      h("button", { class: "dk-edit", type: "button", "aria-label": T3("edit"), title: T3("edit"), text: "✎", onclick: () => this.editPages() }),
       this.sceneSel, this.air);
 
     this.stripsEl = h("div", { class: "dk-strips" });
@@ -140,9 +152,9 @@ class DeskApp extends MixerApp {
     this.root.dataset.low = height < 440 ? "1" : "0";
     this.root.dataset.tall = height >= 600 ? "1" : "0";
     const perPage = width < 560 ? 4 : width < 1000 ? 6 : width < 1200 ? 8 : 10;
-    this.root.style.setProperty("--n", perPage);
     this.root.style.setProperty("--rail", (perPage <= 6 ? 96 : perPage === 8 ? 104 : 112) + "px");
     if (perPage !== this.perPage) { this.perPage = perPage; this.renderDesk(); }
+    this.root.style.setProperty("--n", Math.max(perPage, this.strips.size));
   }
 
   setLocked(on) {
@@ -164,6 +176,8 @@ class DeskApp extends MixerApp {
 
   /** Seiten: gespeicherte (`deskPages`), sonst Mischgruppen, sonst der Reihe nach. */
   pages() {
+    const stored = this.state.deskPages || [];
+    if (stored.length) return stored.map((p) => ({ label: p.label, ids: p.channels }));
     const ids = this.state.channels.map((c) => c.id);
     const chunks = (label, list) => Array.from({ length: Math.ceil(list.length / this.perPage) }, (_, i) => ({ label: list.length > this.perPage ? `${label} ${i + 1}` : label, ids: list.slice(i * this.perPage, (i + 1) * this.perPage) }));
     const grouped = this.state.groups.map((g) => ({ g, ids: this.state.channels.filter((c) => c.group === g.id).map((c) => c.id) })).filter((x) => x.ids.length);
@@ -175,6 +189,43 @@ class DeskApp extends MixerApp {
       pages.push(...chunks(T3("page"), rest));
     }
     return pages.length ? pages : [{ label: T3("page"), ids: [] }];
+  }
+
+  /** Editor mit ausdrücklichem Speichern; bis dahin ändert sich am Pult nichts. */
+  editPages() {
+    if (this.locked || this.held() || this.dialog) return;
+    const stored = this.state.deskPages || [];
+    // Ausgangspunkt: gespeicherte Seiten, sonst die automatisch gebildeten.
+    const draft = (stored.length ? stored.map((p) => ({ label: p.label, ids: p.channels })) : this.pages()).map((p) => ({ label: p.label.slice(0, 24), ids: p.ids.filter((id) => this.state.channels.some((c) => c.id === id)) }));
+    const list = h("div", { class: "dk-dlg-list" });
+    const error = h("span", { class: "dk-dlg-err", role: "alert" });
+    const close = () => { this.dialog.remove(); this.dialog = null; };
+    const draw = () => {
+      list.replaceChildren(...draft.map((page, i) => {
+        const name = h("input", { type: "text", maxlength: "24", value: page.label, "aria-label": T3("pageName") });
+        name.addEventListener("input", () => (page.label = name.value));
+        const chips = this.state.channels.map((c) => h("button", { type: "button", "aria-pressed": String(page.ids.includes(c.id)), text: c.label, onclick: (e) => {
+          const on = page.ids.includes(c.id);
+          if (!on && page.ids.length >= 16) return;
+          page.ids = on ? page.ids.filter((id) => id !== c.id) : [...page.ids, c.id];
+          e.currentTarget.setAttribute("aria-pressed", String(!on));
+        } }));
+        return h("div", { class: "dk-dlg-page" }, name, ...chips, h("button", { type: "button", "aria-label": T3("delPage"), title: T3("delPage"), text: "✕", onclick: () => { draft.splice(i, 1); draw(); } }));
+      }));
+    };
+    const add = h("button", { type: "button", text: T3("addPage"), onclick: () => { if (draft.length < 12) { draft.push({ label: `${T3("page")} ${draft.length + 1}`, ids: [] }); draw(); } } });
+    const save = h("button", { class: "dk-save", type: "button", text: T3("save"), onclick: async () => {
+      const pages = draft.map((p, i) => ({ label: p.label.trim() || `${T3("page")} ${i + 1}`, channels: p.ids }));
+      if (!(await this.cmd("setDeskPages", { json: JSON.stringify(pages) }))) return (error.textContent = T3("saveFailed"));
+      close();
+      this.page = 0;
+      await this.poll();
+    } });
+    this.dialog = h("div", { class: "dk-dlg", role: "dialog", "aria-modal": "true", "aria-label": T3("edit") },
+      h("div", { class: "dk-dlg-head" }, h("strong", { text: T3("edit") }), h("span", { text: T3("autoPages") })), list,
+      h("div", { class: "dk-dlg-foot" }, add, h("div", { style: "flex:1" }), error, h("button", { class: "dk-discard", type: "button", text: T3("discard"), onclick: close }), save));
+    draw();
+    this.root.append(this.dialog);
   }
 
   held() {
@@ -200,6 +251,7 @@ class DeskApp extends MixerApp {
     const pages = this.pages();
     this.page = Math.min(this.page, pages.length - 1);
     const ids = pages[this.page].ids.filter((id) => this.state.channels.some((c) => c.id === id));
+    this.root.style.setProperty("--n", Math.max(this.perPage, ids.length));
     const sig = JSON.stringify([this.page, this.perPage, ids, pages.map((p) => [p.label, p.ids])]);
     if (sig !== this.pageSig) {
       this.pageSig = sig;
