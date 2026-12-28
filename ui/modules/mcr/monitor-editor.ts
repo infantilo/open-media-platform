@@ -10,13 +10,25 @@ export interface Reaction {
   actions: string[]; gpio?: { target: string; pin: number }; panels?: number[];
   holdSeconds?: number; select?: string; fallback?: { mode?: string; lineId?: string };
 }
-export interface MonCfg { profile?: string; activation?: string; overrides?: Record<string, unknown>; reactions?: Reaction[] }
+export interface MonCfg { profile?: string; activation?: string; overrides?: Record<string, unknown>; reactions?: Reaction[]; runbook?: Record<string, string[]> }
 
 export const ACTIONS = ["border", "pip", "notice", "panel", "gpio"] as const;
 const csv = (v: string): string[] | undefined => {
   const l = v.split(",").map((x) => x.trim()).filter(Boolean);
   return l.length ? l : undefined;
 };
+
+/** Die geladene Einstellung ohne die Felder, die die Maske selbst neu setzt. */
+export function withoutEdited(cfg: MonCfg, withReactions: boolean): MonCfg {
+  const out: MonCfg = { ...cfg };
+  delete out.profile;
+  delete out.overrides;
+  if (withReactions) {
+    delete out.activation;
+    delete out.reactions;
+  }
+  return out;
+}
 
 export function monitorEditor(initial: MonCfg | null | undefined, opts: { withReactions: boolean; lines?: { id: string; name: string }[] }): { el: HTMLElement; read: () => MonCfg | null } {
   const cfg: MonCfg = JSON.parse(JSON.stringify(initial ?? {}));
@@ -117,7 +129,8 @@ export function monitorEditor(initial: MonCfg | null | undefined, opts: { withRe
   return {
     el,
     read: () => {
-      const out: MonCfg = {};
+      // Vom geladenen Objekt ausgehen: was diese Maske nicht zeigt (z. B. `runbook`), bleibt beim Speichern erhalten.
+      const out: MonCfg = withoutEdited(cfg, opts.withReactions);
       if (profile.value.trim()) out.profile = profile.value.trim();
       const o: Record<string, unknown> = { ...simple };
       for (const part of ov.value.split(",")) {

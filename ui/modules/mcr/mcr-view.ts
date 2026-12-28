@@ -20,7 +20,7 @@ import { eventSlotsEditor } from "./event-slots-editor.ts";
 import type { EventSlots } from "./event-slots-logic.ts";
 import type { LinkSet } from "./intercom-links-logic.ts";
 import {
-  avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, inputLamp, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime,
+  avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, inputLamp, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime, restartsInput,
   scalePct, STATE_INFO, STATES, stateColor, validateHouse,
 } from "./mcr-logic.ts";
 
@@ -39,7 +39,7 @@ async function api<T = Obj>(method: string, path: string, body?: unknown): Promi
   }
 }
 
-const errText = (d: Obj): string => (d.problems as string[] | undefined)?.join("\n") || (d.code === "confirmation_required" ? t("mcr.err.confirm") : String(d.error ?? t("mcr.err.generic")));
+const errText = (d: Obj): string => (d.problems as string[] | undefined)?.join("\n") || (d.code === "stale" ? t("mcr.err.stale") : d.code === "confirmation_required" ? t("mcr.err.confirm") : String(d.error ?? t("mcr.err.generic")));
 
 interface CardRefs {
   root: HTMLElement;
@@ -104,6 +104,8 @@ class McrView extends HTMLElement {
   #cards = new Map<string, CardRefs>();
   #railSig = "";
   #mainSig = "";
+  /** Events, deren Zustandswechsel noch läuft. */
+  #busy = new Set<string>();
   #root = h("div", { class: "mcr" });
   #body = h("div", { class: "mcr-body" });
   #clock = h("span", { class: "mcr-clock" });
@@ -368,7 +370,7 @@ class McrView extends HTMLElement {
       main.replaceChildren(h("div", { class: "mcr-empty" }, h("div", {}, h("h3", {}, t("mcr.empty.title")), h("p", {}, t("mcr.empty.text"))), this.#canManage ? btn : null));
       return;
     }
-    const sig = JSON.stringify([ev.id, ev.name, ev.state, ev.plannedStart, ev.plannedEnd, ev.houseFormat, ev.warnings, (ev.lines ?? []).map((l: Obj) => [l.id, l.name, l.kind, l.transport, l.houseFormat, l.avsync, l.intercom])]);
+    const sig = JSON.stringify([ev.id, ev.revision, ev.name, ev.state, ev.plannedStart, ev.plannedEnd, ev.houseFormat, ev.warnings, (ev.lines ?? []).map((l: Obj) => [l.id, l.name, l.kind, l.transport, l.houseFormat, l.avsync, l.intercom])]);
     if (!force && sig === this.#mainSig) return;
     this.#mainSig = sig;
     this.#cards.clear();
@@ -391,11 +393,15 @@ class McrView extends HTMLElement {
     if (next && this.#canStep(ev, next)) {
       const labels: Record<string, string> = { testing: t("mcr.act.test"), live: t("mcr.act.live"), teardown: t("mcr.act.teardown"), done: t("mcr.act.done") };
       const b = h("button", { class: `mcr-btn ${next === "live" ? "mcr-btn-live" : "mcr-btn-primary"}`, type: "button" }, labels[next] ?? next);
+      b.dataset.step = next;
+      b.disabled = this.#busy.has(ev.id);
       b.addEventListener("click", () => void this.#transition(ev, next));
       actions.append(b);
     }
     for (const to of otherSteps(ev.state, this.#graph).filter((x) => this.#canStep(ev, x))) {
       const b = h("button", { class: "mcr-btn mcr-btn-quiet", type: "button" }, to === "planned" ? t("mcr.act.back") : to === "cancelled" ? t("mcr.act.cancel") : to);
+      b.dataset.step = to;
+      b.disabled = this.#busy.has(ev.id);
       b.addEventListener("click", () => void this.#transition(ev, to));
       actions.append(b);
     }
@@ -596,7 +602,24 @@ class McrView extends HTMLElement {
 
   // ---- Aktionen -------------------------------------------------------------------------------------------------------
 
+  /** Ein Zustandswechsel je Event zur Zeit: die Knöpfe sind gesperrt, bis die Antwort da ist. */
   async #transition(ev: Obj, to: string) {
+    if (this.#busy.has(ev.id)) return;
+    this.#busy.add(ev.id);
+    this.#lockActions(true);
+    try {
+      await this.#runTransition(ev, to);
+    } finally {
+      this.#busy.delete(ev.id);
+      this.#lockActions(false);
+    }
+  }
+
+  #lockActions(on: boolean) {
+    this.#body.querySelectorAll<HTMLButtonElement>(".mcr-actions button[data-step]").forEach((b) => (b.disabled = on));
+  }
+
+  async #runTransition(ev: Obj, to: string) {
     if (ev.state === "planned" && to === "testing") {
       // Vorprüfung: tragen die Hosts alle Rollen des Events? Nur Warnung, der Bediener entscheidet.
       const c = await api<Obj>("GET", `/events/${ev.id}/precheck`);
@@ -662,7 +685,9 @@ class McrView extends HTMLElement {
     this.#paintEvents(true);
   }
 
-  async #editEvent(ev: Obj) {
+  async #editEvent(shown: Obj) {
+    const ev = await this.#fresh(shown);
+    if (!ev) return;
     const name = input(ev.name);
     const toLocal = (iso?: string) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
     const start = dateTime(toLocal(ev.plannedStart));
@@ -689,7 +714,7 @@ class McrView extends HTMLElement {
     const out = await modal<Obj>(t("mcr.event.edit"), body, {
       wide: true,
       onSave: async () => {
-        const upd: Obj = { name: name.value.trim(), plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: null, chain: chain.read(), monitoring: mon.read(), intercomLinks: ic.read(), slots: evSlots.read() };
+        const upd: Obj = { revision: ev.revision, name: name.value.trim(), plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: null, chain: chain.read(), monitoring: mon.read(), intercomLinks: ic.read(), slots: evSlots.read() };
         if (own.checked) {
           const hd = hf.read();
           const bad = validateHouse(hd);
@@ -714,22 +739,50 @@ class McrView extends HTMLElement {
     this.#paintEvents(true);
   }
 
-  async #editLine(ev: Obj, l: Obj | null) {
-    const others = (ev.lines ?? []).filter((x: Obj) => !l || x.id !== l.id).map((x: Obj) => ({ id: x.id, name: x.name }));
-    const out = await openLineForm(l as LineDraft | null, others, { structureLocked: ev.state === "live", stageTypes: this.#stageTypes });
-    if (!out) return;
-    const lines: Obj[] = (ev.lines ?? []).map((x: Obj) => (l && x.id === l.id ? { ...x, ...out } : x));
-    if (!l) lines.push(out as Obj);
-    const r = await api("PUT", `/events/${ev.id}`, { name: ev.name, plannedStart: ev.plannedStart, plannedEnd: ev.plannedEnd, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: ev.houseFormat ?? null, chain: ev.chain ?? null, monitoring: ev.monitoring ?? null, lines });
-    if (!r.ok) return showToast(errText(r.data));
-    await this.#reload();
+  /** Vor jeder Bearbeitung den aktuellen Stand holen: die Knöpfe halten das Objekt vom letzten Zeichnen. */
+  async #fresh(ev: Obj): Promise<Obj | null> {
+    const r = await api<Obj>("GET", `/events/${ev.id}`);
+    if (!r.ok) {
+      showToast(errText(r.data));
+      return null;
+    }
+    return r.data;
   }
 
-  async #matrix(ev: Obj) {
+  /** Speichert Leitungen; die Revision des geöffneten Stands verhindert das Überschreiben fremder Änderungen. */
+  #putLines(ev: Obj, lines: Obj[]) {
+    return api("PUT", `/events/${ev.id}`, { revision: ev.revision, name: ev.name, plannedStart: ev.plannedStart, plannedEnd: ev.plannedEnd, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: ev.houseFormat ?? null, chain: ev.chain ?? null, monitoring: ev.monitoring ?? null, lines });
+  }
+
+  async #editLine(shown: Obj, sl: Obj | null) {
+    const ev = await this.#fresh(shown);
+    if (!ev) return;
+    const l = sl ? (ev.lines ?? []).find((x: Obj) => x.id === sl.id) : null;
+    if (sl && !l) return void this.#reload();
+    const others = (ev.lines ?? []).filter((x: Obj) => !l || x.id !== l.id).map((x: Obj) => ({ id: x.id, name: x.name }));
+    const running = ev.state === "testing" || ev.state === "live";
+    const out = await openLineForm(l as LineDraft | null, others, {
+      structureLocked: ev.state === "live",
+      stageTypes: this.#stageTypes,
+      submit: async (draft) => {
+        if (running && l && restartsInput(l, draft) && !(await confirmDialog(t("mcr.confirm.restartInput", { name: l.name }), { confirmLabel: t("mcr.confirm.restartBtn") }))) return false;
+        const lines: Obj[] = (ev.lines ?? []).map((x: Obj) => (l && x.id === l.id ? { ...x, ...draft } : x));
+        if (!l) lines.push(draft as Obj);
+        const r = await this.#putLines(ev, lines);
+        if (!r.ok) throw new Error(errText(r.data));
+        return true;
+      },
+    });
+    if (out) await this.#reload();
+  }
+
+  async #matrix(shown: Obj) {
+    const ev = await this.#fresh(shown);
+    if (!ev) return;
     const out = await openMatrix((ev.lines ?? []) as Obj[] as any[]);
     if (!out) return;
-    const r = await api("PUT", `/events/${ev.id}`, { name: ev.name, plannedStart: ev.plannedStart, plannedEnd: ev.plannedEnd, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: ev.houseFormat ?? null, chain: ev.chain ?? null, monitoring: ev.monitoring ?? null, lines: out });
-    if (!r.ok) return showToast(errText(r.data));
+    const r = await this.#putLines(ev, out as Obj[]);
+    if (!r.ok) showToast(errText(r.data));
     await this.#reload();
   }
 
@@ -759,11 +812,12 @@ class McrView extends HTMLElement {
     setTimeout(() => document.addEventListener("mousedown", off, true), 0);
   }
 
-  async #removeLine(ev: Obj, l: Obj) {
+  async #removeLine(shown: Obj, l: Obj) {
+    const ev = await this.#fresh(shown);
+    if (!ev) return;
     if (!(await confirmDialog(t("mcr.confirm.removeLine", { name: l.name }), { confirmLabel: t("mcr.line.remove") }))) return;
-    const lines = (ev.lines ?? []).filter((x: Obj) => x.id !== l.id);
-    const r = await api("PUT", `/events/${ev.id}`, { name: ev.name, plannedStart: ev.plannedStart, plannedEnd: ev.plannedEnd, owner: ev.owner, ownerGroup: ev.ownerGroup, houseFormat: ev.houseFormat ?? null, chain: ev.chain ?? null, monitoring: ev.monitoring ?? null, lines });
-    if (!r.ok) return showToast(errText(r.data));
+    const r = await this.#putLines(ev, (ev.lines ?? []).filter((x: Obj) => x.id !== l.id));
+    if (!r.ok) showToast(errText(r.data));
     await this.#reload();
   }
 

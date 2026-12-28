@@ -40,6 +40,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		code, body["code"] = http.StatusForbidden, "forbidden"
 	case errors.Is(err, ErrConfirm):
 		code, body["code"] = http.StatusConflict, "confirmation_required"
+	case errors.Is(err, ErrStale):
+		code, body["code"] = http.StatusConflict, "stale"
 	case errors.Is(err, ErrState):
 		code, body["code"] = http.StatusConflict, "invalid_state"
 	case errors.As(err, &ve):

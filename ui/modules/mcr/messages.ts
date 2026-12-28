@@ -2,6 +2,9 @@
 const de: Record<string, string> = {
   "mcr.tab.events": "Events", "mcr.tab.templates": "Vorlagen", "mcr.tab.house": "Hausformat",
   "mcr.save": "Speichern", "mcr.cancel": "Abbrechen", "mcr.apply": "Übernehmen", "mcr.confirmBtn": "Ja, ausführen",
+  "mcr.discard": "Die Eingaben in diesem Dialog sind noch nicht gespeichert. Verwerfen?", "mcr.discardBtn": "Verwerfen",
+  "mcr.err.stale": "Das Event wurde inzwischen geändert. Deine Eingaben wurden nicht gespeichert: Dialog schließen und neu öffnen.",
+  "mcr.confirm.restartInput": "Die Änderung startet den Eingang oder die Rückleitung von „{name}“ neu. Das Signal ist dabei kurz weg.", "mcr.confirm.restartBtn": "Speichern und neu starten",
   "mcr.state.planned": "Geplant", "mcr.state.testing": "Test", "mcr.state.live": "Auf Sendung", "mcr.state.teardown": "Abbau", "mcr.state.done": "Beendet", "mcr.state.cancelled": "Abgebrochen",
   "mcr.filter.all": "Alle", "mcr.filter.open": "Offen",
   "mcr.noTime": "ohne Zeit", "mcr.warnings": "Warnungen", "mcr.rail.empty": "Keine Events in dieser Ansicht.",
@@ -71,6 +74,9 @@ const de: Record<string, string> = {
 const en: Record<string, string> = {
   "mcr.tab.events": "Events", "mcr.tab.templates": "Templates", "mcr.tab.house": "House format",
   "mcr.save": "Save", "mcr.cancel": "Cancel", "mcr.apply": "Apply", "mcr.confirmBtn": "Yes, do it",
+  "mcr.discard": "The entries in this dialog are not saved yet. Discard them?", "mcr.discardBtn": "Discard",
+  "mcr.err.stale": "The event has been changed in the meantime. Your entries were not saved: close this dialog and open it again.",
+  "mcr.confirm.restartInput": "This change restarts the input or return path of “{name}”. The signal drops briefly.", "mcr.confirm.restartBtn": "Save and restart",
   "mcr.state.planned": "Planned", "mcr.state.testing": "Test", "mcr.state.live": "On air", "mcr.state.teardown": "Teardown", "mcr.state.done": "Done", "mcr.state.cancelled": "Cancelled",
   "mcr.filter.all": "All", "mcr.filter.open": "Open",
   "mcr.noTime": "no time set", "mcr.warnings": "Warnings", "mcr.rail.empty": "No events in this view.",

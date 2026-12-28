@@ -159,6 +159,7 @@ func (m *Module) pushDelay(ctx context.Context, eventID string) {
 	if strings.TrimSpace(m.svc.FunctionSlots().AVDelay.NodeType) == "" {
 		return
 	}
+	defer m.svc.lockEvent(eventID)()
 	e, err := m.svc.GetEvent(ctx, eventID)
 	if err != nil {
 		return

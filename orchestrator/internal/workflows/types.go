@@ -98,6 +98,10 @@ type Role struct {
 	// Allowlist statt freier Variablen: ein Workflow-Autor darf Nodes konfigurieren, aber keine
 	// beliebige Umgebung (LD_PRELOAD u. Ä.) in Prozesse auf Hosts einschleusen.
 	Env map[string]string `json:"env,omitempty"`
+	// ConfigHash: gesetzt, wenn die Rolle allein von außen konfiguriert wird (Startumgebung per Hook, Quelle der Wahrheit z. B.
+	// das MCR-Event); der Wert ist ein Fingerabdruck dieser Konfiguration und zeigt Änderungen an. Der Node-Zustand solcher
+	// Rollen wird weder gesichert noch zurückgespielt — sonst überschriebe der alte Stand eine inzwischen geänderte Adresse.
+	ConfigHash string `json:"configHash,omitempty"`
 	// StandbyFor (K7 Teil 4, docs/END-GOAL-FEATURES.md §7.4/§7.7): Name
 	// einer anderen Rolle DESSELBEN Workflows, für die diese Rolle als
 	// warmer Standby dient. Leer = normale Rolle (unverändertes

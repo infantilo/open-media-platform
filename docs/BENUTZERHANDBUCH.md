@@ -4366,6 +4366,13 @@ Der Node **Tally Gateway (TSL-UMD)** meldet „auf Sendung“ an Anzeigen andere
 3. **Auf Sendung.** **Auf Sendung** schaltet die Leitungsstruktur fest (Einstellungen bleiben änderbar) und das Stoppen verlangt eine Bestätigung. Alarme erscheinen in der Wand, als Hinweis und im Reiter Alarme; Quittieren genügt einmal je Alarm.
 4. **Abbauen.** **Abbau** stoppt alles nach Bestätigung, danach **Beendet**. Aufzeichnungen und die Alarm-Historie bleiben erhalten; Rechte und Bindungen des Events fallen weg.
 
+**Speichern und Ändern im laufenden Betrieb:**
+
+- Hat jemand anderes (oder eine übernommene A/V-Messung) das Event geändert, seit dein Dialog offen ist, wird nicht gespeichert: Dialog schließen und neu öffnen.
+- Änderst du in Test oder auf Sendung Art, Adresse oder andere Verbindungsdaten einer Leitung oder das Ziel der Rückleitung, fragt das System nach und startet dann genau diesen Eingang bzw. diese Rückleitung neu. Für diese Nodes gilt immer der Stand im Event; in ihrem Bedienfeld geänderte Werte bleiben nach einem Neustart nicht erhalten.
+- Ein Dialog mit Eingaben schließt nicht durch einen Klick daneben; **Escape** und **Abbrechen** fragen nach.
+- Ist das Intercom beim Abbau nicht erreichbar, läuft der Abbau trotzdem durch. Das Event trägt eine Warnung, und die Rückwege werden nachträglich abgebaut.
+
 **Was „unverändert“ heißt:** Passt eine Leitung zum Hausformat, wird sie bitgleich weitergereicht; es gibt keine Bildverschlechterung und kaum Rechenlast. Nur bei Abweichung werden die in der Karte genannten Stufen angewendet.
 
 **Rückwege:** Der Rückweg zum Veranstaltungsort (Mix ohne die eigene Leitung, „N-1“) wird je Leitung festgelegt; fehlt die nötige Quelle, warnt das Event, statt still zu schweigen.

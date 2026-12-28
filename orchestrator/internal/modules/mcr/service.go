@@ -6,10 +6,12 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/statemachine"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
 
 // SettingHouseFormat: Schlüssel der Moduleinstellung mit dem Hausformat der Vorgabe (kein fester Wert im Code).
@@ -23,6 +25,29 @@ type Service struct {
 	Run *Runtime
 	// Catalog: Stufen-Typen aus dem Katalog; ohne Hand-Liste (`mcr.stageTypes`) gelten sie zusätzlich zum Skalierer.
 	Catalog func() []StageType
+
+	locks sync.Map // Event-ID → *sync.Mutex
+}
+
+func (s *Service) eventLock(id string) *sync.Mutex {
+	m, _ := s.locks.LoadOrStore(id, &sync.Mutex{})
+	return m.(*sync.Mutex)
+}
+
+// lockEvent serialisiert alles, was ein Event ändert oder seine Nodes nachführt (Zustandswechsel, Speichern, Abgleich):
+// sonst legen ein Doppelklick oder zwei Bediener zwei Workflows, Überwachungen oder Aufzeichnungen an.
+func (s *Service) lockEvent(id string) (unlock func()) {
+	m := s.eventLock(id)
+	m.Lock()
+	return m.Unlock
+}
+
+func (s *Service) tryLockEvent(id string) (unlock func(), ok bool) {
+	m := s.eventLock(id)
+	if !m.TryLock() {
+		return nil, false
+	}
+	return m.Unlock, true
 }
 
 func (s *Service) audit(actor, object, action string, d map[string]any) {
@@ -175,6 +200,8 @@ type NewEventInput struct {
 	Slots   json.RawMessage `json:"slots"`
 	Lines   []Line          `json:"lines"`
 	Members []Member        `json:"members"`
+	// Revision: beim Ändern der Stand, auf dem die Eingaben beruhen; weicht er ab, gibt es ErrStale. 0 = ungeprüft.
+	Revision int64 `json:"revision"`
 }
 
 func (s *Service) CreateEvent(ctx context.Context, in NewEventInput, actor string) (Event, error) {
@@ -229,12 +256,16 @@ func (s *Service) GetEvent(ctx context.Context, id string) (Event, error) {
 // UpdateEvent: in `teardown`, `done`, `cancelled` ändert sich nichts. In `live` darf sich die Leitungsstruktur nicht ändern
 // (gleiche IDs, Namen und Arten), nur Einstellungen — Änderungen am Ausgleich gehen später als Rampe an die Nodes (106.10).
 func (s *Service) UpdateEvent(ctx context.Context, id string, in NewEventInput, replaceLines bool, actor string) (Event, error) {
+	defer s.lockEvent(id)()
 	cur, err := s.St.GetEvent(ctx, id)
 	if err != nil {
 		return cur, err
 	}
 	if !editable(cur.State) {
 		return cur, ErrState
+	}
+	if in.Revision != 0 && in.Revision != cur.Revision {
+		return cur, ErrStale
 	}
 	e := cur
 	e.Name, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, e.HouseFormat = in.Name, in.PlannedStart, in.PlannedEnd, in.Owner, in.OwnerGroup, in.HouseFormat
@@ -313,6 +344,7 @@ func sameStructure(a, b []Line) bool {
 //
 // Scheitert die Wirkung, bleibt der Zustand unverändert.
 func (s *Service) Transition(ctx context.Context, id, to, actor string, confirm bool) (Event, error) {
+	defer s.lockEvent(id)()
 	cur, err := s.St.GetEvent(ctx, id)
 	if err != nil {
 		return cur, err
@@ -343,19 +375,6 @@ func (s *Service) effect(ctx context.Context, rt *Runtime, cur Event, to string,
 	}
 	next := cur
 	next.State = to
-	if to != StateTesting && to != StateLive {
-		rt.StopMonitoring(ctx, cur.ID) // Abbau, Rücknahme, Abbruch: keine Überwachung ohne Event
-		_, _ = s.St.CloseEventAlarms(ctx, cur.ID)
-		rt.mu.Lock()
-		delete(rt.pip, cur.ID)
-		rt.mu.Unlock()
-	}
-	if to != StateTesting && to != StateLive {
-		rt.DropBindings(ctx, s, cur.ID) // Bindungen der Mitglieder enden mit dem Event
-	}
-	if to != StateLive {
-		rt.StopRecordings(ctx, s, cur.ID) // Aufzeichnungen genau einmal beenden (Teilaufnahme wird gesichert)
-	}
 	switch {
 	case cur.State == StatePlanned && to == StateTesting:
 		wid, err := rt.Prepare(ctx, s, next)
@@ -368,45 +387,49 @@ func (s *Service) effect(ctx context.Context, rt *Runtime, cur Event, to string,
 		next.WorkflowID = wid
 		rt.ForceApply(cur.ID)
 		return rt.StartWorkflow(ctx, wid)
-	case cur.State == StateTesting && to == StatePlanned:
-		_ = rt.Intercom.Teardown(ctx, cur)
-		if cur.WorkflowID != "" {
-			return rt.StopWorkflow(ctx, cur.WorkflowID, true)
-		}
 	case cur.State == StateTesting && to == StateLive:
+		rt.StopRecordings(ctx, s, cur.ID) // Rest eines früheren Laufs; auf Sendung beginnt der Abgleich neu
 		if cur.WorkflowID != "" {
 			return rt.SetConfirmStop(ctx, s, next)
 		}
-	case cur.State == StateLive && to == StateTeardown:
-		if err := rt.Intercom.Teardown(ctx, cur); err != nil {
+		return nil
+	case to == StateTesting || to == StateLive:
+		return nil
+	}
+
+	// Ab hier endet Test oder Sendung. Zuerst das, was scheitern kann: Wird das Stoppen abgelehnt, bleiben Aufzeichnung,
+	// Überwachung und Bindungen unberührt.
+	waiting := false
+	if cur.WorkflowID != "" {
+		var err error
+		if waiting, err = rt.beginStop(ctx, cur.WorkflowID, true); err != nil {
 			return err
 		}
-		if cur.WorkflowID != "" {
-			return rt.StopWorkflow(ctx, cur.WorkflowID, true)
-		}
-	case to == StateDone:
-		if err := rt.Intercom.Teardown(ctx, cur); err != nil {
+	}
+	rt.StopMonitoring(ctx, cur.ID)
+	_, _ = s.St.CloseEventAlarms(ctx, cur.ID)
+	rt.mu.Lock()
+	delete(rt.pip, cur.ID)
+	rt.mu.Unlock()
+	rt.DropBindings(ctx, s, cur.ID)   // Bindungen der Mitglieder enden mit dem Event
+	rt.StopRecordings(ctx, s, cur.ID) // Aufzeichnungen genau einmal beenden (Teilaufnahme wird gesichert)
+	rt.teardownIntercom(ctx, s, cur)
+	if waiting {
+		if err := rt.waitStatus(ctx, cur.WorkflowID, workflows.StatusStopped); err != nil {
 			return err
 		}
-		if cur.WorkflowID != "" {
-			if err := rt.DeleteWorkflow(ctx, cur.WorkflowID); err != nil {
-				return err
-			}
-			return s.St.SetWorkflow(ctx, cur.ID, "")
+	}
+	if (to == StateDone || to == StateCancelled) && cur.WorkflowID != "" {
+		if err := rt.DeleteWorkflow(ctx, cur.WorkflowID); err != nil {
+			return err
 		}
-	case to == StateCancelled:
-		_ = rt.Intercom.Teardown(ctx, cur)
-		if cur.WorkflowID != "" {
-			if err := rt.DeleteWorkflow(ctx, cur.WorkflowID); err != nil {
-				return err
-			}
-			return s.St.SetWorkflow(ctx, cur.ID, "")
-		}
+		return s.St.SetWorkflow(ctx, cur.ID, "")
 	}
 	return nil
 }
 
 func (s *Service) DeleteEvent(ctx context.Context, id, actor string) error {
+	defer s.lockEvent(id)()
 	cur, err := s.St.GetEvent(ctx, id)
 	if err != nil {
 		return err
@@ -439,6 +462,7 @@ func (s *Service) SetMembers(ctx context.Context, id string, ms []Member, actor 
 
 // SetLineAvsync ersetzt die Ausgleichs-Einstellungen einer Leitung (Datenbank zuerst, dann der laufende Node).
 func (s *Service) SetLineAvsync(ctx context.Context, eventID, lineID string, raw json.RawMessage, actor string) (Event, error) {
+	defer s.lockEvent(eventID)()
 	e, err := s.St.GetEvent(ctx, eventID)
 	if err != nil {
 		return e, err
@@ -478,6 +502,7 @@ func (s *Service) SetLineAvsync(ctx context.Context, eventID, lineID string, raw
 
 // StoreAppliedAvsync übernimmt den vom Node gemeldeten, gehaltenen Messwert (`avsync.apply`) in die Datenbank.
 func (s *Service) StoreAppliedAvsync(ctx context.Context, eventID, lineID string, heldMs float64) error {
+	defer s.lockEvent(eventID)()
 	e, err := s.St.GetEvent(ctx, eventID)
 	if err != nil {
 		return err

@@ -98,7 +98,9 @@ type Template struct {
 }
 
 type Event struct {
-	ID           string          `json:"id"`
+	ID string `json:"id"`
+	// Revision zählt Änderungen an den Einstellungen (nicht an Zustand oder Warnungen); Grundlage für ErrStale.
+	Revision     int64           `json:"revision"`
 	Name         string          `json:"name"`
 	TemplateID   string          `json:"templateId,omitempty"`
 	State        string          `json:"state"`

@@ -4195,6 +4195,13 @@ The **Tally Gateway (TSL-UMD)** node reports "on air" to displays of other vendo
 3. **On air.** **Go on air** fixes the line structure (settings remain changeable) and stopping requires a confirmation. Alarms appear in the wall, as a notice and in the Alarms tab; acknowledging once per alarm is enough.
 4. **Tear down.** **Teardown** stops everything after confirmation, afterwards **Ended**. Recordings and the alarm history are kept; rights and bindings of the event fall away.
 
+**Saving and changing while running:**
+
+- If somebody else (or an applied A/V measurement) has changed the event since your dialog was opened, nothing is saved: close the dialog and open it again.
+- If you change kind, address or other connection data of a line, or the target of its return path, during test or on air, the system asks first and then restarts exactly that input or return path. For these nodes the settings stored in the event always apply; values changed in their own panel do not survive a restart.
+- A dialog with entries is not closed by a click next to it; **Escape** and **Cancel** ask first.
+- If the intercom is unreachable during teardown, the teardown still completes. The event carries a warning and the return paths are removed later.
+
 **What "unchanged" means:** if a line matches the house format, it is passed on bit-exactly; there is no picture degradation and hardly any computing load. Only on deviation are the stages named in the card applied.
 
 **Return feeds:** the return feed to the event venue (mix without the own line, "N-1") is defined per line; if the required source is missing, the event warns instead of staying silently quiet.

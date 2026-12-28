@@ -22,28 +22,15 @@ func (s *Service) Reshape(ctx context.Context, id, name string, def Definition) 
 	if wf.Status != StatusStarted {
 		return ErrNotRunning
 	}
-	oldRoles := map[string]bool{}
-	for _, r := range wf.Definition.Roles {
-		oldRoles[r.Name] = true
-	}
-	newRoles := map[string]bool{}
-	var added []string
-	for _, r := range def.Roles {
-		newRoles[r.Name] = true
-		if !oldRoles[r.Name] {
-			added = append(added, r.Name)
-		}
-	}
+	added, gone := roleDiff(wf.Definition, def)
 	var removed []RoleRuntime
 	var removedNames []string
-	for n := range oldRoles {
-		if !newRoles[n] {
-			removedNames = append(removedNames, n)
-			if rr, ok := wf.Runtime[n]; ok && rr.InstanceID != "" {
-				removed = append(removed, rr)
-			}
-			delete(wf.Runtime, n)
+	for _, n := range gone {
+		removedNames = append(removedNames, n)
+		if rr, ok := wf.Runtime[n]; ok && rr.InstanceID != "" {
+			removed = append(removed, rr)
 		}
+		delete(wf.Runtime, n)
 	}
 	changed := changedConnections(wf.Definition, def, added)
 	if wf.Runtime == nil {
@@ -72,6 +59,27 @@ func (s *Service) Reshape(ctx context.Context, id, name string, def Definition) 
 	s.publish(wf)
 	safego.Go("workflows.reshape", func() { s.runReshape(wf, removed, removedNames, added, changed) })
 	return nil
+}
+
+// roleDiff: neue und wegfallende Rollen. Eine Rolle, die ihren Node-Typ wechselt, ist beides (Austausch der Instanz).
+func roleDiff(old, nw Definition) (added, removed []string) {
+	oldType := map[string]string{}
+	for _, r := range old.Roles {
+		oldType[r.Name] = r.NodeType
+	}
+	newType := map[string]string{}
+	for _, r := range nw.Roles {
+		newType[r.Name] = r.NodeType
+		if t, ok := oldType[r.Name]; !ok || t != r.NodeType {
+			added = append(added, r.Name)
+		}
+	}
+	for _, r := range old.Roles {
+		if t, ok := newType[r.Name]; !ok || t != r.NodeType {
+			removed = append(removed, r.Name)
+		}
+	}
+	return added, removed
 }
 
 // changedConnections: Verbindungen der neuen Definition, die es vorher nicht gab und die keine neue Rolle berühren (die der neuen

@@ -106,6 +106,15 @@ type fakeWf struct {
 	n        int
 	runs     int
 	reshapes int
+	restarts []string
+	stopErr  error
+}
+
+func (f *fakeWf) RestartRole(_ context.Context, id, role, _ string, _ *int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.restarts = append(f.restarts, role)
+	return nil
 }
 
 func newFakeWf() *fakeWf { return &fakeWf{wfs: map[string]*workflows.Workflow{}} }
@@ -189,6 +198,9 @@ func (f *fakeWf) Start(_ context.Context, id string) error {
 func (f *fakeWf) Stop(_ context.Context, id string, confirm bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.stopErr != nil {
+		return f.stopErr
+	}
 	w := f.wfs[id]
 	if w.Status != workflows.StatusStarted {
 		return workflows.ErrNotRunning

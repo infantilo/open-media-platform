@@ -232,3 +232,15 @@ export function inputLamp(inp: Record<string, unknown> | undefined): LineMode {
   if (s === "error") return "error";
   return "waiting";
 }
+
+/** Was beim Speichern einer Leitung einen Ein- oder Ausgang neu startet: Art, Verbindungsdaten, Ziel der Rückleitung. */
+export function restartsInput(before: { kind?: string; transport?: unknown; intercom?: unknown }, after: { kind?: string; transport?: unknown; intercom?: unknown }): boolean {
+  const stable = (v: unknown): string =>
+    JSON.stringify(v ?? null, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
+  const ret = (l: { intercom?: unknown }) => (l.intercom as { return?: { transport?: unknown } } | undefined)?.return?.transport;
+  // Ein eingetragener vorhandener Node startet nichts neu: er wird nur neu verbunden.
+  const own = (l: { transport?: unknown }) => !(l.transport as { existing?: unknown } | undefined)?.existing;
+  if (before.kind !== after.kind) return true;
+  if ((own(before) || own(after)) && stable(before.transport) !== stable(after.transport)) return true;
+  return ret(before) !== undefined && stable(ret(before)) !== stable(ret(after));
+}

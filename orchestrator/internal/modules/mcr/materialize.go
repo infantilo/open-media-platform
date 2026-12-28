@@ -1,6 +1,8 @@
 package mcr
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -288,7 +290,7 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 			if err != nil {
 				return def, nil, nil, err
 			}
-			def.Roles = append(def.Roles, workflows.Role{Name: lr.Input, NodeType: nt})
+			def.Roles = append(def.Roles, workflows.Role{Name: lr.Input, NodeType: nt, ConfigHash: configHash(env)})
 			envs[lr.Input] = env
 		}
 		if err := validateTracks(l); err != nil {
@@ -335,7 +337,7 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 					if err != nil {
 						return def, nil, nil, err
 					}
-					def.Roles = append(def.Roles, workflows.Role{Name: sr.Input, NodeType: nt})
+					def.Roles = append(def.Roles, workflows.Role{Name: sr.Input, NodeType: nt, ConfigHash: configHash(env)})
 					envs[sr.Input] = env
 				}
 			}
@@ -426,7 +428,7 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 			if err != nil {
 				return def, nil, nil, err
 			}
-			def.Roles = append(def.Roles, workflows.Role{Name: lr.Return, NodeType: NodeContribOut})
+			def.Roles = append(def.Roles, workflows.Role{Name: lr.Return, NodeType: NodeContribOut, ConfigHash: configHash(renv)})
 			envs[lr.Return] = renv
 		}
 		// Tonteiler (normalize.audioSplit): hängt hinter dem Ton-Ausgang der Kette, jeder Ausgang wird ein Workflow-Ausgang.
@@ -486,6 +488,16 @@ func Materialize(e Event, global *HouseFormat, secretsDir string, chain ...Chain
 		return def, roles, envs, bad("Event ohne Leitungen: nichts zu starten")
 	}
 	return def, roles, envs, nil
+}
+
+// configHash: Fingerabdruck der Startumgebung eines Ein-/Ausgangs ("" = keine; dann bleibt der Node-Zustand maßgeblich).
+func configHash(env map[string]string) string {
+	if len(env) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(env) // Schlüssel sind sortiert, das Ergebnis ist stabil
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:8])
 }
 
 func nonEmpty(m map[string]string) map[string]string {

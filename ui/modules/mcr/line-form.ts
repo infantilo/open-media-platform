@@ -238,7 +238,7 @@ function existingFields(initial: Record<string, unknown> | undefined): { el: HTM
   };
 }
 
-export function openLineForm(initial: LineDraft | null, others: { id: string; name: string }[], opts: { structureLocked?: boolean; stageTypes?: StageType[] } = {}): Promise<LineDraft | null> {
+export function openLineForm(initial: LineDraft | null, others: { id: string; name: string }[], opts: { structureLocked?: boolean; stageTypes?: StageType[]; submit?: (draft: LineDraft) => Promise<boolean> } = {}): Promise<LineDraft | null> {
   const d: LineDraft = initial ?? { name: "", kind: "srt", transport: {} };
   let kind: Kind = d.kind;
   const body = h("div", { class: "mcr-form" });
@@ -397,7 +397,7 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   return modal<LineDraft>(initial ? t("mcr.line.edit") : t("mcr.line.add"), body, {
     save: t("mcr.apply"),
     wide: true,
-    onSave: () => {
+    onSave: async () => {
       let transport = tf.read();
       if (sourceMode === "existing" || kind === "mxl") {
         const picked = ex.read();
@@ -473,6 +473,8 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
       out.intercom = intercom;
       const bad = validateLine(out);
       if (bad.length) throw new Error(bad.map((k) => t(`mcr.err.line.${k}`)).join("\n"));
+      // `submit` speichert noch bei offenem Dialog; false = Bediener hat abgebrochen, Fehler = Meldung im Dialog.
+      if (opts.submit && !(await opts.submit(out))) return null;
       return out;
     },
   });

@@ -132,13 +132,13 @@ func (s *Store) DeleteTemplate(ctx context.Context, id string) error {
 
 // ---- Events ----
 
-const eventCols = `id, name, template_id, state, planned_start, planned_end, workflow_id, owner, owner_group, house_format, warnings, created_by, created_at, updated_at, chain, monitoring, intercom_links, slots`
+const eventCols = `id, name, template_id, state, planned_start, planned_end, workflow_id, owner, owner_group, house_format, warnings, created_by, created_at, updated_at, chain, monitoring, intercom_links, slots, revision`
 
 func scanEvent(r scanner) (Event, error) {
 	var e Event
 	var house, warn, chain, mon, links, slots []byte
 	var ps, pe sql.NullTime
-	if err := r.Scan(&e.ID, &e.Name, &e.TemplateID, &e.State, &ps, &pe, &e.WorkflowID, &e.Owner, &e.OwnerGroup, &house, &warn, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &chain, &mon, &links, &slots); err != nil {
+	if err := r.Scan(&e.ID, &e.Name, &e.TemplateID, &e.State, &ps, &pe, &e.WorkflowID, &e.Owner, &e.OwnerGroup, &house, &warn, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &chain, &mon, &links, &slots, &e.Revision); err != nil {
 		return e, err
 	}
 	_ = json.Unmarshal(warn, &e.Warnings)
@@ -286,12 +286,19 @@ func (s *Store) UpdateEvent(ctx context.Context, e Event, replaceLines bool) (Ev
 		return e, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE mcr_events SET name=$2, planned_start=$3, planned_end=$4, owner=$5, owner_group=$6, house_format=$7, chain=$8, monitoring=$9, intercom_links=$10, slots=$11, updated_at=now() WHERE id=$1`,
-		e.ID, e.Name, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, nullable(e.HouseFormat), nullableJSON(e.Chain), nullableJSON(e.Monitoring), nullableJSON(e.IntercomLinks), nullableJSON(e.Slots))
+	res, err := tx.ExecContext(ctx, `UPDATE mcr_events SET name=$2, planned_start=$3, planned_end=$4, owner=$5, owner_group=$6, house_format=$7, chain=$8, monitoring=$9, intercom_links=$10, slots=$11, revision=revision+1, updated_at=now() WHERE id=$1 AND ($12=0 OR revision=$12)`,
+		e.ID, e.Name, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, nullable(e.HouseFormat), nullableJSON(e.Chain), nullableJSON(e.Monitoring), nullableJSON(e.IntercomLinks), nullableJSON(e.Slots), e.Revision)
 	if err != nil {
 		return e, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM mcr_events WHERE id=$1)`, e.ID).Scan(&exists); err != nil {
+			return e, err
+		}
+		if exists {
+			return e, ErrStale
+		}
 		return e, ErrNotFound
 	}
 	if replaceLines {
@@ -320,7 +327,7 @@ func (s *Store) ReplaceMembers(ctx context.Context, eventID string, ms []Member)
 	if err := insertMembers(ctx, tx, eventID, ms); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE mcr_events SET updated_at=now() WHERE id=$1`, eventID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE mcr_events SET revision=revision+1, updated_at=now() WHERE id=$1`, eventID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -357,7 +364,8 @@ func (s *Store) DeleteEvent(ctx context.Context, id string) error {
 var _ = time.Second
 
 func (s *Store) SetLineAvsync(ctx context.Context, eventID, lineID string, raw json.RawMessage) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE mcr_lines SET avsync=$3 WHERE event_id=$1 AND id=$2`, eventID, lineID, obj(raw))
+	res, err := s.db.ExecContext(ctx, `WITH l AS (UPDATE mcr_lines SET avsync=$3 WHERE event_id=$1 AND id=$2 RETURNING event_id)
+		UPDATE mcr_events SET revision=revision+1, updated_at=now() WHERE id IN (SELECT event_id FROM l)`, eventID, lineID, obj(raw))
 	if err != nil {
 		return err
 	}

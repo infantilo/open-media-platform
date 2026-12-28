@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -28,6 +29,8 @@ type WorkflowAPI interface {
 	Start(ctx context.Context, id string) error
 	Stop(ctx context.Context, id string, confirm bool) error
 	Delete(id string) error
+	// RestartRole startet eine einzelne Rolle eines laufenden Workflows mit ihrer aktuellen Definition neu.
+	RestartRole(ctx context.Context, id, role, format string, mixerLevels *int) error
 }
 
 // NodeAPI erreicht die Nodes der Workflow-Rollen.
@@ -88,9 +91,13 @@ type Runtime struct {
 	arm         map[string]armState  // eventID → Zustand der Aktivierung „nur wenn auf Sendung“
 	links       map[string]*linkRun  // Event → Intercom-Verknüpfungen (114.2)
 	returns     map[string]returnRun // "<Event>/<Leitung>" → dynamischer Rückweg
+	pendingIC   map[string]Event     // Event → Intercom-Rückwege, deren Abbau noch aussteht
 }
 
 var ErrConfirm = errors.New("mcr: Stoppen auf Sendung braucht Bestätigung")
+
+// ErrStale: das Event wurde geändert, seit die Eingaben geladen wurden.
+var ErrStale = errors.New("mcr: das Event wurde inzwischen geändert")
 
 // ErrForbidden: die Person darf die Handlung an diesem Event nicht ausführen (106.14).
 var ErrForbidden = errors.New("mcr: dafür fehlt die Berechtigung")
@@ -158,17 +165,26 @@ func (rt *Runtime) StartWorkflow(ctx context.Context, id string) error {
 
 // StopWorkflow stoppt den Workflow (bestätigt, wenn `confirm`). Ein nicht laufender Workflow ist kein Fehler.
 func (rt *Runtime) StopWorkflow(ctx context.Context, id string, confirm bool) error {
-	err := rt.Wf.Stop(ctx, id, confirm)
-	switch {
-	case err == nil:
-	case errors.Is(err, workflows.ErrNotRunning):
-		return nil
-	case errors.Is(err, workflows.ErrConfirmationRequired):
-		return ErrConfirm
-	default:
-		return fmt.Errorf("Workflow stoppen: %w", err)
+	running, err := rt.beginStop(ctx, id, confirm)
+	if err != nil || !running {
+		return err
 	}
 	return rt.waitStatus(ctx, id, workflows.StatusStopped)
+}
+
+// beginStop stößt das Stoppen an, ohne zu warten; `running` = es gibt etwas abzuwarten.
+func (rt *Runtime) beginStop(ctx context.Context, id string, confirm bool) (running bool, err error) {
+	err = rt.Wf.Stop(ctx, id, confirm)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, workflows.ErrNotRunning):
+		return false, nil
+	case errors.Is(err, workflows.ErrConfirmationRequired):
+		return false, ErrConfirm
+	default:
+		return false, fmt.Errorf("Workflow stoppen: %w", err)
+	}
 }
 
 func (rt *Runtime) waitStatus(ctx context.Context, id, want string) error {
@@ -227,15 +243,93 @@ func (rt *Runtime) Refresh(ctx context.Context, s *Service, e Event) error {
 	}
 	// Läuft der Workflow und ändern sich Rollen oder Verbindungen (Leitung zugefügt/entfernt, Kette geändert), formt `Reshape` ihn
 	// um; sonst genügt `Update` (Einstellungen). So bekommt eine neue Leitung im laufenden Event ihre Bausteine ohne Neustart.
-	if cur, gerr := rt.Wf.Get(e.WorkflowID); gerr == nil && cur.Status == workflows.StatusStarted && topologyDiffers(cur.Definition, def) {
+	cur, gerr := rt.Wf.Get(e.WorkflowID)
+	running := gerr == nil && cur.Status == workflows.StatusStarted
+	var restart []workflows.Role
+	if running {
+		restart = changedInputs(cur.Definition, def)
+	}
+	if running && topologyDiffers(cur.Definition, def) {
 		if err := rt.Wf.Reshape(ctx, e.WorkflowID, WorkflowName(e), def); err != nil {
 			return fmt.Errorf("Workflow umformen: %w", err)
 		}
 	} else if _, err := rt.Wf.Update(e.WorkflowID, WorkflowName(e), def); err != nil && !errors.Is(err, workflows.ErrNotStopped) {
 		return fmt.Errorf("Workflow aktualisieren: %w", err)
 	}
+	for _, r := range restart {
+		if err := rt.Wf.RestartRole(ctx, e.WorkflowID, r.Name, r.Format, nil); err != nil {
+			return fmt.Errorf("Eingang %s neu starten: %w", r.Name, err)
+		}
+	}
 	rt.ForceApply(e.ID)
 	return nil
+}
+
+// changedInputs: extern konfigurierte Rollen (Ein-/Ausgänge der Leitungen), deren
+// Startumgebung sich geändert hat, während Name und Typ gleich blieben. Nur ein Neustart bringt die Änderung an den Node.
+func changedInputs(old, nw workflows.Definition) []workflows.Role {
+	prev := map[string]workflows.Role{}
+	for _, r := range old.Roles {
+		prev[r.Name] = r
+	}
+	var out []workflows.Role
+	for _, r := range nw.Roles {
+		p, ok := prev[r.Name]
+		// Ohne früheren Fingerabdruck (Workflow aus einem älteren Stand) ist keine Änderung feststellbar: kein Neustart.
+		if ok && p.ConfigHash != "" && p.NodeType == r.NodeType && p.ConfigHash != r.ConfigHash {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// teardownIntercom baut die Rückwege eines Events ab. Ein nicht erreichbares Intercom hält den Abbau nicht auf: Es gibt eine
+// Warnung am Event, und die Abgleichschleife holt den Abbau nach.
+func (rt *Runtime) teardownIntercom(ctx context.Context, s *Service, e Event) {
+	err := rt.Intercom.Teardown(ctx, e)
+	rt.mu.Lock()
+	if err == nil {
+		delete(rt.pendingIC, e.ID)
+	} else {
+		if rt.pendingIC == nil {
+			rt.pendingIC = map[string]Event{}
+		}
+		rt.pendingIC[e.ID] = e
+	}
+	rt.mu.Unlock()
+	if err != nil {
+		slog.Warn("mcr: Intercom-Rückwege noch nicht abgebaut", "event", e.ID, "error", err)
+		_ = s.St.SetWarnings(ctx, e.ID, []string{"Intercom nicht erreichbar: Die Rückwege werden noch abgebaut."})
+	}
+}
+
+// retryIntercom holt ausstehende Abbauten nach; ein wieder gestartetes Event braucht seine Rückwege und fällt heraus.
+func (rt *Runtime) retryIntercom(ctx context.Context, s *Service) {
+	rt.mu.Lock()
+	pending := slices.Collect(maps.Values(rt.pendingIC))
+	rt.mu.Unlock()
+	for _, p := range pending {
+		unlock, ok := s.tryLockEvent(p.ID)
+		if !ok {
+			continue
+		}
+		cur, err := s.St.GetEvent(ctx, p.ID)
+		switch {
+		case err == nil && (cur.State == StateTesting || cur.State == StateLive):
+			rt.mu.Lock()
+			delete(rt.pendingIC, p.ID)
+			rt.mu.Unlock()
+		case err == nil || errors.Is(err, ErrNotFound):
+			rt.teardownIntercom(ctx, s, p)
+			rt.mu.Lock()
+			_, still := rt.pendingIC[p.ID]
+			rt.mu.Unlock()
+			if !still && err == nil {
+				_ = s.St.SetWarnings(ctx, p.ID, nil)
+			}
+		}
+		unlock()
+	}
 }
 
 // ForceApply: beim nächsten Abgleich alle Einstellungen des Events erneut senden.
@@ -418,6 +512,7 @@ func (rt *Runtime) ReconcileLoop(ctx context.Context, s *Service, every time.Dur
 		rt.sweepOrphans(ctx, s)
 		rt.purgeAlarms(ctx, s)
 		rt.sweepStation(ctx)
+		rt.retryIntercom(ctx, s)
 		for _, st := range []string{StateTesting, StateLive} {
 			evs, err := s.St.ListEvents(ctx, st)
 			if err != nil {
@@ -425,15 +520,26 @@ func (rt *Runtime) ReconcileLoop(ctx context.Context, s *Service, every time.Dur
 				continue
 			}
 			for _, e := range evs {
-				full, err := s.St.GetEvent(ctx, e.ID)
-				if err != nil {
-					continue
-				}
-				if _, err := rt.Reconcile(ctx, s, full); err != nil {
-					slog.Warn("mcr: Abgleich", "event", e.ID, "error", err)
-				}
+				rt.reconcileOne(ctx, s, e.ID)
 			}
 		}
+	}
+}
+
+// reconcileOne gleicht ein Event unter seiner Sperre ab. Läuft gerade ein Zustandswechsel oder ein Speichern, wird es in
+// diesem Takt ausgelassen; der Stand wird erst unter der Sperre gelesen.
+func (rt *Runtime) reconcileOne(ctx context.Context, s *Service, id string) {
+	unlock, ok := s.tryLockEvent(id)
+	if !ok {
+		return
+	}
+	defer unlock()
+	e, err := s.St.GetEvent(ctx, id)
+	if err != nil {
+		return
+	}
+	if _, err := rt.Reconcile(ctx, s, e); err != nil {
+		slog.Warn("mcr: Abgleich", "event", id, "error", err)
 	}
 }
 

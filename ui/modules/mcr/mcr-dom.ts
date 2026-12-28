@@ -1,6 +1,6 @@
 // DOM-Hilfen und Stil des MCR-Arbeitsplatzes. Ein Stylesheet für das ganze Modul (einmal in den Kopf der Seite gesetzt);
 // Farben und Abstände kommen aus den Design-Tokens der Shell. Alle Größen sind fest, damit beim Eintreffen neuer Werte nichts springt.
-import { t } from "../host.ts";
+import { confirmDialog, t } from "../host.ts";
 
 type Attrs = Record<string, string | number | boolean | undefined | ((e: Event) => void)>;
 
@@ -31,6 +31,9 @@ export function ensureStyle(): void {
 /** Meldung unter einer Eingabe oder als Streifen. */
 export const note = (text: string, kind: "info" | "warn" | "bad" = "info"): HTMLElement => h("div", { class: `mcr-note mcr-note-${kind}` }, text);
 
+/** Offene Dialoge, der oberste zuletzt: Escape gilt nur ihm. */
+const stack: HTMLElement[] = [];
+
 /** Modaler Dialog mit ausdrücklichem „Übernehmen“. Löst mit dem Rückgabewert von `onSave` (null = Abbruch) auf. */
 export function modal<T>(title: string, body: HTMLElement, opts: { save?: string; onSave: () => T | null | Promise<T | null>; wide?: boolean; hint?: () => string[] }): Promise<T | null> {
   ensureStyle();
@@ -41,18 +44,40 @@ export function modal<T>(title: string, body: HTMLElement, opts: { save?: string
     const cancel = h("button", { class: "mcr-btn", type: "button" }, t("mcr.cancel"));
     const box = h("div", { class: `mcr-modal${opts.wide ? " mcr-modal-wide" : ""}`, role: "dialog", "aria-modal": "true", "aria-label": title }, h("h2", {}, title), h("div", { class: "mcr-modal-body" }, body), err, h("div", { class: "mcr-modal-actions" }, cancel, save));
     back.append(box);
+    // Geänderte Eingaben gehen nicht versehentlich verloren: Escape/Abbrechen fragen nach, ein Klick daneben bleibt wirkungslos.
+    let dirty = false;
+    let asking = false;
+    const touch = () => (dirty = true);
+    const content = box.querySelector(".mcr-modal-body") as HTMLElement;
+    content.addEventListener("input", touch);
+    content.addEventListener("change", touch);
+    content.addEventListener("click", (e) => {
+      if ((e.target as Element).closest("button")) touch();
+    });
     const close = (v: T | null) => {
       document.removeEventListener("keydown", onKey);
+      const i = stack.indexOf(back);
+      if (i >= 0) stack.splice(i, 1);
       back.remove();
       resolve(v);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close(null);
+    const dismiss = async () => {
+      if (asking) return;
+      if (!dirty) return close(null);
+      asking = true;
+      const drop = await confirmDialog(t("mcr.discard"), { confirmLabel: t("mcr.discardBtn") });
+      // Erst im nächsten Takt freigeben: derselbe Escape-Druck, der die Rückfrage schließt, darf hier nichts auslösen.
+      setTimeout(() => (asking = false), 0);
+      if (drop) close(null);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && stack[stack.length - 1] === back && !asking) void dismiss();
+    };
+    stack.push(back);
     document.addEventListener("keydown", onKey);
-    cancel.addEventListener("click", () => close(null));
+    cancel.addEventListener("click", () => void dismiss());
     back.addEventListener("mousedown", (e) => {
-      if (e.target === back) close(null);
+      if (e.target === back && !dirty) close(null);
     });
     save.addEventListener("click", async () => {
       err.textContent = "";

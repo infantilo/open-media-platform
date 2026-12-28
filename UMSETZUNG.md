@@ -8378,3 +8378,19 @@ Nachtrag 2026-12-28 (aus dem Betrieb mit Handy-Kamera):
 - Kamera-Gateway liefert `previewUrl`.
 - Bildmischer-Panel: Tastaturbedienung mit einstellbarer Belegung (`keyMap`/`setKeyMap`), nur bei Fokus im Panel. Geprüft im
   Headless-Browser mit echten Tastenereignissen an einer eigenen Mischer-Instanz; eine echte Tastatur mit Ziffernblock noch nicht.
+
+## Kapitel 144 — MCR Paket 1: Datenverlust und Sendungssicherheit (Nutzerauftrag 2026-12-28, **erledigt, am laufenden Stack noch nicht geprüft**)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Runbook ging beim Speichern verloren | Maske geht vom geladenen Objekt aus (`withoutEdited`) | `ui/modules/mcr/safety_test.ts` |
+| Gleichzeitiges Bearbeiten | Spalte `revision` (Migration 10), `PUT` mit veralteter Revision → 409 `stale`; Dialoge laden vor dem Öffnen frisch | `TestStaleRevisionIsRejected` |
+| Doppelter Start / doppelte Aufzeichnung | Sperre je Event (Wechsel, Speichern, Abgleich), Knöpfe währenddessen gesperrt | `TestParallelStartCreatesOneWorkflow` |
+| Abbau beendete Aufzeichnung vor dem Scheiterfall | erst Workflow-Stopp anstoßen, dann aufräumen | `TestRefusedStopKeepsRecording` |
+| Intercom blockierte den Abbau | Warnung am Event, Nachholen in der Abgleichschleife (geht bei Orchestrator-Neustart verloren; „Abschließen“ versucht es erneut) | `TestUnreachableIntercomDoesNotBlockTeardownAndIsRetried` |
+| Geänderte Adresse erreichte den Eingang nicht | Rolle trägt `configHash`: kein Node-Zustand (er enthielt auch `contrib.uri`, maskiert), Neustart nur dieser Rolle; `Reshape` tauscht bei Typwechsel | `TestChangedAddressRestartsOnlyThatInput`, `workflows/nostate_test.go` |
+| Dialoge verwarfen Eingaben | Escape nur oberster Dialog, Rückfrage bei Änderungen | Headless-Browser (7 Fälle) |
+
+Grenzen: Ein Workflow, der schon vor dieser Version lief, hat keinen `configHash`; eine Adressänderung wirkt dort erst ab dem
+nächsten Aufbau (testing → planned → testing). Eine Eingabemaske für das Runbook fehlt weiterhin. Offen aus der Durchsicht:
+Pakete 2–6 (`.reviews/MCR-ANALYSE-2026-12-28.md`).

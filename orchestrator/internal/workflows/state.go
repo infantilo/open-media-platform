@@ -241,6 +241,9 @@ func (s *Service) pinRoleState(wf Workflow) {
 // wiederhergestellt, Node ohne Zustand/nicht registriert); einen Fehler nur, wenn ein erreichbarer Node seinen Zustand
 // trotz Wiederholungen nicht lieferte oder die Speicherung nicht nachweisbar ankam.
 func (s *Service) captureRoleStateMode(wf Workflow, role string, senderToAlias map[string]string, mode captureMode) error {
+	if noState(wf, role) {
+		return nil
+	}
 	if mode == capturePin {
 		s.clearUnrestored(wf.ID, role)
 		s.setStateHold(wf.ID, role, false)
@@ -381,6 +384,11 @@ func captureGenericParams(ctx context.Context, client *http.Client, apiBaseURL s
 	return out, nil
 }
 
+func noState(wf Workflow, role string) bool {
+	r, ok := roleByName(wf, role)
+	return ok && r.ConfigHash != ""
+}
+
 // restoreStateRetries/restoreStateRetryDelay (live gefunden, s. u.):
 // `POST /state` antwortet immer mit 200, auch wenn der Node intern eine
 // enthaltene Sender-ID nicht anwenden konnte — `omp-video-mixer-me`s
@@ -467,7 +475,10 @@ func (s *Service) restoreOneRoleState(wf Workflow, role string, raw json.RawMess
 }
 
 func (s *Service) restoreOneRoleStateN(wf Workflow, role string, raw json.RawMessage, retries int) error {
-	err := s.restoreOneRoleStateTry(wf, role, raw, retries)
+	var err error
+	if !noState(wf, role) { // früher gesicherter Stand einer solchen Rolle bleibt liegen, wird aber nicht mehr eingespielt
+		err = s.restoreOneRoleStateTry(wf, role, raw, retries)
+	}
 	if err == nil {
 		s.clearUnrestored(wf.ID, role)
 		s.setStateHold(wf.ID, role, false) // der gesicherte Stand ist im Node: die Sicherung darf wieder laufen
