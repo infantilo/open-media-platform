@@ -68,8 +68,12 @@ fn device() -> Tree {
     tree.replace("/audio/levels/0", json!({"_name": "PGM1", "_left": -160.0, "_right": -160.0}));
     tree.replace("/control/logics", logics);
     tree.replace("/range/audio/mixers/0/faders", Value::Object(ranges));
+    // Sendeströme des AES67-Moduls (hier im selben Baum; das echte Modul hat eine eigene Adresse /modules/<n>/).
+    tree.replace("/streams/tx-streams", json!({"0": {"_sdp": SDP}}));
     tree
 }
+
+pub const SDP: &str = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=Sim PGM\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 6100 RTP/AVP 98\r\na=rtpmap:98 L24/48000/2\r\na=ptime:1\r\n";
 
 pub const SNAPSHOTS: [(&str, &str); 2] = [("default", "Default"), ("7d0c6f2e-0000-4000-8000-000000000001", "Magazin")];
 
@@ -275,7 +279,7 @@ fn serve(shared: &Arc<Mutex<State>>, stream: TcpStream) {
     };
     wsserver::serve_connection(
         stream,
-        &|r| r.path == protocol::PATH,
+        &|r| r.path == protocol::PATH || (r.path.starts_with("/modules/") && r.path.ends_with(protocol::PATH)),
         |text| {
             if busy() {
                 return vec![json!({"success": false, "error": {"code": protocol::CODE_TOO_MANY_CONNECTIONS, "message": "max number of connections reached"}}).to_string()];

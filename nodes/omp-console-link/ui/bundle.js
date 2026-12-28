@@ -12,6 +12,7 @@ const T = (() => {
       mapping: "Zuordnung", mixer: "Mixer am Gerät", onAirSource: "„Auf Sendung“ aus", faderstart: "Faderstart des Geräts", onFader: "Ein und Fader offen", logicSrc: "Logik: {n} und Kanal offen",
       meters: "Pegel mitlesen", logics: "Logik-Einträge", released: "freigegeben", noLogics: "Keine Logik-Einträge", switchOn: "Ein", switchOff: "Aus",
       device: "Gerät: Firmware {f}, API {a}", fail: "{m} fehlgeschlagen: {d}",
+      aes67: "AES67-Sendeströme (SDP für die Gateway-Rolle)", module: "Modul-Nr.", read67: "Auslesen", copy: "SDP kopieren", copied: "Kopiert", none67: "Noch nichts ausgelesen",
     },
     en: {
       off: "No address", connecting: "Connecting …", online: "Connected", denied: "Sign-in rejected", lost: "Connection lost", busy: "Device has no free connection",
@@ -23,6 +24,7 @@ const T = (() => {
       mapping: "Mapping", mixer: "Mixer on the device", onAirSource: "“On air” from", faderstart: "Device fader start", onFader: "On and fader open", logicSrc: "Logic: {n} and channel open",
       meters: "Read levels", logics: "Logic entries", released: "enabled", noLogics: "No logic entries", switchOn: "On", switchOff: "Off",
       device: "Device: firmware {f}, API {a}", fail: "{m} failed: {d}",
+      aes67: "AES67 transmit streams (SDP for the gateway role)", module: "Module no.", read67: "Read", copy: "Copy SDP", copied: "Copied", none67: "Nothing read yet",
     },
   };
   const lang = document.documentElement.lang === "en" ? "en" : "de";
@@ -158,6 +160,21 @@ class OmpConsoleLinkPanel extends HTMLElement {
       root.append(dlg);
     };
 
+    // AES67-Sendeströme (auf Wunsch gelesen); kopieren geht auch ohne sicheren Kontext.
+    const moduleNo = h("input", { type: "number", min: "0", max: "99", value: "1", "aria-label": T("module") });
+    const sdpList = h("div", { class: "rows" }, h("div", { class: "muted" }, T("none67")));
+    let sdpSig = "[]";
+    const copyText = async (text) => {
+      if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+      const area = h("textarea", {});
+      area.value = text;
+      root.append(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    };
+    const readSdps = h("button", { type: "button", class: "read67", onclick: () => call("loadSdps", { module: Number(moduleNo.value) }).then(refresh) }, T("read67"));
+
     // Zuordnung (mit Speichern)
     const mixer = h("input", { type: "number", min: "0", max: "15", "aria-label": T("mixer") });
     const onAir = h("select", { "aria-label": T("onAirSource") });
@@ -181,6 +198,14 @@ class OmpConsoleLinkPanel extends HTMLElement {
     const refresh = async () => {
       const [link, config, mix, scenes, logics, dev, error] = await Promise.all([getParam("link"), json("config", null), json("mixState", null), json("scenes", []), json("logics", []), json("device", {}), getParam("lastError")]);
       if (link === undefined || !config || !mix) return;
+      const sdps = await json("sdps", []);
+      if (JSON.stringify(sdps) !== sdpSig) {
+        sdpSig = JSON.stringify(sdps);
+        sdpList.replaceChildren(...sdps.map((s) => {
+          const button = h("button", { type: "button", onclick: async () => { await copyText(s.sdp); button.textContent = T("copied"); } }, T("copy"));
+          return h("div", { class: "row" }, h("span", { class: "grow" }, s.name), button);
+        }));
+      }
       const online = link === "online";
       chip.textContent = T(link); chip.className = `chip ${link}`;
       tag.textContent = [config.simulated ? T("sim") : "", !config.tls && config.target ? T("plain") : ""].filter(Boolean).join(" · ");
@@ -257,6 +282,7 @@ class OmpConsoleLinkPanel extends HTMLElement {
       h("div", { class: "box" }, h("h4", {}, T("access")), h("div", { class: "bar" }, accessButtons.read, accessButtons.control, accessButtons.allowScenes, accessButtons.allowLogic), h("div", { class: "muted" }, T("accessHint"))),
       h("div", { class: "box" }, h("h4", {}, T("channels")), h("div", { class: "chwrap" }, list, cover)),
       h("div", { class: "box" }, h("h4", {}, T("scenes")), sceneList),
+      h("div", { class: "box" }, h("h4", {}, T("aes67")), h("div", { class: "bar" }, h("label", {}, T("module"), " ", moduleNo), readSdps), sdpList),
       h("div", { class: "box" }, h("h4", {}, T("mapping")),
         h("div", { class: "bar" }, h("label", {}, T("mixer"), " ", mixer), h("label", {}, T("onAirSource"), " ", onAir), h("label", {}, meters, " ", T("meters"))),
         h("h4", {}, T("logics")), logicList, h("div", { class: "bar" }, saveButton, discardButton)));

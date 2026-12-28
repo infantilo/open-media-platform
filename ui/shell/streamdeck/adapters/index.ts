@@ -24,6 +24,8 @@ const FACTORIES: Record<string, Factory | undefined> = {
   "omp-ograf-panel": (_el, nodeId) => ografAdapter(proxyIO(nodeId)),
   "omp-device-hub-panel": (_el, nodeId) => deviceHubAdapter(proxyIO(nodeId)),
   "omp-audio-mixer-panel": (_el, nodeId) => audioMixerAdapter(proxyIO(nodeId)),
+  // Externes Tonpult (Kap. 143): gleiche Kanal-Methoden wie der Audiomischer; EQ-/Dynamikwerte gibt es dort nicht.
+  "omp-console-link-panel": (_el, nodeId) => audioMixerAdapter(proxyIO(nodeId)),
   "omp-mcr-view": () => mcrAdapter(mcrIO()),
   "omp-lowlat-mixer-panel": (_el, nodeId) => lowlatMixerAdapter(proxyIO(nodeId)),
 };

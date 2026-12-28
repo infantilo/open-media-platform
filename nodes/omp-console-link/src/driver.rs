@@ -65,13 +65,15 @@ pub struct Shared {
     pub link: Link,
     pub error: String,
     pub scenes: Vec<Value>,
+    /// Zuletzt gelesene Sendeströme des AES67-Moduls.
+    pub sdps: Vec<Value>,
     /// Zählt Änderungen an Baum oder Verbindung.
     pub revision: u64,
 }
 
 impl Shared {
     pub fn new(target: Target, token: Option<String>, ca_pem: Option<Vec<u8>>) -> Self {
-        Shared { target, token, ca_pem, tree: Tree::default(), link: Link::Off, error: String::new(), scenes: Vec::new(), revision: 0 }
+        Shared { target, token, ca_pem, tree: Tree::default(), link: Link::Off, error: String::new(), scenes: Vec::new(), sdps: Vec::new(), revision: 0 }
     }
 
     fn set_link(&mut self, link: Link, error: &str) {
@@ -347,4 +349,44 @@ pub fn run(shared: Arc<Mutex<Shared>>, commands: Receiver<Cmd>, beat: impl Fn())
             delay = (delay * 2).min(Duration::from_secs(30));
         }
     }
+}
+
+/// Sendeströme eines AES67-Moduls mit ihrem SDP — eine kurze eigene Verbindung, nur lesend, nur auf Wunsch.
+pub fn fetch_sdps(target: &Target, token: Option<&str>, ca_pem: Option<Vec<u8>>, module: u32) -> Result<Vec<Value>, String> {
+    let url = format!("{}://{}/modules/{module}{}", if target.tls { "wss" } else { "ws" }, target.address, protocol::PATH);
+    let mut client = wsclient::connect(&url, &Options { tick: Duration::from_millis(20), ca_pem, ..Options::default() }).map_err(|e| e.to_string())?;
+    let mut ask = |request: String| -> Result<Value, String> {
+        client.send_text(&request).map_err(|e| e.to_string())?;
+        let end = Instant::now() + REQUEST_TIMEOUT;
+        while Instant::now() < end {
+            match client.poll().map_err(|e| e.to_string())? {
+                Event::Text(t) => {
+                    if let Some(Incoming::Response { payload, error, .. }) = protocol::parse(&t) {
+                        return match error {
+                            None => Ok(payload),
+                            Some(e) => Err(format!("{} ({})", e.message, e.code)),
+                        };
+                    }
+                }
+                Event::Closed(code) => return Err(format!("closed by device ({code})")),
+                Event::Idle => {}
+            }
+        }
+        Err("no answer from device".into())
+    };
+    if let Some(token) = token {
+        ask(protocol::auth(1, token))?;
+    }
+    let streams = ask(protocol::get(2, "/streams/tx-streams"))?;
+    let mut tree = Tree::default();
+    tree.replace("s", streams);
+    Ok(tree
+        .children("s")
+        .into_iter()
+        .filter_map(|id| {
+            let sdp = tree.str(&format!("s/{id}/_sdp")).filter(|s| s.starts_with("v=0"))?;
+            let name = sdp.lines().find_map(|l| l.strip_prefix("s=")).unwrap_or(id);
+            Some(json!({"id": id, "name": name.trim(), "sdp": sdp}))
+        })
+        .collect())
 }

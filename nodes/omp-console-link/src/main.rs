@@ -214,7 +214,7 @@ impl Store {
 
 impl ParamStore for Store {
     fn descriptor(&self) -> Descriptor {
-        let mut parameters: Vec<ParamSpec> = ["target", "link", "accessMode", "device", "mixState", "levelsUrl", "scenes", "logics", "config", "lastError"]
+        let mut parameters: Vec<ParamSpec> = ["target", "link", "accessMode", "device", "mixState", "levelsUrl", "scenes", "logics", "config", "lastError", "sdps"]
             .iter()
             .map(|n| ro(n, ParamType::String))
             .collect();
@@ -224,6 +224,7 @@ impl ParamStore for Store {
             method("setConfig", &[("json", ParamType::String)]),
             method("activateScene", &[("sceneId", ParamType::String)]),
             method("setLogic", &[("id", ParamType::String), ("value", ParamType::Boolean)]),
+            method("loadSdps", &[("module", ParamType::Number)]),
         ];
         for c in self.channels() {
             let id = &c.id;
@@ -265,6 +266,7 @@ impl ParamStore for Store {
             "scenes" => json!(Value::Array(self.shared.lock().expect("lock poisoned").scenes.clone()).to_string()),
             "logics" => json!(self.logics().to_string()),
             "config" => json!(self.config_json().to_string()),
+            "sdps" => json!(Value::Array(self.shared.lock().expect("lock poisoned").sdps.clone()).to_string()),
             "lastError" => json!(self.shared.lock().expect("lock poisoned").error),
             _ => return None,
         })
@@ -282,6 +284,19 @@ impl ParamStore for Store {
         }
         match name {
             "setTarget" => self.set_target(text("target")?, args.get("tls").and_then(Value::as_bool).unwrap_or(false)),
+            "loadSdps" => {
+                let module = args.get("module").and_then(Value::as_u64).filter(|m| *m < 100).ok_or_else(|| fail("module: 0..99"))? as u32;
+                let (target, token, ca) = {
+                    let s = self.shared.lock().expect("lock poisoned");
+                    (s.target.clone(), s.token.clone(), s.ca_pem.clone())
+                };
+                if target.address.is_empty() {
+                    return Err(fail("no address"));
+                }
+                let found = driver::fetch_sdps(&target, token.as_deref(), ca, module).map_err(InvokeError::Message)?;
+                self.shared.lock().expect("lock poisoned").sdps = found;
+                Ok(())
+            }
             "setConfig" => self.apply_config(&serde_json::from_str(text("json")?).map_err(|_| fail("json: invalid"))?),
             "activateScene" => {
                 self.writable()?;
@@ -538,6 +553,17 @@ mod tests {
         std::thread::sleep(Duration::from_millis(600));
         assert_eq!(sim.value(FADER), Some(json!(-50.0)), "Hand gewinnt, Fahrt beendet");
         assert_eq!(store.get("channel.s1.gain"), Some(json!(-50.0)));
+    }
+
+    #[test]
+    fn sdp_list_of_the_aes67_module() {
+        let sim = sim::Sim::start("127.0.0.1:0", sim::Faults::default()).unwrap();
+        let store = start(&sim);
+        invoke(&store, "loadSdps", json!({"module": 1})).unwrap();
+        let sdps: Value = serde_json::from_str(store.get("sdps").unwrap().as_str().unwrap()).unwrap();
+        assert_eq!(sdps[0]["name"], "Sim PGM");
+        assert_eq!(sdps[0]["sdp"], sim::SDP);
+        assert!(sim.writes().is_empty());
     }
 
     #[test]
