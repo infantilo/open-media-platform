@@ -9,6 +9,8 @@ pub mod client;
 pub mod defaults;
 #[cfg(feature = "dsp")]
 pub mod loudness;
+#[cfg(feature = "dsp")]
+pub mod meter;
 pub mod model;
 pub mod processors;
 pub mod resolve;
