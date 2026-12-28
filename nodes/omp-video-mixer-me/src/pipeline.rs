@@ -3782,6 +3782,19 @@ fn apply_input_delta(
             drop_input_everywhere(p, &gone.sender_id, program, tx);
         }
     }
+    // Gleicher Sender, neuer Flow (Quelle neu gestartet): Zweig neu aufbauen, Auswahl auf allen Selektoren behalten.
+    for moved in new.iter().filter(|n| old.iter().any(|o| o.sender_id == n.sender_id && o.flow_id != n.flow_id)) {
+        missing.retain(|m| m != &moved.sender_id);
+        let selected = selectors_showing(p, &moved.sender_id);
+        remove_input_live(p, &moved.sender_id);
+        match add_input_live(p, context, moved, config.width, config.height, config.hwaccel, &config.stills) {
+            Ok(()) => show_on(p, &moved.sender_id, &selected),
+            Err(e) => {
+                warnings.push(format!("input {} ({}) übersprungen: {e}", moved.sender_id, moved.label));
+                missing.push(moved.sender_id.clone());
+            }
+        }
+    }
     for added in new.iter().filter(|n| !old.iter().any(|o| o.sender_id == n.sender_id)) {
         zombies.remove(&added.sender_id);
         if p._branches.contains_key(&added.sender_id) {
@@ -3796,14 +3809,60 @@ fn apply_input_delta(
 }
 
 fn inputs_changed(current: &[DiscoveredInput], new: &[DiscoveredInput]) -> bool {
-    if current.len() != new.len() {
-        return true;
+    // Auch der Flow zählt: eine neu gestartete Quelle behält ihre Sender-ID, schreibt aber in einen neuen Flow. Wer nur die
+    // Sender vergleicht, liest den alten weiter und zeigt dessen letztes Bild.
+    fn keys(inputs: &[DiscoveredInput]) -> Vec<(&str, &str)> {
+        let mut keys: Vec<(&str, &str)> = inputs.iter().map(|i| (i.sender_id.as_str(), i.flow_id.as_str())).collect();
+        keys.sort_unstable();
+        keys
     }
-    let mut current_ids: Vec<&str> = current.iter().map(|i| i.sender_id.as_str()).collect();
-    let mut new_ids: Vec<&str> = new.iter().map(|i| i.sender_id.as_str()).collect();
-    current_ids.sort_unstable();
-    new_ids.sort_unstable();
-    current_ids != new_ids
+    keys(current) != keys(new)
+}
+
+/// Selektoren, die gerade den Eingang `sender_id` zeigen (auch Vordergrund einer halb gezogenen Überblendung und PIP).
+fn selectors_showing(p: &ActivePipeline, sender_id: &str) -> Vec<(usize, Selector)> {
+    let mut found = Vec::new();
+    for (level, lvl) in p.levels.iter().enumerate() {
+        if is_active_pad(&lvl.isel, lvl.source_pads_fg.get(sender_id)) {
+            found.push((level, Selector::Fg));
+        }
+        if is_active_pad(&lvl.isel_bg, lvl.source_pads_bg.get(sender_id)) {
+            found.push((level, Selector::Bg));
+        }
+        if lvl.pst.as_ref().is_some_and(|s| is_active_pad(&s.isel, s.source_pads.get(sender_id))) {
+            found.push((level, Selector::Pst));
+        }
+        for (slot, pip) in lvl.pips.iter().enumerate() {
+            if is_active_pad(&pip.isel, pip.source_pads.get(sender_id)) {
+                found.push((level, Selector::Pip(slot)));
+            }
+        }
+    }
+    found
+}
+
+/// Schaltet die genannten Selektoren (wieder) auf den Eingang `sender_id`.
+fn show_on(p: &ActivePipeline, sender_id: &str, selectors: &[(usize, Selector)]) {
+    for &(level, selector) in selectors {
+        let Some(lvl) = p.levels.get(level) else { continue };
+        let target = match selector {
+            Selector::Fg => lvl.source_pads_fg.get(sender_id).map(|pad| (&lvl.isel, pad)),
+            Selector::Bg => lvl.source_pads_bg.get(sender_id).map(|pad| (&lvl.isel_bg, pad)),
+            Selector::Pst => lvl.pst.as_ref().and_then(|s| s.source_pads.get(sender_id).map(|pad| (&s.isel, pad))),
+            Selector::Pip(slot) => lvl.pips.get(slot).and_then(|s| s.source_pads.get(sender_id).map(|pad| (&s.isel, pad))),
+        };
+        if let Some((isel, pad)) = target {
+            isel.set_property("active-pad", pad);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Selector {
+    Fg,
+    Bg,
+    Pst,
+    Pip(usize),
 }
 
 /// Führt eine Mix-Überblendung von `from` (Programm, aktuell auf fg) nach
@@ -5224,6 +5283,15 @@ pub fn run(
                         }
                         match add_input_live(p, &context, &input, config.width, config.height, config.hwaccel, &config.stills) {
                             Ok(()) => {
+                                // War der Eingang auf Programm oder Vorschau (neuer Flow erst verzögert lesbar), wieder zeigen.
+                                let selected: Vec<(usize, Selector)> = (0..p.levels.len())
+                                    .flat_map(|l| {
+                                        let fg = (program.get(l) == Some(&Some(id.clone()))).then_some((l, Selector::Fg));
+                                        let pst = (preset.get(l) == Some(&Some(id.clone()))).then_some((l, Selector::Pst));
+                                        fg.into_iter().chain(pst)
+                                    })
+                                    .collect();
+                                show_on(p, &id, &selected);
                                 let _ = tx.send(Event::Info(format!(
                                     "input {} ({}) wieder verfügbar (Flow jetzt lesbar)",
                                     input.sender_id, input.label

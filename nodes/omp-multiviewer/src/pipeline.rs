@@ -119,14 +119,13 @@ fn grid_dimensions(n: usize) -> (u32, u32) {
 /// Vergleicht zwei Discovery-Ergebnisse per Sender-ID-Menge (Reihenfolge
 /// egal) — identisch zu `omp-switcher`s gleichnamiger Funktion (C7).
 fn inputs_changed(current: &[DiscoveredInput], new: &[DiscoveredInput]) -> bool {
-    if current.len() != new.len() {
-        return true;
+    // Auch die Flows zählen: eine neu gestartete Quelle behält ihre Sender-ID, schreibt aber in einen neuen Flow.
+    fn keys(inputs: &[DiscoveredInput]) -> Vec<(&str, &str, Option<&str>)> {
+        let mut keys: Vec<_> = inputs.iter().map(|i| (i.sender_id.as_str(), i.flow_id.as_str(), i.lowres_flow_id.as_deref())).collect();
+        keys.sort_unstable();
+        keys
     }
-    let mut current_ids: Vec<&str> = current.iter().map(|i| i.sender_id.as_str()).collect();
-    let mut new_ids: Vec<&str> = new.iter().map(|i| i.sender_id.as_str()).collect();
-    current_ids.sort_unstable();
-    new_ids.sort_unstable();
-    current_ids != new_ids
+    keys(current) != keys(new)
 }
 
 struct ActivePipeline {

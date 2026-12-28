@@ -566,3 +566,80 @@ fn diag_watch_running_pgm() {
     input.stop();
     let _ = pipe.set_state(gst::State::Null);
 }
+
+/// Eine Quelle wird neu gestartet: gleiche Sender-ID, neuer Flow. Programm und eine halb gezogene Überblendung müssen
+/// danach das neue Bild zeigen (vorher blieb das letzte Bild des alten Flows stehen).
+#[test]
+#[ignore = "braucht libmxl (deploy/dev/mxl.env) und startet eine echte Pipeline"]
+fn restarted_source_with_new_flow_is_shown() {
+    gst::init().unwrap();
+    let domain = format!("/dev/shm/omp-reflow-live-{}", std::process::id());
+    std::fs::create_dir_all(&domain).unwrap();
+    let ctx = Arc::new(MxlContext::new(&domain).expect("MxlContext"));
+    let flows: Vec<String> = (0..4).map(|_| omp_node_sdk::idgen::new_v4()).collect();
+    let first = source(&ctx, 0xFFFF0000, &flows[0]);
+    let other = source(&ctx, 0xFF0000FF, &flows[1]);
+    let out_flow = omp_node_sdk::idgen::new_v4();
+    let config = Config {
+        domain: domain.clone(),
+        flow_ids: vec![out_flow.clone()],
+        pst_flow_ids: Vec::new(),
+        label: "reflow".into(),
+        width: W,
+        height: H,
+        hwaccel: omp_mediaio::hwaccel::HwAccel::default(),
+        stills: Arc::new(Mutex::new(Default::default())),
+        pip_slots: 0,
+        pip_2d_slots: 0,
+    };
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let monitor = Arc::new(omp_node_sdk::Monitor::new(omp_node_sdk::MonitorKind::Receiver));
+    let sd = shutdown.clone();
+    let th = std::thread::spawn(move || pipeline::run(config, tx, sd, ready_tx, Arc::new(AtomicU64::new(0)), monitor));
+    let h = ready_rx.blocking_recv().expect("ready").expect("pipeline");
+    let inputs = |s0: &str| {
+        [("s0", s0), ("s1", flows[1].as_str())]
+            .map(|(s, f)| DiscoveredInput { sender_id: s.into(), label: s.into(), flow_id: f.into(), device_id: String::new(), format: None })
+            .to_vec()
+    };
+    let shown = || px(&grab(&ctx, &out_flow), W / 2, H / 2);
+    let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+
+    h.set_inputs(inputs(&flows[0]));
+    wait(2000);
+    h.take(0, Some("s0".into()));
+    wait(2000);
+    assert!(is(shown(), RED), "Ausgangslage");
+
+    let _ = first.0.set_state(gst::State::Null);
+    drop(first);
+    let second = source(&ctx, 0xFF00FF00, &flows[2]);
+    h.set_inputs(inputs(&flows[2]));
+    wait(2500);
+    let now = shown();
+    assert!(is(now, GREEN), "Programm muss dem neuen Flow folgen, zeigt {now:?}");
+
+    // T-Bar halb: Programm s1 (blau), Vorschau s0.
+    h.take(0, Some("s1".into()));
+    wait(1000);
+    h.select_preset(0, Some("s0".into()));
+    h.set_transition_position(0, 0.5);
+    wait(1500);
+    let before = shown();
+    assert!(before[1] > 60 && before[2] > 60, "Mischung aus grün und blau erwartet: {before:?}");
+    let _ = second.0.set_state(gst::State::Null);
+    drop(second);
+    let third = source(&ctx, 0xFFFF0000, &flows[3]);
+    h.set_inputs(inputs(&flows[3]));
+    wait(2500);
+    let after = shown();
+    assert!(after[0] > 60 && after[2] > 60 && after[1] < 60, "Mischung aus rot und blau erwartet: {after:?}");
+
+    shutdown.store(true, Ordering::Relaxed);
+    let _ = th.join();
+    let _ = third.0.set_state(gst::State::Null);
+    let _ = other.0.set_state(gst::State::Null);
+    let _ = std::fs::remove_dir_all(&domain);
+}
