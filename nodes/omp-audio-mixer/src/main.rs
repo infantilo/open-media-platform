@@ -15,6 +15,7 @@
 //! nötig, `ARCHITECTURE.md` §13.2).
 
 mod presets;
+mod autogain;
 mod automation;
 mod dsp;
 mod engine;
@@ -506,9 +507,13 @@ struct DiscoveredAudioSource {
 /// Quelle erwartet, aber (noch) nicht da: Stille, nie der Testton.
 const SILENCE: pipeline::ChannelSource = pipeline::ChannelSource::Internal { freq: 0.0 };
 
+type AutoGainJobs = Arc<Mutex<HashMap<String, (u64, autogain::State)>>>;
+
 struct AudioMixerStore {
     /// Angekündigte, noch nicht abgeschlossene Quellenwechsel (`POST /handover`, Host-Wartung).
     handover_pending: Arc<AtomicUsize>,
+    /// Einpegeln je Kanal: (laufende Nummer, Stand).
+    auto_gain: AutoGainJobs,
     channels: Arc<Mutex<Vec<ChannelState>>>,
     available_sources: Arc<Mutex<Vec<DiscoveredAudioSource>>>,
     next_seq: Arc<AtomicU64>,
@@ -1090,6 +1095,11 @@ impl ParamStore for AudioMixerStore {
                 args: vec![flag("enabled"), num("targetLufs"), num("maxBoostDb"), num("maxCutDb"), num("riseDbPerS"), num("fallDbPerS"), num("gateLufs")],
             });
             methods.push(MethodSpec { name: format!("channel.{id}.setLevelerHold"), args: vec![flag("hold")] });
+            parameters.push(channel_param(id, "autoGain", ParamType::String, None));
+            methods.push(MethodSpec { name: format!("channel.{id}.startAutoGain"), args: vec![num("targetLufs"), num("seconds")] });
+            for m in ["applyAutoGain", "cancelAutoGain", "undoAutoGain"] {
+                methods.push(MethodSpec { name: format!("channel.{id}.{m}"), args: vec![] });
+            }
             methods.push(MethodSpec {
                 name: format!("channel.{id}.setLabel"),
                 args: vec![MethodArg { name: "label".to_string(), kind: ParamType::String }],
@@ -1389,6 +1399,7 @@ impl ParamStore for AudioMixerStore {
                     .map_or(Value::Null, media::MediaStatus::to_json),
             ),
             "group" => Some(serde_json::json!(ch.group)),
+            "autoGain" => Some(serde_json::json!(self.auto_gain_json(&ch.id).to_string())),
             "autoMixEnabled" => Some(serde_json::json!(ch.am_enabled)),
             "autoMixWeight" => Some(serde_json::json!(ch.am_weight)),
             "autoMixPriority" => Some(serde_json::json!(ch.am_priority)),
@@ -2996,6 +3007,13 @@ impl AudioMixerStore {
         }
     }
 
+    fn auto_gain_json(&self, id: &str) -> Value {
+        match self.auto_gain.lock().expect("lock poisoned").get(id) {
+            Some((_, state)) => state.to_json(dsp::now_ms()),
+            None => serde_json::json!({"state": "idle"}),
+        }
+    }
+
     /// Alles, was die Konsolen-UI anzeigt, in einem Dokument. Reine Sicht auf
     /// den Zustand (kein Audiozugriff); Live-Werte (Pegel, GR, On-Air,
     /// AutoMix/Duck-Anteile) kommen über den SSE-Strom.
@@ -3021,6 +3039,7 @@ impl AudioMixerStore {
                     })
                     .collect();
                 serde_json::json!({
+                    "autoGain": self.auto_gain_json(&c.id),
                     "id": c.id, "label": c.label, "gainDb": c.gain_db, "mute": c.mute, "pfl": c.pfl,
                     "source": c.source, "inputOffsetMs": c.input_offset_ms, "proc": proc, "group": c.group,
                     "autoMix": {"enabled": c.am_enabled, "weight": c.am_weight, "priority": c.am_priority,
@@ -3231,6 +3250,63 @@ impl AudioMixerStore {
             "setLevelerHold" => {
                 apply_args(&mut ch.proc, args, &[("hold", "levelerHold")])?;
                 self.pipeline.set_proc(id.to_string(), ch.proc);
+                Ok(())
+            }
+            "startAutoGain" => {
+                let seconds = args.get("seconds").and_then(Value::as_f64).unwrap_or(5.0).clamp(3.0, 15.0);
+                let target_lufs = args.get("targetLufs").and_then(Value::as_f64).unwrap_or(ch.proc.leveler.target_lufs).clamp(-36.0, -14.0);
+                let shared = self.pipeline.shared_map().lock().expect("lock poisoned").get(id).cloned().ok_or(InvokeError::Unknown)?;
+                let number = dsp::now_ms();
+                let until_ms = number + (seconds * 1000.0) as u64;
+                shared.measured.lock().expect("lock poisoned").clear();
+                shared.measuring.store(true, Ordering::Relaxed);
+                self.auto_gain.lock().expect("lock poisoned").insert(
+                    id.to_string(),
+                    (number, autogain::State::Measuring { until_ms, target_lufs, start_gain_db: ch.proc.input_gain_db }),
+                );
+                let (channels, jobs, pipeline, id) = (self.channels.clone(), self.auto_gain.clone(), self.pipeline.clone(), id.to_string());
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs_f64(seconds));
+                    let mut channels = channels.lock().expect("lock poisoned");
+                    let mut jobs = jobs.lock().expect("lock poisoned");
+                    // Abgebrochen oder neu gestartet: dann gehört die Messung jemand anderem.
+                    let Some((n, state)) = jobs.get_mut(&id) else { return };
+                    if *n != number {
+                        return;
+                    }
+                    shared.measuring.store(false, Ordering::Relaxed);
+                    let Some(ch) = channels.iter_mut().find(|c| c.id == id) else { return };
+                    let slots = std::mem::take(&mut *shared.measured.lock().expect("lock poisoned"));
+                    *state = state.finish(&slots, ch.proc.input_gain_db, shared.on_air.load(Ordering::Relaxed));
+                    if let autogain::State::Applied { gain_db, .. } = *state {
+                        ch.proc.input_gain_db = gain_db;
+                        pipeline.set_proc(id.clone(), ch.proc);
+                    }
+                });
+                Ok(())
+            }
+            "applyAutoGain" | "undoAutoGain" => {
+                let mut jobs = self.auto_gain.lock().expect("lock poisoned");
+                let (_, state) = jobs.get_mut(id).ok_or(InvokeError::Unknown)?;
+                match (method, state.clone()) {
+                    ("applyAutoGain", autogain::State::Proposed { measured_lufs, gain_db }) => {
+                        *state = autogain::State::Applied { measured_lufs, gain_db, previous_db: ch.proc.input_gain_db };
+                        ch.proc.input_gain_db = gain_db;
+                    }
+                    ("undoAutoGain", autogain::State::Applied { previous_db, .. }) => {
+                        ch.proc.input_gain_db = previous_db;
+                        jobs.remove(id);
+                    }
+                    _ => return Err(InvokeError::Unknown),
+                }
+                self.pipeline.set_proc(id.to_string(), ch.proc);
+                Ok(())
+            }
+            "cancelAutoGain" => {
+                self.auto_gain.lock().expect("lock poisoned").remove(id);
+                if let Some(shared) = self.pipeline.shared_map().lock().expect("lock poisoned").get(id) {
+                    shared.measuring.store(false, Ordering::Relaxed);
+                }
                 Ok(())
             }
             "setLabel" => {
@@ -3534,6 +3610,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let store_concrete = Arc::new(AudioMixerStore {
         handover_pending: Arc::new(AtomicUsize::new(0)),
+        auto_gain: Default::default(),
         channels: channels.clone(),
         available_sources: available_sources.clone(),
         next_seq: Arc::new(AtomicU64::new(1)),

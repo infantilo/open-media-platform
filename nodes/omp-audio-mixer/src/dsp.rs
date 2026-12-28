@@ -15,7 +15,9 @@
 //! Stufe, damit Pre-/Post-Fader-Abgriffe (Aux) echte unterschiedliche
 //! Signalpunkte sind.
 
+use crate::autogain::Slot;
 use crate::leveler::{Leveler, LevelerParams};
+use omp_audio_rules::meter::ShortTermMeter;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
@@ -756,6 +758,11 @@ pub struct ProcStage {
     /// Von außen: Kanal zu bzw. in aktiver AutoMix-Gruppe (s. [`Leveler::step`]).
     pub frozen: bool,
     pub narrow: bool,
+    /// Einpegeln läuft: Messwerte sammeln (s. `autogain`).
+    pub measure: bool,
+    pub measured: Vec<Slot>,
+    probe: Option<(ShortTermMeter, usize, f64)>,
+    probe_in: Vec<f32>,
     params: ProcParams,
 }
 
@@ -775,6 +782,10 @@ impl ProcStage {
             lev_gain: 1.0,
             frozen: false,
             narrow: false,
+            measure: false,
+            measured: Vec::new(),
+            probe: None,
+            probe_in: Vec::new(),
             params: ProcParams::default(),
         }
     }
@@ -840,6 +851,7 @@ impl ProcStage {
         let mut lev = self.lev_gain;
         let lev_step = (lev_target - lev) / frames as f64;
         self.lev_in.clear();
+        self.probe_in.clear();
         for n in 0..frames {
             if self.in_gain != in_target {
                 self.in_gain += (in_target - self.in_gain) * IN_SMOOTH;
@@ -849,6 +861,10 @@ impl ProcStage {
             }
             let l = self.eq.process(0, input(buf[n * CH]) * self.in_gain);
             let r = self.eq.process(1, input(buf[n * CH + 1]) * self.in_gain);
+
+            if self.measure {
+                self.probe_in.extend([l as f32, r as f32]);
+            }
 
             // Detektor (vor Dynamik).
             peak = peak.max(l.abs()).max(r.abs());
@@ -888,6 +904,27 @@ impl ProcStage {
                 self.lev_in.resize(frames * CH, 0.0);
             }
             self.leveler.step(&self.lev_in, self.frozen, self.narrow, &self.params.leveler);
+        }
+        if !self.measure {
+            self.probe = None;
+        } else if self.probe.is_none() {
+            self.probe = ShortTermMeter::new(2, 48_000).ok().map(|m| (m, 0, 0.0));
+        }
+        if let Some((meter, updates, held)) = &mut self.probe {
+            *held = held.max(peak);
+            if meter.push(&self.probe_in) {
+                *updates += 1;
+                // Die ersten 400 ms füllen erst das Fenster.
+                if *updates >= 4 {
+                    self.measured.push(Slot {
+                        lufs: meter.momentary().unwrap_or(-120.0),
+                        // Sprachband höchstens 12 dB unter dem Gesamtpegel (sonst Brummen, Trittschall).
+                        speechy: self.det.sq_speech > self.det.sq_fast * 0.063,
+                        peak_db: lin_to_db(*held),
+                    });
+                    *held = 0.0;
+                }
+            }
         }
         meters.leveler_db.set(self.leveler.gain_db() as f32);
         meters.lufs_s.set(self.leveler.lufs().map_or(-120.0, |l| l as f32));
@@ -940,6 +977,9 @@ pub struct ChannelShared {
     pub main_route: std::sync::atomic::AtomicBool,
     /// Kanal mischt in einer aktiven AutoMix-Gruppe (Engine): begrenzt die Pegelautomatik.
     pub leveler_narrow: std::sync::atomic::AtomicBool,
+    /// Einpegeln: an, solange gemessen wird; die Messwerte legt die Bearbeitungsstufe hier ab.
+    pub measuring: std::sync::atomic::AtomicBool,
+    pub measured: std::sync::Mutex<Vec<Slot>>,
     /// Abgeleitet (Engine): tatsächlich hörbar im Programm (`rules::on_air`).
     pub on_air: std::sync::atomic::AtomicBool,
     /// Audio-folgt-Video-Tor (Kap. 31.3): Ziel (linear, 1 = offen, 0 = zu) und Rampenlänge in
@@ -1158,6 +1198,8 @@ impl ChannelShared {
             engine_beat_ms: AtomicU64::new(0),
             main_route: std::sync::atomic::AtomicBool::new(true),
             leveler_narrow: std::sync::atomic::AtomicBool::new(false),
+            measuring: std::sync::atomic::AtomicBool::new(false),
+            measured: std::sync::Mutex::new(Vec::new()),
             on_air: std::sync::atomic::AtomicBool::new(false),
             afv_target: AtomicF32::new(1.0),
             afv_frames: AtomicU64::new(0),

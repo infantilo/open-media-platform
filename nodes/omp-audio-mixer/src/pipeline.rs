@@ -672,9 +672,13 @@ fn add_channel_branch(
                     || shared.fader_db.get() <= -59.9
                     || !shared.afv_is_open();
                 stage.narrow = shared.leveler_narrow.load(Ordering::Relaxed);
+                stage.measure = shared.measuring.load(Ordering::Relaxed);
                 with_f32_samples(buffer.make_mut(), scratch, |samples| {
                     stage.process(samples, &shared.meters)
                 });
+                if !stage.measured.is_empty() {
+                    shared.measured.lock().expect("lock poisoned").append(&mut stage.measured);
+                }
             }
             gst::PadProbeReturn::Ok
         });
