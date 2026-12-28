@@ -87,6 +87,12 @@ hardware" until they have been run on the real device.
 This file is a technical inventory, not legal advice. Before commercial distribution, have the vendor agreements
 reviewed by counsel.
 
+## Audio plugins (`omp-plugin-host`, chapter 139)
+
+The host implements the CLAP plugin interface (https://github.com/free-audio/clap, MIT) through the Rust crate `clap-sys`
+(MIT OR Apache-2.0). `bubblewrap` (LGPL-2.0-or-later) is called as an external program. No third-party plugins are shipped;
+each plugin file has its own licence, which the operator has to check before approving it.
+
 ## Container images, system packages
 
 NATS, NMOS registry, etcd, PostgreSQL/Patroni, Caddy, step-ca, SeaweedFS (S3), GStreamer, FFmpeg, Podman and the other system

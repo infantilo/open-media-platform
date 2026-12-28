@@ -318,6 +318,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "clap-sys"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8506185e2773e968286c74ba5460a278e4c4604a224aef4d2a595383efd7d7c5"
+
+[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1851,6 +1857,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "omp-clap-testplugin"
+version = "0.1.0"
+dependencies = [
+ "clap-sys",
+]
+
+[[package]]
 name = "omp-clarity-dsp"
 version = "0.1.0"
 dependencies = [
@@ -2200,6 +2213,41 @@ dependencies = [
  "serde",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "omp-plugin-host"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "omp-mediaio",
+ "omp-node-sdk",
+ "omp-plugin-ipc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "omp-plugin-ipc"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "omp-plugin-worker"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "clap-sys",
+ "libc",
+ "omp-plugin-ipc",
+ "serde_json",
 ]
 
 [[package]]

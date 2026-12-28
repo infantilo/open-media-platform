@@ -47,6 +47,8 @@ ui:
 	deno bundle ui/modules/matrix-editor/panel.ts -o nodes/omp-audio-matrix/ui/bundle.js
 	# Raumhall (ENTWURF-RAUMHALL R5): gebaute Kopie im Node (`include_str!`).
 	deno bundle ui/modules/reverb/panel.ts -o nodes/omp-audio-reverb/ui/bundle.js
+	# Plugin-Host (Kapitel 139): gebaute Kopie im Node (`include_str!`).
+	deno bundle ui/modules/plugin-host/panel.ts -o nodes/omp-plugin-host/ui/bundle.js
 	# Klare Sprache: gebaute Kopie im Node (`include_str!`).
 	deno bundle ui/modules/dialog-clarity/panel.ts -o nodes/omp-dialog-clarity/ui/bundle.js
 	# Normalizer-Panel: gebaute Kopie im Node (`include_str!`).

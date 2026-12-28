@@ -3516,6 +3516,36 @@
       "max": 64
     }
   ],
+  "omp-plugin-host": [
+    {
+      "key": "OMP_PLUGIN_LAYOUT",
+      "i18n": {
+        "en": {
+          "label": "Channel layout",
+          "description": "mono, stereo, 5.1, 7.1, 5.1.4 or 7.1.4. Empty = stereo. Changeable at runtime.",
+          "group": "Plugin host"
+        }
+      },
+      "label": "Kanal-Layout",
+      "type": "string",
+      "description": "mono, stereo, 5.1, 7.1, 5.1.4 oder 7.1.4. Leer = stereo. Zur Laufzeit änderbar.",
+      "group": "Plugin-Host"
+    },
+    {
+      "key": "OMP_PLUGIN_LATENCY_RESERVE",
+      "i18n": {
+        "en": {
+          "label": "Latency reserve (samples)",
+          "description": "Fixed total delay at 48 kHz, 960 to 24000. Empty = 2400 (50 ms). Changeable at runtime.",
+          "group": "Plugin host"
+        }
+      },
+      "label": "Latenzreserve (Samples)",
+      "type": "string",
+      "description": "Feste Gesamtverzögerung bei 48 kHz, 960 bis 24000. Leer = 2400 (50 ms). Zur Laufzeit änderbar.",
+      "group": "Plugin-Host"
+    }
+  ],
   "omp-audio-reverb": [
     {
       "key": "OMP_REVERB_LAYOUT_IN",

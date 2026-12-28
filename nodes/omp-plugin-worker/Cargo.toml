@@ -1,0 +1,13 @@
+[package]
+license = "Apache-2.0"
+name = "omp-plugin-worker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+clap-sys = "0.6"
+libc = "0.2"
+omp-plugin-ipc = { version = "0.1.0", path = "../omp-plugin-ipc" }
+serde_json = "1.0.150"

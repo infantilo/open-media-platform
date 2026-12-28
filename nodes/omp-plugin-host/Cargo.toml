@@ -1,0 +1,17 @@
+[package]
+license = "Apache-2.0"
+name = "omp-plugin-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+libc = "0.2"
+omp-mediaio = { version = "0.1.0", path = "../omp-mediaio", features = ["mxl"] }
+omp-node-sdk = { version = "0.1.0", path = "../omp-node-sdk" }
+omp-plugin-ipc = { version = "0.1.0", path = "../omp-plugin-ipc" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+sha2 = "0.10"
+tokio = { version = "1.52.3", features = ["rt", "macros", "signal", "sync", "time"] }

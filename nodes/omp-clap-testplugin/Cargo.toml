@@ -1,0 +1,12 @@
+[package]
+license = "Apache-2.0"
+name = "omp-clap-testplugin"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+clap-sys = "0.6"
