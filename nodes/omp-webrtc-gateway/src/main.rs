@@ -86,6 +86,7 @@ fn latency_value(v: Option<f64>) -> Value {
 }
 
 struct CameraStore {
+    preview_url: String,
     flow_id: String,
     audio_flow_id: String,
     gateway: Arc<pipeline::Gateway>,
@@ -158,6 +159,7 @@ impl ParamStore for CameraStore {
             readonly: true,
         };
         let mut parameters = vec![
+                ro("previewUrl", ParamType::String),
                 ro("flowId", ParamType::String),
                 ro("audioFlowId", ParamType::String),
                 ro("whipEndpoint", ParamType::String),
@@ -182,6 +184,7 @@ impl ParamStore for CameraStore {
 
     fn get(&self, name: &str) -> Option<Value> {
         match name {
+            "previewUrl" => Some(serde_json::json!(self.preview_url)),
             "flowId" => Some(serde_json::json!(self.flow_id)),
             "audioFlowId" => Some(serde_json::json!(self.audio_flow_id)),
             "whipEndpoint" => Some(serde_json::json!("/whip")),
@@ -208,7 +211,7 @@ impl ParamStore for CameraStore {
 
     fn set(&self, name: &str, _value: Value) -> Result<(), SetError> {
         match name {
-            "flowId" | "audioFlowId" | "openAccess" | "whipEndpoint" | "connectionState" | "sessionActive"
+            "previewUrl" | "flowId" | "audioFlowId" | "openAccess" | "whipEndpoint" | "connectionState" | "sessionActive"
             | "jitterbufferMs" | "e2eLatencyMs" | "e2eLatencyLastMs" | "e2eLatencyMaxMs" | "camTestVideoLatencyMs" | "camTestAudioLatencyMs" => {
                 Err(SetError::ReadOnly)
             }
@@ -418,6 +421,11 @@ async fn run_camera(common: Common) -> Result<(), Box<dyn std::error::Error + Se
     let audio_flow_id = omp_node_sdk::idgen::new_v4();
 
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<pipeline::Event>();
+    // Vorschaubild auf eigenem Port (`previewUrl`), wie bei `omp-source`.
+    let preview_broadcaster = Arc::new(omp_mediaio::preview::Broadcaster::new());
+    let preview_heartbeat = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let preview_port = omp_mediaio::preview::spawn("0.0.0.0:0", preview_broadcaster.clone(), preview_heartbeat.clone())?;
+    let preview_url = format!("http://{host}:{preview_port}/preview");
     let gateway = pipeline::Gateway::new(
         pipeline::Config {
             domain,
@@ -432,6 +440,7 @@ async fn run_camera(common: Common) -> Result<(), Box<dyn std::error::Error + Se
             channels,
             latency_ms,
         },
+        preview_broadcaster,
         tx,
     )?;
     let media_ready_gateway = gateway.clone();
@@ -446,6 +455,7 @@ async fn run_camera(common: Common) -> Result<(), Box<dyn std::error::Error + Se
     let active_token: Arc<Mutex<Option<String>>> = Arc::default();
     spawn_camera_monitor_tick(monitor.clone(), gateway.clone(), invites.clone(), active_token.clone());
     let store: Arc<dyn ParamStore> = Arc::new(CameraStore {
+        preview_url,
         monitor,
         tally: tally_state.clone(),
         flow_id: flow_id.clone(),

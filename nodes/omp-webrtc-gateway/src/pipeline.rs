@@ -24,6 +24,7 @@ use gstreamer_video as gst_video;
 use gstreamer_video::prelude::*;
 use gstreamer_webrtc as gst_webrtc;
 use omp_mediaio::Output;
+use omp_mediaio::preview;
 use omp_mediaio::mxl::{MxlAudioOutput, MxlContext, MxlVideoOutput};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -92,6 +93,12 @@ impl LatencyStats {
         Some((avg, *g.window.back()?, max))
     }
 }
+
+/// Vorschaubild wie bei den anderen Quellen: klein und langsam, nur zum Erkennen.
+const PREVIEW_WIDTH: u32 = 320;
+const PREVIEW_HEIGHT: u32 = 180;
+const PREVIEW_FPS: i32 = 5;
+const PREVIEW_JPEG_QUALITY: i32 = 70;
 
 fn now_epoch_ms() -> u64 {
     std::time::SystemTime::now()
@@ -204,6 +211,7 @@ pub struct Gateway {
     pipeline: gst::Pipeline,
     video_tail: gst::Element,
     audio_tail: gst::Element,
+    preview: Arc<preview::Broadcaster>,
     _video_out: MxlVideoOutput,
     _audio_out: MxlAudioOutput,
     session: Mutex<Option<Session>>,
@@ -218,7 +226,7 @@ pub struct Gateway {
 }
 
 impl Gateway {
-    pub fn new(config: Config, tx: UnboundedSender<Event>) -> Result<Arc<Self>, String> {
+    pub fn new(config: Config, preview: Arc<preview::Broadcaster>, tx: UnboundedSender<Event>) -> Result<Arc<Self>, String> {
         gst::init().map_err(|e| format!("gst init failed: {e}"))?;
         let context = Arc::new(MxlContext::new(&config.domain)?);
         let pipeline = gst::Pipeline::new();
@@ -250,9 +258,29 @@ impl Gateway {
             .map_err(|e| format!("capsfilter: {e}"))?;
         pipeline.add_many([&video_fit, &video_square]).map_err(|e| format!("pipeline add: {e}"))?;
         gst::Element::link_many([&video_tail, &video_fit, &video_square]).map_err(|e| format!("link video fit: {e}"))?;
+        // MXL-Ausgang und Vorschaubild (`previewUrl`, z. B. die Bus-Tasten des Bildmischers) teilen sich das Bild.
+        let video_tee = make("tee")?;
+        let mxl_queue = make("queue")?;
+        pipeline.add_many([&video_tee, &mxl_queue]).map_err(|e| format!("pipeline add: {e}"))?;
+        gst::Element::link_many([&video_square, &video_tee, &mxl_queue]).map_err(|e| format!("link video tee: {e}"))?;
+        // Das Handybild hat keine feste Bildrate, der Vorschauzweig (`videorate drop-only`) braucht eine: eigene Ratenwandlung
+        // davor. Die verwerfende Queue hält eine langsame Vorschau vom Programmweg fern.
+        let preview_queue = gst::ElementFactory::make("queue")
+            .property_from_str("leaky", "downstream")
+            .property("max-size-buffers", 2u32)
+            .build()
+            .map_err(|e| format!("queue (preview): {e}"))?;
+        let preview_rate = make("videorate")?;
+        let preview_fixed = gst::ElementFactory::make("capsfilter")
+            .property("caps", gst::Caps::builder("video/x-raw").field("framerate", gst::Fraction::new(PREVIEW_FPS, 1)).build())
+            .build()
+            .map_err(|e| format!("capsfilter (preview): {e}"))?;
+        pipeline.add_many([&preview_queue, &preview_rate, &preview_fixed]).map_err(|e| format!("pipeline add: {e}"))?;
+        gst::Element::link_many([&video_tee, &preview_queue, &preview_rate, &preview_fixed]).map_err(|e| format!("link preview: {e}"))?;
+        preview::build_mjpeg_branch(&pipeline, &preview_fixed, &preview, PREVIEW_WIDTH, PREVIEW_HEIGHT, PREVIEW_FPS, PREVIEW_JPEG_QUALITY)?;
         let video_out = MxlVideoOutput::new(
             &pipeline,
-            &video_square,
+            &mxl_queue,
             context.clone(),
             &config.flow_id,
             &config.label,
@@ -331,6 +359,7 @@ impl Gateway {
             pipeline,
             video_tail,
             audio_tail,
+            preview,
             _video_out: video_out,
             _audio_out: audio_out,
             session: Mutex::new(None),
@@ -374,6 +403,8 @@ impl Gateway {
         let Some(session) = self.session.lock().expect("lock poisoned").take() else {
             return;
         };
+        // Ohne Handy kein stehengebliebenes Vorschaubild.
+        self.preview.reset();
         let _ = session.webrtcbin.set_state(gst::State::Null);
         for el in session.elements.lock().expect("lock poisoned").drain(..) {
             let _ = el.set_state(gst::State::Null);
