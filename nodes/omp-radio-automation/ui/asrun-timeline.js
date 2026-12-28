@@ -191,6 +191,8 @@ var CSS = `
 :host{display:block;font-size:12px}
 .bar{display:flex;gap:6px;margin-bottom:6px}
 select,button{font:inherit;color:inherit;background:var(--omp-surface-raised,#2f3339);border:1px solid var(--omp-border,#444);border-radius:0;padding:3px 10px;cursor:pointer}
+.row.head{border-top-width:2px;height:22px}
+.names div.head{color:var(--omp-text,#eee);font-weight:600;border-top-width:2px}
 .wrap{display:flex;border:1px solid var(--omp-border,#444)}
 .names{flex:0 0 96px;border-right:1px solid var(--omp-border,#444)}
 .names div{box-sizing:border-box;padding:3px 6px;border-top:1px solid var(--omp-border,#444);overflow:hidden;color:var(--omp-text-dim,#999)}
@@ -208,6 +210,7 @@ select,button{font:inherit;color:inherit;background:var(--omp-surface-raised,#2f
 .info{border:1px solid var(--omp-border,#444);border-top:0;padding:6px 10px;display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:34px}
 .dim{color:var(--omp-text-dim,#999)}
 `;
+var key = (b) => `${b.groupIndex ?? 0}|${b.track}|${b.start}|${b.label}`;
 var ROW = 24;
 var clock = (ms) => new Date(ms).toLocaleTimeString(LOCALE);
 var AsRunTimeline = class extends HTMLElement {
@@ -225,9 +228,9 @@ var AsRunTimeline = class extends HTMLElement {
     mode: "open"
   });
   set bars(value) {
-    const key = JSON.stringify(value);
-    if (key === this.#key) return;
-    this.#key = key;
+    const key2 = JSON.stringify(value);
+    if (key2 === this.#key) return;
+    this.#key = key2;
     this.#bars = [
       ...value
     ].sort((a, b) => a.start - b.start);
@@ -251,7 +254,7 @@ var AsRunTimeline = class extends HTMLElement {
     style.textContent = CSS;
     const all = days(this.#bars);
     const day = all.includes(this.#day) ? this.#day : all[all.length - 1];
-    const bars = day === void 0 ? [] : onDay(this.#bars, day).slice(-2e3);
+    const bars = day === void 0 ? [] : onDay(this.#bars, day).slice(-4e3);
     if (bars.length === 0) return this.#root.replaceChildren(style, make("div", "dim", TEXT.empty));
     const from = bars[0].plannedStart !== void 0 ? Math.min(bars[0].start, bars[0].plannedStart) : bars[0].start;
     const to = Math.max(from + 1e4, ...bars.map((b) => Math.max(b.end ?? b.start, b.plannedEnd ?? 0)));
@@ -324,13 +327,17 @@ var AsRunTimeline = class extends HTMLElement {
     canvas.append(axis);
     const info = make("div", "info");
     const select = (bar, element) => {
-      this.#selected = `${bar.track}|${bar.start}|${bar.label}`;
+      this.#selected = key(bar);
       this.#root.querySelector(".it.sel")?.classList.remove("sel");
       element.classList.add("sel");
       const when = bar.end !== void 0 ? `${clock(bar.start)} \u2013 ${clock(bar.end)}` : clock(bar.start);
       const planned = bar.plannedStart !== void 0 ? `${TEXT.planned} ${clock(bar.plannedStart)}` : "";
       const text = make("div");
-      text.append(make("div", "", `${bar.label} \xB7 ${when}`), make("div", "dim", [
+      text.append(make("div", "", [
+        bar.group,
+        bar.label,
+        when
+      ].filter(Boolean).join(" \xB7 ")), make("div", "dim", [
         planned,
         ...bar.detail
       ].filter(Boolean).join(" \xB7 ")));
@@ -347,8 +354,21 @@ var AsRunTimeline = class extends HTMLElement {
     };
     info.append(make("div", "dim", TEXT.pick));
     let again;
-    for (const track of TRACKS) {
-      const own = bars.filter((b) => b.track === track);
+    const groups = [
+      ...new Set(bars.map((b) => b.groupIndex ?? 0))
+    ].sort((a, b) => a - b);
+    for (const [group, track] of groups.flatMap((g) => TRACKS.map((t) => [
+      g,
+      t
+    ]))) {
+      const inGroup = bars.filter((b) => (b.groupIndex ?? 0) === group);
+      const own = inGroup.filter((b) => b.track === track);
+      if (groups.length > 1 && track === TRACKS[0]) {
+        const head = make("div", "head", inGroup[0].group ?? "");
+        head.style.height = "22px";
+        names.append(head);
+        canvas.append(make("div", "row head"));
+      }
       if (own.length === 0) continue;
       const { lane, count } = lanes(own);
       const height = count * ROW + 2;
@@ -372,7 +392,7 @@ var AsRunTimeline = class extends HTMLElement {
           plan.style.cssText = `left:${x(b.plannedStart)}px;width:${Math.max(2, x(b.plannedEnd) - x(b.plannedStart) - 1)}px;top:${lane[i] * ROW + 22}px`;
           row.append(plan);
         }
-        if (this.#selected === `${b.track}|${b.start}|${b.label}`) again = () => select(b, it);
+        if (this.#selected === key(b)) again = () => select(b, it);
       });
       canvas.append(row);
     }

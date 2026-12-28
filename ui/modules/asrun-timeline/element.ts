@@ -12,6 +12,8 @@ const CSS = `
 :host{display:block;font-size:12px}
 .bar{display:flex;gap:6px;margin-bottom:6px}
 select,button{font:inherit;color:inherit;background:var(--omp-surface-raised,#2f3339);border:1px solid var(--omp-border,#444);border-radius:0;padding:3px 10px;cursor:pointer}
+.row.head{border-top-width:2px;height:22px}
+.names div.head{color:var(--omp-text,#eee);font-weight:600;border-top-width:2px}
 .wrap{display:flex;border:1px solid var(--omp-border,#444)}
 .names{flex:0 0 96px;border-right:1px solid var(--omp-border,#444)}
 .names div{box-sizing:border-box;padding:3px 6px;border-top:1px solid var(--omp-border,#444);overflow:hidden;color:var(--omp-text-dim,#999)}
@@ -30,6 +32,7 @@ select,button{font:inherit;color:inherit;background:var(--omp-surface-raised,#2f
 .dim{color:var(--omp-text-dim,#999)}
 `;
 
+const key = (b: Bar) => `${b.groupIndex ?? 0}|${b.track}|${b.start}|${b.label}`;
 const ROW = 24;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString(LOCALE);
 
@@ -74,7 +77,7 @@ export class AsRunTimeline extends HTMLElement {
     style.textContent = CSS;
     const all = days(this.#bars);
     const day = all.includes(this.#day) ? this.#day : all[all.length - 1];
-    const bars = day === undefined ? [] : onDay(this.#bars, day).slice(-2000);
+    const bars = day === undefined ? [] : onDay(this.#bars, day).slice(-4000);
     if (bars.length === 0) return this.#root.replaceChildren(style, make("div", "dim", TEXT.empty));
     const from = bars[0].plannedStart !== undefined ? Math.min(bars[0].start, bars[0].plannedStart) : bars[0].start;
     const to = Math.max(from + 10_000, ...bars.map((b) => Math.max(b.end ?? b.start, b.plannedEnd ?? 0)));
@@ -135,13 +138,13 @@ export class AsRunTimeline extends HTMLElement {
     canvas.append(axis);
     const info = make("div", "info");
     const select = (bar: Bar, element: HTMLElement) => {
-      this.#selected = `${bar.track}|${bar.start}|${bar.label}`;
+      this.#selected = key(bar);
       this.#root.querySelector(".it.sel")?.classList.remove("sel");
       element.classList.add("sel");
       const when = bar.end !== undefined ? `${clock(bar.start)} – ${clock(bar.end)}` : clock(bar.start);
       const planned = bar.plannedStart !== undefined ? `${TEXT.planned} ${clock(bar.plannedStart)}` : "";
       const text = make("div");
-      text.append(make("div", "", `${bar.label} · ${when}`), make("div", "dim", [planned, ...bar.detail].filter(Boolean).join(" · ")));
+      text.append(make("div", "", [bar.group, bar.label, when].filter(Boolean).join(" · ")), make("div", "dim", [planned, ...bar.detail].filter(Boolean).join(" · ")));
       const look = make("button", "", TEXT.around);
       look.dataset.role = "as-run-around";
       look.onclick = () => window.dispatchEvent(new CustomEvent("omp-open-around", { detail: { start: bar.start, end: bar.end, title: bar.label } }));
@@ -149,8 +152,17 @@ export class AsRunTimeline extends HTMLElement {
     };
     info.append(make("div", "dim", TEXT.pick));
     let again: (() => void) | undefined;
-    for (const track of TRACKS) {
-      const own = bars.filter((b) => b.track === track);
+    // Eine Gruppe je Channel (ohne Parallelansicht nur eine, ohne Kopfzeile); alle teilen sich die Zeitachse.
+    const groups = [...new Set(bars.map((b) => b.groupIndex ?? 0))].sort((a, b) => a - b);
+    for (const [group, track] of groups.flatMap((g) => TRACKS.map((t) => [g, t] as const))) {
+      const inGroup = bars.filter((b) => (b.groupIndex ?? 0) === group);
+      const own = inGroup.filter((b) => b.track === track);
+      if (groups.length > 1 && track === TRACKS[0]) {
+        const head = make("div", "head", inGroup[0].group ?? "");
+        head.style.height = "22px";
+        names.append(head);
+        canvas.append(make("div", "row head"));
+      }
       if (own.length === 0) continue;
       const { lane, count } = lanes(own);
       const height = count * ROW + 2;
@@ -174,7 +186,7 @@ export class AsRunTimeline extends HTMLElement {
           plan.style.cssText = `left:${x(b.plannedStart)}px;width:${Math.max(2, x(b.plannedEnd) - x(b.plannedStart) - 1)}px;top:${lane[i] * ROW + 22}px`;
           row.append(plan);
         }
-        if (this.#selected === `${b.track}|${b.start}|${b.label}`) again = () => select(b, it);
+        if (this.#selected === key(b)) again = () => select(b, it);
       });
       canvas.append(row);
     }

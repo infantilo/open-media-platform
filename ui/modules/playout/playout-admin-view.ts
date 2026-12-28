@@ -4,7 +4,7 @@
 import { visibleInterval } from "../../kit/visible-interval.ts";
 import { apiFetch, confirmDialog, dateLocale, t as tt } from "../host.ts";
 import {
-  actualDurationMs, asRunKindText, asRunTone, deviationText, describeSelector, durationText, filterAsRun, groupByCorrelation, startDeviationMs, statusText, statusTone,
+  actualDurationMs, asRunKindText, asRunTone, deviationText, describeSelector, durationText, filterAsRun, groupByCorrelation, linkedChannels, parallelLines, startDeviationMs, statusText, statusTone,
   type AsRunRow, type TriggerRecord, type TriggerRule,
 } from "./playout-admin-logic.ts";
 import type { AsRunTimeline } from "../asrun-timeline/element.ts";
@@ -48,6 +48,11 @@ class PlayoutAdminView extends HTMLElement {
   #asRunChannel = "";
   #asRunKind = "";
   #asRunView: "table" | "timeline" = "table";
+  /** Parallelansicht: verknüpfte (oder von Hand gewählte) Channels neben dem ausgewählten. */
+  #asRunParallel = false;
+  /** Von Hand gewählte Nebenchannels; `null` = die verknüpften. */
+  #asRunPicked: Set<string> | null = null;
+  #asRunOthers = new Map<string, AsRunRow[]>();
   // createElement statt new: das Element kann schon ein anderes Bündel angemeldet haben.
   #timeline = document.createElement("omp-asrun-timeline") as AsRunTimeline;
 
@@ -81,14 +86,35 @@ class PlayoutAdminView extends HTMLElement {
     this.#render();
   }
 
+  /** Die Nebenchannels der Parallelansicht, in Listenreihenfolge. */
+  #others(): string[] {
+    if (!this.#asRunParallel) return [];
+    const picked = this.#asRunPicked ?? new Set(linkedChannels(this.#channels, this.#rules, this.#asRunChannel));
+    return this.#channels.map((c) => c.id).filter((id) => id !== this.#asRunChannel && picked.has(id));
+  }
+
   async #loadAsRun(render = true) {
     if (!this.#asRunChannel) return;
-    try {
-      const res = await apiFetch(`/api/v1/playout/channels/${encodeURIComponent(this.#asRunChannel)}/as-run?limit=${this.#asRunView === "timeline" ? 2000 : 200}`);
-      if (res.ok) this.#asRun = ((await res.json()) as AsRunRow[]) ?? [];
-    } catch {
-      // nächster Poll
-    }
+    const limit = this.#asRunView === "timeline" ? 2000 : 200;
+    const fetchRows = async (id: string): Promise<AsRunRow[] | undefined> => {
+      try {
+        const res = await apiFetch(`/api/v1/playout/channels/${encodeURIComponent(id)}/as-run?limit=${limit}`);
+        if (res.ok) return ((await res.json()) as AsRunRow[]) ?? [];
+      } catch {
+        // nächster Poll
+      }
+      return undefined;
+    };
+    const selected = this.#asRunChannel;
+    const ids = [selected, ...this.#others()];
+    const results = await Promise.all(ids.map(fetchRows));
+    // Inzwischen anderer Channel gewählt: die Antwort gehört nicht mehr zur Anzeige.
+    if (selected !== this.#asRunChannel) return;
+    results.forEach((rows, i) => {
+      if (!rows) return;
+      if (i === 0) this.#asRun = rows;
+      else this.#asRunOthers.set(ids[i], rows);
+    });
     if (render) this.#renderAsRunOnly();
   }
 
@@ -219,6 +245,8 @@ class PlayoutAdminView extends HTMLElement {
     ch.addEventListener("change", () => {
       this.#asRunChannel = ch.value;
       this.#asRun = [];
+      this.#asRunPicked = null;
+      this.#asRunOthers.clear();
       void this.#loadAsRun();
     });
     const kind = el("select", "padding:3px 6px;");
@@ -240,16 +268,58 @@ class PlayoutAdminView extends HTMLElement {
       this.#asRunView = this.#asRunView === "table" ? "timeline" : "table";
       void this.#loadAsRun();
     });
-    bar.append(ch, kind, view, csv);
+    const par = el("label", "display:flex;gap:4px;align-items:center;cursor:pointer;");
+    const on = el("input");
+    on.type = "checkbox";
+    on.checked = this.#asRunParallel;
+    on.dataset.role = "as-run-parallel";
+    on.addEventListener("change", () => {
+      this.#asRunParallel = on.checked;
+      this.#asRunPicked = null;
+      this.#renderAsRunOnly();
+      void this.#loadAsRun();
+    });
+    par.append(on, tt("pav.asrunParallel"));
+    bar.append(ch, kind, view, csv, par);
     box.append(bar);
+    const others = this.#others();
+    if (this.#asRunParallel) {
+      const pick = el("div", "display:flex;gap:12px;align-items:center;margin-bottom:6px;flex-wrap:wrap;font-size:12px;");
+      for (const c of this.#channels) {
+        if (c.id === this.#asRunChannel) continue;
+        const l = el("label", "display:flex;gap:4px;align-items:center;cursor:pointer;");
+        const box_ = el("input");
+        box_.type = "checkbox";
+        box_.checked = others.includes(c.id);
+        box_.addEventListener("change", () => {
+          const picked = new Set(this.#others());
+          if (box_.checked) picked.add(c.id);
+          else picked.delete(c.id);
+          this.#asRunPicked = picked;
+          this.#renderAsRunOnly();
+          void this.#loadAsRun();
+        });
+        l.append(box_, c.name);
+        pick.append(l);
+      }
+      if (others.length === 0) pick.append(el("span", "color:var(--omp-text-dim);", tt("pav.asrunNoLinked")));
+      box.append(pick);
+    }
     const rows = filterAsRun(this.#asRun, this.#asRunKind);
-    if (rows.length === 0) {
+    const sets = [rows, ...others.map((id) => filterAsRun(this.#asRunOthers.get(id) ?? [], this.#asRunKind))];
+    const names = [this.#asRunChannel, ...others].map((id) => this.#name(id));
+    if (sets.every((s) => s.length === 0)) {
       box.append(el("div", "color:var(--omp-text-dim);", tt("pav.3f3511")));
       return;
     }
     if (this.#asRunView === "timeline") {
       box.append(this.#timeline);
-      this.#timeline.bars = tvBars(rows, Date.now());
+      const now = Date.now();
+      this.#timeline.bars = sets.length === 1 ? tvBars(rows, now) : sets.flatMap((s, i) => tvBars(s, now).map((b) => ({ ...b, group: names[i], groupIndex: i })));
+      return;
+    }
+    if (sets.length > 1) {
+      box.append(this.#parallelTable(sets, names));
       return;
     }
     const t = el("table", "border-collapse:collapse;font-size:12px;");
@@ -273,17 +343,48 @@ class PlayoutAdminView extends HTMLElement {
       // Rückblick (Kap. 134): alles, was rund um dieses Ereignis im System passiert ist.
       const look = el("button", "padding:1px 8px;white-space:nowrap;", tt("pav.around"));
       look.dataset.role = "as-run-around";
-      look.addEventListener("click", () => {
-        const start = Date.parse(r.actualStart ?? r.plannedStart ?? r.recordedAt);
-        const end = r.actualEnd ? Date.parse(r.actualEnd) : r.plannedDurationMs ? start + r.plannedDurationMs : undefined;
-        window.dispatchEvent(new CustomEvent("omp-open-around", { detail: { start, end, title: r.label || r.childId || asRunKindText(r.kind) } }));
-      });
+      look.addEventListener("click", () => this.#openAround(r));
       const last = cell("");
       last.append(look);
       tr.append(last);
       t.append(tr);
     }
     box.append(t);
+  }
+
+  #openAround(r: AsRunRow) {
+    const start = Date.parse(r.actualStart ?? r.plannedStart ?? r.recordedAt);
+    const end = r.actualEnd ? Date.parse(r.actualEnd) : r.plannedDurationMs ? start + r.plannedDurationMs : undefined;
+    window.dispatchEvent(new CustomEvent("omp-open-around", { detail: { start, end, title: r.label || r.childId || asRunKindText(r.kind) } }));
+  }
+
+  /** Parallel-Tabelle: eine Zeit-Spalte, daneben je Channel eine Spalte. Ein Klick auf den Eintrag öffnet den Rückblick. */
+  #parallelTable(sets: AsRunRow[][], names: string[]): HTMLElement {
+    const t = el("table", "border-collapse:collapse;font-size:12px;width:100%;table-layout:fixed;");
+    t.dataset.role = "as-run-parallel-table";
+    const hr = el("tr", "text-align:left;");
+    hr.append(el("th", "padding:3px 12px 3px 0;width:80px;color:var(--omp-text-dim);", tt("pav.718271")));
+    for (const n of names) hr.append(el("th", "padding:3px 8px;border-left:1px solid var(--omp-border,#444);", n));
+    t.append(hr);
+    for (const line of parallelLines(sets)) {
+      const tr = el("tr", "border-top:1px solid rgba(255,255,255,0.06);vertical-align:top;");
+      tr.append(el("td", "padding:3px 12px 3px 0;color:var(--omp-text-dim);white-space:nowrap;", new Date(line.time).toLocaleTimeString(dateLocale())));
+      for (const r of line.cells) {
+        const td = el("td", "padding:3px 8px;border-left:1px solid var(--omp-border,#444);overflow-wrap:anywhere;");
+        if (r) {
+          const what = r.kind === "operator" ? `${r.operator ?? "?"}: ${r.action ?? ""}` : r.label || r.childId || "";
+          const status = r.kind === "operator" ? "" : [r.status, r.reason].filter(Boolean).join(" — ");
+          td.style.cursor = "pointer";
+          td.title = tt("pav.around");
+          td.append(el("div", "", r.kind === "primary" ? what : `${asRunKindText(r.kind)}: ${what}`));
+          td.append(el("div", `color:${TONE[asRunTone(r)]};`, [status, r.actualEnd ? durationText(actualDurationMs(r)) : ""].filter(Boolean).join(" · ")));
+          td.addEventListener("click", () => this.#openAround(r));
+        }
+        tr.append(td);
+      }
+      t.append(tr);
+    }
+    return t;
   }
 
   #renderChannels(): HTMLElement {

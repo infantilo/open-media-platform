@@ -103,6 +103,10 @@ const T = (() => {
       "pc.askMain": "Das Hauptprogramm auf den Ausgang schalten, auch wenn gerade eine Abweichung vorgesehen ist?",
       "pc.askMainGo": "Hauptprogramm senden",
       "pc.events": "Ablauf des Hauptkanals",
+      "pc.follow": "Ablauf des Hauptkanals (Parallelbetrieb)",
+      "pc.followHint": "Diese Liste kommt vom Hauptkanal. Abweichungen je Event: „Ersatz …“ oder Doppelklick.",
+      "pc.duration": "Dauer",
+      "pc.mark": "Marke",
       "pc.noEvents": "Noch kein Ablauf vom Hauptkanal.",
       "pc.time": "Zeit",
       "pc.title": "Event",
@@ -638,6 +642,10 @@ const T = (() => {
       "pc.askMain": "Put the main programme on the output even if a deviation is planned right now?",
       "pc.askMainGo": "Transmit main programme",
       "pc.events": "Main channel rundown",
+      "pc.follow": "Main channel schedule (parallel operation)",
+      "pc.followHint": "This list comes from the main channel. Deviations per event: use the replacement button or double-click.",
+      "pc.duration": "Duration",
+      "pc.mark": "Mark",
       "pc.noEvents": "No rundown from the main channel yet.",
       "pc.time": "Time",
       "pc.title": "Event",
@@ -1572,6 +1580,11 @@ const STYLE = `
   .pc-box.blocked { border-left: 6px solid var(--warn); } .pc-box.bad { border-left: 6px solid var(--err); }
   .pc-man button { min-width: 130px; padding: 8px 10px; }
   .pc-man button.act { background: #2a5a8f; border-color: var(--acc); font-weight: 700; }
+  .pc-follow.pc-follow { grid-template-columns: 34px minmax(0, 2fr) 92px 80px 92px minmax(0, 1.4fr) 124px; min-width: 0; }
+  .pl-row.pc-follow .acts button { white-space: nowrap; }
+  .pl-row.pc-follow.dev { border-left-color: var(--acc); }
+  .pl-row.pc-follow.dev .xc.out { color: #8fbef0; font-weight: 700; }
+  .pl-row.pc-follow .xc.out { font-size: 12px; }
   .pc-warn { min-height: 34px; max-height: 84px; overflow: auto; margin: 6px 0; color: var(--warn); }
   .pc-row { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
   .pc-spec { display: flex; gap: 6px; flex: 1; min-width: 0; } .pc-spec.pc-spec > select { width: 170px; flex: none; } .pc-spec > input { flex: 1; min-width: 0; }
@@ -2534,10 +2547,56 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
           pcCfgBody.dataset.dirty = ""; pcDraftFrom = ""; showBanner(T("pc.saved"), true); poll();
         } }, T("pc.save")), h("button", { onclick: () => { pcCfgBody.dataset.dirty = ""; pcDraftFrom = ""; poll(); } }, T("pc.cancel")), dirty));
     }
+    // Sendung-Reiter im Parallelbetrieb: der Ablauf des Hauptkanals wie eine Playlist, Abweichungen je Zeile.
+    const followHdr = h("div", { class: "pl-hdr pc-follow" });
+    const followList = h("div", { class: "pl-list" });
+    const followHint = h("div", { class: "hint", style: "margin-bottom:6px" });
+    const followSec = h("details", { class: "sec", open: true, style: "display:none" }, h("summary", {}, T("pc.follow")),
+      h("div", { class: "body" }, followHint, followHdr, followList));
+    let followKey = "", followNow = null;
+    function renderFollow(doc, segsOf) {
+      const cfg = doc.saved.config, evs = doc.events || [];
+      const key = JSON.stringify([evs, doc.timeline, doc.saved, doc.currentKey, doc.mainOnAir]);
+      if (key !== followKey) {
+        followKey = key;
+        followNow = null;
+        followHint.textContent = evs.length ? T("pc.followHint") : T("pc.noEvents");
+        followHdr.replaceChildren(...["", T("pc.title"), T("pc.duration"), T("pc.time"), "", T("pc.out"), ""].map((t) => h("span", {}, t)));
+        followList.replaceChildren(...evs.map((e, i) => {
+          const segs = e.past ? [] : segsOf(e);
+          const own = doc.saved.assignments[e.key] || [];
+          // Gelaufenes hat keine Zeitleiste mehr: dort nur zeigen, was zugeordnet war.
+          const specs = segs.length ? [...new Set(segs.map((x) => specText(x.spec, cfg)))] : [...new Set(own.map((p) => specText(p.replacement, cfg)))];
+          const deviates = segs.some((x) => x.spec !== "main") || own.some((p) => p.replacement !== "main");
+          const problem = segs.find((x) => x.problem)?.problem;
+          const onair = e.key === doc.currentKey && doc.mainOnAir;
+          const rem = h("span", { class: "time" });
+          if (onair) followNow = { rem, e };
+          const out = e.past && !own.length ? "" : deviates ? specs.join(" / ") : T("pc.main");
+          const row = h("div", { class: `pl-row pc-follow${onair ? " onair" : ""}${problem ? " bad" : ""}${deviates ? " dev" : ""}${e.past ? " skipped" : ""}` },
+            h("span", { class: "num" }, String(i + 1)),
+            h("span", { class: "title" }, h("span", { class: "txt", style: "overflow:hidden;text-overflow:ellipsis" }, e.title),
+              e.inside ? h("span", { class: "chip", style: "background:#1d4e79", title: T("pc.markHint") }, T("pc.mark")) : ""),
+            h("span", { class: "dur" }, e.durationMs ? tcFormat(e.durationMs, TC_FPS) : ""),
+            h("span", { class: "time" }, e.startMs ? new Date(e.startMs).toLocaleTimeString(LOCALE) : ""),
+            rem,
+            h("span", { class: "xc out", title: problem || out }, problem ? `⚠ ${problem}` : out),
+            h("span", { class: "acts" }, h("button", { title: T("pc.editHint"), onclick: (ev) => { ev.stopPropagation(); openAssign(e); } }, T("pc.edit"), own.length ? " ●" : "")));
+          row.addEventListener("dblclick", () => openAssign(e));
+          return row;
+        }));
+      }
+      if (followNow) {
+        const { rem, e } = followNow;
+        rem.textContent = e.startMs && e.durationMs ? `-${tcFormat(Math.max(0, e.startMs + e.durationMs - doc.nowMs), TC_FPS)}` : "";
+      }
+    }
     function renderParallel(doc) {
       if (!doc?.saved) return;
       pcDoc = doc;
       const cfg = doc.saved.config, on = doc.running;
+      followSec.style.display = on ? "" : "none";
+      playlistSec.style.display = on ? "none" : "";
       renderParallelConfig(cfg);
       pcOff.style.display = on ? "none" : ""; pcLive.style.display = on ? "" : "none";
       parallelNote.style.display = on ? "" : "none";
@@ -2555,13 +2614,14 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       const left = nx ? Math.max(0, Math.round((nx.startMs - doc.nowMs) / 1000)) : 0;
       box(pcNext, T("pc.next"), nx ? specClass(nx) : "", nx ? `${Math.floor(left / 3600)}:${String(Math.floor(left / 60) % 60).padStart(2, "0")}:${String(left % 60).padStart(2, "0")} → ${specText(nx.spec, cfg)}` : T("pc.none"), nx ? `${nx.title}${nx.problem ? ` — ${nx.problem}` : ""}` : "");
       pcManual.forEach((b) => b.classList.toggle("act", (b.dataset.to || "") === (over || "")));
+      // Alle Zeitabschnitte, die in ein Event fallen (auch über Eventgrenzen zusammengefasste).
+      const segsOf = (e) => doc.timeline.filter((x) => x.key === e.key || (e.startMs && x.startMs && x.startMs - (doc.delayMs ?? cfg.mainDelayMs) < e.startMs + (e.durationMs || 1) - (doc.guardMs ?? cfg.guardMs) - 1 && (!x.endMs || x.endMs - (doc.delayMs ?? cfg.mainDelayMs) > e.startMs + (doc.guardMs ?? cfg.guardMs) + 1)));
+      renderFollow(doc, segsOf);
       const key = JSON.stringify([doc.timeline, doc.events, doc.warnings, doc.saved, pcOnly.checked]);
       if (key === pcKey) return;
       pcKey = key;
       pcWarn.replaceChildren(...doc.warnings.map((w) => h("div", {}, `⚠ ${w}`)));
-      const evs = doc.events || [];
-      // Alle Zeitabschnitte, die in ein Event fallen (auch über Eventgrenzen zusammengefasste).
-      const segsOf = (e) => doc.timeline.filter((x) => x.key === e.key || (e.startMs && x.startMs && x.startMs - (doc.delayMs ?? cfg.mainDelayMs) < e.startMs + (e.durationMs || 1) - (doc.guardMs ?? cfg.guardMs) - 1 && (!x.endMs || x.endMs - (doc.delayMs ?? cfg.mainDelayMs) > e.startMs + (doc.guardMs ?? cfg.guardMs) + 1)));
+      const evs = (doc.events || []).filter((e) => !e.past);
       const rows = evs.map((e) => [e, segsOf(e)]).filter(([, g]) => !pcOnly.checked || g.some((x) => x.spec !== "main"));
       pcList.replaceChildren(!evs.length ? h("div", { class: "hint" }, T("pc.noEvents")) : h("table", { class: "tbl" },
         h("colgroup", {}, ...["10%", "32%", "26%", "20%", "12%"].map((w) => h("col", { style: `width:${w}` }))),
@@ -2714,7 +2774,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
 
     // ---- Reiter: Sendung (Steuerung + Playlist) steht vorne, Einrichtung getrennt --------------------------
     const TABS = [
-      ["live", T("tab.live"), [controlSec, playlistSec]],
+      ["live", T("tab.live"), [controlSec, playlistSec, followSec]],
       ["carts", T("tab.carts"), [cartsSec]],
       ["auto", T("tab.auto"), [triggerSec, adSec]],
       ["pull", T("tab.pull"), [pullSec]],

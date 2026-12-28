@@ -177,3 +177,40 @@ export function asRunTone(r: AsRunRow): "ok" | "warn" | "bad" | "neutral" {
 export function filterAsRun(rows: readonly AsRunRow[], kind: string): AsRunRow[] {
   return rows.filter((r) => !kind || r.kind === kind).sort((a, b) => (a.recordedAt < b.recordedAt ? 1 : a.recordedAt > b.recordedAt ? -1 : 0));
 }
+
+/** Channels, die zu `id` gehören: gleicher Workflow (z. B. Haupt- und Parallelkanal) oder über eine Trigger-Regel verbunden. */
+export function linkedChannels(channels: readonly { id: string; name: string; workflowId?: string }[], rules: readonly TriggerRule[], id: string): string[] {
+  const own = channels.find((c) => c.id === id);
+  if (!own) return [];
+  const is = (ref: string, c: { id: string; name: string }) => ref === c.id || ref === c.name;
+  return channels.filter((c) => c.id !== id && ((own.workflowId && c.workflowId === own.workflowId) ||
+    rules.some((r) => (is(r.origin, own) && is(r.target, c)) || (is(r.origin, c) && is(r.target, own))))).map((c) => c.id);
+}
+
+/** Zeitpunkt eines Eintrags auf der gemeinsamen Achse. */
+export function asRunTime(r: AsRunRow): number {
+  return Date.parse(r.actualStart ?? r.plannedStart ?? r.recordedAt);
+}
+
+/** Zeile der Parallel-Tabelle: je Channel höchstens ein Eintrag (Spalte), gleichzeitige stehen nebeneinander. */
+export interface ParallelLine {
+  time: number;
+  cells: (AsRunRow | undefined)[];
+}
+
+/** Führt die As-Runs mehrerer Channels zeitlich zusammen (neueste zuerst); Einträge bis `toleranceMs` auseinander teilen eine Zeile. */
+export function parallelLines(sets: readonly (readonly AsRunRow[])[], toleranceMs = 1000): ParallelLine[] {
+  const all = sets.flatMap((rows, column) => rows.map((row) => ({ row, column, time: asRunTime(row) })));
+  all.sort((a, b) => b.time - a.time);
+  const out: ParallelLine[] = [];
+  for (const e of all) {
+    const last = out[out.length - 1];
+    if (last && last.time - e.time <= toleranceMs && !last.cells[e.column]) last.cells[e.column] = e.row;
+    else {
+      const cells = new Array<AsRunRow | undefined>(sets.length).fill(undefined);
+      cells[e.column] = e.row;
+      out.push({ time: e.time, cells });
+    }
+  }
+  return out;
+}

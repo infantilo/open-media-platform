@@ -12,6 +12,9 @@ export interface Bar {
   plannedStart?: number;
   plannedEnd?: number;
   tone: Tone;
+  /** Parallelansicht: Channel des Balkens und seine Reihenfolge. */
+  group?: string;
+  groupIndex?: number;
   /** Zusatzzeilen für die Auswahl. */
   detail: string[];
 }

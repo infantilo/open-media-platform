@@ -728,10 +728,12 @@ pub fn status(state: &AutomationState) -> Value {
         "delayMs": state.parallel.config.main_delay_ms + l.main.as_ref().map_or(0, |m| m.delay_ms),
         "onOutput": l.current.as_ref().map(|c| json!({"spec": c.spec, "title": c.title, "sinceMs": c.since_ms, "fallback": c.fallback})),
         "timeline": l.timeline.iter().take(200).collect::<Vec<_>>(),
+        // Ganzer Ablauf des Hauptkanals (auch das Gelaufene, `past`), damit er sich wie eine Playlist lesen lässt.
         "events": l.main.as_ref().map(|m| {
-            let from = m.events.iter().position(|e| e.key == m.current).unwrap_or(0);
-            m.events.iter().skip(from).take(200).map(|e| json!({"key": e.key, "title": e.title, "media": e.media, "live": e.live, "startMs": e.start_ms, "durationMs": e.duration_ms, "inside": state.parallel.inside.contains(&e.key)})).collect::<Vec<_>>()
+            let at = m.events.iter().position(|e| e.key == m.current).unwrap_or(0);
+            m.events.iter().enumerate().skip(at.saturating_sub(100)).take(300).map(|(i, e)| json!({"key": e.key, "title": e.title, "media": e.media, "live": e.live, "startMs": e.start_ms, "durationMs": e.duration_ms, "inside": state.parallel.inside.contains(&e.key), "past": i < at})).collect::<Vec<_>>()
         }),
+        "currentKey": l.main.as_ref().map(|m| m.current.clone()),
         "mainOnAir": l.main.as_ref().map(|m| m.on_air),
         "mainAgeMs": l.main_at.map(|t| t.elapsed().as_millis() as u64),
         "warnings": l.warnings,
