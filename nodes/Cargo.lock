@@ -2145,6 +2145,7 @@ dependencies = [
  "libc",
  "omp-portstat",
  "ring",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "tiny_http",

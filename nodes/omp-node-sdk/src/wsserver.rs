@@ -22,7 +22,7 @@ const MAX_CONNECTIONS: usize = 32;
 
 static CONNECTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-fn base64(data: &[u8]) -> String {
+pub(crate) fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for chunk in data.chunks(3) {
@@ -80,40 +80,53 @@ fn http_error(stream: &mut TcpStream, status: &str) {
     let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes());
 }
 
-fn frame(opcode: u8, payload: &[u8]) -> Vec<u8> {
+/// Ein letzter (FIN-)Rahmen; Client-Rahmen tragen eine Maske (RFC 6455 §5.3).
+pub(crate) fn encode_frame(opcode: u8, payload: &[u8], mask: Option<[u8; 4]>) -> Vec<u8> {
     let mut out = vec![0x80 | opcode];
+    let bit = if mask.is_some() { 0x80 } else { 0 };
     match payload.len() {
-        n if n < 126 => out.push(n as u8),
+        n if n < 126 => out.push(bit | n as u8),
         n if n <= 0xFFFF => {
-            out.push(126);
+            out.push(bit | 126);
             out.extend_from_slice(&(n as u16).to_be_bytes());
         }
         n => {
-            out.push(127);
+            out.push(bit | 127);
             out.extend_from_slice(&(n as u64).to_be_bytes());
         }
     }
-    out.extend_from_slice(payload);
+    match mask {
+        Some(mask) => {
+            out.extend_from_slice(&mask);
+            out.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+        }
+        None => out.extend_from_slice(payload),
+    }
     out
+}
+
+fn frame(opcode: u8, payload: &[u8]) -> Vec<u8> {
+    encode_frame(opcode, payload, None)
 }
 
 /// Ein vollständig gelesener Rahmen.
 #[derive(Debug, PartialEq)]
-struct Frame {
-    fin: bool,
-    opcode: u8,
-    payload: Vec<u8>,
+pub(crate) struct Frame {
+    pub(crate) fin: bool,
+    pub(crate) opcode: u8,
+    pub(crate) payload: Vec<u8>,
 }
 
-enum Parsed {
+pub(crate) enum Parsed {
     Frame(Frame, usize),
     Incomplete,
     /// Protokollfehler (Close-Code).
     Bad(u16),
 }
 
-/// Liest den ersten Rahmen aus `buf` (Rahmen vom Client müssen maskiert sein, RFC 6455 §5.1).
-fn parse_frame(buf: &[u8]) -> Parsed {
+/// Liest den ersten Rahmen aus `buf`. Rahmen vom Client müssen maskiert sein, Rahmen vom Server dürfen es nicht
+/// (RFC 6455 §5.1).
+pub(crate) fn parse_frame(buf: &[u8], masked: bool, max: usize) -> Parsed {
     if buf.len() < 2 {
         return Parsed::Incomplete;
     }
@@ -122,7 +135,7 @@ fn parse_frame(buf: &[u8]) -> Parsed {
         return Parsed::Bad(1002);
     }
     let opcode = buf[0] & 0x0F;
-    if buf[1] & 0x80 == 0 {
+    if (buf[1] & 0x80 != 0) != masked {
         return Parsed::Bad(1002);
     }
     let mut len = u64::from(buf[1] & 0x7F);
@@ -140,14 +153,14 @@ fn parse_frame(buf: &[u8]) -> Parsed {
         len = u64::from_be_bytes(buf[2..10].try_into().expect("8 Bytes"));
         pos = 10;
     }
-    if len as usize > MAX_MESSAGE {
+    if len > max as u64 {
         return Parsed::Bad(1009);
     }
-    if buf.len() < pos + 4 + len as usize {
+    let start = pos + if masked { 4 } else { 0 };
+    if buf.len() < start + len as usize {
         return Parsed::Incomplete;
     }
-    let mask = [buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]];
-    let start = pos + 4;
+    let mask = if masked { [buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]] } else { [0; 4] };
     let payload: Vec<u8> = buf[start..start + len as usize].iter().enumerate().map(|(i, b)| b ^ mask[i % 4]).collect();
     Parsed::Frame(Frame { fin, opcode, payload }, start + len as usize)
 }
@@ -199,7 +212,7 @@ pub fn serve_connection(
             Err(_) => return,
         }
         loop {
-            match parse_frame(&buf) {
+            match parse_frame(&buf, true, MAX_MESSAGE) {
                 Parsed::Incomplete => break,
                 Parsed::Bad(code) => {
                     let _ = stream.write_all(&frame(8, &code.to_be_bytes()));
@@ -357,15 +370,15 @@ mod tests {
     #[test]
     fn parses_masked_frame_and_rejects_unmasked() {
         let f = testclient::client_frame(1, b"hallo");
-        match parse_frame(&f) {
+        match parse_frame(&f, true, MAX_MESSAGE) {
             Parsed::Frame(fr, used) => {
                 assert_eq!(used, f.len());
                 assert_eq!(fr, Frame { fin: true, opcode: 1, payload: b"hallo".to_vec() });
             }
             _ => panic!("Rahmen erwartet"),
         }
-        assert!(matches!(parse_frame(&f[..3]), Parsed::Incomplete));
-        assert!(matches!(parse_frame(&frame(1, b"x")), Parsed::Bad(1002)));
+        assert!(matches!(parse_frame(&f[..3], true, MAX_MESSAGE), Parsed::Incomplete));
+        assert!(matches!(parse_frame(&frame(1, b"x"), true, MAX_MESSAGE), Parsed::Bad(1002)));
     }
 
     #[test]
