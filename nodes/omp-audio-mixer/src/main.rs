@@ -92,6 +92,7 @@ const PROC_PARAMS: &[ProcParamSpec] = &[
     ("delayMs", ParamType::Number, Some((0.0, 2000.0))),
     ("pan", ParamType::Number, Some((-1.0, 1.0))),
     ("phaseInvert", ParamType::Boolean, None),
+    ("inputGain", ParamType::Number, Some((-20.0, 40.0))),
 ];
 
 fn proc_get(p: &dsp::ProcParams, prop: &str) -> Option<Value> {
@@ -133,6 +134,7 @@ fn proc_get(p: &dsp::ProcParams, prop: &str) -> Option<Value> {
         "delayMs" => p.delay_ms.into(),
         "pan" => p.pan.into(),
         "phaseInvert" => p.phase_invert.into(),
+        "inputGain" => p.input_gain_db.into(),
         _ => return None,
     })
 }
@@ -210,6 +212,7 @@ fn proc_set(p: &mut dsp::ProcParams, prop: &str, v: &Value) -> bool {
         "delayMs" => p.delay_ms = n!(),
         "pan" => p.pan = n!(),
         "phaseInvert" => p.phase_invert = b!(),
+        "inputGain" => p.input_gain_db = n!(),
         _ => return false,
     }
     true
@@ -1056,6 +1059,7 @@ impl ParamStore for AudioMixerStore {
             methods.push(MethodSpec { name: format!("channel.{id}.setInputOffset"), args: vec![num("ms")] });
             methods.push(MethodSpec { name: format!("channel.{id}.setPan"), args: vec![num("pan")] });
             methods.push(MethodSpec { name: format!("channel.{id}.setPhase"), args: vec![flag("invert")] });
+            methods.push(MethodSpec { name: format!("channel.{id}.setInputGain"), args: vec![num("db")] });
             methods.push(MethodSpec {
                 name: format!("channel.{id}.setLabel"),
                 args: vec![MethodArg { name: "label".to_string(), kind: ParamType::String }],
@@ -2698,6 +2702,8 @@ impl AudioMixerStore {
             if with_proc {
                 let mut pm = serde_json::Map::new();
                 proc_to_json(&c.proc, &mut pm);
+                // Nie in eine Szene: eine alte Szene überschriebe sonst das heutige Einpegeln.
+                pm.remove("inputGain");
                 d["proc"] = Value::Object(pm);
             }
             chans.insert(c.id.clone(), d);
@@ -3176,6 +3182,11 @@ impl AudioMixerStore {
             }
             "setPhase" => {
                 apply_args(&mut ch.proc, args, &[("invert", "phaseInvert")])?;
+                self.pipeline.set_proc(id.to_string(), ch.proc);
+                Ok(())
+            }
+            "setInputGain" => {
+                apply_args(&mut ch.proc, args, &[("db", "inputGain")])?;
                 self.pipeline.set_proc(id.to_string(), ch.proc);
                 Ok(())
             }
@@ -4421,6 +4432,7 @@ mod tests {
         assert_eq!(old.eq.bands[0].gain_db, 3.0);
         assert!(old.comp.enabled);
         assert_eq!(old.pan, 0.0);
+        assert_eq!(old.input_gain_db, 0.0, "alter Stand ohne Eingangsverstärkung");
         assert!(!old.gate.enabled);
     }
 

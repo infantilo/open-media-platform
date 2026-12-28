@@ -223,6 +223,7 @@ class CenterControl {
     this.select(T("am2.d3402e"), () => [["", T("am2.3621e8")], ...app.state.availableSources.map((s) => [s.senderId, shortLabel(s.label)])], (ch) => ch.source || "", (ch, v) => { ch.source = v; app.sendCh(ch.id, "setSource", { senderId: v }); }, src);
     const g = this.grid();
     this.slider({ label: T("am2.d9a3ff"), min: -60, max: 12, step: 0.1, def: 0, unit: "dB", get: (ch) => ch.gainDb, set: (ch, v) => app.setGainLive(ch.id, v), fmt: (v) => fmtSigned(v) + " dB" }, g);
+    this.slider({ label: T("am2.ingain"), min: -20, max: 40, step: 0.1, def: 0, unit: "dB", get: (ch) => ch.proc.inputGain, set: (ch, v) => { ch.proc.inputGain = v; app.sendCh(ch.id, "setInputGain", { db: v }, "inputGain"); }, fmt: (v) => fmtSigned(v) + " dB" }, g);
     this.toggle(T("am2.5a8536"), (ch) => ch.proc.phaseInvert, (ch, v) => { ch.proc.phaseInvert = v; app.sendCh(ch.id, "setPhase", { invert: v }); }, g);
     this.toggle(T("am2.b8ffb3"), (ch) => ch.pfl, (ch) => app.togglePfl(ch.id), g);
     const name = h("input", { class: "text-input", type: "text", "aria-label": T("am2.459cc4"), maxlength: "40" });

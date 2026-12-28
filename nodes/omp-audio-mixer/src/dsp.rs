@@ -712,6 +712,8 @@ pub struct ProcParams {
     pub pan: f64,
     /// Polaritätsumkehr (Phase) am Kanaleingang.
     pub phase_invert: bool,
+    /// Eingangsverstärkung (Einpegeln) vor EQ und Detektor; der Fader bleibt davon unberührt.
+    pub input_gain_db: f64,
 }
 
 impl Default for ProcParams {
@@ -724,6 +726,7 @@ impl Default for ProcParams {
             delay_ms: 0.0,
             pan: 0.0,
             phase_invert: false,
+            input_gain_db: 0.0,
         }
     }
 }
@@ -736,6 +739,8 @@ pub struct ProcStage {
     det: Detector,
     pan_l: f64,
     pan_r: f64,
+    /// Aktuelle (geglättete) Eingangsverstärkung, linear.
+    in_gain: f64,
     params: ProcParams,
 }
 
@@ -749,6 +754,7 @@ impl ProcStage {
             det: Detector::new(),
             pan_l: 1.0,
             pan_r: 1.0,
+            in_gain: 1.0,
             params: ProcParams::default(),
         }
     }
@@ -800,9 +806,18 @@ impl ProcStage {
         let pol = if self.params.phase_invert { -1.0 } else { 1.0 };
         // Ein einziger ungültiger Wert machte sonst die ganze Summe stumm.
         let input = |x: f32| if x.is_finite() { x as f64 * pol } else { 0.0 };
+        // Verstärkungssprünge über rund 20 ms glätten (Zeitkonstante 5 ms bei 48 kHz).
+        let in_target = db_to_lin(self.params.input_gain_db);
+        const IN_SMOOTH: f64 = 1.0 / 240.0;
         for n in 0..frames {
-            let l = self.eq.process(0, input(buf[n * CH]));
-            let r = self.eq.process(1, input(buf[n * CH + 1]));
+            if self.in_gain != in_target {
+                self.in_gain += (in_target - self.in_gain) * IN_SMOOTH;
+                if (self.in_gain - in_target).abs() < 1e-6 * in_target {
+                    self.in_gain = in_target;
+                }
+            }
+            let l = self.eq.process(0, input(buf[n * CH]) * self.in_gain);
+            let r = self.eq.process(1, input(buf[n * CH + 1]) * self.in_gain);
 
             // Detektor (vor Dynamik).
             peak = peak.max(l.abs()).max(r.abs());
@@ -1652,6 +1667,23 @@ mod tests {
         for (a, b) in input.iter().zip(&b) {
             assert!((a + b).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn input_gain_adds_exactly_and_zero_is_bit_identical() {
+        let input = sine(1000.0, 0.25, 480, 0);
+        let mut s = ProcStage::new();
+        let mut b = input.clone();
+        s.process(&mut b, &Meters::new());
+        assert_eq!(b, input, "0 dB ändert kein Bit");
+        let p = ProcParams { input_gain_db: 6.0, ..ProcParams::default() };
+        s.set_params(p);
+        for i in 0..10 {
+            b = sine(1000.0, 0.25, 480, i * 480);
+            s.process(&mut b, &Meters::new());
+        }
+        let diff = rms_db(&b) - rms_db(&sine(1000.0, 0.25, 480, 9 * 480));
+        assert!((diff - 6.0).abs() < 0.005, "{diff}");
     }
 
     #[test]
