@@ -82,6 +82,8 @@ MXL_LIB="$ROOT_DIR/third_party/mxl/build/Linux-GCC-Release"
 CAT_LIST="$(python3 -I -c 'import json,sys
 print("\n".join(sorted({e["command"][0] for e in json.load(open(sys.argv[1])) if e.get("runner","process")=="process" and e.get("command")})))' "$ROOT_DIR/deploy/catalog.json")" || die "deploy/catalog.json nicht lesbar (python3?)"
 mapfile -t CAT_BINS <<<"$CAT_LIST"
+# Helfer neben ihrem Node (kein Katalog-Eintrag): Liste aus dem Makefile.
+for h in $(sed -n 's/^HELPER_BINS := //p' "$ROOT_DIR/Makefile"); do CAT_BINS+=("../nodes/target/release/$h"); done
 
 say "Plan"
 echo "    Paketname:     $NAME"

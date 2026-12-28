@@ -127,10 +127,13 @@ impl Slot {
         for (s, b) in scratch.iter_mut().zip(block.iter()) {
             s.copy_from_slice(b);
         }
-        for (instance, map) in &mut self.instances {
-            instance.process(block, map, scratch, &self.pending, &self.flags.dirty);
+        // Umgangen und ausgeblendet: das Plugin rechnet nicht (ein abstürzendes lässt sich so stilllegen).
+        if !self.bypass || self.mix > 0.0 {
+            for (instance, map) in &mut self.instances {
+                instance.process(block, map, scratch, &self.pending, &self.flags.dirty);
+            }
+            self.pending.clear();
         }
-        self.pending.clear();
         let target = if self.bypass { 0.0 } else { 1.0 };
         for (c, ch) in block.iter_mut().enumerate() {
             let mut mix = self.mix;
@@ -152,6 +155,16 @@ impl Slot {
         }
         let n = BLOCK as f32 / 240.0;
         self.mix = if target > self.mix { (self.mix + n).min(target) } else { (self.mix - n).max(target) };
+    }
+
+    /// Umgangene Plugins bekommen keine Blöcke: Werte direkt übergeben (`params.flush`).
+    pub fn apply_if_idle(&mut self) {
+        if self.bypass && self.mix == 0.0 {
+            for (instance, _) in &mut self.instances {
+                instance.flush(&self.pending);
+            }
+            self.pending.clear();
+        }
     }
 
     pub fn poll(&mut self) -> SlotPoll {

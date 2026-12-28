@@ -1751,6 +1751,45 @@ nachher sowie die Lautheit beider Spuren; die neue Spur wird an die Lautheit des
 **Grenzen.** Ohne Modell und ohne Spuren gilt: Der Filterweg trennt nicht: bei Stereo betont er die Mitte, in der oft auch Musik liegt. Bei 5.1 wirkt er besser, weil die Sprache
 meist im Center liegt. Fällt die Sprachspur im Betrieb aus, läuft der Node mit Modell oder Filterweg weiter und meldet das. Die Spur ersetzt keine Audiodeskription und keine Untertitel.
 
+## 5e-2c. Audio-Plugins (Node „Plugin Host“)
+
+Der Node lädt Effekte im **CLAP**-Format als Kette von bis zu acht Plugins,
+Mono bis 7.1.4. Plugins sind **nicht** mitgeliefert. Ihre Lizenz prüft, wer sie
+einsetzt. LV2 und VST3 gehen noch nicht, eigene Plugin-Fenster gibt es nicht.
+
+**Einrichten (Administrator, je Rechner)**
+
+1. Die `.clap`-Datei nach `~/.clap`, `/usr/lib/clap` oder
+   `/usr/local/lib/clap` legen (oder in einen Ordner aus `OMP_PLUGIN_PATH`).
+2. Freigeben: `omp-plugin-host approve <Datei>`. Die Freigabe gilt für genau
+   diesen Dateiinhalt; nach einem Update des Plugins ist sie neu zu erteilen.
+   `omp-plugin-host list` zeigt den Stand, `revoke <Datei>` entzieht sie.
+
+Ohne Freigabe wird die Datei nicht geöffnet. Plugins laufen in einem eigenen
+Prozess ohne Netz und ohne Zugriff auf Benutzerdateien (Paket `bubblewrap`).
+Plugins mit Lizenzserver, Netzzugriff oder Kopierschutz im Benutzerordner
+funktionieren darin deshalb nicht.
+
+**Bedienfeld:** Plugin wählen und *Plugin hinzufügen*. Je Plugin: Reihenfolge,
+*Umgehen*, *Entfernen* und die Parameterliste (mit Suche bei vielen
+Parametern). **Presets** speichern Kette und Einstellungen. Kette und Werte
+bleiben beim Stop/Start des Workflows erhalten.
+
+**Kanäle:** Ein Plugin, das weniger Kanäle kann als eingestellt, läuft je
+Kanalpaar oder je Kanal (steht an seiner Zeile); bei Mono-Plugins bleibt der
+LFE unbearbeitet.
+
+**Verzögerung:** Der Ton kommt immer um die **Reserve** später heraus
+(Vorgabe 2400 Samples = 50 ms) und behält seinen Zeitstempel. Plugins, die
+mehr Verzögerung brauchen als die Reserve, meldet der Node; dann die Reserve
+erhöhen (kurze Tonunterbrechung). Bei Bildbezug den Latenzausgleich (§4.3)
+einschalten.
+
+**Störungen:** Stürzt ein Plugin ab oder hängt es, läuft der Ton unbearbeitet
+weiter und der Prozess startet neu. Nach fünf Ausfällen in zehn Minuten bleibt
+die Kette aus, bis jemand *Wieder zulassen* drückt. Ein fehlendes oder nicht
+freigegebenes Plugin behält seine gespeicherten Einstellungen.
+
 ## 5e-3. Grafikvorlagen (OGraf) und Child Events
 
 **Eigene Grafikvorlagen (OGraf-Editor, Anfang).** Im Panel des Grafik-Nodes öffnet „Vorlagen bearbeiten…“ die Bibliothek: Vorlagen suchen, neu anlegen, duplizieren, umbenennen (ID ändern), löschen sowie als ZIP ein- und ausführen. Im Reiter *Allgemein* stehen Name, Version, Autor, Schritte und gewünschte Auflösung, im Reiter *Parameter* die Eingabefelder der Vorlage (Text, Mehrzeilig, Zahl, Ja/Nein, Farbe, Auswahl mit Vorgabe und Pflicht), im Reiter *Quelltext* alle Dateien samt Bildern und Schriften. Das Fenster zeigt, ob die Vorlage dem OGraf-Standard entspricht; Fehler verhindern das Speichern. Eine bearbeitete Vorlage erscheint beim nächsten Einblenden neu; eine laufende Grafik bleibt unverändert. Eine Vorlage kann ein „Fenster“ (`data-ograf-zone`) markieren: Der Bildmischer legt dann ein Bild (z. B. Programm oder Preset) genau dort ein (Squeeze-back) oder fährt im Fenster den Paternoster-Übergang. Die Kopplung stellst du im Panel des Grafik-Nodes im Abschnitt *Layout-Kopplung (Bildmischer)* ein: Sobald eine Grafik mit Fenster auf Sendung steht, erscheint dort je Fenster eine Karte. Wähle *Bild im Fenster (PIP)*, den Mischer, die Quelle (zum Beispiel den Preset-Bus oder eine Kamera) und den PIP-Slot und klicke *Koppeln*; das Bild folgt dem Fenster, auch während die Grafik einfährt. Für den **Paternoster** wählst du *Fenster für Paternoster* (z. B. mit der mitgelieferten Vorlage „Paternoster-Rahmen“) und stellst am Mischer den Übergang „PATERNOSTER“ (▼/▲) ein: PGM und Preset laufen dann im Fenster der Grafik aneinander vorbei. **PIP-Wand (umgekehrte Richtung):** Die mitgelieferte Vorlage „PIP-Wand“ zeichnet ein Hintergrundbild mit drei durchsichtigen Fenstern (`pip1`–`pip3`), Rahmen und je einer Beschriftung (Schriften, Farben, Hintergrundbild-URL sind Parameter). Hier führt nicht die Grafik die Bilder, sondern der Mischer die Grafik: Wähle je Fenster *Fenster folgt PIP-Slot*, den Mischer und den Slot (Fenster 1 = Slot 1 usw.). Rahmen, Schrift und Ausschnitt folgen dann der Pose des Slots aus der PIP-Szene (z. B. „PIP 1“). Klickst du im PGM-Monitor des Mischers ein PIP an, vergrößert es der Mischer wie bisher, die Grafik fährt mit; die anderen Fenster und ihre Rahmen werden ausgeblendet, ein zweiter Klick fährt zurück. Der Grafik-Key (DSK) liegt im Mischer **über** den PIPs; die Grafik schneidet die Fenster aus, deshalb sind auch runde Ecken möglich (Parameter *Eckenradius*) und beim Vergrößern verschwinden die übrigen PIPs hinter dem Hintergrund. Beschriftungen sitzen als Reiter über dem Rahmen. Nach einem Neustart des Grafik-Nodes blendet er seine Ebenen wieder ein, und der Mischer findet die Grafik als DSK-Quelle über ihren Namen wieder (die Sender-ID ändert sich bei jedem Start). Die Grafik muss auf Sendung stehen; die Fahrzeit (Parameter *Fahrzeit der Fenster*, Standard 500 ms) soll der Fokusfahrt des Mischers entsprechen. **Gleichlauf mit dem Video:** Der Mischer meldet jede PIP-Fahrt mit absoluter Startzeit, die Grafik rechnet sie mit derselben Kurve nach. Weil das Grafikbild einige hundert Millisekunden bis zum Mischerausgang braucht, beginnt der Mischer eine gekoppelte Fahrt um den Vorlauf plus 150 ms später (Methode `pip.setAnimDelay` am Mischer, setzt der Grafik-Node selbst), und die Seite zeigt die Pose von „jetzt + Vorlauf“ (`leadMs`). Standard-Vorlauf 250 ms, unter Last gemessen (Lücke im Fenster ab etwa 300 ms, gemessen mit weißer Quelle); auf einem unbelasteten Rechner passten 150 ms besser. Beim **Zurückfahren** (schrumpfende Fenster) liegt das Video weiter vorn als beim Vergrößern; dafür addiert die Seite einen Zusatz-Vorlauf (Standard 200 ms, `OMP_OGRAF_FOLLOW_RETURN_EXTRA_MS` oder `layout.setLead` mit `returnMs`), und die Startverzögerung des Mischers wächst um denselben Betrag. Einstellbar zur Laufzeit mit der Methode `layout.setLead` (`ms`) am Grafik-Node oder mit `OMP_OGRAF_FOLLOW_LEAD_MS`; auf dem Sendehost nachmessen. Folge: Ein Klick auf ein PIP setzt sich erst nach Vorlauf plus 150 ms (Standard 400 ms) in Bewegung, solange eine Kopplung besteht. *Lösen* hebt die Kopplung auf; sie bleibt auch nach einem Neustart erhalten. **Mehrstufige Vorlagen, Zeitleiste, Aktionen:** Der Reiter *Leinwand* (Vorlage „＋ Designer“) kennt Schritte (Element sichtbar von/bis Schritt, Weiter-Taste), eine Zeitleiste mit Wiedergabekopf für Ein- und Ausblenden, eigene Schriften, Bilder, Mehrfachauswahl und Drehung sowie *Aktionen* (z. B. „Hervorheben“: Puls, Blinken, Wackeln, Hüpfen auf ausgewählten Elementen), die im Panel des Grafik-Nodes als eigene Knöpfe erscheinen. Der Knopf „▶ Sendetest“ im Editor blendet die gespeicherte Vorlage auf dem Grafik-Node ein.

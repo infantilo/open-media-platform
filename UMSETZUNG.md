@@ -8297,3 +8297,25 @@ Studio, Zonentrennung, Redundanter Sendeweg. Test `TestShippedTemplates`.
 Geprüft: alle sechs vorab prüfen + importieren; Studio und Zonentrennung gestartet (5/5 bzw. 4/4 Verbindungen); Auswahl im
 Browser. **Nicht geprüft:** Start von Fernseh-, Radio-, OGraf- und Sendeweg-Vorlage aus der Liste. Vorlagen enthalten keine
 gespeicherten Node-Einstellungen, Konsolen-Layouts oder Rechte.
+
+## Kapitel 139 — Audio-Plugin-Host `omp-plugin-host` (Nutzerauftrag 2026-12-28, **139.1–139.6 gebaut, auf einem Rechner geprüft**)
+
+Crates: `omp-plugin-ipc` (memfd + Futex, Steuerprotokoll), `omp-plugin-worker` (CLAP-Hostseite), `omp-plugin-host` (Node),
+`omp-clap-testplugin` (Gain, Mono-Gain, Delay, Störfall). Fremdcode nie im Node; ein Worker je Kette in bubblewrap
+(kein Netz, kein Benutzerordner, keine MXL-Domain). Feste Reserve R als `shift()`: Wet und zeitgleich verzögerter Trockenweg,
+Überblendung bei Absturz, Hänger oder Zeitüberschreitung. Zustand: Blob des Plugins ist maßgeblich, Parameterliste ergänzend.
+Freigabe an SHA-256 gebunden, Scan nur freigegebener Dateien im Wegwerfprozess.
+
+| Schritt | Stand | Verifikation |
+|---|---|---|
+| 139.1 Prozessgrenze | erledigt | `cargo test -p omp-plugin-host` (Pipeline-Tests): jedes Sample an seiner Stelle bei Plugin-Latenz 0/64/1000/1920; Absturz und Hänger ohne Versatz; NaN wird Stille |
+| 139.2 Node | erledigt | Laufend im Stack: Verbindung, Absturz → Neustart mit Abstand, Ton fließt weiter |
+| 139.3 Abschottung | erledigt, Rocky 10 offen | Test: kein `/etc/passwd`, `/home`, MXL-Domain, Netz, `OMP_*`. Verschachtelung mit getrennten MXL-Domains nicht geprüft |
+| 139.4 CLAP | erledigt mit Test-Plugin | Keine drei fremden Plugins, kein 100-faches Laden |
+| 139.5 Zustand | erledigt | Workflow Stop/Start: Kette, Werte, Preset, Verbindung bleiben; ausgetauschte Datei sperrt und behält Einstellungen. 5-MiB-Zustand nicht geprüft |
+| 139.6 Bedienfeld | erledigt | Headless-Browser mit Maus: Umgehen, Regler, keine Sprünge, keine JS-Fehler. Nicht mit 200+ Parametern, keine Favoriten |
+| 139.7 Freigabe, Preset-Import | Teil | Freigabe nur per Kommandozeile am Rechner; kein Admin-Bild, kein Preset-Import |
+| 139.8 Mehrkanal/Kette | Teil | Kanalzuordnung im Unit-Test; live nur Stereo |
+| 139.9 LV2 | offen | |
+| 139.10/11 VST3 | offen | Entscheidung E4 neu treffen |
+| 139.12 Auslieferung | Teil | Katalog, Optionen, Handbücher, `HELPER_BINS` in Update- und Offline-Paket (holt auch `omp-dialog-worker` nach), `bubblewrap` in den Laufzeitpaketen. Offen: Paketlauf, Workflow-Vorlage, Rocky-10-VM, 4-h-Lauf |

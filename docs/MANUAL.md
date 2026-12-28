@@ -1568,3 +1568,32 @@ both client **and** person may (`configuration`/`ncp`: the "configure" right). M
 - Nodes trust the configured issuers only.
 - Go nodes (OGraf, intercom, fake node) do not check IS-10 tokens.
 - Nodes started externally without a node token reject the orchestrator too once IS-10 is on.
+
+## 9c. Audio plugins (node “Plugin Host”)
+
+Loads effects in the **CLAP** format as a chain of up to eight plugins, mono to
+7.1.4. No plugins are included; whoever uses one checks its licence. LV2 and
+VST3 are not supported yet, and there are no native plugin windows.
+
+**Setup (administrator, per machine):** put the `.clap` file into `~/.clap`,
+`/usr/lib/clap` or `/usr/local/lib/clap` (or a folder from `OMP_PLUGIN_PATH`)
+and run `omp-plugin-host approve <file>`. The approval is bound to the file
+content, so it has to be repeated after a plugin update. `list` shows the
+state, `revoke <file>` removes it. Plugins run in their own process without
+network or access to user files (package `bubblewrap`), so plugins that need a
+licence server or files in the home folder do not work.
+
+**Panel:** choose a plugin and *Add plugin*; per plugin: order, *Bypass*,
+*Remove* and the parameter list (searchable). Presets store chain and settings.
+Both survive stopping and starting the workflow. A plugin with fewer channels
+runs once per channel pair or per channel (mono plugins leave the LFE alone).
+
+**Delay:** audio leaves the node later by the **reserve** (2400 samples = 50 ms
+by default) and keeps its timestamp. Raise the reserve if the node reports that
+the plugins need more (brief interruption). For sync with video enable latency
+compensation.
+
+**Faults:** if a plugin crashes or hangs, audio continues unprocessed and the
+process restarts. After five failures in ten minutes the chain stays off until
+someone presses *Allow again*. A missing or unapproved plugin keeps its stored
+settings.

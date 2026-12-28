@@ -67,7 +67,9 @@ ui:
 # Erwartung realistisch halten: die Frame-Verarbeitung läuft in GStreamers
 # C-Code, Release betrifft nur die Rust-Schicht (docs/decisions.md Nachtrag 163).
 GO_NODES := omp-vfa omp-vfa-vision omp-newscut
-EXTRA_RELEASE_NODES := omp-subtitle-asr omp-dialog-worker
+# Helfer, die ein Node neben seinem eigenen Binary sucht: kein Katalog-Eintrag, gehören aber in Update- und Offline-Paket.
+HELPER_BINS := omp-dialog-worker omp-plugin-worker
+EXTRA_RELEASE_NODES := omp-subtitle-asr $(HELPER_BINS)
 CATALOG_NODES := $(shell sed -n 's|.*nodes/target/release/\([a-z0-9-]*\)".*|\1|p' deploy/catalog.json)
 RELEASE_NODES := $(sort $(filter-out $(GO_NODES),$(CATALOG_NODES)) $(EXTRA_RELEASE_NODES))
 # Übersicht der nötigen Firewall-Freischaltungen (für Netzwerk/IT).
@@ -150,7 +152,7 @@ update-bundle: ui nodes
 		-commit "$$(git rev-parse --short HEAD)" -out ../../dist/omp-update-$(UPDATE_VERSION).tar.gz \
 		-orchestrator ../../dist/update/omp-orchestrator -supervisor ../../dist/update/omp-supervisor \
 		-host-agent ../../dist/update/omp-host-agent -ui-dir ../../ui/dist \
-		-legal-dir ../../dist/update/legal $(if $(UPDATE_BASE),,-catalog ../../deploy/catalog.json) -nodes-dir ../../nodes/target/$(NODES_PROFILE) $(UPDATE_BUNDLE_ARGS)
+		-legal-dir ../../dist/update/legal $(if $(UPDATE_BASE),,-catalog ../../deploy/catalog.json) -nodes-dir ../../nodes/target/$(NODES_PROFILE) $(if $(UPDATE_BASE),,$(foreach h,$(HELPER_BINS),-node $(h)=../../nodes/target/release/$(h))) $(UPDATE_BUNDLE_ARGS)
 	@echo "Paket: dist/omp-update-$(UPDATE_VERSION).tar.gz"
 	@$(MAKE) --no-print-directory sbom UPDATE_VERSION=$(UPDATE_VERSION) SBOM_OUT=dist/omp-update-$(UPDATE_VERSION).sbom.cdx.json
 

@@ -73,12 +73,29 @@ impl Supervisor {
         let mut held = false;
         let mut last_poll = Instant::now();
         let mut window = (Instant::now(), 0u64);
+        // Beim Zusammenfassen mehrerer Neuaufbauten zurückgestellter Befehl.
+        let mut held_back: Option<Cmd> = None;
         loop {
-            let cmd = match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok(c) => Some(c),
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => return,
+            let mut cmd = match held_back.take() {
+                Some(c) => Some(c),
+                None => match rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok(c) => Some(c),
+                    Err(RecvTimeoutError::Timeout) => None,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                },
             };
+            // Mehrere Änderungen kurz hintereinander: nur einmal neu aufbauen.
+            while matches!(cmd, Some(Cmd::Rebuild)) {
+                match rx.try_recv() {
+                    Ok(Cmd::Rebuild) => {}
+                    Ok(other) => {
+                        held_back = Some(other);
+                        break;
+                    }
+                    Err(_) => break,
+                }
+                cmd = Some(Cmd::Rebuild);
+            }
             let mut rebuild = false;
             match cmd {
                 Some(Cmd::Rebuild) => rebuild = true,

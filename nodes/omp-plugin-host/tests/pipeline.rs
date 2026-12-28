@@ -213,6 +213,24 @@ fn mono_plugin_runs_per_channel_and_skips_the_lfe() {
 }
 
 #[test]
+fn latency_change_asks_for_a_restart_and_bypass_stops_a_faulty_plugin() {
+    let (mut w, r) = start(2, vec![slot("omp.test.delay", &[]), slot("omp.test.fault", &[])]);
+    let mut rig = Rig::new(2);
+    rig.proc.set_link(link(&w, &r));
+    w.request(&Request::Bypass { slot: 1, on: true }, WAIT).unwrap();
+    rig.run(10, |_| 1.0);
+    w.request(&Request::Set { slot: 1, param: 0, value: 1.0 }, WAIT).unwrap();
+    assert_eq!(rig.run(10, |_| 1.0), 0, "umgangenes Störfall-Plugin darf nicht rechnen");
+    w.request(&Request::Set { slot: 0, param: 0, value: 300.0 }, WAIT).unwrap();
+    rig.run(5, |_| 1.0);
+    let answer = w.request(&Request::Poll, WAIT).unwrap();
+    assert!(answer.restart && w.exited().is_none());
+    let blob = answer.poll[0].blob.clone();
+    let (_, r) = start(2, vec![SlotSpec { blob, ..slot("omp.test.delay", &[]) }]);
+    assert_eq!(r.slots[0].latency, 300);
+}
+
+#[test]
 fn unknown_plugin_passes_through_with_reason() {
     let (w, r) = start(2, vec![slot("nope", &[]), SlotSpec::default()]);
     assert!(!r.slots[0].loaded && !r.slots[0].error.is_empty());

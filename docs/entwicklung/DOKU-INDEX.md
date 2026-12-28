@@ -139,6 +139,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8246 Kapitel 135 — Neustart von Orchestrator und Hosts aus der Oberfläche
 8257 Kapitel 136 — Kommentarplatz im Browser
 8290 Kapitel 137 — Mitgelieferte Workflow-Vorlagen
+8301 Kapitel 139 — Audio-Plugin-Host `omp-plugin-host`
 
 ## ARCHITECTURE.md
 

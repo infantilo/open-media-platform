@@ -82,10 +82,15 @@ impl Store {
     }
 
     fn state_name(&self) -> &'static str {
-        match self.runtime.lock().expect("lock poisoned").phase {
-            "starting" => return "loading",
-            "crashed" | "held" | "error" => return "error",
-            _ => {}
+        {
+            let runtime = self.runtime.lock().expect("lock poisoned");
+            match runtime.phase {
+                "starting" => return "loading",
+                "crashed" | "held" | "error" => return "error",
+                // Ein Plugin fehlt oder ist gesperrt: die Kette läuft, aber nicht wie eingestellt.
+                _ if runtime.slots.iter().any(|s| !s.info.error.is_empty()) => return "error",
+                _ => {}
+            }
         }
         let engine = self.engine.lock().expect("lock poisoned").clone();
         let connected = engine.is_some_and(|e| e.shared.inputs.lock().expect("lock poisoned").first().is_some_and(|i| i.live));
@@ -266,7 +271,9 @@ impl ParamStore for Store {
                 let uid = next.chain[i].uid;
                 let value = {
                     let runtime = self.runtime.lock().expect("lock poisoned");
-                    let slot = runtime.slots.iter().find(|s| s.uid == uid).ok_or_else(|| msg("Plugin ist nicht geladen".into()))?;
+                    let slot = runtime.slots.iter().find(|s| s.uid == uid && s.info.loaded).ok_or_else(|| {
+                        msg(if runtime.phase == "starting" { "Plugin wird gerade geladen, gleich noch einmal".into() } else { "Plugin ist nicht geladen".into() })
+                    })?;
                     let p = slot.info.params.iter().find(|p| p.id == param && !p.readonly).ok_or_else(|| msg("Parameter gibt es nicht".into()))?;
                     value.clamp(p.min.min(p.max), p.max.max(p.min))
                 };

@@ -154,6 +154,7 @@ fn handle(request: Request, chain: &Chain, channels: usize) -> Response {
             {
                 s.pending.retain(|e| e.id != param);
                 s.pending.push(clap::ParamEvent { id: param, value });
+                s.apply_if_idle();
                 s.flags.dirty.store(true, Ordering::Release);
             }
             Response::default()

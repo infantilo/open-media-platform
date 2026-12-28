@@ -9069,7 +9069,8 @@ var STYLE = `
   .chip { min-width: 190px; text-align: center; padding: 4px 8px; background: var(--bg2); }
   .chip.ready { background: var(--ok); color: #fff; } .chip.error { background: var(--err); color: #fff; } .chip.loading { background: var(--warn); color: #111; }
   .num { display: inline-block; min-width: 64px; font-variant-numeric: tabular-nums; }
-  .msg { height: 34px; line-height: 17px; overflow: auto; margin-bottom: 6px; padding: 0 8px; background: var(--bg2); color: var(--warn); }
+  .msgrow { display: flex; gap: 6px; margin-bottom: 6px; }
+  .msg { flex: 1; height: 34px; line-height: 17px; overflow: auto; padding: 0 8px; background: var(--bg2); color: var(--warn); }
   .box { border: 1px solid var(--bd); background: var(--bg2); padding: 6px 8px; margin-bottom: 8px; }
   .box h4 { margin: 0 0 6px; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); font-weight: 600; }
   .line { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -9174,14 +9175,16 @@ var OmpPluginHostPanel = class extends HTMLElement {
     })), h("button", {
       id: "bypassAll",
       onclick: () => void this.#patch("bypass", !this.#view?.bypass)
-    }, T("bypassAll")), h("button", {
-      id: "release",
-      style: "visibility:hidden",
-      onclick: () => void this.#call("release")
-    }, T("release"))), h("div", {
+    }, T("bypassAll"))), h("div", {
+      class: "msgrow"
+    }, h("div", {
       class: "msg",
       id: "msg"
-    }), h("div", {
+    }), h("button", {
+      id: "release",
+      style: "display:none",
+      onclick: () => void this.#call("release")
+    }, T("release"))), h("div", {
       class: "box"
     }, h("h4", {}, T("add")), h("div", {
       class: "line"
@@ -9269,7 +9272,7 @@ var OmpPluginHostPanel = class extends HTMLElement {
     this.#el("load").textContent = `${v.loadPercent ?? 0} %`;
     this.#el("misses").textContent = String(v.misses ?? 0);
     this.#el("bypassAll").className = v.bypass ? "on" : "";
-    this.#el("release").style.visibility = v.phase === "held" ? "visible" : "hidden";
+    this.#el("release").style.display = v.phase === "held" ? "" : "none";
     const layout = this.#el("layout");
     if (!layout.options.length) layout.replaceChildren(...v.layouts.map((l) => h("option", {
       value: l

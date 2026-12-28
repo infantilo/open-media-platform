@@ -60,6 +60,7 @@ struct State {
     latency: u32,
     lines: [Vec<f32>; 2],
     pos: usize,
+    host: *const clap_host,
 }
 
 unsafe fn state<'a>(p: *const clap_plugin) -> &'a mut State {
@@ -111,6 +112,13 @@ unsafe extern "C" fn process(p: *const clap_plugin, data: *const clap_process) -
         let s = state(p);
         let d = &*data;
         events(s, d.in_events);
+        // Geänderte Verzögerung gilt erst nach einem Neustart: beim Host anmelden.
+        if s.kind == Kind::Delay
+            && s.value.max(0.0) as u32 != s.latency
+            && let Some(restart) = s.host.as_ref().and_then(|h| h.request_restart)
+        {
+            restart(s.host);
+        }
         // Störfälle: 1 = Absturz, 2 = Hänger, 3 = ungültige Werte.
         if s.kind == Kind::Fault {
             match s.value as i32 {
@@ -265,10 +273,10 @@ unsafe extern "C" fn count(_: *const clap_plugin_factory) -> u32 {
 unsafe extern "C" fn get_descriptor(_: *const clap_plugin_factory, index: u32) -> *const clap_plugin_descriptor {
     DESCRIPTORS.get(index as usize).map_or(std::ptr::null(), std::ptr::from_ref)
 }
-unsafe extern "C" fn create(_: *const clap_plugin_factory, _: *const clap_host, id: *const c_char) -> *const clap_plugin {
+unsafe extern "C" fn create(_: *const clap_plugin_factory, host: *const clap_host, id: *const c_char) -> *const clap_plugin {
     let id = unsafe { CStr::from_ptr(id) };
     let Some(n) = DESCRIPTORS.iter().position(|d| unsafe { CStr::from_ptr(d.id) } == id) else { return std::ptr::null() };
-    let state = Box::new(State { kind: KINDS[n], value: 0.0, latency: 0, lines: Default::default(), pos: 0 });
+    let state = Box::new(State { kind: KINDS[n], value: 0.0, latency: 0, lines: Default::default(), pos: 0, host });
     Box::into_raw(Box::new(clap_plugin {
         desc: &DESCRIPTORS[n],
         plugin_data: Box::into_raw(state).cast(),
