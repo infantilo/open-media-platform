@@ -465,7 +465,7 @@ mod tests {
         let plan = resolve(&default_profile(), &src, None, &default_rules());
         let g = plan.groups.iter().find(|g| g.group == "surround51").unwrap();
         assert_eq!(g.rule.as_deref(), Some("51-aus-stereo"));
-        assert!(!g.silent && g.matrix.len() == 6 && g.matrix[0] == vec![1.0, 0.0]);
+        assert!(!g.silent && g.matrix.len() == 6 && (g.matrix[0][0] - 0.3964).abs() < 1e-4 && (g.matrix[0][1] - 0.1036).abs() < 1e-4);
         assert!(g.warnings[0].contains("Ersatz"), "{:?}", g.warnings);
         assert!(plan.ok);
     }

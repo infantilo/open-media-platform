@@ -3434,6 +3434,8 @@ mit **Speichern**; **Auf Standard zurücksetzen** lädt die mitgelieferten Stand
    klappt: *Quelle nehmen* (Tag-Ausdruck, optional über Upmix/Downmix), *Stille* oder *Event nicht
    senden (Alarm)*, jeweils mit optionalem Hinweistext. Beispiel: 5.1 → „nimm `role:pt AND
    layout:stereo` über Upmix, sonst Stille“.
+   Der Upmix verteilt das Stereosignal auf 5.1: Mitte und Surround entstehen aus L/R, und L/R werden um diesen Anteil
+   abgesenkt. Ein späterer Downmix auf Stereo ergibt dadurch wieder den ursprünglichen Pegel und Klang.
 
 5. **Testen** — unten im Editor beschreibst du eine Quelle (Datei laut Spurschema, N Mono-Spuren oder
    Live mit Stereo/Mono/5.1), wählst optional eine Zuordnung und klickst **Berechnen**: Du siehst je

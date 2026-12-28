@@ -94,7 +94,7 @@ Regeln sind Daten, geordnet, erste passende gewinnt (mit optionalem „weiter pr
 - **Aktionen** in einer Fallback-Kette: `use` (Spuren per Tag/Liste), `via`
   (**Prozessor**, s. u.), `silence`, `fail` (Event nicht auf Sendung, Alarm), `warn`.
 - **Prozessoren** (Registry, erweiterbar): `matrix` (Reine Auswahl/Summierung,
-  bit-exakt wo nur Auswahl), `upmix51` (Stereo→5.1), `downmix` (5.1/7.1→Stereo,
+  bit-exakt wo nur Auswahl), `upmix51` (Stereo→5.1, ein `downmix` danach ergibt wieder das Original), `downmix` (5.1/7.1→Stereo,
   ITU-Koeffizienten), `mono-to-stereo`, `gain`, `delay`, `loudness` (EBU R128) und
   **`dialog-enhance`** („Klare Sprache“) als Verarbeitungskette. Neue Prozessoren
   sind Einträge in der Registry mit Parametern; der Editor bietet sie per Auswahl an.

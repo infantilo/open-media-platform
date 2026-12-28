@@ -33,11 +33,15 @@ pub fn matrix_for(name: &str, src: usize, dst: usize) -> Option<Matrix> {
         "matrix" => (src == dst).then(|| identity(src)),
         "mono-to-stereo" => (src == 1 && dst == 2).then(|| vec![vec![1.0], vec![1.0]]),
         "stereo-to-mono" => (src == 2 && dst == 1).then(|| vec![vec![0.5, 0.5]]),
-        // Passiver Stereo→5.1-Upmix: L/R unverändert, C = −3 dB-Summe, Surround = Differenzsignal, kein LFE.
+        // Passiver Stereo→5.1-Upmix: C = −3 dB-Summe, Surround = Differenzsignal, kein LFE. Von L/R ist abgezogen, was
+        // `downmix` aus C und Surround wieder dazumischt — Upmix→Downmix ergibt so das Original (in float32, nicht bitgenau).
         "upmix51" => (src == 2 && dst == 6).then(|| {
+            let from_c = MINUS_3_DB * MINUS_3_DB * 0.5;
+            let from_s = MINUS_3_DB * 0.5;
+            let (direct, cross) = (1.0 - from_c - from_s, from_s - from_c);
             vec![
-                vec![1.0, 0.0],
-                vec![0.0, 1.0],
+                vec![direct, cross],
+                vec![cross, direct],
                 vec![MINUS_3_DB * 0.5, MINUS_3_DB * 0.5],
                 vec![0.0, 0.0],
                 vec![0.5, -0.5],
@@ -83,10 +87,17 @@ mod tests {
     }
 
     #[test]
-    fn upmix_has_no_lfe_and_keeps_front() {
-        let m = matrix_for("upmix51", 2, 6).unwrap();
-        assert_eq!(m[0], vec![1.0, 0.0]);
-        assert_eq!(m[3], vec![0.0, 0.0]);
+    fn upmix_has_no_lfe_and_downmix_restores_the_stereo_signal() {
+        let up = matrix_for("upmix51", 2, 6).unwrap();
+        let down = matrix_for("downmix", 6, 2).unwrap();
+        assert_eq!(up[3], vec![0.0, 0.0]);
+        for (out, row) in down.iter().enumerate() {
+            for input in 0..2 {
+                let sum: f32 = (0..6).map(|ch| row[ch] * up[ch][input]).sum();
+                let want = if out == input { 1.0 } else { 0.0 };
+                assert!((sum - want).abs() < 1e-6, "out {out} in {input}: {sum}");
+            }
+        }
     }
 
     #[test]

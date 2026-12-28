@@ -67,7 +67,12 @@ const senderAliasPrefix = "@@omp-role-sender:"
 const nodeAliasPrefix = "@@omp-role-node:"
 
 const roleStateTimeout = 3 * time.Second
-const maxRoleStateBytes = 1 << 20 // 1 MiB — ein Bedienzustand ist ein paar hundert Bytes JSON, keine Mediendaten
+
+// maxRoleStateBytes: meist sind es wenige KiB, Nodes mit großen Zuständen (Vorlagen, Plugin-Blobs) brauchen mehr. Darüber
+// ist die Sicherung ein sichtbarer Fehler (errStateTooLarge), nie ein still abgeschnittener Stand.
+const maxRoleStateBytes = 16 << 20
+
+var errStateTooLarge = errors.New("workflows: /state größer als 16 MiB")
 
 // roleSeedEnvKey ist der ExtraEnv-Schlüssel, über den eine Workflow-Rolle
 // omp-node-sdk (node::start) einen über einen Stop/Start-Zyklus stabilen
@@ -271,6 +276,10 @@ func (s *Service) captureRoleStateMode(wf Workflow, role string, senderToAlias m
 
 	var env roleStateEnvelope
 	blob, stateErr := s.getNodeStateRetry(ctx, node.APIBaseURL)
+	if errors.Is(stateErr, errStateTooLarge) {
+		// Kein Rückfall auf die Parametererfassung: sie würde den gespeicherten Stand durch einen Teilstand ersetzen.
+		return stateErr
+	}
 	if stateErr == nil {
 		env = roleStateEnvelope{Kind: roleStateKindNode, Blob: blob}
 	} else {
@@ -338,7 +347,7 @@ func (s *Service) getNodeStateRetry(ctx context.Context, apiBaseURL string) (jso
 			return blob, nil
 		}
 		lastErr = err
-		if isNoStateRoute(err) {
+		if isNoStateRoute(err) || errors.Is(err, errStateTooLarge) {
 			return nil, err
 		}
 	}
@@ -717,9 +726,12 @@ func getNodeState(ctx context.Context, client *http.Client, apiBaseURL string) (
 	if resp.StatusCode != http.StatusOK {
 		return nil, &stateStatusError{Code: resp.StatusCode, Msg: fmt.Sprintf("workflows: unexpected status %d from GET %s/state", resp.StatusCode, apiBaseURL)}
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxRoleStateBytes))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxRoleStateBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(body) > maxRoleStateBytes {
+		return nil, errStateTooLarge
 	}
 	if !json.Valid(body) {
 		return nil, fmt.Errorf("workflows: GET %s/state did not return valid JSON", apiBaseURL)
