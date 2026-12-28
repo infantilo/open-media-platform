@@ -921,7 +921,8 @@ impl St2110AudioInput {
             .field("clock-rate", sample_rate)
             .field("encoding-name", if bits == 16 { "L16" } else { "L24" })
             .field("channels", channels)
-            .field("payload", 96)
+            // Kein `payload`: fremde Sender wählen den dynamischen Typ (96–127) selbst, mit festem 96 verwirft der
+            // Jitterbuffer alles andere.
             .build();
 
         let (udpsrc, _) = crate::kbypass::make_src("st2110_audio_src", listen_port, &rtp_caps, multicast_group)?;
