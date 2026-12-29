@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/operations"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/tracing"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
@@ -40,12 +41,14 @@ func handleListWorkflows(svc WorkflowService, launcherSvc LauncherService) http.
 		// Kapitel 21 B14: nur die eigene Organisation, s. org_enforcement.go.
 		visible := make([]workflows.Workflow, 0, len(list))
 		running := runningInstances(launcherSvc)
+		ops := latestOperations(svc)
 		for _, wf := range list {
 			if orgMatches(r, wf.OwnerOrgID) {
 				wf.MissingRoles = workflows.FindMissingRoles(wf, running) // wf ist eine Kopie, der Cache bleibt unberührt
 				if sw, ok := svc.(interface{ SyncWarnings(string) []string }); ok {
 					wf.SyncWarnings = sw.SyncWarnings(wf.ID)
 				}
+				attachOperation(&wf, ops)
 				visible = append(visible, wf)
 			}
 		}
@@ -66,6 +69,7 @@ func handleGetWorkflow(svc WorkflowService, launcherSvc LauncherService) http.Ha
 			return
 		}
 		wf.MissingRoles = workflows.FindMissingRoles(wf, runningInstances(launcherSvc))
+		attachOperation(&wf, latestOperations(svc))
 		writeJSON(w, http.StatusOK, wf)
 	}
 }
@@ -474,6 +478,44 @@ func handleRearmStandby(svc WorkflowService) http.HandlerFunc {
 
 // handleWorkflowStateHolds liefert GET /api/v1/workflows/{id}/state-holds: die Rollen, deren gesicherter Zustand nach
 // einem Absturz-Neustart gehalten wird ({"roles":[...]}).
+// operationLog: Workflow-Dienst mit Buchführung der Vorgänge (Kap. 156).
+type operationLog interface {
+	Operations(workflowID string) ([]operations.Operation, error)
+	LatestOperations() map[string]operations.Operation
+}
+
+func latestOperations(svc WorkflowService) map[string]operations.Operation {
+	if l, ok := svc.(operationLog); ok {
+		return l.LatestOperations()
+	}
+	return nil
+}
+
+func attachOperation(wf *workflows.Workflow, latest map[string]operations.Operation) {
+	if o, ok := latest[wf.ID]; ok {
+		wf.Operation = &o
+	}
+}
+
+// handleWorkflowOperations liefert GET /api/v1/workflows/{id}/operations: die Vorgänge, neueste zuerst.
+func handleWorkflowOperations(svc WorkflowService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !workflowOrgGuard(w, r, svc, id) {
+			return
+		}
+		list := []operations.Operation{}
+		if l, ok := svc.(operationLog); ok {
+			var err error
+			if list, err = l.Operations(id); err != nil {
+				writeWorkflowError(w, err)
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, list)
+	}
+}
+
 func handleWorkflowStateHolds(svc WorkflowService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -560,7 +602,7 @@ func writeWorkflowError(w http.ResponseWriter, err error) {
 	case errors.Is(err, workflows.ErrValidation), errors.Is(err, workflows.ErrLatencyBudgetInsufficient):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, workflows.ErrNotStopped), errors.Is(err, workflows.ErrNotRunning), errors.Is(err, workflows.ErrConfirmationRequired),
-		errors.Is(err, workflows.ErrStaleDefinition):
+		errors.Is(err, workflows.ErrStaleDefinition), errors.Is(err, workflows.ErrOperationRunning):
 		http.Error(w, err.Error(), http.StatusConflict)
 	default:
 		http.Error(w, err.Error(), http.StatusInternalServerError)

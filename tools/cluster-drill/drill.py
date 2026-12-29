@@ -600,6 +600,19 @@ class Drill:
                 log(f"  {verb} wird wiederholt ({self.workflow()['status']})")
                 self.action(verb)
                 self.settle(f"Führungswechsel während {verb} (wiederholt)", expect)
+            self.check_operations()
+
+    def check_operations(self):
+        """Kap. 156: jeder Vorgang ist eindeutig abgeschlossen, mit Schritten und – wenn nicht gelungen – Ursache."""
+        def finished():
+            ops = self.api(self.leader(), "GET", f"/api/v1/workflows/{self.wf}/operations")
+            return ops if ops and all(o["state"] != "running" for o in ops) else None
+
+        ops = wait("alle Vorgänge abgeschlossen", finished, 60)
+        for o in ops:
+            if o["state"] != "done" and not o.get("error"):
+                raise DrillError(f"Vorgang ohne Ursache: {o}")
+        log(f"  Vorgang {ops[0]['kind']}: {ops[0]['state']} {ops[0].get('error', '')}")
 
     def _quiet(self, verb):
         try:

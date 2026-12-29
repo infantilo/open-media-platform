@@ -12,6 +12,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/kpi"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netflows"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/netstat"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/operations"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/portstats"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/probes"
@@ -1187,6 +1188,7 @@ func main() {
 	// Lauf-Historie (Scheduler: geplant vs. real) samt täglicher Bereinigung.
 	workflowRunStore := workflows.NewRunStore(database)
 	workflowSvc.SetRunRecorder(workflowRunStore)
+	workflowSvc.SetOperations(operations.NewStore(database))
 	workflowSvc.ReconcileRuns()
 	// Nach Reboot/Absturz startet der Launcher die Nodes leer neu: ihr Zustand kommt aus dem Workflow zurück,
 	// und die periodische Sicherung darf den leeren Stand nicht über den gespeicherten schreiben.

@@ -1111,6 +1111,59 @@
     },
     "type": "object"
    },
+   "operations.Operation": {
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "finishedAt": {},
+     "id": {
+      "type": "integer"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "owner": {
+      "type": "string"
+     },
+     "startedAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/operations.Step"
+      },
+      "type": "array"
+     },
+     "trigger": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "workflowId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "operations.Step": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "problems.Problem": {
     "properties": {
      "message": {
@@ -1918,6 +1971,9 @@
      },
      "name": {
       "type": "string"
+     },
+     "operation": {
+      "$ref": "#/components/schemas/operations.Operation"
      },
      "ownDomain": {
       "type": "string"

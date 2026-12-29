@@ -4786,6 +4786,14 @@
     "domain": "core"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/workflows/{id}/operations",
+    "auth": "auth",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/workflows/{id}/pause",
     "auth": "verb:Admin",

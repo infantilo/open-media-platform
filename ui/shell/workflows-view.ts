@@ -14,6 +14,7 @@
 // s. sse.Hub). Über apiFetch() (connection.ts) statt rohem fetch — ein
 // Fehlschlag setzt den geteilten ConnectionMonitor auf "degraded" statt
 // still zu bleiben.
+import { type Operation, operationLine } from "./workflow-operation-logic.ts";
 import { setRule } from "../kit/validate.ts";
 import { randomId } from "../kit/insecure-context.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
@@ -139,6 +140,7 @@ const WEEKDAY_LABELS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 interface Workflow {
   id: string;
   missingRoles?: string[];
+  operation?: Operation;
   name: string;
   definition: {
     revision?: number;
@@ -1524,6 +1526,13 @@ class WorkflowsView extends HTMLElement {
       err.className = "wf-err";
       err.textContent = wf.error;
       body.appendChild(err);
+    }
+    const line = operationLine(wf.operation, wf.error, (k, p) => (tt as unknown as (key: string, params?: unknown) => string)(k, p));
+    if (line) {
+      const op = document.createElement("div");
+      op.className = line.failed ? "wf-err" : "wf-op";
+      op.textContent = line.text;
+      body.appendChild(op);
     }
     const holds = this.#renderHolds(wf);
     if (holds) body.appendChild(holds);

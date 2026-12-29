@@ -3,6 +3,7 @@ package workflows
 import (
 	"errors"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/operations"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"log/slog"
 	"time"
@@ -100,6 +101,7 @@ const takeoverGrace = 10 * time.Second
 // recoverInterrupted führt Übergänge zu Ende, die niemand mehr bearbeitet (Review 2026-12-23 F5): „stopping“ und
 // „pausing“ werden fertig gestoppt, „starting“ wird „failed“ (von dort per Start oder Stop weiter). Nur auf dem Leader.
 func (s *Service) recoverInterrupted(wfs []Workflow) {
+	s.closeOrphanOperations(wfs)
 	for _, wf := range wfs {
 		if wf.Status != StatusStopping && wf.Status != StatusPausing && wf.Status != StatusStarting {
 			continue
@@ -119,10 +121,17 @@ func (s *Service) recoverInterrupted(wfs []Workflow) {
 				if w.Status != StatusStarting {
 					return errSuperseded
 				}
-				w.Status, w.Error = StatusFailed, "Start durch Neustart oder Ausfall des Orchestrators unterbrochen"
+				w.Status, w.Error = StatusFailed, startInterrupted
 				return nil
 			})
 			if err == nil {
+				if s.opLog != nil {
+					if id, ok, err := s.opLog.Adopt(opStart, wf.ID, s.opOwner()); err == nil && ok {
+						if err := s.opLog.Finish(id, operations.Failed, startInterrupted); err != nil {
+							slog.Warn("workflows: operation end not recorded", "workflow", wf.ID, "error", err)
+						}
+					}
+				}
 				s.runClose(wf.ID, RunEndFailed)
 				s.publish(failed)
 			}

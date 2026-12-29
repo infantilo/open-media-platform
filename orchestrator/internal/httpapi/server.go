@@ -880,6 +880,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("POST /api/v1/workflows/{id}/stop", g.requireVerbGlobal(authz.VerbAdmin, handleStopWorkflow(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/pause", g.requireVerbGlobal(authz.VerbAdmin, handlePauseWorkflow(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/roles/{role}/restart", g.requireVerbGlobal(authz.VerbAdmin, handleRestartWorkflowRole(workflowSvc)))
+	mux.HandleFunc("GET /api/v1/workflows/{id}/operations", g.requireAuth(handleWorkflowOperations(workflowSvc)))
 	mux.HandleFunc("GET /api/v1/workflows/{id}/state-holds", g.requireAuth(handleWorkflowStateHolds(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/roles/{role}/state-hold", g.requireVerbGlobal(authz.VerbAdmin, handleWorkflowStateHoldAction(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/runtime-roles", g.requireVerbGlobal(authz.VerbAdmin, handleWorkflowAdoptInstance(workflowSvc)))

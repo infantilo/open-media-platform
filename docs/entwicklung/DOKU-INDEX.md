@@ -156,6 +156,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8508 Kapitel 153 — Update-Verträglichkeit wird geprüft (Orchestrator-Durchsicht AP7)
 8518 Kapitel 154 — API-Beschreibung und Stabilitätsstufen (Orchestrator-Durchsicht AP8)
 8530 Kapitel 155 — Node-Vertrag mit Version und Fähigkeiten (Orchestrator-Durchsicht AP9)
+8541 Kapitel 156 — Dauerhafte Vorgänge (Orchestrator-Durchsicht AP10, Teil 1: Start, Stop, Pause)
 
 ## ARCHITECTURE.md
 

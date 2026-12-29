@@ -16,6 +16,7 @@ package workflows
 
 import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/operations"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/ref"
 	"time"
 
@@ -593,6 +594,8 @@ type Workflow struct {
 	OwnDomain string `json:"ownDomain,omitempty"`
 	// SyncWarnings: Warnungen des Latenzausgleichs (Kap. 129), beim Abruf ergänzt, nicht gespeichert.
 	SyncWarnings []string `json:"syncWarnings,omitempty"`
+	// Operation: jüngster Vorgang (Kap. 156), beim Abruf ergänzt, nicht gespeichert.
+	Operation *operations.Operation `json:"operation,omitempty"`
 }
 
 // revision liefert den Stand der Definition; vor Kap. 146 gespeicherte zählen als 1.

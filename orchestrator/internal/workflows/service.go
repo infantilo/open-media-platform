@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/operations"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/tracing"
 	"io"
@@ -388,6 +389,9 @@ type Service struct {
 	identity  string
 	nonceOnce sync.Once
 	nonce     string
+	// opLog/opHeld (operations.go, Kap. 156): Buchführung der Vorgänge; opHeld: Workflow-ID -> Vorgang in diesem Prozess.
+	opLog  OperationLog
+	opHeld sync.Map
 	// migrations (D6 Teil 4, migration.go) — Buchführung für
 	// auto-confirm-window-Timer und laufende Migrationsversuche. Immer
 	// initialisiert (nie nil, s. NewService), damit migration.go ohne
@@ -947,6 +951,12 @@ func (s *Service) Start(ctx context.Context, id string) error {
 
 	// Aus „failed“ laufen u. U. noch Instanzen des gescheiterten Versuchs: sie bleiben in der Runtime, bis runStart sie
 	// beendet hat (sonst doppelte Nodes mit gleicher NMOS-ID, Review 2026-12-23 F6).
+	if err := s.opBegin(opStart, id, triggerOf(ctx)); err != nil {
+		if s.ioPorts != nil {
+			s.releaseAssignments(wf.ID, ioAssignments)
+		}
+		return err
+	}
 	wf, err = s.store.Mutate(id, func(w *Workflow) error {
 		if w.Status != StatusStopped && w.Status != StatusFailed && w.Status != StatusPaused {
 			return ErrNotStopped
@@ -961,6 +971,7 @@ func (s *Service) Start(ctx context.Context, id string) error {
 		if s.ioPorts != nil {
 			s.releaseAssignments(wf.ID, ioAssignments)
 		}
+		s.opEnd(id, operations.Failed, err.Error())
 		return err
 	}
 	s.runOpen(wf, triggerOf(ctx))
@@ -987,6 +998,14 @@ func (s *Service) Start(ctx context.Context, id string) error {
 			for role, rt := range cur.Runtime {
 				log.Info("workflows: start role", "role", role, "instance_id", rt.InstanceID, "host_id", rt.HostID)
 			}
+		}
+		switch result {
+		case "ok":
+			s.opEnd(wf.ID, operations.Done, "")
+		case "failed":
+			s.opEnd(wf.ID, operations.Failed, reason)
+		default:
+			s.opEnd(wf.ID, operations.Interrupted, "abgebrochen")
 		}
 		opsmetrics.Operation("start", result, began)
 		log.Info("workflows: start ends", "result", result, "reason", reason, "duration", time.Since(began).String())
@@ -1121,6 +1140,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 		return
 	}
 	if len(wf.Runtime) > 0 {
+		s.opStep(wf.ID, "Reste früherer Versuche beenden")
 		if err := s.stopLeftovers(&wf); err != nil {
 			s.fail(wf, err.Error())
 			return
@@ -1164,6 +1184,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 
 	pending := map[string]string{} // roleName -> instanceID, noch nicht in der Registry gesehen
 	for _, role := range wf.Definition.Roles {
+		s.opStep(wf.ID, "Rolle starten: "+role.Name)
 		if aborted() {
 			return
 		}
@@ -1270,6 +1291,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 		slog.Warn("workflows: failed to persist intermediate state", "id", wf.ID, "error", err)
 	}
 
+	s.opStep(wf.ID, "auf Anmeldung der Nodes warten")
 	if err := s.awaitRegistration(ctx, wf, pending); err != nil {
 		if !aborted() {
 			s.fail(wf, err.Error())
@@ -1277,6 +1299,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 		return
 	}
 
+	s.opStep(wf.ID, "verbinden")
 	s.restoreDynamicPorts(wf)
 	for _, conn := range wf.Definition.Connections {
 		fromNode, ok := s.nodeForRole(wf, conn.FromRole)
@@ -1320,6 +1343,7 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 	// wiederherstellen — sonst würde der Crosspoint erst durch das
 	// nächste manuelle Umschalten wieder auf den vorherigen Stand
 	// zurückkehren.
+	s.opStep(wf.ID, "Zustand wiederherstellen")
 	s.restoreRoleState(wf)
 	// Kapitel 88: dauerhaft zugeordnete Workflow-Eingänge schalten (nach dem Rollenzustand, der die angehefteten
 	// Quellen des Mischers sonst überschreiben würde).
@@ -2406,6 +2430,13 @@ func (s *Service) stopOrPause(ctx context.Context, id string, confirm bool, targ
 		cause = RunEndScheduled
 	}
 	s.stopCause.Store(wf.ID, cause)
+	kind := opStop
+	if targetStatus == StatusPaused {
+		kind = opPause
+	}
+	if err := s.opBegin(kind, id, triggerOf(ctx)); err != nil {
+		return err
+	}
 	wf, err = s.store.Mutate(id, func(w *Workflow) error {
 		if w.Status != StatusStarted && w.Status != StatusFailed && w.Status != StatusStarting {
 			return ErrNotRunning
@@ -2417,6 +2448,7 @@ func (s *Service) stopOrPause(ctx context.Context, id string, confirm bool, targ
 		return nil
 	})
 	if err != nil {
+		s.opEnd(id, operations.Failed, err.Error())
 		return err
 	}
 	s.publish(wf)
@@ -2430,6 +2462,22 @@ func (s *Service) runStop(wf Workflow, targetStatus string) {
 		return
 	}
 	defer s.stopping.Delete(wf.ID)
+	kind := opStop
+	if targetStatus == StatusPaused {
+		kind = opPause
+	}
+	s.opResume(kind, wf.ID)
+	defer func() {
+		cur, err := s.store.Get(wf.ID)
+		switch {
+		case err == nil && cur.Status == targetStatus:
+			s.opEnd(wf.ID, operations.Done, "")
+		case err == nil && cur.Status == StatusFailed:
+			s.opEnd(wf.ID, operations.Failed, cur.Error)
+		default:
+			s.opEnd(wf.ID, operations.Interrupted, "Stopp nicht abgeschlossen")
+		}
+	}()
 	began := time.Now()
 	defer func() {
 		result := "failed"
@@ -2441,6 +2489,7 @@ func (s *Service) runStop(wf Workflow, targetStatus string) {
 	// Bugfix 2026-07-26 (Nachtrag 91 Punkt 4): Bedienzustand jeder Rolle
 	// erfassen, bevor ihr Prozess gestoppt wird — danach ist der Node
 	// weg und hat nichts mehr zu befragen.
+	s.opStep(wf.ID, "Zustand sichern")
 	s.captureRoleState(wf)
 	s.clearUnrestoredWorkflow(wf.ID)
 	if err := s.stopJournaled(wf); err != nil {
@@ -2490,6 +2539,7 @@ func (s *Service) runStop(wf Workflow, targetStatus string) {
 	// Ende — dieselbe Inkremental-Logik wie beim Start (`awaitRegistration`).
 	var errs []string
 	for role, rt := range wf.Runtime {
+		s.opStep(wf.ID, "Rolle stoppen: "+role)
 		if rt.InstanceID != "" {
 			// Eine Instanz, die es nicht mehr gibt (z. B. von Hand im laufenden Workflow gestoppt), ist beim Stoppen schon
 			// erledigt — kein Grund, den ganzen Workflow auf „failed“ zu setzen (und damit löschen zu sperren).
@@ -2541,6 +2591,7 @@ func (s *Service) runStop(wf Workflow, targetStatus string) {
 		s.publish(wf)
 	}
 
+	s.opStep(wf.ID, "aufräumen")
 	s.cleanupOwnDomain(wf, false)
 
 	if len(errs) > 0 {

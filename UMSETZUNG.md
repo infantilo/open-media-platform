@@ -8537,3 +8537,14 @@ noch nicht vergeben. Der Probe-Client liest die Datei zur Laufzeit; ein Codegene
 
 Stufe heißt „Zustandsübernahme“ statt „Unterbrechungsfrei“. Standby unverändert: ein Live-Standby spiegelt Befehle und
 hängt nicht an der Angabe. Nicht im Browser geprüft; laufende Nodes melden die Felder erst nach Neubau.
+
+## Kapitel 156 — Dauerhafte Vorgänge (Orchestrator-Durchsicht AP10, Teil 1: Start, Stop, Pause)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Lange Abläufe nicht nachvollziehbar | Tabelle `operations` (Art, Auslöser, Schritte, Fehler, Prozesslauf); Eindeutigkeit je Workflow per Teilindex | `TestOperations` |
+| Nach Leaderwechsel offen | Stop übernimmt den Vorgang, ein unterbrochener Start endet „gescheitert“, übrige werden nach Workflow-Stand geschlossen | Probe `leader_change_during_start_and_stop` prüft alle Vorgänge |
+| Bediener sehen nichts | Workflow-Karte zeigt laufenden Schritt bzw. Ursache; `GET /api/v1/workflows/{id}/operations` | `workflow-operation-logic_test`; nicht im Browser geprüft |
+
+Offen: die Probe beendet den Leader an einem Zeitpunkt je Ablauf, nicht gezielt in jedem Schritt. Schrittnamen sind nur
+deutsch.
