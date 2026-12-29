@@ -62,7 +62,7 @@ func (m moduleSettings) Put(key string, data []byte) error {
 
 // startModules startet die Hintergrundjobs der Module — nur auf dem Raft-Leader.
 func startModules(ctx context.Context, reg *module.Registry, deps module.Deps, node *cluster.Node) {
-	reg.Start(ctx, deps, func(ctx context.Context, fn func(context.Context)) { runWhileLeader(ctx, node, fn) })
+	reg.Start(ctx, deps, func(ctx context.Context, fn func(context.Context)) { runWhileLeader(ctx, node, "module", fn) })
 }
 
 // moduleInstances legt den Launcher hinter die Instanz-Sicht der Modul-Schnittstelle.

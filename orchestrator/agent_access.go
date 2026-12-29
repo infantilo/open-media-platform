@@ -41,7 +41,7 @@ func newAgentAccess(database *sql.DB, authzStore *authz.Store, kv module.NodeSet
 // watchAgentExpiry meldet einmal je Zugang, dass er bald abläuft (Audit und Benachrichtigungsweg; die Oberfläche zeigt es zusätzlich).
 func watchAgentExpiry(ctx context.Context, clusterNode *cluster.Node, store *agentaccess.Store, sink *alertsink.Sink, audit *domainaudit.Store) {
 	alertsink.RegisterKind(alertsink.KindInfo{Kind: "agent-access-expiring", Severity: alertsink.SevInfo, Group: "user", Label: "KI-Zugang läuft ab", LabelEN: "AI access expiring", OptIn: true})
-	runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
+	runWhileLeader(ctx, clusterNode, "agent-access-expiry", func(ctx context.Context) {
 		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()
 		for {

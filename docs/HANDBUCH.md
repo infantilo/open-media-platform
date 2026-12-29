@@ -763,6 +763,7 @@ curl http://localhost:8000/metrics
 | `omp_bus_connected`, `omp_bus_disconnects_total` | NATS, geprüft mit Hin- und Rückweg |
 | `omp_db_pool_open`, `_in_use`, `_wait_total`, `_wait_seconds_total`, `omp_db_probe_failures_total` | Datenbank-Pool und sekündliche Probe (nur lesbar zählt als Fehler) |
 | `omp_hosts{state}`, `omp_hosts_maintenance` | Hosts mit/ohne Telemetrie, in Wartung |
+| `omp_leader_process_running{process}` | Dauerabläufe, die nur der Leader ausführt (z. B. `placement`, `scheduler`); 0 = läuft hier nicht |
 | `omp_operations_total{operation,result}`, `omp_operation_duration_seconds_total` | Start, Stop, Umzug, Übernahme, nachgeholte Übergänge |
 | `omp_alerts_total{result}` | externe Zustellung: `sent`, `retry`, `dropped`, `given_up` |
 

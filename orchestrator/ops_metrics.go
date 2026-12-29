@@ -35,6 +35,7 @@ func registerOpsMetrics(ctx context.Context, node *cluster.Node, database *sql.D
 		w.Value("omp_db_pool_in_use", "Connections in use.", "gauge", float64(s.InUse))
 		w.Value("omp_db_pool_wait_total", "Times a caller had to wait for a connection.", "counter", float64(s.WaitCount))
 		w.Value("omp_db_pool_wait_seconds_total", "Summed wait time for a connection.", "counter", s.WaitDuration.Seconds())
+		leaderProcs.collect(w)
 		online, offline, maint := hosts()
 		w.Labeled("omp_hosts", "Registered hosts by telemetry state.", "gauge", "state", map[string]float64{"online": float64(online), "offline": float64(offline)})
 		w.Value("omp_hosts_maintenance", "Hosts in maintenance.", "gauge", float64(maint))

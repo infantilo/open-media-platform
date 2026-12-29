@@ -158,6 +158,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8530 Kapitel 155 — Node-Vertrag mit Version und Fähigkeiten (Orchestrator-Durchsicht AP9)
 8541 Kapitel 156 — Dauerhafte Vorgänge (Orchestrator-Durchsicht AP10, Teil 1: Start, Stop, Pause)
 8564 Kapitel 157 — Lokale Instanzen über den Host-Agent (Orchestrator-Durchsicht AP11, Stufe 1)
+8588 Kapitel 158 — `main()` aufgeteilt (Orchestrator-Durchsicht AP12)
 
 ## ARCHITECTURE.md
 

@@ -8584,3 +8584,23 @@ Ordnung. Nicht geprüft: Mischer, Player, Ton, 1080p, lange Ausfälle.
 
 Nachtrag: `deploy/dev/node-env.sh` (omp.env, mxl.env, Bibliothekspfad, VA-API-Sperre) wird von `start-omp.sh` und dem
 Agent-Dienst gelesen, damit Nodes unter dem Agenten dieselbe Umgebung bekommen; gefiltert wie bisher.
+
+## Kapitel 158 — `main()` aufgeteilt (Orchestrator-Durchsicht AP12)
+
+`main()` ruft nur noch die Startabschnitte auf (`orchestrator/wire_*.go`, Reihenfolge und Code wie zuvor); was ein
+Abschnitt an spätere weitergibt, steht in `app` (`app.go`). Vor dem Betrieb prüft `requireWired` (`wired.go`) alle
+Pflichtfelder und die Pflicht-Setter von Launcher, Workflow-Dienst und Platzierung (`Unwired`) und bricht mit
+`missing: […]` ab. Jeder `runWhileLeader` hat einen Namen; `/metrics` zeigt `omp_leader_process_running{process}`.
+
+| Kriterium | Stand | Verifikation |
+|---|---|---|
+| Routentabelle unverändert | erfüllt | Golden-Test |
+| `main()` unter 300 Zeilen | erfüllt (17) | — |
+| Fehlender Pflichtdienst beendet den Start | erfüllt | `wired_test.go`; in der Probe einmal echt ausgelöst |
+| Verhalten unverändert | Cluster-Probe, 11 Schritte bestanden | `tools/cluster-drill/drill.py` |
+
+Abweichungen vom Bericht: Paket `main` statt `internal/app/` (erspart das Verschieben von rund 35 Dateien, gleiche
+Wirkung); ein Commit statt einem je Bereich (maschinell geschnitten); Pflichtabhängigkeiten werden beim Start geprüft
+statt in Konstruktoren verlangt; die Leader-Liste zeigt, ob ein Ablauf läuft, aber keinen letzten Fehler (die Abläufe
+liefern keinen). Nicht gesetzte Werte in einem Nicht-Pflichtfeld oder ein vergessenes Zurückschreiben eines kopierten
+Werts (`a.cfg`) fängt die Prüfung nicht.
