@@ -424,6 +424,7 @@ func (s *Service) failoverTick() {
 	}
 	s.checkLostHosts(wfs)
 	s.checkHungNodes(wfs)
+	s.reconcileMissing(wfs, time.Now())
 }
 
 // massHostLoss: ist die Mehrheit der Hosts mit Aufgaben zugleich ohne Telemetrie (massLoss)?

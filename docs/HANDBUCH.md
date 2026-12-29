@@ -896,6 +896,13 @@ Reiter System-Update unter „Verlauf" und in `.run/supervisor.log`.
 `docs/decisions.md` (2026-07-07, Toolchain-Installation) für die auf dieser
 Dev-Maschine verifizierte Konfiguration.
 
+**Vorgänge und Abgleich:** Start, Stopp, Pause, Umzug und Rollen-Neustart werden je Workflow als Vorgang geführt; die
+Karte zeigt den laufenden Schritt bzw. die Ursache eines Scheiterns (`GET /api/v1/workflows/{id}/operations`). Je
+Workflow läuft höchstens einer; ein Stopp löst Umzug und Neustart ab. Fehlt einer Rolle 60 s lang die Instanz, geht der
+Alarm `role-missing` hinaus. Die Einstellung „Fehlende Rolle selbst neu starten“ steht auf „nie“; „nur außer Sendung“
+heilt nur, wenn laut Tally kein Node des Workflows auf Sendung ist (unbekannt gilt als auf Sendung), höchstens dreimal je
+Ausfall. Wer keine Tally-Geber betreibt, gilt mit „nur außer Sendung“ als außer Sendung.
+
 **Vertragsstufe eines Nodes:** Der Flow-Editor zeigt je Node „Basis“, „Gesteuert“ oder „Zustandsübernahme“
 (`docs/contracts/CONTRACT-NODE.md`). Liefert ein Node keinen Zustand, warnt der Umzugsdialog vorab: Dann gehen nur die
 einstellbaren Parameter mit.

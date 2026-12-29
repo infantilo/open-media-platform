@@ -879,6 +879,12 @@ System update tab under "History" and in `.run/supervisor.log`.
 `docs/decisions.md` (2026-07-07, toolchain installation) for the configuration
 verified on this dev machine.
 
+**Operations and reconciliation:** start, stop, pause, move and role restart are recorded per workflow; the card shows
+the current step or the cause of a failure (`GET /api/v1/workflows/{id}/operations`). At most one runs per workflow; a
+stop supersedes move and restart. If a role has no instance for 60 s the alarm `role-missing` is raised. “Restart a
+missing role automatically” defaults to “never”; “only while off air” heals only if tally reports no node of the workflow
+on air (unknown counts as on air), at most three times per outage. Without tally givers nothing is ever on air.
+
 **Node contract level:** the flow editor shows “Basic”, “Controlled” or “State handover” per node
 (`docs/contracts/CONTRACT-NODE.md`). If a node hands over no state, the move dialog warns first: only adjustable
 parameters are carried over.

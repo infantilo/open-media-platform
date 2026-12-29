@@ -106,6 +106,7 @@ interface Settings {
   isolated?: boolean;
   domainLimitMB?: number;
   confirmStop?: boolean;
+  healing?: string;
   // targetLatencyFrames (D8 Teil 2, ARCHITECTURE.md §15.1 Punkt 2):
   // Latenzbudget in Video-Frames — 0/undefined = nicht gesetzt (kein
   // Preflight-Check beim Start, unverändertes Verhalten).
@@ -349,6 +350,7 @@ class WorkflowsView extends HTMLElement {
   // D7 Teil 2 (ARCHITECTURE.md §6.2 Punkt 1/2).
   #formSchedules: Schedule[] = [];
   #formConfirmStop = false;
+  #formHealing = "";
   // D8 Teil 2 (ARCHITECTURE.md §15.1 Punkt 2): leer = kein
   // targetLatencyFrames im Request, gleiche Konvention wie
   // #formProgramFormat oben.
@@ -647,6 +649,7 @@ class WorkflowsView extends HTMLElement {
       settings.domain = this.#formDomain;
     }
     if (this.#formConfirmStop) settings.confirmStop = true;
+    if (this.#formHealing) settings.healing = this.#formHealing;
     const targetLatencyFrames = parseInt(this.#formTargetLatencyFrames, 10);
     if (Number.isFinite(targetLatencyFrames) && targetLatencyFrames > 0) {
       settings.targetLatencyFrames = targetLatencyFrames;
@@ -736,6 +739,7 @@ class WorkflowsView extends HTMLElement {
     this.#formDomainLimit = "";
     this.#formSchedules = [];
     this.#formConfirmStop = false;
+    this.#formHealing = "";
     this.#formTargetLatencyFrames = "";
     this.#formSyncDelayMs = "";
     this.#formSyncDelayFixed = false;
@@ -760,6 +764,7 @@ class WorkflowsView extends HTMLElement {
     this.#formIsolated = wf.definition.settings?.isolated ?? false;
     this.#formDomainLimit = wf.definition.settings?.domainLimitMB ? String(wf.definition.settings.domainLimitMB) : "";
     this.#formConfirmStop = wf.definition.settings?.confirmStop ?? false;
+    this.#formHealing = wf.definition.settings?.healing ?? "";
     this.#formTargetLatencyFrames = wf.definition.settings?.targetLatencyFrames
       ? String(wf.definition.settings.targetLatencyFrames)
       : "";
@@ -1925,6 +1930,26 @@ class WorkflowsView extends HTMLElement {
     confirmStopLabel.textContent = tt("wf.b7d530");
     confirmStopRow.append(confirmStopCheckbox, confirmStopLabel);
     form.appendChild(confirmStopRow);
+
+    // Kap. 156: Heilung fehlender Rollen.
+    const healRow = document.createElement("label");
+    healRow.style.cssText = "display:flex;align-items:center;gap:4px;margin-bottom:8px;";
+    healRow.title = tt("wf.heal.hint");
+    const healLabel = document.createElement("span");
+    healLabel.textContent = tt("wf.heal.label");
+    const healSelect = document.createElement("select");
+    for (const [value, key] of [["", "wf.heal.off"], ["offair", "wf.heal.offair"], ["always", "wf.heal.always"]] as const) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = tt(key);
+      healSelect.appendChild(option);
+    }
+    healSelect.value = this.#formHealing === "off" ? "" : this.#formHealing;
+    healSelect.addEventListener("change", () => {
+      this.#formHealing = healSelect.value;
+    });
+    healRow.append(healLabel, healSelect);
+    form.appendChild(healRow);
 
     // Kap. 103 Teil 6: eigene abgeschottete MXL-Domain, optional mit weicher Größengrenze.
     const isoRow = document.createElement("label");

@@ -389,6 +389,9 @@ type Service struct {
 	identity  string
 	nonceOnce sync.Once
 	nonce     string
+	// missing/onAir (reconcile.go, Kap. 156): Soll-Ist-Abgleich fehlender Rollen.
+	missing map[string]*missingRole
+	onAir   func(nodeIDs []string) bool
 	// opLog/opHeld (operations.go, Kap. 156): Buchführung der Vorgänge; opHeld: Workflow-ID -> Vorgang in diesem Prozess.
 	opLog  OperationLog
 	opHeld sync.Map
@@ -2661,6 +2664,9 @@ func validate(def Definition) error {
 		if _, ok := standardFormats[def.Settings.ProgramFormat]; !ok {
 			return fmt.Errorf("%w: settings reference unknown format %q (not one of %v)", ErrValidation, def.Settings.ProgramFormat, StandardFormatNames())
 		}
+	}
+	if err := validateHealing(def.Settings.Healing); err != nil {
+		return err
 	}
 	if err := validateSync(def.Settings); err != nil {
 		return err

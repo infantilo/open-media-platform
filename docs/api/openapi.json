@@ -1918,6 +1918,9 @@
      "domainLimitMB": {
       "type": "integer"
      },
+     "healing": {
+      "type": "string"
+     },
      "isolated": {
       "type": "boolean"
      },

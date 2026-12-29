@@ -620,6 +620,22 @@ class Drill:
         except Exception as e:  # noqa: BLE001
             log(f"  {verb} abgebrochen: {e}")
 
+    def step_role_missing(self):
+        """Kap. 156: fehlt eine Instanz, kommt ein Alarm; ohne Erlaubnis wird nichts neu gestartet."""
+        if self.workflow()["status"] != "started":
+            self.action("start")
+            self.settle("Start", "started")
+        gone = next(iter(self.workflow()["runtime"].values()))["instanceId"]
+        self.api(self.follower(), "DELETE", f"/api/v1/instances/{gone}", timeout=30)
+
+        wait("Alarm role-missing", lambda: any(a.get("kind") == "role-missing" for _, a in Hook.alerts), 100)
+        time.sleep(10)
+        wf = self.workflow()
+        if gone not in [rt.get("instanceId") for rt in wf["runtime"].values()] or not wf.get("missingRoles"):
+            raise DrillError(f"ohne Erlaubnis geheilt: {wf['runtime']}")
+        self.action("stop")
+        self.settle("Stopp", "stopped")
+
     def step_host_lost(self):
         since = time.time()
         rt = self.workflow()["runtime"]["quelle"]
@@ -661,7 +677,7 @@ class Drill:
         self.start_services()
         self.setup()
         steps = ["start_via_follower", "api_description", "leader_killed", "leader_paused", "bus_cut", "maintenance",
-                 "leader_change_during_start_and_stop", "host_lost", "database_switched"]
+                 "leader_change_during_start_and_stop", "role_missing", "host_lost", "database_switched"]
         failed = []
         for name in steps:
             if only and name != "start_via_follower" and name not in only:

@@ -311,6 +311,9 @@ type Settings struct {
 	// Bestätigung ist beim Anlegen des Zeitplans bereits erfolgt, nicht
 	// erst um 03:00 nachts (ARCHITECTURE.md §6.2 Punkt 2, wörtlich).
 	ConfirmStop bool `json:"confirmStop,omitempty"`
+	// Healing (Kap. 156): fehlende Rollen nach der Schonfrist selbst neu starten: "" oder "off" (nie, nur Alarm),
+	// "offair" (nur wenn nachweislich kein Node des Workflows auf Sendung ist), "always".
+	Healing string `json:"healing,omitempty"`
 	// TargetLatencyFrames (D8 Teil 2, ARCHITECTURE.md §15.1 Punkt 2): pro
 	// Workflow konfigurierbares Latenzbudget in Video-Frames — Start()
 	// verweigert den Start, wenn kein Pfad im Verbindungs-Template dieses

@@ -8554,3 +8554,9 @@ deutsch.
 Jeder Rollen-Umzug (Hand, Wartung, Hostausfall, automatisch) und der Rollen-Neustart sind Vorgänge. Stopp und Pause lösen
 sie ab; ein Umzug von Hand wird bei offenem Vorgang abgelehnt, ein automatischer läuft trotzdem. Die Evakuierung erscheint
 als ein Vorgang je Rolle mit Auslöser `maintenance`. Geprüft: `TestOperations`, Pakettests; kein Live-Umzug.
+
+### Kapitel 156, Teil 3: Abgleich Soll/Ist
+
+`reconcile.go` im Failover-Takt des Leaders: fehlende Rolle → nach 60 s Alarm `role-missing`; Heilung je Workflow `off`
+(Standard) / `offair` / `always`, höchstens drei Versuche im Abstand von 5 Minuten, nicht bei Rollen mit Standby oder
+offenem Vorgang. Geprüft: `TestMayHeal`, Probe-Schritt `role_missing`.

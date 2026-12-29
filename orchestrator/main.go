@@ -1444,6 +1444,12 @@ func main() {
 			Message: "Workflow " + name + ": " + message, Workflows: []alertsink.WorkflowRef{{ID: workflowID, Name: name}}})
 	}
 	workflowSvc.SetAlert(workflowAlert)
+	// Kap. 156: Heilung „außer Sendung“ — unbekannter Tally-Stand gilt als auf Sendung.
+	healTally := mcrmod.NewTallyBoard()
+	go healTally.Watch(ctx, hub)
+	workflowSvc.SetOnAir(func(ids []string) bool {
+		return !healTally.Settled() || slices.ContainsFunc(ids, func(id string) bool { return len(healTally.Givers(id)) > 0 })
+	})
 	workflowScheduler.Alert = func(workflowID, name, message string) { workflowAlert("schedule-failed", workflowID, name, message) }
 	go runWhileLeader(ctx, clusterNode, afterLeaderLoad(maintenanceMgr, leaderLoadAlarm, workflowScheduler.Run))
 
