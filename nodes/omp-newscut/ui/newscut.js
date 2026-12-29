@@ -7,7 +7,7 @@ function host() {
 var t = (key, params) => host().t(key, params);
 var addMessages = (lang, dict) => host().addMessages(lang, dict);
 var apiFetch = (input, init) => host().apiFetch(input, init);
-var showToast = (message) => host().showToast(message);
+var showToast = (message, opts) => host().showToast(message, opts);
 var dateLocale = () => host().dateLocale();
 var confirmDialog = (message, opts) => host().confirmDialog(message, opts);
 var deckTabRegister = (id, label, el2) => host().deckTab?.register(id, label, el2);

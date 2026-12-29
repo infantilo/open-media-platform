@@ -437,6 +437,8 @@ var de = {
   "op.roles.one": "1 Rolle",
   "op.roles.many": "{n} Rollen",
   "op.hostLocal": "Lokal",
+  "desk.back": "Zur\xFCck zur Bedienansicht",
+  "desk.open": "Touch-Pult",
   "console.none": "Keine Konsole f\xFCr diesen Nutzer zugewiesen.",
   "console.loading": "L\xE4dt \u2026",
   "console.bundleFailed": 'UI-Bundle f\xFCr "{node}" konnte nicht geladen werden.',
@@ -4796,6 +4798,8 @@ var en = {
   "op.roles.one": "1 role",
   "op.roles.many": "{n} roles",
   "op.hostLocal": "Local",
+  "desk.back": "Back to the console",
+  "desk.open": "Touch desk",
   "console.none": "No console assigned to this user.",
   "console.loading": "Loading \u2026",
   "console.bundleFailed": 'The UI bundle for "{node}" could not be loaded.',
@@ -9048,21 +9052,10 @@ function confirmDialog(message, opts = {}) {
 var TEMPLATE2 = document.createElement("template");
 TEMPLATE2.innerHTML = `
   <style>
+    /* Die Lage bestimmt der gemeinsame Stapel (s. showToast), nicht der einzelne Toast. */
     :host {
-      position: fixed;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      /* Live-Fund 2026-09-11 (s. omp-confirm.ts, dieselbe Ursache):
-         showToast()-Aufrufer, die standardm\xE4\xDFig an document.body h\xE4ngen
-         (z. B. role-designer.ts), k\xF6nnen aus einem Vollbild-Overlay
-         (workflows-view.ts #openRoleDesigner, z-index:2000) heraus
-         aufgerufen werden \u2014 ein Toast unterhalb davon war unsichtbar,
-         verschwand aber trotzdem nach 4s ungesehen. \xDCber dem h\xF6chsten
-         bekannten Overlay-z-index, aber unter omp-confirm (3000), falls
-         beide gleichzeitig offen sind. */
-      z-index: 2500;
       display: block;
+      pointer-events: auto;
     }
     div {
       background: var(--omp-error, #e53935);
@@ -9075,11 +9068,23 @@ TEMPLATE2.innerHTML = `
       white-space: pre-wrap;
       max-width: 60vw;
     }
+    button {
+      margin-left: 12px;
+      border: 1px solid rgba(255,255,255,.6);
+      border-radius: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    button[hidden] {
+      display: none;
+    }
     :host([variant="info"]) div {
       background: var(--omp-info, #4285f4);
     }
   </style>
-  <div part="message"><slot></slot></div>
+  <div part="message"><slot></slot><button type="button" part="close" aria-label="\xD7" hidden>\xD7</button></div>
 `;
 var DEFAULT_DURATION_MS = 4e3;
 var OmpToast = class extends HTMLElement {
@@ -9089,10 +9094,26 @@ var OmpToast = class extends HTMLElement {
       mode: "open"
     });
     shadow.append(TEMPLATE2.content.cloneNode(true));
+    const close = shadow.querySelector("button");
+    close.addEventListener("click", () => this.remove());
+  }
+  connectedCallback() {
+    this.shadowRoot.querySelector("button").hidden = !this.hasAttribute("sticky");
   }
 };
 if (!customElements.get("omp-toast")) {
   customElements.define("omp-toast", OmpToast);
+}
+var MAX_STICKY = 5;
+function stack(host) {
+  let box = host.querySelector(":scope > [data-role=toast-stack]");
+  if (!box) {
+    box = document.createElement("div");
+    box.setAttribute("data-role", "toast-stack");
+    box.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2500;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none";
+    host.appendChild(box);
+  }
+  return box;
 }
 var enhancer;
 function showToast(message, opts = {}) {
@@ -9101,7 +9122,21 @@ function showToast(message, opts = {}) {
   const code = (opts.variant ?? "error") === "error" ? enhancer?.(message) : void 0;
   toast.textContent = code && !message.includes(code) ? `${message} (${code})` : message;
   if (opts.variant) toast.setAttribute("variant", opts.variant);
-  (opts.host ?? document.body).appendChild(toast);
+  const box = stack(opts.host ?? document.body);
+  if (opts.sticky) {
+    toast.setAttribute("sticky", "");
+    const same = [
+      ...box.querySelectorAll("omp-toast[sticky]")
+    ];
+    for (const old of same) if (old.textContent === toast.textContent) old.remove();
+    const rest = [
+      ...box.querySelectorAll("omp-toast[sticky]")
+    ];
+    if (rest.length >= MAX_STICKY) rest[0].remove();
+    box.appendChild(toast);
+    return;
+  }
+  box.appendChild(toast);
   setTimeout(() => toast.remove(), opts.durationMs ?? DEFAULT_DURATION_MS);
 }
 
@@ -9391,7 +9426,16 @@ async function mountIsolated(container, apiBase) {
       if (ev.source !== frame.contentWindow) return;
       const m = ev.data;
       if (m?.omp !== "ui") return;
-      if (m.type === "size" && typeof m.height === "number") {
+      if (m.type === "around" && typeof m.detail?.start === "number") {
+        const { start, end, title } = m.detail;
+        dispatchEvent(new CustomEvent("omp-open-around", {
+          detail: {
+            start,
+            end: typeof end === "number" ? end : void 0,
+            title: typeof title === "string" ? title.slice(0, 200) : void 0
+          }
+        }));
+      } else if (m.type === "size" && typeof m.height === "number") {
         const cap = Math.max(300, innerHeight - 140, sent);
         frame.style.height = `${Math.max(120, Math.min(m.height, cap))}px`;
       } else if (m.type === "ready" && !settled) {
