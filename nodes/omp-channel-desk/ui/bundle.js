@@ -35,6 +35,7 @@ var ConnectionMonitor = class extends EventTarget {
   #state = "connected";
   #es = null;
   #forwardMessages = false;
+  #wasOpen = false;
   #reconnectDelayMs = SSE_RECONNECT_INITIAL_DELAY_MS;
   #reconnectTimer;
   #nextRetryAt = null;
@@ -74,20 +75,26 @@ var ConnectionMonitor = class extends EventTarget {
       this.#reconnectDelayMs = SSE_RECONNECT_INITIAL_DELAY_MS;
       this.#nextRetryAt = null;
       this.#setState("connected");
-    };
-    es.onmessage = (ev) => {
-      this.dispatchEvent(new CustomEvent("sse-raw", {
-        detail: ev.data
+      if (this.#wasOpen) this.#dispatchRaw(JSON.stringify({
+        type: "lost-events",
+        data: null
       }));
-      if (this.#forwardMessages) this.dispatchEvent(new CustomEvent("sse-message", {
-        detail: ev.data
-      }));
+      this.#wasOpen = true;
     };
+    es.onmessage = (ev) => this.#dispatchRaw(ev.data);
     es.onerror = () => {
       es.close();
       this.#setState("disconnected");
       this.#scheduleReconnect();
     };
+  }
+  #dispatchRaw(data) {
+    this.dispatchEvent(new CustomEvent("sse-raw", {
+      detail: data
+    }));
+    if (this.#forwardMessages) this.dispatchEvent(new CustomEvent("sse-message", {
+      detail: data
+    }));
   }
   #scheduleReconnect() {
     clearTimeout(this.#reconnectTimer);
@@ -1391,6 +1398,11 @@ var de = {
   "mig.data": "Daten",
   "mig.bridge": "\u2022 {medium} zu {peers}: {transport} ({from} \u2192 {to})",
   "mig.fallback": "  R\xFCckfall: {list}",
+  "mig.noState": "Achtung: Dieser Node \xFCbergibt keinen Zustand. Nach dem Umzug werden nur die einstellbaren Parameter \xFCbernommen; alles andere beginnt neu.",
+  "contract.basic": "Basis",
+  "contract.controlled": "Gesteuert",
+  "contract.stateful": "Zustands\xFCbernahme",
+  "contract.line": "Vertragsstufe: {p0}",
   "mig.note": "Die alte Instanz l\xE4uft weiter, bis die neue Strecke tr\xE4gt. Die Br\xFCcken bleiben bestehen, bis die Instanz erneut umzieht.",
   "mig.blocked": "Umzug nicht m\xF6glich: {p0}",
   "inst.confirmMigrateLabel": "Verschieben",
@@ -5752,6 +5764,11 @@ var en = {
   "mig.data": "Data",
   "mig.bridge": "\u2022 {medium} to {peers}: {transport} ({from} \u2192 {to})",
   "mig.fallback": "  Fallback: {list}",
+  "mig.noState": "Warning: this node hands over no state. After the move only the adjustable parameters are carried over; everything else starts anew.",
+  "contract.basic": "Basic",
+  "contract.controlled": "Controlled",
+  "contract.stateful": "State handover",
+  "contract.line": "Contract level: {p0}",
   "mig.note": "The old instance keeps running until the new path carries the signal. The bridges stay until the instance moves again.",
   "mig.blocked": "Move not possible: {p0}",
   "inst.confirmMigrateLabel": "Move",
