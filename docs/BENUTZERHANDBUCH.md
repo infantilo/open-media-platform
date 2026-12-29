@@ -2002,6 +2002,8 @@ Mit **Testmail wie Alarm** prüfen Sie die Regeln, ohne einen echten Alarm auszu
 
 **Webhook:** `OMP_ALERT_WEBHOOK_URL` (optional `OMP_ALERT_WEBHOOK_TOKEN` als Bearer). Jeder Alarm geht als JSON hinaus (`kind`, `subject`, `name`, `message`, `time`) mit einem Kurztext `text`, den Slack-, Teams- und Mattermost-kompatible Eingänge unmittelbar anzeigen. Webhook und E-Mail laufen unabhängig voneinander. Schwellen der Lastalarme: `OMP_ALERT_CPU_PERCENT`, `OMP_ALERT_MEM_PERCENT` (je 95), `OMP_ALERT_TEMP_C` (85), `OMP_ALERT_LOAD_SECONDS` (120).
 
+**Zustellung und Lebensmeldung.** Jeder Alarm liegt in der Datenbank, bis Webhook und E-Mail ihn angenommen haben. Ist ein Ziel nicht erreichbar, versucht es der Orchestrator weiter (nach wenigen Sekunden, dann jede Minute, höchstens 24 Stunden), auch nach einem Neustart oder Leaderwechsel; dringende Alarme gehen zuerst. Fällt ein Host zusammen mit dem Leader aus, meldet ihn der neue Leader nach etwa 20 Sekunden. Gingen bei Überlast Node-Alarme verloren, kommt der Alarm „Alarme verloren“. Den Ausfall des Orchestrators selbst kann er nicht melden: Dafür lässt sich mit `OMP_ALERT_HEARTBEAT_URL` eine Lebensmeldung an ein System außerhalb der Anlage einschalten (Abstand `OMP_ALERT_HEARTBEAT_SECONDS`, Standard 60); bleibt sie dort aus, schlägt dieses System Alarm.
+
 ## 7. Administration
 
 Der Reiter **Administration** (nur sichtbar für Nutzer mit

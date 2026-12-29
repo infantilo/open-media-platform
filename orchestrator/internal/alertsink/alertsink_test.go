@@ -101,20 +101,20 @@ func TestRetriesThenGivesUp(t *testing.T) {
 func TestWatchHostsReportsTransitionsOnly(t *testing.T) {
 	var mu sync.Mutex
 	state := map[string]HostState{"h1": {Name: "Regie A", Online: false}}
-	snap := func() map[string]HostState {
+	snap := func() (map[string]HostState, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		out := map[string]HostState{}
 		for k, v := range state {
 			out[k] = v
 		}
-		return out
+		return out, nil
 	}
 	s := New("http://x.invalid", "")
 	s.Debounce = 0
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go WatchHosts(ctx, 10*time.Millisecond, snap, s)
+	go WatchHosts(ctx, 10*time.Millisecond, 0, snap, nil, s)
 	time.Sleep(40 * time.Millisecond) // Ausgangszustand: offline, kein Alarm
 	if len(s.queue) != 0 {
 		t.Fatal("Ausgangszustand erzeugt keinen Alarm")

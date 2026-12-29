@@ -52,7 +52,7 @@ func (w *HealthWatch) Run(ctx context.Context, hub *sse.Hub) {
 		return
 	}
 	w.defaults()
-	ch, cancel := hub.Subscribe()
+	ch, cancel := hub.Tap(func(t string) bool { return strings.HasPrefix(t, "omp.health.") })
 	defer cancel()
 	nodes := map[string]*nodeHealth{}
 	tick := time.NewTicker(time.Second)

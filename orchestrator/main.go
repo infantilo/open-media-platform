@@ -1258,6 +1258,8 @@ func main() {
 	}
 	alertSink = alertsink.NewWithMail(os.Getenv("OMP_ALERT_WEBHOOK_URL"), os.Getenv("OMP_ALERT_WEBHOOK_TOKEN"), alertMailer)
 	if sink := alertSink; sink != nil {
+		// Kap. 148: Alarme bleiben in der Datenbank, bis sie zugestellt sind.
+		sink.Outbox = alertsink.SQLOutbox{DB: database}
 		// Jeder Alarm ist zugleich ein Bus-Ereignis „omp.alarm.<Art>“ und damit als Auslöser für Prozesse wählbar.
 		sink.OnAlert = func(a alertsink.Alert) { events.Emit("omp.alarm."+a.Kind, a) }
 		// 106.13d: MCR-Signalalarme tragen Event, Leitung und Event-Workflow (Regeln je Event, Texte, Webhook-Felder).
@@ -1347,20 +1349,24 @@ func main() {
 			watchPTPAgreement(ctx, 5*time.Second, netStats, hostStore, hostMetricsTracker, sink)
 		})
 		go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
-			alertsink.WatchHosts(ctx, 5*time.Second, func() map[string]alertsink.HostState {
-				out := map[string]alertsink.HostState{}
+			alertsink.WatchHosts(ctx, 5*time.Second, 20*time.Second, func() (map[string]alertsink.HostState, error) {
 				all, err := hostStore.ListHosts()
 				if err != nil {
-					return out
+					return nil, err
 				}
+				out := map[string]alertsink.HostState{}
 				for _, h := range all {
 					m, ok := hostMetricsTracker.Get(h.ID)
 					out[h.ID] = alertsink.HostState{Name: h.Label, Online: ok && !m.Goodbye && time.Since(m.ReceivedAt) < 15*time.Second}
 				}
-				return out
-			}, sink)
+				return out, nil
+			}, alertsink.SQLHostState{DB: database}, sink)
 		})
 	}
+	// Kap. 148: Lebensmeldung nach außen (standardmäßig aus), nur vom Leader.
+	go runWhileLeader(ctx, clusterNode, func(ctx context.Context) {
+		alertsink.Heartbeat(ctx, os.Getenv("OMP_ALERT_HEARTBEAT_URL"), time.Duration(getEnvIntMain("OMP_ALERT_HEARTBEAT_SECONDS", 60))*time.Second)
+	})
 	// Periodische Sicherung des Bedienzustands laufender Workflows
 	// (OMP_ROLE_STATE_BACKUP_INTERVAL, Default 60s, "0" = aus).
 	go runWhileLeader(ctx, clusterNode, workflowSvc.RunRoleStateBackup)

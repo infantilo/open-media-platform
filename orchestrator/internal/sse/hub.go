@@ -68,6 +68,7 @@ var lostEventsEvent = Event{Type: "lost-events", Data: json.RawMessage("null")}
 // Hub verteilt Events an alle aktuell verbundenen SSE-Clients.
 type Hub struct {
 	mu      sync.Mutex
+	taps    map[chan Event]*tap // Empfang im Orchestrator selbst, s. tap.go
 	clients map[chan Event]struct{}
 	// dropped merkt sich Clients, denen seit ihrem letzten erfolgreichen
 	// Empfang mindestens ein Event verloren ging (voller Puffer) — S2:
@@ -144,6 +145,7 @@ func (h *Hub) Broadcast(e Event) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.broadcastTaps(e)
 	for ch := range h.clients {
 		if h.dropped[ch] {
 			select {

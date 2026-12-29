@@ -82,6 +82,10 @@ type Sink struct {
 	Debounce time.Duration
 	// Retry: Wartezeiten zwischen den Versuchen (Länge = Zahl der Wiederholungen).
 	Retry []time.Duration
+	// Outbox (optional): Alarme überstehen Neustart, Leaderwechsel und ein länger fehlendes Ziel (outbox.go).
+	Outbox Outbox
+	// Poll: Abstand, in dem die Outbox nach fälligen Alarmen gefragt wird.
+	Poll time.Duration
 
 	queue chan Alert
 	mu    sync.Mutex
@@ -89,13 +93,16 @@ type Sink struct {
 	now   func() time.Time
 }
 
+// queueSize: Puffer vor der Zustellung bzw. Outbox (Störungsspitze).
+const queueSize = 10000
+
 // New legt einen Sink an; url leer = nil (kein Weiterleiten).
 func New(url, token string) *Sink {
 	if strings.TrimSpace(url) == "" {
 		return nil
 	}
 	return &Sink{URL: url, Token: token, Client: &http.Client{Timeout: 10 * time.Second}, Debounce: time.Minute,
-		Retry: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second}, queue: make(chan Alert, 256), last: map[string]time.Time{}, now: time.Now}
+		Retry: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second}, Poll: time.Second, queue: make(chan Alert, queueSize), last: map[string]time.Time{}, now: time.Now}
 }
 
 // NewWithMail wie New, zusätzlich mit E-Mail-Kanal. Liefert immer einen Sink (der Mailkanal kann zur Laufzeit über MailProvider dazukommen).
@@ -163,6 +170,12 @@ func (s *Sink) Run(ctx context.Context) {
 	if s == nil {
 		return
 	}
+	if s.Outbox != nil {
+		wake := make(chan struct{}, 1)
+		go s.dispatch(ctx, wake)
+		s.persist(ctx, wake)
+		return
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -178,17 +191,26 @@ func (s *Sink) deliver(ctx context.Context, a Alert) {
 		body, _ := json.Marshal(a)
 		s.try(ctx, a, "Webhook", func() error { return s.post(ctx, body) })
 	}
-	m := s.Mail
-	if s.MailProvider != nil {
-		m = s.MailProvider()
-	}
-	if m != nil {
-		if mode := m.StatusMode(a); mode != StatusNone && s.StatusProvider != nil {
-			a.StatusMode = mode
-			a.Status = s.StatusProvider(a)
-		}
+	if m := s.mailer(); m != nil {
+		a = s.withStatus(m, a)
 		s.try(ctx, a, "E-Mail", func() error { return m.Deliver(ctx, a) })
 	}
+}
+
+func (s *Sink) mailer() *Mailer {
+	if s.MailProvider != nil {
+		return s.MailProvider()
+	}
+	return s.Mail
+}
+
+// withStatus ergänzt die Statusbeilage, falls eine Regel sie wünscht.
+func (s *Sink) withStatus(m *Mailer, a Alert) Alert {
+	if mode := m.StatusMode(a); mode != StatusNone && s.StatusProvider != nil {
+		a.StatusMode = mode
+		a.Status = s.StatusProvider(a)
+	}
+	return a
 }
 
 func (s *Sink) try(ctx context.Context, a Alert, channel string, f func() error) {
@@ -230,12 +252,12 @@ func (s *Sink) post(ctx context.Context, body []byte) error {
 	return nil
 }
 
-// NodeAlerts leitet die Node-Alarme (SSE-Ereignisse "omp.alert.<id>") weiter, bis ctx endet.
+// NodeAlerts leitet die Node-Alarme (Ereignisse "omp.alert.<id>") weiter, bis ctx endet.
 func NodeAlerts(ctx context.Context, hub *sse.Hub, s *Sink) {
 	if s == nil {
 		return
 	}
-	ch, cancel := hub.Subscribe()
+	ch, cancel := hub.Tap(func(t string) bool { return strings.HasPrefix(t, "omp.alert.") })
 	defer cancel()
 	for {
 		select {
@@ -244,6 +266,11 @@ func NodeAlerts(ctx context.Context, hub *sse.Hub, s *Sink) {
 		case ev, ok := <-ch:
 			if !ok {
 				return
+			}
+			if ev.Type == "lost-events" {
+				// Node-Alarme lassen sich nicht nachfragen — der Verlust wird selbst gemeldet.
+				s.Send(Alert{Kind: "alerts-lost", Severity: SevCritical, Subject: "orchestrator", Message: "Node-Alarme gingen wegen Überlast verloren; Zustand in der Oberfläche prüfen"})
+				continue
 			}
 			if a, ok := FromEvent(ev); ok {
 				s.Send(a)
@@ -288,42 +315,4 @@ func FromEvent(ev sse.Event) (Alert, bool) {
 		}
 	}
 	return Alert{Kind: "node-alert", Subject: id, Message: p.Message, Severity: p.Severity}, true
-}
-
-// HostState ist der beobachtete Zustand eines Hosts.
-type HostState struct {
-	Name   string
-	Online bool
-}
-
-// WatchHosts meldet Übergänge online → offline und zurück. Der erste Durchlauf legt nur den Ausgangszustand fest (kein Alarm für Hosts, die beim Start schon fehlen).
-// Ein Host, der nur kurz aussetzt, erzeugt dank Entprellen keine Flut.
-func WatchHosts(ctx context.Context, every time.Duration, snapshot func() map[string]HostState, s *Sink) {
-	if s == nil {
-		return
-	}
-	prev := map[string]HostState{}
-	first := true
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		cur := snapshot()
-		if !first {
-			for id, c := range cur {
-				p, known := prev[id]
-				switch {
-				case known && p.Online && !c.Online:
-					s.Send(Alert{Kind: "host-offline", Subject: id, Name: c.Name, Message: "Host nicht mehr erreichbar (keine Telemetrie)"})
-				case known && !p.Online && c.Online:
-					s.Send(Alert{Kind: "host-online", Subject: id, Name: c.Name, Message: "Host wieder erreichbar"})
-				}
-			}
-		}
-		prev, first = cur, false
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
 }

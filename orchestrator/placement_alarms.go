@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/sse"
@@ -38,7 +39,7 @@ func placementAlert(ev sse.Event) (alertsink.Alert, bool) {
 }
 
 func watchPlacementAlarms(ctx context.Context, hub *sse.Hub, sink *alertsink.Sink) {
-	ch, cancel := hub.Subscribe()
+	ch, cancel := hub.Tap(func(t string) bool { return !strings.HasPrefix(t, "omp.") })
 	defer cancel()
 	for {
 		select {

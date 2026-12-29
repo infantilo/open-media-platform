@@ -1796,6 +1796,8 @@ With **Test mail like an alarm** you check the rules without triggering a real a
 
 **Webhook:** `OMP_ALERT_WEBHOOK_URL` (optionally `OMP_ALERT_WEBHOOK_TOKEN` as bearer). Every alarm goes out as JSON (`kind`, `subject`, `name`, `message`, `time`) with a short text `text` that Slack, Teams and Mattermost compatible inputs display directly. Webhook and e-mail run independently of each other. Thresholds of the load alarms: `OMP_ALERT_CPU_PERCENT`, `OMP_ALERT_MEM_PERCENT` (95 each), `OMP_ALERT_TEMP_C` (85), `OMP_ALERT_LOAD_SECONDS` (120).
 
+**Delivery and heartbeat.** Every alarm stays in the database until webhook and e-mail have accepted it. If a target is unreachable the orchestrator keeps trying (after a few seconds, then every minute, for at most 24 hours), also across a restart or leader change; urgent alarms go first. A host that fails together with the leader is reported by the new leader after about 20 seconds. If node alarms were lost under overload, the alarm "Alerts lost" is raised. The orchestrator cannot report its own failure: `OMP_ALERT_HEARTBEAT_URL` enables a heartbeat to a system outside the facility (interval `OMP_ALERT_HEARTBEAT_SECONDS`, default 60); that system alarms when it stops.
+
 ## 7. Administration
 
 The **Administration** tab (visible only to users with

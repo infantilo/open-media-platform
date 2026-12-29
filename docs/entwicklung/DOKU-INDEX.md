@@ -148,6 +148,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8398 Kapitel 145 — MCR Paket 2: Verlässlicher Alarmweg
 8413 Kapitel 146 — Wettläufe beim Starten und Speichern (Orchestrator-Durchsicht AP1,
 8424 Kapitel 147 — Zustand bei Führungsübernahme laden (Orchestrator-Durchsicht AP3,
+8438 Kapitel 148 — Verlässlicher allgemeiner Alarmweg (Orchestrator-Durchsicht AP4,
 
 ## ARCHITECTURE.md
 

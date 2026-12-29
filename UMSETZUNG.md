@@ -8434,3 +8434,15 @@ Beim Verlust der Führung bricht das Mitglied laufende Evakuierungen ab, sonst z
 
 Offen bis AP2: ein Nicht-Leader führt Anfragen weiterhin selbst aus (z. B. Cloud-Host freigeben, Evakuierung anstoßen).
 Umzugsbestätigungen und Lastvormerkungen bleiben je Mitglied im Speicher.
+
+## Kapitel 148 — Verlässlicher allgemeiner Alarmweg (Orchestrator-Durchsicht AP4, **erledigt, am laufenden Stack noch nicht geprüft**)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| 16er-Puffer des Browser-Verteilers verwarf Alarmereignisse | eigener Empfang mit Filter und großem Puffer (`sse.Hub.Tap`); Verlust wird als `alerts-lost` gemeldet | `TestEventFloodKeepsEveryCriticalAlarmUntilTargetReturns` (10.000 Ereignisse, 50 kritisch) |
+| Volle Warteschlange, Ziel länger weg | Ablage in `alert_outbox` (Migration 78) bis zur Zustellung, je Kanal, wachsende Wartezeit, 24 h; Schlüssel gegen Doppelversand | derselbe Test, `TestTwoMembersDeliverOnce` |
+| Neuer Leader verschwieg bestehende Ausfälle; DB-Fehler löschte den Vergleichsstand | `alert_host_state`, 20 s Schonfrist, Fehler ändert nichts | `TestNewLeaderReportsHostLostWithOldLeader` |
+| Ausfall des Orchestrators fiel außen nicht auf | `OMP_ALERT_HEARTBEAT_URL`, standardmäßig aus | — (nicht automatisch geprüft) |
+
+Grenzen: Ist die Datenbank nicht erreichbar, geht der Alarm direkt hinaus (ohne Nachholung). Alarme im Speicher vor dem
+Ablegen gehen bei einem Absturz verloren. Scheitert nur die E-Mail an einen Teil der Empfänger, gilt die Wiederholung für alle.
