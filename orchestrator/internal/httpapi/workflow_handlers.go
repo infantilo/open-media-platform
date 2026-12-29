@@ -97,11 +97,7 @@ func workflowOrgGuard(w http.ResponseWriter, r *http.Request, svc WorkflowServic
 // (muss, wenn gesetzt, exakt alle Rollen abdecken).
 func handleCreateWorkflow(svc WorkflowService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Name         string                           `json:"name"`
-			Definition   workflows.Definition             `json:"definition"`
-			AdoptRuntime map[string]workflows.RoleRuntime `json:"adoptRuntime,omitempty"`
-		}
+		var body createWorkflowRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
@@ -120,10 +116,7 @@ func handleCreateWorkflow(svc WorkflowService) http.HandlerFunc {
 // Gleicher Body wie POST /api/v1/workflows.
 func handleUpdateWorkflow(svc WorkflowService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Name       string               `json:"name"`
-			Definition workflows.Definition `json:"definition"`
-		}
+		var body updateWorkflowRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
@@ -222,7 +215,7 @@ func handleDeleteWorkflow(svc WorkflowService) http.HandlerFunc {
 			writeWorkflowError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		writeJSON(w, http.StatusOK, okResponse{OK: true})
 	}
 }
 
@@ -265,9 +258,7 @@ func handleStopWorkflow(svc WorkflowService) http.HandlerFunc {
 		if !workflowOrgGuard(w, r, svc, id) {
 			return
 		}
-		var body struct {
-			Confirm bool `json:"confirm"`
-		}
+		var body stopWorkflowRequest
 		if r.ContentLength != 0 {
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				http.Error(w, "invalid JSON body", http.StatusBadRequest)

@@ -4,6 +4,7 @@
     "path": "/",
     "auth": "custom:withShellSecurityHeaders",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -12,6 +13,7 @@
     "auth": "verb:Configure",
     "when": "access != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -20,6 +22,7 @@
     "auth": "verb:Configure",
     "when": "access != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -28,6 +31,7 @@
     "auth": "verb:Configure",
     "when": "access != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -36,6 +40,7 @@
     "auth": "verb:Configure",
     "when": "access != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -44,6 +49,7 @@
     "auth": "verb:Configure",
     "when": "access != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -52,6 +58,7 @@
     "auth": "custom:g.humanAdmin",
     "when": "options.agent != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -60,6 +67,7 @@
     "auth": "custom:g.humanAdmin",
     "when": "options.agent != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -68,6 +76,7 @@
     "auth": "custom:g.humanAdmin",
     "when": "options.agent != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -76,6 +85,7 @@
     "auth": "custom:g.humanAdmin",
     "when": "options.agent != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -83,6 +93,7 @@
     "path": "/api/v1/admin/audit-log",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -90,6 +101,7 @@
     "path": "/api/v1/admin/auth/rotate-signing-key",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -97,6 +109,7 @@
     "path": "/api/v1/admin/backup",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -104,6 +117,7 @@
     "path": "/api/v1/admin/backups",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -111,6 +125,7 @@
     "path": "/api/v1/admin/backups/upload",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -118,6 +133,7 @@
     "path": "/api/v1/admin/backups/{name}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -125,6 +141,7 @@
     "path": "/api/v1/admin/clients",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -132,6 +149,7 @@
     "path": "/api/v1/admin/clients/{id}/disconnect",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -139,6 +157,7 @@
     "path": "/api/v1/admin/cluster-rollout",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -146,6 +165,7 @@
     "path": "/api/v1/admin/cluster-rollout",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -153,6 +173,7 @@
     "path": "/api/v1/admin/cluster-rollout/cancel",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -160,6 +181,7 @@
     "path": "/api/v1/admin/cluster-rollout/resume",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -168,6 +190,7 @@
     "auth": "verb:Admin",
     "when": "options.dbHealth != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -175,6 +198,7 @@
     "path": "/api/v1/admin/feature-grants",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -182,6 +206,7 @@
     "path": "/api/v1/admin/feature-grants",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -189,6 +214,7 @@
     "path": "/api/v1/admin/feature-grants/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -196,6 +222,7 @@
     "path": "/api/v1/admin/hosts/bootstrap-tokens",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -203,6 +230,7 @@
     "path": "/api/v1/admin/hosts/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -210,6 +238,7 @@
     "path": "/api/v1/admin/hosts/{id}/maintenance",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -217,6 +246,7 @@
     "path": "/api/v1/admin/hosts/{id}/maintenance",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -224,6 +254,7 @@
     "path": "/api/v1/admin/hosts/{id}/rotate-key",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -231,6 +262,7 @@
     "path": "/api/v1/admin/is10",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -238,6 +270,7 @@
     "path": "/api/v1/admin/is10/clients/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -245,6 +278,7 @@
     "path": "/api/v1/admin/is10/initial-tokens",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -252,6 +286,7 @@
     "path": "/api/v1/admin/is10/rotate-key",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -259,6 +294,7 @@
     "path": "/api/v1/admin/media-versions",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -267,6 +303,7 @@
     "auth": "verb:Admin",
     "when": "options.mxlDomains != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -275,6 +312,7 @@
     "auth": "verb:Admin",
     "when": "options.mxlDomains != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -283,6 +321,7 @@
     "auth": "verb:Admin",
     "when": "options.mxlDomains != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -290,6 +329,7 @@
     "path": "/api/v1/admin/mxl/flows",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -297,6 +337,7 @@
     "path": "/api/v1/admin/node-versions",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -304,6 +345,7 @@
     "path": "/api/v1/admin/node-versions/rescan",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -311,6 +353,7 @@
     "path": "/api/v1/admin/node-versions/{name}/productive",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -318,6 +361,7 @@
     "path": "/api/v1/admin/node-versions/{name}/rollout",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -325,6 +369,7 @@
     "path": "/api/v1/admin/node-versions/{name}/rollout",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -332,6 +377,7 @@
     "path": "/api/v1/admin/node-versions/{name}/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -339,6 +385,7 @@
     "path": "/api/v1/admin/profile",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -346,6 +393,7 @@
     "path": "/api/v1/admin/restart",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -353,6 +401,7 @@
     "path": "/api/v1/admin/restart",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -360,6 +409,7 @@
     "path": "/api/v1/admin/restart/plan",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -367,6 +417,7 @@
     "path": "/api/v1/admin/restore",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -374,6 +425,7 @@
     "path": "/api/v1/admin/role-bindings",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -381,6 +433,7 @@
     "path": "/api/v1/admin/role-bindings",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -388,6 +441,7 @@
     "path": "/api/v1/admin/role-bindings/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -395,6 +449,7 @@
     "path": "/api/v1/admin/selftest",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -402,6 +457,7 @@
     "path": "/api/v1/admin/settings/alert-mail",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -409,6 +465,7 @@
     "path": "/api/v1/admin/settings/alert-mail",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -416,6 +473,7 @@
     "path": "/api/v1/admin/settings/alert-mail",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -423,6 +481,7 @@
     "path": "/api/v1/admin/settings/alert-mail/status-preview",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -430,6 +489,7 @@
     "path": "/api/v1/admin/settings/alert-mail/test",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -437,6 +497,7 @@
     "path": "/api/v1/admin/settings/check-path",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -444,6 +505,7 @@
     "path": "/api/v1/admin/settings/nodes",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -451,6 +513,7 @@
     "path": "/api/v1/admin/settings/nodes/{type}/{key}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -458,6 +521,7 @@
     "path": "/api/v1/admin/settings/system",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -465,6 +529,7 @@
     "path": "/api/v1/admin/settings/system/{key}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -472,6 +537,7 @@
     "path": "/api/v1/admin/storage-locations",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -479,6 +545,7 @@
     "path": "/api/v1/admin/storage-locations",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -486,6 +553,7 @@
     "path": "/api/v1/admin/storage-locations/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -493,6 +561,7 @@
     "path": "/api/v1/admin/storage-locations/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -501,6 +570,7 @@
     "auth": "verb:Admin",
     "when": "options.supportAccess != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -509,6 +579,7 @@
     "auth": "verb:Admin",
     "when": "options.supportAccess != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -517,6 +588,7 @@
     "auth": "verb:Admin",
     "when": "options.supportAccess != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -524,6 +596,7 @@
     "path": "/api/v1/admin/support-bundle",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -531,6 +604,7 @@
     "path": "/api/v1/admin/support/analyze",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -539,6 +613,7 @@
     "auth": "verb:Admin",
     "when": "options.trends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -546,6 +621,7 @@
     "path": "/api/v1/admin/updates",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -553,6 +629,7 @@
     "path": "/api/v1/admin/updates/restart-outdated",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -560,6 +637,7 @@
     "path": "/api/v1/admin/updates/upload",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -567,6 +645,7 @@
     "path": "/api/v1/admin/updates/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -574,6 +653,7 @@
     "path": "/api/v1/admin/updates/{id}/apply",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -581,6 +661,7 @@
     "path": "/api/v1/admin/updates/{id}/distribute",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -589,6 +670,7 @@
     "auth": "custom:g.humanSession",
     "when": "options.agent != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -597,6 +679,7 @@
     "auth": "custom:g.humanSession",
     "when": "options.agent != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -605,6 +688,7 @@
     "auth": "custom:g.humanSession",
     "when": "options.agent != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -612,6 +696,7 @@
     "path": "/api/v1/agent-actions",
     "auth": "custom:people.personOrAgent",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -619,6 +704,7 @@
     "path": "/api/v1/agent-actions",
     "auth": "custom:people.personOrAgent",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -626,6 +712,7 @@
     "path": "/api/v1/agent-actions/{id}/approve",
     "auth": "custom:h.g.humanSession",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -633,6 +720,7 @@
     "path": "/api/v1/agent-actions/{id}/reject",
     "auth": "custom:h.g.humanSession",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -640,6 +728,7 @@
     "path": "/api/v1/agent-proposals",
     "auth": "custom:h.personOrAgent",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -647,6 +736,7 @@
     "path": "/api/v1/agent-proposals",
     "auth": "custom:h.personOrAgent",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -654,6 +744,7 @@
     "path": "/api/v1/agent-proposals/{id}",
     "auth": "custom:h.g.humanSession",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -661,6 +752,7 @@
     "path": "/api/v1/agent-proposals/{id}/accept",
     "auth": "custom:h.g.humanSession",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -668,6 +760,7 @@
     "path": "/api/v1/agent-proposals/{id}/discard",
     "auth": "custom:h.personOrAgent",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -676,6 +769,7 @@
     "auth": "verb:Operate",
     "when": "options.alarmAcks != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -684,6 +778,7 @@
     "auth": "auth",
     "when": "options.alarmAcks != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -692,6 +787,7 @@
     "auth": "verb:Operate",
     "when": "options.alarmAcks != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -699,6 +795,7 @@
     "path": "/api/v1/asset-fields",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -706,6 +803,7 @@
     "path": "/api/v1/asset-fields",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -713,6 +811,7 @@
     "path": "/api/v1/asset-fields/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -720,6 +819,7 @@
     "path": "/api/v1/asset-fields/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -727,6 +827,7 @@
     "path": "/api/v1/asset-lifecycle",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -735,6 +836,7 @@
     "auth": "verb:Operate",
     "when": "options.assetLinks != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -742,6 +844,7 @@
     "path": "/api/v1/asset-relationships",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -749,6 +852,7 @@
     "path": "/api/v1/asset-relationships/{id}",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -756,6 +860,7 @@
     "path": "/api/v1/asset-versions/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -763,6 +868,7 @@
     "path": "/api/v1/asset-versions/{id}/archive",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -771,6 +877,7 @@
     "auth": "auth",
     "when": "options.assetLinks != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -778,6 +885,7 @@
     "path": "/api/v1/asset-versions/{id}/publish",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -785,6 +893,7 @@
     "path": "/api/v1/asset-versions/{id}/representations",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -792,6 +901,7 @@
     "path": "/api/v1/asset-versions/{id}/representations",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -799,6 +909,7 @@
     "path": "/api/v1/asset-versions/{id}/upload-url",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -806,6 +917,7 @@
     "path": "/api/v1/assets",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -813,6 +925,7 @@
     "path": "/api/v1/assets",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -820,6 +933,7 @@
     "path": "/api/v1/assets/purge-deleted",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -827,6 +941,7 @@
     "path": "/api/v1/assets/search",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -834,6 +949,7 @@
     "path": "/api/v1/assets/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -841,6 +957,7 @@
     "path": "/api/v1/assets/{id}/ebucore",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -848,6 +965,7 @@
     "path": "/api/v1/assets/{id}/ebucore",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -855,6 +973,7 @@
     "path": "/api/v1/assets/{id}/metadata",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -862,6 +981,7 @@
     "path": "/api/v1/assets/{id}/relationships",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -869,6 +989,7 @@
     "path": "/api/v1/assets/{id}/status",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -876,6 +997,7 @@
     "path": "/api/v1/assets/{id}/versions",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -883,6 +1005,7 @@
     "path": "/api/v1/assets/{id}/versions",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -891,6 +1014,7 @@
     "auth": "auth",
     "when": "module:audio-rules",
     "class": "leader",
+    "stability": "internal",
     "domain": "audio-rules"
   },
   {
@@ -899,6 +1023,7 @@
     "auth": "verb:Admin",
     "when": "module:audio-rules",
     "class": "leader",
+    "stability": "internal",
     "domain": "audio-rules"
   },
   {
@@ -907,6 +1032,7 @@
     "auth": "verb:Admin",
     "when": "module:audio-rules",
     "class": "leader",
+    "stability": "internal",
     "domain": "audio-rules"
   },
   {
@@ -915,6 +1041,7 @@
     "auth": "auth",
     "when": "module:audio-rules",
     "class": "leader",
+    "stability": "internal",
     "domain": "audio-rules"
   },
   {
@@ -923,6 +1050,7 @@
     "auth": "verb:Admin",
     "when": "module:audio-rules",
     "class": "leader",
+    "stability": "internal",
     "domain": "audio-rules"
   },
   {
@@ -931,6 +1059,8 @@
     "auth": "auth",
     "when": "module:audio-rules",
     "class": "leader",
+    "stability": "internal",
+    "rights": "nur die an den Channel gebundene Automation",
     "domain": "audio-rules"
   },
   {
@@ -939,6 +1069,7 @@
     "auth": "auth",
     "when": "module:audio-rules",
     "class": "leader",
+    "stability": "internal",
     "domain": "audio-rules"
   },
   {
@@ -947,6 +1078,8 @@
     "auth": "auth",
     "when": "module:audio-rules",
     "class": "leader",
+    "stability": "internal",
+    "rights": "jeder Angemeldete; keine weitere Prüfung (rechnet nur)",
     "domain": "audio-rules"
   },
   {
@@ -955,6 +1088,7 @@
     "auth": "verb:Admin",
     "when": "options.dirAdmin != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -963,6 +1097,7 @@
     "auth": "verb:Admin",
     "when": "options.dirAdmin != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -971,6 +1106,7 @@
     "auth": "verb:Admin",
     "when": "options.dirMaps != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -979,6 +1115,7 @@
     "auth": "verb:Admin",
     "when": "options.dirMaps != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -987,6 +1124,7 @@
     "auth": "verb:Admin",
     "when": "options.dirMaps != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -995,6 +1133,7 @@
     "auth": "verb:Admin",
     "when": "options.dirAdmin != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1002,6 +1141,7 @@
     "path": "/api/v1/auth/login",
     "auth": "custom:handleLogin",
     "class": "leader-or-local",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -1009,6 +1149,7 @@
     "path": "/api/v1/auth/logout",
     "auth": "custom:handleLogout",
     "class": "leader-or-local",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1016,6 +1157,7 @@
     "path": "/api/v1/auth/session",
     "auth": "custom:handleSession",
     "class": "leader-or-local",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1024,6 +1166,7 @@
     "auth": "custom:handleSupportLogin",
     "when": "options.supportAccess != nil",
     "class": "leader-or-local",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1031,6 +1174,7 @@
     "path": "/api/v1/auth/users",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1038,6 +1182,7 @@
     "path": "/api/v1/auth/users",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1045,6 +1190,7 @@
     "path": "/api/v1/auth/users/{name}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1052,6 +1198,7 @@
     "path": "/api/v1/auth/users/{name}/org",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1059,6 +1206,7 @@
     "path": "/api/v1/auth/users/{name}/password",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1066,6 +1214,7 @@
     "path": "/api/v1/auth/users/{name}/revoke-sessions",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1073,6 +1222,7 @@
     "path": "/api/v1/auth/whoami",
     "auth": "custom:handleWhoami",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1080,6 +1230,7 @@
     "path": "/api/v1/catalog",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -1087,6 +1238,7 @@
     "path": "/api/v1/catalog",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1094,6 +1246,7 @@
     "path": "/api/v1/catalog/distribution",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1101,6 +1254,7 @@
     "path": "/api/v1/catalog/{type}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1108,6 +1262,7 @@
     "path": "/api/v1/catalog/{type}/hosts",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1115,6 +1270,7 @@
     "path": "/api/v1/catalog/{type}/hosts",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1122,6 +1278,7 @@
     "path": "/api/v1/catalog/{type}/hosts/retry",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1129,6 +1286,7 @@
     "path": "/api/v1/cleanup/logs",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1136,6 +1294,7 @@
     "path": "/api/v1/cleanup/logs/rotate",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1143,6 +1302,7 @@
     "path": "/api/v1/cleanup/overview",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1150,6 +1310,7 @@
     "path": "/api/v1/cleanup/retention",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1157,6 +1318,7 @@
     "path": "/api/v1/cleanup/retention/run",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1164,6 +1326,7 @@
     "path": "/api/v1/cleanup/settings/{key}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1171,6 +1334,8 @@
     "path": "/api/v1/clients/devices",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "jeder Angemeldete, wirkt nur auf die eigene Verbindung",
     "domain": "core"
   },
   {
@@ -1179,6 +1344,7 @@
     "auth": "auth",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1187,6 +1353,8 @@
     "auth": "auth",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
+    "rights": "jeder Angemeldete; keine weitere Prüfung (rechnet nur)",
     "domain": "cloud"
   },
   {
@@ -1195,6 +1363,7 @@
     "auth": "auth",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1203,6 +1372,7 @@
     "auth": "verb:Admin",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1211,6 +1381,7 @@
     "auth": "auth",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1219,6 +1390,7 @@
     "auth": "verb:Admin",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1227,6 +1399,7 @@
     "auth": "auth",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1235,6 +1408,7 @@
     "auth": "auth",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1243,6 +1417,7 @@
     "auth": "verb:Admin",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1251,6 +1426,7 @@
     "auth": "verb:Admin",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1259,6 +1435,7 @@
     "auth": "auth",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1267,6 +1444,7 @@
     "auth": "verb:Admin",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1275,6 +1453,7 @@
     "auth": "verb:Admin",
     "when": "module:cloud",
     "class": "leader",
+    "stability": "internal",
     "domain": "cloud"
   },
   {
@@ -1282,6 +1461,7 @@
     "path": "/api/v1/cluster/emergency-solo",
     "auth": "verb:Admin",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1289,6 +1469,7 @@
     "path": "/api/v1/cluster/emergency-solo",
     "auth": "verb:Admin",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1296,6 +1477,7 @@
     "path": "/api/v1/cluster/join",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1303,6 +1485,7 @@
     "path": "/api/v1/cluster/members/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1310,6 +1493,7 @@
     "path": "/api/v1/cluster/status",
     "auth": "auth",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1317,6 +1501,7 @@
     "path": "/api/v1/collections",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1324,6 +1509,7 @@
     "path": "/api/v1/collections",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1331,6 +1517,7 @@
     "path": "/api/v1/collections/{id}",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1338,6 +1525,7 @@
     "path": "/api/v1/collections/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1345,6 +1533,7 @@
     "path": "/api/v1/collections/{id}",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1352,6 +1541,7 @@
     "path": "/api/v1/collections/{id}/members",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1359,6 +1549,7 @@
     "path": "/api/v1/collections/{id}/members",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1366,6 +1557,7 @@
     "path": "/api/v1/collections/{id}/members/{assetId}",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1374,6 +1566,7 @@
     "auth": "verb:View",
     "when": "options.fit != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1382,6 +1575,7 @@
     "auth": "verb:Admin",
     "when": "options.flowStates != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1390,6 +1584,7 @@
     "auth": "verb:Operate",
     "when": "options.lineTest != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1398,6 +1593,7 @@
     "auth": "verb:View",
     "when": "options.probes != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1406,6 +1602,7 @@
     "auth": "verb:Operate",
     "when": "options.probes != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1414,6 +1611,7 @@
     "auth": "verb:Operate",
     "when": "options.probes != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1422,6 +1620,7 @@
     "auth": "verb:Admin",
     "when": "options.series != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1429,6 +1628,7 @@
     "path": "/api/v1/directory",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1437,6 +1637,7 @@
     "auth": "verb:Admin",
     "when": "options.domainAuditR != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1444,6 +1645,7 @@
     "path": "/api/v1/errorcodes",
     "auth": "auth",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1451,6 +1653,7 @@
     "path": "/api/v1/event-catalog",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1458,6 +1661,8 @@
     "path": "/api/v1/event-catalog/test-filter",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "jeder Angemeldete; keine weitere Prüfung (rechnet nur)",
     "domain": "core"
   },
   {
@@ -1465,6 +1670,7 @@
     "path": "/api/v1/events",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -1472,6 +1678,7 @@
     "path": "/api/v1/ext",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1479,6 +1686,7 @@
     "path": "/api/v1/ext/{svc}/_m/{token}/{name...}",
     "auth": "none",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1486,6 +1694,8 @@
     "path": "/api/v1/ext/{svc}/_media-url",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des Dienstes",
     "domain": "core"
   },
   {
@@ -1493,6 +1703,7 @@
     "path": "/api/v1/ext/{svc}/_ui/{file...}",
     "auth": "none",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1500,6 +1711,8 @@
     "path": "/api/v1/ext/{svc}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des Dienstes",
     "domain": "core"
   },
   {
@@ -1507,6 +1720,7 @@
     "path": "/api/v1/ext/{svc}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1514,6 +1728,8 @@
     "path": "/api/v1/ext/{svc}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des Dienstes",
     "domain": "core"
   },
   {
@@ -1521,6 +1737,8 @@
     "path": "/api/v1/ext/{svc}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des Dienstes",
     "domain": "core"
   },
   {
@@ -1528,6 +1746,8 @@
     "path": "/api/v1/ext/{svc}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des Dienstes",
     "domain": "core"
   },
   {
@@ -1535,6 +1755,7 @@
     "path": "/api/v1/features",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1542,6 +1763,7 @@
     "path": "/api/v1/files/asset-states",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1549,6 +1771,7 @@
     "path": "/api/v1/files/assets",
     "auth": "feature:FeatDelete",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1556,6 +1779,7 @@
     "path": "/api/v1/files/assets/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1563,6 +1787,7 @@
     "path": "/api/v1/files/assets/{id}/attach",
     "auth": "feature:FeatDelete",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1570,6 +1795,7 @@
     "path": "/api/v1/files/check",
     "auth": "feature:FeatView",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1577,6 +1803,7 @@
     "path": "/api/v1/files/cleanup/meta",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1584,6 +1811,7 @@
     "path": "/api/v1/files/cleanup/preview",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1591,6 +1819,7 @@
     "path": "/api/v1/files/cleanup/rules",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1598,6 +1827,7 @@
     "path": "/api/v1/files/cleanup/rules",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1605,6 +1835,7 @@
     "path": "/api/v1/files/cleanup/rules/{id}",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1612,6 +1843,7 @@
     "path": "/api/v1/files/cleanup/rules/{id}",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1619,6 +1851,7 @@
     "path": "/api/v1/files/cleanup/rules/{id}/run",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1626,6 +1859,7 @@
     "path": "/api/v1/files/cleanup/runs",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1633,6 +1867,7 @@
     "path": "/api/v1/files/config",
     "auth": "feature:FeatView",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1640,6 +1875,7 @@
     "path": "/api/v1/files/config",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1647,6 +1883,7 @@
     "path": "/api/v1/files/delete",
     "auth": "feature:FeatDelete",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1654,6 +1891,7 @@
     "path": "/api/v1/files/delete/preview",
     "auth": "feature:FeatDelete",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1661,6 +1899,7 @@
     "path": "/api/v1/files/list",
     "auth": "feature:FeatView",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1668,6 +1907,7 @@
     "path": "/api/v1/files/orphans",
     "auth": "feature:FeatView",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1675,6 +1915,7 @@
     "path": "/api/v1/files/roots",
     "auth": "feature:FeatView",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1682,6 +1923,7 @@
     "path": "/api/v1/files/roots",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1689,6 +1931,7 @@
     "path": "/api/v1/files/roots/{id}",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1696,6 +1939,7 @@
     "path": "/api/v1/files/roots/{id}",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1703,6 +1947,7 @@
     "path": "/api/v1/files/transfer",
     "auth": "feature:FeatTransfer",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1710,6 +1955,7 @@
     "path": "/api/v1/files/transfer/preview",
     "auth": "feature:FeatTransfer",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1717,6 +1963,7 @@
     "path": "/api/v1/files/transfers",
     "auth": "feature:FeatView",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1724,6 +1971,7 @@
     "path": "/api/v1/files/transfers/{id}/cancel",
     "auth": "feature:FeatTransfer",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1731,6 +1979,7 @@
     "path": "/api/v1/files/trash",
     "auth": "feature:FeatView",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1738,6 +1987,7 @@
     "path": "/api/v1/files/trash/purge",
     "auth": "feature:FeatAdmin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1745,6 +1995,7 @@
     "path": "/api/v1/files/trash/restore",
     "auth": "feature:FeatDelete",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1752,6 +2003,7 @@
     "path": "/api/v1/files/upload",
     "auth": "feature:FeatUpload",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1760,6 +2012,7 @@
     "auth": "verb:Admin",
     "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1768,6 +2021,7 @@
     "auth": "verb:Operate",
     "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1776,6 +2030,7 @@
     "auth": "verb:Admin",
     "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1784,6 +2039,7 @@
     "auth": "verb:Admin",
     "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1792,6 +2048,7 @@
     "auth": "verb:Admin",
     "when": "options.freezer != nil \u0026\u0026 options.freezeStore != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1800,6 +2057,7 @@
     "auth": "verb:Admin",
     "when": "options.functionDir != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1808,6 +2066,7 @@
     "auth": "verb:Admin",
     "when": "options.functionDir != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1816,6 +2075,7 @@
     "auth": "verb:Admin",
     "when": "options.functionDir != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1824,6 +2084,7 @@
     "auth": "verb:Admin",
     "when": "options.functionDir != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1832,6 +2093,7 @@
     "auth": "verb:Admin",
     "when": "options.functionDir != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1839,6 +2101,7 @@
     "path": "/api/v1/graph",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -1847,6 +2110,7 @@
     "auth": "verb:Admin",
     "when": "options.mxlDomains != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1854,6 +2118,7 @@
     "path": "/api/v1/graph/edges",
     "auth": "custom:g.requireVerbOnReceiver",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -1861,6 +2126,7 @@
     "path": "/api/v1/graph/edges/{id}",
     "auth": "custom:g.requireVerbOnReceiver",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1868,6 +2134,7 @@
     "path": "/api/v1/graph/network",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1876,6 +2143,7 @@
     "auth": "verb:Admin",
     "when": "options.groups != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1884,6 +2152,7 @@
     "auth": "verb:Admin",
     "when": "options.groups != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1892,6 +2161,7 @@
     "auth": "verb:Admin",
     "when": "options.groups != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1900,6 +2170,7 @@
     "auth": "verb:Admin",
     "when": "options.groups != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1908,6 +2179,7 @@
     "auth": "verb:Admin",
     "when": "options.groups != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1916,6 +2188,7 @@
     "auth": "verb:Admin",
     "when": "options.groups != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1924,6 +2197,7 @@
     "auth": "verb:Admin",
     "when": "options.groups != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1932,6 +2206,7 @@
     "auth": "verb:Admin",
     "when": "options.groups != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1939,6 +2214,7 @@
     "path": "/api/v1/host-catalog/{id}",
     "auth": "custom:handleHostCatalogDownload",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1946,6 +2222,7 @@
     "path": "/api/v1/host-updates/{id}",
     "auth": "custom:handleHostUpdateDownload",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1953,6 +2230,7 @@
     "path": "/api/v1/hosts",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -1960,6 +2238,7 @@
     "path": "/api/v1/hosts/local",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1967,6 +2246,7 @@
     "path": "/api/v1/hosts/register",
     "auth": "custom:handleRegisterHost",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1974,6 +2254,7 @@
     "path": "/api/v1/hosts/software",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1981,6 +2262,7 @@
     "path": "/api/v1/hosts/{id}/cards",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1988,6 +2270,7 @@
     "path": "/api/v1/hosts/{id}/cards/manual",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -1995,6 +2278,7 @@
     "path": "/api/v1/hosts/{id}/cards/manual/{device}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2002,6 +2286,7 @@
     "path": "/api/v1/hosts/{id}/metrics/history",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2009,6 +2294,7 @@
     "path": "/api/v1/human-tasks",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2016,6 +2302,7 @@
     "path": "/api/v1/human-tasks/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2023,6 +2310,7 @@
     "path": "/api/v1/human-tasks/{id}/assign",
     "auth": "custom:g.requireTaskActor",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2030,6 +2318,7 @@
     "path": "/api/v1/human-tasks/{id}/complete",
     "auth": "custom:g.requireTaskActor",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2038,6 +2327,7 @@
     "auth": "verb:View",
     "when": "options.incidents != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2046,6 +2336,7 @@
     "auth": "verb:Operate",
     "when": "options.incidents != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2053,6 +2344,7 @@
     "path": "/api/v1/info",
     "auth": "none",
     "class": "member",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -2060,6 +2352,7 @@
     "path": "/api/v1/ingest/adhoc",
     "auth": "feature:ingest.adhoc.create",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2067,6 +2360,7 @@
     "path": "/api/v1/ingest/capacity",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2074,6 +2368,7 @@
     "path": "/api/v1/ingest/config",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2081,6 +2376,7 @@
     "path": "/api/v1/ingest/config",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2088,6 +2384,7 @@
     "path": "/api/v1/ingest/jobs",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2095,6 +2392,7 @@
     "path": "/api/v1/ingest/jobs/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2102,6 +2400,7 @@
     "path": "/api/v1/ingest/jobs/{id}/cancel",
     "auth": "feature:ingest.job.control",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2109,6 +2408,7 @@
     "path": "/api/v1/ingest/jobs/{id}/readmit",
     "auth": "feature:ingest.job.control",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2116,6 +2416,7 @@
     "path": "/api/v1/ingest/jobs/{id}/reschedule",
     "auth": "feature:ingest.job.control",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2123,6 +2424,8 @@
     "path": "/api/v1/ingest/plan",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "jeder Angemeldete; keine weitere Prüfung (rechnet nur)",
     "domain": "core"
   },
   {
@@ -2130,6 +2433,7 @@
     "path": "/api/v1/ingest/schedules",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2137,6 +2441,7 @@
     "path": "/api/v1/ingest/schedules",
     "auth": "feature:ingest.schedule.create",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2144,6 +2449,7 @@
     "path": "/api/v1/ingest/schedules/{id}",
     "auth": "feature:ingest.schedule.edit",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2151,6 +2457,7 @@
     "path": "/api/v1/ingest/schedules/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2158,6 +2465,7 @@
     "path": "/api/v1/ingest/schedules/{id}",
     "auth": "feature:ingest.schedule.edit",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2165,6 +2473,7 @@
     "path": "/api/v1/ingest/schedules/{id}/preview",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2172,6 +2481,7 @@
     "path": "/api/v1/ingest/sources",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2179,6 +2489,7 @@
     "path": "/api/v1/instances",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -2186,6 +2497,7 @@
     "path": "/api/v1/instances",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2193,6 +2505,7 @@
     "path": "/api/v1/instances/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2200,6 +2513,7 @@
     "path": "/api/v1/instances/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2208,6 +2522,7 @@
     "auth": "verb:Admin",
     "when": "options.mxlDomains != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2215,6 +2530,7 @@
     "path": "/api/v1/instances/{id}/migrate",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2222,6 +2538,7 @@
     "path": "/api/v1/instances/{id}/migrate-preview",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2229,6 +2546,7 @@
     "path": "/api/v1/instances/{id}/restart",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2236,6 +2554,7 @@
     "path": "/api/v1/instances/{id}/service-token",
     "auth": "custom:handleIssueServiceToken",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2243,6 +2562,7 @@
     "path": "/api/v1/jobs",
     "auth": "feature:jobs.view|jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2250,6 +2570,7 @@
     "path": "/api/v1/jobs",
     "auth": "feature:jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2257,6 +2578,7 @@
     "path": "/api/v1/jobs/calibration",
     "auth": "feature:jobs.view|jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2264,6 +2586,7 @@
     "path": "/api/v1/jobs/calibration/apply",
     "auth": "feature:jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2271,6 +2594,7 @@
     "path": "/api/v1/jobs/config",
     "auth": "feature:jobs.view|jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2278,6 +2602,7 @@
     "path": "/api/v1/jobs/config",
     "auth": "feature:jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2285,6 +2610,7 @@
     "path": "/api/v1/jobs/filtercheck",
     "auth": "feature:jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2292,6 +2618,7 @@
     "path": "/api/v1/jobs/frame",
     "auth": "feature:jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2299,6 +2626,7 @@
     "path": "/api/v1/jobs/hosts",
     "auth": "feature:jobs.view|jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2306,6 +2634,7 @@
     "path": "/api/v1/jobs/preview",
     "auth": "feature:jobs.view|jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2313,6 +2642,7 @@
     "path": "/api/v1/jobs/{id}",
     "auth": "feature:jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2320,6 +2650,7 @@
     "path": "/api/v1/jobs/{id}",
     "auth": "feature:jobs.view|jobs.run|jobs.configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2328,6 +2659,7 @@
     "auth": "auth",
     "when": "options.mediaKPI != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2335,6 +2667,7 @@
     "path": "/api/v1/layouts/{name}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2342,6 +2675,7 @@
     "path": "/api/v1/layouts/{name}",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2349,6 +2683,7 @@
     "path": "/api/v1/logs",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2356,6 +2691,7 @@
     "path": "/api/v1/logs/summary",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2363,6 +2699,7 @@
     "path": "/api/v1/mcr/alarms/history",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2370,6 +2707,7 @@
     "path": "/api/v1/mcr/events",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2377,6 +2715,7 @@
     "path": "/api/v1/mcr/events",
     "auth": "feature:FeatManage",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2384,6 +2723,8 @@
     "path": "/api/v1/mcr/events/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "MCR-Recht „bearbeiten“: Verwaltung oder Leitung des Events",
     "domain": "core"
   },
   {
@@ -2391,6 +2732,7 @@
     "path": "/api/v1/mcr/events/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2398,6 +2740,8 @@
     "path": "/api/v1/mcr/events/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "MCR-Recht „bearbeiten“: Verwaltung oder Leitung des Events",
     "domain": "core"
   },
   {
@@ -2405,6 +2749,8 @@
     "path": "/api/v1/mcr/events/{id}/alarm-pip",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "MCR-Recht „testen“: Verwaltung, Live-Recht oder Leitung/Technik des Events",
     "domain": "core"
   },
   {
@@ -2412,6 +2758,7 @@
     "path": "/api/v1/mcr/events/{id}/alarms",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2419,6 +2766,8 @@
     "path": "/api/v1/mcr/events/{id}/alarms/{alarmId}/ack",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "MCR-Recht „testen“: Verwaltung, Live-Recht oder Leitung/Technik des Events",
     "domain": "core"
   },
   {
@@ -2426,6 +2775,8 @@
     "path": "/api/v1/mcr/events/{id}/lines/{lineId}/avsync",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "MCR-Recht „testen“: Verwaltung, Live-Recht oder Leitung/Technik des Events",
     "domain": "core"
   },
   {
@@ -2433,6 +2784,8 @@
     "path": "/api/v1/mcr/events/{id}/lines/{lineId}/measure",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "MCR-Recht „testen“: Verwaltung, Live-Recht oder Leitung/Technik des Events",
     "domain": "core"
   },
   {
@@ -2440,6 +2793,8 @@
     "path": "/api/v1/mcr/events/{id}/lines/{lineId}/monitor",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "MCR-Recht „testen“: Verwaltung, Live-Recht oder Leitung/Technik des Events",
     "domain": "core"
   },
   {
@@ -2447,6 +2802,7 @@
     "path": "/api/v1/mcr/events/{id}/members",
     "auth": "feature:FeatManage",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2454,6 +2810,7 @@
     "path": "/api/v1/mcr/events/{id}/precheck",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2461,6 +2818,7 @@
     "path": "/api/v1/mcr/events/{id}/report",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2468,6 +2826,7 @@
     "path": "/api/v1/mcr/events/{id}/status",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2475,6 +2834,8 @@
     "path": "/api/v1/mcr/events/{id}/transition",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "nach Zielzustand: Test ↔ Geplant „testen“, sonst Leitung bzw. Live-Recht",
     "domain": "core"
   },
   {
@@ -2482,6 +2843,7 @@
     "path": "/api/v1/mcr/intercom/options",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2489,6 +2851,7 @@
     "path": "/api/v1/mcr/monitor",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2496,6 +2859,7 @@
     "path": "/api/v1/mcr/settings",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2503,6 +2867,7 @@
     "path": "/api/v1/mcr/settings",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2510,6 +2875,7 @@
     "path": "/api/v1/mcr/templates",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2517,6 +2883,7 @@
     "path": "/api/v1/mcr/templates",
     "auth": "feature:FeatManage",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2524,6 +2891,7 @@
     "path": "/api/v1/mcr/templates/{id}",
     "auth": "feature:FeatManage",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2531,6 +2899,7 @@
     "path": "/api/v1/mcr/templates/{id}",
     "auth": "feature:FeatManage",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2538,6 +2907,7 @@
     "path": "/api/v1/me/consoles",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2545,6 +2915,7 @@
     "path": "/api/v1/me/features",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2552,6 +2923,7 @@
     "path": "/api/v1/me/processes",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2559,6 +2931,8 @@
     "path": "/api/v1/me/processes/{id}/start",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "eigene Organisation und Operator-Freigabe des Prozesses",
     "domain": "core"
   },
   {
@@ -2566,6 +2940,7 @@
     "path": "/api/v1/me/tasks",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2573,6 +2948,7 @@
     "path": "/api/v1/me/upcoming",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2580,6 +2956,7 @@
     "path": "/api/v1/modules",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2588,6 +2965,7 @@
     "auth": "verb:Admin",
     "when": "options.netFlows != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2596,6 +2974,7 @@
     "auth": "auth",
     "when": "options.ptpView != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2604,6 +2983,7 @@
     "auth": "auth",
     "when": "options.netStats != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2611,6 +2991,7 @@
     "path": "/api/v1/nodes",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -2618,6 +2999,7 @@
     "path": "/api/v1/nodes/{id}/console-access",
     "auth": "node-verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2625,6 +3007,7 @@
     "path": "/api/v1/nodes/{id}/descriptor",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2632,6 +3015,7 @@
     "path": "/api/v1/nodes/{id}/diag/frames",
     "auth": "node-verb:View",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2639,6 +3023,7 @@
     "path": "/api/v1/nodes/{id}/diag/pipelines",
     "auth": "node-verb:View",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2646,6 +3031,7 @@
     "path": "/api/v1/nodes/{id}/diagnosis",
     "auth": "node-verb:View",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2653,6 +3039,7 @@
     "path": "/api/v1/nodes/{id}/foreign-ui",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2660,6 +3047,7 @@
     "path": "/api/v1/nodes/{id}/https-info",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2667,6 +3055,7 @@
     "path": "/api/v1/nodes/{id}/invites",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2674,6 +3063,7 @@
     "path": "/api/v1/nodes/{id}/invites",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2681,6 +3071,7 @@
     "path": "/api/v1/nodes/{id}/invites",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2688,6 +3079,7 @@
     "path": "/api/v1/nodes/{id}/invites/qr",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2695,6 +3087,7 @@
     "path": "/api/v1/nodes/{id}/layouts",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2702,6 +3095,7 @@
     "path": "/api/v1/nodes/{id}/layouts",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2709,6 +3103,7 @@
     "path": "/api/v1/nodes/{id}/layouts/{name}",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2716,6 +3111,7 @@
     "path": "/api/v1/nodes/{id}/layouts/{name}/apply",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2723,6 +3119,7 @@
     "path": "/api/v1/nodes/{id}/loudness.csv",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2730,6 +3127,7 @@
     "path": "/api/v1/nodes/{id}/loudness/history",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2737,6 +3135,7 @@
     "path": "/api/v1/nodes/{id}/measurements",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2744,6 +3143,7 @@
     "path": "/api/v1/nodes/{id}/methods/{name}",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2751,6 +3151,7 @@
     "path": "/api/v1/nodes/{id}/params/{name}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2758,6 +3159,7 @@
     "path": "/api/v1/nodes/{id}/params/{name}",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2765,6 +3167,7 @@
     "path": "/api/v1/nodes/{id}/plugin-approvals",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2772,6 +3175,7 @@
     "path": "/api/v1/nodes/{id}/plugin-approvals",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2779,6 +3183,7 @@
     "path": "/api/v1/nodes/{id}/plugins",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2786,6 +3191,7 @@
     "path": "/api/v1/nodes/{id}/plugins/{name}",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2793,6 +3199,7 @@
     "path": "/api/v1/nodes/{id}/segue/audio",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2800,6 +3207,7 @@
     "path": "/api/v1/nodes/{id}/segue/peaks",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2807,6 +3215,8 @@
     "path": "/api/v1/nodes/{id}/segue/plan",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "jeder Angemeldete; keine weitere Prüfung; Aufruf geht an den Node",
     "domain": "core"
   },
   {
@@ -2814,6 +3224,8 @@
     "path": "/api/v1/nodes/{id}/segue/render",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "jeder Angemeldete; keine weitere Prüfung; Aufruf geht an den Node",
     "domain": "core"
   },
   {
@@ -2821,6 +3233,7 @@
     "path": "/api/v1/nodes/{id}/state",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2828,6 +3241,7 @@
     "path": "/api/v1/nodes/{id}/state",
     "auth": "node-verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2835,6 +3249,7 @@
     "path": "/api/v1/nodes/{id}/stream/{name}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2842,6 +3257,7 @@
     "path": "/api/v1/nodes/{id}/stream/{name}/ws",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2849,6 +3265,7 @@
     "path": "/api/v1/nodes/{id}/timeline/window",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2857,6 +3274,8 @@
     "auth": "auth",
     "when": "options.uiIsolation != nil",
     "class": "member",
+    "stability": "internal",
+    "rights": "jeder Angemeldete; der Schein trägt nur die eigenen Rechte",
     "domain": "core"
   },
   {
@@ -2864,6 +3283,7 @@
     "path": "/api/v1/nodes/{id}/ui/asrun-timeline.js",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2871,6 +3291,7 @@
     "path": "/api/v1/nodes/{id}/ui/bundle.js",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2878,6 +3299,7 @@
     "path": "/api/v1/nodes/{id}/ui/manifest.json",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2885,6 +3307,7 @@
     "path": "/api/v1/nodes/{id}/ui/segue-editor.js",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2892,6 +3315,7 @@
     "path": "/api/v1/nodes/{id}/variables/catalog",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2899,6 +3323,7 @@
     "path": "/api/v1/nodes/{id}/variables/preview",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2906,6 +3331,7 @@
     "path": "/api/v1/nodes/{id}/why",
     "auth": "node-verb:View",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2914,6 +3340,7 @@
     "auth": "verb:Admin",
     "when": "options.organizations != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2922,6 +3349,7 @@
     "auth": "verb:Admin",
     "when": "options.organizations != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2930,6 +3358,7 @@
     "auth": "verb:Admin",
     "when": "options.organizations != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2938,6 +3367,7 @@
     "auth": "verb:Admin",
     "when": "options.organizations != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2945,6 +3375,7 @@
     "path": "/api/v1/placement/advice",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2952,6 +3383,7 @@
     "path": "/api/v1/placement/migrations",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2959,6 +3391,7 @@
     "path": "/api/v1/placement/migrations/{workflowId}/{role}/cancel",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2966,6 +3399,7 @@
     "path": "/api/v1/placement/migrations/{workflowId}/{role}/confirm",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -2974,6 +3408,7 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -2982,6 +3417,7 @@
     "auth": "verb:Configure",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -2990,6 +3426,7 @@
     "auth": "verb:Configure",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -2998,6 +3435,7 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3006,6 +3444,7 @@
     "auth": "verb:Configure",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3014,6 +3453,7 @@
     "auth": "verb:View",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3022,6 +3462,8 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
+    "rights": "an den Channel gebundene Instanz oder operate (global)",
     "domain": "playout"
   },
   {
@@ -3030,6 +3472,8 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
+    "rights": "an den Channel gebundene Instanz oder operate (global)",
     "domain": "playout"
   },
   {
@@ -3038,6 +3482,8 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
+    "rights": "an den Channel gebundene Instanz oder operate (global)",
     "domain": "playout"
   },
   {
@@ -3046,6 +3492,8 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
+    "rights": "an den Channel gebundene Instanz oder operate (global)",
     "domain": "playout"
   },
   {
@@ -3054,6 +3502,7 @@
     "auth": "verb:View",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3062,6 +3511,7 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3070,6 +3520,8 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
+    "rights": "an den Channel gebundene Instanz oder operate (global)",
     "domain": "playout"
   },
   {
@@ -3078,6 +3530,8 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
+    "rights": "an den Channel gebundene Instanz oder operate (global)",
     "domain": "playout"
   },
   {
@@ -3086,6 +3540,8 @@
     "auth": "auth",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
+    "rights": "an den Channel gebundene Instanz oder operate (global); je Ziel erneut geprüft",
     "domain": "playout"
   },
   {
@@ -3094,6 +3550,7 @@
     "auth": "verb:View",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3102,6 +3559,7 @@
     "auth": "verb:Configure",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3110,6 +3568,7 @@
     "auth": "verb:Configure",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3118,6 +3577,7 @@
     "auth": "verb:View",
     "when": "module:playout",
     "class": "leader",
+    "stability": "internal",
     "domain": "playout"
   },
   {
@@ -3125,6 +3585,7 @@
     "path": "/api/v1/process-capabilities",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3132,6 +3593,7 @@
     "path": "/api/v1/process-definitions",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3139,6 +3601,7 @@
     "path": "/api/v1/process-definitions",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3146,6 +3609,7 @@
     "path": "/api/v1/process-definitions/{id}",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3153,6 +3617,7 @@
     "path": "/api/v1/process-definitions/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3160,6 +3625,7 @@
     "path": "/api/v1/process-definitions/{id}",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3167,6 +3633,7 @@
     "path": "/api/v1/process-definitions/{id}/operator-access",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3174,6 +3641,7 @@
     "path": "/api/v1/process-definitions/{id}/versions",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3181,6 +3649,7 @@
     "path": "/api/v1/process-definitions/{id}/versions",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3188,6 +3657,7 @@
     "path": "/api/v1/process-executions",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3195,6 +3665,7 @@
     "path": "/api/v1/process-executions",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3202,6 +3673,7 @@
     "path": "/api/v1/process-executions/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3210,6 +3682,7 @@
     "auth": "auth",
     "when": "options.assetLinks != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3218,6 +3691,7 @@
     "auth": "verb:Operate",
     "when": "options.assetLinks != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3225,6 +3699,7 @@
     "path": "/api/v1/process-executions/{id}/cancel",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3232,6 +3707,7 @@
     "path": "/api/v1/process-executions/{id}/human-tasks",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3239,6 +3715,7 @@
     "path": "/api/v1/process-executions/{id}/pause",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3246,6 +3723,7 @@
     "path": "/api/v1/process-executions/{id}/resume",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3253,6 +3731,7 @@
     "path": "/api/v1/process-executions/{id}/steps",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3260,6 +3739,7 @@
     "path": "/api/v1/process-versions/{id}",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3267,6 +3747,7 @@
     "path": "/api/v1/process-versions/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3274,6 +3755,7 @@
     "path": "/api/v1/process-versions/{id}/archive",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3281,6 +3763,7 @@
     "path": "/api/v1/process-versions/{id}/deprecate",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3288,6 +3771,7 @@
     "path": "/api/v1/process-versions/{id}/publish",
     "auth": "custom:g.requireVerbOnProcess",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3295,6 +3779,7 @@
     "path": "/api/v1/profiles",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3302,6 +3787,8 @@
     "path": "/api/v1/radio/as-run",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "nur eine Instanz der Radio-Automation",
     "domain": "core"
   },
   {
@@ -3309,6 +3796,7 @@
     "path": "/api/v1/radio/shows",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3316,6 +3804,7 @@
     "path": "/api/v1/radio/shows",
     "auth": "feature:FeatPrepare",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3323,6 +3812,7 @@
     "path": "/api/v1/radio/shows/current",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3330,6 +3820,7 @@
     "path": "/api/v1/radio/shows/{id}",
     "auth": "feature:FeatPrepare",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3337,6 +3828,7 @@
     "path": "/api/v1/radio/shows/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3344,6 +3836,7 @@
     "path": "/api/v1/radio/shows/{id}",
     "auth": "feature:FeatPrepare",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3351,6 +3844,7 @@
     "path": "/api/v1/radio/shows/{id}/duplicate",
     "auth": "feature:FeatPrepare",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3358,6 +3852,7 @@
     "path": "/api/v1/radio/shows/{id}/lock",
     "auth": "feature:FeatPrepare",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3365,6 +3860,7 @@
     "path": "/api/v1/radio/shows/{id}/lock",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3372,6 +3868,7 @@
     "path": "/api/v1/radio/shows/{id}/lock",
     "auth": "feature:FeatPrepare",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3379,6 +3876,7 @@
     "path": "/api/v1/radio/shows/{id}/status",
     "auth": "feature:FeatPrepare|FeatRelease",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3386,6 +3884,7 @@
     "path": "/api/v1/radio/shows/{id}/versions",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3393,6 +3892,7 @@
     "path": "/api/v1/radio/shows/{id}/versions/{version}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3400,6 +3900,7 @@
     "path": "/api/v1/radio/shows/{id}/versions/{version}/restore",
     "auth": "feature:FeatPrepare",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3407,6 +3908,7 @@
     "path": "/api/v1/representations/{id}",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3414,6 +3916,7 @@
     "path": "/api/v1/representations/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3421,6 +3924,7 @@
     "path": "/api/v1/representations/{id}/download-url",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3428,6 +3932,7 @@
     "path": "/api/v1/review/clip-info",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3435,6 +3940,7 @@
     "path": "/api/v1/review/config",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3442,6 +3948,7 @@
     "path": "/api/v1/review/config",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3449,6 +3956,7 @@
     "path": "/api/v1/review/import",
     "auth": "feature:review.import",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3456,6 +3964,7 @@
     "path": "/api/v1/review/import/files",
     "auth": "feature:review.import",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3463,6 +3972,7 @@
     "path": "/api/v1/review/items",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3470,6 +3980,7 @@
     "path": "/api/v1/review/items/remove",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3477,6 +3988,7 @@
     "path": "/api/v1/review/items/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3484,6 +3996,7 @@
     "path": "/api/v1/review/items/{id}/approve",
     "auth": "feature:review.approve",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3491,6 +4004,7 @@
     "path": "/api/v1/review/items/{id}/archive",
     "auth": "feature:review.approve",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3498,6 +4012,7 @@
     "path": "/api/v1/review/items/{id}/assign",
     "auth": "feature:review.assign",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3505,6 +4020,7 @@
     "path": "/api/v1/review/items/{id}/claim",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3512,6 +4028,7 @@
     "path": "/api/v1/review/items/{id}/compare",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3519,6 +4036,7 @@
     "path": "/api/v1/review/items/{id}/conform",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3526,6 +4044,7 @@
     "path": "/api/v1/review/items/{id}/conform",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3533,6 +4052,7 @@
     "path": "/api/v1/review/items/{id}/conforms",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3540,6 +4060,7 @@
     "path": "/api/v1/review/items/{id}/force-release",
     "auth": "feature:review.assign",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3547,6 +4068,7 @@
     "path": "/api/v1/review/items/{id}/history",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3554,6 +4076,7 @@
     "path": "/api/v1/review/items/{id}/proxy",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3561,6 +4084,7 @@
     "path": "/api/v1/review/items/{id}/proxy",
     "auth": "feature:review.work|review.qc.run",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3568,6 +4092,7 @@
     "path": "/api/v1/review/items/{id}/qc",
     "auth": "feature:review.qc.run",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3575,6 +4100,7 @@
     "path": "/api/v1/review/items/{id}/qc/cancel",
     "auth": "feature:review.qc.run",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3582,6 +4108,7 @@
     "path": "/api/v1/review/items/{id}/qc/jobs",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3589,6 +4116,7 @@
     "path": "/api/v1/review/items/{id}/qc/reports",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3596,6 +4124,7 @@
     "path": "/api/v1/review/items/{id}/reassign",
     "auth": "feature:review.assign",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3603,6 +4132,7 @@
     "path": "/api/v1/review/items/{id}/reject",
     "auth": "feature:review.approve",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3610,6 +4140,7 @@
     "path": "/api/v1/review/items/{id}/release",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3617,6 +4148,7 @@
     "path": "/api/v1/review/items/{id}/revise",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3624,6 +4156,7 @@
     "path": "/api/v1/review/items/{id}/submit",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3631,6 +4164,7 @@
     "path": "/api/v1/review/items/{id}/subtitles",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3638,6 +4172,7 @@
     "path": "/api/v1/review/items/{id}/subtitles",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3645,6 +4180,7 @@
     "path": "/api/v1/review/items/{id}/timecode",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3652,6 +4188,7 @@
     "path": "/api/v1/review/items/{id}/unarchive",
     "auth": "feature:review.approve",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3659,6 +4196,7 @@
     "path": "/api/v1/review/items/{id}/withdraw",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3666,6 +4204,7 @@
     "path": "/api/v1/review/media/{id}/audio/{track}/{block}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3673,6 +4212,7 @@
     "path": "/api/v1/review/media/{id}/frame/{n}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3680,6 +4220,7 @@
     "path": "/api/v1/review/media/{id}/peaks/{track}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3687,6 +4228,7 @@
     "path": "/api/v1/review/media/{id}/proxy",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3694,6 +4236,7 @@
     "path": "/api/v1/review/qc-profiles",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3701,6 +4244,7 @@
     "path": "/api/v1/review/qc-profiles/default",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3708,6 +4252,7 @@
     "path": "/api/v1/review/qc-profiles/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3715,6 +4260,7 @@
     "path": "/api/v1/review/qc-profiles/{id}",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3722,6 +4268,7 @@
     "path": "/api/v1/review/qc/reports/{rid}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3729,6 +4276,7 @@
     "path": "/api/v1/review/qc/reports/{rid}/export",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3736,6 +4284,7 @@
     "path": "/api/v1/review/register",
     "auth": "feature:review.import",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3743,6 +4292,7 @@
     "path": "/api/v1/review/subtitles/{sid}",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3750,6 +4300,7 @@
     "path": "/api/v1/review/subtitles/{sid}/cancel",
     "auth": "feature:review.work",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3757,6 +4308,7 @@
     "path": "/api/v1/review/subtitles/{sid}/srt",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3764,6 +4316,7 @@
     "path": "/api/v1/scheduler/resources",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3772,6 +4325,7 @@
     "auth": "auth",
     "when": "options.sourceTags != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3780,6 +4334,7 @@
     "auth": "verb:Configure",
     "when": "options.sourceTags != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3787,6 +4342,8 @@
     "path": "/api/v1/slot/{type}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des gewählten Dienstes",
     "domain": "core"
   },
   {
@@ -3794,6 +4351,7 @@
     "path": "/api/v1/slot/{type}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3801,6 +4359,8 @@
     "path": "/api/v1/slot/{type}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des gewählten Dienstes",
     "domain": "core"
   },
   {
@@ -3808,6 +4368,8 @@
     "path": "/api/v1/slot/{type}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des gewählten Dienstes",
     "domain": "core"
   },
   {
@@ -3815,6 +4377,8 @@
     "path": "/api/v1/slot/{type}/{rest...}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
+    "rights": "Funktionsrecht laut Manifest des gewählten Dienstes",
     "domain": "core"
   },
   {
@@ -3822,6 +4386,7 @@
     "path": "/api/v1/slots",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -3829,6 +4394,7 @@
     "path": "/api/v1/slots/{type}/binding",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3836,6 +4402,7 @@
     "path": "/api/v1/slots/{type}/settings",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3843,6 +4410,7 @@
     "path": "/api/v1/slots/{type}/settings",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3850,6 +4418,7 @@
     "path": "/api/v1/snapshots",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3857,6 +4426,7 @@
     "path": "/api/v1/snapshots",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3864,6 +4434,7 @@
     "path": "/api/v1/snapshots/{id}",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3871,6 +4442,7 @@
     "path": "/api/v1/snapshots/{id}/apply",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3879,6 +4451,7 @@
     "auth": "auth",
     "when": "options.sourceTags != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3887,6 +4460,7 @@
     "auth": "verb:Configure",
     "when": "options.sourceTags != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3895,6 +4469,7 @@
     "auth": "verb:Admin",
     "when": "options.storageBackends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3903,6 +4478,7 @@
     "auth": "verb:Admin",
     "when": "options.storageBackends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3911,6 +4487,7 @@
     "auth": "verb:Admin",
     "when": "options.storageBackends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3919,6 +4496,7 @@
     "auth": "verb:Admin",
     "when": "options.storageBackends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3927,6 +4505,7 @@
     "auth": "verb:Admin",
     "when": "options.storageBackends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3935,6 +4514,7 @@
     "auth": "verb:Admin",
     "when": "options.storageBackends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3943,6 +4523,7 @@
     "auth": "verb:Admin",
     "when": "options.storageBackends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3951,6 +4532,7 @@
     "auth": "verb:Admin",
     "when": "options.storageBackends != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3959,6 +4541,7 @@
     "auth": "verb:Admin",
     "when": "options.timeline != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3967,6 +4550,7 @@
     "auth": "verb:Admin",
     "when": "options.timeline != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3975,6 +4559,7 @@
     "auth": "verb:Operate",
     "when": "options.timeline != nil",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3982,6 +4567,7 @@
     "path": "/api/v1/tools/ffmpeg/capabilities",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3989,6 +4575,7 @@
     "path": "/api/v1/tools/ffmpeg/decoders",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -3996,6 +4583,7 @@
     "path": "/api/v1/tools/ffmpeg/encoders",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4003,6 +4591,7 @@
     "path": "/api/v1/tools/ffmpeg/filters",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4010,6 +4599,7 @@
     "path": "/api/v1/tools/ffmpeg/formats",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4017,6 +4607,7 @@
     "path": "/api/v1/tools/ffmpeg/global-options",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4024,6 +4615,7 @@
     "path": "/api/v1/tools/ffmpeg/pix-fmts",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4031,6 +4623,7 @@
     "path": "/api/v1/tools/ffmpeg/{kind}/{name}",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4039,6 +4632,7 @@
     "auth": "auth",
     "when": "options.uiIsolation != nil",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4046,6 +4640,7 @@
     "path": "/api/v1/version",
     "auth": "none",
     "class": "member",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -4053,6 +4648,7 @@
     "path": "/api/v1/workflow-categories",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4060,6 +4656,7 @@
     "path": "/api/v1/workflow-categories",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4067,6 +4664,7 @@
     "path": "/api/v1/workflow-folders",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4074,6 +4672,7 @@
     "path": "/api/v1/workflows",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -4081,6 +4680,7 @@
     "path": "/api/v1/workflows",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -4088,6 +4688,7 @@
     "path": "/api/v1/workflows/energy",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4095,6 +4696,7 @@
     "path": "/api/v1/workflows/import",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4102,6 +4704,7 @@
     "path": "/api/v1/workflows/import/preview",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4109,6 +4712,7 @@
     "path": "/api/v1/workflows/runs",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4116,6 +4720,7 @@
     "path": "/api/v1/workflows/templates",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4123,6 +4728,7 @@
     "path": "/api/v1/workflows/{id}",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -4130,6 +4736,7 @@
     "path": "/api/v1/workflows/{id}",
     "auth": "auth",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -4137,6 +4744,7 @@
     "path": "/api/v1/workflows/{id}",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -4144,6 +4752,7 @@
     "path": "/api/v1/workflows/{id}/drift",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4151,6 +4760,7 @@
     "path": "/api/v1/workflows/{id}/export",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4158,6 +4768,7 @@
     "path": "/api/v1/workflows/{id}/interface",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4165,6 +4776,7 @@
     "path": "/api/v1/workflows/{id}/interface/inputs/{name}/connect",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4172,6 +4784,7 @@
     "path": "/api/v1/workflows/{id}/interface/inputs/{name}/disconnect",
     "auth": "verb:Operate",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4179,6 +4792,7 @@
     "path": "/api/v1/workflows/{id}/pause",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4186,6 +4800,7 @@
     "path": "/api/v1/workflows/{id}/plan",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4193,6 +4808,7 @@
     "path": "/api/v1/workflows/{id}/rename-roles",
     "auth": "verb:Configure",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4200,6 +4816,7 @@
     "path": "/api/v1/workflows/{id}/roles/{role}/migrate",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4207,6 +4824,7 @@
     "path": "/api/v1/workflows/{id}/roles/{role}/rearm-standby",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4214,6 +4832,7 @@
     "path": "/api/v1/workflows/{id}/roles/{role}/restart",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4221,6 +4840,7 @@
     "path": "/api/v1/workflows/{id}/roles/{role}/state-hold",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4228,6 +4848,7 @@
     "path": "/api/v1/workflows/{id}/runtime-roles",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4235,6 +4856,7 @@
     "path": "/api/v1/workflows/{id}/start",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -4242,6 +4864,7 @@
     "path": "/api/v1/workflows/{id}/state-holds",
     "auth": "auth",
     "class": "leader",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4249,6 +4872,7 @@
     "path": "/api/v1/workflows/{id}/stop",
     "auth": "verb:Admin",
     "class": "leader",
+    "stability": "stable",
     "domain": "core"
   },
   {
@@ -4256,6 +4880,7 @@
     "path": "/healthz",
     "auth": "custom:healthzHandler",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {
@@ -4263,6 +4888,7 @@
     "path": "/metrics",
     "auth": "custom:requireMetricsToken",
     "class": "member",
+    "stability": "internal",
     "domain": "core"
   }
 ]

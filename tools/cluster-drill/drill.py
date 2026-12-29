@@ -497,6 +497,47 @@ class Drill:
         self.expect_metric("Vorgänge", 'omp_operations_total{operation="start",result="ok"}')
         log(f"  Alarme: {sorted({a.get('kind') for t, a in Hook.alerts if t >= since})}")
 
+    def step_api_description(self):
+        """Kap. 154: ein Client, der nur docs/api/openapi.json kennt, legt einen Workflow an, startet und stoppt ihn."""
+        with open(os.path.join(ROOT, "docs", "api", "openapi.json")) as f:
+            spec = json.load(f)
+        ops = {op["operationId"]: (m.upper(), p) for p, methods in spec["paths"].items() for m, op in methods.items()}
+
+        def conforms(value, schema, where):
+            if "$ref" in schema:
+                schema = spec["components"]["schemas"][schema["$ref"].rsplit("/", 1)[1]]
+            if value is None or "type" not in schema:
+                return
+            want = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float)}[schema["type"]]
+            if not isinstance(value, want):
+                raise DrillError(f"{where}: {schema['type']} erwartet, {type(value).__name__} bekommen")
+            if isinstance(value, list):
+                for i, v in enumerate(value):
+                    conforms(v, schema["items"], f"{where}[{i}]")
+            elif isinstance(value, dict):
+                for k, v in value.items():
+                    if "properties" in schema and k not in schema["properties"]:
+                        raise DrillError(f"{where}.{k} steht nicht in der Beschreibung")
+                    conforms(v, schema.get("properties", {}).get(k, schema.get("additionalProperties", {})), f"{where}.{k}")
+
+        def call(op, body=None, **params):
+            method, path = ops[op]
+            out = self.api(self.leader(), method, path.format(**params), body, timeout=60)
+            described = spec["paths"][path][method.lower()]["responses"]["200"]["content"]["application/json"]["schema"]
+            conforms(out, described, op)
+            return out
+
+        wid = call("createWorkflow", {"name": "beschreibung", "definition": {
+            "roles": [{"name": "r", "nodeType": "drill-node"}], "connections": []}})["id"]
+        status = lambda: call("getWorkflow", id=wid)["status"]  # noqa: E731
+        call("startWorkflow", id=wid)
+        wait("Start laut Beschreibung", lambda: status() == "started", 60)
+        for op in ("listNodes", "getGraph", "listInstances", "listHosts", "listCatalog", "listSlots", "listAssets", "listWorkflows", "getVersion"):
+            call(op)
+        call("stopWorkflow", {"confirm": True}, id=wid)
+        wait("Stopp laut Beschreibung", lambda: status() == "stopped", 60)
+        call("deleteWorkflow", id=wid)
+
     def step_maintenance(self):
         target = self.hosts["drill-a"]
         self.api(self.follower(), "POST", f"/api/v1/admin/hosts/{target}/maintenance", {}, timeout=90)
@@ -606,7 +647,7 @@ class Drill:
         threading.Thread(target=hook.serve_forever, daemon=True).start()
         self.start_services()
         self.setup()
-        steps = ["start_via_follower", "leader_killed", "leader_paused", "bus_cut", "maintenance",
+        steps = ["start_via_follower", "api_description", "leader_killed", "leader_paused", "bus_cut", "maintenance",
                  "leader_change_during_start_and_stop", "host_lost", "database_switched"]
         failed = []
         for name in steps:

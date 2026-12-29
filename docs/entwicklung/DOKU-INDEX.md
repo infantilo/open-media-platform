@@ -154,6 +154,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8488 Kapitel 151 — Kennzahlen der Steuerung und Kennung je Workflow-Start (Orchestrator-Durchsicht AP6)
 8500 Kapitel 152 — Hängender Bus wird erkannt
 8508 Kapitel 153 — Update-Verträglichkeit wird geprüft (Orchestrator-Durchsicht AP7)
+8518 Kapitel 154 — API-Beschreibung und Stabilitätsstufen (Orchestrator-Durchsicht AP8)
 
 ## ARCHITECTURE.md
 

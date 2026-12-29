@@ -35,6 +35,10 @@ type Route struct {
 	When string `json:"when,omitempty"`
 	// Class: welches Cluster-Mitglied die Route ausführt (internal/leaderroute).
 	Class string `json:"class"`
+	// Stability: stable (Zusage, docs/api/) | internal (Standard).
+	Stability string `json:"stability"`
+	// Rights: tatsächliche Prüfung bei Schreibrouten, deren Registrierung nur eine Anmeldung verlangt (rights.go).
+	Rights string `json:"rights,omitempty"`
 	// Domain: core | playout | audio-rules | cloud (Zuordnung nach Pfadpräfix, s. domainOf).
 	Domain string `json:"domain"`
 	// Source gehört nicht zum Vergleich.
@@ -233,6 +237,13 @@ func collectDir(dir string) ([]Route, error) {
 	// ändern sich beim Umzug in ein Modul zwangsläufig; vergleichbar ist nur "Modul der Domäne ist aktiv".
 	for i := range routes {
 		routes[i].Class = leaderroute.Class(routes[i].Method, routes[i].Path)
+		routes[i].Stability = "internal"
+		if stable[routes[i].Method+" "+routes[i].Path] {
+			routes[i].Stability = "stable"
+		}
+		if needsRights(routes[i]) {
+			routes[i].Rights = handlerRights[routes[i].Method+" "+routes[i].Path]
+		}
 		if routes[i].Domain != "core" {
 			routes[i].When = "module:" + routes[i].Domain
 		}
@@ -242,7 +253,7 @@ func collectDir(dir string) ([]Route, error) {
 
 // key ist die Vergleichsidentität einer Route (ohne Fundstelle).
 func key(r Route) string {
-	return strings.Join([]string{r.Method, r.Path, r.Auth, r.When, r.Domain, r.Class}, "|")
+	return strings.Join([]string{r.Method, r.Path, r.Auth, r.When, r.Domain, r.Class, r.Stability, r.Rights}, "|")
 }
 
 func main() {

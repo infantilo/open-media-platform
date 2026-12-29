@@ -88,11 +88,7 @@ func handleSearchAssets(svc AssetService) http.HandlerFunc {
 // "ingesting" an (B8, Start des Lifecycles).
 func handleCreateAsset(svc AssetService, domainAudit DomainAuditLogger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Type        string `json:"type"`
-			Title       string `json:"title"`
-			Description string `json:"description"`
-		}
+		var body createAssetRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return

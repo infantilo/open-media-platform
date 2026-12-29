@@ -29,10 +29,7 @@ func handleGraph(svc GraphService) http.HandlerFunc {
 // übernehmen.
 func handlePostGraphEdge(svc GraphService, ls LauncherService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			From string `json:"from"`
-			To   string `json:"to"`
-		}
+		var body graphEdgeRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "invalid JSON body", http.StatusBadRequest)
 			return
@@ -57,7 +54,7 @@ func handlePostGraphEdge(svc GraphService, ls LauncherService) http.HandlerFunc 
 			writeGraphError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"id": body.To})
+		writeJSON(w, http.StatusOK, graphEdgeResponse{ID: body.To})
 	}
 }
 

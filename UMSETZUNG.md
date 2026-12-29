@@ -8514,3 +8514,14 @@ Ausfallprobe hält den Bus 45 s an und verlangt `bus: down` sowie unveränderte 
 
 Grenzen: Versionen bis v0.15.0 kennen die Sperre nicht. Geprüft wird ein einzelner alter Orchestrator, kein gemischter
 Cluster und keine alten Host-Agents oder Nodes. Der CI-Job ist erst nach einem Push belegt.
+
+## Kapitel 154 — API-Beschreibung und Stabilitätsstufen (Orchestrator-Durchsicht AP8)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Keine Beschreibung der Schnittstelle | `internal/apidoc` erzeugt aus den Handler-Typen `docs/api/openapi.json` (21 stabile Operationen) | `TestStableAPIDescription`; Probe-Schritt `api_description` legt nur anhand der Datei einen Workflow an, startet und stoppt ihn und prüft die Antworten dagegen |
+| Umbenennen fiel nicht auf | Entfernte oder umtypisierte Felder lassen den Test auch beim Neuerzeugen scheitern | `TestBreaking`; Gegenprobe mit umbenanntem Feld rot |
+| Stufe und Recht je Route | Routentabelle: `stability`, `rights` (35 Schreibrouten mit reiner Anmeldepflicht) | `TestRightsAndStability` |
+
+Offen: Gültigkeitsdauer der Zusage (Entscheidung E4; `docs/api/README.md` nennt 12 Monate als Vorschlag). `preview` wird
+noch nicht vergeben. Der Probe-Client liest die Datei zur Laufzeit; ein Codegenerator wurde nicht ausprobiert.

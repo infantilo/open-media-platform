@@ -896,6 +896,9 @@ Reiter System-Update unter „Verlauf" und in `.run/supervisor.log`.
 `docs/decisions.md` (2026-07-07, Toolchain-Installation) für die auf dieser
 Dev-Maschine verifizierte Konfiguration.
 
+**Eigene Programme gegen die API:** Die stabilen Routen beschreibt `docs/api/openapi.json` (aus dem Code erzeugt,
+Regeln in `docs/api/README.md`). Alle anderen Routen sind intern und können sich ändern.
+
 ## 9. Microservices im Überblick
 
 **Einordnung:** Kern des Projekts ist der Orchestrator. Die folgenden Nodes sind Referenzimplementierungen und austauschbar; vorgesehen ist, dass Funktionen auch von der Community oder von kommerziellen Herstellern kommen (eigener Node nach dem Node-Contract, §9.5, oder fremder NMOS/MXL-Container über einen Katalogeintrag). Mit einem Dienst eines kommerziellen Herstellers ist das noch nicht geprüft.

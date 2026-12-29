@@ -1,0 +1,2472 @@
+{
+ "components": {
+  "schemas": {
+   "asset.Asset": {
+    "properties": {
+     "createdAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "createdBy": {
+      "type": "string"
+     },
+     "currentVersionId": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "metadata": {
+      "$ref": "#/components/schemas/asset.Metadata"
+     },
+     "ownerOrgId": {
+      "type": "string"
+     },
+     "rowVersion": {
+      "type": "integer"
+     },
+     "status": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "updatedBy": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "asset.Metadata": {
+    "properties": {
+     "ai": {
+      "additionalProperties": {},
+      "type": "object"
+     },
+     "custom": {
+      "additionalProperties": {},
+      "type": "object"
+     },
+     "descriptive": {
+      "additionalProperties": {},
+      "type": "object"
+     },
+     "editorial": {
+      "additionalProperties": {},
+      "type": "object"
+     },
+     "system": {
+      "additionalProperties": {},
+      "type": "object"
+     },
+     "technical": {
+      "additionalProperties": {},
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "flowstate.Media": {
+    "properties": {
+     "losing": {
+      "type": "boolean"
+     },
+     "lost": {
+      "type": "integer"
+     },
+     "rate": {
+      "$ref": "#/components/schemas/flowstate.Rate"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "since": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     },
+     "witness": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "flowstate.Rate": {
+    "properties": {
+     "basis": {
+      "type": "string"
+     },
+     "effective": {
+      "type": "number"
+     },
+     "nominal": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "graph.Edge": {
+    "properties": {
+     "fromSender": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "media": {
+      "$ref": "#/components/schemas/flowstate.Media"
+     },
+     "state": {
+      "type": "string"
+     },
+     "toReceiver": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "graph.Graph": {
+    "properties": {
+     "edges": {
+      "items": {
+       "$ref": "#/components/schemas/graph.Edge"
+      },
+      "type": "array"
+     },
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/graph.Node"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "graph.Node": {
+    "properties": {
+     "health": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "inputs": {
+      "items": {
+       "$ref": "#/components/schemas/graph.Port"
+      },
+      "type": "array"
+     },
+     "instanceId": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "outputs": {
+      "items": {
+       "$ref": "#/components/schemas/graph.Port"
+      },
+      "type": "array"
+     },
+     "problems": {
+      "items": {
+       "$ref": "#/components/schemas/problems.Problem"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "graph.Port": {
+    "properties": {
+     "format": {
+      "type": "string"
+     },
+     "groupHint": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "transport": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.BridgeCaps": {
+    "properties": {
+     "aes67": {
+      "type": "boolean"
+     },
+     "fabrics": {
+      "type": "boolean"
+     },
+     "srt": {
+      "type": "boolean"
+     },
+     "st2110": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.ClockMetrics": {
+    "properties": {
+     "estErrorUs": {
+      "type": "integer"
+     },
+     "fix": {
+      "type": "string"
+     },
+     "maxErrorUs": {
+      "type": "integer"
+     },
+     "synced": {
+      "type": "boolean"
+     },
+     "taiOffsetS": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.GpuMetrics": {
+    "properties": {
+     "count": {
+      "type": "integer"
+     },
+     "index": {
+      "type": "integer"
+     },
+     "memTotalBytes": {
+      "type": "integer"
+     },
+     "memUsedBytes": {
+      "type": "integer"
+     },
+     "utilizationPercent": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.InstanceMetrics": {
+    "properties": {
+     "cpuPercent": {
+      "type": "number"
+     },
+     "gpuMemBytes": {
+      "type": "integer"
+     },
+     "gpuPercent": {
+      "type": "number"
+     },
+     "instanceId": {
+      "type": "string"
+     },
+     "outdated": {
+      "type": "boolean"
+     },
+     "rssBytes": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.Metrics": {
+    "properties": {
+     "bridges": {
+      "$ref": "#/components/schemas/hosts.BridgeCaps"
+     },
+     "clock": {
+      "$ref": "#/components/schemas/hosts.ClockMetrics"
+     },
+     "cpuPercent": {
+      "type": "number"
+     },
+     "fenceAfterSeconds": {
+      "type": "integer"
+     },
+     "goodbye": {
+      "type": "boolean"
+     },
+     "gpu": {
+      "$ref": "#/components/schemas/hosts.GpuMetrics"
+     },
+     "instances": {
+      "items": {
+       "$ref": "#/components/schemas/hosts.InstanceMetrics"
+      },
+      "type": "array"
+     },
+     "jobs": {
+      "$ref": "#/components/schemas/jobwire.Info"
+     },
+     "memTotalBytes": {
+      "type": "integer"
+     },
+     "memUsedBytes": {
+      "type": "integer"
+     },
+     "net": {
+      "$ref": "#/components/schemas/hosts.NetMetrics"
+     },
+     "nics": {
+      "items": {
+       "$ref": "#/components/schemas/hosts.NicMetrics"
+      },
+      "type": "array"
+     },
+     "ptpService": {
+      "$ref": "#/components/schemas/netstat.PTPService"
+     },
+     "receivedAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "runningInstanceIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "sensors": {
+      "$ref": "#/components/schemas/hosts.SensorMetrics"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.NetMetrics": {
+    "properties": {
+     "iface": {
+      "type": "string"
+     },
+     "linkMbps": {
+      "type": "number"
+     },
+     "rxBytesPerSec": {
+      "type": "number"
+     },
+     "txBytesPerSec": {
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.NicMetrics": {
+    "properties": {
+     "bypass": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "deviceId": {
+      "type": "string"
+     },
+     "driver": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "numa": {
+      "type": "integer"
+     },
+     "pci": {
+      "type": "string"
+     },
+     "ptpClock": {
+      "type": "integer"
+     },
+     "rdma": {
+      "type": "string"
+     },
+     "speedMbps": {
+      "type": "integer"
+     },
+     "up": {
+      "type": "boolean"
+     },
+     "vendor": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.SensorMetrics": {
+    "properties": {
+     "powerSource": {
+      "type": "string"
+     },
+     "powerW": {
+      "type": "number"
+     },
+     "tempC": {
+      "type": "number"
+     },
+     "temps": {
+      "items": {
+       "$ref": "#/components/schemas/hosts.SensorTemp"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "hosts.SensorTemp": {
+    "properties": {
+     "celsius": {
+      "type": "number"
+     },
+     "label": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.InfoResponse": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.createAssetRequest": {
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.createWorkflowRequest": {
+    "properties": {
+     "adoptRuntime": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/workflows.RoleRuntime"
+      },
+      "type": "object"
+     },
+     "definition": {
+      "$ref": "#/components/schemas/workflows.Definition"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.graphEdgeRequest": {
+    "properties": {
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.graphEdgeResponse": {
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.hostResponse": {
+    "properties": {
+     "capabilities": {},
+     "hostname": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "ioPortClaims": {
+      "items": {
+       "$ref": "#/components/schemas/ioports.Claim"
+      },
+      "type": "array"
+     },
+     "ioPorts": {
+      "items": {
+       "$ref": "#/components/schemas/ioports.Port"
+      },
+      "type": "array"
+     },
+     "label": {
+      "type": "string"
+     },
+     "maintenance": {
+      "$ref": "#/components/schemas/maintenance.Status"
+     },
+     "metrics": {
+      "$ref": "#/components/schemas/hosts.Metrics"
+     },
+     "registeredAt": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.loginRequest": {
+    "properties": {
+     "password": {
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.loginResponse": {
+    "properties": {
+     "expiresAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "token": {
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.okResponse": {
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.stopWorkflowRequest": {
+    "properties": {
+     "confirm": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "httpapi.updateWorkflowRequest": {
+    "properties": {
+     "definition": {
+      "$ref": "#/components/schemas/workflows.Definition"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ioports.Claim": {
+    "properties": {
+     "claimedAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "hostId": {
+      "type": "string"
+     },
+     "instanceId": {
+      "type": "string"
+     },
+     "portId": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "workflowId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ioports.Port": {
+    "properties": {
+     "cardType": {
+      "type": "string"
+     },
+     "direction": {
+      "type": "string"
+     },
+     "hostId": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "portId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "jobwire.Info": {
+    "properties": {
+     "allowNet": {
+      "type": "boolean"
+     },
+     "jobRoots": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "jobsRunning": {
+      "type": "integer"
+     },
+     "maxJobs": {
+      "type": "integer"
+     },
+     "tools": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/jobwire.ToolInfo"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "jobwire.ToolInfo": {
+    "properties": {
+     "decoders": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "encoders": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "hwaccels": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "sandbox": {
+      "type": "boolean"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "launcher.CatalogEntry": {
+    "properties": {
+     "anchor": {
+      "type": "boolean"
+     },
+     "command": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "dataDir": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "directory": {
+      "$ref": "#/components/schemas/launcher.DirectoryOrigin"
+     },
+     "env": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "expectedResources": {
+      "type": "string"
+     },
+     "extraPort": {
+      "type": "boolean"
+     },
+     "foreign": {
+      "type": "boolean"
+     },
+     "foreignState": {
+      "type": "boolean"
+     },
+     "gpu": {
+      "type": "string"
+     },
+     "hostBound": {
+      "type": "boolean"
+     },
+     "hostNetwork": {
+      "type": "boolean"
+     },
+     "i18n": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/launcher.CatalogText"
+      },
+      "type": "object"
+     },
+     "image": {
+      "type": "string"
+     },
+     "keepId": {
+      "type": "boolean"
+     },
+     "label": {
+      "type": "string"
+     },
+     "latency": {
+      "$ref": "#/components/schemas/launcher.CatalogLatency"
+     },
+     "license": {
+      "type": "string"
+     },
+     "mediaKind": {
+      "type": "string"
+     },
+     "mediaRead": {
+      "type": "boolean"
+     },
+     "mxlAccess": {
+      "type": "boolean"
+     },
+     "mxlMountPath": {
+      "type": "string"
+     },
+     "network": {
+      "$ref": "#/components/schemas/launcher.CatalogNetwork"
+     },
+     "origin": {
+      "type": "string"
+     },
+     "provides": {
+      "items": {
+       "$ref": "#/components/schemas/slots.Provision"
+      },
+      "type": "array"
+     },
+     "realtime": {
+      "$ref": "#/components/schemas/launcher.CatalogRealtime"
+     },
+     "runner": {
+      "type": "string"
+     },
+     "shellHost": {
+      "type": "boolean"
+     },
+     "softwareVersion": {
+      "type": "string"
+     },
+     "superseded": {
+      "type": "boolean"
+     },
+     "templateLibrary": {
+      "type": "boolean"
+     },
+     "type": {
+      "type": "string"
+     },
+     "vendor": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "launcher.CatalogLatency": {
+    "properties": {
+     "audio": {
+      "$ref": "#/components/schemas/launcher.LatencyRange"
+     },
+     "data": {
+      "$ref": "#/components/schemas/launcher.LatencyRange"
+     },
+     "delaysAudio": {
+      "type": "boolean"
+     },
+     "supportsDelayCompensation": {
+      "type": "boolean"
+     },
+     "video": {
+      "$ref": "#/components/schemas/launcher.LatencyRange"
+     }
+    },
+    "type": "object"
+   },
+   "launcher.CatalogNetwork": {
+    "properties": {
+     "bitsPerPixel": {
+      "type": "number"
+     },
+     "channels": {
+      "type": "integer"
+     },
+     "direction": {
+      "type": "string"
+     },
+     "estimated": {
+      "type": "boolean"
+     },
+     "fps": {
+      "type": "number"
+     },
+     "height": {
+      "type": "integer"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "mbps": {
+      "type": "number"
+     },
+     "overhead": {
+      "type": "number"
+     },
+     "sampleRate": {
+      "type": "integer"
+     },
+     "width": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "launcher.CatalogRealtime": {
+    "properties": {
+     "cpus": {
+      "type": "string"
+     },
+     "nice": {
+      "type": "integer"
+     },
+     "policy": {
+      "type": "string"
+     },
+     "priority": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "launcher.CatalogText": {
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "expectedResources": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "launcher.DirectoryOrigin": {
+    "properties": {
+     "imageId": {
+      "type": "string"
+     },
+     "imageRef": {
+      "type": "string"
+     },
+     "importedAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "importedBy": {
+      "type": "string"
+     },
+     "permissions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "source": {
+      "type": "string"
+     },
+     "sourceId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "launcher.Instance": {
+    "properties": {
+     "containerId": {
+      "type": "string"
+     },
+     "cpuPercent": {
+      "type": "number"
+     },
+     "crashMessage": {
+      "type": "string"
+     },
+     "crashed": {
+      "type": "boolean"
+     },
+     "extraEnv": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "gpuMemBytes": {
+      "type": "integer"
+     },
+     "gpuPercent": {
+      "type": "number"
+     },
+     "hostCpuPercent": {
+      "type": "number"
+     },
+     "hostId": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "nodeVersion": {
+      "type": "string"
+     },
+     "optionsApplied": {
+      "type": "string"
+     },
+     "origin": {
+      "type": "string"
+     },
+     "outdated": {
+      "type": "boolean"
+     },
+     "pid": {
+      "type": "integer"
+     },
+     "restartCount": {
+      "type": "integer"
+     },
+     "rssBytes": {
+      "type": "integer"
+     },
+     "stopPending": {
+      "type": "boolean"
+     },
+     "type": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "webHost": {
+      "type": "string"
+     },
+     "webPort": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "launcher.LatencyRange": {
+    "properties": {
+     "maxLatencyFrames": {
+      "type": "integer"
+     },
+     "minLatencyFrames": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "maintenance.Item": {
+    "properties": {
+     "instanceId": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "workflowId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "maintenance.Status": {
+    "properties": {
+     "failed": {
+      "items": {
+       "$ref": "#/components/schemas/maintenance.Item"
+      },
+      "type": "array"
+     },
+     "moved": {
+      "type": "integer"
+     },
+     "remaining": {
+      "items": {
+       "$ref": "#/components/schemas/maintenance.Item"
+      },
+      "type": "array"
+     },
+     "since": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     },
+     "total": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "netstat.PTPService": {
+    "properties": {
+     "domain": {
+      "type": "integer"
+     },
+     "error": {
+      "type": "string"
+     },
+     "gmid": {
+      "type": "string"
+     },
+     "meanPathDelayNs": {
+      "type": "number"
+     },
+     "offsetNs": {
+      "type": "number"
+     },
+     "portStates": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "synced": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "problems.Problem": {
+    "properties": {
+     "message": {
+      "type": "string"
+     },
+     "port": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "registry.BuildInfo": {
+    "properties": {
+     "builtAt": {
+      "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     },
+     "contract": {
+      "type": "integer"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "registry.DeviceView": {
+    "properties": {
+     "connection_apis": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "registry.NodeView": {
+    "properties": {
+     "api_base_url": {
+      "type": "string"
+     },
+     "build": {
+      "$ref": "#/components/schemas/registry.BuildInfo"
+     },
+     "devices": {
+      "items": {
+       "$ref": "#/components/schemas/registry.DeviceView"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "string"
+     },
+     "instance_id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "online": {
+      "type": "boolean"
+     },
+     "receivers": {
+      "items": {
+       "$ref": "#/components/schemas/registry.ReceiverView"
+      },
+      "type": "array"
+     },
+     "senders": {
+      "items": {
+       "$ref": "#/components/schemas/registry.SenderView"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "registry.ReceiverView": {
+    "properties": {
+     "accepted_media_types": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "discovered_tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "format": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "port_index": {
+      "type": "integer"
+     },
+     "port_role": {
+      "type": "string"
+     },
+     "transport": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "registry.SenderView": {
+    "properties": {
+     "channel_count": {
+      "type": "integer"
+     },
+     "device_id": {
+      "type": "string"
+     },
+     "discovered_tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "flow_id": {
+      "type": "string"
+     },
+     "format": {
+      "type": "string"
+     },
+     "group_hint": {
+      "type": "string"
+     },
+     "height": {
+      "type": "integer"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "media_type": {
+      "type": "string"
+     },
+     "port_index": {
+      "type": "integer"
+     },
+     "port_role": {
+      "type": "string"
+     },
+     "rate_den": {
+      "type": "integer"
+     },
+     "rate_num": {
+      "type": "integer"
+     },
+     "sample_rate": {
+      "type": "integer"
+     },
+     "transport": {
+      "type": "string"
+     },
+     "width": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "slots.Binding": {
+    "properties": {
+     "inline": {
+      "type": "boolean"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "slots.Field": {
+    "properties": {
+     "default": {},
+     "enum": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "format": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "label": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "maximum": {
+      "type": "number"
+     },
+     "minimum": {
+      "type": "number"
+     },
+     "secret": {
+      "type": "boolean"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "slots.Home": {
+    "properties": {
+     "order": {
+      "type": "integer"
+     },
+     "section": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "slots.PortDef": {
+    "properties": {
+     "dir": {
+      "type": "string"
+     },
+     "format": {
+      "type": "string"
+     },
+     "multi": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "slots.ProfileDef": {
+    "properties": {
+     "required": {
+      "type": "boolean"
+     },
+     "version": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "slots.Provider": {
+    "properties": {
+     "builtin": {
+      "type": "boolean"
+     },
+     "conformance": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "profiles": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "running": {
+      "type": "boolean"
+     },
+     "slot": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "slots.Provision": {
+    "properties": {
+     "media": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "profiles": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "slots.Result": {
+    "properties": {
+     "slots": {
+      "items": {
+       "$ref": "#/components/schemas/slots.SlotView"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "slots.SlotView": {
+    "properties": {
+     "binding": {
+      "$ref": "#/components/schemas/slots.Binding"
+     },
+     "defaultNode": {
+      "type": "string"
+     },
+     "home": {
+      "$ref": "#/components/schemas/slots.Home"
+     },
+     "icon": {
+      "type": "string"
+     },
+     "inline": {
+      "type": "boolean"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "label": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "noTile": {
+      "type": "boolean"
+     },
+     "ports": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/slots.PortDef"
+      },
+      "type": "object"
+     },
+     "profiles": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/slots.ProfileDef"
+      },
+      "type": "object"
+     },
+     "providers": {
+      "items": {
+       "$ref": "#/components/schemas/slots.Provider"
+      },
+      "type": "array"
+     },
+     "settings": {
+      "items": {
+       "$ref": "#/components/schemas/slots.Field"
+      },
+      "type": "array"
+     },
+     "tileNeeds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": {
+      "type": "string"
+     },
+     "warnings": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "version.Info": {
+    "properties": {
+     "builtAt": {
+      "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     },
+     "release": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.Connection": {
+    "properties": {
+     "fromRole": {
+      "type": "string"
+     },
+     "fromSender": {
+      "type": "string"
+     },
+     "toReceiver": {
+      "type": "string"
+     },
+     "toRole": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.Definition": {
+    "properties": {
+     "category": {
+      "type": "string"
+     },
+     "connections": {
+      "items": {
+       "$ref": "#/components/schemas/workflows.Connection"
+      },
+      "type": "array"
+     },
+     "description": {
+      "type": "string"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/workflows.RoleGroup"
+      },
+      "type": "array"
+     },
+     "interface": {
+      "$ref": "#/components/schemas/workflows.Interface"
+     },
+     "revision": {
+      "type": "integer"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/workflows.Role"
+      },
+      "type": "array"
+     },
+     "schedules": {
+      "items": {
+       "$ref": "#/components/schemas/workflows.Schedule"
+      },
+      "type": "array"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/workflows.Settings"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.IOPortRequirement": {
+    "properties": {
+     "cardType": {
+      "type": "string"
+     },
+     "direction": {
+      "type": "string"
+     },
+     "ports": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.Interface": {
+    "properties": {
+     "inputs": {
+      "items": {
+       "$ref": "#/components/schemas/workflows.InterfacePort"
+      },
+      "type": "array"
+     },
+     "outputs": {
+      "items": {
+       "$ref": "#/components/schemas/workflows.InterfacePort"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.InterfaceFeed": {
+    "properties": {
+     "output": {
+      "type": "string"
+     },
+     "workflowId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.InterfaceMember": {
+    "properties": {
+     "port": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.InterfacePort": {
+    "properties": {
+     "feed": {
+      "$ref": "#/components/schemas/workflows.InterfaceFeed"
+     },
+     "label": {
+      "type": "string"
+     },
+     "members": {
+      "items": {
+       "$ref": "#/components/schemas/workflows.InterfaceMember"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "return": {
+      "$ref": "#/components/schemas/workflows.ReturnSpec"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.ReturnSpec": {
+    "properties": {
+     "auxId": {
+      "type": "string"
+     },
+     "clean": {
+      "type": "boolean"
+     },
+     "commentChannel": {
+      "type": "string"
+     },
+     "mixerRole": {
+      "type": "string"
+     },
+     "stations": {
+      "items": {},
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.Role": {
+    "properties": {
+     "affinityGroup": {
+      "type": "string"
+     },
+     "configHash": {
+      "type": "string"
+     },
+     "domain": {
+      "type": "string"
+     },
+     "env": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "format": {
+      "type": "string"
+     },
+     "hostId": {
+      "type": "string"
+     },
+     "mixerLevels": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "nodeType": {
+      "type": "string"
+     },
+     "placement": {
+      "$ref": "#/components/schemas/workflows.RolePlacementPolicy"
+     },
+     "redundancyGroup": {
+      "type": "string"
+     },
+     "requiredIoPort": {
+      "$ref": "#/components/schemas/workflows.IOPortRequirement"
+     },
+     "standbyFor": {
+      "type": "string"
+     },
+     "standbyLive": {
+      "type": "boolean"
+     },
+     "targetDomain": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.RoleGroup": {
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "parent": {
+      "type": "string"
+     },
+     "roles": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.RolePlacementPolicy": {
+    "properties": {
+     "confirmWindowSeconds": {
+      "type": "integer"
+     },
+     "escalation": {
+      "type": "string"
+     },
+     "onHostFailure": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.RoleRuntime": {
+    "properties": {
+     "hostId": {
+      "type": "string"
+     },
+     "instanceId": {
+      "type": "string"
+     },
+     "migratedFrom": {
+      "$ref": "#/components/schemas/workflows.RuntimeRef"
+     },
+     "migratingTo": {
+      "type": "string"
+     },
+     "migrationAt": {},
+     "migrationBy": {
+      "type": "string"
+     },
+     "migrationNonce": {
+      "type": "string"
+     },
+     "nodeId": {
+      "type": "string"
+     },
+     "seedRole": {
+      "type": "string"
+     },
+     "standbyActive": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.RuntimeRef": {
+    "properties": {
+     "hostId": {
+      "type": "string"
+     },
+     "instanceId": {
+      "type": "string"
+     },
+     "nodeId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.Schedule": {
+    "properties": {
+     "action": {
+      "type": "string"
+     },
+     "at": {},
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "lastFiredAt": {},
+     "timeOfDay": {
+      "type": "string"
+     },
+     "weekday": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.Settings": {
+    "properties": {
+     "confirmStop": {
+      "type": "boolean"
+     },
+     "domain": {
+      "type": "string"
+     },
+     "domainLimitMB": {
+      "type": "integer"
+     },
+     "isolated": {
+      "type": "boolean"
+     },
+     "programFormat": {
+      "type": "string"
+     },
+     "syncDelayFixed": {
+      "type": "boolean"
+     },
+     "syncDelayMs": {
+      "type": "integer"
+     },
+     "syncOutputMs": {
+      "type": "integer"
+     },
+     "targetLatencyFrames": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "workflows.Workflow": {
+    "properties": {
+     "createdAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "definition": {
+      "$ref": "#/components/schemas/workflows.Definition"
+     },
+     "error": {
+      "type": "string"
+     },
+     "folder": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "importNotes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "missingRoles": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "name": {
+      "type": "string"
+     },
+     "ownDomain": {
+      "type": "string"
+     },
+     "ownerOrgId": {
+      "type": "string"
+     },
+     "runtime": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/workflows.RoleRuntime"
+      },
+      "type": "object"
+     },
+     "status": {
+      "type": "string"
+     },
+     "syncWarnings": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "updatedAt": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "bearer": {
+    "scheme": "bearer",
+    "type": "http"
+   }
+  }
+ },
+ "info": {
+  "title": "OpenMediaPlatform (stabile Routen)",
+  "version": "1"
+ },
+ "openapi": "3.0.3",
+ "paths": {
+  "/api/v1/assets": {
+   "get": {
+    "operationId": "listAssets",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/asset.Asset"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Material"
+   },
+   "post": {
+    "operationId": "createAsset",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/httpapi.createAssetRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/asset.Asset"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Material anlegen"
+   }
+  },
+  "/api/v1/assets/{id}": {
+   "get": {
+    "operationId": "getAsset",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/asset.Asset"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Ein Material"
+   }
+  },
+  "/api/v1/auth/login": {
+   "post": {
+    "operationId": "login",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/httpapi.loginRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/httpapi.loginResponse"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "security": [],
+    "summary": "Anmelden"
+   }
+  },
+  "/api/v1/catalog": {
+   "get": {
+    "operationId": "listCatalog",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/launcher.CatalogEntry"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Node-Typen"
+   }
+  },
+  "/api/v1/events": {
+   "get": {
+    "operationId": "streamEvents",
+    "responses": {
+     "200": {
+      "content": {
+       "text/event-stream": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Ereignisse als Server-Sent Events"
+   }
+  },
+  "/api/v1/graph": {
+   "get": {
+    "operationId": "getGraph",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/graph.Graph"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Nodes und Verbindungen"
+   }
+  },
+  "/api/v1/graph/edges": {
+   "post": {
+    "operationId": "connect",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/httpapi.graphEdgeRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/httpapi.graphEdgeResponse"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Sender mit Empfänger verbinden"
+   }
+  },
+  "/api/v1/hosts": {
+   "get": {
+    "operationId": "listHosts",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/httpapi.hostResponse"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Hosts"
+   }
+  },
+  "/api/v1/info": {
+   "get": {
+    "operationId": "getInfo",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/httpapi.InfoResponse"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "security": [],
+    "summary": "Name und Version"
+   }
+  },
+  "/api/v1/instances": {
+   "get": {
+    "operationId": "listInstances",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/launcher.Instance"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Instanzen"
+   }
+  },
+  "/api/v1/nodes": {
+   "get": {
+    "operationId": "listNodes",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/registry.NodeView"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Registrierte Nodes"
+   }
+  },
+  "/api/v1/slots": {
+   "get": {
+    "operationId": "listSlots",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/slots.Result"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Austauschbare Plätze"
+   }
+  },
+  "/api/v1/version": {
+   "get": {
+    "operationId": "getVersion",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/version.Info"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "security": [],
+    "summary": "Build des Orchestrators"
+   }
+  },
+  "/api/v1/workflows": {
+   "get": {
+    "operationId": "listWorkflows",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/workflows.Workflow"
+         },
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Workflows"
+   },
+   "post": {
+    "operationId": "createWorkflow",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/httpapi.createWorkflowRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/workflows.Workflow"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Workflow anlegen"
+   }
+  },
+  "/api/v1/workflows/{id}": {
+   "delete": {
+    "operationId": "deleteWorkflow",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/httpapi.okResponse"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Workflow löschen"
+   },
+   "get": {
+    "operationId": "getWorkflow",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/workflows.Workflow"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Ein Workflow"
+   },
+   "put": {
+    "operationId": "updateWorkflow",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/httpapi.updateWorkflowRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/workflows.Workflow"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Workflow ändern"
+   }
+  },
+  "/api/v1/workflows/{id}/start": {
+   "post": {
+    "operationId": "startWorkflow",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/workflows.Workflow"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Starten"
+   }
+  },
+  "/api/v1/workflows/{id}/stop": {
+   "post": {
+    "operationId": "stopWorkflow",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/httpapi.stopWorkflowRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/workflows.Workflow"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Stoppen"
+   }
+  }
+ },
+ "security": [
+  {
+   "bearer": []
+  }
+ ]
+}
