@@ -879,6 +879,14 @@ System update tab under "History" and in `.run/supervisor.log`.
 `docs/decisions.md` (2026-07-07, toolchain installation) for the configuration
 verified on this dev machine.
 
+**Local instances through the host agent (optional):** by default the orchestrator starts local nodes itself and a
+restart of the orchestrator ends them. With a host agent on the same machine: create a token (Hosts → add host), run
+`./install.sh --host-agent-service --orchestrator 127.0.0.1 --label local --token <TOKEN>`, restart the orchestrator
+with `OMP_LOCAL_AGENT_HOST=local` (label or host id). The instances still count as local. Running ones stay as they are
+until their workflow is stopped and started again. Restarting the **agent service** ends the nodes; do not set
+`OMP_HOST_AGENT_FENCE_AFTER` for it; node versions chosen in version management do not apply to these starts. In a
+cluster set the same value on all members.
+
 **Operations and reconciliation:** start, stop, pause, move and role restart are recorded per workflow; the card shows
 the current step or the cause of a failure (`GET /api/v1/workflows/{id}/operations`). At most one runs per workflow; a
 stop supersedes move and restart. If a role has no instance for 60 s the alarm `role-missing` is raised. “Restart a

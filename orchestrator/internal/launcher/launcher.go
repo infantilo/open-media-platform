@@ -164,6 +164,9 @@ type Instance struct {
 	// (auf demselben Host wie der Orchestrator) gestartete Instanzen,
 	// das vor D6 Teil 2 einzig existierende Verhalten.
 	HostID string `json:"hostId,omitempty"`
+	// Delegate (Kap. 157): Host-Agent auf dem Orchestrator-Rechner, der diese lokale Instanz ausführt. HostID bleibt
+	// leer — für Platzierung, MXL und Rechte ist sie lokal; nur Start, Stopp und Überwachung gehen über den Agenten.
+	Delegate string `json:"delegate,omitempty"`
 	// Crashed ist gesetzt, wenn der Subprozess beendet wurde, ohne dass
 	// Stop() ihn dazu gebracht hat (z. B. Pipeline-Init-Fehler). Anders
 	// als ein per Stop() beendeter Prozess bleibt die Instanz dafür in
@@ -417,6 +420,40 @@ func (l *Launcher) SetNodeTokenScope(hostToken func(hostID string) string, peerT
 
 // nodeTokenFor ist das Node-API-Token, das eine Instanz auf hostID bekommt. Ohne l.mu aufrufen oder halten —
 // die Felder ändern sich nach dem Start nicht (s. SetNodeTokenScope).
+// ExecHost ist der Host, dessen Agent die Instanz ausführt ("" = der Orchestrator selbst).
+func (i Instance) ExecHost() string {
+	if i.Delegate != "" {
+		return i.Delegate
+	}
+	return i.HostID
+}
+
+// SetLocalAgent (Kap. 157): lokale Starts übernimmt der Host-Agent auf diesem Rechner. resolve liefert dessen Host-ID;
+// ein Fehler verhindert den Start, statt still selbst zu starten. nil = wie bisher.
+func (l *Launcher) SetLocalAgent(resolve func() (string, error)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.localAgent = resolve
+}
+
+func (l *Launcher) localAgentID() (string, error) {
+	l.mu.Lock()
+	resolve := l.localAgent
+	l.mu.Unlock()
+	if resolve == nil {
+		return "", nil
+	}
+	return resolve()
+}
+
+// route: an welchen Host geht ein Start für hostID?
+func (l *Launcher) route(hostID string) (string, error) {
+	if hostID != "" {
+		return hostID, nil
+	}
+	return l.localAgentID()
+}
+
 func (l *Launcher) nodeTokenFor(hostID string) string {
 	if l.hostToken != nil {
 		return l.hostToken(hostID)
@@ -433,6 +470,8 @@ func (l *Launcher) SetNodeAPIToken(token string) {
 }
 
 type Launcher struct {
+	localAgent func() (string, error) // Kap. 157, s. SetLocalAgent
+
 	// secretKey: Schlüssel der Launch-Secrets (secret.go); nach dem Start unverändert.
 	secretKey []byte
 
@@ -1106,7 +1145,7 @@ func (l *Launcher) ForeignLocals() []Instance {
 	defer l.mu.Unlock()
 	var out []Instance
 	for _, inst := range saved {
-		if _, here := l.instances[inst.ID]; here || inst.HostID != "" || inst.Origin == "" || inst.Origin == l.orchestratorURL {
+		if _, here := l.instances[inst.ID]; here || inst.ExecHost() != "" || inst.Origin == "" || inst.Origin == l.orchestratorURL {
 			continue
 		}
 		out = append(out, inst)
@@ -1172,7 +1211,7 @@ func (l *Launcher) sampleLocalResources() {
 
 	active := make(map[string]bool, len(l.instances))
 	for id, inst := range l.instances {
-		if inst.HostID != "" {
+		if inst.ExecHost() != "" {
 			continue
 		}
 		active[id] = true
@@ -1278,6 +1317,10 @@ func (l *Launcher) Start(nodeType, version, hostID string, extraEnv map[string]s
 // ersetzt dieses Label 1:1 (wird u. a. zu OMP_LABEL und damit zum NMOS-
 // Sender-Label, s. omp-node-sdk::node::start).
 func (l *Launcher) StartLabeled(nodeType, version, hostID, customLabel string, extraEnv map[string]string) (Instance, error) {
+	hostID, err := l.route(hostID)
+	if err != nil {
+		return Instance{}, err
+	}
 	if hostID != "" {
 		return l.startRemote(nodeType, version, hostID, customLabel, extraEnv, "")
 	}
@@ -1316,6 +1359,10 @@ func (l *Launcher) StartWithOptions(nodeType, version, hostID, customLabel strin
 			clean[k] = val
 		}
 	}
+	hostID, err := l.route(hostID) // nach der Optionsprüfung: ein lokaler Start prüft Pfade gegen diesen Rechner
+	if err != nil {
+		return Instance{}, err
+	}
 	var storedID string
 	pre := func(id string) {
 		storedID = id
@@ -1326,7 +1373,6 @@ func (l *Launcher) StartWithOptions(nodeType, version, hostID, customLabel strin
 		}
 	}
 	var inst Instance
-	var err error
 	if hostID != "" {
 		inst, err = l.startRemotePre(nodeType, version, hostID, customLabel, extraEnv, "", pre)
 	} else {
@@ -1507,6 +1553,10 @@ func (l *Launcher) withOptions(nodeType, instanceID, valuesFrom string, extraEnv
 // StartInheriting startet wie StartLabeled, übernimmt aber die Instanz-Optionen der
 // Instanz `optionsFrom` (Neustart mit neuer ID: die Einstellungen sollen von Anfang an gelten).
 func (l *Launcher) StartInheriting(nodeType, version, hostID, customLabel string, extraEnv map[string]string, optionsFrom string) (Instance, error) {
+	hostID, err := l.route(hostID)
+	if err != nil {
+		return Instance{}, err
+	}
 	if hostID != "" {
 		return l.startRemote(nodeType, version, hostID, customLabel, extraEnv, optionsFrom)
 	}
@@ -1521,6 +1571,10 @@ const PinInstalled = "@installed"
 // Rollback eines gescheiterten Rollouts (zurück auf den Stand der alten Instanz). Remote-Hosts
 // beziehen ihre Binaries über den Host-Agent — dort gilt der Pin nicht.
 func (l *Launcher) StartPinned(nodeType, version, hostID, customLabel string, extraEnv map[string]string, optionsFrom, pin string) (Instance, error) {
+	hostID, err := l.route(hostID)
+	if err != nil {
+		return Instance{}, err
+	}
 	if hostID != "" {
 		return l.startRemote(nodeType, version, hostID, customLabel, extraEnv, optionsFrom)
 	}
@@ -2295,6 +2349,11 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 		}
 	}
 
+	// Kap. 157: läuft die Instanz über den Agenten dieses Rechners, wird sie als lokal geführt.
+	recorded, delegate := hostID, ""
+	if agent, err := l.localAgentID(); err == nil && agent != "" && agent == hostID {
+		recorded, delegate = "", hostID
+	}
 	id, err := newInstanceID()
 	if err != nil {
 		return Instance{}, fmt.Errorf("launcher: generate instance id: %w", err)
@@ -2306,7 +2365,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 	reserver := l.startReserver
 	l.mu.Unlock()
 	if reserver != nil {
-		reserver.Reserve(hostID, nodeType, id)
+		reserver.Reserve(recorded, nodeType, id)
 	}
 	// Bei jedem Fehler ist die Vormerkung hinfällig.
 	started := false
@@ -2336,7 +2395,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 		l.remoteBusy = map[string]bool{}
 	}
 	l.remoteBusy[id] = true
-	l.instances[id] = Instance{ID: id, Type: nodeType, Version: version, Label: label, HostID: hostID, ExtraEnv: extraEnv, LaunchSecret: launchSecret}
+	l.instances[id] = Instance{ID: id, Type: nodeType, Version: version, Label: label, HostID: recorded, Delegate: delegate, ExtraEnv: extraEnv, LaunchSecret: launchSecret}
 	if err := l.persistInstanceLocked(id); err != nil {
 		slog.Warn("launcher: failed to persist instance state", "error", err)
 	}
@@ -2367,7 +2426,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 		ExtraEnv:     extraEnv,
 		Options:      l.remoteOptions(nodeType, id, optionsFrom, extraEnv),
 		LaunchSecret: launchSecret,
-		NodeAPIToken: l.nodeTokenFor(hostID), NodePeerToken: l.peerToken,
+		NodeAPIToken: l.nodeTokenFor(recorded), NodePeerToken: l.peerToken,
 		ServiceToken: l.serviceToken,
 	})
 	// Zeitüberschreitung heißt nicht „nicht gestartet“: der Agent kann noch arbeiten (Container laden, ausgelasteter
@@ -2390,7 +2449,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 	}
 
 	started = true
-	inst := Instance{OptionsApplied: l.appliedFor(id), ID: id, Type: nodeType, Version: version, Label: label, PID: resp.PID, HostID: hostID, ExtraEnv: extraEnv, LaunchSecret: launchSecret}
+	inst := Instance{OptionsApplied: l.appliedFor(id), ID: id, Type: nodeType, Version: version, Label: label, PID: resp.PID, HostID: recorded, Delegate: delegate, ExtraEnv: extraEnv, LaunchSecret: launchSecret}
 	if !unanswered {
 		l.applyRemoteWeb(&inst, resp)
 	}
@@ -2528,7 +2587,7 @@ func (l *Launcher) HandleRemoteExit(hostID string, payload []byte) {
 		// Im Cluster kann ein anderes Mitglied die Instanz gestartet haben (geteilte Tabelle).
 		current, tracked = l.adoptRemoteFromStore(ev.InstanceID)
 	}
-	if !tracked || current.HostID != hostID || current.StopPending {
+	if !tracked || current.ExecHost() != hostID || current.StopPending {
 		// Unbekannte/fremde Instanz — z. B. ein bereits per Stop()
 		// entfernter Eintrag, dessen Exit-Event nach der lokalen
 		// Buchführung ankam (Race zwischen Stop() und Prozessende,
@@ -2731,7 +2790,7 @@ func (l *Launcher) Stop(id string) error {
 		return ErrUnknownInstance
 	}
 
-	if inst.HostID == "" {
+	if inst.ExecHost() == "" {
 		l.forget(id)
 		return l.stopLocal(inst)
 	}
@@ -2761,7 +2820,7 @@ func (l *Launcher) Stop(id string) error {
 		}
 	}
 	l.mu.Unlock()
-	slog.Warn("launcher: remote stop failed, keeping the instance as stop-pending", "id", id, "host_id", inst.HostID, "error", err)
+	slog.Warn("launcher: remote stop failed, keeping the instance as stop-pending", "id", id, "host_id", inst.ExecHost(), "error", err)
 	return fmt.Errorf("%w: %v", ErrStopDeferred, err)
 }
 
@@ -2791,10 +2850,10 @@ func (l *Launcher) Discard(id string) error {
 	if !ok {
 		return ErrUnknownInstance
 	}
-	if inst.HostID == "" || !inst.StopPending {
+	if inst.ExecHost() == "" || !inst.StopPending {
 		return ErrNotStopPending
 	}
-	slog.Warn("launcher: stop-pending instance discarded without confirmation from its host", "id", id, "host_id", inst.HostID, "type", inst.Type, "label", inst.Label)
+	slog.Warn("launcher: stop-pending instance discarded without confirmation from its host", "id", id, "host_id", inst.ExecHost(), "type", inst.Type, "label", inst.Label)
 	l.forget(id)
 	return nil
 }
@@ -2809,7 +2868,7 @@ func (l *Launcher) RetryPendingStops(hostID string) []string {
 	var pending []Instance
 	l.mu.Lock()
 	for id, inst := range l.instances {
-		if inst.HostID == hostID && inst.StopPending && !l.remoteBusy[id] {
+		if inst.ExecHost() == hostID && inst.StopPending && !l.remoteBusy[id] {
 			if l.remoteBusy == nil {
 				l.remoteBusy = map[string]bool{}
 			}
@@ -2828,7 +2887,7 @@ func (l *Launcher) RetryPendingStops(hostID string) []string {
 				return // nächster Versuch mit der nächsten Meldung des Hosts
 			}
 			l.forget(inst.ID)
-			slog.Info("launcher: deferred stop completed", "id", inst.ID, "host_id", inst.HostID)
+			slog.Info("launcher: deferred stop completed", "id", inst.ID, "host_id", inst.ExecHost())
 		})
 	}
 	return ids
@@ -2843,7 +2902,7 @@ func (l *Launcher) adoptRemoteFromStore(id string) (Instance, bool) {
 		return Instance{}, false
 	}
 	for _, inst := range saved {
-		if inst.ID != id || inst.HostID == "" {
+		if inst.ID != id || inst.ExecHost() == "" {
 			continue
 		}
 		l.mu.Lock()
@@ -2894,7 +2953,7 @@ func (l *Launcher) SyncRemoteFromStore() {
 		pending[inst.ID] = true
 	}
 	for id, inst := range byID {
-		if inst.HostID == "" || pending[id] || l.remoteBusy[id] {
+		if inst.ExecHost() == "" || pending[id] || l.remoteBusy[id] {
 			continue
 		}
 		l.seenInStore[id] = true
@@ -2910,7 +2969,7 @@ func (l *Launcher) SyncRemoteFromStore() {
 		}
 	}
 	for id, inst := range l.instances {
-		if inst.HostID == "" || l.remoteBusy[id] {
+		if inst.ExecHost() == "" || l.remoteBusy[id] {
 			continue
 		}
 		if _, ok := byID[id]; ok {
@@ -2976,12 +3035,12 @@ func (l *Launcher) stopRemote(inst Instance) error {
 	if l.nc == nil {
 		return ErrRemoteUnavailable
 	}
-	resp, err := l.sendCommandT(inst.HostID, remoteCommand{Action: "stop", InstanceID: inst.ID}, remoteStopTimeout)
+	resp, err := l.sendCommandT(inst.ExecHost(), remoteCommand{Action: "stop", InstanceID: inst.ID}, remoteStopTimeout)
 	if err != nil {
-		return fmt.Errorf("launcher: remote stop on host %s: %w", inst.HostID, err)
+		return fmt.Errorf("launcher: remote stop on host %s: %w", inst.ExecHost(), err)
 	}
 	if !resp.OK {
-		return fmt.Errorf("launcher: remote stop on host %s failed: %s", inst.HostID, resp.Error)
+		return fmt.Errorf("launcher: remote stop on host %s failed: %s", inst.ExecHost(), resp.Error)
 	}
 	return nil
 }
@@ -3012,13 +3071,13 @@ func (l *Launcher) loadState() {
 	for _, inst := range saved {
 		l.seenInStore[inst.ID] = true
 		// Vorgemerkter Stop einer entfernten Instanz: weiter führen (RetryPendingStops), nie wiederherstellen.
-		if inst.HostID != "" && inst.StopPending {
+		if inst.ExecHost() != "" && inst.StopPending {
 			l.instances[inst.ID] = inst
 			continue
 		}
 		// Abgestürzte entfernte Instanz: ihr Prozess ist hier nie sichtbar. Sie bleibt (rot) geführt, statt dass ein
 		// Neustart des Orchestrators sie aus der gemeinsamen Tabelle löscht.
-		if inst.HostID != "" && inst.Crashed {
+		if inst.ExecHost() != "" && inst.Crashed {
 			l.instances[inst.ID] = inst
 			continue
 		}
@@ -3032,7 +3091,7 @@ func (l *Launcher) loadState() {
 		}
 		if alive {
 			l.instances[inst.ID] = inst
-			if inst.HostID == "" && !inst.Crashed {
+			if inst.ExecHost() == "" && !inst.Crashed {
 				l.adoptedAtLoad = append(l.adoptedAtLoad, inst.ID)
 			}
 			continue
@@ -3046,7 +3105,7 @@ func (l *Launcher) loadState() {
 		}
 		// Lokale Zeile mit Herkunft: sie kann einem Cluster-Partner auf einem anderen Rechner gehören, dessen
 		// Prozess/Container hier gar nicht sichtbar ist. Erst RestoreLocal kennt die eigene Adresse und entscheidet.
-		if inst.HostID == "" && inst.Origin != "" {
+		if inst.ExecHost() == "" && inst.Origin != "" {
 			l.deadAtLoad = append(l.deadAtLoad, inst)
 			continue
 		}
@@ -3303,7 +3362,7 @@ func (l *Launcher) RestoreLocal() {
 
 	var rest []Instance
 	for _, inst := range pending {
-		if inst.HostID != "" {
+		if inst.ExecHost() != "" {
 			rest = append(rest, inst)
 			continue
 		}
@@ -3412,7 +3471,7 @@ func (l *Launcher) RestoreRemote() {
 	l.pendingRestore = nil
 	l.mu.Unlock()
 	for _, inst := range pending {
-		if inst.HostID == "" {
+		if inst.ExecHost() == "" {
 			continue
 		}
 		inst := inst
@@ -3432,11 +3491,11 @@ func (l *Launcher) restoreRemoteOne(inst Instance) {
 	// nicht wieder auferstehen (Review 2026-12-23 F8).
 	row, found, readOK := l.persisted(inst.ID)
 	if readOK && !found {
-		slog.Info("launcher: skip restore, instance was removed meanwhile", "id", inst.ID, "host_id", inst.HostID)
+		slog.Info("launcher: skip restore, instance was removed meanwhile", "id", inst.ID, "host_id", inst.ExecHost())
 		return
 	}
 	if found && (row.StopPending || row.Crashed) {
-		slog.Info("launcher: skip restore, instance is marked stopped or crashed", "id", inst.ID, "host_id", inst.HostID)
+		slog.Info("launcher: skip restore, instance is marked stopped or crashed", "id", inst.ID, "host_id", inst.ExecHost())
 		l.mu.Lock()
 		l.instances[inst.ID] = row
 		l.mu.Unlock()
@@ -3468,10 +3527,10 @@ func (l *Launcher) restoreRemoteOne(inst Instance) {
 			l.mu.Lock()
 			delete(l.instances, inst.ID)
 			l.mu.Unlock()
-			slog.Info("launcher: abort restore, instance was removed meanwhile", "id", inst.ID, "host_id", inst.HostID)
+			slog.Info("launcher: abort restore, instance was removed meanwhile", "id", inst.ID, "host_id", inst.ExecHost())
 			return
 		}
-		resp, err := l.sendCommand(inst.HostID, remoteCommand{
+		resp, err := l.sendCommand(inst.ExecHost(), remoteCommand{
 			Action: "start", Type: inst.Type, Version: inst.Version, InstanceID: inst.ID, Label: inst.Label,
 			ExtraEnv: inst.ExtraEnv, Options: l.remoteOptions(inst.Type, inst.ID, "", inst.ExtraEnv),
 			LaunchSecret: secret, NodeAPIToken: l.nodeTokenFor(inst.HostID), NodePeerToken: l.peerToken, ServiceToken: l.serviceToken,
@@ -3485,7 +3544,7 @@ func (l *Launcher) restoreRemoteOne(inst Instance) {
 			l.instances[inst.ID] = inst
 			_ = l.persistInstanceLocked(inst.ID)
 			l.mu.Unlock()
-			slog.Info("launcher: restored remote instance", "id", inst.ID, "type", inst.Type, "host_id", inst.HostID)
+			slog.Info("launcher: restored remote instance", "id", inst.ID, "type", inst.Type, "host_id", inst.ExecHost())
 			l.mu.Lock()
 			hook := l.remoteRestored
 			l.mu.Unlock()
@@ -3573,7 +3632,7 @@ func (l *Launcher) ReconcileRemote(hostID string, running []string) []string {
 		l.remoteMissing = map[string]int{}
 	}
 	for id, inst := range l.instances {
-		if inst.HostID != hostID {
+		if inst.ExecHost() != hostID {
 			continue
 		}
 		if present[id] {
@@ -3651,16 +3710,16 @@ func (l *Launcher) Kick(id string) error {
 	if inst.Crashed || inst.StopPending {
 		return ErrNotRunning
 	}
-	if inst.HostID != "" {
+	if inst.ExecHost() != "" {
 		if l.nc == nil {
 			return ErrRemoteUnavailable
 		}
-		resp, err := l.sendCommand(inst.HostID, remoteCommand{Action: "kill", InstanceID: id})
+		resp, err := l.sendCommand(inst.ExecHost(), remoteCommand{Action: "kill", InstanceID: id})
 		if err != nil {
-			return fmt.Errorf("launcher: remote kill on host %s: %w", inst.HostID, err)
+			return fmt.Errorf("launcher: remote kill on host %s: %w", inst.ExecHost(), err)
 		}
 		if !resp.OK {
-			return fmt.Errorf("launcher: remote kill on host %s failed: %s", inst.HostID, resp.Error)
+			return fmt.Errorf("launcher: remote kill on host %s failed: %s", inst.ExecHost(), resp.Error)
 		}
 		return nil
 	}

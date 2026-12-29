@@ -1116,7 +1116,15 @@ func main() {
 		HealthyNetPercent: cfg.PlacementHealthyNetThreshold,
 		HealthyGpuPercent: cfg.PlacementHealthyGpuThreshold,
 	}
-	placementEngine := placement.NewEngine(hostStore, hostMetricsTracker, launcherSvc, hub, placementThresholds, profileStore)
+	// Kap. 157: läuft auf diesem Rechner ein Host-Agent, übernimmt er die lokalen Starts (Vorgabe: aus). Er ist dann in
+	// der Platzierung kein eigener Host.
+	var placementHosts placement.HostLister = hostStore
+	if agent := os.Getenv("OMP_LOCAL_AGENT_HOST"); agent != "" {
+		launcherSvc.SetLocalAgent(func() (string, error) { return hosts.LocalAgentID(hostStore, agent) })
+		placementHosts = hosts.Without(hostStore, agent)
+		slog.Info("local instances are run by the host agent on this machine", "host", agent)
+	}
+	placementEngine := placement.NewEngine(placementHosts, hostMetricsTracker, launcherSvc, hub, placementThresholds, profileStore)
 	// Trend-Vorwarnung (Kapitel 54): OMP_PLACEMENT_PREDICT = off | warn (Standard: Alarm + Vorschlag) | act (auch automatische
 	// Eskalation der Rolle, bevor die Schwelle erreicht ist); OMP_PLACEMENT_PREDICT_HORIZON_MIN = Vorlauf in Minuten (Standard 60).
 	prediction := placement.DefaultPrediction

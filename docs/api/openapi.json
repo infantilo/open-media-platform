@@ -955,6 +955,9 @@
      "crashed": {
       "type": "boolean"
      },
+     "delegate": {
+      "type": "string"
+     },
      "extraEnv": {
       "additionalProperties": {
        "type": "string"

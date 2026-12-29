@@ -896,6 +896,19 @@ Reiter System-Update unter „Verlauf" und in `.run/supervisor.log`.
 `docs/decisions.md` (2026-07-07, Toolchain-Installation) für die auf dieser
 Dev-Maschine verifizierte Konfiguration.
 
+**Lokale Instanzen über den Host-Agent (optional):** Ohne Einstellung startet der Orchestrator lokale Nodes selbst; ein
+Neustart des Orchestrators beendet sie. Läuft auf demselben Rechner ein Host-Agent, übernimmt er sie:
+
+1. In der Oberfläche unter Hosts → „Host hinzufügen“ ein Token erzeugen.
+2. `./install.sh --host-agent-service --orchestrator 127.0.0.1 --label lokal --token <TOKEN>`
+3. Den Orchestrator mit `OMP_LOCAL_AGENT_HOST=lokal` (Bezeichnung oder Host-ID) neu starten.
+
+Die Instanzen gelten weiter als lokal (Platzierung, MXL, Workflows unverändert). Bereits laufende bleiben, wie sie sind,
+bis ihr Workflow gestoppt und neu gestartet wird (Sendepause). Hinweise: Ein Neustart des **Agent-Dienstes** beendet
+die Nodes; `OMP_HOST_AGENT_FENCE_AFTER` für diesen Agenten nicht setzen; in der Versionsverwaltung gewählte
+Node-Versionen gelten für diese Starts nicht (der Agent nimmt seinen Katalog). Im Cluster auf allen Mitgliedern
+denselben Wert setzen.
+
 **Vorgänge und Abgleich:** Start, Stopp, Pause, Umzug und Rollen-Neustart werden je Workflow als Vorgang geführt; die
 Karte zeigt den laufenden Schritt bzw. die Ursache eines Scheiterns (`GET /api/v1/workflows/{id}/operations`). Je
 Workflow läuft höchstens einer; ein Stopp löst Umzug und Neustart ab. Fehlt einer Rolle 60 s lang die Instanz, geht der

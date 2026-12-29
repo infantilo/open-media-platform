@@ -8560,3 +8560,19 @@ als ein Vorgang je Rolle mit Auslöser `maintenance`. Geprüft: `TestOperations`
 `reconcile.go` im Failover-Takt des Leaders: fehlende Rolle → nach 60 s Alarm `role-missing`; Heilung je Workflow `off`
 (Standard) / `offair` / `always`, höchstens drei Versuche im Abstand von 5 Minuten, nicht bei Rollen mit Standby oder
 offenem Vorgang. Geprüft: `TestMayHeal`, Probe-Schritt `role_missing`.
+
+## Kapitel 157 — Lokale Instanzen über den Host-Agent (Orchestrator-Durchsicht AP11, Stufe 1)
+
+Statt den Agenten als zweiten Host zu führen, bleibt die Instanz lokal (`hostId` leer) und trägt `delegate`: nur Start,
+Stopp und Überwachung laufen über den Agenten. Aktiv mit `OMP_LOCAL_AGENT_HOST`, Vorgabe aus; der Agent zählt in der
+Platzierung nicht als eigener Host.
+
+| Kriterium | Stand | Verifikation |
+|---|---|---|
+| Neustart des Orchestrators ohne Medienunterbrechung | erfüllt für neu gestartete Instanzen | Probe `local_agent`: derselbe Prozess, Kind des Agenten |
+| Bestehende Workflows arbeiten gleich | keine Änderung an Definitionen; Umstieg durch Stopp/Start | Routing-Test |
+| Neuinstallation ohne Mehrarbeit | **offen**: Installer richtet den lokalen Agenten noch nicht selbst ein | — |
+| Last in der Platzierung | unverändert die eigene Messung des Orchestrators | — |
+
+Grenzen: Node-Versions-Pins gelten für Agent-Starts nicht; Diagnosefunktionen, die den lokalen Prozess lesen, wurden
+für delegierte Instanzen nicht geprüft; kein Versuch mit echten Medien-Nodes.

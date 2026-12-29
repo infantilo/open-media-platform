@@ -229,6 +229,7 @@ class Drill:
             "OMP_BACKUP_INTERVAL_HOURS": "0",
             "OMP_SUPERVISOR_URL": "http://127.0.0.1:9",
         })
+        env.update(getattr(self, "extra_env", {}))
         # cwd zwei Ebenen unter dem Heimatverzeichnis: die Vorgaben "../data", "../.run" bleiben darin.
         self.spawn(f"orchestrator-{n}", [os.path.join(self.work, "bin", "orchestrator")], env, os.path.join(home, "cwd"))
         wait(f"Orchestrator {n}", lambda: self.api(n, "GET", "/healthz", auth=False) is not None, 90)
@@ -672,6 +673,34 @@ class Drill:
         with open(os.path.join(self.logs, "state.json"), "w") as f:
             json.dump(state, f, indent=1)
 
+    def step_local_agent(self):
+        """Kap. 157: führt der Agent dieses Rechners die lokalen Instanzen aus, überstehen sie einen Neustart."""
+        label, host_id = next(iter(self.hosts.items()))
+        self.extra_env = {"OMP_LOCAL_AGENT_HOST": label}
+        for n in list(self.alive()):
+            self.kill(f"orchestrator-{n}", signal.SIGTERM)
+            self.restart_member(n)
+        inst = self.api(self.leader(), "POST", "/api/v1/instances", {"type": "drill-node", "hostId": ""}, timeout=60)
+        if inst.get("hostId") or inst.get("delegate") != host_id:
+            raise DrillError(f"nicht als lokal über den Agenten geführt: {inst}")
+
+        def process():
+            return self.node_processes().get(inst["id"], [])
+
+        pid = wait("Node-Prozess", process, 30)[0][0]
+        with open(f"/proc/{pid}/stat") as f:
+            parent = int(f.read().rsplit(")", 1)[1].split()[1])
+        if parent != self.procs[label].pid:
+            raise DrillError(f"Node ist kein Kind des Agenten ({parent})")
+        for n in list(self.alive()):
+            self.kill(f"orchestrator-{n}", signal.SIGTERM)
+            self.restart_member(n)
+        time.sleep(15)  # länger als der erste Abgleich mit dem Agenten
+        if [p for p, _ in process()] != [pid]:
+            raise DrillError(f"Prozess nach Neustart des Orchestrators geändert: {process()}")
+        self.api(self.leader(), "DELETE", f"/api/v1/instances/{inst['id']}", timeout=30)
+        wait("Instanz beendet", lambda: not process(), 30)
+
     # --- Ablauf -----------------------------------------------------------------
 
     def run(self, only):
@@ -680,7 +709,7 @@ class Drill:
         self.start_services()
         self.setup()
         steps = ["start_via_follower", "api_description", "leader_killed", "leader_paused", "bus_cut", "maintenance",
-                 "leader_change_during_start_and_stop", "role_missing", "host_lost", "database_switched"]
+                 "leader_change_during_start_and_stop", "role_missing", "host_lost", "database_switched", "local_agent"]
         failed = []
         for name in steps:
             if only and name != "start_via_follower" and name not in only:

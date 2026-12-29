@@ -43,10 +43,10 @@ func newID() (string, error) {
 // Services verdrahtet sind.
 func mergeInstanceMetrics(list []launcher.Instance, hostMetrics HostMetricsReader) {
 	for i := range list {
-		if list[i].HostID == "" || list[i].CPUPercent != nil {
+		if list[i].ExecHost() == "" || list[i].CPUPercent != nil {
 			continue
 		}
-		m, ok := hostMetrics.Get(list[i].HostID)
+		m, ok := hostMetrics.Get(list[i].ExecHost())
 		if !ok {
 			continue
 		}
