@@ -8575,4 +8575,9 @@ Platzierung nicht als eigener Host.
 | Last in der Platzierung | unverändert die eigene Messung des Orchestrators | — |
 
 Grenzen: Node-Versions-Pins gelten für Agent-Starts nicht; Diagnosefunktionen, die den lokalen Prozess lesen, wurden
-für delegierte Instanzen nicht geprüft; kein Versuch mit echten Medien-Nodes.
+für delegierte Instanzen nicht geprüft.
+
+Versuch mit echten Medien-Nodes (29.12., `omp-source` → `omp-viewer` über MXL, 640×360, eigene Umgebung mit einem Agenten):
+beide Kinder des Agenten; Orchestratoren rund 20 s beendet und neu gestartet — Schreibrate 24,4–25,7 Bilder/s,
+Vorschau durchgehend (längste Pause 0,26 s), Prozesse und Verbindung unverändert; danach Parameter, Stopp und Start in
+Ordnung. Nicht geprüft: Mischer, Player, Ton, 1080p, lange Ausfälle.
