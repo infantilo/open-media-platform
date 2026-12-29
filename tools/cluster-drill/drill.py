@@ -633,8 +633,11 @@ class Drill:
         wf = self.workflow()
         if gone not in [rt.get("instanceId") for rt in wf["runtime"].values()] or not wf.get("missingRoles"):
             raise DrillError(f"ohne Erlaubnis geheilt: {wf['runtime']}")
+        # Ausgangslage für die folgenden Schritte: alle Rollen laufen.
         self.action("stop")
         self.settle("Stopp", "stopped")
+        self.action("start")
+        self.settle("Start", "started")
 
     def step_host_lost(self):
         since = time.time()
