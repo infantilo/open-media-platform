@@ -8,6 +8,10 @@ on:
       version:
         description: "Paketversion (z. B. 2026.12.3.1), leer = Datum und Uhrzeit"
         required: false
+      allow_incompatible:
+        description: "Auch bauen, wenn die Vorversion nicht mehr mit dem neuen Schema läuft (Paket dann nicht rollierend)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,8 +30,31 @@ jobs:
           printf '%s' "$v" | grep -Eq '^[0-9]+(\.[0-9]+)*$' || { echo "ungültige Version" >&2; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+  # Kap. 153: „rollierend sicher“ wird nachgewiesen. Die letzte Version läuft gegen das neue Schema und übt die Kernabläufe.
+  compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      rolling: ${{ steps.check.outputs.rolling }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.26"
+          check-latest: true
+          cache-dependency-path: "**/go.sum"
+      - id: check
+        env:
+          ALLOW: ${{ inputs.allow_incompatible }}
+        run: |
+          if make compat-check; then echo "rolling=1" >> "$GITHUB_OUTPUT"
+          elif [ "$ALLOW" = true ]; then echo "rolling=" >> "$GITHUB_OUTPUT"; echo "::warning::Paket wird ohne rollierend-sicher gebaut"
+          else exit 1; fi
+
   build:
-    needs: version
+    needs: [version, compat]
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -56,9 +83,10 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           IMAGE: ${{ matrix.image }}
           DISTRO: ${{ matrix.distro }}
+          ROLLING: ${{ needs.compat.outputs.rolling }}
         run: |
           mkdir -p out
-          docker run --rm -e OMP_UPDATE_VERSION="$VERSION" -e OMP_DISTRO="$DISTRO" -e OMP_RPMFUSION=1 -e OMP_BUILD_JOBS="$(nproc)" \
+          docker run --rm -e OMP_UPDATE_VERSION="$VERSION" -e OMP_DISTRO="$DISTRO" -e OMP_RPMFUSION=1 -e OMP_BUILD_JOBS="$(nproc)" -e OMP_ROLLING_SAFE="$ROLLING" \
             -v "$PWD:/in/repo:ro" -v "$PWD/ui/dist:/in/ui-dist:ro" -v "$PWD/out:/out" \
             "$IMAGE" bash /in/repo/deploy/offline/rocky-inside.sh
 

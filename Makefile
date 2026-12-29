@@ -1,4 +1,4 @@
-.PHONY: cluster-drill sbom image-pins-check streamdeck-udev preflight doctor update-keygen update-bundle build test check check-ci up down ci ui nodes contract start hosts stop status mtls-up mtls-down mtls-issue-certs nmos-registry-tls-up nmos-registry-tls-down nats-tls-up nats-tls-down backup restore proxy-up proxy-down soak clean-cache
+.PHONY: compat-check cluster-drill sbom image-pins-check streamdeck-udev preflight doctor update-keygen update-bundle build test check check-ci up down ci ui nodes contract start hosts stop status mtls-up mtls-down mtls-issue-certs nmos-registry-tls-up nmos-registry-tls-down nats-tls-up nats-tls-down backup restore proxy-up proxy-down soak clean-cache
 
 # Container-Images mit Digest (Audit 2026-10-23): eine Quelle für Makefile und Skripte, s. deploy/images.env.
 include deploy/images.env
@@ -658,6 +658,10 @@ soak:
 # bleibt unberührt. ARGS z. B. "--only maintenance". Protokolle: .run/cluster-drill/logs
 cluster-drill:
 	@python3 tools/cluster-drill/drill.py $(ARGS)
+
+# Läuft die letzte Version (Tag v*) noch gegen das Schema dieses Stands? (Kap. 153; Voraussetzung für „rollierend sicher“)
+compat-check:
+	@python3 tools/cluster-drill/compat.py $(ARGS)
 
 # Gibt Plattenplatz frei: Cargo-Inkrementalstände (reine Build-Caches,
 # regenerierbar; meist der größte Posten) und ungetaggte Podman-Images.

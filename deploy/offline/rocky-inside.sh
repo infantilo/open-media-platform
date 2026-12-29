@@ -105,7 +105,7 @@ if [ -n "${OMP_UPDATE_VERSION:-}" ]; then # Update-Paket OHNE Signatur; signiert
   # Das volle verlangt per -min-from mindestens den ersten Stand mit nachsichtigem Supervisor.
   pack() { # Version, Namenszusatz, UPDATE_BASE, weitere Argumente
     make -o ui -o nodes update-bundle UPDATE_VERSION="$1" UPDATE_UNSIGNED=1 UPDATE_BASE="$3" \
-      UPDATE_BUNDLE_ARGS="-distro $OMP_DISTRO $4"
+      UPDATE_BUNDLE_ARGS="-distro $OMP_DISTRO $4 ${OMP_ROLLING_SAFE:+-rolling-safe}"
     name="omp-update-$1$2-$OMP_DISTRO"
     cp "dist/omp-update-$1.tar.gz" "/out/$name-unsigned.tar.gz"
     cp "dist/omp-update-$1.sbom.cdx.json" "/out/$name.sbom.cdx.json"

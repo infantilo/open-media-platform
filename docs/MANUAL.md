@@ -624,6 +624,11 @@ rollback copies and history, default `.updates/`),
 `OMP_UPDATE_ALLOW_UNSIGNED`, `OMP_SKIP_BUILD` (skips the source build in
 `start-omp.sh`/`start-supervisor.sh`/`start-hosts.sh`).
 
+**Newer database, older version:** migrations are backwards compatible; an older orchestrator keeps running and shows a
+notice (administration → operating profile, `db-schema-newer`). A migration that is not compatible carries the line
+`-- omp:breaking`; a binary that does not know it then refuses to start. Before building update packages CI runs
+`make compat-check` (the latest `v*` release against the new schema); only then is the package marked rolling safe.
+
 **Signed host commands.** The orchestrator signs every command to a host agent (HMAC, key per host). New hosts receive the key at registration; the agent rejects unsigned, expired or repeated commands. A host **without** a key (registered before signing was introduced) executes **no** commands. Remedy: register the host again (remove `state.json`, new bootstrap token) or start the agent once with `OMP_HOST_AGENT_ALLOW_NATS_PROVISION=1` — the orchestrator then sends the key over NATS; the first sender wins, so only do this in a trusted network and remove the variable afterwards. `OMP_HOST_AGENT_REQUIRE_KEY=false` allows unsigned commands (development only). If an agent has a wrong key (commands fail with "unauthorized"), register the host again (or remove `cmdKey` from its `state.json` and allow provisioning once as above). To rotate a host's key: `POST /api/v1/admin/hosts/<id>/rotate-key` (the host must be online and connected to NATS with TLS, `OMP_NATS_TLS_ENABLED=true`; otherwise the agent refuses because the new key could be read on the wire). The token secret for logins lives in the database (`app_secrets`) and is adopted at first start from `OMP_AUTH_JWT_SECRET_FILE` — all orchestrator instances of a cluster use the same one. `OMP_METRICS_TOKEN` protects `/metrics` with a bearer token.
 
 **NATS with authentication and TLS (production).** The template `deploy/quadlets/omp-nats.container` starts only

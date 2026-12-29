@@ -34,7 +34,6 @@ import (
 	"embed"
 	"fmt"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -145,17 +144,19 @@ func Migrate(db *sql.DB) error {
 		return fmt.Errorf("db: create schema_migrations: %w", err)
 	}
 
-	entries, err := migrationFiles.ReadDir("migrations")
+	if _, err := conn.ExecContext(ctx, `ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS breaking BOOLEAN NOT NULL DEFAULT false`); err != nil {
+		return fmt.Errorf("db: extend schema_migrations: %w", err)
+	}
+	if _, breaking, err := unknownApplied(ctx, conn); err != nil {
+		return err
+	} else if len(breaking) > 0 {
+		return fmt.Errorf("%w (incompatible migrations: %s)", ErrSchemaTooNew, strings.Join(breaking, ", "))
+	}
+
+	names, err := embeddedMigrations()
 	if err != nil {
-		return fmt.Errorf("db: read embedded migrations: %w", err)
+		return err
 	}
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
 
 	for _, name := range names {
 		var applied bool
@@ -181,7 +182,7 @@ func Migrate(db *sql.DB) error {
 			_ = tx.Rollback()
 			return fmt.Errorf("db: apply migration %s: %w", name, err)
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, name); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, breaking) VALUES ($1, $2)`, name, isBreaking(string(sqlBytes))); err != nil {
 			_ = tx.Rollback()
 			return fmt.Errorf("db: record migration %s: %w", name, err)
 		}

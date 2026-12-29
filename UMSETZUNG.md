@@ -8504,3 +8504,13 @@ der Failover traute der fehlenden Telemetrie, und `/healthz` meldete `bus: up`, 
 Nodes beendet hätten. Jetzt zählt ein Hin- und Rückweg im Sekundentakt (`bus_probe.go`; zwei Fehlschläge in Folge, mit
 2 s Frist) für Failover, Neustart-Prüfung, `/healthz` und Kennzahl. Verifikation: `TestBusHealthNeedsTwoFailures`;
 Ausfallprobe hält den Bus 45 s an und verlangt `bus: down` sowie unveränderte Node-Prozesse.
+
+## Kapitel 153 — Update-Verträglichkeit wird geprüft (Orchestrator-Durchsicht AP7)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| „Rollierend sicher“ war eine Angabe | `tools/cluster-drill/compat.py` (`make compat-check`): letzte Version gegen das neue Schema, Anmelden, Listen, Workflow anlegen/starten/stoppen/löschen; CI-Job in `update-bundle.yml` setzt `-rolling-safe` nur bei Erfolg | lokal gegen v0.15.0 verträglich; Gegenprobe mit umbenannter Spalte schlägt an |
+| Alte Version startete ohne Hinweis auf neuere Datenbank | `internal/db/compat.go`: Befund `db-schema-newer`; `-- omp:breaking` verweigert den Start | `TestNewerSchema` |
+
+Grenzen: Versionen bis v0.15.0 kennen die Sperre nicht. Geprüft wird ein einzelner alter Orchestrator, kein gemischter
+Cluster und keine alten Host-Agents oder Nodes. Der CI-Job ist erst nach einem Push belegt.

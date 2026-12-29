@@ -457,6 +457,15 @@ func main() {
 		slog.Error("postgres migration failed", "error", err)
 		os.Exit(1)
 	}
+	if ahead, err := db.Ahead(context.Background(), database); err != nil {
+		slog.Warn("db: schema version check failed", "error", err)
+	} else if len(ahead) > 0 {
+		// Kap. 153: erlaubt (abwärtsverträgliche Migrationen), aber sichtbar.
+		slog.Warn("database schema is newer than this orchestrator", "unknown_migrations", ahead)
+		profileFindings = append(profileFindings, profile.Finding{ID: "db-schema-newer", Severity: profile.Warning,
+			Message: fmt.Sprintf("Die Datenbank ist neuer als dieser Orchestrator (%d unbekannte Migration(en), neueste %s).", len(ahead), ahead[len(ahead)-1]),
+			Hint:    "Auf die neuere Version aktualisieren. Ein Rücksprung auf diese Version ist möglich, neuere Funktionen fehlen."})
+	}
 	// Module (Kapitel 36): eigene Migrationen nach dem Kernschema. Ein Modul mit fehlgeschlagener Migration wird als
 	// `failed` markiert und nicht gemountet; der Kern startet trotzdem.
 	modules := module.NewRegistry(module.DisabledFromEnv()...).Enable(module.EnabledFromEnv()...)
