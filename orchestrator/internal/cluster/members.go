@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/raft"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 )
 
 // WatchMembers meldet auf dem Leader Mitglieder, die länger als grace nicht antworten, und ihre Rückkehr (Kap. 150).
@@ -38,6 +40,7 @@ func trackMember(lost map[string]bool, data any, grace time.Duration, now time.T
 	case raft.FailedHeartbeatObservation:
 		if id := string(o.PeerID); !lost[id] && now.Sub(o.LastContact) >= grace {
 			lost[id] = true
+			opsmetrics.Add("omp_cluster_member_lost_total", "", 1)
 			report(id, true)
 		}
 	case raft.ResumedHeartbeatObservation:

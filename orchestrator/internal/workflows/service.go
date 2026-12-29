@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/tracing"
 	"io"
 	"log/slog"
 	"net/http"
@@ -965,9 +967,29 @@ func (s *Service) Start(ctx context.Context, id string) error {
 	s.publish(wf)
 
 	runCtx, finish := s.trackRun(wf.ID)
+	// Kap. 151: ein Start ist unter einer Kennung in den Logs zu finden (Orchestrator und Host-Agent).
+	traced := tracing.Ensure(ctx)
+	runCtx = tracing.WithTrace(runCtx, tracing.TraceID(traced), tracing.SpanID(traced))
 	safego.Go("workflows.runStart", func() {
 		defer finish()
+		began := time.Now()
+		log := slog.With("trace_id", tracing.TraceID(traced), "workflow", wf.ID)
+		log.Info("workflows: start begins", "roles", len(wf.Definition.Roles))
 		s.runStart(runCtx, wf, ioAssignments)
+		result, reason := "aborted", ""
+		if cur, err := s.store.Get(wf.ID); err == nil {
+			switch cur.Status {
+			case StatusStarted:
+				result = "ok"
+			case StatusFailed:
+				result, reason = "failed", cur.Error
+			}
+			for role, rt := range cur.Runtime {
+				log.Info("workflows: start role", "role", role, "instance_id", rt.InstanceID, "host_id", rt.HostID)
+			}
+		}
+		opsmetrics.Operation("start", result, began)
+		log.Info("workflows: start ends", "result", result, "reason", reason, "duration", time.Since(began).String())
 	})
 	return nil
 }
@@ -1173,6 +1195,9 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 		roleEnv = s.withRoleHooks(roleEnv, wf.Definition, role)
 		roleEnv = s.withRoleDomain(roleEnv, domainDef(wf), domainRole(wf, role))
 		roleEnv = withRoleSeed(roleEnv, wf.ID, role.Name)
+		if id := tracing.TraceID(runCtx); id != "" {
+			roleEnv[launcher.TraceEnvKey] = id // nimmt der Launcher wieder heraus und gibt es dem Host-Agent mit
+		}
 		// D13-Fix (2026-08-20, s. ioPortExtraEnv-Doku): der geclaimte
 		// physische Port muss an die Instanz weitergereicht werden, sonst
 		// startet sie immer mit ihrem eingebauten device-number-Default.
@@ -2405,11 +2430,22 @@ func (s *Service) runStop(wf Workflow, targetStatus string) {
 		return
 	}
 	defer s.stopping.Delete(wf.ID)
+	began := time.Now()
+	defer func() {
+		result := "failed"
+		if cur, err := s.store.Get(wf.ID); err == nil && cur.Status == targetStatus {
+			result = "ok"
+		}
+		opsmetrics.Operation("stop", result, began)
+	}()
 	// Bugfix 2026-07-26 (Nachtrag 91 Punkt 4): Bedienzustand jeder Rolle
 	// erfassen, bevor ihr Prozess gestoppt wird — danach ist der Node
 	// weg und hat nichts mehr zu befragen.
 	s.captureRoleState(wf)
 	s.clearUnrestoredWorkflow(wf.ID)
+	if err := s.stopJournaled(wf); err != nil {
+		slog.Warn("workflows: stop: migration leftovers", "workflow", wf.ID, "error", err)
+	}
 
 	// D13 (ARCHITECTURE.md §6.1 Erweiterung 2026-07-10): I/O-Port-Claims
 	// freigeben — über Definition.Roles statt nur wf.Runtime, damit auch

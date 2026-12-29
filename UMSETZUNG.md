@@ -8484,3 +8484,15 @@ Gegenprobe: ohne die Absicherung aus Kap. 147 (samt `Prepare`) fällt die Probe 
 Nicht abgedeckt: Rollen mit Standby, lokale Instanzen ohne Host, Netztrennung einzelner Mitglieder, Umzug während eines
 Führungswechsels. Ein Alarm bei Bus-Ausfall oder Datenbankwechsel selbst wird nicht verlangt (es gibt keine Art dafür).
 Ein Start mit fest zugeordnetem Host, der noch keine Telemetrie liefert, läuft wie bisher ersatzweise beim Leader.
+
+## Kapitel 151 — Kennzahlen der Steuerung und Kennung je Workflow-Start (Orchestrator-Durchsicht AP6)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Kennzahlen zu Cluster, Bus, Datenbank, Hosts, Vorgängen, Alarmen | `internal/opsmetrics`, `ops_metrics.go`; Liste in HANDBUCH §7 | `TestWriteCounters…`; Ausfallprobe prüft je Störung eine Kennzahl |
+| Kennung durch den Workflow-Start bis zum Host-Agent | Kommandofeld `traceId`, `trace_id` im Log | Ausfallprobe sucht sie in den Logs |
+| W3C Trace Context Level 1 (Recommendation 2021-11-23): `traceparent` annehmen und weitergeben | `internal/tracing` (`tracestate` wird nicht geführt, Flags 00) | `TestTraceparent` |
+| Fund der Probe: Leader-Ausfall im Wartungsumzug, danach Stopp — alte Instanz lief weiter | `stopJournaled` in Stop und Wiederanlauf | `TestStopJournaled…`, Probe |
+
+Befund, nicht geändert: ein angehaltener NATS-Server gilt dem Client bis zum Ping-Ablauf (Vorgabe mehrere Minuten) als
+verbunden; `busReady` im Failover sieht den Ausfall so lange nicht. Nodes tragen die Kennung nicht.

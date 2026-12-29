@@ -398,7 +398,7 @@ func main() {
 			_ = msg.Respond(commands.EncodeResponse(resp))
 			return
 		}
-		slog.Info("command received", "action", req.Action, "type", req.Type, "instance_id", req.InstanceID)
+		slog.Info("command received", "action", req.Action, "type", req.Type, "instance_id", req.InstanceID, "trace_id", req.TraceID)
 		handle := func() {
 			resp := executor.Handle(req)
 			if !resp.OK {

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/tracing"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
 
@@ -236,7 +237,9 @@ func handleStartWorkflow(svc WorkflowService) http.HandlerFunc {
 		if !workflowOrgGuard(w, r, svc, id) {
 			return
 		}
-		if err := svc.Start(r.Context(), id); err != nil {
+		ctx := tracing.FromRequest(r)
+		w.Header().Set(tracing.HeaderTraceID, tracing.TraceID(ctx))
+		if err := svc.Start(ctx, id); err != nil {
 			writeWorkflowError(w, err)
 			return
 		}

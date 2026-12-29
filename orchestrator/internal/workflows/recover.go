@@ -3,6 +3,7 @@ package workflows
 import (
 	"errors"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"log/slog"
 	"time"
 
@@ -13,6 +14,9 @@ import (
 // stopLeftovers beendet die Instanzen eines gescheiterten Starts, bevor neu gestartet wird (Review 2026-12-23 F6).
 // Lässt sich eine nicht beenden, bleibt sie in der Runtime und der Start scheitert.
 func (s *Service) stopLeftovers(wf *Workflow) error {
+	if err := s.stopJournaled(*wf); err != nil {
+		return err
+	}
 	for role, rt := range wf.Runtime {
 		if rt.InstanceID != "" {
 			if err := s.launcher.Stop(rt.InstanceID); err != nil && !errors.Is(err, launcher.ErrUnknownInstance) {
@@ -60,6 +64,28 @@ func (s *Service) stopStrays(wf Workflow) error {
 	return nil
 }
 
+// stopJournaled beendet die Instanzen, die ein Umzug noch offen hat: die neue, auf die nie umgeschaltet wurde, oder
+// die alte, die nach dem Umschalten noch läuft. Beim Stoppen eines Workflows genügt die aktuelle Instanz der Rolle
+// nicht: fiel der Leader mitten im Umzug aus, liefe die andere sonst weiter (Kap. 151).
+func (s *Service) stopJournaled(wf Workflow) error {
+	var errs []error
+	for role, rt := range wf.Runtime {
+		ids := []string{rt.MigratingTo}
+		if rt.MigratedFrom != nil {
+			ids = append(ids, rt.MigratedFrom.InstanceID)
+		}
+		for _, id := range ids {
+			if id == "" || id == rt.InstanceID {
+				continue
+			}
+			if err := s.launcher.Stop(id); err != nil && !errors.Is(err, launcher.ErrUnknownInstance) && !errors.Is(err, launcher.ErrStopDeferred) {
+				errs = append(errs, fmt.Errorf("role %s: migration instance %s not stopped: %w", role, id, err))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
 var processStart = time.Now()
 
 // interruptedAfter: so lange ohne Fortschritt gilt ein Übergangszustand als verwaist, auch wenn er nach dem Start
@@ -82,6 +108,7 @@ func (s *Service) recoverInterrupted(wfs []Workflow) {
 			continue
 		}
 		slog.Warn("workflows: finishing interrupted transition", "workflow", wf.ID, "status", wf.Status)
+		opsmetrics.Operation("recover", "ok", time.Now())
 		if err := s.stopStrays(wf); err != nil {
 			slog.Warn("workflows: cleanup after interrupted transition failed", "workflow", wf.ID, "error", err)
 			continue // nächster Takt

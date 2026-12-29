@@ -251,10 +251,12 @@ class Drill:
 
     # --- API --------------------------------------------------------------------
 
-    def api(self, n, method, path, body=None, auth=True, timeout=10):
+    def api(self, n, method, path, body=None, auth=True, timeout=10, headers=None):
         req = urllib.request.Request(f"http://127.0.0.1:{HTTP[n]}{path}", method=method,
                                      data=None if body is None else json.dumps(body).encode())
         req.add_header("Content-Type", "application/json")
+        for k, v in (headers or {}).items():
+            req.add_header(k, v)
         if auth and self.token:
             req.add_header("Authorization", "Bearer " + self.token)
         try:
@@ -284,6 +286,18 @@ class Drill:
     def follower(self):
         lead = wait("Leader", self.leader, 60)
         return next(n for n in self.alive() if n != lead)
+
+    def metric(self, series, members=None):
+        """Summe einer Kennzahl über die erreichbaren Orchestratoren (jeder meldet seine eigene Sicht)."""
+        total = 0.0
+        for n in members or self.alive():
+            for line in self.api(n, "GET", "/metrics", auth=False).splitlines():
+                if line.startswith(series + " ") or line.startswith(series + "{"):
+                    total += float(line.rsplit(" ", 1)[1])
+        return total
+
+    def expect_metric(self, what, series, above=0.0, timeout=30):
+        wait(f"{what}: Kennzahl {series} > {above:g}", lambda: self.metric(series) > above, timeout, 1)
 
     def workflow(self):
         return self.api(self.follower(), "GET", f"/api/v1/workflows/{self.wf}")
@@ -379,8 +393,15 @@ class Drill:
         self.wf = self.api(self.follower(), "POST", "/api/v1/workflows",
                            {"name": "drill", "definition": {"roles": roles, "connections": []}})["id"]
 
-    def action(self, verb):
-        self.api(self.follower(), "POST", f"/api/v1/workflows/{self.wf}/{verb}", {}, timeout=90)
+    def action(self, verb, headers=None):
+        self.api(self.follower(), "POST", f"/api/v1/workflows/{self.wf}/{verb}", {}, timeout=90, headers=headers)
+
+    def logged(self, needle, *names):
+        out = []
+        for name in names:
+            with open(os.path.join(self.logs, name + ".log"), errors="replace") as f:
+                out += [line for line in f if needle in line]
+        return out
 
     def step_start_via_follower(self):
         """Ereignisstrom und Start über ein Mitglied, das nicht Leader ist."""
@@ -388,10 +409,16 @@ class Drill:
         req.add_header("Authorization", "Bearer " + self.token)
         events = urllib.request.urlopen(req, timeout=60)
         self.create_workflow()
-        self.action("start")
+        trace = os.urandom(16).hex()  # W3C traceparent: die Kennung gilt für den ganzen Start
+        self.action("start", {"traceparent": f"00-{trace}-{os.urandom(8).hex()}-01"})
         wait("Ereignis über Weiterleitung", lambda: events.readline().startswith(b"data:"), 30)
         events.close()
         self.settle("Start")
+        orchestrators = [f"orchestrator-{n}" for n in HTTP]
+        for what, names in (("start begins", orchestrators), ("start ends", orchestrators), ("starting instance", orchestrators),
+                            ("command received", ["drill-a"]), ("command received", ["drill-b"])):
+            if not any(what in line for line in self.logged(trace, *names)):
+                raise DrillError(f"Start-Kennung fehlt in {names}: {what}")
         for role, rt in (self.workflow().get("runtime") or {}).items():
             want = self.hosts[{"quelle": "drill-a", "ziel": "drill-b"}[role]]
             if rt.get("hostId") != want:
@@ -399,13 +426,18 @@ class Drill:
 
     def restart_member(self, n):
         self.start_orchestrator(n)
-        wait("Mitglied zurück", lambda: self.leader() is not None, 60)
+        # Erst weiter, wenn jedes Mitglied den Leader kennt: vorher weist es Änderungen zu Recht mit 503 ab.
+        wait("Mitglied zurück", lambda: self.leader() is not None and all(
+            self.api(m, "GET", "/api/v1/cluster/status").get("leaderHttpAddr") for m in self.alive()), 60)
 
     def step_leader_killed(self):
         old = self.leader()
         since = time.time()
+        term = self.metric("omp_cluster_term", [old])
         self.kill(f"orchestrator-{old}")
         wait("neuer Leader", self.leader, 60)
+        self.expect_metric("Leader beendet", "omp_cluster_term", term * len(self.alive()))
+        self.expect_metric("Leader beendet", "omp_cluster_member_lost_total")
         self.settle("Leader beendet")
         self.expect_alert(since, "Leader beendet", "cluster-member-lost")
         self.restart_member(old)
@@ -414,9 +446,11 @@ class Drill:
     def step_leader_paused(self):
         old = self.leader()
         since = time.time()
+        term = self.metric("omp_cluster_term", [old])
         self.paused = old
         self.kill(f"orchestrator-{old}", signal.SIGSTOP)
         wait("neuer Leader", self.leader, 60)
+        self.expect_metric("Leader angehalten", "omp_cluster_term", term * len(self.alive()))
         self.settle("Leader angehalten")
         self.expect_alert(since, "Leader angehalten", "cluster-member-lost")
         self.kill(f"orchestrator-{old}", signal.SIGCONT)
@@ -427,6 +461,7 @@ class Drill:
 
     def step_bus_cut(self):
         since = time.time()
+        cuts = self.metric("omp_bus_disconnects_total")
         # Anhalten per Signal: "podman pause" geht ohne root nicht überall (cgroup v1).
         pids = [int(sh(RUNTIME, "inspect", "-f", "{{.State.Pid}}", c)) for c in NATS]
         for pid in pids:
@@ -434,11 +469,13 @@ class Drill:
         time.sleep(20)
         for pid in pids:
             os.kill(pid, signal.SIGCONT)
+        self.expect_metric("Bus getrennt", "omp_bus_disconnects_total", cuts)
         self.settle("Bus wieder da", timeout=120)
         self.expect_alert(since, "Bus getrennt", "bus-lost", "bus-down", "nats-disconnected", "host-offline")
 
     def step_database_switched(self):
         since = time.time()
+        failures = self.metric("omp_db_probe_failures_total")
         sh(RUNTIME, "stop", "-t", "2", "omp-drill-pg1")
         sh(RUNTIME, "exec", "-u", "postgres", "omp-drill-pg2", "pg_ctl", "promote", "-D", "/tmp/pg")
         self.pg_primary = 1
@@ -448,21 +485,34 @@ class Drill:
         self.settle("Stop nach Datenbankwechsel", "stopped")
         self.action("start")
         self.settle("Start nach Datenbankwechsel")
+        self.expect_metric("Datenbankwechsel", "omp_db_probe_failures_total", failures)
+        self.expect_metric("Vorgänge", 'omp_operations_total{operation="start",result="ok"}')
         log(f"  Alarme: {sorted({a.get('kind') for t, a in Hook.alerts if t >= since})}")
 
     def step_maintenance(self):
         target = self.hosts["drill-a"]
         self.api(self.follower(), "POST", f"/api/v1/admin/hosts/{target}/maintenance", {}, timeout=90)
+        self.expect_metric("Wartung", "omp_hosts_maintenance")
         since = time.time()
         old = self.leader()
         self.kill(f"orchestrator-{old}")
         wait("neuer Leader", self.leader, 60)
-        try:  # der neue Leader muss die Wartung kennen: ein Start auf den Host wird abgewiesen
-            self.api(self.follower() if len(self.alive()) > 1 else self.leader(), "POST", "/api/v1/instances",
-                     {"type": "drill-node", "hostId": target})
-            raise DrillError("neuer Leader startet auf einem Host in Wartung")
-        except urllib.error.HTTPError as e:
-            log(f"  Start auf Wartungshost abgewiesen ({e.code})")
+        def rejected():  # der neue Leader muss die Wartung kennen: ein Start auf den Host wird mit 409 abgewiesen
+            try:
+                self.api(self.alive()[0], "POST", "/api/v1/instances", {"type": "drill-node", "hostId": target})
+            except urllib.error.HTTPError as e:
+                if e.code == 503:  # dieses Mitglied kennt den neuen Leader noch nicht
+                    return None
+                return e.code
+            raise SystemExit("neuer Leader startet auf einem Host in Wartung")
+
+        try:
+            code = wait("Antwort zum Start auf dem Wartungshost", rejected, 30)
+        except SystemExit as e:
+            raise DrillError(str(e)) from None
+        if code != 409:
+            raise DrillError(f"Start auf dem Wartungshost: {code} statt 409")
+        log("  Start auf Wartungshost abgewiesen (409)")
         self.restart_member(old)
         self.action("stop")
         self.settle("Stop in Wartung", "stopped")
@@ -516,6 +566,7 @@ class Drill:
         self.kill(label)  # der Rechner ist weg: Agent und seine Nodes
         for pid, _ in procs:
             os.kill(pid, signal.SIGKILL)
+        self.expect_metric("Host verloren", 'omp_hosts{state="offline"}', timeout=60)
         self.expect_alert(since, "Host verloren", "host-offline", "host-lost", "failover", "failover-failed", timeout=90)
         self.settle("Host verloren", maintenance=rt["hostId"], timeout=120)
         self.start_agent(label)

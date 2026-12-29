@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"io"
 	"log/slog"
 	"net/http"
@@ -152,6 +153,7 @@ func (s *Sink) Send(a Alert) {
 	select {
 	case s.queue <- a:
 	default:
+		opsmetrics.Add("omp_alerts_total", `result="dropped"`, 1)
 		slog.Warn("alertsink: Warteschlange voll, Alarm verworfen", "kind", a.Kind, "subject", a.Subject)
 	}
 }
@@ -217,6 +219,7 @@ func (s *Sink) try(ctx context.Context, a Alert, channel string, f func() error)
 	var err error
 	for attempt := 0; ; attempt++ {
 		if err = f(); err == nil {
+			opsmetrics.Add("omp_alerts_total", `result="sent"`, 1)
 			return
 		}
 		if attempt >= len(s.Retry) {
@@ -228,6 +231,7 @@ func (s *Sink) try(ctx context.Context, a Alert, channel string, f func() error)
 		case <-time.After(s.Retry[attempt]):
 		}
 	}
+	opsmetrics.Add("omp_alerts_total", `result="given_up"`, 1)
 	slog.Warn("alertsink: Alarm nicht zugestellt", "kanal", channel, "kind", a.Kind, "subject", a.Subject, "error", err)
 }
 

@@ -151,6 +151,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8438 Kapitel 148 — Verlässlicher allgemeiner Alarmweg (Orchestrator-Durchsicht AP4,
 8450 Kapitel 149 — Anfragen auf dem Leader ausführen (Orchestrator-Durchsicht AP2, Entscheidung E1 am 2026-
 8464 Kapitel 150 — Automatische Ausfallprobe für den Cluster (Orchestrator-Durchsicht AP5)
+8488 Kapitel 151 — Kennzahlen der Steuerung und Kennung je Workflow-Start (Orchestrator-Durchsicht AP6)
 
 ## ARCHITECTURE.md
 

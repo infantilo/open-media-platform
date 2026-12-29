@@ -28,6 +28,7 @@ package workflows
 import (
 	"context"
 	"encoding/json"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"log/slog"
 	"os"
 	"strings"
@@ -181,6 +182,15 @@ func (s *Service) promoteStandby(wf Workflow, primaryRole, standbyRole, trigger 
 		return
 	}
 	defer s.promoting.Delete(key)
+	defer func(began time.Time) {
+		if cur, err := s.store.Get(wf.ID); err == nil && cur.Status == StatusStarted {
+			result := "failed"
+			if rt := cur.Runtime[primaryRole]; rt.InstanceID != "" && rt.InstanceID != wf.Runtime[primaryRole].InstanceID {
+				result = "ok"
+			}
+			opsmetrics.Operation("failover", result, began)
+		}
+	}(time.Now())
 
 	fresh, err := s.store.Get(wf.ID)
 	if err != nil {

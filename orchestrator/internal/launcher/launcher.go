@@ -28,6 +28,7 @@ import (
 	"github.com/infantilo/openmediaplatform/podmanrun"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -1280,6 +1281,7 @@ func (l *Launcher) StartLabeled(nodeType, version, hostID, customLabel string, e
 	if hostID != "" {
 		return l.startRemote(nodeType, version, hostID, customLabel, extraEnv, "")
 	}
+	_, extraEnv = popTraceID(nodeType, hostID, customLabel, extraEnv)
 	return l.startLocal(nodeType, version, customLabel, extraEnv, "", "")
 }
 
@@ -2277,6 +2279,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 	if l.nc == nil {
 		return Instance{}, ErrRemoteUnavailable
 	}
+	traceID, extraEnv := popTraceID(nodeType, hostID, customLabel, extraEnv)
 	// Kap. 85: ein importierter Container-Microservice läuft nur auf Hosts, auf denen er installiert ist.
 	if _, static := findStatic(l.staticCatalog, nodeType); !static {
 		if entry, ok := l.ImportedEntry(nodeType, version); ok {
@@ -2356,6 +2359,7 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 
 	resp, err := l.sendCommand(hostID, remoteCommand{
 		Action:       "start",
+		TraceID:      traceID,
 		Type:         nodeType,
 		Version:      version,
 		InstanceID:   id,
@@ -2409,7 +2413,9 @@ type remoteCommand struct {
 	// Domain: MXL-Domainname für die Aktion "mxl-flows" (Kap. 103).
 	Domain string `json:"domain,omitempty"`
 	Action string `json:"action"`
-	Type   string `json:"type,omitempty"`
+	// TraceID: Kennung des auslösenden Vorgangs fürs Log des Host-Agents (ältere Agents ignorieren das Feld).
+	TraceID string `json:"traceId,omitempty"`
+	Type    string `json:"type,omitempty"`
 	// Version: Version eines importierten Microservice (Kap. 85); leer = neueste auf dem Host.
 	Version    string            `json:"version,omitempty"`
 	InstanceID string            `json:"instanceId"`
@@ -3665,4 +3671,19 @@ func (l *Launcher) Kick(id string) error {
 		return ErrNotRunning
 	}
 	return syscall.Kill(inst.PID, syscall.SIGKILL)
+}
+
+// TraceEnvKey trägt die Kennung des auslösenden Vorgangs bis hierher (Kap. 151). Sie gehört nicht zur Umgebung der
+// Instanz und wird vor dem Start entfernt; an den Host-Agent geht sie als Feld des Kommandos.
+const TraceEnvKey = "OMP_TRACE_ID"
+
+func popTraceID(nodeType, hostID, label string, extraEnv map[string]string) (string, map[string]string) {
+	id := extraEnv[TraceEnvKey]
+	if id == "" {
+		return "", extraEnv
+	}
+	extraEnv = maps.Clone(extraEnv)
+	delete(extraEnv, TraceEnvKey)
+	slog.Info("launcher: starting instance", "trace_id", id, "type", nodeType, "label", label, "host_id", hostID)
+	return id, extraEnv
 }

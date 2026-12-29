@@ -36,3 +36,21 @@ func TestStopStraysOnlyStopsUnrecordedStartInstances(t *testing.T) {
 		t.Errorf("stopped %v, want [stray]", l.stopped)
 	}
 }
+
+// Ein Stopp während eines unterbrochenen Umzugs beendet auch dessen zweite Instanz.
+func TestStopJournaledStopsBothSidesOfAMigration(t *testing.T) {
+	l := &strayLauncher{}
+	s := &Service{launcher: l}
+	wf := Workflow{Runtime: map[string]RoleRuntime{
+		"switched": {InstanceID: "new", MigratedFrom: &RuntimeRef{InstanceID: "old"}},
+		"pending":  {InstanceID: "current", MigratingTo: "target"},
+		"plain":    {InstanceID: "p"},
+	}}
+	if err := s.stopJournaled(wf); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(l.stopped)
+	if !slices.Equal(l.stopped, []string{"old", "target"}) {
+		t.Errorf("stopped %v, want [old target]", l.stopped)
+	}
+}

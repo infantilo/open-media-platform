@@ -738,6 +738,16 @@ protection here). With `OMP_METRICS_TOKEN=<secret>`, `/metrics` instead requires
 `Authorization: Bearer <secret>` (in Prometheus: `authorization:
 credentials: <secret>`).
 
+**Control plane** (every member reports its own view, so scrape all of them): `omp_cluster_*` (leader, term, lag,
+lost members), `omp_bus_connected`/`omp_bus_disconnects_total` (round trip), `omp_db_pool_*` and
+`omp_db_probe_failures_total`, `omp_hosts{state}`/`omp_hosts_maintenance`,
+`omp_operations_total{operation,result}` with `omp_operation_duration_seconds_total` (start, stop, migration, takeover,
+recovered transitions), `omp_alerts_total{result}`.
+
+**One start, one ID:** `POST /api/v1/workflows/{id}/start` answers with `X-OMP-Trace-Id` and adopts a `traceparent`
+header (W3C Trace Context Level 1, 2021-11-23). The orchestrator log (begin, every role, result) and the host agent log
+(start command) carry it as `trace_id`; node lines are found by `instance_id`.
+
 ```sh
 curl http://localhost:8000/metrics
 ```

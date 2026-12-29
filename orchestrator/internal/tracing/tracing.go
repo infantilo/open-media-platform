@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"strings"
 )
 
 // Header-Namen, mit denen ein Trace/Span über eine Orchestrator→Node-
@@ -94,6 +95,9 @@ func SetHeaders(req *http.Request, ctx context.Context) {
 	ctx = Ensure(ctx)
 	req.Header.Set(HeaderTraceID, TraceID(ctx))
 	req.Header.Set(HeaderSpanID, SpanID(ctx))
+	if tp := traceparent(req.Header.Get(HeaderTraceID), req.Header.Get(HeaderSpanID)); tp != "" {
+		req.Header.Set(HeaderTraceparent, tp)
+	}
 }
 
 // FromRequest liest eingehende Trace-Header (z. B. ein Node, der einen
@@ -103,6 +107,9 @@ func SetHeaders(req *http.Request, ctx context.Context) {
 func FromRequest(r *http.Request) context.Context {
 	trace := r.Header.Get(HeaderTraceID)
 	if trace == "" {
+		if t, parent, ok := parseTraceparent(r.Header.Get(HeaderTraceparent)); ok {
+			return WithTrace(r.Context(), t, parent)
+		}
 		return Ensure(r.Context())
 	}
 	span := r.Header.Get(HeaderSpanID)
@@ -111,3 +118,39 @@ func FromRequest(r *http.Request) context.Context {
 	}
 	return WithTrace(r.Context(), trace, span)
 }
+
+// HeaderTraceparent: W3C Trace Context Level 1 (Recommendation 2021-11-23).
+const HeaderTraceparent = "traceparent"
+
+// parseTraceparent liest "version-traceid(32)-parentid(16)-flags(2)", nur Kleinbuchstaben-Hex. Ungültiges wird
+// verworfen (dann beginnt ein neuer Trace); eine höhere Version darf weitere Felder anhängen.
+func parseTraceparent(h string) (trace, parent string, ok bool) {
+	if len(h) < 55 || h[2] != '-' || h[35] != '-' || h[52] != '-' {
+		return "", "", false
+	}
+	version, trace, parent, flags := h[:2], h[3:35], h[36:52], h[53:55]
+	if !lowerHex(version) || version == "ff" || !lowerHex(trace) || !lowerHex(parent) || !lowerHex(flags) || allZero(trace) || allZero(parent) {
+		return "", "", false
+	}
+	if version == "00" && len(h) != 55 || len(h) > 55 && h[55] != '-' {
+		return "", "", false
+	}
+	return trace, parent, true
+}
+
+// traceparent baut die Kopfzeile, "" falls die Kennungen nicht ins Format passen (fremde X-OMP-Werte).
+func traceparent(trace, span string) string {
+	if len(span) > 16 {
+		span = span[:16]
+	}
+	if len(trace) != 32 || len(span) != 16 || !lowerHex(trace) || !lowerHex(span) || allZero(trace) || allZero(span) {
+		return ""
+	}
+	return "00-" + trace + "-" + span + "-00"
+}
+
+func lowerHex(s string) bool {
+	return strings.Trim(s, "0123456789abcdef") == ""
+}
+
+func allZero(s string) bool { return strings.Trim(s, "0") == "" }

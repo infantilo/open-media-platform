@@ -749,6 +749,22 @@ credentials: <geheim>`).
 curl http://localhost:8000/metrics
 ```
 
+**Steuerung** (jedes Mitglied meldet seine eigene Sicht, Prometheus fragt also alle ab):
+
+| Kennzahl | Bedeutung |
+|---|---|
+| `omp_cluster_is_leader`, `_leader_known`, `_term`, `_members`, `_apply_lag`, `_member_lost_total` | Führung, Neuwahlen, Rückstand, ausgefallene Mitglieder |
+| `omp_bus_connected`, `omp_bus_disconnects_total` | NATS, geprüft mit Hin- und Rückweg |
+| `omp_db_pool_open`, `_in_use`, `_wait_total`, `_wait_seconds_total`, `omp_db_probe_failures_total` | Datenbank-Pool und sekündliche Probe (nur lesbar zählt als Fehler) |
+| `omp_hosts{state}`, `omp_hosts_maintenance` | Hosts mit/ohne Telemetrie, in Wartung |
+| `omp_operations_total{operation,result}`, `omp_operation_duration_seconds_total` | Start, Stop, Umzug, Übernahme, nachgeholte Übergänge |
+| `omp_alerts_total{result}` | externe Zustellung: `sent`, `retry`, `dropped`, `given_up` |
+
+**Ein Start unter einer Kennung:** `POST /api/v1/workflows/{id}/start` antwortet mit `X-OMP-Trace-Id` und übernimmt
+eine mitgeschickte `traceparent`-Kopfzeile (W3C Trace Context Level 1, 23.11.2021). Unter `trace_id` stehen in den
+Logs des Orchestrators Beginn, jede Rolle und Ergebnis, im Log des Host-Agents das Startkommando; die Zeilen der
+Nodes findet man über die `instance_id`.
+
 SSE-Kennzahlen im Einzelnen: `omp_sse_clients` (alle offenen Ereignis-Ströme,
 auch die internen Abonnenten des Orchestrators wie Alarm-Mail und Zeitleiste),
 `omp_sse_clients_identified` (nur Browser mit bekanntem Benutzer),

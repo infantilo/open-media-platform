@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"log/slog"
 	"sort"
 	"time"
@@ -203,6 +204,12 @@ func (s *Sink) dispatchBatch(ctx context.Context) bool {
 		if !done && p.Age > outboxGiveUp {
 			slog.Error("alertsink: Zustellung nach 24 h aufgegeben", "kind", a.Kind, "subject", a.Subject)
 			done = true
+			opsmetrics.Add("omp_alerts_total", `result="given_up"`, 1)
+		} else if done {
+			opsmetrics.Add("omp_alerts_total", `result="sent"`, 1)
+		}
+		if failed {
+			opsmetrics.Add("omp_alerts_total", `result="retry"`, 1)
 		}
 		retry := s.backoff(p.Attempts)
 		if failed {

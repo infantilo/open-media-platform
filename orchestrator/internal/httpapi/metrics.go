@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/sse"
 )
 
@@ -71,6 +72,7 @@ func handleMetrics(nodes NodeLister, events EventSubscriber, launcherSvc Launche
 		if extra != nil {
 			extra(&b)
 		}
+		opsmetrics.Write(&b)
 
 		// text/plain mit expliziter Prometheus-Exposition-Format-Version
 		// (offizieller Content-Type, s. Prometheus-Doku "Exposition

@@ -147,6 +147,7 @@ type Request struct {
 	// Domain: Name einer getrennten MXL-Domain für die Aktion "mxl-flows" (leer/"default" = Standarddomain), Kap. 103.
 	Domain     string `json:"domain,omitempty"`
 	Action     string `json:"action"` // "start" | "stop" | "update"
+	TraceID    string `json:"traceId,omitempty"`
 	Type       string `json:"type,omitempty"`
 	InstanceID string `json:"instanceId"`
 	Label      string `json:"label,omitempty"`

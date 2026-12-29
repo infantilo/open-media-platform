@@ -33,6 +33,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/graph"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"log/slog"
 	"sort"
 	"sync"
@@ -518,6 +519,13 @@ func (s *Service) MigrateRole(ctx context.Context, workflowID, role, targetHostI
 // zweites, noch selteneres Overtaking-Ereignis im exakt selben
 // Zeitfenster, kein regulärer Pfad.
 func (s *Service) executeMigration(workflowID, role, oldInstanceID, targetHostID, reason string) {
+	defer func(began time.Time) {
+		result := "failed"
+		if wf, err := s.store.Get(workflowID); err == nil && wf.Runtime[role].InstanceID != oldInstanceID && wf.Runtime[role].InstanceID != "" {
+			result = "ok"
+		}
+		opsmetrics.Operation("migrate", result, began)
+	}(time.Now())
 	s.runMigration(workflowID, role, oldInstanceID, targetHostID, reason, false)
 }
 
