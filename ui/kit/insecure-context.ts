@@ -29,3 +29,22 @@ export async function copyText(text: string): Promise<boolean> {
     return ok;
   }
 }
+
+/** Bild in die Zwischenablage. Ohne sicheren Kontext (http) gibt es das nur als HTML-Bild: einfügbar in Mail und Office. */
+export async function copyImage(png: { blob: Blob; dataUrl: string }): Promise<boolean> {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png.blob })]);
+    return true;
+  } catch {
+    let done = false;
+    const put = (ev: ClipboardEvent) => {
+      ev.clipboardData?.setData("text/html", `<img src="${png.dataUrl}" alt="QR">`);
+      ev.preventDefault();
+      done = true;
+    };
+    document.addEventListener("copy", put);
+    const ok = document.execCommand("copy");
+    document.removeEventListener("copy", put);
+    return ok && done;
+  }
+}

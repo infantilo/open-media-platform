@@ -11,6 +11,7 @@ const T = (() => {
         "x.icHint": "Stellt einen befristeten Gast-Zugang aus (12 Stunden) und hängt die Sprechstelle an den Link; die Kamera-Seite zeigt sie unter dem Bild. Beim Widerrufen der Einladung wird der Zugang mit widerrufen.",
         "x.icFail": "Intercom-Zugang konnte nicht angelegt werden: {p0}",
         "x.disconnect": "Trennen",
+        "x.qrEnlarge": "Vergrößern und kopieren",
         "x.retourLbl": "{p0} (Retour)",
         "wrb.ada5c5": "Basis-URL fürs Handy\n        ",
         "wrb.36b01a": "Retourbild-Node (optional)\n          ",
@@ -43,6 +44,7 @@ const T = (() => {
         "x.icHint": "Issues a time-limited guest access (12 hours) and attaches the station to the link; the camera page shows it below the picture. Revoking the invitation also revokes the access.",
         "x.icFail": "Intercom access could not be created: {p0}",
         "x.disconnect": "Disconnect",
+        "x.qrEnlarge": "Enlarge and copy",
         "x.retourLbl": "{p0} (return)",
         "wrb.ada5c5": "Base URL for the phone\n        ",
         "wrb.36b01a": "Return-feed node (optional)\n          ",
@@ -163,7 +165,8 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
         display: flex; align-items: center; gap: 8px; padding: 6px 0;
         border-top: 1px solid #333;
       }
-      .qr { width: 56px; height: 56px; background: #fff; border-radius: 0; flex: none; }
+      .qr { width: 128px; height: 128px; padding: 0; border: 0; background: #fff; border-radius: 0; flex: none; cursor: zoom-in; }
+      button.qr:hover { background: #fff; }
       .qr img { width: 100%; height: 100%; display: block; }
       .meta { flex: 1; min-width: 0; }
       .meta .label { font-weight: 600; }
@@ -405,6 +408,25 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
       return url;
     };
 
+    // Klick vergrößert (mit Bild/Link kopieren): <omp-qr-dialog> der Shell.
+    const qrButton = (link) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "qr";
+      button.title = T("x.qrEnlarge");
+      const img = document.createElement("img");
+      img.src = qrImageUrl(link);
+      img.alt = "QR-Code";
+      button.append(img);
+      button.addEventListener("click", () => {
+        const dialog = document.createElement("omp-qr-dialog");
+        dialog.setAttribute("qr-src", img.src);
+        dialog.setAttribute("link", link);
+        document.body.appendChild(dialog);
+      });
+      return button;
+    };
+
     // Die Liste wird alle 5 s abgefragt, aber nur neu gezeichnet, wenn sich etwas geändert hat (sonst flackern die QR-Codes
     // und die Seite „refresht“ ständig).
     let lastRenderSig = "";
@@ -425,13 +447,8 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
         const pair = findPair(invite.token);
         const li = document.createElement("li");
 
-        const qr = document.createElement("div");
-        qr.className = "qr";
+        const qr = qrButton(link);
         const img = document.createElement("img");
-        img.src = qrImageUrl(link);
-        img.alt = "QR-Code";
-        qr.append(img);
-
         const meta = document.createElement("div");
         meta.className = "meta";
         const labelDiv = document.createElement("div");
@@ -489,10 +506,7 @@ class OmpWebrtcGatewayPanel extends HTMLElement {
       text.textContent = T("x.openAccess");
       const address = document.createElement("div");
       address.textContent = link;
-      const img = document.createElement("img");
-      img.src = qrImageUrl(link);
-      img.alt = "QR-Code";
-      img.width = 140;
+      const img = qrButton(link);
       const copy = document.createElement("button");
       copy.textContent = T("wrb.bf4a61");
       copy.addEventListener("click", async () => {

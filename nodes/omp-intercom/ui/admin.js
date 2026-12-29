@@ -170,7 +170,14 @@ var messages = {
     "icom.guest.createAudio": "Ton-Gast anlegen",
     "icom.guest.audioHint": "Ton-Gast: legt R\xFCckweg- und Mikrofonkanal samt Anbindungen an. Danach im Flow-Editor den N-1-Ausgang des Tonmischers mit dem genannten Programmeingang und den genannten Mix-Ausgang mit einem Mischerkanal verbinden.",
     "icom.guest.audioPorts": "Ton: R\xFCckweg-Eingang {p0}, Mikrofon-Ausgang {p1}",
-    "icom.guest.none": "Keine aktiven G\xE4ste.",
+    "icom.guest.none": "Keine G\xE4ste.",
+    "icom.guest.expiredSince": "abgelaufen seit {p0} \u2014 gesperrt",
+    "icom.guest.seatFor": "Kommentarplatz, Benutzer: {p0}",
+    "icom.guest.reactivate": "Reaktivieren",
+    "icom.guest.extend": "Verl\xE4ngern",
+    "icom.guest.reactivateOk": "G\xFCltigkeit setzen",
+    "icom.guest.reactivateFailed": "Reaktivieren fehlgeschlagen: {p0}",
+    "icom.tile.expired": "Ihr Kommentarplatz \u201E{p0}\u201C ist seit {p1} abgelaufen. Die Administration kann ihn unter Administration \u2192 Produktion \u2192 Intercom \u2192 G\xE4ste reaktivieren.",
     "icom.guest.until": "bis {p0}",
     "icom.guest.copy": "Link kopieren",
     "icom.guest.copied": "Link kopiert.",
@@ -194,6 +201,7 @@ var messages = {
     "icom.seat.pictureFailed": "Bild-Einladung nicht m\xF6glich (l\xE4uft das Gateway mit HTTPS?).",
     "icom.seat.pictureRevokeFailed": "Die Bild-Einladung lie\xDF sich nicht widerrufen; sie l\xE4uft mit der G\xFCltigkeit ab.",
     "icom.seat.qr": "QR-Code",
+    "icom.seat.qrEnlarge": "Vergr\xF6\xDFern und kopieren",
     "icom.seat.measured": "Gemessen: Bild {p0} ms, Ton hin und zur\xFCck {p1} ms. Vorschlag Programmverz\xF6gerung: {p2} ms.",
     "icom.seat.apply": "\xDCbernehmen",
     "icom.seat.applyConfirm": "Programm um {p0} ms verz\xF6gern? Nur vor der Sendung: eine \xC4nderung wiederholt oder verwirft Bilder.",
@@ -363,7 +371,14 @@ var messages = {
     "icom.guest.createAudio": "Add audio guest",
     "icom.guest.audioHint": "Audio guest: creates a return and a microphone channel with their connections. Then, in the flow editor, connect the audio mixer's N-1 output to the named programme input and the named mix output to a mixer channel.",
     "icom.guest.audioPorts": "Audio: return input {p0}, microphone output {p1}",
-    "icom.guest.none": "No active guests.",
+    "icom.guest.none": "No guests.",
+    "icom.guest.expiredSince": "expired {p0} \u2014 locked",
+    "icom.guest.seatFor": "Commentary position, user: {p0}",
+    "icom.guest.reactivate": "Reactivate",
+    "icom.guest.extend": "Extend",
+    "icom.guest.reactivateOk": "Set validity",
+    "icom.guest.reactivateFailed": "Reactivating failed: {p0}",
+    "icom.tile.expired": "Your commentary position \u201C{p0}\u201D expired {p1}. The administration can reactivate it under Administration \u2192 Production \u2192 Intercom \u2192 Guests.",
     "icom.guest.until": "until {p0}",
     "icom.guest.copy": "Copy link",
     "icom.guest.copied": "Link copied.",
@@ -387,6 +402,7 @@ var messages = {
     "icom.seat.pictureFailed": "Picture invitation failed (is the gateway running with HTTPS?).",
     "icom.seat.pictureRevokeFailed": "The picture invitation could not be revoked; it expires with its validity.",
     "icom.seat.qr": "QR code",
+    "icom.seat.qrEnlarge": "Enlarge and copy",
     "icom.seat.measured": "Measured: picture {p0} ms, sound there and back {p1} ms. Suggested programme delay: {p2} ms.",
     "icom.seat.apply": "Apply",
     "icom.seat.applyConfirm": "Delay the programme by {p0} ms? Before the programme only: a change repeats or drops pictures.",
@@ -1562,6 +1578,7 @@ var IntercomAdmin = class extends HTMLElement {
   #seatLatency = 20;
   #seatChannels = /* @__PURE__ */ new Set();
   #seatDirectors = null;
+  #reactivate = null;
   #qrGuest = null;
   #delays = [];
   #delayNode = "";
@@ -2201,13 +2218,17 @@ var IntercomAdmin = class extends HTMLElement {
     for (const g of this.#guests) {
       const row = el3("div", "display:flex;gap:10px;align-items:center;margin-bottom:6px;flex-wrap:wrap;");
       row.dataset.guest = String(g.id);
-      row.append(el3("strong", "", g.name), el3("span", DIM3 + "font-size:12px;", t("icom.guest.until", {
+      row.append(el3("strong", "", g.name), el3("span", g.expired ? "font-size:12px;font-weight:700;color:var(--omp-error);" : DIM3 + "font-size:12px;", t(g.expired ? "icom.guest.expiredSince" : "icom.guest.until", {
         p0: fmt.format(new Date(g.expires))
+      })));
+      if (g.audio?.commentary_ms) row.append(el3("span", DIM3 + "font-size:12px;", t("icom.guest.seatFor", {
+        p0: g.audio.user || "\u2014"
       })));
       if (g.audio) row.append(el3("span", DIM3 + "font-size:12px;", t("icom.guest.audioPorts", {
         p0: g.audio.ret_in,
         p1: g.audio.mic_out
       })));
+      row.append(btn(t(g.expired ? "icom.guest.reactivate" : "icom.guest.extend"), () => this.#openReactivate(g)));
       row.append(btn(t("icom.guest.copy"), async () => {
         showToast(await copyText(g.url ?? "") ? t("icom.guest.copied") : t("icom.guest.copyFailed", {
           p0: g.url ?? ""
@@ -2235,13 +2256,25 @@ var IntercomAdmin = class extends HTMLElement {
           this.#render();
         }));
         if (this.#qrGuest === g.id) {
-          const img = el3("img", "display:block;width:200px;height:200px;background:#fff;flex-basis:100%;max-width:200px;");
+          const src = `/api/v1/nodes/${node}/invites/qr?data=${encodeURIComponent(g.url)}`;
+          const open = el3("button", "display:block;flex-basis:100%;max-width:320px;padding:0;border:0;background:#fff;cursor:zoom-in;");
+          open.type = "button";
+          open.title = t("icom.seat.qrEnlarge");
+          const img = el3("img", "display:block;width:100%;aspect-ratio:1;");
           img.alt = t("icom.seat.qr");
-          img.src = `/api/v1/nodes/${node}/invites/qr?data=${encodeURIComponent(g.url)}`;
-          row.append(img);
+          img.src = src;
+          open.append(img);
+          open.addEventListener("click", () => {
+            const dialog = document.createElement("omp-qr-dialog");
+            dialog.setAttribute("qr-src", src);
+            dialog.setAttribute("link", g.url ?? "");
+            document.body.appendChild(dialog);
+          });
+          row.append(open);
         }
       }
       if (g.measured) row.append(this.#delayLine(g.measured));
+      if (this.#reactivate?.id === g.id) row.append(this.#reactivateForm(g, this.#reactivate));
       box.append(row);
     }
     const form = el3("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:10px;border-top:1px solid var(--omp-border);padding-top:10px;");
@@ -2416,12 +2449,8 @@ var IntercomAdmin = class extends HTMLElement {
     box.append(form);
     return box;
   }
-  async #createSeat(directors) {
-    const name = this.#guestName.trim();
-    if (!name) {
-      showToast(t("icom.seat.needName"));
-      return;
-    }
+  /** Je Bild eine befristete Einladung am jeweiligen Gateway; scheitert etwas, widerruft `revoke` die schon erzeugten. */
+  #pictureAccess(name, ttlMinutes) {
     const made = [];
     const revoke = () => Promise.all(made.map((p) => apiFetch(`/api/v1/nodes/${p.node}/invites?token=${encodeURIComponent(p.token)}`, {
       method: "DELETE"
@@ -2435,7 +2464,7 @@ var IntercomAdmin = class extends HTMLElement {
         },
         body: JSON.stringify({
           label: name,
-          ttlMinutes: this.#guestTtl
+          ttlMinutes
         })
       });
       const info = await apiFetch(`/api/v1/nodes/${node}/https-info`);
@@ -2449,6 +2478,103 @@ var IntercomAdmin = class extends HTMLElement {
       made.push(p);
       return p;
     };
+    return {
+      access,
+      revoke
+    };
+  }
+  #openReactivate(g) {
+    const known = (node) => node && this.#monitors.some((m) => m.id === node) ? node : "";
+    this.#reactivate = this.#reactivate?.id === g.id ? null : {
+      id: g.id,
+      ttl: 7 * 24 * 60,
+      picture: known(g.audio?.picture?.node),
+      preview: known(g.audio?.preview?.node)
+    };
+    this.#render();
+  }
+  #reactivateForm(g, state) {
+    const form = el3("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;flex-basis:100%;border:1px solid var(--omp-border);padding:8px;");
+    form.dataset.role = "reactivate";
+    const ttl = el3("input", "padding:3px 6px;width:90px;");
+    ttl.type = "number";
+    ttl.min = "1";
+    ttl.value = String(state.ttl);
+    ttl.addEventListener("input", () => state.ttl = Number(ttl.value));
+    form.append(field(t("icom.guest.ttl"), ttl));
+    if (g.audio?.commentary_ms) {
+      for (const [key, label] of [
+        [
+          "picture",
+          "icom.seat.picture"
+        ],
+        [
+          "preview",
+          "icom.seat.preview"
+        ]
+      ]) {
+        const sel = el3("select", "padding:3px 6px;");
+        sel.add(new Option(t("icom.seat.noPicture"), ""));
+        for (const m of this.#monitors) sel.add(new Option(m.label, m.id));
+        sel.value = state[key];
+        sel.addEventListener("change", () => state[key] = sel.value);
+        form.append(field(t(label), sel));
+      }
+    }
+    const ok = btn(t("icom.guest.reactivateOk"), async () => {
+      ok.disabled = true;
+      const { access, revoke } = this.#pictureAccess(g.name, state.ttl);
+      let picture;
+      let preview;
+      try {
+        picture = await access(state.picture);
+        preview = await access(state.preview);
+      } catch {
+        await revoke();
+        showToast(t("icom.seat.pictureFailed"));
+        ok.disabled = false;
+        return;
+      }
+      const res = await apiFetch(`/api/v1/ext/intercom/guests/${g.id}/reactivate`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          ttl_minutes: state.ttl,
+          picture,
+          preview
+        })
+      });
+      if (!res.ok) {
+        await revoke();
+        showToast(t("icom.guest.reactivateFailed", {
+          p0: (await res.json().catch(() => ({}))).error ?? res.status
+        }));
+        ok.disabled = false;
+        return;
+      }
+      for (const old of [
+        g.audio?.picture,
+        g.audio?.preview
+      ]) {
+        if (old?.node) await apiFetch(`/api/v1/nodes/${old.node}/invites?token=${encodeURIComponent(old.token)}`, {
+          method: "DELETE"
+        }).catch(() => null);
+      }
+      this.#reactivate = null;
+      await this.#load();
+    });
+    form.append(ok);
+    return form;
+  }
+  async #createSeat(directors) {
+    const name = this.#guestName.trim();
+    if (!name) {
+      showToast(t("icom.seat.needName"));
+      return;
+    }
+    const { access, revoke } = this.#pictureAccess(name, this.#guestTtl);
     let picture;
     let preview;
     try {
@@ -2494,6 +2620,32 @@ var IntercomAdmin = class extends HTMLElement {
   }
 };
 if (!customElements.get("omp-intercom-admin")) customElements.define("omp-intercom-admin", IntercomAdmin);
+
+// ui/kit/fill-remaining.ts
+var parentOf = (e) => e.parentElement ?? e.getRootNode().host ?? null;
+function fillRemaining(el5, min = 320) {
+  requestAnimationFrame(() => {
+    let scroller = parentOf(el5);
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = parentOf(scroller);
+    if (!scroller || scroller === document.documentElement || scroller === document.body) return;
+    const box = scroller;
+    const observer = new ResizeObserver(() => fit());
+    const fit = () => {
+      if (!el5.isConnected) return observer.disconnect();
+      let below = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+      for (let n = el5; n && n !== box; n = parentOf(n)) {
+        const s = getComputedStyle(n);
+        below += parseFloat(s.marginBottom) || 0;
+        if (n !== el5) below += (parseFloat(s.paddingBottom) || 0) + (parseFloat(s.borderBottomWidth) || 0);
+      }
+      const top = el5.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientTop + box.scrollTop;
+      el5.style.height = `${Math.max(min, Math.floor(box.clientHeight - top - below))}px`;
+    };
+    observer.observe(box);
+    if (el5.parentElement?.parentElement) observer.observe(el5.parentElement.parentElement);
+    fit();
+  });
+}
 
 // ui/kit/guarded-frame.ts
 var WAIT_MS = 6e3;
@@ -2623,6 +2775,7 @@ function el4(tag, css = "", text = "") {
 var IntercomTile = class extends HTMLElement {
   #panels = [];
   #commentary = [];
+  #expired = [];
   #current = 0;
   #error = "";
   #loaded = false;
@@ -2635,20 +2788,11 @@ var IntercomTile = class extends HTMLElement {
       void this.#load();
     }
     this.#timer = visibleInterval(() => void this.#load(), 4e3);
-    addEventListener("resize", this.#fit);
     this.#render();
   }
   disconnectedCallback() {
     clearInterval(this.#timer);
-    removeEventListener("resize", this.#fit);
   }
-  // Der Rahmen nimmt genau die Höhe, die unter ihm bis zum Fensterrand bleibt: die Seite darin ordnet sich selbst ein.
-  #fit = () => {
-    const frame = this.querySelector("iframe");
-    if (!frame) return;
-    const top = frame.getBoundingClientRect().top + scrollY;
-    frame.style.height = `${Math.max(320, innerHeight - top - 40)}px`;
-  };
   async #load() {
     try {
       const r = await apiFetch("/api/v1/ext/intercom/panels");
@@ -2656,6 +2800,7 @@ var IntercomTile = class extends HTMLElement {
       const body = await r.json();
       this.#panels = body.panels ?? [];
       this.#commentary = body.commentary ?? [];
+      this.#expired = body.expired_commentary ?? [];
       this.#error = body.error ?? "";
     } catch (e) {
       this.#error = t("icom.tile.loadFailed", {
@@ -2665,6 +2810,7 @@ var IntercomTile = class extends HTMLElement {
     const seen = JSON.stringify([
       this.#panels,
       this.#commentary,
+      this.#expired,
       this.#error
     ]);
     if (seen === this.#seen) return;
@@ -2674,6 +2820,18 @@ var IntercomTile = class extends HTMLElement {
   #render() {
     this.replaceChildren();
     if (this.#error) this.append(el4("div", "color:var(--omp-error);margin-bottom:8px;", this.#error));
+    const fmt = new Intl.DateTimeFormat(dateLocale(), {
+      dateStyle: "short",
+      timeStyle: "short"
+    });
+    for (const x of this.#expired) {
+      const note = el4("div", "margin:0 0 8px;padding:10px 12px;border:1px solid var(--omp-error);color:var(--omp-error);font-weight:600;", t("icom.tile.expired", {
+        p0: x.name,
+        p1: fmt.format(new Date(x.expired))
+      }));
+      note.setAttribute("role", "alert");
+      this.append(note);
+    }
     const seats = this.#commentary.map((c, i) => ({
       party_id: -1 - i,
       kind: "seat",
@@ -2725,10 +2883,10 @@ var IntercomTile = class extends HTMLElement {
     const frame = guardedFrame(p.url, {
       title: p.name,
       allow: "microphone; autoplay; fullscreen",
-      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";height:60vh;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);"
+      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";display:block;height:60vh;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);"
     });
     this.append(frame);
-    requestAnimationFrame(this.#fit);
+    fillRemaining(frame.querySelector("iframe"));
   }
 };
 if (!customElements.get("omp-intercom-tile")) customElements.define("omp-intercom-tile", IntercomTile);

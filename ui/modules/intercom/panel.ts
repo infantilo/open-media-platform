@@ -4,6 +4,7 @@
 // Produktnamen. Eigenständiges Bundle (kein Zugriff auf die Shell außer dem Anmelde-Token) — es kommt vom Node selbst
 // (`/ui/bundle.js`).
 
+import { fillRemaining } from "../../kit/fill-remaining.ts";
 import { guardedFrame } from "../../kit/guarded-frame.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
 import { type DeckIO, intercomAdapter } from "./deck/adapter.ts";
@@ -12,8 +13,8 @@ import type { Cmd, DeckState } from "./deck/logic.ts";
 
 const L = (document.documentElement.lang || "de").startsWith("en") ? "en" : "de";
 const D = {
-  de: { pick: "Sprechstelle", newTab: "In neuem Tab öffnen", none: "Für Sie ist keine Sprechstelle eingerichtet (Administration → Produktion → Intercom).", err: "Sprechstellen laden fehlgeschlagen", cert: "Zeigt das Panel nichts an: einmal „In neuem Tab öffnen“ und das Zertifikat bestätigen.", online: "online", noService: "Kein Intercom-Dienst gefunden.", commentary: "Kommentarplatz öffnen", commentaryName: "Kommentarplatz", commentaryInsecure: "Eingebettet geht das nur, wenn diese Oberfläche über HTTPS oder localhost geöffnet ist (Mikrofon)." },
-  en: { pick: "Station", newTab: "Open in new tab", none: "No station is set up for you (Administration → Production → Intercom).", err: "Loading stations failed", cert: "If the panel shows nothing: open it once in a new tab and accept the certificate.", online: "online", noService: "No intercom service found.", commentary: "Open commentary position", commentaryName: "Commentary position", commentaryInsecure: "Embedding needs this UI to be opened over HTTPS or localhost (microphone)." },
+  de: { pick: "Sprechstelle", newTab: "In neuem Tab öffnen", none: "Für Sie ist keine Sprechstelle eingerichtet (Administration → Produktion → Intercom).", err: "Sprechstellen laden fehlgeschlagen", cert: "Zeigt das Panel nichts an: einmal „In neuem Tab öffnen“ und das Zertifikat bestätigen.", online: "online", noService: "Kein Intercom-Dienst gefunden.", commentary: "Kommentarplatz öffnen", commentaryName: "Kommentarplatz", expired: "Ihr Kommentarplatz „{name}“ ist seit {date} abgelaufen. Die Administration kann ihn unter Administration → Produktion → Intercom → Gäste reaktivieren.", commentaryInsecure: "Eingebettet geht das nur, wenn diese Oberfläche über HTTPS oder localhost geöffnet ist (Mikrofon)." },
+  en: { pick: "Station", newTab: "Open in new tab", none: "No station is set up for you (Administration → Production → Intercom).", err: "Loading stations failed", cert: "If the panel shows nothing: open it once in a new tab and accept the certificate.", online: "online", noService: "No intercom service found.", commentary: "Open commentary position", commentaryName: "Commentary position", expired: "Your commentary position “{name}” expired {date}. The administration can reactivate it under Administration → Production → Intercom → Guests.", commentaryInsecure: "Embedding needs this UI to be opened over HTTPS or localhost (microphone)." },
 }[L];
 
 interface RoleRoute {
@@ -63,10 +64,12 @@ class OmpIntercomPanel extends HTMLElement {
   #svc: Service | null = null;
   #panels: PanelEntry[] = [];
   #commentary: { name: string; url: string }[] = [];
+  #expired: { name: string; expired: string }[] = [];
   #current = 0;
   #timer: number | undefined;
   #error = "";
   #deck: ReturnType<typeof intercomAdapter> | null = null;
+  #seen = "";
 
   /** Adapter fürs Stream Deck (Schnittstelle `streamDeck`, shell/streamdeck/adapter.ts). */
   get streamDeck() {
@@ -93,9 +96,10 @@ class OmpIntercomPanel extends HTMLElement {
   }
 
   connectedCallback() {
-    this.style.cssText = "display:block;padding:8px;font:13px system-ui,sans-serif;";
+    this.style.cssText = "display:block;box-sizing:border-box;padding:8px;font:13px system-ui,sans-serif;";
     void this.#load();
-    this.#timer = visibleInterval(() => void this.#status(), 3000);
+    let ticks = 0;
+    this.#timer = visibleInterval(() => void (++ticks % 3 === 0 ? this.#load() : this.#status()), 3000);
   }
 
   disconnectedCallback() {
@@ -108,9 +112,10 @@ class OmpIntercomPanel extends HTMLElement {
       if (!this.#svc) throw new Error(D.noService);
       const r = await call(this.#svc, "panels");
       if (!r.ok) throw new Error(String(r.status));
-      const body = (await r.json()) as { panels?: PanelEntry[]; commentary?: { name: string; url: string }[] };
+      const body = (await r.json()) as { panels?: PanelEntry[]; commentary?: { name: string; url: string }[]; expired_commentary?: { name: string; expired: string }[] };
       this.#panels = body.panels ?? [];
       this.#commentary = body.commentary ?? [];
+      this.#expired = body.expired_commentary ?? [];
       this.#error = "";
     } catch (e) {
       this.#error = `${D.err} (${(e as Error).message})`;
@@ -123,6 +128,9 @@ class OmpIntercomPanel extends HTMLElement {
     const ids = [...(window.isSecureContext ? this.#commentary.map((_, i) => -1 - i) : []), ...this.#panels.map((p) => p.party_id)];
     const idx = ids.indexOf(saved);
     this.#current = idx >= 0 ? idx : 0;
+    const seen = JSON.stringify([this.#panels, this.#commentary, this.#expired, this.#error]);
+    if (seen === this.#seen) return void this.#status();
+    this.#seen = seen;
     this.#render();
   }
 
@@ -144,6 +152,14 @@ class OmpIntercomPanel extends HTMLElement {
       e.style.color = "var(--omp-error,#e57373)";
       e.textContent = this.#error;
       this.append(e);
+    }
+    // Sagt, warum die Kommentatorseite fehlt, auch wenn darunter eine normale Sprechstelle erscheint.
+    for (const x of this.#expired) {
+      const note = document.createElement("div");
+      note.setAttribute("role", "alert");
+      note.style.cssText = "margin:0 0 8px;padding:10px 12px;border:1px solid var(--omp-error,#e57373);color:var(--omp-error,#e57373);font-weight:600;";
+      note.textContent = D.expired.replace("{name}", x.name).replace("{date}", new Date(x.expired).toLocaleString(L, { dateStyle: "short", timeStyle: "short" }));
+      this.append(note);
     }
     // Kommentarplätze der angemeldeten Person: eingebettet als erste Auswahl. Das Mikrofon gibt der Browser nur in einem
     // sicheren Kontext frei (HTTPS oder localhost, auch für das umgebende Fenster) — sonst bleibt der Weg in den neuen Tab.
@@ -217,9 +233,10 @@ class OmpIntercomPanel extends HTMLElement {
     const f = guardedFrame(p.url, {
       title: p.name,
       allow: "microphone; autoplay; fullscreen",
-      css: "box-sizing:border-box;width:100%;max-width:" + (seat ? "1600px" : "980px") + ";height:calc(100vh - 80px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);",
+      css: "box-sizing:border-box;width:100%;max-width:" + (seat ? "1600px" : "980px") + ";display:block;height:calc(100vh - 80px);min-height:320px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);",
     });
     this.append(bar, f);
+    fillRemaining(f.querySelector("iframe")!);
     void this.#status();
   }
 }

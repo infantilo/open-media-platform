@@ -2,9 +2,10 @@
 // Intercom-Node (eigener Port, HTTPS wegen des Mikrofons) und wird hier eingebettet.
 
 import { commentaryHref } from "./intercom-logic.ts";
+import { fillRemaining } from "../../kit/fill-remaining.ts";
 import { guardedFrame } from "../../kit/guarded-frame.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
-import { apiFetch, t as tt } from "../host.ts";
+import { apiFetch, dateLocale, t as tt } from "../host.ts";
 
 interface PanelEntry {
   party_id: number;
@@ -23,6 +24,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""):
 class IntercomTile extends HTMLElement {
   #panels: PanelEntry[] = [];
   #commentary: { name: string; url: string }[] = [];
+  #expired: { name: string; expired: string }[] = [];
   #current = 0;
   #error = "";
   #loaded = false;
@@ -37,36 +39,27 @@ class IntercomTile extends HTMLElement {
     }
     // Ein Platz oder eine Sprechstelle kann erst nach dem Öffnen der Kachel entstehen (Workflow startet noch).
     this.#timer = visibleInterval(() => void this.#load(), 4000);
-    addEventListener("resize", this.#fit);
     this.#render();
   }
 
   disconnectedCallback() {
     clearInterval(this.#timer);
-    removeEventListener("resize", this.#fit);
   }
-
-  // Der Rahmen nimmt genau die Höhe, die unter ihm bis zum Fensterrand bleibt: die Seite darin ordnet sich selbst ein.
-  #fit = () => {
-    const frame = this.querySelector("iframe");
-    if (!frame) return;
-    const top = frame.getBoundingClientRect().top + scrollY;
-    frame.style.height = `${Math.max(320, innerHeight - top - 40)}px`;
-  };
 
   async #load() {
     try {
       const r = await apiFetch("/api/v1/ext/intercom/panels");
       if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? String(r.status));
-      const body = (await r.json()) as { panels: PanelEntry[]; error?: string; commentary?: { name: string; url: string }[] };
+      const body = (await r.json()) as { panels: PanelEntry[]; error?: string; commentary?: { name: string; url: string }[]; expired_commentary?: { name: string; expired: string }[] };
       this.#panels = body.panels ?? [];
       this.#commentary = body.commentary ?? [];
+      this.#expired = body.expired_commentary ?? [];
       this.#error = body.error ?? "";
     } catch (e) {
       this.#error = tt("icom.tile.loadFailed", { p0: (e as Error).message });
     }
     // Nur bei Änderungen neu aufbauen: sonst lüde der eingebettete Platz alle paar Sekunden neu.
-    const seen = JSON.stringify([this.#panels, this.#commentary, this.#error]);
+    const seen = JSON.stringify([this.#panels, this.#commentary, this.#expired, this.#error]);
     if (seen === this.#seen) return;
     this.#seen = seen;
     this.#render();
@@ -75,6 +68,13 @@ class IntercomTile extends HTMLElement {
   #render() {
     this.replaceChildren();
     if (this.#error) this.append(el("div", "color:var(--omp-error);margin-bottom:8px;", this.#error));
+    // Sagt, warum die Kommentatorseite fehlt, auch wenn eine normale Sprechstelle darunter erscheint.
+    const fmt = new Intl.DateTimeFormat(dateLocale(), { dateStyle: "short", timeStyle: "short" });
+    for (const x of this.#expired) {
+      const note = el("div", "margin:0 0 8px;padding:10px 12px;border:1px solid var(--omp-error);color:var(--omp-error);font-weight:600;", tt("icom.tile.expired", { p0: x.name, p1: fmt.format(new Date(x.expired)) }));
+      note.setAttribute("role", "alert");
+      this.append(note);
+    }
     const seats = this.#commentary.map((c, i) => ({ party_id: -1 - i, kind: "seat", name: `${tt("icom.tile.seat")}: ${c.name}`, url: commentaryHref(`https://${location.host}`, c.url) }));
     const entries: PanelEntry[] = window.isSecureContext ? [...seats, ...this.#panels] : this.#panels;
     if (!window.isSecureContext) {
@@ -118,10 +118,10 @@ class IntercomTile extends HTMLElement {
     const frame = guardedFrame(p.url, {
       title: p.name,
       allow: "microphone; autoplay; fullscreen",
-      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";height:60vh;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);",
+      css: "box-sizing:border-box;width:100%;max-width:" + (p.party_id < 0 ? "1600px" : "980px") + ";display:block;height:60vh;border:1px solid var(--omp-border);border-radius:0;background:var(--omp-bg);",
     });
     this.append(frame);
-    requestAnimationFrame(this.#fit);
+    fillRemaining(frame.querySelector("iframe")!);
   }
 }
 

@@ -25,6 +25,7 @@ Funktionsrechte mit Präfix `<name>.` **oder `intercom.`** (Typ-Rechte: `interco
 | `channels` | `GET /channels` | nein | Kanäle zur Auswahl (z. B. beim Einladen einer Handy-Kamera) |
 | `guest.create` | `POST /guests` | nein | befristeten Gast-Zugang ausstellen |
 | `guest.revoke` | `DELETE /guests/{id}` | nein | Gast-Zugang widerrufen |
+| `guest.reactivate` | `POST /guests/{id}/reactivate` | nein | neue Gültigkeit für einen (abgelaufenen) Zugang, Link bleibt; Körper `{"ttl_minutes":…}` (Kommentarplatz zusätzlich `picture`, `preview`) |
 | `event.return.create` | `POST /event-returns` | nein | Rückweg zu einer Leitung eines Events anlegen (idempotent über `key`) |
 | `event.return.delete` | `DELETE /event-returns/{id}` | nein | alle Rückwege eines Events abbauen (`{id}` = Event-Kennung) |
 | `event.links.set` | `PUT /event-links/{id}` | nein | Sprechwege eines Events setzen (ganzer Satz, wiederholbar; `{id}` = Event-Kennung) |

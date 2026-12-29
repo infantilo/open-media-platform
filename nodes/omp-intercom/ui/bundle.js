@@ -1,3 +1,29 @@
+// ui/kit/fill-remaining.ts
+var parentOf = (e) => e.parentElement ?? e.getRootNode().host ?? null;
+function fillRemaining(el, min = 320) {
+  requestAnimationFrame(() => {
+    let scroller = parentOf(el);
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = parentOf(scroller);
+    if (!scroller || scroller === document.documentElement || scroller === document.body) return;
+    const box = scroller;
+    const observer = new ResizeObserver(() => fit());
+    const fit = () => {
+      if (!el.isConnected) return observer.disconnect();
+      let below = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+      for (let n = el; n && n !== box; n = parentOf(n)) {
+        const s = getComputedStyle(n);
+        below += parseFloat(s.marginBottom) || 0;
+        if (n !== el) below += (parseFloat(s.paddingBottom) || 0) + (parseFloat(s.borderBottomWidth) || 0);
+      }
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientTop + box.scrollTop;
+      el.style.height = `${Math.max(min, Math.floor(box.clientHeight - top - below))}px`;
+    };
+    observer.observe(box);
+    if (el.parentElement?.parentElement) observer.observe(el.parentElement.parentElement);
+    fit();
+  });
+}
+
 // ui/kit/guarded-frame.ts
 var WAIT_MS = 6e3;
 var TEXT = {
@@ -437,6 +463,7 @@ var D = {
     noService: "Kein Intercom-Dienst gefunden.",
     commentary: "Kommentarplatz \xF6ffnen",
     commentaryName: "Kommentarplatz",
+    expired: "Ihr Kommentarplatz \u201E{name}\u201C ist seit {date} abgelaufen. Die Administration kann ihn unter Administration \u2192 Produktion \u2192 Intercom \u2192 G\xE4ste reaktivieren.",
     commentaryInsecure: "Eingebettet geht das nur, wenn diese Oberfl\xE4che \xFCber HTTPS oder localhost ge\xF6ffnet ist (Mikrofon)."
   },
   en: {
@@ -449,6 +476,7 @@ var D = {
     noService: "No intercom service found.",
     commentary: "Open commentary position",
     commentaryName: "Commentary position",
+    expired: "Your commentary position \u201C{name}\u201D expired {date}. The administration can reactivate it under Administration \u2192 Production \u2192 Intercom \u2192 Guests.",
     commentaryInsecure: "Embedding needs this UI to be opened over HTTPS or localhost (microphone)."
   }
 }[L];
@@ -492,10 +520,12 @@ var OmpIntercomPanel = class extends HTMLElement {
   #svc = null;
   #panels = [];
   #commentary = [];
+  #expired = [];
   #current = 0;
   #timer;
   #error = "";
   #deck = null;
+  #seen = "";
   /** Adapter fürs Stream Deck (Schnittstelle `streamDeck`, shell/streamdeck/adapter.ts). */
   get streamDeck() {
     this.#deck ??= intercomAdapter(this.#deckIO(), () => this.deckParty);
@@ -523,9 +553,10 @@ var OmpIntercomPanel = class extends HTMLElement {
     };
   }
   connectedCallback() {
-    this.style.cssText = "display:block;padding:8px;font:13px system-ui,sans-serif;";
+    this.style.cssText = "display:block;box-sizing:border-box;padding:8px;font:13px system-ui,sans-serif;";
     void this.#load();
-    this.#timer = visibleInterval(() => void this.#status(), 3e3);
+    let ticks = 0;
+    this.#timer = visibleInterval(() => void (++ticks % 3 === 0 ? this.#load() : this.#status()), 3e3);
   }
   disconnectedCallback() {
     clearInterval(this.#timer);
@@ -539,6 +570,7 @@ var OmpIntercomPanel = class extends HTMLElement {
       const body = await r.json();
       this.#panels = body.panels ?? [];
       this.#commentary = body.commentary ?? [];
+      this.#expired = body.expired_commentary ?? [];
       this.#error = "";
     } catch (e) {
       this.#error = `${D.err} (${e.message})`;
@@ -554,6 +586,14 @@ var OmpIntercomPanel = class extends HTMLElement {
     ];
     const idx = ids.indexOf(saved);
     this.#current = idx >= 0 ? idx : 0;
+    const seen = JSON.stringify([
+      this.#panels,
+      this.#commentary,
+      this.#expired,
+      this.#error
+    ]);
+    if (seen === this.#seen) return void this.#status();
+    this.#seen = seen;
     this.#render();
   }
   async #status() {
@@ -574,6 +614,16 @@ var OmpIntercomPanel = class extends HTMLElement {
       e.style.color = "var(--omp-error,#e57373)";
       e.textContent = this.#error;
       this.append(e);
+    }
+    for (const x of this.#expired) {
+      const note = document.createElement("div");
+      note.setAttribute("role", "alert");
+      note.style.cssText = "margin:0 0 8px;padding:10px 12px;border:1px solid var(--omp-error,#e57373);color:var(--omp-error,#e57373);font-weight:600;";
+      note.textContent = D.expired.replace("{name}", x.name).replace("{date}", new Date(x.expired).toLocaleString(L, {
+        dateStyle: "short",
+        timeStyle: "short"
+      }));
+      this.append(note);
     }
     const entries = [
       ...this.#panels
@@ -652,9 +702,10 @@ var OmpIntercomPanel = class extends HTMLElement {
     const f = guardedFrame(p.url, {
       title: p.name,
       allow: "microphone; autoplay; fullscreen",
-      css: "box-sizing:border-box;width:100%;max-width:" + (seat ? "1600px" : "980px") + ";height:calc(100vh - 80px);min-height:420px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);"
+      css: "box-sizing:border-box;width:100%;max-width:" + (seat ? "1600px" : "980px") + ";display:block;height:calc(100vh - 80px);min-height:320px;border:1px solid var(--omp-border,#223049);border-radius:0;background:var(--omp-bg,#080c16);"
     });
     this.append(bar, f);
+    fillRemaining(f.querySelector("iframe"));
     void this.#status();
   }
 };

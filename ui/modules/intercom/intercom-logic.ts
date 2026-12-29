@@ -61,11 +61,12 @@ export interface Guest {
   id: number;
   name: string;
   expires: string;
+  expired?: boolean;
   url?: string;
   routes: Route[];
   /** Ton-Gast (RC3): Programmeingang (N-1 rein) und Mix-Ausgang (Mikrofon raus) des Intercom-Dienstes. */
   measured?: { picture_ms: number; audio_rtt_ms: number } | null;
-  audio?: { ret_channel?: number; mic_channel?: number; ret_in: number; mic_out: number; commentary_ms?: number; picture?: { node?: string; token: string }; preview?: { node?: string; token: string } };
+  audio?: { ret_channel?: number; mic_channel?: number; ret_in: number; mic_out: number; user?: string; commentary_ms?: number; picture?: { node?: string; token: string }; preview?: { node?: string; token: string } };
 }
 export interface Config {
   channels: Channel[];

@@ -84,6 +84,8 @@ interface Status {
   max_tick_us: number;
 }
 
+type PictureAccess = { url: string; token: string; node: string };
+
 class IntercomAdmin extends HTMLElement {
   #saved: Config = { channels: [], parties: [] };
   #draft: Config = { channels: [], parties: [] };
@@ -105,6 +107,7 @@ class IntercomAdmin extends HTMLElement {
   #seatLatency = 20;
   #seatChannels = new Set<number>();
   #seatDirectors: Set<number> | null = null;
+  #reactivate: { id: number; ttl: number; picture: string; preview: string } | null = null;
   #qrGuest: number | null = null;
   #delays: { id: string; label: string }[] = [];
   #delayNode = "";
@@ -668,8 +671,11 @@ class IntercomAdmin extends HTMLElement {
     for (const g of this.#guests) {
       const row = el("div", "display:flex;gap:10px;align-items:center;margin-bottom:6px;flex-wrap:wrap;");
       row.dataset.guest = String(g.id);
-      row.append(el("strong", "", g.name), el("span", DIM + "font-size:12px;", tt("icom.guest.until", { p0: fmt.format(new Date(g.expires)) })));
+      row.append(el("strong", "", g.name), el("span", g.expired ? "font-size:12px;font-weight:700;color:var(--omp-error);" : DIM + "font-size:12px;", tt(g.expired ? "icom.guest.expiredSince" : "icom.guest.until", { p0: fmt.format(new Date(g.expires)) })));
+      if (g.audio?.commentary_ms) row.append(el("span", DIM + "font-size:12px;", tt("icom.guest.seatFor", { p0: g.audio.user || "—" })));
       if (g.audio) row.append(el("span", DIM + "font-size:12px;", tt("icom.guest.audioPorts", { p0: g.audio.ret_in, p1: g.audio.mic_out })));
+      // Reaktivieren bzw. verlängern: Link, Kanäle und Verkabelung bleiben; die Bildzugänge werden neu ausgestellt.
+      row.append(btn(tt(g.expired ? "icom.guest.reactivate" : "icom.guest.extend"), () => this.#openReactivate(g)));
       row.append(btn(tt("icom.guest.copy"), async () => {
         showToast(await copyText(g.url ?? "") ? tt("icom.guest.copied") : tt("icom.guest.copyFailed", { p0: g.url ?? "" }));
       }), btn(tt("icom.guest.delete"), async () => {
@@ -689,13 +695,26 @@ class IntercomAdmin extends HTMLElement {
           this.#render();
         }));
         if (this.#qrGuest === g.id) {
-          const img = el("img", "display:block;width:200px;height:200px;background:#fff;flex-basis:100%;max-width:200px;");
+          const src = `/api/v1/nodes/${node}/invites/qr?data=${encodeURIComponent(g.url)}`;
+          const open = el("button", "display:block;flex-basis:100%;max-width:320px;padding:0;border:0;background:#fff;cursor:zoom-in;");
+          open.type = "button";
+          open.title = tt("icom.seat.qrEnlarge");
+          const img = el("img", "display:block;width:100%;aspect-ratio:1;");
           img.alt = tt("icom.seat.qr");
-          img.src = `/api/v1/nodes/${node}/invites/qr?data=${encodeURIComponent(g.url)}`;
-          row.append(img);
+          img.src = src;
+          open.append(img);
+          // Vom Orchestrator registriert (ui/kit/omp-qr.ts).
+          open.addEventListener("click", () => {
+            const dialog = document.createElement("omp-qr-dialog");
+            dialog.setAttribute("qr-src", src);
+            dialog.setAttribute("link", g.url ?? "");
+            document.body.appendChild(dialog);
+          });
+          row.append(open);
         }
       }
       if (g.measured) row.append(this.#delayLine(g.measured));
+      if (this.#reactivate?.id === g.id) row.append(this.#reactivateForm(g, this.#reactivate));
       box.append(row);
     }
     const form = el("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:10px;border-top:1px solid var(--omp-border);padding-top:10px;");
@@ -831,22 +850,16 @@ class IntercomAdmin extends HTMLElement {
     return box;
   }
 
-  async #createSeat(directors: number[]) {
-    const name = this.#guestName.trim();
-    if (!name) {
-      showToast(tt("icom.seat.needName"));
-      return;
-    }
-    // Je Bild eine befristete Einladung am jeweiligen Gateway; scheitert etwas, werden die schon erzeugten widerrufen.
-    type Access = { url: string; token: string; node: string };
-    const made: Access[] = [];
+  /** Je Bild eine befristete Einladung am jeweiligen Gateway; scheitert etwas, widerruft `revoke` die schon erzeugten. */
+  #pictureAccess(name: string, ttlMinutes: number) {
+    const made: PictureAccess[] = [];
     const revoke = () => Promise.all(made.map((p) => apiFetch(`/api/v1/nodes/${p.node}/invites?token=${encodeURIComponent(p.token)}`, { method: "DELETE" }).catch(() => null)));
-    const access = async (node: string): Promise<Access | undefined> => {
+    const access = async (node: string): Promise<PictureAccess | undefined> => {
       if (!node) return undefined;
       const inv = await apiFetch(`/api/v1/nodes/${node}/invites`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ label: name, ttlMinutes: this.#guestTtl }),
+        body: JSON.stringify({ label: name, ttlMinutes }),
       });
       const info = await apiFetch(`/api/v1/nodes/${node}/https-info`);
       const https = info.ok ? ((await info.json()) as { enabled?: boolean; url?: string }) : {};
@@ -856,8 +869,76 @@ class IntercomAdmin extends HTMLElement {
       made.push(p);
       return p;
     };
-    let picture: Access | undefined;
-    let preview: Access | undefined;
+    return { access, revoke };
+  }
+
+  #openReactivate(g: Guest) {
+    // Vorbelegt mit den bisherigen Bildquellen, soweit sie gerade laufen.
+    const known = (node?: string) => (node && this.#monitors.some((m) => m.id === node) ? node : "");
+    this.#reactivate = this.#reactivate?.id === g.id ? null : { id: g.id, ttl: 7 * 24 * 60, picture: known(g.audio?.picture?.node), preview: known(g.audio?.preview?.node) };
+    this.#render();
+  }
+
+  #reactivateForm(g: Guest, state: { id: number; ttl: number; picture: string; preview: string }): HTMLElement {
+    const form = el("div", "display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;flex-basis:100%;border:1px solid var(--omp-border);padding:8px;");
+    form.dataset.role = "reactivate";
+    const ttl = el("input", "padding:3px 6px;width:90px;");
+    ttl.type = "number";
+    ttl.min = "1";
+    ttl.value = String(state.ttl);
+    ttl.addEventListener("input", () => (state.ttl = Number(ttl.value)));
+    form.append(field(tt("icom.guest.ttl"), ttl));
+    if (g.audio?.commentary_ms) {
+      for (const [key, label] of [["picture", "icom.seat.picture"], ["preview", "icom.seat.preview"]] as const) {
+        const sel = el("select", "padding:3px 6px;");
+        sel.add(new Option(tt("icom.seat.noPicture"), ""));
+        for (const m of this.#monitors) sel.add(new Option(m.label, m.id));
+        sel.value = state[key];
+        sel.addEventListener("change", () => (state[key] = sel.value));
+        form.append(field(tt(label), sel));
+      }
+    }
+    const ok = btn(tt("icom.guest.reactivateOk"), async () => {
+      ok.disabled = true;
+      const { access, revoke } = this.#pictureAccess(g.name, state.ttl);
+      let picture: PictureAccess | undefined;
+      let preview: PictureAccess | undefined;
+      try {
+        picture = await access(state.picture);
+        preview = await access(state.preview);
+      } catch {
+        await revoke();
+        showToast(tt("icom.seat.pictureFailed"));
+        ok.disabled = false;
+        return;
+      }
+      const res = await apiFetch(`/api/v1/ext/intercom/guests/${g.id}/reactivate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ttl_minutes: state.ttl, picture, preview }) });
+      if (!res.ok) {
+        await revoke();
+        showToast(tt("icom.guest.reactivateFailed", { p0: ((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.status }));
+        ok.disabled = false;
+        return;
+      }
+      // Die bisherigen Bildeinladungen (beim Verlängern noch gültig) nicht liegen lassen.
+      for (const old of [g.audio?.picture, g.audio?.preview]) {
+        if (old?.node) await apiFetch(`/api/v1/nodes/${old.node}/invites?token=${encodeURIComponent(old.token)}`, { method: "DELETE" }).catch(() => null);
+      }
+      this.#reactivate = null;
+      await this.#load();
+    });
+    form.append(ok);
+    return form;
+  }
+
+  async #createSeat(directors: number[]) {
+    const name = this.#guestName.trim();
+    if (!name) {
+      showToast(tt("icom.seat.needName"));
+      return;
+    }
+    const { access, revoke } = this.#pictureAccess(name, this.#guestTtl);
+    let picture: PictureAccess | undefined;
+    let preview: PictureAccess | undefined;
     try {
       picture = await access(this.#seatPicture);
       preview = await access(this.#seatPreview);

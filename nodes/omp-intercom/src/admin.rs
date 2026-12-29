@@ -606,8 +606,10 @@ impl Config {
         self.guests.retain(|g| g.id != id);
     }
 
+    /// Löscht abgelaufene Gäste **von Events** (sie gehören dem Event und werden von ihm neu angelegt). Alle anderen bleiben
+    /// gesperrt gespeichert, samt Kanälen und Verkabelung: die Administration kann sie reaktivieren oder löschen.
     pub fn drop_expired_guests(&mut self, now: i64) {
-        let gone: Vec<u32> = self.guests.iter().filter(|g| g.expires <= now).map(|g| g.id).collect();
+        let gone: Vec<u32> = self.guests.iter().filter(|g| g.expires <= now && self.event_returns.iter().any(|r| r.guest_id == g.id)).map(|g| g.id).collect();
         for id in gone {
             self.remove_guest(id);
         }
@@ -707,6 +709,14 @@ impl Config {
 }
 
 // ---------- Dienst: Datei, Änderungen, Gäste ----------
+
+fn valid_picture(p: &Picture) -> Result<(), AdminError> {
+    let plain = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-');
+    if !(p.url.starts_with("http://") || p.url.starts_with("https://")) || !plain(&p.token) {
+        return Err(AdminError::Invalid(vec!["Bildzugang braucht eine http(s)-Adresse und eine Einladung".into()]));
+    }
+    Ok(())
+}
 
 /// Fehler einer Änderung: Prüfung (alle Probleme), nicht gefunden, interner Fehler.
 #[derive(Debug, PartialEq)]
@@ -902,9 +912,9 @@ impl Admin {
         cand.drop_expired_guests(now);
         let free_slot = |used: Vec<u32>, max: u32| (1..=max.min(16)).find(|n| !used.contains(n));
         let ret_in = free_slot(cand.parties.iter().map(|p| p.mxl_in).collect(), self.mxl_inputs)
-            .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Programmeingang ({} vorhanden, OMP_INTERCOM_PROGRAM_INPUTS)", self.mxl_inputs)]))?;
+            .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Programmeingang ({} vorhanden, OMP_INTERCOM_PROGRAM_INPUTS; abgelaufene Gäste löschen gibt Plätze frei)", self.mxl_inputs)]))?;
         let mic_out = free_slot(cand.parties.iter().map(|p| p.mxl_out).collect(), self.mxl_outputs)
-            .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Mix-Ausgang ({} vorhanden, OMP_INTERCOM_MIX_OUTPUTS)", self.mxl_outputs)]))?;
+            .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Mix-Ausgang ({} vorhanden, OMP_INTERCOM_MIX_OUTPUTS; abgelaufene Gäste löschen gibt Plätze frei)", self.mxl_outputs)]))?;
         let ch_next = cand.channels.iter().map(|c| c.id).max().unwrap_or(0) + 1;
         let party_next = cand.parties.iter().map(|p| p.id).max().unwrap_or(0) + 1;
         if ch_next + 1 > MAX_CHANNEL_ID || party_next + 1 >= GUEST_BASE {
@@ -913,10 +923,7 @@ impl Admin {
         let commentary_ms = seat.map_or(0, |s| s.latency_ms.clamp(10, 80));
         let a = GuestAudio { ret_channel: ch_next, mic_channel: ch_next + 1, prog_party: party_next, ret_in, port_party: party_next + 1, mic_out, commentary_ms, picture: seat.and_then(|s| s.picture.clone()), preview: seat.and_then(|s| s.preview.clone()), user: seat.map(|s| s.user.trim().to_string()).unwrap_or_default() };
         for p in a.picture.iter().chain(&a.preview) {
-            let plain = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-');
-            if !(p.url.starts_with("http://") || p.url.starts_with("https://")) || !plain(&p.token) {
-                return Err(AdminError::Invalid(vec!["Bildzugang braucht eine http(s)-Adresse und eine Einladung".into()]));
-            }
+            valid_picture(p)?;
         }
         let label = name.trim();
         let ifb = if seat.is_some() { ("ifb".to_string(), 12.0) } else { (String::new(), 0.0) };
@@ -1005,9 +1012,9 @@ impl Admin {
         let used_in: Vec<u32> = cand.parties.iter().map(|p| p.mxl_in).chain(linked().map(|c| c.ret_in)).collect();
         let used_out: Vec<u32> = cand.parties.iter().map(|p| p.mxl_out).chain(linked().map(|c| c.mix_out)).collect();
         let ret_in = free_slot(used_in, self.mxl_inputs)
-            .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Programmeingang ({} vorhanden, OMP_INTERCOM_PROGRAM_INPUTS)", self.mxl_inputs)]))?;
+            .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Programmeingang ({} vorhanden, OMP_INTERCOM_PROGRAM_INPUTS; abgelaufene Gäste löschen gibt Plätze frei)", self.mxl_inputs)]))?;
         let out_slot = free_slot(used_out, self.mxl_outputs)
-            .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Mix-Ausgang ({} vorhanden, OMP_INTERCOM_MIX_OUTPUTS)", self.mxl_outputs)]))?;
+            .ok_or_else(|| AdminError::Invalid(vec![format!("Kein freier Mix-Ausgang ({} vorhanden, OMP_INTERCOM_MIX_OUTPUTS; abgelaufene Gäste löschen gibt Plätze frei)", self.mxl_outputs)]))?;
         let mut ch_next = cand.channels.iter().map(|c| c.id).max().unwrap_or(0) + 1;
         let mut party_next = cand.parties.iter().map(|p| p.id).max().unwrap_or(0) + 1;
         let need_ch = if mode == "guest" { 2 } else { 1 };
@@ -1101,6 +1108,39 @@ impl Admin {
             return Err(e);
         }
         Ok(AuditNote { id: id.to_string(), action: "guest-delete", details: Value::Null })
+    }
+
+    /// Gibt einem Gast (abgelaufen oder nicht) eine neue Gültigkeit; Link, Kanäle und Verkabelung bleiben. `picture`/`preview`
+    /// ersetzen die Bildzugänge eines Kommentarplatzes (`None` = ohne Bild): die alten sind mit dem Platz abgelaufen.
+    pub fn reactivate_guest(&mut self, id: u32, ttl_minutes: i64, now: i64, picture: Option<Picture>, preview: Option<Picture>) -> Result<(Guest, AuditNote), AdminError> {
+        if !(1..=self.cfg.guest_max()).contains(&ttl_minutes) {
+            return Err(AdminError::Invalid(vec![format!("Gültigkeit muss zwischen 1 und {} Minuten liegen", self.cfg.guest_max())]));
+        }
+        if self.cfg.event_returns.iter().any(|r| r.guest_id == id) {
+            return Err(AdminError::Invalid(vec!["Dieser Zugang gehört einem Event und wird dort verlängert".into()]));
+        }
+        for p in picture.iter().chain(&preview) {
+            valid_picture(p)?;
+        }
+        let prev = self.cfg.clone();
+        let g = self.cfg.guests.iter_mut().find(|g| g.id == id).ok_or(AdminError::NotFound)?;
+        g.expires = now + ttl_minutes * 60;
+        if let Some(a) = g.audio.as_mut().filter(|a| a.commentary_ms > 0) {
+            a.picture = picture;
+            a.preview = preview;
+        }
+        let g = g.clone();
+        if let Err(e) = self.save() {
+            self.cfg = prev;
+            return Err(e);
+        }
+        let note = AuditNote { id: id.to_string(), action: "guest-reactivate", details: json!({"name": g.name, "expires": format_rfc3339(g.expires)}) };
+        Ok((g, note))
+    }
+
+    /// Abgelaufene Kommentarplätze (bleiben bis zum Reaktivieren oder Löschen gespeichert).
+    pub fn expired_seats(&self, now: i64) -> Vec<&Guest> {
+        self.cfg.guests.iter().filter(|g| g.expires <= now && g.audio.as_ref().is_some_and(|a| a.commentary_ms > 0)).collect()
     }
 
     /// Entfernt abgelaufene Gäste; `true`, wenn sich etwas geändert hat.
@@ -1363,9 +1403,15 @@ mod tests {
         assert!(a.delete_guest(12345).is_err());
         a.delete_guest(g1.id).unwrap();
         assert_eq!(a.cfg.guests.len(), 1);
-        assert!(!a.prune_guests(now));
-        assert!(a.prune_guests(now + 7200));
-        assert!(a.cfg.guests.is_empty());
+        // Abgelaufen heißt gesperrt, nicht gelöscht; Reaktivieren behält Link und Gast.
+        assert!(!a.prune_guests(now + 7200));
+        assert!(a.cfg.active_guests(now + 7200).is_empty());
+        assert!(a.reactivate_guest(g2.id, 8 * 24 * 60, now + 7200, None, None).is_err());
+        assert!(matches!(a.reactivate_guest(12345, 60, now + 7200, None, None), Err(AdminError::NotFound)));
+        let (back, _) = a.reactivate_guest(g2.id, 60, now + 7200, None, None).unwrap();
+        assert_eq!((back.token.as_str(), back.expires), (g2.token.as_str(), now + 7200 + 3600));
+        assert_eq!(a.cfg.active_guests(now + 7200).len(), 1);
+        a.delete_guest(g2.id).unwrap();
         let mut after_update = sample();
         after_update.guests = vec![Guest { id: GUEST_BASE, name: "vom Client".into(), expires: 1 << 40, ..Default::default() }];
         a.update("x", after_update).unwrap();
@@ -1400,6 +1446,12 @@ mod tests {
         let bad = Some(Picture { url: "javascript:x".into(), token: "a".into(), node: String::new() });
         assert!(a.create_voice_guest("anna", "Y", 60, 1_000, Some(&Seat { picture: bad, ..seat.clone() })).is_err());
         let (g, _) = a.create_voice_guest("anna", "Kommentar", 60, 1_000, Some(&seat)).unwrap();
+        assert!(a.expired_seats(2_000).is_empty());
+        assert_eq!(a.expired_seats(1_000 + 3601).iter().map(|g| g.id).collect::<Vec<_>>(), [g.id]);
+        // Der Bildzugang ist mit dem Platz abgelaufen: Reaktivieren ersetzt ihn (hier: ohne Bild).
+        let (again, _) = a.reactivate_guest(g.id, 60, 1_000 + 3601, None, None).unwrap();
+        assert!(again.audio.as_ref().is_some_and(|x| x.picture.is_none()) && a.expired_seats(1_000 + 3601).is_empty());
+        a.reactivate_guest(g.id, 60, 1_000, seat.picture.clone(), seat.preview.clone()).unwrap();
         let au = g.audio.clone().unwrap();
         assert_eq!(au.commentary_ms, 20);
         assert_eq!(a.cfg.channels.iter().find(|c| c.id == au.ret_channel).unwrap().duck_db, 12.0);
@@ -1447,7 +1499,9 @@ mod tests {
         a.delete_guest(g.id).unwrap();
         assert_eq!(a.cfg.channels.len(), n - 2);
         assert!(!a.cfg.parties.iter().any(|p| p.id == au.prog_party || p.id == au.port_party));
-        assert!(a.prune_guests(now + 3601 + 1));
+        assert!(!a.prune_guests(now + 3601 + 1));
+        assert!(a.cfg.parties.iter().any(|p| p.id == au2.port_party), "Verkabelung bleibt beim Ablauf");
+        a.delete_guest(g2.id).unwrap();
         assert!(a.cfg.guests.is_empty());
         assert_eq!(a.cfg.channels.len(), sample().channels.len());
         assert_eq!(a.cfg.parties.len(), sample().parties.len());

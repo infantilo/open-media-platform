@@ -8604,3 +8604,15 @@ Wirkung); ein Commit statt einem je Bereich (maschinell geschnitten); Pflichtabh
 statt in Konstruktoren verlangt; die Leader-Liste zeigt, ob ein Ablauf läuft, aber keinen letzten Fehler (die Abläufe
 liefern keinen). Nicht gesetzte Werte in einem Nicht-Pflichtfeld oder ein vergessenes Zurückschreiben eines kopierten
 Werts (`a.cfg`) fängt die Prüfung nicht.
+
+## Kapitel 159 — Abgelaufene Gäste reaktivieren, QR-Dialog, Arbeitsplatz ohne Rollbalken (29.12.2026)
+
+Nutzerfund: `operator1` sah im Workflow „Kommentarplatz“ nur das Intercom; der Zugang war abgelaufen und spurlos gelöscht.
+
+- Intercom: abgelaufene Gäste werden gesperrt statt gelöscht (Ausnahme: Gäste von Events). `POST /guests/{id}/reactivate`
+  (Vertragsrolle `guest.reactivate`, optional; ein älterer Orchestrator lehnt das Manifest ab, also zuerst ihn aktualisieren).
+- Grund sichtbar: Hinweis in Panel und Kachel der Person (`expired_commentary`), Node-Problem „Kommentarplatz abgelaufen“.
+- `<omp-qr-dialog>` (ui/kit): groß, Bild/Link kopieren, speichern. `fillRemaining` statt `100vh - 80px`; flache Startseite.
+
+Verifikation: Ablauf-Hinweis, Panelhöhe, Startseite (1366×700) und QR-Dialog im Browser. **Offen:** Reaktivieren-Knopf und
+Gateway-QR per Klick, „Bild kopieren“ über http.

@@ -3506,6 +3506,17 @@ importieren. Er bringt alle Nodes und Verbindungen mit, auch den Ton des Komment
 4. **Kommentarplatz anlegen.** Der Link liegt in der Zwischenablage. In der Zeile des Gastes stehen **Link kopieren**,
    **QR-Code** und **Sperren**, außerdem die Nummern seines Programmeingangs und Mikrofonausgangs.
 
+**Abgelaufen?** Ein Kommentarplatz gilt höchstens 7 Tage. Danach ist er gesperrt, bleibt aber samt Link, Kanälen und
+Verkabelung gespeichert. Man sieht es an drei Stellen: Der Benutzer liest in seiner Intercom-Kachel „Ihr Kommentarplatz …
+ist abgelaufen“; der Node „Intercom“ zeigt das Problem im Flow-Editor und in den Alarmen; in der Gäste-Liste steht
+„abgelaufen seit …“. Dort **Reaktivieren** wählen, Gültigkeit (und bei Bedarf Programm- und Vorschaubild) prüfen und
+**Gültigkeit setzen**. Ein noch gültiger Platz lässt sich ebenso **Verlängern**. Wer den Platz nicht mehr braucht,
+wählt **Sperren**; das entfernt ihn.
+
+**QR-Codes** (Gäste-Liste und Handy-Gateway): Ein Klick zeigt den Code groß, mit **Bild kopieren**, **Link kopieren** und
+**Als Datei speichern**. Wird die Oberfläche über `http://` aufgerufen, lässt sich das Bild nur in Programme mit
+formatiertem Text einfügen (Mail, Textverarbeitung); sonst die Datei speichern.
+
 Der **erste** Kommentarplatz bekommt „Programm 1“ und „Intercom Mix 1“ und ist damit fertig verdrahtet. Für weitere Plätze
 (Nummer aus Schritt 4) im Flow-Editor den Programmton an „Programm _n_“ legen und im Tonmischer mit **+ Kanal** „Intercom
 Mix _n_“ hinzufügen.
@@ -3820,7 +3831,7 @@ Die Oberfläche kommt vom laufenden Intercom-Node. Läuft keine Instanz, meldet 
 - **Layout:** Wer es einrichtet, bestimmt, welche Tasten das Panel zeigt: Seiten (Reiter) mit Kanalkarten (mit Reglern), kompakten Kanaltasten, Rufen-Tasten, Alle rufen, Antworten, Mikrofon stumm und Nicht stören – mit eigener Beschriftung. Ohne Layout zeigt das Panel alle zugeteilten Kanäle der Reihe nach. Eingehende Rufe erscheinen immer oben, auch wenn der Kanal im Layout fehlt. Die Ziffern 1–9 gelten für die Kanäle der aktuellen Seite.
 - Bricht die Verbindung ab, verbindet das Panel selbständig neu; eine neu geöffnete Sprechstelle startet immer ohne hängende Sprechtaste.
 
-**Gäste:** Unter **Gäste** Namen, Gültigkeit und Kanäle wählen und **Gast-Link erzeugen**. Der Link funktioniert ohne Konto, endet von selbst und lässt sich vorher **sperren**. Für Gäste außerhalb des Hauses muss der Intercom-Port (HTTPS, Standard 9445) von außen erreichbar sein (Portweiterleitung, wie bei der Handy-Kamera). **Ton-Gast:** **Ton-Gast anlegen** erzeugt in einem Schritt einen Gast nur mit Ton samt Rückweg (Programmeingang) und Mikrofon (Mix-Ausgang); die Liste zeigt „Rückweg-Eingang n, Mikrofon-Ausgang m“. Danach im Flow-Editor den N-1-Ausgang des Tonmischers mit dem genannten Programmeingang und den Mix-Ausgang mit einem Mischerkanal verbinden. Dann hört der Gast das Programm und die anderen, aber nicht sich selbst.
+**Gäste:** Unter **Gäste** Namen, Gültigkeit und Kanäle wählen und **Gast-Link erzeugen**. Der Link funktioniert ohne Konto, endet von selbst und lässt sich vorher **sperren**. Abgelaufene Gäste bleiben in der Liste und lassen sich **reaktivieren** (derselbe Link). Für Gäste außerhalb des Hauses muss der Intercom-Port (HTTPS, Standard 9445) von außen erreichbar sein (Portweiterleitung, wie bei der Handy-Kamera). **Ton-Gast:** **Ton-Gast anlegen** erzeugt in einem Schritt einen Gast nur mit Ton samt Rückweg (Programmeingang) und Mikrofon (Mix-Ausgang); die Liste zeigt „Rückweg-Eingang n, Mikrofon-Ausgang m“. Danach im Flow-Editor den N-1-Ausgang des Tonmischers mit dem genannten Programmeingang und den Mix-Ausgang mit einem Mischerkanal verbinden. Dann hört der Gast das Programm und die anderen, aber nicht sich selbst.
 
 **Gruppenruf:** Auf jeder Kanalkarte ruft **Gruppe rufen** (gedrückt halten) alle Teilnehmer dieses Kanals, ohne dass sie ihn gerade hören müssen. Nötig ist das Sprechrecht in dem Kanal. Dieselbe Funktion gibt es als Taste **Gruppenruf** im Layout-Editor und auf dem Stream Deck. In der Voreinstellung hat der Dienst je 4 Programmeingänge und Mix-Ausgänge (einstellbar).
 

@@ -33,6 +33,7 @@ import { paintConnectionPill, renderConnectionBanner, setConnectionLock, stopCon
 import { apiFetch, type ConnectionChangeDetail, type ConnectionState, connectionMonitor } from "./connection.ts";
 import { whoami } from "./auth.ts";
 import { showToast } from "../kit/omp-toast.ts";
+import "../kit/omp-qr.ts";
 import { freezeNow } from "./freeze.ts";
 import { askNote } from "./note-prompt.ts";
 import { getLang, type I18nKey, t, t as tt } from "./i18n.ts";

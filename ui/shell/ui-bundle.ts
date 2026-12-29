@@ -125,7 +125,7 @@ async function mountIsolated(container: HTMLElement, apiBase: string): Promise<H
   const frame = document.createElement("iframe");
   // Die Sprechstelle steckt als weitere Seite darin: ohne diese Weitergabe bekäme sie kein Mikrofon.
   if ((await manifestOf(apiBase))?.tag === "omp-intercom-panel") frame.setAttribute("allow", "microphone *; autoplay *");
-  frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals");
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads");
   frame.setAttribute("data-role", "isolated-node-ui");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.style.cssText = "display:block;width:100%;height:320px;border:0;background:transparent;";

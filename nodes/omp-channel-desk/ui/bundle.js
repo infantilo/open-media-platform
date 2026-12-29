@@ -486,6 +486,14 @@ var de = {
   "up.now": "startet jetzt \u2026",
   "up.planned": "geplant {when} Uhr",
   "up.dayShort": "T",
+  "kit.qr.copyImage": "Bild kopieren",
+  "kit.qr.copyLink": "Link kopieren",
+  "kit.qr.save": "Als Datei speichern",
+  "kit.close": "Schlie\xDFen",
+  "kit.qr.linkCopied": "Link kopiert.",
+  "kit.qr.copyFailed": "Kopieren nicht m\xF6glich \u2014 Link von Hand markieren: {p0}",
+  "kit.qr.imageCopied": "Bild kopiert.",
+  "kit.qr.imageFailed": "Bild kopieren nicht m\xF6glich \u2014 bitte speichern oder abscannen.",
   "kit.cancel": "Abbrechen",
   "kit.ok": "OK",
   "kit.delete": "L\xF6schen",
@@ -4865,6 +4873,14 @@ var en = {
   "up.now": "starting now \u2026",
   "up.planned": "scheduled {when}",
   "up.dayShort": "d",
+  "kit.qr.copyImage": "Copy image",
+  "kit.qr.copyLink": "Copy link",
+  "kit.qr.save": "Save as file",
+  "kit.close": "Close",
+  "kit.qr.linkCopied": "Link copied.",
+  "kit.qr.copyFailed": "Cannot copy \u2014 select the link by hand: {p0}",
+  "kit.qr.imageCopied": "Image copied.",
+  "kit.qr.imageFailed": "Cannot copy the image \u2014 save or scan it instead.",
   "kit.cancel": "Cancel",
   "kit.ok": "OK",
   "kit.delete": "Delete",
@@ -9425,7 +9441,7 @@ async function mountIsolated(container, apiBase) {
   }
   const frame = document.createElement("iframe");
   if ((await manifestOf(apiBase))?.tag === "omp-intercom-panel") frame.setAttribute("allow", "microphone *; autoplay *");
-  frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals");
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads");
   frame.setAttribute("data-role", "isolated-node-ui");
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.style.cssText = "display:block;width:100%;height:320px;border:0;background:transparent;";

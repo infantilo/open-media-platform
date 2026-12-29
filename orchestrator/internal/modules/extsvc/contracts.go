@@ -42,6 +42,8 @@ var Contracts = map[string]Contract{
 		"channels":     {Method: "GET", Params: 0},
 		"guest.create": {Method: "POST", Params: 0},
 		"guest.revoke": {Method: "DELETE", Params: 1},
+		// Abgelaufenen Zugang wieder gültig machen (Link bleibt).
+		"guest.reactivate": {Method: "POST", Params: 1},
 		// Event-Rückwege (Kapitel 106.12): Rückweg zu einer Leitung eines Events anlegen/abbauen.
 		"event.return.create": {Method: "POST", Params: 0},
 		"event.return.delete": {Method: "DELETE", Params: 1},

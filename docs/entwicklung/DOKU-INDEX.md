@@ -159,6 +159,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8541 Kapitel 156 — Dauerhafte Vorgänge (Orchestrator-Durchsicht AP10, Teil 1: Start, Stop, Pause)
 8564 Kapitel 157 — Lokale Instanzen über den Host-Agent (Orchestrator-Durchsicht AP11, Stufe 1)
 8588 Kapitel 158 — `main()` aufgeteilt (Orchestrator-Durchsicht AP12)
+8608 Kapitel 159 — Abgelaufene Gäste reaktivieren, QR-Dialog, Arbeitsplatz ohne Rollbalken (29.12.2026)
 
 ## ARCHITECTURE.md
 

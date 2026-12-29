@@ -182,7 +182,7 @@ impl Store {
             }
         }
         let measured = self.hub.core.lock().expect("lock poisoned").measured.get(&g.id).map(|(picture, audio)| json!({"picture_ms": picture, "audio_rtt_ms": audio}));
-        json!({"measured": measured, "id": g.id, "name": g.name, "expires": admin::format_rfc3339(g.expires), "url": url, "routes": g.routes, "audio": g.audio})
+        json!({"expired": g.expires <= admin::now_secs(), "measured": measured, "id": g.id, "name": g.name, "expires": admin::format_rfc3339(g.expires), "url": url, "routes": g.routes, "audio": g.audio})
     }
 
     /// Darf die Person diese Sprechstelle fernbedienen (Rolle `deck.*`)? Admins und Bootstrap alle, sonst nur die eigenen.
@@ -285,7 +285,7 @@ impl Store {
             }
             service::Op::ListGuests => {
                 let adm = self.admin.lock().expect("lock poisoned");
-                let out: Vec<Value> = adm.cfg.active_guests(admin::now_secs()).into_iter().map(|g| self.guest_out(req, g)).collect();
+                let out: Vec<Value> = adm.cfg.guests.iter().map(|g| self.guest_out(req, g)).collect();
                 reply(json_resp(200, Value::Array(out)))
             }
             service::Op::CreateGuest => {
@@ -470,6 +470,22 @@ impl Store {
                     Err(e) => reply(Self::admin_err(e)),
                 }
             }
+            service::Op::ReactivateGuest(id) => {
+                let v = match body_json() {
+                    Ok(v) => v,
+                    Err(r) => return reply(r),
+                };
+                let ttl = v.get("ttl_minutes").and_then(Value::as_i64).unwrap_or(0);
+                let picture = |key: &str| v.get(key).cloned().and_then(|p| serde_json::from_value::<admin::Picture>(p).ok());
+                let mut adm = self.admin.lock().expect("lock poisoned");
+                match adm.reactivate_guest(id, ttl, admin::now_secs(), picture("picture"), picture("preview")) {
+                    Ok((g, note)) => match self.apply_admin(&adm) {
+                        Ok(()) => (json_resp(200, self.guest_out(req, &g)), audit(note)),
+                        Err(e) => reply(json_resp(500, json!({"error": e}))),
+                    },
+                    Err(e) => reply(Self::admin_err(e)),
+                }
+            }
             service::Op::DeleteGuest(id) => {
                 let mut adm = self.admin.lock().expect("lock poisoned");
                 match adm.delete_guest(id) {
@@ -503,7 +519,14 @@ impl Store {
                     .filter(|g| !who.user.is_empty() && g.audio.as_ref().is_some_and(|a| a.commentary_ms > 0 && a.user == who.user))
                     .map(|g| json!({"name": g.name, "url": self.guest_out(req, g)["url"]}))
                     .collect();
-                reply(json_resp(200, json!({"panels": panels, "commentary": commentary})))
+                // Eigene abgelaufene Plätze: die Kachel sagt damit, warum keine Kommentatorseite erscheint.
+                let expired: Vec<Value> = adm
+                    .expired_seats(admin::now_secs())
+                    .into_iter()
+                    .filter(|g| !who.user.is_empty() && g.audio.as_ref().is_some_and(|a| a.user == who.user))
+                    .map(|g| json!({"name": g.name, "expired": admin::format_rfc3339(g.expires)}))
+                    .collect();
+                reply(json_resp(200, json!({"panels": panels, "commentary": commentary, "expired_commentary": expired})))
             }
             service::Op::Status => reply(json_resp(200, self.status_json())),
             service::Op::Metrics => {
@@ -732,9 +755,11 @@ fn offer_path(path: &str, headers: &[(String, String)]) -> String {
     }
 }
 
-/// Abgelaufene Gäste alle 10 s entfernen und die Änderung dem Hub mitteilen (vorher machte das der Abgleich des Orchestrators).
+/// Alle 10 s: abgelaufene Zugänge sperren (Änderung an den Hub) und abgelaufenen Bedarf abbauen.
 fn spawn_housekeeping(store: Arc<Store>, _hub: Arc<hub::Hub>) {
     std::thread::spawn(move || {
+        let active = |adm: &admin::Admin| adm.cfg.active_guests(admin::now_secs()).into_iter().map(|g| g.id).collect::<std::collections::BTreeSet<u32>>();
+        let mut last_active = active(&store.admin.lock().expect("lock poisoned"));
         loop {
             std::thread::sleep(std::time::Duration::from_secs(10));
             let mut adm = store.admin.lock().expect("lock poisoned");
@@ -753,13 +778,29 @@ fn spawn_housekeeping(store: Arc<Store>, _hub: Arc<hub::Hub>) {
                     Err(_) => {}
                 }
             }
-            if adm.prune_guests(admin::now_secs()) {
-                if let Err(e) = store.apply_admin(&adm) {
-                    eprintln!("omp-intercom: abgelaufene Gäste nicht entfernt: {e}");
+            // Abgelaufene Gäste bleiben gespeichert: gesperrt sind sie erst, wenn der Hub die neue Liste der gültigen hat.
+            let pruned = adm.prune_guests(admin::now_secs());
+            let now_active = active(&adm);
+            if pruned || now_active != last_active {
+                match store.apply_admin(&adm) {
+                    Ok(()) => last_active = now_active,
+                    Err(e) => eprintln!("omp-intercom: abgelaufene Gäste nicht gesperrt: {e}"),
                 }
             }
         }
     });
+}
+
+fn seat_problem(adm: &admin::Admin, now: i64) -> Option<String> {
+    let names: Vec<String> = adm
+        .expired_seats(now)
+        .into_iter()
+        .map(|g| match g.audio.as_ref().map(|a| a.user.as_str()) {
+            Some(u) if !u.is_empty() => format!("„{}“ ({u})", g.name),
+            _ => format!("„{}“", g.name),
+        })
+        .collect();
+    (!names.is_empty()).then(|| format!("Kommentarplatz abgelaufen: {} — reaktivieren unter Administration → Produktion → Intercom → Gäste", names.join(", ")))
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -863,6 +904,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let store_hub = hub.clone();
     let store = Arc::new(Store { hub, latency_ms, config_file, admin: Mutex::new(admin), service_token, offer_lock: Mutex::new(()), inputs, leases: Mutex::new(Default::default()) });
     spawn_housekeeping(store.clone(), store_hub);
+    let seats = store.clone();
     let store: Arc<dyn ParamStore> = store;
     let handle = omp_node_sdk::start(
         NodeConfig {
@@ -880,6 +922,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     )
     .await?;
     handle.register_worker("clock", ticks);
+    // Abgelaufene Kommentarplätze stehen als Problem am Node (Flow-Editor, Alarme, Diagnose), bis sie reaktiviert oder gelöscht sind.
+    let seat_handle = handle.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
+        loop {
+            interval.tick().await;
+            let message = seat_problem(&seats.admin.lock().expect("lock poisoned"), admin::now_secs());
+            seat_handle.set_problem("", message).await;
+        }
+    });
     // Alarm, wenn der 20-ms-Takt wiederholt verspätet läuft (Rechner überlastet): hörbar als Knacksen/Aussetzer.
     let alert_hub = alert_hub;
     let alert_handle = handle.clone();
