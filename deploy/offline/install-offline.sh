@@ -11,6 +11,7 @@
 #   --no-system-packages   do not install .deb/.rpm packages (Podman/GStreamer/make are already present)
 #   --no-images            do not load container images
 #   --host-agent-service --orchestrator IP [--label NAME] [--token TOKEN]
+#   --local-agent --token TOKEN   main machine: a host agent runs the local nodes (they survive an orchestrator restart)
 #                          connect this machine as an additional host (service "omp-host-agent", like install.sh)
 #   --fence-after 30s|off  additional host: stop its own media processes when it loses the control bus for this long
 #                          (protects against double output after relocation; default 30s. Not while the reachable
@@ -29,7 +30,7 @@
 set -euo pipefail
 
 BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET="$HOME/OpenMediaPlatform"; SYSPKG=1; IMAGES=1; SYSTEMD=0; START=0; FORCE=0; YES=0; DRY=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; FENCE_AFTER=""; VIP=""; VIP_PEERS=""; VIP_PRIO=100
+TARGET="$HOME/OpenMediaPlatform"; SYSPKG=1; IMAGES=1; SYSTEMD=0; START=0; FORCE=0; YES=0; DRY=0; AGENT_SVC=0; LOCAL_AGENT=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; FENCE_AFTER=""; VIP=""; VIP_PEERS=""; VIP_PRIO=100
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) TARGET="${2:?--target needs a directory}"; shift 2 ;;
@@ -40,6 +41,7 @@ while [ $# -gt 0 ]; do
     --vip-peers) VIP_PEERS="${2:-}"; shift 2 || true ;;
     --vip-priority) VIP_PRIO="${2:-}"; shift 2 || true ;;
     --host-agent-service) AGENT_SVC=1; shift ;;
+    --local-agent) AGENT_SVC=1; LOCAL_AGENT=1; ORCH_IP=127.0.0.1; shift ;;
     --orchestrator) ORCH_IP="${2:-}"; shift 2 || true ;;
     --label) AGENT_LABEL="${2:-}"; shift 2 || true ;;
     --token) AGENT_TOKEN="${2:-}"; shift 2 || true ;;
@@ -217,6 +219,11 @@ if [ "$AGENT_SVC" = 1 ]; then
   say "systemd service: host agent (additional host)"
   have systemctl || die "systemd not found"
   [ -n "$ORCH_IP" ] || die "--host-agent-service needs --orchestrator <IP of the main machine>"
+  if [ "$LOCAL_AGENT" = 1 ]; then
+    [ -n "$AGENT_LABEL" ] || AGENT_LABEL=local
+    [ -z "$FENCE_AFTER" ] || die "--local-agent does not allow --fence-after (it would stop the nodes while the orchestrator restarts)"
+    [ -n "$AGENT_TOKEN" ] || [ -f "$TARGET/.omp-host-agent-state.json" ] || die "--local-agent needs --token on first use (running OMP: UI -> Hosts -> Add host)"
+  fi
   [ -n "$AGENT_LABEL" ] || AGENT_LABEL="$(hostname -s)"
   envfile="OMP_HOST_AGENT_LABEL=$AGENT_LABEL
 OMP_ORCHESTRATOR_URL=http://$ORCH_IP:8000
@@ -230,6 +237,12 @@ OMP_HOST_AGENT_FENCE_AFTER=$FENCE_AFTER"
   run "sed -e 's#@USER@#$(id -un)#g' -e 's#@ROOT@#$TARGET#g' -e 's#@UID@#$(id -u)#g' -e 's#@HOME@#$HOME#g' \"$TARGET/deploy/systemd/omp-host-agent.service\" | sudo tee /etc/systemd/system/omp-host-agent.service >/dev/null"
   run "[ ! -d /etc/polkit-1/rules.d ] || sed -e 's#@USER@#$(id -un)#g' \"$TARGET/deploy/systemd/50-omp-reboot.rules\" | sudo tee /etc/polkit-1/rules.d/50-omp-reboot.rules >/dev/null"
   run "sudo systemctl daemon-reload && sudo systemctl enable --now omp-host-agent"
+  if [ "$LOCAL_AGENT" = 1 ]; then
+    # Kap. 157: der Orchestrator übergibt lokale Nodes diesem Agenten
+    run "sed -i '/^OMP_LOCAL_AGENT_HOST=/d' \"$TARGET/deploy/dev/omp.env\" 2>/dev/null; echo 'OMP_LOCAL_AGENT_HOST=$AGENT_LABEL' >> \"$TARGET/deploy/dev/omp.env\""
+    echo "    Now restart the orchestrator once (sudo systemctl restart omp, or make stop && make start)."
+    echo "    That restart still ends the local nodes; afterwards stop and start running workflows once."
+  fi
   echo "    First start: pass a one-time bootstrap token (UI → Hosts → Add host) with --token. Log: journalctl -u omp-host-agent"
 fi
 

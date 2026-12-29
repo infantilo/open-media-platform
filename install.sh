@@ -30,7 +30,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MEDIA=0; START=0; DRY=0; YES=0; SYSTEMD=0; STREAMDECK=0; RTPBUF=0; AGENT_SVC=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; AVF=1; AVF_ARCHIVE=""; VIP=""; VIP_PEERS=""; VIP_PRIO=100
+MEDIA=0; START=0; DRY=0; YES=0; SYSTEMD=0; STREAMDECK=0; RTPBUF=0; AGENT_SVC=0; LOCAL_AGENT=0; ORCH_IP=""; AGENT_LABEL=""; AGENT_TOKEN=""; AVF=1; AVF_ARCHIVE=""; VIP=""; VIP_PEERS=""; VIP_PRIO=100
 while [ $# -gt 0 ]; do
   a="$1"; shift
   case "$a" in
@@ -41,6 +41,7 @@ while [ $# -gt 0 ]; do
     --vip-priority) VIP_PRIO="${1:-}"; shift || true ;;
     --rtp-buffers) RTPBUF=1 ;;
     --host-agent-service) AGENT_SVC=1 ;;
+    --local-agent) AGENT_SVC=1; LOCAL_AGENT=1; ORCH_IP=127.0.0.1 ;;
     --orchestrator) ORCH_IP="${1:-}"; shift || true ;;
     --label) AGENT_LABEL="${1:-}"; shift || true ;;
     --token) AGENT_TOKEN="${1:-}"; shift || true ;;
@@ -196,6 +197,10 @@ fi
 if [ "$AGENT_SVC" = 1 ]; then
   say "systemd service: host agent (additional host)"
   [ -n "$ORCH_IP" ] || { echo "--host-agent-service needs --orchestrator <IP of the main machine>" >&2; exit 2; }
+  if [ "$LOCAL_AGENT" = 1 ]; then
+    [ -n "$AGENT_LABEL" ] || AGENT_LABEL=local
+    [ -n "$AGENT_TOKEN" ] || [ -f "$ROOT_DIR/.omp-host-agent-state.json" ] || { echo "--local-agent needs --token on first use (running OMP: UI -> Hosts -> Add host)" >&2; exit 2; }
+  fi
   [ -n "$AGENT_LABEL" ] || AGENT_LABEL="$(hostname -s)"
   [ -x "$ROOT_DIR/bin/omp-host-agent" ] || [ "$DRY" = 1 ] || { echo "bin/omp-host-agent is missing (built above if go is available)." >&2; exit 1; }
   envfile="OMP_HOST_AGENT_LABEL=$AGENT_LABEL
@@ -207,6 +212,12 @@ OMP_HOST_AGENT_BOOTSTRAP_TOKEN=$AGENT_TOKEN"
   run "printf '%s\\n' \"$envfile\" | sudo tee /etc/omp-host-agent.env >/dev/null && sudo chmod 600 /etc/omp-host-agent.env"
   unit_install omp-host-agent.service omp-host-agent.service
   run "sudo systemctl daemon-reload && sudo systemctl enable --now omp-host-agent"
+  if [ "$LOCAL_AGENT" = 1 ]; then
+    # Kap. 157: der Orchestrator übergibt lokale Nodes diesem Agenten
+    run "sed -i '/^OMP_LOCAL_AGENT_HOST=/d' \"$ROOT_DIR/deploy/dev/omp.env\" 2>/dev/null; echo 'OMP_LOCAL_AGENT_HOST=$AGENT_LABEL' >> \"$ROOT_DIR/deploy/dev/omp.env\""
+    echo "    Now restart the orchestrator once (sudo systemctl restart omp, or make stop && make start)."
+    echo "    That restart still ends the local nodes; afterwards stop and start running workflows once."
+  fi
   echo "    First start: pass a one-time bootstrap token (UI → Hosts → Add host) with --token."
   echo "    Media nodes on this host: run ./install.sh --media first. Log: journalctl -u omp-host-agent"
 fi

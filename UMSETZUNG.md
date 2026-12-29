@@ -8571,7 +8571,7 @@ Platzierung nicht als eigener Host.
 |---|---|---|
 | Neustart des Orchestrators ohne Medienunterbrechung | erfüllt für neu gestartete Instanzen | Probe `local_agent`: derselbe Prozess, Kind des Agenten |
 | Bestehende Workflows arbeiten gleich | keine Änderung an Definitionen; Umstieg durch Stopp/Start | Routing-Test |
-| Neuinstallation ohne Mehrarbeit | **offen**: Installer richtet den lokalen Agenten noch nicht selbst ein | — |
+| Neuinstallation ohne Mehrarbeit | teilweise: `--local-agent --token` (beide Installer); das Token braucht eine angemeldete Person, plus ein Neustart | Trockenlauf; kein echter Installationslauf |
 | Last in der Platzierung | unverändert die eigene Messung des Orchestrators | — |
 
 Grenzen: Node-Versions-Pins gelten für Agent-Starts nicht; Diagnosefunktionen, die den lokalen Prozess lesen, wurden
@@ -8581,3 +8581,6 @@ Versuch mit echten Medien-Nodes (29.12., `omp-source` → `omp-viewer` über MXL
 beide Kinder des Agenten; Orchestratoren rund 20 s beendet und neu gestartet — Schreibrate 24,4–25,7 Bilder/s,
 Vorschau durchgehend (längste Pause 0,26 s), Prozesse und Verbindung unverändert; danach Parameter, Stopp und Start in
 Ordnung. Nicht geprüft: Mischer, Player, Ton, 1080p, lange Ausfälle.
+
+Nachtrag: `deploy/dev/node-env.sh` (omp.env, mxl.env, Bibliothekspfad, VA-API-Sperre) wird von `start-omp.sh` und dem
+Agent-Dienst gelesen, damit Nodes unter dem Agenten dieselbe Umgebung bekommen; gefiltert wie bisher.

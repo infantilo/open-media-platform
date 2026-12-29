@@ -900,8 +900,9 @@ Dev-Maschine verifizierte Konfiguration.
 Neustart des Orchestrators beendet sie. Läuft auf demselben Rechner ein Host-Agent, übernimmt er sie:
 
 1. In der Oberfläche unter Hosts → „Host hinzufügen“ ein Token erzeugen.
-2. `./install.sh --host-agent-service --orchestrator 127.0.0.1 --label lokal --token <TOKEN>`
-3. Den Orchestrator mit `OMP_LOCAL_AGENT_HOST=lokal` (Bezeichnung oder Host-ID) neu starten.
+2. `./install.sh --local-agent --token <TOKEN>` (Offline-Paket: `install-offline.sh` mit denselben Angaben). Das richtet den
+   Dienst ein und trägt `OMP_LOCAL_AGENT_HOST=local` in `deploy/dev/omp.env` ein.
+3. Den Orchestrator einmal neu starten (beendet die lokalen Nodes ein letztes Mal).
 
 Die Instanzen gelten weiter als lokal (Platzierung, MXL, Workflows unverändert). Bereits laufende bleiben, wie sie sind,
 bis ihr Workflow gestoppt und neu gestartet wird (Sendepause). Hinweise: Ein Neustart des **Agent-Dienstes** beendet

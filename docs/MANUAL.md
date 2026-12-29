@@ -881,8 +881,9 @@ verified on this dev machine.
 
 **Local instances through the host agent (optional):** by default the orchestrator starts local nodes itself and a
 restart of the orchestrator ends them. With a host agent on the same machine: create a token (Hosts → add host), run
-`./install.sh --host-agent-service --orchestrator 127.0.0.1 --label local --token <TOKEN>`, restart the orchestrator
-with `OMP_LOCAL_AGENT_HOST=local` (label or host id). The instances still count as local. Running ones stay as they are
+`./install.sh --local-agent --token <TOKEN>` (installs the service and writes `OMP_LOCAL_AGENT_HOST=local` to
+`deploy/dev/omp.env`), then restart the orchestrator once.
+The instances still count as local. Running ones stay as they are
 until their workflow is stopped and started again. Restarting the **agent service** ends the nodes; do not set
 `OMP_HOST_AGENT_FENCE_AFTER` for it; node versions chosen in version management do not apply to these starts. In a
 cluster set the same value on all members.
