@@ -453,6 +453,14 @@ func main() {
 		os.Exit(1)
 	}
 	defer database.Close()
+	if v := os.Getenv("OMP_API_STABILITY_MONTHS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			httpapi.APIStabilityMonths = n
+		} else {
+			slog.Warn("OMP_API_STABILITY_MONTHS ignored: not a number >= 0", "value", v, "using", httpapi.APIStabilityMonths)
+		}
+	}
+
 	if err := db.Migrate(database); err != nil {
 		slog.Error("postgres migration failed", "error", err)
 		os.Exit(1)

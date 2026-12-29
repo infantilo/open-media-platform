@@ -31,8 +31,6 @@ var handlerRights = map[string]string{
 	"POST /api/v1/audio-rules/simulate":                   anyUser + " (rechnet nur)",
 	"POST /api/v1/cloud/estimate":                         anyUser + " (rechnet nur)",
 	"POST /api/v1/ingest/plan":                            anyUser + " (rechnet nur)",
-	"POST /api/v1/nodes/{id}/segue/plan":                  anyUser + "; Aufruf geht an den Node",
-	"POST /api/v1/nodes/{id}/segue/render":                anyUser + "; Aufruf geht an den Node",
 	"POST /api/v1/nodes/{id}/ui-grant":                    "jeder Angemeldete; der Schein trägt nur die eigenen Rechte",
 	"POST /api/v1/me/processes/{id}/start":                "eigene Organisation und Operator-Freigabe des Prozesses",
 	"PUT /api/v1/playout/channels/{id}/state":             channel,

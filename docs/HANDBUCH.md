@@ -897,7 +897,8 @@ Reiter System-Update unter „Verlauf" und in `.run/supervisor.log`.
 Dev-Maschine verifizierte Konfiguration.
 
 **Eigene Programme gegen die API:** Die stabilen Routen beschreibt `docs/api/openapi.json` (aus dem Code erzeugt,
-Regeln in `docs/api/README.md`). Alle anderen Routen sind intern und können sich ändern.
+Regeln in `docs/api/README.md`). Alle anderen Routen sind intern und können sich ändern. Vorlauf vor unverträglichen
+Änderungen: `OMP_API_STABILITY_MONTHS` (Vorgabe 12).
 
 ## 9. Microservices im Überblick
 

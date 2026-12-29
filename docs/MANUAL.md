@@ -880,7 +880,8 @@ System update tab under "History" and in `.run/supervisor.log`.
 verified on this dev machine.
 
 **Own programs against the API:** the stable routes are described in `docs/api/openapi.json` (generated from the
-code; rules in `docs/api/README.md`). All other routes are internal and may change.
+code; rules in `docs/api/README.md`). All other routes are internal and may change. Notice
+period before incompatible changes: `OMP_API_STABILITY_MONTHS` (default 12).
 
 ## 9. Microservices at a glance
 

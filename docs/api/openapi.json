@@ -449,6 +449,9 @@
    },
    "httpapi.InfoResponse": {
     "properties": {
+     "apiStabilityMonths": {
+      "type": "integer"
+     },
      "name": {
       "type": "string"
      },

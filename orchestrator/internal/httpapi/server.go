@@ -43,10 +43,16 @@ const AppName = "openmediaplatform-orchestrator"
 // Version wird in späteren Schritten per ldflags beim Build gesetzt.
 var Version = "dev"
 
+// APIStabilityMonths: Vorlauf, mit dem eine stabile Route oder ein Feld darin angekündigt entfällt (docs/api/README.md).
+// Einstellbar mit OMP_API_STABILITY_MONTHS; 0 = keine Zusage.
+var APIStabilityMonths = 12
+
 // InfoResponse ist der Body von GET /api/v1/info.
 type InfoResponse struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+	// APIStabilityMonths: zugesagter Vorlauf in Monaten (Kap. 154).
+	APIStabilityMonths int `json:"apiStabilityMonths"`
 }
 
 // NodeLister liefert den zuletzt bekannten Node-Snapshot (implementiert von
@@ -569,10 +575,10 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	// requireVerbOnNode VerbOperate).
 	// Segue-Editor (RB7.2): reine Rechnung (Plan) und Lesen von Spitzenwerten einer Mediendatei im Node — verändern nichts,
 	// daher requireAuth wie params-GET. Nodes ohne diese Endpunkte antworten 404 aus dem Node selbst.
-	mux.HandleFunc("POST /api/v1/nodes/{id}/segue/plan", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/segue/plan", nodeLogs)))
-	mux.HandleFunc("POST /api/v1/nodes/{id}/segue/render", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/segue/render", nodeLogs)))
-	mux.HandleFunc("GET /api/v1/nodes/{id}/segue/audio", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/segue/audio", nodeLogs)))
-	mux.HandleFunc("GET /api/v1/nodes/{id}/segue/peaks", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/segue/peaks", nodeLogs)))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/segue/plan", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/segue/plan", nodeLogs)))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/segue/render", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/segue/render", nodeLogs)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/segue/audio", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/segue/audio", nodeLogs)))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/segue/peaks", g.requireVerbOnNode(authz.VerbOperate, handleNodeProxy(nodes, nodeClient, "/segue/peaks", nodeLogs)))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/state", g.requireAuth(handleNodeProxy(nodes, nodeClient, "/state", nodeLogs)))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/state", g.requireVerbOnNode(authz.VerbOperate, commandMirrorTap(handleNodeProxy(nodes, nodeClient, "/state", nodeLogs), cmdMirror, nodeClient)))
 	// Benannte Node-eigene Layouts (Nutzerauftrag 2026-08-20:
@@ -1209,7 +1215,7 @@ func healthzHandler(busStatus func() (bool, bool)) http.HandlerFunc {
 }
 
 func handleInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, InfoResponse{Name: AppName, Version: Version})
+	writeJSON(w, http.StatusOK, InfoResponse{Name: AppName, Version: Version, APIStabilityMonths: APIStabilityMonths})
 }
 
 func handleNodes(nodes NodeLister) http.HandlerFunc {

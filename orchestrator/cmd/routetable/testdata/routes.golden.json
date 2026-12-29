@@ -3197,7 +3197,7 @@
   {
     "method": "GET",
     "path": "/api/v1/nodes/{id}/segue/audio",
-    "auth": "auth",
+    "auth": "node-verb:Operate",
     "class": "leader",
     "stability": "internal",
     "domain": "core"
@@ -3205,7 +3205,7 @@
   {
     "method": "GET",
     "path": "/api/v1/nodes/{id}/segue/peaks",
-    "auth": "auth",
+    "auth": "node-verb:Operate",
     "class": "leader",
     "stability": "internal",
     "domain": "core"
@@ -3213,19 +3213,17 @@
   {
     "method": "POST",
     "path": "/api/v1/nodes/{id}/segue/plan",
-    "auth": "auth",
+    "auth": "node-verb:Operate",
     "class": "leader",
     "stability": "internal",
-    "rights": "jeder Angemeldete; keine weitere Prüfung; Aufruf geht an den Node",
     "domain": "core"
   },
   {
     "method": "POST",
     "path": "/api/v1/nodes/{id}/segue/render",
-    "auth": "auth",
+    "auth": "node-verb:Operate",
     "class": "leader",
     "stability": "internal",
-    "rights": "jeder Angemeldete; keine weitere Prüfung; Aufruf geht an den Node",
     "domain": "core"
   },
   {

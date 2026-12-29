@@ -8523,5 +8523,6 @@ Cluster und keine alten Host-Agents oder Nodes. Der CI-Job ist erst nach einem P
 | Umbenennen fiel nicht auf | Entfernte oder umtypisierte Felder lassen den Test auch beim Neuerzeugen scheitern | `TestBreaking`; Gegenprobe mit umbenanntem Feld rot |
 | Stufe und Recht je Route | Routentabelle: `stability`, `rights` (35 Schreibrouten mit reiner Anmeldepflicht) | `TestRightsAndStability` |
 
-Offen: Gültigkeitsdauer der Zusage (Entscheidung E4; `docs/api/README.md` nennt 12 Monate als Vorschlag). `preview` wird
+Entschieden (E4, 29.12.): Zusagedauer 12 Monate, je Anlage mit `OMP_API_STABILITY_MONTHS` einstellbar. Nachtrag: die
+vier `segue`-Routen der Radio-Automation verlangen jetzt `operate` am Node (vorher genügte die Anmeldung). `preview` wird
 noch nicht vergeben. Der Probe-Client liest die Datei zur Laufzeit; ein Codegenerator wurde nicht ausprobiert.
