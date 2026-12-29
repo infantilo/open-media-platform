@@ -157,6 +157,7 @@ func init() {
 		{Kind: "ptp-service-unlocked", Severity: SevCritical, Group: "net", Label: "Takt: PTP-Dienst des Hosts nicht synchron", LabelEN: "Timing: host PTP service not locked"},
 		{Kind: "ptp-gm-changed", Severity: SevWarning, Group: "net", Label: "Takt: PTP-Grandmaster gewechselt", LabelEN: "Timing: PTP grandmaster changed"},
 		{Kind: "ptp-gm-disagree", Severity: SevWarning, Group: "net", Label: "Takt: verschiedene PTP-Grandmaster", LabelEN: "Timing: different PTP grandmasters"},
+		{Kind: "leader-load-failed", Severity: SevCritical, Group: "system", Label: "Cluster: neuer Leader kann nicht laden", LabelEN: "Cluster: new leader cannot load state"},
 		{Kind: "user-action", Severity: SevInfo, Group: "user", Label: "Manuelle Benutzeraktion", OptIn: true},
 	} {
 		RegisterKind(k)

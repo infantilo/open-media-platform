@@ -178,6 +178,19 @@ func (c *PoolController) Tick(ctx context.Context) error {
 // Run tickt bis ctx endet; zuerst ein Abgleich mit dem Anbieter (nach Neustart/Leaderwechsel gehen bezahlte
 // Hosts so nicht verloren).
 func (c *PoolController) Run(ctx context.Context, every time.Duration) {
+	// Erst mit dem Stand der Datenbank arbeiten: ohne ihn würde doppelt angefordert oder Freigegebenes weitergeführt.
+	for {
+		err := c.Manager.Reload()
+		if err == nil {
+			break
+		}
+		slog.Error("cloud: loading hosts failed, pool control waits", "error", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+	}
 	if rep, err := c.Manager.Reconcile(ctx); err != nil {
 		slog.Warn("cloud: initial reconcile failed", "error", err)
 	} else if len(rep.Adopted) > 0 {

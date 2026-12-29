@@ -1111,7 +1111,6 @@ func main() {
 	// erkennen und unabhängig eine Migration anstoßen (migration.go:
 	// claimMigrationAttempt schützt nur innerhalb EINES Prozesses, nicht
 	// clusterweit).
-	go runWhileLeader(ctx, clusterNode, placementEngine.Run)
 	// Instanzen auf Hosts kommen später und vielleicht ohne Neustart zurück: nur Fehlendes verbinden.
 	launcherSvc.SetRemoteRestoredHook(func(instanceID string) {
 		safego.Go("graph.restoreRemote", func() {
@@ -1244,7 +1243,6 @@ func main() {
 	// bereits leader-gated HandleRemoteExit-Pfad (subscribeWhileLeader
 	// oben) bzw. aus dem von Natur aus single-owner lokalen
 	// os/exec-Supervise-Pfad.
-	go runWhileLeader(ctx, clusterNode, workflowSvc.RunFailoverWatcher)
 	// Audit 2026-10-23 M7: externes Alarming. Nur der Leader sendet (sonst käme jeder Alarm einmal je Orchestrator); ohne OMP_ALERT_WEBHOOK_URL passiert nichts.
 	alertMailer, mailErr := alertsink.NewMailer(os.Getenv("OMP_ALERT_SMTP_HOST"), os.Getenv("OMP_ALERT_SMTP_PORT"), os.Getenv("OMP_ALERT_SMTP_USER"),
 		os.Getenv("OMP_ALERT_SMTP_PASSWORD"), os.Getenv("OMP_ALERT_SMTP_FROM"), os.Getenv("OMP_ALERT_SMTP_TO"), os.Getenv("OMP_ALERT_SMTP_SECURITY"))
@@ -1378,8 +1376,23 @@ func main() {
 	placementEngine.SetAdviceObserver(workflowSvc)
 	// Wartungsmodus für Hosts: Sperre + Make-before-break-Evakuierung (internal/maintenance).
 	maintenanceMgr := maintenance.NewManager(hostStore, placementEngine, workflowSvc, maintenanceInstances{launcherSvc}, hub)
-	maintenanceMgr.Restore()
-	go maintenanceMgr.ResumeAfterRestart(ctx, 45*time.Second, clusterNode.IsLeader)
+	if err := maintenanceMgr.Restore(); err != nil {
+		slog.Warn("maintenance: restore failed", "error", err)
+	}
+	go syncMaintenance(ctx, maintenanceMgr, 10*time.Second)
+	// Kap. 147: Platzierung, Übernahme, Umzug und Zeitpläne beginnen erst, wenn der neue Leader den Stand der Datenbank
+	// geladen hat. Die Lage des eigentlichen Gatings (D12 Teil 3) bleibt: nur der Leader führt sie aus.
+	leaderLoadAlarm := func(err error) {
+		alertSink.Send(alertsink.Alert{Kind: "leader-load-failed", Severity: "critical", Subject: "orchestrator",
+			Message: "Neuer Leader kann den Wartungsstand nicht laden, Platzierung und Übernahme warten: " + err.Error()})
+	}
+	go runWhileLeader(ctx, clusterNode, afterLeaderLoad(maintenanceMgr, leaderLoadAlarm, placementEngine.Run))
+	go runWhileLeader(ctx, clusterNode, afterLeaderLoad(maintenanceMgr, leaderLoadAlarm, workflowSvc.RunFailoverWatcher))
+	go runWhileLeader(ctx, clusterNode, afterLeaderLoad(maintenanceMgr, leaderLoadAlarm, func(ctx context.Context) {
+		maintenanceMgr.ResumeAfterRestart(ctx, 45*time.Second, clusterNode.IsLeader)
+		<-ctx.Done()
+		maintenanceMgr.CancelEvacuations()
+	}))
 
 	// D7 Teil 2 (ARCHITECTURE.md §6.2 Punkt 1): führt Start/Stop-
 	// Zeitpläne aus, unabhängig vom HTTP-Handler.
@@ -1395,7 +1408,7 @@ func main() {
 	}
 	workflowSvc.SetAlert(workflowAlert)
 	workflowScheduler.Alert = func(workflowID, name, message string) { workflowAlert("schedule-failed", workflowID, name, message) }
-	go runWhileLeader(ctx, clusterNode, workflowScheduler.Run)
+	go runWhileLeader(ctx, clusterNode, afterLeaderLoad(maintenanceMgr, leaderLoadAlarm, workflowScheduler.Run))
 
 	// Log-Projektor (ARCHITECTURE.md §25.2, UMSETZUNG.md D19) — Raft-
 	// Leader-gegated wie placementEngine.Run oben (docs/decisions.md

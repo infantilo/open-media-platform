@@ -100,6 +100,9 @@ type Manager struct {
 	insts  InstanceLister
 	events interface{ Broadcast(sse.Event) }
 
+	// syncMu: Enter/Leave und der Abgleich mit der Datenbank dürfen sich nicht überschneiden (sonst nähme ein vorher
+	// gelesener Stand eine gerade gesetzte Sperre zurück). Status braucht sie nicht.
+	syncMu  sync.Mutex
 	mu      sync.Mutex
 	entries map[string]*entry
 }
@@ -109,20 +112,54 @@ func NewManager(flags HostFlags, gate PlacementGate, evac Evacuator, insts Insta
 	return &Manager{flags: flags, gate: gate, evac: evac, insts: insts, events: events, entries: map[string]*entry{}}
 }
 
-// Restore stellt nach einem Neustart die Placement-Sperre aller Hosts im
-// Wartungsmodus wieder her. Eine Evakuierung startet nicht von selbst
-// (Telemetrie fehlt noch) — der Bediener stößt sie bei Bedarf erneut an.
-func (m *Manager) Restore() {
+// Restore gleicht Sperren und Einträge mit der Datenbank ab — sie gilt für den ganzen Cluster, der Speicher nur für
+// dieses Mitglied (Kap. 147). Beim Antritt als Leader und danach regelmäßig aufrufen. Eine Evakuierung startet nicht von
+// selbst (s. ResumeAfterRestart); eine anderswo beendete Wartung bricht die hiesige Evakuierung ab.
+func (m *Manager) Restore() error {
+	m.syncMu.Lock()
+	defer m.syncMu.Unlock()
 	ids, err := m.flags.MaintenanceHosts()
 	if err != nil {
-		slog.Warn("maintenance: restore failed", "error", err)
-		return
+		return err
 	}
+	on := make(map[string]bool, len(ids))
+	var changed []string
+	m.mu.Lock()
+	for _, id := range ids {
+		on[id] = true
+		m.gate.SetMaintenance(id, true)
+		if m.entries[id] == nil {
+			m.entries[id] = &entry{since: time.Now()}
+			changed = append(changed, id)
+		}
+	}
+	for id, e := range m.entries {
+		if on[id] {
+			continue
+		}
+		m.gate.SetMaintenance(id, false)
+		if e.cancel != nil {
+			e.cancel()
+		}
+		delete(m.entries, id)
+		changed = append(changed, id)
+	}
+	m.mu.Unlock()
+	for _, id := range changed {
+		m.notify(id)
+	}
+	return nil
+}
+
+// CancelEvacuations bricht laufende Evakuierungen ab, ohne die Wartung zu beenden (Verlust der Führung: sonst zöge
+// der neue Leader dieselben Rollen parallel um).
+func (m *Manager) CancelEvacuations() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, id := range ids {
-		m.gate.SetMaintenance(id, true)
-		m.entries[id] = &entry{since: time.Now()}
+	for _, e := range m.entries {
+		if e.running && e.cancel != nil {
+			e.cancel()
+		}
 	}
 }
 
@@ -159,6 +196,8 @@ func (m *Manager) ResumeAfterRestart(ctx context.Context, delay time.Duration, l
 // Enter versetzt den Host in den Wartungsmodus und startet die Evakuierung.
 // Idempotent; ein erneuter Aufruf nach "blocked" versucht die Reste nochmal.
 func (m *Manager) Enter(hostID string) error {
+	m.syncMu.Lock()
+	defer m.syncMu.Unlock()
 	if err := m.flags.SetMaintenance(hostID, true); err != nil {
 		return err
 	}
@@ -197,6 +236,8 @@ func (m *Manager) Enter(hostID string) error {
 // Leave beendet den Wartungsmodus (laufende Evakuierung wird abgebrochen,
 // bereits umgezogene Rollen bleiben, wo sie sind).
 func (m *Manager) Leave(hostID string) error {
+	m.syncMu.Lock()
+	defer m.syncMu.Unlock()
 	if err := m.flags.SetMaintenance(hostID, false); err != nil {
 		return err
 	}

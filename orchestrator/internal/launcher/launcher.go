@@ -337,6 +337,25 @@ type instanceStore interface {
 	List() ([]Instance, error)
 }
 
+// countingStore zählt die Schreibzugriffe dieses Mitglieds. Alle laufen unter l.mu — SyncRemoteFromStore erkennt
+// daran, ob sein außerhalb der Sperre gelesener Stand noch gilt (Kap. 147).
+type countingStore struct {
+	instanceStore
+	writes atomic.Uint64
+}
+
+func (c *countingStore) Put(i Instance) error   { c.writes.Add(1); return c.instanceStore.Put(i) }
+func (c *countingStore) Delete(id string) error { c.writes.Add(1); return c.instanceStore.Delete(id) }
+
+func (l *Launcher) storeWrites() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if c, ok := l.store.(*countingStore); ok {
+		return c.writes.Load()
+	}
+	return 0
+}
+
 // catalogStore ist die von Launcher genutzte Teilmenge von
 // *CatalogStore (§17 Teil 4) — gleiches Interface-Muster wie
 // instanceStore, gleicher Test-Grund. Nil ist ein gültiger Wert (kein
@@ -575,7 +594,7 @@ func newWithStore(staticCatalog []CatalogEntry, registryURL, natsURL string, sto
 		staticCatalog:    staticCatalog,
 		registryURL:      registryURL,
 		natsURL:          natsURL,
-		store:            store,
+		store:            &countingStore{instanceStore: store},
 		catalog:          catalog,
 		events:           events,
 		nc:               nc,
@@ -2797,12 +2816,17 @@ func (l *Launcher) adoptRemoteFromStore(id string) (Instance, bool) {
 // ein anderes Mitglied meldete "unbekannte Instanz". Instanzen in Arbeit (Start/Stop/Wiederherstellung) und noch
 // zur Wiederherstellung vorgemerkte bleiben unberührt. Lokale Instanzen sind nicht betroffen.
 func (l *Launcher) SyncRemoteFromStore() {
-	// Lesen unter der Sperre: jede Änderung schreibt Speicher und Tabelle gemeinsam unter l.mu — ein Lesen davor
-	// sähe einen Stand, der beim Vergleich schon überholt sein kann (frisch gestartete Instanz "fehlt").
-	l.mu.Lock()
-	defer l.mu.Unlock()
+	// Außerhalb der Sperre lesen (eine hängende Datenbank darf Instanzliste, Start und Stop nicht aufhalten) und nur
+	// anwenden, wenn dieses Mitglied seither nichts geschrieben hat: sonst wäre der Stand beim Vergleich überholt
+	// (frisch gestartete Instanz "fehlt"). Dann kommt der nächste Lauf dran.
+	before := l.storeWrites()
 	saved, err := l.store.List()
 	if err != nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if c, ok := l.store.(*countingStore); ok && c.writes.Load() != before {
 		return
 	}
 	byID := make(map[string]Instance, len(saved))

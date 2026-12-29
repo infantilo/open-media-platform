@@ -8420,3 +8420,17 @@ Normalizern werden nicht abgeglichen (sie haben keinen Statusparameter im Messge
 
 Die Revision steht in der Definition statt in einer eigenen Spalte: die Oberflächen reichen die gelesene Definition durch,
 eine Migration ist nicht nötig. Export und „Ersetzen aus Datei“ ignorieren sie.
+
+## Kapitel 147 — Zustand bei Führungsübernahme laden (Orchestrator-Durchsicht AP3, **erledigt, im Cluster noch nicht geprüft**)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Wartungssperre galt nur im Speicher des angesprochenen Mitglieds | `Restore` gleicht vollständig ab (setzen und aufheben): jedes Mitglied alle 10 s, der Leader beim Antritt | `TestRestoreFollowsOtherMember` |
+| Neuer Leader handelte vor dem Laden | Platzierung, Übernahme/Umzug, Zeitpläne und fortgesetzte Evakuierung starten erst danach; Fehler wird wiederholt, Alarm `leader-load-failed` | `TestAfterLeaderLoadWaitsForState` |
+| Cloud-Hosts Stand Prozessstart | Pool-Controller lädt bei jedem Antritt neu, vor `Reconcile` | `TestReloadLearnsHostsOfOtherMember` |
+| Hängende Datenbank blockierte die Instanzverwaltung | Abgleich liest außerhalb der Sperre, wendet nur bei unverändertem Schreibzähler an | `TestSyncRemoteFromStoreDoesNotBlockListWhileDatabaseHangs` |
+
+Beim Verlust der Führung bricht das Mitglied laufende Evakuierungen ab, sonst zöge der neue Leader dieselben Rollen parallel um.
+
+Offen bis AP2: ein Nicht-Leader führt Anfragen weiterhin selbst aus (z. B. Cloud-Host freigeben, Evakuierung anstoßen).
+Umzugsbestätigungen und Lastvormerkungen bleiben je Mitglied im Speicher.

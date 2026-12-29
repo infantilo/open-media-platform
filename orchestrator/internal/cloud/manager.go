@@ -106,20 +106,36 @@ func active(h *Host) bool { return h.State != HostTerminated && h.State != HostF
 // Kostenbuchführung). Vor dem ersten Tick aufrufen.
 func (m *Manager) SetStore(s HostStore) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.store = s
-	list, err := s.LoadAll()
+	m.mu.Unlock()
+	return m.Reload()
+}
+
+// Reload übernimmt den Stand der Datenbank (Kap. 147): beim Antritt als Leader, denn ein anderes Mitglied hat seit dem
+// Prozessstart Hosts angelegt oder freigegeben. Nur im Speicher bekannte Hosts (Speichern gescheitert) bleiben.
+func (m *Manager) Reload() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.store == nil {
+		return nil
+	}
+	list, err := m.store.LoadAll()
 	if err != nil {
 		return err
 	}
 	for _, h := range list {
 		h := h
+		prev, known := m.hosts[h.ID]
+		// Die Sperre im Placement lebt nur im Speicher.
+		if h.AgentHostID != "" {
+			if h.State == HostDraining {
+				m.env.SetDraining(h.AgentHostID, true)
+			} else if known && prev.State == HostDraining {
+				m.env.SetDraining(h.AgentHostID, false)
+			}
+		}
 		m.hosts[h.ID] = &h
 		m.saved[h.ID] = h
-		// Die Sperre im Placement lebt nur im Speicher: nach Neustart/Leaderwechsel erneut setzen.
-		if h.State == HostDraining && h.AgentHostID != "" {
-			m.env.SetDraining(h.AgentHostID, true)
-		}
 	}
 	return nil
 }
