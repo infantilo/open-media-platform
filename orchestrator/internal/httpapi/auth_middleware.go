@@ -143,6 +143,10 @@ func (g *authGate) bootstrapAllowed(r *http.Request) bool {
 	if g.bootstrapOpen {
 		return true
 	}
+	// Über ein anderes Mitglied weitergeleitet: nicht „vom eigenen Rechner“.
+	if wasForwarded(r) && (g.bootstrapToken == "" || r.Header.Get("X-Bootstrap-Token") == "") {
+		return false
+	}
 	if g.bootstrapToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Bootstrap-Token")), []byte(g.bootstrapToken)) == 1 {
 		return true
 	}

@@ -378,6 +378,15 @@ Aufruf mit eigenem `OMP_NODE_ID`/`OMP_RAFT_LISTEN`/`OMP_RAFT_DATA_DIR`/
 Postgres/NATS/Registry-Adressen unverändert lassen, nur die
 cluster-spezifischen Variablen sind pro Instanz eindeutig.
 
+**Wer eine Anfrage ausführt:** immer der Leader. Jedes andere Mitglied (auch das mit der virtuellen IP) leitet
+`/api/v1/` samt Ereignisstrom weiter; beim Mitglied selbst bleiben Oberfläche, `/healthz`, `/metrics`, Version,
+Cluster-Status, Notausgang und die Freigabe isolierter Node-Oberflächen. Ohne Leader (Neuwahl, keine Mehrheit) werden
+Änderungen mit 503 und `Retry-After` abgewiesen; lesende Abrufe antworten lokal mit der Kopfzeile `X-Omp-Stale: 1`,
+Anmelden geht weiterhin. Voraussetzung: `OMP_ORCHESTRATOR_URL` jedes Mitglieds muss für die anderen erreichbar sein
+(auf mehreren Rechnern also nicht `localhost`), und die Uhren dürfen höchstens fünf Minuten abweichen. Den ersten
+Benutzer einer neuen Installation legt man auf dem Leader-Rechner an. Aktionen an einer lokalen Instanz eines anderen
+Mitglieds reicht der Leader dorthin weiter.
+
 **Neustart/Reboot:** Instanzen, die beim Beenden des Orchestrators bzw. des Rechners liefen
 (nicht abgestürzte Prozess-Nodes), werden nach dem Start unter ihrer alten ID wieder gestartet:
 lokale vom jeweiligen Orchestrator selbst (Feld `origin`, damit sich zwei Cluster-Orchestratoren

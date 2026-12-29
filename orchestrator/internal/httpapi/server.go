@@ -1132,7 +1132,8 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	}
 
 	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []string { return foreignWebOrigins(launcherSvc) }, func() []string { return NodeHosts(nodes.List()) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
-	return countRequests(reqCounters, noStoreForAPI(localizeEnglish(errorCodeHeader(agentGate(g, aiGuard, mux, supportReadOnly(g, mux))))))
+	gated := leaderGate(options.forwarding, clusterSvc, nodes, launcherSvc, localizeEnglish(errorCodeHeader(agentGate(g, aiGuard, mux, supportReadOnly(g, mux)))))
+	return countRequests(reqCounters, noStoreForAPI(gated))
 }
 
 // spaFallback liefert für die Kiosk-Routen /console/... (ARCHITECTURE.md

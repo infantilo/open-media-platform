@@ -8446,3 +8446,17 @@ Umzugsbestätigungen und Lastvormerkungen bleiben je Mitglied im Speicher.
 
 Grenzen: Ist die Datenbank nicht erreichbar, geht der Alarm direkt hinaus (ohne Nachholung). Alarme im Speicher vor dem
 Ablegen gehen bei einem Absturz verloren. Scheitert nur die E-Mail an einen Teil der Empfänger, gilt die Wiederholung für alle.
+
+## Kapitel 149 — Anfragen auf dem Leader ausführen (Orchestrator-Durchsicht AP2, Entscheidung E1 am 2026-12-29: ja)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Jedes Mitglied führte Anfragen selbst aus | Weiterleitung vor der Anmeldung (`httpapi/leader_mw.go`), höchstens einmal; Klasse je Route (`internal/leaderroute`) steht in der Routentabelle | `TestLeaderGate*`, `TestRouteClasses`, `tools/cluster-drill` |
+| Ohne Leader | Schreiben 503 mit `Retry-After`, Lesen lokal mit `X-Omp-Stale`, Anmelden lokal | `TestLeaderGateWithoutLeader` |
+| Aufrufer-Adresse (Anmeldesperre, Audit) | unterschrieben mit einem aus dem JWT-Geheimnis abgeleiteten Schlüssel; weitergeleitet gilt nie als „vom eigenen Rechner“ | `TestLeaderGateForwardsOnlyOnceAndIgnoresForgedHeaders` |
+| Ereignisstrom nach Führungswechsel | wird getrennt; die Oberfläche lädt nach dem Wiederverbinden neu | `TestLeaderGateEndsEventStreamOnLeaderChange` |
+| Lokale Instanzen eines anderen Mitglieds | in der Instanzliste des Leaders, Aktionen gehen an das Mitglied aus `origin` | `TestLeaderGateSendsForeignLocalInstanceToItsMember` |
+
+Grenzen: Parameter lokaler Nodes eines anderen Mitglieds erreicht nur dieses (die Weiterleitung greift). Workflows auf
+dem neuen Leader stoppen lokale Instanzen des früheren weiterhin nicht (erst AP11). Mitglieder untereinander mit eigener
+Zertifikatsstelle sind nicht vorgesehen.

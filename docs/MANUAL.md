@@ -380,6 +380,14 @@ call with its own `OMP_NODE_ID`/`OMP_RAFT_LISTEN`/`OMP_RAFT_DATA_DIR`/
 leave the Postgres/NATS/registry addresses unchanged, only the
 cluster-specific variables are unique per instance.
 
+**Who executes a request:** always the leader. Every other member (also the one holding the virtual IP) forwards
+`/api/v1/` including the event stream; the member itself keeps the UI, `/healthz`, `/metrics`, version, cluster status,
+the emergency exit and the grant for isolated node UIs. Without a leader (election, no majority) changes are rejected
+with 503 and `Retry-After`; reads are answered locally with the header `X-Omp-Stale: 1`, and logging in still works.
+Requirement: the `OMP_ORCHESTRATOR_URL` of every member must be reachable by the others (so not `localhost` across
+machines), and clocks may differ by at most five minutes. The first user of a new installation is created on the leader
+machine. Actions on a local instance of another member are passed on to that member by the leader.
+
 **Restart/reboot:** instances that were running when the orchestrator or the machine was shut down
 (process nodes that had not crashed) are restarted under their old ID after startup:
 local ones by the respective orchestrator itself (field `origin`, so two cluster orchestrators

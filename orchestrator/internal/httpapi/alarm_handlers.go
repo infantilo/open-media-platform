@@ -40,7 +40,8 @@ type AlarmAckStore interface {
 type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
-	restart *RestartDeps // Kap. 135
+	forwarding *LeaderForwarding // Kap. 149: Anfragen auf dem Leader ausführen
+	restart    *RestartDeps      // Kap. 135
 	// busStatus: Bus-Zustand dieses Orchestrators für die Selbstabgrenzung der Hosts (nil = nicht melden).
 	busStatus func() (busUp, leader bool)
 	// slotSources: Quellen der Plätze (GET /api/v1/slots).

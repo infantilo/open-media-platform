@@ -180,6 +180,10 @@ func handleListInstances(svc LauncherService, hostMetrics HostMetricsReader) htt
 	return func(w http.ResponseWriter, r *http.Request) {
 		list := instancesWithOutdated(svc)
 		mergeInstanceMetrics(list, hostMetrics)
+		// Kap. 149: der Leader zeigt auch, was auf den Rechnern der anderen Mitglieder läuft.
+		if fl, ok := svc.(foreignLocals); ok {
+			list = append(list, fl.ForeignLocals()...)
+		}
 		writeJSON(w, http.StatusOK, redactInstances(list))
 	}
 }

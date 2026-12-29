@@ -59,6 +59,7 @@ class ConnectionMonitor extends EventTarget {
   #state: ConnectionState = "connected";
   #es: EventSource | null = null;
   #forwardMessages = false;
+  #wasOpen = false;
   #reconnectDelayMs = SSE_RECONNECT_INITIAL_DELAY_MS;
   #reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   #nextRetryAt: number | null = null;
@@ -112,16 +113,21 @@ class ConnectionMonitor extends EventTarget {
       this.#reconnectDelayMs = SSE_RECONNECT_INITIAL_DELAY_MS;
       this.#nextRetryAt = null;
       this.#setState("connected");
+      // Nach einer Unterbrechung (Neustart, Führungswechsel im Cluster) fehlen Ereignisse: Ansichten laden neu.
+      if (this.#wasOpen) this.#dispatchRaw(JSON.stringify({ type: "lost-events", data: null }));
+      this.#wasOpen = true;
     };
-    es.onmessage = (ev) => {
-      this.dispatchEvent(new CustomEvent<string>("sse-raw", { detail: ev.data }));
-      if (this.#forwardMessages) this.dispatchEvent(new CustomEvent<string>("sse-message", { detail: ev.data }));
-    };
+    es.onmessage = (ev) => this.#dispatchRaw(ev.data);
     es.onerror = () => {
       es.close();
       this.#setState("disconnected");
       this.#scheduleReconnect();
     };
+  }
+
+  #dispatchRaw(data: string) {
+    this.dispatchEvent(new CustomEvent<string>("sse-raw", { detail: data }));
+    if (this.#forwardMessages) this.dispatchEvent(new CustomEvent<string>("sse-message", { detail: data }));
   }
 
   #scheduleReconnect() {

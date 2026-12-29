@@ -149,6 +149,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8413 Kapitel 146 — Wettläufe beim Starten und Speichern (Orchestrator-Durchsicht AP1,
 8424 Kapitel 147 — Zustand bei Führungsübernahme laden (Orchestrator-Durchsicht AP3,
 8438 Kapitel 148 — Verlässlicher allgemeiner Alarmweg (Orchestrator-Durchsicht AP4,
+8450 Kapitel 149 — Anfragen auf dem Leader ausführen (Orchestrator-Durchsicht AP2, Entscheidung E1 am 2026-
 
 ## ARCHITECTURE.md
 

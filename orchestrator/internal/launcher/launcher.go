@@ -1094,6 +1094,25 @@ func (l *Launcher) Get(id string) (Instance, bool) {
 	return inst, ok
 }
 
+// ForeignLocals liefert die auf dem Rechner eines anderen Cluster-Mitglieds laufenden „lokalen“ Instanzen (Kap. 149):
+// sie stehen in der geteilten Tabelle, werden hier aber nicht geführt.
+func (l *Launcher) ForeignLocals() []Instance {
+	saved, err := l.store.List()
+	if err != nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []Instance
+	for _, inst := range saved {
+		if _, here := l.instances[inst.ID]; here || inst.HostID != "" || inst.Origin == "" || inst.Origin == l.orchestratorURL {
+			continue
+		}
+		out = append(out, inst)
+	}
+	return out
+}
+
 // resourceSampleInterval — gleicher Takt wie der Host-Agent (Kapitel 14
 // Teil 1/2 einheitlich 5s), damit lokale und entfernte Instanzen
 // vergleichbar aktuelle Werte zeigen (s. host-agent/main.go
