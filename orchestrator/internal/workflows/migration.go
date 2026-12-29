@@ -33,6 +33,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/graph"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/operations"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/opsmetrics"
 	"log/slog"
 	"sort"
@@ -491,6 +492,9 @@ func (s *Service) MigrateRole(ctx context.Context, workflowID, role, targetHostI
 	if rt.HostID == targetHostID {
 		return fmt.Errorf("%w: role %q is already on the target host", ErrValidation, role)
 	}
+	if _, busy := s.opHolds(workflowID); busy {
+		return ErrOperationRunning
+	}
 	if !s.claimMigrationAttempt(rt.InstanceID) {
 		return fmt.Errorf("%w: a migration for role %q is already in progress", ErrValidation, role)
 	}
@@ -535,6 +539,19 @@ func (s *Service) executeMigration(workflowID, role, oldInstanceID, targetHostID
 // gibt keinen Rücksprung, und der Stop der alten Instanz wird beim Launcher vorgemerkt, bis ihr Host wieder da ist.
 func (s *Service) runMigration(workflowID, role, oldInstanceID, targetHostID, reason string, oldLost bool) {
 	defer s.finishMigrationAttempt(oldInstanceID)
+
+	// Kap. 156: als Vorgang führen. Ist schon einer offen (zweiter automatischer Umzug), läuft der Umzug trotzdem —
+	// ein Ausfall darf nicht an der Buchführung hängen.
+	op, _ := s.opBegin(opMigrate, workflowID, reason)
+	s.opStepID(op, "Rolle umziehen: "+role)
+	defer func() {
+		cur, err := s.store.Get(workflowID)
+		if err == nil && cur.Runtime[role].InstanceID != "" && cur.Runtime[role].InstanceID != oldInstanceID {
+			s.opEndID(workflowID, op, operations.Done, "")
+		} else {
+			s.opEndID(workflowID, op, operations.Failed, "Umzug von "+role+" nicht ausgeführt, alte Instanz unverändert")
+		}
+	}()
 
 	wf, ok := s.stillBacks(workflowID, role, oldInstanceID)
 	if !ok {
@@ -687,6 +704,7 @@ func (s *Service) runMigration(workflowID, role, oldInstanceID, targetHostID, re
 	// unangetastet laufen (der eigentliche Unterschied zu
 	// rewireAfterRestart/promoteStandby, wo die alte Instanz bereits
 	// tot bzw. bereits eine warme Standby-Instanz ist).
+	s.opStepID(op, "neue Instanz starten")
 	newInst, err := s.launcher.StartLabeled(roleDef.NodeType, "", targetHostID, roleDef.Name, roleEnv)
 	if err != nil {
 		slog.Warn("workflows: executeMigration: start on target host failed, keeping old instance",
@@ -778,6 +796,7 @@ func (s *Service) runMigration(workflowID, role, oldInstanceID, targetHostID, re
 		senderToAlias := s.buildSenderAliasIndex(wf)
 		s.captureOneRoleState(wf, role, senderToAlias)
 	}
+	s.opStepID(op, "Betriebszustand und Verbindungen übertragen")
 	s.markUnrestored(wf.ID, role)
 
 	// Schritt 5 (Teil 1): Runtime auf die neue Instanz umschreiben und
@@ -891,6 +910,7 @@ func (s *Service) runMigration(workflowID, role, oldInstanceID, targetHostID, re
 	// erst hier freigegeben (gezielt per ReleasePort, nicht per
 	// Release(workflowID, role) — der neue Claim für dasselbe
 	// (workflowID, role) muss bestehen bleiben, s. Kommentar oben).
+	s.opStepID(op, "alte Instanz stoppen")
 	if err := s.launcher.Stop(oldInstanceID); errors.Is(err, launcher.ErrStopDeferred) {
 		slog.Info("workflows: executeMigration: old instance's host is unreachable, stop is deferred until it returns", "workflow", wf.ID, "role", role, "instance", oldInstanceID)
 	} else if err != nil && !errors.Is(err, launcher.ErrUnknownInstance) {

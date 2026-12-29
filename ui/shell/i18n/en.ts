@@ -1249,6 +1249,8 @@ export const en: Record<keyof typeof de, string> = {
   "wf.op.start": "Start",
   "wf.op.stop": "Stop",
   "wf.op.pause": "Pause",
+  "wf.op.migrate": "Move",
+  "wf.op.restart": "Role restart",
   "wf.op.running": "{p0} running: {p1}",
   "wf.op.failed": "{p0} failed at “{p1}”.",
   "wf.op.interrupted": "{p0} interrupted at “{p1}”.",

@@ -14,12 +14,25 @@ import (
 var ErrOperationRunning = errors.New("workflows: another operation is already running for this workflow")
 
 const (
-	opStart = "start"
-	opStop  = "stop"
-	opPause = "pause"
+	opStart   = "start"
+	opStop    = "stop"
+	opPause   = "pause"
+	opMigrate = "migrate"
+	opRestart = "restart"
 
 	startInterrupted = "Start durch Neustart oder Ausfall des Orchestrators unterbrochen"
 )
+
+// heldOp: der Vorgang, den dieser Prozess für einen Workflow führt.
+type heldOp struct {
+	id   int64
+	kind string
+}
+
+// preempts: Stopp und Pause brechen Umzug und Rollen-Neustart jederzeit ab; alles andere wartet.
+func preempts(kind, held string) bool {
+	return (kind == opStop || kind == opPause) && (held == opMigrate || held == opRestart)
+}
 
 // OperationLog: Buchführung (internal/operations.Store).
 type OperationLog interface {
@@ -37,22 +50,28 @@ func (s *Service) SetOperations(l OperationLog) { s.opLog = l }
 
 func (s *Service) opOwner() string { return s.identity + "/" + s.processNonce() }
 
-// opBegin reserviert den Workflow in diesem Prozess und legt den Vorgang an. Eine gestörte Datenbank verhindert den
-// Ablauf nicht zusätzlich: er scheitert dann an seinem eigenen Speichern.
-func (s *Service) opBegin(kind, workflowID, trigger string) error {
+// opBegin reserviert den Workflow in diesem Prozess und legt den Vorgang an; die Kennung beendet ihn (opEndID). Eine
+// gestörte Datenbank verhindert den Ablauf nicht zusätzlich: er scheitert dann an seinem eigenen Speichern.
+func (s *Service) opBegin(kind, workflowID, trigger string) (int64, error) {
 	if s.opLog == nil {
-		return nil
+		return 0, nil
 	}
-	if _, busy := s.opHeld.LoadOrStore(workflowID, int64(0)); busy {
-		return ErrOperationRunning
+	if prev, busy := s.opHeld.LoadOrStore(workflowID, heldOp{kind: kind}); busy {
+		p := prev.(heldOp)
+		if !preempts(kind, p.kind) {
+			return 0, ErrOperationRunning
+		}
+		s.opEndID(workflowID, p.id, operations.Interrupted, "durch Stopp abgebrochen")
+		s.opHeld.Store(workflowID, heldOp{kind: kind})
 	}
 	id, err := s.opLog.Begin(kind, workflowID, trigger, s.opOwner())
 	if err != nil {
 		slog.Warn("workflows: operation not recorded", "workflow", workflowID, "kind", kind, "error", err)
-		return nil
+		s.opHeld.Delete(workflowID)
+		return 0, nil
 	}
-	s.opHeld.Store(workflowID, id)
-	return nil
+	s.opHeld.Store(workflowID, heldOp{id: id, kind: kind})
+	return id, nil
 }
 
 // opResume: wie opBegin, übernimmt aber einen verwaisten Vorgang derselben Art. Hält der Prozess ihn schon, passiert nichts.
@@ -60,41 +79,58 @@ func (s *Service) opResume(kind, workflowID string) {
 	if s.opLog == nil {
 		return
 	}
-	if _, held := s.opHeld.Load(workflowID); held {
+	if v, held := s.opHeld.Load(workflowID); held && v.(heldOp).kind == kind {
 		return
 	}
 	id, ok, err := s.opLog.Adopt(kind, workflowID, s.opOwner())
 	if err == nil && ok {
-		s.opHeld.Store(workflowID, id)
+		s.opHeld.Store(workflowID, heldOp{id: id, kind: kind})
 		s.opStep(workflowID, "nach Ausfall übernommen")
 		return
 	}
-	_ = s.opBegin(kind, workflowID, "recover")
+	_, _ = s.opBegin(kind, workflowID, "recover")
 }
 
-func (s *Service) opID(workflowID string) int64 {
-	if v, ok := s.opHeld.Load(workflowID); ok {
-		return v.(int64)
+func (s *Service) opHolds(workflowID string) (heldOp, bool) {
+	v, ok := s.opHeld.Load(workflowID)
+	if !ok {
+		return heldOp{}, false
 	}
-	return 0
+	return v.(heldOp), true
 }
 
-func (s *Service) opStep(workflowID, name string) {
-	if id := s.opID(workflowID); id != 0 {
+func (s *Service) opStepID(id int64, name string) {
+	if id != 0 {
 		if err := s.opLog.Step(id, name); err != nil {
-			slog.Warn("workflows: operation step not recorded", "workflow", workflowID, "error", err)
+			slog.Warn("workflows: operation step not recorded", "operation", id, "error", err)
 		}
+	}
+}
+
+// opStep: Schritt des Vorgangs, den dieser Prozess für den Workflow führt (Start, Stopp).
+func (s *Service) opStep(workflowID, name string) {
+	if h, ok := s.opHolds(workflowID); ok {
+		s.opStepID(h.id, name)
+	}
+}
+
+// opEndID schließt genau diesen Vorgang ab: ein inzwischen abgelöster lässt den neueren unberührt.
+func (s *Service) opEndID(workflowID string, id int64, state, errText string) {
+	if id == 0 {
+		return
+	}
+	if err := s.opLog.Finish(id, state, errText); err != nil {
+		slog.Warn("workflows: operation end not recorded", "workflow", workflowID, "error", err)
+	}
+	if h, ok := s.opHolds(workflowID); ok && h.id == id {
+		s.opHeld.Delete(workflowID)
 	}
 }
 
 func (s *Service) opEnd(workflowID, state, errText string) {
-	id := s.opID(workflowID)
-	if id != 0 {
-		if err := s.opLog.Finish(id, state, errText); err != nil {
-			slog.Warn("workflows: operation end not recorded", "workflow", workflowID, "error", err)
-		}
+	if h, ok := s.opHolds(workflowID); ok {
+		s.opEndID(workflowID, h.id, state, errText)
 	}
-	s.opHeld.Delete(workflowID)
 }
 
 // Operations: die Vorgänge eines Workflows, neueste zuerst.

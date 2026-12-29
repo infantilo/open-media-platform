@@ -951,7 +951,7 @@ func (s *Service) Start(ctx context.Context, id string) error {
 
 	// Aus „failed“ laufen u. U. noch Instanzen des gescheiterten Versuchs: sie bleiben in der Runtime, bis runStart sie
 	// beendet hat (sonst doppelte Nodes mit gleicher NMOS-ID, Review 2026-12-23 F6).
-	if err := s.opBegin(opStart, id, triggerOf(ctx)); err != nil {
+	if _, err := s.opBegin(opStart, id, triggerOf(ctx)); err != nil {
 		if s.ioPorts != nil {
 			s.releaseAssignments(wf.ID, ioAssignments)
 		}
@@ -1744,6 +1744,11 @@ func (s *Service) RestartRole(ctx context.Context, id, roleName, format string, 
 		return fmt.Errorf("%w: mixerLevels must be between 0 (Node-Standard) and 8, got %d", ErrValidation, *mixerLevels)
 	}
 
+	op, err := s.opBegin(opRestart, id, "manual")
+	if err != nil {
+		return err
+	}
+	s.opStepID(op, "Rolle neu starten: "+roleName)
 	wf, err = s.store.Mutate(id, func(w *Workflow) error {
 		if w.Status != StatusStarted {
 			return ErrNotRunning
@@ -1761,6 +1766,7 @@ func (s *Service) RestartRole(ctx context.Context, id, roleName, format string, 
 		return nil
 	})
 	if err != nil {
+		s.opEndID(id, op, operations.Failed, err.Error())
 		return err
 	}
 	s.publish(wf)
@@ -1769,6 +1775,14 @@ func (s *Service) RestartRole(ctx context.Context, id, roleName, format string, 
 	safego.Go("workflows.runRestartRole", func() {
 		defer finish()
 		s.runRestartRole(runCtx, wf, roleName)
+		switch cur, err := s.store.Get(wf.ID); {
+		case runCtx.Err() != nil:
+			s.opEndID(wf.ID, op, operations.Interrupted, "abgebrochen")
+		case err == nil && cur.Runtime[roleName].InstanceID != "" && cur.Runtime[roleName].InstanceID != wf.Runtime[roleName].InstanceID:
+			s.opEndID(wf.ID, op, operations.Done, "")
+		default:
+			s.opEndID(wf.ID, op, operations.Failed, "Rolle "+roleName+" wurde nicht neu gestartet")
+		}
 	})
 	return nil
 }
@@ -2434,7 +2448,7 @@ func (s *Service) stopOrPause(ctx context.Context, id string, confirm bool, targ
 	if targetStatus == StatusPaused {
 		kind = opPause
 	}
-	if err := s.opBegin(kind, id, triggerOf(ctx)); err != nil {
+	if _, err := s.opBegin(kind, id, triggerOf(ctx)); err != nil {
 		return err
 	}
 	wf, err = s.store.Mutate(id, func(w *Workflow) error {

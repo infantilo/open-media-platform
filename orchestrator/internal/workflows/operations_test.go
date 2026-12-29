@@ -18,10 +18,20 @@ func TestOperations(t *testing.T) {
 
 	svc := &Service{identity: "a"}
 	svc.SetOperations(store)
-	if err := svc.opBegin(opStop, wfID, "manual"); err != nil {
+	// Ein Stopp löst einen Umzug ab; dessen spätes Ende trifft den Stopp nicht.
+	migrate, err := svc.opBegin(opMigrate, wfID, "maintenance")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.opBegin(opStart, wfID, "manual"); !errors.Is(err, ErrOperationRunning) {
+	stop, err := svc.opBegin(opStop, wfID, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.opEndID(wfID, migrate, operations.Failed, "spät")
+	if h, ok := svc.opHolds(wfID); !ok || h.id != stop {
+		t.Fatal("late end of the preempted operation closed the stop")
+	}
+	if _, err := svc.opBegin(opStart, wfID, "manual"); !errors.Is(err, ErrOperationRunning) {
 		t.Fatalf("second operation: %v", err)
 	}
 	if _, err := database.Exec(`INSERT INTO operations (kind, workflow_id) VALUES ('start', $1)`, wfID); err == nil {
@@ -35,7 +45,7 @@ func TestOperations(t *testing.T) {
 	other.opResume(opStop, wfID)
 	other.opEnd(wfID, operations.Done, "")
 	list, err := store.List(wfID, 10)
-	if err != nil || len(list) != 1 || list[0].State != operations.Done || len(list[0].Steps) != 2 || list[0].Steps[0].Name != "eins" {
+	if err != nil || len(list) != 2 || list[0].State != operations.Done || len(list[0].Steps) != 2 || list[0].Steps[0].Name != "eins" {
 		t.Fatalf("adopted operation: %+v %v", list, err)
 	}
 

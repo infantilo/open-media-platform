@@ -8548,3 +8548,9 @@ hängt nicht an der Angabe. Nicht im Browser geprüft; laufende Nodes melden die
 
 Offen: die Probe beendet den Leader an einem Zeitpunkt je Ablauf, nicht gezielt in jedem Schritt. Schrittnamen sind nur
 deutsch.
+
+### Kapitel 156, Teil 2: Umzug und Rollen-Neustart
+
+Jeder Rollen-Umzug (Hand, Wartung, Hostausfall, automatisch) und der Rollen-Neustart sind Vorgänge. Stopp und Pause lösen
+sie ab; ein Umzug von Hand wird bei offenem Vorgang abgelehnt, ein automatischer läuft trotzdem. Die Evakuierung erscheint
+als ein Vorgang je Rolle mit Auslöser `maintenance`. Geprüft: `TestOperations`, Pakettests; kein Live-Umzug.

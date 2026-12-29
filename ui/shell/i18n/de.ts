@@ -1248,6 +1248,8 @@ export const de = {
   "wf.op.start": "Start",
   "wf.op.stop": "Stopp",
   "wf.op.pause": "Pause",
+  "wf.op.migrate": "Umzug",
+  "wf.op.restart": "Rollen-Neustart",
   "wf.op.running": "{p0} läuft: {p1}",
   "wf.op.failed": "{p0} gescheitert bei „{p1}“.",
   "wf.op.interrupted": "{p0} unterbrochen bei „{p1}“.",
