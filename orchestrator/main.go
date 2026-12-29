@@ -437,6 +437,11 @@ func main() {
 	} else {
 		defer nc.Close()
 	}
+	// busUp: erreichbar nach Hin- und Rückweg (bus_probe.go); ohne Bus-Verbindung beim Start wie bisher „ja“.
+	busUp := func() bool { return true }
+	if nc != nil {
+		busUp = watchBus(context.Background(), nc.IsConnected, nc.FlushTimeout)
+	}
 
 	// Postgres ist ab hier hart erforderlich (anders als NATS oben, das
 	// best-effort degradiert) — Layouts/Snapshots (UMSETZUNG.md D1) haben
@@ -1225,7 +1230,7 @@ func main() {
 		}
 	}
 	if nc != nil {
-		workflowSvc.SetBusCheck(nc.IsConnected)
+		workflowSvc.SetBusCheck(busUp)
 	}
 	workflowSvc.SetLocalLoad(func() (float64, float64, bool) {
 		sample := launcherSvc.LocalHost()
@@ -1518,7 +1523,7 @@ func main() {
 	reviewMod.ProxyRunner = &jobrun.Runner{D: jobDisp, Caller: "proxy", Class: jobrun.ClassInteractive}
 	ingestMod.S = ingestmod.Services{Assets: assetStore, Launcher: launcherSvc, Nodes: store, Graph: graphSvc, FFmpeg: ingestFFmpeg,
 		Jobs:  &jobrun.Runner{D: jobDisp, Caller: "convert", Class: jobrun.ClassScheduled},
-		BusUp: func() bool { return nc == nil || nc.IsConnected() }}
+		BusUp: busUp}
 	workflowSvc.RegisterRoleEnvHook(mcrMod.RoleEnvHook)
 	// Nach allen Verdrahtungen des Dienstes: vom Launcher nach Reboot neu gestartete Nodes wieder verbinden.
 	// Zuerst die Verbindungen aus der Workflow-Definition, danach der gemerkte letzte Stand (auch von Hand gezogene
@@ -2317,8 +2322,7 @@ func main() {
 		},
 	}
 
-	// Hin- und Rückweg statt nur „verbunden“: ein hängender Bus gilt dem Client sonst bis zum Ping-Ablauf als erreichbar.
-	registerOpsMetrics(ctx, clusterNode, database, func() bool { return nc == nil || nc.IsConnected() && nc.FlushTimeout(time.Second) == nil }, func() (online, offline, maint int) {
+	registerOpsMetrics(ctx, clusterNode, database, busUp, func() (online, offline, maint int) {
 		all, err := hostStore.ListHosts()
 		if err != nil {
 			return
@@ -2335,7 +2339,7 @@ func main() {
 		}
 		return
 	})
-	handler := httpapi.NewHandler(cfg, store, hub, graphSvc, layoutStore, snapshotSvc, launcherSvc, consoleResolver, nodeHTTPClient, authSvc, authzStore, audit.NewAsyncLogger(auditStore, 16384), auditStore, hostStore, hostMetricsTracker, hostHistory, workflowSvc, placementEngine, profileStore, placementThresholds, nodeSettingsStore, backupSvc, supervisorClient, clusterNode, ioPortStore, logStore, logPublisher, processStore, processEngine, assetStore, httpapi.WithBusStatus(func() (bool, bool) { return nc == nil || nc.IsConnected(), clusterNode.IsLeader() }), httpapi.WithAlarmAckStore(alarmacks.NewStore(database)), httpapi.WithScriptCommands(scriptCommandNames), httpapi.WithFFmpegTools(ffmpegToolsStore), httpapi.WithDomainAudit(domainAuditStore, domainAuditStore), httpapi.WithAssetLinks(assetLinkStore), httpapi.WithStorageBackends(storageBackendSvc), httpapi.WithOrganizations(orgStore), httpapi.WithGroups(groupStore), httpapi.WithAccessRules(accessRuleStore, accessEngine), httpapi.WithDirectory(dirMgr, dirMap), httpapi.WithSigningKeyRotator(rotateSigningKey), httpapi.WithSourceTags(sourcetags.NewStore(database)), httpapi.WithSourceNamer(mcrMod.SourceName), httpapi.WithMXLDomains(mxlDomainStore), httpapi.WithFlowState(flowSampler), httpapi.WithWorkflowRuns(workflowRunStore), httpapi.WithUpdates(updateSvc, supervisorClient, backupSvc), httpapi.WithUpdateDistributor(updateDist), httpapi.WithCatalogDistributor(catalogDist), httpapi.WithFunctionDirectory(functionDir), httpapi.WithHostSoftware(hostSoftwareSvc), httpapi.WithClusterRollout(clusterRollout, clusterRolloutToken), httpapi.WithLeaderForwarding(httpapi.LeaderForwarding{Key: clusterRolloutToken, SelfURL: cfg.OrchestratorURL, Prepare: maintenanceMgr.Restore}), httpapi.WithNodeVersions(nodeVersionStore), httpapi.WithSettings(nodeOptionStore, systemSettingsStore, startupSkipped), httpapi.WithAlertMail(alertMailStore), httpapi.WithAlertStatus(alertStatusFn), httpapi.WithLocations(locations.NewStore(database)), httpapi.WithMaintenance(maintenanceMgr), httpapi.WithRestart(restartDeps), httpapi.WithProfile(profileName, profileFindings), httpapi.WithDBHealth(func(ctx context.Context) (housekeeping.Health, error) {
+	handler := httpapi.NewHandler(cfg, store, hub, graphSvc, layoutStore, snapshotSvc, launcherSvc, consoleResolver, nodeHTTPClient, authSvc, authzStore, audit.NewAsyncLogger(auditStore, 16384), auditStore, hostStore, hostMetricsTracker, hostHistory, workflowSvc, placementEngine, profileStore, placementThresholds, nodeSettingsStore, backupSvc, supervisorClient, clusterNode, ioPortStore, logStore, logPublisher, processStore, processEngine, assetStore, httpapi.WithBusStatus(func() (bool, bool) { return busUp(), clusterNode.IsLeader() }), httpapi.WithAlarmAckStore(alarmacks.NewStore(database)), httpapi.WithScriptCommands(scriptCommandNames), httpapi.WithFFmpegTools(ffmpegToolsStore), httpapi.WithDomainAudit(domainAuditStore, domainAuditStore), httpapi.WithAssetLinks(assetLinkStore), httpapi.WithStorageBackends(storageBackendSvc), httpapi.WithOrganizations(orgStore), httpapi.WithGroups(groupStore), httpapi.WithAccessRules(accessRuleStore, accessEngine), httpapi.WithDirectory(dirMgr, dirMap), httpapi.WithSigningKeyRotator(rotateSigningKey), httpapi.WithSourceTags(sourcetags.NewStore(database)), httpapi.WithSourceNamer(mcrMod.SourceName), httpapi.WithMXLDomains(mxlDomainStore), httpapi.WithFlowState(flowSampler), httpapi.WithWorkflowRuns(workflowRunStore), httpapi.WithUpdates(updateSvc, supervisorClient, backupSvc), httpapi.WithUpdateDistributor(updateDist), httpapi.WithCatalogDistributor(catalogDist), httpapi.WithFunctionDirectory(functionDir), httpapi.WithHostSoftware(hostSoftwareSvc), httpapi.WithClusterRollout(clusterRollout, clusterRolloutToken), httpapi.WithLeaderForwarding(httpapi.LeaderForwarding{Key: clusterRolloutToken, SelfURL: cfg.OrchestratorURL, Prepare: maintenanceMgr.Restore}), httpapi.WithNodeVersions(nodeVersionStore), httpapi.WithSettings(nodeOptionStore, systemSettingsStore, startupSkipped), httpapi.WithAlertMail(alertMailStore), httpapi.WithAlertStatus(alertStatusFn), httpapi.WithLocations(locations.NewStore(database)), httpapi.WithMaintenance(maintenanceMgr), httpapi.WithRestart(restartDeps), httpapi.WithProfile(profileName, profileFindings), httpapi.WithDBHealth(func(ctx context.Context) (housekeeping.Health, error) {
 		h, err := housekeeping.CheckHealth(ctx, database)
 		housekeeping.AddVolume(&h, os.Getenv("OMP_DB_VOLUME_PATH"))
 		return h, err

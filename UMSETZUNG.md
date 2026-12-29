@@ -8494,5 +8494,13 @@ Ein Start mit fest zugeordnetem Host, der noch keine Telemetrie liefert, läuft 
 | W3C Trace Context Level 1 (Recommendation 2021-11-23): `traceparent` annehmen und weitergeben | `internal/tracing` (`tracestate` wird nicht geführt, Flags 00) | `TestTraceparent` |
 | Fund der Probe: Leader-Ausfall im Wartungsumzug, danach Stopp — alte Instanz lief weiter | `stopJournaled` in Stop und Wiederanlauf | `TestStopJournaled…`, Probe |
 
-Befund, nicht geändert: ein angehaltener NATS-Server gilt dem Client bis zum Ping-Ablauf (Vorgabe mehrere Minuten) als
+Befund, in Kap. 152 behoben: ein angehaltener NATS-Server gilt dem Client bis zum Ping-Ablauf (Vorgabe mehrere Minuten) als
 verbunden; `busReady` im Failover sieht den Ausfall so lange nicht. Nodes tragen die Kennung nicht.
+
+## Kapitel 152 — Hängender Bus wird erkannt
+
+Ein angehaltener NATS-Server oder ein Netz ohne Verbindungsabbau galt dem Client bis zum Ping-Ablauf als verbunden:
+der Failover traute der fehlenden Telemetrie, und `/healthz` meldete `bus: up`, worauf die Host-Agents nach 30 s ihre
+Nodes beendet hätten. Jetzt zählt ein Hin- und Rückweg im Sekundentakt (`bus_probe.go`; zwei Fehlschläge in Folge, mit
+2 s Frist) für Failover, Neustart-Prüfung, `/healthz` und Kennzahl. Verifikation: `TestBusHealthNeedsTwoFailures`;
+Ausfallprobe hält den Bus 45 s an und verlangt `bus: down` sowie unveränderte Node-Prozesse.

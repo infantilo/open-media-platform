@@ -29,7 +29,7 @@ func registerOpsMetrics(ctx context.Context, node *cluster.Node, database *sql.D
 			lag = float64(st.LastIndex - st.AppliedIndex)
 		}
 		w.Value("omp_cluster_apply_lag", "Raft log entries not yet applied on this member.", "gauge", lag)
-		w.Value("omp_bus_connected", "1 if a round trip over the message bus succeeds.", "gauge", flag(busUp()))
+		w.Value("omp_bus_connected", "1 if round trips over the message bus succeed.", "gauge", flag(busUp()))
 		s := database.Stats()
 		w.Value("omp_db_pool_open", "Open connections of the database pool.", "gauge", float64(s.OpenConnections))
 		w.Value("omp_db_pool_in_use", "Connections in use.", "gauge", float64(s.InUse))

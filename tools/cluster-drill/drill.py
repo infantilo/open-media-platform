@@ -462,13 +462,21 @@ class Drill:
     def step_bus_cut(self):
         since = time.time()
         cuts = self.metric("omp_bus_disconnects_total")
+        before = set(self.node_processes())
         # Anhalten per Signal: "podman pause" geht ohne root nicht überall (cgroup v1).
         pids = [int(sh(RUNTIME, "inspect", "-f", "{{.State.Pid}}", c)) for c in NATS]
         for pid in pids:
             os.kill(pid, signal.SIGSTOP)
-        time.sleep(20)
-        for pid in pids:
-            os.kill(pid, signal.SIGCONT)
+        try:
+            # Der Leader muss den hängenden Bus melden, sonst beenden die Host-Agents nach 30 s ihre Nodes.
+            wait("/healthz meldet den Bus als ausgefallen",
+                 lambda: self.api(self.leader(), "GET", "/healthz", auth=False).get("bus") == "down", 20)
+            time.sleep(45)
+            if set(self.node_processes()) != before:
+                raise DrillError("Nodes wurden beendet, obwohl nur der Bus hing")
+        finally:
+            for pid in pids:
+                os.kill(pid, signal.SIGCONT)
         self.expect_metric("Bus getrennt", "omp_bus_disconnects_total", cuts)
         self.settle("Bus wieder da", timeout=120)
         self.expect_alert(since, "Bus getrennt", "bus-lost", "bus-down", "nats-disconnected", "host-offline")
