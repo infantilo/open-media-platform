@@ -36,6 +36,9 @@ export interface MethodSpec {
 export interface Descriptor {
   parameters: ParamSpec[];
   methods: MethodSpec[];
+  /** Node-Vertrag (docs/contracts/CONTRACT-NODE.md); fehlt bei Nodes ohne Angabe. */
+  contractVersion?: string;
+  capabilities?: string[];
 }
 
 export type ControlKind = "slider" | "toggle" | "select" | "text" | "readonly";

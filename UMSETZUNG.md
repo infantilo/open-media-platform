@@ -8526,3 +8526,14 @@ Cluster und keine alten Host-Agents oder Nodes. Der CI-Job ist erst nach einem P
 Entschieden (E4, 29.12.): Zusagedauer 12 Monate, je Anlage mit `OMP_API_STABILITY_MONTHS` einstellbar. Nachtrag: die
 vier `segue`-Routen der Radio-Automation verlangen jetzt `operate` am Node (vorher genügte die Anmeldung). `preview` wird
 noch nicht vergeben. Der Probe-Client liest die Datei zur Laufzeit; ein Codegenerator wurde nicht ausprobiert.
+
+## Kapitel 155 — Node-Vertrag mit Version und Fähigkeiten (Orchestrator-Durchsicht AP9)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Fähigkeiten eines Nodes unbekannt | `contractVersion`, `capabilities` im Descriptor; SDK meldet sie selbst (`state`, wenn `GET /state` antwortet) | SDK-Test; `TestCheckContractLevels` (ein Test-Node je Stufe) |
+| Umzug ohne Zustand fiel erst hinterher auf | Umzugsvorschau `stateTransfer`, Warnung in allen drei Umzugsdialogen und beim Rollen-Umzug | `migrate-preview_test`, Go-Vorschautest |
+| Stufe nicht sichtbar | Eigenschaftenfeld im Flow-Editor | `node-contract-logic_test` |
+
+Stufe heißt „Zustandsübernahme“ statt „Unterbrechungsfrei“. Standby unverändert: ein Live-Standby spiegelt Befehle und
+hängt nicht an der Angabe. Nicht im Browser geprüft; laufende Nodes melden die Felder erst nach Neubau.

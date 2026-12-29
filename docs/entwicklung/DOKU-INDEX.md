@@ -155,6 +155,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8500 Kapitel 152 — Hängender Bus wird erkannt
 8508 Kapitel 153 — Update-Verträglichkeit wird geprüft (Orchestrator-Durchsicht AP7)
 8518 Kapitel 154 — API-Beschreibung und Stabilitätsstufen (Orchestrator-Durchsicht AP8)
+8530 Kapitel 155 — Node-Vertrag mit Version und Fähigkeiten (Orchestrator-Durchsicht AP9)
 
 ## ARCHITECTURE.md
 

@@ -213,6 +213,24 @@ fn accept_loop(server: Server, store: Arc<dyn ParamStore>) {
     }
 }
 
+/// Version des Node-Vertrags (`docs/contracts/CONTRACT-NODE.md`), die dieses SDK erfüllt.
+pub const CONTRACT_VERSION: &str = "1.0";
+
+/// Descriptor samt Vertragsversion und Fähigkeiten. `params` und `readiness` (Feld `media_ready` im Lebenszeichen) bringt
+/// das SDK selbst mit; `state` gilt, wenn der Node `GET /state` beantwortet.
+fn with_contract(store: &dyn ParamStore) -> Value {
+    let mut doc = serde_json::to_value(store.descriptor()).unwrap_or(Value::Null);
+    let mut capabilities = vec!["params", "readiness"];
+    if store.extra_route("GET", "/state", &[]).is_some_and(|r| r.status == 200) {
+        capabilities.push("state");
+    }
+    if let Value::Object(map) = &mut doc {
+        map.insert("contractVersion".into(), CONTRACT_VERSION.into());
+        map.insert("capabilities".into(), capabilities.into());
+    }
+    doc
+}
+
 fn handle(mut request: Request, store: &Arc<dyn ParamStore>) {
     let method = request.method().clone();
     let url = request.url().to_string();
@@ -284,7 +302,7 @@ fn route_with_headers(method: &Method, url: &str, headers: &[(String, String)], 
     }
 
     if *method == Method::Get && url == "/descriptor.json" {
-        return json_response(200, &store.descriptor());
+        return json_response(200, &with_contract(store.as_ref()));
     }
 
     if let Some(name) = url.strip_prefix("/params/") {
@@ -586,6 +604,33 @@ mod tests {
         fn plugins(&self) -> Option<&PluginRegistry> {
             self.registry.as_ref()
         }
+    }
+
+    // Kap. 155: ohne `/state`-Route keine Fähigkeit `state`.
+    #[test]
+    fn contract_reports_capabilities() {
+        struct WithState;
+        impl ParamStore for WithState {
+            fn descriptor(&self) -> Descriptor {
+                Descriptor::default()
+            }
+            fn get(&self, _: &str) -> Option<Value> {
+                None
+            }
+            fn set(&self, _: &str, _: Value) -> Result<(), SetError> {
+                Err(SetError::Unknown)
+            }
+            fn invoke(&self, _: &str, _: &serde_json::Map<String, Value>) -> Result<(), InvokeError> {
+                Err(InvokeError::Unknown)
+            }
+            fn extra_route(&self, method: &str, path: &str, _: &[u8]) -> Option<RawResponse> {
+                (method == "GET" && path == "/state").then(|| RawResponse { status: 200, content_type: "application/json", body: b"{}".to_vec() })
+            }
+        }
+        let plain = with_contract(&FakeStore { registry: None });
+        assert_eq!(plain["contractVersion"], CONTRACT_VERSION);
+        assert_eq!(plain["capabilities"], serde_json::json!(["params", "readiness"]));
+        assert_eq!(with_contract(&WithState)["capabilities"], serde_json::json!(["params", "readiness", "state"]));
     }
 
     /// Liefert Status + Body als JSON, wo vorhanden — `error_response`

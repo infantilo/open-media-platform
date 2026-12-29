@@ -422,6 +422,9 @@ type Preview struct {
 	Bridges []BridgePreview `json:"bridges"`
 	// DissolvedBridges: Zahl der Brücken-Glieder der Instanz, die nach dem Umzug entfallen (neu gebaut oder unnötig).
 	DissolvedBridges int `json:"dissolvedBridges"`
+	// StateTransfer: false, wenn der Node keinen Zustand liefert (GET /state) — dann gehen nur Parameter mit. Fehlt,
+	// wenn die Instanz zurzeit nicht registriert ist.
+	StateTransfer *bool `json:"stateTransfer,omitempty"`
 }
 
 // PreviewMigration prüft einen Umzug wie MigrateInstance, verändert aber nichts: sie meldet dieselben Fehler
@@ -432,6 +435,11 @@ func (s *Service) PreviewMigration(ctx context.Context, oldInstanceID, targetHos
 		return Preview{}, err
 	}
 	out := Preview{Bridges: []BridgePreview{}, DissolvedBridges: len(carry.oldBridges)}
+	if node, ok := s.findNodeByInstance(oldInstanceID); ok && node.APIBaseURL != "" {
+		_, err := getJSON(s.client(), node.APIBaseURL+"/state")
+		has := err == nil
+		out.StateTransfer = &has
+	}
 	for _, j := range uniqueJobs(edges) {
 		out.Bridges = append(out.Bridges, BridgePreview{Medium: j.plan.Medium, FromHost: j.plan.SenderHost, ToHost: j.plan.ReceiverHost,
 			Peers: j.plan.Peers, Transport: j.plan.Candidates[0], Candidates: j.plan.Candidates})

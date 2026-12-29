@@ -896,6 +896,10 @@ Reiter System-Update unter „Verlauf" und in `.run/supervisor.log`.
 `docs/decisions.md` (2026-07-07, Toolchain-Installation) für die auf dieser
 Dev-Maschine verifizierte Konfiguration.
 
+**Vertragsstufe eines Nodes:** Der Flow-Editor zeigt je Node „Basis“, „Gesteuert“ oder „Zustandsübernahme“
+(`docs/contracts/CONTRACT-NODE.md`). Liefert ein Node keinen Zustand, warnt der Umzugsdialog vorab: Dann gehen nur die
+einstellbaren Parameter mit.
+
 **Eigene Programme gegen die API:** Die stabilen Routen beschreibt `docs/api/openapi.json` (aus dem Code erzeugt,
 Regeln in `docs/api/README.md`). Alle anderen Routen sind intern und können sich ändern. Vorlauf vor unverträglichen
 Änderungen: `OMP_API_STABILITY_MONTHS` (Vorgabe 12).

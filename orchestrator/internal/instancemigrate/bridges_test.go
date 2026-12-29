@@ -210,6 +210,9 @@ func TestPreviewReportsBridgesWithoutChangingAnything(t *testing.T) {
 		len(p.Bridges[0].Peers) != 1 || p.Bridges[0].Peers[0] != "Viewer" || len(p.Bridges[0].Candidates) != 3 {
 		t.Fatalf("preview = %+v", p)
 	}
+	if p.StateTransfer != nil && *p.StateTransfer {
+		t.Fatal("test node serves no /state, preview must not claim it")
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.pinsUsed) != 0 || len(l.stopped) != 0 || len(fb.plans) != 0 || len(fg.calls) != 0 {

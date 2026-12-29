@@ -13,6 +13,8 @@ export interface BridgePreview {
 export interface MigratePreview {
   bridges: BridgePreview[];
   dissolvedBridges: number;
+  /** false: der Node liefert keinen Zustand, es gehen nur Parameter mit. */
+  stateTransfer?: boolean;
 }
 
 export type Tr = (key: string, params?: Record<string, string | number>) => string;
@@ -25,8 +27,9 @@ export function transportLabel(id: string): string {
 
 /** Zeilen für den Bestätigungstext; leer, wenn der Umzug ohne Brücke auskommt. */
 export function describePreview(p: MigratePreview, hostLabel: (id: string) => string, tr: Tr): string[] {
-  if (!p.bridges || p.bridges.length === 0) return [];
-  const lines: string[] = [tr("mig.intro")];
+  const lines: string[] = p.stateTransfer === false ? [tr("mig.noState")] : [];
+  if (!p.bridges || p.bridges.length === 0) return lines;
+  lines.push(tr("mig.intro"));
   for (const b of p.bridges) {
     lines.push(tr("mig.bridge", {
       medium: tr("mig." + b.medium),

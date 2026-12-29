@@ -85,6 +85,7 @@ import { STANDARD_FORMATS, uniqueRoleName } from "./roles.ts";
 import { isAnchorRole, renameRole } from "./role-designer-logic.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { confirmMigrate } from "../shell/migrate-preview.ts";
+import { contractLevel } from "../shell/node-contract-logic.ts";
 import { openInterfaceDialog } from "./workflow-interface-dialog.ts";
 import { type InterfacePort, type InterfaceSide, portNameOf, renameRoleIn, type WorkflowInterface } from "./workflow-interface-logic.ts";
 import { openStartDialog } from "./start-dialog.ts";
@@ -6777,7 +6778,7 @@ export class FlowCanvas extends HTMLElement {
         if (domainMode) {
           void this.#confirmAndChangeDomain(instanceId, node.label, zone.id);
         } else if (roleBinding) {
-          void this.#confirmAndMigrateWorkflowRole(roleBinding.workflowId, roleBinding.role, node.label, zone.id);
+          void this.#confirmAndMigrateWorkflowRole(roleBinding.workflowId, roleBinding.role, node.label, zone.id, tileId);
         } else {
           void this.#confirmAndMigrateInstance(instanceId, node.label, zone.id);
         }
@@ -6880,10 +6881,12 @@ export class FlowCanvas extends HTMLElement {
   // Umzug wie D6 Teil 4 fährt (neue Instanz am Zielhost, Bedienzustand/
   // Connections übernehmen, ERST DANACH die alte stoppen) statt eines
   // einfachen Stop/Start — Bestätigungstext entsprechend angepasst.
-  async #confirmAndMigrateWorkflowRole(workflowId: string, role: string, nodeLabel: string, targetZoneId: string) {
+  async #confirmAndMigrateWorkflowRole(workflowId: string, role: string, nodeLabel: string, targetZoneId: string, nodeId: string) {
     const targetLabel = this.#hostZones(this.#rootZoneTiles()).find((z) => z.id === targetZoneId)?.label ?? targetZoneId;
+    // Vorab warnen, wenn der Node keinen Zustand liefert (404 = keine Route; andere Fehler sagen nichts).
+    const noState = (await apiFetch(`/api/v1/nodes/${nodeId}/state`).then((r) => r.status === 404, () => false));
     const confirmed = await confirmDialog(
-      tt("flow.e16d95", { p0: nodeLabel, p1: targetLabel }),
+      tt("flow.e16d95", { p0: nodeLabel, p1: targetLabel }) + (noState ? `\n\n${tt("mig.noState")}` : ""),
       { confirmLabel: tt("flow.cc0806") },
     );
     if (!confirmed) return;
@@ -7329,6 +7332,10 @@ export class FlowCanvas extends HTMLElement {
     title.textContent = node?.label ?? nodeId;
     title.style.cssText = "margin:0 0 8px 0;font-size:14px;";
     this.#panelContent.appendChild(title);
+    const contract = document.createElement("div");
+    contract.textContent = tt("contract.line", { p0: tt(`contract.${contractLevel(descriptor)}`) });
+    contract.style.cssText = "margin:-4px 0 8px 0;font-size:12px;opacity:0.7;";
+    this.#panelContent.appendChild(contract);
 
     // Rollen-Zielformat (Nutzerwunsch 2026-07-29: "scaler hat immer noch
     // keine Auswahl im Property-Editor für Format") — nur für Node-Typen

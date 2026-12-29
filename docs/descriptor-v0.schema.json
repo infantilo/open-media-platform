@@ -6,6 +6,16 @@
   "type": "object",
   "required": ["parameters", "methods"],
   "properties": {
+    "contractVersion": {
+      "description": "Optional: Version des Node-Vertrags (docs/contracts/CONTRACT-NODE.md). Fehlt sie, gilt die Stufe Basis.",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$"
+    },
+    "capabilities": {
+      "description": "Optional: zugesicherte Fähigkeiten, z. B. params, readiness, state. Unbekannte Einträge werden übergangen.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
     "parameters": {
       "type": "array",
       "items": { "$ref": "#/$defs/parameter" }

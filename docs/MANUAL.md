@@ -879,6 +879,10 @@ System update tab under "History" and in `.run/supervisor.log`.
 `docs/decisions.md` (2026-07-07, toolchain installation) for the configuration
 verified on this dev machine.
 
+**Node contract level:** the flow editor shows “Basic”, “Controlled” or “State handover” per node
+(`docs/contracts/CONTRACT-NODE.md`). If a node hands over no state, the move dialog warns first: only adjustable
+parameters are carried over.
+
 **Own programs against the API:** the stable routes are described in `docs/api/openapi.json` (generated from the
 code; rules in `docs/api/README.md`). All other routes are internal and may change. Notice
 period before incompatible changes: `OMP_API_STABILITY_MONTHS` (default 12).

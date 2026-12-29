@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -82,6 +83,7 @@ func Run(client *http.Client, nodeURL, registryURL string, schema, mxlSenderSche
 
 	if descBody != nil {
 		results = append(results, c.CheckParamRoundtrip(descBody))
+		results = append(results, c.CheckContract(descBody))
 	} else {
 		results = append(results, Result{"Param-Roundtrip", StatusSkip, "übersprungen (Descriptor-Check fehlgeschlagen)"})
 	}
@@ -137,6 +139,40 @@ func (c *Checker) CheckDescriptor() (Result, []byte) {
 		return Result{"Descriptor-Schema", StatusFail, fmt.Sprintf("Schema-Validierung fehlgeschlagen: %v", err)}, nil
 	}
 	return Result{"Descriptor-Schema", StatusPass, "descriptor.json entspricht docs/descriptor-v0.schema.json"}, body
+}
+
+// CheckContract ordnet den Node einer Vertragsstufe zu (docs/contracts/CONTRACT-NODE.md) und prüft, was er zusichert.
+// Ohne Angabe gilt die Basis-Stufe; das ist kein Fehler.
+func (c *Checker) CheckContract(descriptorBody []byte) Result {
+	const name = "Vertragsstufe"
+	var doc struct {
+		Version      string   `json:"contractVersion"`
+		Capabilities []string `json:"capabilities"`
+	}
+	if err := json.Unmarshal(descriptorBody, &doc); err != nil {
+		return Result{name, StatusFail, fmt.Sprintf("Descriptor nicht parsebar: %v", err)}
+	}
+	if doc.Version == "" {
+		return Result{name, StatusPass, "Basis (keine Vertragsangabe)"}
+	}
+	if major, _, _ := strings.Cut(doc.Version, "."); major != "1" {
+		return Result{name, StatusPass, fmt.Sprintf("Basis (Vertrag %s ist unbekannt)", doc.Version)}
+	}
+	has := func(cap string) bool { return slices.Contains(doc.Capabilities, cap) }
+	if has("state") {
+		body, status, err := c.getBody("/state")
+		if err != nil || status != http.StatusOK || !json.Valid(body) {
+			return Result{name, StatusFail, fmt.Sprintf("Fähigkeit state zugesichert, GET /state liefert aber keinen Zustand (Status %d)", status)}
+		}
+	}
+	level := "Basis"
+	if has("params") && has("readiness") {
+		level = "Gesteuert"
+		if has("state") {
+			level = "Zustandsübernahme"
+		}
+	}
+	return Result{name, StatusPass, fmt.Sprintf("%s (Vertrag %s)", level, doc.Version)}
 }
 
 // CheckParamRoundtrip prüft, dass ein beschreibbarer Parameter (PATCH)

@@ -8,6 +8,10 @@ Deno.test("keine Brücke: keine Zeilen", () => {
   assertEquals(describePreview({ bridges: [], dissolvedBridges: 0 }, label, tr), []);
 });
 
+Deno.test("ohne Zustandsübernahme: Warnung auch ohne Brücke", () => {
+  assertEquals(describePreview({ bridges: [], dissolvedBridges: 0, stateTransfer: false }, label, tr), ["mig.noState"]);
+});
+
 Deno.test("Brücke mit Rückfall-Transporten", () => {
   const lines = describePreview({
     dissolvedBridges: 0,
