@@ -67,6 +67,44 @@ OpenMediaPlatform does not do](#what-openmediaplatform-does-not-do) ·
 [Status](#status) · [License](#license) · [Related
 project](#related-project)
 
+### How it fits together
+
+```mermaid
+flowchart TB
+    ui["Browser: web UI and Stream Deck"]
+
+    subgraph control["Control plane"]
+        orch["Orchestrator (Go)<br/>one, or a Raft cluster"]
+        db[("PostgreSQL")]
+        bus["NATS<br/>commands, events, telemetry"]
+        reg["NMOS registry"]
+    end
+
+    subgraph host["Media host (one or more)"]
+        agent["Host agent"]
+        nodes["Media nodes<br/>mixer, player, gateways, your own functions"]
+        mxl[("MXL<br/>shared memory")]
+    end
+
+    outside["Outside world<br/>ST 2110, AES67, SRT, capture cards"]
+
+    ui -->|"HTTP(S), live events"| orch
+    orch --> db
+    orch <--> bus
+    orch -->|"discovery, IS-04"| reg
+    orch -->|"connections (IS-05), parameters"| nodes
+    bus <-->|"start, stop, status"| agent
+    agent -->|"runs"| nodes
+    nodes -->|"register, IS-04"| reg
+    nodes -->|"health"| bus
+    nodes <-->|"video, audio, data"| mxl
+    nodes <--->|"via gateway nodes"| outside
+```
+
+The orchestrator controls; the media does not pass through it. Nodes exchange video, audio and data through MXL on the
+same machine; between machines a bridge or gateway carries them (MXL fabrics, ST 2110, AES67 or SRT). On the
+orchestrator machine itself the orchestrator starts the nodes directly, or through a local host agent.
+
 ## Standards implemented — and how each one was checked
 
 | Standard | What it covers here | Verified by |

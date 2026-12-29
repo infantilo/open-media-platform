@@ -9,6 +9,44 @@ background is in `ARCHITECTURE.md`, the implementation plan in
 
 **Contents:** [Setup: network, optional functions, certificates](#setup-network-optional-functions-certificates) · [1. Prerequisites and preflight check](#1-prerequisites-and-preflight-check) · [2. Quick start](#2-quick-start) · [3. Login](#3-login) · [4. First steps in the GUI](#4-first-steps-in-the-gui) · [5. Backup & restore](#5-backup--restore) · [5a. Retention and automatic cleanup](#5a-retention-and-automatic-cleanup) · [5b. System update (browser upload)](#5b-system-update-browser-upload) · [6. Remote access / reverse proxy (S7)](#6-remote-access--reverse-proxy-s7) · [7. Metrics & soak test (S8)](#7-metrics--soak-test-s8) · [8. Troubleshooting](#8-troubleshooting) · [9. Microservices at a glance](#9-microservices-at-a-glance) · [10. Real-time operation (deterministic timing, host tuning)](#10-real-time-operation-deterministic-timing-host-tuning) · [11. More context](#11-more-context) · [12. Setting up AI access (MCP)](#12-setting-up-ai-access-mcp) · [13. Third-party NMOS controllers: IS-12 and IS-14](#13-third-party-nmos-controllers-is-12-and-is-14) · [14. NMOS authorization (AMWA IS-10)](#14-nmos-authorization-amwa-is-10)
 
+## Architecture at a glance
+
+```mermaid
+flowchart TB
+    ui["Browser: web UI and Stream Deck"]
+
+    subgraph control["Control plane"]
+        orch["Orchestrator (Go)<br/>one, or a Raft cluster"]
+        db[("PostgreSQL")]
+        bus["NATS<br/>commands, events, telemetry"]
+        reg["NMOS registry"]
+    end
+
+    subgraph host["Media host (one or more)"]
+        agent["Host agent"]
+        nodes["Media nodes<br/>mixer, player, gateways, your own functions"]
+        mxl[("MXL<br/>shared memory")]
+    end
+
+    outside["Outside world<br/>ST 2110, AES67, SRT, capture cards"]
+
+    ui -->|"HTTP(S), live events"| orch
+    orch --> db
+    orch <--> bus
+    orch -->|"discovery, IS-04"| reg
+    orch -->|"connections (IS-05), parameters"| nodes
+    bus <-->|"start, stop, status"| agent
+    agent -->|"runs"| nodes
+    nodes -->|"register, IS-04"| reg
+    nodes -->|"health"| bus
+    nodes <-->|"video, audio, data"| mxl
+    nodes <--->|"via gateway nodes"| outside
+```
+
+The orchestrator controls; the media does not pass through it. Nodes exchange video, audio and data through MXL on the
+same machine; between machines a bridge or gateway carries them (MXL fabrics, ST 2110, AES67 or SRT). On the
+orchestrator machine itself the orchestrator starts the nodes directly, or through a local host agent.
+
 ## Setup: network, optional functions, certificates
 
 - **Firewall openings for your IT team:** `make ports` (also printed by every `make start`, saved to

@@ -8,6 +8,44 @@ Hintergrund steht in `ARCHITECTURE.md`, der Implementierungsplan in
 
 **Inhalt:** [Einrichten: Netzwerk, Zusatzfunktionen, Zertifikate](#einrichten-netzwerk-zusatzfunktionen-zertifikate) · [1. Voraussetzungen und Preflight-Prüfung](#1-voraussetzungen-und-preflight-prüfung) · [2. Schnellstart](#2-schnellstart) · [3. Anmeldung (Login)](#3-anmeldung-login) · [4. Erste Schritte in der GUI](#4-erste-schritte-in-der-gui) · [5. Backup & Restore](#5-backup--restore) · [5a. Aufbewahrung und automatisches Aufräumen](#5a-aufbewahrung-und-automatisches-aufräumen) · [5b. System-Update (Browser-Upload)](#5b-system-update-browser-upload) · [6. Remote-Zugriff / Reverse-Proxy (S7)](#6-remote-zugriff--reverse-proxy-s7) · [7. Metrics & Soak-Test (S8)](#7-metrics--soak-test-s8) · [8. Troubleshooting](#8-troubleshooting) · [9. Microservices im Überblick](#9-microservices-im-überblick) · [10. Echtzeit-Betrieb (deterministisches Timing, Host-Tuning)](#10-echtzeit-betrieb-deterministisches-timing-host-tuning) · [11. Mehr Kontext](#11-mehr-kontext) · [12. KI-Zugang (MCP) einrichten](#12-ki-zugang-mcp-einrichten) · [13. Fremde NMOS-Controller: IS-12 und IS-14](#13-fremde-nmos-controller-is-12-und-is-14) · [14. NMOS-Autorisierung (AMWA IS-10)](#14-nmos-autorisierung-amwa-is-10)
 
+## Aufbau auf einen Blick
+
+```mermaid
+flowchart TB
+    ui["Browser: Oberfläche und Stream Deck"]
+
+    subgraph control["Steuerebene"]
+        orch["Orchestrator (Go)<br/>einzeln oder als Raft-Cluster"]
+        db[("PostgreSQL")]
+        bus["NATS<br/>Kommandos, Ereignisse, Messwerte"]
+        reg["NMOS-Registry"]
+    end
+
+    subgraph host["Medienrechner (einer oder mehrere)"]
+        agent["Host-Agent"]
+        nodes["Medien-Nodes<br/>Mischer, Player, Gateways, eigene Funktionen"]
+        mxl[("MXL<br/>gemeinsamer Speicher")]
+    end
+
+    outside["Außenwelt<br/>ST 2110, AES67, SRT, Videokarten"]
+
+    ui -->|"HTTP(S), Live-Ereignisse"| orch
+    orch --> db
+    orch <--> bus
+    orch -->|"Erkennung, IS-04"| reg
+    orch -->|"Verbindungen (IS-05), Parameter"| nodes
+    bus <-->|"Start, Stopp, Zustand"| agent
+    agent -->|"führt aus"| nodes
+    nodes -->|"Anmeldung, IS-04"| reg
+    nodes -->|"Zustand"| bus
+    nodes <-->|"Bild, Ton, Daten"| mxl
+    nodes <--->|"über Gateway-Nodes"| outside
+```
+
+Der Orchestrator steuert, die Medien laufen nicht durch ihn. Auf demselben Rechner tauschen Nodes Bild, Ton und Daten
+über MXL aus; zwischen Rechnern trägt sie eine Brücke oder ein Gateway (MXL Fabrics, ST 2110, AES67 oder SRT). Auf dem
+Orchestrator-Rechner startet der Orchestrator die Nodes selbst oder über einen lokalen Host-Agent.
+
 ## Einrichten: Netzwerk, Zusatzfunktionen, Zertifikate
 
 - **Freischaltungen für die IT:** `make ports` (auch bei jedem `make start`, Datei `.run/netzwerk-freischaltungen.txt`).
