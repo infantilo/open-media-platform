@@ -144,6 +144,17 @@ if [ -e "$TARGET/Makefile" ]; then
   fi
 fi
 run "mkdir -p \"$TARGET\" && tar -C \"$BUNDLE/omp\" -cf - . | tar -C \"$TARGET\" -xf -"
+# Public update key shipped with the package (lets the browser update page accept packages signed with its private
+# counterpart). Never replaces an existing key: .run/ is read by the orchestrator, the target root by a host agent.
+if [ -f "$BUNDLE/omp/update-trusted.pub.shipped" ]; then
+  for k in "$TARGET/.run/update-trusted.pub" "$TARGET/update-trusted.pub"; do
+    if [ ! -f "$k" ]; then
+      run "mkdir -p \"$(dirname "$k")\" && cp \"$TARGET/update-trusted.pub.shipped\" \"$k\""
+    elif ! cmp -s "$BUNDLE/omp/update-trusted.pub.shipped" "$k"; then
+      echo "    note: $k differs from the key in this package — kept"
+    fi
+  done
+fi
 # Marker: prebuilt binaries, never build (start-omp.sh/start-supervisor.sh/preflight read it)
 run "printf 'offline-package %s\\ninstalled %s\\n' \"$(mf name)\" \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" > \"$TARGET/.offline-install\""
 run "chmod +x \"$TARGET\"/bin/* \"$TARGET\"/deploy/dev/*.sh \"$TARGET\"/deploy/offline/*.sh 2>/dev/null || true"
