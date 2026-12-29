@@ -146,6 +146,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8356 Kapitel 143 — Anbindung externer Tonpulte (`omp-console-link`)
 8382 Kapitel 144 — MCR Paket 1: Datenverlust und Sendungssicherheit
 8398 Kapitel 145 — MCR Paket 2: Verlässlicher Alarmweg
+8413 Kapitel 146 — Wettläufe beim Starten und Speichern (Orchestrator-Durchsicht AP1,
 
 ## ARCHITECTURE.md
 

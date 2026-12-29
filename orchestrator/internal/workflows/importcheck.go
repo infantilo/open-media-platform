@@ -192,6 +192,7 @@ func (s *Service) ImportReplace(id string, exported ExportedWorkflow) (Workflow,
 	if err != nil {
 		return Workflow{}, err
 	}
+	exported.Definition.Revision = 0 // Ersetzen aus der Datei ist ausdrücklich gewollt
 	// Zeitplan-Zustand (lastFiredAt) bleibt erhalten, sonst feuerte ein „once“-Zeitplan erneut
 	wf, err := s.Update(id, cur.Name, exported.Definition)
 	if err != nil {

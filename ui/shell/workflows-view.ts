@@ -141,6 +141,7 @@ interface Workflow {
   missingRoles?: string[];
   name: string;
   definition: {
+    revision?: number;
     roles: Role[];
     connections: Connection[];
     settings?: Settings;
@@ -359,6 +360,8 @@ class WorkflowsView extends HTMLElement {
   // #submitForm() unterscheidet daran POST (Anlegen) von PUT (Update),
   // das Formular selbst ist identisch.
   #editingId: string | null = null;
+  // Stand der Definition beim Öffnen des Formulars: der Server lehnt ab, wenn inzwischen jemand anderes gespeichert hat.
+  #editingRevision: number | undefined;
   // Kapitel 12 Teil 6, Unterteil 2 (§22.3 Punkt 8: "Volltext über
   // title/description/tags[] ... Postgres-Volltextsuche/ILIKE reicht
   // für die erwartete Größenordnung ... plus Facetten (Kategorie,
@@ -673,6 +676,7 @@ class WorkflowsView extends HTMLElement {
       definition: {
         // Was das Formular nicht kennt (Schnittstelle, Gruppen, Rollen-Umgebung …), bleibt erhalten.
         ...original,
+        revision: this.#editingId ? this.#editingRevision : undefined,
         interface: removedRoles.reduce((ifc, role) => renameRoleIn(ifc, role, null), original?.interface),
         roles: roles.map((r) => ({
           ...r,
@@ -745,6 +749,7 @@ class WorkflowsView extends HTMLElement {
   // ein PUT statt eines POST.
   #editWorkflow(wf: Workflow) {
     this.#editingId = wf.id;
+    this.#editingRevision = wf.definition.revision;
     this.#formName = wf.name;
     this.#formRoles = wf.definition.roles.map((r) => ({ ...r, hostId: r.hostId ?? "" }));
     this.#formConnections = wf.definition.connections.map((c) => ({ ...c }));

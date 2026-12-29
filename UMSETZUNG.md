@@ -8409,3 +8409,14 @@ Pakete 2–6 (`.reviews/MCR-ANALYSE-2026-12-28.md`).
 Grenzen: Hinweise, Zähler und Ton laufen nur, solange die MCR-Seite offen ist. Nachgetragene Alarme tragen einen eigenen
 Text („beim Abgleich nachgetragen“). Ein Alarm eines nicht erreichbaren Messgeräts bleibt offen. Alarme von
 Normalizern werden nicht abgeglichen (sie haben keinen Statusparameter im Messgerät). Offen: Pakete 3–6.
+
+## Kapitel 146 — Wettläufe beim Starten und Speichern (Orchestrator-Durchsicht AP1, **erledigt, am laufenden Stack noch nicht geprüft**)
+
+| Punkt | Umsetzung | Verifikation |
+|---|---|---|
+| Verlorener Doppelstart gab die I/O-Ports des laufenden Starts frei | Rücknahme nur der selbst belegten Ports (`ReleasePort`) statt nach Workflow und Rolle | `TestLosingStartKeepsWinnersIOPortClaim` |
+| Speichern überschrieb eine gleichzeitige Übernahme | `Update` und Rollen-Umbenennen ändern unter Zeilensperre (`Mutate`) nur die Definition | `TestUpdateKeepsConcurrentRuntimeChange` |
+| Bei zwei Bearbeitern gewann still der letzte | `definition.revision`; veraltete Angabe → 409, nichts wird gespeichert. Ohne Angabe wie bisher | `TestUpdateRejectsStaleRevision` |
+
+Die Revision steht in der Definition statt in einer eigenen Spalte: die Oberflächen reichen die gelesene Definition durch,
+eine Migration ist nicht nötig. Export und „Ersetzen aus Datei“ ignorieren sie.

@@ -698,6 +698,11 @@ entfernte Verbindungen. Beim Speichern gilt:
   Rolle samt ihren Verbindungen und ihren Einträgen in der Schnittstelle aus
   dem Workflow entfernt werden soll. Nach der Bestätigung ist sie aus der
   Definition gelöscht. Ohne Bestätigung bleibt alles, wie es war.
+
+**Zwei bearbeiten denselben Workflow:** Hat inzwischen jemand anderes
+gespeichert, lehnt „Speichern“ mit einem Hinweis ab und ändert nichts. Die
+eigenen Eingaben bleiben sichtbar; um sie zu übernehmen, den Workflow neu
+öffnen und die Änderung erneut vornehmen.
 - Wird ein **gestoppter** Workflow bearbeitet und gespeichert, wird der
   gemerkte Bedienzustand verworfen, weil sich die Verkabelung geändert
   haben kann.

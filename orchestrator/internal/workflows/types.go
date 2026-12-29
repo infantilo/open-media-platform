@@ -389,6 +389,8 @@ type Schedule struct {
 // Workflows (im Gegensatz zu Status/Runtime, die sich beim Start/Stop
 // ändern).
 type Definition struct {
+	// Revision zählt Änderungen der Definition (Kap. 146). Wer speichert, schickt die gelesene Zahl mit.
+	Revision    int          `json:"revision,omitempty"`
 	Roles       []Role       `json:"roles"`
 	Connections []Connection `json:"connections"`
 	Settings    Settings     `json:"settings,omitempty"`
@@ -593,8 +595,12 @@ type Workflow struct {
 	SyncWarnings []string `json:"syncWarnings,omitempty"`
 }
 
+// revision liefert den Stand der Definition; vor Kap. 146 gespeicherte zählen als 1.
+func (d Definition) revision() int { return max(d.Revision, 1) }
+
 // fillDerived setzt die beim Lesen berechneten Felder.
 func (w *Workflow) fillDerived() {
+	w.Definition.Revision = w.Definition.revision()
 	w.OwnDomain = ""
 	if w.Definition.Settings.Isolated {
 		w.OwnDomain = OwnDomainName(w.ID)

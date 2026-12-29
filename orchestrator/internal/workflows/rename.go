@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // Rollen eines gestoppten Workflows umbenennen (Nutzerwunsch 2026-11-23: alle Node-Namen englisch, auch in bestehenden Workflows).
@@ -217,9 +216,18 @@ func (s *Service) RenameRoles(id string, m map[string]string) (Workflow, error) 
 			return Workflow{}, fmt.Errorf("Rollenbezug eines Moduls: %w", err)
 		}
 	}
-	wf.Definition = def
-	wf.UpdatedAt = time.Now()
-	if err := s.store.Put(wf); err != nil {
+	wf, err = s.store.Mutate(id, func(w *Workflow) error {
+		if w.Status != StatusStopped {
+			return ErrNotStopped
+		}
+		if w.Definition.revision() != wf.Definition.revision() {
+			return ErrStaleDefinition
+		}
+		def.Revision = w.Definition.revision() + 1
+		w.Definition = def
+		return nil
+	})
+	if err != nil {
 		for _, h := range s.renameHooks {
 			_ = h(id, inverse)
 		}

@@ -107,6 +107,8 @@ var (
 	// ErrNotRunning wird geliefert, wenn Stop() auf einen Workflow
 	// aufgerufen wird, der nicht gestartet/fehlgeschlagen ist.
 	ErrNotRunning = errors.New("workflows: workflow is not running")
+	// ErrStaleDefinition: die gespeicherte Definition ist neuer als die, auf der die Änderung beruht (Kap. 146).
+	ErrStaleDefinition = errors.New("workflows: Der Workflow wurde inzwischen an anderer Stelle geändert. Nichts gespeichert — bitte neu öffnen und die Änderung erneut vornehmen.")
 	// ErrConfirmationRequired wird von Stop() geliefert, wenn
 	// Definition.Settings.ConfirmStop gesetzt ist und der Aufruf ohne
 	// confirm=true erfolgte (D7 Teil 2, ARCHITECTURE.md §6.2 Punkt 2).
@@ -461,6 +463,7 @@ func (s *Service) Create(name string, def Definition, adopt map[string]RoleRunti
 		return Workflow{}, err
 	}
 	def = pruneRoleGroups(withStandbyRedundancy(def))
+	def.Revision = 1 // eine Kopie oder ein Import beginnt neu
 	if len(adopt) > 0 {
 		roleNames := make(map[string]bool, len(def.Roles))
 		for _, role := range def.Roles {
@@ -646,6 +649,7 @@ func (s *Service) Export(id string, includeBindings bool) (ExportedWorkflow, err
 	if err != nil {
 		return ExportedWorkflow{}, err
 	}
+	wf.Definition.Revision = 0 // gehört zur Installation, nicht in die Datei
 	exported := ExportedWorkflow{Version: exportVersion, Name: wf.Name, Definition: wf.Definition,
 		Meta: ExportMeta{OrchestratorVersion: version.Version, ExportedAt: time.Now().UTC().Format(time.RFC3339)}}
 	if includeBindings && s.authz != nil {
@@ -802,22 +806,27 @@ func (s *Service) Update(id, name string, def Definition) (Workflow, error) {
 		return Workflow{}, err
 	}
 	def = pruneRoleGroups(withStandbyRedundancy(def))
-	wf, err := s.store.Get(id)
+	// Kap. 146: unter Zeilensperre nur Name und Definition ändern — ein ganzer Put überschrieb eine gleichzeitige
+	// Übernahme oder einen Rollen-Neustart mit dem vorher gelesenen Stand.
+	var wasStarted, topologyChanged bool
+	wf, err := s.store.Mutate(id, func(w *Workflow) error {
+		if w.Status != StatusStopped && w.Status != StatusPaused && w.Status != StatusStarted {
+			return ErrNotStopped
+		}
+		// Revision 0: Aufrufer ohne Angabe, keine Prüfung.
+		if def.Revision != 0 && def.Revision != w.Definition.revision() {
+			return ErrStaleDefinition
+		}
+		wasStarted = w.Status == StatusStarted
+		if wasStarted && w.Definition.Settings.Isolated != def.Settings.Isolated {
+			return fmt.Errorf("%w: die MXL-Abschottung lässt sich nur am gestoppten Workflow ändern", ErrValidation)
+		}
+		topologyChanged = roleTopologyChanged(w.Definition, def)
+		def.Revision = w.Definition.revision() + 1
+		w.Name, w.Definition = name, def
+		return nil
+	})
 	if err != nil {
-		return Workflow{}, err
-	}
-	if wf.Status != StatusStopped && wf.Status != StatusPaused && wf.Status != StatusStarted {
-		return Workflow{}, ErrNotStopped
-	}
-	wasStarted := wf.Status == StatusStarted
-	if wasStarted && wf.Definition.Settings.Isolated != def.Settings.Isolated {
-		return Workflow{}, fmt.Errorf("%w: die MXL-Abschottung lässt sich nur am gestoppten Workflow ändern", ErrValidation)
-	}
-	topologyChanged := roleTopologyChanged(wf.Definition, def)
-	wf.Name = name
-	wf.Definition = def
-	wf.UpdatedAt = time.Now()
-	if err := s.store.Put(wf); err != nil {
 		return Workflow{}, err
 	}
 	// Bugfix 2026-07-26 (Nutzer-Fund: "Mixer merkt sich nach Stop/Start
@@ -925,6 +934,10 @@ func (s *Service) Start(ctx context.Context, id string) error {
 	// (s. claimIOPortsForStart-Doku), nicht erst in runStart.
 	ioAssignments, err := s.claimIOPortsForStart(wf)
 	if err != nil {
+		// Belegt ein gleichzeitiger Start den letzten Port, ist „läuft bereits“ die zutreffende Meldung.
+		if cur, getErr := s.store.Get(id); getErr == nil && cur.Status != wf.Status {
+			return ErrNotStopped
+		}
 		return err
 	}
 
@@ -942,7 +955,7 @@ func (s *Service) Start(ctx context.Context, id string) error {
 	})
 	if err != nil {
 		if s.ioPorts != nil {
-			s.releaseClaimedRoles(wf.ID, ioAssignmentRoles(ioAssignments))
+			s.releaseAssignments(wf.ID, ioAssignments)
 		}
 		return err
 	}
@@ -1008,43 +1021,35 @@ func (s *Service) claimIOPortsForStart(wf Workflow) (map[string]ioPortAssignment
 	}
 
 	assignments := map[string]ioPortAssignment{}
-	var claimedRoles []string
 	for _, role := range wf.Definition.Roles {
 		if role.RequiredIOPort == nil {
 			continue
 		}
 		hostID, portID, ok, err := s.ioPorts.Claim(role.RequiredIOPort.CardType, role.RequiredIOPort.Direction, role.HostID, wf.ID, role.Name, "")
 		if err != nil {
-			s.releaseClaimedRoles(wf.ID, claimedRoles)
+			s.releaseAssignments(wf.ID, assignments)
 			return nil, fmt.Errorf("workflows: claim io port for role %q: %w", role.Name, err)
 		}
 		if !ok {
-			s.releaseClaimedRoles(wf.ID, claimedRoles)
+			s.releaseAssignments(wf.ID, assignments)
 			if role.HostID != "" {
 				return nil, fmt.Errorf("%w: role %q needs a free %s/%s port on host %q, none available (no silent fallback to another host)", ErrValidation, role.Name, role.RequiredIOPort.CardType, role.RequiredIOPort.Direction, role.HostID)
 			}
 			return nil, fmt.Errorf("%w: role %q needs a free %s/%s port, none available on any host", ErrValidation, role.Name, role.RequiredIOPort.CardType, role.RequiredIOPort.Direction)
 		}
 		assignments[role.Name] = ioPortAssignment{HostID: hostID, PortID: portID}
-		claimedRoles = append(claimedRoles, role.Name)
 	}
 	return assignments, nil
 }
 
-func (s *Service) releaseClaimedRoles(workflowID string, roles []string) {
-	for _, role := range roles {
-		if err := s.ioPorts.Release(workflowID, role); err != nil {
+// releaseAssignments gibt genau die Ports frei, die dieser Aufruf belegt hat. Nicht nach (Workflow, Rolle): das
+// träfe auch die Belegung eines gleichzeitigen, erfolgreichen Starts (Kap. 146).
+func (s *Service) releaseAssignments(workflowID string, assignments map[string]ioPortAssignment) {
+	for role, a := range assignments {
+		if err := s.ioPorts.ReleasePort(a.HostID, a.PortID); err != nil {
 			slog.Warn("workflows: rollback: release io port claim failed", "workflow", workflowID, "role", role, "error", err)
 		}
 	}
-}
-
-func ioAssignmentRoles(assignments map[string]ioPortAssignment) []string {
-	roles := make([]string, 0, len(assignments))
-	for role := range assignments {
-		roles = append(roles, role)
-	}
-	return roles
 }
 
 // runStart führt die eigentliche Provisionierung aus (Hintergrund-
@@ -1688,6 +1693,7 @@ func (s *Service) RestartRole(ctx context.Context, id, roleName, format string, 
 		if w.Status != StatusStarted {
 			return ErrNotRunning
 		}
+		w.Definition.Revision = w.Definition.revision() + 1
 		for i := range w.Definition.Roles {
 			if w.Definition.Roles[i].Name != roleName {
 				continue

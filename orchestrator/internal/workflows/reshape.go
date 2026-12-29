@@ -50,6 +50,7 @@ func (s *Service) Reshape(ctx context.Context, id, name string, def Definition) 
 		if w.Runtime == nil {
 			w.Runtime = map[string]RoleRuntime{}
 		}
+		def.Revision = w.Definition.revision() + 1
 		w.Name, w.Definition = name, def
 		return nil
 	})
