@@ -29,11 +29,47 @@ func (s *Service) stopLeftovers(wf *Workflow) error {
 	return nil
 }
 
+// stopStrays beendet Instanzen, die ein Start dieses Workflows angelegt hat, die aber nicht (mehr) in seiner Runtime
+// stehen: der Orchestrator fiel zwischen Start und Speichern aus (Kap. 150). Erkannt an Workflow-ID und Rollenmerkmal —
+// von Hand in den Workflow gestartete Instanzen tragen keines und bleiben.
+func (s *Service) stopStrays(wf Workflow) error {
+	lister, ok := s.launcher.(interface{ List() []launcher.Instance })
+	if !ok {
+		return nil
+	}
+	seeds := map[string]bool{}
+	for _, role := range wf.Definition.Roles {
+		seeds[withRoleSeed(map[string]string{}, wf.ID, role.Name)[roleSeedEnvKey]] = true
+	}
+	owned := map[string]bool{}
+	for _, rt := range wf.Runtime {
+		owned[rt.InstanceID] = true
+		if rt.MigratingTo != "" {
+			return nil // Umzug läuft: dessen Instanzen räumt reconcileMigrationJournal
+		}
+	}
+	for _, in := range lister.List() {
+		if owned[in.ID] || in.ExtraEnv[workflowIDEnvKey] != wf.ID || !seeds[in.ExtraEnv[roleSeedEnvKey]] {
+			continue
+		}
+		slog.Warn("workflows: stopping instance left behind by an interrupted start", "workflow", wf.ID, "instance", in.ID, "role", in.Label)
+		if err := s.launcher.Stop(in.ID); err != nil && !errors.Is(err, launcher.ErrUnknownInstance) {
+			return fmt.Errorf("leftover instance %s not stopped: %w", in.ID, err)
+		}
+	}
+	return nil
+}
+
 var processStart = time.Now()
 
 // interruptedAfter: so lange ohne Fortschritt gilt ein Übergangszustand als verwaist, auch wenn er nach dem Start
 // dieses Prozesses entstand (gescheitertes letztes Speichern, anderes Cluster-Mitglied).
 const interruptedAfter = 10 * time.Minute
+
+// takeoverGrace: nach einem Führungswechsel gilt ein Übergang aus der Zeit davor nach dieser Frist als verwaist. Alle
+// Anfragen laufen auf dem Leader (Kap. 149), was vorher begonnen wurde, bearbeitet also niemand mehr. Die Frist lässt
+// einem abgelösten, aber noch lebenden Leader Zeit fertig zu werden.
+const takeoverGrace = 10 * time.Second
 
 // recoverInterrupted führt Übergänge zu Ende, die niemand mehr bearbeitet (Review 2026-12-23 F5): „stopping“ und
 // „pausing“ werden fertig gestoppt, „starting“ wird „failed“ (von dort per Start oder Stop weiter). Nur auf dem Leader.
@@ -42,10 +78,14 @@ func (s *Service) recoverInterrupted(wfs []Workflow) {
 		if wf.Status != StatusStopping && wf.Status != StatusPausing && wf.Status != StatusStarting {
 			continue
 		}
-		if s.running(wf.ID) || (!wf.UpdatedAt.Before(processStart) && time.Since(wf.UpdatedAt) < interruptedAfter) {
+		if s.running(wf.ID) || !orphaned(wf.UpdatedAt, processStart, s.ledSince.Load(), time.Now()) {
 			continue
 		}
 		slog.Warn("workflows: finishing interrupted transition", "workflow", wf.ID, "status", wf.Status)
+		if err := s.stopStrays(wf); err != nil {
+			slog.Warn("workflows: cleanup after interrupted transition failed", "workflow", wf.ID, "error", err)
+			continue // nächster Takt
+		}
 		switch wf.Status {
 		case StatusStarting:
 			failed, err := s.store.Mutate(wf.ID, func(w *Workflow) error {
@@ -68,6 +108,14 @@ func (s *Service) recoverInterrupted(wfs []Workflow) {
 			safego.Go("workflows.runStop.recover", func() { s.runStop(wf, target) })
 		}
 	}
+}
+
+// orphaned: bearbeitet den zuletzt zu updated gespeicherten Übergang niemand mehr? ledSince nil = unbekannt.
+func orphaned(updated, started time.Time, ledSince *time.Time, now time.Time) bool {
+	if updated.Before(started) || now.Sub(updated) >= interruptedAfter {
+		return true
+	}
+	return ledSince != nil && updated.Before(*ledSince) && now.Sub(*ledSince) >= takeoverGrace
 }
 
 // running: bearbeitet dieser Prozess den Workflow gerade (Start oder Stop)?

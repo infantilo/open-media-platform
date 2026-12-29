@@ -296,6 +296,8 @@ type IOPortClaimer interface {
 // Service verwaltet Workflow-Definitionen und führt Bundle-Start/-Stop
 // aus (ARCHITECTURE.md §6.2, UMSETZUNG.md D7 Teil 1/Teil 2).
 type Service struct {
+	ledSince atomic.Pointer[time.Time] // Beginn der eigenen Amtszeit, s. recover.go
+
 	// starts: laufende Starts und Rollen-Neustarts (*startRun -> Workflow-ID). Stop/Pause bricht sie ab und wartet, bevor
 	// Rollen beendet werden.
 	starts sync.Map
@@ -1091,6 +1093,10 @@ func (s *Service) runStart(runCtx context.Context, wf Workflow, ioAssignments ma
 			slog.Warn("workflows: failed to persist aborted start", "id", wf.ID, "error", err)
 		}
 		return true
+	}
+	if err := s.stopStrays(wf); err != nil {
+		s.fail(wf, err.Error())
+		return
 	}
 	if len(wf.Runtime) > 0 {
 		if err := s.stopLeftovers(&wf); err != nil {

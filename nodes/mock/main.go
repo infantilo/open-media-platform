@@ -6,9 +6,11 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -44,10 +46,14 @@ func withCORS(next http.Handler) http.Handler {
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
-	label := flag.String("label", "Mock Node", "Label der simulierten Node")
+	label := flag.String("label", getEnv("OMP_LABEL", "Mock Node"), "Label der simulierten Node")
 	senders := flag.Int("senders", 1, "Anzahl simulierter Sender")
 	receivers := flag.Int("receivers", 1, "Anzahl simulierter Receiver")
-	port := flag.Int("port", 9001, "Port des Mock-Node-HTTP-API (descriptor.json, params)")
+	envPort, err := strconv.Atoi(getEnv("OMP_PORT", "9001"))
+	if err != nil {
+		envPort = 9001
+	}
+	port := flag.Int("port", envPort, "Port des Mock-Node-HTTP-API (descriptor.json, params)")
 	uiBundle := flag.Bool("ui-bundle", false, "Beispiel-Node-UI-Bundle servieren (/ui/manifest.json, /ui/bundle.js) statt des generischen Descriptor-Panels")
 	flag.Parse()
 
@@ -89,6 +95,14 @@ func main() {
 	for i := range receiverIDs {
 		receiverIDs[i] = idgen.NewV4()
 	}
+
+	// Erst lauschen, dann registrieren: der Launcher gibt OMP_PORT=0 vor, der echte Port steht erst danach fest.
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
+	if err != nil {
+		slog.Error("mock node listen failed", "error", err)
+		os.Exit(1)
+	}
+	*port = listener.Addr().(*net.TCPAddr).Port
 
 	node := is04.NewNode(nodeID, *label, host, *port, protocol)
 	// Instanz-Korrelation für den Launcher (UMSETZUNG.md C8/D6 Teil 2/D7
@@ -179,10 +193,10 @@ func main() {
 			// (mtls.ServerTLSConfig) — leere Pfade weisen
 			// ListenAndServeTLS an, ausschließlich srv.TLSConfig zu
 			// verwenden statt selbst erneut von Datei zu laden.
-			serveErr = srv.ListenAndServeTLS("", "")
+			serveErr = srv.ServeTLS(listener, "", "")
 		} else {
 			slog.Info("mock node http api listening", "addr", addr)
-			serveErr = http.ListenAndServe(addr, handler)
+			serveErr = http.Serve(listener, handler)
 		}
 		if serveErr != nil {
 			slog.Error("mock node http api stopped", "error", serveErr)

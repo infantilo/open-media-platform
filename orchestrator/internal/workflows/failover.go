@@ -362,6 +362,8 @@ func (s *Service) promoteStandby(wf Workflow, primaryRole, standbyRole, trigger 
 // Rollen (gleiche "kein Overhead ohne Bedarf"-Linie wie Kapitel 14s
 // Profil-Sampling).
 func (s *Service) RunFailoverWatcher(ctx context.Context) {
+	led := time.Now() // läuft je Amtszeit einmal an (runWhileLeader)
+	s.ledSince.Store(&led)
 	ticker := time.NewTicker(failoverCheckInterval)
 	defer ticker.Stop()
 	fast := time.NewTicker(fastCheckInterval)

@@ -158,6 +158,8 @@ func init() {
 		{Kind: "ptp-gm-changed", Severity: SevWarning, Group: "net", Label: "Takt: PTP-Grandmaster gewechselt", LabelEN: "Timing: PTP grandmaster changed"},
 		{Kind: "ptp-gm-disagree", Severity: SevWarning, Group: "net", Label: "Takt: verschiedene PTP-Grandmaster", LabelEN: "Timing: different PTP grandmasters"},
 		{Kind: "alerts-lost", Severity: SevCritical, Group: "system", Label: "Alarme verloren (Überlast)", LabelEN: "Alerts lost (overload)"},
+		{Kind: "cluster-member-lost", Severity: SevCritical, Group: "system", Label: "Cluster: Mitglied antwortet nicht", LabelEN: "Cluster: member not responding"},
+		{Kind: "cluster-member-back", Severity: SevInfo, Group: "system", Label: "Cluster: Mitglied wieder da", LabelEN: "Cluster: member is back"},
 		{Kind: "leader-load-failed", Severity: SevCritical, Group: "system", Label: "Cluster: neuer Leader kann nicht laden", LabelEN: "Cluster: new leader cannot load state"},
 		{Kind: "user-action", Severity: SevInfo, Group: "user", Label: "Manuelle Benutzeraktion", OptIn: true},
 	} {

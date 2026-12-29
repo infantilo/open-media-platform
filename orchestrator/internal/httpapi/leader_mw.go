@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
@@ -37,6 +38,9 @@ const (
 type LeaderForwarding struct {
 	Key     string
 	SelfURL string
+	// Prepare lädt den Stand, den ein neuer Leader vor der ersten Anfrage braucht (etwa die Wartung). Läuft einmal je
+	// Amtszeit; scheitert es, wird nichts geändert (503) und beim nächsten Aufruf erneut versucht.
+	Prepare func() error
 }
 
 // WithLeaderForwarding führt Anfragen auf dem Leader aus.
@@ -64,6 +68,28 @@ type leaderGateway struct {
 	now     func() time.Time
 	// watch: Abstand, in dem ein offener Ereignisstrom auf einen Führungswechsel geprüft wird.
 	watch time.Duration
+
+	prepMu   sync.Mutex
+	prepared uint64 // Amtszeit, für die Prepare gelungen ist
+}
+
+// prepare führt Prepare vor der ersten Anfrage einer Amtszeit aus.
+func (g *leaderGateway) prepare() error {
+	t, ok := g.cluster.(interface{ Term() uint64 })
+	if g.cfg.Prepare == nil || !ok {
+		return nil
+	}
+	g.prepMu.Lock()
+	defer g.prepMu.Unlock()
+	term := t.Term()
+	if term == g.prepared {
+		return nil
+	}
+	if err := g.cfg.Prepare(); err != nil {
+		return err
+	}
+	g.prepared = term
+	return nil
 }
 
 func leaderGate(cfg *LeaderForwarding, cluster ClusterService, nodes NodeLister, insts LauncherService, next http.Handler) http.Handler {
@@ -120,6 +146,12 @@ func (g *leaderGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
 	if g.cluster.IsLeader() {
+		if err := g.prepare(); err != nil && !read {
+			slog.Warn("leader: Stand noch nicht geladen", "error", err)
+			w.Header().Set("Retry-After", "2")
+			http.Error(w, "the new cluster leader has not loaded its state yet, nothing was changed; retry shortly", http.StatusServiceUnavailable)
+			return
+		}
 		if origin, ok := g.foreignOrigin(r.URL.Path); ok {
 			g.proxy(w, r, origin, true, nil)
 			return

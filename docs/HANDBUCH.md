@@ -387,6 +387,11 @@ Anmelden geht weiterhin. Voraussetzung: `OMP_ORCHESTRATOR_URL` jedes Mitglieds m
 Benutzer einer neuen Installation legt man auf dem Leader-Rechner an. Aktionen an einer lokalen Instanz eines anderen
 Mitglieds reicht der Leader dorthin weiter.
 
+**Alarme und Probe:** Antwortet ein Mitglied länger als 10 s nicht, meldet der Leader `cluster-member-lost`
+(kritisch), bei der Rückkehr `cluster-member-back`. `make cluster-drill` prüft Ausfälle an einer eigenen Anlage (drei
+Orchestratoren, Datenbank mit Standby, drei Hosts; eigene Ports ab 27000, die Entwicklungsumgebung bleibt unberührt,
+Laufzeit rund 6 Minuten); nachts läuft dieselbe Probe in der CI.
+
 **Neustart/Reboot:** Instanzen, die beim Beenden des Orchestrators bzw. des Rechners liefen
 (nicht abgestürzte Prozess-Nodes), werden nach dem Start unter ihrer alten ID wieder gestartet:
 lokale vom jeweiligen Orchestrator selbst (Feld `origin`, damit sich zwei Cluster-Orchestratoren

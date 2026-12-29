@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -40,8 +41,10 @@ type gwInstances struct {
 	foreign []launcher.Instance
 }
 
-func (i gwInstances) Get(id string) (launcher.Instance, bool) { return launcher.Instance{ID: id}, i.local[id] }
-func (i gwInstances) ForeignLocals() []launcher.Instance      { return i.foreign }
+func (i gwInstances) Get(id string) (launcher.Instance, bool) {
+	return launcher.Instance{ID: id}, i.local[id]
+}
+func (i gwInstances) ForeignLocals() []launcher.Instance { return i.foreign }
 
 // member startet ein Mitglied, dessen Antwort sagt, wer die Anfrage mit welcher Aufrufer-Adresse ausgeführt hat.
 func member(t *testing.T, name, key string, c *gwCluster, insts LauncherService) (*httptest.Server, *leaderGateway) {
@@ -171,6 +174,41 @@ func TestLeaderGateEndsEventStreamOnLeaderChange(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("stream stayed open after leader change")
+	}
+}
+
+type termCluster struct {
+	gwCluster
+	term uint64
+}
+
+func (c *termCluster) Term() uint64 { return c.term }
+
+func TestLeaderGatePreparesOncePerTermBeforeChanging(t *testing.T) {
+	c := &termCluster{gwCluster: gwCluster{leader: true}, term: 1}
+	var runs int
+	fail := true
+	gw := &leaderGateway{cluster: c, now: time.Now, watch: time.Second, next: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
+		cfg: LeaderForwarding{Prepare: func() error {
+			runs++
+			if fail {
+				return errors.New("db")
+			}
+			return nil
+		}}}
+	srv := httptest.NewServer(gw)
+	defer srv.Close()
+	if code, _, _ := gwCall(t, "POST", srv.URL+"/api/v1/x", ""); code != http.StatusServiceUnavailable {
+		t.Errorf("unprepared write = %d, want 503", code)
+	}
+	fail = false
+	for range 2 {
+		gwCall(t, "POST", srv.URL+"/api/v1/x", "")
+	}
+	c.term = 2
+	gwCall(t, "POST", srv.URL+"/api/v1/x", "")
+	if runs != 3 {
+		t.Errorf("Prepare ran %d times, want 3", runs)
 	}
 }
 

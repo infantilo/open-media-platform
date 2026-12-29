@@ -388,6 +388,11 @@ Requirement: the `OMP_ORCHESTRATOR_URL` of every member must be reachable by the
 machines), and clocks may differ by at most five minutes. The first user of a new installation is created on the leader
 machine. Actions on a local instance of another member are passed on to that member by the leader.
 
+**Alarms and drill:** if a member does not answer for more than 10 s, the leader raises `cluster-member-lost`
+(critical), and `cluster-member-back` when it returns. `make cluster-drill` tests failures on a setup of its own (three
+orchestrators, database with standby, three hosts; own ports from 27000, the development environment is untouched,
+about 6 minutes); the same drill runs nightly in CI.
+
 **Restart/reboot:** instances that were running when the orchestrator or the machine was shut down
 (process nodes that had not crashed) are restarted under their old ID after startup:
 local ones by the respective orchestrator itself (field `origin`, so two cluster orchestrators

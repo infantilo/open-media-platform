@@ -8460,3 +8460,27 @@ Ablegen gehen bei einem Absturz verloren. Scheitert nur die E-Mail an einen Teil
 Grenzen: Parameter lokaler Nodes eines anderen Mitglieds erreicht nur dieses (die Weiterleitung greift). Workflows auf
 dem neuen Leader stoppen lokale Instanzen des früheren weiterhin nicht (erst AP11). Mitglieder untereinander mit eigener
 Zertifikatsstelle sind nicht vorgesehen.
+
+## Kapitel 150 — Automatische Ausfallprobe für den Cluster (Orchestrator-Durchsicht AP5)
+
+`tools/cluster-drill/drill.py` (`make cluster-drill`, nächtlich `.github/workflows/cluster-drill.yml`): drei
+Orchestratoren, PostgreSQL mit Standby, drei NATS-Knoten, Registry, drei Host-Agents, Mock-Nodes. Störungen: Leader
+beenden, Leader anhalten, Bus anhalten, Wartung mit Führungswechsel, Führungswechsel während Start/Stopp, Host
+verlieren, Datenbank umschalten. Geregelt geprüft: höchstens eine aktive Instanz je Rolle, keine Instanz ohne
+Besitzer, kein hängender Übergangszustand, Wartungshost bekommt nichts Neues, Alarm bei Mitglieds-, Host-Ausfall.
+
+Beim Bau gefunden und behoben:
+
+| Fund | Umsetzung | Verifikation |
+|---|---|---|
+| Ausfall eines Orchestrators ohne Alarm | `cluster.WatchMembers`, Arten `cluster-member-lost`/`-back` | `TestTrackMember…`, Probe |
+| Neuer Leader nahm Anfragen an, bevor er die Wartung kannte | `LeaderForwarding.Prepare`, einmal je Amtszeit vor der ersten Anfrage | `TestLeaderGatePreparesOncePerTerm…`, Probe |
+| Leader-Ausfall während eines Stopps ließ den Workflow 10 Minuten auf `stopping` | Übergänge von vor der eigenen Amtszeit gelten nach 10 s als verwaist (`workflows/recover.go`) | `TestOrphanedTransition`, Probe |
+| Führungswechsel während eines Starts: beim Wiederholen liefen je Rolle zwei Instanzen | Instanzen ohne Vermerk werden beendet (`stopStrays`); Remote-Starts werden vor dem Kommando gespeichert | `TestStopStrays…`, Probe |
+| Mock-Node ignorierte `OMP_LABEL`/`OMP_PORT=0` | `nodes/mock` | Probe |
+
+Gegenprobe: ohne die Absicherung aus Kap. 147 (samt `Prepare`) fällt die Probe im Wartungsschritt durch.
+
+Nicht abgedeckt: Rollen mit Standby, lokale Instanzen ohne Host, Netztrennung einzelner Mitglieder, Umzug während eines
+Führungswechsels. Ein Alarm bei Bus-Ausfall oder Datenbankwechsel selbst wird nicht verlangt (es gibt keine Art dafür).
+Ein Start mit fest zugeordnetem Host, der noch keine Telemetrie liefert, läuft wie bisher ersatzweise beim Leader.

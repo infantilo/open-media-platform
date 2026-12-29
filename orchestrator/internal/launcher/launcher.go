@@ -2326,6 +2326,34 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 	// mit "kein Service-Token verfügbar" fehl.
 	launchSecret := l.secretFor(id)
 
+	// Kap. 150: schon vor dem Kommando speichern. Fällt dieses Mitglied aus, während der Agent startet, kennt der
+	// Nachfolger die Instanz trotzdem und kann sie beenden — sonst liefe sie unverwaltet weiter.
+	l.mu.Lock()
+	if l.remoteBusy == nil {
+		l.remoteBusy = map[string]bool{}
+	}
+	l.remoteBusy[id] = true
+	l.instances[id] = Instance{ID: id, Type: nodeType, Version: version, Label: label, HostID: hostID, ExtraEnv: extraEnv, LaunchSecret: launchSecret}
+	if err := l.persistInstanceLocked(id); err != nil {
+		slog.Warn("launcher: failed to persist instance state", "error", err)
+	}
+	l.mu.Unlock()
+	defer func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		delete(l.remoteBusy, id)
+		if started {
+			return
+		}
+		delete(l.instances, id)
+		delete(l.seenInStore, id)
+		if l.store != nil {
+			if err := l.store.Delete(id); err != nil {
+				slog.Warn("launcher: failed to remove instance state", "id", id, "error", err)
+			}
+		}
+	}()
+
 	resp, err := l.sendCommand(hostID, remoteCommand{
 		Action:       "start",
 		Type:         nodeType,
