@@ -16,6 +16,8 @@
 #   ./install.sh --rtp-buffers       allow large UDP receive buffers for ST 2110 / AES67 (writes /etc/sysctl.d)
 #   ./install.sh --host-agent-service --orchestrator <IP> [--label NAME] [--token TOKEN]
 #                              connect this machine as an additional host (service "omp-host-agent")
+#   ./install.sh --local-agent --token TOKEN   on the main machine: a host agent runs the local nodes, so they
+#                              survive an orchestrator restart (token from the running UI: Hosts → Add host)
 #
 # What the script does (and only that):
 #   1. install system packages via the package manager (needs sudo; asks first)
@@ -51,7 +53,7 @@ while [ $# -gt 0 ]; do
     --start) START=1 ;;
     --dry-run) DRY=1 ;;
     --yes|-y) YES=1 ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $a (see --help)" >&2; exit 2 ;;
   esac
 done
