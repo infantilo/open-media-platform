@@ -8767,3 +8767,12 @@ statt Ablage/`files`; „normale Prüfung“ erhält man, wenn der Eingangsordne
 Kontakt. Das MCR wertet diesen Geber nicht als „auf Sendung“, die Leitungsprobe schon.
 Eigene Durchsicht des Partner-Ports: Bandbreitengrenze gilt jetzt je Partner (eine Auslieferung zugleich), geholt wird höchstens
 `OMP_FEDERATION_MATERIAL_MAX_GB` (100); Auslieferung länger als die Server-Fristen geprüft (32 s).
+
+## Kapitel 177 — Nachprüfungen Föderation und MCR (31.12.2026)
+
+- **AP6 mit zweitem Host-Agent** (eigener Zustandsordner, gleicher Rechner): Datei 0600 beim Agent angelegt, vom Leitungs-Node
+  genutzt, kein Klartext in den Logs, nach dem Stoppen gelöscht. Zwei getrennte Rechner weiterhin ungeprüft.
+- **AP3 bei 1080p50 mit 4 Tonspuren** (Töne 300/600/900/1200 Hz): Reihenfolge erhalten, 400 Bilder in 8 s, kein Verlust über
+  SRT auf demselben Rechner; Zeitstempel Bild/Ton zu Beginn ~15 ms auseinander (kein gemessener Lippensynchron-Wert).
+  Rechenlast ganzer Node: Sender ~4, Empfänger ~2,7 Kerne (Notebook, 8 Threads, kurzer Lauf).
+- **MCR „Als Vorlage speichern“** von Event zu Vorlage zu neuem Event geprüft.

@@ -174,6 +174,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8742 Kapitel 173 — Föderation AP3: Leitungsausgang für Programmaustausch (30.12.2026)
 8752 Kapitel 174 — Föderation AP10 (nur Tally) und AP11 Material (30.12.2026)
 8763 Kapitel 176 — Föderation: Tally-Leuchten beim Anbieter, Grenzen beim Material (31.12.2026)
+8771 Kapitel 177 — Nachprüfungen Föderation und MCR (31.12.2026)
 
 ## ARCHITECTURE.md
 

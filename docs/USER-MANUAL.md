@@ -4311,7 +4311,7 @@ If a line arrives as ST 2110 (for example from a host broadcaster), every RTP ti
 ## 10u. Return feed to the event venue
 
 **Programme exchange:** the return feed can do more than the return path. `contrib.videoQuality` selects the picture quality
-(`fast` as before, `balanced`, `high`; at 1080p50 about 1, 2 and 2.5 CPU cores). With `OMP_CONTRIB_AUDIO_TRACKS=4` (up to 8, at
+(`fast` as before, `balanced`, `high`; at 1080p50 about 1, 2 and 2.5 CPU cores for encoding alone; the whole sending node needs about 4 cores, the receiver about 3). With `OMP_CONTRIB_AUDIO_TRACKS=4` (up to 8, at
 start) the node gets one input per sound track; switching `contrib.audioEnabled` off sends the picture only.
 
 The node **Return feed (SRT/RIST)** sends a source back to whoever delivers the line, for example the commentary or the program. In the graph view connect the audio (and, if desired, the picture) of the source to the receivers of the node.

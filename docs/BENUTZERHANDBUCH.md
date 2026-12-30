@@ -4477,7 +4477,7 @@ Kommt eine Leitung als ST 2110 (zum Beispiel von einem Gastgeber-Sender), trägt
 ## 10u. Rückleitung zum Veranstaltungsort
 
 **Programmaustausch:** Die Rückleitung kann mehr als den Rückweg. `contrib.videoQuality` wählt die Bildqualität (`fast` wie
-bisher, `balanced`, `high`; bei 1080p50 etwa 1, 2 und 2,5 Rechenkerne). Mit `OMP_CONTRIB_AUDIO_TRACKS=4` (bis 8, beim Start)
+bisher, `balanced`, `high`; bei 1080p50 etwa 1, 2 und 2,5 Rechenkerne allein für das Kodieren; der ganze Sende-Node braucht etwa 4 Kerne, der Empfänger etwa 3). Mit `OMP_CONTRIB_AUDIO_TRACKS=4` (bis 8, beim Start)
 bekommt der Node je Tonspur einen Eingang; `contrib.audioEnabled` aus sendet nur das Bild.
 
 Der Node **Rückleitung (SRT/RIST)** schickt eine Quelle zurück zu dem, der die Leitung liefert, zum Beispiel den Kommentar oder das Programm. Verbinde in der Graph-Ansicht den Ton (und, wenn gewünscht, das Bild) der Quelle mit den Empfängern des Nodes.
