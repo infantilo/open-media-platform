@@ -85,7 +85,7 @@ type LinkSpec struct {
 	Name        string
 	Description string
 	Role        string // sender | receiver
-	// nur sender: der angebotene Ausgang
+	// sender und return-send: der speisende Ausgang
 	SourceWorkflow string
 	SourceOutput   string
 }
@@ -96,6 +96,11 @@ type Links interface {
 	Remove(ctx context.Context, workflowID string) error
 	// State: idle | ready | running | fault.
 	State(ctx context.Context, workflowID string) string
+	// ReturnSources: eigene Ausgänge, die als N-1-Bus angegeben sind.
+	ReturnSources(ctx context.Context) ([]ReturnSource, error)
+	// ProveReturn: nil, wenn der Ausgang ein N-1-Bus ist, dessen herausgenommener Kanal direkt das Signal eines der
+	// Empfangs-Workflows trägt und es auf keinem anderen Kanal liegt. Legt den N-1-Bus bei Bedarf an.
+	ProveReturn(ctx context.Context, src SourceRef, programWorkflows []string) error
 }
 
 type link struct {
@@ -144,6 +149,8 @@ func (p *Peering) secretFile(partnerID, bookingID string) string {
 	return filepath.Join(p.links.SecretsDir, tokenHash(partnerID + "/" + bookingID)[:32])
 }
 
+func removeFile(path string) error { return os.Remove(path) }
+
 func writeSecret(path, value string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -156,6 +163,9 @@ type media struct {
 	BookingID  string `json:"bookingId"`
 	URI        string `json:"uri,omitempty"`
 	Passphrase string `json:"passphrase,omitempty"`
+	// Rückton (AP10): nur vom Abnehmer, solange sein Mix-minus belegt ist.
+	ReturnURI        string `json:"returnUri,omitempty"`
+	ReturnPassphrase string `json:"returnPassphrase,omitempty"`
 }
 
 // LinkEnv ist die Startumgebung des Leitungs-Nodes einer Strecke (Aufruf über den Rollen-Env-Haken).
@@ -166,8 +176,15 @@ func (p *Peering) LinkEnv(ctx context.Context, ref string) map[string]string {
 		return nil
 	}
 	env := map[string]string{"OMP_CONTRIB_PASSPHRASE_FILE": p.secretFile(partnerID, bookingID), "OMP_CONTRIB_LATENCY_MS": "200"}
-	if l.Role == RoleReceiver {
+	if l.Role == RoleReceiver || l.Role == RoleReturnSend {
 		env["OMP_CONTRIB_URI"], env["OMP_CONTRIB_MODE"] = "srt://:"+l.URI[strings.LastIndex(l.URI, ":")+1:], "listener"
+		if l.Role == RoleReturnSend {
+			env["OMP_CONTRIB_VIDEO_ENABLED"] = "0"
+		}
+		return env
+	}
+	if l.Role == RoleReturnRecv {
+		env["OMP_CONTRIB_URI"], env["OMP_CONTRIB_MODE"] = l.URI, "caller"
 		return env
 	}
 	kbps := 8000
@@ -179,8 +196,8 @@ func (p *Peering) LinkEnv(ctx context.Context, ref string) map[string]string {
 	return env
 }
 
-// receiverLink legt für eine eigene, zugesagte Buchung Port, Passphrase und Zeile an (idempotent).
-func (p *Peering) receiverLink(ctx context.Context, partnerID, bookingID string, ends time.Time) (link, error) {
+// listenerLink legt für das wartende Ende Port, Passphrase und Zeile an (idempotent).
+func (p *Peering) listenerLink(ctx context.Context, partnerID, bookingID, role string, ends time.Time) (link, error) {
 	l, err := p.st.link(ctx, partnerID, bookingID)
 	if err == nil {
 		if _, serr := os.Stat(p.secretFile(partnerID, bookingID)); serr == nil {
@@ -205,7 +222,7 @@ func (p *Peering) receiverLink(ctx context.Context, partnerID, bookingID string,
 		}
 		used := map[string]bool{}
 		for _, x := range all {
-			if x.Role == RoleReceiver {
+			if x.Role == RoleReceiver || x.Role == RoleReturnSend {
 				used[x.URI[strings.LastIndex(x.URI, ":")+1:]] = true
 			}
 		}
@@ -216,7 +233,7 @@ func (p *Peering) receiverLink(ctx context.Context, partnerID, bookingID string,
 		if port > p.links.PortTo {
 			return l, errors.New("kein freier Empfangs-Port")
 		}
-		l = link{PartnerID: partnerID, BookingID: bookingID, Role: RoleReceiver, State: EndIdle, Ends: ends,
+		l = link{PartnerID: partnerID, BookingID: bookingID, Role: role, State: EndIdle, Ends: ends,
 			URI: "srt://" + net.JoinHostPort(p.links.MediaHost, strconv.Itoa(port))}
 	}
 	var b [24]byte
@@ -229,8 +246,63 @@ func (p *Peering) receiverLink(ctx context.Context, partnerID, bookingID string,
 	return l, p.st.putLink(ctx, l)
 }
 
-// acceptMedia: die rufende Seite übernimmt Adresse und Passphrase der wartenden (nur für eine eigene Zusage).
+// acceptMedia übernimmt Programm- und Rückton-Angaben des Abnehmers. Fehlt der Rückton, wird er abgebaut.
 func (p *Peering) acceptMedia(ctx context.Context, pa Partner, m media) error {
+	if err := p.acceptProgram(ctx, pa, m); err != nil {
+		return err
+	}
+	program, err := p.st.link(ctx, pa.ID, m.BookingID)
+	if err != nil {
+		return err
+	}
+	key := m.BookingID + returnSuffix
+	l, err := p.st.link(ctx, pa.ID, key)
+	exists := err == nil
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if m.ReturnURI == "" {
+		if exists && p.wf != nil {
+			return p.dropLink(ctx, l)
+		}
+		return nil
+	}
+	if !exists {
+		l = link{PartnerID: pa.ID, BookingID: key, Role: RoleReturnRecv, State: EndIdle, Ends: program.Ends}
+	} else if l.Role != RoleReturnRecv {
+		return ErrNotFound
+	}
+	if err := p.links.checkMediaURI(m.ReturnURI); err != nil {
+		l.State, l.Error, l.URI = EndFault, err.Error(), ""
+		return p.st.putLink(ctx, l)
+	}
+	if !validPassphrase(m.ReturnPassphrase) {
+		return ErrInput
+	}
+	file := p.secretFile(pa.ID, key)
+	old, _ := os.ReadFile(file)
+	if l.URI == m.ReturnURI && string(old) == m.ReturnPassphrase {
+		return nil
+	}
+	if l.WorkflowID != "" {
+		if err := p.wf.Remove(ctx, l.WorkflowID); err != nil {
+			return err
+		}
+		l.WorkflowID = ""
+	}
+	if err := writeSecret(file, m.ReturnPassphrase); err != nil {
+		return err
+	}
+	l.URI, l.State, l.Error = m.ReturnURI, EndIdle, ""
+	return p.st.putLink(ctx, l)
+}
+
+func validPassphrase(s string) bool {
+	return len(s) >= 16 && len(s) <= 79 && !strings.ContainsFunc(s, func(r rune) bool { return r < 33 || r > 126 })
+}
+
+// acceptMedia: die rufende Seite übernimmt Adresse und Passphrase der wartenden (nur für eine eigene Zusage).
+func (p *Peering) acceptProgram(ctx context.Context, pa Partner, m media) error {
 	decided, err := p.st.Decisions(ctx, pa.ID)
 	if err != nil {
 		return err
@@ -261,7 +333,7 @@ func (p *Peering) acceptMedia(ctx context.Context, pa Partner, m media) error {
 		l.State, l.Error = EndFault, err.Error()
 		return p.st.putLink(ctx, l)
 	}
-	if len(m.Passphrase) < 16 || len(m.Passphrase) > 79 || strings.ContainsFunc(m.Passphrase, func(r rune) bool { return r < 33 || r > 126 }) {
+	if !validPassphrase(m.Passphrase) {
 		return ErrInput
 	}
 	file := p.secretFile(pa.ID, m.BookingID)
@@ -301,7 +373,13 @@ func (p *Peering) ourMedia(ctx context.Context, partnerID, bookingID string) (me
 	if err != nil {
 		return media{}, false
 	}
-	return media{BookingID: bookingID, URI: l.URI, Passphrase: string(secret)}, true
+	out := media{BookingID: bookingID, URI: l.URI, Passphrase: string(secret)}
+	if r, err := p.st.link(ctx, partnerID, bookingID+returnSuffix); err == nil && r.Role == RoleReturnSend && r.WorkflowID != "" {
+		if rs, err := os.ReadFile(p.secretFile(partnerID, r.BookingID)); err == nil {
+			out.ReturnURI, out.ReturnPassphrase = r.URI, string(rs)
+		}
+	}
+	return out, true
 }
 
 // exchangeMedia: die Seite, die die andere erreicht, bringt (Empfänger) oder holt (Sender) die Angaben.
@@ -365,7 +443,8 @@ func (p *Peering) Reconcile(ctx context.Context) {
 	// Abbauen: getrennt, abgesagt oder abgelaufen. Ein nicht erreichbarer Partner beendet nichts.
 	for key, l := range all {
 		pa := byID[l.PartnerID]
-		if _, ok := due[key]; (ok || !(over[key] || !now.Before(l.Ends.Add(linkGrace)))) && pa.RevokedAt == nil {
+		main := strings.TrimSuffix(key, returnSuffix)
+		if _, ok := due[main]; (ok || !(over[main] || !now.Before(l.Ends.Add(linkGrace)))) && pa.RevokedAt == nil {
 			continue
 		}
 		if l.WorkflowID != "" {
@@ -387,7 +466,7 @@ func (p *Peering) Reconcile(ctx context.Context) {
 			continue
 		}
 		if v.Direction == "out" {
-			if _, err := p.receiverLink(ctx, v.PartnerID, v.ID, v.To); err != nil {
+			if _, err := p.listenerLink(ctx, v.PartnerID, v.ID, RoleReceiver, v.To); err != nil {
 				slog.Warn("federation: Empfang nicht vorbereitet", "booking", v.ID, "error", err)
 				continue
 			}
@@ -396,6 +475,13 @@ func (p *Peering) Reconcile(ctx context.Context) {
 			if err := p.exchangeMedia(ctx, pa, v); err != nil {
 				slog.Debug("federation: Streckenangaben nicht ausgetauscht", "booking", v.ID, "error", err)
 			}
+		}
+		ret := p.reconcileReturnRecv
+		if v.Direction == "out" {
+			ret = p.reconcileReturnSend
+		}
+		if err := ret(ctx, v); err != nil {
+			slog.Warn("federation: Rückton", "booking", v.ID, "error", err)
 		}
 		l, err := p.st.link(ctx, v.PartnerID, v.ID)
 		if err != nil || l.URI == "" {

@@ -143,13 +143,30 @@ class FederationView extends HTMLElement {
           actions.push(this.#allowed(t("fed.reject"), () => this.#reject(b)));
         }
         if (b.direction === "out" && open && this.#may.book) {
+          actions.push(this.#allowed(t("fed.return"), () => void this.#return(b)), " ");
           actions.push(this.#allowed(t("fed.cancelBooking"), async () => {
             if (await confirmDialog(t("fed.cancel.q"), { confirmLabel: t("fed.cancelBooking"), cancelLabel: t("fed.close") })) await this.#act("DELETE", `/bookings/${b.partnerId}/${b.id}`);
           }));
         }
         return h("tr", {}, h("td", {}, b.partner), h("td", {}, t(`fed.dir.${b.direction}`)), h("td", {}, b.offers.join(", ")), h("td", {}, `${when(b.from)} – ${when(b.to)}`),
-          h("td", {}, b.purpose ?? ""), h("td", {}, h("span", { class: "fed-state" }, t(`fed.bs.${b.state}`)), b.tally === "on" ? h("span", { class: "fed-state fed-onair" }, t("fed.tally.on")) : b.tally === "unknown" ? h("span", { class: "fed-hint" }, ` ${t("fed.tally.unknown")}`) : null, b.reason ? ` ${b.reason}` : "", b.linkError ? h("div", { class: "fed-hint" }, b.linkError) : null), h("td", {}, ...actions));
+          h("td", {}, b.purpose ?? ""), h("td", {}, h("span", { class: "fed-state" }, t(`fed.bs.${b.state}`)), b.tally === "on" ? h("span", { class: "fed-state fed-onair" }, t("fed.tally.on")) : b.tally === "unknown" ? h("span", { class: "fed-hint" }, ` ${t("fed.tally.unknown")}`) : null, b.reason ? ` ${b.reason}` : "", b.linkError ? h("div", { class: "fed-hint" }, b.linkError) : null,
+            open && (b.return || b.returnState) ? h("div", { class: "fed-hint" }, `${t("fed.return")}: ${t(`fed.return.state.${b.returnState || "waiting"}`)}${b.returnError ? ` – ${b.returnError}` : ""}`) : null), h("td", {}, ...actions));
       })) : h("div", { class: "fed-hint" }, t("fed.bookings.none")));
+  }
+
+  async #return(b: Obj) {
+    const r = await api("GET", "/returns/sources");
+    if (!r.ok) return fail(r);
+    const sources = r.data as Obj[];
+    if (!sources.length && !b.return) return showToast(t("fed.return.nosources"), { variant: "info", durationMs: 8000 });
+    const select = h("select", {}, h("option", { value: "" }, t("fed.return.none")),
+      ...sources.map((s, i) => h("option", { value: String(i) }, s.label))) as HTMLSelectElement;
+    const at = sources.findIndex((s) => s.workflowId === b.return?.workflowId && s.output === b.return?.output);
+    select.value = at < 0 ? "" : String(at);
+    dialog(t("fed.return"), [h("div", { class: "fed-hint" }, t("fed.return.hint")), field(t("fed.return.source"), select)], () => {
+      const s = select.value ? sources[Number(select.value)] : { workflowId: "", output: "" };
+      return this.#act("PUT", `/bookings/${b.partnerId}/${b.id}/return`, { workflowId: s.workflowId, output: s.output });
+    });
   }
 
   #reject(b: Obj) {

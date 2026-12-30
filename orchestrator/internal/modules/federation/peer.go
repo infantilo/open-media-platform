@@ -411,7 +411,7 @@ func (p *Peering) Run(ctx context.Context) error {
 		p.ResumeFetches(ctx)
 		p.switchLamps(ctx)
 	wait:
-		for {
+		for ticks := 1; ; ticks++ {
 			select {
 			case <-ctx.Done():
 				if p.lamps != nil {
@@ -425,6 +425,9 @@ func (p *Peering) Run(ctx context.Context) error {
 			case <-tally.C:
 				// Ein Tally-Wechsel geht sofort hinaus, nicht erst mit der nächsten Runde.
 				p.switchLamps(ctx)
+				if ticks%returnEvery == 0 && p.checkReturns(ctx) {
+					break wait
+				}
 				if p.CheckTally(ctx) {
 					break wait
 				}

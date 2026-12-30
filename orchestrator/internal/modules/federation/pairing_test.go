@@ -30,7 +30,7 @@ type site struct {
 func newSite(t *testing.T, db *sql.DB, dir string) site {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3 + schemaV4 + schemaV5 + schemaV6); err != nil {
+	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3 + schemaV4 + schemaV5 + schemaV6 + schemaV7); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -391,11 +391,13 @@ func TestBookingAndApproval(t *testing.T) {
 }
 
 type fakeLinks struct {
-	p       *Peering
-	specs   []LinkSpec
-	envs    []map[string]string
-	removed int
-	state   string
+	p        *Peering
+	specs    []LinkSpec
+	envs     []map[string]string
+	removed  int
+	state    string
+	prove    error
+	programs []string
 }
 
 func (f *fakeLinks) Create(ctx context.Context, s LinkSpec) (string, error) {
@@ -405,6 +407,13 @@ func (f *fakeLinks) Create(ctx context.Context, s LinkSpec) (string, error) {
 }
 func (f *fakeLinks) Remove(context.Context, string) error { f.removed++; return nil }
 func (f *fakeLinks) State(context.Context, string) string { return f.state }
+func (f *fakeLinks) ReturnSources(context.Context) ([]ReturnSource, error) {
+	return []ReturnSource{{WorkflowID: "mix", Output: "N-1"}}, nil
+}
+func (f *fakeLinks) ProveReturn(_ context.Context, _ SourceRef, programs []string) error {
+	f.programs = programs
+	return f.prove
+}
 
 func TestLinkBuildAndTeardown(t *testing.T) {
 	ctx := context.Background()
@@ -690,5 +699,99 @@ func TestLampsOnlyForOwnRunningSenderLink(t *testing.T) {
 	a.p.now = func() time.Time { return now.Add(time.Minute) }
 	if on, _ := a.p.LampState(ctx); len(on) != 0 {
 		t.Fatalf("schweigender Partner: %v", on)
+	}
+}
+
+func TestReturnOnlyWithProvenMixMinus(t *testing.T) {
+	ctx := context.Background()
+	a := newSite(t, schemaDB(t, "site_ret_a"), t.TempDir())
+	b := newSite(t, schemaDB(t, "site_ret_b"), t.TempDir())
+	a.p.outputs = fakeOutputs{"w/PGM": {Media: []string{"video"}, Available: true}}
+	la, lb := &fakeLinks{p: a.p, state: EndRunning}, &fakeLinks{p: b.p, state: EndRunning, prove: errors.New("Partnersignal nicht auf Kanal 3")}
+	a.p.wf, b.p.wf = la, lb
+	nets := []netip.Prefix{netip.MustParsePrefix("10.1.0.0/16")}
+	a.p.links = LinkConfig{Nets: nets, SecretsDir: t.TempDir()}
+	b.p.links = LinkConfig{MediaHost: "10.1.2.3", PortFrom: 9710, PortTo: 9712, SecretsDir: t.TempDir()}
+	b.p.cfg.URLs = nil
+	code, _, _ := a.p.Invite(ctx, "admin")
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := a.p.st.Partners(ctx)
+	onA := list[0]
+	_ = a.p.st.Confirm(ctx, onA.ID, b.p.fp)
+	_ = b.p.st.Confirm(ctx, onB.ID, a.p.fp)
+	_ = a.p.st.SetLevel(ctx, onA.ID, LevelBook)
+	offer, err := a.p.st.SaveOffer(ctx, LocalOffer{Name: "P", WorkflowID: "w", Output: "PGM", Partners: []string{onA.ID}, AutoApprove: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := b.p.st.CreateBooking(ctx, onB.ID, Booking{ID: "ret", OfferIDs: []string{offer.ID}, From: now.Add(time.Minute), To: now.Add(time.Hour), Transport: "srt"}); err != nil {
+		t.Fatal(err)
+	}
+	round := func() {
+		for range 3 {
+			b.p.Contact(ctx)
+			b.p.Reconcile(ctx)
+			a.p.Reconcile(ctx)
+		}
+	}
+	round()
+	if err := b.p.SetReturn(ctx, onB.ID, "ret", SourceRef{"w", "frei"}); err == nil {
+		t.Fatal("Ausgang ohne N-1 angenommen")
+	}
+	if err := b.p.SetReturn(ctx, onB.ID, "ret", SourceRef{"mix", "N-1"}); err != nil {
+		t.Fatal(err)
+	}
+	roles := func(f *fakeLinks) (out []string) {
+		for _, s := range f.specs {
+			out = append(out, s.Role)
+		}
+		return
+	}
+	// Ohne Beleg: keine Rückleitung, auf keiner Seite.
+	round()
+	if len(la.specs) != 1 || len(lb.specs) != 1 {
+		t.Fatalf("ohne Mix-minus: %v %v", roles(la), roles(lb))
+	}
+	views, _ := b.p.st.BookingViews(ctx, now)
+	if views[0].ReturnError == "" || views[0].ReturnState != EndIdle {
+		t.Fatalf("Stand: %+v", views[0])
+	}
+	// Belegt: beide Enden entstehen.
+	lb.prove = nil
+	round()
+	if len(lb.specs) != 2 || lb.specs[1].Role != RoleReturnSend || lb.specs[1].SourceWorkflow != "mix" || len(la.specs) != 2 || la.specs[1].Role != RoleReturnRecv {
+		t.Fatalf("Rückweg: %v %v", roles(la), roles(lb))
+	}
+	if len(lb.programs) != 1 {
+		t.Fatalf("geprüft gegen: %v", lb.programs)
+	}
+	send, recv := lb.envs[1], la.envs[1]
+	if send["OMP_CONTRIB_MODE"] != "listener" || send["OMP_CONTRIB_VIDEO_ENABLED"] != "0" || send["OMP_CONTRIB_URI"] != "srt://:9711" || recv["OMP_CONTRIB_URI"] != "srt://10.1.2.3:9711" || recv["OMP_CONTRIB_MODE"] != "caller" {
+		t.Fatalf("Umgebung: %v %v", send, recv)
+	}
+	s1, _ := os.ReadFile(send["OMP_CONTRIB_PASSPHRASE_FILE"])
+	s2, _ := os.ReadFile(recv["OMP_CONTRIB_PASSPHRASE_FILE"])
+	if len(s1) < 24 || !bytes.Equal(s1, s2) || send["OMP_CONTRIB_PASSPHRASE_FILE"] == lb.envs[0]["OMP_CONTRIB_PASSPHRASE_FILE"] {
+		t.Fatal("Passphrase des Rückwegs")
+	}
+	if b.p.checkReturns(ctx) {
+		t.Fatal("belegter Rückweg beanstandet")
+	}
+	// Verletzt: beide Seiten bauen ab, das Programm bleibt.
+	lb.prove = errors.New("Partnersignal liegt auf einem zweiten Kanal")
+	if !b.p.checkReturns(ctx) {
+		t.Fatal("Verletzung nicht bemerkt")
+	}
+	round()
+	if lb.removed != 1 || la.removed != 1 {
+		t.Fatalf("Abbau: %d %d", lb.removed, la.removed)
+	}
+	views, _ = b.p.st.BookingViews(ctx, now)
+	if views[0].ReturnState != EndFault {
+		t.Fatalf("Stand nach Verletzung: %+v", views[0])
 	}
 }

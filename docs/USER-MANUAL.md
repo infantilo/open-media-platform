@@ -4447,4 +4447,12 @@ Connects independent OMP sites. Each stays on its own; only what is explicitly r
    partner is silent for 25 s), and the sources of the booked output light up red as with your own mixer.
 7. **Material:** put a file into the outbox and hand it to a partner under **Material → Hand over a file**. The partner chooses
    **Fetch**: resumable, checksum-verified, into its inbox. **Withdraw** ends the access.
-8. **Alarms:** partner unreachable, link fault and pending request can be routed to recipients in the "Alarms" tab.
+8. **Return audio (mix-minus):** if the partner is to get sound back (commentator, guest), the booking side needs a workflow
+   with an audio mixer whose output is declared in the **interface** as "via N-1 bus". Put the partner's sound (source
+   "partner-…") on the channel to be excluded, then pick that output under **Return audio** at the booking. The installation
+   measures at the mixer: the partner's sound sits directly on that channel and on no other, and the bus leaves the channel
+   out. Only then is anything sent. If that stops being true, the return audio is cut within seconds ("link fault" alarm); the
+   programme keeps running. A "clean" output does not count here. **Not detectable:** detours that bring the partner's sound
+   into the mix in another form (loudspeaker into a microphone, a second mixer in front). On the providing side the return
+   audio appears as a source "partner-…", routed like any other.
+9. **Alarms:** partner unreachable, link fault and pending request can be routed to recipients in the "Alarms" tab.

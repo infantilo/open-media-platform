@@ -4709,4 +4709,12 @@ Verbindet eigenständige OMP-Anlagen. Jede bleibt für sich; geteilt wird nur, w
    der Partner 25 s schweigt), und die Quellen des gebuchten Ausgangs leuchten rot wie bei einem eigenen Mischer.
 7. **Material:** Datei in den Ausgangsordner legen, unter **Material → Datei übergeben** an einen Partner geben. Der Partner wählt
    **Holen**: fortsetzbar, mit Prüfsumme, in seinen Eingangsordner. **Zurücknehmen** beendet den Zugriff.
-8. **Alarme:** Partner nicht erreichbar, Strecke gestört und wartende Anfrage lassen sich im Reiter „Alarme“ Empfängern zuordnen.
+8. **Rückton (Mix-minus):** Soll der Partner Ton zurückbekommen (Kommentar, Gast), braucht der Abnehmer einen Workflow mit
+   Tonmischer, dessen Ausgang in der **Schnittstelle** als „über N-1-Bus“ angegeben ist. Den Partnerton (Quelle „partner-…“) auf
+   den herauszunehmenden Kanal legen, dann an der Buchung **Rückton** diesen Ausgang wählen. Die Anlage misst am Mischer: Der
+   Partnerton liegt direkt auf diesem Kanal und auf keinem anderen, und der Bus lässt den Kanal weg. Erst dann wird gesendet.
+   Stimmt das nicht mehr, ist der Rückton nach wenigen Sekunden getrennt (Alarm „Strecke gestört“); das Programm läuft weiter.
+   Ein „sauberer“ Ausgang zählt hier nicht. **Nicht erkennbar:** Umwege, auf denen der Partnerton in anderer Gestalt in den Mix
+   kommt (Lautsprecher ins Mikrofon, ein zweiter Mischer davor). Beim Anbieter erscheint der Rückton als Quelle „partner-…“,
+   die er wie jede andere auf Kommentar-, Regie- oder Gastwege legt.
+9. **Alarme:** Partner nicht erreichbar, Strecke gestört und wartende Anfrage lassen sich im Reiter „Alarme“ Empfängern zuordnen.

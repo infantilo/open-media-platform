@@ -1,4 +1,8 @@
 const de: Record<string, string> = {
+  "fed.return": "Rückton", "fed.return.source": "N-1-Ausgang", "fed.return.none": "kein Rückton",
+  "fed.return.hint": "Zurück geht nur der N-1-Bus des Tonmischers, und erst, wenn der Ton des Partners direkt auf dem herausgenommenen Kanal liegt.",
+  "fed.return.nosources": "Kein Ausgang ist als N-1-Bus angegeben (Workflow-Schnittstelle, „Rückweg“).",
+  "fed.return.state.waiting": "wartet", "fed.return.state.idle": "wartet", "fed.return.state.ready": "bereit", "fed.return.state.running": "läuft", "fed.return.state.fault": "getrennt",
   "fed.tally.on": "auf Sendung", "fed.tally.unknown": "Tally unbekannt",
   "fed.material": "Material", "fed.material.give": "Datei übergeben", "fed.material.withdraw": "Zurücknehmen", "fed.material.fetch": "Holen",
   "fed.material.hint": "Übergeben wird nur aus dem Ausgangsordner. Geholte Dateien landen im Eingangsordner, mit Prüfsumme.",
@@ -34,6 +38,10 @@ const de: Record<string, string> = {
   "fed.bookings.hint": "Zwei Minuten vor Beginn bauen beide Seiten die Strecke auf, fünf Minuten nach dem Ende wird sie abgebaut. Der Empfang erscheint als Quelle „partner-…“.",
 };
 const en: Record<string, string> = {
+  "fed.return": "Return audio", "fed.return.source": "N-1 output", "fed.return.none": "no return audio",
+  "fed.return.hint": "Only the audio mixer's N-1 bus is sent back, and only once the partner's sound sits directly on the excluded channel.",
+  "fed.return.nosources": "No output is declared as an N-1 bus (workflow interface, “return”).",
+  "fed.return.state.waiting": "waiting", "fed.return.state.idle": "waiting", "fed.return.state.ready": "ready", "fed.return.state.running": "running", "fed.return.state.fault": "cut",
   "fed.tally.on": "on air", "fed.tally.unknown": "tally unknown",
   "fed.material": "Material", "fed.material.give": "Hand over a file", "fed.material.withdraw": "Withdraw", "fed.material.fetch": "Fetch",
   "fed.material.hint": "Files are handed over from the outbox only. Fetched files land in the inbox, verified by checksum.",

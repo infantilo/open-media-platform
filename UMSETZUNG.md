@@ -8776,3 +8776,17 @@ Eigene Durchsicht des Partner-Ports: Bandbreitengrenze gilt jetzt je Partner (ei
   SRT auf demselben Rechner; Zeitstempel Bild/Ton zu Beginn ~15 ms auseinander (kein gemessener Lippensynchron-Wert).
   Rechenlast ganzer Node: Sender ~4, Empfänger ~2,7 Kerne (Notebook, 8 Threads, kurzer Lauf).
 - **MCR „Als Vorlage speichern“** von Event zu Vorlage zu neuem Event geprüft.
+
+## Kapitel 178 — Föderation AP10: Rückton mit Mix-minus (31.12.2026)
+
+Entscheidung des Nutzers: Als Rückton gilt **nur** ein N-1-Ausgang des Tonmischers. Die Anlage misst vor dem Senden und danach
+etwa alle 2 s am Mischer (`mixState`): Sender des Empfangs-Workflows liegt direkt auf `commentChannel`, auf keinem anderen
+Kanal, Aux-Bus ist `n1` ohne diesen Kanal (`federation_links.go` `ProveReturn`, `internal/modules/federation/returns.go`).
+Sonst wird die eigene Rückleitung entfernt; der Anbieter baut beim nächsten Abgleich ab. Zusätzliche Enden:
+`return-send` (Abnehmer, `omp-contribution-out` ohne Bild, wartet) und `return-recv` (Anbieter, ruft an), eigene Passphrase.
+Auswahl: `PUT /api/v1/federation/bookings/{partner}/{id}/return`, `GET …/returns/sources`.
+
+**Geprüft:** Test `TestReturnOnlyWithProvenMixMinus`; live Entwicklungsstand (Abnehmer, echter Tonmischer) gegen zweite
+Prüf-Anlage (Anbieter mit nachgebildeten Workflows): ohne Ton auf dem Kanal keine Rückleitung, danach „läuft“, Kopie auf
+Kanal 2 → nach 3,3 s getrennt; Ton-ohne-Bild über SRT mit echten Nodes; Dialog im Browser gesehen. **Offen:** Anbieterseite mit
+echten Workflows und Hörprobe, zwei Rechner. **Grenze:** Umwege (Akustik, vorgeschalteter Mischer) sind nicht erkennbar.

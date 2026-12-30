@@ -36,11 +36,15 @@ func (f federationLinks) Create(ctx context.Context, s federationmod.LinkSpec) (
 	}
 	def := workflows.Definition{Title: s.Name, Category: "federation", Tags: []string{"federation"}, Description: s.Description, Interface: &workflows.Interface{}}
 	role := workflows.Role{Name: federationLinkRole, NodeType: "omp-contribution-in"}
-	if s.Role == federationmod.RoleSender {
+	feed := &workflows.InterfaceFeed{WorkflowID: s.SourceWorkflow, Output: s.SourceOutput}
+	switch s.Role {
+	case federationmod.RoleSender:
 		role.NodeType = "omp-contribution-out"
-		def.Interface.Inputs = []workflows.InterfacePort{{Name: "Programm", Members: ports("Receiver 1", "Receiver 2"),
-			Feed: &workflows.InterfaceFeed{WorkflowID: s.SourceWorkflow, Output: s.SourceOutput}}}
-	} else {
+		def.Interface.Inputs = []workflows.InterfacePort{{Name: "Programm", Members: ports("Receiver 1", "Receiver 2"), Feed: feed}}
+	case federationmod.RoleReturnSend: // nur Ton: „Receiver 2“
+		role.NodeType = "omp-contribution-out"
+		def.Interface.Inputs = []workflows.InterfacePort{{Name: "Rückton", Members: ports("Receiver 2"), Feed: feed}}
+	default:
 		def.Interface.Outputs = []workflows.InterfacePort{{Name: "Programm", Members: ports("Sender 1", "Sender 2")}}
 	}
 	def.Roles = []workflows.Role{role}
@@ -214,4 +218,133 @@ func federationLamps(wf *workflows.Service, nodes interface{ List() []registry.N
 		}
 		last = next
 	}
+}
+
+// ReturnSources: Ausgänge, die als N-1-Bus eines Tonmischers angegeben sind (ein „sauberer“ Ausgang zählt hier nicht).
+func (f federationLinks) ReturnSources(context.Context) ([]federationmod.ReturnSource, error) {
+	all, err := f.wf.List()
+	if err != nil {
+		return nil, err
+	}
+	out := []federationmod.ReturnSource{}
+	for _, w := range all {
+		if w.Definition.Interface == nil {
+			continue
+		}
+		for _, p := range w.Definition.Interface.Outputs {
+			if !isN1(p.Return) {
+				continue
+			}
+			label := p.Label
+			if label == "" {
+				label = p.Name
+			}
+			out = append(out, federationmod.ReturnSource{WorkflowID: w.ID, Output: p.Name, Label: w.Name + " · " + label})
+		}
+	}
+	return out, nil
+}
+
+func isN1(r *workflows.ReturnSpec) bool {
+	return r != nil && !r.Clean && r.MixerRole != "" && r.AuxID != "" && r.CommentChannel != ""
+}
+
+type mixState struct {
+	Channels []struct {
+		ID     string `json:"id"`
+		Source string `json:"source"`
+	} `json:"channels"`
+	AuxBuses []struct {
+		ID      string `json:"id"`
+		Kind    string `json:"kind"`
+		Exclude string `json:"exclude"`
+	} `json:"auxBuses"`
+}
+
+// ProveReturn misst am Mischer: N-1-Bus richtig gestellt, Partnersignal direkt auf dem herausgenommenen Kanal und sonst nirgends.
+func (f federationLinks) ProveReturn(ctx context.Context, src federationmod.SourceRef, programs []string) error {
+	w, err := f.wf.Get(src.WorkflowID)
+	if err != nil || w.Definition.Interface == nil {
+		return errors.New("der Workflow des Rücktons fehlt")
+	}
+	var spec *workflows.ReturnSpec
+	for _, p := range w.Definition.Interface.Outputs {
+		if p.Name == src.Output {
+			spec = p.Return
+		}
+	}
+	if !isN1(spec) {
+		return errors.New("der Ausgang ist kein N-1-Bus")
+	}
+	partner := map[string]bool{}
+	for _, id := range programs {
+		p, err := f.wf.Get(id)
+		if err != nil {
+			continue
+		}
+		instance := p.Runtime[federationLinkRole].InstanceID
+		for _, n := range f.nodes.nodes.List() {
+			if instance != "" && n.InstanceID == instance {
+				for _, s := range n.Senders {
+					partner[s.ID] = true
+				}
+			}
+		}
+	}
+	if len(partner) == 0 {
+		return errors.New("das Partnersignal läuft noch nicht")
+	}
+	base, ok := f.nodes.BaseURL(w.Runtime[spec.MixerRole].InstanceID)
+	if !ok {
+		return errors.New("der Tonmischer läuft nicht")
+	}
+	base = strings.TrimRight(base, "/")
+	read := func() (mixState, error) {
+		var v struct {
+			Value mixState `json:"value"`
+		}
+		b, code, err := f.nodes.Do(ctx, http.MethodGet, base+"/params/mixState", nil)
+		if err == nil && code != http.StatusOK {
+			err = errors.New("Mischer antwortet nicht")
+		}
+		if err == nil {
+			err = json.Unmarshal(b, &v)
+		}
+		return v.Value, err
+	}
+	st, err := read()
+	if err != nil {
+		return errors.New("Zustand des Tonmischers nicht lesbar")
+	}
+	found := false
+	for _, c := range st.Channels {
+		if partner[c.Source] && c.ID != spec.CommentChannel {
+			return errors.New("das Partnersignal liegt auch auf Kanal " + c.ID)
+		}
+		if c.ID == spec.CommentChannel && partner[c.Source] {
+			found = true
+		}
+	}
+	if !found {
+		return errors.New("das Partnersignal liegt noch nicht auf Kanal " + spec.CommentChannel)
+	}
+	excluded := func(st mixState) bool {
+		for _, a := range st.AuxBuses {
+			if a.ID == spec.AuxID {
+				return a.Kind == "n1" && a.Exclude == spec.CommentChannel
+			}
+		}
+		return false
+	}
+	if excluded(st) {
+		return nil
+	}
+	_, code, err := f.nodes.Do(ctx, http.MethodPost, base+"/methods/aux."+spec.AuxID+".setN1", map[string]any{"exclude": spec.CommentChannel})
+	if err != nil || code >= 300 {
+		return errors.New("N-1-Bus " + spec.AuxID + " nicht anlegbar")
+	}
+	if st, err = read(); err != nil || !excluded(st) {
+		return errors.New("N-1-Bus " + spec.AuxID + " ist nicht aktiv")
+	}
+	return nil
 }

@@ -63,6 +63,9 @@ func (p *Peering) Watch(ctx context.Context) {
 			}
 			current[KindLinkFault+"|"+key] = state{KindLinkFault, key, v.Partner, msg}
 		}
+		if v.ReturnState == EndFault {
+			current[KindLinkFault+"|"+key+returnSuffix] = state{KindLinkFault, key, v.Partner, "Rückton zu „" + v.Partner + "“ getrennt. " + v.ReturnError}
+		}
 		if v.Direction == "in" && v.State == StateRequested && now.Before(v.To) {
 			current[KindRequest+"|"+key] = state{KindRequest, key, v.Partner, "„" + v.Partner + "“ fragt eine Buchung an."}
 		}

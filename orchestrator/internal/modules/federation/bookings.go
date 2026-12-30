@@ -171,10 +171,14 @@ type BookingView struct {
 	Overrun   bool      `json:"overrun,omitempty"`
 	Accepted  bool      `json:"accepted,omitempty"`
 	// Tally: "on" | "off" | "unknown" (der Partner schweigt), leer ohne Empfangsende.
-	Tally      string `json:"tally,omitempty"`
-	LinkError  string `json:"linkError,omitempty"` // eigenes Ende der Strecke
-	Reason     string `json:"reason,omitempty"`
-	Conditions string `json:"conditions,omitempty"`
+	Tally string `json:"tally,omitempty"`
+	// Rückton: eigenes Ende. Return ist gewählt (nur Abnehmer), ReturnState/ReturnError der Stand der Leitung.
+	Return      *SourceRef `json:"return,omitempty"`
+	ReturnState string     `json:"returnState,omitempty"`
+	ReturnError string     `json:"returnError,omitempty"`
+	LinkError   string     `json:"linkError,omitempty"` // eigenes Ende der Strecke
+	Reason      string     `json:"reason,omitempty"`
+	Conditions  string     `json:"conditions,omitempty"`
 }
 
 // BookingViews führt beide Seiten zusammen.
@@ -188,6 +192,10 @@ func (s *Store) BookingViews(ctx context.Context, now time.Time) ([]BookingView,
 		return nil, err
 	}
 	own, err := s.links(ctx)
+	if err != nil {
+		return nil, err
+	}
+	returns, err := s.returnChoices(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -220,6 +228,12 @@ func (s *Store) BookingViews(ctx context.Context, now time.Time) ([]BookingView,
 				v.LinkError = l.Error
 			}
 			v.Accepted = d != nil && d.Accepted
+			if l, ok := own[pa.ID+"/"+b.ID+returnSuffix]; ok {
+				v.ReturnState, v.ReturnError = l.State, l.Error
+			}
+			if src, ok := returns[pa.ID+"/"+b.ID]; ok {
+				v.Return = &src
+			}
 			if rx := ends[RoleReceiver]; rx != nil {
 				v.Tally = "off"
 				if rx.OnAir {

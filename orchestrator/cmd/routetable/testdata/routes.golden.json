@@ -1791,6 +1791,14 @@
     "domain": "core"
   },
   {
+    "method": "PUT",
+    "path": "/api/v1/federation/bookings/{partner}/{id}/return",
+    "auth": "feature:FeatBook",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/federation/identity",
     "auth": "feature:FeatView|FeatBook|FeatApprove|FeatAdmin",
@@ -1938,6 +1946,14 @@
     "method": "PUT",
     "path": "/api/v1/federation/partners/{id}/level",
     "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/federation/returns/sources",
+    "auth": "feature:FeatBook",
     "class": "leader",
     "stability": "internal",
     "domain": "core"

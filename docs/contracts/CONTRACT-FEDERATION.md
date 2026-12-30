@@ -74,6 +74,10 @@ Zertifikats und seine Gültigkeit. Zugang nur auf dem Leader; der Partner probie
 | `POST /federation/v1/sync` | aktiver Partner | Dokument ↔ Dokument, alle 10 s und bei Änderungen |
 | `POST /federation/v1/media` | aktiver Partner, zugesagte Buchung | `{bookingId, uri, passphrase}`; die wartende Seite (Abnehmer) nennt sie oder wird gefragt. Nicht Teil des Dokuments |
 
+Rückton: dieselbe `media`-Nachricht trägt zusätzlich `returnUri` und `returnPassphrase` (eigene Passphrase, nur Ton; der Abnehmer
+wartet, der Anbieter ruft an). Fehlen die Felder, baut der Anbieter den Rückton ab. Der Abnehmer nennt sie nur, solange sein
+Mix-minus belegt ist; die Ziel-Prüfung (`OMP_FEDERATION_MEDIA_NETS`) gilt auch hier.
+
 Dokumentfelder `links[].onAir` (Empfänger: Signal auf Sendung) und `material[]` (`id`, `name`, `size`, `sha256`);
 `GET /federation/v1/material/{id}` (mit `Range`) liefert nur dem Partner, dem die Datei übergeben wurde.
 

@@ -175,6 +175,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8752 Kapitel 174 — Föderation AP10 (nur Tally) und AP11 Material (30.12.2026)
 8763 Kapitel 176 — Föderation: Tally-Leuchten beim Anbieter, Grenzen beim Material (31.12.2026)
 8771 Kapitel 177 — Nachprüfungen Föderation und MCR (31.12.2026)
+8780 Kapitel 178 — Föderation AP10: Rückton mit Mix-minus (31.12.2026)
 
 ## ARCHITECTURE.md
 

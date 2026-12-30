@@ -643,8 +643,9 @@ Full walkthroughs and context for every screen above are in
   passphrase per booking is set up before the start and removed afterwards.
 - Alarms, on-air tally back to the providing side, and file handover with
   resume and SHA-256.
-- Checked with two sites on one machine only. No return path with mix-minus,
-  no interface for other vendors' systems, no independent security review.
+- Return audio with mix-minus: only an audio mixer's N-1 bus, sent only while
+  it is measured that the partner's sound is not in it.
+- Checked with two sites on one machine only. No interface for other vendors' systems, no independent security review.
 
 **Swappable functions (slots and providers)**
 

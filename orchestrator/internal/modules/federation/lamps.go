@@ -9,7 +9,10 @@ import (
 )
 
 // SourceRef ist ein angebotener Ausgang.
-type SourceRef struct{ WorkflowID, Output string }
+type SourceRef struct {
+	WorkflowID string `json:"workflowId"`
+	Output     string `json:"output"`
+}
 
 // Lamps schaltet die Tally-Leuchten; `on` ist der vollständige Stand je Geber (fehlende Geber sind aus).
 type Lamps func(ctx context.Context, on map[string][]SourceRef)
