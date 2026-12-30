@@ -8748,3 +8748,14 @@ bis zu 8 Tonspuren (`OMP_CONTRIB_AUDIO_TRACKS`, je ein Empfänger, bei mehreren 
 Gemessen (1080p50, nur Kodierung, Testbild mit Bewegung, Notebook 8 Threads): fast ~1,1 Kerne, balanced ~2,1, high ~2,5.
 Geprüft bei 640x480p25 von `out` zu `in`: 4 Spuren (4 PIDs erkannt), nur Bild, bisheriger Fall. **Offen:** 1080p50 über die ganze
 Strecke, A/V-Lage, Spurzuordnung mit unterscheidbaren Tönen. Die Föderations-Strecke nutzt weiter eine Tonspur. H.265 nicht.
+
+## Kapitel 174 — Föderation AP10 (nur Tally) und AP11 Material (30.12.2026)
+
+**Tally:** Der Empfänger prüft alle 300 ms, ob ein Geber den Leitungs-Node auf Sendung hat, und meldet den Wechsel sofort
+(`LinkEnd.onAir`). Der Anbieter sieht „auf Sendung“; schweigt der Partner 25 s, „unbekannt“. Laufzeit nicht gemessen; die
+Tally-Leuchten beim Anbieter werden nicht geschaltet.
+**Material:** `material.go`, Ausgangsordner `OMP_FEDERATION_OUTBOX`, Eingangsordner `…_INBOX`, Grenze `…_MATERIAL_MBPS` (200).
+`GET /federation/v1/material/{id}` mit Range; fortsetzbar, SHA-256, kein Überschreiben. Abweichung vom Konzept: eigene Ordner
+statt Ablage/`files`; „normale Prüfung“ erhält man, wenn der Eingangsordner ein Ingest-Ordner ist. Nur der Empfänger holt
+(er muss den Anbieter erreichen). Geprüft mit 3 MB; 20 GB nicht.
+**Offen:** Rückweg mit Mix-minus (AP10 Rest), AP12, AP1.

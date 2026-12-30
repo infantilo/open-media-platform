@@ -1,4 +1,12 @@
 const de: Record<string, string> = {
+  "fed.tally.on": "auf Sendung", "fed.tally.unknown": "Tally unbekannt",
+  "fed.material": "Material", "fed.material.give": "Datei übergeben", "fed.material.withdraw": "Zurücknehmen", "fed.material.fetch": "Holen",
+  "fed.material.hint": "Übergeben wird nur aus dem Ausgangsordner. Geholte Dateien landen im Eingangsordner, mit Prüfsumme.",
+  "fed.material.noinbox": "Kein Eingangsordner eingerichtet (OMP_FEDERATION_INBOX): Dateien können nicht geholt werden.",
+  "fed.material.none": "Kein Material.", "fed.material.partner": "Partner", "fed.material.file": "Datei",
+  "fed.material.dir.in": "vom Partner", "fed.material.dir.out": "an den Partner",
+  "fed.material.state.hashing": "Prüfsumme wird gebildet", "fed.material.state.ready": "übergeben", "fed.material.state.offered": "angeboten",
+  "fed.material.state.fetching": "wird geholt", "fed.material.state.done": "geholt", "fed.material.state.failed": "fehlgeschlagen",
   "fed.title": "Föderation", "fed.site": "Diese Anlage", "fed.site.name": "Name für Partner", "fed.site.clock": "Takt", "fed.save": "Speichern",
   "fed.clock.ptp": "PTP", "fed.clock.ntp": "NTP", "fed.clock.free": "frei laufend", "fed.clock.unknown": "unbekannt",
   "fed.fp": "Fingerabdruck", "fed.off": "Der Partner-Zugang ist aus. Für Kopplungen OMP_FEDERATION_LISTEN und OMP_FEDERATION_URLS setzen (docs/betrieb/ABSICHERN.md).",
@@ -26,6 +34,14 @@ const de: Record<string, string> = {
   "fed.bookings.hint": "Zwei Minuten vor Beginn bauen beide Seiten die Strecke auf, fünf Minuten nach dem Ende wird sie abgebaut. Der Empfang erscheint als Quelle „partner-…“.",
 };
 const en: Record<string, string> = {
+  "fed.tally.on": "on air", "fed.tally.unknown": "tally unknown",
+  "fed.material": "Material", "fed.material.give": "Hand over a file", "fed.material.withdraw": "Withdraw", "fed.material.fetch": "Fetch",
+  "fed.material.hint": "Files are handed over from the outbox only. Fetched files land in the inbox, verified by checksum.",
+  "fed.material.noinbox": "No inbox configured (OMP_FEDERATION_INBOX): files cannot be fetched.",
+  "fed.material.none": "No material.", "fed.material.partner": "Partner", "fed.material.file": "File",
+  "fed.material.dir.in": "from partner", "fed.material.dir.out": "to partner",
+  "fed.material.state.hashing": "computing checksum", "fed.material.state.ready": "handed over", "fed.material.state.offered": "offered",
+  "fed.material.state.fetching": "fetching", "fed.material.state.done": "fetched", "fed.material.state.failed": "failed",
   "fed.title": "Federation", "fed.site": "This site", "fed.site.name": "Name shown to partners", "fed.site.clock": "Clock", "fed.save": "Save",
   "fed.clock.ptp": "PTP", "fed.clock.ntp": "NTP", "fed.clock.free": "free running", "fed.clock.unknown": "unknown",
   "fed.fp": "Fingerprint", "fed.off": "The partner port is off. Set OMP_FEDERATION_LISTEN and OMP_FEDERATION_URLS to pair (docs/betrieb/ABSICHERN.md).",

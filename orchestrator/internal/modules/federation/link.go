@@ -102,10 +102,11 @@ type link struct {
 	PartnerID, BookingID, Role, WorkflowID, URI, State, Error string
 	Ends                                                      time.Time
 	MaxBitrate                                                int
+	OnAir                                                     bool
 }
 
 func (s *Store) links(ctx context.Context) (map[string]link, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT partner_id, booking_id, role, workflow_id, uri, state, error, ends, max_bitrate_kbps FROM federation_links`)
+	rows, err := s.db.QueryContext(ctx, `SELECT partner_id, booking_id, role, workflow_id, uri, state, error, ends, max_bitrate_kbps, on_air FROM federation_links`)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +114,7 @@ func (s *Store) links(ctx context.Context) (map[string]link, error) {
 	out := map[string]link{}
 	for rows.Next() {
 		var l link
-		if err := rows.Scan(&l.PartnerID, &l.BookingID, &l.Role, &l.WorkflowID, &l.URI, &l.State, &l.Error, &l.Ends, &l.MaxBitrate); err != nil {
+		if err := rows.Scan(&l.PartnerID, &l.BookingID, &l.Role, &l.WorkflowID, &l.URI, &l.State, &l.Error, &l.Ends, &l.MaxBitrate, &l.OnAir); err != nil {
 			return nil, err
 		}
 		out[l.PartnerID+"/"+l.BookingID] = l
@@ -130,8 +131,8 @@ func (s *Store) putLink(ctx context.Context, l link) error {
 
 func (s *Store) link(ctx context.Context, partnerID, bookingID string) (link, error) {
 	l := link{PartnerID: partnerID, BookingID: bookingID}
-	err := s.db.QueryRowContext(ctx, `SELECT role, workflow_id, uri, state, error, ends, max_bitrate_kbps FROM federation_links WHERE partner_id=$1 AND booking_id=$2`, partnerID, bookingID).
-		Scan(&l.Role, &l.WorkflowID, &l.URI, &l.State, &l.Error, &l.Ends, &l.MaxBitrate)
+	err := s.db.QueryRowContext(ctx, `SELECT role, workflow_id, uri, state, error, ends, max_bitrate_kbps, on_air FROM federation_links WHERE partner_id=$1 AND booking_id=$2`, partnerID, bookingID).
+		Scan(&l.Role, &l.WorkflowID, &l.URI, &l.State, &l.Error, &l.Ends, &l.MaxBitrate, &l.OnAir)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNotFound
 	}
@@ -461,8 +462,31 @@ func (p *Peering) linkEnds(ctx context.Context, partnerID string) ([]LinkEnd, er
 	var out []LinkEnd
 	for _, k := range sortedKeys(all) {
 		if l := all[k]; l.PartnerID == partnerID {
-			out = append(out, LinkEnd{BookingID: l.BookingID, Role: l.Role, State: l.State})
+			out = append(out, LinkEnd{BookingID: l.BookingID, Role: l.Role, State: l.State, OnAir: l.OnAir})
 		}
 	}
 	return out, nil
+}
+
+// CheckTally übernimmt, ob empfangene Signale hier auf Sendung sind (AP10); true = etwas hat sich geändert.
+func (p *Peering) CheckTally(ctx context.Context) bool {
+	if p.onAir == nil {
+		return false
+	}
+	all, err := p.st.links(ctx)
+	if err != nil {
+		return false
+	}
+	changed := false
+	for _, l := range all {
+		if l.Role != RoleReceiver || l.WorkflowID == "" {
+			continue
+		}
+		if on := p.onAir(ctx, l.WorkflowID); on != l.OnAir {
+			if _, err := p.st.db.ExecContext(ctx, `UPDATE federation_links SET on_air=$3 WHERE partner_id=$1 AND booking_id=$2`, l.PartnerID, l.BookingID, on); err == nil {
+				changed = true
+			}
+		}
+	}
+	return changed
 }

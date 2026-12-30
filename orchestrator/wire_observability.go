@@ -245,6 +245,10 @@ func (a *app) startObservability() {
 	// Leitungsprobe: gesperrt, solange ein beteiligter Node auf Sendung ist oder der Tally-Stand noch unbekannt ist.
 	tallyBoard := mcrmod.NewTallyBoard()
 	go tallyBoard.Watch(ctx, hub)
+	// Föderation AP10: ist ein Node eines Empfangs-Workflows auf Sendung?
+	if a.federationMod != nil {
+		a.federationMod.SetOnAir(federationOnAir(a.workflowSvc, store, tallyBoard))
+	}
 	lineTester := &linetest.Tester{
 		Platform: probePlatform{launcher: launcherSvc, graph: graphSvc, metrics: hostMetricsTracker},
 		OnAir: func(ids []string) bool {

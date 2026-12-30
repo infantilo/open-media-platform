@@ -101,6 +101,7 @@ type LinkEnd struct {
 	LossPercent float64 `json:"lossPercent,omitempty"`
 	RTTMs       float64 `json:"rttMs,omitempty"`
 	LatencyMs   float64 `json:"latencyMs,omitempty"`
+	OnAir       bool    `json:"onAir,omitempty"` // nur Empfänger: das Signal ist dort auf Sendung (AP10)
 	Extra       Extra   `json:"-"`
 }
 
@@ -114,6 +115,7 @@ type Document struct {
 	Bookings  []Booking  `json:"bookings,omitempty"`
 	Decisions []Decision `json:"decisions,omitempty"`
 	Links     []LinkEnd  `json:"links,omitempty"`
+	Material  []Material `json:"material,omitempty"`
 	Extra     Extra      `json:"-"`
 }
 

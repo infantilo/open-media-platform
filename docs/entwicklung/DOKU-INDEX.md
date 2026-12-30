@@ -172,6 +172,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8729 Kapitel 171 — Föderation AP6: Passphrasen für Nodes auf anderen Hosts (30.12.2026)
 8736 Kapitel 172 — Föderation AP9: Alarme (30.12.2026)
 8742 Kapitel 173 — Föderation AP3: Leitungsausgang für Programmaustausch (30.12.2026)
+8752 Kapitel 174 — Föderation AP10 (nur Tally) und AP11 Material (30.12.2026)
 
 ## ARCHITECTURE.md
 

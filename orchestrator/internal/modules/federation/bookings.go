@@ -158,21 +158,23 @@ func checkAccept(ctx context.Context, tx *sql.Tx, pa Partner, b Booking, now tim
 
 // BookingView ist eine Buchung mit berechnetem Zustand.
 type BookingView struct {
-	ID         string    `json:"id"`
-	PartnerID  string    `json:"partnerId"`
-	Partner    string    `json:"partner"`
-	Direction  string    `json:"direction"` // out = wir buchen | in = der Partner bucht bei uns
-	Offers     []string  `json:"offers"`    // Anzeigenamen
-	From       time.Time `json:"from"`
-	To         time.Time `json:"to"`
-	Purpose    string    `json:"purpose,omitempty"`
-	State      State     `json:"state"`
-	Diverged   bool      `json:"diverged,omitempty"`
-	Overrun    bool      `json:"overrun,omitempty"`
-	Accepted   bool      `json:"accepted,omitempty"`
-	LinkError  string    `json:"linkError,omitempty"` // eigenes Ende der Strecke
-	Reason     string    `json:"reason,omitempty"`
-	Conditions string    `json:"conditions,omitempty"`
+	ID        string    `json:"id"`
+	PartnerID string    `json:"partnerId"`
+	Partner   string    `json:"partner"`
+	Direction string    `json:"direction"` // out = wir buchen | in = der Partner bucht bei uns
+	Offers    []string  `json:"offers"`    // Anzeigenamen
+	From      time.Time `json:"from"`
+	To        time.Time `json:"to"`
+	Purpose   string    `json:"purpose,omitempty"`
+	State     State     `json:"state"`
+	Diverged  bool      `json:"diverged,omitempty"`
+	Overrun   bool      `json:"overrun,omitempty"`
+	Accepted  bool      `json:"accepted,omitempty"`
+	// Tally: "on" | "off" | "unknown" (der Partner schweigt), leer ohne Empfangsende.
+	Tally      string `json:"tally,omitempty"`
+	LinkError  string `json:"linkError,omitempty"` // eigenes Ende der Strecke
+	Reason     string `json:"reason,omitempty"`
+	Conditions string `json:"conditions,omitempty"`
 }
 
 // BookingViews führt beide Seiten zusammen.
@@ -214,10 +216,20 @@ func (s *Store) BookingViews(ctx context.Context, now time.Time) ([]BookingView,
 				}
 			}
 			if l, ok := own[pa.ID+"/"+b.ID]; ok {
-				ends[l.Role] = &LinkEnd{BookingID: b.ID, Role: l.Role, State: l.State}
+				ends[l.Role] = &LinkEnd{BookingID: b.ID, Role: l.Role, State: l.State, OnAir: l.OnAir}
 				v.LinkError = l.Error
 			}
 			v.Accepted = d != nil && d.Accepted
+			if rx := ends[RoleReceiver]; rx != nil {
+				v.Tally = "off"
+				if rx.OnAir {
+					v.Tally = "on"
+				}
+				// Das eigene Ende ist immer aktuell; das fremde nur, solange der Partner sich meldet.
+				if l, mine := own[pa.ID+"/"+b.ID]; (!mine || l.Role != RoleReceiver) && (pa.LastContact == nil || now.Sub(*pa.LastContact) > tallyStale) {
+					v.Tally = "unknown"
+				}
+			}
 			r := Compute(b, d, ends[RoleSender], ends[RoleReceiver], now)
 			v.State, v.Diverged, v.Overrun = r.State, r.Diverged, r.Overrun
 			if d != nil {

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -125,6 +126,15 @@ func (p *Peering) document(ctx context.Context, pa Partner) (Document, error) {
 		if d.Bookings, d.Decisions, err = p.ownEntries(ctx, pa.ID); err != nil {
 			return Document{}, err
 		}
+		handed, err := p.st.handed(ctx, pa.ID)
+		if err != nil {
+			return Document{}, err
+		}
+		for _, m := range handed {
+			if m.SHA256 != "" {
+				d.Material = append(d.Material, m)
+			}
+		}
 		if d.Links, err = p.linkEnds(ctx, pa.ID); err != nil {
 			return Document{}, err
 		}
@@ -234,6 +244,12 @@ func sanitize(d *Document) {
 		x := &d.Decisions[i]
 		x.BookingID, x.Reason, x.Conditions, x.Extra = cleanText(x.BookingID, 64), cleanText(x.Reason, 300), cleanText(x.Conditions, 300), nil
 	}
+	if len(d.Material) > maxMaterial {
+		d.Material = d.Material[:maxMaterial]
+	}
+	d.Material = slices.DeleteFunc(d.Material, func(m Material) bool {
+		return !plainName(m.Name) || len(m.SHA256) != 64 || m.Size < 0 || m.ID == "" || cleanText(m.ID, 64) != m.ID || strings.ContainsAny(m.ID, "/?#%")
+	})
 	if len(d.Links) > 500 {
 		d.Links = d.Links[:500]
 	}

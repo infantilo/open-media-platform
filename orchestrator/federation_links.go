@@ -9,6 +9,8 @@ import (
 	"time"
 
 	federationmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/federation"
+	mcrmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/mcr"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
 
@@ -119,5 +121,22 @@ func federationRoleEnv(m *federationmod.Module) func(workflows.Definition, workf
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		return m.LinkEnv(ctx, ref)
+	}
+}
+
+// federationOnAir: hat ein Geber einen Node des Workflows auf Sendung?
+func federationOnAir(wf *workflows.Service, nodes interface{ List() []registry.NodeView }, tally *mcrmod.TallyBoard) func(context.Context, string) bool {
+	return func(_ context.Context, workflowID string) bool {
+		w, err := wf.Get(workflowID)
+		if err != nil {
+			return false
+		}
+		instance := w.Runtime[federationLinkRole].InstanceID
+		for _, n := range nodes.List() {
+			if instance != "" && n.InstanceID == instance && len(tally.Givers(n.ID)) > 0 {
+				return true
+			}
+		}
+		return false
 	}
 }

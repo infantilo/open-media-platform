@@ -1,9 +1,12 @@
 package federation
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -27,7 +30,7 @@ type site struct {
 func newSite(t *testing.T, db *sql.DB, dir string) site {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3 + schemaV4 + schemaV5); err != nil {
+	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3 + schemaV4 + schemaV5 + schemaV6); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -546,5 +549,95 @@ func TestAlarmsOnceAndRecovered(t *testing.T) {
 	b.p.Watch(ctx)
 	if len(got) != 2 || got[1] != KindRecovered {
 		t.Fatalf("Entwarnung erwartet: %v", got)
+	}
+}
+
+func TestMaterialHandoverResumeAndTally(t *testing.T) {
+	ctx := context.Background()
+	a := newSite(t, schemaDB(t, "site_mat_a"), t.TempDir())
+	b := newSite(t, schemaDB(t, "site_mat_b"), t.TempDir())
+	code, _, _ := a.p.Invite(ctx, "admin")
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := a.p.st.Partners(ctx)
+	onA := list[0]
+	_ = a.p.st.Confirm(ctx, onA.ID, b.p.fp)
+	_ = b.p.st.Confirm(ctx, onB.ID, a.p.fp)
+	outbox, inbox := t.TempDir(), t.TempDir()
+	a.p.material = MaterialConfig{Outbox: outbox, MBps: 1000}
+	b.p.material = MaterialConfig{Inbox: inbox, MBps: 1000}
+	data := bytes.Repeat([]byte("0123456789abcdef"), 200_000) // 3,2 MB
+	if err := os.WriteFile(filepath.Join(outbox, "beitrag.mxf"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(t.TempDir(), "geheim")
+	_ = os.WriteFile(secret, []byte("x"), 0o600)
+	_ = os.Symlink(secret, filepath.Join(outbox, "verweis"))
+	b.p.Contact(ctx)
+	a.p.Contact(ctx)
+	b.p.Contact(ctx)
+	for _, bad := range []string{"verweis", "../geheim", ".versteckt", "fehlt"} {
+		if _, err := a.p.HandOver(ctx, onA.ID, bad); err == nil {
+			t.Errorf("%q übergeben", bad)
+		}
+	}
+	m, err := a.p.HandOver(ctx, onA.ID, "beitrag.mxf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait := func(what string, ok func() bool) {
+		t.Helper()
+		for range 200 {
+			if ok() {
+				return
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		t.Fatal("Zeitüberschreitung: " + what)
+	}
+	wait("Prüfsumme", func() bool { h, _ := a.p.st.handed(ctx, onA.ID); return len(h) == 1 && h[0].SHA256 != "" })
+	b.p.Contact(ctx)
+	// Ein abgebrochener Abruf: die erste Hälfte liegt schon da und wird fortgesetzt.
+	if err := os.WriteFile(b.p.partFile(onB.ID, m.ID), data[:len(data)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(inbox, "beitrag.mxf"), []byte("schon da"), 0o600)
+	if err := b.p.Fetch(ctx, onB.ID, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.p.ResumeFetches(ctx)
+	wait("Abruf", func() bool {
+		got, err := os.ReadFile(filepath.Join(inbox, "beitrag-1.mxf"))
+		return err == nil && bytes.Equal(got, data)
+	})
+	if old, _ := os.ReadFile(filepath.Join(inbox, "beitrag.mxf")); string(old) != "schon da" {
+		t.Fatal("vorhandene Datei überschrieben")
+	}
+	// Zurückgenommen: nicht mehr abrufbar.
+	if err := a.p.Withdraw(ctx, onA.ID, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	pa, _ := b.p.st.Partner(ctx, onB.ID)
+	if err := b.p.download(ctx, pa, Material{ID: m.ID, Size: 10}, 0, io.Discard); !errors.Is(err, errGone) {
+		t.Fatalf("nach Rücknahme: %v", err)
+	}
+
+	// Tally: der Wechsel am Empfänger wird erkannt und steht im Dokument.
+	on := false
+	b.p.onAir = func(context.Context, string) bool { return on }
+	if err := b.p.st.putLink(ctx, link{PartnerID: onB.ID, BookingID: "x", Role: RoleReceiver, WorkflowID: "w", URI: "srt://10.0.0.1:9000", State: EndRunning, Ends: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if b.p.CheckTally(ctx) {
+		t.Fatal("Wechsel ohne Änderung")
+	}
+	on = true
+	if !b.p.CheckTally(ctx) {
+		t.Fatal("Wechsel nicht erkannt")
+	}
+	if ends, _ := b.p.linkEnds(ctx, onB.ID); len(ends) != 1 || !ends[0].OnAir {
+		t.Fatalf("Ende: %+v", ends)
 	}
 }

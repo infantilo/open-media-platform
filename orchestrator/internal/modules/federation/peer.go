@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
@@ -25,6 +26,8 @@ import (
 // deshalb die Adressen aller Rechner (oder die gemeinsame Adresse) und probiert sie durch.
 
 const (
+	tallyTick   = 300 * time.Millisecond
+	tallyStale  = 25 * time.Second
 	codePrefix  = "omp-fed1."
 	maxBody     = 64 << 10
 	maxDoc      = 256 << 10 // Zustandsdokument
@@ -92,13 +95,16 @@ type Peering struct {
 	next string
 	now  func() time.Time
 	// outputs löst die angebotenen Workflow-Ausgänge auf (nil = keine Angebote).
-	outputs Outputs
-	audit   module.DomainAudit
-	wf      Links // nil = keine Strecken
-	alert   Alerter
-	raised  map[string]string // gemeldete Störungen (nur die Run-Schleife)
-	links   LinkConfig
-	kick    chan struct{}
+	outputs  Outputs
+	audit    module.DomainAudit
+	wf       Links // nil = keine Strecken
+	alert    Alerter
+	raised   map[string]string // gemeldete Störungen (nur die Run-Schleife)
+	onAir    func(ctx context.Context, workflowID string) bool
+	material MaterialConfig
+	fetching sync.Map
+	links    LinkConfig
+	kick     chan struct{}
 }
 
 // NewPeering lädt (oder erzeugt) das Zertifikat.
@@ -327,6 +333,19 @@ func (p *Peering) Handler() http.Handler {
 		}
 		reply(w, http.StatusOK, out)
 	})
+	mux.HandleFunc("GET /federation/v1/material/{id}", func(w http.ResponseWriter, r *http.Request) {
+		fp, err := peerFingerprint(r.TLS.PeerCertificates, p.now())
+		if err != nil {
+			deny(w)
+			return
+		}
+		pa, err := p.st.ByFingerprint(r.Context(), fp)
+		if err != nil || !pa.Active() {
+			deny(w)
+			return
+		}
+		p.serveMaterial(w, r, pa)
+	})
 	mux.HandleFunc("POST /federation/v1/media", func(w http.ResponseWriter, r *http.Request) {
 		fp, err := peerFingerprint(r.TLS.PeerCertificates, p.now())
 		if err != nil {
@@ -381,15 +400,28 @@ func (p *Peering) Run(ctx context.Context) error {
 	slog.Info("federation: Partner-Port offen", "listen", p.cfg.Listen, "fingerprint", p.fp)
 	t := time.NewTicker(contactTick)
 	defer t.Stop()
+	tally := time.NewTicker(tallyTick)
+	defer tally.Stop()
 	for {
 		p.Contact(ctx)
 		p.Reconcile(ctx)
 		p.Watch(ctx)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		case <-p.kick:
+		p.ResumeFetches(ctx)
+	wait:
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-t.C:
+				break wait
+			case <-p.kick:
+				break wait
+			case <-tally.C:
+				// Ein Tally-Wechsel geht sofort hinaus, nicht erst mit der nächsten Runde.
+				if p.CheckTally(ctx) {
+					break wait
+				}
+			}
 		}
 	}
 }

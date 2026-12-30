@@ -40,6 +40,7 @@ omp-federation-view { display:block; height:100%; overflow:auto; color:var(--omp
 .fed-state { border:1px solid var(--omp-border); padding:1px 8px; font-size:var(--omp-font-size-sm); }
 .fed-state[data-s="active"] { border-color:var(--omp-preset); }
 .fed-state[data-s="stale"], .fed-state[data-s="mine"] { border-color:var(--omp-cue); }
+.fed-onair { border-color:var(--omp-onair, #e5484d); margin-left:6px; }
 .fed-partner { border-top:1px solid var(--omp-border); padding-top:10px; display:grid; gap:8px; }
 .fed table { width:100%; border-collapse:collapse; font-size:var(--omp-font-size-sm); }
 .fed td, .fed th { border-bottom:1px solid var(--omp-border); padding:5px 8px; text-align:left; }
@@ -87,7 +88,7 @@ class FederationView extends HTMLElement {
   #timer = 0;
   #admin = false;
   #may = { book: false, approve: false };
-  #data: { identity?: Obj; partners: Partner[]; listening: boolean; fingerprint?: string; error?: string; offers: Obj[]; bookings: Obj[] } = { partners: [], listening: false, offers: [], bookings: [] };
+  #data: { identity?: Obj; partners: Partner[]; listening: boolean; fingerprint?: string; error?: string; offers: Obj[]; bookings: Obj[]; material: { items: Obj[]; outbox: Obj[]; inbox: boolean } } = { partners: [], listening: false, offers: [], bookings: [], material: { items: [], outbox: [], inbox: false } };
   #sig = "";
 
   connectedCallback() {
@@ -107,12 +108,12 @@ class FederationView extends HTMLElement {
   }
 
   async #load() {
-    const [identity, partners, offers, bookings] = await Promise.all([api("GET", "/identity"), api("GET", "/partners"), api("GET", "/offers"), api("GET", "/bookings")]);
-    if (!identity.ok || !partners.ok || !offers.ok || !bookings.ok) return;
-    this.#data = { identity: identity.data, ...partners.data, offers: offers.data, bookings: bookings.data };
+    const [identity, partners, offers, bookings, material] = await Promise.all([api("GET", "/identity"), api("GET", "/partners"), api("GET", "/offers"), api("GET", "/bookings"), api("GET", "/material")]);
+    if (!identity.ok || !partners.ok || !offers.ok || !bookings.ok || !material.ok) return;
+    this.#data = { identity: identity.data, ...partners.data, offers: offers.data, bookings: bookings.data, material: material.data };
     // Nur bei Änderungen neu zeichnen; wer gerade tippt, wird nicht unterbrochen.
     const now = Date.now();
-    const sig = JSON.stringify([this.#data.identity, this.#data.offers, this.#data.bookings, this.#data.listening, this.#data.partners.map((p) => ({ ...p, lastContact: null, syncedAt: null, s: partnerState(p, now) }))]);
+    const sig = JSON.stringify([this.#data.identity, this.#data.offers, this.#data.bookings, this.#data.material, this.#data.listening, this.#data.partners.map((p) => ({ ...p, lastContact: null, syncedAt: null, s: partnerState(p, now) }))]);
     if (sig === this.#sig || this.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement!.tagName)) return;
     this.#sig = sig;
     this.#paint();
@@ -147,7 +148,7 @@ class FederationView extends HTMLElement {
           }));
         }
         return h("tr", {}, h("td", {}, b.partner), h("td", {}, t(`fed.dir.${b.direction}`)), h("td", {}, b.offers.join(", ")), h("td", {}, `${when(b.from)} – ${when(b.to)}`),
-          h("td", {}, b.purpose ?? ""), h("td", {}, h("span", { class: "fed-state" }, t(`fed.bs.${b.state}`)), b.reason ? ` ${b.reason}` : "", b.linkError ? h("div", { class: "fed-hint" }, b.linkError) : null), h("td", {}, ...actions));
+          h("td", {}, b.purpose ?? ""), h("td", {}, h("span", { class: "fed-state" }, t(`fed.bs.${b.state}`)), b.tally === "on" ? h("span", { class: "fed-state fed-onair" }, t("fed.tally.on")) : b.tally === "unknown" ? h("span", { class: "fed-hint" }, ` ${t("fed.tally.unknown")}`) : null, b.reason ? ` ${b.reason}` : "", b.linkError ? h("div", { class: "fed-hint" }, b.linkError) : null), h("td", {}, ...actions));
       })) : h("div", { class: "fed-hint" }, t("fed.bookings.none")));
   }
 
@@ -183,7 +184,7 @@ class FederationView extends HTMLElement {
   }
 
   #paint() {
-    this.replaceChildren(h("div", { class: "fed" }, this.#site(), this.#partners(), this.#bookings(), this.#offers()));
+    this.replaceChildren(h("div", { class: "fed" }, this.#site(), this.#partners(), this.#bookings(), this.#offers(), this.#material()));
   }
 
   #site() {
@@ -239,6 +240,33 @@ class FederationView extends HTMLElement {
         h("td", {}, this.#button(t("fed.offer.edit.btn"), () => void this.#offer(o)), " ", this.#button(t("fed.offer.delete"), async () => {
           if (await confirmDialog(t("fed.offer.delete.q", { name: o.name }), { confirmLabel: t("fed.offer.delete") })) await this.#act("DELETE", `/offers/${o.id}`);
         }))))) : h("div", { class: "fed-hint" }, t("fed.offers.none")));
+  }
+
+  #material() {
+    const m = this.#data.material;
+    const size = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`);
+    const partners = this.#data.partners.filter((p) => !p.revokedAt && p.localConfirmed && p.remoteConfirmed);
+    return h("section", { class: "fed-box" },
+      h("div", { class: "fed-row" }, h("h2", { class: "grow" }, t("fed.material")),
+        this.#may.approve && partners.length && m.outbox.length ? this.#allowed(t("fed.material.give"), () => this.#give(partners)) : null),
+      h("div", { class: "fed-hint" }, t(m.inbox ? "fed.material.hint" : "fed.material.noinbox")),
+      m.items.length ? h("table", {}, ...m.items.map((i) => {
+        const actions: Child[] = [];
+        if (i.direction === "out" && this.#may.approve) actions.push(this.#allowed(t("fed.material.withdraw"), () => void this.#act("DELETE", `/material/${i.partnerId}/${i.id}`)));
+        if (i.direction === "in" && this.#may.book && m.inbox && i.state !== "done" && i.state !== "fetching") {
+          actions.push(this.#allowed(t("fed.material.fetch"), () => void this.#act("POST", `/material/${i.partnerId}/${i.id}/fetch`)));
+        }
+        const part = i.state === "fetching" && i.size ? ` ${Math.floor((100 * (i.done ?? 0)) / i.size)} %` : "";
+        return h("tr", {}, h("td", {}, i.partner), h("td", {}, t(`fed.material.dir.${i.direction}`)), h("td", {}, i.name), h("td", {}, size(i.size)),
+          h("td", {}, h("span", { class: "fed-state" }, t(`fed.material.state.${i.state}`)), part, i.error ? h("div", { class: "fed-hint" }, i.error) : null), h("td", {}, ...actions));
+      })) : h("div", { class: "fed-hint" }, t("fed.material.none")));
+  }
+
+  #give(partners: Partner[]) {
+    const partner = h("select", {}, ...partners.map((p) => h("option", { value: p.id }, p.name))) as HTMLSelectElement;
+    const file = h("select", {}, ...this.#data.material.outbox.map((f) => h("option", { value: f.name }, f.name))) as HTMLSelectElement;
+    dialog(t("fed.material.give"), [field(t("fed.material.partner"), partner), field(t("fed.material.file"), file)],
+      () => this.#act("POST", "/material", { partnerId: partner.value, name: file.value }));
   }
 
   async #invite() {

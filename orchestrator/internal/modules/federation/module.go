@@ -29,6 +29,21 @@ type Module struct {
 	outputs Outputs
 	links   Links
 	alerter Alerter
+	onAir   func(context.Context, string) bool
+}
+
+// SetOnAir reicht den Tally-Stand herein: ist ein Signal dieses Workflows auf Sendung?
+func (m *Module) SetOnAir(f func(ctx context.Context, workflowID string) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onAir = f
+}
+
+func (m *Module) workflowOnAir(ctx context.Context, id string) bool {
+	m.mu.Lock()
+	f := m.onAir
+	m.mu.Unlock()
+	return f != nil && f(ctx, id)
 }
 
 // SetAlerter reicht den Alarmweg herein; vor dem Mounten aufzurufen.
@@ -74,6 +89,7 @@ func (m *Module) peering(ctx context.Context, d module.Deps) (*Peering, error) {
 		return nil, err
 	}
 	p.outputs, p.audit, p.wf, p.links, p.alert = m.outputs, d.Audit, m.links, LinkConfigFromEnv(), m.alerter
+	p.onAir, p.material = m.workflowOnAir, MaterialConfigFromEnv()
 	m.peer = p
 	return p, nil
 }
@@ -100,7 +116,7 @@ func (*Module) Name() string { return "federation" }
 func (*Module) DefaultOff() bool { return true }
 
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}, {Version: 3, Name: "federation_sync", SQL: schemaV3}, {Version: 4, Name: "federation_bookings", SQL: schemaV4}, {Version: 5, Name: "federation_links", SQL: schemaV5}}
+	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}, {Version: 3, Name: "federation_sync", SQL: schemaV3}, {Version: 4, Name: "federation_bookings", SQL: schemaV4}, {Version: 5, Name: "federation_links", SQL: schemaV5}, {Version: 6, Name: "federation_material", SQL: schemaV6}}
 }
 
 func (*Module) Features() []module.FeatureDef {
@@ -134,6 +150,10 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("POST /api/v1/federation/offers", module.Feature(FeatAdmin), a.saveOffer)
 	r.Handle("PUT /api/v1/federation/offers/{id}", module.Feature(FeatAdmin), a.saveOffer)
 	r.Handle("DELETE /api/v1/federation/offers/{id}", module.Feature(FeatAdmin), a.deleteOffer)
+	r.Handle("GET /api/v1/federation/material", module.Feature(FeatView, FeatBook, FeatApprove, FeatAdmin), a.material)
+	r.Handle("POST /api/v1/federation/material", module.Feature(FeatApprove), a.handOver)
+	r.Handle("DELETE /api/v1/federation/material/{partner}/{id}", module.Feature(FeatApprove), a.withdraw)
+	r.Handle("POST /api/v1/federation/material/{partner}/{id}/fetch", module.Feature(FeatBook), a.fetchMaterial)
 	r.Handle("GET /api/v1/federation/bookings", module.Feature(FeatView, FeatBook, FeatApprove, FeatAdmin), a.bookings)
 	r.Handle("POST /api/v1/federation/bookings", module.Feature(FeatBook), a.book)
 	r.Handle("DELETE /api/v1/federation/bookings/{partner}/{id}", module.Feature(FeatBook), a.cancel)

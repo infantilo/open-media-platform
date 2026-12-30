@@ -97,3 +97,13 @@ Läuft ein Leitungs-Node auf einem anderen Host, reist die Passphrase im Start-K
 Kommando-Schlüssel des Hosts (AES-256-GCM, gebunden an die Instanz). Der Host-Agent legt sie als 0600-Datei ab
 (`OMP_HOST_AGENT_SECRETS_DIR`, Vorgabe `secrets/` neben seiner State-Datei) und löscht sie beim Stoppen. Das gilt für die
 Verzeichnisse der Föderation und des MCR (`OMP_MCR_SECRETS_DIR`); Host-Agent und Orchestrator müssen dafür aktuell sein.
+
+**Material** (Dateiübergabe):
+
+| Variable | Inhalt |
+|---|---|
+| `OMP_FEDERATION_OUTBOX` | Nur Dateien, die direkt in diesem Ordner liegen, können übergeben werden |
+| `OMP_FEDERATION_INBOX` | Hierhin holt diese Anlage (z. B. ein Eingangsordner des Ingest) |
+| `OMP_FEDERATION_MATERIAL_MBPS` | Grenze beim Ausliefern in Mbit/s (Vorgabe 200) |
+
+Bei mehreren Orchestrator-Rechnern müssen beide Ordner auf allen dieselben sein (gemeinsamer Speicher).
