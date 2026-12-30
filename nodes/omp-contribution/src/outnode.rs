@@ -1,35 +1,26 @@
 //! Node-Rahmen der Rückleitung (UMSETZUNG 106.11): IS-05-Empfänger für Ton und Bild, Parameter `contrib.*`.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use omp_node_sdk::connection::{ReceiverConnection, ReceiverControl, ReceiverResource, bulk_cors_methods, bulk_discovery, bulk_patch, list_ids, root_discovery};
 use omp_node_sdk::is04::{RegistryClient, TRANSPORT_MXL};
 use omp_node_sdk::{Descriptor, InvokeError, NodeConfig, ParamSpec, ParamStore, ParamType, Range, RawResponse, ReceiverSpec, SetError};
 use serde_json::Value;
 
-use crate::config::{SrtMode, parse_pids, redact, validate_line_uri};
+use crate::config::{MAX_TRACKS, Quality, SrtMode, parse_pids, redact, validate_line_uri};
 use crate::out::{OutConfig, OutSettings, OutShared, run};
 
 #[derive(Clone, Copy)]
 enum Kind {
     Video,
-    Audio,
+    Audio(usize),
 }
 
 struct OutControl {
     registry: RegistryClient,
     shared: OutShared,
     kind: Kind,
-}
-
-impl OutControl {
-    fn slot(&self) -> &Arc<Mutex<String>> {
-        match self.kind {
-            Kind::Video => &self.shared.video_flow,
-            Kind::Audio => &self.shared.audio_flow,
-        }
-    }
 }
 
 impl ReceiverControl for OutControl {
@@ -44,7 +35,10 @@ impl ReceiverControl for OutControl {
             },
             _ => String::new(),
         };
-        *self.slot().lock().expect("lock poisoned") = new;
+        match self.kind {
+            Kind::Video => *self.shared.video_flow.lock().expect("lock poisoned") = new,
+            Kind::Audio(i) => self.shared.audio_flows.lock().expect("lock poisoned")[i] = new,
+        }
         self.shared.reconfigure.store(true, Ordering::Relaxed);
     }
 }
@@ -52,7 +46,13 @@ impl ReceiverControl for OutControl {
 struct OutStore {
     shared: OutShared,
     video_conn: Arc<ReceiverConnection<OutControl>>,
-    audio_conn: Arc<ReceiverConnection<OutControl>>,
+    audio_conns: Vec<Arc<ReceiverConnection<OutControl>>>,
+}
+
+impl OutStore {
+    fn conns(&self) -> impl Iterator<Item = &Arc<ReceiverConnection<OutControl>>> {
+        std::iter::once(&self.video_conn).chain(&self.audio_conns)
+    }
 }
 
 /// SRT-Betriebsart als Auswahlliste statt freiem Text.
@@ -80,6 +80,9 @@ impl ParamStore for OutStore {
                 spec("contrib.streamId", ParamType::String, false),
                 num_spec("contrib.audioBitrateKbps", 16.0, 640.0),
                 spec("contrib.videoEnabled", ParamType::Boolean, false),
+                spec("contrib.audioEnabled", ParamType::Boolean, false),
+                ParamSpec { range: Some(Range::Enum { values: Quality::ALL.iter().map(|q| q.as_str().to_string()).collect() }), ..spec("contrib.videoQuality", ParamType::Enum, false) },
+                spec("contrib.audioTracks", ParamType::Number, true),
                 num_spec("contrib.videoBitrateKbps", 100.0, 50000.0),
                 spec("contrib.direction", ParamType::String, true),
                 spec("contrib.transport", ParamType::String, true),
@@ -110,6 +113,9 @@ impl ParamStore for OutStore {
             "contrib.audioBitrateKbps" => Some(serde_json::json!(st.audio_kbps)),
             "contrib.videoEnabled" => Some(serde_json::json!(st.video_enabled)),
             "contrib.videoBitrateKbps" => Some(serde_json::json!(st.video_kbps)),
+            "contrib.audioEnabled" => Some(serde_json::json!(st.audio_enabled)),
+            "contrib.videoQuality" => Some(serde_json::json!(st.video_quality.as_str())),
+            "contrib.audioTracks" => Some(serde_json::json!(s.audio_flows.lock().expect("lock poisoned").len())),
             "contrib.direction" => Some(serde_json::json!("out")),
             "contrib.transport" => Some(serde_json::json!(validate_line_uri(&st.uri).map(|(t, _)| t.as_str()).unwrap_or("srt"))),
             "contrib.state" => Some(serde_json::json!(*s.state.lock().expect("lock poisoned"))),
@@ -120,7 +126,7 @@ impl ParamStore for OutStore {
             "contrib.lossPermille" => Some(serde_json::json!(stats.loss_permille)),
             "contrib.retransmits" => Some(serde_json::json!(stats.retransmits)),
             "contrib.hasVideo" => Some(serde_json::json!(s.has_video.load(Ordering::Relaxed))),
-            "connectedAudioFlowId" => Some(serde_json::json!(*s.audio_flow.lock().expect("lock poisoned"))),
+            "connectedAudioFlowId" => Some(serde_json::json!(s.audio_flows.lock().expect("lock poisoned").iter().filter(|f| !f.is_empty()).cloned().collect::<Vec<_>>().join(","))),
             "connectedVideoFlowId" => Some(serde_json::json!(*s.video_flow.lock().expect("lock poisoned"))),
             _ => None,
         }
@@ -143,6 +149,8 @@ impl ParamStore for OutStore {
                 "contrib.audioBitrateKbps" => st.audio_kbps = num(&value, 16.0, 640.0)? as u32,
                 "contrib.videoBitrateKbps" => st.video_kbps = num(&value, 100.0, 50000.0)? as u32,
                 "contrib.videoEnabled" => st.video_enabled = value.as_bool().ok_or(SetError::Unknown)?,
+                "contrib.audioEnabled" => st.audio_enabled = value.as_bool().ok_or(SetError::Unknown)?,
+                "contrib.videoQuality" => st.video_quality = Quality::parse(value.as_str().ok_or(SetError::Unknown)?).map_err(bad)?,
                 n if self.get(n).is_some() => return Err(SetError::ReadOnly),
                 _ => return Err(SetError::Unknown),
             }
@@ -157,31 +165,21 @@ impl ParamStore for OutStore {
 
     fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<RawResponse> {
         let to_raw = |(status, content_type, body)| RawResponse { status, content_type, body };
-        let (vid, aid) = (self.video_conn.id(), self.audio_conn.id());
+        let ids: Vec<&str> = self.conns().map(|c| c.id()).collect();
         root_discovery(method, path)
-            .or_else(|| list_ids(method, path, "receivers", &[vid, aid]))
+            .or_else(|| list_ids(method, path, "receivers", &ids))
             .or_else(|| bulk_discovery(method, path))
             .or_else(|| {
-                bulk_patch(method, path, "receivers", body, |id, params| {
-                    if id == vid {
-                        Some(self.video_conn.patch_staged(params).0)
-                    } else if id == aid {
-                        Some(self.audio_conn.patch_staged(params).0)
-                    } else {
-                        None
-                    }
-                })
+                bulk_patch(method, path, "receivers", body, |id, params| self.conns().find(|c| c.id() == id).map(|c| c.patch_staged(params).0))
             })
             .or_else(|| bulk_patch(method, path, "senders", body, |_, _| None))
-            .or_else(|| self.video_conn.handle(method, path, body))
-            .or_else(|| self.audio_conn.handle(method, path, body))
+            .or_else(|| self.conns().find_map(|c| c.handle(method, path, body)))
             .map(to_raw)
     }
 
     fn extra_options(&self, path: &str) -> Option<Vec<&'static str>> {
-        self.video_conn
-            .cors_methods(path)
-            .or_else(|| self.audio_conn.cors_methods(path))
+        self.conns()
+            .find_map(|c| c.cors_methods(path))
             .or_else(|| bulk_cors_methods(path, "senders"))
             .or_else(|| bulk_cors_methods(path, "receivers"))
     }
@@ -214,12 +212,19 @@ pub async fn run_node() -> Result<(), Box<dyn std::error::Error + Send + Sync>> 
         audio_kbps: env_num("OMP_CONTRIB_AUDIO_BITRATE_KBPS", 128u32),
         video_enabled: env_or("OMP_CONTRIB_VIDEO_ENABLED", "0") == "1",
         video_kbps: env_num("OMP_CONTRIB_VIDEO_BITRATE_KBPS", 2000u32),
+        audio_enabled: env_or("OMP_CONTRIB_AUDIO_ENABLED", "1") != "0",
+        video_quality: Quality::parse(&env_or("OMP_CONTRIB_VIDEO_QUALITY", "fast"))?,
     };
     let passphrase_file = std::env::var("OMP_CONTRIB_PASSPHRASE_FILE").ok().filter(|p| !p.is_empty());
     let shared = OutShared::new(settings);
+    let tracks = env_num("OMP_CONTRIB_AUDIO_TRACKS", 1usize).clamp(1, MAX_TRACKS);
+    shared.audio_flows.lock().expect("lock poisoned").resize(tracks, String::new());
     // Direkte Bindung an Flows (Test/Alleinbetrieb ohne NMOS-Verbindung); im Betrieb verbindet IS-05.
     if let Ok(f) = std::env::var("OMP_CONTRIB_AUDIO_FLOW_ID") {
-        *shared.audio_flow.lock().expect("lock poisoned") = f;
+        // Mehrere Spuren: durch Komma getrennt.
+        for (slot, flow) in shared.audio_flows.lock().expect("lock poisoned").iter_mut().zip(f.split(',')) {
+            *slot = flow.trim().to_string();
+        }
     }
     if let Ok(f) = std::env::var("OMP_CONTRIB_VIDEO_FLOW_ID") {
         *shared.video_flow.lock().expect("lock poisoned") = f;
@@ -233,13 +238,13 @@ pub async fn run_node() -> Result<(), Box<dyn std::error::Error + Send + Sync>> 
     let th = std::thread::spawn(move || run(cfg, tx, sd, hb2, sh2));
 
     let video_id = omp_node_sdk::idgen::new_v4();
-    let audio_id = omp_node_sdk::idgen::new_v4();
+    let audio_ids: Vec<String> = (0..tracks).map(|_| omp_node_sdk::idgen::new_v4()).collect();
     let make = |id: &str, kind: Kind| {
         Arc::new(ReceiverConnection::new(id.to_string(), OutControl { registry: RegistryClient::new(registry_url.clone()), shared: shared.clone(), kind }))
     };
     let video_conn = make(&video_id, Kind::Video);
-    let audio_conn = make(&audio_id, Kind::Audio);
-    let store: Arc<dyn ParamStore> = Arc::new(OutStore { shared: shared.clone(), video_conn, audio_conn });
+    let audio_conns = audio_ids.iter().enumerate().map(|(i, id)| make(id, Kind::Audio(i))).collect();
+    let store: Arc<dyn ParamStore> = Arc::new(OutStore { shared: shared.clone(), video_conn, audio_conns });
     let playing = shared.state.clone();
     let handle = omp_node_sdk::start(
         NodeConfig {
@@ -249,10 +254,9 @@ pub async fn run_node() -> Result<(), Box<dyn std::error::Error + Send + Sync>> 
             registry_url,
             nats_url,
             senders: vec![],
-            receivers: vec![
-                ReceiverSpec { id: Some(video_id), transport: Some(TRANSPORT_MXL.to_string()), media_types: Some(vec!["video/v210".to_string()]), ..Default::default() },
-                ReceiverSpec { id: Some(audio_id), transport: Some(TRANSPORT_MXL.to_string()), media_types: Some(vec!["audio/float32".to_string()]), ..Default::default() },
-            ],
+            receivers: std::iter::once(ReceiverSpec { id: Some(video_id), transport: Some(TRANSPORT_MXL.to_string()), media_types: Some(vec!["video/v210".to_string()]), ..Default::default() })
+                .chain(audio_ids.into_iter().map(|id| ReceiverSpec { id: Some(id), transport: Some(TRANSPORT_MXL.to_string()), media_types: Some(vec!["audio/float32".to_string()]), ..Default::default() }))
+                .collect(),
             instance_id,
             media_ready: omp_node_sdk::MediaReadySource::Probe(Arc::new(move || *playing.lock().expect("lock poisoned") == "playing")),
         },

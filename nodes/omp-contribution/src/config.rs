@@ -27,6 +27,39 @@ impl SrtMode {
     }
 }
 
+/// Qualitätsstufe des Bildes beim Senden: mehr Qualität je Bit kostet Rechenzeit. `fast` ist das bisherige Verhalten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quality {
+    Fast,
+    Balanced,
+    High,
+}
+
+impl Quality {
+    pub const ALL: [Quality; 3] = [Quality::Fast, Quality::Balanced, Quality::High];
+    pub fn parse(s: &str) -> Result<Quality, String> {
+        Quality::ALL.into_iter().find(|q| q.as_str() == s.trim().to_ascii_lowercase()).ok_or_else(|| format!("unbekannte Qualitätsstufe „{s}“ (fast, balanced, high)"))
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Quality::Fast => "fast",
+            Quality::Balanced => "balanced",
+            Quality::High => "high",
+        }
+    }
+    /// x264-Voreinstellung.
+    pub fn preset(self) -> &'static str {
+        match self {
+            Quality::Fast => "ultrafast",
+            Quality::Balanced => "veryfast",
+            Quality::High => "faster",
+        }
+    }
+}
+
+/// Höchstzahl der Tonspuren beim Senden (wie beim Eingang).
+pub const MAX_TRACKS: usize = 8;
+
 /// Prüft eine `srt://host:port`-Adresse. Eine Passphrase in der Adresse wird **abgelehnt** (sie käme sonst in Parameter
 /// und Protokolle); sie gehört in `OMP_CONTRIB_PASSPHRASE_FILE`. Rückgabe: Adresse ohne Query.
 pub fn validate_srt_uri(uri: &str) -> Result<String, String> {
@@ -227,6 +260,13 @@ mod tests {
         assert!(validate_relay_uri("srt://10.0.0.9:9100").is_ok());
         assert!(validate_relay_uri("rist://a:4,b:6").is_err());
         assert!(validate_relay_uri("http://x:1").is_err());
+    }
+
+    #[test]
+    fn qualities() {
+        assert_eq!(Quality::parse("High").unwrap().preset(), "faster");
+        assert_eq!(Quality::parse("fast").unwrap().preset(), "ultrafast");
+        assert!(Quality::parse("ultra").is_err());
     }
 
     #[test]

@@ -7,7 +7,8 @@
 //! MxlVideoInput ─ videoconvert ─ x264enc ─ h264parse (optional) ──────┘
 //! ```
 //!
-//! Ton ist Pflicht (ohne verbundenen Ton läuft nichts), Bild optional (`contrib.videoEnabled`). Jede Änderung baut die
+//! Bis zu 8 Tonspuren (`OMP_CONTRIB_AUDIO_TRACKS`, je ein Empfänger; bei mehreren Spur n auf PID 0x100+n). Ton ist Pflicht,
+//! außer er ist ausdrücklich abgeschaltet (`contrib.audioEnabled`, dann nur Bild); Bild optional (`contrib.videoEnabled`). Jede Änderung baut die
 //! Pipeline neu (Ziel, Betriebsart, Bitraten, Verbindung). Die Passphrase kommt nur aus einer Datei (≤ 0600).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -19,7 +20,7 @@ use gstreamer as gst;
 use omp_mediaio::mxl::{MxlAudioInput, MxlContext, MxlVideoInput};
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::config::{SrtMode, Transport, parse_rist_uri, validate_line_uri};
+use crate::config::{Quality, SrtMode, Transport, parse_rist_uri, validate_line_uri};
 use crate::pipeline::{Event, backoff};
 
 #[derive(Clone, Debug)]
@@ -29,6 +30,8 @@ pub struct OutSettings {
     pub latency_ms: u32,
     pub stream_id: String,
     pub audio_kbps: u32,
+    pub audio_enabled: bool,
+    pub video_quality: Quality,
     pub video_enabled: bool,
     pub video_kbps: u32,
 }
@@ -44,7 +47,8 @@ pub struct OutStats {
 #[derive(Clone)]
 pub struct OutShared {
     pub settings: Arc<Mutex<OutSettings>>,
-    pub audio_flow: Arc<Mutex<String>>,
+    /// Verbundener Flow je Tonspur (leer = nicht verbunden).
+    pub audio_flows: Arc<Mutex<Vec<String>>>,
     pub video_flow: Arc<Mutex<String>>,
     pub reconfigure: Arc<AtomicBool>,
     pub state: Arc<Mutex<String>>,
@@ -58,7 +62,7 @@ impl OutShared {
     pub fn new(settings: OutSettings) -> Self {
         OutShared {
             settings: Arc::new(Mutex::new(settings)),
-            audio_flow: Arc::new(Mutex::new(String::new())),
+            audio_flows: Arc::new(Mutex::new(vec![String::new()])),
             video_flow: Arc::new(Mutex::new(String::new())),
             reconfigure: Arc::new(AtomicBool::new(false)),
             state: Arc::new(Mutex::new("waiting".into())),
@@ -88,7 +92,7 @@ fn make(factory: &str) -> Result<gst::Element, String> {
 struct Active {
     pipeline: gst::Pipeline,
     sink: gst::Element,
-    _audio: MxlAudioInput,
+    _audio: Vec<MxlAudioInput>,
     _video: Option<MxlVideoInput>,
     /// Gesendete Bytes aus einem Probe am Multiplexer-Ausgang (gilt für SRT und RIST gleich).
     bytes: Arc<AtomicU64>,
@@ -100,24 +104,31 @@ impl Drop for Active {
     }
 }
 
-fn build(config: &OutConfig, shared: &OutShared, ctx: &Arc<MxlContext>, audio_flow: &str, video_flow: Option<&str>) -> Result<Active, String> {
+fn build(config: &OutConfig, shared: &OutShared, ctx: &Arc<MxlContext>, audio_flows: &[String], video_flow: Option<&str>) -> Result<Active, String> {
     let st = shared.settings.lock().expect("lock poisoned").clone();
     let (transport, _) = validate_line_uri(&st.uri)?;
     let pipeline = gst::Pipeline::new();
     let mux = make("mpegtsmux")?;
     pipeline.add(&mux).map_err(|e| format!("add: {e}"))?;
 
-    // Ton
-    let audio = MxlAudioInput::new(&pipeline, ctx.clone(), audio_flow)?;
-    let conv = make("audioconvert")?;
-    let res = make("audioresample")?;
-    let enc = make("avenc_aac")?;
-    enc.set_property("bitrate", (st.audio_kbps.max(16) * 1000) as i32);
-    let parse = make("aacparse")?;
-    let aq = make("queue")?;
-    pipeline.add_many([&conv, &res, &enc, &parse, &aq]).map_err(|e| format!("add: {e}"))?;
-    let tail = audio.tail.clone();
-    gst::Element::link_many([&tail, &conv, &res, &enc, &parse, &aq, &mux]).map_err(|e| format!("link Ton: {e}"))?;
+    // Ton: je verbundener Spur ein Zweig. Bei einer einzigen Spur vergibt der Multiplexer die PID wie bisher selbst.
+    let mut audio = Vec::new();
+    let tracks = audio_flows.len();
+    for (i, flow) in audio_flows.iter().enumerate().filter(|(_, f)| st.audio_enabled && !f.is_empty()) {
+        let input = MxlAudioInput::new(&pipeline, ctx.clone(), flow)?;
+        let conv = make("audioconvert")?;
+        let res = make("audioresample")?;
+        let enc = make("avenc_aac")?;
+        enc.set_property("bitrate", (st.audio_kbps.max(16) * 1000) as i32);
+        let parse = make("aacparse")?;
+        let aq = make("queue")?;
+        pipeline.add_many([&conv, &res, &enc, &parse, &aq]).map_err(|e| format!("add: {e}"))?;
+        let tail = input.tail.clone();
+        gst::Element::link_many([&tail, &conv, &res, &enc, &parse, &aq]).map_err(|e| format!("link Ton: {e}"))?;
+        let pad = (tracks > 1).then(|| format!("sink_{}", 0x101 + i));
+        aq.link_pads(Some("src"), &mux, pad.as_deref()).map_err(|e| format!("link Ton: {e}"))?;
+        audio.push(input);
+    }
 
     // Bild (optional)
     let video = match video_flow {
@@ -127,7 +138,7 @@ fn build(config: &OutConfig, shared: &OutShared, ctx: &Arc<MxlContext>, audio_fl
             let x = make("x264enc")?;
             x.set_property("bitrate", st.video_kbps.max(100));
             x.set_property_from_str("tune", "zerolatency");
-            x.set_property_from_str("speed-preset", "ultrafast");
+            x.set_property_from_str("speed-preset", st.video_quality.preset());
             x.set_property("key-int-max", 25u32);
             let hp = make("h264parse")?;
             hp.set_property("config-interval", -1i32);
@@ -138,7 +149,9 @@ fn build(config: &OutConfig, shared: &OutShared, ctx: &Arc<MxlContext>, audio_fl
             let vq = make("queue")?;
             pipeline.add_many([&vc, &x, &hp, &caps, &vq]).map_err(|e| format!("add: {e}"))?;
             let vt = v.tail.clone();
-            gst::Element::link_many([&vt, &vc, &x, &hp, &caps, &vq, &mux]).map_err(|e| format!("link Bild: {e}"))?;
+            gst::Element::link_many([&vt, &vc, &x, &hp, &caps, &vq]).map_err(|e| format!("link Bild: {e}"))?;
+            let pad = (tracks > 1).then_some("sink_256");
+            vq.link_pads(Some("src"), &mux, pad).map_err(|e| format!("link Bild: {e}"))?;
             Some(v)
         }
         _ => None,
@@ -263,9 +276,14 @@ pub fn run(config: OutConfig, tx: UnboundedSender<Event>, shutdown: Arc<AtomicBo
     while !shutdown.load(Ordering::Relaxed) {
         heartbeat.fetch_add(1, Ordering::Relaxed);
         shared.reconfigure.store(false, Ordering::Relaxed);
-        let af = shared.audio_flow.lock().expect("lock poisoned").clone();
+        let af = shared.audio_flows.lock().expect("lock poisoned").clone();
         let vf = shared.video_flow.lock().expect("lock poisoned").clone();
-        if af.is_empty() {
+        let (audio_on, video_on) = {
+            let st = shared.settings.lock().expect("lock poisoned");
+            (st.audio_enabled, st.video_enabled)
+        };
+        let ready = if audio_on { af.iter().any(|f| !f.is_empty()) } else { video_on && !vf.is_empty() };
+        if !ready {
             shared.set_state("waiting");
             std::thread::sleep(Duration::from_millis(300));
             continue;
@@ -304,7 +322,7 @@ pub fn run(config: OutConfig, tx: UnboundedSender<Event>, shutdown: Arc<AtomicBo
                 attempt = 0;
             }
             if !playing && started.elapsed() > Duration::from_secs(20) {
-                problem = Some("keine Daten am Ausgang (Ton nicht verbunden oder Quelle liefert nichts)".into());
+                problem = Some("keine Daten am Ausgang (Quelle nicht verbunden oder liefert nichts)".into());
                 break;
             }
             if std::env::var("OMP_CONTRIB_DEBUG").is_ok() {

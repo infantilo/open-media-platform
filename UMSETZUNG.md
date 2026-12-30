@@ -8738,3 +8738,13 @@ Container-Runner (Podman) bindet die Datei nicht ein.
 `internal/modules/federation/alarms.go`: `federation-partner-unreachable` (2 min ohne Kontakt), `federation-link-fault`,
 `federation-booking-request`, `federation-recovered`; je Störung einmal, gemerkt im Speicher (nach Leaderwechsel erneut möglich).
 Regeln und Empfänger wie bei allen Alarmen im Reiter „Alarme“. Veraltete Partnerdaten zeigt die Oberfläche als „stale“.
+
+## Kapitel 173 — Föderation AP3: Leitungsausgang für Programmaustausch (30.12.2026)
+
+`omp-contribution` (Richtung `out`): `contrib.videoQuality` fast/balanced/high (x264 ultrafast/veryfast/faster, `OMP_CONTRIB_VIDEO_QUALITY`),
+bis zu 8 Tonspuren (`OMP_CONTRIB_AUDIO_TRACKS`, je ein Empfänger, bei mehreren PID 0x101 ff.), Betrieb ohne Ton
+(`contrib.audioEnabled`, `OMP_CONTRIB_AUDIO_ENABLED=0`). Vorgaben = bisheriges Verhalten.
+
+Gemessen (1080p50, nur Kodierung, Testbild mit Bewegung, Notebook 8 Threads): fast ~1,1 Kerne, balanced ~2,1, high ~2,5.
+Geprüft bei 640x480p25 von `out` zu `in`: 4 Spuren (4 PIDs erkannt), nur Bild, bisheriger Fall. **Offen:** 1080p50 über die ganze
+Strecke, A/V-Lage, Spurzuordnung mit unterscheidbaren Tönen. Die Föderations-Strecke nutzt weiter eine Tonspur. H.265 nicht.

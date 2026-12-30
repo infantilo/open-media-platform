@@ -58,10 +58,10 @@
     "runner": "process",
     "command": ["../nodes/target/release/omp-contribution"],
     "env": { "OMP_CONTRIB_DIRECTION": "out" },
-    "description": "Schickt Ton (und optional Bild) einer Quelle als MPEG-Transportstrom per SRT oder RIST zum Veranstaltungsort zurück: Kommentator-Rückweg und PGM-Rückweg. Ton wird als AAC kodiert (Bitrate einstellbar), Bild optional als H.264. Ziel, Betriebsart, Latenz, Stream-ID und Bitraten sind zur Laufzeit einstellbar; die Passphrase kommt nur aus einer Datei (OMP_CONTRIB_PASSPHRASE_FILE, Rechte 0600). Zeigt Zustand, Bitrate, Paketverlust und Wiederholungen an und verbindet bei Abbruch selbst neu.",
+    "description": "Schickt Ton (und optional Bild) einer Quelle als MPEG-Transportstrom per SRT oder RIST zum Veranstaltungsort zurück: Kommentator-Rückweg und PGM-Rückweg. Ton wird als AAC kodiert (Bitrate einstellbar), auf Wunsch in bis zu 8 Spuren (OMP_CONTRIB_AUDIO_TRACKS) oder ganz ohne Ton; Bild optional als H.264 in drei Qualitätsstufen. Ziel, Betriebsart, Latenz, Stream-ID und Bitraten sind zur Laufzeit einstellbar; die Passphrase kommt nur aus einer Datei (OMP_CONTRIB_PASSPHRASE_FILE, Rechte 0600). Zeigt Zustand, Bitrate, Paketverlust und Wiederholungen an und verbindet bei Abbruch selbst neu.",
     "i18n": {
       "en": {
-        "description": "Sends sound (and optionally picture) of a source back to the venue as an MPEG transport stream over SRT or RIST: commentator return and programme return. Sound is encoded as AAC (bitrate adjustable), picture optionally as H.264. Target, mode, latency, stream ID and bitrates are settable at runtime; the passphrase comes only from a file (OMP_CONTRIB_PASSPHRASE_FILE, mode 0600). Shows state, bitrate, packet loss and retransmissions and reconnects by itself."
+        "description": "Sends sound (and optionally picture) of a source back to the venue as an MPEG transport stream over SRT or RIST: commentator return and programme return. Sound is encoded as AAC (bitrate adjustable), optionally as up to 8 tracks (OMP_CONTRIB_AUDIO_TRACKS) or none at all; picture optionally as H.264 in three quality levels. Target, mode, latency, stream ID and bitrates are settable at runtime; the passphrase comes only from a file (OMP_CONTRIB_PASSPHRASE_FILE, mode 0600). Shows state, bitrate, packet loss and retransmissions and reconnects by itself."
       }
     },
     "expectedResources": "mittel (Kodierung), abhängig von Bild an/aus",
