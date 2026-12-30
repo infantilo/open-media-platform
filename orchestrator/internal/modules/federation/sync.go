@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 )
@@ -118,6 +119,12 @@ func (p *Peering) document(ctx context.Context, pa Partner) (Document, error) {
 		if d.Offers, err = p.offersFor(ctx, pa.ID); err != nil {
 			return Document{}, err
 		}
+		if pa.Level == LevelBook {
+			d.Site.Capabilities = []string{"book"}
+		}
+		if d.Bookings, d.Decisions, err = p.ownEntries(ctx, pa.ID); err != nil {
+			return Document{}, err
+		}
 	}
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -147,6 +154,29 @@ func (p *Peering) offersFor(ctx context.Context, partnerID string) ([]Offer, err
 	return out, nil
 }
 
+// ownEntries: eigene Wünsche an diesen Partner und eigene Entscheidungen über seine.
+func (p *Peering) ownEntries(ctx context.Context, partnerID string) ([]Booking, []Decision, error) {
+	mine, err := p.st.Bookings(ctx, partnerID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var bookings []Booking
+	for _, b := range mine {
+		if p.now().Sub(b.To) < bookingKeep {
+			bookings = append(bookings, b.Booking)
+		}
+	}
+	all, err := p.st.Decisions(ctx, partnerID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var decisions []Decision
+	for _, id := range slices.Sorted(maps.Keys(all)) { // feste Reihenfolge, sonst zählt die Revision bei jedem Lauf
+		decisions = append(decisions, all[id])
+	}
+	return bookings, decisions, nil
+}
+
 // sanitize begrenzt fremde Daten, bevor sie gespeichert oder angezeigt werden.
 func sanitize(d *Document) {
 	d.Extra = nil
@@ -159,6 +189,11 @@ func sanitize(d *Document) {
 	if len(d.Offers) > 200 {
 		d.Offers = d.Offers[:200]
 	}
+	caps := []string{}
+	if slices.Contains(d.Site.Capabilities, "book") {
+		caps = append(caps, "book")
+	}
+	d.Site.Capabilities = caps
 	for i := range d.Offers {
 		o := &d.Offers[i]
 		o.ID, o.Name, o.Format, o.Extra = cleanText(o.ID, 64), cleanText(o.Name, 80), cleanText(o.Format, 40), nil
@@ -183,6 +218,17 @@ func sanitize(d *Document) {
 	if len(d.Decisions) > 500 {
 		d.Decisions = d.Decisions[:500]
 	}
+	for i := range d.Bookings {
+		b := &d.Bookings[i]
+		b.ID, b.Purpose, b.Transport, b.Extra = cleanText(b.ID, 64), cleanText(b.Purpose, 200), cleanText(b.Transport, 16), nil
+		if len(b.OfferIDs) > 16 {
+			b.OfferIDs = b.OfferIDs[:16]
+		}
+	}
+	for i := range d.Decisions {
+		x := &d.Decisions[i]
+		x.BookingID, x.Reason, x.Conditions, x.Extra = cleanText(x.BookingID, 64), cleanText(x.Reason, 300), cleanText(x.Conditions, 300), nil
+	}
 	if len(d.Links) > 500 {
 		d.Links = d.Links[:500]
 	}
@@ -206,13 +252,20 @@ func (p *Peering) receive(ctx context.Context, pa Partner, d Document) error {
 		slog.Warn("federation: Stand des Partners nicht übernommen", "partner", pa.ID, "verdict", v)
 	}
 	st.Verdict = v
+	before := st.Doc
 	switch v {
 	case VerdictOK:
 		st.Peer, st.Doc, st.Pending = Next(peer, d), &d, nil
 	case VerdictRestored:
 		st.Pending = &d
 	}
-	return p.st.putPeer(ctx, pa.ID, st)
+	if err := p.st.putPeer(ctx, pa.ID, st); err != nil {
+		return err
+	}
+	if v == VerdictOK {
+		p.received(ctx, pa, before, &d)
+	}
+	return nil
 }
 
 func (p *Peering) sync(ctx context.Context, pa Partner) error {

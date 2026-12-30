@@ -4434,4 +4434,7 @@ Connects independent OMP sites. Each stays on its own; only what is explicitly r
    the phone and confirm. "Disconnect" takes effect immediately.
 3. **Offers:** "New offer" releases a named workflow output to selected partners. Partners never see workflow or output names.
 
-Status: partners see offers and availability. **Booking and setting up a link does not work yet.**
+4. **Booking:** with level "book" the partner requests an offer for a period; whoever holds "Approve bookings" accepts or
+   rejects it (per offer also without asking, default no).
+
+Status: **Acceptance does not set up a link yet.**

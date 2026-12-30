@@ -4696,4 +4696,7 @@ Verbindet eigenständige OMP-Anlagen. Jede bleibt für sich; geteilt wird nur, w
 3. **Angebote:** „Angebot anlegen“ gibt einen benannten Workflow-Ausgang für ausgewählte Partner frei. Workflow- und
    Ausgangsnamen sehen die Partner nicht.
 
-Stand: Partner sehen Angebote und Verfügbarkeit. **Buchen und eine Strecke aufbauen geht noch nicht.**
+4. **Buchen:** Bei Stufe „buchen“ fragt der Partner ein Angebot für einen Zeitraum an; wer das Recht „Buchungen zustimmen“ hat, sagt zu
+   oder lehnt ab (je Angebot auch ohne Rückfrage, Vorgabe nein).
+
+Stand: **Eine Zusage baut noch keine Strecke auf.**

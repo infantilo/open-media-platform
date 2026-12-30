@@ -70,3 +70,31 @@ CREATE TABLE IF NOT EXISTS federation_peers (
 	own_hash   TEXT NOT NULL DEFAULT ''
 );
 `
+
+// schemaV4: eigene Buchungswünsche und eigene Entscheidungen; „ohne Rückfrage“ je Angebot.
+const schemaV4 = `
+ALTER TABLE federation_offers ADD COLUMN IF NOT EXISTS auto_approve BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS federation_bookings (
+	id         TEXT PRIMARY KEY,
+	partner_id TEXT NOT NULL REFERENCES federation_partners(id) ON DELETE CASCADE,
+	offer_ids  JSONB NOT NULL,
+	starts     TIMESTAMPTZ NOT NULL,
+	ends       TIMESTAMPTZ NOT NULL,
+	purpose    TEXT NOT NULL DEFAULT '',
+	transport  TEXT NOT NULL DEFAULT 'srt',
+	cancelled  BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE TABLE IF NOT EXISTS federation_decisions (
+	partner_id TEXT NOT NULL REFERENCES federation_partners(id) ON DELETE CASCADE,
+	booking_id TEXT NOT NULL,
+	accepted   BOOLEAN NOT NULL,
+	reason     TEXT NOT NULL DEFAULT '',
+	conditions TEXT NOT NULL DEFAULT '',
+	offer_ids  JSONB NOT NULL,
+	starts     TIMESTAMPTZ NOT NULL,
+	ends       TIMESTAMPTZ NOT NULL,
+	decided_by TEXT NOT NULL DEFAULT '',
+	decided_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+	PRIMARY KEY (partner_id, booking_id)
+);
+`

@@ -18,7 +18,12 @@ const de: Record<string, string> = {
   "fed.offers.none": "Nichts freigegeben.", "fed.offer.new": "Angebot anlegen", "fed.offer.edit": "Angebot bearbeiten", "fed.offer.name": "Name für den Partner",
   "fed.offer.output": "Workflow-Ausgang", "fed.offer.partners": "Sichtbar für", "fed.offer.from": "von", "fed.offer.to": "bis", "fed.offer.max": "Buchungen gleichzeitig",
   "fed.offer.bitrate": "größte Bitrate (kbit/s, 0 = offen)", "fed.offer.delete": "Löschen", "fed.offer.delete.q": "Angebot „{name}“ löschen?", "fed.offer.edit.btn": "Bearbeiten",
-  "fed.offer.nooutputs": "Kein Workflow hat einen benannten Ausgang.",
+  "fed.offer.nooutputs": "Kein Workflow hat einen benannten Ausgang.", "fed.offer.auto": "Zusage ohne Rückfrage",
+  "fed.book": "Buchen", "fed.book.title": "Bei „{name}“ buchen", "fed.book.purpose": "Zweck", "fed.book.offers": "Angebote",
+  "fed.bookings": "Buchungen", "fed.bookings.none": "Keine Buchungen.", "fed.dir.in": "Partner bucht bei uns", "fed.dir.out": "wir buchen",
+  "fed.bs.requested": "angefragt", "fed.bs.accepted": "zugesagt", "fed.bs.ready": "bereit", "fed.bs.running": "läuft", "fed.bs.ended": "beendet", "fed.bs.rejected": "abgelehnt", "fed.bs.cancelled": "storniert", "fed.bs.disturbed": "gestört",
+  "fed.approve": "Zusagen", "fed.reject": "Ablehnen", "fed.reason": "Begründung (an den Partner)", "fed.cancelBooking": "Stornieren", "fed.cancel.q": "Buchung stornieren?",
+  "fed.bookings.hint": "Eine Zusage baut noch keine Strecke auf.",
 };
 const en: Record<string, string> = {
   "fed.title": "Federation", "fed.site": "This site", "fed.site.name": "Name shown to partners", "fed.site.clock": "Clock", "fed.save": "Save",
@@ -40,6 +45,11 @@ const en: Record<string, string> = {
   "fed.offers.none": "Nothing released.", "fed.offer.new": "New offer", "fed.offer.edit": "Edit offer", "fed.offer.name": "Name shown to the partner",
   "fed.offer.output": "Workflow output", "fed.offer.partners": "Visible to", "fed.offer.from": "from", "fed.offer.to": "to", "fed.offer.max": "Concurrent bookings",
   "fed.offer.bitrate": "max. bitrate (kbit/s, 0 = open)", "fed.offer.delete": "Delete", "fed.offer.delete.q": "Delete offer “{name}”?", "fed.offer.edit.btn": "Edit",
-  "fed.offer.nooutputs": "No workflow has a named output.",
+  "fed.offer.nooutputs": "No workflow has a named output.", "fed.offer.auto": "Accept without asking",
+  "fed.book": "Book", "fed.book.title": "Book at “{name}”", "fed.book.purpose": "Purpose", "fed.book.offers": "Offers",
+  "fed.bookings": "Bookings", "fed.bookings.none": "No bookings.", "fed.dir.in": "partner books with us", "fed.dir.out": "we book",
+  "fed.bs.requested": "requested", "fed.bs.accepted": "accepted", "fed.bs.ready": "ready", "fed.bs.running": "running", "fed.bs.ended": "ended", "fed.bs.rejected": "rejected", "fed.bs.cancelled": "cancelled", "fed.bs.disturbed": "disturbed",
+  "fed.approve": "Accept", "fed.reject": "Reject", "fed.reason": "Reason (sent to the partner)", "fed.cancelBooking": "Cancel booking", "fed.cancel.q": "Cancel this booking?",
+  "fed.bookings.hint": "Acceptance does not set up a link yet.",
 };
 export const messages = { de, en };

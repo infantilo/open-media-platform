@@ -1760,8 +1760,40 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/federation/bookings",
+    "auth": "feature:FeatView|FeatBook|FeatApprove|FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/federation/bookings",
+    "auth": "feature:FeatBook",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/federation/bookings/{partner}/{id}",
+    "auth": "feature:FeatBook",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/federation/bookings/{partner}/{id}/decide",
+    "auth": "feature:FeatApprove",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/federation/identity",
-    "auth": "feature:FeatView|FeatAdmin",
+    "auth": "feature:FeatView|FeatBook|FeatApprove|FeatAdmin",
     "class": "leader",
     "stability": "internal",
     "domain": "core"
@@ -1793,7 +1825,7 @@
   {
     "method": "GET",
     "path": "/api/v1/federation/offers",
-    "auth": "feature:FeatView|FeatAdmin",
+    "auth": "feature:FeatView|FeatBook|FeatApprove|FeatAdmin",
     "class": "leader",
     "stability": "internal",
     "domain": "core"
@@ -1833,7 +1865,7 @@
   {
     "method": "GET",
     "path": "/api/v1/federation/partners",
-    "auth": "feature:FeatView|FeatAdmin",
+    "auth": "feature:FeatView|FeatBook|FeatApprove|FeatAdmin",
     "class": "leader",
     "stability": "internal",
     "domain": "core"

@@ -8703,3 +8703,13 @@ erreicht. Eigene Revision je Partner; ein älterer Stand wird erst nach Bestäti
 Verifikation: `go test -race` (zwei Anlagen: Angebote, nichts Internes im Dokument, Revision, Wiederherstellung, Trennung);
 am laufenden Stand mit einer zweiten, im Test gebauten Anlage gekoppelt, bestätigt, Angebot angelegt und dort empfangen.
 **Offen:** zwei getrennte Installationen; Tonspurliste im Angebot bleibt leer; Widerruf zeigt beim Partner nur „nicht erreichbar“.
+
+## Kapitel 168 — Föderation AP7: Buchung und Zustimmung (30.12.2026)
+
+`bookings.go`, `booking_api.go`, Rechte `federation.book` und `federation.approve`. Gespeichert sind nur eigene Wünsche und eigene
+Entscheidungen. Zusage unter Sperre mit Prüfung von Stufe, Freigabe, Zeitraum und Höchstzahl; „ohne Rückfrage“ je Angebot
+(Vorgabe nein). Beide Seiten protokollieren, Angaben des Partners als solche gekennzeichnet.
+
+Verifikation: `go test -race` (Anfrage, Zusage, Ablehnung, Storno, Wiederholung, Höchstzahl, Stufe, ohne Rückfrage).
+**Offen:** Alarm bei neuer Anfrage (AP9); Bitratengrenze wirkt erst beim Streckenaufbau (AP8); Buchungsdialog nicht im Browser
+geprüft.

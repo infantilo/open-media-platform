@@ -23,7 +23,7 @@ type site struct {
 func newSite(t *testing.T, db *sql.DB, dir string) site {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3); err != nil {
+	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3 + schemaV4); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -282,5 +282,103 @@ func TestSyncOffers(t *testing.T) {
 	b.p.Contact(ctx)
 	if len(offers()) != 1 {
 		t.Fatal("letzter Stand verworfen")
+	}
+}
+
+func TestBookingAndApproval(t *testing.T) {
+	ctx := context.Background()
+	a := newSite(t, schemaDB(t, "site_book_a"), t.TempDir())
+	b := newSite(t, schemaDB(t, "site_book_b"), t.TempDir())
+	a.p.outputs = fakeOutputs{"w/PGM": {Media: []string{"video"}, Available: true}}
+	b.p.cfg.URLs = nil
+	code, _, _ := a.p.Invite(ctx, "admin")
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := a.p.st.Partners(ctx)
+	onA := list[0]
+	_ = a.p.st.Confirm(ctx, onA.ID, b.p.fp)
+	_ = b.p.st.Confirm(ctx, onB.ID, a.p.fp)
+	offer, err := a.p.st.SaveOffer(ctx, LocalOffer{Name: "Programm", WorkflowID: "w", Output: "PGM", Partners: []string{onA.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	req := func(id string) Booking {
+		return Booking{ID: id, OfferIDs: []string{offer.ID}, From: now.Add(time.Hour), To: now.Add(2 * time.Hour), Transport: "srt"}
+	}
+	for _, id := range []string{"eins", "zwei"} {
+		if err := b.p.st.CreateBooking(ctx, onB.ID, req(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func(s site, id string) State {
+		t.Helper()
+		views, err := s.p.st.BookingViews(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range views {
+			if v.ID == id {
+				if len(v.Offers) != 1 || v.Offers[0] != "Programm" {
+					t.Fatalf("Angebotsname: %+v", v)
+				}
+				return v.State
+			}
+		}
+		return ""
+	}
+	round := func() { b.p.Contact(ctx) }
+	round()
+	if state(a, "eins") != StateRequested || state(b, "eins") != StateRequested {
+		t.Fatalf("angefragt: %s %s", state(a, "eins"), state(b, "eins"))
+	}
+	pa := func() Partner { p, _ := a.p.st.Partner(ctx, onA.ID); return p }
+	accept := func(id string) error {
+		return a.p.st.Decide(ctx, pa(), req(id), Decision{BookingID: id, Accepted: true}, "chef", now)
+	}
+	if err := accept("eins"); err == nil {
+		t.Fatal("Zusage an einen Partner, der nur sehen darf")
+	}
+	_ = a.p.st.SetLevel(ctx, onA.ID, LevelBook)
+	if err := accept("eins"); err != nil {
+		t.Fatal(err)
+	}
+	if err := accept("eins"); err != nil { // Wiederholung legt nichts doppelt an
+		t.Fatal(err)
+	}
+	if err := accept("zwei"); err == nil {
+		t.Fatal("Höchstzahl überschritten")
+	}
+	if err := a.p.st.Decide(ctx, pa(), req("zwei"), Decision{Reason: "belegt"}, "chef", now); err != nil {
+		t.Fatal(err)
+	}
+	round()
+	round()
+	for _, s := range []site{a, b} {
+		if state(s, "eins") != StateAccepted || state(s, "zwei") != StateRejected {
+			t.Fatalf("Zusage/Absage: %s %s", state(s, "eins"), state(s, "zwei"))
+		}
+	}
+	// Storno des Abnehmers gibt den Platz frei.
+	if err := b.p.st.CancelBooking(ctx, onB.ID, "eins"); err != nil {
+		t.Fatal(err)
+	}
+	round()
+	if state(a, "eins") != StateCancelled || state(b, "eins") != StateCancelled {
+		t.Fatalf("storniert: %s %s", state(a, "eins"), state(b, "eins"))
+	}
+	// Ohne Rückfrage, nur wenn das Angebot es erlaubt.
+	offer.AutoApprove = true
+	offer.MaxBookings = 5
+	if _, err := a.p.st.SaveOffer(ctx, offer); err != nil {
+		t.Fatal(err)
+	}
+	_ = b.p.st.CreateBooking(ctx, onB.ID, req("drei"))
+	round()
+	round()
+	if state(b, "drei") != StateAccepted {
+		t.Fatalf("Zusage ohne Rückfrage: %s", state(b, "drei"))
 	}
 }

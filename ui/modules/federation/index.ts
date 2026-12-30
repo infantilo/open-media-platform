@@ -86,7 +86,8 @@ const localTime = (iso?: string): string => {
 class FederationView extends HTMLElement {
   #timer = 0;
   #admin = false;
-  #data: { identity?: Obj; partners: Partner[]; listening: boolean; fingerprint?: string; error?: string; offers: Obj[] } = { partners: [], listening: false, offers: [] };
+  #may = { book: false, approve: false };
+  #data: { identity?: Obj; partners: Partner[]; listening: boolean; fingerprint?: string; error?: string; offers: Obj[]; bookings: Obj[] } = { partners: [], listening: false, offers: [], bookings: [] };
   #sig = "";
 
   connectedCallback() {
@@ -94,6 +95,7 @@ class FederationView extends HTMLElement {
     this.#sig = "";
     void features().then((f) => {
       this.#admin = hasFeature(f, "federation.admin");
+      this.#may = { book: hasFeature(f, "federation.book"), approve: hasFeature(f, "federation.approve") };
       this.#sig = "";
       void this.#load();
     });
@@ -105,12 +107,12 @@ class FederationView extends HTMLElement {
   }
 
   async #load() {
-    const [identity, partners, offers] = await Promise.all([api("GET", "/identity"), api("GET", "/partners"), api("GET", "/offers")]);
-    if (!identity.ok || !partners.ok || !offers.ok) return;
-    this.#data = { identity: identity.data, ...partners.data, offers: offers.data };
+    const [identity, partners, offers, bookings] = await Promise.all([api("GET", "/identity"), api("GET", "/partners"), api("GET", "/offers"), api("GET", "/bookings")]);
+    if (!identity.ok || !partners.ok || !offers.ok || !bookings.ok) return;
+    this.#data = { identity: identity.data, ...partners.data, offers: offers.data, bookings: bookings.data };
     // Nur bei Änderungen neu zeichnen; wer gerade tippt, wird nicht unterbrochen.
     const now = Date.now();
-    const sig = JSON.stringify([this.#data.identity, this.#data.offers, this.#data.listening, this.#data.partners.map((p) => ({ ...p, lastContact: null, syncedAt: null, s: partnerState(p, now) }))]);
+    const sig = JSON.stringify([this.#data.identity, this.#data.offers, this.#data.bookings, this.#data.listening, this.#data.partners.map((p) => ({ ...p, lastContact: null, syncedAt: null, s: partnerState(p, now) }))]);
     if (sig === this.#sig || this.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement!.tagName)) return;
     this.#sig = sig;
     this.#paint();
@@ -120,6 +122,55 @@ class FederationView extends HTMLElement {
     const b = h("button", { type: "button", class: primary ? "primary" : undefined, disabled: disabled || !this.#admin }, label);
     b.addEventListener("click", () => void run());
     return b;
+  }
+
+  /** Knopf für Handlungen, deren Recht schon geprüft ist. */
+  #allowed(label: string, run: () => void | Promise<void>) {
+    const b = h("button", { type: "button" }, label);
+    b.addEventListener("click", () => void run());
+    return b;
+  }
+
+  #bookings() {
+    const when = (v: string) => new Date(v).toLocaleString(dateLocale(), { dateStyle: "short", timeStyle: "short" });
+    return h("section", { class: "fed-box" }, h("h2", {}, t("fed.bookings")), h("div", { class: "fed-hint" }, t("fed.bookings.hint")),
+      this.#data.bookings.length ? h("table", {}, ...this.#data.bookings.map((b) => {
+        const open = !["ended", "cancelled", "rejected"].includes(b.state);
+        const actions: Child[] = [];
+        if (b.direction === "in" && open && this.#may.approve) {
+          if (b.state === "requested") actions.push(this.#allowed(t("fed.approve"), () => void this.#act("POST", `/bookings/${b.partnerId}/${b.id}/decide`, { accepted: true })), " ");
+          actions.push(this.#allowed(t("fed.reject"), () => this.#reject(b)));
+        }
+        if (b.direction === "out" && open && this.#may.book) {
+          actions.push(this.#allowed(t("fed.cancelBooking"), async () => {
+            if (await confirmDialog(t("fed.cancel.q"), { confirmLabel: t("fed.cancelBooking"), cancelLabel: t("fed.close") })) await this.#act("DELETE", `/bookings/${b.partnerId}/${b.id}`);
+          }));
+        }
+        return h("tr", {}, h("td", {}, b.partner), h("td", {}, t(`fed.dir.${b.direction}`)), h("td", {}, b.offers.join(", ")), h("td", {}, `${when(b.from)} – ${when(b.to)}`),
+          h("td", {}, b.purpose ?? ""), h("td", {}, h("span", { class: "fed-state" }, t(`fed.bs.${b.state}`)), b.reason ? ` ${b.reason}` : ""), h("td", {}, ...actions));
+      })) : h("div", { class: "fed-hint" }, t("fed.bookings.none")));
+  }
+
+  #reject(b: Obj) {
+    const reason = h("input", { maxlength: 300 }) as HTMLInputElement;
+    dialog(t("fed.reject"), [field(t("fed.reason"), reason)], () => this.#act("POST", `/bookings/${b.partnerId}/${b.id}/decide`, { accepted: false, reason: reason.value }));
+  }
+
+  #book(p: Partner) {
+    const boxes = p.offers.map((o) => ({ id: o.id, name: o.name, el: h("input", { type: "checkbox" }) as HTMLInputElement }));
+    if (boxes.length === 1) boxes[0].el.checked = true;
+    const soon = new Date(Date.now() + 3600_000);
+    soon.setMinutes(0, 0, 0);
+    const from = h("input", { type: "datetime-local", value: localTime(soon.toISOString()) }) as HTMLInputElement;
+    const to = h("input", { type: "datetime-local", value: localTime(new Date(soon.getTime() + 2 * 3600_000).toISOString()) }) as HTMLInputElement;
+    const purpose = h("input", { maxlength: 200 }) as HTMLInputElement;
+    dialog(t("fed.book.title", { name: p.name }), [
+      h("div", {}, h("div", { class: "fed-hint" }, t("fed.book.offers")), ...boxes.map((b) => h("label", { class: "fed-check" }, b.el, b.name))),
+      h("div", { class: "fed-row" }, field(t("fed.offer.from"), from), field(t("fed.offer.to"), to)), field(t("fed.book.purpose"), purpose),
+    ], () => {
+      if (!from.value || !to.value) return Promise.resolve(false);
+      return this.#act("POST", "/bookings", { partnerId: p.id, offerIds: boxes.filter((b) => b.el.checked).map((b) => b.id), from: new Date(from.value).toISOString(), to: new Date(to.value).toISOString(), purpose: purpose.value });
+    });
   }
 
   async #act(method: string, path: string, body?: unknown) {
@@ -132,7 +183,7 @@ class FederationView extends HTMLElement {
   }
 
   #paint() {
-    this.replaceChildren(h("div", { class: "fed" }, this.#site(), this.#partners(), this.#offers()));
+    this.replaceChildren(h("div", { class: "fed" }, this.#site(), this.#partners(), this.#bookings(), this.#offers()));
   }
 
   #site() {
@@ -174,7 +225,8 @@ class FederationView extends HTMLElement {
     return h("div", { class: "fed-partner" }, head, confirm, verdict, p.lastError && state === "stale" ? h("div", { class: "fed-hint" }, p.lastError) : null,
       h("div", { class: "fed-hint" }, `${t("fed.theirOffers")}${p.offers.length ? "" : `: ${t("fed.theirOffers.none")}`}`),
       p.offers.length ? h("table", {}, ...p.offers.map((o) => h("tr", {}, h("td", {}, o.name), h("td", {}, o.media.map((m) => t(`fed.media.${m}`)).join(", ")), h("td", {}, o.format ?? ""),
-        h("td", {}, state === "active" ? t(o.available ? "fed.available" : "fed.unavailable") : "–")))) : null);
+        h("td", {}, state === "active" ? t(o.available ? "fed.available" : "fed.unavailable") : "–")))) : null,
+      state === "active" && p.canBook && p.offers.length && this.#may.book ? h("div", {}, this.#allowed(t("fed.book"), () => this.#book(p))) : null);
   }
 
   #offers() {
@@ -218,17 +270,20 @@ class FederationView extends HTMLElement {
     const to = h("input", { type: "datetime-local", value: localTime(o?.validTo) }) as HTMLInputElement;
     const max = h("input", { type: "number", min: 1, max: 100, value: o?.maxBookings ?? 1 }) as HTMLInputElement;
     const rate = h("input", { type: "number", min: 0, value: o?.maxBitrateKbps ?? 0 }) as HTMLInputElement;
+    const auto = h("input", { type: "checkbox" }) as HTMLInputElement;
+    auto.checked = !!o?.autoApprove;
     dialog(t(o ? "fed.offer.edit" : "fed.offer.new"), [
       field(t("fed.offer.name"), name), field(t("fed.offer.output"), output),
       h("div", {}, h("div", { class: "fed-hint" }, t("fed.offer.partners")), ...boxes.map((b) => h("label", { class: "fed-check" }, b.el, b.name))),
       h("div", { class: "fed-row" }, field(t("fed.offer.from"), from), field(t("fed.offer.to"), to)),
       h("div", { class: "fed-row" }, field(t("fed.offer.max"), max), field(t("fed.offer.bitrate"), rate)),
+      h("label", { class: "fed-check" }, auto, t("fed.offer.auto")),
     ], () => {
       const x = outputs[Number(output.value)];
       const iso = (v: string) => (v ? new Date(v).toISOString() : undefined);
       return this.#act(o ? "PUT" : "POST", o ? `/offers/${o.id}` : "/offers", {
         name: name.value, workflowId: x.workflowId, output: x.output, partners: boxes.filter((b) => b.el.checked).map((b) => b.id),
-        validFrom: iso(from.value), validTo: iso(to.value), maxBookings: Number(max.value), maxBitrateKbps: Number(rate.value),
+        validFrom: iso(from.value), validTo: iso(to.value), maxBookings: Number(max.value), maxBitrateKbps: Number(rate.value), autoApprove: auto.checked,
       });
     });
   }

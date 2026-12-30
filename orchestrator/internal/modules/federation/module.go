@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,8 +16,10 @@ import (
 
 // Funktionsrechte (Kapitel 44). Globales `configure` deckt alle ab.
 const (
-	FeatView  = "federation.view"
-	FeatAdmin = "federation.admin"
+	FeatView    = "federation.view"
+	FeatBook    = "federation.book"
+	FeatApprove = "federation.approve"
+	FeatAdmin   = "federation.admin"
 )
 
 // Module ist die Föderation zwischen eigenständigen Anlagen. Ohne `OMP_MODULES_ENABLE=federation` ist sie nicht vorhanden.
@@ -51,7 +54,7 @@ func (m *Module) peering(ctx context.Context, d module.Deps) (*Peering, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.outputs = m.outputs
+	p.outputs, p.audit = m.outputs, d.Audit
 	m.peer = p
 	return p, nil
 }
@@ -78,7 +81,7 @@ func (*Module) Name() string { return "federation" }
 func (*Module) DefaultOff() bool { return true }
 
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}, {Version: 3, Name: "federation_sync", SQL: schemaV3}}
+	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}, {Version: 3, Name: "federation_sync", SQL: schemaV3}, {Version: 4, Name: "federation_bookings", SQL: schemaV4}}
 }
 
 func (*Module) Features() []module.FeatureDef {
@@ -88,16 +91,18 @@ func (*Module) Features() []module.FeatureDef {
 	}
 	return []module.FeatureDef{
 		f(FeatView, "Partner sehen", "View partners", "Kennung der Anlage, Partner und deren Zustand sehen.", "See the site identity, partners and their state."),
+		f(FeatBook, "Bei Partnern buchen", "Book at partners", "Angebote von Partnern anfragen und eigene Anfragen stornieren.", "Request partner offers and cancel own requests."),
+		f(FeatApprove, "Buchungen zustimmen", "Approve bookings", "Anfragen von Partnern zusagen oder ablehnen.", "Accept or reject partner requests."),
 		f(FeatAdmin, "Föderation verwalten", "Manage federation", "Anlage benennen und Partner koppeln oder trennen.", "Name the site and pair or unpair partners."),
 	}
 }
 
 func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	a := &api{st: NewStore(d.DB), audit: d.Audit, outputs: m.outputs, peering: func(ctx context.Context) (*Peering, error) { return m.peering(ctx, d) }}
-	r.Handle("GET /api/v1/federation/identity", module.Feature(FeatView, FeatAdmin), a.identity)
+	r.Handle("GET /api/v1/federation/identity", module.Feature(FeatView, FeatBook, FeatApprove, FeatAdmin), a.identity)
 	r.Handle("PUT /api/v1/federation/identity", module.Feature(FeatAdmin), a.setIdentity)
 	r.Handle("POST /api/v1/federation/identity/reset", module.Feature(FeatAdmin), a.reset)
-	r.Handle("GET /api/v1/federation/partners", module.Feature(FeatView, FeatAdmin), a.partners)
+	r.Handle("GET /api/v1/federation/partners", module.Feature(FeatView, FeatBook, FeatApprove, FeatAdmin), a.partners)
 	r.Handle("POST /api/v1/federation/invites", module.Feature(FeatAdmin), a.invite)
 	r.Handle("POST /api/v1/federation/partners", module.Feature(FeatAdmin), a.accept)
 	r.Handle("POST /api/v1/federation/partners/{id}/confirm", module.Feature(FeatAdmin), a.confirm)
@@ -105,10 +110,14 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("DELETE /api/v1/federation/partners/{id}", module.Feature(FeatAdmin), a.revoke)
 	r.Handle("POST /api/v1/federation/partners/{id}/accept-state", module.Feature(FeatAdmin), a.acceptState)
 	r.Handle("GET /api/v1/federation/outputs", module.Feature(FeatAdmin), a.listOutputs)
-	r.Handle("GET /api/v1/federation/offers", module.Feature(FeatView, FeatAdmin), a.offers)
+	r.Handle("GET /api/v1/federation/offers", module.Feature(FeatView, FeatBook, FeatApprove, FeatAdmin), a.offers)
 	r.Handle("POST /api/v1/federation/offers", module.Feature(FeatAdmin), a.saveOffer)
 	r.Handle("PUT /api/v1/federation/offers/{id}", module.Feature(FeatAdmin), a.saveOffer)
 	r.Handle("DELETE /api/v1/federation/offers/{id}", module.Feature(FeatAdmin), a.deleteOffer)
+	r.Handle("GET /api/v1/federation/bookings", module.Feature(FeatView, FeatBook, FeatApprove, FeatAdmin), a.bookings)
+	r.Handle("POST /api/v1/federation/bookings", module.Feature(FeatBook), a.book)
+	r.Handle("DELETE /api/v1/federation/bookings/{partner}/{id}", module.Feature(FeatBook), a.cancel)
+	r.Handle("POST /api/v1/federation/bookings/{partner}/{id}/decide", module.Feature(FeatApprove), a.decide)
 	return nil
 }
 
@@ -132,7 +141,7 @@ func fail(w http.ResponseWriter, err error) {
 		code = http.StatusBadRequest
 	case errors.Is(err, ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, ErrExists), errors.Is(err, ErrDisabled):
+	case errors.Is(err, ErrExists), errors.Is(err, ErrDisabled), errors.Is(err, ErrConflict):
 		code = http.StatusConflict
 	}
 	if code != 0 {
@@ -232,6 +241,7 @@ func (a *api) partners(w http.ResponseWriter, r *http.Request) {
 		if st.Doc != nil && p.RevokedAt == nil {
 			v.Offers = append(v.Offers, st.Doc.Offers...)
 			v.Clock = st.Doc.Site.Clock
+			v.CanBook = slices.Contains(st.Doc.Site.Capabilities, "book")
 		}
 		views = append(views, v)
 	}
@@ -328,6 +338,7 @@ type partnerView struct {
 	Verdict  Verdict    `json:"verdict,omitempty"`
 	SyncedAt *time.Time `json:"syncedAt,omitempty"`
 	Clock    string     `json:"clock,omitempty"`
+	CanBook  bool       `json:"canBook,omitempty"` // der Partner erlaubt uns das Buchen
 	Offers   []Offer    `json:"offers"`
 }
 

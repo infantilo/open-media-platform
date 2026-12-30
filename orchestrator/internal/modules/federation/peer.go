@@ -17,6 +17,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 )
 
 // Der Partner-Zugang ist ein eigener Port ohne Oberfläche und ohne /api/v1/. Er läuft nur auf dem Leader; ein Partner nennt
@@ -91,6 +93,7 @@ type Peering struct {
 	now  func() time.Time
 	// outputs löst die angebotenen Workflow-Ausgänge auf (nil = keine Angebote).
 	outputs Outputs
+	audit   module.DomainAudit
 	kick    chan struct{}
 }
 

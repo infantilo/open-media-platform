@@ -10,6 +10,7 @@ export interface Partner {
   lastError?: string;
   verdict?: string;
   clock?: string;
+  canBook?: boolean;
   offers: { id: string; name: string; media: string[]; format?: string; available: boolean }[];
 }
 

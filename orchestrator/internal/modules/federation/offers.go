@@ -36,6 +36,7 @@ type LocalOffer struct {
 	ValidTo        *time.Time `json:"validTo,omitempty"`
 	MaxBookings    int        `json:"maxBookings"`
 	MaxBitrateKbps int        `json:"maxBitrateKbps"`
+	AutoApprove    bool       `json:"autoApprove"` // Zusage ohne Rückfrage
 	// nur in Antworten
 	WorkflowName string `json:"workflowName,omitempty"`
 	Available    bool   `json:"available"`
@@ -75,12 +76,12 @@ func (s *Store) SaveOffer(ctx context.Context, o LocalOffer) (LocalOffer, error)
 	raw, _ := json.Marshal(partners)
 	if o.ID == "" {
 		o.ID = newID()
-		_, err = s.db.ExecContext(ctx, `INSERT INTO federation_offers (id, name, workflow_id, output, partners, valid_from, valid_to, max_bookings, max_bitrate_kbps) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			o.ID, o.Name, o.WorkflowID, o.Output, raw, o.ValidFrom, o.ValidTo, o.MaxBookings, o.MaxBitrateKbps)
+		_, err = s.db.ExecContext(ctx, `INSERT INTO federation_offers (id, name, workflow_id, output, partners, valid_from, valid_to, max_bookings, max_bitrate_kbps, auto_approve) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			o.ID, o.Name, o.WorkflowID, o.Output, raw, o.ValidFrom, o.ValidTo, o.MaxBookings, o.MaxBitrateKbps, o.AutoApprove)
 		return o, err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE federation_offers SET name=$2, workflow_id=$3, output=$4, partners=$5, valid_from=$6, valid_to=$7, max_bookings=$8, max_bitrate_kbps=$9 WHERE id=$1`,
-		o.ID, o.Name, o.WorkflowID, o.Output, raw, o.ValidFrom, o.ValidTo, o.MaxBookings, o.MaxBitrateKbps)
+	res, err := s.db.ExecContext(ctx, `UPDATE federation_offers SET name=$2, workflow_id=$3, output=$4, partners=$5, valid_from=$6, valid_to=$7, max_bookings=$8, max_bitrate_kbps=$9, auto_approve=$10 WHERE id=$1`,
+		o.ID, o.Name, o.WorkflowID, o.Output, raw, o.ValidFrom, o.ValidTo, o.MaxBookings, o.MaxBitrateKbps, o.AutoApprove)
 	if err != nil {
 		return o, err
 	}
@@ -91,7 +92,7 @@ func (s *Store) SaveOffer(ctx context.Context, o LocalOffer) (LocalOffer, error)
 }
 
 func (s *Store) Offers(ctx context.Context) ([]LocalOffer, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, workflow_id, output, partners, valid_from, valid_to, max_bookings, max_bitrate_kbps FROM federation_offers ORDER BY name, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, workflow_id, output, partners, valid_from, valid_to, max_bookings, max_bitrate_kbps, auto_approve FROM federation_offers ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +102,7 @@ func (s *Store) Offers(ctx context.Context) ([]LocalOffer, error) {
 		var o LocalOffer
 		var partners []byte
 		var from, to sql.NullTime
-		if err := rows.Scan(&o.ID, &o.Name, &o.WorkflowID, &o.Output, &partners, &from, &to, &o.MaxBookings, &o.MaxBitrateKbps); err != nil {
+		if err := rows.Scan(&o.ID, &o.Name, &o.WorkflowID, &o.Output, &partners, &from, &to, &o.MaxBookings, &o.MaxBitrateKbps, &o.AutoApprove); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal(partners, &o.Partners)

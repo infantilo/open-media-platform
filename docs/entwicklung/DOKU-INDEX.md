@@ -167,6 +167,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8672 Kapitel 165 — Föderation AP2: Kennung der Anlage und Vertrag (30.12.2026)
 8685 Kapitel 166 — Föderation AP4: Kopplung und Partner-Port (30.12.2026)
 8697 Kapitel 167 — Föderation AP5: Abgleich, Angebote, Oberfläche (30.12.2026)
+8707 Kapitel 168 — Föderation AP7: Buchung und Zustimmung (30.12.2026)
 
 ## ARCHITECTURE.md
 
