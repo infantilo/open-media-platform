@@ -14,7 +14,7 @@ interface Host {
   showToast(message: string, opts?: ToastOptions): void;
   dateLocale(): string;
   getLang(): "de" | "en";
-  confirmDialog(message: string, opts?: { confirmLabel?: string }): Promise<boolean>;
+  confirmDialog(message: string, opts?: { confirmLabel?: string; cancelLabel?: string }): Promise<boolean>;
   authToken(): string | null;
   features(force?: boolean): Promise<FeatureSet | null>;
   directory(force?: boolean): Promise<Directory | null>;
@@ -35,7 +35,7 @@ export const showToast = (message: string, opts?: ToastOptions): void => host().
 export const dateLocale = (): string => host().dateLocale();
 export const getLang = (): "de" | "en" => host().getLang();
 export const authToken = (): string | null => host().authToken();
-export const confirmDialog = (message: string, opts?: { confirmLabel?: string }): Promise<boolean> => host().confirmDialog(message, opts);
+export const confirmDialog = (message: string, opts?: { confirmLabel?: string; cancelLabel?: string }): Promise<boolean> => host().confirmDialog(message, opts);
 
 /** Funktionsrechte der angemeldeten Person (null, wenn nicht abrufbar). */
 export const features = (force?: boolean): Promise<FeatureSet | null> => host().features(force);

@@ -4510,6 +4510,17 @@ Der Tab **MCR** ist der Arbeitsplatz des Hauptkontrollraums. Er hat fünf Seiten
 
 **Quelle einer Leitung.** Beim Hinzufügen einer Leitung wählen Sie „Neu starten“ (OMP startet den passenden Eingang) oder „Vorhandener Node“: dann erscheinen die laufenden Nodes mit Sendern, etwa dedizierte SRT- oder ST-2110-Nodes. Bild- und Ton-Flow wählen Sie einzeln oder lassen sie automatisch bestimmen. Der Normalizer wird beim Start des Events mit dem gewählten Node verbunden.
 
+**Vor dem Senden und während der Sendung.** Die Nachfrage vor **Auf Sendung** zeigt ein Lagebild: Leitungen ohne Signal,
+offene Alarme, nicht gemessener A/V-Versatz, fehlendes Aufzeichnungsprofil und die Warnungen des Events. Es sind Hinweise,
+keine Sperre. **Event absagen** liegt im Menü ⋯ neben dem Hauptknopf. Die Kopfzeile zeigt Restzeit oder Überziehung und, falls der Start
+noch läuft oder gescheitert ist, den Stand mit **Erneut versuchen**. Jede Karte zeigt die Aufzeichnung: *REC aus*, *bereit*,
+*läuft* mit Zeit oder *Fehler* (Grund als Tooltip, zusätzlich als Alarm der Plattform). Das Aufzeichnungsprofil wählst du aus der
+Liste des Ingest.
+
+**Gemeinsamer Abhörplatz.** Über der Wand steht, wer gerade welche Leitung abhört und welche auf dem Messgerät liegt. Wer eine
+fremde Belegung ablöst, muss das bestätigen. **Freigeben** macht den Platz frei; ohne Nutzung wird er nach 15 Minuten
+abgebaut. Nach einem Neustart des Orchestrators ist die Anzeige leer.
+
 **Überwachung (Multiview-Wand).** Die erste Seite des Tabs zeigt alle laufenden Events, Tests und die nächsten geplanten Events (nächste 24 Stunden). Events mit Fehlern oder Warnungen erscheinen automatisch zuerst und größer, mit Bild des Multiviewers; ruhige Events bleiben klein und kosten kaum Rechenleistung. Der Knopf „▣“ blendet das Bild eines Events ein und wieder aus, auch ein automatisch erschienenes (höchstens drei Bilder gleichzeitig, jedes Bild hält einen Multiviewer am Laufen). Das Event bleibt dabei an seinem Platz. Ein ausgeblendetes Bild erscheint wieder, sobald ein neuer Alarm dazukommt oder aus der Warnung ein Fehler wird; die Auswahl gilt bis zum Neuladen der Seite. Ist kein Bild zu sehen (anderer Reiter, verdeckter Browser-Tab, kleine Kachel), endet der Multiviewer nach etwa 45 Sekunden und gibt die Rechenleistung frei; die Prüfungen und Alarme laufen weiter. Beim erneuten Anzeigen startet er wieder, das Bild erscheint nach wenigen Sekunden. Ein Klick auf eine Leitung öffnet ein Menü: **Abhören** legt den Ton der Leitung auf den Abhörplatz, **Auf Messgerät** öffnet das vollständige Messgerät der Leitung (dieselbe Oberfläche wie beim Node `omp-scope`: Übersicht, Video, Audio, Timing, Flow, ANC, SCTE). ANC und SCTE zeigen nur dann Werte, wenn an den Messgerät-Eingang „ANC / SCTE“ ein Datensender angeschlossen ist. Lässt sich die Oberfläche nicht laden (fehlendes Recht auf den Node), erscheint nur Waveform und Vektorskop. Die Abhör- und Messstation startet beim ersten Gebrauch und endet nach 15 Minuten ohne Nutzung.
 
 ![MCR, Überwachung: ein Event im Test mit Multiviewer-Bild, eine Leitung mit Schwarzbild samt Befund; daneben ein geplantes Event](screenshots/mcr-ueberwachung.png)

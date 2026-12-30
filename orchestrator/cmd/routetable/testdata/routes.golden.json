@@ -2822,6 +2822,15 @@
     "domain": "core"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/mcr/events/{id}/restart",
+    "auth": "auth",
+    "class": "leader",
+    "stability": "internal",
+    "rights": "MCR-Recht „testen“: Verwaltung, Live-Recht oder Leitung/Technik des Events",
+    "domain": "core"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/mcr/events/{id}/status",
     "auth": "auth",
@@ -2868,6 +2877,32 @@
     "auth": "verb:Admin",
     "class": "leader",
     "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/mcr/station",
+    "auth": "auth",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/mcr/station/keepalive",
+    "auth": "auth",
+    "class": "leader",
+    "stability": "internal",
+    "rights": "jede angemeldete Person (verlängert nur die Nutzung der belegten Station)",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/mcr/station/{action}",
+    "auth": "auth",
+    "class": "leader",
+    "stability": "internal",
+    "rights": "wer belegt hat, sonst MCR-Recht „testen“ am belegenden Event",
     "domain": "core"
   },
   {

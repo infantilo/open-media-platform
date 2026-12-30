@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { avLight, fmtMs, fmtVideo, inputLamp, lineMode, needsConfirm, nextStep, otherSteps, parseStages, relTime, scalePct, validateHouse, validateLine } from "./mcr-logic.ts";
+import { avLight, fmtMs, fmtVideo, inputLamp, lineMode, needsConfirm, nextStep, otherSteps, parseStages, relTime, scalePct, validateHouse, validateLine, elapsed, endInfo, readiness, recState, startedLines } from "./mcr-logic.ts";
 
 const GRAPH = {
   planned: ["testing", "cancelled"],
@@ -104,4 +104,26 @@ Deno.test("validateLine: vorhandener Node ersetzt Adresse und Ports der Leitungs
 Deno.test("validateLine: Tonspuren am vorhandenen Node beeinflussen die Prüfung nicht", () => {
   const tr = { existing: { nodeId: "n", audioTracks: [{ label: "DE", channels: [1, 2] }, { channels: [5] }] } };
   assertEquals(validateLine({ name: "A", kind: "mxl", transport: tr }), []);
+});
+
+Deno.test("Aufzeichnung: Zustand und Laufzeit", () => {
+  assertEquals(recState(false, undefined), "off");
+  assertEquals(recState(true, undefined), "ready");
+  assertEquals(recState(true, { running: true }), "running");
+  assertEquals(recState(true, { running: false, error: "x" }), "error");
+  const now = Date.parse("2026-12-30T20:00:00Z");
+  assertEquals(elapsed("2026-12-30T19:58:55Z", now), "1:05");
+  assertEquals(elapsed("2026-12-30T18:00:00Z", now), "2:00:00");
+  assertEquals(endInfo("2026-12-30T19:48:00Z", now), { over: true, minutes: 12 });
+});
+
+Deno.test("Lagebild vor „Auf Sendung“", () => {
+  const lines = [
+    { id: "a", name: "A", record: { house: true, profileId: "weg" } },
+    { id: "b", name: "B", avsync: { mode: "off" } },
+  ];
+  const status = { workflowStatus: "started", lines: [{ lineId: "b", normalizer: { "normalize.inputFormat": "{}" } }] };
+  assertEquals(readiness(lines, status, 2, ["da"]).map((f) => f.key), ["mcr.ready.noSignal", "mcr.ready.alarms", "mcr.ready.noAv", "mcr.ready.recProfile"]);
+  assertEquals(readiness([lines[1]], status, 0, null), []);
+  assertEquals(startedLines(lines, status), 1);
 });

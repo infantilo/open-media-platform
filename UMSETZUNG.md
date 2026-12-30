@@ -8616,3 +8616,16 @@ Nutzerfund: `operator1` sah im Workflow „Kommentarplatz“ nur das Intercom; d
 
 Verifikation: Ablauf-Hinweis, Panelhöhe, Startseite (1366×700) und QR-Dialog im Browser. **Offen:** Reaktivieren-Knopf und
 Gateway-QR per Klick, „Bild kopieren“ über http.
+
+## Kapitel 160 — MCR Paket 3: Sichtbare Zustände und sicherer Ablauf (30.12.2026)
+
+| Punkt | Umsetzung |
+|---|---|
+| Verständliche Fehler (F8) | `OpError` → 409 mit Schlüssel; Workflow „beschäftigt“ ebenso |
+| Gemeinsamer Abhörplatz (F13) | Belegung je Gerät, Übernahme nur mit Bestätigung, Verlängern, Freigeben (`station.go`); Entscheidung Nutzer: ein gemeinsamer Platz |
+| Aufzeichnung sichtbar (U2) | Karte und Wand, erster Startfehler als Alarm, Profil als Auswahlliste |
+| Start (U3), Absagen (U7), Lagebild (U8), Zeiten (U9) | Kopfzeile, ⋯-Menü, `readiness()`, Sekundentakt |
+
+Neue Routen: `GET /mcr/station`, `POST /mcr/station/keepalive`, `DELETE /mcr/station/{action}`, `POST /mcr/events/{id}/restart`.
+
+Verifikation: `deno check`, `deno test ui/modules/mcr`, `go test` (mcr, routetable). **Offen:** Browser und laufender Stack.

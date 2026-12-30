@@ -88,6 +88,7 @@ type Runtime struct {
 	pip         map[string]PipState              // eventID → Zustand des Alarm-PiPs
 	alarmPurged time.Time
 	stationUsed time.Time            // letzte Nutzung der Abhör-/Messstation
+	station     map[string]Occupancy // Belegung je Gerät der Station (Abhören, Messgerät)
 	watch       map[string]time.Time // eventID → letzte Ansicht der Überwachung
 	monSent     map[string]monSent   // eventID → zuletzt gesendeter Multiviewer-Zustand
 	dataBad     map[string]int       // "<eventID>/<Leitung>" → aufeinanderfolgende Läufe ohne Datenspur
@@ -599,6 +600,12 @@ func (rt *Runtime) Status(ctx context.Context, s *Service, e Event) (map[string]
 		return res, err
 	}
 	res["workflowStatus"] = wf.Status
+	if wf.Error != "" {
+		res["workflowError"] = wf.Error
+	}
+	if e.State == StateLive || e.State == StateTesting {
+		res["recording"] = rt.RecordingStatus(ctx, s, e)
+	}
 	_, roles, err := rt.definitionFor(s, e)
 	if err != nil {
 		return res, err

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
 
 type api struct {
@@ -33,7 +34,15 @@ func writeErr(w http.ResponseWriter, err error) {
 	body := map[string]any{"error": err.Error()}
 	code := http.StatusInternalServerError
 	var ve *ValidationError
+	var oe *OpError
 	switch {
+	case errors.As(err, &oe):
+		code, body["code"] = http.StatusConflict, oe.Code
+		if oe.Data != nil {
+			body["data"] = oe.Data
+		}
+	case errors.Is(err, workflows.ErrNotRunning), errors.Is(err, workflows.ErrNotStopped):
+		code, body["code"], body["error"] = http.StatusConflict, "workflow_busy", "Der Workflow des Events wird gerade gestartet oder gestoppt. Bitte gleich noch einmal versuchen."
 	case errors.Is(err, ErrNotFound):
 		code = http.StatusNotFound
 	case errors.Is(err, ErrForbidden):
@@ -203,7 +212,8 @@ func (a *api) wall() http.HandlerFunc {
 func (a *api) station() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Action string `json:"action"`
+			Action   string `json:"action"`
+			Takeover bool   `json:"takeover"`
 		}
 		if err := readBody(r, &in); err != nil {
 			writeErr(w, err)
@@ -217,7 +227,7 @@ func (a *api) station() http.HandlerFunc {
 			writeErr(w, ErrState)
 			return
 		}
-		out, err := a.svc.Run.StationRoute(r.Context(), a.svc, e, r.PathValue("lineId"), in.Action)
+		out, err := a.svc.Run.StationRoute(r.Context(), a.svc, e, r.PathValue("lineId"), in.Action, actorOf(r), in.Takeover)
 		if err != nil {
 			writeErr(w, err)
 			return
@@ -549,5 +559,26 @@ func (a *api) intercomOptions() http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)
+	}
+}
+
+// restartWorkflow versucht einen gescheiterten Start des Event-Workflows erneut (MCR-Durchsicht U3).
+func (a *api) restartWorkflow() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		e, ok := a.authorize(w, r, r.PathValue("id"), ActTest)
+		if !ok {
+			return
+		}
+		if a.svc.Run == nil || e.WorkflowID == "" || (e.State != StateTesting && e.State != StateLive) {
+			writeErr(w, ErrState)
+			return
+		}
+		defer a.svc.lockEvent(e.ID)()
+		if err := a.svc.Run.StartWorkflow(r.Context(), e.WorkflowID); err != nil {
+			writeErr(w, err)
+			return
+		}
+		a.svc.audit(actorOf(r), e.ID, "event.restart", nil)
+		w.WriteHeader(http.StatusNoContent)
 	}
 }

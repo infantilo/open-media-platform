@@ -22,7 +22,7 @@ import type { EventSlots } from "./event-slots-logic.ts";
 import type { LinkSet } from "./intercom-links-logic.ts";
 import {
   avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, inputLamp, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime, restartsInput,
-  scalePct, STATE_INFO, STATES, stateColor, validateHouse,
+  scalePct, STATE_INFO, STATES, stateColor, validateHouse, elapsed, endInfo, readiness, recState, type RecInfo, startedLines,
 } from "./mcr-logic.ts";
 
 type Obj = Record<string, any>;
@@ -40,7 +40,13 @@ async function api<T = Obj>(method: string, path: string, body?: unknown): Promi
   }
 }
 
-const errText = (d: Obj): string => (d.problems as string[] | undefined)?.join("\n") || (d.code === "stale" ? t("mcr.err.stale") : d.code === "confirmation_required" ? t("mcr.err.confirm") : String(d.error ?? t("mcr.err.generic")));
+/** Bedienhinweis des Servers (`code`) in der Sprache der Oberfläche; unbekannte Schlüssel zeigen den Text des Servers. */
+const opText = (d: Obj): string => {
+  const key = `mcr.op.${d.code}`;
+  const s = d.code ? t(key) : key;
+  return s === key ? String(d.error ?? t("mcr.err.generic")) : s;
+};
+const errText = (d: Obj): string => (d.problems as string[] | undefined)?.join("\n") || (d.code === "stale" ? t("mcr.err.stale") : d.code === "confirmation_required" ? t("mcr.err.confirm") : opText(d));
 
 interface CardRefs {
   root: HTMLElement;
@@ -57,6 +63,7 @@ interface CardRefs {
   adopt: HTMLButtonElement;
   stats: HTMLElement;
   ret: HTMLElement;
+  rec: HTMLElement;
   err: HTMLElement;
   modeSeg: HTMLElement;
   sig: string;
@@ -173,6 +180,7 @@ class McrView extends HTMLElement {
 
   #tickClock() {
     this.#clock.textContent = new Date().toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    this.#tickTimes();
   }
 
   // ---- Daten ----------------------------------------------------------------------------------------------------------
@@ -434,6 +442,7 @@ class McrView extends HTMLElement {
     this.#cards.clear();
     main.replaceChildren(this.#header(ev), ...this.#warnStrip(ev), this.#grid(ev));
     this.#updateCards();
+    this.#tickTimes();
   }
 
   #header(ev: Obj): HTMLElement {
@@ -456,8 +465,9 @@ class McrView extends HTMLElement {
       b.addEventListener("click", () => void this.#transition(ev, next));
       actions.append(b);
     }
-    for (const to of otherSteps(ev.state, this.#graph).filter((x) => this.#canStep(ev, x))) {
-      const b = h("button", { class: "mcr-btn mcr-btn-quiet", type: "button" }, to === "planned" ? t("mcr.act.back") : to === "cancelled" ? t("mcr.act.cancel") : to);
+    const others = otherSteps(ev.state, this.#graph).filter((x) => this.#canStep(ev, x));
+    for (const to of others.filter((x) => x !== "cancelled")) {
+      const b = h("button", { class: "mcr-btn mcr-btn-quiet", type: "button" }, to === "planned" ? t("mcr.act.back") : to);
       b.dataset.step = to;
       b.disabled = this.#busy.has(ev.id);
       b.addEventListener("click", () => void this.#transition(ev, to));
@@ -474,10 +484,85 @@ class McrView extends HTMLElement {
       del.addEventListener("click", () => void this.#deleteEvent(ev));
       actions.append(del);
     }
+    // „Event absagen“ steht bewusst abseits in einem Menü: es ist endgültig.
+    if (others.includes("cancelled")) {
+      const more = h("button", { class: "mcr-btn mcr-btn-quiet mcr-more", type: "button", title: t("mcr.act.more"), "aria-label": t("mcr.act.more") }, "⋯");
+      more.dataset.step = "cancelled";
+      more.disabled = this.#busy.has(ev.id);
+      more.addEventListener("click", () => this.#popup(more, [{ label: t("mcr.act.cancel"), danger: true, run: () => void this.#transition(ev, "cancelled") }]));
+      actions.append(more);
+    }
     const when = ev.plannedStart ? new Date(ev.plannedStart).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" }) : t("mcr.noTime");
     const house = this.#houseSummary(ev);
-    const meta = h("div", { class: "mcr-meta" }, h("span", { class: "mcr-pill", style: `--st:${st}` }, t(`mcr.state.${ev.state}`)), h("span", {}, when + (ev.plannedStart ? ` · ${relTime(ev.plannedStart, now, getLang())}` : "")), h("span", {}, `${t("mcr.house")}: ${house}`), ev.owner ? h("span", {}, `${t("mcr.owner")}: ${ev.owner}`) : null);
-    return h("div", { class: "mcr-head" }, h("div", {}, h("h1", { class: "mcr-title", title: ev.name }, ev.name), meta), actions, steps);
+    const meta = h("div", { class: "mcr-meta" }, h("span", { class: "mcr-pill", style: `--st:${st}` }, t(`mcr.state.${ev.state}`)), h("span", {}, when, ev.plannedStart ? " · " : "", ev.plannedStart ? h("span", { "data-rel": ev.plannedStart }, relTime(ev.plannedStart, now, getLang())) : null), ev.plannedEnd ? h("span", { class: "mcr-ends", "data-end": ev.plannedEnd, "data-on": ev.state === "live" ? "1" : "0" }) : null, h("span", {}, `${t("mcr.house")}: ${house}`), ev.owner ? h("span", {}, `${t("mcr.owner")}: ${ev.owner}`) : null);
+    // Startzustand: fester Platz, damit beim Erscheinen nichts verrutscht.
+    const start = h("div", { class: "mcr-start", role: "status" });
+    return h("div", { class: "mcr-head" }, h("div", {}, h("h1", { class: "mcr-title", title: ev.name }, ev.name), meta), actions, steps, start);
+  }
+
+  /** Zeittexte im Sekundentakt nachführen, ohne die Ansicht neu zu bauen. */
+  #tickTimes() {
+    const now = Date.now();
+    const lang = getLang();
+    this.querySelectorAll<HTMLElement>("[data-rel]").forEach((el) => (el.textContent = relTime(el.dataset.rel, now, lang)));
+    this.querySelectorAll<HTMLElement>(".mcr-ends").forEach((el) => {
+      const end = el.dataset.end!;
+      const i = endInfo(end, now);
+      const at = new Date(end).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
+      const running = el.dataset.on === "1" && i;
+      const dur = i ? (i.minutes >= 60 ? `${Math.floor(i.minutes / 60)} h ${String(i.minutes % 60).padStart(2, "0")} min` : `${i.minutes} min`) : "";
+      el.textContent = [t("mcr.when.ends", { time: at }), running ? t(i.over ? "mcr.when.over" : "mcr.when.left", { time: dur }) : ""].filter(Boolean).join(" · ");
+      el.dataset.over = running && i.over ? "1" : "0";
+    });
+    this.querySelectorAll<HTMLElement>(".mcr-rec[data-since]").forEach((el) => (el.textContent = t("mcr.rec.running", { time: elapsed(el.dataset.since, now) })));
+  }
+
+  /** Kopfzeile: Startet der Workflow noch oder ist er gescheitert? */
+  #updateStart(ev: Obj) {
+    const el = this.querySelector<HTMLElement>(".mcr-start");
+    if (!el) return;
+    const st = this.#status?.eventId === ev.id ? this.#status : null;
+    const running = ev.state === "testing" || ev.state === "live";
+    const failed = running && st?.workflowStatus === "failed";
+    const starting = running && st?.workflowStatus === "starting";
+    const text = failed ? t("mcr.start.failed", { error: st?.workflowError ?? "–" }) : starting ? t("mcr.start.starting", { n: startedLines(ev.lines ?? [], st), total: (ev.lines ?? []).length }) : "";
+    if (el.dataset.text === text) return;
+    el.dataset.text = text;
+    el.dataset.bad = failed ? "1" : "0";
+    el.replaceChildren(text);
+    if (failed && this.#can(ev, "test")) {
+      const b = h("button", { type: "button", class: "mcr-btn mcr-btn-sm" }, t("mcr.start.retry"));
+      b.addEventListener("click", async () => {
+        const r = await api("POST", `/events/${ev.id}/restart`);
+        if (!r.ok) fail(errText(r.data));
+        void this.#pollStatus();
+      });
+      el.append(" ", b);
+    }
+  }
+
+  /** Lagebild für die Nachfrage vor „Auf Sendung“. */
+  async #readyText(ev: Obj): Promise<string> {
+    const [status, alarms, cfg] = await Promise.all([
+      api("GET", `/events/${ev.id}/status`),
+      api<{ alarms?: unknown[] }>("GET", `/events/${ev.id}/alarms?open=1`),
+      this.#profiles(),
+    ]);
+    const found = readiness((ev.lines ?? []) as never, status.ok ? status.data : null, alarms.ok ? (alarms.data.alarms ?? []).length : 0, cfg?.map((p) => p.id) ?? null);
+    const lines = [...found.map((f) => `• ${t(f.key, f.params)}`), ...((ev.warnings ?? []) as string[]).map((w) => `• ${w}`)];
+    return lines.length ? `${t("mcr.ready.head")}\n${lines.join("\n")}` : `✓ ${t("mcr.ready.ok")}`;
+  }
+
+  /** Profile des Ingest; null, wenn sie nicht lesbar sind (z. B. ohne Ingest-Modul). */
+  async #profiles(): Promise<{ id: string; label: string }[] | null> {
+    try {
+      const r = await apiFetch("/api/v1/ingest/config");
+      if (!r.ok) return null;
+      const c = (await r.json()) as { profiles?: Record<string, { label?: string }> };
+      return Object.entries(c.profiles ?? {}).map(([id, p]) => ({ id, label: p.label || id })).sort((a, b) => a.label.localeCompare(b.label));
+    } catch {
+      return null;
+    }
   }
 
   /** Abschlussbericht ansehen und als druckbare Datei speichern. */
@@ -563,10 +648,11 @@ class McrView extends HTMLElement {
 
     const stats = h("div", { class: "mcr-stats" });
     const ret = h("span", { class: "mcr-ret" });
+    const rec = h("span", { class: "mcr-rec", "data-s": "off" });
     const err = h("span", { class: "mcr-hint", style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1" });
-    const foot = h("div", { class: "mcr-foot" }, ret, err);
+    const foot = h("div", { class: "mcr-foot" }, rec, ret, err);
     root.append(head, path, av, stats, foot);
-    this.#cards.set(l.id, { root, lamp, inFmt, inSub, houseFmt, wire, val, lbl, needle, conf, measure, adopt, stats, ret, err, modeSeg, sig: "" });
+    this.#cards.set(l.id, { root, lamp, inFmt, inSub, houseFmt, wire, val, lbl, needle, conf, measure, adopt, stats, ret, rec, err, modeSeg, sig: "" });
     return root;
   }
 
@@ -577,6 +663,7 @@ class McrView extends HTMLElement {
     const st = new Map<string, Obj>();
     for (const s of this.#status?.lines ?? []) st.set(s.lineId, s);
     const running = ev.state === "testing" || ev.state === "live";
+    this.#updateStart(ev);
     for (const l of ev.lines ?? []) {
       const c = this.#cards.get(l.id);
       if (!c) continue;
@@ -623,6 +710,13 @@ class McrView extends HTMLElement {
       // Rückweg
       const rc = (l.intercom as Obj | undefined)?.return;
       c.ret.replaceChildren(...(rc ? [h("i", { style: `--c:${(ev.warnings ?? []).some((w: string) => w.includes(`„${l.name}“`)) ? "var(--omp-cue)" : "var(--omp-preset)"}` }), `${t("mcr.ret.label")}: ${t(`mcr.ret.${rc.mode ?? "mix"}`)}`] : []));
+      const ri = (this.#status?.eventId === ev.id ? this.#status?.recording?.[l.id] : undefined) as RecInfo | undefined;
+      const rs = recState(!!(l.record as Obj | undefined)?.house, running ? ri : undefined);
+      c.rec.dataset.s = rs;
+      c.rec.title = ri?.error ?? "";
+      if (rs === "running" && ri?.since) c.rec.dataset.since = ri.since;
+      else delete c.rec.dataset.since;
+      c.rec.textContent = t(`mcr.rec.${rs}`, { time: elapsed(ri?.since, Date.now()) });
       const msg = String(norm?.["normalize.lastError"] ?? inp?.["contrib.lastError"] ?? s.error ?? "");
       c.err.textContent = msg;
       c.err.title = msg;
@@ -688,7 +782,8 @@ class McrView extends HTMLElement {
       }
     }
     if (needsConfirm(ev.state, to)) {
-      const ok = await confirmDialog(t(`mcr.confirm.${to}`, { name: ev.name }), { confirmLabel: t("mcr.confirmBtn") });
+      const text = t(`mcr.confirm.${to}`, { name: ev.name }) + (to === "live" ? `\n\n${await this.#readyText(ev)}` : "");
+      const ok = await confirmDialog(text, to === "cancelled" ? { confirmLabel: t("mcr.act.cancel"), cancelLabel: t("mcr.act.keep") } : to === "live" ? { confirmLabel: t("mcr.act.live"), cancelLabel: t("mcr.act.keep") } : { confirmLabel: t("mcr.confirmBtn") });
       if (!ok) return;
     }
     const r = await api("POST", `/events/${ev.id}/transition`, { to, confirm: true });
@@ -845,28 +940,44 @@ class McrView extends HTMLElement {
   }
 
   async #lineMenu(ev: Obj, l: Obj, anchor: HTMLElement) {
+    this.#popup(anchor, [
+      { label: t("mcr.line.edit"), run: () => void this.#editLine(ev, l) },
+      ...(ev.state !== "live" ? [{ label: t("mcr.line.remove"), danger: true, run: () => void this.#removeLine(ev, l) }] : []),
+    ]);
+  }
+
+  /** Kleines Menü an einem Knopf; schließt bei Klick daneben oder Escape und gibt den Fokus zurück. */
+  #popup(anchor: HTMLElement, items: { label: string; run: () => void; danger?: boolean }[]) {
     document.querySelectorAll(".mcr-menu").forEach((m) => m.remove());
     const r = anchor.getBoundingClientRect();
-    const menu = h("div", { class: "mcr-menu", style: `position:fixed;z-index:2400;top:${r.bottom + 4}px;left:${Math.max(8, r.right - 170)}px;width:170px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.5)` });
-    const item = (label: string, fn: () => void, danger = false) => {
-      const b = h("button", { type: "button", style: `display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:0;color:${danger ? "var(--omp-error)" : "var(--omp-text)"};font:inherit;cursor:pointer` }, label);
-      b.addEventListener("mouseenter", () => (b.style.background = "rgba(255,255,255,.06)"));
-      b.addEventListener("mouseleave", () => (b.style.background = "none"));
-      b.addEventListener("click", () => {
-        menu.remove();
-        fn();
-      });
-      return b;
+    const menu = h("div", { class: "mcr-menu", role: "menu", style: `position:fixed;z-index:2400;top:${r.bottom + 4}px;left:${Math.max(8, r.right - 180)}px;width:180px;background:var(--omp-surface-raised);border:1px solid var(--omp-border);border-radius:0;padding:4px` });
+    const close = (focus = false) => {
+      menu.remove();
+      document.removeEventListener("mousedown", off, true);
+      if (focus) anchor.focus();
     };
-    menu.append(item(t("mcr.line.edit"), () => void this.#editLine(ev, l)));
-    if (ev.state !== "live") menu.append(item(t("mcr.line.remove"), () => void this.#removeLine(ev, l), true));
-    document.body.append(menu);
     const off = (e: MouseEvent) => {
-      if (!menu.contains(e.target as Node)) {
-        menu.remove();
-        document.removeEventListener("mousedown", off, true);
-      }
+      if (!menu.contains(e.target as Node)) close();
     };
+    for (const it of items) {
+      const b = h("button", { type: "button", role: "menuitem", class: "mcr-menuitem", "data-danger": it.danger ? "1" : "0" }, it.label);
+      b.addEventListener("click", () => {
+        close();
+        it.run();
+      });
+      menu.append(b);
+    }
+    menu.addEventListener("keydown", (e) => {
+      const all = [...menu.querySelectorAll("button")];
+      const i = all.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === "Escape") close(true);
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    document.body.append(menu);
+    menu.querySelector("button")?.focus();
     setTimeout(() => document.addEventListener("mousedown", off, true), 0);
   }
 

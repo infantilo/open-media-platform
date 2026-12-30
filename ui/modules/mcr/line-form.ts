@@ -327,7 +327,17 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   const recCfg = (d.record ?? {}) as { house?: boolean; profileId?: string; dir?: string };
   const recOn = h("input", { type: "checkbox" }) as HTMLInputElement;
   recOn.checked = !!recCfg.house;
-  const recProfile = input(recCfg.profileId ?? "", { placeholder: "tams" });
+  // Auswahl aus den Profilen des Ingest (ein Tippfehler fiele sonst erst auf Sendung auf); ein unbekannter Wert bleibt sichtbar.
+  const recProfile = select(recCfg.profileId ? [{ value: recCfg.profileId, label: recCfg.profileId }] : [{ value: "", label: t("mcr.rec.profileNone") }], recCfg.profileId ?? "");
+  void apiFetch("/api/v1/ingest/config").then(async (res) => {
+    if (!res.ok) return;
+    const profiles = ((await res.json()) as { profiles?: Record<string, { label?: string }> }).profiles ?? {};
+    const cur = recProfile.value;
+    const options = [{ value: "", label: t("mcr.rec.profileNone") }, ...Object.entries(profiles).map(([id, p]) => ({ value: id, label: p.label || id }))];
+    if (cur && !profiles[cur]) options.push({ value: cur, label: t("mcr.rec.profileUnknown", { id: cur }) });
+    recProfile.replaceChildren(...options.map((o) => h("option", { value: o.value }, o.label)));
+    recProfile.value = cur;
+  }).catch(() => {});
   const recDir = input(recCfg.dir ?? "", { placeholder: "mcr/event", "data-omp-rule": "path" });
   const recBox = h("div", { class: "mcr-form-grid" }, field(t("mcr.rec.profile"), recProfile), field(t("mcr.rec.dir"), recDir));
   const syncRec = () => (recBox.style.display = recOn.checked ? "" : "none");

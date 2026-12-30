@@ -2,8 +2,10 @@
 // zuerst, mit Bild; ein Klick auf eine Leitung routet sie zum Abhören oder auf das Messgerät. Aktualisiert Kacheln in ihren Werten
 // (kein Neuaufbau), der Takt läuft nur, solange die Wand sichtbar ist.
 import { mountUIBundleEl } from "../../shell/ui-bundle.ts";
-import { apiFetch, dateLocale, t } from "../host.ts";
+import { apiFetch, confirmDialog, dateLocale, t } from "../host.ts";
 import { ackAlarms } from "./alarm-ack.ts";
+import { elapsed, recState } from "./mcr-logic.ts";
+import { StationBar } from "./station-bar.ts";
 import { fail, h, info, modal } from "./mcr-dom.ts";
 import { hotspot, LEVEL_COLOR, MAX_PICTURES, lineAck, openAlarms, pictureIds, type WallEvent, type WallLine, diagnoses, hiddenState, isLive, pruneHidden, checkLabel, type Hidden, STAGE_GAP, stageColumns, leadLayout } from "./wall-logic.ts";
 
@@ -27,12 +29,13 @@ interface Tile {
   img: HTMLImageElement;
   chips: HTMLElement;
   pin: HTMLButtonElement;
-  pipbar: HTMLElement; diag: HTMLElement; returns: HTMLElement; alarms: HTMLElement }
+  pipbar: HTMLElement; diag: HTMLElement; returns: HTMLElement; alarms: HTMLElement; recs: HTMLElement }
 
 export class Wall {
   readonly el = h("div", { class: "mcr-wall" });
   #grid = h("div", { class: "mcr-wall-grid" });
   #head = h("div", { class: "mcr-wall-head" });
+  #station = new StationBar();
   // Bühne: die Events mit Bild, sie füllen die Fläche; daneben (schmal, eigener Rollbalken) alle anderen.
   #stage = h("div", { class: "mcr-wall-stage" });
   #body = h("div", { class: "mcr-wall-body" }, this.#stage, this.#grid);
@@ -89,6 +92,7 @@ export class Wall {
     this.#okAt = Date.now();
     this.el.dataset.stale = "false";
     this.#onData(events);
+    void this.#station.refresh();
     pruneHidden(this.#events, this.#hidden);
     this.#render();
   }
@@ -161,9 +165,10 @@ export class Wall {
     const diag = h("div", { class: "mcr-wall-diag", role: "status" });
     const returns = h("div", { class: "mcr-wall-ret" });
     const alarms = h("div", { class: "mcr-wall-alarms" });
+    const recs = h("div", { class: "mcr-wall-rec" });
     const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open),
-      h("div", { class: "mcr-wall-main" }, h("div", { class: "mcr-wall-area" }, pic), h("div", { class: "mcr-wall-info" }, pipbar, chips, returns, alarms, diag)));
-    return { root, lamp, sub, pic, img, chips, pin, pipbar, diag, returns, alarms };
+      h("div", { class: "mcr-wall-main" }, h("div", { class: "mcr-wall-area" }, pic), h("div", { class: "mcr-wall-info" }, pipbar, chips, recs, returns, alarms, diag)));
+    return { root, lamp, sub, pic, img, chips, pin, pipbar, diag, returns, alarms, recs };
   }
 
   /** Bild ein- oder ausblenden, auch ein automatisch erschienenes; sofort sichtbar, nicht erst beim nächsten Takt. */
@@ -189,6 +194,11 @@ export class Wall {
     tile.root.style.setProperty("--lv", LEVEL_COLOR[e.level] ?? LEVEL_COLOR[""]);
     tile.root.dataset.level = e.level || "none";
     tile.root.classList.toggle("big", big);
+    const now = Date.now();
+    tile.recs.replaceChildren(...e.lines.filter((l) => l.record).map((l) => {
+      const rs = recState(true, l.record);
+      return h("span", { class: "mcr-rec", "data-s": rs, title: l.record?.error ?? "" }, `${l.name}: ${t(`mcr.rec.${rs}`, { time: elapsed(l.record?.since, now) })}`);
+    }));
     tile.sub.textContent = [t(`mcr.state.${e.state}`), e.alarmCount ? t("mcr.wall.alarms", { n: e.alarmCount }) : "", e.detection ? t(`mcr.mon.${e.detection}`) : "", e.intercom?.length ? t("mcr.wall.intercom", { names: e.intercom.join(", ") }) : ""].filter(Boolean).join(" · ");
     tile.pin.style.display = isLive(e) ? "" : "none";
     tile.pin.setAttribute("aria-pressed", String(big));
@@ -359,18 +369,27 @@ export class Wall {
     void this.#poll();
   }
 
-  async #route(e: WallEvent, l: WallLine, action: "listen" | "meter") {
+  async #route(e: WallEvent, l: WallLine, action: "listen" | "meter", takeover = false): Promise<void> {
     info(t("mcr.wall.routing"));
     let data: Obj = {};
     let ok = false;
     try {
-      const res = await apiFetch(`/api/v1/mcr/events/${e.id}/lines/${l.id}/monitor`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const res = await apiFetch(`/api/v1/mcr/events/${e.id}/lines/${l.id}/monitor`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, takeover }) });
       ok = res.ok;
       data = await res.json().catch(() => ({}));
     } catch (x) {
       data = { error: String(x) };
     }
-    if (!ok) return fail(String(data.error ?? t("mcr.err.generic")));
+    if (!ok && data.code === "station_busy") {
+      const d = (data.data ?? {}) as Obj;
+      if (await confirmDialog(t("mcr.station.take", { line: d.lineName, event: d.eventName, by: d.by }), { confirmLabel: t("mcr.station.takeBtn") })) return this.#route(e, l, action, true);
+      return;
+    }
+    if (!ok) {
+      const key = `mcr.op.${data.code}`;
+      return fail(data.code && t(key) !== key ? t(key) : String(data.error ?? t("mcr.err.generic")));
+    }
+    void this.#station.refresh();
     if (action === "listen") return info(t("mcr.wall.listening", { name: l.name }));
     info(t("mcr.wall.metering", { name: l.name }));
     void this.#meterDialog(l, String(data.nodeId ?? ""));
@@ -385,6 +404,7 @@ export class Wall {
     const host = h("div", { class: "mcr-meter" }, h("div", { class: "mcr-hint" }, t("mcr.wall.meterLoading")));
     const body = h("div", { class: "mcr-form" }, h("div", { class: "mcr-hint" }, t("mcr.wall.meterHint")), host);
     const closed = modal(t("mcr.wall.meterTitle", { name: l.name }), body, { save: t("mcr.wall.close"), wide: true, onSave: () => true });
+    const stopKeepalive = StationBar.keepalive();
     let img: HTMLImageElement | undefined;
     if (!(await mountUIBundleEl(host, `/api/v1/nodes/${nodeId}`)) && host.isConnected) {
       img = h("img", { alt: "", style: "width:100%;background:#000;border-radius:0;display:block;min-height:240px" }) as HTMLImageElement;
@@ -392,6 +412,7 @@ export class Wall {
       pictures().attach(img, nodeId, { fps: PICTURE_FPS });
     }
     await closed;
+    stopKeepalive();
     // Entfernt das Panel auch, wenn es erst nach dem Schließen geladen war (es beendet dann seine Abfragen).
     host.replaceChildren();
     if (img) pictures().detach(img);

@@ -4222,6 +4222,16 @@ The **Tally Gateway (TSL-UMD)** node reports "on air" to displays of other vendo
 
 **Limits:** one audio flow per line; no motion-compensated standards conversion; quality of HDR mapping is a minimum scope only; the content-based A/V measurement (speaker in picture) is not yet available.
 
+**Before and during transmission.** The confirmation before **Go on air** shows the situation: lines without signal, open
+alarms, unmeasured A/V offset, missing recording profile and the event warnings. These are hints, not a block. **Cancel
+event** sits in the ⋯ menu next to the main button. The header shows time left or overrun and, while the start is still running or
+has failed, its state with **Try again**. Every card shows the recording: *REC off*, *ready*, *running* with time or *error*
+(reason as tooltip, also a platform alarm). The recording profile is chosen from the ingest list.
+
+**Shared listening station.** Above the wall you see who is listening to which line and which line is on the meter. Taking over
+someone else's choice needs a confirmation. **Release** frees the station; unused it is removed after 15 minutes. After an
+orchestrator restart the display is empty.
+
 ## 10q. Media network monitoring: ST 2022-7, PTP, media flows
 
 **Redundancy per leg (ST 2022-7).** ST 2110 and AES67 reception with a second leg measure each leg on its own. In the Flow Editor the gateway panel shows the block **Redundancy (ST 2022-7)**: packets per second and loss per leg, the delay difference between the legs and the state: **protected**, **one leg is losing packets**, **leg A only**, **leg B only** or **no leg delivering**. If a leg is missing, the BCP-008 status reports "partially healthy" and an alarm names essence and leg; once it returns, the alarm ends after the hold time. The picture keeps running over the other leg. Single packets lost on one leg are also filled from the other one, as long as that one is at most 150 ms behind. For video reception the host has to allow large UDP receive buffers (MANUAL, "UDP receive buffer"), otherwise packets are lost even without network faults. On the 2110 gateway the node settings let you choose a network interface per leg (its link state appears in the status) and separate monitors for picture and sound; the measurement can be switched off. The AES67 gateway accepts the second leg for receiving and sending, the 2110 gateway also for ANC data. The SDP of the AES67 sender and of the ANC data describes leg A only: tell the far end about the second leg separately.

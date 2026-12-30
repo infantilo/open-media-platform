@@ -111,6 +111,25 @@ func (s *Store) RecordingStarted(ctx context.Context, eventID, lineID, jobID str
 	return err
 }
 
+// RecordingSince: Beginn der laufenden Aufträge eines Events (Leitung → Zeit).
+func (s *Store) RecordingSince(ctx context.Context, eventID string) (map[string]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT line_id, started_at FROM mcr_recordings WHERE event_id=$1 AND stopped_at IS NULL`, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var l string
+		var at time.Time
+		if err := rows.Scan(&l, &at); err != nil {
+			return nil, err
+		}
+		out[l] = at.UTC()
+	}
+	return out, rows.Err()
+}
+
 // OpenRecordings: laufende Aufträge eines Events (Leitung → Auftrag).
 func (s *Store) OpenRecordings(ctx context.Context, eventID string) (map[string]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT line_id, job_id FROM mcr_recordings WHERE event_id=$1 AND stopped_at IS NULL`, eventID)
@@ -182,7 +201,9 @@ func (rt *Runtime) reconcileRecordings(ctx context.Context, s *Service, e Event,
 			EventID: e.ID, LineID: l.ID, EventName: e.Name, LineName: l.Name}
 		job, err := rt.Recorder.Start(ctx, in)
 		if err != nil {
-			rt.setRecError(e.ID, l.ID, err.Error())
+			if rt.setRecError(e.ID, l.ID, err.Error()) && rt.Alerter != nil {
+				rt.Alerter(alertsink.Alert{Kind: "mcr-recording", Severity: "error", Message: "Aufzeichnung " + e.Name + " · " + l.Name + " startet nicht: " + err.Error()})
+			}
 			slog.Warn("mcr: Aufzeichnung starten", "event", e.ID, "line", l.Name, "error", err)
 			continue
 		}
@@ -206,7 +227,8 @@ func (rt *Runtime) recMayStart(key string, now time.Time) bool {
 	return true
 }
 
-func (rt *Runtime) setRecError(eventID, lineID, msg string) {
+// setRecError merkt den Fehler; true, wenn die Leitung vorher keinen hatte (dann lohnt eine Meldung).
+func (rt *Runtime) setRecError(eventID, lineID, msg string) bool {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if rt.recErr == nil {
@@ -214,9 +236,11 @@ func (rt *Runtime) setRecError(eventID, lineID, msg string) {
 	}
 	if msg == "" {
 		delete(rt.recErr, eventID+"/"+lineID)
-	} else {
-		rt.recErr[eventID+"/"+lineID] = msg
+		return false
 	}
+	_, had := rt.recErr[eventID+"/"+lineID]
+	rt.recErr[eventID+"/"+lineID] = msg
+	return !had
 }
 
 // StopRecordings beendet alle offenen Aufträge eines Events genau einmal (Abbau, Rücknahme, Abbruch).
@@ -240,6 +264,7 @@ func (rt *Runtime) StopRecordings(ctx context.Context, s *Service, eventID strin
 // RecordingStatus: Aufzeichnung je Leitung für die Statusabfrage.
 func (rt *Runtime) RecordingStatus(ctx context.Context, s *Service, e Event) map[string]any {
 	open, _ := s.St.OpenRecordings(ctx, e.ID)
+	since, _ := s.St.RecordingSince(ctx, e.ID)
 	out := map[string]any{}
 	for _, l := range e.Lines {
 		rc, _ := ParseRecord(l.Record)
@@ -249,6 +274,9 @@ func (rt *Runtime) RecordingStatus(ctx context.Context, s *Service, e Event) map
 		m := map[string]any{"wanted": true}
 		if j, ok := open[l.ID]; ok {
 			m["jobId"], m["running"] = j, true
+			if at, ok := since[l.ID]; ok {
+				m["since"] = at
+			}
 		}
 		rt.mu.Lock()
 		if msg := rt.recErr[e.ID+"/"+l.ID]; msg != "" {

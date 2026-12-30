@@ -244,3 +244,62 @@ export function restartsInput(before: { kind?: string; transport?: unknown; inte
   if ((own(before) || own(after)) && stable(before.transport) !== stable(after.transport)) return true;
   return ret(before) !== undefined && stable(ret(before)) !== stable(ret(after));
 }
+
+// ---- Aufzeichnung, Start, Lagebild (MCR-Durchsicht Paket 3) --------------------------------------------------------------
+
+export type RecState = "off" | "ready" | "running" | "error";
+export interface RecInfo { wanted?: boolean; running?: boolean; since?: string; error?: string }
+
+/** Zustand der Aufzeichnung einer Leitung. `wanted`: die Leitung soll aufgezeichnet werden. */
+export function recState(wanted: boolean, info: RecInfo | undefined): RecState {
+  if (info?.error) return "error";
+  if (info?.running) return "running";
+  return wanted ? "ready" : "off";
+}
+
+/** Laufzeit als m:ss bzw. h:mm:ss. */
+export function elapsed(since: string | undefined, now: number): string {
+  const ms = since ? now - Date.parse(since) : NaN;
+  if (!Number.isFinite(ms)) return "";
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, "0");
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}
+
+/** Zeit bis zum geplanten Ende bzw. Überziehung in vollen Minuten. */
+export function endInfo(plannedEnd: string | undefined, now: number): { over: boolean; minutes: number } | null {
+  const end = plannedEnd ? Date.parse(plannedEnd) : NaN;
+  if (!Number.isFinite(end)) return null;
+  const d = end - now;
+  return { over: d < 0, minutes: Math.floor(Math.abs(d) / 60000) };
+}
+
+export interface ReadyLine { id: string; name: string; record?: { house?: boolean; profileId?: string } | null; avsync?: { mode?: string; heldMs?: number; manualMs?: number } | null }
+export interface ReadyStatus { workflowStatus?: string; lines?: { lineId: string; input?: Record<string, unknown>; normalizer?: Record<string, unknown> }[] }
+export interface Finding { key: string; params?: Record<string, string | number> }
+
+/** Lagebild vor „Auf Sendung“: nur Hinweise, keine Sperre. `profiles`: vorhandene Ingest-Profile (null = unbekannt). */
+export function readiness(lines: ReadyLine[], status: ReadyStatus | null, openAlarms: number, profiles: string[] | null): Finding[] {
+  const out: Finding[] = [];
+  if (status && status.workflowStatus !== "started") out.push({ key: "mcr.ready.notRunning" });
+  const st = new Map((status?.lines ?? []).map((l) => [l.lineId, l]));
+  const noSignal: string[] = [], noAv: string[] = [], noRec: string[] = [];
+  for (const l of lines) {
+    const n = st.get(l.id)?.normalizer;
+    if (!n || !n["normalize.inputFormat"]) noSignal.push(l.name);
+    const av = l.avsync ?? {};
+    if ((av.mode ?? "once") === "once" && typeof av.heldMs !== "number" && typeof n?.["avsync.measuredMs"] !== "number") noAv.push(l.name);
+    if (l.record?.house && profiles && !profiles.includes(l.record.profileId ?? "")) noRec.push(l.name);
+  }
+  if (noSignal.length) out.push({ key: "mcr.ready.noSignal", params: { names: noSignal.join(", ") } });
+  if (openAlarms) out.push({ key: "mcr.ready.alarms", params: { n: openAlarms } });
+  if (noAv.length) out.push({ key: "mcr.ready.noAv", params: { names: noAv.join(", ") } });
+  if (noRec.length) out.push({ key: "mcr.ready.recProfile", params: { names: noRec.join(", ") } });
+  return out;
+}
+
+/** Wie viele Leitungen schon laufen (Normalizer antwortet). */
+export function startedLines(total: ReadyLine[], status: ReadyStatus | null): number {
+  const up = new Set((status?.lines ?? []).filter((l) => l.normalizer).map((l) => l.lineId));
+  return total.filter((l) => up.has(l.id)).length;
+}

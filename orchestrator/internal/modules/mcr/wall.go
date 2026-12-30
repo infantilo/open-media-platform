@@ -2,7 +2,6 @@ package mcr
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -32,6 +31,8 @@ type WallLine struct {
 	Diagnosis *Diagnosis `json:"diagnosis,omitempty"`
 	// Return (Kap. 113.6): wer gerade den Rückweg speist und warum.
 	Return *ReturnStatus `json:"return,omitempty"`
+	// Record: Aufzeichnung der Leitung (nur wenn gewünscht und das Event läuft), wie in der Statusabfrage.
+	Record any `json:"record,omitempty"`
 }
 
 // WallAlarm ist ein laufender Alarm in der Wand.
@@ -225,8 +226,13 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 				pips[p.ID] = p
 			}
 		}
+		var recording map[string]any
+		if live {
+			recording = rt.RecordingStatus(ctx, s, e)
+		}
 		for _, l := range e.Lines {
 			wl := WallLine{ID: l.ID, Name: l.Name, Alarms: []string{}, AlarmItems: []WallAlarm{}, Diagnosis: diags[l.ID]}
+			wl.Record = recording[l.ID]
 			if live {
 				wl.Return = rt.ReturnStatusOf(e.ID, l.ID)
 			}
@@ -313,7 +319,7 @@ func (rt *Runtime) stationWorkflow() (workflows.Workflow, bool) {
 }
 
 // StationRoute führt Ton (Abhören) bzw. Bild und Ton (Messgerät) der Leitung auf die Station.
-func (rt *Runtime) StationRoute(ctx context.Context, s *Service, e Event, lineID, action string) (StationResult, error) {
+func (rt *Runtime) StationRoute(ctx context.Context, s *Service, e Event, lineID, action, by string, takeover bool) (_ StationResult, retErr error) {
 	role := stationListen
 	switch action {
 	case StationActListen:
@@ -323,14 +329,14 @@ func (rt *Runtime) StationRoute(ctx context.Context, s *Service, e Event, lineID
 		return StationResult{}, fmt.Errorf("%w: Aktion %q unbekannt", ErrValidation, action)
 	}
 	if rt.Monitor == nil {
-		return StationResult{}, errors.New("Überwachung nicht verfügbar")
+		return StationResult{}, opErr("monitor_unavailable", "Die Überwachung ist nicht verfügbar")
 	}
 	outV, outA, err := rt.LineOutputs(s, e, lineID)
 	if err != nil {
 		return StationResult{}, err
 	}
 	if outV == "" && outA == "" {
-		return StationResult{}, errors.New("die Leitung läuft nicht")
+		return StationResult{}, opErr("line_not_running", "Die Leitung läuft nicht")
 	}
 	wf, ok := rt.stationWorkflow()
 	if !ok {
@@ -338,9 +344,23 @@ func (rt *Runtime) StationRoute(ctx context.Context, s *Service, e Event, lineID
 			return StationResult{}, fmt.Errorf("Station anlegen: %w", err)
 		}
 	}
+	lineName := ""
+	for _, l := range e.Lines {
+		if l.ID == lineID {
+			lineName = l.Name
+		}
+	}
 	rt.mu.Lock()
-	rt.stationUsed = time.Now()
+	prev, had := rt.station[action]
 	rt.mu.Unlock()
+	if err := rt.occupy(Occupancy{Action: action, EventID: e.ID, LineID: lineID, EventName: e.Name, LineName: lineName, By: by, Since: time.Now().UTC()}, takeover); err != nil {
+		return StationResult{}, err
+	}
+	defer func() {
+		if retErr != nil {
+			rt.restoreOccupancy(action, prev, had)
+		}
+	}()
 	if wf.Status == workflows.StatusStopped || wf.Status == "" {
 		if err := rt.Wf.Start(ctx, wf.ID); err != nil {
 			return StationResult{}, fmt.Errorf("Station starten: %w", err)
@@ -361,7 +381,7 @@ func (rt *Runtime) StationRoute(ctx context.Context, s *Service, e Event, lineID
 			}
 		}
 		if time.Now().After(deadline) {
-			return StationResult{}, errors.New("die Station ist noch nicht bereit, bitte gleich noch einmal versuchen")
+			return StationResult{}, opErr("station_starting", "Die Station ist noch nicht bereit, bitte gleich noch einmal versuchen")
 		}
 		select {
 		case <-ctx.Done():
@@ -382,7 +402,13 @@ func (rt *Runtime) sweepStation(ctx context.Context) {
 		return
 	}
 	rt.mu.Lock()
+	if rt.stationUsed.IsZero() {
+		rt.stationUsed = time.Now() // nach einem Neustart: erst ab jetzt als unbenutzt zählen
+	}
 	idle := time.Since(rt.stationUsed) > stationIdle
+	if idle {
+		rt.station = nil
+	}
 	rt.mu.Unlock()
 	if !idle {
 		return

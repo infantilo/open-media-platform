@@ -226,6 +226,21 @@ const CSS = `
 .mcr-btn-sm { min-height:26px; padding:2px 10px; font-size:var(--omp-font-size-sm); }
 .mcr-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 24px; align-items:start; margin-bottom:16px; }
 .mcr-title { margin:0; font-size:26px; font-weight:650; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mcr-start { grid-column:1 / -1; min-height:26px; display:flex; gap:8px; align-items:center; color:var(--omp-text-dim); }
+.mcr-start[data-bad="1"] { color:var(--omp-error); font-weight:600; }
+.mcr-ends[data-over="1"] { color:var(--omp-error); font-weight:600; }
+.mcr-more { min-width:34px; margin-left:12px; }
+.mcr-menuitem { display:block; width:100%; text-align:left; background:none; border:0; border-radius:0; padding:8px 10px; color:var(--omp-text); font:inherit; cursor:pointer; }
+.mcr-menuitem:hover, .mcr-menuitem:focus-visible { background:rgba(255,255,255,.08); outline:none; }
+.mcr-menuitem[data-danger="1"] { color:var(--omp-error); }
+.mcr-rec { font-size:var(--omp-font-size-sm); font-variant-numeric:tabular-nums; white-space:nowrap; min-width:9ch; padding:0 6px; border:1px solid var(--omp-border); color:var(--omp-text-dim); text-align:center; }
+.mcr-rec[data-s="running"] { background:var(--omp-error); border-color:var(--omp-error); color:#fff; font-weight:700; }
+.mcr-rec[data-s="ready"] { color:var(--omp-text); }
+.mcr-rec[data-s="error"] { border-color:var(--omp-error); color:var(--omp-error); font-weight:700; }
+.mcr-wall-rec { display:flex; gap:4px 8px; flex-wrap:wrap; }
+.mcr-station { display:flex; gap:6px 18px; flex-wrap:wrap; align-items:center; min-height:30px; flex:none; }
+.mcr-station > div { display:flex; gap:8px; align-items:center; min-width:0; }
+.mcr-station b { white-space:nowrap; }
 .mcr-meta { color:var(--omp-text-dim); display:flex; gap:14px; flex-wrap:wrap; align-items:center; min-height:22px; }
 .mcr-actions { display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
 .mcr-steps { grid-column:1/-1; display:grid; grid-template-columns:repeat(5,1fr); gap:0; margin-top:10px; }

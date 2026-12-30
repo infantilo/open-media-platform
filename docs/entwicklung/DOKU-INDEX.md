@@ -160,6 +160,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8564 Kapitel 157 — Lokale Instanzen über den Host-Agent (Orchestrator-Durchsicht AP11, Stufe 1)
 8588 Kapitel 158 — `main()` aufgeteilt (Orchestrator-Durchsicht AP12)
 8608 Kapitel 159 — Abgelaufene Gäste reaktivieren, QR-Dialog, Arbeitsplatz ohne Rollbalken (29.12.2026)
+8620 Kapitel 160 — MCR Paket 3: Sichtbare Zustände und sicherer Ablauf (30.12.2026)
 
 ## ARCHITECTURE.md
 

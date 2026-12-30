@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Paket 1 der MCR-Durchsicht: nichts geht still verloren, und Test/Sendung bleiben unter Doppelbedienung und Teilausfällen heil.
@@ -175,5 +176,27 @@ func TestUnreachableIntercomDoesNotBlockTeardownAndIsRetried(t *testing.T) {
 	cur, _ := svc.GetEvent(ctx, ev.ID)
 	if len(rt.pendingIC) != 0 || len(cur.Warnings) != 0 {
 		t.Fatalf("nicht nachgeholt: %d %v", len(rt.pendingIC), cur.Warnings)
+	}
+}
+
+func TestSharedStationNeedsTakeover(t *testing.T) {
+	rt := &Runtime{}
+	a := Occupancy{Action: StationActListen, EventID: "e1", LineID: "l1", By: "anna", Since: time.Now()}
+	if err := rt.occupy(a, false); err != nil {
+		t.Fatal(err)
+	}
+	b := Occupancy{Action: StationActListen, EventID: "e1", LineID: "l2", By: "ben", Since: time.Now()}
+	var oe *OpError
+	if err := rt.occupy(b, false); !errors.As(err, &oe) || oe.Code != "station_busy" || oe.Data["by"] != "anna" {
+		t.Fatalf("fremde Belegung muss gemeldet werden: %v", err)
+	}
+	if err := rt.occupy(Occupancy{Action: StationActMeter, EventID: "e1", LineID: "l2", By: "ben"}, false); err != nil {
+		t.Fatalf("das Messgerät ist ein eigenes Gerät: %v", err)
+	}
+	if err := rt.occupy(b, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := rt.StationState(); len(got) != 2 || got[0].By != "ben" {
+		t.Fatalf("Belegung: %+v", got)
 	}
 }

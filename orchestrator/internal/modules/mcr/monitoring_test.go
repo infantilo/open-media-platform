@@ -235,7 +235,7 @@ func TestWallAndStation(t *testing.T) {
 		t.Fatalf("Wand mit Zuschauer: %+v", wall)
 	}
 	// Station: Abhören verbindet nur den Normalizer mit der Station, Zielnode kommt zurück
-	res, err := rt.StationRoute(ctx, svc, full, full.Lines[0].ID, StationActListen)
+	res, err := rt.StationRoute(ctx, svc, full, full.Lines[0].ID, StationActListen, "anna", false)
 	if err != nil || res.NodeID == "" {
 		t.Fatalf("Station: %+v %v", res, err)
 	}
@@ -243,13 +243,13 @@ func TestWallAndStation(t *testing.T) {
 	if !strings.Contains(last, "inst-listen") {
 		t.Fatalf("Abhören muss den Abhörnode treffen: %v", last)
 	}
-	if _, err := rt.StationRoute(ctx, svc, full, full.Lines[0].ID, StationActMeter); err != nil {
+	if _, err := rt.StationRoute(ctx, svc, full, full.Lines[0].ID, StationActMeter, "anna", false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(mon.links[len(mon.links)-1], "inst-meter") {
 		t.Fatalf("Messgerät: %v", mon.links)
 	}
-	if _, err := rt.StationRoute(ctx, svc, full, full.Lines[0].ID, "kaputt"); err == nil {
+	if _, err := rt.StationRoute(ctx, svc, full, full.Lines[0].ID, "kaputt", "anna", false); err == nil {
 		t.Fatal("unbekannte Aktion muss abgelehnt werden")
 	}
 	// Leerlauf: Station wird abgebaut, nicht sofort
@@ -266,7 +266,7 @@ func TestWallAndStation(t *testing.T) {
 		t.Fatal("ungenutzte Station muss verschwinden")
 	}
 	// Aufräumlauf darf die Station nicht als Waise des Events „station“ löschen
-	if _, err := rt.StationRoute(ctx, svc, full, full.Lines[0].ID, StationActListen); err != nil {
+	if _, err := rt.StationRoute(ctx, svc, full, full.Lines[0].ID, StationActListen, "anna", false); err != nil {
 		t.Fatal(err)
 	}
 	rt.sweepOrphans(ctx, svc)
