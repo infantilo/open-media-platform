@@ -28,7 +28,11 @@ type Module struct {
 	peer    *Peering
 	outputs Outputs
 	links   Links
+	alerter Alerter
 }
+
+// SetAlerter reicht den Alarmweg herein; vor dem Mounten aufzurufen.
+func (m *Module) SetAlerter(a Alerter) { m.alerter = a }
 
 // SetLinks reicht den Aufbau der Strecken-Workflows herein; vor dem Mounten aufzurufen.
 func (m *Module) SetLinks(l Links) { m.links = l }
@@ -69,7 +73,7 @@ func (m *Module) peering(ctx context.Context, d module.Deps) (*Peering, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.outputs, p.audit, p.wf, p.links = m.outputs, d.Audit, m.links, LinkConfigFromEnv()
+	p.outputs, p.audit, p.wf, p.links, p.alert = m.outputs, d.Audit, m.links, LinkConfigFromEnv(), m.alerter
 	m.peer = p
 	return p, nil
 }
@@ -113,6 +117,7 @@ func (*Module) Features() []module.FeatureDef {
 }
 
 func (m *Module) Mount(r module.Routes, d module.Deps) error {
+	registerAlarmKinds()
 	a := &api{st: NewStore(d.DB), audit: d.Audit, outputs: m.outputs, peering: func(ctx context.Context) (*Peering, error) { return m.peering(ctx, d) }}
 	r.Handle("GET /api/v1/federation/identity", module.Feature(FeatView, FeatBook, FeatApprove, FeatAdmin), a.identity)
 	r.Handle("PUT /api/v1/federation/identity", module.Feature(FeatAdmin), a.setIdentity)

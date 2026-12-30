@@ -8732,3 +8732,9 @@ Leitungs-Nodes müssen auf dem Orchestrator-Rechner (Leader) laufen, auf anderen
 Geheimnis-Verzeichnissen des Orchestrators werden mitgegeben (Verknüpfungen aufgelöst); auf dem Bus nur Chiffrat; der
 Host-Agent nimmt nur `OMP_CONTRIB_PASSPHRASE_FILE` an. Gilt auch für MCR-Leitungen. Offen: Lauf mit zwei echten Hosts;
 Container-Runner (Podman) bindet die Datei nicht ein.
+
+## Kapitel 172 — Föderation AP9: Alarme (30.12.2026)
+
+`internal/modules/federation/alarms.go`: `federation-partner-unreachable` (2 min ohne Kontakt), `federation-link-fault`,
+`federation-booking-request`, `federation-recovered`; je Störung einmal, gemerkt im Speicher (nach Leaderwechsel erneut möglich).
+Regeln und Empfänger wie bei allen Alarmen im Reiter „Alarme“. Veraltete Partnerdaten zeigt die Oberfläche als „stale“.

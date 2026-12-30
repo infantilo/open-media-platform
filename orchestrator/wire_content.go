@@ -143,6 +143,7 @@ func (a *app) startContent() {
 		BusUp: busUp}
 	workflowSvc.RegisterRoleEnvHook(mcrMod.RoleEnvHook)
 	a.federationMod.SetOutputs(federationOutputs{workflowSvc})
+	a.federationMod.SetAlerter(func(al alertsink.Alert) { alertSink.Send(al) })
 	a.federationMod.SetLinks(federationLinks{wf: workflowSvc, nodes: mcrNodes{nodes: store, http: nodeHTTPClient}})
 	workflowSvc.RegisterRoleEnvHook(federationRoleEnv(a.federationMod))
 	// AP6: Passphrase-Dateien aus diesen Verzeichnissen reisen bei Fernstarts verschlüsselt zum Host.

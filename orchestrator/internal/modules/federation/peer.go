@@ -95,6 +95,8 @@ type Peering struct {
 	outputs Outputs
 	audit   module.DomainAudit
 	wf      Links // nil = keine Strecken
+	alert   Alerter
+	raised  map[string]string // gemeldete Störungen (nur die Run-Schleife)
 	links   LinkConfig
 	kick    chan struct{}
 }
@@ -382,6 +384,7 @@ func (p *Peering) Run(ctx context.Context) error {
 	for {
 		p.Contact(ctx)
 		p.Reconcile(ctx)
+		p.Watch(ctx)
 		select {
 		case <-ctx.Done():
 			return nil

@@ -170,6 +170,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8707 Kapitel 168 — Föderation AP7: Buchung und Zustimmung (30.12.2026)
 8717 Kapitel 169 — Föderation AP8: Strecke aufbauen und abbauen (30.12.2026)
 8729 Kapitel 171 — Föderation AP6: Passphrasen für Nodes auf anderen Hosts (30.12.2026)
+8736 Kapitel 172 — Föderation AP9: Alarme (30.12.2026)
 
 ## ARCHITECTURE.md
 

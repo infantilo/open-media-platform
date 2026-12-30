@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
+
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/dbtest"
 )
 
@@ -507,5 +509,42 @@ func TestMediaAddressCheck(t *testing.T) {
 	}
 	if (LinkConfig{}).checkMediaURI("srt://10.1.9.9:9710") == nil {
 		t.Error("ohne Netze angenommen")
+	}
+}
+
+func TestAlarmsOnceAndRecovered(t *testing.T) {
+	ctx := context.Background()
+	a := newSite(t, schemaDB(t, "site_alarm_a"), t.TempDir())
+	b := newSite(t, schemaDB(t, "site_alarm_b"), t.TempDir())
+	code, _, _ := a.p.Invite(ctx, "admin")
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := a.p.st.Partners(ctx)
+	_ = a.p.st.Confirm(ctx, list[0].ID, b.p.fp)
+	_ = b.p.st.Confirm(ctx, onB.ID, a.p.fp)
+	for range 2 {
+		b.p.Contact(ctx)
+		a.p.Contact(ctx)
+	}
+	var got []string
+	b.p.alert = func(al alertsink.Alert) { got = append(got, al.Kind) }
+	now := time.Now()
+	b.p.now = func() time.Time { return now }
+	b.p.Watch(ctx)
+	if len(got) != 0 {
+		t.Fatalf("Fehlalarm: %v", got)
+	}
+	b.p.now = func() time.Time { return now.Add(5 * time.Minute) }
+	b.p.Watch(ctx)
+	b.p.Watch(ctx)
+	if len(got) != 1 || got[0] != KindUnreachable {
+		t.Fatalf("genau ein Alarm erwartet: %v", got)
+	}
+	b.p.now = func() time.Time { return now }
+	b.p.Watch(ctx)
+	if len(got) != 2 || got[1] != KindRecovered {
+		t.Fatalf("Entwarnung erwartet: %v", got)
 	}
 }
