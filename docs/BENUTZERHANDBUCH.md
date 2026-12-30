@@ -4684,3 +4684,16 @@ Linie darunter die geplante Zeit (nur Fernsehen). Die Radio-Timeline zeigt, was 
 gesendet, wenn sie an den Segue-Player geschickt und nicht durch *Stopp* oder Neuplanung überholt wurden. Das
 Radio-Protokoll wird zusätzlich zentral gespeichert (für den Rückblick, Frist wie beim Fernseh-As-Run); die Ansicht im
 Bedienfeld zeigt die letzten 2000 Einträge der laufenden Automation.
+
+## Föderation: Partneranlagen (Modul, standardmäßig aus)
+
+Verbindet eigenständige OMP-Anlagen. Jede bleibt für sich; geteilt wird nur, was ausdrücklich freigegeben ist. Einschalten:
+`OMP_MODULES_ENABLE=federation` und die Variablen aus `docs/betrieb/ABSICHERN.md`. Danach gibt es den Reiter **Föderation**.
+
+1. **Diese Anlage:** Name und Takt eintragen, die Partner sehen beides.
+2. **Koppeln:** „Partner einladen“ erzeugt einen Code (einmal, 30 Minuten); der Partner löst ihn ein. Beide vergleichen am
+   Telefon die Fingerabdrücke und bestätigen. „Trennen“ wirkt sofort.
+3. **Angebote:** „Angebot anlegen“ gibt einen benannten Workflow-Ausgang für ausgewählte Partner frei. Workflow- und
+   Ausgangsnamen sehen die Partner nicht.
+
+Stand: Partner sehen Angebote und Verfügbarkeit. **Buchen und eine Strecke aufbauen geht noch nicht.**

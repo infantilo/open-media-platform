@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 )
@@ -20,8 +21,20 @@ const (
 
 // Module ist die Föderation zwischen eigenständigen Anlagen. Ohne `OMP_MODULES_ENABLE=federation` ist sie nicht vorhanden.
 type Module struct {
-	mu   sync.Mutex
-	peer *Peering
+	mu      sync.Mutex
+	peer    *Peering
+	outputs Outputs
+}
+
+// SetOutputs reicht die benannten Workflow-Ausgänge herein (Kapitel 88); vor dem Mounten aufzurufen.
+func (m *Module) SetOutputs(o Outputs) { m.outputs = o }
+
+func (*Module) UI() []module.UITab {
+	return []module.UITab{{
+		ID: "federation", Placement: "main", After: "mcr",
+		Label:   map[string]string{"de": "Föderation", "en": "Federation"},
+		Element: "omp-federation-view", Bundle: "/dist/modules/federation.js",
+	}}
 }
 
 func New() *Module { return &Module{} }
@@ -38,6 +51,7 @@ func (m *Module) peering(ctx context.Context, d module.Deps) (*Peering, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.outputs = m.outputs
 	m.peer = p
 	return p, nil
 }
@@ -64,7 +78,7 @@ func (*Module) Name() string { return "federation" }
 func (*Module) DefaultOff() bool { return true }
 
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}}
+	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}, {Version: 3, Name: "federation_sync", SQL: schemaV3}}
 }
 
 func (*Module) Features() []module.FeatureDef {
@@ -79,7 +93,7 @@ func (*Module) Features() []module.FeatureDef {
 }
 
 func (m *Module) Mount(r module.Routes, d module.Deps) error {
-	a := &api{st: NewStore(d.DB), audit: d.Audit, peering: func(ctx context.Context) (*Peering, error) { return m.peering(ctx, d) }}
+	a := &api{st: NewStore(d.DB), audit: d.Audit, outputs: m.outputs, peering: func(ctx context.Context) (*Peering, error) { return m.peering(ctx, d) }}
 	r.Handle("GET /api/v1/federation/identity", module.Feature(FeatView, FeatAdmin), a.identity)
 	r.Handle("PUT /api/v1/federation/identity", module.Feature(FeatAdmin), a.setIdentity)
 	r.Handle("POST /api/v1/federation/identity/reset", module.Feature(FeatAdmin), a.reset)
@@ -89,12 +103,19 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("POST /api/v1/federation/partners/{id}/confirm", module.Feature(FeatAdmin), a.confirm)
 	r.Handle("PUT /api/v1/federation/partners/{id}/level", module.Feature(FeatAdmin), a.level)
 	r.Handle("DELETE /api/v1/federation/partners/{id}", module.Feature(FeatAdmin), a.revoke)
+	r.Handle("POST /api/v1/federation/partners/{id}/accept-state", module.Feature(FeatAdmin), a.acceptState)
+	r.Handle("GET /api/v1/federation/outputs", module.Feature(FeatAdmin), a.listOutputs)
+	r.Handle("GET /api/v1/federation/offers", module.Feature(FeatView, FeatAdmin), a.offers)
+	r.Handle("POST /api/v1/federation/offers", module.Feature(FeatAdmin), a.saveOffer)
+	r.Handle("PUT /api/v1/federation/offers/{id}", module.Feature(FeatAdmin), a.saveOffer)
+	r.Handle("DELETE /api/v1/federation/offers/{id}", module.Feature(FeatAdmin), a.deleteOffer)
 	return nil
 }
 
 type api struct {
 	st      *Store
 	audit   module.DomainAudit
+	outputs Outputs
 	peering func(context.Context) (*Peering, error)
 }
 
@@ -199,7 +220,22 @@ func (a *api) partners(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	out := map[string]any{"partners": list, "listening": false}
+	views := []partnerView{}
+	for _, p := range list {
+		v := partnerView{Partner: p, Offers: []Offer{}}
+		st, err := a.st.PeerState(r.Context(), p.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		v.Verdict, v.SyncedAt = st.Verdict, st.SyncedAt
+		if st.Doc != nil && p.RevokedAt == nil {
+			v.Offers = append(v.Offers, st.Doc.Offers...)
+			v.Clock = st.Doc.Site.Clock
+		}
+		views = append(views, v)
+	}
+	out := map[string]any{"partners": views, "listening": false}
 	if p, err := a.peering(r.Context()); err != nil {
 		out["error"] = err.Error()
 	} else if p != nil {
@@ -285,4 +321,91 @@ func (a *api) log(r *http.Request, id, action string, details map[string]any) {
 	if a.audit != nil {
 		a.audit.Log(module.Actor(r), "federation", id, action, details)
 	}
+}
+
+type partnerView struct {
+	Partner
+	Verdict  Verdict    `json:"verdict,omitempty"`
+	SyncedAt *time.Time `json:"syncedAt,omitempty"`
+	Clock    string     `json:"clock,omitempty"`
+	Offers   []Offer    `json:"offers"`
+}
+
+func (a *api) kick(r *http.Request) {
+	if p, err := a.peering(r.Context()); err == nil && p != nil {
+		p.Kick()
+	}
+}
+
+func (a *api) acceptState(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := a.st.AcceptState(r.Context(), id); err != nil {
+		fail(w, err)
+		return
+	}
+	a.log(r, id, "partner.accept-state", nil)
+	a.kick(r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) listOutputs(w http.ResponseWriter, r *http.Request) {
+	out := []OutputRef{}
+	if a.outputs != nil {
+		l, err := a.outputs.List()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		out = append(out, l...)
+	}
+	reply(w, http.StatusOK, out)
+}
+
+func (a *api) offers(w http.ResponseWriter, r *http.Request) {
+	list, err := a.st.Offers(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	for i := range list {
+		if a.outputs != nil {
+			if ref, ok := a.outputs.Resolve(list[i].WorkflowID, list[i].Output); ok {
+				list[i].Available, list[i].WorkflowName = ref.Available, ref.WorkflowName
+			}
+		}
+	}
+	reply(w, http.StatusOK, list)
+}
+
+func (a *api) saveOffer(w http.ResponseWriter, r *http.Request) {
+	var o LocalOffer
+	if !body(w, r, &o) {
+		return
+	}
+	o.ID = r.PathValue("id")
+	if a.outputs != nil {
+		if _, ok := a.outputs.Resolve(o.WorkflowID, o.Output); !ok {
+			fail(w, fmt.Errorf("%w: diesen Ausgang gibt es nicht", ErrInput))
+			return
+		}
+	}
+	saved, err := a.st.SaveOffer(r.Context(), o)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	a.log(r, saved.ID, "offer.save", map[string]any{"name": saved.Name, "partners": saved.Partners})
+	a.kick(r)
+	reply(w, http.StatusOK, saved)
+}
+
+func (a *api) deleteOffer(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := a.st.DeleteOffer(r.Context(), id); err != nil {
+		fail(w, err)
+		return
+	}
+	a.log(r, id, "offer.delete", nil)
+	a.kick(r)
+	w.WriteHeader(http.StatusNoContent)
 }

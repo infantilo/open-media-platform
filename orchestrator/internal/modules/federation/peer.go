@@ -25,6 +25,7 @@ import (
 const (
 	codePrefix  = "omp-fed1."
 	maxBody     = 64 << 10
+	maxDoc      = 256 << 10 // Zustandsdokument
 	inviteTTL   = 30 * time.Minute
 	contactTick = 10 * time.Second
 )
@@ -88,6 +89,9 @@ type Peering struct {
 	fp   string
 	next string
 	now  func() time.Time
+	// outputs löst die angebotenen Workflow-Ausgänge auf (nil = keine Angebote).
+	outputs Outputs
+	kick    chan struct{}
 }
 
 // NewPeering lädt (oder erzeugt) das Zertifikat.
@@ -96,7 +100,7 @@ func NewPeering(ctx context.Context, cfg Config, st *Store) (*Peering, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Peering{cfg: cfg, st: st, cert: cert, fp: fp, now: time.Now}
+	p := &Peering{cfg: cfg, st: st, cert: cert, fp: fp, now: time.Now, kick: make(chan struct{}, 1)}
 	if cfg.NextCertFile != "" {
 		if _, p.next, err = loadCert(cfg.NextCertFile, cfg.NextKeyFile); err != nil {
 			return nil, err
@@ -166,9 +170,9 @@ func (p *Peering) post(ctx context.Context, urls, pins []string, path string, in
 			err = rerr
 			continue
 		}
-		data, rerr := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
+		data, rerr := io.ReadAll(io.LimitReader(res.Body, maxDoc+1))
 		res.Body.Close()
-		if res.StatusCode != http.StatusOK || rerr != nil || len(data) > maxBody {
+		if res.StatusCode != http.StatusOK || rerr != nil || len(data) > maxDoc {
 			err = fmt.Errorf("Partner antwortet %d", res.StatusCode)
 			continue
 		}
@@ -231,7 +235,14 @@ func (p *Peering) Contact(ctx context.Context) {
 			_ = p.st.Failed(ctx, pa.ID, err.Error())
 			continue
 		}
-		_ = p.st.Seen(ctx, pa.ID, used, theirs)
+		if err := p.st.Seen(ctx, pa.ID, used, theirs); err != nil {
+			continue
+		}
+		if pa.LocalConfirmed && theirs.Confirmed {
+			if err := p.sync(ctx, pa); err != nil {
+				_ = p.st.Failed(ctx, pa.ID, err.Error())
+			}
+		}
 	}
 }
 
@@ -286,6 +297,29 @@ func (p *Peering) Handler() http.Handler {
 		}
 		reply(w, http.StatusOK, me)
 	})
+	mux.HandleFunc("POST /federation/v1/sync", func(w http.ResponseWriter, r *http.Request) {
+		fp, err := peerFingerprint(r.TLS.PeerCertificates, p.now())
+		if err != nil {
+			deny(w)
+			return
+		}
+		pa, err := p.st.ByFingerprint(r.Context(), fp)
+		var in Document
+		if err != nil || !pa.Active() || json.NewDecoder(http.MaxBytesReader(w, r.Body, maxDoc)).Decode(&in) != nil {
+			deny(w)
+			return
+		}
+		if err := p.receive(r.Context(), pa, in); err != nil {
+			fail(w, err)
+			return
+		}
+		out, err := p.document(r.Context(), pa)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, http.StatusOK, out)
+	})
 	return mux
 }
 
@@ -321,6 +355,7 @@ func (p *Peering) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
+		case <-p.kick:
 		}
 	}
 }

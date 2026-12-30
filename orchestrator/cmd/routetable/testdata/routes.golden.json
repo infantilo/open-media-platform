@@ -1792,6 +1792,46 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/federation/offers",
+    "auth": "feature:FeatView|FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/federation/offers",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/federation/offers/{id}",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/federation/offers/{id}",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/federation/outputs",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/federation/partners",
     "auth": "feature:FeatView|FeatAdmin",
     "class": "leader",
@@ -1809,6 +1849,14 @@
   {
     "method": "DELETE",
     "path": "/api/v1/federation/partners/{id}",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/federation/partners/{id}/accept-state",
     "auth": "feature:FeatAdmin",
     "class": "leader",
     "stability": "internal",
@@ -5015,6 +5063,14 @@
   {
     "method": "POST",
     "path": "/federation/v1/pair",
+    "auth": "none",
+    "class": "member",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/federation/v1/sync",
     "auth": "none",
     "class": "member",
     "stability": "internal",

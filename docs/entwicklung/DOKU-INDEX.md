@@ -166,6 +166,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8658 Kapitel 163 — MCR Paket 6: Last und Struktur (30.12.2026)
 8672 Kapitel 165 — Föderation AP2: Kennung der Anlage und Vertrag (30.12.2026)
 8685 Kapitel 166 — Föderation AP4: Kopplung und Partner-Port (30.12.2026)
+8697 Kapitel 167 — Föderation AP5: Abgleich, Angebote, Oberfläche (30.12.2026)
 
 ## ARCHITECTURE.md
 

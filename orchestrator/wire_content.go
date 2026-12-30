@@ -141,6 +141,7 @@ func (a *app) startContent() {
 		Jobs:  &jobrun.Runner{D: jobDisp, Caller: "convert", Class: jobrun.ClassScheduled},
 		BusUp: busUp}
 	workflowSvc.RegisterRoleEnvHook(mcrMod.RoleEnvHook)
+	a.federationMod.SetOutputs(federationOutputs{workflowSvc})
 	// Nach allen Verdrahtungen des Dienstes: vom Launcher nach Reboot neu gestartete Nodes wieder verbinden.
 	// Zuerst die Verbindungen aus der Workflow-Definition, danach der gemerkte letzte Stand (auch von Hand gezogene
 	// oder umgesteckte Verbindungen). Vor beidem abgerufen, weil das Wiederverbinden den Speicher überschreibt.

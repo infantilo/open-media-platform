@@ -4423,3 +4423,15 @@ internet tools in the same session. Every request is in the audit log (“via”
   and standards base (EBU DMF, MXL, NMOS/ST 2110).
 - [`../UMSETZUNG.md`](../UMSETZUNG.md) — implementation status, status
   checklist of all chapters.
+
+## Federation: partner sites (module, off by default)
+
+Connects independent OMP sites. Each stays on its own; only what is explicitly released is shared. Enable with
+`OMP_MODULES_ENABLE=federation` plus the variables in `docs/betrieb/ABSICHERN.md`; the **Federation** tab then appears.
+
+1. **This site:** enter name and clock; partners see both.
+2. **Pairing:** "Invite partner" creates a code (once, 30 minutes) which the partner redeems. Both compare the fingerprints on
+   the phone and confirm. "Disconnect" takes effect immediately.
+3. **Offers:** "New offer" releases a named workflow output to selected partners. Partners never see workflow or output names.
+
+Status: partners see offers and availability. **Booking and setting up a link does not work yet.**

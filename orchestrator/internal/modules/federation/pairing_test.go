@@ -3,9 +3,11 @@ package federation
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +23,7 @@ type site struct {
 func newSite(t *testing.T, db *sql.DB, dir string) site {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := db.Exec(schemaV1 + schemaV2); err != nil {
+	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -184,5 +186,101 @@ func TestCertificateRotationAndForeignNodeCert(t *testing.T) {
 	cfg.CertFile, cfg.KeyFile = filepath.Join(t.TempDir(), "c"), filepath.Join(t.TempDir(), "k")
 	if _, err := NewPeering(ctx, cfg, a.p.st); err == nil {
 		t.Fatal("fremdes Zertifikat eines Cluster-Rechners angenommen")
+	}
+}
+
+type fakeOutputs map[string]OutputRef
+
+func (f fakeOutputs) List() ([]OutputRef, error) { return nil, nil }
+func (f fakeOutputs) Resolve(wf, out string) (OutputRef, bool) {
+	r, ok := f[wf+"/"+out]
+	return r, ok
+}
+
+func TestSyncOffers(t *testing.T) {
+	ctx := context.Background()
+	dbA := schemaDB(t, "site_sync_a")
+	a := newSite(t, dbA, t.TempDir())
+	b := newSite(t, schemaDB(t, "site_sync_b"), t.TempDir())
+	a.p.outputs = fakeOutputs{
+		"geheimer-workflow/PGM":    {Media: []string{"video", "audio"}, Format: "1080p25", Available: true, WorkflowName: "Regie intern"},
+		"geheimer-workflow/Privat": {Media: []string{"video"}, Available: true},
+	}
+	b.p.cfg.URLs = nil // nur B erreicht A
+	code, _, _ := a.p.Invite(ctx, "admin")
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := a.p.st.Partners(ctx)
+	onA := list[0]
+	offer, err := a.p.st.SaveOffer(ctx, LocalOffer{Name: "Programm", WorkflowID: "geheimer-workflow", Output: "PGM", Partners: []string{onA.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.p.st.SaveOffer(ctx, LocalOffer{Name: "Niemandem", WorkflowID: "geheimer-workflow", Output: "Privat"}); err != nil {
+		t.Fatal(err)
+	}
+	offers := func() []Offer {
+		st, _ := b.p.st.PeerState(ctx, onB.ID)
+		if st.Doc == nil {
+			return nil
+		}
+		return st.Doc.Offers
+	}
+	_ = a.p.st.Confirm(ctx, onA.ID, b.p.fp)
+	b.p.Contact(ctx)
+	if got := offers(); len(got) != 0 {
+		t.Fatalf("vor beidseitiger Bestätigung gesehen: %+v", got)
+	}
+	_ = b.p.st.Confirm(ctx, onB.ID, a.p.fp)
+	b.p.Contact(ctx)
+	b.p.Contact(ctx)
+	got := offers()
+	if len(got) != 1 || got[0].ID != offer.ID || got[0].Name != "Programm" || !got[0].Available {
+		t.Fatalf("Angebot: %+v", got)
+	}
+	st, _ := b.p.st.PeerState(ctx, onB.ID)
+	raw, _ := json.Marshal(st.Doc)
+	for _, secret := range []string{"geheimer-workflow", "Regie intern", "PGM", "Privat", "Niemandem"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("%q steht im Dokument: %s", secret, raw)
+		}
+	}
+	// Unveränderter Inhalt: gleiche Revision; Änderung erhöht sie.
+	rev := st.Revision
+	b.p.Contact(ctx)
+	if st, _ = b.p.st.PeerState(ctx, onB.ID); st.Revision != rev {
+		t.Fatalf("Revision ohne Änderung: %d %d", rev, st.Revision)
+	}
+	offer.Name = "Programm Nord"
+	if _, err := a.p.st.SaveOffer(ctx, offer); err != nil {
+		t.Fatal(err)
+	}
+	b.p.Contact(ctx)
+	if st, _ = b.p.st.PeerState(ctx, onB.ID); st.Revision <= rev || offers()[0].Name != "Programm Nord" {
+		t.Fatalf("Änderung nicht angekommen: %+v", st.Doc)
+	}
+	// Wiederherstellung bei A: kleinere Revision wird nicht übernommen, erst nach Bestätigung.
+	if _, err := dbA.Exec(`UPDATE federation_peers SET own_rev=0, own_hash=''`); err != nil {
+		t.Fatal(err)
+	}
+	b.p.Contact(ctx)
+	st, _ = b.p.st.PeerState(ctx, onB.ID)
+	if st.Verdict != VerdictRestored || st.Pending == nil || len(st.Doc.Offers) != 1 {
+		t.Fatalf("Wiederherstellung: %s %+v", st.Verdict, st)
+	}
+	if err := b.p.st.AcceptState(ctx, onB.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.p.Contact(ctx)
+	if st, _ = b.p.st.PeerState(ctx, onB.ID); st.Verdict != VerdictOK {
+		t.Fatalf("nach Bestätigung: %s", st.Verdict)
+	}
+	// Trennung: A nicht erreichbar, der letzte Stand bleibt.
+	_ = a.p.st.Revoke(ctx, onA.ID)
+	b.p.Contact(ctx)
+	if len(offers()) != 1 {
+		t.Fatal("letzter Stand verworfen")
 	}
 }

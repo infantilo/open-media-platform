@@ -225,7 +225,8 @@ func (a *app) startBase() {
 		slog.Error("register module", "error", err)
 		os.Exit(1)
 	}
-	if err := modules.Register(federationmod.New()); err != nil {
+	federationMod := federationmod.New() // Föderation zwischen Anlagen (Modul standardmäßig aus); Workflow-Ausgänge folgen unten
+	if err := modules.Register(federationMod); err != nil {
 		slog.Error("register module", "error", err)
 		os.Exit(1)
 	}
@@ -238,6 +239,7 @@ func (a *app) startBase() {
 	}
 
 	a.cfg = cfg
+	a.federationMod = federationMod
 	a.profileFindings = profileFindings
 	a.profileName = profileName
 	a.ctx = ctx

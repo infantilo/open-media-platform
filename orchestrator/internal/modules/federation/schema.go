@@ -42,3 +42,31 @@ CREATE TABLE IF NOT EXISTS federation_partners (
 CREATE UNIQUE INDEX IF NOT EXISTS federation_partners_site ON federation_partners (site_id) WHERE revoked_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS federation_partners_fp ON federation_partners (fingerprint) WHERE revoked_at IS NULL;
 `
+
+// schemaV3: eigene Angebote und der Abgleichstand je Partner.
+const schemaV3 = `
+CREATE TABLE IF NOT EXISTS federation_offers (
+	id               TEXT PRIMARY KEY,
+	name             TEXT NOT NULL,
+	workflow_id      TEXT NOT NULL,
+	output           TEXT NOT NULL,
+	partners         JSONB NOT NULL DEFAULT '[]',
+	valid_from       TIMESTAMPTZ,
+	valid_to         TIMESTAMPTZ,
+	max_bookings     INTEGER NOT NULL DEFAULT 1,
+	max_bitrate_kbps INTEGER NOT NULL DEFAULT 0,
+	created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS federation_peers (
+	partner_id TEXT PRIMARY KEY REFERENCES federation_partners(id) ON DELETE CASCADE,
+	epoch      TEXT NOT NULL DEFAULT '',
+	old_epochs JSONB NOT NULL DEFAULT '[]',
+	revision   BIGINT NOT NULL DEFAULT 0,
+	doc        JSONB,
+	pending    JSONB,
+	verdict    TEXT NOT NULL DEFAULT '',
+	synced_at  TIMESTAMPTZ,
+	own_rev    BIGINT NOT NULL DEFAULT 0,
+	own_hash   TEXT NOT NULL DEFAULT ''
+);
+`

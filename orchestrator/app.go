@@ -48,6 +48,7 @@ import (
 	audiorulesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/audiorules"
 	cleanupmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/cleanup"
 	extsvcmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
+	federationmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/federation"
 	filesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/files"
 	ingestmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	jobsmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/jobs"
@@ -118,6 +119,7 @@ type app struct {
 	filesMod           *filesmod.Module
 	cleanupMod         *cleanupmod.Module
 	mcrMod             *mcrmod.Module
+	federationMod      *federationmod.Module
 
 	// startPlatform
 	systemSettingsStore *runtimesettings.Store

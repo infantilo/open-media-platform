@@ -8693,3 +8693,13 @@ mehrere Adressen. Damit entfällt eine zweite, signierte Identitätsweitergabe i
 Verifikation (`go test -race`, zwei Anlagen mit echten Ports): Kopplung, Einladung zweimal, einseitige Bestätigung, fremdes und
 abgelaufenes Zertifikat, falscher Pin, `/api/v1/` am Partner-Port, Widerruf, Zertifikatswechsel, abweichendes Rechnerzertifikat.
 **Offen:** Durchsicht durch eine zweite Person (Sicherheit), echter Leaderwechsel, zwei getrennte Rechner; Oberfläche folgt (AP5).
+
+## Kapitel 167 — Föderation AP5: Abgleich, Angebote, Oberfläche (30.12.2026)
+
+`sync.go`, `offers.go`, `POST /federation/v1/sync` am Partner-Port, `ui/modules/federation/`, Ausgänge über
+`orchestrator/federation_outputs.go`. Abgleich alle 10 s und bei Änderungen an Angeboten; es genügt, dass eine Seite die andere
+erreicht. Eigene Revision je Partner; ein älterer Stand wird erst nach Bestätigung übernommen.
+
+Verifikation: `go test -race` (zwei Anlagen: Angebote, nichts Internes im Dokument, Revision, Wiederherstellung, Trennung);
+am laufenden Stand mit einer zweiten, im Test gebauten Anlage gekoppelt, bestätigt, Angebot angelegt und dort empfangen.
+**Offen:** zwei getrennte Installationen; Tonspurliste im Angebot bleibt leer; Widerruf zeigt beim Partner nur „nicht erreichbar“.
