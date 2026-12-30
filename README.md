@@ -635,6 +635,17 @@ Full walkthroughs and context for every screen above are in
   finding for each one (what, why, what to do; texts currently German).
 - Intercom talk paths and return feeds that follow the event.
 
+**Federation between installations** (module, off by default)
+
+- Pair two independent installations (invite code, pinned certificates,
+  confirmation on both sides); each side stays in charge of itself.
+- Offer a workflow output, book it, approve it; the SRT link with a
+  passphrase per booking is set up before the start and removed afterwards.
+- Alarms, on-air tally back to the providing side, and file handover with
+  resume and SHA-256.
+- Checked with two sites on one machine only. No return path with mix-minus,
+  no interface for other vendors' systems, no independent security review.
+
 **Swappable functions (slots and providers)**
 
 Every business function is a *slot* that the platform owns — tile, rights,
@@ -961,7 +972,7 @@ functions: [`docs/HANDBUCH.md`](docs/HANDBUCH.md) §9):
 - **omp-tams-writer** / **omp-tams-reader** / **omp-tams-janitor** — continuous recording into a TAMS media store, playback and time shift, retention
 - **Replay** (the TAMS reader in replay mode) — several cameras, in/out marks, event list, forward and reverse 0–200 %, frame jog; 1080p load not measured
 - **omp-newscut** — News Cut as a service node: rough cut, voice-over, graphics, render to MP4/MXF, hand-over to playout
-- **omp-contribution** — contribution input over SRT and return feed (SRT/RIST); **omp-normalizer** — converts a line to the house format only where it differs
+- **omp-contribution** — contribution input over SRT and return/programme feed (SRT/RIST, three quality levels, up to 8 sound tracks); **omp-normalizer** — converts a line to the house format only where it differs
 - **omp-lowlat-mixer** — low-latency block mixer (ALSA, AES67, MXL) for presenter, conference and in-ear paths; the latency target is not confirmed on real hardware
 - **omp-segue-player**, **omp-audio-delay**, **omp-failover**, **omp-studio-logic**, **omp-gpio** — radio playout voices, broadcast delay, emergency changeover, microphone logic, general-purpose inputs and outputs
 - **omp-multiviewer-custom** — freely laid-out multiviewer; **omp-audio-monitor** — pre-listening in the browser
