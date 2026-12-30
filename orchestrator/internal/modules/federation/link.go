@@ -44,7 +44,7 @@ type LinkConfig struct {
 func LinkConfigFromEnv() LinkConfig {
 	c := LinkConfig{MediaHost: os.Getenv("OMP_FEDERATION_MEDIA_HOST"), SecretsDir: os.Getenv("OMP_FEDERATION_SECRETS_DIR")}
 	if c.SecretsDir == "" {
-		c.SecretsDir = "../.run/federation/secrets"
+		c.SecretsDir = ".run/federation/secrets"
 	}
 	if abs, err := filepath.Abs(c.SecretsDir); err == nil {
 		c.SecretsDir = abs // die Nodes laufen in einem anderen Verzeichnis

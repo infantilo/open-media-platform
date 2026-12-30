@@ -50,8 +50,8 @@ func ConfigFromEnv() Config {
 		return d
 	}
 	c := Config{
-		Listen: os.Getenv("OMP_FEDERATION_LISTEN"), CertFile: env("OMP_FEDERATION_CERT_FILE", "../.run/federation/partner.crt"),
-		KeyFile:      env("OMP_FEDERATION_KEY_FILE", "../.run/federation/partner.key"),
+		Listen: os.Getenv("OMP_FEDERATION_LISTEN"), CertFile: env("OMP_FEDERATION_CERT_FILE", ".run/federation/partner.crt"),
+		KeyFile:      env("OMP_FEDERATION_KEY_FILE", ".run/federation/partner.key"),
 		NextCertFile: os.Getenv("OMP_FEDERATION_NEXT_CERT_FILE"), NextKeyFile: os.Getenv("OMP_FEDERATION_NEXT_KEY_FILE"),
 	}
 	for _, u := range strings.Split(os.Getenv("OMP_FEDERATION_URLS"), ",") {
