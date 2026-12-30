@@ -204,7 +204,7 @@ func (a *api) wall() http.HandlerFunc {
 				}
 			}
 		}
-		writeJSON(w, 200, map[string]any{"events": out})
+		writeJSON(w, 200, map[string]any{"morePlanned": a.svc.Run.PlannedBeyond(r.Context(), a.svc, a.visibleTo(r)), "events": out})
 	}
 }
 

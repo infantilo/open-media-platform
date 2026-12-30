@@ -4224,6 +4224,15 @@ The **Tally Gateway (TSL-UMD)** node reports "on air" to displays of other vendo
 
 **Cards and colours.** Every line card has fixed rows: name, **alarm with duration**, signal path, transport values, A/V offset, recording and return. The operating state is a label (ON AIR filled red, TEST outlined); colour and symbol of the lamp (✓ ! ✕) show health. **Add line** and **Matrix** are in the header.
 
+**Many events.** The list defaults to **Open** and is grouped into On air, Test, Teardown, Today, Later and Finished; the search
+finds event and line names, finished ones included. The ⋯ menu of an event offers **Duplicate** and **Save as template**
+(with monitoring, reaction rules, chain, function choice and talk paths). From two lines on, **Table** shows one row per line.
+The line dialog shows name, kind, address, return and recording; the rest is collapsed with its state in the heading. In the
+matrix ◐ means "all channels"; while on air it is read only.
+
+**Keys.** 1–6 tabs, / search, Q acknowledge the oldest new alarm, A/M listen to / meter the line in the picture (focus on the
+line), ? overview. State changes deliberately have no key.
+
 **Before and during transmission.** The confirmation before **Go on air** shows the situation: lines without signal, open
 alarms, unmeasured A/V offset, missing recording profile and the event warnings. These are hints, not a block. **Cancel
 event** sits in the ⋯ menu next to the main button. The header shows time left or overrun and, while the start is still running or

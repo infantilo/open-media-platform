@@ -8,6 +8,7 @@ import { promptDialog } from "../../kit/omp-prompt.ts";
 import { dateTime, ensureStyle, field, h, input, modal, nextFullHour, note, quickTimes, segmented, select, toLocalValue, fail, info } from "./mcr-dom.ts";
 import { eventMessages, msgText } from "./msg-text.ts";
 import { checkLabel } from "./wall-logic.ts";
+import { ackAlarms } from "./alarm-ack.ts";
 import { houseFields, openLineForm } from "./line-form.ts";
 import { openMatrix } from "./matrix-view.ts";
 import { chainEditor } from "./chain-editor.ts";
@@ -23,7 +24,7 @@ import { eventSlotsEditor } from "./event-slots-editor.ts";
 import type { EventSlots } from "./event-slots-logic.ts";
 import type { LinkSet } from "./intercom-links-logic.ts";
 import {
-  avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, inputLamp, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime, restartsInput,
+  avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, inputLamp, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime, restartsInput, groupEvents, type RailEvent,
   scalePct, STATE_INFO, STATES, stateColor, validateHouse, elapsed, endInfo, readiness, recState, type RecInfo, startedLines,
 } from "./mcr-logic.ts";
 
@@ -48,10 +49,23 @@ const opText = (d: Obj): string => {
   const s = d.code ? t(key) : key;
   return s === key ? String(d.error ?? t("mcr.err.generic")) : s;
 };
+/** Auswahl je Arbeitsplatz; ohne Speicher (privates Fenster) gilt die Vorgabe. */
+const stored = (key: string, fallback: string): string => {
+  try {
+    return localStorage.getItem(key) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+const store = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch { /* ohne Speicher */ }
+};
 const decimalSep = () => (getLang() === "de" ? "," : ".");
 const errText = (d: Obj): string => (d.problems as string[] | undefined)?.join("\n") || (d.code === "stale" ? t("mcr.err.stale") : d.code === "confirmation_required" ? t("mcr.err.confirm") : opText(d));
 
-interface AlarmRow { lineId: string; kind: string; severity: string; startedAt: string }
+interface AlarmRow { id: string; ackedBy?: string; lineId: string; kind: string; severity: string; startedAt: string }
 
 interface CardRefs {
   root: HTMLElement;
@@ -85,7 +99,9 @@ class McrView extends HTMLElement {
   #wall: Wall | null = null;
   #events: Obj[] = [];
   #graph: Graph = {};
-  #filter = "";
+  #query = "";
+  #table = stored("mcr.table", "") === "1";
+  #filter = stored("mcr.filter", "open");
   #sel = "";
   #ev: Obj | null = null;
   #watch = new AlarmWatch((c) => this.#showCounts(c));
@@ -123,6 +139,7 @@ class McrView extends HTMLElement {
   #cards = new Map<string, CardRefs>();
   #railSig = "";
   #mainSig = "";
+  #retention = 30;
   /** Offene Alarme des gewählten Events (Alarmzeile der Karten). */
   #alarmRows: AlarmRow[] = [];
   /** Events, deren Zustandswechsel noch läuft. */
@@ -143,6 +160,7 @@ class McrView extends HTMLElement {
   }
 
   disconnectedCallback() {
+    document.removeEventListener("keydown", this.#onKey);
     deckTabUnregister("mcr");
     clearInterval(this.#t1);
     clearInterval(this.#t2);
@@ -164,12 +182,18 @@ class McrView extends HTMLElement {
     this.#root.replaceChildren(this.#tabsBar(), this.#body);
     await Promise.all([this.#loadEvents(), this.#loadTemplates(), this.#loadGlobal(), this.#loadCatalog()]);
     const ref = this.getAttribute("focus-ref");
-    if (ref) this.#sel = ref;
+    if (ref) {
+      this.#sel = ref;
+      this.#tab = "events";
+      this.#root.querySelectorAll(".mcr-tab").forEach((x, i) => x.setAttribute("aria-selected", String(i === 1)));
+    }
     this.#paint();
     this.#start();
   }
 
   #start() {
+    document.removeEventListener("keydown", this.#onKey);
+    document.addEventListener("keydown", this.#onKey);
     clearInterval(this.#t1);
     clearInterval(this.#t2);
     clearInterval(this.#t3);
@@ -184,6 +208,35 @@ class McrView extends HTMLElement {
     }, 3000) as unknown as number;
     void this.#watch.poll();
     if (this.#tab === "wall") this.#wall?.start();
+  }
+
+  /** Kurzbefehle. Zustandswechsel haben bewusst keine Einzeltaste. */
+  #onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || !this.isConnected || !this.getClientRects().length) return;
+    if (document.querySelector(".mcr-back, .mcr-menu, omp-confirm, omp-prompt")) return;
+    const el = (e.composedPath()[0] ?? e.target) as HTMLElement;
+    const tabs = Array.from(this.querySelectorAll<HTMLButtonElement>(".mcr-tab"));
+    const at = tabs.indexOf(el as HTMLButtonElement);
+    if (at >= 0 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      const next = tabs[(at + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      next.click();
+      next.focus();
+    } else if (el.closest("input, select, textarea, [contenteditable]")) return;
+    else if (/^[1-9]$/.test(e.key) && tabs[Number(e.key) - 1]) tabs[Number(e.key) - 1].click();
+    else if (e.key === "/") {
+      if (this.#tab !== "events") tabs[1]?.click();
+      setTimeout(() => this.querySelector<HTMLInputElement>(".mcr-search")?.focus(), 0);
+    } else if (e.key === "?") this.#keyHelp();
+    else if (e.key.toLowerCase() === "q" && this.#tab === "events" && this.#ev) {
+      const a = this.#alarmRows.filter((x) => !x.ackedBy).sort((x, y) => x.startedAt.localeCompare(y.startedAt))[0];
+      if (a && this.#can(this.#ev, "test")) void ackAlarms([{ eventId: this.#ev.id, id: a.id }]).then(() => this.#pollStatus());
+    } else return;
+    e.preventDefault();
+  };
+
+  #keyHelp() {
+    const body = h("div", { class: "mcr-form" }, ...["tabs", "search", "ack", "wall", "help"].map((k) => h("div", {}, t(`mcr.keys.${k}`))));
+    void modal(t("mcr.keys.title"), body, { save: t("mcr.wall.close"), onSave: () => true });
   }
 
   #tickClock() {
@@ -212,6 +265,7 @@ class McrView extends HTMLElement {
       this.#stageTypes = r.data.stageTypes ?? [];
       this.#slots = r.data.slots ?? {};
       this.#captionLang = r.data.captionLanguage ?? "de";
+      this.#retention = (r.data as Obj).alarmRetentionDays ?? 30;
     }
   }
   async #loadCatalog() {
@@ -390,16 +444,14 @@ class McrView extends HTMLElement {
     this.#paintMain(force);
   }
 
-  #visibleEvents(): Obj[] {
-    const f = this.#filter;
-    const list = this.#events.filter((e) => !f || (f === "open" ? ["planned", "testing", "live", "teardown"].includes(e.state) : e.state === f));
-    return list;
+  #groups() {
+    return groupEvents(this.#events as never as RailEvent[], this.#filter, this.#query, Date.now()) as never as { group: string; events: Obj[] }[];
   }
 
   #paintRail(force: boolean) {
     const rail = this.#body.querySelector("#mcr-rail") as HTMLElement;
-    const list = this.#visibleEvents();
-    const sig = JSON.stringify([this.#filter, this.#sel, list.map((e) => [e.id, e.name, e.state, e.plannedStart, (e.warnings ?? []).length])]);
+    const groups = this.#groups();
+    const sig = JSON.stringify([this.#filter, this.#query, this.#sel, groups.map((g) => [g.group, g.events.map((e) => [e.id, e.name, e.state, e.plannedStart, (e.warnings ?? []).length])])]);
     if (!force && sig === this.#railSig) return;
     this.#railSig = sig;
     const chips = h("div", { class: "mcr-chips" });
@@ -407,6 +459,7 @@ class McrView extends HTMLElement {
       const b = h("button", { class: "mcr-chip", type: "button", "aria-pressed": String(this.#filter === v) }, label);
       b.addEventListener("click", () => {
         this.#filter = v;
+        store("mcr.filter", v);
         this.#paintRail(true);
       });
       chips.append(b);
@@ -414,9 +467,19 @@ class McrView extends HTMLElement {
     const add = h("button", { class: "mcr-btn mcr-btn-primary", type: "button" }, t("mcr.event.new"));
     add.addEventListener("click", () => void this.#newEvent());
     add.style.display = this.#canManage ? "" : "none";
+    const search = h("input", { type: "search", class: "mcr-search", placeholder: t("mcr.search"), "aria-label": t("mcr.search"), value: this.#query }) as HTMLInputElement;
+    search.addEventListener("input", () => {
+      this.#query = search.value;
+      this.#paintRail(true);
+      const again = this.querySelector<HTMLInputElement>(".mcr-search");
+      again?.focus();
+      again?.setSelectionRange(again.value.length, again.value.length);
+    });
     const listEl = h("div", { class: "mcr-rail-list" });
     const now = Date.now();
-    for (const e of list) {
+    for (const g of groups) {
+      listEl.append(h("div", { class: "mcr-group" }, t(`mcr.group.${g.group}`)));
+      for (const e of g.events) {
       const st = stateColor(e.state);
       const warns = (e.warnings ?? []).length;
       const card = h("button", { class: "mcr-ev", type: "button", style: `--st:${st}`, "aria-current": String(e.id === this.#sel) },
@@ -433,9 +496,10 @@ class McrView extends HTMLElement {
         });
       });
       listEl.append(card);
+      }
     }
-    if (!list.length) listEl.append(h("div", { class: "mcr-hint", style: "padding:14px 6px" }, t("mcr.rail.empty")));
-    rail.replaceChildren(h("div", { class: "mcr-rail-head" }, add, chips), listEl);
+    if (!groups.length) listEl.append(h("div", { class: "mcr-hint", style: "padding:14px 6px" }, t("mcr.rail.empty")));
+    rail.replaceChildren(h("div", { class: "mcr-rail-head" }, add, search, chips), listEl);
   }
 
   #paintMain(force: boolean) {
@@ -496,6 +560,21 @@ class McrView extends HTMLElement {
         actions.append(mx);
       }
     }
+    // Kreuzschiene auf Sendung nur zum Ansehen.
+    if (ev.state === "live" && (ev.lines ?? []).length) {
+      const mx = h("button", { class: "mcr-btn", type: "button" }, t("mcr.mx.open"));
+      mx.addEventListener("click", () => void this.#matrix(ev, true));
+      actions.append(mx);
+    }
+    if ((ev.lines ?? []).length > 1) {
+      const view = h("button", { class: "mcr-btn mcr-btn-quiet", type: "button", "aria-pressed": String(this.#table) }, t(this.#table ? "mcr.view.cards" : "mcr.view.table"));
+      view.addEventListener("click", () => {
+        this.#table = !this.#table;
+        store("mcr.table", this.#table ? "1" : "");
+        this.#paintMain(true);
+      });
+      actions.append(view);
+    }
     const edit = h("button", { class: "mcr-btn", type: "button", disabled: !["planned", "testing", "live"].includes(ev.state) }, t("mcr.event.edit"));
     edit.addEventListener("click", () => void this.#editEvent(ev));
     if (this.#can(ev, "edit")) actions.append(edit);
@@ -508,11 +587,14 @@ class McrView extends HTMLElement {
       actions.append(del);
     }
     // „Event absagen“ steht bewusst abseits in einem Menü: es ist endgültig.
-    if (others.includes("cancelled")) {
+    if (others.includes("cancelled") || this.#canManage) {
       const more = h("button", { class: "mcr-btn mcr-btn-quiet mcr-more", type: "button", title: t("mcr.act.more"), "aria-label": t("mcr.act.more") }, "⋯");
       more.dataset.step = "cancelled";
       more.disabled = this.#busy.has(ev.id);
-      more.addEventListener("click", () => this.#popup(more, [{ label: t("mcr.act.cancel"), danger: true, run: () => void this.#transition(ev, "cancelled") }]));
+      more.addEventListener("click", () => this.#popup(more, [
+        ...(this.#canManage ? [{ label: t("mcr.event.duplicate"), run: () => void this.#duplicate(ev) }, { label: t("mcr.event.asTemplate"), run: () => void this.#asTemplate(ev) }] : []),
+        ...(others.includes("cancelled") ? [{ label: t("mcr.act.cancel"), danger: true, run: () => void this.#transition(ev, "cancelled") }] : []),
+      ]));
       actions.append(more);
     }
     const when = ev.plannedStart ? new Date(ev.plannedStart).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" }) : t("mcr.noTime");
@@ -625,7 +707,7 @@ class McrView extends HTMLElement {
   }
 
   #grid(ev: Obj): HTMLElement {
-    const grid = h("div", { class: "mcr-grid" });
+    const grid = h("div", { class: "mcr-grid", "data-view": this.#table ? "table" : "cards" });
     for (const l of ev.lines ?? []) grid.append(this.#card(ev, l));
     if (!(ev.lines ?? []).length && !["planned", "testing"].includes(ev.state)) grid.append(note(t("mcr.lines.none")));
     return grid;
@@ -934,7 +1016,10 @@ class McrView extends HTMLElement {
     if (sl && !l) return void this.#reload();
     const others = (ev.lines ?? []).filter((x: Obj) => !l || x.id !== l.id).map((x: Obj) => ({ id: x.id, name: x.name }));
     const running = ev.state === "testing" || ev.state === "live";
+    const house = ((l && ev.effectiveHouse?.[l.id]) || ev.houseFormat || this.#global || {}) as Obj;
+    const rate = Number(house.video?.rate?.numerator ?? 25) / Number(house.video?.rate?.denominator ?? 1);
     const out = await openLineForm(l as LineDraft | null, others, {
+      house: { channels: Number(house.audio?.channels ?? (this.#global as Obj | null)?.audio?.channels ?? 2), frameMs: 1000 / (rate || 25) },
       structureLocked: ev.state === "live",
       stageTypes: this.#stageTypes,
       submit: async (draft) => {
@@ -949,11 +1034,30 @@ class McrView extends HTMLElement {
     if (out) await this.#reload();
   }
 
-  async #matrix(shown: Obj) {
+  async #duplicate(ev: Obj) {
+    const name = await promptDialog(t("mcr.event.duplicate"), { initial: t("mcr.event.copyName", { name: ev.name }), okLabel: t("mcr.event.create") });
+    if (!name?.trim()) return;
+    const r = await api("POST", `/events/${ev.id}/duplicate`, { name: name.trim() });
+    if (!r.ok) return fail(errText(r.data));
+    this.#sel = r.data.id;
+    this.#status = null;
+    await this.#reload();
+  }
+
+  async #asTemplate(ev: Obj) {
+    const name = await promptDialog(t("mcr.event.asTemplate"), { initial: ev.name, okLabel: t("mcr.save") });
+    if (!name?.trim()) return;
+    const r = await api("POST", `/events/${ev.id}/template`, { name: name.trim() });
+    if (!r.ok) return fail(errText(r.data));
+    await this.#loadTemplates();
+    info(t("mcr.tpl.saved", { name: name.trim() }));
+  }
+
+  async #matrix(shown: Obj, readonly = false) {
     const ev = await this.#fresh(shown);
     if (!ev) return;
-    const out = await openMatrix((ev.lines ?? []) as Obj[] as any[]);
-    if (!out) return;
+    const out = await openMatrix((ev.lines ?? []) as Obj[] as any[], readonly);
+    if (!out || readonly) return;
     const r = await this.#putLines(ev, out as Obj[]);
     if (!r.ok) fail(errText(r.data));
     await this.#reload();
@@ -962,6 +1066,7 @@ class McrView extends HTMLElement {
   async #lineMenu(ev: Obj, l: Obj, anchor: HTMLElement) {
     this.#popup(anchor, [
       { label: t("mcr.line.edit"), run: () => void this.#editLine(ev, l) },
+      ...(ev.state !== "live" ? [{ label: t("mcr.line.duplicate"), run: () => void this.#duplicateLine(ev, l) }] : []),
       ...(ev.state !== "live" ? [{ label: t("mcr.line.remove"), danger: true, run: () => void this.#removeLine(ev, l) }] : []),
     ]);
   }
@@ -999,6 +1104,19 @@ class McrView extends HTMLElement {
     document.body.append(menu);
     menu.querySelector("button")?.focus();
     setTimeout(() => document.addEventListener("mousedown", off, true), 0);
+  }
+
+  async #duplicateLine(shown: Obj, sl: Obj) {
+    const ev = await this.#fresh(shown);
+    const l = (ev?.lines ?? []).find((x: Obj) => x.id === sl.id);
+    if (!ev || !l) return;
+    const names = new Set((ev.lines ?? []).map((x: Obj) => x.name));
+    let name = t("mcr.line.copyName", { name: l.name });
+    while (names.has(name)) name = t("mcr.line.copyName", { name });
+    const { id: _id, ...copy } = l;
+    const r = await this.#putLines(ev, [...ev.lines, { ...copy, name }]);
+    if (!r.ok) fail(errText(r.data));
+    await this.#reload();
   }
 
   async #removeLine(shown: Obj, l: Obj) {
@@ -1126,14 +1244,34 @@ class McrView extends HTMLElement {
         redraw();
       }
     });
+    const own = h("input", { type: "checkbox" }) as HTMLInputElement;
+    own.checked = !!tp?.houseFormat && Object.keys(tp.houseFormat).length > 0;
+    const hf = houseFields(tp?.houseFormat as HouseDraft | undefined);
+    const hbox = h("div", {}, hf.el);
+    hbox.style.display = own.checked ? "" : "none";
+    own.addEventListener("change", () => (hbox.style.display = own.checked ? "" : "none"));
+    const chain = chainEditor(tp?.chain as Stage[] | null | undefined, this.#stageTypes, { canInherit: true, inheritHint: t("mcr.chain.eventHint") });
+    const mon = monitorEditor(tp?.monitoring as MonCfg | null | undefined, { withReactions: true, lines: lines.map((l) => ({ id: l.id ?? l.name, name: l.name })) });
+    const slots = eventSlotsEditor(tp?.slots as EventSlots | undefined);
     const ic = intercomLinksEditor(tp?.intercomLinks as LinkSet | undefined, lines as { id?: string; name: string }[]);
     const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), field(t("mcr.tpl.desc"), desc), h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.tpl.lines")), list, addBtn),
-      h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.ic.title")), ic.el));
+      h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.title")), chain.el),
+      h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.evslots.title")), slots.el),
+      h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.mon.title")), mon.el),
+      h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.ic.title")), ic.el),
+      h("div", { class: "mcr-fieldset" }, h("label", { class: "mcr-sw" }, own, t("mcr.event.ownHouse")), hbox));
     const out = await modal<Obj>(tp ? t("mcr.tpl.edit") : t("mcr.tpl.new"), body, {
       wide: true,
       onSave: async () => {
         if (!name.value.trim()) throw new Error(t("mcr.err.line.name"));
-        const payload = { name: name.value.trim(), description: desc.value.trim(), lines, houseFormat: tp?.houseFormat ?? null, intercomLinks: ic.read() };
+        let houseFormat: unknown = null;
+        if (own.checked) {
+          const hd = hf.read();
+          const bad = validateHouse(hd);
+          if (bad.length) throw new Error(bad.map((k) => t(`mcr.err.house.${k}`)).join("\n"));
+          houseFormat = hd;
+        }
+        const payload = { name: name.value.trim(), description: desc.value.trim(), lines, houseFormat, intercomLinks: ic.read(), chain: chain.read(), monitoring: mon.read(), slots: slots.read() };
         const r = tp ? await api("PUT", `/templates/${tp.id}`, payload) : await api("POST", "/templates", payload);
         if (!r.ok) throw new Error(errText(r.data));
         return r.data;
@@ -1332,9 +1470,19 @@ class McrView extends HTMLElement {
     });
     const captionBox = h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.caption.title")), note(t("mcr.caption.hint")), h("div", { style: "display:flex;gap:12px;align-items:center" }, lang, lsave, lout));
     const types = this.#typesEditor();
+    const days = input(this.#retention, { type: "number", min: "1", max: "3650" });
+    const rout = h("div", { class: "mcr-hint", "aria-live": "polite", style: "min-height:18px" });
+    const rsave = h("button", { class: "mcr-btn mcr-btn-primary", type: "button", disabled: !this.#isAdmin }, t("mcr.save"));
+    rsave.addEventListener("click", async () => {
+      const r = await api("PUT", "/settings", { alarmRetentionDays: Number(days.value) });
+      rout.style.color = r.ok ? "var(--omp-preset)" : "var(--omp-error)";
+      rout.textContent = r.ok ? t("mcr.retention.saved") : errText(r.data);
+      if (r.ok) await this.#loadGlobal();
+    });
+    const retentionBox = h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.retention.title")), h("div", { style: "display:flex;gap:12px;align-items:flex-end" }, field(t("mcr.retention.days"), days), rsave, rout));
     const slots = this.#slotsEditor();
     page.append(h("h2", {}, t("mcr.tab.house")), h("p", { class: "mcr-sub" }, t("mcr.house.sub")), h("div", { class: "mcr-form" }, h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.house.global")), hf.el), h("div", { style: "display:flex;gap:12px;align-items:center" }, save, out), this.#isAdmin ? null : note(t("mcr.house.adminOnly"))),
-      h("div", { class: "mcr-form", style: "margin-top:18px" }, h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.global")), note(t("mcr.chain.globalHint")), chain.el, h("div", { style: "display:flex;gap:12px;align-items:center" }, csave, cout)), slots, types, captionBox));
+      h("div", { class: "mcr-form", style: "margin-top:18px" }, h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.global")), note(t("mcr.chain.globalHint")), chain.el, h("div", { style: "display:flex;gap:12px;align-items:center" }, csave, cout)), slots, types, captionBox, retentionBox));
     this.#body.replaceChildren(page);
   }
 }

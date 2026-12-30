@@ -121,3 +121,10 @@ export function filterRows(n: MxNode, q: string): MxRow[] {
   if (!s || n.label.toLowerCase().includes(s)) return rows;
   return rows.filter((r) => r.label.toLowerCase().includes(s) || r.sender.label.toLowerCase().includes(s));
 }
+
+/** Die Leitung nimmt den Ton dieses Flows ohne Tonspurliste, also alle Kanäle. */
+export function takesAll(line: MxLine, row: MxRow): boolean {
+  if (row.type !== "audio") return false;
+  const ex = normalize(line.transport?.existing);
+  return ex.audioNodeId === row.node.id && (ex.audioSenderId || audioSenders(row.node)[0]?.id) === row.sender.id && !(ex.audioTracks ?? []).length;
+}

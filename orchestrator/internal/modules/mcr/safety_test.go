@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -198,5 +199,15 @@ func TestSharedStationNeedsTakeover(t *testing.T) {
 	}
 	if got := rt.StationState(); len(got) != 2 || got[0].By != "ben" {
 		t.Fatalf("Belegung: %+v", got)
+	}
+}
+
+func TestCopyLinesRemapsReferences(t *testing.T) {
+	lines, ids := copyLines([]Line{{ID: "a", Name: "A"}, {ID: "b", Name: "B", Intercom: json.RawMessage(`{"return":{"source":{"type":"line","lineId":"a"}}}`)}})
+	if lines[0].ID == "a" || !strings.Contains(string(lines[1].Intercom), `"`+lines[0].ID+`"`) {
+		t.Fatalf("Verweis nicht nachgezogen: %s", lines[1].Intercom)
+	}
+	if got := replaceIDs(json.RawMessage(`{"lines":["a","ab"]}`), ids); string(got) != `{"lines":["`+lines[0].ID+`","ab"]}` {
+		t.Fatalf("nur ganze Werte ersetzen: %s", got)
 	}
 }

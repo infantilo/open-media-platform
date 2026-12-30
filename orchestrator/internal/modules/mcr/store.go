@@ -54,7 +54,7 @@ func rawOrNil(b []byte) json.RawMessage {
 // ---- Vorlagen ----
 
 func (s *Store) ListTemplates(ctx context.Context) ([]Template, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, description, lines, house_format, created_by, created_at, updated_at, intercom_links FROM mcr_templates ORDER BY name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, description, lines, house_format, created_by, created_at, updated_at, intercom_links, settings FROM mcr_templates ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -74,8 +74,8 @@ type scanner interface{ Scan(dest ...any) error }
 
 func scanTemplate(r scanner) (Template, error) {
 	var t Template
-	var lines, house, links []byte
-	if err := r.Scan(&t.ID, &t.Name, &t.Description, &lines, &house, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt, &links); err != nil {
+	var lines, house, links, settings []byte
+	if err := r.Scan(&t.ID, &t.Name, &t.Description, &lines, &house, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt, &links, &settings); err != nil {
 		return t, err
 	}
 	_ = json.Unmarshal(lines, &t.Lines)
@@ -84,11 +84,14 @@ func scanTemplate(r scanner) (Template, error) {
 	}
 	t.HouseFormat = rawOrNil(house)
 	t.IntercomLinks = rawOrNil(links)
+	var set templateSettings
+	_ = json.Unmarshal(settings, &set)
+	t.Monitoring, t.Chain, t.Slots = set.Monitoring, set.Chain, set.Slots
 	return t, nil
 }
 
 func (s *Store) GetTemplate(ctx context.Context, id string) (Template, error) {
-	t, err := scanTemplate(s.db.QueryRowContext(ctx, `SELECT id, name, description, lines, house_format, created_by, created_at, updated_at, intercom_links FROM mcr_templates WHERE id=$1`, id))
+	t, err := scanTemplate(s.db.QueryRowContext(ctx, `SELECT id, name, description, lines, house_format, created_by, created_at, updated_at, intercom_links, settings FROM mcr_templates WHERE id=$1`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -98,8 +101,8 @@ func (s *Store) GetTemplate(ctx context.Context, id string) (Template, error) {
 func (s *Store) CreateTemplate(ctx context.Context, t Template, actor string) (Template, error) {
 	t.ID = newID()
 	lines, _ := json.Marshal(t.Lines)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO mcr_templates (id, name, description, lines, house_format, created_by, intercom_links) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-		t.ID, t.Name, t.Description, lines, nullable(t.HouseFormat), actor, nullableJSON(t.IntercomLinks))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO mcr_templates (id, name, description, lines, house_format, created_by, intercom_links, settings) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		t.ID, t.Name, t.Description, lines, nullable(t.HouseFormat), actor, nullableJSON(t.IntercomLinks), t.settingsJSON())
 	if err != nil {
 		return t, err
 	}
@@ -108,8 +111,8 @@ func (s *Store) CreateTemplate(ctx context.Context, t Template, actor string) (T
 
 func (s *Store) UpdateTemplate(ctx context.Context, t Template) (Template, error) {
 	lines, _ := json.Marshal(t.Lines)
-	res, err := s.db.ExecContext(ctx, `UPDATE mcr_templates SET name=$2, description=$3, lines=$4, house_format=$5, intercom_links=$6, updated_at=now() WHERE id=$1`,
-		t.ID, t.Name, t.Description, lines, nullable(t.HouseFormat), nullableJSON(t.IntercomLinks))
+	res, err := s.db.ExecContext(ctx, `UPDATE mcr_templates SET name=$2, description=$3, lines=$4, house_format=$5, intercom_links=$6, settings=$7, updated_at=now() WHERE id=$1`,
+		t.ID, t.Name, t.Description, lines, nullable(t.HouseFormat), nullableJSON(t.IntercomLinks), t.settingsJSON())
 	if err != nil {
 		return t, err
 	}
@@ -403,4 +406,15 @@ func (s *Store) SetWarnings(ctx context.Context, id string, w []string) error {
 	b, _ := json.Marshal(w)
 	_, err := s.db.ExecContext(ctx, `UPDATE mcr_events SET warnings=$2 WHERE id=$1 AND warnings IS DISTINCT FROM $2::jsonb`, id, b)
 	return err
+}
+
+type templateSettings struct {
+	Monitoring json.RawMessage `json:"monitoring,omitempty"`
+	Chain      json.RawMessage `json:"chain,omitempty"`
+	Slots      json.RawMessage `json:"slots,omitempty"`
+}
+
+func (t Template) settingsJSON() []byte {
+	b, _ := json.Marshal(templateSettings{t.Monitoring, t.Chain, t.Slots})
+	return b
 }

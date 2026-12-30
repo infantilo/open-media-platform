@@ -4523,6 +4523,15 @@ Liste des Ingest.
 fremde Belegung ablöst, muss das bestätigen. **Freigeben** macht den Platz frei; ohne Nutzung wird er nach 15 Minuten
 abgebaut. Nach einem Neustart des Orchestrators ist die Anzeige leer.
 
+**Viele Events.** Die Liste steht auf **Offen** und ist nach Auf Sendung, Test, Abbau, Heute, Später und Beendet gruppiert; die
+Suche findet Event- und Leitungsnamen, auch Beendetes. Im Menü ⋯ eines Events: **Duplizieren** und **Als Vorlage speichern**
+(mit Überwachung, Reaktionsregeln, Kette, Funktionswahl und Sprechwegen). Ab zwei Leitungen schaltet **Tabelle** auf eine
+Zeile je Leitung um. Der Leitungsdialog zeigt Name, Art, Adresse, Rückweg und Aufzeichnung; alles Weitere ist eingeklappt,
+die Kopfzeile nennt den Stand. In der Matrix heißt ◐ „alle Kanäle“; auf Sendung ist sie nur zum Ansehen.
+
+**Tasten.** 1–6 Reiter, / Suche, Q ältesten neuen Alarm quittieren, A/M Leitung im Bild abhören bzw. auf das Messgerät
+(Fokus auf der Leitung), ? Übersicht. Zustandswechsel haben bewusst keine Taste.
+
 **Überwachung (Multiview-Wand).** Die erste Seite des Tabs zeigt alle laufenden Events, Tests und die nächsten geplanten Events (nächste 24 Stunden). Events mit Fehlern oder Warnungen erscheinen automatisch zuerst und größer, mit Bild des Multiviewers; ruhige Events bleiben klein und kosten kaum Rechenleistung. Der Knopf „▣“ blendet das Bild eines Events ein und wieder aus, auch ein automatisch erschienenes (höchstens drei Bilder gleichzeitig, jedes Bild hält einen Multiviewer am Laufen). Das Event bleibt dabei an seinem Platz. Ein ausgeblendetes Bild erscheint wieder, sobald ein neuer Alarm dazukommt oder aus der Warnung ein Fehler wird; die Auswahl gilt bis zum Neuladen der Seite. Ist kein Bild zu sehen (anderer Reiter, verdeckter Browser-Tab, kleine Kachel), endet der Multiviewer nach etwa 45 Sekunden und gibt die Rechenleistung frei; die Prüfungen und Alarme laufen weiter. Beim erneuten Anzeigen startet er wieder, das Bild erscheint nach wenigen Sekunden. Ein Klick auf eine Leitung öffnet ein Menü: **Abhören** legt den Ton der Leitung auf den Abhörplatz, **Auf Messgerät** öffnet das vollständige Messgerät der Leitung (dieselbe Oberfläche wie beim Node `omp-scope`: Übersicht, Video, Audio, Timing, Flow, ANC, SCTE). ANC und SCTE zeigen nur dann Werte, wenn an den Messgerät-Eingang „ANC / SCTE“ ein Datensender angeschlossen ist. Lässt sich die Oberfläche nicht laden (fehlendes Recht auf den Node), erscheint nur Waveform und Vektorskop. Die Abhör- und Messstation startet beim ersten Gebrauch und endet nach 15 Minuten ohne Nutzung.
 
 ![MCR, Überwachung: ein Event im Test mit Multiviewer-Bild, eine Leitung mit Schwarzbild samt Befund; daneben ein geplantes Event](screenshots/mcr-ueberwachung.png)

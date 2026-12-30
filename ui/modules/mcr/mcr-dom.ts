@@ -43,6 +43,7 @@ const stack: HTMLElement[] = [];
 export function modal<T>(title: string, body: HTMLElement, opts: { save?: string; onSave: () => T | null | Promise<T | null>; wide?: boolean; hint?: () => string[] }): Promise<T | null> {
   ensureStyle();
   return new Promise((resolve) => {
+    const opener = document.activeElement as HTMLElement | null;
     const back = h("div", { class: "mcr-back" });
     const err = h("div", { class: "mcr-modal-err", "aria-live": "polite" });
     const save = h("button", { class: "mcr-btn mcr-btn-primary", type: "button" }, opts.save ?? t("mcr.save"));
@@ -64,6 +65,7 @@ export function modal<T>(title: string, body: HTMLElement, opts: { save?: string
       const i = stack.indexOf(back);
       if (i >= 0) stack.splice(i, 1);
       back.remove();
+      if (opener?.isConnected) opener.focus();
       resolve(v);
     };
     const dismiss = async () => {
@@ -76,7 +78,15 @@ export function modal<T>(title: string, body: HTMLElement, opts: { save?: string
       if (drop) close(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && stack[stack.length - 1] === back && !asking) void dismiss();
+      if (stack[stack.length - 1] !== back || asking) return;
+      if (e.key === "Escape") void dismiss();
+      else if (e.key === "Tab") {
+        const all = [...box.querySelectorAll<HTMLElement>("button, input, select, textarea, summary, [tabindex]")].filter((x) => !(x as HTMLButtonElement).disabled && x.getClientRects().length);
+        const edge = e.shiftKey ? all[0] : all[all.length - 1];
+        if (!all.length || (document.activeElement !== edge && box.contains(document.activeElement))) return;
+        e.preventDefault();
+        (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+      }
     };
     stack.push(back);
     document.addEventListener("keydown", onKey);
@@ -202,8 +212,17 @@ const CSS = `
 .mcr-chip { border:1px solid var(--mcr-line); background:transparent; border-radius:0; padding:3px 10px; font-size:var(--omp-font-size-sm); color:var(--omp-text-dim); }
 .mcr-adv { border:1px solid var(--mcr-line); border-radius:0; padding:8px 12px; }
 .mcr-adv summary { cursor:pointer; color:var(--omp-text-dim); }
+.mcr-section summary b { color:var(--omp-text); margin-right:10px; }
+.mcr-section[open] { display:grid; gap:12px; }
 .mcr-chip[data-custom] { color:var(--mcr-warn); border-color:currentColor; cursor:default; }
 .mcr-chip[aria-pressed="true"] { color:var(--omp-text); border-color:var(--omp-accent-cyan); background:rgba(25,211,243,.08); }
+.mcr-search { width:100%; height:30px; padding:0 9px; background:#0b1220; border:1px solid var(--mcr-line); border-radius:0; color:var(--omp-text); font:inherit; }
+.mcr-group { color:var(--omp-text-dim); font-size:var(--omp-font-size-xs); text-transform:uppercase; padding-top:4px; flex:none; }
+.mcr-grid[data-view="table"] { grid-template-columns:minmax(0,1fr); gap:6px; }
+.mcr-grid[data-view="table"] .mcr-card { height:auto; grid-template-rows:auto; grid-template-columns:minmax(160px,1.2fr) minmax(130px,1fr) minmax(240px,1.6fr) minmax(150px,1.4fr) minmax(280px,1.6fr) minmax(160px,1fr); align-items:center; column-gap:10px; padding:6px 10px; }
+.mcr-grid[data-view="table"] .mcr-gauge, .mcr-grid[data-view="table"] .mcr-kind { display:none; }
+.mcr-grid[data-view="table"] .mcr-av { grid-template-rows:26px; }
+@media (max-width: 1400px) { .mcr-grid[data-view="table"] .mcr-card { grid-template-columns:repeat(3,minmax(0,1fr)); row-gap:6px; } }
 .mcr-rail-list { overflow:auto; padding:4px 10px 14px; display:flex; flex-direction:column; gap:8px; min-height:0; flex:1; }
 .mcr-ev { position:relative; text-align:left; border:1px solid var(--mcr-line); background:var(--mcr-card); border-radius:0; padding:10px 12px 10px 16px; height:76px; display:grid; grid-template-rows:auto auto; gap:2px; align-content:center; overflow:hidden; }
 .mcr-ev::before { content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--st,var(--omp-text-dim)); }

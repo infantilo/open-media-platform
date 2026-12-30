@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { avLight, fmtMs, fmtVideo, inputLamp, lineMode, needsConfirm, nextStep, otherSteps, parseStages, relTime, scalePct, validateHouse, validateLine, elapsed, endInfo, readiness, recState, startedLines } from "./mcr-logic.ts";
+import { avLight, fmtMs, fmtVideo, inputLamp, lineMode, needsConfirm, nextStep, otherSteps, parseStages, relTime, scalePct, validateHouse, validateLine, elapsed, endInfo, readiness, recState, startedLines, groupEvents } from "./mcr-logic.ts";
 
 const GRAPH = {
   planned: ["testing", "cancelled"],
@@ -126,4 +126,18 @@ Deno.test("Lagebild vor „Auf Sendung“", () => {
   assertEquals(readiness(lines, status, 2, ["da"]).map((f) => f.key), ["mcr.ready.noSignal", "mcr.ready.alarms", "mcr.ready.noAv", "mcr.ready.recProfile"]);
   assertEquals(readiness([lines[1]], status, 0, null), []);
   assertEquals(startedLines(lines, status), 1);
+});
+
+Deno.test("Eventliste: Gruppen, Filter „Offen“, Suche auch nach Leitung", () => {
+  const now = new Date(2026, 11, 30, 12).getTime();
+  const at = (d: number, h = 20) => new Date(2026, 11, d, h).toISOString();
+  const evs = [
+    { id: "old", name: "Alt", state: "done", plannedStart: at(1) },
+    { id: "t", name: "Heute", state: "planned", plannedStart: at(30) },
+    { id: "s", name: "Später", state: "planned", plannedStart: at(31) },
+    { id: "l", name: "Spiel", state: "live", plannedStart: at(30, 10), lines: [{ name: "Kamera Nord" }] },
+  ];
+  assertEquals(groupEvents(evs, "open", "", now).map((g) => [g.group, g.events[0].id]), [["live", "l"], ["today", "t"], ["later", "s"]]);
+  assertEquals(groupEvents(evs, "open", "nord", now).map((g) => g.events[0].id), ["l"]);
+  assertEquals(groupEvents(evs, "open", "alt", now).map((g) => g.group), ["past"]);
 });

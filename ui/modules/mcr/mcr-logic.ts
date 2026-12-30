@@ -303,3 +303,33 @@ export function startedLines(total: ReadyLine[], status: ReadyStatus | null): nu
   const up = new Set((status?.lines ?? []).filter((l) => l.normalizer).map((l) => l.lineId));
   return total.filter((l) => up.has(l.id)).length;
 }
+
+// ---- Eventliste (MCR-Durchsicht U6) ----------------------------------------------------------------------------------------
+
+export interface RailEvent { id: string; name: string; state: string; plannedStart?: string; lines?: { name: string }[] }
+export const RAIL_GROUPS = ["live", "testing", "teardown", "today", "later", "past"] as const;
+export type RailGroup = (typeof RAIL_GROUPS)[number];
+
+/** Gruppe eines Events: laufende nach Zustand, geplante nach Beginn (bis Ende des heutigen Tages = „Heute“), sonst „Beendet“. */
+export function railGroup(e: RailEvent, now: number): RailGroup {
+  if (e.state === "live" || e.state === "testing" || e.state === "teardown") return e.state;
+  if (e.state !== "planned") return "past";
+  const end = new Date(now);
+  end.setHours(23, 59, 59, 999);
+  const s = e.plannedStart ? Date.parse(e.plannedStart) : NaN;
+  return Number.isFinite(s) && s <= end.getTime() ? "today" : "later";
+}
+
+/** Gefiltert, gesucht (Event- oder Leitungsname) und gruppiert; Beendete mit dem neuesten zuerst. */
+export function groupEvents<E extends RailEvent>(events: E[], filter: string, query: string, now: number): { group: RailGroup; events: E[] }[] {
+  const q = query.trim().toLowerCase();
+  const list = events.filter((e) => {
+    if (q) return e.name.toLowerCase().includes(q) || (e.lines ?? []).some((l) => l.name.toLowerCase().includes(q)); // die Suche findet auch Archiviertes
+    return !filter || (filter === "open" ? ["planned", "testing", "live", "teardown"].includes(e.state) : e.state === filter);
+  });
+  return RAIL_GROUPS.map((group) => {
+    const inGroup = list.filter((e) => railGroup(e, now) === group);
+    if (group === "past") inGroup.reverse();
+    return { group, events: inGroup };
+  }).filter((g) => g.events.length);
+}

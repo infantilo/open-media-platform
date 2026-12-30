@@ -37,6 +37,7 @@ export class Wall {
   #grid = h("div", { class: "mcr-wall-grid" });
   #head = h("div", { class: "mcr-wall-head" });
   #station = new StationBar();
+  #more = 0;
   // Bühne: die Events mit Bild, sie füllen die Fläche; daneben (schmal, eigener Rollbalken) alle anderen.
   #stage = h("div", { class: "mcr-wall-stage" });
   #body = h("div", { class: "mcr-wall-body" }, this.#stage, this.#grid);
@@ -82,7 +83,9 @@ export class Wall {
     try {
       const res = await apiFetch(`/api/v1/mcr/monitor${want.length ? `?watch=${want.join(",")}` : ""}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!res.ok) throw new Error(String(res.status));
-      events = ((await res.json()) as { events: WallEvent[] }).events ?? [];
+      const reply = (await res.json()) as { events: WallEvent[]; morePlanned?: number };
+      events = reply.events ?? [];
+      this.#more = reply.morePlanned ?? 0;
     } catch {
       if (seq === this.#seq && ++this.#failed >= STALE_AFTER) this.#showStale();
       return;
@@ -106,7 +109,7 @@ export class Wall {
   #render() {
     const pics = new Set(pictureIds(this.#events, this.#pinned, this.#hidden));
     const alarms = this.#events.filter((e) => e.level === "bad" || e.level === "warn").length;
-    if (this.el.dataset.stale !== "true") this.#head.textContent = this.#events.length ? t("mcr.wall.summary", { n: this.#events.length, a: alarms }) : "";
+    if (this.el.dataset.stale !== "true") this.#head.textContent = this.#events.length ? [t("mcr.wall.summary", { n: this.#events.length, a: alarms }), this.#more ? t("mcr.wall.more", { n: this.#more }) : ""].filter(Boolean).join(" · ") : "";
     const seen = new Set<string>();
     const last = new Map<Element, Element>(); // letzte einsortierte Kachel je Behälter
     for (const e of this.#events) {
@@ -219,14 +222,23 @@ export class Wall {
       tile.img.removeAttribute("src");
     }
     // Klickflächen über dem Bild
+    const focused = document.activeElement?.closest(".mcr-wall-hot") === document.activeElement && tile.pic.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.line : "";
     tile.pic.querySelectorAll(".mcr-wall-hot").forEach((n) => n.remove());
     if (big) {
       for (const l of e.lines) {
         const r = hotspot(l, e.canvasW, e.canvasH);
         if (!r) continue;
         const b = h("button", { type: "button", class: "mcr-wall-hot", "data-level": l.level || "none", title: `${l.name}${l.alarms.length ? " — " + l.alarms.map((k) => checkLabel(k, t)).join(", ") : ""}`, style: `left:${r.left}%;top:${r.top}%;width:${r.width}%;height:${r.height}%` });
+        b.dataset.line = l.id;
         b.addEventListener("click", (ev) => this.#menu(e, l, b, ev));
+        b.addEventListener("keydown", (ev) => {
+          const action = ev.key.toLowerCase() === "a" ? "listen" : ev.key.toLowerCase() === "m" ? "meter" : "";
+          if (!action || !e.access?.test || !isLive(e)) return;
+          ev.preventDefault();
+          void this.#route(e, l, action);
+        });
         tile.pic.append(b);
+        if (focused === l.id) b.focus();
       }
     }
     // Alarm-PiP: wer wird gezeigt, ist es festgehalten

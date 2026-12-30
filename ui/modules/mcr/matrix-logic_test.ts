@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { channelGroups, type MxNode, filterRows, isOn, isOtherSource, type MxLine, rowsOf, toggle } from "./matrix-logic.ts";
+import { channelGroups, type MxNode, filterRows, isOn, isOtherSource, type MxLine, rowsOf, toggle, takesAll } from "./matrix-logic.ts";
 
 const node = (id: string, ch = 8): MxNode => ({ id, label: `Node ${id}`, online: true, senders: [
   { id: `${id}-v`, label: "Bild", format: "urn:x-nmos:format:video" },
@@ -75,4 +75,11 @@ Deno.test("ältere gemeinsame Quelle wird in je einen Node für Bild und Ton auf
   const rows = rowsOf(node("a"));
   const l: MxLine = { name: "L", transport: { existing: { nodeId: "a", nodeLabel: "Node a", audioSenderId: "a-a", audioTracks: [{ channels: [1, 2] }] } } };
   assertEquals(isOn(l, rows[0]) && isOn(l, rows[1]), true);
+});
+
+Deno.test("Ohne Tonspurliste nimmt die Leitung alle Kanäle", () => {
+  const node = { id: "n", label: "N", online: true, senders: [{ id: "a", label: "A", format: "urn:x-nmos:format:audio", channel_count: 2 }] };
+  const row = rowsOf(node as never)[0];
+  assertEquals(takesAll({ name: "L", transport: { existing: { audioNodeId: "n" } } } as never, row), true);
+  assertEquals(takesAll({ name: "L", transport: { existing: { audioNodeId: "n", audioTracks: [{ label: "", channels: [1, 2] }] } } } as never, row), false);
 });

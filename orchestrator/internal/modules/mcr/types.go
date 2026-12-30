@@ -92,9 +92,13 @@ type Template struct {
 	HouseFormat json.RawMessage `json:"houseFormat,omitempty"`
 	// IntercomLinks: Sprechwege, die Events aus dieser Vorlage mitbringen (Kap. 114, s. links.go).
 	IntercomLinks json.RawMessage `json:"intercomLinks,omitempty"`
-	CreatedBy     string          `json:"createdBy,omitempty"`
-	CreatedAt     time.Time       `json:"createdAt"`
-	UpdatedAt     time.Time       `json:"updatedAt"`
+	// Monitoring, Chain, Slots: Event-Einstellungen, die ein Event aus der Vorlage übernimmt (Spalte `settings`).
+	Monitoring json.RawMessage `json:"monitoring,omitempty"`
+	Chain      json.RawMessage `json:"chain,omitempty"`
+	Slots      json.RawMessage `json:"slots,omitempty"`
+	CreatedBy  string          `json:"createdBy,omitempty"`
+	CreatedAt  time.Time       `json:"createdAt"`
+	UpdatedAt  time.Time       `json:"updatedAt"`
 }
 
 type Event struct {
@@ -121,9 +125,9 @@ type Event struct {
 	Lines   []Line          `json:"lines"`
 	Members []Member        `json:"members"`
 	// Warnings: Hinweise des Abgleichs (z. B. „Rückweg ohne Quelle“); leer = keine.
-	Warnings  []string  `json:"warnings"`
+	Warnings []string `json:"warnings"`
 	// Messages: dieselben Hinweise mit Schlüssel und Werten zum Übersetzen (nur in Antworten).
-	Messages []Message `json:"messages,omitempty"`
+	Messages  []Message `json:"messages,omitempty"`
 	CreatedBy string    `json:"createdBy,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`

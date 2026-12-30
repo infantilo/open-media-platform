@@ -15,6 +15,7 @@ func (*Module) Migrations() []module.Migration {
 		{Version: 8, Name: "mcr-event-slots", SQL: schemaV8},
 		{Version: 9, Name: "mcr-line-slots", SQL: schemaV9},
 		{Version: 10, Name: "mcr-event-revision", SQL: schemaV10},
+		{Version: 11, Name: "mcr-template-settings", SQL: schemaV11},
 	}
 }
 
@@ -125,6 +126,9 @@ CREATE TABLE IF NOT EXISTS mcr_bindings (
     PRIMARY KEY (event_id, binding_id)
 );
 `
+
+// schemaV11: Vorlagen bringen auch Überwachung, Kette und Funktionswahl mit (MCR-Durchsicht U12).
+const schemaV11 = `ALTER TABLE mcr_templates ADD COLUMN IF NOT EXISTS settings JSONB;`
 
 // schemaV10: Änderungszähler je Event — gleichzeitiges Bearbeiten überschreibt nicht mehr stillschweigend.
 const schemaV10 = `ALTER TABLE mcr_events ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 1;`

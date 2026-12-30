@@ -3,9 +3,9 @@
 import { t } from "../host.ts";
 import { loadSourceNodes } from "./line-form.ts";
 import { h, modal, note } from "./mcr-dom.ts";
-import { filterRows, isOn, isOtherSource, type MxLine, type MxNode, type MxRow, sourceSummary, toggle } from "./matrix-logic.ts";
+import { filterRows, isOn, isOtherSource, takesAll, type MxLine, type MxNode, type MxRow, sourceSummary, toggle } from "./matrix-logic.ts";
 
-export function openMatrix<L extends MxLine>(initial: L[]): Promise<L[] | null> {
+export function openMatrix<L extends MxLine>(initial: L[], readonly = false): Promise<L[] | null> {
   let lines: L[] = initial.map((l) => structuredClone(l));
   let nodes: MxNode[] = [];
   let query = "";
@@ -17,12 +17,14 @@ export function openMatrix<L extends MxLine>(initial: L[]): Promise<L[] | null> 
   const cell = (li: number, row: MxRow): HTMLElement => {
     const l = lines[li];
     const on = isOn(l, row);
+    const all = takesAll(l, row);
     const other = isOtherSource(l, row);
     const b = h("button", {
       type: "button", class: `mcr-mx-x${on ? " on" : ""}${other ? " other" : ""}${row.type !== "video" ? ` ${row.type === "audio" ? "aud" : "dat"}` : ""}`, "aria-pressed": String(on),
-      title: `${l.name || t("mcr.mx.unnamed")} ← ${row.node.label} · ${row.label}${other ? ` (${t("mcr.mx.replaces")})` : ""}`,
+      title: all ? t("mcr.mx.allHint") : `${l.name || t("mcr.mx.unnamed")} ← ${row.node.label} · ${row.label}${other ? ` (${t("mcr.mx.replaces")})` : ""}`,
       "aria-label": `${l.name} ${row.node.label} ${row.label}`,
-    }, on ? "●" : "");
+    }, on ? "●" : all ? "◐" : "");
+    (b as HTMLButtonElement).disabled = readonly;
     b.addEventListener("click", () => {
       lines[li] = toggle(l, row) as L;
       draw();
@@ -76,7 +78,7 @@ export function openMatrix<L extends MxLine>(initial: L[]): Promise<L[] | null> 
     draw();
   });
   draw();
-  const body = h("div", { class: "mcr-mx" }, h("div", { class: "mcr-mx-bar" }, search, h("span", { class: "mcr-hint" }, t("mcr.mx.hint"))), scroll, status,
+  const body = h("div", { class: "mcr-mx" }, h("div", { class: "mcr-mx-bar" }, search, h("span", { class: "mcr-hint" }, t(readonly ? "mcr.mx.readonly" : "mcr.mx.hint"))), scroll, status,
     lines.length ? null : note(t("mcr.mx.noLines")));
-  return modal<L[]>(t("mcr.mx.title"), body, { save: t("mcr.apply"), wide: true, onSave: () => lines });
+  return modal<L[]>(t("mcr.mx.title"), body, { save: t(readonly ? "mcr.wall.close" : "mcr.apply"), wide: true, onSave: () => lines });
 }

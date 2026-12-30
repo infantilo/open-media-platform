@@ -238,7 +238,7 @@ function existingFields(initial: Record<string, unknown> | undefined): { el: HTM
   };
 }
 
-export function openLineForm(initial: LineDraft | null, others: { id: string; name: string }[], opts: { structureLocked?: boolean; stageTypes?: StageType[]; submit?: (draft: LineDraft) => Promise<boolean> } = {}): Promise<LineDraft | null> {
+export function openLineForm(initial: LineDraft | null, others: { id: string; name: string }[], opts: { structureLocked?: boolean; stageTypes?: StageType[]; house?: { channels: number; frameMs: number }; submit?: (draft: LineDraft) => Promise<boolean> } = {}): Promise<LineDraft | null> {
   const d: LineDraft = initial ?? { name: "", kind: "srt", transport: {} };
   let kind: Kind = d.kind;
   const body = h("div", { class: "mcr-form" });
@@ -252,7 +252,13 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   if (opts.structureLocked) kindSeg.querySelectorAll("button").forEach((b) => (b.disabled = true));
   const tpBox = h("div");
   let tf = transportFields(kind, d.transport);
+  // Eingaben je Art merken, bis gespeichert wird: Umschalten verwirft die Adresse nicht.
+  const byKind = new Map<Kind, Record<string, unknown>>();
+  let shownKind: Kind = d.kind;
   const redrawTransport = (tr: Record<string, unknown>) => {
+    byKind.set(shownKind, tf.read());
+    shownKind = kind;
+    tr = byKind.get(kind) ?? tr;
     tf = transportFields(kind, tr);
     tpBox.replaceChildren(tf.el);
   };
@@ -289,8 +295,9 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   const am = nz.audioMatrix as Record<string, unknown> | undefined;
   // Eine vollständige Matrix bzw. weitere Quellen bearbeitet der Patch-Editor; „mode“-Kurzformen bleiben JSON.
   const hasPatch = Array.isArray(nz.sources) || Array.isArray((am as { inputs?: unknown } | undefined)?.inputs);
-  const houseChannels = Number((d.houseFormat as HouseDraft | undefined)?.audio?.channels ?? 2);
-  const patch = patchEditor(nz, houseChannels, 40, (k, tr) => {
+  // Geerbtes Hausformat (Leitung → Event → global), nicht nur das eigene der Leitung.
+  const houseChannels = Number((d.houseFormat as HouseDraft | undefined)?.audio?.channels ?? opts.house?.channels ?? 2);
+  const patch = patchEditor(nz, houseChannels, opts.house?.frameMs ?? 40, (k, tr) => {
     if (k === "existing") {
       const f = existingFields(Object.keys(tr).length ? tr : undefined);
       return { el: f.el, read: f.read };
@@ -390,17 +397,27 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   syncRet();
 
   const sw = (cb: HTMLInputElement, text: string) => h("label", { class: "mcr-sw" }, cb, text);
+  // Alltag oben (Name, Art, Adresse, Rückweg, Aufzeichnung), alles andere eingeklappt mit Zusammenfassung in der Kopfzeile.
+  const section = (title: string, summary: () => string, ...kids: (Node | null)[]) => {
+    const sum = h("summary", {});
+    const el = h("details", { class: "mcr-adv mcr-section" }, sum, ...kids);
+    const paint = () => sum.replaceChildren(h("b", {}, title), h("span", { class: "mcr-hint" }, summary()));
+    el.addEventListener("change", paint);
+    el.addEventListener("click", () => setTimeout(paint, 0));
+    paint();
+    return el;
+  };
   body.append(
     field(t("mcr.f.name"), name),
     field(t("mcr.f.kind"), kindSeg),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.f.transport")), srcSeg, tpBox, ex.el),
-    h("div", { class: "mcr-fieldset" }, sw(ownHouse, t("mcr.f.ownHouse")), hfBox),
-    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.chain.title")), chain.el),
-    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.lnslots.title")), lineSlots.el),
-    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.split.title")), note(t("mcr.split.hint")), splitSeg, splitJsonRow, matrixRow, patch.el),
-    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.mon.title")), mon.el),
-    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.rec.title")), h("label", { class: "mcr-sw" }, recOn, t("mcr.rec.house")), recBox, note(t("mcr.rec.hint"))),
     h("div", { class: "mcr-fieldset" }, sw(wantRet, t("mcr.f.wantReturn")), retBox),
+    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.rec.title")), h("label", { class: "mcr-sw" }, recOn, t("mcr.rec.house")), recBox, note(t("mcr.rec.hint"))),
+    section(t("mcr.f.ownHouse"), () => t(ownHouse.checked ? "mcr.adv.own" : "mcr.adv.inherit"), sw(ownHouse, t("mcr.f.ownHouse")), hfBox),
+    section(t("mcr.chain.title"), () => t(chain.read() === null ? "mcr.adv.inherit" : "mcr.adv.own"), chain.el),
+    section(t("mcr.lnslots.title"), () => t(Object.keys(lineSlots.read()).length ? "mcr.adv.own" : "mcr.adv.inherit"), lineSlots.el),
+    section(t("mcr.split.title"), () => t(`mcr.split.${splitMode}`), note(t("mcr.split.hint")), splitSeg, splitJsonRow, matrixRow, patch.el),
+    section(t("mcr.mon.title"), () => t(mon.read() ? "mcr.adv.own" : "mcr.adv.default"), mon.el),
   );
 
   syncSource();

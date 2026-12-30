@@ -8641,3 +8641,16 @@ Verifikation: `deno check`, `deno test ui/modules/mcr`, `go test` (mcr, routetab
 
 Verifikation: `deno check`, `deno test` (130), `go test`. **Offen:** Stream-Deck-Texte bleiben deutsch (alle Adapter sind es); neue
 Handbuchbilder (O8); Ansicht im Browser.
+
+## Kapitel 162 — MCR Paket 5: Tempo bei vielen Events (30.12.2026)
+
+| Punkt | Umsetzung |
+|---|---|
+| Eventliste (U6) | Gruppen, Vorgabe „Offen“, Suche, Filter je Arbeitsplatz; Tabellenansicht |
+| Tastatur (U10) | 1–6, /, Q, A/M, ?, Pfeile in Reitern, Menüs und Dialoge mit Fokusführung |
+| Leitungsdialog (U11) | Kurzform, Rest eingeklappt; Adresse je Art gemerkt; „Leitung duplizieren“ |
+| Vorlagen (U12) | Spalte `settings` (Migration 11), `POST /events/{id}/duplicate` und `/template` |
+| Matrix, Patch, Regeln (U13–U15) | „alle Kanäle“, Ansicht auf Sendung; geerbtes Hausformat; Auswahl statt Freitext mit Satzvorschau |
+| Kleines (U16) | Abbau auf der Wand, bis 8 geplante mit Hinweis auf weitere, Einstieg öffnet das Event, Aufbewahrungsfeld |
+
+Verifikation: `deno check`, `deno test` (67), `go test` (mcr, routetable). **Offen:** Tastenbelegung ist nicht einstellbar; Browser.

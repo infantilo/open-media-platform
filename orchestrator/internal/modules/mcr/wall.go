@@ -76,7 +76,7 @@ type WallEvent struct {
 
 const (
 	wallPlannedWindow = 24 * time.Hour
-	wallMaxPlanned    = 4
+	wallMaxPlanned    = 8
 	wallMaxWatch      = 3 // Bilder kosten ~2 Kerne je Event: höchstens so viele gleichzeitig
 )
 
@@ -149,9 +149,34 @@ func (rt *Runtime) Wall(ctx context.Context, s *Service, watch []string) ([]Wall
 }
 
 // WallFor wie Wall, zeigt aber nur Events, die `visible` zulässt (nil = alle).
+// PlannedBeyond: wie viele geplante Events der nächsten 24 Stunden die Wand nicht mehr zeigt.
+func (rt *Runtime) PlannedBeyond(ctx context.Context, s *Service, visible func(Event) bool) int {
+	list, err := s.St.ListEvents(ctx, StatePlanned)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range list {
+		if !soonPlanned(e) {
+			continue
+		}
+		if visible != nil {
+			if full, err := s.St.GetEvent(ctx, e.ID); err != nil || !visible(full) {
+				continue
+			}
+		}
+		n++
+	}
+	return max(0, n-wallMaxPlanned)
+}
+
+func soonPlanned(e Event) bool {
+	return e.PlannedStart != nil && time.Until(*e.PlannedStart) < wallPlannedWindow && e.PlannedStart.After(time.Now().Add(-wallPlannedWindow))
+}
+
 func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visible func(Event) bool, access func(Event) *EventAccess) ([]WallEvent, error) {
 	var evs []Event
-	for _, st := range []string{StateLive, StateTesting, StatePlanned} {
+	for _, st := range []string{StateLive, StateTesting, StateTeardown, StatePlanned} {
 		list, err := s.St.ListEvents(ctx, st)
 		if err != nil {
 			return nil, err
@@ -159,7 +184,7 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 		if st == StatePlanned {
 			var soon []Event
 			for _, e := range list {
-				if e.PlannedStart != nil && time.Until(*e.PlannedStart) < wallPlannedWindow && e.PlannedStart.After(time.Now().Add(-wallPlannedWindow)) {
+				if soonPlanned(e) {
 					soon = append(soon, e)
 				}
 			}

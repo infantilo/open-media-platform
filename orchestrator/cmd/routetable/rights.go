@@ -47,6 +47,8 @@ var handlerRights = map[string]string{
 	"POST /api/v1/mcr/events/{id}/transition":             "nach Zielzustand: Test ↔ Geplant „testen“, sonst Leitung bzw. Live-Recht",
 	"POST /api/v1/mcr/events/{id}/alarms/{alarmId}/ack":   mcrTest,
 	"POST /api/v1/mcr/events/{id}/alarm-pip":              mcrTest,
+	"POST /api/v1/mcr/events/{id}/duplicate":              "Funktionsrecht mcr.manage und Sichtrecht am Event",
+	"POST /api/v1/mcr/events/{id}/template":               "Funktionsrecht mcr.manage und Sichtrecht am Event",
 	"POST /api/v1/mcr/events/{id}/restart":                mcrTest,
 	"POST /api/v1/mcr/station/keepalive":                  "jede angemeldete Person (verlängert nur die Nutzung der belegten Station)",
 	"DELETE /api/v1/mcr/station/{action}":                 "wer belegt hat, sonst MCR-Recht „testen“ am belegenden Event",

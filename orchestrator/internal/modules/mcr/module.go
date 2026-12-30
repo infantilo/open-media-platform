@@ -111,6 +111,8 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("POST /api/v1/mcr/station/keepalive", module.Authenticated(), a.stationKeepalive())
 	r.Handle("DELETE /api/v1/mcr/station/{action}", module.Authenticated(), a.releaseStation())
 	r.Handle("POST /api/v1/mcr/events/{id}/restart", module.Authenticated(), a.restartWorkflow())
+	r.Handle("POST /api/v1/mcr/events/{id}/duplicate", module.Feature(FeatManage), a.duplicateEvent())
+	r.Handle("POST /api/v1/mcr/events/{id}/template", module.Feature(FeatManage), a.eventAsTemplate())
 	r.Handle("GET /api/v1/mcr/events/{id}/precheck", module.Authenticated(), a.precheck())
 	r.Handle("GET /api/v1/mcr/events/{id}/status", module.Authenticated(), a.status())
 	r.Handle("POST /api/v1/mcr/events/{id}/lines/{lineId}/measure", module.Authenticated(), a.measure())

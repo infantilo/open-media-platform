@@ -111,6 +111,17 @@ const de: Record<string, string> = {
   "mcr.msg.cap.mem": "Arbeitsspeicher: erwartet {need} MB, frei bis zur Überlastschwelle ({limit} %) {free} MB.",
   "mcr.msg.cap.hintProfile": "Hinweis: für mindestens einen Node-Typ liegt noch kein gemessenes Profil vor, die Vorprüfung nutzt Richtwerte.",
   "mcr.msg.prefixIntercom": "Intercom: ", "mcr.rep.file": "bericht", "mcr.wall.picBtn": "Bild", "mcr.wall.openBtn": "Öffnen", "mcr.line.noAlarm": "kein Alarm", "mcr.line.more": "+{n} weitere",
+  "mcr.group.live": "Auf Sendung", "mcr.group.testing": "Test", "mcr.group.teardown": "Abbau", "mcr.group.today": "Heute", "mcr.group.later": "Später", "mcr.group.past": "Beendet",
+  "mcr.search": "Suchen (Event oder Leitung)",
+  "mcr.event.duplicate": "Event duplizieren", "mcr.event.asTemplate": "Als Vorlage speichern", "mcr.event.copyName": "{name} (Kopie)", "mcr.tpl.saved": "Vorlage „{name}“ gespeichert.",
+  "mcr.view.table": "Tabelle", "mcr.view.cards": "Karten", "mcr.line.duplicate": "Leitung duplizieren", "mcr.line.copyName": "{name} 2",
+  "mcr.wall.more": "{n} weitere geplante Events werden nicht gezeigt.",
+  "mcr.mx.all": "alle Kanäle", "mcr.mx.allHint": "Die Leitung nimmt alle Kanäle. Ein Klick auf ein Paar schränkt sie ein.", "mcr.mx.readonly": "Auf Sendung nur zum Ansehen.",
+  "mcr.adv.inherit": "erbt", "mcr.adv.own": "eigene", "mcr.adv.off": "aus", "mcr.adv.on": "ein", "mcr.adv.default": "Standard",
+  "mcr.mon.kindSignal": "jede Signalstörung", "mcr.mon.sev.info": "Info", "mcr.mon.sev.warning": "Warnung", "mcr.mon.sev.error": "Fehler", "mcr.mon.sev.critical": "Kritisch",
+  "mcr.mon.sentence": "Bei {kinds} auf {lines}: {actions}.", "mcr.mon.anyKind": "jedem Alarm", "mcr.mon.anyLine": "jeder Leitung", "mcr.mon.noAction": "nichts",
+  "mcr.retention.title": "Aufbewahrung der Alarme", "mcr.retention.days": "Tage", "mcr.retention.saved": "Gespeichert.",
+  "mcr.keys.title": "Tasten", "mcr.keys.tabs": "1–6: Reiter wechseln", "mcr.keys.search": "/: Events durchsuchen", "mcr.keys.ack": "Q: ältesten neuen Alarm des Events quittieren", "mcr.keys.wall": "A / M: Leitung im Bild abhören / auf das Messgerät (Fokus auf der Leitung)", "mcr.keys.help": "?: diese Übersicht",
 };
 
 const en: Record<string, string> = {
@@ -225,6 +236,17 @@ const en: Record<string, string> = {
   "mcr.msg.cap.mem": "Memory: {need} MB expected, {free} MB free up to the overload limit ({limit} %).",
   "mcr.msg.cap.hintProfile": "Note: at least one node type has no measured profile yet, the pre-check uses estimates.",
   "mcr.msg.prefixIntercom": "Intercom: ", "mcr.rep.file": "report", "mcr.wall.picBtn": "Picture", "mcr.wall.openBtn": "Open", "mcr.line.noAlarm": "no alarm", "mcr.line.more": "+{n} more",
+  "mcr.group.live": "On air", "mcr.group.testing": "Test", "mcr.group.teardown": "Teardown", "mcr.group.today": "Today", "mcr.group.later": "Later", "mcr.group.past": "Finished",
+  "mcr.search": "Search (event or line)",
+  "mcr.event.duplicate": "Duplicate event", "mcr.event.asTemplate": "Save as template", "mcr.event.copyName": "{name} (copy)", "mcr.tpl.saved": "Template “{name}” saved.",
+  "mcr.view.table": "Table", "mcr.view.cards": "Cards", "mcr.line.duplicate": "Duplicate line", "mcr.line.copyName": "{name} 2",
+  "mcr.wall.more": "{n} more planned events are not shown.",
+  "mcr.mx.all": "all channels", "mcr.mx.allHint": "The line takes all channels. A click on a pair restricts it.", "mcr.mx.readonly": "Read only while on air.",
+  "mcr.adv.inherit": "inherited", "mcr.adv.own": "own", "mcr.adv.off": "off", "mcr.adv.on": "on", "mcr.adv.default": "default",
+  "mcr.mon.kindSignal": "any signal fault", "mcr.mon.sev.info": "Info", "mcr.mon.sev.warning": "Warning", "mcr.mon.sev.error": "Error", "mcr.mon.sev.critical": "Critical",
+  "mcr.mon.sentence": "On {kinds} on {lines}: {actions}.", "mcr.mon.anyKind": "any alarm", "mcr.mon.anyLine": "any line", "mcr.mon.noAction": "nothing",
+  "mcr.retention.title": "Alarm retention", "mcr.retention.days": "Days", "mcr.retention.saved": "Saved.",
+  "mcr.keys.title": "Keys", "mcr.keys.tabs": "1–6: switch tab", "mcr.keys.search": "/: search events", "mcr.keys.ack": "Q: acknowledge the oldest new alarm of the event", "mcr.keys.wall": "A / M: listen to / meter the line in the picture (focus on the line)", "mcr.keys.help": "?: this overview",
 };
 
 export const messages = { de, en };

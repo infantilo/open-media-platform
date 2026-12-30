@@ -233,6 +233,21 @@ func (s *Service) CreateEvent(ctx context.Context, in NewEventInput, actor strin
 		if len(e.HouseFormat) == 0 {
 			e.HouseFormat = t.HouseFormat
 		}
+		if len(e.Monitoring) == 0 {
+			ids := map[string]string{}
+			for i, l := range t.Lines {
+				if l.ID != "" && i < len(e.Lines) {
+					ids[l.ID] = e.Lines[i].ID
+				}
+			}
+			e.Monitoring = replaceIDs(t.Monitoring, ids)
+		}
+		if len(e.Chain) == 0 {
+			e.Chain = t.Chain
+		}
+		if len(e.Slots) == 0 {
+			e.Slots = cleanSlots(t.Slots)
+		}
 	}
 	if err := s.validateEvent(&e); err != nil {
 		return e, err
