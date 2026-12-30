@@ -125,6 +125,9 @@ func (p *Peering) document(ctx context.Context, pa Partner) (Document, error) {
 		if d.Bookings, d.Decisions, err = p.ownEntries(ctx, pa.ID); err != nil {
 			return Document{}, err
 		}
+		if d.Links, err = p.linkEnds(ctx, pa.ID); err != nil {
+			return Document{}, err
+		}
 	}
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -171,11 +174,13 @@ func (p *Peering) ownEntries(ctx context.Context, partnerID string) ([]Booking, 
 		return nil, nil, err
 	}
 	var decisions []Decision
-	for _, id := range slices.Sorted(maps.Keys(all)) { // feste Reihenfolge, sonst zählt die Revision bei jedem Lauf
+	for _, id := range sortedKeys(all) { // feste Reihenfolge, sonst zählt die Revision bei jedem Lauf
 		decisions = append(decisions, all[id])
 	}
 	return bookings, decisions, nil
 }
+
+func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
 
 // sanitize begrenzt fremde Daten, bevor sie gespeichert oder angezeigt werden.
 func sanitize(d *Document) {
@@ -231,6 +236,10 @@ func sanitize(d *Document) {
 	}
 	if len(d.Links) > 500 {
 		d.Links = d.Links[:500]
+	}
+	for i := range d.Links {
+		l := &d.Links[i]
+		l.BookingID, l.Role, l.State, l.Extra = cleanText(l.BookingID, 64), cleanText(l.Role, 16), cleanText(l.State, 16), nil
 	}
 }
 

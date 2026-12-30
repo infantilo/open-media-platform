@@ -98,3 +98,19 @@ CREATE TABLE IF NOT EXISTS federation_decisions (
 	PRIMARY KEY (partner_id, booking_id)
 );
 `
+
+// schemaV5: Streckenenden. Keine Geheimnisse — die Passphrase steht nur in einer Datei beim Node.
+const schemaV5 = `
+CREATE TABLE IF NOT EXISTS federation_links (
+	partner_id       TEXT NOT NULL REFERENCES federation_partners(id) ON DELETE CASCADE,
+	booking_id       TEXT NOT NULL,
+	role             TEXT NOT NULL,
+	workflow_id      TEXT NOT NULL DEFAULT '',
+	uri              TEXT NOT NULL DEFAULT '',
+	state            TEXT NOT NULL DEFAULT 'idle',
+	error            TEXT NOT NULL DEFAULT '',
+	ends             TIMESTAMPTZ NOT NULL,
+	max_bitrate_kbps INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (partner_id, booking_id)
+);
+`

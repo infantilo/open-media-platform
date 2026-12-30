@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,7 +25,7 @@ type site struct {
 func newSite(t *testing.T, db *sql.DB, dir string) site {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3 + schemaV4); err != nil {
+	if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3 + schemaV4 + schemaV5); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -380,5 +382,130 @@ func TestBookingAndApproval(t *testing.T) {
 	round()
 	if state(b, "drei") != StateAccepted {
 		t.Fatalf("Zusage ohne Rückfrage: %s", state(b, "drei"))
+	}
+}
+
+type fakeLinks struct {
+	p       *Peering
+	specs   []LinkSpec
+	envs    []map[string]string
+	removed int
+	state   string
+}
+
+func (f *fakeLinks) Create(ctx context.Context, s LinkSpec) (string, error) {
+	f.specs = append(f.specs, s)
+	f.envs = append(f.envs, f.p.LinkEnv(ctx, strings.TrimPrefix(s.Description, LinkDescription)))
+	return "wf-" + s.Role, nil
+}
+func (f *fakeLinks) Remove(context.Context, string) error { f.removed++; return nil }
+func (f *fakeLinks) State(context.Context, string) string { return f.state }
+
+func TestLinkBuildAndTeardown(t *testing.T) {
+	ctx := context.Background()
+	dbA, dbB := schemaDB(t, "site_link_a"), schemaDB(t, "site_link_b")
+	a := newSite(t, dbA, t.TempDir())
+	b := newSite(t, dbB, t.TempDir())
+	a.p.outputs = fakeOutputs{"w/PGM": {Media: []string{"video"}, Available: true}}
+	la, lb := &fakeLinks{p: a.p, state: EndRunning}, &fakeLinks{p: b.p, state: EndRunning}
+	a.p.wf, b.p.wf = la, lb
+	net := netip.MustParsePrefix("10.1.0.0/16")
+	a.p.links = LinkConfig{Nets: []netip.Prefix{net}, SecretsDir: t.TempDir()}
+	b.p.links = LinkConfig{MediaHost: "10.1.2.3", PortFrom: 9710, PortTo: 9711, SecretsDir: t.TempDir()}
+	b.p.cfg.URLs = nil // nur B erreicht A
+	code, _, _ := a.p.Invite(ctx, "admin")
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := a.p.st.Partners(ctx)
+	onA := list[0]
+	_ = a.p.st.Confirm(ctx, onA.ID, b.p.fp)
+	_ = b.p.st.Confirm(ctx, onB.ID, a.p.fp)
+	_ = a.p.st.SetLevel(ctx, onA.ID, LevelBook)
+	offer, err := a.p.st.SaveOffer(ctx, LocalOffer{Name: "Programm", WorkflowID: "w", Output: "PGM", Partners: []string{onA.ID}, AutoApprove: true, MaxBitrateKbps: 4000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	booking := Booking{ID: "live", OfferIDs: []string{offer.ID}, From: now.Add(time.Minute), To: now.Add(time.Hour), Transport: "srt"}
+	if err := b.p.st.CreateBooking(ctx, onB.ID, booking); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		b.p.Contact(ctx)
+		b.p.Reconcile(ctx)
+		a.p.Reconcile(ctx)
+	}
+	if len(la.specs) != 1 || len(lb.specs) != 1 {
+		t.Fatalf("Workflows: Sender %v, Empfänger %v", la.specs, lb.specs)
+	}
+	if la.specs[0].Role != RoleSender || la.specs[0].SourceWorkflow != "w" || la.specs[0].SourceOutput != "PGM" || lb.specs[0].Role != RoleReceiver {
+		t.Fatalf("Spezifikation: %+v %+v", la.specs[0], lb.specs[0])
+	}
+	send, recv := la.envs[0], lb.envs[0]
+	if send["OMP_CONTRIB_URI"] != "srt://10.1.2.3:9710" || send["OMP_CONTRIB_MODE"] != "caller" || send["OMP_CONTRIB_VIDEO_BITRATE_KBPS"] != "4000" || recv["OMP_CONTRIB_URI"] != "srt://:9710" || recv["OMP_CONTRIB_MODE"] != "listener" {
+		t.Fatalf("Umgebung: %v %v", send, recv)
+	}
+	read := func(env map[string]string) string {
+		x, err := os.ReadFile(env["OMP_CONTRIB_PASSPHRASE_FILE"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, _ := os.Stat(env["OMP_CONTRIB_PASSPHRASE_FILE"])
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("Rechte der Passphrase-Datei: %v", info.Mode())
+		}
+		return string(x)
+	}
+	secret := read(send)
+	if secret != read(recv) || len(secret) < 24 {
+		t.Fatal("Passphrasen verschieden oder zu kurz")
+	}
+	// Die Passphrase steht in keiner Tabelle.
+	for _, db := range []*sql.DB{dbA, dbB} {
+		for _, table := range []string{"federation_links", "federation_peers", "federation_decisions", "federation_bookings"} {
+			var n int
+			if err := db.QueryRow(`SELECT count(*) FROM `+table+` x WHERE to_jsonb(x)::text LIKE '%' || $1 || '%'`, secret).Scan(&n); err != nil || n != 0 {
+				t.Errorf("%s enthält die Passphrase (%d, %v)", table, n, err)
+			}
+		}
+	}
+	b.p.Contact(ctx)
+	views, _ := a.p.st.BookingViews(ctx, now)
+	if len(views) != 1 || views[0].State != StateRunning {
+		t.Fatalf("Zustand: %+v", views)
+	}
+	// Nicht erreichbarer Partner: die Strecke bleibt.
+	a.p.now = func() time.Time { return now.Add(30 * time.Minute) }
+	a.p.Reconcile(ctx)
+	if la.removed != 0 {
+		t.Fatal("laufende Strecke abgebaut")
+	}
+	// Ende plus Nachlauf: beide Seiten räumen auf.
+	a.p.now = func() time.Time { return now.Add(time.Hour + linkGrace + time.Second) }
+	b.p.now = a.p.now
+	a.p.Reconcile(ctx)
+	b.p.Reconcile(ctx)
+	if la.removed != 1 || lb.removed != 1 {
+		t.Fatalf("Abbau: %d %d", la.removed, lb.removed)
+	}
+	if _, err := os.Stat(send["OMP_CONTRIB_PASSPHRASE_FILE"]); err == nil {
+		t.Fatal("Passphrase-Datei blieb liegen")
+	}
+}
+
+func TestMediaAddressCheck(t *testing.T) {
+	c := LinkConfig{Nets: []netip.Prefix{netip.MustParsePrefix("10.1.0.0/16")}}
+	if err := c.checkMediaURI("srt://10.1.9.9:9710"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"srt://127.0.0.1:9710", "srt://10.2.0.1:9710", "srt://intern.example:9710", "srt://10.1.0.1:22", "udp://10.1.0.1:9710", "srt://10.1.0.1:9710?passphrase=x", "srt://[::1]:9710"} {
+		if err := c.checkMediaURI(bad); err == nil {
+			t.Errorf("%s angenommen", bad)
+		}
+	}
+	if (LinkConfig{}).checkMediaURI("srt://10.1.9.9:9710") == nil {
+		t.Error("ohne Netze angenommen")
 	}
 }

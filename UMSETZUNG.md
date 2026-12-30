@@ -8713,3 +8713,15 @@ Entscheidungen. Zusage unter Sperre mit Prüfung von Stufe, Freigabe, Zeitraum u
 Verifikation: `go test -race` (Anfrage, Zusage, Ablehnung, Storno, Wiederholung, Höchstzahl, Stufe, ohne Rückfrage).
 **Offen:** Alarm bei neuer Anfrage (AP9); Bitratengrenze wirkt erst beim Streckenaufbau (AP8); Buchungsdialog nicht im Browser
 geprüft.
+
+## Kapitel 169 — Föderation AP8: Strecke aufbauen und abbauen (30.12.2026)
+
+`internal/modules/federation/link.go`, `orchestrator/federation_links.go`, `POST /federation/v1/media`. Der Abnehmer wartet
+(SRT-Listener), der Anbieter sendet; jedes Ende ist ein Workflow mit einem Leitungs-Node, der Sender über den Eingangs-Feed des
+angebotenen Ausgangs. Aufbau 2 min vor Beginn, Abbau 5 min nach dem Ende, sofort bei Absage oder Trennung; ein nicht
+erreichbarer Partner beendet nichts. Passphrase je Buchung, nur als Datei 0600.
+
+Konfiguration: `OMP_FEDERATION_MEDIA_HOST`, `…_MEDIA_PORTS`, `…_MEDIA_NETS`, `…_SECRETS_DIR`. Je Buchung genau ein Angebot.
+
+Abweichungen/offen: Empfang ist eine eigene Quelle „partner-…“, keine MCR-Leitungsart `partner`; **AP6 fehlt** — die
+Leitungs-Nodes müssen auf dem Orchestrator-Rechner (Leader) laufen, auf anderen Hosts fehlt die Passphrase-Datei.

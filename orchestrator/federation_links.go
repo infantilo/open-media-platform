@@ -1,0 +1,123 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	federationmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/federation"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
+)
+
+const federationLinkRole = "line"
+
+// federationLinks baut das Ende einer Partner-Strecke als Workflow mit genau einem Leitungs-Node auf.
+type federationLinks struct {
+	wf    *workflows.Service
+	nodes mcrNodes
+}
+
+func (f federationLinks) Create(ctx context.Context, s federationmod.LinkSpec) (string, error) {
+	ports := func(names ...string) []workflows.InterfaceMember {
+		out := []workflows.InterfaceMember{}
+		for _, n := range names {
+			out = append(out, workflows.InterfaceMember{Role: federationLinkRole, Port: n})
+		}
+		return out
+	}
+	def := workflows.Definition{Title: s.Name, Category: "federation", Tags: []string{"federation"}, Description: s.Description, Interface: &workflows.Interface{}}
+	role := workflows.Role{Name: federationLinkRole, NodeType: "omp-contribution-in"}
+	if s.Role == federationmod.RoleSender {
+		role.NodeType = "omp-contribution-out"
+		def.Interface.Inputs = []workflows.InterfacePort{{Name: "Programm", Members: ports("Receiver 1", "Receiver 2"),
+			Feed: &workflows.InterfaceFeed{WorkflowID: s.SourceWorkflow, Output: s.SourceOutput}}}
+	} else {
+		def.Interface.Outputs = []workflows.InterfacePort{{Name: "Programm", Members: ports("Sender 1", "Sender 2")}}
+	}
+	def.Roles = []workflows.Role{role}
+	wf, err := f.wf.Create(s.Name, def, nil, "")
+	if err != nil {
+		return "", err
+	}
+	if err := f.wf.Start(ctx, wf.ID); err != nil {
+		_ = f.wf.Delete(wf.ID)
+		return "", err
+	}
+	return wf.ID, nil
+}
+
+func (f federationLinks) Remove(ctx context.Context, id string) error {
+	if err := f.wf.Stop(ctx, id, true); err != nil && !errors.Is(err, workflows.ErrNotRunning) && !errors.Is(err, workflows.ErrNotFound) {
+		return err
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		wf, err := f.wf.Get(id)
+		if errors.Is(err, workflows.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if wf.Status == workflows.StatusStopped || wf.Status == workflows.StatusFailed {
+			break
+		}
+		if time.Now().After(deadline) {
+			return errors.New("Workflow stoppt nicht")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	if err := f.wf.Delete(id); err != nil && !errors.Is(err, workflows.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
+// State: idle | ready | running | fault, aus Workflow und `contrib.state` des Nodes.
+func (f federationLinks) State(ctx context.Context, id string) string {
+	wf, err := f.wf.Get(id)
+	switch {
+	case err != nil || wf.Status == workflows.StatusFailed || wf.Status == workflows.StatusStopped:
+		return federationmod.EndFault
+	case wf.Status != workflows.StatusStarted:
+		return federationmod.EndIdle
+	}
+	base, ok := f.nodes.BaseURL(wf.Runtime[federationLinkRole].InstanceID)
+	if !ok {
+		return federationmod.EndReady
+	}
+	b, code, err := f.nodes.Do(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/params/contrib.state", nil)
+	var v struct {
+		Value string `json:"value"`
+	}
+	if err != nil || code != http.StatusOK || json.Unmarshal(b, &v) != nil {
+		return federationmod.EndReady
+	}
+	switch v.Value {
+	case "playing":
+		return federationmod.EndRunning
+	case "error":
+		return federationmod.EndFault
+	}
+	return federationmod.EndReady
+}
+
+// federationRoleEnv gibt den Strecken-Nodes ihre Adresse und den Ort der Passphrase-Datei.
+func federationRoleEnv(m *federationmod.Module) func(workflows.Definition, workflows.Role) map[string]string {
+	return func(def workflows.Definition, _ workflows.Role) map[string]string {
+		ref, ok := strings.CutPrefix(def.Description, federationmod.LinkDescription)
+		if !ok {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return m.LinkEnv(ctx, ref)
+	}
+}

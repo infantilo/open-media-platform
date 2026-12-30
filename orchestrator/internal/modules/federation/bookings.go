@@ -122,8 +122,8 @@ func checkAccept(ctx context.Context, tx *sql.Tx, pa Partner, b Booking, now tim
 		return no("Zeitraum")
 	case b.Transport != "srt":
 		return no("nur SRT wird unterstützt")
-	case len(b.OfferIDs) == 0:
-		return no("kein Angebot")
+	case len(b.OfferIDs) != 1:
+		return no("je Buchung genau ein Angebot")
 	}
 	for _, id := range b.OfferIDs {
 		var partners []byte
@@ -169,6 +169,8 @@ type BookingView struct {
 	State      State     `json:"state"`
 	Diverged   bool      `json:"diverged,omitempty"`
 	Overrun    bool      `json:"overrun,omitempty"`
+	Accepted   bool      `json:"accepted,omitempty"`
+	LinkError  string    `json:"linkError,omitempty"` // eigenes Ende der Strecke
 	Reason     string    `json:"reason,omitempty"`
 	Conditions string    `json:"conditions,omitempty"`
 }
@@ -180,6 +182,10 @@ func (s *Store) BookingViews(ctx context.Context, now time.Time) ([]BookingView,
 		return nil, err
 	}
 	local, err := s.Offers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	own, err := s.links(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +206,19 @@ func (s *Store) BookingViews(ctx context.Context, now time.Time) ([]BookingView,
 					v.Offers = append(v.Offers, n)
 				}
 			}
-			r := Compute(b, d, nil, nil, now)
+			// Die Enden: das eigene aus der Datenbank, das andere aus dem Dokument des Partners.
+			ends := map[string]*LinkEnd{}
+			for i := range doc.Links {
+				if l := &doc.Links[i]; l.BookingID == b.ID {
+					ends[l.Role] = l
+				}
+			}
+			if l, ok := own[pa.ID+"/"+b.ID]; ok {
+				ends[l.Role] = &LinkEnd{BookingID: b.ID, Role: l.Role, State: l.State}
+				v.LinkError = l.Error
+			}
+			v.Accepted = d != nil && d.Accepted
+			r := Compute(b, d, ends[RoleSender], ends[RoleReceiver], now)
 			v.State, v.Diverged, v.Overrun = r.State, r.Diverged, r.Overrun
 			if d != nil {
 				v.Reason, v.Conditions = d.Reason, d.Conditions

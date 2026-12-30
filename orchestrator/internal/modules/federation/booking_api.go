@@ -49,7 +49,7 @@ func (a *api) book(w http.ResponseWriter, r *http.Request) {
 	case !slices.Contains(st.Doc.Site.Capabilities, "book"):
 		fail(w, fmt.Errorf("%w: der Partner erlaubt uns das Buchen nicht", ErrConflict))
 		return
-	case !in.To.After(in.From) || !in.To.After(time.Now()) || in.To.Sub(in.From) > maxBookingSpan || len(in.OfferIDs) == 0 || len(in.OfferIDs) > 16:
+	case !in.To.After(in.From) || !in.To.After(time.Now()) || in.To.Sub(in.From) > maxBookingSpan || len(in.OfferIDs) != 1:
 		fail(w, fmt.Errorf("%w: Zeitraum oder Auswahl", ErrInput))
 		return
 	}

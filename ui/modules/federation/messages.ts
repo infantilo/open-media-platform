@@ -23,7 +23,7 @@ const de: Record<string, string> = {
   "fed.bookings": "Buchungen", "fed.bookings.none": "Keine Buchungen.", "fed.dir.in": "Partner bucht bei uns", "fed.dir.out": "wir buchen",
   "fed.bs.requested": "angefragt", "fed.bs.accepted": "zugesagt", "fed.bs.ready": "bereit", "fed.bs.running": "läuft", "fed.bs.ended": "beendet", "fed.bs.rejected": "abgelehnt", "fed.bs.cancelled": "storniert", "fed.bs.disturbed": "gestört",
   "fed.approve": "Zusagen", "fed.reject": "Ablehnen", "fed.reason": "Begründung (an den Partner)", "fed.cancelBooking": "Stornieren", "fed.cancel.q": "Buchung stornieren?",
-  "fed.bookings.hint": "Eine Zusage baut noch keine Strecke auf.",
+  "fed.bookings.hint": "Zwei Minuten vor Beginn bauen beide Seiten die Strecke auf, fünf Minuten nach dem Ende wird sie abgebaut. Der Empfang erscheint als Quelle „partner-…“.",
 };
 const en: Record<string, string> = {
   "fed.title": "Federation", "fed.site": "This site", "fed.site.name": "Name shown to partners", "fed.site.clock": "Clock", "fed.save": "Save",
@@ -50,6 +50,6 @@ const en: Record<string, string> = {
   "fed.bookings": "Bookings", "fed.bookings.none": "No bookings.", "fed.dir.in": "partner books with us", "fed.dir.out": "we book",
   "fed.bs.requested": "requested", "fed.bs.accepted": "accepted", "fed.bs.ready": "ready", "fed.bs.running": "running", "fed.bs.ended": "ended", "fed.bs.rejected": "rejected", "fed.bs.cancelled": "cancelled", "fed.bs.disturbed": "disturbed",
   "fed.approve": "Accept", "fed.reject": "Reject", "fed.reason": "Reason (sent to the partner)", "fed.cancelBooking": "Cancel booking", "fed.cancel.q": "Cancel this booking?",
-  "fed.bookings.hint": "Acceptance does not set up a link yet.",
+  "fed.bookings.hint": "Two minutes before the start both sides set up the link; five minutes after the end it is removed. The received signal appears as a source “partner-…”.",
 };
 export const messages = { de, en };

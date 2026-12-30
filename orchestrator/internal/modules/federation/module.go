@@ -27,6 +27,21 @@ type Module struct {
 	mu      sync.Mutex
 	peer    *Peering
 	outputs Outputs
+	links   Links
+}
+
+// SetLinks reicht den Aufbau der Strecken-Workflows herein; vor dem Mounten aufzurufen.
+func (m *Module) SetLinks(l Links) { m.links = l }
+
+// LinkEnv liefert die Startumgebung eines Strecken-Nodes (`ref` = Beschreibung ohne LinkDescription).
+func (m *Module) LinkEnv(ctx context.Context, ref string) map[string]string {
+	m.mu.Lock()
+	p := m.peer
+	m.mu.Unlock()
+	if p == nil {
+		return nil
+	}
+	return p.LinkEnv(ctx, ref)
 }
 
 // SetOutputs reicht die benannten Workflow-Ausgänge herein (Kapitel 88); vor dem Mounten aufzurufen.
@@ -54,7 +69,7 @@ func (m *Module) peering(ctx context.Context, d module.Deps) (*Peering, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.outputs, p.audit = m.outputs, d.Audit
+	p.outputs, p.audit, p.wf, p.links = m.outputs, d.Audit, m.links, LinkConfigFromEnv()
 	m.peer = p
 	return p, nil
 }
@@ -81,7 +96,7 @@ func (*Module) Name() string { return "federation" }
 func (*Module) DefaultOff() bool { return true }
 
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}, {Version: 3, Name: "federation_sync", SQL: schemaV3}, {Version: 4, Name: "federation_bookings", SQL: schemaV4}}
+	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}, {Version: 3, Name: "federation_sync", SQL: schemaV3}, {Version: 4, Name: "federation_bookings", SQL: schemaV4}, {Version: 5, Name: "federation_links", SQL: schemaV5}}
 }
 
 func (*Module) Features() []module.FeatureDef {

@@ -84,3 +84,13 @@ Oberfläche und ohne `/api/v1/`, nur TLS 1.3, und lässt ausschließlich die Zer
   `POST /api/v1/federation/identity/reset`).
 - **Koppeln:** Einladungscode (30 Minuten, einmal) erzeugen, beim Partner einlösen, Fingerabdrücke **telefonisch** vergleichen,
   beide Seiten bestätigen. Erst dann ist die Kopplung aktiv. Trennen wirkt sofort, auch ohne Verbindung.
+
+**Signalstrecke** (nur wenn gebucht wird):
+
+| Variable | Inhalt |
+|---|---|
+| `OMP_FEDERATION_MEDIA_HOST`, `…_MEDIA_PORTS` | IP und Portbereich (z. B. `9710-9729`), auf denen diese Anlage empfängt (UDP in der Firewall öffnen) |
+| `OMP_FEDERATION_MEDIA_NETS` | Netze (CIDR, Komma), in die diese Anlage senden darf. Ohne Angabe wird nichts gesendet |
+| `OMP_FEDERATION_SECRETS_DIR` | Passphrase-Dateien je Buchung (Vorgabe `.run/federation/secrets`) |
+
+Die Leitungs-Nodes müssen auf dem Rechner des Orchestrators laufen.

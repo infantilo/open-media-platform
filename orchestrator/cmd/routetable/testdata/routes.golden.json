@@ -5094,6 +5094,14 @@
   },
   {
     "method": "POST",
+    "path": "/federation/v1/media",
+    "auth": "none",
+    "class": "member",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
     "path": "/federation/v1/pair",
     "auth": "none",
     "class": "member",

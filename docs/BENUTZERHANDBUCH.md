@@ -4699,4 +4699,5 @@ Verbindet eigenständige OMP-Anlagen. Jede bleibt für sich; geteilt wird nur, w
 4. **Buchen:** Bei Stufe „buchen“ fragt der Partner ein Angebot für einen Zeitraum an; wer das Recht „Buchungen zustimmen“ hat, sagt zu
    oder lehnt ab (je Angebot auch ohne Rückfrage, Vorgabe nein).
 
-Stand: **Eine Zusage baut noch keine Strecke auf.**
+5. **Strecke:** Zwei Minuten vor Beginn bauen beide Seiten sie auf (SRT, verschlüsselt); beim Abnehmer erscheint eine Quelle
+   „partner-…“, die in Mischer, MCR („vorhandener Node“) usw. wählbar ist. Fünf Minuten nach dem Ende wird abgebaut.

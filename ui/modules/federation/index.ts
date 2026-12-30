@@ -147,7 +147,7 @@ class FederationView extends HTMLElement {
           }));
         }
         return h("tr", {}, h("td", {}, b.partner), h("td", {}, t(`fed.dir.${b.direction}`)), h("td", {}, b.offers.join(", ")), h("td", {}, `${when(b.from)} – ${when(b.to)}`),
-          h("td", {}, b.purpose ?? ""), h("td", {}, h("span", { class: "fed-state" }, t(`fed.bs.${b.state}`)), b.reason ? ` ${b.reason}` : ""), h("td", {}, ...actions));
+          h("td", {}, b.purpose ?? ""), h("td", {}, h("span", { class: "fed-state" }, t(`fed.bs.${b.state}`)), b.reason ? ` ${b.reason}` : "", b.linkError ? h("div", { class: "fed-hint" }, b.linkError) : null), h("td", {}, ...actions));
       })) : h("div", { class: "fed-hint" }, t("fed.bookings.none")));
   }
 
@@ -157,8 +157,8 @@ class FederationView extends HTMLElement {
   }
 
   #book(p: Partner) {
-    const boxes = p.offers.map((o) => ({ id: o.id, name: o.name, el: h("input", { type: "checkbox" }) as HTMLInputElement }));
-    if (boxes.length === 1) boxes[0].el.checked = true;
+    const boxes = p.offers.map((o) => ({ id: o.id, name: o.name, el: h("input", { type: "radio", name: "fed-offer" }) as HTMLInputElement }));
+    boxes[0].el.checked = true;
     const soon = new Date(Date.now() + 3600_000);
     soon.setMinutes(0, 0, 0);
     const from = h("input", { type: "datetime-local", value: localTime(soon.toISOString()) }) as HTMLInputElement;

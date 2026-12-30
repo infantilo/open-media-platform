@@ -4437,4 +4437,5 @@ Connects independent OMP sites. Each stays on its own; only what is explicitly r
 4. **Booking:** with level "book" the partner requests an offer for a period; whoever holds "Approve bookings" accepts or
    rejects it (per offer also without asking, default no).
 
-Status: **Acceptance does not set up a link yet.**
+5. **Link:** two minutes before the start both sides set it up (SRT, encrypted); the booking side gets a source "partner-…"
+   selectable in mixers, MCR ("existing node") and so on. It is removed five minutes after the end.

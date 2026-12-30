@@ -71,5 +71,8 @@ Zertifikats und seine Gültigkeit. Zugang nur auf dem Leader; der Partner probie
 | `POST /federation/v1/pair` | Einladungswert (einmalig, 30 min, gespeichert als Hash) | `{token, hello}` → `hello` |
 | `POST /federation/v1/hello` | Zertifikat eines Partners | `hello` ↔ `hello`, alle 10 s |
 
+| `POST /federation/v1/sync` | aktiver Partner | Dokument ↔ Dokument, alle 10 s und bei Änderungen |
+| `POST /federation/v1/media` | aktiver Partner, zugesagte Buchung | `{bookingId, uri, passphrase}`; die wartende Seite (Abnehmer) nennt sie oder wird gefragt. Nicht Teil des Dokuments |
+
 `hello`: `siteId`, `name`, `contract`, `confirmed`, `urls`, `nextFingerprint`. Einladungscode: `omp-fed1.` + Base64 von
 `{u: Adressen, f: Fingerabdruck, t: Einladungswert}`. Aktiv ist eine Kopplung erst, wenn beide Seiten bestätigt haben.

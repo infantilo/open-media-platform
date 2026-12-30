@@ -94,6 +94,8 @@ type Peering struct {
 	// outputs löst die angebotenen Workflow-Ausgänge auf (nil = keine Angebote).
 	outputs Outputs
 	audit   module.DomainAudit
+	wf      Links // nil = keine Strecken
+	links   LinkConfig
 	kick    chan struct{}
 }
 
@@ -323,6 +325,31 @@ func (p *Peering) Handler() http.Handler {
 		}
 		reply(w, http.StatusOK, out)
 	})
+	mux.HandleFunc("POST /federation/v1/media", func(w http.ResponseWriter, r *http.Request) {
+		fp, err := peerFingerprint(r.TLS.PeerCertificates, p.now())
+		if err != nil {
+			deny(w)
+			return
+		}
+		pa, err := p.st.ByFingerprint(r.Context(), fp)
+		var in media
+		if err != nil || !pa.Active() || !read(w, r, &in) {
+			deny(w)
+			return
+		}
+		out := media{BookingID: in.BookingID}
+		if in.URI != "" {
+			// Der Partner wartet und nennt seine Adresse: wir sind der Sender.
+			if err := p.acceptMedia(r.Context(), pa, in); err != nil {
+				deny(w)
+				return
+			}
+			p.Kick()
+		} else if m, ok := p.ourMedia(r.Context(), pa.ID, in.BookingID); ok {
+			out = m
+		}
+		reply(w, http.StatusOK, out)
+	})
 	return mux
 }
 
@@ -354,6 +381,7 @@ func (p *Peering) Run(ctx context.Context) error {
 	defer t.Stop()
 	for {
 		p.Contact(ctx)
+		p.Reconcile(ctx)
 		select {
 		case <-ctx.Done():
 			return nil

@@ -168,6 +168,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8685 Kapitel 166 — Föderation AP4: Kopplung und Partner-Port (30.12.2026)
 8697 Kapitel 167 — Föderation AP5: Abgleich, Angebote, Oberfläche (30.12.2026)
 8707 Kapitel 168 — Föderation AP7: Buchung und Zustimmung (30.12.2026)
+8717 Kapitel 169 — Föderation AP8: Strecke aufbauen und abbauen (30.12.2026)
 
 ## ARCHITECTURE.md
 
