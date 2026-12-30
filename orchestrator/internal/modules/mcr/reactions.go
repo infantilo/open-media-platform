@@ -324,7 +324,10 @@ func (rt *Runtime) reconcilePip(ctx context.Context, s *Service, e Event, outSen
 		return ""
 	}
 	rt.mu.Lock()
-	st := rt.pip[e.ID]
+	st, known := rt.pip[e.ID]
+	if !known {
+		st.Lock = e.PipLock // nach einem Neustart
+	}
 	rt.mu.Unlock()
 	target, next := SelectPip(mon.Reactions, alarms, time.Now(), st)
 	rt.mu.Lock()

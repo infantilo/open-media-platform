@@ -211,3 +211,26 @@ func TestCopyLinesRemapsReferences(t *testing.T) {
 		t.Fatalf("nur ganze Werte ersetzen: %s", got)
 	}
 }
+
+func TestRenameKeepsRoleNames(t *testing.T) {
+	before := []Line{{ID: "a", Name: "Kamera Nrod"}, {ID: "b", Name: "Ton", RoleBase: "ton"}}
+	after := []Line{{ID: "a", Name: "Kamera Nord"}, {ID: "b", Name: "Kamera Nrod", RoleBase: "vom-client"}, {ID: "c", Name: "Kamera Nrod"}}
+	assignRoleBases(before, after)
+	if after[0].RoleBase != "kamera-nrod" || after[1].RoleBase != "ton" {
+		t.Fatalf("bekannte Leitungen behalten ihre Rollen: %+v", after)
+	}
+	if after[2].RoleBase == "" || after[2].RoleBase == "kamera-nrod" {
+		t.Fatalf("neue Leitung braucht einen freien Namen: %q", after[2].RoleBase)
+	}
+}
+
+func TestParamCacheSharesReads(t *testing.T) {
+	var c paramCache
+	n := 0
+	load := func() (map[string]any, error) { n++; return map[string]any{"a": 1}, nil }
+	c.get("k", load)
+	c.get("k", load)
+	if n != 1 {
+		t.Fatalf("zweite Abfrage muss aus dem Speicher kommen: %d", n)
+	}
+}

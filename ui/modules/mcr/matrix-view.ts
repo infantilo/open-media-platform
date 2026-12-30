@@ -33,6 +33,7 @@ export function openMatrix<L extends MxLine>(initial: L[], readonly = false): Pr
   };
 
   const draw = () => {
+    const focused = scroll.contains(document.activeElement) ? document.activeElement?.getAttribute("aria-label") : null;
     const top = scroll.scrollTop;
     const left = scroll.scrollLeft;
     const head = h("tr", {}, h("th", { class: "mcr-mx-corner" }, t("mcr.mx.sources")));
@@ -65,6 +66,8 @@ export function openMatrix<L extends MxLine>(initial: L[], readonly = false): Pr
       }
     }
     scroll.replaceChildren(h("table", { class: "mcr-mx-table" }, h("thead", {}, head), body));
+    // Der Tastaturfokus bleibt auf dem Kreuzpunkt.
+    if (focused) scroll.querySelectorAll("button").forEach((b) => b.getAttribute("aria-label") === focused && b.focus());
     scroll.scrollTop = top;
     scroll.scrollLeft = left;
     status.textContent = !nodes.length ? t("mcr.src.none") : !shown ? t("mcr.mx.nomatch") : "";

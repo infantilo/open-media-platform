@@ -122,6 +122,7 @@ const de: Record<string, string> = {
   "mcr.mon.sentence": "Bei {kinds} auf {lines}: {actions}.", "mcr.mon.anyKind": "jedem Alarm", "mcr.mon.anyLine": "jeder Leitung", "mcr.mon.noAction": "nichts",
   "mcr.retention.title": "Aufbewahrung der Alarme", "mcr.retention.days": "Tage", "mcr.retention.saved": "Gespeichert.",
   "mcr.keys.title": "Tasten", "mcr.keys.tabs": "1–6: Reiter wechseln", "mcr.keys.search": "/: Events durchsuchen", "mcr.keys.ack": "Q: ältesten neuen Alarm des Events quittieren", "mcr.keys.wall": "A / M: Leitung im Bild abhören / auf das Messgerät (Fokus auf der Leitung)", "mcr.keys.help": "?: diese Übersicht",
+  "mcr.err.notApplied": "Gespeichert, aber noch nicht angewendet: {error}",
 };
 
 const en: Record<string, string> = {
@@ -247,6 +248,7 @@ const en: Record<string, string> = {
   "mcr.mon.sentence": "On {kinds} on {lines}: {actions}.", "mcr.mon.anyKind": "any alarm", "mcr.mon.anyLine": "any line", "mcr.mon.noAction": "nothing",
   "mcr.retention.title": "Alarm retention", "mcr.retention.days": "Days", "mcr.retention.saved": "Saved.",
   "mcr.keys.title": "Keys", "mcr.keys.tabs": "1–6: switch tab", "mcr.keys.search": "/: search events", "mcr.keys.ack": "Q: acknowledge the oldest new alarm of the event", "mcr.keys.wall": "A / M: listen to / meter the line in the picture (focus on the line)", "mcr.keys.help": "?: this overview",
+  "mcr.err.notApplied": "Saved, but not applied yet: {error}",
 };
 
 export const messages = { de, en };

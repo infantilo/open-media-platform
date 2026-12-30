@@ -535,6 +535,7 @@ func (a *api) pipLock() http.HandlerFunc {
 				return
 			}
 		}
+		_ = a.svc.St.SetPipLock(r.Context(), e.ID, in.Lock)
 		a.svc.Run.PipLock(e.ID, in.Lock)
 		a.svc.audit(actorOf(r), e.ID, "alarmpip.lock", map[string]any{"line": in.Lock})
 		writeJSON(w, 200, map[string]any{"lock": in.Lock})

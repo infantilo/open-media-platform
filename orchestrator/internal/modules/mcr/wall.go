@@ -222,6 +222,9 @@ func (rt *Runtime) WallFor(ctx context.Context, s *Service, watch []string, visi
 			we.HasPip = HasPip(mon.Reactions)
 			rt.mu.Lock()
 			we.PipLine, we.PipLock = rt.pip[e.ID].Current, rt.pip[e.ID].Lock
+			if _, known := rt.pip[e.ID]; !known {
+				we.PipLock = e.PipLock
+			}
 			rt.mu.Unlock()
 		}
 		if live && allow[e.ID] {

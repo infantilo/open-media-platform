@@ -29,7 +29,7 @@ func copyLines(lines []Line) ([]Line, map[string]string) {
 	for i, l := range lines {
 		id := newID()
 		ids[l.ID] = id
-		l.ID = id
+		l.ID, l.RoleBase = id, ""
 		out[i] = l
 	}
 	for i := range out {

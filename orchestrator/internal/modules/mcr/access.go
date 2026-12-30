@@ -2,6 +2,7 @@ package mcr
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 )
 
@@ -160,11 +161,20 @@ func (a *api) visibleEvents(ctx context.Context, r *http.Request, list []Event) 
 	who := a.actor(r)
 	vis := a.visibleTo(r)
 	out := []Event{}
+	var members map[string][]Member
+	if vis != nil || !who.Open { // Mitglieder und Verantwortliche brauchen die Mitgliederliste für die Rechte
+		ids := make([]string, len(list))
+		for i, e := range list {
+			ids[i] = e.ID
+		}
+		var err error
+		if members, err = a.svc.St.Members(ctx, ids); err != nil {
+			slog.Warn("mcr: Mitglieder nicht lesbar", "error", err)
+		}
+	}
 	for _, e := range list {
-		if vis != nil || !who.Open { // Mitglieder und Verantwortliche brauchen die Mitgliederliste für die Rechte
-			if full, err := a.svc.St.GetEvent(ctx, e.ID); err == nil {
-				e.Members = full.Members
-			}
+		if m := members[e.ID]; m != nil {
+			e.Members = m
 		}
 		if vis != nil && !vis(e) {
 			continue

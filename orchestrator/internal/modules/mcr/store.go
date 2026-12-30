@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -135,13 +136,13 @@ func (s *Store) DeleteTemplate(ctx context.Context, id string) error {
 
 // ---- Events ----
 
-const eventCols = `id, name, template_id, state, planned_start, planned_end, workflow_id, owner, owner_group, house_format, warnings, created_by, created_at, updated_at, chain, monitoring, intercom_links, slots, revision`
+const eventCols = `id, name, template_id, state, planned_start, planned_end, workflow_id, owner, owner_group, house_format, warnings, created_by, created_at, updated_at, chain, monitoring, intercom_links, slots, revision, pip_lock`
 
 func scanEvent(r scanner) (Event, error) {
 	var e Event
 	var house, warn, chain, mon, links, slots []byte
 	var ps, pe sql.NullTime
-	if err := r.Scan(&e.ID, &e.Name, &e.TemplateID, &e.State, &ps, &pe, &e.WorkflowID, &e.Owner, &e.OwnerGroup, &house, &warn, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &chain, &mon, &links, &slots, &e.Revision); err != nil {
+	if err := r.Scan(&e.ID, &e.Name, &e.TemplateID, &e.State, &ps, &pe, &e.WorkflowID, &e.Owner, &e.OwnerGroup, &house, &warn, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &chain, &mon, &links, &slots, &e.Revision, &e.PipLock); err != nil {
 		return e, err
 	}
 	_ = json.Unmarshal(warn, &e.Warnings)
@@ -167,7 +168,7 @@ func scanEvent(r scanner) (Event, error) {
 }
 
 func (s *Store) loadChildren(ctx context.Context, e *Event) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots FROM mcr_lines WHERE event_id=$1 ORDER BY position, id`, e.ID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots, role_base FROM mcr_lines WHERE event_id=$1 ORDER BY position, id`, e.ID)
 	if err != nil {
 		return err
 	}
@@ -175,7 +176,7 @@ func (s *Store) loadChildren(ctx context.Context, e *Event) error {
 	for rows.Next() {
 		var l Line
 		var tr, no, av, rc, ic, hf, ch, mo, sl []byte
-		if err := rows.Scan(&l.ID, &l.Name, &l.Kind, &tr, &no, &av, &rc, &ic, &hf, &l.Position, &ch, &mo, &sl); err != nil {
+		if err := rows.Scan(&l.ID, &l.Name, &l.Kind, &tr, &no, &av, &rc, &ic, &hf, &l.Position, &ch, &mo, &sl, &l.RoleBase); err != nil {
 			return err
 		}
 		l.Transport, l.Normalize, l.Avsync, l.Record, l.Intercom, l.HouseFormat = rawOrNil(tr), rawOrNil(no), rawOrNil(av), rawOrNil(rc), rawOrNil(ic), rawOrNil(hf)
@@ -240,8 +241,8 @@ func (s *Store) ListEvents(ctx context.Context, state string) ([]Event, error) {
 
 func insertLines(ctx context.Context, tx *sql.Tx, eventID string, lines []Line) error {
 	for i, l := range lines {
-		_, err := tx.ExecContext(ctx, `INSERT INTO mcr_lines (event_id, id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-			eventID, l.ID, l.Name, l.Kind, obj(l.Transport), obj(l.Normalize), obj(l.Avsync), obj(l.Record), obj(l.Intercom), nullable(l.HouseFormat), i, nullableJSON(l.Chain), nullableJSON(l.Monitoring), nullableJSON(cleanSlots(l.Slots)))
+		_, err := tx.ExecContext(ctx, `INSERT INTO mcr_lines (event_id, id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots, role_base) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+			eventID, l.ID, l.Name, l.Kind, obj(l.Transport), obj(l.Normalize), obj(l.Avsync), obj(l.Record), obj(l.Intercom), nullable(l.HouseFormat), i, nullableJSON(l.Chain), nullableJSON(l.Monitoring), nullableJSON(cleanSlots(l.Slots)), l.RoleBase)
 		if err != nil {
 			return err
 		}
@@ -417,4 +418,37 @@ type templateSettings struct {
 func (t Template) settingsJSON() []byte {
 	b, _ := json.Marshal(templateSettings{t.Monitoring, t.Chain, t.Slots})
 	return b
+}
+
+// SetPipLock merkt die festgehaltene Leitung des Alarm-Bilds (leer = automatisch).
+func (s *Store) SetPipLock(ctx context.Context, eventID, lineID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE mcr_events SET pip_lock=$2 WHERE id=$1`, eventID, lineID)
+	return err
+}
+
+// Members liefert die Mitglieder mehrerer Events in einer Abfrage.
+func (s *Store) Members(ctx context.Context, eventIDs []string) (map[string][]Member, error) {
+	out := map[string][]Member{}
+	if len(eventIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(eventIDs))
+	marks := make([]string, len(eventIDs))
+	for i, id := range eventIDs {
+		args[i], marks[i] = id, "$"+strconv.Itoa(i+1)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT event_id, subject_type, subject, event_role FROM mcr_members WHERE event_id IN (`+strings.Join(marks, ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var m Member
+		if err := rows.Scan(&id, &m.SubjectType, &m.Subject, &m.Role); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], m)
+	}
+	return out, rows.Err()
 }

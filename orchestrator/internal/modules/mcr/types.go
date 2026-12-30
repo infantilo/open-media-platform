@@ -76,6 +76,9 @@ type Line struct {
 	// Slots: Funktionswahl dieser Leitung (überstimmt die des Events und `mcr.slots`; fehlt = erbt).
 	Slots    json.RawMessage `json:"slots,omitempty"`
 	Position int             `json:"position"`
+	// RoleBase: Grundname der Workflow-Rollen dieser Leitung. Beim ersten Speichern aus dem Namen gebildet und danach fest, damit
+	// Umbenennen die Leitung nicht neu aufbaut. Nur der Server setzt ihn.
+	RoleBase string `json:"roleBase,omitempty"`
 }
 
 type Member struct {
@@ -127,10 +130,14 @@ type Event struct {
 	// Warnings: Hinweise des Abgleichs (z. B. „Rückweg ohne Quelle“); leer = keine.
 	Warnings []string `json:"warnings"`
 	// Messages: dieselben Hinweise mit Schlüssel und Werten zum Übersetzen (nur in Antworten).
-	Messages  []Message `json:"messages,omitempty"`
-	CreatedBy string    `json:"createdBy,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Messages []Message `json:"messages,omitempty"`
+	// PipLock: im Alarm-PiP festgehaltene Leitung; übersteht Neustarts.
+	PipLock string `json:"-"`
+	// NotApplied: nur in der Antwort auf ein Speichern — gespeichert, aber der laufende Aufbau folgt erst beim nächsten Abgleich.
+	NotApplied string    `json:"notApplied,omitempty"`
+	CreatedBy  string    `json:"createdBy,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 	// Nur in Antworten: wirksames Hausformat je Leitung (Vorgabe → Event → Leitung).
 	Effective map[string]HouseFormat `json:"effectiveHouse,omitempty"`
 	// Nur in Antworten: was die anfragende Person an diesem Event darf (106.14).

@@ -8654,3 +8654,17 @@ Handbuchbilder (O8); Ansicht im Browser.
 | Kleines (U16) | Abbau auf der Wand, bis 8 geplante mit Hinweis auf weitere, Einstieg öffnet das Event, Aufbewahrungsfeld |
 
 Verifikation: `deno check`, `deno test` (67), `go test` (mcr, routetable). **Offen:** Tastenbelegung ist nicht einstellbar; Browser.
+
+## Kapitel 163 — MCR Paket 6: Last und Struktur (30.12.2026)
+
+| Punkt | Umsetzung |
+|---|---|
+| Umbenennen baute neu auf (F7) | `roleBase` je Leitung (Migration 12), nur der Server setzt ihn |
+| Abgleich nacheinander (F11) | je Event nebenläufig (höchstens 4, Zeitgrenze 2 min), lange Läufe im Log |
+| „Gespeichert“ mit Fehler (F15) | Antwort `notApplied`, Wiederholung im Abgleich |
+| Festgehaltenes Alarm-Bild (F16) | Spalte `pip_lock` |
+| Abfragelast (P1, P2) | Parameter 1 s geteilt; Mitglieder in einer Abfrage |
+| Matrix (P3) | Tastaturfokus bleibt beim Neuzeichnen |
+
+Verifikation: `go test -race ./internal/modules/mcr`, `deno check`, `deno test`. **Offen:** `mcr-view.ts` nicht aufgeteilt (P4),
+keine Sammelabfrage im Node-SDK, neue Handbuchbilder (O8).

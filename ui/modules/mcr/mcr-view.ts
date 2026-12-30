@@ -24,7 +24,7 @@ import { eventSlotsEditor } from "./event-slots-editor.ts";
 import type { EventSlots } from "./event-slots-logic.ts";
 import type { LinkSet } from "./intercom-links-logic.ts";
 import {
-  avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, inputLamp, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime, restartsInput, groupEvents, type RailEvent,
+  avLight, fmtConfidence, fmtMs, fmtVideo, type Graph, type HouseDraft, type LineDraft, lineMode, MODE_COLOR, needsConfirm, nextStep, otherSteps, parseStages, relTime, restartsInput, groupEvents, type RailEvent,
   scalePct, STATE_INFO, STATES, stateColor, validateHouse, elapsed, endInfo, readiness, recState, type RecInfo, startedLines,
 } from "./mcr-logic.ts";
 
@@ -849,8 +849,6 @@ class McrView extends HTMLElement {
     if (loss !== null) out.push(h("span", {}, t("mcr.stats.loss") + " ", h("b", {}, `${(loss / 10).toFixed(1)} %`)));
     if (rtt !== null) out.push(h("span", {}, "RTT ", h("b", {}, `${rtt.toFixed(0)} ms`)));
     if (!out.length) out.push(`${t("mcr.input")}: ${String(inp?.["state"] ?? inp?.["contrib.state"] ?? "–")}`);
-    void l;
-    void inputLamp;
     return out;
   }
 
@@ -985,6 +983,7 @@ class McrView extends HTMLElement {
         return r.data;
       },
     });
+    if (out?.notApplied) fail(t("mcr.err.notApplied", { error: out.notApplied }));
     if (out) await this.#reload();
   }
 
@@ -1028,6 +1027,7 @@ class McrView extends HTMLElement {
         if (!l) lines.push(draft as Obj);
         const r = await this.#putLines(ev, lines);
         if (!r.ok) throw new Error(errText(r.data));
+        if (r.data.notApplied) fail(t("mcr.err.notApplied", { error: r.data.notApplied }));
         return true;
       },
     });

@@ -16,6 +16,7 @@ func (*Module) Migrations() []module.Migration {
 		{Version: 9, Name: "mcr-line-slots", SQL: schemaV9},
 		{Version: 10, Name: "mcr-event-revision", SQL: schemaV10},
 		{Version: 11, Name: "mcr-template-settings", SQL: schemaV11},
+		{Version: 12, Name: "mcr-role-base-pip-lock", SQL: schemaV12},
 	}
 }
 
@@ -126,6 +127,10 @@ CREATE TABLE IF NOT EXISTS mcr_bindings (
     PRIMARY KEY (event_id, binding_id)
 );
 `
+
+// schemaV12: Rollenname je Leitung (Umbenennen baut nichts neu auf) und festgehaltenes Alarm-Bild (MCR-Durchsicht F7, F16).
+const schemaV12 = `ALTER TABLE mcr_lines ADD COLUMN IF NOT EXISTS role_base TEXT NOT NULL DEFAULT '';
+ALTER TABLE mcr_events ADD COLUMN IF NOT EXISTS pip_lock TEXT NOT NULL DEFAULT '';`
 
 // schemaV11: Vorlagen bringen auch Überwachung, Kette und Funktionswahl mit (MCR-Durchsicht U12).
 const schemaV11 = `ALTER TABLE mcr_templates ADD COLUMN IF NOT EXISTS settings JSONB;`

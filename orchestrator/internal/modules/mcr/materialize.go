@@ -82,7 +82,10 @@ func slug(s string) string {
 
 // lineBase bildet den Rollen-Grundnamen einer Leitung (eindeutig innerhalb des Events) und merkt ihn in `used`.
 func lineBase(l Line, i int, used map[string]bool) string {
-	base := slug(l.Name)
+	base := l.RoleBase
+	if base == "" {
+		base = slug(l.Name)
+	}
 	for used[base] {
 		base = base + "-" + strconv.Itoa(i+1)
 	}

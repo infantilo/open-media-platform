@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -252,6 +253,7 @@ func (s *Service) CreateEvent(ctx context.Context, in NewEventInput, actor strin
 	if err := s.validateEvent(&e); err != nil {
 		return e, err
 	}
+	assignRoleBases(nil, e.Lines)
 	out, err := s.St.CreateEvent(ctx, e, actor)
 	if err != nil {
 		return out, err
@@ -298,6 +300,9 @@ func (s *Service) UpdateEvent(ctx context.Context, id string, in NewEventInput, 
 	if err := s.validateEvent(&e); err != nil {
 		return e, err
 	}
+	if replaceLines {
+		assignRoleBases(cur.Lines, e.Lines) // erst nach der Prüfung: sie vergibt fehlende Kennungen
+	}
 	if cur.State == StateLive {
 		if replaceLines && !sameStructure(cur.Lines, e.Lines) {
 			return e, ErrState
@@ -325,7 +330,10 @@ func (s *Service) UpdateEvent(ctx context.Context, id string, in NewEventInput, 
 	s.audit(actor, id, "event.update", map[string]any{"state": out.State})
 	if s.Run != nil && (out.State == StateTesting || out.State == StateLive) {
 		if err := s.Run.Refresh(ctx, s, out); err != nil {
-			return out, err
+			// Gespeichert ist gespeichert: kein Fehler für den Aufrufer, sondern Hinweis und Wiederholung im Abgleich (F15).
+			slog.Warn("mcr: Änderung noch nicht angewendet", "event", id, "error", err)
+			out.NotApplied = err.Error()
+			s.Run.markDirty(id)
 		}
 	}
 	return out, s.withEffective(&out)

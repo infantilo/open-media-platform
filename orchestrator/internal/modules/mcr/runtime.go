@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -97,6 +98,9 @@ type Runtime struct {
 	links       map[string]*linkRun  // Event → Intercom-Verknüpfungen (114.2)
 	returns     map[string]returnRun // "<Event>/<Leitung>" → dynamischer Rückweg
 	pendingIC   map[string]Event     // Event → Intercom-Rückwege, deren Abbau noch aussteht
+	inFlight    map[string]bool      // Events, deren Abgleich gerade läuft
+	dirty       map[string]bool      // Events, deren Workflow-Definition noch nachzuziehen ist
+	params      paramCache           // Parameter der Leitungs-Nodes für die Statusabfrage
 }
 
 var ErrConfirm = errors.New("mcr: Stoppen auf Sendung braucht Bestätigung")
@@ -508,6 +512,7 @@ func (rt *Runtime) reconcileSources(ctx context.Context, e Event, wf workflows.W
 func (rt *Runtime) ReconcileLoop(ctx context.Context, s *Service, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
+	slots := make(chan struct{}, reconcileParallel)
 	for {
 		select {
 		case <-ctx.Done():
@@ -526,10 +531,61 @@ func (rt *Runtime) ReconcileLoop(ctx context.Context, s *Service, every time.Dur
 				continue
 			}
 			for _, e := range evs {
-				rt.reconcileOne(ctx, s, e.ID)
+				rt.reconcileAsync(ctx, s, e.ID, slots)
 			}
 		}
 	}
+}
+
+const (
+	reconcileParallel = 4                // so viele Events gleichen gleichzeitig ab
+	reconcileTimeout  = 2 * time.Minute  // ein hängender Lauf endet; das Entfernen einer Überwachung kann 90 s dauern
+	reconcileSlow     = 15 * time.Second // ab hier wird die Dauer gemeldet
+)
+
+// reconcileAsync gleicht ein Event nebenläufig ab: ein klemmendes Event hält die anderen nicht auf. Läuft für dasselbe Event schon
+// ein Abgleich, wird es ausgelassen.
+func (rt *Runtime) reconcileAsync(ctx context.Context, s *Service, id string, slots chan struct{}) {
+	rt.mu.Lock()
+	if rt.inFlight[id] {
+		rt.mu.Unlock()
+		return
+	}
+	if rt.inFlight == nil {
+		rt.inFlight = map[string]bool{}
+	}
+	rt.inFlight[id] = true
+	rt.mu.Unlock()
+	go func() {
+		defer func() {
+			rt.mu.Lock()
+			delete(rt.inFlight, id)
+			rt.mu.Unlock()
+		}()
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		case <-ctx.Done():
+			return
+		}
+		run, cancel := context.WithTimeout(ctx, reconcileTimeout)
+		defer cancel()
+		start := time.Now()
+		rt.reconcileOne(run, s, id)
+		if d := time.Since(start); d > reconcileSlow {
+			slog.Warn("mcr: Abgleich dauert lange", "event", id, "seconds", int(d.Seconds()))
+		}
+	}()
+}
+
+// markDirty: die Definition des Workflows ist beim nächsten Abgleich nachzuziehen.
+func (rt *Runtime) markDirty(id string) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.dirty == nil {
+		rt.dirty = map[string]bool{}
+	}
+	rt.dirty[id] = true
 }
 
 // reconcileOne gleicht ein Event unter seiner Sperre ab. Läuft gerade ein Zustandswechsel oder ein Speichern, wird es in
@@ -543,6 +599,18 @@ func (rt *Runtime) reconcileOne(ctx context.Context, s *Service, id string) {
 	e, err := s.St.GetEvent(ctx, id)
 	if err != nil {
 		return
+	}
+	rt.mu.Lock()
+	dirty := rt.dirty[id]
+	rt.mu.Unlock()
+	if dirty {
+		if err := rt.Refresh(ctx, s, e); err != nil {
+			slog.Warn("mcr: Änderung noch nicht angewendet", "event", id, "error", err)
+		} else {
+			rt.mu.Lock()
+			delete(rt.dirty, id)
+			rt.mu.Unlock()
+		}
 	}
 	if _, err := rt.Reconcile(ctx, s, e); err != nil {
 		slog.Warn("mcr: Abgleich", "event", id, "error", err)
@@ -568,6 +636,10 @@ var normParams = []string{"normalize.state", "normalize.videoState", "normalize.
 var delayParams = []string{ParamDelayVideoFrames, ParamDelayAudioMs, "delay.offsetMs"}
 
 func (rt *Runtime) readParams(ctx context.Context, instanceID string, names []string) (map[string]any, error) {
+	return rt.params.get(instanceID+"|"+strings.Join(names, ","), func() (map[string]any, error) { return rt.fetchParams(ctx, instanceID, names) })
+}
+
+func (rt *Runtime) fetchParams(ctx context.Context, instanceID string, names []string) (map[string]any, error) {
 	base, ok := rt.Nodes.BaseURL(instanceID)
 	if !ok {
 		return nil, fmt.Errorf("Node der Instanz %s nicht erreichbar", instanceID)

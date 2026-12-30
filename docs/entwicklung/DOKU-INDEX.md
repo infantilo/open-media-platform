@@ -163,6 +163,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8620 Kapitel 160 — MCR Paket 3: Sichtbare Zustände und sicherer Ablauf (30.12.2026)
 8633 Kapitel 161 — MCR Paket 4: Erscheinungsbild (30.12.2026)
 8645 Kapitel 162 — MCR Paket 5: Tempo bei vielen Events (30.12.2026)
+8658 Kapitel 163 — MCR Paket 6: Last und Struktur (30.12.2026)
 
 ## ARCHITECTURE.md
 
