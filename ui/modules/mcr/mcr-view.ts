@@ -236,7 +236,7 @@ class McrView extends HTMLElement {
 
   #keyHelp() {
     const body = h("div", { class: "mcr-form" }, ...["tabs", "search", "ack", "wall", "help"].map((k) => h("div", {}, t(`mcr.keys.${k}`))));
-    void modal(t("mcr.keys.title"), body, { save: t("mcr.wall.close"), onSave: () => true });
+    void modal(t("mcr.keys.title"), body, { save: t("mcr.wall.close"), info: true, onSave: () => true });
   }
 
   #tickClock() {
@@ -764,7 +764,7 @@ class McrView extends HTMLElement {
     for (const l of ev.lines ?? []) {
       const c = this.#cards.get(l.id);
       if (!c) continue;
-      const s = st.get(l.id) ?? {};
+      const s = (running ? st.get(l.id) : undefined) ?? {}; // nach dem Stoppen gilt der letzte Stand nicht mehr
       const norm: Obj | undefined = s.normalizer;
       const inp: Obj | undefined = s.input;
       const mode = running ? lineMode(norm) : "waiting";
@@ -818,7 +818,7 @@ class McrView extends HTMLElement {
       c.alarm.dataset.sev = open.length ? (open.some((a) => a.severity === "error") ? "error" : "warning") : "";
       c.alarm.dataset.since = open[0]?.startedAt ?? "";
       c.alarm.dataset.label = open.length ? `${checkLabel(open[0].kind, t)}${open.length > 1 ? ` · ${t("mcr.line.more", { n: open.length - 1 })}` : ""}` : "";
-      c.alarm.textContent = open.length ? `${c.alarm.dataset.label} · ${elapsed(open[0].startedAt, Date.now())}` : running ? t("mcr.line.noAlarm") : "";
+      c.alarm.textContent = open.length ? `${c.alarm.dataset.label} · ${elapsed(open[0].startedAt, Date.now())}` : running && c.root.dataset.mode !== "error" ? t("mcr.line.noAlarm") : "";
       const msg = String(norm?.["normalize.lastError"] ?? inp?.["contrib.lastError"] ?? s.error ?? "");
       c.err.textContent = msg;
       c.err.title = msg;

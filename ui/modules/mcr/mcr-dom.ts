@@ -40,7 +40,7 @@ export const note = (text: string, kind: "info" | "warn" | "bad" = "info"): HTML
 const stack: HTMLElement[] = [];
 
 /** Modaler Dialog mit ausdrücklichem „Übernehmen“. Löst mit dem Rückgabewert von `onSave` (null = Abbruch) auf. */
-export function modal<T>(title: string, body: HTMLElement, opts: { save?: string; onSave: () => T | null | Promise<T | null>; wide?: boolean; hint?: () => string[] }): Promise<T | null> {
+export function modal<T>(title: string, body: HTMLElement, opts: { save?: string; onSave: () => T | null | Promise<T | null>; wide?: boolean; info?: boolean; hint?: () => string[] }): Promise<T | null> {
   ensureStyle();
   return new Promise((resolve) => {
     const opener = document.activeElement as HTMLElement | null;
@@ -48,7 +48,7 @@ export function modal<T>(title: string, body: HTMLElement, opts: { save?: string
     const err = h("div", { class: "mcr-modal-err", "aria-live": "polite" });
     const save = h("button", { class: "mcr-btn mcr-btn-primary", type: "button" }, opts.save ?? t("mcr.save"));
     const cancel = h("button", { class: "mcr-btn", type: "button" }, t("mcr.cancel"));
-    const box = h("div", { class: `mcr-modal${opts.wide ? " mcr-modal-wide" : ""}`, role: "dialog", "aria-modal": "true", "aria-label": title }, h("h2", {}, title), h("div", { class: "mcr-modal-body" }, body), err, h("div", { class: "mcr-modal-actions" }, cancel, save));
+    const box = h("div", { class: `mcr-modal${opts.wide ? " mcr-modal-wide" : ""}`, role: "dialog", "aria-modal": "true", "aria-label": title }, h("h2", {}, title), h("div", { class: "mcr-modal-body" }, body), err, h("div", { class: "mcr-modal-actions" }, opts.info ? null : cancel, save));
     back.append(box);
     // Geänderte Eingaben gehen nicht versehentlich verloren: Escape/Abbrechen fragen nach, ein Klick daneben bleibt wirkungslos.
     let dirty = false;
@@ -219,10 +219,10 @@ const CSS = `
 .mcr-search { width:100%; height:30px; padding:0 9px; background:#0b1220; border:1px solid var(--mcr-line); border-radius:0; color:var(--omp-text); font:inherit; }
 .mcr-group { color:var(--omp-text-dim); font-size:var(--omp-font-size-xs); text-transform:uppercase; padding-top:4px; flex:none; }
 .mcr-grid[data-view="table"] { grid-template-columns:minmax(0,1fr); gap:6px; }
-.mcr-grid[data-view="table"] .mcr-card { height:auto; grid-template-rows:auto; grid-template-columns:minmax(160px,1.2fr) minmax(130px,1fr) minmax(240px,1.6fr) minmax(150px,1.4fr) minmax(280px,1.6fr) minmax(160px,1fr); align-items:center; column-gap:10px; padding:6px 10px; }
+.mcr-grid[data-view="table"] .mcr-card { height:auto; grid-template-rows:auto auto; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.4fr); align-items:center; column-gap:10px; row-gap:4px; padding:6px 10px; }
+.mcr-grid[data-view="table"] .mcr-av, .mcr-grid[data-view="table"] .mcr-card .mcr-foot { grid-column:span 2; min-width:0; }
 .mcr-grid[data-view="table"] .mcr-gauge, .mcr-grid[data-view="table"] .mcr-kind { display:none; }
-.mcr-grid[data-view="table"] .mcr-av { grid-template-rows:26px; }
-@media (max-width: 1400px) { .mcr-grid[data-view="table"] .mcr-card { grid-template-columns:repeat(3,minmax(0,1fr)); row-gap:6px; } }
+.mcr-grid[data-view="table"] .mcr-av { grid-template-rows:30px; }
 .mcr-rail-list { overflow:auto; padding:4px 10px 14px; display:flex; flex-direction:column; gap:8px; min-height:0; flex:1; }
 .mcr-ev { position:relative; text-align:left; border:1px solid var(--mcr-line); background:var(--mcr-card); border-radius:0; padding:10px 12px 10px 16px; height:76px; display:grid; grid-template-rows:auto auto; gap:2px; align-content:center; overflow:hidden; }
 .mcr-ev::before { content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--st,var(--omp-text-dim)); }
