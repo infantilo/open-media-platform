@@ -188,7 +188,7 @@ func ResolveLinks(e Event, set LinkSet, senders func(lineID string) []ref.Ref) (
 		case LinkLine:
 			i := slices.IndexFunc(e.Lines, func(x Line) bool { return x.ID == l.Channel.LineID })
 			if i < 0 {
-				warns = append(warns, "Sprechweg zu einer Leitung, die es nicht mehr gibt")
+				warns = append(warns, msgLinkLineGone)
 				continue
 			}
 			lineID = l.Channel.LineID
@@ -197,7 +197,7 @@ func ResolveLinks(e Event, set LinkSet, senders func(lineID string) []ref.Ref) (
 			// Die Rückleitung gehört schon dem Rückweg der Leitung: nie zwei Quellen auf einem Empfänger.
 			if rp := PlanReturn(e.Lines[i], e.Lines); c.Output && rp.Wanted && rp.Mode == "mix" {
 				c.Output = false
-				warns = append(warns, fmt.Sprintf("Leitung „%s“: die Rückleitung trägt schon den Rückweg, der Kanal-Mix kommt nicht darauf", e.Lines[i].Name))
+				warns = append(warns, fmt.Sprintf(msgLinkReturnTaken, e.Lines[i].Name))
 			}
 		}
 		for _, m := range l.Members {
@@ -661,10 +661,10 @@ func demandReplyAsLinks(body []byte) []byte {
 			MixOut int    `json:"mix_out"`
 		}(c))
 		if g.State == "failed" {
-			out.Warnings = append(out.Warnings, "Gruppe „"+g.Key+"“ nicht erfüllt")
+			out.Warnings = append(out.Warnings, fmt.Sprintf(msgLinkGroup, g.Key))
 		}
 		for _, m := range g.Members {
-			out.Warnings = append(out.Warnings, "Teilnehmer „"+m.Ref+"“ abgelehnt ("+m.Reason+")")
+			out.Warnings = append(out.Warnings, fmt.Sprintf(msgLinkMember, m.Ref, m.Reason))
 		}
 	}
 	b, _ := json.Marshal(out)

@@ -304,7 +304,7 @@ func (rt *Runtime) teardownIntercom(ctx context.Context, s *Service, e Event) {
 	rt.mu.Unlock()
 	if err != nil {
 		slog.Warn("mcr: Intercom-Rückwege noch nicht abgebaut", "event", e.ID, "error", err)
-		_ = s.St.SetWarnings(ctx, e.ID, []string{"Intercom nicht erreichbar: Die Rückwege werden noch abgebaut."})
+		_ = s.St.SetWarnings(ctx, e.ID, []string{msgIcTeardown})
 	}
 }
 

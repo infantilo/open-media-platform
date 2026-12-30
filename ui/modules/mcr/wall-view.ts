@@ -25,6 +25,7 @@ interface Tile {
   root: HTMLElement;
   lamp: HTMLElement;
   sub: HTMLElement;
+  state: HTMLElement;
   pic: HTMLElement;
   img: HTMLImageElement;
   chips: HTMLElement;
@@ -153,9 +154,10 @@ export class Wall {
   #build(e: WallEvent): Tile {
     const lamp = h("span", { class: "mcr-wall-lamp" });
     const sub = h("div", { class: "mcr-wall-sub" });
-    const pin = h("button", { type: "button", class: "mcr-btn mcr-btn-sm mcr-btn-quiet" }, "▣") as HTMLButtonElement;
+    const state = h("span", { class: "mcr-state" });
+    const pin = h("button", { type: "button", class: "mcr-btn mcr-btn-sm mcr-btn-quiet" }, `▣ ${t("mcr.wall.picBtn")}`) as HTMLButtonElement;
     pin.addEventListener("click", () => this.#togglePicture(e.id));
-    const open = h("button", { type: "button", class: "mcr-btn mcr-btn-sm mcr-btn-quiet", title: t("mcr.wall.open") }, "↗");
+    const open = h("button", { type: "button", class: "mcr-btn mcr-btn-sm mcr-btn-quiet", title: t("mcr.wall.open") }, `↗ ${t("mcr.wall.openBtn")}`);
     open.addEventListener("click", () => this.#openEvent(e.id));
     const img = h("img", { alt: "", class: "mcr-wall-img" }) as HTMLImageElement;
     const pic = h("div", { class: "mcr-wall-pic" }, img);
@@ -166,9 +168,9 @@ export class Wall {
     const returns = h("div", { class: "mcr-wall-ret" });
     const alarms = h("div", { class: "mcr-wall-alarms" });
     const recs = h("div", { class: "mcr-wall-rec" });
-    const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), sub, h("span", { class: "mcr-wall-spacer" }), pin, open),
+    const root = h("article", { class: "mcr-wall-tile", "data-id": e.id }, h("header", {}, lamp, h("b", {}, e.name), state, sub, h("span", { class: "mcr-wall-spacer" }), pin, open),
       h("div", { class: "mcr-wall-main" }, h("div", { class: "mcr-wall-area" }, pic), h("div", { class: "mcr-wall-info" }, pipbar, chips, recs, returns, alarms, diag)));
-    return { root, lamp, sub, pic, img, chips, pin, pipbar, diag, returns, alarms, recs };
+    return { root, lamp, sub, state, pic, img, chips, pin, pipbar, diag, returns, alarms, recs };
   }
 
   /** Bild ein- oder ausblenden, auch ein automatisch erschienenes; sofort sichtbar, nicht erst beim nächsten Takt. */
@@ -199,7 +201,11 @@ export class Wall {
       const rs = recState(true, l.record);
       return h("span", { class: "mcr-rec", "data-s": rs, title: l.record?.error ?? "" }, `${l.name}: ${t(`mcr.rec.${rs}`, { time: elapsed(l.record?.since, now) })}`);
     }));
-    tile.sub.textContent = [t(`mcr.state.${e.state}`), e.alarmCount ? t("mcr.wall.alarms", { n: e.alarmCount }) : "", e.detection ? t(`mcr.mon.${e.detection}`) : "", e.intercom?.length ? t("mcr.wall.intercom", { names: e.intercom.join(", ") }) : ""].filter(Boolean).join(" · ");
+    tile.state.dataset.state = e.state;
+    tile.state.textContent = t(`mcr.state.${e.state}`);
+    // Gesundheit zusätzlich als Zeichen (nicht nur Farbe).
+    tile.lamp.textContent = ({ bad: "✕", warn: "!", ok: "✓" } as Record<string, string>)[e.level] ?? "";
+    tile.sub.textContent = [e.alarmCount ? t("mcr.wall.alarms", { n: e.alarmCount }) : "", e.detection ? t(`mcr.mon.${e.detection}`) : "", e.intercom?.length ? t("mcr.wall.intercom", { names: e.intercom.join(", ") }) : ""].filter(Boolean).join(" · ");
     tile.pin.style.display = isLive(e) ? "" : "none";
     tile.pin.setAttribute("aria-pressed", String(big));
     tile.pin.title = t(big ? "mcr.wall.picHide" : "mcr.wall.picShow");
@@ -277,13 +283,13 @@ export class Wall {
     tile.returns.replaceChildren(...lines.map((l) => {
       const r = l.return!;
       const bits = [
-        r.reason === "unknown" ? "" : r.since && r.key ? t("mcr.diag.since", { time: new Date(r.since).toLocaleTimeString() }) : "",
+        r.reason === "unknown" ? "" : r.since && r.key ? t("mcr.diag.since", { time: new Date(r.since).toLocaleTimeString(dateLocale()) }) : "",
         r.reason === "none" ? "" : t(`mcr.retst.${r.reason}`),
         r.onAirCount > 1 ? t("mcr.retst.senders", { n: r.onAirCount }) : "",
         r.video ? t("mcr.retst.video") : "",
         r.warn ?? "",
       ].filter(Boolean).join(" · ");
-      return h("div", { class: "mcr-ret", "data-reason": r.reason }, h("b", {}, `${l.name} — ${r.key ? t("mcr.retst.now", { name: r.name || r.key }) : t("mcr.retst.none")}`), h("span", { class: "mcr-diag-meta" }, bits));
+      return h("div", { class: "mcr-retst", "data-reason": r.reason }, h("b", {}, `${l.name} — ${r.key ? t("mcr.retst.now", { name: r.name || r.key }) : t("mcr.retst.none")}`), h("span", { class: "mcr-diag-meta" }, bits));
     }));
   }
 

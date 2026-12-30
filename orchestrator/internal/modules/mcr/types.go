@@ -122,6 +122,8 @@ type Event struct {
 	Members []Member        `json:"members"`
 	// Warnings: Hinweise des Abgleichs (z. B. „Rückweg ohne Quelle“); leer = keine.
 	Warnings  []string  `json:"warnings"`
+	// Messages: dieselben Hinweise mit Schlüssel und Werten zum Übersetzen (nur in Antworten).
+	Messages []Message `json:"messages,omitempty"`
 	CreatedBy string    `json:"createdBy,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`

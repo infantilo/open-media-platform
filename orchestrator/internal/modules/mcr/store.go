@@ -145,6 +145,7 @@ func scanEvent(r scanner) (Event, error) {
 	if e.Warnings == nil {
 		e.Warnings = []string{}
 	}
+	e.Messages = ClassifyAll(e.Warnings)
 	if ps.Valid {
 		t := ps.Time
 		e.PlannedStart = &t

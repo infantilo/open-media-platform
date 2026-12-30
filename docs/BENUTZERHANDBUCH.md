@@ -4495,7 +4495,9 @@ Der Tab **MCR** ist der Arbeitsplatz des Hauptkontrollraums. Er hat fünf Seiten
 - Oben den **Ablauf** Geplant → Test → Auf Sendung → Abbau → Beendet. Genau ein farbiger Knopf führt zum nächsten Schritt. Alles, was auf Sendung wirkt oder abbaut, fragt vorher nach.
 - Darunter eine **Karte je Leitung**. Die Lampe zeigt den Zustand: grün = unverändert durchgereicht, cyan = wird gewandelt, orange = gesperrt, rot = Fehler. Der Signalweg zeigt das Format des Eingangs, die nötigen Wandlungsstufen und das Hausformat. Passt die Leitung schon, steht dort „unverändert durchgereicht“.
 - Das **Messgerät** zeigt den A/V-Versatz. Grün ist innerhalb der Toleranz je Stufe (+5 / −15 ms), gelb innerhalb der Sendegrenze (+40 / −60 ms), rot darüber. Positiv heißt: Der Ton eilt dem Bild voraus. **Messen** startet eine Messung von 10 Sekunden, **Übernehmen** hält den Wert und gleicht aus. **Aus / Einmal / Manuell** wählt den Modus; bei Manuell tippst du den Wert selbst ein.
-- Mit **+ Leitung hinzufügen** und dem Menü ⋯ an der Karte änderst du die Leitungen. Auf Sendung bleibt die Struktur gesperrt, Einstellungen lassen sich weiter ändern.
+- Jede Karte hat feste Zeilen: Name, **Alarm mit Dauer**, Signalweg, Transportwerte, A/V-Versatz, Aufzeichnung und Rückweg.
+- Der Betriebszustand steht als Marke (AUF SENDUNG rot gefüllt, TEST umrandet); Farbe und Zeichen der Lampe (✓ ! ✕) zeigen die Gesundheit.
+- Mit **+ Leitung hinzufügen** und **Matrix** oben neben den Knöpfen sowie dem Menü ⋯ an der Karte änderst du die Leitungen. Auf Sendung bleibt die Struktur gesperrt, Einstellungen lassen sich weiter ändern.
 
 **Abschlussbericht.** Der Knopf **Bericht** an einem Event zeigt geplante und tatsächliche Zeiten (Test, auf Sendung, Ende), die Leitungen, die Alarme je Leitung (Anzahl, Dauer, nicht quittiert) und den Verlauf (wer wann was getan hat); **Als Datei speichern** erzeugt eine druckbare HTML-Datei. Der Bericht wird auf Abruf erstellt: Nach Ablauf der Aufbewahrung (Alarme standardmäßig 30 Tage) oder nach dem Löschen des Events fehlen die Angaben, also rechtzeitig speichern. Verbrauch an Rechenleistung enthält er nicht.
 

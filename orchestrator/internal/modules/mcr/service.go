@@ -527,10 +527,12 @@ func (s *Service) Precheck(ctx context.Context, id string) (CapacityReport, erro
 		return CapacityReport{}, err
 	}
 	if s.Run == nil || s.Run.Capacity == nil {
-		return CapacityReport{OK: true, Items: []CapacityItem{}, Hosts: []HostCap{}, Warnings: []string{"Vorprüfung nicht verfügbar."}}, nil
+		return CapacityReport{OK: true, Items: []CapacityItem{}, Hosts: []HostCap{}, Warnings: []string{msgCapUnavailable}}, nil
 	}
 	g, _ := s.GlobalHouse()
-	return Precheck(ctx, e, g, s.Run.Capacity, s.ChainConfig().ForEvent(e))
+	rep, err := Precheck(ctx, e, g, s.Run.Capacity, s.ChainConfig().ForEvent(e))
+	rep.Messages = ClassifyAll(rep.Warnings)
+	return rep, err
 }
 
 // ---- Einstellungen der Kette ----

@@ -90,17 +90,17 @@ func PlanReturn(l Line, lines []Line) ReturnPlan {
 			}
 		}
 		if !found {
-			p.Action, p.Warn = "warn", fmt.Sprintf("Rückweg „%s“: Quellleitung %q nicht gefunden", l.Name, rc.Source.LineID)
+			p.Action, p.Warn = "warn", fmt.Sprintf(msgRetSrcMissing, l.Name, rc.Source.LineID)
 			return p
 		}
 		p.Action, p.SourceLine = "direct", rc.Source.LineID
 	case "mixer":
 		switch {
 		case rc.Source.Role == "" || rc.Source.AuxID == "":
-			p.Action, p.Warn = "warn", fmt.Sprintf("Rückweg „%s“: Mischer-Quelle ohne Rolle oder Aux-Bus", l.Name)
+			p.Action, p.Warn = "warn", fmt.Sprintf(msgRetMixerFields, l.Name)
 		case rc.Source.CommentChannel == "":
 			// Programmton ohne Angabe des Kommentarkanals: ein N-1 ist nicht möglich — ohne ihn würde der Kommentator sich hören.
-			p.Action, p.Warn = "warn", fmt.Sprintf("Rückweg „%s“: Mischer-Quelle ohne Kommentarkanal — der Kommentator würde sich selbst hören, kein Rückweg", l.Name)
+			p.Action, p.Warn = "warn", fmt.Sprintf(msgRetMixerComment, l.Name)
 		default:
 			p.Action, p.MixerRole, p.AuxID, p.CommentChannel, p.SenderLabel = "n1", rc.Source.Role, rc.Source.AuxID, rc.Source.CommentChannel, rc.Source.Sender
 		}
@@ -109,10 +109,10 @@ func PlanReturn(l Line, lines []Line) ReturnPlan {
 		case "", ReturnHold, ReturnNewest, ReturnPriority:
 			p.Action = "dynamic"
 		default:
-			p.Action, p.Warn = "warn", fmt.Sprintf("Rückweg „%s“: Regel „%s“ unbekannt (hold, newest, priority)", l.Name, rc.Source.Policy)
+			p.Action, p.Warn = "warn", fmt.Sprintf(msgRetPolicy, l.Name, rc.Source.Policy)
 		}
 	default:
-		p.Action, p.Warn = "warn", fmt.Sprintf("Rückweg „%s“: keine Quelle eingetragen", l.Name)
+		p.Action, p.Warn = "warn", fmt.Sprintf(msgRetNoSource, l.Name)
 	}
 	return p
 }
@@ -185,7 +185,7 @@ func (ic *Intercom) Ensure(ctx context.Context, rt *Runtime, s *Service, e Event
 		code, body, err := ic.Svc.CallRole(ctx, "intercom", "event.return.create", nil, map[string]any{
 			"key": ReturnKey(e, l), "event": e.ID, "name": l.Name, "mode": p.Mode, "ttl_minutes": p.TTLMinutes}, "mcr")
 		if err != nil || code >= 300 {
-			warns = append(warns, fmt.Sprintf("Rückweg „%s“: Intercom nicht erreichbar oder lehnt ab (%v %d %s)", l.Name, err, code, strings.TrimSpace(string(body))))
+			warns = append(warns, fmt.Sprintf(msgRetIntercom, l.Name, err, code, strings.TrimSpace(string(body))))
 			continue
 		}
 		var rr returnReply
@@ -197,28 +197,28 @@ func (ic *Intercom) Ensure(ctx context.Context, rt *Runtime, s *Service, e Event
 			src := roles[p.SourceLine]
 			inst := instances(src.AudioOut())
 			if inst == "" {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Quellleitung läuft noch nicht", l.Name))
+				warns = append(warns, fmt.Sprintf(msgRetSrcIdle, l.Name))
 				continue
 			}
 			id, ok := ic.Fabric.AudioSender(inst, "")
 			if !ok {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Quellleitung hat keinen Tonsender", l.Name))
+				warns = append(warns, fmt.Sprintf(msgRetSrcNoAudio, l.Name))
 				continue
 			}
 			srcSender = id
 		case "n1":
 			inst := instances(p.MixerRole)
 			if inst == "" {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Mischer %q läuft nicht — kein N-1, kein Rückweg", l.Name, p.MixerRole))
+				warns = append(warns, fmt.Sprintf(msgRetMixerIdle, l.Name, p.MixerRole))
 				continue
 			}
 			if err := rt.CallMethod(ctx, inst, "aux."+p.AuxID+".setN1", map[string]any{"exclude": p.CommentChannel}); err != nil {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: N-1-Bus am Mischer nicht anlegbar (%v)", l.Name, err))
+				warns = append(warns, fmt.Sprintf(msgRetN1, l.Name, err))
 				continue
 			}
 			id, ok := ic.Fabric.AudioSender(inst, p.SenderLabel)
 			if !ok {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Mischer hat keinen Sender für den N-1-Bus", l.Name))
+				warns = append(warns, fmt.Sprintf(msgRetN1Sender, l.Name))
 				continue
 			}
 			srcSender = id
@@ -228,11 +228,11 @@ func (ic *Intercom) Ensure(ctx context.Context, rt *Runtime, s *Service, e Event
 			slotIn := rr.Return.RetIn
 			recv, ok := ic.Fabric.IntercomReceiver(slotIn)
 			if !ok {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Programmeingang %d am Intercom nicht gefunden", l.Name, slotIn))
+				warns = append(warns, fmt.Sprintf(msgRetProgIn, l.Name, slotIn))
 				continue
 			}
 			if err := ic.Fabric.Connect(ctx, srcSender, recv); err != nil {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Quelle nicht verbindbar (%v)", l.Name, err))
+				warns = append(warns, fmt.Sprintf(msgRetSrcLink, l.Name, err))
 				continue
 			}
 		}
@@ -240,17 +240,17 @@ func (ic *Intercom) Ensure(ctx context.Context, rt *Runtime, s *Service, e Event
 		if p.Mode == "mix" && roles[l.ID].Return != "" {
 			rinst := instances(roles[l.ID].Return)
 			if rinst == "" {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Rückleitungs-Node läuft noch nicht", l.Name))
+				warns = append(warns, fmt.Sprintf(msgRetNodeIdle, l.Name))
 				continue
 			}
 			snd, ok1 := ic.Fabric.IntercomSender(rr.Return.RetOut)
 			rcv, ok2 := ic.Fabric.AudioReceiver(rinst)
 			if !ok1 || !ok2 {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Mix-Ausgang oder Rückleitungs-Empfänger nicht gefunden", l.Name))
+				warns = append(warns, fmt.Sprintf(msgRetMixMissing, l.Name))
 				continue
 			}
 			if err := ic.Fabric.Connect(ctx, snd, rcv); err != nil {
-				warns = append(warns, fmt.Sprintf("Rückweg „%s“: Rückleitung nicht verbindbar (%v)", l.Name, err))
+				warns = append(warns, fmt.Sprintf(msgRetLink, l.Name, err))
 			}
 		}
 	}

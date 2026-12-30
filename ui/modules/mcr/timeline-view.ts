@@ -1,5 +1,5 @@
 // Zeitplan-Ansicht der Events: Balken je Event über ein Fenster von 1, 3 oder 7 Tagen, Jetzt-Linie, Klick öffnet das Event.
-import { t } from "../host.ts";
+import { dateLocale, t } from "../host.ts";
 import { h, segmented } from "./mcr-dom.ts";
 import { stateColor } from "./mcr-logic.ts";
 import { laneCount, layout, nowPct, ticks, type TlEvent, unscheduled, windowFor } from "./timeline-logic.ts";
@@ -55,7 +55,7 @@ export class Timeline {
   #draw() {
     const now = Date.now();
     const win = windowFor(now, this.#days, this.#shift);
-    const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "2-digit", month: "2-digit" });
+    const fmt = (ms: number) => new Date(ms).toLocaleDateString(dateLocale(), { day: "2-digit", month: "2-digit" });
     this.#label.textContent = `${fmt(win.from)} – ${fmt(win.to - 1)}`;
     const bars = layout(this.#events, win);
     const byId = new Map(this.#events.map((e) => [e.id, e]));
@@ -63,7 +63,7 @@ export class Timeline {
     const axis = h("div", { class: "mcr-tl-axis" }, ...ticks(win).map((k) => h("span", { class: "mcr-tl-tick", "data-major": String(k.major), style: `left:${k.left}%` }, k.label)));
     const grid = h("div", { class: "mcr-tl-grid", style: `height:${lanes * LANE_H}px` },
       ...ticks(win).map((k) => h("i", { class: "mcr-tl-gl", "data-major": String(k.major), style: `left:${k.left}%` })));
-    const tf = (iso?: string) => (iso ? new Date(iso).toLocaleString() : "–");
+    const tf = (iso?: string) => (iso ? new Date(iso).toLocaleString(dateLocale()) : "–");
     for (const b of bars) {
       const ev = byId.get(b.id)!;
       const btn = h("button", {

@@ -6,6 +6,8 @@ import { apiFetch, confirmDialog, deckTabRegister, deckTabUnregister, dateLocale
 import { hasFeature } from "../../kit/features.ts";
 import { promptDialog } from "../../kit/omp-prompt.ts";
 import { dateTime, ensureStyle, field, h, input, modal, nextFullHour, note, quickTimes, segmented, select, toLocalValue, fail, info } from "./mcr-dom.ts";
+import { eventMessages, msgText } from "./msg-text.ts";
+import { checkLabel } from "./wall-logic.ts";
 import { houseFields, openLineForm } from "./line-form.ts";
 import { openMatrix } from "./matrix-view.ts";
 import { chainEditor } from "./chain-editor.ts";
@@ -46,7 +48,10 @@ const opText = (d: Obj): string => {
   const s = d.code ? t(key) : key;
   return s === key ? String(d.error ?? t("mcr.err.generic")) : s;
 };
+const decimalSep = () => (getLang() === "de" ? "," : ".");
 const errText = (d: Obj): string => (d.problems as string[] | undefined)?.join("\n") || (d.code === "stale" ? t("mcr.err.stale") : d.code === "confirmation_required" ? t("mcr.err.confirm") : opText(d));
+
+interface AlarmRow { lineId: string; kind: string; severity: string; startedAt: string }
 
 interface CardRefs {
   root: HTMLElement;
@@ -64,6 +69,7 @@ interface CardRefs {
   stats: HTMLElement;
   ret: HTMLElement;
   rec: HTMLElement;
+  alarm: HTMLElement;
   err: HTMLElement;
   modeSeg: HTMLElement;
   sig: string;
@@ -117,6 +123,8 @@ class McrView extends HTMLElement {
   #cards = new Map<string, CardRefs>();
   #railSig = "";
   #mainSig = "";
+  /** Offene Alarme des gewählten Events (Alarmzeile der Karten). */
+  #alarmRows: AlarmRow[] = [];
   /** Events, deren Zustandswechsel noch läuft. */
   #busy = new Set<string>();
   #root = h("div", { class: "mcr" });
@@ -276,7 +284,11 @@ class McrView extends HTMLElement {
 
   async #pollStatus() {
     if (this.#tab !== "events" || !this.#ev || (this.#ev.state !== "testing" && this.#ev.state !== "live")) return;
-    const r = await api("GET", `/events/${this.#sel}/status`);
+    const [r, al] = await Promise.all([
+      api("GET", `/events/${this.#sel}/status`),
+      api<{ alarms?: AlarmRow[] }>("GET", `/events/${this.#sel}/alarms?open=1`),
+    ]);
+    if (al.ok) this.#alarmRows = al.data.alarms ?? [];
     if (!r.ok && r.status !== 404) return this.#stale();
     if (r.ok && this.#ev && r.data.eventId === this.#ev.id) {
       this.#loaded_();
@@ -409,10 +421,11 @@ class McrView extends HTMLElement {
       const warns = (e.warnings ?? []).length;
       const card = h("button", { class: "mcr-ev", type: "button", style: `--st:${st}`, "aria-current": String(e.id === this.#sel) },
         h("div", { class: "mcr-ev-name" }, e.name),
-        h("div", { class: "mcr-ev-sub" }, h("span", { class: "mcr-pill" }, t(`mcr.state.${e.state}`)), h("span", {}, e.plannedStart ? relTime(e.plannedStart, now, getLang()) : t("mcr.noTime")), warns ? h("span", { class: "mcr-badge", title: t("mcr.warnings") }, String(warns)) : null));
+        h("div", { class: "mcr-ev-sub" }, h("span", { class: "mcr-state", "data-state": e.state }, t(`mcr.state.${e.state}`)), h("span", {}, e.plannedStart ? relTime(e.plannedStart, now, getLang()) : t("mcr.noTime")), warns ? h("span", { class: "mcr-badge", title: t("mcr.warnings") }, String(warns)) : null));
       card.addEventListener("click", () => {
         this.#sel = e.id;
         this.#status = null;
+        this.#alarmRows = [];
         void this.#loadEvent().then(() => {
           this.#paintRail(true);
           this.#paintMain(true);
@@ -473,6 +486,16 @@ class McrView extends HTMLElement {
       b.addEventListener("click", () => void this.#transition(ev, to));
       actions.append(b);
     }
+    if (this.#can(ev, "edit") && ["planned", "testing"].includes(ev.state)) {
+      const add = h("button", { class: "mcr-btn", type: "button" }, `+ ${t("mcr.line.add")}`);
+      add.addEventListener("click", () => void this.#editLine(ev, null));
+      actions.append(add);
+      if ((ev.lines ?? []).length) {
+        const mx = h("button", { class: "mcr-btn", type: "button" }, t("mcr.mx.open"));
+        mx.addEventListener("click", () => void this.#matrix(ev));
+        actions.append(mx);
+      }
+    }
     const edit = h("button", { class: "mcr-btn", type: "button", disabled: !["planned", "testing", "live"].includes(ev.state) }, t("mcr.event.edit"));
     edit.addEventListener("click", () => void this.#editEvent(ev));
     if (this.#can(ev, "edit")) actions.append(edit);
@@ -494,7 +517,7 @@ class McrView extends HTMLElement {
     }
     const when = ev.plannedStart ? new Date(ev.plannedStart).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" }) : t("mcr.noTime");
     const house = this.#houseSummary(ev);
-    const meta = h("div", { class: "mcr-meta" }, h("span", { class: "mcr-pill", style: `--st:${st}` }, t(`mcr.state.${ev.state}`)), h("span", {}, when, ev.plannedStart ? " · " : "", ev.plannedStart ? h("span", { "data-rel": ev.plannedStart }, relTime(ev.plannedStart, now, getLang())) : null), ev.plannedEnd ? h("span", { class: "mcr-ends", "data-end": ev.plannedEnd, "data-on": ev.state === "live" ? "1" : "0" }) : null, h("span", {}, `${t("mcr.house")}: ${house}`), ev.owner ? h("span", {}, `${t("mcr.owner")}: ${ev.owner}`) : null);
+    const meta = h("div", { class: "mcr-meta" }, h("span", { class: "mcr-state", "data-state": ev.state }, t(`mcr.state.${ev.state}`)), h("span", {}, when, ev.plannedStart ? " · " : "", ev.plannedStart ? h("span", { "data-rel": ev.plannedStart }, relTime(ev.plannedStart, now, getLang())) : null), ev.plannedEnd ? h("span", { class: "mcr-ends", "data-end": ev.plannedEnd, "data-on": ev.state === "live" ? "1" : "0" }) : null, h("span", {}, `${t("mcr.house")}: ${house}`), ev.owner ? h("span", {}, `${t("mcr.owner")}: ${ev.owner}`) : null);
     // Startzustand: fester Platz, damit beim Erscheinen nichts verrutscht.
     const start = h("div", { class: "mcr-start", role: "status" });
     return h("div", { class: "mcr-head" }, h("div", {}, h("h1", { class: "mcr-title", title: ev.name }, ev.name), meta), actions, steps, start);
@@ -514,6 +537,7 @@ class McrView extends HTMLElement {
       el.textContent = [t("mcr.when.ends", { time: at }), running ? t(i.over ? "mcr.when.over" : "mcr.when.left", { time: dur }) : ""].filter(Boolean).join(" · ");
       el.dataset.over = running && i.over ? "1" : "0";
     });
+    this.querySelectorAll<HTMLElement>(".mcr-card-alarm[data-sev='error'], .mcr-card-alarm[data-sev='warning']").forEach((el) => (el.textContent = `${el.dataset.label} · ${elapsed(el.dataset.since, now)}`));
     this.querySelectorAll<HTMLElement>(".mcr-rec[data-since]").forEach((el) => (el.textContent = t("mcr.rec.running", { time: elapsed(el.dataset.since, now) })));
   }
 
@@ -549,7 +573,7 @@ class McrView extends HTMLElement {
       this.#profiles(),
     ]);
     const found = readiness((ev.lines ?? []) as never, status.ok ? status.data : null, alarms.ok ? (alarms.data.alarms ?? []).length : 0, cfg?.map((p) => p.id) ?? null);
-    const lines = [...found.map((f) => `• ${t(f.key, f.params)}`), ...((ev.warnings ?? []) as string[]).map((w) => `• ${w}`)];
+    const lines = [...found.map((f) => `• ${t(f.key, f.params)}`), ...eventMessages(ev).map((m) => `• ${msgText(m)}`)];
     return lines.length ? `${t("mcr.ready.head")}\n${lines.join("\n")}` : `✓ ${t("mcr.ready.ok")}`;
   }
 
@@ -575,7 +599,7 @@ class McrView extends HTMLElement {
     await modal(t("mcr.rep.button"), box, {
       save: t("mcr.rep.save"), wide: true,
       onSave: () => {
-        const a = h("a", { href: URL.createObjectURL(new Blob([reportFile(body, r.data.name, getLang())], { type: "text/html" })), download: `${r.data.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}-bericht.html` }) as HTMLAnchorElement;
+        const a = h("a", { href: URL.createObjectURL(new Blob([reportFile(body, r.data.name, getLang())], { type: "text/html" })), download: `${r.data.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}-${t("mcr.rep.file")}.html` }) as HTMLAnchorElement;
         a.click();
         URL.revokeObjectURL(a.href);
         return true;
@@ -589,13 +613,13 @@ class McrView extends HTMLElement {
     const e = (ev.houseFormat ?? {}) as Obj;
     const video = e.video ?? g.video;
     const audio = e.audio ?? g.audio;
-    const v = video ? fmtVideo({ height: video.height, rate: video.rate, scan: video.scan }) : t("mcr.house.none");
+    const v = video ? fmtVideo({ height: video.height, rate: video.rate, scan: video.scan }, decimalSep()) : t("mcr.house.none");
     const a = audio ? `${audio.channels} ch` : "";
     return [v, a].filter(Boolean).join(" · ");
   }
 
   #warnStrip(ev: Obj): HTMLElement[] {
-    const w: string[] = ev.warnings ?? [];
+    const w = eventMessages(ev).map((m) => msgText(m));
     if (!w.length) return [];
     return [h("div", { class: "mcr-warns" }, ...w.map((x) => note(x, "warn")))];
   }
@@ -603,16 +627,6 @@ class McrView extends HTMLElement {
   #grid(ev: Obj): HTMLElement {
     const grid = h("div", { class: "mcr-grid" });
     for (const l of ev.lines ?? []) grid.append(this.#card(ev, l));
-    if (this.#can(ev, "edit") && ["planned", "testing"].includes(ev.state)) {
-      const add = h("button", { class: "mcr-add", type: "button" }, h("b", {}, "+"), h("span", {}, t("mcr.line.add")));
-      add.addEventListener("click", () => void this.#editLine(ev, null));
-      grid.append(add);
-      if ((ev.lines ?? []).length) {
-        const mx = h("button", { class: "mcr-add", type: "button" }, h("b", {}, "▦"), h("span", {}, t("mcr.mx.open")));
-        mx.addEventListener("click", () => void this.#matrix(ev));
-        grid.append(mx);
-      }
-    }
     if (!(ev.lines ?? []).length && !["planned", "testing"].includes(ev.state)) grid.append(note(t("mcr.lines.none")));
     return grid;
   }
@@ -644,15 +658,16 @@ class McrView extends HTMLElement {
     const mode = String((l.avsync as Obj | undefined)?.mode ?? "once");
     const modeSeg = segmented([{ value: "off", label: t("mcr.av.off") }, { value: "once", label: t("mcr.av.once"), title: t("mcr.av.onceHint") }, { value: "manual", label: t("mcr.av.manual") }], mode, (v) => void this.#setMode(ev, l, v));
     if (!this.#can(ev, "test")) modeSeg.querySelectorAll("button").forEach((b) => (b.disabled = true));
-    const av = h("div", { class: "mcr-av" }, h("div", { class: "mcr-av-top" }, val, lbl), gauge, h("div", { class: "mcr-av-bot" }, measure, adopt, conf, modeSeg));
+    const av = h("div", { class: "mcr-av" }, h("div", { class: "mcr-av-top" }, val, lbl, conf, measure, adopt, modeSeg), gauge);
 
     const stats = h("div", { class: "mcr-stats" });
     const ret = h("span", { class: "mcr-ret" });
     const rec = h("span", { class: "mcr-rec", "data-s": "off" });
+    const alarm = h("div", { class: "mcr-card-alarm" });
     const err = h("span", { class: "mcr-hint", style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1" });
     const foot = h("div", { class: "mcr-foot" }, rec, ret, err);
-    root.append(head, path, av, stats, foot);
-    this.#cards.set(l.id, { root, lamp, inFmt, inSub, houseFmt, wire, val, lbl, needle, conf, measure, adopt, stats, ret, rec, err, modeSeg, sig: "" });
+    root.append(head, alarm, path, stats, av, foot);
+    this.#cards.set(l.id, { root, lamp, inFmt, inSub, houseFmt, wire, val, lbl, needle, conf, measure, adopt, stats, ret, rec, alarm, err, modeSeg, sig: "" });
     return root;
   }
 
@@ -679,9 +694,9 @@ class McrView extends HTMLElement {
         inV = norm?.["normalize.inputFormat"] ? JSON.parse(String(norm["normalize.inputFormat"])).video : undefined;
       } catch { /* leer */ }
       const eff = ev.effectiveHouse?.[l.id];
-      c.inFmt.textContent = inV ? fmtVideo({ height: inV.height, rate: inV.rate, scan: inV.interlace_mode ?? inV.scan }) : running ? "–" : this.#transportSummary(l);
+      c.inFmt.textContent = inV ? fmtVideo({ height: inV.height, rate: inV.rate, scan: inV.interlace_mode ?? inV.scan }, decimalSep()) : running ? "–" : this.#transportSummary(l);
       c.inSub.textContent = running ? t("mcr.in") : t("mcr.source");
-      c.houseFmt.textContent = eff?.video ? fmtVideo({ height: eff.video.height, rate: eff.video.rate, scan: eff.video.scan }) : t("mcr.house.none");
+      c.houseFmt.textContent = eff?.video ? fmtVideo({ height: eff.video.height, rate: eff.video.rate, scan: eff.video.scan }, decimalSep()) : t("mcr.house.none");
       // Verbindung: Stufen oder „durchgereicht“
       const stages = parseStages(norm?.["normalize.stages"]);
       const names = [...stages.video, ...stages.audio.map((x) => `${x}`)];
@@ -709,7 +724,7 @@ class McrView extends HTMLElement {
       c.stats.replaceChildren(...this.#statNodes(l, inp));
       // Rückweg
       const rc = (l.intercom as Obj | undefined)?.return;
-      c.ret.replaceChildren(...(rc ? [h("i", { style: `--c:${(ev.warnings ?? []).some((w: string) => w.includes(`„${l.name}“`)) ? "var(--omp-cue)" : "var(--omp-preset)"}` }), `${t("mcr.ret.label")}: ${t(`mcr.ret.${rc.mode ?? "mix"}`)}`] : []));
+      c.ret.replaceChildren(...(rc ? [h("i", { style: `--c:${eventMessages(ev).some((m) => m.params?.line === l.name) ? "var(--omp-cue)" : "var(--omp-preset)"}` }), `${t("mcr.ret.label")}: ${t(`mcr.ret.${rc.mode ?? "mix"}`)}`] : []));
       const ri = (this.#status?.eventId === ev.id ? this.#status?.recording?.[l.id] : undefined) as RecInfo | undefined;
       const rs = recState(!!(l.record as Obj | undefined)?.house, running ? ri : undefined);
       c.rec.dataset.s = rs;
@@ -717,6 +732,11 @@ class McrView extends HTMLElement {
       if (rs === "running" && ri?.since) c.rec.dataset.since = ri.since;
       else delete c.rec.dataset.since;
       c.rec.textContent = t(`mcr.rec.${rs}`, { time: elapsed(ri?.since, Date.now()) });
+      const open = this.#alarmRows.filter((a) => a.lineId === l.id);
+      c.alarm.dataset.sev = open.length ? (open.some((a) => a.severity === "error") ? "error" : "warning") : "";
+      c.alarm.dataset.since = open[0]?.startedAt ?? "";
+      c.alarm.dataset.label = open.length ? `${checkLabel(open[0].kind, t)}${open.length > 1 ? ` · ${t("mcr.line.more", { n: open.length - 1 })}` : ""}` : "";
+      c.alarm.textContent = open.length ? `${c.alarm.dataset.label} · ${elapsed(open[0].startedAt, Date.now())}` : running ? t("mcr.line.noAlarm") : "";
       const msg = String(norm?.["normalize.lastError"] ?? inp?.["contrib.lastError"] ?? s.error ?? "");
       c.err.textContent = msg;
       c.err.title = msg;
@@ -776,7 +796,7 @@ class McrView extends HTMLElement {
       // Vorprüfung: tragen die Hosts alle Rollen des Events? Nur Warnung, der Bediener entscheidet.
       const c = await api<Obj>("GET", `/events/${ev.id}/precheck`);
       if (c.ok && c.data.ok === false) {
-        const lines = (c.data.warnings as string[]).filter((x) => !x.startsWith("Hinweis"));
+        const lines = eventMessages(c.data).filter((m) => m.key !== "cap.hintProfile").map((m) => msgText(m));
         const text = `${t("mcr.cap.warn", { need: Number(c.data.needCores).toFixed(1), free: Number(c.data.freeCores).toFixed(1) })}\n\n${lines.join("\n")}`;
         if (!(await confirmDialog(text, { confirmLabel: t("mcr.cap.startAnyway") }))) return;
       }

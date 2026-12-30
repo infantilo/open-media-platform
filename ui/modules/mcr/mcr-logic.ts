@@ -7,7 +7,7 @@ export const STATES: EventState[] = ["planned", "testing", "live", "teardown", "
 /** Farbe und Rang je Zustand (Rang = Stelle im Ablauf, cancelled steht außerhalb). */
 export const STATE_INFO: Record<EventState, { color: string; rank: number }> = {
   planned: { color: "var(--omp-text-dim)", rank: 0 },
-  testing: { color: "var(--omp-cue)", rank: 1 },
+  testing: { color: "var(--omp-accent-cyan)", rank: 1 },
   live: { color: "var(--omp-onair)", rank: 2 },
   teardown: { color: "var(--omp-info)", rank: 3 },
   done: { color: "var(--omp-preset)", rank: 4 },
@@ -91,12 +91,12 @@ function rateOf(r: VideoFmt["rate"]): number | null {
 }
 
 /** „1080i50“, „720p50“, „1080p29,97“ (Zeilensprung: Halbbildrate wie im Studio üblich). */
-export function fmtVideo(v: VideoFmt | null | undefined): string {
+export function fmtVideo(v: VideoFmt | null | undefined, decimal = ","): string {
   if (!v || !v.height) return "–";
   const r = rateOf(v.rate);
   const interlaced = typeof v.scan === "string" && v.scan.startsWith("interlaced");
   const shown = r === null ? null : interlaced ? r * 2 : r;
-  const rs = shown === null ? "" : Number.isInteger(Math.round(shown * 100) / 100) ? String(Math.round(shown)) : (Math.round(shown * 100) / 100).toString().replace(".", ",");
+  const rs = shown === null ? "" : Number.isInteger(Math.round(shown * 100) / 100) ? String(Math.round(shown)) : (Math.round(shown * 100) / 100).toString().replace(".", decimal);
   return `${v.height}${interlaced ? "i" : "p"}${rs}`;
 }
 

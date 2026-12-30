@@ -135,7 +135,7 @@ export class AlarmHistory {
       ...(fresh.length > 1 ? [h("div", { class: "mcr-al-all", style: "margin-bottom:8px" }, ack(fresh, t("mcr.ack.shown", { n: fresh.length })))] : []),
       h("table", { class: "mcr-alarm-table" }, h("thead", {}, h("tr", {}, ...["start", "event", "line", "kind", "sev", "duration", "ack"].map((c) => h("th", {}, t(`mcr.alarms.c.${c}`))))),
         h("tbody", {}, ...list.map((a) => h("tr", { "data-open": String(!a.endedAt), "data-sev": a.severity, "data-ack": a.ackedBy ? "acked" : "new" },
-          h("td", {}, dateFmt(a.startedAt)), h("td", {}, this.#events[a.eventId] ?? a.eventId.slice(0, 8)), h("td", {}, a.lineName), h("td", { title: a.text }, checkLabel(a.kind, t)), h("td", {}, a.severity),
+          h("td", {}, dateFmt(a.startedAt)), h("td", {}, this.#events[a.eventId] ?? a.eventId.slice(0, 8)), h("td", {}, a.lineName), h("td", { title: a.text }, checkLabel(a.kind, t)), h("td", {}, ["error", "warning", "info"].includes(a.severity) ? t(`mcr.alarms.sev.${a.severity}`) : a.severity),
           h("td", { "data-duration": "" }, this.#duration(a)), h("td", {}, a.ackedBy ?? (a.endedAt ? "" : ack([a], t("mcr.ack.btn"))))))))] : [h("div", { class: "mcr-hint" }, filtered ? t("mcr.alarms.noneFiltered") : t("mcr.alarms.none"))]));
   }
 }

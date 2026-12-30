@@ -88,6 +88,7 @@ type CapacityReport struct {
 	FreeMem   uint64         `json:"freeMemBytes"`
 	Hosts     []HostCap      `json:"hosts"`
 	Warnings  []string       `json:"warnings"`
+	Messages  []Message      `json:"messages,omitempty"`
 }
 
 // Precheck summiert den Bedarf aller Rollen des Events und hält ihn gegen die freie Leistung aller erreichbaren Hosts.
@@ -129,22 +130,22 @@ func Precheck(ctx context.Context, e Event, global *HouseFormat, src CapacitySou
 	}
 	switch {
 	case len(hosts) == 0:
-		rep.Warnings = append(rep.Warnings, "Kein Host mit bekannter Kapazität erreichbar — die Vorprüfung kann nichts belegen.")
+		rep.Warnings = append(rep.Warnings, msgCapNoHost)
 	default:
 		if rep.NeedCores > rep.FreeCores {
-			rep.Warnings = append(rep.Warnings, fmt.Sprintf("Rechenleistung: erwartet %.1f Kerne, frei bis zur Überlastschwelle (%.0f %%) %.1f Kerne.", rep.NeedCores, capCPUPercent, rep.FreeCores))
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf(msgCapCPU, rep.NeedCores, capCPUPercent, rep.FreeCores))
 		}
 		if rep.NeedCores <= rep.FreeCores && !packs(rep.Items, hosts) {
-			rep.Warnings = append(rep.Warnings, "Die Summe reicht, aber die Instanzen lassen sich nicht auf die einzelnen Hosts verteilen (ein Host zu klein für die großen Node-Typen).")
+			rep.Warnings = append(rep.Warnings, msgCapSpread)
 			fits = false
 		}
 		if rep.FreeMem > 0 && rep.NeedMem > rep.FreeMem {
-			rep.Warnings = append(rep.Warnings, fmt.Sprintf("Arbeitsspeicher: erwartet %d MB, frei bis zur Überlastschwelle (%.0f %%) %d MB.", rep.NeedMem>>20, capMemPercent, rep.FreeMem>>20))
+			rep.Warnings = append(rep.Warnings, fmt.Sprintf(msgCapMem, rep.NeedMem>>20, capMemPercent, rep.FreeMem>>20))
 		}
 	}
 	for _, it := range rep.Items {
 		if it.Estimated {
-			rep.Warnings = append(rep.Warnings, "Hinweis: für mindestens einen Node-Typ liegt noch kein gemessenes Profil vor, die Vorprüfung nutzt Richtwerte.")
+			rep.Warnings = append(rep.Warnings, msgCapHintProfile)
 			break
 		}
 	}

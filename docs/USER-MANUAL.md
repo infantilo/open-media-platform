@@ -4222,6 +4222,8 @@ The **Tally Gateway (TSL-UMD)** node reports "on air" to displays of other vendo
 
 **Limits:** one audio flow per line; no motion-compensated standards conversion; quality of HDR mapping is a minimum scope only; the content-based A/V measurement (speaker in picture) is not yet available.
 
+**Cards and colours.** Every line card has fixed rows: name, **alarm with duration**, signal path, transport values, A/V offset, recording and return. The operating state is a label (ON AIR filled red, TEST outlined); colour and symbol of the lamp (✓ ! ✕) show health. **Add line** and **Matrix** are in the header.
+
 **Before and during transmission.** The confirmation before **Go on air** shows the situation: lines without signal, open
 alarms, unmeasured A/V offset, missing recording profile and the event warnings. These are hints, not a block. **Cancel
 event** sits in the ⋯ menu next to the main button. The header shows time left or overrun and, while the start is still running or

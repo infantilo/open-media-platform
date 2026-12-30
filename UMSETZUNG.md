@@ -8629,3 +8629,15 @@ Gateway-QR per Klick, „Bild kopieren“ über http.
 Neue Routen: `GET /mcr/station`, `POST /mcr/station/keepalive`, `DELETE /mcr/station/{action}`, `POST /mcr/events/{id}/restart`.
 
 Verifikation: `deno check`, `deno test ui/modules/mcr`, `go test` (mcr, routetable). **Offen:** Browser und laufender Stack.
+
+## Kapitel 161 — MCR Paket 4: Erscheinungsbild (30.12.2026)
+
+| Punkt | Umsetzung |
+|---|---|
+| Farben mehrdeutig (O1) | Zustandsmarke (`.mcr-state`), Test cyan statt Orange; Gesundheit mit Zeichen in der Wandlampe |
+| Karte (O2) | Alarmzeile mit Dauer, A/V in einer Zeile mit schmaler Skala, Matrix und Hinzufügen in der Kopfzeile |
+| Glanz, Farbnamen, Kontrast, Symbole (O3–O5, O7) | Volltonflächen, `--mcr-*`, `.mcr-retst`, `.mcr-hint` lesbar, Beschriftung an ▣/↗ |
+| Übersetzung (O6) | Hinweise mit Schlüssel (`warnings.go`, `messages` in der Antwort), Datum in eingestellter Sprache, Schweregrad und Dezimalzeichen |
+
+Verifikation: `deno check`, `deno test` (130), `go test`. **Offen:** Stream-Deck-Texte bleiben deutsch (alle Adapter sind es); neue
+Handbuchbilder (O8); Ansicht im Browser.
