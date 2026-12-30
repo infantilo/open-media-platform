@@ -4444,7 +4444,7 @@ Connects independent OMP sites. Each stays on its own; only what is explicitly r
 5. **Link:** two minutes before the start both sides set it up (SRT, encrypted); the booking side gets a source "partner-…"
    selectable in mixers, MCR ("existing node") and so on. It is removed five minutes after the end.
 6. **Tally:** when the booking side puts the signal on air, the providing side shows "on air" at the booking ("tally unknown" if the
-   partner is silent for 25 s). Tally lamps on the providing side are not switched.
+   partner is silent for 25 s), and the sources of the booked output light up red as with your own mixer.
 7. **Material:** put a file into the outbox and hand it to a partner under **Material → Hand over a file**. The partner chooses
    **Fetch**: resumable, checksum-verified, into its inbox. **Withdraw** ends the access.
 8. **Alarms:** partner unreachable, link fault and pending request can be routed to recipients in the "Alarms" tab.

@@ -102,6 +102,8 @@ type Peering struct {
 	raised   map[string]string // gemeldete Störungen (nur die Run-Schleife)
 	onAir    func(ctx context.Context, workflowID string) bool
 	material MaterialConfig
+	lamps    Lamps
+	serving  sync.Map // Partner → eine laufende Auslieferung
 	fetching sync.Map
 	links    LinkConfig
 	kick     chan struct{}
@@ -407,10 +409,14 @@ func (p *Peering) Run(ctx context.Context) error {
 		p.Reconcile(ctx)
 		p.Watch(ctx)
 		p.ResumeFetches(ctx)
+		p.switchLamps(ctx)
 	wait:
 		for {
 			select {
 			case <-ctx.Done():
+				if p.lamps != nil {
+					p.lamps(context.WithoutCancel(ctx), nil) // abgegebene Leitung: keine Leuchte bleibt stehen
+				}
 				return nil
 			case <-t.C:
 				break wait
@@ -418,6 +424,7 @@ func (p *Peering) Run(ctx context.Context) error {
 				break wait
 			case <-tally.C:
 				// Ein Tally-Wechsel geht sofort hinaus, nicht erst mit der nächsten Runde.
+				p.switchLamps(ctx)
 				if p.CheckTally(ctx) {
 					break wait
 				}

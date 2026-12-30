@@ -641,3 +641,54 @@ func TestMaterialHandoverResumeAndTally(t *testing.T) {
 		t.Fatalf("Ende: %+v", ends)
 	}
 }
+
+func TestLampsOnlyForOwnRunningSenderLink(t *testing.T) {
+	ctx := context.Background()
+	a := newSite(t, schemaDB(t, "site_lamp_a"), t.TempDir())
+	b := newSite(t, schemaDB(t, "site_lamp_b"), t.TempDir())
+	a.p.outputs = fakeOutputs{"w/PGM": {Media: []string{"video"}, Available: true}}
+	code, _, _ := a.p.Invite(ctx, "admin")
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := a.p.st.Partners(ctx)
+	onA := list[0]
+	_ = a.p.st.Confirm(ctx, onA.ID, b.p.fp)
+	_ = b.p.st.Confirm(ctx, onB.ID, a.p.fp)
+	_ = a.p.st.SetLevel(ctx, onA.ID, LevelBook)
+	offer, err := a.p.st.SaveOffer(ctx, LocalOffer{Name: "P", WorkflowID: "w", Output: "PGM", Partners: []string{onA.ID}, AutoApprove: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.p.Contact(ctx)
+	a.p.Contact(ctx)
+	b.p.Contact(ctx)
+	now := time.Now()
+	if err := b.p.st.CreateBooking(ctx, onB.ID, Booking{ID: "lamp", OfferIDs: []string{offer.ID}, From: now.Add(time.Minute), To: now.Add(time.Hour), Transport: "srt"}); err != nil {
+		t.Fatal(err)
+	}
+	rx := link{PartnerID: onB.ID, BookingID: "lamp", Role: RoleReceiver, WorkflowID: "r", URI: "srt://10.0.0.1:9000", State: EndRunning, Ends: now.Add(time.Hour), OnAir: true}
+	if err := b.p.st.putLink(ctx, rx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.p.st.db.Exec(`UPDATE federation_links SET on_air=true`); err != nil {
+		t.Fatal(err)
+	}
+	b.p.Contact(ctx)
+	// Ohne eigene Sende-Strecke leuchtet nichts, was der Partner auch behauptet.
+	if on, _ := a.p.LampState(ctx); len(on) != 0 {
+		t.Fatalf("ohne Sende-Strecke: %v", on)
+	}
+	if err := a.p.st.putLink(ctx, link{PartnerID: onA.ID, BookingID: "lamp", Role: RoleSender, WorkflowID: "s", State: EndRunning, Ends: now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	on, err := a.p.LampState(ctx)
+	if err != nil || len(on["federation-"+onA.ID]) != 1 || on["federation-"+onA.ID][0] != (SourceRef{"w", "PGM"}) {
+		t.Fatalf("Leuchten: %v %v", on, err)
+	}
+	a.p.now = func() time.Time { return now.Add(time.Minute) }
+	if on, _ := a.p.LampState(ctx); len(on) != 0 {
+		t.Fatalf("schweigender Partner: %v", on)
+	}
+}

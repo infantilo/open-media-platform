@@ -30,6 +30,23 @@ type Module struct {
 	links   Links
 	alerter Alerter
 	onAir   func(context.Context, string) bool
+	lamps   Lamps
+}
+
+// SetLamps reicht die Tally-Leuchten herein.
+func (m *Module) SetLamps(l Lamps) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lamps = l
+}
+
+func (m *Module) switchLamps(ctx context.Context, on map[string][]SourceRef) {
+	m.mu.Lock()
+	l := m.lamps
+	m.mu.Unlock()
+	if l != nil {
+		l(ctx, on)
+	}
 }
 
 // SetOnAir reicht den Tally-Stand herein: ist ein Signal dieses Workflows auf Sendung?
@@ -89,7 +106,7 @@ func (m *Module) peering(ctx context.Context, d module.Deps) (*Peering, error) {
 		return nil, err
 	}
 	p.outputs, p.audit, p.wf, p.links, p.alert = m.outputs, d.Audit, m.links, LinkConfigFromEnv(), m.alerter
-	p.onAir, p.material = m.workflowOnAir, MaterialConfigFromEnv()
+	p.onAir, p.material, p.lamps = m.workflowOnAir, MaterialConfigFromEnv(), m.switchLamps
 	m.peer = p
 	return p, nil
 }

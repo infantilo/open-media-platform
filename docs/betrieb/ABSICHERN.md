@@ -104,6 +104,7 @@ Verzeichnisse der Föderation und des MCR (`OMP_MCR_SECRETS_DIR`); Host-Agent un
 |---|---|
 | `OMP_FEDERATION_OUTBOX` | Nur Dateien, die direkt in diesem Ordner liegen, können übergeben werden |
 | `OMP_FEDERATION_INBOX` | Hierhin holt diese Anlage (z. B. ein Eingangsordner des Ingest) |
-| `OMP_FEDERATION_MATERIAL_MBPS` | Grenze beim Ausliefern in Mbit/s (Vorgabe 200) |
+| `OMP_FEDERATION_MATERIAL_MBPS` | Grenze beim Ausliefern in Mbit/s je Partner (Vorgabe 200) |
+| `OMP_FEDERATION_MATERIAL_MAX_GB` | Größte Datei, die geholt wird (Vorgabe 100) |
 
 Bei mehreren Orchestrator-Rechnern müssen beide Ordner auf allen dieselben sein (gemeinsamer Speicher).

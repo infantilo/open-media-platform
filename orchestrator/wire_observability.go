@@ -248,6 +248,7 @@ func (a *app) startObservability() {
 	// Föderation AP10: ist ein Node eines Empfangs-Workflows auf Sendung?
 	if a.federationMod != nil {
 		a.federationMod.SetOnAir(federationOnAir(a.workflowSvc, store, tallyBoard))
+		a.federationMod.SetLamps(federationLamps(a.workflowSvc, store, a.nc.Publish))
 	}
 	lineTester := &linetest.Tester{
 		Platform: probePlatform{launcher: launcherSvc, graph: graphSvc, metrics: hostMetricsTracker},

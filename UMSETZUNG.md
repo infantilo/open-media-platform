@@ -8759,3 +8759,11 @@ Tally-Leuchten beim Anbieter werden nicht geschaltet.
 statt Ablage/`files`; „normale Prüfung“ erhält man, wenn der Eingangsordner ein Ingest-Ordner ist. Nur der Empfänger holt
 (er muss den Anbieter erreichen). Geprüft mit 3 MB; 20 GB nicht.
 **Offen:** Rückweg mit Mix-minus (AP10 Rest), AP12, AP1.
+
+## Kapitel 176 — Föderation: Tally-Leuchten beim Anbieter, Grenzen beim Material (31.12.2026)
+
+`lamps.go`, `federationLamps`: meldet der Partner „auf Sendung“, leuchten die Quellen des gebuchten Ausgangs
+(`omp.tally.<node>`, Geber `federation-<partner>`, voller Stand alle 10 s); nur bei eigener Sende-Strecke und höchstens 25 s ohne
+Kontakt. Das MCR wertet diesen Geber nicht als „auf Sendung“, die Leitungsprobe schon.
+Eigene Durchsicht des Partner-Ports: Bandbreitengrenze gilt jetzt je Partner (eine Auslieferung zugleich), geholt wird höchstens
+`OMP_FEDERATION_MATERIAL_MAX_GB` (100); Auslieferung länger als die Server-Fristen geprüft (32 s).

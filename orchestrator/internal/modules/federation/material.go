@@ -57,7 +57,8 @@ const (
 type MaterialConfig struct {
 	Outbox string // OMP_FEDERATION_OUTBOX
 	Inbox  string // OMP_FEDERATION_INBOX, z. B. ein Eingangsordner des Ingest
-	MBps   int    // OMP_FEDERATION_MATERIAL_MBPS: Grenze beim Ausliefern, Megabit je Sekunde
+	MBps   int    // OMP_FEDERATION_MATERIAL_MBPS: Grenze beim Ausliefern, Megabit je Sekunde und Partner
+	MaxGB  int    // OMP_FEDERATION_MATERIAL_MAX_GB: größte Datei, die geholt wird
 }
 
 func MaterialConfigFromEnv() MaterialConfig {
@@ -65,7 +66,11 @@ func MaterialConfigFromEnv() MaterialConfig {
 	if n <= 0 {
 		n = 200
 	}
-	return MaterialConfig{Outbox: os.Getenv("OMP_FEDERATION_OUTBOX"), Inbox: os.Getenv("OMP_FEDERATION_INBOX"), MBps: n}
+	max, _ := strconv.Atoi(os.Getenv("OMP_FEDERATION_MATERIAL_MAX_GB"))
+	if max <= 0 {
+		max = 100
+	}
+	return MaterialConfig{Outbox: os.Getenv("OMP_FEDERATION_OUTBOX"), Inbox: os.Getenv("OMP_FEDERATION_INBOX"), MBps: n, MaxGB: max}
 }
 
 // Material ist eine übergebene Datei, wie sie im Dokument an den Partner steht.
@@ -235,6 +240,12 @@ func (p *Peering) serveMaterial(w http.ResponseWriter, r *http.Request, pa Partn
 		return
 	}
 	defer f.Close()
+	// Eine Auslieferung je Partner: sonst gälte die Bandbreitengrenze nur je Verbindung.
+	if _, busy := p.serving.LoadOrStore(pa.ID, true); busy {
+		http.Error(w, "busy", http.StatusTooManyRequests)
+		return
+	}
+	defer p.serving.Delete(pa.ID)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	http.ServeContent(&throttled{ResponseWriter: w, rc: http.NewResponseController(w), perSecond: p.material.MBps * 125_000}, r, "", time.Time{}, f)
 }
@@ -252,6 +263,9 @@ func (p *Peering) Fetch(ctx context.Context, partnerID, id string) error {
 	m := list[i]
 	if !plainName(m.Name) || len(m.SHA256) != 64 || m.Size < 0 {
 		return fmt.Errorf("%w: der Partner nennt unbrauchbare Angaben", ErrInput)
+	}
+	if p.material.MaxGB > 0 && m.Size > int64(p.material.MaxGB)<<30 {
+		return fmt.Errorf("%w: die Datei ist größer als %d GB (OMP_FEDERATION_MATERIAL_MAX_GB)", ErrConflict, p.material.MaxGB)
 	}
 	_, err := p.st.db.ExecContext(ctx, `INSERT INTO federation_fetches (partner_id, id, name, size, sha256, state) VALUES ($1,$2,$3,$4,$5,$6)
 		ON CONFLICT (partner_id, id) DO UPDATE SET state=$6, error=''`, partnerID, m.ID, m.Name, m.Size, m.SHA256, FetchRunning)
@@ -278,12 +292,13 @@ func (p *Peering) ResumeFetches(ctx context.Context) {
 		if rows.Scan(&partnerID, &m.ID, &m.Name, &m.Size, &m.SHA256) != nil {
 			return
 		}
-		key := partnerID + "/" + m.ID
-		if _, running := p.fetching.LoadOrStore(key, true); running {
+		// Je Partner nacheinander.
+		if _, running := p.fetching.LoadOrStore(partnerID, true); running {
 			continue
 		}
 		go func() {
-			defer p.fetching.Delete(key)
+			defer p.Kick() // der nächste wartende Abruf beginnt sofort
+			defer p.fetching.Delete(partnerID)
 			err := p.fetch(ctx, partnerID, m)
 			state, msg := FetchDone, ""
 			if errors.Is(err, errChecksum) || errors.Is(err, errGone) {

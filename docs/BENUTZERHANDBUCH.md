@@ -4706,7 +4706,7 @@ Verbindet eigenständige OMP-Anlagen. Jede bleibt für sich; geteilt wird nur, w
 5. **Strecke:** Zwei Minuten vor Beginn bauen beide Seiten sie auf (SRT, verschlüsselt); beim Abnehmer erscheint eine Quelle
    „partner-…“, die in Mischer, MCR („vorhandener Node“) usw. wählbar ist. Fünf Minuten nach dem Ende wird abgebaut.
 6. **Tally:** Nimmt der Abnehmer das Signal auf Sendung, steht beim Anbieter an der Buchung „auf Sendung“ („Tally unbekannt“, wenn
-   der Partner 25 s schweigt). Tally-Leuchten beim Anbieter werden nicht geschaltet.
+   der Partner 25 s schweigt), und die Quellen des gebuchten Ausgangs leuchten rot wie bei einem eigenen Mischer.
 7. **Material:** Datei in den Ausgangsordner legen, unter **Material → Datei übergeben** an einen Partner geben. Der Partner wählt
    **Holen**: fortsetzbar, mit Prüfsumme, in seinen Eingangsordner. **Zurücknehmen** beendet den Zugriff.
 8. **Alarme:** Partner nicht erreichbar, Strecke gestört und wartende Anfrage lassen sich im Reiter „Alarme“ Empfängern zuordnen.

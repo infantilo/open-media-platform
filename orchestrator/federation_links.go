@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	federationmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/federation"
@@ -138,5 +142,76 @@ func federationOnAir(wf *workflows.Service, nodes interface{ List() []registry.N
 			}
 		}
 		return false
+	}
+}
+
+// federationLamps veröffentlicht Tally für die Quellen angebotener Ausgänge: Wechsel sofort, der ganze Stand alle 10 s.
+func federationLamps(wf *workflows.Service, nodes interface{ List() []registry.NodeView }, publish func(subject string, data []byte) error) federationmod.Lamps {
+	var mu sync.Mutex
+	last := map[string]map[string]bool{} // Geber → Node
+	var snapshot time.Time
+	return func(_ context.Context, on map[string][]federationmod.SourceRef) {
+		mu.Lock()
+		defer mu.Unlock()
+		var views []registry.NodeView
+		if len(on) > 0 {
+			views = nodes.List()
+		}
+		next := map[string]map[string]bool{}
+		for giver, refs := range on {
+			next[giver] = map[string]bool{}
+			for _, ref := range refs {
+				w, err := wf.Get(ref.WorkflowID)
+				if err != nil || w.Definition.Interface == nil {
+					continue
+				}
+				for _, port := range w.Definition.Interface.Outputs {
+					if port.Name != ref.Output {
+						continue
+					}
+					for _, m := range port.Members {
+						instance := w.Runtime[m.Role].InstanceID
+						for _, n := range views {
+							if instance != "" && n.InstanceID == instance {
+								next[giver][n.ID] = true
+							}
+						}
+					}
+				}
+			}
+		}
+		send := func(subject string, v any) {
+			b, err := json.Marshal(v)
+			if err == nil {
+				err = publish(subject, b)
+			}
+			if err != nil {
+				slog.Warn("federation: Tally nicht gesendet", "subject", subject, "error", err)
+			}
+		}
+		tally := func(node, giver string, state bool) {
+			send("omp.tally."+node, map[string]any{"on": state, "src": giver})
+		}
+		for giver, set := range next {
+			for node := range set {
+				if !last[giver][node] {
+					tally(node, giver, true)
+				}
+			}
+		}
+		for giver, set := range last {
+			for node := range set {
+				if !next[giver][node] {
+					tally(node, giver, false)
+				}
+			}
+		}
+		if time.Since(snapshot) >= 10*time.Second {
+			snapshot = time.Now()
+			for giver, set := range next {
+				send("omp.tallystate."+giver, map[string]any{"on": slices.Sorted(maps.Keys(set))})
+			}
+		}
+		last = next
 	}
 }
