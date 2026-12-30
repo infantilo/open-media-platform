@@ -300,7 +300,7 @@ func main() {
 	if catalogPath != "" {
 		catalogDir = filepath.Dir(catalogPath)
 	}
-	executor.SetProtectedPaths(statePath, catalogDir)
+	executor.SetProtectedPaths(statePath, catalogDir, envOr("OMP_HOST_AGENT_SECRETS_DIR", filepath.Join(filepath.Dir(statePath), "secrets")))
 	// Kapitel 29: agent-lokales Optionsschema (Sicherheitsgrenze: der Host entscheidet, welche
 	// Variablen der Orchestrator pro Node-Typ setzen darf). Fehlt die Datei, bleibt alles wie früher.
 	optionsPath := envOr("OMP_HOST_AGENT_NODE_OPTIONS", filepath.Join(filepath.Dir(catalogPath), "node-options.json"))
@@ -355,6 +355,10 @@ func main() {
 		}
 	}
 	cmdSubject := fmt.Sprintf("omp.host.%s.cmd", st.HostID)
+	secretsDir := envOr("OMP_HOST_AGENT_SECRETS_DIR", filepath.Join(filepath.Dir(statePath), "secrets"))
+	if abs, err := filepath.Abs(secretsDir); err == nil {
+		secretsDir = abs // die Nodes laufen in einem anderen Verzeichnis
+	}
 	gate := &commands.Gate{
 		RequireKey:         requireCommandKey(os.Getenv("OMP_HOST_AGENT_REQUIRE_KEY")),
 		AllowNATSProvision: envBool("OMP_HOST_AGENT_ALLOW_NATS_PROVISION"),
@@ -365,6 +369,7 @@ func main() {
 			return state.Save(statePath, st)
 		},
 	}
+	executor.SetSecrets(secretsDir, gate.Verifier.Key)
 	if reset, _ := strconv.ParseBool(envOr("OMP_HOST_AGENT_RESET_TERM", "false")); reset && st.MaxTerm != 0 {
 		// Notausgang: wurde der Raft-Speicher des Orchestrators neu angelegt, beginnen die Amtszeiten wieder bei 1 und der Agent würde jedes
 		// Kommando als „früherer Leader“ abweisen. Einmal mit dieser Variable starten, dann wieder ohne.

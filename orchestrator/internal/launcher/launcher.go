@@ -470,7 +470,9 @@ func (l *Launcher) SetNodeAPIToken(token string) {
 }
 
 type Launcher struct {
-	localAgent func() (string, error) // Kap. 157, s. SetLocalAgent
+	secretRoots func() []string
+	hostKey     func(hostID string) (string, error)
+	localAgent  func() (string, error) // Kap. 157, s. SetLocalAgent
 
 	// secretKey: Schlüssel der Launch-Secrets (secret.go); nach dem Start unverändert.
 	secretKey []byte
@@ -2469,6 +2471,8 @@ func (l *Launcher) startRemotePre(nodeType, version, hostID, customLabel string,
 // eigenständiges Go-Modul (analog nodes/mock), kein gemeinsames
 // drittes Paket für ein derart schmales Format.
 type remoteCommand struct {
+	// Secrets: je Variable der verschlüsselte Inhalt ihrer Datei (secrets.go).
+	Secrets map[string]string `json:"secrets,omitempty"`
 	// Domain: MXL-Domainname für die Aktion "mxl-flows" (Kap. 103).
 	Domain string `json:"domain,omitempty"`
 	Action string `json:"action"`
@@ -2518,6 +2522,9 @@ func (l *Launcher) sendCommand(hostID string, cmd remoteCommand) (remoteResponse
 }
 
 func (l *Launcher) sendCommandT(hostID string, cmd remoteCommand, timeout time.Duration) (remoteResponse, error) {
+	if cmd.Action == "start" {
+		cmd.Secrets = l.sealedSecrets(hostID, cmd.InstanceID, cmd.ExtraEnv)
+	}
 	payload, err := json.Marshal(cmd)
 	if err != nil {
 		return remoteResponse{}, err

@@ -14,6 +14,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/materialize"
 	extsvcmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
+	federationmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/federation"
 	ingestmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	jobsmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/jobs"
 	mcrmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/mcr"
@@ -144,6 +145,10 @@ func (a *app) startContent() {
 	a.federationMod.SetOutputs(federationOutputs{workflowSvc})
 	a.federationMod.SetLinks(federationLinks{wf: workflowSvc, nodes: mcrNodes{nodes: store, http: nodeHTTPClient}})
 	workflowSvc.RegisterRoleEnvHook(federationRoleEnv(a.federationMod))
+	// AP6: Passphrase-Dateien aus diesen Verzeichnissen reisen bei Fernstarts verschlüsselt zum Host.
+	launcherSvc.SetSecretFiles(
+		func() []string { return []string{federationmod.LinkConfigFromEnv().SecretsDir, mcrSecretsDir()} },
+		func(hostID string) (string, error) { key, _, err := hostStore.CommandKey(hostID); return key, err })
 	// Nach allen Verdrahtungen des Dienstes: vom Launcher nach Reboot neu gestartete Nodes wieder verbinden.
 	// Zuerst die Verbindungen aus der Workflow-Definition, danach der gemerkte letzte Stand (auch von Hand gezogene
 	// oder umgesteckte Verbindungen). Vor beidem abgerufen, weil das Wiederverbinden den Speicher überschreibt.

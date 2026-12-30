@@ -93,4 +93,7 @@ Oberfläche und ohne `/api/v1/`, nur TLS 1.3, und lässt ausschließlich die Zer
 | `OMP_FEDERATION_MEDIA_NETS` | Netze (CIDR, Komma), in die diese Anlage senden darf. Ohne Angabe wird nichts gesendet |
 | `OMP_FEDERATION_SECRETS_DIR` | Passphrase-Dateien je Buchung (Vorgabe `.run/federation/secrets`) |
 
-Die Leitungs-Nodes müssen auf dem Rechner des Orchestrators laufen.
+Läuft ein Leitungs-Node auf einem anderen Host, reist die Passphrase im Start-Kommando mit, verschlüsselt mit dem
+Kommando-Schlüssel des Hosts (AES-256-GCM, gebunden an die Instanz). Der Host-Agent legt sie als 0600-Datei ab
+(`OMP_HOST_AGENT_SECRETS_DIR`, Vorgabe `secrets/` neben seiner State-Datei) und löscht sie beim Stoppen. Das gilt für die
+Verzeichnisse der Föderation und des MCR (`OMP_MCR_SECRETS_DIR`); Host-Agent und Orchestrator müssen dafür aktuell sein.

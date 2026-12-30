@@ -129,6 +129,13 @@ func NewVerifier(key string) *Verifier {
 	return &Verifier{key: key, seen: map[string]time.Time{}, nowFn: time.Now}
 }
 
+// Key liefert den geltenden Schlüssel (für Geheimnisse im Start-Kommando).
+func (v *Verifier) Key() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.key
+}
+
 // Active: es gibt einen Schlüssel, Kommandos müssen signiert sein.
 func (v *Verifier) Active() bool {
 	v.mu.Lock()

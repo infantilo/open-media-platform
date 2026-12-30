@@ -170,6 +170,8 @@ type Request struct {
 	// Einträge, die kein Service-Token brauchen (fast alle) — harmlos,
 	// kein Node liest eine ungenutzte Env-Variable.
 	LaunchSecret string `json:"launchSecret,omitempty"`
+	// Secrets: verschlüsselte Passphrase-Dateien je Variable (secrets.go).
+	Secrets map[string]string `json:"secrets,omitempty"`
 	// NodeAPIToken (Audit 2026-10-23 B1): Node-API-Token der Plattform; der gestartete Node bekommt es als OMP_NODE_API_TOKEN und verlangt es dann
 	// in jeder Anfrage an seine HTTP-API. Es kommt nur in signierten Startkommandos (s. cmdauth) und nicht über ExtraEnv.
 	NodeAPIToken string `json:"nodeApiToken,omitempty"`
@@ -270,6 +272,9 @@ type Executor struct {
 	jobs *jobs.Runner
 	// protected: Pfade, die Dateioperationen nie erreichen (SetProtectedPaths).
 	protected []string
+
+	secretsDir string
+	secretKey  func() string
 
 	mu        sync.Mutex
 	instances map[string]*runningInstance
@@ -536,6 +541,9 @@ func (e *Executor) start(req Request) Response {
 	for k, v := range opts {
 		extra[k] = v
 	}
+	if err := e.writeSecrets(req.InstanceID, req.Secrets, extra); err != nil {
+		return Response{OK: false, Error: err.Error()}
+	}
 
 	if entry.Runner == catalog.RunnerPodman {
 		return e.startPodman(req, entry, extra, ignored)
@@ -630,6 +638,7 @@ func (e *Executor) publishExit(instanceID string, exitCode int, stderrTail strin
 }
 
 func (e *Executor) stop(req Request) Response {
+	defer e.removeSecrets(req.InstanceID)
 	e.mu.Lock()
 	running, ok := e.instances[req.InstanceID]
 	if ok {

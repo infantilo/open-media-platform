@@ -8725,3 +8725,10 @@ Konfiguration: `OMP_FEDERATION_MEDIA_HOST`, `…_MEDIA_PORTS`, `…_MEDIA_NETS`,
 
 Abweichungen/offen: Empfang ist eine eigene Quelle „partner-…“, keine MCR-Leitungsart `partner`; **AP6 fehlt** — die
 Leitungs-Nodes müssen auf dem Orchestrator-Rechner (Leader) laufen, auf anderen Hosts fehlt die Passphrase-Datei.
+
+## Kapitel 171 — Föderation AP6: Passphrasen für Nodes auf anderen Hosts (30.12.2026)
+
+`jobwire/seal.go`, `orchestrator/internal/launcher/secrets.go`, `host-agent/internal/commands/secrets.go`. Nur Dateien aus den
+Geheimnis-Verzeichnissen des Orchestrators werden mitgegeben (Verknüpfungen aufgelöst); auf dem Bus nur Chiffrat; der
+Host-Agent nimmt nur `OMP_CONTRIB_PASSPHRASE_FILE` an. Gilt auch für MCR-Leitungen. Offen: Lauf mit zwei echten Hosts;
+Container-Runner (Podman) bindet die Datei nicht ein.
