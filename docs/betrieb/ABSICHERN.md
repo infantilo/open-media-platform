@@ -63,3 +63,24 @@ nur aus Buchstaben und Ziffern wählen, sonst muss es in der Adresse kodiert wer
 Passphrase in eine Datei mit Rechten 0600 schreiben und `OMP_BACKUP_PASSPHRASE_FILE=/pfad` setzen (besser als die Variable
 `OMP_BACKUP_PASSPHRASE`, die in Prozessansichten auftauchen kann). **Die Passphrase getrennt vom Rechner aufbewahren** —
 ohne sie ist das Schlüsselbündel nicht zu öffnen.
+
+## Partner-Zugang der Föderation (`OMP_FEDERATION_LISTEN`)
+
+Ohne diese Variable (und `OMP_MODULES_ENABLE=federation`) gibt es keinen Partner-Zugang. Er ist ein eigener Port ohne
+Oberfläche und ohne `/api/v1/`, nur TLS 1.3, und lässt ausschließlich die Zertifikate gekoppelter Partner zu.
+
+| Variable | Inhalt |
+|---|---|
+| `OMP_FEDERATION_LISTEN` | z. B. `:8443` |
+| `OMP_FEDERATION_URLS` | `https://…`-Adressen, unter denen Partner diese Anlage erreichen (Komma, höchstens 4) |
+| `OMP_FEDERATION_CERT_FILE`, `…_KEY_FILE` | Vorgabe `.run/federation/partner.crt`/`.key`, wird beim ersten Start erzeugt (2 Jahre, 0600) |
+| `OMP_FEDERATION_NEXT_CERT_FILE`, `…_NEXT_KEY_FILE` | neues Zertifikat während eines Wechsels |
+
+- **Cluster:** dieselben beiden Dateien auf alle Rechner kopieren; ein abweichendes Zertifikat startet den Zugang nicht. Der Port
+  ist nur auf dem Leader offen, deshalb alle Rechneradressen oder die gemeinsame Adresse nennen.
+- **Firewall:** nur die Netze der Partner zulassen; VPN empfohlen.
+- **Wechsel:** neue Dateien als `…_NEXT_…` eintragen, neu starten, warten, bis die Partner Kontakt hatten, dann als
+  Hauptdateien eintragen. Ist das alte Zertifikat schon abgelaufen, neu koppeln (vorher
+  `POST /api/v1/federation/identity/reset`).
+- **Koppeln:** Einladungscode (30 Minuten, einmal) erzeugen, beim Partner einlösen, Fingerabdrücke **telefonisch** vergleichen,
+  beide Seiten bestätigen. Erst dann ist die Kopplung aktiv. Trennen wirkt sofort, auch ohne Verbindung.

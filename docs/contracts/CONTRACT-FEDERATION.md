@@ -60,3 +60,16 @@ aufgesetzt wurde. Eine Kopie einer Anlage bekommt über `POST /api/v1/federation
 ## Einschalten
 
 Das Modul ist aus. `OMP_MODULES_ENABLE=federation` schaltet es ein.
+
+## Kopplung und Partner-Zugang
+
+TLS 1.3 in beide Richtungen mit Client-Zertifikat; geprüft wird nicht eine Zertifizierungsstelle, sondern der SHA-256 genau dieses
+Zertifikats und seine Gültigkeit. Zugang nur auf dem Leader; der Partner probiert die genannten Adressen der Reihe nach.
+
+| Aufruf | Zulassung | Inhalt |
+|---|---|---|
+| `POST /federation/v1/pair` | Einladungswert (einmalig, 30 min, gespeichert als Hash) | `{token, hello}` → `hello` |
+| `POST /federation/v1/hello` | Zertifikat eines Partners | `hello` ↔ `hello`, alle 10 s |
+
+`hello`: `siteId`, `name`, `contract`, `confirmed`, `urls`, `nextFingerprint`. Einladungscode: `omp-fed1.` + Base64 von
+`{u: Adressen, f: Fingerabdruck, t: Einladungswert}`. Aktiv ist eine Kopplung erst, wenn beide Seiten bestätigt haben.

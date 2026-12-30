@@ -8681,3 +8681,15 @@ Konzept: Variante B (Partner-Schnittstelle), eigene Standorte zuerst, Modul stan
 Verifikation: `go test ./internal/modules/federation` (Zustände, unbekannte Felder, kleinere Revision, Kennung mit Datenbank).
 **Offen:** AP1 (4 h zwischen zwei Anlagen) nicht durchgeführt — braucht zwei Installationen; damit ist auch die Drift am
 Leitungseingang unbelegt. Ein echter Leaderwechsel wurde nicht geprüft (Kennung liegt in der Datenbank). Keine Oberfläche (AP5).
+
+## Kapitel 166 — Föderation AP4: Kopplung und Partner-Port (30.12.2026)
+
+`internal/modules/federation/{cert,partners,peer}.go`, Routen `/api/v1/federation/{partners,invites}`; Betrieb:
+`docs/betrieb/ABSICHERN.md`.
+
+Abweichung vom Konzept: keine Weiterleitung von Nicht-Leadern. Der Partner-Port ist nur auf dem Leader offen; ein Partner kennt
+mehrere Adressen. Damit entfällt eine zweite, signierte Identitätsweitergabe im Cluster.
+
+Verifikation (`go test -race`, zwei Anlagen mit echten Ports): Kopplung, Einladung zweimal, einseitige Bestätigung, fremdes und
+abgelaufenes Zertifikat, falscher Pin, `/api/v1/` am Partner-Port, Widerruf, Zertifikatswechsel, abweichendes Rechnerzertifikat.
+**Offen:** Durchsicht durch eine zweite Person (Sicherheit), echter Leaderwechsel, zwei getrennte Rechner; Oberfläche folgt (AP5).

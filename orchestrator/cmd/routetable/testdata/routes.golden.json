@@ -1783,6 +1783,54 @@
     "domain": "core"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/federation/invites",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/federation/partners",
+    "auth": "feature:FeatView|FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/federation/partners",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/federation/partners/{id}",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/federation/partners/{id}/confirm",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/federation/partners/{id}/level",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/files/asset-states",
     "auth": "auth",
@@ -4954,6 +5002,22 @@
     "auth": "verb:Admin",
     "class": "leader",
     "stability": "stable",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/federation/v1/hello",
+    "auth": "none",
+    "class": "member",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/federation/v1/pair",
+    "auth": "none",
+    "class": "member",
+    "stability": "internal",
     "domain": "core"
   },
   {

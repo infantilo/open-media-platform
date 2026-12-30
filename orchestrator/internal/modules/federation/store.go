@@ -75,7 +75,7 @@ func (s *Store) Reset(ctx context.Context) (Identity, error) {
 	if _, err := s.Identity(ctx); err != nil {
 		return Identity{}, err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE federation_identity SET id=$1, epoch=$2`, newID(), newID()); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE federation_identity SET id=$1, epoch=$2, own_fp='', next_fp=''`, newID(), newID()); err != nil {
 		return Identity{}, err
 	}
 	return s.Identity(ctx)

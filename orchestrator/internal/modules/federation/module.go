@@ -1,10 +1,13 @@
 package federation
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 )
@@ -16,16 +19,52 @@ const (
 )
 
 // Module ist die Föderation zwischen eigenständigen Anlagen. Ohne `OMP_MODULES_ENABLE=federation` ist sie nicht vorhanden.
-type Module struct{}
+type Module struct {
+	mu   sync.Mutex
+	peer *Peering
+}
 
 func New() *Module { return &Module{} }
+
+// peering: nil ohne Partner-Port.
+func (m *Module) peering(ctx context.Context, d module.Deps) (*Peering, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cfg := ConfigFromEnv()
+	if m.peer != nil || cfg.Listen == "" || d.DB == nil {
+		return m.peer, nil
+	}
+	p, err := NewPeering(ctx, cfg, NewStore(d.DB))
+	if err != nil {
+		return nil, err
+	}
+	m.peer = p
+	return p, nil
+}
+
+// Start: Partner-Port und Kontakt, nur auf dem Leader.
+func (m *Module) Start(ctx context.Context, d module.Deps) error {
+	p, err := m.peering(ctx, d)
+	if err != nil {
+		slog.Error("federation: Partner-Zugang nicht gestartet", "error", err)
+	}
+	if p == nil {
+		<-ctx.Done()
+		return nil
+	}
+	if err := p.Run(ctx); err != nil {
+		slog.Error("federation: Partner-Zugang", "error", err)
+		<-ctx.Done()
+	}
+	return nil
+}
 
 func (*Module) Name() string { return "federation" }
 
 func (*Module) DefaultOff() bool { return true }
 
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}}
+	return []module.Migration{{Version: 1, Name: "federation_identity", SQL: schemaV1}, {Version: 2, Name: "federation_pairing", SQL: schemaV2}}
 }
 
 func (*Module) Features() []module.FeatureDef {
@@ -39,17 +78,24 @@ func (*Module) Features() []module.FeatureDef {
 	}
 }
 
-func (*Module) Mount(r module.Routes, d module.Deps) error {
-	a := &api{st: NewStore(d.DB), audit: d.Audit}
+func (m *Module) Mount(r module.Routes, d module.Deps) error {
+	a := &api{st: NewStore(d.DB), audit: d.Audit, peering: func(ctx context.Context) (*Peering, error) { return m.peering(ctx, d) }}
 	r.Handle("GET /api/v1/federation/identity", module.Feature(FeatView, FeatAdmin), a.identity)
 	r.Handle("PUT /api/v1/federation/identity", module.Feature(FeatAdmin), a.setIdentity)
 	r.Handle("POST /api/v1/federation/identity/reset", module.Feature(FeatAdmin), a.reset)
+	r.Handle("GET /api/v1/federation/partners", module.Feature(FeatView, FeatAdmin), a.partners)
+	r.Handle("POST /api/v1/federation/invites", module.Feature(FeatAdmin), a.invite)
+	r.Handle("POST /api/v1/federation/partners", module.Feature(FeatAdmin), a.accept)
+	r.Handle("POST /api/v1/federation/partners/{id}/confirm", module.Feature(FeatAdmin), a.confirm)
+	r.Handle("PUT /api/v1/federation/partners/{id}/level", module.Feature(FeatAdmin), a.level)
+	r.Handle("DELETE /api/v1/federation/partners/{id}", module.Feature(FeatAdmin), a.revoke)
 	return nil
 }
 
 type api struct {
-	st    *Store
-	audit module.DomainAudit
+	st      *Store
+	audit   module.DomainAudit
+	peering func(context.Context) (*Peering, error)
 }
 
 func reply(w http.ResponseWriter, code int, v any) {
@@ -59,8 +105,17 @@ func reply(w http.ResponseWriter, code int, v any) {
 }
 
 func fail(w http.ResponseWriter, err error) {
-	if errors.Is(err, ErrInput) {
-		reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	code := 0
+	switch {
+	case errors.Is(err, ErrInput):
+		code = http.StatusBadRequest
+	case errors.Is(err, ErrNotFound):
+		code = http.StatusNotFound
+	case errors.Is(err, ErrExists), errors.Is(err, ErrDisabled):
+		code = http.StatusConflict
+	}
+	if code != 0 {
+		reply(w, code, map[string]string{"error": err.Error()})
 		return
 	}
 	slog.Error("federation: interner Fehler", "error", err)
@@ -109,6 +164,121 @@ func (a *api) reset(w http.ResponseWriter, r *http.Request) {
 	}
 	a.log(r, i.ID, "identity.reset", nil)
 	reply(w, http.StatusOK, i)
+}
+
+// ErrDisabled: ohne Partner-Port gibt es keine Kopplung.
+var ErrDisabled = errors.New("federation: Partner-Port ist aus (OMP_FEDERATION_LISTEN)")
+
+func (a *api) peer(w http.ResponseWriter, r *http.Request) *Peering {
+	p, err := a.peering(r.Context())
+	if err != nil {
+		slog.Error("federation: Partner-Zugang", "error", err)
+		err = fmt.Errorf("%w: %s", ErrDisabled, err)
+	} else if p == nil {
+		err = ErrDisabled
+	}
+	if err != nil {
+		fail(w, err)
+		return nil
+	}
+	return p
+}
+
+func body(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(v); err != nil {
+		fail(w, errors.Join(ErrInput, err))
+		return false
+	}
+	return true
+}
+
+// partners liefert Liste und eigenen Fingerabdruck (zum Vergleich am Telefon).
+func (a *api) partners(w http.ResponseWriter, r *http.Request) {
+	list, err := a.st.Partners(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := map[string]any{"partners": list, "listening": false}
+	if p, err := a.peering(r.Context()); err != nil {
+		out["error"] = err.Error()
+	} else if p != nil {
+		out["listening"], out["fingerprint"] = true, p.fp
+	}
+	reply(w, http.StatusOK, out)
+}
+
+func (a *api) invite(w http.ResponseWriter, r *http.Request) {
+	p := a.peer(w, r)
+	if p == nil {
+		return
+	}
+	code, expires, err := p.Invite(r.Context(), module.Actor(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	a.log(r, "invite", "invite.create", nil)
+	reply(w, http.StatusOK, map[string]any{"code": code, "expiresAt": expires.UTC(), "fingerprint": p.fp})
+}
+
+func (a *api) accept(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	p := a.peer(w, r)
+	if p == nil || !body(w, r, &in) {
+		return
+	}
+	pa, err := p.Accept(r.Context(), in.Code)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	a.log(r, pa.ID, "partner.pair", map[string]any{"name": pa.Name, "fingerprint": pa.Fingerprint})
+	reply(w, http.StatusCreated, pa)
+}
+
+func (a *api) confirm(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Fingerprint string `json:"fingerprint"`
+	}
+	if !body(w, r, &in) {
+		return
+	}
+	id := r.PathValue("id")
+	if err := a.st.Confirm(r.Context(), id, in.Fingerprint); err != nil {
+		fail(w, err)
+		return
+	}
+	a.log(r, id, "partner.confirm", map[string]any{"fingerprint": in.Fingerprint})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) level(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Level string `json:"level"`
+	}
+	if !body(w, r, &in) {
+		return
+	}
+	id := r.PathValue("id")
+	if err := a.st.SetLevel(r.Context(), id, in.Level); err != nil {
+		fail(w, err)
+		return
+	}
+	a.log(r, id, "partner.level", map[string]any{"level": in.Level})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) revoke(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := a.st.Revoke(r.Context(), id); err != nil {
+		fail(w, err)
+		return
+	}
+	a.log(r, id, "partner.revoke", nil)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *api) log(r *http.Request, id, action string, details map[string]any) {

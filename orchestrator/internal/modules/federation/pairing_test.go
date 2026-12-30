@@ -1,0 +1,188 @@
+package federation
+
+import (
+	"context"
+	"database/sql"
+	"net"
+	"net/http"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/dbtest"
+)
+
+type site struct {
+	p   *Peering
+	url string
+}
+
+// newSite baut eine Anlage mit eigenem Datenbankschema und echtem Partner-Port.
+func newSite(t *testing.T, db *sql.DB, dir string) site {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := db.Exec(schemaV1 + schemaV2); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "https://" + ln.Addr().String()
+	p, err := NewPeering(ctx, Config{Listen: "x", URLs: []string{url}, CertFile: filepath.Join(dir, "c"), KeyFile: filepath.Join(dir, "k")}, NewStore(db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := p.Server()
+	go func() { _ = srv.ServeTLS(ln, "", "") }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return site{p: p, url: url}
+}
+
+// schemaDB legt je Anlage ein eigenes Schema in der Testdatenbank an.
+func schemaDB(t *testing.T, name string) *sql.DB {
+	t.Helper()
+	db := dbtest.Open(t)
+	db.SetMaxOpenConns(1) // search_path gilt je Sitzung
+	if _, err := db.Exec(`DROP SCHEMA IF EXISTS ` + name + ` CASCADE; CREATE SCHEMA ` + name + `; SET search_path TO ` + name); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func TestPairingAndRejection(t *testing.T) {
+	ctx := context.Background()
+	a := newSite(t, schemaDB(t, "site_a"), t.TempDir())
+	b := newSite(t, schemaDB(t, "site_b"), t.TempDir())
+
+	code, _, err := a.p.Invite(ctx, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.p.Accept(ctx, code); err == nil {
+		t.Fatal("Einladung ließ sich zweimal einlösen")
+	}
+	list, _ := a.p.st.Partners(ctx)
+	if len(list) != 1 || list[0].Fingerprint != b.p.fp || onB.Fingerprint != a.p.fp || list[0].Active() {
+		t.Fatalf("nach der Kopplung: %+v %+v", list, onB)
+	}
+	onA := list[0]
+	if err := a.p.st.Confirm(ctx, onA.ID, a.p.fp); err == nil {
+		t.Fatal("falscher Fingerabdruck bestätigt")
+	}
+	if err := a.p.st.Confirm(ctx, onA.ID, b.p.fp); err != nil {
+		t.Fatal(err)
+	}
+	b.p.Contact(ctx)
+	if got, _ := b.p.st.Partner(ctx, onB.ID); got.Active() || !got.RemoteConfirmed {
+		t.Fatalf("einseitig bestätigt darf nicht aktiv sein: %+v", got)
+	}
+	if err := b.p.st.Confirm(ctx, onB.ID, a.p.fp); err != nil {
+		t.Fatal(err)
+	}
+	b.p.Contact(ctx) // nur B erreicht A: das genügt
+	gotA, _ := a.p.st.Partner(ctx, onA.ID)
+	gotB, _ := b.p.st.Partner(ctx, onB.ID)
+	if !gotA.Active() || !gotB.Active() || gotB.LastContact == nil {
+		t.Fatalf("beide aktiv erwartet: %+v %+v", gotA, gotB)
+	}
+
+	// Fremdes Zertifikat, /api/v1/ und abgelaufenes Zertifikat.
+	other, _, err := LoadOrCreateCert(filepath.Join(t.TempDir(), "c"), filepath.Join(t.TempDir(), "k"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(tc *http.Client, path string) int {
+		res, err := tc.Post(a.url+path, "application/json", http.NoBody)
+		if err != nil {
+			return 0
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	stranger := &http.Client{Transport: &http.Transport{TLSClientConfig: clientTLS(other, a.p.fp)}, Timeout: 5 * time.Second}
+	if got := do(stranger, "/federation/v1/hello"); got != http.StatusForbidden {
+		t.Errorf("fremdes Zertifikat: %d", got)
+	}
+	partner := &http.Client{Transport: &http.Transport{TLSClientConfig: clientTLS(b.p.cert, a.p.fp)}, Timeout: 5 * time.Second}
+	for _, path := range []string{"/api/v1/federation/partners", "/api/v1/auth/login", "/"} {
+		if got := do(partner, path); got != http.StatusNotFound {
+			t.Errorf("%s am Partner-Port: %d", path, got)
+		}
+	}
+	a.p.now = func() time.Time { return time.Now().AddDate(3, 0, 0) }
+	if _, err := b.p.post(ctx, []string{a.url}, []string{a.p.fp}, "/federation/v1/hello", Hello{}, &Hello{}); err == nil {
+		t.Error("abgelaufenes Zertifikat angenommen")
+	}
+	a.p.now = time.Now
+	// Falscher Pin auf der rufenden Seite: keine Verbindung.
+	if _, err := b.p.post(ctx, []string{a.url}, []string{b.p.fp}, "/federation/v1/hello", Hello{}, &Hello{}); err == nil {
+		t.Error("anderes Zertifikat der Gegenstelle angenommen")
+	}
+
+	// Widerruf wirkt sofort und ohne Zutun der Gegenseite.
+	if err := a.p.st.Revoke(ctx, onA.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := do(partner, "/federation/v1/hello"); got != http.StatusForbidden {
+		t.Errorf("widerrufener Partner: %d", got)
+	}
+	b.p.Contact(ctx)
+	if got, _ := b.p.st.Partner(ctx, onB.ID); got.LastError == "" {
+		t.Error("Fehler nicht vermerkt")
+	}
+}
+
+func TestCertificateRotationAndForeignNodeCert(t *testing.T) {
+	ctx := context.Background()
+	db := schemaDB(t, "site_rot_a")
+	dirA := t.TempDir()
+	a := newSite(t, db, dirA)
+	b := newSite(t, schemaDB(t, "site_rot_b"), t.TempDir())
+	code, _, _ := a.p.Invite(ctx, "admin")
+	onB, err := b.p.Accept(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onA := func() Partner { l, _ := a.p.st.Partners(ctx); return l[0] }
+	_ = a.p.st.Confirm(ctx, onA().ID, b.p.fp)
+	_ = b.p.st.Confirm(ctx, onB.ID, a.p.fp)
+
+	// A kündigt ein neues Zertifikat an; B merkt es sich.
+	nc, nk := filepath.Join(dirA, "nc"), filepath.Join(dirA, "nk")
+	if err := createCert(nc, nk, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	cfg := a.p.cfg
+	cfg.NextCertFile, cfg.NextKeyFile = nc, nk
+	announcing, err := NewPeering(ctx, cfg, a.p.st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	announcing.Contact(ctx)
+	// A ruft B nur, wenn B Adressen nennt.
+	got, _ := b.p.st.Partner(ctx, onB.ID)
+	if got.NextFingerprint != announcing.next || got.Fingerprint != a.p.fp {
+		t.Fatalf("Ankündigung fehlt: %+v", got)
+	}
+	// Danach tauscht A die Dateien.
+	cfg = a.p.cfg
+	cfg.CertFile, cfg.KeyFile = nc, nk
+	rotated, err := NewPeering(ctx, cfg, a.p.st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated.Contact(ctx)
+	if got, _ = b.p.st.Partner(ctx, onB.ID); got.Fingerprint != rotated.fp || got.NextFingerprint != "" || !got.Active() {
+		t.Fatalf("nach dem Wechsel: %+v", got)
+	}
+	// Ein Rechner mit eigenem Zertifikat startet den Zugang nicht.
+	cfg.CertFile, cfg.KeyFile = filepath.Join(t.TempDir(), "c"), filepath.Join(t.TempDir(), "k")
+	if _, err := NewPeering(ctx, cfg, a.p.st); err == nil {
+		t.Fatal("fremdes Zertifikat eines Cluster-Rechners angenommen")
+	}
+}

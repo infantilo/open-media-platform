@@ -12,3 +12,33 @@ CREATE TABLE IF NOT EXISTS federation_identity (
 	db_system TEXT NOT NULL DEFAULT ''
 );
 `
+
+// schemaV2: Kopplung. Geheimnisse stehen nicht in der Datenbank: von Einladungen nur der Hash, vom eigenen Zertifikat nur der
+// Fingerabdruck.
+const schemaV2 = `
+ALTER TABLE federation_identity ADD COLUMN IF NOT EXISTS own_fp TEXT NOT NULL DEFAULT '';
+ALTER TABLE federation_identity ADD COLUMN IF NOT EXISTS next_fp TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS federation_invites (
+	token_hash TEXT PRIMARY KEY,
+	expires_at TIMESTAMPTZ NOT NULL,
+	used_at    TIMESTAMPTZ,
+	created_by TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS federation_partners (
+	id               TEXT PRIMARY KEY,
+	site_id          TEXT NOT NULL,
+	name             TEXT NOT NULL DEFAULT '',
+	fingerprint      TEXT NOT NULL,
+	next_fingerprint TEXT NOT NULL DEFAULT '',
+	urls             JSONB NOT NULL DEFAULT '[]',
+	level            TEXT NOT NULL DEFAULT 'read',
+	local_confirmed  BOOLEAN NOT NULL DEFAULT FALSE,
+	remote_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+	revoked_at       TIMESTAMPTZ,
+	last_contact     TIMESTAMPTZ,
+	last_error       TEXT NOT NULL DEFAULT '',
+	created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS federation_partners_site ON federation_partners (site_id) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS federation_partners_fp ON federation_partners (fingerprint) WHERE revoked_at IS NULL;
+`
