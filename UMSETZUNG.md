@@ -8668,3 +8668,16 @@ Verifikation: `deno check`, `deno test` (67), `go test` (mcr, routetable). **Off
 
 Verifikation: `go test -race ./internal/modules/mcr`, `deno check`, `deno test`. **Offen:** `mcr-view.ts` nicht aufgeteilt (P4),
 keine Sammelabfrage im Node-SDK, neue Handbuchbilder (O8).
+
+## Kapitel 165 — Föderation AP2: Kennung der Anlage und Vertrag (30.12.2026)
+
+Konzept: Variante B (Partner-Schnittstelle), eigene Standorte zuerst, Modul standardmäßig aus.
+
+- Vertrag: `docs/contracts/CONTRACT-FEDERATION.md` 1.0.
+- Modul `internal/modules/federation`: dauerhafte Kennung (`GET/PUT /federation/identity`, `POST …/reset`), Dokument mit Erhalt
+  unbekannter Felder, Zustandsberechnung und Prüfung eingehender Stände als reine Funktionen (Klon, Wiederherstellung).
+- Einschalten: `OMP_MODULES_ENABLE=federation`.
+
+Verifikation: `go test ./internal/modules/federation` (Zustände, unbekannte Felder, kleinere Revision, Kennung mit Datenbank).
+**Offen:** AP1 (4 h zwischen zwei Anlagen) nicht durchgeführt — braucht zwei Installationen; damit ist auch die Drift am
+Leitungseingang unbelegt. Ein echter Leaderwechsel wurde nicht geprüft (Kennung liegt in der Datenbank). Keine Oberfläche (AP5).

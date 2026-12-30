@@ -43,6 +43,7 @@ import (
 	audiorulesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/audiorules"
 	cleanupmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/cleanup"
 	extsvcmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
+	federationmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/federation"
 	filesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/files"
 	ingestmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	jobsmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/jobs"
@@ -221,6 +222,10 @@ func (a *app) startBase() {
 	}
 	registerModules(modules, playoutSvc, audioRulesSvc, reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, mcrMod)
 	if err := modules.Register(cleanupMod); err != nil {
+		slog.Error("register module", "error", err)
+		os.Exit(1)
+	}
+	if err := modules.Register(federationmod.New()); err != nil {
 		slog.Error("register module", "error", err)
 		os.Exit(1)
 	}

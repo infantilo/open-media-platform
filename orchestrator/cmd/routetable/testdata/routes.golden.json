@@ -1760,6 +1760,30 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/federation/identity",
+    "auth": "feature:FeatView|FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/federation/identity",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/federation/identity/reset",
+    "auth": "feature:FeatAdmin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/files/asset-states",
     "auth": "auth",
     "class": "leader",
