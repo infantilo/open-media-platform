@@ -41,6 +41,8 @@ type tool struct {
 	required   []string
 	readOnly   bool
 	run        func(ctx context.Context, c *config, a args) (any, error)
+	// own: die Antwort besteht nur aus Texten der Plattform (Schema, Vorlagen, Prüfbefunde) und wird nicht als fremd markiert.
+	own bool
 }
 
 func strProp(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
@@ -270,12 +272,12 @@ func tools() []tool {
 				}
 				return filterNodeTypes(v, a.str("query"), a.str("provides")), nil
 			}},
-		{name: "omp_get_schema", desc: "JSON-Schema, Regeln und Beispiel für das, was vorgeschlagen werden kann (kind: workflow, process oder step:<Typ>).", readOnly: true,
+		{name: "omp_get_schema", own: true, desc: "JSON-Schema, Regeln und Beispiel für das, was vorgeschlagen werden kann (kind: workflow, process oder step:<Typ>).", readOnly: true,
 			props: map[string]any{"kind": strProp("workflow | process | step:<type>")}, required: []string{"kind"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return get(ctx, c, "/api/v1/schemas/"+url.PathEscape(a.str("kind")), nil)
 			}},
-		{name: "omp_list_templates", desc: "Listet die mitgelieferten Workflow-Vorlagen (id, Name, Beschreibung). Gute Ausgangspunkte für Entwürfe.", readOnly: true,
+		{name: "omp_list_templates", own: true, desc: "Listet die mitgelieferten Workflow-Vorlagen (id, Name, Beschreibung). Gute Ausgangspunkte für Entwürfe.", readOnly: true,
 			props: map[string]any{},
 			run: func(ctx context.Context, c *config, _ args) (any, error) {
 				v, err := get(ctx, c, "/api/v1/workflows/templates", nil)
@@ -284,7 +286,7 @@ func tools() []tool {
 				}
 				return templates(v, "")
 			}},
-		{name: "omp_get_template", desc: "Liefert eine Vorlage samt Definition. Vorlagen sind nicht direkt startfähig: Quellen und Ziele richtet ein Mensch danach ein.", readOnly: true,
+		{name: "omp_get_template", own: true, desc: "Liefert eine Vorlage samt Definition. Vorlagen sind nicht direkt startfähig: Quellen und Ziele richtet ein Mensch danach ein.", readOnly: true,
 			props: map[string]any{"id": strProp("ID der Vorlage")}, required: []string{"id"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				v, err := get(ctx, c, "/api/v1/workflows/templates", nil)
@@ -295,29 +297,29 @@ func tools() []tool {
 			}},
 
 		// Stufe 2: Vorschläge. Sie ändern nichts; ein Mensch prüft und speichert in OMP.
-		{name: "omp_propose_workflow", desc: "Legt einen Workflow-Entwurf als Vorschlag ab. Ändert nichts: ein Mensch prüft und speichert ihn in OMP.",
+		{name: "omp_propose_workflow", own: true, desc: "Legt einen Workflow-Entwurf als Vorschlag ab. Ändert nichts: ein Mensch prüft und speichert ihn in OMP.",
 			props: map[string]any{"name": strProp("Name des Vorschlags"), "definition": map[string]any{"type": "object", "description": "Workflow-Definition (roles, connections, settings)"}, "rationale": strProp("Begründung für den Menschen (höchstens 1000 Zeichen)"), "replaces": strProp("ID eines eigenen offenen Vorschlags, den dieser ablöst")}, required: []string{"name", "definition"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals", nil, map[string]any{"kind": "workflow", "name": a.str("name"), "rationale": a.str("rationale"), "replaces": a.str("replaces"), "content": map[string]any{"name": a.str("name"), "definition": a["definition"]}})
 			}},
-		{name: "omp_validate_workflow", desc: "Prüft einen Workflow-Entwurf, ohne etwas abzulegen. Liefert valid und alle Befunde mit Fundstelle (path), Kennung und erlaubten Werten.", readOnly: true,
+		{name: "omp_validate_workflow", own: true, desc: "Prüft einen Workflow-Entwurf, ohne etwas abzulegen. Liefert valid und alle Befunde mit Fundstelle (path), Kennung und erlaubten Werten.", readOnly: true,
 			props: map[string]any{"definition": map[string]any{"type": "object", "description": "Workflow-Definition (roles, connections, settings)"}}, required: []string{"definition"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals/validate", nil, map[string]any{"kind": "workflow", "name": "check", "content": map[string]any{"name": "check", "definition": a["definition"]}})
 			}},
-		{name: "omp_validate_process", desc: "Prüft einen Prozess-Entwurf (Schema: omp_get_schema kind process), ohne etwas abzulegen.", readOnly: true,
+		{name: "omp_validate_process", own: true, desc: "Prüft einen Prozess-Entwurf (Schema: omp_get_schema kind process), ohne etwas abzulegen.", readOnly: true,
 			props: map[string]any{"definition": map[string]any{"type": "object", "description": "Prozess-Definition (startStepId, steps)"}}, required: []string{"definition"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals/validate", nil, map[string]any{"kind": "process", "name": "check", "content": map[string]any{"name": "check", "definition": a["definition"]}})
 			}},
-		{name: "omp_propose_process", desc: "Legt einen Prozess-Entwurf als Vorschlag ab. Ändert nichts: ein Mensch prüft und übernimmt ihn als Entwurf; veröffentlicht und gestartet wird er nur von Hand.",
+		{name: "omp_propose_process", own: true, desc: "Legt einen Prozess-Entwurf als Vorschlag ab. Ändert nichts: ein Mensch prüft und übernimmt ihn als Entwurf; veröffentlicht und gestartet wird er nur von Hand.",
 			props: map[string]any{"name": strProp("Name des Prozesses"), "description": strProp("Kurzbeschreibung"), "rationale": strProp("Begründung für den Menschen (höchstens 1000 Zeichen)"), "replaces": strProp("ID eines eigenen offenen Vorschlags, den dieser ablöst"),
 				"definition": map[string]any{"type": "object", "description": "Prozess-Definition (startStepId, steps)"}}, required: []string{"name", "definition"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals", nil, map[string]any{"kind": "process", "name": a.str("name"), "rationale": a.str("rationale"), "replaces": a.str("replaces"),
 					"content": map[string]any{"name": a.str("name"), "description": a.str("description"), "definition": a["definition"]}})
 			}},
-		{name: "omp_propose_playlist_append", desc: "Schlägt vor, Einträge an die Playlist einer Playout-Automation anzuhängen. Ändert nichts: ein Mensch übernimmt sie in OMP.",
+		{name: "omp_propose_playlist_append", own: true, desc: "Schlägt vor, Einträge an die Playlist einer Playout-Automation anzuhängen. Ändert nichts: ein Mensch übernimmt sie in OMP.",
 			props: map[string]any{"nodeId": strProp("ID des Automation-Nodes"), "name": strProp("Name des Vorschlags"), "items": map[string]any{"type": "array", "items": map[string]any{"type": "object"},
 				"description": "Einträge: {assetId, label?, durationMs, somMs?, eomMs?} oder {kind:\"hold\", label}"}},
 			required: []string{"nodeId", "items"},
@@ -365,7 +367,7 @@ func register(s *mcp.Server, c *config) {
 		if len(tl.required) > 0 {
 			schema["required"] = tl.required
 		}
-		run := tl.run
+		run, own := tl.run, tl.own
 		s.AddTool(&mcp.Tool{
 			Name: tl.name, Description: tl.desc + " " + notice, InputSchema: schema, OutputSchema: map[string]any{"type": "object"},
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: tl.readOnly, DestructiveHint: &f, OpenWorldHint: &t},
@@ -380,9 +382,13 @@ func register(s *mcp.Server, c *config) {
 			if err != nil {
 				return failed(err.Error()), nil
 			}
-			out, ok := mark(v, false).(map[string]any)
+			marked := mark
+			if own {
+				marked = func(v any, _ bool) any { return ownText(v) }
+			}
+			out, ok := marked(v, false).(map[string]any)
 			if !ok {
-				out = map[string]any{"result": mark(v, false)}
+				out = map[string]any{"result": marked(v, false)}
 			}
 			out["notice"] = notice
 			b, err := json.Marshal(out)

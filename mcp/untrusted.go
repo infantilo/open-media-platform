@@ -80,3 +80,24 @@ func page(v any, limit, cursor int) map[string]any {
 	}
 	return out
 }
+
+// ownText bereinigt nur Steuerzeichen: für Antworten, die ausschließlich Texte der Plattform enthalten.
+func ownText(v any) any {
+	switch x := v.(type) {
+	case string:
+		return clean(x)
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = ownText(e)
+		}
+		return out
+	case map[string]any:
+		out := map[string]any{}
+		for k, e := range x {
+			out[clean(k)] = ownText(e)
+		}
+		return out
+	}
+	return v
+}
