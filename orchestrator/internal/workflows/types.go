@@ -387,6 +387,9 @@ type Schedule struct {
 	// zuletzt per GET gelesenen Wert unverändert zurückschicken, sonst
 	// kann ein bereits gefeuertes "once"-Schedule erneut feuern.
 	LastFiredAt *time.Time `json:"lastFiredAt,omitempty"`
+	// CostCenterID (nur am Start-Eintrag): Kostenstelle/Produktionsnummer, auf die der so gestartete Lauf gebucht wird;
+	// leer = Zuordnung des Workflows (Abrechnung).
+	CostCenterID string `json:"costCenterId,omitempty"`
 }
 
 // Definition ist der vom Nutzer festgelegte, unveränderliche Teil eines
@@ -571,14 +574,16 @@ type ExportedBinding struct {
 // Workflow ist der Body von GET /api/v1/workflows (Liste/Einzelabruf)
 // bzw. das Ergebnis von POST /api/v1/workflows.
 type Workflow struct {
-	ID         string                 `json:"id"`
-	Name       string                 `json:"name"`
-	Definition Definition             `json:"definition"`
-	Status     string                 `json:"status"`
-	Error      string                 `json:"error,omitempty"`
-	Runtime    map[string]RoleRuntime `json:"runtime,omitempty"`
-	CreatedAt  time.Time              `json:"createdAt"`
-	UpdatedAt  time.Time              `json:"updatedAt"`
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Definition Definition `json:"definition"`
+	Status     string     `json:"status"`
+	Error      string     `json:"error,omitempty"`
+	// RunCostCenterID: Kostenstelle des laufenden Laufs aus dem Zeitplan, der ihn gestartet hat (leer = keine eigene).
+	RunCostCenterID string                 `json:"runCostCenterId,omitempty"`
+	Runtime         map[string]RoleRuntime `json:"runtime,omitempty"`
+	CreatedAt       time.Time              `json:"createdAt"`
+	UpdatedAt       time.Time              `json:"updatedAt"`
 	// OwnerOrgID (Kapitel 21 B14, Nachtrag 283) — s.
 	// process.ProcessDefinition.OwnerOrgID für die volle Doku desselben
 	// Musters. Bewusst Teil des JSON-Blobs UND einer echten Spalte

@@ -18,6 +18,8 @@ export interface Schedule {
   timeOfDay?: string;
   weekday?: number;
   lastFiredAt?: string;
+  /** Kostenstelle des Laufs (nur am Start-Eintrag); fehlt = Zuordnung des Workflows. */
+  costCenterId?: string;
 }
 
 export const DAY_MINUTES = 1440;

@@ -1914,6 +1914,9 @@
       "type": "string"
      },
      "at": {},
+     "costCenterId": {
+      "type": "string"
+     },
      "id": {
       "type": "string"
      },
@@ -2005,6 +2008,9 @@
       "type": "string"
      },
      "ownerOrgId": {
+      "type": "string"
+     },
+     "runCostCenterId": {
       "type": "string"
      },
      "runtime": {

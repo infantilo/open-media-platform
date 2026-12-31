@@ -8917,3 +8917,17 @@ Stack mit Testquelle → `omp-contribution-out` → SRT-Rückholleitung: Alarm �
 Senden, „läuft nicht“ plus „Signalverlust“ nach Stoppen des Senders, im Browser geprüft.
 Offen: Nur `omp-contribution-out` liefert Sendewerte (andere Sende-Nodes: nur läuft/läuft nicht); keine echte
 Gegenstelle; der Normalizer behält nach einem Neuaufbau seiner Quelle die alte Fehlermeldung stehen.
+
+## Kapitel 194 — Abrechnung: Kostenstellen, Verbrauchsbuch, Umlage (31.12.2026)
+
+Modul `billing` (standardmäßig an): Nummern, Zuordnungen, eigene Stundensätze, Tarife, Allgemeinkosten (auch umgelegt)
+und ein minütlich auf dem Leader geschriebenes Verbrauchsbuch je Stunde/Verursacher/Nummer (`billing_usage`). Energie
+wie die Workflow-Anzeige (Rechnerleistung nach CPU-Anteil, Rest = Leerlauf; ohne Messung Schätzung). Zeitplan-Einträge
+tragen `costCenterId`, der Lauf `runCostCenterId`; solche Zeilen werden beim rückwirkenden Umbuchen nicht verschoben.
+Beträge entstehen erst in der Auswertung. API `/api/v1/billing/*`; Nummern lesen alle Angemeldeten, sonst Administration.
+
+Verifikation: `TestAccountSplitsPowerAndKeepsIdle`, `TestOccurrences`, `TestRecordAssignAndReport`,
+`TestSpreadKeepsTheTotal`, UI-Logiktests; am laufenden Stack ein geplanter Lauf (auf die Zeitplan-Nummer gebucht),
+Umlage 90 € nach Laufzeit, alle Seiten und das Scheduler-Feld im Browser.
+Offen: keine Zahl mit echtem RAPL-Rechner geprüft; MCR-Events und entfernte Hosts nicht am Stack erfasst; keine Nummer
+beim Start von Hand oder im Prozess-Zeitplan (nur über die Zuordnung); Jobs, Speicher und Netz nicht erfasst.

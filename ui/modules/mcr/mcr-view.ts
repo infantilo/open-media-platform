@@ -924,6 +924,10 @@ class McrView extends HTMLElement {
     const start = dateTime(toLocalValue(nextFullHour()));
     const dir = h("select", {}) as HTMLSelectElement;
     dir.append(h("option", { value: "incoming" }, t("mcr.dir.incoming")), h("option", { value: "distribution" }, t("mcr.dir.distribution")));
+    // Kostenstelle: Zuordnen darf nur die Administration (Abrechnung); ohne Modul bleibt das Feld weg.
+    const ccs: Obj[] = this.#isAdmin ? await apiFetch("/api/v1/billing/cost-centers").then(async (r) => (r.ok ? (((await r.json()) as Obj).costCenters ?? []).filter((c: Obj) => c.active) : [])).catch(() => []) : [];
+    const cc = h("select", {}) as HTMLSelectElement;
+    cc.append(h("option", { value: "" }, t("mcr.cc.none")), ...ccs.map((c) => h("option", { value: c.id }, `${c.number} · ${c.name}`)));
     // Ein Sendeweg läuft dauerhaft: kein Beginn vorbelegen.
     dir.addEventListener("change", () => (start.value = dir.value === "distribution" ? "" : toLocalValue(nextFullHour())));
     const end = dateTime("");
@@ -934,7 +938,7 @@ class McrView extends HTMLElement {
       { label: t("mcr.time.tomorrow"), at: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(12, 0, 0, 0); return d; } },
     ]);
     const endQuick = quickTimes(end, [1, 2, 3].map((hh) => ({ label: t("mcr.time.afterStart", { h: hh }), at: () => new Date((Date.parse(start.value) || Date.now()) + hh * 3600000) })));
-    const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), field(t("mcr.dir.label"), dir, t("mcr.dir.hint")), field(t("mcr.event.template"), tpl, t("mcr.event.templateHint")),
+    const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), field(t("mcr.dir.label"), dir, t("mcr.dir.hint")), field(t("mcr.event.template"), tpl, t("mcr.event.templateHint")), ...(ccs.length ? [field(t("mcr.cc.label"), cc)] : []),
       h("div", { class: "mcr-form-grid" }, h("div", {}, field(t("mcr.event.start"), start), startQuick), h("div", {}, field(t("mcr.event.end"), end, t("mcr.event.endHint")), endQuick)));
     const made = await modal<Obj>(t("mcr.event.new"), body, {
       save: t("mcr.event.create"),
@@ -942,6 +946,10 @@ class McrView extends HTMLElement {
         if (!name.value.trim()) throw new Error(t("mcr.err.line.name"));
         const r = await api("POST", "/events", { name: name.value.trim(), direction: dir.value, templateId: tpl.value, plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined });
         if (!r.ok) throw new Error(errText(r.data));
+        if (cc.value) {
+          const a = await apiFetch("/api/v1/billing/assignments", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "event", id: (r.data as Obj).id, costCenterId: cc.value }) });
+          if (!a.ok) fail(t("mcr.cc.failed"));
+        }
         return r.data;
       },
     });

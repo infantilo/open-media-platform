@@ -53,6 +53,18 @@ func WithTrigger(ctx context.Context, source string) context.Context {
 	return context.WithValue(ctx, triggerKey{}, source)
 }
 
+type costCenterKey struct{}
+
+// WithCostCenter gibt einem Start die Kostenstelle seines Zeitplan-Eintrags mit.
+func WithCostCenter(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, costCenterKey{}, id)
+}
+
+func costCenterOf(ctx context.Context) string {
+	v, _ := ctx.Value(costCenterKey{}).(string)
+	return v
+}
+
 func triggerOf(ctx context.Context) string {
 	if v, ok := ctx.Value(triggerKey{}).(string); ok && v != "" {
 		return v

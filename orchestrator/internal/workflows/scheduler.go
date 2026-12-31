@@ -112,6 +112,7 @@ func (s *Scheduler) tick() {
 // lassen"-Linie für zeitweise nicht erreichbare Zeitpunkte.
 func (s *Scheduler) tickWorkflow(wf Workflow, now time.Time) {
 	var due []ScheduleAction
+	costCenter := "" // des Start-Eintrags, der jetzt fällig ist
 	wf.Definition.Schedules = slices.Clone(wf.Definition.Schedules) // die Liste stammt aus dem gemeinsamen Cache
 	for i := range wf.Definition.Schedules {
 		sched := &wf.Definition.Schedules[i]
@@ -137,6 +138,9 @@ func (s *Scheduler) tickWorkflow(wf Workflow, now time.Time) {
 		firedAt := occ
 		sched.LastFiredAt = &firedAt
 		due = append(due, sched.Action)
+		if sched.Action == ScheduleActionStart {
+			costCenter = sched.CostCenterID
+		}
 	}
 	if len(due) == 0 {
 		return
@@ -147,12 +151,12 @@ func (s *Scheduler) tickWorkflow(wf Workflow, now time.Time) {
 		return
 	}
 	for _, action := range due {
-		s.fire(wf.ID, wf.Name, action)
+		s.fire(wf.ID, wf.Name, action, costCenter)
 	}
 }
 
-func (s *Scheduler) fire(workflowID, workflowName string, action ScheduleAction) {
-	ctx, cancel := context.WithTimeout(WithTrigger(context.Background(), RunSourceSchedule), registrationTimeout.Load())
+func (s *Scheduler) fire(workflowID, workflowName string, action ScheduleAction, costCenter string) {
+	ctx, cancel := context.WithTimeout(WithCostCenter(WithTrigger(context.Background(), RunSourceSchedule), costCenter), registrationTimeout.Load())
 	defer cancel()
 
 	var err error
@@ -173,7 +177,7 @@ func (s *Scheduler) fire(workflowID, workflowName string, action ScheduleAction)
 		if errors.Is(err, ErrNotStopped) || errors.Is(err, ErrNotRunning) {
 			return
 		}
-		safego.Go("workflows.scheduler.retry", func() { s.retry(workflowID, workflowName, action, err) })
+		safego.Go("workflows.scheduler.retry", func() { s.retry(workflowID, workflowName, action, costCenter, err) })
 		return
 	}
 	slog.Info("workflows: scheduled action fired", "workflow", workflowID, "name", workflowName, "action", action)
@@ -183,10 +187,10 @@ func (s *Scheduler) fire(workflowID, workflowName string, action ScheduleAction)
 // einem langen Stillstand nur Lärm).
 const missedAlertWindow = 15 * time.Minute
 
-func (s *Scheduler) retry(workflowID, workflowName string, action ScheduleAction, lastErr error) {
+func (s *Scheduler) retry(workflowID, workflowName string, action ScheduleAction, costCenter string, lastErr error) {
 	for deadline := time.Now().Add(fireWindow); time.Now().Before(deadline); {
 		time.Sleep(s.retryEvery)
-		ctx, cancel := context.WithTimeout(WithTrigger(context.Background(), RunSourceSchedule), registrationTimeout.Load())
+		ctx, cancel := context.WithTimeout(WithCostCenter(WithTrigger(context.Background(), RunSourceSchedule), costCenter), registrationTimeout.Load())
 		if action == ScheduleActionStart {
 			lastErr = s.svc.Start(ctx, workflowID)
 		} else {

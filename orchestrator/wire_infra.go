@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	billingmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/billing"
 	"log/slog"
 	"net"
 	"net/http"
@@ -218,11 +219,12 @@ func (a *app) startBase() {
 	jobsMod := jobsmod.New()                         // ffmpeg-Jobs: Host-Auswahl, Lastverteilung, Sendeschutz (Kapitel 52)
 	filesMod := filesmod.New()                       // Dateien: Explorer, Papierkorb, „Datei fehlt“ (Kapitel 86); Anbindungen folgen unten
 	cleanupMod := cleanupmod.New()                   // Aufräumen: Übersicht, Aufbewahrung, Logs (Medienregeln liegen beim Dateien-Modul)
+	billingMod := billingmod.New()                   // Abrechnung: Kostenstellen und Verbrauchsbuch; Quelle folgt unten
 	mcrMod := mcrmod.New()                           // Hauptkontrollraum (Kapitel 106): Workflow-Dienst und Nodes folgen unten
 	if err := extsvcMod.SetSecretKey(cfg.StorageSecretKey); err != nil {
 		slog.Warn("Geheimnisse der Plätze: OMP_STORAGE_SECRET_KEY ungültig", "error", err)
 	}
-	registerModules(modules, playoutSvc, audioRulesSvc, reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, mcrMod, feedSvc)
+	registerModules(modules, playoutSvc, audioRulesSvc, reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, mcrMod, feedSvc, billingMod)
 	if err := modules.Register(cleanupMod); err != nil {
 		slog.Error("register module", "error", err)
 		os.Exit(1)
@@ -269,6 +271,7 @@ func (a *app) startBase() {
 	a.filesMod = filesMod
 	a.cleanupMod = cleanupMod
 	a.mcrMod = mcrMod
+	a.billingMod = billingMod
 }
 
 // startPlatform: Gespeicherte Einstellungen, Logbus, mTLS, Cluster, Registry und Graph.

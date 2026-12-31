@@ -4729,6 +4729,31 @@ Zum sendenden Node gibt es zwei Alarme: **Sender sendet nicht** (nicht gestartet
 Übertragung) und **Paketverlust beim Senden** (Grenze je Leitung, Vorgabe 20 ‰). Ein Befund wird erst beim zweiten
 Abgleich zum Alarm. Überwachung „aus“ an der Leitung schaltet auch diese Alarme ab.
 
+## 10x. Abrechnung: Kostenstellen, Produktionsnummern, Kosten
+
+Unter **Administration → Abrechnung** (nur Administration).
+
+**Kostenstellen & Tarife**
+- Nummern anlegen (Kostenstelle oder Produktionsnummer). Bebuchte Nummern kann man nur deaktivieren.
+- **Tarife:** je kWh, je Laufstunde, je CPU-Kern-Stunde, je Prozesslauf; 0 = kostet nichts. Für Rechner ohne
+  Leistungsmessung optional ein Schätzwert in Watt je CPU-Kern. Geänderte Tarife gelten auch rückwirkend.
+- **Allgemeinkosten** (Miete, Hardware, Lizenzen): einmalig oder monatlich. Entweder auf eine Nummer buchen oder
+  **umlegen** nach Laufstunden, CPU-Kern-Stunden oder Energie – dann trägt jeder seinen Anteil nach Nutzung.
+
+**Zuordnen**
+- **Zuordnung:** jedem Event, Workflow, Prozess, einzeln gestarteten Node und dem Leerlauf je Rechner eine Nummer geben,
+  optional einen **eigenen Stundensatz**. „rückwirkend ab“ bucht schon Erfasstes um.
+- **Scheduler:** beim Anlegen oder Bearbeiten eines Zeitplans unter **Kosten-Nr.** wählen; dieser Lauf wird dorthin
+  gebucht, unabhängig von der Nummer des Workflows.
+- **MCR:** beim Anlegen eines Events direkt wählbar.
+
+**Auswertung:** Zeitraum wählen; je Nummer Stunden, CPU-Stunden, Energie (gemessen und geschätzt getrennt), Läufe,
+Umlageanteil und Betrag. **CSV herunterladen** für die Buchhaltung.
+
+**Grenzen:** erfasst wird einmal je Minute, ab Inbetriebnahme und nur während der Orchestrator läuft. Energie je Node ist
+ein Anteil an der gemessenen Rechnerleistung. Nicht einzeln erfasst sind ffmpeg-/QC-/Transkriptions-Jobs, Speicherplatz
+und Netzverkehr.
+
 ## As-Run als Timeline
 
 *Timeline* neben dem As-Run (Fernsehen: Administration → Playout → As-Run; Radio: Reiter *Protokoll*) zeigt einen Tag auf

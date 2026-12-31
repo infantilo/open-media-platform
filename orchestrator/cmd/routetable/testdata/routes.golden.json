@@ -1270,6 +1270,118 @@
     "domain": "core"
   },
   {
+    "method": "PUT",
+    "path": "/api/v1/billing/assignments",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/billing/cost-centers",
+    "auth": "auth",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/billing/cost-centers",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/billing/cost-centers/{id}",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/billing/cost-centers/{id}",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/billing/items",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/billing/items",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/billing/items/{id}",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/billing/rates",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/billing/report",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/billing/report.csv",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/billing/subjects",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/billing/tariffs",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/billing/tariffs",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/catalog",
     "auth": "auth",

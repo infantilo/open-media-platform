@@ -580,6 +580,7 @@ type ExecutionFilter struct {
 	Status              string
 	CorrelationID       string
 	ParentExecutionID   string
+	CompletedSince      time.Time // nur seit diesem Zeitpunkt beendete (für die Abrechnung)
 }
 
 // ListExecutions liefert Executions nach Filter, neueste zuerst.
@@ -597,6 +598,10 @@ func (s *Store) ListExecutions(f ExecutionFilter) ([]ProcessExecution, error) {
 	add("status", f.Status)
 	add("correlation_id", f.CorrelationID)
 	add("parent_execution_id", f.ParentExecutionID)
+	if !f.CompletedSince.IsZero() {
+		args = append(args, f.CompletedSince)
+		query += fmt.Sprintf(" AND completed_at >= $%d", len(args))
+	}
 	query += " ORDER BY started_at DESC"
 
 	rows, err := s.db.Query(query, args...)

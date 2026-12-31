@@ -968,6 +968,7 @@ func (s *Service) Start(ctx context.Context, id string) error {
 			w.Runtime = map[string]RoleRuntime{}
 		}
 		w.Status, w.Error = StatusStarting, ""
+		w.RunCostCenterID = costCenterOf(ctx)
 		return nil
 	})
 	if err != nil {
@@ -2660,6 +2661,9 @@ func findByInstanceID(nodes []registry.NodeView, instanceID string) (registry.No
 // je nach Kind sind unterschiedliche Felder Pflicht (s. Schedule-Doku in
 // types.go).
 func validateSchedule(sched Schedule) error {
+	if len(sched.CostCenterID) > 64 {
+		return fmt.Errorf("%w: schedule costCenterId is longer than 64 characters", ErrValidation)
+	}
 	switch sched.Action {
 	case ScheduleActionStart, ScheduleActionStop:
 	default:

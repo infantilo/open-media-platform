@@ -217,6 +217,7 @@ class SchedulerView extends HTMLElement {
       "font-size:var(--omp-font-size-sm);color:var(--omp-text);padding:var(--omp-space-3);" +
       "box-sizing:border-box;width:100%;height:100%;overflow-y:auto;user-select:none;";
     this.#poll();
+    void this.#loadCostCenters();
     this.#pollHandle = visibleInterval(() => this.#poll(), POLL_FALLBACK_INTERVAL_MS);
     connectionMonitor.addEventListener("sse-message", this.#onSseMessage);
   }
@@ -1394,6 +1395,9 @@ class SchedulerView extends HTMLElement {
 
     addRow(tt("sched.a6122a"), bar.start);
     addRow(tt("sched.11a755"), bar.stop);
+    const startEntry = schedules.find((x) => x.id === bar.start?.schedule.id);
+    const ccRow = startEntry ? this.#costCenterRow(startEntry) : null;
+    if (ccRow) panel.appendChild(ccRow);
 
     const close = () => {
       document.removeEventListener("pointerdown", closeOnOutside, true);
@@ -1649,6 +1653,42 @@ class SchedulerView extends HTMLElement {
     if (parts.length > 0) showToast(tt("sched.48bff0", { p0: parts.join(" · ") }));
   }
 
+  // Kostenstellen/Produktionsnummern der Abrechnung; leer, wenn das Modul aus ist.
+  #costCenters: { id: string; number: string; name: string; active: boolean }[] = [];
+
+  async #loadCostCenters() {
+    try {
+      const r = await apiFetch("/api/v1/billing/cost-centers");
+      if (r.ok) this.#costCenters = (await r.json()).costCenters ?? [];
+    } catch { /* ohne Abrechnung kein Feld */ }
+  }
+
+  /** Auswahl für den Start-Eintrag; null, wenn es keine Nummern gibt. */
+  #costCenterRow(entry: Schedule): HTMLElement | null {
+    const list = this.#costCenters.filter((c) => c.active || c.id === entry.costCenterId);
+    if (list.length === 0) return null;
+    const row = document.createElement("label");
+    row.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;";
+    const label = document.createElement("span");
+    label.style.cssText = "color:var(--omp-text-dim);flex:0 0 76px;";
+    label.textContent = tt("sched.costCenter");
+    const sel = document.createElement("select");
+    sel.dataset.role = "cost-center";
+    sel.style.cssText = "flex:1;min-width:0;";
+    for (const [value, text] of [["", tt("sched.costCenterDefault")], ...list.map((c) => [c.id, `${c.number} · ${c.name}`])]) {
+      const o = document.createElement("option");
+      o.value = value;
+      o.textContent = text;
+      sel.appendChild(o);
+    }
+    sel.value = entry.costCenterId ?? "";
+    sel.addEventListener("change", () => {
+      entry.costCenterId = sel.value || undefined;
+    });
+    row.append(label, sel);
+    return row;
+  }
+
   // Sicherheitsabfrage vor dem Anlegen eines per Ziehen erzeugten Zeitplans:
   // zeigt Art, Start/Stop, Dauer, den Ressourcenbedarf des Workflows und
   // neu entstehende Engpässe. Erst "Anlegen" speichert (Nutzerwunsch
@@ -1724,6 +1764,11 @@ class SchedulerView extends HTMLElement {
     if (fresh.length > 0) line(tt("sched.f7d87d"), `⚠ ${fresh.join(" · ")}`, "var(--omp-error, #e55)");
     else if (this.#model) line(tt("sched.f7d87d"), tt("sched.ba0c15"), "var(--omp-success, #5cb85c)");
 
+    // Die neu angelegten Einträge hängen am Ende von `next`.
+    const added = next.slice((wf.definition.schedules ?? []).length).find((x) => x.action === "start");
+    const ccRow = added ? this.#costCenterRow(added) : null;
+    if (ccRow) panel.appendChild(ccRow);
+
     const btnRow = document.createElement("div");
     btnRow.style.cssText = "display:flex;gap:6px;justify-content:flex-end;margin-top:4px;";
     const cancel = document.createElement("button");
@@ -1751,7 +1796,7 @@ class SchedulerView extends HTMLElement {
     ok.addEventListener("click", () => finish(true));
     panel.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") finish(false);
-      else if (ev.key === "Enter") finish(true);
+      else if (ev.key === "Enter" && (ev.target as HTMLElement).tagName !== "SELECT") finish(true);
     });
 
     // Vorschau der Auswirkung bleibt in den Ressourcen-Streifen sichtbar.

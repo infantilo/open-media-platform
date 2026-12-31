@@ -4373,6 +4373,30 @@ For the sending node there are two alarms: **sender not sending** (not started, 
 **packet loss when sending** (limit per line, default 20 ‰). A finding becomes an alarm on the second reconcile pass.
 Switching monitoring off on the line also switches these alarms off.
 
+## 10w. Billing: cost centres, production numbers, costs
+
+Under **Administration → Billing** (administrators only).
+
+**Cost centres & rates**
+- Create numbers (cost centre or production number). Numbers with bookings can only be deactivated.
+- **Rates:** per kWh, per run hour, per CPU core hour, per process run; 0 = free. For hosts without power metering
+  optionally an estimate in watts per CPU core. Changed rates also apply to the past.
+- **Overhead costs** (rent, hardware, licences): once or monthly. Either book on a number or **apportion** by run hours,
+  CPU core hours or energy, so everyone carries a share according to use.
+
+**Assigning**
+- **Assignment:** give every event, workflow, process, individually started node and each host's idle time a number,
+  optionally an **own hourly rate**. “retroactively from” rebooks what is already recorded.
+- **Scheduler:** when creating or editing a schedule choose **Cost no.**; that run is booked there, whatever the
+  workflow's number is.
+- **MCR:** selectable when creating an event.
+
+**Report:** choose a period; per number hours, CPU hours, energy (measured and estimated separately), runs, overhead
+share and amount. **Download CSV** for accounting.
+
+**Limits:** recorded once a minute, from the first start on and only while the orchestrator runs. Energy per node is a
+share of the measured host power. ffmpeg/QC/transcription jobs, storage and network traffic are not recorded individually.
+
 ## 10v. Workstation "MCR" (master control room)
 
 **Wall with multiviewer:** as soon as an event shows a picture (error, warning or pinned), the pictures fill the area; all other events sit in a narrow column beside them with its own scrollbar. With three pictures the most urgent one gets the full width. Lines and findings sit beside or below the picture in a box of fixed size that scrolls by itself. On narrow windows everything is stacked.

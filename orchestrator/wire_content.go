@@ -202,6 +202,7 @@ func (a *app) startContent() {
 	go mcrMod.WatchTally(ctx, hub)                                                                                // auf JEDER Instanz: ein neuer Leader kennt den Tally-Stand sofort
 	extsvcMod.S = extsvcmod.Services{Nodes: store, Secrets: serviceSecrets{l: launcherSvc, token: serviceToken}, HTTP: &http.Client{Transport: nodeauth.Wrap(nodeTransport), Timeout: 10 * time.Second}, Tokens: authSvc}
 	processStore := process.NewStore(database)
+	a.billingMod.Source = billingSource{launcher: launcherSvc, workflows: workflowSvc, events: mcrMod, processes: processStore, hosts: hostStore, metrics: hostMetricsTracker}
 	// EventPublisher = nc direkt (erfüllt process.EventPublisher: Publish
 	// (subject string, payload []byte) error) — "workflow -> event"
 	// bleibt bewusst fire-and-forget wie der Rest von internal/eventbus,

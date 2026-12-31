@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	billingmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/billing"
 	"net/http"
 	"sync/atomic"
 
@@ -120,6 +121,7 @@ type app struct {
 	jobsMod            *jobsmod.Module
 	filesMod           *filesmod.Module
 	cleanupMod         *cleanupmod.Module
+	billingMod         *billingmod.Module
 	mcrMod             *mcrmod.Module
 	federationMod      *federationmod.Module
 

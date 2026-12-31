@@ -308,3 +308,19 @@ func (m *Module) SourceName(workflowID, role string) (string, bool) {
 	n, ok := m.names[workflowID+"|"+role]
 	return n, ok
 }
+
+// EventNames: Kennung → Name aller Events (für die Abrechnung).
+func (m *Module) EventNames(ctx context.Context) (map[string]string, error) {
+	if m.svc == nil {
+		return nil, nil
+	}
+	list, err := m.svc.St.ListEvents(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, e := range list {
+		out[e.ID] = e.Name
+	}
+	return out, nil
+}

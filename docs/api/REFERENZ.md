@@ -239,6 +239,25 @@ Erzeugt aus der Routentabelle — nicht von Hand ändern (`go test ./internal/ht
 | GET | `/healthz` | eigene Prüfung |  | internal |
 | GET | `/metrics` | eigene Prüfung |  | internal |
 
+## billing
+
+| Methode | Pfad | Zugang | Dienst | Stufe |
+|---|---|---|---|---|
+| PUT | `/api/v1/billing/assignments` | admin |  | internal |
+| GET | `/api/v1/billing/cost-centers` | Anmeldung |  | internal |
+| POST | `/api/v1/billing/cost-centers` | admin |  | internal |
+| DELETE | `/api/v1/billing/cost-centers/{id}` | admin |  | internal |
+| PUT | `/api/v1/billing/cost-centers/{id}` | admin |  | internal |
+| GET | `/api/v1/billing/items` | admin |  | internal |
+| POST | `/api/v1/billing/items` | admin |  | internal |
+| DELETE | `/api/v1/billing/items/{id}` | admin |  | internal |
+| PUT | `/api/v1/billing/rates` | admin |  | internal |
+| GET | `/api/v1/billing/report` | admin |  | internal |
+| GET | `/api/v1/billing/report.csv` | admin |  | internal |
+| GET | `/api/v1/billing/subjects` | admin |  | internal |
+| GET | `/api/v1/billing/tariffs` | admin |  | internal |
+| PUT | `/api/v1/billing/tariffs` | admin |  | internal |
+
 ## catalog
 
 | Methode | Pfad | Zugang | Dienst | Stufe |
