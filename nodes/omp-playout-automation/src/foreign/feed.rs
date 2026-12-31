@@ -114,6 +114,9 @@ pub fn apply_body(store: &AutomationStore, body: &[u8]) -> (u16, Value) {
         }
         apply_list(&mut st, delivery.list, &plugin.config, delivery.seq, chrono::Utc::now().timestamp_millis())
     };
+    for block in out["lockedBlocks"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        crate::report_throttled(store, format!("Zulieferung: Werbeblock „{block}\u{201c} war gesperrt und blieb unverändert"));
+    }
     if let Some(id) = recue
         && let Err(e) = store.do_cue(&id)
     {

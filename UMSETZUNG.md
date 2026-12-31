@@ -8873,3 +8873,9 @@ verschiedenen Kennungen bleiben zwei Blöcke. Noch nicht gesendete automatische 
 
 Verifikation: Unit-Tests in `adbreak.rs` und `main.rs` (geänderte Dauer → genau ein Out; entfernter Block → kein Out). Nicht
 mit einem SCTE-Node am laufenden Stack geprüft.
+
+## Kapitel 189 — Werbeblock: ganz oder gar nicht (31.12.2026)
+
+Im Abgleich (`reconcile.rs`, `keep_locked_blocks`): läuft ein Event des Blocks, liegt sein erstes ausstehendes im Sperrfenster
+(`freezeSec`) oder hat der Bediener eines geändert, bleibt der ganze Block; die Antwort nennt `lockedBlocks`, der Bediener
+bekommt eine Meldung. Verifikation: Tests an der Fenstergrenze (±1 ms), laufender und geänderter Block.

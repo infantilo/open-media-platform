@@ -75,6 +75,9 @@ pub struct Applied {
     pub reordered: bool,
     pub alarms: Vec<String>,
     pub errors: Vec<String>,
+    /// Werbeblöcke, die gesperrt waren und deshalb unverändert blieben.
+    #[serde(rename = "lockedBlocks")]
+    pub locked_blocks: Vec<String>,
     #[serde(skip)]
     pub tasks: Tasks,
 }
@@ -105,6 +108,7 @@ fn set_link(meta: &mut ItemMeta, p: &PlanItem) {
         source: source_print(p),
         media: media_print(p),
         name: p.media_name.clone().unwrap_or_default(),
+        block: reconcile::block(p).to_string(),
         segment: p.segment,
         som_timecode_ms: p.som_timecode_ms,
         local: local_print(meta),
@@ -485,6 +489,7 @@ pub fn apply(
     // Abweichung erst melden, wenn sie länger besteht (Schaltmomente sind normal).
     let deviating = out.alarms.iter().any(|a| matches!(a, Alarm::Deviation { .. }));
     state.foreign.deviation_since_ms = deviating.then(|| state.foreign.deviation_since_ms.unwrap_or(now_ms));
+    done.locked_blocks = out.alarms.iter().filter_map(|a| match a { Alarm::BlockLocked { block } => Some(block.clone()), _ => None }).collect();
     for a in &out.alarms {
         if matches!(a, Alarm::Deviation { .. }) && state.foreign.deviation_since_ms.is_some_and(|s| now_ms - s < opts.tolerance_ms) {
             continue;
@@ -509,6 +514,7 @@ fn alarm_text(a: &Alarm, state: &AutomationState) -> String {
         Alarm::Deviation { local, source } => format!("Mitlauf: Abweichung — hier läuft „{}\u{201c}, laut Fremdliste „{}\u{201c}", name(local), name(source)),
         Alarm::TooLate { key } => format!("Mitlauf: Änderung an „{}\u{201c} kam zu spät — nicht übernommen", name(key)),
         Alarm::KeptLocal { key } => format!("Mitlauf: „{}\u{201c} ist hier geändert und bleibt so (Fremdliste weicht ab)", name(key)),
+        Alarm::BlockLocked { block } => format!("Werbeblock „{block}\u{201c} ist gesperrt (läuft, steht unmittelbar an oder wurde hier geändert) — Änderung nicht übernommen"),
         Alarm::Implausible { missing, of } => format!("Mitlauf: Fremdliste unplausibel ({missing} von {of} Events fehlen) — nichts geändert"),
     }
 }
