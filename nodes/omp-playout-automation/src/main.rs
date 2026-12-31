@@ -137,6 +137,19 @@ enum ItemMedia {
     TestPattern { pattern: String, tone_frequency: f64 },
     File { path: String },
     Live { sender_id: String },
+    /// Zeitbereich aus dem Medienspeicher (TAMS). `reader` ist der Name eines TAMS-Leser-Nodes im selben Workflow: er wird
+    /// beim Take so gestartet, dass der Bereichsanfang zum Schnitt an seinem Ausgang steht, und als Live-Quelle geschaltet.
+    Tams {
+        reader: String,
+        #[serde(default)]
+        video_flow: String,
+        #[serde(default)]
+        audio_flow: String,
+        /// `Sekunden:Nanosekunden` (TAI); `end` leer = offen.
+        start: String,
+        #[serde(default)]
+        end: String,
+    },
     /// Live-Quelle per Auswahlkriterien statt fester Sender-ID (Kapitel 27 /
     /// P4c, Spec §14–17): erst beim Cue/Take gegen die aktuellen Quellen mit
     /// Tags aufgelöst (`omp-resolver`). Nur tatsächlich passende, erreichbare
@@ -314,6 +327,7 @@ fn event_type(media: &ItemMedia) -> &'static str {
     match media {
         ItemMedia::File { .. } => "CLIP",
         ItemMedia::Live { .. } | ItemMedia::LiveSelect { .. } => "LIVE",
+        ItemMedia::Tams { .. } => "TAMS",
         ItemMedia::Image { .. } => "IMAGE",
         ItemMedia::Hold => "HOLD",
         ItemMedia::Jump { .. } => "JUMP",
@@ -333,6 +347,7 @@ fn asrun_source(state: &AutomationState, m: &ItemMeta) -> String {
             .map(|s| format!("{} / {}", s.node_label, s.label))
             .unwrap_or_else(|| "keine passende Quelle".to_string()),
         ItemMedia::TestPattern { pattern, .. } => format!("Testmuster {pattern}"),
+        ItemMedia::Tams { reader, start, end, .. } => format!("TAMS {reader} {start}_{end}"),
         ItemMedia::Hold => "HOLD".to_string(),
         ItemMedia::Jump { target_id } => format!("JUMP → {target_id}"),
     }
@@ -516,6 +531,7 @@ fn item_is_available(m: &ItemMeta, media_library: &[String], available_sources: 
         ItemMedia::LiveSelect { selector } => omp_resolver::resolve(&effective_selector(selector), sources).selected_id.is_some(),
         ItemMedia::TestPattern { .. } => true,
         ItemMedia::File { path } | ItemMedia::Image { path } => media_library.iter().any(|f| f == path),
+        ItemMedia::Tams { reader, .. } => reader_source(sources, reader, omp_resolver::MediaType::Video).is_some(),
         // Steuer-Events brauchen kein Medium.
         ItemMedia::Hold | ItemMedia::Jump { .. } => true,
         ItemMedia::Live { sender_id } => {
@@ -618,6 +634,7 @@ fn item_meta_to_json(id: &str, m: &ItemMeta) -> Value {
         }),
         ItemMedia::File { path } => serde_json::json!({ "file": path }),
         ItemMedia::Live { sender_id } => serde_json::json!({ "senderId": sender_id }),
+        ItemMedia::Tams { reader, video_flow, audio_flow, start, end } => serde_json::json!({ "tams": { "reader": reader, "videoFlow": video_flow, "audioFlow": audio_flow, "start": start, "end": end } }),
         ItemMedia::Image { path } => serde_json::json!({ "file": path, "mediaType": "image" }),
         ItemMedia::Hold => serde_json::json!({}),
         ItemMedia::Jump { target_id } => serde_json::json!({ "jumpTarget": target_id }),
@@ -2009,6 +2026,18 @@ impl AutomationStore {
                     let sel = m.source_selector.clone().ok_or("sourceSelector fehlt")?;
                     ItemMedia::LiveSelect { selector: Box::new(sel) }
                 }
+                "tams" => {
+                    let t = m.tams.clone().ok_or("tams fehlt")?;
+                    let start = tams_ns(&t.start).ok_or("Anfang fehlt (Sekunden:Nanosekunden)")?;
+                    if !t.end.is_empty() {
+                        let end = tams_ns(&t.end).filter(|e| *e > start).ok_or("Ende muss nach dem Anfang liegen (Sekunden:Nanosekunden)")?;
+                        p.duration_ms = Some((end - start) / 1_000_000);
+                    }
+                    if t.reader.trim().is_empty() || (t.video_flow.is_empty() && t.audio_flow.is_empty()) {
+                        return Err("TAMS-Leser und mindestens ein Flow angeben".to_string());
+                    }
+                    ItemMedia::Tams { reader: t.reader.trim().to_string(), video_flow: t.video_flow, audio_flow: t.audio_flow, start: t.start, end: t.end }
+                }
                 "hold" => ItemMedia::Hold,
                 "jump" => ItemMedia::Jump { target_id: nonempty(&m.jump_target).ok_or("Sprungziel fehlt")? },
                 "asset" => {
@@ -2699,7 +2728,8 @@ fn load_args(meta: &ItemMeta) -> Value {
         }
         // Steuer-Events werden nie geladen (`load_onto_channel`/`take_on_targets`);
         // `LiveSelect` wird vorher zu `Live` aufgelöst (`resolve_item_media`).
-        ItemMedia::Hold | ItemMedia::Jump { .. } | ItemMedia::LiveSelect { .. } => {}
+        // `Tams` wird wie `LiveSelect` vorher zu `Live` aufgelöst.
+        ItemMedia::Hold | ItemMedia::Jump { .. } | ItemMedia::LiveSelect { .. } | ItemMedia::Tams { .. } => {}
     }
     if matches!(meta.media, ItemMedia::File { .. }) {
         if let Some(ms) = meta.media_ref.som_ms {
@@ -2780,6 +2810,21 @@ struct MediaPatch {
     jump_target: Option<String>,
     #[serde(default)]
     asset: Option<readiness::AssetRef>,
+    #[serde(default)]
+    tams: Option<TamsPatch>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TamsPatch {
+    reader: String,
+    #[serde(default)]
+    video_flow: String,
+    #[serde(default)]
+    audio_flow: String,
+    start: String,
+    #[serde(default)]
+    end: String,
 }
 /// Vorab geprüfter Änderungssatz (Event-Editor und Cart-Editor teilen die Prüfung).
 struct PreparedPatch {
@@ -3067,6 +3112,20 @@ fn resolve_jump(state: &mut AutomationState, item_id: String, mark_on_air: bool)
 /// ein Fehler mit Begründung, bei Gleichrang eine Meldung). Alle anderen Medien
 /// unverändert.
 fn resolve_item_media(store: &AutomationStore, meta: &ItemMeta) -> Result<ItemMeta, String> {
+    if let ItemMedia::Tams { reader, audio_flow, .. } = &meta.media {
+        let sources = remote::fetch_sources(&store.orchestrator_url, &store.auth)
+            .map_err(|e| format!("Quellen konnten nicht gelesen werden ({e}) — TAMS-Leser für „{}\u{201c} nicht auffindbar", meta.label))?;
+        let video = reader_source(&sources, reader, omp_resolver::MediaType::Video)
+            .ok_or_else(|| format!("„{}\u{201c}: TAMS-Leser „{reader}\u{201c} ist nicht online", meta.label))?;
+        let mut out = meta.clone();
+        out.media = ItemMedia::Live { sender_id: video.sender_id.clone() };
+        if !audio_flow.is_empty()
+            && let Some(a) = reader_source(&sources, reader, omp_resolver::MediaType::Audio)
+        {
+            out.media_ref.audio_sender = a.sender_id.clone();
+        }
+        return Ok(out);
+    }
     let ItemMedia::LiveSelect { selector } = &meta.media else { return Ok(meta.clone()) };
     let sources = remote::fetch_sources(&store.orchestrator_url, &store.auth)
         .map_err(|e| format!("Quellen konnten nicht gelesen werden ({e}) — Live-Auswahl für „{}\u{201c} nicht möglich", meta.label))?;
@@ -3077,6 +3136,41 @@ fn resolve_item_media(store: &AutomationStore, meta: &ItemMeta) -> Result<ItemMe
     let mut out = meta.clone();
     out.media = ItemMedia::Live { sender_id };
     Ok(out)
+}
+
+/// Vorlauf, den der TAMS-Leser zum Holen und Dekodieren braucht, bevor sein Bereichsanfang geschnitten wird.
+const TAMS_LEAD_NS: u64 = 1_500_000_000;
+
+/// Sender eines TAMS-Lesers, gesucht über den Node-Namen (Sender-IDs ändern sich mit jedem Start).
+fn reader_source<'a>(sources: &'a [omp_resolver::Source], reader: &str, kind: omp_resolver::MediaType) -> Option<&'a omp_resolver::Source> {
+    sources.iter().find(|s| s.node_label == reader && s.media_type == Some(kind) && s.online && !s.label.contains("Lowres"))
+}
+
+/// `Sekunden:Nanosekunden` ↔ Nanosekunden.
+fn tams_ns(t: &str) -> Option<u64> {
+    let (s, n) = t.trim().split_once(':')?;
+    let n: u64 = n.parse().ok().filter(|n| *n < 1_000_000_000)?;
+    s.parse::<u64>().ok()?.checked_mul(1_000_000_000)?.checked_add(n)
+}
+
+/// Startet den TAMS-Leser eines Events so, dass der Bereichsanfang zum Schnitt an seinem Ausgang steht, und liefert den
+/// dafür (frühestens) möglichen Schaltzeitpunkt. `take_at == 0` (ohne gemeinsamen Schaltzeitpunkt): sofort starten.
+fn start_tams(store: &AutomationStore, state: &AutomationState, meta: &ItemMeta, take_at: u64) -> Result<u64, String> {
+    let ItemMedia::Tams { reader, video_flow, audio_flow, start, end } = &meta.media else { return Ok(take_at) };
+    let node_id = reader_source(&state.sources, reader, omp_resolver::MediaType::Video)
+        .map(|s| s.node_id.clone())
+        .ok_or_else(|| format!("TAMS-Leser „{reader}\u{201c} ist nicht online"))?;
+    let at = if take_at == 0 { 0 } else { snap_to_frame(take_at.max(tai_now_ns() + TAMS_LEAD_NS), take_framerate()) };
+    let mut args = serde_json::json!({"videoFlow": video_flow, "audioFlow": audio_flow, "start": start});
+    if !end.is_empty() {
+        args["end"] = serde_json::json!(end);
+    }
+    if at != 0 {
+        args["startAt"] = serde_json::json!(format!("{}:{}", at / 1_000_000_000, at % 1_000_000_000));
+        store.last_take_at_ns.store(at.saturating_sub(500_000), std::sync::atomic::Ordering::SeqCst);
+    }
+    store.proxy_client(node_id).invoke("tams.play", args).map_err(|e| format!("TAMS-Wiedergabe auf „{reader}\u{201c} fehlgeschlagen: {e}"))?;
+    Ok(at)
 }
 
 /// Kap. 127: als Parallelkanal bestimmt der Hauptkanal, was läuft.
@@ -3447,7 +3541,7 @@ fn take_on_targets(
         .invoke("crosspoint.select", serde_json::json!({"senderId": sender_id}))
         .map_err(|e| format!("Mixer-crosspoint.select fehlgeschlagen: {e}"))?;
     // Kapitel 31.4: gemeinsamer Schaltzeitpunkt (TAI ns) für Bild- und Tonmischer; 0 = aus.
-    let take_at = take_at_for(store, state);
+    let take_at = start_tams(store, state, meta, take_at_for(store, state))?;
     if rate_frames.is_none()
         && let Some(r) = mixer.get_param("crosspoint.transRate").ok().and_then(|v| v.as_u64())
     {
@@ -8149,6 +8243,18 @@ mod control_event_tests {
 
     fn pat() -> ItemMedia {
         ItemMedia::TestPattern { pattern: "smpte".to_string(), tone_frequency: 0.0 }
+    }
+
+    #[test]
+    fn tams_times_and_load_types() {
+        assert_eq!(tams_ns("100:5"), Some(100_000_000_005));
+        assert_eq!(tams_ns("100"), None);
+        assert_eq!(tams_ns("1:1000000000"), None);
+        assert_eq!(tams_ns("-1:0"), None);
+        let m = ItemMedia::Tams { reader: "Leser".into(), video_flow: "v".into(), audio_flow: String::new(), start: "1:0".into(), end: "2:0".into() };
+        assert_eq!(event_type(&m), "TAMS");
+        let back: ItemMedia = serde_json::from_value(serde_json::to_value(&m).unwrap()).unwrap();
+        assert_eq!(back, m);
     }
 
     #[test]

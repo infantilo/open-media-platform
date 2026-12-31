@@ -4362,6 +4362,16 @@ Ein **TAMS-Speicher** (Time-addressable Media Store, API 8.2) legt Aufnahmen nac
 
 Einzelheiten und Grenzen: `docs/contracts/CONTRACT-TAMS.md`.
 
+### Aufnahme als Playlist-Eintrag
+
+Eine Aufnahme aus dem Speicher lässt sich direkt in der Playlist senden, ohne sie als Datei zu exportieren: im Event-Editor den Typ **Medienspeicher (TAMS)** wählen.
+
+- **TAMS-Leser:** Name eines Leser-Nodes, der im selben Workflow läuft wie die Automation.
+- **Video-Flow / Ton-Flow, Anfang, Ende:** Flow-IDs im Speicher und Zeitbereich (`Sekunden:Nanosekunden`, TAI). Liegt in der Media-Library ein Asset mit TAMS-Verweis, füllt die Auswahl **Aus der Media-Library** diese Felder.
+- Die Dauer folgt aus Anfang und Ende. Ohne Ende läuft der Eintrag bis zum nächsten TAKE bzw. für die eingetragene Dauer.
+
+Beim TAKE startet der Leser den Ausschnitt, der Schnitt folgt etwa 1,5 s später. Zwei Speicher-Einträge direkt hintereinander mit demselben Leser zeigen an der Nahtstelle kurz ein stehendes Bild. Geprüft ist das nur gegen den Test-Speicher, nicht gegen einen echten.
+
 ## 10k. Replay (Wiederholungen aus laufenden Aufnahmen)
 
 Der Node **Replay** spielt Ausschnitte aus Aufnahmen im Medienspeicher (TAMS) ab, auch in Zeitlupe. Voraussetzung: je Kamera läuft eine **TAMS-Aufnahme** (Abschnitt 10j), und der Replay-Node hat dieselbe Speicher-Adresse (`OMP_TAMS_URL`, Anmeldung wie dort).

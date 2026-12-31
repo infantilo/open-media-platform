@@ -4175,6 +4175,16 @@ A **TAMS store** (time-addressable media store, API 8.2) stores recordings by **
 
 Details and limits: `docs/contracts/CONTRACT-TAMS.md`.
 
+### A recording as a playlist event
+
+A recording in the store can be played out directly from the playlist, without exporting it to a file: choose the type **Media store (TAMS)** in the event editor.
+
+- **TAMS reader:** name of a reader node running in the same workflow as the automation.
+- **Video flow / audio flow, start, end:** flow ids in the store and the time range (`seconds:nanoseconds`, TAI). If the media library holds an asset with a TAMS reference, the choice **From the media library** fills these fields.
+- The duration follows from start and end. Without an end the event runs until the next TAKE, or for the duration entered.
+
+On TAKE the reader starts the section; the cut follows about 1.5 s later. Two store events in a row on the same reader show a briefly frozen picture at the joint. This has only been checked against the test store, not a real one.
+
 ## 10k. Replay (from running recordings)
 
 The **Replay** node plays clips from recordings in the media store (TAMS), including slow motion. Prerequisite: one **TAMS recording** per camera is running (section 10j), and the replay node uses the same store address (`OMP_TAMS_URL`, same authentication).

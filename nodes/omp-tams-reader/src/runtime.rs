@@ -71,7 +71,9 @@ pub enum Event {
 #[derive(Clone, Debug)]
 pub enum Request {
     /// Zeitbereich abspielen. `end_ns = None`: ab `start_ns` ohne Ende (läuft in die Gegenwart hinein).
-    Play { video: Option<String>, audio: Option<String>, start_ns: i128, end_ns: Option<i128> },
+    /// `start_at_ns`: TAI, zu dem der Anfang des Bereichs am Ausgang stehen soll (Schnitt einer Sendeablaufsteuerung);
+    /// ohne Angabe „jetzt + Vorlauf“.
+    Play { video: Option<String>, audio: Option<String>, start_ns: i128, end_ns: Option<i128>, start_at_ns: Option<i128> },
     /// Zeitverschoben mitlaufen: Ausgabe liegt `delay_ns` hinter der Aufnahme.
     Follow { video: Option<String>, audio: Option<String>, delay_ns: i128 },
     /// Replay: Clips nacheinander, Geschwindigkeit zur Laufzeit änderbar (`Handle::speed`).
@@ -186,9 +188,9 @@ fn build(ctx: &Arc<MxlContext>, cfg: &Config, speed: &Arc<Speed>, hold: Option<&
             // Die Flows je Clip stehen in `clips`; hier zählt nur, welche Ausgänge gebraucht werden
             (clips[0].video.clone(), clips.iter().find_map(|c| c.audio.clone()), Course { start_ns: clips[0].start_ns, end_ns: None }, 0, false)
         }
-        Request::Play { video, audio, start_ns, end_ns } => {
+        Request::Play { video, audio, start_ns, end_ns, start_at_ns } => {
             let lead = cfg.lead_ms as i128 * 1_000_000;
-            (video, audio, Course { start_ns, end_ns }, plan::play_shift(start_ns, tai_now_ns(), lead), false)
+            (video, audio, Course { start_ns, end_ns }, start_at_ns.map_or_else(|| plan::play_shift(start_ns, tai_now_ns(), lead), |at| at - start_ns), false)
         }
         Request::Follow { video, audio, delay_ns } => (video, audio, Course { start_ns: plan::follow_start(tai_now_ns(), delay_ns), end_ns: None }, delay_ns, true),
     };

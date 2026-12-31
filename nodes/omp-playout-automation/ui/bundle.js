@@ -16,6 +16,11 @@ const T = (() => {
       "mk.asset": "Asset (Bereitstellung)",
       "mk.image": "Standbild",
       "mk.live": "Live-Quelle",
+      "mk.tams": "Medienspeicher (TAMS)",
+      "tams.asset": "Aus der Media-Library", "tams.assetPh": "Aufnahme-Verweis wählen …", "tams.reader": "TAMS-Leser", "tams.readerPh": "Name des Leser-Nodes",
+      "tams.video": "Video-Flow", "tams.audio": "Ton-Flow", "tams.start": "Anfang", "tams.end": "Ende", "tams.timePh": "Sekunden:Nanosekunden (TAI)",
+      "tams.none": "Dieses Asset hat keinen TAMS-Verweis.", "tams.hint": "Der Leser muss im selben Workflow laufen. Beim TAKE startet er den Ausschnitt; der Schnitt folgt etwa 1,5 s später.",
+      "tams.missing": "TAMS-Leser, Anfang und mindestens ein Flow angeben.",
       "mk.liveselect": "Live nach Tags",
       "mk.hold": "HOLD (anhalten)",
       "mk.jump": "JUMP (springen zu …)",
@@ -555,6 +560,11 @@ const T = (() => {
       "mk.asset": "Asset (provisioning)",
       "mk.image": "Still image",
       "mk.live": "Live source",
+      "mk.tams": "Media store (TAMS)",
+      "tams.asset": "From the media library", "tams.assetPh": "Choose a recording reference …", "tams.reader": "TAMS reader", "tams.readerPh": "Name of the reader node",
+      "tams.video": "Video flow", "tams.audio": "Audio flow", "tams.start": "Start", "tams.end": "End", "tams.timePh": "seconds:nanoseconds (TAI)",
+      "tams.none": "This asset has no TAMS reference.", "tams.hint": "The reader must run in the same workflow. On TAKE it starts the section; the cut follows about 1.5 s later.",
+      "tams.missing": "Give the TAMS reader, the start and at least one flow.",
       "mk.liveselect": "Live by tags",
       "mk.hold": "HOLD (pause)",
       "mk.jump": "JUMP (go to …)",
@@ -1527,7 +1537,7 @@ function tcParse(str, fps) {
 }
 const MEDIA_KINDS = [
   ["pattern", T("mk.pattern")], ["file", T("mk.file")], ["asset", T("mk.asset")], ["image", T("mk.image")],
-  ["live", T("mk.live")], ["liveselect", T("mk.liveselect")], ["hold", T("mk.hold")], ["jump", T("mk.jump")],
+  ["live", T("mk.live")], ["liveselect", T("mk.liveselect")], ["tams", T("mk.tams")], ["hold", T("mk.hold")], ["jump", T("mk.jump")],
 ];
 const CHILD_TYPES = [
   ["GRAPHIC", T("ct.graphic")], ["LOGO", T("ct.logo")], ["CHANNEL_BRANDING", T("ct.branding")],
@@ -2006,11 +2016,12 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       if (it.asset) return it.file ? baseName(it.file) : it.asset.assetId;
       if (it.sourceSelector) return it.resolvedLabel || T("noSource");
       if (it.senderId) return it.resolvedLabel || it.senderId;
+      if (it.tams) return `TAMS · ${it.tams.reader}`;
       if (it.file) return baseName(it.file);
       if (it.eventType === "JUMP") return `→ ${items.find((x) => x.id === it.jumpTarget)?.label || it.jumpTarget}`;
       return it.pattern || "";
     };
-    const mediaIdOf = (it) => (it.asset ? it.asset.assetId : it.senderId || (it.sourceSelector ? (it.sourceSelector.required || []).join(",") : "") || "");
+    const mediaIdOf = (it) => (it.asset ? it.asset.assetId : it.tams ? it.tams.videoFlow || it.tams.audioFlow : it.senderId || (it.sourceSelector ? (it.sourceSelector.required || []).join(",") : "") || "");
     const fmtGap = (ms) => `${ms < 0 ? "−" : "+"}${(Math.abs(ms) / 1000).toFixed(1)}s`;
     const EXTRA_COLS = [
       { k: "type", t: T("col.type"), w: "62px", get: (it) => ({ text: it.eventType || "" }) },
@@ -2820,7 +2831,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       if (it.eventType === "IMAGE") return "🖼";
       if (it.asset) return "📦";
       if (it.sourceSelector) return isPlaceholderSel(it.sourceSelector) ? "📡" : "🏷";
-      return it.senderId ? "📡" : it.file ? "📁" : "🎨";
+      return it.tams ? "🗄" : it.senderId ? "📡" : it.file ? "📁" : "🎨";
     };
     const describe = (it) => {
       if (it.eventType === "HOLD") return T("describe.hold");
@@ -3326,12 +3337,34 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       } catch { /* Eingabe der ID von Hand bleibt möglich */ }
     };
     const field = (label, ...ctrl) => [h("label", {}, label), h("div", { class: "row" }, ...ctrl)];
+    // Verweise der neuesten Version eines Assets (`tams://<Flow>?timerange=[von_bis)`, Darstellungen `tams-video`/`tams-audio`).
+    const tamsRefsOfAsset = async (assetId) => {
+      const vres = await fetch(`/api/v1/assets/${encodeURIComponent(assetId)}/versions`);
+      if (!vres.ok) return null;
+      for (const v of (await vres.json()).slice().reverse()) {
+        const rres = await fetch(`/api/v1/asset-versions/${encodeURIComponent(v.id)}/representations`);
+        if (!rres.ok) continue;
+        const out = {};
+        for (const r of await rres.json()) {
+          const m = r.storage?.provider === "tams" && /^tams:\/\/([0-9a-fA-F-]{36})\?timerange=(.+)$/.exec(r.storage.uri);
+          const t = m && /^\[(\d+:\d+)_(\d+:\d+)\)$/.exec(decodeURIComponent(m[2]));
+          if (!t) continue;
+          if (r.type === "tams-audio") out.audio ??= m[1];
+          else out.video ??= m[1];
+          out.start ??= t[1];
+          out.end ??= t[2];
+        }
+        if (out.start) return out;
+      }
+      return null;
+    };
 
     // Live-Event ohne gewählte Quelle: Platzhalter (Selektor „exakte ID leer“ löst nie auf) → zählt als „Event ohne Quelle“, Quelle später im Editor wählbar.
     const isPlaceholderSel = (sel) => sel && sel.exactId === "";
     const mediaKindOf = (it) => {
       if (!it) return "pattern";
       if (it.asset) return "asset";
+      if (it.tams) return "tams";
       if (it.eventType === "HOLD") return "hold";
       if (it.eventType === "JUMP") return "jump";
       if (it.eventType === "IMAGE") return "image";
@@ -3340,7 +3373,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       if (it.file) return "file";
       return "pattern";
     };
-    const mediaSig = (d) => JSON.stringify([d.kind, d.pattern, d.file, d.senderId, d.tags, d.pref, d.jumpTarget, d.assetId]);
+    const mediaSig = (d) => JSON.stringify([d.kind, d.pattern, d.file, d.senderId, d.tags, d.pref, d.jumpTarget, d.assetId, d.tamsReader, d.tamsVideo, d.tamsAudio, d.tamsStart, d.tamsEnd]);
     const splitTags = (t) => (t || "").split(",").map((x) => x.trim()).filter(Boolean);
 
     let availableSources = [];
@@ -3418,7 +3451,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
         kind: mediaKindOf(item), label: item ? item.label : "", note: item?.note || "", adClass: item?.adClass || "", icon: item?.icon || "", color: item?.color || "",
         pattern: item?.pattern || "smpte", file: item?.file || "", senderId: item?.senderId || "",
         tags: item?.sourceSelector ? (item.sourceSelector.required || []).join(", ") : "", pref: item?.sourceSelector ? (item.sourceSelector.preferred || []).join(", ") : "",
-        jumpTarget: item?.jumpTarget || "", assetId: item?.asset?.assetId || "", onMissing: item?.onMissing || "HOLD", fallbackFile: item?.fallbackFile || "",
+        jumpTarget: item?.jumpTarget || "", tamsReader: item?.tams?.reader || "", tamsVideo: item?.tams?.videoFlow || "", tamsAudio: item?.tams?.audioFlow || "", tamsStart: item?.tams?.start || "", tamsEnd: item?.tams?.end || "", tamsAsset: "", assetId: item?.asset?.assetId || "", onMissing: item?.onMissing || "HOLD", fallbackFile: item?.fallbackFile || "",
         requireRelease: item?.requireRelease === true ? "true" : item?.requireRelease === false ? "false" : "",
         durationMs: item ? item.durationMs : cart ? 0 : 5000,
         startType: item?.startType || "sequence", endType: item?.endType || "sequence", parallelMark: item?.parallelMark || "",
@@ -3452,7 +3485,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       };
       varAssistHook = (input) => makeVarField(input, { nodeId, itemId: item?.id || "", root: shadow, offsetMs: kidOffsetMs });
 
-      const durationEditable = () => (cart ? true : ["pattern", "image", "live", "liveselect"].includes(d.kind));
+      const durationEditable = () => (cart ? true : ["pattern", "image", "live", "liveselect"].includes(d.kind) || (d.kind === "tams" && !d.tamsEnd));
       const block = [...(item?.follow || [])];
       const kindOptions = cart ? MEDIA_KINDS.filter(([k]) => ["pattern", "file", "image", "live", "liveselect"].includes(k)) : MEDIA_KINDS;
 
@@ -3607,6 +3640,32 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
           case "jump":
             f.append(...field(T("ed.jumpTarget"), bindSelect(d, "jumpTarget", [["", T("ed.chooseEvent")], ...items.filter((x) => x.eventType !== "JUMP" && x.id !== item?.id).map((x) => [x.id, `${items.indexOf(x) + 1}. ${x.label}`])])));
             break;
+          case "tams": {
+            const inputs = {};
+            const text = (key, ph) => (inputs[key] = bindText(d, key, { placeholder: ph }));
+            const note = h("div", { class: "hint", text: T("tams.hint") });
+            const ac = combo(d, "tamsAsset", () => assetCatalog, { placeholder: T("tams.assetPh"), empty: T("ed.noAssets"), free: true });
+            // Auswahl füllt Flows und Zeitbereich; die Felder bleiben von Hand änderbar.
+            const fill = async () => {
+              if (!d.tamsAsset) return;
+              const r = await tamsRefsOfAsset(d.tamsAsset).catch(() => null);
+              if (!r) { note.textContent = T("tams.none"); return; }
+              Object.assign(d, { tamsVideo: r.video || "", tamsAudio: r.audio || "", tamsStart: r.start, tamsEnd: r.end });
+              for (const k of ["tamsVideo", "tamsAudio", "tamsStart", "tamsEnd"]) inputs[k].value = d[k];
+              note.textContent = T("tams.hint");
+            };
+            ac.addEventListener("focusout", () => setTimeout(fill, 200));
+            f.append(...field(T("tams.asset"), ac));
+            loadAssetCatalog().then(() => ac.querySelector("input").dispatchEvent(new Event("combo-refresh")));
+            const nodes = () => availableNodes.map((n) => [n, n]);
+            f.append(...field(T("tams.reader"), combo(d, "tamsReader", nodes, { placeholder: T("tams.readerPh"), empty: T("ed.noSources"), free: true })));
+            f.append(...field(T("tams.video"), text("tamsVideo", "")));
+            f.append(...field(T("tams.audio"), text("tamsAudio", "")));
+            f.append(...field(T("tams.start"), text("tamsStart", T("tams.timePh"))));
+            f.append(...field(T("tams.end"), text("tamsEnd", T("tams.timePh"))));
+            f.append(note);
+            break;
+          }
           case "asset":
             {
               const ac = combo(d, "assetId", () => assetCatalog, { placeholder: T("ed.assetIdPh"), empty: T("ed.noAssets"), free: true });
@@ -3971,6 +4030,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
           case "liveselect": return { kind: "liveselect", sourceSelector: { required: splitTags(d.tags), preferred: splitTags(d.pref) } };
           case "jump": return { kind: "jump", jumpTarget: d.jumpTarget };
           case "asset": return { kind: "asset", asset: { assetId: d.assetId.trim() } };
+          case "tams": return { kind: "tams", tams: { reader: d.tamsReader.trim(), videoFlow: d.tamsVideo.trim(), audioFlow: d.tamsAudio.trim(), start: d.tamsStart.trim(), end: d.tamsEnd.trim() } };
           default: return { kind: "hold" };
         }
       };
@@ -3992,6 +4052,11 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
             body.durationMs = cart ? d.durationMs : d.durationMs || 5000;
             break;
           case "hold": body.eventType = "hold"; break;
+          case "tams":
+            if (!d.tamsReader.trim() || !d.tamsStart.trim() || !(d.tamsVideo.trim() || d.tamsAudio.trim())) return T("tams.missing");
+            // Erst als Platzhalter anlegen, die Speicher-Angaben setzt `updateItem` (media) danach.
+            body.pattern = "black"; body.toneFrequency = 0; body.durationMs = d.durationMs || 5000;
+            break;
           case "jump": if (!d.jumpTarget) return T("ed.pickJump"); body.eventType = "jump"; body.jumpTarget = d.jumpTarget; break;
           case "asset":
             if (!d.assetId.trim()) return T("ed.assetMissing");
@@ -4043,6 +4108,11 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
             const created = list[list.length - 1];
             if (!created || list.length <= before) return null;
             delete patch.audio;
+            if (d.kind === "tams") {
+              patch.media = mediaPatch();
+              // Die Dauer folgt aus dem Zeitbereich.
+              if (d.tamsEnd.trim()) delete patch.durationMs;
+            }
             const err2 = await tryCall("updateItem", { itemId: created.id, patchJson: JSON.stringify(patch) });
             if (!err2 && (d.kind === "liveselect" || (d.kind === "live" && d.senderId))) {
               // Die Audio-Wahl hängt von der aufgelösten Quelle ab: Editor direkt auf der Audio-Seite des neuen Events wieder öffnen.

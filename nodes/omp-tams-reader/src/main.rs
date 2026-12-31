@@ -228,7 +228,7 @@ impl ParamStore for ReaderStore {
             text("tams.lastExport"),
         ];
         let methods = vec![
-            method("tams.play", &[("videoFlow", ParamType::String), ("audioFlow", ParamType::String), ("start", ParamType::String), ("end", ParamType::String), ("agoSeconds", ParamType::Number), ("durationSeconds", ParamType::Number)]),
+            method("tams.play", &[("videoFlow", ParamType::String), ("audioFlow", ParamType::String), ("start", ParamType::String), ("end", ParamType::String), ("agoSeconds", ParamType::Number), ("durationSeconds", ParamType::Number), ("startAt", ParamType::String)]),
             method("tams.follow", &[("videoFlow", ParamType::String), ("audioFlow", ParamType::String), ("delayMs", ParamType::Number)]),
             method("tams.export", &[("videoFlow", ParamType::String), ("audioFlow", ParamType::String), ("start", ParamType::String), ("end", ParamType::String), ("name", ParamType::String), ("exact", ParamType::Boolean)]),
             method("tams.stop", &[]),
@@ -323,7 +323,8 @@ impl ParamStore for ReaderStore {
                 need_store()?;
                 let (video, audio) = (opt_flow(args, "videoFlow")?, opt_flow(args, "audioFlow")?);
                 let (start_ns, end_ns) = play_range(args, omp_mediaio::timebase::tai_now_ns())?;
-                self.handle.start(Request::Play { video, audio, start_ns, end_ns }).map_err(InvokeError::Message)
+                let start_at_ns = opt_time(args, "startAt")?;
+                self.handle.start(Request::Play { video, audio, start_ns, end_ns, start_at_ns }).map_err(InvokeError::Message)
             }
             "tams.follow" => {
                 need_store()?;
@@ -421,7 +422,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let client = Arc::new(client);
     let replay_mode = env_or("OMP_TAMS_MODE", "") == "replay";
     let cfg = runtime::Config {
-        persistent: replay_mode,
+        // Dauerausgang: der Sendeablauf lädt den Leser als Live-Quelle, bevor er abspielt — die Flüsse müssen schon da sein.
+        persistent: replay_mode || env_or("OMP_TAMS_HOLD", "1") != "0",
         domain,
         client: client.clone(),
         label: label.clone(),

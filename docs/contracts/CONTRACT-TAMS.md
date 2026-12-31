@@ -31,7 +31,7 @@ AppNote addiert (2^33−1)/90000 s, das wäre um 11 µs falsch).
 
 | Methode | Argumente | Wirkung |
 |---|---|---|
-| `tams.play` | `videoFlow`, `audioFlow` (UUID, mindestens einer), `start` (+ `end`) als Zeitstempel **oder** `agoSeconds` (+ `durationSeconds`) | Zeitbereich abspielen; Anfang erscheint nach dem Vorlauf (`OMP_TAMS_LEAD_MS`, Standard 2000) am Ausgang. Ohne `end`/`durationSeconds` bei `agoSeconds`: bis „jetzt“; bei `start` ohne `end`: läuft in die Gegenwart weiter |
+| `tams.play` | `videoFlow`, `audioFlow` (UUID, mindestens einer), `start` (+ `end`) als Zeitstempel **oder** `agoSeconds` (+ `durationSeconds`); optional `startAt` (`Sekunden:Nanosekunden`, TAI: Zeitpunkt am Ausgang für `start`, ersetzt den Vorlauf) | Zeitbereich abspielen; Anfang erscheint nach dem Vorlauf (`OMP_TAMS_LEAD_MS`, Standard 2000) am Ausgang. Ohne `end`/`durationSeconds` bei `agoSeconds`: bis „jetzt“; bei `start` ohne `end`: läuft in die Gegenwart weiter |
 | `tams.follow` | `videoFlow`, `audioFlow`, `delayMs` (1000…86400000) | Aufnahme zeitverschoben wiedergeben: Ausgabe liegt genau `delayMs` hinter der Aufnahme. Muss mindestens Segmentlänge plus Aufnahmeverzug betragen |
 | `tams.stop` | — | Wiedergabe beenden |
 
@@ -39,6 +39,7 @@ AppNote addiert (2^33−1)/90000 s, das wäre um 11 µs falsch).
 - **Lücken:** letztes Bild wiederholen (`OMP_TAMS_GAP=hold`, Standard) oder Schwarz (`black`), Ton Stille; über 60 s wird gesprungen. Bild und Ton teilen **einen** Zeitversatz (synchron).
 - Bilder, die mehr als 1 s zu spät wären, werden verworfen und gezählt (`lateDropped`).
 - **Folge-Modus fragt den Speicher ab** (alle 400 ms); ein Webhook ist nicht gebaut.
+- Der Leser hält dauerhaft einen Ausgang, damit ein Player ihn schon vor `tams.play` laden kann (`OMP_TAMS_HOLD`, Standard 1; `0` = Ausgang nur während der Wiedergabe).
 - Eine Wiedergabe läuft je Instanz; zweites `tams.play` ohne `tams.stop` wird abgelehnt.
 
 ## 4. Zugang und Schutz (Entscheidung D-T3)

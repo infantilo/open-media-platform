@@ -94,7 +94,7 @@ fn main() {
     let ctx = MxlContext::new(&domain).unwrap();
 
     let (start, end) = (lo + 2 * 1_000_000_000, lo + 6 * 1_000_000_000);
-    handle.start(Request::Play { video: Some(VFLOW.into()), audio: Some(AFLOW.into()), start_ns: start, end_ns: Some(end) }).unwrap();
+    handle.start(Request::Play { video: Some(VFLOW.into()), audio: Some(AFLOW.into()), start_ns: start, end_ns: Some(end), start_at_ns: None }).unwrap();
     let t_start = Instant::now();
     let reader = loop {
         if let Ok(r) = ctx.instance().create_flow_reader(&vid) {
