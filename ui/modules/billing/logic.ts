@@ -1,5 +1,5 @@
 // Reine Logik der Abrechnungs-Oberfläche (ohne DOM).
-export interface Line { costCenterId: string; type: string; id: string; name: string; hours: number; coreHours: number; kWh: number; kWhEstimated: number; runs: number; share: number; amount: number }
+export interface Line { costCenterId: string; type: string; id: string; name: string; hours: number; coreHours: number; kWh: number; kWhEstimated: number; runs: number; share: number; amount: number; transferGB?: number; gbMonths?: number; mediaHours?: number; parts?: Record<string, number> }
 export interface CostCenter { id: string; number: string; name: string; kind: string; active: boolean }
 
 export interface Group { costCenter?: CostCenter; lines: Line[]; amount: number }

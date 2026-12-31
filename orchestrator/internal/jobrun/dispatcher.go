@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/hosts"
 	"io"
 	"log/slog"
@@ -101,6 +102,8 @@ type entry struct {
 	alarmed  bool
 	parts    [][2]string // Teildateien des laufenden Versuchs
 	gen      int         // Ausführungsnummer; veraltete Backend-Ereignisse werden ignoriert
+	// CPU-Zeit früherer Versuche und des laufenden.
+	cpuDone, cpuNow float64
 }
 
 const maxHistory = 200
@@ -171,6 +174,9 @@ func (d *Dispatcher) Wait(ctx context.Context, id string) Result {
 
 // Run reicht den Job ein und wartet auf das Ergebnis.
 func (d *Dispatcher) Run(ctx context.Context, spec Spec) Result {
+	if ref := costref.From(ctx); spec.ExecutionID == "" && spec.CostCenterID == "" {
+		spec.ExecutionID, spec.CostCenterID = ref.ExecutionID, ref.CostCenterID
+	}
 	id, err := d.Submit(spec)
 	if err != nil {
 		return Result{Err: err}
@@ -257,6 +263,13 @@ func (d *Dispatcher) finishLocked(e *entry, res Result, st State) {
 	}
 	res.Host = e.job.Host
 	e.res = res
+	// Kürzer als ein Takt, oder ein Host ohne Messung: Laufzeit aus den Zeitstempeln, CPU-Zeit geschätzt.
+	if e.job.WallSeconds == 0 && e.job.Started != nil {
+		e.job.WallSeconds = now.Sub(*e.job.Started).Seconds()
+	}
+	if e.job.CPUSeconds == 0 && e.job.WallSeconds > 0 {
+		e.job.CPUSeconds, e.job.CPUEstimated = jobCores(e.spec.Args)*e.job.WallSeconds, true
+	}
 	e.cancel, e.pause, e.renice = nil, nil, nil
 	switch st {
 	case StateDone:
@@ -279,6 +292,27 @@ func (d *Dispatcher) finishLocked(e *entry, res Result, st State) {
 	d.poke()
 }
 
+// setCPU meldet die bisherige CPU-Zeit des laufenden Versuchs.
+func (d *Dispatcher) setCPU(e *entry, gen int, seconds float64) {
+	d.mu.Lock()
+	if e.gen == gen {
+		e.cpuNow = max(e.cpuNow, seconds)
+		e.job.CPUSeconds = e.cpuDone + e.cpuNow
+	}
+	d.mu.Unlock()
+}
+
+// meter zählt die Laufzeit der laufenden, nicht angehaltenen Jobs.
+func (d *Dispatcher) meter(dt time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, e := range d.jobs {
+		if e.job.State == StateRunning && !e.starting && !e.job.Paused {
+			e.job.WallSeconds += dt.Seconds()
+		}
+	}
+}
+
 // Run (Schleife): Zuweisung, Wächter, Hostverlust. Blockiert bis ctx endet.
 func (d *Dispatcher) Loop(ctx context.Context) {
 	t := time.NewTicker(500 * time.Millisecond)
@@ -286,6 +320,7 @@ func (d *Dispatcher) Loop(ctx context.Context) {
 	d.active.Store(true)
 	defer d.active.Store(false)
 	var lastProtect, lastHousekeep, lastCalib time.Time
+	lastMeter := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
@@ -295,6 +330,8 @@ func (d *Dispatcher) Loop(ctx context.Context) {
 		case <-d.wake:
 		}
 		now := time.Now()
+		d.meter(now.Sub(lastMeter))
+		lastMeter = now
 		cfg := d.Config()
 		if now.Sub(lastHousekeep) >= 2*time.Second {
 			lastHousekeep = now
@@ -453,6 +490,7 @@ func (d *Dispatcher) schedule(cfg Config) {
 				e.job.State, e.job.Host, e.job.Wait, e.starting = StateRunning, dec.Host, "", true
 				e.job.Attempt++
 				e.gen++
+				e.cpuDone, e.cpuNow = e.cpuDone+e.cpuNow, 0
 				t := now
 				e.job.Started = &t
 				e.job.Nice, e.job.Paused = 0, false

@@ -352,6 +352,8 @@ type ProcessVersion struct {
 // mit der bestehenden orchestrator/internal/tracing-Korrelation (B15,
 // reuse statt Neuerfindung).
 type ProcessExecution struct {
+	// CostCenterID: beim Start gewählte Kostenstelle (Abrechnung); leer = Zuordnung des Prozesses.
+	CostCenterID        string          `json:"costCenterId,omitempty"`
 	ID                  string          `json:"id"`
 	ProcessDefinitionID string          `json:"processDefinitionId"`
 	ProcessVersionID    string          `json:"processVersionId"`

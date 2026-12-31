@@ -11,6 +11,7 @@
 // Render-Modell: Filterleiste und Modals sind persistent, der 15s-Poll
 // rendert nur Liste und Detailbereich neu — sonst verlöre ein Nutzer
 // mitten im Tippen (Suche, Metadaten-Formular) Fokus und Eingaben.
+import { costCenterSelect, loadCostCenters } from "../kit/cost-center-select.ts";
 import { setRule } from "../kit/validate.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
@@ -1172,12 +1173,38 @@ class AssetView extends HTMLElement {
     }
     this.#detailEl.append(
       this.#renderHeader(asset),
+      this.#costCenterCard("asset", asset.id),
       this.#renderMetadata(asset),
       this.#renderVersions(asset),
       this.#renderRepresentations(),
       this.#renderVersionLinks(),
       this.#renderRelationships(asset),
     );
+  }
+
+  // Kostenstelle der Abrechnung: nur die Administration sieht und ändert sie; ohne Modul bleibt die Karte leer.
+  #costCenterCard(type: "asset" | "collection", id: string): HTMLElement {
+    const card = document.createElement("div");
+    void (async () => {
+      const res = await apiFetch(`/api/v1/billing/assignments?type=${type}&id=${encodeURIComponent(id)}`);
+      if (!res.ok) return;
+      const a = (await res.json()) as { costCenterId: string; inherited: string };
+      const all = await loadCostCenters(apiFetch);
+      const inherited = all.find((c) => c.id === a.inherited);
+      const sel = await costCenterSelect(apiFetch, inherited ? tt("kst.inherited", { p0: `${inherited.number} · ${inherited.name}` }) : tt("kst.none"), a.costCenterId);
+      if (!sel) return;
+      sel.addEventListener("change", async () => {
+        const r = await apiFetch("/api/v1/billing/assignments", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, id, costCenterId: sel.value }) });
+        if (r.ok) showToast(tt("kst.saved"), { variant: "info" });
+        else showToast(await r.text(), { variant: "error" });
+      });
+      card.className = "omp-card";
+      const label = document.createElement("label");
+      label.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;";
+      label.append(tt("kst.label"), sel);
+      card.append(label);
+    })();
+    return card;
   }
 
   #renderCollectionDetail() {
@@ -1213,7 +1240,7 @@ class AssetView extends HTMLElement {
     delBtn.addEventListener("click", () => void this.#deleteCollection(collection));
     actionsRow.append(editBtn, delBtn);
     header.appendChild(actionsRow);
-    this.#detailEl.appendChild(header);
+    this.#detailEl.append(header, this.#costCenterCard("collection", collection.id));
 
     const membersCard = document.createElement("div");
     membersCard.className = "omp-card";

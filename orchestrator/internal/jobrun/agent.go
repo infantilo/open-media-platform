@@ -64,6 +64,8 @@ func (d *Dispatcher) startAgent(e *entry, h HostState, gen int, args []string, p
 			if e.spec.OnStderr != nil {
 				e.spec.OnStderr(ev.Line)
 			}
+		case "usage":
+			d.setCPU(e, gen, ev.CPUSeconds)
 		case "stdout":
 			chunks[ev.Seq] = ev.Data
 		case "done":
@@ -71,6 +73,7 @@ func (d *Dispatcher) startAgent(e *entry, h HostState, gen int, args []string, p
 				return
 			}
 			finished = true
+			d.setCPU(e, gen, ev.CPUSeconds)
 			if unsub != nil {
 				go unsub()
 			}

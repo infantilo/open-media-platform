@@ -1,6 +1,7 @@
 // Unterseite „Prozesse“ des Arbeitsplatzes: oben die Prozesse, die die Person selbst starten darf (Startknopf je Karte), darunter
 // ihre offenen Aufgaben aus den Prozessen (Klick öffnet den Dialog: Funktion wählen bzw. Freigeben/Ablehnen). Auf dem Dashboard
 // steht dafür nur eine Kachel wie bei den Modulen.
+import { startWithCostCenter } from "./cost-center-dialog.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { showToast } from "../kit/omp-toast.ts";
 import { t } from "./i18n.ts";
@@ -116,9 +117,11 @@ export class ProcessDesk extends HTMLElement {
   }
 
   async #start(p: MyProcess, btn: HTMLButtonElement) {
+    const choice = await startWithCostCenter(p.name, null, t("kst.start"));
+    if (!choice) return;
     btn.disabled = true;
     try {
-      const res = await apiFetch(`/api/v1/me/processes/${p.id}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const res = await apiFetch(`/api/v1/me/processes/${p.id}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(choice) });
       if (!res.ok) {
         showToast(t("op.proc.failed", { p0: await res.text() }), { variant: "error" });
         return;

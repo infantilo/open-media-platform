@@ -116,7 +116,7 @@ func (a *app) serve() {
 	handoverExtra := a.handoverExtra
 	flows := a.flows
 	// KI-Zugang (Kap. 119): nur mit OMP_MODULES_ENABLE=agentaccess.
-	agentOpts := []httpapi.HandlerOption{httpapi.WithServiceAccess(serviceaccess.NewStore(database))}
+	agentOpts := []httpapi.HandlerOption{httpapi.WithServiceAccess(serviceaccess.NewStore(database)), httpapi.WithCostCenters(a.billingMod)}
 	if modules.Active(agentaccessmod.Name) {
 		agentStore, agent := newAgentAccess(database, authzStore, moduleSettings{nodeSettingsStore}, hostStore)
 		agent.Asset = func(id string) (string, bool) {

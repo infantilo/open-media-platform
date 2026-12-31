@@ -1,6 +1,8 @@
 // Reine Logik des Startdialogs im Node-Katalog des Flow-Editors (ohne DOM, testbar).
 
 export interface StartForm {
+  /** Kostenstelle der Abrechnung (fehlt = wie zugeordnet). */
+  costCenterId?: string;
   /** Anzeigename (leer = automatisch). */
   name: string;
   /** Zielhost ("" = lokal). */
@@ -17,6 +19,7 @@ export interface StartForm {
 }
 
 export interface StartBody {
+  costCenterId?: string;
   type: string;
   version?: string;
   hostId?: string;
@@ -48,6 +51,7 @@ export function buildStartBody(type: string, version: string | undefined, f: Sta
   if (type === "omp-mxl-bridge" && f.targetDomain) body.targetDomain = f.targetDomain;
   const name = f.name.trim();
   if (name) body.label = name;
+  if (f.costCenterId) body.costCenterId = f.costCenterId;
   if (f.ioPorts.length > 0) body.requiredIoPort = { cardType: f.ioCardType, ports: f.ioPorts };
   const opts = filledOptions(f.options);
   if (Object.keys(opts).length > 0) body.options = opts;

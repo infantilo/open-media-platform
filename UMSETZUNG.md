@@ -8931,3 +8931,24 @@ Verifikation: `TestAccountSplitsPowerAndKeepsIdle`, `TestOccurrences`, `TestReco
 Umlage 90 € nach Laufzeit, alle Seiten und das Scheduler-Feld im Browser.
 Offen: keine Zahl mit echtem RAPL-Rechner geprüft; MCR-Events und entfernte Hosts nicht am Stack erfasst; keine Nummer
 beim Start von Hand oder im Prozess-Zeitplan (nur über die Zuordnung); Jobs, Speicher und Netz nicht erfasst.
+
+## Kapitel 195 — Abrechnung Stufe 2: Jobs, Speicher, Nummer beim Start, Abschluss (31.12.2026)
+
+Konzept in `.reviews/KONZEPT-ABRECHNUNG.md`. Ein Verbrauchsbuch mit Kostenstellen-Kette je Zeile (`chain`, Auflösung in
+Go) und Zählerständen (`billing_meters`): ffmpeg-Jobs (Dispatcher misst Lauf- und CPU-Zeit, lokal über `/proc` und
+`ProcessState`, entfernt über `jobwire`-Ereignis `usage`; sie zählen bei der Energieverteilung wie Nodes und fehlen damit
+im Leerlauf), Aufnahmen, Übertragungen, Transkription, Speicher (täglich, je Datei einmal). Jobs finden ihr Asset über
+den Eingabepfad. Optionales `costCenterId` bei Workflow-, Node-, Prozess- und Job-Start, Aufnahme, Übertragung, Import
+und Prozess-Zeitplan (unbekannt = 400, bevor etwas startet). Tarife und eigene Preise mit „gültig ab“, Umlage je Monat
+mit Bezugsgröße, Leerlaufumlage, Monatsabschluss, Umbuchen. Nebenbei: abgestürzte Nodes kosten nichts, ein Host-Agent
+auf dem Orchestrator-Rechner zählt nicht doppelt, Ersatz-Nodes behalten ihre Zuordnung.
+
+Abweichung vom Konzept: statt neuer Spalten in Aufnahme- und Übertragungstabellen Zuordnungen `ingest:`/`transfer:`;
+kein eigener Haken nach der Aufnahme (die Kette des Assets liest `ingest_jobs`).
+
+Verifikation: Modultests (Rangfolge, Job-Verteilung, Zähler, Speicher, Abschluss, Bezugsgröße); am laufenden Stack Job
+von Hand mit Nummer (41 s Laufzeit, 4,7 s CPU gemessen), Node-Start mit Nummer, falsche Nummer 400, Job erbt die Nummer
+seines Assets, Seiten und Startdialog im Browser.
+Offen: CPU-Messung auf entferntem Host und im Container nicht am echten Host geprüft; QC, Proxy, Übertragung,
+Transkription, Aufnahme und Speicher nur per Test bzw. gar nicht am Stack; echte Leistungsmessung weiter ungeprüft;
+Host-Agents müssen neu ausgeliefert werden, sonst Schätzwerte.

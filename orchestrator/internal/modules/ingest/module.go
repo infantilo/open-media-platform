@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/events"
 	"io"
 	"log/slog"
@@ -40,7 +41,9 @@ type Services struct {
 }
 
 type Module struct {
-	S Services
+	// Costs: Abrechnung für die optionale Kostenstelle beim Start; nil = keine.
+	Costs costref.Book
+	S     Services
 
 	mu  sync.Mutex
 	svc *Service

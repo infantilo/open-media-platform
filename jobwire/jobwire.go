@@ -40,7 +40,7 @@ type Request struct {
 
 // Event ist die auf EventSubject veröffentlichte Nachricht des Agents.
 type Event struct {
-	Type       string   `json:"type"` // started | progress | stdout | done
+	Type       string   `json:"type"` // started | progress | stdout | usage | done
 	JobID      string   `json:"jobId"`
 	PID        int      `json:"pid,omitempty"`
 	Line       string   `json:"line,omitempty"`  // progress: letzte stderr-Zeile
@@ -51,6 +51,8 @@ type Event struct {
 	Tail       []string `json:"tail,omitempty"`  // done: letzte stderr-Zeilen
 	Chunks     int      `json:"chunks,omitempty"`
 	DurationMs int64    `json:"durationMs,omitempty"`
+	// CPUSeconds: bisher (usage) bzw. insgesamt (done) verbrauchte CPU-Zeit; 0 = nicht messbar.
+	CPUSeconds float64 `json:"cpuSeconds,omitempty"`
 }
 
 // DetailRejected steht in der Antwort auf eine Anfrage, die der Agent aus grundsätzlichen Gründen ablehnt (Programm nicht freigegeben,

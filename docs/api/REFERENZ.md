@@ -243,7 +243,11 @@ Erzeugt aus der Routentabelle — nicht von Hand ändern (`go test ./internal/ht
 
 | Methode | Pfad | Zugang | Dienst | Stufe |
 |---|---|---|---|---|
+| GET | `/api/v1/billing/assignments` | admin |  | internal |
 | PUT | `/api/v1/billing/assignments` | admin |  | internal |
+| GET | `/api/v1/billing/closings` | admin |  | internal |
+| POST | `/api/v1/billing/closings` | admin |  | internal |
+| DELETE | `/api/v1/billing/closings/{month}` | admin |  | internal |
 | GET | `/api/v1/billing/cost-centers` | Anmeldung |  | internal |
 | POST | `/api/v1/billing/cost-centers` | admin |  | internal |
 | DELETE | `/api/v1/billing/cost-centers/{id}` | admin |  | internal |
@@ -251,12 +255,16 @@ Erzeugt aus der Routentabelle — nicht von Hand ändern (`go test ./internal/ht
 | GET | `/api/v1/billing/items` | admin |  | internal |
 | POST | `/api/v1/billing/items` | admin |  | internal |
 | DELETE | `/api/v1/billing/items/{id}` | admin |  | internal |
+| PUT | `/api/v1/billing/items/{id}` | admin |  | internal |
 | PUT | `/api/v1/billing/rates` | admin |  | internal |
+| POST | `/api/v1/billing/rebook` | admin |  | internal |
 | GET | `/api/v1/billing/report` | admin |  | internal |
 | GET | `/api/v1/billing/report.csv` | admin |  | internal |
 | GET | `/api/v1/billing/subjects` | admin |  | internal |
 | GET | `/api/v1/billing/tariffs` | admin |  | internal |
 | PUT | `/api/v1/billing/tariffs` | admin |  | internal |
+| GET | `/api/v1/billing/tariffs/versions` | admin |  | internal |
+| DELETE | `/api/v1/billing/tariffs/versions/{validFrom}` | admin |  | internal |
 
 ## catalog
 

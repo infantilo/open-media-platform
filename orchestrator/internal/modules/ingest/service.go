@@ -145,17 +145,19 @@ func (s *Service) Admit(ctx context.Context, id string) (Decision, Job, error) {
 
 // ScheduleInput: Eingabe beim Anlegen/Ändern.
 type ScheduleInput struct {
-	Name      string         `json:"name"`
-	Enabled   *bool          `json:"enabled"`
-	Source    Source         `json:"source"`
-	Spec      Spec           `json:"spec"`
-	ProfileID string         `json:"profileId"`
-	Storage   Storage        `json:"storage"`
-	Metadata  map[string]any `json:"metadata"`
-	Priority  *int           `json:"priority"`
-	Retry     RetryPolicy    `json:"retry"`
-	Late      LatePolicy     `json:"late"`
-	HostPref  string         `json:"hostPref"`
+	// CostCenterID: optionale Kostenstelle der Abrechnung.
+	CostCenterID string         `json:"costCenterId,omitempty"`
+	Name         string         `json:"name"`
+	Enabled      *bool          `json:"enabled"`
+	Source       Source         `json:"source"`
+	Spec         Spec           `json:"spec"`
+	ProfileID    string         `json:"profileId"`
+	Storage      Storage        `json:"storage"`
+	Metadata     map[string]any `json:"metadata"`
+	Priority     *int           `json:"priority"`
+	Retry        RetryPolicy    `json:"retry"`
+	Late         LatePolicy     `json:"late"`
+	HostPref     string         `json:"hostPref"`
 	// Owner/OwnerGroup: verantwortliche Person bzw. Gruppe (Kapitel 44); beide leer = bei Neuanlage der Ersteller, bei Änderung unverändert.
 	Owner      string `json:"owner"`
 	OwnerGroup string `json:"ownerGroup"`
@@ -402,20 +404,22 @@ func (s *Service) MaterializeAll(ctx context.Context) {
 
 // AdHocInput: einmalige Aufnahme ohne Zeitplan.
 type AdHocInput struct {
-	Name       string         `json:"name"`
-	Source     Source         `json:"source"`
-	Start      *time.Time     `json:"start"` // leer = jetzt
-	DurationS  int64          `json:"durationS"`
-	ProfileID  string         `json:"profileId"`
-	Storage    Storage        `json:"storage"`
-	Metadata   map[string]any `json:"metadata"`
-	Priority   *int           `json:"priority"`
-	Late       LatePolicy     `json:"late"`
-	Retry      RetryPolicy    `json:"retry"`
-	HostPref   string         `json:"hostPref"`
-	Owner      string         `json:"owner"`
-	OwnerGroup string         `json:"ownerGroup"`
-	Audio      *AudioPlan     `json:"audio"`
+	// CostCenterID: optionale Kostenstelle der Abrechnung.
+	CostCenterID string         `json:"costCenterId,omitempty"`
+	Name         string         `json:"name"`
+	Source       Source         `json:"source"`
+	Start        *time.Time     `json:"start"` // leer = jetzt
+	DurationS    int64          `json:"durationS"`
+	ProfileID    string         `json:"profileId"`
+	Storage      Storage        `json:"storage"`
+	Metadata     map[string]any `json:"metadata"`
+	Priority     *int           `json:"priority"`
+	Late         LatePolicy     `json:"late"`
+	Retry        RetryPolicy    `json:"retry"`
+	HostPref     string         `json:"hostPref"`
+	Owner        string         `json:"owner"`
+	OwnerGroup   string         `json:"ownerGroup"`
+	Audio        *AudioPlan     `json:"audio"`
 }
 
 func (s *Service) CreateAdHoc(ctx context.Context, in AdHocInput, actor string) (Job, Decision, error) {

@@ -4733,26 +4733,43 @@ Abgleich zum Alarm. Überwachung „aus“ an der Leitung schaltet auch diese Al
 
 Unter **Administration → Abrechnung** (nur Administration).
 
+**Was erfasst wird**
+- Laufzeit, CPU-Zeit und Energie von Events, Workflows, einzelnen Nodes, Aufnahmen und dem Leerlauf je Rechner
+- ffmpeg-Jobs (Qualitätsprüfung, Proxy, Konvertierung, Prozess-Schritte, von Hand) mit Laufzeit und CPU-Zeit
+- Prozessläufe, Transkription (nach Länge des Materials), Dateiübertragungen (GB), Speicherplatz (GB-Monate, täglich)
+
+**Welche Nummer gilt** (der erste Treffer)
+1. beim Start oder im Zeitplan gewählt
+2. bei Vorgängen an einem Asset: das Asset, dann seine Sammlungen, dann die Aufnahme, aus der es stammt
+3. der Prozess, dann die Jobart; bei Speicher der Speicherort
+
+**Nummer wählen:** optional beim Start von Workflows, Nodes und Prozessen, in Scheduler- und Prozess-Zeitplänen, bei
+Aufnahmen, Dateiübertragungen, beim Import in den Eingang und beim Anlegen eines MCR-Events. Wer starten darf, darf
+wählen. Am Asset und an der Sammlung setzt die Administration die Nummer im Asset-Bereich.
+
 **Kostenstellen & Tarife**
 - Nummern anlegen (Kostenstelle oder Produktionsnummer). Bebuchte Nummern kann man nur deaktivieren.
-- **Tarife:** je kWh, je Laufstunde, je CPU-Kern-Stunde, je Prozesslauf; 0 = kostet nichts. Für Rechner ohne
-  Leistungsmessung optional ein Schätzwert in Watt je CPU-Kern. Geänderte Tarife gelten auch rückwirkend.
+- **Tarife** gelten ab einem Datum: je kWh, Laufstunde, CPU-Kern-Stunde, Prozesslauf, Job-Stunde, Transkriptionsstunde,
+  GB Übertragung, GB-Monat Speicher; 0 = kostet nichts. Die Preise addieren sich: Wer Strom im Stundensatz einrechnet,
+  setzt den Strompreis auf 0. Optional ein Watt-Schätzwert je CPU-Kern für Rechner ohne Leistungsmessung, und den
+  Leerlauf nach CPU-Stunden auf die Nutzer umlegen.
 - **Allgemeinkosten** (Miete, Hardware, Lizenzen): einmalig oder monatlich. Entweder auf eine Nummer buchen oder
-  **umlegen** nach Laufstunden, CPU-Kern-Stunden oder Energie – dann trägt jeder seinen Anteil nach Nutzung.
+  **umlegen** nach Laufstunden, CPU-Kern-Stunden oder Energie. Mit **Bezugsgröße** je Monat (z. B. 730 Stunden) trägt
+  jeder nur seinen Anteil daran; der ungenutzte Rest bleibt auf der Nummer des Postens.
 
-**Zuordnen**
-- **Zuordnung:** jedem Event, Workflow, Prozess, einzeln gestarteten Node und dem Leerlauf je Rechner eine Nummer geben,
-  optional einen **eigenen Stundensatz**. „rückwirkend ab“ bucht schon Erfasstes um.
-- **Scheduler:** beim Anlegen oder Bearbeiten eines Zeitplans unter **Kosten-Nr.** wählen; dieser Lauf wird dorthin
-  gebucht, unabhängig von der Nummer des Workflows.
-- **MCR:** beim Anlegen eines Events direkt wählbar.
+**Zuordnung:** jedem Event, Workflow, Prozess, Node, Aufnahme-Zeitplan, Sammlung, Speicherort, jeder Jobart und dem
+Leerlauf eine Nummer und wahlweise einen **eigenen Preis** (je Stunde, bei Speicher je GB-Monat) geben. „rückwirkend ab“
+bucht Erfasstes um. **Umbuchen** verschiebt auch beim Start fest Gewähltes.
 
-**Auswertung:** Zeitraum wählen; je Nummer Stunden, CPU-Stunden, Energie (gemessen und geschätzt getrennt), Läufe,
-Umlageanteil und Betrag. **CSV herunterladen** für die Buchhaltung.
+**Auswertung:** Zeitraum wählen; je Nummer Mengen, Umlageanteil und Betrag (Aufschlüsselung als Hinweis am Betrag).
+**CSV herunterladen** für die Buchhaltung. **Monat abschließen** hält den Bericht fest; danach sind Änderungen in diesem
+Zeitraum gesperrt. Nur der letzte Abschluss lässt sich mit Begründung wieder öffnen.
 
-**Grenzen:** erfasst wird einmal je Minute, ab Inbetriebnahme und nur während der Orchestrator läuft. Energie je Node ist
-ein Anteil an der gemessenen Rechnerleistung. Nicht einzeln erfasst sind ffmpeg-/QC-/Transkriptions-Jobs, Speicherplatz
-und Netzverkehr.
+**Grenzen:** erfasst wird einmal je Minute, ab Inbetriebnahme und nur während der Orchestrator läuft. Energie je Node
+und Job ist ein Anteil an der gemessenen Rechnerleistung. CPU-Zeit von Jobs im Container und auf Hosts mit älterem
+Agent wird geschätzt. Die CPU-Last der Transkription steckt im Untertitel-Node. Speicher zählt nur Dateien, die als
+Asset-Darstellung mit bekannter Größe geführt werden (nicht TAMS-Bestände, Proxys, Papierkorb). Netzverkehr der
+Live-Signale, RAM und GPU werden nicht berechnet.
 
 ## As-Run als Timeline
 

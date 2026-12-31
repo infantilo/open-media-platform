@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"net/http"
 	"sort"
 	"strings"
@@ -137,7 +138,7 @@ func handleMeStartProcess(engine ProcessEngineService, svc ProcessStoreService, 
 			Input json.RawMessage `json:"input"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		exec, err := engine.Start(process.CreateExecutionParams{ProcessDefinitionID: id, ProcessVersionID: ver, CreatedBy: user, Input: body.Input})
+		exec, err := engine.Start(process.CreateExecutionParams{ProcessDefinitionID: id, ProcessVersionID: ver, CreatedBy: user, Input: body.Input, CostCenterID: costref.From(r.Context()).CostCenterID})
 		if err != nil {
 			writeProcessError(w, err)
 			return

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"io"
 	"log/slog"
@@ -26,6 +27,8 @@ const settingsKey = "review.config"
 
 // Module ist das Review-Modul. Das Zero-Value ist nutzbar (eigener asset.Store, Standardverzeichnisse).
 type Module struct {
+	// Costs: Abrechnung für die optionale Kostenstelle beim Start; nil = keine.
+	Costs   costref.Book
 	Assets  *asset.Store // optional: derselbe Store wie im Kern (mit Outbox)
 	DataDir string       // Proxies; leer = $OMP_REVIEW_DIR oder data/review
 	Tools   *Tools       // optional (Tests)

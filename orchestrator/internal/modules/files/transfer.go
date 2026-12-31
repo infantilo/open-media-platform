@@ -66,6 +66,8 @@ type TransferRequest struct {
 	Confirm   bool     `json:"confirm"`  // weiche Hinweise bestätigt
 	Force     bool     `json:"force"`    // harte Sperre umgehen (Recht files.force, Begründung Pflicht)
 	Reason    string   `json:"reason"`
+	// CostCenterID: optionale Kostenstelle der Abrechnung.
+	CostCenterID string `json:"costCenterId,omitempty"`
 	// RefKey kennzeichnet den Auftraggeber (Prozess-Schritt), damit er seine Übertragung nach einem Neustart wiederfindet.
 	// Nicht über HTTP setzbar.
 	RefKey string `json:"-"`

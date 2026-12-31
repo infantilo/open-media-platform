@@ -2,6 +2,7 @@
 // Ersetzt die Eingabefelder in der Katalogkarte und die reine Sicherheitsabfrage. Der Dialog führt den Start selbst aus (`submit`) und
 // bleibt bei einem Fehler offen, mit der Meldung des Orchestrators, damit nichts neu eingegeben werden muss.
 
+import { costCenterSelect } from "../kit/cost-center-select.ts";
 import { setRule } from "../kit/validate.ts";
 import { apiFetch } from "../shell/connection.ts";
 import { classify, type ErrorCode, helpBlock, loadErrorCodes } from "../shell/errorcodes.ts";
@@ -112,6 +113,14 @@ export function openStartDialog(opts: StartDialogOptions): Promise<boolean> {
     nameInput.placeholder = t("flow.sd.namePh");
     nameInput.addEventListener("input", () => (form.name = nameInput.value));
     body.append(labelled(t("flow.sd.name"), nameInput, t("flow.sd.nameHint")));
+    const ccBox = el("div", "");
+    body.append(ccBox);
+    void costCenterSelect(apiFetch, t("kst.asAssigned")).then((s) => {
+      if (!s) return;
+      s.style.cssText = INPUT;
+      s.addEventListener("change", () => (form.costCenterId = s.value || undefined));
+      ccBox.append(labelled(t("kst.label"), s));
+    });
 
     if (opts.hosts.length > 0) {
       const sel = el("select", INPUT);

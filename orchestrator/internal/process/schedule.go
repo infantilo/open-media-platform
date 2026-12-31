@@ -38,6 +38,8 @@ type Schedule struct {
 	EveryMinutes int `json:"everyMinutes,omitempty"`
 	// AllowOverlap: auch starten, wenn ein früherer Zeitplan-Lauf dieses Prozesses noch läuft (Standard: Termin auslassen).
 	AllowOverlap bool `json:"allowOverlap,omitempty"`
+	// CostCenterID: Kostenstelle der Läufe aus diesem Zeitplan (Abrechnung).
+	CostCenterID string `json:"costCenterId,omitempty"`
 }
 
 func clockOf(s string) (int, int, bool) {
@@ -218,7 +220,7 @@ func (r *ScheduleRunner) fire(def ProcessDefinition, v ProcessVersion, index int
 		"time":        local.Format("15-04"),
 	})
 	if _, err := r.engine.Start(CreateExecutionParams{
-		ProcessDefinitionID: def.ID, ProcessVersionID: v.ID, CorrelationID: correlation, CreatedBy: ScheduleStartedBy, Input: input,
+		ProcessDefinitionID: def.ID, ProcessVersionID: v.ID, CorrelationID: correlation, CreatedBy: ScheduleStartedBy, Input: input, CostCenterID: s.CostCenterID,
 	}); err != nil {
 		slog.Warn("process: schedule: start failed", "definition", def.ID, "name", def.Name, "error", err)
 		return

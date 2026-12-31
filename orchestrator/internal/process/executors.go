@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"io"
 	"log/slog"
 	"net/http"
@@ -283,6 +284,7 @@ func newSubworkflowExecutor(store subworkflowStore, drive func(executionID strin
 				TraceID:             ec.Execution.TraceID,
 				CreatedBy:           ec.Execution.CreatedBy,
 				Input:               cfg.Input,
+				CostCenterID:        ec.Execution.CostCenterID,
 			})
 			if err != nil {
 				return nil, fmt.Errorf("process: step %q: create child execution: %w", step.ID, err)
@@ -848,7 +850,7 @@ func NewScriptExecutor(allowedCommands map[string]string, eval *Evaluator, opts 
 		defer cancel()
 
 		if so.jobs != nil && (cfg.Command == "ffmpeg" || cfg.Command == "ffprobe") {
-			stdout, tail, exit, host, jerr := so.jobs.RunTool(runCtx, "script", cfg.Command, args, cfg.Target, timeout)
+			stdout, tail, exit, host, jerr := so.jobs.RunTool(costref.With(runCtx, costref.Ref{ExecutionID: ec.Execution.ID, CostCenterID: ec.Execution.CostCenterID}), "script", cfg.Command, args, cfg.Target, timeout)
 			if jerr != nil {
 				return nil, fmt.Errorf("process: step %q: command %q could not run: %w", step.ID, cfg.Command, jerr)
 			}

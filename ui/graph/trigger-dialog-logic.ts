@@ -109,6 +109,8 @@ export interface ScheduleDef {
   weekdays?: number[]; // 0 = Sonntag
   everyMinutes?: number;
   allowOverlap?: boolean;
+  /** Kostenstelle der Läufe aus diesem Zeitplan (Abrechnung). */
+  costCenterId?: string;
 }
 
 /** Fehlerschlüssel oder null. */
@@ -130,6 +132,7 @@ export function cleanSchedule(s: ScheduleDef): ScheduleDef {
   if (s.kind === "weekly") out.weekdays = [...(s.weekdays ?? [])].sort((a, b) => a - b);
   if (s.kind === "interval") out.everyMinutes = s.everyMinutes;
   if (s.allowOverlap) out.allowOverlap = true;
+  if (s.costCenterId) out.costCenterId = s.costCenterId;
   return out;
 }
 

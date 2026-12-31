@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"log/slog"
 	"sync"
 	"time"
@@ -29,6 +30,8 @@ type DefaultRoot struct {
 
 // Module ist das Dateien-Modul.
 type Module struct {
+	// Costs: Abrechnung für die optionale Kostenstelle beim Start; nil = keine.
+	Costs costref.Book
 	// Assets: derselbe Store wie im Kern (Asset/Version/Representation anlegen).
 	Assets *asset.Store
 	// Hosts: Dateioperationen je Host.

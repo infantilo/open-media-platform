@@ -112,7 +112,7 @@ func (s *Scheduler) tick() {
 // lassen"-Linie für zeitweise nicht erreichbare Zeitpunkte.
 func (s *Scheduler) tickWorkflow(wf Workflow, now time.Time) {
 	var due []ScheduleAction
-	costCenter := "" // des Start-Eintrags, der jetzt fällig ist
+	costCenter := ""                                                // des Start-Eintrags, der jetzt fällig ist
 	wf.Definition.Schedules = slices.Clone(wf.Definition.Schedules) // die Liste stammt aus dem gemeinsamen Cache
 	for i := range wf.Definition.Schedules {
 		sched := &wf.Definition.Schedules[i]

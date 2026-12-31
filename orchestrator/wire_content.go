@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/hosts"
+	billingmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/billing"
 	"log/slog"
 	"net/http"
+	"os"
 	"os/exec"
 	"time"
 
@@ -202,7 +205,23 @@ func (a *app) startContent() {
 	go mcrMod.WatchTally(ctx, hub)                                                                                // auf JEDER Instanz: ein neuer Leader kennt den Tally-Stand sofort
 	extsvcMod.S = extsvcmod.Services{Nodes: store, Secrets: serviceSecrets{l: launcherSvc, token: serviceToken}, HTTP: &http.Client{Transport: nodeauth.Wrap(nodeTransport), Timeout: 10 * time.Second}, Tokens: authSvc}
 	processStore := process.NewStore(database)
-	a.billingMod.Source = billingSource{launcher: launcherSvc, workflows: workflowSvc, events: mcrMod, processes: processStore, hosts: hostStore, metrics: hostMetricsTracker}
+	billingSrc := billingSource{launcher: launcherSvc, workflows: workflowSvc, events: mcrMod, processes: processStore, hosts: hostStore, metrics: hostMetricsTracker,
+		db: database, jobs: jobDisp, localAgent: func() string {
+			name := os.Getenv("OMP_LOCAL_AGENT_HOST")
+			if name == "" {
+				return ""
+			}
+			id, _ := hosts.LocalAgentID(hostStore, name)
+			return id
+		}}
+	a.billingMod.Source, a.billingMod.Parents = billingSrc, billingSrc.Parents
+	// Startet ein Node als Ersatz eines anderen (Neustart, Umzug), behält er dessen Kostenstelle.
+	launcherSvc.OnReplace = func(oldID, newID string) {
+		if err := a.billingMod.Inherit(context.Background(), billingmod.SubjectInstance, oldID, newID); err != nil {
+			slog.Warn("billing: Zuordnung nicht übernommen", "old", oldID, "new", newID, "error", err)
+		}
+	}
+	ingestMod.Costs, filesMod.Costs, reviewMod.Costs = a.billingMod, a.billingMod, a.billingMod
 	// EventPublisher = nc direkt (erfüllt process.EventPublisher: Publish
 	// (subject string, payload []byte) error) — "workflow -> event"
 	// bleibt bewusst fire-and-forget wie der Rest von internal/eventbus,

@@ -1,6 +1,7 @@
 // Tab „Eingang“ (Kapitel 43): Arbeitsliste neu eingegangener Medien-Assets → Detailansicht (QC-Bericht, Review & Conform, Verlauf).
+import { costCenterSelect } from "../../kit/cost-center-select.ts";
 import { visibleInterval } from "../../kit/visible-interval.ts";
-import { dateLocale, deckTabRegister, deckTabUnregister, directory, features, showToast, t as tt, whoami } from "../host.ts";
+import { dateLocale, deckTabRegister, deckTabUnregister, directory, features, showToast, t as tt, whoami, apiFetch } from "../host.ts";
 import { type Directory, groupName, hasFeature } from "../../kit/features.ts";
 import type { AdapterLayout, LayoutContext, StreamDeckAdapter } from "../../shell/streamdeck/adapter.ts";
 import { layoutReview, type RvLayout } from "./deck-logic.ts";
@@ -375,6 +376,14 @@ class ReviewView extends HTMLElement {
     sel.dataset.role = "import-file";
     const title = el("input", "width:100%;box-sizing:border-box;margin-top:8px;") as HTMLInputElement;
     title.placeholder = tt("rv.import.title");
+    let costCenter: HTMLSelectElement | null = null;
+    const ccBox = el("label", "display:block;font-size:12px;margin-top:8px;");
+    void costCenterSelect(apiFetch, tt("kst.asAssigned")).then((s) => {
+      if (!s) return;
+      s.style.width = "100%";
+      costCenter = s;
+      ccBox.append(tt("kst.label"), s);
+    });
     const row = el("div", "display:flex;gap:8px;justify-content:flex-end;margin-top:10px;");
     const cancel = el("button", "", tt("rv.cancel"));
     const ok = el("button", "", tt("rv.import.do"));
@@ -400,7 +409,7 @@ class ReviewView extends HTMLElement {
       if (pending) return;
       pending = new AbortController();
       setBusy(true);
-      const res = await call<{ code?: string; existing?: { title?: string; assetId?: string } }>("POST", "/import", { path: sel.value, title: title.value }, pending.signal);
+      const res = await call<{ code?: string; existing?: { title?: string; assetId?: string } }>("POST", "/import", { path: sel.value, title: title.value, costCenterId: (costCenter as HTMLSelectElement | null)?.value || undefined }, pending.signal);
       if (pending.signal.aborted) return;
       pending = null;
       if (!res.ok) {
@@ -419,7 +428,7 @@ class ReviewView extends HTMLElement {
       void this.#refresh();
     });
     row.append(cancel, ok);
-    m.append(h1, sel, title, row);
+    m.append(h1, sel, title, ccBox, row);
     overlay.append(m);
     document.body.append(overlay);
   }

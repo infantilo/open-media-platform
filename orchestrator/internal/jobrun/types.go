@@ -56,6 +56,9 @@ type Spec struct {
 	EstimateS int `json:"estimateS,omitempty"`
 	// LiveInput: der Job liest eine laufende Quelle — kann nicht pausiert werden (Netzquelle läuft weiter).
 	LiveInput bool `json:"liveInput,omitempty"`
+	// CostCenterID/ExecutionID: für die Abrechnung (beim Einreichen gewählte Nummer, auslösender Prozesslauf).
+	CostCenterID string `json:"costCenterId,omitempty"`
+	ExecutionID  string `json:"executionId,omitempty"`
 	// OnStderr bekommt Zeilen (nur im Prozess, nicht serialisiert).
 	OnStderr func(line string) `json:"-"`
 	// Renice: nur für Track — so kann der Sendeschutz auch selbst gestartete Prozesse drosseln.
@@ -88,6 +91,10 @@ type Job struct {
 	Progress string     `json:"progress,omitempty"`
 	Paused   bool       `json:"paused,omitempty"`
 	Nice     int        `json:"nice,omitempty"`
+	// WallSeconds/CPUSeconds: Verbrauch über alle Versuche, ohne Pausen. CPUEstimated: nicht gemessen.
+	WallSeconds  float64 `json:"wallSeconds,omitempty"`
+	CPUSeconds   float64 `json:"cpuSeconds,omitempty"`
+	CPUEstimated bool    `json:"cpuEstimated,omitempty"`
 	// Wait: warum der Job (noch) wartet.
 	Wait string `json:"wait,omitempty"`
 	// Placement: Begründung der letzten Auswahl (Kandidaten mit Score/Ablehnungsgrund).

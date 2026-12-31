@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/freeze"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/incidents"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/kpi"
@@ -41,6 +42,7 @@ type AlarmAckStore interface {
 type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
+	costCenters costref.Book
 	// services: Dienstzugänge externer Systeme (service_access.go).
 	services   *serviceaccess.Store
 	forwarding *LeaderForwarding // Kap. 149: Anfragen auf dem Leader ausführen

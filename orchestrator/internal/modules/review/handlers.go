@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"io"
 	"log/slog"
 	"net/http"
@@ -681,8 +682,12 @@ func (a *api) importList() http.HandlerFunc {
 
 func (a *api) importFile() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var b struct{ Path, Title string }
+		var b struct{ Path, Title, CostCenterID string }
 		if !readBody(w, r, &b) {
+			return
+		}
+		if err := costref.Check(r.Context(), a.m.Costs, b.CostCenterID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
 		it, err := a.svc.ImportFile(r.Context(), b.Path, b.Title, actorOf(r))
@@ -698,6 +703,7 @@ func (a *api) importFile() http.HandlerFunc {
 			a.writeErr(w, err, nil)
 			return
 		}
+		costref.Assign(r.Context(), a.m.Costs, "asset", it.AssetID, b.CostCenterID)
 		writeJSON(w, 201, map[string]any{"item": it})
 	}
 }

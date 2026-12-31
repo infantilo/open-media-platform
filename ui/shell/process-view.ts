@@ -12,6 +12,7 @@
 // ui/graph-Basis, kein Blockly) — ein rohes JSON-<textarea> war Teil 1s
 // bewusst dokumentierte Übergangslösung, s. dortiger docs/decisions.md-
 // Nachtrag 266, jetzt ersetzt.
+import { costCenterSelect } from "../kit/cost-center-select.ts";
 import { setRule, validateAll } from "../kit/validate.ts";
 import { visibleInterval } from "../kit/visible-interval.ts";
 import { t as tt } from "./i18n.ts";
@@ -545,7 +546,7 @@ class ProcessView extends HTMLElement {
     this.#render();
   }
 
-  async #startExecution(defId: string, versionId: string, inputText: string) {
+  async #startExecution(defId: string, versionId: string, inputText: string, costCenterId?: string) {
     let input: unknown = undefined;
     if (inputText.trim()) {
       try {
@@ -558,7 +559,7 @@ class ProcessView extends HTMLElement {
     const res = await apiFetch("/api/v1/process-executions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ processDefinitionId: defId, processVersionId: versionId, input }),
+      body: JSON.stringify({ processDefinitionId: defId, processVersionId: versionId, input, costCenterId }),
     });
     if (!res.ok) {
       showToast(tt("proc.f6d6b4", { p0: await res.text() }), { variant: "error" });
@@ -1480,6 +1481,16 @@ class ProcessView extends HTMLElement {
       "resize:vertical;margin-bottom:var(--omp-space-3);";
     modal.appendChild(jsonArea);
 
+    let costCenter: HTMLSelectElement | null = null;
+    const ccBox = document.createElement("label");
+    ccBox.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:12px;margin-bottom:var(--omp-space-3);";
+    modal.appendChild(ccBox);
+    void costCenterSelect(apiFetch, tt("kst.asAssigned")).then((s) => {
+      if (!s) return;
+      costCenter = s;
+      ccBox.append(tt("kst.label"), s);
+    });
+
     const actions = document.createElement("div");
     actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
     const cancelBtn = document.createElement("button");
@@ -1492,7 +1503,7 @@ class ProcessView extends HTMLElement {
     startBtn.className = "omp-btn-primary";
     startBtn.textContent = tt("proc.f50fc9");
     startBtn.addEventListener("click", () => {
-      if (validateAll(modal)) void this.#startExecution(defId, this.#startVersionId, jsonArea.value);
+      if (validateAll(modal)) void this.#startExecution(defId, this.#startVersionId, jsonArea.value, costCenter?.value || undefined);
     });
     actions.append(cancelBtn, startBtn);
     modal.appendChild(actions);

@@ -652,7 +652,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	}
 	mux.HandleFunc("GET /api/v1/host-catalog/{id}", handleHostCatalogDownload(options.catalogDist))
 	mux.HandleFunc("GET /api/v1/instances", g.requireAuth(handleListInstances(launcherSvc, hostMetrics)))
-	mux.HandleFunc("POST /api/v1/instances", g.requireVerbGlobal(authz.VerbAdmin, blockMaintenanceHost(options.maintenance, "hostId", handlePostInstance(launcherSvc, authzStore, ioPortStore, controlPlaneCheck(workflowSvc), options.mxlDomains))))
+	mux.HandleFunc("POST /api/v1/instances", g.requireVerbGlobal(authz.VerbAdmin, blockMaintenanceHost(options.maintenance, "hostId", withCostCenter(options.costCenters, "instance", handlePostInstance(launcherSvc, authzStore, ioPortStore, controlPlaneCheck(workflowSvc), options.mxlDomains)))))
 	mux.HandleFunc("PATCH /api/v1/instances/{id}", g.requireVerbGlobal(authz.VerbAdmin, handlePatchInstance(launcherSvc, nodes, nodeClient)))
 	if options.mxlDomains != nil {
 		mux.HandleFunc("POST /api/v1/instances/{id}/domain", g.requireVerbGlobal(authz.VerbAdmin, handleChangeInstanceDomain(launcherSvc, graphSvc, options.mxlDomains, options.nodeValues, options.domainAudit)))
@@ -670,7 +670,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("GET /api/v1/directory", g.requireAuth(handleDirectory(authSvc, options.groups, authzStore)))
 	mux.HandleFunc("GET /api/v1/me/tasks", g.requireAuth(handleMeTasks(options.modules, authzStore, processStore, options.groups)))
 	mux.HandleFunc("GET /api/v1/me/processes", g.requireAuth(handleMeProcesses(processStore, authzStore)))
-	mux.HandleFunc("POST /api/v1/me/processes/{id}/start", g.requireAuth(handleMeStartProcess(processEngine, processStore, authzStore, options.domainAudit)))
+	mux.HandleFunc("POST /api/v1/me/processes/{id}/start", g.requireAuth(withCostCenter(options.costCenters, "", handleMeStartProcess(processEngine, processStore, authzStore, options.domainAudit))))
 	mux.HandleFunc("PUT /api/v1/process-definitions/{id}/operator-access", g.requireVerbOnProcess(authz.VerbConfigure, processDefFromPath, handleSetOperatorAccess(processStore, options.domainAudit)))
 	mux.HandleFunc("GET /api/v1/admin/feature-grants", g.requireVerbGlobal(authz.VerbAdmin, handleListFeatureGrants(authzStore)))
 	mux.HandleFunc("POST /api/v1/admin/feature-grants", g.requireVerbGlobal(authz.VerbAdmin, handleCreateFeatureGrant(authzStore, options.domainAudit)))
@@ -878,7 +878,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("PUT /api/v1/workflow-categories", g.requireVerbGlobal(authz.VerbConfigure, handleChangeWorkflowCategories(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/rename-roles", g.requireVerbGlobal(authz.VerbConfigure, handleRenameWorkflowRoles(workflowSvc)))
 	mux.HandleFunc("DELETE /api/v1/workflows/{id}", g.requireVerbGlobal(authz.VerbConfigure, handleDeleteWorkflow(workflowSvc)))
-	mux.HandleFunc("POST /api/v1/workflows/{id}/start", g.requireVerbGlobal(authz.VerbAdmin, handleStartWorkflow(workflowSvc)))
+	mux.HandleFunc("POST /api/v1/workflows/{id}/start", g.requireVerbGlobal(authz.VerbAdmin, withCostCenter(options.costCenters, "", handleStartWorkflow(workflowSvc))))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/stop", g.requireVerbGlobal(authz.VerbAdmin, handleStopWorkflow(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/pause", g.requireVerbGlobal(authz.VerbAdmin, handlePauseWorkflow(workflowSvc)))
 	mux.HandleFunc("POST /api/v1/workflows/{id}/roles/{role}/restart", g.requireVerbGlobal(authz.VerbAdmin, handleRestartWorkflowRole(workflowSvc)))
@@ -948,7 +948,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("POST /api/v1/process-versions/{id}/archive", g.requireVerbOnProcess(authz.VerbAdmin, processDefFromVersionPath(processStore), handleArchiveProcessVersion(processStore, options.domainAudit)))
 
 	mux.HandleFunc("GET /api/v1/process-executions", g.requireAuth(handleListProcessExecutions(processStore)))
-	mux.HandleFunc("POST /api/v1/process-executions", g.requireVerbOnProcess(authz.VerbAdmin, processDefFromBody, handleStartProcessExecution(processEngine, processStore, options.moduleDeps.Access, options.domainAudit)))
+	mux.HandleFunc("POST /api/v1/process-executions", g.requireVerbOnProcess(authz.VerbAdmin, processDefFromBody, withCostCenter(options.costCenters, "", handleStartProcessExecution(processEngine, processStore, options.moduleDeps.Access, options.domainAudit))))
 	mux.HandleFunc("GET /api/v1/process-executions/{id}", g.requireAuth(handleGetProcessExecution(processStore)))
 	mux.HandleFunc("GET /api/v1/process-executions/{id}/steps", g.requireAuth(handleListProcessStepExecutions(processStore)))
 	mux.HandleFunc("GET /api/v1/process-executions/{id}/human-tasks", g.requireAuth(handleListHumanTasksByExecution(processStore)))

@@ -16,6 +16,8 @@ import (
 // Module ist das Abrechnungs-Modul. Source setzt der Kern vor dem Start.
 type Module struct {
 	Source Source
+	// Parents: übergeordnete Träger in Rangfolge (für die Anzeige „geerbt von“), z. B. Sammlungen eines Assets.
+	Parents func(ctx context.Context, subjectType, id string) []string
 
 	st       *Store
 	settings module.NodeSettings
@@ -79,4 +81,35 @@ func (m *Module) Start(ctx context.Context, _ module.Deps) error {
 		}
 		cancel()
 	}
+}
+
+// Check: die Nummer gibt es und sie ist aktiv. Fehler sonst.
+func (m *Module) Check(ctx context.Context, costCenter string) error {
+	if m.st == nil {
+		return errNotFound // Modul abgeschaltet
+	}
+	var ok bool
+	if err := m.st.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM billing_cost_centers WHERE id=$1 AND active)`, costCenter).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return errNotFound
+	}
+	return nil
+}
+
+// Assign setzt die Nummer eines Trägers (beim Start gewählt, beim Import, nach einer Aufnahme).
+func (m *Module) Assign(ctx context.Context, subjectType, id, costCenter string) error {
+	if err := m.Check(ctx, costCenter); err != nil {
+		return err
+	}
+	return m.st.Assign(ctx, subjectType, id, costCenter, nil)
+}
+
+// Inherit überträgt Zuordnung und eigene Preise auf die neue ID eines Nodes.
+func (m *Module) Inherit(ctx context.Context, subjectType, oldID, newID string) error {
+	if m.st == nil {
+		return nil
+	}
+	return m.st.CopyAssignment(ctx, subjectType, oldID, newID)
 }

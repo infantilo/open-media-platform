@@ -495,7 +495,7 @@ func scanExecution(row interface{ Scan(...any) error }) (ProcessExecution, error
 	err := row.Scan(&e.ID, &e.ProcessDefinitionID, &e.ProcessVersionID, &e.Status,
 		&e.CorrelationID, &causationID, &parentID, &traceID,
 		&e.Input, &e.Output, &e.Error, &e.CreatedBy, &e.RowVersion,
-		&e.StartedAt, &e.UpdatedAt, &completedAt)
+		&e.StartedAt, &e.UpdatedAt, &completedAt, &e.CostCenterID)
 	if err != nil {
 		return ProcessExecution{}, err
 	}
@@ -509,7 +509,7 @@ func scanExecution(row interface{ Scan(...any) error }) (ProcessExecution, error
 	return e, nil
 }
 
-const executionSelectColumns = `id, process_definition_id, process_version_id, status, correlation_id, causation_id, parent_execution_id, trace_id, input, output, error, created_by, row_version, started_at, updated_at, completed_at`
+const executionSelectColumns = `id, process_definition_id, process_version_id, status, correlation_id, causation_id, parent_execution_id, trace_id, input, output, error, created_by, row_version, started_at, updated_at, completed_at, cost_center_id`
 
 // CreateExecutionParams bündelt die Eingaben für CreateExecution — ein
 // Struct statt einer langen Positionsparameterliste, weil mehrere
@@ -517,6 +517,8 @@ const executionSelectColumns = `id, process_definition_id, process_version_id, s
 // s. u.) und eine reine Parameterliste an dieser Stelle fehleranfällig
 // wäre (mehrere gleichartige string-Felder in Folge).
 type CreateExecutionParams struct {
+	// CostCenterID: beim Start gewählte Kostenstelle (Abrechnung).
+	CostCenterID        string
 	ProcessDefinitionID string
 	ProcessVersionID    string
 	CorrelationID       string // leer = wird auf die neue Execution-ID gesetzt
@@ -551,12 +553,12 @@ func (s *Store) CreateExecution(p CreateExecutionParams) (ProcessExecution, erro
 		Status: StatusPending, CorrelationID: correlationID, CausationID: p.CausationID,
 		ParentExecutionID: p.ParentExecutionID, TraceID: p.TraceID, Input: p.Input,
 		Output: json.RawMessage(`{}`), CreatedBy: p.CreatedBy, RowVersion: 1,
-		StartedAt: now, UpdatedAt: now,
+		StartedAt: now, UpdatedAt: now, CostCenterID: p.CostCenterID,
 	}
 	_, err = s.db.Exec(`
-		INSERT INTO process_executions (id, process_definition_id, process_version_id, status, correlation_id, causation_id, parent_execution_id, trace_id, input, output, error, created_by, row_version, started_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''), $9, $10, '', $11, 1, $12, $12)
-	`, e.ID, e.ProcessDefinitionID, e.ProcessVersionID, e.Status, e.CorrelationID, e.CausationID, e.ParentExecutionID, e.TraceID, []byte(e.Input), []byte(e.Output), e.CreatedBy, e.StartedAt)
+		INSERT INTO process_executions (id, process_definition_id, process_version_id, status, correlation_id, causation_id, parent_execution_id, trace_id, input, output, error, created_by, row_version, started_at, updated_at, cost_center_id)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''), $9, $10, '', $11, 1, $12, $12, $13)
+	`, e.ID, e.ProcessDefinitionID, e.ProcessVersionID, e.Status, e.CorrelationID, e.CausationID, e.ParentExecutionID, e.TraceID, []byte(e.Input), []byte(e.Output), e.CreatedBy, e.StartedAt, e.CostCenterID)
 	if err != nil {
 		return ProcessExecution{}, err
 	}

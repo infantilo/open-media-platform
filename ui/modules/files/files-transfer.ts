@@ -1,4 +1,5 @@
 // Dateien übertragen (Kapitel 86): Dialog „Kopieren/Verschieben nach …“ mit Vorschau und die Liste der Übertragungen mit Fortschritt.
+import { costCenterSelect } from "../../kit/cost-center-select.ts";
 import { apiFetch, showToast, t } from "../host.ts";
 import { btn, DIM, el, hostLabel, INPUT, jsonOrThrow, openModal, pill, post, type Root, TD } from "./files-ui.ts";
 import { canStartTransfer, commonParent, etaSeconds, fmtBytes, fmtDuration, joinPath, parentPath, percent, type TransferPlan } from "./files-logic.ts";
@@ -41,6 +42,14 @@ const statusColor = (s: string): string =>
 
 export function openTransferDialog(o: TransferDialogOpts): void {
   const writable = o.roots.filter((r) => !r.readOnly && r.reachable !== false);
+  // Einmal angelegt: die Auswahl überlebt das Neuzeichnen des Dialogs.
+  let costCenter: HTMLSelectElement | null = null;
+  void costCenterSelect(apiFetch, t("kst.asAssigned")).then((s) => {
+    if (s) {
+      s.style.cssText = INPUT + "margin-bottom:8px;width:100%;box-sizing:border-box;";
+      costCenter = s;
+    }
+  });
   const st = {
     mode: o.mode,
     dstRoot: o.dstRootId && writable.some((r) => r.id === o.dstRootId) ? o.dstRootId : (writable.find((r) => r.id !== o.srcRoot.id) ?? writable[0])?.id ?? "",
@@ -114,6 +123,9 @@ export function openTransferDialog(o: TransferDialogOpts): void {
       dirInput.addEventListener("change", () => { st.dstDir = dirInput.value.trim().replace(/^\/+|\/+$/g, ""); void draw(true); });
       box.append(dirInput);
 
+      const cc = costCenter as HTMLSelectElement | null;
+      if (cc) box.append(el("div", "font-size:12px;margin-bottom:3px;", t("kst.label")), cc);
+
       // Vorschau
       const plan = st.plan;
       if (st.error) box.append(el("div", "color:var(--omp-danger,#d44);margin-bottom:8px;", st.error));
@@ -176,7 +188,7 @@ export function openTransferDialog(o: TransferDialogOpts): void {
         run.disabled = true;
         const res = await post("/api/v1/files/transfer", {
           mode: st.mode, srcRoot: o.srcRoot.id, paths: o.paths, dstRoot: st.dstRoot, dstDir: st.dstDir, conflict: st.conflict,
-          confirm: st.confirm, force: st.force, reason: st.reason,
+          confirm: st.confirm, force: st.force, reason: st.reason, costCenterId: (costCenter as HTMLSelectElement | null)?.value || undefined,
         });
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) { st.error = body.error ?? String(res.status); void draw(false); return; }

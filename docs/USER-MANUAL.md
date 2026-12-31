@@ -4377,25 +4377,41 @@ Switching monitoring off on the line also switches these alarms off.
 
 Under **Administration → Billing** (administrators only).
 
+**What is recorded**
+- run time, CPU time and energy of events, workflows, single nodes, recordings and each host's idle time
+- ffmpeg jobs (quality check, proxy, conversion, process steps, manual) with run and CPU time
+- process runs, transcription (by length of the material), file transfers (GB), storage (GB months, daily)
+
+**Which number applies** (first match)
+1. chosen at start or in the schedule
+2. for work on an asset: the asset, then its collections, then the recording it came from
+3. the process, then the job kind; for storage the storage location
+
+**Choosing a number:** optional when starting workflows, nodes and processes, in scheduler and process schedules, for
+recordings, file transfers, imports into intake and when creating an MCR event. Whoever may start may choose.
+Administrators set the number of an asset or collection in the asset area.
+
 **Cost centres & rates**
 - Create numbers (cost centre or production number). Numbers with bookings can only be deactivated.
-- **Rates:** per kWh, per run hour, per CPU core hour, per process run; 0 = free. For hosts without power metering
-  optionally an estimate in watts per CPU core. Changed rates also apply to the past.
+- **Rates** apply from a date: per kWh, run hour, CPU core hour, process run, job hour, transcription hour, GB
+  transferred, GB month of storage; 0 = free. Prices add up: if power is part of your hourly rate, set the power price
+  to 0. Optionally a watt estimate per CPU core for hosts without metering, and apportioning idle time by CPU hours.
 - **Overhead costs** (rent, hardware, licences): once or monthly. Either book on a number or **apportion** by run hours,
-  CPU core hours or energy, so everyone carries a share according to use.
+  CPU core hours or energy. With a **reference quantity** per month (e.g. 730 hours) everyone carries only their share of
+  it; the unused rest stays on the item's number.
 
-**Assigning**
-- **Assignment:** give every event, workflow, process, individually started node and each host's idle time a number,
-  optionally an **own hourly rate**. “retroactively from” rebooks what is already recorded.
-- **Scheduler:** when creating or editing a schedule choose **Cost no.**; that run is booked there, whatever the
-  workflow's number is.
-- **MCR:** selectable when creating an event.
+**Assignment:** give every event, workflow, process, node, recording schedule, collection, storage location, job kind and
+idle time a number and optionally an **own price** (per hour, for storage per GB month). “retroactively from” rebooks
+what is recorded. **Rebook** also moves choices made at start.
 
-**Report:** choose a period; per number hours, CPU hours, energy (measured and estimated separately), runs, overhead
-share and amount. **Download CSV** for accounting.
+**Report:** choose a period; per number quantities, overhead share and amount (breakdown as a tooltip on the amount).
+**Download CSV** for accounting. **Close month** keeps the report; changes within that period are then refused. Only the
+last closing can be reopened, with a reason.
 
-**Limits:** recorded once a minute, from the first start on and only while the orchestrator runs. Energy per node is a
-share of the measured host power. ffmpeg/QC/transcription jobs, storage and network traffic are not recorded individually.
+**Limits:** recorded once a minute, from the first start on and only while the orchestrator runs. Energy per node and job
+is a share of the measured host power. CPU time of jobs in containers and on hosts with an older agent is estimated.
+Transcription CPU load is part of the subtitle node. Storage counts only files listed as asset representations with a
+known size (not TAMS stores, proxies, trash). Live network traffic, RAM and GPU are not charged.
 
 ## 10v. Workstation "MCR" (master control room)
 

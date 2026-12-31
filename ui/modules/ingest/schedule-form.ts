@@ -1,7 +1,8 @@
 // Formular „Zeitplan / Einzelaufnahme“ mit Live-Prüfung: Während der Eingabe läuft ein Trockenlauf der Zulassung (POST /plan) — Engpässe,
 // Quellkonflikte und der früheste mögliche Start sind sichtbar, **bevor** gespeichert wird.
 import { setRule } from "../../kit/validate.ts";
-import { dateLocale, showToast, t as tt } from "../host.ts";
+import { apiFetch, dateLocale, showToast, t as tt } from "../host.ts";
+import { costCenterSelect } from "../../kit/cost-center-select.ts";
 import type { Directory } from "../../kit/features.ts";
 import { AudioPlanEditor, type SourceInfo } from "./audio-plan-editor.ts";
 import { type AudioPlanForm, planFromServer, planToPayload } from "./audio-plan-logic.ts";
@@ -275,6 +276,15 @@ export function openScheduleForm(o: FormOptions): void {
       field(tt("ing.f.ownerGroup"), pick(tt("ing.f.ownerGroup.none"), groups, ownerGroup, "ownerGroup", (v) => (ownerGroup = v))),
     );
   }
+  // Kostenstelle der Abrechnung; ohne Nummern erscheint das Feld nicht.
+  let costCenter: HTMLSelectElement | null = null;
+  const ccBox = el("div");
+  grid.append(ccBox);
+  void costCenterSelect(apiFetch, tt("kst.asAssigned")).then((s) => {
+    if (!s) return;
+    costCenter = s;
+    ccBox.append(field(tt("kst.label"), s));
+  });
   m.append(grid, check, errBox);
 
   const row = el("div", "display:flex;gap:8px;justify-content:flex-end;margin-top:10px;");
@@ -298,6 +308,8 @@ export function openScheduleForm(o: FormOptions): void {
       return;
     }
     payload.audio = planToPayload(audio);
+    const costCenterId = (costCenter as HTMLSelectElement | null)?.value || undefined;
+    payload.costCenterId = costCenterId;
     if (o.canAssign) {
       payload.owner = owner;
       payload.ownerGroup = ownerGroup;
@@ -305,7 +317,7 @@ export function openScheduleForm(o: FormOptions): void {
     let r;
     if (o.adhoc) {
       const start = zonedToUtc(f.startLocal, f.tz);
-      r = await o.call("POST", "/adhoc", { name: payload.name, source: payload.source, start: start?.toISOString(), durationS: payload.spec.durationS, profileId: payload.profileId, priority: payload.priority, late: payload.late, retry: payload.retry, hostPref: payload.hostPref, storage: payload.storage, metadata: payload.metadata, owner: payload.owner, ownerGroup: payload.ownerGroup, audio: payload.audio });
+      r = await o.call("POST", "/adhoc", { name: payload.name, source: payload.source, start: start?.toISOString(), durationS: payload.spec.durationS, profileId: payload.profileId, priority: payload.priority, late: payload.late, retry: payload.retry, hostPref: payload.hostPref, storage: payload.storage, metadata: payload.metadata, owner: payload.owner, ownerGroup: payload.ownerGroup, audio: payload.audio, costCenterId });
     } else if (o.existing) {
       r = await o.call("PUT", `/schedules/${o.existing.id}`, { ...payload, expectedRevision: o.existing.revision });
     } else {

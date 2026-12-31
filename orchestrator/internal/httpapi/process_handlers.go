@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"net/http"
 	"sort"
 
@@ -434,6 +435,7 @@ func handleStartProcessExecution(engine ProcessEngineService, svc ProcessStoreSe
 			CreatedBy:           createdBy,
 			Input:               body.Input,
 			AllowDraft:          body.AllowDraft,
+			CostCenterID:        costref.From(r.Context()).CostCenterID,
 		})
 		if err != nil {
 			writeProcessError(w, err)

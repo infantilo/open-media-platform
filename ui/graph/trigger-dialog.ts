@@ -1,6 +1,7 @@
 // Auslöser-Dialog des Prozess-Editors: durchsuchbare Ereignisliste (gruppiert, mit „zuletzt gesehen“), Introspektion der Nutzlast
 // (Felder als anklickbare Chips, letzte Nutzlast), Filter mit Autovervollständigung und Live-Test gegen die letzte Nutzlast.
 // Der Katalog wird solange der Dialog offen ist regelmäßig neu geladen (neue Alarmarten/Ereignisse erscheinen von selbst).
+import { costCenterSelect } from "../kit/cost-center-select.ts";
 import { getLang, t as tt } from "../shell/i18n.ts";
 import { apiFetch } from "../shell/connection.ts";
 import type { TriggerKind } from "./process-step-config-logic.ts";
@@ -140,6 +141,13 @@ function scheduleSection(initial: ScheduleDef[]): { root: HTMLElement; items: Sc
     overlap.append(ov, document.createTextNode(tt("pe.sched.overlap")));
     paintNext();
     box.append(row, next, overlap);
+    void costCenterSelect(apiFetch, tt("kst.asAssigned"), s.costCenterId).then((sel) => {
+      if (!sel) return;
+      sel.addEventListener("change", () => (s.costCenterId = sel.value || undefined));
+      const l = el("label", DIM + "display:flex;gap:6px;align-items:center;margin-top:6px;");
+      l.append(document.createTextNode(tt("kst.label")), sel);
+      box.append(l);
+    });
     return box;
   };
 

@@ -14,6 +14,7 @@
 // s. sse.Hub). Über apiFetch() (connection.ts) statt rohem fetch — ein
 // Fehlschlag setzt den geteilten ConnectionMonitor auf "degraded" statt
 // still zu bleiben.
+import { startWithCostCenter } from "./cost-center-dialog.ts";
 import { type Operation, operationLine } from "./workflow-operation-logic.ts";
 import { setRule } from "../kit/validate.ts";
 import { randomId } from "../kit/insecure-context.ts";
@@ -784,9 +785,10 @@ class WorkflowsView extends HTMLElement {
   }
 
   async #startWorkflow(wf: Workflow) {
-    if (!(await confirmDialog(tt("wf.confirmStart", { p0: wf.name }), { confirmLabel: tt("wf.confirmStartLabel") }))) return;
+    const choice = await startWithCostCenter(wf.name, tt("wf.confirmStart", { p0: wf.name }), tt("wf.confirmStartLabel"));
+    if (!choice) return;
     const id = wf.id;
-    await apiFetch(`/api/v1/workflows/${id}/start`, { method: "POST" });
+    await apiFetch(`/api/v1/workflows/${id}/start`, { method: "POST", ...(choice.costCenterId ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(choice) } : {}) });
     await this.#poll();
   }
 

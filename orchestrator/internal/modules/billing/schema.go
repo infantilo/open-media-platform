@@ -4,7 +4,7 @@ import "github.com/infantilo/openmediaplatform/orchestrator/internal/module"
 
 // Migrations implementiert module.Migrator.
 func (*Module) Migrations() []module.Migration {
-	return []module.Migration{{Version: 1, Name: "billing", SQL: schemaV1}}
+	return []module.Migration{{Version: 1, Name: "billing", SQL: schemaV1}, {Version: 2, Name: "billing-usage-kinds", SQL: schemaV2}}
 }
 
 const schemaV1 = `
@@ -57,5 +57,35 @@ CREATE TABLE IF NOT EXISTS billing_items (
     split          TEXT NOT NULL DEFAULT '', -- Umlage nach Nutzung: hours | coreHours | energy
     until          DATE,
     created_by     TEXT NOT NULL DEFAULT ''
+);
+`
+
+// V2: neue Verbrauchsarten, Kostenstellen-Kette, Zählerstände, Tarife/Sätze mit Gültigkeit, Monatsabschluss.
+const schemaV2 = `
+ALTER TABLE billing_usage
+    ADD COLUMN IF NOT EXISTS chain         TEXT NOT NULL DEFAULT '', -- mögliche Kostenstellen-Träger, "art:id|art:id"
+    ADD COLUMN IF NOT EXISTS bytes         DOUBLE PRECISION NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS gb_hours      DOUBLE PRECISION NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS media_seconds DOUBLE PRECISION NOT NULL DEFAULT 0;
+UPDATE billing_usage SET chain = subject_type || ':' || subject_id WHERE chain = '';
+-- Zählerstand je Quelle: gebucht wird nur der Zuwachs, auch über einen Neustart hinweg.
+CREATE TABLE IF NOT EXISTS billing_meters (
+    key        TEXT PRIMARY KEY,
+    wall_s     DOUBLE PRECISION NOT NULL DEFAULT 0,
+    cpu_s      DOUBLE PRECISION NOT NULL DEFAULT 0,
+    done       BOOLEAN NOT NULL DEFAULT false,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO billing_meters (key, done) SELECT 'run:' || execution_id, true FROM billing_booked_runs ON CONFLICT DO NOTHING;
+DROP TABLE billing_booked_runs;
+CREATE TABLE IF NOT EXISTS billing_tariffs (valid_from DATE PRIMARY KEY, data JSONB NOT NULL, created_by TEXT NOT NULL DEFAULT '');
+ALTER TABLE billing_rates ADD COLUMN IF NOT EXISTS valid_from DATE NOT NULL DEFAULT '2000-01-01';
+ALTER TABLE billing_rates DROP CONSTRAINT billing_rates_pkey, ADD PRIMARY KEY (subject_type, subject_id, valid_from);
+ALTER TABLE billing_items ADD COLUMN IF NOT EXISTS basis DOUBLE PRECISION NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS billing_closings (
+    month     TEXT PRIMARY KEY, -- JJJJ-MM
+    report    JSONB NOT NULL,
+    closed_by TEXT NOT NULL,
+    closed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 `

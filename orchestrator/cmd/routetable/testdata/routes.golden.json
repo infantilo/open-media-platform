@@ -1270,8 +1270,40 @@
     "domain": "core"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/billing/assignments",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
     "method": "PUT",
     "path": "/api/v1/billing/assignments",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/billing/closings",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/billing/closings",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/billing/closings/{month}",
     "auth": "verb:Admin",
     "class": "leader",
     "stability": "internal",
@@ -1335,7 +1367,23 @@
   },
   {
     "method": "PUT",
+    "path": "/api/v1/billing/items/{id}",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
     "path": "/api/v1/billing/rates",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/billing/rebook",
     "auth": "verb:Admin",
     "class": "leader",
     "stability": "internal",
@@ -1376,6 +1424,22 @@
   {
     "method": "PUT",
     "path": "/api/v1/billing/tariffs",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/billing/tariffs/versions",
+    "auth": "verb:Admin",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/billing/tariffs/versions/{validFrom}",
     "auth": "verb:Admin",
     "class": "leader",
     "stability": "internal",

@@ -1,8 +1,10 @@
 package ingest
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"io"
 	"log/slog"
 	"net/http"
@@ -94,11 +96,16 @@ func (a *api) createSchedule() http.HandlerFunc {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Verantwortliche festlegen darf nur, wer das Recht „Verantwortliche festlegen“ hat"})
 			return
 		}
+		if err := costref.Check(r.Context(), a.m.Costs, in.CostCenterID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
 		sc, err := a.svc.CreateSchedule(r.Context(), in, actorOf(r))
 		if err != nil {
 			a.writeErr(w, err)
 			return
 		}
+		costref.Assign(r.Context(), a.m.Costs, "ingest", sc.ID, in.CostCenterID)
 		jobs, _ := a.svc.St.ListJobs(r.Context(), JobFilter{ScheduleID: sc.ID})
 		writeJSON(w, 201, map[string]any{"schedule": sc, "jobs": jobs})
 	}
@@ -139,11 +146,16 @@ func (a *api) updateSchedule() http.HandlerFunc {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Verantwortliche ändern darf nur, wer das Recht „Verantwortliche festlegen“ hat"})
 			return
 		}
+		if err := costref.Check(r.Context(), a.m.Costs, in.CostCenterID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
 		sc, err := a.svc.UpdateSchedule(r.Context(), r.PathValue("id"), in.ScheduleInput, in.ExpectedRevision, actorOf(r))
 		if err != nil {
 			a.writeErr(w, err)
 			return
 		}
+		costref.Assign(r.Context(), a.m.Costs, "ingest", sc.ID, in.CostCenterID)
 		writeJSON(w, 200, map[string]any{"schedule": sc})
 	}
 }
@@ -310,11 +322,16 @@ func (a *api) adhoc() http.HandlerFunc {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Verantwortliche festlegen darf nur, wer das Recht „Verantwortliche festlegen“ hat"})
 			return
 		}
+		if err := costref.Check(r.Context(), a.m.Costs, in.CostCenterID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
 		j, d, err := a.svc.CreateAdHoc(r.Context(), in, actorOf(r))
 		if err != nil {
 			a.writeErr(w, err)
 			return
 		}
+		costref.Assign(r.Context(), a.m.Costs, "ingest", cmp.Or(j.ScheduleID, j.ID), in.CostCenterID)
 		writeJSON(w, 201, map[string]any{"job": j, "decision": d})
 	}
 }

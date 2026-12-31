@@ -411,8 +411,25 @@ func (r *Runner) watch(req Request, run *running, stdout, stderr io.ReadCloser, 
 			}
 		}
 	}()
+	// Zwischenstände der CPU-Zeit. Im Container hängt das Programm nicht am Prozessbaum: dann schätzt der Orchestrator.
+	done := make(chan struct{})
+	if run.container == "" {
+		go func() {
+			t := time.NewTicker(15 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-t.C:
+					r.emit(req.JobID, Event{Type: "usage", CPUSeconds: jobwire.GroupCPUSeconds(run.cmd.Process.Pid)})
+				}
+			}
+		}()
+	}
 	wg.Wait()
 	waitErr := run.cmd.Wait()
+	close(done)
 	if timer != nil {
 		timer.Stop()
 	}
@@ -425,6 +442,9 @@ func (r *Runner) watch(req Request, run *running, stdout, stderr io.ReadCloser, 
 	_ = os.RemoveAll(workDir)
 
 	ev := Event{Type: "done", Chunks: chunks, DurationMs: time.Since(start).Milliseconds()}
+	if ps := run.cmd.ProcessState; ps != nil && run.container == "" {
+		ev.CPUSeconds = (ps.UserTime() + ps.SystemTime()).Seconds()
+	}
 	tailMu.Lock()
 	ev.Tail = append([]string(nil), tail...)
 	tailMu.Unlock()

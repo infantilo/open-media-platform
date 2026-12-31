@@ -73,6 +73,8 @@ type submitBody struct {
 	Atomic    bool     `json:"atomic"`
 	TimeoutS  int      `json:"timeoutS"`
 	EstimateS int      `json:"estimateS"`
+	// CostCenterID: optionale Kostenstelle der Abrechnung.
+	CostCenterID string `json:"costCenterId,omitempty"`
 }
 
 // spec: Aufrufer ist der Dienst, der im Namen der Person einreicht (Vollmacht), sonst „manual“.
@@ -85,7 +87,7 @@ func (b submitBody) spec(caller string) jobrun.Spec {
 		cl = jobrun.ClassInteractive
 	}
 	return jobrun.Spec{Caller: caller, Tool: b.Tool, Args: b.Args, Target: b.Target, Class: cl, Label: b.Label,
-		Inputs: b.Inputs, Outputs: b.Outputs, Atomic: b.Atomic, TimeoutS: b.TimeoutS, EstimateS: b.EstimateS}
+		Inputs: b.Inputs, Outputs: b.Outputs, Atomic: b.Atomic, TimeoutS: b.TimeoutS, EstimateS: b.EstimateS, CostCenterID: b.CostCenterID}
 }
 
 func (m *Module) submit(w http.ResponseWriter, r *http.Request) {

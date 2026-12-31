@@ -118,6 +118,19 @@ func (d *Dispatcher) startLocal(e *entry, gen int, args []string, parts [][2]str
 	) {
 		kill()
 	}
+	sampled := make(chan struct{})
+	go func() {
+		t := time.NewTicker(10 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-sampled:
+				return
+			case <-t.C:
+				d.setCPU(e, gen, jobwire.GroupCPUSeconds(pgid))
+			}
+		}
+	}()
 	go func() {
 		var tail []string
 		sc := bufio.NewScanner(stderr)
@@ -143,6 +156,10 @@ func (d *Dispatcher) startLocal(e *entry, gen int, args []string, parts [][2]str
 		}
 		_, _ = io.Copy(io.Discard, stderr)
 		waitErr := cmd.Wait()
+		close(sampled)
+		if ps := cmd.ProcessState; ps != nil {
+			d.setCPU(e, gen, (ps.UserTime() + ps.SystemTime()).Seconds())
+		}
 		if timer != nil {
 			timer.Stop()
 		}

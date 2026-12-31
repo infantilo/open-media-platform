@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/costref"
 	"io"
 	"net/http"
 	"os"
@@ -1019,6 +1020,10 @@ func (m *Module) hTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	can := m.deps().Access == nil || m.deps().Access.Can(r, FeatForce)
+	if err := costref.Check(r.Context(), m.Costs, b.CostCenterID); err != nil {
+		writeErr(w, 400, err)
+		return
+	}
 	t, plan, err := m.ExecTransfer(r.Context(), b, actorOf(r), can)
 	if err != nil {
 		code := 409
@@ -1028,6 +1033,7 @@ func (m *Module) hTransfer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, code, map[string]any{"error": err.Error(), "plan": plan})
 		return
 	}
+	costref.Assign(r.Context(), m.Costs, "transfer", t.ID, b.CostCenterID)
 	writeJSON(w, 200, map[string]any{"transfer": t, "plan": plan})
 }
 

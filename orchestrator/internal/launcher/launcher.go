@@ -470,6 +470,8 @@ func (l *Launcher) SetNodeAPIToken(token string) {
 }
 
 type Launcher struct {
+	// OnReplace: nach dem Start eines Ersatz-Nodes (Abrechnung übernimmt die Zuordnung); nil = nichts.
+	OnReplace   func(oldID, newID string)
 	secretRoots func() []string
 	hostKey     func(hostID string) (string, error)
 	localAgent  func() (string, error) // Kap. 157, s. SetLocalAgent
@@ -1554,8 +1556,9 @@ func (l *Launcher) withOptions(nodeType, instanceID, valuesFrom string, extraEnv
 
 // StartInheriting startet wie StartLabeled, übernimmt aber die Instanz-Optionen der
 // Instanz `optionsFrom` (Neustart mit neuer ID: die Einstellungen sollen von Anfang an gelten).
-func (l *Launcher) StartInheriting(nodeType, version, hostID, customLabel string, extraEnv map[string]string, optionsFrom string) (Instance, error) {
-	hostID, err := l.route(hostID)
+func (l *Launcher) StartInheriting(nodeType, version, hostID, customLabel string, extraEnv map[string]string, optionsFrom string) (inst Instance, err error) {
+	defer func() { l.replaced(optionsFrom, inst, err) }()
+	hostID, err = l.route(hostID)
 	if err != nil {
 		return Instance{}, err
 	}
@@ -1572,8 +1575,9 @@ const PinInstalled = "@installed"
 // des Versionsspeichers, PinInstalled = Katalog-Binary, "" = produktive Version). Gebraucht für den
 // Rollback eines gescheiterten Rollouts (zurück auf den Stand der alten Instanz). Remote-Hosts
 // beziehen ihre Binaries über den Host-Agent — dort gilt der Pin nicht.
-func (l *Launcher) StartPinned(nodeType, version, hostID, customLabel string, extraEnv map[string]string, optionsFrom, pin string) (Instance, error) {
-	hostID, err := l.route(hostID)
+func (l *Launcher) StartPinned(nodeType, version, hostID, customLabel string, extraEnv map[string]string, optionsFrom, pin string) (inst Instance, err error) {
+	defer func() { l.replaced(optionsFrom, inst, err) }()
+	hostID, err = l.route(hostID)
 	if err != nil {
 		return Instance{}, err
 	}
@@ -1581,6 +1585,13 @@ func (l *Launcher) StartPinned(nodeType, version, hostID, customLabel string, ex
 		return l.startRemote(nodeType, version, hostID, customLabel, extraEnv, optionsFrom)
 	}
 	return l.startLocal(nodeType, version, customLabel, extraEnv, optionsFrom, pin)
+}
+
+// replaced meldet, dass ein Node als Ersatz (oder Kopie) eines anderen gestartet wurde.
+func (l *Launcher) replaced(oldID string, inst Instance, err error) {
+	if err == nil && oldID != "" && inst.ID != oldID && l.OnReplace != nil {
+		l.OnReplace(oldID, inst.ID)
+	}
 }
 
 // BinaryLookup liefert den Pfad einer bestimmten Binary-Version (Kapitel 28 Schritt 3).
