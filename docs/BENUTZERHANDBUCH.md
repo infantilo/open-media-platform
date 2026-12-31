@@ -2908,6 +2908,8 @@ zeigt seine Bilder von selbst. Der Audiomischer legt für jede neue Quelle
 mit Bild und Ton einen **stummgeschalteten** Kanal an (Schalter
 „Auto-Kanäle“ in der Kopfzeile). Ein entfernter Kanal kommt nicht wieder.
 Reine Tonquellen legt man weiter mit „+ Kanal“ an.
+Laufen mehrere Sender in einem Workflow (Rollen `<Sender>-audio`, `<Sender>-player-1` …),
+bekommt jeder Tonmischer die Quellen der anderen Sender nicht.
 Jeder neu angelegte Kanal hat den **Fader geschlossen** (−∞) und ist erst zu hören,
 wenn man ihn aufzieht. Ausnahmen: die offen vorgesehenen Ton-Quellen einer
 Workflow-Vorlage (z. B. der Segue-Player am Moderationsplatz) und die Kanäle, die die

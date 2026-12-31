@@ -3766,7 +3766,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     handle.register_worker("media-automation", worker_heartbeat);
 
     let follow_video = audio_follow_video_loop(nats_url, channels, pipeline_handle, store_concrete.clone());
-    let auto_channels = auto_channel_loop(discovery_registry_url.clone(), store_concrete.clone());
+    let auto_channels = auto_channel_loop(discovery_registry_url.clone(), store_concrete.clone(), node_label_for_discovery.clone());
     let discovery = discovery_loop(
         discovery_registry_url,
         own_sender_ids_for_discovery,
@@ -4254,12 +4254,22 @@ struct SourceNode {
 /// Liefert je Quelle (Sender, Bezeichnung, Flow, stumm). Nodes mit Bild kommen stumm dazu (offen, wenn genannt); reine Ton-Nodes nur, wenn ihr
 /// Name in `audio_labels` steht (`OMP_AUDIO_MIXER_AUTO_AUDIO_ROLES`, z. B. der Segue-Player am Radio-Moderationsplatz) —
 /// diese sofort offen, sonst bliebe der Platz nach dem Start stumm.
-fn auto_candidates(nodes: &[SourceNode], audio_labels: &[String]) -> Vec<(String, String, String, bool)> {
+/// Gehört die Quelle zu einem anderen Tonmischer desselben Workflows? Bei mehreren Sendern in einem Workflow heißen die Rollen
+/// `<Sender>-audio`, `<Sender>-player-1`, …: was mit dem Namen eines fremden Senders beginnt, legt dieser Mischer nicht an.
+fn belongs_elsewhere(label: &str, own_label: &str, nodes: &[SourceNode]) -> bool {
+    let group = |mixer: &str| mixer.strip_suffix("-audio").map(|p| format!("{p}-"));
+    if group(own_label).is_some_and(|own| label.starts_with(&own)) {
+        return false;
+    }
+    nodes.iter().filter(|n| n.label != own_label).filter_map(|n| group(&n.label)).any(|other| label.starts_with(&other))
+}
+
+fn auto_candidates(nodes: &[SourceNode], audio_labels: &[String], own_label: &str) -> Vec<(String, String, String, bool)> {
     nodes
         .iter()
         .filter_map(|n| {
             let video = n.senders.iter().any(|s| s.3);
-            if !video && !audio_labels.contains(&n.label) {
+            if (!video && !audio_labels.contains(&n.label)) || belongs_elsewhere(&n.label, own_label, nodes) {
                 return None;
             }
             let audio = n.senders.iter().filter(|s| !s.3).min_by(|a, b| a.1.cmp(&b.1))?;
@@ -4344,7 +4354,7 @@ impl AudioMixerStore {
     }
 }
 
-async fn auto_channel_loop(registry_url: String, store: Arc<AudioMixerStore>) {
+async fn auto_channel_loop(registry_url: String, store: Arc<AudioMixerStore>, own_label: String) {
     let Some(workflow) = own_workflow() else {
         return std::future::pending().await;
     };
@@ -4361,7 +4371,7 @@ async fn auto_channel_loop(registry_url: String, store: Arc<AudioMixerStore>) {
         }
         let (reg, wf) = (registry.clone(), workflow.clone());
         match tokio::task::spawn_blocking(move || workflow_source_nodes(&reg, &wf)).await {
-            Ok(Ok(nodes)) => store.add_auto_channels(auto_candidates(&nodes, &audio_labels)),
+            Ok(Ok(nodes)) => store.add_auto_channels(auto_candidates(&nodes, &audio_labels, &own_label)),
             Ok(Err(e)) => eprintln!("omp-audio-mixer: Kanal-Automatik: {e}"),
             Err(e) => eprintln!("omp-audio-mixer: Kanal-Automatik abgebrochen: {e}"),
         }
@@ -4469,10 +4479,22 @@ mod tests {
             SourceNode { label: "Mixer".into(), senders: vec![s("p", "PGM 1", true)] },
         ];
         let guest = ("a".to_string(), "Guest".to_string(), "f-a".to_string(), true);
-        assert_eq!(auto_candidates(&nodes, &[]), vec![guest.clone()]);
+        assert_eq!(auto_candidates(&nodes, &[], "Audio Mixer"), vec![guest.clone()]);
         // Ausdrücklich genannte reine Ton-Quelle kommt offen dazu.
         let player = ("m".to_string(), "Intercom".to_string(), "f-m".to_string(), false);
-        assert_eq!(auto_candidates(&nodes, &["Intercom".to_string()]), vec![guest, player]);
+        assert_eq!(auto_candidates(&nodes, &["Intercom".to_string()], "Audio Mixer"), vec![guest, player]);
+    }
+
+    #[test]
+    fn auto_candidates_leave_out_the_players_of_other_channels() {
+        let pic = |label: &str| SourceNode { label: label.into(), senders: vec![("v".into(), "V".into(), "f".into(), true), (label.into(), "A".into(), "f".into(), false)] };
+        let mixer = |label: &str| SourceNode { label: label.into(), senders: vec![(label.into(), "Sender 1".into(), "f".into(), false)] };
+        let nodes = [pic("ORF2-player-1"), pic("ORF2E-player-1"), pic("Kamera"), mixer("ORF2-audio"), mixer("ORF2E-audio")];
+        let names = |own: &str| auto_candidates(&nodes, &[], own).into_iter().map(|c| c.1).collect::<Vec<_>>();
+        assert_eq!(names("ORF2-audio"), ["ORF2-player-1", "Kamera"]);
+        assert_eq!(names("ORF2E-audio"), ["ORF2E-player-1", "Kamera"]);
+        // Ein Mischer ohne Senderbezug im Namen bekommt wie bisher alles, was keinem anderen Mischer gehört.
+        assert_eq!(names("Tonmischer"), ["Kamera"]);
     }
 
     fn aux(kind: &str, exclude: &str, active: bool) -> AuxState {
