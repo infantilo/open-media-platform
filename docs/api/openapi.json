@@ -473,6 +473,10 @@
       "type": "string"
      }
     },
+    "required": [
+     "type",
+     "title"
+    ],
     "type": "object"
    },
    "httpapi.createWorkflowRequest": {
@@ -490,6 +494,10 @@
       "type": "string"
      }
     },
+    "required": [
+     "name",
+     "definition"
+    ],
     "type": "object"
    },
    "httpapi.graphEdgeRequest": {
@@ -501,6 +509,10 @@
       "type": "string"
      }
     },
+    "required": [
+     "from",
+     "to"
+    ],
     "type": "object"
    },
    "httpapi.graphEdgeResponse": {
@@ -557,6 +569,10 @@
       "type": "string"
      }
     },
+    "required": [
+     "username",
+     "password"
+    ],
     "type": "object"
    },
    "httpapi.loginResponse": {
@@ -599,6 +615,10 @@
       "type": "string"
      }
     },
+    "required": [
+     "name",
+     "definition"
+    ],
     "type": "object"
    },
    "ioports.Claim": {
@@ -2039,6 +2059,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Material"
@@ -2064,9 +2087,19 @@
        }
       },
       "description": "OK"
+     },
+     "400": {
+      "description": "Body unlesbar oder ungültig"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
+     },
+     "403": {
+      "description": "Recht, Freigabe oder Kanal fehlt"
      }
     },
-    "summary": "Material anlegen"
+    "summary": "Material anlegen",
+    "x-required-right": "configure"
    }
   },
   "/api/v1/assets/{id}": {
@@ -2092,6 +2125,12 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
+     },
+     "404": {
+      "description": "Objekt unbekannt"
      }
     },
     "summary": "Ein Material"
@@ -2119,6 +2158,9 @@
        }
       },
       "description": "OK"
+     },
+     "400": {
+      "description": "Body unlesbar oder ungültig"
      }
     },
     "security": [],
@@ -2141,6 +2183,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Node-Typen"
@@ -2159,6 +2204,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Ereignisse als Server-Sent Events"
@@ -2177,6 +2225,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Nodes und Verbindungen"
@@ -2204,6 +2255,12 @@
        }
       },
       "description": "OK"
+     },
+     "400": {
+      "description": "Body unlesbar oder ungültig"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Sender mit Empfänger verbinden"
@@ -2225,6 +2282,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Hosts"
@@ -2265,6 +2325,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Instanzen"
@@ -2286,6 +2349,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Registrierte Nodes"
@@ -2304,6 +2370,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Austauschbare Plätze"
@@ -2344,6 +2413,9 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
      }
     },
     "summary": "Workflows"
@@ -2369,9 +2441,19 @@
        }
       },
       "description": "OK"
+     },
+     "400": {
+      "description": "Body unlesbar oder ungültig"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
+     },
+     "403": {
+      "description": "Recht, Freigabe oder Kanal fehlt"
      }
     },
-    "summary": "Workflow anlegen"
+    "summary": "Workflow anlegen",
+    "x-required-right": "configure"
    }
   },
   "/api/v1/workflows/{id}": {
@@ -2397,9 +2479,19 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
+     },
+     "403": {
+      "description": "Recht, Freigabe oder Kanal fehlt"
+     },
+     "404": {
+      "description": "Objekt unbekannt"
      }
     },
-    "summary": "Workflow löschen"
+    "summary": "Workflow löschen",
+    "x-required-right": "configure"
    },
    "get": {
     "operationId": "getWorkflow",
@@ -2423,6 +2515,12 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
+     },
+     "404": {
+      "description": "Objekt unbekannt"
      }
     },
     "summary": "Ein Workflow"
@@ -2458,9 +2556,22 @@
        }
       },
       "description": "OK"
+     },
+     "400": {
+      "description": "Body unlesbar oder ungültig"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
+     },
+     "403": {
+      "description": "Recht, Freigabe oder Kanal fehlt"
+     },
+     "404": {
+      "description": "Objekt unbekannt"
      }
     },
-    "summary": "Workflow ändern"
+    "summary": "Workflow ändern",
+    "x-required-right": "configure"
    }
   },
   "/api/v1/workflows/{id}/start": {
@@ -2486,9 +2597,19 @@
        }
       },
       "description": "OK"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
+     },
+     "403": {
+      "description": "Recht, Freigabe oder Kanal fehlt"
+     },
+     "404": {
+      "description": "Objekt unbekannt"
      }
     },
-    "summary": "Starten"
+    "summary": "Starten",
+    "x-required-right": "admin"
    }
   },
   "/api/v1/workflows/{id}/stop": {
@@ -2523,9 +2644,22 @@
        }
       },
       "description": "OK"
+     },
+     "400": {
+      "description": "Body unlesbar oder ungültig"
+     },
+     "401": {
+      "description": "Keine oder ungültige Anmeldung"
+     },
+     "403": {
+      "description": "Recht, Freigabe oder Kanal fehlt"
+     },
+     "404": {
+      "description": "Objekt unbekannt"
      }
     },
-    "summary": "Stoppen"
+    "summary": "Stoppen",
+    "x-required-right": "admin"
    }
   }
  },

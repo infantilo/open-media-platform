@@ -5,8 +5,10 @@ package apidoc
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -17,7 +19,18 @@ type Op struct {
 	Request, Response         any
 	Anonymous                 bool
 	ContentType               string // Antwort, leer = application/json
+	// Query: Parameter der Anfrage-URL. Right: nötiges Rollenrecht (leer = Anmeldung genügt). ServiceScope: Freigabe eines
+	// Dienstzugangs (leer = für Dienstzugänge gesperrt). Errors: zusätzliche Fehlercodes mit Bedeutung.
+	Query        []Param
+	Right        string
+	ServiceScope string
+	Errors       map[int]string
+	// Preview: ohne Stabilitätszusage.
+	Preview bool
 }
+
+// Param ist ein Query-Parameter.
+type Param struct{ Name, Type, Description string }
 
 type builder struct{ schemas map[string]any }
 
@@ -69,11 +82,16 @@ func (b *builder) schema(t reflect.Type) map[string]any {
 
 func (b *builder) object(t reflect.Type) map[string]any {
 	props := map[string]any{}
-	b.fields(t, props)
-	return map[string]any{"type": "object", "properties": props}
+	required := b.fields(t, props)
+	out := map[string]any{"type": "object", "properties": props}
+	if len(required) > 0 {
+		out["required"] = required
+	}
+	return out
 }
 
-func (b *builder) fields(t reflect.Type, props map[string]any) {
+// fields füllt props und nennt die Pflichtfelder (Struct-Tag `api:"required"`).
+func (b *builder) fields(t reflect.Type, props map[string]any) (required []any) {
 	for i := range t.NumField() {
 		f := t.Field(i)
 		tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -86,7 +104,7 @@ func (b *builder) fields(t reflect.Type, props map[string]any) {
 				e = e.Elem()
 			}
 			if e.Kind() == reflect.Struct {
-				b.fields(e, props)
+				required = append(required, b.fields(e, props)...)
 				continue
 			}
 		}
@@ -97,7 +115,11 @@ func (b *builder) fields(t reflect.Type, props map[string]any) {
 			tag = f.Name
 		}
 		props[tag] = b.schema(f.Type)
+		if f.Tag.Get("api") == "required" {
+			required = append(required, tag)
+		}
 	}
+	return required
 }
 
 // Document baut die Beschreibung.
@@ -116,8 +138,20 @@ func Document(title, version string, ops []Op) ([]byte, error) {
 		if ct == "" {
 			ct = "application/json"
 		}
-		op := map[string]any{"operationId": o.ID, "summary": o.Summary,
-			"responses": map[string]any{"200": map[string]any{"description": "OK", "content": content(ct, o.Response)}}}
+		responses := map[string]any{"200": map[string]any{"description": "OK", "content": content(ct, o.Response)}}
+		for code, text := range errorResponses(o) {
+			responses[strconv.Itoa(code)] = map[string]any{"description": text}
+		}
+		op := map[string]any{"operationId": o.ID, "summary": o.Summary, "responses": responses}
+		if o.Right != "" {
+			op["x-required-right"] = o.Right
+		}
+		if o.ServiceScope != "" {
+			op["x-service-scope"] = o.ServiceScope
+		}
+		if o.Preview {
+			op["x-stability"] = "preview"
+		}
 		if o.Request != nil {
 			op["requestBody"] = map[string]any{"content": content("application/json", o.Request)}
 		}
@@ -129,6 +163,9 @@ func Document(title, version string, ops []Op) ([]byte, error) {
 			if strings.HasPrefix(seg, "{") {
 				params = append(params, map[string]any{"name": strings.Trim(seg, "{}"), "in": "path", "required": true, "schema": map[string]any{"type": "string"}})
 			}
+		}
+		for _, q := range o.Query {
+			params = append(params, map[string]any{"name": q.Name, "in": "query", "description": q.Description, "schema": map[string]any{"type": q.Type}})
 		}
 		if params != nil {
 			op["parameters"] = params
@@ -151,6 +188,25 @@ func Document(title, version string, ops []Op) ([]byte, error) {
 			"securitySchemes": map[string]any{"bearer": map[string]any{"type": "http", "scheme": "bearer"}}},
 	}, "", " ")
 	return append(out, '\n'), err
+}
+
+// errorResponses leitet die üblichen Fehler aus der Route ab und ergänzt die eigenen.
+func errorResponses(o Op) map[int]string {
+	out := map[int]string{}
+	if o.Request != nil {
+		out[400] = "Body unlesbar oder ungültig"
+	}
+	if !o.Anonymous {
+		out[401] = "Keine oder ungültige Anmeldung"
+	}
+	if o.Right != "" || o.ServiceScope != "" {
+		out[403] = "Recht, Freigabe oder Kanal fehlt"
+	}
+	if strings.Contains(o.Path, "{") {
+		out[404] = "Objekt unbekannt"
+	}
+	maps.Copy(out, o.Errors)
+	return out
 }
 
 // Breaking nennt, was in neu gegenüber alt fehlt oder seinen Typ geändert hat. Ergänzungen sind erlaubt.

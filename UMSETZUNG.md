@@ -8811,3 +8811,11 @@ Routen aus `serviceRoutes` durch; ein Test prüft alle Routen der Golden-Datei. 
 Medien. Listen-, Tausch- und Medienrouten kommen mit den folgenden Kapiteln.
 
 Verifikation: Store- und Schranken-Tests; live über die Oberfläche angelegt, As-Run 200, fremde Route 403, nach Sperren 401.
+
+## Kapitel 182 — Orchestrator-API-Dokumentation (31.12.2026)
+
+`apidoc` kennt Pflichtfelder (Tag `api:"required"`), Query-Parameter, Fehlercodes, Rollenrecht, Dienst-Freigabe und
+Stabilitätsstufe. `GET /api/v1/openapi.json` liefert stabile Routen und die Anbindung externer Systeme (Vorschau).
+`docs/api/REFERENZ.md` wird aus der Routentabelle erzeugt; `INTEGRATION.md` beschreibt die Anbindung. Ein Test vergleicht
+beschriebene Rechte und Freigaben mit Routentabelle und Dienst-Schranke. Nur die beschriebenen Routen haben Feldschemas,
+die übrigen stehen mit Methode, Pfad und Recht in der Referenz.

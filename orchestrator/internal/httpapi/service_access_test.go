@@ -85,7 +85,7 @@ func TestServiceGateAllowsOnlyListedRoutes(t *testing.T) {
 			t.Errorf("%s %s → %d", rt.Method, path, code)
 		} else if code == http.StatusOK && !strings.HasSuffix(rt.Path, "/as-run") {
 			// 200 wäre nur möglich, wenn der Pfad unter ein freigegebenes Muster fällt (z. B. {id} = fester Name).
-			if _, pattern := mux.Handler(httptest.NewRequest(rt.Method, path, nil)); serviceRoutes[pattern].scope == "" {
+			if _, pattern := mux.Handler(httptest.NewRequest(rt.Method, path, nil)); serviceRoutes[pattern] == (serviceRoute{}) && !strings.HasSuffix(rt.Path, "/openapi.json") {
 				t.Errorf("nicht freigegeben, aber erreichbar: %s %s", rt.Method, path)
 			}
 		}

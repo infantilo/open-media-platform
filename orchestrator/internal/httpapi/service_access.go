@@ -28,6 +28,7 @@ var serviceRoutes = map[string]serviceRoute{
 	"GET /api/v1/playout/channels/{id}":           {serviceaccess.ScheduleRead, "id"},
 	"GET /api/v1/playout/channels/{id}/as-run":    {serviceaccess.AsRunRead, "id"},
 	"GET /api/v1/playout/channels/{id}/pull-list": {serviceaccess.AsRunRead, "id"},
+	"GET /api/v1/openapi.json":                    {},
 }
 
 // serviceRateLimit: 120 Anfragen je Minute, kurze Spitzen bis 30.
@@ -97,7 +98,7 @@ func serviceGate(g *authGate, store *serviceaccess.Store, mux *http.ServeMux, ne
 			deny(http.StatusForbidden, "service.route-not-allowed", "this route is not available to service accesses")
 			return
 		}
-		if !a.Has(route.scope) {
+		if route.scope != "" && !a.Has(route.scope) {
 			deny(http.StatusForbidden, "service.scope-missing", "scope "+route.scope+" required")
 			return
 		}

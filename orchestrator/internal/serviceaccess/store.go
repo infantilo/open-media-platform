@@ -68,11 +68,11 @@ type Access struct {
 
 // Params: Angaben beim Anlegen.
 type Params struct {
-	Name      string    `json:"name"`
-	Scopes    []string  `json:"scopes"`
+	Name      string    `json:"name" api:"required"`
+	Scopes    []string  `json:"scopes" api:"required"`
 	Channels  []string  `json:"channels"`
 	CIDRs     []string  `json:"cidrs"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ExpiresAt time.Time `json:"expiresAt" api:"required"`
 }
 
 // Has: Freigabe vorhanden?

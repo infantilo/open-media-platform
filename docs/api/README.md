@@ -15,4 +15,8 @@ Felder übergehen. Die Einstellung sagt, was gilt; kein Mechanismus zählt Frist
 
 Anmelden mit `POST /api/v1/auth/login`, danach `Authorization: Bearer <token>`.
 
-Grenzen: Die Beschreibung nennt keine Pflichtfelder, keine Fehlerantworten und nicht die Ereignisarten im Datenstrom.
+Weitere Dateien: [REFERENZ.md](REFERENZ.md) (alle Routen mit Recht, erzeugt), [INTEGRATION.md](INTEGRATION.md)
+(Anbindung externer Systeme). Der Orchestrator liefert die Beschreibung unter `GET /api/v1/openapi.json`.
+
+Grenzen: Pflichtfelder sind nur dort markiert, wo sie im Code gekennzeichnet sind; Fehlerantworten sind nach Statuscode
+beschrieben, ohne Schema. Die Ereignisarten im Datenstrom fehlen.

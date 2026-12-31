@@ -1,11 +1,18 @@
 package httpapi
 
 import (
+	"net/http"
+	"sync"
+
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/apidoc"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/asrun"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/graph"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
+	playoutmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/playout"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/serviceaccess"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/version"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
@@ -14,27 +21,27 @@ import (
 // Eingaben der stabilen Routen (Kap. 154): Handler und Beschreibung benutzen denselben Typ.
 type (
 	createWorkflowRequest struct {
-		Name         string                           `json:"name"`
-		Definition   workflows.Definition             `json:"definition"`
+		Name         string                           `json:"name" api:"required"`
+		Definition   workflows.Definition             `json:"definition" api:"required"`
 		AdoptRuntime map[string]workflows.RoleRuntime `json:"adoptRuntime,omitempty"`
 	}
 	updateWorkflowRequest struct {
-		Name       string               `json:"name"`
-		Definition workflows.Definition `json:"definition"`
+		Name       string               `json:"name" api:"required"`
+		Definition workflows.Definition `json:"definition" api:"required"`
 	}
 	stopWorkflowRequest struct {
 		Confirm bool `json:"confirm"`
 	}
 	graphEdgeRequest struct {
-		From string `json:"from"`
-		To   string `json:"to"`
+		From string `json:"from" api:"required"`
+		To   string `json:"to" api:"required"`
 	}
 	graphEdgeResponse struct {
 		ID string `json:"id"`
 	}
 	createAssetRequest struct {
-		Type        string `json:"type"`
-		Title       string `json:"title"`
+		Type        string `json:"type" api:"required"`
+		Title       string `json:"title" api:"required"`
 		Description string `json:"description"`
 	}
 	okResponse struct {
@@ -57,15 +64,67 @@ func StableOps() []apidoc.Op {
 		{Method: "GET", Path: "/api/v1/hosts", ID: "listHosts", Summary: "Hosts", Response: []hostResponse{}},
 		{Method: "GET", Path: "/api/v1/slots", ID: "listSlots", Summary: "Austauschbare Plätze", Response: slots.Result{}},
 		{Method: "GET", Path: "/api/v1/assets", ID: "listAssets", Summary: "Material", Response: []asset.Asset{}},
-		{Method: "POST", Path: "/api/v1/assets", ID: "createAsset", Summary: "Material anlegen", Request: createAssetRequest{}, Response: asset.Asset{}},
+		{Method: "POST", Path: "/api/v1/assets", ID: "createAsset", Summary: "Material anlegen", Request: createAssetRequest{}, Response: asset.Asset{}, Right: "configure"},
 		{Method: "GET", Path: "/api/v1/assets/{id}", ID: "getAsset", Summary: "Ein Material", Response: asset.Asset{}},
 		{Method: "GET", Path: "/api/v1/events", ID: "streamEvents", Summary: "Ereignisse als Server-Sent Events", ContentType: "text/event-stream"},
 		{Method: "GET", Path: "/api/v1/workflows", ID: "listWorkflows", Summary: "Workflows", Response: []workflows.Workflow{}},
-		{Method: "POST", Path: "/api/v1/workflows", ID: "createWorkflow", Summary: "Workflow anlegen", Request: createWorkflowRequest{}, Response: workflows.Workflow{}},
+		{Method: "POST", Path: "/api/v1/workflows", ID: "createWorkflow", Summary: "Workflow anlegen", Request: createWorkflowRequest{}, Response: workflows.Workflow{}, Right: "configure"},
 		{Method: "GET", Path: "/api/v1/workflows/{id}", ID: "getWorkflow", Summary: "Ein Workflow", Response: workflows.Workflow{}},
-		{Method: "PUT", Path: "/api/v1/workflows/{id}", ID: "updateWorkflow", Summary: "Workflow ändern", Request: updateWorkflowRequest{}, Response: workflows.Workflow{}},
-		{Method: "DELETE", Path: "/api/v1/workflows/{id}", ID: "deleteWorkflow", Summary: "Workflow löschen", Response: okResponse{}},
-		{Method: "POST", Path: "/api/v1/workflows/{id}/start", ID: "startWorkflow", Summary: "Starten", Response: workflows.Workflow{}},
-		{Method: "POST", Path: "/api/v1/workflows/{id}/stop", ID: "stopWorkflow", Summary: "Stoppen", Request: stopWorkflowRequest{}, Response: workflows.Workflow{}},
+		{Method: "PUT", Path: "/api/v1/workflows/{id}", ID: "updateWorkflow", Summary: "Workflow ändern", Request: updateWorkflowRequest{}, Response: workflows.Workflow{}, Right: "configure"},
+		{Method: "DELETE", Path: "/api/v1/workflows/{id}", ID: "deleteWorkflow", Summary: "Workflow löschen", Response: okResponse{}, Right: "configure"},
+		{Method: "POST", Path: "/api/v1/workflows/{id}/start", ID: "startWorkflow", Summary: "Starten", Response: workflows.Workflow{}, Right: "admin"},
+		{Method: "POST", Path: "/api/v1/workflows/{id}/stop", ID: "stopWorkflow", Summary: "Stoppen", Request: stopWorkflowRequest{}, Response: workflows.Workflow{}, Right: "admin"},
 	}
+}
+
+// Antworten der Dienstzugang-Verwaltung.
+type (
+	serviceAccessList struct {
+		Accesses []serviceaccess.Access `json:"accesses"`
+		Scopes   []string               `json:"scopes"`
+	}
+	serviceAccessCreated struct {
+		Access serviceaccess.Access `json:"access"`
+		Token  string               `json:"token"`
+	}
+	serviceAccessToken struct {
+		Token string `json:"token"`
+	}
+)
+
+// IntegrationOps: die Routen zur Anbindung externer Systeme. Noch ohne Stabilitätszusage (x-stability: preview).
+func IntegrationOps() []apidoc.Op {
+	ops := []apidoc.Op{
+		{Method: "GET", Path: "/api/v1/playout/channels/{id}", ID: "getPlayoutChannel", Summary: "Sendekanal", Response: playout.Channel{}, ServiceScope: serviceaccess.ScheduleRead},
+		{Method: "GET", Path: "/api/v1/playout/channels/{id}/as-run", ID: "getAsRun", Summary: "Sendeprotokoll (neueste zuerst)", Response: []asrun.Record{}, Right: "view", ServiceScope: serviceaccess.AsRunRead,
+			Query: []apidoc.Param{{Name: "from", Type: "string", Description: "RFC 3339"}, {Name: "to", Type: "string", Description: "RFC 3339"}, {Name: "kind", Type: "string", Description: "Art des Eintrags"}, {Name: "limit", Type: "integer", Description: "Höchstzahl"}, {Name: "format", Type: "string", Description: "csv für eine Tabelle"}}},
+		{Method: "GET", Path: "/api/v1/playout/channels/{id}/pull-list", ID: "getPullList", Summary: "Fehlende Medien", Response: playoutmod.PullDoc{}, Right: "view", ServiceScope: serviceaccess.AsRunRead,
+			Query:  []apidoc.Param{{Name: "hours", Type: "integer", Description: "Vorschau in Stunden"}, {Name: "from", Type: "string", Description: "RFC 3339"}, {Name: "to", Type: "string", Description: "RFC 3339"}, {Name: "format", Type: "string", Description: "csv für eine Tabelle"}},
+			Errors: map[int]string{409: "Für den Kanal läuft keine Automation"}},
+		{Method: "GET", Path: "/api/v1/admin/service-access", ID: "listServiceAccess", Summary: "Dienstzugänge (nur Admin im Browser)", Response: serviceAccessList{}, Right: "admin"},
+		{Method: "POST", Path: "/api/v1/admin/service-access", ID: "createServiceAccess", Summary: "Dienstzugang anlegen; der Token erscheint nur hier", Request: serviceaccess.Params{}, Response: serviceAccessCreated{}, Right: "admin",
+			Errors: map[int]string{409: "Name schon vergeben", 422: "Angabe ungültig (details)"}},
+		{Method: "POST", Path: "/api/v1/admin/service-access/{id}/rotate", ID: "rotateServiceAccess", Summary: "Token wechseln (alter gilt noch 24 h)", Response: serviceAccessToken{}, Right: "admin"},
+		{Method: "DELETE", Path: "/api/v1/admin/service-access/{id}", ID: "revokeServiceAccess", Summary: "Dienstzugang sperren", Right: "admin"},
+		{Method: "GET", Path: "/api/v1/openapi.json", ID: "getOpenAPI", Summary: "Diese Beschreibung", Response: map[string]any{}},
+	}
+	for i := range ops {
+		ops[i].Preview = true
+	}
+	return ops
+}
+
+var openAPIDocument = sync.OnceValues(func() ([]byte, error) {
+	return apidoc.Document("OpenMediaPlatform", "1", append(StableOps(), IntegrationOps()...))
+})
+
+// handleOpenAPI liefert GET /api/v1/openapi.json: stabile Routen und die Anbindung externer Systeme.
+func handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
+	doc, err := openAPIDocument()
+	if err != nil {
+		http.Error(w, "api description unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(doc)
 }

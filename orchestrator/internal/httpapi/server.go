@@ -467,6 +467,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("DELETE /api/v1/admin/is10/clients/{id}", g.requireVerbGlobal(authz.VerbAdmin, handleIS10DeleteClient(options.is10)))
 	mux.HandleFunc("POST /api/v1/admin/is10/rotate-key", g.requireVerbGlobal(authz.VerbAdmin, handleIS10RotateKey(options.is10)))
 	mux.HandleFunc("GET /api/v1/info", handleInfo)
+	mux.HandleFunc("GET /api/v1/openapi.json", g.requireAuth(handleOpenAPI))
 	// Bewusst unauthentifiziert wie /healthz (Prometheus-Scraper senden
 	// üblicherweise keinen Bearer-Token; Netzwerk-Isolation ist hier die
 	// erwartete Absicherung, nicht Anwendungs-Auth) — s. metrics.go.

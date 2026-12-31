@@ -3629,6 +3629,14 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/openapi.json",
+    "auth": "auth",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/organizations",
     "auth": "verb:Admin",
     "when": "options.organizations != nil",

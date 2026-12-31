@@ -44,6 +44,9 @@ type pullDoc struct {
 	Entries   []pullEntry `json:"entries"`
 }
 
+// PullDoc ist die Antwort der Pull-Liste (für die API-Beschreibung).
+type PullDoc = pullDoc
+
 // handleGetPullList: GET /api/v1/playout/channels/{id}/pull-list?hours=24&from=…&to=…&format=csv
 func handleGetPullList(read NodeParamReader, svc PlayoutService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
