@@ -179,6 +179,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8795 Kapitel 180 — KI-Schnittstelle für Fehleranalyse und Entwürfe (31.12.2026)
 8806 Kapitel 181 — Dienstzugänge für externe Systeme (31.12.2026)
 8815 Kapitel 182 — Orchestrator-API-Dokumentation (31.12.2026)
+8823 Kapitel 183 — Zulieferung von Sendelisten, Teil 1: annehmen (31.12.2026)
 
 ## ARCHITECTURE.md
 

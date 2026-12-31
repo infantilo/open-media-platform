@@ -7,8 +7,10 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/apidoc"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asrun"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/asset"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/feed"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/graph"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/launcher"
+	feedmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/feed"
 	playoutmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/playout"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/registry"
@@ -106,6 +108,11 @@ func IntegrationOps() []apidoc.Op {
 			Errors: map[int]string{409: "Name schon vergeben", 422: "Angabe ungültig (details)"}},
 		{Method: "POST", Path: "/api/v1/admin/service-access/{id}/rotate", ID: "rotateServiceAccess", Summary: "Token wechseln (alter gilt noch 24 h)", Response: serviceAccessToken{}, Right: "admin"},
 		{Method: "DELETE", Path: "/api/v1/admin/service-access/{id}", ID: "revokeServiceAccess", Summary: "Dienstzugang sperren", Right: "admin"},
+		{Method: "PUT", Path: "/api/v1/playout/channels/{id}/feed/parts/{part}", ID: "putFeedPart", Summary: "Abschnitt einer Sendeliste ersetzen (Modul feed)", Request: feed.Document{}, Response: feedmod.Response{}, Right: "operate", ServiceScope: serviceaccess.ScheduleWrite,
+			Query: []apidoc.Param{{Name: "dryRun", Type: "boolean", Description: "nur prüfen"}}, Errors: map[int]string{409: "Revision veraltet oder mit anderem Inhalt belegt", 413: "größer als 4 MiB", 422: "Inhalt ungültig (details)"}},
+		{Method: "DELETE", Path: "/api/v1/playout/channels/{id}/feed/parts/{part}", ID: "deleteFeedPart", Summary: "Abschnitt zurückziehen", Response: feedmod.Response{}, Right: "operate", ServiceScope: serviceaccess.ScheduleWrite},
+		{Method: "GET", Path: "/api/v1/playout/channels/{id}/feed/parts", ID: "listFeedParts", Summary: "Abschnitte und Zustellstand", Response: feedmod.PartList{}, Right: "view", ServiceScope: serviceaccess.ScheduleRead},
+		{Method: "GET", Path: "/api/v1/playout/channels/{id}/feed/parts/{part}", ID: "getFeedPart", Summary: "Ein gespeicherter Abschnitt", Response: feed.Document{}, Right: "view", ServiceScope: serviceaccess.ScheduleRead},
 		{Method: "GET", Path: "/api/v1/openapi.json", ID: "getOpenAPI", Summary: "Diese Beschreibung", Response: map[string]any{}},
 	}
 	for i := range ops {

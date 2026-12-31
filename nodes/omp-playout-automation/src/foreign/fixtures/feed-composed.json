@@ -1,0 +1,109 @@
+{
+ "format": "feed",
+ "channel": "ch1",
+ "fps": {
+  "num": 25,
+  "den": 1
+ },
+ "local_offset_ms": 0,
+ "list_state": "",
+ "events": [
+  {
+   "uid": "E-1",
+   "reconcile_key": "E-1",
+   "kind": {
+    "t": "Clip"
+   },
+   "enabled": true,
+   "title": "Magazin",
+   "media_name": "MAG-1",
+   "som_ms": 36000000,
+   "eom_ms": 36030480,
+   "marks_reference": "timecode",
+   "source": null,
+   "start_mode": "Fixed",
+   "end_mode": "Duration",
+   "start_ms": 1799125200000,
+   "duration_ms": 30480,
+   "transition": null,
+   "state": "",
+   "features": {
+    "AFD": "fit",
+    "AudioShuffle": "stereo"
+   },
+   "meta": {},
+   "children": []
+  },
+  {
+   "uid": "W/1",
+   "reconcile_key": "W/1",
+   "kind": {
+    "t": "Clip"
+   },
+   "enabled": true,
+   "title": "",
+   "media_name": "SPOT-1",
+   "som_ms": null,
+   "eom_ms": null,
+   "block_key": "W",
+   "ad_class": "commercial",
+   "source": null,
+   "start_mode": "Sequential",
+   "end_mode": "Duration",
+   "start_ms": null,
+   "duration_ms": 30000,
+   "transition": null,
+   "state": "",
+   "features": {},
+   "meta": {},
+   "children": []
+  },
+  {
+   "uid": "W/2",
+   "reconcile_key": "W/2",
+   "kind": {
+    "t": "Clip"
+   },
+   "enabled": true,
+   "title": "",
+   "media_name": "SPOT-2",
+   "som_ms": null,
+   "eom_ms": null,
+   "block_key": "W",
+   "ad_class": "commercial",
+   "source": null,
+   "start_mode": "Sequential",
+   "end_mode": "Duration",
+   "start_ms": null,
+   "duration_ms": 30000,
+   "transition": null,
+   "state": "",
+   "features": {},
+   "meta": {},
+   "children": []
+  },
+  {
+   "uid": "L-1",
+   "reconcile_key": "L-1",
+   "kind": {
+    "t": "Live"
+   },
+   "enabled": true,
+   "title": "",
+   "media_name": null,
+   "som_ms": null,
+   "eom_ms": null,
+   "source": "Studio 1",
+   "start_mode": "Sequential",
+   "end_mode": "Duration",
+   "start_ms": 1799128800000,
+   "duration_ms": 1000,
+   "transition": null,
+   "state": "",
+   "features": {},
+   "meta": {},
+   "children": []
+  }
+ ],
+ "warnings": []
+}

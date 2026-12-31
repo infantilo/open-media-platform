@@ -1,0 +1,198 @@
+// Package feed ist das Modul „Zulieferung von Sendelisten“: externe Systeme liefern Abschnitte im Format omp-feed/1 je
+// Sendekanal (docs/contracts/CONTRACT-SCHEDULE-FEED.md). Standardmäßig aus (`OMP_MODULES_ENABLE=feed`).
+// Stand: annehmen, prüfen, speichern. Die Zustellung an die Playout-Automation fehlt noch.
+package feed
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/feed"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
+)
+
+// Name des Moduls (auch für `OMP_MODULES_ENABLE`).
+const Name = "feed"
+
+// Module ist das Modul.
+type Module struct{}
+
+// New legt das Modul an.
+func New() *Module { return &Module{} }
+
+func (*Module) Name() string { return Name }
+
+// DefaultOff: ohne ausdrückliches Einschalten nimmt die Anlage nichts an.
+func (*Module) DefaultOff() bool { return true }
+
+type handlers struct {
+	store    *feed.Store
+	channels interface {
+		GetChannel(id string) (playout.Channel, error)
+	}
+	actor func(*http.Request) string
+	audit module.DomainAudit
+}
+
+func (m *Module) Mount(r module.Routes, d module.Deps) error {
+	h := &handlers{store: feed.NewStore(d.DB), channels: playout.NewStore(d.DB), actor: d.Actor, audit: d.Audit}
+	r.Handle("PUT /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbOperate), h.put)
+	r.Handle("DELETE /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbOperate), h.delete)
+	r.Handle("GET /api/v1/playout/channels/{id}/feed/parts", module.Verb(authz.VerbView), h.list)
+	r.Handle("GET /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbView), h.get)
+	return nil
+}
+
+// Response einer Änderung.
+type Response struct {
+	Seq int64 `json:"seq"`
+	// Delivery: "pending", solange die Playout-Automation den Stand noch nicht übernommen hat; "none" bei dryRun.
+	Delivery  string `json:"delivery"`
+	Unchanged bool   `json:"unchanged,omitempty"`
+	DryRun    bool   `json:"dryRun,omitempty"`
+}
+
+// PartList: GET …/feed/parts.
+type PartList struct {
+	feed.State
+	Delivery string          `json:"delivery"`
+	Parts    []feed.PartInfo `json:"parts"`
+}
+
+func delivery(s feed.State) string {
+	if s.Seq <= s.DeliveredSeq {
+		return "applied"
+	}
+	return "pending"
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, status int, code, message string, details []feed.Problem) {
+	if details == nil {
+		details = []feed.Problem{}
+	}
+	writeJSON(w, status, map[string]any{"error": message, "code": code, "details": details})
+}
+
+func failFor(w http.ResponseWriter, err error) {
+	var invalid feed.Invalid
+	switch {
+	case errors.As(err, &invalid):
+		fail(w, http.StatusUnprocessableEntity, "feed.invalid", err.Error(), invalid)
+	case errors.Is(err, feed.ErrRevision):
+		fail(w, http.StatusConflict, "feed.revision-conflict", err.Error(), nil)
+	case errors.Is(err, feed.ErrNotFound), errors.Is(err, playout.ErrNotFound):
+		fail(w, http.StatusNotFound, "feed.not-found", err.Error(), nil)
+	default:
+		w.Header().Set("Retry-After", "5")
+		fail(w, http.StatusServiceUnavailable, "feed.unavailable", "request failed, retry shortly", nil)
+	}
+}
+
+func (h *handlers) channel(w http.ResponseWriter, r *http.Request) (string, bool) {
+	ch, err := h.channels.GetChannel(r.PathValue("id"))
+	if err != nil {
+		failFor(w, err)
+		return "", false
+	}
+	return ch.ID, true
+}
+
+func (h *handlers) by(r *http.Request) string {
+	if h.actor == nil {
+		return ""
+	}
+	return h.actor(r)
+}
+
+func (h *handlers) log(r *http.Request, channel, action string, details map[string]any) {
+	if h.audit != nil {
+		h.audit.Log(h.by(r), "schedule_feed", channel, action, details)
+	}
+}
+
+func (h *handlers) put(w http.ResponseWriter, r *http.Request) {
+	channel, ok := h.channel(w, r)
+	if !ok {
+		return
+	}
+	var doc feed.Document
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, feed.MaxBytes)).Decode(&doc); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			fail(w, http.StatusRequestEntityTooLarge, "feed.too-large", "at most 4 MiB", nil)
+			return
+		}
+		fail(w, http.StatusBadRequest, "feed.bad-json", "invalid JSON body: "+err.Error(), nil)
+		return
+	}
+	part, dry := r.PathValue("part"), r.URL.Query().Get("dryRun") == "true"
+	res, err := h.store.Put(r.Context(), channel, part, doc, h.by(r), dry)
+	if err != nil {
+		failFor(w, err)
+		return
+	}
+	out := Response{Seq: res.Seq, Delivery: delivery(res.State), Unchanged: res.Unchanged, DryRun: dry}
+	if dry {
+		out.Delivery = "none"
+	}
+	if dry || res.Unchanged {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	h.log(r, channel, "part-replaced", map[string]any{"part": part, "revision": doc.Revision, "events": len(doc.Events), "seq": res.Seq})
+	writeJSON(w, http.StatusAccepted, out)
+}
+
+func (h *handlers) delete(w http.ResponseWriter, r *http.Request) {
+	channel, ok := h.channel(w, r)
+	if !ok {
+		return
+	}
+	st, err := h.store.Delete(r.Context(), channel, r.PathValue("part"))
+	if err != nil {
+		failFor(w, err)
+		return
+	}
+	h.log(r, channel, "part-withdrawn", map[string]any{"part": r.PathValue("part"), "seq": st.Seq})
+	writeJSON(w, http.StatusAccepted, Response{Seq: st.Seq, Delivery: delivery(st)})
+}
+
+func (h *handlers) list(w http.ResponseWriter, r *http.Request) {
+	channel, ok := h.channel(w, r)
+	if !ok {
+		return
+	}
+	parts, err := h.store.Parts(r.Context(), channel)
+	if err != nil {
+		failFor(w, err)
+		return
+	}
+	st, err := h.store.State(r.Context(), channel)
+	if err != nil {
+		failFor(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, PartList{State: st, Delivery: delivery(st), Parts: parts})
+}
+
+func (h *handlers) get(w http.ResponseWriter, r *http.Request) {
+	channel, ok := h.channel(w, r)
+	if !ok {
+		return
+	}
+	doc, err := h.store.Part(r.Context(), channel, r.PathValue("part"))
+	if err != nil {
+		failFor(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, doc)
+}

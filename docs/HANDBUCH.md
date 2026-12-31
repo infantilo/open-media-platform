@@ -1659,6 +1659,8 @@ Der Token (`ompsv_…`) erscheint genau einmal und wird als `Authorization: Bear
 - „Token wechseln“: der bisherige Token gilt noch 24 Stunden. „Sperren“ wirkt sofort.
 - 30 Tage vor Ablauf wird der Zugang in der Liste hervorgehoben; eine Benachrichtigung gibt es noch nicht.
 - Änderungen über einen Dienstzugang und abgelehnte Anfragen stehen im Audit-Protokoll als `service:<Name>`.
+- Sendelisten annehmen (Vorschau): Modul `feed` einschalten (`OMP_MODULES_ENABLE=feed`). Angenommene Listen werden geprüft
+  und gespeichert, aber **noch nicht an die Playout-Automation zugestellt**. Format: `docs/contracts/CONTRACT-SCHEDULE-FEED.md`.
 
 ## 13. Fremde NMOS-Controller: IS-12 und IS-14
 

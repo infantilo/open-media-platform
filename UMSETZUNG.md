@@ -8819,3 +8819,13 @@ Stabilitätsstufe. `GET /api/v1/openapi.json` liefert stabile Routen und die Anb
 `docs/api/REFERENZ.md` wird aus der Routentabelle erzeugt; `INTEGRATION.md` beschreibt die Anbindung. Ein Test vergleicht
 beschriebene Rechte und Freigaben mit Routentabelle und Dienst-Schranke. Nur die beschriebenen Routen haben Feldschemas,
 die übrigen stehen mit Methode, Pfad und Recht in der Referenz.
+
+## Kapitel 183 — Zulieferung von Sendelisten, Teil 1: annehmen (31.12.2026)
+
+Modul `feed` (standardmäßig aus): `PUT/GET/DELETE …/channels/{id}/feed/parts/{part}` im Format `omp-feed/1`
+(`docs/contracts/CONTRACT-SCHEDULE-FEED.md`, `internal/feed`, Migration 0082). Prüfung mit Fundstellen, Revision je
+Abschnitt, `dryRun`, Zusammensetzen zur neutralen Liste des Playout-Nodes (gemeinsame Fixture
+`nodes/omp-playout-automation/src/foreign/fixtures/feed-composed.json`).
+
+**Offen:** Node liest die Liste noch nicht (Felder `eom_ms`, `marks_reference`, `block_key`, `ad_class`), keine
+Zustellung, kein `PATCH` einzelner Events, Audio-Namen sind fest.

@@ -29,6 +29,11 @@ var serviceRoutes = map[string]serviceRoute{
 	"GET /api/v1/playout/channels/{id}/as-run":    {serviceaccess.AsRunRead, "id"},
 	"GET /api/v1/playout/channels/{id}/pull-list": {serviceaccess.AsRunRead, "id"},
 	"GET /api/v1/openapi.json":                    {},
+
+	"PUT /api/v1/playout/channels/{id}/feed/parts/{part}":    {serviceaccess.ScheduleWrite, "id"},
+	"DELETE /api/v1/playout/channels/{id}/feed/parts/{part}": {serviceaccess.ScheduleWrite, "id"},
+	"GET /api/v1/playout/channels/{id}/feed/parts":           {serviceaccess.ScheduleRead, "id"},
+	"GET /api/v1/playout/channels/{id}/feed/parts/{part}":    {serviceaccess.ScheduleRead, "id"},
 }
 
 // serviceRateLimit: 120 Anfragen je Minute, kurze Spitzen bis 30.

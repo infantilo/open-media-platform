@@ -23,7 +23,7 @@ func TestServiceGateAllowsOnlyListedRoutes(t *testing.T) {
 	}
 	store := serviceaccess.NewStore(database)
 	_, token, err := store.Create(context.Background(), "admin", "default", serviceaccess.Params{Name: "hub",
-		Scopes: []string{serviceaccess.AsRunRead, serviceaccess.ScheduleRead}, Channels: []string{"ch1"}, ExpiresAt: time.Now().Add(time.Hour)})
+		Scopes: []string{serviceaccess.AsRunRead, serviceaccess.ScheduleRead, serviceaccess.ScheduleWrite}, Channels: []string{"ch1"}, ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}

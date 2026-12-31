@@ -3778,6 +3778,42 @@
     "domain": "playout"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/playout/channels/{id}/feed/parts",
+    "auth": "verb:View",
+    "when": "module:playout",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "playout"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/playout/channels/{id}/feed/parts/{part}",
+    "auth": "verb:Operate",
+    "when": "module:playout",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "playout"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/playout/channels/{id}/feed/parts/{part}",
+    "auth": "verb:View",
+    "when": "module:playout",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "playout"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/playout/channels/{id}/feed/parts/{part}",
+    "auth": "verb:Operate",
+    "when": "module:playout",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "playout"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/playout/channels/{id}/materialize",
     "auth": "auth",

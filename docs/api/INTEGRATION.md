@@ -12,9 +12,10 @@ einen Secret-Speicher, nie in eine URL. Außerhalb eines vertrauenswürdigen Net
 
 | Freigabe | Heute nutzbar |
 |---|---|
-| `schedule.read` | `GET /api/v1/playout/channels/{id}` |
+| `schedule.read` | `GET /api/v1/playout/channels/{id}`, `GET …/{id}/feed/parts` |
 | `asrun.read` | `GET …/{id}/as-run`, `GET …/{id}/pull-list` |
-| `schedule.write`, `ads.write`, `media.write` | noch keine Route (Listen, Werbetausch und Medien-Metadaten folgen) |
+| `schedule.write` | `PUT`/`DELETE …/{id}/feed/parts/{part}` — [Format](../contracts/CONTRACT-SCHEDULE-FEED.md); wird noch nicht gesendet |
+| `ads.write`, `media.write` | noch keine Route |
 
 ```sh
 curl -H "Authorization: Bearer $(cat token)" \
