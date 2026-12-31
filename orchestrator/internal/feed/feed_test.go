@@ -139,3 +139,56 @@ func TestStore(t *testing.T) {
 		t.Errorf("zweites delete: %v", err)
 	}
 }
+
+// Medien-Vorgaben: Angaben am Event gehen vor; eine Änderung zählt nur betroffene Kanäle weiter.
+func TestMediaDefaults(t *testing.T) {
+	database := dbtest.Open(t)
+	for _, q := range []string{`DELETE FROM feed_parts`, `DELETE FROM feed_delivery`, `DELETE FROM external_media`} {
+		if _, err := database.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	s := NewStore(database)
+	som, eom := int64(1000), int64(9000)
+	meta := Media{Title: "Aus dem Archiv", Audio: "stereo", Aspect: "zoom", Marks: &Marks{Reference: "file", SomMs: &som, EomMs: &eom}}
+	if ch, _, err := s.PutMedia(ctx, "MAG-9", meta, "x"); err != nil || len(ch) != 0 {
+		t.Fatalf("ohne Liste: %v %v", ch, err)
+	}
+	var bad Invalid
+	if _, _, err := s.PutMedia(ctx, "MAG-9", Media{Audio: "7.1"}, "x"); !errors.As(err, &bad) {
+		t.Errorf("ungültig angenommen: %v", err)
+	}
+	d := Document{Schema: Schema, Source: "hub", Revision: 1, StartAt: time.Now(), Events: []Event{
+		{ExternalKey: "a", Type: "clip", MediaID: "MAG-9"}, // Dauer und Titel kommen aus den Vorgaben
+		{ExternalKey: "b", Type: "clip", MediaID: "MAG-9", Title: "eigener", Aspect: "fit", DurationMs: 500},
+	}}
+	if _, err := s.Put(ctx, "ch1", "p", d, "x", false); err != nil {
+		t.Fatal(err)
+	}
+	media, err := s.Media(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := Compose("ch1", map[string]Document{"p": d.WithDefaults(media)})
+	a, b := l.Events[0], l.Events[1]
+	if a.Title != "Aus dem Archiv" || *a.DurationMs != 8000 || *a.SomMs != 1000 || a.Features["AFD"] != "zoom" || a.Features["AudioShuffle"] != "stereo" {
+		t.Errorf("Vorgaben fehlen: %+v", a)
+	}
+	if b.Title != "eigener" || b.Features["AFD"] != "fit" || *b.DurationMs != 500 {
+		t.Errorf("Event-Angaben überschrieben: %+v", b)
+	}
+	if d.Events[0].Title != "" {
+		t.Error("Original verändert")
+	}
+	if ch, same, err := s.PutMedia(ctx, "MAG-9", meta, "y"); err != nil || !same || len(ch) != 0 {
+		t.Errorf("unverändert: %v %v %v", ch, same, err)
+	}
+	meta.Title = "Neu"
+	if ch, _, err := s.PutMedia(ctx, "MAG-9", meta, "y"); err != nil || len(ch) != 1 || ch[0] != "ch1" {
+		t.Errorf("betroffene Kanäle: %v %v", ch, err)
+	}
+	if st, _ := s.State(ctx, "ch1"); st.Seq != 2 {
+		t.Errorf("seq = %d", st.Seq)
+	}
+}

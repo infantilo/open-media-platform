@@ -3248,6 +3248,22 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/media/external/{mediaId}",
+    "auth": "verb:View",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/media/external/{mediaId}",
+    "auth": "verb:Operate",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/modules",
     "auth": "auth",
     "class": "leader",

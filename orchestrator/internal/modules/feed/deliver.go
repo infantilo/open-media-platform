@@ -112,6 +112,13 @@ func (d *deliverer) channel(ctx context.Context, ch playout.Channel, st feed.Sta
 	if err != nil {
 		return err
 	}
+	media, err := d.store.Media(ctx)
+	if err != nil {
+		return err
+	}
+	for part, doc := range docs {
+		docs[part] = doc.WithDefaults(media)
+	}
 	body, err := json.Marshal(map[string]any{"seq": st.Seq, "list": feed.Compose(ch.ID, docs)})
 	if err != nil {
 		return err

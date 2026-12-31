@@ -648,6 +648,13 @@ Erzeugt aus der Routentabelle — nicht von Hand ändern (`go test ./internal/ht
 | GET | `/api/v1/me/tasks` | Anmeldung |  | internal |
 | GET | `/api/v1/me/upcoming` | Anmeldung |  | internal |
 
+## media
+
+| Methode | Pfad | Zugang | Dienst | Stufe |
+|---|---|---|---|---|
+| GET | `/api/v1/media/external/{mediaId}` | view | media.write | internal |
+| PUT | `/api/v1/media/external/{mediaId}` | operate | media.write | internal |
+
 ## modules
 
 | Methode | Pfad | Zugang | Dienst | Stufe |

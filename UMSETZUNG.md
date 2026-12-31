@@ -8852,3 +8852,10 @@ nicht sofort ergänzt wird.
 Verifikation: `TestDelivery`; am laufenden Stack mit eigener Automation: Liste und neue Revision angekommen, Prozess beendet
 und vom Starter neu gestartet (Stand erhalten), Abschnitt zurückgezogen (Liste leer). Nicht geprüft: Zustellung während eines
 laufenden Events auf Sendung, Leader-Wechsel.
+
+## Kapitel 186 — Zulieferung: Medien-Metadaten (31.12.2026)
+
+`PUT/GET /api/v1/media/external/{mediaId}` (Migration 0084, `internal/feed/media.go`): Vorgaben je Medienkennung, beim
+Prüfen und Zustellen ergänzt; eine Änderung zählt die betroffenen Kanäle weiter. Verifikation: `TestMediaDefaults`.
+Offen: `segments[]`, `assetId`; Timecode-Marken mit EOM ergeben die Dauer, der Start wird über den Timecode des Assets
+aufgelöst (ohne Asset-Angabe nicht geprüft).

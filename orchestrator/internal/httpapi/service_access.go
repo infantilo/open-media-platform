@@ -34,6 +34,8 @@ var serviceRoutes = map[string]serviceRoute{
 	"DELETE /api/v1/playout/channels/{id}/feed/parts/{part}": {serviceaccess.ScheduleWrite, "id"},
 	"GET /api/v1/playout/channels/{id}/feed/parts":           {serviceaccess.ScheduleRead, "id"},
 	"GET /api/v1/playout/channels/{id}/feed/parts/{part}":    {serviceaccess.ScheduleRead, "id"},
+	"PUT /api/v1/media/external/{mediaId}":                   {serviceaccess.MediaWrite, ""},
+	"GET /api/v1/media/external/{mediaId}":                   {serviceaccess.MediaWrite, ""},
 }
 
 // serviceRateLimit: 120 Anfragen je Minute, kurze Spitzen bis 30.

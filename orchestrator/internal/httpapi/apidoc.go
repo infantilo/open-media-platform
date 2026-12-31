@@ -113,6 +113,9 @@ func IntegrationOps() []apidoc.Op {
 		{Method: "DELETE", Path: "/api/v1/playout/channels/{id}/feed/parts/{part}", ID: "deleteFeedPart", Summary: "Abschnitt zurückziehen", Response: feedmod.Response{}, Right: "operate", ServiceScope: serviceaccess.ScheduleWrite},
 		{Method: "GET", Path: "/api/v1/playout/channels/{id}/feed/parts", ID: "listFeedParts", Summary: "Abschnitte und Zustellstand", Response: feedmod.PartList{}, Right: "view", ServiceScope: serviceaccess.ScheduleRead},
 		{Method: "GET", Path: "/api/v1/playout/channels/{id}/feed/parts/{part}", ID: "getFeedPart", Summary: "Ein gespeicherter Abschnitt", Response: feed.Document{}, Right: "view", ServiceScope: serviceaccess.ScheduleRead},
+		{Method: "PUT", Path: "/api/v1/media/external/{mediaId}", ID: "putExternalMedia", Summary: "Vorgaben zu einer Medienkennung (Modul feed)", Request: feed.Media{}, Response: feedmod.MediaResponse{}, Right: "operate", ServiceScope: serviceaccess.MediaWrite,
+			Errors: map[int]string{422: "Inhalt ungültig (details)"}},
+		{Method: "GET", Path: "/api/v1/media/external/{mediaId}", ID: "getExternalMedia", Summary: "Gespeicherte Vorgaben", Response: feed.Media{}, Right: "view", ServiceScope: serviceaccess.MediaWrite},
 		{Method: "GET", Path: "/api/v1/openapi.json", ID: "getOpenAPI", Summary: "Diese Beschreibung", Response: map[string]any{}},
 	}
 	for i := range ops {

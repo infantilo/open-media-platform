@@ -60,6 +60,19 @@ Ob der Stand angekommen ist, zeigt `GET /parts`: `deliveredSeq`, `delivery` (`ap
 Fehler: `{"error","code","details":[{"path","code","message","allowed"}]}` mit `feed.invalid` (422),
 `feed.revision-conflict` (409), `feed.not-found` (404), `feed.too-large` (413), `feed.bad-json` (400).
 
+## Medien-Metadaten
+
+`PUT /api/v1/media/external/{mediaId}` (Freigabe `media.write`, Menschen `operate`), `GET` liest zurück.
+
+```json
+{"title":"Magazin","marks":{"reference":"timecode","som":"10:00:00:00","eom":"10:25:00:00"},"audio":"stereo","aspect":"fit","metadata":{"episode":"12"}}
+```
+
+Felder: `title`, `durationMs`, `marks`, `audio`, `aspect`, `metadata` — alle freiwillig, Regeln wie beim Event. Sie sind
+**Vorgaben** für Clip-Events mit dieser `mediaId`; Angaben am Event gehen vor. Timecode-Marken gelten in der Bildrate des
+Abschnitts. Eine Änderung stellt die betroffenen Listen neu zu (`{"channels":[…]}`). Am besten die Metadaten **vor** der
+Liste senden: ohne `durationMs` oder Marken am Event wird die Liste sonst abgelehnt. Die Kennungen gelten anlagenweit.
+
 ## Zustellung und Übernahme
 
 - Der Orchestrator (nur der Leader) stellt binnen weniger Sekunden zu und wiederholt bei Fehlern (bis 30 s Abstand); nach
@@ -76,4 +89,4 @@ Fehler: `{"error","code","details":[{"path","code","message","allowed"}]}` mit `
 
 ## Noch nicht gebaut
 
-Ergebnis je Event, Ändern einzelner Events, Werbeblocktausch, Medien-Metadaten.
+Ergebnis je Event, Ändern einzelner Events, Werbeblocktausch, Segmente (`segments`) und feste Asset-Zuordnung.

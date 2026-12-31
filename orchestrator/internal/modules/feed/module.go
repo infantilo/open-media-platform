@@ -47,6 +47,8 @@ func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	r.Handle("DELETE /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbOperate), h.delete)
 	r.Handle("GET /api/v1/playout/channels/{id}/feed/parts", module.Verb(authz.VerbView), h.list)
 	r.Handle("GET /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbView), h.get)
+	r.Handle("PUT /api/v1/media/external/{mediaId}", module.Verb(authz.VerbOperate), h.putMedia)
+	r.Handle("GET /api/v1/media/external/{mediaId}", module.Verb(authz.VerbView), h.getMedia)
 	return nil
 }
 
@@ -199,4 +201,38 @@ func (h *handlers) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, doc)
+}
+
+// MediaResponse: Antwort auf PUT /api/v1/media/external/{mediaId}.
+type MediaResponse struct {
+	Unchanged bool `json:"unchanged,omitempty"`
+	// Channels: Sendekanäle, deren Listen deshalb neu zugestellt werden.
+	Channels []string `json:"channels"`
+}
+
+func (h *handlers) putMedia(w http.ResponseWriter, r *http.Request) {
+	var m feed.Media
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&m); err != nil {
+		fail(w, http.StatusBadRequest, "feed.bad-json", "invalid JSON body", nil)
+		return
+	}
+	id := r.PathValue("mediaId")
+	channels, unchanged, err := h.store.PutMedia(r.Context(), id, m, h.by(r))
+	if err != nil {
+		failFor(w, err)
+		return
+	}
+	if !unchanged && h.audit != nil {
+		h.audit.Log(h.by(r), "external_media", id, "updated", map[string]any{"channels": len(channels)})
+	}
+	writeJSON(w, http.StatusOK, MediaResponse{Unchanged: unchanged, Channels: channels})
+}
+
+func (h *handlers) getMedia(w http.ResponseWriter, r *http.Request) {
+	m, err := h.store.OneMedia(r.Context(), r.PathValue("mediaId"))
+	if err != nil {
+		failFor(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
 }

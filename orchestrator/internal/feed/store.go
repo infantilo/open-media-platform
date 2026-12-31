@@ -116,7 +116,12 @@ func (s *Store) Put(ctx context.Context, channel, part string, d Document, by st
 	if !ValidPart(part) {
 		return Result{}, Invalid{{Path: "part", Code: "format", Message: "1 to 64 characters: A-Z, a-z, 0-9, . _ -"}}
 	}
-	if problems := d.Check(); len(problems) > 0 {
+	// Geprüft wird mit den Vorgaben der Medien (z. B. Dauer aus den Metadaten); gespeichert wird das Gelieferte.
+	media, err := s.Media(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	if problems := d.WithDefaults(media).Check(); len(problems) > 0 {
 		return Result{}, Invalid(problems)
 	}
 	raw, err := json.Marshal(d)
