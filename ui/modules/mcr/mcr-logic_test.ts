@@ -141,3 +141,8 @@ Deno.test("Eventliste: Gruppen, Filter „Offen“, Suche auch nach Leitung", ()
   assertEquals(groupEvents(evs, "open", "nord", now).map((g) => g.events[0].id), ["l"]);
   assertEquals(groupEvents(evs, "open", "alt", now).map((g) => g.group), ["past"]);
 });
+
+Deno.test("Sendewege bilden eine eigene Gruppe, bis sie beendet sind", () => {
+  const evs = [{ id: "d", name: "Sat", state: "live", direction: "distribution" }, { id: "e", name: "Ende", state: "done", direction: "distribution" }];
+  assertEquals(groupEvents(evs, "", "", Date.now()).map((g) => g.group), ["distribution", "past"]);
+});

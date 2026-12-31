@@ -105,7 +105,7 @@ export const CHECK_KINDS = ["black", "freeze", "silence", "clipping", "loudness"
 /** „signal-black“ oder „black“ → lesbarer Name über `t("mcr.check.<art>")`. */
 export function checkLabel(kind: string, t: (key: string) => string): string {
   const k = kind.replace(/^signal-/, "");
-  return CHECK_KINDS.includes(k) ? t(`mcr.check.${k}`) : k;
+  return CHECK_KINDS.includes(k) || k === "senderDown" || k === "senderLoss" ? t(`mcr.check.${k}`) : k;
 }
 
 /** Offene Alarme aller Events: noch nicht quittierte („neu“) und insgesamt. */

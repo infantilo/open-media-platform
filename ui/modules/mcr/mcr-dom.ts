@@ -278,6 +278,10 @@ const CSS = `
 .mcr-card[data-mode="blocked"] { border-color:color-mix(in srgb,var(--mcr-warn) 60%,var(--mcr-line)); }
 .mcr-card[data-mode="error"] { border-color:color-mix(in srgb,var(--mcr-bad) 70%,var(--mcr-line)); }
 .mcr-card-alarm { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:20px; padding:0 8px; border:1px solid transparent; color:var(--omp-text-dim); font-size:var(--omp-font-size-sm); font-variant-numeric:tabular-nums; }
+.mcr-grid[data-view="cards"] .mcr-card[data-dist] { height:302px; grid-template-rows:28px 18px 22px 54px 20px 40px 26px; }
+.mcr-grid[data-view="table"] .mcr-handover { grid-column:1 / -1; }
+.mcr-handover { display:flex; justify-content:space-between; gap:8px; overflow:hidden; white-space:nowrap; }
+.mcr-handover > span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .mcr-card-alarm[data-sev="error"] { border-color:var(--mcr-bad); color:var(--omp-text); font-weight:600; }
 .mcr-card-alarm[data-sev="warning"] { border-color:var(--mcr-warn); color:var(--omp-text); font-weight:600; }
 .mcr-state { flex:none; padding:1px 8px; font-size:var(--omp-font-size-xs); font-weight:700; text-transform:uppercase; white-space:nowrap; border:1px solid var(--mcr-line); color:var(--omp-text-dim); }

@@ -173,6 +173,14 @@ func (a *app) startContent() {
 		Sources: mcrFabric{nodes: store, graph: graphSvc},
 		Monitor: mcrFabric{nodes: store, graph: graphSvc},
 		Tally:   mcrmod.NewTallyBoard(),
+		Sender: func(label string) (string, bool, bool) {
+			for _, n := range store.List() {
+				if n.Label == label && n.InstanceID != "" {
+					return n.InstanceID, n.Online, true
+				}
+			}
+			return "", false, false
+		},
 		NodeAlive: func(nodeID string) bool {
 			for _, n := range store.List() {
 				if n.ID == nodeID {

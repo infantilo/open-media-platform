@@ -136,13 +136,13 @@ func (s *Store) DeleteTemplate(ctx context.Context, id string) error {
 
 // ---- Events ----
 
-const eventCols = `id, name, template_id, state, planned_start, planned_end, workflow_id, owner, owner_group, house_format, warnings, created_by, created_at, updated_at, chain, monitoring, intercom_links, slots, revision, pip_lock`
+const eventCols = `id, name, template_id, state, planned_start, planned_end, workflow_id, owner, owner_group, house_format, warnings, created_by, created_at, updated_at, chain, monitoring, intercom_links, slots, revision, pip_lock, direction`
 
 func scanEvent(r scanner) (Event, error) {
 	var e Event
 	var house, warn, chain, mon, links, slots []byte
 	var ps, pe sql.NullTime
-	if err := r.Scan(&e.ID, &e.Name, &e.TemplateID, &e.State, &ps, &pe, &e.WorkflowID, &e.Owner, &e.OwnerGroup, &house, &warn, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &chain, &mon, &links, &slots, &e.Revision, &e.PipLock); err != nil {
+	if err := r.Scan(&e.ID, &e.Name, &e.TemplateID, &e.State, &ps, &pe, &e.WorkflowID, &e.Owner, &e.OwnerGroup, &house, &warn, &e.CreatedBy, &e.CreatedAt, &e.UpdatedAt, &chain, &mon, &links, &slots, &e.Revision, &e.PipLock, &e.Direction); err != nil {
 		return e, err
 	}
 	_ = json.Unmarshal(warn, &e.Warnings)
@@ -168,21 +168,22 @@ func scanEvent(r scanner) (Event, error) {
 }
 
 func (s *Store) loadChildren(ctx context.Context, e *Event) error {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots, role_base FROM mcr_lines WHERE event_id=$1 ORDER BY position, id`, e.ID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots, role_base, handover FROM mcr_lines WHERE event_id=$1 ORDER BY position, id`, e.ID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var l Line
-		var tr, no, av, rc, ic, hf, ch, mo, sl []byte
-		if err := rows.Scan(&l.ID, &l.Name, &l.Kind, &tr, &no, &av, &rc, &ic, &hf, &l.Position, &ch, &mo, &sl, &l.RoleBase); err != nil {
+		var tr, no, av, rc, ic, hf, ch, mo, sl, ho []byte
+		if err := rows.Scan(&l.ID, &l.Name, &l.Kind, &tr, &no, &av, &rc, &ic, &hf, &l.Position, &ch, &mo, &sl, &l.RoleBase, &ho); err != nil {
 			return err
 		}
 		l.Transport, l.Normalize, l.Avsync, l.Record, l.Intercom, l.HouseFormat = rawOrNil(tr), rawOrNil(no), rawOrNil(av), rawOrNil(rc), rawOrNil(ic), rawOrNil(hf)
 		l.Chain = rawOrNil(ch)
 		l.Monitoring = rawOrNil(mo)
 		l.Slots = rawOrNil(sl)
+		l.Handover = rawOrNil(ho)
 		e.Lines = append(e.Lines, l)
 	}
 	if err := rows.Err(); err != nil {
@@ -241,8 +242,8 @@ func (s *Store) ListEvents(ctx context.Context, state string) ([]Event, error) {
 
 func insertLines(ctx context.Context, tx *sql.Tx, eventID string, lines []Line) error {
 	for i, l := range lines {
-		_, err := tx.ExecContext(ctx, `INSERT INTO mcr_lines (event_id, id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots, role_base) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-			eventID, l.ID, l.Name, l.Kind, obj(l.Transport), obj(l.Normalize), obj(l.Avsync), obj(l.Record), obj(l.Intercom), nullable(l.HouseFormat), i, nullableJSON(l.Chain), nullableJSON(l.Monitoring), nullableJSON(cleanSlots(l.Slots)), l.RoleBase)
+		_, err := tx.ExecContext(ctx, `INSERT INTO mcr_lines (event_id, id, name, kind, transport, normalize, avsync, record, intercom, house_format, position, chain, monitoring, slots, role_base, handover) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+			eventID, l.ID, l.Name, l.Kind, obj(l.Transport), obj(l.Normalize), obj(l.Avsync), obj(l.Record), obj(l.Intercom), nullable(l.HouseFormat), i, nullableJSON(l.Chain), nullableJSON(l.Monitoring), nullableJSON(cleanSlots(l.Slots)), l.RoleBase, nullableJSON(l.Handover))
 		if err != nil {
 			return err
 		}
@@ -267,8 +268,8 @@ func (s *Store) CreateEvent(ctx context.Context, e Event, actor string) (Event, 
 		return e, err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO mcr_events (id, name, template_id, state, planned_start, planned_end, owner, owner_group, house_format, created_by, chain, monitoring, intercom_links, slots) VALUES ($1,$2,$3,'planned',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-		e.ID, e.Name, e.TemplateID, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, nullable(e.HouseFormat), actor, nullableJSON(e.Chain), nullableJSON(e.Monitoring), nullableJSON(e.IntercomLinks), nullableJSON(e.Slots))
+	_, err = tx.ExecContext(ctx, `INSERT INTO mcr_events (id, name, template_id, state, planned_start, planned_end, owner, owner_group, house_format, created_by, chain, monitoring, intercom_links, slots, direction) VALUES ($1,$2,$3,'planned',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		e.ID, e.Name, e.TemplateID, e.PlannedStart, e.PlannedEnd, e.Owner, e.OwnerGroup, nullable(e.HouseFormat), actor, nullableJSON(e.Chain), nullableJSON(e.Monitoring), nullableJSON(e.IntercomLinks), nullableJSON(e.Slots), e.Direction)
 	if err != nil {
 		return e, err
 	}

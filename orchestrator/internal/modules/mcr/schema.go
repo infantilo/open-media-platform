@@ -17,6 +17,7 @@ func (*Module) Migrations() []module.Migration {
 		{Version: 10, Name: "mcr-event-revision", SQL: schemaV10},
 		{Version: 11, Name: "mcr-template-settings", SQL: schemaV11},
 		{Version: 12, Name: "mcr-role-base-pip-lock", SQL: schemaV12},
+		{Version: 13, Name: "mcr-distribution", SQL: schemaV13},
 	}
 }
 
@@ -127,6 +128,10 @@ CREATE TABLE IF NOT EXISTS mcr_bindings (
     PRIMARY KEY (event_id, binding_id)
 );
 `
+
+// schemaV13: Sendewege — Richtung des Events und Übergabepunkt je Leitung (handover.go).
+const schemaV13 = `ALTER TABLE mcr_events ADD COLUMN IF NOT EXISTS direction TEXT NOT NULL DEFAULT 'incoming';
+ALTER TABLE mcr_lines ADD COLUMN IF NOT EXISTS handover JSONB;`
 
 // schemaV12: Rollenname je Leitung (Umbenennen baut nichts neu auf) und festgehaltenes Alarm-Bild (MCR-Durchsicht F7, F16).
 const schemaV12 = `ALTER TABLE mcr_lines ADD COLUMN IF NOT EXISTS role_base TEXT NOT NULL DEFAULT '';

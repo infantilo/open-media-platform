@@ -74,7 +74,9 @@ type Line struct {
 	// Monitoring: Profil und Abweichungen der Signalprüfung dieser Leitung (überstimmt das Event).
 	Monitoring json.RawMessage `json:"monitoring,omitempty"`
 	// Slots: Funktionswahl dieser Leitung (überstimmt die des Events und `mcr.slots`; fehlt = erbt).
-	Slots    json.RawMessage `json:"slots,omitempty"`
+	Slots json.RawMessage `json:"slots,omitempty"`
+	// Handover: Übergabepunkt eines Sendewegs (nur bei Richtung `distribution`, s. handover.go).
+	Handover json.RawMessage `json:"handover,omitempty"`
 	Position int             `json:"position"`
 	// RoleBase: Grundname der Workflow-Rollen dieser Leitung. Beim ersten Speichern aus dem Namen gebildet und danach fest, damit
 	// Umbenennen die Leitung nicht neu aufbaut. Nur der Server setzt ihn.
@@ -107,9 +109,11 @@ type Template struct {
 type Event struct {
 	ID string `json:"id"`
 	// Revision zählt Änderungen an den Einstellungen (nicht an Zustand oder Warnungen); Grundlage für ErrStale.
-	Revision     int64           `json:"revision"`
-	Name         string          `json:"name"`
-	TemplateID   string          `json:"templateId,omitempty"`
+	Revision   int64  `json:"revision"`
+	Name       string `json:"name"`
+	TemplateID string `json:"templateId,omitempty"`
+	// Direction: `incoming` (ankommende Leitungen) oder `distribution` (Sendewege); nach dem Anlegen fest.
+	Direction    string          `json:"direction"`
 	State        string          `json:"state"`
 	PlannedStart *time.Time      `json:"plannedStart,omitempty"`
 	PlannedEnd   *time.Time      `json:"plannedEnd,omitempty"`
@@ -197,6 +201,12 @@ func validateLine(l *Line) error {
 	}
 	if !lineKinds[l.Kind] {
 		return bad("Leitung „%s“: Art „%s“ unbekannt (srt, rist, st2110, hls, mxl)", l.Name, l.Kind)
+	}
+	if _, err := ParseHandover(l.Handover); err != nil {
+		return bad("Leitung „%s“: %v", l.Name, err)
+	}
+	if err := checkNoSecrets("Leitung „"+l.Name+"“ handover", l.Handover); err != nil {
+		return err
 	}
 	if err := validateTracks(*l); err != nil {
 		return err

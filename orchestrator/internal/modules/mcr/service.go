@@ -103,6 +103,12 @@ func (s *Service) validateEvent(e *Event) error {
 	if strings.TrimSpace(e.Name) == "" {
 		return bad("Event ohne Namen")
 	}
+	if e.Direction == "" {
+		e.Direction = DirIncoming
+	}
+	if e.Direction != DirIncoming && e.Direction != DirDistribution {
+		return bad("Richtung „%s“ unbekannt (incoming, distribution)", e.Direction)
+	}
 	if e.PlannedStart != nil && e.PlannedEnd != nil && e.PlannedEnd.Before(*e.PlannedStart) {
 		return bad("Ende liegt vor dem Beginn")
 	}
@@ -186,7 +192,9 @@ func (s *Service) ValidateTemplate(t *Template) error {
 // NewEventInput: Eingabe zum Anlegen. Mit `TemplateID` werden die Leitungen (neue IDs) und das Hausformat der Vorlage übernommen,
 // sofern nicht ausdrücklich eigene angegeben sind.
 type NewEventInput struct {
-	Name         string          `json:"name"`
+	Name string `json:"name"`
+	// Direction: leer = `incoming`; nur beim Anlegen.
+	Direction    string          `json:"direction"`
 	TemplateID   string          `json:"templateId"`
 	PlannedStart *time.Time      `json:"plannedStart"`
 	PlannedEnd   *time.Time      `json:"plannedEnd"`
@@ -206,7 +214,7 @@ type NewEventInput struct {
 }
 
 func (s *Service) CreateEvent(ctx context.Context, in NewEventInput, actor string) (Event, error) {
-	e := Event{Name: in.Name, TemplateID: in.TemplateID, PlannedStart: in.PlannedStart, PlannedEnd: in.PlannedEnd, Owner: in.Owner, OwnerGroup: in.OwnerGroup,
+	e := Event{Name: in.Name, Direction: in.Direction, TemplateID: in.TemplateID, PlannedStart: in.PlannedStart, PlannedEnd: in.PlannedEnd, Owner: in.Owner, OwnerGroup: in.OwnerGroup,
 		HouseFormat: in.HouseFormat, Chain: in.Chain, Monitoring: in.Monitoring, Lines: in.Lines, Members: in.Members, IntercomLinks: in.IntercomLinks, Slots: cleanSlots(in.Slots)}
 	if e.Owner == "" && e.OwnerGroup == "" {
 		e.Owner = actor

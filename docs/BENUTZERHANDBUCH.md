@@ -4713,6 +4713,22 @@ Das zentrale Log wird standardmäßig nur 72 Stunden aufbewahrt. Liegt der Zeitr
 die Frist stellt man unter *Aufräumen → Datenbank & Logs* ein. As-Run-Einträge gibt es für Sendungen der
 Playout- und der Radio-Automation.
 
+## 10w. Sendewege überwachen (MCR)
+
+Die MCR überwacht neben ankommenden auch **abgehende Leitungen** bis zum letzten Übergabepunkt.
+
+1. **Events → Neues Event → Art: Sendeweg.** Ein Sendeweg braucht kein Ende und bleibt dauerhaft auf Sendung; er steht
+   in der Liste oben unter **Sendewege**.
+2. Je Weg eine **Leitung** anlegen. Unter **Verbindung** steht das **Rückholsignal**: so, wie es am Übergabepunkt
+   ankommt (SRT, RIST, ST 2110, HLS vom CDN, MXL oder ein vorhandener Node). Gibt es kein Rückholsignal, wählt man den
+   letzten erreichbaren Abgriff als vorhandenen Node.
+3. Unter **Übergabepunkt** Ort, Gegenstelle, Kontakt und Notiz eintragen; bei Bedarf den **sendenden Node** wählen.
+4. **Test** bzw. **Auf Sendung**. Bildschirmwand, Signalprüfung, Alarme, Quittierung und Bericht gelten wie bei Events.
+
+Zum sendenden Node gibt es zwei Alarme: **Sender sendet nicht** (nicht gestartet, offline oder Ausgang nicht in
+Übertragung) und **Paketverlust beim Senden** (Grenze je Leitung, Vorgabe 20 ‰). Ein Befund wird erst beim zweiten
+Abgleich zum Alarm. Überwachung „aus“ an der Leitung schaltet auch diese Alarme ab.
+
 ## As-Run als Timeline
 
 *Timeline* neben dem As-Run (Fernsehen: Administration → Playout → As-Run; Radio: Reiter *Protokoll*) zeigt einen Tag auf

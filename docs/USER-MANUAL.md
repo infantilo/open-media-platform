@@ -4357,6 +4357,22 @@ The node **Return feed (SRT/RIST)** sends a source back to whoever delivers the 
 - **Latency:** measured on one machine (return feed → contribution input) about **0.46 s**, of which 0.2 s SRT latency. Over a real network the propagation time is added.
 - **Limits:** tested with stereo audio and a picture of 640×480. The node reconnects by itself after an abort.
 
+## 10u. Monitoring distribution paths (MCR)
+
+Besides incoming lines, the MCR monitors **outgoing lines** up to the last handover point.
+
+1. **Events → New event → Type: Distribution.** A distribution path needs no end time and stays on air permanently; it
+   is listed at the top under **Distribution**.
+2. Add one **line** per path. **Connection** describes the **return signal** as it arrives at the handover point (SRT,
+   RIST, ST 2110, HLS from the CDN, MXL or an existing node). Without a return signal, pick the last reachable tap as an
+   existing node.
+3. Under **Handover point** enter place, partner, contact and note; optionally select the **sending node**.
+4. **Test** or **Go on air**. Video wall, signal checks, alarms, acknowledgement and report work as for events.
+
+For the sending node there are two alarms: **sender not sending** (not started, offline or output not transmitting) and
+**packet loss when sending** (limit per line, default 20 ‰). A finding becomes an alarm on the second reconcile pass.
+Switching monitoring off on the line also switches these alarms off.
+
 ## 10v. Workstation "MCR" (master control room)
 
 **Wall with multiviewer:** as soon as an event shows a picture (error, warning or pinned), the pictures fill the area; all other events sit in a narrow column beside them with its own scrollbar. With three pictures the most urgent one gets the full width. Lines and findings sit beside or below the picture in a box of fixed size that scrolls by itself. On narrow windows everything is stacked.

@@ -54,7 +54,7 @@ type LineFacts struct {
 // param: Textwert eines Node-Parameters ohne Rand.
 func param(m map[string]any, k string) string { return strings.TrimSpace(str(m, k)) }
 
-var checkText = map[string]string{"black": "Schwarzbild", "freeze": "Standbild", "silence": "Stille", "clipping": "Übersteuerung", "loudness": "Lautheit außerhalb des Ziels", "phase": "Phasenfehler", "gamut": "Farbbereich verletzt", "dataLoss": "Zusatzdaten fehlen", "signalLoss": "Signalverlust", "monoDropout": "Mono-Ausfall", "formatMismatch": "Format weicht ab"}
+var checkText = map[string]string{"black": "Schwarzbild", "freeze": "Standbild", "silence": "Stille", "clipping": "Übersteuerung", "loudness": "Lautheit außerhalb des Ziels", "phase": "Phasenfehler", "gamut": "Farbbereich verletzt", "dataLoss": "Zusatzdaten fehlen", "signalLoss": "Signalverlust", "monoDropout": "Mono-Ausfall", "formatMismatch": "Format weicht ab", "senderDown": "Sender sendet nicht", "senderLoss": "Paketverlust beim Senden"}
 
 func checkName(kind string) string {
 	k := strings.TrimPrefix(kind, "signal-")

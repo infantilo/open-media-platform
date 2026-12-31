@@ -71,6 +71,8 @@ type Runtime struct {
 	Monitor MonitorFabric
 	// Alerter meldet MCR-eigene Alarme (Datenspur) in den globalen Alarmweg; nil = nur Alarmliste.
 	Alerter func(alertsink.Alert)
+	// Sender findet eine Instanz über ihren Namen (Sendewege); nil = sendende Nodes werden nicht überwacht.
+	Sender func(label string) (instanceID string, online, found bool)
 	// Poll/Timeout: Wartezeit auf Workflow-Zustände (Tests setzen kleine Werte).
 	Poll    time.Duration
 	Timeout time.Duration
@@ -88,6 +90,7 @@ type Runtime struct {
 	recErr      map[string]string                // "<Event>/<Leitung>" → letzter Fehler beim Starten der Aufzeichnung
 	pip         map[string]PipState              // eventID → Zustand des Alarm-PiPs
 	alarmPurged time.Time
+	strikes     map[string]int       // "<Event>/<Leitung>/<Art>" → Sender-Befunde in Folge
 	stationUsed time.Time            // letzte Nutzung der Abhör-/Messstation
 	station     map[string]Occupancy // Belegung je Gerät der Station (Abhören, Messgerät)
 	watch       map[string]time.Time // eventID → letzte Ansicht der Überwachung
@@ -615,6 +618,7 @@ func (rt *Runtime) reconcileOne(ctx context.Context, s *Service, id string) {
 	if _, err := rt.Reconcile(ctx, s, e); err != nil {
 		slog.Warn("mcr: Abgleich", "event", id, "error", err)
 	}
+	rt.watchSenders(ctx, s, e)
 }
 
 // ---- Zustand je Leitung (ein Aufruf statt vieler Einzelabfragen) ----
@@ -626,6 +630,8 @@ type LineStatus struct {
 	Input    map[string]any `json:"input,omitempty"`
 	Normaliz map[string]any `json:"normalizer,omitempty"`
 	Error    string         `json:"error,omitempty"`
+	// Sender: Zustand des sendenden Nodes (nur Sendewege).
+	Sender *SenderState `json:"sender,omitempty"`
 }
 
 var inputParams = []string{"contrib.state", "contrib.inputFormat", "contrib.bitrateKbps", "contrib.rttMs", "contrib.lossPermille", "contrib.audioChannels", "contrib.lastError", "ingest.labelSource", "ingest.labelClock", "state", "lastError"}
@@ -722,6 +728,10 @@ func (rt *Runtime) Status(ctx context.Context, s *Service, e Event) (map[string]
 					ls.Normaliz["delay.audioMs"] = v
 				}
 			}
+		}
+		if h, err := ParseHandover(l.Handover); err == nil && h.Sender != "" && rt.Sender != nil && e.Direction == DirDistribution {
+			st := rt.senderState(ctx, h.Sender)
+			ls.Sender = &st
 		}
 		lines = append(lines, ls)
 	}

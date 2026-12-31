@@ -150,7 +150,11 @@ export interface LineDraft {
   chain?: unknown[] | null;
   monitoring?: Record<string, unknown> | null;
   record?: Record<string, unknown> | null;
+  /** Übergabepunkt eines Sendewegs (nur Richtung `distribution`). */
+  handover?: Handover | null;
 }
+
+export interface Handover { point?: string; partner?: string; contact?: string; note?: string; sender?: string; maxLossPermille?: number }
 
 /** Prüft eine Leitung vor dem Speichern; Rückgabe = Liste der Probleme (leer = in Ordnung). */
 export function validateLine(l: LineDraft): string[] {
@@ -306,12 +310,14 @@ export function startedLines(total: ReadyLine[], status: ReadyStatus | null): nu
 
 // ---- Eventliste (MCR-Durchsicht U6) ----------------------------------------------------------------------------------------
 
-export interface RailEvent { id: string; name: string; state: string; plannedStart?: string; lines?: { name: string }[] }
-export const RAIL_GROUPS = ["live", "testing", "teardown", "today", "later", "past"] as const;
+export interface RailEvent { id: string; name: string; state: string; plannedStart?: string; direction?: string; lines?: { name: string }[] }
+export const RAIL_GROUPS = ["distribution", "live", "testing", "teardown", "today", "later", "past"] as const;
 export type RailGroup = (typeof RAIL_GROUPS)[number];
 
 /** Gruppe eines Events: laufende nach Zustand, geplante nach Beginn (bis Ende des heutigen Tages = „Heute“), sonst „Beendet“. */
 export function railGroup(e: RailEvent, now: number): RailGroup {
+  // Sendewege laufen dauerhaft: eigene Gruppe, solange sie nicht beendet sind.
+  if (e.direction === "distribution" && !["done", "cancelled"].includes(e.state)) return "distribution";
   if (e.state === "live" || e.state === "testing" || e.state === "teardown") return e.state;
   if (e.state !== "planned") return "past";
   const end = new Date(now);

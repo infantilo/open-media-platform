@@ -8904,3 +8904,16 @@ Event (`assetId` auch in den Medien-Metadaten); `feed/blocks` nennt `onair`/`air
 Verifikation: `TestReplace`, `TestAiredStates`, Node-Tests; am laufenden Stack mit eigenem Player: fehlendes Medium 422,
 vorhandenes getauscht, nicht abgestecktes Segment gesperrt. Nicht geprüft: fest zugeordnetes vorhandenes Asset und
 abgestecktes Segment bis zum Bild; `partial` nur mit Testdaten.
+
+## Kapitel 193 — MCR: Sendewege bis zum letzten Übergabepunkt (31.12.2026)
+
+Events haben eine Richtung (`incoming`/`distribution`, MCR-Schema 13), Leitungen eines Sendewegs einen `handover`
+(Übergabepunkt, Gegenstelle, Kontakt, Notiz, sendende Instanz, Verlustgrenze). Die Eingangsseite ist das Rückholsignal
+und nutzt Workflow, Scope, Wand und Alarme der Events unverändert; dazu kommen `signal-senderDown`/`signal-senderLoss`
+aus den Werten der sendenden Instanz (`handover.go`).
+
+Verifikation: `TestSenderFindings`, `TestParseHandover`, `TestDistributionSenderAlarm`, UI-Gruppentest; am laufenden
+Stack mit Testquelle → `omp-contribution-out` → SRT-Rückholleitung: Alarm „sendet nicht“, automatisches Ende beim
+Senden, „läuft nicht“ plus „Signalverlust“ nach Stoppen des Senders, im Browser geprüft.
+Offen: Nur `omp-contribution-out` liefert Sendewerte (andere Sende-Nodes: nur läuft/läuft nicht); keine echte
+Gegenstelle; der Normalizer behält nach einem Neuaufbau seiner Quelle die alte Fehlermeldung stehen.

@@ -62,6 +62,7 @@ const store = (key: string, value: string) => {
     localStorage.setItem(key, value);
   } catch { /* ohne Speicher */ }
 };
+const hasSender = (l: Obj) => !!(l.handover as Obj | undefined)?.sender;
 const decimalSep = () => (getLang() === "de" ? "," : ".");
 const errText = (d: Obj): string => (d.problems as string[] | undefined)?.join("\n") || (d.code === "stale" ? t("mcr.err.stale") : d.code === "confirmation_required" ? t("mcr.err.confirm") : opText(d));
 
@@ -84,6 +85,7 @@ interface CardRefs {
   ret: HTMLElement;
   rec: HTMLElement;
   alarm: HTMLElement;
+  sender: HTMLElement;
   err: HTMLElement;
   modeSeg: HTMLElement;
   sig: string;
@@ -513,7 +515,7 @@ class McrView extends HTMLElement {
       main.replaceChildren(h("div", { class: "mcr-empty" }, h("div", {}, h("h3", {}, t("mcr.empty.title")), h("p", {}, t("mcr.empty.text"))), this.#canManage ? btn : null));
       return;
     }
-    const sig = JSON.stringify([ev.id, ev.revision, ev.name, ev.state, ev.plannedStart, ev.plannedEnd, ev.houseFormat, ev.warnings, (ev.lines ?? []).map((l: Obj) => [l.id, l.name, l.kind, l.transport, l.houseFormat, l.avsync, l.intercom])]);
+    const sig = JSON.stringify([ev.id, ev.revision, ev.name, ev.state, ev.plannedStart, ev.plannedEnd, ev.houseFormat, ev.warnings, (ev.lines ?? []).map((l: Obj) => [l.id, l.name, l.kind, l.transport, l.houseFormat, l.avsync, l.intercom, l.handover])]);
     if (!force && sig === this.#mainSig) return;
     this.#mainSig = sig;
     this.#cards.clear();
@@ -720,6 +722,10 @@ class McrView extends HTMLElement {
     kebab.disabled = !["planned", "testing", "live"].includes(ev.state);
     if (!this.#can(ev, "edit")) kebab.style.display = "none";
     kebab.addEventListener("click", () => void this.#lineMenu(ev, l, kebab));
+    const hand = (l.handover ?? {}) as Obj;
+    const handText = [hand.point, hand.partner, hand.contact].filter(Boolean).join(" · ");
+    const sender = h("span", { class: "mcr-hint mcr-sender" });
+    const handover = ev.direction === "distribution" ? h("div", { class: "mcr-handover", title: hand.note ?? "" }, h("span", { class: "mcr-hint" }, `${t("mcr.ho.title")}: ${handText || t("mcr.ho.unnamed")}`), sender) : null;
     const head = h("div", { class: "mcr-card-head" }, lamp, h("div", { class: "mcr-card-name", title: l.name }, l.name), h("span", { class: "mcr-kind" }, t(`mcr.kind.${l.kind}`)), kebab);
 
     const inFmt = h("b", {}, "–");
@@ -748,8 +754,9 @@ class McrView extends HTMLElement {
     const alarm = h("div", { class: "mcr-card-alarm" });
     const err = h("span", { class: "mcr-hint", style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1" });
     const foot = h("div", { class: "mcr-foot" }, rec, ret, err);
-    root.append(head, alarm, path, stats, av, foot);
-    this.#cards.set(l.id, { root, lamp, inFmt, inSub, houseFmt, wire, val, lbl, needle, conf, measure, adopt, stats, ret, rec, alarm, err, modeSeg, sig: "" });
+    if (handover) root.dataset.dist = "1";
+    root.append(head, ...(handover ? [handover] : []), alarm, path, stats, av, foot);
+    this.#cards.set(l.id, { root, lamp, inFmt, inSub, houseFmt, wire, val, lbl, needle, conf, measure, adopt, stats, ret, rec, alarm, err, sender, modeSeg, sig: "" });
     return root;
   }
 
@@ -814,6 +821,9 @@ class McrView extends HTMLElement {
       if (rs === "running" && ri?.since) c.rec.dataset.since = ri.since;
       else delete c.rec.dataset.since;
       c.rec.textContent = t(`mcr.rec.${rs}`, { time: elapsed(ri?.since, Date.now()) });
+      const sn = s.sender as Obj | undefined;
+      const snState = String(sn?.params?.["contrib.state"] ?? "");
+      c.sender.textContent = !hasSender(l) ? "" : !sn ? `${t("mcr.ho.sender")}: ${l.handover.sender}` : `${l.handover.sender}: ${!sn.found || !sn.online ? t("mcr.ho.down") : snState && snState !== "playing" ? t("mcr.ho.notSending", { state: snState }) : t("mcr.ho.sending")}`;
       const open = this.#alarmRows.filter((a) => a.lineId === l.id);
       c.alarm.dataset.sev = open.length ? (open.some((a) => a.severity === "error") ? "error" : "warning") : "";
       c.alarm.dataset.since = open[0]?.startedAt ?? "";
@@ -912,6 +922,10 @@ class McrView extends HTMLElement {
     tpl.append(h("option", { value: "" }, t("mcr.event.noTemplate")), ...this.#templates.map((x) => h("option", { value: x.id }, `${x.name} (${(x.lines ?? []).length})`)));
     tpl.value = templateId;
     const start = dateTime(toLocalValue(nextFullHour()));
+    const dir = h("select", {}) as HTMLSelectElement;
+    dir.append(h("option", { value: "incoming" }, t("mcr.dir.incoming")), h("option", { value: "distribution" }, t("mcr.dir.distribution")));
+    // Ein Sendeweg läuft dauerhaft: kein Beginn vorbelegen.
+    dir.addEventListener("change", () => (start.value = dir.value === "distribution" ? "" : toLocalValue(nextFullHour())));
     const end = dateTime("");
     const startQuick = quickTimes(start, [
       { label: t("mcr.time.now"), at: () => new Date() },
@@ -920,13 +934,13 @@ class McrView extends HTMLElement {
       { label: t("mcr.time.tomorrow"), at: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(12, 0, 0, 0); return d; } },
     ]);
     const endQuick = quickTimes(end, [1, 2, 3].map((hh) => ({ label: t("mcr.time.afterStart", { h: hh }), at: () => new Date((Date.parse(start.value) || Date.now()) + hh * 3600000) })));
-    const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), field(t("mcr.event.template"), tpl, t("mcr.event.templateHint")),
+    const body = h("div", { class: "mcr-form" }, field(t("mcr.f.name"), name), field(t("mcr.dir.label"), dir, t("mcr.dir.hint")), field(t("mcr.event.template"), tpl, t("mcr.event.templateHint")),
       h("div", { class: "mcr-form-grid" }, h("div", {}, field(t("mcr.event.start"), start), startQuick), h("div", {}, field(t("mcr.event.end"), end, t("mcr.event.endHint")), endQuick)));
     const made = await modal<Obj>(t("mcr.event.new"), body, {
       save: t("mcr.event.create"),
       onSave: async () => {
         if (!name.value.trim()) throw new Error(t("mcr.err.line.name"));
-        const r = await api("POST", "/events", { name: name.value.trim(), templateId: tpl.value, plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined });
+        const r = await api("POST", "/events", { name: name.value.trim(), direction: dir.value, templateId: tpl.value, plannedStart: start.value ? new Date(start.value).toISOString() : undefined, plannedEnd: end.value ? new Date(end.value).toISOString() : undefined });
         if (!r.ok) throw new Error(errText(r.data));
         return r.data;
       },
@@ -1021,6 +1035,7 @@ class McrView extends HTMLElement {
       house: { channels: Number(house.audio?.channels ?? (this.#global as Obj | null)?.audio?.channels ?? 2), frameMs: 1000 / (rate || 25) },
       structureLocked: ev.state === "live",
       stageTypes: this.#stageTypes,
+      distribution: ev.direction === "distribution",
       submit: async (draft) => {
         if (running && l && restartsInput(l, draft) && !(await confirmDialog(t("mcr.confirm.restartInput", { name: l.name }), { confirmLabel: t("mcr.confirm.restartBtn") }))) return false;
         const lines: Obj[] = (ev.lines ?? []).map((x: Obj) => (l && x.id === l.id ? { ...x, ...draft } : x));

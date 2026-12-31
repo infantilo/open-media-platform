@@ -238,8 +238,26 @@ function existingFields(initial: Record<string, unknown> | undefined): { el: HTM
   };
 }
 
-export function openLineForm(initial: LineDraft | null, others: { id: string; name: string }[], opts: { structureLocked?: boolean; stageTypes?: StageType[]; house?: { channels: number; frameMs: number }; submit?: (draft: LineDraft) => Promise<boolean> } = {}): Promise<LineDraft | null> {
+export function openLineForm(initial: LineDraft | null, others: { id: string; name: string }[], opts: { structureLocked?: boolean; stageTypes?: StageType[]; house?: { channels: number; frameMs: number }; submit?: (draft: LineDraft) => Promise<boolean>; distribution?: boolean } = {}): Promise<LineDraft | null> {
   const d: LineDraft = initial ?? { name: "", kind: "srt", transport: {} };
+  const ho = d.handover ?? {};
+  const hoPoint = input(ho.point ?? "", { placeholder: t("mcr.ho.pointPlaceholder") });
+  const hoPartner = input(ho.partner ?? "");
+  const hoContact = input(ho.contact ?? "");
+  const hoNote = input(ho.note ?? "");
+  const hoSender = h("select", {}) as HTMLSelectElement;
+  const hoLoss = input(ho.maxLossPermille ? String(ho.maxLossPermille) : "", { placeholder: "20", inputmode: "numeric" });
+  const senderOptions = (labels: string[]) => {
+    const all = [...new Set([...labels, ...(ho.sender ? [ho.sender] : [])])].sort((a, b) => a.localeCompare(b));
+    const keep = hoSender.value || ho.sender || "";
+    hoSender.replaceChildren(h("option", { value: "" }, t("mcr.ho.noSender")), ...all.map((l) => h("option", { value: l }, l)));
+    hoSender.value = keep;
+  };
+  senderOptions([]);
+  if (opts.distribution) void apiFetch("/api/v1/nodes").then(async (r) => r.ok && senderOptions(((await r.json()) as { label: string; instance_id?: string }[]).filter((n) => n.instance_id).map((n) => n.label))).catch(() => {});
+  const handoverBox = () =>
+    h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.ho.title")), note(t("mcr.ho.hint")),
+      h("div", { class: "mcr-form-grid" }, field(t("mcr.ho.point"), hoPoint), field(t("mcr.ho.partner"), hoPartner), field(t("mcr.ho.contact"), hoContact), field(t("mcr.ho.note"), hoNote), field(t("mcr.ho.sender"), hoSender), field(t("mcr.ho.maxLoss"), hoLoss)));
   let kind: Kind = d.kind;
   const body = h("div", { class: "mcr-form" });
   const name = input(d.name, { placeholder: t("mcr.f.namePlaceholder") });
@@ -410,6 +428,7 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
   body.append(
     field(t("mcr.f.name"), name),
     field(t("mcr.f.kind"), kindSeg),
+    ...(opts.distribution ? [handoverBox()] : []),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.f.transport")), srcSeg, tpBox, ex.el),
     h("div", { class: "mcr-fieldset" }, sw(wantRet, t("mcr.f.wantReturn")), retBox),
     h("div", { class: "mcr-fieldset" }, h("h3", {}, t("mcr.rec.title")), h("label", { class: "mcr-sw" }, recOn, t("mcr.rec.house")), recBox, note(t("mcr.rec.hint"))),
@@ -432,6 +451,13 @@ export function openLineForm(initial: LineDraft | null, others: { id: string; na
         transport = { existing: picked };
       }
       const out: LineDraft = { ...d, name: name.value.trim(), kind, transport };
+      if (opts.distribution) {
+        const loss = Number(hoLoss.value.trim() || 0);
+        if (!Number.isInteger(loss) || loss < 0 || loss > 1000) throw new Error(t("mcr.ho.badLoss"));
+        const v = { point: hoPoint.value.trim(), partner: hoPartner.value.trim(), contact: hoContact.value.trim(), note: hoNote.value.trim(), sender: hoSender.value, maxLossPermille: loss };
+        const filled = Object.fromEntries(Object.entries(v).filter(([, x]) => x));
+        out.handover = Object.keys(filled).length ? filled : null;
+      }
       const pickedSlots = lineSlots.read();
       if (Object.keys(pickedSlots).length) (out as { slots?: EventSlots }).slots = pickedSlots;
       else delete (out as { slots?: EventSlots }).slots;

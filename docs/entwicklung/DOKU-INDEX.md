@@ -189,6 +189,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8883 Kapitel 190 — Zulieferung: Werbetausch (31.12.2026)
 8892 Kapitel 191 — Werbetausch: Anzeige, Rücknahme, Probe (31.12.2026)
 8899 Kapitel 192 — Zulieferung: Medienprüfung, Asset/Segment, Ausstrahlungsnachweis (31.12.2026)
+8908 Kapitel 193 — MCR: Sendewege bis zum letzten Übergabepunkt (31.12.2026)
 
 ## ARCHITECTURE.md
 
