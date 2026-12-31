@@ -67,6 +67,16 @@ OpenMediaPlatform does not do](#what-openmediaplatform-does-not-do) ·
 [Status](#status) · [License](#license) · [Related
 project](#related-project)
 
+### Where it runs: bare metal, hybrid, cloud
+
+The platform is ordinary Linux processes (orchestrator, host agents, nodes) plus PostgreSQL, NATS and an NMOS registry, operated from a browser. Where those run is a deployment choice.
+
+| Deployment | What it means | How far it is checked |
+|---|---|---|
+| **Bare metal / on-prem VM** | Everything on your own servers, one host or several | The tested path: developed on one machine, installer verified on a fresh Debian 13 VM. Multi-host behaviour is mostly checked with several agents on one machine or two VMs |
+| **Hybrid** | On-prem hosts for SDI, sound desks and other hardware; rented cloud hosts for extra capacity, joined with a bootstrap token; media between sites over SRT | Built (host onboarding, cloud module with budget limits). Not yet run against a real cloud account |
+| **Cloud only** | Orchestrator, hosts and nodes all on cloud instances (e.g. AWS EC2) | Possible by design, **not yet verified**. Known constraints: MXL shares memory within one host only, so instances are linked by SRT or the fabrics gateway; ST 2110 and AES67 need multicast and PTP; the orchestrator cluster needs a load balancer instead of a virtual IP; browser cameras and intercom need open UDP ports |
+
 ### How it fits together
 
 ```mermaid
