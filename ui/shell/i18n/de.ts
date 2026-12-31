@@ -2543,6 +2543,7 @@ export const de = {
   "sched.costCenter": "Kosten-Nr.",
   "sched.costCenterDefault": "wie Workflow",
   "kst.none": "– keine –",
+  "kst.noneYet": "noch keine angelegt (Administration → Abrechnung)",
   "kst.label": "Kostenstelle / Produktionsnummer",
   "kst.asAssigned": "wie zugeordnet",
   "kst.start": "Starten",

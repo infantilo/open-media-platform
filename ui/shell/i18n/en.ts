@@ -2544,6 +2544,7 @@ export const en: Record<keyof typeof de, string> = {
   "sched.costCenter": "Cost no.",
   "sched.costCenterDefault": "as workflow",
   "kst.none": "– none –",
+  "kst.noneYet": "none created yet (Administration → Billing)",
   "kst.label": "Cost centre / production number",
   "kst.asAssigned": "as assigned",
   "kst.start": "Start",

@@ -1,14 +1,14 @@
-// Rückfrage beim Starten mit optionaler Kostenstelle; ohne Nummern verhält sie sich wie bisher.
+// Rückfrage beim Starten mit optionaler Kostenstelle; ohne Modul verhält sie sich wie bisher.
 import { costCenterSelect } from "../kit/cost-center-select.ts";
 import { confirmDialog } from "../kit/omp-confirm.ts";
 import { apiFetch } from "./connection.ts";
 import { buttonRow, showDialog } from "./dialog-kit.ts";
 import { t } from "./i18n.ts";
 
-/** null = abgebrochen. Ohne `message` wird ohne Nummern gar nicht gefragt. */
+/** null = abgebrochen. Ohne `message` wird ohne wählbare Nummern gar nicht gefragt. */
 export async function startWithCostCenter(title: string, message: string | null, confirmLabel: string): Promise<{ costCenterId?: string } | null> {
   const sel = await costCenterSelect(apiFetch, t("kst.asAssigned"));
-  if (!sel) return message === null || (await confirmDialog(message, { confirmLabel })) ? {} : null;
+  if (!sel || (message === null && sel.disabled)) return message === null || (await confirmDialog(message, { confirmLabel })) ? {} : null;
   return showDialog(title, (body, done) => {
     if (message) {
       const p = document.createElement("div");
