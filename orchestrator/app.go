@@ -49,6 +49,7 @@ import (
 	cleanupmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/cleanup"
 	extsvcmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
 	federationmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/federation"
+	feedmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/feed"
 	filesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/files"
 	ingestmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	jobsmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/jobs"
@@ -111,6 +112,7 @@ type app struct {
 	database           *sql.DB
 	modules            *module.Registry
 	playoutSvc         *playoutmod.Services
+	feedSvc            *feedmod.Services
 	audioRulesSvc      *audiorulesmod.Services
 	reviewMod          *reviewmod.Module
 	ingestMod          *ingestmod.Module

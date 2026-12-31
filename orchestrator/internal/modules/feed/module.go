@@ -1,6 +1,6 @@
 // Package feed ist das Modul „Zulieferung von Sendelisten“: externe Systeme liefern Abschnitte im Format omp-feed/1 je
 // Sendekanal (docs/contracts/CONTRACT-SCHEDULE-FEED.md). Standardmäßig aus (`OMP_MODULES_ENABLE=feed`).
-// Stand: annehmen, prüfen, speichern. Die Zustellung an die Playout-Automation fehlt noch.
+// Die Zustellung an die Playout-Automation läuft nur auf dem Leader (deliver.go).
 package feed
 
 import (
@@ -18,10 +18,13 @@ import (
 const Name = "feed"
 
 // Module ist das Modul.
-type Module struct{}
+type Module struct {
+	svc   *Services
+	store *feed.Store
+}
 
-// New legt das Modul an.
-func New() *Module { return &Module{} }
+// New legt das Modul an; svc darf bis zum Start des Moduls befüllt werden.
+func New(svc *Services) *Module { return &Module{svc: svc} }
 
 func (*Module) Name() string { return Name }
 
@@ -38,7 +41,8 @@ type handlers struct {
 }
 
 func (m *Module) Mount(r module.Routes, d module.Deps) error {
-	h := &handlers{store: feed.NewStore(d.DB), channels: playout.NewStore(d.DB), actor: d.Actor, audit: d.Audit}
+	m.store = feed.NewStore(d.DB)
+	h := &handlers{store: m.store, channels: playout.NewStore(d.DB), actor: d.Actor, audit: d.Audit}
 	r.Handle("PUT /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbOperate), h.put)
 	r.Handle("DELETE /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbOperate), h.delete)
 	r.Handle("GET /api/v1/playout/channels/{id}/feed/parts", module.Verb(authz.VerbView), h.list)

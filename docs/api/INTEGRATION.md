@@ -14,7 +14,7 @@ einen Secret-Speicher, nie in eine URL. Außerhalb eines vertrauenswürdigen Net
 |---|---|
 | `schedule.read` | `GET /api/v1/playout/channels/{id}`, `GET …/{id}/feed/parts` |
 | `asrun.read` | `GET …/{id}/as-run`, `GET …/{id}/pull-list` |
-| `schedule.write` | `PUT`/`DELETE …/{id}/feed/parts/{part}` — [Format](../contracts/CONTRACT-SCHEDULE-FEED.md); wird noch nicht gesendet |
+| `schedule.write` | `PUT`/`DELETE …/{id}/feed/parts/{part}` — [Format](../contracts/CONTRACT-SCHEDULE-FEED.md); Zustellung an die Automation: `GET …/feed/parts` (`delivery`) |
 | `ads.write`, `media.write` | noch keine Route |
 
 ```sh

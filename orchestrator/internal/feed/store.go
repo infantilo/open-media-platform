@@ -37,6 +37,8 @@ type PartInfo struct {
 type State struct {
 	Seq          int64 `json:"seq"`
 	DeliveredSeq int64 `json:"deliveredSeq"`
+	// LastError: warum der letzte Zustellversuch scheiterte (leer = kein offener Fehler).
+	LastError string `json:"lastError,omitempty"`
 }
 
 // Result einer Änderung. Unchanged: gleiche Revision, gleicher Inhalt.
@@ -102,7 +104,7 @@ func bump(ctx context.Context, tx *sql.Tx, channel string) (State, error) {
 // State: Zustellstand; Null, solange nie etwas geliefert wurde.
 func (s *Store) State(ctx context.Context, channel string) (State, error) {
 	var st State
-	err := s.db.QueryRowContext(ctx, `SELECT seq, delivered_seq FROM feed_delivery WHERE channel_id=$1`, channel).Scan(&st.Seq, &st.DeliveredSeq)
+	err := s.db.QueryRowContext(ctx, `SELECT seq, delivered_seq, last_error FROM feed_delivery WHERE channel_id=$1`, channel).Scan(&st.Seq, &st.DeliveredSeq, &st.LastError)
 	if errors.Is(err, sql.ErrNoRows) {
 		return State{}, nil
 	}
@@ -223,4 +225,41 @@ func (s *Store) Part(ctx context.Context, channel, part string) (Document, error
 	}
 	var d Document
 	return d, json.Unmarshal(raw, &d)
+}
+
+// Channels: alle Kanäle, für die je geliefert wurde.
+func (s *Store) Channels(ctx context.Context) (map[string]State, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT channel_id, seq, delivered_seq, last_error FROM feed_delivery`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]State{}
+	for rows.Next() {
+		var id string
+		var st State
+		if err := rows.Scan(&id, &st.Seq, &st.DeliveredSeq, &st.LastError); err != nil {
+			return nil, err
+		}
+		out[id] = st
+	}
+	return out, rows.Err()
+}
+
+// Delivered vermerkt den zugestellten Stand.
+func (s *Store) Delivered(ctx context.Context, channel string, seq int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE feed_delivery SET delivered_seq=$2, last_error='', delivered_at=$3 WHERE channel_id=$1`, channel, seq, s.now().UTC())
+	return err
+}
+
+// Failed vermerkt, warum die Zustellung scheiterte.
+func (s *Store) Failed(ctx context.Context, channel, reason string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE feed_delivery SET last_error=$2 WHERE channel_id=$1`, channel, reason)
+	return err
+}
+
+// Ahead hebt den Zähler über den Stand des Nodes (z. B. nach dem Einspielen einer älteren Datenbank).
+func (s *Store) Ahead(ctx context.Context, channel string, nodeSeq int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE feed_delivery SET seq=GREATEST(seq, $2 + 1) WHERE channel_id=$1`, channel, nodeSeq)
+	return err
 }

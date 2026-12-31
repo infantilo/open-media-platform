@@ -44,6 +44,7 @@ import (
 	cleanupmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/cleanup"
 	extsvcmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/extsvc"
 	federationmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/federation"
+	feedmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/feed"
 	filesmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/files"
 	ingestmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/ingest"
 	jobsmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/jobs"
@@ -209,6 +210,7 @@ func (a *app) startBase() {
 	// `failed` markiert und nicht gemountet; der Kern startet trotzdem.
 	modules := module.NewRegistry(module.DisabledFromEnv()...).Enable(module.EnabledFromEnv()...)
 	playoutSvc := &playoutmod.Services{}
+	feedSvc := &feedmod.Services{}
 	audioRulesSvc := &audiorulesmod.Services{}
 	reviewMod := reviewmod.New(nil)                  // der Asset-Store folgt weiter unten (assetStore), vor dem Mounten der Routen
 	ingestMod := ingestmod.New(ingestmod.Services{}) // Kern-Dienste folgen weiter unten (vor dem Mounten der Routen)
@@ -220,7 +222,7 @@ func (a *app) startBase() {
 	if err := extsvcMod.SetSecretKey(cfg.StorageSecretKey); err != nil {
 		slog.Warn("Geheimnisse der Plätze: OMP_STORAGE_SECRET_KEY ungültig", "error", err)
 	}
-	registerModules(modules, playoutSvc, audioRulesSvc, reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, mcrMod)
+	registerModules(modules, playoutSvc, audioRulesSvc, reviewMod, ingestMod, extsvcMod, jobsMod, filesMod, mcrMod, feedSvc)
 	if err := modules.Register(cleanupMod); err != nil {
 		slog.Error("register module", "error", err)
 		os.Exit(1)
@@ -258,6 +260,7 @@ func (a *app) startBase() {
 	a.database = database
 	a.modules = modules
 	a.playoutSvc = playoutSvc
+	a.feedSvc = feedSvc
 	a.audioRulesSvc = audioRulesSvc
 	a.reviewMod = reviewMod
 	a.ingestMod = ingestMod

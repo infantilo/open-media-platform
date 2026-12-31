@@ -1,8 +1,8 @@
 # Zulieferung von Sendelisten (`omp-feed/1`)
 
-**Stand: Vorschau.** Die Plattform nimmt Abschnitte an, prüft und speichert sie. Die **Zustellung an die Playout-Automation
-fehlt noch** — `delivery` steht deshalb auf `pending`, nichts davon geht auf Sendung. Modul `feed`, standardmäßig aus
-(`OMP_MODULES_ENABLE=feed`).
+**Stand: Vorschau.** Die Plattform nimmt Abschnitte an und stellt die daraus zusammengesetzte Liste der Playout-Automation
+des Kanals zu. Zwei Schalter, beide standardmäßig aus: das Modul `feed` (`OMP_MODULES_ENABLE=feed`) und je Kanal das Plugin
+`schedule-feed` an der Automation (`PATCH /api/v1/nodes/{node}/plugins/schedule-feed` mit `{"enabled":true}`).
 
 Anmeldung: Dienstzugang mit `schedule.write`/`schedule.read` ([INTEGRATION](../api/INTEGRATION.md)); Menschen brauchen
 `operate` (schreiben) bzw. `view` (lesen).
@@ -56,9 +56,24 @@ Grenzen: 2000 Events je Kanal, 4 MiB je Anfrage.
 ## Antworten
 
 `202` `{"seq":7,"delivery":"pending"}` — `seq` zählt die Änderungen des Kanals. `dryRun` und unveränderte Wiederholung: `200`.
+Ob der Stand angekommen ist, zeigt `GET /parts`: `deliveredSeq`, `delivery` (`applied`/`pending`) und `lastError`.
 Fehler: `{"error","code","details":[{"path","code","message","allowed"}]}` mit `feed.invalid` (422),
 `feed.revision-conflict` (409), `feed.not-found` (404), `feed.too-large` (413), `feed.bad-json` (400).
 
+## Zustellung und Übernahme
+
+- Der Orchestrator (nur der Leader) stellt binnen weniger Sekunden zu und wiederholt bei Fehlern (bis 30 s Abstand); nach
+  60 s ohne Erfolg gibt es den Alarm „Sendeliste nicht zugestellt“.
+- **Die Automation führt.** Die Zulieferung nimmt nichts auf Sendung und schaltet nicht um. Ein beim ersten Liefern schon
+  laufendes Event wird nur gecued.
+- Vergangenes wird nicht geladen. Das laufende Event bleibt unangetastet, kurz vor dem Wechsel wird nichts mehr getauscht
+  (`freezeSec`, `minRecueSec`).
+- Was der Bediener geändert oder entfernt hat, bleibt so (Zuordnung über `externalKey`). Lädt er eine andere Liste, kommt
+  die gelieferte erst mit der nächsten Änderung des Zulieferers wieder dazu.
+- Nicht zusammen mit Fremdplaylist-Mitlauf oder Parallelkanal.
+- `audio`-Namen wirken nur, wenn das Plugin sie in `audioMap` einer Ton-Zuordnung zuweist; `live`-Quellen über `liveMap`
+  (sonst Auswahl nach Tag).
+
 ## Noch nicht gebaut
 
-Zustellung an die Automation, Ergebnis je Event, Ändern einzelner Events, Werbeblocktausch, Medien-Metadaten.
+Ergebnis je Event, Ändern einzelner Events, Werbeblocktausch, Medien-Metadaten.

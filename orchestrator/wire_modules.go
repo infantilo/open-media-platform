@@ -10,9 +10,11 @@ import (
 	"os"
 	"time"
 
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/alertsink"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/httpapi"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/jobrun"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/module"
+	feedmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/feed"
 	playoutmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/playout"
 	reviewmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/review"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playout"
@@ -39,24 +41,33 @@ func (a *app) startModuleServices() {
 	workflowSvc := a.workflowSvc
 	jobDisp := a.jobDisp
 	preflightSvc := a.preflightSvc
+	// channelCall ruft die Automations-Instanz eines Sendekanals auf (mit Dienst-Token).
+	channelCall := func(ctx context.Context, ch playout.Channel, method, path string, body []byte) ([]byte, int, error) {
+		instance := ch.Instance
+		if ch.WorkflowID != "" {
+			if wf, err := workflowSvc.Get(ch.WorkflowID); err == nil && wf.Runtime[ch.Role].InstanceID != "" {
+				instance = wf.Runtime[ch.Role].InstanceID
+			}
+		}
+		nodes := mcrNodes{nodes: store, http: nodeHTTPClient}
+		base, ok := nodes.BaseURL(instance)
+		if instance == "" || !ok {
+			return nil, 0, playoutmod.ErrNoInstance
+		}
+		// Do kodiert selbst nach JSON: fertiges JSON als RawMessage übergeben (ein []byte würde base64).
+		var payload any
+		if body != nil {
+			payload = json.RawMessage(body)
+		}
+		return nodes.Do(ctx, method, base+path, payload)
+	}
 	// Dienste, die das Playout-Modul vom Kern braucht (Mount geschieht erst in NewHandler unten).
 	*playoutSvc = playoutmod.Services{
 		Authz: authzStore, Roles: workflowSvc, Preflight: preflightSvc, Launcher: launcherSvc, NodeValues: nodeOptionStore,
 		Nodes:   store,
 		Release: reviewmod.NewStore(database),
 		NodeParam: func(ctx context.Context, ch playout.Channel, name string) (json.RawMessage, error) {
-			instance := ch.Instance
-			if ch.WorkflowID != "" {
-				if wf, err := workflowSvc.Get(ch.WorkflowID); err == nil && wf.Runtime[ch.Role].InstanceID != "" {
-					instance = wf.Runtime[ch.Role].InstanceID
-				}
-			}
-			nodes := mcrNodes{nodes: store, http: nodeHTTPClient}
-			base, ok := nodes.BaseURL(instance)
-			if instance == "" || !ok {
-				return nil, playoutmod.ErrNoInstance
-			}
-			b, code, err := nodes.Do(ctx, http.MethodGet, base+"/params/"+name, nil)
+			b, code, err := channelCall(ctx, ch, http.MethodGet, "/params/"+name, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -70,6 +81,12 @@ func (a *app) startModuleServices() {
 			return v.Value, err
 		},
 	}
+	*a.feedSvc = feedmod.Services{NodeCall: channelCall, Alert: func(channel, message string) {
+		if a.alertSink != nil {
+			a.alertSink.Send(alertsink.Alert{Kind: "feed-delivery", Severity: "warning", Subject: channel, Name: channel, Message: message})
+		}
+	}}
+	alertsink.RegisterKind(alertsink.KindInfo{Kind: "feed-delivery", Severity: alertsink.SevWarning, Group: "playout", Label: "Sendeliste nicht zugestellt", LabelEN: "Schedule not delivered"})
 	audioRulesSvc.Roles = workflowSvc
 	audioRulesSvc.LabelOf = func(id string) string {
 		if in, ok := launcherSvc.Get(id); ok {

@@ -8841,3 +8841,14 @@ Neu: Ereignisart `Hold`, Dateimarken (`somMs`/`eomMs`), Werbeklasse.
 Verifikation: `cargo test -p omp-playout-automation` (228 Tests, gemeinsame Fixture mit dem Orchestrator).
 Offen: Die Audio-Namen (`stereo`, …) brauchen je Kanal eine Zuordnung in `audioMap`, sonst bleiben sie ohne Wirkung.
 Ein beim ersten Liefern schon laufendes Event wird nicht angefahren, nur gecued.
+
+## Kapitel 185 — Zulieferung, Teil 3: Zustellung (31.12.2026)
+
+Nur auf dem Leader (`internal/modules/feed/deliver.go`, Migration 0083): offene Stände zustellen, Wiederholung mit Backoff,
+Alarm nach 60 s, alle 15 s Abgleich der `seq` mit dem Node (nach Verlust des Node-Stands erneut liefern; hat der Node einen
+höheren Stand, wird der Zähler nachgezogen). `replace_playlist` behält die `seq`, damit eine vom Bediener geladene Liste
+nicht sofort ergänzt wird.
+
+Verifikation: `TestDelivery`; am laufenden Stack mit eigener Automation: Liste und neue Revision angekommen, Prozess beendet
+und vom Starter neu gestartet (Stand erhalten), Abschnitt zurückgezogen (Liste leer). Nicht geprüft: Zustellung während eines
+laufenden Events auf Sendung, Leader-Wechsel.

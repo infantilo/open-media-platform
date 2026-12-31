@@ -458,7 +458,9 @@ fn replace_playlist(state: &mut AutomationState, ids: Vec<String>, metadata: Has
     state.asrun.end(chrono::Utc::now().timestamp_millis(), "INTERRUPTED", asrun_reason);
     state.metadata = metadata;
     state.onair_since = None;
-    state.foreign = Default::default();
+    // Abgleich-Gedächtnis verwerfen; die Nummer der Zulieferung bleibt, sonst schöbe der Orchestrator denselben Stand
+    // sofort wieder in die vom Bediener geladene Liste (erst die nächste Änderung des Zulieferers tut das).
+    state.foreign = foreign::apply::SyncState { feed_seq: state.foreign.feed_seq, ..Default::default() };
     // Das gemerkte letzte Live-Item gibt es in der neuen Liste nicht mehr.
     state.last_live_item_id = None;
     // C20: Zeitplan-Cache ab Index 0 ungültig.
