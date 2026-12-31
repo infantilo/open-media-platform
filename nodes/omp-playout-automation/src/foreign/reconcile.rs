@@ -34,7 +34,12 @@ pub fn source_print(i: &PlanItem) -> String {
 pub fn media_print(i: &PlanItem) -> String {
     let a = |k: &str| i.append.get(k).cloned().unwrap_or(Value::Null);
     let x = |k: &str| i.extra.get(k).cloned().unwrap_or_default();
-    serde_json::json!([a("file"), a("eventType"), a("sourceSelectorJson"), x("SOM"), x("Segment")]).to_string()
+    let mut v = vec![a("file"), a("eventType"), a("sourceSelectorJson"), x("SOM").into(), x("Segment").into()];
+    // Nur wenn gesetzt, sonst sähe nach einem Update jedes gemerkte Medium geändert aus.
+    if !i.asset_id.is_empty() {
+        v.push(i.asset_id.clone().into());
+    }
+    Value::Array(v).to_string()
 }
 
 /// Verbindung eines lokalen Items zur Fremdliste (wird mit dem Item gespeichert).
@@ -52,6 +57,9 @@ pub struct Link {
     pub segment: u32,
     #[serde(default, rename = "somTimecodeMs")]
     pub som_timecode_ms: i64,
+    /// Fest zugeordnetes Asset der Zulieferung.
+    #[serde(default, rename = "assetId", skip_serializing_if = "String::is_empty")]
+    pub asset_id: String,
     /// Werbeblock-Kennung der Zulieferung: seine Events werden nur gemeinsam geändert.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub block: String,
@@ -420,6 +428,7 @@ mod tests {
             done: false,
             segment: 0,
             som_timecode_ms: 0,
+            asset_id: String::new(),
         }
     }
 

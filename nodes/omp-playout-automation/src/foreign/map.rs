@@ -109,6 +109,8 @@ pub struct PlanItem {
     pub segment: u32,
     /// Start-Timecode laut Fremdliste in ms (0 = Dateianfang).
     pub som_timecode_ms: i64,
+    /// Fest zugeordnetes Asset (leer = keines).
+    pub asset_id: String,
 }
 
 /// Nummer eines Sendesegments (`Markup <Name> <n>`); andere Segmentarten nennen keine Marken in der Eingangskontrolle.
@@ -491,6 +493,7 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             extra,
             done: e.state == "Done",
             segment: segment_number(e),
+            asset_id: if e.kind == Kind::Clip { e.asset_id.clone() } else { String::new() },
             som_timecode_ms: if file_marks { 0 } else { e.som_ms.unwrap_or(0) },
         });
     }

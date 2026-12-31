@@ -122,6 +122,9 @@ pub struct ForeignEvent {
     /// Kennung des Werbeblocks, nur Zulieferung.
     #[serde(default)]
     pub block_key: String,
+    /// Fest zugeordnetes Asset, nur Zulieferung (sonst wird über die Medienkennung gesucht).
+    #[serde(default)]
+    pub asset_id: String,
     /// Logische Live-Quelle und Rückfallquelle.
     pub source: Option<String>,
     pub backup_source: Option<String>,

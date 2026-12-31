@@ -21,6 +21,8 @@ const (
 var (
 	ErrNotReplaceable = errors.New("feed: not replaceable")
 	ErrLocked         = errors.New("feed: too late to replace")
+	// ErrUnverified: die Medien konnten nicht geprüft werden (Automation nicht erreichbar); es wird nichts getauscht.
+	ErrUnverified = errors.New("feed: media could not be verified")
 )
 
 // Replacement ersetzt einen Block oder ein Event durch andere Events. Die Grundliste bleibt gespeichert.
@@ -51,10 +53,14 @@ type BlockInfo struct {
 	StartsAt         *time.Time `json:"startsAt,omitempty"`
 	ReplaceableUntil *time.Time `json:"replaceableUntil,omitempty"`
 	DurationMs       int64      `json:"durationMs"`
-	// State: default, accepted (noch nicht zugestellt), armed (bei der Automation), locked (Frist vorbei), expired.
+	// State: default, accepted (noch nicht zugestellt), armed (bei der Automation), locked (Frist vorbei), expired; laut
+	// Sendeprotokoll onair, aired (alle Events vollständig), partial (nicht alle).
 	State         string `json:"state"`
 	ReplacementID string `json:"replacementId,omitempty"`
 	Revision      int64  `json:"revision,omitempty"`
+	// AiredEvents/TotalEvents: vollständig gesendete Events laut Sendeprotokoll (nur wenn etwas davon lief).
+	AiredEvents int `json:"airedEvents,omitempty"`
+	TotalEvents int `json:"totalEvents,omitempty"`
 }
 
 // ReplaceResult ist die Antwort auf einen Tausch.
@@ -221,9 +227,12 @@ func (s *Store) List(ctx context.Context, channel string) (ForeignList, error) {
 	return Compose(channel, Effective(parts, media, repl)), nil
 }
 
+// MediaCheck fragt, ob die Medien dieser Events jetzt spielbar sind (Befunde je externalKey).
+type MediaCheck func(ctx context.Context, list ForeignList) ([]Problem, error)
+
 // Replace prüft und speichert einen Ersatz (r = nil: zurück zur Grundliste). Reihenfolge der Prüfungen: Ziel bekannt und
 // ersetzbar, Frist, Revision, Länge, Inhalt. Ob die Automation noch tauschen kann, entscheidet sie bei der Zustellung.
-func (s *Store) Replace(ctx context.Context, channel string, t Target, r *Replacement, by string, dryRun bool) (ReplaceResult, error) {
+func (s *Store) Replace(ctx context.Context, channel string, t Target, r *Replacement, by string, dryRun bool, check MediaCheck) (ReplaceResult, error) {
 	var res ReplaceResult
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -333,6 +342,18 @@ func (s *Store) Replace(ctx context.Context, channel string, t Target, r *Replac
 			return res, Invalid(problems)
 		}
 		res.ReplacementID, res.Revision = r.ReplacementID, r.Revision
+		if check != nil {
+			i, _ := effective[part].span(t)
+			only := replaced
+			only.Events = replaced.Events[i : i+len(r.Events)]
+			problems, err := check(ctx, Compose(channel, map[string]Document{part: only}))
+			if err != nil {
+				return res, fmt.Errorf("%w: %v", ErrUnverified, err)
+			}
+			if len(problems) > 0 {
+				return res, Invalid(problems)
+			}
+		}
 	}
 	if dryRun {
 		st, err := s.State(ctx, channel)
@@ -478,6 +499,11 @@ func (s *Store) Blocks(ctx context.Context, channel string, from, to time.Time) 
 		if info.State == "default" && info.ReplaceableUntil != nil && s.now().After(*info.ReplaceableUntil) {
 			info.State = "locked"
 		}
+		if info.StartsAt != nil {
+			if err := s.proof(ctx, channel, Effective(parts, media, repl), x.t, &info); err != nil {
+				return nil, err
+			}
+		}
 		out = append(out, info)
 	}
 	slices.SortFunc(out, func(a, b BlockInfo) int {
@@ -498,4 +524,88 @@ func (s *Store) Expired(ctx context.Context, channel string, t Target) bool {
 	var state string
 	err := s.db.QueryRowContext(ctx, `SELECT state FROM feed_replacements WHERE channel_id=$1 AND target_kind=$2 AND target=$3`, channel, t.Kind, t.Key).Scan(&state)
 	return err == nil && state == "expired"
+}
+
+// Ran: ein Lauf eines Events laut Sendeprotokoll.
+type Ran struct {
+	Status string
+	Full   bool
+}
+
+// judge: Zustand eines Ziels aus den Läufen seiner Events (ohne Läufe bleibt state).
+func judge(state string, keys []string, runs map[string]Ran, over bool) (string, int) {
+	full, seen, running := 0, 0, false
+	for _, k := range keys {
+		r, ok := runs[k]
+		if !ok {
+			continue
+		}
+		seen++
+		if r.Status == "RUNNING" {
+			running = true
+		} else if r.Full {
+			full++
+		}
+	}
+	switch {
+	case seen == 0:
+		return state, 0
+	case running:
+		return "onair", full
+	case full == len(keys):
+		return "aired", full
+	case over:
+		return "partial", full
+	}
+	return "onair", full
+}
+
+// proof ergänzt, was laut Sendeprotokoll tatsächlich lief (ein Lauf gilt als vollständig ab Plandauer − 1 s).
+func (s *Store) proof(ctx context.Context, channel string, effective map[string]Document, t Target, info *BlockInfo) error {
+	var keys []string
+	for _, d := range effective {
+		i, n := d.span(t)
+		// Ein ersetztes Einzel-Event steht unter neuen Schlüsseln.
+		if n == 0 && t.Kind == TargetEvent {
+			for _, e := range d.Events {
+				if e.group == "ev:"+t.Key {
+					keys = append(keys, e.ExternalKey)
+				}
+			}
+			continue
+		}
+		for _, e := range d.Events[i : i+n] {
+			keys = append(keys, e.ExternalKey)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT detail->>'externalKey', status,
+		COALESCE(planned_duration_ms IS NULL OR EXTRACT(EPOCH FROM (actual_end - actual_start)) * 1000 >= planned_duration_ms - 1000, false)
+		FROM playout_asrun WHERE channel_id=$1 AND kind='primary' AND recorded_at >= $2 AND detail->>'externalKey' = ANY($3)
+		ORDER BY recorded_at`, channel, info.StartsAt.Add(-12*time.Hour), keys)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	runs := map[string]Ran{}
+	for rows.Next() {
+		var key string
+		var r Ran
+		if err := rows.Scan(&key, &r.Status, &r.Full); err != nil {
+			return err
+		}
+		r.Full = r.Full && r.Status == "COMPLETED"
+		runs[key] = r
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	over := s.now().After(info.StartsAt.Add(time.Duration(info.DurationMs+5000) * time.Millisecond))
+	state, full := judge(info.State, keys, runs, over)
+	if state != info.State {
+		info.State, info.AiredEvents, info.TotalEvents = state, full, len(keys)
+	}
+	return nil
 }

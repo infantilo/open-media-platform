@@ -31,6 +31,7 @@ var (
 	keyRule    = regexp.MustCompile(`^[^\x00-\x1f\x7f]{1,128}$`)
 	mediaRule  = regexp.MustCompile(`^[^\x00-\x1f\x7f/\\]{1,200}$`)
 	timecodeRe = regexp.MustCompile(`^([01]\d|2[0-3]):([0-5]\d):([0-5]\d):(\d\d)$`)
+	assetRule  = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,100}$`)
 	sourceRule = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 )
 
@@ -67,6 +68,10 @@ type Event struct {
 	Transition  string          `json:"transition,omitempty"`
 	BlockKey    string          `json:"blockKey,omitempty"`
 	Metadata    json.RawMessage `json:"metadata,omitempty"`
+	// AssetID: fest zugeordnetes Asset dieser Plattform (sonst wird über die mediaId gesucht).
+	AssetID string `json:"assetId,omitempty"`
+	// Segment (ab 1): nur dieses abgesteckte Sendesegment spielen (Marken aus der Eingangskontrolle).
+	Segment int `json:"segment,omitempty"`
 	// Replaceable: dieses eine Event darf kurzfristig ersetzt werden.
 	Replaceable bool `json:"replaceable,omitempty"`
 	// group: Kennung eines ohne Block ersetzten Events; der Ersatz muss für die Automation derselbe „Block“ bleiben.
@@ -251,6 +256,17 @@ func (d Document) Check() []Problem {
 		}
 		if e.Aspect != "" && !slices.Contains(Aspect, e.Aspect) {
 			add(p+"aspect", "not-allowed", "unknown aspect mode", Aspect...)
+		}
+		if e.AssetID != "" && (e.Type != "clip" || !assetRule.MatchString(e.AssetID)) {
+			add(p+"assetId", "format", "only on clips: 1 to 100 characters: A-Z, a-z, 0-9, . _ : -")
+		}
+		if e.Segment != 0 {
+			switch {
+			case e.Type != "clip" || e.Segment < 0 || e.Segment > 999:
+				add(p+"segment", "range", "only on clips: 1 to 999")
+			case e.Marks != nil:
+				add(p+"segment", "not-allowed", "either marks or segment")
+			}
 		}
 		if len(e.Transition) > 32 {
 			add(p+"transition", "range", "at most 32 characters")

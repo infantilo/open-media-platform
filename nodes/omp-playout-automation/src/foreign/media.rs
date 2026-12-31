@@ -22,6 +22,10 @@ fn link(meta: &ItemMeta) -> Option<Link> {
 /// Braucht das Event Marken, die noch fehlen? Ein Segment darf ohne Marken **nicht** gespielt werden.
 pub fn segment_block(meta: &ItemMeta) -> Option<String> {
     let l = link(meta)?;
+    // Ein fest genanntes Asset darf nicht durch eine gleichnamige Datei ersetzt werden.
+    if !l.asset_id.is_empty() && meta.media_ref.asset.is_none() {
+        return Some(format!("Asset „{}\u{201c} noch nicht zugeordnet", l.asset_id));
+    }
     (l.segment > 0 && meta.media_ref.som_ms.is_none()).then(|| format!("Segment {} nicht abgesteckt/freigegeben", l.segment))
 }
 
@@ -48,9 +52,10 @@ pub fn wanted(state: &AutomationState) -> Vec<Wanted> {
                 return None;
             }
             let l = link(m)?;
-            let asset = m.media_ref.asset.as_ref().map(|a| a.asset_id.clone());
+            let bound = m.media_ref.asset.is_some();
+            let asset = m.media_ref.asset.as_ref().map(|a| a.asset_id.clone()).or_else(|| (!l.asset_id.is_empty()).then(|| l.asset_id.clone()));
             let marks = (l.segment > 0 || l.som_timecode_ms != 0) && m.media_ref.som_ms.is_none();
-            (!l.name.is_empty() && (asset.is_none() || marks))
+            (!l.name.is_empty() && (!bound || marks))
                 .then(|| Wanted { id: id.clone(), name: l.name, asset_id: asset, segment: l.segment, som_timecode_ms: l.som_timecode_ms })
         })
         .collect()
@@ -268,7 +273,7 @@ pub fn pull_list(candidates: &[Candidate], answers: &BTreeMap<String, Value>, li
     v
 }
 
-fn post(store: &AutomationStore, channel: &str, label: &str, items: &[Value]) -> Result<Vec<Value>, String> {
+pub(super) fn post(store: &AutomationStore, channel: &str, label: &str, items: &[Value]) -> Result<Vec<Value>, String> {
     let body = json!({"target": {"nodeLabel": label}, "items": items});
     let resp = crate::remote::post_json(&store.orchestrator_url, &store.auth, &format!("/api/v1/playout/channels/{channel}/preflight"), &body)?;
     Ok(resp.get("items").and_then(Value::as_array).cloned().unwrap_or_default())

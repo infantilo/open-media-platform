@@ -114,12 +114,25 @@ Antwort `200` mit `state` `armed` (bei der Automation) oder `accepted` (gespeich
   Events geändert hat. Dann bleibt der Block unverändert; ein Block wird nie halb getauscht. Zustand danach: `expired`.
 - **Länge:** Summe wie der Standard, Abweichung höchstens `toleranceMs` (Vorgabe 500 ms), sonst `422`. Es wird nicht aufgefüllt.
 - **Revision:** muss steigen; dieselbe Anfrage zu wiederholen ist gefahrlos.
-- **Medien** werden hier nicht geprüft. Sie müssen vor dem Tausch verfügbar sein; eine fehlende Datei behandelt die
-  Automation wie bei jedem Event (`onMissing`).
+- **Medien:** die Automation prüft vor dem Tausch, ob jedes Ersatzmedium jetzt spielbar ist (Datei am Player oder
+  bereites Asset, Segment abgesteckt). Sonst `422` mit `media-missing` je Event; der Standard bleibt. Ist die Automation
+  nicht erreichbar: `503 feed.unverified`.
 - Neue Grundliste: der Tausch bleibt, solange der `blockKey`/`externalKey` vorkommt.
 - Nachweis: im Sendeprotokoll steht der `externalKey` des ausgestrahlten (Ersatz-)Events.
 
+## Asset-Zuordnung und Segmente
+
+- `assetId` (Event oder Medien-Metadaten): fest dieses Asset der Plattform. Bis es zugeordnet ist, wird **keine**
+  gleichnamige Datei an seiner Stelle gespielt.
+- `segment` (ab 1, statt `marks`): das abgesteckte, freigegebene Sendesegment aus der Eingangskontrolle. Ohne Freigabe
+  wird das Event nicht als ganze Datei gespielt, sondern es greift die Ausfallrichtlinie.
+- Ohne beides sucht die Automation die `mediaId` als Datei am Player bzw. als Asset dieses Namens.
+
+## Was lief
+
+`GET …/feed/blocks` ergänzt aus dem Sendeprotokoll: `onair`, `aired` (alle Events vollständig), `partial` (eines fehlt
+oder wurde gekürzt), mit `airedEvents`/`totalEvents`.
+
 ## Noch nicht gebaut
 
-Ergebnis je Event, Ändern einzelner Events ohne Tauschregeln, Segmente (`segments`), feste Asset-Zuordnung, `partial`-
-Rückmeldung und eine Medienprüfung vor dem Tausch.
+Ergebnis je Event, Ändern einzelner Events ohne Tauschregeln.

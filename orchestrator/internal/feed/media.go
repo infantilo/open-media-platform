@@ -13,6 +13,7 @@ import (
 // Abschnitts, in dem das Medium läuft.
 type Media struct {
 	Title      string          `json:"title,omitempty"`
+	AssetID    string          `json:"assetId,omitempty"`
 	DurationMs int64           `json:"durationMs,omitempty"`
 	Marks      *Marks          `json:"marks,omitempty"`
 	Audio      string          `json:"audio,omitempty"`
@@ -42,6 +43,9 @@ func (m Media) Check() []Problem {
 			add("marks", "range", "eom must be after som, both within 24 h")
 		}
 	}
+	if m.AssetID != "" && !assetRule.MatchString(m.AssetID) {
+		add("assetId", "format", "1 to 100 characters: A-Z, a-z, 0-9, . _ : -")
+	}
 	if m.Audio != "" && !slices.Contains(Audio, m.Audio) {
 		add("audio", "not-allowed", "unknown audio layout", Audio...)
 	}
@@ -62,6 +66,9 @@ func (d Document) WithDefaults(media map[string]Media) Document {
 		m, ok := media[e.MediaID]
 		if !ok || e.Type != "clip" {
 			continue
+		}
+		if e.AssetID == "" {
+			e.AssetID = m.AssetID
 		}
 		if e.Title == "" {
 			e.Title = m.Title

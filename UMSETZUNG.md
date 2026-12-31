@@ -8895,3 +8895,12 @@ Panel der Playout-Automation: Kennzeichen am ersten Event eines ersetzbaren Bloc
 gesperrt, zu spät); `tools/feed-probe/probe.py`; Handbücher und Katalogtext. Verifikation: im Browser (headless) Kennzeichen
 gesehen und Rücknahme geklickt, Testobjekte danach gelöscht. Nicht geprüft: Countdown/Sperre am laufenden Sendebetrieb,
 SCTE-Ausgabe mit echtem Node.
+
+## Kapitel 192 — Zulieferung: Medienprüfung, Asset/Segment, Ausstrahlungsnachweis (31.12.2026)
+
+`POST /feed/check` an der Automation vor jedem Tausch (422 `media-missing`, 503 ohne Prüfung); `assetId` und `segment` je
+Event (`assetId` auch in den Medien-Metadaten); `feed/blocks` nennt `onair`/`aired`/`partial` aus dem Sendeprotokoll.
+
+Verifikation: `TestReplace`, `TestAiredStates`, Node-Tests; am laufenden Stack mit eigenem Player: fehlendes Medium 422,
+vorhandenes getauscht, nicht abgestecktes Segment gesperrt. Nicht geprüft: fest zugeordnetes vorhandenes Asset und
+abgestecktes Segment bis zum Bild; `partial` nur mit Testdaten.

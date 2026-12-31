@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::map::{self, MapConfig};
-use super::{adapters, apply, ForeignList, Kind};
+use super::{adapters, apply, reconcile, ForeignList, Kind};
 use crate::{AutomationState, AutomationStore};
 
 /// Plugin je Kanal: erst eingeschaltet nimmt die Automation Zulieferungen an.
@@ -126,6 +126,67 @@ pub fn apply_body(store: &AutomationStore, body: &[u8]) -> (u16, Value) {
     (200, out)
 }
 
+/// Ist dieses Clip-Medium jetzt spielbar? `library`: Dateien am Player, `answer`: Preflight-Auskunft des Orchestrators.
+fn verdict(file: &str, asset_id: &str, segment: u32, library: &[String], answer: Option<&Value>) -> Result<(), String> {
+    // Ohne festes Asset und ohne Segment genügt die Datei am Player.
+    if asset_id.is_empty() && segment == 0 && library.iter().any(|f| f == file) {
+        return Ok(());
+    }
+    let Some(a) = answer else { return Err(format!("„{file}\u{201c} liegt nicht am Player")) };
+    let text = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("");
+    if text("state") != "READY" {
+        let detail = text("detail");
+        return Err(format!("„{file}\u{201c} liegt nicht am Player und ist auch nicht als Asset bereit ({}{}{detail})", if text("state").is_empty() { "unbekannt" } else { text("state") }, if detail.is_empty() { "" } else { ": " }));
+    }
+    if segment > 0 && a.get("somMs").and_then(Value::as_i64).is_none() {
+        return Err(format!("Segment {segment} nicht abgesteckt/freigegeben {}", text("markProblem")));
+    }
+    Ok(())
+}
+
+/// `POST /feed/check`: Sind die Medien dieser Events (z. B. eines Werbetauschs) jetzt spielbar? Ändert nichts.
+pub fn check_body(store: &AutomationStore, body: &[u8]) -> (u16, Value) {
+    let list: ForeignList = match serde_json::from_slice(body) {
+        Ok(l) => l,
+        Err(e) => return refuse(400, "feed.bad-json", &format!("invalid list: {e}")),
+    };
+    if let Some(r) = blocked(store) {
+        return r;
+    }
+    let Some(plugin) = store.plugins.get(PLUGIN) else { return refuse(409, "feed.disabled", "schedule feed is not available") };
+    let plan = map::plan(&list, &MapConfig::from_json(&plugin.config));
+    let (library, label) = {
+        let st = store.state.lock().expect("lock poisoned");
+        (st.media_library.clone(), st.target_player_a_label.clone())
+    };
+    let channel = store.persistence.channel_id();
+    let clips: Vec<&map::PlanItem> = plan.items.iter().filter(|p| !p.is_live && p.media_name.is_some()).collect();
+    let file = |p: &map::PlanItem| p.append.get("file").and_then(Value::as_str).unwrap_or("").to_string();
+    let requests: Vec<Value> = clips
+        .iter()
+        .map(|p| {
+            let mut v = json!({"key": reconcile::key(p), "mediaName": p.media_name, "segment": p.segment});
+            if !p.asset_id.is_empty() {
+                v["assetId"] = json!(p.asset_id);
+            }
+            v
+        })
+        .collect();
+    let answers = if label.is_empty() || requests.is_empty() { Vec::new() } else { super::media::post(store, &channel, &label, &requests).unwrap_or_default() };
+    let items: Vec<Value> = clips
+        .iter()
+        .map(|p| {
+            let key = reconcile::key(p);
+            let answer = answers.iter().find(|a| a.get("key").and_then(Value::as_str) == Some(key.as_str()));
+            match verdict(&file(p), &p.asset_id, p.segment, &library, answer) {
+                Ok(()) => json!({"externalKey": key, "ok": true}),
+                Err(reason) => json!({"externalKey": key, "ok": false, "reason": reason}),
+            }
+        })
+        .collect();
+    (200, json!({ "items": items }))
+}
+
 /// `GET /feed/state`.
 pub fn state_json(store: &AutomationStore) -> Value {
     let reason = blocked(store).map(|(_, v)| v["code"].clone());
@@ -232,5 +293,18 @@ mod tests {
         st.metadata.remove(&ids[2]);
         let (out, _) = apply_list(&mut st, list_of(vec![event("a", 10), event("b", 20), event("c", 10)]), &json!({}), 2, BEFORE);
         assert_eq!(labels(&st), ["a", "von Hand"], "{out}");
+    }
+
+    #[test]
+    fn media_is_only_playable_when_it_is_really_there() {
+        let lib = vec!["a.mxf".to_string()];
+        let ready = json!({"state": "READY"});
+        assert!(verdict("a.mxf", "", 0, &lib, None).is_ok());
+        assert!(verdict("b.mxf", "", 0, &lib, None).is_err());
+        assert!(verdict("b.mxf", "", 0, &lib, Some(&ready)).is_ok());
+        assert!(verdict("a.mxf", "as-1", 0, &lib, None).is_err(), "ein genanntes Asset ersetzt keine gleichnamige Datei");
+        assert!(verdict("b.mxf", "as-1", 0, &lib, Some(&json!({"state": "TRANSFERRING"}))).is_err());
+        assert!(verdict("b.mxf", "", 2, &lib, Some(&ready)).is_err(), "Segment ohne Marken");
+        assert!(verdict("b.mxf", "", 2, &lib, Some(&json!({"state": "READY", "somMs": 1000}))).is_ok());
     }
 }

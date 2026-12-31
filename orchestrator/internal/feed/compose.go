@@ -2,6 +2,7 @@ package feed
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 )
 
@@ -24,6 +25,7 @@ type ForeignEvent struct {
 	MarksReference string            `json:"marks_reference,omitempty"`
 	BlockKey       string            `json:"block_key,omitempty"`
 	AdClass        string            `json:"ad_class,omitempty"`
+	AssetID        string            `json:"asset_id,omitempty"`
 	Source         *string           `json:"source"`
 	StartMode      string            `json:"start_mode"`
 	EndMode        string            `json:"end_mode"`
@@ -134,6 +136,11 @@ func Compose(channel string, parts map[string]Document) ForeignList {
 					v := eom - som
 					f.DurationMs = &v
 				}
+			}
+			f.AssetID = e.AssetID
+			if e.Segment > 0 {
+				// Gleiche Schreibweise wie im Mitlauf: die Automation löst die Marken über das Asset auf.
+				f.Meta["segment"] = fmt.Sprintf("Markup feed %d", e.Segment)
 			}
 			// Einzeln ersetzbar ohne Block: eigene Kennung, damit die Automation es nur ganz tauscht.
 			if e.Replaceable && e.BlockKey == "" {

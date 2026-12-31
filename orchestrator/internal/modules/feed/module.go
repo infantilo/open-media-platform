@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"time"
@@ -106,6 +107,9 @@ func failFor(w http.ResponseWriter, err error) {
 		fail(w, http.StatusConflict, "feed.not-replaceable", "this block or event is not marked replaceable", nil)
 	case errors.Is(err, feed.ErrLocked):
 		fail(w, http.StatusConflict, "feed.locked", "too late: the replacement deadline has passed", nil)
+	case errors.Is(err, feed.ErrUnverified):
+		w.Header().Set("Retry-After", "5")
+		fail(w, http.StatusServiceUnavailable, "feed.unverified", err.Error(), nil)
 	case errors.Is(err, feed.ErrRevision):
 		fail(w, http.StatusConflict, "feed.revision-conflict", err.Error(), nil)
 	case errors.Is(err, feed.ErrNotFound), errors.Is(err, playout.ErrNotFound):
@@ -295,7 +299,7 @@ func (h *handlers) replace(kind string, revert bool) http.HandlerFunc {
 			}
 		}
 		target := feed.Target{Kind: kind, Key: r.PathValue("key")}
-		res, err := h.store.Replace(r.Context(), channel, target, repl, h.by(r), r.URL.Query().Get("dryRun") == "true")
+		res, err := h.store.Replace(r.Context(), channel, target, repl, h.by(r), r.URL.Query().Get("dryRun") == "true", h.mediaCheck(channel))
 		if err != nil {
 			failFor(w, err)
 			return
@@ -343,4 +347,44 @@ func (h *handlers) deliverNow(ctx context.Context, channel string) (locked []str
 	dl := &deliverer{store: h.store, svc: h.svc}
 	locked, err = dl.deliver(ctx, ch, st)
 	return locked, err == nil
+}
+
+// mediaCheck fragt die Automation des Kanals, ob die Medien spielbar sind.
+func (h *handlers) mediaCheck(channel string) feed.MediaCheck {
+	if h.svc == nil || h.svc.NodeCall == nil {
+		return nil
+	}
+	return func(ctx context.Context, list feed.ForeignList) ([]feed.Problem, error) {
+		ch, err := h.channels.GetChannel(channel)
+		if err != nil {
+			return nil, err
+		}
+		body, err := json.Marshal(list)
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		raw, code, err := h.svc.NodeCall(ctx, ch, http.MethodPost, "/feed/check", body)
+		if err != nil {
+			return nil, err
+		}
+		var answer struct {
+			Items []struct {
+				ExternalKey string `json:"externalKey"`
+				OK          bool   `json:"ok"`
+				Reason      string `json:"reason"`
+			} `json:"items"`
+		}
+		if code != http.StatusOK || json.Unmarshal(raw, &answer) != nil {
+			return nil, fmt.Errorf("playout automation answered HTTP %d", code)
+		}
+		var out []feed.Problem
+		for _, it := range answer.Items {
+			if !it.OK {
+				out = append(out, feed.Problem{Path: it.ExternalKey, Code: "media-missing", Message: it.Reason})
+			}
+		}
+		return out, nil
+	}
 }

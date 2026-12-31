@@ -276,6 +276,7 @@ impl Parser {
             marks_reference: String::new(),
             ad_class: String::new(),
             block_key: String::new(),
+            asset_id: String::new(),
             source: logical("source"),
             backup_source: logical("backupSource"),
             start_mode,

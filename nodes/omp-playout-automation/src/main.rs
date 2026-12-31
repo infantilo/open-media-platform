@@ -6052,6 +6052,10 @@ impl ParamStore for AutomationStore {
             let (status, v) = foreign::feed::apply_body(self, body);
             return Some(json_response(status, v));
         }
+        if method == "POST" && path == "/feed/check" {
+            let (status, v) = foreign::feed::check_body(self, body);
+            return Some(json_response(status, v));
+        }
         if method == "GET" && path == "/feed/state" {
             return Some(json_response(200, foreign::feed::state_json(self)));
         }

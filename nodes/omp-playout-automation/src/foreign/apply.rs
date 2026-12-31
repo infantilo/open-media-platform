@@ -109,6 +109,7 @@ fn set_link(meta: &mut ItemMeta, p: &PlanItem) {
         media: media_print(p),
         name: p.media_name.clone().unwrap_or_default(),
         block: reconcile::block(p).to_string(),
+        asset_id: p.asset_id.clone(),
         segment: p.segment,
         som_timecode_ms: p.som_timecode_ms,
         local: local_print(meta),

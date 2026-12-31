@@ -268,6 +268,9 @@ const T = (() => {
       "feed.replaced": "ersetzt ↩",
       "feed.locked": "gesperrt",
       "feed.expired": "Ersatz zu spät",
+      "feed.onair": "läuft",
+      "feed.aired": "gesendet",
+      "feed.partial": "teilweise {n}/{total}",
       "feed.tip": "Zulieferung: ersetzbar bis {t}",
       "feed.revertTip": "Ersatz zurücknehmen und den Standard senden",
       "feed.revertAsk": "Ersatz von „{label}“ zurücknehmen und den Standard senden?",
@@ -822,6 +825,9 @@ const T = (() => {
       "feed.replaced": "replaced ↩",
       "feed.locked": "locked",
       "feed.expired": "replacement too late",
+      "feed.onair": "on air",
+      "feed.aired": "aired",
+      "feed.partial": "partial {n}/{total}",
       "feed.tip": "Schedule feed: replaceable until {t}",
       "feed.revertTip": "Remove the replacement and play the default",
       "feed.revertAsk": "Remove the replacement of “{label}” and play the default?",
@@ -1887,9 +1893,10 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       const left = info.replaceableUntil ? Math.ceil((Date.parse(info.replaceableUntil) - Date.now()) / 1000) : null;
       const open = left === null || left > 0;
       const replaced = info.state === "armed" || info.state === "accepted";
-      const key = replaced ? "feed.replaced" : info.state === "expired" ? "feed.expired" : !open ? "feed.locked" : left !== null && left <= 60 ? "feed.defaultIn" : "feed.default";
-      tag.textContent = T(key, { s: left });
-      tag.dataset.state = replaced ? "replaced" : info.state === "expired" ? "expired" : open ? "default" : "locked";
+      const ran = info.state === "onair" || info.state === "aired" || info.state === "partial";
+      const key = ran ? `feed.${info.state}` : replaced ? "feed.replaced" : info.state === "expired" ? "feed.expired" : !open ? "feed.locked" : left !== null && left <= 60 ? "feed.defaultIn" : "feed.default";
+      tag.textContent = T(key, { s: left, n: info.airedEvents || 0, total: info.totalEvents || 0 });
+      tag.dataset.state = ran ? (info.state === "partial" ? "expired" : "locked") : replaced ? "replaced" : info.state === "expired" ? "expired" : open ? "default" : "locked";
       tag.disabled = !(replaced && open);
       tag.title = (replaced && open ? T("feed.revertTip") + "\n" : "") + (info.replaceableUntil ? T("feed.tip", { t: formatLocalStart(info.replaceableUntil) }) : "");
       tag.onclick = (e) => { e.stopPropagation(); revertReplacement(info, it.label); };
