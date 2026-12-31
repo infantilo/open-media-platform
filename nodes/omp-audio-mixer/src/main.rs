@@ -3832,12 +3832,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         .to_string()
                     });
                 }
-                pipeline::Event::Dsp { channel_id, comp_gr_db, gate_gr_db, auto_db, duck_db, in_db, on_air, afv_open, leveler_db, lufs_s } => {
+                pipeline::Event::Dsp { channel_id, comp_gr_db, gate_gr_db, auto_db, duck_db, in_db, on_air, afv_open, opened, leveler_db, lufs_s } => {
                     levels_broadcaster.publish_with(|| {
                         serde_json::json!({
                             "type": "dsp", "channelId": channel_id,
                             "compGr": comp_gr_db, "gateGr": gate_gr_db,
-                            "autoDb": auto_db, "duckDb": duck_db, "inDb": in_db, "onAir": on_air, "afv": afv_open,
+                            "autoDb": auto_db, "duckDb": duck_db, "inDb": in_db, "onAir": on_air, "afv": afv_open, "open": opened,
                             "levGr": leveler_db, "lufsS": lufs_s,
                         })
                         .to_string()

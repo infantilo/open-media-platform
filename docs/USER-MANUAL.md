@@ -3618,9 +3618,20 @@ For studios with several cameras and several people: whoever speaks is shown in 
 2. **People:** **+ Person**, enter the name, choose the **microphone** (channel of the audio mixer) and press **Set up**. The person now speaks for about 5 seconds. Afterwards the tile shows per camera a preview picture with yellow frames around the faces seen; the most probable hit is preselected in green. A click on another face changes the choice, a camera without the person can be deselected. **Apply** saves ("✓ ready: Camera 1, Camera 2").
 3. **Switch:** the big switch **Video follows audio: ON** starts the automatic function.
 
-**What happens:** if a person speaks longer than the reaction time (default 0.7 s), the video mixer cuts hard to the first camera that shows them at their place. A picture stays for at least 2.5 s so that nothing flutters. At the top it always says which camera is on air and who is speaking; the level bars of the people show whether the microphone is heard. Under **Fine settings** are speech threshold (dBFS), reaction time, minimum duration and the time until the wide shot.
+**What happens:** if a person speaks longer than the reaction time (default 0.7 s), the video mixer cuts hard to the first camera that shows them at their place. Short pauses, a cough or a knock do not count. A picture stays for at least 2.5 s, and while the same person keeps talking their camera stays; it changes only when their face has been missing there for more than 2 s and another camera shows them. At the top it always says which camera is on air, who is speaking and what the automatic is doing.
 
-**Notes:** face detection reads the preview pictures of the camera nodes and needs no setting for that (the tile specifies the cameras). It works on CPU (about 5 % of a core per camera). The switching logic needs — like the playout automation — a service token; at the first use after an update restart the orchestrator once. The video mixer must have the cameras as inputs (connections in the Flow Editor).
+- **Bleed:** a microphone clearly quieter than the loudest one (default 8 dB) counts as bleed and is ignored. A short interjection by someone else does not interrupt the picture.
+- **Several people talking at once:** after 1.5 s the wide shot comes (if chosen) until one person speaks alone again. Without a wide shot the picture stays.
+- **Channel closed:** a muted channel or closed fader never cuts a picture; the person then shows **Channel closed**. New channels of the audio mixer start closed. Setting up works anyway.
+- **Person without a usable camera:** the wide shot comes.
+
+**Stepping in by hand:** the video mixer stays free to operate. If you choose a camera there yourself, it stays until someone else starts speaking (**manual choice stays**). If another picture is on air (clip, graphics) or you have cut to black, the automatic waits until one of its cameras is on air again. **Resume** hands over at once; switching on also takes over the picture currently on air. The automatic never touches the mixer's preview (PST).
+
+**In case of failures:** if the audio mixer delivers no levels, the picture stays (that is not silence). If the camera on air fails, another camera of that person or the wide shot comes. Without face detection the order of the cameras decides. A failed cut is repeated after 2 s. Faults are shown in red below the switch.
+
+**Fine tuning:** speech threshold (dBFS), reaction time, minimum duration, time until the wide shot on silence, time until the wide shot when several speak (0 = never), distance to bleed and, for mixers with several levels, the level. **Test: cut now** next to each camera checks the connection to the mixer: caution, this goes on air.
+
+**Notes:** face detection reads the preview pictures of the camera nodes and needs no setting for that (the tile specifies the cameras). It works on CPU (two pictures per second and camera, a few percent of a core per camera; one per second while the automatic is off). One face detection also serves several automatics. Every instance has its own setup, which survives restarts and stopping the workflow. The switching logic needs — like the playout automation — a service token; at the first use after an update restart the orchestrator once. The video mixer must have the cameras as inputs (connections in the Flow Editor).
 
 ## 10c-5. Intercom (talk connections for control room, engineering, cameras, studio and guests)
 

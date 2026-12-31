@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -20,10 +22,13 @@ import (
 const (
 	subject       = "vfa.vision.state"
 	configSubject = "vfa.vision.config"
+	// defaultIntervalMs: omp-vfa überbrückt 1,5 s ohne Treffer; zwei Bilder je Sekunde reichen dafür.
+	defaultIntervalMs = 500
 )
 
 // State ist die NATS-Nachricht je Kamera und Abtastung.
 type State struct {
+	Owner    string `json:"owner,omitempty"` // Automat, für den die Kamera läuft
 	CameraID string `json:"camera_id"`
 	Faces    []Face `json:"faces"`
 }
@@ -32,7 +37,7 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
 	natsURL := env("OMP_NATS_URL", "nats://localhost:4222")
-	interval := time.Duration(envInt("OMP_VFA_INTERVAL_MS", 300)) * time.Millisecond
+	interval := time.Duration(envInt("OMP_VFA_INTERVAL_MS", defaultIntervalMs)) * time.Millisecond
 	minQ := float32(envInt("OMP_VFA_MIN_QUALITY", 5))
 	// Format: "cam-1=http://host:port/preview,cam-2=…"
 	cams := parseCameras(env("OMP_VFA_CAMERAS", ""))
@@ -60,12 +65,13 @@ func main() {
 	}
 	// Kameras kommen normalerweise von omp-vfa (`vfa.vision.config`); die
 	// Umgebungsvariable bleibt als feste Vorgabe für Tests ohne omp-vfa.
-	set := newCameraSet(ctx, nc, det, interval)
-	set.apply(cams)
+	set := newCameraSet(ctx, nc, det, env("OMP_INSTANCE_ID", "vision"), interval)
+	set.apply("", cams, true, true)
 	if _, err := nc.Subscribe(configSubject, func(m *nats.Msg) { set.onConfig(m.Data) }); err != nil {
 		slog.Error("nats subscribe", "error", err)
 		os.Exit(1)
 	}
+	go set.housekeeping(env("OMP_WORKFLOW_ID", ""))
 	slog.Info("omp-vfa-vision läuft", "intervall", interval, "sim", sim)
 	serveNode(ctx, natsURL)
 	wg.Wait()
@@ -75,29 +81,42 @@ func main() {
 // runCamera: Bild holen → Gesichter → publizieren. Eine Kamera ohne Bild
 // (Quelle weg) meldet nichts statt „0 Gesichter“, damit omp-vfa den Ausfall
 // vom leeren Bild unterscheiden kann (Zustand läuft dort nach Zeit ab).
-func runCamera(ctx context.Context, nc *nats.Conn, det *Detector, id string, src FrameSource, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
+func (s *cameraSet) runCamera(ctx context.Context, key camKey, src FrameSource, every *atomic.Int64) {
 	failing := false
+	var last []byte
+	var faces []Face
+	next := time.Now()
 	for {
+		// Fester Takt; nach einem langsamen Bild wird nicht nachgeholt.
+		next = next.Add(time.Duration(every.Load()))
+		if now := time.Now(); next.Before(now) {
+			next = now
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(time.Until(next)):
 		}
 		data, err := src.Frame(ctx)
-		if err == nil {
-			var faces []Face
-			if faces, err = det.DetectJPEG(data); err == nil {
-				failing = false
-				status.report(id, faces, nil)
-				publish(nc, State{CameraID: id, Faces: faces})
-				continue
-			}
+		if err == nil && (last == nil || !bytes.Equal(data, last)) { // Standbild: Ergebnis gilt weiter
+			s.slots <- struct{}{}
+			faces, err = s.det.DetectJPEG(data)
+			<-s.slots
+			last = data
 		}
-		status.report(id, nil, err)
+		if err == nil {
+			failing = false
+			status.report(key, faces, nil)
+			publish(s.nc, State{Owner: key.owner, CameraID: key.id, Faces: faces})
+			continue
+		}
+		last = nil
+		if ctx.Err() != nil {
+			return
+		}
+		status.report(key, nil, err)
 		if !failing {
-			slog.Warn("kamera ohne Bild", "camera", id, "error", err)
+			slog.Warn("kamera ohne Bild", "owner", key.owner, "camera", key.id, "error", err)
 			failing = true
 		}
 	}
@@ -106,6 +125,9 @@ func runCamera(ctx context.Context, nc *nats.Conn, det *Detector, id string, src
 func publish(nc *nats.Conn, s State) {
 	if s.Faces == nil {
 		s.Faces = []Face{}
+	}
+	if nc == nil {
+		return // Test ohne NATS
 	}
 	b, _ := json.Marshal(s)
 	if err := nc.Publish(subject, b); err != nil {
@@ -136,12 +158,12 @@ func runSim(ctx context.Context, nc *nats.Conn, every time.Duration) {
 	}
 }
 
-func parseCameras(s string) map[string]string {
-	out := map[string]string{}
+func parseCameras(s string) []camConfig {
+	var out []camConfig
 	for _, part := range strings.Split(s, ",") {
 		id, url, ok := strings.Cut(strings.TrimSpace(part), "=")
 		if ok && id != "" && url != "" {
-			out[id] = url
+			out = append(out, camConfig{ID: id, URL: url})
 		}
 	}
 	return out

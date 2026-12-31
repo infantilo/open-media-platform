@@ -110,6 +110,8 @@ pub enum Event {
         on_air: bool,
         /// AFV-Tor offen (Kap. 31.6) — Ziel des Tors, nicht der Rampenstand.
         afv_open: bool,
+        /// Nicht stumm und Fader offen, ohne AFV (`ChannelShared::is_opened`).
+        opened: bool,
         /// Verstärkung der Pegelautomatik und Lautheit davor (−120 = nicht gemessen).
         leveler_db: f64,
         lufs_s: f64,
@@ -1939,6 +1941,7 @@ pub fn run(
                     in_db: m.rms_db.get() as f64,
                     on_air: sh.on_air.load(Ordering::Relaxed),
                     afv_open: sh.afv_is_open(),
+                    opened: sh.is_opened(),
                     leveler_db: m.leveler_db.get() as f64,
                     lufs_s: m.lufs_s.get() as f64,
                 });
@@ -1952,6 +1955,7 @@ pub fn run(
                 in_db: 0.0,
                 on_air: false,
                 afv_open: true,
+                opened: true,
                 leveler_db: 0.0,
                 lufs_s: -120.0,
             });

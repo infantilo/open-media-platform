@@ -52,9 +52,31 @@ func TestPreviewSource(t *testing.T) {
 	}
 }
 
+// Seit der Absicherung der Node-Schnittstellen verlangt auch /preview das Token; ohne es war die Erkennung blind.
+func TestPreviewSendsNodeToken(t *testing.T) {
+	t.Setenv("OMP_NODE_API_TOKEN", "geheim")
+	var stolen string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { stolen = r.Header.Get("X-OMP-Node-Token") }))
+	defer other.Close()
+	srv := httptest.NewServer(requireNodeToken(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/weg" {
+			http.Redirect(w, r, other.URL, http.StatusFound)
+			return
+		}
+		w.Write([]byte("bild"))
+	})))
+	defer srv.Close()
+	if got, err := newPreviewSource(srv.URL + "/preview").Frame(context.Background()); err != nil || string(got) != "bild" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if _, err := newPreviewSource(srv.URL + "/weg").Frame(context.Background()); err == nil || stolen != "" {
+		t.Fatalf("Umleitung verfolgt (Token %q)", stolen)
+	}
+}
+
 func TestParseCameras(t *testing.T) {
 	m := parseCameras("cam-1=http://a:1/preview, cam-2=http://b:2/preview,kaputt")
-	if len(m) != 2 || m["cam-2"] != "http://b:2/preview" {
+	if len(m) != 2 || m[1] != (camConfig{ID: "cam-2", URL: "http://b:2/preview"}) {
 		t.Fatalf("%v", m)
 	}
 }

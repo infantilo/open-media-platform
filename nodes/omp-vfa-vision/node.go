@@ -58,7 +58,7 @@ func serveNode(ctx context.Context, natsURL string) {
 			}
 			v = n
 		case "intervalMs":
-			v = envInt("OMP_VFA_INTERVAL_MS", 300)
+			v = envInt("OMP_VFA_INTERVAL_MS", defaultIntervalMs)
 		case "status":
 			v = map[string]any{"cameras": cams}
 		default:

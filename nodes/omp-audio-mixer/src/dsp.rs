@@ -1279,6 +1279,17 @@ impl ChannelShared {
         self.afv_target.get() > 0.5
     }
 
+    /// Vom Bediener geöffnet: nicht stumm (Kanal/Gruppe), Kanal- und Gruppenfader offen. Anders als On-Air ohne AFV-Tor,
+    /// AutoMix und Ducking: „Video folgt Audio“ braucht auch das Mikrofon, das erst durch den Bildschnitt hörbar wird.
+    pub fn is_opened(&self) -> bool {
+        let fader = self.fader_db.get();
+        let open = crate::rules::FADER_OPEN_DB as f32;
+        !self.muted.load(Ordering::Relaxed)
+            && !self.group_muted.load(Ordering::Relaxed)
+            && fader > open
+            && fader + self.group_db.get() > open
+    }
+
     /// Gain Richtung Programm-Bus: wie [`total_gain`](Self::total_gain),
     /// aber 0 ohne Programm-Routing.
     pub fn main_gain(&self) -> f64 {
@@ -1613,6 +1624,27 @@ mod pan_tests {
             matrix_to_gst_string(&[vec![1.0, 0.0], vec![0.0, 1.0]]),
             "<<(double)1.000000,(double)0.000000>,<(double)0.000000,(double)1.000000>>"
         );
+    }
+}
+
+#[cfg(test)]
+mod opened_tests {
+    use super::*;
+
+    #[test]
+    fn opened_ignores_afv_but_not_mute_and_fader() {
+        let sh = ChannelShared::new();
+        assert!(sh.is_opened());
+        sh.set_afv(false, 0);
+        assert!(sh.is_opened(), "ein geschlossenes AFV-Tor schließt das Mikrofon nicht");
+        sh.fader_db.set(FADER_CLOSED_DB as f32);
+        assert!(!sh.is_opened());
+        sh.fader_db.set(0.0);
+        sh.group_db.set(-60.0);
+        assert!(!sh.is_opened());
+        sh.group_db.set(0.0);
+        sh.muted.store(true, Ordering::Relaxed);
+        assert!(!sh.is_opened());
     }
 }
 

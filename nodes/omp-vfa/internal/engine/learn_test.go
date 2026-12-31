@@ -22,3 +22,14 @@ func TestLearnerSuggestsOnlyWhileSpeaking(t *testing.T) {
 		t.Fatalf("Samples=%d", l.Samples())
 	}
 }
+
+// Ein Gesicht, das um eine Zehntelgrenze pendelt, fiel früher auf zwei Streifen und blieb unter der Mindesthäufigkeit.
+func TestLearnerKeepsFaceAtBoundaryTogether(t *testing.T) {
+	l := NewLearner(-45)
+	for i := 0; i < 30; i++ {
+		l.Add(-20, map[string][]Face{"cam-1": {{CenterX: 0.285 + 0.015*float64(i%3)}}})
+	}
+	if c := l.Candidates(35); len(c) != 1 || c[0].SeenPct != 100 {
+		t.Fatalf("%+v", c)
+	}
+}

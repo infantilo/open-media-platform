@@ -34,7 +34,7 @@ class OmpVfaVisionPanel extends HTMLElement {
       const el = document.createElement("div"); el.className = "cam";
       const live = c.ok && c.ageMs < 2000;
       el.innerHTML = `<div class="head"><span class="dot ${live ? "ok" : ""}"></span><b></b><span>${live ? `${c.faces.length} ${this.t.faces}` : this.t.noimg}</span></div>${c.error ? `<div class="err"></div>` : ""}<div class="frame"></div>`;
-      el.querySelector("b").textContent = c.id;
+      el.querySelector("b").textContent = c.name || c.id;
       if (c.error) el.querySelector(".err").textContent = c.error;
       const fr = el.querySelector(".frame");
       if (live) for (const f of c.faces) {

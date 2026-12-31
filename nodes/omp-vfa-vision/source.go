@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -18,17 +19,23 @@ type FrameSource interface {
 
 type previewSource struct {
 	url    string
+	token  string // OMP_NODE_API_TOKEN: die Kamera-Nodes geben ihre Vorschau nur damit heraus (sonst HTTP 401)
 	client *http.Client
 }
 
 func newPreviewSource(url string) *previewSource {
-	return &previewSource{url: url, client: &http.Client{Timeout: 2 * time.Second}}
+	return &previewSource{url: url, token: os.Getenv("OMP_NODE_API_TOKEN"), client: &http.Client{Timeout: 2 * time.Second,
+		// Keine Umleitungen: das Token darf nur an den Node gehen, den „Video folgt Audio“ genannt hat.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 func (p *previewSource) Frame(ctx context.Context) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.url, nil)
 	if err != nil {
 		return nil, err
+	}
+	if p.token != "" {
+		req.Header.Set("X-OMP-Node-Token", p.token)
 	}
 	resp, err := p.client.Do(req)
 	if err != nil {

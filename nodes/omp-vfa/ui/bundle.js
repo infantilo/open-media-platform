@@ -5,6 +5,12 @@
 const T = (() => {
   const de = {
     title: "Video folgt Audio", on: "AN", off: "AUS", sub: "Die Kamera schaltet automatisch auf die Person, die gerade spricht.",
+    mode: { off: "aus", auto: "schaltet selbst", manual: "Handwahl bleibt stehen", paused: "wartet: anderes Bild auf Sendung", learn: "Einrichtung läuft", fault: "Störung: Bild bleibt stehen" },
+    resume: "Fortsetzen", resumeTip: "Der Automat übernimmt wieder und darf das Bild auf Sendung ablösen.", foreign: "anderes Bild",
+    issue: { audio: "Keine Pegel vom Tonmischer", mixer: "Bildmischer nicht erreichbar", vision: "Keine Gesichtserkennung: es zählt die Reihenfolge der Kameras", camera: "{name}: kein Bild am Mischer", visionCamera: "{name}: keine Gesichtserkennung", cut: "Letzter Schnitt misslungen", save: "Einrichtung nicht gespeichert" },
+    learnMsg: { quiet: "Es wurde kaum Sprache gehört. Bitte lauter oder länger sprechen.", noFace: "Kein Gesicht gesehen. Ist die Kamera auf die Person gerichtet?" },
+    closed: "Kanal zu", noLevel: "kein Pegel", closedTip: "Stumm oder Fader geschlossen: Diese Person wird nicht ins Bild geschaltet.",
+    separation: "Abstand zum Übersprechen (dB)", overlap: "Totale, wenn mehrere reden (ms, 0 = nie)", level: "Ebene des Bildmischers", camDefault: "Kamera",
     live: "Auf Sendung", nobody: "Niemand spricht", silent: "Stille", speaking: "spricht",
     s1: "1  Geräte", videoMixer: "Bildmischer", audioMixer: "Tonmischer", choose: "— wählen —",
     cams: "Kameras", addCam: "Kamera hinzufügen", camName: "Name", wide: "Totale bei Stille", noWide: "keine (Bild bleibt)",
@@ -19,6 +25,12 @@ const T = (() => {
   };
   const en = {
     title: "Video follows audio", on: "ON", off: "OFF", sub: "The camera cuts automatically to the person who is speaking.",
+    mode: { off: "off", auto: "cutting by itself", manual: "manual choice stays", paused: "waiting: other picture on air", learn: "setup running", fault: "fault: picture stays" },
+    resume: "Resume", resumeTip: "The automatic takes over again and may replace the picture on air.", foreign: "other picture",
+    issue: { audio: "No levels from the audio mixer", mixer: "Video mixer not reachable", vision: "No face detection: the order of the cameras counts", camera: "{name}: no picture at the mixer", visionCamera: "{name}: no face detection", cut: "Last cut failed", save: "Setup not saved" },
+    learnMsg: { quiet: "Hardly any speech was heard. Please speak louder or longer.", noFace: "No face seen. Is the camera pointing at the person?" },
+    closed: "Channel closed", noLevel: "no level", closedTip: "Muted or fader closed: this person is not cut to.",
+    separation: "Distance to bleed (dB)", overlap: "Wide shot when several speak (ms, 0 = never)", level: "Level of the video mixer", camDefault: "Camera",
     live: "On air", nobody: "Nobody speaking", silent: "Silence", speaking: "speaking",
     s1: "1  Devices", videoMixer: "Video mixer", audioMixer: "Audio mixer", choose: "— choose —",
     cams: "Cameras", addCam: "Add camera", camName: "Name", wide: "Wide shot on silence", noWide: "none (keep picture)",
@@ -33,7 +45,8 @@ const T = (() => {
   };
   return (k, p) => {
     const lang = (document.documentElement.lang || "de").slice(0, 2);
-    let s = (lang === "en" ? en : de)[k] ?? de[k] ?? k;
+    const at = (o) => k.split(".").reduce((v, part) => v?.[part], o);
+    let s = at(lang === "en" ? en : de) ?? at(de) ?? k;
     for (const [a, b] of Object.entries(p || {})) s = s.replace(`{${a}}`, b);
     return s;
   };
@@ -48,6 +61,9 @@ const CSS = `
 .master{font-size:14px;font-weight:700;padding:0 18px;height:40px;border-radius:0;min-width:150px}
 .master:active,button.b:active:not(:disabled),.master[aria-pressed=true]{transform:translateY(2px);box-shadow:0 0 0 #000,inset 0 2px 5px #0009}
 .master[aria-pressed=true]{background:linear-gradient(180deg,#2f7d32,var(--ok) 60%,#2f7d32);border-color:#000;color:#fff;box-shadow:inset 0 2px 4px #0006}
+.mode{display:inline-block;min-width:230px;text-align:center;font-size:12px;padding:3px 9px;border:1px solid var(--line);color:var(--dim)}
+.mode[data-m=auto]{border-color:var(--ok);color:var(--ok)}.mode[data-m=paused],.mode[data-m=manual]{border-color:#c9a227;color:#e0b93a}.mode[data-m=fault]{border-color:var(--air);color:#ef5350}
+.issues{height:20px;margin-bottom:8px;color:#ef5350;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .now{flex:1;min-width:200px}.now b{font-size:14px}.dim{color:var(--dim)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:0;padding:10px;margin-bottom:10px}
 h2{font-size:11px;margin:0 0 8px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
@@ -63,7 +79,7 @@ button.b.x{color:#ef5350}
 .person[data-speaking=true]{border-color:var(--air);box-shadow:0 0 0 2px var(--air)}
 .meter{height:6px;border-radius:0;background:var(--line);overflow:hidden;min-width:100px;flex:1}.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),#a45cff);width:0}
 .chip{font-size:12px;padding:2px 9px;border-radius:0;border:1px solid var(--line)}
-.chip.ok{border-color:var(--ok);color:var(--ok)}.chip.warn{color:var(--dim)}
+.chip.mic{min-width:92px;text-align:center;color:var(--dim)}.chip.mic.bad{border-color:#c9a227;color:#e0b93a}.chip.ok{border-color:var(--ok);color:var(--ok)}.chip.warn{color:var(--dim)}
 .camgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .cam{position:relative;border:2px solid var(--line);border-radius:0;overflow:hidden;background:#000;aspect-ratio:16/9}
 .cam.onair{border-color:var(--air)}.cam.off{opacity:.45}
@@ -101,7 +117,14 @@ class OmpVfaPanel extends HTMLElement {
     return r.json();
   }
   call(name, args) { return this.api(`methods/${name}`, { method: "POST", body: JSON.stringify(args || {}) }); }
-  async save() { try { await this.call("setConfig", { json: JSON.stringify(this.cfg) }); } catch (e) { this.toast(e.message); } }
+  // Ein abgelehnter Wert (z. B. leeres Zahlenfeld) kommt nicht an: danach wieder den geltenden Stand zeigen.
+  async save() {
+    this.saving = (this.saving || 0) + 1;
+    try { await this.call("setConfig", { json: JSON.stringify(this.cfg) }); this.rev = null; }
+    catch (e) { this.toast(e.message); await this.reload(); }
+    finally { this.saving--; }
+  }
+  async reload() { try { this.cfg = (await this.api("params/config")).value; } catch { return; } this.cfg.cameras ||= []; this.cfg.people ||= []; this.rev = null; this.renderAll(); }
   toast(msg) {
     const d = document.createElement("div"); d.className = "toast"; d.textContent = `${T("error")}: ${msg}`;
     this.root.append(d); setTimeout(() => d.remove(), 4000);
@@ -131,14 +154,21 @@ class OmpVfaPanel extends HTMLElement {
   build() {
     this.root.innerHTML = `<style>${CSS}</style><div class="wrap">
       <div class="top"><button class="master" id="master" aria-pressed="false"></button>
-        <div class="now"><div id="now"></div><div class="dim" id="sub"></div></div></div>
+        <div class="now"><div id="now"></div><div class="dim" id="sub"></div></div>
+        <span class="mode" id="mode"></span><button class="b" id="resume" disabled></button></div>
+      <div class="issues" id="issues"></div>
       <div id="hint" class="card dim" hidden></div>
       <div class="card" id="devices"></div>
       <div class="card" id="people"></div>
       <div class="card"><details><summary id="advSum"></summary><div class="row" id="adv"></div></details></div>
       <div id="modal"></div></div>`;
     this.$ = (id) => this.root.getElementById ? this.root.getElementById(id) : this.root.querySelector("#" + id);
-    this.$("master").addEventListener("click", () => { this.cfg.enabled = !this.cfg.enabled; this.save(); this.paintMaster(); });
+    this.$("master").addEventListener("click", async () => {
+      const on = !this.cfg.enabled;
+      try { await this.call("setEnabled", { enabled: on }); this.cfg.enabled = on; this.paintMaster(); } catch (e) { this.toast(e.message); }
+    });
+    this.$("resume").textContent = T("resume"); this.$("resume").title = T("resumeTip");
+    this.$("resume").addEventListener("click", async () => { try { await this.call("resume"); } catch (e) { this.toast(e.message); } });
     this.$("advSum").textContent = T("advanced");
     this.$("sub").textContent = T("sub");
   }
@@ -184,13 +214,14 @@ class OmpVfaPanel extends HTMLElement {
       row.append(
         this.input(T("camName"), c.name, (v) => { c.name = v; this.save(); }),
         this.select("Node", c.nodeId, [...nodeOpts, ...keep(c.nodeId, c.name)], (v) => { c.nodeId = v; if (!c.name) c.name = this.nodes.find((n) => n.id === v)?.label || ""; this.save(); this.renderDevices(); }),
+        this.btn(T("cutNow"), "", async () => { try { await this.call("testCut", { cameraId: c.id }); } catch (e) { this.toast(e.message); } }),
         this.btn("✕", "x", () => { this.cfg.cameras.splice(i, 1); this.cfg.people.forEach((p) => { p.shots = (p.shots || []).filter((s) => s.cameraId !== c.id); }); if (this.cfg.wideCamera === c.id) this.cfg.wideCamera = ""; this.save(); this.renderAll(); }),
       );
       cell.append(row); box.append(cell);
     });
     const add = this.btn(`+ ${T("addCam")}`, "", () => {
       let n = 1; while (this.cfg.cameras.some((c) => c.id === `cam-${n}`)) n++;
-      this.cfg.cameras.push({ id: `cam-${n}`, name: `Kamera ${n}`, nodeId: "" }); this.save(); this.renderDevices();
+      this.cfg.cameras.push({ id: `cam-${n}`, name: `${T("camDefault")} ${n}`, nodeId: "" }); this.save(); this.renderDevices();
     });
     const w = this.select(T("wide"), this.cfg.wideCamera, this.cfg.cameras.map((c) => [c.id, c.name || c.id]), (v) => { this.cfg.wideCamera = v; this.save(); }, T("noWide"));
     const r2 = document.createElement("div"); r2.className = "row"; r2.append(add, w); box.append(r2);
@@ -211,6 +242,7 @@ class OmpVfaPanel extends HTMLElement {
         this.select(T("mic"), p.mic, chOpts, (v) => { p.mic = v; this.save(); this.renderPeople(); }),
         meter,
       );
+      const mic = document.createElement("span"); mic.className = "chip mic"; mic.textContent = "—"; r.append(mic);
       const r2 = document.createElement("div"); r2.className = "row";
       const shots = p.shots || [];
       const chip = document.createElement("span");
@@ -231,7 +263,9 @@ class OmpVfaPanel extends HTMLElement {
   renderAdv() {
     const a = this.$("adv"); a.replaceChildren();
     const num = (label, key) => this.input(label, this.cfg[key], (v) => { this.cfg[key] = v; this.save(); }, "number");
-    a.append(num(T("speakDb"), "speakDb"), num(T("hold"), "speakHoldMs"), num(T("minShot"), "minShotMs"), num(T("wideAfter"), "wideAfterSec"));
+    a.append(num(T("speakDb"), "speakDb"), num(T("hold"), "speakHoldMs"), num(T("minShot"), "minShotMs"), num(T("wideAfter"), "wideAfterSec"),
+      num(T("overlap"), "overlapWideMs"), num(T("separation"), "separationDb"));
+    if (this.status?.levels || this.cfg.videoLevel > 1) a.append(num(T("level"), "videoLevel"));
   }
   camName(id) { const c = this.cfg.cameras.find((x) => x.id === id); return c ? c.name || c.id : id; }
 
@@ -258,7 +292,9 @@ class OmpVfaPanel extends HTMLElement {
     if (this.modalKey === "pick") return;
     this.modalKey = "pick";
     const d = this.dlg();
-    d.innerHTML = `<h2>${T("pickTitle", { name })}</h2><p class="dim">${L.message || T("pickHint")}</p>`;
+    d.innerHTML = `<h2></h2><p class="dim"></p>`;
+    d.querySelector("h2").textContent = T("pickTitle", { name });
+    d.querySelector("p").textContent = L.message ? T(`learnMsg.${L.message}`) : T("pickHint");
     // Standardwahl: je Kamera der häufigste Treffer
     const best = {}; for (const c of L.candidates) if (!best[c.cameraId]) best[c.cameraId] = c;
     this.choice = { ...best };
@@ -266,7 +302,7 @@ class OmpVfaPanel extends HTMLElement {
     for (const cam of this.cfg.cameras) {
       const cands = L.candidates.filter((c) => c.cameraId === cam.id);
       const box = document.createElement("div"); box.className = "cam";
-      const cap = document.createElement("div"); cap.className = "cap"; cap.innerHTML = `<span>${cam.name || cam.id}</span>`;
+      const cap = document.createElement("div"); cap.className = "cap"; cap.innerHTML = "<span></span>"; cap.firstChild.textContent = cam.name || cam.id;
       const img = document.createElement("img"); img.dataset.node = cam.nodeId; img.alt = ""; box.append(img);
       this.watchPreview(img);
       const paint = () => { box.classList.toggle("off", !this.choice[cam.id]); faces.forEach((f) => f.el.classList.toggle("sel", this.choice[cam.id] === f.c)); };
@@ -307,19 +343,39 @@ class OmpVfaPanel extends HTMLElement {
     }
   }
 
+  // Änderungen aus anderen Fenstern übernehmen; nicht, während hier gerade eingegeben oder eingerichtet wird.
+  follow(s) {
+    if (s.enabled !== this.cfg.enabled && !this.saving) { this.cfg.enabled = s.enabled; this.paintMaster(); }
+    if (!!s.levels !== !!this.hadLevels) { this.hadLevels = !!s.levels; this.renderAdv(); }
+    if (this.saving || this.setupPerson) return;
+    if (this.rev == null) { this.rev = s.rev; return; }
+    const typing = ["INPUT", "SELECT"].includes(this.root.activeElement?.tagName);
+    if (s.rev !== this.rev && !typing) { this.rev = s.rev; this.reload(); }
+  }
   async poll() {
     if (!this.cfg) return;
     try { this.status = (await this.api("params/status")).value; } catch { return; }
     const s = this.status;
+    this.follow(s);
     const cur = this.cfg.cameras.find((c) => c.id === s.current);
     const sp = (s.people || []).find((x) => x.speaking);
     const spName = sp ? this.cfg.people.find((p) => p.id === sp.id)?.name || "?" : "";
-    this.$("now").innerHTML = `<b>${T("live")}: ${cur ? cur.name || cur.id : "—"}</b> · ${sp ? `${spName} ${T("speaking")}` : T("silent")}${s.error ? ` · <span style="color:var(--air)">${s.error}</span>` : ""}`;
+    // Namen stammen aus Eingaben: immer als Text einsetzen.
+    const now = this.$("now"); const air = document.createElement("b");
+    air.textContent = `${T("live")}: ${cur ? cur.name || cur.id : s.foreign ? T("foreign") : "—"}`;
+    now.replaceChildren(air, ` · ${sp ? `${spName} ${T("speaking")}` : T("silent")}`);
+    const m = this.$("mode"); m.dataset.m = s.mode; m.textContent = T(`mode.${s.mode}`);
+    this.$("resume").disabled = s.mode !== "paused" && s.mode !== "manual";
+    const issues = (s.issues || []).filter((i) => s.enabled || i.code !== "vision");
+    const box = this.$("issues"); box.textContent = issues.map((i) => T(`issue.${i.code}`, { name: i.name || "" })).join(" · ");
+    box.title = issues.map((i) => T(`issue.${i.code}`, { name: i.name || "" }) + (i.detail ? ` (${i.detail})` : "")).join("\n");
     for (const ps of s.people || []) {
       const el = this.personEls?.[ps.id]; if (!el) continue;
       el.dataset.speaking = String(ps.speaking);
       const pct = Math.max(0, Math.min(100, ((ps.db + 70) / 70) * 100));
       const i = el.querySelector(".meter i"); if (i) i.style.width = `${pct}%`;
+      const c = el.querySelector(".mic");
+      if (c) { const bad = !ps.level || !ps.open; c.classList.toggle("bad", bad); c.textContent = !ps.level ? T("noLevel") : ps.open ? `${ps.db} dB` : T("closed"); c.title = ps.level && !ps.open ? T("closedTip") : ""; }
     }
     this.paintModal();
   }

@@ -4678,7 +4678,7 @@ Ansicht, Aufzeichnung) zusammenfassen.
 | A/V-Messung | `omp-scope` `avOffsetMs` = Differenz der **Transportlatenzen**, kein Etikettenversatz (`docs/decisions.md`, Nachtrag 2026-10-05); Etiketten-Messung mit Markern: `omp-source` (`OMP_SOURCE_VIDEO_MARKER=1`, `OMP_SOURCE_AUDIO_WAVE=ticks`) + `omp-mediaio/examples/av_marker_probe.rs`, `tools/av-marker/` | Marker-Erkennung als Bibliothek und als Dauer-Messung im Betrieb |
 | `omp-audio-delay` | Ring mit Fill/Run/Hold, Wiederaufbau mit ±‰-Tonhöhe (`delay.rs`, rein) | nur Stereo, Sekundenbereich, kein Bildbezug — Logik wird übernommen, der Node nicht |
 | `omp-playout-buffer` | `setOutputDelay` | verzögert Bild **und** Ton gemeinsam → kein relativer Ausgleich |
-| `omp-vfa-vision` | Gesichter (Position/Größe) alle 300 ms auf 320 px | keine Mundbewegung, zu seltene Abtastung für Lippensynchron-Messung |
+| `omp-vfa-vision` | Gesichter (Position/Größe) alle 500 ms auf 320 px | keine Mundbewegung, zu seltene Abtastung für Lippensynchron-Messung |
 | `omp-intercom` | Mix-minus im Mix-Kern, IFB mit Ducking, **Ton-Gast** (Rückweg N-1 + Mikrofon + Gastlink in einem Schritt, `admin.rs::create_audio_guest`), Parties mit `users`/`groups` | Rückweg je Event/Kommentator als Vertragsroute |
 | `omp-audio-mixer` | N-1-Busse (`aux.<id>.setN1(exclude)`) | — |
 | `omp-multiviewer-custom` | Layout, UMD, Tally je Kachel über `POST /state`, Presets | Erzeugung eines Event-Layouts; Alarm-Badge/-Rahmen je Kachel |

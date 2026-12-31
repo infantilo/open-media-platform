@@ -15,48 +15,51 @@ type Candidate struct {
 	SeenPct     int     `json:"seenPct"`
 }
 
-type bucket struct {
+// mergeWithin: Treffer, die näher beieinander liegen, sind dasselbe Gesicht.
+const mergeWithin = 0.08
+
+type cluster struct {
 	n          int
 	sx, sy, ss float64
 }
 
 // Learner sammelt Gesichter, während eine Person spricht („Person spricht
-// jetzt“ in der Einrichtung). Gesichter werden je Kamera nach Position in
-// Zehntel-Streifen zusammengefasst.
+// jetzt“ in der Einrichtung). Gesichter werden je Kamera nach ihrer Nähe
+// zusammengefasst (feste Streifen teilten ein Gesicht an der Grenze auf zwei).
 type Learner struct {
-	micDb   float64
+	speakDb float64
 	samples int
-	cams    map[string]map[int]*bucket
+	cams    map[string][]*cluster
 }
 
 func NewLearner(speakDb float64) *Learner {
-	return &Learner{micDb: speakDb, cams: map[string]map[int]*bucket{}}
+	return &Learner{speakDb: speakDb, cams: map[string][]*cluster{}}
 }
 
 // Add nimmt eine Abtastung auf; zählt nur, wenn der Mikrofonpegel über der
 // Sprechschwelle liegt.
 func (l *Learner) Add(micDb float64, faces map[string][]Face) {
-	if micDb <= l.micDb {
+	if micDb <= l.speakDb {
 		return
 	}
 	l.samples++
 	for cam, fs := range faces {
 		for _, f := range fs {
-			k := int(math.Floor(f.CenterX * 10))
-			m := l.cams[cam]
-			if m == nil {
-				m = map[int]*bucket{}
-				l.cams[cam] = m
+			var best *cluster
+			dist := mergeWithin
+			for _, c := range l.cams[cam] {
+				if d := math.Abs(c.sx/float64(c.n) - f.CenterX); d <= dist {
+					best, dist = c, d
+				}
 			}
-			b := m[k]
-			if b == nil {
-				b = &bucket{}
-				m[k] = b
+			if best == nil {
+				best = &cluster{}
+				l.cams[cam] = append(l.cams[cam], best)
 			}
-			b.n++
-			b.sx += f.CenterX
-			b.sy += f.CenterY
-			b.ss += f.SizePercent
+			best.n++
+			best.sx += f.CenterX
+			best.sy += f.CenterY
+			best.ss += f.SizePercent
 		}
 	}
 }
@@ -72,7 +75,7 @@ func (l *Learner) Candidates(minPct int) []Candidate {
 	}
 	for cam, m := range l.cams {
 		for _, b := range m {
-			pct := b.n * 100 / l.samples
+			pct := min(b.n*100/l.samples, 100)
 			if pct < minPct {
 				continue
 			}

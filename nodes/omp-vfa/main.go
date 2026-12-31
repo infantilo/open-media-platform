@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -49,8 +51,9 @@ func main() {
 	defer nc.Close()
 
 	o := orch.New(env("OMP_ORCHESTRATOR_URL", "http://localhost:8000"), env("OMP_INSTANCE_ID", ""), env("OMP_LAUNCH_SECRET", ""))
-	svc := service.New(o, nc, env("OMP_VFA_DATA", "data/omp-vfa.json"))
+	svc := service.New(o, nc, dataFile(), service.Options{ID: env("OMP_INSTANCE_ID", "vfa"), Workflow: env("OMP_WORKFLOW_ID", "")})
 	go svc.Run(ctx)
+	defer svc.Stop()
 
 	mux := http.NewServeMux()
 	registerAPI(mux, svc)
@@ -127,6 +130,8 @@ func registerAPI(mux *http.ServeMux, svc *service.Service) {
 				{"name": "channels", "type": "string", "readonly": true},
 			},
 			"methods": []map[string]any{
+				{"name": "setEnabled", "args": []map[string]any{{"name": "enabled", "type": "boolean"}}},
+				{"name": "resume", "args": []map[string]any{}},
 				{"name": "setConfig", "args": []map[string]any{str("json")}},
 				{"name": "learnStart", "args": []map[string]any{str("personId")}},
 				{"name": "learnCancel", "args": []map[string]any{}},
@@ -152,6 +157,30 @@ func registerAPI(mux *http.ServeMux, svc *service.Service) {
 			http.NotFound(w, r)
 		}
 	})
+	// Vollzustand: Der Orchestrator sichert ihn beim Workflow-Stopp und setzt beim Start und Umzug die neuen Node-IDs
+	// der Mischer und Kameras ein.
+	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"state": svc.Config()})
+	})
+	mux.HandleFunc("POST /state", func(w http.ResponseWriter, r *http.Request) {
+		body := struct {
+			State *engine.Config `json:"state"`
+		}{}
+		def := engine.DefaultConfig()
+		body.State = &def
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body)
+		if err == nil && body.State == nil {
+			err = fmt.Errorf("state fehlt")
+		}
+		if err == nil {
+			err = svc.Restore(*body.State)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	})
 	mux.HandleFunc("POST /methods/{name}", func(w http.ResponseWriter, r *http.Request) {
 		var a map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&a)
@@ -161,8 +190,17 @@ func registerAPI(mux *http.ServeMux, svc *service.Service) {
 		case "setConfig":
 			cfg := engine.DefaultConfig()
 			if err = json.Unmarshal([]byte(s("json")), &cfg); err == nil {
-				svc.SetConfig(cfg)
+				err = svc.SetConfig(cfg)
 			}
+		case "setEnabled":
+			on, ok := a["enabled"].(bool)
+			if !ok {
+				err = fmt.Errorf("enabled: true oder false erwartet")
+				break
+			}
+			err = svc.SetEnabled(on)
+		case "resume":
+			svc.Resume()
 		case "learnStart":
 			err = svc.LearnStart(s("personId"))
 		case "learnCancel":
@@ -195,6 +233,31 @@ func registerAPI(mux *http.ServeMux, svc *service.Service) {
 			w.Write(b)
 		})
 	}
+}
+
+// dataFile: jede Instanz hat ihre eigene Einrichtung unter dem Zustandsschlüssel des Launchers (bleibt über Neustart,
+// Workflow-Stopp und Umzug gleich). Die frühere gemeinsame Datei übernimmt die erste Instanz, die startet.
+func dataFile() string {
+	if p := os.Getenv("OMP_VFA_DATA"); p != "" {
+		return p
+	}
+	const shared = "data/omp-vfa.json"
+	key := ""
+	for _, k := range []string{"OMP_STATE_KEY", "OMP_INSTANCE_ID"} {
+		if v := os.Getenv(k); key == "" && v != "" && strings.Trim(v, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-") == "" {
+			key = v
+		}
+	}
+	if key == "" {
+		return shared
+	}
+	own := filepath.Join("data", "omp-vfa", key+".json")
+	if _, err := os.Stat(own); os.IsNotExist(err) {
+		if err := os.MkdirAll(filepath.Dir(own), 0o755); err == nil && os.Rename(shared, own) == nil {
+			slog.Info("gemeinsame Einrichtung übernommen", "von", shared, "nach", own)
+		}
+	}
+	return own
 }
 
 func cors(next http.Handler) http.Handler {
