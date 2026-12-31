@@ -12,6 +12,7 @@
 #![allow(dead_code)] // wird schrittweise angebunden (74.1 Adapter, 74.2+ Kern)
 
 pub mod apply;
+pub mod feed;
 pub mod map;
 pub mod media;
 pub mod mpl3;
@@ -63,6 +64,8 @@ pub enum Kind {
     BlockStart,
     BlockEnd,
     Comment,
+    /// Haltepunkt ohne eigenes Medium (nur Zulieferung).
+    Hold,
     /// Kind-Event (Logo, Grafik, Audio-Preset, …) mit dem Fremdtyp.
     Child(String),
     Other(String),
@@ -107,6 +110,15 @@ pub struct ForeignEvent {
     pub media_name: Option<String>,
     /// Start-of-Material in ms (Timecode-Anfang der Datei), falls angegeben.
     pub som_ms: Option<i64>,
+    /// Ende des Wiedergabebereichs (exklusiv), nur Zulieferung.
+    #[serde(default)]
+    pub eom_ms: Option<i64>,
+    /// Bezug der Marken: `file` = ab Dateianfang; leer oder `timecode` = Timecode der Datei.
+    #[serde(default)]
+    pub marks_reference: String,
+    /// Werbeklasse (`readiness::AD_CLASSES`), nur Zulieferung.
+    #[serde(default)]
+    pub ad_class: String,
     /// Logische Live-Quelle und Rückfallquelle.
     pub source: Option<String>,
     pub backup_source: Option<String>,

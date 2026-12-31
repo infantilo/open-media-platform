@@ -272,6 +272,9 @@ impl Parser {
                 .and_then(|n| n.attribute("som"))
                 .filter(|s| *s != "$INHERIT$")
                 .and_then(|s| self.duration(s)),
+            eom_ms: None,
+            marks_reference: String::new(),
+            ad_class: String::new(),
             source: logical("source"),
             backup_source: logical("backupSource"),
             start_mode,

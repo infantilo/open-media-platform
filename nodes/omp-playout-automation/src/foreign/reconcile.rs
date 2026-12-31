@@ -87,11 +87,13 @@ pub struct Limits {
     pub freeze_ms: i64,
     /// Unter dieser Restzeit wird das nächste Event nicht mehr angefasst.
     pub min_recue_ms: i64,
+    /// Die Quelle zählt ihre Stände selbst (Zulieferung): auch eine stark gekürzte oder leere Liste gilt.
+    pub trusted: bool,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { freeze_ms: 10_000, min_recue_ms: 3_000 }
+        Self { freeze_ms: 10_000, min_recue_ms: 3_000, trusted: false }
     }
 }
 
@@ -191,7 +193,7 @@ pub fn reconcile(local: &Local, plan: &[PlanItem], source_on_air: Option<&str>, 
     // Plausibilität, bevor irgendetwas entfernt wird.
     let linked = tail.iter().filter(|i| i.link.is_some()).count();
     let missing = tail.iter().filter_map(|i| i.link.as_ref()).filter(|l| !index.contains_key(l.key.as_str())).count();
-    if (linked > 0 && plan.is_empty()) || (linked >= 10 && missing * 2 > linked) {
+    if !lim.trusted && ((linked > 0 && plan.is_empty()) || (linked >= 10 && missing * 2 > linked)) {
         let mut o = unchanged(local, mem);
         o.alarms = out.alarms;
         o.alarms.push(Alarm::Implausible { missing, of: linked });

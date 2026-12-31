@@ -34,6 +34,9 @@ pub struct SyncState {
     /// Vom Bediener gestoppt: nicht von selbst wieder einsteigen (auch nicht nach einem Neustart).
     #[serde(default)]
     pub stopped: bool,
+    /// Zulieferung (`foreign/feed.rs`): Nummer des zuletzt übernommenen Stands.
+    #[serde(default)]
+    pub feed_seq: u64,
     /// Mitlauf eingeschaltet: Unterbrechungen kehren an die Stelle laut Uhr zurück.
     #[serde(skip)]
     pub by_clock: bool,
@@ -51,7 +54,7 @@ pub struct Options {
 impl Options {
     pub fn from_json(v: &Value) -> Self {
         let sec = |k: &str, d: i64| v.get(k).and_then(Value::as_i64).unwrap_or(d).clamp(1, 600) * 1000;
-        Self { limits: Limits { freeze_ms: sec("freezeSec", 10), min_recue_ms: sec("minRecueSec", 3) }, tolerance_ms: sec("deviationSec", 10), resync_ms: v.get("resyncSec").and_then(Value::as_i64).unwrap_or(20).clamp(0, 3600) * 1000 }
+        Self { limits: Limits { freeze_ms: sec("freezeSec", 10), min_recue_ms: sec("minRecueSec", 3), trusted: false }, tolerance_ms: sec("deviationSec", 10), resync_ms: v.get("resyncSec").and_then(Value::as_i64).unwrap_or(20).clamp(0, 3600) * 1000 }
     }
 }
 
@@ -144,7 +147,7 @@ fn full_patch(p: &PlanItem) -> Result<ItemPatch, String> {
     let mut m: Map<String, Value> = json!({
         "label": p.append.get("label").cloned().unwrap_or_else(|| json!(p.title)),
         "durationMs": p.append.get("durationMs").and_then(Value::as_u64).unwrap_or(DEFAULT_DURATION_MS),
-        "startType": "sequence", "endType": "", "transition": "cut", "children": [], "note": "", "audioMapping": "", "aspect": "",
+        "startType": "sequence", "endType": "", "transition": "cut", "children": [], "note": "", "audioMapping": "", "aspect": "", "adClass": "",
     })
     .as_object()
     .cloned()
@@ -173,7 +176,8 @@ fn patch_item(state: &mut AutomationState, id: &str, p: &PlanItem) -> Result<(),
         Some(t) => Some(Some(crate::schedule::parse_start_at(t).ok_or("startAt ungültig")?)),
         None => None,
     };
-    apply_item_patch(state, id, None, start_type, start_at, None, None, None, patch)
+    let clip = patch.clip.as_ref().map(crate::validate_clip).transpose()?;
+    apply_item_patch(state, id, None, start_type, start_at, None, None, clip, patch)
 }
 
 fn snapshot(state: &AutomationState, now: Instant, now_ms: i64) -> (Local, Option<usize>) {

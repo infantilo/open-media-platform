@@ -276,7 +276,7 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
                 out.dropped.push(format!("{}: Kind-Typ „{t}“ in der Hauptliste", e.uid));
                 continue;
             }
-            Kind::Clip | Kind::Live => {}
+            Kind::Clip | Kind::Live | Kind::Hold => {}
         }
         // Kommentare gehören zum nächsten Sendeevent, auch wenn dieses ausgelassen wird — sonst wandern sie weiter.
         let mut notes = std::mem::take(&mut pending_notes);
@@ -302,6 +302,9 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
                     continue;
                 }
             },
+            Kind::Hold => {
+                append.insert("eventType".into(), json!("HOLD"));
+            }
             _ => {
                 let name = e.source.clone().unwrap_or_default();
                 let sel = cfg.live_map.get(&name).cloned().unwrap_or_else(|| {
@@ -333,6 +336,22 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             if soft && t != "Mix" {
                 out.approximated.push(format!("{} „{label}“: Übergang „{t}“ als Mix", e.uid));
             }
+        }
+        if !e.ad_class.is_empty() {
+            patch.insert("adClass".into(), json!(e.ad_class));
+        }
+        // Marken ab Dateianfang stehen direkt am Event; Timecode-Marken löst die Medienzuordnung auf (som_timecode_ms),
+        // das Ende ergibt sich dort aus der Dauer.
+        let file_marks = e.kind == Kind::Clip && e.marks_reference == "file";
+        if file_marks {
+            let mut clip = json!({"mode": "user", "somMs": e.som_ms.unwrap_or(0).max(0)});
+            if let Some(eom) = e.eom_ms {
+                clip["eomMs"] = json!(eom.max(0));
+            }
+            patch.insert("clip".into(), clip);
+        } else if list.format == "feed" && e.kind == Kind::Clip && e.marks_reference.is_empty() {
+            // Zulieferung ohne Marken: früher gelieferte Dateimarken entfallen.
+            patch.insert("clip".into(), json!({ "mode": "media" }));
         }
         if cfg.require_release {
             patch.insert("requireRelease".into(), json!(true));
@@ -469,7 +488,7 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
             extra,
             done: e.state == "Done",
             segment: segment_number(e),
-            som_timecode_ms: e.som_ms.unwrap_or(0),
+            som_timecode_ms: if file_marks { 0 } else { e.som_ms.unwrap_or(0) },
         });
     }
     out

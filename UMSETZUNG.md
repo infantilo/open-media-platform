@@ -8829,3 +8829,15 @@ Abschnitt, `dryRun`, Zusammensetzen zur neutralen Liste des Playout-Nodes (gemei
 
 **Offen:** Node liest die Liste noch nicht (Felder `eom_ms`, `marks_reference`, `block_key`, `ad_class`), keine
 Zustellung, kein `PATCH` einzelner Events, Audio-Namen sind fest.
+
+## Kapitel 184 — Zulieferung, Teil 2: die Playout-Automation übernimmt (31.12.2026)
+
+`POST /feed/apply` (Liste samt `seq`) und `GET /feed/state` an `omp-playout-automation` (`src/foreign/feed.rs`), erreichbar nur
+mit dem Dienst-Token wie jede Node-Route. Angenommen wird nur mit eingeschaltetem Plugin `schedule-feed` je Kanal, nicht
+zugleich mit Mitlauf oder Parallelkanal. Übernahme über den Abgleich aus Kap. 112 ohne Einstieg und Umschalten: Die
+Automation führt. Vergangenes wird nicht geladen, Geändertes des Bedieners bleibt; die Plausibilitätssperre gilt hier nicht.
+Neu: Ereignisart `Hold`, Dateimarken (`somMs`/`eomMs`), Werbeklasse.
+
+Verifikation: `cargo test -p omp-playout-automation` (228 Tests, gemeinsame Fixture mit dem Orchestrator).
+Offen: Die Audio-Namen (`stereo`, …) brauchen je Kanal eine Zuordnung in `audioMap`, sonst bleiben sie ohne Wirkung.
+Ein beim ersten Liefern schon laufendes Event wird nicht angefahren, nur gecued.

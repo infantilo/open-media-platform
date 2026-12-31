@@ -180,6 +180,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8806 Kapitel 181 — Dienstzugänge für externe Systeme (31.12.2026)
 8815 Kapitel 182 — Orchestrator-API-Dokumentation (31.12.2026)
 8823 Kapitel 183 — Zulieferung von Sendelisten, Teil 1: annehmen (31.12.2026)
+8833 Kapitel 184 — Zulieferung, Teil 2: die Playout-Automation übernimmt (31.12.2026)
 
 ## ARCHITECTURE.md
 

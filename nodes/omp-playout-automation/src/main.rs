@@ -5984,7 +5984,7 @@ impl ParamStore for AutomationStore {
         Some(&self.plugins)
     }
 
-    fn extra_route(&self, method: &str, path: &str, _body: &[u8]) -> Option<omp_node_sdk::RawResponse> {
+    fn extra_route(&self, method: &str, path: &str, body: &[u8]) -> Option<omp_node_sdk::RawResponse> {
         if method == "GET"
             && let Some(query) = path.strip_prefix("/timeline/window")
         {
@@ -5994,6 +5994,15 @@ impl ParamStore for AutomationStore {
             && let Some(rest) = path.strip_prefix("/variables/")
         {
             return Some(self.handle_variables(rest));
+        }
+        // Zulieferung von Sendelisten (nur mit Dienst-Token des Orchestrators erreichbar, wie jede Node-Route).
+        let json_response = |status: u16, v: Value| omp_node_sdk::RawResponse { status, content_type: "application/json", body: serde_json::to_vec(&v).unwrap_or_default() };
+        if method == "POST" && path == "/feed/apply" {
+            let (status, v) = foreign::feed::apply_body(self, body);
+            return Some(json_response(status, v));
+        }
+        if method == "GET" && path == "/feed/state" {
+            return Some(json_response(200, foreign::feed::state_json(self)));
         }
         uibundle::route(method, path)
     }
@@ -7765,6 +7774,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             p.register(hooks::PLUGIN_ID, "Ereignis-Hooks (HTTP)", serde_json::json!({"hooks": []}));
             hooks::start(p.clone());
             foreign::runtime::register(&p);
+            foreign::feed::register(&p);
             foreign::runtime::start(p.clone());
             p
         },

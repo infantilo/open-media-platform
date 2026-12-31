@@ -115,7 +115,7 @@ func Compose(channel string, parts map[string]Document) ForeignList {
 			case "live":
 				f.Kind, f.Source = ForeignKind{"Live"}, optional(e.LiveSource)
 			case "hold":
-				f.Kind, f.EndMode = ForeignKind{"Comment"}, "Hold"
+				f.Kind, f.EndMode = ForeignKind{"Hold"}, "Hold"
 			default:
 				f.Kind, f.MediaName = ForeignKind{"Clip"}, optional(e.MediaID)
 			}

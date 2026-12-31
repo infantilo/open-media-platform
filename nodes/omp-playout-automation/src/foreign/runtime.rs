@@ -171,7 +171,7 @@ fn empty_shadow(now: i64) -> Shadow {
     }
 }
 
-fn is_sync(cfg: &Value) -> bool {
+pub(super) fn is_sync(cfg: &Value) -> bool {
     cfg.get("mode").and_then(Value::as_str) == Some("sync")
 }
 
@@ -283,7 +283,7 @@ pub async fn sync_loop(store: Arc<crate::AutomationStore>) {
             let id = a.id().to_string();
             let pid = format!("{PLUGIN_PREFIX}{id}");
             let parallel = store.state.lock().expect("lock poisoned").parallel.config.enabled;
-            let Some(p) = store.plugins.get(&pid).filter(|p| p.enabled && is_sync(&p.config) && !parallel) else {
+            let Some(p) = store.plugins.get(&pid).filter(|p| p.enabled && is_sync(&p.config) && !parallel && !super::feed::enabled(&store.plugins)) else {
                 if last.remove(&id).is_some() {
                     store.state.lock().expect("lock poisoned").foreign.by_clock = false;
                 }
