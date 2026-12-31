@@ -215,6 +215,11 @@ func tools() []tool {
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals", nil, map[string]any{"kind": "workflow", "name": a.str("name"), "content": map[string]any{"name": a.str("name"), "definition": a["definition"]}})
 			}},
+		{name: "omp_validate_workflow", desc: "Prüft einen Workflow-Entwurf, ohne etwas abzulegen. Liefert valid und alle Befunde mit Fundstelle (path), Kennung und erlaubten Werten.", readOnly: true,
+			props: map[string]any{"definition": map[string]any{"type": "object", "description": "Workflow-Definition (roles, connections, settings)"}}, required: []string{"definition"},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals/validate", nil, map[string]any{"kind": "workflow", "name": "check", "content": map[string]any{"name": "check", "definition": a["definition"]}})
+			}},
 		{name: "omp_propose_playlist_append", desc: "Schlägt vor, Einträge an die Playlist einer Playout-Automation anzuhängen. Ändert nichts: ein Mensch übernimmt sie in OMP.",
 			props: map[string]any{"nodeId": strProp("ID des Automation-Nodes"), "name": strProp("Name des Vorschlags"), "items": map[string]any{"type": "array", "items": map[string]any{"type": "object"},
 				"description": "Einträge: {assetId, label?, durationMs, somMs?, eomMs?} oder {kind:\"hold\", label}"}},

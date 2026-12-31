@@ -33,6 +33,10 @@ type ImportIssue struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Role    string `json:"role,omitempty"`
+	// Path ist die Fundstelle in der Definition, Reason die genauere Kennung, Allowed die erlaubten Werte.
+	Path    string   `json:"path,omitempty"`
+	Reason  string   `json:"reason,omitempty"`
+	Allowed []string `json:"allowed,omitempty"`
 }
 
 // ExistingRef verweist auf einen bereits vorhandenen Workflow gleichen Namens.
@@ -85,14 +89,23 @@ func (s *Service) Preview(exported ExportedWorkflow, raw []byte) (ImportReport, 
 	for _, entry := range s.launcher.Catalog() {
 		known[entry.Type] = true
 	}
-	for _, role := range exported.Definition.Roles {
+	types := make([]string, 0, len(known))
+	for t := range known {
+		types = append(types, t)
+	}
+	sort.Strings(types)
+	for n, role := range exported.Definition.Roles {
 		if !known[role.NodeType] {
 			add("error", "unknown-node-type", fmt.Sprintf("Rolle „%s“: Node-Typ „%s“ gibt es in diesem Katalog nicht.", role.Name, role.NodeType), role.Name)
+			last := &rep.Issues[len(rep.Issues)-1]
+			last.Path, last.Allowed = fmt.Sprintf("roles[%d].nodeType", n), types
 		}
 	}
 	// Definition (Rollen, Verbindungen, Format, Domänen, Zeitpläne …)
-	if err := validate(exported.Definition); err != nil {
-		add("error", "invalid-definition", strings.TrimPrefix(err.Error(), ErrValidation.Error()+": "), "")
+	for _, p := range Problems(exported.Definition) {
+		add("error", "invalid-definition", strings.TrimPrefix(p.Err.Error(), ErrValidation.Error()+": "), "")
+		last := &rep.Issues[len(rep.Issues)-1]
+		last.Path, last.Reason, last.Allowed = p.Path, p.Reason, p.Allowed
 	}
 	// Hosts
 	if s.hostDir != nil {

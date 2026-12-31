@@ -39,6 +39,8 @@ Long lists are paged: pass `limit` and `cursor`.
 
 - Workflow: read an existing one with `omp_get_workflow` as a template, then `omp_propose_workflow` with `roles`,
   `connections`, `settings`.
+- Before filing, call `omp_validate_workflow` and fix every finding (`path`, `code`, `message`, `allowed`). Nothing is
+  stored by validating.
 - Playlist: `omp_propose_playlist_append`. Items need an `assetId` or are holds (`{"kind":"hold","label":"…"}`). You
   have no asset list: ask the person for the IDs, never invent them.
 - A proposal changes nothing. Tell the person to open **KI / AI** in the header and review it.

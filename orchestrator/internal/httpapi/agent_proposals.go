@@ -28,6 +28,7 @@ type agentProposals struct {
 func (h *agentProposals) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/agent-proposals", h.personOrAgent(h.list))
 	mux.HandleFunc("POST /api/v1/agent-proposals", h.personOrAgent(h.create))
+	mux.HandleFunc("POST /api/v1/agent-proposals/validate", h.personOrAgent(h.validate))
 	mux.HandleFunc("GET /api/v1/agent-proposals/{id}", h.g.humanSession(h.get))
 	mux.HandleFunc("POST /api/v1/agent-proposals/{id}/accept", h.g.humanSession(h.decide(agentaccess.ProposalAccepted)))
 	mux.HandleFunc("POST /api/v1/agent-proposals/{id}/discard", h.personOrAgent(h.discard))
@@ -45,13 +46,9 @@ func (h *agentProposals) personOrAgent(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// agentProposalView ist, was ein KI-Zugang über seine Vorschläge erfährt: Stand und Befund-Kennungen, keine Meldungstexte.
+// agentProposalView ist, was ein KI-Zugang über seine Vorschläge erfährt: Stand und Befunde mit festen Texten (agent_issues.go).
 func agentProposalView(p agentaccess.Proposal) map[string]any {
-	issues := []map[string]string{}
-	for _, i := range p.Issues {
-		issues = append(issues, map[string]string{"level": i.Level, "code": i.Code})
-	}
-	return map[string]any{"id": p.ID, "kind": p.Kind, "status": p.Status, "valid": p.Valid, "issues": issues, "createdAt": p.CreatedAt, "expiresAt": p.ExpiresAt}
+	return map[string]any{"id": p.ID, "kind": p.Kind, "status": p.Status, "valid": p.Valid, "issues": agentIssueViews(p.Issues), "createdAt": p.CreatedAt, "expiresAt": p.ExpiresAt}
 }
 
 // seesAll: ein Mensch mit configure sieht und entscheidet auch die Vorschläge anderer (derselben Organisation).
@@ -112,18 +109,48 @@ type proposalRequest struct {
 	Content json.RawMessage `json:"content"`
 }
 
+// validate prüft einen Entwurf wie create, legt aber nichts ab.
+func (h *agentProposals) validate(w http.ResponseWriter, r *http.Request) {
+	if p, ok := h.check(w, r); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"valid": p.Valid, "issues": agentIssueViews(p.Issues)})
+	}
+}
+
 func (h *agentProposals) create(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.check(w, r)
+	if !ok {
+		return
+	}
+	grant, _ := agentGrantFrom(r.Context())
+	saved, err := h.a.Store.AddProposal(r.Context(), p)
+	if errors.Is(err, agentaccess.ErrTooMany) {
+		http.Error(w, "too many open proposals", http.StatusTooManyRequests)
+		return
+	}
+	if err != nil {
+		writeAgentError(w, err)
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(grant.Username, "agent_proposal", saved.ID, "filed", map[string]any{"via": grant.ID, "kind": saved.Kind, "valid": saved.Valid})
+	}
+	writeJSON(w, http.StatusOK, agentProposalView(saved))
+}
+
+// check liest und prüft die Anfrage; bei false ist die Antwort schon geschrieben.
+func (h *agentProposals) check(w http.ResponseWriter, r *http.Request) (agentaccess.Proposal, bool) {
+	var none agentaccess.Proposal
 	grant, ok := agentGrantFrom(r.Context())
 	if !ok {
 		http.Error(w, "proposals are filed by an AI access", http.StatusForbidden)
-		return
+		return none, false
 	}
 	var req proposalRequest
 	var content any
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Content) == 0 || json.Unmarshal(req.Content, &content) != nil ||
 		utf8.RuneCountInString(req.Name) > 120 || len(req.Target) > 120 {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
-		return
+		return none, false
 	}
 	content, unknown, withheld := agentaccess.ResolvePlaceholders(h.a.Pseudonyms, grant.ID, content)
 	p := agentaccess.Proposal{Username: grant.Username, OrgID: grant.OrgID, AccessID: grant.ID, Kind: req.Kind, Name: strings.TrimSpace(req.Name), Target: req.Target}
@@ -141,22 +168,22 @@ func (h *agentProposals) create(w http.ResponseWriter, r *http.Request) {
 	case agentaccess.ProposalWorkflow:
 		if req.Target != "" && grant.Scope.Limited() && !grant.Scope.HasWorkflow(req.Target) {
 			http.Error(w, "outside the object limit", http.StatusNotFound)
-			return
+			return none, false
 		}
-		p.Content, err = h.checkWorkflow(p.Name, content, issue)
+		p.Content, err = h.checkWorkflow(p.Name, content, func(i agentaccess.ProposalIssue) { p.Issues = append(p.Issues, i) })
 	case agentaccess.ProposalPlaylist:
 		if req.Target == "" || (grant.Scope.Limited() && !h.g.agentNodeAllowed(grant, req.Target)) {
 			http.Error(w, "target node missing or outside the object limit", http.StatusNotFound)
-			return
+			return none, false
 		}
 		p.Content, err = h.checkPlaylist(content, issue)
 	default:
 		http.Error(w, "kind must be workflow or playlist", http.StatusBadRequest)
-		return
+		return none, false
 	}
 	if err != nil {
 		http.Error(w, "content cannot be read", http.StatusBadRequest)
-		return
+		return none, false
 	}
 	p.Valid = true
 	for _, i := range p.Issues {
@@ -164,23 +191,11 @@ func (h *agentProposals) create(w http.ResponseWriter, r *http.Request) {
 			p.Valid = false
 		}
 	}
-	saved, err := h.a.Store.AddProposal(r.Context(), p)
-	if errors.Is(err, agentaccess.ErrTooMany) {
-		http.Error(w, "too many open proposals", http.StatusTooManyRequests)
-		return
-	}
-	if err != nil {
-		writeAgentError(w, err)
-		return
-	}
-	if h.audit != nil {
-		h.audit.Log(grant.Username, "agent_proposal", saved.ID, "filed", map[string]any{"via": grant.ID, "kind": saved.Kind, "valid": saved.Valid})
-	}
-	writeJSON(w, http.StatusOK, agentProposalView(saved))
+	return p, true
 }
 
 // checkWorkflow übernimmt nur Name und Definition (keine Rechtebindungen, keine Alarmregeln) und prüft wie der Import.
-func (h *agentProposals) checkWorkflow(name string, content any, issue func(level, code, msg string)) (json.RawMessage, error) {
+func (h *agentProposals) checkWorkflow(name string, content any, add func(agentaccess.ProposalIssue)) (json.RawMessage, error) {
 	raw, err := json.Marshal(content)
 	if err != nil {
 		return nil, err
@@ -202,7 +217,7 @@ func (h *agentProposals) checkWorkflow(name string, content any, issue func(leve
 		return nil, err
 	}
 	if h.workflows == nil {
-		issue("error", "no-workflows", "Workflows stehen hier nicht zur Verfügung.")
+		add(agentaccess.ProposalIssue{Level: "error", Code: "no-workflows", Message: "Workflows stehen hier nicht zur Verfügung."})
 		return clean, nil
 	}
 	// raw (mit allen Feldern der KI) für die Erkennung unbekannter Felder.
@@ -211,10 +226,10 @@ func (h *agentProposals) checkWorkflow(name string, content any, issue func(leve
 		return nil, err
 	}
 	for _, i := range rep.Issues {
-		issue(i.Level, i.Code, i.Message)
+		add(agentaccess.ProposalIssue{Level: i.Level, Code: i.Code, Message: i.Message, Path: i.Path, Reason: i.Reason, Allowed: i.Allowed})
 	}
 	if len(in.Definition.Schedules) > 0 {
-		issue("warn", "has-schedules", "Der Entwurf enthält Zeitpläne; sie starten und stoppen nach dem Speichern von selbst.")
+		add(agentaccess.ProposalIssue{Level: "warn", Code: "has-schedules", Path: "definition.schedules", Message: "Der Entwurf enthält Zeitpläne; sie starten und stoppen nach dem Speichern von selbst."})
 	}
 	return clean, nil
 }

@@ -29,6 +29,10 @@ type ProposalIssue struct {
 	Level   string `json:"level"` // error | warn | info
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Path ist die Fundstelle im vorgeschlagenen Inhalt, Reason die genauere Kennung, Allowed die erlaubten Werte.
+	Path    string   `json:"path,omitempty"`
+	Reason  string   `json:"reason,omitempty"`
+	Allowed []string `json:"allowed,omitempty"`
 }
 
 // Proposal ist ein Vorschlag.

@@ -764,6 +764,14 @@
     "domain": "core"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/agent-proposals/validate",
+    "auth": "custom:h.personOrAgent",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/alarms/acks",
     "auth": "verb:Operate",

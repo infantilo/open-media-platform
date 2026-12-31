@@ -85,6 +85,7 @@ var agentRoutes = map[string]agentRoute{
 	// Stufe 2: eigene Vorschläge (die Handler prüfen Person, Zugang und Objektgrenze selbst).
 	"GET /api/v1/agent-proposals":               {stage: 2, scope: agentOwn},
 	"POST /api/v1/agent-proposals":              {stage: 2, scope: agentOwn},
+	"POST /api/v1/agent-proposals/validate":     {stage: 2, scope: agentOwn},
 	"POST /api/v1/agent-proposals/{id}/discard": {stage: 2, scope: agentOwn},
 	// Stufe 3: nur beantragen und den Stand lesen. Freigeben und Ablehnen stehen bewusst nicht hier.
 	"GET /api/v1/agent-actions":  {stage: 3, scope: agentOwn},
