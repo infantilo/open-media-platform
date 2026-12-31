@@ -119,6 +119,9 @@ pub struct ForeignEvent {
     /// Werbeklasse (`readiness::AD_CLASSES`), nur Zulieferung.
     #[serde(default)]
     pub ad_class: String,
+    /// Kennung des Werbeblocks, nur Zulieferung.
+    #[serde(default)]
+    pub block_key: String,
     /// Logische Live-Quelle und Rückfallquelle.
     pub source: Option<String>,
     pub backup_source: Option<String>,

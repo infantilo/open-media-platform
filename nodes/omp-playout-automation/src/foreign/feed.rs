@@ -175,6 +175,8 @@ mod tests {
         assert_eq!(meta[0].media_ref.aspect, "fit");
         assert_eq!(meta[1].media_ref.ad_class, "commercial");
         assert_eq!(meta[2].media_ref.ad_class, "commercial");
+        assert_eq!(meta[2].media_ref.block_key, meta[1].media_ref.block_key);
+        assert!(!meta[1].media_ref.block_key.is_empty());
         assert_eq!(apply::external_key(meta[0]), "E-1");
     }
 

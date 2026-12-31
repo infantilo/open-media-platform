@@ -679,7 +679,7 @@ fn item_meta_to_json(id: &str, m: &ItemMeta) -> Value {
             v["clipSegment"] = serde_json::json!(n);
         }
     }
-    for (k, val) in [("icon", &m.media_ref.icon), ("color", &m.media_ref.color), ("note", &m.media_ref.note), ("adClass", &m.media_ref.ad_class), ("audioMapping", &m.media_ref.audio_mapping), ("endType", &m.media_ref.end_type), ("aspect", &m.media_ref.aspect), ("clipMode", &m.media_ref.clip_mode), ("parallelMark", &m.media_ref.parallel_mark)] {
+    for (k, val) in [("icon", &m.media_ref.icon), ("color", &m.media_ref.color), ("note", &m.media_ref.note), ("adClass", &m.media_ref.ad_class), ("blockKey", &m.media_ref.block_key), ("audioMapping", &m.media_ref.audio_mapping), ("endType", &m.media_ref.end_type), ("aspect", &m.media_ref.aspect), ("clipMode", &m.media_ref.clip_mode), ("parallelMark", &m.media_ref.parallel_mark)] {
         if !val.is_empty() {
             v[k] = serde_json::json!(val);
         }
@@ -2061,6 +2061,9 @@ impl AutomationStore {
         {
             return Err(format!("adClass „{c}\u{201c} unbekannt ({})", readiness::AD_CLASSES.join(" | ")));
         }
+        if p.block_key.as_deref().is_some_and(|k| k.chars().count() > 200) {
+            return Err("blockKey: höchstens 200 Zeichen".to_string());
+        }
         if let Some(a) = p.aspect.as_deref()
             && !matches!(a, "" | "fit" | "stretch" | "zoom")
         {
@@ -2848,6 +2851,8 @@ struct ItemPatch {
     color: Option<String>,
     #[serde(rename = "adClass")]
     ad_class: Option<String>,
+    #[serde(rename = "blockKey")]
+    block_key: Option<String>,
     #[serde(rename = "audioMapping")]
     audio_mapping: Option<String>,
     /// `""`/`fit`, `stretch`, `zoom`.
@@ -3003,7 +3008,7 @@ fn apply_item_patch(
     if let Some(l) = p.label {
         meta.label = l;
     }
-    for (field, val) in [(&mut meta.media_ref.note, p.note), (&mut meta.media_ref.icon, p.icon), (&mut meta.media_ref.color, p.color), (&mut meta.media_ref.ad_class, p.ad_class), (&mut meta.media_ref.audio_mapping, p.audio_mapping), (&mut meta.media_ref.aspect, p.aspect), (&mut meta.media_ref.parallel_mark, p.parallel_mark)] {
+    for (field, val) in [(&mut meta.media_ref.note, p.note), (&mut meta.media_ref.icon, p.icon), (&mut meta.media_ref.color, p.color), (&mut meta.media_ref.ad_class, p.ad_class), (&mut meta.media_ref.block_key, p.block_key), (&mut meta.media_ref.audio_mapping, p.audio_mapping), (&mut meta.media_ref.aspect, p.aspect), (&mut meta.media_ref.parallel_mark, p.parallel_mark)] {
         if let Some(v) = val {
             *field = v;
         }
@@ -4443,7 +4448,12 @@ fn ad_blocks_json(state: &AutomationState) -> Value {
         .iter()
         .map(|id| {
             let m = state.metadata.get(id);
-            adbreak::Item { id: id.clone(), class: m.map(|m| m.media_ref.ad_class.clone()).unwrap_or_default(), duration_ms: m.map_or(0, |m| m.duration_ms) }
+            adbreak::Item {
+                id: id.clone(),
+                class: m.map(|m| m.media_ref.ad_class.clone()).unwrap_or_default(),
+                duration_ms: m.map_or(0, |m| m.duration_ms),
+                block_key: m.map(|m| m.media_ref.block_key.clone()).unwrap_or_default(),
+            }
         })
         .collect();
     Value::Array(
@@ -4466,11 +4476,49 @@ fn ad_break_children(state: &AutomationState, item_id: &str) -> Vec<ChildEvent> 
         .iter()
         .map(|id| {
             let m = state.metadata.get(id);
-            adbreak::Item { id: id.clone(), class: m.map(|m| m.media_ref.ad_class.clone()).unwrap_or_default(), duration_ms: m.map_or(0, |m| m.duration_ms) }
+            adbreak::Item {
+                id: id.clone(),
+                class: m.map(|m| m.media_ref.ad_class.clone()).unwrap_or_default(),
+                duration_ms: m.map_or(0, |m| m.duration_ms),
+                block_key: m.map(|m| m.media_ref.block_key.clone()).unwrap_or_default(),
+            }
         })
         .collect();
     let open: Vec<String> = state.ad_open.keys().cloned().collect();
     adbreak::children_for(&items, idx, &open, &state.ad, state.onair_utc_ms, if state.cut_utc_ms != 0 { state.cut_utc_ms } else { state.onair_utc_ms }, state.cut_tai_ns)
+}
+
+/// Noch nicht gesendete automatische Marker des laufenden Events an die aktuelle Liste anpassen: wird während des
+/// Vorgängers getauscht, eingefügt oder gelöscht, gelten Dauer und Block von jetzt, nicht die vom On-Air-Beginn.
+fn replan_ad_children(state: &mut AutomationState) {
+    let Some(since) = state.onair_since.filter(|_| state.playlist.on_air()) else { return };
+    let Some(idx) = state.playlist.current_index() else { return };
+    let Some(id) = state.playlist.items().get(idx).cloned() else { return };
+    let mut wanted = ad_break_children(state, &id);
+    // Ein gerade angekündigter Block (Out gesendet, beginnt als Nächstes) wird nicht wieder geschlossen.
+    if let Some(next) = state.playlist.items().get(idx + 1).and_then(|n| state.metadata.get(n)) {
+        let next_key = if next.media_ref.block_key.is_empty() { state.playlist.items()[idx + 1].clone() } else { next.media_ref.block_key.clone() };
+        wanted.retain(|w| w.id != format!("ad-close-{next_key}"));
+    }
+    let outdated: Vec<String> = state
+        .child_runtime
+        .iter()
+        .filter(|r| r.item_id == id && r.child.id.starts_with("ad-") && matches!(r.state, ChildState::Scheduled | ChildState::Armed))
+        // nur was noch im Zeitplan steht (nicht gerade ausgeführt wird)
+        .filter(|r| state.child_schedule.iter().any(|e| e.item_id == id && e.child_id == r.child.id))
+        .filter(|r| !wanted.iter().any(|w| w.id == r.child.id && w.params == r.child.params))
+        .map(|r| r.child.id.clone())
+        .collect();
+    state.child_runtime.retain(|r| !(r.item_id == id && outdated.contains(&r.child.id)));
+    state.child_schedule.retain(|e| !(e.item_id == id && outdated.contains(&e.child_id)));
+    let missing: std::collections::HashSet<String> = wanted
+        .iter()
+        .filter(|w| !state.child_runtime.iter().any(|r| r.item_id == id && r.child.id == w.id))
+        .map(|w| w.id.clone())
+        .collect();
+    if !missing.is_empty() {
+        plan_children_only(state, &id, since, &missing);
+    }
 }
 
 /// Ist das Ziel eines Kindes gerade auflösbar? (Preflight/ARMED; für Node-
@@ -7368,6 +7416,7 @@ async fn child_loop(store: Arc<AutomationStore>, events: mpsc::UnboundedSender<E
         let due: Vec<(ScheduledChild, ChildEvent, Option<String>, i64)> = {
             let mut state = store.state.lock().expect("lock poisoned");
             let mut due_events = Vec::new();
+            replan_ad_children(&mut state);
             // Mit Vorlauf: Befehle, die eine Sollzeit mitgeben können (Grafik, Channel-Trigger).
             let rt_graphics: Vec<(String, String)> = state.child_runtime.iter().filter(|r| r.child.kind.is_graphics() || r.child.kind == ChildType::ChannelTrigger).map(|r| (r.item_id.clone(), r.child.id.clone())).collect();
             state.child_schedule.retain(|ev| {
@@ -9259,6 +9308,49 @@ mod adbreak_plan_tests {
         let mut s = playlist(&[("a", "", 1000), ("b", "", 1000)]);
         plan_children(&mut s, "a", Instant::now(), None, false);
         assert!(s.child_runtime.is_empty());
+    }
+
+    fn supplier_block(s: &mut AutomationState, ids: &[&str]) {
+        for id in ids {
+            s.metadata.get_mut(*id).unwrap().media_ref.block_key = "W-1".to_string();
+        }
+    }
+
+    fn pre(s: &AutomationState) -> Vec<(String, u64)> {
+        s.child_runtime.iter().filter(|r| r.child.id.starts_with("ad-pre")).map(|r| (r.child.id.clone(), r.child.params["durationMs"].as_u64().unwrap())).collect()
+    }
+
+    #[test]
+    fn a_change_during_the_predecessor_replans_the_unsent_out() {
+        let mut s = playlist(&[("show", "", 60_000), ("s1", "commercial", 10_000), ("s2", "commercial", 20_000), ("show2", "", 60_000)]);
+        supplier_block(&mut s, &["s1", "s2"]);
+        s.playlist.take().unwrap();
+        s.onair_since = Some(Instant::now());
+        plan_children(&mut s, "show", Instant::now(), None, false);
+        assert_eq!(pre(&s), vec![("ad-pre-W-1".to_string(), 30_000)]);
+        replan_ad_children(&mut s);
+        assert_eq!(s.child_schedule.len(), 1, "unverändert bleibt unverändert");
+        s.metadata.get_mut("s2").unwrap().duration_ms = 25_000;
+        replan_ad_children(&mut s);
+        assert_eq!(pre(&s), vec![("ad-pre-W-1".to_string(), 35_000)]);
+        assert_eq!(s.child_schedule.len(), 1, "genau ein Out");
+        // schon gesendet: bleibt stehen, der angekündigte Block wird nicht geschlossen
+        s.child_runtime[0].state = ChildState::Completed;
+        s.child_schedule.clear();
+        s.ad_open.insert("W-1".to_string(), AdOpen { event_id: 7, cut_at_utc_ms: 0 });
+        replan_ad_children(&mut s);
+        assert_eq!(runtime_ids(&s), vec!["ad-pre-W-1"]);
+    }
+
+    #[test]
+    fn a_removed_block_takes_its_planned_out_with_it() {
+        let mut s = playlist(&[("show", "", 60_000), ("s1", "commercial", 10_000), ("show2", "", 60_000)]);
+        s.playlist.take().unwrap();
+        s.onair_since = Some(Instant::now());
+        plan_children(&mut s, "show", Instant::now(), None, false);
+        s.playlist.remove(1).unwrap();
+        replan_ad_children(&mut s);
+        assert!(s.child_runtime.is_empty() && s.child_schedule.is_empty());
     }
 
     #[test]

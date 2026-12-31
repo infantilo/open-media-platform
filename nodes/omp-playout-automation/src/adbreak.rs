@@ -47,6 +47,8 @@ pub struct Item {
     /// `adClass` (leer = keine).
     pub class: String,
     pub duration_ms: u64,
+    /// Block-Kennung des Zulieferers (leer = keine).
+    pub block_key: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,10 +69,12 @@ fn is_ad(class: &str) -> bool {
 pub fn blocks(items: &[Item]) -> Vec<Block> {
     let mut out = Vec::new();
     let mut open: Option<usize> = None;
+    // Markerschlüssel: die Block-Kennung, sonst das erste Item.
+    let key_of = |i: usize| if items[i].block_key.is_empty() { items[i].id.clone() } else { items[i].block_key.clone() };
     let close = |out: &mut Vec<Block>, first: usize, last: usize| {
         let slice = &items[first..=last];
         let duration_ms = if slice.iter().all(|i| i.duration_ms > 0) { Some(slice.iter().map(|i| i.duration_ms).sum()) } else { None };
-        out.push(Block { key: items[first].id.clone(), first, last, duration_ms });
+        out.push(Block { key: key_of(first), first, last, duration_ms });
     };
     for (i, it) in items.iter().enumerate() {
         let c = it.class.as_str();
@@ -89,6 +93,11 @@ pub fn blocks(items: &[Item]) -> Vec<Block> {
             (Some(f), "") => {
                 close(&mut out, f, i - 1);
                 open = None;
+            }
+            // Zwei Blöcke des Zulieferers direkt hintereinander bleiben zwei Blöcke.
+            (Some(f), c) if is_ad(c) && !it.block_key.is_empty() && it.block_key != items[f].block_key => {
+                close(&mut out, f, i - 1);
+                open = Some(i);
             }
             (Some(_), _) => {}
         }
@@ -192,7 +201,7 @@ mod tests {
     use super::*;
 
     fn it(id: &str, class: &str, dur: u64) -> Item {
-        Item { id: id.to_string(), class: class.to_string(), duration_ms: dur }
+        Item { id: id.to_string(), class: class.to_string(), duration_ms: dur, block_key: String::new() }
     }
 
     fn on() -> Settings {
@@ -316,5 +325,20 @@ mod tests {
         assert_eq!(lead_ms(&json!({"cutAtUtcMs": 10_000}), 11_000), 0);
         assert_eq!(lead_ms(&json!({"leadMs": 1500}), 0), 1500);
         assert_eq!(lead_ms(&json!({}), 0), 0);
+    }
+
+    #[test]
+    fn the_supplier_block_key_is_the_marker_key_and_separates_adjacent_blocks() {
+        let mut items = [it("a", "commercial", 1000), it("b", "commercial", 2000), it("c", "commercial", 4000)];
+        for (i, k) in ["W-1", "W-1", "W-2"].iter().enumerate() {
+            items[i].block_key = k.to_string();
+        }
+        assert_eq!(
+            blocks(&items),
+            vec![
+                Block { key: "W-1".into(), first: 0, last: 1, duration_ms: Some(3000) },
+                Block { key: "W-2".into(), first: 2, last: 2, duration_ms: Some(4000) }
+            ]
+        );
     }
 }

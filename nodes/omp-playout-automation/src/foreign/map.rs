@@ -340,6 +340,9 @@ pub fn plan(list: &ForeignList, cfg: &MapConfig) -> Plan {
         if !e.ad_class.is_empty() {
             patch.insert("adClass".into(), json!(e.ad_class));
         }
+        if !e.block_key.is_empty() {
+            patch.insert("blockKey".into(), json!(e.block_key));
+        }
         // Marken ab Dateianfang stehen direkt am Event; Timecode-Marken löst die Medienzuordnung auf (som_timecode_ms),
         // das Ende ergibt sich dort aus der Dauer.
         let file_marks = e.kind == Kind::Clip && e.marks_reference == "file";

@@ -8864,3 +8864,12 @@ aufgelöst (ohne Asset-Angabe nicht geprüft).
 
 `GET …/as-run?after=<Marke>` (Migration 0085, `change_seq`, je Kanal ein Schreiber), `detail.externalKey` aus der Automation.
 Verifikation: `TestListAfterMissesNothing` (vier gleichzeitige Schreiber). Offen: kein 410 bei zu alter Marke.
+
+## Kapitel 188 — Werbeblöcke: Kennung des Zulieferers und Neuplanung der Marker (31.12.2026)
+
+`blockKey` steht am Event (`MediaRef.block_key`) und ist der Schlüssel der SCTE-Marker; zwei aufeinanderfolgende Blöcke mit
+verschiedenen Kennungen bleiben zwei Blöcke. Noch nicht gesendete automatische Marker werden bei Listenänderungen neu geplant
+(`replan_ad_children`). Offene Outs überstehen den Neustart schon (Snapshot `ad_open`).
+
+Verifikation: Unit-Tests in `adbreak.rs` und `main.rs` (geänderte Dauer → genau ein Out; entfernter Block → kein Out). Nicht
+mit einem SCTE-Node am laufenden Stack geprüft.

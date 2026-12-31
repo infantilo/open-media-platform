@@ -109,6 +109,9 @@ pub struct MediaRef {
     /// oder leer. Metadaten für As-Run/Anzeige und für SCTE-35-Regeln; löst selbst nichts aus.
     #[serde(rename = "adClass", default, skip_serializing_if = "String::is_empty")]
     pub ad_class: String,
+    /// Kennung des Werbeblocks aus der Zulieferung; hält die SCTE-Marker zusammen, auch wenn der Inhalt getauscht wird.
+    #[serde(rename = "blockKey", default, skip_serializing_if = "String::is_empty")]
+    pub block_key: String,
     /// Audio-Zuordnung (ID einer Vorlage aus dem Dokument `audio-rules`); leer = Standard des
     /// Players (MXF: `stereo`, sonst Programmton der Quelle). Wird beim Laden an den Player gereicht.
     #[serde(rename = "audioMapping", default, skip_serializing_if = "String::is_empty")]

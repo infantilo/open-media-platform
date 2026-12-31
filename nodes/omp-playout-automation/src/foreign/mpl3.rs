@@ -275,6 +275,7 @@ impl Parser {
             eom_ms: None,
             marks_reference: String::new(),
             ad_class: String::new(),
+            block_key: String::new(),
             source: logical("source"),
             backup_source: logical("backupSource"),
             start_mode,
