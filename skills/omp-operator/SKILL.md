@@ -35,6 +35,11 @@ and follow the chain **upstream** to the first fault → `omp_explain_error` for
 `omp_list_nodes`, `omp_describe_node`, `omp_get_param`, `omp_list_workflows`, `omp_get_workflow`, `omp_list_hosts`.
 Long lists are paged: pass `limit` and `cursor`.
 
+## Analyse a fault
+
+Start with `omp_get_fault_context` (add `nodeId` or `workflowId`). Parts you may not see are listed in `omitted`;
+say so instead of guessing. `omp_get_process_run` and `omp_get_missing_media` cover processes and playout.
+
 ## Propose a draft (stage 2)
 
 - Start from `omp_get_schema` (kind `workflow`), `omp_list_node_types` and `omp_list_templates`; never invent node types.
@@ -44,6 +49,8 @@ Long lists are paged: pass `limit` and `cursor`.
   stored by validating.
 - Playlist: `omp_propose_playlist_append`. Items need an `assetId` or are holds (`{"kind":"hold","label":"…"}`). You
   have no asset list: ask the person for the IDs, never invent them.
+- Process: `omp_get_schema` (kind `process`), `omp_validate_process`, then `omp_propose_process`. A person turns it into a
+  draft; publishing and starting stay manual.
 - A proposal changes nothing. Tell the person to open **KI / AI** in the header and review it.
   `omp_proposal_status` shows what became of it.
 

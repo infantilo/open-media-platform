@@ -14,6 +14,7 @@ var version = "dev"
 
 func newServer(c *config) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "omp-mcp", Version: version}, nil)
+	addPrompts(s)
 	register(s, c)
 	return s
 }

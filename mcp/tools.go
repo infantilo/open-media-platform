@@ -166,6 +166,58 @@ func tools() []tool {
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return get(ctx, c, "/api/v1/incidents", url.Values{"lang": {"de"}})
 			}},
+		{name: "omp_get_fault_context", desc: "Sammelt das Fehlerbild in einem Aufruf: Störungsfälle, Alarme und – je nach Angabe – Ursache, Diagnose und Protokolle eines Nodes oder der Zustand eines Workflows. Was nicht verfügbar ist, steht mit Grund in omitted.", readOnly: true,
+			props: map[string]any{"nodeId": strProp("ID des Nodes"), "workflowId": strProp("ID des Workflows"), "minutes": intProp("Zeitraum der Protokolle in Minuten (Standard 30, höchstens 120)")},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				return faultContext(ctx, c, a)
+			}},
+		{name: "omp_list_processes", desc: "Listet die Geschäftsprozesse; mit definitionId die Versionen samt Schritten (ohne Konfiguration).", readOnly: true,
+			props: map[string]any{"definitionId": strProp("ID der Prozess-Definition")},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				if a.str("definitionId") == "" {
+					return get(ctx, c, "/api/v1/process-definitions", nil)
+				}
+				id, err := a.id("definitionId")
+				if err != nil {
+					return nil, err
+				}
+				return get(ctx, c, "/api/v1/process-definitions/"+id+"/versions", nil)
+			}},
+		{name: "omp_get_process_run", desc: "Ohne runId: letzte Prozessläufe mit Stand und Fehler. Mit runId: der Lauf samt Schritten.", readOnly: true,
+			props: map[string]any{"runId": strProp("ID des Laufs"), "status": strProp("running|waiting|succeeded|failed|cancelled")},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				if a.str("runId") == "" {
+					q := query(a, "status")
+					q.Set("limit", "50")
+					return get(ctx, c, "/api/v1/process-executions", q)
+				}
+				id, err := a.id("runId")
+				if err != nil {
+					return nil, err
+				}
+				run, err := get(ctx, c, "/api/v1/process-executions/"+id, nil)
+				if err != nil {
+					return nil, err
+				}
+				steps, err := get(ctx, c, "/api/v1/process-executions/"+id+"/steps", nil)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"run": run, "steps": steps}, nil
+			}},
+		{name: "omp_list_channels", desc: "Listet die Sendekanäle.", props: map[string]any{}, readOnly: true,
+			run: func(ctx context.Context, c *config, _ args) (any, error) {
+				return get(ctx, c, "/api/v1/playout/channels", nil)
+			}},
+		{name: "omp_get_missing_media", desc: "Fehlende Medien eines Sendekanals in den nächsten Stunden.", readOnly: true,
+			props: map[string]any{"channelId": strProp("ID des Kanals"), "hours": intProp("Vorschau in Stunden (Standard 24)")}, required: []string{"channelId"},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				id, err := a.id("channelId")
+				if err != nil {
+					return nil, err
+				}
+				return get(ctx, c, "/api/v1/playout/channels/"+id+"/pull-list", query(a, "hours"))
+			}},
 		{name: "omp_explain_error", desc: "Erklärt OMP-Fehlercodes (Ursache und Schritte). Ohne code: alle Codes.", props: map[string]any{"code": strProp("z. B. OMP-1001")}, readOnly: true,
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				v, err := get(ctx, c, "/api/v1/errorcodes", url.Values{"lang": {"de"}})

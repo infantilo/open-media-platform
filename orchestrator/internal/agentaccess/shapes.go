@@ -156,3 +156,22 @@ var CatalogShape = List(Obj{"type": ID, "label": Label, "description": catalogTe
 
 // StaticShape: feste Inhalte der Plattform (mitgelieferte Vorlagen, Schemata) – ohne Daten aus der Anlage.
 var StaticShape = plain
+
+// Prozesse: Schritt-Konfigurationen, Ein- und Ausgaben erscheinen nie (sie können Zugangsdaten und Pfade tragen).
+var (
+	processDefinitionShape = Obj{"id": ID, "name": Label, "category": Label, "description": Text(TextTitles), "latestVersionStatus": ID, "createdAt": ID, "updatedAt": ID}
+	processRunShape        = Obj{"id": ID, "processDefinitionId": ID, "processVersionId": ID, "status": ID, "error": Text(TextLogs), "startedAt": ID, "updatedAt": ID, "completedAt": ID}
+
+	ProcessDefinitionsShape = List(processDefinitionShape)
+	ProcessVersionsShape    = List(Obj{"id": ID, "versionNumber": Num, "status": ID, "publishedAt": ID, "definition": Obj{"startStepId": ID,
+		"steps": List(Obj{"id": ID, "type": ID, "name": Label, "next": List(ID), "branches": MapOf(ID), "timeoutSeconds": Num})}})
+	ProcessRunsShape  = List(processRunShape)
+	ProcessRunShape   = Rule(processRunShape)
+	ProcessStepsShape = List(Obj{"id": ID, "stepId": ID, "stepType": ID, "status": ID, "attempt": Num, "error": Text(TextLogs), "startedAt": ID, "completedAt": ID})
+
+	// ChannelsShape: GET /api/v1/playout/channels (ohne Konfiguration).
+	ChannelsShape = List(Obj{"id": ID, "name": Label, "timezone": ID, "group": Label, "instanceId": ID, "workflowId": ID, "role": Label})
+	// PullListShape: GET /api/v1/playout/channels/{id}/pull-list.
+	PullListShape = Obj{"updatedMs": Num, "events": Num, "error": Text(TextLogs), "entries": List(Obj{"kind": ID, "name": Label, "title": Label, "state": ID,
+		"detail": Text(TextLogs), "firstStartMs": Num, "count": Num, "urgency": ID, "fetchable": Num, "progress": Num, "estimateSeconds": Num})}
+)
