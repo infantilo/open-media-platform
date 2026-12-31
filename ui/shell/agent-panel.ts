@@ -17,6 +17,7 @@ import {
   describeAction,
   expiringSoon,
   playlistRows,
+  processRows,
   secondsLeft,
   visibleText,
   waitingCount,
@@ -191,9 +192,10 @@ export class AgentMenu {
       const card = el("div", CARD);
       card.setAttribute("data-role", "agent-proposal");
       card.append(
-        el("b", "", `${t(p.kind === "workflow" ? "agent.kind.workflow" : "agent.kind.playlist")}: ${visibleText(p.name || "—")}`),
+        el("b", "", `${t(p.kind === "workflow" ? "agent.kind.workflow" : p.kind === "process" ? "agent.kind.process" : "agent.kind.playlist")}: ${visibleText(p.name || "—")}`),
         el("div", DIM, t("agent.from", { p0: p.accessId, p1: p.username, p2: when(p.createdAt) })),
       );
+      if (p.rationale) card.append(el("div", "overflow-wrap:anywhere;font-style:italic;", visibleText(p.rationale)));
       for (const i of p.issues) {
         card.append(el("div", `overflow-wrap:anywhere;${i.level === "error" ? "color:var(--omp-error);" : DIM}`, visibleText(i.message)));
       }
@@ -202,7 +204,7 @@ export class AgentMenu {
         button(t("agent.discard"), async () => {
           if (await send("POST", `/api/v1/agent-proposals/${p.id}/discard`)) await this.#render();
         }),
-        button(t(p.kind === "workflow" ? "agent.openWorkflow" : "agent.openPlaylist"), () => this.#openProposal(p.id), "omp-btn-primary"),
+        button(t(p.kind === "workflow" ? "agent.openWorkflow" : p.kind === "process" ? "agent.openProcess" : "agent.openPlaylist"), () => this.#openProposal(p.id), "omp-btn-primary"),
       );
       card.append(row);
       return card;
@@ -219,6 +221,7 @@ export class AgentMenu {
       if (created) await send("POST", `/api/v1/agent-proposals/${id}/accept`, { resultRef: created });
       return;
     }
+    if (p.kind === "process") return await this.#adoptProcess(id, p);
     const rows = playlistRows(p.content);
     const text = `${t("agent.appendAsk", { p0: p.target ?? "" })}\n\n${rows.slice(0, 30).join("\n")}${rows.length > 30 ? "\n…" : ""}`;
     if (!(await confirmDialog(text, { confirmLabel: t("agent.openPlaylist") }))) return;
@@ -226,6 +229,22 @@ export class AgentMenu {
     if (res) {
       await send("POST", `/api/v1/agent-proposals/${id}/accept`, { resultRef: p.target ?? "" });
       showToast(t("agent.appended"), { variant: "info" });
+    }
+    await this.#render();
+  }
+
+  /** Prozess-Vorschlag: Schritte zeigen, dann als Entwurf anlegen (veröffentlicht und gestartet wird von Hand). */
+  async #adoptProcess(id: string, p: AgentProposal) {
+    const c = p.content as { name?: string; description?: string; definition?: unknown } | null;
+    const rows = processRows(c?.definition);
+    const text = `${t("agent.processAsk", { p0: visibleText(c?.name ?? p.name) })}\n\n${rows.slice(0, 40).join("\n")}${rows.length > 40 ? "\n…" : ""}`;
+    if (!(await confirmDialog(text, { confirmLabel: t("agent.openProcess") }))) return;
+    const created = await send("POST", "/api/v1/process-definitions", { name: c?.name || p.name, description: c?.description ?? "", category: "" });
+    if (!created) return;
+    const def = (await created.json()) as { id: string };
+    if (await send("POST", `/api/v1/process-definitions/${def.id}/versions`, c?.definition)) {
+      await send("POST", `/api/v1/agent-proposals/${id}/accept`, { resultRef: def.id });
+      showToast(t("agent.processSaved"), { variant: "info" });
     }
     await this.#render();
   }

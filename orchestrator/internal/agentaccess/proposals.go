@@ -14,11 +14,13 @@ import (
 const (
 	ProposalWorkflow = "workflow"
 	ProposalPlaylist = "playlist"
+	ProposalProcess  = "process"
 
 	ProposalOpen      = "offen"
 	ProposalAccepted  = "uebernommen"
 	ProposalDiscarded = "verworfen"
 	ProposalExpired   = "abgelaufen"
+	ProposalReplaced  = "ersetzt"
 
 	ProposalTTL  = 7 * 24 * time.Hour
 	MaxProposals = 20
@@ -37,13 +39,15 @@ type ProposalIssue struct {
 
 // Proposal ist ein Vorschlag.
 type Proposal struct {
-	ID        string          `json:"id"`
-	Username  string          `json:"username"`
-	OrgID     string          `json:"-"`
-	AccessID  string          `json:"accessId"`
-	Kind      string          `json:"kind"`
-	Name      string          `json:"name"`
-	Target    string          `json:"target,omitempty"`
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	OrgID    string `json:"-"`
+	AccessID string `json:"accessId"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Target   string `json:"target,omitempty"`
+	// Rationale: Begründung der KI, nur als Text anzeigen.
+	Rationale string          `json:"rationale,omitempty"`
 	Content   json.RawMessage `json:"content,omitempty"`
 	Issues    []ProposalIssue `json:"issues"`
 	Valid     bool            `json:"valid"`
@@ -125,22 +129,22 @@ func (s *Store) AddProposal(ctx context.Context, p Proposal) (Proposal, error) {
 	if n >= MaxProposals {
 		return Proposal{}, ErrTooMany
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_proposals (id, username, org_id, access_id, kind, name, target, content, issues, valid, created_at, expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-		p.ID, p.Username, p.OrgID, p.AccessID, p.Kind, p.Name, p.Target, []byte(p.Content), issues, p.Valid, p.CreatedAt, p.ExpiresAt); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_proposals (id, username, org_id, access_id, kind, name, target, content, issues, valid, created_at, expires_at, rationale)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		p.ID, p.Username, p.OrgID, p.AccessID, p.Kind, p.Name, p.Target, []byte(p.Content), issues, p.Valid, p.CreatedAt, p.ExpiresAt, p.Rationale); err != nil {
 		return Proposal{}, err
 	}
 	return p, tx.Commit()
 }
 
-const proposalColumns = `id, username, org_id, access_id, kind, name, target, content, issues, valid, status, decided_by, decided_at, result_ref, created_at, expires_at`
+const proposalColumns = `id, username, org_id, access_id, kind, name, target, content, issues, valid, status, decided_by, decided_at, result_ref, created_at, expires_at, rationale`
 
 func (s *Store) scanProposal(row interface{ Scan(...any) error }) (Proposal, error) {
 	var p Proposal
 	var content, issues []byte
 	var decided sql.NullTime
 	if err := row.Scan(&p.ID, &p.Username, &p.OrgID, &p.AccessID, &p.Kind, &p.Name, &p.Target, &content, &issues, &p.Valid,
-		&p.Status, &p.DecidedBy, &decided, &p.ResultRef, &p.CreatedAt, &p.ExpiresAt); err != nil {
+		&p.Status, &p.DecidedBy, &decided, &p.ResultRef, &p.CreatedAt, &p.ExpiresAt, &p.Rationale); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Proposal{}, ErrUnknown
 		}

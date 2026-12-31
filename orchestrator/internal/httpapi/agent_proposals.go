@@ -11,6 +11,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/agentaccess"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/playlistdoc"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/process"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/version"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/workflows"
 )
@@ -107,21 +108,36 @@ type proposalRequest struct {
 	Name    string          `json:"name"`
 	Target  string          `json:"target"`
 	Content json.RawMessage `json:"content"`
+	// Rationale: Begründung für den Menschen. Replaces: eigener offener Vorschlag, den dieser ablöst.
+	Rationale string `json:"rationale"`
+	Replaces  string `json:"replaces"`
 }
 
 // validate prüft einen Entwurf wie create, legt aber nichts ab.
 func (h *agentProposals) validate(w http.ResponseWriter, r *http.Request) {
-	if p, ok := h.check(w, r); ok {
+	if p, _, ok := h.check(w, r); ok {
 		writeJSON(w, http.StatusOK, map[string]any{"valid": p.Valid, "issues": agentIssueViews(p.Issues)})
 	}
 }
 
 func (h *agentProposals) create(w http.ResponseWriter, r *http.Request) {
-	p, ok := h.check(w, r)
+	p, replaces, ok := h.check(w, r)
 	if !ok {
 		return
 	}
 	grant, _ := agentGrantFrom(r.Context())
+	if replaces != "" {
+		old, err := h.a.Store.Proposal(r.Context(), replaces)
+		if err != nil || old.AccessID != grant.ID || old.Status != agentaccess.ProposalOpen {
+			http.Error(w, "replaced proposal not found", http.StatusNotFound)
+			return
+		}
+		// Vor dem Ablegen, damit die Obergrenze offener Vorschläge das Ablösen nicht verhindert.
+		if err := h.a.Store.DecideProposal(r.Context(), old.ID, agentaccess.ProposalReplaced, grant.Username, ""); err != nil {
+			writeAgentError(w, err)
+			return
+		}
+	}
 	saved, err := h.a.Store.AddProposal(r.Context(), p)
 	if errors.Is(err, agentaccess.ErrTooMany) {
 		http.Error(w, "too many open proposals", http.StatusTooManyRequests)
@@ -138,22 +154,22 @@ func (h *agentProposals) create(w http.ResponseWriter, r *http.Request) {
 }
 
 // check liest und prüft die Anfrage; bei false ist die Antwort schon geschrieben.
-func (h *agentProposals) check(w http.ResponseWriter, r *http.Request) (agentaccess.Proposal, bool) {
+func (h *agentProposals) check(w http.ResponseWriter, r *http.Request) (agentaccess.Proposal, string, bool) {
 	var none agentaccess.Proposal
 	grant, ok := agentGrantFrom(r.Context())
 	if !ok {
 		http.Error(w, "proposals are filed by an AI access", http.StatusForbidden)
-		return none, false
+		return none, "", false
 	}
 	var req proposalRequest
 	var content any
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Content) == 0 || json.Unmarshal(req.Content, &content) != nil ||
-		utf8.RuneCountInString(req.Name) > 120 || len(req.Target) > 120 {
+		utf8.RuneCountInString(req.Name) > 120 || len(req.Target) > 120 || utf8.RuneCountInString(req.Rationale) > 1000 || len(req.Replaces) > 80 {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
-		return none, false
+		return none, "", false
 	}
 	content, unknown, withheld := agentaccess.ResolvePlaceholders(h.a.Pseudonyms, grant.ID, content)
-	p := agentaccess.Proposal{Username: grant.Username, OrgID: grant.OrgID, AccessID: grant.ID, Kind: req.Kind, Name: strings.TrimSpace(req.Name), Target: req.Target}
+	p := agentaccess.Proposal{Username: grant.Username, OrgID: grant.OrgID, AccessID: grant.ID, Kind: req.Kind, Name: strings.TrimSpace(req.Name), Target: req.Target, Rationale: strings.TrimSpace(req.Rationale)}
 	issue := func(level, code, msg string) {
 		p.Issues = append(p.Issues, agentaccess.ProposalIssue{Level: level, Code: code, Message: msg})
 	}
@@ -168,22 +184,24 @@ func (h *agentProposals) check(w http.ResponseWriter, r *http.Request) (agentacc
 	case agentaccess.ProposalWorkflow:
 		if req.Target != "" && grant.Scope.Limited() && !grant.Scope.HasWorkflow(req.Target) {
 			http.Error(w, "outside the object limit", http.StatusNotFound)
-			return none, false
+			return none, "", false
 		}
 		p.Content, err = h.checkWorkflow(p.Name, content, func(i agentaccess.ProposalIssue) { p.Issues = append(p.Issues, i) })
+	case agentaccess.ProposalProcess:
+		p.Content, err = h.checkProcess(p.Name, content, func(i agentaccess.ProposalIssue) { p.Issues = append(p.Issues, i) })
 	case agentaccess.ProposalPlaylist:
 		if req.Target == "" || (grant.Scope.Limited() && !h.g.agentNodeAllowed(grant, req.Target)) {
 			http.Error(w, "target node missing or outside the object limit", http.StatusNotFound)
-			return none, false
+			return none, "", false
 		}
 		p.Content, err = h.checkPlaylist(content, issue)
 	default:
-		http.Error(w, "kind must be workflow or playlist", http.StatusBadRequest)
-		return none, false
+		http.Error(w, "kind must be workflow, playlist or process", http.StatusBadRequest)
+		return none, "", false
 	}
 	if err != nil {
 		http.Error(w, "content cannot be read", http.StatusBadRequest)
-		return none, false
+		return none, "", false
 	}
 	p.Valid = true
 	for _, i := range p.Issues {
@@ -191,7 +209,7 @@ func (h *agentProposals) check(w http.ResponseWriter, r *http.Request) (agentacc
 			p.Valid = false
 		}
 	}
-	return p, true
+	return p, req.Replaces, true
 }
 
 // checkWorkflow übernimmt nur Name und Definition (keine Rechtebindungen, keine Alarmregeln) und prüft wie der Import.
@@ -232,6 +250,32 @@ func (h *agentProposals) checkWorkflow(name string, content any, add func(agenta
 		add(agentaccess.ProposalIssue{Level: "warn", Code: "has-schedules", Path: "definition.schedules", Message: "Der Entwurf enthält Zeitpläne; sie starten und stoppen nach dem Speichern von selbst."})
 	}
 	return clean, nil
+}
+
+// checkProcess prüft Graph, Schritt-Konfigurationen und Ausdrücke (process.Lint).
+func (h *agentProposals) checkProcess(name string, content any, add func(agentaccess.ProposalIssue)) (json.RawMessage, error) {
+	raw, err := json.Marshal(content)
+	if err != nil {
+		return nil, err
+	}
+	var in struct {
+		Name        string             `json:"name"`
+		Description string             `json:"description"`
+		Definition  process.Definition `json:"definition"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, err
+	}
+	if in.Name == "" {
+		in.Name = name
+	}
+	for _, f := range process.Lint(in.Definition) {
+		add(agentaccess.ProposalIssue{Level: f.Level, Code: f.Reason, Path: "definition." + f.Path, Allowed: f.Allowed, Message: processIssueText[f.Reason]})
+	}
+	if len(in.Definition.Schedules) > 0 || len(in.Definition.Triggers) > 0 {
+		add(agentaccess.ProposalIssue{Level: "warn", Code: "has-schedules", Path: "definition", Message: "Der Entwurf enthält Zeitpläne oder Auslöser; sie starten den Prozess nach der Veröffentlichung von selbst."})
+	}
+	return json.Marshal(in)
 }
 
 // checkPlaylist baut aus der einfachen Eingabe das Dokument „omp-playlist“ und prüft es.

@@ -244,14 +244,26 @@ func tools() []tool {
 
 		// Stufe 2: Vorschläge. Sie ändern nichts; ein Mensch prüft und speichert in OMP.
 		{name: "omp_propose_workflow", desc: "Legt einen Workflow-Entwurf als Vorschlag ab. Ändert nichts: ein Mensch prüft und speichert ihn in OMP.",
-			props: map[string]any{"name": strProp("Name des Vorschlags"), "definition": map[string]any{"type": "object", "description": "Workflow-Definition (roles, connections, settings)"}}, required: []string{"name", "definition"},
+			props: map[string]any{"name": strProp("Name des Vorschlags"), "definition": map[string]any{"type": "object", "description": "Workflow-Definition (roles, connections, settings)"}, "rationale": strProp("Begründung für den Menschen (höchstens 1000 Zeichen)"), "replaces": strProp("ID eines eigenen offenen Vorschlags, den dieser ablöst")}, required: []string{"name", "definition"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
-				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals", nil, map[string]any{"kind": "workflow", "name": a.str("name"), "content": map[string]any{"name": a.str("name"), "definition": a["definition"]}})
+				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals", nil, map[string]any{"kind": "workflow", "name": a.str("name"), "rationale": a.str("rationale"), "replaces": a.str("replaces"), "content": map[string]any{"name": a.str("name"), "definition": a["definition"]}})
 			}},
 		{name: "omp_validate_workflow", desc: "Prüft einen Workflow-Entwurf, ohne etwas abzulegen. Liefert valid und alle Befunde mit Fundstelle (path), Kennung und erlaubten Werten.", readOnly: true,
 			props: map[string]any{"definition": map[string]any{"type": "object", "description": "Workflow-Definition (roles, connections, settings)"}}, required: []string{"definition"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals/validate", nil, map[string]any{"kind": "workflow", "name": "check", "content": map[string]any{"name": "check", "definition": a["definition"]}})
+			}},
+		{name: "omp_validate_process", desc: "Prüft einen Prozess-Entwurf (Schema: omp_get_schema kind process), ohne etwas abzulegen.", readOnly: true,
+			props: map[string]any{"definition": map[string]any{"type": "object", "description": "Prozess-Definition (startStepId, steps)"}}, required: []string{"definition"},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals/validate", nil, map[string]any{"kind": "process", "name": "check", "content": map[string]any{"name": "check", "definition": a["definition"]}})
+			}},
+		{name: "omp_propose_process", desc: "Legt einen Prozess-Entwurf als Vorschlag ab. Ändert nichts: ein Mensch prüft und übernimmt ihn als Entwurf; veröffentlicht und gestartet wird er nur von Hand.",
+			props: map[string]any{"name": strProp("Name des Prozesses"), "description": strProp("Kurzbeschreibung"), "rationale": strProp("Begründung für den Menschen (höchstens 1000 Zeichen)"), "replaces": strProp("ID eines eigenen offenen Vorschlags, den dieser ablöst"),
+				"definition": map[string]any{"type": "object", "description": "Prozess-Definition (startStepId, steps)"}}, required: []string{"name", "definition"},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				return c.call(ctx, http.MethodPost, "/api/v1/agent-proposals", nil, map[string]any{"kind": "process", "name": a.str("name"), "rationale": a.str("rationale"), "replaces": a.str("replaces"),
+					"content": map[string]any{"name": a.str("name"), "description": a.str("description"), "definition": a["definition"]}})
 			}},
 		{name: "omp_propose_playlist_append", desc: "Schlägt vor, Einträge an die Playlist einer Playout-Automation anzuhängen. Ändert nichts: ein Mensch übernimmt sie in OMP.",
 			props: map[string]any{"nodeId": strProp("ID des Automation-Nodes"), "name": strProp("Name des Vorschlags"), "items": map[string]any{"type": "array", "items": map[string]any{"type": "object"},

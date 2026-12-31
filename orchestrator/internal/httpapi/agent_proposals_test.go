@@ -155,3 +155,31 @@ func TestAgentProposalValidateStoresNothing(t *testing.T) {
 		t.Errorf("etwas abgelegt: %s", list.Body)
 	}
 }
+
+// Prozess-Vorschlag: Befunde mit Fundstelle, Ablösen nur eigener offener Vorschläge, KI kann nicht übernehmen.
+func TestAgentProcessProposal(t *testing.T) {
+	e := newAgentEnv(t)
+	e.limits()
+	_, token := e.access(agentaccess.CreateParams{Stage: 2})
+	_, other := e.access(agentaccess.CreateParams{Stage: 2})
+
+	body := `{"kind":"process","name":"p","content":{"name":"p","definition":{"startStepId":"a","steps":[{"id":"a","type":"zaubern"}]}}}`
+	id, valid, out := e.propose(t, token, body)
+	if valid || !strings.Contains(out, "unknown-step-type") || !strings.Contains(out, "definition.steps[0].type") {
+		t.Fatalf("Befund fehlt: %s", out)
+	}
+	good := `{"kind":"process","name":"p","rationale":"weil","replaces":"` + id + `","content":{"name":"p","definition":{"startStepId":"a","steps":[{"id":"a","type":"wait","config":{"seconds":1}}]}}}`
+	if rec := e.do(http.MethodPost, "/api/v1/agent-proposals", good, bearer(other)); rec.Code != http.StatusNotFound {
+		t.Fatalf("fremdes Ablösen → %d", rec.Code)
+	}
+	id2, valid, _ := e.propose(t, token, good)
+	if !valid {
+		t.Fatal("gültiger Prozess abgelehnt")
+	}
+	if list := e.do(http.MethodGet, "/api/v1/agent-proposals", "", bearer(token)); !strings.Contains(list.Body.String(), `"ersetzt"`) {
+		t.Errorf("nicht abgelöst: %s", list.Body)
+	}
+	if rec := e.do(http.MethodPost, "/api/v1/agent-proposals/"+id2+"/accept", `{}`, bearer(token)); rec.Code == http.StatusNoContent {
+		t.Error("KI hat übernommen")
+	}
+}

@@ -37,10 +37,11 @@ export interface AgentAction {
 }
 
 export interface AgentProposal {
+  rationale?: string;
   id: string;
   username: string;
   accessId: string;
-  kind: "workflow" | "playlist";
+  kind: "workflow" | "playlist" | "process";
   name: string;
   target?: string;
   content?: unknown;
@@ -117,6 +118,18 @@ export function playlistRows(content: unknown): string[] {
     const secs = Math.round((meta.duration_ms ?? 0) / 1000);
     const extra = meta.media?.kind === "hold" ? "hold" : meta.asset?.assetId ?? meta.media?.kind ?? "";
     return visibleText(`${i + 1}. ${meta.label ?? "?"} — ${clock(secs)} (${extra})`);
+  });
+}
+
+/** Schritte eines Prozess-Vorschlags; bei Aufrufen nach außen mit Ziel bzw. Befehl, damit man sie vor der Übernahme sieht. */
+export function processRows(definition: unknown): string[] {
+  const steps = (definition as { steps?: unknown[] } | null)?.steps;
+  if (!Array.isArray(steps)) return [];
+  return steps.map((raw, i) => {
+    const s = raw as { id?: string; type?: string; config?: { url?: string; method?: string; command?: string; args?: unknown[]; srcRoot?: string; dstRoot?: string; mode?: string } };
+    const c = s.config ?? {};
+    const target = c.url ? `${c.method ?? "GET"} ${c.url}` : c.command ? [c.command, ...(c.args ?? []).map(String)].join(" ") : c.srcRoot ? `${c.mode ?? ""} ${c.srcRoot} → ${c.dstRoot ?? ""}` : "";
+    return visibleText(`${i + 1}. ${s.id ?? "?"} (${s.type ?? "?"})${target ? ` — ${target}` : ""}`);
   });
 }
 

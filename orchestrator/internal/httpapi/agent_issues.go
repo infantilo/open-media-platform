@@ -5,6 +5,15 @@ import "github.com/infantilo/openmediaplatform/orchestrator/internal/agentaccess
 // Befunde für einen KI-Zugang. Die Texte stehen fest: Meldungen der Prüfung können Namen aus der Anlage oder aus dem Entwurf
 // tragen und damit eingeschleuste Anweisungen. Die KI bekommt Kennung, Fundstelle, festen Text und erlaubte Werte.
 var agentIssueTexts = map[string]string{
+	"invalid-graph":           "The step graph is invalid (start step, unknown or unreachable steps, duplicate ids).",
+	"unknown-step-type":       "Unknown step type. Use one of the allowed values.",
+	"config-not-object":       "The step config must be a JSON object.",
+	"missing-field":           "A required config field is missing.",
+	"wrong-type":              "This config field has the wrong type.",
+	"not-allowed":             "This value is not allowed here.",
+	"unknown-config-field":    "Unknown config field; it is ignored.",
+	"invalid-expression":      "This expression cannot be compiled.",
+	"external-effect":         "This step calls external targets or programs; a person must check it.",
 	"unknown-node-type":       "This node type is not in the catalog. Use one of the allowed values.",
 	"role-required":           "The definition needs at least one role.",
 	"role-fields":             "Every role needs a name and a nodeType.",
@@ -39,6 +48,19 @@ var agentIssueTexts = map[string]string{
 	"unknown-asset":           "This asset does not exist.",
 	"no-asset":                "An entry needs an assetId, or kind \"hold\".",
 	"invalid-playlist":        "The playlist is invalid (number of entries, durations or marks).",
+}
+
+// processIssueText: Anzeigetexte der Prozessbefunde für Menschen.
+var processIssueText = map[string]string{
+	"invalid-graph":        "Der Schrittgraph ist ungültig (Startschritt, unbekannte oder unerreichbare Schritte, doppelte IDs).",
+	"unknown-step-type":    "Unbekannter Schritttyp.",
+	"config-not-object":    "Die Schritt-Konfiguration ist kein Objekt.",
+	"missing-field":        "Ein Pflichtfeld fehlt.",
+	"wrong-type":           "Ein Feld hat den falschen Typ.",
+	"not-allowed":          "Ein Wert ist hier nicht erlaubt.",
+	"unknown-config-field": "Unbekanntes Feld; es wird ignoriert.",
+	"invalid-expression":   "Ein Ausdruck lässt sich nicht übersetzen.",
+	"external-effect":      "Dieser Schritt ruft fremde Ziele oder Programme auf: vor der Übernahme prüfen.",
 }
 
 func agentIssueViews(issues []agentaccess.ProposalIssue) []map[string]any {
