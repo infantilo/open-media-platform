@@ -98,6 +98,7 @@ try:
         api("POST", f"/api/v1/nodes/{m}/methods/addChannel", {"label": "Test"})
         time.sleep(2)
         api("POST", f"/api/v1/nodes/{m}/methods/channel.ch1.setSource", {"senderId": sa["id"]})
+        api("POST", f"/api/v1/nodes/{m}/methods/channel.ch1.setGain", {"db": 0})
     time.sleep(5)
     if "video" in nodes:
         n = node("TL Bildmischer")

@@ -126,6 +126,7 @@ for pl in ("Player A", "Player B"):
         mm("addChannel", {"label": f"{labels[gid]} {pl[-1]}"})
         cid = next(c["id"] for c in mixstate()["channels"] if c["id"] not in before)
         mm(f"channel.{cid}.setSource", {"senderId": snd["id"]})
+        mm(f"channel.{cid}.setGain", {"db": 0})
         mm(f"channel.{cid}.setMainRoute", {"routed": False})
         mm(f"channel.{cid}.setSend", {"auxId": buses[gid], "enabled": True, "levelDb": 0, "post": True})
         mm(f"channel.{cid}.setFollow", {"targetNodeId": pn["id"], "mode": "cut"})

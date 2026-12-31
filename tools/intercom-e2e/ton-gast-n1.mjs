@@ -2,7 +2,7 @@
 // `omp-audio-mixer` (Kanal ch1/ch2 ← Mikrofon-Sender per setSource), je Gast ein N-1-Bus (Aux a1 schließt ch1 aus, a2 ch2),
 // dessen MXL-Ausgang per IS-05 auf den Rückweg-Eingang des Gasts geht.
 // Erwartung: Gast 1 spricht → Gast 2 hört den Ton (Pegel > 0,05), Gast 1 hört sich selbst NICHT (≈ 0); umgekehrt ebenso.
-//   Vorbereitung (einmal): Mixer mit zwei Kanälen (addChannel ×2) und zwei Aux-Bussen (addAux ×2, setN1 exclude ch1/ch2).
+//   Vorbereitung (einmal): Mixer mit zwei Kanälen (addChannel ×2, je setGain 0 dB — neue Kanäle sind zu) und zwei Aux-Bussen (addAux ×2, setN1 exclude ch1/ch2).
 //   OMP_NODE_API_TOKEN=<Token> node ton-gast-n1.mjs <gateway-url> <bearer-token> <mixer-node-uuid> [cdp-port]
 import fs from 'node:fs';
 import { openTab, sleep } from './cdp.mjs';

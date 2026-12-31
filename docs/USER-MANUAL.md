@@ -2720,7 +2720,11 @@ its playlist interface additionally appears as a tile of its own.
   Automatic Multiviewer shows its picture by itself. The audio mixer adds a
   **muted** channel for every new source that has picture and sound (switch
   **Auto channels** in the header). A removed channel does not come back.
-  Audio-only sources are still added with **+ Channel**. The video mixer shows
+  Audio-only sources are still added with **+ Channel**. Every newly added channel
+  has its **fader closed** (−∞) and is heard only once you raise it. Exceptions: the
+  audio sources a workflow template opens on purpose (e.g. the segue player at the
+  presenter position) and channels created by the playout automation, where the
+  tally alone switches the sound. The video mixer shows
   the video sources of its own workflow without pinning (**Workflow sources
   automatically**; switched off, only the pinned ones show).
 

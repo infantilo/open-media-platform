@@ -2907,7 +2907,11 @@ gestarteter Dienst gehört zu diesem Workflow; der Automatic Multiviewer
 zeigt seine Bilder von selbst. Der Audiomischer legt für jede neue Quelle
 mit Bild und Ton einen **stummgeschalteten** Kanal an (Schalter
 „Auto-Kanäle“ in der Kopfzeile). Ein entfernter Kanal kommt nicht wieder.
-Reine Tonquellen legt man weiter mit „+ Kanal“ an. Der Bildmischer zeigt die
+Reine Tonquellen legt man weiter mit „+ Kanal“ an.
+Jeder neu angelegte Kanal hat den **Fader geschlossen** (−∞) und ist erst zu hören,
+wenn man ihn aufzieht. Ausnahmen: die offen vorgesehenen Ton-Quellen einer
+Workflow-Vorlage (z. B. der Segue-Player am Moderationsplatz) und die Kanäle, die die
+Playout-Automation anlegt — dort schaltet allein das Tally. Der Bildmischer zeigt die
 Videoquellen des eigenen Workflows ohne Anheften („Workflow-Quellen
 automatisch“; abgeschaltet gilt wieder nur die angeheftete Auswahl).
 

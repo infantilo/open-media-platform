@@ -2179,12 +2179,13 @@ impl AudioMixerStore {
                 let id = format!("ch{seq}");
                 let label = label.unwrap_or_else(|| format!("Kanal {seq}"));
                 let freq = channel_freq(seq);
-                self.channels
-                    .lock()
-                    .expect("lock poisoned")
-                    .push(ChannelState::new(id.clone(), label, freq));
+                // Ein neuer Kanal kommt mit geschlossenem Fader: nichts geht ohne Bediener auf Sendung.
+                let mut ch = ChannelState::new(id.clone(), label, freq);
+                ch.gain_db = dsp::FADER_CLOSED_DB;
+                self.channels.lock().expect("lock poisoned").push(ch);
                 self.pipeline
-                    .add_channel(id, pipeline::ChannelSource::Internal { freq });
+                    .add_channel(id.clone(), pipeline::ChannelSource::Internal { freq });
+                self.pipeline.set_gain(id, dsp::FADER_CLOSED_DB);
                 Ok(())
             }
             "setDeskPages" => {
@@ -4323,8 +4324,14 @@ impl AudioMixerStore {
             let freq = channel_freq(seq);
             let mut ch = ChannelState::new(id.clone(), label, freq);
             ch.mute = muted;
+            // Stumm angelegte Kanäle haben auch den Fader zu; die ausdrücklich offenen (`audio_labels`) bleiben auf 0 dB.
+            if muted {
+                ch.gain_db = dsp::FADER_CLOSED_DB;
+            }
+            let gain_db = ch.gain_db;
             ch.source = sender_id;
             self.pipeline.add_channel(id.clone(), pipeline::ChannelSource::Internal { freq });
+            self.pipeline.set_gain(id.clone(), gain_db);
             self.pipeline.set_mute(id.clone(), muted);
             self.pipeline.set_channel_source(id, pipeline::ChannelSource::External { flow_id });
             channels.push(ch);

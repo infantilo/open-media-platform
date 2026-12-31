@@ -949,6 +949,9 @@ impl ProcStage {
     }
 }
 
+/// Fader am unteren Anschlag: die Stellung neu angelegter Kanäle.
+pub const FADER_CLOSED_DB: f64 = -60.0;
+
 /// Zwischen Control-Pfad, Engine-Thread und Audio-Thread geteilter
 /// Kanalzustand. Audio-Thread liest nur (Parameter hinter kurzem Lock mit
 /// Versionszähler, Gains als Atomics) und schreibt die Meter.
@@ -1300,6 +1303,10 @@ impl ChannelShared {
             return 0.0;
         }
         let mut db = self.fader_db.get() as f64;
+        // Unterer Anschlag („−∞“ in der Oberfläche): wirklich still, nicht nur −60 dB leiser.
+        if db <= FADER_CLOSED_DB {
+            return 0.0;
+        }
         if self.engine_alive() {
             db +=
                 self.group_db.get() as f64 + self.auto_db.get() as f64 + self.duck_db.get() as f64;
@@ -2036,6 +2043,11 @@ mod tests {
         assert_eq!(sh.total_gain(), 0.0);
         sh.group_muted.store(false, Ordering::Relaxed);
         sh.muted.store(true, Ordering::Relaxed);
+        assert_eq!(sh.total_gain(), 0.0);
+        // Geschlossener Fader (neuer Kanal): still, auch wenn AutoMix/Gruppe anheben würden.
+        sh.muted.store(false, Ordering::Relaxed);
+        sh.fader_db.set(FADER_CLOSED_DB as f32);
+        sh.group_db.set(12.0);
         assert_eq!(sh.total_gain(), 0.0);
     }
 

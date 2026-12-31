@@ -167,6 +167,7 @@ def wire_audio():
         sender = audio.get(f"{name} Audio")
         if sender and name in have:
             method(mixer["id"], f"channel.{have[name]['id']}.setSource", {"senderId": sender})
+            method(mixer["id"], f"channel.{have[name]['id']}.setGain", {"db": 0})
     print("  Tonmischer: Kanäle für Player A/B verbunden")
 
 

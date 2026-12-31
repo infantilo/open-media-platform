@@ -6096,6 +6096,9 @@ fn setup_mixers(store: &AutomationStore) -> Result<String, String> {
     }
 }
 
+/// So lange muss die Kanalliste des Tonmischers gleich bleiben, bevor Kanäle angelegt werden.
+const MIXER_SETTLE: Duration = Duration::from_secs(3);
+
 fn setup_audio_mixer(store: &AutomationStore) -> Result<String, String> {
     let (mixer, a, b, la, lb) = {
         let s = store.state.lock().expect("lock poisoned");
@@ -6171,13 +6174,24 @@ fn setup_audio_mixer(store: &AutomationStore) -> Result<String, String> {
         client.invoke(&format!("channel.{id}.setFollow"), serde_json::json!({"targetNodeId": w.follow_node_id, "mode": "cut"})).map_err(|e| e.to_string())?;
         repaired += 1;
     }
+    // Nach dem Start stellt der Orchestrator den Mischer wieder her, während hier schon gelesen wird. Ein halb gefüllter
+    // Mischer sähe aus, als fehlten Kanäle — angelegt wird nur, wenn sich die Liste eine Weile nicht geändert hat.
+    if !wanted.is_empty() {
+        std::thread::sleep(MIXER_SETTLE);
+        if read_channels()? != found {
+            return Err("der Mischer wird noch eingerichtet, neuer Versuch folgt".to_string());
+        }
+    }
     let mut done = 0;
     for w in &wanted {
+        let before: Vec<String> = read_channels()?.into_iter().map(|(id, _)| id).collect();
         client.invoke("addChannel", serde_json::json!({"label": w.label})).map_err(|e| e.to_string())?;
-        // Die Kanal-ID vergibt der Mischer; über den (eindeutigen) Namen wiederfinden.
-        let id = read_channels()?.into_iter().find(|(_, e)| e.label == w.label).map(|(id, _)| id).ok_or_else(|| format!("Kanal „{}\u{201c} nach dem Anlegen nicht gefunden", w.label))?;
+        // Die Kanal-ID vergibt der Mischer; der neue Kanal ist der, den es vorher nicht gab (nicht irgendeiner gleichen Namens).
+        let id = read_channels()?.into_iter().find(|(id, e)| e.label == w.label && !before.contains(id)).map(|(id, _)| id).ok_or_else(|| format!("Kanal „{}\u{201c} nach dem Anlegen nicht gefunden", w.label))?;
         client.invoke(&format!("channel.{id}.setSource"), serde_json::json!({"senderId": w.sender_id})).map_err(|e| e.to_string())?;
         client.invoke(&format!("channel.{id}.setFollow"), serde_json::json!({"targetNodeId": w.follow_node_id, "mode": "cut"})).map_err(|e| e.to_string())?;
+        // Der Mischer legt neue Kanäle mit geschlossenem Fader an; im Playout steuert allein das Tally den Ton.
+        client.invoke(&format!("channel.{id}.setGain"), serde_json::json!({"db": 0.0})).map_err(|e| e.to_string())?;
         // Nebenprogramme gehören nicht auf die Summe. Fremde Mischer ohne diese Methode bleiben, wie sie sind.
         if !w.on_main
             && let Err(e) = client.invoke(&format!("channel.{id}.setMainRoute"), serde_json::json!({"routed": false}))
