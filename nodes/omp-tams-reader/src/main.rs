@@ -35,6 +35,8 @@ struct ReaderStore {
     audio_flow_id: String,
     client: Arc<Client>,
     export: Arc<Mutex<ExportState>>,
+    /// Zuletzt abgefragte Liste der Aufnahmen (`tams.refreshRecordings` → `tams.recordings`).
+    recordings: Arc<Mutex<Value>>,
     export_dir: std::path::PathBuf,
     ffmpeg: String,
     /// Nur im Replay-Betrieb (`OMP_TAMS_MODE=replay`).
@@ -226,11 +228,13 @@ impl ParamStore for ReaderStore {
             text("tams.lastError"),
             text("tams.exportStatus"),
             text("tams.lastExport"),
+            text("tams.recordings"),
         ];
         let methods = vec![
             method("tams.play", &[("videoFlow", ParamType::String), ("audioFlow", ParamType::String), ("start", ParamType::String), ("end", ParamType::String), ("agoSeconds", ParamType::Number), ("durationSeconds", ParamType::Number), ("startAt", ParamType::String)]),
             method("tams.follow", &[("videoFlow", ParamType::String), ("audioFlow", ParamType::String), ("delayMs", ParamType::Number)]),
             method("tams.export", &[("videoFlow", ParamType::String), ("audioFlow", ParamType::String), ("start", ParamType::String), ("end", ParamType::String), ("name", ParamType::String), ("exact", ParamType::Boolean)]),
+            method("tams.refreshRecordings", &[]),
             method("tams.stop", &[]),
         ];
         let (mut parameters, mut methods) = (parameters, methods);
@@ -271,6 +275,7 @@ impl ParamStore for ReaderStore {
             "tams.lateDropped" => n(&s.late_dropped),
             "tams.errors" => n(&s.errors),
             "tams.exportStatus" => Some(serde_json::json!(self.export.lock().expect("lock poisoned").status.clone())),
+            "tams.recordings" => Some(self.recordings.lock().expect("lock poisoned").clone()),
             "tams.lastExport" => Some(serde_json::json!(self.export.lock().expect("lock poisoned").result.clone())),
             "tams.lastError" => Some(serde_json::json!(self.config_problem.clone().unwrap_or_else(|| s.last_error.lock().expect("lock poisoned").clone()))),
             _ => None,
@@ -334,6 +339,13 @@ impl ParamStore for ReaderStore {
                     return Err(InvokeError::Message("delayMs muss zwischen 1000 und 86400000 liegen (mindestens eine Segmentlänge plus Aufnahmeverzug)".into()));
                 }
                 self.handle.start(Request::Follow { video, audio, delay_ns: (delay_ms * 1e6) as i128 }).map_err(InvokeError::Message)
+            }
+            "tams.refreshRecordings" => {
+                need_store()?;
+                // Vor der Antwort fertig: der Aufrufer liest `tams.recordings` direkt danach.
+                let list = omp_tams_reader::recordings::list(&self.client).map_err(InvokeError::Message)?;
+                *self.recordings.lock().expect("lock poisoned") = list;
+                Ok(())
             }
             "tams.export" => {
                 need_store()?;
@@ -453,7 +465,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let replay = replay_mode.then(Replay::default);
     let store_client = client.clone();
-    let store: Arc<dyn ParamStore> = Arc::new(ReaderStore { client, export: Arc::new(Mutex::new(ExportState { status: "idle".into(), result: String::new() })), export_dir: env_or("OMP_TAMS_EXPORT_DIR", "data/tams-export").into(), ffmpeg: env_or("OMP_FFMPEG", "ffmpeg"), replay: replay.clone(), handle: handle.clone(), config_problem, service_display, flow_id: flow_id.clone(), audio_flow_id: audio_flow_id.clone() });
+    let store: Arc<dyn ParamStore> = Arc::new(ReaderStore { client, recordings: Arc::new(Mutex::new(Value::Array(Vec::new()))), export: Arc::new(Mutex::new(ExportState { status: "idle".into(), result: String::new() })), export_dir: env_or("OMP_TAMS_EXPORT_DIR", "data/tams-export").into(), ffmpeg: env_or("OMP_FFMPEG", "ffmpeg"), replay: replay.clone(), handle: handle.clone(), config_problem, service_display, flow_id: flow_id.clone(), audio_flow_id: audio_flow_id.clone() });
     if let Some(r) = &replay {
         let (flows, client) = (r.flows.clone(), store_client.clone());
         std::thread::spawn(move || {

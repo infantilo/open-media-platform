@@ -4175,6 +4175,10 @@ A **TAMS store** (time-addressable media store, API 8.2) stores recordings by **
 
 Details and limits: `docs/contracts/CONTRACT-TAMS.md`.
 
+### Taking an excerpt into the media library
+
+In the **Assets** tab, **From media store …** opens the list of recordings of a TAMS reader (picture and sound of one recording share a line). Search and choose a recording, enter **From** and **To** as offsets from the start of the recording (seconds, mm:ss or hh:mm:ss), give a title and keywords, **Add as asset**. Nothing is copied: the asset refers to the store. It can be found by search (title, keywords), played in the reader and chosen in the playlist. Once the retention time in the store has passed, the reference points to nothing.
+
 ### A recording as a playlist event
 
 A recording in the store can be played out directly from the playlist, without exporting it to a file: choose the type **Media store (TAMS)** in the event editor.

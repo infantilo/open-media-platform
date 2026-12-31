@@ -4362,6 +4362,10 @@ Ein **TAMS-Speicher** (Time-addressable Media Store, API 8.2) legt Aufnahmen nac
 
 Einzelheiten und Grenzen: `docs/contracts/CONTRACT-TAMS.md`.
 
+### Ausschnitt in die Media-Library übernehmen
+
+Im Tab **Assets** öffnet **Aus Medienspeicher …** die Liste der Aufnahmen eines TAMS-Lesers (Bild und Ton derselben Aufnahme stehen in einer Zeile). Aufnahme suchen und wählen, **Von** und **Bis** als Versatz ab Aufnahmebeginn eingeben (Sekunden, mm:ss oder hh:mm:ss), Titel und Schlagworte vergeben, **Als Asset übernehmen**. Kopiert wird nichts: das Asset verweist auf den Speicher. Es ist über die Suche (Titel, Schlagworte) zu finden, im Leser abspielbar und in der Playlist wählbar. Läuft die Aufbewahrungsfrist im Speicher ab, zeigt der Verweis ins Leere.
+
 ### Aufnahme als Playlist-Eintrag
 
 Eine Aufnahme aus dem Speicher lässt sich direkt in der Playlist senden, ohne sie als Datei zu exportieren: im Event-Editor den Typ **Medienspeicher (TAMS)** wählen.

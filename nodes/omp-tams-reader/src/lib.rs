@@ -14,4 +14,5 @@ pub mod hold;
 pub mod lane;
 pub mod plan;
 pub mod replay;
+pub mod recordings;
 pub mod runtime;

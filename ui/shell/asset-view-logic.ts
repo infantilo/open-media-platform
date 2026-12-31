@@ -414,3 +414,64 @@ export function localWritableRoot(roots: FileRoot[]): FileRoot | undefined {
 export function absInRoot(root: FileRoot, rel: string): string {
   return root.path.replace(/\/+$/, "") + "/" + rel.replace(/^\/+/, "");
 }
+
+// ---- Aufnahmen im Speicher → Ausschnitt als Asset ---------------------------------------------------------------------------
+
+/** Ein Eintrag von `tams.recordings` eines TAMS-Lesers. */
+export interface TamsRecording {
+  id: string;
+  format: "video" | "audio";
+  label: string;
+  start: string;
+  end: string;
+}
+
+/** Bild und Ton derselben Aufnahme (gleiche Bezeichnung, überlappende Zeit). */
+export interface TamsTake {
+  label: string;
+  video?: TamsRecording;
+  audio?: TamsRecording;
+  startNs: bigint;
+  endNs: bigint;
+}
+
+export function tamsNs(t: string): bigint | null {
+  const m = /^(\d+):(\d{1,9})$/.exec(t);
+  return m ? BigInt(m[1]) * 1_000_000_000n + BigInt(m[2]) : null;
+}
+
+export const tamsTime = (ns: bigint): string => `${ns / 1_000_000_000n}:${ns % 1_000_000_000n}`;
+
+export function groupTamsRecordings(list: TamsRecording[]): TamsTake[] {
+  const takes: TamsTake[] = [];
+  // Erst die Bilder, damit jeder Ton seinen Partner findet.
+  for (const r of [...list].sort((a, b) => Number(a.format === "audio") - Number(b.format === "audio"))) {
+    const s = tamsNs(r.start);
+    const e = tamsNs(r.end);
+    if (s === null || e === null || e <= s) continue;
+    const mate = r.format === "audio" ? takes.find((t) => t.video && !t.audio && t.label === r.label && s < t.endNs && e > t.startNs) : undefined;
+    if (mate) mate.audio = r;
+    else takes.push({ label: r.label, [r.format]: r, startNs: s, endNs: e });
+  }
+  return takes.sort((a, b) => (a.endNs < b.endNs ? 1 : a.endNs > b.endNs ? -1 : 0));
+}
+
+/** Versatz ab Aufnahmebeginn: `Sekunden`, `mm:ss` oder `hh:mm:ss`, jeweils mit Nachkommastellen; `null` bei Unsinn. */
+export function parseOffsetNs(text: string): bigint | null {
+  const parts = text.trim().replace(",", ".").split(":");
+  if (parts.length > 3 || parts.some((p, i) => !(i === parts.length - 1 ? /^\d+(\.\d+)?$/ : /^\d+$/).test(p))) return null;
+  const seconds = parts.reduce((sum, p) => sum * 60 + Number(p), 0);
+  return BigInt(Math.round(seconds * 1000)) * 1_000_000n;
+}
+
+/** TAMS-Verweise eines Ausschnitts (Versatz ab Aufnahmebeginn); `null`, wenn er nicht in der Aufnahme liegt. */
+export function tamsExcerpt(take: TamsTake, fromNs: bigint, toNs: bigint): { type: "tams-video" | "tams-audio"; uri: string }[] | null {
+  const start = take.startNs + fromNs;
+  const end = take.startNs + toNs;
+  if (fromNs < 0n || end <= start || end > take.endNs) return null;
+  const uri = (id: string) => `tams://${id}?timerange=[${tamsTime(start)}_${tamsTime(end)})`;
+  const out: { type: "tams-video" | "tams-audio"; uri: string }[] = [];
+  if (take.video) out.push({ type: "tams-video", uri: uri(take.video.id) });
+  if (take.audio) out.push({ type: "tams-audio", uri: uri(take.audio.id) });
+  return out;
+}

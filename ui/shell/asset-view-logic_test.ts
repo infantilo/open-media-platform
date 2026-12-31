@@ -194,3 +194,20 @@ Deno.test("Export auf anderem Host: Dateiort zum Pfad finden, lokales Ziel wähl
   assertEquals(localWritableRoot([roots[3]]), undefined);
   assertEquals(absInRoot(roots[2], "x/y.mp4"), "/srv/tams-export/x/y.mp4");
 });
+
+Deno.test("Aufnahmen: Bild und Ton zusammenfassen, Ausschnitt bilden", async () => {
+  const { groupTamsRecordings, parseOffsetNs, tamsExcerpt, tamsPlayArgs } = await import("./asset-view-logic.ts");
+  const v = "11111111-1111-1111-1111-111111111111";
+  const a = "22222222-2222-2222-2222-222222222222";
+  const takes = groupTamsRecordings([
+    { id: a, format: "audio", label: "Studio", start: "100:5", end: "160:0" },
+    { id: v, format: "video", label: "Studio", start: "100:0", end: "160:0" },
+    { id: v, format: "video", label: "leer", start: "5:0", end: "5:0" },
+  ]);
+  if (takes.length !== 1 || takes[0].audio?.id !== a) throw new Error("nicht zusammengefasst");
+  if (parseOffsetNs("1:30,5") !== 90_500_000_000n || parseOffsetNs("x") !== null || parseOffsetNs("1.5:00") !== null) throw new Error("Versatz");
+  if (tamsExcerpt(takes[0], 0n, 61_000_000_000n) !== null) throw new Error("außerhalb angenommen");
+  const reps = tamsExcerpt(takes[0], 10_000_000_000n, 25_000_000_000n)!;
+  const play = tamsPlayArgs(reps.map((r, i) => ({ id: `${i}`, assetVersionId: "x", type: r.type, storage: { provider: "tams", uri: r.uri } })) as unknown as Parameters<typeof tamsPlayArgs>[0]);
+  if (play?.start !== "110:0" || play.end !== "125:0" || play.audioFlow !== a) throw new Error(JSON.stringify(play));
+});

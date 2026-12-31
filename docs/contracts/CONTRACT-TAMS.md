@@ -32,6 +32,7 @@ AppNote addiert (2^33−1)/90000 s, das wäre um 11 µs falsch).
 | Methode | Argumente | Wirkung |
 |---|---|---|
 | `tams.play` | `videoFlow`, `audioFlow` (UUID, mindestens einer), `start` (+ `end`) als Zeitstempel **oder** `agoSeconds` (+ `durationSeconds`); optional `startAt` (`Sekunden:Nanosekunden`, TAI: Zeitpunkt am Ausgang für `start`, ersetzt den Vorlauf) | Zeitbereich abspielen; Anfang erscheint nach dem Vorlauf (`OMP_TAMS_LEAD_MS`, Standard 2000) am Ausgang. Ohne `end`/`durationSeconds` bei `agoSeconds`: bis „jetzt“; bei `start` ohne `end`: läuft in die Gegenwart weiter |
+| `tams.refreshRecordings` | – | Liest die Flows des Speichers in den Parameter `tams.recordings`: je Video-/Ton-Flow `id`, `format`, `label`, `start`, `end`; neueste zuerst, höchstens 200. Grundlage für „Aus Medienspeicher …“ in der Asset-Verwaltung |
 | `tams.follow` | `videoFlow`, `audioFlow`, `delayMs` (1000…86400000) | Aufnahme zeitverschoben wiedergeben: Ausgabe liegt genau `delayMs` hinter der Aufnahme. Muss mindestens Segmentlänge plus Aufnahmeverzug betragen |
 | `tams.stop` | — | Wiedergabe beenden |
 

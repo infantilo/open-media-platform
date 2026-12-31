@@ -3654,7 +3654,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
               for (const k of ["tamsVideo", "tamsAudio", "tamsStart", "tamsEnd"]) inputs[k].value = d[k];
               note.textContent = T("tams.hint");
             };
-            ac.addEventListener("focusout", () => setTimeout(fill, 200));
+            ac.querySelector("input").addEventListener("combo-change", fill);
             f.append(...field(T("tams.asset"), ac));
             loadAssetCatalog().then(() => ac.querySelector("input").dispatchEvent(new Event("combo-refresh")));
             const nodes = () => availableNodes.map((n) => [n, n]);

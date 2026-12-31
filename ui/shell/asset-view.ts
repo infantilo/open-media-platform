@@ -30,7 +30,12 @@ import {
   absInRoot,
   type FileRoot,
   findRootForPath,
+  groupTamsRecordings,
   hasTamsPlay,
+  parseOffsetNs,
+  tamsExcerpt,
+  type TamsRecording,
+  type TamsTake,
   localWritableRoot,
   METADATA_CATEGORIES,
   type MetadataRows,
@@ -203,6 +208,7 @@ class AssetView extends HTMLElement {
   #assetsModeBtn!: HTMLButtonElement;
   #collectionsModeBtn!: HTMLButtonElement;
   #newBtn!: HTMLButtonElement;
+  #tamsBtn!: HTMLButtonElement;
   #modal: HTMLElement | null = null;
   #pollHandle: number | undefined;
   #built = false;
@@ -891,8 +897,13 @@ class AssetView extends HTMLElement {
       if (this.#viewMode === "assets") this.#openCreateModal();
       else this.#openCollectionModal(null);
     });
+    this.#tamsBtn = document.createElement("button");
+    this.#tamsBtn.textContent = tt("tams.browse");
+    this.#tamsBtn.setAttribute("data-role", "asset-tams-browse");
+    this.#tamsBtn.addEventListener("click", () => void this.#openTamsBrowseModal());
     heading.append(this.#countEl, this.#newBtn);
     left.appendChild(heading);
+    left.appendChild(this.#tamsBtn);
     this.#filterBarEl = this.#buildFilterBar();
     left.appendChild(this.#filterBarEl);
 
@@ -941,6 +952,7 @@ class AssetView extends HTMLElement {
     this.#collectionsModeBtn.style.cssText = base + (this.#viewMode === "collections" ? active : inactive);
     this.#filterBarEl.style.display = this.#viewMode === "assets" ? "" : "none";
     this.#newBtn.textContent = this.#viewMode === "assets" ? tt("asset.8df699") : tt("asset.e603cf");
+    this.#tamsBtn.style.display = this.#viewMode === "assets" ? "" : "none";
   }
 
   #setViewMode(mode: "assets" | "collections") {
@@ -1687,6 +1699,125 @@ class AssetView extends HTMLElement {
     if (!rep.ok) {
       await this.#reportError(tt("asset.d6bd6d"), rep);
       return false;
+    }
+    await apiFetch(`/api/v1/asset-versions/${version.id}/publish`, { method: "POST" });
+    showToast(tt("asset.f4379f", { p0: asset.title }), { variant: "info" });
+    await this.#refresh();
+    await this.#select(asset.id);
+    return true;
+  }
+
+  async #openTamsBrowseModal() {
+    const readers = await this.#tamsReaders();
+    this.#openModal(tt("tams.browseTitle"), (modal, close) => {
+      if (readers.length === 0) {
+        const none = document.createElement("div");
+        none.textContent = tt("tams.noReader");
+        modal.append(none);
+        return;
+      }
+      const reader = document.createElement("select");
+      for (const r of readers) reader.add(new Option(r.label, r.id));
+      const search = this.#input("search", { placeholder: tt("tams.search") });
+      const list = document.createElement("select");
+      list.size = 8;
+      list.style.cssText = "width:100%;";
+      list.setAttribute("data-role", "tams-recordings");
+      const from = this.#input("from", { value: "0" });
+      const to = this.#input("to");
+      const title = this.#input("title", { placeholder: tt("tams.assetTitle") });
+      const keywords = this.#input("keywords");
+      let takes: TamsTake[] = [];
+      let shown: TamsTake[] = [];
+      const length = (t: TamsTake) => Number((t.endNs - t.startNs) / 1_000_000n) / 1000;
+      // TAI liegt 37 s vor UTC.
+      const clock = (t: TamsTake) => new Date(Number(t.startNs / 1_000_000n) - 37_000).toLocaleString();
+      const draw = () => {
+        const q = search.value.trim().toLowerCase();
+        shown = takes.filter((t) => `${t.label} ${clock(t)}`.toLowerCase().includes(q));
+        list.replaceChildren(...shown.map((t, i) => {
+          const kind = t.video && t.audio ? "tams.videoAudio" : t.video ? "tams.videoOnly" : "tams.audioOnly";
+          return new Option(`${clock(t)} · ${t.label || (t.video ?? t.audio)!.id.slice(0, 8)} · ${tt("tams.len", { p0: `${length(t).toFixed(1)} s` })} · ${tt(kind)}`, String(i));
+        }));
+        if (shown.length === 0) list.add(new Option(tt("tams.empty"), ""));
+      };
+      const load = async () => {
+        const id = reader.value;
+        const res = await apiFetch(`/api/v1/nodes/${id}/methods/tams.refreshRecordings`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        if (!res.ok) {
+          await this.#reportError(tt("tams.browseTitle"), res);
+          return;
+        }
+        const value = await apiFetch(`/api/v1/nodes/${id}/params/tams.recordings`);
+        takes = value.ok ? groupTamsRecordings(((await value.json()) as { value: TamsRecording[] }).value ?? []) : [];
+        draw();
+      };
+      reader.addEventListener("change", () => void load());
+      search.addEventListener("input", draw);
+      list.addEventListener("change", () => {
+        const t = shown[Number(list.value)];
+        if (!t || !list.value) return;
+        from.value = "0";
+        to.value = length(t).toFixed(3);
+        if (!title.value.trim()) title.value = t.label;
+      });
+      const hint = document.createElement("div");
+      hint.style.cssText = "color:var(--omp-text-dim);font-size:var(--omp-font-size-xs);margin-top:2px;";
+      hint.textContent = tt("tams.offsetHint");
+      modal.append(
+        this.#field(tt("tams.reader"), reader),
+        this.#field(tt("tams.search"), search),
+        list,
+        this.#field(tt("tams.from"), from),
+        this.#field(tt("tams.to"), to),
+        hint,
+        this.#field(tt("tams.assetTitle"), title),
+        this.#field(tt("tams.keywords"), keywords),
+      );
+      this.#actions(modal, close, tt("tams.take"), (btn) => {
+        const t = list.value ? shown[Number(list.value)] : undefined;
+        if (!t || !title.value.trim()) {
+          showToast(tt("tams.pickRecording"), { variant: "error" });
+          return;
+        }
+        const a = parseOffsetNs(from.value);
+        const b = parseOffsetNs(to.value);
+        const reps = a === null || b === null ? null : tamsExcerpt(t, a, b);
+        if (!reps) {
+          showToast(tt("tams.badRange"), { variant: "error" });
+          return;
+        }
+        void this.#guard(btn, () => this.#createTamsAsset(title.value.trim(), keywords.value.trim(), t.video ? "video" : "audio", reps), close);
+      });
+      void load();
+    }, "640px");
+  }
+
+  /** Ausschnitt als Asset: eine Version mit TAMS-Verweisen, keine Datei. */
+  async #createTamsAsset(title: string, keywords: string, type: string, reps: { type: string; uri: string }[]): Promise<boolean> {
+    const send = (url: string, method: string, body: unknown) => apiFetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const created = await send("/api/v1/assets", "POST", { type, title, description: "" });
+    if (!created.ok) {
+      await this.#reportError(tt("asset.6212ff"), created);
+      return false;
+    }
+    const asset = (await created.json()) as Asset;
+    if (keywords) {
+      const meta = await send(`/api/v1/assets/${asset.id}/metadata`, "PUT", { expectedRowVersion: asset.rowVersion, metadata: { descriptive: { subject: keywords } } });
+      if (!meta.ok) await this.#reportError(tt("tams.keywords"), meta);
+    }
+    const ver = await send(`/api/v1/assets/${asset.id}/versions`, "POST", { parentVersionId: "", changeReason: "TAMS" });
+    if (!ver.ok) {
+      await this.#reportError(tt("asset.78e208"), ver);
+      return false;
+    }
+    const version = (await ver.json()) as AssetVersion;
+    for (const r of reps) {
+      const rep = await send(`/api/v1/asset-versions/${version.id}/representations`, "POST", { type: r.type, storage: { provider: "tams", uri: r.uri } });
+      if (!rep.ok) {
+        await this.#reportError(tt("asset.d6bd6d"), rep);
+        return false;
+      }
     }
     await apiFetch(`/api/v1/asset-versions/${version.id}/publish`, { method: "POST" });
     showToast(tt("asset.f4379f", { p0: asset.title }), { variant: "info" });
