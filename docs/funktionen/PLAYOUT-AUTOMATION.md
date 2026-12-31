@@ -349,6 +349,10 @@ Node-Methoden (`POST /api/v1/nodes/{id}/methods/{name}`, Body = Argumente als JS
 Wichtige Parameter: `items`, `currentItemId`, `cuedItemId`, `mode`, `schedule`, `childEvents`,
 `triggerLog`, `audioRouting`, `channelId`, `persistence`, `target*Label`.
 
+Zulieferung (Modul `feed`, Plugin `schedule-feed`): `…/channels/{id}/feed/parts`, `…/feed/blocks`, Tausch unter
+`…/feed/blocks|events/{key}/replacement`; an der Automation `POST /feed/apply`, `GET /feed/state` (nur Orchestrator).
+Regeln und Format: `docs/contracts/CONTRACT-SCHEDULE-FEED.md`.
+
 ## 12a. Ereignis-Hooks / Plugin-Architektur (P9.3, Spec §130–133)
 
 Prüfung „Plugin vs. Prozess vs. Node vs. Core“: OMP hat bereits den generischen Plugin-Host des Node-SDK

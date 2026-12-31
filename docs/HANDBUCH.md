@@ -1662,6 +1662,8 @@ Der Token (`ompsv_…`) erscheint genau einmal und wird als `Authorization: Bear
 - Sendelisten annehmen (Vorschau): Modul `feed` einschalten (`OMP_MODULES_ENABLE=feed`) und je Kanal an der Automation das
   Plugin „Zulieferung von Sendelisten“. Die Liste wird zugestellt; auf Sendung nimmt weiterhin nur die Automation bzw. der
   Bediener. Geändertes des Bedieners bleibt. Format und Regeln: `docs/contracts/CONTRACT-SCHEDULE-FEED.md`.
+  Dazu: Medien-Metadaten je Kennung, Sendeprotokoll zum Abholen (`?after=`), Werbetausch (`ads.write`); die Zustellung läuft
+  auf dem führenden Orchestrator und meldet nach 60 s Ausfall einen Alarm. Probe: `tools/feed-probe/probe.py`.
 
 ## 13. Fremde NMOS-Controller: IS-12 und IS-14
 

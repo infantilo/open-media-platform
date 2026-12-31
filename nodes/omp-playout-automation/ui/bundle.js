@@ -263,6 +263,16 @@ const T = (() => {
       "ad.preroll": "Vorlauf (ms)",
       "ad.hint": "Aus der Klassifikation der Events (Spot, Promo, Block-Anfang/-Ende) werden SCTE-35/-104-Marker abgeleitet: Out am Blockanfang mit Gesamtdauer, In am Ende, Rücknahme bei Abbruch.",
       "ad.open": "Block läuft",
+      "feed.default": "Standard",
+      "feed.defaultIn": "Standard · {s} s",
+      "feed.replaced": "ersetzt ↩",
+      "feed.locked": "gesperrt",
+      "feed.expired": "Ersatz zu spät",
+      "feed.tip": "Zulieferung: ersetzbar bis {t}",
+      "feed.revertTip": "Ersatz zurücknehmen und den Standard senden",
+      "feed.revertAsk": "Ersatz von „{label}“ zurücknehmen und den Standard senden?",
+      "feed.revertGo": "Standard senden",
+      "feed.revertFail": "Zurücknehmen nicht möglich: {err}",
       "ed.adClass": "Werbe-Klasse",
       "ed.adNone": "— keine —",
       "ed.adCommercial": "Spot (commercial)",
@@ -807,6 +817,16 @@ const T = (() => {
       "ad.preroll": "Pre-roll (ms)",
       "ad.hint": "SCTE-35/-104 markers are derived from the event classification (spot, promo, block start/end): out at the block start with its total duration, in at the end, cancel on abort.",
       "ad.open": "Break running",
+      "feed.default": "default",
+      "feed.defaultIn": "default · {s} s",
+      "feed.replaced": "replaced ↩",
+      "feed.locked": "locked",
+      "feed.expired": "replacement too late",
+      "feed.tip": "Schedule feed: replaceable until {t}",
+      "feed.revertTip": "Remove the replacement and play the default",
+      "feed.revertAsk": "Remove the replacement of “{label}” and play the default?",
+      "feed.revertGo": "Play default",
+      "feed.revertFail": "Could not revert: {err}",
       "ed.adClass": "Ad class",
       "ed.adNone": "— none —",
       "ed.adCommercial": "Spot (commercial)",
@@ -1605,6 +1625,10 @@ const STYLE = `
   .ptab { background: transparent; border: 1px solid transparent; border-bottom: none; border-radius: 0; padding: 6px 16px; font-weight: 600; color: var(--mut); cursor: pointer; }
   .ptab:hover { color: var(--fg, inherit); }
   .ptab.act { background: var(--bg2); border-color: var(--bd); color: var(--fg, inherit); box-shadow: 0 2px 0 var(--acc) inset; }
+  .feedtag { flex: 0 0 auto; margin-left: 6px; padding: 0 5px; font-size: 11px; line-height: 14px; background: #2a2a2a; color: #bbb; border: 1px solid #555; border-radius: 0; }
+  .feedtag[data-state=replaced] { border-color: #2f7d4f; color: #9fe0b8; cursor: pointer; }
+  .feedtag[data-state=replaced]:disabled { cursor: default; }
+  .feedtag[data-state=expired] { border-color: #8a6a1a; color: #e6c46a; }
   .tab-badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 4px; font-size: 11px; text-align: center; }
   .tab-badge.on { background: #7a5a10; color: #fff; } .tab-badge.urgent { background: #7a1f1f; }
   .ptab[data-tab=live] .tab-badge, .ptab[data-tab=carts] .tab-badge, .ptab[data-tab=auto] .tab-badge, .ptab[data-tab=config] .tab-badge { display: none; }
@@ -1826,6 +1850,50 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
     // ---- Zustand --------------------------------------------------------
     let items = [];
     let adBlocks = [];
+    // Zulieferung: Stand der ersetzbaren Blöcke/Events (vom Orchestrator), Schlüssel = blockKey des Items.
+    let feedBlocks = new Map();
+    let feedFetched = 0;
+    async function refreshFeed() {
+      if (!channelId || !items.some((i) => i.blockKey) || Date.now() - feedFetched < 3000) return;
+      feedFetched = Date.now();
+      try {
+        const res = await fetch(`/api/v1/playout/channels/${encodeURIComponent(channelId)}/feed/blocks`);
+        const data = res.ok ? await res.json() : null;
+        feedBlocks = new Map(((data && data.blocks) || []).map((b) => [b.externalKey ? (b.blockKey || `ev:${b.externalKey}`) : b.blockKey, b]));
+      } catch { /* Orchestrator kurz weg: letzter Stand bleibt */ }
+    }
+    async function revertReplacement(info, label) {
+      if (!(await confirmDialog(T("feed.revertAsk", { label }), T("feed.revertGo")))) return;
+      const [kind, key] = info.externalKey ? ["events", info.externalKey] : ["blocks", info.blockKey];
+      const res = await fetch(`/api/v1/playout/channels/${encodeURIComponent(channelId)}/feed/${kind}/${encodeURIComponent(key)}/replacement`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const toast = document.createElement("omp-toast");
+        toast.textContent = T("feed.revertFail", { err: err.error || res.status });
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 5000);
+      }
+      feedFetched = 0;
+    }
+    // Kennzeichen am ersten Event eines Blocks: Standard mit Countdown, ersetzt (mit Rücknahme) oder gesperrt.
+    function feedTag(r, it, first) {
+      const info = first && it.blockKey ? feedBlocks.get(it.blockKey) : null;
+      let tag = r.title.querySelector(".feedtag");
+      if (!info || !info.replaceable) { if (tag) tag.remove(); return; }
+      if (!tag) {
+        tag = h("button", { class: "feedtag", type: "button" });
+        r.title.appendChild(tag);
+      }
+      const left = info.replaceableUntil ? Math.ceil((Date.parse(info.replaceableUntil) - Date.now()) / 1000) : null;
+      const open = left === null || left > 0;
+      const replaced = info.state === "armed" || info.state === "accepted";
+      const key = replaced ? "feed.replaced" : info.state === "expired" ? "feed.expired" : !open ? "feed.locked" : left !== null && left <= 60 ? "feed.defaultIn" : "feed.default";
+      tag.textContent = T(key, { s: left });
+      tag.dataset.state = replaced ? "replaced" : info.state === "expired" ? "expired" : open ? "default" : "locked";
+      tag.disabled = !(replaced && open);
+      tag.title = (replaced && open ? T("feed.revertTip") + "\n" : "") + (info.replaceableUntil ? T("feed.tip", { t: formatLocalStart(info.replaceableUntil) }) : "");
+      tag.onclick = (e) => { e.stopPropagation(); revertReplacement(info, it.label); };
+    }
     let assets = [];
     let childRuntime = [];
     let availableNodes = [];
@@ -3062,6 +3130,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
           if (blk.open) r.row.classList.add("adb-open");
           r.row.dataset.ad = it.adClass || "";
         } else { r.row.classList.remove("adb", "adb-first", "adb-last", "adb-open"); delete r.row.dataset.ad; }
+        feedTag(r, it, !!it.blockKey && (i === 0 || items[i - 1].blockKey !== it.blockKey));
         r.num.textContent = String(i + 1);
         r.ico.textContent = srcIcon(it);
         r.dot.style.background = it.color || "transparent";
@@ -4374,6 +4443,7 @@ class OmpPlayoutAutomationPanel extends HTMLElement {
       fillTargets(selGfx, availableNodes, v.targetGraphicsLabel);
       fillTargets(selAud, availableNodes, v.targetAudioMixerLabel);
       adBlocks = Array.isArray(v.adBlocks) ? v.adBlocks : [];
+      refreshFeed();
       fillTargets(selAd, availableNodes.filter((l) => /scte/i.test(l) || l === v.adBreakTarget), v.adBreakTarget);
       const ae = shadow.getElementById("adEnabled");
       if (ae && shadow.activeElement !== ae && v.adBreakEnabled !== undefined) ae.checked = !!v.adBreakEnabled;

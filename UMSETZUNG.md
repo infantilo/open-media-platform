@@ -8888,3 +8888,10 @@ gilt der Ersatz als `expired` (409). Einzeln ersetzbare Events tragen für die A
 
 Verifikation: `TestReplace`; am laufenden Stack: Block und Event getauscht und zurückgenommen, vom Bediener geänderter Block →
 409 und unverändert. Nicht geprüft: Tausch während der Vorgänger auf Sendung ist, SCTE-Ausgabe, Ablauf der Frist live.
+
+## Kapitel 191 — Werbetausch: Anzeige, Rücknahme, Probe (31.12.2026)
+
+Panel der Playout-Automation: Kennzeichen am ersten Event eines ersetzbaren Blocks (Standard/Countdown, ersetzt mit Rücknahme,
+gesperrt, zu spät); `tools/feed-probe/probe.py`; Handbücher und Katalogtext. Verifikation: im Browser (headless) Kennzeichen
+gesehen und Rücknahme geklickt, Testobjekte danach gelöscht. Nicht geprüft: Countdown/Sperre am laufenden Sendebetrieb,
+SCTE-Ausgabe mit echtem Node.

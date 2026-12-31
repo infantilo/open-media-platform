@@ -187,6 +187,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8868 Kapitel 188 — Werbeblöcke: Kennung des Zulieferers und Neuplanung der Marker (31.12.2026)
 8877 Kapitel 189 — Werbeblock: ganz oder gar nicht (31.12.2026)
 8883 Kapitel 190 — Zulieferung: Werbetausch (31.12.2026)
+8892 Kapitel 191 — Werbetausch: Anzeige, Rücknahme, Probe (31.12.2026)
 
 ## ARCHITECTURE.md
 
