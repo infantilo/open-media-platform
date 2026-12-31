@@ -218,8 +218,8 @@ func tools() []tool {
 				}
 				return filterNodeTypes(v, a.str("query"), a.str("provides")), nil
 			}},
-		{name: "omp_get_schema", desc: "JSON-Schema, Regeln und Beispiel für das, was vorgeschlagen werden kann (kind: workflow).", readOnly: true,
-			props: map[string]any{"kind": strProp("workflow")}, required: []string{"kind"},
+		{name: "omp_get_schema", desc: "JSON-Schema, Regeln und Beispiel für das, was vorgeschlagen werden kann (kind: workflow, process oder step:<Typ>).", readOnly: true,
+			props: map[string]any{"kind": strProp("workflow | process | step:<type>")}, required: []string{"kind"},
 			run: func(ctx context.Context, c *config, a args) (any, error) {
 				return get(ctx, c, "/api/v1/schemas/"+url.PathEscape(a.str("kind")), nil)
 			}},
