@@ -753,6 +753,11 @@ Erzeugt aus der Routentabelle — nicht von Hand ändern (`go test ./internal/ht
 | GET | `/api/v1/playout/channels/{id}/as-run` | view | asrun.read | internal |
 | POST | `/api/v1/playout/channels/{id}/as-run` | an den Channel gebundene Instanz oder operate (global) |  | internal |
 | POST | `/api/v1/playout/channels/{id}/executions` | an den Channel gebundene Instanz oder operate (global) |  | internal |
+| GET | `/api/v1/playout/channels/{id}/feed/blocks` | view | ads.write | internal |
+| DELETE | `/api/v1/playout/channels/{id}/feed/blocks/{key}/replacement` | operate | ads.write | internal |
+| PUT | `/api/v1/playout/channels/{id}/feed/blocks/{key}/replacement` | operate | ads.write | internal |
+| DELETE | `/api/v1/playout/channels/{id}/feed/events/{key}/replacement` | operate | ads.write | internal |
+| PUT | `/api/v1/playout/channels/{id}/feed/events/{key}/replacement` | operate | ads.write | internal |
 | GET | `/api/v1/playout/channels/{id}/feed/parts` | view | schedule.read | internal |
 | DELETE | `/api/v1/playout/channels/{id}/feed/parts/{part}` | operate | schedule.write | internal |
 | GET | `/api/v1/playout/channels/{id}/feed/parts/{part}` | view | schedule.read | internal |

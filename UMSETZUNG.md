@@ -8879,3 +8879,12 @@ mit einem SCTE-Node am laufenden Stack geprüft.
 Im Abgleich (`reconcile.rs`, `keep_locked_blocks`): läuft ein Event des Blocks, liegt sein erstes ausstehendes im Sperrfenster
 (`freezeSec`) oder hat der Bediener eines geändert, bleibt der ganze Block; die Antwort nennt `lockedBlocks`, der Bediener
 bekommt eine Meldung. Verifikation: Tests an der Fenstergrenze (±1 ms), laufender und geänderter Block.
+
+## Kapitel 190 — Zulieferung: Werbetausch (31.12.2026)
+
+`PUT/DELETE …/feed/blocks|events/{key}/replacement`, `GET …/feed/blocks` (Migration 0086, `internal/feed/replace.go`), Recht
+`ads.write`. Prüfungen: ersetzbar, Frist, Revision, Länge; sofortige Zustellung; meldet die Automation den Block als gesperrt,
+gilt der Ersatz als `expired` (409). Einzeln ersetzbare Events tragen für die Automation die Kennung `ev:<externalKey>`.
+
+Verifikation: `TestReplace`; am laufenden Stack: Block und Event getauscht und zurückgenommen, vom Bediener geänderter Block →
+409 und unverändert. Nicht geprüft: Tausch während der Vorgänger auf Sendung ist, SCTE-Ausgabe, Ablauf der Frist live.

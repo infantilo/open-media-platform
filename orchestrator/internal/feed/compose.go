@@ -135,6 +135,10 @@ func Compose(channel string, parts map[string]Document) ForeignList {
 					f.DurationMs = &v
 				}
 			}
+			// Einzeln ersetzbar ohne Block: eigene Kennung, damit die Automation es nur ganz tauscht.
+			if e.Replaceable && e.BlockKey == "" {
+				f.BlockKey = cmp.Or(e.group, "ev:"+e.ExternalKey)
+			}
 			// Werbeklasse der Automation (readiness::AD_CLASSES); „other“ hat keine.
 			if k := blockKinds[e.BlockKey]; k == "commercial" || k == "promo" {
 				f.AdClass = k

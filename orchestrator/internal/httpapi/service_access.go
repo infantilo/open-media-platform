@@ -30,12 +30,17 @@ var serviceRoutes = map[string]serviceRoute{
 	"GET /api/v1/playout/channels/{id}/pull-list": {serviceaccess.AsRunRead, "id"},
 	"GET /api/v1/openapi.json":                    {},
 
-	"PUT /api/v1/playout/channels/{id}/feed/parts/{part}":    {serviceaccess.ScheduleWrite, "id"},
-	"DELETE /api/v1/playout/channels/{id}/feed/parts/{part}": {serviceaccess.ScheduleWrite, "id"},
-	"GET /api/v1/playout/channels/{id}/feed/parts":           {serviceaccess.ScheduleRead, "id"},
-	"GET /api/v1/playout/channels/{id}/feed/parts/{part}":    {serviceaccess.ScheduleRead, "id"},
-	"PUT /api/v1/media/external/{mediaId}":                   {serviceaccess.MediaWrite, ""},
-	"GET /api/v1/media/external/{mediaId}":                   {serviceaccess.MediaWrite, ""},
+	"PUT /api/v1/playout/channels/{id}/feed/parts/{part}":                {serviceaccess.ScheduleWrite, "id"},
+	"DELETE /api/v1/playout/channels/{id}/feed/parts/{part}":             {serviceaccess.ScheduleWrite, "id"},
+	"GET /api/v1/playout/channels/{id}/feed/parts":                       {serviceaccess.ScheduleRead, "id"},
+	"GET /api/v1/playout/channels/{id}/feed/parts/{part}":                {serviceaccess.ScheduleRead, "id"},
+	"GET /api/v1/playout/channels/{id}/feed/blocks":                      {serviceaccess.AdsWrite, "id"},
+	"PUT /api/v1/playout/channels/{id}/feed/blocks/{key}/replacement":    {serviceaccess.AdsWrite, "id"},
+	"DELETE /api/v1/playout/channels/{id}/feed/blocks/{key}/replacement": {serviceaccess.AdsWrite, "id"},
+	"PUT /api/v1/playout/channels/{id}/feed/events/{key}/replacement":    {serviceaccess.AdsWrite, "id"},
+	"DELETE /api/v1/playout/channels/{id}/feed/events/{key}/replacement": {serviceaccess.AdsWrite, "id"},
+	"PUT /api/v1/media/external/{mediaId}":                               {serviceaccess.MediaWrite, ""},
+	"GET /api/v1/media/external/{mediaId}":                               {serviceaccess.MediaWrite, ""},
 }
 
 // serviceRateLimit: 120 Anfragen je Minute, kurze Spitzen bis 30.

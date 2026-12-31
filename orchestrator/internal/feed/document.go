@@ -67,6 +67,10 @@ type Event struct {
 	Transition  string          `json:"transition,omitempty"`
 	BlockKey    string          `json:"blockKey,omitempty"`
 	Metadata    json.RawMessage `json:"metadata,omitempty"`
+	// Replaceable: dieses eine Event darf kurzfristig ersetzt werden.
+	Replaceable bool `json:"replaceable,omitempty"`
+	// group: Kennung eines ohne Block ersetzten Events; der Ersatz muss für die Automation derselbe „Block“ bleiben.
+	group string
 }
 
 type Block struct {

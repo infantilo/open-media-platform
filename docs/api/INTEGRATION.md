@@ -16,7 +16,7 @@ einen Secret-Speicher, nie in eine URL. Außerhalb eines vertrauenswürdigen Net
 | `asrun.read` | `GET …/{id}/as-run`, `GET …/{id}/pull-list` |
 | `schedule.write` | `PUT`/`DELETE …/{id}/feed/parts/{part}` — [Format](../contracts/CONTRACT-SCHEDULE-FEED.md); Zustellung an die Automation: `GET …/feed/parts` (`delivery`) |
 | `media.write` | `PUT`/`GET /api/v1/media/external/{mediaId}` |
-| `ads.write` | noch keine Route |
+| `ads.write` | `GET …/feed/blocks`, `PUT`/`DELETE …/feed/blocks|events/{key}/replacement` |
 
 ```sh
 curl -H "Authorization: Bearer $(cat token)" \

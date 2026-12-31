@@ -108,30 +108,36 @@ func (d *deliverer) channel(ctx context.Context, ch playout.Channel, st feed.Sta
 			return nil
 		}
 	}
-	docs, err := d.store.Documents(ctx, ch.ID)
+	_, err := d.deliver(ctx, ch, st)
 	if err != nil {
 		return err
 	}
-	media, err := d.store.Media(ctx)
-	if err != nil {
-		return err
+	if st, err = d.store.State(ctx, ch.ID); err == nil && st.DeliveredSeq >= st.Seq {
+		*cs = channelState{checked: now}
 	}
-	for part, doc := range docs {
-		docs[part] = doc.WithDefaults(media)
-	}
-	body, err := json.Marshal(map[string]any{"seq": st.Seq, "list": feed.Compose(ch.ID, docs)})
+	return err
+}
+
+// deliver liefert den Stand einmal; liefert die Werbeblöcke, die die Automation als gesperrt unverändert ließ.
+func (d *deliverer) deliver(ctx context.Context, ch playout.Channel, st feed.State) ([]string, error) {
+	list, err := d.store.List(ctx, ch.ID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	body, err := json.Marshal(map[string]any{"seq": st.Seq, "list": list})
+	if err != nil {
+		return nil, err
 	}
 	raw, code, err := d.svc.NodeCall(ctx, ch, http.MethodPost, "/feed/apply", body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var answer struct {
 		Code   string   `json:"code"`
 		Error  string   `json:"error"`
 		Seq    int64    `json:"seq"`
 		Errors []string `json:"errors"`
+		Locked []string `json:"lockedBlocks"`
 	}
 	_ = json.Unmarshal(raw, &answer)
 	switch {
@@ -139,14 +145,22 @@ func (d *deliverer) channel(ctx context.Context, ch playout.Channel, st feed.Sta
 		if len(answer.Errors) > 0 {
 			slog.Warn("feed: playout automation reported problems", "channel", ch.Name, "errors", answer.Errors)
 		}
-		*cs = channelState{checked: now}
-		return d.store.Delivered(ctx, ch.ID, st.Seq)
+		if len(answer.Locked) > 0 {
+			expired, err := d.store.Expire(ctx, ch.ID, answer.Locked, st.DeliveredSeq)
+			if err != nil {
+				return nil, err
+			}
+			if len(expired) > 0 {
+				slog.Warn("feed: replacement came too late, default stays", "channel", ch.Name, "replacements", expired)
+			}
+		}
+		return answer.Locked, d.store.Delivered(ctx, ch.ID, st.Seq)
 	case answer.Code == "feed.stale":
-		return d.store.Ahead(ctx, ch.ID, answer.Seq)
+		return nil, d.store.Ahead(ctx, ch.ID, answer.Seq)
 	case answer.Error != "":
-		return fmt.Errorf("%s: %s", answer.Code, answer.Error)
+		return nil, fmt.Errorf("%s: %s", answer.Code, answer.Error)
 	}
-	return fmt.Errorf("playout automation answered HTTP %d", code)
+	return nil, fmt.Errorf("playout automation answered HTTP %d", code)
 }
 
 func (d *deliverer) nodeSeq(ctx context.Context, ch playout.Channel) (int64, error) {

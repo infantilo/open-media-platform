@@ -186,6 +186,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8863 Kapitel 187 — Zulieferung: Sendeprotokoll lückenlos abholen (31.12.2026)
 8868 Kapitel 188 — Werbeblöcke: Kennung des Zulieferers und Neuplanung der Marker (31.12.2026)
 8877 Kapitel 189 — Werbeblock: ganz oder gar nicht (31.12.2026)
+8883 Kapitel 190 — Zulieferung: Werbetausch (31.12.2026)
 
 ## ARCHITECTURE.md
 

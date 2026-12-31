@@ -87,6 +87,39 @@ Liste senden: ohne `durationMs` oder Marken am Event wird die Liste sonst abgele
 - `audio`-Namen wirken nur, wenn das Plugin sie in `audioMap` einer Ton-Zuordnung zuweist; `live`-Quellen über `liveMap`
   (sonst Auswahl nach Tag).
 
+## Kurzfristiger Tausch (z. B. Werbung)
+
+Die gelieferte Liste enthält den **Standard** (Default-Werbeblock). Bis kurz vor Sendung kann er ersetzt werden; die Grundliste
+bleibt gespeichert. Ersetzbar ist, was `"replaceable":true` trägt: ein Block (Eintrag in `blocks`) oder ein einzelnes Event.
+
+| Route | Zweck |
+|---|---|
+| `GET …/feed/blocks?from&to` | ersetzbare Blöcke/Events mit `startsAt`, `replaceableUntil`, `durationMs`, `state` |
+| `PUT` / `DELETE …/feed/blocks/{blockKey}/replacement` | Block ersetzen / Standard wiederherstellen |
+| `PUT` / `DELETE …/feed/events/{externalKey}/replacement` | ein Event ersetzen (Schlüssel URL-kodieren, `/` = `%2F`) |
+
+Freigabe `ads.write` (Menschen: `operate`). `?dryRun=true` prüft, ohne etwas zu ändern (die Sperre der Automation prüft erst der echte Aufruf).
+
+```json
+{"replacementId":"R-55","revision":1,"decision":{"reason":"zielgruppe-a"},
+ "events":[{"externalKey":"R-55/1","type":"clip","title":"Spot","mediaId":"SPOT-9","durationMs":60000}]}
+```
+
+Antwort `200` mit `state` `armed` (bei der Automation) oder `accepted` (gespeichert, noch nicht zugestellt), dazu
+`replaceableUntil` und `lengthDeltaMs`.
+
+- **Frist:** `Beginn − lockMs` (10 s, je Block bis 300 s). Der Beginn ist aus der Liste geschätzt; maßgeblich ist am Ende die
+  Automation.
+- **Sperre:** `409 feed.locked`, wenn die Frist vorbei ist, der Block läuft, unmittelbar ansteht oder der Bediener eines seiner
+  Events geändert hat. Dann bleibt der Block unverändert; ein Block wird nie halb getauscht. Zustand danach: `expired`.
+- **Länge:** Summe wie der Standard, Abweichung höchstens `toleranceMs` (Vorgabe 500 ms), sonst `422`. Es wird nicht aufgefüllt.
+- **Revision:** muss steigen; dieselbe Anfrage zu wiederholen ist gefahrlos.
+- **Medien** werden hier nicht geprüft. Sie müssen vor dem Tausch verfügbar sein; eine fehlende Datei behandelt die
+  Automation wie bei jedem Event (`onMissing`).
+- Neue Grundliste: der Tausch bleibt, solange der `blockKey`/`externalKey` vorkommt.
+- Nachweis: im Sendeprotokoll steht der `externalKey` des ausgestrahlten (Ersatz-)Events.
+
 ## Noch nicht gebaut
 
-Ergebnis je Event, Ändern einzelner Events, Werbeblocktausch, Segmente (`segments`) und feste Asset-Zuordnung.
+Ergebnis je Event, Ändern einzelner Events ohne Tauschregeln, Segmente (`segments`), feste Asset-Zuordnung, `partial`-
+Rückmeldung und eine Medienprüfung vor dem Tausch.

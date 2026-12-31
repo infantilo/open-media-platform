@@ -4,9 +4,12 @@
 package feed
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/authz"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/feed"
@@ -37,16 +40,22 @@ type handlers struct {
 		GetChannel(id string) (playout.Channel, error)
 	}
 	actor func(*http.Request) string
+	svc   *Services
 	audit module.DomainAudit
 }
 
 func (m *Module) Mount(r module.Routes, d module.Deps) error {
 	m.store = feed.NewStore(d.DB)
-	h := &handlers{store: m.store, channels: playout.NewStore(d.DB), actor: d.Actor, audit: d.Audit}
+	h := &handlers{store: m.store, svc: m.svc, channels: playout.NewStore(d.DB), actor: d.Actor, audit: d.Audit}
 	r.Handle("PUT /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbOperate), h.put)
 	r.Handle("DELETE /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbOperate), h.delete)
 	r.Handle("GET /api/v1/playout/channels/{id}/feed/parts", module.Verb(authz.VerbView), h.list)
 	r.Handle("GET /api/v1/playout/channels/{id}/feed/parts/{part}", module.Verb(authz.VerbView), h.get)
+	r.Handle("GET /api/v1/playout/channels/{id}/feed/blocks", module.Verb(authz.VerbView), h.blocks)
+	r.Handle("PUT /api/v1/playout/channels/{id}/feed/blocks/{key}/replacement", module.Verb(authz.VerbOperate), h.replace(feed.TargetBlock, false))
+	r.Handle("DELETE /api/v1/playout/channels/{id}/feed/blocks/{key}/replacement", module.Verb(authz.VerbOperate), h.replace(feed.TargetBlock, true))
+	r.Handle("PUT /api/v1/playout/channels/{id}/feed/events/{key}/replacement", module.Verb(authz.VerbOperate), h.replace(feed.TargetEvent, false))
+	r.Handle("DELETE /api/v1/playout/channels/{id}/feed/events/{key}/replacement", module.Verb(authz.VerbOperate), h.replace(feed.TargetEvent, true))
 	r.Handle("PUT /api/v1/media/external/{mediaId}", module.Verb(authz.VerbOperate), h.putMedia)
 	r.Handle("GET /api/v1/media/external/{mediaId}", module.Verb(authz.VerbView), h.getMedia)
 	return nil
@@ -93,6 +102,10 @@ func failFor(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &invalid):
 		fail(w, http.StatusUnprocessableEntity, "feed.invalid", err.Error(), invalid)
+	case errors.Is(err, feed.ErrNotReplaceable):
+		fail(w, http.StatusConflict, "feed.not-replaceable", "this block or event is not marked replaceable", nil)
+	case errors.Is(err, feed.ErrLocked):
+		fail(w, http.StatusConflict, "feed.locked", "too late: the replacement deadline has passed", nil)
 	case errors.Is(err, feed.ErrRevision):
 		fail(w, http.StatusConflict, "feed.revision-conflict", err.Error(), nil)
 	case errors.Is(err, feed.ErrNotFound), errors.Is(err, playout.ErrNotFound):
@@ -235,4 +248,99 @@ func (h *handlers) getMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, m)
+}
+
+// BlockList: Antwort auf GET …/feed/blocks.
+type BlockList struct {
+	Blocks []feed.BlockInfo `json:"blocks"`
+}
+
+func (h *handlers) blocks(w http.ResponseWriter, r *http.Request) {
+	channel, ok := h.channel(w, r)
+	if !ok {
+		return
+	}
+	var from, to time.Time
+	for name, dst := range map[string]*time.Time{"from": &from, "to": &to} {
+		if v := r.URL.Query().Get(name); v != "" {
+			t, err := time.Parse(time.RFC3339, v)
+			if err != nil {
+				fail(w, http.StatusBadRequest, "feed.bad-time", name+": RFC 3339", nil)
+				return
+			}
+			*dst = t
+		}
+	}
+	blocks, err := h.store.Blocks(r.Context(), channel, from, to)
+	if err != nil {
+		failFor(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, BlockList{Blocks: blocks})
+}
+
+// replace tauscht (bzw. nimmt zurück) und liefert sofort zu, damit die Antwort sagt, ob die Automation noch konnte.
+func (h *handlers) replace(kind string, revert bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		channel, ok := h.channel(w, r)
+		if !ok {
+			return
+		}
+		var repl *feed.Replacement
+		if !revert {
+			repl = &feed.Replacement{}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(repl); err != nil {
+				fail(w, http.StatusBadRequest, "feed.bad-json", "invalid JSON body", nil)
+				return
+			}
+		}
+		target := feed.Target{Kind: kind, Key: r.PathValue("key")}
+		res, err := h.store.Replace(r.Context(), channel, target, repl, h.by(r), r.URL.Query().Get("dryRun") == "true")
+		if err != nil {
+			failFor(w, err)
+			return
+		}
+		if res.DryRun || res.Unchanged {
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
+		h.log(r, channel, "replacement", map[string]any{"target": kind, "key": target.Key, "replacementId": res.ReplacementID, "reverted": revert, "seq": res.Seq})
+		locked, delivered := h.deliverNow(r.Context(), channel)
+		block := res.BlockKey
+		if block == "" {
+			block = "ev:" + target.Key
+		}
+		switch {
+		case slices.Contains(locked, block) || (!revert && h.store.Expired(r.Context(), channel, target)):
+			fail(w, http.StatusConflict, "feed.locked", "the playout automation has already locked this block; nothing changed on air", nil)
+		case revert:
+			res.State = "default"
+			writeJSON(w, http.StatusOK, res)
+		default:
+			if delivered {
+				res.State = "armed"
+			}
+			writeJSON(w, http.StatusOK, res)
+		}
+	}
+}
+
+// deliverNow stellt sofort zu; scheitert es, holt der Leader es nach.
+func (h *handlers) deliverNow(ctx context.Context, channel string) (locked []string, ok bool) {
+	if h.svc == nil || h.svc.NodeCall == nil {
+		return nil, false
+	}
+	ch, err := h.channels.GetChannel(channel)
+	if err != nil {
+		return nil, false
+	}
+	st, err := h.store.State(ctx, channel)
+	if err != nil {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	dl := &deliverer{store: h.store, svc: h.svc}
+	locked, err = dl.deliver(ctx, ch, st)
+	return locked, err == nil
 }
