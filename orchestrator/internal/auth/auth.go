@@ -65,4 +65,7 @@ type Principal struct {
 	Support bool
 	// Via: Fachdienst, der im Namen dieser Person handelt (Vollmacht); leer bei der Person selbst.
 	Via string
+	// External: Dienstzugang eines externen Systems (internal/serviceaccess); Username "service:<name>", kein Nutzerkonto. Die
+	// Schranke hat Route, Freigabe und Kanal schon geprüft.
+	External bool
 }

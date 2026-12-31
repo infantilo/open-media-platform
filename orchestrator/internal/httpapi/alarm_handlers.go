@@ -14,6 +14,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/probes"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/profile"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/series"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/serviceaccess"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/slots"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/support"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/timeline"
@@ -40,6 +41,8 @@ type AlarmAckStore interface {
 type HandlerOption func(*handlerOptions)
 
 type handlerOptions struct {
+	// services: Dienstzugänge externer Systeme (service_access.go).
+	services   *serviceaccess.Store
 	forwarding *LeaderForwarding // Kap. 149: Anfragen auf dem Leader ausführen
 	restart    *RestartDeps      // Kap. 135
 	// busStatus: Bus-Zustand dieses Orchestrators für die Selbstabgrenzung der Hosts (nil = nicht melden).

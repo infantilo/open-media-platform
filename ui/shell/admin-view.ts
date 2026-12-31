@@ -37,6 +37,7 @@ import { MxlFlowsPanel } from "./mxl-flows-panel.ts";
 import { TimelinePanel } from "./timeline-panel.ts";
 import { ensureBundle, getModules } from "./modules-registry.ts";
 import { AgentAdmin } from "./agent-admin.ts";
+import { ServiceAccessAdmin } from "./service-access.ts";
 import { adminGroups, type AdminModuleGroup, isServiceBundle } from "./modules-logic.ts";
 import { getLang } from "./i18n.ts";
 import "./locations-view.ts";
@@ -334,6 +335,7 @@ const ADMIN_SUB_TAB_GROUPS: { id: string; labelKey: I18nKey; tabs: { id: AdminTa
       { id: "accessrules", labelKey: "admin.tab.accessrules", clusterKey: "admin.cluster.access" },
       { id: "clients", labelKey: "admin.tab.clients", clusterKey: "admin.cluster.access" },
       { id: "agent", labelKey: "admin.tab.agent", clusterKey: "admin.cluster.access" },
+      { id: "services", labelKey: "admin.tab.services", clusterKey: "admin.cluster.access" },
       { id: "catalog", labelKey: "admin.tab.catalog", clusterKey: "admin.cluster.operations" },
       { id: "functiondir", labelKey: "admin.tab.functiondir", clusterKey: "admin.cluster.operations" },
       { id: "nodeversions", labelKey: "admin.tab.nodeversions", clusterKey: "admin.cluster.operations" },
@@ -563,6 +565,7 @@ class AdminView extends HTMLElement {
   // Reiter „KI-Zugang“ nur, wenn das Modul eingeschaltet ist (UMSETZUNG.md Kapitel 119).
   #agentEnabled = false;
   #agentAdmin = new AgentAdmin();
+  #serviceAccessAdmin = new ServiceAccessAdmin();
   #moduleEls = new Map<string, HTMLElement>();
   #moduleErrors = new Map<string, string>();
 
@@ -2725,6 +2728,10 @@ class AdminView extends HTMLElement {
       case "agent":
         this.appendChild(this.#agentAdmin.el);
         this.#agentAdmin.start();
+        break;
+      case "services":
+        this.appendChild(this.#serviceAccessAdmin.el);
+        this.#serviceAccessAdmin.start();
         break;
       case "support":
         this.appendChild(this.#supportPanel.el);

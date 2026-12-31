@@ -453,6 +453,42 @@
     "domain": "core"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/service-access",
+    "auth": "custom:g.humanAdmin",
+    "when": "options.services != nil",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/service-access",
+    "auth": "custom:g.humanAdmin",
+    "when": "options.services != nil",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/service-access/{id}",
+    "auth": "custom:g.humanAdmin",
+    "when": "options.services != nil",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/service-access/{id}/rotate",
+    "auth": "custom:g.humanAdmin",
+    "when": "options.services != nil",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/admin/settings/alert-mail",
     "auth": "verb:Admin",

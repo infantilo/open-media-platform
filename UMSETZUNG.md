@@ -8791,3 +8791,23 @@ Auswahl: `PUT /api/v1/federation/bookings/{partner}/{id}/return`, `GET …/retur
 Prüf-Anlage (Anbieter mit nachgebildeten Workflows): ohne Ton auf dem Kanal keine Rückleitung, danach „läuft“, Kopie auf
 Kanal 2 → nach 3,3 s getrennt; Ton-ohne-Bild über SRT mit echten Nodes; Dialog im Browser gesehen. **Offen:** Anbieterseite mit
 echten Workflows und Hörprobe, zwei Rechner. **Grenze:** Umwege (Akustik, vorgeschalteter Mischer) sind nicht erkennbar.
+
+## Kapitel 180 — KI-Schnittstelle für Fehleranalyse und Entwürfe (31.12.2026)
+
+Eine externe KI kann über MCP eine Störung in einem Aufruf erfassen und aus einer Beschreibung prüfbare Entwürfe für Workflows
+und Prozesse liefern. Befunde nennen Fundstelle und erlaubte Werte; Prüfen legt nichts ab. Schemas, Node-Katalog, Vorlagen,
+Prozesse, Läufe, Kanäle und fehlende Medien sind lesbar — ohne Kommandos, Umgebungsvariablen und Schritt-Konfigurationen.
+Übernehmen, Veröffentlichen und Starten bleiben beim Menschen (Vorschlagsart `process`, Migration 0080).
+
+Verifikation: `go test` für httpapi, agentaccess, workflows, process und mcp; am laufenden Stack alle Werkzeuge über das
+MCP-Programm aufgerufen und einen Prozess-Vorschlag im Browser als Entwurf übernommen (danach wieder gelöscht).
+Offen: Ports je Node-Typ liefert der Katalog nicht; `omp_get_fault_context` enthält keine Zeitleiste und keine Trends.
+
+## Kapitel 181 — Dienstzugänge für externe Systeme (31.12.2026)
+
+Langlebige, widerrufbare Token `ompsv_…` mit Freigaben (`schedule.read/write`, `ads.write`, `asrun.read`, `media.write`),
+Kanälen, Netzen und Ablauf (Migration 0081, `internal/serviceaccess`, `httpapi/service_access.go`). Die Schranke lässt nur die
+Routen aus `serviceRoutes` durch; ein Test prüft alle Routen der Golden-Datei. Bisher freigegeben: Kanal, As-Run, fehlende
+Medien. Listen-, Tausch- und Medienrouten kommen mit den folgenden Kapiteln.
+
+Verifikation: Store- und Schranken-Tests; live über die Oberfläche angelegt, As-Run 200, fremde Route 403, nach Sperren 401.

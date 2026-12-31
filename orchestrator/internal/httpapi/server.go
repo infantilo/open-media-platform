@@ -1139,8 +1139,17 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 		(&agentActions{g: g, a: a, launcher: launcherSvc, isolated: options.uiIsolation != nil, audit: options.domainAudit}).register(mux)
 	}
 
+	// Dienstzugänge externer Systeme (service_access.go).
+	if options.services != nil {
+		s := options.services
+		mux.HandleFunc("GET /api/v1/admin/service-access", g.humanAdmin(handleListServiceAccess(s)))
+		mux.HandleFunc("POST /api/v1/admin/service-access", g.humanAdmin(handleCreateServiceAccess(s, options.domainAudit)))
+		mux.HandleFunc("POST /api/v1/admin/service-access/{id}/rotate", g.humanAdmin(handleRotateServiceAccess(s, options.domainAudit)))
+		mux.HandleFunc("DELETE /api/v1/admin/service-access/{id}", g.humanAdmin(handleRevokeServiceAccess(s, options.domainAudit)))
+	}
+
 	mux.Handle("/", withShellSecurityHeaders(uiFramePort(&options), func() []string { return foreignWebOrigins(launcherSvc) }, func() []string { return NodeHosts(nodes.List()) }, spaFallback(cfg.UIDir, revalidateStatic(http.FileServer(http.Dir(cfg.UIDir))))))
-	gated := leaderGate(options.forwarding, clusterSvc, nodes, launcherSvc, localizeEnglish(errorCodeHeader(agentGate(g, aiGuard, mux, supportReadOnly(g, mux)))))
+	gated := leaderGate(options.forwarding, clusterSvc, nodes, launcherSvc, localizeEnglish(errorCodeHeader(serviceGate(g, options.services, mux, agentGate(g, aiGuard, mux, supportReadOnly(g, mux))))))
 	return countRequests(reqCounters, noStoreForAPI(gated))
 }
 

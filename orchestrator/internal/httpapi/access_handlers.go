@@ -86,7 +86,7 @@ func endpointOfSink(s SinkInfo) accessrules.Endpoint {
 // Anmeldung.
 func (a *accessChecker) exempt(r *http.Request) bool {
 	p, ok := principalFromContext(r)
-	if !ok || p.Service || p.Support {
+	if !ok || p.Service || p.Support || p.External {
 		return true
 	}
 	if a.authz != nil {

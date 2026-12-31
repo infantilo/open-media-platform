@@ -18,6 +18,7 @@ import (
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/httpapi"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/locations"
 	agentaccessmod "github.com/infantilo/openmediaplatform/orchestrator/internal/modules/agentaccess"
+	"github.com/infantilo/openmediaplatform/orchestrator/internal/serviceaccess"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/sourcetags"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/supportaccess"
 	"github.com/infantilo/openmediaplatform/orchestrator/internal/trends"
@@ -115,7 +116,7 @@ func (a *app) serve() {
 	handoverExtra := a.handoverExtra
 	flows := a.flows
 	// KI-Zugang (Kap. 119): nur mit OMP_MODULES_ENABLE=agentaccess.
-	var agentOpts []httpapi.HandlerOption
+	agentOpts := []httpapi.HandlerOption{httpapi.WithServiceAccess(serviceaccess.NewStore(database))}
 	if modules.Active(agentaccessmod.Name) {
 		agentStore, agent := newAgentAccess(database, authzStore, moduleSettings{nodeSettingsStore}, hostStore)
 		agent.Asset = func(id string) (string, bool) {

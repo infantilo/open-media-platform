@@ -1648,6 +1648,18 @@ zweiten Port; er muss für jeden Bedienplatz erreichbar sein. Widerrufene,
 abgelaufene und durch Sitzungs-Ende der Person ungültige Zugänge werden binnen Sekunden abgewiesen. Grenzen:
 ARCHITECTURE.md §41.8.
 
+### Dienstzugänge für externe Systeme
+
+Administration → Dienstzugänge (nur Admin). Für Programme wie ein Planungs- oder Datensammelsystem, nicht für Menschen und
+nicht für KI-Assistenten. Je Zugang: Name, Freigaben, Sendekanäle, freiwillig Netze (CIDR) und Laufzeit (höchstens 24 Monate).
+Der Token (`ompsv_…`) erscheint genau einmal und wird als `Authorization: Bearer …` gesendet.
+
+- Erlaubt sind nur die für Dienste freigegebenen Schnittstellen; alles andere antwortet mit 403.
+- Grenze 120 Anfragen je Minute (kurze Spitzen bis 30), darüber 429 mit `Retry-After`.
+- „Token wechseln“: der bisherige Token gilt noch 24 Stunden. „Sperren“ wirkt sofort.
+- 30 Tage vor Ablauf wird der Zugang in der Liste hervorgehoben; eine Benachrichtigung gibt es noch nicht.
+- Änderungen über einen Dienstzugang und abgelehnte Anfragen stehen im Audit-Protokoll als `service:<Name>`.
+
 ## 13. Fremde NMOS-Controller: IS-12 und IS-14
 
 Jeder Node, der das Node-SDK nutzt, bietet seine Parameter und Methoden zusätzlich als NMOS-Gerätemodell an (AMWA IS-12 v1.0.1,

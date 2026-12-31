@@ -181,3 +181,11 @@ export function toggleAction(selected: string[], key: string, on: boolean): stri
   const rest = selected.filter((k) => k !== key);
   return on ? [...rest, key].sort() : rest;
 }
+
+/** Zustand eines Zugangs für die Anzeige; „soon“ ab 30 Tagen vor Ablauf. */
+export function serviceState(a: { expiresAt: string; revokedAt?: string }, now: number): "revoked" | "expired" | "soon" | "active" {
+  if (a.revokedAt) return "revoked";
+  const left = Date.parse(a.expiresAt) - now;
+  if (left <= 0) return "expired";
+  return left < 30 * 24 * 3600_000 ? "soon" : "active";
+}

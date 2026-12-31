@@ -270,6 +270,10 @@ func (g *authGate) authenticate(r *http.Request) (p auth.Principal, bypass bool,
 	if grant, viaAgent := agentGrantFrom(r.Context()); viaAgent {
 		return agentPrincipal(grant), false, true
 	}
+	// Dienstzugang: gilt nur, wenn die Dienst-Schranke Token, Route, Freigabe und Kanal geprüft hat.
+	if a, viaService := serviceAccessFrom(r.Context()); viaService {
+		return servicePrincipal(a), false, true
+	}
 	token, present := bearerToken(r)
 	if !present || strings.HasPrefix(token, agentaccess.TokenPrefix) {
 		return auth.Principal{}, false, false
@@ -357,7 +361,7 @@ func (g *authGate) requireVerbOnNode(minVerb authz.Verb, next http.HandlerFunc) 
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if p.Support {
+		if p.Support || p.External {
 			next(w, r.WithContext(contextWithPrincipal(r.Context(), p)))
 			return
 		}
@@ -414,7 +418,7 @@ func (g *authGate) requireVerbOnReceiver(minVerb authz.Verb, next http.HandlerFu
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if p.Support {
+		if p.Support || p.External {
 			next(w, r.WithContext(contextWithPrincipal(r.Context(), p)))
 			return
 		}
@@ -511,7 +515,7 @@ func (g *authGate) requireVerbGlobal(minVerb authz.Verb, next http.HandlerFunc) 
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if p.Support {
+		if p.Support || p.External {
 			next(w, r.WithContext(contextWithPrincipal(r.Context(), p)))
 			return
 		}
