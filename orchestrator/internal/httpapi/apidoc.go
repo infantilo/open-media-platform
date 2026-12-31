@@ -99,7 +99,8 @@ func IntegrationOps() []apidoc.Op {
 	ops := []apidoc.Op{
 		{Method: "GET", Path: "/api/v1/playout/channels/{id}", ID: "getPlayoutChannel", Summary: "Sendekanal", Response: playout.Channel{}, ServiceScope: serviceaccess.ScheduleRead},
 		{Method: "GET", Path: "/api/v1/playout/channels/{id}/as-run", ID: "getAsRun", Summary: "Sendeprotokoll (neueste zuerst)", Response: []asrun.Record{}, Right: "view", ServiceScope: serviceaccess.AsRunRead,
-			Query: []apidoc.Param{{Name: "from", Type: "string", Description: "RFC 3339"}, {Name: "to", Type: "string", Description: "RFC 3339"}, {Name: "kind", Type: "string", Description: "Art des Eintrags"}, {Name: "limit", Type: "integer", Description: "Höchstzahl"}, {Name: "format", Type: "string", Description: "csv für eine Tabelle"}}},
+			Query: []apidoc.Param{{Name: "from", Type: "string", Description: "RFC 3339"}, {Name: "to", Type: "string", Description: "RFC 3339"}, {Name: "kind", Type: "string", Description: "Art des Eintrags"}, {Name: "limit", Type: "integer", Description: "Höchstzahl"}, {Name: "format", Type: "string", Description: "csv für eine Tabelle"},
+				{Name: "after", Type: "string", Description: "Fortsetzungsmarke (0 = Anfang); Antwort dann {records, nextCursor}, älteste zuerst"}}},
 		{Method: "GET", Path: "/api/v1/playout/channels/{id}/pull-list", ID: "getPullList", Summary: "Fehlende Medien", Response: playoutmod.PullDoc{}, Right: "view", ServiceScope: serviceaccess.AsRunRead,
 			Query:  []apidoc.Param{{Name: "hours", Type: "integer", Description: "Vorschau in Stunden"}, {Name: "from", Type: "string", Description: "RFC 3339"}, {Name: "to", Type: "string", Description: "RFC 3339"}, {Name: "format", Type: "string", Description: "csv für eine Tabelle"}},
 			Errors: map[int]string{409: "Für den Kanal läuft keine Automation"}},

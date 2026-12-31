@@ -62,6 +62,12 @@ func handlePostAsRun(store AsRunStore, svc PlayoutService, az verbChecker, roles
 }
 
 // handleGetAsRun: GET /api/v1/playout/channels/{id}/as-run?kind=&from=&to=&limit=&format=csv
+// AsRunPage ist die Antwort mit `after`.
+type AsRunPage struct {
+	Records    []asrun.Record `json:"records"`
+	NextCursor string         `json:"nextCursor"`
+}
+
 func handleGetAsRun(store AsRunStore, svc PlayoutService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ch, err := svc.GetChannel(r.PathValue("id"))
@@ -95,9 +101,27 @@ func handleGetAsRun(store AsRunStore, svc PlayoutService) http.HandlerFunc {
 			}
 			f.Limit = n
 		}
+		// after=<Fortsetzungsmarke>: Änderungen seither, älteste zuerst, samt neuer Marke.
+		follow := q.Has("after")
+		if follow {
+			n, err := strconv.ParseInt(q.Get("after"), 10, 64)
+			if err != nil || n < 0 {
+				http.Error(w, "after: nextCursor einer früheren Antwort oder 0", http.StatusBadRequest)
+				return
+			}
+			f.After = &n
+		}
 		recs, err := store.List(r.Context(), f)
 		if err != nil {
 			writeAsRunError(w, err)
+			return
+		}
+		if follow {
+			next := *f.After
+			if len(recs) > 0 {
+				next = recs[len(recs)-1].ChangeSeq
+			}
+			writeJSON(w, http.StatusOK, AsRunPage{Records: recs, NextCursor: strconv.FormatInt(next, 10)})
 			return
 		}
 		if q.Get("format") == "csv" {

@@ -68,6 +68,8 @@ type Record struct {
 	Action            string          `json:"action,omitempty"`
 	CorrelationID     string          `json:"correlationId,omitempty"`
 	Detail            json.RawMessage `json:"detail,omitempty"`
+	// ChangeSeq: Änderungsnummer; dient als Fortsetzungsmarke beim Abruf.
+	ChangeSeq int64 `json:"changeSeq,omitempty"`
 }
 
 // Filter für die Abfrage.
@@ -75,7 +77,9 @@ type Filter struct {
 	ChannelID string
 	Kind      string
 	From, To  time.Time // auf recorded_at; Null = unbegrenzt
-	Limit     int
+	// After: nur Änderungen nach dieser Nummer, älteste zuerst (nil = wie bisher, neueste zuerst).
+	After *int64
+	Limit int
 }
 
 // Store schreibt/liest das Protokoll.
@@ -129,6 +133,10 @@ func (s *Store) Upsert(ctx context.Context, channelID string, recs []Record) err
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Ein Schreiber je Kanal: so werden die Änderungsnummern in der Reihenfolge sichtbar, in der sie vergeben wurden.
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('asrun:' || $1))`, channelID); err != nil {
+		return err
+	}
 	for _, r := range recs {
 		detail := []byte(r.Detail)
 		if len(detail) == 0 {
@@ -149,7 +157,14 @@ ON CONFLICT (channel_id, rec_key) DO UPDATE SET
     planned_duration_ms = COALESCE(EXCLUDED.planned_duration_ms, playout_asrun.planned_duration_ms),
     actual_end = COALESCE(EXCLUDED.actual_end, playout_asrun.actual_end),
     status = EXCLUDED.status, reason = EXCLUDED.reason, mode = EXCLUDED.mode, operator = EXCLUDED.operator,
-    action = EXCLUDED.action, correlation_id = EXCLUDED.correlation_id, detail = EXCLUDED.detail`,
+    action = EXCLUDED.action, correlation_id = EXCLUDED.correlation_id, detail = EXCLUDED.detail,
+    -- Neue Nummer nur bei echter Änderung; eine wiederholte Lieferung erscheint beim Abnehmer nicht noch einmal.
+    change_seq = CASE WHEN (playout_asrun.label, playout_asrun.asset, playout_asrun.source, playout_asrun.status, playout_asrun.reason,
+            playout_asrun.action, playout_asrun.operator, playout_asrun.detail, playout_asrun.actual_start, playout_asrun.actual_end, playout_asrun.planned_duration_ms)
+        IS DISTINCT FROM (EXCLUDED.label, EXCLUDED.asset, EXCLUDED.source, EXCLUDED.status, EXCLUDED.reason,
+            EXCLUDED.action, EXCLUDED.operator, EXCLUDED.detail, COALESCE(EXCLUDED.actual_start, playout_asrun.actual_start),
+            COALESCE(EXCLUDED.actual_end, playout_asrun.actual_end), COALESCE(EXCLUDED.planned_duration_ms, playout_asrun.planned_duration_ms))
+        THEN nextval('playout_asrun_change_seq') ELSE playout_asrun.change_seq END`,
 			channelID, r.Key, r.Kind, at.UTC(), r.EventID, r.ChildID, r.Label, r.Asset, r.Source,
 			nullTime(r.PlannedStart), nullTime(r.ActualStart), nullInt(r.PlannedDurationMs), nullTime(r.ActualEnd),
 			r.Status, r.Reason, r.Mode, r.Operator, r.Action, r.CorrelationID, detail)
@@ -174,7 +189,7 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Record, error) {
 		f.Limit = 500
 	}
 	q := `SELECT id, channel_id, rec_key, kind, recorded_at, event_id, child_id, label, asset, source,
-    planned_start, actual_start, planned_duration_ms, actual_end, status, reason, mode, operator, action, correlation_id, detail
+    planned_start, actual_start, planned_duration_ms, actual_end, status, reason, mode, operator, action, correlation_id, detail, change_seq
 FROM playout_asrun WHERE 1=1`
 	var args []any
 	add := func(cond string, v any) {
@@ -193,8 +208,13 @@ FROM playout_asrun WHERE 1=1`
 	if !f.To.IsZero() {
 		add("recorded_at <= $%d", f.To.UTC())
 	}
+	order := "recorded_at DESC, id DESC"
+	if f.After != nil {
+		add("change_seq > $%d", *f.After)
+		order = "change_seq"
+	}
 	args = append(args, f.Limit)
-	q += fmt.Sprintf(" ORDER BY recorded_at DESC, id DESC LIMIT $%d", len(args))
+	q += fmt.Sprintf(" ORDER BY "+order+" LIMIT $%d", len(args))
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -207,7 +227,7 @@ FROM playout_asrun WHERE 1=1`
 		var pd sql.NullInt64
 		var detail []byte
 		if err := rows.Scan(&r.ID, &r.ChannelID, &r.Key, &r.Kind, &r.RecordedAt, &r.EventID, &r.ChildID, &r.Label, &r.Asset, &r.Source,
-			&ps, &as, &pd, &ae, &r.Status, &r.Reason, &r.Mode, &r.Operator, &r.Action, &r.CorrelationID, &detail); err != nil {
+			&ps, &as, &pd, &ae, &r.Status, &r.Reason, &r.Mode, &r.Operator, &r.Action, &r.CorrelationID, &detail, &r.ChangeSeq); err != nil {
 			return nil, err
 		}
 		if ps.Valid {

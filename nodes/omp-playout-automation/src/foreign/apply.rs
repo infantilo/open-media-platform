@@ -94,6 +94,11 @@ fn link_of(meta: &ItemMeta) -> Option<Link> {
     meta.media_ref.foreign.clone().and_then(|v| serde_json::from_value(v).ok())
 }
 
+/// Schlüssel des Zulieferers bzw. Planungssystems; interne Ersatzschlüssel (`uid:`) zählen nicht.
+pub fn external_key(meta: &ItemMeta) -> String {
+    link_of(meta).map(|l| l.key).filter(|k| !k.starts_with("uid:")).unwrap_or_default()
+}
+
 fn set_link(meta: &mut ItemMeta, p: &PlanItem) {
     let link = Link {
         key: reconcile::key(p),

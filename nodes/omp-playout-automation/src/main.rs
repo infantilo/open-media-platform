@@ -379,6 +379,7 @@ fn asrun_primary_changed(state: &mut AutomationState, item_id: &str) {
         }
         .to_string(),
         ad_class: meta.media_ref.ad_class.clone(),
+        external_key: foreign::apply::external_key(&meta),
     };
     state.asrun.start(now_ms, info);
     // Audio-Absicht nicht auflösbar / mit Warnungen → protokollieren (Spec §192 audio_resolution_failures).

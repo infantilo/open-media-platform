@@ -8859,3 +8859,8 @@ laufenden Events auf Sendung, Leader-Wechsel.
 Prüfen und Zustellen ergänzt; eine Änderung zählt die betroffenen Kanäle weiter. Verifikation: `TestMediaDefaults`.
 Offen: `segments[]`, `assetId`; Timecode-Marken mit EOM ergeben die Dauer, der Start wird über den Timecode des Assets
 aufgelöst (ohne Asset-Angabe nicht geprüft).
+
+## Kapitel 187 — Zulieferung: Sendeprotokoll lückenlos abholen (31.12.2026)
+
+`GET …/as-run?after=<Marke>` (Migration 0085, `change_seq`, je Kanal ein Schreiber), `detail.externalKey` aus der Automation.
+Verifikation: `TestListAfterMissesNothing` (vier gleichzeitige Schreiber). Offen: kein 410 bei zu alter Marke.

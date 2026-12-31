@@ -136,6 +136,8 @@ pub struct StartInfo {
     pub mode: String,
     /// Werbe-/Block-Klassifikation des Items (Spec §134), leer = keine.
     pub ad_class: String,
+    /// Schlüssel des Zulieferers bzw. Planungssystems (für dessen Rückmeldung), leer = keiner.
+    pub external_key: String,
 }
 
 #[derive(Debug, Clone)]
@@ -206,8 +208,14 @@ impl AsRunTracker {
         rec.status = "RUNNING".to_string();
         rec.reason = cause.to_string();
         rec.mode = info.mode;
-        if !info.ad_class.is_empty() {
-            rec.detail = Some(serde_json::json!({ "adClass": info.ad_class }));
+        let mut detail = serde_json::Map::new();
+        for (name, value) in [("adClass", &info.ad_class), ("externalKey", &info.external_key)] {
+            if !value.is_empty() {
+                detail.insert(name.into(), serde_json::json!(value));
+            }
+        }
+        if !detail.is_empty() {
+            rec.detail = Some(detail.into());
         }
         self.prev_planned_end_ms = match (planned, info.duration_ms) {
             (Some(p), Some(d)) => Some(p + d as i64),

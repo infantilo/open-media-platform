@@ -183,6 +183,7 @@ Erzeugt mit `sh docs/entwicklung/doku-index.sh`. Abschnitt gezielt lesen: Read m
 8833 Kapitel 184 — Zulieferung, Teil 2: die Playout-Automation übernimmt (31.12.2026)
 8845 Kapitel 185 — Zulieferung, Teil 3: Zustellung (31.12.2026)
 8856 Kapitel 186 — Zulieferung: Medien-Metadaten (31.12.2026)
+8863 Kapitel 187 — Zulieferung: Sendeprotokoll lückenlos abholen (31.12.2026)
 
 ## ARCHITECTURE.md
 

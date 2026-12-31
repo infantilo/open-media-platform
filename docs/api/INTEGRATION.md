@@ -39,6 +39,8 @@ Antworten übergehen.
 
 ## Sendeprotokoll abholen
 
-Die Liste kommt neueste zuerst. `key` kennzeichnet einen Eintrag dauerhaft; ein Eintrag erscheint erneut, wenn sein Ende
-nachgetragen wird — Empfänger ersetzen ihn anhand von `key`. Bis es einen Abruf mit Fortsetzungsmarke gibt, mit `from`
-überlappend abfragen (z. B. die letzte Stunde).
+`GET …/{id}/as-run?after=0&limit=500` → `{"records":[…],"nextCursor":"1234"}`, älteste Änderung zuerst. Mit
+`after=<nextCursor>` weiterfragen (z. B. alle 5–10 s); eine leere Liste behält die Marke. Ein Eintrag erscheint erneut, wenn
+er sich ändert (etwa sein Ende nachgetragen wird): anhand von `key` ersetzen. Bei gelieferten Events steht
+`detail.externalKey` darin. Wer länger pausiert als die Aufbewahrungsfrist des Protokolls, verliert die gelöschten
+Einträge — das wird nicht gemeldet. Ohne `after` kommt wie bisher eine Liste, neueste zuerst.
