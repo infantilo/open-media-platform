@@ -140,3 +140,19 @@ var ErrorCodesShape = List(Obj{"code": plain, "severity": plain, "title": plain,
 
 // plain: eigener Text der Plattform, unverändert.
 var plain Rule = ruleFunc(func(v any, _ *Ctx, _ int) (any, bool) { return v, true })
+
+// catalogText: Beschreibungstext eines Node-Typs (auch importierter Typen), bereinigt und gekürzt.
+var catalogText Rule = ruleFunc(func(v any, c *Ctx, _ int) (any, bool) {
+	s, ok := v.(string)
+	if !ok {
+		return nil, false
+	}
+	return c.Clean(s, 2000), true
+})
+
+// CatalogShape: GET /api/v1/catalog. Befehl, Image und Umgebung des Starts erscheinen nie.
+var CatalogShape = List(Obj{"type": ID, "label": Label, "description": catalogText, "expectedResources": catalogText,
+	"provides": List(Obj{"type": ID, "version": ID})})
+
+// StaticShape: feste Inhalte der Plattform (mitgelieferte Vorlagen, Schemata) – ohne Daten aus der Anlage.
+var StaticShape = plain

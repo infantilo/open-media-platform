@@ -37,6 +37,7 @@ Long lists are paged: pass `limit` and `cursor`.
 
 ## Propose a draft (stage 2)
 
+- Start from `omp_get_schema` (kind `workflow`), `omp_list_node_types` and `omp_list_templates`; never invent node types.
 - Workflow: read an existing one with `omp_get_workflow` as a template, then `omp_propose_workflow` with `roles`,
   `connections`, `settings`.
 - Before filing, call `omp_validate_workflow` and fix every finding (`path`, `code`, `message`, `allowed`). Nothing is

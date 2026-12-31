@@ -740,6 +740,14 @@
     "domain": "core"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/agent-proposals/validate",
+    "auth": "custom:h.personOrAgent",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/agent-proposals/{id}",
     "auth": "custom:h.g.humanSession",
@@ -758,14 +766,6 @@
   {
     "method": "POST",
     "path": "/api/v1/agent-proposals/{id}/discard",
-    "auth": "custom:h.personOrAgent",
-    "class": "leader",
-    "stability": "internal",
-    "domain": "core"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/agent-proposals/validate",
     "auth": "custom:h.personOrAgent",
     "class": "leader",
     "stability": "internal",
@@ -4571,6 +4571,14 @@
   {
     "method": "GET",
     "path": "/api/v1/scheduler/resources",
+    "auth": "auth",
+    "class": "leader",
+    "stability": "internal",
+    "domain": "core"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/schemas/{kind}",
     "auth": "auth",
     "class": "leader",
     "stability": "internal",

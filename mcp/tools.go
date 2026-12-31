@@ -209,6 +209,39 @@ func tools() []tool {
 				return get(ctx, c, "/api/v1/playout/channels/"+id+"/as-run", q)
 			}},
 
+		{name: "omp_list_node_types", desc: "Listet die Node-Typen des Katalogs (Typ, Name, Beschreibung, Ressourcen). Portnamen zeigt omp_get_graph bei laufenden Instanzen.", readOnly: true,
+			props: map[string]any{"query": strProp("Suchwort in Typ, Name und Beschreibung"), "provides": strProp("nur Typen, die diesen Fachfunktions-Platz füllen")},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				v, err := get(ctx, c, "/api/v1/catalog", url.Values{"lang": {"en"}})
+				if err != nil {
+					return nil, err
+				}
+				return filterNodeTypes(v, a.str("query"), a.str("provides")), nil
+			}},
+		{name: "omp_get_schema", desc: "JSON-Schema, Regeln und Beispiel für das, was vorgeschlagen werden kann (kind: workflow).", readOnly: true,
+			props: map[string]any{"kind": strProp("workflow")}, required: []string{"kind"},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				return get(ctx, c, "/api/v1/schemas/"+url.PathEscape(a.str("kind")), nil)
+			}},
+		{name: "omp_list_templates", desc: "Listet die mitgelieferten Workflow-Vorlagen (id, Name, Beschreibung). Gute Ausgangspunkte für Entwürfe.", readOnly: true,
+			props: map[string]any{},
+			run: func(ctx context.Context, c *config, _ args) (any, error) {
+				v, err := get(ctx, c, "/api/v1/workflows/templates", nil)
+				if err != nil {
+					return nil, err
+				}
+				return templates(v, "")
+			}},
+		{name: "omp_get_template", desc: "Liefert eine Vorlage samt Definition. Vorlagen sind nicht direkt startfähig: Quellen und Ziele richtet ein Mensch danach ein.", readOnly: true,
+			props: map[string]any{"id": strProp("ID der Vorlage")}, required: []string{"id"},
+			run: func(ctx context.Context, c *config, a args) (any, error) {
+				v, err := get(ctx, c, "/api/v1/workflows/templates", nil)
+				if err != nil {
+					return nil, err
+				}
+				return templates(v, a.str("id"))
+			}},
+
 		// Stufe 2: Vorschläge. Sie ändern nichts; ein Mensch prüft und speichert in OMP.
 		{name: "omp_propose_workflow", desc: "Legt einen Workflow-Entwurf als Vorschlag ab. Ändert nichts: ein Mensch prüft und speichert ihn in OMP.",
 			props: map[string]any{"name": strProp("Name des Vorschlags"), "definition": map[string]any{"type": "object", "description": "Workflow-Definition (roles, connections, settings)"}}, required: []string{"name", "definition"},

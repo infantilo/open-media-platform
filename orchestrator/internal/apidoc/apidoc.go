@@ -201,3 +201,9 @@ func Breaking(old, neu []byte) ([]string, error) {
 	walk("", a, b)
 	return out, nil
 }
+
+// Schema beschreibt einen einzelnen Go-Typ als JSON-Schema; verschachtelte Typen stehen unter components.
+func Schema(v any) (schema map[string]any, components map[string]any) {
+	b := &builder{schemas: map[string]any{}}
+	return b.schema(reflect.TypeOf(v)), b.schemas
+}

@@ -633,6 +633,7 @@ func NewHandler(cfg config.Config, nodes NodeLister, events EventSubscriber, gra
 	mux.HandleFunc("POST /api/v1/snapshots/{id}/apply", g.requireVerbGlobal(authz.VerbConfigure, handleApplySnapshot(snapshotSvc)))
 	mux.HandleFunc("DELETE /api/v1/snapshots/{id}", g.requireVerbGlobal(authz.VerbConfigure, handleDeleteSnapshot(snapshotSvc)))
 	mux.HandleFunc("GET /api/v1/catalog", g.requireAuth(handleCatalog(launcherSvc)))
+	mux.HandleFunc("GET /api/v1/schemas/{kind}", g.requireAuth(handleSchema()))
 	mux.HandleFunc("POST /api/v1/catalog", g.requireVerbGlobal(authz.VerbAdmin, handlePostCatalogEntry(launcherSvc)))
 	mux.HandleFunc("DELETE /api/v1/catalog/{type}", g.requireVerbGlobal(authz.VerbAdmin, handleDeleteCatalogEntry(launcherSvc, options.catalogDist)))
 	// Kap. 85: Verteilung importierter Microservices auf Hosts
